@@ -37,7 +37,7 @@ namespace TheaterMapSeaFight
 	};
 	inline const FClass& Of(int Class)
 	{
-		static const FClass All[Classes] = { { 2.10, 3, 13.0, 220.0, 31.0, 38.0, 7.4 }, { 9.0, 0, 0.0, 220.0, 28.0, 34.0, 7.2 }, { 1.60, 2, 8.5, 180.0, 19.0, 30.0, 6.3 }, { 1.15, 1, 5.0, 108.0, 11.0, 22.0, 4.8 } };
+		static const FClass All[Classes] = { { 2.10, 3, 19.0, 220.0, 31.0, 38.0, 8.6 }, { 9.0, 0, 0.0, 220.0, 28.0, 34.0, 8.4 }, { 1.60, 2, 13.0, 180.0, 19.0, 30.0, 7.4 }, { 1.15, 1, 8.0, 108.0, 11.0, 22.0, 5.8 } };
 		return All[std::clamp(Class, 0, Classes - 1)];
 	}
 
@@ -191,7 +191,7 @@ namespace TheaterMapSeaFight
 			const double Share = After / std::max(She.UnderAt - She.LostAt, 0.1);
 			Now.List = She.Lists * Smooth(0.03, 0.85, Share);
 			Now.Trim = She.Trims * Smooth(0.25, 1.0, Share);
-			Now.Under = (Of(She.Class).High + 0.5 * She.Long * std::sin(std::fabs(She.Trims) / 57.29578)) * std::pow(Smooth(0.18, 1.12, Share), 1.35) * 1.12;
+			Now.Under = (Of(She.Class).High + 0.5 * She.Long * std::sin(std::fabs(She.Trims) / 57.29578)) * std::pow(Smooth(0.30, 1.04, Share), 1.6) * 1.12; // (she settles slowly, and goes at the last)
 			Now.bGone = Share >= 1.0;
 		}
 		Now.Small = 1.0 - Smooth(Plan.Until - Leaves, Plan.Until, Time);

@@ -46,11 +46,11 @@ namespace
 		return Degrees - 360.0 * FMath::RoundToDouble(Degrees / 360.0);
 	}
 
-	/** How large what a class fires and burns with is, in metres. */
+	/** How large what a class fires and burns with is, in metres. (A battleship's guns throw flame forty metres out; and it is seen from over a mile up.) */
 	struct FLoud { double Flame, Puff, Burst, Fire, Smoke, Deck; };
 	const FLoud& LoudOf(int32 Class)
 	{
-		static const FLoud All[Sea::Classes] = { { 17.0, 8.5, 8.0, 10.0, 12.0, 11.0 }, { 0.0, 8.0, 6.0, 11.0, 13.0, 15.0 }, { 11.0, 5.8, 5.6, 7.5, 9.0, 8.5 }, { 7.0, 3.8, 4.0, 5.5, 6.5, 5.0 } };
+		static const FLoud All[Sea::Classes] = { { 38.0, 15.0, 14.0, 17.0, 21.0, 11.0 }, { 0.0, 13.0, 12.0, 19.0, 22.0, 15.0 }, { 26.0, 10.5, 10.0, 13.0, 16.0, 8.5 }, { 17.0, 7.0, 7.5, 9.5, 11.5, 5.0 } };
 		return All[FMath::Clamp(Class, 0, Sea::Classes - 1)];
 	}
 	constexpr double SmokeHangs = 4.4;  // seconds the smoke of a salvo hangs on the water
@@ -485,7 +485,9 @@ void ACampaignMapActor::MoveSeaFight(FTheaterSeaFight& Now, double Time)
 			if (Mesh && Mesh->IsVisible() != bShown) { Mesh->SetVisibility(bShown); }
 		};
 		const bool bShown = bPiecesShown && !Pose.bGone;
-		const double Moving = Pose.Pace / Sea::Speed;
+		// (the foam at her sides goes as the sea closes over her, or it would draw a ship that is not there)
+		const Sea::FShip& She = Now.Plan.Ships[static_cast<size_t>(K)];
+		const double Moving = Pose.Pace / Sea::Speed * (She.bLost ? 1.0 - Sea::Smooth(0.10, 0.48, (Time - She.LostAt) / FMath::Max(She.UnderAt - She.LostAt, 0.1)) : 1.0);
 		Show(Body, bShown);
 		Show(Guns, bShown);
 		Show(Wake, bShown && Moving > 0.04);
@@ -725,7 +727,7 @@ void ACampaignMapActor::DrawSeaFight(const FRaidBrush& Brush) const
 		return At + Turned + (-Front * Of.X - Side * Of.Y + Up * Of.Z) * (M * Now.Hulls[Which].Scale);
 	};
 	/** Smoke that something on a moving ship gives off: each puff stays over the water where it was given off, and drifts from there. */
-	struct FTrail { double Since, Until, Every, Lasts, Size, Grows, Rises, Drifts; float Thick; FLinearColor Ink; uint32 Own; };
+	struct FTrail { double Since, Until, Every, Lasts, Size, Grows, Rises, Drifts; float Thick; FLinearColor Ink, Ends; uint32 Own; }; // (black smoke pales as it thins: on a dark sea it would not be seen else)
 	auto Trail = [&](int32 Which, const FVector& From, const FTrail& Of)
 	{
 		const long long Last = static_cast<long long>(FMath::FloorToDouble((FMath::Min(Time, Of.Until) - Of.Since) / Of.Every)), First = FMath::Max<long long>(0, static_cast<long long>(FMath::CeilToDouble((Time - Of.Lasts - Of.Since) / Of.Every)));
@@ -737,6 +739,7 @@ void ACampaignMapActor::DrawSeaFight(const FRaidBrush& Brush) const
 		for (long long N = First; N <= Last; ++N)
 		{
 			const double Born = Of.Since + static_cast<double>(N) * Of.Every, Age = Time - Born, Share = Age / Of.Lasts;
+			const float Dies = static_cast<float>(1.0 - 0.85 * Sea::Smooth(Of.Until - 1.8, Of.Until, Born)); // (and it thins as what gives it off goes out)
 			if (Share >= 1.0)
 			{
 				continue;
@@ -744,7 +747,7 @@ void ACampaignMapActor::DrawSeaFight(const FRaidBrush& Brush) const
 			const uint32 Dice = Of.Own * 97u + static_cast<uint32>(N);
 			const double Sways = TheaterMapArmies::Throw(Dice, 3u) - 0.5, Lifts = 0.8 + 0.4 * TheaterMapArmies::Throw(Dice, 4u);
 			const FVector At = SpotOf(Which, Born, false, From) + (Brush.Downwind * (Of.Drifts * Age) + Aside * (1.1 * Sways * Of.Size * Share) + FVector(0.0, 0.0, Of.Rises * Lifts * Age * (1.0 - 0.45 * Share))) * M;
-			Brush.Lump(At, Of.Size * (1.0 + Of.Grows * FMath::Sqrt(Share)) * M, Of.Ink, Left * Of.Thick * static_cast<float>(FMath::Min(1.0, 5.0 * Age) * FMath::Pow(1.0 - Share, 1.2)), 0.12 + 0.75 * Share, Dice);
+			Brush.Lump(At, Of.Size * (1.0 + Of.Grows * FMath::Sqrt(Share)) * M, FMath::Lerp(Of.Ink, Of.Ends, static_cast<float>(Sea::Smooth(0.0, 0.6, Share))), Left * Dies * Of.Thick * static_cast<float>(FMath::Min(1.0, 5.0 * Age) * FMath::Pow(1.0 - Share, 1.2)), 0.12 + 0.75 * Share, Dice);
 		}
 	};
 	auto Draws = [&](const FVector& At, double Big)
@@ -777,26 +780,26 @@ void ACampaignMapActor::DrawSeaFight(const FRaidBrush& Brush) const
 		const FLoud& Loud = LoudOf(She.Class);
 		for (int32 F = 0; F < FMath::Min(Hull.Funnels.Num(), 2); ++F)
 		{
-			const double Lasts = 5.0;
-			FTrail Stack{ -Lasts, FMath::Min(1e6, She.LostAt + 0.5), bClose ? 0.42 : 0.9, Lasts, 0.42 * Loud.Puff, 2.1, 3.4, 3.2, She.bStill ? 0.30f : 0.62f, FLinearColor(0.105f, 0.098f, 0.092f), Now.Seed * 5u + static_cast<uint32>(K * 9 + F) };
+			const double Lasts = 6.0;
+			FTrail Stack{ -Lasts, FMath::Min(1e6, She.LostAt + 0.5), bClose ? 0.42 : 0.9, Lasts, 0.30 * Loud.Puff, 2.6, 6.0, 11.0, She.bStill ? 0.30f : 0.60f, FLinearColor(0.13f, 0.122f, 0.114f), FLinearColor(0.27f, 0.255f, 0.24f), Now.Seed * 5u + static_cast<uint32>(K * 9 + F) };
 			Trail(K, Hull.Funnels[F], Stack);
 		}
 		if (She.bLost && Time > She.LostAt)
 		{
-			const double Share = (Time - She.LostAt) / FMath::Max(She.UnderAt - She.LostAt, 0.1), Comes = Sea::Smooth(0.25, 0.85, Share), Goes = 1.0 - Sea::Smooth(She.UnderAt + 0.2, She.UnderAt + 3.0, Time);
+			const double Share = (Time - She.LostAt) / FMath::Max(She.UnderAt - She.LostAt, 0.1), Comes = Sea::Smooth(0.12, 0.50, Share), Goes = 1.0 - Sea::Smooth(She.UnderAt + 0.2, She.UnderAt + 3.0, Time);
 			if (Comes > 0.0 && Goes > 0.0)
 			{
 				const FVector Middle = SpotOf(K, FMath::Min(Time, She.UnderAt), false, FVector::ZeroVector);
 				const FVector Line = Now.Ahead;
 				Brush.NewHeap(FVector(Middle.X, Middle.Y, Now.Water));
-				const int32 Many = bClose ? 14 : 7;
+				const int32 Many = bClose ? 22 : 9;
 				for (int32 J = 0; J < Many; ++J)
 				{
 					const uint32 Dice = She.Own * 13u + static_cast<uint32>(J);
 					const double Along = (static_cast<double>(J) + 0.5) / Many - 0.5, Hand = J % 2 == 0 ? 1.0 : -1.0, Boils = FMath::Frac(0.55 * Time + TheaterMapArmies::Throw(Dice, 1u));
 					const double Reaches = Share < 1.0 ? 1.0 : 1.0 - 0.45 * FMath::Min(Share - 1.0, 1.0);
-					const FVector At = FVector(Middle.X, Middle.Y, Now.Water + 0.05 * UnitScale) + (Line * (Along * 0.92 * Reaches * She.Long) + FVector(-Line.Y, Line.X, 0.0) * (Hand * (0.25 + 0.55 * TheaterMapArmies::Throw(Dice, 2u)) * She.Beam)) * M;
-					Brush.Lump(At, She.Beam * (0.20 + 0.26 * Boils) * M, Foam, Left * 0.85f * static_cast<float>(Comes * Goes * FMath::Min(1.0, 4.0 * Boils) * (1.0 - Boils)), 0.35 + 0.5 * Boils, Dice);
+					const FVector At = FVector(Middle.X, Middle.Y, Now.Water + 0.05 * UnitScale) + (Line * (Along * 0.92 * Reaches * She.Long) + FVector(-Line.Y, Line.X, 0.0) * (Hand * (0.10 + 0.95 * TheaterMapArmies::Throw(Dice, 2u)) * FMath::Max(She.Beam, 15.0))) * M;
+					Brush.Lump(At, FMath::Max(She.Beam, 15.0) * (0.42 + 0.62 * Boils) * M, Foam, Left * 0.62f * static_cast<float>(Comes * Goes * FMath::Min(1.0, 6.0 * Boils) * (1.0 - Boils)), 0.12 + 0.62 * Boils, Dice);
 				}
 			}
 		}
@@ -858,28 +861,28 @@ void ACampaignMapActor::DrawSeaFight(const FRaidBrush& Brush) const
 				const uint32 Dice = Own + static_cast<uint32>(F) * 5u;
 				// The smoke: thrown out before her in one brown cloud that rolls on, slows and drifts off.
 				const double Spent = 1.0 - FMath::Exp(-2.8 * Since), Gone = Since / SmokeHangs;
-				const int32 Many = bClose ? 4 : 2;
+				const int32 Many = bClose ? 5 : 2;
 				Brush.NewHeap(Muzzle);
 				for (int32 L = 0; L < Many; ++L)
 				{
 					const double Share = (L + 0.5) / Many, Sways = TheaterMapArmies::Throw(Dice, 600u + static_cast<uint32>(L)) - 0.5;
-					Brush.Lump(Muzzle + (Fires * ((0.4 + 3.6 * Share * Spent) * Loud.Puff) + Beside * (1.3 * Sways * Spent * Loud.Puff) + Brush.Downwind * (3.0 * Since) + FVector(0.0, 0.0, (0.8 + 0.9 * Share) * Since)) * M,
-						Loud.Puff * (0.42 + (0.62 + 0.35 * Share) * Spent + 0.13 * Since) * M, FLinearColor(0.42f, 0.375f, 0.32f), Left * 0.86f * static_cast<float>(FMath::Clamp(8.0 * (Since - 0.05), 0.0, 1.0) * FMath::Pow(1.0 - Gone, 1.6)),
+					Brush.Lump(Muzzle + (Fires * ((0.4 + 3.6 * Share * Spent) * Loud.Puff) + Beside * (1.3 * Sways * Spent * Loud.Puff) + Brush.Downwind * (7.0 * Since) + FVector(0.0, 0.0, (1.6 + 1.8 * Share) * Since)) * M,
+						Loud.Puff * (0.42 + (0.62 + 0.35 * Share) * Spent + 0.13 * Since) * M, FLinearColor(0.50f, 0.45f, 0.385f), Left * 0.92f * static_cast<float>(FMath::Clamp(8.0 * (Since - 0.05), 0.0, 1.0) * FMath::Pow(1.0 - Gone, 1.6)),
 						0.12 + 0.75 * Gone, Dice * 3u + static_cast<uint32>(L));
 				}
 				// The sheet of flame, and it is gone again.
-				constexpr double Burns = 0.17;
+				constexpr double Burns = 0.24;
 				if (Since < Burns)
 				{
 					const float Bright = static_cast<float>(1.0 - FMath::Square(Since / Burns));
 					const double Long = Loud.Flame * M;
 					Brush.Light(Muzzle + Fires * (0.6 * Long), 1.5 * Long, FLinearColor(1.0f, 0.50f, 0.18f), 0.30f * Bright);
-					Brush.Flash(Muzzle + Fires * (0.85 * Long), Fires, 1.05 * Long, 0.24 * Long, FLinearColor(1.0f, 0.60f, 0.20f), 0.92f * Bright);
-					Brush.Flash(Muzzle + Fires * (0.45 * Long), Fires, 0.62 * Long, 0.15 * Long, FLinearColor(1.0f, 0.90f, 0.62f), 0.95f * Bright);
+					Brush.Flash(Muzzle + Fires * (0.85 * Long), Fires, 1.05 * Long, 0.40 * Long, FLinearColor(1.0f, 0.60f, 0.20f), 0.92f * Bright);
+					Brush.Flash(Muzzle + Fires * (0.45 * Long), Fires, 0.62 * Long, 0.25 * Long, FLinearColor(1.0f, 0.90f, 0.62f), 0.95f * Bright);
 					for (const double Hand : { -1.0, 1.0 })
 					{
 						const FVector Out = (Fires + Beside * (Hand * (0.24 + 0.30 * TheaterMapArmies::Throw(Dice, Hand > 0.0 ? 631u : 632u)))).GetSafeNormal();
-						Brush.Flash(Muzzle + Out * (0.62 * Long), Out, 0.85 * Long, 0.26 * Long, FLinearColor(1.0f, 0.46f, 0.13f), 0.52f * Bright);
+						Brush.Flash(Muzzle + Out * (0.62 * Long), Out, 0.80 * Long, 0.42 * Long, FLinearColor(1.0f, 0.46f, 0.13f), 0.52f * Bright);
 					}
 				}
 				// And the shells on their way, seen as sparks.
@@ -890,7 +893,7 @@ void ACampaignMapActor::DrawSeaFight(const FRaidBrush& Brush) const
 					auto Flown = [&](double Share) { return Muzzle + Going * Share + FVector(0.0, 0.0, 0.42 * Going.Size2D() * Share * (1.0 - Share)); };
 					const double Share = Age / Sea::Flies;
 					const FVector Here = Flown(Share);
-					Brush.Flash(Here, (Going + FVector(0.0, 0.0, 0.42 * Going.Size2D() * (1.0 - 2.0 * Share))).GetSafeNormal(), 0.30 * Loud.Flame * M, FMath::Max(0.055 * Loud.Flame * M, 0.00035 * Brush.Distance), FLinearColor(1.0f, 0.66f, 0.30f), 0.80f);
+					Brush.Flash(Here, (Going + FVector(0.0, 0.0, 0.42 * Going.Size2D() * (1.0 - 2.0 * Share))).GetSafeNormal(), 0.15 * Loud.Flame * M, FMath::Max(0.025 * Loud.Flame * M, 0.00035 * Brush.Distance), FLinearColor(1.0f, 0.66f, 0.30f), 0.80f);
 				}
 			}
 		}
@@ -901,12 +904,12 @@ void ACampaignMapActor::DrawSeaFight(const FRaidBrush& Brush) const
 		}
 		for (int32 C = 0; C < Salvo.Columns && Fell - 0.06 * C > 0.0 && Fell < Shape::SplashLasts; ++C)
 		{
-			// (white columns, the first of a large ship's salvo with all that is thrown out of it; the others a breath later)
+			// (white columns, one a breath after the other; a large ship's with all that is thrown out of them)
 			FVector At = Now.Place(Salvo.X[static_cast<size_t>(C)], Salvo.Y[static_cast<size_t>(C)]) + Turned;
 			At.Z = Now.Water;
 			const double Big = Sea::Of(By.Class).Column * M;
 			Brush.NewHeap(At);
-			Shape::Splash(Fell - 0.06 * C, Own + static_cast<uint32>(C) * 7u, bClose && C == 0 && By.Class != Sea::Destroyer, Draws(At, Big));
+			Shape::Splash(Fell - 0.06 * C, Own + static_cast<uint32>(C) * 7u, bClose && By.Class != Sea::Destroyer, Draws(At, Big));
 		}
 	}
 	// ---- What strikes home: the burst, where she was; then fire on board, and its smoke behind her. ----
@@ -952,7 +955,7 @@ void ACampaignMapActor::DrawSeaFight(const FRaidBrush& Brush) const
 		for (int32 B = 0; B < (Hit.bMortal ? 2 : 1); ++B)
 		{
 			const FVector From = Spot + FVector(B == 0 ? 0.0 : 0.17 * (Hit.Along > 0.0 ? 1.0 : -1.0) * Hull.Parts->Long, 0.0, 0.0);
-			FTrail Smoke{ Hit.At + 0.25 + 0.3 * B, Until, bClose ? 0.20 : 0.40, Hit.bMortal ? 6.4 : 5.0, 0.62 * Much * Loud.Smoke, 2.3, 7.0, 3.6, 0.95f, Black, Own * 3u + static_cast<uint32>(B) };
+			FTrail Smoke{ Hit.At + 0.25 + 0.3 * B, Until, bClose ? 0.21 : 0.42, Hit.bMortal ? 8.0 : 5.5, 0.62 * Much * Loud.Smoke, 2.7, 13.0, 19.0, 0.95f, Black, FLinearColor(0.175f, 0.163f, 0.152f), Own * 3u + static_cast<uint32>(B) };
 			Trail(Hit.Ship, From, Smoke);
 			if (Time < Until && !Poses[Hit.Ship].bGone)
 			{
