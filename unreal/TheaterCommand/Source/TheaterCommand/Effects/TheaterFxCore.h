@@ -1681,10 +1681,10 @@ namespace TheaterFx
 				const double X = std::min(1.0, std::max(0.0, After / Over));
 				return TakeFrom + (1.0 - TakeFrom) * X * (2.0 - X);
 			}
-			/** Seconds from its start until a filmed fire has come so far Out from its middle, 1 its edge (Took's other way round). */
-			double CatchesAt(double Out) const
+			/** Seconds from its start until a filmed fire has come so Far from its middle, 1 its edge (Took's other way round). */
+			double CatchesAt(double Far) const
 			{
-				const double Share = std::min(1.0, std::max(0.0, (Out - TakeFrom) / std::max(1.0 - TakeFrom, 1e-3)));
+				const double Share = std::min(1.0, std::max(0.0, (Far - TakeFrom) / std::max(1.0 - TakeFrom, 1e-3)));
 				return FilmTakeS * (1.0 - std::sqrt(1.0 - Share));
 			}
 		};
