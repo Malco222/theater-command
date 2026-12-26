@@ -1,6 +1,10 @@
+// @ts-ignore node's own module: the tree's type check loads three's types only
 import { spawnSync } from 'node:child_process';
+// @ts-ignore
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+// @ts-ignore
 import { tmpdir } from 'node:os';
+// @ts-ignore
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 

@@ -72,7 +72,7 @@ namespace SeaClose
 	};
 
 	/** One kind of sound: its takes, how near the ear has to be, the least seconds between two, and the most of them in any
-	 * five seconds. */
+	 * five seconds. With "on" false in the file it is silent, and its takes are not asked for. */
 	struct Kind
 	{
 		DeepSound::Choice Of;
@@ -83,7 +83,7 @@ namespace SeaClose
 
 		void Read(const Json& J, double NearerThan, double Gap, int Many)
 		{
-			Of = DeepSound::ReadChoice(J);
+			Of = J["on"].Truth(true) ? DeepSound::ReadChoice(J) : DeepSound::Choice();
 			Within = std::max(0.0, J["within"].Num(NearerThan));
 			Apart = std::max(0.0, J["apart"].Num(Gap));
 			Most = std::max(1, static_cast<int>(J["most"].Num(Many)));

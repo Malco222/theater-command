@@ -9,6 +9,7 @@ import { isleKeepOn } from './islekeep';
 import { leavesHome, mayLeave } from './middleeast';
 import { NAVY, canPass } from './navy';
 import { pacificGround } from './pacific';
+import { cededBy, truceFoes } from './parley';
 import { descentAsks } from './staff';
 import { reckonSeen, unseenAt, type StaffEye } from './staffknows';
 import { STACK, type Corps, type Game, type Region } from './types';
@@ -19,9 +20,24 @@ const worth = (c: Corps): number => c.divs * c.str;
 /** An island as a landing marks one (navy.ts landCorps): a row of the islands' table, or a province beyond Europe with no neighbour by land. */
 const isle = (g: Game, r: Region): boolean => farOn(g) && (!!islandOf(g, r) || (!r.nb.length && beyondEurope(r)));
 
-/** An island a country's side holds that was taken in this war, from an enemy the country still fights (as staff.ts rearMonth reads "taken"). */
+/**
+ * (Peace at a price, parley.ts cededBy; the playtest of 25 December 2026: Okinawa, Formosa, Saipan and Taihoku, given up
+ * for peace, stood without a soldier a year later, and the giver broke the truce and landed on three of them the same
+ * day.) Ground its holder has by such a peace, from a country it still has to reckon with (the truce runs, or the two
+ * are at war again): an island, or a harbour with none of its holder's own ground next door by land.
+ */
+const gotByPeace = (g: Game, r: Region): boolean =>
+  farOn(g) && r.port && (isle(g, r) || !r.nb.some((j) => g.regions[j].ctrl === r.ctrl)) && !!cededBy(g, r);
+
+/**
+ * An island a country's side holds that was taken in this war, from an enemy the country still fights (as staff.ts
+ * rearMonth reads "taken"); or ground it has by a peace at a price that its giver may come back for (gotByPeace).
+ */
 export const takenIsle = (g: Game, nat: string, r: Region): boolean =>
-  isle(g, r) && r.seas.length > 0 && allied(g, nat, r.ctrl) && !!r.prev && atWar(g, nat, r.prev);
+  r.seas.length > 0 && allied(g, nat, r.ctrl) && ((isle(g, r) && !!r.prev && atWar(g, nat, r.prev)) || gotByPeace(g, r));
+
+/** Whom a country reckons with as it reckons with an enemy: those it is at war with, and those that may end a truce with it by their own declaration (parley.ts truceFoes; none with that rule off). */
+const foesOf = (g: Game, nat: string): string[] => [...new Set([...g.nations[nat].atWar, ...truceFoes(g, nat)])].sort();
 
 /**
  * The strongest wave an enemy has standing in one harbour of his, in divisions, as the asking staff reckons it: the
@@ -29,8 +45,8 @@ export const takenIsle = (g: Game, nat: string, r: Region): boolean =>
  * hop). Under the fog it is what the staff has in sight there (its reports, its estimate, its count) and, where it
  * sees nothing, what it reckons of his unseen army to stand there, as it reckons a beach's defenders (ai.ts nearShore).
  */
-function waveAt(g: Game, nat: string, p: Region, cap: number, eye: StaffEye | null): number {
-  const want = (u: Corps): boolean => !u.dead && atWar(g, u.nat, nat) && u.kind !== 'fort' && u.kind !== 'eng' && u.kind !== 'art' && !u.stay && u.town === undefined;
+function waveAt(g: Game, nat: string, p: Region, cap: number, eye: StaffEye | null, foes: readonly string[]): number {
+  const want = (u: Corps): boolean => !u.dead && (atWar(g, u.nat, nat) || foes.includes(u.nat)) && u.kind !== 'fort' && u.kind !== 'eng' && u.kind !== 'art' && !u.stay && u.town === undefined;
   const each: number[] = [];
   if (!eye) { for (const u of p.units) if (want(u)) each.push(worth(u)); }
   else if (eye.sight[p.id] === SIGHT.none) { for (let n = unseenAt(g, eye, p.ctrl, p.id); n > 1e-9; n -= 1) each.push(Math.min(1, n)); }
@@ -55,7 +71,8 @@ function waveAt(g: Game, nat: string, p: Region, cap: number, eye: StaffEye | nu
 export function waveFeared(g: Game, nat: string, r: Region, eye: StaffEye | null): number {
   const range = NAVY.landing.range, room = wholeRoom(g, r);
   let most = 0;
-  for (const e of [...g.nations[nat].atWar].sort()) {
+  const foes = foesOf(g, nat);
+  for (const e of foes) {
     const x = g.nations[e];
     if (!x?.alive || x.dormant || !(x.sealift > 0)) continue;
     const d = new Int16Array(g.seas.length).fill(-1), q: number[] = [];
@@ -71,7 +88,7 @@ export function waveFeared(g: Game, nat: string, r: Region, eye: StaffEye | null
       if (p.nb.some((j) => atWar(g, e, g.regions[j].ctrl))) continue;
       const here = e !== g.human && leavesHome(g, e, p) ? Math.min(cap, (spare ??= mayLeave(g, e))) : cap;
       if (here < 1) continue;
-      const w = waveAt(g, nat, p, here, eye);
+      const w = waveAt(g, nat, p, here, eye, foes);
       if (w > most) most = w;
     }
   }
@@ -89,6 +106,19 @@ export function guardAsked(g: Game, nat: string, r: Region, eye: StaffEye | null
   const D = descentAsks();
   if (!D) return 0;
   return (waveFeared(g, nat, r, eye) * NAVY.landing.assault) / D.odds;
+}
+
+/**
+ * (Peace at a price, parley.ts postGuards.) How far ground a country has by such a peace stands short of the guard its
+ * giver would have to stop for, in divisions, the day the peace is signed: reckoned as guardAsked reckons it, from the
+ * giver's troops as they stand (the treaty's own day, when both sides' troops are counted off the ground that changes
+ * hands), and whatever the switch of the islands' guard says, since the peace posts it once and no staff's ships
+ * are asked. 0 on ground that is no such ground.
+ */
+export function peaceGuardShort(g: Game, nat: string, r: Region): number {
+  const D = descentAsks();
+  if (!D || !r.seas.length || !gotByPeace(g, r)) return 0;
+  return Math.max(0, (waveFeared(g, nat, r, null) * NAVY.landing.assault) / D.odds - standing(g, nat, r));
 }
 
 /** Everybody of a country's side on an island, in divisions: engineers apart, and without the corps named. */

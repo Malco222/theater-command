@@ -46,6 +46,7 @@ namespace SeaFilmSky
 		Out.Picture = Picture;
 		Out.bTurned = bTurned;
 		double Overcast = 0.0;
+		auto Mirrored = [&Out](double R, double G, double B, double Falls) { Out.Over[0] = R; Out.Over[1] = G; Out.Over[2] = B; Out.Falls = Falls; };
 		switch (Picture)
 		{
 		case LandDome::Kind::Fair:
@@ -53,12 +54,15 @@ namespace SeaFilmSky
 			break;
 		case LandDome::Kind::Towers:
 			Overcast = 0.35; Out.Above = 0.95; Out.Horizon = 0.88; Out.ShadeCover = 0.48;
+			Mirrored(0.52, 0.51, 0.49, 0.10);
 			break;
 		case LandDome::Kind::Low:
 			Overcast = 0.2; Out.Above = 0.9; Out.Horizon = 0.85; Out.ShadeCover = 0.36;
+			Mirrored(0.58, 0.54, 0.50, 0.10);
 			break;
 		case LandDome::Kind::Deck:
 			Overcast = 1.0; Out.Sun = 0.42; Out.Horizon = 0.6;
+			Mirrored(0.58, 0.57, 0.54, 0.14);
 			break;
 		}
 		Out.Unlit = 0.7 * Out.Sun + 0.3 * Out.Above;

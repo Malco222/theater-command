@@ -23,6 +23,7 @@ import { startOpen } from '../src/campaign/staff';
 import { beginHuman, humanUp, stepAI } from '../src/campaign/turn';
 import type { Corps, Game } from '../src/campaign/types';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
+import { monthPlan } from '../unreal/TheaterCommand/Rules/moves-page';
 
 interface Button { label: string; act: string; ok: boolean; tip: string }
 interface Row { k: string; t: string; tip: string; tone?: number }
@@ -380,6 +381,30 @@ describe('said once for every month (25 December 2026: the same press as each mo
     expect(TC.view().todo.some((r) => r.t.endsWith('CORPS WAIT IN THE REAR'))).toBe(false);
     for (const c of put.slice(0, 2)) expect(where().get(c.id)).toEqual([c.reg, -1]);
   });
+
+  // (The playtest of the monthly orders, 25 December 2026, find 5: Brazil at peace in September 1939, three of its four
+  // corps on the road to the empty Amazon, the border of the countries its campaign names.)
+  it('at peace it sends nobody to a border with no army beyond it, and says so; the press for once still does', () => {
+    const begin = (nat: string): Game => { (TC as unknown as { start: (o: object) => void }).start({ human: nat, seed: 5, view: 'grand' }); return loadGame(TC.save().text)!; };
+    const stand = (g: Game): number[][] => g.corps.filter((c) => c.nat === g.human && !c.dead).map((c) => [c.id, c.reg, marchOf(g, c)]);
+    const nor = begin('NOR'), plan = planReserves(nor)!;
+    expect(plan.now.eve).toBe(true);
+    expect(plan.goals.length).toBeGreaterThan(0);
+    expect(plan.goals.every((x) => !x.front.foes)).toBe(true);
+    expect(monthPlan(nor)!.goals).toEqual([]);
+    const said = 'No army is seen on the other side of your border yet, so for now they stay.';
+    expect(TC.act('moves:keep:1').note).toBe(`From now on the corps that wait in the rear go up as each month opens. ${said}`);
+    const at = stand(now());
+    expect(section(TC.page('moves')!, 'EVERY MONTH').rows[0].lines).toContain(said);
+    TC.endMonth();
+    expect(stand(now())).toEqual(at);
+    expect(TC.act('moves:send').ok).toBe(true);
+    // Turkey's border at Diyarbakir has the other side's troops beyond it: there the order sends as the press would.
+    const tur = begin('TUR');
+    expect(planReserves(tur)!.now.eve).toBe(true);
+    expect(monthPlan(tur)!.goals.map((x) => tur.regions[x.front.region].name)).toEqual(['Diyarbakir']);
+    expect(TC.act('moves:keep:1').note).toMatch(/^From now on the corps that wait in the rear go up as each month opens\. (One|1) corps is on the road to Diyarbakir/);
+  }, 120000);
 
   it('while it stands, no row of the list asks for that press', () => {
     const { g } = tired();

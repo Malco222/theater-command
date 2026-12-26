@@ -1505,7 +1505,7 @@ bool AAirBattle::BeginReplay(const FString& Key)
 	S.Desk.Begin(S.Board, S.Recording.Views.front().Head.Me);
 	PilotRows(S); // (the fighter pilots' rows, read once as the battle begins)
 	RadioRead(S, S.Recording.Seed ? S.Recording.Seed : 238); // (the crew radio's row, read once as the battle begins; off, nothing)
-	S.Card = S.Desk.CardOf(S.Recording.Card);
+	S.Card = S.Desk.CardOf(S.Recording.Card, &S.Recording.Views.front());
 	S.BattleT = S.Recording.Views.front().Head.T;
 	return Open(Key);
 }
@@ -11014,6 +11014,10 @@ void AAirBattle::PlayEffects()
 						}
 					}
 					GunTakes.Add(SoundKey, Played);
+					if (!bShip)
+					{
+						S.Arms.Fires(SoundKey, E.What, E.Text, Together, bOwnGuns);
+					}
 				}
 				else if (Recording)
 				{
@@ -11113,14 +11117,17 @@ void AAirBattle::PlayEffects()
 			// shooting"): a take still playing is faded out at once, not left to run to its end after the trigger is up.
 			TArray<TWeakObjectPtr<UAudioComponent>> Playing;
 			GunTakes.MultiFind(StopKey, Playing);
+			const UAudioComponent* Heard = nullptr;
 			for (const TWeakObjectPtr<UAudioComponent>& Take : Playing)
 			{
 				if (Take.IsValid())
 				{
+					Heard = Take->IsPlaying() ? Take.Get() : Heard;
 					Take->FadeOut(0.08f, 0.0f);
 				}
 			}
 			GunTakes.Remove(StopKey);
+			GunRings(StopKey, Heard); // (row "armsound": and dies away with its last rounds, where it was only cut off)
 			break;
 		}
 		case AirShow::FxKind::Hit:

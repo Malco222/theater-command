@@ -78,3 +78,18 @@ export function helpersSaid(g: Game, who: string[], tie: string): string {
   const said = listed(names);
   return `${said.charAt(0).toUpperCase()}${said.slice(1)} ${one ? 'declares' : 'declare'} war on you the same month: ${one ? 'it is' : 'each is'} ${tie}.`;
 }
+
+/**
+ * What a peace does to his money, for PEACE TALKS before he signs. (The Pacific playtest played by hand as America,
+ * August 1945: 9,833 a month before ACCEPT and 2,829 the instant after, and neither the offer nor the button had said
+ * so; the month's summary says it a month later, turnedLine.) `ends`: the countries his war with would end. '' unless
+ * those are all the wars he has and his industry then goes back to a lower share. Reads the ledger and changes nothing.
+ */
+export function peacePurse(g: Game, nat: string, ends: string[]): string {
+  const n = g.nations[nat];
+  if (!n?.alive || g.flags.open !== 1 || !n.atWar.length || n.atWar.some((y) => !ends.includes(y))) return '';
+  const full = warFooting(g, nat), now = footShare(g, nat, full ?? 1), then = atPeaceShare(g, nat);
+  if (then >= now) return '';
+  // (America's industry, and any other's that climbs: a new war begins its climb where the peace leaves it.)
+  return `It would end your last war: your industry goes back to ${share(then)}, about ${shown(-moreAt(g, nat, now, then))} a month less.${full !== null ? ' A new war climbs back from there a step each month.' : ''}`;
+}

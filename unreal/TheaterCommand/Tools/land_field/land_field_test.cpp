@@ -2207,6 +2207,30 @@ int main(int Argc, char** Argv)
 				Check(Beds > 0 && (Of[0] > 0) + (Of[1] > 0) + (Of[2] > 0) >= 2 && OffRow == 0 && OffWay == 0 && Thin * 4 <= Beds, "round a city beet, potatoes and cabbages stand along the very rows their beds' and strips' ground draws",
 				      Fmt("%.0f, %.0f and %.0f metres of them in %.0f places, ", static_cast<double>(Of[0]), static_cast<double>(Of[1]), static_cast<double>(Of[2]), static_cast<double>(Beds)) + Fmt("%.0f off a row, %.0f across it, %.0f places thin", static_cast<double>(OffRow), static_cast<double>(OffWay), static_cast<double>(Thin)));
 			}
+			// (what stands in its rows turns the way it is lit: a leaf's upper halves up, its underside down. It is drawn from one
+			// side only, so a leaf the other way round shows its inside)
+			if (F.Tried("beetrows") && F.Tried("outskirts") && F.Tried("city") && F.Snow <= 0.0 && G.BaseOf(LandField::Base::Clut14).Radius > 0.0f && !G.BaseOf(LandField::Base::Clut14).Near.Empty())
+			{
+				auto Turned = [&G](LandField::Base Of) {
+					const LandField::Mesh& M = G.BaseOf(Of).Near;
+					size_t With = 0;
+					for (size_t Face = 0; Face + 2 < M.Triangles.size(); Face += 3)
+					{
+						double P[3][3], N[3] = {};
+						for (size_t K = 0; K < 3; ++K)
+							for (size_t C = 0; C < 3; ++C)
+							{
+								P[K][C] = M.Positions[M.Triangles[Face + K] * 3 + C];
+								N[C] += M.Normals[M.Triangles[Face + K] * 3 + C];
+							}
+						const double A[3] = { P[1][0] - P[0][0], P[1][1] - P[0][1], P[1][2] - P[0][2] }, B[3] = { P[2][0] - P[0][0], P[2][1] - P[0][1], P[2][2] - P[0][2] };
+						With += (A[1] * B[2] - A[2] * B[1]) * N[0] + (A[2] * B[0] - A[0] * B[2]) * N[1] + (A[0] * B[1] - A[1] * B[0]) * N[2] > 0.0 ? 1 : 0;
+					}
+					return M.Triangles.empty() ? 0.0 : 3.0 * static_cast<double>(With) / static_cast<double>(M.Triangles.size());
+				};
+				const double Beet = Turned(LandField::Base::Beet), Potatoes = Turned(LandField::Base::Clut13), Cabbages = Turned(LandField::Base::Clut14);
+				Check((Beet > 0.5) == (Potatoes > 0.5) && (Beet > 0.5) == (Cabbages > 0.5), "a garden's leaves show their upper sides, as the fields' beet does", Fmt("%.2f of beet's faces turn as they are lit, %.2f of the potatoes', %.2f of the cabbages'", Beet, Potatoes, Cabbages));
+			}
 			Check(Unlaned == 0, "a lane's width told only on the lane and its verge", Fmt("%.0f of %.0f points told", static_cast<double>(Unlaned), static_cast<double>(Ruts)));
 			// (read between its points, as the surface reads it: the middle of every lane is where its tracks are laid round, but
 			// for where two meet)

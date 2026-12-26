@@ -262,6 +262,28 @@ int main(int Count, char** Words)
 			}
 		}
 	}
+	// ---- The after card's long lists of squadrons ----
+	{
+		using AirHudWords::ShortLists;
+		std::vector<std::string> Names = { "German I./JG 2", "I./JG 2", "II./JG 2", "III./JG 2", "Jagdgruppe 1", "1st Fighter Aviation Regiment (1 of 3)", "1st Fighter Aviation Regiment (2 of 3)" };
+		for (int K = 1; K <= 7; ++K) Names.push_back("8th Guards Division, " + std::to_string(K) + "th Regiment");
+		const auto All = [](int From, int To)
+		{
+			std::string Out;
+			for (int K = From; K <= To; ++K) Out += (K == From ? "" : K == To ? " and " : ", ") + std::string("the 8th Guards Division, ") + std::to_string(K) + "th Regiment";
+			return Out;
+		};
+		Same(ShortLists("The escort: " + All(1, 7) + " came late to the rendezvous and " + All(2, 6) + " missed it.", Names),
+			"The escort: the 8th Guards Division, 1th Regiment, the 8th Guards Division, 2th Regiment, the 8th Guards Division, 3th Regiment and 4 more came late to the rendezvous and "
+			"the 8th Guards Division, 2th Regiment, the 8th Guards Division, 3th Regiment, the 8th Guards Division, 4th Regiment and 2 more missed it.", "both lists of the escort's line cut short");
+		const std::string Four = "The escort: " + All(1, 4) + " came late to the rendezvous.";
+		Same(ShortLists(Four, Names), Four, "a list of four stays");
+		Same(ShortLists("On the day, well led: III./JG 2, the 1st Fighter Aviation Regiment (2 of 3), I./JG 2, II./JG 2 and the Jagdgruppe 1; ragged: the 1st Fighter Aviation Regiment (1 of 3).", Names),
+			"On the day, well led: III./JG 2, the 1st Fighter Aviation Regiment (2 of 3), I./JG 2 and 2 more; ragged: the 1st Fighter Aviation Regiment (1 of 3).", "names with and without the article");
+		const std::string Other = "The raid cost you 38 fighters and 45 bombers, and the Germans lost 108 fighters.";
+		Same(ShortLists(Other, Names), Other, "a line with no list stays");
+		Same(ShortLists(Four, {}), Four, "and with no names known");
+	}
 	if (Failures) std::printf("%d failures\n", Failures);
 	else std::printf("PASS: the plainer air battle screen's words\n");
 	return Failures ? 1 : 0;

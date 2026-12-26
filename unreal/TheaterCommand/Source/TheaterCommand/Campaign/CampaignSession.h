@@ -241,6 +241,8 @@ public:
 	FString WhyNotLead(const TArray<int32>& CorpsIds, int32 RegionId);
 	/** Why the chosen corps cannot go by sea to a place the by-sea offer leaves out: the rules' own sentence for the first test it fails, or nothing. */
 	FString WhyNotBySea(const TArray<int32>& CorpsIds, int32 RegionId);
+	/** (Release 2; the Pacific playtest of 24 December 2026, A25.) What the crossing to a harbour of the by-sea offer would cost the corps in hand, in the rules' sentence ("The crossing runs through the Western Approaches: about 2 in 100 of the men could be lost ..."); empty where the crossing is clear, and with a rules bundle before it. It changes nothing. */
+	FString CrossingWarn(const TArray<int32>& CorpsIds, int32 RegionId);
 	bool OrderGate(int32 GateId, bool bShut, FString& OutNote);
 	/** (Rules 84.2.) The warning where the corps in hand are the last to hold a gate's province: "If they go, the Panama Canal is left to its town guard: about 4,800 men, and no army." */
 	FString GateLeft(const TArray<int32>& CorpsIds);

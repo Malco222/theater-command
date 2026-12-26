@@ -34,6 +34,7 @@ class UProceduralMeshComponent;
 class UTheaterStillMesh;
 namespace ShipCrew
 {
+	struct DoorNow;
 	struct Foreseen;
 	struct GunHand;
 	struct Plan;

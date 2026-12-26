@@ -53,8 +53,11 @@ public:
 	using FFire = FleetSea::Fire;
 	FleetWake::Scene& Scene() { return Laying; }
 	void SetFires(const TArray<FFire>& Given) { Fires = Given; }
+	using FHull = FleetSea::Hull;
+	void SetHulls(const TArray<FHull>& Given) { Hulls = Given; }
 	FleetWake::Scene Laying;
 	TArray<FFire> Fires;
+	TArray<FHull> Hulls;
 };
 
 /** The stage (Battle/AirStage.h), as the fires ask it: here every ship but a submarine burns on the water as she goes down
@@ -586,7 +589,7 @@ int main(int Argc, char** Argv)
 	size_t Drew = 0;
 	Keeping Kept;
 	size_t MostShips = 0, MostTracks = 0, MostPatches = 0, MostSteps = 0;
-	int32 MostFires = 0;
+	int32 MostFires = 0, MostHulls = 0;
 	double Took = 0.0, Longest = 0.0;
 	long long Laid = 0;
 	SeaShow::Vec Eye(0.0, -3000.0, 900.0);
@@ -942,6 +945,12 @@ int main(int Argc, char** Argv)
 			Numbers.Ask(Fine({ Fire.X, Fire.Y, Fire.High, Fire.Ax, Fire.Ay, Fire.Bx, Fire.By, Fire.Bright }), T, -2);
 			Shares.Ask(Whole(Fire.Bright), T, -2);
 		}
+		// (the ships it mirrors stand where the show has them, none taller than a battleship's bridge)
+		for (const FFleetSeaSheet::FHull& Hull : G.RealSea->Hulls)
+		{
+			Numbers.Ask(Fine({ Hull.X, Hull.Y, Hull.AheadX, Hull.AheadY, Hull.Long, Hull.Beam, Hull.High }) && Hull.High <= 32.0 && std::fabs(std::hypot(Hull.AheadX, Hull.AheadY) - 1.0) < 1e-6, T, -3);
+		}
+		MostHulls = std::max(MostHulls, G.RealSea->Hulls.Num());
 		MostShips = std::max(MostShips, S.Ships.size());
 		MostTracks = std::max(MostTracks, S.Tracks.size());
 		MostPatches = std::max(MostPatches, S.Patches.size());
@@ -959,7 +968,7 @@ int main(int Argc, char** Argv)
 	{
 		Check(R->What, R->Broke == 0, std::to_string(R->Held) + " asked, " + std::to_string(R->Broke) + " broke it" + (R->First.empty() ? "" : ", first " + R->First));
 	}
-	std::printf("  note  at the most %zu ships, %zu points of their wakes, %zu tracks, %zu patches, %d fires; %.3f ms to lay (longest %.2f)\n", MostShips, MostSteps, MostTracks, MostPatches, MostFires, Took / static_cast<double>(std::max<long long>(1, Laid)), Longest);
+	std::printf("  note  at the most %zu ships, %zu points of their wakes, %zu tracks, %zu patches, %d fires, %d ships mirrored; %.3f ms to lay (longest %.2f)\n", MostShips, MostSteps, MostTracks, MostPatches, MostFires, MostHulls, Took / static_cast<double>(std::max<long long>(1, Laid)), Longest);
 	if (G.ShipsSea)
 	{
 		Check("the water at the nearest ships' sides goes into the wakes (one ship's at the least, on the mean)", SidesTold >= Laid, std::to_string(SidesTold) + " ships' in " + std::to_string(Laid) + " pictures");

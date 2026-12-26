@@ -904,14 +904,15 @@ export interface CivicOrder { region: number; line: string; label: string; town:
  * the treasury it has, down to `leave`, by the chooser every computer country builds by (civicNext), asked of all its
  * home towns and not only the richest 30. A smaller budget is the same list cut short. Each is truly ordered here,
  * through orderCivic, so that the next is chosen as it would be after it, and all of it is taken back before this
- * returns: the war is left as it was.
+ * returns: the war is left as it was. `shut`: a town where nothing should be begun now, by its province.
  */
-export function civicPlan(g: Game, nat: string, leave: number, keeps = false): CivicOrder[] {
+export function civicPlan(g: Game, nat: string, leave: number, keeps = false, shut?: (region: number) => boolean): CivicOrder[] {
   const n = g.nations[nat], out: CivicOrder[] = [];
   if (!civicRules(g) || !n?.alive || n.capital < 0) return out;
   const home = civicAdvice(g, nat).home.map((id) => g.regions[id]);
   const built = levelsBuilt(g, n, home);
   let open = notSpoken(g, nat, home);
+  if (shut) open = open.filter((r) => !shut(r.id));
   const pp = n.pp, queued = n.queue.length, next = g.nextBuild;
   try {
     for (;;) {

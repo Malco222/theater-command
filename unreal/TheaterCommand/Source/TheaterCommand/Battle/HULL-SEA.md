@@ -72,6 +72,12 @@ puts it into one.
   is drawn in upright threads (the lace picture's streaks, turned), and water seen this steeply mirrors little.
 - On the level sea the sheet's foot has to end before the drawn sea (`Level`): it shows through the foam that lies there, which hides
   nothing, and would end in a straight line. On the new sea the waves hide the foot, and it has to go on down behind them.
+- By her stem the foam on the level sea (`SeaFoam.cpp`, `AcrossHer`: `Leaps`, `AtStem`, `Bits`) must not be heaped to one height: it had a
+  top like a ruler, and across her bow it stood as a stiff white triangle. No two metres of it are alike now, its face is round, its
+  foot goes a little under the sea, and it begins a metre ahead of her stem, where bare water showed her dark forefoot.
+- What runs down her plating is drawn with the lace picture's long streaks turned upright. Its net of cells, bent by the slow patches,
+  gave pale curls like oil paint on dark steel. Where the sheet stands off her plates (`Lies` in `HullWash.cpp`) nothing runs, or each
+  run shows the bend.
 - A ship at rest and a ship in a turn both need the wash to fade past her stem and her stern, or it ends in a step in the sea.
 
 ## Checks

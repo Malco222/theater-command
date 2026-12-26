@@ -77,7 +77,10 @@ describe('the paddy\'s single blades only near the eye', () => {
     // (asked once as the field's things are laid; everything made stands under that answer)
     expect(count(layThings, 'LandBladesNear::Asked()')).toBe(1);
     expect(inOrder(layThings, ['ClutterTwin.Reset();', 'BladesNearKinds.Reset();', 'BladesNearAsked = LandBladesNear::Asked();', 'UStaticMesh* LeanMesh = nullptr;'])).toBe(true);
-    expect(lean).toMatch(/^UStaticMesh\* LeanMesh = nullptr;\s*const bool bCornLean = [^;]*;\s*int32 LeanAt = -1;\s*if \(BladesNearAsked != 0 && bClutter && !bStalks && \(bCornLean \|\| \(Base != LandField::Base::Wheat && LandBladesNear::Bladed\(Shape\)\)\)\)\s*\{/);
+    expect(lean).toMatch(/^UStaticMesh\* LeanMesh = nullptr;\s*const bool bCornLean = [^;]*;\s*int32 LeanAt = -1;/);
+    // (the beet, a switch of its own, tests/waste-leaves-near.test.ts, shares the block)
+    expect(lean).toContain('if (bFlatLeaves || (BladesNearAsked != 0 && bClutter && !bStalks && (bCornLean || (Base != LandField::Base::Wheat && LandBladesNear::Bladed(Shape)))))');
+    expect(lean).toMatch(/const bool bFlatLeaves = LeavesNearAsked != 0 && /);
     expect(count(battle, 'LandBladesNear::Bladed(')).toBe(1);
     expect(count(battle, 'LandBladesNear::Lean(')).toBe(1);
     // (the kinds are listed only where a lean mesh was made, and everything later goes by that list)
@@ -93,7 +96,7 @@ describe('the paddy\'s single blades only near the eye', () => {
   });
 
   it('the lean mesh is made by the same maker with the same paints, and the mesh of today becomes the twin', () => {
-    expect(lean).toContain('const LandField::BaseMesh LeanShape = LandBladesNear::Lean(Shape);');
+    expect(lean).toContain('const LandField::BaseMesh LeanShape = bFlatLeaves ? LandLeavesNear::Lean(Shape) : LandBladesNear::Lean(Shape);');
     expect(lean).toContain('LeanMesh = LeanShape.Near.Tris() < Shape.Near.Tris() ? LandParts::ThingMesh(this, FName(*(Name + TEXT("_LeanMesh"))), LeanShape, Tint, Paint, Leaves, U, Further, bOnBark) : nullptr;');
     // (the whole mesh is made by the line it was always made by, with the same words after its name)
     expect(layThings).toContain('UStaticMesh* Mesh = LandParts::ThingMesh(this, FName(*(Name + TEXT("_Mesh"))), Shape, Tint, Paint, bStalks ? nullptr : Leaves, U, Further, bOnBark);');

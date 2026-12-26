@@ -22,3 +22,8 @@ licences are non-commercial: they come to the Mac in a bundle, with the recipe t
 | [Metal barrel rolling](https://freesound.org/people/caquet/sounds/432217/) | caquet | CC0 | plane_sea |
 | [Rolling Metal Barrel](https://freesound.org/people/Mateusz_Chenc/sounds/512215/) | Mateusz_Chenc | CC0 | plane_sea |
 | USS Higgins, countermeasure wash-down (DVIDS audio 916483) | US Navy | public domain | hull_slam_heavy, water_falls_heavy, water_falls_light, plane_sea, sea_closes |
+| [Walking and running on a steel floor](https://freesound.org/people/SoundsofTheMachine/sounds/809440/) | SoundsofTheMachine | CC0 | boots_many, boots_few, ladder |
+| [Group running in sync on concrete](https://freesound.org/people/jhumbucker/sounds/250538/) | jhumbucker | CC0 | boots_many, boots_few |
+| [Running past, a crowd on a studio's concrete floor](https://freesound.org/people/edwar64896/sounds/250940/) | Mark Edwards, Greenside Productions (edwar64896) | CC BY 4.0 | boots_many |
+| [Going down a metal staircase (bajando una escalera de metal)](https://freesound.org/people/davilcol/sounds/404093/) | davilcol | CC0 | ladder |
+| [Running on metal stairs (Corriendo en escaleras de metal)](https://freesound.org/people/renatofarabeuf/sounds/232664/) | renatofarabeuf | CC BY 3.0 | ladder |

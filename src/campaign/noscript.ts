@@ -33,6 +33,7 @@ interface Rules {
   staff: { least: number; each: number; look: number; ships: Record<string, number>; air: Record<string, number>; yards: number[] };
   goals: { least: number; perRoot: number; seas: number; alone: { short: { title: string; text: string; month: number }; bold: { title: string; text: string; month: number; perMore: number } } } & Record<'short' | 'long' | 'bold', { title: string; text: string; month: number }>;
   says: { on: string; off: string; other: string };
+  rival: { far: number; lift: number; tired: number; says: { on: string; off: string; other: string } };
 }
 export const SANDBOX = data as unknown as Rules;
 
@@ -44,6 +45,16 @@ export const ANYTHING = 5;
 export const noscriptSet = (g: Game): boolean => g.flags[K] === 1;
 /** True where no gate may be read off history's calendar: the switch on, in a grand campaign at Anything goes. */
 export const noScript = (g: Game): boolean => g.flags[K] === 1 && g.flags.open === 1 && g.flags.hist === ANYTHING;
+
+/**
+ * A rival's demand (sandbox.json 'rival', its own switch, the flag 'rival'): where nothing is scripted, a great power in
+ * the player's hands that no neighbour is a match for is sent another great power, which demands a far province or an
+ * island of his (sandclaims.ts claimOnPlayer). Read nowhere else, and never with its switch off.
+ */
+export const rivalSet = (g: Game): boolean => g.flags.rival === 1;
+export const rivalOn = (g: Game): boolean => g.flags.rival === 1 && noScript(g);
+/** The player switches the rule: it is read from the next first day or the month's next look for his neighbour on. */
+export function setRival(g: Game, on: boolean): boolean { if (on) g.flags.rival = 1; else delete g.flags.rival; return rivalSet(g); }
 
 /** The month a year in the data is read against: this one, or a month past every year where nothing is scripted, so that no research is ahead of its time. */
 export const bookTurn = (g: Game, turn: number): number => (noScript(g) ? 999 : turn);
@@ -158,15 +169,39 @@ export function shoresNear(g: Game, nat: string, far = 1, most = 12): Map<string
 export const wants = (g: Game, r: Region): string => (r.oil ? 'its army runs on oil, and there are wells there' : r.fac > (g.flags[`wk:fac:${r.id}`] ?? 0) ? 'there are factories there that it wants for itself'
   : r.port ? 'it wants the harbour' : r.terrain === 'mountain' ? 'its staff wants the heights for a safer frontier' : 'it says the ground was always its own');
 
-/** A claim dealt from the seed: `wakes` is the month its country begins to look for its moment. */
-export type DealtClaim = Ambition & { wakes: number };
-/** The flags a country's claim is kept in: the province, whose it was, the how-manieth claim it is, and the month it wakes. */
-export const claimKeys = (nat: string): Record<'at' | 'on' | 'nth' | 'wakes', string> => ({ at: `ns:cl:${nat}`, on: `ns:co:${nat}`, nth: `ns:ck:${nat}`, wakes: `ns:cw:${nat}` });
+/**
+ * A claim dealt from the seed: `wakes` is the month its country begins to look for its moment. `rival` marks a great
+ * power's demand on a greater one in the player's hands (rivalOn): it is no match for him country against country, and
+ * goes by the troops that stand on the far ground it names. Such a claim across the sea carries `lift`, as history's do,
+ * and is `shy` in a month it would not sail: 'sea' where its admirals would not risk the crossing, 'men' where they
+ * would, its notice has run, and its landing force does not stand at the harbour it sails from (sandclaims.ts
+ * rivalDares, kept at the month's opening).
+ */
+export type DealtClaim = Ambition & { wakes: number; rival?: boolean; shy?: 'sea' | 'men' };
+/** The flags a country's claim is kept in: the province, whose it was, the how-manieth claim it is, the month it wakes, and for a rival's demand its way there (1 by land, 2 by sea) and, by sea, how it stood to the crossing at the month's opening (`dare`: 1 its admirals dare it, 2 they dare it and its notice has run with no landing force at its harbour, none where they dare not) and the harbour its staff gathers that force at (`quay`). */
+export const claimKeys = (nat: string): Record<'at' | 'on' | 'nth' | 'wakes' | 'rival' | 'dare' | 'quay', string> => ({ at: `ns:cl:${nat}`, on: `ns:co:${nat}`, nth: `ns:ck:${nat}`, wakes: `ns:cw:${nat}`, rival: `ns:cr:${nat}`, dare: `ns:cd:${nat}`, quay: `ns:cq:${nat}` });
 
 /** The claim a country holds this month where nothing is scripted, or undefined. sandclaims.ts deals them, on the first day and again as each is settled. */
 export function dealtClaim(g: Game, nat: string): DealtClaim | undefined {
   const k = claimKeys(nat), r = g.regions[g.flags[k.at] ?? -1], on = Object.keys(g.nations)[(g.flags[k.on] ?? 0) - 1];
-  return r && on ? { id: `ns-${nat}-${on}-${g.flags[k.nth] ?? 0}`, nat, on, ground: [r.name], name: r.name, why: wants(g, r), wakes: g.flags[k.wakes] ?? 0 } : undefined;
+  if (!r || !on) return undefined;
+  // (A rival's demand reads as one only with its switch on: with it off the claim is an ordinary one that no gate lets through.)
+  const way = rivalOn(g) ? g.flags[k.rival] : undefined;
+  return { id: `ns-${nat}-${on}-${g.flags[k.nth] ?? 0}`, nat, on, ground: [r.name], name: r.name, why: wants(g, r), wakes: g.flags[k.wakes] ?? 0, ...(way ? { rival: true } : {}), ...(way === 2 ? { lift: SANDBOX.rival.lift, ...(g.flags[k.dare] === 1 ? {} : { shy: g.flags[k.dare] === 2 ? 'men' as const : 'sea' as const }) } : {}) };
+}
+/**
+ * (A rival's demand.) The harbour at home a great power gathers a landing's force at this month: it has warned the
+ * player that it may sail for ground of his, its admirals dare the crossing from that harbour, and it is at peace.
+ * sandclaims.ts rivalDares keeps the harbour month by month; the staff's plan names it a staging place and its army
+ * fills it (staff.ts build, ai.ts mainCampaign), as a staff that picks its own war across the sea gathers before it declares.
+ * Null with that rule's switch off.
+ */
+export function rivalMuster(g: Game, nat: string): Region | null {
+  if (!rivalOn(g) || nat === g.human) return null;
+  const c = dealtClaim(g, nat);
+  if (!c || !c.rival || !c.lift || c.on !== g.human || g.flags[`amb:${c.id}`] === undefined || g.flags[`amb:go:${c.id}`] !== undefined || g.nations[nat]?.atWar.length) return null;
+  const quay = g.regions[(g.flags[claimKeys(nat).quay] ?? 0) - 1];
+  return quay && quay.ctrl === nat ? quay : null;
 }
 /**
  * True where a country may not begin a war of its own choosing with the player's, where nothing is scripted (ownwars.ts
