@@ -63,6 +63,8 @@ export interface Shores {
   dry: number[];
   /** Those he could take and his staff would not expect to hold: the enemy can bring too much against them. And those with a chance under FAIR, or a sea the enemy can close behind them. */
   strong: GoodShore[]; poor: GoodShore[];
+  /** Those he could take and hold, where the crossing itself is too dangerous today (SHORE_RISK): the share caught at sea, what of his own would help most, and the share it would leave. */
+  wild: { to: number; risk: number; help: string; then: number }[];
   /** Corps his ships can still carry this month, and in a whole one. */
   ships: number; lift: number;
   /** Corps that stand ready to sail, by harbour, the most first. */
@@ -165,7 +167,7 @@ function shoresRead(g: Game, wanted: ReadonlySet<number>, told: Told[]): Shores 
   if (g.flags.open !== 1 || !me || !g.nations[me]?.atWar.length || g.nations[me].sealift <= 0) return null;
   const ships = liftLeft(g, me), lift = g.nations[me].sealift;
   const sworn = boundBy(g), quays = g.regions.filter((r) => r.port && r.seas.length && allied(g, me, r.ctrl)).map((r) => ({ region: r.id, corps: ready(g, me, r, sworn) })).filter((q) => q.corps.length).sort((a, b) => b.corps.length - a.corps.length || a.region - b.region);
-  const out: Shores = { shores: [], dark: [], dry: [], strong: [], poor: [], ships, lift, quays };
+  const out: Shores = { shores: [], dark: [], dry: [], strong: [], poor: [], wild: [], ships, lift, quays };
   if (!quays.length || ships <= 0) return out;
   const on = new Map(quays.map((q) => [q.region, q.corps] as const)), sight = sightOf(g, me);
   // The harbours his forces stand in, of those on the same seas the one with the strongest, with the ways out from it.
@@ -192,7 +194,9 @@ function shoresRead(g: Game, wanted: ReadonlySet<number>, told: Told[]): Shores 
   const rows: { x: GoodShore; m: number }[] = [];
   for (const s of seen.sort((a, b) => b.worth - a.worth || a.to.id - b.to.id).slice(0, SHORES_LOOKED)) {
     // (The two strongest forces whose crossing is safe enough, and the better landing of the two.)
-    const ways = s.from.map((q) => ({ q, risk: landingRisk(g, me, seaPathTo(q.ways, s.to)!, s.to) })).filter((w) => w.risk < SHORE_RISK).sort((a, b) => b.q.force - a.q.force || a.risk - b.risk || a.q.from.id - b.q.from.id).slice(0, 2);
+    const all = s.from.map((q) => ({ q, risk: landingRisk(g, me, seaPathTo(q.ways, s.to)!, s.to) }));
+    const ways = all.filter((w) => w.risk < SHORE_RISK).sort((a, b) => b.q.force - a.q.force || a.risk - b.risk || a.q.from.id - b.q.from.id).slice(0, 2);
+    if (!ways.length) { rough(g, all.reduce((a, b) => (b.risk < a.risk ? b : a)).q.corps, s.to, told, out); continue; }
     let best: { x: GoodShore; m: number } | null = null;
     for (const w of ways) {
       const go = wave(g, w.q.corps, s.to), x = shoreGuarded(g, go, s.to, told);
@@ -205,6 +209,20 @@ function shoresRead(g: Game, wanted: ReadonlySet<number>, told: Told[]): Shores 
   }
   out.shores = rows.sort((a, b) => b.m - a.m || a.x.to - b.x.to).map((r) => r.x);
   return out;
+}
+
+/**
+ * (The newcomer's night of 26 December 2026: America, eight corps in Cornwall, sent an agent to Rennes as the page had asked.
+ * The next month Rennes was gone from it without a word: 28 of 100 would be caught at sea.) A shore no harbour of his has a
+ * safe enough way to, put where it belongs: the beach or the months after it lost anyway, or only the crossing in the way.
+ */
+function rough(g: Game, cs: Corps[], to: Region, told: Told[], out: Shores): void {
+  const go = wave(g, cs, to), x = shoreGuarded(g, go, to, told);
+  if (!x) return;
+  if (hopeless(x.chance, x.sea)) { out.poor.push(x); return; }
+  if (x.after === 'lost') { out.strong.push(x); return; }
+  const best = (planLanding(g, go, to).account?.helps ?? []).filter((h) => h.id !== 'all').sort((a, b) => a.risk - b.risk)[0];
+  out.wild.push({ to: to.id, risk: x.risk, help: best?.text ?? '', then: best?.risk ?? x.risk });
 }
 
 /** One row read again just before it is ordered: the corps of it that still stand there ready; null where nobody can sail now. */

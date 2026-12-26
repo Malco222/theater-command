@@ -80,12 +80,16 @@ const WHY: { why: StayWhy; says: (g: Game, n: number, where: string) => string }
   { why: 'sea', says: (_g, n, where) => `${corpsN(n)} ${n === 1 ? 'needs' : 'need'} ships, since no road leads from there to the front: ${where}.` },
   { why: 'cut', says: (_g, n, where) => `${corpsN(n)} ${n === 1 ? 'has' : 'have'} no friendly road to the front: ${where}.` },
 ];
-function staysRow(g: Game, me: string, all: StayPut[], plan: ReservePlan, sea: { going: ReadonlySet<Corps>; none: string }): PageRow | null {
+function staysRow(g: Game, me: string, all: StayPut[], plan: ReservePlan, sea: { going: ReadonlySet<Corps>; none: string; poised: ReadonlySet<Corps> }): PageRow | null {
   // (Those with a row of their own under SEND THEM BY SEA do not stay.)
   const stays = all.map((x) => ({ ...x, corps: x.corps.filter((c) => !sea.going.has(c)) }));
   const lines: string[] = [];
   const regs = (cs: Corps[]): string => places(g, cs.map((c) => c.reg));
-  for (const w of WHY) { const cs = stays.filter((x) => x.why === w.why).flatMap((x) => x.corps); if (cs.length) lines.push(`${w.says(g, cs.length, regs(cs))}${w.why === 'sea' && sea.none ? ` ${sea.none}` : ''}`); }
+  // (The night playtest of 26 December 2026: eight American corps shipped to Cornwall for a landing "need ships, since no road leads from
+  // there to the front".) Those with the enemy's shore across the water wait for that.
+  const poised = stays.filter((x) => x.why === 'sea' || x.why === 'cut').flatMap((x) => x.corps).filter((c) => sea.poised.has(c));
+  if (poised.length) lines.push(`${corpsN(poised.length)} ${poised.length === 1 ? 'has' : 'have'} the enemy's shore across the water, and ${poised.length === 1 ? 'waits' : 'wait'} for a landing of yours: ${regs(poised)}.${sea.none ? ` ${sea.none}` : ''}`);
+  for (const w of WHY) { const cs = stays.filter((x) => x.why === w.why).flatMap((x) => x.corps).filter((c) => !sea.poised.has(c)); if (cs.length) lines.push(`${w.says(g, cs.length, regs(cs))}${w.why === 'sea' && sea.none && !poised.length ? ` ${sea.none}` : ''}`); }
   if (plan.far.length) lines.push(`${corpsN(plan.far.length)} ${plan.far.length === 1 ? 'is' : 'are'} more than ${RESERVE_FAR} months' march from a place that wants ${plan.far.length === 1 ? 'it' : 'them'}: ${regs(plan.far)}.`);
   if (plan.lone.length) lines.push(`${plan.lone.length === 1 ? '1 corps would be' : `${corpsN(plan.lone.length)} would each be`} more than ${LONE_FAR} months on the road to an ally's front, and stand there without another of yours: ${regs(plan.lone)}.`);
   const n = stays.reduce((k, x) => k + x.corps.length, 0) + plan.far.length + plan.lone.length;
@@ -187,19 +191,20 @@ const CLOSE_ROWS = 5;
 /** The towns he can least afford to lose that these places stand in front of, three at most by name; '' for none. */
 const coversOf = (g: Game, goals: ReserveGoal[]): string => listed([...new Set(goals.flatMap((x) => (x.front.covers === undefined ? [] : [x.front.covers])))].slice(0, 3).map((id) => at(g, id)));
 /** The page's head in a line. */
-function headOf(p: ReservePlan | null, sea = ''): string {
+function headOf(p: ReservePlan | null, sea = '', poised: ReadonlySet<Corps> = new Set()): string {
   if (!p) return 'No army can be ordered now';
   if (sea) return p.now.waiting.length ? `${headOf(p)}. ${sea}` : sea;
-  const n = p.now.waiting.length, send = sum(p.goals), close = sum(p.close), ready = p.ready.length;
+  const n = p.now.waiting.length, send = sum(p.goals), close = sum(p.close), behind = p.ready.length;
   // (Corps that need ships and have no place over the sea: they do wait, and the page says for what.)
-  const ships = p.now.stays.filter((x) => x.why === 'sea').reduce((k, x) => k + x.corps.length, 0);
+  const over = p.now.stays.filter((x) => x.why === 'sea').flatMap((x) => x.corps), ready = over.filter((c) => poised.has(c)).length, ships = over.length - ready;
+  if (!n && ready) return `${corpsN(ready)} ${ready === 1 ? 'waits' : 'wait'} for a landing of yours`;
   if (!n && ships) return `${corpsN(ships)} cannot reach the front without ships`;
   if (!n) return 'No corps waits in the rear';
   // (The campaign playtest of 25 December 2026, find 29: Belgium at peace, March 1940, read "no place at the front has room".)
   if (!p.now.fronts.length) return `${corpsN(n)} ${n === 1 ? 'waits' : 'wait'} for a front: no enemy stands beside your side's ground`;
-  if (close || ready) {
+  if (close || behind) {
     // (The front is full, or will be: who still waits farther back, and what room there is behind it.)
-    const back = send ? n : n - ready, stand = `${corpsN(ready)} ${ready === 1 ? 'stands' : 'stand'} ready just behind it`;
+    const back = send ? n : n - behind, stand = `${corpsN(behind)} ${behind === 1 ? 'stands' : 'stand'} ready just behind it`;
     if (!back) return `The front is full, and ${stand}`;
     return `${corpsN(back)} ${back === 1 ? 'waits' : 'wait'} in the rear. The front ${send ? `has a place for ${send}` : 'is full'}, and ${close ? `there is room for ${close} just behind it` : stand}`;
   }
@@ -259,7 +264,7 @@ export function movesPage(s: Game, up: boolean, region = -1, named: readonly num
   if (!s.human || s.flags.open !== 1 || !s.nations[s.human]?.alive) return null;
   const sea = seaHalf(s, up, named);
   return {
-    id: 'moves', title: 'MOVE THE ARMY', headline: [first.head, headOf(planReserves(s, undefined, named), sea.head), last.head].filter(Boolean).join('. '),
+    id: 'moves', title: 'MOVE THE ARMY', headline: [first.head, headOf(planReserves(s, undefined, named), sea.head, sea.poised), last.head].filter(Boolean).join('. '),
     note: `${sendKept(s) ? 'Corps in the rear go up by themselves each month. The rest moves when you press.' : 'Nothing moves until you press.'}${holdOn() && holdKept(s) ? ' Armies at the front with nothing to do hold by themselves.' : ''} Guards stay at your capital, on coasts and on borders.${holdOn() ? ' To keep any other army back, tell it HOLD THIS LINE.' : ''}`,
     top: [...first.top, ...joinHalf(s, up, named).top, ...reserveTop(s, up, named), ...sea.top, ...last.top], sections: [...first.sections, ...reserveSections(s, up, region, named, sea), ...last.sections],
   };

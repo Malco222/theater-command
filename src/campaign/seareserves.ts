@@ -66,8 +66,10 @@ export interface SeaReserves {
   goals: SeaGoal[];
   /** The corps that only ships can move, and those of them no place is found for. */
   all: Corps[]; left: Corps[];
-  /** The corps no road leads from to a front, those inland among them, with no enemy across the water from them (`idleOf`). */
+  /** The corps no road leads from to a front, those inland among them, with no enemy across the water from them (`apart`). */
   idle: Corps[];
+  /** Those of a large army overseas (SEA_IDLE) that do have the enemy's shore across the water: they wait for a landing, not for a front. */
+  poised: Corps[];
   /** Corps his ships can still carry this month, and in a whole month. */
   ships: number; lift: number;
 }
@@ -87,7 +89,7 @@ export function planSea(g: Game, plan: ReservePlan | null): SeaReserves | null {
   const ships = liftLeft(g, me), lift = g.nations[me].sealift, key = keyOf(g, ships), had = kept.get(plan.now);
   if (had && had.key === key) return had.now;
   // (Nothing moves while it reads: each sea and the air over it are reckoned once.)
-  const now = lift > 0 ? seaReadingKept(g, seaKept(), () => skyReadingKept(g, skyKept(), () => shareSea(g, me, plan, all, ships, lift))) : { goals: [], all, left: all, idle: idleOf(g, me, plan), ships, lift };
+  const now = lift > 0 ? seaReadingKept(g, seaKept(), () => skyReadingKept(g, skyKept(), () => shareSea(g, me, plan, all, ships, lift))) : { goals: [], all, left: all, ...apart(g, me, plan), ships, lift };
   kept.set(plan.now, { key, now });
   return now;
 }
@@ -162,13 +164,13 @@ function shareSea(g: Game, me: string, plan: ReservePlan, all: Corps[], ships: n
   }));
   // (Where the front takes less than half of what the ships carry, the rest of them take an idle army nearer the enemy.)
   const gone = new Set(goals.flatMap((x) => x.send.map((w) => w.c)));
-  const idle = idleOf(g, me, plan);
+  const { idle, poised } = apart(g, me, plan);
   if (gone.size * 2 < lift) {
     // (Those that wait on a quay for their ship already have the places of the month to come.)
     const free = room - g.corps.filter((c) => !c.dead && c.nat === me && waitsForShips(g, c)).length;
     for (const x of gatherAt(g, me, idle.filter((c) => !gone.has(c)), free, wayTo, (c, to) => look(c).months.get(to))) { goals.push(x); for (const w of x.send) gone.add(w.c); }
   }
-  return { goals, all, left: all.filter((c) => !gone.has(c)), idle, ships, lift };
+  return { goals, all, left: all.filter((c) => !gone.has(c)), idle, poised, ships, lift };
 }
 
 /** The corps no road leads from to any front, on a coast or inland. */
@@ -195,12 +197,12 @@ function facing(g: Game, me: string): Uint8Array {
   }
   return out;
 }
-/** The idle of them: no enemy across the water from where they stand either. */
-export function idleOf(g: Game, me: string, plan: ReservePlan): Corps[] {
+/** The idle of them, with no enemy across the water from where they stand either, and the poised, who have one. */
+function apart(g: Game, me: string, plan: ReservePlan): { idle: Corps[]; poised: Corps[] } {
   const cs = farOf(plan);
-  if (cs.length < SEA_IDLE) return [];
+  if (cs.length < SEA_IDLE) return { idle: [], poised: [] };
   const near = facing(g, me);
-  return cs.filter((c) => !near[c.reg]);
+  return { idle: cs.filter((c) => !near[c.reg]), poised: cs.filter((c) => !!near[c.reg]) };
 }
 /** Where an army no front has a use for would gather, for a landing after it (SEA_IDLE); nowhere if it stands well already, or no harbour is in reach. `months`: the same way as `wayTo`, by the look at the map alone. */
 function gatherAt(g: Game, me: string, idle: Corps[], room: number, wayTo: (c: Corps, to: number) => SeaWay | null, months: (c: Corps, to: number) => number | undefined): SeaGoal[] {

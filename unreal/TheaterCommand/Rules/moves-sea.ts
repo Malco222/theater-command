@@ -70,16 +70,16 @@ function seaRowOf(g: Game, x: SeaGoal, up: boolean): PageRow {
 
 const planOf = (s: Game, named: readonly number[]): SeaReserves | null => planSea(s, planReserves(s, undefined, named));
 
-export interface SeaHalf { top: PageButton[]; sections: RoomPage['sections']; head: string; /** The corps of the section, which no longer need the line "need ships". */ going: Set<Corps>; /** Why none of those that need ships has a row, in a sentence; '' where some have. */ none: string }
+export interface SeaHalf { top: PageButton[]; sections: RoomPage['sections']; head: string; /** The corps of the section, which no longer need the line "need ships". */ going: Set<Corps>; /** Why none of those that need ships has a row, in a sentence; '' where some have. */ none: string; /** Those with the enemy's shore across the water: they wait for his landing. */ poised: Set<Corps> }
 
 /** The section, its button at the page's head, and its words for the head. */
 export function seaHalf(s: Game, up: boolean, named: readonly number[] = []): SeaHalf {
-  const p = planOf(s, named), going = new Set(p?.goals.flatMap((x) => x.send.map((w) => w.c)) ?? []);
-  if (!p || !p.goals.length) return { top: [], sections: [], head: '', going, none: !p ? '' : p.lift <= 0 ? `You have no ships to carry them. ${shipsWayWords(s, s.human ?? '')}`.trim() : 'No front that is short of troops can be reached safely by sea today.' };
+  const p = planOf(s, named), going = new Set(p?.goals.flatMap((x) => x.send.map((w) => w.c)) ?? []), poised = new Set(p?.poised.filter((c) => !going.has(c)));
+  if (!p || !p.goals.length) return { top: [], sections: [], head: '', going, poised, none: !p ? '' : p.lift <= 0 ? `You have no ships to carry them. ${shipsWayWords(s, s.human ?? '')}`.trim() : 'No front that is short of troops can be reached safely by sea today.' };
   const own = p.goals.filter((x) => x.own), n = sum(own), order = [...own, ...p.goals.filter((x) => !x.own)].filter((x) => !x.gather), gather = p.goals.filter((x) => x.gather);
   const fight = own.filter((x) => !x.gather), whither = [fight.length ? `to the places where your own troops fight: ${listed(fight.slice(0, 4).map((x) => at(s, x.front.region)))}` : '', gather.length ? `to ${listed(gather.map((x) => at(s, x.front.region)))}, the ${gather.length === 1 ? 'harbour' : 'harbours'} to land from` : ''].filter(Boolean).join(', and ');
   return {
-    going, none: '', head: `${corpsN(going.size)} at ${places(s, [...going].map((c) => c.reg))} could go by sea`,
+    going, poised, none: '', head: `${corpsN(going.size)} at ${places(s, [...going].map((c) => c.reg))} could go by sea`,
     top: n ? [{ label: n === 1 ? 'SHIP ONE CORPS OUT' : `SHIP ${n} CORPS OUT`, act: 'moves:sea', ok: up, tip: up ? `Orders ${n === 1 ? 'the corps' : `the ${n} corps`} below over the sea ${whither}. They go to the harbour, sail as soon as a ship is free, and march on by themselves. Any other order ends it.` : NOT_UP }] : [],
     sections: [...(order.length ? [{
       heading: 'SEND THEM BY SEA', text: `No road leads from these corps to the front, but your ships do. ${shipping(p)} Only crossings are listed on which fewer than ${Math.round(SEA_SAFE * 100)}% of the men would be caught at sea.`,

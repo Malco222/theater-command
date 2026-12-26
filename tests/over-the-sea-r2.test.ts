@@ -141,7 +141,9 @@ describe('corps that only ships can bring to the front', () => {
     open();
     const p = page(), stay = row(p, 'BRING THE RESERVES UP')!.rows.at(-1)!;
     expect(p.top.map((b) => b.act)).not.toContain('moves:sea');
-    expect(stay.lines.find((l) => l.includes('need ships'))).toMatch(/^\d+ corps need ships, since no road leads from there to the front: .+\. No front that is short of troops can be reached safely by sea today\.$/);
+    // (With Germany across the Channel these wait for a landing too: the newcomer's night of 26 December 2026.)
+    expect(stay.lines.find((l) => l.includes('for a landing of yours'))).toMatch(/^\d+ corps have the enemy's shore across the water, and wait for a landing of yours: .+\. No front that is short of troops can be reached safely by sea today\.$/);
+    expect(stay.lines.join(' ')).not.toContain('need ships');
   });
 
   it('never empties a far harbour, and says who keeps it', () => {

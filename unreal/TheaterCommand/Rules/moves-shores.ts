@@ -5,7 +5,8 @@
 
 import { landReady, shoresNow, type GoodShore, type Shores } from '../../../src/campaign/goodshores';
 import { vowKey } from '../../../src/campaign/promised';
-import { reservesOf } from '../../../src/campaign/reserves';
+import { planReserves, reservesOf } from '../../../src/campaign/reserves';
+import { planSea } from '../../../src/campaign/seareserves';
 import { ghostsOf } from '../../../src/campaign/spyreport';
 import type { Game } from '../../../src/campaign/types';
 import { reasons, worth } from './moves-attacks';
@@ -58,12 +59,15 @@ function shoreRow(s: Game, up: boolean, x: GoodShore, gain: string, open: string
   };
 }
 
-/** The shores in reach that get no row, and why: those the enemy could take back, and those nobody has looked at. */
+/** The shores in reach that get no row, and why: those the enemy could take back, those the sea bars, those nobody has looked at, and where no row stands at all those his men would be thrown back from. */
 function unlisted(s: Game, p: Shores): string[] {
-  const n = p.strong.length, d = p.dark.length;
+  const n = p.strong.length, d = p.dark.length, w = p.wild.length, k = p.shores.length ? 0 : p.poor.length, near = p.wild[0];
+  const not = (before: number): string => `Not listed${before ? ' either' : ''}: `, share = (x: number): number => Math.round(x * 100);
   return [
-    ...(n ? [`Not listed: ${names(s, p.strong.map((x) => x.to))}. You could get ashore there, but the enemy could bring more against ${n === 1 ? 'it' : 'them'} within three months than you could hold off.`] : []),
-    ...(p.dry.length ? [`Not listed${n ? ' either' : ''}: ${names(s, p.dry)}. A strait on the way there is shut to your supply ships.`] : []),
+    ...(n ? [`${not(0)}${names(s, p.strong.map((x) => x.to))}. You could get ashore there, but the enemy could bring more against ${n === 1 ? 'it' : 'them'} within three months than you could hold off.`] : []),
+    ...(w ? [`${not(n)}${names(s, p.wild.map((x) => x.to))}. The crossing is too dangerous today: about ${share(near.risk)}% of the men would be caught at sea${w > 1 ? ` on the way to ${name(s, near.to)}` : ''}.${near.help ? ` What helps most: ${near.help[0].toLowerCase()}${near.help.slice(1)} (then about ${share(near.then)}%).` : ''}`] : []),
+    ...(k ? [`${not(n + w)}${names(s, p.poor.map((x) => x.to))}. What you could land there today would most likely be thrown back or cut off.`] : []),
+    ...(p.dry.length ? [`${not(n + w + k)}${names(s, p.dry)}. A strait on the way there is shut to your supply ships.`] : []),
     ...(d ? [`You cannot see what stands at ${d === 1 ? 'one more shore' : `${d} more shores`} in reach: ${names(s, p.dark)}. Aircraft based near them or agents would show you.`] : []),
   ];
 }
@@ -90,8 +94,12 @@ export function shoreHalf(s: Game, up: boolean, behind: Behind = () => ''): Shor
   if (!up || !s.human) return NONE;
   const why = reasons(s), { list: p, open } = listNow(s, why, behind);
   if (!p || !p.quays.length) return NONE;
-  const front = (reservesOf(s)?.fronts.length ?? 0) > 0, n = p.shores.length, more = p.shores.slice(ROWS);
-  if (!n && (front || !(p.strong.length + p.dark.length))) return NONE;
+  // (A front is where the war is: America of April 1941, with eight corps in Cornwall and no enemy beside its side's ground, was told
+  // nothing here, since the page had an eye on Japan's border at Hong Kong, at peace.)
+  const land = reservesOf(s), front = !!land && !land.eve && land.fronts.length > 0, n = p.shores.length, more = p.shores.slice(ROWS);
+  // (Nor nothing where a large army stands with the enemy's shore across the water, whatever front there is elsewhere: it waits for this list.)
+  const waits = !n && front && (planSea(s, planReserves(s))?.poised.length ?? 0) > 0;
+  if (!n && (front && !waits || !(p.strong.length + p.wild.length + p.dark.length))) return NONE;
   const carry = p.ships >= p.lift ? `Your ships carry ${corpsN(p.lift)} a month.` : p.ships > 0 ? `Your ships can carry ${p.ships} more corps this month.` : 'Your ships are all at sea this month.';
   return {
     top: [], head: n ? `${n === 1 ? 'One shore' : `${n} shores`} you could land on` : '',
