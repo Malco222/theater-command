@@ -9079,18 +9079,18 @@ void ALandBattle::HideTheTable()
 	// 120,145,185, near white at the horizon). The field's light grows with the sun's height (Whole, in Day's lamps) while
 	// the sky the engine draws from the key does not, so under a high sun the field outshone its own sky. The sky's own
 	// pixels only (SkyLuminanceFactor: not the haze over the far ground, and not the sky light, which is the table's
-	// cubemap): as it was to a sun 25 degrees up, rising to SkyLift times at 60 and over. Only the looks that ask it (the
-	// dry steppe's and the farmland's, LandScape's Air); the others' skies keep 1, as they were. "-TheaterLandSkyLift=1"
+	// cubemap): as it was to a sun 25 degrees up, rising to SkyLift times at 60 and over (the desert's from a low sun
+	// on: Air::LiftAt). Only the looks that ask it (the dry steppe's, the farmland's and the desert's, LandScape's Air); the others' skies keep 1, as they were. "-TheaterLandSkyLift=1"
 	// leaves the sky as it was.
-	double SkyLift = LookAir.SkyLift;
-	LandLook::Asked(TEXT("TheaterLandSkyLift="), { &SkyLift });
+	LandScape::Air Lifts = LookAir;
+	LandLook::Asked(TEXT("TheaterLandSkyLift="), { &Lifts.SkyLift });
 	const double SunDeg = FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(TowardSun.Z, -1.0, 1.0)));
-	const float Lift = static_cast<float>(1.0 + (FMath::Max(1.0, SkyLift) - 1.0) * FMath::SmoothStep(25.0, 60.0, SunDeg));
+	const float Lift = static_cast<float>(Lifts.LiftAt(SunDeg));
 	TArray<USkyAtmosphereComponent*> Atmospheres;
 	GetComponents(Atmospheres);
 	for (USkyAtmosphereComponent* Atmosphere : Atmospheres)
 	{
-		Atmosphere->SetSkyLuminanceFactor(FLinearColor(Lift * Day.SkyKept.R, Lift * Day.SkyKept.G, Lift * Day.SkyKept.B));
+		Atmosphere->SetSkyLuminanceFactor(FLinearColor(Lift * static_cast<float>(Lifts.SkyTint[0]) * Day.SkyKept.R, Lift * static_cast<float>(Lifts.SkyTint[1]) * Day.SkyKept.G, Lift * static_cast<float>(Lifts.SkyTint[2]) * Day.SkyKept.B));
 		Atmosphere->SetMieAnisotropy(0.75f);
 		Atmosphere->SetRayleighScatteringScale(static_cast<float>(0.0331 * FMath::Max(0.0, SkyAir)));
 		Atmosphere->SetMieScatteringScale(static_cast<float>(0.003996 * FMath::Max(0.0, SkyDust)));
@@ -9693,14 +9693,15 @@ bool ALandBattle::LayFilmSky()
 	// or its picture is missing.
 	// "-TheaterLandFilmSky=sun,sky,haze,depth,turn" tries other lights on it (sun and sky times the day's own; the haze a
 	// power of the clear air, 0.4; the depth of the shaded sides, 1.5, less is flatter; the wind's turn, times half a
-	// degree a minute); "-TheaterLandFilmSkyPicture=Fair" (Towers, Low, Deck) another picture.
+	// degree a minute); "-TheaterLandFilmSkyPicture=Fair" (Towers, Low, Deck, Dry) another picture.
 	FLandSky& Day = *SkyDay;
 	const double SunUp = FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(TowardSun.Z, -1.0, 1.0)));
-	LandDome::Kind Which = LandDome::KindOf(Day.bDeck, Day.Cover, SunUp);
+	const bool bDry = State.IsValid() && State->Field && LandScape::DrySky(LandScape::LookOf(State->Field->LookWord()), State->Field->SnowLying());
+	LandDome::Kind Which = LandDome::KindOf(Day.bDeck, Day.Cover, SunUp, bDry);
 	FString Asked;
 	if (FParse::Value(FCommandLine::Get(), TEXT("TheaterLandFilmSkyPicture="), Asked))
 	{
-		for (const LandDome::Kind K : { LandDome::Kind::Fair, LandDome::Kind::Towers, LandDome::Kind::Low, LandDome::Kind::Deck })
+		for (const LandDome::Kind K : { LandDome::Kind::Fair, LandDome::Kind::Towers, LandDome::Kind::Low, LandDome::Kind::Deck, LandDome::Kind::Dry })
 		{
 			if (Asked.Equals(ANSI_TO_TCHAR(LandDome::NameOf(K)), ESearchCase::IgnoreCase))
 			{

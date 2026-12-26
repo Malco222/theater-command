@@ -49,6 +49,7 @@ namespace SeaFilmSky
 		switch (Picture)
 		{
 		case LandDome::Kind::Fair:
+		case LandDome::Kind::Dry: // (none over the sea by chance)
 			Out.ShadeCover = 0.30;
 			break;
 		case LandDome::Kind::Towers:

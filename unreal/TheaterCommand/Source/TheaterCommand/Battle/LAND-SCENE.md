@@ -684,6 +684,24 @@ the desert and in Italy) and the sand hummock under a dead shrub, whose twigs no
 ground is the plain with stone thrown up on it in heaps, not one tone from edge to edge. All of it only with
 `fieldrows`; without the row every digest is the same.
 
+Watched once more on 26 December (El Alamein, a whole battle through the film camera), the desert was given:
+
+- **Its own sky** (inside `filmsky`): `T_LandSkyDry.png`, long thin streaks high up and a few small clouds far off over the
+  skyline, where every other fair day has heaps of white cloud. `LandDome::KindOf` takes it where `LandScape::DrySky` says
+  so and the day has under three tenths of cloud. The sky's own pixels are brighter from a low sun on and bluer
+  (`Air::LiftAt`, `Air::SkyTint`), and the haze over the low sky is half as warm: laid whole over a pale blue sky it left
+  a brown-grey lid, darker than the sand. "-TheaterLandSkyLift=1" is the sky as the engine draws it, in its new hue.
+- **Thorn scrub** (`LandScape::ThornBush`, inside `fieldrows`; the dry steppe's too): forking grey stems with small leaves at
+  their ends. The bush that the ground's picture has there fades to its shade close by; whole it lay round each as a pool.
+- **Sangars of limestone** (`LandScape::DryStoneRing`, inside `wallwork`; Italy's too): a horseshoe of single stones, each
+  with its corners knocked off, chinks between and a few rolled off; past 45 m one face with the stones on it.
+- **Paints.** The British light stone and the Germans' light brown of 1942 were more than twice as bright as the sand and
+  came out white (`CalmCoat` in `LandKit.cpp`; "-TheaterLandNoCalmCoat" for before). `armies.json` has rows `UK@desert`,
+  `AUS@desert`, `NZL@desert`, `IND@desert` (khaki drill, darker than it was) and `GER@desert` (the olive tropical dress).
+- **Houses.** A kit model has a middle level too (`BaseMesh::Mid`, here from 60 m): the desert's `Repaint` and `Centre`
+  passed it by, so from 60 to 320 m a white town stood ochre and off its footings.
+- Flat stones are broken stones, half of them pale (`CSlab`); all red-brown they lay about the sand as leather cushions.
+
 ### Rice country (release 2, the row `rice`; made anew 25 December)
 
 OFF until Brian has seen it: without the word battles in southern China

@@ -22,7 +22,7 @@ namespace
 
 	std::string Of(double A, double B) { char T[64]; std::snprintf(T, sizeof(T), "%.3f, %.3f", A, B); return T; }
 
-	constexpr LandDome::Kind All[] = { LandDome::Kind::Fair, LandDome::Kind::Towers, LandDome::Kind::Low, LandDome::Kind::Deck };
+	constexpr LandDome::Kind All[] = { LandDome::Kind::Fair, LandDome::Kind::Towers, LandDome::Kind::Low, LandDome::Kind::Deck, LandDome::Kind::Dry };
 
 	/** How many of so many battles have each sky, and how many of them the other way round. */
 	struct Tally

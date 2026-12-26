@@ -1359,7 +1359,7 @@ namespace LandFieldPicture
 			bool bGame = false;
 			LandDome::Kind Dome = LandDome::Kind::Fair;
 			bool bDomeTurned = false;
-			double CloudSun[3] = { 0, 0, 0 }, CloudSky[3] = { 0, 0, 0 }, Colour = 0.48, Contrast = 1.42, Lens = 1.0, Tight = 4.0, Overhead = 1.0, Glitter = 1.0;
+			double CloudSun[3] = { 0, 0, 0 }, CloudSky[3] = { 0, 0, 0 }, Colour = 0.48, Contrast = 1.42, Lens = 1.0, Tight = 4.0, Overhead = 1.0, SkyTint[3] = { 1.0, 1.0, 1.0 }, Glitter = 1.0;
 		};
 
 		Light Morning(const Sky& Sk)
@@ -1479,7 +1479,7 @@ namespace LandFieldPicture
 			LandDay::Air Air{ { Ink[0], Ink[1], Ink[2] }, { 0.0, 0.0, 0.0 } };
 			if (Day.bLow) Air = LandDay::AirOf(Ink, Day.SunZ, Day.Overcast);
 			const double Up = std::asin(std::clamp(Way.Z, 0.0, 1.0)) * 180.0 / Pi;
-			L.Dome = LandDome::KindOf(bDeck, Sk.Cover, Up);
+			L.Dome = LandDome::KindOf(bDeck, Sk.Cover, Up, LandScape::DrySky(LandScape::LookOf(G.LookWord()), G.SnowLying()));
 			L.bDomeTurned = (F.Seed & 1) != 0;
 			const LandDome::Ink Clouds = LandDome::InksOf(L.Dome, Up, Day.Overcast);
 			for (int C = 0; C < 3; ++C)
@@ -1505,8 +1505,14 @@ namespace LandFieldPicture
 				L.Lens = std::pow(2.0, Own.Stops + 0.5);
 			}
 			if (Day.bLow) L.Overhead = LandDay::SkyTimes(Day.SunZ, Day.Overcast);
+			// (the sky's own pixels lifted under a high sun, as LandBattle lifts them)
+			if (Own.bSet)
+			{
+				L.Overhead *= Own.LiftAt(Up);
+				for (int C = 0; C < 3; ++C) L.SkyTint[C] = Own.SkyTint[C];
+			}
 			if (Day.bLow) L.Colour = LandDay::ColourKept(L.Colour, Colour, LandDay::Evening(Day.SunZ, Day.Overcast));
-			L.FogTimes = std::max(1.0, Sk.HazeTimes);
+			L.FogTimes = std::max(1.0, Sk.HazeTimes) * (Own.bSet ? Own.HazeDensity / 0.0069 : 1.0);
 			L.Exposure = 0.82; // (the haze's strengths are told against this: they stand as they are)
 			L.Soft = Day.Overcast;
 			L.Cover = Sk.Cover;
@@ -1551,8 +1557,8 @@ namespace LandFieldPicture
 		};
 		const DomePicture& DomeOf(LandDome::Kind K)
 		{
-			static const DomePicture Fair("Fair"), Towers("Towers"), Low("Low"), Deck("Deck");
-			return K == LandDome::Kind::Fair ? Fair : K == LandDome::Kind::Towers ? Towers : K == LandDome::Kind::Low ? Low : Deck;
+			static const DomePicture Fair("Fair"), Towers("Towers"), Low("Low"), Deck("Deck"), Dry("Dry");
+			return K == LandDome::Kind::Dry ? Dry : K == LandDome::Kind::Fair ? Fair : K == LandDome::Kind::Towers ? Towers : K == LandDome::Kind::Low ? Low : Deck;
 		}
 
 		/** What the game's grade and curve make of a light: colour held back, contrast about middle grey, the filmic curve. */
@@ -1599,7 +1605,7 @@ namespace LandFieldPicture
 				const double There = Of[3] * std::clamp((High * 180.0 / Pi - 0.35) / 1.65, 0.0, 1.0), Clear = std::pow(Of[2], 0.4);
 				for (int C = 0; C < 3; ++C)
 				{
-					const double Sheer = L.Overhead * Blue[C] + 0.01 * std::exp(-4.0 * Ray.Z) + Fair * (0.12 * std::pow(Cos, 12.0) + 0.5 * std::pow(Cos, 200.0) + (Cos > 0.99996 ? 20.0 : 0.0)) * Glow[C];
+					const double Sheer = L.Overhead * L.SkyTint[C] * Blue[C] + 0.01 * std::exp(-4.0 * Ray.Z) + Fair * (0.12 * std::pow(Cos, 12.0) + 0.5 * std::pow(Cos, 200.0) + (Cos > 0.99996 ? 20.0 : 0.0)) * Glow[C];
 					const double Cloud = GameHaze * (std::pow(4.0 * Of[0] * Of[0], 1.5) * L.CloudSun[C] + Of[1] * Of[1] * L.CloudSky[C]);
 					const double Seen = Haze[C] + (Cloud - Haze[C]) * Clear;
 					Out[C] = (GameHaze * Sheer * (1.0 - There) + Seen * There) * (1.0 - Fog) + Haze[C] * Fog;

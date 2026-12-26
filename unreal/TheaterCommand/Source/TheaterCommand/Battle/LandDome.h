@@ -22,12 +22,14 @@ namespace LandDome
 		Fair,   // a fair day's small clouds
 		Towers, // towering summer clouds
 		Low,    // the same under a low sun: winter, and the hours after dawn and before dusk
-		Deck    // a closed grey deck
+		Deck,   // a closed grey deck
+		Dry     // a desert's: high thin streaks, and a few small clouds far off over the skyline
 	};
 	const char* NameOf(Kind K);
 
-	/** The picture for a day: its cover (0 to 1), whether a deck closes it, and the sun's height in degrees. */
-	Kind KindOf(bool bDeck, double Cover, double SunUp);
+	/** The picture for a day: its cover (0 to 1), whether a deck closes it, the sun's height in degrees, and whether the
+	 * land lies under a desert's sky (LandScape::DrySky), which has no fair day's clouds. */
+	Kind KindOf(bool bDeck, double Cover, double SunUp, bool bDry = false);
 
 	/** How high above the horizon the picture's row lies, degrees, Up its share of the way from the bottom row to the top
 	 * (Tools/film_sky's rays are laid the same way); and back. */

@@ -9,7 +9,8 @@
 // can colour both by the day. High thin streaks of ice cloud lie behind.
 //
 // Usage: film_sky <out.raw> <wide> <high> <kind> <sun's height, degrees> <seed> [yaw pitch fov]
-//   kind: 0 a fair day's small clouds, 1 towering summer clouds, 2 a closed grey deck.
+//   kind: 0 a fair day's small clouds, 1 towering summer clouds, 2 a closed grey deck, 3 a dry land's sky (high thin
+//   streaks, and a few low clouds far off).
 //   Four floats a dot: the sun's share, the sky's share, how far off (metres), how much cloud (0 to 1).
 //   A dome: across, the way round from the sun, clockwise from above; down, from overhead to the horizon, the height
 //   45 q + 45 q^2 degrees at q of the way up, so most of the picture is spent on the low sky a camera looks at.
@@ -166,7 +167,7 @@ namespace
 	float Top = 0.0f;
 	int Layers = 0;
 	std::vector<float> Skin;
-	bool bDeck = false;
+	bool bDeck = false, bDry = false;
 	float Streaks = 0.0f;
 	Vec Sun;
 
@@ -180,7 +181,8 @@ namespace
 		std::vector<Ball> Balls, Clouds;
 		Dice D{ Seed };
 		bDeck = Kind == 2;
-		Streaks = Kind == 0 ? 0.75f : Kind == 1 ? 0.5f : 0.0f;
+		bDry = Kind == 3;
+		Streaks = Kind == 0 ? 0.75f : Kind == 1 ? 0.5f : bDry ? 1.0f : 0.0f;
 		const auto Around = [](double A) { A = std::fabs(std::fmod(A, static_cast<double>(Square))); return std::min(A, static_cast<double>(Square) - A); };
 		// (none between the eye and the sun, nor where it may stand by the game's day, a little under this picture's sun to
 		// well over it: the field below lies in sunshine)
@@ -197,6 +199,8 @@ namespace
 		};
 		const auto Cloud = [&](double X, double Y, double R, double High) {
 			if (HidesSun(X, Y, R, High)) return;
+			// (over a dry land the few that form stand far off, low over the skyline)
+			if (bDry && std::hypot(Around(X), Around(Y)) < 12500.0) return;
 			const double Foot = Base + D.R(-40.0, 40.0), Turn = D.R(0.0, 6.283), Flat = D.R(0.55, 0.95), Lean = D.R(0.05, 0.3) * High;
 			const int Heads = static_cast<int>(9.0 + R / 42.0);
 			for (int H = 0; H < Heads; ++H)
@@ -246,6 +250,10 @@ namespace
 		{
 			Groups(46, 1100.0, 2300.0, 0.75, 1.25, 7, 2.0);
 			Groups(130, 350.0, 900.0, 0.6, 1.0, 4, 2.4);
+		}
+		else if (bDry)
+		{
+			Groups(16, 380.0, 900.0, 0.32, 0.55, 4, 2.4);
 		}
 		else
 		{
@@ -441,7 +449,13 @@ namespace
 			const float Wx = X + 2600.0f * (SmokeAt({ X, Y, 900.0f }, 9000.0f, 0) - 0.5f), Wy = Y + 2600.0f * (SmokeAt({ X, Y, 5100.0f }, 9000.0f, 1) - 0.5f);
 			const float U = Wx * 0.8f + Wy * 0.6f, V = Wy * 0.8f - Wx * 0.6f;
 			const float Lines = SmokeAt({ U * 0.16f, V, 300.0f }, 1500.0f, 0) * 0.62f + SmokeAt({ U * 0.22f, V * 1.1f, 2300.0f }, 420.0f, 0) * 0.38f;
-			const float Much = Step(0.44f, 0.66f, SmokeAt({ X, Y, 7700.0f }, 7000.0f, 3)) * Step(0.36f, 0.72f, Lines) * Streaks;
+			float Much = Step(0.44f, 0.66f, SmokeAt({ X, Y, 7700.0f }, 7000.0f, 3)) * Step(0.36f, 0.72f, Lines) * Streaks;
+			if (bDry)
+			{
+				// (nothing else to look at up there: fine threads within the streaks, and a veil about them)
+				const float Threads = SmokeAt({ U * 0.045f, V, 4100.0f }, 210.0f, 0) * 0.6f + SmokeAt({ U * 0.06f, V, 9300.0f }, 640.0f, 0) * 0.4f;
+				Much = Much * Mix(0.55f, 1.3f, Step(0.32f, 0.70f, Threads)) + 0.16f * Step(0.40f, 0.75f, SmokeAt({ U * 0.4f, V, 6100.0f }, 9000.0f, 2));
+			}
 			const float Stopped = (1.0f - std::exp(-Much)) * Step(0.03f, 0.10f, Way.Z);
 			Sunlit += Left * Stopped * (0.42f + std::pow(std::max(0.0f, Cos), 6.0f));
 			Skylit += Left * Stopped * 0.55f;
@@ -458,7 +472,7 @@ int main(int Count, char** Words)
 {
 	if (Count != 7 && Count != 10)
 	{
-		std::printf("film_sky <out.raw> <wide> <high> <kind 0-2> <sun's height> <seed> [yaw pitch fov]\n");
+		std::printf("film_sky <out.raw> <wide> <high> <kind 0-3> <sun's height> <seed> [yaw pitch fov]\n");
 		return 2;
 	}
 	const int PictureWide = std::atoi(Words[2]), PictureHigh = std::atoi(Words[3]), Kind = std::atoi(Words[4]);
