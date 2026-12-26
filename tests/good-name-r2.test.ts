@@ -1189,6 +1189,38 @@ describe('Your word follows you: what an ally risks on it', () => {
     M.judge(waits.g);
     expect(waits.g.council!.letters?.some((x) => x.due) ?? false).toBe(false);
   }, 60_000);
+  it('money sent ahead for an attack, and then notice: the ally holds the rest back until it sees the attack', () => {
+    // (The same door from the other side: one whose word is good is paid ahead, and a promise is judged as a month closes,
+    // so an attack due in the month he leaves could never be held against him. Three months' money for nothing.)
+    const dealt = (): { g: Game; deal: number } => { const g = clone(fading); N.note(g, 'kept', ['GER']); return { g, deal: M.shake(g, 'GER', ask(4), [nextOf(g)])! }; };
+    const a = dealt(), b = dealt();
+    for (const x of [a, b]) { expect(its(x.g, x.deal).then).toBeUndefined(); M.judge(x.g); x.g.turn++; expect(its(x.g, x.deal).sent).toBe(1); }
+    R.giveNotice(a.g);
+    const when = M.monthName(a.g.goodname!.notice!.due), news = a.g.headlines.length;
+    M.judge(a.g); M.judge(b.g);
+    expect(its(b.g, b.deal)).toMatchObject({ sent: 2 });
+    expect(its(a.g, a.deal)).toMatchObject({ sent: 1, then: 1 });
+    expect(its(a.g, a.deal).end).toBeUndefined();
+    expect(a.g.headlines.slice(news).filter((h) => h.head === 'Germany holds back what it sends you').map((h) => h.text)).toEqual([
+      `Germany holds back the rest of the 400 in money a month it promised you. It was for something you promised to do, and you leave your allies in ${when}, before that is due. It sends it once it sees you do it.`]);
+    expect(M.pledgeWords(a.g, its(a.g, a.deal))).toMatch(/, once you have done your part$/);
+    // (Said once: the month after, the money simply waits.)
+    const said = a.g.headlines.length;
+    a.g.turn++;
+    M.judge(a.g);
+    expect(a.g.headlines.slice(said).some((h) => h.head === 'Germany holds back what it sends you')).toBe(false);
+    // And a new bargain while his notice runs: an attack he could still be held to counts, and is paid for when it is seen;
+    // one due the month before he leaves is judged the month he is gone, and counts for nothing.
+    const c = clone(fading);
+    N.note(c, 'kept', ['GER']);
+    const next = nextOf(c), strike = (by: number): PledgeTerm[] => [{ kind: 'strike', at: next.at, enemy: next.enemy, by }];
+    expect(M.paysLater(c, 'GER', ask(4), strike(c.turn + 1))).toBe(false);
+    R.giveNotice(c);
+    expect(M.paysLater(c, 'GER', ask(4), strike(c.turn + 1))).toBe(true);
+    const worth = (by: number): number => M.weigh(c, 'GER', ask(4), strike(by)).sum;
+    expect(worth(c.turn + 1)).toBeGreaterThan(worth(c.turn + 2));
+    expect(M.answer(c, 'GER', ask(4), strike(c.turn + 2)).words).toMatch(new RegExp(`You leave us in ${M.monthName(c.goodname!.notice!.due)}\\. What you promise for later is worth nothing to me\\.`));
+  }, 60_000);
   it('at the table: a favor owed closes the door on a second one', () => {
     const g = clone(fading);
     expect(M.favorStop(g, 'GER')).toBeNull();
@@ -1327,6 +1359,19 @@ describe('Your word follows you: the page WHERE YOU STAND', () => {
     press(g, 'table:name:ask:walk');
     expect(tableAct(g, 'table:name:yes', false)).toMatchObject({ note: 'It is not your month.', dirty: false });
     expect(R.allianceOf(g)?.id).toBe('allies');
+    // The notice card: his open promises fall away, but a favor he owes is asked back first, and the card says so.
+    const lines = (x: Game): string[] => press(x, 'table:name:ask:notice').name!.place.ask!.lines.filter((l) => /promise|favor/.test(l));
+    const two = clone(g), owing = clone(g), both = clone(g), ally = M.alliesOf(g)[0];
+    const debt: Pledge = { id: 900, by: 'UK', to: ally, kind: 'favor', deal: 901, made: g.turn, first: g.turn, last: g.turn + 12 };
+    const word: Pledge = { id: 902, by: 'UK', to: ally, kind: 'goods', good: 'pp', amt: 1, months: 3, sent: 0, deal: 903, made: g.turn, first: g.turn, last: g.turn + 4 };
+    M.council(two).pledges.push({ ...word }, { ...word, id: 904, deal: 905 });
+    M.council(owing).pledges.push({ ...debt });
+    M.council(both).pledges.push({ ...debt }, { ...word });
+    expect(lines(clone(g))).toEqual([]);
+    expect(lines(two)).toEqual(['Your 2 open promises fall away, and nobody blames you.']);
+    expect(lines(owing)).toEqual(['An ally you owe a favor asks you to pay it before you go, or calls the deal off.']);
+    expect(lines(both)).toEqual(['An ally you owe a favor asks you to pay it before you go, or calls the deal off. Your other open promises fall away, and nobody blames you.']);
+    expect(press(owing, 'table:name:ask:walk').name!.place.ask!.lines).toContain('Your open promise is broken, and counted against your word.');
     // Notice, then yes.
     const t = (press(g, 'table:name:ask:notice'), press(g, 'table:name:yes'));
     expect(t.dirty).toBe(true);
