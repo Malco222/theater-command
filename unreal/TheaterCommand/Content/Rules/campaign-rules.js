@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 9b8188a0c 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of d6b7c5b59 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -167686,9 +167686,13 @@
     const units2 = [w, ...w.order === void 0 ? wishesOf(g2, nat).filter((x) => x !== w && x.order === void 0 && x.came === void 0 && again(x)) : []];
     const of2 = forcesOf(g2).filter((f) => units2.some((x) => x.force === f.id));
     for (const x of units2) dropWish(g2, nat, x);
-    const whole4 = of2.filter((f) => !unitsOf(g2, f).length);
-    for (const f of whole4) forget4(g2, f);
-    return { units: units2, whole: whole4, rest: of2.filter((f) => !whole4.includes(f) && !forceDone(g2, f)) };
+    const whole4 = of2.filter((f) => !unitsOf(g2, f).length), here = of2.filter((f) => !whole4.includes(f) && forceDone(g2, f));
+    for (const f of here) for (const x of unitsOf(g2, f)) {
+      delete x.force;
+      delete x.group;
+    }
+    for (const f of [...whole4, ...here]) forget4(g2, f);
+    return { units: units2, whole: whole4, here, rest: of2.filter((f) => !whole4.includes(f) && !here.includes(f)) };
   }
   var forcesCame = (g2) => forcesOf(g2).filter((f) => {
     const w = unitsOf(g2, f);
@@ -174861,9 +174865,9 @@ ${next.text}` : ""}` : next ? next.also : "";
   }
   function wishBack(s, me, w, b) {
     const what = b?.item === "factory" ? "factory" : "yard", cards = w.order === void 0 ? wishHands(s).board()?.units ?? [] : [];
-    const { units: units2, whole: whole4, rest } = takenBack(s, me, w, (x) => !!cards.find((u) => u.key.split("@")[0] === x.key)?.needs.some((y) => !y.ok && y.fix?.do === what));
+    const { units: units2, whole: whole4, rest, here } = takenBack(s, me, w, (x) => !!cards.find((u) => u.key.split("@")[0] === x.key)?.needs.some((y) => !y.ok && y.fix?.do === what));
     const names8 = [...whole4.map((f) => `your ${f.name.toLowerCase()}`), ...new Set(units2.filter((x) => !whole4.some((f) => f.id === x.force)).map((x) => wishWords(s, x)))];
-    return `Your staff no longer works toward ${listOf14(names8)}.${rest.map((f) => ` The rest of your ${f.name.toLowerCase()} still comes.`).join("")}`;
+    return `Your staff no longer works toward ${listOf14(names8)}.${rest.map((f) => ` The rest of your ${f.name.toLowerCase()} still comes.`).join("")}${here.map((f) => ` The rest of your ${f.name.toLowerCase()} is already here.`).join("")}`;
   }
   function arsenal(region = -1) {
     const s = game();
