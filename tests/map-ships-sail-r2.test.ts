@@ -1,8 +1,8 @@
 // The campaign map's fleets sail like ships (release 2: tc.Map.ShipWay, tc.Map.ShipRide, tc.Map.ShipSmoke; Brian, 25 December
 // 2026, of ships at sea: "Make the waves dynamic hitting the hull", "So it just isn't gliding"). The course, the lean, the
 // swell and the smoke themselves are proved with the game's own code by Tools/ship_way, ship_ride and ship_smoke. Here: that
-// the three wait for his pick, that nothing is drawn differently without them, and that the Mac's steps and notes ask for
-// things that are there.
+// the three are on by his pick of 26 December ("Sail like real ships"), that nothing is drawn differently without them, and
+// that the Mac's steps and notes ask for things that are there.
 import { describe, expect, it } from 'vitest';
 // @ts-ignore (node's own module: the test reads the 3D game's sources from the tree)
 import { existsSync, readFileSync } from 'node:fs';
@@ -16,9 +16,9 @@ const list = at('Source', 'TheaterCommand', 'Release2Ship.cpp');
 
 describe('the three switches', () => {
   for (const [row, name, file] of [['shipway', 'ShipWay', map], ['shipride', 'ShipRide', piece], ['shipsmoke', 'ShipSmoke', map]] as const) {
-    it(`${row} is off, in the game by itself and on the ship list, which says what it does, until he has picked it`, () => {
+    it(`${row} is on by his pick on the ship list, which says what it does, and off in the game by itself`, () => {
       expect(file).toMatch(new RegExp(`TEXT\\("tc\\.Map\\.${name}"\\), 0,`));
-      expect(list).toMatch(new RegExp(`\\{ TEXT\\("${row}"\\), EKind::Variable, TEXT\\("[^"]+"\\), TEXT\\("(?:[^"\\\\]|\\\\.)+ Off: [^"]+"\\), TEXT\\("tc\\.Map\\.${name}"\\), false, `));
+      expect(list).toMatch(new RegExp(`\\{ TEXT\\("${row}"\\), EKind::Variable, TEXT\\("[^"]+"\\), TEXT\\("(?:[^"\\\\]|\\\\.)+ Off: [^"]+"\\), TEXT\\("tc\\.Map\\.${name}"\\), true, TEXT\\("[^"]*ON by Brian's pick`));
       expect(file).toContain(`TEXT("Theater${name}")`);
     });
   }

@@ -1,7 +1,8 @@
 # Fleets that sail like ships on the campaign map: what to run on the Mac (rows `shipway`, `shipride`, `shipsmoke`)
 
-OFF as they come. Brian has not picked them yet; the thread "Upgrade campaign map graphics" asks with a card and a clip drawn in the cloud. Until his pick is written here, flying them is only a trial, and the rows stay false.
-Not for the update of Saturday 26 December. They were built in November and never flown; the thread has fitted them to today's map.
+ON as they come, by Brian's pick of 26 December 2026, 00:21Z ("Sail like real ships", on a card of the thread "Upgrade campaign map graphics", which showed him a clip drawn in the cloud), for the update after the one of Saturday
+26 December. The terms: they stay only if they look right and the map moves as smoothly as now on the MacBook Air. If not, set the rows to false and tell that thread, which tells Brian. They were built in November and never flown; the
+thread has fitted them to the map of December.
 
 No content step of their own, no new material, no rules bundle.
 
@@ -10,12 +11,12 @@ No content step of their own, no new material, no rules bundle.
   side, and the foam astern has holes the sea shows through: three numbers of `M_Wake` that the map sets at its start, and the wake's own shape. The material itself is unchanged, and without `shipride`, or on the old sea, all wakes are as they were.
 - `shipsmoke`: smoke from her funnels, dark as she works up to speed, thin and pale as she lies still. With `truesmoke` on (as it comes) it is painted billows like the towns'; without, the soft grey plume of November.
 
-`-TheaterShipWay`, `-TheaterShipRide` and `-TheaterShipSmoke` put them on for one launch, whatever the rows say. Four launches, about 9 minutes, straight after each other:
+`-TheaterShipWay`, `-TheaterShipRide` and `-TheaterShipSmoke` put them on for one launch, whatever the rows say; `-TheaterSet=tc.Map.ShipWay=0,tc.Map.ShipRide=0,tc.Map.ShipSmoke=0` (called "the three off" below) takes them off for one. Four launches, about 9 minutes, straight after each other:
 
 | | Steps | Words beside it | Looks |
 |---|---|---|---|
 | 1 | `shipsail.steps.txt` | `-TheaterTrueSea -TheaterShipWay -TheaterShipRide -TheaterShipSmoke` | fleets that sail like ships |
-| 2 | the same | `-TheaterTrueSea` | as they sail now, on the same sea |
+| 2 | the same | `-TheaterTrueSea` and the three off | as they sail now, on the same sea |
 | 3 | the same, 001 to 003 and 013 to 015 | the same as 2 | as they sail now |
 | 4 | the same, 001 to 003 and 013 to 015 | the same as 1 | fleets that sail like ships |
 
