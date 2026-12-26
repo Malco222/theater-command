@@ -102,6 +102,8 @@ export const lettersNow = (g: Game): AllyLetter[] => (g.council?.letters ?? []).
  * was beaten two months later, and the month after that America read "You broke your word to Australia".)
  */
 export const troopsMoot = (g: Game, v: Pledge): boolean => !v.end && (v.kind === 'hold' || v.kind === 'lend') && g.human !== null && !foesWith(g, v.by === g.human ? v.to : v.by).length;
+/** Why such a promise fell away, beside it in the book. */
+export const NO_FOE = 'You have no enemy in common any more.';
 /** Whether an open promise still binds: the other country is still there, and troops still due have a war to come to. */
 export const promiseStands = (g: Game, v: Pledge): boolean => !v.end && stillAlly(g, v.by === g.human ? v.to : v.by) && (!!v.met || !troopsMoot(g, v));
 
@@ -1140,7 +1142,7 @@ export function judge(g: Game): void {
     if (troopsMoot(g, v)) {
       if (v.met) close(g, v, 'kept');
       else {
-        close(g, v, 'off');
+        close(g, v, 'off', NO_FOE);
         if (mine) headline(g, 'info', `You and ${The(g, ally)} have no enemy in common any more. ${who} does not hold your promise of troops at ${at(g, v.at!)} against you, and it falls away.`, ally, v.at, { head: `Your promise to ${The(g, ally)} falls away` });
         else headline(g, 'info', `You and ${The(g, ally)} have no enemy in common any more. Its promise of troops at ${at(g, v.at!)} falls away.`, ally, v.at);
       }
@@ -1310,6 +1312,7 @@ export function judge(g: Game): void {
     if (gone) {
       headline(g, 'info', `${Name(g, l.nat)} takes back its letter to you: "${gone}"`, l.nat, l.asks[0].at, { head: `${Name(g, l.nat)} takes back its letter` });
       if (l.call) callBack(g);
+      else if (l.due) favorBack(g, l.nat);
       return false;
     }
     if (g.turn < l.until) return true;
@@ -1365,6 +1368,11 @@ export function stopGoods(g: Game, id: number): string | null {
 /** True once an ally has done what it promised for a favor he owes it: every promise of its own in that bargain is kept, or its troops stand in place. */
 export const favorRipe = (g: Game, v: Pledge): boolean => council(g).pledges.every((x) => x.deal !== v.deal || x.by !== v.to || x.end === 'kept' || !!x.met);
 
+/** A favor's calling in that the war overtook, and the ally took back: it stays owed, and is called in for something surer. */
+function favorBack(g: Game, nat: string): void {
+  const v = council(g).pledges.find((x) => !x.end && x.kind === 'favor' && x.by === g.human && x.to === nat);
+  if (v) v.back = 1;
+}
 function allyWrites(g: Game): void {
   // (An ally that has carried the war without him may call on him, in place of a letter of any other kind: allycalls.ts.)
   if (callMonth(g)) return;
@@ -1385,7 +1393,12 @@ function allyWrites(g: Game): void {
     // month from Cuba for one, and Cuba called it in for 1,000 a month, the most he could send, or his word was broken.
     // It asks for no more of a good than a favor is worth to it, and where it sent him goods for it, for no more a month.)
     const sent = owed ? Math.max(0, ...B.pledges.filter((x) => x.deal === owed.deal && x.by === owed.to && x.kind === 'goods').map((x) => x.amt ?? 0)) : 0;
-    const asks = wantsOfYou(g, nat, !!owed && owed.last - g.turn <= L.settle, owed ? { fair: L.fair, amt: sent || undefined } : undefined);
+    // (A favor whose first calling in the war overtook is called in next for what no month's fighting can overtake, where
+    // he has any to send, as a second call for help is: allycalls.ts callBack. A pretend America of 1943 owed the Soviet
+    // Union a favor while Italy fell apart. Four months running it read "You owe me a favor. Open a second front: land at
+    // the Riviera", at Cassino, at Sicily, at Sicily, and each letter said "Forget what I asked" on the day it came: a
+    // friend had taken the place, or the enemy's fleet had closed the sea since the month's close.)
+    const asks = wantsOfYou(g, nat, !!owed && (owed.last - g.turn <= L.settle || !!owed.back), owed ? { fair: L.fair, amt: sent || undefined, sure: !!owed.back } : undefined);
     for (const ask of asks) {
       if (owed) { put(g, { id: B.next++, nat, turn, until: turn + L.wait, asks: [ask], gives: [], due: 1 }); return; }
       const give = wouldGive(g, nat, ask);
@@ -1409,7 +1422,7 @@ export function put(g: Game, l: AllyLetter): void {
  * `fair` to it (the smallest there is where even that is worth more), and no more a month than the `amt` it sent him for
  * the favor, where it sent goods.
  */
-export function wantsOfYou(g: Game, nat: string, least = false, favor?: { fair: number; amt?: number }): PledgeTerm[] {
+export function wantsOfYou(g: Game, nat: string, least = false, favor?: { fair: number; amt?: number; sure?: boolean }): PledgeTerm[] {
   const me = g.human!, out: { x: PledgeTerm; v: number }[] = [];
   for (const good of ['pp', 'oil', 'sup'] as Good[]) {
     const most = canSend(g, me, good), sizes = [10, 5, 3, 2, 1].filter((a) => a <= most && a <= (favor?.amt ?? a));
@@ -1439,7 +1452,10 @@ export function wantsOfYou(g: Game, nat: string, least = false, favor?: { fair: 
     const best = could.sort((a, b) => b.w - a.w || a.r.id - b.r.id).find((c) => fairLanding(g, c.r.id)) ?? null;
     if (best) { const x: PledgeTerm = { kind: 'strike', at: best.r.id, enemy: fieldCtrl(g, best.r), by: g.turn + 3 }; out.push({ x, v: offered(g, nat, x).v + 0.5 }); }
   }
-  return out.filter((o) => o.v >= (least ? M.letters.least : 1)).sort((a, b) => b.v - a.v).slice(0, 4).map((o) => o.x);
+  const fit = out.filter((o) => o.v >= (least ? M.letters.least : 1)).sort((a, b) => b.v - a.v);
+  // (`sure`: goods before any attack, where there are goods he could send. The four it wants most were all attacks.)
+  const sure = favor?.sure ? fit.filter((o) => o.x.kind === 'goods') : [];
+  return (sure.length ? sure : fit).slice(0, 4).map((o) => o.x);
 }
 /** What an ally would do for it: the best it could shake on, a landing from the sea before an attack by land. */
 function wouldGive(g: Game, nat: string, ask: PledgeTerm): PledgeTerm | null {
@@ -1534,7 +1550,7 @@ export function answerLetter(g: Game, id: number, yes: boolean): string {
   const gone = askGone(g, l);
   B.letters = B.letters!.filter((x) => x !== l);
   if (!B.letters.length) delete B.letters;
-  if (gone) { if (l.call) callBack(g); return `${Name(g, l.nat)} takes its letter back. Nothing is held against you.`; }
+  if (gone) { if (l.call) callBack(g); else if (l.due) favorBack(g, l.nat); return `${Name(g, l.nat)} takes its letter back. Nothing is held against you.`; }
   if (l.call) return answerCall(g, l, yes);
   if (!yes) { turnedDown(g, l); return l.due ? `You turn ${The(g, l.nat)} down. It counts as a broken word.` : `You turn ${The(g, l.nat)} down. It bears no grudge.`; }
   if (l.due) {

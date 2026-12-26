@@ -726,7 +726,7 @@ describe('Your word follows you: allies who notice', () => {
     expect(M.stillAlly(over, 'GER')).toBe(true);
     expect(M.troopsMoot(over, due)).toBe(true);
     expect(M.promiseStands(over, due)).toBe(false);
-    expect(press(over, 'table:book').promises.find((x) => x.id === due.id)).toMatchObject({ head: 'YOU TO GERMANY', badge: 'FELL AWAY', tone: 'dim' });
+    expect(press(over, 'table:book').promises.find((x) => x.id === due.id)).toMatchObject({ head: 'YOU TO GERMANY', badge: 'FELL AWAY', tone: 'dim', why: 'You have no enemy in common any more.' });
     expect(press(over, 'table:name').name!.part?.note ?? '').not.toMatch(/counts on your word/);
     press(over, 'table:leave');
     const deeds = over.goodname!.deeds.length, news = over.headlines.length;
@@ -735,6 +735,9 @@ describe('Your word follows you: allies who notice', () => {
     expect(over.goodname!.deeds).toHaveLength(deeds);
     expect(M.mineTo(over, 'GER')).toEqual(M.mineTo(g, 'GER'));
     expect(over.headlines.slice(news).map((h) => [h.text, h.head])).toContainEqual([`You and Germany have no enemy in common any more. Germany does not hold your promise of troops at ${M.at(over, home.id)} against you, and it falls away.`, 'Your promise to Germany falls away']);
+    // (And the book goes on saying why for as long as it shows the row.)
+    expect(press(over, 'table:book').promises.find((x) => x.id === due.id)).toMatchObject({ badge: 'FELL AWAY', why: 'You have no enemy in common any more.' });
+    press(over, 'table:leave');
     // (Troops that had come before the war ended are a word kept.)
     const came = clone(g), kept = word(came, { met: 1, late: undefined });
     peace(came);
@@ -990,7 +993,7 @@ describe('Your word follows you: allies who notice', () => {
     expect(press(gave, 'table:book').promises[0]).toMatchObject({ head: 'YOU TO GERMANY', badge: '0 OF 3' });
     expect(press(gave, 'table:book').promises[0].buttons.map((b) => b.label)).toEqual(['Stop the money']);
     gave.nations.GER.alive = false;
-    expect(press(gave, 'table:book').promises[0]).toMatchObject({ head: 'YOU TO GERMANY', badge: 'FELL AWAY', tone: 'dim', buttons: [] });
+    expect(press(gave, 'table:book').promises[0]).toMatchObject({ head: 'YOU TO GERMANY', badge: 'FELL AWAY', tone: 'dim', buttons: [], why: 'Germany has fallen.' });
     expect(press(gave, 'table:name').name!.part?.note ?? '').not.toMatch(/counts on your word/);
     const unread = clone(g);
     unread.nations.GER.alive = false;

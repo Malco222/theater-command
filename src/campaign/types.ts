@@ -402,6 +402,8 @@ export interface Pledge {
   nudge?: 1;
   /** Promised in answer to an ally's call for help (allycalls.ts). */
   call?: 1;
+  /** A favor he owes whose calling in the war overtook: it is called in next for what no month's fighting can overtake. */
+  back?: 1;
   end?: 'kept' | 'broken' | 'off';
   ended?: number;
   why?: string;

@@ -462,6 +462,9 @@ function book(g: Game, v: TableView): void {
 /** Beside a favor he owes: when the ally may call it in (once it has done its own part of the bargain), and until when. */
 const favorNote = (g: Game, v: Pledge): string =>
   (v.kind !== 'favor' || v.end || v.by !== g.human ? '' : ` It may call it in ${M.favorRipe(g, v) ? '' : 'once it has done its own part, '}until ${year(v.last)}.`);
+/** Beside a promise that fell away since the month closed: why. (The month's close says it in the news, and this row has no news yet.) */
+const goneWhy = (g: Game, who: string): string =>
+  (!g.nations[who]?.alive ? `${nm(g, who, true)} has fallen.` : !M.stillAlly(g, who) ? `${nm(g, who, true)} is your ally no longer.` : M.NO_FOE);
 /** The book of promises: those open first, then what came of the last few. */
 export function promises(g: Game, most = 7): TablePromise[] {
   const all = g.council?.pledges ?? [], me = g.human!, open = all.filter((v) => !v.end), done = all.filter((v) => v.end === 'kept' || v.end === 'broken' || (v.end === 'off' && g.turn - (v.ended ?? 0) <= 2)).sort((a, b) => (b.ended ?? 0) - (a.ended ?? 0) || b.id - a.id);
@@ -483,7 +486,7 @@ export function promises(g: Game, most = 7): TablePromise[] {
     if (!v.end && !gone && mine && v.kind === 'goods') buttons.push(btn(`Stop the ${v.good === 'pp' ? 'money' : v.good === 'oil' ? 'oil' : 'supplies'}`, `table:stop:${v.id}`, its ? 'It is late with its own part: nobody can blame you.' : 'It has kept to its side so far: this breaks your word.'));
     if (!v.end && !gone && mine && v.kind === 'ground' && g.regions[v.at!].ctrl === me) buttons.push(btn('Hand it over', `table:give:${v.id}`, `${nm(g, v.to, true)} takes over ${at(g, v.at!)}.`));
     if (v.at !== undefined) buttons.push(btn('Look', `table:look:${v.at}`, 'Looks at the place on the map.'));
-    return { id: v.id, nat: who, mine, head: mine ? `YOU TO ${nm(g, who).toUpperCase()}` : bare(g, who).toUpperCase(), badge, tone, text: `${owed ? `A favor you owed it.${v.end === 'kept' ? ' It asked, and you agreed.' : v.end === 'broken' ? ' It asked, and you turned it down.' : ''}` : `${M.pledgeWords(g, v)}.`}${v.kind === 'land' && !v.end && !gone ? ` ${M.landingNow(g, v)}` : ''}${gone ? '' : favorNote(g, v)}`, why: v.end === 'broken' && v.why ? v.why : '', buttons };
+    return { id: v.id, nat: who, mine, head: mine ? `YOU TO ${nm(g, who).toUpperCase()}` : bare(g, who).toUpperCase(), badge, tone, text: `${owed ? `A favor you owed it.${v.end === 'kept' ? ' It asked, and you agreed.' : v.end === 'broken' ? ' It asked, and you turned it down.' : ''}` : `${M.pledgeWords(g, v)}.`}${v.kind === 'land' && !v.end && !gone ? ` ${M.landingNow(g, v)}` : ''}${gone ? '' : favorNote(g, v)}`, why: v.end === 'broken' && v.why ? v.why : gone ? goneWhy(g, who) : v.end === 'off' && v.why ? v.why : '', buttons };
   });
 }
 
