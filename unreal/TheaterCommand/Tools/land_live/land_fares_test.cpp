@@ -229,8 +229,15 @@ namespace
 		LandMoments::Book Moments;
 		std::map<int, double> RanAt, ShookAt, SaidFrom;
 		std::map<int, LandFares::Word> Was;
+		// (the rule `cracks`: from when an army comes apart its units run for its sake, not for a fight they are losing)
+		double Apart = 1.0e9;
+		for (const LandFeed::Event& E : Whole.Events)
+		{
+			if (E.What == "land:cracks") Apart = std::min(Apart, E.T);
+		}
 		for (const LandFeed::View& V : Whole.Views)
 		{
+			if (V.T >= Apart) break;
 			Rec.Views.push_back(V);
 			Rec.Fought = V.T;
 			Book.Read(Rec);
@@ -262,6 +269,7 @@ namespace
 		All.MostBells = std::max(All.MostBells, Bells);
 		for (const LandFeed::View& V : Whole.Views)
 		{
+			if (V.T >= Apart) break;
 			if (static_cast<int>(V.T) % 5 != 0) continue;
 			for (const LandFeed::Unit& U : V.Units)
 			{

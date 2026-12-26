@@ -173,7 +173,7 @@ namespace LandMoments
 				M.What = Kind::Side;
 			}
 			else if ((E.What == "land:joined" || E.What == "land:relieved") && M.bMine) M.What = Kind::Help;
-			else if (E.What == "nearBreak") M.What = Kind::NearBreak;
+			else if (E.What == "nearBreak" || E.What == "land:cracks") M.What = Kind::NearBreak;
 			else if (E.What == "broken") M.What = Kind::Broken;
 			else continue;
 			Add(M);
@@ -246,12 +246,19 @@ namespace LandMoments
 	{
 		if (Rec.bOver && Battle >= Rec.End - 1e-6) return -1; // (decided: nothing on the field is news any more)
 		const LandFeed::View* V = Rec.ViewAt(Battle);
+		bool bApart[2] = { false, false };
+		for (const LandFeed::Event& E : Rec.Events)
+		{
+			if (E.What == "land:cracks" && E.T <= Battle) bApart[LandFeed::SideOf(E.Side) == Rec.Me ? 0 : 1] = true;
+		}
 		int Best = -1;
 		for (size_t K = 0; K < Moments.size() && Moments[K].T <= Battle; ++K)
 		{
 			const Moment& M = Moments[K];
 			const Weight& W = WeightOf(M.What);
 			if (M.bSeen || W.Much <= 0 || M.Unit < 0 || Battle - M.T > W.Stands) continue;
+			// (an army that comes apart runs unit by unit, a plate every one or two seconds: the line at the top says it once)
+			if (bApart[M.bMine ? 0 : 1] && (M.What == Kind::Shaken || M.What == Kind::Running || M.What == Kind::Losing || M.What == Kind::Side || M.What == Kind::EnemyRuns)) continue;
 			const LandFeed::Unit* U = UnitIn(V, M.Unit);
 			if (!U || U->State == "gone" || U->State == "withdrawn" || (!M.bMine && !U->bKnown)) continue;
 			// (over: it steadied, or it ran, which is told by itself)

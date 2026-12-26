@@ -58,6 +58,48 @@ describe('release 1.5: ALL FALL BACK', () => {
     expect(over.pulled!.bar).toBeGreaterThanOrEqual(Math.round(ordered!.bar * 1000) / 1000 - 1e-9);
   }, 180_000);
 
+  it('may have the rest of the way out fought at once, to the same end as staying (26 December 2026)', () => {
+    fresh();
+    const look = TC.battleLook([1], 39) as Look;
+    const begun = () => {
+      const L = liveTicket(structuredClone(look!.ticket) as never, { ...(look!.live ?? {}), me: 'att' } as never);
+      for (let guard = 0; !L.sim.over && guard < 100000 && !(L.sim.contactAt !== null && L.sim.t >= L.sim.contactAt + 30); guard++) L.tick(0.5, 1000);
+      return L;
+    };
+    const stays = begun(), leaves = begun();
+    // (nothing of the kind while his army fights on)
+    expect(leaves.order({ do: 'land:end' } as never)).toBe(false);
+    for (const L of [stays, leaves]) {
+      expect(L.order({ do: 'land:fallBack' } as never)).toBe(true);
+      for (let i = 0; i < 20; i++) L.tick(0.5, 1000);
+      expect(L.sim.over).toBeNull();
+    }
+    const t = leaves.sim.t, stood = leaves.sim.units.map((u) => [u.id, u.x, u.y, u.str, u.state]);
+    // (the other side has no say in it)
+    expect(leaves.sim.command({ do: 'land:end' } as never, 'def')).toBe(false);
+    expect(leaves.order({ do: 'land:end' } as never)).toBe(true);
+    for (let guard = 0; !stays.sim.over && guard < 100000; guard++) stays.tick(0.5, 1000);
+    expect(JSON.stringify(leaves.sim.over)).toBe(JSON.stringify(stays.sim.over));
+    // The field is left as he last saw it.
+    expect(leaves.sim.t).toBe(t);
+    expect(leaves.sim.units.map((u) => [u.id, u.x, u.y, u.str, u.state])).toEqual(stood);
+    expect(leaves.order({ do: 'land:end' } as never)).toBe(false);
+  }, 300_000);
+
+  it('left on its way out, and the other army breaks first: the day is his, and nothing is asked of him (pursue)', () => {
+    fresh();
+    const look = TC.battleLook([1], 39) as Look;
+    const L = liveTicket(structuredClone(look!.ticket) as never, { ...(look!.live ?? {}), me: 'att', pursue: true } as never);
+    for (let guard = 0; !L.sim.over && guard < 100000 && L.sim.contactAt === null; guard++) L.tick(0.5, 1000);
+    expect(L.order({ do: 'land:fallBack' } as never)).toBe(true);
+    L.tick(1, 1000);
+    // (the enemy's men all but gone, as if the guns had caught them)
+    for (const u of L.sim.units) if (u.side === 'def') u.str = u.str0 * 0.02;
+    expect(L.order({ do: 'land:end' } as never)).toBe(true);
+    expect(L.sim.over?.winner).toBe('att');
+    expect(L.sim.over?.pursued).toBeUndefined();
+  }, 60_000);
+
   it('asks once: no new orders after it, and not before the battle has begun', () => {
     fresh();
     const look = TC.battleLook([1], 39) as Look;

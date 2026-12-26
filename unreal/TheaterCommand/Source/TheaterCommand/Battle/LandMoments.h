@@ -40,7 +40,7 @@ namespace LandMoments
 		Help,
 		/** One of his units stands where he sent it, with nothing more to do. */
 		Arrived,
-		/** An army is near breaking; has broken. */
+		/** An army is near breaking, or comes apart; has broken. */
 		NearBreak,
 		Broken,
 		/** The day's last minute. */
