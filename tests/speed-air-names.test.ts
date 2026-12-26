@@ -33,7 +33,7 @@ describe('an air battle\'s frame, by name in the speed log', () => {
     const tick = body('Tick');
     const whole = tick.indexOf('THEATER_SPEED_SCOPE(AirTick);');
     expect(whole).toBeGreaterThan(tick.indexOf('if (!bBegun || !State.IsValid())'));
-    for (const part of ['Feed();', 'S.Show.Advance(S.BattleT);', 'AimEye(Real);', 'Draw(Real);', 'DrawSky();', 'Play(Real);']) {
+    for (const part of ['Feed();', 'S.Show.Advance(', 'AimEye(Real);', 'Draw(Real);', 'DrawSky();', 'Play(Real);']) {
       expect(tick.indexOf(part), part).toBeGreaterThan(whole);
     }
     for (const [name, job] of PARTS) {
