@@ -332,7 +332,7 @@ void AAirBattle::FirstWordStep()
 void AAirBattle::TipFor()
 {
 	FAirBattleState& S = *State;
-	S.NextTime = S.bOrderWords && !S.bReplay ? AirNextTime::Tip(AirNextTime::DayOf(S.Card, S.Words.Tags, S.Desk.MySideIndex(), FLandLive::RuleNow(TEXT("flySendEscort"))), S.Ledger) : std::string();
+	S.NextTime = S.bOrderWords && !S.bReplay ? AirNextTime::Tip(AirNextTime::DayOf(S.Card, S.Words.Tags, S.Desk.MySideIndex(), FLandLive::RuleNow(TEXT("flySendEscort")), S.Desk.Board().bNight, S.Desk.Head().Contact >= 0.0), S.Ledger) : std::string();
 	if (!S.NextTime.empty())
 	{
 		UE_LOG(LogTheater, Display, TEXT("Air battle: next time: %s"), UTF8_TO_TCHAR(S.NextTime.c_str()));

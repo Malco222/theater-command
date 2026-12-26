@@ -357,6 +357,7 @@ namespace AirHudWords
 			const std::string Whole = CodeOf(Name.substr(0, Of));
 			Offer(Whole + Name.substr(Of), true);
 			Offer(HasDigit(Whole.substr(0, 1)) ? std::to_string(K) + "/" + Whole : Placed(K) + " " + Whole, true);
+			if (HasDigit(Whole.substr(0, 1))) Offer(std::to_string(K) + "/" + Unplaced(Whole), true);
 			Offer(Placed(K), true);
 		}
 		else if (Comma != std::string::npos && Numbers(WordsOf(Name).front()) && !HasDigit(Name.substr(0, Comma)))
@@ -373,6 +374,9 @@ namespace AirHudWords
 			const std::string Part = Name.substr(Comma + 2), Whole = CodeOf(Name.substr(0, Comma));
 			Offer(Whole + ", " + Part, true);
 			Offer(HasDigit(Whole.substr(0, 1)) ? std::to_string(std::atoi(Part.c_str())) + "/" + Whole : WordsOf(Part).front() + " " + Whole, true);
+			// ("1/8 GBFD" where "1/8TH GBFD" has no room: the wing's number alone stood on the cards of three divisions at once,
+			// four cards "1ST" side by side over Berlin with 61 squadrons, the air tester's find of 26 December 2026)
+			if (HasDigit(Whole.substr(0, 1))) Offer(std::to_string(std::atoi(Part.c_str())) + "/" + Unplaced(Whole), true);
 			Offer(WordsOf(Part).front(), true);
 		}
 		else

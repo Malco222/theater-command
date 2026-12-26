@@ -1458,7 +1458,7 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 		// The card is as wide as its longest line (660 at the least, the screen less a margin at the most); a line
 		// longer still goes onto the next. Every line is laid out first, so the card is as tall as what it holds.
 		const FSlateFontInfo TitleFace = Serif(TEXT("Bold"), 21.0f), LineFace = Typed(10.0f), MineFace = Typed(10.0f, true), ReckonFace = Serif(TEXT("Italic"), 11.0f);
-		const FString Stamp = Wide(C.Level);
+		const FString Stamp = Wide(C.Stamp.empty() ? C.Level : C.Stamp);
 		const FSlateFontInfo StampFace = Typed(12.0f, true, 60);
 		const double SW = WideOf(Stamp, StampFace) + (bClear ? 24.0 : 18.0);
 		TArray<FString> Told;
@@ -2262,7 +2262,12 @@ SAirBattleScreen::FFoot SAirBattleScreen::PaintFoot(const FGeometry& Geometry, F
 			const double X = FootIn + ((Places - 1) % Across) * (CW + Gap), Y = Top + ((Places - 1) / Across) * (High + Gap);
 			Pen.Fill(X, Y, CW, High, Leather, 7);
 			Pen.Write(TEXT("MORE"), X + 7.0, Y + 4.0, Typed(9.5f, true), BrightBrass, 8);
-			Pen.Write(FString::Printf(TEXT("%d TO %d OF %d"), First + 1, FMath::Min(First + APage, Mine.Num()), Mine.Num()), X + 7.0, Y + (bTall ? 21.0 : 23.0), Typed(8.7f), Cream, 8);
+			// (shorter where the card is narrow: "1 TO 32 OF 61" ran out of it)
+			const FSlateFontInfo CountFace = Typed(8.7f);
+			const int32 LastOne = FMath::Min(First + APage, Mine.Num());
+			FString Counted = FString::Printf(TEXT("%d TO %d OF %d"), First + 1, LastOne, Mine.Num());
+			Counted = Pen.WideOf(Counted, CountFace) > CW - 11.0 ? FString::Printf(TEXT("%d-%d OF %d"), First + 1, LastOne, Mine.Num()) : Counted;
+			Pen.Write(Pen.Cut(Counted, CountFace, CW - 9.0), X + 7.0, Y + (bTall ? 21.0 : 23.0), CountFace, Cream, 8);
 			Press(X, Y, CW, High, TEXT("cards"));
 		}
 		for (int32 K = First; K < FMath::Min(First + APage, Mine.Num()); ++K)
@@ -2575,6 +2580,16 @@ void SAirBattleScreen::PaintSkyMap(const FGeometry& Geometry, FSlateWindowElemen
 	{
 		Pen.Fill(M.X + Run.X, M.Y + Run.Y, Run.Z, FMath::Min(2.0, M.H - 1.0 - Run.Y), FLinearColor(FColor::FromHex(TEXT("3D3A2B"))), 9);
 	}
+	// In a sky of many squadrons only those he has a key for, holds or watches have their numbers. The rest are small plates
+	// under the target's ring and name: 61 numbers over Berlin hid both and one another (the air tester's find of 26 December
+	// 2026).
+	int32 OnIt = 0;
+	for (const AirDesk::Tag& T : S.Words.Tags)
+	{
+		OnIt += OnMap(S, T) ? 1 : 0;
+	}
+	const bool bCrowd = OnIt > 28;
+	const int32 RingOn = bCrowd ? 11 : 10;
 	// The way in, the target and the reach of its guns.
 	const FVector2D Target = Put(S.Board.TargetX, S.Board.TargetY);
 	auto Ring = [&](double Radius, const FLinearColor& Ink, float Thick)
@@ -2595,7 +2610,7 @@ void SAirBattleScreen::PaintSkyMap(const FGeometry& Geometry, FSlateWindowElemen
 				{
 					if (Points.Num() > 1)
 					{
-						Pen.Line(Points, Ink, Thick, 10);
+						Pen.Line(Points, Ink, Thick, RingOn);
 					}
 					Points.Reset();
 				}
@@ -2607,7 +2622,7 @@ void SAirBattleScreen::PaintSkyMap(const FGeometry& Geometry, FSlateWindowElemen
 			const double Turn = 2.0 * UE_DOUBLE_PI * K / 32.0;
 			Points.Add(Held(FVector2D(Target.X + Radius * FMath::Cos(Turn), Target.Y + Radius * FMath::Sin(Turn)), 1.0));
 		}
-		Pen.Line(Points, Ink, Thick, 10);
+		Pen.Line(Points, Ink, Thick, RingOn);
 	};
 	const bool bSky = S.Board.PlaceKind == "sky" || S.Board.PlaceKind == "superiority";
 	const double WayTo = FMath::Min(Target.X - S.Board.TargetR * M.Scale, M.X + M.W - 2.0);
@@ -2640,6 +2655,7 @@ void SAirBattleScreen::PaintSkyMap(const FGeometry& Geometry, FSlateWindowElemen
 		const AirDesk::Tag* Tag = nullptr;
 		FVector2D At = FVector2D::ZeroVector, Nose = FVector2D::ZeroVector;
 		int32 Number = 0;
+		double Side = 13.0;
 	};
 	TArray<FMark> Marks;
 	auto Mark = [&](const AirDesk::Tag& T, int32 Number)
@@ -2652,11 +2668,17 @@ void SAirBattleScreen::PaintSkyMap(const FGeometry& Geometry, FSlateWindowElemen
 		FMark One;
 		One.Tag = &T;
 		One.Number = Number;
+		One.Side = bCrowd && !(Number >= 1 && Number <= 9) && !InHand(S, T.Id) && S.Watch != T.Id ? 7.0 : 13.0;
+		const double Step = One.Side + 2.0;
 		const FVector2D Place = Held(Put(G->X, G->Y), 8.0);
 		auto Free = [&](const FVector2D& At)
 		{
 			return (!bSkyZoom || At.X < M.X + M.W - 29.0 || At.Y > M.Y + 29.0) // (nor over the map's own key)
-				&& !Marks.ContainsByPredicate([&At](const FMark& Was) { return FMath::Abs(Was.At.X - At.X) < 15.0 && FMath::Abs(Was.At.Y - At.Y) < 15.0; });
+				&& !Marks.ContainsByPredicate([&At, &One](const FMark& Was)
+				{
+					const double Apart = (Was.Side + One.Side) * 0.5 + 2.0;
+					return FMath::Abs(Was.At.X - At.X) < Apart && FMath::Abs(Was.At.Y - At.Y) < Apart;
+				});
 		};
 		// (its own column first; where that is full from edge to edge, as over a raid of ten squadrons, the next one behind
 		// it, then the next ahead, and so on)
@@ -2664,16 +2686,16 @@ void SAirBattleScreen::PaintSkyMap(const FGeometry& Geometry, FSlateWindowElemen
 		bool bFound = false;
 		for (int32 Column = 0; Column <= 26 && !bFound; ++Column)
 		{
-			const double Aside = (Column % 2 == 1 ? -15.0 : 15.0) * ((Column + 1) / 2);
+			const double Aside = (Column % 2 == 1 ? -Step : Step) * ((Column + 1) / 2);
 			for (int32 K = 0; K <= 8 && !bFound; ++K)
 			{
-				const FVector2D Try = Held(FVector2D(Place.X + Aside, Place.Y + (K % 2 == 1 ? 1.0 : -1.0) * 15.0 * ((K + 1) / 2)), 8.0);
+				const FVector2D Try = Held(FVector2D(Place.X + Aside, Place.Y + (K % 2 == 1 ? 1.0 : -1.0) * Step * ((K + 1) / 2)), 8.0);
 				bFound = Free(Try);
 				One.At = bFound ? Try : One.At;
 			}
 		}
 		One.Nose = FVector2D(FMath::Cos(G->Face), FMath::Sin(G->Face));
-		if (bSkyZoom && FVector2D::Distance(One.At, Place) > 5.0)
+		if (bSkyZoom && One.Side >= 13.0 && FVector2D::Distance(One.At, Place) > 5.0)
 		{
 			// (stepped aside for another: a thread to the place it is at)
 			Pen.Line({ Place, One.At }, T.bMine ? BarGold : BarSlate, 1.0f, 12);
@@ -2759,6 +2781,15 @@ void SAirBattleScreen::PaintSkyMap(const FGeometry& Geometry, FSlateWindowElemen
 	for (const FMark& One : Marks)
 	{
 		const bool bHeld = InHand(S, One.Tag->Id), bMine = One.Tag->bMine;
+		if (One.Side < 13.0)
+		{
+			// (one of a crowd: a small plate and its nose, still to be pressed)
+			const double Half = One.Side * 0.5;
+			Pen.Line({ One.At, FVector2D(One.At.X + 7.0 * One.Nose.X, One.At.Y + 7.0 * One.Nose.Y) }, bMine ? BarGold : BarSlate, 1.4f, 10);
+			Pen.Fill(One.At.X - Half, One.At.Y - Half, One.Side, One.Side, bMine ? BarGold : BarSlate, 10);
+			Buttons.Add({ FSlateRect(static_cast<float>(One.At.X - Half - 1.0), static_cast<float>(One.At.Y - Half - 1.0), static_cast<float>(One.At.X + Half + 1.0), static_cast<float>(One.At.Y + Half + 1.0)), FString::Printf(TEXT("group:%d"), One.Tag->Id) });
+			continue;
+		}
 		const double X = One.At.X - 6.5, Y = One.At.Y - 6.5;
 		Pen.Line({ One.At, FVector2D(One.At.X + 12.0 * One.Nose.X, One.At.Y + 12.0 * One.Nose.Y) }, bMine ? BarGold : BarSlate, 2.0f, 13);
 		if (bHeld || S.Watch == One.Tag->Id)

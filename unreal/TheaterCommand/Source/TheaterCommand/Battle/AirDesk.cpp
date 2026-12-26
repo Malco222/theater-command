@@ -610,6 +610,7 @@ namespace AirDesk
 		C.Kicker = std::string(bSky ? "BATTLE RESULT" : "RAID RESULT") + (Sky.Date.empty() ? std::string() : " \xC2\xB7 " + Sky.Date);
 		C.Title = Sky.Title;
 		C.Level = Upper(After.Level);
+		C.Stamp = Upper(After.Stamp);
 		C.Reckoning = After.Reckoning;
 		C.Lines = After.Lines;
 		if (OnTroops())
