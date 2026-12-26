@@ -1380,6 +1380,7 @@ private:
 	/** And in the smoke: shells, fires, guns, tracer and dust. */
 	void DrawFights(const FRaidBrush& Brush);
 	void DropFight(FTheaterFight& Gone);
+	void FollowShots(FTheaterFight& Now, double Time);
 	void SoundFight(FTheaterFight& Now, double Time);
 	TArray<TWeakObjectPtr<UPointLightComponent>> RaidLamps;
 	TMap<int32, float> TownsLamped; // how much of a town's firelight its raid's real lamps give, 0 to 1: the painted pool of light gives the rest

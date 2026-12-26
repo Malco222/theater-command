@@ -75,6 +75,8 @@ namespace
 		return FMath::RadiansToDegrees(FMath::Atan2(Way.Y, Way.X));
 	}
 
+	constexpr double ShellFlies = 0.13; // seconds a tank's shell is on its way
+	constexpr double ShotAges = 1.6; // and how much faster than a big shell's its small burst is gone
 	constexpr double SweepLasts = 0.9; // seconds until what is cleared away is gone
 	double StillThere(double Time, double SweptAt) // (how much there is still of it)
 	{
@@ -884,10 +886,11 @@ void ACampaignMapActor::MoveFight(FTheaterFight& Now, double Time)
 		{
 			// From where it stands round its flag to its place in the attack, and back again where it goes back.
 			const FTheaterFight::FColumn& Column = Now.Columns[One.Column];
-			const double In = Fight::Smooth(0.05, 1.35, Time - One.Late) * (bOnward ? 1.0 : 1.0 - Fight::Smooth(Fight::Home - 1.7, Fight::Home - 0.1, Time));
+			// (all by its own time: what was hit lies where it was hit, while the others go on, or go home)
+			const double In = Fight::Smooth(0.05, 1.35, Pose.Moves - One.Late) * (bOnward ? 1.0 : 1.0 - Fight::Smooth(Fight::Home - 1.7, Fight::Home - 0.1, Pose.Moves));
 			const double Grown = FMath::Lerp(TheaterMapArmies::Grown(Eye, Column.Most), Both, In);
 			Body.Metre = Column.Metre * Grown;
-			const double Along = Fight::Advance(Now.Plan, One.Column, Time), Off = Pose.X - Along;
+			const double Along = Fight::Advance(Now.Plan, One.Column, Pose.Moves), Off = Pose.X - Along;
 			const std::array<double, 3> Mid = Column.Road.Spot(Along * Column.Metre);
 			const std::array<double, 2> Heads = Column.Road.Way(Along * Column.Metre, 30.0);
 			const FVector Ahead(Heads[0], Heads[1], 0.0), Right(-Heads[1], Heads[0], 0.0);
@@ -902,7 +905,7 @@ void ACampaignMapActor::MoveFight(FTheaterFight& Now, double Time)
 		}
 		else
 		{
-			const double In = Fight::Smooth(0.0, 1.0, Time) * (Now.Plan.bWon ? 1.0 : 1.0 - Fight::Smooth(Fight::Home - 1.0, Fight::Home - 0.1, Time));
+			const double In = Fight::Smooth(0.0, 1.0, Pose.Moves) * (Now.Plan.bWon ? 1.0 : 1.0 - Fight::Smooth(Fight::Home - 1.0, Fight::Home - 0.1, Pose.Moves));
 			Body.Metre = Now.TheirMetre * FMath::Lerp(TheaterMapArmies::Grown(Eye, Now.TheirMost), Both, In);
 			const FVector Ahead = Level(Now.TheirBearing), Right(-Ahead.Y, Ahead.X, 0.0);
 			At = Now.Stand + (Ahead * Pose.X + Right * Pose.Y) * Body.Metre;
@@ -937,6 +940,8 @@ void ACampaignMapActor::MoveFight(FTheaterFight& Now, double Time)
 		}
 		if (Pose.bHit)
 		{
+			Body.Struck = At;
+			Body.bStruck = true;
 			// (what is left of it goes into the ground at the end, a little at a time)
 			At.Z -= 2.6 * Body.Metre * FMath::Max(Fight::Smooth(Fight::WreckLasts - 6.0, Fight::WreckLasts, Time - One.HitAt), 1.0 - StillThere(Time, Body.SweptAt));
 			if (!Body.bBurnt && Time > One.HitAt + 0.10 && (Fight::IsVehicle(One.What) || One.What == EWhat::Gun))
@@ -952,6 +957,7 @@ void ACampaignMapActor::MoveFight(FTheaterFight& Now, double Time)
 			Mesh->SetWorldTransform(FTransform(Turned.ToQuat(), BesideEye(At), FVector(Body.Metre)));
 		}
 	}
+	FollowShots(Now, Time);
 	// The flags of the armies that go, carried forward with them; and their troops, put away as long as they fight.
 	for (const FTheaterFight::FLeft& Stays : Now.LeftBehind)
 	{
@@ -1000,6 +1006,53 @@ void ACampaignMapActor::MoveFight(FTheaterFight& Now, double Time)
 			Piece->TroopsToFight(!bHome);
 		}
 		Now.bHomeAgain = bHome;
+	}
+}
+
+void ACampaignMapActor::FollowShots(FTheaterFight& Now, double Time)
+{
+	const Fight::FPlan& Plan = Now.Plan;
+	Now.Fired.SetNum(static_cast<int32>(Plan.Shots.size()));
+	const FVector Ahead = Level(Now.TheirBearing), Right(-Ahead.Y, Ahead.X, 0.0);
+	for (size_t K = 0; K < Plan.Shots.size(); ++K)
+	{
+		const Fight::FShot& Shot = Plan.Shots[K];
+		const double Age = Time - Shot.At;
+		if (Age < 0.0)
+		{
+			break; // (they are in the order they are fired)
+		}
+		FTheaterFight::FFired& One = Now.Fired[static_cast<int32>(K)];
+		const FTheaterFight::FBody& By = Now.Bodies[Shot.By];
+		if (One.bStruck || (!One.bFired && !By.bShown))
+		{
+			continue;
+		}
+		if (!One.bFired)
+		{
+			One.bFired = true;
+			One.Metre = One.MarkMetre = By.Metre;
+			One.Front = By.Front;
+			One.Muzzle = By.At + By.Up * (2.1 * By.Metre) + By.Front * (4.3 * By.Metre);
+			if (Shot.By < Plan.Attackers)
+			{
+				One.Mark = Now.Stand + (Ahead * Shot.X + Right * Shot.Y) * Now.TheirMetre;
+			}
+			else
+			{
+				const std::array<double, 3> Mid = Now.Columns[0].Road.Spot(Fight::Advance(Plan, 0, Shot.At) * Now.Columns[0].Metre);
+				One.Mark = FVector(Mid[0], Mid[1], Mid[2]) + FVector(Shot.X, Shot.Y, 0.0) * One.Metre;
+			}
+		}
+		if (Shot.On >= 0 && Now.Bodies.IsValidIndex(Shot.On) && Now.Bodies[Shot.On].bShown)
+		{
+			const FTheaterFight::FBody& On = Now.Bodies[Shot.On];
+			const double HitAt = Plan.Figures[static_cast<size_t>(Shot.On)].HitAt;
+			const bool bKills = HitAt >= 0.0 && FMath::Abs(HitAt - Shot.At) < 0.5;
+			One.MarkMetre = On.Metre;
+			One.Mark = On.At + (bKills ? FVector::ZeroVector : FVector(Shot.X, Shot.Y, 0.0) * (0.6 * On.Metre));
+		}
+		One.bStruck = Age >= ShellFlies;
 	}
 }
 
@@ -1120,15 +1173,27 @@ void ACampaignMapActor::DrawFights(const FRaidBrush& Brush)
 	const bool bClose = Brush.Distance < 5200.0, bTop = Brush.Distance > 9000.0;
 	const double Sees = Brush.Distance * 1.6 + 2500.0;
 	const FVector Aside(-Brush.Downwind.Y, Brush.Downwind.X, 0.0);
-	int32 Fine = 40; // (so many bursts are drawn whole)
+	// (all bursts first, then drawn: how much of each one is drawn hangs on how many are younger)
+	struct FBlast
+	{
+		FVector At;
+		double Age, Big;
+		uint32 Own;
+	};
+	TArray<FBlast> Booms;
 	auto Burst = [&](const FVector& At, double Age, uint32 Own, double Big)
 	{
-		if (Age < 0.0 || Age >= Shape::BurstLasts)
+		if (Age >= 0.0 && Age < Shape::BurstLasts)
 		{
-			return;
+			Booms.Add({ At, Age, Big, Own });
 		}
+	};
+	auto DrawBlast = [&](const FBlast& Blast, int32 Younger)
+	{
+		const FVector At = Blast.At;
+		const double Big = Blast.Big;
 		Brush.NewHeap(At);
-		Shape::Burst(Age, Own, bClose && --Fine >= 0, [&](Shape::EKindOfPuff Kind, double Along, double Beside, double Rise, double Radius, double Red, double Green, double Blue, double Alpha, double Worn, uint32 Which)
+		Shape::Burst(Blast.Age, Blast.Own, bClose ? Shape::WholeOf(Younger) : 0.0, [&](Shape::EKindOfPuff Kind, double Along, double Beside, double Rise, double Radius, double Red, double Green, double Blue, double Alpha, double Worn, uint32 Which)
 		{
 			const FVector Place = At + Brush.Downwind * (Along * Big) + Aside * (Beside * Big) + FVector(0.0, 0.0, Rise * Big);
 			const FLinearColor Ink(static_cast<float>(Red), static_cast<float>(Green), static_cast<float>(Blue));
@@ -1149,7 +1214,7 @@ void ACampaignMapActor::DrawFights(const FRaidBrush& Brush)
 		{
 			return;
 		}
-		Brush.NewHeap(At);
+		Brush.NewHeap(At + FVector(0.0, 0.0, 0.1 * Flames)); // (over what the burst itself threw up)
 		if (!bTop)
 		{
 			Brush.Blaze(At, static_cast<int32>(Own % 9973u), Flames, Strong);
@@ -1168,7 +1233,6 @@ void ACampaignMapActor::DrawFights(const FRaidBrush& Brush)
 		}
 		const double Time = Brush.Now - Now.Began;
 		const Fight::FPlan& Plan = Now.Plan;
-		const FVector Ahead = Level(Now.TheirBearing), Right(-Ahead.Y, Ahead.X, 0.0);
 		auto OnGround = [&](const FVector& Place, bool& bOutSea)
 		{
 			const FVector2D On = WorldToMap(Place);
@@ -1208,18 +1272,28 @@ void ACampaignMapActor::DrawFights(const FRaidBrush& Brush)
 			const Fight::FFigure& One = Plan.Figures[static_cast<size_t>(K)];
 			const FTheaterFight::FBody& Body = Now.Bodies[K];
 			const double Age = Time - One.HitAt;
-			if (One.HitAt < 0.0 || Age < 0.0 || !Body.bShown)
+			if (One.HitAt < 0.0 || Age < 0.0)
+			{
+				continue;
+			}
+			const bool bBurns = Fight::IsVehicle(One.What) || One.What == EWhat::Gun;
+			if (bBurns && Body.bStruck)
+			{
+				// (what it threw up hangs there, also when the wreck itself is cleared away)
+				Burst(Body.Struck + Turned + FVector(0.0, 0.0, 0.8 * Body.Metre), Age, One.Own, 1.9 * Body.Metre);
+			}
+			if (!Body.bShown)
 			{
 				continue;
 			}
 			const FVector At = Body.At + Turned;
-			if (Fight::IsVehicle(One.What) || One.What == EWhat::Gun)
+			if (bBurns)
 			{
-				Burst(At + FVector(0.0, 0.0, 0.8 * Body.Metre), Age, One.Own, 1.9 * Body.Metre);
 				Burn(At + FVector(0.0, 0.0, 1.2 * Body.Metre), Age, One.Own, 0.75 * Body.Metre, 1.35 * Body.Metre, StillThere(Time, Body.SweptAt));
 			}
 			else if (Age < 1.4 && bClose)
 			{
+				Brush.NewHeap(At);
 				Brush.Lump(At + FVector(0.0, 0.0, (0.4 + 0.7 * Age) * Body.Metre), (0.5 + 0.9 * Age) * Body.Metre, FLinearColor(0.30f, 0.25f, 0.19f), 0.55f * static_cast<float>(FMath::Square(1.0 - Age / 1.4)), 0.3 + 0.5 * Age, One.Own);
 			}
 		}
@@ -1247,61 +1321,40 @@ void ACampaignMapActor::DrawFights(const FRaidBrush& Brush)
 		// ---- The tanks' guns: flash and smoke at the muzzle, the shell's streak, and where it strikes. ----
 		for (size_t K = 0; K < Plan.Shots.size(); ++K)
 		{
-			const Fight::FShot& Shot = Plan.Shots[K];
-			const double Age = Time - Shot.At, Flies = 0.13;
+			const double Age = Time - Plan.Shots[K].At;
 			if (Age < 0.0)
 			{
 				break; // (they are in the order they are fired)
 			}
-			const FTheaterFight::FBody& By = Now.Bodies[Shot.By];
-			if (Age > 4.0 || !By.bShown)
+			if (!Now.Fired.IsValidIndex(static_cast<int32>(K)) || !Now.Fired[static_cast<int32>(K)].bFired || Age > ShellFlies + Shape::BurstLasts / ShotAges)
 			{
 				continue;
 			}
-			const FVector Muzzle = By.At + Turned + By.Up * (2.1 * By.Metre) + By.Front * (4.3 * By.Metre);
+			const FTheaterFight::FFired& One = Now.Fired[static_cast<int32>(K)];
+			const FVector Muzzle = One.Muzzle + Turned;
 			const uint32 Own = Now.Seed * 311u + static_cast<uint32>(K) * 29u;
 			if (Age < 0.10)
 			{
 				const float Left = static_cast<float>(1.0 - Age / 0.10);
-				Brush.Light(Muzzle, 2.6 * By.Metre, FLinearColor(1.0f, 0.62f, 0.24f), 0.55f * Left);
-				Brush.Flash(Muzzle + By.Front * (1.0 * By.Metre), By.Front, 1.7 * By.Metre, 0.55 * By.Metre, FLinearColor(1.0f, 0.80f, 0.42f), 0.95f * Left);
+				Brush.Light(Muzzle, 2.6 * One.Metre, FLinearColor(1.0f, 0.62f, 0.24f), 0.55f * Left);
+				Brush.Flash(Muzzle + One.Front * (1.0 * One.Metre), One.Front, 1.7 * One.Metre, 0.55 * One.Metre, FLinearColor(1.0f, 0.80f, 0.42f), 0.95f * Left);
 			}
 			if (Age < 1.5 && bClose)
 			{
-				Brush.Lump(Muzzle + By.Front * ((0.8 + 1.4 * Age) * By.Metre) + Brush.Downwind * (0.8 * Age * By.Metre), (0.6 + 1.5 * Age) * By.Metre, FLinearColor(0.50f, 0.48f, 0.44f), 0.50f * static_cast<float>(FMath::Square(1.0 - Age / 1.5)), 0.2 + 0.5 * Age, Own);
+				Brush.NewHeap(Muzzle);
+				Brush.Lump(Muzzle + One.Front * ((0.8 + 1.4 * Age) * One.Metre) + Brush.Downwind * (0.8 * Age * One.Metre), (0.6 + 1.5 * Age) * One.Metre, FLinearColor(0.50f, 0.48f, 0.44f), 0.50f * static_cast<float>(FMath::Square(1.0 - Age / 1.5)), 0.2 + 0.5 * Age, Own);
 			}
-			// (what it was fired at, as that stands now)
-			FVector Mark;
-			double Metre = By.Metre;
-			const bool bOurs = Shot.By < Plan.Attackers;
-			if (Shot.On >= 0 && Now.Bodies.IsValidIndex(Shot.On) && Now.Bodies[Shot.On].bShown)
+			if (Age < ShellFlies)
 			{
-				const bool bKills = Plan.Figures[static_cast<size_t>(Shot.On)].HitAt >= 0.0 && FMath::Abs(Plan.Figures[static_cast<size_t>(Shot.On)].HitAt - Shot.At) < 0.5;
-				Metre = Now.Bodies[Shot.On].Metre;
-				Mark = Now.Bodies[Shot.On].At + Turned + (bKills ? FVector::ZeroVector : FVector(Shot.X, Shot.Y, 0.0) * (0.6 * Metre));
+				const FVector Going = One.Mark - One.Muzzle;
+				Brush.Flash(Muzzle + Going * (Age / ShellFlies), Going.GetSafeNormal(), 2.4 * One.Metre, 0.17 * One.Metre, FLinearColor(1.0f, 0.86f, 0.55f), 0.9f);
+				continue;
 			}
-			else if (bOurs)
+			bool bSea = false;
+			const FVector At = OnGround(One.Mark, bSea);
+			if (!bSea)
 			{
-				Mark = Now.Stand + Turned + (Ahead * Shot.X + Right * Shot.Y) * Now.TheirMetre;
-			}
-			else
-			{
-				const std::array<double, 3> Mid = Now.Columns[0].Road.Spot(Fight::Advance(Plan, 0, Shot.At) * Now.Columns[0].Metre);
-				Mark = FVector(Mid[0], Mid[1], Mid[2]) + Turned + FVector(Shot.X, Shot.Y, 0.0) * Metre;
-			}
-			if (Age < Flies)
-			{
-				const FVector Going = Mark - Muzzle;
-				Brush.Flash(Muzzle + Going * (Age / Flies), Going.GetSafeNormal(), 2.4 * By.Metre, 0.17 * By.Metre, FLinearColor(1.0f, 0.86f, 0.55f), 0.9f);
-			}
-			else if (Age - Flies < Shape::BurstLasts)
-			{
-				bool bSea = false;
-				const FVector At = OnGround(Mark - Turned, bSea);
-				if (!bSea)
-				{
-					Burst(At, (Age - Flies) * 1.6, Own, 1.15 * Metre);
-				}
+				Burst(At, (Age - ShellFlies) * ShotAges, Own, 1.15 * One.MarkMetre);
 			}
 		}
 		// ---- The machine guns: one round in five is seen, and it is yellow. ----
@@ -1352,4 +1405,6 @@ void ACampaignMapActor::DrawFights(const FRaidBrush& Brush)
 			}
 		}
 	}
+	Booms.Sort([](const FBlast& A, const FBlast& B) { return A.Age != B.Age ? A.Age < B.Age : A.Own < B.Own; });
+	for (int32 K = 0; K < Booms.Num(); ++K) { DrawBlast(Booms[K], K); }
 }
