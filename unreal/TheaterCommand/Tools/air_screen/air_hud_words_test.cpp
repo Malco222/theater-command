@@ -130,20 +130,29 @@ int main(int Count, char** Words)
 		Same(At.Word + ": " + At.Why, "SO FAR: Aircraft lost: yours 25, Japanese 6" + Dot + "The attack on the ships is going in", "the torpedoes on their way");
 		At = StandingOf(Fleet, Lost(25, 6, 27.0, 1.2), 0, "Japanese", false, 1, 1, -1, true);
 		Same(At.Word + ": " + At.Why, "AHEAD SO FAR: Aircraft lost: yours 25, Japanese 6" + Dot + "Ships hit: 1, sunk: 1", "the first of them down");
+		// (the last bomb down and nothing struck: said to the raider and to the defender, and not before)
+		At = StandingOf(Fleet, Lost(25, 6, 0.0, 0.46), 0, "Japanese", false, 0, 0, -1, false, 0, -1.0, true);
+		Check(At.Why == "Aircraft lost: yours 25, Japanese 6" + Dot + "No ship hit", "no ship hit: " + At.Why);
+		At = StandingOf(Fleet, Lost(25, 6, 0.0, 0.46), 1, "American", false, 0, 0, -1, false, 0, -1.0, true);
+		Check(At.Why == "Aircraft lost: yours 6, American 25" + Dot + "No ship hit", "nor to the defender: " + At.Why);
+		At = StandingOf(Fleet, Lost(25, 6, 0.0, 0.46), 1, "American", false, 0, 0, -1);
+		Check(At.Why == "Aircraft lost: yours 6, American 25", "a defender whose raid is still to bomb: " + At.Why);
+		At = StandingOf(City, Lost(25, 6, 0.0, 0.46), 0, "German", false, 0, 0, -1, false, 0, -1.0, true);
+		Check(At.Why == "Aircraft lost: yours 25, German 6", "a town has no ships: " + At.Why);
 		At = StandingOf(City, Lost(16, 1, 0.0, 0.42), 0, "German", false, 0, 0, -1, true);
 		Same(At.Word + ": " + At.Why, "SO FAR: Aircraft lost: yours 16, German 1" + Dot + "The bombs are falling", "the bombs on their way down");
 		At = StandingOf(City, Lost(9, 7, 0.0, 0.8), 0, "German", false, 0, 0, 1);
 		Check(At.Word == "YOU LOST" && At.Way == -1, "the raid lost");
 		At = StandingOf(City, Lost(9, 7, 0.0, 0.8), 1, "American", false, 0, 0, 1);
 		Check(At.Word == "YOU WON" && At.Way == 1, "the defence won");
-		Same(AirHudWords::ChanceLine(0.56, 0.274), "Your chance now: about 27% (56% at the start)", "the chance");
+		Same(AirHudWords::ChanceLine(0.56, 0.274), "Your chance now: about 27% (56% before takeoff)", "the chance");
 		Same(AirHudWords::ChanceLine(-1.0, 0.274), "Your chance now: about 27%", "the chance without a card");
 		Same(AirHudWords::ChanceLine(0.56, 0.997, true), "Chance: almost certain", "the chance in a small window");
 		// (a figure never claims to be sure, and the start is left out where nothing has changed: the screens' tester, 26 December 2026)
 		Same(AirHudWords::ChanceLine(0.0, 0.0), "Your chance now: almost none", "no chance, then as now");
-		Same(AirHudWords::ChanceLine(0.56, 0.004), "Your chance now: almost none (56% at the start)", "a chance gone");
-		Same(AirHudWords::ChanceLine(0.41, 0.997), "Your chance now: almost certain (41% at the start)", "as good as won");
-		Same(AirHudWords::ChanceLine(1.0, 0.8), "Your chance now: about 80% (almost certain at the start)", "a sure thing no more");
+		Same(AirHudWords::ChanceLine(0.56, 0.004), "Your chance now: almost none (56% before takeoff)", "a chance gone");
+		Same(AirHudWords::ChanceLine(0.41, 0.997), "Your chance now: almost certain (41% before takeoff)", "as good as won");
+		Same(AirHudWords::ChanceLine(1.0, 0.8), "Your chance now: about 80% (almost certain before takeoff)", "a sure thing no more");
 		Same(AirHudWords::ChanceLine(0.274, 0.271), "Your chance now: about 27%", "the same as at the start");
 		// ---- A defender has no countdown: no verdict until a bomb has counted or the raid has turned for home; and never
 		// against the forecast over it (Midway as the Japanese: AHEAD SO FAR in green beside "about 0%") ----

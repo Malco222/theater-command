@@ -257,7 +257,7 @@ namespace AirHudWords
 		Standing Out;
 		const int Mine = MyIndex == 0 ? Head.LostAtt : Head.LostDef, Their = MyIndex == 0 ? Head.LostDef : Head.LostAtt;
 		// (a fight for the sky with bombers in it counts what they do to the airfields: only without them is it aircraft alone)
-		const bool bSky = ForTheSky(Board.PlaceKind) && !Board.bFields;
+		const bool bSky = ForTheSky(Board.PlaceKind) && !Board.bFields, bShips = Board.PlaceKind == "harbour" || Board.PlaceKind == "fleet";
 		// (a defender has no countdown of the raid's to go by: its bombs are to come until the rules have counted some, or
 		// the raid has turned for home)
 		const bool bToCome = bToFall || bFalling || (MyIndex != 0 && !Head.bWinding && !bGone);
@@ -310,7 +310,9 @@ namespace AirHudWords
 			Add((Board.bFields ? "Airfield damage worth " : "Bomb damage worth ") + std::to_string(Worth) + " aircraft");
 		}
 		else if (bToFall) Add("The bombs are still to fall");
-		else if (bFalling) Add(Board.PlaceKind == "harbour" || Board.PlaceKind == "fleet" ? "The attack on the ships is going in" : "The bombs are falling");
+		else if (bFalling) Add(bShips ? "The attack on the ships is going in" : "The bombs are falling");
+		// (the last bomb down and nothing struck: what he came for, not the aircraft lost alone. The air tester, 26 December 2026)
+		else if (bShips && (bGone || Head.bWinding || bDone)) Add("No ship hit");
 		return Out;
 	}
 
@@ -321,7 +323,7 @@ namespace AirHudWords
 			return "Chance: " + ChanceOf(Now);
 		}
 		const std::string Is = ChanceOf(Now), Was = Card >= 0.0 ? ChanceOf(Card) : Is;
-		return "Your chance now: " + Is + (Was == Is ? std::string() : " (" + (Was.rfind("about ", 0) == 0 ? Was.substr(6) : Was) + " at the start)");
+		return "Your chance now: " + Is + (Was == Is ? std::string() : " (" + (Was.rfind("about ", 0) == 0 ? Was.substr(6) : Was) + " before takeoff)");
 	}
 
 	std::string FastSays(const std::string& Tag)

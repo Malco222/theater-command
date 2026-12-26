@@ -115,7 +115,7 @@ namespace AirHudWords
 		return Out + Line.substr(Told);
 	}
 
-	/** "Your chance now: about 27% (56% at the start)", "Your chance now: almost none"; Card under 0 where the raid had no card;
+	/** "Your chance now: about 27% (56% before takeoff)", "Your chance now: almost none"; Card under 0 where the raid had no card;
 	 * bTight, for a small window: "Chance: almost none". */
 	std::string ChanceLine(double Card, double Now, bool bTight = false);
 	/** The clock's own fast run as a notice, no button: "Running fast until the fighters meet" for its tag "×10 UNTIL THE
