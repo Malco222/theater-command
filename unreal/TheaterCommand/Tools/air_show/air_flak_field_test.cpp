@@ -250,6 +250,7 @@ namespace
 		Show.SetGoHome(true);
 		Show.SetHitRun(true);
 		Show.SetPressOn(true);
+		Show.SetPassFire(true);
 		Show.SetGunTrue(true);
 		Show.SetEngineOut(true);
 		Show.SetShipFlak(bShipFlak);

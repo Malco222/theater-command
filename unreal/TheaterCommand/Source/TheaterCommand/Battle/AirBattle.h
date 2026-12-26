@@ -910,6 +910,18 @@ private:
 	};
 	TMap<int32, FHullPiece> HullPieces;
 	uint64 HullFrame = 0;
+	/** An aircraft that is to be drawn without some of her parts as soon as the paint over her is cut for it (HullMayTear), by
+	 * her key: her shape, the parts gone and those gone before, the frame it was first asked for and last, and whether all
+	 * that was asked for in that first frame is cut. HullCutMs: the milliseconds this frame has given to meshes of cut paint. */
+	struct FHullTear
+	{
+		FString Shape;
+		int32 Gone = 0, Was = 0;
+		uint64 From = 0, Asked = 0;
+		bool bReady = false;
+	};
+	TMap<int32, FHullTear> HullTears;
+	double HullCutMs = 0.0;
 	/** The row "flyRealWreck" (AirBattleWreck.inl): a piece of any aircraft that breaks up (by the flight core's key for it
 	 * and the parts of her it is), or what is left of one that has lost a wing or her tail and still falls (-1 less her key);
 	 * the cuts they are made from, shared by all that broke the same way, and the shapes being cut; the frame, and how long
@@ -1732,9 +1744,16 @@ private:
 	UStaticMeshComponent* HullOver(UStaticMesh* Laid, USceneComponent* To, int32 Key, const FVector& Middle);
 	/** A mesh of hers in the inks of the bomber of that key: as dirty as she is. */
 	void HullDirty(UStaticMeshComponent* Part, int32 Key) const;
-	/** (the row "flyTornOff") The same paint on these of her parts alone: made the first time it is asked for, null while it
-	 * is not laid or where they wear none. */
+	/** (the row "flyTornOff") The same paint on these of her parts alone: put together on a thread from the first time it is
+	 * asked for, null while it is not made or where they wear none; and whether it is made, or there is none to make. */
 	UStaticMesh* HullCut(const TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe>& Laying, int32 Mask);
+	bool HullCutReady(const TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe>& Laying, int32 Mask);
+	/** Whether she may be drawn without these parts now: once the paint left on her and that on what leaves her is cut, for her
+	 * and for any that tore in the same frame; those begun and asked after; and each frame's look at them all, before
+	 * anything is drawn. */
+	bool HullMayTear(const FPlaneMade& Made, int32 Key, int32 Gone);
+	bool HullTearCut(int32 Key, const FHullTear& Tear);
+	void HullTearsTick();
 	/** The row "flyTornOff" (AirBattleHull.inl): her torn meshes made with the rest; whether an aircraft is to be drawn close
 	 * to whatever its distance, as something of it has gone; those parts taken off her (HullFly); the soot behind her dead
 	 * engines; a wreck's piece drawn as her own wing, tail or fuselage (false: not one of hers, drawn as any other); one

@@ -271,7 +271,7 @@ export const opensTo = (g: Game, r: Region, force: Corps[]): boolean =>
 const wholeOf = (force: Corps[]): Corps[] => (force.some((c) => c.bookPart) ? force.map((c) => (c.bookPart ? { ...c, divs: c.divs / c.bookPart[0] } : c)) : force);
 
 /** A guard's size in words: "1 division's worth", "2.4 divisions' worth", and below one, "part of a division's worth" (never 0). */
-export const guardWorth = (d: number): string => d >= 0.95 && d < 1.05 ? "1 division's worth" : d >= 1.05 ? `${(Math.round(d * 10) / 10).toFixed(1)} divisions' worth` : "part of a division's worth";
+export const guardWorth = (d: number): string => (d >= 0.95 && d < 1.05 ? "1 division's worth" : d >= 1.05 ? `${Math.round(d * 10) / 10} divisions' worth` : "part of a division's worth");
 
 /**
  * How much stronger the guard fights behind the town's walls in a battle for the province (ruling 232), as it would in

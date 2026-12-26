@@ -229,8 +229,15 @@ namespace
 		LandMoments::Book Moments;
 		std::map<int, double> RanAt, ShookAt, SaidFrom;
 		std::map<int, LandFares::Word> Was;
+		// (the rule `cracks`: from when an army comes apart its units run for its sake, not for a fight they are losing)
+		double Apart = 1.0e9;
+		for (const LandFeed::Event& E : Whole.Events)
+		{
+			if (E.What == "land:cracks") Apart = std::min(Apart, E.T);
+		}
 		for (const LandFeed::View& V : Whole.Views)
 		{
+			if (V.T >= Apart) break;
 			Rec.Views.push_back(V);
 			Rec.Fought = V.T;
 			Book.Read(Rec);
@@ -262,6 +269,7 @@ namespace
 		All.MostBells = std::max(All.MostBells, Bells);
 		for (const LandFeed::View& V : Whole.Views)
 		{
+			if (V.T >= Apart) break;
 			if (static_cast<int>(V.T) % 5 != 0) continue;
 			for (const LandFeed::Unit& U : V.Units)
 			{
@@ -323,6 +331,13 @@ namespace
 					Rec.Views.push_back({});
 					Row >> Rec.Views.back().T;
 				}
+				else if (What == "cracks")
+				{
+					LandFeed::Event E;
+					E.What = "land:cracks";
+					Row >> E.T;
+					Rec.Events.push_back(E);
+				}
 				else if (What == "at")
 				{
 					LandFeed::Unit U;
@@ -349,7 +364,9 @@ namespace
 		const int Win = static_cast<int>(LandFares::Word::Winning), Lose = static_cast<int>(LandFares::Word::Losing);
 		Check(All.Battles >= 20 && All.Told[Win] > 200 && All.Told[Lose] > 200, "enough fights to go by");
 		Check(All.FoeFirst[Win] > 12 * All.HisFirst[Win], "WINNING comes true: the enemy runs first, not his unit");
-		Check(All.HisFirst[Lose] > 12 * All.FoeFirst[Lose], "LOSING comes true: his unit runs first, not the enemy");
+		// (12 to 1 without the rule `cracks`, 9 to 1 with it: an army near its breaking point frays, and some of its units
+		// waver and run whatever their own fight, 26 December 2026)
+		Check(All.HisFirst[Lose] > 8 * All.FoeFirst[Lose], "LOSING comes true: his unit runs first, not the enemy");
 		Check(All.HisFirst[Lose] * 10 > All.Told[Lose] * 3, "and it means something: three in ten and more run within 90 seconds");
 		Check(Middle(All.Ahead) > 1.5 * Middle(All.ShakenAhead), "it is there half as long again before a unit runs as the first word of trouble");
 		Check(All.RanUnsaid * 5 < All.Ran, "few units run with no such word");

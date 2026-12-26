@@ -377,7 +377,10 @@ const enemyNear = (g: Game, reg: number): boolean => {
   if ([...met].some(foe)) return true;
   // (The ground in the enemy's hands is the same for every army the list asks about.)
   const L = lookAt(g), theirs = L ? L.once('foe ground', () => g.regions.filter((r) => foe(r.id))) : g.regions.filter((r) => foe(r.id));
-  return theirs.some((r) => chartDist(g, g.regions[reg], r) * airData.kmPerUnit <= NEAR.km);
+  // (Speed, 26 December 2026: two places are never nearer than they lie north and south of each other, on the map or on
+  // the globe, so the distance is worked out only for ground no further off than that. A unit over, for the rounding.)
+  const here = g.regions[reg], most = NEAR.km / airData.kmPerUnit + 1;
+  return theirs.some((r) => Math.abs(r.y - here.y) <= most && chartDist(g, here, r) * airData.kmPerUnit <= NEAR.km);
 };
 
 export interface QuietPlace { region: number; quiet: boolean; ok: boolean; label: string; act: string; tip: string }

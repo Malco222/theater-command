@@ -485,6 +485,9 @@ private:
 	/** The burning oil and the burning ships as moving pictures of a simulated oil fire (-TheaterSeaFire=1: the effects kit's
 	 * SetFilm). Off: the orange cones and the soft smoke, as before. */
 	bool bFilmedFires = false;
+	/** And the ships' funnel smoke as pieces of the same rolling smoke (-TheaterSeaFunnelFilm=1, only with them: the kit's
+	 * SetFilmFunnels; row "seafunnels"). Off: soft round puffs. */
+	bool bFilmedFunnels = false;
 	/** And the columns of water that shells, bombs and torpedoes throw up (-TheaterSeaSplashFilm=1, only with the fires: the
 	 * kit's SetFilm). Off: the naval rows' columns, piece by piece. */
 	bool bFilmedColumns = false;
@@ -574,6 +577,9 @@ private:
 		double At = 0.0, In = -1.0, Holds = -1.0; // (when he went over, into the water, and first held on to something there)
 		bool bIn = false;     // (he is in the water, and has thrown up his splash)
 		bool bUnseen = false; // (nobody stood anywhere near, and it would show: he is first seen in the water)
+		bool bSlides = false; // (she has rolled over: he slides down her side, drawn with her crew, and goes on from where he went in)
+		uint32 Whose = 0;     // (which of her crew he is: AAirStage::CrewSlides)
+		FVector Last = FVector::ZeroVector; // (where he was on her side last, the board's metres)
 	};
 	TMap<int32, FOverRail> OverRail;
 	/** How far from where the show has him such a man is drawn (metres; Z above nought while he is still in the air), so that

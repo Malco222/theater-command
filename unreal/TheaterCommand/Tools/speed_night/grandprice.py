@@ -15,13 +15,13 @@ that view (an eye 30 m up or more is the general's, a lower one the film's). WIT
 error stay under the budget, OVER where the price less twice its error is above it, NOT TO BE TOLD between. The error
 comes from how far all the turns of the launch swing round their own means (lookprice.py's way).
 
-One eye has three to five turns of each, which tells 0.4 ms only on a quiet chip. So the last lines take a view's eyes
-together (the general's two, the film's three), each by the weight of its turns: the price over the whole fight, with
+One eye has about five turns of each, which tells 0.4 ms only on a quiet chip. So the last lines take a view's eyes
+together (the general's two, the film's two), each by the weight of its turns: the price over the whole fight, with
 an error about half an eye's. A view is OVER where its eyes together are, or where one eye alone is for sure.
 
 --worst: the log is speed-grandworst-pro's, the same battle under eyes that stand where the two looks cover most of
-the picture (the land thread's count of 25 December: 125 to 135 % of it, coat over coat, where the field's mean is
-26 %). The reading is the same and so are the budgets, which should hold there too; the words say that OVER there
+the picture (the land thread's count, taken again on 26 December in the fight with the game's own rules: 105 to 116 %
+of it, coat over coat, where the field's mean is 23 to 30 %). The reading is the same and so are the budgets, which should hold there too; the words say that OVER there
 alone is the land thread's to cure by thinner smoke near the lens, and no word against the rows.
 
 --fires: the log is speed-grandfires-pro's, the same battle under eyes that stand round its burning fields (row fieldfires,
@@ -31,6 +31,10 @@ smoke, the black ground, and those together with the other two looks' meshes: th
 The reader says how far from the point looked at the nearest field burned and when it was lit. An eye with none within
 FAR metres prices no fire and is left out of the verdict; a launch in which no eye had one is NO READING. It adds what
 the game's own thread spent on the fires while each eye stood (the job LandFields of the speed log), which no turn hides.
+
+The eyes were placed by that battle fought in the cloud with the rules the game shipped on 26 December (it ends at
+second 231). A Mac whose rules end it sooner leaves the last eye waiting for a clock that stands still 8 s after the
+end; the reader says so, for that eye then looks at a field at rest and the launch is stopped by its limit.
 
 Not told: the haze that battlesmoke thickens (the same fog pass, no mesh), the grand opening and the film's big shots
 (a camera's path, nothing drawn).
@@ -54,6 +58,7 @@ FAR = 120.0                # (m from the point looked at to where a field was li
 BURNS = 'Land battle look: ripe corn and dry grass can catch fire ("fieldfires")'
 CAUGHT = re.compile(r"Land battle look: a field has caught fire at (-?[\d.]+), (-?[\d.]+) \(([\d.]+) s of the battle")
 LOOKED = re.compile(r"looking at (-?[\d.]+), (-?[\d.]+)")
+OVER = re.compile(r"Land battle \(live\): over at ([\d.]+) s")
 OWN = re.compile(r"Speed: ms a frame \(jobs inside others are counted in both\): .*?\bLandFields ([\d.]+) \(worst ([\d.]+)\)")
 
 
@@ -85,6 +90,15 @@ def burning(path):
         if m:
             lit.append((float(m[1]), float(m[2]), float(m[3])))
     return lit if on else None
+
+
+def fought(path):
+    """The battle second the fight was over at, None in a launch that quit after its last eye with the fight still on."""
+    for line in open(path, errors="replace"):
+        m = OVER.search(line)
+        if m:
+            return float(m[1])
+    return None
 
 
 def nearest(eye, lit):
@@ -166,9 +180,13 @@ def main():
         if not any(n and n[0] <= FAR for n in near.values()):
             print(f"== {name}: NO READING: {len(lit)} field{'' if len(lit) == 1 else 's'} caught fire ({'; '.join('%.0f, %.0f at second %.0f' % f for f in lit) or 'none'}) and none within {FAR:.0f} m of what an eye looked at")
             return 0
-    head = "WHAT BURNING FIELDS COST CLOSE TO THEM AND FROM HIGH UP" if fires else "THE SAME WHERE THE TWO LOOKS COVER MOST OF THE PICTURE (the land thread's count: 125 to 135 % of it, 26 % on the field's mean)" if worst else "WHAT THE WAR ON THE SKYLINE AND THE SMOKE OVER THE FIGHT COST"
+    head = "WHAT BURNING FIELDS COST CLOSE TO THEM AND FROM HIGH UP" if fires else "THE SAME WHERE THE TWO LOOKS COVER MOST OF THE PICTURE (the count of 26 December: 105 to 116 % of it, 23 to 30 % on the field's mean)" if worst else "WHAT THE WAR ON THE SKYLINE AND THE SMOKE OVER THE FIGHT COST"
     print(f"== {head}, ms of the graphics chip a frame (the game: farfront {'laid, %d pieces' % laid['pieces'] if laid['far'] else 'OFF'}, "
           f"battlesmoke {'on' if laid['banks'] else 'OFF'}; the budget for {'all of it' if fires else 'both'} together: {GENERAL} in the general's view, {FILM} in the film's)")
+    end = fought(logs[0])
+    late = [f"{e['n']:02d}" for e in run["eyes"] if end is not None and e["at"] + e["secs"] > end]
+    if late:
+        print(f"   THE FIGHT WAS OVER at second {end:.0f}, under eye {', '.join(late)}: its last turns are of a field at rest. The rules have changed since the eyes were placed; the speed thread is to place them again")
     told = look.prices(run)
     over, views = [], {}
     for eye in run["eyes"]:

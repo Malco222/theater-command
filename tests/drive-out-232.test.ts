@@ -149,7 +149,7 @@ describe("ruling 232: beat the army, take the city", () => {
     const said = guardMen(g, krakow).toLocaleString('en-US');
     expect(on.lines.find((l) => l.label === 'Forces')!.value).toMatch(new RegExp(`, and the town guard of about ${said}$`));
     expect(on.lines.find((l) => l.label === 'The town')).toMatchObject({
-      value: "Krakow is held by its own guard: 2.0 divisions' worth, behind its walls",
+      value: "Krakow is held by its own guard: 2 divisions' worth, behind its walls",
       effect: 'The guard fights beside the army, 70% stronger behind the walls. Win, and the town falls with the country round it',
     });
     const look = attackOutlook(g, going, krakow)!;

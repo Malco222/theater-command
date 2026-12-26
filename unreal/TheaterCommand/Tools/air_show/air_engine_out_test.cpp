@@ -182,6 +182,7 @@ namespace
 		Show.SetFallLooks(true);
 		Show.SetShipFlak(true);
 		Show.SetPressOn(true);
+		Show.SetPassFire(true);
 		if (Row != RowAs::Untold) Show.SetEngineOut(Row == RowAs::On);
 		const std::shared_ptr<const AirGround::BoardLand> Land =
 			Rec.Board.StageKey.empty() ? std::make_shared<const AirGround::BoardLand>(Rec.Board.Land) : std::shared_ptr<const AirGround::BoardLand>();

@@ -276,9 +276,8 @@ namespace LandGrass
 		/** What stands out of the snow: one bunch of dead blades from one foot, fine and mostly upright, a third of them
 		 * broken over, High metres tall. No slabs: a meadow's lie across one another in the open, and a lone clump of them
 		 * on white ground is a cross of straw. */
-		void Winter(Mesh& M, Dice& R, double High, const Paint& Of)
+		void Winter(Mesh& M, Dice& R, double High, const Paint& Of, int Count = 30)
 		{
-			constexpr int Count = 30;
 			for (int K = 0; K < Count; ++K)
 			{
 				const double A = 2.0 * GrassPi * (K * 0.382 + R.Range(0.0, 0.2)), Off = (0.04 + 0.13 * High) * std::sqrt(R.Next()), Long = High * R.Range(0.62, 1.0);
@@ -477,7 +476,26 @@ namespace LandGrass
 				Out.Near.Positions[3 * P + 1] += static_cast<float>(Y);
 			}
 		};
-		if (bSnow && (What == Slab::Tuft || What == Slab::Feather || What == Slab::Tall))
+		if (bSnow && What == Slab::Turf)
+		{
+			// (a sward's slabs lie round a clump, and of five in a ring only the tips stand out of the snow: hoops of straw all
+			// over a white steppe. Its blades come through one by one, in wisps)
+			for (int K = 0; K < 4; ++K)
+			{
+				const double A = 2.0 * GrassPi * (K * 0.382 + R.Range(0.0, 0.2)), Off = 0.45 * std::sqrt((K + 0.5) / 4.0) * R.Range(0.8, 1.2);
+				const size_t First = Out.Near.Points();
+				Winter(Out.Near, R, High * R.Range(1.0, 1.5), Times(Of, R.Range(0.9, 1.1)), 7);
+				for (size_t P = First; P < Out.Near.Points(); ++P)
+				{
+					Out.Near.Positions[3 * P] += static_cast<float>(Off * std::cos(A));
+					Out.Near.Positions[3 * P + 1] += static_cast<float>(Off * std::sin(A));
+				}
+			}
+			M.Near = std::move(Out.Near);
+			M.Cards = M.Mid = M.Far = Mesh();
+			return true;
+		}
+		if (bSnow && (What == Slab::Tuft || What == Slab::Feather || What == Slab::Tall || What == Slab::Weeds))
 		{
 			Winter(Out.Near, R, High, Of);
 			M.Near = std::move(Out.Near);

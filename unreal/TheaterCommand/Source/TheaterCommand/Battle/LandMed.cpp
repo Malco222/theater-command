@@ -319,14 +319,23 @@ namespace LandScape
 				return E;
 			}
 			/** The hill town's crest's share of its height at a place (C its distance from the crest, east-west stretched;
-			 * D outside the field): a flat top, steep sides falling some 500 m round, nothing at the field's edge. */
-			static double HillPart(double C, double D) { return Smooth(600.0, 120.0, C) * Smooth(100.0, 300.0, D); }
+			 * D outside the field): a flat top, a crag under the houses, then slopes that lie down as they fall, some 500 m round,
+			 * nothing at the field's edge. (26 December: one smooth swell from foot to top stood on the skyline as a dome.) */
+			static double HillPart(double C, double D)
+			{
+				const double Down = std::clamp((C - 150.0) / 450.0, 0.0, 1.0), Left = 1.0 - Down;
+				return (0.30 * Smooth(300.0, 150.0, C) + 0.70 * Left * std::sqrt(Left)) * Smooth(100.0, 300.0, D);
+			}
 			/** The distance from the hill town's crest as HillPart takes it: stretched east-west, and the face toward the
 			 * field steep (its foot at the band's outer edge, so the band below it is terraced as the valley's sides are). */
 			double CrestC(double X, double Y) const
 			{
 				const double DY = Y - HillY;
-				return std::hypot((X - HillX) / 1.7, DY < 0.0 ? DY / 0.62 : DY);
+				const double C = std::hypot((X - HillX) / 1.7, DY < 0.0 ? DY / 0.62 : DY);
+				if (C <= 150.0 || C >= 900.0) return C;
+				// (spurs run down from it and gullies between them, wider toward the foot)
+				const double Spur = 0.62 * Noise(X / 210.0, Y / 260.0, Seed ^ 0x6B7) + 0.26 * Noise(X / 84.0, Y / 100.0, Seed ^ 0x6B8);
+				return C + (C - 150.0) * std::clamp(0.10 + Spur, -0.40, 0.75);
 			}
 			/** The same with the hill town's crest. */
 			double Lift(double X, double Y, double D, double Side) const
@@ -835,7 +844,10 @@ namespace LandScape
 			Grown Grow(const Spot& S, double Pick) const override
 			{
 				if (S.Drawn == 9 || S.Drawn == 11 || S.Kind == KWater) return Grown{};
-				const LandField::Base Grass_ = ClutOf(CGrass), Stalk = ClutOf(CStalk), Stone = ClutOf(CStone), Shrub = ClutOf(CShrub), Clod = ClutOf(CClod);
+				const LandField::Base Grass_ = ClutOf(CGrass), Stalk = ClutOf(CStalk), Stone = ClutOf(CStone), Shrub = ClutOf(CShrub);
+				// (the wet winter's clods are whole furrow ridges with the rain between them, for ploughed earth alone: strewn one by one
+				// among grass, vines and olives they lay there as planks. There a stone or a tuft takes their place)
+				const LandField::Base Furrow = ClutOf(CClod), Clod = Wet > 0.6 ? Stone : Furrow;
 				if (S.Kind == KLane || S.Drawn == 7)
 				{
 					if (S.Lane < -0.7) return Of(Pick, 0.06, { { 0.8, Stone }, { 0.2, Clod } }); // (the road: a few stones)
@@ -865,10 +877,10 @@ namespace LandScape
 					return Of(Pick, 0.3, { { 0.6, Clod }, { 0.3, Grass_ }, { 0.1, Stone } });
 				case Grain:
 					if (Stage == 2) return Of(Pick, 1.0, { { 0.78, LandField::Base::Stubble }, { 0.08, Clod }, { 0.06, Grass_ }, { 0.04, Stalk }, { 0.04, Stone } }); // (the earth through the stubble in clods)
-					if (Stage == 3) return Of(Pick, 0.5, { { 0.8, Clod }, { 0.15, Stone }, { 0.05, Grass_ } });
+					if (Stage == 3) return Of(Pick, 0.5, { { 0.8, Furrow }, { 0.15, Stone }, { 0.05, Grass_ } });
 					if (Stage == 1) return Of(Pick, 0.9, { { 0.8, Grass_ }, { 0.15, Clod }, { 0.05, Stone } });
 					return Of(Pick, 1.0, { { 0.95, Grass_ }, { 0.05, Stone } }); // (the sown corn's shoots; the earth between them in the ground's own colour)
-				case Plough: return Of(Pick, Wet > 0.6 ? 0.7 : 0.5, { { 0.8, Clod }, { 0.15, Stone }, { 0.05, Grass_ } });
+				case Plough: return Of(Pick, Wet > 0.6 ? 0.7 : 0.5, { { 0.8, Furrow }, { 0.15, Stone }, { 0.05, Grass_ } });
 				case Olive:
 				case Almond:
 					if (Unit(Mix(S.Key ^ 0x01E1)) < (C == Almond ? 0.8 : 0.55)) return Of(Pick, 0.45, { { 0.6, Clod }, { 0.15, Stone }, { 0.25, Grass_ } });

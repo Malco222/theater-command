@@ -675,8 +675,9 @@ export class SeaSim implements BattleSim<SeaUnit> {
         if (!this.admiral) return false;
         const us = mine((c as { units: number[] }).units).filter((u) => u.extra.cls !== 'cv');
         if (!us.length || this.gunless(other(by))) return false;
-        const together: SideOn = { hand: 0, course: 0, speed: 0, turned: -Infinity, t: -1 };
+        const together: SideOn = { hand: 0, course: 0, speed: 0, turned: -Infinity, t: -1, now: false };
         for (const u of us) this.orders.set(u.id, { kind: 'broadside', with: together });
+        this.callTurns();
         return true;
       }
       case 'sea:evade': {
@@ -840,6 +841,7 @@ export class SeaSim implements BattleSim<SeaUnit> {
     const began = this.t;
     this.t = Math.round((this.t + DT) * 1000) / 1000;
     const tick = Math.round(this.t / DT);
+    this.callTurns();
     this.planLines();
     this.planRings();
     if (this.ownWater) this.posesAt = began;
@@ -1041,8 +1043,8 @@ export class SeaSim implements BattleSim<SeaUnit> {
    *  that keeps company with ships side-on goes their way: company). */
   private keepsStation(e: SeaUnit): boolean {
     if (!live(e) || e.state === 'routing' || e.extra.cls === 'cv' || e.extra.speed !== 'cruise' || this.runs.has(e.id) || this.rings[e.side].has(e.id)) return false;
-    const o = this.orders.get(e.id);
-    return o ? o.kind === 'attack' : !this.company(e);
+    const o = this.sailsBy(e) ?? FREE;
+    return o.kind === 'attack' || (o.kind === 'free' && !this.company(e));
   }
 
   /** Whether a side has no gun ship left in the fight: only carriers, or ships breaking off. */
@@ -1079,7 +1081,7 @@ export class SeaSim implements BattleSim<SeaUnit> {
 
   private steer(u: SeaUnit): void {
     const C = SEA.classes[u.extra.cls as SeaClass], F = SEA.field;
-    const o = this.orders.get(u.id) ?? FREE;
+    const o = this.sailsBy(u) ?? FREE;
     let want = u.face, speed = C.speed * SEA.speeds[u.extra.speed], foeId = -1;
     // The enemy salvo she combs this tick (combing), the course it gives her, and the course her helm would have steered
     // without it (for the marks only). Only the branch of a ship fighting at will or under an order to attack sets it:
@@ -1273,6 +1275,38 @@ export class SeaSim implements BattleSim<SeaUnit> {
     return { want: norm(b + (h * Math.PI) / 2), speed: C.speed * SEA.speeds.slow };
   }
 
+  /** The order a ship sails by now. One to turn side-on waits (callTurns): until it is time she sails as a ship with no
+   *  order of her own does. */
+  private sailsBy(u: SeaUnit): SeaOrder | undefined {
+    const o = this.orders.get(u.id);
+    return o?.kind === 'broadside' && !o.with.now ? FREE : o;
+  }
+
+  /**
+   * When the ships told to turn side-on turn (sea:broadside): as the first of them has an enemy gun ship in sight within
+   * orders.broadside.lead metres more than the range she fights side-on at, or once the guns have met. Told so sooner they
+   * come on first, closed up with their fleet and at its pace. Turned at once, however far off he was, they gave the enemy
+   * minutes to come up in one body: between equal fleets a cruiser with three divisions of destroyers told so two minutes
+   * before the guns won 4 battles in 100, and one with no order 50. A company of destroyers alone never lies in line: each
+   * turns her own guns on him as her captain does unasked (engage) and goes in with her torpedoes; their light guns lost
+   * the slow fight at arm's length 3 times in 4.
+   */
+  private callTurns(): void {
+    if (!this.admiral) return;
+    const ships = new Map<SideOn, SeaUnit[]>();
+    for (const u of this.units) {
+      const o = this.orders.get(u.id);
+      if (o?.kind === 'broadside' && live(u) && u.state !== 'routing') ships.set(o.with, [...(ships.get(o.with) ?? []), u]);
+    }
+    for (const [G, us] of ships) {
+      if (!us.some((u) => BIG_GUNS.has(u.extra.cls))) { G.now = false; continue; }
+      if (G.now) continue;
+      const N = SEA.orders.broadside, near = (this.dark ? this.sideAt : N.range) + N.lead, side = us[0].side;
+      const foes = this.units.filter((e) => e.side !== side && live(e) && e.state !== 'routing' && e.extra.cls !== 'cv');
+      G.now = this.contactAt !== null || !foes.length || foes.some((e) => this.sees(side, e) && us.some((u) => dist(u.x, u.y, e.x, e.y) <= near));
+    }
+  }
+
   /**
    * The course and speed of a ship under the order to turn side-on (sea:broadside). The ships named together steer one
    * course at the speed of the slowest, so they keep the places they had: rows abreast become a line ahead. The course is
@@ -1323,7 +1357,7 @@ export class SeaSim implements BattleSim<SeaUnit> {
       if (d < near) { near = d; best = f; }
     }
     if (!best) return null;
-    const o = this.orders.get(best.id) ?? FREE;
+    const o = this.sailsBy(best) ?? FREE;
     return o.kind === 'broadside' ? o.with : o.kind === 'free' ? this.company(best) : null;
   }
 
@@ -1336,7 +1370,7 @@ export class SeaSim implements BattleSim<SeaUnit> {
    * turns by herself (combing), is hit as before unless she is told to turn.
    */
   private missChance(foe: SeaUnit, s: Torp): number {
-    const N = SEA.orders.fish, o = this.orders.get(foe.id);
+    const N = SEA.orders.fish, o = this.sailsBy(foe);
     const held = foe.state !== 'routing' && o !== undefined && (o.kind === 'move' || o.kind === 'hold' || o.kind === 'broadside' || o.kind === 'rescue');
     const turned = this.evading.get(foe.id) === s ? N.evade * Math.max(0, Math.cos(turn(foe.face, s.dir))) : 0;
     return Math.max(held || foe.extra.cls === 'dd' || s.unseen ? 0 : N.comb, turned);
@@ -1511,7 +1545,7 @@ export class SeaSim implements BattleSim<SeaUnit> {
    *  cruising speed, not breaking off. A piece the player sends at a target, a point or a speed of its own leaves it. */
   private inLine(u: SeaUnit): boolean {
     if (!live(u) || u.state === 'routing' || (u.extra.cls !== 'bb' && u.extra.cls !== 'ca') || u.extra.speed !== 'cruise') return false;
-    const o = this.orders.get(u.id);
+    const o = this.sailsBy(u);
     return !o || o.kind === 'free' || (o.kind === 'attack' && !!o.fleet);
   }
 
@@ -1747,7 +1781,7 @@ export class SeaSim implements BattleSim<SeaUnit> {
       if (!cvs.length) continue;
       const keeps = mine.filter((u) => {
         if ((u.extra.cls !== 'ca' && u.extra.cls !== 'dd') || u.extra.speed !== 'cruise' || this.runs.has(u.id)) return false;
-        const o = this.orders.get(u.id);
+        const o = this.sailsBy(u);
         return !o || o.kind === 'free' || (o.kind === 'attack' && !!o.fleet);
       }).sort((a, b) => a.id - b.id);
       const per = new Map<number, number[]>();
@@ -1810,7 +1844,7 @@ export class SeaSim implements BattleSim<SeaUnit> {
     if (this.contactAt !== null && !this.units.some((b) => b.side === u.side && b.extra.cls === 'bb' && live(b) && b.state !== 'routing')) return null;
     const guns = this.units.filter((e) => {
       if (e.side !== u.side || !live(e) || e.state === 'routing' || e.extra.cls === 'cv' || e.extra.speed !== 'cruise' || this.runs.has(e.id) || this.rings[u.side].has(e.id)) return false;
-      const o = this.orders.get(e.id);
+      const o = this.sailsBy(e);
       return !o || o.kind === 'free' || (o.kind === 'attack' && !!o.fleet);
     });
     if (!guns.length) return null;
@@ -3211,9 +3245,9 @@ export class SeaSim implements BattleSim<SeaUnit> {
       const opening: { u: SeaUnit; foe: SeaUnit; guard: boolean }[] = [];
       for (const u of this.units) {
         if (u.side !== side || u.extra.cls !== 'dd' || u.state !== 'steady' || this.runs.has(u.id) || (this.nextRun.get(u.id) ?? 0) > this.t) continue;
-        const o = this.orders.get(u.id);
-        if (o && o.kind !== 'attack') continue;
-        if (o && !o.fleet) {
+        const o = this.sailsBy(u) ?? FREE;
+        if (o.kind !== 'attack' && o.kind !== 'free') continue;
+        if (o.kind === 'attack' && !o.fleet) {
           // The player's own order waits for the guns to meet, as before R4: the cues are the staff's.
           if (this.contactAt === null && !this.dark) continue;
           const foe = this.byId.get(o.target);
@@ -3378,7 +3412,7 @@ export class SeaSim implements BattleSim<SeaUnit> {
         if (run.div) {
           for (const [id, r] of this.runs) {
             const f = this.byId.get(id);
-            if (!f || f === u || r.div !== run.div || r.phase !== 'in' || !live(f) || f.state !== 'steady' || this.toldOff(this.orders.get(id) ?? FREE, r)) continue;
+            if (!f || f === u || r.div !== run.div || r.phase !== 'in' || !live(f) || f.state !== 'steady' || this.toldOff(this.sailsBy(f) ?? FREE, r)) continue;
             rear = Math.max(rear, dist(f.x, f.y, foe.x, foe.y));
           }
         }

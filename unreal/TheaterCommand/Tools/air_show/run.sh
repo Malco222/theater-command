@@ -1268,6 +1268,35 @@ for C in "$CXX" clang++; do
     STATUS=1
   fi
 done
+# ---- Fighters fire on every pass (AIR-SCENE.md item 220, release 2, 26 December 2026; the row flyPassFire; Brian's "make it more
+# realistic, and dramatic battles"). air_pass_fire_test, over raids flown with every row as shipped, this one off and on: hardly a
+# close pass at a bomber without a round; as many fall, and as many of the battle's hits seen struck; nobody flown through a bomber;
+# off, to the byte; and the scene's side, read from its source. Four raids at a time, a minute (clang++ too where it is). Then every check of
+# the show over the recordings given with it on beside every row as shipped. ----
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+    "$HERE/air_pass_fire_test.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Battle/AirVapour.cpp" "$SRC/Battle/LandJson.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+    -o "$OUT/air_pass_fire_test" -pthread; then echo "FAIL: air_pass_fire_test does not build with $C"; STATUS=1; continue; fi
+  if "$OUT/air_pass_fire_test" --source "$SRC" "$ROOT/Content/Data/AirBattles/bremen-b17.json" "$HERE"/data/{collide/bremen,grand/bremen-48,bremen-b17-1944,bremen-b17-typical,he111-1940,lancaster-1944,lancaster-day,raid-busy}.json > "$OUT/air_pass_fire_test.txt"; then
+    echo "pass: fighters fire on every pass ($C)"
+  else
+    echo "FAIL: fighters fire on every pass ($C; $OUT/air_pass_fire_test.txt):"
+    grep "FAIL" "$OUT/air_pass_fire_test.txt" || true
+    STATUS=1
+  fi
+done
+mkdir -p "$OUT/pass-fire"
+for F in "$@"; do
+  if AIR_SHOW_PASS_FIRE=1 AIR_SHOW_SHIP_STRUCK=1 AIR_SHOW_ENGINE_OUT=1 AIR_SHOW_PRESS_ON=1 AIR_SHOW_GUN_TRUE=1 AIR_SHOW_SHIP_FLAK=1 AIR_SHOW_BOX_APART=1 AIR_SHOW_TIGHT_BOX=1 AIR_SHOW_BOX_CLOSE=1 AIR_SHOW_STRAG_FALL=1 AIR_SHOW_ESCORT_OVER=1 AIR_SHOW_BOMB_RUN=1 AIR_SHOW_FLAK_HITS=1 AIR_SHOW_FALL_LOOKS=1 AIR_SHOW_PILOTS=1 AIR_SHOW_B17_FINE=1 \
+       "$OUT/air_show_test" "$F" "$OUT/pass-fire" > "$OUT/pass-fire/$(basename "$F" .json).txt"; then
+    echo "pass: with flyPassFire and every row as shipped on, every check of the show over $(basename "$F")"
+  else
+    echo "FAIL: with flyPassFire and every row as shipped on, the show over $(basename "$F") ($OUT/pass-fire/$(basename "$F" .json).txt):"
+    grep "FAIL" "$OUT/pass-fire/$(basename "$F" .json).txt" || true
+    STATUS=1
+  fi
+done
 # ---- Vapor off the wingtips (AIR-SCENE.md item 219, release 2, 26 December 2026; the row flyTipVapor; Brian's "make it more
 # realistic, and dramatic battles"). air_tips_test: the law (nothing in an ordinary turn; in a hard one two lines from the very
 # tips, gone within a second of it; sooner by the clouds; the pull read alike at every frame rate; nothing joined over a cut of the

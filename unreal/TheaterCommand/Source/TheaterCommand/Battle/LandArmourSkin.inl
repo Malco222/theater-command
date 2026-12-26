@@ -272,7 +272,11 @@ struct FLandArmour
 		float Wet = Clamp01(Rain) * (0.45f + 0.55f * Clamp01(Open));
 		C = C * (1.0f - 0.34f * Wet);
 		Rough = Mix1(Rough, 0.40f, 0.62f * Wet * (1.0f - 0.4f * Caked));
-		float Lies = Clamp01(Snow) * Soft(0.45f, 0.85f, Up) * Soft(0.35f, 0.7f, Open) * Soft(0.12f, 0.5f, Broad + 0.25f);
+		// Snow that has fallen on her: on what lies flat, for it slides off her slopes and she shakes it down as she drives;
+		// trodden and blown off in patches, a dusting toward their edges, and the thinner for an eye high over the field, as
+		// her whitewash is. (One smooth sheet, it covered a T-34's whole sloping hull and none of her turret: two tanks in one.)
+		float Holding = Soft(0.60f, 0.98f, Up) * (1.12f - 0.30f * Worn - 0.18f * Clamp01(Away));
+		float Lies = Clamp01(Snow) * Soft(0.35f, 0.7f, Open) * Soft(-0.13f, 0.17f, Holding - (0.58f * Broad + 0.42f * Steel.w));
 		C = Mix3(C, float3(0.72f, 0.76f, 0.82f), 0.85f * Lies);
 		Rough = Mix1(Rough, 0.8f, Lies);
 		Slope = Slope * (1.0f - 0.8f * Lies);

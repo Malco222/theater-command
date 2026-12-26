@@ -137,7 +137,9 @@ describe('towns worth building in', () => {
     // research at the staff there is room beside it for the towns' own.)
     TC().act('desk:research:staff');
     const row = todo().find((t) => t.k === 'page:home')!;
-    expect(row.t).toBe(`${pays} TOWNS ARE WORTH BUILDING IN`);
+    // (It counts buildings since 26 December 2026: beside the page's own count of the towns worth one, two counts of towns
+    // that never agreed read as a fault.)
+    expect(row.t).toBe(`YOU CAN PAY FOR ${pays} BUILDINGS`);
     expect(row.tip).toMatch(new RegExp(`^The treasury holds 4,000\\. With about two months of upkeep and orders kept in hand, as your staff keeps them, it pays this month for 2 buildings worth their price: .+ at ${buys[0].town} \\(price back in ${buys[0].back} months\\) and .+ at ${buys[1].town} \\(price back in ${buys[1].back} months\\)\\. Open `));
     expect(row.tip).toContain(": the staff's plan there orders them at one press.");
     const p = page(), towns = p.home.towns.filter((t) => t.state !== 'small'), fold = towns.findIndex((t) => t.region < 0 && !t.best);
@@ -150,7 +152,7 @@ describe('towns worth building in', () => {
     const small = p.home.towns.filter((t) => t.state === 'small');
     expect(small).toHaveLength(w.small);
     expect(small.every((t) => t.best && monthsIn(t.best.effect) > 36)).toBe(true);
-    expect(p.home.tiles.find((t) => t.k === 'towns')!.sub).toMatch(new RegExp(`^${w.best.length} worth building in `));
+    expect(p.home.tiles.find((t) => t.k === 'towns')!.sub).toMatch(new RegExp(`^${w.best.length} worth building in\\b`));
     expect(p.headline).toBe(`4,000 to spend, and ${w.best.length} towns are worth building in`);
     // A page made of rows: the worth-while towns, then the first eight of the rest with their number.
     expect(p.sections.find((x) => x.heading === 'SMALL GAINS')).toMatchObject({ text: `${w.small} more towns can take a building, and none that earns its price back within three years or gives you what you are short of now. The first eight:` });
@@ -195,12 +197,12 @@ describe('towns worth building in', () => {
 // (The playtest of 25 December 2026: "factory at Bucharest" stood on Romania's list for eleven months. The plan leaves a
 // factory to him, so no press but his own takes it off, and "your staff can see to this every month" was not true of it.)
 describe('a factory he passes over', () => {
-  const row = (): Todo | undefined => todo().find((t) => t.k === 'page:home' && / WORTH BUILDING IN$/.test(t.t));
+  const row = (): Todo | undefined => todo().find((t) => t.k === 'page:home' && /^YOU CAN PAY FOR /.test(t.t));
   it('is named for three months after the one it first stood in, and then rests, and no staff is said to see to it', () => {
     // Every other building that would pay stands already.
     start('ROM', 6000, (g) => { g.flags['cv:any'] = 1; for (const r of g.regions) if (r.ctrl === 'ROM') for (const line of ['market', 'farm', 'hall']) g.flags[`cv:${line}:${r.id}`] = 3; });
-    // (In a full month the row stands with the chores: "a town is worth building in (THE HOME FRONT)".)
-    const named = (): boolean => /a town is worth building in/i.test(todo().map((t) => `${t.t} ${t.tip}`).join(' ')), seen: [boolean, string][] = [];
+    // (In a full month the row stands with the chores: "you can pay for a building (THE HOME FRONT)".)
+    const named = (): boolean => /you can pay for a building/i.test(todo().map((t) => `${t.t} ${t.tip}`).join(' ')), seen: [boolean, string][] = [];
     for (let k = 0; k < 6; k++) { seen.push([named(), row()?.tip ?? '']); if (k < 5) TC().endMonth(); }
     expect(seen.map((x) => x[0])).toEqual([true, true, true, true, false, false]);
     const said = seen.map((x) => x[1]).filter(Boolean);

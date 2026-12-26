@@ -350,6 +350,8 @@ int main(int Argc, char** Argv)
 		Scene.bReplay = S.ReplayLaid > 0;
 	}
 	if (Asked.count("ask")) G.bAllBackAsk = true;
+	// (ALL FALL BACK given in the recording: the button's own word for it, as the scene keeps it)
+	for (const LandFeed::Event& E : S.Rec.Events) G.bAllBack = G.bAllBack || (E.What == "land:fallBack" && E.T <= At && LandFeed::SideOf(E.Side) == S.Rec.Me);
 	if (Asked.count("broke")) { S.Rec.After = std::atoi(Asked["broke"].c_str()); S.Rec.AfterWinner = S.Rec.Me; S.AfterUp = S.Rec.After == 1 ? 1.0 : 0.0; }
 
 	if (Asked.count("tip"))

@@ -242,7 +242,7 @@ describe('the home front board', () => {
     // here have a row only where there is room for one, so three chores share it.)
     expect(on.todo).toHaveLength(5);
     expect(on.todo.at(-1)!.t).toBe('3 CHORES WAIT');
-    expect(on.todo.at(-1)!.tip).toContain('3 towns are worth building in (THE HOME FRONT)');
+    expect(on.todo.at(-1)!.tip).toContain('you can pay for 3 buildings (THE HOME FRONT)');
     const chip = act('desk:research:staff').view.todo.find((t) => t.k === 'page:home')!;
     expect(chip).toBeDefined();
     const g = loadGame(text())!;
@@ -251,7 +251,7 @@ describe('the home front board', () => {
     expect([can, civicReach(g, 'GER')]).toEqual([36, { ready: 36, pays: 7 }]);
     // (and find 5 of the campaign playtest of the same day: 25 of them have a building worth its price. It pays for 4, and for 3
     // with what the staff keeps in hand left alone: find 48 of 25 December)
-    expect(chip.t).toBe('3 TOWNS ARE WORTH BUILDING IN');
+    expect(chip.t).toBe('YOU CAN PAY FOR 3 BUILDINGS');
     expect(can).toBe(board().towns.filter((t) => t.state === 'ready').length);
     const handed = act('desk:towns:staff');
     expect(handed.ok).toBe(true);

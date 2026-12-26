@@ -15,7 +15,7 @@ import { buildDoorOn, townsDoor } from './doorwords';
 import { allied, atWar, placeName, theName } from './game';
 import { burnOf, groundHelps, lately, restingOver } from './groundstaff';
 import { foesFound, fleetToHold, seaHold, wouldOpen } from './lanesea';
-import { whatIf } from './look';
+import { lookAt, whatIf } from './look';
 import { oddsWord } from './seaplan';
 import { NAVY, atSea, fleetName, inPassage, seaRoutes, shipCount } from './navy';
 import { prizeTaker } from './prizes';
@@ -215,6 +215,8 @@ function fleetsSaid(g: Game, fs: { name: string; nat: string }[]): string {
   return list(nats.map((id) => `${list(fs.filter((f) => f.nat === id).map(fleetName))} of ${theName(g.nations[id])}`));
 }
 
+interface SeaShut { text: string; sea?: { z: number; names: string }; holder?: { id: number; name: string; sea: string } }
+
 /**
  * For a lane that a closed sea stops: who closes it, as far as his side has found them, and what would open it. (The
  * Pacific playtest of 25 December 2026: "The Luzon Strait is closed to the ships of Japan." stood with no button, and
@@ -227,9 +229,14 @@ function fleetsSaid(g: Game, fs: { name: string; nat: string }[]): string {
  * (Played on 25 December 2026: the same order on SUPPLIES put six groups up for the Yellow Sea, "aircraft burn about
  * 2.4 a month more, and the year's scarcest thing gets scarcer". The order names its price in oil.)
  */
-function seaShut(g: Game, nat: string, id: string, oilShort: boolean): { text: string; sea?: { z: number; names: string }; holder?: { id: number; name: string; sea: string } } | null {
+function seaShut(g: Game, nat: string, id: string, oilShort: boolean): SeaShut | null {
   const z = laneShutSea(g, id);
   if (z < 0 || !g.seas[z]) return null;
+  // (Speed, 26 December 2026: several lanes stop at one sea, and both stocks ask about each.)
+  const L = lookAt(g);
+  return L ? L.once(`sea shut ${z} ${nat} ${oilShort}`, () => seaShutNow(g, nat, z, oilShort)) : seaShutNow(g, nat, z, oilShort);
+}
+function seaShutNow(g: Game, nat: string, z: number, oilShort: boolean): SeaShut {
   const h = seaHold(g, z, nat), found = foesFound(g, z, nat), sea = seaWhat(g.seas[z].name);
   const many = found.exact.length !== 1;
   const who = found.exact.length ? `${up(fleetsSaid(g, found.exact))} ${many ? 'hold' : 'holds'} it${found.reported ? ', with more ships reported' : ''}.`

@@ -26,7 +26,7 @@ import { claimKeys } from '../src/campaign/noscript';
 import { moment } from '../src/campaign/claims';
 import { getAlong, renewClaims } from '../src/campaign/sandclaims';
 import { quarrelOf } from '../src/campaign/sandgoals';
-import { idleOrder, shareWants } from '../src/campaign/sandstaff';
+import { armFull, idleOrder, shareWants } from '../src/campaign/sandstaff';
 import { startOpen } from '../src/campaign/staff';
 import { monthsFor, techById } from '../src/campaign/tech';
 import { runTurnAI } from '../src/campaign/turn';
@@ -633,6 +633,31 @@ describe('a staff builds with its idle money (sandstaff.ts)', () => {
     expect(wants[0]).toBe('ship:cv');
     g.nations.GER.queue.push({ id: 99001, what: 'ship', item: 'cv', name: 'x', region: g.nations.GER.capital, ordered: 1, eta: 9, cost: 1 });
     expect(shareWants(g, 'GER', 'ships')).not.toContain('ship:cv');
+  }, 600000);
+  it('buys no more aircraft or ships than its factories at home can keep up', () => {
+    // (Before: Liberia's three factories had 2,700 aircraft in September 1946.)
+    const g = rich(5), at = 'GER', most = SANDBOX.staff.most, works = homeWorks(g, at);
+    const wings = g.airFleets.filter((f) => f.nat === at && f.ship === undefined), fleets = g.fleets.filter((f) => f.nat === at);
+    const hold = (aircraft: number, ships: number): void => {
+      wings.forEach((f, i) => { f.ftr = i ? 0 : aircraft; f.bmr = 0; });
+      fleets.forEach((f, i) => { for (const k of Object.keys(f.ships)) f.ships[k as 'dd'] = 0; if (!i) f.ships.dd = ships; });
+    };
+    const bought = (): string[] => {
+      const n = g.nations[at];
+      n.queue = [];
+      for (let m = 0; m < 6; m++) { n.pp = PRODUCTION.aiBank[1]; idleOrder(g, at); g.turn++; }
+      return [...new Set(n.queue.map((q) => q.what).filter((w) => w !== 'work'))].sort();
+    };
+    const air = SANDBOX.air.least + most.air * works, sea = most.ships * works;
+    hold(air - 1, sea - 1);
+    expect([armFull(g, at, 'air'), armFull(g, at, 'ships')]).toEqual([false, false]);
+    expect(bought()).toEqual(['air', 'ship']);
+    hold(air, sea);
+    expect([armFull(g, at, 'air'), armFull(g, at, 'ships')]).toEqual([true, true]);
+    expect(bought()).toEqual([]);
+    // (Shot down or sunk, they are bought again.)
+    hold(0, 0);
+    expect(bought()).toEqual(['air', 'ship']);
   }, 600000);
   it('orders nothing for the player, at another stop, or with an empty treasury', () => {
     const queued = (g: Game, id: string): number => { const had = g.nations[id].queue.length; idleOrder(g, id); return g.nations[id].queue.length - had; };

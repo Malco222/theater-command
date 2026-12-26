@@ -64,11 +64,20 @@ export function keepAir(g: Game): number {
  * 2026, "one name to a thing": the bracket listed divisions that disagreed with the chips under it). A campaign saved
  * before carries the old names on the corps, in the news and in the battle reports; each is read under the new one.
  */
-const ARMIES_RENAMED: [string, string][] = [
+export const ARMIES_RENAMED: [string, string][] = [
   ['First Army (1st Division)', 'First Army'], ['Second Army (5th and 6th Divisions)', 'Second Army'],
   ['Third Army (2nd Division and 1st Cavalry Division)', 'Third Army'], ['Fourth Army (3rd Division)', 'Fourth Army'],
 ];
-export const armyWords = (text: string): string => ARMIES_RENAMED.reduce((t, [was, now]) => t.split(was).join(now), text);
+export const armyWords = (text: string): string => ARMIES_RENAMED.reduce((t, [was, now]) => (t.includes(was) ? t.split(was).join(now) : t), text);
+
+/** A row of figures of one digit each, written one after the other: Array.from(v).join(''), and quicker (speed, 26 December 2026). */
+function digits(v: Uint8Array): string {
+  const said = new Uint8Array(v.length);
+  for (let i = 0; i < v.length; i++) { if (v[i] > 9) return Array.from(v).join(''); said[i] = 48 + v[i]; }
+  let out = '';
+  for (let i = 0; i < said.length; i += 4096) out += String.fromCharCode(...said.subarray(i, i + 4096));
+  return out;
+}
 
 export function saveGame(g: Game): string {
   return JSON.stringify({
@@ -78,7 +87,7 @@ export function saveGame(g: Game): string {
     nextCorps: g.nextCorps, nextBuild: g.nextBuild, flags: g.flags, rng: g.rng.state,
     dirty: g.supplyDirty,
     // The supply picture, in the order of the countries' names so that the same picture is always written the same way.
-    supply: Object.fromEntries(Object.entries(g.supply).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([k, v]) => [k, Array.from(v).join('')])),
+    supply: Object.fromEntries(Object.entries(g.supply).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([k, v]) => [k, digits(v)])),
     nations: g.nations,
     // The order corps stand in within a region is kept too: battles and retreats take them in that order. So is the
     // order of the corps inside its town, as an eighth entry where there is a garrison (Version 84.3): it decides who
@@ -211,14 +220,18 @@ export function staleSave(text: string): boolean {
  * word as well, in every save. Germany's fleet in the Baltic is named for its port, since the Soviet Baltic Fleet
  * shares that sea.
  */
-const FLEETS_RENAMED: [RegExp, string][] = [
-  [/\bWestern Approaches Command\b/g, 'Western Approaches Fleet'], [/\bDover Command\b/g, 'Dover Fleet'], [/\bU-boat Arm\b/g, 'U-boat Fleet'],
-  [/\bBaltic Station\b/g, 'Swinemunde Fleet'], [/\bSubmarine Command\b/g, 'Submarine Fleet'],
+export const FLEETS_RENAMED: [RegExp, string, string][] = [
+  [/\bWestern Approaches Command\b/g, 'Western Approaches Command', 'Western Approaches Fleet'], [/\bDover Command\b/g, 'Dover Command', 'Dover Fleet'], [/\bU-boat Arm\b/g, 'U-boat Arm', 'U-boat Fleet'],
+  [/\bBaltic Station\b/g, 'Baltic Station', 'Swinemunde Fleet'], [/\bSubmarine Command\b/g, 'Submarine Command', 'Submarine Fleet'],
 ];
-const OLD_FLEET_WORDS = /Squadron|Escort Group|Submarine Flotilla|Western Approaches Command|Dover Command|U-boat Arm|Baltic Station|Submarine Command/;
+// (Speed, 26 December 2026: a save is a million letters long, and a copy of the war is made from one each time the game asks
+// what an order would come to. The text is gone through for a name only where the plain search finds the name in it.)
 export const fleetWords = (text: string, today = false): string => {
-  let t = today ? text : text.replace(/( Air)? Squadron\b/g, (m, air) => (air ? m : ' Fleet')).replace(/ Escort Group\b/g, ' Escort Fleet').replace(/ Submarine Flotilla\b/g, ' Submarine Fleet');
-  for (const [was, now] of FLEETS_RENAMED) t = t.replace(was, now);
+  let t = text;
+  if (!today && t.includes(' Squadron')) t = t.replace(/( Air)? Squadron\b/g, (m, air) => (air ? m : ' Fleet'));
+  if (!today && t.includes(' Escort Group')) t = t.replace(/ Escort Group\b/g, ' Escort Fleet');
+  if (!today && t.includes(' Submarine Flotilla')) t = t.replace(/ Submarine Flotilla\b/g, ' Submarine Fleet');
+  for (const [word, plain, now] of FLEETS_RENAMED) if (t.includes(plain)) t = t.replace(word, now);
   return t;
 };
 
@@ -231,6 +244,13 @@ export const fleetWords = (text: string, today = false): string => {
 export const loadGame = (text: string): Game | null => readSave(text, false);
 
 /**
+ * (Speed, 26 December 2026.) A copy of the war in hand, to try an order on: what loadGame makes of the text saveGame has
+ * just written. The names of older versions are not looked for in it, three million letters of a late war: a war in play
+ * has none, since they stand nowhere in the game's own files and were changed when an older save was read.
+ */
+export const copyGame = (g: Game, text = saveGame(g)): Game | null => readSave(text, false, true);
+
+/**
  * The test kitchen's own call, never reached from a player's load: a campaign saved on Europe and the Americas laid
  * over the whole world, the far side as it stood on its first day (world.ts settleNewGround, far.ts farSettle). Right
  * for a save of a campaign's first month; for any later one it is a history nobody played. Any other save reads as
@@ -238,16 +258,18 @@ export const loadGame = (text: string): Game | null => readSave(text, false);
  */
 export const promoteSave = (text: string): Game | null => readSave(text, true);
 
-function readSave(text: string, promote: boolean): Game | null {
-  if (text.includes(' Army (')) text = armyWords(text);
+function readSave(text: string, promote: boolean, copied = false): Game | null {
+  if (!copied && text.includes(' Army (')) text = armyWords(text);
   let d: any;
   const today = text.startsWith(`{"v":${SAVE_VERSION},"words":1,`);
-  try { d = JSON.parse(OLD_FLEET_WORDS.test(text) ? fleetWords(text, today) : text); } catch { return null; }
+  try { d = JSON.parse(copied ? text : fleetWords(text, today)); } catch { return null; }
   if (!d || d.v !== SAVE_VERSION || !Array.isArray(d.regions)) return null;
   if (!fits(d.regions.length, wide(d))) return null; // saved on a different map
   // (Form A4.) On the whole world, a save of Europe and the Americas is another map's war.
   if (!promote && CHART_NOW === 'whole' && wide(d) && d.regions.length - MAP_REGIONS !== CHART_REGIONS.whole) return null;
-  const g = createGame(d.seed, d.human ?? null);
+  // (Whose supplies reach where on the first day, and how far each place lies from its capital, are worked out once:
+  // attachWorld does it on the wider world.)
+  const g = createGame(d.seed, d.human ?? null, !wide(d));
   // A campaign saved on the wider world is laid over that world: its provinces, seas and countries, and nothing
   // of its first day, which the save brings itself.
   if (wide(d)) attachWorld(g, false);
@@ -281,10 +303,11 @@ function readSave(text: string, promote: boolean): Game | null {
   restoreDealt(g);
   restoreEvacs(g);
   // A save from an older build may lack fields added since; the fresh game fills them in.
+  const counted = new Map(Object.values(g.nations).map((n) => [n.id, n.capital]));
   for (const [id, n] of Object.entries(d.nations as Record<string, any>)) g.nations[id] = { ...g.nations[id], ...n };
   // The distances to each capital are counted from the capitals the save brings (the fresh game counted them from the
-  // first day's): Vichy's, set at the armistice, is the one that moves.
-  for (const n of Object.values(g.nations)) if (n.capital >= 0) g.capDist[n.id] = capitalDistances(g, n.capital);
+  // first day's): Vichy's, set at the armistice, is the one that moves. (Those that have not moved are counted already.)
+  for (const n of Object.values(g.nations)) if (n.capital >= 0 && (counted.get(n.id) !== n.capital || !g.capDist[n.id])) g.capDist[n.id] = capitalDistances(g, n.capital);
   // A save from before research: the design teams are taken to have kept to history's schedule so far.
   for (const [id, n] of Object.entries(d.nations as Record<string, any>)) {
     const lab = g.nations[id]?.lab;
@@ -421,7 +444,8 @@ function readSave(text: string, promote: boolean): Game | null {
   g.corps.forEach((c, i) => { c.supplied = fed[i]; });
   // On a map that has grown since, the saved picture is a region short: it is drawn afresh the first time it is asked for.
   if (!grown) for (const [k, v] of Object.entries((d.supply ?? {}) as Record<string, string>)) {
-    const pic = Uint8Array.from(v, (ch) => (ch === '2' ? 2 : ch === '1' ? 1 : 0));
+    const pic = new Uint8Array(v.length);
+    for (let i = 0; i < v.length; i++) { const ch = v.charCodeAt(i); pic[i] = ch === 50 ? 2 : ch === 49 ? 1 : 0; } // ('2', '1' and '0')
     sameSources(g.supply[k], pic);
     g.supply[k] = pic;
   }

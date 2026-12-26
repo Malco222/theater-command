@@ -12,6 +12,7 @@
 //   ground <r> <g> <b>  (0 to 255)     soil <r> <g> <b>   wet <0-1>   snow <0-1>   desert <0|1>
 //   white <0-1>      (how much of the army has washed its vehicles white: the row "whitewash")
 //   holes <0|1>      (real openings under her lids: the row "openhatches", LandKit's Dress::bOpenHatches)
+//   marks <0|1>      (no coat or mark by the year, every nation's mark, marks at their real size: the rows "anyyear", "allmarks", "realmarks")
 //   studio <0|1>     (as on the campaign's unit cards: she stands on nothing, before the card's near black)
 //   own <coat> <second coat, - for none>     (six hex figures: the cars after it belong to a country whose dress the battles do
 //     not know, as Greece's: NationKit::Coat; her mark is NationKit's own drawing of it unless layers follow)
@@ -160,7 +161,7 @@ namespace
 		float SunFrom = 140.0f, SunUp = 38.0f, Sun = 3.2f;
 		V Ground = V(98, 90, 66), Soil = V(92, 78, 58);
 		float Exposure = 1.0f;
-		bool bStudio = false, bHoles = false;
+		bool bStudio = false, bHoles = false, bMarks = false;
 		int Show = 0; // 1 to 4: her sheet's own numbers in place of her skin; 5: she is white, all else black
 		LandArmour::Field Field;
 	};
@@ -556,6 +557,7 @@ int main(int argc, char** argv)
 			else if (Word == "desert") I >> P.S.Field.bDesert;
 			else if (Word == "studio") I >> P.S.bStudio;
 			else if (Word == "holes") I >> P.S.bHoles;
+			else if (Word == "marks") I >> P.S.bMarks;
 			else if (Word == "own")
 			{
 				std::string Coat, Second;
@@ -614,6 +616,7 @@ int main(int argc, char** argv)
 			D.Month = W.Month;
 			D.bMarks = true;
 			D.bOpenHatches = P.S.bHoles;
+			D.bAnyYear = D.bAllMarks = D.bRealMarks = P.S.bMarks;
 			if (W.Own.bPaint && !NationKit::HasOwnDress(W.Nation))
 			{
 				D.Own = W.Own;

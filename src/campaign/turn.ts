@@ -84,7 +84,7 @@ import { damagedTowns, repairAll, repairAllPlan, repairCity, repairView, townsDa
 import { endTrade, gateTrade, refreshTrade, signTrade, tradeBook, type GateTradeRow, type TradeBook } from './trade';
 import { gateViews, type GateView } from './gates';
 import { SIEGE, apOutOfTown, fieldCtrl, garrison, garrisonOf, guardMen, pocketView, previewSally, previewStorm, sally, siegeRules, siegeView, siegesNow, storm, takeField, townHeld, whyNotGarrison, whyNotSally, whyNotStorm, whyNotTakeField, type PocketView, type SiegeView } from './siege';
-import { loadGame, saveGame } from './save';
+import { copyGame, saveGame } from './save';
 import { RIVALS, characterOf, effortsOf, lodgment, ops, plansKnown, quietNews, rearMonth, rivalRules, stalemates, type Character } from './staff';
 import { wordIdle } from './ownarmy';
 import {
@@ -535,8 +535,15 @@ export interface Reach { cost: number; prev: number; attack: boolean }
  * stands from the nearest of them (marches.ts hopsTo). A place too far from all of them to be of any use with what is
  * left of the month is then not marched on from, and the answer is whole for those places and may lack others. It rests
  * on what enemyReach's `asked` rests on (marches.ts): no step costs less than one week. The rules never give it.
+ *
+ * (Speed, 26 December 2026.) Kept while a look at the war lasts, by where the corps stands and what it has left: the
+ * picture asked it up to 177 times for 106 corps. Nobody writes into what is handed out.
  */
 export function reach(g: Game, c: Corps, near?: Int32Array): Map<number, Reach> {
+  const L = near ? null : lookAt(g);
+  return L ? L.onceOf(c, `reach ${c.reg} ${c.ap}`, () => reachNow(g, c)) : reachNow(g, c, near);
+}
+function reachNow(g: Game, c: Corps, near?: Int32Array): Map<number, Reach> {
   const out = new Map<number, Reach>();
   if (c.kind === 'fort' || c.ap <= 0) return out;
   out.set(c.reg, { cost: 0, prev: -1, attack: false });
@@ -551,6 +558,10 @@ export function reach(g: Game, c: Corps, near?: Int32Array): Map<number, Reach> 
     const ca = out.get(a)!.cost;
     if (near && near[a] > Math.ceil(c.ap - ca)) continue;
     for (const j of g.regions[a].nb) {
+      // (Speed, 26 December 2026: a place reached as cheaply as the shortest step from here would reach it stays as it is,
+      // whatever that step would cost; the way back, above all. No step costs less than one week, as above.)
+      const was = out.get(j);
+      if (was && was.cost <= ca + 1) continue;
       const r = g.regions[j];
       const friendly = allied(g, c.nat, r.ctrl);
       if (!friendly && (onEve(g) || !atWar(g, c.nat, r.ctrl))) continue; // on the eve of war nobody crosses a frontier
@@ -620,7 +631,9 @@ export function whyNotLead(g: Game, corps: Corps[], to: number): string | null {
 /** The player's corps that could join an attack on a region. */
 export function candidates(g: Game, target: Region): Corps[] {
   if (g.human === null) return [];
-  return g.corps.filter((c) => canOrder(g, c) && c.ap > 0 && g.regions[c.reg].nb.includes(target.id));
+  // (Speed, 26 December 2026: who has a move left is the same for every place asked about in one look at the war.)
+  const L = lookAt(g), ready = (): Corps[] => g.corps.filter((c) => c.ap > 0 && canOrder(g, c));
+  return (L ? L.once('ready corps', ready) : ready()).filter((c) => g.regions[c.reg].nb.includes(target.id));
 }
 
 export function previewAttack(g: Game, corps: Corps[], target: Region, opts: Pick<AttackOpts, 'storm'> = {}): Assessment | null {
@@ -1533,9 +1546,10 @@ const plainCopy = <T>(x: T): T => {
   return x;
 };
 function offCopy<T>(g: Game, ask: string, read: (h: Game) => T): T | undefined {
-  const text = saveGame(g);
+  // (Speed, 26 December 2026: in one look at the war every copy is made from the one save.)
+  const L = lookAt(g), text = L ? L.once('save', () => saveGame(g)) : saveGame(g);
   if (kept && kept.ask === ask && kept.text === text) return plainCopy(kept.out as T);
-  const h = loadGame(text);
+  const h = copyGame(g, text);
   if (!h) return undefined;
   const out = read(h);
   kept = { text, ask, out: plainCopy(out) };
@@ -2297,7 +2311,7 @@ export function gateQuestion(g: Game, gate: number): GateQuestion | null {
   const isShut = v.shutSince >= 0;
   const many = /s$/.test(gt.name), it = many ? 'they' : 'it', them = many ? 'them' : 'it';
   // The same game with the gate the other way, as an exact copy: the price is read off the two, and nothing changes.
-  const other = loadGame(saveGame(g));
+  const other = copyGame(g);
   let list: GateTradeRow[] = [];
   if (other) {
     setGate(other, gate, !isShut);

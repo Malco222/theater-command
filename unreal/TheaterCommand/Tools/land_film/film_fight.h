@@ -437,7 +437,15 @@ namespace LandFilm
 			Kit.BrewWaitLeast = 5.5;
 			Kit.BrewWaitMost = 10.0;
 			Kit.bMarks = true;
-			if (const char* V = std::getenv("LAND_FIELD_TRIAL")) Kit.bOpenHatches = ("," + std::string(V) + ",").find(",openhatches,") != std::string::npos;
+			if (const char* V = std::getenv("LAND_FIELD_TRIAL"))
+			{
+				const std::string Words = "," + std::string(V) + ",";
+				const auto Has = [&Words](const char* Word) { return Words.find("," + std::string(Word) + ",") != std::string::npos; };
+				Kit.bOpenHatches = Has("openhatches");
+				Kit.bAnyYear = Has("anyyear");
+				Kit.bAllMarks = Has("allmarks");
+				Kit.bRealMarks = Has("realmarks");
+			}
 			Kit.ColourKept = Lamp.Colour;
 			if (!LandKit::ReadFireOdds(ReadFile(Content + "/Data/Battle/performance-land.json"), Kit.Fires, Said)) std::fprintf(stderr, "land film: performance-land.json: %s\n", Said.c_str());
 			Kit.Skins = [this](const std::string& File, std::string& Out) {

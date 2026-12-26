@@ -334,6 +334,9 @@ export function regimentWord(nat: string, kind: Kind, n: number, i: number, ym: 
     if (BRIGADES.includes(nat)) return `${o} Armoured Brigade`;
     return `${o} Tank Regiment`;
   }
+  // (the guns' own: "1st Infantry Regiment, 1st Artillery" was the land playtest's ODD3-11. Britain's and the
+  // Commonwealth's guns fight by regiments, not brigades.)
+  if (kind === 'art') return nat === 'GER' ? `Artillerie-Regiment ${n}` : `${o} Artillery Regiment`;
   const arm = kind === 'mtn' ? 'Mountain' : kind === 'cav' ? 'Cavalry' : kind === 'mot' ? kindWord(nat, 'mot', ym) : kind === 'eng' ? 'Engineer' : 'Infantry';
   if (BRIGADES.includes(nat)) return `${o} ${arm} Brigade`;
   if (nat === 'GER') {

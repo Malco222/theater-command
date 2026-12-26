@@ -55,8 +55,8 @@ public:
 	/** The eye behind him, metres: back along his way, up, and to a side. */
 	static constexpr double BackM = 27.0, UpM = 6.5, SideM = 7.5;
 	/** Both in one picture: from there he and the bomber are no farther apart than this to begin with, and he is never farther
-	 * from the middle of it (degrees). */
-	static constexpr double BothMost = 32.0, HimOff = 17.0;
+	 * from the middle of it, nor farther below or above it (degrees). */
+	static constexpr double BothMost = 32.0, HimOff = 17.0, HimUnder = 12.0;
 	/** Behind him no longer than this after he has broken away; nor nearer to one of them than NearS of the eye's way goes, past
 	 * her by RestM and RestSpans of her spans (air seconds, metres). */
 	static constexpr double BrokeS = 0.35, NearS = 0.5, RestSpans = 1.7, RestM = 44.0;
