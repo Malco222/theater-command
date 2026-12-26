@@ -1,4 +1,4 @@
-// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of f76ff1b26 2026-12-26. Do not edit: run Tools/build_land_rules.sh.
+// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of a13a12279 2026-12-26. Do not edit: run Tools/build_land_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -3514,6 +3514,7 @@
       if (BRIGADES.includes(nat)) return `${o} Armoured Brigade`;
       return `${o} Tank Regiment`;
     }
+    if (kind === "art") return nat === "GER" ? `Artillerie-Regiment ${n}` : `${o} Artillery Regiment`;
     const arm = kind === "mtn" ? "Mountain" : kind === "cav" ? "Cavalry" : kind === "mot" ? kindWord(nat, "mot", ym) : kind === "eng" ? "Engineer" : "Infantry";
     if (BRIGADES.includes(nat)) return `${o} ${arm} Brigade`;
     if (nat === "GER") {
@@ -6096,6 +6097,13 @@
       /** Each side's tanks standing this step, and each block's most dangerous men (its guns), worked out once a step. */
       __publicField(this, "tankMemo", { t: -1, at: {} });
       __publicField(this, "priMemo", /* @__PURE__ */ new Map());
+      /**
+       * The vehicles that go with a block (its cars, its AA and its light ones together), when each shot is one gun's
+       * (clearline): how many there are, how many still stand, and from when the next may fall. They fall in the block's
+       * share as before, but one at a time and no quicker than a gun loads: three squads of one each all came to their half
+       * in the same tick, and three vehicles 85 m apart blew up at once (the land testers' FILMS2-5, 26 December 2026).
+       */
+      __publicField(this, "companies", /* @__PURE__ */ new Map());
       /** The way what goes with a block trails it (TRAIL), by the block's id. */
       __publicField(this, "trails", /* @__PURE__ */ new Map());
       // ---- Each step ----------------------------------------------------------------------------------------------------
@@ -6375,6 +6383,8 @@
      * at half its figures), each to a round from the enemy owed most for its harm.
      */
     addEscorts(u) {
+      const C = this.clearline ? { u, first: [], left: Infinity, next: 0 } : void 0;
+      this.companies.delete(u.id);
       for (const what of ["cars", "aa", "light"]) {
         const key = -(u.id + 1) - (what === "cars" ? 1e6 : what === "aa" ? 2e6 : 3e6);
         this.squads.delete(key);
@@ -6384,13 +6394,15 @@
         this.trails.set(u.id, { u, h: u.face, x: u.x, y: u.y, off: 0 });
         const c = models.length, base = DR.mech.base + (what === "cars" ? 100 : what === "aa" ? 200 : 300), L2 = DR.light;
         const reach = what === "cars" ? DR.cars.ahead + DR.cars.side + 40 : what === "aa" ? DR.aa.back + DR.aa.battery + 40 : Math.max(L2.ahead + L2.side, L2.back + L2.run) + 40;
-        const v = Object.create(u);
+        const v = Object.create(u), from = C?.first.length ?? 0;
+        for (let i = 0; C && i < c; i++) C.first.push(roll(this.seed, u.id, base + i, 240));
         Object.defineProperties(v, {
           // (no foot's drill nor a tank block's reads them: a battery's kind, with no guns)
           kind: { value: "art", enumerable: true },
           team: { value: void 0, enumerable: true },
           figures0: { value: base + c, enumerable: true },
-          figures: { get: () => u.figures <= 0 ? 0 : base + Math.min(c, Math.round(c * u.figures / Math.max(1, u.figures0))), enumerable: true },
+          // (one after another, whichever squad they are of: company)
+          figures: { get: () => C ? base + this.upOf(C, from, c) : u.figures <= 0 ? 0 : base + Math.min(c, Math.round(c * u.figures / Math.max(1, u.figures0))), enumerable: true },
           tray: { value: c, enumerable: true },
           w: { get: () => u.w + 2 * reach, enumerable: true },
           d: { get: () => u.d + 2 * reach, enumerable: true }
@@ -6463,6 +6475,27 @@
           m.slotAt = s;
         });
         this.squads.set(key, sq);
+      }
+      if (!C?.first.length) return;
+      const lots = [...C.first].sort((p, q) => p - q);
+      C.first = C.first.map((q) => lots.indexOf(q));
+      C.left = C.first.length;
+      this.companies.set(u.id, C);
+    }
+    /** How many of the c vehicles from the one on still stand. */
+    upOf(C, from, c) {
+      let up = 0;
+      for (let i = from; i < from + c; i++) if (C.first[i] < C.left) up++;
+      return up;
+    }
+    /** Each step, before the blocks' drill: the next of a block's vehicles owed to its losses may fall. */
+    company() {
+      const t = this.b.t;
+      for (const C of this.companies.values()) {
+        const u = C.u, n = C.first.length, stand = u.figures <= 0 ? 0 : Math.min(n, Math.round(n * u.figures / Math.max(1, u.figures0)));
+        if (C.left <= stand || t < C.next) continue;
+        C.left--;
+        C.next = t + OWN_LINE.reload * (1 + roll(this.seed, u.id, C.left, 241));
       }
     }
     trail(u) {
@@ -6781,6 +6814,7 @@
       let old = 0;
       while (old < this.shots.length && this.shots[old].t < t - DR.rounds.keep) old++;
       if (old) this.shots.splice(0, old);
+      if (this.companies.size) this.company();
       this.hullGrid = this.hullsNow();
       if (this.houses && this.hullGrid) this.houses.hulks(this.hulksNow(this.hullGrid));
       if (this.ford) this.deckBook();
@@ -7558,7 +7592,7 @@
       const own = sq.of !== void 0 ? Object.getPrototypeOf(u) : u;
       for (const m of sq.men) {
         if (m.j !== void 0 || m.fell !== void 0 || m.doom !== void 0 || m.k < u.figures) continue;
-        if (u.state === "withdrawn" || u.state === "gone" && u.figures > 0) continue;
+        if (u.state === "withdrawn" || u.state === "gone" && (sq.esc ? own : u).figures > 0) continue;
         if (u.state === "gone" && (own.y < 0 || own.y > this.b.field.h)) continue;
         const key = u.id + ":" + m.k, by2 = this.byOf.get(key), shell = this.shellKills.delete(key);
         this.byOf.delete(key);
@@ -21386,6 +21420,12 @@
       if (A) took /= this.power[A.side];
       const pct = (p) => p < 1e-4 ? "none" : p < 5e-3 ? "less than 1%" : `about ${Math.round(p * 100)}%`;
       const cap = (t) => t[0].toUpperCase() + t.slice(1);
+      const brought = (s) => this.units.reduce((n, u) => n + (u.side === s ? u.men0 : 0), 0);
+      const bill = (s, first = false) => {
+        const n = Math.round(brought(s));
+        if (n >= 1e3 || n < 1) return `${pct(lost[s])}${first ? " of its strength" : ""}`;
+        return men[s] < 1 ? "nobody" : men[s] >= n ? `all of its ${n} men` : `${men[s]} of its ${n} men`;
+      };
       const line = this.practice && this.ticket.def.human || this.mine === "def" ? "Your line" : this.practice ? "Their line" : `The ${this.ticket.def.adj} line`;
       const told = (how === "rout" || how === "spent") && why && why.by !== "none";
       const his = (s) => this.mine === s ? this.whose(s) : this.army(s);
@@ -21397,10 +21437,10 @@
         const n = ["", "a", "two", "three", "four", "five", "six"][m] ?? `${m}`;
         const span2 = m === 0 ? "half a minute" : m === 1 ? half ? "a minute and a half" : "a minute" : `${n}${half ? " and a half" : ""} minutes`;
         const head = this.ticket[loser].human ? `${this.army(winner)} chased yours for ${span2}` : `${this.whose(winner)} chased ${lower(this.army(loser))} for ${span2}`;
-        lines.push(took < 1e-4 ? `${head} but did it no more harm.` : tookMen < 1 ? `${head} and cost it ${pct(took)} more of its strength.` : `${head} and cost it ${aboutMen(tookMen)} more men.`);
+        lines.push(took < 1e-4 ? `${head} but did it no more harm.` : tookMen < 1 ? brought(loser) < 1e3 ? `${head} but did it no more harm.` : `${head} and cost it ${pct(took)} more of its strength.` : `${head} and cost it ${aboutMen(tookMen)} more men.`);
       }
-      if (how !== "objective") lines.push(lost.att < 1e-4 && lost.def < 1e-4 ? "Neither side lost any of its strength." : told ? `By the day's end, ${how === "rout" ? `counting the rout${A ? " and the chase" : ""}, ` : A ? "counting the chase, " : ""}${this.sideOf("att", "attack")} had lost ${pct(lost.att)} of its strength in all, ${this.sideOf("def", "defense")} ${pct(lost.def)}.` : `${cap(this.sideOf("att", "attack"))} lost ${pct(lost.att)} of its strength, ${this.sideOf("def", "defense")} ${pct(lost.def)}.`);
-      else if (this.contactAt !== null) lines.push(`Before you handed the battle to the staff, ${this.sideOf("att", "attack")} had lost ${pct(lost.att)} of its strength on the field, and ${this.sideOf("def", "defense")} ${pct(lost.def)}.`);
+      if (how !== "objective") lines.push(lost.att < 1e-4 && lost.def < 1e-4 ? "Neither side lost any of its strength." : told ? `By the day's end, ${how === "rout" ? `counting the rout${A ? " and the chase" : ""}, ` : A ? "counting the chase, " : ""}${this.sideOf("att", "attack")} had lost ${bill("att", true)} in all, ${this.sideOf("def", "defense")} ${bill("def")}.` : `${cap(this.sideOf("att", "attack"))} lost ${bill("att", true)}, ${this.sideOf("def", "defense")} ${bill("def")}.`);
+      else if (this.contactAt !== null) lines.push(`Before you handed the battle to the staff, ${this.sideOf("att", "attack")} had lost ${bill("att", true)} on the field, and ${this.sideOf("def", "defense")} ${bill("def")}.`);
       for (const u of this.units) if (live2(u) && u.state !== "routing") {
         u.act = "idle";
         u.speed = 0;

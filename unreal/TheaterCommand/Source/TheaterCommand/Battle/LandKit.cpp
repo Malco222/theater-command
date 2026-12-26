@@ -2772,7 +2772,7 @@ namespace LandKit
 				{
 					return (bOnTop ? 15.0 : 6.0) * Inch / 2.0;
 				}
-				if (Role == "lorry" || Role == "anti-aircraft lorry")
+				if (Role == "lorry" || Role == "anti-aircraft truck")
 				{
 					return 25.0 * Inch / 2.0;
 				}
@@ -2780,7 +2780,7 @@ namespace LandKit
 				{
 					return 0.25 / 2.0;
 				}
-				if (Role == "medium tank" || Role == "heavy tank" || Role == "armoured car")
+				if (Role == "medium tank" || Role == "heavy tank" || Role == "armored car")
 				{
 					return 15.0 * Inch / 2.0;
 				}
