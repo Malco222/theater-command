@@ -8447,6 +8447,13 @@ void ACampaignPlayerController::EscapeKey()
 		KeyShutAt = FPlatformTime::Seconds();
 		return;
 	}
+	if (Scramble.bVisible)
+	{
+		// (and so it is on the SCRAMBLE card, the row flyDefend)
+		AnswerScramble(false);
+		KeyShutAt = FPlatformTime::Seconds();
+		return;
+	}
 	FinishPress(); // (tc.Speed.PressAside)
 	if (IsAnswering())
 	{

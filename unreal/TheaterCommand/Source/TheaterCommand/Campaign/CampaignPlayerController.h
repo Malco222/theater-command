@@ -1923,6 +1923,8 @@ public:
 	/** SCRAMBLE (bFly) or LEAVE IT TO THE STAFF. */
 	void AnswerScramble(bool bFly);
 	void ToggleScrambleRest();
+	/** Whether the card has its tick: only where the month can stop on another raid after this one (Scramble offers: EVERY RAID), and in the demonstration. */
+	bool HasScrambleRest() const { return ScrambleMode == TEXT("every") || Scramble.Offer.bDemo; }
 	/** The card's title ("A German raid on Kent") and its words: who is coming, about how many, what he has to meet them. */
 	FString ScrambleTitle() const;
 	FString ScrambleBody() const;
