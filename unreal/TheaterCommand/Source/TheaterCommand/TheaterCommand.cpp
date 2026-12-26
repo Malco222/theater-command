@@ -5,6 +5,7 @@
 #include "Modules/ModuleManager.h"
 #include "Battle/AirBands.h"
 #include "Release2Ship.h"
+#include "Look/SilentRun.h"
 #include "Look/WholeLook.h"
 #include "Campaign/LayoutWatch.h"
 #include "Campaign/PicturesAhead.h"
@@ -49,12 +50,15 @@ public:
 		LayoutWatch::Start();
 		// (an update's last launch, -TheaterPicturesAhead: every picture of the project made ready once; Campaign/PicturesAhead.h)
 		PicturesAhead::Start();
+		// (a test run's -TheaterSilent: every sound worked out whole and none of it heard; Look/SilentRun.h)
+		SilentRun::Start();
 	}
 
 	virtual void ShutdownModule() override
 	{
 		// (an air battle's painters, if any is still at work: Battle/AirBands.h)
 		AirBands::GoHome();
+		SilentRun::Stop();
 		PicturesAhead::Stop();
 		LayoutWatch::Stop();
 		WholeLook::Stop();
