@@ -93,8 +93,10 @@ export interface WayOver {
   second: SecondWave | null;
   /** His own corps ashore already in that enemy's country, with the sea at their backs; 0: none. */
   ashore: number;
-  /** Where he has named a crossing his staff would not make today and it knows a better one to the same enemy: that one. */
+  /** Where he has named a crossing his staff would not make today, or a step he no longer needs, and it knows a better one to the same enemy: that one. */
   better: WayOver | null;
+  /** A step on the way that is one no longer: harbours of his side have the enemy's home shores in reach by now. */
+  past: boolean;
   /** Who would go, the soonest first, and the months until all of them stand on the quay (as the month opened: `standing` reads the map). */
   force: WayCorps[]; months: number;
   /** Corps his ships carry in a month. */
@@ -155,6 +157,13 @@ function ashoreIn(g: Game, me: string, foe: string, own: Uint8Array): number {
   for (let d = 0, ring = [...near]; d < WAYOVER.lent.near; d++) { const next: number[] = []; for (const id of ring) for (const j of g.regions[id].nb) if (piece.has(j) && !near.has(j)) { near.add(j); next.push(j); } ring = next; }
   let n = 0;
   for (const id of near) if (own[id] || !allied(g, me, g.regions[id].ctrl)) for (const u of g.regions[id].units) if (!u.dead && u.nat === me && fights(u) && u.kind !== 'fort') n++;
+  return n;
+}
+
+/** His field corps on an enemy's own home ground that is in one piece with its capital, wherever the front runs (the Kuriles are not Japan's threshold, Hokkaido is). */
+function onSoil(g: Game, me: string, foe: string): number {
+  let n = 0;
+  for (const id of landRound(g, me, g.nations[foe].capital)) if (g.regions[id].owner === foe && !g.regions[id].overseas) for (const u of g.regions[id].units) if (!u.dead && u.nat === me && fights(u) && u.kind !== 'fort') n++;
   return n;
 }
 
@@ -224,8 +233,16 @@ function read(g: Game, me: string, told: Told[]): WayOver[] {
     list.push({ c, by: 'road', months: Math.max(1, marchState(g, c)?.months ?? 1) });
     bound.set(to, list);
   }
+  // (Corps ashore in the enemy's own country, in a harbour there, for whom the front beside them has no place, are the
+  // soonest of all: America of July 1945 had eleven corps on Hokkaido, one strait wide, and its staff named five from
+  // Alaska, two months off, for a beach nobody held.)
+  const fore = new Set<Corps>();
+  if (far.some((x) => onSoil(g, me, x) > 0)) {
+    const idle = planReserves(g, sight);
+    for (const c of idle ? [...idle.full, ...idle.far, ...idle.jam] : []) if (g.regions[c.reg].port && far.includes(g.regions[c.reg].owner) && !g.regions[c.reg].overseas && fit(c)) { fore.add(c); if (!spare.has(c)) pool.push(c); }
+  }
   // (The strongest few are looked at: a landing force is WAYOVER.force corps.)
-  pool.sort((a, b) => strength(b) - strength(a) || a.id - b.id);
+  pool.sort((a, b) => Number(fore.has(b)) - Number(fore.has(a)) || strength(b) - strength(a) || a.id - b.id);
   // (And from a few places: the ways over the water are read once for each.)
   const places = new Set<number>();
   for (let i = 0; i < pool.length; i++) {
@@ -352,21 +369,28 @@ function read(g: Game, me: string, told: Told[]): WayOver[] {
     // (Nobody ashore, or no shore beside them that his ships could reach: two American corps at Bergen in September 1943
     // are no front, and the way to Germany is the one it would be without them.)
     const home = shores.filter((r) => land.has(r.id));
-    if (!rows.length) { ashore = 0; rows = seeks ? of(home) : []; }
+    // (Corps on his own soil are told all the same: "Your army cannot march to Japan", with eleven on Hokkaido.)
+    if (!rows.length) { ashore = onSoil(g, me, foe); rows = seeks ? of(home) : []; }
+    /** How many seas the enemy's nearest home shore lies from a harbour. */
+    const seasOff = (r: Region): number => {
+      let near = Infinity;
+      for (const h of home) { const p = seaPath(g, me, r, h, { max: NAVY.landing.range, surprise: true }); if (p && p.length < near) near = p.length; }
+      return near;
+    };
     if (!rows.length && seeks && home.length) {
       // No harbour of his side has such a shore in reach: the enemy's harbours from which one is, the nearest to it first.
       const steps: { b: Region; hops: number }[] = [];
       for (const r of shores) {
         if (!r.port || land.has(r.id)) continue;
-        let near = Infinity;
-        for (const h of home) { const p = seaPath(g, me, r, h, { max: NAVY.landing.range, surprise: true }); if (p && p.length < near) near = p.length; }
+        const near = seasOff(r);
         if (near < Infinity) steps.push({ b: r, hops: near });
       }
       rows = rowsFor('step', steps);
     }
     const ofPlan = (r: Row): boolean => r.q.q.id === plan!.from.id && r.b.id === plan!.to.id;
-    const named = foe === his ? rows.find(ofPlan) ?? rowsFor(land.has(plan!.to.id) ? 'home' : 'step', [{ b: plan!.to, hops: land.get(plan!.to.id) ?? 0 }]).find(ofPlan) ?? null : null;
+    const named = foe === his ? rows.find(ofPlan) ?? rowsFor(land.has(plan!.to.id) ? 'home' : 'step', [{ b: plan!.to, hops: land.get(plan!.to.id) ?? (rows.some((r) => r.kind === 'home') ? 0 : Math.min(seasOff(plan!.to), NAVY.landing.range)) }]).find(ofPlan) ?? null : null;
     if (!rows.length && !named) continue;
+    const reached = rows.some((r) => r.kind === 'home');
     rows.sort((a, b) => b.s - a.s || a.b.id - b.b.id || a.q.q.id - b.q.q.id);
     // The few best by the look at the map are weighed as a landing card would weigh them.
     let best: { w: WayOver; s: number } | null = null, next: { w: WayOver; s: number } | null = null;
@@ -383,7 +407,7 @@ function read(g: Game, me: string, told: Told[]): WayOver[] {
       // (His own plan, its sky shut and his fleets out of the bombers' reach until it opens: the sky is what bars it.)
       const waits = r === named && r.look.barred !== 'lift' && coverWaits(g, me);
       const w = weigh(g, me, foe, r.kind, r.q.q, r.b, r.hops, r.look, r.q.force, sight, lift, told, eyeAt, waits);
-      w.ashore = ashore; w.sky = skyOf(r.b);
+      w.ashore = ashore; w.sky = skyOf(r.b); w.past = r.kind === 'step' && reached;
       if ((w.after === 'lost' || ((w.chance ?? 0) >= WAYOVER.win && starves(w.dry))) && (w.risk < WAYOVER.risk || w.clear)) {
         const x = secondWave(g, me, w, rows, forceAt, sight, eyeAt(r.b));
         if (x) { w.second = x.wave; w.dry = x.dry; w.fair = !starves(x.dry); }
@@ -393,7 +417,7 @@ function read(g: Game, me: string, told: Told[]): WayOver[] {
       if (!next || s > next.s) next = { w, s };
       if (!best || s > best.s) best = { w, s };
     }
-    if (best?.w.planned && !best.w.fair && next?.w.fair && next.w.chance !== null) best.w.better = next.w;
+    if (best?.w.planned && (!best.w.fair || best.w.past) && next?.w.fair && next.w.chance !== null) best.w.better = next.w;
     if (best) out.push(best.w);
   }
   // (One harbour gathers one force. Where the ways to two enemies start from the same quay they are the same corps on the
@@ -495,7 +519,7 @@ function weigh(g: Game, me: string, foe: string, kind: 'home' | 'step', q: Regio
   return {
     foe, kind, quay: q.id, beach: b.id, path: look.path, hops, barred: waits ? 'sky' : look.barred, bar: waits ? skyBar(g, b) : look.bar, waits, sky: null, risk, seen, foes: held.length,
     weight: held.reduce((n, u) => n + strength(u), 0), chance, after, hold, dry, force,
-    months: Math.max(0, ...force.map((w) => w.months)), lift, planned: false, second: null, ashore: 0, better: null,
+    months: Math.max(0, ...force.map((w) => w.months)), lift, planned: false, second: null, ashore: 0, better: null, past: false,
     clear, fair: (risk < WAYOVER.risk || clear) && there.length > 0 && (chance === null || chance >= WAYOVER.win) && after !== 'lost' && !starves(dry),
   };
 }

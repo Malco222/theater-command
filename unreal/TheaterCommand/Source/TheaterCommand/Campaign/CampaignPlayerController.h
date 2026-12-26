@@ -1100,6 +1100,8 @@ public:
 
 	/** The standing order for the army in hand on the day the enemy comes: "stand", "dig" or "back". */
 	void SetStance(const FString& Posture);
+	/** True where every corps of the army in hand has been told to stay behind (NONE on its card): an order for it is not given, and a note says why. */
+	bool NobodyGoes();
 
 	/** Switches between marching and going by rail for the army in hand. */
 	void ToggleRail();

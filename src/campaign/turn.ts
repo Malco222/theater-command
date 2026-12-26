@@ -62,6 +62,7 @@ import { parleyOpening, parleyTaken } from './parley';
 import { phaseFor, runAI } from './ai';
 import { RELATIONS, closeDiplomacy, court, majorsOf, monthlyDiplomacy, sideName, soreAtShut, soreForget, soreList, warForecast, wouldResent, type WarForecast } from './diplomacy';
 import { yieldMonth } from './yield';
+import { layDownMonth } from './laydown';
 import { acrossTheWater, farOn, standWithAllies } from './world';
 import { founders, invite, invites, pathOptions, takePath, whyNotInvite, type Invite, type PathId, type PathOption } from './league';
 import { note, warDeed } from './goodname';
@@ -263,6 +264,8 @@ export function beginHuman(g: Game): void {
   shadowsFollow(g, current(g));
   // (The far side: the rear garrison of a port he took last month comes to a player as to a computer's staff, staff.ts rearMonth.)
   rearMonth(g, current(g));
+  // (A player who has said that his lost war is over, laydown.ts: his country falls as this month opens.)
+  layDownMonth(g, current(g));
   // (The yield form: the player's country is told the month the cause is met, and yields at the next opening.)
   yieldMonth(g, current(g));
   // The month's reports come in: what the player's agents have in view is identified afresh.
@@ -3077,7 +3080,7 @@ export function rivalStaff(g: Game, nat: string): StaffView | null {
   const C = RIVALS.characters[character];
   const source = plansKnown(g, nat);
   const me = g.human;
-  const name = (id: string): string => g.nations[id]?.name ?? id;
+  const name = (id: string): string => (g.nations[id] ? theName(g.nations[id]) : id);
   const efforts: EffortView[] = !source ? [] : effortsOf(g, nat).map((e) => ({
     name: e.name, target: e.target, targetName: g.regions[e.target].name, first: e.first, firstName: g.regions[e.first].name,
     enemy: e.enemy, from: e.from, to: e.to, won: e.won, atYou: me !== null && (e.enemy === me || allied(g, me, e.enemy)),

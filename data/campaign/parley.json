@@ -56,6 +56,7 @@
     "fallStands": "{Name} has no will to fight left.{why} But a country whose capital is neither taken nor under siege gives up only once an enemy holds {stand}% of its homeland.",
     "fallNear": "{Name} gives up without a treaty once its will to fight is spent: about {pct}% is left.{why} {weighs}",
     "fallWeighs": "Its capital counts most, then its homeland, then its army's losses.",
+    "fallGoal": "It gives up once its will to fight is spent: about {pct}% is left. {weighs}",
     "fallCapYours": "Its capital is yours.",
     "fallCapTaken": "Its capital is in {holder}'s hands.",
     "fallCapSiege": "Its capital is under siege.",

@@ -80,6 +80,7 @@ export const QUIET_ROWS: QuietRowClass[] = [
   { id: 'peace', k: '^page:peace$', t: '', key: 'peace', by: 'title', why: '{t}.' },
   // (The campaign playtest of 24 December 2026, second look, finds 5 and 6.) The war is decided and he has not chosen how
   // it ends, and land his cabinet asks whether to take: a run stops the month the row comes, and never for the row alone.
+  { id: 'lost-war', k: '^page:lastact$', t: '^(YOUR COUNTRY IS IN ENEMY HANDS|YOU LAY DOWN YOUR ARMS)', key: 'offer', by: 'there', why: 'Your country is in enemy hands, and whether to fight on is yours to choose.' },
   { id: 'last-act', k: '^page:lastact$', t: '', key: 'offer', by: 'there', why: 'The war between the alliances is decided, and how it ends is yours to choose.' },
   { id: 'annex', k: '^page:annex$', t: '', key: 'offer', by: 'count', why: '{tip}.' },
   // (The same playtest's third round, find 4.) Bids for his goods: while nothing is sold they stop a run again
@@ -206,6 +207,10 @@ export const QUIET_ROWS: QuietRowClass[] = [
   // (Release 2, aims.ts: the row of his next aim stands for months. A run stops when the aim is won, left or newly
   // set, and the doorway says that from the news's own lines; the row itself never stops one.)
   { id: 'aim', k: '^page:goals$', t: '^(NEXT AIM: |YOUR NEXT AIM$)', key: null, by: 'there', why: '' },
+  // (The clock of a campaign, whose title counts its months: a run stops as it comes and in its last three months, not in
+  // each month between. The late wars of 26 December 2026: it was "New on your list" every month.)
+  { id: 'clock-last', k: '^page:goals$', t: ' CAMPAIGN: [123] MONTHS? LEFT$', key: 'goal', by: 'title', why: '{t}.' },
+  { id: 'clock', k: '^page:goals$', t: ' CAMPAIGN: \\d+ MONTHS LEFT$', key: 'goal', by: 'there', why: '{t}.' },
   // (An army still to go ashore opens MOVE THE ARMY where his staff sees a crossing for it: every title of these says goal or objective.)
   { id: 'step', k: '^page:(goals|moves)$', t: '(OBJECTIVE|YOUR GOAL)', key: 'goal', by: 'title', why: '{t}.' },
   // (Anything else, and any row a later build adds: told once, the month it comes.)

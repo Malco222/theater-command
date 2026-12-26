@@ -25,7 +25,7 @@ const at = (turn: number, change: (g: Game) => void = () => {}): { t: string; ti
   return (TC.view().todo as { t: string; tip: string }[]).find((r) => /CAMPAIGN: \d+ MONTHS? LEFT/.test(r.t));
 };
 
-describe('the list says when a campaign that waits for a war is nearly over', () => {
+describe('the list says when a campaign is nearly over', () => {
   beforeAll(() => { NIGHT.clock = true; });
 
   it('Japan reads it in the last twelve months, with who holds what and how its landing forces stand', () => {
@@ -45,5 +45,22 @@ describe('the list says when a campaign that waits for a war is nearly over', ()
     NIGHT.clock = false;
     try { expect(at(24)).toBeUndefined(); } finally { NIGHT.clock = true; }
     expect(at(24)).toBeDefined();
+  }, 120000);
+
+  // (The late wars of 26 December 2026: Germany, with Moscow taken, lost its long campaign as December 1945 was played out,
+  // and nothing on the list had said that its time was running out.)
+  it('with the war in hand it counts the last six months of a campaign that is half won, amber for the last three', () => {
+    const war = (mine: string[]) => (g: Game): void => { declareWar(g, 'JAP', 'UK'); declareWar(g, 'JAP', 'USA'); for (const n of ['Singapore', 'Manila', 'Batavia', 'Palembang']) g.byName[n].ctrl = mine.includes(n) ? 'JAP' : 'UK'; };
+    const three = war(['Manila', 'Batavia', 'Palembang']);
+    expect(at(27, three)).toBeUndefined();
+    const six = at(28, three) as { t: string; tip: string; tone?: number };
+    expect(six.t).toBe('SHORT CAMPAIGN: 6 MONTHS LEFT');
+    expect(six.tip).toBe('The short campaign, Oil for the fleet, is decided when May 1942 has been played: six months, this one counted. Still open: Singapore in your hands. Click to open GOALS.');
+    expect(six.tone ?? 0).toBe(0);
+    expect(at(31, three)).toMatchObject({ t: 'SHORT CAMPAIGN: 3 MONTHS LEFT', tone: 1 });
+    expect(at(33, three)!.tip).toContain('May 1942 has been played: this is its last month.');
+    // Not for one that is hardly begun, nor for one that only waits for its day.
+    expect(at(31, war(['Manila']))).toBeUndefined();
+    expect(at(31, war(['Singapore', 'Manila', 'Batavia', 'Palembang']))).toBeUndefined();
   }, 120000);
 });

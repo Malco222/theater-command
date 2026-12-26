@@ -111,7 +111,7 @@ import { flagNames, looking, whatIf } from '../../../src/campaign/look';
 import { FULL_RESERVE, MANPOWER, men1000, menLeft, menScale, menWords } from '../../../src/campaign/manpower';
 import { foldCardLines, foldCardWords } from '../../../src/campaign/fold';
 import { NO_RIFLES, arsenalTop, noRifles, riflesStand } from '../../../src/campaign/rifles';
-import { fieldDivisions, GOALS, GOAL_KEYS, GOAL_NAME, adoptGoals, goalBarred, goalChecks, goalEnds, goalEndsIn, goalOf, goalState, goalWhen, judgeGoals, openGoals, type Goal, type GoalCheck, type GoalKey, type GoalState } from '../../../src/campaign/goals';
+import { fieldDivisions, GOALS, GOAL_KEYS, GOAL_NAME, adoptGoals, goalBarred, goalChecks, goalEndsIn, goalOf, goalState, goalWhen, judgeGoals, openGoals, type Goal, type GoalCheck, type GoalKey, type GoalState } from '../../../src/campaign/goals';
 import { annexAsksOn, annexQuestions, setAnnexAsks, type AnnexQuestion } from '../../../src/campaign/annexasks';
 import { answerAnnex } from '../../../src/campaign/diplomacy';
 import { AIM_NEWS, aimOnlyLeft, aimView, judgeAims, layAim, nextAimOn, setNextAim, type AimEnd } from '../../../src/campaign/aims';
@@ -139,7 +139,8 @@ import { setStaffChecks, staffChecksOn } from '../../../src/campaign/staffchecks
 import { retoolsHelp, setStaffRetools, staffRetoolsOn } from '../../../src/campaign/staffretools';
 import { setStaffFog, staffFogOn } from '../../../src/campaign/staffknows';
 import { openingsOn, setOpenings } from '../../../src/campaign/opening';
-import { closeSaid, endNow, endRow, fallLine, goesOn, ownCard, ownWords, riseCards, rollRead, rollTold, warCounted, worldCard, worldLine } from './war-ends';
+import { closeSaid, endNow, endRow, fallCounted, fallFacts, fallLine, goesOn, lostPage, ownCard, ownWords, riseCards, rollRead, rollTold, warCounted, worldCard, worldLine } from './war-ends';
+import { foughtOn, lostWar, orderLayDown } from '../../../src/campaign/laydown';
 import { capturedHelp, capturedOn, ordersView, ordersWonLine, setCaptured } from '../../../src/campaign/captured';
 import { foreseenHelp, foreseenLine, foreseenOn, setForeseen } from '../../../src/campaign/foreseen';
 import { coastHeldHelp, coastHeldOn, setCoastHeld } from '../../../src/campaign/coastheld';
@@ -205,7 +206,7 @@ import type { AtomPace } from '../../../src/campaign/types';
 import { anchorLine, carrierStrikeOn, setCarrierStrike, strikeHarbours, whyNotCarrierStrike } from '../../../src/campaign/harbourstrike';
 import { rousedSet, rousedView, rousedWarLine, setRoused } from '../../../src/campaign/roused';
 import { afterPaying, type AfterPaying } from '../../../src/campaign/drypeace';
-import { PARLEY, afterOn, afterSet, anyWarSet, parleyAccept, parleyAll, parleyAsk, parleyAskAll, parleyBroke, parleyDue, parleyEnds, parleyHas, parleyNeed, parleyOffered, parleyPay, parleyPrices, type ParleyCard, type ParleyNames, parleySet, parleyView, parleyWarLine, setAfterWar, setAnyWar, setParley, truceBars, truceEnding, wayOut, wordHolds, type TruceEnding } from '../../../src/campaign/parley';
+import { PARLEY, afterOn, afterSet, anyWarSet, fallGoal, parleyAccept, parleyAll, parleyAsk, parleyAskAll, parleyBroke, parleyDue, parleyEnds, parleyHas, parleyNeed, parleyOffered, parleyPay, parleyPrices, type ParleyCard, type ParleyNames, parleySet, parleyView, parleyWarLine, setAfterWar, setAnyWar, setParley, truceBars, truceEnding, wayOut, wordHolds, type TruceEnding } from '../../../src/campaign/parley';
 import { TAKEN, setTaken, takenCard, takenRow, takenSet } from '../../../src/campaign/takenheld';
 import { PACIFIC as PACIFIC_RULES, setShoreFree, shoreFreeSet } from '../../../src/campaign/pacific';
 import { BERTHS, berthsSet, setBerths } from '../../../src/campaign/berths';
@@ -248,7 +249,7 @@ import { aboutMonths, advanceMarches, enemyReach, farGround, farRoad, forgetMarc
 import { seaMarches } from '../../../src/campaign/seamarch';
 import { buildDoorOn, orderDoor, townsDoor } from '../../../src/campaign/doorwords';
 import { homeFreed, homeLost, markFor as markOfRules, monthCard as cardOfRules, monthMark, monthOrders, toSentence, type CardFigure as RuleFigure, type CardTone, type MonthCard as RuleCard, type MonthMark } from '../../../src/campaign/monthcard';
-import { foldFloods } from '../../../src/campaign/newsfold';
+import { foldFloods, NEW_BASES } from '../../../src/campaign/newsfold';
 import { laidUp, layUp } from '../../../src/campaign/laidup';
 import { screenBound, screenBoundLine, screenComing, screenNeed } from '../../../src/campaign/screenorder';
 import { orderScreen, screensFor, whyNotSendScreen } from '../../../src/campaign/turn';
@@ -268,7 +269,7 @@ import { bombedRow } from './bombed-row';
 import { fedHalf, fedPlan, savedAlready } from './moves-fed';
 import { heldAct, heldHalf, heldMonth, heldTip } from './moves-held';
 import { looseWords, openRings, ringHalf, ringMonth, shutRing, storesWords, type OpenRing } from './moves-ring';
-import { eachOnce, nobodyFrees, onceInAMonth, watchersMonth } from './world-news';
+import { eachOnce, nobodyFrees, onceInAMonth, watchersMonth, watchersNews } from './world-news';
 import { landingRow, wayAct, wayHalf, wayMoney, wayOffer } from './moves-way';
 import { planReserves, reservesOf, sendNewCorps } from '../../../src/campaign/reserves';
 import { coastPage } from './coast-page';
@@ -2745,7 +2746,7 @@ function stepOne(s: Game, steps: unknown[] | null): void {
     const air0 = lastAirReport(s), sea0 = lastSeaReport(s), shore0 = lastShoreReport(s);
     const foes0 = new Set(steps && s.human && s.nations[s.human] ? s.nations[s.human].atWar : []); // (release 2, the enemy's month near you)
     const nat = stepAI(s);
-    if (s.human && s.turn !== month) judgeGoals(s, s.human);
+    if (s.human && s.turn !== month) judgeGoals(s, s.human, true);
     if (!steps) return;
     // The raids it flew, or that were flown as its month closed: shown over the map with the rest of what it did.
     const air = raidsSince(s, air0, [month, s.turn]);
@@ -6134,8 +6135,13 @@ function endMonth() {
   // The few lines worth telling first: declarations of war, countries falling, events, honours won and letters home.
   const weight: Record<string, number> = { fall: 0, war: 1, goal: 2, honour: 3, event: 4, letter: 5 };
   // (news with a title of its own is told first beside the declarations of war: Britain stands by Canada, or stays out)
-  const rank = (h: { kind: string; head: string }): number => (h.head ? 1.5 : weight[h.kind]);
-  const first = headlines.filter((h) => h.kind in weight || !!h.head).sort((a, b) => rank(a) - rank(b));
+  // (What another country's aircraft do for want of a base stays in the news itself, and his own come last here. A player
+  // whose country has fallen reads five of these lines and no card: watchersNews puts them in his order.)
+  const rebased = (h: { text: string }): boolean => NEW_BASES.test(h.text);
+  const rank = (h: { kind: string; head: string; text: string }): number => (h.head ? 1.5 : rebased(h) ? 6 : weight[h.kind]);
+  const telling = headlines.filter((h) => !rebased(h) || (!!s.human && h.nat === s.human));
+  const firsts = telling.filter((h) => h.kind in weight || !!h.head).sort((a, b) => rank(a) - rank(b));
+  const first = me0 && !fallen ? firsts : watchersNews(s, firsts);
   // A month with none of these is told by its lesser lines, his own and his allies': what another country's staff did at its
   // desks is not his to read. (The Pacific playtest of 24 December 2026: "The Mobile Fleet moves its base to Attu to cover
   // the landing at Anchorage" stood in the month's report, months before the landing.)
@@ -6143,7 +6149,7 @@ function endMonth() {
   // (world-news.ts: the month of a player whose country has fallen opens with who took ground, and what is left to hope for)
   let watched: string[] = [];
   try { const lost = me0 ? null : playerLost(s); if (lost) watched = watchersMonth(s, held00, lost, first.length > 0); } catch { /* the strip tells the month without them */ }
-  const events = [...watched.map((text) => ({ kind: 'event', text })), ...(first.length || watched.length ? first : headlines.filter(his)).map((h) => ({ kind: h.kind, text: h.text }))].slice(0, 12);
+  const events = [...watched.map((text) => ({ kind: 'event', text })), ...(first.length || watched.length ? first : telling.filter(his)).map((h) => ({ kind: h.kind, text: h.text }))].slice(0, 12);
   // The great moments of the month, each told on a screen of its own: a nation eliminated, a nation liberated.
   const said = (nat: string): string => [...headlines].reverse().find((h) => h.nat === nat && (h.kind === 'fall' || h.kind === 'event' || h.kind === 'war'))?.text ?? '';
   const announce: { nat: string; title: string; text: string; good: boolean; kicker?: string; more?: string; facts?: { label: string; value: string }[]; region?: number; ending?: boolean; /** (wish.ts) The studio picture that stands on the card in the flag's place, by the BUILD screen's id, and whether it is one of the country's own formations. */ unit?: string; own?: boolean }[] = [];
@@ -6256,7 +6262,8 @@ function endMonth() {
         text: now === 'won' ? `${goal.text} It is done.${gone.length ? ` ${goneSince(gone)}` : ''} The ${GOAL_NAME[key]} is won.` : `${goal.text} It was not to be: the ${GOAL_NAME[key]} is lost.`,
         more: now === 'won' ? (longOpen ? 'The war goes on, and the long campaign is still to win. You can play on as long as you like.' : 'You can play on as long as you like.') : 'The war goes on, and you can play on as long as you like.',
         kicker: `The ${GOAL_NAME[key]} \u00B7 ${turnToDate(month0).label}`,
-        facts: goalChecks(s, me0, goal).slice(0, 3).map((c) => ({ label: c.label, value: c.done ? 'done' : now === 'won' ? 'done, lost since' : 'not done' })),
+        // (What was missing first: a campaign with four things to do was lost over "done, done, done".)
+        facts: goalChecks(s, me0, goal).sort((a, b) => (now === 'lost' ? Number(a.done) - Number(b.done) : 0)).slice(0, 3).map((c) => ({ label: c.label, value: c.done ? 'done' : now === 'won' ? 'done, lost since' : 'not done' })),
         region: capitalOfNat(me0), good: now === 'won', ending: true,
       });
     });
@@ -6307,7 +6314,7 @@ function endMonth() {
       announce.unshift({
         nat: fallen, title: (fell?.title ?? theWords(`${upFirst(name)} has fallen`)).toUpperCase(),
         text: [fell?.text ?? said(fallen) ?? '', campaignsEnded(s, fallen)].filter((x) => x).join(' '),
-        more: nobodyFrees(s, fallen) || fell?.more || goesOn(s), kicker: fell?.kicker ?? 'Your country', facts: fell?.facts ?? [],
+        more: nobodyFrees(s, fallen) || fell?.more || goesOn(s), kicker: fell?.kicker ?? 'Your country', facts: fallFacts(s, fallen, fell?.facts ?? []),
         region: fell && fell.region >= 0 ? fell.region : capitalOfNat(fallen), good: false, ending: true,
       });
     }
@@ -6367,7 +6374,7 @@ function endMonth() {
       const goal = goalOf(s, me.id, key);
       if (!goal || goalState(s, key) !== 'open' || goalBarred(s, me.id, goal)) continue;
       const checks = goalChecks(s, me.id, goal);
-      lines.push(`The ${GOAL_NAME[key]}: ${checks.filter((c) => c.done).length} of ${checks.length} done, ${goalWhen(goal, (t: number) => turnToDate(t).label)}.`);
+      lines.push(`The ${GOAL_NAME[key]}: ${checks.filter((c) => c.done).length} of ${checks.length} done, ${goalDue(s, me.id, goal)}.`);
       break;
     }
     const months = s.turn - 1;
@@ -8702,7 +8709,7 @@ function pagesOf(s: Game): { id: string; label: string }[] {
   // (Release 2, atom.ts) The atomic project, where it is in this campaign.
   if (atomOn(s) && s.nations[s.human]?.alive) out.push({ id: 'atom', label: 'THE ATOMIC PROJECT' });
   const act = lastAct(s);
-  if (act && (act.decided || act.own || act.on)) out.push({ id: 'lastact', label: act.on ? 'THE WORLD STANDINGS' : 'THE LAST ACT' });
+  if (act && (act.decided || act.own || act.on || lostWar(s))) out.push({ id: 'lastact', label: act.on ? 'THE WORLD STANDINGS' : 'THE LAST ACT' });
   return out;
 }
 
@@ -10183,7 +10190,10 @@ const FOLD = 4;
 
 function lastActPage(s: Game): Page | null {
   const act = lastAct(s);
-  if (!act || !(act.decided || act.own || act.on)) return null;
+  // (war-ends.ts: a player whose war is lost past help has a last act of his own, and before any other until he says that he fights on.)
+  const over = !!act && !!(act.decided || act.own || act.on), lost = s.human && !act?.on && (!over || !foughtOn(s)) ? lostPage(s, domAsked === 3, humanUp(s)) : null;
+  if (lost) return lost;
+  if (!act || !over) return null;
   const board = standings(s);
   const up = humanUp(s);
   // (Find 12 of the same playtest: "97.59479270357015 divisions". Whole divisions, as every card counts them.)
@@ -11180,7 +11190,7 @@ function goalLine(s: Game, me: string, c: GoalCheck, goal?: Goal): string {
       return `No buyer today${sold ? `, and ${sold} month${sold === 1 ? '' : 's'} sold so far` : ''}. The bids come on its trade card, at your capital on the map: choose a buyer there. A contract running on the day counts, and so do ${year} months sold by then.`;
     }
     // (24 December 2026, from a war as America: what "beaten" asks was said nowhere, and a peace was signed that gave the objective up.)
-    case 'beaten': return c.done ? 'Beaten.' : c.who && s.nations[me]?.atWar.includes(c.who) ? 'Still in the war: it counts the day it capitulates, and a peace signed with it does not count.' : `You are at peace with ${who}: that war is yours to start, in DIPLOMACY.`;
+    case 'beaten': return c.done ? 'Beaten.' : c.who && s.nations[me]?.atWar.includes(c.who) ? `Still in the war: it counts the day it capitulates, and a peace signed with it does not count. ${fallGoal(s, me, c.who)}`.trim() : `You are at peace with ${who}: that war is yours to start, in DIPLOMACY.`;
     case 'ashore': return c.done ? 'Ashore.' : `Not yet. Your ships carry ${s.nations[me]?.sealift ?? 0} corps a month.`;
     default: return c.done ? 'Done.' : 'Not yet.';
   }
@@ -11240,7 +11250,7 @@ function clockRow(s: Game, me: Nation): TodoRow | null {
       if (r && s.nations[r.ctrl]?.alive && !atWar(s, me.id, r.ctrl) && !allied(s, me.id, r.ctrl)) by.set(r.ctrl, [...(by.get(r.ctrl) ?? []), r.name]);
     }
     const foes = [...by.keys()], may = new Set(declarable(s));
-    if (!foes.some((id) => may.has(id) && by.get(id)!.some((nm) => rivals(s, me.id, s.byName[nm], goal)))) return null;
+    if (!foes.some((id) => may.has(id) && by.get(id)!.some((nm) => rivals(s, me.id, s.byName[nm], goal)))) return lastMonths(s, me, key, goal, left);
     const old = (todoStood.clock ?? 0) > TODO_STALE && left > CLOCK_LAST, months = left === 1 ? '1 MONTH' : `${left} MONTHS`;
     const held = listOf(foes.map((id) => `${listOf(by.get(id)!)} (${theName(s, id)})`)), v = seatView(s), south = ROADS.seat.says;
     const army = !v ? '' : ` ${parleyWords(v.state === 'idle' ? south.clockIdle : v.state === 'gathering' ? south.clockGathering : south.clockGathered, { title: south.title })}`;
@@ -11251,6 +11261,26 @@ function clockRow(s: Game, me: Nation): TodoRow | null {
     };
   }
   return null;
+}
+
+/**
+ * The clock of a campaign whose war is in hand, in its last CLOCK_NEAR months. (The late wars of 26 December 2026: a Germany
+ * with Berlin, Warsaw, Paris and Moscow in its hands lost its long campaign as December 1945 was played out, 76 months in,
+ * and nothing had said that its time was running out.) It stands where at least as much is done as is still open; a
+ * campaign that only waits for its day, or that asks to hold out, has none. Amber for its last CLOCK_LAST months.
+ */
+const CLOCK_NEAR = 6;
+function lastMonths(s: Game, me: Nation, key: GoalKey, goal: Goal, left: number): TodoRow | null {
+  const checks = goalChecks(s, me.id, goal), open = checks.filter((c) => !c.done);
+  // (A campaign of half a year is not in its last months on its first day: it has run as long as it has left.)
+  if (left > CLOCK_NEAR || s.turn <= left || goal.outlast !== undefined || !open.length || open.length * 2 > checks.length) return null;
+  const said = open.slice(0, 3).map((c) => (c.kind === 'hold' || c.kind === 'own' ? `${c.label} in your hands` : c.label));
+  const foe = open.find((c) => c.kind === 'beaten' && c.who && me.atWar.includes(c.who));
+  return {
+    k: 'page:goals', t: `${key.toUpperCase()} CAMPAIGN: ${left === 1 ? '1 MONTH' : `${left} MONTHS`} LEFT`, cls: 'clock', ...(left <= CLOCK_LAST ? { tone: 1 } : { stays: true }),
+    tip: `The ${GOAL_NAME[key]}, ${goal.title}, is decided when ${turnToDate(s.turn + left - 1).label} has been played: ${left === 1 ? 'this is its last month' : `${inWords(left)} months, this one counted`}. Still open: ${listOf(said)}${open.length > 3 ? ` and ${inWords(open.length - 3)} more` : ''}.${foe ? ` ${fallGoal(s, me.id, foe.who!)}` : ''} Click to open GOALS.`,
+    said: `your ${GOAL_NAME[key]} has ${left === 1 ? 'one month' : `${left} months`} left (GOALS)`,
+  };
 }
 
 /**
@@ -11462,6 +11492,26 @@ function nextAimRule(s: Game, on: boolean): { ok: boolean; note: string } {
   };
 }
 
+/**
+ * How long a campaign gives in this war, in words. One whose clock is a war (the Soviet Union's short one: Goal.war) is
+ * decided later where that war came late, and after so many months of it where it has not come. (26 December 2026: the
+ * page, New Year's review and the staff's note on goals gave history's month, and the chief's list the true one.)
+ */
+const goalDue = (s: Game, me: string, goal: Goal): string =>
+  goalWhen(goal, (turn) => turnToDate(turn).label, goalEndsIn(s, me, goal), goal.war ? theName(s, goal.war.with) : '');
+
+/**
+ * Why a campaign is lost, for the page. (26 December 2026: a Germany that held Berlin, Warsaw and Paris in 1944 read three
+ * ticks under "Lost: its time ran out, or the country fell.", and which of the two it was the game knows.)
+ */
+function goalLostWhy(s: Game, me: string, goal: Goal, key: GoalKey, done: boolean): string {
+  const n = s.nations[me], end = goalEndsIn(s, me, goal);
+  if (key === 'bold' && n?.alive) return 'Not taken up: its time ran out.';
+  if (!n?.alive && !(goal.outlast === undefined && (n?.fellOn?.turn ?? s.turn) > end)) return 'Lost: the country fell first.';
+  if (goal.outlast !== undefined || !Number.isFinite(end) || s.turn <= end) return 'Lost: its time ran out.';
+  return `Lost: its time ran out ${goal.until !== undefined ? `when ${turnToDate(end + 1).label} opened` : `at the end of ${turnToDate(end).label}`}${done ? '. All of it is yours today, but too late' : ''}.`;
+}
+
 /** What winning means: the player's short campaign and his long one, each thing they ask for ticked or not, and how long is left. */
 function goalsPage(s: Game): Page | null {
   // (The playtest of 22 December 2026: after the fall the page answered nothing, so what had been won could not be read.)
@@ -11469,7 +11519,6 @@ function goalsPage(s: Game): Page | null {
   const me = s.human ?? playerLost(s) ?? fallenNation;
   if (!me || !s.nations[me]) return null;
   const gone = !s.human;
-  const date = (turn: number): string => turnToDate(turn).label;
   const sections: Page['sections'] = [];
   let open = 0, wonAny = 0;
   for (const key of GOAL_KEYS) {
@@ -11480,12 +11529,12 @@ function goalsPage(s: Game): Page | null {
     const checks = goalChecks(s, me, goal);
     const done = checks.filter((c) => c.done).length;
     // (This month is still his to play, so it counts, as it does for the next aim beside it.)
-    const left = goalEnds(goal) - s.turn + 1;
+    const left = goalEndsIn(s, me, goal) - s.turn + 1;
     if (state === 'open') open++;
     if (state === 'won') wonAny++;
-    const standing = state === 'won' ? 'Won.' : state === 'lost' ? (key === 'bold' && s.nations[me]?.alive ? 'Not taken up: its time ran out.' : 'Lost: its time ran out, or the country fell.')
+    const standing = state === 'won' ? 'Won.' : state === 'lost' ? goalLostWhy(s, me, goal, key, done === checks.length)
       : state === 'out' ? (barred && goal.trade?.length ? 'Not in play while trade contracts are switched off: the switch is Neutral war sales, in OPTIONS.' : 'Not in play in this campaign.')
-      : `${done} of ${checks.length} done, ${goalWhen(goal, date)}${goal.outlast === undefined && left > 0 ? ` (${left} month${left === 1 ? '' : 's'} left)` : ''}.`;
+      : `${done} of ${checks.length} done, ${goalDue(s, me, goal)}${goal.outlast === undefined && left > 0 && Number.isFinite(left) ? ` (${left} month${left === 1 ? '' : 's'} left)` : ''}.`;
     sections.push({
       heading: `THE ${GOAL_NAME[key].toUpperCase()}  \u00B7  ${goal.title.toUpperCase()}`,
       text: `${goal.text}${key === 'bold' && state === 'open' ? '\nAn offer, never a duty: nothing is lost by leaving it.' : ''}\n${standing}`,
@@ -11508,6 +11557,8 @@ function goalsPage(s: Game): Page | null {
   }
   // (Release 2, aims.ts) The fourth entry: his next aim, while he leads the country.
   if (!gone) { try { const aim = aimSection(s, me); if (aim) sections.push(aim); } catch { /* the page stands without it */ } }
+  // (The late wars' second night: beaten after five years, he had three lost campaigns to read and nothing of the war itself.)
+  else sections.unshift(fallCounted(s, me));
   if (!sections.length) return null;
   return {
     id: 'goals', title: 'GOALS', headline: wonAny ? `${wonAny} campaign${wonAny === 1 ? '' : 's'} won${open ? `, ${open} still to win` : ''}` : open ? `${open} campaign${open === 1 ? '' : 's'} to win` : 'Nothing left to win',
@@ -13643,11 +13694,16 @@ function cabinetPage(s: Game): Page | null {
     : secure ? `With no news the cabinet's trust drifts back toward ${Math.round(v.rest)}. Your office is secure: the cabinet cannot fall.`
       : falling ? `The cabinet's trust is at ${v.fallsAt} or under: if it stays there for ${months(v.crisisMonths)} running the cabinet falls (it has been there for ${months(v.low)}).`
         : `With no news the cabinet's trust drifts back toward ${Math.round(v.rest)}. At ${v.fallsAt} or under for ${months(v.crisisMonths)} running, the cabinet falls.`;
+  const office = `${v.form.name}${((v as { since?: number }).since ?? 0) > 1 ? `, in office since ${turnToDate((v as { since?: number }).since!).label}` : ''}. `;
+  const purse = `Political capital ${Math.floor(v.capital)} of ${v.capitalMost}, ${v.capitalMonth < 0 ? '\u2212' : '+'}${Math.abs(Math.round(v.capitalMonth * 10) / 10)} a month. `;
+  const pressing = `${falling ? `${standing} ` : ''}${(v as { doubts?: boolean }).doubts && !(secure && falling) ? `THE CABINET DOUBTS YOU. ${(v as { withheld?: string | null }).withheld ?? ''} ` : ''}`;
   return {
     id: 'cabinet', title: 'THE CABINET',
     // (the headline is one short line: the screen cuts a long one off. Trust is shown rounded down, as the cabinet reckons it.)
     headline: `Trust ${Math.floor(v.trust)} of 100  \u00B7  ${v.trustWord}`,
-    note: `${v.form.name}${((v as { since?: number }).since ?? 0) > 1 ? `, in office since ${turnToDate((v as { since?: number }).since!).label}` : ''}. Political capital ${Math.floor(v.capital)} of ${v.capitalMost}, ${v.capitalMonth < 0 ? '\u2212' : '+'}${Math.abs(Math.round(v.capitalMonth * 10) / 10)} a month. ${(v as { doubts?: boolean }).doubts && !(secure && falling) ? `THE CABINET DOUBTS YOU. ${(v as { withheld?: string | null }).withheld ?? ''} ` : ''}${cabinetTab === 'now' ? `${v.form.blurb} ` : ''}${standing} Directives carried out: ${v.done}. Missed or set aside: ${v.missed}.`,
+    // (What presses comes first: a short page shows the first words of this, and it put away that the cabinet is about to fall, and what
+    // its doubts cost him. The screens' check, 26 December 2026.)
+    note: `${pressing}${pressing ? `${purse}${office}` : `${office}${purse}`}${cabinetTab === 'now' ? `${v.form.blurb} ` : ''}${falling ? '' : `${standing} `}Directives carried out: ${v.done}. Missed or set aside: ${v.missed}.`,
     top: [
       ...tabs.map((t) => ({ label: t.label, act: `cabinet:tab:${t.id}`, ok: t.id !== cabinetTab, tip: t.id === cabinetTab ? 'This page is open.' : t.tip })),
       secure
@@ -13704,6 +13760,9 @@ function menPage(s: Game): Page | null {
     sections: [
       { heading: 'THE COUNT', text: [`At the start: ${count(start)}`, (x.came ?? 0) >= 1 ? `Come of age since: +${count(x.came ?? 0)}` : '', x.drawn >= 1 ? `Called up so far: \u2212${count(x.drawn)}` : '', `In reserve today: ${count(x.men)}`, m.full ? FULL_RESERVE : x.classMen >= 1 ? `Come of age each month: +${count(x.classMen)}` : 'None come of age.'].filter(Boolean).join('\n'), rows: [] },
       ...(rows.length ? [{ heading: 'YOUR SAY OVER THE CALL-UP', text: '', rows }] : []),
+      // (The late wars of 26 December 2026.) The list's row on the spent reserve opens this page and says that infantry can
+      // become tanks without new men; the corps that can stand here too, not only in the long page MOVE THE ARMY.
+      ...armourHalf(s, up, !!menGone(s, s.nations[s.human])),
     ],
   };
 }
@@ -16334,6 +16393,10 @@ function act(action: string, region = -1, fought?: FoughtAir) {
   else if (action === 'dom:no') { domAsked = 0; ok = true; }
   else if (action === 'dom:yes') { domAsked = 0; ok = orderDomination(s); note = ok ? 'The last act has begun. Every nation still standing is at war with every other.' : whyNotOrderDomination(s) ?? 'It cannot be chosen now.'; }
   else if (action === 'dom:peace') { domAsked = 0; ok = lastAct(s)?.own ? humanUp(s) && !s.flags['close:took'] && !!(s.flags['close:took'] = s.turn) : orderKeepPeace(s); note = ok ? [closeSaid(s, endNow(s)).did, warsGoOn(s)].filter(Boolean).join(' ') : ''; }
+  // (laydown.ts, war-ends.ts: a war lost past help is his to end, asked twice, and his word can be taken back until the month ends.)
+  else if (action === 'dom:lay') { domAsked = 3; ok = true; }
+  else if (action === 'dom:lay:yes') { domAsked = 0; ok = humanUp(s) && orderLayDown(s, true); note = ok ? 'Your country lays down its arms as this month ends.' : 'That cannot be done now.'; }
+  else if (action === 'dom:lay:no') { domAsked = 0; ok = humanUp(s) && orderLayDown(s, false); note = ok ? 'You fight on.' : ''; }
   const news = s.headlines.slice(h0).map((h) => h.text);
   return { ok, note: news.length ? news.join(' ') : note, fly, flies: fly ? [fly] : [], open: '', view: view() };
 }
@@ -17224,7 +17287,8 @@ try {
  */
 function lessonShown(s: Game, l: Lesson, open = false, of = LESSONS.length, names?: Record<string, string>) {
   const w = lessonWords(s, l, LESSON_GAME, '', open, names);
-  return { kind: 'lesson', id: l.id, n: l.n, of, head: w.head, text: w.text, deed: w.deed, does: l.does, due: l.due };
+  // (Its places as English says them, "the army in Bohemia", as on every page: towns.ts placesSaid.)
+  return { kind: 'lesson', id: l.id, n: l.n, of, head: w.head, text: placesSaid(s, w.text), deed: w.deed, does: l.does, due: l.due };
 }
 
 /** The name of a province in running text. */
@@ -17260,7 +17324,7 @@ function lessonGoal(s: Game): Record<string, string> | undefined {
   for (const key of ['short', 'long'] as const) {
     const goal = goalState(s, key) === 'open' ? goalOf(s, me, key) : undefined;
     if (!goal || goalBarred(s, me, goal)) continue;
-    const when = goalWhen(goal, (turn) => turnToDate(turn).label);
+    const when = goalDue(s, me, goal);
     return { goal: GOAL_NAME[key], when: goal.until === undefined && goal.outlast === undefined ? `must be won ${when}` : `is ${when}` };
   }
   return undefined;
@@ -17415,12 +17479,14 @@ function lessonGuide(moment: LessonMoment = {}) {
   const all = [...LESSONS, ...MORE];
   const waiting = all.filter((l) => !isDone(lessonBook, l.id) && (lessonBook.later.includes(l.id) || l.id === cur || lessonStood(l.id)));
   const done = all.filter((l) => isDone(lessonBook, l.id)).length;
-  const state = `${done ? `${WORD_COUNT[done]} done.` : 'None done yet.'}${waiting.length ? ` ${waiting.length === 1 ? 'One is' : `${WORD_COUNT[waiting.length]} are`} waiting for you.` : ''}`;
+  const state = `${done ? `${WORD_COUNT[done]} done.` : 'None done yet.'}${waiting.length ? ` ${waiting.length === 1 ? 'One is' : `${WORD_COUNT[waiting.length]} are`} waiting for you.` : ''}${done + waiting.length < all.length ? ' Press a line to read it.' : ''}`;
   let lit = false;
+  // (A line can be read in the Guide at any time: he may look up how to attack before a note has told him.)
+  const said = (l: Lesson): { text?: string } => (s ? { text: placesSaid(s, lessonWords(s, l, LESSON_GAME).text) } : {});
   const row = (l: Lesson) => {
-    if (isDone(lessonBook, l.id)) return { id: l.id, n: l.n, head: l.head, state: 'done', lit: false };
+    if (isDone(lessonBook, l.id)) return { id: l.id, n: l.n, head: l.head, state: 'done', lit: false, ...said(l) };
     if (waiting.includes(l)) { const glow = !lit; lit = true; return { id: l.id, n: l.n, head: l.head, state: 'now', lit: glow }; }
-    return { id: l.id, n: l.n, head: l.head, state: 'later', lit: false };
+    return { id: l.id, n: l.n, head: l.head, state: 'later', lit: false, ...said(l) };
   };
   const groups = [
     ...LESSON_GROUPS.map((gr, k) => ({ label: first ? gr.label : gr.plain, rows: LESSONS.slice(gr.from, LESSON_GROUPS[k + 1]?.from ?? LESSONS.length).map(row) })),

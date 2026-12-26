@@ -448,7 +448,7 @@ export function openingTold(g: Game, nat: string, o: Opening, at?: number): void
   const does = local ? `strikes at a weak point of ${whose} line${g.regions[at!] ? `, ${g.regions[at!].name}` : ''}` : `opens an offensive against ${yours ? 'you' : nameOf(g, o.enemy)}`;
   if (o.why === 'help' && o.friend) {
     const him = o.friend === me ? 'you' : nameOf(g, o.friend);
-    headline(g, foe ? 'event' : 'info', `${Name(g, nat)} ${does} to take the weight off ${him}${local ? '.' : `: its staff attacks on shorter odds than it would for itself.`}`, nat, at,
+    headline(g, foe ? 'event' : 'info', `${Name(g, nat)} ${does}${local && g.regions[at!] ? ',' : ''} to take the weight off ${him}${local ? '.' : `: its staff attacks on shorter odds than it would for itself.`}`, nat, at,
       o.friend === me ? { head: `${Name(g, nat)} attacks to take the weight off you` } : yours ? { head: `${Name(g, nat)} attacks you to take the weight off ${him}` } : undefined);
     return;
   }

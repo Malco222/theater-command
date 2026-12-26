@@ -39,7 +39,7 @@ import { CAPITAL_BESIEGED, fallWarning, withinReach } from './danger';
 import { NO_LAST_MONTH, ROME_HOLDS, majorsOf, stakeDue, stakeWarning } from './diplomacy';
 import { ARSENAL, workLevel, yardLevel } from './arsenal';
 import { BUDGET, PRODUCTION, ledger } from './economy';
-import { EVACUATED, DEFENCE, allied, atWar, isPluralPlace, men, monthsUnfed, placeName, theName } from './game';
+import { EVACUATED, DEFENCE, allied, atWar, collapseScore, isPluralPlace, men, monthsUnfed, placeName, theName } from './game';
 import { AIRWAR, loweredOf, loweredShort, loweredSum } from './air';
 import { CLASSES, NAVY, shipCount, shipList } from './navy';
 import { cityOrders, worksWord } from './orders';
@@ -553,6 +553,31 @@ const GROUND_FIGHTING = 0, GROUND_PROVINCES = 1, GROUND_NEWS = 2;
 const OUTCOME_MEN = { province: 0.5 * CORPS_MEN, city: 0.5 * CORPS_MEN, capital: 1.5 * CORPS_MEN, harbour: 0.5 * CORPS_MEN, ashore: CORPS_MEN };
 /** From this many provinces gone one way on one front in a month (net of what went back), the front's own story leads the ground. */
 const FRONT_PROVINCES = 4;
+/**
+ * Ground that changed hands is one front's while this many marches or fewer lie between one province and the next.
+ * (The late wars' second night, 26 December 2026: land joins Rotterdam to Emilia and Gascony to Ethiopia, so "The front
+ * moves forward from Rotterdam to Emilia" led a month of Holland and Italy. In the saved wars measured the provinces of
+ * one front lie one to four marches from the next, and those of two fronts six and more.)
+ */
+const FRONT_MARCHES = 4;
+/** The ground of `group` (provinces of one stretch of land, `reach`) by the fronts it lies on, each with the provinces FRONT_MARCHES or fewer from it. */
+function stretches(g: Game, group: number[], reach: Set<number>): { group: number[]; reach: Set<number> }[] {
+  const out: { group: number[]; reach: Set<number> }[] = [], left = new Set(group);
+  for (const start of group) {
+    if (!left.delete(start)) continue;
+    const mine = [start], near = new Set<number>([start]);
+    for (let k = 0; k < mine.length; k++) {
+      const seen = new Set<number>([mine[k]]);
+      for (let edge = [mine[k]], step = 0; step < FRONT_MARCHES && edge.length; step++) {
+        const next: number[] = [];
+        for (const i of edge) for (const b of g.regions[i].nb) if (reach.has(b) && !seen.has(b)) { seen.add(b); near.add(b); next.push(b); if (left.delete(b)) mine.push(b); }
+        edge = next;
+      }
+    }
+    out.push({ group: group.filter((i) => mine.includes(i)), reach: near });
+  }
+  return out;
+}
 /** The ground's own first part: a whole front's story stands before the single fights it is made of. */
 const GROUND_FRONT = -1;
 /** The day his own country is free stands after a front's story and before the single fights, where it does not lead. */
@@ -840,7 +865,13 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
   const prizeWords = (reg: Game['regions'][number] | undefined, gone: boolean): string => {
     const prize = reg ? prizeOf(g, reg.id, me) : null;
     if (!prize) return '';
-    if (prize.capitalOf && prize.capitalOf !== me) return gone ? '' : `The seat of ${theName(g.nations[prize.capitalOf])}'s government is in your hands.`;
+    if (prize.capitalOf && prize.capitalOf !== me) {
+      // (Moscow fell to Germany in January 1945, the late wars of 26 December 2026: the card said whose seat it was, and
+      // not that the war went on, or how much was left to do.)
+      const N = g.nations[prize.capitalOf], left = 1 - collapseScore(g, N.id) / N.resilience;
+      const on = N.alive && atWar(g, me, N.id) && left > 0 ? ` It fights on, with about ${Math.max(1, Math.round(left * 100))}% of its will to fight left.` : '';
+      return gone ? '' : `The seat of ${theName(N)}'s government is in your hands.${on}`;
+    }
     if (prize.factories > 0) {
       // (The campaign playtest of 24 December 2026, second look: "Its 1 factory is lost to you". One is not counted.)
       const its = prize.factories === 1 ? 'Its factory' : `Its ${plural(prize.factories, 'factory', 'factories')}`;
@@ -1123,14 +1154,20 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
   for (const nat of [...new Set([...Object.keys(tookFrom), ...Object.keys(goneTo)])]) {
     const other = g.nations[nat], won = tookFrom[nat] ?? [], gone = goneTo[nat] ?? [], both = [...won, ...gone];
     if (!other || both.length < FRONT_PROVINCES) continue;
-    const seen = new Set<number>();
+    // (A country beaten in the month gives up its ground everywhere at once: that is one story, and no front moved.)
+    const over = !other.alive && (other.fellOn?.turn ?? -1) >= mark.turn && won.length - gone.length >= FRONT_PROVINCES;
+    const seen = new Set<number>(), parts: { group: number[]; reach: Set<number> }[] = [];
     for (const start of both) {
       if (seen.has(start)) continue;
       const reach = new Set<number>([start]), walk = [start];
       for (let k = 0; k < walk.length; k++) for (const b of g.regions[walk[k]]?.nb ?? []) { const c = g.regions[b]?.ctrl; if (!reach.has(b) && (c === nat || side(c))) { reach.add(b); walk.push(b); } }
       const group = both.filter((i) => reach.has(i));
       for (const i of group) seen.add(i);
-      const up = won.filter((i) => reach.has(i)), down = gone.filter((i) => reach.has(i));
+      parts.push(...(over ? [{ group, reach }] : stretches(g, group, reach)));
+    }
+    if (over) parts.splice(0, parts.length, { group: both, reach: new Set(parts.flatMap((p) => [...p.reach])) });
+    for (const { group, reach } of parts) {
+      const up = won.filter((i) => group.includes(i)), down = gone.filter((i) => group.includes(i));
       fronts.push({ nat, reach, won: up.length, lost: down.length });
       if (Math.abs(up.length - down.length) < FRONT_PROVINCES) continue;
       const gain = up.length > down.length, ids = gain ? up : down, back = gain ? down : up, R = g.regions;
@@ -1155,7 +1192,9 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
       row.ours = me; row.theirs = nat;
       row.join = { word: 'against', name: theName(other) };
       row.kind = 'THE FRONT';
-      row.head = `The front ${gain ? 'moves forward' : 'gives way'} from ${nameOf(a)} to ${nameOf(b)}: ${count(n).toLowerCase()} provinces ${gain ? 'taken' : 'lost'}${among.length ? `, ${listOf(among)} among them` : ''}`;
+      // (Britain's card of August 1944, Japan beaten: "The front moves forward from Kushiro to Kagoshima: 19 provinces taken".)
+      const most = over ? byRank(ids.filter((i) => big(i) > 0)).slice(0, 2).map(nameOf) : among;
+      row.head = `${over ? `${cap(theName(other))} ${other.fellOn?.how === 'annexed' ? 'is no more' : 'lays down its arms'}: ${count(n).toLowerCase()} provinces pass to you` : `The front ${gain ? 'moves forward' : 'gives way'} from ${nameOf(a)} to ${nameOf(b)}: ${count(n).toLowerCase()} provinces ${gain ? 'taken' : 'lost'}`}${most.length ? `, ${listOf(most)} among them` : ''}`;
       row.line = `${count(n)} provinces ${gain ? 'taken' : 'lost'}${walked === n ? ' without a battle' : walked ? `, ${count(walked).toLowerCase()} of them without a battle` : ''}${back.length ? `; ${count(back.length).toLowerCase()} ${gain ? 'lost' : 'taken'}` : ''}.`;
       row.follows = `${gain ? 'Taken' : 'Lost'}: ${some(ids)}.${back.length ? ` ${gain ? 'Lost' : 'Taken'} on the same front: ${some(back)}.` : ''}`;
       row.figures = [{ n: String(n), label: 'provinces' }];
@@ -1432,7 +1471,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
         : r.mission === 'airfield' ? ['airfield', placeName(r.place, true), `${what} hit the airfield there.`, 'The raid on the airfield was beaten off.']
         : r.mission === 'harbour' ? ['harbour', named ? cap(harbourOf(placeName(r.place))) : /\bHarbou?r$/.test(r.place) ? r.place : `${r.place} harbour`, `${what} struck the ships in harbour.`, 'The raid on the harbour was beaten off.']
         : r.mission === 'fleet' ? ['fleet', cap(the(r.ships?.[0]?.fleet ?? r.place)), `${what} struck the fleet at sea.`, 'The strike on the fleet was beaten off.']
-        : r.mission === 'strike' ? ['fleet', cap(r.place.replace(/^the /, 'The ')), `${what} struck the shipping there.`, 'The strike on the shipping was beaten off.']
+        : r.mission === 'strike' ? ['fleet', cap(r.place.replace(/^the /i, '')), `${what} struck the shipping there.`, 'The strike on the shipping was beaten off.']
         : r.mission === 'ground' ? ['troops', named ? placeName(r.place, true) : r.place, `${what} struck the troops there.`, 'The raid on the troops was beaten off.']
         : r.mission === 'town' ? ['town', theAt(town), `${what} broke down its defences.`, 'The raid on its defences was beaten off.']
         : ['factories', named ? placeName(r.place, true) : r.place, `${what} hit its factories${r.mission === 'night' ? ' by night' : ''}.`, 'The bombers were beaten off.'];
@@ -2157,6 +2196,10 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     } else {
       const shot = x.row.report, r = shot?.type === 'shore' ? shores.find((y) => y.id === shot.id) : undefined;
       if (r) ago = g.shoreReports.filter((y) => y.region === r.region && mine(y.nat) === mine(r.nat)).map((y) => r.turn - y.turn);
+      // (A ring that is broken month after month: "The siege of Saratov is raised" headed five cards of seven in a German war
+      // of the late wars, 26 December 2026.)
+      const ring = shot?.type === 'land' ? lands.find((y) => y.id === shot.id) : undefined;
+      if (ring?.relief && ring.taken) ago = g.reports.filter((y) => y.region === ring.region && y.relief && y.taken && side(y.attNat) === side(ring.attNat)).map((y) => ring.turn - y.turn);
     }
     return [...new Set(ago.filter((n) => n > 0))].sort((a, b) => a - b);
   };
@@ -2171,7 +2214,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
   const best = topG && topS ? (!old(topS) && ((topS.great && light(topG)) || order(topS) > order(topG)) ? topS : topG) : topG ?? topS;
   card.lead = best?.row ?? null;
   // (Where such a day leads all the same, its head says that it is not the first: "Riviera is shelled from the sea, the third month running".)
-  const ago = best && / (?:shelled from the sea|bombed|struck from the air)$/.test(best.row.head) ? before(best) : [];
+  const ago = best && / (?:shelled from the sea|bombed|struck from the air|raised)$/.test(best.row.head) ? before(best) : [];
   if (best && ago[0] <= 3) {
     const gap = ago.findIndex((n, i) => n !== i + 1), running = 1 + (gap < 0 ? ago.length : gap);
     // (A head keeps to one line of 64 letters: a long name says "again" for either.)
@@ -2218,6 +2261,8 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     const lostHere = { n: num(ours), label: att ? (plane === 'bomber' ? `bomber${ours === 1 ? '' : 's'} lost` : 'aircraft lost') : ours === 1 ? 'fighter lost' : 'fighters lost' };
     row.figures = att ? (ours ? [lostHere] : theirs ? [shot] : []) : theirs ? [shot] : ours ? [lostHere] : [];
     row.facts = [{ n: num(sum((f) => f.flown)), label: att ? 'aircraft flew' : 'aircraft came' }, { n: num(ours), label: 'lost' }, { n: num(theirs), label: 'of theirs shot down' }];
+    // (Raids on two countries carry neither's flag: "Lyon, Krakow and Warsaw" stood under "against France" alone.)
+    if (bombed.some((x) => x.row.theirs !== row.theirs)) { row.theirs = null; delete row.join; }
     for (const x of bombed) if (x !== keep) ranked.splice(ranked.indexOf(x), 1);
   }
   card.bands = banded.slice(0, 2).map((b) => b.band);

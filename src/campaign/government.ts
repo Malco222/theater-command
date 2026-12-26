@@ -1327,6 +1327,13 @@ function lostWords(g: Game, b: LostBattle): string {
 }
 
 /**
+ * True once an attack thrown back is made good: the place is his side's now. (The playtest of late wars, 26 December
+ * 2026: with Berlin taken, no enemy left and its trust at 96 of 100, the Soviet cabinet wanted a colonel general's head
+ * for having been thrown back from Berlin in January.)
+ */
+const madeGood = (g: Game, nat: string, b: LostBattle): boolean => { const r = g.regions[b.reg]; return b.att && !!r && allied(g, nat, r.ctrl); };
+
+/**
  * The general the cabinet would name: the one with the most defeats running that could have been won, a commander in the
  * field it has not been proved wrong about. (The Pacific playtest of 24 December 2026, find J48: in August 1942 it asked
  * for a man thrown back from Wenchow in September 1939, three years before, his only battle.) Only defeats of the last
@@ -1335,7 +1342,7 @@ function lostWords(g: Game, b: LostBattle): string {
 function toBlame(g: Game, nat: string, st: GovState): { gen: General; why: string; lost: LostBattle[] } | null {
   const blamed = st.blame !== undefined && g.turn - st.blame <= 1;
   const need = blamed ? 1 : GOV.head.streak;
-  const recent = (gen: General): LostBattle[] => heldAgainst(gen).filter((b) => g.turn - b.t < GOV.head.recent);
+  const recent = (gen: General): LostBattle[] => heldAgainst(gen).filter((b) => g.turn - b.t < GOV.head.recent && !madeGood(g, nat, b));
   let best: General | null = null, most = 0;
   for (const gen of g.generals) {
     if (gen.nat !== nat || gen.status !== 'active' || gen.corps < 0) continue;
@@ -1397,7 +1404,8 @@ function watchStood(g: Game, n: Nation, st: GovState): void {
   const w = st.stood;
   if (!w) return;
   const gen = generalBy(g, w.general);
-  if (!gen || !serving(gen)) { delete st.stood; return; }
+  // (At peace there is no next battle to settle it.)
+  if (!gen || !serving(gen) || !n.atWar.length) { delete st.stood; return; }
   const swing = GOV.forms[formOf(n.id)].swing, H = GOV.head;
   if (gen.rec.won > w.won) {
     delete st.stood;
@@ -1419,7 +1427,15 @@ function headMonth(g: Game, n: Nation, st: GovState): void {
   const H = GOV.head;
   if (st.head) {
     const gen = generalBy(g, st.head.general);
+    const lost = st.head.lost ?? [], good = lost.length > 0 && lost.every((b) => madeGood(g, n.id, b));
     if (!gen || gen.status !== 'active') delete st.head;
+    // (With the war over or the place taken since, nobody is asked for: no answer is owed, and none costs trust.)
+    else if (!n.atWar.length || good) {
+      delete st.head;
+      st.headNext = g.turn + H.every;
+      note(g, st, `The cabinet asks for ${gen.name}'s dismissal no longer.`);
+      headline(g, 'info', `The war cabinet asks for ${gen.name}'s dismissal no longer: ${n.atWar.length ? 'what he was thrown back from is taken' : 'the war is over'}.`, n.id);
+    }
     else if (g.turn > st.head.due) standBy(g, n.id);
   }
   if (st.head || !n.atWar.length || g.turn < (st.headNext ?? 0)) return;

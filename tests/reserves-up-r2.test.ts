@@ -286,6 +286,38 @@ describe('who stays', () => {
     expect(watch.reduce((n, c) => n + c.divs * c.str, 0)).toBeLessThan(Math.max(8, across * 2 + 8));
   });
 
+  // (The late wars of 26 December 2026: ten German divisions in Berlin before four hundred, and 28 on the borders of
+  // Belgium, Spain and Switzerland. Here France, with the enemy in Champagne.)
+  it('with the enemy near the capital one corps watches each quiet border, and the others are called home', () => {
+    const g = loadGame(START)!, border = g.regions.filter((r) => r.ctrl === ME && r.nb.some((j) => g.regions[j].ctrl === 'ESP')).map((r) => r.id);
+    const inside = g.regions.filter((r) => r.ctrl === 'ESP' && r.nb.some((j) => border.includes(j)));
+    for (const r of border) for (const u of [...g.regions[r].units]) removeCorps(g, u);
+    for (const r of inside) for (let k = 0; k < 3; k++) addCorps(g, 'ESP', `Spanish Corps ${k}`, 'inf', 5, r.id, {});
+    const put = border.flatMap((r) => [0, 1, 2].map((k) => addCorps(g, ME, `Border Corps ${r} ${k}`, 'inf', 4, r, {})));
+    const text = saveGame(g), ids = new Set(put.map((c) => c.id));
+    const watch = (h: Game): Corps[] => reservesOf(h)!.stays.filter((x) => x.why === 'border').flatMap((x) => x.corps).filter((c) => ids.has(c.id));
+    const quiet = loadGame(text)!;
+    expect(reservesOf(quiet)!.home).toBeUndefined();
+    expect(watch(quiet).length).toBeGreaterThan(2);
+    // The enemy in Champagne with more than all that faces him.
+    const near = (h: Game): Game => {
+      const lost = h.regions[at(h, 'Champagne')], foe = h.regions.map((r) => r.ctrl).find((n) => atWar(h, ME, n))!;
+      for (const u of [...lost.units]) removeCorps(h, u);
+      capture(h, lost, foe);
+      for (let k = 0; k < 4; k++) addCorps(h, foe, `Spearhead ${k}`, 'inf', 9, lost.id, {});
+      return h;
+    };
+    const pressed = near(loadGame(text)!), now = reservesOf(pressed)!;
+    expect(now.home).toBe(true);
+    expect(watch(pressed)).toHaveLength(1);
+    expect(now.waiting.filter((c) => ids.has(c.id)).length).toBeGreaterThan(0);
+    // Spain in an alliance with one of his enemies is watched as before.
+    const wary = near(loadGame(text)!), foe = wary.regions.map((r) => r.ctrl).find((n) => atWar(wary, ME, n))!;
+    wary.nations.ESP.align = wary.nations[foe].align;
+    expect(allied(wary, foe, 'ESP')).toBe(true);
+    if (!atWar(wary, ME, 'ESP')) expect(watch(wary).length).toBeGreaterThan(1);
+  });
+
   // (The same find: Hamburg, which the coast watch had named twice, stood empty while eleven corps watched neutrals.)
   it('a coast the watch has named and nobody holds is asked for one corps, before any other place, and whoever stands there stays', () => {
     const { g } = rear(), coast = at(g, 'Brittany');

@@ -33,9 +33,11 @@ const ROWS = 7, SLACK = 2;
 /** The lines of a list in one text, one under another, as the secret service's file. */
 const FILE = 4;
 /** A page whose rows are what he came for (every army, every attack with its price) shows more of them; one whose rows are
- *  all alike, less. `calm`: its red warnings go with a place he may never sail to, and are no reason to show the row. */
-const ROOM: Record<string, { rows?: number; row?: number; calm?: true }> = {
-  forces: { rows: 12 }, moves: { rows: 5, row: 46 }, goals: { row: 60 }, spies: { rows: 8, row: 14 }, crossings: { rows: 5, calm: true },
+ *  all alike, less. `calm`: its red warnings go with a place he may never sail to, and are no reason to show the row.
+ *  `lead`: words over a list. (GOALS, 26 December 2026: "2 of 3 done, decided at the end of December 1945 (24 months left)"
+ *  is the last line there, and waited behind HOW IT WORKS.) */
+const ROOM: Record<string, { rows?: number; row?: number; lead?: number; calm?: true }> = {
+  forces: { rows: 12 }, moves: { rows: 5, row: 46 }, goals: { row: 60, lead: 120 }, spies: { rows: 8, row: 14 }, crossings: { rows: 5, calm: true },
 };
 /** Parts set once a war: the rows that say where it stands now (`now`), and what the button to the others says. */
 const TUCKED: Record<string, { part: RegExp; now: RegExp; label: string }[]> = {
@@ -135,8 +137,8 @@ export function shortPage<P extends AnyPage>(id: string, page: P): P {
     } else if (!s.rows.length && words(text) > TEXT) {
       how.push({ key: `how.${part}`, label: s.heading.split('  \u00B7  ')[0].toUpperCase(), text });
       continue;
-    } else if (s.rows.length && words(text) > LEAD) {
-      const [first, rest] = lead(text, LEAD);
+    } else if (s.rows.length && words(text) > (room.lead ?? LEAD)) {
+      const [first, rest] = lead(text, room.lead ?? LEAD);
       if (rest) { text = first; how.push({ key: `how.${part}`, label: s.heading.split('  \u00B7  ')[0].toUpperCase(), text: rest }); }
     }
     // (Two rows of one name, as two corps of one number, are told apart by their order.)

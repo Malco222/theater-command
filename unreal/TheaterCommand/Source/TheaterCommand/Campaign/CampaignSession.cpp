@@ -8526,6 +8526,7 @@ FLessonGuide FCampaignSession::LessonGuide(bool bCard, const TArray<int32>& InHa
 					if (Entry->TryGetNumberField(TEXT("n"), Number)) { Row.N = static_cast<int32>(Number); }
 					Entry->TryGetStringField(TEXT("head"), Row.Head);
 					Entry->TryGetStringField(TEXT("state"), Row.State);
+					Entry->TryGetStringField(TEXT("text"), Row.Text);
 					Entry->TryGetBoolField(TEXT("lit"), Row.bLit);
 				}
 			}
