@@ -61,6 +61,14 @@
 // this test passed whole) and on that head, every month's save laid beside its fellow, field by field: III Corps (BEF)
 // lies in Kent, not London, from June 1940 on (seated Japan's war; July in the one nobody plays), one more corps finds its
 // place in London for it the month after, and in nothing else do they part. So only the fingerprints from then on differ.
+// Retaken on the line for the update after 26 December's (26 December 2026, 4ccf43b28). The battle reports' plainer words have
+// no switch and change sentences a save keeps, and nothing else in it: "Trained attackers against green defenders" is
+// "Attackers with some battles behind them, defenders new to battle", "Of the usual share of losses: tanks 70%" is "Lighter
+// losses than usual among the tanks (down 30%)", "steady" men may be "confident" ones, the number beside them the same. Both
+// wars were played on f0e3be47f (on which every fingerprint here held) and on that head, every month's save laid
+// beside its fellow, field by field: they differ in those sentences alone. So all the
+// fingerprints were taken again but the one of the war nobody plays on its first day. (The two tools that lay the saves side
+// by side: /mnt/project-files/mac-updates/suite/same-save.)
 import { vi } from 'vitest';
 vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
 // @ts-ignore node's own module: the tree's type check loads three's types only

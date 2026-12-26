@@ -75,6 +75,16 @@
 // field by field: in June 1940 (July in the war nobody plays) III Corps (BEF), lifted from France, lies in Kent, not as the sixth corps in
 // London, and nothing else differs that month; what follows, follows from there. So the fingerprints from that month on
 // were taken again: seated Japan's nine to twelve, and those of the war nobody plays from ten on.
+// Retaken on the line for the update after 26 December's (26 December 2026, 4ccf43b28). The battle reports' plainer words have
+// no switch and change sentences a save keeps, and nothing else in it: "Trained attackers against green defenders" is
+// "Attackers with some battles behind them, defenders new to battle", "Of the usual share of losses: tanks 70%" is "Lighter
+// losses than usual among the tanks (down 30%)", "steady" men may be "confident" ones, the number beside them the same, and it
+// is "Force H", not "the Force H", in one sentence more. Both
+// wars were played on f0e3be47f (on which every fingerprint here held) and on that head, every month's save laid
+// beside its fellow, field by field: they differ in those sentences alone (5,576 of them in the reports, eight in the air
+// reports and the headlines of the war nobody plays, from month thirty). So all the
+// fingerprints were taken again but the one of the war nobody plays on its first day. (The two tools that lay the saves side
+// by side: /mnt/project-files/mac-updates/suite/same-save.)
 import { vi } from 'vitest';
 vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
 // @ts-ignore node's own module: the tree's type check loads three's types only
