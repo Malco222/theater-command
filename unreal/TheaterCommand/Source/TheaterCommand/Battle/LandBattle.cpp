@@ -3769,6 +3769,11 @@ void ALandBattle::LayFieldRows()
 		Map.W, Map.H, Map.Metre, Map.OverPicture ? *LandParts::Wide(std::string(Map.OverPicture)) : TEXT("nothing"), (LandParts::Seconds() - From) * 1000.0);
 }
 
+namespace LandLook
+{
+	static void Asked(const TCHAR* Switch, TArray<double*> Kept); // (the numbers of a switch; written out with the day's lamps below)
+}
+
 bool ALandBattle::MakeTracksInk()
 {
 	TracksInk = nullptr;
