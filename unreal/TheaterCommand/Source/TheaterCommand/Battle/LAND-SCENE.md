@@ -3970,6 +3970,28 @@ lifted from a low sun on and a little bluer, as the desert's (`LandScape`'s Air)
 **Roots in the snow** (`LandTree`, `Roots`): half as high and two thirds as long, turned aside from the sky, so that no
 snow is painted along their backs. Gray from end to end, they stood round a winter oak as smooth cones.
 
+## Mountains round a mountain province (inside `farhills`, 26 December)
+
+Some thirty provinces are "mountain" to the rules: Tyrol, Styria, Savoy, Piedmont, the Highlands, Norway's fells, Slovakia,
+Transylvania, Bosnia, Montenegro, Crete, the Caucasus, the Zagros, the Atlas. Their battles were fought on farmland whose skyline
+stood 60 to 120 m high, or, round the Mediterranean, before smooth swells. A soldier at Innsbruck saw a champaign.
+
+- **`Battle/LandRange.h`** (class `LandScape::Range`, header only, engine-free). `KindOf(Field)` names the mountains by where the
+  province lies and the month: how high (360 m for Finnmark's bare plateau to 1,000 m for the Caucasus), how sharp, where the
+  trees end, where old snow begins, their rock and their turf. High is 0 wherever the rules call the place anything else, so
+  every other field is the same to the last triangle.
+- **Where.** From 350 m beyond the field: wooded foothills, then ridges with their spurs and gullies, the highest some 3.4 km
+  out. Nothing is under a man, a tank or a rule. The valley opens along one line, within 40 degrees of the front.
+- **How it is laid.** Heights are read once onto a grid 25 m apart (`Lay`) and added in a region's `Relief`; `Paint` gives turf,
+  bare rock where it is steep, and snow over the line; `Woods` leans LandField's woods (`Region::WoodsLean`): slopes are readier
+  for a wood, none stands over the tree line. LandFarm, LandMed, LandDry and LandDesert ask it. The Mediterranean's own swells
+  are halved under it, and its painted snow caps are off.
+- **The air.** A mountain province's haze is half as thick as its country's (`Ground::HazeShare`), else the
+  ranges are pale gray shapes. It asks nothing of the chip.
+- **The price.** None expected: the far ring's own points carry the ranges. No triangle, draw or material more. Woods beyond the
+  field may stand elsewhere, not in greater number.
+- **Switching off**: with `farhills` the ranges go too.
+
 ## Packaging
 
 Stage `Content/Data` (LandBattles, Battle, Sound) and `Content/Models` (Soldiers, Battle) with the game, as

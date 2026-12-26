@@ -1,4 +1,5 @@
 #include "Battle/LandScape.h"
+#include "Battle/LandRange.h"
 #include "Battle/LandSandBushes.inl"
 
 #include <algorithm>
@@ -179,6 +180,7 @@ namespace LandScape
 				}
 				// (the Khalkhin Gol: the river and the Mongolian bank's bluffs west of the field)
 				bKhalkha = F.Lat > 46.0 && F.Lat < 49.0 && F.Lon > 116.5 && F.Lon < 120.5;
+				if (F.Tried("farhills")) Peaks.Lay(Range::KindOf(F), F.Width(), F.Depth(), Seed);
 				// (the herders' felt tents: Mongolia, Inner Mongolia and Dzungaria; the Kazakh and Iranian steppes have their
 				// villages, which the rules' town draws as huts)
 				bYurts = F.Lon > 85.0 && F.Lon < 125.0;
@@ -264,7 +266,7 @@ namespace LandScape
 				// (long low swells, and on the sand the grass's hummocks a hand or two high; under half a metre inside the
 				// field, where the fight reads its own heights)
 				const double Hum = bSandy ? 0.18 * Read(X, Y, 2) * Fbm(X, Y, 9.0, 1, Seed ^ 0xD7) : 0.0;
-				return Z + 0.35 * Fbm(X, Y, 280.0, 2, Seed ^ 0xD8) + Hum;
+				return Z + 0.35 * Fbm(X, Y, 280.0, 2, Seed ^ 0xD8) + Hum + (Peaks.Any() ? Peaks.At(X, Y) : 0.0);
 			}
 			/** The Khalkhin Gol's line, metres east of the field's west edge (negative: west of it), at Y. */
 			double River(double Y) const { return -1150.0 + 160.0 * Noise(Y / 1400.0, 0.5, Seed ^ 0xE1) + 40.0 * Noise(Y / 300.0, 1.5, Seed ^ 0xE2); }
@@ -295,6 +297,7 @@ namespace LandScape
 				return Z;
 			}
 			double FarHills() const override { return bKhalkha ? 0.0 : 18.0; } // (the Khalkha has its bluffs)
+			double WoodsLean(double X, double Y) const override { return Peaks.Any() ? Peaks.Woods(X, Y) : 0.0; }
 			double LaneDepth(double /*X*/, double /*Y*/) const override { return 0.0; }
 			double LaneHalf(bool bVillage, double U) const override { return (bVillage ? 3.2 : 2.6) + 1.6 * U; }
 			bool RoadsRunStraight() const override { return true; }
@@ -431,6 +434,7 @@ namespace LandScape
 			Tone Far(const Spot& S, bool /*bWoods*/, double /*Gap*/) const override
 			{
 				Tone T = S.Kind == KWoods ? Colour(S) : Open(S);
+				if (Peaks.Any()) T = Peaks.Paint(T, S.X, S.Y, S.N1, S.Broad, 0.7); // (the Zagros round a mountain province)
 				// (the sand hills: their crests and windward faces blown out to bare sand)
 				const double Dn = Dunes(S.X, S.Y);
 				if (Dn > 0.5) T = Mixed(T, Mixed(SandDark, Sand, 0.6), Smooth(6.0, 16.0, Dn) * Smooth(-0.3, 0.3, Read(S.X, S.Y, 3)));
@@ -1000,6 +1004,7 @@ namespace LandScape
 			const char* Earth() const override { return bSandy ? "sand" : "loam"; }
 
 		private:
+			Range Peaks; // (the ranges round a mountain province's field, on trial "farhills": LandRange.h)
 			double Green = 0.0;
 			bool bWinter = false, bKhalkha = false, bYurts = false, bSandy = false, bSouth = false, bWest = false;
 			static constexpr double KhataLong = 9.18, KhataDeep = 6.46;

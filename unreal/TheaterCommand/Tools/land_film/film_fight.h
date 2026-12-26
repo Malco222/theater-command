@@ -347,6 +347,7 @@ namespace LandFilm
 				Sk.HazeThick = Air.HazeDensity / 0.0069;
 				if (Air.Cover >= 0.0) Sk.Cover = Air.Cover;
 			}
+			Sk.HazeThick *= G->HazeShare();
 			Sky = Sk;
 			for (int K = 0; K < 256; ++K) LinearOf[K] = static_cast<float>(Linear(K));
 			Lamp = Morning(Sk);
