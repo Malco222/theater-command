@@ -8,6 +8,7 @@
 #include "Battle/HullSea.h"
 #include "Battle/HullWash.h"
 #include "Battle/SeaCaps.h"
+#include "Battle/SeaDayCore.h"
 #include "Battle/SeaFace.h"
 #include "Battle/SeaFilmSky.h"
 #include "Battle/SeaFoam.h"
@@ -104,8 +105,11 @@ namespace
 		K = (3.0 - 2.0 * K) * K * K;
 		return T + (S - T) * K;
 	}
-	void Film(const float3& Light, uint8_t* Out)
+	// (a film night's lens, "moon=": stops more open, and a softer contrast than the day's)
+	double LensOpens = 1.0, LensHard = 1.42;
+	void Film(const float3& Seen, uint8_t* Out)
 	{
+		const float3 Light = Seen * static_cast<float>(LensOpens);
 		static const double To[3][3] = { { 0.6131324224, 0.3395380158, 0.0474166960 }, { 0.0701243808, 0.9163940113, 0.0134515240 }, { 0.0205876575, 0.1095745716, 0.8697854040 } };
 		static const double Back[3][3] = { { 1.70505, -0.62179, -0.08326 }, { -0.13026, 1.14080, -0.01055 }, { -0.02400, -0.12897, 1.15297 } };
 		static const double Luma[3] = { 0.2722287168, 0.6740817658, 0.0536895174 }, Gain[3] = { 1.0, 1.0, 0.97 };
@@ -120,7 +124,7 @@ namespace
 		double G[3];
 		for (int I = 0; I < 3; ++I)
 		{
-			auto Graded = [&](double Much) { return std::pow(std::max(Y + (C[I] - Y) * Much, 0.0) / 0.18, 1.42) * 0.18 * Gain[I]; };
+			auto Graded = [&](double Much) { return std::pow(std::max(Y + (C[I] - Y) * Much, 0.0) / 0.18, LensHard) * 0.18 * Gain[I]; };
 			G[I] = Graded(0.55) * Darks + Graded(0.72) * Middles + Graded(1.0) * Brights;
 		}
 		double Y1 = G[0] * Luma[0] + G[1] * Luma[1] + G[2] * Luma[2];
@@ -699,7 +703,7 @@ int main(int Argc, char** Argv)
 		const size_t Eq = Word.find('=');
 		if (Eq == std::string::npos)
 		{
-			std::printf("look out=PIC.ppm [ship=MODEL] [scene=FILE (scene_test's) models=FOLDER] wide= high= up= pitch= facing= lens= wind= toward= t= seed= sunfrom= sunup= super= kept=\n");
+			std::printf("look out=PIC.ppm [ship=MODEL] [scene=FILE (scene_test's) models=FOLDER] wide= high= up= pitch= facing= lens= wind= toward= t= seed= sunfrom= sunup= moon=0..1 (a night battle, the moon where the sun would stand) super= kept=\n");
 			return 2;
 		}
 		const std::string Name = Word.substr(0, Eq), Value = Word.substr(Eq + 1);
@@ -796,6 +800,39 @@ int main(int Argc, char** Argv)
 		By.SkyFalls = Clouds.Day.Falls;
 		By.SunShare = Clouds.Day.Sun;
 	}
+	// "moon=": a night battle's light (the row "seanights"; SeaDay::FilmNight), so much of a full moon standing where the sun does;
+	// 0: a night without one. The moon lights as the day's sun does, so her blue is in the lamps here.
+	const bool bNight = Ask.Of("moon", -1.0) >= 0.0;
+	SeaDay::NightFilm Night;
+	SeaDay::Look NightIs;
+	if (bNight)
+	{
+		SeaDay::Field Dark;
+		Dark.bLight = true;
+		Dark.SunUp = -30.0;
+		Dark.MoonUp = By.SunUp / Deg;
+		Dark.MoonLit = Ask.Of("moon", 1.0);
+		Night = SeaDay::FilmNightOf(Dark);
+		SeaDay::CloudsLeave Left;
+		Left.Key = Clouds.Day.Sun;
+		Left.Above = Clouds.Day.Above;
+		Left.Horizon = Clouds.Day.Horizon;
+		NightIs = SeaDay::FilmNight(SeaDay::LookOf(Dark, SeaDay::StageSun(), SeaDay::Asked(), SeaDay::BuiltInScene(100.0)), Night, SeaDay::BuiltInScene(100.0), Left, 100.0);
+		const double Edge[3] = { Night.KeyTint.R, Night.KeyTint.G, Night.KeyTint.B }, Body[3] = { Night.SkyTint.R, Night.SkyTint.G, Night.SkyTint.B };
+		for (int C = 0; C < 3; ++C)
+		{
+			Clouds.Day.Inks.Sun[C] *= Night.Key * Night.CloudEdge * Edge[C];
+			Clouds.Day.Inks.Sky[C] *= Night.Sky * Body[C];
+			By.SkyLow[C] *= Body[C] * Night.Sky * 0.5 * (1.0 + Clouds.Day.Horizon) / Clouds.Day.Horizon;
+		}
+		By.SunShare = NightIs.KeyShare; // (as ASeaBattle::OpenRealSea has it)
+		LensOpens = std::exp2(Night.Stops);
+		LensHard = Night.Contrast;
+	}
+	// (the light on the unlit inks, and the white of the foam in it)
+	const double Unlit = bNight ? NightIs.UnlitShare : Clouds.Day.Unlit;
+	const SeaDay::Rgb FoamIs = NightIs.FoamTint;
+	const float3 FoamWhite(static_cast<float>(0.60 * FoamIs.R), static_cast<float>(0.66 * FoamIs.G), static_cast<float>(0.68 * FoamIs.B));
 	FleetSea::Numbers Nums;
 	FleetSea::NumbersOf(Sea, By, Rows, Columns, Nums);
 	const FleetSwell::Fan Laid = FleetSwell::FanFor(EyeUp, Facing, Pitch, HalfWide, HalfHigh, 1.2 * Sea.Significant()); // (as Battle/FleetSea.cpp)
@@ -1530,11 +1567,11 @@ int main(int Argc, char** Argv)
 	});
 
 	// The lamps (the engine's: a paint's light is its colour over pi times the lamp; the shine is GGX with Schlick's share).
-	const float KeyIs = 7.0f * static_cast<float>(Clouds.Day.Sun), AboveIs = 0.72f * static_cast<float>(Clouds.Day.Above / Clouds.Day.Horizon);
+	const float KeyIs = 7.0f * static_cast<float>(Clouds.Day.Sun * (bNight ? Night.Key : 1.0)), AboveIs = 0.72f * static_cast<float>(bNight ? Night.Fill * Clouds.Day.Above / (0.5 * (1.0 + Clouds.Day.Horizon)) : Clouds.Day.Above / Clouds.Day.Horizon);
 	// ("whiter=1": the 6,500 K that sea battles have had since 25 December, a little warmed by the air, where these pictures
 	// kept the 4,900 K of the first ones, as the engine whitens it)
 	const bool bWhiter = Ask.Of("whiter", 0.0) > 0.0;
-	const float3 Key(KeyIs * (bWhiter ? 1.0f : 1.06f), KeyIs * 0.97f, KeyIs * (bWhiter ? 0.92f : 0.80f));
+	const float3 Key = bNight ? float3(KeyIs * static_cast<float>(Night.KeyTint.R), KeyIs * static_cast<float>(Night.KeyTint.G), KeyIs * static_cast<float>(Night.KeyTint.B)) : float3(KeyIs * (bWhiter ? 1.0f : 1.06f), KeyIs * 0.97f, KeyIs * (bWhiter ? 0.92f : 0.80f));
 	auto Lit = [&](const float3& Base, const float3& N, const float3& V, float Roughness, float Specular, float Soft, float Sunlit = 1.0f)
 	{
 		const float Nl = Sunlit * std::max(N.x * Sun.x + N.y * Sun.y + N.z * Sun.z, 0.0f), Nv = std::max(N.x * V.x + N.y * V.y + N.z * V.z, 0.02f);
@@ -1944,7 +1981,7 @@ int main(int Argc, char** Argv)
 		}
 		Chip::SeaOilFns Ink;
 		const float3 Winds(static_cast<float>(std::cos(Told.Toward)), static_cast<float>(std::sin(Told.Toward)), static_cast<float>(Told.Wind / 8.0));
-		const float Shines = static_cast<float>(Ask.Of("glare", 1.0) * Clouds.Day.Unlit);
+		const float Shines = static_cast<float>(Ask.Of("glare", 1.0) * Unlit);
 		LaySheet(Of, Sheet.Index, [&](const float2& Here, const float2& Gx, const float2& Gy, size_t Ia, size_t Ib, size_t Id, float Qa, float Qb, float Qd, float& Hides)
 		{
 			const SeaOil::Point &Sa = Sheet.Points[Ia], &Sb = Sheet.Points[Ib], &Sd = Sheet.Points[Id];
@@ -1988,8 +2025,8 @@ int main(int Argc, char** Argv)
 			See(Of[I]);
 		}
 		Chip::SeaFoamFns Ink;
-		const float White2 = static_cast<float>(Ask.Of("froth", 0.85 * 1.15) * Clouds.Day.Unlit);
-		const float3 Froth(0.60f * White2, 0.66f * White2, 0.68f * White2), Mirrors(Sky.x, Sky.y, Sky.z), Own(0.004f, 0.011f, 0.016f);
+		const float White2 = static_cast<float>(Ask.Of("froth", 0.85 * 1.15) * Unlit);
+		const float3 Froth = FoamWhite * White2, Mirrors(Sky.x, Sky.y, Sky.z), Own(Sky.x * 0.007f, Sky.y * 0.018f, Sky.z * 0.022f);
 		LaySheet(Of, Sheet.Index, [&](const float2& Here, const float2& Gx, const float2& Gy, size_t Ia, size_t Ib, size_t Id, float Qa, float Qb, float Qd, float& Hides)
 		{
 			const SeaFoam::Point &Sa = Sheet.Points[Ia], &Sb = Sheet.Points[Ib], &Sd = Sheet.Points[Id];
@@ -2030,8 +2067,8 @@ int main(int Argc, char** Argv)
 				Plate[I] = float2(P.Aft, P.HullV);
 			}
 			Chip::HullWashFns Ink;
-			const float White2 = static_cast<float>(Ask.Of("froth", 0.85 * 1.15) * Clouds.Day.Unlit);
-			const float3 Froth(0.60f * White2, 0.66f * White2, 0.68f * White2), Mirrors(Sky.x, Sky.y, Sky.z), Own(0.004f, 0.011f, 0.016f);
+			const float White2 = static_cast<float>(Ask.Of("froth", 0.85 * 1.15) * Unlit);
+			const float3 Froth = FoamWhite * White2, Mirrors(Sky.x, Sky.y, Sky.z), Own(Sky.x * 0.007f, Sky.y * 0.018f, Sky.z * 0.022f);
 			LaySheet(Of, HullWash::Order(), [&](const float2&, const float2&, const float2&, size_t Ia, size_t Ib, size_t Id, float Qa, float Qb, float Qd, float& Hides)
 			{
 				const HullWash::Point &Sa = Water.Points[Ia], &Sb = Water.Points[Ib], &Sd = Water.Points[Id];
@@ -2067,7 +2104,7 @@ int main(int Argc, char** Argv)
 		Eye.HalfUp = std::tan(HalfHigh);
 		Eye.Sun = Vec(Sun.y, Sun.x, Sun.z);
 		// (under a film sky, what its clouds leave: ASeaBattle's HourShade)
-		const float Clouded = static_cast<float>(Clouds.Day.Unlit);
+		const float Clouded = static_cast<float>(Unlit);
 		Eye.SmokeLight = TheaterFx::Rgb(Clouded, Clouded, Clouded);
 		// (run in as a battle runs, so that every seat burns and the smoke stands at its height; "burnt": how long)
 		const double Ends = Ask.Of("burnt", 60.0);
