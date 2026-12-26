@@ -13110,7 +13110,11 @@ function waysToEarn(s: Game, nat: string, money: number, net: number, before: nu
   return out.sort((a, b) => a.cost / a.gain - b.cost / b.gain || a.region - b.region).slice(0, 6);
 }
 
-/** (The MONEY board) The treasury month by month if nothing is spent, and the first thing each month could buy: the ways to earn, and the corps. */
+/**
+ * (The MONEY board) The treasury month by month if nothing is spent, and what each month's savings reach for the first time:
+ * the ways to earn, and the corps. (26 December 2026: it gave every month one thing in turn, so a treasury of 8,704 read
+ * "Jan 1941 Market hall 720, Feb Town hall 560, Mar Machine-gun brigade 1,600", as if he had to wait for them.)
+ */
 function savingsTrack(s: Game, nat: string, money: number, net: number, ways: MoneyWay[]) {
   const buys: { label: string; cost: number; sign: string }[] = ways.map((w) => ({ label: w.name, cost: w.cost, sign: w.line }));
   for (const o of arsenalOffers(s, -1)) {
@@ -13126,11 +13130,8 @@ function savingsTrack(s: Game, nat: string, money: number, net: number, ways: Mo
     return { date: k === 0 || d.month === 0 ? `${month} ${d.year}` : month, money: money + net * k, buy: '', cost: 0, sign: '' };
   });
   for (const b of list) {
-    const first = steps.findIndex((st) => st.money >= b.cost);
-    if (first < 0) continue;
-    const slot = steps.findIndex((st, k) => k >= first && !st.buy);
-    if (slot < 0) continue;
-    Object.assign(steps[slot], { buy: b.label, cost: b.cost, sign: b.sign });
+    const first = steps.find((st) => st.money >= b.cost);
+    if (first && b.cost > first.cost) Object.assign(first, { buy: b.label, cost: b.cost, sign: b.sign }); // (the dearest of those the month brings)
   }
   return steps;
 }

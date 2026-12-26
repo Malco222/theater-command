@@ -22934,7 +22934,7 @@ namespace
 
 			// ---- Where it comes from, and where it goes.
 			LedgerIn->ClearChildren();
-			Heading(LedgerIn, TEXT("Where it comes from"), FString::Printf(TEXT("Each month, as %s stands today."), *Books.Nation), 0.0f);
+			Heading(LedgerIn, TEXT("Where it comes from"), FString::Printf(TEXT("Each month, as %s stands today."), *ACampaignPlayerController::WithThe(Books.Nation)), 0.0f);
 			for (const FLedgerLine& Line : Books.Income)
 			{
 				Add(LedgerIn, LedgerRow(Line.Label, Line.Count > 0 ? FText::AsNumber(Line.Count).ToString() : FString(), Cash(Line.Amount), Cream));
@@ -22966,7 +22966,13 @@ namespace
 			// ---- What the savings buy.
 			LedgerOut->ClearChildren();
 			Heading(LedgerOut, TEXT("What your savings buy"), Books.Net > 0 ? FString(TEXT("If you spend nothing until then.")) : FString(TEXT("The treasury is not growing: what comes in is spent on the forces.")), 0.0f);
-			for (int32 Index = 0; Index < Books.Track.Num(); ++Index)
+			// (As far as the savings still reach something new, and four months at least.)
+			int32 Months = FMath::Min(4, Books.Track.Num());
+			for (int32 Index = Months; Index < Books.Track.Num(); ++Index)
+			{
+				Months = Books.Track[Index].Buy.IsEmpty() ? Months : Index + 1;
+			}
+			for (int32 Index = 0; Index < Months; ++Index)
 			{
 				const FMoneyStep& Step = Books.Track[Index];
 				const bool bBuy = !Step.Buy.IsEmpty();
@@ -23010,7 +23016,7 @@ namespace
 			LedgerOut->AddSlot().AutoHeight().Padding(0.0f, 6.0f, 0.0f, 0.0f)
 			[
 				SNew(STextBlock).Font(Font(TEXT("Italic"), 10)).ColorAndOpacity(Faint).AutoWrapText(true)
-				.Text(FText::FromString(TEXT("Each month shows the first thing the savings could buy by then. Every order you place moves the track.")))
+				.Text(FText::FromString(TEXT("The dearest building or corps each month's savings pay for, the first time they reach it. Every order you place moves the list.")))
 			];
 
 			// ---- Ways to earn more, then what each province pays.
