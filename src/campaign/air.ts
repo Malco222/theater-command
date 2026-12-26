@@ -74,7 +74,7 @@ import { AIRNAMES, airBlocked, airNamesOn, nextNumber, type Label, type RungR2 }
 import { nicknamesOn } from './nicknames';
 import { airRaidFlown, airSupportFlown } from './airnicks';
 import { bookAces } from '../battle/air/aces';
-import { airShare, noScript, worksAircraft } from './noscript';
+import { airShare, noScript, scriptEnded, worksAircraft } from './noscript';
 import { restOrdered, standsDown } from './grounded';
 
 type Sched = [number, number, number][];
@@ -325,7 +325,12 @@ const watching = (g: Game, f: AirFleet): boolean => {
 function kept(g: Game, r: FleetRow, turn = g.turn): [number, number, number] | null {
   // (Anything goes has no script, noscript.ts: a command is kept at its first day's figure, or its share of it where the
   // strengths were dealt level, whatever the record did with it later.)
-  if (noScript(g)) { const e = row(r.est, 1) ?? r.est[0], k = airShare(g, r.nat); return e ? [e[0], Math.round(e[1] * k), Math.round(e[2] * k)] : null; }
+  // A campaign that came to it later (scriptEnded) keeps what the record had given by that month, and gets no more by its dates.
+  if (noScript(g)) {
+    const ended = scriptEnded(g);
+    if (ended === undefined) { const e = row(r.est, 1) ?? r.est[0], k = airShare(g, r.nat); return e ? [e[0], Math.round(e[1] * k), Math.round(e[2] * k)] : null; }
+    turn = Math.min(turn, ended);
+  }
   let e = row(r.est, turn);
   if (!e) return e;
   if (r.watch && r.nat === g.human) {
