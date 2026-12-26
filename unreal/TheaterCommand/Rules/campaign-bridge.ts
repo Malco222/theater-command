@@ -13923,7 +13923,7 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     return { ok, note, fly, flies, open, view: view() };
   }
   if (part[0] === 'cederule') {
-    // (Release 2, cedepeace.ts) Peace at a price, switched in any month. Off until the owner answers.
+    // (Release 2, cedepeace.ts) Peace at a price, switched in any month.
     setCede(s, part[1] === 'on');
     ok = true;
     note = cedeSays(cedeSet(s));
@@ -16767,6 +16767,9 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   // (Release 2, parley.ts: Peace after the great war, 25 December 2026. Its ship list row ships ON since Brian chose it
   // that day. The rule itself is off until this or the options row turns it on.)
   afterwarrule: (s) => setAfterWar(s, true),
+  // (Release 2, cedepeace.ts: Peace at a price, 25 December 2026. Its ship list row ships ON since the owner's pick "Let
+  // enemies name a price" of that day. The rule itself is off until this or the options row turns it on.)
+  cederule: (s) => { setCede(s, true); return cedeSet(s); },
   // (Release 2, labgoals.ts: a goal for the research teams, 25 December 2026. Its ship list row ships ON since Brian
   // chose it that day. The rule itself is off until this or the options row turns it on.)
   labgoalsrule: (s) => { setLabGoals(s, true); return labGoalsSet(s); },

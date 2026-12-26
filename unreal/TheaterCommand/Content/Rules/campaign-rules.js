@@ -181342,6 +181342,12 @@ ${[...groups].map(([why, names8]) => `${why}: ${some4(names8)}.`).join("\n")}`, 
     // (Release 2, parley.ts: Peace after the great war, 25 December 2026. Its ship list row ships ON since Brian chose it
     // that day. The rule itself is off until this or the options row turns it on.)
     afterwarrule: (s) => setAfterWar(s, true),
+    // (Release 2, cedepeace.ts: Peace at a price, 25 December 2026. Its ship list row ships ON since the owner's pick "Let
+    // enemies name a price" of that day. The rule itself is off until this or the options row turns it on.)
+    cederule: (s) => {
+      setCede(s, true);
+      return cedeSet(s);
+    },
     // (Release 2, labgoals.ts: a goal for the research teams, 25 December 2026. Its ship list row ships ON since Brian
     // chose it that day. The rule itself is off until this or the options row turns it on.)
     labgoalsrule: (s) => {
