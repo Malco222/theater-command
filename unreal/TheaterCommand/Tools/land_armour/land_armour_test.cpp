@@ -529,11 +529,12 @@ namespace
 					&& std::isfinite(S.Slope.x) && std::isfinite(S.Slope.y) && std::isfinite(S.Slope.z);
 			}
 			const FLandArmourSpot A = Ask(0.0f, 0.0f, 0.0f), B = Ask(0.8f, 0.0f, 0.0f), C = Ask(0.0f, 0.0f, 1.0f);
-			// From the general's height her roofs are lifted, and nothing else is: not her sides, not on snow, not on sand.
+			// From the general's height her roofs are lifted, and nothing else is: not her sides, not on sand; and on snow, where
+			// the dark is what she is found by, what lies on her only thins.
 			const FLandArmourSpot D = Ask(0.0f, 0.0f, 0.0f, 1.0f), E = Ask(0.0f, 1.0f, 0.0f), F = Ask(0.0f, 1.0f, 0.0f, 1.0f);
 			const float3 Sand(0.42f, 0.31f, 0.18f);
 			const auto OnSand = [&](float Away) { return Chip.Skin(Coat, Kind, High, Up, Sheet, Steel, Lean, Mud, Lean, Streak, Scrape, Broad, Mine, Also, Sand, Soot, 0.0f, 0.0f, 0.0f, Away).Colour.y; };
-			bSame = bSame && (Up > 0.35f || D.Colour.y == A.Colour.y) && E.Colour.y == F.Colour.y && OnSand(0.0f) == OnSand(1.0f);
+			bSame = bSame && (Up > 0.35f || D.Colour.y == A.Colour.y) && F.Colour.y <= E.Colour.y + 1.0e-6f && (Up > 0.6f || F.Colour.y == E.Colour.y) && OnSand(0.0f) == OnSand(1.0f);
 			if (Up > 0.85f)
 			{
 				Roof += A.Colour.y;
@@ -547,7 +548,7 @@ namespace
 		Check(bRange, "the chip stays in its range");
 		Check(Wet < Dry * 0.95, "rain darkens her");
 		Check(RoofFar > Roof * 1.5 && RoofFar < Roof * 2.1, "her roofs are paler for an eye high over the field");
-		Check(bSame, "and only they: not her sides, nothing on snow or sand");
+		Check(bSame, "and only they: not her sides, nothing on sand, and on snow she only gets darker");
 		Check(Chip.AwayOf(29.0f) == 0.0f && Chip.AwayOf(60.0f) > 0.4f && Chip.AwayOf(60.0f) < 0.6f && Chip.AwayOf(91.0f) == 1.0f, "close to her she is as she is");
 		Check(Burnt < Paint * 1.15, "a burnt one is no paler than her burnt paint");
 		Check(Dry < Paint * 0.85, "a used one is darker than her clean coat");

@@ -3686,6 +3686,9 @@ off (`Away`): the first drawing was lost on the snow from the general's height, 
   and uneven (as fine as the rain's lines they were the grain of planks), over the chalk the rain runs only from ledges and
   bolts and thinner, and where snow lies deep enough for whitewash nothing dries to dust on her, whatever the sky does: a
   clear January day gave one T-34 a cream hull under a green turret.
+- **The snow that lies on her** (inside `armourskin`) is not that paint: it keeps to plates that lie nearly flat, in patches with a
+  dusting round them, thinner from high above. It was one smooth sheet on everything but upright plates: a T-34's whole
+  sloping hull was cream and her turret green, two tanks in one (the land tester's LOOKS4-1, 26 December 2026).
 - Test: `Tools/land_armour/run.sh` (`CheckWhitewash`). Pictures: `armour_picture`'s word `white 1`.
 
 **A track over a snowy street** (26 December, no row): where the wind has swept a street's stones bare, her mark was drawn on them
