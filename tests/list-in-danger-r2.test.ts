@@ -126,11 +126,14 @@ describe('the towns he can pay for', () => {
     expect(board().tiles.find((t) => t.k === 'towns')!.sub).toMatch(/^33 worth building in {2}\u00B7 {2}\d+ building/);
   }, 120000);
 
-  it('with money for all of them the row is the old one, and with none it is gone', () => {
+  it('with money for all of them the row counts every town but the two the enemy stands beside, and with none it is gone', () => {
     open('feel3-sov-dec1941', (g) => { g.nations.SOV.pp = 60000; });
     reservesUp();
-    expect(row(/WORTH BUILDING IN/)).toMatchObject({ t: '33 TOWNS ARE WORTH BUILDING IN' });
-    expect(row(/WORTH BUILDING IN/)!.tip).toMatch(/^The treasury holds 6,000,000\. With about two months of upkeep and orders kept in hand, as your staff keeps them, it pays this month for \d+ buildings worth their price, in 33 towns\. Best first: /);
+    // (Two of the 33 are passed over since the playtest of the monthly orders, 25 December 2026: the enemy is too close to them.)
+    const rich = game(), near = worthPlan(rich, 'SOV', townsWorth(rich, 'SOV', { farms: 0, men: false }).all, 30, ledger(rich, 'SOV').net).near;
+    expect(near).toEqual(['Kursk', 'Leningrad']);
+    expect(row(/WORTH BUILDING IN/)).toMatchObject({ t: '31 TOWNS ARE WORTH BUILDING IN' });
+    expect(row(/WORTH BUILDING IN/)!.tip).toMatch(/^The treasury holds 6,000,000\. With about two months of upkeep and orders kept in hand, as your staff keeps them, it pays this month for \d+ buildings worth their price, in 31 towns\. Best first: /);
     open('feel3-sov-dec1941', (g) => { g.nations.SOV.pp = 0; });
     expect(row(/WORTH BUILDING IN/)).toBeUndefined();
     expect(row(/ON ORDER/)).toBeUndefined();

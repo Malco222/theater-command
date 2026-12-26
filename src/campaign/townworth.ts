@@ -14,7 +14,12 @@
 import { CIVIC, buildersFull, civicKeep, civicLevel, civicLine, civicPrice, civicRules, civicSum, orderCivic, settledFor, titlesOn, whyNotCivic, type CivicLine, type CivicOrder } from './buildings';
 import { BUDGET, budgeted, ledger, needsOf, provinceYield, type Ledger } from './economy';
 import { HOSP, hospOn } from './fieldhospitals';
+import { allied } from './game';
+import { sightOf } from './intel';
+import { foesBeside, weight } from './openground';
+import { whatIf } from './look';
 import { keepsStores } from './resources';
+import { besieged } from './siege';
 import { townName } from './towns';
 import { MEN_PER_DIV, type Game, type Region, type Terrain } from './types';
 import { wishMoney } from './wish';
@@ -75,7 +80,7 @@ export function townGain(g: Game, nat: string, b: TownBooks, r: Region, line: st
     const key = `cv:${line}:${r.id}`, was = g.flags[key], any = g.flags['cv:any'], now = provinceYield(g, r, nat).total;
     g.flags['cv:any'] = 1;
     g.flags[key] = has + 1;
-    try { gain += (provinceYield(g, r, nat).total - now) * b.footing; } finally {
+    try { gain += (whatIf(() => provinceYield(g, r, nat)).total - now) * b.footing; } finally {
       if (was === undefined) delete g.flags[key]; else g.flags[key] = was;
       if (any === undefined) delete g.flags['cv:any']; else g.flags['cv:any'] = any;
     }
@@ -87,7 +92,7 @@ export function townGain(g: Game, nat: string, b: TownBooks, r: Region, line: st
 export function factoryGain(g: Game, nat: string, b: TownBooks, r: Region): number {
   const now = provinceYield(g, r, nat).total;
   r.fac += 1;
-  try { return (provinceYield(g, r, nat).total - now) * b.footing * b.net; } finally { r.fac -= 1; }
+  try { return (whatIf(() => provinceYield(g, r, nat)).total - now) * b.footing * b.net; } finally { r.fac -= 1; }
 }
 
 /** The months a price takes to come back at this gain a month, as the player's own figures give it: Infinity where it never does. */
@@ -236,7 +241,29 @@ export function planKeeps(g: Game, nat: string, L: Ledger = ledger(g, nat)): num
   return Math.min(CIVIC.ai.reserve, TOWN_WORTH.upkeep * (L.upkeepTotal + orders)) + Math.max(0, -L.net) + wishMoney(g, nat);
 }
 
-export interface WorthPlan { list: CivicOrder[]; /** The building worth waiting for, and the months of saving it is away; null where nothing is. */ save: { o: WorthOffer; months: number } | null }
+export interface WorthPlan {
+  list: CivicOrder[];
+  /** The building worth waiting for, and the months of saving it is away; null where nothing is. */
+  save: { o: WorthOffer; months: number } | null;
+  /** The towns passed over because the enemy is too close (tooClose), by name. */
+  near: string[];
+  /** The buildings worth their price that cost more than TOWN_WORTH.save months of saving, a factory apart. */
+  dear: number;
+}
+
+/**
+ * Whether an enemy is too close to a town for a building to be begun there: his army stands round it, or what can be seen
+ * of him in the provinces next door is at least as strong as what stands here. (The playtest of the monthly orders, 25
+ * December 2026, find 1: "BUILD THEM UP doesn't know there is an enemy." Finland's staff ordered a market hall at Petsamo
+ * in October 1939, in the month it was shut in; it fell the next. Of the first 7,680 spent, 3,600 lay in two towns that
+ * had fallen.) Behind an army that can hold the border, as in the Rhineland beside France, the towns go on building.
+ */
+export function tooClose(g: Game, nat: string, region: number, seen: Uint8Array): boolean {
+  const r = g.regions[region];
+  if (besieged(g, r)) return true;
+  const foe = foesBeside(g, nat, region, seen);
+  return foe.n > 0 && foe.weight >= weight(g, r.units.filter((u) => !u.dead && allied(g, u.nat, nat)));
+}
 
 /** Whether a price is one to save for: no more than TOWN_WORTH.save months of what he saves a month. It is asked of the price and not of what is still missing, so that the building he is told to save for is the same one next month. */
 export const savedFor = (cost: number, earns: number): boolean => cost <= TOWN_WORTH.save * earns;
@@ -245,21 +272,26 @@ export const savedFor = (cost: number, earns: number): boolean => cost <= TOWN_W
  * What the player's staff would order one after another with his treasury, down to `leave`: the best return first, and
  * where the next best costs no more than TOWN_WORTH.save months of saving (`earns` a month), nothing poorer in its place.
  * Each is truly ordered, through orderCivic, so that builders and plots are counted as they would be, and all of it is
- * taken back before this returns: the war is left as it was. Towns he has queued buildings for himself are left to him.
+ * taken back before this returns: the war is left as it was. Towns he has queued buildings for himself are left to him,
+ * and towns the enemy is too close to are passed over.
  */
-export function worthPlan(g: Game, nat: string, all: WorthOffer[], leave: number, earns: number): WorthPlan {
+export const worthPlan = (g: Game, nat: string, all: WorthOffer[], leave: number, earns: number): WorthPlan => whatIf(() => worthNow(g, nat, all, leave, earns));
+function worthNow(g: Game, nat: string, all: WorthOffer[], leave: number, earns: number): WorthPlan {
   const n = g.nations[nat], list: CivicOrder[] = [];
-  let save: WorthPlan['save'] = null;
+  const near: string[] = [], close = new Map<number, boolean>(), seen = n.atWar.length ? sightOf(g, nat) : null;
+  let save: WorthPlan['save'] = null, dear = 0;
   const spoken = new Set((g.townQueue?.[nat] ?? []).map((q) => q.region));
   const pp = n.pp, queued = n.queue.length, next = g.nextBuild;
   try {
     for (const o of all) {
       if (o.line === 'factory' || spoken.has(o.region) || buildersFull(g, nat, o.region)) continue;
       if (whyNotCivic(g, nat, g.regions[o.region], o.line) !== null) continue;
+      if (seen && !close.has(o.region)) { close.set(o.region, tooClose(g, nat, o.region, seen)); if (close.get(o.region)) near.push(o.town); }
+      if (close.get(o.region)) continue;
       const short = o.cost + leave - n.pp;
       if (short > 1e-9) {
         // (what costs more than a few months of saving is passed over for the next; the best of the others is waited for)
-        if (!savedFor(o.cost, earns)) continue;
+        if (!savedFor(o.cost, earns)) { dear++; continue; }
         const months = Math.ceil(short / earns - 1e-9);
         if (months <= TOWN_WORTH.save) save = { o, months };
         break;
@@ -267,7 +299,7 @@ export function worthPlan(g: Game, nat: string, all: WorthOffer[], leave: number
       if (orderCivic(g, nat, o.region, o.line)) list.push({ region: o.region, line: o.line, label: o.label, town: o.town, cost: o.cost, months: o.months, repair: o.repair });
     }
   } finally { n.pp = pp; n.queue.length = queued; g.nextBuild = next; }
-  return { list, save };
+  return { list, save, near, dear };
 }
 
 /** What a card says of each building it offers a man in his own towns: the words of worthSaid over the building's own (`effect`), and the months its price takes to come back; the books read once for all of them. */

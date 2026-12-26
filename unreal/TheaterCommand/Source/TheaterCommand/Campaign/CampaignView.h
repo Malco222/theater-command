@@ -854,8 +854,10 @@ struct FLessonNote
 	/** The deed by its name in the list ('pick', 'march', 'rail', ...), and the moment it came due by ('army', 'train', ...). */
 	FString Does;
 	FString Due;
-	/** Where the pointer stands on the map for a lesson that points at a flag: the army to pick up, one beside the enemy, the siege. */
+	/** Where the pointer stands on the map for a note that points at a place: the army to pick up, the army for the attack, the siege, the army that can ride, the bombers' airfield, a line cut. */
 	int32 Region = INDEX_NONE;
+	/** The ground lesson 4 would have him attack: the one its words name. */
+	int32 Target = INDEX_NONE;
 };
 
 /** (Rules 84.3.3) What stands on the desk for FIRST COMMAND now, as the rules answer TC.lessonNow. */
@@ -1706,6 +1708,7 @@ struct FCampaignView
 	bool bCarrierStrike = false; // (release 2, harbourstrike.ts) a carrier fleet's page offers a strike on an enemy harbour (the switch as set)
 	bool bRoused = false; // (release 2, roused.ts) America's entry waits on its patience, not on a date (the switch as set)
 	bool bParley = false; // (release 2, parley.ts) a beaten enemy signs a peace for the asking (the switch as set)
+	bool bLabGoals = false; // (release 2, labgoals.ts) his research teams can be given a goal to work toward (the switch as set)
 	bool bAfterWar = false; // (release 2) every country he still fights signs a peace once the war between the alliances is decided (the switch as set)
 	bool bTakenHeld = false; // (release 2, takenheld.ts) taken ground nobody holds goes back to its people (the switch as set)
 	bool bShoreFree = false; // (release 2, pacific.ts) a landing in the Pacific is bound by the country's own shipping, not history's dated landing ships (the switch as set)
@@ -1842,6 +1845,8 @@ struct FCampaignView
 	bool bColonyHelp = false;
 	/** (Release 2, sidewar.ts) 'Every front has a commander': a computer country's army across the sea fights its own front whatever the main army does, and comes home when its war is won. */
 	bool bSideWar = false;
+	/** (Release 2, shipsout.ts) 'Armies overseas set out': an enemy on a far island no longer keeps computer America's whole army at home, nor a full harbour across the Atlantic its next corps on the quay. */
+	bool bShipsOut = false;
 	/** (Release 2, twooceans.ts) 'America raises an army for two oceans': lost garrisons that came home no longer stop computer America raising corps. */
 	bool bTwoOceans = false;
 	/** (Release 2, isleguard.ts) 'Island countries guard their home': a computer-run country surrounded by sea raises an army for its home islands and keeps it there. */
@@ -2490,6 +2495,7 @@ struct FTechNode
 	TArray<FString> NeedIds, NeedNames;
 	TArray<bool> NeedDone;
 	FString Tag;
+	FString Go; // (release 2, labgoals.ts) the words on its brass button where the rules give them: a goal for the teams to work toward, or one to drop
 };
 
 struct FTechBranch

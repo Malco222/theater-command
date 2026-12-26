@@ -160,6 +160,7 @@ describe("what snow torn into mud costs: the paint's number turned inside one fi
     const compiler: string = String(spawnSync('sh', ['-c', 'command -v c++ || command -v g++ || command -v clang++'], { encoding: 'utf8' }).stdout).trim();
     if (!compiler) return; // (no compiler here: the proof runs where there is one)
     const out = mkdtempSync(join(tmpdir(), 'probe-paint-'));
+    // @ts-ignore node's own word
     const run = spawnSync('bash', ['unreal/TheaterCommand/Tools/probe_paint/run.sh'], { encoding: 'utf8', env: { ...process.env, CXX: compiler, PROBE_PAINT_OUT: out } });
     expect(run.status, String(run.stdout) + String(run.stderr)).toBe(0);
     expect(String(run.stdout)).toContain('all checks passed');

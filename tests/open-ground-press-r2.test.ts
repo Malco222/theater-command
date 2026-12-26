@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
 import { allied, addCorps, computeSupply, removeCorps, storesEnd } from '../src/campaign/game';
+import { AIMS } from '../src/campaign/aims';
 import { holdArmy } from '../src/campaign/round';
 import { frontNow, type OpenGoal } from '../src/campaign/openground';
 import { loadGame, saveGame } from '../src/campaign/save';
@@ -126,6 +127,67 @@ describe('what it leaves alone', () => {
 
 // (The small countries' playtest of 25 December 2026, find 7: Turkey's three corps in Sinai, beside Suez, all walked into
 // the empty desert south of it; five left Damascus, a goal, for another, and it stood open for a year.)
+// (The playtest of 25 December 2026: "THE ROAD TO KWANGJU IS OPEN" for 14 months of America's war, half a division at Pusan
+// beside it, and nothing on the page to press.)
+describe('ground his staff leaves alone, and he need not', () => {
+  /** Pskov is empty, and one corps stands at Leningrad with the enemy at two other doors. */
+  const alone = (stood = -1): Game => open((x) => {
+    clear(x, 'Pskov');
+    const one = at(x, 'Leningrad').units.find((u) => u.nat === 'SOV' && u.kind === 'inf')!;
+    for (const j of at(x, 'Pskov').nb) for (const u of [...x.regions[j].units]) if (u.nat === 'SOV' && u !== one) removeCorps(x, u);
+    if (stood >= 0) {
+      at(x, 'Pskov').owner = 'GER'; // (his own ground in enemy hands keeps its place on the list)
+      // (nor is there an attack to be had, nor Viipuri's siege: the list of attacks speaks for the open ground too)
+      for (const u of x.corps) if (u.nat === 'SOV' && u !== one) u.ap = 0;
+      for (const u of [...at(x, 'Karelia').units]) if (u.nat === 'SOV') removeCorps(x, u);
+    }
+    if (stood > 0) (x.flags as unknown as { todoStood: Record<string, number> }).todoStood = { [`road:${at(x, 'Pskov').id}`]: stood, seats: 9, ruins: 9 };
+  });
+  /** His next aim is to take Pskov. */
+  const aimed = (g: Game): void => {
+    Object.assign(g.flags, { 'aim:on': 1, 'aim:open': 1, 'aim:row': AIMS.ladder.find((r) => r.id === 'take')!.n, 'aim:at': at(g, 'Pskov').id, 'aim:laid': g.turn, 'aim:by': g.turn + 6 });
+    TC().load(saveGame(g)); TC().r2Ship(SHIP);
+  };
+  const rowOf = (n: string) => page().sections.flatMap((x) => x.rows).find((r) => r.title.startsWith(n))!;
+
+  it('has a button that walks the one corps in all the same, and says what it leaves', () => {
+    const g = alone(), to = at(g, 'Pskov').id, left = frontNow(g).left.find((x) => x.to === to)!, one = g.corps.find((c) => c.id === left.go)!;
+    expect(left).toMatchObject({ why: 'guard', from: at(g, 'Leningrad').id, stay: 0 });
+    const row = rowOf('Pskov'), press = row.buttons[0];
+    expect(row.lines[0]).toBe('Left alone: the army at Leningrad is all that holds its own ground against the enemy beside it.');
+    expect(row.lines[1]).toMatch(/^Leningrad then stands empty, and (the enemy corps|the \d+ enemy corps) beside it could walk in\.$/);
+    expect([press.label, press.act, press.ok]).toEqual(['WALK IN ALL THE SAME', `walkin:${to}`, true]);
+    expect(press.tip).toBe(`${one.name} walks in from Leningrad. ${row.lines[1]} The same order as a right-click on Pskov.`);
+    // (the press for all of them leaves it to him)
+    expect(frontNow(g).goals.map((x) => x.to)).not.toContain(to);
+    act('walkin:all');
+    expect(allied(game(), 'SOV', game().regions[to].ctrl)).toBe(false);
+    expect(act(press.act).ok).toBe(true);
+    expect(allied(game(), 'SOV', game().regions[to].ctrl)).toBe(true);
+    expect(game().corps.find((c) => c.id === one.id)!.reg).toBe(to);
+  }, 60000);
+
+  it('where it is his next aim too, one row speaks for both', () => {
+    aimed(alone(0));
+    const list = (TC().view() as Did['view']).todo, road = list.find((r) => r.t === 'THE ROAD TO PSKOV IS OPEN')!;
+    expect(road.tip).toMatch(/ It is your next aim too \(the O key\)\.$/);
+    expect(list.some((r) => /^NEXT AIM/.test(r.t) || /next aim is/.test(r.tip))).toBe(false);
+  }, 60000);
+
+  it('is named so on the list, and after three months goes to its foot with the standing jobs', () => {
+    const list = (): Todo[] => (TC().view() as Did['view']).todo, road = (): number => list().findIndex((r) => r.t === 'THE ROAD TO PSKOV IS OPEN');
+    alone(0);
+    expect(road()).toBeGreaterThanOrEqual(0);
+    expect(list()[road()].tip).toMatch(/ Your staff leaves it alone: Leningrad then stands empty, .+ MOVE THE ARMY has the march at one press all the same\. /);
+    alone(3);
+    expect(road()).toBeGreaterThanOrEqual(0);
+    alone(4);
+    expect(road()).toBe(-1);
+    expect(list().at(-1)!.t).toMatch(/^\d+ (STANDING JOBS|CHORES WAIT)$/);
+    expect(list().at(-1)!.tip).toContain('the road to Pskov is open');
+  }, 60000);
+});
+
 describe('who of an army goes along', () => {
   /** Orel empty, and all the other ground beside the army that takes it and beside Orel his own, so that Orel leads nowhere and nobody threatens. `far`: one province beyond Orel left to the enemy, with nobody in it. */
   const pocket = (far: boolean): { g: Game; from: Region; read: () => OpenGoal } => {

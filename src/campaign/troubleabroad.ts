@@ -21,7 +21,7 @@ import { sightOf } from './intel';
 import { islandOf } from './islands';
 import { armyOf } from './joint';
 import { fleetToHold, foesFound, seaHold } from './lanesea';
-import { NAVY, atSea, closedTo, fleetName, fleetReach, inPassage, liftLeft, sailWay, seaReading, seasBetween, surfaceShips, whyNotQuay, whyNotShip } from './navy';
+import { NAVY, atSea, canShip, closedTo, fleetName, fleetReach, inPassage, liftLeft, sailWay, seaReading, seasBetween, surfaceShips, whyNotQuay, whyNotShip } from './navy';
 import { seaWhat, seaWhere } from './sea-words';
 import { emptyRoadTo, openRoadTo, type OpenRoad } from './seat';
 import { besieged, besiegerOf, fieldCtrl } from './siege';
@@ -110,7 +110,7 @@ export function shipsOff(g: Game, nat: string, from: Region, corps: Corps[], may
   const ports = g.regions.filter((r) => r.port && may(r)).sort((a, b) => far(a) - far(b)).slice(0, 4);
   return seaReading(g, () => {
     for (const p of ports) {
-      const can = corps.filter((c) => whyNotShip(g, c, p) === null).length;
+      const can = corps.filter((c) => canShip(g, c, p)).length;
       if (can) return { ships: Math.min(can, room), port: p.id };
     }
     return { ships: 0, port: -1 };

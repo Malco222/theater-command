@@ -157,6 +157,15 @@ namespace SeaAdmiral
 		void OpensOnFilm(bool bDoes);
 		/** That film has the picture. */
 		bool Opening() const;
+		// ---- He sits back and watches (the row "stepback") --------------------------------------------------------------------
+		/** Said after Begin: in his own view over the fleet too the desk fades once he has touched nothing for a while and the
+		 * battle runs, the names over the ships and the pointer with it (ScreenRest.h), and is back at once with whatever he
+		 * touches; a click then does nothing else. Torpedoes at his ships, the great words and the line N answers stay. */
+		void StepsAside(bool bDoes);
+		/** He has moved his camera with his own hands (its keys, the wheel and the trackpad are not the desk's). */
+		void Touched();
+		/** How far the desk is away because he only watches, 0 to 1. */
+		double Away() const;
 		/** It has come to its end by itself (or found nothing to show): the scene shows him his fleet as at any opening
 		 * (TakeArrival). */
 		void OpeningDone();

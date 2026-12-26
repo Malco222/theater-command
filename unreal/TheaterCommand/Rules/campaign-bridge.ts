@@ -104,6 +104,7 @@ import { PRIZES, type PrizeKind, type ScorchPolicy } from '../../../src/campaign
 import { COMMAND, SKILLS, corpsOf, fit, generalOf, rankOf, vacant, waiting, whyNotAssign, whyNotPromote, xpToNext } from '../../../src/campaign/commanders';
 import { STORIES, awardTitle, citation, designation, diaryText, fameOf, grade, honourDef, honoursOf, isGuards, stat, takeOver } from '../../../src/campaign/stories';
 import { KIND, MEN_PER_DIV, TERRAIN_DEF } from '../../../src/campaign/types';
+import { flagNames, looking, whatIf } from '../../../src/campaign/look';
 import { MANPOWER, men1000, menLeft, menScale, menWords } from '../../../src/campaign/manpower';
 import { foldCardLines, foldCardWords } from '../../../src/campaign/fold';
 import { NO_RIFLES, arsenalTop, noRifles } from '../../../src/campaign/rifles';
@@ -147,6 +148,7 @@ import { ownArmyHelp, ownArmyOn, setOwnArmy } from '../../../src/campaign/ownarm
 import { hitBackHelp, hitBackOn, setHitBack } from '../../../src/campaign/hitback';
 import { colonyHelpHelp, colonyHelpOn, setColonyHelp } from '../../../src/campaign/colonyhelp';
 import { setSideWar, sideWarHelp, sideWarOn } from '../../../src/campaign/sidewar';
+import { setShipsOut, shipsOutHelp, shipsOutOn } from '../../../src/campaign/shipsout';
 import { setTwoOceans, twoOceansHelp, twoOceansOn } from '../../../src/campaign/twooceans';
 import { isleGuardHelp, isleGuardOn, setIsleGuard } from '../../../src/campaign/isleguard';
 import { nextWarHelp, nextWarOn, setNextWar } from '../../../src/campaign/nextwar';
@@ -161,7 +163,7 @@ import { closeLine, escapeOn, escapeView, lineCost, lineOpen, lineText, openLine
 import { armPartisans, armsCost, armsOn, buildDummy, dummyCost, dummyOn, opsView, setArmsRule, setDummyRule, setSwapRule, swapAgent, swapOn, whyNotArm, whyNotDummy, whyNotSwap } from '../../../src/campaign/spyops';
 import { SPYCRAFT, buildVans, coverOn, dropAgent, dropCost, dropOn, dropRiskPct, radioOn, setCoverRule, setDropRule, setRadio, setRadioRule, takeCover, vansCost, whyNotCover, whyNotDrop, whyNotRadio, whyNotVans, type Cover, type Radio } from '../../../src/campaign/spycraft';
 import { secretWarOn, secretWarSettable } from '../../../src/campaign/secretwar';
-import { adrift, baseTargets, cutOff, cutOffHomeTip, cutOffLine, struckLine, bookBaseOf, fleetReach, harbourFor, landingTargets, passageWhy, safeHarbour, seaAt as seaUnder, seaReading, seekOnceOn, setSeekOnce, beatReachOn, setBeatReach, voyageMonths, whyNotLand, whyNotShip, whyNotShipAll } from '../../../src/campaign/navy';
+import { adrift, baseTargets, cutOff, cutOffHomeTip, cutOffLine, struckLine, bookBaseOf, fleetReach, harbourFor, landingTargets, passageWhy, safeHarbour, seaAt as seaUnder, seaReading, seekOnceOn, setSeekOnce, beatReachOn, setBeatReach, voyageMonths, whyNotLand, whyNotShip, whyNotShipAll, canShip } from '../../../src/campaign/navy';
 import { gateBars, gateSpot, gateViews } from '../../../src/campaign/gates';
 import { armyHolds, armyRound, armyStands, atFront, frontIdle, heldArmies, holdArmy, holdRear, holdsLine, nextArmy, rearToPost, releaseHolds, roundCount, roundQuestion, roundWords, settleStands, standArmy, wokenArmies } from '../../../src/campaign/round';
 import { AIR, MISSION, airRange, airTargets, fightersOver, flakGuns, forecastAir, gunsAt as gunsRound, gunsStop, km as airKm, moveTargets, noneSeen, overOcean, seenAgo, skyOver, standingGuns, whyNotMission } from '../../../src/campaign/air';
@@ -242,15 +244,17 @@ import { dryAlert, dryRow, dryState, fleetsAtSea, type DryState } from '../../..
 import { storesPage } from './stores-page';
 import { foesIn, frontNow, lulled, settleLulls, type Front } from '../../../src/campaign/openground';
 import { breakOutNow, breakWords, helpHalf, ringWords, sendHelp, type HelpTown } from './moves-help';
-import { everyMonthHold, holdMonth, holdTheIdle, idleButton, openGroundRow, openHalf, walkIn } from './moves-open';
+import { behindIt, everyMonthHold, holdMonth, holdTheIdle, idleButton, openGroundRow, openHalf, walkIn } from './moves-open';
 import { aroundHalf, stillRow, stillTold, stoodStill, waysRound, type Way } from './moves-around';
-import { GROUND_ROW, attackHalf, attacksRow, forgetOpened, strike, type Struck } from './moves-attacks';
+import { GROUND_ROW, attackHalf, attackToShow, attacksRow, forgetOpened, strike, type Struck } from './moves-attacks';
 import { landNow, shoreHalf } from './moves-shores';
 import { wayAct, wayHalf } from './moves-way';
-import { reservesOf, sendNewCorps } from '../../../src/campaign/reserves';
+import { planReserves, reservesOf, sendNewCorps } from '../../../src/campaign/reserves';
 import { coastPage } from './coast-page';
 import { everyMonthRow, movesAct, movesPage, movesRow, sendKept, sendMonth, type PageHalf } from './moves-page';
-import { keepTowns, planPart, repairButton, townRows, townsKept, townsMonth } from './every-month';
+import { factoryLeft, keepTowns, nothingNow, planPart, repairButton, sayOnce, townRows, townsKept, townsMonth } from './every-month';
+import { goalMarks, goalRows } from './lab-goals';
+import { labGoalsOn, labGoalsSet, pressGoal, setLabGoals } from '../../../src/campaign/labgoals';
 import { seaWaitRow } from './moves-sea';
 import { keepsStores } from '../../../src/campaign/resources';
 import { newsSide } from '../../../src/campaign/turn';
@@ -297,9 +301,9 @@ import { addQueue, dropQueue, nextQueued, queueHeads, queueOf, queuedAt, queuedN
 import { cityDefences, cityDefencesOn, flakGroundOn, lightsAt, radarLays, setCityDefences, townWorksAt } from '../../../src/campaign/citydefences';
 // (Rules 84.3.3) FIRST COMMAND: the first hour's ten staff notes, one list for both games.
 import {
-  BOMBING, CLOSING, FIRST_COMMAND, LESSONS, LESSON_DOOR, LESSON_GROUPS, LESSON_NAMES, LESSON_SETTING, MORE, MORE_LABEL, TIPS, allDone, bringBack, closingOwed,
-  currentLesson, currentMore, doneCount, firstCommand, isDone, lessonDeed, lessonWords, lessonsAgain, lessonsOn, moreDeed, moreOpen, namedWords, notesWanted, pickupPlace,
-  putAway, readNotebook, showAgain, siegeOf, waitingCount,
+  BOMBING, CLOSING, FIRST_COMMAND, LESSONS, LESSON_DOOR, LESSON_GROUPS, LESSON_NAMES, LESSON_SETTING, MORE, MORE_LABEL, STANDS_MOST, TIPS, allDone, bomberField, bringBack, cameIn, closingOwed,
+  currentLesson, currentMore, doneCount, firstCommand, isDone, keepCame, lessonDeed, lessonWords, lessonsAgain, lessonsOn, moreDeed, moreOpen, namedWords, notesWanted, pickupPlace,
+  placeThe, putAway, readNotebook, showAgain, siegeOf, trainInHand, waitingCount, withNames,
   type Deed, type Due, type Lesson, type Moment, type MoreDeed, type Notebook,
 } from '../../../src/campaign/lessons';
 import { cutThroughGuns } from '../../../src/campaign/rails';
@@ -476,7 +480,7 @@ function chartOf(s: Game): { seas: number[]; old: { zone: number; nat: string; m
       if (months >= 1 && s.seas[at % 1000]) old.push({ zone: at % 1000, nat: f.nat, months });
     }
     // (a fleet that is no more, or no longer an enemy's, leaves no sighting)
-    for (const key of Object.keys(s.flags)) if (key.startsWith('sight:') && !live.has(key)) delete s.flags[key];
+    for (const key of flagNames(s)) if (key.startsWith('sight:') && !live.has(key)) delete s.flags[key];
   } catch { /* a chart that cannot be drawn is left blank */ }
   return { seas, old };
 }
@@ -780,7 +784,8 @@ const worthNow = (s: Game, works: boolean): ReturnType<typeof townsWorth> => {
 /** A page read as a picture is: what several of its parts ask of the same books is worked out once. */
 function asPicture<T>(work: () => T): T {
   pictureDepth++;
-  try { return work(); } finally { if (--pictureDepth === 0) { pictureTradeKept = null; pictureCommandKept = null; pictureBriefKept = null; pictureKept = null; } }
+  // (Speed, 26 December 2026: and what its parts ask of the same books in the rules themselves, look.ts.)
+  try { return g ? looking(g, work) : work(); } finally { if (--pictureDepth === 0) { pictureTradeKept = null; pictureCommandKept = null; pictureBriefKept = null; pictureKept = null; } }
 }
 const pictureWorth = (s: Game): ReturnType<typeof townsWorth> => inPicture(s, 'worth', () => worthNow(s, true));
 /**
@@ -820,7 +825,7 @@ function view(step = false) {
   if (pictureDepth === 0 && g) ensureSupply(g);
   pictureDepth++;
   try {
-    return drawView(step);
+    return g ? looking(g, () => drawView(step)) : drawView(step);
   } finally {
     if (--pictureDepth === 0) { pictureTradeKept = null; pictureCommandKept = null; pictureBriefKept = null; pictureKept = null; }
   }
@@ -1347,7 +1352,7 @@ function drawView(step = false) {
     civic: (() => {
       const LINES = ['market', 'farm', 'school', 'camp', 'hospital', 'hall'];
       const seen = new Map<string, [number, number, number, number]>();
-      for (const k of Object.keys(s.flags)) {
+      for (const k of flagNames(s)) {
         if (!k.startsWith('cv:')) continue;
         const [, line, reg] = k.split(':');
         const i = LINES.indexOf(line), lv = s.flags[k];
@@ -1463,6 +1468,8 @@ function drawView(step = false) {
     parley: parleySet(s),
     // (Release 2, parley.ts) Whether every country he still fights signs a peace once the war between the alliances is decided (the switch as set).
     afterWar: afterSet(s),
+    // (Release 2, labgoals.ts) Whether his research teams can be given a goal to work toward (the switch as set).
+    labGoals: labGoalsSet(s),
     // (Release 2, pacific.ts) Whether a landing in the Pacific is bound by the country's own shipping and not by history's dated landing ships (the switch as set: it reads on the whole-world chart, at the stops that keep no book).
     shoreFree: shoreFreeSet(s),
     // (Release 2, takenheld.ts) Whether taken ground nobody holds goes back to its people (the switch as set: it reads beyond Europe on the whole-world chart, at the stops that keep no book).
@@ -1627,6 +1634,7 @@ function drawView(step = false) {
     hitback: hitBackOn(s), // (release 2, hitback.ts: armies under attack hit back)
     colonyhelp: colonyHelpOn(s), // (release 2, colonyhelp.ts: help for threatened colonies)
     sidewar: sideWarOn(s), // (release 2, sidewar.ts: every front has a commander)
+    shipsout: shipsOutOn(s), // (release 2, shipsout.ts: armies overseas set out)
     twooceans: twoOceansOn(s), // (release 2, twooceans.ts: an army for two oceans)
     isleguard: isleGuardOn(s), // (release 2, isleguard.ts: island countries guard their home)
     nextwar: nextWarOn(s), // (release 2, nextwar.ts: armies sail on to the next war)
@@ -2629,7 +2637,7 @@ function wrecksOf(s: Game): { zone: number; nat: string; cls: string; turn: numb
   const out: { zone: number; nat: string; cls: string; turn: number; seed: number }[] = [];
   try {
     const nats = Object.keys(s.nations);
-    for (const key of Object.keys(s.flags)) {
+    for (const key of flagNames(s)) {
       if (!key.startsWith('wreck:')) continue;
       // (A ship's wreck is 'wreck:<raid>:<n>'. 'wreck:<region>', one part, is an airfield saboteurs wrecked this
       // month (airversion.ts, ruling 151(b), switched on for release 2): not a ship, and never drawn as one.)
@@ -3199,7 +3207,7 @@ function load(text: string) {
   begun = null; // (release 2, noscript.ts: a war read in is not one the ship list may begin again or deal)
   airCampaignsOnLoad(g);
   startGunsLoaded(g);
-  lessonsBegin(false);
+  lessonsBegin(false, true);
   swapAsked = ''; wreckAsked = ''; offersAsked = ''; // (nothing asked in the campaign being left is remembered in this one)
   fallenNation = null;
   forgetOwnOrders();
@@ -5331,6 +5339,9 @@ function lateMark(s: Game): MonthMark | null {
   try { return s.turn === 1 ? markOfRules(s) : markBackTo(s, s.turn); } catch { return null; }
 }
 
+/** (Speed, 26 December 2026.) The finished texts, so many of them at most: they turn on the text and the places' names alone, and a page looked at again says nearly all of them again. */
+const SAID_MOST = 6000;
+let saidKept: { regions: Region[]; said: Map<string, string> } | null = null;
 /**
  * What the month and the chief's list tell him, with every place as English says it: "in Lorraine", "on the Riviera"
  * (towns.ts placesSaid), and "the Danzig Corridor" where a desk's line named it bare (game.ts theWords). A name that
@@ -5338,8 +5349,14 @@ function lateMark(s: Game): MonthMark | null {
  */
 function wellSaid<T>(s: Game, x: T): T {
   if (typeof x === 'string') {
-    const said = nameSaid(theWords(x));
-    return placesSaid(s, said.startsWith('The ') && !x.startsWith('The ') ? said.slice(4) : said) as T;
+    if (x.length < 3) return x; // (The shortest place is Kra.)
+    if (saidKept?.regions !== s.regions || saidKept.said.size > SAID_MOST) saidKept = { regions: s.regions, said: new Map() };
+    let said = saidKept.said.get(x);
+    if (said === undefined) {
+      const named = nameSaid(theWords(x));
+      saidKept.said.set(x, (said = placesSaid(s, named.startsWith('The ') && !x.startsWith('The ') ? named.slice(4) : named)));
+    }
+    return said as T;
   }
   if (Array.isArray(x)) return x.map((y) => wellSaid(s, y)) as T;
   return x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, y]) => [k, k === 'k' || k === 'key' ? y : wellSaid(s, y)])) as T : x;
@@ -5703,7 +5720,7 @@ function quietSigns(s: Game): QuietSign[] {
 function needsYou() {
   const s = game();
   let signs: QuietSign[];
-  try { signs = quietOrder(quietSigns(s)); } catch { signs = [{ key: 'list', why: 'The staff could not read this month for you: look at it yourself.' }]; }
+  try { signs = quietOrder(asPicture(() => quietSigns(s))); } catch { signs = [{ key: 'list', why: 'The staff could not read this month for you: look at it yourself.' }]; }
   const months = quietRun ? quietRun.months : 0;
   return { stop: signs.length > 0, why: signs.length ? signs[0].why : '', key: signs.length ? signs[0].key : '', reasons: signs.slice(0, 8), months, most: QUIET_MOST, full: months >= QUIET_MOST, known: QUIET_REASONS.length };
 }
@@ -5901,7 +5918,7 @@ function endMonth() {
       // (Release 2, wider.ts) And his ministers call up more of his people, where he has told them to go on with it.
       try { widerMonth(s); } catch { /* nobody is called up this month */ }
       // (every-month.ts) His towns are built up and repaired, where he has said so once for every month.
-      try { if (!staffRunsDesk(s, 'towns')) townsMonth(s, (keep) => { const leave = planKeeps(s, me) + keep - wishMoney(s, me); /* (it is in both) */ return worthPlan(s, me, worthNow(s, true).all, leave, netOf(s, me)).list; }, (region, line) => orderBuilding(s, region, line), () => townQueueOn(s) && queueHeads(s, me).some((h) => !h.after && h.short > 0)); } catch { /* they wait for his press */ }
+      try { if (!staffRunsDesk(s, 'towns')) townsMonth(s, (keep) => { const leave = planKeeps(s, me) + keep - wishMoney(s, me); /* (it is in both) */ return worthPlan(s, me, worthNow(s, true).all, leave, netOf(s, me)); }, (region, line) => orderBuilding(s, region, line), () => townQueueOn(s) && queueHeads(s, me).some((h) => !h.after && h.short > 0)); } catch { /* they wait for his press */ }
       // (The campaign playtest of 24 December 2026: 29 marches halted in one July, a row each. The rules now say a
       // month's marches in a few lines, marches.ts `told`: an army's halt, all that wait, a goal's arrivals.)
       marched = out.told;
@@ -6316,7 +6333,7 @@ function seaReach(ids: number[]) {
   if (humanUp(s) && !onEve(s)) seaReading(s, () => {
     const cs = afield(corpsById(s, ids).filter((c) => canOrder(s, c))); // (the 1.5.3 review: the garrison beside the field army stays in its town)
     const able: number[] = [];
-    for (const c of cs) for (const r of s.regions) if ((r.port || beachOpen(s, c.nat, r)) && r.id !== c.reg && whyNotShip(s, c, r) === null) { ports.add(r.id); if (able[able.length - 1] !== c.id) able.push(c.id); }
+    for (const c of cs) for (const r of s.regions) if ((r.port || beachOpen(s, c.nat, r)) && r.id !== c.reg && canShip(s, c, r)) { ports.add(r.id); if (able[able.length - 1] !== c.id) able.push(c.id); }
     beaches = landingTargets(s, cs).map((r) => r.id);
     // (The same playtest, J29 and J43: "its port list silently leaves out every small island"; "the reason is told only if
     // you aim at the island". The islands left out for their room alone, toobig.ts: named at the tray's foot, and listed
@@ -8352,7 +8369,7 @@ function todoFold(s: Game, listed: TodoRow[]): { k: string; t: string; tip: stri
   // could take goes in there last of all: with the enemy before Moscow a safe counter-attack is no chore.)
   const toned = listed.map((r) => ({ r, tone: todoTone(s, r) }));
   const burns = toned.some((x) => x.tone === 2) || (toned.some((x) => x.r.offer) && alarmsOf(s).length > 0);
-  const all = !burns ? toned : [...toned.filter((x) => !x.r.offer), ...toned.filter((x) => x.r.offer).map((x) => ({ r: x.r.cls || x.r.chore ? x.r : { ...x.r, chore: x.r.k === 'page:moves' ? 3 as const : 2 as const }, tone: 0 }))];
+  const all = !burns ? toned : [...toned.filter((x) => !x.r.offer), ...toned.filter((x) => x.r.offer).map((x) => ({ r: (x.r.cls && !x.r.stays) || x.r.chore ? x.r : { ...x.r, chore: x.r.k === 'page:moves' ? 3 as const : 2 as const }, tone: 0 }))];
   const rows = [2, 1, 0].flatMap((tone) => all.filter((x) => x.tone === tone).map((x) => x.r));
   const plain = ({ k, t, tip, tone }: TodoRow): { k: string; t: string; tip: string; tone?: number } => (tone === undefined ? { k, t, tip } : { k, t, tip, tone });
   // (Release 2; the campaign playtest of 22 December 2026, find A.) A standing job he has left as it is for three months
@@ -8409,7 +8426,7 @@ function todoTone(s: Game, r: Pick<TodoRow, 'k' | 't' | 'tone'>): number {
 }
 
 /** A row of the chief's list as the bridge makes it: `cls` marks a standing job, by its kind, `n` is the job's number where it has one, and `said` is the job inside a sentence. `chore` says when a plain row may share one with others where the list is longer than the screen: 1 a standing chore (as every `cls` is), 2 something left idle, 3 the last of these to join it. */
-interface TodoRow { k: string; t: string; tip: string; tone?: number; cls?: string; n?: number; said?: string; chore?: 1 | 2 | 3; /** (aims.ts) His next aim's row: it stands only while the list has room for it. */ spare?: boolean; /** (moves-page.ts) A row that takes no place on a full list, as the empty offices of the cabinet: it waits, or joins the chores that share a row (todoRoom). */ late?: boolean; /** (forgotten.ts) Which of two rows of one title it is, for the quiet run (quiet.ts QuietRow). */ sort?: string; /** A standing job that costs him more each month it is left: it keeps a row of its own, however long it stands. */ stays?: boolean; /** (watchnow.ts standsRow) A standing job that has already been told him for its months under another row: it waits with the folded ones from the first. */ stood?: boolean; /** A row that only offers something (open enemy ground, a town to build in, an idle design team, an aim): while his country burns it stands after every other (todoFold). */ offer?: boolean }
+interface TodoRow { k: string; t: string; tip: string; tone?: number; cls?: string; n?: number; said?: string; chore?: 1 | 2 | 3; /** (aims.ts) His next aim's row: it stands only while the list has room for it. */ spare?: boolean; /** The province an aim or an open road is about: where both name one, one row speaks for both (todoRoom). */ place?: number; /** (moves-page.ts) A row that takes no place on a full list, as the empty offices of the cabinet: it waits, or joins the chores that share a row (todoRoom). */ late?: boolean; /** (forgotten.ts) Which of two rows of one title it is, for the quiet run (quiet.ts QuietRow). */ sort?: string; /** A standing job that costs him more each month it is left: it keeps a row of its own, however long it stands. */ stays?: boolean; /** (watchnow.ts standsRow) A standing job that has already been told him for its months under another row: it waits with the folded ones from the first. */ stood?: boolean; /** A row that only offers something (open enemy ground, a town to build in, an idle design team, an aim): while his country burns it stands after every other (todoFold). */ offer?: boolean }
 
 /**
  * As his month opens: which standing jobs the list shows him, and for how many months running (todoStood). One that is
@@ -8564,6 +8581,36 @@ function idleBuys(s: Game, me: Nation, purse = freeMoney(s, me)): { words: strin
   const place = staffRunsDesk(s, 'towns') || townsKept(s, 'plan') ? undefined : pictureWorth(s).all.find((o) => o.cost <= purse);
   if (!unit && !place) return null;
   return { words: [unit ? a(unit.label) : '', place ? a(place.label, ` at ${place.town}`) : ''].filter(Boolean).join(', or '), k: unit ? 'arsenal' : 'page:home' };
+}
+/** The corps `purse` would pay for today, with men and factories for it: an infantry corps, whole or at the size the board offers a small country (boardSize), else the cheapest other; '' for none, where a desk of his staff buys them, and while he saves for a unit. */
+function corpsPaid(s: Game, me: Nation, purse: number): string {
+  if (staffRunsDesk(s, 'build') || savesFor(s)) return '';
+  try {
+    const inf = pictureOffers(s).find((o) => o.key === 'corps:inf'), men = freeMen(s, me);
+    if (inf && (!inf.why || inf.poor) && inf.cost <= purse && (inf.men ?? 0) <= men * MEN_PER_DIV + 1e-6) return 'an infantry corps';
+    const small = inf ? boardSize(s, me.id, inf, netOnce(s, me.id)) : null;
+    if (small?.ok && small.cost <= purse && small.divs <= men + 1e-6) return `an infantry corps of ${small.divs === 1 ? 'one division' : `${inWords(Math.round(small.divs * 10) / 10)} divisions`}`;
+    const other = idleUnit(s, me, false, purse);
+    return other?.key.startsWith('corps:') ? `${aAn(lowFirst(other.label))} ${lowFirst(other.label)}` : '';
+  } catch { return ''; }
+}
+/**
+ * (The playtest of the monthly orders, 25 December 2026, find 2.) At war with an enemy beside his ground who has more
+ * divisions there than he has in all, money for a corps and none on order. Finland had seven divisions in October 1939
+ * and seven in June 1940 in every game played by the list, with the price of a corps in hand nearly every month: its
+ * towns were always at work, so neither NOTHING IS ON ORDER nor MONEY LIES IDLE came. With the army first it had thirteen,
+ * and Karelia held three months longer. After three months it goes to the foot of the list like every standing job.
+ */
+function armyRow(s: Game, me: Nation): TodoRow | null {
+  if (!me.atWar.length || me.queue.some((b) => b.what === 'corps' && b.kind !== 'fort')) return null;
+  const foe = [...enemyBeside(s, pictureSight(s)).values()].reduce((n, w) => n + w, 0);
+  const own = s.corps.reduce((n, c) => (c.nat === me.id && !c.dead && fights(c) ? n + c.divs * c.str : n), 0);
+  const pays = foe > own ? corpsPaid(s, me, freeMoney(s, me)) : '';
+  if (!pays) return null;
+  return {
+    k: 'arsenal', sort: 'army', cls: 'army', chore: 2, t: 'YOUR ARMY COULD BE LARGER', said: `your army could be larger (${orderDoor()})`,
+    tip: `The enemy has about ${Math.round(foe).toLocaleString('en-US')} divisions beside your ground, and you have ${Math.round(own).toLocaleString('en-US')} in all. The treasury holds ${inHand(freeMoney(s, me)).toLocaleString('en-US')}${besideWords(s, me)}, enough for ${pays}, and no corps is on order. Open ${orderDoor()} to raise it.`,
+  };
 }
 /** The row for it: while nothing is on order, nothing was bought this month and the treasury has grown for three months or more. Where something is on order and the treasury fills all the same, only in the month he is told, until he buys something in it. Its first sentence is the one a run of quiet months stops on, the month it is first told (`sort`). */
 function idleRow(s: Game, me: Nation): TodoRow | null {
@@ -8813,13 +8860,18 @@ function openRoadRow(s: Game, me: Nation): TodoRow | null {
   const press = ' A press takes that army in hand: the map marks the ground it can take.';
   // (An offer, unless it is his own ground that lies empty in enemy hands: winning that back is the cure, not an adventure.)
   const offer = x.to.owner !== me.id;
+  // (The playtest of 25 December 2026: "THE ROAD TO KWANGJU IS OPEN" for 14 months.) What the page would do about it, and
+  // after three months the offer is old news: it goes to the foot of the list with the standing jobs.
+  const kind = `road:${x.to.id}`, old: Partial<TodoRow> = offer ? { cls: kind, ...((todoStood[kind] ?? 0) > TODO_STALE ? {} : { stays: true }) } : {};
+  let page = '';
+  try { const kept = pictureFront(s).left.find((y) => y.to === x.to.id && y.go !== undefined); if (kept) page = ` Your staff leaves it alone: ${behindIt(s, kept)} MOVE THE ARMY has the march at one press all the same.`; } catch { /* the row stands without it */ }
   // (The playtest of 24 December 2026, finding 11: the row's own words add what his reports show beside the place,
   // and where to read of the road back and its supplies. Which rows the list has, and their order, are as they were.)
   let ahead = '';
   try { ahead = ` ${besideSays(s, x.to.id)} The march's own card names the road back, and whether supplies reach it.`; } catch { ahead = ''; }
-  if (x.kind === 'open') return { k: `siege:${x.from.id}`, t: fit(`THE ROAD TO ${placeName(x.to.name).toUpperCase()} IS OPEN`, 'ENEMY GROUND LIES OPEN'), tip: `Nothing holds ${x.to.name}, beside ${army}: no army and no town guard. It is yours as your army marches in.${ahead}${more}${press}`, offer, said: `the road to ${x.to.name} is open` };
-  if (x.kind === 'guard') return { k: `siege:${x.from.id}`, t: fit(`ONLY A TOWN GUARD HOLDS ${town.toUpperCase()}`, 'A TOWN HAS ONLY ITS GUARD'), tip: `No army holds ${town}, beside ${army}: only its town guard, about ${menWord(x.men)} men. March in, and its card says what the guard will do before anybody is sent.${ahead}${more}${press}`, offer, said: `only a town guard holds ${town}` };
-  return { k: `siege:${x.from.id}`, t: fit(`NO ARMY BARS THE WAY TO ${placeName(x.to.name).toUpperCase()}`, 'NO ARMY BARS THE WAY'), tip: `No enemy army stands in the field at ${x.to.name}, beside ${army}. Your reports do not say what holds ${town === x.to.name ? 'its town' : town}: an army that marches up to it finds out.${more}${press}`, offer, said: `no army bars the way to ${x.to.name}` };
+  if (x.kind === 'open') return { k: `siege:${x.from.id}`, t: fit(`THE ROAD TO ${placeName(x.to.name).toUpperCase()} IS OPEN`, 'ENEMY GROUND LIES OPEN'), tip: `Nothing holds ${x.to.name}, beside ${army}: no army and no town guard. It is yours as your army marches in.${ahead}${page}${more}${press}`, offer, place: x.to.id, ...old, said: `the road to ${x.to.name} is open` };
+  if (x.kind === 'guard') return { k: `siege:${x.from.id}`, t: fit(`ONLY A TOWN GUARD HOLDS ${town.toUpperCase()}`, 'A TOWN HAS ONLY ITS GUARD'), tip: `No army holds ${town}, beside ${army}: only its town guard, about ${menWord(x.men)} men. March in, and its card says what the guard will do before anybody is sent.${ahead}${page}${more}${press}`, offer, place: x.to.id, ...old, said: `only a town guard holds ${town}` };
+  return { k: `siege:${x.from.id}`, t: fit(`NO ARMY BARS THE WAY TO ${placeName(x.to.name).toUpperCase()}`, 'NO ARMY BARS THE WAY'), tip: `No enemy army stands in the field at ${x.to.name}, beside ${army}. Your reports do not say what holds ${town === x.to.name ? 'its town' : town}: an army that marches up to it finds out.${page}${more}${press}`, offer, place: x.to.id, ...old, said: `no army bars the way to ${x.to.name}` };
 }
 
 /**
@@ -8988,9 +9040,11 @@ function todoRows(s: Game): TodoRow[] {
       k: 'research',
       t: spies === idle ? (spies === 1 ? 'THE SPIES\' RESEARCH TEAM IS IDLE' : `${spies} SPY RESEARCH TEAMS ARE IDLE`)
         : spies > 0 ? `${idle} RESEARCH TEAMS ARE IDLE` : idle === 1 ? 'A DESIGN TEAM IS IDLE' : `${idle} DESIGN TEAMS ARE IDLE`,
-      tip: spies === idle ? `The secret service has ${spies === 1 ? 'a research team' : `${spies} research teams`} of its own, with nothing to do. ${spies === 1 ? 'It works' : 'They work'} only on the Intelligence branch. Open RESEARCH and choose a project there.`
+      tip: (spies === idle ? `The secret service has ${spies === 1 ? 'a research team' : `${spies} research teams`} of its own, with nothing to do. ${spies === 1 ? 'It works' : 'They work'} only on the Intelligence branch. Open RESEARCH and choose a project there.`
         : spies > 0 ? `${spies === 1 ? 'One of them is' : `${spies} of them are`} the secret service's own, for the Intelligence branch alone. A team with nothing to do finds nothing. Open RESEARCH and give them work.`
-        : 'A design team with nothing to do designs nothing. Open RESEARCH and give it work.',
+        : 'A design team with nothing to do designs nothing. Open RESEARCH and give it work.')
+        // (Release 2, labgoals.ts) And what makes the row stay away: a goal further along.
+        + (labGoalsOn(s) ? ' Choose a technology further along there and it goes on by itself, step by step.' : ''),
       chore: 2, offer: true, said: `${spies === idle ? (spies === 1 ? "the spies' research team is" : `${spies} spy research teams are`) : spies > 0 ? `${idle} research teams are` : idle === 1 ? 'a design team is' : `${idle} design teams are`} idle (RESEARCH)`,
     });
   }
@@ -9260,7 +9314,7 @@ function todoRows(s: Game): TodoRow[] {
       })(),
       chore: 3, said: `nothing is on order (${orderDoor()})`,
     });
-  }
+  } else if (!out.some((r) => r.sort === 'pays')) try { const row = armyRow(s, me); if (row) out.push(row); } catch { /* the BUILD screen says it */ }
   // (Release 2, the home front board; Brian, 25 November 2026.) Money in hand and towns with the builders free: the
   // chips named idle generals and idle design teams and never an idle town. Only where the game shows the board.
   if (homeFrontOn()) {
@@ -9280,7 +9334,7 @@ function todoRows(s: Game): TodoRow[] {
     if (can > 0) {
       out.push({
         k: 'page:home', t: can === 1 ? 'A TOWN IS WORTH BUILDING IN' : `${can} TOWNS ARE WORTH BUILDING IN`,
-        tip: `The treasury holds ${inHand(spare).toLocaleString('en-US')}${besideWords(s, me)}. With about two months of upkeep and orders kept in hand, as your staff keeps them, it pays this month for ${buys.length === 1 ? 'one building worth its price' : `${buys.length} buildings worth their price`}${can < buys.length ? `, in ${can === 1 ? 'one town' : `${can} towns`}` : ''}${buys.length > 3 ? '. Best first' : ''}: ${listNames(buys.slice(0, 3).map((o) => `${lowFirst(o.label)} at ${o.town} (${bringsWords(o)})`))}. ${plan ? `Open ${townsDoor()}: the staff's plan there orders them at one press.` : `Open ${townsDoor()} to order ${buys.length === 1 ? 'it' : 'them'}.`}${waitWords}${deskBar(s, 'towns') && buys.some((o) => o.line !== 'factory') ? ` Your staff can see to ${buys.some((o) => o.line === 'factory') ? 'all but the factory' : 'this'} every month: say so once on YOUR STAFF.` : ''}`,
+        tip: `The treasury holds ${inHand(spare).toLocaleString('en-US')}${besideWords(s, me)}. With about two months of upkeep and orders kept in hand, as your staff keeps them, it pays this month for ${buys.length === 1 ? 'one building worth its price' : `${buys.length} buildings worth their price`}${can < buys.length ? `, in ${can === 1 ? 'one town' : `${can} towns`}` : ''}${buys.length > 3 ? '. Best first' : ''}: ${listNames(buys.slice(0, 3).map((o) => `${lowFirst(o.label)} at ${o.town} (${bringsWords(o)})`))}. ${plan ? `Open ${townsDoor()}: the staff's plan there orders them at one press.` : `Open ${townsDoor()} to order ${buys.length === 1 ? 'it' : 'them'}.`}${waitWords}${deskBar(s, 'towns') && buys.some((o) => o.line !== 'factory') ? ` Your staff can see to ${buys.some((o) => o.line === 'factory') ? 'all but the factory' : 'this'} every month: say so once on YOUR STAFF.` : ''}${townsKept(s, 'plan') ? ' Your staff builds up your towns every month, but a factory is yours to decide.' : ''}`,
         cls: 'towns', offer: true, said: `${can === 1 ? 'a town is' : `${can} towns are`} worth building in (${townsDoor()})`,
       });
     } else if (waits.length) {
@@ -10566,7 +10620,14 @@ function goalRow(s: Game, me: Nation): TodoRow | null {
     if (div && (divsLate(s, me.id, goal, div) || !divsPress(s, me.id, goal, div))) { if (open.every((c) => c === div || c.kind === 'trade')) continue; }
     else if (div) {
       const short = Math.ceil((div.need ?? 0) - (div.have ?? 0));
-      return { k: 'page:goals', t: `${short} DIVISION${short === 1 ? '' : 'S'} SHORT OF YOUR GOAL`, tip: `${head} You have ${Math.floor(div.have ?? 0)} of the ${div.need}. Open ${orderDoor()} to raise more.`, chore: 1, said: `your army is ${short} division${short === 1 ? '' : 's'} short of your goal (${orderDoor()})` };
+      // (The playtest of the monthly orders, 25 December 2026, find 3: Spain stood "4 DIVISIONS SHORT" for 24 months beside
+      // 5,000 to 7,000 "for your armies", and the row said "Open BUILD to raise more", not that the money was there.) A month
+      // in which what he can spare pays for a corps says so, and stops a run of quiet months when it comes (quiet.ts 'short-pays').
+      const pays = corpsPaid(s, me, me.pp - planKeeps(s, me.id, pictureLedger(s, me.id)));
+      return {
+        k: 'page:goals', t: `${short} DIVISION${short === 1 ? '' : 'S'} SHORT OF YOUR GOAL`, tip: `${head} You have ${Math.floor(div.have ?? 0)} of the ${div.need}. ${pays ? `The treasury can spare the price of ${pays} now: open ${orderDoor()} to raise it.` : `Open ${orderDoor()} to raise more.`}`,
+        chore: pays ? 2 : 1, said: `your army is ${short} division${short === 1 ? '' : 's'} short of your goal (${orderDoor()})`, ...(pays ? { sort: 'pays' } : {}),
+      };
     }
     // The country that stands between him and each thing still open: its holder, or the nation to beat. While he is
     // at war with one of them the map says what to do. With none, the list names the one whose war is his to start: a
@@ -10641,7 +10702,8 @@ function aimRow(s: Game, me: Nation, row: TodoRow | null): TodoRow | null {
   // Where the title is too long for the row, the aim's own shorter one is tried before the row falls back.
   const full = `NEXT AIM: ${a.title.toUpperCase()}`, t = full.length <= 34 ? full : `NEXT AIM: ${a.short.toUpperCase()}`;
   return {
-    k: 'page:goals', t: t.length <= 34 ? t : 'YOUR NEXT AIM', chore: 1, spare: true, offer: true, said: `your next aim is "${a.title}" (the O key)`,
+    k: 'page:goals', t: t.length <= 34 ? t : 'YOUR NEXT AIM', chore: 1, spare: true, offer: true, ...(s.regions[a.place] && a.title.includes(placeName(s.regions[a.place].name)) ? { place: a.place } : {}), // (an aim of eleven provinces names one of them only for the map)
+    said: `your next aim is "${a.title}" (the O key)`,
     tip: `Your next aim, ${a.title}: ${a.text} ${a.line} It runs ${aimWhen(a)}. An offer, never a duty: nothing is lost by leaving it, and another follows.`,
   };
 }
@@ -10657,6 +10719,9 @@ function todoRoom<T extends { t: string }>(rows: TodoRow[], fold: (rows: TodoRow
   // (The third playtest of 24 December 2026, find 1.) So does a handful of corps that wait in the rear (moves-page.ts `late`).
   const late = (r: TodoRow): boolean => r.cls === 'seats' || !!r.late;
   const aim = rows.find((r) => r.spare);
+  // (The playtest of 25 December 2026: "NEXT AIM: TAKE KWANGJU" over "THE ROAD TO KWANGJU IS OPEN".) One place, one row.
+  const road = aim?.place === undefined ? undefined : rows.find((r) => r !== aim && r.place === aim.place);
+  if (road) rows = rows.filter((r) => r !== aim).map((r) => (r === road ? { ...r, tip: `${r.tip} It is your next aim too (the O key).`, said: `${r.said}, your next aim` } : r));
   let bare = fold(rows.filter((r) => !r.spare && !late(r)));
   if (bare.length < TODO_SHOWN && rows.some((r) => r.spare)) {
     const more = fold(rows.filter((r) => !late(r)));
@@ -12292,7 +12357,7 @@ function homePage(s: Game, region = -1): (Page & { home: HomeBoard & { raising?:
 function netGainBy(s: Game, nat: string, change: () => () => void, before = ledgerOf(s, nat).net): number {
   const undo = change();
   let after = before;
-  try { after = ledgerOf(s, nat).net; } finally { undo(); }
+  try { after = whatIf(() => ledgerOf(s, nat)).net; } finally { undo(); }
   return Math.round((after - before) * BUDGET.scale);
 }
 /** One more level of a line of town building in a province, as a change netGainBy makes and undoes. */
@@ -12536,7 +12601,7 @@ function waysToEarn(s: Game, nat: string, money: number, net: number, before: nu
       // (a rough order first, the town's own takings with the level added, so that only the likeliest are priced in full)
       const undo = civicTry(s, o.line, r.id)();
       let after = 0;
-      try { after = townMoney(s, r, nat); } finally { undo(); }
+      try { after = whatIf(() => townMoney(s, r, nat)); } finally { undo(); }
       found[o.line].push({ r, town: t.town, o, rough: after - townMoney(s, r, nat) });
     }
   }
@@ -12907,24 +12972,31 @@ function raidSort(s: Game, kind: string, target: number): string {
  * every air group as a seat with its aircraft and its readiness, and the forecast as numbers for bars. All of it is
  * the rules' own preview of the raid: nothing is reckoned here. (Morale comes when the rules have it.)
  */
-/** What sending every fighter group that can still go along with a raid's bombers would do: the card's own two forecasts, and the press that adds them. */
+/**
+ * What sending every fighter group that can still go along with a raid's bombers would do: the card's own two forecasts, and
+ * the press that adds them. A fight for the sky too (the air battle tester, 26 December 2026): the staff proposes the nearest
+ * airfield alone, and in 22 of 77 such fights more were in reach (Wuhu, November 1943: 22% as proposed, 99% with all).
+ */
 function raidEscortOf(s: Game, k: RaidKind, target: number, p: RaidPlan, carry: number[], link: (t: number, list: number[]) => string) {
-  if (p.why || p.bombers < 1 || k === 'night' || k === 'recon' || k === 'superiority') return null;
+  const sky = k === 'superiority';
+  if (p.why || (sky ? p.fighters : p.bombers) < 1 || k === 'night' || k === 'recon') return null;
   const more = p.seats.filter((x) => x.kind === 'ftr' && !x.why && !x.picked && x.aircraft >= 1);
   if (!more.length) return null;
   const q = weighRaid(s, k, target, [...carry, ...more.map((x) => x.id)]);
   if (q.why) return null;
   const share = (n: number): string => `${Math.round(n * 100)}%`, count = (n: number): string => Math.round(n).toLocaleString('en-US');
   const saved = Math.round(p.bomberLossN) - Math.round(q.bomberLossN), better = Math.round(q.success * 100) - Math.round(p.success * 100);
-  if (better < 0 || (better < 1 && saved < 1)) return null;
+  // (Too few to hold a sky, and enough with the rest: the reason to send them, whatever the chance.)
+  const holds = sky && !!p.tooFew && !q.tooFew;
+  if (better < 0 || (better < 1 && saved < 1 && !holds)) return null;
   const ftr = count(q.fighters - p.fighters), alone = p.fighters < 1;
   const chance = better >= 1 ? `the chance goes from ${share(p.success)} to ${share(q.success)}` : '';
   const lost = saved >= 1 ? `about ${count(q.bomberLossN)} bombers are lost, not ${count(p.bomberLossN)}` : '';
   return {
     label: alone ? 'SEND FIGHTERS TOO' : 'SEND MORE FIGHTERS',
-    head: alone ? 'Your bombers fly without fighters.' : `${ftr} more fighters could go with your bombers.`,
-    words: `${alone ? `With your ${ftr} fighters in reach` : 'With them'} ${[chance, lost].filter(Boolean).join(', and ')}.`,
-    tip: `${more.length === 1 ? `The ${more[0].name} goes` : `${more.length} fighter groups go`} with the bombers and ${more.length === 1 ? 'leaves its patrol' : 'leave their patrols'} at home for the rest of the month.`,
+    head: alone ? 'Your bombers fly without fighters.' : `${ftr} more fighters could go with your ${sky ? 'fighters' : 'bombers'}.`,
+    words: `${alone ? `With your ${ftr} fighters in reach` : 'With them'} ${[holds ? 'there are enough to hold this sky' : '', chance, lost].filter(Boolean).join(', and ')}.`,
+    tip: `${more.length === 1 ? `The ${more[0].name} goes` : `${more.length} fighter groups go`} with the ${sky ? 'others' : 'bombers'} and ${more.length === 1 ? 'leaves its patrol' : 'leave their patrols'} at home for the rest of the month.`,
     act: link(target, [...carry, ...more.map((x) => x.id)]),
   };
 }
@@ -13271,7 +13343,7 @@ function everyMonth(s: Game): Page['sections'] {
   const towns = homeFrontOn() && !!townBuildings(s, s.nations[me].capital) && !staffRunsDesk(s, 'towns');
   return [{
     heading: 'EVERY MONTH', text: 'Say a thing once here and it is done as each month opens, until you stop it.',
-    rows: [...(towns ? townRows(s, up) : []), everyMonthRow(s, me, up), ...(holdOrderOn() ? [everyMonthHold(s, me, up)] : []),
+    rows: [...(towns ? townRows(s, up) : []), everyMonthRow(s, me, up), ...(holdOrderOn() ? [everyMonthHold(s, me, up)] : []), ...goalRows(s),
       ...(widerKept(s) ? [{ nat: me, title: 'Your ministers call up more of your people', lines: ['They go on with it by themselves while the reserve of men is short.'], buttons: [{ label: 'STOP CALLING THEM UP', act: 'men:keep:0', ok: up, tip: up ? 'Your ministers call up nobody more by themselves. Those who came stay with the colours.' : 'It is not your month.' }] }] : [])],
   }];
 }
@@ -13511,13 +13583,13 @@ function act(action: string, region = -1, fought?: FoughtAir) {
       const every = part[2] === 'every', up = humanUp(s) && !onEve(s);
       if (up && (every || part[2] === 'stop')) keepTowns(s, 'plan', every);
       if (up && part[2] === 'stop') return { ok: true, note: 'From next month your towns build what you order. What is going up goes on.', fly, flies, open, view: view() };
-      const pick = every ? { list: up ? planPart(s, pictureSpare(s).list) : [] } : staffPlan(s)?.budgets.find((b) => b.share === Number(part[2]));
+      const pick = asPicture(() => (every ? { list: up ? planPart(s, pictureSpare(s).list) : [] } : staffPlan(s)?.budgets.find((b) => b.share === Number(part[2]))));
       const put = (pick?.list ?? []).filter((o) => orderBuilding(s, o.region, o.line) !== null);
       ok = put.length > 0;
       if (ok) planMonth = { nat: s.human!, turn: s.turn };
       note = ok ? `${put.length} buildings ordered in ${planTowns(put)} for ${planCost(put).toLocaleString('en-US')}: ${planNames(put)}. ${inHand(s.nations[s.human!].pp).toLocaleString('en-US')} is left in the treasury. Any of them can be taken back this month.`
         : !up ? 'It is not your month.' : 'The staff has nothing to order for that now.';
-      if (up && every) { ok = true; note = `From now on your towns are built up as each month opens, with up to half of what you can spare. ${put.length ? note.replace(/^1 buildings/, '1 building') : pictureWorth(s).best.length ? 'There is nothing to spare for it this month.' : 'No building is worth its price this month.'}`; }
+      if (up && every) { ok = true; note = `From now on your towns are built up as each month opens, with up to half of what you can spare. ${put.length ? note.replace(/^1 buildings/, '1 building') : asPicture(() => nothingNow(pictureSpare(s), pictureWorth(s).all))}`; }
     } else if (part[1] === 'again') {
       const plan = againPlan(s);
       const placed: string[] = [], out = plan ? plan.out.slice() : [];
@@ -13883,7 +13955,7 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     return { ok, note, fly, flies, open, view: view() };
   }
   if (part[0] === 'cederule') {
-    // (Release 2, cedepeace.ts) Peace at a price, switched in any month. Off until the owner answers.
+    // (Release 2, cedepeace.ts) Peace at a price, switched in any month.
     setCede(s, part[1] === 'on');
     ok = true;
     note = cedeSays(cedeSet(s));
@@ -13981,6 +14053,13 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     setParley(s, part[1] === 'on');
     ok = true;
     note = parleySet(s) ? parleyWords(noScript(s) ? PARLEY.says.onSand : PARLEY.says.on, { months: parleyNeed(s), truce: PARLEY.truce }) : PARLEY.says.off;
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'labgoalsrule') {
+    // (Release 2, labgoals.ts) A goal for the research teams, switched in any month. The rule itself is off until its ship list row or this turns it on.
+    setLabGoals(s, part[1] === 'on');
+    ok = true;
+    note = labGoalsSet(s) ? 'Research goals are on: choose a technology that is still locked on the RESEARCH chart, and your teams work toward it by themselves, step by step.' : 'Research goals are off: a team that is done waits for your word. What is being worked on goes on.';
     return { ok, note, fly, flies, open, view: view() };
   }
   if (part[0] === 'afterwarrule') {
@@ -15002,6 +15081,14 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     note = colonyHelpHelp(s);
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'shipsoutrule') {
+    // (Release 2, shipsout.ts: no enemy on a far island keeps computer America's whole army at home, nor a full harbour its
+    // next corps on the quay. The computer opponent thread's find of 26 December 2026.) In any month.
+    const on = part[1] === 'on';
+    ok = setShipsOut(s, on);
+    note = shipsOutHelp(s);
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'sidewarrule') {
     // (Release 2, sidewar.ts: a computer country's army across the sea fights its own front whatever the main army does,
     // and comes home when its war is won. The computer opponent thread's find of 25 December 2026.) In any month.
@@ -15659,6 +15746,8 @@ function tech() {
   const spyNote = !t.spyTeams ? ''
     : `${t.spyTeams === 1 ? `One of your ${t.teams} research teams is the secret service's own: it works` : `${t.spyTeams} of your ${t.teams} research teams are the secret service's own: they work`} only on the Intelligence branch.`
       + (t.spyFree > 0 && t.free === 0 ? ` ${t.spyFree === 1 ? 'It is the team standing idle: give it a project' : 'They are the teams standing idle: give them projects'} from the Intelligence branch.` : '');
+  // (Release 2, labgoals.ts) What a card's button does where the technology cannot be begun yet, and which are his goals.
+  const marks = goalMarks(s, up);
   return {
     ok: true, nation: me.name, date: turnToDate(s.turn).label, up,
     teams: t.teams, busy: t.busy, idle: Math.max(0, t.teams - t.busy), done: t.done, total: t.total,
@@ -15677,14 +15766,20 @@ function tech() {
       // (Release 2, wish.ts: its team was taken off for a unit he asked for.)
       why: n.state === 'ready' ? (!up ? 'It is not your month.' : n.why !== null && n.kept !== undefined ? `Its team was needed for a unit you asked for. ${n.kept > 0 ? `${n.kept === 1 ? 'The month of work' : `The ${n.kept} months of work`} on it ${n.kept === 1 ? 'is' : 'are'} kept, and a` : 'A'} team goes back to it when one is free.` : n.why ?? '') : '',
       stop: up && n.state === 'work',
+      ...(({ lead, ...m }) => ({ ...m, ...(lead ? { text: `${lead} ${n.text}` } : {}), ...(m.can ? { why: '' } : {}) }))(marks.get(n.id) ?? {}),
     })),
   };
 }
 
-/** Puts one of the player's free research teams to work on a technology. */
+/** Puts one of the player's free research teams to work on a technology, or makes it a goal of theirs. */
 function techStart(id: string) {
   const s = game();
   const why = whyNotOrderResearch(s, id);
+  // (Release 2, labgoals.ts) One that cannot be begun yet becomes a goal, or is one no longer: `why` is then what was done.
+  if (why !== null && labGoalsOn(s) && humanUp(s) && !onEve(s)) {
+    const done = pressGoal(s, id);
+    return { ok: done.ok, why: done.note, view: view() };
+  }
   return { ok: orderResearch(s, id), why: why ?? '', view: view() };
 }
 
@@ -15950,17 +16045,28 @@ let lessonBook: Notebook = readNotebook(null);
 let lessonBookChanged = false;
 /** Lessons stamped DONE since the game last asked, in order: the note it shows takes the stamp. */
 let lessonStamps: string[] = [];
-/** The tip on screen, the month it came in, and the orders given since: it goes at the next order or the month's end. */
-let lessonTip: { id: string; turn: number; acts: number } | null = null;
-/** How many of his lines were cut through no guns when his month was last open (-1: not yet counted in this campaign). */
-let lessonCuts = -1;
+/** The tip on screen, the province it is about (or -1), the month it came in, and the orders given since: it goes at the next order or the month's end. */
+let lessonTip: { id: string; reg: number; turn: number; acts: number } | null = null;
+/** Which of his lines were cut through no guns when his month was last open, and the provinces he held then (null: not yet read in this campaign). */
+let lessonCuts: { cut: number[]; mine: number[] } | null = null;
+/** The month in which each note first stood on the desk, by its id: of the ten, and of the four after them. */
+let lessonSince: Record<string, number> = {};
+/** A note comes up: its month is written down the first time, in the notebook too, which a save read in goes by. */
+function lessonCame(s: Game, id: string): void {
+  if (lessonSince[id] !== undefined) return;
+  lessonSince[id] = s.turn;
+  keepCame(s, lessonBook, lessonSince);
+  lessonBookChanged = true;
+}
+/** True for a note that has had its months on the desk (STANDS_MOST) and is still not done: it makes way for any other that is due. */
+const lessonStood = (id: string): boolean => !!g && lessonSince[id] !== undefined && g.turn - lessonSince[id] >= STANDS_MOST;
 
 /** The one of the four notes after the ten that the desk shows, or ''; and the month in which one was last done or put away: the next waits it out. */
 let moreShown = '', moreLast = -1;
 
-/** A campaign begun or read in: nothing of the last one's notes stands on the desk. */
-function lessonsBegin(first: boolean): void {
-  lessonStamps = []; lessonTip = null; lessonCuts = -1;
+/** A campaign begun or read in (`saved`): nothing of the last one's notes stands on the desk. */
+function lessonsBegin(first: boolean, saved = false): void {
+  lessonStamps = []; lessonTip = null; lessonCuts = null; lessonSince = saved && g ? cameIn(g, lessonBook) : {};
   moreShown = ''; moreLast = -1;
   if (first) {
     // (As the browser's lessonsBegun: a player who had switched the notes off and comes back through FIRST COMMAND has
@@ -16018,16 +16124,19 @@ function moreStands(s: Game, due: Due): boolean {
 }
 
 /** A tip is shown once, the first time its moment comes; the march's only once the march lesson is done. */
-function lessonTipDue(s: Game, id: string): void {
+function lessonTipDue(s: Game, id: string, reg = -1): void {
   if (lessonBook.tips.includes(id) || !lessonsOn(s, lessonBook) || !TIPS.some((t) => t.id === id)) return;
   if (id === 'kept' && !isDone(lessonBook, 'march')) return;
   lessonBook.tips.push(id);
   lessonBookChanged = true;
-  lessonTip = { id, turn: s.turn, acts: 0 };
+  lessonTip = { id, reg, turn: s.turn, acts: 0 };
 }
 
 /** His lines cut by bombers where no guns stood: the moment of the tip that says so. */
-const lessonCutCount = (s: Game): number => (s.human ? s.regions.filter((r) => r.ctrl === s.human && cutThroughGuns(s, r.id) === 0).length : 0);
+const lessonCutLines = (s: Game): { cut: number[]; mine: number[] } => {
+  const mine = s.human ? s.regions.filter((r) => r.ctrl === s.human).map((r) => r.id) : [];
+  return { cut: mine.filter((id) => cutThroughGuns(s, id) === 0), mine };
+};
 
 /** The war as an order of his finds it, to read his deeds against once it is carried out. */
 interface DeedMark { turn: number; reports: number; air: number; queue: Set<number>; kept: Set<string>; hand: { id: number; reg: number }[] }
@@ -16059,13 +16168,18 @@ function deedsSince(was: DeedMark, how: 'march' | 'rail' | ''): void {
   // in hand moved: by a march, or by the train it was ordered onto.
   const kept = [...keptMarches(s)].filter((k) => !was.kept.has(k));
   const moved = was.hand.some((h) => { const c = s.corps.find((x) => x.id === h.id); return !!c && !c.dead && c.reg !== h.reg; });
-  // (Any order he gives puts away a tip that came before it.)
+  // (What was brought about puts a tip away too, also where the order's own answer does not say so.)
   if (lessonTip && (fought.length || moved || kept.length || flew.length || ordered || queue.length !== was.queue.size)) lessonTip.acts++;
   if (fought.length) return;
   if (kept.length) lessonTipDue(s, 'kept');
   if (kept.length || (moved && how === 'march')) lessonDid(s, 'march');
   if (moved && how === 'rail' && !kept.length) lessonDid(s, 'rail');
 }
+
+/** The answers of an order that was given: neither refused nor empty. */
+const carriedOut = (out: unknown): boolean => { const o = out as { ok?: boolean; moved?: unknown[] } | null | undefined; return !!o && (o.ok ?? (Array.isArray(o.moved) ? o.moved.length > 0 : true)); };
+/** The page actions that order nothing: a page or a place opened, and what he sets for the whole campaign. */
+const NO_ORDER = /^(open|goto|fog|watch|nicknames|marked|history)\b|^\w+rule\b/;
 
 /**
  * One of the player's own orders, with its deeds read. `how` says what moving the army in hand means (a march or a
@@ -16076,6 +16190,8 @@ function playerOrder<A extends unknown[], R>(fn: (...a: A) => R, how: 'march' | 
     let was: DeedMark | null = null;
     try { was = g && counts(...a) ? deedMark(g, how && Array.isArray(a[0]) ? (a[0] as number[]) : []) : null; } catch { was = null; }
     const out = fn(...a);
+    // (Any order he gives puts away a tip that stood before it, by hand or by button.)
+    if (was && lessonTip && carriedOut(out) && !(typeof a[0] === 'string' && NO_ORDER.test(a[0]))) lessonTip.acts++;
     if (was) { try { deedsSince(was, how); } catch { /* (the notes never stop an order) */ } }
     return out;
   };
@@ -16093,6 +16209,9 @@ function actWithNotes(...a: Parameters<typeof act>): ReturnType<typeof act> {
     if (out.ok && g) {
       if (/^spy:(send|drop):/.test(a[0])) moreDid(g, 'agent');
       else if (/^spyrep:(photo|patrol):/.test(a[0])) moreDid(g, 'check');
+      // (every-month.ts) A chore he gives nearly every month: the answer says that he can say it once.
+      const once = sayOnce(g, a[0]);
+      if (once) out.note = `${out.note} ${once}`;
     }
   } catch { /* (nor stop an order) */ }
   return out;
@@ -16123,10 +16242,11 @@ const LESSON_GAME = 'unreal';
  * (Ruling b425, the design director, 18 November 2026.) The 3D game's swaps, lent here until lessons.json carries
  * them all as names.unreal: YOUR STAFF, opened from the red line under the date, where the browser has a STAFF tab; the
  * raid planned from the aircraft's own airfield; the month card's lines followed by their pins; the GUIDE on the
- * top bar. Each keeps its lesson inside its word limit (lesson 9 stays at 36).
+ * top bar. Each keeps its lesson inside its word limit. (Until 26 December 2026 lesson 9 asked him to take the air war
+ * from his staff first. A raid he orders by hand flies all the same, and the desk he took cost him the staff's own raids.)
  */
 const LESSON_NAMES_3D: [string, string][] = [
-  ['Open STAFF and take the air war into your own hands. In the planner choose bombers, a raid and a target.', 'In YOUR STAFF, take the air war yourself. Click your aircraft on the map: choose bombers, a raid and a target.'],
+  ['Open STAFF and take the air war into your own hands. In the planner choose bombers, a raid and a target.', 'Click your aircraft on the map: choose bombers, a raid and a target.'],
   ['STAFF hands you each desk when you want it', 'YOUR STAFF hands you each desk when you want it'],
   ['Click a line to go to its place', "Click a line's pin to go to its place"],
   ['Click one line of the card.', 'Click the pin on one line of the card.'],
@@ -16142,6 +16262,7 @@ try {
   if (buildDoorOn()) {
     for (const pair of [
       ['Winter is for building: open the ARSENAL and place one order.', 'Winter is for building: open BUILD and place one order.'],
+      ['While it rests, open the ARSENAL and place one order.', 'While it rests, open BUILD and place one order.'],
       ['in the ARSENAL', 'in BUILD'],
     ] as [string, string][]) if (!have.some(([was]) => was === pair[0])) have.push(pair);
   }
@@ -16151,65 +16272,132 @@ try {
  * A lesson as the screen shows it: its number, its words with the campaign's places filled in, and its deed line.
  * `open`: the page it sends the player to is open, and a lesson with words for that says them (lesson 10 in the
  * ARSENAL asks for the artillery corps: a note never asks for what is already done, the UI director, build 1640).
+ * `names`: the places or days it is about, where they are known.
  */
-function lessonShown(s: Game, l: Lesson, open = false, of = LESSONS.length) {
-  const w = lessonWords(s, l, LESSON_GAME, '', open);
+function lessonShown(s: Game, l: Lesson, open = false, of = LESSONS.length, names?: Record<string, string>) {
+  const w = lessonWords(s, l, LESSON_GAME, '', open, names);
   return { kind: 'lesson', id: l.id, n: l.n, of, head: w.head, text: w.text, deed: w.deed, does: l.does, due: l.due };
 }
 
-/** The army lesson 4 points at when none is in hand: one of his with a move left beside the enemy (the browser's flag). */
-function lessonFoeFlag(s: Game, inHand: number[]): number {
+/** The name of a province in running text. */
+const lessonPlace = (s: Game, reg: number): string => placeThe(s.regions[reg].name);
+/** As far from his capital as the crow flies: of armies or airfields alike, a note names the nearest, where the map opens. */
+const fromCapital = (s: Game, reg: number): number => { const c = s.regions[s.nations[s.human!]?.capital ?? -1], r = s.regions[reg]; return c ? Math.hypot(r.x - c.x, r.y - c.y) : 0; };
+
+/** So many armies of the rear are asked for a train: the way of each is worked out on the whole railway. */
+const RIDES_TRIED = 6;
+let rideKept: { s: Game; turn: number; mark: string; reg: number } | null = null;
+/**
+ * The army of the rear lesson 8 points at when none is in hand: of those MOVE THE ARMY would send to the front, the
+ * nearest to the capital that a train can take whole somewhere this month. -1 where there is none (the front is full, or the
+ * lines are cut). Kept until one of his corps stands otherwise.
+ */
+function lessonRide(s: Game): number {
   const me = s.human;
   if (!me) return -1;
-  const beside = s.regions.find((r) => r.units.some((c) => c.nat === me && c.ap > 0 && !c.dead) && r.nb.some((k) => s.regions[k].units.some((u) => s.nations[me].atWar.includes(u.nat))));
-  if (beside) return beside.id;
-  const held = s.corps.find((c) => inHand.includes(c.id) && !c.dead);
-  return held ? held.reg : -1;
+  const mark = `${s.corps.reduce((h, c) => (c.nat === me && !c.dead ? (h * 31 + c.id * 7 + c.reg * 131 + c.ap) | 0 : h), 0)}|${Object.keys(s.flags).length}`;
+  if (rideKept && rideKept.s === s && rideKept.turn === s.turn && rideKept.mark === mark) return rideKept.reg;
+  const goes = new Set((planReserves(s, undefined, goalTownsNear(s))?.goals ?? []).flatMap((x) => x.send).filter((w) => w.c.ap > 0).map((w) => w.c));
+  // (A click on its flag picks up every corps of his there that can be ordered: so only an army that would go whole, and never one with a guard in it.)
+  const whole = (id: number): Corps[] => s.regions[id].units.filter((c) => !c.dead && canOrder(s, c));
+  const regs = [...new Set([...goes].map((c) => c.reg))].filter((id) => whole(id).every((c) => goes.has(c)));
+  const reg = regs.sort((a, b) => fromCapital(s, a) - fromCapital(s, b)).slice(0, RIDES_TRIED).find((id) => trainInHand(s, { inHand: whole(id).map((c) => c.id) })) ?? -1;
+  rideKept = { s, turn: s.turn, mark, reg };
+  return reg;
+}
+
+/** What the note on goals says of the campaign still to be won, the short one first: its name and its last month. Undefined where neither is open. */
+function lessonGoal(s: Game): Record<string, string> | undefined {
+  const me = s.human!;
+  for (const key of ['short', 'long'] as const) {
+    const goal = goalState(s, key) === 'open' ? goalOf(s, me, key) : undefined;
+    if (!goal || goalBarred(s, me, goal)) continue;
+    const when = goalWhen(goal, (turn) => turnToDate(turn).label);
+    return { goal: GOAL_NAME[key], when: goal.until === undefined && goal.outlast === undefined ? `must be won ${when}` : `is ${when}` };
+  }
+  return undefined;
+}
+
+/** What only this game can tell of a lesson's moment: an attack worth making (lesson 4), an army of the rear a train could take (lesson 8). */
+const lessonMomentOf = (s: Game, moment: LessonMoment): Moment & { inHand: number[] } => ({
+  card: !!moment.card, inHand: (moment.inHand ?? []).filter((id) => Number.isFinite(id)),
+  worth: () => lessonStrike(s, []) !== null, rides: () => lessonRide(s) >= 0,
+});
+/** The attack lesson 4 points at, by an army in hand before any other. */
+const lessonStrike = (s: Game, inHand: number[]): { army: number; at: number } | null =>
+  attackToShow(s, lessonUp(s), new Set(s.corps.filter((c) => inHand.includes(c.id) && !c.dead).map((c) => c.reg)));
+
+/**
+ * A lesson with the place it is about: `region`, where the pointer stands on the map for one that points at a flag (the
+ * army to pick up, the army for the attack, the province under siege, the army that can ride, the bombers' airfield), and
+ * `target`, the ground lesson 4 would have him attack.
+ */
+function lessonPlaced(s: Game, l: Lesson, m: Moment & { inHand: number[] }, open: boolean) {
+  let region = -1, target = -1, names: Record<string, string> | undefined;
+  if (l.id === 'pickup') region = pickupPlace(s);
+  else if (l.id === 'city') region = siegeOf(s)?.region ?? -1;
+  else if (l.id === 'attack') {
+    const x = lessonStrike(s, m.inHand);
+    if (x) { region = x.army; target = x.at; names = { army: lessonPlace(s, x.army), target: lessonPlace(s, x.at) }; }
+  } else if (l.id === 'rail' && !trainInHand(s, m)) {
+    region = lessonRide(s);
+    if (region >= 0) names = { army: lessonPlace(s, region) };
+  } else if (l.id === 'raid') {
+    region = bomberField(s);
+    if (region >= 0) names = { field: lessonPlace(s, region) };
+  }
+  return { ...lessonShown(s, l, open, LESSONS.length, names), region, target };
 }
 
 /**
  * The note on the desk now, for the moment the screen describes: the lesson due, a tip, or the closing note; lesson
  * 1 laid on the month card while it is open; the lessons stamped since last asked; and the notebook when it changed.
- * The army in hand earns lesson 2 (its deed is picking one up). `region` is where the pointer stands on the map for
- * a lesson that points at a flag: the army to pick up, one beside the enemy, the province under siege.
+ * The army in hand earns lesson 2 (its deed is picking one up).
  */
 function lessonNow(moment: LessonMoment = {}) {
   const s = game();
-  const m: Moment = { card: !!moment.card, inHand: (moment.inHand ?? []).filter((id) => Number.isFinite(id)) };
+  const m = lessonMomentOf(s, moment);
   const on = lessonsOn(s, lessonBook), up = lessonUp(s);
   let note: Record<string, unknown> | null = null;
   let laid: Record<string, unknown> | null = null;
   moreShown = '';
   if (on && up) {
-    if (m.inHand!.length && s.corps.some((c) => m.inHand!.includes(c.id) && !c.dead && c.nat === s.human && canOrder(s, c))) lessonDid(s, 'pick', m);
+    if (m.inHand.length && s.corps.some((c) => m.inHand.includes(c.id) && !c.dead && c.nat === s.human && canOrder(s, c))) lessonDid(s, 'pick', m);
     if (!lessonBook.tips.includes('cut')) {
-      const cuts = lessonCutCount(s);
-      if (lessonCuts >= 0 && cuts > lessonCuts) lessonTipDue(s, 'cut');
-      lessonCuts = cuts;
+      // (A line that was cut before he took the province is no line guns of his would have saved.)
+      const was = lessonCuts, now = lessonCutLines(s), fresh = was ? now.cut.find((id) => !was.cut.includes(id) && was.mine.includes(id)) : undefined;
+      if (fresh !== undefined) lessonTipDue(s, 'cut', fresh);
+      lessonCuts = now;
     }
-    const l = currentLesson(s, lessonBook, m);
+    const l = currentLesson(s, lessonBook, m, lessonStood);
+    // (After the ten and their closing note, or once their months have gone by: one of the four, a month at a time. GOALS
+    // goes before a lesson once the first that is due has had its months on the desk, since it names a month that ends the
+    // campaign; the other three wait until every lesson that is due has had its own. So lesson 10, on winter, comes in the
+    // winter and not after them, in September: the newcomer's second playtest, 26 December 2026.)
+    const next = l?.due === 'card' ? null : currentMore(s, lessonBook, (due) => moreStands(s, due), moreLast, lessonStood);
+    const before = (id: string): boolean => lessonSince[id] !== undefined || lessonStood((id === 'goals' ? currentLesson(s, lessonBook, m) : l)!.id);
+    const more = next && (!l || (!lessonStood(next.id) && before(next.id))) ? next : null;
     if (lessonTip && !(lessonTip.acts < 1 && lessonTip.turn === s.turn)) lessonTip = null;
     // (A lesson that comes only with the month card goes before a tip, which waits until the card is put down.)
     if (lessonTip && !(l?.due === 'card' && m.card)) {
       const t = TIPS.find((x) => x.id === lessonTip!.id);
-      if (t) note = { kind: 'tip', id: t.id, n: 0, of: LESSONS.length, head: '', text: namedWords(t.text, LESSON_GAME), deed: '', does: '', due: t.when };
+      if (t) {
+        const said = lessonTip.reg >= 0 && t.named ? withNames(t.named, { place: lessonPlace(s, lessonTip.reg) }) : t.text;
+        note = { kind: 'tip', id: t.id, n: 0, of: LESSONS.length, head: '', text: namedWords(said, LESSON_GAME), deed: '', does: '', due: t.when, region: lessonTip.reg };
+      }
     } else if (l && l.id === 'month') {
       // (Lesson 1 lies on the month card itself and nowhere else.)
       laid = lessonShown(s, l);
+    } else if (more) {
+      moreShown = more.id;
+      lessonCame(s, more.id);
+      note = { ...lessonShown(s, more, false, MORE.length, more.due === 'goals' ? lessonGoal(s) : undefined), region: more.due === 'agent' ? freeAgent(s)?.reg ?? -1 : -1 };
     } else if (l) {
-      note = lessonShown(s, l, !!moment.open);
-      const at = l.id === 'pickup' ? pickupPlace(s) : l.id === 'attack' ? lessonFoeFlag(s, m.inHand!) : l.id === 'city' ? siegeOf(s)?.region ?? -1 : -1;
-      note.region = at;
+      lessonCame(s, l.id);
+      note = lessonPlaced(s, l, m, !!moment.open);
     } else if (closingOwed(s, lessonBook)) {
       const w = lessonWords(s, { ...LESSONS[0], text: CLOSING.text, deed: '' }, LESSON_GAME);
       note = { kind: 'closing', id: CLOSING.id, n: 0, of: LESSONS.length, head: CLOSING.head, text: w.text, deed: '', does: '', due: '' };
-    } else {
-      // (After the ten and their closing note: one of the four, a month at a time.)
-      const more = currentMore(s, lessonBook, (due) => moreStands(s, due), moreLast);
-      if (more) {
-        moreShown = more.id;
-        note = { ...lessonShown(s, more, false, MORE.length), region: more.due === 'agent' ? freeAgent(s)?.reg ?? -1 : -1 };
-      }
     }
   }
   const stamped = lessonStamps;
@@ -16238,17 +16426,22 @@ function lessonDeedOf(deed: string, moment: LessonMoment = {}) {
 function lessonAct(action: string, moment: LessonMoment = {}) {
   const s = game();
   const [what, id = ''] = action.split(':');
-  if (what === 'later') { const l = lessonsOn(s, lessonBook) ? currentLesson(s, lessonBook, { card: !!moment.card, inHand: moment.inHand ?? [] }) : null; if (l && l.id !== 'month') putAway(lessonBook, l.id); else if (!l && moreShown) { putAway(lessonBook, moreShown); moreLast = s.turn; } }
+  if (what === 'later') {
+    if (moreShown) { putAway(lessonBook, moreShown); moreLast = s.turn; }
+    else { const l = lessonsOn(s, lessonBook) ? currentLesson(s, lessonBook, lessonMomentOf(s, moment), lessonStood) : null; if (l && l.id !== 'month') putAway(lessonBook, l.id); }
+  }
   else if (what === 'back' || what === 'again') {
     if (what === 'back') bringBack(lessonBook, id); else showAgain(lessonBook, id);
-    if (MORE.some((l) => l.id === id)) moreLast = -1; // (asked for by name: it does not wait for next month)
+    // (Asked for by name: one of the four does not wait for next month nor for a lesson, and one of the ten makes way for no other yet.)
+    if (MORE.some((l) => l.id === id)) { moreLast = -1; lessonSince[id] = s.turn; } else delete lessonSince[id];
+    keepCame(s, lessonBook, lessonSince);
     if (!notesWanted(s, lessonBook)) { lessonBook.on = true; lessonBook.set = true; }
   }
-  else if (what === 'all') lessonsAgain(lessonBook);
+  else if (what === 'all') { lessonsAgain(lessonBook); lessonSince = {}; }
   else if (what === 'on' || what === 'off') { lessonBook.on = what === 'on'; lessonBook.set = true; }
   else if (what === 'field') { if (!lessonBook.on) { lessonBook.on = true; lessonBook.set = false; } }
-  else if (what === 'close') { if (!lessonBook.done.includes(CLOSING.id)) lessonBook.done.push(CLOSING.id); moreLast = s.turn; }
-  else if (what === 'tip') { lessonTip = null; return lessonNow(moment); }
+  else if (what === 'close' && !lessonTip) { if (!lessonBook.done.includes(CLOSING.id)) lessonBook.done.push(CLOSING.id); moreLast = s.turn; }
+  else if (what === 'tip' || what === 'close') { lessonTip = null; return lessonNow(moment); }
   else return lessonNow(moment);
   lessonBookChanged = true;
   return lessonNow(moment);
@@ -16256,7 +16449,7 @@ function lessonAct(action: string, moment: LessonMoment = {}) {
 
 /** The notebook from the player's file (any shape: what is missing is a new player's), or as it stands. */
 function lessonNotebook(kept?: unknown) {
-  if (kept !== undefined) { lessonBook = readNotebook(kept); lessonBookChanged = false; }
+  if (kept !== undefined) { lessonBook = readNotebook(kept); lessonBookChanged = false; if (g) lessonSince = cameIn(g, lessonBook); }
   return { book: lessonBook, door: { ...LESSON_DOOR, done: allDone(lessonBook), line: allDone(lessonBook) ? LESSON_DOOR.again : LESSON_DOOR.fresh }, campaign: FIRST_COMMAND, setting: LESSON_SETTING };
 }
 
@@ -16266,9 +16459,9 @@ function lessonGuide(moment: LessonMoment = {}) {
   const s = g;
   const first = !!s && firstCommand(s);
   let cur = '';
-  try { cur = s && lessonsOn(s, lessonBook) ? currentLesson(s, lessonBook, { card: !!moment.card, inHand: moment.inHand ?? [] })?.id ?? moreShown : ''; } catch { cur = ''; }
+  try { cur = s && lessonsOn(s, lessonBook) ? moreShown || (currentLesson(s, lessonBook, lessonMomentOf(s, moment), lessonStood)?.id ?? '') : ''; } catch { cur = ''; }
   const all = [...LESSONS, ...MORE];
-  const waiting = all.filter((l) => !isDone(lessonBook, l.id) && (lessonBook.later.includes(l.id) || l.id === cur));
+  const waiting = all.filter((l) => !isDone(lessonBook, l.id) && (lessonBook.later.includes(l.id) || l.id === cur || lessonStood(l.id)));
   const done = all.filter((l) => isDone(lessonBook, l.id)).length;
   const state = `${done ? `${WORD_COUNT[done]} done.` : 'None done yet.'}${waiting.length ? ` ${waiting.length === 1 ? 'One is' : `${WORD_COUNT[waiting.length]} are`} waiting for you.` : ''}`;
   let lit = false;
@@ -16370,9 +16563,9 @@ function find(name: string) {
 const { seaDoor, ...battleTable } = battleCalls({ game, attack: playerOrder(attack), raid: (k, t, ids, f) => playerOrder(act)(`raid:${k}:${t}:${ids.join('.')}`, -1, f) });
 
 /** What the table remembers beside the war itself, in one piece: the month that stops at sea is played, put by and laid down again with it. */
-const tableNow = () => ({ fallenNation, swapAsked, lastProbe, monthBook, lastCard, todoStood, planMonth, wreckAsked, cabinetAsked, scuttleAsked, domAsked, lastReel, lastMonth, offersAsked, ordersNow, ordersBefore, lessonBook, lessonBookChanged, lessonStamps, lessonTip, lessonCuts, moreShown, moreLast });
+const tableNow = () => ({ fallenNation, swapAsked, lastProbe, monthBook, lastCard, todoStood, planMonth, wreckAsked, cabinetAsked, scuttleAsked, domAsked, lastReel, lastMonth, offersAsked, ordersNow, ordersBefore, lessonBook, lessonBookChanged, lessonStamps, lessonTip, lessonCuts, lessonSince, moreShown, moreLast });
 const tableTo = (x: ReturnType<typeof tableNow>): void => {
-  ({ fallenNation, swapAsked, lastProbe, monthBook, lastCard, todoStood, planMonth, wreckAsked, cabinetAsked, scuttleAsked, domAsked, lastReel, lastMonth, offersAsked, ordersNow, ordersBefore, lessonBook, lessonBookChanged, lessonStamps, lessonTip, lessonCuts, moreShown, moreLast } = x);
+  ({ fallenNation, swapAsked, lastProbe, monthBook, lastCard, todoStood, planMonth, wreckAsked, cabinetAsked, scuttleAsked, domAsked, lastReel, lastMonth, offersAsked, ordersNow, ordersBefore, lessonBook, lessonBookChanged, lessonStamps, lessonTip, lessonCuts, lessonSince, moreShown, moreLast } = x);
 };
 // (Release 2, the 3D game's row `seacommand`) The month stops where a fleet of his meets the enemy: Rules/sea-offer.ts.
 const seaTable = seaOfferCalls({
@@ -16692,6 +16885,8 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   hitbackrule: (s) => setHitBack(s, true),
   // (Release 2, colonyhelp.ts: help for threatened colonies; switched in any month.)
   colonyhelprule: (s) => setColonyHelp(s, true),
+  // (Release 2, shipsout.ts: armies overseas set out; switched in any month.)
+  shipsoutrule: (s) => setShipsOut(s, true),
   // (Release 2, sidewar.ts: every front has a commander; switched in any month.)
   sidewarrule: (s) => setSideWar(s, true),
   // (Release 2, twooceans.ts: an army for two oceans; switched in any month.)
@@ -16718,6 +16913,12 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   // (Release 2, parley.ts: Peace after the great war, 25 December 2026. Its ship list row ships ON since Brian chose it
   // that day. The rule itself is off until this or the options row turns it on.)
   afterwarrule: (s) => setAfterWar(s, true),
+  // (Release 2, cedepeace.ts: Peace at a price, 25 December 2026. Its ship list row ships ON since the owner's pick "Let
+  // enemies name a price" of that day. The rule itself is off until this or the options row turns it on.)
+  cederule: (s) => { setCede(s, true); return cedeSet(s); },
+  // (Release 2, labgoals.ts: a goal for the research teams, 25 December 2026. Its ship list row ships ON since Brian
+  // chose it that day. The rule itself is off until this or the options row turns it on.)
+  labgoalsrule: (s) => { setLabGoals(s, true); return labGoalsSet(s); },
   // (Release 2, pacific.ts: Pacific landings by a country's own ships, 16 December 2026. Its ship list row ships ON
   // since Brian chose it on 22 December. The rule itself is off until this or the options row turns it on.)
   shorefreerule: (s) => setShoreFree(s, true),
@@ -16855,6 +17056,12 @@ function r2Ship(ids: string[]) {
     const fn = table[name] as ((...x: unknown[]) => Out) | undefined;
     if (typeof fn === 'function') table[name] = (...x: unknown[]) => { const out = fn(...x); return out && typeof out === 'object' && g ? say(g, out) : out; };
   };
+  // (Speed, 26 December 2026.) A screen that is looked at is worked out as a picture is, whatever its parts: what several of
+  // them ask of the same books is asked once. Questions alone stand here, never an order.
+  for (const name of ['page', 'ledger', 'diplomacy', 'research', 'buildBoard', 'raiseBoard', 'arsenal', 'offers', 'homeFront', 'bargainsLook', 'generals', 'openingCard', 'fleetInHand', 'force', 'roll']) {
+    const fn = table[name] as ((...x: unknown[]) => unknown) | undefined;
+    if (typeof fn === 'function') table[name] = (...x: unknown[]) => asPicture(() => fn(...x));
+  }
   heard('page', (s, out) => (out.id === 'moves' ? wellSaid(s, out) : pageSaid(s, out)));
   for (const name of ['province', 'previewAttack', 'marchPlan', 'landingPlan', 'takeOutlook', 'stormLook', 'sallyLook', 'railTip', 'railShow', 'warPlan', 'generals', 'arsenal', 'roll']) heard(name, (s, out) => pageSaid(s, out));
   for (const name of ['act', 'attack', 'move', 'rail', 'ship', 'landOn', 'force', 'forceOrder', 'walkIn']) heard(name, (s, out) => { if (typeof out.note === 'string') out.note = wellSaid(s, out.note); return out; });

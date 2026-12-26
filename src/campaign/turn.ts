@@ -2,6 +2,7 @@
 // the player does not, and the player's orders go through the same rules.
 
 import type { FoughtAir } from './airfought';
+import { flagNames, lookAt } from './look';
 import { KIND, MEN_PER_DIV, STACK, type Agent, type AirFleet, type AirMission, type AirReport, type BattleReport, type Build, type Cash, type Corps, type CrewOrder, type Field, type Fleet, type Game, type General, type Headline, type Ships, type ShoreReport, type Kind, type Mission, type Posture, type Region, type Skill, type Stance } from './types';
 import { plansView, type PlanItem } from './plans';
 import { AIRWAR, airBattles, airBases, airTargets, airWar, crowdedNews, moveTargets, overOcean, previewAir, rebaseAir, setMission, shipAir, spreadAir, type AirAssess } from './air';
@@ -37,7 +38,8 @@ import { blocked, blowBridges, crossingOf, whyNotBlow } from './rivers';
 import { cancelJob, jobsFor, orderJob, type JobKind, type JobOffer } from './engineers';
 import { tearUp, whyNotCutRail } from './rails';
 import { foundBureau, setTeams } from './research';
-import { startResearch, stopResearch, techView, whyNotResearch, type TechView } from './tech';
+import { labGoalsMonth, stopStep } from './labgoals';
+import { startResearch, techView, whyNotResearch, type TechView } from './tech';
 import { keepsStores, seaLanes, stores, type Lane, type StoresView } from './resources';
 import {
   bombard, bombardTargets, detach, escortLane, escortLanes, fleetCard, merge, mergeTargets, planBombard, planEscort, seaOptions, whyNotDetach, whyNotMerge,
@@ -280,6 +282,8 @@ export function beginHuman(g: Game): void {
   taskForcesMonth(g, current(g));
   // The next step toward each unit he has told his staff to bring about (release 2, wish.ts): before its desks, for it has the first call on a free team, a free factory and the money (nothing with that switch off).
   wishMonth(g);
+  // His free research teams take the next step toward the goals he set them (release 2, labgoals.ts; nothing with that switch off): before his staff's desk, which chooses for the rest.
+  labGoalsMonth(g);
   // Last, the desks he has handed to his staff do their month's work, each with one line of news (the grand campaign).
   // (Your own carriers wait for you, release 2, deckstaff.ts: aircraft he has stood down on a carrier fleet he keeps
   // under his own orders stay stood down through his air staff's month. Nothing with that switch off.)
@@ -3032,9 +3036,12 @@ export function rivalStaff(g: Game, nat: string): StaffView | null {
   }));
   const offensives: StaffView['offensives'] = [];
   if (source) {
+    // (Speed, 26 December 2026: its words are picked out of the war's flags once, not again for each country it is at war with.)
+    const said = `st:on:${nat}:`, words = flagNames(g).filter((k) => k.startsWith(said));
     for (const e of n.atWar) {
       // (The far-side fronts' word is kept under a key of its own, staff.ts `farWordKey`: never written with the far side off.)
-      const keys = Object.keys(g.flags).filter((k) => k === `st:on:${nat}:${e}` || k === `st:on:${nat}:${e}:far` || k.startsWith(`st:on:${nat}:${e}:t`));
+      const on = said + e, far = `${on}:far`, apart = `${on}:t`;
+      const keys = words.filter((k) => k === on || k === far || k.startsWith(apart));
       const since = keys.reduce((s, k) => Math.max(s, g.flags[k]), 0);
       // (ownarmy.ts: with that rule on, a word under which the staff's main army was given no orders at its last move,
       // having no troops of its own on any front it covers, is none the player is told of. An army apart has its own.)
@@ -3085,6 +3092,10 @@ export interface LastAct {
 
 /** The state of the campaign's last act, for an interface. Null outside the grand campaign or with nobody at the controls. */
 export function lastAct(g: Game): LastAct | null {
+  const L = lookAt(g);
+  return L ? L.once('last act', () => lastActNow(g)) : lastActNow(g);
+}
+function lastActNow(g: Game): LastAct | null {
   if (g.flags.open !== 1 || !g.human) return null;
   const why = whyNotDomination(g, g.human);
   return {
@@ -3145,7 +3156,7 @@ export function orderResearch(g: Game, id: string): boolean {
 
 /** Takes the player's team off a technology. The work done on it is lost. */
 export function orderStopResearch(g: Game, id: string): boolean {
-  return humanUp(g) && stopResearch(g, g.human!, id);
+  return humanUp(g) && stopStep(g, id);
 }
 
 /** Puts this many of the player's design teams on a branch of research. */
@@ -3323,6 +3334,10 @@ export function orderSkill(g: Game, general: number, skill: Skill): boolean {
 }
 
 export function declarable(g: Game): string[] {
+  const L = lookAt(g);
+  return L ? L.once('declarable', () => declarableNow(g)).slice() : declarableNow(g);
+}
+function declarableNow(g: Game): string[] {
   const me = g.human;
   if (!me || !g.nations[me].alive || onEve(g)) return [];
   const out = new Set<string>();

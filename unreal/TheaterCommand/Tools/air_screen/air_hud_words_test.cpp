@@ -229,7 +229,8 @@ int main(int Count, char** Words)
 		const std::vector<std::pair<std::string, std::string>> OnACard = { { "Groupement de Chasse 3 (4 of 10)", "4th GC 3" }, { "Groupement de Chasse 3 (10 of 10)", "10th GC 3" }, { "Groupement de Bombardement 1", "GB 1" },
 			{ "Groupe de Chasse I/12", "GC I/12" }, { "I. Gruppe, 1. Jagddivision", "I./1. JD" }, { "VIII. Gruppe, 1. Jagddivision", "VIII/1.JD" }, { "III./JG 1", "III./JG 1" }, { "Kampfgeschwader 2", "KG 2" },
 			{ "6. Fliegerdivision", "6. FD" }, { "No. 11 Group, 2nd Wing", "2/11 Gp." }, { "No. 303 (Polish) Squadron", "303 Sqn." }, { "No. 1 Wing RCAF (2 of 3)", "2/1 Wg." }, { "354th Fighter Group A", "354 FG A" },
-			{ "303rd Bomb Group", "303rd BG" }, { "3rd Fighter Aviation Corps, 7th Regiment", "7/3rd FC" }, { "1st Bomber Aviation Division", "1st BD" }, { "1\xC2\xAA Brigata Aerea, 6th Gruppo", "6/1\xC2\xAA BA" },
+			{ "303rd Bomb Group", "303rd BG" }, { "3rd Fighter Aviation Corps, 7th Regiment", "7/3rd FC" }, { "10th Guards Fighter Aviation Division, 7th Regiment", "7/10 GFD" }, { "8th Guards Bohemia Fighter Aviation Division, 2nd Regiment", "2/8 GBFD" },
+			{ "29th Fighter Aviation Regiment (3 of 3)", "3/29th FR" }, { "1st Bomber Aviation Division", "1st BD" }, { "1\xC2\xAA Brigata Aerea, 6th Gruppo", "6/1\xC2\xAA BA" },
 			{ "Escuadr\xC3\xB3n de Caza N.\xC2\xBA 3", "EC 3" }, { "Flotila 1 V\xC3\xA2n\xC4\x83toare, 2nd Group", "2nd Flot. 1 V\xC3\xA2n\xC4\x83." } };
 		for (const auto& [Name, Card] : OnACard)
 		{
@@ -241,6 +242,16 @@ int main(int Count, char** Words)
 		Check(Within("Groupement de Chasse 3 (4 of 10)", 14) == "GC 3 (4 of 10)", "the whole of it where there is room: " + Within("Groupement de Chasse 3 (4 of 10)", 14));
 		Check(Within("Fighting Three and Fighting Six", 30) == "Fighting Three & Fighting Six", "a name without a number has its words shortened");
 		Check(Within("Akagi fighter patrol", 9) == "Akagi ...", "and tells most at its start: " + Within("Akagi fighter patrol", 9));
+		// (the divisions of one great raid, wings of the same number among them: the air tester's Berlin, 26 December 2026)
+		{
+			std::set<std::string> Cards;
+			int Wings = 0;
+			for (const char* Of : { "10th Guards", "8th Guards Bohemia", "7th Guards", "5th Guards", "9th Guards Vyazma", "3rd Guards Kaluga", "29th", "30th" })
+			{
+				for (int K = 1; K <= 8; ++K, ++Wings) Cards.insert(Within(std::string(Of) + " Fighter Aviation Division, " + std::to_string(K) + (K == 1 ? "st" : K == 2 ? "nd" : K == 3 ? "rd" : "th") + " Regiment", 9));
+			}
+			Check(static_cast<int>(Cards.size()) == Wings, "eight divisions' wings on narrow cards: " + std::to_string(Cards.size()) + " names for " + std::to_string(Wings));
+		}
 		// No two squadrons of a raid look alike, however narrow the card.
 		const std::vector<std::vector<std::string>> Raids = { { "Groupement de Chasse 3", " (%d of 12)", "0" }, { "No. 11 Group", ", %d Wing", "0" }, { "3rd Fighter Aviation Corps", ", %d Regiment", "0" }, { "1\xC2\xAA Brigata Aerea", ", %d Gruppo", "0" },
 			{ "1. Jagddivision", "%s. Gruppe, ", "1" }, { "JG 1", "%s./", "1" }, { "Lentorykmentti 1", " (%d of 12)", "0" } };
@@ -261,6 +272,28 @@ int main(int Count, char** Words)
 				Check(Cards.size() == 12, Raid[0] + ": " + std::to_string(Cards.size()) + " of 12 cards tell theirs apart in " + std::to_string(Room) + " letters");
 			}
 		}
+	}
+	// ---- The after card's long lists of squadrons ----
+	{
+		using AirHudWords::ShortLists;
+		std::vector<std::string> Names = { "German I./JG 2", "I./JG 2", "II./JG 2", "III./JG 2", "Jagdgruppe 1", "1st Fighter Aviation Regiment (1 of 3)", "1st Fighter Aviation Regiment (2 of 3)" };
+		for (int K = 1; K <= 7; ++K) Names.push_back("8th Guards Division, " + std::to_string(K) + "th Regiment");
+		const auto All = [](int From, int To)
+		{
+			std::string Out;
+			for (int K = From; K <= To; ++K) Out += (K == From ? "" : K == To ? " and " : ", ") + std::string("the 8th Guards Division, ") + std::to_string(K) + "th Regiment";
+			return Out;
+		};
+		Same(ShortLists("The escort: " + All(1, 7) + " came late to the rendezvous and " + All(2, 6) + " missed it.", Names),
+			"The escort: the 8th Guards Division, 1th Regiment, the 8th Guards Division, 2th Regiment, the 8th Guards Division, 3th Regiment and 4 more came late to the rendezvous and "
+			"the 8th Guards Division, 2th Regiment, the 8th Guards Division, 3th Regiment, the 8th Guards Division, 4th Regiment and 2 more missed it.", "both lists of the escort's line cut short");
+		const std::string Four = "The escort: " + All(1, 4) + " came late to the rendezvous.";
+		Same(ShortLists(Four, Names), Four, "a list of four stays");
+		Same(ShortLists("On the day, well led: III./JG 2, the 1st Fighter Aviation Regiment (2 of 3), I./JG 2, II./JG 2 and the Jagdgruppe 1; ragged: the 1st Fighter Aviation Regiment (1 of 3).", Names),
+			"On the day, well led: III./JG 2, the 1st Fighter Aviation Regiment (2 of 3), I./JG 2 and 2 more; ragged: the 1st Fighter Aviation Regiment (1 of 3).", "names with and without the article");
+		const std::string Other = "The raid cost you 38 fighters and 45 bombers, and the Germans lost 108 fighters.";
+		Same(ShortLists(Other, Names), Other, "a line with no list stays");
+		Same(ShortLists(Four, {}), Four, "and with no names known");
 	}
 	if (Failures) std::printf("%d failures\n", Failures);
 	else std::printf("PASS: the plainer air battle screen's words\n");

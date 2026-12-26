@@ -1246,7 +1246,9 @@ export function planRaid(g: Game, kind: RaidKind, target: number, ids?: number[]
     const over = Math.floor(a.E), sent = Math.round(plan.fighters);
     // (Words ruled by the UI director, 04:55Z: the short line where every fighter sent can be over the target.)
     plan.tooFew = `Too few fighters to hold this sky: it takes at least ${AIR.sky.least} fighters still over the target at the end, and you are sending ${sent > over ? `${sent}, of which only ${over} can be over it` : over}.`;
-    plan.verdict = a.D <= 0 ? 'No fighters will come up' : FIGHT_VERDICT.find(([least]) => fc.success >= least)![1];
+    // (Out of the side's sight nobody has seen a fighter, which is not the same: the air battle tester, 26 December 2026,
+    // Rome in August 1943, "No fighters will come up", and 295 did.)
+    plan.verdict = a.D <= 0 && !(plan.fog && !plan.fog.live) ? 'No fighters will come up' : a.D <= 0 ? 'No fighters known there, but some may still come up' : FIGHT_VERDICT.find(([least]) => fc.success >= least)![1];
   }
   // (The Pacific playtest, 24 December 2026.) A fight for the sky that nobody can come up to: the card said "Chance of
   // success 50%: it could go either way" beside "Fighter odds overwhelming" and "200 fighters against no fighters".

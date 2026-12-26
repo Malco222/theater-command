@@ -80,6 +80,22 @@ namespace BattleMix
 				UE_LOG(LogTheater, Warning, TEXT("Battle sound: Content/Data/Sound/mix-alarm.json cannot be read (%s): no ship sounds an alarm."), UTF8_TO_TCHAR(Error.c_str()));
 			}
 		}
+		if (FParse::Param(FCommandLine::Get(), TEXT("TheaterSeaClose")))
+		{
+			// (row "seaclose": waves on the hulls, water falling back, ships filling, men running, over whichever mix this is)
+			FString CloseText;
+			std::string Both, Error = "it is not there";
+			if (FFileHelper::LoadFileToString(CloseText, *(FPaths::ProjectContentDir() / TEXT("Data/Sound/mix-sea-close.json")))
+				&& DeepSound::LayOver(std::string(TCHAR_TO_UTF8(*OutText)), std::string(TCHAR_TO_UTF8(*CloseText)), Both, Error))
+			{
+				OutText = FString(UTF8_TO_TCHAR(Both.c_str()));
+				UE_LOG(LogTheater, Display, TEXT("Battle sound: the sea from close by, Content/Data/Sound/mix-sea-close.json laid over the mix (-TheaterSeaClose)"));
+			}
+			else
+			{
+				UE_LOG(LogTheater, Warning, TEXT("Battle sound: Content/Data/Sound/mix-sea-close.json cannot be read (%s): the sea from close by stays silent."), UTF8_TO_TCHAR(Error.c_str()));
+			}
+		}
 		return true;
 	}
 
@@ -93,6 +109,18 @@ namespace BattleMix
 		}
 		Out.Read(Whole["shipAlarm"], bAir);
 		Out.Dice.Seed(Seed + 7);
+	}
+
+	void ReadSeaClose(const FString& Text, uint64 Seed, SeaClose::Ears& Out)
+	{
+		LandJson::Json Whole;
+		std::string Error;
+		if (!FParse::Param(FCommandLine::Get(), TEXT("TheaterSeaClose")) || !LandJson::Parse(std::string(TCHAR_TO_UTF8(*Text)), Whole, Error))
+		{
+			return;
+		}
+		Out.Read(Whole["seaClose"]);
+		Out.Dice.Seed(Seed + 11);
 	}
 
 	void ReadKit(const FString& Text, const char* Battle, uint64 Seed, DeepSound::Kit& Out)

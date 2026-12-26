@@ -29,7 +29,7 @@ const tools = (): string[] => [...block(words(), '\nTOOLS = (\n', '\n).split()')
 const foreign = (): string[] =>
   [...block(words(), '\nFOREIGN = {\n', '\n}\n').matchAll(/^ {8}'([\w ]+)'/gm)].flatMap((m) => m[1].trim().split(/\s+/));
 const mounted = (): string[] =>
-  readFileSync(`${tool}/mounted-5.8.4.txt`, 'utf8').split('\n').filter((l) => l && !l.startsWith('#')).map((l) => l.split('\t')[0]);
+  readFileSync(`${tool}/mounted-5.8.4.txt`, 'utf8').split('\n').filter((l: string) => l && !l.startsWith('#')).map((l: string) => l.split('\t')[0]);
 
 /** Every file under a folder, by its path. */
 const under = (folder: string): string[] =>
@@ -70,7 +70,7 @@ describe('the launch trim: what the game leans on is what the word keeps', () =>
 
   it('every module the game is built on is the engine\'s own or out of a kept plugin', () => {
     const rules = readFileSync(`${game}/Source/TheaterCommand/TheaterCommand.Build.cs`, 'utf8');
-    const lines = rules.split('\n').filter((l) => !l.trim().startsWith('//')).join('\n');
+    const lines = rules.split('\n').filter((l: string) => !l.trim().startsWith('//')).join('\n');
     const asked = new Set<string>();
     for (const m of lines.matchAll(/DependencyModuleNames\.(?:AddRange\(new string\[\]\s*\{([^}]*)\}|Add\(([^)]*)\))/g)) {
       for (const q of (m[1] ?? m[2]).matchAll(/"(\w+)"/g)) asked.add(q[1]);

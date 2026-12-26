@@ -31,6 +31,7 @@
 // where its side last saw boats (seasight.ts seenBoats), and the boats' staff moves its beats out of the aircraft its
 // side's boats last met (navy.ts quieterBeat, seenAir); neither predicts the other's move. The record is written only
 // while the patrol is live (seasight.ts noteSeaSight).
+import { whatIf } from './look';
 import { CAUSE, NAVY, airKit, aswKit, seaLatitude, seaRoutes, seaSquares, zoneOf } from './navy';
 import { AIR, AIRWAR, CARRIERS, airRange, assessAir, cover, deckBred, kmToSea, setMission, whyNotMission } from './air';
 import { mapDist } from './wrap';
@@ -180,7 +181,7 @@ export function watchWith(g: Game, f: AirFleet, z: number): { share: number; s: 
   const was = { m: f.mission, t: f.target };
   f.mission = 'seapatrol'; f.target = z;
   try {
-    const w = watchFor(g, z, (nat) => allied(g, nat, f.nat));
+    const w = whatIf(() => watchFor(g, z, (nat) => allied(g, nat, f.nat)));
     return w ? { share: w.s / w.R, s: w.s, R: w.R } : { share: 0, s: 0, R: patrolReach(g, f, z)?.R ?? 0 };
   } finally { f.mission = was.m; f.target = was.t; }
 }
@@ -241,7 +242,7 @@ export function patrolWorth(g: Game, nat: string, f: AirFleet, z: number, route:
   const was = { m: f.mission, t: f.target };
   f.mission = 'seapatrol'; f.target = z;
   let w1: Watch | null;
-  try { w1 = watchFor(g, z, side); } finally { f.mission = was.m; f.target = was.t; }
+  try { w1 = whatIf(() => watchFor(g, z, side)); } finally { f.mission = was.m; f.target = was.t; }
   if (!w1) return 0;
   let v = B * (w1.s * w1.kills - (w0 ? w0.s * w0.kills : 0)) * (CARRIERS.strike.value.ss ?? 0);
   // (Kept down without kit; with it, T7's share of what they would sink cut.)

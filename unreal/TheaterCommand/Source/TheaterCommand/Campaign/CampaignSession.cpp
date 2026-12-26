@@ -1680,6 +1680,7 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetBoolField(TEXT("carrierStrike"), Out.bCarrierStrike); // (release 2, harbourstrike.ts)
 	Object->TryGetBoolField(TEXT("roused"), Out.bRoused); // (release 2, roused.ts)
 	Object->TryGetBoolField(TEXT("parley"), Out.bParley); // (release 2, parley.ts)
+	Object->TryGetBoolField(TEXT("labGoals"), Out.bLabGoals); // (release 2, labgoals.ts: a goal for the research teams)
 	Object->TryGetBoolField(TEXT("afterWar"), Out.bAfterWar); // (release 2: peace after the great war)
 	Object->TryGetBoolField(TEXT("takenHeld"), Out.bTakenHeld); // (release 2, takenheld.ts)
 	Object->TryGetBoolField(TEXT("shoreFree"), Out.bShoreFree); // (release 2, pacific.ts)
@@ -1846,6 +1847,7 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetBoolField(TEXT("hitback"), Out.bHitBack); // (release 2, hitback.ts: armies under attack hit back)
 	Object->TryGetBoolField(TEXT("colonyhelp"), Out.bColonyHelp); // (release 2, colonyhelp.ts: help for threatened colonies)
 	Object->TryGetBoolField(TEXT("sidewar"), Out.bSideWar); // (release 2, sidewar.ts: every front has a commander)
+	Object->TryGetBoolField(TEXT("shipsout"), Out.bShipsOut); // (release 2, shipsout.ts: armies overseas set out)
 	Object->TryGetBoolField(TEXT("twooceans"), Out.bTwoOceans); // (release 2, twooceans.ts: an army for two oceans)
 	Object->TryGetBoolField(TEXT("isleguard"), Out.bIsleGuard); // (release 2, isleguard.ts: island countries guard their home)
 	Object->TryGetBoolField(TEXT("nextwar"), Out.bNextWar); // (release 2, nextwar.ts: armies sail on to the next war)
@@ -6983,6 +6985,7 @@ FResearch FCampaignSession::Research()
 				Entry->TryGetNumberField(TEXT("year"), Node.Year);
 				Entry->TryGetNumberField(TEXT("base"), Node.Base);
 				Entry->TryGetStringField(TEXT("tag"), Node.Tag);
+				Entry->TryGetStringField(TEXT("go"), Node.Go); // (release 2, labgoals.ts; no such field with its switch off)
 				const TArray<TSharedPtr<FJsonValue>>* All = nullptr;
 				if (Entry->TryGetArrayField(TEXT("all"), All))
 				{
@@ -8234,6 +8237,7 @@ namespace
 		Object->TryGetStringField(TEXT("does"), Note.Does);
 		Object->TryGetStringField(TEXT("due"), Note.Due);
 		if (Object->TryGetNumberField(TEXT("region"), Number) && Number >= 0.0) { Note.Region = static_cast<int32>(Number); }
+		if (Object->TryGetNumberField(TEXT("target"), Number) && Number >= 0.0) { Note.Target = static_cast<int32>(Number); }
 		return Note;
 	}
 

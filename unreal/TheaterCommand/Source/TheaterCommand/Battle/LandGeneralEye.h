@@ -617,6 +617,9 @@ namespace LandGeneralEye
 		if (Kind == "arm") return 1.8;
 		return (Kind == "art" ? 0.5 : Kind == "fort" || Kind == "bunker" ? 0.3 : 1.0) * std::clamp(std::sqrt(Drawn / 40.0), 0.4, 1.5);
 	}
+	/** How far before a line of men the look-at lies in that shot, for an eye so far back from it (over the ground): the men
+	 * stand twelve degrees under the middle of the picture, in its lower third (the hill view's 130 m back: 61 m). */
+	inline double AheadOf(double Back) { return 0.47 * Back; }
 	/** Where the opening shot comes down to: the look-at and the heading of the hill view there, its height and its tilt
 	 * (Input::OpenUp, OpenTilt); how many of his units it has in the picture with nothing in the way, and how much of the
 	 * ground ahead (0 to 1). */

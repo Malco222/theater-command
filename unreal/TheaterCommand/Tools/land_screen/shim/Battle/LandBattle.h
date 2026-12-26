@@ -24,6 +24,8 @@ public:
 	bool MomentsShown() const { return bMoments; }
 	bool bOpenings = false;
 	bool OpeningsShown() const { return bOpenings; }
+	bool bKeepUp = false;
+	bool KeepUpOffered() const { return bKeepUp; }
 	void GeneralMapLook(double, double) { Done.push_back("maplook"); }
 	void GeneralPress(const FVector2D&, int32, bool, int32) { Done.push_back("press"); }
 	void GeneralMove(const FVector2D&, int32) {}

@@ -357,7 +357,7 @@ namespace ShipParts
 		// A catapult on the quarterdeck with the ship's floatplane on it, and the crane that lifts it back aboard.
 		const double Tail = -C.H.Length * 0.43;
 		M.Box(At(Tail, 0.0, Y.Deck(Tail) + 0.6), FVector(18.0, 2.0, 1.2), L.Upper);
-		M.Vehicle(FMiniatureMesh::MainFighterOf(MiniatureParts::NationWanted()), At(Tail + 2.0, 0.0, Y.Deck(Tail) + 2.6), 1.0, 0.0);
+		M.Vehicle(FMiniatureMesh::MainFighterOf(MiniatureParts::NationWanted()), At(Tail + 2.0, 0.0, Y.Deck(Tail) + 2.6), 1.0, 0.0, !FMiniatureMesh::bDecksPlain);
 		Y.Crane(Tail - 12.0, 0.0, Y.Deck(Tail - 12.0), 12.0);
 		for (const double Hand : { -1.0, 1.0 })
 		{
@@ -676,7 +676,7 @@ namespace ShipParts
 		{
 			for (int32 K = 0; K < 2; ++K)
 			{
-				M.Vehicle(Plane, At(-Long * 0.2 - Row * 13.0, (K - 0.5) * 13.0, Top + 2.0), 1.0, 0.0);
+				M.Vehicle(Plane, At(-Long * 0.2 - Row * 13.0, (K - 0.5) * 13.0, Top + 2.0), 1.0, 0.0, !FMiniatureMesh::bDecksPlain);
 			}
 		}
 	}

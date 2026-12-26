@@ -214,6 +214,17 @@ describe('a factory he passes over', () => {
     TC().endMonth();
     expect((JSON.parse((TC().save() as { text: string }).text) as { flags: { todoStood?: Record<string, number> } }).flags.todoStood?.plant ?? 0).toBeLessThan(2);
   }, 60000);
+
+  // (Romania and Turkey, 24 months at peace with the plan said once for every month: the factory's row stood there all the
+  // same, and nothing on it said why.)
+  it('says that a factory is his to decide while his staff builds up his towns every month', () => {
+    start('ROM', 6000, (g) => { g.flags['cv:any'] = 1; for (const r of g.regions) if (r.ctrl === 'ROM') for (const line of ['market', 'farm', 'hall']) g.flags[`cv:${line}:${r.id}`] = 3; });
+    const own = ' Your staff builds up your towns every month, but a factory is yours to decide.';
+    for (let k = 0; k < 3 && !row(); k++) TC().endMonth(); // (in a full month the row stands with the chores)
+    expect(row()!.tip.endsWith(own)).toBe(false);
+    expect((TC().act('home:plan:every') as { ok: boolean }).ok).toBe(true);
+    expect(row()!.tip).toMatch(new RegExp(` Open [A-Z ]+ to order it\\.${own.replace('.', '\\.')}$`));
+  }, 60000);
 });
 
 describe("the staff's plan for a small purse", () => {

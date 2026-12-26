@@ -183,10 +183,14 @@ export const QUIET_ROWS: QuietRowClass[] = [
   { id: 'wish', k: '^arsenal$', t: '', key: 'list', by: 'title', why: '{tip}.', sort: ['wish'] },
   // (Its second playtest: Greece's units waited for men seven months running. That stops a run the month it comes and after a year.)
   { id: 'wish-old', k: '^arsenal$', t: ' WAITS? FOR MEN$', key: null, by: 'there', why: '' },
+  // (The playtest of the monthly orders, 25 December 2026, finds 2 and 3.) The enemy beside his ground outnumbers his army and
+  // a corps can be paid for: it stops a run the month the row comes, and so does the money for a corps his goal still lacks.
+  { id: 'army', k: '^arsenal$', t: '^YOUR ARMY COULD BE LARGER$', key: 'afford', by: 'there', why: 'The enemy beside your ground has more divisions than your whole army, and the treasury can pay for a corps.' },
   { id: 'order-else', k: '^arsenal$', t: '^NOTHING ELSE IS ON ORDER$', key: 'afford', by: 'there', why: '{tip}.' },
   { id: 'order', k: '^arsenal$', t: '', key: 'afford', by: 'there', why: 'Nothing is on order, and the treasury can pay for something.' },
   { id: 'towns', k: '^page:home$', t: 'WORTH BUILDING IN$', key: 'afford', by: 'there', why: 'The treasury can now pay for a building worth its price in one of your towns.' },
   { id: 'queue', k: '^page:home$', t: '', key: null, by: 'there', why: '' },
+  { id: 'short-pays', k: '^page:goals$', t: 'SHORT OF YOUR GOAL$', key: 'afford', by: 'there', why: 'The treasury can now pay for a corps toward your goal.', sort: ['pays'] },
   { id: 'short', k: '^page:goals$', t: 'SHORT OF YOUR GOAL$', key: null, by: 'there', why: '' },
   // (Release 2, aims.ts: the row of his next aim stands for months. A run stops when the aim is won, left or newly
   // set, and the doorway says that from the news's own lines; the row itself never stops one.)
