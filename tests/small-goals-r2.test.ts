@@ -400,6 +400,8 @@ describe('what the player is shown', () => {
       expect(goalNews(g)).toContain('Sweden\'s bold campaign was not taken up: A Nordic house.');
       const bold = page().sections[2];
       expect(bold.text).toContain('Not taken up: its time ran out.');
+      // (Sweden stands: what was lost was lost to the calendar alone.)
+      expect(page().sections[0].text.split('\n').at(-1)).toMatch(/^Lost: its time ran out when [A-Z][a-z]+ 19\d\d opened\.$/);
       expect(bold.text).not.toContain('An offer, never a duty');
     }
     finally { swe.short!.until = kept.short; swe.bold!.until = kept.bold; }
@@ -430,6 +432,17 @@ describe('the page says when a campaign is decided in this war, and why one is l
     const now = page0(g);
     expect(page().sections[0].rows.every((r) => r.title.startsWith('\u2713'))).toBe(true);
     expect(now).toBe('Lost: its time ran out at the end of December 1941. All of it is yours today, but too late.');
+  }, 120000);
+
+  it('one that asked for an army ashore was lost the day the enemy fell without it', () => {
+    const [nat, key] = Object.keys(GOALS).flatMap((n) => (['short', 'long', 'bold'] as const).filter((k) => k !== 'bold' && GOALS[n][k]?.ashore && GOALS[n][k]?.beaten?.length).map((k) => [n, k] as const))[0];
+    start(nat);
+    const g = game();
+    g.flags[`goal:${key}`] = 2;
+    for (const id of GOALS[nat][key]!.beaten!) { g.nations[id].alive = false; g.nations[id].dormant = false; }
+    TC().load(saveGame(g));
+    const at = page().sections.find((x) => x.text.startsWith(GOALS[nat][key]!.text))!;
+    expect(at.text.split('\n').at(-1)).toBe('Lost: the enemy fell before your army was ashore.');
   }, 120000);
 });
 

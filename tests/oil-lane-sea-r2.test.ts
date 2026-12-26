@@ -206,6 +206,18 @@ describe('small words of the two pages (played on 25 December 2026)', () => {
     expect(note).toMatch(/\nThe depots hold 760\.7 at this month's rate of use\./);
     expect(note).not.toContain('Full, they would hold');
   });
+
+  // (The screens' check, 26 December 2026: "346.4 lies in the supply depots, and the stock is growing", over "The depots hold 346.4".)
+  it('full depots are said to be full, not growing', () => {
+    const uk = JSON.parse(readFileSync(new URL('../unreal/TheaterCommand/Tools/map_feel/feel7-far-uk-apr1942.save.json', import.meta.url), 'utf8') as string) as Game;
+    uk.nations.UK.res!.sup = 400;
+    TC().load(JSON.stringify(uk));
+    const p = TC().page('supplies') as { headline: string; note: string };
+    expect(p.headline).toBe('The depots are full');
+    expect(p.note.split('\n')[0]).toBe('The supply depots are full, with 400 in them. 41.1 a month comes in and 38.6 goes out, and what is over cannot be kept.');
+    expect(p.note).not.toContain('The depots hold');
+    expect((TC().view() as unknown as { stores: { sup: { tip: string } } }).stores.sup.tip).toContain('The depots are full: what comes in over that cannot be kept.');
+  });
 });
 
 describe('a group whose patrol covers a contested sea of his lanes is not quiet', () => {

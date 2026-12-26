@@ -14,7 +14,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { addCorps, allied, atWar, capture, createGame, removeCorps, roomForAll, setWar } from '../src/campaign/game';
 import { sightOf } from '../src/campaign/intel';
-import { farRoad, marchOf } from '../src/campaign/marches';
+import { farRoad, marchOf, orderMarch } from '../src/campaign/marches';
 import { quietRowClass } from '../src/campaign/quiet';
 import { RESERVE_BEHIND, RESERVE_FAR, RESERVE_QUIET, TOWN_WANTS, planReserves, reservesOf, shareOut } from '../src/campaign/reserves';
 import { atFront, holdArmy } from '../src/campaign/round';
@@ -429,6 +429,27 @@ describe('said once for every month (25 December 2026: the same press as each mo
     expect(lines.filter((t) => /^\d+ corps that waited in the rear (are on the road|have marched) to /.test(t))).toHaveLength(1);
     expect(TC.view().todo.some((r) => r.t.endsWith('CORPS WAIT IN THE REAR'))).toBe(false);
     for (const c of put.slice(0, 2)) expect(where().get(c.id)).toEqual([c.reg, -1]);
+  });
+
+  // (Try to break the game, 26 December 2026: Britain sent a corps to Mongo by hand. "VIII Motorized Corps has arrived at
+  // Mongo", and it stood at Zouar, three provinces on: the order had taken it as it came.)
+  it('a corps he sent to a place himself stands there in the month it comes, and goes up in the next unless he holds it', () => {
+    const { g, put } = tired(), mine = put[0], to = at(g, REAR[2]);
+    expect(orderMarch(g, mine, to).kept).toBe(true);
+    g.flags[`sendk:${ME}`] = 1;
+    TC.load(saveGame(g));
+    TC.endMonth();
+    expect(where().get(mine.id)).toEqual([to, -1]);
+    // (The others that waited went up as ever.)
+    expect(put.slice(1).some((c) => where().get(c.id)!.join() !== [c.reg, -1].join())).toBe(true);
+    const next = TC.save().text, held = loadGame(next)!;
+    expect(holdArmy(held, to, true)).toBeGreaterThan(0);
+    TC.load(saveGame(held));
+    TC.endMonth();
+    expect(where().get(mine.id)).toEqual([to, -1]);
+    TC.load(next);
+    TC.endMonth();
+    expect(where().get(mine.id)).not.toEqual([to, -1]);
   });
 
   // (The playtest of the monthly orders, 25 December 2026, find 5: Brazil at peace in September 1939, three of its four

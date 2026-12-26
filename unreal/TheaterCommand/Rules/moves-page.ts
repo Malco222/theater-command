@@ -60,10 +60,13 @@ function stands(g: Game, f: FrontPlace): string {
 
 const goalRow = (g: Game, x: ReserveGoal, up: boolean): PageRow => {
   const n = x.send.length, r = g.regions[x.front.region], away = x.send.map(monthsAway), first = Math.min(...away), last = Math.max(...away);
+  // (Those whose road is long go by ship: reserves.ts byShip.)
+  const sail = x.send.filter((w) => w.sea).length, ship = !sail ? '' : sail === n ? ' by ship' : `, ${sail} of them by ship`;
+  const risk = Math.round(Math.max(0, ...x.send.map((w) => w.sea?.risk ?? 0)) * 100);
   return {
     nat: r.ctrl, title: `${r.name}  \u00B7  ${corpsN(n)}`,
-    lines: [`${corpsN(n)} from ${places(g, x.send.map((w) => w.c.reg))}: ${first !== last ? `the first ${when(first)}, the last in ${aboutMonths(last)}` : when(last)}.`, stands(g, x.front)],
-    buttons: [{ label: n === 1 ? 'SEND THIS ONE' : `SEND THESE ${n}`, act: `moves:send:${r.id}`, ok: up, tip: up ? `Orders ${n === 1 ? 'this corps' : `these ${n} corps`} to march to ${at(g, r.id)}, as a click on the map would. ${n === 1 ? 'It goes on by itself' : 'They go on by themselves'} as each month opens. Any other order ends the march.` : NOT_UP }, there(r.id)],
+    lines: [`${corpsN(n)} from ${places(g, x.send.map((w) => w.c.reg))}${ship}: ${first !== last ? `the first ${when(first)}, the last in ${aboutMonths(last)}` : when(last)}.`, stands(g, x.front), ...(risk >= 1 ? [`The crossing is not quite safe: about ${risk}% of the men would be caught at sea.`] : [])],
+    buttons: [{ label: n === 1 ? 'SEND THIS ONE' : `SEND THESE ${n}`, act: `moves:send:${r.id}`, ok: up, tip: up ? `Orders ${n === 1 ? 'this corps' : `these ${n} corps`} to ${sail === n ? 'go' : 'march'} to ${at(g, r.id)}${ship}, as a click on the map would. ${n === 1 ? 'It goes on by itself' : 'They go on by themselves'} as each month opens. Any other order ends the march.` : NOT_UP }, there(r.id)],
   };
 };
 
@@ -92,13 +95,15 @@ function staysRow(g: Game, me: string, all: StayPut[], plan: ReservePlan, sea: {
   const regs = (cs: Corps[]): string => places(g, cs.map((c) => c.reg));
   // (The night playtest of 26 December 2026: eight American corps shipped to Cornwall for a landing "need ships, since no road leads from
   // there to the front".) Those with the enemy's shore across the water wait for that.
-  const poised = stays.filter((x) => x.why === 'sea' || x.why === 'cut').flatMap((x) => x.corps).filter((c) => sea.poised.has(c));
+  const late = plan.late.filter((c) => !sea.going.has(c)), poised = [...stays.filter((x) => x.why === 'sea' || x.why === 'cut').flatMap((x) => x.corps), ...late].filter((c) => sea.poised.has(c));
   if (poised.length) lines.push(`${corpsN(poised.length)} ${poised.length === 1 ? 'has' : 'have'} the enemy's shore across the water, and ${poised.length === 1 ? 'waits' : 'wait'} for a landing of yours: ${regs(poised)}.${sea.none ? ` ${sea.none}` : ''}`);
   for (const w of WHY) { const cs = stays.filter((x) => x.why === w.why).flatMap((x) => x.corps).filter((c) => !sea.poised.has(c)); if (cs.length) lines.push(`${w.says(g, cs.length, regs(cs))}${w.why === 'sea' && sea.none && !poised.length ? ` ${sea.none}` : ''}${w.why === 'plan' && plan.now.home ? ` The enemy is near ${townName(g.regions[g.nations[me].capital])}: DROP THE PLAN, under THE WAY, and they can go home.` : ''}`); }
   const far = plan.far.filter((c) => !sea.going.has(c));
   if (far.length) lines.push(`${corpsN(far.length)} ${far.length === 1 ? 'is' : 'are'} more than ${RESERVE_FAR} months' march from a place that wants ${far.length === 1 ? 'it' : 'them'}: ${regs(far)}.`);
+  const wait = late.filter((c) => !sea.poised.has(c));
+  if (wait.length) lines.push(`${corpsN(wait.length)} ${wait.length === 1 ? 'finds' : 'find'} the front full, and would be more than ${LONE_FAR} months on the road only to wait behind an ally's troops: ${regs(wait)}.`);
   if (plan.lone.length) lines.push(`${plan.lone.length === 1 ? '1 corps would be' : `${corpsN(plan.lone.length)} would each be`} more than ${LONE_FAR} months on the road to an ally's front, and stand there without another of yours: ${regs(plan.lone)}.`);
-  const n = stays.reduce((k, x) => k + x.corps.length, 0) + far.length + plan.lone.length;
+  const n = stays.reduce((k, x) => k + x.corps.length, 0) + far.length + late.length + plan.lone.length;
   return lines.length ? { nat: me, title: `${corpsN(n)} ${n === 1 ? 'stays' : 'stay'} where ${n === 1 ? 'it is' : 'they are'}`, lines, buttons: [] } : null;
 }
 
@@ -167,11 +172,20 @@ export function monthPlan(g: Game, named: readonly number[] = []): ReservePlan |
   const plan = planReserves(g, undefined, named), met = (x: ReserveGoal): boolean => x.front.war || x.front.foes > 0;
   return plan?.now.eve ? { ...plan, goals: plan.goals.filter(met), close: plan.close.filter(met) } : plan;
 }
-/** What that order does as his month opens: the line that says so, or null where nobody waited or nobody could go. */
-export function sendMonth(g: Game, named: readonly number[] = []): MarchLine | null {
-  const plan = g.human && sendKept(g) ? monthPlan(g, named) : null;
+/** His corps on a march he ordered himself, not one his staff chose the place of: asked before the month's marches go on. */
+export const ownMarches = (g: Game): number[] => g.corps.filter((c) => !c.dead && c.nat === g.human && marchOf(g, c) >= 0 && !g.flags[`marchStaff:${c.id}`]).map((c) => c.id);
+/**
+ * What that order does as his month opens: the line that says so, or null where nobody waited or nobody could go.
+ * `came`: the corps that reached this very month the place he sent them to himself. They stand there for the month, and
+ * he can tell them HOLD THIS LINE. (Britain, May 1942: a corps sent to Mongo by hand, "VIII Motorized Corps has arrived
+ * at Mongo", and it stood three provinces away at Zouar before he had seen it: this order had taken it in the same breath.)
+ */
+export function sendMonth(g: Game, named: readonly number[] = [], came: readonly number[] = []): MarchLine | null {
+  const whole = g.human && sendKept(g) ? monthPlan(g, named) : null, stay = new Set(came);
+  const left = (xs: ReserveGoal[]): ReserveGoal[] => xs.map((x) => ({ ...x, send: x.send.filter((w) => !stay.has(w.c.id)) })).filter((x) => x.send.length);
+  const plan = whole && stay.size ? { ...whole, goals: left(whole.goals), close: left(whole.close) } : whole;
   if (!plan || !(sum(plan.goals) + sum(plan.close))) return null;
-  const did = sendReserves(g, plan, -1), n = did.went.length, last = Math.max(0, ...did.went.map((x) => x.months));
+  const did = sendReserves(g, plan, -1, false), n = did.went.length, last = Math.max(0, ...did.went.map((x) => x.months));
   if (!n) return null;
   const to = did.goals.map((x) => x.front.region), who = `${cap(corpsN(n))} that waited in the rear`, goes = places(g, to);
   const note = last ? `${who} ${n === 1 ? 'is' : 'are'} on the road to ${goes}: ${aboutMonths(last)}.` : `${who} ${n === 1 ? 'has' : 'have'} marched to ${goes}.`;
@@ -284,13 +298,13 @@ export function movesPage(s: Game, up: boolean, region = -1, named: readonly num
 function sent(s: Game, plan: ReservePlan | null, only: number): { ok: boolean; note: string } {
   if (!plan) return { ok: false, note: NOT_UP };
   const did = sendReserves(s, plan, only);
-  const n = did.went.length, kept = did.went.filter((x) => x.months > 0).length, last = Math.max(0, ...did.went.map((x) => x.months));
+  const n = did.went.length, kept = did.went.filter((x) => x.months > 0).length, last = Math.max(0, ...did.went.map((x) => x.months)), sail = did.went.filter((x) => x.sea).length;
   const no = did.stayed.length ? ` ${corpsN(did.stayed.length)} could not go: ${did.stayed[0].why}` : '';
   if (!n) return { ok: false, note: `Nobody could be sent.${no}` };
   const back = did.goals.filter((x) => x.front.behind).length, coast = did.goals.filter((x) => x.front.coast).length, seat = did.goals.find((x) => x.front.seat), front = did.goals.length - back - coast - (seat ? 1 : 0);
   const fronts = front ? `${front === 1 ? 'one place' : `${front} places`} at the front` : '', behind = back ? `${back === 1 ? 'one province' : `${back} provinces`} just behind ${front ? 'it' : 'the front'}` : '';
   const to = did.goals.length === 1 ? at(s, did.goals[0].front.region) : listed([seat ? `${at(s, seat.front.region)}, where your government sits` : '', fronts, coast ? `${coast === 1 ? 'a coast' : `${coast} coasts`} the watch has named` : '', behind].filter(Boolean));
-  return { ok: true, note: `${cap(corpsN(n))} ${n === 1 ? 'is' : 'are'} ${kept ? 'on the road' : 'sent'} to ${to}: ${kept ? `${kept < n ? `${n - kept} ${n - kept === 1 ? 'is' : 'are'} there already, ` : ''}the last in ${aboutMonths(last)} more. Any other order ends a march.` : `${n === 1 ? 'it is' : 'they are'} there this month.`}${no}` };
+  return { ok: true, note: `${cap(corpsN(n))} ${n === 1 ? 'is' : 'are'} ${kept ? (sail ? 'on the way' : 'on the road') : 'sent'} to ${to}${sail === n ? ' by ship' : sail ? `, ${sail} of them by ship` : ''}: ${kept ? `${kept < n ? `${n - kept} ${n - kept === 1 ? 'is' : 'are'} there already, ` : ''}the last in ${aboutMonths(last)} more. Any other order ends ${sail === n ? 'the voyage' : 'a march'}.` : `${n === 1 ? 'it is' : 'they are'} there this month.`}${no}` };
 }
 
 /** A press on the page (`moves:...`): what it did, in one sentence. */

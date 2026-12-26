@@ -9936,7 +9936,14 @@ namespace
 												// edge. It runs on to a second line, as the note under it does.)
 												SNew(STextBlock).Font(Font(TEXT("Regular"), 26)).ColorAndOpacity(Cream).AutoWrapText(true)
 												.Visibility_Lambda([this]() { return IsRaidCard() ? EVisibility::Collapsed : EVisibility::Visible; })
-												.Text_Lambda([this]() { return Controller.IsValid() ? FText::FromString(Controller->GetPage().Headline) : FText::GetEmpty(); })
+												.Text_Lambda([this]() { return Controller.IsValid() ? FText::FromString(HeadOf(Controller->GetPage().Headline)) : FText::GetEmpty(); })
+											]
+											+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 1.0f, 0.0f, 2.0f)
+											[
+												// (MOVE THE ARMY says four things at its head in a great war, and filled a third of a short page with them.)
+												SNew(STextBlock).Font(Font(TEXT("Regular"), 15)).ColorAndOpacity(Cream).AutoWrapText(true)
+												.Visibility_Lambda([this]() { return Controller.IsValid() && !IsRaidCard() && !AfterHead(Controller->GetPage().Headline).IsEmpty() ? EVisibility::Visible : EVisibility::Collapsed; })
+												.Text_Lambda([this]() { return Controller.IsValid() ? FText::FromString(AfterHead(Controller->GetPage().Headline)) : FText::GetEmpty(); })
 											]
 											+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 2.0f, 0.0f, 0.0f)
 											[
@@ -22007,7 +22014,14 @@ namespace
 					{
 						Cell->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(2.0f, 0.0f, 0.0f, 0.0f)
 						[
-							OfficeButton(TEXT("+"), BrightBrass, true, Skill.Blurb, [this, Id = General.Id, Key = Skill.Id]() { if (Controller.IsValid()) { Controller->SpendSkill(Id, Key); } })
+							// (Drawn on 26 December 2026: the page's ordinary button is wider than the room beside five pips, and it lay over
+							// the name of the skill next to it.)
+							SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(7.0f, 3.0f)).IsFocusable(false)
+							.ToolTipText(FText::FromString(Skill.Blurb))
+							.OnClicked_Lambda([this, Id = General.Id, Key = Skill.Id]() { if (Controller.IsValid()) { Controller->SpendSkill(Id, Key); } return FReply::Handled(); })
+							[
+								SNew(STextBlock).Text(FText::FromString(TEXT("+"))).Font(Font(TEXT("Bold"), 10)).ColorAndOpacity(BrightBrass)
+							]
 						];
 					}
 					Row->AddSlot().FillWidth(1.0f)[Cell];
@@ -22641,6 +22655,25 @@ namespace
 						])
 					]
 				];
+		}
+
+		/** Where a page's headline breaks: after its last whole sentence that fits on two lines of its big type; its whole length where it is short, or one sentence. */
+		static int32 HeadEnd(const FString& Headline)
+		{
+			constexpr int32 TwoLines = 92;
+			if (Headline.Len() <= TwoLines)
+			{
+				return Headline.Len();
+			}
+			const int32 Dot = Headline.Find(TEXT(". "), ESearchCase::CaseSensitive, ESearchDir::FromEnd, TwoLines);
+			return Dot == INDEX_NONE ? Headline.Len() : Dot + 1;
+		}
+		/** The headline's sentences that stand in big type, and those that follow in smaller type under them ('' for most pages). */
+		static FString HeadOf(const FString& Headline) { return Headline.Left(HeadEnd(Headline)); }
+		static FString AfterHead(const FString& Headline)
+		{
+			const FString Rest = Headline.Mid(HeadEnd(Headline)).TrimStart();
+			return Rest.IsEmpty() || Rest.EndsWith(TEXT(".")) ? Rest : Rest + TEXT(".");
 		}
 
 		TSharedRef<SWidget> OfficeButton(const TCHAR* Label, const FLinearColor& Ink, bool bEnabled, const FString& Tip, TFunction<void()> Pressed)

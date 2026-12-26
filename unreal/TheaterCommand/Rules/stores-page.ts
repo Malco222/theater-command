@@ -11,7 +11,7 @@ import { byHand } from '../../../src/campaign/depth';
 import { GROUNDED } from '../../../src/campaign/grounded';
 import { GOOD_NAME, laneNotCounted, type Good, type StoresView } from '../../../src/campaign/resources';
 import { RES } from '../../../src/campaign/resources';
-import { DRY_DOOR, dryCosts, dryHelps, dryLasts, dryPage, dryStands, fleetsAtSea, fleetsLaidUp, onlyPc, type DryHelp, type DryState } from '../../../src/campaign/runningdry';
+import { DRY_DOOR, dryCosts, dryFull, dryHelps, dryLasts, dryPage, dryStands, fleetsAtSea, fleetsLaidUp, onlyPc, type DryHelp, type DryState } from '../../../src/campaign/runningdry';
 import type { Game } from '../../../src/campaign/types';
 import { turnToDate } from '../../../src/core/ticket';
 import { NOT_UP, cap, see, tenth, type PageButton, type PageRow, type RoomPage } from './page-words';
@@ -52,9 +52,9 @@ export function storesPage(s: Game, v: StoresView | null, good: Good, state: Dry
   return {
     id: dryPage(good), title: GOOD_NAME[good].toUpperCase(),
     headline: state === 3 ? (b.met < 0.995 ? `Run out: ${onlyPc(b.met)} of the need was met as this month opened` : 'The need is met again, with next to nothing in the depots')
-      : dryLasts(b, s.turn) || (b.net > 0.05 ? 'The stock is growing' : 'The stock is steady'),
+      : dryLasts(b, s.turn) || (dryFull(b) ? 'The depots are full' : b.net > 0.05 ? 'The stock is growing' : 'The stock is steady'),
     // (Played on 25 December 2026: "The depots hold 760.7" right after "The oil depots are empty" read as if 760.7 lay in them.)
-    note: [dryStands(b, state), b.stock < 0.05 ? `Full, they would hold ${tenth(b.cap)} at this month's rate of use.` : `The depots hold ${tenth(b.cap)} at this month's rate of use.`, costs, will].filter(Boolean).join('\n'),
+    note: [dryStands(b, state), dryFull(b) ? '' : b.stock < 0.05 ? `Full, they would hold ${tenth(b.cap)} at this month's rate of use.` : `The depots hold ${tenth(b.cap)} at this month's rate of use.`, costs, will].filter(Boolean).join('\n'),
     top: [{ label: DRY_DOOR[other], act: `open:${dryPage(other)}`, ok: true, tip: `The same page for ${other === 'oil' ? 'the oil' : 'the supplies'}.` }],
     sections: [
       ...(helps.length ? [{
