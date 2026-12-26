@@ -1,7 +1,7 @@
 // What a player plays for where nothing is scripted (release 2, 24 December 2026, part of noscript.ts).
 //
-// The goals of goals.json were written against the war that was fought: Germany's asks for Warsaw, Oslo and Paris by the
-// end of 1940, France's to beat Germany. At Anything goes the wars and the strengths are dealt afresh, so the goals are
+// The goals of goals.json were written against the war that was fought: Germany's asks for Warsaw and Paris by the end
+// of 1941, France's to beat Germany. At Anything goes the wars and the strengths are dealt afresh, so the goals are
 // too, for every country alike and by the war's seed: the ground it wants from a neighbour, a larger country than it
 // began as, and the bold one, to beat that neighbour. The neighbour is the one it is at war with on the first day, else
 // the one its dealt claim is on, else a country of about its own strength beside it at home (it may get along with every

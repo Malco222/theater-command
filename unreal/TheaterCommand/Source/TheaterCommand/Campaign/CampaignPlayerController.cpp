@@ -20636,7 +20636,7 @@ void ACampaignPlayerController::FinishMonth()
 	if (!Month.Fallen.IsEmpty())
 	{
 		const FCampaignNation* Nation = Map->GetData().FindNation(Month.Fallen);
-		Notify(FString::Printf(TEXT("%s has fallen. The war goes on without you."), Nation ? *HeadThe(Nation->Name) : *Month.Fallen), 12.0);
+		Notify(FString::Printf(TEXT("%s has fallen. The world goes on without you."), Nation ? *HeadThe(Nation->Name) : *Month.Fallen), 12.0);
 	}
 	else
 	{
@@ -21252,7 +21252,7 @@ FText ACampaignPlayerController::GetRulesNote() const
 	const FCampaignView& View = Session->GetView();
 	if (View.Human.IsEmpty())
 	{
-		return FText::FromString(!View.Fallen.IsEmpty() ? TEXT("Your country has fallen. The war goes on without you.")
+		return FText::FromString(!View.Fallen.IsEmpty() ? TEXT("Your country has fallen. The world goes on without you.")
 			: View.bOpen ? TEXT("Watching a war nobody has seen") : TEXT("Watching history unfold"));
 	}
 	const FCampaignNation* Nation = Map.IsValid() ? Map->GetData().FindNation(View.Human) : nullptr;

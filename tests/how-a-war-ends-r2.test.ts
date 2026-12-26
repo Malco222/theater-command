@@ -1,0 +1,134 @@
+// How a war ends (war-ends.ts, finish.ts `ownWarOver`, domination.ts `allianceWar`): the playtest of late wars, 26 December
+// 2026, finds B, C, D, I and K, and the playtest of whole campaigns of that day, find 10. "The war is decided" was told in May
+// 1945 and taken back in August; a peace of his own closed nothing; a won world had no card; and in a war without alliances
+// one beaten neighbour was "the Allies are beaten". Played through the 3D game's own doorway.
+import { describe, expect, it, vi } from 'vitest';
+vi.hoisted(() => { (globalThis as Record<string, unknown>).TC_FAR = 1; });
+import '../unreal/TheaterCommand/Rules/campaign-bridge';
+import { signPeace } from '../src/campaign/diplomacy';
+import { startDomination, warDecided, whyNotDomination } from '../src/campaign/domination';
+import { ownWarOver } from '../src/campaign/finish';
+import { capitulate, setWar } from '../src/campaign/game';
+import { loadGame, saveGame } from '../src/campaign/save';
+import type { Game } from '../src/campaign/types';
+import { endNow, endRow, goesOn, ownWords, riseCards, worldCard, worldLine } from '../unreal/TheaterCommand/Rules/war-ends';
+
+interface Row { k: string; t: string; tip: string; tone?: number }
+interface Card { title: string; text: string; more?: string; good: boolean; facts?: { label: string; value: string }[] }
+interface PageOut { title: string; headline: string; note: string; top: { label: string; act: string; ok: boolean }[]; sections: { heading: string; rows: { title: string; lines: string[] }[] }[] }
+type Bridge = Record<string, (...args: unknown[]) => unknown>;
+const TC = (): Bridge => (globalThis as unknown as { TC: Bridge }).TC;
+const list = (): Row[] => (TC().view() as { todo: Row[] }).todo;
+const page = (): PageOut => TC().page('lastact') as PageOut;
+const cards = (): Card[] => (TC().endMonth() as { announce: Card[] }).announce;
+const ENDS = /^(THE WAR IS DECIDED|YOUR WAR IS OVER|THE WORLD IS YOURS)/;
+
+/** Britain's war after a month, on the chart of the whole world. */
+const opened = ((): string => {
+  const door = TC().starts() as { level: string; depth: string; history: string };
+  TC().start({ human: 'UK', view: 'grand', seed: 1, world: true, level: door.level, depth: door.depth, history: door.history, ship: [] });
+  TC().endMonth();
+  return (TC().save() as { text: string }).text;
+})();
+const war = (): Game => loadGame(opened) as Game;
+const load = (g: Game): void => { TC().load(saveGame(g)); };
+
+describe('a war that others are about to fight is not decided', () => {
+  it('waits for the notice given between two great powers, and names it where the last act is asked for', () => {
+    const g = war();
+    capitulate(g, 'GER', 'UK');
+    for (const a of ['UK', 'FRA', 'SOV', 'USA', 'JAP', 'ITA']) for (const b of ['UK', 'FRA', 'SOV', 'USA', 'JAP', 'ITA']) if (a < b && g.nations[a].atWar.includes(b)) signPeace(g, a, b);
+    expect(warDecided(g)).toMatchObject({ beaten: ['axis'], fallen: ['GER'] });
+    g.flags['fin:USA:JAP'] = g.turn;
+    g.flags['fin:SOV:JAP'] = g.turn;
+    expect(warDecided(g)).toBeNull();
+    expect(whyNotDomination(g)).toBe('The war between the alliances is not decided yet: The Soviet Union and America have given Japan notice of war. It is decided once no two great powers are at war with each other.');
+  }, 60000);
+});
+
+describe('his own war over while others fight on', () => {
+  const g = war();
+  capitulate(g, 'GER', 'UK');
+  setWar(g, 'USA', 'JAP');
+  it('is read for the country that fought and has made its peace, and for no other', () => {
+    expect(warDecided(g)).toBeNull();
+    expect(ownWarOver(g)).toEqual({ beaten: ['GER'], still: expect.arrayContaining(['USA', 'JAP']) });
+    expect(ownWarOver(g, 'SOV')).toBeNull(); // (it never fought)
+    expect(ownWarOver(g, 'JAP')).toBeNull(); // (it fights)
+    expect(ownWords(g, ownWarOver(g)!).how).toMatch(/^Germany is beaten, and you are at peace with every great power that stands: your war is over\. .*Japan.* fight on without you\.$/);
+  });
+  it('has a row, a page with the victory to take, and one card; and the page counts his war once he has taken it', () => {
+    load(g);
+    const row = list().find((r) => r.k === 'page:lastact')!;
+    expect(row.t).toBe('YOUR WAR IS OVER: TAKE THE VICTORY');
+    expect(row.t.length).toBeLessThanOrEqual(34);
+    expect(page()).toMatchObject({ title: 'THE LAST ACT', headline: 'Your war is over' });
+    expect(page().top.map((b) => b.act)).toEqual(['dom:peace']);
+    const told = cards().filter((c) => ENDS.test(c.title) || /^VICTORY/.test(c.title));
+    expect(told.filter((c) => /your war is over/.test(c.text)).length).toBe(1);
+    expect(cards().some((c) => /your war is over/.test(c.text))).toBe(false);
+    expect(TC().act('dom:peace')).toMatchObject({ ok: true });
+    expect(TC().act('dom:peace')).toMatchObject({ ok: false });
+    expect(list().some((r) => r.k === 'page:lastact')).toBe(false);
+    const counted = page().sections[0];
+    expect(counted.heading).toBe('YOUR VICTORY');
+    expect(counted.rows[0].title).toMatch(/^You led the United Kingdom for \d+ months$/);
+    expect(counted.rows[2]).toMatchObject({ title: 'One country fell to you', lines: [expect.stringMatching(/^Germany in /)] });
+  }, 60000);
+});
+
+describe('where nothing is scripted', () => {
+  it('one great power beaten is no war of the alliances: no row, no card, and the page says what is true', () => {
+    const g = war();
+    capitulate(g, 'GER', 'UK');
+    for (const n of Object.values(g.nations)) for (const e of [...n.atWar]) if (n.id < e) signPeace(g, n.id, e);
+    load(g);
+    expect(list().find((r) => r.k === 'page:lastact')?.t).toBe('THE WAR IS DECIDED: CHOOSE ITS END');
+    g.flags.noscript = 1; g.flags.hist = 5;
+    expect(warDecided(g)).not.toBeNull();
+    expect(endNow(g)).toBeNull();
+    load(g);
+    expect(list().some((r) => r.k === 'page:lastact')).toBe(false);
+    expect(page().headline).toBe('No great power is at war with another');
+    expect(page().note).toMatch(/^Germany is beaten, and no great power fights another today\. You can take the victory/);
+    capitulate(g, 'ITA', 'UK');
+    expect(endNow(g)).not.toBeNull(); // (both great powers of one alliance)
+  }, 60000);
+});
+
+describe('the race for the world, and the world won', () => {
+  const g = war();
+  capitulate(g, 'GER', 'UK');
+  for (const n of Object.values(g.nations)) for (const e of [...n.atWar]) if (n.id < e) signPeace(g, n.id, e);
+  startDomination(g, 'UK');
+  it('tells once of a rival past a half and once past two thirds, and keeps a row while it leads', () => {
+    const run = structuredClone(g), all = run.regions.reduce((n, r) => n + r.vp, 0);
+    const give = (share: number): void => { let held = run.regions.filter((r) => r.ctrl === 'SOV').reduce((n, r) => n + r.vp, 0); for (const r of run.regions) if (held < share * all && r.ctrl !== 'SOV' && r.ctrl !== 'UK') { held += r.vp; r.ctrl = 'SOV'; } };
+    expect(riseCards(run, 'UK', run.turn)).toEqual([]);
+    expect(endRow(run)).toBeNull();
+    give(0.52);
+    expect(riseCards(run, 'UK', run.turn).map((c) => [c.title, c.good])).toEqual([['THE SOVIET UNION HOLDS HALF THE WORLD', false]]);
+    expect(riseCards(run, 'UK', run.turn)).toEqual([]);
+    expect(endRow(run)!.t).toMatch(/^5\d% OF THE WORLD IS SOVIET$/);
+    give(0.7);
+    expect(riseCards(run, 'UK', run.turn).map((c) => c.title)).toEqual(['THE SOVIET UNION HOLDS TWO THIRDS OF THE WORLD']);
+  });
+  it('has a card for him who has won it, a row that stands, and a last line for him who has not', () => {
+    expect(worldCard(g, 'UK')).toBeNull();
+    expect(goesOn(g)).toBe('The world goes on without you.');
+    const all = g.regions.reduce((n, r) => n + r.vp, 0);
+    let held = 0;
+    for (const r of g.regions) if (held < 0.8 * all && !r.cap) { held += r.vp; r.ctrl = 'UK'; }
+    for (const id of ['ITA', 'FRA', 'SOV', 'USA', 'JAP']) if (g.nations[id].alive) capitulate(g, id, 'UK');
+    expect(g.flags['dom:won']).toBe(g.turn);
+    expect(goesOn(g)).toBe('The United Kingdom has won the world.');
+    expect(worldLine(g)).toBe('The world is yours: no great power is left to fight you.'); // (beside the result of the battle that won it)
+    load(g);
+    expect(list()[0]).toMatchObject({ t: 'THE WORLD IS YOURS', k: 'page:lastact' });
+    const out = cards();
+    const won = out.find((c) => c.title === 'THE WORLD IS YOURS')!;
+    expect(won.text).toMatch(/^No great power is left to fight you\. You hold \d+% of the world, and the last .+ laid down .+ arms\. Every capital on the map answers to London, one month after the alliances were dissolved\.$/);
+    expect(won.facts!.map((f) => f.label)).toEqual(['The last war', 'Countries you brought down', 'Your army today']);
+    expect(cards().some((c) => c.title === 'THE WORLD IS YOURS')).toBe(false);
+  }, 60000);
+});

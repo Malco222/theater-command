@@ -135,6 +135,7 @@ import { setStaffChecks, staffChecksOn } from '../../../src/campaign/staffchecks
 import { retoolsHelp, setStaffRetools, staffRetoolsOn } from '../../../src/campaign/staffretools';
 import { setStaffFog, staffFogOn } from '../../../src/campaign/staffknows';
 import { openingsOn, setOpenings } from '../../../src/campaign/opening';
+import { endNow, endRow, goesOn, ownCard, ownWords, riseCards, warCounted, worldCard, worldLine } from './war-ends';
 import { capturedHelp, capturedOn, ordersView, ordersWonLine, setCaptured } from '../../../src/campaign/captured';
 import { foreseenHelp, foreseenLine, foreseenOn, setForeseen } from '../../../src/campaign/foreseen';
 import { coastHeldHelp, coastHeldOn, setCoastHeld } from '../../../src/campaign/coastheld';
@@ -2794,7 +2795,7 @@ function wonBeforeFall(s: Game, nat: string, back: string): { nat: string; title
   return {
     nat, title: 'WON BEFORE THE FALL',
     text: `${upFirst(theName(s, nat))} fell in ${when}, with ${won.length === 1 ? 'one campaign' : `${inWords(won.length)} campaigns`} won: ${listNames(won.map((x) => `${x.goal.title} (the ${GOAL_NAME[x.key]})`))}.`,
-    more: back || 'The war goes on without you.',
+    more: back || goesOn(s),
     kicker: `Your campaigns \u00B7 ${when}`,
     facts: goals.slice(0, 3).map((x) => ({ label: x.goal.title, value: end[x.state] })),
     good: true, ending: true,
@@ -4717,9 +4718,11 @@ function battleNote(s: Game, r: BattleReport): string {
   // (Captured orders, release 2: where this battle took a general's orders, the result says so in one more sentence.
   // The 3D game shows a note only where no result card stands, after a landing or a march; a battle's own card is
   // built from the report, its price and who paid, so each of those calls gives the sentence again as `orders`.)
-  const said = battleSaid(s, r), won = ordersWonLine(s, r);
+  const said = battleSaid(s, r), won = besideCard(s, r);
   return won ? `${said} ${won}` : said;
 }
+/** What a battle won besides its ground: a general's orders, and the world itself (war-ends.ts). */
+const besideCard = (s: Game, r: BattleReport): string => [ordersWonLine(s, r), worldLine(s)].filter(Boolean).join(' ');
 function battleSaid(s: Game, r: BattleReport): string {
   if (r.yielded) return `The ${s.nations[r.defNat].adj} troops fell back from ${r.regionName} without a fight.`;
   const prisoners = r.prisoners > 0 ? `, ${r.prisoners.toLocaleString('en')} prisoners` : '';
@@ -4969,7 +4972,7 @@ function sally(region: number) {
   const why = r ? whyNotSallyOut(s, region) : 'Pick a province.';
   const report = why ? null : orderSally(s, region);
   const paid = report?.paid && !report.yielded ? { text: report.paid.att, sign: report.paid.sign ?? '' } : null;
-  return { report: namedReport(s, report), siege: false, fell: false, stands: '', marched: 0, note: report ? battleNote(s, report) : why ?? '', price: report ? priceLine(s, report) : '', orders: report ? ordersWonLine(s, report) : '', paid, moved: [] as { id: number; path: number[] }[], view: view() };
+  return { report: namedReport(s, report), siege: false, fell: false, stands: '', marched: 0, note: report ? battleNote(s, report) : why ?? '', price: report ? priceLine(s, report) : '', orders: report ? besideCard(s, report) : '', paid, moved: [] as { id: number; path: number[] }[], view: view() };
 }
 
 /**
@@ -5119,7 +5122,7 @@ function takeDone(s: Game, ids: number[], to: number, assault = true) {
           : res.stands === 'guard' ? `Your army stands round ${town}, and its town guard holds out. The assault can go in next month made ready.`
             : '';
   const paid = report?.paid && !report.yielded ? { text: report.paid.att, sign: report.paid.sign ?? '' } : null;
-  return { report: namedReport(s, report), siege: false, fell: res.fell, stands: res.stands ?? '', marched: res.moved, note, price: report ? priceLine(s, report) : '', orders: report ? ordersWonLine(s, report) : '', paid, moved };
+  return { report: namedReport(s, report), siege: false, fell: res.fell, stands: res.stands ?? '', marched: res.moved, note, price: report ? priceLine(s, report) : '', orders: report ? besideCard(s, report) : '', paid, moved };
 }
 
 /**
@@ -5185,7 +5188,7 @@ function storm(region: number) {
   let inside = 0;
   try { inside = townSiege(s, region)?.inside ?? 0; } catch { inside = 0; }
   const paid = report?.paid && !report.yielded ? { text: report.paid.att, sign: report.paid.sign ?? '' } : null;
-  return { report: namedReport(s, report), siege: false, fell, stands: fell || !report ? '' : inside > 0 ? 'garrison' : 'guard', marched: 0, note: report ? battleNote(s, report) : why ?? '', price: report ? priceLine(s, report) : '', orders: report ? ordersWonLine(s, report) : '', paid, moved: [] as { id: number; path: number[] }[], view: view() };
+  return { report: namedReport(s, report), siege: false, fell, stands: fell || !report ? '' : inside > 0 ? 'garrison' : 'guard', marched: 0, note: report ? battleNote(s, report) : why ?? '', price: report ? priceLine(s, report) : '', orders: report ? besideCard(s, report) : '', paid, moved: [] as { id: number; path: number[] }[], view: view() };
 }
 
 /** (Rules 84.1; ruling 176(e).) The gate's question for its holder: what the order does and whose trade it costs, as rows, before he gives it. */
@@ -5252,7 +5255,7 @@ function attack(ids: number[], to: number, fought?: number, field?: FieldBill) {
   const paid = report?.paid && !report.yielded ? { text: report.paid.att, sign: report.paid.sign ?? '' } : null;
   // (The Japan playtest's finding 9: a refused attack says why, in the rules' words.)
   const note = report ? battleNote(s, report) : (whyNotAttackWith(s, corpsById(s, ids), s.regions[to]) ?? 'The attack cannot be made.');
-  return { report: namedReport(s, report && siege ? { ...report, taken: false } : report), siege, note, price: report ? priceLine(s, report) : '', orders: report ? ordersWonLine(s, report) : '', paid, moved, view: view() };
+  return { report: namedReport(s, report && siege ? { ...report, taken: false } : report), siege, note, price: report ? priceLine(s, report) : '', orders: report ? besideCard(s, report) : '', paid, moved, view: view() };
 }
 
 // ---- The month on one card ---------------------------------------------------------------------------
@@ -6061,9 +6064,24 @@ function endMonth() {
         if (card) { card.text += ` ${w.how}`; card.more = w.left; } else announce.unshift(closeCard(s, me0, month0));
         s.flags['close:told'] = s.turn;
       }
+      // (The playtest of late wars, 26 December 2026, finds B, C, I and K: war-ends.ts.) A war that goes on after all has its
+      // close still to come. His own war over while others fight on, the race for the world, and the world won: a card each.
+      else {
+        const act = lastAct(s), foe = majorsOf(s).some((id) => s.nations[id]?.alive && atWar(s, me0, id));
+        if (act && !act.on && !endNow(s)) delete s.flags['close:told'];
+        if (foe) { delete s.flags['close:own']; delete s.flags['close:took']; }
+        if (act?.own && !s.flags['close:own']) {
+          const w = ownWords(s, act.own), told = campaignsTold(s, me0, month0);
+          if (card) { card.text += ` ${w.how}`; card.more = w.left; } else announce.unshift(ownCard(s, me0, act.own, month0, told.said, told.facts));
+          s.flags['close:own'] = s.turn;
+        }
+        if (act?.on) announce.unshift(...riseCards(s, me0, month0));
+        const won = act?.on && !s.flags['close:world'] ? worldCard(s, me0) : null;
+        if (won) { announce.unshift(won); s.flags['close:world'] = s.turn; }
+      }
     } catch { /* rules without the last act */ }
   }
-  { const act = s.human ? lastAct(s) : null; decidedOpened = act ? { s, turn: s.turn, on: !!act.decided } : null; }
+  decidedOpened = s.human && lastAct(s) ? { s, turn: s.turn, on: !!endNow(s) } : null;
   // (Release 2; the campaign playtest of 22 December 2026: the Netherlands won "Behind the water" as June 1940 opened,
   // fell that same month and was never told. Poland, whose campaigns are won by going down late, the same.) The country
   // has fallen with campaigns of its own won, this month or before: one card says which, with how it can come back.
@@ -6080,7 +6098,7 @@ function endMonth() {
       announce.unshift({
         nat: fallen, title: (fell?.title ?? theWords(`${upFirst(name)} has fallen`)).toUpperCase(),
         text: [fell?.text ?? said(fallen) ?? '', campaignsEnded(s, fallen)].filter((x) => x).join(' '),
-        more: fell?.more || 'The war goes on without you.', kicker: fell?.kicker ?? 'Your country', facts: fell?.facts ?? [],
+        more: fell?.more || goesOn(s), kicker: fell?.kicker ?? 'Your country', facts: fell?.facts ?? [],
         region: fell && fell.region >= 0 ? fell.region : capitalOfNat(fallen), good: false, ending: true,
       });
     }
@@ -8229,25 +8247,15 @@ function annexRow(s: Game): TodoRow | null {
 
 // ---- THE END OF A WON WAR (the campaign playtest of 24 December 2026, second look, find 5: "After victory, nothing") ----
 
-/** The first row of the chief's list while the war is decided and he has not chosen how it ends, or null. (Amber, so that of all rows only what he loses this month stands above it, and no chores' row takes it in.) */
-function lastActRow(s: Game): TodoRow | null {
-  const act = lastAct(s);
-  if (!act || !act.open || act.peace || act.on) return null;
-  return {
-    k: 'page:lastact', t: 'THE WAR IS DECIDED: CHOOSE ITS END', tone: 1,
-    tip: 'The war between the alliances is over, and what follows is yours to choose: keep the peace and leave the world as it is, or turn on every nation still standing and fight for all of it. Nothing is lost by waiting: play on as you like, and choose when you are ready.',
-  };
-}
-
 /** Whether the war between the alliances stood decided as the month in hand opened (endMonth keeps it for the next). */
 let decidedOpened: { s: Game; turn: number; on: boolean } | null = null;
 
 /** The war has been decided since `month` opened: by a fall or a peace of that month, his own or another's. In a war just loaded, by the last great power's fall alone. */
 function warJustDecided(s: Game, month: number): boolean {
-  const act = lastAct(s);
-  if (!act?.decided || act.on || s.flags['close:told']) return false;
+  const end = endNow(s);
+  if (!end || s.flags['close:told']) return false;
   if (decidedOpened && decidedOpened.s === s && decidedOpened.turn === month) return !decidedOpened.on;
-  return act.decided.fallen.some((id) => (s.nations[id]?.fellOn?.turn ?? 0) >= month);
+  return end.fallen.some((id) => (s.nations[id]?.fellOn?.turn ?? 0) >= month);
 }
 
 /** How long he has led his country, this month counted: "45 months". */
@@ -8270,14 +8278,22 @@ const wonIn = (s: Game, me: string, key: GoalKey): number => s.flags[`close:${ke
 
 /** The card of the month the war is decided: the campaigns he won in it and when, how long it took, and what is left to choose. */
 function closeCard(s: Game, me: string, month: number): { nat: string; title: string; text: string; good: boolean; kicker: string; more: string; facts: { label: string; value: string }[]; region: number; ending: boolean } {
-  const date = (t: number): string => turnToDate(t).label, w = closeWords(s, me);
+  const w = closeWords(s, me), told = campaignsTold(s, me, month);
+  return {
+    nat: me, title: 'THE WAR IS DECIDED', kicker: `The close of your war \u00B7 ${turnToDate(month).label}`, text: `${w.how} ${told.said}`,
+    more: w.left, facts: told.facts,
+    region: s.nations[me].capital, good: !lastAct(s)!.decided!.beaten.some((b) => b === bloc(s.nations[me])), ending: true,
+  };
+}
+
+/** What a war's closing card says of him: the campaigns he won and when, and how long he has led his country. */
+function campaignsTold(s: Game, me: string, month: number): { said: string; facts: { label: string; value: string }[]; won: string[] } {
+  const date = (t: number): string => turnToDate(t).label;
   const won = GOAL_KEYS.filter((key) => goalOf(s, me, key) && goalState(s, key) === 'won').map((key) => ({ key, title: goalOf(s, me, key)!.title, at: wonIn(s, me, key) }));
   const said = won.map((x) => `${x.title}, your ${GOAL_NAME[x.key]}${x.at ? `, in ${date(x.at)}` : ''}`);
   return {
-    nat: me, title: 'THE WAR IS DECIDED', kicker: `The close of your war \u00B7 ${date(month)}`,
-    text: `${w.how} ${said.length ? `You won ${said.join('; and ')}.` : 'None of your campaigns is won yet.'} You have led ${theName(s, me)} for ${warMonths(s, month)}.`,
-    more: w.left, facts: won.map((x) => ({ label: `The ${GOAL_NAME[x.key]}`, value: x.at ? `won, ${date(x.at)}` : 'won' })),
-    region: s.nations[me].capital, good: !lastAct(s)!.decided!.beaten.some((b) => b === bloc(s.nations[me])), ending: true,
+    said: `${said.length ? `You won ${said.join('; and ')}.` : 'None of your campaigns is won yet.'} You have led ${theName(s, me)} for ${warMonths(s, month)}.`,
+    facts: won.map((x) => ({ label: `The ${GOAL_NAME[x.key]}`, value: x.at ? `won, ${date(x.at)}` : 'won' })), won: said,
   };
 }
 
@@ -8329,7 +8345,7 @@ function pagesOf(s: Game): { id: string; label: string }[] {
   // (Release 2, atom.ts) The atomic project, where it is in this campaign.
   if (atomOn(s) && s.nations[s.human]?.alive) out.push({ id: 'atom', label: 'THE ATOMIC PROJECT' });
   const act = lastAct(s);
-  if (act && (act.decided || act.on)) out.push({ id: 'lastact', label: act.on ? 'THE WORLD STANDINGS' : 'THE LAST ACT' });
+  if (act && (act.decided || act.own || act.on)) out.push({ id: 'lastact', label: act.on ? 'THE WORLD STANDINGS' : 'THE LAST ACT' });
   return out;
 }
 
@@ -8949,7 +8965,7 @@ function todoRows(s: Game): TodoRow[] {
   // (The campaign playtest of 24 December 2026, second look, find 5: a war won in 1943 and "7 TOWNS DAMAGED" first on the
   // list for two years after.) The war is decided and how it ends is his to choose: it leads everything that is not red.
   // (And find 6:) land his cabinet asks him about, while the question is open.
-  try { const row = lastActRow(s); if (row) out.push(row); } catch { /* rules without the last act */ }
+  try { const row = endRow(s); if (row) out.push(row); } catch { /* rules without the last act */ }
   try { const row = annexRow(s); if (row) out.push(row); } catch { /* rules without the question */ }
   // (Release 2, Anything goes) A neighbour presses a demand for ground of his: its row stands until the demand is settled.
   try { const row = demandRow(s); if (row) out.push(row); } catch { /* rules without the demand */ }
@@ -9643,7 +9659,7 @@ function warsGoOn(s: Game): string {
 
 function lastActPage(s: Game): Page | null {
   const act = lastAct(s);
-  if (!act || !(act.decided || act.on)) return null;
+  if (!act || !(act.decided || act.own || act.on)) return null;
   const board = standings(s);
   const up = humanUp(s);
   // (Find 12 of the same playtest: "97.59479270357015 divisions". Whole divisions, as every card counts them.)
@@ -9676,9 +9692,16 @@ function lastActPage(s: Game): Page | null {
   } else if (act.on) note = need > 0
     ? `The last act began in ${turnToDate(act.since).label}. Every alliance is dissolved and every nation still standing is at war with every other. ${act.left} are left. The world goes to the last great power standing, once it holds ${needWords} of it: the countries still standing then lay down their arms.`
     : `The last act began in ${turnToDate(act.since).label}. Every alliance is dissolved and every nation still standing is at war with every other. ${act.left} are left. The last one standing wins the world.`;
-  else {
+  // (war-ends.ts: his own war over while other great powers fight on. The victory is his to take; the last act waits for their peace.)
+  else if (!act.decided) {
+    const w = ownWords(s, act.own!), took = !!s.flags['close:took'];
+    note = `${w.how} ${took ? 'You have taken the victory. World Domination opens here once no two great powers are at war with each other.' : 'You can take the victory, and play on as long as you like. World Domination opens here once no two great powers are at war with each other.'}${goOn ? ` ${goOn}` : ''}`;
+    if (!took) top.push({ label: 'TAKE THE VICTORY AND KEEP THE PEACE', act: 'dom:peace', ok: up, tip: `Your war is won, and the page counts it. ${goOn || 'You can go to war again in any month.'}` });
+    if (goOn && parleyAll(s).length) top.push({ label: PARLEY.says.pageTitle, act: 'open:peace', ok: true, tip: goOn });
+  } else {
     const why = whyNotOrderDomination(s);
-    note = `The war between the alliances is decided. You can take the victory and leave the world as it is, or choose World Domination: every alliance is dissolved, your allies of yesterday become your enemies, and the last nation standing wins. It cannot be undone.${act.peace ? ' You have taken the victory; the last act stays open to you.' : ''}${goOn ? ` ${goOn}` : ''}`;
+    // (Where nothing is scripted, one great power beaten is no war of the alliances: allianceWar.)
+    note = `${endNow(s) ? 'The war between the alliances is decided.' : `${upFirst(listOf(act.decided.fallen.map((id) => theName(s, id))))} ${act.decided.fallen.length === 1 ? 'is' : 'are'} beaten, and no great power fights another today.`} You can take the victory and leave the world as it is, or choose World Domination: every alliance is dissolved, your allies of yesterday become your enemies, and the world goes to the last great power standing${need > 0 ? `, once it holds ${needWords} of it` : ''}. It cannot be undone.${act.peace ? ' You have taken the victory; the last act stays open to you.' : ''}${goOn ? ` ${goOn}` : ''}`;
     if (domAsked === 0) top.push({ label: 'WORLD DOMINATION', act: 'dom:ask', ok: up && why === null, tip: why ?? 'Turn on every nation still standing. You will be asked twice whether you mean it.', danger: true });
     else top.push({ label: domAsked === 1 ? 'YES, I MEAN IT' : 'YES. BEGIN THE LAST ACT. IT CANNOT BE UNDONE', act: domAsked === 1 ? 'dom:ask2' : 'dom:yes', ok: up && why === null, tip: why ?? '', danger: true }, { label: 'NO', act: 'dom:no', ok: true, tip: 'Leave things as they are.' });
     if (!act.peace) top.push({ label: 'TAKE THE VICTORY AND KEEP THE PEACE', act: 'dom:peace', ok: up, tip: `${goOn ? `The war between the alliances is won, and the world stays as it is. ${goOn}` : 'The war is won. The world stays as it is, and'}${goOn ? ' The' : ' the'} last act can still be chosen in a later month.` });
@@ -9687,7 +9710,7 @@ function lastActPage(s: Game): Page | null {
   }
   return {
     id: 'lastact', title: act.on ? 'THE WORLD STANDINGS' : 'THE LAST ACT',
-    headline: act.winner ? 'The world is won' : act.on ? `${act.left} nations still stand` : 'The war is decided',
+    headline: act.winner ? 'The world is won' : act.on ? `${act.left} nations still stand` : endNow(s) ? 'The war is decided' : act.own ? 'Your war is over' : 'No great power is at war with another',
     note, top,
     sections: [
       // (Version 71) The two tests, as they stand for the player: the great powers still against him, and his share of the world.
@@ -9700,6 +9723,7 @@ function lastActPage(s: Game): Page | null {
             meter: Math.min(1, mine.share / need) },
         ],
       }] : []),
+      ...(!act.on && s.human && (act.peace || (act.own && s.flags['close:took'])) ? [warCounted(s, s.human, campaignsTold(s, s.human, s.turn).won, s.flags.seat ?? 1)] : []),
       { heading: 'STILL STANDING', text: '', rows: board.rows.map(row) },
       { heading: 'FALLEN', text: board.fallen.length ? '' : 'Nobody has fallen yet.', rows: board.fallen.map(row) },
     ],
@@ -10531,6 +10555,9 @@ function divsPress(s: Game, me: string, goal: Goal, c: GoalCheck): boolean {
   return goalEndsIn(s, me, goal) + 1 - s.turn <= takes * 1.25 + 3;
 }
 
+/** True where a goal's town is in the hands of a country of no alliance: a war of his own is a way to it too (the newcomer's playtest of 26 December 2026, A2). Never said of a country that stands in one, which may be his friend by tomorrow. */
+const takeable = (s: Game, r: Region): boolean => { const x = s.nations[r.ctrl]; return !!x?.alive && !bloc(x); };
+
 /**
  * How one thing a goal asks for stands today, as the objectives page says it under the tick: who holds the city, how
  * many divisions there are, and for a thing still open the screen that deals with it (release 2: the goals of the
@@ -10544,7 +10571,7 @@ function goalLine(s: Game, me: string, c: GoalCheck, goal?: Goal): string {
     // (24 December 2026, from a war as America: Paris "in the hands of France: it must be yours or an ally's" read as an
     // order to take it from a friend. A holder he is not at war with is said to be no enemy, with what makes it count.)
     case 'hold': return !r ? (c.done ? 'Done.' : 'Not yet.') : c.done ? `Held by ${theName(s, r.ctrl)}.`
-      : !atWar(s, me, r.ctrl) && s.nations[r.ctrl]?.alive ? `Held by ${theName(s, r.ctrl)}, no enemy of yours: it counts the day ${theName(s, r.ctrl)} is your ally.`
+      : !atWar(s, me, r.ctrl) && s.nations[r.ctrl]?.alive ? `Held by ${theName(s, r.ctrl)}, no enemy of yours: it counts the day ${theName(s, r.ctrl)} is your ally${takeable(s, r) ? ', or the day you take it in a war of your own' : ''}.`
       : `In the hands of ${theName(s, r.ctrl)}: it must be yours or an ally's.`;
     case 'own': return !r ? (c.done ? 'Done.' : 'Not yet.') : c.done ? 'Under your flag.' : allied(s, me, r.ctrl) ? `${upFirst(theName(s, r.ctrl))} keeps it: it must be under your own flag.` : `In the hands of ${theName(s, r.ctrl)}: it must be under your own flag.`;
     case 'all': {
@@ -10829,7 +10856,7 @@ function goalsPage(s: Game): Page | null {
   if (!sections.length) return null;
   return {
     id: 'goals', title: 'YOUR OBJECTIVES', headline: wonAny ? `${wonAny} campaign${wonAny === 1 ? '' : 's'} won${open ? `, ${open} still to win` : ''}` : open ? `${open} campaign${open === 1 ? '' : 's'} to win` : 'Nothing left to win',
-    note: gone ? `What ${theName(s, me)} played for, and how each campaign ended. The country has fallen, and the war goes on without you.` : 'What winning means for your country. Goals judge the war and never change it: you can play on after they are decided.',
+    note: gone ? `What ${theName(s, me)} played for, and how each campaign ended. The country has fallen. ${goesOn(s)}` : 'What winning means for your country. Goals judge the war and never change it: you can play on after they are decided.',
     top: [], sections,
   };
 }
@@ -11052,7 +11079,7 @@ function briefing() {
     const beginAt = (r: Region, kind: GoalCheck['kind']): string => {
       const them = theName(s, r.ctrl);
       return atWar(s, me.id, r.ctrl) || !s.nations[r.ctrl]?.alive ? ` Begin with ${r.name}, which ${them} holds.`
-        : kind === 'hold' ? ` It begins at ${r.name}: ${them} holds it and is no enemy of yours. It counts for you the day ${them} is your ally, and should an enemy take it, it is yours to win back.`
+        : kind === 'hold' ? ` It begins at ${r.name}: ${them} holds it and is no enemy of yours. It counts for you the day ${them} is your ally${takeable(s, r) ? ', or the day you take it in a war of your own' : ', and should an enemy take it, it is yours to win back'}.`
         : allied(s, me.id, r.ctrl) ? ` It begins at ${r.name}: your ally ${them} keeps it, and it must be under your own flag.`
         : ` It begins at ${r.name}: ${them} holds it, and you are at peace with ${them}. That war is yours to start, in DIPLOMACY.`;
     };
@@ -15392,7 +15419,7 @@ function act(action: string, region = -1, fought?: FoughtAir) {
   else if (action === 'dom:ask2') { domAsked = 2; ok = true; }
   else if (action === 'dom:no') { domAsked = 0; ok = true; }
   else if (action === 'dom:yes') { domAsked = 0; ok = orderDomination(s); note = ok ? 'The last act has begun. Every nation still standing is at war with every other.' : whyNotOrderDomination(s) ?? 'It cannot be chosen now.'; }
-  else if (action === 'dom:peace') { domAsked = 0; ok = orderKeepPeace(s); note = ok ? ['You take the victory, and the world stays as it is.', warsGoOn(s)].filter(Boolean).join(' ') : ''; }
+  else if (action === 'dom:peace') { domAsked = 0; ok = lastAct(s)?.own ? humanUp(s) && !s.flags['close:took'] && !!(s.flags['close:took'] = s.turn) : orderKeepPeace(s); note = ok ? ['You take the victory, and the world stays as it is.', warsGoOn(s)].filter(Boolean).join(' ') : ''; }
   const news = s.headlines.slice(h0).map((h) => h.text);
   return { ok, note: news.length ? news.join(' ') : note, fly, flies: fly ? [fly] : [], open: '', view: view() };
 }

@@ -109,7 +109,7 @@ import { STORM, dropWaits, readyAfter, settleWaits, stormNews, stormsHere, waiti
 import { frontierMonth } from './frontier';
 import { watchOpens } from './watchnow';
 import { aiWaits } from './stormstaff';
-import { finishMonthEnd, finishMonthOpen } from './finish';
+import { finishMonthEnd, finishMonthOpen, ownWarOver, type OwnWarOver } from './finish';
 import { staffRuns, type DeskId } from './depth';
 import { makeTask, releaseTask, retask, taskForcesMonth, whyNotTask } from './taskforce';
 import { aiShadows, orderShadow, shadowOn, shadowTargets, shadowsFollow, stopShadow, whyNotShadow } from './shadow';
@@ -3072,6 +3072,8 @@ export function rivalStaffs(g: Game): StaffView[] {
 export interface LastAct {
   /** How the war between the alliances was decided, or null while it is still being fought. */
   decided: Decided | null;
+  /** His own war, over while great powers fight on without him (finish.ts `ownWarOver`). Null once the war is decided. */
+  own: OwnWarOver | null;
   /** True while the player may still choose World Domination: the war is decided and the last act has not begun. */
   open: boolean;
   /** Why it cannot be chosen today, in words, or null. */
@@ -3090,9 +3092,9 @@ export interface LastAct {
 /** The state of the campaign's last act, for an interface. Null outside the grand campaign or with nobody at the controls. */
 export function lastAct(g: Game): LastAct | null {
   if (g.flags.open !== 1 || !g.human) return null;
-  const why = whyNotDomination(g, g.human);
+  const why = whyNotDomination(g, g.human), decided = warDecided(g);
   return {
-    decided: warDecided(g), open: why === null, why,
+    decided, own: decided ? null : ownWarOver(g), open: why === null, why,
     peace: g.flags['dom:peace'] ?? 0,
     on: dominating(g), since: g.flags.dom ?? 0,
     left: contenders(g).length,
