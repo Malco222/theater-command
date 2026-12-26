@@ -13738,16 +13738,6 @@ namespace LandField
 		OutZ = N.Z;
 	}
 
-	double Ground::HouseTopAt(double X, double Y) const
-	{
-		constexpr double Cottage = 7.0, Tower = 20.0;
-		const int K = In->HouseAt(X, Y);
-		if (K < 0) return 0.0;
-		const House& H = In->Houses[static_cast<size_t>(K)];
-		if (H.bKit) return std::max(Cottage, static_cast<double>(In->Bases[static_cast<size_t>(H.KitB)].Height));
-		return H.Type == HtChurch && H.Part == 2 ? Tower : Cottage;
-	}
-
 	double Ground::DrawnZ(double X, double Y) const
 	{
 		// As DrawnUp: the near tile's square the place is in, cut along its flatter diagonal, the height across the
@@ -13910,6 +13900,16 @@ namespace LandField
 	const std::vector<Placed>& Ground::Instances(Base B) const { return In->Inst[static_cast<size_t>(B)]; }
 	const std::vector<Footing>& Ground::Footings() const { return In->Footings; }
 	const std::vector<HedgeLine>& Ground::Hedges() const { return In->HedgeOut; }
+	double Ground::HouseTopAt(double X, double Y) const
+	{
+		constexpr double Cottage = 7.0, Tower = 20.0;
+		const int K = In->HouseAt(X, Y);
+		if (K < 0) return 0.0;
+		const House& H = In->Houses[static_cast<size_t>(K)];
+		if (H.bKit) return std::max(Cottage, static_cast<double>(In->Bases[static_cast<size_t>(H.KitB)].Height));
+		return H.Type == HtChurch && H.Part == 2 ? Tower : Cottage;
+	}
+
 	std::vector<HouseFoot> Ground::HouseFeet() const
 	{
 		std::vector<HouseFoot> Out;
