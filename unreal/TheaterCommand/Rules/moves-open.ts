@@ -27,10 +27,10 @@ function whoGoes(s: Game, x: OpenGoal): string {
 const besideIt = (x: OpenGoal): string => (!x.foes ? '' : `${x.foes === 1 ? 'One enemy corps stands' : `${x.foes} enemy corps stand`} beside it${x.risky ? `, more than twice the weight of what would walk in. The press for all of them leaves this one to you` : ''}.`);
 
 function goalRow(s: Game, up: boolean, x: OpenGoal): PageRow {
-  const r = s.regions[x.to], beside = besideIt(x);
+  const r = s.regions[x.to], beside = besideIt(x), dock = x.quay ? `No supplies reach the army at ${s.regions[x.from].name}. Take this harbour first, and your ships can feed it.` : '';
   return {
     nat: r.ctrl, title: `${r.name}  \u00B7  nobody seen there`,
-    lines: [`${x.gates ? 'Its town has only its own guard, which opens the gates. ' : ''}${whoGoes(s, x)}`, ...(beside ? [beside] : [])], tones: ['', ...(beside ? [x.risky ? 'amber' : 'muted'] : [])],
+    lines: [`${x.gates ? 'Its town has only its own guard, which opens the gates. ' : ''}${whoGoes(s, x)}`, ...(dock ? [dock] : []), ...(beside ? [beside] : [])], tones: ['', ...(dock ? ['amber' as const] : []), ...(beside ? [x.risky ? 'amber' : 'muted'] : [])],
     buttons: [{ label: 'WALK IN', act: `walkin:${x.to}`, ok: up, tip: `${whoGoes(s, x)} ${x.risky ? 'More than twice their weight of the enemy stands next door, and may drive them out again. ' : ''}The same order as a right-click on ${r.name}: the province is yours as they arrive.` }, see(x.to)],
   };
 }
@@ -49,6 +49,7 @@ function leftRow(s: Game, up: boolean, x: OpenLeft): PageRow {
       : x.why === 'seat' ? `Left alone: the army at ${from} is all that holds your capital.`
       : x.why === 'supplies' ? 'Left alone: no supplies would reach your troops there.'
         : x.why === 'town' ? "Left alone: the town's own guard would fight. March in from the map, and the card gives your chances first."
+          : x.why === 'quay' ? `Left alone for now: no supplies reach the army at ${from}, and it takes the harbour beside it first.`
           : `Left alone: every corps at ${from} that can be spared goes elsewhere.`;
   return { nat: s.regions[x.to].ctrl, title: `${s.regions[x.to].name}  \u00B7  nobody seen there`, lines: [why, ...(one ? [behindIt(s, x)] : [])], tones: ['muted', ...(one ? ['muted' as const] : [])], buttons: [...(one ? [{ label: 'WALK IN ALL THE SAME', act: `walkin:${x.to}`, ok: up, tip: up ? `${one.name} walks in from ${from}. ${behindIt(s, x)} The same order as a right-click on ${s.regions[x.to].name}.` : NOT_UP }] : []), see(x.to)] };
 }
