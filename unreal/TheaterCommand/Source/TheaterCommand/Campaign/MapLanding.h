@@ -519,6 +519,7 @@ namespace TheaterMapFight
 			for (const FShell& One : Plan.Shells)
 			{
 				if (One.Column == AtSea) { continue; }
+				if (One.At - 0.9 < VeilGathers + 0.1) { continue; } // (from others, farther out: she is still in the mist)
 				if (bHers) { Last = One.At - 0.9; Her.Fires.push_back(Last); }
 				bHers = !bHers;
 			}

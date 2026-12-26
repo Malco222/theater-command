@@ -7,7 +7,7 @@ Code only: no content step, no new picture, no material, no import, no rules bun
 
 What it does: an army is no longer five bronze giants on a painted disc. Each corps stands as what it is, round the army's flag: tanks, half-tracks, guns with their crews, horsemen, bridge builders, forts, men in two loose files, with their
 lorries and tents behind them. They face the enemy, or the nearest border. The ground under them is trodden brown, with the ruts of what rolled in. They keep to dry land, out of rivers, towns, airfields and woods, and stand closer where a
-country is small. An army you send off marches down the road, vehicles first, each man and tank by himself, and camps again where it halts. Flag, number, name, medals and tags are what they were. The flag stands behind its troops, whichever
+country is small. An army you send off marches down the road, vehicles first, each man and tank by himself, and camps again where it halts. Over a short way it goes as it stands; over a long one it falls into a column first. Its road goes round a town, not over the roofs. No vehicle stands or drives in another. Flag, number, name, medals and tags are what they were. The flag stands behind its troops, whichever
 way the map is turned. An army that is only glimpsed is a flag alone, as before; so is one on a rock with no room (Malta, the Azores).
 From the height he plays at the troops are drawn up to 1.55 times their size, so that they can be told apart; close to, the nearest armies get their finer models.
 
@@ -29,7 +29,7 @@ The log of 1 must say `The campaign map's armies: standing in the field, and mar
 2. In 004 or 006 it is harder than in launch 2 to say where an army stands, whose it is and how strong it is, or khaki and grey men are lost on their ground.
 3. In 011 the troops crawl like ants as the camera moves, or a flag, a number, a name or a factory sign is harder to read than in launch 2.
 4. In 007 the picked army has no bright ring, in 008 it still has one, or a click on the troops does not pick their army.
-5. In the film or in 018 an army slides, jumps, leaves men or its flag behind, marches through the air or over water, or stands twice.
+5. In the film or in 018 a vehicle drives through another or over a town's roofs, or an army slides, jumps, leaves men or its flag behind, marches through the air or over water, or stands twice.
 6. The mean of launches 1 and 4 over 012 to 014 is more than 2 frames a second under the mean of 2 and 3, or any falls under 45.
 7. The start of a war, a load or the end of a month stands still longer than in launch 2 by more than a tenth of a second. An army is laid in about 2 ms here, 11 ms for one in twenty and 50 ms at the most, a few milliseconds a frame,
    the nearest first: in `-TheaterSpeedLog` the lines are `LayTroops`, `BuildTroops` and `MarchTroops`.

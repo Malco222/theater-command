@@ -38,7 +38,7 @@ int main(int Words, char** Word)
 
 	FRandomStream Luck(static_cast<int32>(Asked("Seed=", 1.0)));
 	const int32 Wanted = static_cast<int32>(Asked("Fights=", 160.0));
-	int32 SumHeard = 0, MostHeard = 0, WentBack = 0, Wrecks = 0, Swept = 0;
+	int32 SumHeard = 0, MostHeard = 0, WentBack = 0, Wrecks = 0, Swept = 0, Fallen = 0;
 	long Camps = 0;
 	int32 Staged = 0, Dropped = 0, Overseas = 0, WholeOnes = 0, Heads = 0, SeenTheirs = 0, Columns = 0, FramesToMake = 0;
 	std::vector<double> Gaps, Wides, HandOver, Rough, MoveMs;
@@ -83,6 +83,7 @@ int main(int Words, char** Word)
 		const std::string Here = std::string(*Data.Regions[Went[0]->GetRegionId()].Name) + " to " + *To.Name + (Ask.bTown ? " (the town)" : "") + (Ask.bWon ? " won" : " lost");
 		Map->LastAskedFocus = Map->SurfacePoint(To.Center.X, To.Center.Y, 0.0);
 		++Staged;
+		Map->TroopsFallen.Reset(); // (a new month)
 		if (!Map->StageFight(Ask))
 		{
 			++Overseas;
@@ -143,7 +144,29 @@ int main(int Words, char** Word)
 				const bool bWasReady = Now.bReady;
 				const double Time = World->Now - Now.Began;
 				const bool bTheirsSeen = Now.Theirs.IsValid();
+				auto Standing = [&Map](const AArmyPiece* Piece) { FTroopsLent There; return Map->LendTroops(Piece, TArray<int32>(), There) ? static_cast<int>(There.Army.Things.size()) : 0; };
+				std::vector<int> Stood0;
+				for (const AArmyPiece* Piece : Went) { Stood0.push_back(Standing(Piece)); }
+				const int Theirs0 = Standing(Defends);
 				Map->TellFights(Before, Faced, FromFight);
+				// What was hit is missing from its army for the rest of the month, and nothing else is.
+				auto HitOf = [&](int32 C, double By) { int Many = 0; for (const auto& One : Now.Plan.Figures) { Many += One.Column == C && One.HitAt >= 0.0 && One.HitAt <= By ? 1 : 0; } return Many; };
+				for (int32 C = 0; bWasReady && C < Now.Columns.Num(); ++C)
+				{
+					for (size_t W = 0; W < Went.size(); ++W)
+					{
+						if (!Now.Columns[C].bWhole || Now.Columns[C].Corps.Num() == 0 || !Went[W]->GetCorps().ContainsByPredicate([&](const FViewCorps& Unit) { return Unit.Id == Now.Columns[C].Corps[0]; })) { continue; }
+						const int Hit = HitOf(C, Now.Plan.bWon ? World->Now - Now.Began : 1e6), Left = Standing(Went[W]);
+						Check(Left == std::max(Stood0[W] - Hit, std::min(Stood0[W], 3)), "what was hit still stands with its army, or more is missing than was hit", Here + ": " + std::to_string(Stood0[W]) + " less " + std::to_string(Hit) + " is " + std::to_string(Left));
+						Fallen += Stood0[W] - Left;
+					}
+				}
+				if (bWasReady && bTheirsSeen)
+				{
+					const int Hit = HitOf(-1, Now.Plan.bWon ? World->Now - Now.Began : 1e6), Left = Standing(Defends);
+					Check(Left == std::max(Theirs0 - Hit, std::min(Theirs0, 3)), "what was hit still stands with the beaten, or more is missing than was hit", Here + ": " + std::to_string(Theirs0) + " less " + std::to_string(Hit) + " is " + std::to_string(Left));
+					Fallen += Theirs0 - Left;
+				}
 				{
 					// Those who were beaten stand in the next province afterwards, or are no more.
 					const bool bGoBack = F % 4 != 2;
@@ -220,7 +243,8 @@ int main(int Words, char** Word)
 			for (const FTheaterFight::FLeft& Stays : Now.LeftBehind)
 			{
 				const AArmyPiece* Piece = Stays.Column >= 0 ? Now.Columns[Stays.Column].Piece.Get() : Now.Theirs.Get();
-				Check(Stays.Mesh.Get() && (Stays.Mesh.Get()->IsVisible() == (Piece && Piece->AreTroopsFighting()) || World->Now <= ToldLast), "a camp is gone while its army fights, or stands twice", Here + " at " + std::to_string(Time));
+				const bool bSmoked = Stays.GoneAt < 1e8;
+				Check(Stays.Mesh.Get() && (Stays.Mesh.Get()->IsVisible() == (bSmoked ? Time < Stays.GoneAt + TheaterMapFight::VeilGathers : Piece && Piece->AreTroopsFighting()) || World->Now <= ToldLast), "a camp is gone while its army fights, or stands twice", Here + " at " + std::to_string(Time));
 				Camps += Frame == 0 ? 0 : Stays.Mesh.Get() && Stays.Mesh.Get()->IsVisible() ? 1 : 0;
 			}
 			// Nothing that was hit lies under those who stand there once the winners have come, or the beaten attackers have gone.
@@ -331,7 +355,7 @@ int main(int Words, char** Word)
 	}
 	std::printf("%d attacks, %d of them seen, %d over water; %d columns (%d whole armies, %d told off), %d on an army that is seen; %.1f figures each\n", Staged, Dropped, Overseas, Columns, WholeOnes, Heads, SeenTheirs, Figures / std::max(Dropped, 1));
 	std::printf("what they left standing was seen in %ld frames\n", Camps);
-	std::printf("%d beaten armies went back from where they stood; %d of %d wrecks cleared away for those who come to stand there\n", WentBack, Swept, Wrecks);
+	std::printf("%d beaten armies went back from where they stood; %d of %d wrecks cleared away for those who come to stand there; %d missing from their armies afterwards\n", WentBack, Swept, Wrecks, Fallen);
 	std::printf("from flag to flag %.0f, %.0f, %.0f, %.0f, %.0f metres (a tenth, a quarter, half, three quarters, nine tenths); ground %.0f, %.0f, %.0f units wide\n", Middle(Gaps, 0.1), Middle(Gaps, 0.25), Middle(Gaps, 0.5), Middle(Gaps, 0.75), Middle(Gaps, 0.9), Middle(Wides, 0.1), Middle(Wides, 0.5), Middle(Wides, 0.9));
 	std::printf("the fastest %.1f m a second; handed on to the march %.1f m from its place, at most %.1f\n", Fastest, Middle(HandOver, 0.5), Middle(HandOver, 1.0));
 	std::printf("in the water %.2f%% of the time, among houses %.2f%%\n", 100.0 * Wet / std::max(Stood, 1.0), 100.0 * Housed / std::max(Stood, 1.0));

@@ -2439,6 +2439,8 @@ private:
 	void AfterFight(int32 RegionId, bool bMarch, bool bStorm, bool bSally, const FAttackResult& Result);
 	/** (Release 2, tc.Map.TrueFight) Whether the battle is now being fought before his eyes and its result waits for it: then nothing is told yet. */
 	bool HoldFight(int32 RegionId, bool bMarch, bool bStorm, bool bSally, const FAttackResult& Result);
+	/** (Release 2, tc.Map.TrueFightSea) The same of a fleet of his sent at another: whether that battle is now being seen, and the answer to the press waits for it. */
+	bool HoldSeaFight(const FString& Action, const FString& Note, const FString& Next, const TArray<FSortie>& Sorties, const FActExtras& Extras);
 	/** The eye goes down to a battle that is held, unless he has it before him already; and never up from where he is. */
 	void EyeToFight();
 	/** Each frame while it is: the result is told once it is decided on the map, or at once when he presses a key or clicks. */
@@ -2666,8 +2668,14 @@ private:
 		FFaceOff Card; // the attack's card, put away until then
 		bool bLanding = false; // it is a landing, which has no such card
 		FLandingResult Landing;
+		bool bSea = false; // it is a fleet's attack on another: what the press that sent it in was answered, all of it
+		FString Pressed, Note, Next;
+		TArray<FSortie> Sorties;
+		FActExtras Extras;
 	};
 	FFightHeld FightHeld;
+	bool bTellsSeaFight = false; // (the answer AfterPress has now was held back for such a battle)
+	bool bSawSeaFight = false;   // (and it was seen: no puffs of smoke over that sea as well)
 	// (and an attack on him that is being seen in the watch of the others' month: the step it belongs to, and where it is; and
 	// the step of this month's calm tour whose worst attack is to be seen so)
 	struct FWatchFight

@@ -95,7 +95,8 @@ namespace
 	std::vector<AArmyPiece*> RaiseArmies(ACampaignMapActor& Map, int32 Each)
 	{
 		static const std::vector<std::vector<const char*>> Kinds = {
-			{ "arm", "mot", "inf" }, { "inf", "inf" }, { "arm", "arm", "mot", "inf" }, { "mtn", "inf" }, { "cav", "inf" }, { "mot", "inf" }, { "inf" }, { "fort" }
+			{ "arm", "mot", "inf" }, { "inf", "inf" }, { "arm", "arm", "mot", "inf" }, { "mtn", "inf" }, { "cav", "inf" }, { "mot", "inf" }, { "inf" }, { "fort" },
+			{ "arm", "mot", "arm", "inf", "arm" }, { "arm", "mot", "arm", "inf", "mot", "inf", "arm" }
 		};
 		std::vector<AArmyPiece*> Armies;
 		int32 NextId = 1;
@@ -337,11 +338,81 @@ namespace
 		std::printf("drawn as the flag alone, with no room for more: %s\n", FlagsAlone.empty() ? "none" : FlagsAlone.c_str());
 	}
 
+	/** A vehicle's hull on the ground, seen from above. */
+	struct FHull
+	{
+		double X, Y, C, S, Long, Wide; // half its length and width
+	};
+	bool Touch(const FHull& A, const FHull& B)
+	{
+		const double DX = B.X - A.X, DY = B.Y - A.Y;
+		for (const FHull* One : { &A, &B })
+		{
+			for (const std::array<double, 2>& Axis : { std::array<double, 2>{ One->C, One->S }, std::array<double, 2>{ -One->S, One->C } })
+			{
+				double Reach = 0.0;
+				for (const FHull* Each : { &A, &B })
+				{
+					Reach += Each->Long * std::fabs(Each->C * Axis[0] + Each->S * Axis[1]) + Each->Wide * std::fabs(Each->C * Axis[1] - Each->S * Axis[0]);
+				}
+				if (std::fabs(DX * Axis[0] + DY * Axis[1]) > Reach)
+				{
+					return false;
+				}
+			}
+		}
+		return true;
+	}
+
+	/** Armies of every make-up as they stand: no vehicle in another, no man in a vehicle, and nobody on the flag's pole. */
+	void Stand()
+	{
+		using namespace TheaterMapArmies;
+		static const ECorps Kinds[8] = { ECorps::Armour, ECorps::Motor, ECorps::Foot, ECorps::Heavy, ECorps::Horse, ECorps::Motor, ECorps::Foot, ECorps::Armour };
+		for (int Many = 1; Many <= 9; ++Many)
+		{
+			int Touching = 0, Inside = 0, OnPole = 0;
+			for (uint32 Seed = 1; Seed <= 400; ++Seed)
+			{
+				std::vector<ECorps> Corps;
+				for (int K = 0; K < Many; ++K)
+				{
+					Corps.push_back(Kinds[static_cast<int>(Throw(Seed, 900u + K) * 8.0)]);
+				}
+				const FArmy Army = Muster(Corps, Seed * 77u);
+				std::vector<FHull> Hulls;
+				for (const FThing& One : Army.Things)
+				{
+					const double Turn = FMath::DegreesToRadians(One.Turn);
+					if (Rolls(One.What)) { Hulls.push_back({ One.X, One.Y, std::cos(Turn), std::sin(Turn), 2.75 * One.Size, 1.2 * One.Size }); }
+				}
+				auto In = [](const FHull& Hull, double X, double Y, double Room)
+				{
+					const double DX = X - Hull.X, DY = Y - Hull.Y;
+					return std::fabs(DX * Hull.C + DY * Hull.S) < Hull.Long + Room && std::fabs(DY * Hull.C - DX * Hull.S) < Hull.Wide + Room;
+				};
+				bool bTouch = false;
+				for (size_t K = 0; K < Hulls.size(); ++K)
+				{
+					for (size_t J = K + 1; J < Hulls.size(); ++J) { bTouch = bTouch || Touch(Hulls[K], Hulls[J]); }
+					OnPole += In(Hulls[K], 0.0, 0.0, 0.5);
+					for (const FThing& One : Army.Things) { Inside += !Rolls(One.What) && In(Hulls[K], One.X, One.Y, 0.1); }
+				}
+				Touching += bTouch;
+			}
+			Check(Touching <= 12, "vehicles stand in one another", FString(), Many * 1000.0 + Touching);
+			Check(Inside <= 40, "men stand in a vehicle", FString(), Many * 1000.0 + Inside);
+			Check(OnPole <= 8, "a vehicle stands on the flag's pole", FString(), Many * 1000.0 + OnPole);
+		}
+	}
+
 	/** Every so many armies march to a neighbouring province with the eye on them, thirty frames a second. */
 	void March(ACampaignMapActor& Map, const std::vector<AArmyPiece*>& Armies, size_t Step, double Eye)
 	{
 		const double Frame = 1.0 / 30.0;
 		int32 Marched = 0, Walkers = 0, Frames = 0;
+		long long Pairs = 0, Through = 0, Places = 0, OnRoofs = 0;
+		std::string Worst;
 		double Begun = 0.0, Walked = 0.0, WorstBegun = 0.0, WorstFrame = 0.0, Longest = 0.0;
 		for (size_t K = 0; K < Armies.size(); K += Step)
 		{
@@ -380,6 +451,8 @@ namespace
 			std::vector<FVector> Last;
 			std::vector<bool> WasSeen;
 			double Clock = 0.0, Leap = 0.0;
+			long long ItsRoofs = 0, ItsPlaces = 0;
+			const double Metre = There.Metre * TheaterMapArmies::Grown(Eye, There.Most);
 			for (bool bOn = true; bOn && Clock < 60.0; Clock += Frame)
 			{
 				if (Army->AreTroopsStale() && Clock > 1.0)
@@ -399,6 +472,24 @@ namespace
 					Now.push_back(Walker ? Walker->GetComponentTransform().T : FVector::ZeroVector);
 					IsSeen.push_back(Walker && Walker->IsVisible());
 				}
+				// (none drives through another, nor over the houses of a town)
+				std::vector<FHull> Hulls;
+				for (int32 J = 0; bOn && Army->TroopWalk.IsValid() && J < Army->TroopWalk->Now.Num(); ++J)
+				{
+					const TheaterMapArmies::FStride& Stride = Army->TroopWalk->Now[J];
+					if (!Stride.bShown) { continue; }
+					++ItsPlaces;
+					const FVector2D On = Map.WorldToMap(FVector(Stride.At[0], Stride.At[1], 0.0));
+					for (const FCampaignRegion& Region : Map.Data.Regions)
+					{
+						if (FMath::Abs(Region.Center.Y - On.Y) < 40.0 && FVector2D::Distance(FVector2D(Region.Center.X, Region.Center.Y), On) < 0.85 * Map.TownRadius(Region.Id)) { ++ItsRoofs; }
+					}
+					if (Army->TroopWalk->Raises[J]) { Hulls.push_back({ Stride.At[0], Stride.At[1], std::cos(Stride.Turn), std::sin(Stride.Turn), 2.75 * 1.22 * Metre, 1.2 * 1.22 * Metre }); }
+				}
+				for (size_t A = 0; A < Hulls.size(); ++A)
+				{
+					for (size_t B = A + 1; B < Hulls.size(); ++B) { ++Pairs; Through += Touch(Hulls[A], Hulls[B]); }
+				}
 				for (size_t J = 0; Now.size() == Last.size() && J < Now.size(); ++J)
 				{
 					Leap = IsSeen[J] && WasSeen[J] ? FMath::Max(Leap, FVector::Dist(Now[J], Last[J])) : Leap;
@@ -407,6 +498,9 @@ namespace
 				WasSeen = IsSeen;
 			}
 			Longest = FMath::Max(Longest, Clock);
+			Places += ItsPlaces;
+			OnRoofs += ItsRoofs;
+			if (ItsRoofs > 0.12 * ItsPlaces) { Worst += std::string(" ") + TCHAR_TO_UTF8(*From.Name) + ">" + TCHAR_TO_UTF8(*Map.Data.Regions[To].Name); }
 			Check(Clock < 60.0, "an army never arrives", From.Name);
 			Check(Leap < 3.2 * FVector::Dist2D(Start, End) * Frame + 14.0, "somebody leaps on the road", From.Name, Leap);
 			Check(FVector::Dist2D(Army->GetActorLocation(), End) < 0.5, "the flag is not where it goes", From.Name);
@@ -415,6 +509,10 @@ namespace
 		}
 		std::printf("%d marches of %.0f models each: begun in %.2f ms (%.2f at most), %.3f ms a frame (%.3f at most), the longest %.1f s\n", Marched,
 			static_cast<double>(Walkers) / FMath::Max(Marched, 1), 1e3 * Begun / FMath::Max(Marched, 1), 1e3 * WorstBegun, 1e3 * Walked / FMath::Max(Frames, 1), 1e3 * WorstFrame, Longest);
+		const double Driven = static_cast<double>(Through) / FMath::Max<long long>(Pairs, 1), Roofs = static_cast<double>(OnRoofs) / FMath::Max<long long>(Places, 1);
+		std::printf("vehicles in one another %.2f %% of the time, somebody over a town's houses %.2f %%; most of it over them:%s\n", 100.0 * Driven, 100.0 * Roofs, Worst.empty() ? " none" : Worst.c_str());
+		Check(Marched < 50 || Driven < 0.02, "vehicles drive through one another", FString(), 100.0 * Driven);
+		Check(Marched < 50 || Roofs < 0.02, "armies march over the roofs of towns", FString(), 100.0 * Roofs);
 	}
 }
 #endif
@@ -452,7 +550,8 @@ int main(int Count, char** Words)
 		}
 		std::printf("\nfrom %.1f under the ground to %.1f over it (a tank is some 35 high)\n", -Laid.Lowest, Laid.Highest);
 		Check(Laid.Lowest > -40.0 && Laid.Highest < 120.0, "somebody floats, or is buried", FString(), Laid.Lowest);
-		Check(Laid.MostPoints < 16000, "an army of too many points", FString(), static_cast<double>(Laid.MostPoints));
+		Check(Laid.MostPoints < 18000, "an army of too many points", FString(), static_cast<double>(Laid.MostPoints));
+		Stand();
 		March(*Map, Armies, static_cast<size_t>(Asked("Step=", 5)), Eye);
 		std::printf("%d checks, %d faults\n", Checks, Faults);
 		return Faults ? 1 : 0;
