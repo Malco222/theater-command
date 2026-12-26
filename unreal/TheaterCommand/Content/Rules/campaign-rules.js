@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 8f4bd0e18 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 9a48e3fd7 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -122590,7 +122590,7 @@
     { id: "army", k: "^arsenal$", t: "^YOUR ARMY COULD BE LARGER$", key: "afford", by: "there", why: "The enemy beside your ground has more divisions than your whole army, and the treasury can pay for a corps." },
     { id: "order-else", k: "^arsenal$", t: "^NOTHING ELSE IS ON ORDER$", key: "afford", by: "there", why: "{tip}." },
     { id: "order", k: "^arsenal$", t: "", key: "afford", by: "there", why: "Nothing is on order, and the treasury can pay for something." },
-    { id: "towns", k: "^page:home$", t: "WORTH BUILDING IN$", key: "afford", by: "there", why: "The treasury can now pay for a building worth its price in one of your towns." },
+    { id: "towns", k: "^page:home$", t: "^YOU CAN PAY FOR ", key: "afford", by: "there", why: "The treasury can now pay for a building worth its price in one of your towns." },
     { id: "queue", k: "^page:home$", t: "", key: null, by: "there", why: "" },
     { id: "short-pays", k: "^page:goals$", t: "SHORT OF YOUR GOAL$", key: "afford", by: "there", why: "The treasury can now pay for a corps toward your goal.", sort: ["pays"] },
     { id: "short", k: "^page:goals$", t: "SHORT OF YOUR GOAL$", key: null, by: "there", why: "" },
@@ -172490,6 +172490,7 @@
     const { picks, say: say3, list: list11, mine: mine6, dry } = drafted2(s, plan2, board.units, money12, gain, book4);
     if (!picks.length) return null;
     const p = book4.together(list11.map((x) => x.u)), G5 = book4.going.length, day = (k) => p.roads[G5 + k].ready;
+    const monthOf10 = (wait) => wait >= FAR ? "no date yet" : span2([s.turn + wait]);
     const rows = picks.map((x) => {
       const mineAt = list11.flatMap((y, k) => y.x === x ? [k] : []), days2 = mineAt.map(day), last = days2.length ? Math.max(...days2) : x.u.state === "ready" ? x.u.turns : book4.offer(x.u).ready, lost = last >= FAR;
       const room2 = x.n < mostOf3(x.u) && list11.length < FORCES.all, swap = up4 ? nextOf2(x) : null;
@@ -172510,7 +172511,8 @@
         here: 0,
         step: "",
         swap: swap ? saidName(wholeName(swap)) : "",
-        swapAct: swap ? `force:swap:${plan2}:${x.part.id}` : ""
+        swapAct: swap ? `force:swap:${plan2}:${x.part.id}` : "",
+        swapWhen: swap && swap.state !== "ready" ? monthOf10(book4.offer(swap).ready) : ""
       };
     });
     const n = list11.length, days = list11.map((_, k) => day(k)), far2 = Math.max(0, ...days), now2 = list11.filter((x, k) => p.at[G5 + k] === 0 && x.u.state === "ready").length;
@@ -172579,6 +172581,7 @@
         more: "",
         swap: "",
         swapAct: "",
+        swapWhen: "",
         here,
         step: !open5.length ? "Here" : next ? c?.step ?? "" : builtWords(s, open5)
       };
@@ -181801,12 +181804,14 @@ ${pages}` : pages;
       const waitWords3 = waits4.length ? ` ${waits4.slice(0, 3).map((w) => `${upFirst14(w.name)} waits for ${w.short.toLocaleString("en-US")} more.`).join(" ")}${waits4.length > 3 ? ` And ${waits4.length - 3} more wait.` : ""}` : "";
       if (can3 > 0) {
         out.push({
+          // (The screens' look of 26 December 2026: this row said 2 towns, the page's tile 25 and its filter 36, all of them
+          // "worth building in" or "can build". The row counts what his money pays for, and says so now.)
           k: "page:home",
-          t: can3 === 1 ? "A TOWN IS WORTH BUILDING IN" : `${can3} TOWNS ARE WORTH BUILDING IN`,
+          t: `YOU CAN PAY FOR ${buys2.length === 1 ? "A BUILDING" : `${buys2.length} BUILDINGS`}`,
           tip: `The treasury holds ${inHand4(spare3).toLocaleString("en-US")}${besideWords(s, me)}. With about two months of upkeep and orders kept in hand, as your staff keeps them, it pays this month for ${buys2.length === 1 ? "one building worth its price" : `${buys2.length} buildings worth their price`}${can3 < buys2.length ? `, in ${can3 === 1 ? "one town" : `${can3} towns`}` : ""}${buys2.length > 3 ? ". Best first" : ""}: ${listNames2(buys2.slice(0, 3).map((o) => `${lowFirst(o.label)} at ${o.town} (${bringsWords(o)})`))}. ${plan2 ? `Open ${townsDoor()}: the staff's plan there orders them at one press.` : `Open ${townsDoor()} to order ${buys2.length === 1 ? "it" : "them"}.`}${waitWords3}${deskBar(s, "towns") && buys2.some((o) => o.line !== "factory") ? ` Your staff can see to ${buys2.some((o) => o.line === "factory") ? "all but the factory" : "this"} every month: say so once on YOUR STAFF.` : ""}${townsKept(s, "plan") ? " Your staff builds up your towns every month, but a factory is yours to decide." : ""}`,
           cls: "towns",
           offer: true,
-          said: `${can3 === 1 ? "a town is" : `${can3} towns are`} worth building in (${townsDoor()})`
+          said: `you can pay for ${buys2.length === 1 ? "a building" : `${buys2.length} buildings`} (${townsDoor()})`
         });
       } else if (waits4.length) {
         out.push({
@@ -184241,6 +184246,10 @@ ${standing12}`,
     const notYet = onEve(s) ? EVE_WORDS : "It is not your month.";
     const book4 = wishOn(s) ? wishBook(s, sel < 0 || !wishesOf(s, me.id).length ? b : board(-1), money12, gain) : null;
     const wishes = new Map(book4 ? b.units.map((u) => [u.key, wishCard(s, u, book4, gain, up4, notYet)]) : []);
+    const weaker = (str) => {
+      const x = Math.round(100 * Math.min(CADRE.str, str) / str);
+      return x <= 12 ? "a tenth" : `${x}%`;
+    };
     const extra = (u) => {
       const out = [], [key10] = u.key.split("@");
       if (!up4) return out;
@@ -184251,7 +184260,7 @@ ${standing12}`,
       }
       if (u.state === "ready" && u.city >= 0 && LENT_TO.has(key10) && whyNoVet(s, me.id, key10.slice(6)) === null) {
         const kind = key10.slice(6), t = vetTerms(s, me.id, kind, u.city), plain3 = grade(raisedXp(s, me.id) + campXp(s, u.city));
-        if (t && grade(t.xp) !== plain3) out.push({ text: `${t.donor.name} can lend it veterans`, tail: `it starts ${grade(t.xp).toLowerCase()}, not ${plain3.toLowerCase()}, and ${t.donor.name} is a tenth weaker`, fix: "Build it round them", terms: `the same price, ${turnsWord2(u.turns)}`, act: `raise:vet:${u.city}:${u.key}` });
+        if (t && grade(t.xp) !== plain3) out.push({ text: `${t.donor.name} can lend it veterans`, tail: `it starts ${grade(t.xp).toLowerCase()}, not ${plain3.toLowerCase()}, and ${t.donor.name} ${manyName(t.donor.name) ? "are" : "is"} ${weaker(t.donor.str)} weaker`, fix: "Build it round them", terms: `the same price, ${turnsWord2(u.turns)}`, act: `raise:vet:${u.city}:${u.key}` });
       }
       return out;
     };
@@ -184598,7 +184607,19 @@ ${standing12}`,
     const n = new Set(list11.map((o) => o.region)).size;
     return n === 1 ? "one town" : `${n} towns`;
   };
-  var planNames = (list11) => listNames2(list11.map((o) => `${lowFirst(o.label)} at ${o.town}`));
+  function planNames(list11) {
+    const named10 = list11.slice(0, list11.length > 4 ? 3 : 4), rest = list11.length - named10.length, towns2 = /* @__PURE__ */ new Map();
+    for (const o of named10) towns2.set(o.label, [...towns2.get(o.label) ?? [], o.town]);
+    const many3 = (label2) => label2.endsWith("s") ? label2 : /[^aeiou]y$/.test(label2) ? `${label2.slice(0, -1)}ies` : `${label2}s`;
+    const kinds2 = [...towns2].map(([label2, at12]) => `${lowFirst(at12.length > 1 ? many3(label2) : label2)} at ${listNames2(at12)}`);
+    return rest ? `${kinds2.join(", ")} and ${rest} more` : kinds2.length === 2 && towns2.size === named10.length ? kinds2.join(" and ") : kinds2.join(", ");
+  }
+  function planBack(s, list11) {
+    const worth11 = new Map(pictureWorth(s).all.map((o) => [`${o.region}:${o.line}`, o])), of2 = list11.map((o) => worth11.get(`${o.region}:${o.line}`)).filter((o) => !!o);
+    const backs = of2.filter((o) => !o.need).map((o) => o.back), most = Math.max(...backs), short = backs.length < list11.length;
+    if (!backs.length) return "what you are short of";
+    return `price back ${Math.min(...backs) === most ? "in" : "within"} ${backSpan(most)}${short ? ", or what you are short of" : ""}`;
+  }
   function planRow(s) {
     const plan2 = moreShown === "town" ? null : staffPlan(s);
     const every = moreShown !== "town" && !!s.human && humanUp(s) && !onEve(s) && !staffRunsDesk(s, "towns"), kept16 = every && townsKept(s, "plan");
@@ -184624,14 +184645,13 @@ ${standing12}`,
       };
     }
     const keeps2 = shown4(plan2.leave).toLocaleString("en-US");
-    const rule = "The best return comes first, in every town you hold, and only what earns its price back within three years or gives you what you are short of.";
-    const cards = plan2.budgets.map((b, i) => ({
+    const cards = plan2.budgets.map((b) => ({
       line: b.list[0].line,
       name: "Building plan",
       label: `${b.list.length} buildings`,
       cost: planCost(b.list),
       months: Math.max(...b.list.map((o) => o.months)),
-      effect: `${b.share === 100 ? `All you can spare, with at least ${keeps2} kept in hand, ${keptFor2(s, s.nations[s.human])}` : b.share === 50 ? "Up to half the treasury" : "Up to a quarter of the treasury"}, in ${planTowns(b.list)}: ${planNames(b.list)}.${i === 0 ? ` ${rule}` : ""}`,
+      effect: `${b.share === 100 ? `All you can spare, with at least ${keeps2} kept in hand, ${keptFor2(s, s.nations[s.human])}` : b.share === 50 ? "Up to half the treasury" : "Up to a quarter of the treasury"}. ${upFirst14(planNames(b.list))}: ${planBack(s, b.list)}.`,
       ok: true,
       why: "",
       act: `home:plan:${b.share}`
@@ -184645,7 +184665,7 @@ ${standing12}`,
         label: `${now2.length === 1 ? "1 building" : `${now2.length} buildings`}, and so every month`,
         cost: planCost(now2),
         months: Math.max(...now2.map((o) => o.months)),
-        effect: `Up to half of what you can spare, now and as each month opens, until you stop it on YOUR STAFF. The rest is there for your armies, and what you save for is left alone. Now in ${planTowns(now2)}: ${planNames(now2)}.`,
+        effect: `Up to half of what you can spare, as each month opens, until you stop it on YOUR STAFF. Now: ${planNames(now2)}.`,
         ok: true,
         why: "",
         act: "home:plan:every"
