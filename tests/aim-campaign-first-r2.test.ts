@@ -11,7 +11,7 @@
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { AIMS, aimView, layAim } from '../src/campaign/aims';
-import { ensureSupply } from '../src/campaign/game';
+import { atWar, ensureSupply, setWar } from '../src/campaign/game';
 import { goalChecks, goalEndsIn, goalOf } from '../src/campaign/goals';
 import { directiveOdds } from '../src/campaign/government';
 import { loadGame } from '../src/campaign/save';
@@ -88,5 +88,51 @@ describe('the campaign\'s last months', () => {
     expect(next('theatre', false, late).a.id).not.toBe('goal');
     // Its last month but one is too late to be told of it.
     expect(next('theatre', true, (x) => { late(x); x.turn += 4; }).a.id).not.toBe('goal');
+  });
+});
+
+// (The late wars of 26 December 2026: Moscow taken, six months left to beat a Soviet Union with an eighth of its will to fight
+// left, and "March on Baghdad" and "Clear Iran" for aims.)
+describe('the enemy his campaign asks him to beat, in its last months', () => {
+  /** Poland is his up to the Soviet border and half his army stands there; France is at war with him too. `t`: the month. */
+  const east = (t: number, war = true) => (g: Game): void => {
+    g.turn = t;
+    if (war && !atWar(g, 'GER', 'SOV')) setWar(g, 'GER', 'SOV');
+    for (const c of g.corps) if (c.nat === 'POL') c.dead = true;
+    for (const r of g.regions) { r.units = r.units.filter((c) => !c.dead); if (r.ctrl === 'POL') r.ctrl = 'GER'; }
+    const border = g.regions.filter((r) => r.ctrl === 'GER' && r.nb.some((j) => g.regions[j].ctrl === 'SOV'));
+    g.corps.filter((x) => x.nat === 'GER' && !x.dead && x.kind !== 'fort').slice(0, 24).forEach((c, i) => {
+      const to = border[i % border.length];
+      g.regions[c.reg].units = g.regions[c.reg].units.filter((x) => x !== c);
+      c.reg = to.id; c.supplied = true; to.units.push(c);
+    });
+    const paris = g.regions[goalChecks(g, 'GER', goalOf(g, 'GER', 'long')!).find((c) => /Paris/.test(c.label))!.place!];
+    for (const c of paris.units) if (c.nat !== 'GER') c.dead = true;
+    paris.units = paris.units.filter((c) => !c.dead); paris.ctrl = 'GER';
+    g.corps.filter((x) => x.nat === 'GER' && !x.dead && x.kind !== 'fort').slice(24, 44).forEach((c) => {
+      g.regions[c.reg].units = g.regions[c.reg].units.filter((x) => x !== c);
+      c.reg = paris.id; c.supplied = true; paris.units.push(c);
+    });
+  };
+  /** The aims of a few months one after another, each won: who holds what they name. */
+  const run = (t: number, first: boolean, war = true): string[] => {
+    const g = loadGame(text)! as Game;
+    ensureSupply(g); east(t, war)(g); g.flags['goal:short'] = 1;
+    const was = AIMS.goal.first, out: string[] = [];
+    AIMS.goal.first = first;
+    try {
+      for (let i = 0; i < 4; i++) { delete g.flags['aim:open']; if (i) g.flags['aim:end'] = 1; layAim(g, 'GER'); const a = aimView(g, 'GER'); out.push(`${a.title} (${a.place >= 0 ? g.regions[a.place].ctrl : ''})`); }
+    } finally { AIMS.goal.first = was; }
+    return out;
+  };
+
+  it('has the next aims on its front, and not before those months, at peace with it, or in the last month of all', () => {
+    const g0 = loadGame(text)! as Game, D = goalEndsIn(g0, 'GER', goalOf(g0, 'GER', 'long')!);
+    const theirs = (l: string[], who: string): number => l.filter((x) => x.endsWith(`(${who})`)).length;
+    const on = run(D - 5, true);
+    expect(theirs(on, 'SOV')).toBe(4);
+    // (It was one there and one at Rouen, in turns, and so it is while the campaign has years, and once its clock has run out.)
+    for (const other of [run(D - 5, false), run(D - 30, true), run(D, true)]) expect([theirs(other, 'SOV'), theirs(other, 'FRA')]).toEqual([2, 2]);
+    expect(theirs(run(D - 5, true, false), 'SOV')).toBe(0);
   });
 });

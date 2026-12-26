@@ -583,6 +583,25 @@ function campaignFirst(g: Game, nat: string, not: number, home: boolean, late: b
   return null;
 }
 
+/**
+ * (The late wars of 26 December 2026: a Germany in Moscow, six months left to beat a Soviet Union with an eighth of its
+ * will, and its next aim was "Clear North Africa".) The front of the enemy a campaign asks him to beat, in that
+ * campaign's last `goal.last` months, where he is at war with it and stands beside it with a great front; else null.
+ */
+function foeWanted(g: Game, nat: string): { foe: string; step: number } | null {
+  if (!AIMS.goal.first) return null;
+  for (const key of ['short', 'long'] as GoalKey[]) {
+    const goal = goalOf(g, nat, key);
+    if (!goal || goalState(g, key) !== 'open' || goalBarred(g, nat, goal)) continue;
+    const left = goalEndsIn(g, nat, goal) - g.turn + 1;
+    if (left < 2 || left > AIMS.goal.last) continue;
+    const foes = goalChecks(g, nat, goal).filter((c) => c.kind === 'beaten' && !c.done && c.who && atWar(g, nat, c.who)).map((c) => c.who!);
+    const front = foes.length ? greatFronts(g, nat).find((f) => foes.includes(f.foe)) : undefined;
+    if (front) return front;
+  }
+  return null;
+}
+
 /** Countries as a sentence lists them: "Britain", "Britain and France". */
 const listed = (xs: string[]): string => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 
@@ -1192,6 +1211,9 @@ function nextOf(g: Game, nat: string): AimKept | null {
     return map?.at === at && (map.row.id === 'capital' || map.row.id === 'road') ? map : laid(goalRow, at, 0);
   };
   a = a ?? first(true);
+  // The enemy it asks him to beat, in the same months: an aim on that front before one on any other.
+  const beat = !a && beside && !peril ? foeWanted(g, nat) : null;
+  if (beat) a = frontAim(g, nat, beat, pressed, notAt, laid);
   if (!a && last && end === 1 && THREADED.includes(last.row.id)) {
     // (A force just ashore, or at the end of a road, often has no fair attack to make that month, and reads as on
     // the defence: where he is not pressed at home, the campaign still goes on.)
@@ -1260,9 +1282,9 @@ function placeToName(g: Game, nat: string): boolean {
  *
  * (Third round, find 8: "A bigger army is the most common aim in six of eight wars", and the aim "doesn't follow the
  * campaign".) So the order of the asking is now: the front that has just opened with a great power; a force of his cut
- * off; the place his own campaign asks for, in that campaign's last months; the thread; that place again, where he can
- * take it now or where no enemy is in his reach; the rows the map and his
- * position offer; and the two chores, more divisions and one more building, only where none of these has anything.
+ * off; the place his own campaign asks for, or the front of the enemy it asks him to beat, in that campaign's last
+ * months; the thread; that place again, where he can take it now or where no enemy is in his reach; the rows the map and
+ * his position offer; and the two chores, more divisions and one more building, only where none of these has anything.
  */
 export function layAim(g: Game, nat: string): string | null {
   const me = g.nations[nat];
