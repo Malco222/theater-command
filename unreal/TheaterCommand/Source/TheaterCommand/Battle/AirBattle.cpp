@@ -3045,7 +3045,7 @@ void AAirBattle::PaintLand()
 		P.Bay = 6000.0;
 		P.Quay[0] = S.Board.Port.Quay[0];
 		P.Quay[1] = S.Board.Port.Quay[1];
-		P.Name = (S.Board.Port.Port.empty() ? S.Board.PlaceName : S.Board.Port.Port) + " harbour";
+		P.Name = (S.Board.Port.Port.empty() ? S.Board.PlaceName : S.Board.Port.Port) + " harbor";
 	}
 	const FVector Sun = TowardSun();
 	P.SunX = Sun.Y;
