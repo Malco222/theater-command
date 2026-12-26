@@ -206,10 +206,10 @@ export function townsWorth(g: Game, nat: string, needs: TownNeeds, factory: Fact
  * and without it, and looked at every province twice.) The list takes a copy and changes nothing here but the towns' names.
  */
 export interface TownsLooked { b: TownBooks; all: WorthOffer[]; free: Set<number> }
-export function lookAtTowns(g: Game, nat: string, needs: TownNeeds, b: TownBooks = townBooks(g, nat)): TownsLooked {
+export function lookAtTowns(g: Game, nat: string, needs: TownNeeds, b: TownBooks = townBooks(g, nat), only?: Region): TownsLooked {
   const wards = needs.men ? woundedNear(g, nat) : null;
   const all: WorthOffer[] = [], farms: WorthOffer[] = [], free = new Set<number>();
-  for (const r of g.regions) {
+  for (const r of only ? [only] : g.regions) {
     if (r.ctrl !== nat || buildersFull(g, nat, r.id)) continue;
     for (const l of CIVIC.lines) {
       const has = civicLevel(g, l.id, r.id);
