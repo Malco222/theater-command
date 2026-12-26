@@ -2,6 +2,7 @@
 // how hard it was fought is read from the answer's own words (ShareLost and HoldLanding in CampaignPlayerController.cpp): "It
 // cost you 4,200 men, 12% of those sent in, against 3,100 (9%) of theirs.", and no price where nobody stood and fought. The
 // rules' own answer is asked here, so that a change of its wording is noticed.
+// @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
