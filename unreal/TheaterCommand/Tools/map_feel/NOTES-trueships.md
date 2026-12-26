@@ -1,7 +1,8 @@
 # The sea battles' own warships on the campaign map: what to run on the Mac (row `trueships`)
 
-OFF as it comes. Brian gets a card with pictures drawn in the cloud from the game's own code; the thread "Upgrade campaign map graphics" says what is picked. Whatever the pick, it stays only if it looks right and the map moves as smoothly as
-now on the MacBook Air. If not, the row stays false and that thread tells Brian.
+ON as it comes, for the update after the one of Saturday 26 December. This one is not Brian's own pick: the project's coordinator chose it for him on 26 December 2026, 03:30Z, on his word not to wait for a yes, and he is told so in the morning.
+If he says no, set the row to false. The terms are those of his other picks: it stays only if it looks right and the map moves as smoothly as now on the MacBook Air. If not, set the row to false and tell the thread "Upgrade campaign map graphics",
+which tells Brian.
 
 Content step, once, with the editor and the game closed: `Tools/build_content.sh` makes one new material, `M_WakeTrue`, because it is missing. It reads `T_MapFoam`, the picture `truesea` brought in, so `M_SeaTrue`'s step has to have been
 run before or in the same run. After a later change to it: `TC_REBUILD=M_WakeTrue`. `M_Wake` and every other material stay as they are. No new model, no import, no rules bundle. Look in that run's output for `M_WakeTrue was not built` and for
@@ -16,7 +17,7 @@ It should make the map lighter, not heavier: 198 test fleets of 33 countries com
 1, which does the same for the old ships). That is counted in the cloud, not timed. What is new is reading: one file of 1 to 3.5 MB for each kind of ship and navy in sight, on threads of their own from the moment the war is laid; the plain ships
 stand until all are there, and then one ship is made a frame.
 
-`-TheaterTrueShips` puts it on for one launch, `-TheaterTrueShips=0` takes it off, whatever the row says. Four launches, about 9 minutes, straight after each other:
+`-TheaterTrueShips=0` takes it off for one launch, `-TheaterTrueShips` puts it on, whatever the row says. Four launches, about 9 minutes, straight after each other:
 
 | | Steps | Words beside it | Looks |
 |---|---|---|---|
@@ -39,8 +40,9 @@ And the carriers, once by hand or with any save of 1942 as America or Japan: `-T
 6. The mean of launches 1 and 4 over 012 to 014 is more than 2 frames a second under the mean of 2 and 3, or any falls under 45.
 If only the foam fails (4): put `M_WakeTrue` out of the way or tell the thread; the ships can stay with the old wakes.
 
-## Once it is on
-THE CAMPAIGN MAP's shelf on OPTIONS holds forty rows, the most a page takes (`Campaign/CampaignOptionShelves.h`; a test holds it to that). This row is the forty-first: it needs another shelf, or one of the map's rows has to move.
+## On OPTIONS
+THE CAMPAIGN MAP's shelf would have held forty-one rows with this one, and forty are the most a page takes (`Campaign/CampaignOptionShelves.h`; a test holds it to that). The three rows of the raids (`trueraid`, `nightraid`, `flakring`) stand on THE AIR
+now, so the map's shelf holds thirty-eight.
 
 ## Send back
 Pictures 004 to 006, 008 and 011 of launches 1 and 2, the carrier's (JPEG, 90), the `Map ships:` lines, and the frame rates of 012 to 014 for launches 1 to 4 with the heat word at each start.
