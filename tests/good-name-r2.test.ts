@@ -561,6 +561,22 @@ describe('Your word follows you: allies who notice', () => {
     expect(g.headlines).toHaveLength(news + 1);
     expect(g.goodname!.deeds.map((d) => d.kind)).toEqual(['came']);
   });
+  it('his last blow is remembered past what a saved war keeps of its fights', () => {
+    const g = idle(false), blow = g.turn - 1;
+    fought(g, 'ITA', 'FRA', false, 1, blow);
+    expect(A.partsOf(g)!.blow).toBe(blow);
+    A.callMonth(g);
+    expect(g.goodname!.blow).toBe(blow);
+    // Nine months on, and the attack has dropped off the list: his months are still counted from it, through a save too.
+    g.reports = g.reports.filter((r) => r.attNat !== 'ITA');
+    g.turn += 9;
+    const later = loadGame(saveGame(g))!;
+    expect(A.partsOf(later)).toMatchObject({ blow, quiet: 10, light: true });
+    expect(press(later, 'table:name').name!.part!.note).toMatch(/^Your army has struck no blow at an enemy of your alliance for 10 months\. /);
+    // (Without the book's note they would be counted from the war's first day.)
+    delete later.goodname!.blow;
+    expect(A.partsOf(later)!.quiet).toBeGreaterThan(10);
+  });
   it('an ally that is pressed calls on him, and each answer is remembered in its own way', () => {
     const g = idle(true);
     expect(A.tideOf(g, 'GER')).toBe(-6);
@@ -569,6 +585,25 @@ describe('Your word follows you: allies who notice', () => {
     const l = M.council(g).letters!.find((x) => x.call)!;
     expect(l).toMatchObject({ nat: 'GER', call: 100, turn: g.turn + 1, until: g.turn + 2 });
     expect(A.callWords(g, l)).toMatch(/^I have \d+ of France's divisions in front of me, and your army has not attacked at all\. (Send me|Attack|If your army cannot come)/);
+    // How long he has been quiet, as far as the fights that are kept can say. (A saved war keeps its last two hundred.)
+    const said = (x: Game): string => /your army has not attacked ([^.]+)\./.exec(A.callWords(x, l))![1];
+    const lately = clone(g);
+    fought(lately, 'ITA', 'FRA', false, 1, g.turn - 3);
+    expect(said(lately)).toBe(`since ${M.monthName(g.turn - 3)}`);
+    // (Two years on, so that there is a year to look back over.)
+    const longAgo = clone(g);
+    longAgo.turn += 24;
+    fought(longAgo, 'ITA', 'FRA', false, 1, longAgo.turn - 14);
+    expect(said(longAgo)).toBe('in more than a year');
+    // (A list that was cut: other countries' fights of the last nine months fill it, and his war is older than they reach.)
+    const cut = clone(g);
+    cut.turn += 24;
+    cut.reports = [];
+    fought(cut, 'GER', 'FRA', false, 200, cut.turn - 9);
+    fought(cut, 'FRA', 'GER', true, 6);
+    expect(said(cut)).toBe('in 9 months');
+    cut.flags['war:ITA:FRA'] = cut.flags['war:FRA:ITA'] = cut.turn - 4;
+    expect(said(cut)).toBe('at all');
     // No second letter while this one waits, and none for four months after.
     expect(A.callMonth(g)).toBe(false);
     // Count on me: a promise like any other.
