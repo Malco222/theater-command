@@ -295,16 +295,25 @@ export function worthTo(g: Game, row: BargainRow, buyer: string, by?: string): n
 /** The most a country bids a month: a share of its income. */
 export const bidMost = (g: Game, buyer: string): number => r2(BARGAINS.bid.most * Math.max(0, income(g, buyer)));
 
-/** What a country is bound to for its other goods: the terms that run, and its bids of the month in the rounds that are open. */
+/** What a country pays a month for its other goods: the terms that run. */
 function boundTo(g: Game, buyer: string, but: string): number {
   let s = 0;
   for (const row of rowsOf(g)) {
     const h = row.id === but || !sells(g, row.seller) ? undefined : book(g).rows[row.id];
-    if (!h) continue;
-    const t = takersOf(h).find((x) => x.nat === buyer);
-    s += Math.max(t ? t.price * t.part : 0, h.round?.bids[buyer] ?? 0);
+    const t = h ? takersOf(h).find((x) => x.nat === buyer) : undefined;
+    if (t) s += t.price * t.part;
   }
   return s;
+}
+
+/**
+ * The bids a computer's seller can take, less those that would bind a computer power to more than `all` of its income for
+ * all its goods together. It bids for many at once and wins few of them, so what counts is what it has signed when a round closes.
+ */
+function withinMeans(g: Game, row: BargainRow, bids: Record<string, number>): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [b, p] of Object.entries(bids)) if (b === g.human || !keepsStores(g, b) || boundTo(g, b, row.id) + p <= BARGAINS.bid.all * Math.max(0, income(g, b))) out[b] = p;
+  return out;
 }
 
 /**
@@ -623,7 +632,7 @@ export function bargainsMonth(g: Game): void {
       }
       // (A computer's seller takes only the bids that can still be taken. The player's bids stand while he waits, and
       // his card shows those that can be taken: bargainsView.)
-      st.round.bids = standing(g, row, st.round.bids, ctx);
+      st.round.bids = withinMeans(g, row, standing(g, row, st.round.bids, ctx));
       // (Split the sale: a computer's seller with the armies of both sides at its door sells half to each.)
       const halves = computerSplits(g, row, st.round.bids);
       if (halves) { setSplit(g, row, halves[0], halves[1], st.round.bids, ctx); continue; }

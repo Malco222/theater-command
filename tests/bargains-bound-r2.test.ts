@@ -22,18 +22,26 @@ function entered(): Game {
   return g;
 }
 const bids = (g: Game, who: string): number[] => rowsOf(g).map((r) => heldOf(g, r.id)?.round?.bids[who] ?? 0).filter((x) => x > 0);
+/** What a country pays a month for all the terms that run. */
+const signed = (g: Game, who: string): number => sum(rowsOf(g).map((r) => { const h = heldOf(g, r.id); return !h ? 0 : h.buyer === who ? h.price * (h.half ? 0.5 : 1) : h.half?.buyer === who ? h.half.price * 0.5 : 0; }));
 const sum = (xs: number[]): number => xs.reduce((s, x) => s + x, 0);
 
 describe('all the goods a country buys', () => {
-  it('cost a power that pays out of its treasury no more than its share of what it earns', () => {
+  it('cost a power that pays out of its treasury no more than its share of what it earns, once every round is closed', () => {
     const g = entered();
     bargainsMonth(g);
     for (const who of ['ITA', 'UK', 'FRA']) {
       expect(keepsStores(g, who), who).toBe(true);
-      expect(sum(bids(g, who)), who).toBeLessThanOrEqual(BARGAINS.bid.all * income(g, who) + 0.02);
       expect(Math.max(...bids(g, who)), who).toBeLessThanOrEqual(BARGAINS.bid.most * income(g, who) + 0.01);
     }
-    expect(bids(g, 'ITA').length).toBeGreaterThan(3);
+    // (It bids for more than it could pay for, since it wins few of them.)
+    expect(sum(bids(g, 'ITA'))).toBeGreaterThan(BARGAINS.bid.all * income(g, 'ITA'));
+    // (Nobody bids against it: it would win them all.)
+    for (const r of rowsOf(g)) { const b = heldOf(g, r.id)?.round?.bids; if (b?.ITA) for (const k of Object.keys(b)) if (k !== 'ITA') delete b[k]; }
+    g.turn++;
+    bargainsMonth(g);
+    for (const who of ['ITA', 'UK', 'FRA']) expect(signed(g, who), who).toBeLessThanOrEqual(BARGAINS.bid.all * income(g, who) + 0.02);
+    expect(signed(g, 'ITA')).toBeGreaterThan(BARGAINS.bid.all * income(g, 'ITA') * 0.6);
   });
   it('count the terms that run: bound already, it bids for nothing more until one ends', () => {
     const g = entered(), rows = rowsOf(g).filter((r) => heldOf(g, r.id)), most = BARGAINS.bid.most * income(g, 'ITA');
