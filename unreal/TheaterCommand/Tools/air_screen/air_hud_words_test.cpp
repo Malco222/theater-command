@@ -161,6 +161,13 @@ int main(int Count, char** Words)
 		Check(At.Word == "SO FAR" && At.Way == 0, "never behind beside an almost certain win");
 		At = StandingOf(City, Lost(16, 1, 0.5, 0.42), 0, "German", false, 0, 0, -1, false, 0, 0.45);
 		Check(At.Word == "BEHIND SO FAR" && At.Way == -1, "behind beside an even chance");
+		// ---- Nobody left to fight: nothing more is to come, so no "so far" under THE FIGHT IS OVER ----
+		At = StandingOf(City, Lost(82, 35, 0.0, 0.6), 1, "French", false, 0, 0, -1, false, 0, 0.9, true, true);
+		Same(At.Word + ": " + At.Why, "AHEAD: Aircraft lost: yours 35, French 82", "ahead, and that is all");
+		At = StandingOf(City, Lost(16, 1, 0.5, 0.42), 0, "German", false, 0, 0, -1, false, 0, 0.45, true, true);
+		Check(At.Word == "BEHIND" && At.Way == -1, "behind, and that is all");
+		At = StandingOf(City, Lost(16, 1, 0.5, 0.42), 1, "American", false, 0, 0, -1, false, 0, 0.02, true, true);
+		Check(At.Word.empty() && At.Way == 0, "no verdict against the forecast: the losses alone");
 		// ---- The clock's fast run as a notice; the verdict in the land battle's words ----
 		Same(AirHudWords::FastSays("\xC3\x97" "10 UNTIL THE FORMATIONS MEET"), "Running fast until the fighters meet", "the clock runs on by itself");
 		Same(AirHudWords::FastSays("\xC3\x97" "10 UNTIL THE LAST ARE HOME"), "Running fast until the last are home", "and on the way home");
@@ -341,6 +348,8 @@ int main(int Count, char** Words)
 		Check(Within("Akagi fighter patrol", 9) == "Akagi ...", "and tells most at its start: " + Within("Akagi fighter patrol", 9));
 		Check(Within("Home Fleet carrier fighters", 13) == "Home Fleet" && Within("Home Fleet strike wing", 13) == "Home Fleet", "a carrier wing by its fleet: " + Within("Home Fleet carrier fighters", 13));
 		Check(Within("Home Fleet strike wing", 22) == "Home Fleet strike wing", "and in full where there is room");
+		Check(Within("Home Fleet torpedo planes", 26) == "Home Fleet torpedo planes" && Within("Home Fleet torpedo planes", 16) == "torpedo planes" && Within("Home Fleet dive bombers", 16) == "dive bombers",
+			"a strike's parts by what they fly, not whose they are: " + Within("Home Fleet torpedo planes", 16));
 		// (the divisions of one great raid, wings of the same number among them: the air tester's Berlin, 26 December 2026)
 		{
 			std::set<std::string> Cards;

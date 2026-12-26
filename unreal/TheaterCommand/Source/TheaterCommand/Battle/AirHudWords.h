@@ -45,7 +45,7 @@ namespace AirHudWords
 	/** How it stands, as the rules weigh it (src/battle/air/sim.ts judge: aircraft for aircraft, and what the bombs did). */
 	struct Standing
 	{
-		/** "AHEAD SO FAR", "BEHIND SO FAR", "NO LOSSES YET"; "SO FAR" alone while a raid's bombs are still to count; how the battle ended once it is over. */
+		/** "AHEAD SO FAR", "BEHIND SO FAR", "NO LOSSES YET"; "SO FAR" alone while a raid's bombs are still to count; without "so far" once nobody fights; how the battle ended once it is over. */
 		std::string Word;
 		/** "Aircraft lost: yours 16, German 1 · the bombs are still to fall". */
 		std::string Why;
@@ -57,9 +57,10 @@ namespace AirHudWords
 	 * bFalling: what the bombs did is still to be seen (AirDesk::Desk::StillFalling). ShipsAblaze: those of ShipsSunk that burn
 	 * out afloat (AirDesk::Desk::ShipsAblaze): "Ships hit: 4, sunk: 2, ablaze: 1", for the picture shows such a ship upright
 	 * under her fires and never going down. MyChance: the rules' forecast for him as the screen shows it (under 0: none), which
-	 * the word never goes against. bGone: every bomb of the raid has fallen or been brought home (AimAt's Bombed and after). */
+	 * the word never goes against. bGone: every bomb of the raid has fallen or been brought home (AimAt's Bombed and after).
+	 * bDone: nobody is left to fight (Stage::Over): "AHEAD", "BEHIND" and "NO LOSSES", for nothing more is to come. */
 	Standing StandingOf(const AirFeed::Sky& Board, const AirFeed::Top& Head, int MyIndex, const std::string& Theirs, bool bToFall, int ShipsHit, int ShipsSunk, int Won,
-		bool bFalling = false, int ShipsAblaze = 0, double MyChance = -1.0, bool bGone = false);
+		bool bFalling = false, int ShipsAblaze = 0, double MyChance = -1.0, bool bGone = false, bool bDone = false);
 
 	/**
 	 * A line of the after card with its long lists of squadrons cut short: "the A, the B, the C and 8 more came late to the

@@ -1186,7 +1186,9 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 			const double Aircraft = FMath::Clamp(static_cast<double>(FCString::Atoi(*Wide(T.Count))), 0.0, 999.0);
 			One.Rank = One.bHand ? static_cast<double>(InHand - S.Hand.begin()) : (T.bMine ? 1000.0 : 2000.0) + (999.0 - Aircraft);
 			One.Name = Wide(T.Name);
-			One.Under = Wide(T.Count) + (T.Doing.empty() ? FString() : TEXT(", ") + Wide(T.Doing));
+			// (what it is doing comes before the ace it flies with, whose rank, name and victories beside it made a label a third
+			// of the screen wide: the film critic, 26 December 2026)
+			One.Under = T.Doing.empty() ? Wide(T.Count) : (bClear ? FString::Printf(TEXT("%d aircraft"), T.Strength) : Wide(T.Count)) + TEXT(", ") + Wide(T.Doing);
 			One.Wd = FMath::Max(WideOf(One.Name, NameFace), WideOf(One.Under, UnderFace)) + 12.0 + SignW;
 			One.Card = T.bMine ? Numbered.CardOf(&T) : -1;
 			Ones.Add(MoveTemp(One));
@@ -1226,7 +1228,10 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 					Aircraft += FCString::Atoi(*Wide(Ones[Each].Tag->Count));
 				}
 				With->Name = Wide(Numbered.At(One.Card).Name);
-				With->Under = FString::Printf(TEXT("%d squadrons, %d aircraft"), With->Of.Num(), Aircraft);
+				// (its card at the foot counts them all: where some of its squadrons fly elsewhere the label says how many are
+				// here, so that one division never has two numbers; the film critic, 26 December 2026)
+				const int32 All = static_cast<int32>(Numbered.Up(One.Card).size());
+				With->Under = All > With->Of.Num() ? FString::Printf(TEXT("%d of %d squadrons here, %d aircraft"), With->Of.Num(), All, Aircraft) : FString::Printf(TEXT("%d squadrons, %d aircraft"), With->Of.Num(), Aircraft);
 				With->Wd = FMath::Max(WideOf(With->Name, NameFace), WideOf(With->Under, UnderFace)) + 12.0 + SignW;
 			}
 		};
@@ -2377,7 +2382,7 @@ FSlateRect SAirBattleScreen::PaintStanding(const FGeometry& Geometry, FSlateWind
 	const int32 Won = !S.bOver ? -1 : S.Desk.Winner() == "att" ? 0 : S.Desk.Winner() == "def" ? 1 : -1;
 	const double Raiders = S.Desk.Head().Chance, MyChance = S.Desk.MySideIndex() == 0 ? Raiders : S.Desk.DefendRead() ? 1.0 - Raiders : -1.0;
 	const AirHudWords::Standing Stands = AirHudWords::StandingOf(S.Board, S.Desk.Head(), S.Desk.MySideIndex(), S.Words.TheirSide, bToFall,
-		S.Desk.ShipsHit(), S.Desk.ShipsSunk(), Won, S.Desk.StillFalling(), S.Desk.ShipsAblaze(), MyChance, bBombsGone);
+		S.Desk.ShipsHit(), S.Desk.ShipsSunk(), Won, S.Desk.StillFalling(), S.Desk.ShipsAblaze(), MyChance, bBombsGone, At == AirHudWords::Stage::Over);
 	const FSlateFontInfo GoalFace = Typed(Won < 0 ? 11.0f : 13.0f, true, 20), WordFace = Typed(10.0f, true, 20), WhyFace = Typed(10.0f);
 	const FString GoalLine = Won < 0 ? Wide(Goal.Line()) : FString(Stands.Way > 0 ? TEXT("YOU WON THE AIR BATTLE") : TEXT("YOU LOST THE AIR BATTLE")), Word = Won < 0 ? Wide(Stands.Word) : FString();
 	FString Why = Wide(Stands.Why);

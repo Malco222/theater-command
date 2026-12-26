@@ -252,7 +252,7 @@ namespace AirHudWords
 	}
 
 	Standing StandingOf(const AirFeed::Sky& Board, const AirFeed::Top& Head, int MyIndex, const std::string& Theirs, bool bToFall, int ShipsHit, int ShipsSunk, int Won, bool bFalling,
-		int ShipsAblaze, double MyChance, bool bGone)
+		int ShipsAblaze, double MyChance, bool bGone, bool bDone)
 	{
 		Standing Out;
 		const int Mine = MyIndex == 0 ? Head.LostAtt : Head.LostDef, Their = MyIndex == 0 ? Head.LostDef : Head.LostAtt;
@@ -268,7 +268,7 @@ namespace AirHudWords
 		}
 		else if (Mine + Their == 0 && Head.Worth <= 0.0)
 		{
-			Out.Word = "NO LOSSES YET";
+			Out.Word = bDone ? "NO LOSSES" : "NO LOSSES YET";
 		}
 		else if (!bSky && bToCome && Head.Worth <= 0.0 && ShipsHit <= 0 && !Head.bCut && !Head.bRuined)
 		{
@@ -286,7 +286,9 @@ namespace AirHudWords
 			// (and never against the rules' own forecast over it: Midway as the Japanese read AHEAD SO FAR in green under
 			// "Your chance now: about 0%", the screens' tester, 26 December 2026)
 			if (MyChance >= 0.0 && (Out.Way > 0 ? MyChance < 0.4 : MyChance > 0.6)) Out.Way = 0;
-			Out.Word = Out.Way > 0 ? "AHEAD SO FAR" : Out.Way < 0 ? "BEHIND SO FAR" : "SO FAR";
+			Out.Word = Out.Way > 0 ? "AHEAD" : Out.Way < 0 ? "BEHIND" : "";
+			// (nothing more to come under THE FIGHT IS OVER: the film critic, 26 December 2026)
+			if (!bDone) Out.Word += Out.Word.empty() ? "SO FAR" : " SO FAR";
 		}
 		if (Mine + Their > 0)
 		{
@@ -429,6 +431,17 @@ namespace AirHudWords
 		{
 			Offer(Name.substr(0, Wing), true);
 			return Out;
+		}
+		// Part of a strike on ships (src/battle/air/ships.ts PART_NAME): what it flies says more than whose it is, so of "HOME
+		// FLEET TORPEDO PLANES" the fleet goes first; the enemy's are never on a card.
+		for (const char* Kind : { "torpedo planes", "dive bombers", "level bombers" })
+		{
+			const size_t From = Name.rfind(Kind);
+			if (From != std::string::npos && From > 0 && From + std::string(Kind).size() == Name.size())
+			{
+				Offer(Name.substr(From), true);
+				return Out;
+			}
 		}
 		if (!HasDigit(Name))
 		{

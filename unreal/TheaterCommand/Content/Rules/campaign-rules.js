@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 7f406462d 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 6b8151fb4 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -150258,11 +150258,12 @@
         }
       });
       let first2 = true;
+      const named9 = u.name;
       wing.parts.forEach((p, i) => {
         if (n[i] <= 0) return;
         const v = first2 ? u : { ...u, id: nextId(), contacts: [], fire: [], strag: [], kit: { ...u.kit }, job: { ...u.job } };
         first2 = false;
-        Object.assign(v, drawn(n[i]), { n: n[i], n0: n[i], men0: n[i], band: p.band, to: p.band, alt: SKY.bands.alt[p.band], model: p.model, strike: p.strike });
+        Object.assign(v, drawn(n[i]), { name: named9.replace(/ strike wing$/, ` ${PART_NAME[p.strike]}`), n: n[i], n0: n[i], men0: n[i], band: p.band, to: p.band, alt: SKY.bands.alt[p.band], model: p.model, strike: p.strike });
         out.push(v);
       });
     }
@@ -150270,6 +150271,7 @@
     const all = raid2.reduce((s, u) => s + u.n, 0), weighed2 = raid2.reduce((s, u) => s + u.n * SKY.flak.band[u.band], 0);
     return { units: out, flakNorm: P2.wings.length && weighed2 > 0 ? all / weighed2 : 1 };
   }
+  var PART_NAME = { torpedo: "torpedo planes", dive: "dive bombers", level: "level bombers" };
   function howDown(p, harbour2) {
     if (p.dock) return [["burn", 0.6], ["explode", 0.4]];
     if (p.cls === "cv") return [["burn", 0.7], ["explode", 0.3]];

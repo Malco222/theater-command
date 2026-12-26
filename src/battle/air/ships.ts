@@ -216,11 +216,12 @@ export function splitWings(units: AirUnit[], P: ShipPlace, drawn: (n: number) =>
     let left = u.n - n.reduce((s, x) => s + x, 0);
     raw.map((r, i) => [r - Math.floor(r), i] as const).sort((a, b) => b[0] - a[0] || a[1] - b[1]).forEach(([, i]) => { if (left > 0) { n[i]++; left--; } });
     let first = true;
+    const named = u.name; // (the first part is the unit itself, renamed)
     wing.parts.forEach((p, i) => {
       if (n[i] <= 0) return;
       const v: AirUnit = first ? u : { ...u, id: nextId(), contacts: [], fire: [], strag: [], kit: { ...u.kit }, job: { ...u.job } };
       first = false;
-      Object.assign(v, drawn(n[i]), { n: n[i], n0: n[i], men0: n[i], band: p.band, to: p.band, alt: SKY.bands.alt[p.band], model: p.model, strike: p.strike });
+      Object.assign(v, drawn(n[i]), { name: named.replace(/ strike wing$/, ` ${PART_NAME[p.strike]}`), n: n[i], n0: n[i], men0: n[i], band: p.band, to: p.band, alt: SKY.bands.alt[p.band], model: p.model, strike: p.strike });
       out.push(v);
     });
   }
@@ -228,6 +229,12 @@ export function splitWings(units: AirUnit[], P: ShipPlace, drawn: (n: number) =>
   const all = raid.reduce((s, u) => s + u.n, 0), weighed = raid.reduce((s, u) => s + u.n * SKY.flak.band[u.band], 0);
   return { units: out, flakNorm: P.wings.length && weighed > 0 ? all / weighed : 1 };
 }
+
+/**
+ * What each part of a carrier's strike wing is called once it is split: 'Home Fleet torpedo planes', 'Home Fleet dive
+ * bombers', where both cards on his screen read HOME FLEET STRIKE WING and nothing said which flies low and which dives.
+ */
+const PART_NAME: Record<Strike, string> = { torpedo: 'torpedo planes', dive: 'dive bombers', level: 'level bombers' };
 
 /** How a ship goes down, as the 3D game acts it out (shown only): by its class, and whether it lies in harbour or in dock. */
 function howDown(p: ShipPiece, harbour: boolean): [string, number][] {

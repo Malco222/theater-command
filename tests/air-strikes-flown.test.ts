@@ -74,6 +74,17 @@ describe('a strike on a fleet at sea, flown by the player', () => {
     expect(JSON.stringify(rest.ships)).toBe(JSON.stringify(asked.place.ships));
   });
 
+  it('the strike wing comes as what it flies: torpedo planes and dive bombers, each by its own name', () => {
+    const { TC, foe, ids } = rig();
+    TC.airKinds(['fleet']);
+    const v: any = TC.airStart('fleet', foe.id, ids)!;
+    const mine = (v.view.units as { name: string; side: string; strike?: string }[]).filter((u) => u.side === 'att').map((u) => u.name);
+    expect(mine).toContain('Home Fleet carrier fighters');
+    expect(mine).toContain('Home Fleet torpedo planes');
+    expect(mine).toContain('Home Fleet dive bombers');
+    expect(mine.some((n) => / strike wing$/.test(n))).toBe(false);
+  });
+
   it('flown to its end, the ships he saw go down are gone from the campaign\'s fleet', () => {
     const { g, TC, foe, ids } = rig();
     TC.airKinds(['fleet']);
