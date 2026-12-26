@@ -5527,6 +5527,9 @@ with what they send (nothing of it is in any recording today, so every golden st
    - **harbors**: Pearl Harbor and Midway on their own stages, every other one on a bay laid on its province's coast (item 219);
    - a "fleet" of over a hundred escorts strung out over an ocean (the Western Approaches: 255 to 344) stays with the staff, and the card says why (ticket.ts STRIKE_MOST);
    - land fighters that wait on a far shore's fields are not drawn until they are up, and there is no take-off shot: no land is drawn there.
+   - **every bomber counts** (the row "everyhit", "Every bomber counts against ships", ON by the air tester's own choice, not the owner's pick; an Options switch, bridge act everyhitrule): a strike sank at most 35 % of the ships it found, all classes cut
+     down together, so a ship alone got away two times in three from any number of bombers, and 190 bombers sank a carrier among four destroyers less often than 60 did. Now each class has its own limit (data/campaign/everyhit.json, src/campaign/everyhit.ts);
+     one bomber more never sinks less. Held against eleven strikes of 1941 to 1945; 398 strikes from saved wars fought both ways: won 123, cards 125 (without it 113 and 117). tests/every-hit-r2. The scene draws what the rules sink and needs nothing new.
    The ships he sees go down are gone from the enemy's fleet, to the ship. On for a run: -TheaterAirRuleShips. Off, every strike goes to the staff as before. TC_REBUILD: nothing; a new rules bundle.
    The log: "Air battle: a strike on a fleet at sea ("Fly strikes on ships yourself", flyShips): the open sea, latitude ..., the sun ... degrees up." and "Stage: sea raised, ...".
    Replays: -TheaterAirBattle=../../../Tools/air_show/data/strikes/atlantic (32 ships; torpedo planes and dive bombers off carriers) and .../strikes/black-sea (64 ships, 450 bombers from land: **the one to time**, Midway has 20 ships).
