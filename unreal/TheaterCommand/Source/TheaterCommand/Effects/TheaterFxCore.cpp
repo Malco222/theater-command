@@ -18705,19 +18705,19 @@ namespace TheaterFx
 	{
 		// The sea boiling over a ship as she goes under it (a size's spout.film_boil; 25 December 2026: low over the water and
 		// 150 m off, Spout's domes were white balls of cotton wool lying on it). Her air comes up in gusts for boil_s seconds:
-		// low rags of water torn up everywhere across the patch (rags), here and there a jet of water and air (jets), between
-		// them the sea beaten to white lace, which spreads and breaks up (lace), and off the top of it all a mist down the
-		// wind (mist). The lace is the filmed smoke in the water's white, as a big gun's blast lays it on the sea (GunBlast);
-		// the others are the filmed column of water, low and wide, high and narrow, or thin and slow. (The mist was that smoke
-		// too: from low on the water each piece of it was a pale plate with an edge, and three over each other a stack of them)
+		// low rags of water torn up everywhere across the patch (rags), here and there a jet of water and air (jets), and off
+		// the top of it all a mist down the wind (mist): each the filmed column of water, low and wide, high and narrow, or
+		// thin and slow. The white that lies on the sea between them is the spout's own foam and, over the ship, the sea
+		// closing (Battle/SeaClosing). (Filmed smoke in the water's white lay there too, and was the mist until 26 December:
+		// from low on the water a pale plate with an edge, an ice floe; from the deck's edge spilled milk)
 		auto Many = [&](const char* Key, double A, double B)
 		{
 			const Span S = Range(P + Key, A, B);
 			const int Least = static_cast<int>(SafeNum(S.A, 0.0, 60.0, A));
 			return D.Whole(Least, std::max(Least, static_cast<int>(SafeNum(S.B, 0.0, 60.0, B))));
 		};
-		const double Boils = SafeNum(Num(P + "boil_s", 7.0), 0.2, 60.0, 7.0), LaceAlpha = SafeNum(Num(P + "lace_alpha", 0.75), 0.0, 1.0, 0.75), MistAlpha = SafeNum(Num(P + "mist_alpha", 0.4), 0.0, 1.0, 0.4);
-		const Span LaceS = Range(P + "lace_s", 9.0, 16.0), MistS = Range(P + "mist_s", 4.0, 8.0);
+		const double Boils = SafeNum(Num(P + "boil_s", 7.0), 0.2, 60.0, 7.0), MistAlpha = SafeNum(Num(P + "mist_alpha", 0.4), 0.0, 1.0, 0.4);
+		const Span MistS = Range(P + "mist_s", 4.0, 8.0);
 		// (two and more gusts of air, and most of what comes up comes with one of them)
 		const int Gusts = 1 + static_cast<int>(Boils / 3.0);
 		auto Gust = [&]() { return T0 + (D.Whole(0, Gusts - 1) + D.U() * D.U()) * Boils / Gusts; };
@@ -18726,38 +18726,7 @@ namespace TheaterFx
 			const double Way = D.U(0.0, 2.0 * Pi), Off = Reach * (Least + (Most - Least) * std::sqrt(D.U()));
 			return Vec(At.X + std::cos(Way) * Off, At.Y + std::sin(Way) * Off, 0.0);
 		};
-		const int NLace = Many("lace", 3.0, 5.0), NRags = Many("rags", 9.0, 13.0), NJets = Many("jets", 2.0, 4.0), NMist = Many("mist", 2.0, 4.0);
-		for (int I = 0; I < NLace; ++I)
-		{
-			const Vec Spot = Place(0.0, 0.8);
-			const double Sea = Height(Spot.X, Spot.Y);
-			Bit B;
-			B.Film = 2;
-			B.FilmFlip = D.U() < 0.5;
-			B.FilmFrom = D.U(0.0, 0.12 * FilmFrames) + (D.U() < 0.5 ? static_cast<double>(FilmFrames) : 0.0);
-			B.FilmSeat = Vec(Spot.X, Spot.Y, Sea);
-			B.From = Vec(Spot.X, Spot.Y, Sea);
-			B.bAfloat = B.bFilmLies = true;
-			B.Born = T0 + 0.6 * Boils * D.U() * D.U();
-			B.Life = SafeNum(LaceS.Pick(D), 0.2, 120.0, 8.0);
-			B.FadeIn = 0.7;
-			B.RMid = Reach * D.U(0.38, 0.6);
-			B.R0 = 0.35 * B.RMid;
-			B.R1 = B.RMid * D.U(1.3, 1.7);
-			B.GrowBy = std::min(2.2, 0.4 * B.Life);
-			B.GrowEarly = 0.6;
-			B.Grow = 0.8;
-			B.Rise = B.Windage = 0.0;
-			B.Col = B.Col2 = Water * D.U(0.86, 0.96);
-			B.Alpha = LaceAlpha * D.U(0.8, 1.0);
-			B.Hold = 0.25;
-			B.FilmThins = 0.35;
-			B.Turn = D.U(-Pi, Pi);
-			B.FilmHotS = 0.3;
-			B.FilmPaint = 1.0;
-			B.FilmRollS = 4.0;
-			Bits.push_back(B);
-		}
+		const int NRags = Many("rags", 9.0, 13.0), NJets = Many("jets", 2.0, 4.0), NMist = Many("mist", 2.0, 4.0);
 		for (int I = 0; I < NRags + NJets + NMist; ++I)
 		{
 			const bool bJet = I >= NRags && I < NRags + NJets, bMist = I >= NRags + NJets;

@@ -151,6 +151,8 @@ is laid over the kit's recipe with this row only: `steam.vent` out of the filmed
 the filmed water (`Battle::FilmBoil`), and `sizes.churn_last`, her last breath, which `AAirStage::Breathe` sets off. The boil's mist
 is filmed water too, thin, slow and leaning down the wind: out of the filmed smoke, pressed flat and seen through, each piece was a pale
 plate with an edge from low on the water, and three over each other a stack of them (seen 26 December 2026, 110 m off and 7 m up).
+For the same reason no such smoke lies on the sea between the rags any more: from low on the water it was an ice floe, from a deck's
+edge spilled milk. The white there is the spout's own foam and the sea closing over her (`SeaClosing`).
 They need the film's sheets (rows `seafire` and `splashfilm`); without those the painted ones stay.
 
 **Her burning oil.** The stage sets the oil of a ship that goes down burning as she comes to rest: a slick 0.6 of her length long and
