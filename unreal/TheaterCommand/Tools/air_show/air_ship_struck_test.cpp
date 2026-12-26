@@ -99,6 +99,7 @@ namespace
 		bool bAblazeOver = false;
 		bool bHeadTrue = false;       // at the end the desk has the battle's own count
 		bool bWorthFell = false;      // what the bombs count for went down again
+		int LeftEarly = 0;            // and in a frame after his countdown read "LEAVING THE TARGET AREA"
 		int Unsaid = 0;               // bombs down and ships hit in a frame the desk had nothing more on its way (Desk::StillFalling)
 	};
 
@@ -128,6 +129,8 @@ namespace
 		if (Land && !Land->IsEmpty()) Show.Ground = [Land](double X, double Y) { return Land->At(X, Y); };
 		AirDesk::Desk Desk;
 		Desk.SetLanded(Row == RowAs::On);
+		Desk.SetRaidClock(true);
+		std::string LineWas; // (the countdown as the frame before had it)
 		Desk.Begin(Rec.Board, Rec.Views.front().Head.Me);
 		std::set<int> HitDrawn, SunkDrawn, HitWas, SunkWas;
 		for (const AirFeed::ShipRow& S : Rec.Views.front().ShipRows)
@@ -232,6 +235,7 @@ namespace
 			// (as the scene has it: after the frame's effects are played, before the words are written. A bomb that comes down,
 			// or a ship struck, while the words had it that nothing more was on its way)
 			if (!Desk.StillFalling() && !Desk.Head().bOver) Out.Unsaid += Came;
+			if (LineWas.rfind("LEAVING", 0) == 0 || LineWas.rfind("CLEAR", 0) == 0) Out.LeftEarly += Came;
 			Desk.Landed(Show.Landed());
 			const AirFeed::Top& Head = Desk.Head();
 			if (!Head.bOver)
@@ -248,6 +252,7 @@ namespace
 			WorthWas = Head.Worth;
 			AirDesk::Words Words;
 			Desk.Write(Dt, Show.Groups(), Tag, Words);
+			LineWas = Words.RunLine;
 			for (const AirHudWords::Told& L : Words.Heard) if (Out.ToldFirst < 0.0 && L.What == "swing" && L.Text.find("The bombs have struck home") == 0) Out.ToldFirst = Real;
 		}
 		Out.BombsAll = static_cast<int>(BombTimes.size());
@@ -283,6 +288,7 @@ namespace
 		Check(Now.Early == 0.0 && Now.WorthEarly == 0.0, "the words never tell of a hit before it is seen", Said("%.2f and %.2f real s", Now.Early, Now.WorthEarly) + Said("; off, %.0f real s of ships said hit or sunk too soon, %.0f of what the bombs count for", Was.Early, Was.WorthEarly));
 		Check(!Now.bWorthFell, "what the bombs count for only goes up", "");
 		Check(Now.Unsaid == 0, "no bomb comes down and no ship is hit once the words have it that all have", Said("%.0f", Now.Unsaid));
+		Check(Now.LeftEarly == 0, "nor once he reads that his bombers are leaving the target", Said("%.0f; off, %.0f", Now.LeftEarly, Was.LeftEarly));
 		Check(Now.bHeadTrue && Now.HitEnd == Now.HitTrue && Now.SunkEnd == Now.SunkTrue, "and at the end they have it all", Said("%.0f ships hit, %.0f sunk", Now.HitEnd, Now.SunkEnd));
 		// (the film critic's A7, 25 December 2026: "sunk: 1" over a carrier that floats upright under her fires)
 		Check(!Now.bAblazeOver && Now.AblazeEnd == Now.AblazeTrue, "a ship lost to fire is counted ablaze, never more of them than are lost", Said("%.0f of the %.0f lost burn out afloat", Now.AblazeEnd, Now.SunkEnd));

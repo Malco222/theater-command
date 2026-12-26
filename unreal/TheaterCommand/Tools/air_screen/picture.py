@@ -71,6 +71,17 @@ def main():
             if box[2] < box[0] or box[3] < box[1]:
                 continue
             if len(p) > 10 and p[10].startswith("flag:"):
+                if p[10][5:] == "USA":  # (three bands of these read as the Netherlands' flag)
+                    deep, half = (box[3] - box[1] + 1) / 7, (box[2] - box[0]) * 2 // 5
+                    for k in range(7):
+                        d.rectangle((box[0], round(box[1] + k * deep), box[2], round(box[1] + (k + 1) * deep) - 1), fill="#FFFFFF" if k % 2 else "#B22234")
+                    d.rectangle((box[0], box[1], box[0] + half, round(box[1] + 4 * deep) - 1), fill="#3C3B6E")
+                    continue
+                if p[10][5:] in ("JPN", "JAP"):
+                    d.rectangle(box, fill="#FFFFFF")
+                    mid, rise, wide = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2, (box[3] - box[1]) * 0.3
+                    d.ellipse((mid - wide, rise - wide, mid + wide, rise + wide), fill="#C8102E")
+                    continue
                 third = (box[3] - box[1] + 1) / 3
                 for k, tint in enumerate(FLAGS.get(p[10][5:], ("#888888", "#FFFFFF", "#444444"))):
                     d.rectangle((box[0], round(box[1] + k * third), box[2], round(box[1] + (k + 1) * third) - 1), fill=tint)

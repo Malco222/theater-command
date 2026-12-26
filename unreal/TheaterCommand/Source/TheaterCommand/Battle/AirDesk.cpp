@@ -505,7 +505,7 @@ namespace AirDesk
 		// (told in real seconds at x1 and running between two views, SetSecond; unset, battle seconds, one a view)
 		const double Since = SecondS == 1.0 || H.bOver ? 0.0 : std::clamp(ShownNow - H.T, 0.0, 1.0);
 		Out.Clock = Elapsed((H.T + Since) * SecondS);
-		if (bRaidClock) Out.RunLine = Raid.Line(SecondS, Since);
+		if (bRaidClock) Out.RunLine = Raid.Line(SecondS, Since, StillFalling());
 		if (bRaidClock && MyIndex == 1 && !H.bOver) Out.TheirLine = Against.TheirLine(SecondS, Since);
 		// (a raid on troops may be fighters alone, and one for the sky too: only where bombers are sure to come)
 		if (bRaidClock && MyIndex == 1 && !H.bOver && Out.TheirLine.empty() && Against.NoneYet() && !H.bWinding && Sky.PlaceKind != "ground" && Sky.PlaceKind != "superiority" && Sky.PlaceKind != "sky")
@@ -2117,8 +2117,14 @@ namespace AirDesk
 		return !bAny ? Home::No : bBombed ? Home::Bombed : Home::TurnedBack;
 	}
 
-	std::string RaidClock::Line(double Second, double Since) const
+	std::string RaidClock::Line(double Second, double Since, bool bFalling) const
 	{
+		if (bFalling && What != Part::BombsAway && GoingHome() == Home::Bombed)
+		{
+			bool bBombs = false, bFish = false; // (dive bombers may still be coming down after the last torpedo is in the water)
+			for (const auto& [Id, B] : Boxes) if (B.bDropped) (B.bTorpedo ? bFish : bBombs) = true;
+			return bBombs && bFish ? "BOMBS AND TORPEDOES AWAY" : bFish ? "TORPEDOES AWAY" : "BOMBS AWAY";
+		}
 		const int S = static_cast<int>(std::ceil(std::max(0.0, LeftS - Since) * Second - 1e-9));
 		char Clock[32];
 		std::snprintf(Clock, sizeof Clock, "%d:%02d", S / 60, S % 60);
