@@ -5575,6 +5575,23 @@ namespace SeaShow
 			if (W.Ship == Ship) W.Lee = Side < 0.0 ? -1.0 : 1.0;
 	}
 
+	void Show::HullUnder(int Ship, double Seconds, double First)
+	{
+		for (Wreck& W : Wrecked)
+		{
+			// (a boat that struck: her men go by their own turns, Muster)
+			if (W.Ship != Ship || W.bStruck || W.bGone || !(Seconds > 1.0) || !std::isfinite(Seconds)) continue;
+			W.GoesAt = ShownT;
+			W.UnderAt = std::min(ShownT + Seconds, std::max(W.T0 + W.For, ShownT + 1.0));
+			W.First = std::isfinite(First) ? Clamp(First, -1.0, 1.0) : 0.0;
+			// (the first of them as soon as she is seen to be going, the last a moment before the sea closes over her)
+			const double Last = W.GoesAt + 0.92 * (W.UnderAt - W.GoesAt);
+			if (W.End <= Last) continue;
+			W.Start = std::min(W.Start, W.GoesAt + 0.12 * (W.UnderAt - W.GoesAt));
+			W.End = Last;
+		}
+	}
+
 	void Show::AbandonShip(Hull& H, const std::string& Words)
 	{
 		(void)Words; // (her words are the battle's dispatch, told as every event's)
@@ -6548,7 +6565,13 @@ namespace SeaShow
 				if (std::string(K.Name) == "boat") ++Check.Boats;
 			};
 			const double Share = Clamp((ShownT - W.Start) / std::max(1.0, W.End - W.Start), 0.0, 1.0);
-			const double Down = Clamp((ShownT - W.T0) / W.For, 0.0, 1.0);
+			// (HullUnder: as the scene draws her she goes slowly at first and then faster, one end before the other)
+			const bool bTold = W.UnderAt > 0.0;
+			const double UnderAt = bTold ? W.UnderAt : W.T0 + W.For;
+			const double Gone = Clamp((ShownT - (bTold ? W.GoesAt : W.T0)) / std::max(1.0, bTold ? W.UnderAt - W.GoesAt : W.For), 0.0, 1.0);
+			const double Down = bTold ? Gone * Gone : Gone;
+			// (the share of her length still over the sea: whole for the first third, then quickly less, her high end to the last)
+			const double Dry = bTold ? 1.0 - 0.85 * std::fabs(W.First) * Clamp((Gone - 0.3) / 0.4, 0.0, 1.0) : 1.0;
 			// A boat that struck: her men go over from her casing, each as he reaches its edge at his turn (Muster's plan,
 			// StepHands), as the man he is (his key and his look), running and jumping clear of her saddle tanks; her dead go
 			// down in her (those who come up her hatches are her living). Gone under with men still on her casing, they are
@@ -6610,7 +6633,7 @@ namespace SeaShow
 				// waist and her stern; otherwise from anywhere along her, most on that side)
 				const double Side = Mix(S + 17) < (W.bLeft ? 0.88 : 0.7) ? W.Lee : -W.Lee;
 				const Vec Out = RightOf(Hdg) * Side;
-				const double Along = !W.bLeft ? (Mix(S + 13) - 0.5) * 0.8 * W.Long
+				const double Along = !W.bLeft ? ((Mix(S + 13) - 0.5) * 0.8 * Dry + (W.First > 0.0 ? -0.4 : 0.4) * (1.0 - Dry)) * W.Long
 					: Mix(S + 31) < 0.55 ? (-0.04 + (Mix(S + 13) - 0.5) * 0.16) * W.Long : (-0.36 + (Mix(S + 13) - 0.5) * 0.1) * W.Long;
 				const Vec Edge = SideOf(Along, Side, 0.9);
 				if (Mix(S + 11) < W.DeadShare)
@@ -6672,7 +6695,7 @@ namespace SeaShow
 			// Her wreckage: some as she goes, most as she goes under (and what comes up after a boat lost deep). Left by her men,
 			// half of it is what they throw over to hold on to as they go (hatch covers, timber, floats).
 			const int Early = static_cast<int>(std::lround(W.Bits * (W.bLeft ? 0.5 : 0.3)));
-			const double Late = W.bGone ? Clamp((ShownT - (W.T0 + W.For)) / 15.0, 0.0, 1.0) : 0.0;
+			const double Late = W.bGone || bTold ? Clamp((ShownT - UnderAt) / 15.0, 0.0, 1.0) : 0.0;
 			const int BitsDue = static_cast<int>(std::lround(Early * (W.bLeft ? Share : Down))) + static_cast<int>(std::lround((W.Bits - Early) * Late));
 			while (W.BitsOut < BitsDue)
 			{

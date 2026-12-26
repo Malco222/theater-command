@@ -1052,6 +1052,11 @@ namespace SeaShow
 		/** Most of ship Ship's men, and her rafts, go over that side of her from now (+1 her starboard, -1 her port): the high
 		 * one as the scene draws her, where her crew gather. Unsaid, her windward side. */
 		void OverSide(int Ship, double Side);
+		/** Ship Ship begins to go down now, and as the scene draws her her hull is under the sea in so many Seconds: it lays
+		 * her by an end of its own (Battle/ShipEnd), quicker than this show's count of her sinking. Her men are over the side
+		 * before that, from the part of her that still stands over it, and what floats up of her comes then. First: which end
+		 * goes first (1 her bow, -1 her stern, about 0 neither). Unsaid, they go over for as long as this show has her sinking. */
+		void HullUnder(int Ship, double Seconds, double First);
 		/** The share of the men in the water the show keeps (1: every man; less where there were more than the room). */
 		double MenShare() const { return Check.MenReal > 0 ? static_cast<double>(Check.MenKept) / Check.MenReal : 1.0; }
 		/** What has happened since it was last emptied: the caller plays it and clears it. */
@@ -1517,6 +1522,8 @@ namespace SeaShow
 			double Long = 100.0, Beam = 10.0, Free = 5.0; // her length, beam and height of deck over the sea
 			double T0 = 0.0, For = 100.0;                 // she began to go, and took this long
 			double Start = 0.0, End = 0.0;                // her men go over the side between these
+			double GoesAt = -1.0, UnderAt = -1.0;         // her hull begins to go down as the scene draws her, and is under (HullUnder; below 0: not said)
+			double First = 0.0;                           // which end of her goes first (1 her bow, -1 her stern)
 			double BoatsFrom = -1.0;                      // her boats lowered from (below 0: from Start); one left, once she has nearly lost her way
 			int Men = 0, Out = 0, Dead = 0;               // men the show keeps, gone over so far, of them dead
 			int Rafts = 0, RaftsOut = 0, Boats = 0, BoatsOut = 0, Bits = 0, BitsOut = 0;

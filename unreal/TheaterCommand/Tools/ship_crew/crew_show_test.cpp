@@ -2,6 +2,8 @@
 // and OverSide, ASeaBattle::TellCrews): recorded fleet actions played through the show at thirty frames a second, each
 // lost ship told, once, which side her crew gather at. Holds that she is told of before her first man goes, that most go
 // over the side she was told, that no more go than she said, and that the show is the same where nobody tells it anything.
+// And played once more with the show told when each hull is under as the scene draws it (Show::HullUnder): nobody jumps from a
+// ship that is no longer there, the late ones go from the end of her that still stands, and as many go over as before.
 //
 // Usage: crew_show_test recording.json ...
 #include "Battle/SeaFeed.h"
@@ -24,9 +26,12 @@ namespace
 		double At = 0.0, FirstOver = -1.0;
 		int Side = 0, Men = 0, Most = 0;
 		std::map<int, int> Over; // (his key: the side he went over)
+		double Sinks = -1.0, First = 0.0;
+		int Gone = 0, Late = 0, High = 0; // (over after her hull was under; in the last part before it; of those, from her high end)
 	};
 
-	std::map<int, Told> Play(const SeaFeed::Recording& Rec, int Turn, int& Early)
+	/** Hull: the seconds in which each ship that sinks is under as the scene draws her (0: the show is not told). */
+	std::map<int, Told> Play(const SeaFeed::Recording& Rec, int Turn, int& Early, double Hull0 = 0.0)
 	{
 		std::map<int, Told> Ships;
 		std::set<int> Seen;
@@ -44,6 +49,15 @@ namespace
 				Show.Take(F.Head.T, F.Pieces, F.Events, F.bZones ? &F.Zones : nullptr, F.Head.Contact);
 			}
 			Show.Advance(T);
+			for (const SeaShow::Fx& E : Show.Effects)
+			{
+				const SeaShow::ShipOut* Down = E.Kind == SeaShow::FxKind::Sink && Hull0 > 0.0 ? Show.Ship(E.Key) : nullptr;
+				if (!Down || Down->Class == "ss" || Down->How == "burn" || Down->How == "settle") continue;
+				Told& Ship = Ships[E.Key];
+				Ship.Sinks = T;
+				Ship.First = E.Key % 2 ? 1.0 : -1.0;
+				Show.HullUnder(E.Key, Hull0, Ship.First);
+			}
 			Show.Effects.clear();
 			Show.Leavers(Going);
 			for (const SeaShow::Show::Leaver& Her : Going)
@@ -71,6 +85,14 @@ namespace
 				const double Way = Hull->Heading * 3.14159265358979 / 180.0; // (degrees, from north toward east)
 				const double Right[2] = { std::cos(Way), -std::sin(Way) };
 				Ship->second.Over[Man.Key] = (Man.At.X - Hull->At.X) * Right[0] + (Man.At.Y - Hull->At.Y) * Right[1] >= 0.0 ? 1 : -1;
+				if (Ship->second.Sinks < 0.0) continue;
+				const double Since = T - Ship->second.Sinks, Ahead = (Man.At.X - Hull->At.X) * -Right[1] + (Man.At.Y - Hull->At.Y) * Right[0];
+				Ship->second.Gone += Since > Hull0 ? 1 : 0;
+				if (Since > 0.75 * Hull0 && Since <= Hull0)
+				{
+					++Ship->second.Late;
+					Ship->second.High += Ahead * Ship->second.First < 0.0 ? 1 : 0;
+				}
 			}
 		}
 		return Ships;
@@ -116,6 +138,22 @@ int main(int Argc, char** Argv)
 			}
 			Hold(All == 0 || Right > All * 0.55, Name + ": " + std::to_string(Right) + " of " + std::to_string(All) + " over the side they were told");
 			std::printf("%-24s %s: %zu ships left, %d of %d men over that side\n", Name.c_str(), Turn > 0 ? "starboard" : "port", Ships.size(), Right, All);
+		}
+		{
+			int Early = 0, Told0 = 0, Gone = 0, Late = 0, High = 0;
+			for (const auto& [Id, Ship] : Play(Rec, 1, Early, 40.0))
+			{
+				Told0 += Ship.Sinks >= 0.0 ? 1 : 0;
+				Gone += Ship.Gone;
+				Late += Ship.Late;
+				High += Ship.High;
+				// (one that sinks as the recording ends has no time left for all her men)
+				if (Ship.Sinks + 40.0 > Rec.Views.back().Head.T) continue;
+				Hold(Ship.Sinks < 0.0 || Ship.Men <= 0 || Ship.Most == Ship.Men, Name + ", ship " + std::to_string(Id) + ": " + std::to_string(Ship.Most) + " of " + std::to_string(Ship.Men) + " over, her hull under in 40 s");
+			}
+			Hold(Gone == 0, Name + ": " + std::to_string(Gone) + " men jumped from a ship that was no longer there");
+			Hold(High >= Late * 0.95, Name + ": " + std::to_string(High) + " of the last " + std::to_string(Late) + " from the end that still stands");
+			std::printf("%-24s hulls under in 40 s: %d ships, %d men after, %d of the last %d from the high end\n", Name.c_str(), Told0, Gone, High, Late);
 		}
 	}
 	std::printf("%d of %d held\n", Asked - Wrong, Asked);

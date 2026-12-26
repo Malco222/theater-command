@@ -44,6 +44,10 @@ It began with the owner's words on all graphics: "Make it look great", "Make thi
 
 `Content/Effects/battle-fx-sea-magazine.json`, `AAirStage::Blast`, `Battle/ShipTorn`: a flash, a column of fire over her masts, great pieces thrown out, walls of spray along her sides (`surge.walls`), a cloud some 400 m high that stands for a minute, and a hull that breaks in two and goes down in halves, the sea boiling white only where it still breaks along each of them (`ShipTorn::Awash`). What burns inside her pours out of her longer part where its deck goes into the sea (`ShipTorn::Mouth`, `AAirStage::TornMouth`): thick filmed smoke with fire at its foot, some 100 m high, and white steam beside it, until she is under (`ASeaBattle::RunTrails`). Without that smoke, or with `-TheaterSeaNoHullSmoke`, a thin grey haze stands there. Needs `seastruck`. Off: three bursts, and she goes down whole.
 
+## Men who leave her as she goes down
+
+A sinking ship has two clocks. The show's count of her (`SeaShow`, `SinkFor`, 40 to 187 seconds) says when she is gone from the battle; the scene lays her under by an end of her own (`Battle/ShipEnd`, times her look's pace), 26 to 105 seconds. Men went over the side by the first, so in six whole battles about half of them dropped out of empty air where she had been. The scene now tells the show, right after `Stage->Sink`, when her hull is under and which end goes first (`Show::HullUnder`): the first men go as soon as she is seen to be going, the last a moment before the sea closes over her, from the end that still stands up, and her wreckage comes up when she goes. A ship that burns out or settles, a boat that dives, and a show nobody tells are as before. Held by `Tools/ship_crew/crew_show_test.cpp`.
+
 ## The light guns up close (`seaguns`, `flyShipGuns`)
 
 - `Battle/ShipGunPlaces.h` finds the gun: the ship models have 649 marked light guns on 44 ships, and each stream of tracers now leaves one that can bear on the aircraft and is not firing already, instead of two even rows of points along the deck. `AAirStage::LightGunAt` gives the muzzle as she leans this frame.

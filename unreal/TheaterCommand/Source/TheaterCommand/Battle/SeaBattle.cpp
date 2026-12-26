@@ -4091,6 +4091,16 @@ void ASeaBattle::PlayEffects(bool bSkip)
 			const SeaShow::ShipOut* Sunk = S.Show.Ship(E.Key);
 			const std::string StageEnd = Sunk ? SeaShow::StageEndOf(E.What, Sunk->Struck, Sunk->Lowered) : std::string();
 			Stage->Sink(E.Key, StageWay(E.What), E.Size > 0.5, Now, Wide(StageEnd));
+			// (the show is told when her hull is under here, so that no man jumps from a ship that is no longer there)
+			ShipEnd::Hers Ends;
+			double EndT = 0.0, EndPace = 1.0;
+			if (Sunk && Sunk->Class != "ss" && Stage->GoesDown(E.Key, Now, Ends, EndT, EndPace))
+			{
+				if (const double HullFor = ShipEnd::Under(Ends, Sunk->Long); HullFor < 1.0e8)
+				{
+					S.Show.HullUnder(E.Key, HullFor * EndPace, Ends.Down);
+				}
+			}
 			if (!bSkip && Sunk && Sunk->bShown)
 			{
 				if (SoundDeep(S.Deep.BlowUpFor(E.What), World(Sunk->At.X, Sunk->At.Y, 6.0), TEXT("explosions"))) // (row "deepsound": her magazine, or her back breaking)
