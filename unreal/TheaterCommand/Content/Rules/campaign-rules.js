@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of df2d0ea60 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of c29a7e94b 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -78242,6 +78242,8 @@
       break;
     }
     const reach3 = g2.reports.length >= KEEP_REPORTS ? g2.reports[0].turn : -99;
+    const book4 = g2.goodname?.blow ?? -1;
+    if (last < 0 && book4 > 0 && book4 < reach3) last = book4;
     const began = Math.min(...foes.map((e) => Math.max(g2.flags[`war:${me}:${e}`] ?? -99, g2.flags[`war:${e}:${me}`] ?? -99)));
     const ago = last > 0 ? g2.turn - last : began >= reach3 ? -1 : Math.max(2, g2.turn - reach3);
     const quiet2 = `your army has not attacked ${ago < 0 ? "at all" : ago > 11 ? "in more than a year" : last > 0 ? `since ${monthName(last)}` : `in ${ago} months`}`;
@@ -79105,7 +79107,8 @@
     if (end2 !== "kept" || !nameOn(g2) || v.kind === "ground" || v.kind === "favor") return;
     const its = Name2(g2, who), where2 = v.at !== void 0 ? at(g2, v.at) : "";
     const saw = v.kind === "strike" || v.kind === "busy" ? `${its} waited for your attack on ${where2 || The2(g2, v.enemy)}, and it came.` : v.kind === "land" ? `${its} waited for your landing ${where2 ? `at ${where2}` : `against ${The2(g2, v.enemy)}`}, and it came.` : v.kind === "lend" || v.kind === "hold" ? `${its} waited at ${where2} for ${v.n} corps of yours, and ${v.n === 1 ? "it" : "they"} ${!allied(g2, v.by, fieldCtrl(g2, g2.regions[v.at])) ? "stood there until the place fell" : v.kind === "hold" ? "stayed as long as you said" : "came"}.` : v.kind === "goods" ? `${its} got ${goodsWords(v.good, v.amt)} a month from you for ${v.months} months, as you promised.` : `${its} has what you promised: ${spoken(g2, v)}.`;
-    headline(g2, "info", `${saw} ${v.call ? `It had called for help. ${bloc(g2.nations[v.by]) ? "The whole alliance hears" : "Every country hears"} of it.` : "It will ask less of you next time."}`, who, v.at, { head: `You kept your word to ${The2(g2, who)}` });
+    const paid = B3.pledges.some((x) => x.kind === "favor" && x.by === v.by && x.to === who && x.end === "kept" && x.ended === v.made);
+    headline(g2, "info", `${saw} ${v.call ? `It had called for help. ${bloc(g2.nations[v.by]) ? "The whole alliance hears" : "Every country hears"} of it.` : paid ? "The favor you owed it is paid." : "It will ask less of you next time."}`, who, v.at, { head: `You kept your word to ${The2(g2, who)}` });
   }
   function release3(g2, deal3) {
     for (const v of council(g2).pledges) if (v.deal === deal3 && !v.end && v.by === g2.human) close2(g2, v, "off");
