@@ -115,7 +115,7 @@ import { AIM_NEWS, aimOnlyLeft, aimView, judgeAims, layAim, nextAimOn, setNextAi
 import { isOpen, startOpen } from '../../../src/campaign/staff';
 import { airPiece } from '../../../src/campaign/airversion';
 import { customCalls, customRules, seaRules } from './custom-bridge';
-import { KEEP_REPORTS, KEEP_SEA, crossesToWhole, loadGame, peekSave, saveChart, saveGame } from '../../../src/campaign/save';
+import { KEEP_REPORTS, KEEP_SEA, crossesToWhole, keepAir, loadGame, peekSave, saveChart, saveGame } from '../../../src/campaign/save';
 import { ashoreSays } from '../../../src/campaign/ashore';
 import { guardSays } from '../../../src/campaign/guard';
 import { carried, gunsByResearchOn, setGunsByResearch } from '../../../src/campaign/support';
@@ -3151,7 +3151,7 @@ function save() {
     const back = (at: number, had: number, keep: number): number => Math.max(0, at - Math.max(0, had - keep));
     flags.monthBook = {
       ...monthBook, r: back(monthBook.r, s.reports.length, KEEP_REPORTS), s: back(monthBook.s, s.seaReports.length, KEEP_SEA),
-      a: back(monthBook.a, s.airReports.length, KEEP_SEA), shore: back(monthBook.shore, (s.shoreReports ?? []).length, KEEP_SEA),
+      a: back(monthBook.a, s.airReports.length, keepAir(s)), shore: back(monthBook.shore, (s.shoreReports ?? []).length, KEEP_SEA),
     };
   }
   try { return { text: saveGame(s) }; } finally { delete flags.monthReport; delete flags.monthCard; delete flags.monthBook; delete flags.todoStood; delete flags.seaFought; }
