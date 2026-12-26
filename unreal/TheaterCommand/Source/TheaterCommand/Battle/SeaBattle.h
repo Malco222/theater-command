@@ -851,6 +851,9 @@ private:
 	void PlayEffects(bool bSkip);
 	/** (bDeckCrew.) Each ship whose men leave her has her crew told, once, and the show which side they gather at. */
 	void TellCrews();
+	/** (bSeaDrench and bDeckCrew.) The column of a shell that missed goes up on the board at (X, Y), a row of SeaSplashRows: the men
+	 * of the ships its water comes down on hunch under it. */
+	void SplashCrews(const char* Row, double X, double Y);
 	/** (bDeckCrew.) The show's men who go over the side now begin where one of her crew stood: MenJoined is filled with them
 	 * all, and those moved, only while there are any on their way (as DrawWrecks joins a struck boat's hands to them). And each
 	 * who goes into the water throws up a splash (with the filmed columns: the row man_over of battle-fx-crew.json). */

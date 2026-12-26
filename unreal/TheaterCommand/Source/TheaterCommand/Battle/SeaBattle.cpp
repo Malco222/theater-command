@@ -9,6 +9,7 @@
 #include "Battle/SeaAboard.h" // (the film camera among a ship's men)
 #include "Battle/SeaBattleScreen.h"
 #include "Battle/SeaBroadside.h" // (her own guns: the lean, the recoil, the broadside's camera)
+#include "Battle/SeaDeluge.h" // (how high a column goes, whose water comes down on her men)
 #include "Battle/SeaFeed.h"
 #include "Battle/SeaGrand.h" // (the battle filmed grand: the hour, the camera's shaking; Battle/SEA-GRAND.md)
 #include "Battle/SeaLookField.h" // (the release 2 ocean, step 11: the field's hour, sun and night for the day)
@@ -3584,6 +3585,23 @@ void ASeaBattle::StepTo(double T, bool bSkip)
 	}
 }
 
+void ASeaBattle::SplashCrews(const char* Row, double X, double Y)
+{
+	const double High = bSeaDrench && bDeckCrew && Stage && State.IsValid() ? SeaDeluge::HighOf(Row) : 0.0;
+	if (!(High > 0.0))
+	{
+		return;
+	}
+	for (const SeaShow::ShipOut& Ship : State->Show.Ships())
+	{
+		const FVector2D Off(X - Ship.At.X, Y - Ship.At.Y);
+		if (Ship.bShown && Ship.Dived < 0.5 && Off.Size() < 0.6 * Ship.Long + SeaDeluge::ReachOf(High) && Stage->HasCrew(Ship.Key))
+		{
+			Stage->CrewSplashed(Ship.Key, Off, FMath::DegreesToRadians(Ship.Heading), Ship.Speed, High, State->BattleT);
+		}
+	}
+}
+
 void ASeaBattle::TellCrews()
 {
 	FSeaBattleState& S = *State;
@@ -4109,7 +4127,8 @@ void ASeaBattle::PlayEffects(bool bSkip)
 				Kit->ShellOfSize(OnSea, UTF8_TO_TCHAR(Column), TEXT("water"));
 				if (bFlungWater)
 				{
-					FHeavyWeather::Deluge(Kit, Stage, S.Show, Column, E.At.X, E.At.Y, UnitsPerMetre, DrawnLong); // (its water coming down on a ship beside it)
+					FHeavyWeather::Deluge(Kit, Stage, S.Show, Column, E.At.X, E.At.Y, UnitsPerMetre, DrawnLong, bSeaDrench); // (its water coming down on a ship beside it)
+					SplashCrews(Column, E.At.X, E.At.Y);
 				}
 			}
 			if (E.Size >= 280.0)
@@ -4144,7 +4163,8 @@ void ASeaBattle::PlayEffects(bool bSkip)
 				Kit->ShellOfSize(OnSea, UTF8_TO_TCHAR(Column), TEXT("water"));
 				if (bFlungWater)
 				{
-					FHeavyWeather::Deluge(Kit, Stage, S.Show, Column, E.At.X, E.At.Y, UnitsPerMetre, DrawnLong);
+					FHeavyWeather::Deluge(Kit, Stage, S.Show, Column, E.At.X, E.At.Y, UnitsPerMetre, DrawnLong, bSeaDrench);
+					SplashCrews(Column, E.At.X, E.At.Y);
 				}
 			}
 			if (E.What == "bomb250")

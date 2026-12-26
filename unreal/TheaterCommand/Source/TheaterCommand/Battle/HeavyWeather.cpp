@@ -144,11 +144,11 @@ void FHeavyWeather::Ice(AAirStage* Stage, const SeaShow::Field& Board, double Wi
 }
 
 void FHeavyWeather::Deluge(FBattleEffects* Kit, const AAirStage* Stage, const SeaShow::Show& Show, const char* Row, double X, double Y, double UnitsPerMetre,
-                           const TMap<int32, double>& DrawnLong)
+                           const TMap<int32, double>& DrawnLong, bool bFilmed)
 {
 	using namespace HeavyWeatherParts;
 	const double High = Kit && Stage && Kit->HasFilmFling() ? SeaDeluge::HighOf(Row) : 0.0;
-	if (!(High > 0.0) || FMath::Square(X - Show.Eye.X) + FMath::Square(Y - Show.Eye.Y) > FMath::Square(DelugeFarM))
+	if (!(High > 0.0) || (!bFilmed && FMath::Square(X - Show.Eye.X) + FMath::Square(Y - Show.Eye.Y) > FMath::Square(DelugeFarM)))
 	{
 		return;
 	}

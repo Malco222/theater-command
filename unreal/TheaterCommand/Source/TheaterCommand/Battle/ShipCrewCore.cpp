@@ -1753,6 +1753,39 @@ namespace ShipCrew
 		}
 	}
 
+	void Crew::Water(const Place& Foot, double High, double Falls, double Speed)
+	{
+		// (a crew that leaves her has other cares)
+		if (!Her || bLost || !(High > 0.0) || !(Falls > 0.0)) return;
+		const double Reach = 0.7 * High, Start = 1.5 * High; // (as far as it throws water worth the name: SeaDeluge::ReachOf; and as far as it makes a man start)
+		for (Man& M : All)
+		{
+			if (M.State == Man::Is::Dead || M.State == Man::Is::Away || M.State == Man::Is::OnRope || M.bLadder) continue;
+			// (its foot goes by him)
+			const double Past = std::clamp(M.At.X, Foot.X - 0.6 * std::max(Speed, 0.0) * Falls, Foot.X), Far = std::hypot(M.At.X - Past, M.At.Y - Foot.Y);
+			if (!(Far < Start)) continue;
+			// (whom its water will not reach hunches for a moment all the same, with a wall of it going up beside him)
+			const bool bWet = Far < Reach;
+			const double Takes = bWet ? std::min(1.0, 0.5 + 1.1 * (1.0 - Far / Reach)) : 0.95 * std::sqrt((Start - Far) / (Start - Reach));
+			// (in a gun's seat he stays, at her sights mostly, and one who runs mostly runs on)
+			if (M.Now == Move::Sit) continue;
+			const bool bServes = M.Now == Move::Aim || M.Now == Move::Fire;
+			const bool bGoes = M.State != Man::Is::AtPost && M.State != Man::Is::AtEase && M.State != Man::Is::AtFire && M.State != Man::Is::Down;
+			if (Roll() > (bServes ? 0.25 : M.State == Man::Is::OnBeat ? 0.85 : bGoes ? 0.5 : 1.0) * Takes) continue;
+			const double Till = Clock + (bWet ? Falls * (0.75 + 0.3 * Roll()) : 0.4 * Falls) + 0.3 + 0.9 * Roll();
+			if (M.State == Man::Is::Down)
+			{
+				M.Until = std::max(M.Until, Till);
+				continue;
+			}
+			M.After = M.State;
+			M.State = Man::Is::Down;
+			M.Until = Till;
+			// (one is quick, another looks up at it first)
+			M.Next = Clock + (bGoes ? 0.05 + 0.1 * Roll() : 0.15 + 0.9 * Roll() * Roll());
+		}
+	}
+
 	void Crew::FiresOut()
 	{
 		for (Party& P : Parties) P.Until = std::min(P.Until, Clock + 2.0);
@@ -2099,7 +2132,7 @@ namespace ShipCrew
 			if (M.State == Man::Is::Away) continue;
 			M.Time += Dt;
 			if (M.Was != Move::Sidle) M.WasTime += Dt;
-			if (M.Over < 1.0) M.Over = std::min(1.0, M.Over + Dt / (M.Now == Move::FallBack || M.Now == Move::FallAhead || M.Now == Move::Duck ? 0.14 : 0.28));
+			if (M.Over < 1.0) M.Over = std::min(1.0, M.Over + Dt / (M.Now == Move::FallBack || M.Now == Move::FallAhead ? 0.14 : M.Now == Move::Duck ? 0.22 : 0.28));
 			const Move Gait = Own(M.Seed, 8) < 0.4 ? Move::Run : Own(M.Seed, 8) < 0.6 ? Move::RunB : Own(M.Seed, 8) < 0.8 ? Move::RunC : Move::RunD;
 			// (the sea has reached him: SeaShow's from here on)
 			if (SeaAt && M.State != Man::Is::OnRope && M.At.Z < SeaAt(With, M.At) - 0.9)
