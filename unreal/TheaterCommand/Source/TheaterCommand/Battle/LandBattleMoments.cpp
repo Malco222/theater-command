@@ -199,7 +199,7 @@ void ALandBattle::GoToMoment(int32 Which)
 	S.GeneralIn.bFollow = false;
 }
 
-void ALandBattle::NextMoment()
+void ALandBattle::NextMoment(bool bHis)
 {
 	if (!MomentsShown())
 	{
@@ -215,7 +215,7 @@ void ALandBattle::NextMoment()
 	{
 		return; // (the battle is decided: its card comes in a moment)
 	}
-	++S.FieldMoments; // (field notes: the key used)
+	S.FieldMoments += bHis ? 1 : 0; // (field notes: the key used)
 	auto Say = [&S](const std::string& Words)
 	{
 		S.Note = Words;

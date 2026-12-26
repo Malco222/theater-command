@@ -35,5 +35,9 @@ head, law, hud = open(sys.argv[1]).read(), json.load(open(sys.argv[2])), re.sub(
 after, r = re.search(r'GreenAfter = ([\d.]+)', head), re.search(r'CircleM = 2\.0 \* 3\.14159\d* \* ([\d.]+)', head)
 ok = after and r and float(after[1]) == law['flares']['next'] and float(r[1]) == law['round']['r'] and '(Head.Contact < 0.0 && !S.Desk.AtTheLights())' in hud and 'At.Flares = GreenFlaresIn(S);' in hud
 print("the night's flares and circle are the rules' own, and the scene asks for them" if ok else "FAIL: the night's flares or circle are not the rules' own, or the scene does not ask for them")
+films = re.search(r'const bool bFilm = ([^;]*); const bool bQuiet = bIdle && !bFilm && ', hud)
+kept = films and all('S.' + f + '.On()' in films[1] for f in ('BailFilm', 'LookBack', 'ShipFilm', 'ClashFilm', 'CrashFilm')) and 'S.BailFilm.Waits(S.Show)' in films[1]
+print("no quiet stretch passes by itself while one of the game's own shots is on" if kept else "FAIL: a quiet stretch can pass by itself over one of the game's own shots")
+ok = ok and kept
 sys.exit(0 if ok else 1)
 PY

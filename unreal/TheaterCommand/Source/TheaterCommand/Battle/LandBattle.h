@@ -1252,13 +1252,14 @@ private:
 	void GroundOnMap(LandReplay::Map& Out) const;
 	/** The battle's moments, release 2 (LandBattleMoments.cpp). Each frame of a live battle: what has happened read, and
 	 * while a quiet stretch is passed over the clock run fast to the next; the battle time to show, To where nothing is
-	 * passed over. NextMoment, the key N: to what is happening, or the skip begun, or ended. GoToMoment: his view to a
+	 * passed over. NextMoment, the key N: to what is happening, or the skip begun, or ended (bHis: he
+	 * pressed it; the row `quietpass` presses it for him). GoToMoment: his view to a
 	 * moment's place, its unit in his hand if it is his. */
 	double MomentClock(double From, double To, double Real);
 	/** The quick way past a quiet stretch (release 2, the rule row `quickpass`): a scout sent when the skip wants one, his
 	 * report read as it comes, and called home. */
 	void ScoutTheQuiet();
-	void NextMoment();
+	void NextMoment(bool bHis = true);
 	void GoToMoment(int32 Which);
 	/** An opening his chief of staff points out (release 2, the rule row `opening`; LandBattleOpening.cpp). Each frame: the
 	 * staff told to think or not, and its newest word read. AnswerOpening, the key Y or a press on the sign: the order given,

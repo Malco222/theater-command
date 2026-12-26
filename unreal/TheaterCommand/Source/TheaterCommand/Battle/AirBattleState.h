@@ -29,6 +29,7 @@
 #include "Battle/AirView.h"
 #include "Battle/ArmsSound.h"
 #include "Battle/DeepSound.h"
+#include "Battle/ScreenRest.h"
 #include "Battle/ShipAlarm.h"
 #include "Battle/AirTips.h"
 #include "Battle/AirVapour.h"
@@ -532,6 +533,8 @@ struct FAirBattleState
 	/** He passes a quiet stretch over (N; AAirBattle::PassGoesOn), and the battle second he began at. */
 	bool bPassing = false;
 	double PassFrom = 0.0;
+	/** One passed over for him while he touches nothing (the row quietpass; AAirBattle::Watches). */
+	ScreenRest::QuietPass QuietPass;
 	/** "Say what an order does" (flyOrderWords, 25 December 2026): the order last given to squadrons in hand, by its action
 	 * word, and when (real seconds); its sentence stands over the orders for a moment (SAirBattleScreen::PaintFoot). */
 	bool bOrderWords = false;

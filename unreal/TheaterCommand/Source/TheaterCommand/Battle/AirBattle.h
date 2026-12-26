@@ -236,6 +236,9 @@ public:
 	 * where the clock is not his to move. */
 	void PassQuiet();
 	bool PassGoesOn();
+	/** (The row quietpass) The same key pressed for him: each frame of his screen, Real seconds; bIdle: he touches nothing and
+	 * nothing on the screen waits for him. */
+	void Watches(double Real, bool bIdle);
 	double CalmNow() const;
 	static bool NextMomentOn();
 	/** The hand emptied (Esc). */

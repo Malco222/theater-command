@@ -5,6 +5,7 @@
 
 #include "Battle/AirFeed.h"
 #include "Battle/AirMoments.h"
+#include "Battle/ScreenRest.h"
 
 #include <cmath>
 #include <cstdio>
@@ -334,8 +335,11 @@ namespace
 		Field At{ R.Board.TargetX, R.Board.TargetY, R.Board.TargetR, R.Board.FlakR, R.Board.Scale };
 		AirFeed::NightNow Dark; // (a raid by night: its flares, and from when on the raid is at the target's lights)
 		double Lit = -1.0, GreenAt = -1.0;
-		Book Skips;
-		bool bPassing = false, bDoors = false;
+		Book Skips, Sits;
+		bool bPassing = false, bDoors = false, bCut = false;
+		ScreenRest::QuietPass Hands; // (one who only watches: the row quietpass presses the key for him)
+		double Spared = 0.0;
+		int Cuts = 0;
 		double Met = -1.0, Home = -1.0, Idle = 0.0, Passed = 0.0, CalmAt = -1.0e9;
 		int Skipped = 0;
 		const double Step = 0.1, End = R.Views.back().Head.T;
@@ -387,6 +391,20 @@ namespace
 				++Skipped;
 				if (bVerbose) std::printf("  %6.1f            %s: N\n", T, Skips.QuietSays());
 			}
+			bCut = bCut && Calm >= CalmLeft;
+			Sits.Read(There, T, -1);
+			Sits.Rest(bCut ? 0.0 : Calm, UnderFlak(Show.Groups()), T, R.Board.Dark.bGiven, GreenNext(Show.Groups(), At.Flares), OnRun(Show.Groups(), Show.Planes(), At));
+			Spared += bCut ? Step : 0.0;
+			// (at x1 half of real time is run, AirDesk::Clock::SetRealPace: a battle second takes twice the board's scale in real
+			// ones; in frames short enough for the wait to count)
+			for (int F = 0; F < 4 && !bCut; ++F)
+			{
+				if (Hands.Step(Step * At.Scale * 2.0 / 4.0, Sits.Quiet(), Sits.OnlyFlak() ? ScreenRest::QuietPass::UnderFlak : ScreenRest::QuietPass::InTheAir))
+				{
+					bCut = true;
+					++Cuts;
+				}
+			}
 			Idle += bFlown && !bBusy ? Step : 0.0;
 			Passed += bPassing ? Step : 0.0;
 			std::string Is;
@@ -411,7 +429,7 @@ namespace
 			}
 		}
 		if (bVerbose && !Up.empty()) std::printf("  %6.1f to %6.1f  %s\n", UpAt, T, Up.c_str());
-		std::printf("%s (%s): %.0f battle s, first told at %.0f, up for %.0f s in %d tellings of %d kinds, the shortest %.1f s; one who always presses N does so %d times; between the meeting (by night the first flares) and the way home %.0f s with nobody fighting, %.0f of them passed over in %d presses\n", Path.substr(Path.find_last_of('/') + 1).c_str(), Side.c_str(), End - R.Views.front().Head.T, First, Told, Times, static_cast<int>(Kinds.size()), Times ? Short : 0.0, Presses, Idle, Passed, Skipped);
+		std::printf("%s (%s): %.0f battle s, first told at %.0f, up for %.0f s in %d tellings of %d kinds, the shortest %.1f s; one who always presses N does so %d times; between the meeting (by night the first flares) and the way home %.0f s with nobody fighting, %.0f of them passed over in %d presses, %.0f in %d by themselves\n", Path.substr(Path.find_last_of('/') + 1).c_str(), Side.c_str(), End - R.Views.front().Head.T, First, Told, Times, static_cast<int>(Kinds.size()), Times ? Short : 0.0, Presses, Idle, Passed, Skipped, Spared, Cuts);
 	}
 }
 

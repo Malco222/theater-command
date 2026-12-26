@@ -261,7 +261,7 @@ function bore(why: BreakCause, past: boolean): string {
 export function warnLine(why: BreakCause, theirs = 0, falling = false): string {
   const how = why.nearer === 'running' ? 'nearly half of it is running or gone' : why.early ? 'its generals see little chance today' : `it has lost almost as many men as it can stand${why.drawn ? ' today' : ''}`;
   if (falling) return `Your army is near breaking on its way back: ${how}.`;
-  return `Your army is near breaking: ${how}. ${theirs >= 0.75 ? 'So is theirs: the first to break loses.' : 'Win it soon: few armies this worn still get away.'}`;
+  return `Your army is near breaking: ${how}. ${theirs >= 0.75 ? 'So is theirs: the first to break loses.' : 'Win it soon: few armies this far gone still get away.'}`;
 }
 
 /**
