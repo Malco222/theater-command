@@ -114,7 +114,7 @@ export function seaAct(s: Game, part: string[], named: readonly number[] = []): 
 const FAR_SHARE = 1 / 3;
 /** The row of the chief's list: corps that wait for ships with a place to go; read once as his month opens. Null under ROW_FROM of them. */
 let opened: { s: Game; turn: number; wars: string; n: number; from: string; to: string; whose: string; way: string; one: boolean; idle: Set<Corps>; /** Those with too long a road, and whether all or some of the row's corps are of them. */ long: Set<Corps>; walk: 'all' | 'some' | ''; gather: { at: string; n: number; reach: string; months: string; way: string } | null; /** Those with the enemy's shore across the water, or no road and nowhere to go, where nothing above has a word for them; and what a landing of theirs would come to, read when its row first asks. */ poised: Set<Corps>; shore?: string } | null = null;
-export interface SeaWaitRow { k: string; t: string; tip: string; cls?: string; n?: number; said: string; late?: boolean; offer?: boolean }
+export interface SeaWaitRow { k: string; t: string; tip: string; cls?: string; n?: number; said: string; late?: boolean | 'last'; offer?: boolean }
 export function seaWaitRow(s: Game, up: boolean, named: readonly number[] = []): SeaWaitRow | null {
   if (!up || !s.human || s.flags.open !== 1 || !s.nations[s.human].atWar.length) return null;
   const wars = `${s.nations[s.human].atWar.join()}|${vowKey(s)}|${Number(wayOverOn(s))}`;
@@ -171,14 +171,15 @@ function farRow(s: Game, x: NonNullable<NonNullable<typeof opened>['gather']>, n
  * A good part of his army with only the sea between it and the enemy, no front that wants it, and no landing planned. (The second night of whole
  * campaigns, 26 December 2026: Japan in Anything goes, at war with China from September 1939. In December 1941 27 of its 45 corps had stood
  * in Kyoto, Osaka and Niigata for two years; the list had no row for them, and only the foot of a page said that they "wait for a landing of yours".)
- * It says which shore is the best and what stands in the way. Not once a crossing is his plan: that has a row of its own.
+ * It says which shore is the best and what stands in the way, and comes last, where the list has room for it: no aim and no job gives up
+ * its place. Not once a crossing is his plan: that has a row of its own.
  */
 function poisedRow(s: Game, named: readonly number[], x: NonNullable<typeof opened>): SeaWaitRow | null {
   const idle = plannedCrossing(s, s.human!) ? null : idleArmy(s, named, x.poised);
   if (!idle) return null;
   const said = (x.shore ??= wayOffer(s) || shoreSaid(s));
   return said ? {
-    k: 'page:moves', t: 'YOUR ARMY WAITS FOR A LANDING', cls: 'rear', n: idle.cs.length, offer: true, said: 'your army waits for a landing (MOVE THE ARMY)',
+    k: 'page:moves', t: 'YOUR ARMY WAITS FOR A LANDING', cls: 'rear', n: idle.cs.length, late: 'last', offer: true, said: 'your army waits for a landing (MOVE THE ARMY)',
     tip: `${idle.divs} of your ${idle.of} divisions stand with the sea between them and the enemy, most of them at ${places(s, idle.cs.map((c) => c.reg))}, and no front your ships can reach has a use for them all. ${said}`,
   } : null;
 }
