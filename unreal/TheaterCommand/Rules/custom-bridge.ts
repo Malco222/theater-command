@@ -54,6 +54,7 @@ import { NAVY, addFleet, fleetAction, fleetPower, seaField, seaRng } from '../..
 import { techMul } from '../../../src/campaign/research';
 import { kitYear } from '../../../src/campaign/tech';
 import { setTankStand, setTankWorth, tankStandOn, tankWorthOn } from '../../../src/campaign/tankcard';
+import { gunsByResearchOn, setGunsByResearch } from '../../../src/campaign/support';
 import { staffOnly } from '../../../src/battle/land/offered';
 import { foundAirFleet } from '../../../src/campaign/air';
 import { riverBetween } from '../../../src/campaign/rivers';
@@ -90,6 +91,8 @@ export interface CustomSpec {
 export const CUSTOM_RULES: Record<string, { set: (g: Game) => unknown; on: (g: Game) => boolean }> = {
   tankstandrule: { set: (g) => setTankStand(g, true), on: tankStandOn },
   tankworthrule: { set: (g) => setTankWorth(g, true), on: tankWorthOn },
+  // (each side's anti-tank guns and armour by its own kit, not the newer kit's year: with that a better tank made the attack worse)
+  gunsbyresearchrule: { set: (g) => setGunsByResearch(g, true), on: gunsByResearchOn },
 };
 /**
  * Those rules as the table fights a battle of his own: each on, as it ships, unless the war he has open was given the

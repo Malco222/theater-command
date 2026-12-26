@@ -70,7 +70,8 @@ export const armourOfTheDay = (year: number): number => SUPPORT.tech.armour.filt
  * field, never the calendar). Two tank corps against two infantry corps of the same kit read better than 2 to 1 in 1940
  * and worse than even in 1944, from the year alone. On, a defending corps' own guns are the step its nation has
  * researched (gunRung) and the attacker's armour is measured against the tank rows that step was written against; off,
- * the day's, to the figure. The grand campaign only, as the rest of this file.
+ * the day's, to the figure. The grand campaign's, as the rest of this file, and a battle of your own's (custom-bridge.ts
+ * CUSTOM_RULES), whose year is the newer of the two kits'.
  */
 export const gunsByResearchOn = (g: Game): boolean => supportRules(g) && g.flags.gunsByResearch === 1;
 /** Switches it, in any month: answers whether it is on. */
