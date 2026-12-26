@@ -18,6 +18,7 @@
 #include "Battle/ShipFineMesh.h"
 #include "Battle/ShipFireMouths.h"
 #include "Battle/ShipEnd.h"
+#include "Battle/ShipLamps.h"
 #include "Battle/ShipPlateCore.h"
 #include "Battle/ShipSeaCore.h"
 #include "Battle/ShipTorn.h"
@@ -1070,6 +1071,22 @@ bool AAirStage::SocketAt(int32 Id, const FString& Name, FVector& OutWorld, FVect
 	const FTransform Frame = Ship->Hull->GetComponentTransform();
 	OutWorld = Frame.TransformPosition(*Socket * Ship->Stretch * UnitsPerMetre);
 	OutWay = Frame.TransformVectorNoScale(FVector(Socket->X < 0.0 ? -1.0 : 1.0, 0.0, 0.0)).GetSafeNormal();
+	return true;
+}
+
+bool AAirStage::SearchlightAt(int32 Id, bool bStarboard, FVector& OutWorld) const
+{
+	const FShip* Ship = Ships.Find(Id);
+	const ShipLamps::Place* Lamp = Ship && Ship->Hull && !Ship->Fore && !Ship->bGone && !Ship->bHidden && !Ship->FineName.IsEmpty()
+		? ShipLamps::Of(TCHAR_TO_UTF8(*Ship->FineName))
+		: nullptr;
+	if (!Lamp)
+	{
+		return false;
+	}
+	// (her model's bow is its -X and her starboard its -Y, as her sockets are kept)
+	const FVector Mine(-Lamp->Fore, bStarboard ? -Lamp->Out : Lamp->Out, Lamp->Up);
+	OutWorld = Ship->Hull->GetComponentTransform().TransformPosition(Mine * Ship->Stretch * UnitsPerMetre);
 	return true;
 }
 

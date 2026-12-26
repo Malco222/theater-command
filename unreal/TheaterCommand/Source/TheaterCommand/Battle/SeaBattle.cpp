@@ -2829,7 +2829,10 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 	FString AskedFight;
 	const bool bAskedFight = FParse::Value(FCommandLine::Get(), TEXT("TheaterSeaNightFight="), AskedFight);
 	const bool bNightFight = SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaNightFight=");
-	Night.Begin(FSeaNight::FRoom{ this, Root.Get(), UnitsPerMetre }, S.Show, bAskedFight ? bNightFight : bNightFight || bFilmNight, Seed);
+	Night.Begin(FSeaNight::FRoom{ this, Root.Get(), UnitsPerMetre, [this](int32 Key, bool bStarboard, FVector& OutWorld)
+		{
+			return Stage && Stage->SearchlightAt(Key, bStarboard, OutWorld);
+		} }, S.Show, bAskedFight ? bNightFight : bNightFight || bFilmNight, Seed);
 	if (bFieldDay)
 	{
 		// (step 11: the night fighting's night by the day's light on the sea, in place of the recording's own reckoning)
