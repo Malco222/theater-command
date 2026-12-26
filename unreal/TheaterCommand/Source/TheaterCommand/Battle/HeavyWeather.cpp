@@ -182,7 +182,7 @@ void FHeavyWeather::Deluge(FBattleEffects* Kit, const AAirStage* Stage, const Se
 		for (const SeaDeluge::Fall& F : SeaDeluge::Over(X, Y, High, Her, Seed))
 		{
 			FVector Deck;
-			if (Stage->DeckUnder(World(F.X, F.Y, 0.0, UnitsPerMetre), Deck))
+			if (Stage->DeckUnder(World(F.X, F.Y, 0.0, UnitsPerMetre), Deck, F.Across()))
 			{
 				Kit->WaterAboard(Deck, Goes, static_cast<float>(F.After), static_cast<float>(F.High));
 				if (Told)

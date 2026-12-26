@@ -38,6 +38,8 @@ pieces at once at the most), `TheaterFx::Battle::SideSpray` lays it: five narrow
 - The material: `M_SeaFilm`'s texture `Fling` (`Tools/build_content.py`, `build_sea_film`): **made again with TC_REBUILD=M_SeaFilm**. An older one
   says in the log "no sheet of flung water in this material" and the columns stand as before.
 - The falls aboard: `SeaDeluge.h` (which ship, where and when; engine-free), `FHeavyWeather::Deluge` (lays them on the deck that stands there).
+  Each stands on level deck as wide as itself (`Fall::Across`, `AAirStage::DeckUnder` with `ShipDecks::Seat`, 0.03 ms a fall): laid on the one point
+  under it, one in ten stood on a lamp or a funnel's rim, most of its foot in the air, a white shelf with a ruled edge. Its foot always fades out.
 
 ## A colour for each ship (row `seadye`, `-TheaterSeaDye=1`, needs `-TheaterSeaSplashes=1`; ON for the update after 26 December's)
 
