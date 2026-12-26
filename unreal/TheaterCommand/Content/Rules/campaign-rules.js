@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 3accc6965 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 225c72c0d 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -122808,6 +122808,7 @@
       carrierBattle: "Where both sides bring carriers and neither a battleship (ruling 239, 11): 'field' fights it out here, carriers striking from beyond the guns' reach; 'staff' leaves it to the dice, as an action where one side has no gun ship is (b438). It stays 'field' until the design director has read how many such actions the campaign fights.",
       look: "What the 3D game draws and nothing in the rules reads (the ship plan's B1, ruling 239 at 23:20Z: look fields that move no number, src/battle/sea/sim.ts showLooks). A ship that goes out of the fight burning limps for her own side's edge, her course turned off it by up to half of 'limpSpread' radians either way (a hash of her piece and how many it has lost, no dice), at 'limpSpeed' of her class's cruising speed, in place of the 3D game freezing her where she left the line.",
       line: "The battle line (the ship plan's R1, ruling 239's order at 23:20Z; src/battle/sea/sim.ts planLines). Once the guns have met, each side's battleships and cruisers fighting at will or under a fleet order turn together onto one course and keep it at the cruising speed of the slowest of them: the rows they drew up in become columns in line ahead, as long as the rows were wide (b438), the foremost along the course the van. The course is square to the bearing of the enemy's line (its battleships and cruisers), bent toward it by up to 'bend' radians while it lies beyond best range (at the guns' reach, the whole of it) and away while within it, so the rear row comes into reach; on the hand the enemy's line is moving across that bearing (more than 'across' metres a second on average), so the line keeps level with its van and bends across its head as it draws ahead, crossing its T. With the enemy coming straight on it turns to starboard, as the enemy's captains do: the field is the same turned half round for either side (b402), so the lines pass on opposite courses and wheel to keep each other abeam. Turning toward the field's east instead put the defender's line ahead of the attacker's and won it 3 to 5 in 100 more of the same fleets. It turns together onto the other hand when its van's course would take it within 'margin' metres of the field's edge 'edge' metres on, and when its van steers within 'crossed' radians of an enemy line whose course lies square to the bearing (its T crossed: it turns away together onto the hand that runs with the enemy); once formed, and after a turn together, it holds its hand 'settle' seconds while it comes round. A piece more than ai.keep metres from the middle of the line works back toward it at up to flank. There is no line against destroyers alone: at the speed of its slowest ship a line could not bring them to action, and against coasts' aircraft the gun fleet lost 7 in 100 more than the card either way round. A carrier group without battleships forms none: its cruisers stay with its carriers (the historian: Samar, October 1944), and in line they lost the carriers' side 6 to 9 in 100 to a battle line. A piece the player sends at a target, a point or a speed of its own leaves the line; it dissolves once a side breaks off or the enemy has no gun ship left, and the chase is run as before. Destroyers keep their jobs (torp). No dice. Fought each ship for itself, broadside on at the edge of reach, a line's rear row stood out of reach (bbl: the battleships idle 0.86 a battle and losing 0.69 to angle and range).",
+      guns: "Gun turrets that are knocked out (release 2; the ticket's place.gunsOut, the campaign's flag seaGuns; src/battle/sea/sim.ts gunsOut; without it no number here is read). A ship's fire goes turret by turret as her hull wears, and a turret that is out stays out. turrets: each navy's ships by class, bow to stern, F for a turret that looks ahead and A for one that looks astern, as the 3D game's models have them (tests/sea-guns-r2.test.ts holds the two together); '*' is any other navy's. arc: how many degrees a turret swings to either side of where it lies stowed. kin: whose ships a navy sails.",
       night: "A night action (release 2; the ticket's place.night, the campaign's flag seaNights; src/battle/sea/sim.ts lookOut; without it no number here is read). Nobody shoots at what he cannot see. share: how much of the campaign's fleet actions are fought by night, those with a carrier in them never (ticket.ts nightFor). see: how far off, in metres, a ship of each class is made out in the dark by anyone; the moon carries it further by up to 'moon' of it at a full one overhead, and by up to 'behind' of it more for a ship that stands between the lookout and the moon. radar: a side whose guns find their range by radar (tech.json firecontrol; its weight in the fleet is the campaign's already) makes out every ship this far off. fired: a ship whose guns have fired in the last so many seconds, or one worn to 'ablaze' of her hull or less, is seen as far as 'flash' metres. keep: a ship once seen is held in sight for so many seconds more. lay: a side's guns open so many seconds after it first makes out an enemy, unless it was holding its fire and so stood ready. shock: one fired on before it has made out anybody opens only so many seconds later. Until its guns are laid, blows on it count 'caught' times, the first figure at 'point' metres or nearer and the second from as far as a battleship is made out (Cape Matapan, March 1941; Savo Island, August 1942). best and far: guns laid by eye tell whole within 'best' metres and 'far' of it at their reach; laid on flashes alone, 'flashes' of it; on a ship under their own side's star shell, whole at any range. close: the range at which a ship turns her side to an enemy, and her line fights, in place of ai.broadside and orders.broadside.range. hush: a ship holding her fire, slowed, darkened and with her own radar silent, is made out at only so much of that distance, by eye or by radar; and she finds nobody by radar herself. point: ships holding their fire open by themselves with an enemy this near. bide: the computer's admiral holds his fire in 'share' of his battles, and opens at a range between the two of 'open', drawn for the battle. fish: torpedoes whose launch nobody saw are made out this many seconds before they land; no captain turns from them sooner, and they are then neither missed by his care nor count more. star: a ship's star shells burst 'flight' seconds after she fires over the nearest enemy within 'reach' metres, and every enemy within 'r' metres of them is seen for 'burn' seconds. The guns of the side that fired them are laid by 'ready' seconds after the burst. A side fires them every 'again' seconds at most, and by itself 'wait' seconds after the guns have met. The computer's admiral lights his enemy before a gun has fired in 'share' of his battles, at a range between the two of 'first', drawn for the battle. Aircraft from carriers and coasts do not fly.",
       orders: "The admiral's orders count (release 2; the ticket's place.admiral, the campaign's flag seaOrders; src/battle/sea/sim.ts admiral; off, no number here is read). Played whole battles by the hundred on 24 December showed why: a fleet told to hold, sent to a line across the enemy's bows or given a target did worse than, or no better than, one left alone, because ships stopped where they arrived, the fleet's target moved only the captains' own choice, and a ship knocked out was paid back in full. stand: a ship told to hold, or arrived where she was sent, keeps way on side-on to the nearest enemy within 'see' metres, up and down past her point in legs of 'leg' metres, or up to a leg toward him to come into reach. broadside: ships ordered side-on steer one course square to the enemy's gun ships, bent toward him by up to 'bend' radians while he lies beyond 'range' metres and away while he lies within it, over 'band' metres. focus: the share of the hull a knocked-out ship still owed that her side's enemies pay back in lighter fire: under 1, sinking one ship at a time is worth more than hurting them all. answer: the computer's line lies side-on too, as the player's does, once half of his battleships and cruisers by weight have lain so for this many seconds under orders of his: turning first is worth that much time, and no more. fish: a salvo misses a big ship left to her captain 'comb' of the time and then takes 1 / (1 - comb) of its weight when it hits, so a fleet left alone loses on average what it did; a ship told to turn from it, and round in time, is missed up to 'evade' of the time; one held on a course is always hit.",
       carriers: "How a navy's carriers keep company where they keep no station (the design director, 20:50Z and 20:56Z, by navy and era as a 239 style; the historian's carrier-spacing-record.md); where they keep station (ai) they stand abreast at the same spacing (21:00Z). Each navy has a path, '_' every navy not named; a side stands at the step its research has reached, one step for each of 'grow' it holds in order (the campaign's Carrier task forces: 'fast carriers, battleships and their screen sailing and fighting as one body'), read off the nation's record by the sea ticket as land's styles grow by doctrines held, never by a date. 'herself': each carrier steers off her own enemy, but never closes inside 'spacing' metres of a sister: with one inside it and her course closing on her she turns square to the line between them, neither closing nor opening by will (every navy in 1942 and Japan throughout manoeuvred each for herself under air attack and drew apart by miles: Coral Sea, Midway). 'guide': the first carrier by id in formation is the guide and keeps her standoff, at slow while a follower lies more than 'spacing' metres from her place, so they reach their places; each other keeps her place abreast of the guide, 'spacing' metres apart across the line from the enemy (the US cruising dispositions from late 1943; the British Pacific Fleet, 1945, on US signal books). Both run wherever the carriers keep no station, before the guns meet as after (a carrier group's ring holds every gun ship, so it has no station before contact either). A carrier with an enemy strike aloft at her is out of the guide's formation and steers her own standoff, as a carrier under direct attack swung on her own, and a guide under attack hands the formation to the next by id; the spacing line binds her still (with none under attack, two carriers struck at once came 9-80 m apart). The spacings are the record's laid figures: US 1942 2,740 m (Coral Sea, 3,000 yd, H), US late 1943-45 and the BPF about 2,300 m (2,500 yd, L-M), Japan's Kido Butai box 7,000 m (M), Formation ZK 2,000 m (1944, L, inferred); Britain 1942 has no figure and takes the US 1942 one; a navy not named takes the US path, the guide coming with the research. Not laid: the US June 1942 to mid-1943 step of one carrier to a ring, the rings 9,000-18,500 m apart, which nothing on the ticket marks (the design director, 20:56Z: no marker invented)."
@@ -122963,6 +122964,15 @@
       focus: 0.75,
       answer: 90,
       fish: { comb: 0.4, evade: 0.7 }
+    },
+    guns: {
+      arc: 145,
+      turrets: {
+        bb: { "*": "FFA", FRA: "FF", GER: "FFAA", SOV: "FAAA" },
+        ca: { "*": "FFAA", JAP: "FFFAA", SOV: "FFA", USA: "FFA" },
+        dd: { "*": "FFAA", FRA: "FFAAA", GER: "FFAAA", ITA: "FAA", JAP: "FAA", USA: "FFAAA" }
+      },
+      kin: { CAN: "UK", AUS: "UK", NZL: "UK", SAF: "UK", IND: "UK", VIC: "FRA", FFR: "FRA" }
     },
     night: {
       share: 0.3,
@@ -123298,6 +123308,7 @@
     if (chance3 >= 0.995) return carried3 ? "As the staff expected: they were sure of it." : "Worse than the staff expected: they were sure of it.";
     if (chance3 <= 5e-3) return carried3 ? "Better than the staff expected: they gave it no chance." : "As the staff expected: they gave it no chance.";
     const p = `they gave you about ${Math.round(chance3 * 100)}% to win it.`;
+    if (chance3 >= 0.4 && chance3 <= 0.6) return `It could have gone either way: the staff gave you about ${Math.round(chance3 * 100)}%.`;
     if (carried3) return chance3 < 0.5 ? `You did better than the staff expected: ${p}` : `As the staff expected: ${p}`;
     return chance3 >= 0.5 ? `You did worse than the staff expected: ${p}` : `As the staff feared: ${p}`;
   }
@@ -123311,11 +123322,11 @@
     const x = r.extra, them = other2(me);
     const count8 = (n) => n.bb + n.cv + n.ca + n.dd;
     const mine6 = lostOn(t, x, me, "sunk"), theirs = lostOn(t, x, them, "sunk");
-    const said = (n) => andList4(kindsOf(n)) || "none";
+    const said = (n) => andList4(kindsOf(n)) || "no ship";
     const staffLine2 = r.lines.find((l) => l.startsWith("The staff settled"));
     const noShot = !!staffLine2 && staffLine2.endsWith("no shot had been fired.");
     const noneSunk = count8(mine6) + count8(theirs) === 0;
-    const lossLine2 = x.toDice ? noShot ? "" : noneSunk ? "Before you handed it to the staff, no ship had gone down on either side." : `Before you handed it to the staff, you had lost ${said(mine6)} and ${people2(t[them].adj)} ${said(theirs)}.` : headline2 ? "" : noneSunk ? "No ship went down on either side." : `You lost ${said(mine6)} and ${people2(t[them].adj)} ${said(theirs)}.`;
+    const lossLine2 = x.toDice ? noShot ? "" : noneSunk ? "Before you handed it to the staff, no ship had gone down on either side." : `Before you handed it to the staff, you had lost ${said(mine6)}, ${people2(t[them].adj)} ${said(theirs)}.` : headline2 ? "" : noneSunk ? "No ship went down on either side." : `You lost ${said(mine6)}, ${people2(t[them].adj)} ${said(theirs)}.`;
     const what = x.toDice ? "burnt" : "hurt";
     const repair = repairLines({ att: lostOn(t, x, "att", what), def: lostOn(t, x, "def", what) }, me, t[them].adj);
     return (x.toDice ? [staffLine2, r.lines[0], ...repair, lossLine2] : [staffLine2, r.lines[0], lossLine2, ...repair]).filter((l) => !!l);
@@ -123350,6 +123361,8 @@
       ...t.place.ownWater ? { ownWater: true } : {},
       // And the admiral's orders (place.admiral), for the desk's buttons, tips and warnings.
       ...t.place.admiral ? { admiral: true } : {},
+      // And guns that are hit stay silent (place.gunsOut): the scene then goes by each ship's own turrets (view, extra.turrets).
+      ...t.place.gunsOut ? { gunsOut: true } : {},
       ...t.place.night ? { night: nightField(t.place.night), light: nightLight(t.place.night) } : {}
     };
   }
@@ -123403,8 +123416,8 @@
     const x = r.extra, them = other2(me), won = r.winner === me;
     const lines2 = afterLines(t, r, me);
     if (o.told && x.toDice) {
-      const said = (n) => andList4(kindsOf(n)) || "none";
-      lines2.push(`In all you lost ${said(o.told[me])} and ${people2(t[them].adj)} ${said(o.told[them])}.`);
+      const said = (n) => andList4(kindsOf(n)) || "no ship";
+      lines2.push(`In all you lost ${said(o.told[me])}, ${people2(t[them].adj)} ${said(o.told[them])}.`);
     }
     return {
       won,
@@ -123715,6 +123728,11 @@
     if (on2) g2.flags.seaOrders = 1;
     else delete g2.flags.seaOrders;
   }
+  var seaGunsOn = (g2) => g2.flags.open === 1 && g2.flags.seaGuns === 1;
+  function setSeaGuns(g2, on2) {
+    if (on2) g2.flags.seaGuns = 1;
+    else delete g2.flags.seaGuns;
+  }
   var seaNightsOn = (g2) => g2.flags.open === 1 && g2.flags.seaNights === 1;
   function setSeaNights(g2, on2) {
     if (on2) g2.flags.seaNights = 1;
@@ -123766,7 +123784,7 @@
       date: turnToDate(g2.turn).label,
       // The second in the same sea this month is "The second action ...", as the battle stars name it.
       title: seaAction(zone.name, 1 + g2.seaReports.filter((r) => r.turn === g2.turn && r.zone === m.zone).length),
-      place: { zone: m.zone, zoneName: zone.name, fleets, air: air2, ...sailors ? { sailors } : {}, ...ownWaterOn(g2) ? { ownWater: true } : {}, ...seaOrdersOn(g2) ? { admiral: true } : {}, ...night ? { night } : {} },
+      place: { zone: m.zone, zoneName: zone.name, fleets, air: air2, ...sailors ? { sailors } : {}, ...ownWaterOn(g2) ? { ownWater: true } : {}, ...seaOrdersOn(g2) ? { admiral: true } : {}, ...seaGunsOn(g2) ? { gunsOut: true } : {}, ...night ? { night } : {} },
       att: sideTicket(attNat, nation2(attNat).adj, nation2(attNat).color, human("att"), fleets.filter((f) => f.side === "att"), researchOf(g2, attNat)),
       def: sideTicket(defNat, nation2(defNat).adj, nation2(defNat).color, human("def"), fleets.filter((f) => f.side === "def"), researchOf(g2, defNat)),
       reckoning: { A: m.A, D: m.D, odds: odds2, dice: DICE, even: 1 },
@@ -123790,6 +123808,25 @@
     };
     try {
       close4(copy2);
+    } finally {
+      seaField.fought = before;
+    }
+    return out;
+  }
+  function attackAhead(g2, id, target) {
+    const foe = g2.fleets.find((f) => f.id === target);
+    if (!foe || !atSea(foe)) return null;
+    const copy2 = loadGame(saveGame(g2));
+    if (!copy2) return null;
+    let out = null;
+    const before = seaField.fought;
+    seaField.fought = (m) => {
+      const ticket = seaTicket(copy2, m);
+      if (fieldFights(ticket)) out = { key: meetingKey(m), meeting: m, ticket };
+      return void 0;
+    };
+    try {
+      orderFleetAttack(copy2, id, target);
     } finally {
       seaField.fought = before;
     }
@@ -124532,12 +124569,14 @@
   var SEA_RULES = {
     ownwaterrule: (g2) => setOwnWater(g2, true),
     sailorsrule: (g2) => setSailors(g2, true),
-    seaordersrule: (g2) => setSeaOrders(g2, true)
+    seaordersrule: (g2) => setSeaOrders(g2, true),
+    seagunsrule: (g2) => setSeaGuns(g2, true)
   };
   var seaRules = (war) => [
     ...!war || war.flags["r2:ownwaterrule"] !== 1 || ownWaterOn(war) ? ["ownwaterrule"] : [],
     ...war && sailorsOn(war) ? ["sailorsrule"] : [],
-    ...!war || war.flags["r2:seaordersrule"] !== 1 || seaOrdersOn(war) ? ["seaordersrule"] : []
+    ...!war || war.flags["r2:seaordersrule"] !== 1 || seaOrdersOn(war) ? ["seaordersrule"] : [],
+    ...!war || war.flags["r2:seagunsrule"] !== 1 || seaGunsOn(war) ? ["seagunsrule"] : []
   ];
   var TECH2 = tech_default;
   var NATIONS = nations_default;
@@ -154274,6 +154313,18 @@
        * to find an enemy did. The rules are the same for both sides. Off, nothing below reads or writes anything.
        */
       __publicField(this, "dark");
+      /**
+       * A gun that is hit is out for the rest of the battle (release 2; the ticket's place.gunsOut, numbers: data/battle/sea.json
+       * guns; the owner, 26 December 2026: "if a gun is hit it is then out of commission and cant keep shooting"). A ship's fire
+       * has always worn away smoothly with her hull; with this on it goes turret by turret, and stays gone: what she has lost of
+       * her hull says how many of her turrets are out (knockOut), and only those that still work and can point at the enemy fire
+       * (gunsLeft). A ship whose two forward turrets are gone cannot fire at a ship ahead of her until she turns. Over many
+       * ships it comes to what the hull said before, so a fleet is worth what the campaign counts it. It draws no dice. Off,
+       * nothing below reads or writes anything.
+       */
+      __publicField(this, "gunsOut");
+      /** The turrets out on the ship of each piece that is being hit now, by piece; none kept while all of them fire. */
+      __publicField(this, "out", /* @__PURE__ */ new Map());
       /** The enemy pieces each side has in sight, by id, and until when (sees); and when it first made one out. */
       __publicField(this, "sight", { att: /* @__PURE__ */ new Map(), def: /* @__PURE__ */ new Map() });
       __publicField(this, "sighted", { att: null, def: null });
@@ -154458,6 +154509,7 @@
       this.ownWater = ticket.place.ownWater === true;
       this.admiral = ticket.place.admiral === true;
       this.dark = ticket.place.night;
+      this.gunsOut = ticket.place.gunsOut === true;
       if (this.dark) {
         const drawn = (side6, salt, [near4, far2]) => near4 + (far2 - near4) * mix3((ticket.seed ^ salt ^ (side6 === "att" ? 739982445 : 695872825)) >>> 0);
         for (const side6 of ["att", "def"]) {
@@ -155003,11 +155055,12 @@
     }
     /** Whether a gun ship keeps with its fleet until the guns meet: at cruising speed, fighting at will or under an
      *  order to attack (a ship the player has sent at a speed of its own, or on a course, goes as told, a destroyer
-     *  piece whose torpedo run has opened goes in: R4, and a piece of the AA ring keeps its place round its carrier: R3). */
+     *  piece whose torpedo run has opened goes in: R4, a piece of the AA ring keeps its place round its carrier: R3, and one
+     *  that keeps company with ships side-on goes their way: company). */
     keepsStation(e) {
       if (!live6(e) || e.state === "routing" || e.extra.cls === "cv" || e.extra.speed !== "cruise" || this.runs.has(e.id) || this.rings[e.side].has(e.id)) return false;
       const o = this.orders.get(e.id);
-      return !o || o.kind === "attack";
+      return o ? o.kind === "attack" : !this.company(e);
     }
     /** Whether a side has no gun ship left in the fight: only carriers, or ships breaking off. */
     gunless(side6) {
@@ -155074,7 +155127,8 @@
         else speed = 0;
       } else {
         const run = u.extra.cls === "dd" ? this.runCourse(u, o) : null;
-        const post2 = run ?? this.ringHelm(u) ?? (this.screen.has(u.id) ? this.station(u, o) : null) ?? this.lineHelm(u) ?? this.carrierHelm(u) ?? this.guideHelm(u);
+        const with_ = run || o.kind !== "free" ? null : this.company(u), kept13 = with_ && this.sideOn(u, with_);
+        const post2 = run ?? this.ringHelm(u) ?? kept13 ?? (this.screen.has(u.id) ? this.station(u, o) : null) ?? this.lineHelm(u) ?? this.carrierHelm(u) ?? this.guideHelm(u);
         const away2 = this.groupEvasion(u, false);
         comb = away2 ? null : this.combing(u);
         if (post2) {
@@ -155243,6 +155297,29 @@
         }
       }
       return { want: G5.course, speed: G5.speed };
+    }
+    /**
+     * The side-on order a cruiser or destroyer with none of her own keeps to: that of the nearest heavier ship of her side,
+     * or of the ship that one keeps company with herself. She holds their course and speed until she has a torpedo run to
+     * make. Left to her captain she steamed on for the enemy alone, a mile ahead of the turned ships, and took the fire of
+     * his whole line: between equal fleets the side that turned its battleships and cruisers won no battle in 40, and wins
+     * 22 to 25 of 40 since. Null where the ship she would keep with is not side-on.
+     */
+    company(u) {
+      const own3 = WEIGHT[u.extra.cls];
+      if (!this.admiral || !own3 || ![...this.orders.values()].some((o2) => o2.kind === "broadside")) return null;
+      let best = null, near4 = Infinity;
+      for (const f of this.units) {
+        if (f.side !== u.side || WEIGHT[f.extra.cls] <= own3 || !live6(f) || f.state === "routing") continue;
+        const d = dist(u.x, u.y, f.x, f.y);
+        if (d < near4) {
+          near4 = d;
+          best = f;
+        }
+      }
+      if (!best) return null;
+      const o = this.orders.get(best.id) ?? FREE3;
+      return o.kind === "broadside" ? o.with : o.kind === "free" ? this.company(best) : null;
     }
     /**
      * The chance a salvo misses the ship it was fired at (orders.fish). A big ship left to her captain turns from it as well
@@ -156454,6 +156531,7 @@
       u.engaged = foe.id;
       if (this.dark) this.flashes(u);
       let w = SEA.fire.rate * this.output(u) * range2 * arc * nerve2 * this.day(u.side) * DT;
+      if (this.gunsOut) w *= this.gunsLeft(u, turn(u.face, bearing(u.x, u.y, foe.x, foe.y)));
       if (this.dark && this.t < this.laid[foe.side]) {
         const N2 = SEA.night, [near4, far2] = N2.caught;
         w *= near4 + (far2 - near4) * clamp16((d - N2.point) / (N2.see.bb - N2.point), 0, 1);
@@ -156556,7 +156634,51 @@
       this.lastHit.set(u.id, this.t);
       const afloat2 = u.str <= 1e-9 ? 0 : Math.ceil(u.str * u.extra.ships0 - 1e-9);
       while (u.extra.ships > afloat2) this.loseShip(u);
+      if (this.gunsOut) this.knockOut(u);
       this.fallOut(u);
+    }
+    /** A ship's turrets from bow to stern, one letter each: F stands forward and looks ahead, A looks astern. By her navy, as
+     *  her model has them (data/battle/sea.json guns.turrets). */
+    turretsOf(u) {
+      const t = SEA.guns.turrets[u.extra.cls];
+      return t ? t[SEA.guns.kin[u.nat] ?? u.nat] ?? t["*"] : "";
+    }
+    /**
+     * The turrets that are out on the ship of a piece the enemy is hitting: as many of them, near enough, as the share of her
+     * hull that is gone. Each has its place in the order they go, and its own moment within that place, by fixed numbers of
+     * the battle, the piece and the ship (no dice), so that on average a ship with 0.7 of her hull has 0.7 of her guns and a
+     * turret that is out never fires again. The next ship of the piece to be hit starts with all of hers.
+     */
+    knockOut(u) {
+      const all = this.turretsOf(u), n = all.length, ships = u.extra.ships;
+      if (!live6(u) || ships <= 0 || n === 0) return;
+      const gone = 1 - (u.str * u.extra.ships0 - (ships - 1)), had = this.out.get(u.id) ?? [];
+      const own3 = (k) => mix3((this.ticket.seed ^ Math.imul(u.id * 64 + ships, 2654435761) ^ Math.imul(k + 1, 2135587861)) >>> 0);
+      const order2 = [...all].map((_, k) => k).sort((a, b) => own3(a) - own3(b) || a - b), moment4 = own3(n);
+      const now2 = order2.filter((_, place4) => gone > (place4 + moment4) / n + 1e-9).sort((a, b) => a - b);
+      if (now2.length <= had.length) return;
+      this.out.set(u.id, now2);
+      const fore = all.split("F").length - 1;
+      u.extra.turrets = { of: n, fore, out: now2 };
+      const c = u.extra.cls, left2 = n - now2.length, lost = now2.length - had.length;
+      const text = c === "dd" ? "" : `A ${RULES_CLASSES[c].one} ${ofFleet(u.extra.fleet)} has ${lost > 1 ? `${lost} gun turrets` : "a gun turret"} knocked out: ${left2 > 1 ? `${left2} of her ${n} still fire` : left2 === 1 ? "only one still fires" : "none is left"}.`;
+      this.say({ what: "sea:turret", unit: u.id, side: u.side, text, extra: { cls: c, of: n, fore, out: now2, now: now2.filter((k) => !had.includes(k)) } });
+    }
+    /** What is left of a piece's fire once its hit ship's turrets are out, against what her hull alone would leave it (output):
+     *  of her own share, the turrets that work and can point 'rel' radians off her bow, against all that could. */
+    gunsLeft(u, rel2) {
+      const all = this.turretsOf(u), n = all.length, ships = u.extra.ships, hull = u.str * u.extra.ships0;
+      if (n === 0 || ships <= 0 || hull <= 0) return 1;
+      const own3 = hull - (ships - 1);
+      if (own3 >= 1 - 1e-9) return 1;
+      const out = this.out.get(u.id) ?? [], arc = SEA.guns.arc * Math.PI / 180;
+      let bear = 0, fire2 = 0;
+      for (let k = 0; k < n; k++) if (Math.abs(turn(all[k] === "A" ? Math.PI : 0, rel2)) <= arc) {
+        bear++;
+        if (!out.includes(k)) fire2++;
+      }
+      const mine6 = bear > 0 ? fire2 / bear : (n - out.length) / n, wreck = SEA.fire.damaged;
+      return (ships * wreck + (1 - wreck) * (ships - 1 + mine6)) / (ships * wreck + (1 - wreck) * hull);
     }
     /**
      * A ship worn to side.hurt of her hull or less leaves the line burning and makes for port (the ship plan's R2; the
@@ -156617,6 +156739,10 @@
       var _a;
       const c = u.extra.cls, side6 = u.side, fleet = this.info.get(u.id).fleet.id;
       u.extra.ships--;
+      if (this.gunsOut) {
+        this.out.delete(u.id);
+        delete u.extra.turrets;
+      }
       const hs = this.hullsLeft.get(u.id), row2 = hs?.length ? hs.splice((this.info.get(u.id).rows.length - hs.length) % hs.length, 1)[0] : void 0;
       const one2 = RULES_CLASSES[c].one, left2 = Math.round(clamp16(hull, 0, 1) * 1e3) / 1e3;
       const plain3 = this.plainLost[side6][c] < this.plainCaps[side6][c];
@@ -157903,6 +158029,7 @@
     return Math.round((4 + 7 * mix3((seed ^ 1374496523) >>> 0)) * 10) / 10;
   }
   var FREE3 = { kind: "free" };
+  var WEIGHT = { bb: 3, ca: 2, dd: 1, cv: 0 };
 
   // Rules/battle-bridge.ts
   function airLoop(a) {
@@ -158129,7 +158256,7 @@
       return {
         // (ownWater: on only where the ticket has it on, as the recorder writes it; off, the field is as before. By night the
         // desk hears of it here: the moon, whose radar finds the range, and how far star shell reaches)
-        field: { size: SEA.field.size, edge: SEA.field.edge, zoneName: ticket.place.zoneName, ...ticket.place.ownWater ? { ownWater: true } : {}, ...ticket.place.admiral ? { admiral: true } : {}, ...look.night ? { night: look.night } : {} },
+        field: { size: SEA.field.size, edge: SEA.field.edge, zoneName: ticket.place.zoneName, ...ticket.place.ownWater ? { ownWater: true } : {}, ...ticket.place.admiral ? { admiral: true } : {}, ...ticket.place.gunsOut ? { gunsOut: true } : {}, ...look.night ? { night: look.night } : {} },
         head: seaHead2(ticket, ses.me),
         look,
         view: viewOut(ses, sim.view(ses.me))
@@ -158352,6 +158479,21 @@
         if (!a) return null;
         return seaBegin(a.ticket, seaPlaceOf(h.game(), a.meeting.zone, a.meeting.turn), (r) => {
           seaPlayed.set(a.key, { meeting: a.meeting, fought: foughtOf(r) });
+          return { key: a.key, ...seaBooked(r) };
+        });
+      },
+      seaAttack(id, target) {
+        const g2 = h.game(), a = h.fleetAttack ? attackAhead(g2, Number(id), Number(target)) : null;
+        if (!a) return null;
+        return seaBegin(a.ticket, seaPlaceOf(g2, a.meeting.zone, a.meeting.turn), (r) => {
+          if (h.game() === g2) {
+            seaPlayed.set(a.key, { meeting: a.meeting, fought: foughtOf(r) });
+            try {
+              h.fleetAttack(Number(id), Number(target));
+            } finally {
+              seaPlayed.delete(a.key);
+            }
+          }
           return { key: a.key, ...seaBooked(r) };
         });
       },
@@ -158686,6 +158828,21 @@
     }
     return {
       endMonth: endMonth2,
+      /** For the bridge, not the table: whether the 3D game lets him command his fleets, and what he has fought by hand
+       *  that the month's end has not booked yet, which a save carries (or a war closed on the result's card forgets it). */
+      seaDesk: {
+        commands: () => mode === "ask",
+        fought: () => {
+          const s = h.game(), st = stop && stop.g === s && stop.turn === s.turn ? stop.fought : [];
+          return new Map([...st, ...h.door.played].filter(([, p]) => p.meeting.turn === s.turn));
+        },
+        /** Another war is on the table, with what its save carried. */
+        opened: (played) => {
+          stop = null;
+          h.door.played.clear();
+          for (const [key10, p] of played) h.door.played.set(key10, p);
+        }
+      },
       seaMode(to, again) {
         mode = to === "ask" ? "ask" : "never";
         let rest = false;
@@ -169358,6 +169515,8 @@
       seaOrders: seaOrdersOn(s),
       // (Release 2, night actions: battle/sea/ticket.ts) Whether some fleet actions are fought in the dark.
       seaNights: seaNightsOn(s),
+      // (Release 2, guns that are hit stay silent: battle/sea/ticket.ts) Whether a gun turret that is hit is out for good.
+      seaGuns: seaGunsOn(s),
       // (Release 2, mines.ts) Whether fleets can lay mines at sea, and the fields the player knows of: his side's and the enemy's he has found.
       seaMines: seaMinesOn(s),
       mines: minesSeen(s),
@@ -170831,6 +170990,7 @@
     quietRun = null;
     quietMark = null;
     quietCard = null;
+    seaDesk2.opened(/* @__PURE__ */ new Map());
     if (options?.view === "grand") {
       g = grandGame(from2, seed, human);
       openAirCampaigns(g);
@@ -170907,8 +171067,10 @@
   function save() {
     const s = game();
     const stood = Object.keys(todoStood).length > 0;
-    if (!lastMonth && !lastCard && !stood) return { text: saveGame(s) };
+    const atSea2 = seaDesk2.fought();
+    if (!lastMonth && !lastCard && !stood && !atSea2.size) return { text: saveGame(s) };
     const flags = s.flags;
+    if (atSea2.size) flags.seaFought = [...atSea2];
     if (lastMonth) flags.monthReport = lastMonth;
     if (lastCard) flags.monthCard = lastCard.quiet ? { ...lastCard, quiet: void 0 } : lastCard;
     if (stood) flags.todoStood = todoStood;
@@ -170929,7 +171091,21 @@
       delete flags.monthCard;
       delete flags.monthBook;
       delete flags.todoStood;
+      delete flags.seaFought;
     }
+  }
+  function foughtOfSave(s) {
+    const flags = s.flags;
+    const kept13 = flags.seaFought;
+    delete flags.seaFought;
+    const out = /* @__PURE__ */ new Map();
+    if (!Array.isArray(kept13)) return out;
+    for (const one2 of kept13) {
+      const [key10, p] = Array.isArray(one2) ? one2 : [];
+      const m = p?.meeting, f = p?.fought;
+      if (m && f && key10 === meetingKey(m) && m.turn === s.turn && Array.isArray(m.mine) && Array.isArray(m.met) && typeof f.R === "number" && Number.isFinite(f.R) && f.R >= 0 && !!f.sunk && typeof f.sunk === "object") out.set(meetingKey(m), { meeting: m, fought: f });
+    }
+    return out;
   }
   function bookOfSave(s) {
     const flags = s.flags;
@@ -170993,6 +171169,7 @@
     const bookKept2 = bookOfSave(g);
     const kept13 = reportOfSave(g);
     todoStood = stoodOfSave(g);
+    seaDesk2.opened(foughtOfSave(g));
     idleOpen = g.human && g.nations[g.human] ? { turn: g.turn, pp: g.nations[g.human].pp } : null;
     planMonth2 = null;
     lastMonth = kept13.report;
@@ -177507,6 +177684,8 @@ ${note5}`;
         ].filter((x) => x.rows.length || x.text)
       };
     }
+    const guns2 = p.ours.fleets.some((x) => x.ships && x.ships.bb + x.ships.ca + x.ships.dd > 0);
+    const command2 = !p.why && p.where === "sea" && guns2 && seaDesk2.commands();
     const ticket = p.lines.map((l) => ({ nat: "", title: l.label, lines: [l.value, l.effect ?? ""].filter(Boolean), buttons: [] }));
     const losses = p.odds ? [
       { nat: card.nat, title: "You are likely to lose", lines: [likely(p.likely.ours, p.risk.ours), range2(p.range.ours, true)], buttons: [] },
@@ -177519,7 +177698,8 @@ ${note5}`;
       headline: p.why ? p.why : p.odds ? `${p.verdict}: ${oddsWord(p.odds.mid)} to 1, about ${share2(p.win)} to win` : "Its strength is not known",
       note: `${card.name} against ${name4}, ${where3}. ${p.where === "harbour" ? "Ships at anchor cannot manoeuvre, and the harbour's guns fire on the attackers." : "Fought at once, on the ships, guns, air cover, training and readiness of both sides."}`,
       top: [
-        { label: "SEND THEM IN", act: `fleetattack:${id}:${target}`, ok: !p.why, tip: p.why ?? "The fleet sails at once and the battle is fought now. The side that loses makes for its home port.", danger: !p.why && p.win < 0.4 },
+        ...command2 ? [{ label: "COMMAND THE FLEET", act: `fleetcommand:${id}:${target}`, ok: true, tip: "You steer and fire the fleet yourself, and what you win or lose counts in the war. If the enemy is not found or makes for port, there is no battle.", danger: p.win < 0.4 }] : [],
+        { label: "SEND THEM IN", act: `fleetattack:${id}:${target}`, ok: !p.why, tip: p.why ?? (command2 ? "Your staff commands, and the battle is over at once. The side that loses makes for its home port." : "The fleet sails at once and the battle is fought now. The side that loses makes for its home port."), danger: !p.why && p.win < 0.4 },
         { label: "CALL IT OFF", act: `goto:fleet:${id}`, ok: true, tip: "The fleet stays where it is, in your hand." }
       ],
       sections: [
@@ -180469,6 +180649,7 @@ ${[...groups].map(([why, names8]) => `${why}: ${some5(names8)}.`).join("\n")}`, 
       ]
     };
   }
+  var attackSaid = null;
   function act(action, region = -1, fought2) {
     const s = game();
     const h0 = s.headlines.length;
@@ -181162,6 +181343,13 @@ ${[...groups].map(([why, names8]) => `${why}: ${some5(names8)}.`).join("\n")}`, 
       setSeaNights(s, on2);
       ok4 = true;
       note5 = seaNightsOn(s) ? "Night battles at sea are on: about three in ten fleet actions without a carrier are fought in the dark, where nobody shoots at what he cannot see." : on2 ? "Night battles at sea work in the grand campaign only." : "Night battles at sea are off: every fleet action is fought by day.";
+      return { ok: ok4, note: note5, fly: fly2, flies, open: open5, view: view2() };
+    }
+    if (part2[0] === "seagunsrule") {
+      const on2 = part2[1] === "on";
+      setSeaGuns(s, on2);
+      ok4 = true;
+      note5 = seaGunsOn(s) ? "Guns can be knocked out at sea: in fleet actions fought live, a gun turret that is hit never fires again in that battle, and a ship shoots only with the guns that still work and can turn far enough." : on2 ? "Knocked-out guns work in the grand campaign only." : "Guns are no longer knocked out at sea: a ship that is hit shoots weaker, with all its guns.";
       return { ok: ok4, note: note5, fly: fly2, flies, open: open5, view: view2() };
     }
     if (part2[0] === "fleetshadow") {
@@ -182035,10 +182223,13 @@ ${[...groups].map(([why, names8]) => `${why}: ${some5(names8)}.`).join("\n")}`, 
       note5 = rep2 ? rep2.result : previewBombard(s, Number(part2[1]), Number(part2[2]), part2[3])?.why ?? "The coast cannot be shelled now.";
       return { ok: ok4, note: note5, fly: fly2, flies: [], open: "", shell: ok4 ? Number(part2[2]) : -1, view: view2() };
     } else if (part2[0] === "fleetattack") {
+      const by2 = attackSaid;
+      attackSaid = null;
+      if (by2 && by2.g === s && by2.turn === s.turn && by2.order === `fleetattack:${part2[1]}:${part2[2]}`) return { ...by2.said, view: view2() };
       const sea0 = lastSeaReport(s);
       const out = orderFleetAttackNow(s, Number(part2[1]), Number(part2[2]));
       ok4 = !!out;
-      note5 = out ? out.text : previewFleetAttack(s, Number(part2[1]), Number(part2[2]))?.why ?? "That fleet cannot be attacked now.";
+      note5 = out ? `${part2[3] === "staff" && out.outcome === "fought" ? "This battle could not be fought by hand, so your staff commanded the fleet. " : ""}${out.text}` : previewFleetAttack(s, Number(part2[1]), Number(part2[2]))?.why ?? "That fleet cannot be attacked now.";
       const fought3 = ok4 ? seaFightsSince(s, sea0) : null;
       const zone = out?.report?.zone ?? (out ? s.fleets.find((f) => f.id === Number(part2[1]))?.zone ?? -1 : -1);
       return { ok: ok4, note: note5, fly: fly2, flies: [], open: "", seaFight: ok4 ? zone : -1, outcome: out?.outcome ?? "", sunk: fought3?.sunk ?? [], view: view2() };
@@ -183253,12 +183444,21 @@ ${[...groups].map(([why, names8]) => `${why}: ${some5(names8)}.`).join("\n")}`, 
       groupBase: group ? group.base : -1
     };
   }
-  var { seaDoor, ...battleTable } = battleCalls({ game, attack: playerOrder(attack), raid: (k, t, ids2, f) => playerOrder(act)(`raid:${k}:${t}:${ids2.join(".")}`, -1, f) });
+  var { seaDoor, ...battleTable } = battleCalls({
+    game,
+    attack: playerOrder(attack),
+    raid: (k, t, ids2, f) => playerOrder(act)(`raid:${k}:${t}:${ids2.join(".")}`, -1, f),
+    fleetAttack: (id, target) => {
+      attackSaid = null;
+      const s = game(), order2 = `fleetattack:${id}:${target}`, { view: _, ...said } = playerOrder(act)(order2);
+      if (said.ok) attackSaid = { g: s, turn: s.turn, order: order2, said };
+    }
+  });
   var tableNow = () => ({ fallenNation, swapAsked, lastProbe, monthBook, lastCard, todoStood, planMonth: planMonth2, wreckAsked, cabinetAsked, scuttleAsked, domAsked, lastReel, lastMonth, offersAsked, ordersNow, ordersBefore, lessonBook, lessonBookChanged, lessonStamps, lessonTip, lessonCuts, lessonSince, moreShown, moreLast });
   var tableTo = (x) => {
     ({ fallenNation, swapAsked, lastProbe, monthBook, lastCard, todoStood, planMonth: planMonth2, wreckAsked, cabinetAsked, scuttleAsked, domAsked, lastReel, lastMonth, offersAsked, ordersNow, ordersBefore, lessonBook, lessonBookChanged, lessonStamps, lessonTip, lessonCuts, lessonSince, moreShown, moreLast } = x);
   };
-  var seaTable = seaOfferCalls({
+  var { seaDesk: seaDesk2, ...seaTable } = seaOfferCalls({
     game,
     endMonth: endMonthWithLessons,
     door: seaDoor,
@@ -183270,6 +183470,7 @@ ${[...groups].map(([why, names8]) => `${why}: ${some5(names8)}.`).join("\n")}`, 
         const book4 = bookOfSave(back);
         reportOfSave(back);
         stoodOfSave(back);
+        foughtOfSave(back);
         g = back;
         tableTo({ ...was, monthBook: was.monthBook ? book4 ?? was.monthBook : null });
         return true;
@@ -183471,6 +183672,11 @@ ${[...groups].map(([why, names8]) => `${why}: ${some5(names8)}.`).join("\n")}`, 
     const s = game();
     setSeaNights(s, !!on2);
     return { on: seaNightsOn(s) };
+  };
+  globalThis.TC.seaGuns = (on2) => {
+    const s = game();
+    setSeaGuns(s, !!on2);
+    return { on: seaGunsOn(s) };
   };
   globalThis.TC.ownWater = (on2) => {
     const s = game();
@@ -183742,6 +183948,11 @@ ${[...groups].map(([why, names8]) => `${why}: ${some5(names8)}.`).join("\n")}`, 
     seanightsrule: (s) => {
       setSeaNights(s, true);
       return seaNightsOn(s);
+    },
+    // (Release 2, battle/sea/ticket.ts seaGunsOn: as the lines above; the 3D's row is seagunsout.)
+    seagunsrule: (s) => {
+      setSeaGuns(s, true);
+      return seaGunsOn(s);
     },
     // (Release 2, buildings.ts; Brian 9 December 2026: three ideas for a town's buildings, switched in any month, so an older war takes them too.)
     secondyardrule: (s) => {
