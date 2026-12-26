@@ -33,7 +33,7 @@ import { PRICE_ASHORE, decksFor, fleetKnown, shoresOf, whyNoDeck, whyNoShore, wh
 import { DEFENCE, allied, atWar, headline, placeName, placeOwns, theWords, worksOf } from './game';
 import { raidCardLines } from './fighters';
 import { SIGHT, corpsKnown, sightOf } from './intel';
-import { CLASSES, NAVY, aswKit, atSea, shipList, surfaceShips } from './navy';
+import { CLASSES, NAVY, aswKit, atSea, fleetName, shipList, surfaceShips } from './navy';
 import { patrolSeas, watchWith } from './seapatrol';
 import { airKnown, airMetWords, seaSeenWords } from './seasight';
 import { airfieldOpenTo } from './prizes';
@@ -89,7 +89,7 @@ function placeOf(g: Game, kind: RaidKind, target: number, viewer: string | null 
   if (kind === 'fleet') {
     const t = g.fleets.find((x) => x.id === target);
     if (!t) return 'a fleet';
-    return fleetKnown(g, t, viewer) === 'exact' ? `the ${t.name}` : `${g.nations[t.nat].adj} ships ${seaWhere(g.seas[t.zone].name)}`;
+    return fleetKnown(g, t, viewer) === 'exact' ? fleetName(t) : `${g.nations[t.nat].adj} ships ${seaWhere(g.seas[t.zone].name)}`;
   }
   // (The place with its article: "the harbour of the Highlands", the UI director, 25 November 2026, 15:04Z.)
   if (kind === 'harbour') { const p = g.regions[target]?.name ?? ''; return /\bHarbou?r$/.test(p) ? p : `the harbour of ${bare ? p : placeName(p)}`; }
@@ -1006,7 +1006,7 @@ const cityLine = (g: Game, target: number, pts: number): string =>
  * more than the number expected to be). The staffs' rule goes on reading the forecast's figure (air.ts forecastAir,
  * untouched).
  */
-function shownChance(kind: RaidKind, fc: ReturnType<typeof forecastAir>): number {
+export function shownChance(kind: RaidKind, fc: ReturnType<typeof forecastAir>): number {
   if ((kind !== 'bomb' && kind !== 'night') || fc.rail === undefined || fc.ruin || fc.worth - 300 * fc.rail > 1e-9) return fc.success;
   const cut = Math.max(0, fc.rail); // (guns that stop all of the bombing leave less than none)
   return Math.min(fc.success, cut + (1 - cut) * Math.min(1, fc.foeLoss));

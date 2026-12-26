@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 0575159d1 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of b9f74531e 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -73861,7 +73861,7 @@
     if (kind === "fleet") {
       const t = g2.fleets.find((x) => x.id === target);
       if (!t) return "a fleet";
-      return fleetKnown(g2, t, viewer) === "exact" ? `the ${t.name}` : `${g2.nations[t.nat].adj} ships ${seaWhere(g2.seas[t.zone].name)}`;
+      return fleetKnown(g2, t, viewer) === "exact" ? fleetName(t) : `${g2.nations[t.nat].adj} ships ${seaWhere(g2.seas[t.zone].name)}`;
     }
     if (kind === "harbour") {
       const p = g2.regions[target]?.name ?? "";
@@ -92188,7 +92188,7 @@
       const all = { bb: 0, cv: 0, ca: 0, dd: 0, ss: 0 };
       for (const x of kept13) for (const c of Object.keys(all)) all[c] += x.kept[c];
       const names8 = rows.map((x) => x.nat === owner ? `your ${x.fleet}` : fleetsNamed([{ name: x.fleet }]));
-      const who = !mine6 ? rows.length === 1 ? `Ships of the ${rows[0].fleet}` : `Ships of ${fleetsNamed(rows.map((x) => ({ name: x.fleet })))}` : rows.length === 1 ? "Your ships" : `Ships of ${names8.length <= 3 ? andNames(names8) : `${names8.slice(0, 3).join(", ")} and ${names8.length - 3} more`}`;
+      const who = !mine6 ? rows.length === 1 ? `Ships of ${fleetsNamed([{ name: rows[0].fleet }])}` : `Ships of ${fleetsNamed(rows.map((x) => ({ name: x.fleet })))}` : rows.length === 1 ? "Your ships" : `Ships of ${names8.length <= 3 ? andNames(names8) : `${names8.slice(0, 3).join(", ")} and ${names8.length - 3} more`}`;
       return [`${who} were hit, but none was sunk: ${keptAfloatPast(all)}.`];
     }
     return kept13.map((x) => keptAfloat({ name: x.fleet }, x.kept, x.nat !== owner ? "fleet" : mine6 > 1 ? "your fleet" : "yours", true));
@@ -92198,6 +92198,10 @@
   var LITTLE = { stamp: "Little gained", bombed: 0.75, lost: 0.05, hurt: 3 };
   var sweptSky = (att, def) => att > 0 && att >= 2 * def;
   function bombsDid(rep, me, w) {
+    if ((rep.mission === "fleet" || rep.mission === "harbour") && w.dropped > 0 && rep.ships?.length) {
+      const sunk = rep.ships.some((x) => shipCount(x.sunk)), kept13 = rep.ships.some((x) => x.kept && shipCount(x.kept));
+      return { lines: sunk ? [/^.*? sunk(?: at anchor)?\./.exec(rep.result)?.[0] ?? rep.result] : kept13 ? [] : [rep.result] };
+    }
     if (rep.mission !== "bomb" && rep.mission !== "night" && rep.mission !== "superiority" || w.dropped <= 0) return { lines: [] };
     const lines2 = rep.result ? [rep.result.replace(/ in ruins: its factories and its pay are down by as much until it is repaired\./, " in ruins.").replace(/^The airfields of .+? were bombed: readiness cut by (\d+%)/, "The bombs hit the airfields: the squadrons there are $1 less ready to fly")] : [];
     const well = me === "att" && !rep.won && w.bombers > 0 && w.dropped >= LITTLE.bombed * w.bombers && w.lost <= LITTLE.lost * w.flew;
@@ -92218,6 +92222,7 @@
     const lines2 = afterWords({
       place: rep.place,
       sky: rep.mission === "superiority" && !alone2,
+      ...rep.mission === "fleet" && rep.ships?.length ? { target: fleetsNamed(rep.ships.map((x) => ({ name: x.fleet }))) } : {},
       ...fields ? { target: airfieldsOf(rep.place) } : {},
       me,
       adj: { att: adj(rep.attNat), def: adj(rep.defNat) },
@@ -92415,15 +92420,23 @@
   var aceFellWords = (name4, group, kills, back) => back ? `${name4} of ${group}, an ace with ${kills} victories, is shot down, but gets out and will fly again.` : `${name4} of ${group}, an ace with ${kills} victories, is shot down and killed.`;
   var vetScoredWords = (bomber, crew, flown2, victim) => `The gunners of ${bomber}, a veteran crew of ${crew} ${flown2}s, shoot down ${victim}.`;
   var vetFellWords = (bomber, crew, flown2) => `${bomber} goes down: a veteran crew, ${crew} ${flown2}s flown.`;
+  var VETS_NAMED = 4;
   function aceLines(o) {
     const out = [];
     const list11 = (xs) => xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
     const up4 = o.aces.filter((a) => !a.fell || a.back);
-    if (up4.length) out.push(`Aces: ${list11(up4.map((a) => `${a.name} (${a.group}) ${a.scored ? `shot down ${a.scored}, now ${a.kills}` : `scored nothing, still ${a.kills}`}${a.fell ? ", shot down but safe" : ""}`))}.`);
+    const did = up4.filter((a) => a.scored || a.fell).sort((a, b) => b.scored - a.scored), idle = up4.filter((a) => !a.scored && !a.fell);
+    const who = (a) => `${a.name} (${a.group})`;
+    const told4 = [
+      did.length ? list11(did.map((a) => `${who(a)} ${a.scored ? `shot down ${a.scored}, now ${a.kills}` : `scored nothing, still ${a.kills}`}${a.fell ? ", shot down but safe" : ""}`)) : "",
+      idle.length ? `${list11(idle.map(who))} scored nothing` : ""
+    ].filter(Boolean);
+    if (told4.length) out.push(`Aces: ${told4.join("; ")}.`);
     const dead = o.aces.filter((a) => a.fell && !a.back);
     if (dead.length) out.push(`Killed: ${list11(dead.map((a) => `${a.name} (${a.group}), ${a.kills} victories`))}.`);
     const shot = o.vets.shot ? `, their gunners shot down ${o.vets.shot}` : "";
-    if (o.vets.flew) out.push(`Veteran crews: ${o.vets.flew} flew, ${o.vets.flew - o.vets.lost.length} came home${shot}${o.vets.lost.length ? `; lost ${list11(o.vets.lost)}` : ""}.`);
+    const lost = o.vets.lost, few2 = lost.length > VETS_NAMED + 1 ? [...lost.slice(0, VETS_NAMED), `${lost.length - VETS_NAMED} more`] : lost;
+    if (o.vets.flew) out.push(`Veteran crews: ${o.vets.flew} flew, ${o.vets.flew - lost.length} came home${shot}${lost.length ? `; lost ${list11(few2)}` : ""}.`);
     return out;
   }
 
@@ -94878,7 +94891,7 @@
       struck3.forEach((x, i) => nameSide(g2, x, `air:${(g2.flags.airBattles ?? 0) + 1}:${i}`));
       shipsSunk = shipCount(total2);
       value += SHIPS.reduce((s, c) => s + total2[c] * CARRIERS.strike.value[c], 0);
-      const whom = a.ships.length === 1 ? `the ${a.ships[0].name}` : `the ${a.ships.length} fleets`;
+      const whom = a.ships.length === 1 ? fleetName(a.ships[0]) : `the ${a.ships.length} fleets`;
       result = through3 <= 0 ? "No bombers got through." : shipsSunk ? `${shipList(total2).replace(/^(\d+)\b/, (d) => COUNT_HEAD[Number(d)] ?? d)} of ${whom} ${shipsSunk === 1 ? "is" : "are"} sunk${m === "harbour" ? " at anchor" : ""}.` : afloat2.length ? `Ships of ${a.ships.length === 1 ? whom : fleetsNamed(a.ships)} were hit, but none was sunk: ${keptAfloatPast(keptAll)}.` : exp.hits >= 0.5 ? `Ships of ${whom} were hit, but none was sunk.` : `The bombers did ${whom} little harm.`;
       if (shipsSunk && afloat2.length) result += ` ${afloat2.map((y) => keptAfloat(y.x, y.kept, a.ships.length === 1 ? "its" : "fleet")).join(" ")}`;
       if (total2.cv) syncWings(g2);
@@ -117526,11 +117539,11 @@
     if (trap) lines2.push({ label: "Encirclement", value: "The defenders have no line of retreat", effect: "A general who knows how to close a pocket hits 15% harder" });
     if (unitsDecide(g2) && !town && !opts.breakout && defenders.some(fights)) {
       const ours2 = g2.human !== null && dN.has(g2.human);
-      const banned = new Set(attackers2.map((c) => c.reg)), blocks2 = /* @__PURE__ */ new Map(), cutAt = /* @__PURE__ */ new Set();
+      const banned = new Set(attackers2.map((c) => c.reg)), blocks2 = /* @__PURE__ */ new Map(), cutAt2 = /* @__PURE__ */ new Set();
       let chasedBy = null;
       for (const c of defenders) {
         if (c.str < 0.15 || !afoot(c)) continue;
-        for (const j of roadsCut(g2, c, target, attNat, banned, blocks2, false)) cutAt.add(j);
+        for (const j of roadsCut(g2, c, target, attNat, banned, blocks2, false)) cutAt2.add(j);
         for (const j of target.nb) {
           const r = g2.regions[j];
           if (!fallsOn(g2, c, r, banned)) continue;
@@ -117539,12 +117552,12 @@
         }
       }
       const arm2 = (u) => u?.kind === "arm" ? "armor" : u?.kind === "mot" ? "motorized troops" : u?.kind === "cav" ? "cavalry" : "troops";
-      if (cutAt.size) {
-        const at12 = listAnd9([...cutAt].map((j) => g2.regions[j].name));
-        lines2.push({ label: "Pursuit", value: `${ours2 ? "Our" : "Their"} road out is cut at ${at12}`, effect: `If the line breaks, ${ours2 ? "our" : "their"} men on foot who can go no other way are taken whole by the ${arm2(blocks2.get([...cutAt][0]))} already there` });
+      if (cutAt2.size) {
+        const at12 = listAnd9([...cutAt2].map((j) => g2.regions[j].name));
+        lines2.push({ label: "Pursuit", value: `${ours2 ? "Our" : "Their"} road out is cut at ${at12}`, effect: `If the line breaks, ${ours2 ? "our" : "their"} men on foot who can go no other way are taken whole by the ${arm2(blocks2.get([...cutAt2][0]))} already there` });
         const breakers = defenders.filter((c) => c.str >= 0.15 && c.kind !== "fort");
         let road = null, worst2 = Infinity;
-        for (const j of cutAt) {
+        for (const j of cutAt2) {
           const u = blocks2.get(j), r = g2.regions[j];
           if (!u) continue;
           const D7 = onTheRoad(g2, u, r, () => assess(g2, breakers, r, { breakout: true }).D);
@@ -149536,7 +149549,7 @@
           const key10 = `${f.id}:${c}`, u = this.throws.get(key10);
           if (u === void 0 || L3.have[c] <= 0) continue;
           const e = exp.by ? exp.by[i][c] : exp.sunk[c] * (f.ships[c] / L3.have[c]);
-          const n = e > u ? Math.min(f.ships[c], Math.floor(e - u) + 1) : 0;
+          const n = Math.max(this.down.get(key10), e > u ? Math.min(f.ships[c], Math.floor(e - u) + 1) : 0);
           if (this.plainDown) {
             const e0 = exp.plain ? exp.plain[c] * (f.ships[c] / L3.have[c]) : e;
             this.plainDown.set(key10, Math.max(n, e0 > u ? Math.min(f.ships[c], Math.floor(e0 - u) + 1) : 0));
@@ -150379,6 +150392,20 @@
     if (parent.toLowerCase().includes(word3.toLowerCase())) return `${parent} (${k} of ${K5})`;
     return `${parent}, ${ordinal6(k)} ${word3}`;
   }
+  var cutAt = (name4) => {
+    const m = /^(.* \()(\d+)( of \d+\))$/.exec(name4) ?? /^()([IVX]+\.)(\/.+| Gruppe, .+)$/.exec(name4) ?? /^(.+, )(\d+(?:st|nd|rd|th))( .+)$/.exec(name4);
+    return m ? [m[1], m[2], m[3]] : null;
+  };
+  function namesInOne(names8) {
+    const and2 = (xs) => xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
+    const rows = /* @__PURE__ */ new Map();
+    for (const name4 of names8) {
+      const cut3 = cutAt(name4), key10 = cut3 ? `${cut3[0]}#${cut3[2]}` : name4, row2 = rows.get(key10);
+      if (row2 && cut3) row2.ks.push(cut3[1]);
+      else rows.set(key10, { cut: cut3, name: name4, ks: cut3 ? [cut3[1]] : [] });
+    }
+    return and2([...rows.values()].map((r) => r.cut && r.ks.length > 1 ? `${r.cut[0]}${and2(r.ks)}${r.cut[2]}` : r.name));
+  }
   function squadOf(name4, nat, n02, figures0) {
     const T3 = tacticalOf(nat);
     const k = Math.max(1, Math.min(Math.max(1, figures0), Math.round(n02 / T3.sq)));
@@ -150417,7 +150444,8 @@
       "cloud: the sky over the target (sky.ts, from the cloud tables of each zone and month). The more of it, the fewer fighters find the bombers (every group's fight, both sides, x find) and the worse the bombs fall (each bomber that drops counts x aim). find and aim are 1 - k x cover over the average of 1 - k x cover for that place and month (with the campaign's weather on, for that kind of sky), kept within their ranges. The Eighth Air Force's four raids on Bremen of autumn 1943 (Freeman, The Mighty Eighth War Diary, 1981): 8 October, a clear day, 30 of 399 lost (7.5%); 13 December, under ten-tenths cloud bombing on H2X, about 5 of some 650 (under 1%); 16 December 10 of 535; 20 December 27 of 472. Bombs aimed through overcast fell far wider than bombs aimed by sight (R. G. Davis, Bombing the European Axis Powers, Air University Press 2006, on the Eighth's operational research section's bombing accuracy reports).",
       "control: how well a defending group's controller places it (each defending group its own draw). The fighter controllers of both sides (Fighter Command's sector controllers in 1940, Bungay, The Most Dangerous Enemy, 2000; the Luftwaffe's Jaegerleitoffiziere over the Reich, Caldwell and Muller, The Luftwaffe over Germany, 2007) brought some formations in well placed and sent others late, or after a feint or a diversion, far from the raid. kit: its share of the fight that day (over the mean, so the defence's average is the card's); hold: how long it is kept back (on the ground, or orbiting its beacon), as a share of the bombers' time to the target. The rows' chances, kits and holds are Gs, a judgement from these accounts, not measured.",
       "meet: whether each escort group makes its rendezvous with the bombers. Rendezvous were missed or made late on many raids, by weather, timing and navigation (McFarland and Newton, To Command the Sky, 1991; 11 January 1944, Oschersleben: most of the escort never found the bombers, 60 lost). The same kit as the controllers'; its hold is how long the bombers fly without it, as a share of their time to the target: the escort is held that share times (fighter speed - bomber speed) / fighter speed, then closes on them at full throttle (sim.ts layDay), so a late escort joins its bombers before they bomb. A late escort is not with its box while it catches up, and the box is priced as unescorted meanwhile (sim.ts cover), so the bombers pay for it. Its rows' chances are Gs too.",
-      "lead: a group whose luck at its first fight (the battle's own draw, ±0.15, SKY.wear.luck) is this far from 1 is told as well led or ragged that day. Words only: the luck was always there and always counted."
+      "lead: a group whose luck at its first fight (the battle's own draw, ±0.15, SKY.wear.luck) is this far from 1 is told as well led or ragged that day. Words only: the luck was always there and always counted.",
+      "height: how well a level bomber's bombs count over a target on land by the height they fall from (low, middle, high; the raid flies in at the middle, and the raid card reckons on it). It is no draw but the player's order. Until 26 December 2026 the height cost nothing by day either: over 545 raids from saved wars HIGH won more (129 against 117) and lost fewer bombers (28,565 against 29,792) for the same bombs, so it was right every time. Bombs dropped from higher fall wider: in 1945 the Eighth Air Force flew much lower than before and put up to 60% of its bombs within 1,000 feet of the aiming point, against 16% in 1943 and 31.8% over the war from an average of 21,000 feet (Air Force Magazine, October 2008, on daylight precision bombing; the defences had thinned by then too, so not all of it is the height). G, laid for the choice at the night's own figures (air-night.json) and measured on the same 545 raids: HIGH wins 110, loses 4% fewer bombers (nearly half fewer where only guns defend) and does a fifth less harm; LOW wins 106, loses 5% more and does a seventh more harm where no fighters are up, and a fifth less where they are, for fewer bombers reach the target. Strikes on ships and raids on troops are not touched."
     ],
     cloud: { find: 0.55, aim: 0.6, findRange: [0.5, 1.7], aimRange: [0.4, 1.5] },
     control: [
@@ -150431,7 +150459,8 @@
       { how: "late", p: 0.2, kit: 0.8, hold: [0.15, 0.3] },
       { how: "missed", p: 0.08, kit: 0.4, hold: [0.5, 0.8] }
     ],
-    lead: 0.1
+    lead: 0.1,
+    height: { aim: [1.15, 1, 0.8] }
   };
 
   // ../../src/battle/air/day.ts
@@ -150503,29 +150532,36 @@
     if (bomber) return luck > 1 ? "The gunners of {n} are shooting well today." : "{N} [is|are] flying a loose formation today: [its|their] gunners cannot cover each other.";
     return luck > 1 ? "{N} [is|are] well led today: [its|their] attacks go in hard and together." : "{N} [goes|go] in piecemeal today: [its|their] leader cannot hold [it|them] together.";
   }
+  var placedAndLed = (luck) => luck > 1 ? "{N}, well placed by [its|their] controller and well led, [comes|come] in hard and together." : "{N} [is|are] well placed by [its|their] controller but [goes|go] in piecemeal: [its|their] leader cannot hold [it|them] together.";
   function dayLines(o) {
     const out = [];
-    const list11 = (xs) => xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
+    const list11 = (names8) => namesInOne([...new Set(names8)]);
     if (o.cloud) {
-      const c = o.cloud, when4 = MONTHS2[(o.month % 12 + 12) % 12];
+      const c = o.cloud, day = o.night ? "night" : "day", when4 = MONTHS2[(o.month % 12 + 12) % 12];
       const sky = c.eighths === 0 ? "a clear sky" : c.eighths === 8 ? "ten-tenths cloud" : `${c.eighths}/8 cloud`;
       const pct21 = (x) => `${Math.round(x * 100)}%`;
       if (c.find >= 1.1 || c.find <= 0.9 || o.raid && (c.aim >= 1.1 || c.aim <= 0.9)) {
-        out.push(`The day: ${sky} over ${o.place} (usually ${Math.round(c.usual * 8)}/8 in ${when4}). The fighters found each other at ${pct21(c.find)} of a usual day${o.raid ? `, and the bombs fell at ${pct21(c.aim)} of a usual day's aim` : ""}.`);
-      } else out.push(`The day: ${sky} over ${o.place}, about usual for ${when4}.`);
+        out.push(`The ${day}: ${sky} over ${o.place} (usually ${Math.round(c.usual * 8)}/8 in ${when4}). The fighters found each other at ${pct21(c.find)} of a usual ${day}${o.raid ? `, and the bombs fell at ${pct21(c.aim)} of a usual ${day}'s aim` : ""}.`);
+      } else out.push(`The ${day}: ${sky} over ${o.place}, about usual for ${when4}.`);
     }
-    const how = (k) => o.control.filter(([, h]) => h === k).map(([n]) => n);
+    const n = (b) => (o.bombed ?? []).reduce((s, x) => s + (x.from === b ? x.n : 0), 0), all = n(0) + n(1) + n(2);
+    const wide3 = 2 * n(2) > all ? "From high up, the bombs fell wider." : 2 * n(0) > all ? "From low down, the bombs fell closer together." : "";
+    if (wide3) {
+      if (out.length) out[0] += ` ${wide3}`;
+      else out.push(wide3);
+    }
+    const how = (k) => o.control.filter(([, h]) => h === k).map(([n2]) => n2);
     const parts3 = [
       how("well").length ? `brought ${list11(how("well"))} in well` : "",
       how("late").length ? `held ${list11(how("late"))} back too long` : "",
       how("astray").length ? `sent ${list11(how("astray"))} after a feint` : ""
     ].filter(Boolean);
-    if (parts3.length) out.push(`The ${o.adj} controllers ${list11(parts3)}.`);
-    const late = o.meet.filter(([, h]) => h === "late").map(([n]) => n), missed2 = o.meet.filter(([, h]) => h === "missed").map(([n]) => n);
+    if (parts3.length) out.push(`The ${o.adj} controllers ${parts3.length > 1 ? `${parts3.slice(0, -1).join(", ")} and ${parts3[parts3.length - 1]}` : parts3[0]}.`);
+    const late = o.meet.filter(([, h]) => h === "late").map(([n2]) => n2), missed2 = o.meet.filter(([, h]) => h === "missed").map(([n2]) => n2);
     const m = late.length && missed2.length ? `${list11(late)} came late to the rendezvous and ${list11(missed2)} missed it` : late.length ? `${list11(late)} came late to the rendezvous` : missed2.length ? `${list11(missed2)} missed the rendezvous` : "";
     if (m) out.push(`The escort: ${m}.`);
     const l = [o.well.length ? `well led: ${list11(o.well)}` : "", o.ragged.length ? `ragged: ${list11(o.ragged)}` : ""].filter(Boolean);
-    if (l.length) out.push(`On the day, ${l.join("; ")}.`);
+    if (l.length) out.push(`On the ${o.night ? "night" : "day"}, ${l.join("; ")}.`);
     return out.slice(0, 4);
   }
 
@@ -150536,11 +150572,13 @@
       "flares: the best crews go in first and drop colored target flares, and the rest bomb on them. The red go down when the leading bombers are 'lead' metres from the target, the green 'next' air seconds later, dropped by crews who have seen where the red fell. How far each lands from the aiming point (metres) is drawn for the battle, a circular scatter of 'red' and 'green' metres a side, and told as they fall. Bombs dropped on flares that lie d metres off count exp(-(d/fade)^2) over that same figure's mean for the red, so bombing on the red is the average night. A group that waits goes round once more and bombs on whichever lies nearer. G, laid for the choice: the record gives only that marked raids put about two in five of their bombs within three miles where unmarked ones put one in ten to one in four (historian/night-form-reads-1125.md, reads 6 and 8), which the campaign's own night accuracy already carries.",
       "round: going round again is one full circle of radius r metres over the edge of the target ring, some 89 air seconds, all of it under the guns at the guns' own rate; and the flares draw the night fighters in: those still fighting get 'fighters' of what the whole defence had for the bombers at the start, shared by the group's size. Mailly-le-Camp, 3 to 4 May 1944: the main force was kept circling the marking flares waiting for the word to bomb, and 42 of 362 were lost, more than half of those that fell in combat over the target (historian/night-form-reads-1125.md, C). Coventry and Hamburg went straight in.",
       "corkscrew: the bomber crews' answer to a night fighter: a steep diving and climbing turn, one side and the other, which a heavier night fighter could not follow and which slid out of a searchlight's beam. It wore the pilot out and nobody could aim a bomb while it lasted. Here an order that lasts 'for' air seconds: the fighters do 'fighters' of their harm to the group, a light that holds it loses it within 'loose' air seconds, it makes 'speed' of its way, and its run on the target stops until it flies level again. 'rest' air seconds before the crews can do it again. It scatters the group: bombs dropped at once after it count 'scatter' less, and the group is together again 'gather' air seconds later. G, laid for the choice; the staff's own crews corkscrewed too, so the card's average already has the ordinary use of it.",
+      "height: how well bombs count by the height they fall from (low, middle, high; the raid flies in at the middle and the raid card reckons on it). Until 26 December 2026 the height cost nothing: over 780 night raids HIGH lost a quarter fewer bombers and hit as well, so it was right every time. Bombs dropped from higher fall wider, and a target under searchlights is hard to make out from up there; the bomber crews were told to fly high for their own sake and low for the target's. G, laid for the choice and measured on 545 night raids: HIGH wins as many as the middle height (187 against 186), loses a quarter fewer bombers (1,469 against 2,003) and does a fifth less harm; LOW wins as many (184), loses 40% more (2,829) and does a seventh more harm.",
       "lights: searchlights catch a bomber group inside the guns' ring on its way in, unless cloud covers more than 'cloud' of the sky (about one night in five over Germany in winter). Below that the light has to come through the gaps, so the wait grows with the cover: over the share of the sky that is open, and never less than 'gaps' of it. The wait for a light, in air seconds, is 'every' x (lamps + half) / lamps, over 'band' by height (low, middle, high). A light holds for 'hold' air seconds, and while it does the guns do 'guns' of their work on that group, for every gun turns on the bomber in the beams. The guns' work is divided by its mean over a run, so the lights move when the guns' losses fall and never how many a raid without orders loses. half: the number of lamps at which half the most is reached. lamps: how many are drawn and counted round the target, 'least' where only the light guns every target has stand there, 'level' more for each level of searchlights built (City defences), 'heavy' more for each heavy gun, at most 'most'. German searchlight batteries had 9 to 16 lights and a city's belt many batteries; these are the few round the aiming point."
     ],
     flares: { lead: 12e3, next: 120, red: 900, green: 600, fade: 2e3, good: 700, poor: 1500 },
     round: { r: 1200, fighters: 0.25 },
     corkscrew: { for: 60, rest: 90, fighters: 0.5, loose: 4, speed: 0.8, scatter: 0.25, gather: 90 },
+    height: { aim: [1.15, 1, 0.8] },
     lights: { every: 30, half: 12, hold: 24, guns: 1.8, cloud: 0.92, gaps: 0.3, band: [1.5, 1, 0.6], least: 6, level: 4, heavy: 0.1, most: 24 }
   };
 
@@ -150579,7 +150617,7 @@
     }
     of(id) {
       let g2 = this.groups.get(id);
-      if (!g2) this.groups.set(id, g2 = { wait: false, round: null, been: false, screw: 0, rest: 0, scatter: 0, lit: null, on: null, aim: 1 });
+      if (!g2) this.groups.set(id, g2 = { wait: false, round: null, been: false, screw: 0, rest: 0, scatter: 0, lit: null, on: null, aim: 1, from: 1 });
       return g2;
     }
     /** The flares' clock: `lead` is how far the leading bombers still are from the target. Answers a fall as it happens. */
@@ -150622,9 +150660,9 @@
     fighters(g2) {
       return g2.screw > 0 ? NIGHT.corkscrew.fighters : 1;
     }
-    /** How well a group's bombs would count if they fell now: its flares, and how scattered a corkscrew has left it. */
-    aimNow(g2) {
-      return (this.best(g2)?.aim ?? 1) * (1 - NIGHT.corkscrew.scatter * g2.scatter);
+    /** How well a group's bombs would count if they fell now: its flares, its height, and how scattered a corkscrew has left it. */
+    aimNow(g2, band2 = 1) {
+      return (this.best(g2)?.aim ?? 1) * NIGHT.height.aim[band2] * (1 - NIGHT.corkscrew.scatter * g2.scatter);
     }
     /** Orders a corkscrew; false while one is under way or the crews are not rested. */
     screw(g2) {
@@ -150670,7 +150708,9 @@
     const one2 = (c, off3) => `the ${c} flares, ${metres(off3)} from the aiming point`;
     const on2 = red.n && green.n ? `${one2("red", red.off)}, and on ${one2("green", green.off)}` : red.n ? one2("red", red.off) : one2("green", green.off);
     const pct21 = Math.round(o.aim * 100);
-    return [`The bombs fell on ${on2}: ${pct21 >= 105 ? "better than" : pct21 <= 95 ? "worse than" : "as well as on"} a usual night (${pct21}%).${o.round ? " The raid went round again to wait for the green." : ""}`];
+    const at11 = (b) => 2 * o.bombed.reduce((s, x) => s + ((x.from ?? 1) === b ? x.n : 0), 0) > n;
+    const wide3 = at11(2) ? " From high up, bombs fall wider." : at11(0) ? " From low down, bombs fall closer together." : "";
+    return [`The bombs fell on ${on2}: ${pct21 >= 105 ? "better than" : pct21 <= 95 ? "worse than" : "as well as on"} a usual night (${pct21}%).${wide3}${o.round ? " The raid went round again to wait for the green." : ""}`];
   }
 
   // ../../src/battle/air/sim.ts
@@ -151215,7 +151255,7 @@
         const words3 = h.kind === "meet" ? meetWords(h.how, "held", box ? subjectOf(this.called(box)).whom : "the bombers") : controlWords(h.how, false, "held");
         if (this.knows(u)) this.say("air:day", u, told(this.called(u), words3), { day: h.kind, how: h.how, hold: h.delay });
       }
-      return { cloud, raid: raid2, control, meet, well: [], ragged: [], met: /* @__PURE__ */ new Set() };
+      return { cloud, raid: raid2, control, meet, well: [], ragged: [], met: /* @__PURE__ */ new Set(), from: /* @__PURE__ */ new Map() };
     }
     /** (Switch 'day') Whether a group is held back now: on the ground (it waits there) or orbiting where it is. */
     heldNow(u) {
@@ -151260,13 +151300,12 @@
       if (D6.met.has(x.id)) return;
       D6.met.add(x.id);
       const lead2 = leadWords(x.air === "bmr", x.luck);
-      if (lead2) {
-        (x.luck > 1 ? D6.well : D6.ragged).push(x.id);
-        this.say("air:day", x, told(this.called(x), lead2), { day: "lead", luck: Math.round(x.luck * 100) / 100 });
-      }
       const c = D6.control.get(x.id);
       const well = c ? controlWords(c.how, false, "met") : "";
-      if (well) this.say("air:day", x, told(this.called(x), well), { day: "control", how: c.how });
+      if (lead2) {
+        (x.luck > 1 ? D6.well : D6.ragged).push(x.id);
+        this.say("air:day", x, told(this.called(x), well ? placedAndLed(x.luck) : lead2), { day: "lead", luck: Math.round(x.luck * 100) / 100, ...well ? { how: c.how } : {} });
+      } else if (well) this.say("air:day", x, told(this.called(x), well), { day: "control", how: c.how });
     }
     /** (Switch 'day') What the day did, for the after card (day.ts dayLines). */
     dayTold() {
@@ -151285,7 +151324,9 @@
         meet: rows(D6.meet),
         well: D6.well.map(name4),
         ragged: D6.ragged.map(name4),
-        adj: this.ticket.def.adj
+        adj: this.ticket.def.adj,
+        night: !!this.night,
+        bombed: this.units.filter((u) => u.dropped > 0 && D6.from.has(u.id)).map((u) => ({ n: u.dropped, from: D6.from.get(u.id) }))
       });
     }
     /**
@@ -151445,7 +151486,7 @@
         for (const a of list11) seen2.push({ corps: a.corps, slot: a.slot, name: a.name, scored: a.scored, fell: a.fell, back: a.back, group: subjectOf(u.name).whom, kills: a.kills + a.scored });
       }
       let flew = 0, shot = 0;
-      const lost = [];
+      const fell2 = [];
       for (const [id, n] of this.vets) {
         flew += n;
         const u = this.unit(id), B3 = this.seated.get(id);
@@ -151453,11 +151494,11 @@
         const tour = ACES.vet.from * tourOf(u.nat);
         for (const k of B3.fell) {
           const b = B3.all[k];
-          if (b.crew >= tour) lost.push(b.name ? `${b.name} (${b.crew} ${B3.flown}s)` : `a crew of ${b.crew} ${B3.flown}s`);
+          if (b.crew >= tour) fell2.push({ crew: b.crew, told: b.name ? `${b.name} (${b.crew} ${B3.flown}s)` : `a crew of ${b.crew} ${B3.flown}s` });
         }
         for (const [k, by2] of B3.shot) if (B3.all[k].crew >= tour) shot += Object.values(by2).reduce((t, x) => t + x, 0);
       }
-      return { seen: seen2.map(({ corps: corps2, slot, name: name4, scored, fell: fell2, back }) => ({ corps: corps2, slot, name: name4, scored, fell: fell2, back })), told: aceLines({ aces: seen2, vets: { flew, lost, shot } }) };
+      return { seen: seen2.map(({ corps: corps2, slot, name: name4, scored, fell: fell3, back }) => ({ corps: corps2, slot, name: name4, scored, fell: fell3, back })), told: aceLines({ aces: seen2, vets: { flew, lost: fell2.sort((x, y) => y.crew - x.crew).map((x) => x.told), shot } }) };
     }
     /** The boxes (a fighter group's squadrons) its models fly in now (AR2). */
     boxesOf(u) {
@@ -151993,8 +152034,9 @@
           if (u.run >= SKY.run || M5 && u.run >= SKY.run / 4 && M5.y - u.y <= T3.r - SKY.run * SKY.speed.bmr) {
             if (G5) {
               G5.on = this.night.best(G5)?.colour ?? null;
-              G5.aim = this.night.aimNow(G5);
-            }
+              G5.aim = this.night.aimNow(G5, u.band);
+              G5.from = u.band;
+            } else if (this.day && this.place.bombs) this.day.from.set(u.id, u.band);
             u.dropped = u.n;
             this.say("air:bombs", u, `${told(this.called(u), u.strike === "torpedo" ? "{N} [attacks|attack]" : "{N} [bombs|bomb]")} ${this.quarry() ?? placeName(this.place.name)}: ${u.n} bombers over the target${G5?.on ? `, on the ${G5.on} flares` : ""}.`, { n: u.n, ...G5?.on ? { flares: G5.on, aim: Math.round(G5.aim * 1e3) / 1e3 } : {} }, C4.bombs);
             this.bombsFall();
@@ -152099,8 +152141,8 @@
     /** The after card's line on the flares the raid bombed on. */
     nightTold() {
       const N2 = this.night, bs = this.units.filter((u) => u.side === "att" && u.air === "bmr" && u.dropped > 0);
-      const bombed = bs.map((u) => ({ on: N2.of(u.id).on, n: u.dropped })).filter((b) => b.on !== null).map((b) => ({ ...b, off: N2.flares[b.on].off }));
-      return nightLines({ bombed, aim: this.nightAim(), round: bs.some((u) => N2.of(u.id).been) });
+      const bombed = bs.map((u) => ({ on: N2.of(u.id).on, n: u.dropped, from: N2.of(u.id).from })).filter((b) => b.on !== null).map((b) => ({ ...b, off: N2.flares[b.on].off }));
+      return nightLines({ bombed, aim: this.bombsAim(), round: bs.some((u) => N2.of(u.id).been) });
     }
     // ---------------------------------------------------------------------------------------------------------------
     // A raid on troops (release 2): the raid's fighters go down on the troops.
@@ -153372,7 +153414,7 @@
      * on the place; undefined for any other raid, a harbour's included. */
     quarry() {
       const name4 = this.place.ships && !this.place.ships.law.harbour ? this.place.ships.law.fleets[0]?.name : void 0;
-      return name4 ? `the ${name4}` : this.place.fields ? airfieldsOf(this.place.name) : void 0;
+      return name4 ? fleetName({ name: name4 }) : this.place.fields ? airfieldsOf(this.place.name) : void 0;
     }
     /** The band a box is drawn at: a torpedo box flies its run in low, though it is counted in the middle (ships.ts BAND). */
     shownBand(u) {
@@ -153804,17 +153846,19 @@
     }
     /**
      * The bombers that have dropped as their bombs count: by night each group's by the flares it bombed on and how
-     * scattered a corkscrew left it (night.ts); in any other raid the bombers themselves (the day's cloud is in the law).
+     * scattered a corkscrew left it (night.ts); by day by the height it bombed from (day.ts; the day's cloud is in the law).
      */
     hitsNow() {
-      if (!this.night) return this.droppedNow();
-      return this.units.filter((u) => u.side === "att" && u.air === "bmr").reduce((t, u) => t + u.dropped * (u.dropped > 0 ? this.night.of(u.id).aim : 1), 0);
+      const from2 = this.day?.from;
+      if (!this.night && !from2?.size) return this.droppedNow();
+      const aim = (id) => this.night ? this.night.of(id).aim : DAY.height.aim[from2.get(id) ?? 1];
+      return this.units.filter((u) => u.side === "att" && u.air === "bmr").reduce((t, u) => t + u.dropped * (u.dropped > 0 ? aim(u.id) : 1), 0);
     }
     /**
-     * How a night raid's bombs counted beside the bombers that dropped them (1 the average night). Handed to the staff
-     * partway, those still on their way count as the staff's own would.
+     * How a raid's bombs counted beside the bombers that dropped them (1 the average night, or the usual height by day).
+     * Handed to the staff partway, those still on their way count as the staff's own would.
      */
-    nightAim() {
+    bombsAim() {
       const bs = this.units.filter((u) => u.side === "att" && u.air === "bmr");
       const coming3 = this.staff ? bs.filter((b) => !off2(b) && !b.dropped && !b.jettisoned && !away(b)).reduce((t, b) => t + b.n, 0) : 0;
       const n = this.droppedNow() + coming3;
@@ -153882,7 +153926,8 @@
         const x = Math.pow((foe + worth11 + 10) / (ftr + bmr + 10), R3.k);
         return x / (1 + x);
       };
-      return (1 - pr) * (1 - pf) * beats(value) + pr * (1 - pf) * beats(value + 300) + (1 - pr) * pf * beats(value + 300) + pr * pf * beats(value + 600);
+      const all = (1 - pr) * (1 - pf) * beats(value) + pr * (1 - pf) * beats(value + 300) + (1 - pr) * pf * beats(value + 300) + pr * pf * beats(value + 600);
+      return L3 && pf === 0 && R3.value <= 1e-9 ? Math.max(0, Math.min(all, pr + (1 - pr) * Math.min(1, foe))) : all;
     }
     outcome() {
       const groups = /* @__PURE__ */ new Map();
@@ -153928,9 +153973,9 @@
         ...this.troops?.law.reach ? { strafers: [...this.firedOn].sort((x, y) => x - y), strafeFire: this.fireOwed, strafedBy: Object.fromEntries([...this.booked].sort((x, y) => x[0] - y[0])), ...this.ended.size ? { strafeEnd: Object.fromEntries([...this.ended].sort((x, y) => x[0] - y[0])) } : {} } : {},
         ...this.place.bombs ? { rolls: this.staff ? { ...this.railCut ? { rail: 0 } : {}, ...this.ruined ? { ruin: 0 } : {} } : { ...this.rolls }, railCut: this.railCut, ruined: this.ruined } : {},
         // (Switch 'day') The day's aim for the campaign's bombs (a raid on a province), and its account for the after card.
-        ...this.day ? { day: { aim: this.place.bombs ? this.day.cloud?.aim ?? 1 : 1, told: this.dayTold() } } : {},
+        ...this.day ? { day: { aim: this.place.bombs ? (this.day.cloud?.aim ?? 1) * (this.night ? 1 : this.bombsAim()) : 1, told: this.dayTold() } } : {},
         // (A night raid) How its bombs counted, and the after card's line on the flares they fell on.
-        ...this.night ? { night: { aim: this.nightAim(), told: this.nightTold() } } : {},
+        ...this.night ? { night: { aim: this.bombsAim(), told: this.nightTold() } } : {},
         ...this.aceRng && (this.aces.size || this.vets.size) ? { aces: this.acesBack() } : {}
       };
     }
@@ -154346,9 +154391,9 @@
       worth: { att: a.E > 0 ? a.Epow / a.E / hx : 1, def: a.D > 0 ? a.Dpow / a.D * hx : 1 },
       forecast: { foe: armed.foeLoss, foeGuns: armed.foeGuns, ftr: armed.ftrLoss, bmr: armed.bmrLoss, through: a.B * (1 - a.bomberLoss), bomberLoss: a.bomberLoss, ...marks ? { fire: fire2 } : {} },
       ...fields ? { fields } : {},
-      chance: fc.success,
+      chance: shownChance(kind, fc),
       // (What the raid card said, where it was the staff's guess at a defence out of sight: the after card's reckoning is held to that.)
-      ...Math.abs(plan2.success - fc.success) > 5e-3 ? { told: plan2.success } : {},
+      ...Math.abs(plan2.success - shownChance(kind, fc)) > 5e-3 ? { told: plan2.success } : {},
       reckon: { k: AIRWAR.success.k, value: fc.worth - 300 * ((fc.rail ?? 0) + (fc.ruin ?? 0)), rail: fc.rail ?? 0, ruin: fc.ruin ?? 0 },
       bombs: bombLaw(g2, a, m, target),
       starts: starts2,
@@ -154390,7 +154435,7 @@
       seed,
       turn: g2.turn,
       date: date3,
-      title: more && night ? `The night raid on ${placeName(a.place)}` : fields === "alone" ? `The raid on ${airfieldsOf(a.place)}` : m === "superiority" ? `The fight for the sky over ${placeName(a.place)}` : m === "ground" ? `The raid on the troops at ${placeName(a.place)}` : m === "harbour" ? `The raid on ${harbour2}` : quarry2 ? `The strike on the ${quarry2.name}` : `The air battle over ${placeName(a.place)}`,
+      title: more && night ? `The night raid on ${placeName(a.place)}` : fields === "alone" ? `The raid on ${airfieldsOf(a.place)}` : m === "superiority" ? `The fight for the sky over ${placeName(a.place)}` : m === "ground" ? `The raid on the troops at ${placeName(a.place)}` : m === "harbour" ? `The raid on ${harbour2}` : quarry2 ? `The strike on ${fleetName(quarry2)}` : `The air battle over ${placeName(a.place)}`,
       place: place4,
       att: side6(nat, att, g2.human === nat),
       def: side6(defNat, def, g2.human === defNat),

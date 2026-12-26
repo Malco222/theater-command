@@ -88,15 +88,27 @@ export const aceFellWords = (name: string, group: string, kills: number, back: b
 export const vetScoredWords = (bomber: string, crew: number, flown: string, victim: string): string => `The gunners of ${bomber}, a veteran crew of ${crew} ${flown}s, shoot down ${victim}.`;
 export const vetFellWords = (bomber: string, crew: number, flown: string): string => `${bomber} goes down: a veteran crew, ${crew} ${flown}s flown.`;
 
+/** How many of the veteran crews lost the after card names. */
+const VETS_NAMED = 4;
+
 /** The after card's account of the aces and the veteran crews (at most three lines). */
 export function aceLines(o: { aces: (AceBack & { group: string; kills: number })[]; vets: { flew: number; lost: string[]; shot?: number } }): string[] {
   const out: string[] = [];
   const list = (xs: string[]): string => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
   const up = o.aces.filter((a) => !a.fell || a.back);
-  if (up.length) out.push(`Aces: ${list(up.map((a) => `${a.name} (${a.group}) ${a.scored ? `shot down ${a.scored}, now ${a.kills}` : `scored nothing, still ${a.kills}`}${a.fell ? ', shot down but safe' : ''}`))}.`);
+  // Those with something to tell one by one, the best first; the others together.
+  const did = up.filter((a) => a.scored || a.fell).sort((a, b) => b.scored - a.scored), idle = up.filter((a) => !a.scored && !a.fell);
+  const who = (a: AceBack & { group: string }): string => `${a.name} (${a.group})`;
+  const told = [
+    did.length ? list(did.map((a) => `${who(a)} ${a.scored ? `shot down ${a.scored}, now ${a.kills}` : `scored nothing, still ${a.kills}`}${a.fell ? ', shot down but safe' : ''}`)) : '',
+    idle.length ? `${list(idle.map(who))} scored nothing` : '',
+  ].filter(Boolean);
+  if (told.length) out.push(`Aces: ${told.join('; ')}.`);
   const dead = o.aces.filter((a) => a.fell && !a.back);
   if (dead.length) out.push(`Killed: ${list(dead.map((a) => `${a.name} (${a.group}), ${a.kills} victories`))}.`);
   const shot = o.vets.shot ? `, their gunners shot down ${o.vets.shot}` : '';
-  if (o.vets.flew) out.push(`Veteran crews: ${o.vets.flew} flew, ${o.vets.flew - o.vets.lost.length} came home${shot}${o.vets.lost.length ? `; lost ${list(o.vets.lost)}` : ''}.`);
+  // (A big raid loses dozens: a few by name, the most flown first as the battle hands them over, and the rest as a number.)
+  const lost = o.vets.lost, few = lost.length > VETS_NAMED + 1 ? [...lost.slice(0, VETS_NAMED), `${lost.length - VETS_NAMED} more`] : lost;
+  if (o.vets.flew) out.push(`Veteran crews: ${o.vets.flew} flew, ${o.vets.flew - lost.length} came home${shot}${lost.length ? `; lost ${list(few)}` : ''}.`);
   return out;
 }

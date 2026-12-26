@@ -28,6 +28,8 @@ namespace AirNextTime
 		bool Asked() const { return bAsked; }
 		/** The film's word, or HIGH, given before the formations met. */
 		bool EarlyHigh() const { return bEarlyHigh; }
+		/** By night he had bombers go round once more for the green flares. */
+		bool Waited() const { return bWaited; }
 		/** He gave the battle to the staff, or broke it off. */
 		bool Left() const { return bLeft; }
 		/** How many of these squadrons he sent away from the bombers and never called back; had low at the end; sent high
@@ -45,7 +47,7 @@ namespace AirNextTime
 		std::set<int> Gone, Climbed, Sent, Who[2];
 		std::map<int, int> Band;
 		int Dived[2] = { 0, 0 };
-		bool bAsked = false, bEarlyHigh = false, bLeft = false;
+		bool bAsked = false, bEarlyHigh = false, bLeft = false, bWaited = false;
 	};
 
 	/** The battle as its card has it. */
@@ -64,10 +66,12 @@ namespace AirNextTime
 		bool bNight = false, bMet = true;
 		/** The raid came through and there was little to hit (the card's own stamp, the rules' LITTLE). */
 		bool bLittle = false;
+		/** By night: how far from the aiming point the red flares lay, metres, where the rules call them poor (0: they were not). */
+		double RedWide = 0.0;
 	};
 
 	/** The day from the card, and from the tags the screen keeps of every squadron. */
-	Day DayOf(const AirDesk::Card& Card, const std::vector<AirDesk::Tag>& Tags, int Side, bool bOffer, bool bNight, bool bMet);
+	Day DayOf(const AirDesk::Card& Card, const std::vector<AirDesk::Tag>& Tags, int Side, bool bOffer, bool bNight, bool bMet, const AirFeed::NightNow& Night = AirFeed::NightNow());
 
 	/**
 	 * The line, or "" where the day went well or nothing he did or left undone is known to have cost him. Won in 100,
@@ -76,6 +80,9 @@ namespace AirNextTime
 	 * left alone 33, high with the fight on 16, sent at the enemy's fighters 41, high before it 50. Those lessons are of
 	 * fighters: none of them is for a raid by night, nor for one that met nobody (the air battle tester, 26 December 2026,
 	 * finds 2 and 3: 258 of 281 good raids booked as defeats met no fighter, and were told to bring an escort).
+	 * By night there is one choice that is his alone, and one lesson of it: red flares a kilometre and a half wide or more,
+	 * bombed on without waiting. In 214 such raids the bombs of those who waited for the green counted for twice as much (1.18
+	 * of an average night's against 0.60) and 80 were won instead of 66, for two thirds more bombers lost.
 	 */
 	std::string Tip(const Day& Of, const Ledger& Book);
 }
