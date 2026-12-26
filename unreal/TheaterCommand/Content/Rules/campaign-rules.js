@@ -85628,7 +85628,7 @@
     const C5 = RIVALS.characters[character];
     const source = plansKnown(g2, nat);
     const me = g2.human;
-    const name5 = (id) => g2.nations[id]?.name ?? id;
+    const name5 = (id) => g2.nations[id] ? theName(g2.nations[id]) : id;
     const efforts = !source ? [] : effortsOf(g2, nat).map((e) => ({
       name: e.name,
       target: e.target,
@@ -165911,7 +165911,7 @@
         const field7 = `airfield at ${placeName(r.place)}`, works3 = `fieldworks at ${placeName(r.place)}`;
         const rails = (r.mission === "bomb" || r.mission === "night") && (/^The (?:railway through|bombs fell on the rail yards of) /.test(r.result) || r.region >= 0 && g2.regions[r.region]?.fac === 0 && /^No bombers /.test(r.result));
         const cut3 = /^The railway through .+ is cut/.test(r.result);
-        const [pic, place4, hit, miss] = rails ? ["rail-yard", `${theAt(town2)} rail yard`, cut3 ? `${what} cut the railway there.` : `${what} bombed the rail yard. The line still runs.`, "The bombs fell wide. The line still runs."] : r.mission === "line" ? ["fieldworks", placeName(r.place, true), `${what} broke up the fieldworks there.`, "The raid on the fieldworks was beaten off."] : r.mission === "airfield" ? ["airfield", placeName(r.place, true), `${what} hit the airfield there.`, "The raid on the airfield was beaten off."] : r.mission === "harbour" ? ["harbour", named10 ? cap25(harbourOf(placeName(r.place))) : /\bHarbou?r$/.test(r.place) ? r.place : `${r.place} harbor`, `${what} struck the ships in harbor.`, "The raid on the harbor was beaten off."] : r.mission === "fleet" ? ["fleet", cap25(the5(r.ships?.[0]?.fleet ?? r.place)), `${what} struck the fleet at sea.`, "The strike on the fleet was beaten off."] : r.mission === "strike" ? ["fleet", cap25(r.place.replace(/^the /, "The ")), `${what} struck the shipping there.`, "The strike on the shipping was beaten off."] : r.mission === "ground" ? ["troops", named10 ? placeName(r.place, true) : r.place, `${what} struck the troops there.`, "The raid on the troops was beaten off."] : r.mission === "town" ? ["town", theAt(town2), `${what} broke down its defenses.`, "The raid on its defenses was beaten off."] : ["factories", named10 ? placeName(r.place, true) : r.place, `${what} hit its factories${r.mission === "night" ? " by night" : ""}.`, "The bombers were beaten off."];
+        const [pic, place4, hit, miss] = rails ? ["rail-yard", `${theAt(town2)} rail yard`, cut3 ? `${what} cut the railway there.` : `${what} bombed the rail yard. The line still runs.`, "The bombs fell wide. The line still runs."] : r.mission === "line" ? ["fieldworks", placeName(r.place, true), `${what} broke up the fieldworks there.`, "The raid on the fieldworks was beaten off."] : r.mission === "airfield" ? ["airfield", placeName(r.place, true), `${what} hit the airfield there.`, "The raid on the airfield was beaten off."] : r.mission === "harbour" ? ["harbour", named10 ? cap25(harbourOf(placeName(r.place))) : /\bHarbou?r$/.test(r.place) ? r.place : `${r.place} harbor`, `${what} struck the ships in harbor.`, "The raid on the harbor was beaten off."] : r.mission === "fleet" ? ["fleet", cap25(the5(r.ships?.[0]?.fleet ?? r.place)), `${what} struck the fleet at sea.`, "The strike on the fleet was beaten off."] : r.mission === "strike" ? ["fleet", cap25(r.place.replace(/^the /i, "")), `${what} struck the shipping there.`, "The strike on the shipping was beaten off."] : r.mission === "ground" ? ["troops", named10 ? placeName(r.place, true) : r.place, `${what} struck the troops there.`, "The raid on the troops was beaten off."] : r.mission === "town" ? ["town", theAt(town2), `${what} broke down its defenses.`, "The raid on its defenses was beaten off."] : ["factories", named10 ? placeName(r.place, true) : r.place, `${what} hit its factories${r.mission === "night" ? " by night" : ""}.`, "The bombers were beaten off."];
         row5.picture = pic;
         row5.place = place4;
         row5.line = r.won ? att ? hit : hit.replace(/^([\d,]+) (bombers|aircraft)/, "Their $2") : miss;
@@ -166611,6 +166611,10 @@
       const lostHere = { n: num13(ours2), label: att ? plane === "bomber" ? `bomber${ours2 === 1 ? "" : "s"} lost` : "aircraft lost" : ours2 === 1 ? "fighter lost" : "fighters lost" };
       row5.figures = att ? ours2 ? [lostHere] : theirs ? [shot] : [] : theirs ? [shot] : ours2 ? [lostHere] : [];
       row5.facts = [{ n: num13(sum6((f) => f.flown)), label: att ? "aircraft flew" : "aircraft came" }, { n: num13(ours2), label: "lost" }, { n: num13(theirs), label: "of theirs shot down" }];
+      if (bombed.some((x) => x.row.theirs !== row5.theirs)) {
+        row5.theirs = null;
+        delete row5.join;
+      }
       for (const x of bombed) if (x !== keep7) ranked2.splice(ranked2.indexOf(x), 1);
     }
     card.bands = banded.slice(0, 2).map((b) => b.band);
@@ -190639,7 +190643,7 @@ ${[...groups].map(([why, names8]) => `${why}: ${some6(names8)}.`).join("\n")}`, 
   }
   function lessonShown(s, l, open5 = false, of2 = LESSONS.length, names8) {
     const w = lessonWords(s, l, LESSON_GAME, "", open5, names8);
-    return { kind: "lesson", id: l.id, n: l.n, of: of2, head: w.head, text: w.text, deed: w.deed, does: l.does, due: l.due };
+    return { kind: "lesson", id: l.id, n: l.n, of: of2, head: w.head, text: placesSaid(s, w.text), deed: w.deed, does: l.does, due: l.due };
   }
   var lessonPlace = (s, reg) => placeThe(s.regions[reg].name);
   var fromCapital = (s, reg) => {
@@ -190812,16 +190816,17 @@ ${[...groups].map(([why, names8]) => `${why}: ${some6(names8)}.`).join("\n")}`, 
     const all = [...LESSONS, ...MORE2];
     const waiting3 = all.filter((l) => !isDone(lessonBook, l.id) && (lessonBook.later.includes(l.id) || l.id === cur || lessonStood(l.id)));
     const done = all.filter((l) => isDone(lessonBook, l.id)).length;
-    const state = `${done ? `${WORD_COUNT[done]} done.` : "None done yet."}${waiting3.length ? ` ${waiting3.length === 1 ? "One is" : `${WORD_COUNT[waiting3.length]} are`} waiting for you.` : ""}`;
+    const state = `${done ? `${WORD_COUNT[done]} done.` : "None done yet."}${waiting3.length ? ` ${waiting3.length === 1 ? "One is" : `${WORD_COUNT[waiting3.length]} are`} waiting for you.` : ""}${done + waiting3.length < all.length ? " Press a line to read it." : ""}`;
     let lit = false;
+    const said = (l) => s ? { text: placesSaid(s, lessonWords(s, l, LESSON_GAME).text) } : {};
     const row5 = (l) => {
-      if (isDone(lessonBook, l.id)) return { id: l.id, n: l.n, head: l.head, state: "done", lit: false };
+      if (isDone(lessonBook, l.id)) return { id: l.id, n: l.n, head: l.head, state: "done", lit: false, ...said(l) };
       if (waiting3.includes(l)) {
         const glow = !lit;
         lit = true;
         return { id: l.id, n: l.n, head: l.head, state: "now", lit: glow };
       }
-      return { id: l.id, n: l.n, head: l.head, state: "later", lit: false };
+      return { id: l.id, n: l.n, head: l.head, state: "later", lit: false, ...said(l) };
     };
     const groups = [
       ...LESSON_GROUPS.map((gr, k) => ({ label: first2 ? gr.label : gr.plain, rows: LESSONS.slice(gr.from, LESSON_GROUPS[k + 1]?.from ?? LESSONS.length).map(row5) })),

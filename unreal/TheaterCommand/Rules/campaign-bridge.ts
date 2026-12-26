@@ -17168,7 +17168,8 @@ try {
  */
 function lessonShown(s: Game, l: Lesson, open = false, of = LESSONS.length, names?: Record<string, string>) {
   const w = lessonWords(s, l, LESSON_GAME, '', open, names);
-  return { kind: 'lesson', id: l.id, n: l.n, of, head: w.head, text: w.text, deed: w.deed, does: l.does, due: l.due };
+  // (Its places as English says them, "the army in Bohemia", as on every page: towns.ts placesSaid.)
+  return { kind: 'lesson', id: l.id, n: l.n, of, head: w.head, text: placesSaid(s, w.text), deed: w.deed, does: l.does, due: l.due };
 }
 
 /** The name of a province in running text. */
@@ -17355,12 +17356,14 @@ function lessonGuide(moment: LessonMoment = {}) {
   const all = [...LESSONS, ...MORE];
   const waiting = all.filter((l) => !isDone(lessonBook, l.id) && (lessonBook.later.includes(l.id) || l.id === cur || lessonStood(l.id)));
   const done = all.filter((l) => isDone(lessonBook, l.id)).length;
-  const state = `${done ? `${WORD_COUNT[done]} done.` : 'None done yet.'}${waiting.length ? ` ${waiting.length === 1 ? 'One is' : `${WORD_COUNT[waiting.length]} are`} waiting for you.` : ''}`;
+  const state = `${done ? `${WORD_COUNT[done]} done.` : 'None done yet.'}${waiting.length ? ` ${waiting.length === 1 ? 'One is' : `${WORD_COUNT[waiting.length]} are`} waiting for you.` : ''}${done + waiting.length < all.length ? ' Press a line to read it.' : ''}`;
   let lit = false;
+  // (A line can be read in the Guide at any time: he may look up how to attack before a note has told him.)
+  const said = (l: Lesson): { text?: string } => (s ? { text: placesSaid(s, lessonWords(s, l, LESSON_GAME).text) } : {});
   const row = (l: Lesson) => {
-    if (isDone(lessonBook, l.id)) return { id: l.id, n: l.n, head: l.head, state: 'done', lit: false };
+    if (isDone(lessonBook, l.id)) return { id: l.id, n: l.n, head: l.head, state: 'done', lit: false, ...said(l) };
     if (waiting.includes(l)) { const glow = !lit; lit = true; return { id: l.id, n: l.n, head: l.head, state: 'now', lit: glow }; }
-    return { id: l.id, n: l.n, head: l.head, state: 'later', lit: false };
+    return { id: l.id, n: l.n, head: l.head, state: 'later', lit: false, ...said(l) };
   };
   const groups = [
     ...LESSON_GROUPS.map((gr, k) => ({ label: first ? gr.label : gr.plain, rows: LESSONS.slice(gr.from, LESSON_GROUPS[k + 1]?.from ?? LESSONS.length).map(row) })),
