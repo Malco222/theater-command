@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of df71d1e61 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of baffa0ac7 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -1137,6 +1137,8 @@
      * bill charges for the result it hands back (the design director, b356; tests/battle-land.test.ts).
      */
     spent: { att: 0.13, def: 0.18 },
+    /** Luck like real battles: an army whose day ends with less than this worn away is called off early, and the words say so. */
+    early: 0.06,
     /**
      * But not while more than this share of its power stands fresh or has not fought: one worn block never takes a fresh
      * army with it (ruling 226(2), b476(1)).
@@ -141566,14 +141568,18 @@
   var motionOf = (u) => u.team === "snp" ? "foot" : MOTION[u.kind];
   function breakLine(why, who2, past = false) {
     if (why.by === "running") return past ? `${who2} broke: half of it was running or gone, and the rest would not stand alone.` : `${who2} breaks: half of it is running or gone, and the rest will not stand alone.`;
-    return past ? `${who2} could take no more: it had lost ${bore(why, true)}.` : `${who2} can take no more: it has lost ${bore(why, false)}.`;
+    if (why.early) return past ? `${who2} gave up: ${bore(why, true)}.` : `${who2} gives up: ${bore(why, false)}.`;
+    return past ? `${who2} could take no more: ${bore(why, true)}.` : `${who2} can take no more: ${bore(why, false)}.`;
   }
   function bore(why, past) {
     const still = why.stillSteady === "all" ? `, though none of its units ${past ? "had" : "have"} run` : why.stillSteady === "most" ? `, though most of its units still ${past ? "stood" : "stand"} firm` : "";
-    return past ? `more men than it could stand${why.drawn ? " that day" : ""}${still}` : `more men than it can stand${why.drawn ? " today" : ""}${still}`;
+    if (why.early) return past ? `its generals saw no way to win that day${still}` : `its generals see no way to win today${still}`;
+    return past ? `it had lost more men than it could stand${why.drawn ? " that day" : ""}${still}` : `it has lost more men than it can stand${why.drawn ? " today" : ""}${still}`;
   }
-  function warnLine(why) {
-    return why.nearer === "running" ? "Your army is near breaking: nearly half of it is running or gone. FALL BACK saves the worst hit, ALL FALL BACK saves everyone." : `Your army is near breaking: it has lost almost as many men as it can stand${why.drawn ? " today" : ""}. Win it soon, or give ALL FALL BACK.`;
+  function warnLine(why, theirs = 0, falling = false) {
+    const how = why.nearer === "running" ? "nearly half of it is running or gone" : why.early ? "its generals see little chance today" : `it has lost almost as many men as it can stand${why.drawn ? " today" : ""}`;
+    if (falling) return `Your army is near breaking on its way back: ${how}.`;
+    return `Your army is near breaking: ${how}. ${theirs >= 0.75 ? "So is theirs: the first to break loses." : "Win it soon: few armies this worn still get away."}`;
   }
   var LandBattle = class {
     constructor(ticket) {
@@ -143420,6 +143426,10 @@
       if (this.aftermath) {
         const done = this.afterCommand(c, by2);
         if (done !== null) return done;
+      }
+      if (c.do === "land:end" && this.falling[by2] !== null && !this.staffing && this.ticket[by2].human) {
+        this.fightOut();
+        return true;
       }
       if (this.falling[by2] !== null && c.do !== "auto" && c.do !== "dice" && c.do !== "withdrawAll") return false;
       const mine6 = (ids2) => ids2.map((i) => this.unit(i)).filter((u) => !!u && u.side === by2 && fighting2(u) && u.kind !== "fort" && !(this.staffing && u.waits && !u.waits.free));
@@ -146511,6 +146521,7 @@
       if (!this.masked(s, as)) return c;
       const rest = { ...c };
       delete rest.ledger;
+      delete rest.early;
       const lv = this.shownLevel(s), w = this.wornShare(s) / lv, r = this.brokenShare(s) / LAND.breaks;
       return { ...rest, bar: Math.round(this.shownBar(s, as) * 1e3) / 1e3, spent: lv, by: "none", nearer: r >= w && r > 0 ? "running" : "worn", holding: false, held: false, heldFor: 0 };
     }
@@ -146534,14 +146545,16 @@
       const mine6 = this.units.filter((u) => u.side === s), nearer2 = r >= w && r > 0 ? "running" : "worn";
       const on2 = mine6.filter((u) => u.state !== "withdrawn"), p0 = on2.reduce((a, u) => a + weightOf2(u), 0);
       const steady4 = p0 > 0 ? on2.filter((u) => u.state === "steady").reduce((a, u) => a + weightOf2(u), 0) / p0 : 0;
+      const drawn = !!this.ticket.reckoning.spread?.real, early2 = drawn && nearer2 === "worn" && b.worn < LAND.early;
       return {
         side: s,
         bar: r35(b.bar),
         by: Math.max(w, r) < 1 ? "none" : nearer2,
         nearer: nearer2,
+        ...early2 ? { early: true } : {},
         worn: r35(b.worn),
         spent: this.spentOf(s),
-        ...this.ticket.reckoning.spread?.real ? { drawn: true } : {},
+        ...drawn ? { drawn: true } : {},
         ...this.led ? { ledger: r35(this.ledgerShare(s)) } : {},
         running: r35(b.running),
         breaks: LAND.breaks,
@@ -146818,16 +146831,17 @@
       this.finish(A3.winner, A3.how, void 0, A3.why);
     }
     /**
-     * The player whose army broke ends the battle while it is pursued: the rest of the pursuit is fought out here, at
-     * once, by the same rules, and the result is the one he would have come to by staying and giving no more orders. The
-     * field is left as he last saw it, at the second he left it (the men with it: the drill does not walk), and of what
-     * was said in the time he did not see only the last word is kept.
+     * The player whose army broke ends the battle while it is pursued, or the one whose whole army falls back leaves it to
+     * find its way out: the rest is fought out here, at once, by the same rules, and the result is the one he would have
+     * come to by staying and giving no more orders. The field is left as he last saw it, at the second he left it (the men
+     * with it: the drill does not walk), and of what was said in the time he did not see only the last word is kept.
      */
     fightOut() {
       const drill = this.drill, t = this.t, said = this.log.length, heard = this.events.length;
       const was = this.units.map((u) => ({ ...u })), marks = [this.wrecks, this.craters, this.cuts].map((l) => [l, l.length]);
       this.drill = null;
-      while (!this.over) this.step();
+      while (!this.over) if (this.aftermath?.phase === "ask") this.endAfter("off");
+      else this.step();
       this.drill = drill;
       this.t = t;
       this.units.forEach((u, i) => {
@@ -146867,7 +146881,7 @@
         if (!this.warned[s] && (this.ticket.att.human || this.ticket.def.human) && (!own4 && this.ticket.reckoning.spread ? this.shownBar(s, other3(s)) : near4) >= 0.75) {
           this.warned[s] = true;
           const why = own4 ? this.breakCause(s) : void 0;
-          this.say({ what: "nearBreak", side: s, text: why ? warnLine(why) : `${this.army(s)} is near breaking.`, ...why ? { brokeBy: why } : {} });
+          this.say({ what: "nearBreak", side: s, text: why ? warnLine(why, this.shownBar(other3(s), s), fall2) : `${this.army(s)} is near breaking.`, ...why ? { brokeBy: why } : {} });
         }
         if (this.cracks && !fall2) {
           this.fray(s, left2, near4);
@@ -147145,7 +147159,7 @@
       const span3 = halves === 0 ? "within half a minute" : `after ${m === 0 ? "half a minute" : m === 1 ? half ? "a minute and a half" : "a minute" : `${n}${half ? " and a half" : ""} minutes`}`;
       const ended = `${side6[0].toUpperCase()}${side6.slice(1)} ${s === "att" ? "was called off" : "gave up the ground"} ${span3} of fighting`;
       if (!why || why.by === "none") return `${ended}.`;
-      return `${ended}: it had lost ${bore(why, true)}.`;
+      return `${ended}: ${bore(why, true)}.`;
     }
     brokeAfter(s, why) {
       const at12 = this.brokeAt(), sec = at12 - (this.contactAt ?? at12), who2 = this.mine === s ? this.whose(s) : this.army(s);
@@ -175772,6 +175786,8 @@
         door: doorWords3D(FAR_PATHS[nat] ?? ""),
         standing: foes.length ? theWords(`At war with ${listNames2(foes.map((f) => h.nations[f].name))}`) : "At peace",
         corps: h.corps.filter((c) => c.nat === nat).length,
+        // (26 December 2026) The same army as the war's first lines count it (armyCount): "75 divisions in 20 armies".
+        ...armyCount2(h, nat),
         regions: h.regions.filter((r) => r.ctrl === nat).length
       };
     }).filter((n) => n.corps > 0 || n.regions > 0).sort((a, b) => a.major === b.major ? a.major ? order3.indexOf(a.nat) - order3.indexOf(b.nat) : a.small === b.small ? a.name.localeCompare(b.name) : a.small ? -1 : 1 : a.major ? -1 : 1);
@@ -183270,6 +183286,10 @@ ${standing12}`,
   }
   var moneyWords = (pp) => shown4(pp).toLocaleString("en-US");
   var monthsWords = (n) => `${n} month${n === 1 ? "" : "s"}`;
+  function armyCount2(g2, nat) {
+    const own4 = g2.corps.filter((c) => !c.dead && c.nat === nat);
+    return { divs: Math.round(own4.reduce((n, c) => n + c.divs, 0)), armies: new Set(own4.map((c) => c.reg)).size };
+  }
   function briefing() {
     const s = game();
     const me = s.human && s.nations[s.human]?.alive ? s.nations[s.human] : null;
@@ -183279,9 +183299,7 @@ ${standing12}`,
     const cap27 = me.capital >= 0 ? me.capital : s.regions.find((r) => r.ctrl === me.id)?.id ?? -1;
     const num16 = (n) => Math.round(n).toLocaleString("en-US");
     const count8 = (n, one2, many3) => `${num16(n)} ${Math.round(n) === 1 ? one2 : many3}`;
-    const mine6 = s.corps.filter((c) => !c.dead && c.nat === me.id);
-    const places7 = new Set(mine6.map((c) => c.reg)).size;
-    const divs4 = mine6.reduce((n, c) => n + c.divs, 0);
+    const { divs: divs4, armies: places7 } = armyCount2(s, me.id);
     const ships = s.fleets.filter((f) => f.nat === me.id).reduce((n, f) => n + f.ships.bb + f.ships.cv + f.ships.ca + f.ships.dd + f.ships.ss, 0);
     const planes3 = s.airFleets.filter((f) => f.nat === me.id).reduce((n, f) => n + f.ftr + f.bmr, 0);
     const forces2 = [count8(divs4, "division", "divisions") + ` in ${count8(places7, "army", "armies")}`, ships ? count8(ships, "warship", "warships") : "", planes3 >= 1 ? `${num16(planes3)} aircraft` : ""].filter(Boolean);
