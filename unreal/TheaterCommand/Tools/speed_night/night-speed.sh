@@ -875,6 +875,19 @@
 #                            the kit took 5 to 11.7 ms and the game thread 10 to 21, and the picture fell to 41 to 54 a second; before and
 #                            after, 1 to 3 ms and 59 to 60. Those minutes are read on their own (the reports beside which today's way took
 #                            4 ms or more). WORTH ASKING BRIAN if all takes 2 ms or more off the game line there
+#   speed-quickplanes   8 min  BY NAME ONLY (26 Dec, asked for by the thread on the whole game's speed)  THE BLACK BEFORE AN AIR BATTLE OPENS: the raid
+#                            on Bremen four times, each a launch of its own (an aircraft's shapes are kept for the whole run): as it comes, with
+#                            tc.Speed.QuickPlanes (her meshes straight into the drawing buffers, a painted type's near shape made once), with
+#                            tc.Speed.AirFileOnce and tc.Speed.ModelFlat beside it, and as it comes again. Three end 18 s after the opening; the
+#                            second flies on until three engines' soot is made. In eleven raids of 24 Dec the picture stood black for 5.1 to
+#                            7.9 s (13.5 on a warm Mac), 2.8 to 3.6 s of it the aircraft made one after another; the wait itself swings by a
+#                            second from launch to launch, the aircraft's line by a tenth, so THE AIRCRAFT'S LINE JUDGES IT. About 0.6 to 0.9 s
+#                            less is expected of the first switch, 1.0 to 1.4 s more of the second.
+#                            THE SOOT behind a burning B-17's engine is a mesh made in sight: 79 of them in those eleven raids, 27 ms in the
+#                            middle and 81 at the most, 36 of them in a long frame of 62 ms in the middle. The graphics thread's e8bf3ad5b
+#                            makes it on other cores since; raidopening.py tells its ms and its long frames, a few ms and none where that holds
+#                            TO LOOK AT: at 1 a part takes its paint by number, at 0 by its slot's name; a wrong one would show at the B-17's
+#                            turrets, doors and glass (the second launch's rides are all on B-17s) and on painted planes farther than 300 m
 #   speed-seaturns      8 min BY NAME ONLY (26 Dec)  WHAT FOUR SWITCHES TAKE OFF THE GAME THREAD IN A SEA BATTLE'S FIGHT, unbilled (asked for by the
 #                            graphics thread: in the Mac's sea logs of 24 Dec the game thread held the picture back, 15 to 18 ms, in 53 windows
 #                            of 7 of 12 launches): the two battle lines from ten seconds before the first salvo to the end (about six and a
@@ -1125,6 +1138,33 @@ plainsea() { local n="$1" hold="$2" c b s r="" G; shift 2
   if [ -e "$b" ] && [ -e "$s" ] && [ -e "$(dirname "$s")/airsky.py" ] && [ -e "$O/gpu/$n.csv" ]; then python3 -I "$b" "$O/gpu/$n.csv" "$O/gpu/$n.log" GPU/ -v > "$O/gpu/$n.turns.txt" 2>&1; r="$(python3 -I "$s" "$O/gpu/$n.log" "$O/gpu/$n.turns.txt" | cut -c1-300 | head -30)"; echo "$r"
   else echo "    $n: no gputurns.py, plainsea.py or airsky.py beside this script or in the night's tools, or no CSV: read $O/gpu/$n.csv and the log with them"; fi
   case "$r" in *"NO READING"*) c=1;; esac # (a flight that priced nothing is not marked as flown)
+  return $c; }
+# (26 Dec, asked for by the thread on the whole game's speed) the black before an air battle opens, with and without the three switches that go at it, in launches of
+# their own: an aircraft's shapes are kept for the whole run, so turns inside one launch would time the first way only. openstop ends a launch by its .stop file, the
+# way run.sh stops a flight as planned: 18 s after the opening held (the flyover's three stills are taken by then), or, with a number of soot streaks wanted, once
+# that many are made (or OPENCAP s after the opening, 330 as it comes)
+openstop() { local n="$1" soot="${2:-0}" L="$D/logs/$1.log" t so; while kill -0 $$ 2>/dev/null; do t=""
+    while [ -e "$L" ]; do kill -0 $$ 2>/dev/null || return   # (a launch put aside as void and flown again is watched again: its log is gone first)
+      if [ ! -e "$W/$n.stop" ] && grep -a -q "Air battle: the opening held" "$L"; then [ -n "$t" ] || t=$(date +%s); so=$(( $(date +%s) - t ))
+        if [ "$soot" = 0 ]; then [ $so -ge "${OPENAFTER:-18}" ] && touch "$W/$n.stop"
+        elif [ $so -ge "${OPENCAP:-330}" ] || [ "$(grep -a -c "Air battle: the soot behind the new B-17" "$L")" -ge "$soot" ]; then sleep "${OPENREST:-6}"; touch "$W/$n.stop"; fi; fi
+      sleep "${OPENPOLL:-2}"; done
+    sleep "${OPENPOLL:-2}"; done; }
+quickplanes() { local n="$1" b way set i=0 c=0 r wp told=() ways="none quick" air=Battle/AirBattle.cpp old=tc.Speed.QuickPlanes=0 all=tc.Speed.QuickPlanes=1; mkdir -p "$O/quickplanes"
+  b="$(dirname "$0")/raidopening.py"; [ -e "$b" ] || b="$D/tool/raidopening.py"; [ -e "$b" ] || { echo "    $n: no raidopening.py beside this script or in the night's tools"; return 1; }
+  has '"tc.Speed.AirFileOnce"' $air && { old="$old,tc.Speed.AirFileOnce=0"; all="$all,tc.Speed.AirFileOnce=1"; }
+  has '"tc.Speed.ModelFlat"' Campaign/CampaignMiniatures.cpp && { old="$old,tc.Speed.ModelFlat=0"; all="$all,tc.Speed.ModelFlat=1"; }
+  [ "$all" = tc.Speed.QuickPlanes=1 ] || ways="$ways all"
+  for way in $ways none; do i=$((i + 1)); [ $i -gt 1 ] && [ "$(date +%s)" -ge "$END" ] && { echo "    $n-$i: not begun, too late"; c=1; break; }
+    case $way in quick) set="tc.Speed.QuickPlanes=1${old#tc.Speed.QuickPlanes=0}"; told+=("$O/quickplanes/$n-$i.log=quick planes");; all) set="$all"; told+=("$O/quickplanes/$n-$i.log=all that go at the wait");;
+      *) set="$old"; told+=("$O/quickplanes/$n-$i.log=as it comes");; esac
+    openstop "$n-$i" $([ $way = quick ] && echo 3 || echo 0) & wp=$!
+    fly "$D/tool/timed.sh" "$n-$i" 480 take -TheaterAirBattle=bremen-b17 "-TheaterAirBattleShots={OUT}" -TheaterAirRideType=B17 -TheaterFightEveryLook "-TheaterSet=$set"; r=$?
+    kill "$wp" 2>/dev/null; wait "$wp" 2>/dev/null; [ -e "$D/logs/$n-$i.log" ] || return 1; cp "$D/logs/$n-$i.log" "$O/quickplanes/"; "$D/tool/jpg.sh" "$n-$i" 2>/dev/null
+    [ $r = 0 ] || c=$r
+    grep -a "names no console variable" "$D/logs/$n-$i.log" | clean | cut -c1-200 | head -3; echo "    $n-$i: $set, $(ls "$D/shots/$n-$i" 2>/dev/null | grep -c .) stills, heat at the end $("$TC/heat/heat" 2>/dev/null)"; done
+  r="$(python3 -I "$b" "${told[@]}" | cut -c1-330)"; echo "$r"; case "$r" in *"NO READING"*) echo "    $n: not marked, to be flown again once the cause is known"; c=1;; esac
+  echo "    $n: TO LOOK AT, quick planes ($n-2) beside as it comes ($n-1): the flyover's stills of the same names, and in $n-2 the rides on a B-17: her turrets, doors and glass, the soot behind an engine, and the fighters and bombers farther than 300 m: every part in its own paint"
   return $c; }
 # (25 Dec, asked for by the graphics thread) the raid on Bremen with both cloud cuts on from the launch, unbilled: the battle's first laying must be the
 # lean one, the trim's own count is read from its lines every 30 s, and the photographer's first still shows whether the clouds were there; its name first
@@ -2330,6 +2370,7 @@ piece() { local n="$1"; case "$n" in
     elif ! has "TheaterLookTimeFrom=" Look/WholeLook.cpp; then out "$n" "this game's timing turns begin only on a land battle's field (no -TheaterLookTimeFrom= in Look/WholeLook.cpp)"
     elif [ ! -e "$P/Content/Data/SeaBattles/two-lines.json" ]; then out "$n" "this game has no Content/Data/SeaBattles/two-lines.json"
     else once "$NOW$n" seaturns "$n"; fi;;
+  speed-quickplanes) if has '"tc.Speed.QuickPlanes"' Battle/AirHull.cpp; then once "$NOW$n" quickplanes "$n"; else out "$n" "this game has no tc.Speed.QuickPlanes yet (the thread Continue making the whole game faster, 783a09b4e)"; fi;;
   speed-brisk-bremen|speed-brisk-vin) if ! has "tc.Speed.BriskPuffs" Campaign/TheaterSpeed.cpp; then out "$n" "this game has no tc.Speed.BriskPuffs yet"
     elif [ "$n" = speed-brisk-vin ]; then once "$NOW$n" jobturns "$n" 660 brisk:tc.Speed.BriskPuffs=1 "-TheaterSteps=$S/vinnitsa.steps.txt"
     elif ! has "TheaterLookTimeFrom=" Look/WholeLook.cpp; then out "$n" "this game's timing turns begin only on a land battle's field (no -TheaterLookTimeFrom= in Look/WholeLook.cpp)"
