@@ -39,7 +39,8 @@ namespace AirHullSea
 		double Long = 100.0, Beam = 12.0;
 		double Speed = 0.0, Came = 0.0; // metres a second, and how far she has come by now (AirWakes)
 		double Flank = 16.0;            // the speed at which she makes all her wake (AirWakes)
-		bool bAfloat = true;            // (false: she is going down, and the water at her side is the stage's own)
+		bool bAfloat = true;            // (false: she is going down, and the water at her side goes from her: Riders::Ride)
+		std::string How;                // how she goes down (ShipEnd's word; none afloat)
 	};
 
 	/** How the waves have her lie now, as AAirStage lays a ship (ShipRock::Lean: list plus lowers her port side, trim plus her
@@ -57,6 +58,7 @@ namespace AirHullSea
 		Out.Long = Her.Long;
 		Out.Beam = Her.Beam;
 		Out.Doing = Her.bAfloat ? SeaShow::Fate::Line : SeaShow::Fate::Sinking;
+		Out.How = Her.How;
 		Out.bShown = true;
 		Of.Came(Her.Key, std::sin(Her.Face) * Her.Came, std::cos(Her.Face) * Her.Came);
 		Of.Ride(Now, 0.0, Out);

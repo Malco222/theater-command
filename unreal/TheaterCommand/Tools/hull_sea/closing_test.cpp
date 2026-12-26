@@ -396,6 +396,13 @@ namespace
 		SeaFoam::Lay(Flat, By, Level);
 		Check("  water stands up at her edge near the eye, torn at its top, and none from afar", Tops > 20 && Distant.Points.size() == Level.Points.size(), Said("%d points of its tops over 0.5 m", Tops));
 		By.EyeY += 1200.0;
+		const double EyeZ = By.EyeZ;
+		By.EyeZ = 400.0;
+		SeaFoam::Sheet Above;
+		SeaFoam::Lay(Scene, By, Above);
+		SeaFoam::Lay(Flat, By, Level);
+		Check("  none for an eye that looks down on her foam: there an upright sheet would show as one", Above.Points.size() == Level.Points.size(), Said("%zu points, %zu without", Above.Points.size(), Level.Points.size()));
+		By.EyeZ = EyeZ;
 
 		SeaFoam::Pieces Pieces;
 		Pieces.Lay(Scene, By, [](int Count, const std::function<void(int)>& Do) { for (int K = Count; K-- > 0;) Do(K); });
