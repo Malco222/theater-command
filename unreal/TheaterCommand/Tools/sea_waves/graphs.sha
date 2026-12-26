@@ -3,7 +3,7 @@
 # materials after M_UnderSea, but leaves every hash here as it is; a change here lands only with the change it pins.
 # (The graphs as fake_unreal.py stands in for the engine, its pictures included: a change to that model re-pins
 # here, in the same commit.)
-# (pinned from build_content.py e24452b6cc6cdc9c...)
+# (pinned from build_content.py ff9095e71672e7db...)
 8b433f8eb9518cb97b0d787edfe1563d3edc5c12c9c9826d352bd06ef8f4a8a0  M_MapSurface
 8ed9058add55531fa691e636ee80e1176d864f2cae63f29b46490278c2389fd2  M_Solid
 ccdae1791cd80d869beaa28f8e06a6f2b2de80b007de3a4093738a6935b1b7f6  M_Highlight
@@ -17,5 +17,5 @@ c10d183a31d56e7b33b46de8c33601ea4a14f9021fdf46f0b2f17f959c49d43f  M_FlakLit
 05b0de3f3be18c353fb3e9fd820e063e10973dd068e825e4aee31078de5d4b55  M_Glow
 5a8d610bdd5d78e8ba005f7c16348f353235715718eb5a76cc854752d385ae1d  M_Cloud
 4f58c2b839c6ac53de6a24bf5dd27cbe8b8cae569e72e2a5551b0159881a2ad0  M_DeckShade
-24c314bc69b407397b7c7a556dcc0d482993b5db9cdaa3542fedc1a8ea14b9e3  M_StageSea
+25890a292a09765e092cf0231a4ac5a8bf1f2756c170e40f15dce3e769480482  M_StageSea
 877a3ff44cc2ca6a98511cade137bb06c36fbc6388a9cd394eb916fce28691c4  M_UnderSea
