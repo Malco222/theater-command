@@ -6603,7 +6603,8 @@ namespace TheaterFx
 			const double Left = std::pow(1.0 - Spent, 0.8), Gust = 0.86 + 0.14 * std::sin(1.7 * T + 0.9 * std::sin(0.61 * T + H.Id)), Strong = Left * Gust;
 			const double Born = H.Across * (0.42 + 0.58 * Strong) * H.D.U(0.82, 1.18), About = H.D.U(-Pi, Pi), Off = 0.16 * H.Across * std::sqrt(H.D.U());
 			double Apart = Far * std::clamp(0.42 * H.Across / Leaves, H.Every.A, std::max(H.Every.A, H.Every.B));
-			const double Wide = Born * StringOf(Apart, Apart / Far, Leaves, Born, Away);
+			// (it climbs away from the hole as well: off a ship that has lost her way that is most of what parts one puff from the next)
+			const double Wide = Born * StringOf(Apart, Apart / Far, std::hypot(Leaves, H.Rise * (0.55 + 0.45 * Strong)), Born, Away);
 			const double K = Now > Since ? Clamp01((T - Since) / (Now - Since)) : 1.0;
 			const Vec Out_(std::cos(About), std::sin(About), 0.0);
 			Bit B;
@@ -6791,13 +6792,16 @@ namespace TheaterFx
 			const bool bUnder = !bUp && M.Is.Over > 0.0 && M.Is.Out > 1.0;
 			double Rolls = (0.5 * Billow * std::max(LeastM, std::sqrt(Wide * High)) + 0.4 * Spread * Rise) * (0.75 + 0.25 * Strong) * M.D.U(0.85, 1.2);
 			double Apart = Far * Every * (1.35 - 0.35 * Strong) / (std::clamp(0.5 * Wide / Rolls, 1.0, 3.0) * Often);
+			// (what parts one puff from the next: the air that takes them off her and their own climb, which is most of it once
+			// she has lost her way)
+			const double Parts = std::hypot(Leaves, Rise), Oftenest = Apart / Far;
 			if (bUnder)
 			{
 				Rolls = std::min(Rolls, std::max(0.75 * M.Is.Over, 0.5 * Size));
 			}
 			else
 			{
-				Rolls *= StringOf(Apart, Apart / Far, Leaves, 2.0 * Rolls, Away);
+				Rolls *= StringOf(Apart, Oftenest, Parts, 2.0 * Rolls, Away);
 			}
 			// (when it is up past her side, and out from under what stands out over it: it goes there no faster than it is
 			// pushed, close under that edge, and climbs from there)
@@ -6891,13 +6895,21 @@ namespace TheaterFx
 			// they come away from her as evenly. A ship that lay sinking in a fresh wind had the same row over each of her guns
 			// until 26 December, for the wind alone can take them off as fast)
 			double Even = 1.0;
-			const double Short = std::min(Apart * Leaves * (1.0 + 0.7 * Near) / std::max(B.RMid, 0.1), DrawnMost);
+			// (what climbs more than it is carried is drawn out less, or it reads as a brush's strokes: beside the eye those come
+			// closer after one another instead, and they are few, for they stay about her)
+			const double Climbing = Clamp01((Rise / std::max(Parts, 0.1) - 0.4) / 0.4), Longest = DrawnMost + (std::min(DrawnMost, 1.35) - DrawnMost) * Climbing;
+			const double Close = (1.0 + 0.7 * Near) * Parts / std::max(B.RMid, 0.1);
+			Apart = std::max(std::min(Apart, Oftenest), std::min(Apart, Apart + (Longest / std::max(Close, 0.01) - Apart) * Climbing * Near));
+			const double Short = std::min(Apart * Close, Longest);
 			if (Short > 1.0)
 			{
+				// (along the way they go from her, which climbs: off a ship that has lost her way they rise as fast as the wind takes
+				// them, and drawn out level each hung over the last like a plate)
 				Even = 1.0 / (Short * Short);
 				B.FilmDrawn = Short;
 				B.StretchBy = B.GrowBy * (1.0 - 0.55 * Near); // (beside the eye the young ones show, each clear of the next)
 				B.FilmAstern = Goes;
+				B.bFilmTrail = true;
 				B.Turn *= 0.12;
 			}
 			if (Goes.Length() > 0.5)
@@ -6910,7 +6922,7 @@ namespace TheaterFx
 			const double Gap = Apart * (1.0 + (M.D.U(0.75, 1.25) - 1.0) * Even);
 			// (and straight off the gun, where even so each stood clear of the next like a ball: short-lived ones between the two,
 			// gone when their neighbours have grown together)
-			const int Between = Near > 0.0 && Held < 2500.0 ? std::clamp(static_cast<int>(Gap * Leaves / (2.0 * B.R0)), 0, 2) : 0;
+			const int Between = Near > 0.0 && Held < 2500.0 ? std::clamp(static_cast<int>(Gap * Parts / (2.0 * B.R0)), 0, 2) : 0;
 			for (int K = 1; K <= Between; ++K)
 			{
 				Bit Fill = B;
@@ -20075,7 +20087,23 @@ namespace TheaterFx
 		double Turn = B.Turn, Longer = 1.0;
 		if (B.FilmDrawn > 1.0 && B.StretchBy > 0.0)
 		{
-			const Vec Down = Vec(Wind.X - B.FilmAstern.X, Wind.Y - B.FilmAstern.Y, 0.0).Unit(Eye.Right); // (FilmAstern: off a ship under way, along her smoke)
+			Vec Down = Vec(Wind.X - B.FilmAstern.X, Wind.Y - B.FilmAstern.Y, 0.0); // (FilmAstern: off a ship under way, along her smoke)
+			if (B.bFilmTrail)
+			{
+				const double Then = std::max(0.0, Age - 0.1);
+				Down = (WhereOwn(B, Age + 0.1) - WhereOwn(B, Then)) * (1.0 / (Age + 0.1 - Then)) + (B.bCarried ? CarriedOn(B, Age) : Vec()) - B.FilmAstern;
+				Down = Down.Unit(Eye.Right);
+				// (which end is up changes sides where it climbs straight up the picture: there it is round and unturned, or an eye
+				// that goes past that place saw every puff turn over at once)
+				const double Across = Down.Dot(Eye.Right), Upward = Down.Dot(Eye.Up), Seen = std::hypot(Across, Upward);
+				const double Aslant = Clamp01(std::fabs(Across) / (0.3 * std::max(Seen, 1e-6))), Kept = Aslant * Aslant * (3.0 - 2.0 * Aslant);
+				const double Slope = std::atan2(Upward, std::fabs(Across)) * Kept;
+				Down = Eye.Right * std::copysign(Seen * Kept * std::cos(Slope), Across) + Eye.Up * (Seen * Kept * std::sin(Slope));
+			}
+			else
+			{
+				Down = Down.Unit(Eye.Right);
+			}
 			const double DownRight = Down.Dot(Eye.Right), DownUp = Down.Dot(Eye.Up);
 			const double By = Clamp01(Age / B.StretchBy);
 			Longer = 1.0 + (B.FilmDrawn - 1.0) * std::hypot(DownRight, DownUp) * By * (2.0 - By);
