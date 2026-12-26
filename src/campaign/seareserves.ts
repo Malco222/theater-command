@@ -37,6 +37,13 @@ export const SEA_WANT = 0.7;
  * three landed; with this eight went and eight landed, for the same ground in all.) Coast guns hold nobody off for months.
  */
 export const SEA_LOST = 2;
+/**
+ * The months a foothold of his must have stood against the army beside it to be sent more all the same, by ships that are there
+ * within a month, where SEA_LOST gives it up. (The second night of whole campaigns, 26 December 2026: Japan in Anything goes held
+ * Foochow with four corps from December 1939 to December 1941, 20 Chinese divisions beside them, while 21 corps stood idle at home,
+ * the crossing safe and room on the quay. MOVE THE ARMY said that no front short of troops could be reached safely by sea.)
+ */
+export const SEA_STOOD = 3;
 /** The most corps one press brings over the sea to one place. */
 export const SEA_MOST = 3;
 /** The fewest it brings to a front where none of his own troops stand, and the most such fronts it offers. */
@@ -177,6 +184,8 @@ function shareSea(g: Game, me: string, plan: ReservePlan, all: Corps[], ships: n
   };
   /** Whether the place would fall before a corps that takes longer than a month could stand in it (SEA_LOST). */
   const lost = (x: (typeof places)[number]): boolean => x.f.weight > SEA_LOST * (weigh(x.f.held.filter((c) => c.kind !== 'fort')) + weigh(x.f.coming));
+  /** Whether it is a foothold that has stood against them for SEA_STOOD months: what comes within the month stands in it too. */
+  const stood = (x: (typeof places)[number]): boolean => x.foot && g.turn - g.regions[x.f.region].since >= SEA_STOOD && x.f.held.some((c) => c.nat === me && fights(c) && c.kind !== 'fort');
   /** The corps that would be there first of those left, room and a safe crossing given. */
   const first = (x: (typeof places)[number], cs: Corps[]): SeaWay | null => {
     const most = lost(x) ? 1 : SEA_FAR;
@@ -202,7 +211,7 @@ function shareSea(g: Game, me: string, plan: ReservePlan, all: Corps[], ships: n
     }
     // (The newcomer's night of 26 December 2026: America's one press took a corps out of Wales for Aparri, which nobody held, with four Japanese
     // corps beside it. A place that would fall with all who can come as well gets nobody, and the next in need may have them.)
-    if (!more) for (const x of places) if (x.own && x.send.length && x.f.weight > SEA_LOST * weigh([...x.f.held.filter((c) => c.kind !== 'fort'), ...x.f.coming, ...x.send.map((w) => w.c)])) {
+    if (!more) for (const x of places) if (x.own && x.send.length && !stood(x) && x.f.weight > SEA_LOST * weigh([...x.f.held.filter((c) => c.kind !== 'fort'), ...x.f.coming, ...x.send.map((w) => w.c)])) {
       left = [...left, ...x.send.map((w) => w.c)]; room += x.send.length; x.send = []; given.add(x); more = true;
     }
   }

@@ -15,6 +15,12 @@
     "marches": 8,
     "near": 4
   },
+  "penned": {
+    "months": 3,
+    "odds": 2,
+    "ground": 12,
+    "marches": 2
+  },
   "corps": 1,
   "again": 8,
   "harbour": {

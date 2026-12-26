@@ -29,6 +29,8 @@ export const WAYOVER = data as unknown as {
   foothold: number;
   /** An ally's line where a few of his corps stand is no front of his own (navy.ts ownFronts): the marches round a corps that are looked at, his share of his side's divisions there or the part of his own army there from which it is one; the marches his army is taken to reach from such a line; and how near to what an enemy holds a corps of his is ashore against that enemy. */
   lent: { round: number; share: number; army: number; marches: number; near: number };
+  /** A foothold across the water that is penned in (navy.ts pennedIn): the months nothing of it has been taken, how many times stronger the enemy beside it, its most provinces, and the marches from it that still count as in his army's reach. */
+  penned: { months: number; odds: number; ground: number; marches: number };
   /** The crossings weighed first are four; where his staff would make none of them, so many more. */
   again: number;
   /** A beach without a harbour, where nothing feeds the force: the chance of taking the one next door from which his staff would make the landing; what counts for that chance where he cannot see who holds it, and where there is none to take; and how such a beach stands beside the others at the first look at the map. */
