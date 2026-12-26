@@ -298,6 +298,10 @@ bool FFleetSeaSheet::Begin(const FRoom& In)
 	By.SkyLow[0] = Room.Sky.R;
 	By.SkyLow[1] = Room.Sky.G;
 	By.SkyLow[2] = Room.Sky.B;
+	By.SkyHigh[0] = Room.SkyOver.X;
+	By.SkyHigh[1] = Room.SkyOver.Y;
+	By.SkyHigh[2] = Room.SkyOver.Z;
+	By.SkyFalls = FMath::Max(Room.SkyFalls, 0.02);
 	By.SunFrom = FMath::Atan2(Room.Sun.X, Room.Sun.Y);
 	By.SunUp = FMath::Asin(FMath::Clamp(Room.Sun.GetSafeNormal().Z, -1.0, 1.0));
 	By.SunShare = Room.SunShare;
@@ -648,6 +652,7 @@ void FFleetSeaSheet::Tick(double BattleT, double RealNow, const FEye& Eye, bool 
 	FleetSea::NumbersNow(Swell, Laid, EyeX, EyeY, EyeUp, Wins, Nums);
 	FleetSea::NumbersLain(EyeX - Room.Middle.X, EyeY - Room.Middle.Y, SeaOil::Goes * Room.Wind * BattleT, Nums);
 	LayFires(EyeX, EyeY);
+	FleetSea::NumbersHulls(Hulls.GetData(), Hulls.Num(), EyeX, EyeY, Nums);
 	// (each one that is not what the material was last told, whichever they are)
 	for (int32 K = 0; K < FleetSea::NumberCount; ++K)
 	{

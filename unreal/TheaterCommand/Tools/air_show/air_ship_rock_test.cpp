@@ -462,7 +462,7 @@ namespace
 		Check(Moves != std::string::npos && Skips != std::string::npos && Skips - Moves < 900 && Steers != std::string::npos, "a ship somebody steers is left to whoever steers her", "");
 		const size_t Ticks = Stage.find("void AAirStage::Advance("), Rocks = Stage.find("RockShips(Now);", Ticks), Moved = Stage.find("MoveShip(Pair.Value, Now);", Ticks);
 		Check(Ticks != std::string::npos && Rocks != std::string::npos && Moved != std::string::npos && Rocks < Moved, "she is rocked before she is laid", "");
-		Check(Times(Looks, "Bits(Lie, Effects, ") == 2, "her looks' bursts and a torpedo's column throw it", "");
+		Check(Times(Looks, "Bits(Lie, Effects, ") == 3, "a gun house blown out, a burst of her looks and a torpedo's column throw it", "");
 		// (item 173: the sheet and who reads it. 56 pictures eight to a row, and under them, from row 28 of the pieces' own
 		// grid, 32 poses to a row)
 		using Fx = TheaterFx::Battle;

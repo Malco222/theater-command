@@ -130,7 +130,7 @@ namespace
 	}
 }
 
-bool AirBailFilm::RunSoon(const AirShow::Show& Show, int MySide, double TargetX, double TargetY)
+bool AirBailFilm::RunSoon(const AirShow::Show& Show, int MySide, double TargetX, double TargetY, double Within)
 {
 	bool bHis = false, bHisNear = false, bNear = false;
 	for (const auto& [Id, G] : Show.Groups())
@@ -139,12 +139,25 @@ bool AirBailFilm::RunSoon(const AirShow::Show& Show, int MySide, double TargetX,
 		{
 			continue;
 		}
-		const bool bThere = std::hypot(G.X - TargetX, G.Y - TargetY) < SoonM;
+		const bool bThere = std::hypot(G.X - TargetX, G.Y - TargetY) < Within;
 		bNear = bNear || bThere;
 		bHis = bHis || G.Side == MySide;
 		bHisNear = bHisNear || (bThere && G.Side == MySide);
 	}
 	return bHis ? bHisNear : bNear;
+}
+
+bool AirBailFilm::Waits(const AirShow::Show& Show) const
+{
+	if (bOver || static_cast<int>(All.size()) >= TakesMost)
+	{
+		return false;
+	}
+	const std::vector<AirShow::Show::Leaving> Crews = Show.CrewsToLeave();
+	return std::any_of(Crews.begin(), Crews.end(), [&Show](const AirShow::Show::Leaving& C) {
+		const AirShow::PlaneOut* P = C.Men >= MenLeast && C.In < CrewSoonS ? FallingBy(Show, C.Plane) : nullptr;
+		return P && P->At.Z - GroundAt(Show, P->At) >= HighM;
+	});
 }
 
 AirShow::Vec AirBailFilm::Beside() const

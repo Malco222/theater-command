@@ -1,0 +1,58 @@
+# The opening his chief of staff points out (row opening, ON in the ship list by Brian's pick of 25 Dec 2026 13:58Z), in the practice battle,
+# which opens from the front door without a campaign.
+# Run once at the front door beside -TheaterShots=<folder> -TheaterSteps=<this file>, both as ABSOLUTE paths, with
+# -TheaterLandRuleOpening, in the player's window (1441 by 878), and never with -TheaterOpeningScroll. No staff notes. About
+# four minutes from the front door; the longest time without a new picture is two minutes.
+#
+# When a sign comes and what it says is NOT the same from run to run: he thinks in the time the rules' thread has to spare, so
+# it hangs on the Mac's own speed. The steps wait for the sign itself. In the cloud three came in this battle, at about 54, 83
+# and 113 seconds of the battle's clock. The log has each: "Land opening 1 at 57.6 s: ATTACK THE ... WITH THE ...; <why>", and
+# "Land opening 1 taken at ..." for the answer. None at all in the whole battle: his thinking does not get enough of the
+# thread there; say so, and the row stays off.
+#
+# THE FRAME RATE counts in 009 (he thinks, no sign yet) and 011 (sign and arrow up): hold both against the same steps of a run
+# with -TheaterLandNoOpening. He thinks on the rules' own thread and must cost the picture nothing. The log's line of the
+# rules' time a battle second must be no higher than in that run, and the battle must keep its pace at x2.
+#
+# WRONG in any picture: words over words, the sign cut at an edge or over the top band, a sign with an empty line, an arrow
+# that starts or ends away from the two units the sign names.
+
+# 001: the scenarios' page
+press	HISTORICAL SCENARIOS
+# 002: the practice battle's card
+scroll-to	FIGHT THE BATTLE
+# 003: the battle opens (004 and 005 give the field its time)
+press	FIGHT THE BATTLE
+land-wait	12s
+land-wait	12s
+# 006: the battle begins
+land-click	action:general:begin
+# 007: x2: he thinks at x1 and x2, not at x4
+land-key	2	running
+# 008: Y with no sign up: nothing happens. Wrong: an order goes, or another screen opens
+land-key	y	nothing
+# 009: FRAME RATE (he thinks, nothing to see yet)
+land-wait	40
+# 010: x1 again
+land-key	1	running
+# 011: KEY, FRAME RATE: the sign under the top band: CHIEF OF STAFF, the order in capitals, one sentence why, DO IT and the key Y, a
+# bright line along its foot; on the ground a dashed bright arrow from the unit to the enemy it names, where they are in view
+land-wait	opening
+# 012: the same sign, its line shorter. Wrong: the sign has moved or changed its width
+land-wait	3s
+# 013: KEY: a press on its words: the view goes to the unit it names, which is in his hand; the sign still up, no order given
+land-click	action:general:opening:show	view
+# 014: KEY: Y: the order goes to that unit (its card and its line on the ground say so), and the sign and its arrow are gone at once.
+# The log: "Land opening ... taken". Wrong: the sign still up, or an order for another unit
+land-key	y	order
+# 015: KEY: ten seconds on: the unit is on its way to that enemy or in the fight with it
+land-wait	10s
+# 016: KEY: the next one, let go this time: a new sign, about another unit than the first
+land-wait	opening
+# 017: FRAME RATE (to compare): thirty-five seconds on: the sign is gone by itself, and no order went
+land-wait	35s	nothing
+# 018: the film: no sign and no arrow over it, whether or not one is up on his screen
+land-click	FILM
+land-wait	3s
+# 020: back to his own view
+land-key	c

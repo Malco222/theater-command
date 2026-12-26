@@ -98,25 +98,25 @@ describe('what the war on the skyline and the smoke over a long fight cost (spee
     expect(list).not.toBeNull();
     expect(list![1]).not.toContain('speed-grandwar');
     expect(night).toMatch(/^#   speed-grandwar-pro  5 min  BY NAME ONLY/m);
-    const body = night.slice(night.indexOf('grandwar() {'), night.indexOf('\nhas() {'));
+    const body = night.slice(night.indexOf('grandwar() {'), night.indexOf('\n# a campaign battle too big for the speed it is watched at'));
     expect(body.length).toBeGreaterThan(400);
     expect(body.match(/\bfly /g)).toHaveLength(1);
     // (Prokhorovka's live battle as the graphics thread's far-paint pair flies it, nobody in command)
     expect(body).toContain('-TheaterLandLive=prokhorovka-1943 -TheaterLandSeed=17 -TheaterLandSide=none');
     // (the five eyes where the armies meet unless the piece hands it others)
-    expect(body).toContain('grandwar() { local n="$1" eyes="${2:-$GRANDEYES}" how="${3:-}"');
-    expect(body).toContain('"-TheaterLandEyes=$eyes" -TheaterLandEyesEvery=60');
+    expect(body).toContain('grandwar() { local n="$1" eyes="${2:-$GRANDEYES}" how="${3:-}" rows="${4:-farfront,battlesmoke}" turns="${5:-$GRANDTURNS}" every="${6:-60}"');
+    expect(body).toContain('"-TheaterLandEyes=$eyes" -TheaterLandEyesEvery=$every');
     // (both rows on for this run beside everything that ships; a typed -TheaterLandTrial= would take the place of the
     // whole list of looks, and the price would be told on a bare field)
-    expect(body).toContain('-TheaterR2With=farfront,battlesmoke');
+    expect(body).toContain('"-TheaterR2With=$rows"');
     expect(body).not.toContain('TheaterLandTrial');
-    expect(body).toContain('"-TheaterLookTime=$GRANDTURNS" -TheaterLookTimeSettle=1 -TheaterLookTimeMeasure=1');
+    expect(body).toContain('"-TheaterLookTime=$turns" -TheaterLookTimeSettle=1 -TheaterLookTimeMeasure=1');
     expect(body).toContain('grandprice.py');
     // (a launch that priced nothing is not marked as flown)
     expect(body).toContain('case "$r" in *"NO READING"*) c=1;; esac');
     // (the Mac's bash is 3.2: a case inside $( ) does not parse there)
     expect(body).not.toMatch(/\$\([^)]*\bcase\b/);
-    const asks = night.slice(night.indexOf('  speed-grandwar-pro|speed-grandworst-pro) if'), night.indexOf('else once "$NOW$n" grandwar "$n"; fi;;'));
+    const asks = night.slice(night.indexOf('  speed-grandwar-pro|speed-grandworst-pro|speed-grandfires-pro) if'), night.indexOf('else once "$NOW$n" grandwar "$n"; fi;;'));
     expect(asks.length).toBeGreaterThan(300);
     expect(asks).toContain(`! has '"farfront"' Release2Ship.cpp || ! has '"battlesmoke"' Release2Ship.cpp || ! has 'TEXT("LandBanks")' Battle/LandBattleWar.cpp; then out `);
     expect(asks).toContain('! has "tc.Speed.ProbeHide" Campaign/TheaterSpeed.cpp || ! has "TheaterLandEyesEvery=" Battle/LandBattleLive.cpp; then out ');
@@ -230,12 +230,12 @@ describe('what the war on the skyline and the smoke over a long fight cost (spee
     expect(list![1]).not.toContain('speed-grandworst');
     expect(night).toMatch(/^#   speed-grandworst-pro 5 min  BY NAME ONLY/m);
     // (the same questions of the game as the first piece, then the same launch with its own eyes and the reader's word)
-    const asks = night.slice(night.indexOf('  speed-grandwar-pro|speed-grandworst-pro) if'), night.indexOf('else once "$NOW$n" grandwar "$n"; fi;;'));
+    const asks = night.slice(night.indexOf('  speed-grandwar-pro|speed-grandworst-pro|speed-grandfires-pro) if'), night.indexOf('else once "$NOW$n" grandwar "$n"; fi;;'));
     expect(asks).toContain('elif [ "$n" = speed-grandworst-pro ]; then once "$NOW$n" grandwar "$n" "$GRANDWORST" --worst\n');
-    const body = night.slice(night.indexOf('grandwar() {'), night.indexOf('\nhas() {'));
+    const body = night.slice(night.indexOf('grandwar() {'), night.indexOf('\n# a campaign battle too big for the speed it is watched at'));
     expect(body).toContain('python3 -I "$b" ${how:+"$how"} "$O/eyes/$n.log"');
     // (the stills are counted against the eyes flown, not against five)
-    expect(body).toContain("stills of the eyes ($(echo \"$eyes\" | tr ',' '\\n' | grep -c /))");
+    expect(body).toContain("stills of the eyes ($(echo \"$eyes\" | tr ',' '\\n' | awk -F/ -v e=\"$every\" '{ s += int(($2 - 0.5) / e) + 1 }");
     const found = eyes('GRANDWORST');
     expect(found).toHaveLength(4);
     let free = 0;

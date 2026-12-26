@@ -12,19 +12,29 @@
  * do (they keep to buildings.ts civicNext), so a war nobody plays is the same war with this file or without it.
  */
 import { CIVIC, buildersFull, civicKeep, civicLevel, civicLine, civicPrice, civicRules, civicSum, orderCivic, settledFor, titlesOn, whyNotCivic, type CivicLine, type CivicOrder } from './buildings';
-import { BUDGET, budgeted, ledger, needsOf, provinceYield } from './economy';
+import { BUDGET, budgeted, ledger, needsOf, provinceYield, type Ledger } from './economy';
 import { HOSP, hospOn } from './fieldhospitals';
+import { allied } from './game';
+import { sightOf } from './intel';
+import { foesBeside, weight } from './openground';
+import { whatIf } from './look';
 import { keepsStores } from './resources';
+import { besieged } from './siege';
 import { townName } from './towns';
 import { MEN_PER_DIV, type Game, type Region, type Terrain } from './types';
+import { wishMoney } from './wish';
 
 /**
  * `back`: a building that earns its price back within this many months is worth its place on his list; a slower one is
  * a small gain. `save`: the plan would rather wait this many months for the best building than buy a poor one.
  * `upkeep`: the months of upkeep and orders the plan keeps in hand. `grown`: the months the treasury grows with nothing
- * bought before the money is called idle. `wounded`: the men a month a hospital must bring back to count while men are short.
+ * bought before the money is called idle. `bank`: how many infantry corps the treasury would pay for, over what the plan
+ * keeps in hand, before it is idle although towns are being built; `begins`, how many before the months are counted;
+ * `again`, after how many more of them he is told once more. `rich`: the months of income a treasury
+ * holds that lies idle whatever he buys, while it still grows. `wounded`: the men a month a hospital must bring back
+ * to count while men are short.
  */
-export const TOWN_WORTH = { back: 36, save: 3, upkeep: 2, grown: 3, wounded: 500 } as const;
+export const TOWN_WORTH = { back: 36, save: 3, upkeep: 2, grown: 3, bank: 2, begins: 1, again: 6, rich: 6, wounded: 500 } as const;
 
 const TOP = 3;
 
@@ -42,8 +52,9 @@ export interface TownBooks {
 
 const GROUND_LINES = ['capital', 'factories', 'occupied', 'homeland', 'land', 'ports', 'oil', 'prizes'];
 
-export function townBooks(g: Game, nat: string): TownBooks {
-  const L = ledger(g, nat), keeps = keepsStores(g, nat);
+/** (`L`: his ledger, where the caller has read it already. Here and in planKeeps: one picture or page asks for it many times over.) */
+export function townBooks(g: Game, nat: string, L: Ledger = ledger(g, nat)): TownBooks {
+  const keeps = keepsStores(g, nat);
   const line = (key: string): number => L.income.find((l) => l.key === key)?.amount ?? 0;
   const ground = GROUND_LINES.reduce((sum, key) => sum + line(key), 0);
   const peace = L.changes.find((l) => l.key === 'peace')?.amount ?? 0;
@@ -70,7 +81,7 @@ export function townGain(g: Game, nat: string, b: TownBooks, r: Region, line: st
     const key = `cv:${line}:${r.id}`, was = g.flags[key], any = g.flags['cv:any'], now = provinceYield(g, r, nat).total;
     g.flags['cv:any'] = 1;
     g.flags[key] = has + 1;
-    try { gain += (provinceYield(g, r, nat).total - now) * b.footing; } finally {
+    try { gain += (whatIf(() => provinceYield(g, r, nat)).total - now) * b.footing; } finally {
       if (was === undefined) delete g.flags[key]; else g.flags[key] = was;
       if (any === undefined) delete g.flags['cv:any']; else g.flags['cv:any'] = any;
     }
@@ -82,7 +93,7 @@ export function townGain(g: Game, nat: string, b: TownBooks, r: Region, line: st
 export function factoryGain(g: Game, nat: string, b: TownBooks, r: Region): number {
   const now = provinceYield(g, r, nat).total;
   r.fac += 1;
-  try { return (provinceYield(g, r, nat).total - now) * b.footing * b.net; } finally { r.fac -= 1; }
+  try { return (whatIf(() => provinceYield(g, r, nat)).total - now) * b.footing * b.net; } finally { r.fac -= 1; }
 }
 
 /** The months a price takes to come back at this gain a month, as the player's own figures give it: Infinity where it never does. */
@@ -160,10 +171,43 @@ export interface FactoryOffer { region: number; label: string; cost: number; mon
  * short of now. Home towns and taken towns are judged alike, each by what it would really pay him. Reads only, and costs
  * one reading of the books and one look at each province: the chief's list asks it for every picture of the month.
  */
-export function townsWorth(g: Game, nat: string, needs: TownNeeds, factory: FactoryOffer | null = null): TownsWorth {
+export function townsWorth(g: Game, nat: string, needs: TownNeeds, factory: FactoryOffer | null = null, looked: TownsLooked | null = null): TownsWorth {
   const n = g.nations[nat], none: TownsWorth = { all: [], best: [], small: 0, pays: 0 };
   if (!civicRules(g) || !n?.alive || !budgeted(g)) return none;
-  const b = townBooks(g, nat), wards = needs.men ? woundedNear(g, nat) : null;
+  const { b, all: found, free } = looked ?? lookAtTowns(g, nat, needs);
+  const all = found.slice();
+  // (A factory needs no plot; it is listed where the builders of the town have nothing else in hand, and only where it pays or opens the way to tanks.)
+  const at = factory ? g.regions[factory.region] : undefined;
+  if (factory && at?.ctrl === nat && !buildersFull(g, nat, at.id)) {
+    const gain = factoryGain(g, nat, b, at), back = backIn(factory.cost, gain), lacks = lacksWorks(g, nat), want = needsOf(g, 'arm');
+    if (lacks || back <= TOWN_WORTH.back) all.push({ region: at.id, town: '', own: true, line: 'factory', label: factory.label, level: at.fac + 1, repair: false, cost: factory.cost, months: factory.months, gain, back, need: lacks ? `No town of yours has the ${want === 1 ? 'factory' : `${want} factories`} a tank corps needs, and this ${at.fac + 1 >= want ? 'gives you one that has' : 'is a step toward it'}.` : '' });
+  }
+  // Best return first. What he is short of has no months to count: it stands among the buildings that pay back in a year and a half.
+  const rank = (o: WorthOffer): number => (o.need ? Math.min(o.back, 18) : o.back);
+  all.sort((x, y) => rank(x) - rank(y) || y.gain - x.gain || x.cost - y.cost || x.region - y.region);
+  const best: WorthOffer[] = [], seen = new Set<number>();
+  for (const o of all) {
+    o.town = townName(g.regions[o.region]);
+    if (seen.has(o.region)) continue;
+    seen.add(o.region);
+    best.push(o);
+  }
+  const least = new Map<number, number>();
+  for (const o of all) least.set(o.region, Math.min(least.get(o.region) ?? Infinity, o.cost));
+  const prices = [...least.values()].sort((x, y) => x - y);
+  let left = n.pp - wishMoney(g, nat), pays = 0; // (what is put by for a unit he has asked for is no town's, wish.ts)
+  while (pays < prices.length && prices[pays] <= left + 1e-9) left -= prices[pays++];
+  return { all, best, small: [...free].filter((id) => !seen.has(id)).length, pays };
+}
+
+/**
+ * The look at each province the list is made from: every building that is worth its price or gives what he is short of,
+ * a factory apart, and the towns that can take one. (Speed, 25 December 2026: a page asks for the list with the factory
+ * and without it, and looked at every province twice.) The list takes a copy and changes nothing here but the towns' names.
+ */
+export interface TownsLooked { b: TownBooks; all: WorthOffer[]; free: Set<number> }
+export function lookAtTowns(g: Game, nat: string, needs: TownNeeds, b: TownBooks = townBooks(g, nat)): TownsLooked {
+  const wards = needs.men ? woundedNear(g, nat) : null;
   const all: WorthOffer[] = [], farms: WorthOffer[] = [], free = new Set<number>();
   for (const r of g.regions) {
     if (r.ctrl !== nat || buildersFull(g, nat, r.id)) continue;
@@ -184,42 +228,43 @@ export function townsWorth(g: Game, nat: string, needs: TownNeeds, factory: Fact
   // (Only as many farms as would cover what is missing, the cheapest first: forty farms are not asked for where five would do.)
   farms.sort((x, y) => (y.own ? 1 : 0) - (x.own ? 1 : 0) || x.cost - y.cost || x.region - y.region);
   for (const o of farms.slice(0, needs.farms)) all.push({ ...o, need: 'Your supplies are running down, and this sends more.' });
-  // (A factory needs no plot; it is listed where the builders of the town have nothing else in hand, and only where it pays or opens the way to tanks.)
-  const at = factory ? g.regions[factory.region] : undefined;
-  if (factory && at?.ctrl === nat && !buildersFull(g, nat, at.id)) {
-    const gain = factoryGain(g, nat, b, at), back = backIn(factory.cost, gain), lacks = lacksWorks(g, nat), want = needsOf(g, 'arm');
-    if (lacks || back <= TOWN_WORTH.back) all.push({ region: at.id, town: '', own: true, line: 'factory', label: factory.label, level: at.fac + 1, repair: false, cost: factory.cost, months: factory.months, gain, back, need: lacks ? `No town of yours has the ${want === 1 ? 'factory' : `${want} factories`} a tank corps needs, and this ${at.fac + 1 >= want ? 'gives you one that has' : 'is a step toward it'}.` : '' });
-  }
-  // Best return first. What he is short of has no months to count: it stands among the buildings that pay back in a year and a half.
-  const rank = (o: WorthOffer): number => (o.need ? Math.min(o.back, 18) : o.back);
-  all.sort((x, y) => rank(x) - rank(y) || y.gain - x.gain || x.cost - y.cost || x.region - y.region);
-  const best: WorthOffer[] = [], seen = new Set<number>();
-  for (const o of all) {
-    o.town = townName(g.regions[o.region]);
-    if (seen.has(o.region)) continue;
-    seen.add(o.region);
-    best.push(o);
-  }
-  const least = new Map<number, number>();
-  for (const o of all) least.set(o.region, Math.min(least.get(o.region) ?? Infinity, o.cost));
-  const prices = [...least.values()].sort((x, y) => x - y);
-  let left = n.pp, pays = 0;
-  while (pays < prices.length && prices[pays] <= left + 1e-9) left -= prices[pays++];
-  return { all, best, small: [...free].filter((id) => !seen.has(id)).length, pays };
+  return { b, all, free };
 }
 
 /**
  * What the staff's plan leaves in his treasury, in points: about two months of what his forces cost and of what he
  * orders a month (what is on order now, each spread over its months), never more than the flat sum every country's
  * builders keep (CIVIC.ai.reserve). (Find 5: "The staff's plan row keeps 3,000 back, so a small country never sees it.")
+ * And what is put by for a unit he has asked for on the BUILD screen (wish.ts), whole.
  */
-export function planKeeps(g: Game, nat: string): number {
-  const L = ledger(g, nat);
+export function planKeeps(g: Game, nat: string, L: Ledger = ledger(g, nat)): number {
   const orders = g.nations[nat].queue.reduce((sum, b) => sum + b.cost / Math.max(1, b.eta - b.ordered), 0);
-  return Math.min(CIVIC.ai.reserve, TOWN_WORTH.upkeep * (L.upkeepTotal + orders)) + Math.max(0, -L.net);
+  return Math.min(CIVIC.ai.reserve, TOWN_WORTH.upkeep * (L.upkeepTotal + orders)) + Math.max(0, -L.net) + wishMoney(g, nat);
 }
 
-export interface WorthPlan { list: CivicOrder[]; /** The building worth waiting for, and the months of saving it is away; null where nothing is. */ save: { o: WorthOffer; months: number } | null }
+export interface WorthPlan {
+  list: CivicOrder[];
+  /** The building worth waiting for, and the months of saving it is away; null where nothing is. */
+  save: { o: WorthOffer; months: number } | null;
+  /** The towns passed over because the enemy is too close (tooClose), by name. */
+  near: string[];
+  /** The buildings worth their price that cost more than TOWN_WORTH.save months of saving, a factory apart. */
+  dear: number;
+}
+
+/**
+ * Whether an enemy is too close to a town for a building to be begun there: his army stands round it, or what can be seen
+ * of him in the provinces next door is at least as strong as what stands here. (The playtest of the monthly orders, 25
+ * December 2026, find 1: "BUILD THEM UP doesn't know there is an enemy." Finland's staff ordered a market hall at Petsamo
+ * in October 1939, in the month it was shut in; it fell the next. Of the first 7,680 spent, 3,600 lay in two towns that
+ * had fallen.) Behind an army that can hold the border, as in the Rhineland beside France, the towns go on building.
+ */
+export function tooClose(g: Game, nat: string, region: number, seen: Uint8Array): boolean {
+  const r = g.regions[region];
+  if (besieged(g, r)) return true;
+  const foe = foesBeside(g, nat, region, seen);
+  return foe.n > 0 && foe.weight >= weight(g, r.units.filter((u) => !u.dead && allied(g, u.nat, nat)));
+}
 
 /** Whether a price is one to save for: no more than TOWN_WORTH.save months of what he saves a month. It is asked of the price and not of what is still missing, so that the building he is told to save for is the same one next month. */
 export const savedFor = (cost: number, earns: number): boolean => cost <= TOWN_WORTH.save * earns;
@@ -228,21 +273,26 @@ export const savedFor = (cost: number, earns: number): boolean => cost <= TOWN_W
  * What the player's staff would order one after another with his treasury, down to `leave`: the best return first, and
  * where the next best costs no more than TOWN_WORTH.save months of saving (`earns` a month), nothing poorer in its place.
  * Each is truly ordered, through orderCivic, so that builders and plots are counted as they would be, and all of it is
- * taken back before this returns: the war is left as it was. Towns he has queued buildings for himself are left to him.
+ * taken back before this returns: the war is left as it was. Towns he has queued buildings for himself are left to him,
+ * and towns the enemy is too close to are passed over.
  */
-export function worthPlan(g: Game, nat: string, all: WorthOffer[], leave: number, earns: number): WorthPlan {
+export const worthPlan = (g: Game, nat: string, all: WorthOffer[], leave: number, earns: number): WorthPlan => whatIf(() => worthNow(g, nat, all, leave, earns));
+function worthNow(g: Game, nat: string, all: WorthOffer[], leave: number, earns: number): WorthPlan {
   const n = g.nations[nat], list: CivicOrder[] = [];
-  let save: WorthPlan['save'] = null;
+  const near: string[] = [], close = new Map<number, boolean>(), seen = n.atWar.length ? sightOf(g, nat) : null;
+  let save: WorthPlan['save'] = null, dear = 0;
   const spoken = new Set((g.townQueue?.[nat] ?? []).map((q) => q.region));
   const pp = n.pp, queued = n.queue.length, next = g.nextBuild;
   try {
     for (const o of all) {
       if (o.line === 'factory' || spoken.has(o.region) || buildersFull(g, nat, o.region)) continue;
       if (whyNotCivic(g, nat, g.regions[o.region], o.line) !== null) continue;
+      if (seen && !close.has(o.region)) { close.set(o.region, tooClose(g, nat, o.region, seen)); if (close.get(o.region)) near.push(o.town); }
+      if (close.get(o.region)) continue;
       const short = o.cost + leave - n.pp;
       if (short > 1e-9) {
         // (what costs more than a few months of saving is passed over for the next; the best of the others is waited for)
-        if (!savedFor(o.cost, earns)) continue;
+        if (!savedFor(o.cost, earns)) { dear++; continue; }
         const months = Math.ceil(short / earns - 1e-9);
         if (months <= TOWN_WORTH.save) save = { o, months };
         break;
@@ -250,12 +300,12 @@ export function worthPlan(g: Game, nat: string, all: WorthOffer[], leave: number
       if (orderCivic(g, nat, o.region, o.line)) list.push({ region: o.region, line: o.line, label: o.label, town: o.town, cost: o.cost, months: o.months, repair: o.repair });
     }
   } finally { n.pp = pp; n.queue.length = queued; g.nextBuild = next; }
-  return { list, save };
+  return { list, save, near, dear };
 }
 
 /** What a card says of each building it offers a man in his own towns: the words of worthSaid over the building's own (`effect`), and the months its price takes to come back; the books read once for all of them. */
-export function offerWords(g: Game, nat: string, w: TownsWorth): (region: number, line: string, cost: number, effect: string) => { said: string; back: number } {
-  const b = budgeted(g) && g.nations[nat]?.alive ? townBooks(g, nat) : null;
+export function offerWords(g: Game, nat: string, w: TownsWorth, books: TownBooks | null = null): (region: number, line: string, cost: number, effect: string) => { said: string; back: number } {
+  const b = budgeted(g) && g.nations[nat]?.alive ? books ?? townBooks(g, nat) : null;
   const needs = new Map(w.all.filter((o) => o.need).map((o) => [`${o.region}:${o.line}`, o.need]));
   return (region, line, cost, effect) => {
     if (!b || !g.regions[region]) return { said: effect, back: Infinity };
@@ -270,9 +320,9 @@ export function offerWords(g: Game, nat: string, w: TownsWorth): (region: number
  * (Find 6: Romania's treasury went from 5,743 to 13,591 in seventeen months with nothing on order, and RUN QUIET MONTHS
  * passed it.) How long his money has lain idle, kept from month to month by the doorway beside its other counts:
  * `months` the months the treasury has grown with nothing on order and nothing bought; `at` what it held, in points,
- * when he was last told; `fresh` true in the month he is told.
+ * when he was last told, and `told` how many months it had grown then; `fresh` true in the month he is told.
  */
-export interface IdleMoney { months: number; at: number; fresh: boolean }
+export interface IdleMoney { months: number; at: number; fresh: boolean; told?: number }
 
 /**
  * As a month opens: `spare` whether the treasury he handed the last one over with would already have paid for something,
@@ -282,11 +332,32 @@ export interface IdleMoney { months: number; at: number; fresh: boolean }
  */
 export function idleMonth(was: IdleMoney, spare: boolean, had: number, has: number): IdleMoney {
   if (!spare) return { months: 0, at: 0, fresh: false };
-  return { months: Math.min(999, was.months + (has > had + 1e-9 ? 1 : 0)), at: was.at, fresh: false };
+  return { ...was, months: Math.min(999, was.months + (has > had + 1e-9 ? 1 : 0)), fresh: false };
 }
 
-/** Whether he is to be told this month, given that the money would buy something: the first time it lies idle, and again only when it has doubled since. */
-export function idleTold(i: IdleMoney, has: number): IdleMoney {
-  if (i.months < TOWN_WORTH.grown || (i.at > 0 && has < 2 * i.at)) return i;
-  return { ...i, at: Math.max(1, Math.round(has)), fresh: true };
+/**
+ * Whether a treasury fills although something is on order: what the plan does not keep in hand of `purse` would pay for
+ * TOWN_WORTH.bank infantry corps (`price` each), and the corps, aircraft and ships on order come to less than half of that.
+ * (Find 46 of the campaign playtest of 25 December 2026: a player who builds in his towns every month always has something
+ * on order, so Germany's treasury went from 4,421 to 26,670 in 24 months, and to 62,000 without the staff's plan, with no
+ * word of it. And its second round: one brigade on order among 15,000 kept the row silent, and so did the plan itself. A
+ * player who pays it each month hands the month over with what it left, 57 to 110 points in America, while the treasury
+ * opened higher month after month, 159 at the last: so `purse` is what the month opened with.) `most`: for so many corps
+ * instead. The months are counted from TOWN_WORTH.begins on and he is told at TOWN_WORTH.bank: counted from there too, the
+ * first word came three months late, at 16,017 in Germany and 14,061 in Britain (the same playtest, its fourth round).
+ */
+export function bankFull(g: Game, nat: string, price: number, purse = g.nations[nat].pp, most: number = TOWN_WORTH.bank): boolean {
+  const idle = purse - planKeeps(g, nat), units = g.nations[nat].queue.reduce((sum, b) => sum + (b.what === 'corps' || b.what === 'air' || b.what === 'ship' ? b.cost : 0), 0);
+  return idle >= most * price && units < idle / 2;
+}
+
+/**
+ * Whether he is to be told this month, given that the money would buy something: the first time it lies idle, and again
+ * when it has doubled since. `gone`: while something is on order its row stands for that one month only, so then he is
+ * told also once it has grown for TOWN_WORTH.again months more. (Double alone was a long time: told at 18,941 in April
+ * 1941, Germany heard no more of it until 37,827, eleven months later.)
+ */
+export function idleTold(i: IdleMoney, has: number, gone = false): IdleMoney {
+  if (i.months < TOWN_WORTH.grown || (i.at > 0 && has < 2 * i.at && !(gone && i.months >= (i.told ?? 0) + TOWN_WORTH.again))) return i;
+  return { ...i, at: Math.max(1, Math.round(has)), fresh: true, told: i.months };
 }

@@ -101,6 +101,13 @@ public:
 	 * sentence that says why, for the opening screen: it is another map's war, or it could not be read.)
 	 */
 	bool ContinueCampaign(FString& Why);
+	/**
+	 * (Loading, 25 December 2026: tc.Speed.ContinueAhead, 0 as it comes.) What CONTINUE will ask of the rules, asked
+	 * while the opening screen is looked at: the controller calls this each frame that screen stands with a saved
+	 * campaign on offer and no war being begun. bRunOfSteps: a run of steps or of pictures, where it is done only with
+	 * the switch at 2. See FCampaignSession::BeginSaveAhead for what is kept and when it is taken.
+	 */
+	void ContinueAhead(bool bRunOfSteps);
 	/** (The playtester's click-through.) The campaign as it stood when this text was saved, laid on the table again. */
 	bool RestoreCampaign(const FString& SaveText);
 
@@ -111,8 +118,11 @@ public:
 	 */
 	void SaveCampaign(bool bAside = false);
 
-	/** A line about the campaign saved on this computer, or empty if there is none. */
+	/** A line about the campaign saved on this computer, or empty if there is none. (Where the save cannot be read, about the one kept before it.) */
 	FString DescribeSavedCampaign();
+
+	/** True once for each save that could not be written, with the sentence that says so, for the map's news line. Asked each frame. */
+	bool TakeSaveTrouble(FString& Out);
 
 	/** (Release 2, tc.Speed.WarSpread) The next LayOutWar lays the war a step a frame (LayNextStep), not all at once. */
 	void LayNextWarInSteps(bool bSteps) { bLayInSteps = bSteps; }
@@ -176,6 +186,12 @@ private:
 	void SettleAutosaves();
 	/** Whether a saved war's text can be laid on this table. Where it cannot, Why says why. OutChart, where asked for, is given the map it was saved on. */
 	bool FitsTable(const FString& Text, FString& Why, FString* OutChart = nullptr);
+	/** FitsTable's judging of what the rules answered about the war's map (FCampaignSession::PeekChart): FitsTable asks and hands it here. */
+	bool FitsPeeked(const FSaveChart& Peeked, const FString& Text, FString& Why, FString* OutChart = nullptr) const;
+	/** ContinueCampaign's first half: the saved campaign read from its file and by the rules, before it is laid on the table. */
+	bool ReadSavedCampaign(FString& Why);
+	/** (tc.Speed.ContinueAhead) 0: nothing asked ahead yet; 1: the rules are asked which map; 2: done with, for this start of the game. */
+	int32 ContinueAheadStep = 0;
 	/** Whether the war in this file is kept as a saved war too, word for word. */
 	bool IsFileKeptAsWar(const FString& Path) const;
 	/** (OtherMapNote) What war the other map has kept, in one sentence; empty where it has none. */
@@ -199,11 +215,22 @@ private:
 	TMap<FString, FString> WarCharts;
 	/** (FitSavedWars) By a map's word: why a war of that map cannot be loaded on this table. */
 	TMap<FString, FString> ChartWhys;
-	/** (tc.Speed.SaveAside) The text onto the disk on a worker thread, after any written before it: a file beside the save, then put in its place. */
+	/** (tc.Speed.SaveAside) The text onto the disk on a worker thread, after any written before it: SaveWork's work. */
 	void WriteSave(FString&& Text);
+	/** Putting this text onto the disk as the war kept by itself (SaveKeeping.h): the work itself, to be done on any thread; true where it was written. */
+	TFunction<bool()> SaveWork(FString&& Text);
+	/** What came of a save: where it failed, SaveTrouble is the sentence that says so. */
+	void NoteSave(bool bWritten);
+	/** Where CONTINUE reads the war from: the save itself, or the one kept before it where the save would not open (DescribeSavedCampaign finds which). */
+	FString KeptFile() const;
+	int32 KeptFrom = 0; // (which of SaveKeeping's tries that is)
+	bool bSaveDamaged = false; // the save itself would not open: the next save puts it aside and leaves the one before it be
+	FString SaveMark, SavedMark; // the war and month of the save asked for last, and of the last one written
+	FString SaveTrouble, KeptNote; // (OtherMapNote) that a save failed; that CONTINUE opens an older one
+	bool bTellSaveTrouble = false;
 	/** Waits for a save still being written, where there is one: before the save is read, or one is written at once. */
 	void WaitForSave();
-	TFuture<void> SaveWriting;
+	TFuture<bool> SaveWriting;
 	/** Each save asked for, counted: a save given aside is written only where none was asked after it. */
 	int32 SavesAsked = 0;
 	static FString SavedWarsFolder();

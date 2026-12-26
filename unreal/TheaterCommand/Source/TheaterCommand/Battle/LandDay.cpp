@@ -91,6 +91,22 @@ namespace LandDay
 		return L;
 	}
 
+	Drift SmokeOf(const Lamps& L, double SunZ, double Overcast)
+	{
+		// (a forenoon with some cloud gives open ground 4 to 5.6: from a little under that up smoke is as it was painted)
+		constexpr double Fair = 3.6, Least = 0.36;
+		const double Dull = std::clamp(Overcast, 0.0, 1.0), Gold = Evening(SunZ, Dull) * std::clamp((5200.0 - L.KeyKelvin) / 2200.0, 0.0, 1.0);
+		const double Cool[3] = { -0.02, 0.0, 0.03 }, Warm[3] = { 0.16, -0.04, -0.26 };
+		const double Strong = std::clamp(L.Whole / Fair, Least, 1.0);
+		Drift Out;
+		for (int C = 0; C < 3; ++C)
+		{
+			Out.Light[C] = Strong * (1.0 + Cool[C] * Dull + Warm[C] * Gold);
+		}
+		Out.Sun = 1.0 - 0.6 * Dull;
+		return Out;
+	}
+
 	double SkyTimes(double SunZ, double Overcast)
 	{
 		return 1.0 + 0.6 * Evening(SunZ, Overcast);

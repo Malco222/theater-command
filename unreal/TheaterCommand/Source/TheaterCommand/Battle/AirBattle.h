@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Async/Future.h"
+#include "Battle/AirRough.h"
 #include "Battle/AirTurret.h"
 #include "Effects/BattleEffects.h"
 #include "GameFramework/Actor.h"
@@ -27,6 +28,7 @@ class UDirectionalLightComponent;
 class UExponentialHeightFogComponent;
 class UMaterialInstanceDynamic;
 class UMaterialInterface;
+class UPointLightComponent;
 class UProceduralMeshComponent;
 class UDecalComponent;
 class UInstancedStaticMeshComponent;
@@ -36,10 +38,12 @@ namespace AirShow { struct Fx; struct Shape; struct Group; struct PlaneOut; stru
 namespace AirSheen { struct Sheen; struct OwnFinish; struct FillTune; } // (Battle/AirSheen.h: the rows flyB17Sheen, flyMustangMetal, flySkyFill)
 namespace AirHull { struct FLaying; struct FSooting; struct FTearing; struct FLook; struct FPack; } // (Battle/AirHull.h: the rows flyB17New and flyTornOff)
 namespace AirSky { struct DeckShade; } // (Battle/AirSky.h)
+namespace AirShore { struct Box; } // (Battle/AirShore.h)
 namespace DeepSound { struct Choice; struct Blaze; struct Fire; } // (Battle/DeepSound.h: the row "deepsound")
 namespace AirHullOwn { struct Dirt; } // (Battle/AirHullOwn.h: how worn one of her raid is)
 class USceneComponent;
 class USkyLightComponent;
+class USpotLightComponent;
 class USoundAttenuation;
 class USoundBase;
 struct FAirBattleState;
@@ -143,7 +147,9 @@ public:
 	 * (Release 2) The switch for a campaign raid of one kind flown by him (the every-kind contract's section 1, each kind
 	 * its own row on the Battle rules card): "bomb" and "superiority" read "Fly raids yourself" (as CampaignLiveOn()),
 	 * "ground", a raid on troops, reads "Fly raids on troops yourself" (FLandLive's rule "flyTroops", off until it passes;
-	 * "-TheaterAirRuleTroops" on for one run, "-TheaterAirNoRuleTroops" off); any other kind false. Battle/AirBattleTroops.cpp.
+	 * "-TheaterAirRuleTroops" on for one run, "-TheaterAirNoRuleTroops" off); "night" reads "Fly night raids yourself"
+	 * (the rule "flyNight", off until Brian has seen it and said yes; "-TheaterAirRuleNight" on for one run,
+	 * "-TheaterAirNoRuleNight" off); any other kind false. Battle/AirBattleTroops.cpp.
 	 */
 	static bool CampaignLiveOn(const FString& Kind);
 	/**
@@ -164,6 +170,9 @@ public:
 	void Orbit(const FVector2D& DeltaPixels);
 	/** The wheel: nearer or farther. */
 	void Zoom(float Steps);
+	/** His hand has moved the mouse, or pressed one of its buttons or a key: the row "flyRoam" gives him his own camera back
+	 * and waits (AirBattleRoam.cpp). Nothing else reads it. */
+	void HandMoved();
 	/** A nation's flag of the period as the table paints it (the release 1 card's own), for the ends of the tug-of-war
 	 * bar; null with no table in the world or no tag. */
 	UTexture2D* FlagPicture(const FString& Tag);
@@ -194,6 +203,8 @@ public:
 	bool FirstWordOffered() const;
 	void GiveFirstWord();
 	void FirstWordStep();
+	/** (release 2, the row flyOrderWords) The one line his result's card gives after a day that went badly (Battle/AirNextTime). */
+	void TipFor();
 	/** (release 2, the row flyStraightIn; off, none of it does anything) FilmCuts: the opening film is over, or he has ended
 	 * it, with the formations still apart, so the battle goes to where they meet behind a blink of black. FilmStep, each
 	 * frame after the cut's own step: under the whole black the film is put away with no glide. StraightOn, after the
@@ -204,6 +215,29 @@ public:
 	/** A squadron taken by its number, its card or its mark on the map, as a click on its tag takes it (bAdd: added to the
 	 * hand); one of the enemy's is watched, never taken. */
 	void TakeSquadron(int32 Id, bool bAdd);
+	/** (Release 2, the row flyWingCards) The squadrons of one card taken together (Battle/AirWings), the eye with the first.
+	 * With just those in hand already, the eye goes on to the next of them: a formation fights spread over the sky. */
+	void TakeSquadrons(const std::vector<int>& Ids, bool bAdd);
+	/** The others whose name stood with this one's under a click (FTagBox::With), added to the hand. */
+	void TakeWithIt(const FVector2D& Pixel, int32 Id);
+	static bool WingCardsOn();
+	/** (Release 2, the row flyAllFighters) All his fighter squadrons taken with the key 0; pressed again, those not in a
+	 * fight (Battle/AirHand). A squadron followed stays followed. */
+	void TakeFighters();
+	static bool AllFightersOn();
+	/** (Release 2, the row flyNextMoment) The key N: the eye goes to what matters most now and stays with it, his squadron
+	 * or the enemy's (Battle/AirMoments says which); in the film view it rides there. Nothing is ordered, and the hand
+	 * stays as it is. ReadMoments, once a frame after the tags: what there is to go to. */
+	void NextMoment();
+	void ReadMoments();
+	/** The same key where all is quiet: the stretch is flown behind the blink that leads from the opening film into the
+	 * fight (StraightOn; the row flyStraightIn), until something can happen (AirMoments::CalmFor), and no fight is passed
+	 * over. PassGoesOn: whether it still may; asked before each step of it. CalmNow: for how long nothing can happen, 0
+	 * where the clock is not his to move. */
+	void PassQuiet();
+	bool PassGoesOn();
+	double CalmNow() const;
+	static bool NextMomentOn();
 	/** The hand emptied (Esc). */
 	void LetGoOfHand();
 	/** Ridden behind its leader, his or the enemy's, as a double click on its tag. */
@@ -984,6 +1018,18 @@ private:
 	UE::Tasks::FTask TrailsBuilding;
 	bool bTrailsBuilding = false;
 	bool bTrailsDrawn = false; // (the last frame sent had some)
+	/** (Release 2, a raid by night, the row flyNight, AirBattleNight.cpp) Its lights: a mesh each for the beams, the fire
+	 * bombs, and the soft and hard lights under the clouds and over them, laid anew for the eye each frame on a worker
+	 * (begun by NightBuild and sent by NightShow in the same frame), and the few lamps that light what is near them. */
+	UPROPERTY()
+	TArray<TObjectPtr<UTheaterPuffMesh>> NightMeshes;
+	UPROPERTY()
+	TArray<TObjectPtr<USpotLightComponent>> NightSpots;
+	UPROPERTY()
+	TArray<TObjectPtr<UPointLightComponent>> NightPoints;
+	TArray<TSharedPtr<FTheaterPuffFrame, ESPMode::ThreadSafe>> NightFrames;
+	UE::Tasks::FTask NightLaying;
+	bool bNightLaying = false;
 	/** A bomb's crater on the near picture where it fell on land (AirLand's Scar), sent with its smaller copies. */
 	void ScarLand(double X, double Y, double Kilograms);
 	/** What a bomb on land strikes there, for the effects kit's burst: "town", "woods", "water" (a river) or "earth", by the
@@ -1530,6 +1576,8 @@ private:
 	void PlayEffects();
 	void AimEye(double Real);
 	void PlaceTags();
+	/** (The row "flyCrewStations".) The gong rings on each ship the enemy's aircraft have come near. */
+	void CrewsToStations();
 	/** A one-shot at a world point, in a distance family of the mix; After: held that many real seconds; Cut: only the first seconds of the take. */
 	/** A one-shot at Where in its mix family: After seconds from now, cut off Cut seconds in, begun From seconds into its take.
 	 * BigWithin: a big moment when it is heard this near, metres, whatever its name (row "deepsound"; 0: none). */
@@ -1556,6 +1604,9 @@ private:
 	/** (Row "armsound", Battle/ArmsSound.h; AirBattleDeep.cpp.) The aircraft's guns' deeper takes and the crash of two
 	 * aircraft, read and fetched as the battle opens; the row off, nothing. */
 	void ArmsOpen(const FString& MixText);
+	/** (The same row, air.gunEnds.) A gun has stopped, Burst its take still sounding (null: none is): its last rounds and
+	 * what the air gives back, begun where that take was. */
+	void GunRings(int32 Gun, const UAudioComponent* Burst);
 	/** Each frame: the alarms and shouts due now begun on their ships, and one cut short whose ship is lost. */
 	void ShipAlarms();
 	/** A moment heard within BigWithin metres dips the rest, as BigMoment's own do. */
@@ -1813,6 +1864,13 @@ private:
 	UMaterialInstanceDynamic* TownInkOf(UTexture2D* Picture);
 	/** The points of it that changed, sent with their smaller copies. */
 	void TownSend(const int Box[4]);
+	/** (AIR-SCENE.md item 216, AirBattleHarbour.cpp) Whether the raid is on a harbour on the board's own coast: the stage's
+	 * water, and round it the board's painted country, cut along the shore. */
+	bool OnHarbour() const;
+	/** That country's plain land, and the shore round the bay, dry at the top and wet at the foot (LayGround). */
+	void LayHarbour(const FColor& Plain, const FColor& Dry, const FColor& Wet);
+	/** A picture's sheet of it, High metres up: the land inside Whole and outside Hole, in squares of about Cell metres. */
+	void CutToCoast(const AirShore::Box& Whole, const AirShore::Box* Hole, double Cell, double High, TArray<FVector>& Points, TArray<int32>& Triangles, TArray<FVector2D>& Uv) const;
 	/** ScarLand's crater on it. */
 	void TownScar(double X, double Y, double Kilograms);
 	/** (Release 2, the row "flyGrandTrails", AirBattleVapour.cpp) The high bombers' trails: the row read as the battle opens,
@@ -1822,6 +1880,22 @@ private:
 	void TrailsFly();
 	void TrailsBuild();
 	void TrailsShow();
+	/** (Release 2, a raid by night he flies himself, the row flyNight, AirBattleNight.cpp) Whether it is one, read as the
+	 * battle opens, with the night's light; its sky and lamps, once the table's are put away, and its lens; each frame after
+	 * the show's own step, what its lights do; at the eye's place, the stars, the lamps and the lights' shapes, begun on a
+	 * worker; at the frame's end, sent; and a bomb on the ground. NightEnd takes it all away. Off, or by day, nothing. */
+	void NightRead(const std::vector<AirShow::Group>& First);
+	void NightSky(UDirectionalLightComponent& Key);
+	void NightLens(struct FPostProcessSettings& Lens) const;
+	void NightStep();
+	void NightBuild();
+	void NightShow();
+	void NightBomb(double Now, double X, double Y, bool bFirst);
+	void NightEnd();
+	bool NightMesh();
+	/** What the hour does to smoke, and the clouds' light. */
+	FLinearColor NightSmoke() const;
+	FLinearColor CloudLight() const;
 	/** Whether the painted ground is there to burn: its near picture laid, its pixels kept, and no 3D ground over it. */
 	bool CityPicture() const;
 	/** (Release 2, the row "flyShipFilm", AirBattleShipFilm.cpp) The attacks on ships, filmed: the row read as the battle
@@ -1837,12 +1911,52 @@ private:
 	 * opens; watched each frame (bRunning: the clock ran in it) and laid by BombEyeAim. */
 	void BailFilmRead();
 	void BailLook(double Real, bool bRunning);
+	/** (Release 2, the row "flyClashFilm", AirBattleClashFilm.cpp) The first attack, filmed: the same two. */
+	void ClashFilmRead();
+	void ClashLook(double Real, bool bRunning);
+	/** (Release 2, the row "flyCrashFilm", AirBattleCrashFilm.cpp) A collision, filmed: the same two; and what the clock says
+	 * while it is on. */
+	void CrashFilmRead();
+	void CrashLook(double Real, bool bRunning);
+	const char* CrashFilmTag() const;
+	/** (Release 2, the row "flyRoam", AirBattleRoam.cpp) The camera goes about the battle while his hands are off: the row
+	 * read as the battle opens; watched each frame after the others (bRunning: the clock ran in it) and laid by BombEyeAim. */
+	void RoamRead();
+	void RoamLook(double Real, bool bRunning);
+	/** (Release 2, the row "flyLastShot", AirBattleLast.cpp) The battle over, those who are left fly on home and the camera has one
+	 * last shot of them: the row read as the battle opens; the battle time to draw this frame at (the one it was given until the
+	 * battle is over); and the shot watched, each frame after the others, laid by BombEyeAim. */
+	void LastRead();
+	double LastFlown(double Real, double Till);
+	void LastLook(double Real);
+	/** (Of the same row) The smoke behind one that burned through a hurried stretch, laid as she flew it, before this move of its
+	 * trail (Key; in Kit; burning so since Lit). */
+	void SmokeWhole(FBattleEffects& Kit, int32 Key, double Now, double Lit, const FVector& At, const FVector& Velocity);
+	/** (Release 2, the row "flyTipVapor", AirBattleTips.cpp) Vapor off the wingtips of an aircraft that pulls hard: the row read as the
+	 * battle opens, after the trails' (TrailsRead: it is laid in their mesh); each frame, how each aircraft flies as drawn; and where
+	 * the wings of a shape end, in its own frame (false for a shape not made). */
+	void TipsRead();
+	void TipsFly();
+	bool WingTipsOf(const FString& Shape, FVector& Port, FVector& Starboard) const;
 	/** (Release 2, the row "flyHoldFight", AirBattleHold.cpp) What the strategy camera holds when nothing is chosen, or of
 	 * the squadron followed: the row read as the battle opens; each frame of the strategy camera, where to look (the show's
 	 * metres), the span of what is held, and how far off to stand at the player's own zoom. False: AimEye's own pick, as it
 	 * was. bLookSet comes back false where it has gone over to something far off: a cut. */
 	void HoldRead();
 	bool HoldAim(double Real, FVector& OutFocus, double& OutSpan, double& OutAway);
+	/** (Release 2, the row "flyFightView", AirBattleView.cpp) Which way the strategy camera looks at a fighter it holds: the
+	 * row read as the battle opens; each frame of the strategy camera, the turn and the tilt laid over his own; and his
+	 * hand on the camera, which takes them into his own and ends it until the picture is next cut. */
+	void FightViewRead();
+	void FightViewLook(double Real, const AirShow::Vec& Focus, double Away, double& Heading, double& Down);
+	void FightViewTaken();
+	/** (Release 2, the row "flyRoughAir", AirBattleRough.cpp) The rough air: the row read as the battle opens; a frame's step,
+	 * after the show's and before its effects are played; where an aircraft is drawn and how she stands; and where an effect
+	 * that belongs to one is played. Off, each as the show has it. */
+	void RoughRead();
+	void RoughStep();
+	AirRough::Pose RoughLaid(const AirShow::PlaneOut& P) const;
+	AirShow::Vec RoughAt(const AirShow::Fx& E) const;
 	/** (its eye on last frame; the strategy camera's distance, turn and tilt as it took the eye, a drag or the wheel since
 	 * giving it up (and the hand it took the eye with: FAirBattleState::BombEyeHand); its facing, eased) */
 	bool bBombEyeOn = false;

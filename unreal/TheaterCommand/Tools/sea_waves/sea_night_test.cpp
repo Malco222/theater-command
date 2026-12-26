@@ -222,6 +222,7 @@ namespace
 		double Gap = 3000.0;
 		std::string Navy[2] = { "USA", "JAP" };
 		std::set<int> Hidden; // (keys drawn hidden, as an enemy boat not found would be)
+		double TornAt = -1.0; // (side 1 broken in two from then on, still in sight and not yet under)
 		void Make(double T, SeaNight::Frame& F) const
 		{
 			F.T = T;
@@ -244,6 +245,7 @@ namespace
 					S.At = P3(1000.0 + I * 500.0 + 10.0 * T, 5000.0 + Side * Gap, 0.0);
 					S.Heading = 90.0;
 					S.bShown = Hidden.count(S.Key) == 0;
+					S.bPower = !(Side == 1 && TornAt >= 0.0 && T >= TornAt);
 					S.Aim = (1 - Side) * 1000 + I;
 					const double Phase = 0.37 * I + 1.3 * Side;
 					S.FiredAt = T < Phase ? -1.0 : Phase + 8.0 * std::floor((T - Phase) / 8.0);
@@ -440,6 +442,68 @@ namespace
 			bool bOnHidden = false;
 			for (const SeaNight::Beam& B : N.Beams()) bOnHidden = bOnHidden || B.Laying >= 1000 || B.Target >= 1000;
 			Check("a line the show does not draw: no beam laid on it at the end either", !bOnHidden, "none");
+		}
+		// Broken in two: her own lights are out with her dynamos, and the enemy's may stay on her as she goes down.
+		{
+			Fleet Torn;
+			Torn.Gap = 3000.0;
+			Torn.TornAt = 100.0;
+			SeaNight::Night N;
+			N.Begin(239, NightLight());
+			int Before = 0, After = 0, OnHer = 0;
+			Play(N, Torn, 0.0, 200.0, 30.0, nullptr, nullptr, [&](const SeaNight::Frame& F, const SeaNight::Night& Nn)
+				{
+					for (const SeaNight::Beam& B : Nn.Beams())
+					{
+						(F.T < Torn.TornAt ? Before : After) += B.Lighter >= 1000 ? 1 : 0;
+						OnHer += F.T >= Torn.TornAt && B.Target >= 1000 ? 1 : 0;
+					}
+				});
+			Check("ships broken in two: their searchlights go out at once, the enemy's still light them", Before > 0 && After == 0 && OnHer > 0,
+				std::to_string(Before) + " beam-frames of theirs before, " + std::to_string(After) + " after, " + std::to_string(OnHer) + " on them after");
+		}
+		// The glare of a lamp that shines at the eye: another ship in between hides it, softly at her edge.
+		{
+			SeaNight::Beam Lamp;
+			Lamp.Lighter = 1;
+			Lamp.From = P3(0.0, 0.0, 20.0);
+			SeaNight::ShipIn Between;
+			Between.Key = 2;
+			Between.Class = "ca";
+			Between.Nation = "USA";
+			Between.Long = 200.0;
+			Between.Beam = 25.0;
+			Between.Heading = 90.0;
+			const auto Seen = [&](double East, const P3& From, const P3& Eye, int Key = 2, bool bShown = true, bool bAfloat = true)
+			{
+				SeaNight::Frame F;
+				F.T = 10.0;
+				Between.Key = Key;
+				Between.At = P3(East, 500.0, 0.0);
+				Between.bShown = bShown;
+				Between.bAfloat = bAfloat;
+				F.Ships.push_back(Between);
+				SeaNight::Night N;
+				N.Begin(239, NightLight());
+				N.Step(F);
+				Lamp.From = From;
+				return N.InSight(Lamp, Eye);
+			};
+			const P3 High(0.0, 0.0, 20.0), Low(0.0, 0.0, 6.0), Eye(0.0, 1000.0, 10.0), LowEye(0.0, 1000.0, 2.0);
+			Check("a lamp behind another ship's upper works or hull is out of sight", Seen(0.0, High, Eye) == 0.0 && Seen(70.0, Low, LowEye) == 0.0, "0 of its light in both");
+			Check("a lamp past her bow, or over her open deck, is in sight", Seen(130.0, High, Eye) == 1.0 && Seen(70.0, High, Eye) == 1.0, "all of it in both");
+			Check("nothing hides it that carries it, is not drawn, has gone under, or has the eye aboard",
+				Seen(0.0, High, Eye, 1) == 1.0 && Seen(0.0, High, Eye, 2, false) == 1.0 && Seen(0.0, High, Eye, 2, true, false) == 1.0 && Seen(0.0, High, P3(0.0, 505.0, 10.0)) == 1.0, "all of it in all four");
+			double Was = 0.0, Most = 0.0;
+			bool bBack = false;
+			for (double East = 0.0; East <= 60.0; East += 0.25)
+			{
+				const double Now = Seen(East, High, Eye);
+				Most = std::max(Most, Now - Was);
+				bBack = bBack || Now < Was;
+				Was = Now;
+			}
+			Check("as she draws clear it comes into sight little by little", Was == 1.0 && !bBack && Most < 0.25, "at most " + Num(Most) + " in a quarter of a metre");
 		}
 		// Far: 7 km, beyond the lights' reach: star shells, beyond her along the line of fire.
 		{
@@ -659,7 +723,11 @@ namespace
 		bool bNight = false, bConvoy = false;
 		double MeanUs = 0.0, WorstUs = 0.0;
 		int MostShips = 0;
+		int Sinks = 0, Ghosts = 0; // (ships going down, and frames with a beam from one that is down or nearly)
 	};
+
+	/** The hull of every ship that sinks is told to be under in so many seconds, as the scene tells it (SeaShow's HullUnder). */
+	constexpr double UnderIn = 45.0;
 
 	Played PlayRecording(const SeaFeed::Recording& Rec, double Fps)
 	{
@@ -686,6 +754,7 @@ namespace
 			Show.Take(F.Head.T, F.Pieces, F.Events, F.bZones ? &F.Zones : nullptr, F.Head.Contact);
 		};
 		TakeNext();
+		std::map<int, double> Went;
 		Hash H;
 		SeaNight::Frame F;
 		double Total = 0.0;
@@ -695,6 +764,14 @@ namespace
 		{
 			while (Taken < Rec.Views.size() && Rec.Views[Taken - 1].Head.T <= T + 1e-9) TakeNext();
 			Show.Advance(T);
+			for (const SeaShow::Fx& E : Show.Effects)
+			{
+				const SeaShow::ShipOut* Sunk = E.Kind == SeaShow::FxKind::Sink ? Show.Ship(E.Key) : nullptr;
+				if (!Sunk || Sunk->Class == "ss" || Sunk->How == "settle" || Sunk->How == "burn") continue;
+				Show.HullUnder(E.Key, UnderIn, 0.0);
+				Went[E.Key] = T;
+				++Out.Sinks;
+			}
 			const auto T0 = std::chrono::steady_clock::now();
 			SeaNight::FrameOf(Show, F);
 			N.Step(F);
@@ -705,6 +782,11 @@ namespace
 			Out.MostShips = std::max(Out.MostShips, static_cast<int>(F.Ships.size()));
 			for (const SeaNight::ShipIn& S : F.Ships) Out.bConvoy = Out.bConvoy || S.Class == "ss" || S.Class == "mv";
 			Out.R.Frame(F, N);
+			for (const SeaNight::Beam& B : N.Beams())
+			{
+				const auto Hers = Went.find(B.Lighter);
+				Out.Ghosts += Hers != Went.end() && T - Hers->second > 0.2 * UnderIn ? 1 : 0;
+			}
 			HashOut(H, N, T);
 			Show.Effects.clear();
 		}
@@ -731,6 +813,7 @@ namespace
 			Played B = PlayRecording(Rec, 30.0);
 			A.R.Say(Name, A.bNight);
 			Check(Name + ": the same beams and star shells in two plays", A.H == B.H, std::to_string(A.H));
+			Check(Name + ": no searchlight burns on over a ship that has gone down", A.Ghosts == 0, std::to_string(A.Ghosts) + " frames, " + std::to_string(A.Sinks) + " ships went down");
 			const SeaNight::Tally& C = A.Count;
 			const std::string Said = std::to_string(C.Unmasked) + " unmasked, " + std::to_string(C.Held) + " held, " + std::to_string(C.Sweeps) + " sweeps, " + std::to_string(C.Refused) +
 				" refused, " + std::to_string(C.Preempted) + " taken by a hold, " + std::to_string(C.Spreads) + " spreads of " + std::to_string(C.StarsFired) + " star shells, most beams " +

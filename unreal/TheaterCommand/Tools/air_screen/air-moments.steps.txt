@@ -1,0 +1,39 @@
+# What matters most in an air battle, and the key N that goes there (row flyNextMoment) on the Mac: the raid of
+# clear-raid.steps.txt (France, January 1940, seed 1, DAY BOMBING: RHINELAND; ten fighter squadrons and a bomber group),
+# flown live from the campaign. In the cloud the plate says from battle second 192 to 212 "100+ ENEMY FIGHTERS COMING AT
+# YOUR BOMBERS".
+# Launch: -TheaterShots=<folder> -TheaterSteps=<this file> -TheaterAirCampaignLive -TheaterAirClearHud
+#   -TheaterAirNextMoment -TheaterAirTimeCut -TheaterAirStraightIn
+# Without -TheaterAirNextMoment there is no plate and N answers "does not press this key yet". Without the last two (a run
+# that nobody watches leaves the cut out by itself) there is no "ALL QUIET" and steps 007 to 010 show nothing.
+
+# 001: the French table
+start	FRA 1940-01 seed 1
+# 002: the raid's card
+open-page	plan:bomb:7:33.10	card DAY BOMBING: RHINELAND
+press	FLY IT YOURSELF	does
+air-wait	flyover
+# 003: battle second 110: under the raid's plate a dark plate with an amber edge, "30+ ENEMY FIGHTERS COMING AT YOUR
+# BOMBERS   GO THERE  N"; nothing lies under it, and the messages at the left stand clear of it
+air-wait	110
+# 004: N: the camera flies to them and stays with them ("FOLLOWING ..." at the right), the plate is gone
+air-key	n
+air-wait	4s
+# 005: battle second 200, more of them: the plate again, "100+ ENEMY FIGHTERS ..."
+air-wait	200
+# 006: N again, from the film view: it rides with them
+air-key	c
+air-key	n
+air-wait	3s
+# 007: battle second 310, the enemy beaten and nobody fighting: the plate "ALL QUIET   SKIP AHEAD  N", its edge brass
+air-wait	310
+# 008: N: dark for a moment, no words, and the raid is half a minute of battle on (the clock at the top right, about 5:35),
+# the first flak about to open; the log says "Air battle: all quiet from battle second 310 to 33.., passed over on his
+# word (N)" and how long the black stood
+air-key	n
+air-wait	3s
+# 009: a little later, flak round the bombers: "ONLY FLAK UNTIL THE TARGET   SKIP AHEAD  N"
+air-wait	342
+# 010: N again: the bombers just short of the target, their bomb run next
+air-key	n
+air-wait	3s

@@ -120,6 +120,89 @@ namespace ShipFineCore
 		return Gone;
 	}
 
+	std::vector<Range> SetApart(Mesh& Of, const std::vector<std::vector<std::pair<uint32_t, uint32_t>>>& Pieces)
+	{
+		std::vector<Range> Out(Pieces.size());
+		if (Of.Groups.empty() || Pieces.empty())
+		{
+			return Out;
+		}
+		std::vector<int32_t> PieceOf(Of.Points, -1);
+		for (size_t P = 0; P < Pieces.size(); ++P)
+		{
+			for (const std::pair<uint32_t, uint32_t>& Run : Pieces[P])
+			{
+				const size_t From = std::min<size_t>(Run.first, PieceOf.size()), To = std::min<size_t>(From + Run.second, PieceOf.size());
+				std::fill(PieceOf.begin() + static_cast<std::ptrdiff_t>(From), PieceOf.begin() + static_cast<std::ptrdiff_t>(To), static_cast<int32_t>(P));
+			}
+		}
+		const Range& Hull = Of.Groups[0];
+		const size_t From = Hull.FirstIndex, To = std::min<size_t>(From + Hull.Indices, Of.Index.size());
+		std::vector<std::vector<uint32_t>> Apart(Pieces.size());
+		size_t Kept = From;
+		for (size_t K = From; K + 2 < To; K += 3)
+		{
+			const uint32_t A = Of.Index[K], B = Of.Index[K + 1], C = Of.Index[K + 2];
+			const int32_t P = PieceOf[A];
+			if (P >= 0 && PieceOf[B] == P && PieceOf[C] == P)
+			{
+				Apart[static_cast<size_t>(P)].insert(Apart[static_cast<size_t>(P)].end(), { A, B, C });
+				continue;
+			}
+			Of.Index[Kept] = A;
+			Of.Index[Kept + 1] = B;
+			Of.Index[Kept + 2] = C;
+			Kept += 3;
+		}
+		for (size_t P = 0; P < Apart.size(); ++P)
+		{
+			if (Apart[P].empty())
+			{
+				continue;
+			}
+			Out[P].FirstIndex = static_cast<uint32_t>(Kept);
+			Out[P].Indices = static_cast<uint32_t>(Apart[P].size());
+			const auto Ends = std::minmax_element(Apart[P].begin(), Apart[P].end());
+			Out[P].LeastPoint = *Ends.first;
+			Out[P].MostPoint = *Ends.second;
+			std::copy(Apart[P].begin(), Apart[P].end(), Of.Index.begin() + static_cast<std::ptrdiff_t>(Kept));
+			Kept += Apart[P].size();
+		}
+		return Out;
+	}
+
+	std::vector<Range> Without(const Range& Hull, const std::vector<Range>& Apart, const std::vector<int>& Out)
+	{
+		std::vector<Range> Gone;
+		for (const int K : Out)
+		{
+			if (K >= 0 && K < static_cast<int>(Apart.size()) && Apart[static_cast<size_t>(K)].Indices > 0)
+			{
+				Gone.push_back(Apart[static_cast<size_t>(K)]);
+			}
+		}
+		std::sort(Gone.begin(), Gone.end(), [](const Range& A, const Range& B) { return A.FirstIndex < B.FirstIndex; });
+		std::vector<Range> Left;
+		uint32_t At = Hull.FirstIndex;
+		const uint32_t End = Hull.FirstIndex + Hull.Indices;
+		auto Take = [&Left, &Hull](uint32_t First, uint32_t Past)
+		{
+			if (Past > First)
+			{
+				Range& Run = Left.emplace_back(Hull);
+				Run.FirstIndex = First;
+				Run.Indices = Past - First;
+			}
+		};
+		for (const Range& One : Gone)
+		{
+			Take(At, std::min(One.FirstIndex, End));
+			At = std::max(At, One.FirstIndex + One.Indices);
+		}
+		Take(At, End);
+		return Left;
+	}
+
 	uint32_t EvenShade(Mesh& Of)
 	{
 		const size_t Count = Of.Points;

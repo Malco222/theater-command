@@ -8,7 +8,7 @@
 // the largest is, how often it changes to something else, and how evenly it moves. Then the same with a fighter squadron
 // followed. Then what the law must do on skies made up for it, and, with --source, the scene's hooks.
 //
-// Usage: air_hold_test <recording.json> ...
+// Usage: air_hold_test <recording.json> ... [--mixed <recording.json> ...]
 //        air_hold_test --source <Source/TheaterCommand>
 // Exit 1 on a failure.
 
@@ -61,7 +61,7 @@ namespace
 	/** The strategy camera, as AimEye has it at the player's own zoom, turn and tilt (800 m, along his raid, -12). */
 	struct Camera
 	{
-		bool bHold = false;
+		bool bHold = false, bPart = false;
 		int Watch = -1;
 		AirHold Hold;
 		AirDesk::Overview Over;
@@ -70,7 +70,7 @@ namespace
 		bool bSet = false;
 		Vec Look, F, Eye;
 		// (measured)
-		double Real = 0.0, Empty = 0.0, Bare = 0.0;
+		double Real = 0.0, Empty = 0.0, Bare = 0.0, Boxed = 0.0, Hollow = 0.0; // (Boxed: a formation held; Hollow: with nobody in the middle of the picture)
 		std::vector<double> Counts, Largest, Steps, Middling; // (Middling: a formation held, its middle aircraft's size in the picture over the size its type is framed at)
 		Vec EyeWas[2];
 		int Run = 0;
@@ -133,6 +133,7 @@ namespace
 				Told.Only = Watch;
 				Told.Heading = Yaw;
 				Told.bCut = !bSet;
+				Told.bPart = bPart;
 				const AirHold::Aim& Held = Hold.Step(Show.Planes(), Show.Groups(), Told);
 				Group = Held.Group;
 				Plane = Held.Plane;
@@ -182,7 +183,7 @@ namespace
 			Vec R(F.Y, -F.X, 0.0);
 			R = R * (1.0 / std::sqrt(R.Dot(R)));
 			const Vec U(R.Y * F.Z - R.Z * F.Y, R.Z * F.X - R.X * F.Z, R.X * F.Y - R.Y * F.X);
-			int In = 0;
+			int In = 0, Midst = 0;
 			double Big = 0.0;
 			std::vector<double> Sizes;
 			for (const AirShow::PlaneOut& Q : Show.Planes())
@@ -196,9 +197,12 @@ namespace
 				const double Pixels = (Q.Span > 1.0 ? Q.Span : 12.0) * 1920.0 / (2.0 * Half * Z);
 				In += Pixels >= 40.0 ? 1 : 0;
 				Big = std::max(Big, Pixels);
+				Midst += Pixels >= 30.0 && std::fabs(D.Dot(R)) < 0.4 * Z * Half && std::fabs(D.Dot(U)) < 0.4 * Z * Half * 9.0 / 16.0 ? 1 : 0;
 				if (bIts) Sizes.back() = AirDesk::Overview::TypeAwayOf(Q.Span) / Z;
 			}
 			if (!Sizes.empty()) Middling.push_back(Nth(Sizes, 0.5));
+			Boxed += bHold && Plane < 0 && Group >= 0 ? Dt : 0.0;
+			Hollow += bHold && Plane < 0 && Group >= 0 && Midst == 0 ? Dt : 0.0;
 			Real += Dt;
 			Empty += In <= 1 ? Dt : 0.0;
 			Bare += Big < 60.0 ? Dt : 0.0;
@@ -218,7 +222,7 @@ namespace
 		}
 	};
 
-	void Play(const std::string& Path)
+	void Play(const std::string& Path, bool bMixed)
 	{
 		std::string Text, Error;
 		AirFeed::Recording Rec;
@@ -226,6 +230,12 @@ namespace
 		{
 			Check(false, "read " + Path, Error);
 			return;
+		}
+		if (bMixed)
+		{
+			// (some of a formation's squadrons higher than others, as the row flyHighRaid draws them)
+			AirFeed::RaiseTo(Rec.Board, true, AirHeights::Level::Mixed);
+			AirFeed::RaiseViews(Rec.Board, Rec.Views);
 		}
 		AirShow::Show Show(Rec.Seed ? Rec.Seed : 238);
 		AirFeed::Apply(Rec.Board, Show);
@@ -260,13 +270,15 @@ namespace
 			if (G.Side == Mine && G.bFighter && Squadron < 0) Squadron = G.Id;
 		}
 		// (Broken: the camera held, with eight seconds in every forty-five taken from it for a shot of the game's own)
-		Camera Was, Now, Broken, FollowWas, FollowNow;
-		Now.bHold = Broken.bHold = FollowNow.bHold = true;
+		// (Parted: with the row "flyRoam", of a formation in two parts the larger)
+		Camera Was, Now, Broken, Parted, FollowWas, FollowNow;
+		Now.bHold = Broken.bHold = Parted.bHold = Parted.bPart = FollowNow.bHold = true;
 		double Real = 0.0;
 		FollowWas.Watch = FollowNow.Watch = Squadron;
 		while (T < EndT - 1e-9)
 		{
 			Clock.bStrike = Show.StrikeOn();
+			Clock.bLights = Desk.AtTheLights();
 			std::string Tag;
 			const double Asked = Clock.Step(Dt, Desk.Head(), Scale, Tag);
 			const double Run = Cut.Step(Asked, Clock.PlayerRun(), Clock.FastShare(), Clock.Home(), Dt, Scale);
@@ -281,7 +293,7 @@ namespace
 			Real += Dt;
 			bool bUp = false;
 			for (const AirShow::PlaneOut& P : Show.Planes()) bUp = bUp || (P.Group == Squadron && P.bShown && !P.bFalling && !P.bOnGround);
-			for (Camera* C : { &Was, &Now, &Broken })
+			for (Camera* C : { &Was, &Now, &Broken, &Parted })
 			{
 				if (bShot || (C == &Broken && std::fmod(Real, 45.0) >= 37.0))
 				{
@@ -304,25 +316,34 @@ namespace
 				C->Measure(Show, Dt, bHis);
 			}
 		}
-		std::printf("%s\n", Rec.Key.c_str());
+		std::printf("%s%s\n", Rec.Key.c_str(), bMixed ? ", at mixed heights" : "");
 		const auto Tell = [](const char* Name, const Camera& C) {
 			std::printf("    %-34s %4.0f real s: all but empty %2.0f%%, nothing of 60 px %2.0f%%, middle count %2.0f, middle largest %3.0f px, step 99%% %.2f px, most %.1f; %d changes, %d of them cuts\n", Name, C.Real,
 				100.0 * C.EmptyShare(), 100.0 * C.BareShare(), Camera::Nth(C.Counts, 0.5), Camera::Nth(C.Largest, 0.5), Camera::Nth(C.Steps, 0.99), Camera::Nth(C.Steps, 1.0), C.Hold.Changes, C.Cuts);
 		};
 		Tell("nothing chosen, as it was", Was);
 		Tell("nothing chosen, held", Now);
+		Tell("the same, the larger part", Parted);
 		if (Squadron >= 0) Tell("a fighter squadron, as it was", FollowWas);
 		if (Squadron >= 0) Tell("a fighter squadron, held", FollowNow);
 		// (nothing chosen: never an empty sky again, whatever the battle; and less often one of specks than before)
 		Check(Now.EmptyShare() <= 0.02 && Now.EmptyShare() <= Was.EmptyShare() + 1e-9, "nothing chosen: there is always something to look at", Said("all but empty %.1f%% of the time, was %.1f%%", 100.0 * Now.EmptyShare(), 100.0 * Was.EmptyShare()));
 		Check(Now.BareShare() <= 0.15 && Now.BareShare() <= std::max(Was.BareShare(), 0.05) + 0.01, "and it is near enough to tell what it is", Said("nothing of 60 px %.1f%% of the time, was %.1f%%", 100.0 * Now.BareShare(), 100.0 * Was.BareShare()));
 		Check(Camera::Nth(Now.Largest, 0.5) >= std::min(80.0, Camera::Nth(Was.Largest, 0.5)), "the largest aircraft as large as before, or 80 pixels", Said("%.0f px, was %.0f", Camera::Nth(Now.Largest, 0.5), Camera::Nth(Was.Largest, 0.5)));
-		if (!Now.Middling.empty()) Check(Camera::Nth(Now.Middling, 0.05) >= 0.8, "and a formation's aircraft in the picture, as large as its type is framed at or nearly, not the largest alone", Said("its middle aircraft %.2f of it, %.2f in the smallest twentieth of the time", Camera::Nth(Now.Middling, 0.5), Camera::Nth(Now.Middling, 0.05)));
+		// (a stream by night is no formation: each bomber some hundreds of metres from the next, so of those the look is on
+		// the middle one may stand just outside. A handful near enough to tell what they are is what is asked there)
+		if (Rec.Board.Dark.bGiven) Check(Camera::Nth(Now.Counts, 0.05) >= 3.0 && Camera::Nth(Now.Largest, 0.05) >= 60.0, "by night a handful of the stream in the picture, near enough to tell what they are", Said("in the poorest twentieth of the time %.0f aircraft, the largest %.0f px", Camera::Nth(Now.Counts, 0.05), Camera::Nth(Now.Largest, 0.05)));
+		else if (!Now.Middling.empty()) Check(Camera::Nth(Now.Middling, 0.05) >= 0.8, "and a formation's aircraft in the picture, as large as its type is framed at or nearly, not the largest alone", Said("its middle aircraft %.2f of it, %.2f in the smallest twentieth of the time", Camera::Nth(Now.Middling, 0.5), Camera::Nth(Now.Middling, 0.05)));
 		Check(Camera::Nth(Now.Steps, 0.99) <= std::max(6.0, Camera::Nth(Was.Steps, 0.99)) && Camera::Nth(Now.Steps, 1.0) <= 40.0, "it moves evenly between its cuts", Said("the uneven part of a frame's step %.2f px in the 99th of 100, %.1f px at most", Camera::Nth(Now.Steps, 0.99), Camera::Nth(Now.Steps, 1.0)));
 		Check(Now.Cuts <= std::ceil(Now.Real / 60.0), "a cut a minute at most", Said("%.0f in %.0f real s", Now.Cuts, Now.Real));
 		Check(Now.Astray + Broken.Astray == 0, "after a shot of the game's own it is back with the formation it held, or at a real fight", Said("%.0f of %.0f times astray", Now.Astray + Broken.Astray, Now.Shots + Broken.Shots));
 		Check(std::max(Now.Duels, Broken.Duels) <= AirHold::BetterS + 1.0, "it does not sit on two to four fighters while his bombers are up in formation", Said("%.1f real s at the longest, %.1f with the shots", Now.Duels, Broken.Duels));
 		Check(Broken.EmptyShare() <= 0.02 && Broken.BareShare() <= 0.18, "and with such shots taken from it there is still always something to look at", Said("all but empty %.1f%%, nothing of 60 px %.1f%%", 100.0 * Broken.EmptyShare(), 100.0 * Broken.BareShare()));
+		// (a formation in two parts, one high over the other)
+		const auto Hollows = [](const Camera& C) { return 100.0 * C.Hollow / std::max(C.Boxed, 1e-9); };
+		Check(Hollows(Parted) <= 0.5 * Hollows(Now) + 1.0, "of a formation in two parts the larger is in the middle of the picture", Said("nobody in the middle %.1f%% of the time, %.1f%% with both looked at, over %.0f real s", Hollows(Parted), Hollows(Now), Parted.Boxed));
+		Check(Parted.EmptyShare() <= 0.02 && Parted.BareShare() <= std::max(Now.BareShare(), 0.05) + 0.01 && Camera::Nth(Parted.Middling, 0.5) >= 0.97 * Camera::Nth(Now.Middling, 0.5), "and its aircraft as large as before or larger", Said("the middle one %.2f of its type's framing, %.2f with both; nothing of 60 px %.1f%%", Camera::Nth(Parted.Middling, 0.5), Camera::Nth(Now.Middling, 0.5), 100.0 * Parted.BareShare()));
+		Check(Camera::Nth(Parted.Steps, 0.99) <= std::max(6.0, Camera::Nth(Now.Steps, 0.99)) && Camera::Nth(Parted.Steps, 1.0) <= 40.0 && Parted.Cuts <= std::ceil(Parted.Real / 60.0), "as evenly, with no more cuts", Said("%.2f px in the 99th of 100, %.1f px at most, %.0f cuts", Camera::Nth(Parted.Steps, 0.99), Camera::Nth(Parted.Steps, 1.0), Parted.Cuts));
 		if (Squadron < 0) return;
 		Check(FollowNow.BareShare() <= 0.2 && FollowNow.EmptyShare() <= FollowWas.EmptyShare(), "a fighter squadron followed: near enough to see, and with company more often than before",
 			Said("nothing of 60 px %.1f%%, all but empty %.1f%%, was %.1f%%", 100.0 * FollowNow.BareShare(), 100.0 * FollowNow.EmptyShare(), 100.0 * FollowWas.EmptyShare()));
@@ -445,6 +466,26 @@ namespace
 			Check(Hold.Step(In.Planes, In.Groups, Told).Keys.empty(), "none of them up: nothing held, and the scene looks as it did", "");
 		}
 		{
+			// (one formation in two parts, six of it 390 m over the other nine, as the row flyHighRaid draws some)
+			Sky In;
+			In.Put(1, 0, false, 9, Here, 60.0);
+			In.Put(1, 0, false, 6, Here + Vec(0.0, 0.0, 390.0), 60.0);
+			for (size_t I = 0; I < In.Planes.size(); ++I) In.Planes[I].Key = static_cast<int>(100 + I);
+			AirHold Whole, Parted;
+			AirHold::Told Told;
+			const AirHold::Aim All = Whole.Step(In.Planes, In.Groups, Told);
+			Told.bPart = true;
+			const AirHold::Aim Nine = Parted.Step(In.Planes, In.Groups, Told);
+			Check(All.Keys.size() == 15 && Nine.Keys.size() == 9 && Nine.Keys.count(100) == 1 && Nine.Keys.count(109) == 0, "a formation in two parts: the larger is held, and all of it without the row", Said("%.0f and %.0f of 15", Nine.Keys.size(), All.Keys.size()));
+			Check(Nine.Away < 0.75 * All.Away, "and it stands nearer for it", Said("%.0f m for %.0f m", Nine.Away, All.Away));
+			// (as many in each a while: it does not go over; half as many again in the other: it does)
+			Told.Real = 0.05;
+			for (const int Key : { 100, 101, 102, 103 }) In.Drop(Key);
+			const bool bStays = Parted.Step(In.Planes, In.Groups, Told).Keys.count(108) == 1;
+			for (const int Key : { 104, 105 }) In.Drop(Key);
+			Check(bStays && Parted.Step(In.Planes, In.Groups, Told).Keys.count(114) == 1, "it keeps to that part until the other has half as many again", "");
+		}
+		{
 			// (how near: most of them within the picture, never larger than the most, never farther than it was)
 			Sky Close, Wide;
 			Close.Put(1, 0, false, 3, Here, 20.0);
@@ -510,7 +551,12 @@ int main(int Argc, char** Argv)
 	else
 	{
 		Law();
-		for (int I = 1; I < Argc; ++I) Play(Argv[I]);
+		bool bMixed = false;
+		for (int I = 1; I < Argc; ++I)
+		{
+			if (std::string(Argv[I]) == "--mixed") bMixed = true;
+			else Play(Argv[I], bMixed);
+		}
 	}
 	std::printf("%s\n", Failed ? "SOME CHECKS FAILED" : "ALL CHECKS PASSED");
 	return Failed ? 1 : 0;

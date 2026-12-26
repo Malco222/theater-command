@@ -60,7 +60,7 @@ describe('the sea behind the beach has three words (rulings 36 and 37)', () => {
     expect(h.open).toBe(false);
     expect(h.contested).toBe(false);
     expect(h.island).toBe(false);
-    expect(word(h)).toEqual({ value: 'can be closed', effect: 'the force ashore would be cut off from its supplies' });
+    expect(word(h)).toEqual({ value: 'can be closed', effect: 'the force ashore would be cut off from its supplies, and can hold out for about three months on what it carries' });
   });
 
   it('says "contested" with at least half and less than all of it, and the sea still counts as open', () => {

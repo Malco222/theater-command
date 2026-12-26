@@ -106,13 +106,42 @@ tornbill speed-tornbill-pro "$TORNPRO" -TheaterLandLive=prokhorovka-1943
     expect(code).toBe(0);
   });
 
+  // (26 Dec: Unreal's own debug drawing took 0.2 to 0.4 ms of the chip in every list of passes of 24 December and shows
+  // nothing. Those launches asked for the shadow maps' figures too, which may be what turned it on)
+  it("tells whether the engine's debug drawing runs without the shadow maps' figures", () => {
+    const tell = night.slice(night.indexOf('DEBUGASK="'), night.indexOf('\ntornbill() {'));
+    const bills = night.split('\n').filter((line) => line.includes('"$DEBUGASK"'));
+    expect(bills).toHaveLength(2); // (the map's and the torn ground's)
+    for (const line of bills) {
+      expect(line).not.toContain('-csvCategories');
+      expect(line).toContain('r.ProfileGPU.ShowUI=0'); // (else the list opens a window over the game)
+    }
+    expect(night.match(/^  debugpass "\$n"$/gm)).toHaveLength(2);
+    const pass = (name: string, ms: string): string => `[2026.12.28-04.31.00:000][500]LogRHI: Display:     ┃     0 │      0 │  0.0% ┊          │ 0.003 ms ┃     0 │   1.2% ┊          │  ${ms} ms ┃                   ${name}                    ┃`;
+    const tree = ['[2026.12.28-04.31.00:000][500]LogRHI: Display: GPU Profile for Frame 2500 - Graphics pipeline 0 - GPU 0', pass('Tonemap 1441x878 (PS GammaOnly=0)', '0.247')];
+    const said = (lines: string[]): string => {
+      const room = mkdtempSync(join(tmpdir(), 'debug-'));
+      mkdirSync(join(room, 'gpu'));
+      writeFileSync(join(room, 'gpu/x.log'), `${lines.join('\n')}\n`);
+      writeFileSync(join(room, 'fn.sh'), `O="${room}"\n${tell}\ndebugpass x\n`);
+      const ran = spawnSync('bash', [join(room, 'fn.sh')], { encoding: 'utf8' });
+      return ran.stdout + ran.stderr;
+    };
+    const runs = said(['r.ShaderPrint = "1"      LastSetBy: Code', ...tree, pass('Debug Drawing', '0.227')]);
+    expect(runs).toContain("THE ENGINE'S DEBUG DRAWING RUNS WITHOUT THE SHADOW MAPS' FIGURES TOO: 0.227 ms of the chip");
+    expect(runs).toContain('(r.ShaderPrint = "1" LastSetBy: Code)');
+    const not = said(['r.ShaderPrint = "0"      LastSetBy: Constructor', ...tree]);
+    expect(not).toContain("the engine's debug drawing is not in this launch (r.ShaderPrint = \"0\" LastSetBy: Constructor)");
+    expect(said(['nothing'])).toContain('the engine listed no passes');
+  });
+
   it('marks neither a launch that hid no hole nor one without its table', () => {
     const none = flown('nothing hidden');
     expect(none.said).toContain('NOTHING OF LandTorn0+LandCraters WAS HIDDEN');
     expect(none.said).toContain('no bill of the torn ground from this launch');
     expect(none.code).toBe(1);
     const bare = flown('no table');
-    expect(bare.said).toContain('no table after 1 s (its 10,000 frames were not reached): stopped');
+    expect(bare.said).toContain('no table after 1 s (its frames were not reached): stopped');
     expect(bare.stopped).toBe(true);
     expect(bare.code).toBe(1);
   });

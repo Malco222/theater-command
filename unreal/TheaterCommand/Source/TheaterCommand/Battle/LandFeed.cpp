@@ -535,6 +535,7 @@ namespace LandFeed
 			Row.Cal = E["cal"].Str("");
 			Row.Ground = E["ground"].Str("");
 			Row.Broke = E["brokeBy"]["by"].Str("");
+		Row.Nearer = E["brokeBy"]["nearer"].Str("");
 			Row.Unit = E["unit"].Int(-1);
 			Row.On = E["on"].Int(-1);
 			Row.By = E["by"].Int(-1);
@@ -709,6 +710,18 @@ namespace LandFeed
 		const double Fx = Cx - C0, Fy = Cy - R0;
 		auto Up = [&](int C, int R) { return static_cast<double>(Height[static_cast<size_t>(R * Cols + C)]); };
 		return (Up(C0, R0) * (1 - Fx) + Up(C1, R0) * Fx) * (1 - Fy) + (Up(C0, R1) * (1 - Fx) + Up(C1, R1) * Fx) * Fy;
+	}
+
+	std::string Recording::CallOf(int Id) const
+	{
+		const Block* B = BlockOf(Id);
+		if (!B) return std::string();
+		const std::string& Name = B->Short.empty() ? B->Name : B->Short;
+		if (Me < 0 || B->Side == Me || B->Side < 0 || B->Side > 1) return Name;
+		const bool bShared = std::any_of(Blocks.begin(), Blocks.end(), [&](const Block& Each) { return Each.Side == Me && (Each.Short.empty() ? Each.Name : Each.Short) == Name; });
+		if (!bShared) return Name;
+		const SideInfo& Its = Sides[B->Side];
+		return (!Its.Adj.empty() && (B->Nat.empty() || B->Nat == Its.Nat) ? Its.Adj : std::string("enemy")) + " " + Name;
 	}
 
 	const Block* Recording::BlockOf(int Id) const

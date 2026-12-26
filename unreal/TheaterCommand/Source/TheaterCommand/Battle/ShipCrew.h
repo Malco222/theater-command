@@ -19,6 +19,7 @@ class UObject;
 class USceneComponent;
 class UStaticMesh;
 class UTexture2D;
+namespace SeaDeckEye { struct Shape; }
 namespace StraightMesh { struct FLevel; }
 
 /**
@@ -61,6 +62,20 @@ public:
 	 * and up: nobody of hers serves those. False: she has none, and keeps her still figures. */
 	bool Lay(int32 Id, const FString& FineName, const ShipDecks::Grid& Decks, const FString& Class, const FString& Nation, const TArray<FVector>& Manned);
 
+	/** What her model gives a crew: every man's post and her rails (kept as long as this is). Null where none of hers is laid. */
+	const ShipCrew::Plan* PlanOf(const FString& FineName) const
+	{
+		const FFile* File = Files.Find(FineName);
+		return File ? File->Her.get() : nullptr;
+	}
+
+	/** What a camera beside a ship of that model has to know of her (Battle/SeaDeckEye): made the first time it is asked for, in
+	 * a millisecond or two, and kept. Null before a crew of hers has been laid, and where she has none. */
+	const SeaDeckEye::Shape* Beside(const FString& FineName, const ShipDecks::Grid& Decks);
+
+	/** Battle stations (Battle/ShipCrewStations): the crews laid from here on have only the watch at its posts until they are told
+	 * of the gong. Before the first Lay. */
+	void Stations(bool bOn) { Fleet.bStations = bOn; }
 	/** Who is aboard and what befell them; a frame is Begin, Sees and Lies for each ship, and then Draw here for its End. */
 	ShipCrew::Fleet& Men() { return Fleet; }
 	void Draw();
@@ -77,6 +92,7 @@ private:
 		std::shared_ptr<const ShipCrew::Plan> Her; // (null: no such file, or it does not read)
 		std::vector<std::pair<uint32_t, uint32_t>> Runs;
 		uint32_t NearPoints = 0;
+		std::shared_ptr<const SeaDeckEye::Shape> Beside; // (null: not asked for yet)
 	};
 	/** One look of one kind at one size. */
 	struct FPart
@@ -108,6 +124,8 @@ private:
 	/** The places in At and Before (and in Carried, PerMan numbers apiece) sent as all the instances Copies has. */
 	void Send(UInstancedStaticMeshComponent* Copies, int32 PerMan);
 	void DrawRods(int32 Which, const std::vector<ShipCrew::Rod>& Rods);
+	/** The doors that stand open, or the dark behind them. */
+	void DrawPanels(bool bDark);
 	FTransform TransformOf(const ShipCrew::Stance& Man) const;
 
 	// (Battle/ShipCrewDress.cpp)
@@ -120,6 +138,9 @@ private:
 	static void ReadCloth(FCloth& Of, const LandMen::Soldier& Plain);
 	/** A navy's, once it is read and whole. */
 	const FCloth* ClothOf(const std::string& File);
+	/** Whose cloth a man of that look wears: his own, or that of the same man with his helmet on (ShipCrew::LookRow::Same; which
+	 * of the two he has on his head is his numbers'). */
+	int32 ClothLook(int32 Kind, int32 Look) const;
 	/** Marks which of Shown's men are drawn in cloth and poses them, and makes what is wanting for them, Most meshes at the most. */
 	void ChooseCloth(int32 Most);
 	/** What a man of that look and face is drawn with at a level, his body first; false: nothing to be made. */
@@ -140,7 +161,8 @@ private:
 	TMap<FString, FFile> Files;
 	TMap<FString, TUniquePtr<FBody>> Bodies;
 	TMap<int32, FPart> Parts;
-	TWeakObjectPtr<UInstancedStaticMeshComponent> Rods[3]; // hoses, ropes, water
+	TWeakObjectPtr<UInstancedStaticMeshComponent> Rods[4]; // hoses, ropes, water, ladders
+	TWeakObjectPtr<UInstancedStaticMeshComponent> Panels[2]; // doors, and the dark behind them
 	UMaterialInterface* ClothInk = nullptr; // (held by Kept)
 	UTexture2D* Bones = nullptr;            // (held by Kept)
 	ShipCrew::Wardrobe Wardrobe;

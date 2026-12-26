@@ -74,6 +74,14 @@ namespace CampaignTextures
 	 * picture, cost some 20 ms a crater); the copies above it keep what they had.
 	 */
 	void UpdateBoxAll(UTexture2D* Texture, const TArray<FColor>& Pixels, int32 X0, int32 Y0, int32 X1, int32 Y1, int32 MaxLevel = MAX_int32);
+	/**
+	 * (Speed, tc.Speed.PaintPatches, 26 December 2026.) The same for several boxes, their edges counted in: the same picture and
+	 * the same smaller copies as UpdateBoxAll leaves after each of them. A pixel of a smaller copy that several boxes share
+	 * is made once, and the smallest copies, a pixel of which stands for a good part of the picture, are made from sums kept
+	 * since the last sending (FSquares). So everything that has changed since then must lie in the boxes; after an Update
+	 * or an UpdateBoxAll of the picture the sums are made afresh.
+	 */
+	void UpdateBoxesAll(UTexture2D* Texture, const TArray<FColor>& Pixels, const TArray<FIntRect>& Boxes);
 
 	/** The size of the detail pictures, each way. */
 	constexpr int32 DetailSize = 512;

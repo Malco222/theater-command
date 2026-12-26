@@ -6,7 +6,7 @@
     "mot": 1, "art": 2, "arm": 2,
     "ftr": 2, "bmr": 3,
     "dd": 2, "ss": 2, "tp": 2, "ca": 3, "cv": 6, "bb": 6,
-    "factory": 3, "yard": 3, "fort": 3, "field": 2, "aa": 1, "strip": 1, "lights": 1
+    "factory": 3, "yard": 3, "fort": 3, "field": 2, "aa": 1, "strip": 1, "lights": 1, "rifles": 3
   },
   "special": 1,
   "needs": { "arm": 1, "ftr": 1, "bmr": 2 },

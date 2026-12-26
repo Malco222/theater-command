@@ -4,6 +4,8 @@
 #include "Misc/Parse.h"
 #include "Modules/ModuleManager.h"
 #include "Battle/AirBands.h"
+#include "Campaign/GroundAhead.h"
+#include "LaunchAhead.h"
 #include "Release2Ship.h"
 #include "Look/WholeLook.h"
 #include "Campaign/LayoutWatch.h"
@@ -49,10 +51,16 @@ public:
 		LayoutWatch::Start();
 		// (an update's last launch, -TheaterPicturesAhead: every picture of the project made ready once; Campaign/PicturesAhead.h)
 		PicturesAhead::Start();
+		// (tc.Speed.AssetsAhead: the engine's search of its asset files, begun now and not at the end of its start; LaunchAhead.h)
+		LaunchAhead::Begin();
+		// (tc.Speed.GroundAhead: the campaign map's ground, begun on other threads while the engine starts; Campaign/GroundAhead.h.
+		// After the list, which sets its switch and the looks it is painted with.)
+		GroundAhead::Begin();
 	}
 
 	virtual void ShutdownModule() override
 	{
+		GroundAhead::GoHome();
 		// (an air battle's painters, if any is still at work: Battle/AirBands.h)
 		AirBands::GoHome();
 		PicturesAhead::Stop();

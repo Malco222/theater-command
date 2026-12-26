@@ -4690,8 +4690,10 @@ static void TestGlobe(const char* Folder)
 		std::printf("(the order signs' folder was not given: the source was not read for the globe's places)\n");
 		return;
 	}
-	std::string Asks, Globes, Ellipses, Layer;
-	CHECK(SourcesSaying(Folder, "MarkOf(", Asks) == 3 && Contains(Asks, "EdgeSeals.h") && Contains(Asks, "EdgeSeals.cpp") && Contains(Asks, "EdgeNewsLayer.cpp"));
+	std::string Asks, Layers, Globes, Ellipses, Layer;
+	// (by its first word, the glyph: the finer ships' hulls have a MarkOf of their own, Battle/ShipGritCore.h)
+	CHECK(SourcesSaying(Folder, "MarkOf(EGlyph", Asks) == 2 && Contains(Asks, "EdgeSeals.h") && Contains(Asks, "EdgeSeals.cpp"));
+	CHECK(SourcesSaying(Folder, "Look::MarkOf(", Layers) == 1 && Layers == "EdgeNewsLayer.cpp");
 	CHECK(SourcesSaying(Folder, "EGlyph::Globe", Globes) == 1 && Globes == "EdgeSeals.cpp");
 	CHECK(SourcesSaying(Folder, "EStroke::Ellipse", Ellipses) == 2 && Contains(Ellipses, "EdgeSeals.cpp") && Contains(Ellipses, "EdgeNewsLayer.cpp"));
 	const std::string Text = SourceText(Folder, "EdgeNewsLayer.cpp");

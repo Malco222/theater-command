@@ -46,8 +46,8 @@ describe('the fifth round\'s picture steps say what the rules give', () => {
   it('the Soviet Union, December 1941: one page moves the army, one press each', () => {
     load('feel3-sov-dec1941');
     expect([TC().view().date, TC().view().round.bright]).toEqual(['December 1941', 23]);
-    expect(todo()).toContain('23 CORPS WAIT IN THE REAR');
-    expect(orders).toContain('press\t23 CORPS WAIT IN THE REAR');
+    expect(todo()).toContain('22 CORPS WAIT IN THE REAR');
+    expect(orders).toContain('press\t22 CORPS WAIT IN THE REAR');
     const moves = (): Page => TC().page('moves');
     let p = moves();
     expect(p.title).toBe('MOVE THE ARMY');
@@ -71,8 +71,8 @@ describe('the fifth round\'s picture steps say what the rules give', () => {
     const corps = p.sections.find((s) => s.heading.startsWith('NEW CORPS'))!.rows[0];
     says(`"${corps.title}", with ${corps.buttons[0].label} as its button`);
     expect(todo().some((t) => t.endsWith('CORPS WAIT IN THE REAR'))).toBe(false);
-    expect(TC().view().round.bright).toBe(14);
-    says('counts 14 armies where it counted 23');
+    expect(TC().view().round.bright).toBe(15);
+    says('counts 15 armies where it counted 23');
   }, 120000);
 
   it('Italy, March 1941: the war question names who joins, one order crosses the sea, and the board shows the best value first', () => {
@@ -80,7 +80,9 @@ describe('the fifth round\'s picture steps say what the rules give', () => {
     expect(TC().view().date).toBe('March 1941');
     const war = (TC().warPlan('GRE').lines as string[]);
     says(`"${war[0]}" and "${war[1]}" and "${war[2]}"`);
-    expect(war).toHaveLength(8);
+    // (one line more since the row goodname is on, 26 December 2026: "Your name: ...", what this war does to how others see him)
+    expect(war).toHaveLength(9);
+    expect(war.filter((l) => l.startsWith('Your name: '))).toHaveLength(1);
     const pay = war.find((l) => l.startsWith('Your industry goes'))!;
     says(`"${pay.slice(0, pay.indexOf('. ') < 0 ? undefined : pay.indexOf('. ') + 1)}"`);
     const g = loadGame(TC().save().text)!, rome = g.byName.Rome;

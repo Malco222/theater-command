@@ -689,7 +689,7 @@ bool FLandCloth::MakeSet(const LandMen::Crowd& Men, int32 Set)
 		LandClothPlain::Tally Made;
 		UMaterialInstanceDynamic* FarPartInk = InkFor(*Cloth, Farthest);
 		UStaticMesh* PlainMesh = FarPartInk && LandClothPlain::Make(*Cloth, Cloth->Body[Farthest], Plainer, &Made)
-			? ClothMesh(Owner.Get(), Men, Set, Plainer, true, bThrown, FarPartInk, U) : nullptr;
+			? ClothMesh(Owner.Get(), Men, Set, Plainer, true, bThrown, FarPartInk, U, nullptr) : nullptr;
 		if (PlainMesh)
 		{
 			Keep->Add(PlainMesh);

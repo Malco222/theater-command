@@ -260,7 +260,7 @@ export interface LandUnit extends UnitBase {
 }
 
 const ORD =(n: number): string => { const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); };
-const KIND_WORD: Record<Kind, string> = { inf: 'Infantry', mtn: 'Mountain', cav: 'Cavalry', eng: 'Engineers', mot: 'Motorized', arm: 'Armoured', art: 'Artillery', fort: 'Fortress' };
+const KIND_WORD: Record<Kind, string> = { inf: 'Infantry', mtn: 'Mountain', cav: 'Cavalry', eng: 'Engineers', mot: 'Motorized', arm: 'Armored', art: 'Artillery', fort: 'Fortress' };
 const TEAM_WORD: Record<Team, string> = { mg: 'Machine-Gun Battalion', mor: 'Mortar Battalion', snp: 'Sniper Detachment', atg: 'Anti-Tank Battalion' };
 /** The team a ticket force makes, where its kind is one (release 2). */
 export const teamOf = (f: { kind: string }): Team | undefined => (TEAMS as readonly string[]).includes(f.kind) ? (f.kind as Team) : undefined;
@@ -296,16 +296,17 @@ const BRIGADES = ['UK', 'CAN', 'AUS', 'NZL', 'NZ', 'SAF', 'IND'];
  * The kind's word in a division's name, as its army's English wrote it (the historian, 22 November 18:54Z,
  * historian/unit-type-words-by-nation.md, from the UI director's "4th Armored"): the US Armored and Motorized, Britain
  * and the Commonwealth Armoured and Motor; Germany's Panzer, its motorized divisions Panzergrenadier from mid-1943;
- * the Soviets' and Japan's Tank, the Soviets' Motorized, Rifle and Mountain Rifle (the historian, 19:09Z); every other army Armoured and Motorised (the UI director's house
- * style, 19:03Z: "Panzer" a proper name, "1st Panzer Division"). 'ym' the battle's year times 12 plus the month from 1.
+ * the Soviets' and Japan's Tank, the Soviets' Motorized, Rifle and Mountain Rifle (the historian, 19:09Z); every other army Armored and Motorized, as the whole battle
+ * screen is written for its American player (the screens tester, 26 December 2026; "Panzer" a proper name, "1st Panzer
+ * Division"). 'ym' the battle's year times 12 plus the month from 1.
  */
 function kindWord(nat: string, k: Kind, ym = 0): string {
-  if (k === 'arm') return nat === 'USA' ? 'Armored' : nat === 'GER' ? 'Panzer' : nat === 'SOV' || nat === 'JAP' ? 'Tank' : 'Armoured';
+  if (k === 'arm') return nat === 'GER' ? 'Panzer' : nat === 'SOV' || nat === 'JAP' ? 'Tank' : BRIGADES.includes(nat) ? 'Armoured' : 'Armored';
   if (k === 'mot') {
     if (nat === 'USA' || nat === 'SOV') return 'Motorized';
     if (BRIGADES.includes(nat)) return 'Motor';
     if (nat === 'GER') return ym >= 1943 * 12 + 6 ? 'Panzergrenadier' : 'Motorized';
-    return 'Motorised';
+    return 'Motorized';
   }
   // (the Soviets' foot: the Rifle Division, as its Rifle Regiments under it)
   if (k === 'inf' && nat === 'SOV') return 'Rifle';

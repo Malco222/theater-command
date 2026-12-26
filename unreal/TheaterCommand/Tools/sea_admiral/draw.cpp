@@ -126,13 +126,17 @@ namespace
 int main(int N, char** V)
 {
 	if (N < 7) return 2;
-	// (a "+" at its end: with the admiral's orders, BROADSIDE and the dodge, by live.ts's stand-in for them)
+	// (a "+" at its end: with the admiral's orders, BROADSIDE and the dodge, by live.ts's stand-in for them; "*": a night action, with
+	// them too)
 	std::string Moment = V[3];
-	const bool bAdmiral = !Moment.empty() && Moment.back() == '+';
+	const bool bNight = !Moment.empty() && Moment.back() == '*', bAdmiral = bNight || (!Moment.empty() && Moment.back() == '+');
 	if (bAdmiral) Moment.pop_back();
+	// ("-rest" at its end: with the row "stepback", and he has touched nothing for nine seconds since)
+	const bool bSitsBack = Moment.size() > 5 && Moment.compare(Moment.size() - 5, 5, "-rest") == 0;
+	if (bSitsBack) Moment.resize(Moment.size() - 5);
 	// (the fleets: "-few" two small lines, "-18" eighteen pieces a side, else the largest)
 	const bool bSmall = Moment.find("few") != std::string::npos, bEighteen = Moment.find("-18") != std::string::npos;
-	Rules R(V[1], Moment == "after-lost" ? 6 : bSmall ? 0 : bEighteen ? 7 : 5, Moment == "after" ? 3 : Moment.compare(0, 5, "chase") == 0 ? 1 : 7, true, bAdmiral);
+	Rules R(V[1], Moment == "after-lost" ? 6 : bSmall ? 0 : bEighteen ? 7 : 5, Moment == "after" ? 3 : Moment.compare(0, 5, "chase") == 0 ? 1 : Moment.find("moon") != std::string::npos ? 4 : 7, true, bAdmiral, bNight);
 	Scene S;
 	S.D.SetMeasure(Letters(V[2]));
 	S.Window(std::atof(V[4]), std::atof(V[5]));
@@ -140,7 +144,7 @@ int main(int N, char** V)
 	Behind(S, 2300.0, 420.0, 8.0, 0.0);
 	S.Look(0.05);
 	const bool bTips = Moment.compare(0, 5, "setup") == 0 || Moment == "first-order" || Moment.find("tip") != std::string::npos;
-	if (!bTips) S.D.Knows({ "pick", "engage", "pace", "plot", "film", "broadside", "focus", "dodge" });
+	if (!bTips) S.D.Knows({ "pick", "engage", "pace", "plot", "film", "broadside", "focus", "dodge", "silence", "openfire" });
 	Rest(S, R, 0.6);
 	double X = 0.0, Y = 0.0;
 
@@ -182,6 +186,23 @@ int main(int N, char** V)
 		Behind(S, 1500.0, 330.0, 7.0, 0.05);
 		Rest(S, R, 1.0);
 	}
+	else if (Moment.compare(0, 5, "night") == 0)
+	{
+		// (the fleets close in the dark; "sight": the enemy just made out; "silent": guns silent till he is near; "guns": the fight)
+		S.D.Press("begin");
+		if (Moment.find("silent") != std::string::npos) S.D.Press("holdfire");
+		if (Moment.find("sight") != std::string::npos || Moment.find("silent") != std::string::npos)
+			while (!S.Last["sea"]["night"]["sighted"].Truth() && S.Last["over"].IsNull()) S.Frame(R, 0.05);
+		if (Moment.find("silent") != std::string::npos)
+			while (S.Last["sea"]["night"]["near"].Num(9999.0) > 2400.0 && !S.Last["sea"]["night"]["met"].Truth()) S.Frame(R, 0.05);
+		if (Moment.find("guns") != std::string::npos)
+		{
+			while (!S.Last["sea"]["night"]["met"].Truth() && S.Last["over"].IsNull()) S.Frame(R, 0.05);
+			Till(S, R, S.T + 40.0);
+		}
+		Behind(S, 1100.0, 330.0, 9.0, 0.0);
+		Rest(S, R, 1.0);
+	}
 	else if (Moment.compare(0, 6, "engage") == 0)
 	{
 		S.D.Press("begin");
@@ -206,6 +227,7 @@ int main(int N, char** V)
 		Behind(S, 900.0, 520.0, 13.0, 0.0, 24.0);
 		S.Look(0.05);
 		const std::vector<int> Bb = Of(S, true, "bb"), Foe = Of(S, false, "bb");
+		if (!Bb.empty()) S.Dyes[Bb.front()] = { "red" };
 		if (!Bb.empty()) S.D.Press("pick:" + std::to_string(Bb.front()));
 		if (PointAt(Foe) >= 0) Click(1);
 		X = S.Wide() * 0.5; Y = S.High() * 0.62;
@@ -294,7 +316,7 @@ int main(int N, char** V)
 		Fight(9999.0);
 		for (int I = 0; I < 40; ++I) S.Frame(R, 0.05);
 	}
-	else if (Moment == "failed") { S.D.Failed("TypeError: undefined is not an object"); }
+	else if (Moment == "failed") { S.D.Failed(); }
 	else if (Moment == "box")
 	{
 		Behind(S, 1500.0, 520.0, 14.0, 0.0);
@@ -306,6 +328,11 @@ int main(int N, char** V)
 	else { std::fprintf(stderr, "no moment %s\n", Moment.c_str()); return 2; }
 	// (the names slide to their places: let them)
 	if (Moment != "film" && Moment != "ride") for (int I = 0; I < 12; ++I) S.Look(0.05);
+	if (bSitsBack)
+	{
+		S.D.StepsAside(true);
+		for (int I = 0; I < 190; ++I) S.Look(0.05);
+	}
 	const Sheet& P = S.Look(0.001);
 	Write(S, P, V[6]);
 	std::printf("%s: %zu things, t %.0f, %d orders, %d refused\n", Moment.c_str(), P.Items.size(), S.T, S.Orders, S.Refused);

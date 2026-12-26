@@ -36,12 +36,13 @@ describe('the fourth round\'s picture steps say what the rules give', () => {
     expect([v.todo[0].t, v.todo[0].k, v.todo[0].tone]).toEqual(['OIL RUNS OUT IN 1 MONTH', 'page:oil', 1]);
     expect(steps.split('\n')).toContain(`press\t${v.todo[0].t}`);
     const oil = TC().page('oil');
-    expect([oil.title, oil.headline]).toEqual(['OIL', 'Enough for 1 month at this rate']);
+    expect([oil.title, oil.headline]).toEqual(['OIL', 'Enough for 1.7 months at this rate: empty in February 1942']);
     says(`"${oil.headline}"`);
     expect(oil.note.split('\n')).toHaveLength(3);
     for (const line of oil.note.split('\n')) says(`"${line}"`);
     expect(oil.top.map((b: { label: string }) => b.label)).toEqual(['SUPPLIES']);
-    expect(oil.sections.map((s: { heading: string }) => s.heading.replace(/ +/g, ' '))).toEqual(['WHAT YOU CAN DO', 'COMES IN EACH MONTH \u00B7 14', 'GOES OUT EACH MONTH \u00B7 39.1']);
+    expect(oil.sections.map((s: { heading: string }) => s.heading.replace(/ +/g, ' '))).toEqual(['WHAT YOU CAN DO', 'YOUR FLEETS AT SEA', 'COMES IN EACH MONTH \u00B7 14', 'GOES OUT EACH MONTH \u00B7 39.1']);
+    says('the block YOUR FLEETS AT SEA');
     says('COMES IN EACH MONTH \u00B7 14 and GOES OUT EACH MONTH \u00B7 39.1');
     const first = oil.sections[0].rows[0];
     says(`"${first.title}", "${first.lines[0]}", with a button ${first.buttons[0].label}`);
@@ -56,7 +57,9 @@ describe('the fourth round\'s picture steps say what the rules give', () => {
     for (const place of ['Polesie', 'Vinnitsa']) expect(rows.filter((r) => r.place === place && r.tag === 'LOST').map((r) => r.text)).toEqual(['The line broke and the province is lost.']);
     expect(rows.some((r) => r.place === 'Bukovina')).toBe(false);
     expect(new Set(rows.map((r) => `${r.place}|${r.tag}|${r.text}`)).size).toBe(rows.length);
-    expect(rows.some((r) => r.text === '225 bombers struck the troops there as January opened.')).toBe(true);
+    // (Since the seventh round his air staff's raids on troops at three places are one row; the two on towns stay a row each.)
+    expect(rows.some((r) => r.text === '225 bombers broke down its defences as January opened.')).toBe(true);
+    expect(rows.filter((r) => r.place === 'Three provinces').map((r) => r.text)).toEqual(['Their bombers hit factories in Lille, Bordeaux and Brussels.', 'Your bombers struck the troops in Debrecen, Vinnitsa and Polesie.']);
     expect([out.view.todo[0].t, out.view.todo[0].tone]).toEqual(['OIL RUNS OUT THIS MONTH', 1]);
     says(out.view.todo[0].t);
   }, 120000);

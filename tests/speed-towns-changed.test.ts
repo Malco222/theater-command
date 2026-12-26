@@ -24,7 +24,7 @@ import { describe, expect, it } from 'vitest';
 
 const tools = 'unreal/TheaterCommand/Tools/speed_night';
 const night: string = readFileSync(`${tools}/night-speed.sh`, 'utf8');
-const steps: string[] = readFileSync(`${tools}/open_war/towns-changed.steps.txt`, 'utf8').split('\n').filter((l) => l && !l.startsWith('#'));
+const steps: string[] = readFileSync(`${tools}/open_war/towns-changed.steps.txt`, 'utf8').split('\n').filter((l: string) => l && !l.startsWith('#'));
 
 type How = { on: boolean; says?: 'on' | 'off'; line?: boolean; laid?: number; spare?: boolean; raise?: number; extra?: boolean; drift?: number; calm?: boolean };
 

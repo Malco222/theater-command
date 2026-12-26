@@ -50,6 +50,27 @@
 // (air.ts, find 21). Both wars were played on 5c8d93b5f (on which this test passed whole) and on 7008b0ce4, every month's
 // save laid beside its fellow, field by field: they differ in those headlines alone (fourteen of them by month twelve),
 // seated Japan's from month eight and the war nobody plays from month nine. So only those fingerprints were taken again.
+// Retaken on the plain words of the seventh round (25 December 2026, tests/plain-words-r2.test.ts). They have no switch and
+// change sentences a save keeps, and nothing else in it: "took <1% more damage" is "less than 1%", a fleet is "the Home
+// Fleet" but "Force H", and "Romania sells Romanian oil for Italy to Germany" is "Romanian oil to Germany". Both wars were
+// played on fbd087cf1 (on which this test passed whole) and on that head with those words, every month's save laid beside
+// its fellow, field by field: they differ in the texts of air reports and headlines alone. So all the fingerprints were
+// taken again but the one of the war nobody plays on its first day.
+// Retaken on 3310ead0e (26 December 2026). One of its mends has no switch: a corps the ships bring home lands at a harbour
+// with room for it (game.ts homeQuay), where it stood sixth in a full London. Both wars were played on bb211919c (on which
+// this test passed whole) and on that head, every month's save laid beside its fellow, field by field: III Corps (BEF)
+// lies in Kent, not London, from June 1940 on (seated Japan's war; July in the one nobody plays), one more corps finds its
+// place in London for it the month after, and in nothing else do they part. So only the fingerprints from then on differ.
+// Retaken on the words of the campaign's screens (26 December 2026), as tests/far-roads-same-save-r2 was, and on the same
+// comparison: this file's two wars are that file's. Both were played on 277687fa1 (on which this test passed whole) and on
+// the joined tree cea80853d, every month's save laid beside its fellow, field by field: they differ in the results and
+// lines of the shore, air and land reports and in the headlines that carry them, and in nothing else. So every
+// fingerprint but the first of the war nobody plays was taken again.
+// Retaken on the join of 26 December 2026 with the update's b16999400. One change in it has no switch and changes sentences a
+// save keeps, and nothing else in it: the lines of a land battle's report name green and trained men and the losses in
+// plainer words (f03629e10: "Attackers with some battles behind them, defenders new to battle"). Both wars were played on
+// a84a3cd39 (on which this test passed whole) and on the joined tree 3c90ef917, every month's save laid beside its fellow,
+// field by field: they differ in the reports' lines alone (the first save of the war nobody plays, which has none, is the same).
 import { vi } from 'vitest';
 vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
 // @ts-ignore node's own module: the tree's type check loads three's types only

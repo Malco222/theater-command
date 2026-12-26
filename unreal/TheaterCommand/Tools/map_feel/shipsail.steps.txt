@@ -1,0 +1,32 @@
+# Fleets that sail like ships on the campaign map (release 2, rows "shipway", "shipride", "shipsmoke"). How to run it, what to
+# time and what keeps them off: NOTES-shipsail.md beside this. Played with -TheaterShipWay -TheaterShipRide -TheaterShipSmoke,
+# and without the three for the pictures "before". Each step's picture is step-NNN.png.
+
+# 001-003: Britain, September 1939
+start	UK 1939-09 seed 1
+key	space
+close
+# 004: the Dover Fleet on patrol in the Channel, close to. Must show: a thin pale wisp from each funnel, torn by the wind and
+# leaning the way the flags fly; broken water at each bow and a wash along the hull; foam astern that the sea shows through.
+# No soft grey disc or strip for smoke, no ship standing out of the water, no solid white stripe behind her
+look-at	Cotentin near
+# 005: the water off Norway, where the Home Fleet will pass
+look-at	Bergen middle
+# 006: the Home Fleet in hand
+select-unit	Home Fleet
+# 007: a second after the order: she gathers way, dark smoke pours from the funnels and lies down astern, the old smoke still pale
+order-sea	Norwegian Sea	does
+# 008: come to rest in the Norwegian Sea: one short wake straight behind her, the smoke thin and pale again
+look-at	Trondheim far
+# 009: the water between Crete and Derna
+look-at	Derna middle
+# 010: the Mediterranean Fleet in hand
+select-unit	Mediterranean Fleet
+# 011: a second after the order, heading west
+order-sea	Central Mediterranean	does
+# 012: come to rest east of Malta
+look-at	Malta middle
+# 013-015: ten seconds each of moving and zooming, for the frame rate, with the Dover Fleet in the middle of it
+pan-zoom	Cotentin near
+pan-zoom	Cotentin middle
+pan-zoom	Cotentin far

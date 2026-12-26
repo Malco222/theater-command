@@ -145,8 +145,15 @@ describe('what can stop a run, as data (src/campaign/quiet.ts)', () => {
     // (56 since that was played: left there it stops a run again after three months and a year, and stands between; and what
     // the savings wait for besides, research, a factory or men, is a row that stops a run when it is new.)
     // (57 since the campaign's sixth round: the ground his armies could take this month is an offer, which stops no run.)
-    expect(QUIET_ROWS.length).toBe(57);
-    expect(new Set(QUIET_ROWS.map((c) => c.id)).size).toBe(57);
+    // (60 since the war meetings: an ally's letter and a place owed to an ally each stop a run once, a meeting he left stops none.)
+    // (62 since the seventh round: corps that wait for ships are a chore, and a stronger enemy newly beside his ground stops a run once.)
+    // (63 since a town away from home beside a stronger enemy: told once, and then it stops no run.)
+    // (64 since a front that has stood still for months names a way round it: moves-around.ts.)
+    // (67 since MAKE IT HAPPEN was played: a unit he asked for comes later or waits for men, and money is free beside one.)
+    // (70: research goals and the money kept back for a corps, and the coast watch's old shores among the standing jobs.)
+    // (71: an army far from every war, over the sea. 72: an army on his frontier in peacetime.)
+    expect(QUIET_ROWS.length).toBe(72);
+    expect(new Set(QUIET_ROWS.map((c) => c.id)).size).toBe(72);
     for (const c of QUIET_ROWS) {
       expect(() => new RegExp(c.k), c.id).not.toThrow();
       expect(() => new RegExp(c.t), c.id).not.toThrow();
@@ -156,7 +163,7 @@ describe('what can stop a run, as data (src/campaign/quiet.ts)', () => {
     }
     // (the same fix: a small directive newly set and a country ready to trade are told among the skipped months, no more)
     // (the third look of the playtest of 24 December: the empty reserve stops a run once, 'men', and is a chore from then on)
-    expect(QUIET_ROWS.filter((c) => !c.key).map((c) => c.id)).toEqual(['bids-wait', 'withered', 'fleet-idle', 'stores-year', 'promise-next', 'directive-kept', 'directive-due', 'besieging', 'strikes', 'reserves', 'generals', 'house', 'airfield', 'ruins', 'spies', 'saved-old', 'money-old', 'men-old', 'queue', 'short', 'aim']);
+    expect(QUIET_ROWS.filter((c) => !c.key).map((c) => c.id)).toEqual(['bids-wait', 'ally-table', 'withered', 'fleet-idle', 'stores-year', 'promise-next', 'directive-kept', 'directive-due', 'frontier', 'arrived-old', 'besieging', 'strikes', 'shores-old', 'reserves', 'reserves-sea', 'generals', 'house', 'airfield', 'ruins', 'spies', 'saved-old', 'money-old', 'men-old', 'wish-old', 'queue', 'short', 'aim']);
     // The last class takes every row, so a row a later build adds is told once and never run past.
     const last = QUIET_ROWS[QUIET_ROWS.length - 1];
     expect(last).toEqual({ id: 'other', k: '', t: '', key: 'list', by: 'title', why: 'New on your list: {t}.' });
@@ -179,7 +186,7 @@ describe('what can stop a run, as data (src/campaign/quiet.ts)', () => {
     expect(cls('siege:4', 'YOU BESIEGE PLOVDIV')).toBe('besieging');
     expect(cls('page:moves', '3 PROVINCES LIE OPEN')).toBe('open-ground');
     expect(cls('generals', '2 GENERALS HAVE NO COMMAND')).toBe('generals');
-    expect(cls('research', 'A DESIGN TEAM IS IDLE')).toBe('idle');
+    expect(cls('research', 'A RESEARCH TEAM IS IDLE')).toBe('idle');
     expect(cls('arsenal', 'NOTHING IS ON ORDER')).toBe('order');
     // (find 5 of the campaign playtest of 24 December 2026: the row counts only the towns worth building in)
     expect(cls('page:home', '2 TOWNS ARE WORTH BUILDING IN')).toBe('towns');
@@ -187,19 +194,22 @@ describe('what can stop a run, as data (src/campaign/quiet.ts)', () => {
     expect([quietRowClass({ k: 'arsenal', t: 'MONEY LIES IDLE', tip: '', sort: 'new' }).id, quietRowClass({ k: 'page:home', t: 'MONEY LIES IDLE', tip: '', sort: 'old' }).id]).toEqual(['money', 'money-old']);
     expect(cls('page:home', 'A TOWN HAS NOTHING QUEUED')).toBe('queue');
     expect(cls('page:goals', '2 DIVISIONS SHORT OF YOUR GOAL')).toBe('short');
+    // (the playtest of the monthly orders, 25 December 2026: the money for a corps his goal or his border asks for)
+    expect(quietRowClass({ k: 'page:goals', t: '2 DIVISIONS SHORT OF YOUR GOAL', tip: '', sort: 'pays' }).id).toBe('short-pays');
+    expect(cls('arsenal', 'YOUR ARMY COULD BE LARGER')).toBe('army');
     // (The goal's row of the bids opens YOUR GOODS FOR SALE since the fifth round of the same day, and is counted with them.)
     expect([quietRowClass({ k: 'page:goods', t: 'YOUR GOAL: CHOOSE A BUYER', tip: '', sort: 'waits' }).id, quietRowClass({ k: 'page:goods', t: 'YOUR GOAL: CHOOSE A BUYER', tip: '', sort: 'unsold' }).id]).toEqual(['bids-wait', 'bids']);
     expect(quietRowCount('3 CORPS HAVE NO SUPPLIES')).toBe(3);
     expect(quietRowCount('A CORPS HAS NO SUPPLIES')).toBe(1);
-    expect(quietRowMark({ k: 'research', t: '2 DESIGN TEAMS ARE IDLE', tip: '' })).toEqual({ id: 'idle', t: '2 DESIGN TEAMS ARE IDLE', n: 2 });
+    expect(quietRowMark({ k: 'research', t: '2 RESEARCH TEAMS ARE IDLE', tip: '' })).toEqual({ id: 'idle', t: '2 RESEARCH TEAMS ARE IDLE', n: 2 });
   });
 
   it('a chore never stops a run, a red row always does, and the rest only when it is new since the hand-over', () => {
     const names = (w: string): boolean => ['athens', 'salonika', 'greece'].includes(w);
     const row = (k: string, t: string, tip = ''): QuietRow => ({ k, t, tip });
     const besieged = row('goto:1', 'ATHENS IS BESIEGED');
-    const idle1 = row('research', 'A DESIGN TEAM IS IDLE');
-    const idle2 = row('research', '2 DESIGN TEAMS ARE IDLE');
+    const idle1 = row('research', 'A RESEARCH TEAM IS IDLE');
+    const idle2 = row('research', '2 RESEARCH TEAMS ARE IDLE');
     const directive = row('page:cabinet', 'A NEW DIRECTIVE', 'The war cabinet: Recruit an agent. It is due in three months.');
     const due = row('page:cabinet', 'THE DIRECTIVE IS DUE NEXT MONTH');
     const generals = row('generals', '2 GENERALS HAVE NO COMMAND');
@@ -209,7 +219,7 @@ describe('what can stop a run, as data (src/campaign/quiet.ts)', () => {
     // Measured against a hand-over with an empty list, everything but the chores is new.
     expect(quietRowSigns([besieged, idle1, directive, due, generals, woken], [], names)).toEqual([
       { key: 'siege', why: 'Athens is besieged.' },
-      { key: 'research', why: 'A design team is idle.' },
+      { key: 'research', why: 'A research team is idle.' },
       { key: 'cabinet', why: 'The cabinet has set a new directive: Recruit an agent.' },
       { key: 'enemy', why: 'The enemy is beside Salonika.' },
     ]);
@@ -217,7 +227,7 @@ describe('what can stop a run, as data (src/campaign/quiet.ts)', () => {
     const before = [idle1, directive, woken].map(quietRowMark);
     expect(quietRowSigns([idle1, directive, due, generals, woken], before, names)).toEqual([]);
     // ...but one more idle team does (the count has grown), and a town besieged does every month it stands.
-    expect(quietRowSigns([idle2], before, names)).toEqual([{ key: 'research', why: '2 design teams are idle.' }]);
+    expect(quietRowSigns([idle2], before, names)).toEqual([{ key: 'research', why: '2 research teams are idle.' }]);
     expect(quietRowSigns([besieged], [besieged].map(quietRowMark), names)).toEqual([{ key: 'siege', why: 'Athens is besieged.' }]);
     // A row of a kind nobody has written yet is told once, the month it comes.
     const unknown = row('page:later', 'THE HARBOUR MASTER WAITS');
@@ -336,7 +346,7 @@ describe('a Greek war pressed only by the run, and the same months ended by hand
       expect(p.missed).toEqual([]);
     }
     // (the second stop is the one the step file's picture 005 must show)
-    expect(later[0].end.line).toBe('One month passed: it is now December 1939. Stopped because: 5,167 lies idle: it would pay for a machine-gun brigade, or a market hall at Salonika.');
+    expect(later[0].end.line).toBe('One month passed: it is now December 1939. Stopped because: 5,167 lies idle: it would pay for an infantry corps, or a market hall at Salonika.');
   });
 
   it('the run leaves the war unchanged: the same months ended by hand give the same save, letter for letter', () => {
@@ -710,7 +720,7 @@ describe('the picture steps', () => {
     const flat = steps.replace(/\n# /g, ' ');
     expect(flat).toContain('"Two quiet months passed: it is now November 1939. Stopped because: Bids are waiting: 4 bids stand for your Greek exports."');
     expect(flat).toContain('"The treasury went from 2,235 to 4,190."');
-    expect(flat).toContain('"One month passed: it is now December 1939. Stopped because: 5,167 lies idle: it would pay for a machine-gun brigade, or a market hall at Salonika."');
+    expect(flat).toContain('"One month passed: it is now December 1939. Stopped because: 5,167 lies idle: it would pay for an infantry corps, or a market hall at Salonika."');
     expect(flat).toContain('"October 1939. Running the quiet months: 1 of 12 at most. Any key stops the run."');
     expect(flat).toContain('NO brass-edged block');
   });

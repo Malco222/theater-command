@@ -1,4 +1,5 @@
 #include "Battle/SeaDayCore.h"
+#include "Battle/ShipSeaCore.h"
 
 #include <algorithm>
 #include <cmath>
@@ -877,6 +878,107 @@ namespace SeaDay
 		L.Stars.Seed = SplitMix(F.Seed * 31ull + 101ull);
 		L.Stars.Bright = Scale(LightOfStill(Grey(0.8), FitRed, FitBlue), 1.0 / std::exp2(L.Bias));
 		return L;
+	}
+
+	NightFilm FilmNightOf(const Field& F)
+	{
+		NightFilm N;
+		const bool bMoon = F.bLight && F.MoonUp > 0.0 && F.MoonLit > 0.0;
+		// (a moon just risen lights little; from 6 degrees up she lights as she is lit herself)
+		N.Moon = bMoon ? Clamp(F.MoonLit, 0.0, 1.0) * Clamp(F.MoonUp / 6.0, 0.0, 1.0) : 0.0;
+		N.Key = Lerp(0.10, 0.16, N.Moon);
+		N.Sky = Lerp(0.062, 0.070, N.Moon);
+		N.CloudEdge = Lerp(0.12, 0.42, N.Moon);
+		if (bMoon)
+		{
+			N.KeyUp = Clamp(F.MoonUp, 12.0, 70.0);
+			N.KeyFrom = F.MoonFrom;
+		}
+		else
+		{
+			N.KeyFrom = static_cast<double>(SplitMix(F.Seed * 17ull + 5ull) % 360ull);
+		}
+		return N;
+	}
+
+	Look FilmNight(const Look& Worked, const NightFilm& N, const TodayScene& Given, const CloudsLeave& Under, double UnitsPerMetre)
+	{
+		Look L = Worked;
+		const TodayScene Scene = SceneOf(Given, UnitsPerMetre);
+		const bool bMoon = N.Moon > 0.0;
+		L.Key = { bMoon ? BodyKind::Moon : BodyKind::Glow, N.KeyUp, N.KeyFrom, TowardOf(N.KeyUp, N.KeyFrom) };
+		L.KeyShare = N.Key;
+		L.KeyLight = KeyDay * N.Key;
+		L.KeyTint = N.KeyTint;
+		{
+			const double High = std::sin(N.KeyUp * Deg);
+			L.KeyLamp = { N.KeyTint.R / ShipSeaCore::AirLeaves(0, High), N.KeyTint.G / ShipSeaCore::AirLeaves(1, High), N.KeyTint.B / ShipSeaCore::AirLeaves(2, High) };
+		}
+		L.FillTint = N.FillTint;
+		L.Kelvin = TwilightKelvin; // (white: the tint is the night's colour)
+		L.bPerPixelTransmittance = false; // (the air taken once for the whole lamp, at the sea: KeyLamp has it back)
+		L.SkyShare = N.Sky * N.Fill;
+		L.SkyLight = SkyDay * L.SkyShare;
+		L.FillShare = L.SkyShare;
+		L.FillLight = FillDay * L.FillShare;
+		L.OnSea = OnSeaOf(L.KeyLight, L.Key.Toward, L.SkyLight, L.FillLight);
+		// (foam, marks, columns: painted by no lamp, so by the two shares; and never bright enough to glow)
+		L.UnlitShare = 0.6 * N.Key + 0.6 * N.Sky;
+		L.HourLight = Scale(Rgb{ 0.80, 0.97, 1.18 }, L.UnlitShare);
+		{
+			// (the moon's colour and the sky's, as much of each as there is: in the day's own white, foam lay on the blue
+			// night like straw)
+			const Rgb Both = Mix(N.SkyTint, N.KeyTint, N.Key / std::max(N.Key + N.Sky, 1e-6));
+			L.FoamTint = Scale(Both, 1.0 / std::max(Luminance(Both), 1e-6));
+		}
+
+		// (the horizon: the scene's own by day at the night's share, in the night's blue; clouds take half as much of it as by
+		// day, or a closed deck's night would have no horizon at all for a ship to stand out against)
+		const Rgb Dark = Scale(N.SkyTint, N.Sky * 0.5 * (1.0 + Under.Horizon));
+		L.SeaSkyLight = Times(Scene.SeaSkyLight, Dark);
+		L.SkyToward = L.SeaSkyLight;
+		L.SkyAway = L.SeaSkyLight;
+		L.SkyHigh = Times(Scene.SkyHigh, Dark);
+		L.SkyOnScreen = StillOf(Times(LightOfStill(Scene.SkyOnScreen, FitRed, FitBlue), Dark), FitRed, FitBlue);
+		// (the engine's own sky is lit by the key as its lamp is told: brought from what that makes of it to the night's horizon)
+		auto Back = [&](double Sky, double Tint) { return Sky / std::max(N.Key * Under.Key * Tint, 1e-6); };
+		L.Behind = { Back(Dark.R, L.KeyLamp.R), Back(Dark.G, L.KeyLamp.G), Back(Dark.B, L.KeyLamp.B) };
+
+		// (the day's clear haze: how far ships are made out is the rules' to say, and the scene hides them until they are)
+		L.Air.Kind = HazeKind::Today;
+		L.Air.Start = Scene.FogStart;
+		L.Air.Density = Scene.FogDensity;
+		L.Air.Falloff = Scene.FogFalloff;
+		L.Air.MostOpacity = Scene.FogMostOpacity;
+		L.Air.Colour = Times(Scene.FogColour, Dark);
+		L.Air.Beta = BetaOfDensity(L.Air.Density, UnitsPerMetre);
+		L.Air.bMaterialToday = true;
+		L.Air.MaterialTop = Scene.MaterialTop;
+		L.Air.MaterialReach = Scene.MaterialReach;
+		L.Air.bSun = false;
+		L.Air.Vis = 0.0;
+
+		L.Bias = N.Stops;
+		L.Contrast = N.Contrast;
+		L.Saturation = 1.0;
+		L.BlueGain = 1.0;
+		L.StarShare = 1.0 - 0.5 * N.Moon;
+		L.Stars.Share = L.StarShare;
+		L.Stars.Visible = L.StarShare;
+		const double Open = 1.0 / std::exp2(L.Bias);
+		L.Moon.Bright = Scale(LightOfStill(Grey(0.92), FitRed, FitBlue), Open);
+		L.Stars.Bright = Scale(LightOfStill(Grey(0.8), FitRed, FitBlue), Open);
+		return L;
+	}
+
+	LampPaint PaintOf(const Rgb& Tint)
+	{
+		const double Most = std::max({ Tint.R, Tint.G, Tint.B });
+		if (!(Most > 1.0))
+		{
+			return { Tint, 1.0 };
+		}
+		return { Scale(Tint, 1.0 / Most), Most };
 	}
 
 	std::string Say(const Look& L)

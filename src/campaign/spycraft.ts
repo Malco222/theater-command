@@ -86,7 +86,7 @@ export const RADIO_WORDS: Record<Radio, { label: string; text: string }> = {
 };
 
 /** What radio-detection vans do, in a sentence for the secret service. */
-export const VANS_TEXT = `Radio-detection vans listen for enemy wireless on your ground: your agents hunting enemy agents at home find them ${R.vans.hunt === 1.5 ? 'half as often again' : `${Math.round((R.vans.hunt - 1) * 100)}% more often`}. A country at war with you builds its own once it has met your agents: there, an agent who reports often is caught ${Math.round((R.vans.often - 1) * 100)}% more often, one who reports rarely ${Math.round((R.vans.rarely - 1) * 100)}% more.`;
+export const VANS_TEXT = `Radio-detection vans listen for enemy radios on your ground: your agents hunting enemy agents at home find them ${Math.round((R.vans.hunt - 1) * 100)}% more often. A country at war with you builds its own once it has met your agents: there, an agent who reports often is caught ${Math.round((R.vans.often - 1) * 100)}% more often, one who reports rarely ${Math.round((R.vans.rarely - 1) * 100)}% more.`;
 
 // ---- What a cover and a wireless do ---------------------------------------------------------------------
 

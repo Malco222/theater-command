@@ -188,7 +188,7 @@ describe('the 3D game says what the page says', () => {
     expect(a.offers.find((o) => o.key === 'corps:inf')!.note).not.toContain('from the reserve');
     const v = TC().view() as { men: { tip: string } | null };
     // (Line 14 says the divisions' worth: the tip does not say it again in figures, the sceptic's S3.)
-    expect(v.men!.tip.split('\n').slice(0, 2)).toEqual(["About 496,000 men stand in reserve: about seven divisions' worth.", 'About 105,000 men come of age each month in the land you still hold.']);
+    expect(v.men!.tip.split('\n').slice(0, 2)).toEqual(["About 496,000 men stand in reserve: about seven divisions' worth.", "The reserve is full: this month's class stays at home. Raise units to use it."]);
     expect(v.men!.tip.split('\n')[2]).toMatch(/^Drawn since the campaign opened: /);
     expect(v.men!.tip).not.toContain('That is enough for');
     // A reserve of 7.6 divisions' worth: line 14 says eight, and nothing beside it says seven.
@@ -207,7 +207,7 @@ describe('the 3D game says what the page says', () => {
     const p = TC().page('men') as P;
     expect(p.headline).toBe('496,000 men in reserve  \u00B7  Ample');
     expect(p.note).toBe("About 496,000 men stand in reserve: about seven divisions' worth.");
-    expect(cnt(p)).toBe(['At the start: 496,000', 'Come of age since: +0', 'Called up so far: \u22120', 'In reserve today: 496,000', 'Come of age each month: +105,000'].join('\n'));
+    expect(cnt(p)).toBe(['At the start: 496,000', 'In reserve today: 496,000', "The reserve is full: this month's class stays at home. Raise units to use it."].join('\n')); // (nobody yet: no line of nought)
     // Thinning, at three divisions' worth: the headline and the count say the note's figure.
     const gg = loadGame((TC().save() as { text: string }).text)!;
     gg.flags['mp:CHN'] = 3;
@@ -215,15 +215,15 @@ describe('the 3D game says what the page says', () => {
     const q = TC().page('men') as P;
     expect(q.headline).toBe('201,000 men in reserve  \u00B7  Thinning');
     expect(q.note).toBe('The reserve is thinning: about 201,000 men are left of about 496,000.');
-    expect(cnt(q).split('\n')[3]).toBe('In reserve today: 201,000');
-    expect(cnt(q).split('\n')[4]).toBe('Come of age each month: +105,000');
+    expect(cnt(q).split('\n').slice(-2)).toEqual(['In reserve today: 201,000', 'Come of age each month: +105,000']);
   });
 
   it("a nation without a scale of its own keeps its men page's figures whole", () => {
     TC().start({ human: 'JAP', seed: 17, view: 'grand', world: true });
     const p = TC().page('men') as { headline: string; sections: { heading: string; text: string }[] };
-    expect(p.headline).toBe('605,381 men in reserve  \u00B7  Ample');
-    expect(p.sections.find((x) => x.heading === 'THE COUNT')!.text).toBe(['At the start: 624,000', 'Come of age since: +0', 'Called up so far: \u221218,619', 'In reserve today: 605,381', 'Come of age each month: +12,480'].join('\n'));
+    // (The headline as the line beside it says it, 610,000; the count below to the man, so that it adds up.)
+    expect(p.headline).toBe('610,000 men in reserve  \u00B7  Ample');
+    expect(p.sections.find((x) => x.heading === 'THE COUNT')!.text).toBe(['At the start: 624,000', 'Called up so far: \u221218,619', 'In reserve today: 605,381', 'Come of age each month: +12,480'].join('\n'));
   });
 
   it("a nation without a scale of its own keeps its men tip's second line", () => {
@@ -293,28 +293,28 @@ describe('the second read: the reserve of men at a nation\'s own scale', () => {
     const cap = g.nations.CHN.capital;
     const why = (left: number, key: string): string | null => { g.flags['mp:CHN'] = left; return offers(g, 'CHN', cap).find((o) => o.key === key)!.why; };
     const CLASS = ' About 105,000 men come of age each month in the land you still hold.';
-    expect(why(1.4, 'corps:inf')).toBe(`The reserve has not the men: this takes three divisions' worth and about one is left.${CLASS}`);
-    expect(why(0.5, 'corps:inf')).toBe(`The reserve has not the men: this takes three divisions' worth and about one is left.${CLASS}`);
-    expect(why(0.49, 'corps:inf')).toBe(`The reserve has not the men: this takes three divisions' worth and less than half of one is left.${CLASS}`);
-    expect(why(0, 'corps:inf')).toBe(`The reserve has not the men: this takes three divisions' worth and less than half of one is left.${CLASS}`);
-    expect(why(1.5, 'corps:inf')).toBe(`The reserve has not the men: this takes three divisions' worth and about two are left.${CLASS}`);
+    expect(why(1.4, 'corps:inf')).toBe(`The reserve is short of men: this takes three divisions' worth and about one is left.${CLASS}`);
+    expect(why(0.5, 'corps:inf')).toBe(`The reserve is short of men: this takes three divisions' worth and about one is left.${CLASS}`);
+    expect(why(0.49, 'corps:inf')).toBe(`The reserve is short of men: this takes three divisions' worth and less than half of one is left.${CLASS}`);
+    expect(why(0, 'corps:inf')).toBe(`The reserve is short of men: this takes three divisions' worth and less than half of one is left.${CLASS}`);
+    expect(why(1.5, 'corps:inf')).toBe(`The reserve is short of men: this takes three divisions' worth and about two are left.${CLASS}`);
     // What is left never reads as what it takes: 2.5 to 2.99 of three read "about two", 1.5 to 1.99 of two "about one".
-    expect(why(2.6, 'corps:inf')).toBe(`The reserve has not the men: this takes three divisions' worth and about two are left.${CLASS}`);
-    expect(why(2.99, 'corps:inf')).toBe(`The reserve has not the men: this takes three divisions' worth and about two are left.${CLASS}`);
-    expect(why(1.5, 'corps:mtn')).toBe(`The reserve has not the men: this takes two divisions' worth and about one is left.${CLASS}`);
+    expect(why(2.6, 'corps:inf')).toBe(`The reserve is short of men: this takes three divisions' worth and about two are left.${CLASS}`);
+    expect(why(2.99, 'corps:inf')).toBe(`The reserve is short of men: this takes three divisions' worth and about two are left.${CLASS}`);
+    expect(why(1.5, 'corps:mtn')).toBe(`The reserve is short of men: this takes two divisions' worth and about one is left.${CLASS}`);
     // An order of one division's worth with half of one or more left: China's engineer corps is offered, and this is its
     // live refusal (the sceptic's S3 of the second words round).
-    expect(noMenWords('CHN', 1, 0.7, 1.5644171779141105)).toBe(`The reserve has not the men: this takes one division's worth and less than one is left.${CLASS}`);
-    expect(noMenWords('CHN', 1, 0.2, 1.5644171779141105)).toBe(`The reserve has not the men: this takes one division's worth and less than half of one is left.${CLASS}`);
+    expect(noMenWords('CHN', 1, 0.7, 1.5644171779141105)).toBe(`The reserve is short of men: this takes one division's worth and less than one is left.${CLASS}`);
+    expect(noMenWords('CHN', 1, 0.2, 1.5644171779141105)).toBe(`The reserve is short of men: this takes one division's worth and less than half of one is left.${CLASS}`);
     expect(offers(g, 'CHN', cap).find((o) => o.key === 'corps:eng')!.takes).toBe("Takes one division's worth of men and 21,300 rifles.");
-    expect(why(0.7, 'corps:eng')).toBe(`The reserve has not the men: this takes one division's worth and less than one is left.${CLASS}`);
-    expect(why(0.5, 'corps:eng')).toBe(`The reserve has not the men: this takes one division's worth and less than one is left.${CLASS}`);
-    expect(why(0.2, 'corps:eng')).toBe(`The reserve has not the men: this takes one division's worth and less than half of one is left.${CLASS}`);
+    expect(why(0.7, 'corps:eng')).toBe(`The reserve is short of men: this takes one division's worth and less than one is left.${CLASS}`);
+    expect(why(0.5, 'corps:eng')).toBe(`The reserve is short of men: this takes one division's worth and less than one is left.${CLASS}`);
+    expect(why(0.2, 'corps:eng')).toBe(`The reserve is short of men: this takes one division's worth and less than half of one is left.${CLASS}`);
     // Every nation without a scale of its own: as before.
     expect(noMenWords('JAP', 3, 1, 1)).toBeNull();
     const j = grand('JAP', 17);
     j.flags['mp:JAP'] = 1;
-    expect(offers(j, 'JAP', j.nations.JAP.capital).find((o) => o.key === 'corps:inf')!.why).toMatch(/^The reserve has not the men: this takes 45,000 and 15,000 are left\. [\d,.]+( million)? come of age each month\.$/);
+    expect(offers(j, 'JAP', j.nations.JAP.capital).find((o) => o.key === 'corps:inf')!.why).toMatch(/^The reserve is short of men: this takes 45,000 and 15,000 are left\. [\d,.]+( million)? come of age each month\.$/);
   });
 });
 
@@ -477,14 +477,14 @@ describe('the third read: the fold card at one scale', () => {
   it("1. China's 3D card: the pair's heading at her scale, and the cadre line in divisions' worth with no treasury clause", () => {
     const { text, row } = pair('CHN', 7, 'inf');
     expect(text).toBe('Central reserve: about 80,000 men, 60% of its strength. Chungking garrison: about 80,000 men, 60%.');
-    expect(row.lines).toContain("Chungking garrison goes home as a cadre: it can be raised again from the arsenal for two divisions' worth of men from the reserve, in five months.");
+    expect(row.lines).toContain("Chungking garrison goes home as a cadre: it can be raised again under BUILD for two divisions' worth of men from the reserve, in five months.");
     expect(row.lines.join('\n')).not.toMatch(/15,000|18,000|30,000|from the treasury/);
   });
 
   it('2. a cadre whose treasury cost is not nothing (an artillery corps of China\'s): the treasury clause kept, before the men', () => {
     const { text, row } = pair('CHN', 7, 'art');
     expect(text).toBe('Central reserve: about 80,000 men, 60% of its strength. Chungking garrison: about 80,000 men, 60%.');
-    expect(row.lines).toContain("Chungking garrison goes home as a cadre: it can be raised again from the arsenal for 1,700 from the treasury and two divisions' worth of men from the reserve, in five months.");
+    expect(row.lines).toContain("Chungking garrison goes home as a cadre: it can be raised again under BUILD for 1,700 from the treasury and two divisions' worth of men from the reserve, in five months.");
   });
 
   it("3. a cadre of one division and of three: \"one division's worth\", \"three divisions' worth\"", () => {
@@ -506,7 +506,7 @@ describe('the third read: the fold card at one scale', () => {
   it("4. Japan's 3D card: the pair's heading and the cadre line byte for byte as built", () => {
     const { text, row } = pair('JAP', 17, 'inf');
     expect(text).toBe('Central reserve: 18,000 men, 60% of its strength. Tokyo garrison: 18,000 men, 60%.');
-    expect(row.lines).toContain('Tokyo garrison goes home as a cadre: it can be raised again from the arsenal for 2,400 from the treasury and 30,000 men from the reserve, in 5 months.');
+    expect(row.lines).toContain('Tokyo garrison goes home as a cadre: it can be raised again under BUILD for 2,400 from the treasury and 30,000 men from the reserve, in 5 months.');
   });
 
   it("5. the page's forms from the same helper (the page's wiring in ui/main.ts foldCard is read, not run)", () => {
@@ -557,20 +557,20 @@ describe('a corps kept small: its cadre and its strength at one scale', () => {
     const c = chuchow(null);
     expect(c.text).toBe(`${GONE}: about 11,000 men, 60% of its strength. ${KEEP}: about 40,000 men, 60%.`);
     expect(c.rows.map((r) => r.lines[0])).toEqual(['About 18,000 men in one corps at 100% of its strength, green.', 'About 51,000 men in one corps at 76% of its strength, green.']);
-    expect(c.rows[1].lines).toContain(`${GONE} goes home as a cadre: it can be raised again from the arsenal for about 18,000 men from the reserve, in five months.`);
+    expect(c.rows[1].lines).toContain(`${GONE} goes home as a cadre: it can be raised again under BUILD for about 18,000 men from the reserve, in five months.`);
     expect(c.note).toBe('Forms up at Chungking, for 50% of the price of a new corps. Takes about 18,000 men and 5,800 rifles.');
     expect(c.why).toBeNull();
     const short = chuchow(0.1);
-    expect(short.why).toBe(`The reserve has not the men: this takes about 18,000 men and about 7,000 are left.${CLASS}`);
+    expect(short.why).toBe(`The reserve is short of men: this takes about 18,000 men and about 7,000 are left.${CLASS}`);
   });
 
   it('F2, the helpers: part of a division\'s worth in men at the scale, whole counts as line 8 says them', () => {
     const g = grand();
     expect(riflesTakes(g, 'CHN', 0.5)).toBe('Takes about 34,000 men and 10,700 rifles.');
     expect(riflesTakes(g, 'CHN', 3)).toBe("Takes three divisions' worth of men and 63,900 rifles.");
-    expect(noMenWords('CHN', 0.5, 0.2, 1.5644171779141105)).toBe(`The reserve has not the men: this takes about 34,000 men and about 13,000 are left.${CLASS}`);
-    expect(noMenWords('CHN', 1.5, 1.2, 1.5644171779141105)).toBe(`The reserve has not the men: this takes about 101,000 men and about 80,000 are left.${CLASS}`);
-    expect(noMenWords('CHN', 3, 0.2, 1.5644171779141105)).toBe(`The reserve has not the men: this takes three divisions' worth and less than half of one is left.${CLASS}`);
+    expect(noMenWords('CHN', 0.5, 0.2, 1.5644171779141105)).toBe(`The reserve is short of men: this takes about 34,000 men and about 13,000 are left.${CLASS}`);
+    expect(noMenWords('CHN', 1.5, 1.2, 1.5644171779141105)).toBe(`The reserve is short of men: this takes about 101,000 men and about 80,000 are left.${CLASS}`);
+    expect(noMenWords('CHN', 3, 0.2, 1.5644171779141105)).toBe(`The reserve is short of men: this takes three divisions' worth and less than half of one is left.${CLASS}`);
   });
 
   it('F3, Japan: a strength is shown as it stands, as built', () => {
@@ -634,8 +634,8 @@ describe('the third read of 04:58Z: months in words, and the refusal in one meas
     a.str = 0.6; b.str = 0.6;
     const v = foldView(g, a, b);
     expect(v.cadreMonths).toBe(5);
-    expect(`${v.goneName} goes home as a cadre: it can be raised again from the arsenal for ${w.cadre(v, '0')}, in ${w.months(v.cadreMonths, `${v.cadreMonths} months`)}.`)
-      .toBe("Chungking garrison goes home as a cadre: it can be raised again from the arsenal for two divisions' worth of men from the reserve, in five months.");
+    expect(`${v.goneName} goes home as a cadre: it can be raised again under BUILD for ${w.cadre(v, '0')}, in ${w.months(v.cadreMonths, `${v.cadreMonths} months`)}.`)
+      .toBe("Chungking garrison goes home as a cadre: it can be raised again under BUILD for two divisions' worth of men from the reserve, in five months.");
   });
 
   it("C. the 10th Army Group's cadre at Chuchow with about 9,000 men left: her sentence, on the live board", () => {
@@ -647,7 +647,7 @@ describe('the third read of 04:58Z: months in words, and the refusal in one meas
     g.flags['mp:CHN'] = 9000 / menScale('CHN')!;
     TC().load(saveGame(g));
     const o = (TC().arsenal(-1) as { offers: { key: string; why: string | null }[] }).offers.find((y) => y.key === `cadre:${x.id}`)!;
-    expect(o.why).toBe(`The reserve has not the men: this takes about 18,000 men and about 9,000 are left.${CLASS}`);
+    expect(o.why).toBe(`The reserve is short of men: this takes about 18,000 men and about 9,000 are left.${CLASS}`);
   });
 
   it("C. the 10th Army Group (Taichow)'s cadre at Ningpo, under a tenth of a division's worth, with 6,500 men left: not refused (ruling 4 of 06:04Z), and below its own men refused with its own need", () => {
@@ -657,25 +657,25 @@ describe('the third read of 04:58Z: months in words, and the refusal in one meas
     const x = ningpo(6500);
     expect(x.why).toBeNull();
     expect(x.note).toBe('Forms up at Chungking, for 50% of the price of a new corps. Takes about 6,000 men and 1,900 rifles.');
-    expect(ningpo(5000).why).toBe(`The reserve has not the men: this takes about 6,000 men and about 5,000 are left.${CLASS}`);
+    expect(ningpo(5000).why).toBe(`The reserve is short of men: this takes about 6,000 men and about 5,000 are left.${CLASS}`);
     // Wenchow's garrison (0.05, 3,350 men) through the function, with 3,000 and 2,000 left: its own need, never the floor's 7,000.
     // Re-pinned in round 6 to her fifth read of 14:08Z: the need at the card note's measure ("about 3,000 men"), and 3,000
     // left, read at that measure, is the need's figure, so the shortfall (round 5 had "about 3,300 men and about 3,000").
     expect(noMenWords('CHN', 0.05, 3000 / menScale('CHN')!, 1.5644171779141105)).toBe(`The reserve is 350 men short: this takes about 3,000 men.${CLASS}`);
-    expect(noMenWords('CHN', 0.05, 2000 / menScale('CHN')!, 1.5644171779141105)).toBe(`The reserve has not the men: this takes about 3,000 men and about 2,000 are left.${CLASS}`);
+    expect(noMenWords('CHN', 0.05, 2000 / menScale('CHN')!, 1.5644171779141105)).toBe(`The reserve is short of men: this takes about 3,000 men and about 2,000 are left.${CLASS}`);
   });
 
   it("C. the edges through the function: never the need's figure, fewer than 1,000, and a whole count as built", () => {
     const per = menScale('CHN')!, cls = 1.5644171779141105, need = 0.27;
-    expect(noMenWords('CHN', need, 9000 / per, cls)).toBe(`The reserve has not the men: this takes about 18,000 men and about 9,000 are left.${CLASS}`);
+    expect(noMenWords('CHN', need, 9000 / per, cls)).toBe(`The reserve is short of men: this takes about 18,000 men and about 9,000 are left.${CLASS}`);
     // About 17,600 left of 18,090 would read "about 18,000", the need's own figure. Re-pinned in round 6 to her fifth read
     // of 14:08Z, her own sentence for this case: the shortfall (round 5 had both to the hundred, "about 18,000 men and
     // about 17,600 are left"; round 4 "about 17,000 are left").
     expect(noMenWords('CHN', need, 17600 / per, cls)).toBe(`The reserve is 490 men short: this takes about 18,000 men.${CLASS}`);
-    expect(noMenWords('CHN', need, 300 / per, cls)).toBe(`The reserve has not the men: this takes about 18,000 men and fewer than 1,000 are left.${CLASS}`);
-    expect(noMenWords('CHN', need, 0, cls)).toBe(`The reserve has not the men: this takes about 18,000 men and fewer than 1,000 are left.${CLASS}`);
-    expect(noMenWords('CHN', 3, 0.2, cls)).toBe(`The reserve has not the men: this takes three divisions' worth and less than half of one is left.${CLASS}`);
-    expect(noMenWords('CHN', 3, 1.4, cls)).toBe(`The reserve has not the men: this takes three divisions' worth and about one is left.${CLASS}`);
+    expect(noMenWords('CHN', need, 300 / per, cls)).toBe(`The reserve is short of men: this takes about 18,000 men and fewer than 1,000 are left.${CLASS}`);
+    expect(noMenWords('CHN', need, 0, cls)).toBe(`The reserve is short of men: this takes about 18,000 men and fewer than 1,000 are left.${CLASS}`);
+    expect(noMenWords('CHN', 3, 0.2, cls)).toBe(`The reserve is short of men: this takes three divisions' worth and less than half of one is left.${CLASS}`);
+    expect(noMenWords('CHN', 3, 1.4, cls)).toBe(`The reserve is short of men: this takes three divisions' worth and about one is left.${CLASS}`);
     expect(noMenWords('JAP', 0.27, 0, 1)).toBeNull();
   });
 
@@ -727,10 +727,10 @@ describe('the third read of 04:58Z: months in words, and the refusal in one meas
     // Re-pinned in round 6 to her fifth read of 14:08Z (it replaces this read's point 2): where what is left, at the card
     // note's thousand, is the need's figure, the shortfall, exact; below it, as laid.
     expect(chuchowWhy(17600)).toBe(`The reserve is 490 men short: this takes about 18,000 men.${CLASS}`);
-    expect(chuchowWhy(9000)).toBe(`The reserve has not the men: this takes about 18,000 men and about 9,000 are left.${CLASS}`);
-    expect(chuchowWhy(499)).toBe(`The reserve has not the men: this takes about 18,000 men and fewer than 1,000 are left.${CLASS}`);
+    expect(chuchowWhy(9000)).toBe(`The reserve is short of men: this takes about 18,000 men and about 9,000 are left.${CLASS}`);
+    expect(chuchowWhy(499)).toBe(`The reserve is short of men: this takes about 18,000 men and fewer than 1,000 are left.${CLASS}`);
     expect(ningpo(5800).why).toBe(`The reserve is 230 men short: this takes about 6,000 men.${CLASS}`);
-    expect(ningpo(5000).why).toBe(`The reserve has not the men: this takes about 6,000 men and about 5,000 are left.${CLASS}`);
+    expect(ningpo(5000).why).toBe(`The reserve is short of men: this takes about 6,000 men and about 5,000 are left.${CLASS}`);
     expect(ningpo(6029).why).toBe(`The reserve is one man short: this takes about 6,000 men.${CLASS}`);
   });
 
@@ -742,14 +742,14 @@ describe('the third read of 04:58Z: months in words, and the refusal in one meas
     expect(noMenWords('CHN', 0.27, 18000 / per, cls)).toBe(`The reserve is 90 men short: this takes about 18,000 men.${CLASS}`);
     expect(noMenWords('CHN', 0.27, 18060 / per, cls)).toBe(`The reserve is 30 men short: this takes about 18,000 men.${CLASS}`);
     expect(noMenWords('CHN', 0.27, 18088 / per, cls)).toBe(`The reserve is two men short: this takes about 18,000 men.${CLASS}`);
-    expect(noMenWords('CHN', 0.27, 17400 / per, cls)).toBe(`The reserve has not the men: this takes about 18,000 men and about 17,000 are left.${CLASS}`);
+    expect(noMenWords('CHN', 0.27, 17400 / per, cls)).toBe(`The reserve is short of men: this takes about 18,000 men and about 17,000 are left.${CLASS}`);
     // A need under 1,000 men (no live order on China's map is one; 0.01 of a division is 670 men): the need at the card
     // note's own measure, as menWorth says it ("about 1,000 men"), and what is left below that figure as laid.
-    expect(noMenWords('CHN', 0.01, 300 / per, cls)).toBe(`The reserve has not the men: this takes about 1,000 men and fewer than 1,000 are left.${CLASS}`);
-    expect(noMenWords('CHN', 0.01, 30 / per, cls)).toBe(`The reserve has not the men: this takes about 1,000 men and fewer than 1,000 are left.${CLASS}`);
+    expect(noMenWords('CHN', 0.01, 300 / per, cls)).toBe(`The reserve is short of men: this takes about 1,000 men and fewer than 1,000 are left.${CLASS}`);
+    expect(noMenWords('CHN', 0.01, 30 / per, cls)).toBe(`The reserve is short of men: this takes about 1,000 men and fewer than 1,000 are left.${CLASS}`);
     expect(noMenWords('CHN', 0.01, 600 / per, cls)).toBe(`The reserve is 70 men short: this takes about 1,000 men.${CLASS}`);
-    expect(noMenWords('CHN', 1, 0.7, cls)).toBe(`The reserve has not the men: this takes one division's worth and less than one is left.${CLASS}`);
-    expect(noMenWords('CHN', 3, 1.4, cls)).toBe(`The reserve has not the men: this takes three divisions' worth and about one is left.${CLASS}`);
+    expect(noMenWords('CHN', 1, 0.7, cls)).toBe(`The reserve is short of men: this takes one division's worth and less than one is left.${CLASS}`);
+    expect(noMenWords('CHN', 3, 1.4, cls)).toBe(`The reserve is short of men: this takes three divisions' worth and about one is left.${CLASS}`);
     expect(noMenWords('JAP', 0.09, 0, 1)).toBeNull();
   });
 
@@ -778,8 +778,8 @@ describe('the third read of 04:58Z: months in words, and the refusal in one meas
   });
 
   it('W5. her example, unchanged: below the need\'s figure, as laid ("about 18,000 men and about 9,000 are left"; "fewer than 1,000 are left")', () => {
-    expect(chuchowWhy(9000)).toBe(`The reserve has not the men: this takes about 18,000 men and about 9,000 are left.${CLASS}`);
-    expect(chuchowWhy(499)).toBe(`The reserve has not the men: this takes about 18,000 men and fewer than 1,000 are left.${CLASS}`);
+    expect(chuchowWhy(9000)).toBe(`The reserve is short of men: this takes about 18,000 men and about 9,000 are left.${CLASS}`);
+    expect(chuchowWhy(499)).toBe(`The reserve is short of men: this takes about 18,000 men and fewer than 1,000 are left.${CLASS}`);
   });
 
   it('W5. at the last man: "The reserve is one man short: this takes about 18,000 men. ..." (Chuchow 18,089 left; Taichow 6,029)', () => {
@@ -792,7 +792,7 @@ describe('the third read of 04:58Z: months in words, and the refusal in one meas
     expect(noMenWords('CHN', 0.27, 18080 / per, cls)).toBe(`The reserve is ten men short: this takes about 18,000 men.${CLASS}`);
     expect(noMenWords('CHN', 0.27, 18079 / per, cls)).toBe(`The reserve is 11 men short: this takes about 18,000 men.${CLASS}`);
     expect(noMenWords('CHN', 0.27, 17500 / per, cls)).toBe(`The reserve is 590 men short: this takes about 18,000 men.${CLASS}`);
-    expect(noMenWords('CHN', 0.27, 17499 / per, cls)).toBe(`The reserve has not the men: this takes about 18,000 men and about 17,000 are left.${CLASS}`);
+    expect(noMenWords('CHN', 0.27, 17499 / per, cls)).toBe(`The reserve is short of men: this takes about 18,000 men and about 17,000 are left.${CLASS}`);
   });
 });
 

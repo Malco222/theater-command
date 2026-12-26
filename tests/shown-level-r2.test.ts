@@ -43,7 +43,7 @@ describe('"Heroic victory" is kept for a win against the odds', () => {
     expect(kept.level).toBe('Heroic victory');
     expect(brought(report.attackers)).toBeGreaterThan(brought(report.defenders));
     expect(report.level).toBe('Decisive victory');
-    expect(note.startsWith('Decisive victory at Pomorze: ')).toBe(true);
+    expect(note.startsWith('Decisive victory in Pomorze: ')).toBe(true);
   });
 
   it('a great win over more men than he brought is heroic', () => {
@@ -58,7 +58,7 @@ describe('"Heroic victory" is kept for a win against the odds', () => {
     expect(kept.level).toBe('Heroic victory');
     expect(brought(report.defenders)).toBeGreaterThanOrEqual(OUTNUMBERED * brought(report.attackers));
     expect(report.level).toBe('Heroic victory');
-    expect(note.startsWith('Heroic victory at Pomorze: ')).toBe(true);
+    expect(note.startsWith('Heroic victory in Pomorze: ')).toBe(true);
   });
 
   it('two armies of a size are no long odds: the line is half as many men again', () => {

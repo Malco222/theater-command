@@ -23,7 +23,7 @@ describe('the army of the capital on the attack card', () => {
   it('Paris thinned below the enemy beside it: said first, by name as his capital, in red, with the guard on offer', () => {
     const row = TC.previewAttack(inHand('4th Army'), at('Aube'), true).empties;
     expect(row.red).toBe(true);
-    expect(row.text.startsWith('If this attack wins, it leaves Paris, your capital, to 2 corps: 3 enemy corps stand beside it, at Champagne, and outweigh them.')).toBe(true);
+    expect(row.text.startsWith('If this attack wins, it leaves Paris, your capital, to 2 corps: 3 enemy corps stand beside it, in Champagne, and outweigh them.')).toBe(true);
     expect(row.label).toBe('LEAVE GUARDS BEHIND');
     expect(row.guard).toContain(' would stay at Paris, enough not to be outweighed by the enemy beside it.');
   });
@@ -31,11 +31,11 @@ describe('the army of the capital on the attack card', () => {
   it('part of its army stays and holds: the row still says who leaves the city, and only then the other places', () => {
     const row = TC.previewAttack(inHand('4th Army'), at('Champagne'), true).empties;
     expect(row.red).toBe(true);
-    expect(row.text.startsWith('If this attack wins, the troops you send from Paris, your capital, follow up into Champagne, while an enemy army stands at Aube, beside the city. It also leaves Somme to Bordeaux garrison alone: ')).toBe(true);
+    expect(row.text.startsWith('If this attack wins, the troops you send from Paris, your capital, follow up into Champagne, while an enemy army stands in Aube, beside the city. It also leaves the Somme to Bordeaux garrison alone: ')).toBe(true);
     // Said once: the capital is not named a second time among the places left.
     expect(row.text.split('your capital').length).toBe(2);
     // What it would cost is still told of the place whose loss cuts an army off, not of the first one named.
-    expect(row.text.endsWith('If Somme then falls, your corps at Calais has no road back.')).toBe(true);
+    expect(row.text.endsWith('If the Somme then falls, your corps at Calais has no road back.')).toBe(true);
   });
 
   it('says nothing of the capital where its army stays at home', () => {

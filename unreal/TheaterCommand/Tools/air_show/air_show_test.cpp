@@ -124,6 +124,7 @@ namespace
 		{
 		case AirShow::FxKind::Gun: return "gun";
 		case AirShow::FxKind::GunStop: return "gunstop";
+		case AirShow::FxKind::GunLay: return "gunlay";
 		case AirShow::FxKind::Hit: return "hit";
 		case AirShow::FxKind::TrailStart: return "trailstart";
 		case AirShow::FxKind::TrailMove: return "trailmove";
@@ -135,6 +136,7 @@ namespace
 		case AirShow::FxKind::FallStop: return "fallstop";
 		case AirShow::FxKind::Splash: return "splash";
 		case AirShow::FxKind::Crash: return "crash";
+		case AirShow::FxKind::Tear: return "tear";
 		case AirShow::FxKind::BombHit: return "bombhit";
 		case AirShow::FxKind::Sound: return "sound";
 		case AirShow::FxKind::Dispatch: return "dispatch";

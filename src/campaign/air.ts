@@ -27,7 +27,7 @@ import { fighterMonth, fighterTypesOn, lawK, typeEdge } from './fighters';
 import { armsOf, intoPool, unitsDecide, wayNow } from './units';
 import { SKY } from '../battle/air/book';
 import { dcOf, flakMul, hasTech, shipKit, shipRule, type GunStage, type ShipResearch } from './tech';
-import { NAVY, afloatWatch, aswKit, atSea, fleetsNamed, passageWhy, keptAfloat, keptAfloatPast, shipCount, shipList, sinkShips, surfaceShips, toughOf, wholeShares, zoneOf } from './navy';
+import { NAVY, afloatWatch, aswKit, atSea, fleetName, fleetsNamed, passageWhy, keptAfloat, keptAfloatPast, shipCount, shipList, sinkShips, surfaceShips, toughOf, wholeShares, zoneOf } from './navy';
 import { patrolFigures, patrolMet, patrolOn, patrolReach, patrolStaff } from './seapatrol';
 import { fleetKnown, seaStaff, syncWings } from './carriers';
 import { muster, theUnit, trainedEdge } from './bombers';
@@ -39,12 +39,12 @@ import { RAILWAYS, bombFactories, bombRail, onNet, railBombChance, railCut, rail
 import { bombingFor, raidsMul, seat } from './difficulty';
 import { fuelAir } from './resources';
 import { SIEGE, besieged, besiegerOf, breachCeiling, breachOf, fieldCtrl, hitTown, planTownHit, siegeRules, townBonus, townHeld, townHitText, townShare, townWorksPhrase, type TownHit } from './siege';
-import { airfieldOpenTo, prizeOut } from './prizes';
+import { airfieldOpenTo, prizeOut, prizeHolder } from './prizes';
 import { townName } from './towns';
 import { beyondEurope, farOn } from './world';
 import { hopAims, hopsBind, skiesOn } from './pacific';
 import { stopDef } from './history';
-import { settleFought, type BombLaw, type FoughtAir, type TroopLaw } from './airfought';
+import { settleFought, sweptSky, type BombLaw, type FoughtAir, type TroopLaw } from './airfought';
 import { strafeOn, strafeWatch, type WhyNone } from './strafers';
 import { cityForecast, cityHit, cityWorthOf, type CityHit } from './repairs';
 import { cloudAim, cloudGuns, cloudMet, grounded, skyAt, skyAtSea, weatherOn, whyNotSky, zoneOfRegion, zoneOfSea, type Sky } from './weather';
@@ -56,24 +56,28 @@ import { FIELD, burnedRoom, damageField, fieldKnown, fieldRules, fieldShut, fiel
 import { sightOf } from './intel';
 import { linesReady, pilotsDown } from './escapelines';
 import { raidFogOn, rememberSkies, skiesReckoned, staffLook, staffScouts, staffWeigh, type StaffLook } from './airfog';
+import { GREAT, dayRaid, greatRaid } from './dayraid';
 import { reckonSeen, staffEye, underFog } from './staffknows';
 import { characterOf } from './staff';
 import { RESEARCH } from './research';
 import { AMBUSH, ambushAt, flyingOrder, orderLapsed, ordersDue } from './secretwar';
 import { armedAt, atomRaidWorth, strikeFlown } from './atom';
-import { acOn, aimOf, bombLands, campaignOf, campaignOrders, campaignResults, chainAt, gunnerRatio, inCampaign, nightFighters, recordField, skyFought, stockLoss } from './aircampaigns';
+import { acOn, aimOf, bombLands, campaignOf, campaignOrders, campaignResults, chainAt, gunnerRatio, inCampaign, nightFighters, recordField, recordFieldPlaces, skyFought, stockLoss } from './aircampaigns';
 import type { AirFleet, AirMission, AirPool, AirReport, AirSide, Corps, Fleet, Game, PlanPhase, Region, SeaSide, ShipClass, Ships } from './types';
 import { chartDist, globeDist, globeLeg, mapDist, nearX } from './wrap';
 import { seaWhat, seaWhere } from './sea-words';
-import { baseField } from './bargains';
+import { baseField, baseFieldPlaces } from './bargains';
 import { flagName } from './flagnames';
+import { WHERES } from './wheres';
 import { ferryOn, staffFerry } from './ferry';
 import { cratesSailed, noCrates } from './cratedair';
 import { AIRNAMES, airBlocked, airNamesOn, nextNumber, type Label, type RungR2 } from './airnames';
 import { nicknamesOn } from './nicknames';
 import { airRaidFlown, airSupportFlown } from './airnicks';
 import { bookAces } from '../battle/air/aces';
-import { airShare, noScript, worksAircraft } from './noscript';
+import { airShare, noScript, scriptEnded, worksAircraft } from './noscript';
+import { restOrdered, standsDown } from './grounded';
+import { WAYOVER, wayOverOn } from './wayoverrule';
 
 type Sched = [number, number, number][];
 interface NatSpec { quality: number; ftrRange: number; bmrRange: number }
@@ -234,7 +238,7 @@ export const MISSION: Record<AirMission, { label: string; what: string }> = {
   night: { label: 'Bomb by night', what: 'Bombers attack by night: few are lost, and few bombs find the factories.' },
   strike: { label: 'Strike shipping', what: 'Bombers hunt warships and merchant ships in one sea.' },
   rest: { label: 'Rest and refit', what: 'Stands down to refit. It gets replacements first and does not fly.' },
-  ground: { label: 'Raid troops', what: 'Fighters and bombers go for an enemy army where it stands, and cut its organisation for the battle that follows.' },
+  ground: { label: 'Raid troops', what: 'Fighters and bombers go for an enemy army where it stands, and wear it down for the battle that follows.' },
   fleet: { label: 'Strike a fleet', what: 'Bombers go for one enemy fleet at sea, with fighters if it is in their range.' },
   harbour: { label: 'Raid a harbour', what: 'Bombers go for the warships lying in one enemy port.' },
   town: { label: 'Bomb a town', what: 'Bombers go for the defences of a town an army means to take, and shake the troops inside it.' },
@@ -262,7 +266,7 @@ const spec = (nat: string): NatSpec => {
   return q ? { ...s, quality: q.quality } : s;
 };
 /** The air war has its own dice, so that it never changes how a land or sea battle falls out. */
-const airRng = (g: Game, key: string): Rng => new Rng(hashString(`air:${g.seed}:${g.turn}:${key}`));
+export const airRng = (g: Game, key: string): Rng => new Rng(hashString(`air:${g.seed}:${g.turn}:${key}`));
 const row = <T extends number[]>(rows: T[] | undefined, turn: number): T | null => {
   let out: T | null = null;
   for (const r of rows ?? []) if (r[0] <= turn) out = r;
@@ -323,10 +327,25 @@ const watching = (g: Game, f: AirFleet): boolean => {
 function kept(g: Game, r: FleetRow, turn = g.turn): [number, number, number] | null {
   // (Anything goes has no script, noscript.ts: a command is kept at its first day's figure, or its share of it where the
   // strengths were dealt level, whatever the record did with it later.)
-  if (noScript(g)) { const e = row(r.est, 1) ?? r.est[0], k = airShare(g, r.nat); return e ? [e[0], Math.round(e[1] * k), Math.round(e[2] * k)] : null; }
+  // A campaign that came to it later (scriptEnded) keeps what the record had given by that month, and gets no more by its dates.
+  if (noScript(g)) {
+    const ended = scriptEnded(g);
+    if (ended === undefined) { const e = row(r.est, 1) ?? r.est[0], k = airShare(g, r.nat); return e ? [e[0], Math.round(e[1] * k), Math.round(e[2] * k)] : null; }
+    turn = Math.min(turn, ended);
+  }
   let e = row(r.est, turn);
   if (!e) return e;
-  if (r.watch) {
+  if (r.watch && r.nat === g.human) {
+    // (Where a person leads the country the record takes nothing from a command that stands apart: it is kept at the
+    // most the record has given it so far, kind by kind, and what he does with it is his own to decide. The thread that
+    // tries to break the game, 26 December 2026: a player's Soviet Union lost 2,064 aircraft of the Far East in December
+    // 1941 by these rows' date, at every stop, with nothing shot down, nothing in his reserve and no word of it. For a
+    // staff that keeps to the record that is the record's move west; a person's forces are not moved by the calendar.
+    // What the record adds beyond that most still arrives as dated.)
+    let ftr = 0, bmr = 0;
+    for (const x of r.est) { if (x[0] > turn) break; ftr = Math.max(ftr, x[1]); bmr = Math.max(bmr, x[2]); }
+    if (ftr !== e[1] || bmr !== e[2]) e = [e[0], ftr, bmr];
+  } else if (r.watch) {
     // (Rider b534: a withdrawal dated inside a war with the country the command watches was dropped for good, not
     // paid late: it is counted back in from its month on. What the record adds or takes after it comes and goes as dated.)
     let ftr = 0, bmr = 0;
@@ -377,9 +396,18 @@ const dayRow = (table: Record<string, [number, number][]>, nat: string, turn: nu
  */
 const reach = (f: { nat: string; name: string; parent?: string; ship?: number; ashore?: number; raised?: string; base?: number }, g?: Game, job?: 'raid'): NatSpec => {
   // (A group in another country's keeping flies its own aircraft with its own crews.)
+  const nat = f.raised ?? f.nat, { ftrRange, bmrRange } = rangesOf(f, g, job);
+  if (deckBred(f)) return { quality: natQuality(nat, g) * (CARRIERS.quality[nat] ?? CARRIERS.quality._default), ftrRange, bmrRange };
+  // A nation with a weight row (ruling 227, b424) fights as that share of the air force it is measured against.
+  const w = g ? airWeight(g, nat) : null;
+  return { ...spec(nat), quality: w !== null ? w * spec(AIRWAR.weight.against).quality : rowQuality(rowOf(f), g) ?? natQuality(nat, g), ftrRange, bmrRange };
+};
+/** How far a group's fighters and its bombers reach: `reach` without its quality, for the many who ask how far and not how good. Nobody writes into what this gives. */
+interface Ranges { readonly ftrRange: number; readonly bmrRange: number }
+const rangesOf = (f: { nat: string; name: string; parent?: string; ship?: number; ashore?: number; raised?: string; base?: number }, g?: Game, job?: 'raid'): Ranges => {
   const nat = f.raised ?? f.nat;
   // Carrier aircraft are built for the deck, not for range: ashore as aboard.
-  if (deckBred(f)) return { quality: natQuality(nat, g) * (CARRIERS.quality[nat] ?? CARRIERS.quality._default), ftrRange: CARRIERS.range.ftr, bmrRange: CARRIERS.range.bmr };
+  if (deckBred(f)) return { ftrRange: CARRIERS.range.ftr, bmrRange: CARRIERS.range.bmr };
   const own = rowOf(f);
   // The far side: from a field beyond Europe's chart the month's reach is the far side's own row where it has one
   // (the record's routine radius on the globe), and Europe's dated row before that row's first month.
@@ -391,14 +419,12 @@ const reach = (f: { nat: string; name: string; parent?: string; ship?: number; a
   // the escorts' on a raid and nobody else's (from Saipan it would cover Iwo Jima's beach).
   const J = out ? AIR.jobs?.[nat] : undefined;
   if (J) { const far = job === 'raid' ? row(J.raid, g!.turn) : null; ftrRange = far ? far[1] : Math.min(ftrRange, J.cover); }
-  // A nation with a weight row (ruling 227, b424) fights as that share of the air force it is measured against.
-  const w = g ? airWeight(g, nat) : null;
-  return { ...spec(nat), quality: w !== null ? w * spec(AIRWAR.weight.against).quality : rowQuality(own, g) ?? natQuality(nat, g), ftrRange, bmrRange: own?.bmrRange ?? spec(nat).bmrRange };
+  return { ftrRange, bmrRange: own?.bmrRange ?? spec(nat).bmrRange };
 };
 /** True for a raid the escorts fly their longest for (ruling 187(a)): by day against industry and railways, or a town. */
 const raidJob = (m: string): 'raid' | undefined => (m === 'bomb' || m === 'town' ? 'raid' : undefined);
 /** The farthest any of a group's aircraft go on this mission (km): whyNotMission refuses it every province beyond, whatever is there. */
-export const farthest = (g: Game, f: AirFleet, m: AirMission): number => { const R = reach(f, g, raidJob(m)); return Math.max(R.ftrRange, R.bmrRange); };
+export const farthest = (g: Game, f: AirFleet, m: AirMission): number => { const R = rangesOf(f, g, raidJob(m)); return Math.max(R.ftrRange, R.bmrRange); };
 /**
  * A command's own quality, where its row has one and still stands by it. A nation with a 'rise' row (the far side:
  * America's Pacific commands start below the nation's figure) reads the nation's once its air force has come of age:
@@ -425,7 +451,7 @@ export const airWeight = (g: Game, nat: string): number | null => {
 export const airQuality = (f: { nat: string; name: string; parent?: string; ship?: number; ashore?: number; raised?: string }, g?: Game): number => reach(f, g).quality;
 /** How far a group reaches. `mission`: the raid it would fly, where the question is an escort's (a fighter's reach is by the job on the far side: ruling 187(a)). */
 export const airRange = (f: { nat: string; name: string; parent?: string; ship?: number; raised?: string; base?: number }, g?: Game, mission?: string): { ftr: number; bmr: number } => {
-  const R = reach(f, g, mission ? raidJob(mission) : undefined);
+  const R = rangesOf(f, g, mission ? raidJob(mission) : undefined);
   return { ftr: R.ftrRange, bmr: R.bmrRange };
 };
 
@@ -677,9 +703,15 @@ export function cover(d: number, range: number): number {
 export function crowding(g: Game, f: AirFleet): number {
   // A carrier wing is never larger than its decks hold, and takes no room on an airfield.
   if (f.ship !== undefined) return 1;
-  const there = g.airFleets.reduce((s, x) => s + (x.base === f.base && x.ship === undefined ? x.ftr + x.bmr : 0), 0);
+  const base = f.base, all = g.airFleets;
+  let there = 0;
+  for (let i = 0; i < all.length; i++) { const x = all[i]; if (x.base === base && x.ship === undefined) there += x.ftr + x.bmr; }
+  return roomFor(g, base, there);
+}
+/** The share of the aircraft standing at a base that its airfields can serve (crowding, with the base's aircraft counted). */
+function roomFor(g: Game, base: number, there: number): number {
   // Airfields built since the game began (the grand campaign's arsenal) each serve more aircraft.
-  const holds = airWar(g) ? Math.max(AIRWAR.fields.least, airfieldsHold(g, f.base)) : airfieldsHold(g, f.base);
+  const holds = airWar(g) ? Math.max(AIRWAR.fields.least, airfieldsHold(g, base)) : airfieldsHold(g, base);
   return there > holds ? holds / there : 1;
 }
 
@@ -687,7 +719,21 @@ export function crowding(g: Game, f: AirFleet): number {
  * The class of the airfield a region began the grand campaign with: 0 none, 1 a landing ground, 2 an airfield, 3 an air
  * base. With the air campaigns on, the record's fields the chart does not seed count too (b574).
  */
-export const fieldClass = (g: Game, region: number): number => Math.max(g.flags[flagName('af:', region)] ?? 0, recordField(g, region), baseField(g, region));
+export const fieldClass = (g: Game, region: number): number =>
+  Math.max(g.flags[flagName('af:', region)] ?? 0, tabled(g)[region] === 1 ? Math.max(recordField(g, region), baseField(g, region)) : 0);
+/**
+ * The provinces the two tables above can speak of at all, 1 at each: a score of the world's two thousand, and an airfield
+ * is asked after some hundreds of thousands of times a month. (Speed, the month's wait, 25 December 2026.)
+ */
+function tabled(g: Game): Uint8Array {
+  let at = tabledAt.get(g.regions);
+  if (at && at.length === g.regions.length) return at;
+  const names = (TABLED ??= new Set([...recordFieldPlaces(), ...baseFieldPlaces()]));
+  tabledAt.set(g.regions, (at = Uint8Array.from(g.regions, (r) => (names.has(r.name) ? 1 : 0))));
+  return at;
+}
+let TABLED: Set<string> | undefined;
+const tabledAt = new WeakMap<Region[], Uint8Array>();
 
 /**
  * How many aircraft the airfields of a region can serve. In a historical scenario every region has airfields.
@@ -698,7 +744,8 @@ export function airfieldsHold(g: Game, region: number): number {
   if (!airWar(g)) return AIR.airfields.holds + built;
   const holds = (AIRWAR.fields.sizes[fieldClass(g, region)] ?? 0) + built;
   // Airfields as targets (fieldstate.ts): each burned level serves 500 aircraft fewer until it is rebuilt.
-  return g.flags.fields === 1 && fieldRules(g) ? holds - burnedRoom(g, region) : holds;
+  const burned = burnedRoom(g, region);
+  return burned !== 0 && fieldRules(g) ? holds - burned : holds;
 }
 
 /** True if aircraft can be based in this region at all. */
@@ -824,17 +871,20 @@ function comesUp(g: Game, f: AirFleet, m: AirMission, target: number, zone: numb
   return guardsLand(g, f, target, g.regions[target].ctrl);
 }
 
-/** The fighters that would come up over a region against this nation: every enemy group left to defend that guards it (guardsLand), as far as its range and airfields allow. */
-export function fightersOver(g: Game, region: number, against: string): number {
+/**
+ * The fighters that would come up over a region against this nation: every enemy group left to defend that guards it
+ * (guardsLand), as far as its range and airfields allow. With 'clear', as many as would under an open sky.
+ */
+export function fightersOver(g: Game, region: number, against: string, clear = false): number {
   const holder = g.regions[region].ctrl;
   // Weather (ruling 127): under a closed sky nothing comes up, and a group whose own sky is closed stays down.
-  const wx = weatherOn(g);
+  const wx = weatherOn(g) && !clear;
   if (wx && skyAt(g, region) === 'closed') return 0;
   let n = 0;
   for (const f of g.airFleets) {
     if (f.ftr <= 0 || f.mission !== 'support' || f.close || !atWar(g, f.nat, against) || !guardsLand(g, f, region, holder)) continue;
     if ((wx && grounded(g, f)) || wrecked(g, f)) continue;
-    n += f.ftr * cover(kmTo(g, f, region), reach(f, g).ftrRange) * crowding(g, f);
+    n += f.ftr * cover(kmTo(g, f, region), rangesOf(f, g).ftrRange) * crowding(g, f);
   }
   return n;
 }
@@ -854,7 +904,7 @@ export const fighterReach = (g: Game, nat: string, base?: number): number => rea
  */
 export function fightersInReach(g: Game, region: number, against: string): AirFleet[] {
   const holder = g.regions[region].ctrl;
-  return g.airFleets.filter((f) => f.ftr > 0 && atWar(g, f.nat, against) && guardsLand(g, f, region, holder) && cover(kmTo(g, f, region), reach(f, g).ftrRange) > 0);
+  return g.airFleets.filter((f) => f.ftr > 0 && atWar(g, f.nat, against) && guardsLand(g, f, region, holder) && cover(kmTo(g, f, region), rangesOf(f, g).ftrRange) > 0);
 }
 
 /**
@@ -869,7 +919,7 @@ export function fightersOverFrom(g: Game, region: number, against: string): Map<
   for (const f of g.airFleets) {
     if (f.ftr <= 0 || f.mission !== 'support' || f.close || f.ship !== undefined || !atWar(g, f.nat, against) || !guardsLand(g, f, region, holder)) continue;
     if ((wx && grounded(g, f)) || wrecked(g, f)) continue;
-    const n = f.ftr * cover(kmTo(g, f, region), reach(f, g).ftrRange) * crowding(g, f);
+    const n = f.ftr * cover(kmTo(g, f, region), rangesOf(f, g).ftrRange) * crowding(g, f);
     if (n > 0) out.set(f.base, (out.get(f.base) ?? 0) + n);
   }
   return out;
@@ -884,6 +934,24 @@ export function fightersOverFrom(g: Game, region: number, against: string): Map<
 export const skyOnLand = (g: Game): { land: number; attack: number; defence: number; both: boolean } =>
   airWar(g) ? { land: AIRWAR.sky.land, attack: AIRWAR.sky.attack, defence: AIRWAR.sky.defence, both: true } : { land: AIR.sky.land, attack: 0.3, defence: 0.2, both: false };
 
+// (Speed, the far map: the month's wait, 25 December 2026.) The air over a battle, kept while a staff only asks. A
+// staff weighing a landing asks the odds of the same shore for one force after another, and each asking counted every
+// air group within reach of it again for both sides, and every group on call. Who can fly over a place changes only
+// when something is ordered, flown or fought, so between a staff's own orders the count of each side over each place
+// is made once (`skyReadingKept`), and given up by the staff at each order. Outside such a reading nothing is kept.
+// What is kept: airOverBattle's count by sides and place, and closeOf's groups on call by sides, place and whose sky.
+export interface SkyKept { g: Game | null; over: Map<string, number>; close: Map<string, CloseSide> }
+let skyNow: SkyKept | null = null;
+export const skyKept = (): SkyKept => ({ g: null, over: new Map(), close: new Map() });
+/** Runs `f` with the air over battles kept in `kept`: for a staff's questions between two of its own orders, never round an order. */
+export function skyReadingKept<T>(g: Game, kept: SkyKept, f: () => T): T {
+  if (skyNow) return f();
+  if (kept.g !== g) { kept.g = g; kept.over.clear(); kept.close.clear(); }
+  skyNow = kept;
+  try { return f(); } finally { skyNow = null; }
+}
+const closeCopy = (c: CloseSide): CloseSide => ({ W: c.W, share: c.share, strikes: c.strikes, groups: c.groups.map((k) => ({ ...k })) });
+
 /**
  * The aircraft a side can bring over a battle in the air war (ruling 227, b444 and b446): the fighters of every group
  * within its fighters' reach of the place and the bombers within its bombers' reach, of the nations on that side and of
@@ -891,6 +959,14 @@ export const skyOnLand = (g: Game): { land: number; attack: number; defence: num
  * the Soviet row) and at one everywhere else: raw numbers mislead.
  */
 export function airOverBattle(g: Game, side: Set<string>, foes: Set<string>, region: number): number {
+  const K = skyNow !== null && skyNow.g === g ? skyNow : null;
+  if (!K) return airOverNow(g, side, foes, region);
+  const k = `${[...side].join(',')}|${[...foes].join(',')}|${region}`;
+  let v = K.over.get(k);
+  if (v === undefined) K.over.set(k, (v = airOverNow(g, side, foes, region)));
+  return v;
+}
+function airOverNow(g: Game, side: Set<string>, foes: Set<string>, region: number): number {
   const on = new Map<string, boolean>();
   const ours = (nat: string): boolean => {
     let v = on.get(nat);
@@ -907,8 +983,13 @@ export function airOverBattle(g: Game, side: Set<string>, foes: Set<string>, reg
   let n = 0;
   for (const f of g.airFleets) {
     if (f.ftr + f.bmr <= 0 || !ours(f.nat)) continue;
+    // (Asked first of a group on land, as it is the cheapest: from a field beyond every reach in the tables it brings nothing.)
+    const d = kmTo(g, f, region);
+    if (d > longestReach()) continue;
     if ((wx && grounded(g, f)) || wrecked(g, f)) continue;
-    const d = kmTo(g, f, region), R = reach(f, g);
+    // (Release 2, grounded.ts: a group that rests and refits flies nothing, so it is not counted over a battle either.)
+    if (standsDown(g, f)) continue;
+    const R = rangesOf(f, g);
     let w = weight.get(f.nat);
     if (w === undefined) { w = airWeight(g, f.nat) ?? 1; weight.set(f.nat, w); }
     if (d <= R.ftrRange) n += f.ftr * w;
@@ -1082,6 +1163,15 @@ export const closeEdge = (W: number): number => CLOSE.most * Math.min(1, Math.ma
  * fighters x reach x airfields x readiness x technology x fuel. `underFoe`: the other side holds the sky over it.
  */
 export function closeOf(g: Game, nats: Set<string>, enemies: Set<string>, region: number, underFoe = false): CloseSide {
+  const K = skyNow !== null && skyNow.g === g ? skyNow : null;
+  if (!K) return closeNow(g, nats, enemies, region, underFoe);
+  // (The asker writes its share and strikes into what it is handed, so a copy is kept and a copy handed out.)
+  const k = `${[...nats].join(',')}|${[...enemies].join(',')}|${region}|${underFoe ? 1 : 0}`;
+  let v = K.close.get(k);
+  if (v === undefined) K.close.set(k, (v = closeCopy(closeNow(g, nats, enemies, region, underFoe))));
+  return closeCopy(v);
+}
+function closeNow(g: Game, nats: Set<string>, enemies: Set<string>, region: number, underFoe: boolean): CloseSide {
   const out: CloseSide = { W: 0, share: 0, strikes: 0, groups: [] };
   if (!closeRules(g)) return out;
   // Weather (ruling 127): under a closed sky over the battle nobody flies on call, and a group whose own sky is closed,
@@ -1095,7 +1185,9 @@ export function closeOf(g: Game, nats: Set<string>, enemies: Set<string>, region
     if (!g.nations[f.nat]?.alive) continue;
     const ours = nats.has(f.nat) || ([...nats].some((x) => allied(g, x, f.nat)) && [...enemies].some((e) => atWar(g, f.nat, e)));
     if (!ours || ![...enemies].some((e) => atWar(g, f.nat, e))) continue;
-    const reachOf = cover(kmTo(g, f, region), reach(f, g).ftrRange) * crowding(g, f);
+    const covers = cover(kmTo(g, f, region), rangesOf(f, g).ftrRange);
+    if (covers <= 0) continue; // (out of reach whatever its field has room for)
+    const reachOf = covers * crowding(g, f);
     if (reachOf <= 0) continue;
     const planes = f.ftr * reachOf;
     out.W += planes * (0.5 + 0.5 * f.ready) * fighterTech(g, f) * fuelAir(g, f.nat);
@@ -1144,11 +1236,37 @@ export function bookCloseAir(g: Game, air: CloseAir | undefined, sorties?: Recor
 }
 
 /** True when enemy fighters still defend the sky over a coast and the invader has not won it: no invasion fleet can cross under them. */
-export function skyDenies(g: Game, nat: string, region: number): boolean {
+export function skyDenies(g: Game, nat: string, region: number, clear = false): boolean {
   const sky = skyOver(g, region);
   if (sky !== null && allied(g, sky, nat)) return false;
-  return fightersOver(g, region, nat) >= AIR.sky.least;
+  return fightersOver(g, region, nat, clear) >= AIR.sky.least;
 }
+
+/** Ground of his side's from which a nation's fighters reach a beach: how far off, how many aircraft it serves, and whether they could use it today. */
+export interface BeachField { at: number; km: number; holds: number; state: 'open' | 'shut' | 'none' }
+/**
+ * What a sky over a beach is won from (the way to an enemy overseas, wayover.ts; the late wars' playtest of 26 December
+ * 2026: 17,432 Soviet fighters and not one in reach of Cornwall, since the one airfield near it lay cratered and the
+ * ground beside it had none; 4,861 American ones and not one in reach of Japan). Nearest first. (`ours`: his side's
+ * ground, `allied`, for whoever asks of many beaches and has it already.)
+ */
+export function beachFields(g: Game, nat: string, beach: number, ours: Region[] = g.regions.filter((r) => allied(g, nat, r.ctrl))): BeachField[] {
+  const out: BeachField[] = [];
+  for (const r of ours) {
+    const d = km(g, r.id, beach);
+    if (d > longestReach() || d > fighterReach(g, nat, r.id)) continue;
+    const holds = airfieldsHold(g, r.id);
+    // (Bare ground takes a field only where it is his own.)
+    if (holds <= 0 && r.ctrl !== nat) continue;
+    // (Nor a field outside a town he is shut up in: the besieger has it.)
+    if (holds > 0 && !allied(g, nat, prizeHolder(g, r, 'airfield'))) continue;
+    out.push({ at: r.id, km: d, holds, state: prizeOut(g, r, 'airfield') > 0 || (fieldRules(g) && fieldShut(g, r.id)) ? 'shut' : holds > 0 ? 'open' : 'none' });
+  }
+  return out.sort((a, b) => a.km - b.km || a.at - b.at);
+}
+/** How many of its own fighters a nation needs over a beach to win that sky from what would come up under an open one, by the margin its staff goes for. */
+export const skyNeed = (g: Game, nat: string, beach: number, over = 1): number =>
+  fightersOver(g, beach, nat, true) * (airWeight(g, g.regions[beach].ctrl) ?? 1) / (airWeight(g, nat) ?? 1) * AIR.sky.win * over;
 
 // ---- The air over a Pacific sea (rulings 184 and 187; the planner's paper 10, section 4) ------------------------------
 
@@ -1217,19 +1335,64 @@ export function fieldNear(g: Game, row: Int8Array, base: number, z: number): boo
  * counts today. 'S.cover' is the most a nation's fighters reach for this job (ruling 187(a)).
  */
 export function groupOverSea(g: Game, f: AirFleet, z: number, S: { cover?: Record<string, number> }): number {
-  if (f.ship !== undefined || f.mission === 'rest' || f.unfed || f.ftr + f.bmr <= 0 || !g.regions[f.base]) return 0;
-  const n = g.nations[f.nat];
-  if (!n?.alive || !n.atWar.length) return 0;
+  if (!fliesOverSea(g, f)) return 0;
   const d = fieldToSea(g, f.base, z);
   // (A field beyond the longest reach in the tables puts nothing over the sea, whatever its group's own reach: as below.)
   if (d > longestReach()) return 0;
-  const R = reach(f, g);
-  const most = S.cover?.[f.raised ?? f.nat];
-  const ftr = f.ftr > 0 ? f.ftr * cover(d, most === undefined ? R.ftrRange : Math.min(R.ftrRange, most)) : 0;
-  const bmr = f.bmr > 0 && d <= R.bmrRange ? f.bmr : 0;
-  if (ftr + bmr <= 0) return 0;
+  const planes = planesAt(f, seaReach(g, f, S), d);
+  return planes <= 0 ? 0 : planes * crowding(g, f) * underSky(g, f);
+}
+const fliesOverSea = (g: Game, f: AirFleet): boolean => {
+  if (f.ship !== undefined || f.mission === 'rest' || f.unfed || f.ftr + f.bmr <= 0 || !g.regions[f.base]) return false;
+  const n = g.nations[f.nat];
+  return !!n?.alive && n.atWar.length > 0;
+};
+/** How far the group's fighters and its bombers go for this job. */
+const seaReach = (g: Game, f: AirFleet, S: { cover?: Record<string, number> }): Ranges => {
+  const R = rangesOf(f, g), most = S.cover?.[f.raised ?? f.nat];
+  return most === undefined || R.ftrRange <= most ? R : { ftrRange: most, bmrRange: R.bmrRange };
+};
+/** Its aircraft over the sea at that distance, before its airfield and the sky over it are counted. */
+const planesAt = (f: AirFleet, R: Ranges, d: number): number => (f.ftr > 0 ? f.ftr * cover(d, R.ftrRange) : 0) + (f.bmr > 0 && d <= R.bmrRange ? f.bmr : 0);
+const underSky = (g: Game, f: AirFleet): number => {
   const sky = skyOver(g, f.base);
-  return (ftr + bmr) * crowding(g, f) * (sky !== null && atWar(g, sky, f.nat) ? AIR.sky.seaFoe : 1);
+  return sky !== null && atWar(g, sky, f.nat) ? AIR.sky.seaFoe : 1;
+};
+
+/**
+ * Every land air group over one such sea after another while nothing moves (navy.ts SeaPicture), each with what
+ * groupOverSea finds for it, in the order of the game's groups, those that bring something. (Speed, the month's wait, 25
+ * December 2026.) Of a group only its field's distance differs from sea to sea: how far its aircraft go, the room on its
+ * field and the sky over it are found the first time a sea needs them, and the aircraft standing at each field are
+ * counted once for all the groups there.
+ */
+export function groupsOverSeas(g: Game, S: { cover?: Record<string, number> }): (z: number) => { nat: string; n: number }[] {
+  interface Wing { R: Ranges; room: number; sky: number }
+  const all = g.airFleets, wings: (Wing | null | undefined)[] = new Array(all.length).fill(undefined);
+  let standing: Map<number, number> | null = null;
+  const room = (base: number): number => {
+    if (!standing) {
+      standing = new Map();
+      for (const x of all) if (x.ship === undefined) standing.set(x.base, (standing.get(x.base) ?? 0) + (x.ftr + x.bmr));
+    }
+    return roomFor(g, base, standing.get(base) ?? 0);
+  };
+  return (z) => {
+    const out: { nat: string; n: number }[] = [], near = nearRow(g, z);
+    for (let i = 0; i < all.length; i++) {
+      let w = wings[i];
+      if (w === null) continue;
+      const f = all[i];
+      if (!fieldNear(g, near, f.base, z)) continue;
+      if (w === undefined && (w = wings[i] = fliesOverSea(g, f) ? { R: seaReach(g, f, S), room: -1, sky: 1 } : null) === null) continue;
+      const planes = planesAt(f, w!.R, fieldToSea(g, f.base, z));
+      if (planes <= 0) continue;
+      if (w!.room < 0) { w!.room = room(f.base); w!.sky = underSky(g, f); }
+      const n = planes * w!.room * w!.sky;
+      if (n > 0) out.push({ nat: f.nat, n });
+    }
+    return out;
+  };
 }
 
 /**
@@ -1696,11 +1859,12 @@ export function shipAir(g: Game, f: AirFleet, r: Region): boolean {
   return true;
 }
 
-/** The fields a staff moves its groups between (the far islands of the wider world left out: farIsle). */
-export const airBases = (g: Game, f: AirFleet): Region[] => g.regions.filter((r) => !farIsle(g, f, r) && whyNotMoveAir(g, f, r) === null);
+/** The fields a staff moves its groups between (the far islands of the wider world left out: farIsle). A province with no airfield is passed by before the longer question: whyNotBase is never null there. */
+export const airBases = (g: Game, f: AirFleet): Region[] => g.regions.filter((r) => takesGroup(g, f, r));
+const takesGroup = (g: Game, f: AirFleet, r: Region): boolean => hasAirfield(g, r.id) && !farIsle(g, f, r) && whyNotMoveAir(g, f, r) === null;
 
 /** Every field a player can send a group to now, by air or by sea. */
-export const moveTargets = (g: Game, f: AirFleet): Region[] => g.regions.filter((r) => whyNotMoveAir(g, f, r) === null);
+export const moveTargets = (g: Game, f: AirFleet): Region[] => g.regions.filter((r) => hasAirfield(g, r.id) && whyNotMoveAir(g, f, r) === null);
 
 /**
  * Whether a nation's fighters could fight for the sky over a region: from the airfields they are on now ('now'), or
@@ -1709,27 +1873,32 @@ export const moveTargets = (g: Game, f: AirFleet): Region[] => g.regions.filter(
  */
 export function skyReach(g: Game, nat: string): (region: number) => { how: 'now' | 'forward'; base: number } | null {
   const fighters = airFleetsOf(g, nat).filter((f) => f.kind === 'ftr' && f.ftr > 0 && !afloat(f));
-  let fields: { base: number; range: number }[] | null = null;
+  let fields: Region[] = [], groups: { f: AirFleet; range: number; can: Int8Array }[] | null = null;
   const known = new Map<number, { how: 'now' | 'forward'; base: number } | null>();
   return (region: number) => {
     if (known.has(region)) return known.get(region)!;
     let out: { how: 'now' | 'forward'; base: number } | null = null;
-    for (const f of fighters) if (km(g, f.base, region) <= reach(f, g).ftrRange) { out = { how: 'now', base: f.base }; break; }
+    for (const f of fighters) if (km(g, f.base, region) <= rangesOf(f, g).ftrRange) { out = { how: 'now', base: f.base }; break; }
     if (!out) {
-      // Every airfield a fighter group could move to, with the longest reach of any group that could use it.
-      if (!fields) {
-        const far = new Map<number, number>();
-        const seen = new Set<string>();
-        for (const f of fighters) {
-          const range = reach(f, g).ftrRange, k = `${range}`;
-          if (seen.has(k)) continue;
-          seen.add(k);
-          for (const r of airBases(g, f)) far.set(r.id, Math.max(far.get(r.id) ?? 0, range));
-        }
-        fields = [...far.entries()].map(([base, range]) => ({ base, range }));
+      // The nearest of the airfields a fighter group could move to and reach it from: the first group of each reach stands
+      // for the others. (Speed, 26 December 2026: whether a field takes the group is asked only of one nearer than the
+      // nearest so far, and once. Every field in the world used to be asked first, for one beach.)
+      if (!groups) {
+        const seen = new Map<number, AirFleet>();
+        for (const f of fighters) { const range = rangesOf(f, g).ftrRange; if (!seen.has(range)) seen.set(range, f); }
+        groups = [...seen].map(([range, f]) => ({ f, range, can: new Int8Array(g.regions.length).fill(-1) }));
+        if (groups.length) fields = g.regions.filter((r) => hasAirfield(g, r.id) && landsAt(g, fighters[0], r) === null);
       }
       let d = Infinity;
-      for (const x of fields) { const k = km(g, x.base, region); if (k <= x.range && k < d) { d = k; out = { how: 'forward', base: x.base }; } }
+      for (const x of groups) {
+        for (const r of fields) {
+          if (x.can[r.id] === 0) continue;
+          const k = km(g, r.id, region);
+          if (!(k <= x.range && k < d)) continue;
+          if (x.can[r.id] < 0) x.can[r.id] = takesGroup(g, x.f, r) ? 1 : 0;
+          if (x.can[r.id]) { d = k; out = { how: 'forward', base: r.id }; }
+        }
+      }
     }
     known.set(region, out);
     return out;
@@ -1824,7 +1993,7 @@ export function spreadAir(g: Game, nat: string): AirFleet[] {
   const free = (id: number): number => fieldServes(g, id) - roomTaken(g, id);
   /** The fields a group could go to this month, nearest first: those that reach the front it covers, then the rest. */
   const placesFor = (f: AirFleet): Region[] => {
-    const R = f.kind === 'bmr' ? reach(f).bmrRange : reach(f).ftrRange;
+    const R = f.kind === 'bmr' ? rangesOf(f).bmrRange : rangesOf(f).ftrRange;
     const covers = front.filter((t) => km(g, f.base, t) <= R);
     const near = fields
       .map((r) => ({ r, d: km(g, f.base, r.id) }))
@@ -1966,7 +2135,7 @@ export function whyNotMission(g: Game, f: AirFleet, m: AirMission, target: numbe
   if (field) return field;
   // Airfields as targets: a bomber group left on a field strip flies no raid from it until it is moved.
   if (g.flags.fields === 1 && f.kind === 'bmr' && f.ship === undefined && f.ashore === undefined && fieldRules(g) && fieldTier(g, f.base) === 'strip') return `Bombers need a concrete airfield to fly from: ${g.regions[f.base].name} has a field strip.`;
-  const R = reach(f, g, raidJob(m));
+  const R = rangesOf(f, g, raidJob(m));
   // An air group of fighters goes on a day raid as its escort, as far as its fighters reach.
   const escort = f.kind === 'ftr' && f.ftr > 0 && m !== 'night';
   if (m === 'strike') {
@@ -2045,13 +2214,14 @@ export function airTargets(g: Game, f: AirFleet, m: AirMission): number[] {
  */
 export function harbourInReach(g: Game, f: AirFleet, target: number): boolean {
   if (!g.regions[target]) return false;
-  const R = reach(f, g, raidJob('harbour'));
+  const R = rangesOf(f, g, raidJob('harbour'));
   const escort = f.kind === 'ftr' && f.ftr > 0;
   return kmTo(g, f, target) <= (escort ? R.ftrRange : R.bmrRange);
 }
 
 export function setMission(g: Game, f: AirFleet, m: AirMission, target = -1): boolean {
   if (whyNotMission(g, f, m, target)) return false;
+  if (m === 'rest') restOrdered(g, f); // (release 2, grounded.ts: a player's rest counts from the month after the order)
   f.mission = m;
   f.target = isOffensive(m) || m === 'seapatrol' ? target : -1;
   return true;
@@ -2312,17 +2482,19 @@ const verb = (c: Craft, many: string, one: string): string => (c.ftr + c.bmr ===
 export function loweredLine(name: string, est: Est, back: Craft, off: Craft): string {
   // (A row that lowers one kind and raises the other: "lowered Luftflotte 1's bomber establishment to 250 and raised
   // its fighter establishment to 600", the UI director, 25 November 2026, 14:06Z.)
-  const head = typeof est === 'number' ? `The air staff has lowered ${name}'s establishment to ${counted(est)}`
-    : `The air staff has lowered ${name}'s ${KIND_WORD[est.low]} establishment to ${counted(est.to)} and raised its ${KIND_WORD[est.low === 'ftr' ? 'bmr' : 'ftr']} establishment to ${counted(est.raised)}`;
-  if (off.ftr + off.bmr <= 0) return `${head}: ${craftWords(back)} ${verb(back, 'go', 'goes')} back to the pool, from which the other commands draw.`;
-  if (back.ftr + back.bmr <= 0) return `${head}: the pool, from which the other commands draw, is full, so ${craftWords(off)} ${verb(off, 'are', 'is')} struck off.`;
+  // (Plain words, the words tester, 26 December 2026, find 52: "establishment", "the pool" and "struck off" said nothing
+  // to a player who has never seen a staff's books.)
+  const other = est !== null && typeof est === 'object' && est.low === 'ftr' ? 'bmr' : 'ftr';
+  const head = `The air staff now keeps ${name} at ${typeof est === 'number' ? `${counted(est)} aircraft` : `${planes(est.to, KIND_WORD[est.low])} and ${planes(est.raised, KIND_WORD[other])}`}`;
+  if (off.ftr + off.bmr <= 0) return `${head}: ${craftWords(back)} ${verb(back, 'go', 'goes')} to the reserve for the other commands.`;
+  if (back.ftr + back.bmr <= 0) return `${head}: the reserve is full, so ${craftWords(off)} ${verb(off, 'are', 'is')} scrapped.`;
   // ("the 30": the kind is not said again where both parts are of the one kind)
   const same = (back.ftr > 0) !== (back.bmr > 0) && (off.ftr > 0) !== (off.bmr > 0) && (back.ftr > 0) === (off.ftr > 0);
-  return `${head}: ${craftWords(back)} ${verb(back, 'go', 'goes')} back to the pool, from which the other commands draw, and the ${same ? counted(off.ftr + off.bmr) : craftWords(off)} it has no room for ${verb(off, 'are', 'is')} struck off.`;
+  return `${head}: ${craftWords(back)} ${verb(back, 'go', 'goes')} to the reserve for the other commands, and the ${same ? counted(off.ftr + off.bmr) : craftWords(off)} it has no room for ${verb(off, 'are', 'is')} scrapped.`;
 }
 /** A command's line read back: its figures, or null for any other line. The month card sums these, so that it says what the lines say. */
 export function loweredOf(text: string): { back: Craft; off: Craft } | null {
-  const m = /^The air staff has lowered .+'s (?:establishment to [\d,]+|(?:fighter|bomber) establishment to [\d,]+ and raised its (?:fighter|bomber) establishment to [\d,]+): (.+)\.$/.exec(text);
+  const m = /^The air staff now keeps .+ at (?:[\d,]+ aircraft|[\d,]+ (?:fighter|bomber)s? and [\d,]+ (?:fighter|bomber)s?): (.+)\.$/.exec(text);
   if (!m) return null;
   const read = (s: string): Craft => {
     const c = { ftr: 0, bmr: 0 };
@@ -2331,9 +2503,9 @@ export function loweredOf(text: string): { back: Craft; off: Craft } | null {
   };
   const tail = m[1];
   let r: RegExpExecArray | null;
-  if ((r = /^(.+) goe?s? back to the pool, from which the other commands draw$/.exec(tail))) return { back: read(r[1]), off: { ftr: 0, bmr: 0 } };
-  if ((r = /^the pool, from which the other commands draw, is full, so (.+) (?:are|is) struck off$/.exec(tail))) return { back: { ftr: 0, bmr: 0 }, off: read(r[1]) };
-  if ((r = /^(.+) goe?s? back to the pool, from which the other commands draw, and the (.+) it has no room for (?:are|is) struck off$/.exec(tail))) {
+  if ((r = /^(.+) goe?s? to the reserve for the other commands$/.exec(tail))) return { back: read(r[1]), off: { ftr: 0, bmr: 0 } };
+  if ((r = /^the reserve is full, so (.+) (?:are|is) scrapped$/.exec(tail))) return { back: { ftr: 0, bmr: 0 }, off: read(r[1]) };
+  if ((r = /^(.+) goe?s? to the reserve for the other commands, and the (.+) it has no room for (?:are|is) scrapped$/.exec(tail))) {
     const back = read(r[1]);
     // ("the 30": of the one kind that went back)
     const off = /^[\d,]+$/.test(r[2]) ? (back.ftr > 0 ? { ftr: Number(r[2].replace(/,/g, '')), bmr: 0 } : { ftr: 0, bmr: Number(r[2].replace(/,/g, '')) }) : read(r[2]);
@@ -2348,7 +2520,7 @@ export function loweredOf(text: string): { back: Craft; off: Craft } | null {
  */
 const cutBack = (who: string, back: Craft, off: Craft): string => {
   const no = off.ftr + off.bmr;
-  return no > 0 ? `${who} cut back: ${counted(no)} aircraft struck off` : `${who} cut back: ${counted(back.ftr + back.bmr)} aircraft back to the pool`;
+  return no > 0 ? `${who} cut back: ${counted(no)} aircraft scrapped` : `${who} cut back: ${counted(back.ftr + back.bmr)} aircraft to the reserve`;
 };
 /**
  * One command's own line in its short form (the UI director, 25 November 2026, 15:04Z: "Luftflotte 1 cut back: 200
@@ -2356,7 +2528,7 @@ const cutBack = (who: string, back: Craft, off: Craft): string => {
  * back; "1 aircraft struck off"). Null for any other line.
  */
 export function loweredShort(text: string): string | null {
-  const x = loweredOf(text), who = /^The air staff has lowered (.+)'s (?:fighter |bomber )?establishment to [\d,]+/.exec(text);
+  const x = loweredOf(text), who = /^The air staff now keeps (.+) at [\d,]+ (?:aircraft|fighters?|bombers?)(?: and|:)/.exec(text);
   return x && who ? cutBack(who[1], x.back, x.off) : null;
 }
 /**
@@ -2368,12 +2540,12 @@ export function loweredSum(lines: string[]): { text: string; short: string } | n
   if (each.length < 2) return null;
   const back = { ftr: 0, bmr: 0 }, off = { ftr: 0, bmr: 0 };
   for (const x of each) { back.ftr += x.back.ftr; back.bmr += x.back.bmr; off.ftr += x.off.ftr; off.bmr += x.off.bmr; }
-  const head = `The establishments of ${each.length} commands were lowered`;
+  const head = `The air staff cuts ${each.length} commands back`;
   const nb = back.ftr + back.bmr, no = off.ftr + off.bmr;
   const short = cutBack(`${each.length} commands`, back, off);
-  if (no <= 0) return { text: `${head}: ${craftWords(back)} ${verb(back, 'go', 'goes')} back to the pool.`, short };
-  if (nb <= 0) return { text: `${head}: ${craftWords(off)} ${verb(off, 'are', 'is')} struck off, because the pool is full.`, short };
-  return { text: `${head}: ${craftWords(back)} ${verb(back, 'go', 'goes')} back to the pool, and the ${craftWords(off)} it has no room for ${verb(off, 'are', 'is')} struck off.`, short };
+  if (no <= 0) return { text: `${head}: ${craftWords(back)} ${verb(back, 'go', 'goes')} to the reserve.`, short };
+  if (nb <= 0) return { text: `${head}: ${craftWords(off)} ${verb(off, 'are', 'is')} scrapped, because the reserve is full.`, short };
+  return { text: `${head}: ${craftWords(back)} ${verb(back, 'go', 'goes')} to the reserve, and the ${craftWords(off)} it has no room for ${verb(off, 'are', 'is')} scrapped.`, short };
 }
 
 /**
@@ -2859,7 +3031,7 @@ export function assessAir(g: Game, fleets: AirFleet[], m: AirMission, target: nu
     // (A group on its way is over the leg it flies, and out of the fight only for anything else: ferry.ts.)
     if (!transit && ((wx && grounded(g, f)) || wrecked(g, f))) continue;
     const d = transit ? 0 : sea ? kmToSea(g, f, zone) : kmTo(g, f, target);
-    const R = reach(f, g, raidJob(m));
+    const R = rangesOf(f, g, raidJob(m));
     const esc = night ? 0 : cover(d, R.ftrRange);
     const crowd = crowding(g, f);
     const a = { f, d, esc, crowd, ftr: f.ftr * esc * crowd, bmr: d <= R.bmrRange ? f.bmr * crowd : 0 };
@@ -2901,7 +3073,9 @@ export function assessAir(g: Game, fleets: AirFleet[], m: AirMission, target: nu
     // (Fog on raids: weighed on one side's knowledge, only the groups it knows of for sure are counted by name.)
     if (known && !known.sure(f)) continue;
     const d = transit ? legKm(g, f, transit.from, target) : sea ? kmToSea(g, f, zone) : kmTo(g, f, target);
-    let w = (amb ? (d <= reach(f, g).ftrRange ? AMBUSH() : 0) : cover(d, reach(f, g).ftrRange)) * crowding(g, f);
+    let w = amb ? (d <= rangesOf(f, g).ftrRange ? AMBUSH() : 0) : cover(d, rangesOf(f, g).ftrRange);
+    if (w <= 0) continue; // (out of reach whatever its field has room for)
+    w *= crowding(g, f);
     // Carrier fighters are at home over the sea, and over their own fleet its lookouts warn them: they need no radar chain.
     const deck = f.ship !== undefined;
     if (sea && !deck) w *= C.seaCover;
@@ -3058,7 +3232,7 @@ export function assessAir(g: Game, fleets: AirFleet[], m: AirMission, target: nu
     // (Fog on raids: weighed on one side's knowledge, only the groups it knows of for sure are named, and the fighters
     // last seen near the place are said as last seen, not as there.)
     value: `${[af ? planes(af, 'fighter') : '', ab ? planes(ab, 'bomber') : ''].filter(Boolean).join(' and ')} against ${known ? `${df ? planes(df, 'fighter') : 'no fighters'} known for sure${unseenUp > 0 ? (known.blind ? `; never seen, so reckoned at the worst: about ${Math.round(known.extra).toLocaleString('en-US')}${df ? ' more' : ''}` : `; about ${Math.round(known.extra).toLocaleString('en-US')} ${df ? 'more ' : ''}were last seen near it`) : ''}` : df ? planes(df, 'fighter') : 'no fighters'}`,
-    effect: out.D < df ? `About ${Math.round(out.D).toLocaleString('en-US')} of the defending fighters can meet the raids` : undefined,
+    effect: out.D < df ? `${out.D < 0.5 ? 'None' : `About ${Math.round(out.D).toLocaleString('en-US')}`} of the defending fighters can meet the raids` : undefined,
   });
   // (A raid flown on an order the defender's agent read: the report says so, ruling 135(c).)
   const read = amb && out.D > 0 ? (g.intel.orders ?? []).find((o) => o.nat === nat && o.target === target && o.turn === g.turn && !o.done) : undefined;
@@ -3248,10 +3422,11 @@ export function assessAir(g: Game, fleets: AirFleet[], m: AirMission, target: nu
   const kitA = techNotes(g, out.att.map((a) => a.f.nat), out.B > 0 ? ['fighters', 'bombers'] : ['fighters']), kitD = techNotes(g, out.def.map((x) => x.f.nat), ['fighters', 'radar']);
   if (kitA.length || kitD.length) {
     const up = (k: number): string => `${k > 0 ? 'up' : 'down'} ${Math.abs(k)}%`;
-    out.lines.push({ label: 'Equipment', value: [...kitA, ...kitD].map((x) => x.text).join('; '), effect: [...kitA.map((x) => `Attacker ${up(x.pct)}`), ...kitD.map((x) => `Defender ${up(x.pct)}`)].join(', ') });
+    out.lines.push({ label: 'Equipment', value: [...kitA, ...kitD].map((x) => x.text).join('; '), effect: [...kitA.map((x) => `Attacking ${x.what} ${up(x.pct)}`), ...kitD.map((x) => `defending ${x.what} ${up(x.pct)}`)].join(', ').replace(/^d/, 'D') });
   }
   const names = (fs: AirFleet[]): string => list(fs.filter((f) => f.leader).map((f) => `${f.leader!.name}${f.leader!.level > 1 ? ` (level ${f.leader!.level})` : ''}`)) || 'no commander named';
-  out.lines.push({ label: 'Commanders', value: `${names(out.att.map((a) => a.f))} against ${names(out.def.map((x) => x.f))}` });
+  // (No line where neither side has a commander of a name: it said nothing. The words tester, 26 December 2026.)
+  if ([...out.att.map((a) => a.f), ...out.def.map((x) => x.f)].some((f) => f.leader)) out.lines.push({ label: 'Commanders', value: `${names(out.att.map((a) => a.f))} against ${names(out.def.map((x) => x.f))}` });
   const worn = [...out.att.map((a) => a.f), ...out.def.map((x) => x.f)].filter((f) => f.ready < 0.8);
   if (worn.length) out.lines.push({ label: 'Readiness', value: `${list(worn.map((f) => f.name))} not fully fit to fly`, effect: 'A worn fleet fights below its strength' });
   return out;
@@ -3358,11 +3533,21 @@ export function strafeCarry(a: AirAssess): number {
   return E > 0 ? Math.max(0, 1 - D / E) : 0;
 }
 
+/** A raid as a country's staff sends it, before a shot is fired: who flies what, against which place, and the word that marks its dice. */
+export interface RaidMeeting { g: Game; nat: string; m: AirMission; target: number; fleets: AirFleet[]; salt: string; a: AirAssess }
+/**
+ * (Release 2, the row flyDefend.) Where an enemy raid meets the player's fighters he may fly them himself: the month that
+ * stops for it (Rules/scramble-offer.ts) is told here of every raid another country's staff flies, and answers with what
+ * was fought out, or with nothing, and the dice settle the raid as ever. Nobody listens unless that month is played.
+ */
+export const raidField: { fought?: (r: RaidMeeting) => FoughtAir | undefined } = {};
+
 // (`transit`: release 2's group caught on a ferry leg, ferry.ts. `own`, release 1.5.2: a fight for the sky the player
 // ordered himself, which is told to him even where no enemy fighter came up; it comes after the ferry leg.)
 export function fly(g: Game, nat: string, m: AirMission, target: number, fleets: AirFleet[], salt = '', battle?: FoughtAir, transit?: Transit, own = false): AirReport | null {
   const a = assessAir(g, fleets, m, target, undefined, transit);
   if (a.why) return null;
+  if (!battle && !transit && raidField.fought && nat !== g.human) battle = raidField.fought({ g, nat, m, target, fleets, salt, a });
   // A fought battle that knew the bombers by name: each such group's roster is made up now, before any loss is booked,
   // exactly as the battle's ticket made it up on a copy (bombers.ts seatsOf), so the bombers the battle names are found
   // on it. After the assessment, which the ticket made on the roster as it stood. A draw of the group's own stream only.
@@ -3444,8 +3629,9 @@ export function fly(g: Game, nat: string, m: AirMission, target: number, fleets:
   const bombed = fix ? fix.through()
     : Math.max(0, Math.min(a.B, a.B - lostB + (staff ? Math.min(lostB, battle?.lostAfter ?? 0) - staff.away : 0)));
   // (A group caught on its way carries no bombs to drop: ferry.ts.)
-  // (The air battle's switch 'day': fought, the bombs fall as the day's cloud let them, FoughtAir.day.)
-  const through = transit ? 0 : bombed * (night ? C.night.accuracy : dayAim(g, nat, m)) * techMul(g, nat, 'bombers') * a.aim * (battle?.day?.aim ?? 1);
+  // (The air battle's switch 'day': fought, the bombs fall as the day's cloud let them, FoughtAir.day. A night raid the
+  // player flew: as the target flares let them, FoughtAir.night.)
+  const through = transit ? 0 : bombed * (night ? C.night.accuracy : dayAim(g, nat, m)) * techMul(g, nat, 'bombers') * a.aim * (battle?.day?.aim ?? 1) * (battle?.night?.aim ?? 1);
   // (The air battle's switch 'aces': the aces it saw keep what they scored; one killed leaves his place to a new man.)
   if (battle?.aces?.seen.length) bookAces(g, battle.aces.seen);
 
@@ -3522,7 +3708,7 @@ export function fly(g: Game, nat: string, m: AirMission, target: number, fleets:
         const sunk = shipCount(struck![i].sunk) - struck![i].sunk.ss, had = shipCount(struck![i].ships) - struck![i].ships.ss;
         // (Only the groups that carried bombs struck it: an escort's fighters reach no further than the bombers they guard.)
         const from = a.att.filter((y) => y.bmr > 0).map((y) => {
-          const c = carrierOf(g, y.f), R = reach(y.f, g, raidJob(m));
+          const c = carrierOf(g, y.f), R = rangesOf(y.f, g, raidJob(m));
           // (A carrier's strikers are booked with its fleet and the sea it is on, or its harbour's sea: the staff that was
           // struck reckons where that fleet could be next month: navy.ts strikeThreat.)
           return c ? { sea: atSea(c) ? c.zone : c.home, field: -1, km: R.bmrRange, nat: y.f.nat, fleet: c.id } : { sea: -1, field: y.f.base, km: R.bmrRange, nat: y.f.nat };
@@ -3538,7 +3724,7 @@ export function fly(g: Game, nat: string, m: AirMission, target: number, fleets:
     struck.forEach((x, i) => nameSide(g, x, `air:${(g.flags.airBattles ?? 0) + 1}:${i}`));
     shipsSunk = shipCount(total);
     value += SHIPS.reduce((s, c) => s + total[c] * CARRIERS.strike.value[c], 0);
-    const whom = a.ships.length === 1 ? `the ${a.ships[0].name}` : `the ${a.ships.length} fleets`;
+    const whom = a.ships.length === 1 ? fleetName(a.ships[0]) : `the ${a.ships.length} fleets`;
     result = through <= 0 ? 'No bombers got through.'
       // ("Two battleships, 3 carriers ... of the Pacific Fleet are sunk at anchor": a small opening figure in words, and a verb.)
       : shipsSunk ? `${shipList(total).replace(/^(\d+)\b/, (d) => COUNT_HEAD[Number(d)] ?? d)} of ${whom} ${shipsSunk === 1 ? 'is' : 'are'} sunk${m === 'harbour' ? ' at anchor' : ''}.`
@@ -3771,9 +3957,9 @@ export function fly(g: Game, nat: string, m: AirMission, target: number, fleets:
     // that rounds to nothing is "less than 1%", and a raid that reached troops and cut nothing says so.)
     const whom = foes.length === 1 ? foes[0].name : `the ${foes.length} corps`;
     result = (rule ? Math.round(cut * 100) > 0 : cut > 0)
-      ? `The raids cut the organisation of ${whom} at ${placeName(r.name)} by ${sharePct(cut)}${foes.some((c) => c.dug) ? ', less where they are dug in' : ''}. They fight the weaker for it until they have rested.`
+      ? `The raids wore down ${whom} at ${placeName(r.name)} by ${sharePct(cut)}${foes.some((c) => c.dug) ? ', less where they are dug in' : ''}. They fight the weaker for it until they have rested.`
       : rule ? (cut > 0 ? 'The raids did the troops little harm.' : 'The raids did the troops no harm.')
-        : foes.length && through + low > 0 ? `The raids did not cut the organisation of ${whom} at ${placeName(r.name)}.` : 'The aircraft found little to hit.';
+        : foes.length && through + low > 0 ? `The raids did not wear down ${whom} at ${placeName(r.name)}.` : 'The aircraft found little to hit.';
   } else {
     const S = AIR.damage.shipping;
     const frac = Math.min(S.maxSink, S.sink * (through / (through + S.scale)));
@@ -3840,8 +4026,10 @@ export function fly(g: Game, nat: string, m: AirMission, target: number, fleets:
   // field's way, never the opposite.
   const rolled = sky || ratio >= 1;
   const seen = (rows: { f: AirFleet }[]): number => rows.reduce((t, x) => t + (battle!.lost[x.f.id]?.ftr ?? 0) + (battle!.lost[x.f.id]?.bmr ?? 0), 0);
-  // A tie with nothing lost on either side and nothing hit is not a win.
-  const fieldWon = battle && !staff ? (quit ? quit === 'def' : sky || ((seen(a.def) + value + 10) / (seen(a.att) + 10) >= 1 && seen(a.def) + value + seen(a.att) > 0)) : null;
+  // A tie with nothing lost on either side and nothing hit is not a win, but for a sky the raider's fighters have swept.
+  const flown = (rows: { f: AirFleet }[]): number => rows.reduce((t, x) => t + (battle!.flew?.[x.f.id]?.ftr ?? 0), 0);
+  const fieldWon = battle && !staff ? (quit ? quit === 'def' : sky || ((seen(a.def) + value + 10) / (seen(a.att) + 10) >= 1
+    && (seen(a.def) + value + seen(a.att) > 0 || (m === 'superiority' && sweptSky(flown(a.att), flown(a.def)))))) : null;
   const won = fieldWon ?? rolled;
   for (const x of a.att) { x.f.ready = Math.max(AIR.ready.floor, x.f.ready - (night ? AIR.ready.nightSortie : AIR.ready.sortie)); gainXp(g, x.f, won); }
   for (const x of a.def) { x.f.ready = Math.max(AIR.ready.floor, x.f.ready - AIR.ready.defend * I * (night ? 0.2 : 1)); gainXp(g, x.f, !won); }
@@ -3899,12 +4087,12 @@ export function fly(g: Game, nat: string, m: AirMission, target: number, fleets:
   // Once the British and American air forces fight the same enemy side by side, the sky they win is the Allies'.
   const together = !!defNat && (nat === 'UK' || nat === 'USA') && ['UK', 'USA'].every((x) => g.nations[x]?.alive && g.nations[x].atWar.includes(defNat));
   let text: string;
-  const one = a.att.length === 1;
+  const one = a.att.length === 1 && !/(?:fighters|bombers)$/.test(who); // ("the Home Fleet carrier fighters fly")
   if (transit) text = `${who}, on ${a.att.length === 1 ? 'its' : 'their'} way to ${g.regions[transit.to]?.name ?? 'another airfield'}, ${a.att.length === 1 ? 'is' : 'are'} met by ${adj} fighters near ${a.place}: ${dLost} ${adj} aircraft destroyed, ${cost}.`;
   else if (quit === 'att' && m === 'superiority') text = `${who} ${one ? 'breaks' : 'break'} off the fight for the sky over ${a.place} and ${one ? 'turns' : 'turn'} for home before meeting the enemy${aLost ? `: ${cost}` : ''}. ${df(def) ? 'The defenders still hold their sky.' : 'The sky there is not won.'}`;
   else if (quit === 'att') text = `${who} ${one ? 'breaks' : 'break'} off the raid on ${a.place} and ${one ? 'turns' : 'turn'} for home before meeting the enemy, ${bombed > 0 ? `${one ? 'its' : 'their'} bombs dropped` : `${one ? 'its' : 'their'} bombs jettisoned`}${aLost ? `: ${cost}` : ''}.`;
-  else if (m === 'superiority') text = `${who} ${a.att.length === 1 ? 'fights' : 'fight'} for the sky over ${a.place}: ${dLost} ${adj} aircraft destroyed, ${cost}. ${sky ? (together ? 'The Allied air forces now hold the sky there.' : `The ${g.nations[nat].adj} air force now holds the sky there.`) : held ? (nat === g.human ? 'The sky there is still yours.' : `The ${g.nations[nat].adj} air force still holds the sky there.`) : df(def) ? 'The defenders still hold their sky.' : 'No fighters came up to meet them.'}`;
-  else if (m === 'fleet') text = `${who} ${a.att.length === 1 ? 'strikes' : 'strike'} the ${a.ships[0].name} ${seaAt}. ${result} ${cap(cost)}${dLost ? `, ${dLost} ${adj} fighters shot down` : ''}.`;
+  else if (m === 'superiority') text = `${who} ${one ? 'fights' : 'fight'} for the sky over ${a.place}: ${dLost || aLost ? `${dLost} ${adj} aircraft destroyed, ${cost}` : 'nobody lost an aircraft'}. ${sky ? (together ? 'The Allied air forces now hold the sky there.' : `The ${g.nations[nat].adj} air force now holds the sky there.`) : held ? (nat === g.human ? 'The sky there is still yours.' : `The ${g.nations[nat].adj} air force still holds the sky there.`) : df(def) ? 'The defenders still hold their sky.' : 'No fighters came up to meet them.'}`;
+  else if (m === 'fleet') text = `${who} ${a.att.length === 1 ? 'strikes' : 'strike'} ${fleetName(a.ships[0])} ${seaAt}. ${result} ${cap(cost)}${dLost ? `, ${dLost} ${adj} fighters shot down` : ''}.`;
   else if (m === 'harbour') text = `${who} ${a.att.length === 1 ? 'raids' : 'raid'} ${harbourOf(a.place)}${a.surprise ? ' without warning' : ''}. ${result} ${cap(cost)}${dLost ? `, ${dLost} ${adj} fighters shot down` : ''}.`;
   else if (m === 'airfield') text = `${who} ${a.att.length === 1 ? 'bombs' : 'bomb'} the airfield at ${a.place}${a.surprise ? ' without warning' : ''}. ${result} ${cap(cost)}${dLost ? `, ${dLost} ${adj} aircraft destroyed` : ''}.`;
   else if (m === 'town') text = `${who} ${a.att.length === 1 ? 'bombs' : 'bomb'} the defences of ${townName(g.regions[target])}. ${result} ${cap(cost)}${dLost ? `, ${dLost} ${adj} fighters shot down` : ''}.`;
@@ -4042,7 +4230,10 @@ export function airAI(g: Game, nat: string, ph?: PlanPhase | null, skies?: numbe
   const n = g.nations[nat];
   // His air staff leaves the carriers' wings to whoever runs his navy.
   // (Air campaigns, ruling 236.2: a group flying in a campaign is the campaign's, and the staff leaves it alone.)
-  const mine = airFleetsOf(g, nat).filter((f) => (!afloat(f) || !byHand(g, nat, 'navy')) && !inCampaign(g, f));
+  // (Release 2, grounded.ts: a group the player has stood down to save oil is his to put back on patrol, and his staff
+  // leaves it as it is. A computer's staff orders every group afresh each month, and stands its quiet ones down again
+  // after it has based and flown the rest: groundstaff.ts staffGrounds.)
+  const mine = airFleetsOf(g, nat).filter((f) => (!afloat(f) || !byHand(g, nat, 'navy')) && !inCampaign(g, f) && !(nat === g.human && standsDown(g, f)));
   // A group that has flown this month already stays away until the next.
   for (const f of mine) if (f.flew !== g.turn) { f.mission = 'support'; f.target = -1; }
   // (Its ground support is decided afresh each month, once its fighters are based: closeStaff.)
@@ -4125,7 +4316,7 @@ function baseByThreat(g: Game, nat: string, mine: AirFleet[], beaches: number[],
   // (The enemy under your fog, staffknows.ts: the enemy's groups as this staff knows them, where it does.)
   for (const e of (skiesReckoned(g, nat) as AirFleet[] | null) ?? g.airFleets) {
     if (!atWar(g, nat, e.nat) || e.ftr + e.bmr <= 0) continue;
-    const R = reach(e, g), w = airWeight(g, e.nat) ?? 1;
+    const R = rangesOf(e, g), w = airWeight(g, e.nat) ?? 1;
     // Its fighters and bombers go for troops; only its bombers for cities and works.
     const hits: [number, number][] = [];
     for (const id of places) {
@@ -4159,13 +4350,13 @@ function baseByThreat(g: Game, nat: string, mine: AirFleet[], beaches: number[],
   const asked = ask.reduce((s, x) => s + x, 0);
   if (asked <= 0) return;
   const fighters = mine.filter((f) => f.kind === 'ftr' && f.ftr > 0 && !afloat(f));
-  const stays = (f: AirFleet): boolean => f.way !== undefined || f.moved === g.turn || f.flew === g.turn || f.mission !== 'support' || posted(g, f) || watching(g, f) || !!held?.has(f.id) || beaches.some((t) => kmTo(g, f, t) <= reach(f, g).ftrRange);
+  const stays = (f: AirFleet): boolean => f.way !== undefined || f.moved === g.turn || f.flew === g.turn || f.mission !== 'support' || posted(g, f) || watching(g, f) || !!held?.has(f.id) || beaches.some((t) => kmTo(g, f, t) <= rangesOf(f, g).ftrRange);
   const free = fighters.filter((f) => !stays(f));
   if (!free.length) return;
   const total = fighters.reduce((s, f) => s + f.ftr, 0);
   for (let i = 0; i < ask.length; i++) ask[i] *= total / asked;
   // The places within a fighter's reach of each airfield, worked out once.
-  const longest = Math.max(...fighters.map((f) => reach(f, g).ftrRange));
+  const longest = Math.max(...fighters.map((f) => rangesOf(f, g).ftrRange));
   const near = new Map<number, [number, number][]>();
   const nearOf = (base: number): [number, number][] => {
     let l = near.get(base);
@@ -4178,7 +4369,7 @@ function baseByThreat(g: Game, nat: string, mine: AirFleet[], beaches: number[],
   };
   const covered = new Float64Array(places.length);
   const meets = (f: AirFleet, base: number, gain: boolean): number => {
-    const R = reach(f, g).ftrRange;
+    const R = rangesOf(f, g).ftrRange;
     let v = 0;
     for (const [i, d] of nearOf(base)) {
       const c = cover(d, R);
@@ -4191,7 +4382,7 @@ function baseByThreat(g: Game, nat: string, mine: AirFleet[], beaches: number[],
   };
   /** What a group would serve from a base of all that is asked within its reach there, whoever else covers it already. */
   const serves = (f: AirFleet, base: number): number => {
-    const R = reach(f, g).ftrRange;
+    const R = rangesOf(f, g).ftrRange;
     let v = 0;
     for (const [i, d] of nearOf(base)) { const c = cover(d, R); if (c > 0) v += Math.min(f.ftr * c, ask[i]); }
     return v;
@@ -4212,7 +4403,7 @@ function baseByThreat(g: Game, nat: string, mine: AirFleet[], beaches: number[],
   };
   for (const f of free.sort((a, b) => b.ftr - a.ftr || a.id - b.id)) {
     const here = meets(f, f.base, false);
-    const R = reach(f, g).ftrRange;
+    const R = rangesOf(f, g).ftrRange;
     const engaged = P > 0 && foeAt(f.base) <= R;
     let best: { r: Region; v: number } | null = null, far: { r: Region; v: number } | null = null;
     const inFerry = (r: Region): boolean => r.id !== f.base && !overOcean(g, f, r) && km(g, f.base, r.id) <= AIR.ferry && fieldRoom(g, r.id, f);
@@ -4288,14 +4479,14 @@ function closeStaff(g: Game, mine: AirFleet[], battles: number[], back = false, 
   let left = (back ? AIRWAR.ai.back!.close : CLOSE.ai.share) * land.reduce((s, f) => s + f.ftr, 0);
   const near = (f: AirFleet): number => Math.min(...battles.map((b) => kmTo(g, f, b)));
   const can = land
-    .filter((f) => f.mission === 'support' && f.flew !== g.turn && f.ready >= CLOSE.least && battles.some((b) => cover(kmTo(g, f, b), reach(f, g).ftrRange) > 0))
+    .filter((f) => f.mission === 'support' && f.flew !== g.turn && f.ready >= CLOSE.least && battles.some((b) => cover(kmTo(g, f, b), rangesOf(f, g).ftrRange) > 0))
     .map((f) => ({ f, d: near(f) }))
     .sort((a, b) => a.d - b.d || a.f.id - b.f.id);
   // (The fight back: a staff defending its own ground also brings groups up from beyond reach of its battles, each to
   // the open field within a month's flight that covers most of them, after the groups already in reach. Over every
   // battle at least as many fighters stay on patrol as go on ground support: the sky is not given up for the ground.)
   if (back) {
-    const ftrR = (f: AirFleet): number => reach(f, g).ftrRange;
+    const ftrR = (f: AirFleet): number => rangesOf(f, g).ftrRange;
     const over = (f: AirFleet, base: number): number[] => battles.filter((b) => cover(km(g, base, b), ftrR(f)) > 0);
     const patrol = new Map<number, number>(), onCall = new Map<number, number>();
     for (const f of land) if (f.mission === 'support' && !f.close) for (const b of over(f, f.base)) patrol.set(b, (patrol.get(b) ?? 0) + f.ftr);
@@ -4380,7 +4571,7 @@ function raidedSince(g: Game, nat: string, troops?: Set<number>): Map<number, nu
  * ally controls no group is held that would not come up.
  */
 const guardsHere = (g: Game, f: AirFleet, t: number, onTroops = false): boolean =>
-  cover(kmTo(g, f, t), reach(f, g).ftrRange) > 0 && (onTroops || guardsLand(g, f, t, g.regions[t].ctrl));
+  cover(kmTo(g, f, t), rangesOf(f, g).ftrRange) > 0 && (onTroops || guardsLand(g, f, t, g.regions[t].ctrl));
 
 /**
  * "Except those needed to meet a raid that month", for an air arm too small to hold any sky whose own ground is fought
@@ -4467,7 +4658,7 @@ function smallClose(g: Game, nat: string, land: AirFleet[], all: number[]): bool
   const battles = all.filter(itsArmy);
   if (!battles.length) return false;
   const held = meetRaids(g, nat, land, battles);
-  const ftrR = (f: AirFleet): number => reach(f, g).ftrRange;
+  const ftrR = (f: AirFleet): number => rangesOf(f, g).ftrRange;
   const fit = (f: AirFleet): boolean => f.mission === 'support' && !f.close && f.flew !== g.turn && f.ready >= CLOSE.least && !held.has(f.id);
   const inReach = (f: AirFleet): boolean => battles.some((b) => cover(kmTo(g, f, b), ftrR(f)) > 0);
   const close: number[] = [];
@@ -4505,7 +4696,7 @@ function baseBombers(g: Game, nat: string, mine: AirFleet[], battles: number[]):
   const bombers = mine.filter((f) => f.kind !== 'ftr' && f.bmr > 0 && !afloat(f) && f.moved !== g.turn && f.flew !== g.turn && f.mission === 'support' && !posted(g, f) && !watching(g, f));
   if (!bombers.length) return;
   const worth = (f: AirFleet, base: number): number => {
-    const R = reach(f, g).bmrRange;
+    const R = rangesOf(f, g).bmrRange;
     let v = 0;
     for (const t of battles) v += cover(km(g, base, t), R);
     return v * f.bmr;
@@ -4534,7 +4725,8 @@ function baseBombers(g: Game, nat: string, mine: AirFleet[], battles: number[]):
  * based overseas is brought up to the friendly airfield nearest the beach. (A player's air staff, for the crossing
  * he has named, 'BP': it brings up to 'monthly' fighter groups forward each month until 'groups' of them can reach
  * the beach or the airfields in reach of it are full, from the homeland too while more than 'home' groups still
- * guard it.) A group in 'held' is not moved.
+ * guard it; with the way to an enemy overseas on, as many as the sky over that beach takes, wayover.json 'sky'.) A
+ * group in 'held' is not moved.
  */
 function callUp(g: Game, nat: string, mine: AirFleet[], t: number, BP: typeof AIRWAR.ai.raids.beach, held?: Set<number>): void {
   const roomOn = (base: number, f: AirFleet): boolean => {
@@ -4544,22 +4736,37 @@ function callUp(g: Game, nat: string, mine: AirFleet[], t: number, BP: typeof AI
   const fighters = mine.filter((f) => f.kind === 'ftr' && f.ftr > 0 && !afloat(f));
   const cap = g.nations[nat].capital;
   const guards = (f: AirFleet): boolean => g.regions[f.base].owner === nat && !g.regions[f.base].overseas && cap >= 0;
-  for (let k = 0; k < (BP ? BP.monthly : 1); k++) {
-    const within = fighters.filter((f) => whyNotMission(g, f, 'superiority', t) === null).length;
-    if (within >= (BP ? BP.groups : 1)) break;
+  // (The way to an enemy overseas: so many groups win the sky over a small air force's beach. Over London, in a war of
+  // 1950, eight groups of a giant's 48 stood in reach, 1,670 fighters against 1,720, and its staff never went up. So
+  // for a crossing he has named it goes on until the fighters in reach outweigh the enemy's by the margin that wins a
+  // sky and 'over' besides, a 'share' of the groups that are elsewhere each month.)
+  const W = BP && wayOverOn(g) ? WAYOVER.sky : null;
+  const reach = (): AirFleet[] => fighters.filter((f) => whyNotMission(g, f, 'superiority', t) === null);
+  const need = W ? fightersOver(g, t, nat) * (airWeight(g, g.regions[t].ctrl) ?? 1) * AIR.sky.win * W.over : 0;
+  const short = (fs: AirFleet[]): boolean => !!W && fs.reduce((s, f) => s + f.ftr, 0) * (airWeight(g, nat) ?? 1) < need;
+  const most = BP ? Math.max(BP.monthly, W && short(reach()) ? Math.ceil((fighters.length - reach().length) * W.share) : 0) : 1;
+  for (let k = 0; k < most; k++) {
+    const within = reach();
+    if (within.length >= (BP ? BP.groups : 1) && !short(within)) break;
     const spare = !!BP && fighters.filter(guards).length > BP.home;
     let move: { f: AirFleet; to: Region; d: number } | null = null;
     for (const f of fighters) {
       // The fighters that guard the homeland stay over it.
       if (f.moved === g.turn || f.flew === g.turn || held?.has(f.id) || (guards(f) && !spare)) continue;
       if (BP && whyNotMission(g, f, 'superiority', t) === null) continue;
-      for (const r of airBases(g, f)) {
+      // (Speed, the month's wait: only a field within the fighters' reach of the beach is ever chosen, and none across
+      // an ocean, so a field is asked whether the group may move to it (`airBases`: the same test, province by
+      // province in the same order) only inside that reach and on this side of the ocean.)
+      const far = rangesOf(f, g).ftrRange;
+      for (const r of g.regions) {
         const d = km(g, r.id, t);
-        // (Not onto airfields that are full already: aircraft that cannot be served fly nowhere. Nor across an
-        // ocean, where a group goes only by sea.)
-        if (!roomOn(r.id, f) || overOcean(g, f, r)) continue;
+        // (Not across an ocean, where a group goes only by sea.)
+        if (!(d <= far) || overOcean(g, f, r)) continue;
+        if (farIsle(g, f, r) || whyNotMoveAir(g, f, r) !== null) continue;
+        // (Not onto airfields that are full already: aircraft that cannot be served fly nowhere.)
+        if (!roomOn(r.id, f)) continue;
         // (Of two groups that could go as near, a player's staff sends the one that is not over the capital.)
-        if (d <= reach(f, g).ftrRange && (!move || d < move.d || (!!BP && d === move.d && move.f.base === cap && f.base !== cap))) move = { f, to: r, d };
+        if (!move || d < move.d || (!!BP && d === move.d && move.f.base === cap && f.base !== cap)) move = { f, to: r, d };
       }
     }
     if (!move) break;
@@ -4657,7 +4864,7 @@ function planSky(g: Game, nat: string, mine: AirFleet[], skies: number[]): PlanS
       if (k > most || (k === most && k > 1 && (n > v || (n === v && b < field)))) { field = b; most = k; v = n; }
     }
     // (The field is in reach when the plan's bombers reach it: the fight goes there for them, 14:38Z.)
-    const bombed = field >= 0 && land().some((f) => f.bmr > 0 && reaches(f, field) && kmTo(g, f, field) <= reach(f, g).bmrRange);
+    const bombed = field >= 0 && land().some((f) => f.bmr > 0 && reaches(f, field) && kmTo(g, f, field) <= rangesOf(f, g).bmrRange);
     let to = s;
     if (bombed && field !== s) {
       callUp(g, nat, mine, field, undefined, named);
@@ -4756,7 +4963,8 @@ function raidStaff(g: Game, nat: string, mine: AirFleet[], ph?: PlanPhase | null
     fought.add(b.region);
     for (const j of g.regions[b.region].nb) fought.add(j);
   }
-  const pushing = (e: string): boolean => Object.keys(g.flags).some((k) => k.startsWith(`st:on:${nat}:${e}`));
+  // (The names a word for an offensive can go by, staff.ts onKey and farWordKey: against that country, or one whose id begins as his does.)
+  const pushing = (e: string): boolean => Object.keys(g.nations).some((x) => x.startsWith(e) && (g.flags[`st:on:${nat}:${x}:far`] !== undefined || WHERES.some((w) => g.flags[`st:on:${nat}:${x}${w}`] !== undefined)));
   const against = new Map<string, boolean>();
   const pushed = (t: number): boolean => g.regions[t].units.some((u) => {
     if (u.dead || !atWar(g, nat, u.nat)) return false;
@@ -4798,6 +5006,19 @@ function raidStaff(g: Game, nat: string, mine: AirFleet[], ph?: PlanPhase | null
   // too while more than 'home' groups still guard it.)
   const BP = nat === g.human ? R.beach : undefined;
   for (const t of beaches) callUp(g, nat, mine, t, BP, plan?.named);
+  // (The great raid by day on the player's ground, dayraid.ts: only while his months may stop for it. It is weighed
+  // before the staff's other raids, and the fighters it gathers for one stay in reach of the place, as a beach's do.)
+  const great = dayRaid.on ? greatRaid(g, nat, mine, {
+    fit,
+    send: ({ t, fleets }) => {
+      const rep = fly(g, nat, 'bomb', t, fleets, GREAT);
+      look = null;
+      hit.add(t);
+      for (const f of fleets) { used.add(f.id); if (rep) { f.mission = 'bomb'; f.target = t; f.flew = g.turn; } }
+    },
+    forward: (t, by) => callUp(g, nat, mine, t, { ...by, sky: 1 }, plan?.named),
+  }) : -1;
+  const kept = great >= 0 ? [...beaches, great] : beaches;
   // The rest of the fighters are based by the threat to the nation's troops and cities (ruling 227, b428): the beaches
   // have first call on them, and a group in reach of a beach stays. The battles of the staff's main effort ask for
   // the sky, and its bombers go in reach of them (b447).
@@ -4808,7 +5029,7 @@ function raidStaff(g: Game, nat: string, mine: AirFleet[], ph?: PlanPhase | null
   const fights = [...new Set([...battles, ...held])];
   // (The groups a landing plan has named for its sky are not moved, and are not put on ground support: planSky.)
   const free = plan ? mine.filter((f) => !plan.named.has(f.id)) : mine;
-  baseByThreat(g, nat, mine, beaches, fights, plan?.named);
+  baseByThreat(g, nat, mine, kept, fights, plan?.named);
   baseBombers(g, nat, free, fights);
   if (ph?.posture === 'attack' || held.length) closeStaff(g, free, [...new Set([...(ph?.posture === 'attack' ? battles : []), ...held])], !!FB, nat);
   let flown = 0;
@@ -4860,7 +5081,7 @@ function raidStaff(g: Game, nat: string, mine: AirFleet[], ph?: PlanPhase | null
     if (fc.bomberLoss > rules.loss || fc.success < R.success || fc.cut < rivalsData.soften.raid) return;
     send('line', t, fleets, flown++);
   };
-  const aims = Object.keys(g.flags).filter((k) => k === `st:eff:${nat}` || k.startsWith(`st:eff:${nat}:t`)).map((k) => g.flags[k] - 1).sort((a, b) => a - b);
+  const aims = WHERES.map((w) => g.flags[`st:eff:${nat}${w}`]).filter((t) => t !== undefined).map((t) => t - 1).sort((a, b) => a - b);
   for (const t of aims) lineAt(t);
 
   // Airfields as targets: the enemy's fields with aircraft on them, the most first (each lead looks at 'look' of those in its reach).
@@ -5083,7 +5304,7 @@ export function foundShare(g: Game, a: AirAssess, nat: string): number {
  * troops, the troops lying within airwar.json ground.reach of its fighter range (G).
  */
 export function canStrafe(g: Game, x: { f: AirFleet; d: number }): boolean {
-  return x.d <= (AIRWAR.ground.reach ?? AIR.range.fullAt) * reach(x.f, g).ftrRange;
+  return x.d <= (AIRWAR.ground.reach ?? AIR.range.fullAt) * rangesOf(x.f, g).ftrRange;
 }
 
 /**

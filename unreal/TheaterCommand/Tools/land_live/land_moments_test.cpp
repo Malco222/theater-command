@@ -111,6 +111,15 @@ namespace
 			Check(Book.All().size() == 2 && Book.All()[0].T == 60.0, "a clash of several units is one moment, and the last minute stands after it");
 			Check(!Book.IsQuiet(Rec, 53.0), "a clash seven seconds ahead is not quiet");
 			Check(Book.Next(41.0) == 0 && Book.Next(60.0) == 1, "the next moment is the clash, and after it the last minute");
+			{
+				// (the army broken before it: nobody waits for the last minute of the day)
+				LandFeed::Recording Chase = Rec;
+				Chase.After = 1;
+				Chase.AfterAt = 200.0;
+				LandMoments::Book Of;
+				Of.Read(Chase);
+				Check(Of.Next(60.0) == -1, "no last minute once an army has broken");
+			}
 			Check(Book.Here(Rec, 61.0) == 0 && Book.Here(Rec, 70.0) == -1, "the clash may be gone to for six seconds");
 			Check(!Book.IsQuiet(Rec, 76.0), "one of his in a fight is not quiet");
 			Book.See(0, 60.0);
@@ -120,6 +129,7 @@ namespace
 			Tell(Rec, 90.0, "wavering", 1, 12, "German 12th Panzer is wavering.");
 			Tell(Rec, 100.0, "flanked", 0, 1, "1st Infantry is hit from the flank.");
 			View(Rec, 100.0, { Unit(1, 0, "steady", 11), Unit(2, 0), Unit(11, 1), Unit(12, 1, "wavering") });
+			Tell(Rec, 100.5, "flanked", 0, 2, "2nd Armored is hit from behind."); // (by far guns: no enemy is within a mile of it)
 			Tell(Rec, 101.0, "wavering", 0, 1, "1st Infantry is wavering.");
 			Tell(Rec, 102.0, "routing", 1, 12, "German 12th Panzer breaks and runs.");
 			View(Rec, 102.0, { Unit(1, 0, "wavering", 11), Unit(2, 0), Unit(11, 1), Unit(12, 1, "routing") });
@@ -134,7 +144,7 @@ namespace
 				if (M.What == Kind::Shaken) Shaken = static_cast<int>(K);
 				if (M.What == Kind::EnemyRuns) Runs = static_cast<int>(K);
 			}
-			Check(Sides == 1, "a unit hit from the side again twenty seconds later is no news");
+			Check(Sides == 1, "a unit hit from the side again twenty seconds later is no news, nor one that far guns hit from behind");
 			Check(Shaken >= 0 && Runs >= 0, "his unit wavering and an enemy running are moments; an enemy wavering is not");
 			Check(Book.Here(Rec, 103.0) == Shaken, "of the two his own unit in trouble comes first");
 			Check(LandMoments::Plate(Book.All()[static_cast<size_t>(Shaken)]) == "1ST INFANTRY IS WAVERING", "the plate's words in capitals, with no stop");
@@ -358,12 +368,94 @@ namespace
 		for (Real = 0.0; Real < 8.0; Real += 0.02) Battle = Stuck.Step(0.02, Battle, Rec, Book).Battle;
 		Check(!Stuck.IsOn(), "rules that stop coming do not hold him under it");
 	}
+
+	/** The quick way (the row quickpass), its rules by hand; land_quickpass_test.cpp plays it against the real ones. */
+	void Quick()
+	{
+		constexpr double Frame = 1.0 / 30.0;
+		// Goal: what the scout brings, after ScoutBack real seconds (below 0 he never comes). Comes: whether the rules fight on
+		// as they are told. Asks: they stop at that battle time with a question to him.
+		struct Way { double Took = 0.0, From = 0.0, To = 0.0, PassTo = -1.0; bool bJumped = false, bCouldStop = false, bMapBack = false; int Which = -1; };
+		const auto Go = [&](double Goal, double ScoutBack, bool bComes, double Asks, double Key) {
+			LandFeed::Recording Rec = Field();
+			LandMoments::Book Book;
+			for (double T = 0.0; T <= 12.0; T += 1.0) View(Rec, T, { Unit(1, 0) });
+			Rec.Fought = 12.5;
+			Book.Read(Rec);
+			LandMoments::Skip Skip;
+			Skip.Start(10.0, true);
+			Way Out;
+			Out.From = 10.0;
+			double Battle = 10.0, Told = 0.0, Map = 10.0;
+			for (; Skip.IsOn() && Out.Took < 60.0; Out.Took += Frame)
+			{
+				if (Skip.WantsScout() && ScoutBack >= 0.0 && Out.Took >= ScoutBack) Skip.Goal(Goal);
+				if (Key > 0.0 && Out.Took >= Key && Out.Took < Key + Frame)
+				{
+					Out.bCouldStop = Skip.CanStop();
+					Skip.Stop();
+				}
+				const LandMoments::Skip::Frame F = Skip.Step(Frame, Battle, Rec, Book);
+				if (F.PassTo >= 0.0) Out.PassTo = Told = F.PassTo;
+				Out.bJumped = Out.bJumped || F.bJumped;
+				if (F.bArrived) Out.Which = F.Which;
+				Battle = F.Battle;
+				Out.bMapBack = Out.bMapBack || Skip.MapAt(Battle) < Map - 1e-6;
+				Map = Skip.MapAt(Battle);
+				// (the rules: sixty battle seconds a real one unseen, five with the men drawn)
+				const double Want = std::max(Told, Battle + Skip.AheadOf(Battle));
+				if (bComes || Told <= 0.0) Rec.Fought = std::max(Rec.Fought, std::min(Want, Rec.Fought + Frame * (Rec.Fought < Told ? 60.0 : 5.0)));
+				if (Asks > 0.0 && Rec.Fought >= Asks)
+				{
+					Rec.Fought = Asks;
+					Rec.After = 1;
+				}
+				while (Rec.Views.back().T + 1.0 <= Rec.Fought) View(Rec, Rec.Views.back().T + 1.0, { Rec.Views.back().T + 1.0 >= 100.0 ? Unit(1, 0, "steady", 11) : Unit(1, 0) });
+				Book.Read(Rec);
+			}
+			Out.To = Battle;
+			return Out;
+		};
+		const Way All = Go(100.0, 0.3, true, 0.0, 0.0);
+		Check(All.bJumped && All.Which >= 0 && All.Took > 3.5 && All.Took < 5.0, "ninety battle seconds in four to five real ones");
+		Check(std::fabs(All.PassTo - (100.0 - LandMoments::Skip::Before - LandMoments::Skip::Settle)) < 1e-9 && All.To < 100.0, "the men are drawn again a little before it, and he is back before it");
+		Check(!All.bMapBack, "the map's clock never runs back");
+		const Way Late = Go(100.0, 0.3, true, 0.0, 1.0);
+		Check(!Late.bCouldStop && Late.Which >= 0 && std::fabs(Late.To - All.To) < 0.7, "a key once the rules are on their way: it goes there all the same");
+		const Way Early = Go(100.0, 2.0, true, 0.0, 1.0);
+		Check(Early.bCouldStop && !Early.bJumped && Early.PassTo < 0.0 && Early.Which == -1 && Early.To < 11.5, "a key while the scout is out: back where the battle stands");
+		const Way Near = Go(18.0, 0.3, true, 0.0, 0.0);
+		Check(Near.PassTo < 0.0 && !Near.bJumped && Near.Took < 60.0, "a moment close by: run fast, as without the quick way");
+		const Way None = Go(100.0, -1.0, true, 0.0, 0.0);
+		Check(None.PassTo < 0.0 && !None.bJumped && None.Which >= 0 && None.Took < 60.0, "a scout who never comes: run fast after a while, to the same moment");
+		const Way Asked = Go(90.0, 0.3, true, 90.0, 0.0);
+		Check(Asked.bJumped && Asked.Took < 5.0 && Asked.To < 90.0, "a question put to him on the way: he is brought to it without a wait");
+		const Way Dead = Go(100.0, 0.3, false, 0.0, 0.0);
+		Check(Dead.Took > LandMoments::Skip::RulesS && Dead.Took < LandMoments::Skip::RulesS + 3.0 && Dead.To < 14.0, "rules that never come do not hold him under the map");
+	}
+}
+
+/** ALL QUIET is no word while the guns fire (the land testers, 26 December 2026). */
+void Guns()
+{
+	LandFeed::Recording Rec = Field();
+	View(Rec, 10.0, { Unit(1, 0), Unit(3, 0), Unit(11, 1), Unit(12, 1) });
+	Check(!LandMoments::Book::OnlyGuns(Rec, 10.5), "nobody fires");
+	View(Rec, 11.0, { Unit(1, 0, "steady", 11), Unit(3, 0), Unit(11, 1), Unit(12, 1) });
+	Check(!LandMoments::Book::OnlyGuns(Rec, 11.5), "the infantry alone");
+	View(Rec, 12.0, { Unit(1, 0), Unit(3, 0, "steady", 11), Unit(11, 1), Unit(12, 1) });
+	Check(!LandMoments::Book::OnlyGuns(Rec, 11.5) && LandMoments::Book::OnlyGuns(Rec, 12.5), "his artillery, from when it fires on");
+	View(Rec, 13.0, { Unit(1, 0), Unit(3, 0), Unit(11, 1), Unit(12, 1) });
+	Check(LandMoments::Book::OnlyGuns(Rec, 13.5), "between two salvos as well");
+	Check(!LandMoments::Book::OnlyGuns(Rec, 60.0), "not long after");
 }
 
 int main(int Argc, char** Argv)
 {
 	ByHand();
+	Guns();
 	Stopped();
+	Quick();
 	for (int K = 1; K < Argc; ++K)
 	{
 		Play(Argv[K], 20.0);

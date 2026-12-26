@@ -2,6 +2,7 @@
 // the player does not, and the player's orders go through the same rules.
 
 import type { FoughtAir } from './airfought';
+import { flagNames, lookAt } from './look';
 import { KIND, MEN_PER_DIV, STACK, type Agent, type AirFleet, type AirMission, type AirReport, type BattleReport, type Build, type Cash, type Corps, type CrewOrder, type Field, type Fleet, type Game, type General, type Headline, type Ships, type ShoreReport, type Kind, type Mission, type Posture, type Region, type Skill, type Stance } from './types';
 import { plansView, type PlanItem } from './plans';
 import { AIRWAR, airBattles, airBases, airTargets, airWar, crowdedNews, moveTargets, overOcean, previewAir, rebaseAir, setMission, shipAir, spreadAir, type AirAssess } from './air';
@@ -10,7 +11,7 @@ import { fleetKnown, fleetsSeen, flyAboard, flyAshore, plannedStrike, searchOpti
 import { planSeaBattle, type SeaPlan } from './seaplan';
 import { attackTargets, fleetAttackOn, orderFleetAttack, planFleetAttack, whyNotFleetAttack, type FleetAttackPlan, type FleetAttackResult } from './fleetattack';
 import {
-  airGroups, airfieldCard, airfields, dayOrNight, groupBases, groupDecks, groupJobs, launchRaid, planRaid, raidKinds, raidKindsOne, raidReplays, raidTargets, scout, setGroupJob,
+  airGroups, airfieldCard, airfields, dayOrNight, groupBases, groupDecks, groupJobs, launchRaid, planRaid, raidCount, raidKinds, raidKindsOne, raidReplays, raidTargets, scout, setGroupJob,
   type AirfieldCard, type AirfieldRow, type BaseOption, type DayNight, type GroupJob, type GroupRow, type RaidKind, type RaidKindView, type RaidPlan, type RaidReplay, type RaidTarget,
 } from './airwar';
 import { beachOpen } from './secondwave';
@@ -37,7 +38,8 @@ import { blocked, blowBridges, crossingOf, whyNotBlow } from './rivers';
 import { cancelJob, jobsFor, orderJob, type JobKind, type JobOffer } from './engineers';
 import { tearUp, whyNotCutRail } from './rails';
 import { foundBureau, setTeams } from './research';
-import { startResearch, stopResearch, techView, whyNotResearch, type TechView } from './tech';
+import { labGoalsMonth, stopStep } from './labgoals';
+import { startResearch, techView, whyNotResearch, type TechView } from './tech';
 import { keepsStores, seaLanes, stores, type Lane, type StoresView } from './resources';
 import {
   bombard, bombardTargets, detach, escortLane, escortLanes, fleetCard, merge, mergeTargets, planBombard, planEscort, seaOptions, whyNotDetach, whyNotMerge,
@@ -51,18 +53,24 @@ import { turnToDate, type TicketLine } from '../core/ticket';
 import { LIES, ghostShare, ghostTicket, type ChanceBand } from './spyreport';
 import { couldJoin, joinArmy, leaveArmy, lendLimit, lentBy, whyNotJoin } from './joint';
 import { seatLeftOpen, type SeatOpen } from './seat';
-import { parleyTaken } from './parley';
+import { decksAtRest, decksFlyLate, decksStayAtRest } from './deckstaff';
+import { laidUpSweep } from './laidup';
+import { screenOffers, screensMonth, sendScreen, whyNotScreen, type ScreenOffer, type ScreenSent } from './screenorder';
+import { boundBy } from './promised';
+import { postedByHim } from './round';
+import { parleyOpening, parleyTaken } from './parley';
 import { phaseFor, runAI } from './ai';
 import { RELATIONS, closeDiplomacy, court, majorsOf, monthlyDiplomacy, sideName, soreAtShut, soreForget, soreList, warForecast, wouldResent, type WarForecast } from './diplomacy';
 import { yieldMonth } from './yield';
 import { acrossTheWater, farOn, standWithAllies } from './world';
 import { founders, invite, invites, pathOptions, takePath, whyNotInvite, type Invite, type PathId, type PathOption } from './league';
+import { note, warDeed } from './goodname';
 import { awardOf, cashHonour, whyNoSchool } from './stories';
 import { takeWinterPeace, whyNotWinterPeace, winterMonth } from './winter';
 import { setCrewOrder } from './bombers';
 import { sendHero } from './valour';
 import { contenders, dominating, keepPeace, startDomination, warDecided, whyNotDomination, worldBoard, worldWinner, type Decided, type WorldBoard } from './domination';
-import { fallenNations, liberationMonth, passingCard, passingsIn, standDown, type FallenRow, type PassingCard } from './liberation';
+import { fallenNations, liberationMonth, passingCard, passingCards, passingsIn, standDown, type FallenRow, type PassingCard } from './liberation';
 import { armyCard, corpsCard, corpsSeen, whyNotOrder, type ArmyCard, type CorpsCard } from './armies';
 export { FORT_NO_ORDERS, garrisonLine, whyNotOrder, whyNotOrderGarrison } from './armies';
 export { gunsLeftAlone } from './siege';
@@ -78,6 +86,7 @@ import { gateViews, type GateView } from './gates';
 import { SIEGE, apOutOfTown, fieldCtrl, garrison, garrisonOf, guardMen, pocketView, previewSally, previewStorm, sally, siegeRules, siegeView, siegesNow, storm, takeField, townHeld, whyNotGarrison, whyNotSally, whyNotStorm, whyNotTakeField, type PocketView, type SiegeView } from './siege';
 import { loadGame, saveGame } from './save';
 import { RIVALS, characterOf, effortsOf, lodgment, ops, plansKnown, quietNews, rearMonth, rivalRules, stalemates, type Character } from './staff';
+import { wordIdle } from './ownarmy';
 import {
   orderWreckPrize, prizeIncome, prizeMarks, prizesAt, scorchPolicy, setBurnOrder, setScorchPolicy, whyNotWreck,
   type PrizeIncome, type PrizeKind, type PrizeMark, type PrizesView, type ScorchPolicy,
@@ -88,6 +97,7 @@ import {
 } from './government';
 import { footingView, orderFooting, whyNotFooting, type FootingId, type FootingView } from './footing';
 import { MANPOWER, callEarly, classGapUntil, classNow, earlyClass, earlyGap, manpower, menWords, raisable, whyNotEarly, type MenView } from './manpower';
+import { wishMonth } from './wish';
 import { commandView, crossingWord, handOver, setDepth, setStaffCap, staffMonth, type CommandView, type CrossingWord } from './desks';
 import { dropBehind, pressQueue } from './townqueue';
 import { HISTORY, dialView, setStop, whyNotStop, type DialView, type Stop } from './history';
@@ -96,10 +106,12 @@ import { watchMonth, watchOn } from './watch';
 import { aiStations, stationsMonth } from './wxstations';
 import { aiSqueeze, squeezeMonth } from './squeeze';
 import { aiBread, breadMonth } from './bread';
+import { judge, reweigh } from './meeting';
 import { STORM, dropWaits, readyAfter, settleWaits, stormNews, stormsHere, waitingCorps, waitsMonth } from './stormwait';
 import { frontierMonth } from './frontier';
+import { watchOpens } from './watchnow';
 import { aiWaits } from './stormstaff';
-import { finishMonthEnd, finishMonthOpen } from './finish';
+import { finishMonthEnd, finishMonthOpen, ownWarOver, type OwnWarOver } from './finish';
 import { staffRuns, type DeskId } from './depth';
 import { makeTask, releaseTask, retask, taskForcesMonth, whyNotTask } from './taskforce';
 import { aiShadows, orderShadow, shadowOn, shadowTargets, shadowsFollow, stopShadow, whyNotShadow } from './shadow';
@@ -162,6 +174,8 @@ function closePhase(g: Game, nat: string): void {
     breadMonth(g);
     // Armies that hide and wait for a storm may be noticed by the enemy (release 2, stormwait.ts).
     waitsMonth(g);
+    // Promises between the player and his allies are judged: kept, late or broken (release 2, meeting.ts).
+    judge(g);
     g.phase = 0; g.turn++; g.week = 1;
     // Airfields as targets: the repairs in hand do the month's work (fieldstate.ts; nothing with the switch off).
     fieldsMonth(g);
@@ -209,6 +223,8 @@ export function stepAI(g: Game): string {
     // An army of its that hid and waited for this month's storm goes in first, and another may be told to hide (release 2, stormstaff.ts).
     aiWaits(g, nat);
     if (!g.nations[nat].alive) { closePhase(g, nat); ensureSupply(g); return nat; }
+    // An ally of the player's weighs what it promised him once more, and may go back on it (release 2, meeting.ts).
+    reweigh(g, nat);
     runAI(g, nat);
     // (Anything goes: a neighbour that has just taken the province it marched on the player for offers him peace there and then, parley.ts.)
     parleyTaken(g, nat);
@@ -260,10 +276,21 @@ export function beginHuman(g: Game): void {
   quietNews(g);
   // A field of his that has become crowded since last month: the month card says so once (b448).
   crowdedNews(g);
+  // Destroyers he sent to screen another fleet take their next step, and join it where they can (release 2,
+  // screenorder.ts): before his admirals' month, so that a fleet they sail has its screen. Nothing where none was sent.
+  screensMonth(g, current(g));
   // His task forces come in to refit or go back to their jobs (release 2, taskforce.ts): before his admirals' month.
   taskForcesMonth(g, current(g));
+  // The next step toward each unit he has told his staff to bring about (release 2, wish.ts): before its desks, for it has the first call on a free team, a free factory and the money (nothing with that switch off).
+  wishMonth(g);
+  // His free research teams take the next step toward the goals he set them (release 2, labgoals.ts; nothing with that switch off): before his staff's desk, which chooses for the rest.
+  labGoalsMonth(g);
   // Last, the desks he has handed to his staff do their month's work, each with one line of news (the grand campaign).
+  // (Your own carriers wait for you, release 2, deckstaff.ts: aircraft he has stood down on a carrier fleet he keeps
+  // under his own orders stay stood down through his air staff's month. Nothing with that switch off.)
+  const rested = decksAtRest(g);
   staffMonth(g);
+  decksStayAtRest(g, rested);
   // And then, as his own presses would, the buildings he queued for his towns (release 2, townqueue.ts; nothing with that switch off).
   pressQueue(g);
   // His armies that wait for a storm: orders that no longer hold are forgotten, and he is told where it has come (release 2, stormwait.ts).
@@ -273,9 +300,22 @@ export function beginHuman(g: Game): void {
   ensureSupply(g);
   // Last of all, the alarm for his country as his card will read it: a cabinet that heeds it sets its directive to take a town aside (release 2; nothing with that switch off).
   setAsideInAlarm(g);
+  // And the coast watch, on the map he will give his orders on: after his fleets have come in or gone back to their
+  // jobs, his staff's desks have done their month and the supply picture is fresh (release 2, truewatch.ts: the
+  // shores a landing can sail for as things stand; nothing with that switch off).
+  watchOpens(g);
+  // Peace by asking (release 2, parley.ts): the month's count for each war of his that the rule reads is taken here, on
+  // the three readings his PEACE TALKS page will show him, and an offer made or withdrawn with it. Nothing with its
+  // switch off, and nothing where the months did not turn since it was last taken.
+  parleyOpening(g);
+  // (laidup.ts: a fleet laid up to save oil that has since sailed or been handed back loses its mark.)
+  laidUpSweep(g);
 }
 
 export function endHuman(g: Game): void {
+  // Your own carriers wait for you (release 2, deckstaff.ts): the aircraft of a carrier fleet he kept under his own
+  // orders and gave no strike this month are flown by his admirals now. Nothing with that switch off.
+  decksFlyLate(g);
   // His armies that hid and waited for this month's storm go in, where he has not led them himself (release 2, stormwait.ts).
   stormGoesIn(g);
   entrench(g, current(g));
@@ -300,7 +340,7 @@ export function stormGoesIn(g: Game): void {
     if (!look) { dropWaits(g, [w]); headline(g, 'event', `The enemy has gone from ${name}. Your army at ${from} waits for a storm no longer.`, g.human, w.to); continue; }
     if (look.guess < STORM.hold) { headline(g, 'event', `Your staff holds the army at ${from} back: even under the storm the attack on ${name} would most likely fail. It waits for the next one.`, g.human, w.to); continue; }
     const rep = orderAttack(g, corps, target);
-    if (rep) headline(g, 'event', `Under the storm, your army at ${from} attacks ${name}: ${rep.siege ? 'the country is won, but the town holds out' : rep.taken ? 'the ground is taken' : 'it is thrown back'}.`, g.human, w.to);
+    if (rep) headline(g, 'event', `Under the storm, your army at ${from} attacks ${name}: ${rep.siege ? 'the land round the town is won, but the town itself holds out' : rep.taken ? 'the ground is taken' : 'it is thrown back'}.`, g.human, w.to);
   }
 }
 
@@ -488,8 +528,15 @@ const ownOrder = (g: Game, c: Corps): boolean => c.nat === g.human && canOrder(g
 
 export interface Reach { cost: number; prev: number; attack: boolean }
 
-/** Every region this corps could get to this month, and the enemy-held ones it could attack. */
-export function reach(g: Game, c: Corps): Map<number, Reach> {
+/**
+ * Every region this corps could get to this month, and the enemy-held ones it could attack.
+ *
+ * (Speed, 25 December 2026.) `near`: for an asker who will look up a few places only, how many provinces each province
+ * stands from the nearest of them (marches.ts hopsTo). A place too far from all of them to be of any use with what is
+ * left of the month is then not marched on from, and the answer is whole for those places and may lack others. It rests
+ * on what enemyReach's `asked` rests on (marches.ts): no step costs less than one week. The rules never give it.
+ */
+export function reach(g: Game, c: Corps, near?: Int32Array): Map<number, Reach> {
   const out = new Map<number, Reach>();
   if (c.kind === 'fort' || c.ap <= 0) return out;
   out.set(c.reg, { cost: 0, prev: -1, attack: false });
@@ -502,6 +549,7 @@ export function reach(g: Game, c: Corps): Map<number, Reach> {
     open.sort((a, b) => out.get(a)!.cost - out.get(b)!.cost);
     const a = open.shift()!;
     const ca = out.get(a)!.cost;
+    if (near && near[a] > Math.ceil(c.ap - ca)) continue;
     for (const j of g.regions[a].nb) {
       const r = g.regions[j];
       const friendly = allied(g, c.nat, r.ctrl);
@@ -682,6 +730,19 @@ export function seatHeldBack(g: Game, picked: Corps[], target: Region): { corps:
 }
 
 /**
+ * (Release 2, 25 December 2026) The corps in reach of an attack that stand where they stand by his own word and that he
+ * did not pick for it: told to hold their line (round.ts), or promised to an ally in that place (promised.ts). The staff
+ * leaves them where they are when it widens an attack, as the presses of MOVE THE ARMY do: until then a right-click beside
+ * an army he had posted took it off its post, for every corps that fights follows up. On his own order they go: picked by
+ * hand, or by "send everyone".
+ */
+export function toldToStay(g: Game, picked: readonly Corps[], target: Region): { c: Corps; word: boolean }[] {
+  if (g.human === null) return [];
+  const sworn = boundBy(g);
+  return candidates(g, target).filter((c) => !picked.includes(c) && (postedByHim(g, c) || sworn.has(c.id))).map((c) => ({ c, word: sworn.has(c.id) }));
+}
+
+/**
  * The force an attack card opens with (both interfaces): the corps the player picked, unless everyone the roads
  * will carry makes a better attack of it, in which case everyone in reach, for the player to take corps out of.
  * 'widened' says the staff brought more in than were picked.
@@ -689,7 +750,9 @@ export function seatHeldBack(g: Game, picked: Corps[], target: Region): { corps:
 export function openingForce(g: Game, picked: Corps[], target: Region): { corps: Corps[]; widened: boolean } {
   // (Release 2) ...but never, by itself, the army that holds his capital where its going would leave the city open.
   const back = seatHeldBack(g, picked, target);
-  const all = back ? candidates(g, target).filter((c) => !back.corps.includes(c)) : candidates(g, target);
+  // (...nor an army he told to hold its line, or promised an ally there.)
+  const stay = new Set([...(back?.corps ?? []), ...toldToStay(g, picked, target).map((x) => x.c)]);
+  const all = stay.size ? candidates(g, target).filter((c) => !stay.has(c)) : candidates(g, target);
   if (all.length <= picked.length) return { corps: picked, widened: false };
   const mine = previewAttack(g, picked, target), full = previewAttack(g, all, target);
   if (full && (!mine || full.odds > mine.odds * 1.02)) return { corps: all, widened: true };
@@ -697,7 +760,7 @@ export function openingForce(g: Game, picked: Corps[], target: Region): { corps:
 }
 
 /** An assessment as the player's staff can report it: exact where every defender is identified, a band where not. */
-function outlookOf(g: Game, believed: Assessment, target: Region, going: Corps[] = []): Outlook {
+export function outlookOf(g: Game, believed: Assessment, target: Region, going: Corps[] = []): Outlook {
   // (The intelligence report, release 2; Brian, 10 December 2026: ghosts in the odds.) A plant his agent swallowed is
   // part of the defence as he believes it: the odds and the bill are reckoned against it, and a line on the ticket
   // says so. The battle itself meets only what is there. Nothing with the switch off.
@@ -1045,7 +1108,7 @@ export function callUpOf(g: Game): CallUpView | null {
   return {
     early: { men, months, gap, why, text: men < 1000
       ? 'Calling the next class up early would bring nobody now: the reserve has no room for them.'
-      : `Call up the next class early: about ${menWords(men)} men join the reserve at once, ${mo(months)} of classes together. No class then comes of age for ${mo(gap)}, because those boys are with the colours already: the same men, sooner.` },
+      : `Call up the next class early: about ${menWords(men)} men join the reserve at once, ${mo(months)} of classes together. No class then comes of age for ${mo(gap)}, because those boys are in uniform already: the same men, sooner.` },
     callUp: wave ? { ...wave, drafts, text: wave.held
       ? `The standing call-up is held: ${notRaised}, and the waves wait until you let it run. Their men go to the corps in the field instead: up to ${menWords(drafts)} a month over and above what the depots send, at no cost to the treasury. Once the corps are full the men wait in the reserve, and the army is no bigger for it.`
       : `The standing call-up is running: next month it raises up to ${wave.corps} new corps of ${wave.divs} divisions from the reserve, if the men are there. Hold it, and ${notRaised}: their men go as drafts to the corps in the field instead, over and above what the depots send. An army kept small that way can be outnumbered.` } : null,
@@ -1521,6 +1584,26 @@ export function marchOutlook(g: Game, corps: Corps[], to: number): MarchOutlook 
     line: `Only ${guardWords}, holds ${v.town}, and it will fight: your army goes at the town as it arrives.` };
 }
 
+/**
+ * How many of these corps, marched into a province in this order, a town that only its guard holds opens its gates to
+ * (marchOutlook's 'gates', asked of one copy of the campaign for all of them, where a copy for each number would do the
+ * whole load of a campaign over and over). 0 where it opens them to none, or where the march is no such thing.
+ */
+export function gatesAfter(g: Game, corps: Corps[], to: number): number {
+  const r = g.regions[to], me = g.human;
+  if (!r || me === null || !siegeRules(g) || current(g) !== me || onEve(g) || !atWar(g, me, r.ctrl)) return 0;
+  const v = townSiege(g, to), order = corps.map((c) => c.id);
+  if (!v || v.inside !== 0 || !order.length) return 0;
+  return offCopy(g, `gates ${to} ${order.join(',')}`, (h) => {
+    for (let n = 0; n < order.length; n++) {
+      const hc = h.corps.find((x) => x.id === order[n]);
+      if (hc) orderMove(h, hc, to);
+      if (allied(h, me, h.regions[to].ctrl)) return n + 1;
+    }
+    return 0;
+  }) ?? 0;
+}
+
 /** What an order to take a place came to. */
 /**
  * The storm of a town an army already stands round, as the choice its card puts (ruling 182): the storm now with
@@ -1794,9 +1877,10 @@ const hisOrder = (f: Fleet, ok: boolean): boolean => {
   return ok;
 };
 
+const STANCES: ReadonlySet<string> = new Set<Stance>(['patrol', 'raid', 'port', 'escort', 'hunt']);
 /** Sends one of the player's fleets to a sea to patrol or raid, or back to port. */
 export function orderFleet(g: Game, id: number, zone: number, stance: Stance): boolean {
-  const f = myFleet(g, id);
+  const f = STANCES.has(stance) ? myFleet(g, id) : null; // (an order no button gives was taken, and that fleet's page stumbled for good)
   // (Release 2, the far chart: a fleet in passage to a new base sent back to harbour turns back, to the one it left.)
   const ok = !!f && !heldAfterAttack(g, f) && hisOrder(f, f && inPassage(f) ? stance === 'port' && turnBack(g, f) : sail(g, f, zone, stance));
   // A task force given a new job keeps that one as its standing order; sent into harbour, it is released (release 2).
@@ -2076,6 +2160,28 @@ export function orderMerge(g: Game, id: number, into: number): boolean {
   return whyNotMerge(g, a, b) === null && merge(g, a, b);
 }
 
+/** The fleets of his that could send destroyers to one of his fleets short of them, soonest first (release 2, screenorder.ts). */
+export function screensFor(g: Game, id: number): ScreenOffer[] {
+  const t = myFleet(g, id);
+  return t ? screenOffers(g, t) : [];
+}
+
+/** Why one of his fleets cannot send destroyers to another now, or null. */
+export function whyNotSendScreen(g: Game, id: number, donor: number): string | null {
+  const t = myFleet(g, id), d = myFleet(g, donor);
+  return t && d ? whyNotScreen(g, t, d) : 'That fleet cannot be given orders now.';
+}
+
+/**
+ * Sends the destroyers one of his fleets can spare to another of his fleets (release 2, screenorder.ts): split off,
+ * brought to it and joined, in one order. They join at once where the two lie together; else they are a fleet of his
+ * own on its way, which joins as one of his months opens. Null where the order cannot be given.
+ */
+export function orderScreen(g: Game, id: number, donor: number): ScreenSent | null {
+  const t = myFleet(g, id), d = myFleet(g, donor);
+  return t && d ? sendScreen(g, t, d) : null;
+}
+
 export function orderShip(g: Game, c: Corps, to: number): boolean {
   return ownOrder(g, c) && shipMove(g, c, g.regions[to]);
 }
@@ -2326,14 +2432,16 @@ export const EVE_NO_RAID = 'It is the eve of war: no raid flies until the first 
 const eveRaid = (g: Game, kind: RaidKind): boolean => onEve(g) && kind !== 'recon';
 const eveMenu = (g: Game, menu: RaidKindView[]): RaidKindView[] => (onEve(g) ? menu.map((k) => (k.key === 'recon' ? k : { ...k, targets: 0, why: EVE_NO_RAID })) : menu);
 
-/** The raid planner's menu: each kind of raid and how many targets are in reach this month. */
-export const raidMenu = (g: Game): RaidKindView[] => eveMenu(g, raidKinds(g, g.human));
+/** The raid planner's menu: each kind of raid (or the one asked for) and how many targets are in reach this month. */
+export const raidMenu = (g: Game, only: RaidKind | null = null): RaidKindView[] => eveMenu(g, raidKinds(g, g.human, only));
 
 /** The same menu with a bombing raid named once, by day or by night (the design director's ruling 117, point 6). */
 export const raidMenuOne = (g: Game): RaidKindView[] => eveMenu(g, raidKindsOne(g, g.human));
 
 /** Every target for one kind of raid, nearest first. With `lead`, only those that one of the player's groups can fly against. */
 export const raidTargetsFor = (g: Game, kind: RaidKind, lead = -1): RaidTarget[] => (eveRaid(g, kind) ? [] : raidTargets(g, kind, g.human, lead));
+/** How many there are, without weighing each up. */
+export const raidCountFor = (g: Game, kind: RaidKind, lead = -1): number => (eveRaid(g, kind) ? 0 : raidCount(g, kind, g.human, lead));
 
 /**
  * A raid weighed up before it is ordered: who could fly it, who is going, what will meet it, the chance of success,
@@ -2653,8 +2761,8 @@ export function damagedCities(g: Game): RepairView[] {
 }
 
 /** What 'Repair all' would do now: the towns the treasury can pay for, best first, their price and what they bring back each month. */
-export function repairAllOutlook(g: Game): RepairAll | null {
-  return g.human && damageRules(g) ? repairAllPlan(g, g.human) : null;
+export function repairAllOutlook(g: Game, towns?: RepairView[]): RepairAll | null {
+  return g.human && damageRules(g) ? repairAllPlan(g, g.human, towns) : null;
 }
 
 /** Every damaged town on the map, for the map's marks: where and how badly. */
@@ -2950,11 +3058,18 @@ export function rivalStaff(g: Game, nat: string): StaffView | null {
   }));
   const offensives: StaffView['offensives'] = [];
   if (source) {
+    // (Speed, 26 December 2026: its words are picked out of the war's flags once, not again for each country it is at war with.)
+    const said = `st:on:${nat}:`, words = flagNames(g).filter((k) => k.startsWith(said));
     for (const e of n.atWar) {
       // (The far-side fronts' word is kept under a key of its own, staff.ts `farWordKey`: never written with the far side off.)
-      const since = Object.keys(g.flags).filter((k) => k === `st:on:${nat}:${e}` || k === `st:on:${nat}:${e}:far` || k.startsWith(`st:on:${nat}:${e}:t`)).reduce((s, k) => Math.max(s, g.flags[k]), 0);
+      const on = said + e, far = `${on}:far`, apart = `${on}:t`;
+      const keys = words.filter((k) => k === on || k === far || k.startsWith(apart));
+      const since = keys.reduce((s, k) => Math.max(s, g.flags[k]), 0);
+      // (ownarmy.ts: with that rule on, a word under which the staff's main army was given no orders at its last move,
+      // having no troops of its own on any front it covers, is none the player is told of. An army apart has its own.)
+      const idle = wordIdle(g, nat, e) && !keys.some((k) => k.startsWith(`st:on:${nat}:${e}:t`) && g.flags[k] > 0);
       // (Only one that is being fought: opened lately, or with a battle of its own in the last three months.)
-      if (since && g.nations[e]?.alive && (g.turn - since <= 3 || g.turn - (n.lastFight[e] ?? -99) <= 3)) offensives.push({ enemy: e, since });
+      if (since && !idle && g.nations[e]?.alive && (g.turn - since <= 3 || g.turn - (n.lastFight[e] ?? -99) <= 3)) offensives.push({ enemy: e, since });
     }
   }
   const cap = n.capital >= 0 ? g.regions[n.capital].name : 'its capital';
@@ -2982,6 +3097,8 @@ export function rivalStaffs(g: Game): StaffView[] {
 export interface LastAct {
   /** How the war between the alliances was decided, or null while it is still being fought. */
   decided: Decided | null;
+  /** His own war, over while great powers fight on without him (finish.ts `ownWarOver`). Null once the war is decided. */
+  own: OwnWarOver | null;
   /** True while the player may still choose World Domination: the war is decided and the last act has not begun. */
   open: boolean;
   /** Why it cannot be chosen today, in words, or null. */
@@ -2999,10 +3116,14 @@ export interface LastAct {
 
 /** The state of the campaign's last act, for an interface. Null outside the grand campaign or with nobody at the controls. */
 export function lastAct(g: Game): LastAct | null {
+  const L = lookAt(g);
+  return L ? L.once('last act', () => lastActNow(g)) : lastActNow(g);
+}
+function lastActNow(g: Game): LastAct | null {
   if (g.flags.open !== 1 || !g.human) return null;
-  const why = whyNotDomination(g, g.human);
+  const why = whyNotDomination(g, g.human), decided = warDecided(g);
   return {
-    decided: warDecided(g), open: why === null, why,
+    decided, own: decided ? null : ownWarOver(g), open: why === null, why,
     peace: g.flags['dom:peace'] ?? 0,
     on: dominating(g), since: g.flags.dom ?? 0,
     left: contenders(g).length,
@@ -3059,7 +3180,7 @@ export function orderResearch(g: Game, id: string): boolean {
 
 /** Takes the player's team off a technology. The work done on it is lost. */
 export function orderStopResearch(g: Game, id: string): boolean {
-  return humanUp(g) && stopResearch(g, g.human!, id);
+  return humanUp(g) && stopStep(g, id);
 }
 
 /** Puts this many of the player's design teams on a branch of research. */
@@ -3098,7 +3219,7 @@ export function orderEvacuate(g: Game, c: Corps): boolean {
  * capital to show on the map.
  */
 export function announcements(g: Game, turn?: number): PassingCard[] {
-  return passingsIn(g, turn).map((p) => passingCard(g, p));
+  return passingCards(g, passingsIn(g, turn));
 }
 
 /** One announcement by its number on the roll, or null. */
@@ -3237,6 +3358,10 @@ export function orderSkill(g: Game, general: number, skill: Skill): boolean {
 }
 
 export function declarable(g: Game): string[] {
+  const L = lookAt(g);
+  return L ? L.once('declarable', () => declarableNow(g)).slice() : declarableNow(g);
+}
+function declarableNow(g: Game): string[] {
   const me = g.human;
   if (!me || !g.nations[me].alive || onEve(g)) return [];
   const out = new Set<string>();
@@ -3354,7 +3479,10 @@ export function whyNotDeclare(g: Game, on: string): string | null {
 export function orderDeclare(g: Game, on: string): boolean {
   if (!g.human || current(g) !== g.human || !declarable(g).includes(on)) return false;
   const was = bloc(g.nations[g.human]) ?? 'none';
+  // What this war is to the world, read before it is made (release 2, goodname.ts; null with that switch off).
+  const deed = warDeed(g, on);
   declareWar(g, g.human, on);
+  if (deed && atWar(g, g.human, on)) note(g, deed.kind, deed.to);
   // At war with an Axis power, a country across the ocean stands with the Allies (ruling 32).
   standWithAllies(g, g.human, was);
   // The plan's strike falls in the month of the declaration (the far side, ruling 200(c)). A computer's staff flies

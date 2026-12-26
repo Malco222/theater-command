@@ -41,7 +41,7 @@ import { bookKeepsAgreement, owedNotBefore } from './pacific';
 import { dropSieges } from './siege';
 import { launch } from './staff';
 import type { Game } from './types';
-import { truceBars } from './parley';
+import { truceBars, truceLeft } from './parley';
 import { leaderOf } from './noscript';
 
 /** True where an alliance finishes its war together: the grand campaign, until its last act dissolves the alliances. */
@@ -78,6 +78,28 @@ export function warNotices(g: Game): WarNotice[] {
     if (g.nations[who] && g.nations[on]) out.push({ who, on, given: g.flags[k], due: dueOf(g, who, on, g.flags[k]) });
   }
   return out.sort((a, b) => a.due - b.due || (a.who + a.on < b.who + b.on ? -1 : 1));
+}
+
+/** His own war is over while great powers still fight without him: the great powers beaten by then, and those still in it. */
+export interface OwnWarOver { beaten: string[]; still: string[] }
+
+/**
+ * (The playtest of late wars, 26 December 2026, find C: Britain made its peace with Japan in July 1946, with Germany and
+ * Italy beaten. America and Japan fought on, so the war was never decided, and nine quiet months had no closing word and
+ * no choice.) Whether a country's own great war is over although the war between the alliances is not decided: a great
+ * power has fallen, it was in that war, or has signed a truce with one that stands; it is at war with no great power, no
+ * notice of war stands between it and one, and others still fight or are about to. Null otherwise, and in the last act.
+ */
+export function ownWarOver(g: Game, nat: string | null = g.human): OwnWarOver | null {
+  const me = nat ? g.nations[nat] : null;
+  if (!me?.alive || !nat || !finishRules(g)) return null;
+  const majors = majorsOf(g).filter((id) => id !== nat && g.nations[id]);
+  const live = majors.filter((id) => g.nations[id].alive), beaten = majors.filter((id) => !g.nations[id].alive && !!g.nations[id].fellOn);
+  const noticed = (a: string, b: string): boolean => g.flags[noticeKey(a, b)] !== undefined;
+  if (!beaten.length || live.some((id) => atWar(g, nat, id) || noticed(nat, id) || noticed(id, nat))) return null;
+  if (!beaten.some((id) => warsAtFall(g, id).includes(nat)) && !live.some((id) => truceLeft(g, nat, id) > 0)) return null;
+  const still = live.filter((a) => live.some((b) => b !== a && (atWar(g, a, b) || noticed(a, b) || noticed(b, a))));
+  return still.length ? { beaten, still } : null;
 }
 
 /**

@@ -3112,6 +3112,7 @@ bool ALandBattle::Open()
 		// (the film's big shots, release 2, the trial word "grandshots"; LandEyeGrand.cpp: a crane up from the men, a long
 		// lens down an advancing line, a drive behind the tanks, a rise over a burning field. Off, the same film)
 		Set.bGrand = LandParts::OnTrial("grandshots");
+		Set.bThere = Set.bGrand; // (and there before a gun fires or a shell lands among men)
 		Set.bWhistle = FParse::Param(FCommandLine::Get(), TEXT("TheaterLandWhistle"));
 		Set.bLastStand = FParse::Param(FCommandLine::Get(), TEXT("TheaterLandLastStand"));
 		// (its shots among the men only where somebody can be seen, not on the grass a man lies in: LandEye.h, Settings::bFindMen)
@@ -3766,6 +3767,11 @@ void ALandBattle::LayFieldRows()
 	GroundInk = Made;
 	UE_LOG(LogTheater, Display, TEXT("Land battle: the fields' rows and the lanes' tracks (\"fieldrows\") on M_LandFields: a map of %d x %d points, %.1f m apart, %s over the land, in %.0f ms"),
 		Map.W, Map.H, Map.Metre, Map.OverPicture ? *LandParts::Wide(std::string(Map.OverPicture)) : TEXT("nothing"), (LandParts::Seconds() - From) * 1000.0);
+}
+
+namespace LandLook
+{
+	static void Asked(const TCHAR* Switch, TArray<double*> Kept); // (the numbers of a switch; written out with the day's lamps below)
 }
 
 bool ALandBattle::MakeTracksInk()
@@ -8699,6 +8705,14 @@ void ALandBattle::HideTheTable()
 		}
 		SunLate = Day.Late;
 		SunLateColour = Day.ColourLate;
+		// (release 2, on trial "daysmoke": smoke, dust and flung earth, which no lamp lights, take the day's own light)
+		if (Effects && LandParts::OnTrial("daysmoke"))
+		{
+			LandDay::Drift Smoke = LandDay::SmokeOf(Lit, TowardSun.Z, Day.Overcast);
+			const double Falls = bFalling && State.IsValid() ? State->Weather.LightTimes : 1.0; // (and under rain, as the lamps do below)
+			Effects->SetDayLight(FLinearColor(static_cast<float>(Smoke.Light[0] * Falls), static_cast<float>(Smoke.Light[1] * Falls), static_cast<float>(Smoke.Light[2] * Falls)), static_cast<float>(Smoke.Sun));
+			UE_LOG(LogTheater, Display, TEXT("Land battle look: smoke in the day's own light (daysmoke, release 2): %.2f %.2f %.2f of a fair day's, %.2f of the sun's own"), Smoke.Light[0] * Falls, Smoke.Light[1] * Falls, Smoke.Light[2] * Falls, Smoke.Sun);
+		}
 		const double FillUp = FMath::DegreesToRadians(FMath::Clamp(FillUpDeg, 15.0, 90.0));
 		FVector Away = FVector(-TowardSun.X, -TowardSun.Y, 0.0).GetSafeNormal();
 		if (Away.IsNearlyZero())
@@ -10576,6 +10590,7 @@ void ALandBattle::Tick(float DeltaSeconds)
 		LandFell::Phase("tick: the general's view");
 		LAND_SCOPE(GeneralView);
 		const double GenMark = LandParts::Seconds();
+		TickWatch(Real);
 		GeneralView(Real);
 		const double GenFrameMs = (LandParts::Seconds() - GenMark) * 1000.0;
 		GenEyeMs += GenFrameMs;
@@ -10605,6 +10620,7 @@ void ALandBattle::Tick(float DeltaSeconds)
 		LandFell::Phase("tick: the general's screen");
 		const double ScreenBegan = LandParts::Seconds();
 		LAND_SCOPE(ShowGeneral);
+		TickOpening();
 		ShowGeneral();
 		TickFieldNotes();
 		GeneralScreenMs += (LandParts::Seconds() - ScreenBegan) * 1000.0;
@@ -10867,6 +10883,14 @@ void ALandBattle::Tick(float DeltaSeconds)
 			UE_LOG(LogTheater, Display, TEXT("Land battle (live): a frame's general's view %.2f ms, his screen %.2f ms; the rules' last step %.0f ms, the slowest %.0f ms, fought to %.1f s, %.1f s ahead of the picture%s"),
 				GeneralViewMs / LogFrames, GeneralScreenMs / LogFrames, Live->LastMs(), Live->MostMs(), Live->Fought(), Live->Fought() - S.Battle,
 				S.Rec.bSetup ? TEXT(" (the setup step: the clock stands)") : TEXT(""));
+			// (how well the clock kept the speed asked: tc.Speed.EasePace and tc.Speed.WideStride; told the same at 0)
+			if (LiveTally.Asked > 0.0)
+			{
+				UE_LOG(LogTheater, Display, TEXT("Land battle (live): the clock was asked for %.2f battle seconds and gave %.2f; it stood %d times, %.0f ms in all, %.0f ms at the longest; the rules take %.0f ms over a battle second, the men moved on every %d of their steps; x%.1f, ease %d, stride %d"),
+					LiveTally.Asked, LiveTally.Given, LiveTally.Stands, LiveTally.StoodMs, LiveTally.LongestMs, Live->SecondMs(), Live->StrideNow(), S.SpeedNow,
+					TheaterSpeed::EasePace() ? 1 : 0, TheaterSpeed::WideStride());
+			}
+			LiveTally.Clear();
 		}
 		GeneralViewMs = GeneralScreenMs = 0.0;
 		LogAt = RealT;
@@ -11704,6 +11728,13 @@ void ALandBattle::PlayEffects()
 	}
 	for (const LandPlay::Effect& E : S.Fx)
 	{
+		// (release 2, `quickpass`: a quiet stretch the clock went over in this one frame leaves its shell holes, MakeCraters,
+		// and the smoke screens that still hang; its flashes and bursts are long gone)
+		const double Gone = S.bPassJump ? S.Battle - E.T : 0.0;
+		if (Gone > 0.5 && E.Kind != LandPlay::FxKind::Screen)
+		{
+			continue;
+		}
 		const FVector At = World(E.At.X, E.At.Y, E.At.Z);
 		const FString Name = LandParts::Wide(E.Name);
 		const FString Ground = E.Ground.empty() ? FString(TEXT("earth")) : LandParts::Wide(E.Ground);
@@ -11742,8 +11773,12 @@ void ALandBattle::PlayEffects()
 			const float Across = Cal < 70.0 ? 18.0f : Cal < 85.0 ? 24.0f : 30.0f;
 			// (a screen the player called hangs as long as the rules' sight block holds it: their hang, in battle seconds,
 			// on the kit's life clock; the general's thread, 22 November 20:22Z)
-			const float Seconds = E.Hang > 0.0 ? static_cast<float>(E.Hang * FMath::Max(0.1, S.Life))
-				: Cal < 70.0 ? 60.0f : Cal < 85.0 ? 90.0f : 150.0f;
+			const float Seconds = (E.Hang > 0.0 ? static_cast<float>(E.Hang * FMath::Max(0.1, S.Life))
+				: Cal < 70.0 ? 60.0f : Cal < 85.0 ? 90.0f : 150.0f) - static_cast<float>(Gone * S.Life);
+			if (Gone > 0.5 && Seconds < 2.0f)
+			{
+				break; // (blown away before the picture came back)
+			}
 			Effects->SmokeScreen(At, Across, Seconds, Name.IsEmpty() ? FString(TEXT("canister")) : Name, -1);
 			break;
 		}
@@ -13950,6 +13985,13 @@ void ALandBattle::PlayArmourEvents()
 	for (const LandKit::Event& E : S.Armour->Events)
 	{
 		FString Fx = LandParts::Wide(E.Fx);
+		// (release 2, `quickpass`: what happened in a quiet stretch the clock went over in this one frame: what burns goes on
+		// burning, but no blast, hatch or cry of long ago is seen or heard now)
+		const bool bLongAgo = S.bPassJump && S.Battle - E.T > 1.0;
+		if (bLongAgo && !E.bLoop && !Fx.Contains(TEXT("fire")) && !Fx.Contains(TEXT("burn")) && !Fx.Contains(TEXT("smoke_column")))
+		{
+			continue;
+		}
 		const FVector At = World(E.At.X, E.At.Y, E.At.Z);
 		const FVector Up = WorldWay(E.Facing.X, E.Facing.Y, E.Facing.Z).GetSafeNormal(0.01, FVector::UpVector);
 		// (the round's: her gun's flash and blast dust, the strike's sparks and burst, small arms' rattle; the mix's: the
@@ -13964,7 +14006,7 @@ void ALandBattle::PlayArmourEvents()
 		// Her fuel going up: a rolling ball of burning fuel over her engine deck, once a vehicle, as a tank brews up (her
 		// ammunition's blast) or a lorry is knocked out (its fire starting). Some 8 m across for a tank (the art
 		// director's ruling), 6 for a lorry; it rolls on as she was moving. Her own fire burns on after it as before.
-		if (Effects && E.Vehicle >= 0 && static_cast<size_t>(E.Vehicle) < S.Armour->Vehicles().size()
+		if (Effects && !bLongAgo && E.Vehicle >= 0 && static_cast<size_t>(E.Vehicle) < S.Armour->Vehicles().size()
 			&& (Fx == TEXT("magazine_blast") || (Fx == TEXT("fire_start") && S.Armour->Vehicles()[static_cast<size_t>(E.Vehicle)].Look().Kind == "carrier"))
 			&& (!S.Burns.bOn || PlanOf(static_cast<size_t>(E.Vehicle)).Story.bBurns)) // (Effects (R2): a lorry shot through that does not burn)
 		{
@@ -14027,7 +14069,7 @@ void ALandBattle::PlayArmourEvents()
 			}
 		}
 		// Her own sounds that the mix does not make: hatches, the engine starting, brakes.
-		if (!E.Cue.empty() && !E.bLoop)
+		if (!E.Cue.empty() && !E.bLoop && !bLongAgo)
 		{
 			const FString Cue = LandParts::Wide(E.Cue);
 			if (Cue.Contains(TEXT("hatch")) || Cue.Contains(TEXT("start")) || Cue.Contains(TEXT("brake")) || Cue.Contains(TEXT("squeal")) || Cue.Contains(TEXT("breech")))
@@ -14061,6 +14103,10 @@ void ALandBattle::PlayArmourEvents()
 			while (L.Next < L.Story.Calls.size() && L.Story.Calls[L.Next].At <= Since)
 			{
 				const LandBurn::Call& C = L.Story.Calls[L.Next++];
+				if (S.bPassJump && Since - C.At > C.Seconds + C.Over + 2.0)
+				{
+					continue; // (burnt out in the quiet the clock went over, `quickpass`)
+				}
 				LandKit::V3 Spot, Way;
 				FVector At, Up = FVector::UpVector;
 				if (V.SocketNow(C.Socket, Spot, Way) || V.SocketNow("engine", Spot, Way))

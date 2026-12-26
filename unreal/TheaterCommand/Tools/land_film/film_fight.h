@@ -151,6 +151,15 @@ namespace LandFilm
 			Name = std::filesystem::path(RecPath).stem().string();
 			// ---- the field
 			F = LandSight::FieldOf(Rec);
+			// (a live battle's field is laid before anybody has moved: read from the whole battle it had no house, hedge or tree on
+			// any way a vehicle or a section went later, and a city's blocks were bare squares. run.sh names the battle's header)
+			if (const char* Header = std::getenv("LAND_FILM_FIELD"); Header && *Header)
+			{
+				LandFeed::Recording First;
+				const std::string Head = ReadFile(Header);
+				if (Head.empty() || !LandFeed::ReadRecording(Head, First, Why)) { std::printf("no field in %s: %s\n", Header, Why.c_str()); return false; }
+				F = LandSight::FieldOf(First);
+			}
 			if (const char* V = std::getenv("LAND_FIELD_TRIAL")) F.Trial = V;
 			// (LAND_FILM_NO_WAYS=1: the field knows no ways its men took, as a live fight's doesn't: a town keeps every house)
 			if (std::getenv("LAND_FILM_NO_WAYS")) F.Ways.clear();
@@ -273,6 +282,10 @@ namespace LandFilm
 			L.HalfAcross = V.Tan;
 			L.HalfUp = V.Tan * V.H / V.W;
 			L.Sun = Fv(Lamp.Sun);
+			// (as FBattleEffects::Ahead does)
+			L.SmokeLight = Core.DayLight();
+			const float SunUp = static_cast<float>(Core.DayOf(L.SmokeLight) * Core.DaySun());
+			L.SunLight = TheaterFx::Rgb(SunUp, SunUp, SunUp);
 			return L;
 		}
 
@@ -316,6 +329,7 @@ namespace LandFilm
 			LandFieldPicture::Sky Sk;
 			Sk.Hour = Rec.Weather.Hour;
 			Sk.Cover = Rec.Weather.Cover;
+			Sk.bDeck = Rec.Weather.Kind == "deck";
 			Sk.Base = Rec.Weather.Base;
 			Sk.Lat = Rec.Weather.Lat;
 			Sk.Lon = Rec.Weather.Lon;
@@ -1380,7 +1394,7 @@ namespace LandFilm
 				S.Deep = F.Depth();
 				S.WindX = Wind[0];
 				S.WindY = Wind[1];
-				S.Seed = 5u;
+				S.Seed = Rec.Seed; // (the game's own dice: they say which shell sets a field alight)
 				S.Grows = LandGrassFire::GrowsOn(*G, Low(Rec.WeatherWord) == "rain");
 				S.Ground = [G0 = G.get()](double X, double Y) { return G0->DrawnZ(X, Y); };
 				S.Top = [this](double X, double Y) {
@@ -1398,6 +1412,12 @@ namespace LandFilm
 			Core.SetFilmFires(true, false);
 			Core.SetFilmBursts(true);
 			Core.SetFilmShots(bGunFilm);
+			if (const char* V = std::getenv("LAND_FIELD_TRIAL"); V && ("," + std::string(V) + ",").find(",daysmoke,") != std::string::npos)
+			{
+				const LandDay::Drift& Day = Lamp.Smoke;
+				Core.SetDayLight(TheaterFx::Rgb(static_cast<float>(Day.Light[0]), static_cast<float>(Day.Light[1]), static_cast<float>(Day.Light[2])), Day.Sun);
+				std::printf("  smoke in the day's own light (daysmoke): %.2f %.2f %.2f, %.2f of the sun's own\n", Day.Light[0], Day.Light[1], Day.Light[2], Day.Sun);
+			}
 			// (old smoke pales into the air behind it: the horizon's haze as the screen shows it, the evening's under a low sun)
 			const LandDay::Air Evening = LandDay::AirOf(HazeInk, Lamp.Sun.Z, 0.0);
 			const auto Screen = [](double L) { return 255.0 * (L <= 0.0031308 ? 12.92 * L : 1.055 * std::pow(L, 1.0 / 2.4) - 0.055); };
@@ -1453,7 +1473,7 @@ namespace LandFilm
 			{
 				const LandKit::Vehicle& Vh = Kit.Vehicles()[K];
 				if (LitBy[K] || Vh.BurnFrom < 0.0 || Now < Vh.BurnFrom + LandGrassFire::Fires::WreckAfter(static_cast<int>(K))) continue;
-				LitBy[K] = Fires.FromWreck(Vh.Root.At.X, Vh.Root.At.Y, 6.0) || Now > Vh.BurnFrom + LandGrassFire::Fires::WreckTries;
+				LitBy[K] = Fires.FromWreck(Vh.Root.At.X, Vh.Root.At.Y, Vh.Look().Long) || Now > Vh.BurnFrom + LandGrassFire::Fires::WreckTries;
 			}
 			for (const LandPlay::Effect& E : Fx)
 				if ((E.Kind == LandPlay::FxKind::Shell || E.Kind == LandPlay::FxKind::Size) && !E.bArmour) Fires.FromShell(E.At.X, E.At.Y, E.CalibreMm, false);

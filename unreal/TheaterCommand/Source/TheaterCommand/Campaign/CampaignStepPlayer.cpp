@@ -5,6 +5,7 @@
 #include "Campaign/CampaignSession.h"
 #include "Campaign/FilmCritic.h" // film critic: the development facts (-FilmCritic)
 #include "Campaign/TheaterSpeed.h"
+#include "Campaign/WarTable.h" // war table hook
 #include "Battle/AirBattle.h"
 #include "Battle/AirBattleScreen.h"
 #include "Battle/AirBattleState.h"
@@ -137,10 +138,11 @@ namespace
 	{
 		static const FKey Numbers[] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine };
 		if (Low.Len() == 1 && Low[0] >= TEXT('1') && Low[0] <= TEXT('9')) { return Numbers[Low[0] - TEXT('1')]; }
+		if (Low == TEXT("0")) { return EKeys::Zero; } // (the row "flyAllFighters")
 		if (Low == TEXT("tab")) { return EKeys::Tab; }
 		if (Low == TEXT("slower")) { return EKeys::Hyphen; }
 		if (Low == TEXT("faster")) { return EKeys::Equals; }
-		if (Low.Len() == 1 && FString(TEXT("hrlgtfjmbu")).Contains(Low)) { return FKey(FName(*Low.ToUpper())); }
+		if (Low.Len() == 1 && FString(TEXT("hrlgtfjmbun")).Contains(Low)) { return FKey(FName(*Low.ToUpper())); }
 		return EKeys::Invalid;
 	}
 
@@ -515,6 +517,18 @@ FStepPlayer::FSeen FStepPlayer::Look(ACampaignPlayerController& Player, int32 Re
 
 bool FStepPlayer::Press(ACampaignPlayerController& Player, const FString& Words)
 {
+	if (WarTable::IsOpen(&Player))
+	{
+		// (war table hook: its places to press are painted, not buttons of their own)
+		FString Why;
+		if (!WarTable::PressWords(&Player, Words, Why))
+		{
+			bMissing = true;
+			Note = Why;
+			return false;
+		}
+		return true;
+	}
 	// "WORDS" presses the first button that carries them; "WORDS#2" the second of several alike.
 	FString Wanted = Words, Count;
 	int32 Which = 1;
@@ -1178,6 +1192,29 @@ void FStepPlayer::Act(ACampaignPlayerController& Player, const FStep& Step)
 		else if (Page == TEXT("region")) { Note = TEXT("the province's card is the table's own panel here: it opens with a click on the province"); }
 		else { Player.OpenPage(Page); }
 	}
+	else if (Verb == TEXT("research"))
+	{
+		// (release 2, labgoals.ts: the brass button of one card of the research chart, by the technology's name. The chart is
+		// drawn, not built of buttons, so press cannot find it. "look Tank arm" only chooses the card, for its picture.)
+		const bool bOnly = Step.Target.StartsWith(TEXT("look "));
+		const FString Name = bOnly ? Step.Target.Mid(5).TrimStartAndEnd() : Step.Target;
+		const FTechNode* Card = Player.GetResearch().Nodes.FindByPredicate([&Name](const FTechNode& Node) { return Node.Name.Equals(Name, ESearchCase::IgnoreCase); });
+		if (!Card)
+		{
+			bMissing = true;
+			Note = TEXT("the research chart is not open, or has no card of that name");
+		}
+		else
+		{
+			const FString Id = Card->Id;
+			const bool bStop = Card->State == TEXT("work") && Card->bStop, bCan = Card->bCan;
+			Note = bStop ? FString(TEXT("STOP")) : !Card->Go.IsEmpty() ? Card->Go : FString::Printf(TEXT("RESEARCH, %d MONTHS"), Card->Months);
+			Player.StagedChartChoice = Id;
+			if (!bOnly && bStop) { Player.StopTech(Id); }
+			else if (!bOnly && bCan) { Player.StartTech(Id); }
+			else if (!bOnly) { bMissing = true; Note = TEXT("its button cannot be pressed: ") + Card->Why; }
+		}
+	}
 	else if (Verb == TEXT("agent-card"))
 	{
 		// (release 2, spycraft.ts: a chip on the card of the agent in hand, by its words: ROAD, NIGHT DROP, a cover such as
@@ -1219,6 +1256,41 @@ void FStepPlayer::Act(ACampaignPlayerController& Player, const FStep& Step)
 		else if (Scrolled == 0)
 		{
 			Note = TEXT("found with no list that scrolls round it: nothing to do");
+		}
+	}
+	else if (Verb == TEXT("click-army"))
+	{
+		// (Release 2, row armyanswers) "select-unit" puts an army in hand without the press on its flag, which is what is heard.
+		if (!Find(Step.Target) || (Corps == INDEX_NONE && Region == INDEX_NONE))
+		{
+			bMissing = true;
+			Note = TEXT("no corps or place of that name");
+		}
+		else
+		{
+			TargetRegion = Corps != INDEX_NONE ? CorpsRegion : Region;
+			if (!Player.ClickOnArmyFigure(TargetRegion))
+			{
+				bMissing = true;
+				Note = Player.IsTableBusy() ? TEXT("a card lies over the table: the click does not reach that army's flag") : TEXT("no army of the player's there that takes orders");
+			}
+		}
+	}
+	else if (Verb == TEXT("click-airfield"))
+	{
+		if (!Find(Step.Target) || Region == INDEX_NONE)
+		{
+			bMissing = true;
+			Note = TEXT("no such place");
+		}
+		else
+		{
+			TargetRegion = Region;
+			if (!Player.ClickOnAirfield(Region))
+			{
+				bMissing = true;
+				Note = Player.IsTableBusy() ? TEXT("a card lies over the table: the click does not reach that airfield") : TEXT("no airfield there, or an army is in hand");
+			}
 		}
 	}
 	else if (Verb == TEXT("press-option"))
@@ -1630,14 +1702,14 @@ void FStepPlayer::ActLand(ACampaignPlayerController& Player, const FStep& Step)
 	if (Step.Verb == TEXT("land-wait"))
 	{
 		const bool bReal = Low.EndsWith(TEXT("s")) && Low.LeftChop(1).IsNumeric();
-		if (Low == TEXT("card") || Low == TEXT("contact") || Low == TEXT("begun") || Low == TEXT("broken") || (Low.IsNumeric() && FCString::Atod(*Low) >= 0.0) || bReal)
+		if (Low == TEXT("card") || Low == TEXT("contact") || Low == TEXT("begun") || Low == TEXT("broken") || Low == TEXT("opening") || (Low.IsNumeric() && FCString::Atod(*Low) >= 0.0) || bReal)
 		{
 			LandWait = Low;
 		}
 		else
 		{
 			bMissing = true;
-			Note = TEXT("land-wait takes battle seconds (150), real seconds (20s), begun, contact, broken or card");
+			Note = TEXT("land-wait takes battle seconds (150), real seconds (20s), begun, contact, opening, broken or card");
 		}
 		return;
 	}
@@ -1963,6 +2035,12 @@ bool FStepPlayer::LandWaiting() const
 		// and takes a press, which it does not in its first half second)
 		const bool bShown = S->Rec.After != 0 && S->Battle >= S->Rec.AfterAt - 1e-6;
 		return !S->bCard && !(S->AfterUp > 0.5 || (bShown && S->Rec.After == 2));
+	}
+	if (LandWait == TEXT("opening"))
+	{
+		// (release 2, `opening`: his chief of staff's sign is up; it comes when he has thought one through, so at no set time.
+		// Once an army has broken there is none to come)
+		return !S->bCard && S->Rec.After == 0 && !(Battle->OpeningsShown() && S->Opening.Up(S->Battle));
 	}
 	if (LandWait.EndsWith(TEXT("s")))
 	{

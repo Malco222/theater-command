@@ -5,6 +5,10 @@
 #include "Battle/AirCityBlaze.h"
 #include "Battle/AirCityFire.h"
 #include "Battle/AirCityHouses.h"
+#include "Battle/AirClashFilm.h"
+#include "Battle/AirCrashFilm.h"
+#include "Battle/AirLastShot.h"
+#include "Battle/AirRoam.h"
 #include "Battle/AirDesk.h"
 #include "Battle/AirDiesShot.h"
 #include "Battle/AirFeed.h"
@@ -12,15 +16,23 @@
 #include "Battle/AirGrit.h"
 #include "Battle/AirHold.h"
 #include "Battle/AirLookBack.h"
+#include "Battle/AirMoments.h"
+#include "Battle/AirNextTime.h"
+#include "Battle/AirNight.h"
 #include "Battle/AirNoseArt.h"
 #include "Battle/AirRadio.h"
 #include "Battle/AirShipFilm.h"
+#include "Battle/AirShore.h"
 #include "Battle/AirShow.h"
 #include "Battle/AirUnitColours.h"
+#include "Battle/AirRough.h"
+#include "Battle/AirView.h"
 #include "Battle/ArmsSound.h"
 #include "Battle/DeepSound.h"
 #include "Battle/ShipAlarm.h"
+#include "Battle/AirTips.h"
 #include "Battle/AirVapour.h"
+#include "Battle/SeaNightDome.h"
 #include "Battle/ShipGunSound.h"
 #include "Battle/FreeEye.h"
 
@@ -99,6 +111,8 @@ struct FAirBattleState
 		int Id = -1;
 		FVector2D Min = FVector2D::ZeroVector;
 		FVector2D Max = FVector2D::ZeroVector;
+		/** (Release 2, the row flyWingCards) The other squadrons of its formation under the same name: taken with it. */
+		std::vector<int> With;
 	};
 	mutable std::vector<FTagBox> TagBoxes;
 	FVector2D ViewportPixels = FVector2D(1600.0, 1000.0);
@@ -157,6 +171,8 @@ struct FAirBattleState
 	bool bSharpTown = false, bCityHouses = false, bTownGone = false;
 	AirCityFire::Houses CityHouses;
 	TArray<FVector> TownStruck; // (x, y, kilograms)
+	/** A harbour's land, for its sheets to be cut along (AirBattleHarbour.cpp); none in any other battle. */
+	std::shared_ptr<const AirShore::Land> Coast;
 	AirLookBack LookBack;
 	double LookQuiet = 0.0; // (real seconds since his hand was last on the camera, by what it was a frame ago)
 	FVector LookAsked = FVector::ZeroVector;
@@ -179,6 +195,38 @@ struct FAirBattleState
 	double BailQuiet = 0.0;
 	FVector BailAsked = FVector::ZeroVector;
 	std::vector<int> BailHand;
+	/** (Release 2) The Battle rules card's "The first attack, filmed" (FLandLive's rule "flyClashFilm"): the same of the enemy
+	 * fighters' first going in at the bombers (AirBattleClashFilm.cpp). Off, nothing of it runs. */
+	bool bClashFilm = false;
+	AirClashFilm ClashFilm;
+	double ClashQuiet = 0.0;
+	FVector ClashAsked = FVector::ZeroVector;
+	std::vector<int> ClashHand;
+	/** (Release 2) The Battle rules card's "A collision, filmed" (FLandLive's rule "flyCrashFilm"): the same of a plane going
+	 * down that strikes another (AirBattleCrashFilm.cpp). Off, nothing of it runs. */
+	bool bCrashFilm = false;
+	AirCrashFilm CrashFilm;
+	double CrashQuiet = 0.0;
+	FVector CrashAsked = FVector::ZeroVector;
+	std::vector<int> CrashHand;
+	/** (Release 2) The Battle rules card's "The camera goes about the battle" (FLandLive's rule "flyRoam"), read once as the
+	 * battle opens: the shots it goes to while his hands are off, how long they have been off everything, whether one has
+	 * moved since the last frame (HandMoved), and whether he has been told of it in this battle (AirBattleRoam.cpp). Off,
+	 * nothing of it runs. */
+	bool bRoam = false;
+	AirRoam Roam;
+	double RoamQuiet = 0.0;
+	FVector RoamAsked = FVector::ZeroVector;
+	std::vector<int> RoamHeld;
+	bool bRoamHand = false, bRoamSaid = false;
+	/** (Release 2) The Battle rules card's "The survivors fly home" (FLandLive's rule "flyLastShot"), read once as the battle opens: the
+	 * last shot, the battle time the aircraft are drawn at once the battle is over (-1 before), and for how many real seconds
+	 * they have been flown on (AirBattleLast.cpp). Off, nothing of it runs, and the picture stands as the battle ends. */
+	bool bLastShot = false;
+	AirLastShot LastShot;
+	double FlownT = -1.0, FlownFor = 0.0;
+	/** And the smoke of those that burn, by the trail's key: laid whole behind them once a hurried stretch is flown (SmokeWhole). */
+	std::map<int, AirLastShot::Smoke> Smokes;
 	/** Whether one point is seen from another past the day's deck: by where the line crosses the deck's middle (the board's
 	 * metres). */
 	bool SeenPast(const AirShow::Vec& From, const AirShow::Vec& To) const
@@ -199,6 +247,22 @@ struct FAirBattleState
 	std::vector<AirShow::PlaneOut> HoldSeen;
 	double HoldQuiet = 0.0;
 	FVector HoldAsked = FVector::ZeroVector;
+	/** (Release 2) The Battle rules card's "The camera looks into the fight" (FLandLive's rule "flyFightView"), read once as
+	 * the battle opens: from which side the strategy camera looks at a fighter it holds (HeldPlane; -1: a formation, or
+	 * nothing), what it lays over his own turn and tilt just now, and whether his hand has turned the camera since the last
+	 * frame (AirBattleView.cpp). Off, nothing of it runs. */
+	bool bFightView = false;
+	AirView View;
+	AirView::Turn ViewTurn;
+	int HeldPlane = -1;
+	/** (The row "flyRoam", item 212) What the camera holds of its own choice is a formation, nothing followed: it may be begun
+	 * on from the side with the most of the fight about it (AirView::Told::bBox). */
+	bool bHeldBox = false;
+	bool bViewHand = false;
+	/** (Release 2) The Battle rules card's "Rough air and close bursts rock the planes" (FLandLive's rule "flyRoughAir"), read
+	 * once as the battle opens: what is laid over each aircraft as she is drawn (AirBattleRough.cpp). Off, nothing of it runs. */
+	bool bRoughAir = false;
+	AirRough Rough;
 	/** The Battle rules card's rows that change only the effects kits' recipe (AAirBattle's ShowRowsRead, read once as the
 	 * battle opens; each laid over both kits in Open before they begin): "Flak by its size" (flyFlakLook,
 	 * battle-fx-air-flak.json), "Gun smoke trails" (flyGunSmoke, battle-fx-air-guns.json), "Falling cases"
@@ -332,6 +396,19 @@ struct FAirBattleState
 	/** ShipGunsOn, the row "flyShipGuns": ships' light guns fire out of the guns on their models (AAirStage::LightGunAt), with
 	 * battle-fx-ship-guns.json laid on both kits. Looks only. */
 	int ShipGunsOn = -1;
+	/** ShipGunsTurnOn, the row "flyShipGunsTurn": those guns turn and lift after the aircraft they fire at
+	 * (AAirStage::SetGunsTurn, Battle/ShipGunMounts), where the finer ships are on (flyFineShips). Looks only. */
+	int ShipGunsTurnOn = -1;
+	/** ShipSideGunsOn, the row "flyShipSideGuns": their heavy rounds at aircraft leave the guns along their sides, or a destroyer's
+	 * main turrets, that are laid on them (AAirStage::SetSideGuns, HeavyRound), where those above turn. Looks only. */
+	int ShipSideGunsOn = -1;
+	/** ShipGunsOutOn, the row "flyShipGunsOut": a ship's gun that a bomb or a shell reaches fires no more (AAirStage::SetGunsOut,
+	 * Battle/ShipGunReach). Looks only: what the ships' fire does to the aircraft stays the battle's own. */
+	int ShipGunsOutOn = -1;
+	/** The row "flyCrewStations" (with flyDeckCrew): the men of the ships below are off duty until the aircraft come near, then run
+	 * to their posts (AAirBattle::CrewsToStations; Battle/ShipCrewStations.h); and the ships on which the gong has rung. */
+	bool bCrewStations = false;
+	TSet<int32> CrewsRung;
 	/** With GroundFireOn, and where the sea battles have their filmed columns of water (the row "splashfilm",
 	 * -TheaterSeaSplashFilm=1): this battle's torpedoes, bombs, shells and aircraft in the sea throw the same columns, by
 	 * the sea battles' own rows (Battle/SeaSplashRows.h; battle-fx-air-splash.json has how far off they are seen).
@@ -353,6 +430,11 @@ struct FAirBattleState
 	std::vector<int> RibbonKeys;
 	std::set<int> RibbonSeen;
 	double RibbonAt = -1.0;
+	/** (Release 2, the row "flyTipVapor", AirBattleTips.cpp; AIR-SCENE.md item 219) The wisps off the wingtips, laid after those
+	 * ribbons in the same mesh, and where the wings of each shape drawn end (port, starboard; metres in its own frame). */
+	bool bTipVapor = false;
+	AirTips::Wisps Wisps;
+	std::map<std::string, std::pair<AirShow::Vec, AirShow::Vec>> WingTips;
 
 	/** The aircraft's looks of 11 December 2026 (Brian's raid of 10 December; Battle/AirLooks.h), each behind its row on
 	 * the Battle rules card: -1 not yet read, 0 off (as before, to the byte), 1 on. Looks only: nothing the rules count
@@ -444,6 +526,21 @@ struct FAirBattleState
 	 * each squadron flies (AirBattleHud.cpp FirstWordStep). Read once as a battle begins, with the one above. */
 	bool bFirstOrders = false;
 	AirFirstOrders::FirstWord First;
+	/** "Go to what matters" (flyNextMoment, 25 December 2026): what there is to go to, and what he has seen of it. */
+	bool bNextMoment = false;
+	AirMoments::Book Moments;
+	/** He passes a quiet stretch over (N; AAirBattle::PassGoesOn), and the battle second he began at. */
+	bool bPassing = false;
+	double PassFrom = 0.0;
+	/** "Say what an order does" (flyOrderWords, 25 December 2026): the order last given to squadrons in hand, by its action
+	 * word, and when (real seconds); its sentence stands over the orders for a moment (SAirBattleScreen::PaintFoot). */
+	bool bOrderWords = false;
+	FString Ordered;
+	double OrderedAt = -1.0e9;
+	/** (The same row) What he ordered and how the height went, and the one line the result's card draws from it after a
+	 * day that went badly (AAirBattle::TipFor); empty, none. */
+	AirNextTime::Ledger Ledger;
+	std::string NextTime;
 	/** "A squadron you follow stays followed" (flyFollowKeep, item 13): the chase view keeps to the squadron chosen
 	 * (AirDesk::KeepRide, AimEye), a click takes a squadron only on its tag, and the strategy camera keeps to the
 	 * squadron last clicked, his or the enemy's (Watch: -1 none, the fight), until he clicks another or presses Esc,
@@ -518,4 +615,14 @@ struct FAirBattleState
 	/** (Row "armsound", Battle/ArmsSound.h.) The aircraft's guns' takes in turn, and the crash of two aircraft. */
 	ArmsSound::Air Arms;
 	std::set<int> AlarmSinking; // (the ships shown going down)
+	/** (Release 2, a raid by night he flies himself, the row flyNight: Battle/AirBattleNight.cpp.) Whether this battle is
+	 * drawn by night; false, and nothing below is used, in any other. The night's own light and lens, its searchlights,
+	 * flares and fire bombs, and the real stars with the moon, laid at the eye's first frame and at each cut. */
+	bool bNightLit = false;
+	AirNight::Rig NightRig;
+	double NightInX = 0.0, NightInY = 1.0; // (the raid's way in: the moon stands by it)
+	AirNight::Scene Night;
+	FSeaNightDome NightDome;
+	float NightLens = -1.0f; // (the lens it was laid for; under 0: not laid yet)
+	int32 NightStarts = 0;
 };

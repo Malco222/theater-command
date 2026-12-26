@@ -75,7 +75,7 @@ describe('the far dressed men\'s plainer body', () => {
 
   it('is a size past the last, of the farthest level and its ink, with and without a shadow as the farthest is', () => {
     expect(makeSet).toContain('UMaterialInstanceDynamic* FarPartInk = InkFor(*Cloth, Farthest);');
-    expect(makeSet).toMatch(/LandClothPlain::Make\(\*Cloth, Cloth->Body\[Farthest\], Plainer, &Made\)\s*\? ClothMesh\(Owner\.Get\(\), Men, Set, Plainer, true, bThrown, FarPartInk, U\) : nullptr;/);
+    expect(makeSet).toMatch(/LandClothPlain::Make\(\*Cloth, Cloth->Body\[Farthest\], Plainer, &Made\)\s*\? ClothMesh\(Owner\.Get\(\), Men, Set, Plainer, true, bThrown, FarPartInk, U, nullptr\) : nullptr;/);
     expect(inOrder(makeSet, ['Keep->Add(PlainMesh);', 'PartOf.Add(PartId(Set, Body, 0, Sizes, true), AddPart(PlainMesh, FarPartInk, true, true));',
       'PartOf.Add(PartId(Set, Body, 0, Sizes, false), AddPart(PlainMesh, FarPartInk, false, true));', '++PlainSets;'])).toBe(true);
     // (the farthest level's own two parts, untouched)

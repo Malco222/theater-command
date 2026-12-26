@@ -45,8 +45,8 @@ describe('the third round\'s picture steps say what the rules give', () => {
     load('feel3-sov-may1940');
     expect(TC().view().date).toBe('May 1940');
     expect(TC().view().round.bright).toBe(0); // (no army waits: the step ends the month with one press)
-    expect(todo()).toEqual(['A DIRECTIVE IS DUE NEXT MONTH', 'NEXT AIM: NEW RESEARCH', '2 DESIGN TEAMS ARE IDLE', 'NOTHING IS ON ORDER', '2 STANDING JOBS']);
-    says('A DIRECTIVE IS DUE NEXT MONTH, NEXT AIM: NEW RESEARCH, 2 DESIGN TEAMS ARE IDLE, NOTHING IS ON ORDER, 2 STANDING JOBS');
+    expect(todo()).toEqual(['A DIRECTIVE IS DUE NEXT MONTH', 'NEXT AIM: NEW RESEARCH', '2 RESEARCH TEAMS ARE IDLE', 'NOTHING IS ON ORDER', '2 STANDING JOBS']);
+    says('A DIRECTIVE IS DUE NEXT MONTH, NEXT AIM: NEW RESEARCH, 2 RESEARCH TEAMS ARE IDLE, NOTHING IS ON ORDER, 2 STANDING JOBS');
     const out = TC().endMonth();
     expect(out.view.date).toBe('June 1940');
     const g = loadGame(TC().save().text)!;
@@ -84,8 +84,8 @@ describe('the third round\'s picture steps say what the rules give', () => {
     says(`"${no.note}"`);
     expect(TC().page('annex').ok).toBe(false);
     // (the directive's last month is a red row, and with a red row what only offers something comes last: find J61)
-    expect(todo()).toEqual(['A DIRECTIVE IS DUE THIS MONTH', 'NOTHING IS ON ORDER', 'NEXT AIM: NEW RESEARCH', '2 DESIGN TEAMS ARE IDLE', '2 STANDING JOBS']);
-    says('A DIRECTIVE IS DUE THIS MONTH, NOTHING IS ON ORDER, NEXT AIM: NEW RESEARCH, 2 DESIGN TEAMS ARE IDLE, 2 STANDING JOBS');
+    expect(todo()).toEqual(['A DIRECTIVE IS DUE THIS MONTH', 'NOTHING IS ON ORDER', 'NEXT AIM: NEW RESEARCH', '2 RESEARCH TEAMS ARE IDLE', '2 STANDING JOBS']);
+    says('A DIRECTIVE IS DUE THIS MONTH, NOTHING IS ON ORDER, NEXT AIM: NEW RESEARCH, 2 RESEARCH TEAMS ARE IDLE, 2 STANDING JOBS');
     const after = loadGame(TC().save().text)!;
     expect(['Estonia', 'Latvia', 'Lithuania', 'Bessarabia'].map((nm) => after.byName[nm].ctrl)).toEqual(['SOV', 'SOV', 'SOV', 'ROM']);
     // (the switch's row on OPTIONS: its name and the beginning of its words, from the 3D game's own source)
@@ -115,12 +115,15 @@ describe('the third round\'s picture steps say what the rules give', () => {
     says('"Tula is lost"'); says(`"${lead.line}"`);
     // (the button that unfolds every row, pressed in step 019: the 3D game presses it by these words)
     // (19 with the fourth round: Stalino's two raids and the two sinkings in the Black Sea are one row each. 21 with the
-    // fifth: "Take back Odessa" is set aside for the great front, and "Free the Soviet Union" is set, a line each.)
-    expect(out.month.count).toBe('ALL 21 REPORTS');
+    // fifth: "Take back Odessa" is set aside for the great front, and "Free the Soviet Union" is set, a line each. 18
+    // with the seventh: the raids on the fieldworks at Novgorod, Moscow, Tula and Kursk, told as raids on their rail yards
+    // until then, are one row.)
+    expect(out.month.count).toBe('ALL 18 REPORTS');
     const rows = out.month.rows as { place: string; tag: string; text: string; figures: { value: string; label: string }[] }[];
     const at = (place: string): typeof rows => rows.filter((r) => r.place === place);
     expect(at('Tula')).toEqual([]);
-    expect(at('Tula rail yard')).toHaveLength(1);
+    expect(at('Tula rail yard')).toEqual([]);
+    expect(at('Four provinces').map((r) => [r.tag, r.text])).toEqual([['HIT', 'Their bombers broke up the fieldworks at Novgorod, Moscow, Tula and Kursk.']]);
     expect(at('Novgorod').map((r) => [r.tag, r.text, r.figures[0].value])).toEqual([['LOST', 'The line broke: 126,890 men taken prisoner.', '178,080']]);
     says('"Novgorod", LOST, "The line broke: 126,890 men taken prisoner."'); says('178,080 men lost');
     expect(at('Karelia').map((r) => [r.tag, r.text])).toEqual([['WON', 'Starved out after a siege of 2 months, Viipuri surrenders to Soviet forces.']]);
@@ -172,7 +175,7 @@ describe('the third round\'s picture steps say what the rules give', () => {
     expect(second.months).toBe(2);
     expect(second.line).toBe('Two quiet months passed: it is now December 1939. Stopped because: Your ships fought in the North Sea: the German battleship Gneisenau went down.');
     says(`"${second.line}"`);
-    expect(second.list).toEqual(['The treasury went from 3,407 to 6,598.', 'London was raided in October 1939: no aircraft lost, 2 shot down. Your own aircraft went out three times: 10 aircraft lost, 4 shot down. Your ships fought once in the North Sea: one ship lost, six sunk.']);
+    expect(second.list).toEqual(['The treasury went from 3,407 to 6,598.', 'London was raided in October 1939: no aircraft lost, 2 shot down. Your own aircraft went out three times: 10 aircraft lost, 4 shot down. Your ships fought once in the North Sea: one ship lost, six sunk.', 'November 1939: 3 corps wait for ships (MOVE THE ARMY ships them out).']);
     for (const l of second.list) says(`"${l}"`);
   }, 120000);
 });

@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Battle/BattleOpening.h"
+#include "Battle/LandLivePace.h"
 #include "Effects/BattleEffects.h"
 #include "Effects/WeatherFall.h"
 #include "GameFramework/Actor.h"
@@ -196,6 +197,12 @@ public:
 	/** The key N goes to what is happening (release 2, the rule row `nextmoment`; LandBattleMoments.cpp): his own live battle
 	 * is being fought and the row is on. */
 	bool MomentsShown() const;
+	/** An opening may be pointed out to him (release 2, the rule row `opening`; LandBattleOpening.cpp): his own live battle is
+	 * being fought from his own view, with nothing asked of him. */
+	bool OpeningsShown() const;
+	/** His view can keep up with the fighting by itself (release 2, the rule row `keepup`; LandBattleWatch.cpp): J with no unit
+	 * in hand begins it and ends it. */
+	bool KeepUpOffered() const;
 
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
@@ -1145,6 +1152,9 @@ private:
 	double LiveWaited = 0.0;
 	/** Real seconds the clock has waited on the rules this time; whether they have stopped (and it was said). */
 	double LiveHeld = 0.0;
+	/** (tc.Speed.EasePace) The clock slowed while what is decided runs short; and what it was asked for and gave, for the log. */
+	LandLivePace::Ease LiveEase;
+	LandLivePace::Tally LiveTally;
 	bool bLiveBroken = false;
 	/** (release 1.5) RealT when the rules stopped mid-fight: a few seconds on, the field closes with no result (LiveWayOut). */
 	double LiveBrokenAt = -1.0;
@@ -1245,8 +1255,22 @@ private:
 	 * passed over. NextMoment, the key N: to what is happening, or the skip begun, or ended. GoToMoment: his view to a
 	 * moment's place, its unit in his hand if it is his. */
 	double MomentClock(double From, double To, double Real);
+	/** The quick way past a quiet stretch (release 2, the rule row `quickpass`): a scout sent when the skip wants one, his
+	 * report read as it comes, and called home. */
+	void ScoutTheQuiet();
 	void NextMoment();
 	void GoToMoment(int32 Which);
+	/** An opening his chief of staff points out (release 2, the rule row `opening`; LandBattleOpening.cpp). Each frame: the
+	 * staff told to think or not, and its newest word read. AnswerOpening, the key Y or a press on the sign: the order given,
+	 * or with bShow his view taken to the unit first. */
+	void TickOpening();
+	void AnswerOpening(bool bShow);
+	/** While he only watches (release 2, the rule rows `stepback` and `keepup`; LandBattleWatch.cpp). TickWatch, each frame
+	 * before his view: how long he has touched nothing, and how far his screen steps aside for it. KeepUp, from his view: the
+	 * place it keeps up with, handed to it as a point to follow. SwitchKeepUp: it begins, or lets go. */
+	void TickWatch(double Real);
+	void KeepUp(double Real);
+	bool SwitchKeepUp();
 	/** Each frame, after the film's pose: the general's own view takes the picture while his map is up (the film's
 	 * again on C), cutting where the two switch. */
 	void GeneralView(double Real);
@@ -1266,6 +1290,8 @@ private:
 	/** Hedge cutters: the point on a hedge (a hedgerow, a lane's bank, a garden's) within Reach of (X, Y) where a gap would
 	 * be cut; false none so near. */
 	bool HedgeNear(double X, double Y, double Reach, double& OutX, double& OutY) const;
+	/** Cover an enemy could lie in, near enough to a point for FIRE ON's search of it: a wood, houses or a hedge. */
+	bool CoverNear(double X, double Y) const;
 	/** Smoke on call: those in hand with smoke lay it from (X0, Y0) to (X1, Y1). */
 	void GiveSmoke(double X0, double Y0, double X1, double Y1);
 

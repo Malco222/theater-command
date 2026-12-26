@@ -1,0 +1,53 @@
+# The OIL page and a lane that a closed sea stops (no switch of its own: words on the page and one order beside them;
+# the order belongs to the rule "Grounded aircraft burn less", row grounded, which the one saved game below carries ON
+# in itself: a rule a saved game has on stays on when it is loaded). ONE launch, 9 steps, about a minute and a half.
+# Launch words: -TheaterWorld -TheaterFar -TheaterScreenSize=medium -TheaterR2RowsAsShipped, window 1441 by 878,
+# -TheaterShots=<folder>, -TheaterSteps=<this file>, both absolute.
+# The saved game it loads lies gzipped in saves/ beside this file: unzip it INTO THE FOLDER OF THE STEP FILE first:
+#   gunzip -kc saves/jap-1943-08-oil-lane-shut.json.gz > "<folder of the step file>/jap-1943-08-oil-lane-shut.json"
+# It is the playtester's own game of Japan (history stop 3, played by hand from September 1939), saved in August 1943
+# after eight fleets were sent into harbour and eleven air groups stood down as the OIL page advised: two American
+# fleets hold the Luzon Strait, and the southern oil lane carries nothing. Every sentence quoted below is what the
+# rules gave there on the version this file came with (tests/oil-lane-steps-r2 pins them). How any of it LOOKS, and
+# whether a line is cut off, is only known from the Mac.
+# Right: no ERROR in the log, no blank page, no sentence cut off, and the button named below on its own entry.
+
+# ---- Japan, August 1943: the oil lane is shut ----
+# 001: the saved game opens: Japan, August 1943. In the chief's list, in red: THE OIL HAS RUN OUT
+load	jap-1943-08-oil-lane-shut.json	does
+# 002: that row pressed. The page OIL, headed "Run out: only 53% of the need was met as this month opened". Under the
+# headline, its second line: "Full, they would hold 760.7 at this month's rate of use." Under WHAT
+# YOU CAN DO the first entry is titled "Up to 11.4 a month" and reads: "Stopped: the southern oil lane, 11.4 a month.
+# The Luzon Strait is closed to the ships of Japan. The Pacific Carrier Fleet and the Asiatic Fleet of the United
+# States hold it. 1st Air Division, 2nd Air Brigade and 4th Air Brigade stand down within reach of it: back on patrol
+# they should open it. Flying again they burn about 1.4 more oil a month, and your oil is short. The Mobile Fleet at
+# Guam could also fight them there: its own page gives it 4.9 to 1 against the Pacific Carrier Fleet." Beside it the
+# buttons BACK ON PATROL OVER THAT SEA and THE MOBILE FLEET. Further down, an entry "Where it goes"
+# reads: "Aircraft burn 8.2 a month. Three air groups on patrol have had nothing to fly at since last month, but their
+# patrol covers the Luzon Strait and the Yellow Sea, which your shipping lanes cross and the enemy contests: they are
+# left up. A group you order to REST AND REFIT, on its own page, flies nothing, and from the month after burns a quarter
+# of its oil." Under
+# COMES IN EACH MONTH · 2.9 the line "The southern oil lane · 0" reads "The Luzon Strait is closed to the ships of
+# Japan." (perhaps under the fold: the page must scroll there)
+press	THE OIL HAS RUN OUT
+# 003: the order given. The note says: "Three air groups are back on patrol over the Luzon Strait: 1st Air Division,
+# 2nd Air Brigade and 4th Air Brigade. It is open to your ships again as things stand. Eight air groups still stand
+# down." The page is read again: the stopped lane's entry is gone, an entry titled "Up to 2.4 a month" reads "Raiders
+# sink 21% of what the southern oil lane carries, 2.4 a month. Warships save part of it: ESCORT THIS LANE, on a
+# fleet's page.", and under COMES IN EACH MONTH · 11.9 the line "The southern oil lane · 9" reads "79% getting
+# through"
+press	BACK ON PATROL OVER THAT SEA	does
+# 004: Esc puts the page away
+close
+# 005: 22 armies at the front still have moves left: the first press shows the nudge
+end-month
+# 006: the second ends the month. September 1943, and the month's card, which leads "Hankow is lost"
+end-month		does
+# 007: Esc. In the chief's list, still in red: THE OIL HAS RUN OUT
+close
+# 008: that row pressed. The page OIL, headed now "Run out: only 62% of the need was met as this month opened". No
+# entry speaks of a stopped lane but the American trade's, under "Lost for good". Under COMES IN EACH MONTH · 12.1 the
+# line "The southern oil lane · 9.2" reads "81% getting through"
+press	THE OIL HAS RUN OUT
+# 009: Esc puts the page away
+close

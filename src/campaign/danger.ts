@@ -40,7 +40,10 @@ import { SIEGE, besieged, besiegerOf, investedOn, ringClosed, siegeRules, siegeV
 import { townName } from './towns';
 import { noScript } from './noscript';
 import { PARLEY, claimShut } from './parley';
+import { vowKey } from './promised';
+import { postedByHim } from './round';
 import { yieldBand } from './yield';
+import { oddsWords, threatOdds } from './government';
 import { attackOutlook, current, openingForce, reach, verdictOf, type Outlook, type Reach } from './turn';
 import type { Corps, Game, Region } from './types';
 
@@ -52,6 +55,16 @@ export const CAPITAL_BESIEGED = 'It is your capital: the country will not long o
 export const REACH_AT = 2 / 3;
 /** What a month's fighting may add to the count besides what is named: a warning is given this far short of the line. */
 const NEAR = 0.05;
+/**
+ * (The newcomer's playtest of 26 December 2026, find B1: "Hungary can fall next month" stood red on twelve cards of
+ * twelve, first for two Slovak divisions beside five to six of his own in Budapest, and nobody ever came. The reading
+ * counted any enemy army beside the capital and weighed none.) An army beside a free capital can take it next month
+ * only where its attack card would read these odds or better, with its corps in reach brought up: in five whole wars
+ * without a player, 114 months with an enemy army beside a free capital, none fell within the month below 3.7 to 1, and
+ * a staff attacks on less than even odds nowhere (rivals.json, the floor of a front that has long stood still). A
+ * capital under siege keeps its warning whatever the odds. What the warning is then worth: more troops put it out.
+ */
+export const WEAK_ODDS = 1;
 
 const pct = (x: number): string => `${Math.round(clamp(x, 0, 1) * 100)}%`;
 
@@ -141,6 +154,8 @@ export interface Reading {
   /** The enemy army in the capital's province or beside it, and the province it stands in. */
   by: string | null;
   from: number | null;
+  /** With an enemy army beside a free capital: the best odds any of them could attack it at next month (threatOdds), and whose; else null. */
+  threat: { odds: number; by: string } | null;
   /** The same of an army that stands on the country's own home ground: the enemy within reach. */
   reachBy: string | null;
   reachFrom: number | null;
@@ -223,9 +238,12 @@ export function reading(g: Game, viewer: string | null = g.human, seen?: Uint8Ar
   // siege today may go too, and a little besides (NEAR). A country that fights on without its capital, or with most
   // of its home ground gone, can lose its whole front line in a month.
   let how: Reading['how'] = null, sure = false;
+  // (An army beside a free capital is weighed: one too weak to attack it does not take it next month. WEAK_ODDS.)
+  const threat = state === 'reach' ? threatOdds(g, viewer, seat.id) : null;
+  const weak = !!threat && threat.odds < WEAK_ODDS;
   const next = shut ? standing(g, viewer, 1) : now;
   if (shut && (now.score >= limit || next.score >= limit)) { how = 'clock'; sure = true; }
-  if (!how && (gates || road || sea?.open)) {
+  if (!how && ((gates && !weak) || road || sea?.open)) {
     const inside = g.corps.reduce((s, c) => (c.nat === viewer && !c.dead && c.reg === seat.id ? s + c.divs * c.str : s), 0);
     const army = n.armyPeak > 0 ? clamp((armySize(g, viewer) - inside) / n.armyPeak, 0, 1) : 1;
     const own = seat.owner === viewer && (away || !seat.overseas) ? worth(seat) : 0;
@@ -244,7 +262,7 @@ export function reading(g: Game, viewer: string | null = g.human, seen?: Uint8Ar
   }
   return {
     nat: viewer, region: seat.id, score: now.score, limit, near: limit > 0 ? now.score / limit : 0, parts: now,
-    seat: state, by: gates?.by ?? null, from: gates?.from ?? null, reachBy: invader?.by ?? null, reachFrom: invader?.from ?? null, lost, of, capital, home, army: armyWords(now.army),
+    seat: state, by: gates?.by ?? null, from: gates?.from ?? null, threat: threat && { odds: threat.odds, by: threat.by }, reachBy: invader?.by ?? null, reachFrom: invader?.from ?? null, lost, of, capital, home, army: armyWords(now.army),
     canFall: how !== null, how, sure, lastMonth: shut && now.score >= limit,
     within: !!invader || !!road || !!sea, twoThirds: limit > 0 && now.score >= REACH_AT * limit, open: road, sea,
   };
@@ -343,7 +361,9 @@ export function fallWarning(g: Game, viewer: string | null = g.human, told = fal
       : r.how === 'now' ? `That is more than the country will bear: as things stand ${mid} gives in when this month closes, and your campaign ends.`
       : `With a little more lost, ${mid} gives in and your campaign ends.`;
     if (r.sea?.open) return make('fall', `${name} can fall next month`, `${landingWords(g, r.sea, city)}, and ${seatHeld(r.sea)}. ${seatEnds(r.sea, city)}.`, `${r.home[0].toUpperCase()}${r.home.slice(1)} and ${r.army}.`, stop);
-    const note = r.how === 'reached' ? `Keep the enemy from ${city}, and win back home ground.` : r.how === 'now' ? 'Win back home ground this month.' : stop;
+    // (Weighed, the warning says how near the danger is and what puts it out: the player's own troops in the city.)
+    const weighed = r.how === 'taken' && r.threat ? `Bring more troops to ${city}: the enemy could attack it at ${oddsWords(r.threat.odds)}.` : '';
+    const note = r.how === 'reached' ? `Keep the enemy from ${city}, and win back home ground.` : r.how === 'now' ? 'Win back home ground this month.' : weighed || stop;
     return make('fall', `${name} can fall next month`, `${parts}. ${ends}`, note, note);
   }
 
@@ -478,7 +498,7 @@ function helpers(g: Game, nat: string): Helper[] {
 function helperName(g: Game, nat: string, h: Helper): string {
   const r = g.regions[h.region];
   if (!allied(g, nat, r.ctrl)) return `the army round ${townName(r)}`;
-  return h.corps.length === 1 ? `${h.corps[0].name} at ${r.name}` : `the army at ${r.name}`;
+  return h.corps.length === 1 ? (h.corps[0].name.includes(r.name) ? h.corps[0].name : `${h.corps[0].name} at ${r.name}`) : `the army at ${r.name}`;
 }
 
 /**
@@ -502,7 +522,7 @@ function keptNow(g: Game, nat?: string, seen?: Uint8Array): Kept {
   };
 }
 
-function nearestHelp(g: Game, nat: string, target: number, all: Helper[], rails: Map<number, Set<number>>, walkIn = false, kept: Kept = keptNow(g)): HomeAlarm['help'] {
+function nearestHelp(g: Game, nat: string, target: number, all: Helper[], rails: Map<number, Set<number>>, walkIn = false, kept: Kept = keptNow(g), bares?: (h: Helper) => number): TownHelp | null {
   const t = g.regions[target];
   const mine = (id: number): boolean => allied(g, nat, g.regions[id].ctrl) && !g.regions[id].units.some((u) => !u.dead && atWar(g, u.nat, nat));
   const goals = [...(mine(target) ? [target] : []), ...t.nb.filter(mine)];
@@ -521,12 +541,24 @@ function nearestHelp(g: Game, nat: string, target: number, all: Helper[], rails:
   const near = [...all].sort((a, b) => a.hops - b.hops || a.region - b.region);
   type Best = { h: Helper; months: number; rail: boolean; to: number };
   let best: Best | null = null;
-  const better = (h: Helper, months: number, rail: boolean): boolean =>
-    !best || months < best.months || (months === best.months && ((rail && !best.rail) || (rail === best.rail && h.hops < best.h.hops)));
+  // (`bares`, helpTo's alone: of those that come as soon, this month by rail as this month on foot, first one that lays no place of
+  // its own open, and where each would, the one whose enemy is furthest off. Asked once for each army.)
+  const open = new Map<Helper, number>(), lays = (h: Helper): number => { let y = open.get(h); if (y === undefined) { y = bares?.(h) ?? 0; open.set(h, y); } return y; };
+  const calm = (h: Helper): number => lays(h) || Infinity;
+  const better = (h: Helper, months: number, rail: boolean): boolean => {
+    if (!best) return true;
+    if (bares) {
+      const soon = (rail ? 0 : months) - (best.rail ? 0 : best.months);
+      if (soon) return soon < 0;
+      if (calm(h) !== calm(best.h)) return calm(h) > calm(best.h);
+    }
+    return months < best.months || (months === best.months && ((rail && !best.rail) || (rail === best.rail && h.hops < best.h.hops)));
+  };
   const turnOf = current(g) === nat;
   for (const h of near) {
     // (Help in reach this month is the best there is, and the nearest first: none further off can be better.)
-    if (best?.months === 0) break;
+    // (But for one that lays its own place open: then on a little, for one that does not.)
+    if (best?.months === 0 && (!lays(best.h) || h.hops > best.h.hops + BESIDE_HELP)) break;
     // This month: a fighting corps beside it with a move in hand (or, onto empty ground, the moves to walk in).
     if (turnOf && h.fighters.some((c) => { const e = kept.reach(c)().get(target); return !!e && (e.attack || (walkIn && c.reg !== target)); })) { if (better(h, 0, false)) best = { h, months: 0, rail: false, to: target }; continue; }
     // By rail, this month, to his ground beside it.
@@ -536,7 +568,7 @@ function nearestHelp(g: Game, nat: string, target: number, all: Helper[], rails:
     if (by !== undefined && better(h, 1, true)) best = { h, months: 1, rail: true, to: by };
   }
   // By road: the three nearest armies, each to the nearest of his provinces beside it.
-  for (const h of near.slice(0, 3)) {
+  for (const h of bares ? near.filter((x, i) => i < 3 || (i < 12 && !lays(x))).slice(0, 5) : near.slice(0, 3)) {
     if (h.hops >= 99 || best?.months === 0) break;
     let months = Infinity, to = -1, steps = Infinity;
     for (const goal of goals) {
@@ -555,15 +587,60 @@ function nearestHelp(g: Game, nat: string, target: number, all: Helper[], rails:
   }
   if (!best) return null;
   const b: Best = best;
-  return { region: b.h.region, months: b.months, rail: b.rail, corps: b.h.corps.map((c) => c.id), name: helperName(g, nat, b.h), to: b.to };
+  const past = !!bares && near.some((h) => h.hops < b.h.hops && !!open.get(h) && calm(h) < calm(b.h));
+  return { region: b.h.region, months: b.months, rail: b.rail, corps: b.h.corps.map((c) => c.id), name: helperName(g, nat, b.h), to: b.to, ...(past ? { past } : {}) };
+}
+
+/** The help for a town. `past`: a nearer army was passed over, since its own place would lie open to the enemy without it. */
+export type TownHelp = NonNullable<HomeAlarm['help']> & { past?: boolean };
+
+/** So many marches beyond the nearest help, one that lays its own place open, another is looked for. */
+const BESIDE_HELP = 6;
+
+/** An enemy so many marches off, with none of his side's troops on the road between, finds a place open once its army is gone (as seat.ts emptyRoadTo reads it). */
+const OPEN_ROAD = 3;
+
+/**
+ * (The campaign playtest of 25 December 2026, find 41: "Nearest help: 1st South African Division at Alexandria, in reach this
+ * month". Sent to Cairo it saved Cairo in four games of four, and Alexandria behind it was besieged in four and lost in two; the
+ * garrison of Palestine, with no enemy near it, could have come the same month.) True where an enemy he can see could walk into
+ * a place once these corps are gone from it to `to`: within three marches of it, with none of his side's field troops on the road.
+ */
+export const laysOpen = (g: Game, nat: string, region: number, gone: ReadonlySet<Corps>, to: number, seen: Uint8Array): boolean => openRoadTo(g, nat, region, gone, to, seen) > 0;
+
+/**
+ * How many marches off that enemy stands, 1 for next door; 0 where none could walk in. (The playtest of the same day, find 44:
+ * in November 1940 every army that could reach Cairo left its own place open, and of them the one at Bahariya went, beside the
+ * enemy; Faiyum fell at once and Port Said from the fourth month in four games of four. Palestine's enemy was three marches off,
+ * and with its corps sent neither fell.)
+ */
+export function openRoadTo(g: Game, nat: string, region: number, gone: ReadonlySet<Corps>, to: number, seen: Uint8Array): number {
+  const held = (j: number): boolean => j === to || g.regions[j].units.some((u) => !u.dead && u.kind !== 'fort' && allied(g, u.nat, nat) && !gone.has(u));
+  if (held(region)) return 0;
+  let edge = [region];
+  const been = new Set(edge);
+  for (let d = 0; d < OPEN_ROAD; d++) {
+    const next: number[] = [];
+    for (const i of edge) for (const j of g.regions[i].nb) {
+      if (been.has(j)) continue;
+      been.add(j);
+      if (seen[j] && g.regions[j].units.some((u) => !u.dead && u.kind !== 'fort' && atWar(g, u.nat, nat))) return d + 1;
+      if (!held(j)) next.push(j);
+    }
+    edge = next;
+  }
+  return 0;
 }
 
 /**
  * (troubleabroad.ts; the campaign playtest of 24 December 2026, find 7.) The nearest army of his that can come to a town of his
- * side's, his goal, as a row names it: the armies at `not` are left out, those in the town already.
+ * side's, his goal, as a row names it: the armies at `not` are left out, those in the town already. Of those that can come as
+ * soon, one that lays no place of its own open goes before the nearest, and where all would, the one whose enemy is furthest off
+ * (openRoadTo).
  */
-export function helpTo(g: Game, nat: string, target: number, not: number[], seen?: Uint8Array): HomeAlarm['help'] {
-  return nearestHelp(g, nat, target, helpers(g, nat).filter((h) => !not.includes(h.region)), new Map(), true, keptNow(g, nat, seen));
+export function helpTo(g: Game, nat: string, target: number, not: number[], seen?: Uint8Array): TownHelp | null {
+  const kept = keptNow(g, nat, seen);
+  return nearestHelp(g, nat, target, helpers(g, nat).filter((h) => !not.includes(h.region)), new Map(), true, kept, (h) => openRoadTo(g, nat, h.region, new Set(h.corps), target, kept.sight(nat)));
 }
 
 /**
@@ -637,12 +714,12 @@ function attackLook(g: Game, nat: string, picked: Corps[], r: Region): Outlook |
   if (!picked.length || nat !== g.human || g.supplyDirty) return null;
   let memo = lookKept.get(g);
   if (!memo || memo.turn !== g.turn) { memo = { turn: g.turn, by: new Map() }; lookKept.set(g, memo); }
-  const mark = (u: Corps): string => `${u.id}:${u.divs}:${Math.round(u.str * 100)}:${u.ap > 0 ? 1 : 0}:${u.general ?? ''}:${u.dug ? 1 : 0}:${g.intel.known?.[u.id] ?? ''}`;
+  const mark = (u: Corps): string => `${u.id}:${u.divs}:${Math.round(u.str * 100)}:${u.ap > 0 ? 1 : 0}:${u.general ?? ''}:${u.dug ? 1 : 0}:${g.intel.known?.[u.id] ?? ''}:${postedByHim(g, u) ? 1 : 0}`;
   const beside: string[] = [];
   for (const j of r.nb) for (const u of g.regions[j].units) if (!u.dead && allied(g, u.nat, nat)) beside.push(mark(u));
   let sky = g.airReports.length;
   for (const f of g.airFleets) if (f.nat === nat) sky = (sky * 31 + f.id * 7 + f.base * 5 + f.target * 3 + f.mission.length + Math.round(f.ftr + f.bmr)) % 1000000007;
-  const key = `${r.id}|${sky}|${picked.map((c) => c.id).join(',')}|${beside.join(',')}|${r.units.filter((u) => !u.dead).map(mark).join(',')}`;
+  const key = `${r.id}|${sky}|${vowKey(g)}|${picked.map((c) => c.id).join(',')}|${beside.join(',')}|${r.units.filter((u) => !u.dead).map(mark).join(',')}`;
   const known = memo.by.get(key);
   if (known !== undefined) return known;
   let look: Outlook | null = null;

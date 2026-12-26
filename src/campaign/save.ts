@@ -47,6 +47,18 @@ const wide = (d: any): boolean => d?.flags?.world === 1;
 export const SAVE_VERSION = 1;
 export const KEEP_REPORTS = 200;
 export const KEEP_SEA = 80;
+/** The months back that a rule reads the air raids (allycalls.ts workOf, goodname.json 'look'; airfog.ts skiesReckoned, stafffog.json 'met'). */
+export const KEEP_AIR_MONTHS = 3;
+/**
+ * How many of the last air raids a save keeps: eighty, and in a busy war every raid of the months the rules look back over.
+ * (The break-it playtest of 26 December 2026: with 45 raids a month the last eighty were not two months of them, so a war
+ * read back from its save forgot the rest, and the player's part beside his allies was another one after a load.)
+ */
+export function keepAir(g: Game): number {
+  let n = 0;
+  while (n < g.airReports.length && g.airReports[g.airReports.length - 1 - n].turn >= g.turn - KEEP_AIR_MONTHS) n++;
+  return Math.max(KEEP_SEA, n);
+}
 /**
  * The four American armies of the first day are called by their names alone (the UI director's ruling of 17 November
  * 2026, "one name to a thing": the bracket listed divisions that disagreed with the chips under it). A campaign saved
@@ -79,7 +91,7 @@ export function saveGame(g: Game): string {
     // Coasts shelled from the sea, in the grand campaign: left out while there are none, so a historical save is written as it always was.
     shoreReports: g.shoreReports.length ? g.shoreReports.slice(-KEEP_SEA) : undefined,
     trade: g.trade.length ? g.trade : undefined,
-    airFleets: g.airFleets, nextAir: g.nextAir, airReports: g.airReports.slice(-KEEP_SEA), airPool: g.airPool, sky: g.sky, raids: g.raids,
+    airFleets: g.airFleets, nextAir: g.nextAir, airReports: g.airReports.slice(-keepAir(g)), airPool: g.airPool, sky: g.sky, raids: g.raids,
     stories: g.stories,
     // The secret service exists only in the grand campaign: a historical save is written exactly as it always was.
     intel: g.flags.open === 1 ? g.intel : undefined,
@@ -112,6 +124,10 @@ export function saveGame(g: Game): string {
     waits: g.flags.open === 1 && g.flags.stormwait === 1 && g.waits?.length ? g.waits : undefined,
     // Bread trains (release 2, bread.ts): kept only with that switch on.
     bread: g.flags.open === 1 && g.flags.bread === 1 && g.bread?.length ? g.bread : undefined,
+    // Promises between allies and the war meeting (release 2, meeting.ts): kept only with that switch on.
+    council: g.flags.open === 1 && g.flags.warmeeting === 1 ? g.council : undefined,
+    // What the world remembers of the player (release 2, goodname.ts): kept only with that switch on.
+    goodname: g.flags.open === 1 && g.flags.goodname === 1 ? g.goodname : undefined,
     // A neutral's bargains (release 2): absent while the switch is off, so such a save is written as it always was.
     bargains: g.bargains,
     // The volunteer legions (release 2): absent while the switch is off, so such a save is written as it always was.
@@ -132,6 +148,10 @@ export function saveGame(g: Game): string {
     mines: g.flags.open === 1 && g.flags.seaMines === 1 && g.mines?.length ? g.mines : undefined,
     // A queue for a town (release 2, townqueue.ts): kept only with that switch on and something queued.
     townQueue: g.flags.open === 1 && g.flags.townQueue === 1 && g.townQueue ? g.townQueue : undefined,
+    // The units his staff brings about for him (release 2, wish.ts): kept only with that switch on and something wished for.
+    wishes: g.flags.open === 1 && g.flags['wish:on'] === 1 && g.wishes ? g.wishes : undefined,
+    // The whole forces they are parts of (release 2, forces.ts): kept only with that switch on and one on its way.
+    forces: g.flags.open === 1 && g.flags['forces:on'] === 1 && g.forces?.length ? g.forces : undefined,
     // Factories on the trains (release 2, railtowns.ts): kept only while one is under way, so a save without them is written as it always was.
     evacs: g.flags.open === 1 && g.evacs?.length ? g.evacs : undefined,
     headlines: g.headlines,
@@ -343,6 +363,8 @@ function readSave(text: string, promote: boolean): Game | null {
   if (Array.isArray(d.wx) && d.wx.length) g.wx = d.wx;
   if (Array.isArray(d.waits) && d.waits.length) g.waits = d.waits;
   if (Array.isArray(d.bread) && d.bread.length) g.bread = d.bread;
+  if (d.council && Array.isArray(d.council.pledges)) g.council = d.council;
+  if (d.goodname && Array.isArray(d.goodname.deeds)) g.goodname = { ...d.goodname, seen: d.goodname.seen ?? {} };
   if (d.occ && typeof d.occ === 'object' && Object.keys(d.occ).length) g.occ = d.occ;
   if (Array.isArray(d.dumpFires) && d.dumpFires.length) g.dumpFires = d.dumpFires;
   if (d.lorryFirst && typeof d.lorryFirst === 'object') g.lorryFirst = d.lorryFirst;
@@ -368,6 +390,9 @@ function readSave(text: string, promote: boolean): Game | null {
   if (Array.isArray(d.mines)) g.mines = d.mines;
   // (A queue for a town, release 2.) As saved; a save without it has nothing queued.
   if (d.townQueue && typeof d.townQueue === 'object') g.townQueue = d.townQueue;
+  // (The units his staff brings about for him, release 2.) As saved; a save without them has none.
+  if (d.wishes && typeof d.wishes === 'object') g.wishes = d.wishes;
+  if (Array.isArray(d.forces) && d.forces.length) g.forces = d.forces;
   // (Factories on the trains, release 2.) As saved; a save without them has none under way.
   if (Array.isArray(d.evacs) && d.evacs.length) g.evacs = d.evacs;
   if (Array.isArray(d.fleets)) { g.fleets = d.fleets; g.nextFleet = d.nextFleet; g.seaReports = d.seaReports ?? []; g.shoreReports = d.shoreReports ?? []; g.convoys = d.convoys ?? {}; }

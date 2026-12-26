@@ -310,6 +310,8 @@ bool ALandBattle::BeginLiveFrom(const FString& InKey, int32 Seed, const FString&
 	LiveBrokenAt = -1.0;
 	LiveWaited = 0.0;
 	LiveHeld = 0.0;
+	LiveEase.Rest();
+	LiveTally = LandLivePace::Tally();
 	LiveUnread = 0;
 	// (tc.Speed.PlainPiece: a piece's two long lists of plain numbers, the moving men's places now and the kept points of
 	// the men who only moved, read as they go and not into a tree; the battle laid from them the same to the bit)
@@ -567,7 +569,7 @@ void ALandBattle::PumpLive()
 		// (the rules stopped: the battle shown up to what they fought, and then held; the log says why)
 		bLiveBroken = true;
 		LiveBrokenAt = RealT;
-		S.Note = "THE BATTLE STOPPED HERE: ITS RULES FAILED. NOTHING IS BOOKED; BACK TO THE MAP IN A MOMENT";
+		S.Note = "SOMETHING WENT WRONG AND THE BATTLE HAD TO STOP. YOUR ARMIES ARE WHERE THEY WERE; BACK TO THE MAP IN A MOMENT";
 		S.NoteAge = -1.0;
 	}
 
@@ -784,7 +786,7 @@ void ALandBattle::WatchLive()
 			Book(Fought);
 		}
 	}
-	static const std::string Finishing = "YOUR STAFF ARE FINISHING THE BATTLE";
+	static const std::string Finishing = "YOUR STAFF IS FINISHING THE BATTLE";
 	if (S.Rec.bOver)
 	{
 		// (it came through: the after card as ever)
@@ -878,7 +880,7 @@ void ALandBattle::StallDo(const FString& What)
 		// (the rest rolled on the dice at the ratio then standing, as HAND IT TO THE STAFF does: the rules' 'dice')
 		S.Stalled = 0;
 		LiveStaffAt = RealT;
-		S.Note = "YOUR STAFF ARE FINISHING THE BATTLE";
+		S.Note = "YOUR STAFF IS FINISHING THE BATTLE";
 		S.NoteAge = -1.0;
 		// (once an army has broken the day is decided and there is nothing to roll: his staff end the pursuit, `pursue`)
 		OrderLive(S.Rec.After != 0 ? TEXT("{\"do\":\"land:end\"}") : TEXT("{\"do\":\"dice\"}"));
@@ -1025,6 +1027,21 @@ double ALandBattle::LiveClock(double From, double To, double Real)
 		// answers, so the clock comes right up to the break, where the battle's last words are, and stands there for him:
 		// no wait on the rules, so neither the note below nor the question of a battle that stopped coming through.)
 		const double Cap = FMath::Max(From, S.Rec.After == 1 ? S.Rec.AfterAt : S.Rec.Fought - LiveMargin);
+		const double Asked = To - From;
+		// (tc.Speed.EasePace: above x1 the clock slows as what is decided runs short, in place of running into its end and
+		// standing there until the next piece is in; not over a quiet stretch passed under the map, nor up to the break)
+		if (TheaterSpeed::EasePace() && S.SpeedNow > 1.0 && S.Rec.After != 1 && !S.Rec.bSetup && !S.Pass.IsOn())
+		{
+			To = From + LiveEase.Give(Cap - From, Asked, Real);
+		}
+		else
+		{
+			LiveEase.Rest();
+		}
+		if (S.Rec.After != 1 && !S.Rec.bSetup && !bLiveBroken && !S.Pass.IsOn())
+		{
+			LiveTally.Frame(Asked, FMath::Min(To, Cap) - From, Real);
+		}
 		if (To > Cap + 1e-9)
 		{
 			To = Cap;
@@ -1086,6 +1103,10 @@ double ALandBattle::LiveClock(double From, double To, double Real)
 		// (release 2, `nextmoment`: while a quiet stretch is passed over, only as far as the next moment needs, so that what
 		// he orders once he is back waits no longer than ever)
 		Live->Want(To, S.Pass.IsOn() ? S.Pass.AheadOf(To) : LiveLead * FMath::Max(1.0, S.SpeedNow));
+		// (tc.Speed.WideStride: above x1, how long a battle second lasts, so that the men are moved on every other step only
+		// while the rules cannot do it in time)
+		const int32 Wide = TheaterSpeed::WideStride();
+		Live->Room(Wide != 0 && S.SpeedNow > 1.0 ? 1000.0 * S.Life / S.SpeedNow : 0.0, Wide == 2);
 	}
 	return To;
 }

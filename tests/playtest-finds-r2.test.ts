@@ -26,6 +26,7 @@ import { loadGame, saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
 import { townName } from '../src/campaign/towns';
 import { orderRepair } from '../src/campaign/turn';
+import { planKeeps } from '../src/campaign/townworth';
 import { sizeTerms } from '../src/campaign/unitcards';
 import { turnToDate } from '../src/core/ticket';
 import type { Game, Region } from '../src/campaign/types';
@@ -63,7 +64,7 @@ const richest = (g: Game, nat: string): Region[] => g.regions.filter((r) => r.ct
 const OPEN_ROAD = /^(THE ROAD TO .+ IS OPEN|ENEMY GROUND LIES OPEN|ONLY A TOWN GUARD HOLDS .+|A TOWN HAS ONLY ITS GUARD|NO ARMY BARS THE WAY.*)$/;
 
 describe('the chief\'s list says when enemy ground lies open (find G)', () => {
-  it('names empty enemy ground beside an army of his once he is at war, and a press takes that army in hand', () => {
+  it('names empty enemy ground beside an army of his once he is at war, and click to select that army', () => {
     start('TUR');
     // At peace nothing is anybody's to march into.
     expect(todo().some((r) => OPEN_ROAD.test(r.t))).toBe(false);
@@ -85,7 +86,7 @@ describe('the chief\'s list says when enemy ground lies open (find G)', () => {
     expect(g.corps.some((c) => !c.dead && c.reg === plovdiv.id)).toBe(false);
     expect(row.tip).toContain('Plovdiv');
     expect(mine.some((c) => row.tip.includes(c.name))).toBe(true);
-    expect(row.tip).toMatch(/A press takes that army in hand: the map marks the ground it can take\.$/);
+    expect(row.tip).toMatch(/Click to select that army: the map marks the ground it can take\.$/);
     // It is among the five rows the 3D game shows.
     expect(todo().indexOf(row)).toBeLessThan(5);
 
@@ -133,14 +134,15 @@ describe('standing jobs go to the foot of the chief\'s list (find A)', () => {
     start('GER');
     TC().endMonth();
     expect(stoodIn(game())?.towns).toBe(1);
-    // He spends the treasury on other things: as the month ends no town can pay for anything, and the row is gone.
+    // He spends the treasury on other things: as the month ends it holds no more than his staff keeps in hand, and the row is gone.
     const g = game();
-    g.nations.GER.pp = 0;
+    g.nations.GER.pp = planKeeps(g, 'GER');
     expect(TC().load(saveGame(g))).toBeTruthy();
     expect(todo().some((r) => /WORTH BUILDING IN$/.test(r.t))).toBe(false);
-    // The next month opens with its income, the row is back, and it was left a second month: it is not a new job.
+    // The next month opens with its income, the row is back (among the chores: the French beside the Saar take a row of
+    // their own by now, arrived.ts), and it was left a second month: it is not a new job.
     TC().endMonth();
-    expect(todo().some((r) => /WORTH BUILDING IN$/.test(r.t))).toBe(true);
+    expect(todo().some((r) => /WORTH BUILDING IN$|CHORES WAIT$/.test(r.t))).toBe(true);
     expect(stoodIn(game())?.towns).toBe(2);
   }, 240000);
 
@@ -196,7 +198,7 @@ describe('standing jobs go to the foot of the chief\'s list (find A)', () => {
     expect(heap.t, rows.map((r) => r.t).join(' | ')).toBe('2 STANDING JOBS');
     expect(heap.tip).toContain(`${townName(berlin)} is damaged (DAMAGED TOWNS)`);
     expect(heap.tip).toMatch(/towns are worth building in \(BUILD\)/); // (find 5 of the campaign playtest of 24 December 2026)
-    expect(heap.tip).toMatch(/A press opens the first\.$/);
+    expect(heap.tip).toMatch(/Click to open the first\.$/);
     expect(heap.k).toBe('page:repairs');
     expect(rows.filter((r) => /WORTH BUILDING IN$| IS DAMAGED$| TOWNS DAMAGED$/.test(r.t))).toEqual([]);
 
@@ -235,7 +237,7 @@ describe('standing jobs go to the foot of the chief\'s list (find A)', () => {
     g.nations.SWE.pp += 400000;
     const damaged = (n: number, at: number): Todo[] => {
       const h = loadGame(saveGame(g))! as Game;
-      for (const r of towns.slice(0, n)) setDamage(h, r, 12);
+      for (const r of towns.slice(0, n)) setDamage(h, r, 30); // (enough in the poorest of the five to be worth its price, repairs.ts REPAIR_BACK)
       setStood(h, { ruins: 6, 'ruins:at': at });
       expect(TC().load(saveGame(h))).toBeTruthy();
       TC().endMonth();
@@ -342,7 +344,7 @@ describe('the BUILD board offers a corps at the size the country can raise (find
     expect(inf().label).toBe('Infantry corps, 2 divisions');
     expect(inf().act).toBe('home:raise:inf:2');
     expect(inf().ok, inf().why).toBe(true);
-    expect(inf().note).toMatch(/^Smaller than the usual corps of 3 divisions \([\d,]+\), which the reserve has not the men for\. /);
+    expect(inf().note).toMatch(/^Smaller than the usual corps of 3 divisions \([\d,]+\), which takes more men than the reserve has\. /);
   }, 240000);
 });
 

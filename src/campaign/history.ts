@@ -11,6 +11,7 @@ import data from '../../data/campaign/history.json';
 import wholeMap from '../generated/world-whole.json';
 import { hashString, Rng } from '../core/rng';
 import { turnToDate } from '../core/ticket';
+import { noScript, noteScript } from './noscript';
 import type { Game, Region } from './types';
 import { unitsDecide } from './units';
 
@@ -77,7 +78,11 @@ export const dialRules = (g: Game): boolean => g.flags.open === 1;
 
 /** The stop a game is played at, 1 to 5. Outside the grand campaign it is always the middle one. */
 export const stopOf = (g: Game): number => (g.flags.open === 1 ? g.flags.hist ?? FREE : FREE);
-export const stopDef = (g: Game): Stop => HISTORY.stops.find((s) => s.stop === stopOf(g)) ?? HISTORY.stops.find((s) => s.stop === FREE)!;
+export const stopDef = (g: Game): Stop => {
+  const at = stopOf(g), stops = HISTORY.stops;
+  for (let i = 0; i < stops.length; i++) if (stops[i].stop === at) return stops[i];
+  return stops.find((s) => s.stop === FREE)!;
+};
 export const stopByNumber = (n: number): Stop | undefined => HISTORY.stops.find((s) => s.stop === n);
 /**
  * True with Units decide on at a stop that keeps no book (stops 3 to 5): where a held row on the old chart answers an
@@ -121,9 +126,10 @@ export function whyNotStop(g: Game, n: number): string | null {
  */
 export function setStop(g: Game, n: number, fresh = false): boolean {
   if (whyNotStop(g, n)) return false;
-  const most = fresh ? n : Math.max(loosest(g), n);
+  const most = fresh ? n : Math.max(loosest(g), n), none = noScript(g);
   if (n === FREE) delete g.flags.hist; else g.flags.hist = n;
   if (most === FREE && g.flags.hist === undefined) delete g.flags.histMax; else g.flags.histMax = most;
+  noteScript(g, none);
   return true;
 }
 

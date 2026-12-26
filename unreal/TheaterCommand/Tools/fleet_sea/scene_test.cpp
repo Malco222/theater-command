@@ -51,10 +51,15 @@ class FFleetSeaSheet
 {
 public:
 	using FFire = FleetSea::Fire;
+	/** (the flat sea's marks ask, ASeaBattle::DrawMarks: here it is never in their place) */
+	bool IsShown() const { return false; }
 	FleetWake::Scene& Scene() { return Laying; }
 	void SetFires(const TArray<FFire>& Given) { Fires = Given; }
+	using FHull = FleetSea::Hull;
+	void SetHulls(const TArray<FHull>& Given) { Hulls = Given; }
 	FleetWake::Scene Laying;
 	TArray<FFire> Fires;
+	TArray<FHull> Hulls;
 };
 
 /** The stage (Battle/AirStage.h), as the fires ask it: here every ship but a submarine burns on the water as she goes down
@@ -66,6 +71,11 @@ public:
 	int32 FiresOn(int32 Id, double) const { return Id == Hurt ? 3 : 0; }
 	/** (no ship burns from bow to stern here: row "seastruck" has a test of its own, Tools/sea_fire) */
 	bool BurnsWhole(int32) const { return false; }
+	/** (nor does her oil burn beside her: that is the row "seaepic", and Tools/sea_director's) */
+	bool OilBeside(int32, FVector&) const { return false; }
+	/** (nor does the sea close white over her: the row "sinkfoam", Tools/hull_sea/closing_test) */
+	void TellClosing(FleetWake::Scene& Out) const { Out.Closings.clear(); }
+	bool ClosesOver(int32) const { return false; }
 	FVector TowardSun() const { return FVector(0.62, 0.35, 0.70); }
 	std::map<int32, bool> Burning;
 	int32 Hurt = -1;
@@ -159,6 +169,7 @@ public:
 	std::unique_ptr<FBattleEffects> Effects = std::make_unique<FBattleEffects>();
 	TSet<int32> MenJumping;
 	TMap<int32, double> MenLanded;
+	TMap<int32, FVector> MenAside;
 	FVector EyeAt = FVector::ZeroVector;
 	/** Which way the eye looks, as its lamp points (FRotator's, as much of it as LayFoam asks). */
 	struct FFacing
@@ -179,12 +190,13 @@ public:
 	SeaOil::Sheet OilNet;
 	SeaOil::Trails OilTrails;
 	SeaMarksPool::Shape OilShape;
-	int OilSheet = 0, OilInk = 0;
+	UProceduralMeshComponent* OilSheet = nullptr;
+	UMaterialInterface* OilInk = nullptr;
 	/** What the oil's mesh was handed last (PoolMarks sends it to the engine). */
 	TArray<FVector> OilPlaces;
 	TArray<FColor> OilColours;
 	TArray<int32> OilCorners;
-	void PoolMarks(SeaMarksPool::Shape&, int, const TArray<FVector>& V, const TArray<int32>& T, const TArray<FVector>& N, const TArray<FVector2D>&, const TArray<FColor>& C, int)
+	void PoolMarks(SeaMarksPool::Shape&, UProceduralMeshComponent*, const TArray<FVector>& V, const TArray<int32>& T, const TArray<FVector>& N, const TArray<FVector2D>&, const TArray<FColor>& C, UMaterialInterface*)
 	{
 		OilPlaces = V;
 		OilCorners = T;
@@ -197,6 +209,21 @@ public:
 	void LayOil();
 	void GatherWakes(FleetWake::Scene& Into);
 	void LayFoam(TArray<FVector>& V, TArray<FVector>& N, TArray<FVector2D>& U, TArray<FColor>& C, TArray<int32>& T);
+#ifdef LEAN_FOAM_TEST
+#include "lean_foam_members.h" // (Tools/lean_foam builds this file's battle with the foam's lean way too, tc.Speed.LeanFoam)
+	const TArray<FVector2D>* AsidesTold() const { return nullptr; } // (it looks at what the mesh itself was sent)
+#else
+	/** (the foam the lean way, tc.Speed.LeanFoam: never here, Tools/lean_foam plays it) */
+	bool LayFoamLean(const SeaFoam::Look&) { return false; }
+	/** (USeaFoamMesh, as far as LayFoam asks it: how far aside of itself each point's foam lies) */
+	struct FFoamMesh
+	{
+		TArray<FVector2D> Asides;
+		void Spread(TArray<FVector2D>&& In) { Asides = In; }
+	} FoamHere;
+	FFoamMesh* Foam = &FoamHere;
+	const TArray<FVector2D>* AsidesTold() const { return &FoamHere.Asides; }
+#endif
 	std::vector<FleetWake::Scar> SeaScars;
 	int32 SeaScarsTold = 0;
 	static constexpr size_t MostSeaScars = 256;
@@ -584,7 +611,7 @@ int main(int Argc, char** Argv)
 	size_t Drew = 0;
 	Keeping Kept;
 	size_t MostShips = 0, MostTracks = 0, MostPatches = 0, MostSteps = 0;
-	int32 MostFires = 0;
+	int32 MostFires = 0, MostHulls = 0;
 	double Took = 0.0, Longest = 0.0;
 	long long Laid = 0;
 	SeaShow::Vec Eye(0.0, -3000.0, 900.0);
@@ -722,12 +749,12 @@ int main(int Argc, char** Argv)
 			MostFoam = std::max(MostFoam, Count);
 			SumFoam += Count;
 			MostCorners = std::max(MostCorners, Corners);
-			FoamStrip.Ask(FV.Num() == static_cast<int32>(Count) + 1 && FN.Num() == FV.Num() && FU.Num() == FV.Num() && FC.Num() == FV.Num() && FT.Num() == static_cast<int32>(Corners) && Corners % 3 == 0, T, static_cast<int>(Count));
+			FoamStrip.Ask(FV.Num() == static_cast<int32>(Count) + 1 && FN.Num() == FV.Num() && FU.Num() == FV.Num() && FC.Num() == FV.Num() && (!G.AsidesTold() || G.AsidesTold()->Num() == FV.Num()) && FT.Num() == static_cast<int32>(Corners) && Corners % 3 == 0, T, static_cast<int>(Count));
 			const double Reach = 4.0 * Rec.Board.Size + 100000.0;
 			for (const SeaFoam::Point& P : Sheet.Points)
 			{
 				const bool bShares = P.Fresh >= 0.0f && P.Fresh <= 1.0f && P.Old >= 0.0f && P.Old <= 1.0f && P.Water >= 0.0f && P.Water <= 1.0f && P.Sky >= 0.0f && P.Sky <= 1.01f && P.Lit >= 0.39f && P.Lit <= 1.36f;
-				FoamPoints.Ask(bShares && Fine({ P.X, P.Y, P.Z }) && std::fabs(P.X) < Reach && std::fabs(P.Y) < Reach && P.Z > -0.5f && P.Z < 9.0f, T, static_cast<int>(&P - Sheet.Points.data()));
+				FoamPoints.Ask(bShares && Fine({ P.X, P.Y, P.Z }) && std::fabs(P.X) < Reach && std::fabs(P.Y) < Reach && P.Z > -0.5f && P.Z < 9.0f && std::hypot(P.AsideX, P.AsideY) < 9.0f && (!G.AsidesTold() || (*G.AsidesTold())[static_cast<int32>(&P - Sheet.Points.data()) + 1] == FVector2D(P.AsideX, P.AsideY)), T, static_cast<int>(&P - Sheet.Points.data()));
 			}
 			for (const int32 K : FT) FoamCorners.Ask(K >= 1 && K <= static_cast<int32>(Count), T, K);
 			const double Fold = FoldOf(Sheet, 1.0);
@@ -940,6 +967,12 @@ int main(int Argc, char** Argv)
 			Numbers.Ask(Fine({ Fire.X, Fire.Y, Fire.High, Fire.Ax, Fire.Ay, Fire.Bx, Fire.By, Fire.Bright }), T, -2);
 			Shares.Ask(Whole(Fire.Bright), T, -2);
 		}
+		// (the ships it mirrors stand where the show has them, none taller than a battleship's bridge)
+		for (const FFleetSeaSheet::FHull& Hull : G.RealSea->Hulls)
+		{
+			Numbers.Ask(Fine({ Hull.X, Hull.Y, Hull.AheadX, Hull.AheadY, Hull.Long, Hull.Beam, Hull.High }) && Hull.High <= 32.0 && std::fabs(std::hypot(Hull.AheadX, Hull.AheadY) - 1.0) < 1e-6, T, -3);
+		}
+		MostHulls = std::max(MostHulls, G.RealSea->Hulls.Num());
 		MostShips = std::max(MostShips, S.Ships.size());
 		MostTracks = std::max(MostTracks, S.Tracks.size());
 		MostPatches = std::max(MostPatches, S.Patches.size());
@@ -957,7 +990,7 @@ int main(int Argc, char** Argv)
 	{
 		Check(R->What, R->Broke == 0, std::to_string(R->Held) + " asked, " + std::to_string(R->Broke) + " broke it" + (R->First.empty() ? "" : ", first " + R->First));
 	}
-	std::printf("  note  at the most %zu ships, %zu points of their wakes, %zu tracks, %zu patches, %d fires; %.3f ms to lay (longest %.2f)\n", MostShips, MostSteps, MostTracks, MostPatches, MostFires, Took / static_cast<double>(std::max<long long>(1, Laid)), Longest);
+	std::printf("  note  at the most %zu ships, %zu points of their wakes, %zu tracks, %zu patches, %d fires, %d ships mirrored; %.3f ms to lay (longest %.2f)\n", MostShips, MostSteps, MostTracks, MostPatches, MostFires, MostHulls, Took / static_cast<double>(std::max<long long>(1, Laid)), Longest);
 	if (G.ShipsSea)
 	{
 		Check("the water at the nearest ships' sides goes into the wakes (one ship's at the least, on the mean)", SidesTold >= Laid, std::to_string(SidesTold) + " ships' in " + std::to_string(Laid) + " pictures");

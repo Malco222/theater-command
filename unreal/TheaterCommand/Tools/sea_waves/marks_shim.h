@@ -103,6 +103,7 @@ struct FVector
 	FVector operator-(const FVector& V) const { return FVector(X - V.X, Y - V.Y, Z - V.Z); }
 	FVector operator*(double S) const { return FVector(X * S, Y * S, Z * S); }
 	FVector operator/(double S) const { return FVector(X / S, Y / S, Z / S); }
+	FVector& operator*=(double S) { return *this = *this * S; }
 	/** The cross product, as the engine's ^. */
 	FVector operator^(const FVector& V) const { return FVector(Y * V.Z - Z * V.Y, Z * V.X - X * V.Z, X * V.Y - Y * V.X); }
 	bool operator==(const FVector& V) const { return X == V.X && Y == V.Y && Z == V.Z; }
@@ -162,6 +163,9 @@ struct TPair
 	TPair(const K& InKey, const V& InValue) : Key(InKey), Value(InValue) {}
 };
 
+template <class T> std::remove_reference_t<T>&& MoveTemp(T&& Of) { return static_cast<std::remove_reference_t<T>&&>(Of); }
+
+enum class EAllowShrinking { No, Yes };
 template <class T>
 class TArray
 {
@@ -182,6 +186,7 @@ public:
 		if (!IsValidIndex(K)) MarksShim::Fail("a TArray read past its end");
 		return D[static_cast<size_t>(K)];
 	}
+	void SetNumZeroed(int32 N) { D.resize(static_cast<size_t>(N), T()); }
 	int32 Add(const T& X)
 	{
 		D.push_back(X);
@@ -191,6 +196,11 @@ public:
 	{
 		D.push_back(std::move(X));
 		return Num() - 1;
+	}
+	T& Add_GetRef(T X)
+	{
+		D.push_back(std::move(X));
+		return D.back();
 	}
 	T& AddDefaulted_GetRef()
 	{
@@ -222,7 +232,10 @@ public:
 	void Empty() { D.clear(); }
 	void Reserve(int32 N) { D.reserve(static_cast<size_t>(N)); }
 	void SetNum(int32 N) { D.resize(static_cast<size_t>(N)); }
-	void SetNumUninitialized(int32 N) { D.resize(static_cast<size_t>(N)); }
+	void SetNumUninitialized(int32 N, EAllowShrinking = EAllowShrinking::Yes) { D.resize(static_cast<size_t>(N)); }
+	void Init(const T& X, int32 N) { D.assign(static_cast<size_t>(N), X); }
+	bool operator==(const TArray& Other) const { return D == Other.D; }
+	bool operator!=(const TArray& Other) const { return !(D == Other.D); }
 	template <class P>
 	void Sort(const P& Pred) { std::sort(D.begin(), D.end(), Pred); }
 	T* GetData() { return D.data(); }
@@ -417,8 +430,8 @@ struct FProcMeshVertex
 	FVector Normal = FVector(0.0, 0.0, 1.0);
 	FProcMeshTangent Tangent;
 	FColor Color = FColor(255, 255, 255);
-	FVector2D UV0;
-	bool operator==(const FProcMeshVertex& V) const { return Position == V.Position && Normal == V.Normal && Tangent == V.Tangent && Color == V.Color && UV0 == V.UV0; }
+	FVector2D UV0, UV1; // (the game sends no third)
+	bool operator==(const FProcMeshVertex& V) const { return Position == V.Position && Normal == V.Normal && Tangent == V.Tangent && Color == V.Color && UV0 == V.UV0 && UV1 == V.UV1; }
 	bool operator!=(const FProcMeshVertex& V) const { return !(*this == V); }
 };
 
@@ -456,8 +469,11 @@ struct FProcMeshSection
 	}
 };
 
+struct FMaterialRenderProxy;
 class UMaterialInterface
 {
+public:
+	const FMaterialRenderProxy* GetRenderProxy() const; // (Tools/lean_foam's to say: nothing here asks)
 };
 class UMaterialInstanceDynamic : public UMaterialInterface
 {
@@ -475,7 +491,14 @@ public:
 	void Tally() { Creates = Updates = Mismatched = Clears = MaterialsSet = Dirtied = 0; }
 
 	void CreateMeshSection(int32 SectionIndex, const TArray<FVector>& Vertices, const TArray<int32>& Triangles, const TArray<FVector>& Normals, const TArray<FVector2D>& UV0,
-		const TArray<FColor>& VertexColors, const TArray<FProcMeshTangent>& Tangents, bool /*bCreateCollision*/)
+		const TArray<FColor>& VertexColors, const TArray<FProcMeshTangent>& Tangents, bool bCreateCollision)
+	{
+		const TArray<FVector2D> None;
+		CreateMeshSection(SectionIndex, Vertices, Triangles, Normals, UV0, None, None, None, VertexColors, Tangents, bCreateCollision);
+	}
+
+	void CreateMeshSection(int32 SectionIndex, const TArray<FVector>& Vertices, const TArray<int32>& Triangles, const TArray<FVector>& Normals, const TArray<FVector2D>& UV0,
+		const TArray<FVector2D>& UV1, const TArray<FVector2D>& /*UV2*/, const TArray<FVector2D>& /*UV3*/, const TArray<FColor>& VertexColors, const TArray<FProcMeshTangent>& Tangents, bool /*bCreateCollision*/)
 	{
 		++Creates;
 		if (SectionIndex >= static_cast<int32>(ProcMeshSections.size())) ProcMeshSections.resize(static_cast<size_t>(SectionIndex) + 1);
@@ -489,6 +512,7 @@ public:
 			V.Position = Vertices[K];
 			V.Normal = Normals.Num() == NumVerts ? Normals[K] : FVector(0.0, 0.0, 1.0);
 			V.UV0 = UV0.Num() == NumVerts ? UV0[K] : FVector2D(0.0, 0.0);
+			V.UV1 = UV1.Num() == NumVerts ? UV1[K] : FVector2D(0.0, 0.0);
 			V.Color = VertexColors.Num() == NumVerts ? VertexColors[K] : FColor(255, 255, 255);
 			V.Tangent = Tangents.Num() == NumVerts ? Tangents[K] : FProcMeshTangent();
 			Section.SectionLocalBox.Add(V.Position);

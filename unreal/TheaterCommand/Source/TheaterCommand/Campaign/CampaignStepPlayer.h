@@ -57,7 +57,8 @@ struct FKey;
  *   and, with a unit in hand and the rule `odds`, what an attack would cost, which the expect word "odds" asks for).
  * - "land-wait WHEN": battle seconds (150), real seconds from the line (20s), "begun" (the night and the placing over),
  *   "contact" (the armies met), "broken" (an army has broken; where he won, the question PURSUE or END is up, release 2's
- *   rule `pursue`) or "card" (the after card). At most 15 minutes. A run by a step file ends the battle at the break by
+ *   rule `pursue`), "opening" (his chief of staff's sign is up, release 2's rule `opening`; or an army has broken, and none
+ *   is to come) or "card" (the after card). At most 15 minutes. A run by a step file ends the battle at the break by
  *   itself, ten seconds after the question comes up, unless a step answers it first or -TheaterLandAfterBreak=pursue is
  *   given.
  * Each logs what the screen holds as its picture is taken: the battle second and pace (or paused), whether ALL FALL
@@ -85,6 +86,9 @@ struct FKey;
  * other; this looks at another country's, or at one known only from a report ("German ships reported": the first of that
  * name), and attacks an enemy's with the fleet in hand. MISSING where no such fleet has a figure, or a card lies over
  * the table.
+ * (Row armyanswers.) "click-army NAME": a left click on the flag of his own army, by a corps in it or by the place it
+ * stands in: it is in hand, and heard, which "select-unit" leaves out. "click-airfield PLACE": a left click on that place's
+ * airfield with nothing in hand: its page opens. MISSING where there is none, or a card lies over the table.
  * "press-option TITLE": the button on a row of the OPTIONS page, which must be open, found by words of the row's title:
  * the button itself reads only ON or OFF, as its neighbours do. The note says what it read and what it reads now.
  */

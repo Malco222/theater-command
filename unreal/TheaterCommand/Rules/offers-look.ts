@@ -94,6 +94,8 @@ export function noteOf(forms: number, loans: number): string {
 
 /** A month in words: "October 1939". */
 const monthOf = (t: number): string => turnToDate(t).label;
+/** Raised as a brigade, whose name is not a division's: what one of them is called, and more than one (FORCES, the army's card). */
+export const BRIGADE_WORD: Record<string, string> = { Mortars: 'mortar brigade', 'Machine guns': 'machine-gun brigade', 'Anti-tank guns': 'anti-tank brigade' };
 /** The kinds' words as a division is named (the forces page's, campaign-bridge.ts): "Armoured", not "Armor". */
 export const DIV_WORD: Record<string, string> = { Armor: 'armoured', Engineers: 'engineer', Fortress: 'fortress' };
 const kindWord = (kind: string): string => { const w = DIV_WORD[KIND[kind as keyof typeof KIND]?.label ?? ''] ?? KIND[kind as keyof typeof KIND]?.label ?? 'Corps'; return w.charAt(0).toUpperCase() + w.slice(1); };

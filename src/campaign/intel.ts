@@ -14,6 +14,7 @@ import { FIGHTERS, fieldedMark, fighterTypesOn, hasFighterWorks, holdsMark, stea
 import data from '../../data/campaign/intel.json';
 import warData from '../../data/campaign/airwar.json';
 import { Rng, hashString } from '../core/rng';
+import { lookAt } from './look';
 import type { Agent, Corps, DoubleAgent, FoeAgent, Game, IntelNote, Mission, Region, StolenOrder } from './types';
 import { allied, atWar, bloc, declareWar, fieldArmy, headline, placeName, theName, theWords } from './game';
 import { inOrAt } from './towns';
@@ -41,6 +42,7 @@ import { skiesReckoned } from './airfog';
 import { checksRepost, checksWeigh, staffFought } from './staffchecks';
 import { COVERS, COVER_WORDS, RADIOS, RADIO_WORDS, VANS_TEXT, businessBooks, computerVans, coverBar, coverOf, craftRisk, dropRisk, expelled, hasVans, huntBoost, lateNews, pressPass, radioOf, radioOn, coverOn, dropOn, vansCost, whyNotCover, whyNotRadio, whyNotVans, type Cover, type Radio } from './spycraft';
 import { truceBars } from './parley';
+import { besideOf, type Beside } from './beside';
 
 interface MissionRow { caught: number; success?: number; gain?: number; months?: number; cut?: number }
 
@@ -89,12 +91,21 @@ export const atWork = (g: Game, a: Agent): boolean => a.ready <= g.turn;
 export const abroad = (g: Game, a: Agent): boolean => !allied(g, g.regions[a.reg].ctrl, a.nat);
 export const agentsOf = (g: Game, nat: string | null): Agent[] => (nat === null || !intelRules(g) ? [] : g.intel.agents.filter((a) => a.nat === nat));
 
+/** For sightOf: each viewer's last walk, by the chart it was made on: the provinces looked out from (0; the others -1), and what was seen of every province before the fleets were asked. */
+const sightWalks = new WeakMap<Beside, Map<string, { eyes: Int16Array; seen: Uint8Array }>>();
+const sameEyes = (a: Int16Array, b: Int16Array): boolean => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; };
+
 /**
  * What the viewer can see of every province: 2 where an army is seen whole, 1 where only its flag and the number
  * of its corps are known, 0 where nothing is known. Who holds the ground is always known. Outside the grand
  * campaign, with nobody at the table, or with the fog lifted, everything is 2.
  */
 export function sightOf(g: Game, viewer: string | null = g.human): Uint8Array {
+  // (A copy each time: whoever asks may write into his own.)
+  const L = lookAt(g);
+  return L ? L.once(`sight:${viewer}`, () => sightNow(g, viewer)).slice() : sightNow(g, viewer);
+}
+function sightNow(g: Game, viewer: string | null): Uint8Array {
   const out = new Uint8Array(g.regions.length);
   if (!fogOn(g, viewer)) return out.fill(SIGHT.full);
   const me = viewer as string;
@@ -122,12 +133,23 @@ export function sightOf(g: Game, viewer: string | null = g.human): Uint8Array {
   // Captured orders (captured.ts, its switch on): the provinces whose armies a general's orders name are seen the same
   // way by the country that took them, the player or a staff, until the end of the month after.
   if (g.flags.captured === 1) for (const o of g.intel.taken?.[me] ?? []) if (g.turn <= o.until) for (const id of o.seen) if (dist[id] !== 0) { dist[id] = 0; ring.push(id); }
-  for (let d = 1; d <= far && ring.length; d++) {
-    const next: number[] = [];
-    for (const id of ring) for (const j of g.regions[id].nb) if (dist[j] < 0) { dist[j] = d; next.push(j); }
-    ring = next;
+  const nbs = besideOf(g.regions), { from, to } = nbs;
+  // (The staffs ask again and again while nobody has moved: where every province looked out from is one it looked out
+  // from the last time it was asked, and no other, the same provinces are seen, so the last walk's picture serves.)
+  let had = sightWalks.get(nbs);
+  if (!had) sightWalks.set(nbs, (had = new Map()));
+  const last = had.get(me);
+  if (last && sameEyes(last.eyes, dist)) out.set(last.seen);
+  else {
+    const eyes = dist.slice();
+    for (let d = 1; d <= far && ring.length; d++) {
+      const next: number[] = [];
+      for (let i = 0; i < ring.length; i++) for (let k = from[ring[i]], end = from[ring[i] + 1]; k < end; k++) { const j = to[k]; if (dist[j] < 0) { dist[j] = d; next.push(j); } }
+      ring = next;
+    }
+    for (let i = 0; i < out.length; i++) out[i] = dist[i] < 0 ? SIGHT.none : dist[i] <= S.full ? SIGHT.full : SIGHT.glimpse;
+    had.set(me, { eyes, seen: out.slice() });
   }
-  for (let i = 0; i < out.length; i++) out[i] = dist[i] < 0 ? SIGHT.none : dist[i] <= S.full ? SIGHT.full : SIGHT.glimpse;
   // A fleet at sea sees the coasts of the sea it is in: the flags on them, and how many corps stand there.
   if (S.fleets) {
     for (const f of g.fleets) {

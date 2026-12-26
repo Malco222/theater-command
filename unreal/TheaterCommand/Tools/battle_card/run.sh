@@ -29,7 +29,9 @@ add('ShimSlate.h', 'HitTestInvisible', 'enum class EVisibility : uint8 { Visible
 add('ShimSlate.h', 'void Invalidate(', '\tvoid SetVisibility(EVisibility) {}\n', '\tvoid SetVisibility(EVisibility) {}\n\tvoid Invalidate(EInvalidateWidgetReason) {}\n')
 text = open(look, encoding='utf8').read()
 a = text.index('std::wstring FCommandLine::Given;')
-open(cut, 'w', encoding='utf8').write('#include <fstream>\n#include <set>\n' + text[a:text.index('int main(', a)].replace('std::set<std::wstring> FLandLive::On;\n', ''))
+# (the stand-ins' own numbers and the letters' widths; what stands between them is the land battle's state, which the card has nothing to do with)
+own, wide = text[a:text.index('\n\n', a)], text[text.index('bool FSlateFontMeasure::Load(', a):text.index('int main(', a)]
+open(cut, 'w', encoding='utf8').write('#include <fstream>\n#include <set>\n' + (own + '\n\n' + wide).replace('std::set<std::wstring> FLandLive::On;\n', ''))
 PY
 python3 "$SCREEN/widths.py" "$ROOT/Content/Fonts" "$OUT/widths.txt"
 for CXX in g++ clang++; do

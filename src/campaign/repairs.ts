@@ -9,6 +9,7 @@
 import { DAMAGE, battlePoints, damageCity, damageKey, damageOf, damageRules, damageWords, lastHit, raidPoints, setDamage, shellCityPoints, shellPoints, siegeGunPoints, townRaidPoints, type FightKind } from './citydamage';
 import { income, incomeBook, provinceYield, type IncomeBook } from './economy';
 import { bombBuildings, townMoney } from './buildings';
+import { lookAt, whatIf } from './look';
 import { besieged } from './siege';
 import { byHand } from './depth';
 import { townName, townSize, type TownSize } from './towns';
@@ -23,6 +24,10 @@ const tenth = (x: number): number => Math.round(x * 10) / 10;
  * buildings would pay standing whole (a siege left out of account: what it pays once the roads are open again).
  */
 export function lostPay(g: Game, r: Region, nat: string = r.ctrl): number {
+  const L = lookAt(g);
+  return L ? L.onceOf(r, `lost:${nat}`, () => lostNow(g, r, nat)) : lostNow(g, r, nat);
+}
+function lostNow(g: Game, r: Region, nat: string): number {
   const d = damageOf(g, r);
   if (d <= 0) return 0;
   const y = provinceYield(g, r, nat, true);
@@ -123,7 +128,7 @@ export function repairGain(g: Game, nat: string, regions: number[], book?: Incom
   const now = book ? book.now : income(g, nat);
   const kept = ids.map((id) => g.flags[damageKey(id)]);
   for (const id of ids) g.flags[damageKey(id)] = 0;
-  try { return Math.max(0, (book ? book.again(ids.map((id) => g.regions[id])) : income(g, nat)) - now); } finally { ids.forEach((id, i) => { g.flags[damageKey(id)] = kept[i]; }); }
+  try { return whatIf(() => Math.max(0, (book ? book.again(ids.map((id) => g.regions[id])) : income(g, nat)) - now)); } finally { ids.forEach((id, i) => { g.flags[damageKey(id)] = kept[i]; }); }
 }
 
 /** Why this nation cannot repair this town now, apart from the money; null when it can. */
@@ -214,7 +219,7 @@ export function townsDamaged(g: Game): { region: number; town: string; damage: n
   return out;
 }
 
-/** What 'Repair all' would do: the towns it can pay for now, the dearest first, and what is left over for want of money. */
+/** What 'Repair all' would do: the towns worth it that it can pay for now, the dearest first, and what is left over for want of money. */
 export interface RepairAll {
   /** Every damaged town the nation holds. */
   towns: RepairView[];
@@ -222,22 +227,34 @@ export interface RepairAll {
   pick: RepairView[];
   cost: number;
   gain: number;
-  /** The price of repairing every one of them that can be worked on (not under siege). */
+  /** The price of repairing every one of them that can be worked on (not under siege) and is worth it. */
   all: number;
   /** The ones that can be worked on but must wait for money. */
   short: number;
+  /** The ones left alone because their damage costs next to nothing (REPAIR_BACK), and what repairing them would cost. */
+  idle: { n: number; cost: number };
 }
 
-export function repairAllPlan(g: Game, nat: string): RepairAll {
-  const towns = damagedTowns(g, nat);
+/**
+ * 'Repair all' leaves a town alone whose repair would not pay for itself in this many months, as the list of towns worth
+ * building in does (townworth.ts). A town that pays next to nothing has the least price all the same: Britain in April
+ * 1942 paid 1,660 at that press, 950 of it for nineteen desert posts whose damage cost 1 a month together (the wars read
+ * on 25 December 2026). Each still has its own Repair button. A staff's own rule is tighter (repairPays).
+ */
+export const REPAIR_BACK = 36;
+
+/** (`towns`: every damaged town of his, where the caller has read them already.) */
+export function repairAllPlan(g: Game, nat: string, towns = damagedTowns(g, nat)): RepairAll {
   const pick: RepairView[] = [];
+  const idle = { n: 0, cost: 0 };
   let left = g.nations[nat]?.pp ?? 0, cost = 0, all = 0, short = 0;
   for (const t of towns) {
     if (t.why && !t.poor) continue;
+    if (t.cost > t.lost * REPAIR_BACK) { idle.n++; idle.cost = tenth(idle.cost + t.cost); continue; }
     all += t.cost;
     if (t.cost <= left) { pick.push(t); left -= t.cost; cost += t.cost; } else short++;
   }
-  return { towns, pick, cost: tenth(cost), gain: repairGain(g, nat, pick.map((t) => t.region)), all: tenth(all), short };
+  return { towns, pick, cost: tenth(cost), gain: repairGain(g, nat, pick.map((t) => t.region)), all: tenth(all), short, idle };
 }
 
 // ---- Repairing -------------------------------------------------------------------------------------
@@ -282,7 +299,7 @@ export function undoRepair(g: Game, nat: string, region: number): boolean {
   return true;
 }
 
-/** Repairs every town the treasury can pay for, the ones whose damage costs most first. Returns the towns repaired. */
+/** Repairs every town worth it that the treasury can pay for, the ones whose damage costs most first. Returns the towns repaired. */
 export function repairAll(g: Game, nat: string): string[] {
   const done: string[] = [];
   for (const t of repairAllPlan(g, nat).pick) if (repairCity(g, nat, t.region)) done.push(t.town);

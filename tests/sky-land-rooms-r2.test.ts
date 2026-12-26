@@ -131,12 +131,12 @@ describe('THE OCCUPIED LAND', () => {
     const all = presses(page).find((b) => b.act === 'land:take:all:POL');
     expect(all.ok).toBe(true);
     const row = page.sections[0].rows[1], first = row.buttons[0].act;
-    const [gives, squeezed] = [...row.lines[0].matchAll(/([\d,]+) money/g)].map((m: any) => Number(m[1].replace(/,/g, '')));
+    const [gives, squeezed] = [...row.lines[0].matchAll(/([\d,]+) for the treasury/g)].map((m: any) => Number(m[1].replace(/,/g, '')));
     expect(squeezed).toBeGreaterThan(gives);
     expect(TC.act(first).ok).toBe(true);
     const taken = TC.page('occupied', -1);
     expect(taken.headline).toMatch(/You are squeezing 1 of/);
-    expect(taken.sections[0].rows[1].lines[0]).toContain(`gives ${squeezed.toLocaleString('en-US')} money`);
+    expect(taken.sections[0].rows[1].lines[0]).toContain(`gives ${squeezed.toLocaleString('en-US')} for the treasury`);
     expect(TC.act('land:take:all:POL').note).toMatch(/More is taken from \d+ provinces of Poland/);
     expect(TC.act('land:ease:all:POL').note).toMatch(/You ease off \d+ provinces of Poland/);
     expect(TC.page('occupied', -1).headline).toMatch(/occupied provinces give you/);

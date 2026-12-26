@@ -24,6 +24,9 @@ namespace LandDesk
 		int Side = -1;
 		/** 0 to 1: how far it has faded (the screen keeps the last few, the newest bright). */
 		double Age = 0.0;
+		/** How much it matters, for a screen short of room: 0 small news, 1 ordinary, 2 a unit that gives way, 3 a whole army
+		 * (LandHudWords::Gather gives it, LandHudWords::Fit goes by it). */
+		int Weight = 1;
 	};
 
 	struct Words

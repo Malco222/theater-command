@@ -23,6 +23,7 @@
 #include "StaticMeshResources.h"
 #include "TheaterCommand.h"
 
+#include <algorithm>
 #include <atomic>
 
 /** One form of a finer ship in the picture's own buffers, kept while any ship is drawn with it. */
@@ -41,6 +42,9 @@ public:
 	 * pivot, its guns about theirs, or about the house's in the far form, which is drawn as one with it). */
 	ShipFineCore::Mesh Ranges; // (its groups only: the points are let go once they are in the buffers)
 	TArray<FBox> Boxes;
+	/** Her light guns' pieces, two a mount, last among her hull's triangles, and their boxes, in her own frame (near form only). */
+	std::vector<ShipFineCore::Range> Apart;
+	TArray<FBox> ApartBoxes;
 
 	/** The buffers made on the drawing thread, from what Fill put in them. Game thread, once. */
 	static void Begin(const TSharedPtr<FShipFineShape, ESPMode::ThreadSafe>& Shape)
@@ -167,6 +171,7 @@ struct FShipFineStore::FJob
 	TSharedPtr<ShipDecks::Grid, ESPMode::ThreadSafe> Decks; // (where her decks stand, if asked for: filled from the mesh)
 	std::vector<std::pair<uint32_t, uint32_t>> Figures;     // (her still figures, left out where her living crew is drawn)
 	uint32_t FiguresOf = 0;                                 // (the points of the near form they are of)
+	TSharedPtr<ShipGunMounts::File, ESPMode::ThreadSafe> Guns; // (the pieces of her light guns and her second battery, kept apart; read by nobody else while this runs)
 	double Seconds = 0.0;
 	bool bGood = false;
 	std::atomic<bool> bDone{ false };
@@ -194,6 +199,23 @@ struct FShipFineStore::FJob
 			if (bEvenShade && Which == ShipFineCore::Form::Near)
 			{
 				ShipFineCore::EvenShade(Mesh);
+			}
+			if (Which == ShipFineCore::Form::Near && Guns.IsValid())
+			{
+				if (Mesh.Points == Guns->Near)
+				{
+					std::vector<ShipGunMounts::Runs> Pieces;
+					for (size_t K = 0; K < Guns->Many(); ++K)
+					{
+						Pieces.push_back(Guns->At(K).Turns);
+						Pieces.push_back(Guns->At(K).Lifts);
+					}
+					Shape->Apart = ShipFineCore::SetApart(Mesh, Pieces);
+				}
+				else
+				{
+					UE_LOG(LogTheater, Warning, TEXT("Stage: %s's guns were measured on another near form (%u points, hers has %u): they stand as built."), *Name, Guns->Near, Mesh.Points);
+				}
 			}
 			std::vector<ShipFineCore::Coat> Coats;
 			ShipFineCore::PaintAll(Mesh, Head->Paints, Paint, Coats);
@@ -276,6 +298,15 @@ private:
 			const ShipGritCore::Mark Mark = bMarks ? ShipFineParts::MarkOf(Mesh, *Head, K, Group, Pivots[Group].Z) : ShipGritCore::Mark();
 			Into.StaticMeshVertexBuffer.SetVertexUV(Slot, 0, FVector2f(Mark.U, Mark.V));
 			Into.ColorVertexBuffer.VertexColor(Slot) = Colours[K];
+		}
+		Shape->ApartBoxes.Init(FBox(ForceInit), static_cast<int32>(Shape->Apart.size()));
+		for (int32 Piece = 0; Piece < Shape->ApartBoxes.Num(); ++Piece)
+		{
+			const ShipFineCore::Range& Run = Shape->Apart[static_cast<size_t>(Piece)];
+			for (uint32 I = Run.FirstIndex; I < Run.FirstIndex + Run.Indices; ++I)
+			{
+				Shape->ApartBoxes[Piece] += ShipFineParts::At(Mesh, static_cast<int32>(Mesh.Index[I])) * UnitsPerMetre;
+			}
 		}
 		Shape->IndexBuffer.Indices.SetNumUninitialized(static_cast<int32>(Mesh.Index.size()));
 		ShipFineCore::Turned(Mesh, Shape->IndexBuffer.Indices.GetData());
@@ -484,6 +515,10 @@ TSharedPtr<FShipFineShape, ESPMode::ThreadSafe> FShipFineStore::Shape(const FStr
 			Job->Figures = Left->Runs;
 			Job->FiguresOf = Left->NearPoints;
 		}
+		if (Which == ShipFineCore::Form::Near)
+		{
+			Job->Guns = GunFiles.FindRef(Name);
+		}
 		Job->Shape = FShipFineShape::Make();
 		if (Which == ShipFineCore::Form::Mid && !DeckGrids.Contains(Name))
 		{
@@ -545,6 +580,30 @@ void FShipFineStore::LeaveOut(const FString& Name, const std::vector<std::pair<u
 	FLeft& Left = Figures.FindOrAdd(Name);
 	Left.Runs = Runs;
 	Left.NearPoints = NearPoints;
+}
+
+TSharedPtr<ShipGunMounts::File, ESPMode::ThreadSafe> FShipFineStore::GunsApart(const FString& Name)
+{
+	if (const TSharedPtr<ShipGunMounts::File, ESPMode::ThreadSafe>* Known = GunFiles.Find(Name))
+	{
+		return *Known;
+	}
+	TSharedPtr<ShipGunMounts::File, ESPMode::ThreadSafe>& Kept = GunFiles.Add(Name);
+	const FString Path = FPaths::ProjectContentDir() / TEXT("Models") / TEXT("Ships") / TEXT("Mounts") / (Name + TEXT(".json"));
+	FString Text;
+	if (FPaths::FileExists(Path) && FFileHelper::LoadFileToString(Text, *Path))
+	{
+		const TSharedPtr<ShipGunMounts::File, ESPMode::ThreadSafe> Made = MakeShared<ShipGunMounts::File, ESPMode::ThreadSafe>();
+		if (!ShipGunMounts::Read(std::string(TCHAR_TO_UTF8(*Text)), *Made))
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Stage: %s's measured guns do not read: they stand as built."), *Name);
+		}
+		else if (Made->Many() > 0)
+		{
+			Kept = Made;
+		}
+	}
+	return Kept;
 }
 
 TSharedPtr<ShipDecks::Grid, ESPMode::ThreadSafe> FShipFineStore::Decks(const FString& Name) const
@@ -609,7 +668,7 @@ void FShipFineStore::Tidy(double InNow)
 
 namespace
 {
-	/** One run of a shared mesh, drawn once and kept (Campaign/TheaterStillMesh's own way, off shared buffers). */
+	/** Runs of a shared mesh, most often one, drawn once and kept (Campaign/TheaterStillMesh's own way, off shared buffers). */
 	class FShipFineProxy final : public FPrimitiveSceneProxy
 	{
 	public:
@@ -619,10 +678,10 @@ namespace
 			return reinterpret_cast<size_t>(&UniquePointer);
 		}
 
-		FShipFineProxy(UShipFineComponent* Component, const TSharedPtr<FShipFineShape, ESPMode::ThreadSafe>& InShape, const ShipFineCore::Range& InRun)
+		FShipFineProxy(UShipFineComponent* Component, const TSharedPtr<FShipFineShape, ESPMode::ThreadSafe>& InShape, std::vector<ShipFineCore::Range>&& InRuns)
 			: FPrimitiveSceneProxy(Component)
 			, Shape(InShape)
-			, Run(InRun)
+			, Runs(MoveTemp(InRuns))
 			, Material(Component->GetMaterial(0))
 			, MaterialRelevance(Component->GetMaterialRelevance(GetScene().GetShaderPlatform()))
 		{
@@ -636,22 +695,25 @@ namespace
 
 		virtual void DrawStaticElements(FStaticPrimitiveDrawInterface* PDI) override
 		{
-			FMeshBatch Mesh;
-			FMeshBatchElement& Element = Mesh.Elements[0];
-			Element.IndexBuffer = &Shape->IndexBuffer;
-			Element.FirstIndex = Run.FirstIndex;
-			Element.NumPrimitives = Run.Indices / 3;
-			Element.MinVertexIndex = Run.LeastPoint;
-			Element.MaxVertexIndex = Run.MostPoint;
-			Mesh.VertexFactory = &Shape->VertexFactory;
-			Mesh.MaterialRenderProxy = Material->GetRenderProxy();
-			Mesh.ReverseCulling = IsLocalToWorldDeterminantNegative();
-			Mesh.Type = PT_TriangleList;
-			Mesh.DepthPriorityGroup = SDPG_World;
-			Mesh.bCanApplyViewModeOverrides = false;
-			Mesh.LODIndex = 0;
-			PDI->ReserveMemoryForMeshes(1);
-			PDI->DrawMesh(Mesh, FLT_MAX);
+			PDI->ReserveMemoryForMeshes(static_cast<int32>(Runs.size()));
+			for (const ShipFineCore::Range& Run : Runs)
+			{
+				FMeshBatch Mesh;
+				FMeshBatchElement& Element = Mesh.Elements[0];
+				Element.IndexBuffer = &Shape->IndexBuffer;
+				Element.FirstIndex = Run.FirstIndex;
+				Element.NumPrimitives = Run.Indices / 3;
+				Element.MinVertexIndex = Run.LeastPoint;
+				Element.MaxVertexIndex = Run.MostPoint;
+				Mesh.VertexFactory = &Shape->VertexFactory;
+				Mesh.MaterialRenderProxy = Material->GetRenderProxy();
+				Mesh.ReverseCulling = IsLocalToWorldDeterminantNegative();
+				Mesh.Type = PT_TriangleList;
+				Mesh.DepthPriorityGroup = SDPG_World;
+				Mesh.bCanApplyViewModeOverrides = false;
+				Mesh.LODIndex = 0;
+				PDI->DrawMesh(Mesh, FLT_MAX);
+			}
 		}
 
 		virtual FPrimitiveViewRelevance GetViewRelevance(const FSceneView* View) const override
@@ -682,7 +744,7 @@ namespace
 
 	private:
 		TSharedPtr<FShipFineShape, ESPMode::ThreadSafe> Shape;
-		ShipFineCore::Range Run;
+		std::vector<ShipFineCore::Range> Runs;
 		UMaterialInterface* Material = nullptr;
 		FMaterialRelevance MaterialRelevance;
 	};
@@ -697,15 +759,47 @@ UShipFineComponent::UShipFineComponent(const FObjectInitializer& ObjectInitializ
 
 void UShipFineComponent::Draw(const TSharedPtr<FShipFineShape, ESPMode::ThreadSafe>& Given, int32 First, int32 Last)
 {
-	if (Drawn == Given && FirstGroup == First && LastGroup == Last)
+	if (Drawn == Given && FirstGroup == First && LastGroup == Last && OnlyPiece < 0)
 	{
 		return;
 	}
 	Drawn = Given;
 	FirstGroup = First;
 	LastGroup = Last;
+	OnlyPiece = -1;
+	LeftPieces.Reset();
 	UpdateBounds();
 	MarkRenderStateDirty();
+}
+
+void UShipFineComponent::DrawApart(const TSharedPtr<FShipFineShape, ESPMode::ThreadSafe>& Given, int32 Piece)
+{
+	if (Drawn == Given && OnlyPiece == Piece)
+	{
+		return;
+	}
+	Drawn = Given;
+	FirstGroup = LastGroup = 0;
+	OnlyPiece = Piece;
+	LeftPieces.Reset();
+	UpdateBounds();
+	MarkRenderStateDirty();
+}
+
+void UShipFineComponent::LeavePieces(const TArray<int32>& Pieces)
+{
+	TArray<int32> Sorted = Pieces;
+	Sorted.Sort();
+	if (Sorted != LeftPieces)
+	{
+		LeftPieces = MoveTemp(Sorted);
+		MarkRenderStateDirty(); // (her bounds stay the whole ship's)
+	}
+}
+
+int32 UShipFineComponent::PiecesOf(const TSharedPtr<FShipFineShape, ESPMode::ThreadSafe>& Of)
+{
+	return Of.IsValid() ? static_cast<int32>(Of->Apart.size()) : 0;
 }
 
 void UShipFineComponent::OnComponentDestroyed(bool bDestroyingHierarchy)
@@ -722,14 +816,34 @@ void UShipFineComponent::BeginDestroy()
 
 FPrimitiveSceneProxy* UShipFineComponent::CreateSceneProxy()
 {
-	const ShipFineCore::Range Run = Drawn.IsValid() ? Drawn->Ranges.Between(FirstGroup, LastGroup) : ShipFineCore::Range();
-	return Run.Indices > 0 ? new FShipFineProxy(this, Drawn, Run) : nullptr;
+	if (!Drawn.IsValid())
+	{
+		return nullptr;
+	}
+	std::vector<ShipFineCore::Range> Runs;
+	if (OnlyPiece >= 0)
+	{
+		Runs.push_back(static_cast<size_t>(OnlyPiece) < Drawn->Apart.size() ? Drawn->Apart[static_cast<size_t>(OnlyPiece)] : ShipFineCore::Range());
+	}
+	else
+	{
+		Runs = ShipFineCore::Without(Drawn->Ranges.Between(FirstGroup, LastGroup), Drawn->Apart, std::vector<int>(LeftPieces.GetData(), LeftPieces.GetData() + LeftPieces.Num()));
+	}
+	Runs.erase(std::remove_if(Runs.begin(), Runs.end(), [](const ShipFineCore::Range& Of) { return Of.Indices == 0; }), Runs.end());
+	return Runs.empty() ? nullptr : new FShipFineProxy(this, Drawn, MoveTemp(Runs));
 }
 
 FBoxSphereBounds UShipFineComponent::CalcBounds(const FTransform& LocalToWorld) const
 {
 	FBox Box(ForceInit);
-	if (Drawn.IsValid())
+	if (Drawn.IsValid() && OnlyPiece >= 0)
+	{
+		if (Drawn->ApartBoxes.IsValidIndex(OnlyPiece))
+		{
+			Box += Drawn->ApartBoxes[OnlyPiece];
+		}
+	}
+	else if (Drawn.IsValid())
 	{
 		for (int32 K = FirstGroup; K <= LastGroup; ++K)
 		{

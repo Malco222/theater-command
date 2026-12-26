@@ -71,6 +71,7 @@ namespace SeaFeed
 		// (the naval rules' "Friendly torpedoes" switch, where the field says it: TC.seaStart and the
 		// rules' recorder both write ownWater from 27 November. The torpedo words' gate alone: FriendlyTorpedoes)
 		Out.bOwnWater = J["ownWater"].Truth(false);
+		Out.bGunsOut = J["gunsOut"].Truth(false); // (a gun that is hit is out for good: src/battle/sea/sim.ts gunsOut)
 		// A convoy's night (ruling 241, form.md §5): light{sun, moon, vis}, each a number or an object. sun: the sun's height
 		// (degrees, below 0 at night), or {up}; moon: the share of her lit, or {lit, up, from} (her height and bearing,
 		// degrees); vis: how far a ship is seen (metres). And the boats' and the depth charges' own: subs{scope, deep,
@@ -88,6 +89,7 @@ namespace SeaFeed
 			Out.MoonFrom = Moon.IsObject() ? Moon["from"].Num(180.0) : 180.0;
 			Out.Seeing = std::max(0.0, Light["vis"].Num(0.0));
 		}
+		Out.bByNight = Out.bLight && J["night"]["star"].IsObject();
 		const Json& Subs = J["subs"];
 		Out.ScopeKeel = std::max(1.0, Subs["scope"].Num(Out.ScopeKeel));
 		Out.DeepKeel = std::max(Out.ScopeKeel, Subs["deep"].Num(Out.DeepKeel));
@@ -112,6 +114,20 @@ namespace SeaFeed
 
 	namespace
 	{
+		/** Turrets knocked out: of how many, how many of them look ahead, and which are out, counted from the bow. */
+		void ReadTurrets(const Json& J, SeaShow::TurretsOut& Out, const char* Which = "out")
+		{
+			Out = SeaShow::TurretsOut();
+			if (!J.IsObject() || !J["of"].IsNumber()) return;
+			Out.Of = std::clamp(J["of"].Int(), 0, 12);
+			Out.Fore = std::clamp(J["fore"].Int(0), 0, Out.Of);
+			const Json& Is = J[Which];
+			for (size_t K = 0; K < Is.Count() && K < 12; ++K)
+			{
+				if (Is.At(K).IsNumber() && Is.At(K).Int() >= 0 && Is.At(K).Int() < Out.Of) Out.Which.push_back(Is.At(K).Int());
+			}
+		}
+
 		void ReadPiece(const Json& U, Memory& Kept, SeaShow::Piece& P)
 		{
 			P.Id = U["id"].Int();
@@ -150,6 +166,8 @@ namespace SeaFeed
 			P.Run = X["run"].IsNumber() ? X["run"].Int() : -1;
 			P.bScreen = X["screen"].Truth(false);
 			P.Planes = X["planes"].Num(1.0);
+			// (the turrets out on her ship that is being hit now, bow to stern: every view says; none said, all fire)
+			ReadTurrets(X["turrets"], P.Turrets);
 			P.bStrikeWinding = false;
 			const Json& Ab = U["abilities"];
 			for (size_t K = 0; K < Ab.Count(); ++K)
@@ -189,6 +207,7 @@ namespace SeaFeed
 				}
 			}
 			P.GunOn = X["gun"].IsNumber() ? X["gun"].Int() : -1;
+			P.bUnseen = X["unseen"].Truth(false);
 			// (her gun's bore where the battle names it, as last told: a boat's gun is the same gun all night; a bore past any
 			// ship's deck gun is not read)
 			if (X["gunMm"].IsNumber() && X["gunMm"].Num() > 0.0 && X["gunMm"].Num() <= 200.0) P.GunMm = X["gunMm"].Num();
@@ -235,6 +254,11 @@ namespace SeaFeed
 			Out.Share = X["share"].Num(0.0);
 			Out.Cls = X["cls"].Str("");
 			Out.Why = X["why"].Str("");
+			if (Out.What == "sea:turret") ReadTurrets(X, Out.Turrets, "now");
+			// (a fleet action by night: a salvo let go by ships the other side has not made out; a star shell's flight and burning)
+			Out.bUnseen = X["unseen"].Truth(false);
+			Out.In = std::clamp(X["in"].Num(0.0), 0.0, 120.0);
+			Out.Burn = std::clamp(X["burn"].Num(0.0), 0.0, 300.0);
 			Out.Hand = X["hand"].Int(0);
 			Out.Course = X["course"].Num(0.0);
 			// (a negative hull is "not known", as absent: never read as a ship worn through)

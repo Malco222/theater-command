@@ -11,6 +11,7 @@
 // TODO(polish): ships that went out of the fight burning (SeaLosses.burnt) come home afloat; the rules could take
 // them in for repair (their fleet's readiness) once the design director rules on it.
 
+import { orderFleetAttack } from '../../campaign/fleetattack';
 import { atSea, seaField, surfaceShips, type SeaFought, type SeaMeeting } from '../../campaign/navy';
 import { loadGame, saveGame } from '../../campaign/save';
 import type { Game } from '../../campaign/types';
@@ -45,6 +46,28 @@ export function seaAhead(g: Game, close: (copy: Game) => void): SeaAhead[] {
     return undefined;
   };
   try { close(copy); } finally { seaField.fought = before; }
+  return out;
+}
+
+/**
+ * The action that sending fleet `id` straight at enemy fleet `target` now would come to (fleetattack.ts), found as
+ * seaAhead finds a month's: the order is given on a copy of the game, on the dice it would be given on here. Null where
+ * it comes to none the field can fight: the enemy is not found or makes for port, lies in harbour (its guns and ships at
+ * anchor are the staff's figures, not the field's), or has no gun ship. Rolls no dice and changes nothing in g.
+ */
+export function attackAhead(g: Game, id: number, target: number): SeaAhead | null {
+  const foe = g.fleets.find((f) => f.id === target);
+  if (!foe || !atSea(foe)) return null;
+  const copy = loadGame(saveGame(g));
+  if (!copy) return null;
+  let out: SeaAhead | null = null;
+  const before = seaField.fought;
+  seaField.fought = (m) => {
+    const ticket = seaTicket(copy, m);
+    if (fieldFights(ticket)) out = { key: meetingKey(m), meeting: m, ticket };
+    return undefined;
+  };
+  try { orderFleetAttack(copy, id, target); } finally { seaField.fought = before; }
   return out;
 }
 

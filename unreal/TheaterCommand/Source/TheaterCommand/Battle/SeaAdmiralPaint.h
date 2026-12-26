@@ -123,7 +123,8 @@ namespace SeaAdmiral
 		std::vector<Spot> Spots;
 		/** The words by number; kept by the desk between frames. */
 		WordBook* Book = nullptr;
-		/** The pointer's form: 0 the arrow, 1 a hand over a button or a ship of his, 2 the cross over an enemy to engage. */
+		/** The pointer's form: 0 the arrow, 1 a hand over a button or a ship of his, 2 the cross over an enemy to engage,
+		 * 3 none: the desk has stepped aside while he watches (Desk::StepsAside). */
 		int Pointer = 0;
 		void Clear();
 		const std::string& WordOf(const Item& I) const { return Book->Text(I.Word); }

@@ -143,6 +143,13 @@ namespace AirHudWords
 			return std::to_string(static_cast<int>(std::lround(100.0 * std::clamp(Share, 0.0, 1.0)))) + "%";
 		}
 
+		/** A chance as a player says it: "about 27%", and in words where a figure would claim to be sure ("about 0%"). */
+		std::string ChanceOf(double Share)
+		{
+			const long Of = std::lround(100.0 * std::clamp(Share, 0.0, 1.0));
+			return Of <= 1 ? "almost none" : Of >= 99 ? "almost certain" : "about " + PercentOf(Share);
+		}
+
 		/** The squadron as a sentence names it, with the article its own dispatch gives it: "the 303rd Bomb Group". The
 		 * enemy's tag has the country word before the name ("American 18th Pursuit Group"), its losses' lines have it
 		 * elsewhere ("An American aircraft of the 18th Pursuit Group"). */
@@ -173,7 +180,26 @@ namespace AirHudWords
 			{ "air:spent:plain", "are out of ammunition and heading home" },
 			{ "withdrawn", "have landed" },
 			{ "wavering", "are wavering" },
-			{ "routing", "break off and head for home" } };
+			{ "routing", "break off and head for home" },
+			{ "air:back", "go back to the bombers" },
+			{ "air:next", "turn on the next of the raiders" },
+			{ "air:engage", "have broken away from the bombers to take on the attackers" },
+			{ "air:hold:shut", "are left to the fighters while the guns below hold their fire" },
+			{ "air:hold:open", "come under fire from the guns again" },
+			{ "air:day:late", "are late at the rendezvous: the bombers fly on alone for now" },
+			{ "air:day:missed", "have missed the rendezvous: the bombers go on without them" },
+			{ "air:day:after", "set out after the bombers at full throttle" },
+			{ "air:day:met", "have caught up with the bombers" },
+			{ "air:day:found", "have found the bomber stream at last and race after it" },
+			{ "air:day:feint", "have been sent after a feint and are far from the raid" },
+			{ "air:day:back", "turn for the raid at last, back from chasing a feint" },
+			{ "air:day:ground", "are still on the ground: their controllers have not placed the raid yet" },
+			{ "air:day:orbit", "are circling, waiting for word of where the raid is" },
+			{ "air:day:vector", "know at last where the raid is and turn for it" },
+			{ "air:day:led", "are well led today: their attacks go in hard and together" },
+			{ "air:day:ragged", "go in piecemeal today: their leaders cannot hold them together" },
+			{ "air:day:placed", "are well placed by their controllers and come in on the raid in strength" },
+			{ "air:day:loose", "fly loose formations today: their gunners cannot cover each other" } };
 	}
 
 	std::string Aim::Line() const
@@ -185,7 +211,13 @@ namespace AirHudWords
 	{
 		Aim Out;
 		Out.Time = RunLine;
-		const std::string Place = Capitals(Board.PlaceName);
+		const std::string Place = Capitals(Board.PlaceSaid());
+		if (ForTheSky(Board.PlaceKind) && Board.bFieldsAlone)
+		{
+			// (bombers alone: they go for the airfields, and no sky is won without a fighter in it)
+			Out.Task = MyIndex != 0 ? "KEEP THE BOMBERS OFF YOUR AIRFIELDS" : (Place.empty() ? "HIT THE AIRFIELDS" : "HIT THE AIRFIELDS OF " + Place) + " AND GET HOME";
+			return Out;
+		}
 		if (ForTheSky(Board.PlaceKind))
 		{
 			Out.Task = Place.empty() ? "WIN THE SKY" : "WIN THE SKY OVER " + Place;
@@ -202,17 +234,21 @@ namespace AirHudWords
 		std::string What = Place.empty() ? "THE TARGET" : Place;
 		if (Board.PlaceKind == "ground") What = "THE TROOPS";
 		else if (Board.PlaceKind == "harbour") What = Place.empty() ? "THE SHIPS" : "THE SHIPS AT " + Place;
-		else if (Board.PlaceKind == "fleet") What = Board.FleetName.empty() ? "THE ENEMY FLEET" : "THE " + Capitals(Board.FleetName);
+		else if (Board.PlaceKind == "fleet") What = Board.FleetName.empty() ? "THE ENEMY FLEET" : (Board.FleetName.rfind("Force ", 0) == 0 ? "" : "THE ") + Capitals(Board.FleetName);
 		Out.Task = "HIT " + What + (bShips ? " AND GET HOME" : " AND BRING THE BOMBERS HOME");
 		return Out;
 	}
 
 	Standing StandingOf(const AirFeed::Sky& Board, const AirFeed::Top& Head, int MyIndex, const std::string& Theirs, bool bToFall, int ShipsHit, int ShipsSunk, int Won, bool bFalling,
-		int ShipsAblaze)
+		int ShipsAblaze, double MyChance)
 	{
 		Standing Out;
 		const int Mine = MyIndex == 0 ? Head.LostAtt : Head.LostDef, Their = MyIndex == 0 ? Head.LostDef : Head.LostAtt;
-		const bool bSky = ForTheSky(Board.PlaceKind);
+		// (a fight for the sky with bombers in it counts what they do to the airfields: only without them is it aircraft alone)
+		const bool bSky = ForTheSky(Board.PlaceKind) && !Board.bFields;
+		// (a defender has no countdown of the raid's to go by: its bombs are to come until the rules have counted some, or
+		// the raid has turned for home)
+		const bool bToCome = bToFall || bFalling || (MyIndex != 0 && !Head.bWinding);
 		if (Won == 0 || Won == 1)
 		{
 			Out.Way = Won == MyIndex ? 1 : -1;
@@ -222,12 +258,23 @@ namespace AirHudWords
 		{
 			Out.Word = "NO LOSSES YET";
 		}
+		else if (!bSky && bToCome && Head.Worth <= 0.0 && ShipsHit <= 0 && !Head.bCut && !Head.bRuined)
+		{
+			// (the bombs still aboard or in the air, none counted yet: the rules' scale has only the aircraft lost on it, and a
+			// raid loses aircraft on its way in whatever its bombs go on to do. Over Oahu that read BEHIND SO FAR for 196
+			// battle seconds, thirteen minutes at x1, beside "Your chance now: about 100%", and AHEAD SO FAR to a defender
+			// about to lose his ships. No verdict where there is none yet: the losses, and that the bombs are still to come.)
+			Out.Word = "SO FAR";
+		}
 		else
 		{
 			// (the rules' own scale: the raid is ahead at a ratio of 1 or more, sim.ts judge)
 			const bool bRaidAhead = !(Head.Ratio < 1.0);
 			Out.Way = bRaidAhead == (MyIndex == 0) ? 1 : -1;
-			Out.Word = Out.Way > 0 ? "AHEAD SO FAR" : "BEHIND SO FAR";
+			// (and never against the rules' own forecast over it: Midway as the Japanese read AHEAD SO FAR in green under
+			// "Your chance now: about 0%", the screens' tester, 26 December 2026)
+			if (MyChance >= 0.0 && (Out.Way > 0 ? MyChance < 0.4 : MyChance > 0.6)) Out.Way = 0;
+			Out.Word = Out.Way > 0 ? "AHEAD SO FAR" : Out.Way < 0 ? "BEHIND SO FAR" : "SO FAR";
 		}
 		if (Mine + Their > 0)
 		{
@@ -246,16 +293,43 @@ namespace AirHudWords
 		else if (Head.Worth >= 0.5)
 		{
 			const int Worth = static_cast<int>(std::lround(Head.Worth));
-			Add("The bombs count as " + std::to_string(Worth) + " aircraft");
+			Add((Board.bFields ? "Airfield damage worth " : "Bomb damage worth ") + std::to_string(Worth) + " aircraft");
 		}
 		else if (bToFall) Add("The bombs are still to fall");
 		else if (bFalling) Add(Board.PlaceKind == "harbour" || Board.PlaceKind == "fleet" ? "The attack on the ships is going in" : "The bombs are falling");
 		return Out;
 	}
 
-	std::string ChanceLine(double Card, double Now)
+	std::string ChanceLine(double Card, double Now, bool bTight)
 	{
-		return "Your chance now: about " + PercentOf(Now) + (Card >= 0.0 ? " (" + PercentOf(Card) + " at the start)" : std::string());
+		if (bTight)
+		{
+			return "Chance: " + ChanceOf(Now);
+		}
+		const std::string Is = ChanceOf(Now), Was = Card >= 0.0 ? ChanceOf(Card) : Is;
+		return "Your chance now: " + Is + (Was == Is ? std::string() : " (" + (Was.rfind("about ", 0) == 0 ? Was.substr(6) : Was) + " at the start)");
+	}
+
+	std::string FastSays(const std::string& Tag)
+	{
+		const std::string Fast = "\xC3\x97" "10 ";
+		if (Tag.rfind(Fast, 0) != 0) return Tag;
+		std::string Rest = Tag.substr(Fast.size());
+		for (char& C : Rest) C = static_cast<char>(std::tolower(static_cast<unsigned char>(C)));
+		if (Rest == "until the formations meet") Rest = "until the fighters meet";
+		return "Running fast " + Rest;
+	}
+
+	std::string Verdict(const std::string& Level, double Ratio)
+	{
+		if (Level.empty()) return Level;
+		const std::string Close = "CLOSE ";
+		if (Level.rfind(Close, 0) == 0)
+		{
+			// ("Close" reads as "shut this"; and the rules' middle band reaches to two to one, too far for a narrow win)
+			return ((Ratio >= 1.5 || Ratio <= 1.0 / 1.5) ? "A " : "A NARROW ") + Level.substr(Close.size());
+		}
+		return (std::string("AEIOU").find(Level[0]) != std::string::npos ? "AN " : "A ") + Level;
 	}
 
 	std::string LineOf(const Told& T, const std::string& Name)
@@ -284,7 +358,7 @@ namespace AirHudWords
 
 	bool Small(const std::string& What)
 	{
-		return What == "air:straggle" || What == "air:fireout" || What == "air:limped" || What == "air:hold" || What == "withdrawn";
+		return What == "air:straggle" || What == "air:fireout" || What == "air:limped" || What.rfind("air:hold", 0) == 0 || What == "withdrawn";
 	}
 
 	std::vector<Told> Newest(const std::vector<Told>& All, size_t Most)
@@ -302,7 +376,8 @@ namespace AirHudWords
 	std::string BarSays(const AirFeed::Sky& Board)
 	{
 		const std::string Kind = Board.PlaceKind;
-		const std::string Counts = ForTheSky(Kind) ? "It moves with the aircraft each side has lost."
+		const std::string Counts = ForTheSky(Kind) && !Board.bFields ? "It moves with the aircraft each side has lost."
+			: ForTheSky(Kind) ? "It moves with the aircraft each side has lost, and with what the bombs do to the airfields."
 			: Kind == "harbour" || Kind == "fleet" ? "It moves with the aircraft each side has lost, and with the ships the bombs hit: a carrier or a battleship counts as many aircraft."
 			: Kind == "ground" ? "It moves with the aircraft each side has lost, and with what the bombs do to the troops."
 			: "It moves with the aircraft each side has lost, and with what the bombs hit: a wrecked factory counts as many aircraft.";
@@ -335,6 +410,14 @@ namespace AirHudWords
 			Now = Turned(Now, Pair[0], Pair[1]);
 			if (Now != Name) Offer(Now, false);
 		}
+		// A carrier wing by its fleet alone: "HOME FLEET" twice, the card's sign saying which are the fighters, where "HOME
+		// FLEET C..." stood beside "HOME FLEET S...".
+		const size_t Wing = std::min(Name.find(" carrier "), Name.find(" strike wing"));
+		if (Wing != std::string::npos && Wing > 0)
+		{
+			Offer(Name.substr(0, Wing), true);
+			return Out;
+		}
 		if (!HasDigit(Name))
 		{
 			return Out;
@@ -347,6 +430,7 @@ namespace AirHudWords
 			const std::string Whole = CodeOf(Name.substr(0, Of));
 			Offer(Whole + Name.substr(Of), true);
 			Offer(HasDigit(Whole.substr(0, 1)) ? std::to_string(K) + "/" + Whole : Placed(K) + " " + Whole, true);
+			if (HasDigit(Whole.substr(0, 1))) Offer(std::to_string(K) + "/" + Unplaced(Whole), true);
 			Offer(Placed(K), true);
 		}
 		else if (Comma != std::string::npos && Numbers(WordsOf(Name).front()) && !HasDigit(Name.substr(0, Comma)))
@@ -363,6 +447,9 @@ namespace AirHudWords
 			const std::string Part = Name.substr(Comma + 2), Whole = CodeOf(Name.substr(0, Comma));
 			Offer(Whole + ", " + Part, true);
 			Offer(HasDigit(Whole.substr(0, 1)) ? std::to_string(std::atoi(Part.c_str())) + "/" + Whole : WordsOf(Part).front() + " " + Whole, true);
+			// ("1/8 GBFD" where "1/8TH GBFD" has no room: the wing's number alone stood on the cards of three divisions at once,
+			// four cards "1ST" side by side over Berlin with 61 squadrons, the air tester's find of 26 December 2026)
+			if (HasDigit(Whole.substr(0, 1))) Offer(std::to_string(std::atoi(Part.c_str())) + "/" + Unplaced(Whole), true);
 			Offer(WordsOf(Part).front(), true);
 		}
 		else
@@ -380,8 +467,14 @@ namespace AirHudWords
 		return Out;
 	}
 
-	std::string HintOf(const std::string& Action)
+	std::string HintOf(const std::string& Action, bool bNight, bool bBombs)
 	{
+		// (a night raid's bombers: what the height does to their bombs, as src/battle/air/night.ts has it)
+		if (bNight && Action == "high") return "Fly high. Guns hit you about half as often and fewer searchlights find you, but your bombs fall wider.";
+		if (bNight && Action == "low") return "Fly low. Your bombs fall closer together, but guns hit you 50% more often and more searchlights find you.";
+		// (by day the same choice, as src/battle/air/day.ts has it)
+		if (bBombs && Action == "high") return "Fly high. Guns hit you about half as often and you are harder to dive on, but your bombs fall wider. The climb is slow.";
+		if (bBombs && Action == "low") return "Fly low. Your bombs fall closer together, but guns hit you 50% more often and fighters above can dive on you.";
 		struct Hint
 		{
 			const char* Action;
@@ -390,17 +483,22 @@ namespace AirHudWords
 		static const Hint Hints[] = {
 			{ "hold", "The fighters circle where they are until you send them on." },
 			{ "breakoff", "The squadron leaves the fight and flies home for good. Bombers that have not bombed yet let their bombs go." },
-			{ "low", "Fly low. Guns on the ground hit you half again as often, and fighters above can dive on you." },
+			{ "low", "Fly low. Guns on the ground hit you 50% more often, and fighters above can dive on you." },
 			{ "middle", "Fly at the middle height." },
 			{ "high", "Fly high. Guns on the ground hit you about half as often, and fighters can dive on what is below. The climb is slow." },
 			{ "jettison", "The bombers drop their bombs where they are and turn for home. The target is not hit." },
 			{ "close", "Your fighters stay beside the bombers and fight only what comes at them." },
 			{ "ahead", "Your fighters fly ahead of the bombers and clear the way. The bombers are more alone while they do." },
+			{ "fighters", "Take all your fighter squadrons in hand at once. Press it again for only those not in a fight." },
+			{ "moment", "Go to what matters most now and stay with it. No order is given. Esc goes back to the whole fight." },
 			{ "hunt", "Your fighters leave the bombers and go after the enemy's fighters." },
 			{ "strafe", "Your fighters go down to the road and shoot up the column. Its guns shoot back." },
+			{ "flares:red", "Bomb on the red target flares as they lie. One run and home, but the first flares often fall wide." },
+			{ "flares:green", "Fly one more circle over the target and bomb on the green flares, which mostly fall closer. The guns and night fighters get longer at you." },
+			{ "corkscrew", "The bombers weave steeply to shake off a searchlight or a night fighter. They cannot bomb while they do." },
 			{ "breakoffall", "Every squadron turns for home and the battle ends, most often as a defeat. You are asked first." },
 			{ "staff", "Your staff fights the rest of this battle for you, and you see the result. You are asked first." },
-			{ "ride", "Watch from right behind one aircraft, as in a film. Press it again to come back." },
+			{ "ride", "Watch from right behind one aircraft, as in a film. Esc or C comes back." },
 			{ "lock", "Fly with the squadron's leader. Drag to look all the way round it, scroll to come closer. A click on any aircraft or ship does the same." },
 			{ "map", "Show or hide the small map of the sky." },
 			{ "cards", "Show the next of your squadrons' cards. There are more than fit here at once." },
@@ -408,7 +506,9 @@ namespace AirHudWords
 			{ "speed:0.5", "Half pace, for the thick of the fight." },
 			{ "speed:1", "The battle's own pace." },
 			{ "speed:2", "Twice as fast." },
-			{ "speed:4", "Four times as fast, for the long flight." } };
+			{ "speed:4", "Four times as fast, for the long flight." },
+			{ "pace:slower", "One step slower. The minus key does the same." },
+			{ "pace:faster", "One step faster. The plus key does the same." } };
 		for (const Hint& One : Hints)
 		{
 			if (Action == One.Action) return One.Says;
@@ -416,49 +516,17 @@ namespace AirHudWords
 		return std::string();
 	}
 
-	std::string ShortLists(const std::string& Line, const std::vector<std::string>& Names, int Most)
+	std::string OrderSays(const std::string& Action, bool bDefends)
 	{
-		struct Span
+		if (Action == "close") return "They stay beside the bombers and turn on whatever comes at them. It is the bombers' best cover.";
+		if (Action == "ahead") return "They clear the way ahead. The bombers have less cover while they do.";
+		if (Action == "hunt")
 		{
-			size_t From = 0, To = 0;
-		};
-		// (each squadron named in the line, "the" with it: at each place the longest name that stands there)
-		std::vector<Span> Named;
-		const auto Letter = [&Line](size_t At) { return At < Line.size() && std::isalnum(static_cast<unsigned char>(Line[At])) != 0; };
-		for (size_t At = 0; At < Line.size();)
-		{
-			size_t Long = 0;
-			if (At == 0 || !Letter(At - 1))
-			{
-				const size_t Word = Line.compare(At, 4, "the ") == 0 ? 4 : 0;
-				for (const std::string& Name : Names)
-				{
-					if (Name.size() + Word > Long && !Name.empty() && Line.compare(At + Word, Name.size(), Name) == 0 && !Letter(At + Word + Name.size())) Long = Name.size() + Word;
-				}
-			}
-			if (Long > 0) Named.push_back({ At, At + Long });
-			At += std::max<size_t>(1, Long);
+			return bDefends ? "They go after the enemy's fighters first, not the bombers."
+				: "They leave the bombers and go after the enemy's fighters. Expect to lose more bombers.";
 		}
-		// (and each run of them with nothing but a comma or an "and" between)
-		std::string Out;
-		size_t Told = 0;
-		for (size_t K = 0; K < Named.size();)
-		{
-			size_t End = K + 1;
-			while (End < Named.size())
-			{
-				const std::string Between = Line.substr(Named[End - 1].To, Named[End].From - Named[End - 1].To);
-				if (Between != ", " && Between != " and ") break;
-				++End;
-			}
-			const size_t Run = End - K, Kept = static_cast<size_t>(std::max(1, Most));
-			if (Run > Kept + 1)
-			{
-				Out += Line.substr(Told, Named[K + Kept - 1].To - Told) + " and " + std::to_string(Run - Kept) + " more";
-				Told = Named[End - 1].To;
-			}
-			K = End;
-		}
-		return Out + Line.substr(Told);
+		if (Action == "hold") return bDefends ? "They circle here until you send them on." : "They circle here until you send them on. The bombers fly on without them.";
+		if (Action == "low") return "They go down low. Enemy fighters above can dive on them, and guns on the ground hit more often.";
+		return std::string();
 	}
 }

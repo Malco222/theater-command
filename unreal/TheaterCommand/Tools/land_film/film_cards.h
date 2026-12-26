@@ -56,6 +56,8 @@ namespace LandFilm
 		double Contact = 0.5;             // metres over which it thins out before what is behind it (its softness on the ground)
 		double Foot = 0.0;                // the share of its height over which it thins out downward, from its lower edge up (0 not)
 		double Tips = 0.0;                // the share of its height over which it thins out upward, from its upper edge down (0 not)
+		double Rims = 0.0;                // the share of its width over which it thins out at either side (0 not)
+		double SootFrom = 0.0, SootTo = 0.0, SootLeft = 1.0; // a flame: its picture's red that is still soot, and all flame; what is left of soot (To 0 not)
 		double From = 0.0, To = 1.0;      // how much of its picture it shows, from so far down to so far down
 		double NearGone = 0.6, NearWhole = 4.0; // metres from the lens: gone and whole
 		bool bHaze = true;

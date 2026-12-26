@@ -49,7 +49,7 @@ const ended = battle('end', 'att', true, (lines, d) => {
     const still = fight(lines, d.t);
     check(still.t === d.t && still.ask === true && still.views.length === 0, 'nothing is fought while he is asked');
   }
-  check((TC.landOrder({ do: 'withdrawAll', side: 'att' }) as { ok: boolean; why?: string }).why === 'Choose first: pursue their army, or end the battle.', 'any other order is told to wait for his choice');
+  check((TC.landOrder({ do: 'withdrawAll', side: 'att' }) as { ok: boolean; why?: string }).why === 'Choose first: chase their army, or end the battle.', 'any other order is told to wait for his choice');
   check(order('land:end'), 'END is taken');
   return fight(lines, d.t - 0.5);
 });
