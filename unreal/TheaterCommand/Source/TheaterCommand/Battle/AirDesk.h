@@ -71,6 +71,8 @@ namespace AirDesk
 		/** The real seconds one battle second lasts at the x1 button: SKY.scale of them, twice that with the slower pace on
 		 * (the times on the screen are told in them, Desk::SetSecond). */
 		double SecondS(double Scale) const { return (Scale > 0.1 ? Scale : 0.1) / Pace; }
+		/** And at the x1 button, whichever is pressed (the row "flyLastShot": the battle over, they fly home at it). */
+		double OnePace() const { return Pace; }
 		/** The last Step's fast run, for the row "flyTimeCut" (TimeCut): how far it stood into the clock's own x10 (0 at
 		 * the player's pace, held, in the flyover or in the fight; up to 1 in the run-up or the run home), whether it was
 		 * the run home, and the battle seconds the player's own pace ran in it. Read only: Step runs as it did. */
