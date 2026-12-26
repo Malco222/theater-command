@@ -538,6 +538,11 @@ namespace SeaAboard
 		if (Ship.Barrels) Ship.Barrels(Great);
 		const SeaDamage::Floor Floor = [&Ship](double X, double Y) { return Stands(*Ship.Decks, X, Y); };
 		const SeaDamage::Guns Guns = SeaDamage::GunsOf(Great, Floor);
+		const SeaDamage::Floor Bulk = [&Ship](double X, double Y)
+		{
+			double Z = 0.0;
+			return ShipDecks::BulkAt(*Ship.Decks, -X, -Y, Z) ? Z : 0.0;
+		};
 		// (the places made here know her decks alone: her masts and her light guns beside them)
 		SeaDamage::Guns All = Guns;
 		for (const ShipDecks::Pole& Mast : Ship.Decks->Poles)
@@ -560,7 +565,7 @@ namespace SeaAboard
 			Of.Hands = P.Hands;
 			Of.Lee = Is.Lee;
 			std::vector<SeaRush::Stand> Near;
-			SeaDamage::Places(Of, Then, Floor, Near);
+			SeaDamage::Places(Of, Then, Floor, Bulk, Near);
 			for (const SeaRush::Stand& One : Near) Shots.Take(SeaDamage::Judge(One, Then, Of, All, Sun, Floor), SeaDamage::Lens(Of.What), ++Which);
 			for (const SeaRush::Stand& One : Ship.Rush->Stands)
 				if (std::hypot(One.Eye.X - Of.Front.X, One.Eye.Y - Of.Front.Y) < 13.0) Shots.Take(SeaDamage::Judge(One, Then, Of, Guns, Sun, Floor), SeaDamage::Lens(Of.What), ++Which);

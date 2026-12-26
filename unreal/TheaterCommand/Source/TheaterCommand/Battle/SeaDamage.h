@@ -83,10 +83,11 @@ namespace SeaDamage
 		double Barred = 0.0;                                 // how much of its middle something of hers close by takes
 	};
 
-	/** A place that was not baked: how far off her steel is every way from it, by her decks' heights alone. */
-	SeaRush::Stand Around(const Vec& Eye, double Yaw, const Floor& Her);
+	/** A place that was not baked: how far off her steel is every way from it, by her decks' heights alone (Bulk: with what stands about on
+	 * them, which counts close by). */
+	SeaRush::Stand Around(const Vec& Eye, double Yaw, const Floor& Her, const Floor& Bulk);
 	/** Places about a hose party worth trying: behind it, and beside it. */
-	void Places(const Scene& Of, const SeaRush::Crew& Then, const Floor& Her, std::vector<SeaRush::Stand>& Out);
+	void Places(const Scene& Of, const SeaRush::Crew& Then, const Floor& Her, const Floor& Bulk, std::vector<SeaRush::Stand>& Out);
 	/** The best picture from that stand. Sun: the way to it (0, 0, 0: not known, or night). */
 	Shot Judge(const SeaRush::Stand& From, const SeaRush::Crew& Then, const Scene& Of, const Guns& Great, const Vec& Sun, const Floor& Her);
 }

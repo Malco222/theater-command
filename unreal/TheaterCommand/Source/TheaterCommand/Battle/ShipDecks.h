@@ -47,6 +47,9 @@ namespace ShipDecks
 
 	/** The deck or roof at (X, Y): what a burst there bursts on. False where she has none. */
 	bool DeckAt(const Grid& Of, double X, double Y, double& OutZ);
+	/** The same with what stands about on her decks and is too narrow for Deck, which passes over it: a ventilator, a locker, a
+	 * davit, the stalk of a director. It is what an eye down among it cannot look past. Rails, and wires and yards overhead, are left out. */
+	bool BulkAt(const Grid& Of, double X, double Y, double& OutZ);
 
 	struct Place
 	{

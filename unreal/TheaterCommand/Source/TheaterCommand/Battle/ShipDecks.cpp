@@ -342,6 +342,34 @@ namespace ShipDecks
 		return true;
 	}
 
+	bool BulkAt(const Grid& Of, double X, double Y, double& OutZ)
+	{
+		if (!DeckAt(Of, X, Y, OutZ))
+		{
+			return false;
+		}
+		const int KX = static_cast<int>(std::floor((X - Of.X0) / Of.Cell)), KY = static_cast<int>(std::floor((Y - Of.Y0) / Of.Cell));
+		const double Deck = OutZ;
+		const auto TopAt = [&Of, Deck](int CX, int CY)
+		{
+			const bool bHers = CX >= 0 && CY >= 0 && CX < Of.Cols && CY < Of.Rows;
+			return bHers ? static_cast<double>(Of.Top[static_cast<size_t>(CY) * static_cast<size_t>(Of.Cols) + static_cast<size_t>(CX)]) - Deck : -1.0;
+		};
+		// (over a rail and no higher than a deck is: a ventilator's cowl fills one cell, and a camera beside it sees nothing else)
+		if (const double Own = TopAt(KX, KY); Own > 1.3 && Own < 4.5)
+		{
+			OutZ = Deck + Own;
+		}
+		// (else four cells in a square, this one of them: a wire or a yard crosses them and never fills them)
+		for (const int DX : { -1, 0 })
+			for (const int DY : { -1, 0 })
+			{
+				const double Least = std::min({ TopAt(KX + DX, KY + DY), TopAt(KX + DX + 1, KY + DY), TopAt(KX + DX, KY + DY + 1), TopAt(KX + DX + 1, KY + DY + 1) });
+				if (Least > 0.7) OutZ = std::max(OutZ, Deck + Least);
+			}
+		return true;
+	}
+
 	bool Seat(const Grid& Of, double X, double Y, double Across, double Reach, Place& Out)
 	{
 		if (!Of.Good() || !std::isfinite(X) || !std::isfinite(Y))

@@ -248,7 +248,7 @@ namespace SeaDamage
 		return U * U * (3.0 - 2.0 * U);
 	}
 
-	SeaRush::Stand Around(const Vec& Eye, double Yaw, const Floor& Her)
+	SeaRush::Stand Around(const Vec& Eye, double Yaw, const Floor& Her, const Floor& Bulk)
 	{
 		SeaRush::Stand Out;
 		Out.Eye = Eye;
@@ -262,7 +262,8 @@ namespace SeaDamage
 			{
 				const Vec P = Eye + Flat * S;
 				if (std::fabs(P.Y) > 22.0) break;
-				Rises.emplace_back(S, Her(P.X, P.Y));
+				// (farther off what stands about hides little, and the yards of a mast, which count as standing on the deck, much)
+				Rises.emplace_back(S, S < 7.0 ? Bulk(P.X, P.Y) : Her(P.X, P.Y));
 			}
 			for (int R = 0; R < Tall; ++R)
 			{
@@ -274,7 +275,7 @@ namespace SeaDamage
 		return Out;
 	}
 
-	void Places(const Scene& Of, const SeaRush::Crew& Then, const Floor& Her, std::vector<SeaRush::Stand>& Out)
+	void Places(const Scene& Of, const SeaRush::Crew& Then, const Floor& Her, const Floor& Bulk, std::vector<SeaRush::Stand>& Out)
 	{
 		const Vec Off{ Of.Back.X - Of.Front.X, Of.Back.Y - Of.Front.Y, 0.0 }, To{ Of.Front.X - Of.Fire.X, Of.Front.Y - Of.Fire.Y, 0.0 };
 		// (no deck behind him: away from the fire)
@@ -300,15 +301,15 @@ namespace SeaDamage
 				Eye.Z = Deck + One.Up;
 				bool bRoom = true;
 				for (int I = -1; I <= 1; ++I)
-					for (int J = -1; J <= 1; ++J) bRoom = bRoom && Her(Eye.X + 0.5 * I, Eye.Y + 0.5 * J) < Eye.Z - 0.35;
+					for (int J = -1; J <= 1; ++J) bRoom = bRoom && Bulk(Eye.X + 0.5 * I, Eye.Y + 0.5 * J) < Eye.Z - 0.35;
 				if (!bRoom || SeaRush::Passes(Eye, Then) < SeaRush::Clear) continue;
 				// (what stands every way is dear to find: not where a wall hides the man at the nozzle, or right by the fire)
 				const Vec Sees = Of.Front + Vec{ 0.0, 0.0, 1.35 } - Eye;
 				bool bSees = std::hypot(Of.Fire.X - Eye.X, Of.Fire.Y - Eye.Y) > 5.0;
-				for (double U = 0.1; U < 0.95 && bSees; U += 0.1) bSees = Her(Eye.X + Sees.X * U, Eye.Y + Sees.Y * U) < Eye.Z + Sees.Z * U;
+				for (double U = 0.1; U < 0.95 && bSees; U += 0.1) bSees = Bulk(Eye.X + Sees.X * U, Eye.Y + Sees.Y * U) < Eye.Z + Sees.Z * U;
 				if (!bSees) continue;
 				const Vec Looks = (Of.Fire + Of.Front) * 0.5 - Eye;
-				Out.push_back(Around(Eye, std::atan2(Looks.Y, Looks.X) / Rad, Her));
+				Out.push_back(Around(Eye, std::atan2(Looks.Y, Looks.X) / Rad, Her, Bulk));
 			}
 	}
 
@@ -333,8 +334,10 @@ namespace SeaDamage
 		{
 			const Vec Off = Eye - G.Muzzle;
 			const double Along = std::clamp(Off.X * G.Way.X + Off.Y * G.Way.Y + Off.Z * G.Way.Z, -G.Long, G.Long);
-			// (a hose is filmed for longer than a burst, and the gun trains on meanwhile)
-			if ((Off - G.Way * Along).Length() < (bBlow ? 1.6 : 2.3) + (Along > 0.0 ? 0.35 * Along : 0.0)) return Best;
+			if ((Off - G.Way * Along).Length() < 1.6 + (Along > 0.0 ? 0.35 * Along : 0.0)) return Best;
+			// (a hose is filmed for longer than a burst, and the gun trains on meanwhile: nowhere on its way round, at its own height)
+			const double Reach = std::hypot(G.Muzzle.X - G.Pivot.X, G.Muzzle.Y - G.Pivot.Y) + 1.2;
+			if (!bBlow && std::hypot(Eye.X - G.Pivot.X, Eye.Y - G.Pivot.Y) < Reach && std::fabs(Eye.Z - G.Muzzle.Z) < 1.3) return Best;
 		}
 		for (const Barrel& M : Great.Masts)
 		{
