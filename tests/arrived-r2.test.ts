@@ -5,6 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { ARRIVED_CHANCE, ARRIVED_LEAST, ARRIVED_OVER, STANDS_CHANCE, STANDS_DEAR, arrivals, chanceAgainst, enemyBeside, noteArrivals } from '../src/campaign/arrived';
+import { WEAK_ODDS, fallWarning, reading } from '../src/campaign/danger';
 import { addCorps, allied, removeCorps } from '../src/campaign/game';
 import { sightOf } from '../src/campaign/intel';
 import { quietRowClass } from '../src/campaign/quiet';
@@ -13,7 +14,7 @@ import type { Game, Region } from '../src/campaign/types';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 
 interface Row { k: string; t: string; tip: string; tone?: number }
-const TC = (globalThis as unknown as { TC: { load(text: string): unknown; view(): { todo: Row[] } } }).TC;
+const TC = (globalThis as unknown as { TC: { load(text: string): unknown; view(): { todo: Row[] }; act(verb: string): { ok: boolean; note: string }; page(id: string): { sections: { rows: { title: string; buttons: { act: string }[] }[] }[] } } }).TC;
 const save = readFileSync('unreal/TheaterCommand/Tools/map_feel/leftempty-ger-apr1940.save.json', 'utf8') as string;
 const row = (g: Game): Row | undefined => { TC.load(saveGame(g)); return TC.view().todo.find((r) => r.t.startsWith('A STRONGER ENEMY')); };
 
@@ -50,6 +51,62 @@ describe('an enemy army new beside his ground', () => {
     expect(bare.k).toBe(`goto:${A.id}`);
     // A month he does not see tells it by the row's own words.
     expect(quietRowClass(r).id).toBe('arrived');
+  });
+
+  // (The newcomer's night playtest of 26 December 2026: France, August 1940, "A STRONGER ENEMY BESIDE PARIS" in amber, and the month after 29 provinces and 34 corps gone with Paris.)
+  it('says it red, first and in plain words where the capital, and the country with it, can fall next month', () => {
+    const seat = (g: Game, A: Region): void => { g.nations.GER.capital = A.id; g.nations.GER.resilience = 0.3; };
+    const todo = (g: Game): Row[] => { TC.load(saveGame(g)); return TC.view().todo; };
+    const r = todo(flanders(24, 0, (g, A) => { thin(4)(g, A); seat(g, A); }).g)[0];
+    expect([r.t, r.tone]).toEqual(['ANTWERP CAN FALL NEXT MONTH', 2]);
+    expect(r.tip).toMatch(/If Antwerp is taken, Germany [^.]+\./);
+    expect(r.tip).toMatch(/Bring every corps you can there before it comes, and dig in\./);
+    expect(r.tip).not.toMatch(/fall back/);
+    expect(quietRowClass(r).key).toBe('danger');
+    // Full to the last place: no help is named that finds no room there.
+    const full = todo(flanders(60, 0, (g, A) => { thin(1)(g, A); seat(g, A); for (let k = 0; k < 9; k++) addCorps(g, 'GER', `Small ${k + 1}`, 'inf', 1, A.id, {}); }).g)[0];
+    expect(full.t).toBe('ANTWERP CAN FALL NEXT MONTH');
+    expect(full.tip).toMatch(/Antwerp has no room for one corps more\. Dig in there, and beat the army beside it first if an attack looks fair\./);
+    // A capital whose loss the country would bear keeps the row it had.
+    const bears = todo(flanders(24, 0, (g, A) => { thin(4)(g, A); g.nations.GER.capital = A.id; }).g).find((y) => /ANTWERP/.test(y.t))!;
+    expect([bears.t, bears.tone]).toEqual(['A STRONGER ENEMY BESIDE ANTWERP', 1]);
+  });
+
+  // (July 1940, played again: one tank corps beside Paris, too weak alone for any alarm, 37 divisions behind it; Paris fell in seven replays of eight.)
+  it('and so where the army beside it is weak alone, and the mass of the enemy stands close behind it', () => {
+    const place = (behind: number, more?: (g: Game, A: Region) => void): Game => flanders(0, 2, (g, A) => {
+      thin(6)(g, A); g.nations.GER.capital = A.id; g.nations.GER.resilience = 0.3;
+      // (Three provinces off, beyond the two his staff could bring corps from, and in his sight.)
+      const F = g.byName['Flanders'], one = new Set([A.id, ...A.nb]), two = new Set([...one, ...[...one].flatMap((j) => g.regions[j].nb)]), sight = sightOf(g, 'GER');
+      const near = g.regions.filter((r) => !two.has(r.id) && sight[r.id] && r.nb.some((j) => two.has(j)) && r.ctrl === 'FRA');
+      expect(near.length).toBeGreaterThan(0);
+      for (const r of g.regions) if (r.id !== F.id) for (const u of [...r.units]) if (u.nat === 'FRA' || u.nat === 'UK') removeCorps(g, u);
+      for (let k = 0; k < behind; k += 4) addCorps(g, 'FRA', `Behind ${k / 4 + 1}`, 'inf', 4, near[(k / 4) % near.length].id, {});
+      more?.(g, A);
+    }).g;
+    const rows = (g: Game): Row[] => { TC.load(saveGame(g)); return TC.view().todo; };
+    const g = place(40), r = reading(g, 'GER')!;
+    expect(r.threat!.odds).toBeLessThan(WEAK_ODDS);
+    expect(r).toMatchObject({ canFall: true, how: 'taken', mass: { by: 'FRA' } });
+    expect(fallWarning(g)!.note).toBe('Bring more troops there: about 42 French divisions stand within three provinces of Antwerp, against 6 in the city.');
+    const [x] = rows(g);
+    expect([x.t, x.tone]).toEqual(['ANTWERP CAN FALL NEXT MONTH', 2]);
+    expect(x.tip).toContain('Far more is close behind: about 42 French divisions stand within three provinces of Antwerp, against 6 in the city.');
+    expect(x.tip).not.toMatch(/the enemy would/);
+    expect(quietRowClass(x).key).toBe('danger');
+    // The heaviest corps that can be there this month, at one press of the page the row opens; and as few as it takes.
+    const h2 = place(40, (y) => { for (const [n, d] of [['Small guard', 1], ['Big guard', 6]] as const) addCorps(y, 'GER', n, 'inf', d, y.byName['Ruhr'].id, {}); }), [y] = rows(h2), at = h2.byName['Antwerp'].id;
+    expect(y.k).toBe('page:moves');
+    expect(y.tip).toMatch(/Big guard in the Ruhr can be there this month: that makes about 12\. Click to open MOVE THE ARMY, where one button sends it\./);
+    const send = TC.page('moves').sections.flatMap((z) => z.rows).find((z) => z.buttons.some((b) => b.act === `moves:help:${at}`))!;
+    expect(send.title).toBe('Antwerp  \u00B7  threatened');
+    expect(TC.act(`moves:help:${at}`)).toMatchObject({ ok: true, note: 'Big guard in the Ruhr is at Antwerp.' });
+    expect(TC.view().todo.some((z) => / CAN FALL NEXT MONTH$/.test(z.t))).toBe(false);
+    // Less than MASS_ODDS to one, or with the city manned against it: within reach, and no alarm.
+    for (const h of [place(20), place(40, (y, A) => { for (let k = 0; k < 2; k++) addCorps(y, 'GER', `Help ${k + 1}`, 'inf', 3, A.id, {}); })]) {
+      expect(reading(h, 'GER')).toMatchObject({ canFall: false, mass: null, seat: 'reach' });
+      expect(rows(h).some((y) => / CAN FALL NEXT MONTH$/.test(y.t))).toBe(false);
+    }
   });
 
   it('is not told for a front\'s coming and going, for an army that stood there before, or where his own men are a match for it', () => {
