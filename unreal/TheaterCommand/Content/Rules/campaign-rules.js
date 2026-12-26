@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of baffa0ac7 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 8f4bd0e18 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -124612,7 +124612,7 @@
       line: "The battle line (the ship plan's R1, ruling 239's order at 23:20Z; src/battle/sea/sim.ts planLines). Once the guns have met, each side's battleships and cruisers fighting at will or under a fleet order turn together onto one course and keep it at the cruising speed of the slowest of them: the rows they drew up in become columns in line ahead, as long as the rows were wide (b438), the foremost along the course the van. The course is square to the bearing of the enemy's line (its battleships and cruisers), bent toward it by up to 'bend' radians while it lies beyond best range (at the guns' reach, the whole of it) and away while within it, so the rear row comes into reach; on the hand the enemy's line is moving across that bearing (more than 'across' metres a second on average), so the line keeps level with its van and bends across its head as it draws ahead, crossing its T. With the enemy coming straight on it turns to starboard, as the enemy's captains do: the field is the same turned half round for either side (b402), so the lines pass on opposite courses and wheel to keep each other abeam. Turning toward the field's east instead put the defender's line ahead of the attacker's and won it 3 to 5 in 100 more of the same fleets. It turns together onto the other hand when its van's course would take it within 'margin' metres of the field's edge 'edge' metres on, and when its van steers within 'crossed' radians of an enemy line whose course lies square to the bearing (its T crossed: it turns away together onto the hand that runs with the enemy); once formed, and after a turn together, it holds its hand 'settle' seconds while it comes round. A piece more than ai.keep metres from the middle of the line works back toward it at up to flank. There is no line against destroyers alone: at the speed of its slowest ship a line could not bring them to action, and against coasts' aircraft the gun fleet lost 7 in 100 more than the card either way round. A carrier group without battleships forms none: its cruisers stay with its carriers (the historian: Samar, October 1944), and in line they lost the carriers' side 6 to 9 in 100 to a battle line. A piece the player sends at a target, a point or a speed of its own leaves the line; it dissolves once a side breaks off or the enemy has no gun ship left, and the chase is run as before. Destroyers keep their jobs (torp). No dice. Fought each ship for itself, broadside on at the edge of reach, a line's rear row stood out of reach (bbl: the battleships idle 0.86 a battle and losing 0.69 to angle and range).",
       guns: "Gun turrets that are knocked out (release 2; the ticket's place.gunsOut, the campaign's flag seaGuns; src/battle/sea/sim.ts gunsOut; without it no number here is read). A ship's fire goes turret by turret as her hull wears, and a turret that is out stays out. turrets: each navy's ships by class, bow to stern, F for a turret that looks ahead and A for one that looks astern, as the 3D game's models have them (tests/sea-guns-r2.test.ts holds the two together); '*' is any other navy's. arc: how many degrees a turret swings to either side of where it lies stowed. kin: whose ships a navy sails.",
       night: "A night action (release 2; the ticket's place.night, the campaign's flag seaNights; src/battle/sea/sim.ts lookOut; without it no number here is read). Nobody shoots at what he cannot see. share: how much of the campaign's fleet actions are fought by night, those with a carrier in them never (ticket.ts nightFor). see: how far off, in metres, a ship of each class is made out in the dark by anyone; the moon carries it further by up to 'moon' of it at a full one overhead, and by up to 'behind' of it more for a ship that stands between the lookout and the moon. radar: a side whose guns find their range by radar (tech.json firecontrol; its weight in the fleet is the campaign's already) makes out every ship this far off. fired: a ship whose guns have fired in the last so many seconds, or one worn to 'ablaze' of her hull or less, is seen as far as 'flash' metres. keep: a ship once seen is held in sight for so many seconds more. lay: a side's guns open so many seconds after it first makes out an enemy, unless it was holding its fire and so stood ready. shock: one fired on before it has made out anybody opens only so many seconds later. Until its guns are laid, blows on it count 'caught' times, the first figure at 'point' metres or nearer and the second from as far as a battleship is made out (Cape Matapan, March 1941; Savo Island, August 1942). best and far: guns laid by eye tell whole within 'best' metres and 'far' of it at their reach; laid on flashes alone, 'flashes' of it; on a ship under their own side's star shell, whole at any range. close: the range at which a ship turns her side to an enemy, and her line fights, in place of ai.broadside and orders.broadside.range. hush: a ship holding her fire, slowed, darkened and with her own radar silent, is made out at only so much of that distance, by eye or by radar; and she finds nobody by radar herself. point: ships holding their fire open by themselves with an enemy this near. bide: the computer's admiral holds his fire in 'share' of his battles, and opens at a range between the two of 'open', drawn for the battle. fish: torpedoes whose launch nobody saw are made out this many seconds before they land; no captain turns from them sooner, and they are then neither missed by his care nor count more. star: a ship's star shells burst 'flight' seconds after she fires over the nearest enemy within 'reach' metres, and every enemy within 'r' metres of them is seen for 'burn' seconds. The guns of the side that fired them are laid by 'ready' seconds after the burst. A side fires them every 'again' seconds at most, and by itself 'wait' seconds after the guns have met. The computer's admiral lights his enemy before a gun has fired in 'share' of his battles, at a range between the two of 'first', drawn for the battle. Aircraft from carriers and coasts do not fly.",
-      orders: "The admiral's orders count (release 2; the ticket's place.admiral, the campaign's flag seaOrders; src/battle/sea/sim.ts admiral; off, no number here is read). Played whole battles by the hundred on 24 December showed why: a fleet told to hold, sent to a line across the enemy's bows or given a target did worse than, or no better than, one left alone, because ships stopped where they arrived, the fleet's target moved only the captains' own choice, and a ship knocked out was paid back in full. stand: a ship told to hold, or arrived where she was sent, keeps way on side-on to the nearest enemy within 'see' metres, up and down past her point in legs of 'leg' metres, or up to a leg toward him to come into reach. broadside: ships ordered side-on steer one course square to the enemy's gun ships, bent toward him by up to 'bend' radians while he lies beyond 'range' metres and away while he lies within it, over 'band' metres. focus: the share of the hull a knocked-out ship still owed that her side's enemies pay back in lighter fire: under 1, sinking one ship at a time is worth more than hurting them all. answer: the computer's line lies side-on too, as the player's does, once half of his battleships and cruisers by weight have lain so for this many seconds under orders of his: turning first is worth that much time, and no more. fish: a salvo misses a big ship left to her captain 'comb' of the time and then takes 1 / (1 - comb) of its weight when it hits, so a fleet left alone loses on average what it did; a ship told to turn from it, and round in time, is missed up to 'evade' of the time; one held on a course is always hit.",
+      orders: "The admiral's orders count (release 2; the ticket's place.admiral, the campaign's flag seaOrders; src/battle/sea/sim.ts admiral; off, no number here is read). Played whole battles by the hundred on 24 December showed why: a fleet told to hold, sent to a line across the enemy's bows or given a target did worse than, or no better than, one left alone, because ships stopped where they arrived, the fleet's target moved only the captains' own choice, and a ship knocked out was paid back in full. stand: a ship told to hold, or arrived where she was sent, keeps way on side-on to the nearest enemy within 'see' metres, up and down past her point in legs of 'leg' metres, or up to a leg toward him to come into reach. broadside: ships ordered side-on steer one course square to the enemy's gun ships, bent toward him by up to 'bend' radians while he lies beyond 'range' metres and away while he lies within it, over 'band' metres; told so before the guns have met, they come on with their fleet until he is within 'lead' metres more than that. focus: the share of the hull a knocked-out ship still owed that her side's enemies pay back in lighter fire: under 1, sinking one ship at a time is worth more than hurting them all. answer: the computer's line lies side-on too, as the player's does, once half of his battleships and cruisers by weight have lain so for this many seconds under orders of his: turning first is worth that much time, and no more. fish: a salvo misses a big ship left to her captain 'comb' of the time and then takes 1 / (1 - comb) of its weight when it hits, so a fleet left alone loses on average what it did; a ship told to turn from it, and round in time, is missed up to 'evade' of the time; one held on a course is always hit.",
       carriers: "How a navy's carriers keep company where they keep no station (the design director, 20:50Z and 20:56Z, by navy and era as a 239 style; the historian's carrier-spacing-record.md); where they keep station (ai) they stand abreast at the same spacing (21:00Z). Each navy has a path, '_' every navy not named; a side stands at the step its research has reached, one step for each of 'grow' it holds in order (the campaign's Carrier task forces: 'fast carriers, battleships and their screen sailing and fighting as one body'), read off the nation's record by the sea ticket as land's styles grow by doctrines held, never by a date. 'herself': each carrier steers off her own enemy, but never closes inside 'spacing' metres of a sister: with one inside it and her course closing on her she turns square to the line between them, neither closing nor opening by will (every navy in 1942 and Japan throughout manoeuvred each for herself under air attack and drew apart by miles: Coral Sea, Midway). 'guide': the first carrier by id in formation is the guide and keeps her standoff, at slow while a follower lies more than 'spacing' metres from her place, so they reach their places; each other keeps her place abreast of the guide, 'spacing' metres apart across the line from the enemy (the US cruising dispositions from late 1943; the British Pacific Fleet, 1945, on US signal books). Both run wherever the carriers keep no station, before the guns meet as after (a carrier group's ring holds every gun ship, so it has no station before contact either). A carrier with an enemy strike aloft at her is out of the guide's formation and steers her own standoff, as a carrier under direct attack swung on her own, and a guide under attack hands the formation to the next by id; the spacing line binds her still (with none under attack, two carriers struck at once came 9-80 m apart). The spacings are the record's laid figures: US 1942 2,740 m (Coral Sea, 3,000 yd, H), US late 1943-45 and the BPF about 2,300 m (2,500 yd, L-M), Japan's Kido Butai box 7,000 m (M), Formation ZK 2,000 m (1944, L, inferred); Britain 1942 has no figure and takes the US 1942 one; a navy not named takes the US path, the guide coming with the research. Not laid: the US June 1942 to mid-1943 step of one carrier to a ring, the rings 9,000-18,500 m apart, which nothing on the ticket marks (the design director, 20:56Z: no marker invented)."
     },
     field: {
@@ -124762,7 +124762,7 @@
     },
     orders: {
       stand: { leg: 1500, see: 9e3 },
-      broadside: { range: 4800, band: 1200, bend: 0.5 },
+      broadside: { range: 4800, band: 1200, bend: 0.5, lead: 450 },
       focus: 0.75,
       answer: 90,
       fish: { comb: 0.4, evade: 0.7 }
@@ -157902,8 +157902,9 @@
           if (!this.admiral) return false;
           const us = mine6(c.units).filter((u) => u.extra.cls !== "cv");
           if (!us.length || this.gunless(other4(by2))) return false;
-          const together2 = { hand: 0, course: 0, speed: 0, turned: -Infinity, t: -1 };
+          const together2 = { hand: 0, course: 0, speed: 0, turned: -Infinity, t: -1, now: false };
           for (const u of us) this.orders.set(u.id, { kind: "broadside", with: together2 });
+          this.callTurns();
           return true;
         }
         case "sea:evade": {
@@ -158065,6 +158066,7 @@
       const began = this.t;
       this.t = Math.round((this.t + DT) * 1e3) / 1e3;
       const tick = Math.round(this.t / DT);
+      this.callTurns();
       this.planLines();
       this.planRings();
       if (this.ownWater) this.posesAt = began;
@@ -158258,8 +158260,8 @@
      *  that keeps company with ships side-on goes their way: company). */
     keepsStation(e) {
       if (!live6(e) || e.state === "routing" || e.extra.cls === "cv" || e.extra.speed !== "cruise" || this.runs.has(e.id) || this.rings[e.side].has(e.id)) return false;
-      const o = this.orders.get(e.id);
-      return o ? o.kind === "attack" : !this.company(e);
+      const o = this.sailsBy(e) ?? FREE3;
+      return o.kind === "attack" || o.kind === "free" && !this.company(e);
     }
     /** Whether a side has no gun ship left in the fight: only carriers, or ships breaking off. */
     gunless(side6) {
@@ -158292,7 +158294,7 @@
     // ---- Ship handling -------------------------------------------------------------------------------------------
     steer(u) {
       const C5 = SEA.classes[u.extra.cls], F2 = SEA.field;
-      const o = this.orders.get(u.id) ?? FREE3;
+      const o = this.sailsBy(u) ?? FREE3;
       let want = u.face, speed = C5.speed * SEA.speeds[u.extra.speed], foeId = -1;
       let comb = null, combTo = 0, bare6 = 0, edge5 = false;
       this.away[u.id] = false;
@@ -158452,6 +158454,39 @@
       if (this.contactAt !== null && dist(u.x, u.y, foe.x, foe.y) > this.sideAt && ahead2 < N2.leg) return { want: norm(b + h * SEA.line.bend), speed: C5.speed };
       return { want: norm(b + h * Math.PI / 2), speed: C5.speed * SEA.speeds.slow };
     }
+    /** The order a ship sails by now. One to turn side-on waits (callTurns): until it is time she sails as a ship with no
+     *  order of her own does. */
+    sailsBy(u) {
+      const o = this.orders.get(u.id);
+      return o?.kind === "broadside" && !o.with.now ? FREE3 : o;
+    }
+    /**
+     * When the ships told to turn side-on turn (sea:broadside): as the first of them has an enemy gun ship in sight within
+     * orders.broadside.lead metres more than the range she fights side-on at, or once the guns have met. Told so sooner they
+     * come on first, closed up with their fleet and at its pace. Turned at once, however far off he was, they gave the enemy
+     * minutes to come up in one body: between equal fleets a cruiser with three divisions of destroyers told so two minutes
+     * before the guns won 4 battles in 100, and one with no order 50. A company of destroyers alone never lies in line: each
+     * turns her own guns on him as her captain does unasked (engage) and goes in with her torpedoes; their light guns lost
+     * the slow fight at arm's length 3 times in 4.
+     */
+    callTurns() {
+      if (!this.admiral) return;
+      const ships = /* @__PURE__ */ new Map();
+      for (const u of this.units) {
+        const o = this.orders.get(u.id);
+        if (o?.kind === "broadside" && live6(u) && u.state !== "routing") ships.set(o.with, [...ships.get(o.with) ?? [], u]);
+      }
+      for (const [G5, us] of ships) {
+        if (!us.some((u) => BIG_GUNS.has(u.extra.cls))) {
+          G5.now = false;
+          continue;
+        }
+        if (G5.now) continue;
+        const N2 = SEA.orders.broadside, near4 = (this.dark ? this.sideAt : N2.range) + N2.lead, side6 = us[0].side;
+        const foes = this.units.filter((e) => e.side !== side6 && live6(e) && e.state !== "routing" && e.extra.cls !== "cv");
+        G5.now = this.contactAt !== null || !foes.length || foes.some((e) => this.sees(side6, e) && us.some((u) => dist(u.x, u.y, e.x, e.y) <= near4));
+      }
+    }
     /**
      * The course and speed of a ship under the order to turn side-on (sea:broadside). The ships named together steer one
      * course at the speed of the slowest, so they keep the places they had: rows abreast become a line ahead. The course is
@@ -158517,7 +158552,7 @@
         }
       }
       if (!best) return null;
-      const o = this.orders.get(best.id) ?? FREE3;
+      const o = this.sailsBy(best) ?? FREE3;
       return o.kind === "broadside" ? o.with : o.kind === "free" ? this.company(best) : null;
     }
     /**
@@ -158529,7 +158564,7 @@
      * turns by herself (combing), is hit as before unless she is told to turn.
      */
     missChance(foe, s) {
-      const N2 = SEA.orders.fish, o = this.orders.get(foe.id);
+      const N2 = SEA.orders.fish, o = this.sailsBy(foe);
       const held5 = foe.state !== "routing" && o !== void 0 && (o.kind === "move" || o.kind === "hold" || o.kind === "broadside" || o.kind === "rescue");
       const turned = this.evading.get(foe.id) === s ? N2.evade * Math.max(0, Math.cos(turn(foe.face, s.dir))) : 0;
       return Math.max(held5 || foe.extra.cls === "dd" || s.unseen ? 0 : N2.comb, turned);
@@ -158703,7 +158738,7 @@
      *  cruising speed, not breaking off. A piece the player sends at a target, a point or a speed of its own leaves it. */
     inLine(u) {
       if (!live6(u) || u.state === "routing" || u.extra.cls !== "bb" && u.extra.cls !== "ca" || u.extra.speed !== "cruise") return false;
-      const o = this.orders.get(u.id);
+      const o = this.sailsBy(u);
       return !o || o.kind === "free" || o.kind === "attack" && !!o.fleet;
     }
     /** The middle of a set of pieces, by their weight. */
@@ -158942,7 +158977,7 @@
         if (!cvs.length) continue;
         const keeps2 = mine6.filter((u) => {
           if (u.extra.cls !== "ca" && u.extra.cls !== "dd" || u.extra.speed !== "cruise" || this.runs.has(u.id)) return false;
-          const o = this.orders.get(u.id);
+          const o = this.sailsBy(u);
           return !o || o.kind === "free" || o.kind === "attack" && !!o.fleet;
         }).sort((a, b) => a.id - b.id);
         const per = /* @__PURE__ */ new Map();
@@ -159006,7 +159041,7 @@
       if (this.contactAt !== null && !this.units.some((b) => b.side === u.side && b.extra.cls === "bb" && live6(b) && b.state !== "routing")) return null;
       const guns2 = this.units.filter((e) => {
         if (e.side !== u.side || !live6(e) || e.state === "routing" || e.extra.cls === "cv" || e.extra.speed !== "cruise" || this.runs.has(e.id) || this.rings[u.side].has(e.id)) return false;
-        const o = this.orders.get(e.id);
+        const o = this.sailsBy(e);
         return !o || o.kind === "free" || o.kind === "attack" && !!o.fleet;
       });
       if (!guns2.length) return null;
@@ -160439,9 +160474,9 @@
         const opening2 = [];
         for (const u of this.units) {
           if (u.side !== side6 || u.extra.cls !== "dd" || u.state !== "steady" || this.runs.has(u.id) || (this.nextRun.get(u.id) ?? 0) > this.t) continue;
-          const o = this.orders.get(u.id);
-          if (o && o.kind !== "attack") continue;
-          if (o && !o.fleet) {
+          const o = this.sailsBy(u) ?? FREE3;
+          if (o.kind !== "attack" && o.kind !== "free") continue;
+          if (o.kind === "attack" && !o.fleet) {
             if (this.contactAt === null && !this.dark) continue;
             const foe2 = this.byId.get(o.target);
             if (foe2 && live6(foe2) && this.sees(side6, foe2) && foe2.extra.cls !== "dd" && dist(u.x, u.y, foe2.x, foe2.y) <= SEA.torp.start) this.beginRun(u, foe2);
@@ -160595,7 +160630,7 @@
           if (run.div) {
             for (const [id, r] of this.runs) {
               const f = this.byId.get(id);
-              if (!f || f === u || r.div !== run.div || r.phase !== "in" || !live6(f) || f.state !== "steady" || this.toldOff(this.orders.get(id) ?? FREE3, r)) continue;
+              if (!f || f === u || r.div !== run.div || r.phase !== "in" || !live6(f) || f.state !== "steady" || this.toldOff(this.sailsBy(f) ?? FREE3, r)) continue;
               rear = Math.max(rear, dist(f.x, f.y, foe.x, foe.y));
             }
           }
