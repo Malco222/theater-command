@@ -1792,6 +1792,23 @@ export function oddsAs(g: Game, nat: string, odds: number, target: Region): numb
   return odds / (weak + (STAFF_FOG.reads[characterOf(g, nat)] ?? 0.5) * (strong - weak));
 }
 
+/** A corps a staff could send into an attack of its own this month. */
+const sent = (c: Corps, nat: string): boolean => c.nat === nat && !c.dead && c.kind !== 'fort' && !c.hold && c.town === undefined && c.leave === undefined && c.org >= FIT_ORG;
+
+/**
+ * Whether any corps of a nation's that its staff could send in stands near enough to a place to be massed against it
+ * within the month: beside it, or a province further back (`sector`, which reckons the odds of those very corps). False:
+ * there is no blow of its at that place (`blowsOf`), and no front of its need be read to know it. True says only that there may be one.
+ */
+export function blowNear(g: Game, nat: string, at: Region): boolean {
+  const stands = (r: Region): boolean => r.units.some((c) => sent(c, nat));
+  for (const j of at.nb) {
+    const door = g.regions[j];
+    if (allied(g, nat, fieldCtrl(g, door)) && (stands(door) || door.nb.some((k) => stands(g.regions[k])))) return true;
+  }
+  return false;
+}
+
 /**
  * The best place for a main effort on a front: the enemy province where the force that could be massed in a month
  * (the field corps beside it, and those a province further back as far as there is room to bring them up) has the
@@ -1800,8 +1817,9 @@ export function oddsAs(g: Game, nat: string, odds: number, target: Region): numb
  */
 function sector(g: Game, nat: string, f: Front, least: number, beside?: Region, only?: number): { target: Region; odds: number } | null {
   const ours = new Set(f.ours);
-  const prize = objectives(g, f).slice(0, 8);
-  const fit = (c: Corps): boolean => c.nat === nat && !c.dead && c.kind !== 'fort' && !c.hold && c.town === undefined && c.leave === undefined && c.org >= FIT_ORG;
+  // (Asked of one place there is nothing to choose between, and what it would be worth is not worked out.)
+  const prize = only === undefined ? objectives(g, f).slice(0, 8) : [];
+  const fit = (c: Corps): boolean => sent(c, nat);
   let best: { target: Region; odds: number; score: number } | null = null;
   for (const id of f.edge) {
     const t = g.regions[id];
@@ -1842,17 +1860,17 @@ export interface Blow { target: Region; odds: number; /** The front's strength b
 
 /**
  * The blows a staff could strike within a month (release 2, meeting.ts: what an ally reckons when it is asked to
- * attack): the best place on each front it has, at home and overseas, or with `each` every place on its fronts. The
- * same reading a main effort is named by (`sector`), so an ally never promises an attack its own staff could not name.
- * Pure: nothing is written.
+ * attack): the best place on each front it has, at home and overseas, or with `each` every place on its fronts, or those
+ * of a set alone. The same reading a main effort is named by (`sector`), so an ally never promises an attack its own
+ * staff could not name. Pure: nothing is written.
  */
-export function blowsOf(g: Game, nat: string, staffs: { where: string; scope?: Set<number>; skip?: FrontOpts['skip'] }[], each = false): Blow[] {
+export function blowsOf(g: Game, nat: string, staffs: { where: string; scope?: Set<number>; skip?: FrontOpts['skip'] }[], each: boolean | ReadonlySet<number> = false): Blow[] {
   if (!rivalRules(g) || !g.nations[nat]?.alive) return [];
   const out: Blow[] = [];
   for (const { where, scope, skip } of staffs) {
     for (const f of fronts(g, nat, { ...(scope ? { scope } : {}), ...(skip ? { skip } : {}), busy: (x) => onSince(g, nat, x, where) > 0 })) {
       const on = onSince(g, nat, f, where) > 0;
-      for (const id of each ? f.edge : [undefined]) {
+      for (const id of each === true ? f.edge : each ? f.edge.filter((i) => each.has(i)) : [undefined]) {
         const s = sector(g, nat, f, 0, undefined, id);
         if (s) out.push({ ...s, near: f.near, on, where, front: f });
       }

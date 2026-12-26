@@ -8,7 +8,7 @@ import { GOAL_KEYS, GOAL_NAME, goalOf, goalState } from '../../../src/campaign/g
 import { SURE, attacksNow, readAgain, type GoodAttack } from '../../../src/campaign/goodattacks';
 import { vowKey } from '../../../src/campaign/promised';
 import { quietArmies } from '../../../src/campaign/radiosilence';
-import { alliesOf, meetingOn, monthName, placesFor } from '../../../src/campaign/meeting';
+import { alliesOf, meetingOn, monthName, strikesAt } from '../../../src/campaign/meeting';
 import { openPledges } from '../../../src/campaign/pledges';
 import { prizeOf, townName, whoseIs } from '../../../src/campaign/towns';
 import { townSiege, whyNotStormTown } from '../../../src/campaign/turn';
@@ -122,10 +122,16 @@ export function worthFighting(all: GoodAttack[], turn: number, field: (x: GoodAt
  */
 function askAlong(s: Game, all: GoodAttack[]): { x: GoodAttack; nat: string } | null {
   if (!meetingOn(s)) return null;
-  const who = alliesOf(s).slice(0, 3);
-  for (const x of all) {
-    if (x.sure || x.what !== 'attack') continue;
-    const nat = who.find((n) => placesFor(s, n, 'strike', 999).includes(x.at) && !openPledges(s, n).some((v) => v.at === x.at));
+  const open = all.filter((x) => !x.sure && x.what === 'attack');
+  if (!open.length) return null;
+  const who = alliesOf(s).slice(0, 3), could = new Map<string, Set<number>>();
+  const can = (n: string, at: number): boolean => {
+    let there = could.get(n);
+    if (!there) could.set(n, (there = strikesAt(s, n, open.map((x) => x.at))));
+    return there.has(at);
+  };
+  for (const x of open) {
+    const nat = who.find((n) => can(n, x.at) && !openPledges(s, n).some((v) => v.at === x.at));
     if (nat) return { x, nat };
   }
   return null;
