@@ -5,6 +5,28 @@
 #include "Misc/FileHelper.h"
 #include "Misc/ScopeLock.h"
 
+#include <atomic>
+
+namespace
+{
+	/** (tc.UI.WorldMoves) The month's progress as one number, so that no reader meets half of it: from the top those that have moved, of how many, and the wait's share in thousandths. */
+	std::atomic<uint64> MonthMoved{ 0 };
+}
+
+bool FRulesHost::GetMonthProgress(int32& OutMoved, int32& OutOf, float& OutShare)
+{
+	const uint64 Told = MonthMoved.load(std::memory_order_relaxed);
+	OutMoved = static_cast<int32>(Told >> 40);
+	OutOf = static_cast<int32>((Told >> 16) & 0xFFFFFFu);
+	OutShare = static_cast<float>(Told & 0xFFFFu) / 1000.0f;
+	return OutOf > 0;
+}
+
+void FRulesHost::ForgetMonthProgress()
+{
+	MonthMoved.store(0, std::memory_order_relaxed);
+}
+
 #if PLATFORM_MAC
 
 // Apple's own headers have a type called FVector, as Unreal does. Unreal's usual remedy is to rename
@@ -22,6 +44,7 @@ THIRD_PARTY_INCLUDES_START
 THIRD_PARTY_INCLUDES_END
 
 #include "HAL/FileManager.h"
+#include "HAL/PlatformTime.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
@@ -88,6 +111,27 @@ namespace
 		return Text;
 	}
 
+	/** (tc.UI.WorldMoves) The rules' word between two countries of a month: how many have moved, of how many, and the wait's share in thousandths. */
+	void NoteMonthMoved(int32 Moved, int32 Of, int32 Share)
+	{
+		const int32 All = FMath::Clamp(Of, 0, 9999);
+		MonthMoved.store((static_cast<uint64>(FMath::Clamp(Moved, 0, All)) << 40) | (static_cast<uint64>(All) << 16) | static_cast<uint64>(FMath::Clamp(Share, 0, 1000)), std::memory_order_relaxed);
+	}
+
+	/** __moved(moved, of, share) for the rules inside the game; the helper's own prints a line, which Ask reads. */
+	JSValueRef MovedCallback(JSContextRef Context, JSObjectRef, JSObjectRef, size_t ArgumentCount, const JSValueRef Arguments[], JSValueRef*)
+	{
+		if (ArgumentCount >= 3)
+		{
+			const double Moved = JSValueToNumber(Context, Arguments[0], nullptr), Of = JSValueToNumber(Context, Arguments[1], nullptr), Share = JSValueToNumber(Context, Arguments[2], nullptr);
+			if (FMath::IsFinite(Moved) && FMath::IsFinite(Of) && FMath::IsFinite(Share))
+			{
+				NoteMonthMoved(static_cast<int32>(FMath::Clamp(Moved, 0.0, 9999.0)), static_cast<int32>(FMath::Clamp(Of, 0.0, 9999.0)), static_cast<int32>(FMath::Clamp(Share, 0.0, 1000.0)));
+			}
+		}
+		return JSValueMakeUndefined(Context);
+	}
+
 	/** console.log and friends, sent to Unreal's log. */
 	JSValueRef LogCallback(JSContextRef Context, JSObjectRef, JSObjectRef, size_t ArgumentCount, const JSValueRef Arguments[], JSValueRef*)
 	{
@@ -123,6 +167,7 @@ namespace
 		"var __ascii = function (s) { return s.replace(/[\\u007f-\\uffff]/g, function (c) { return '\\\\u' + ('0000' + c.charCodeAt(0).toString(16)).slice(-4); }); };\n"
 		"var __say = function () { print('#' + __ascii(Array.prototype.slice.call(arguments).join(' ').split('\\n').join(' | '))); };\n"
 		"globalThis.console = { log: __say, info: __say, warn: __say, error: __say, debug: __say };\n"
+		"var __moved = function (a, b, c) { print('%' + (a | 0) + '/' + (b | 0) + '/' + (c | 0)); };\n" // (tc.UI.WorldMoves; called only where the session hands it to the rules)
 		"for (;;) {\n"
 		"  var __line = readline();\n"
 		"  if (__line === undefined || __line === null || __line === '') break;\n"
@@ -204,6 +249,36 @@ struct FRulesHost::FImpl
 	pid_t Helper = 0;
 	int ToHelper = -1, FromHelper = -1;
 	TArray<uint8> Pending;
+
+	// (Loading, 25 December 2026: tc.Speed.RulesAhead; FRulesHost::TellAhead.) What was told ahead, line for line as it
+	// went to the helper, and how many of those answers have been taken since AskAgain. Telling: lines go and are not
+	// waited for. ToldAll: a line was too long to go so, and nothing goes any more. Taking: each line must be the next
+	// one told, and takes its answer. Otherwise: one was not, or its answer failed; the helper is of no use any more.
+	enum class EAhead : uint8 { Not, Telling, ToldAll, Taking, Otherwise };
+	EAhead Ahead = EAhead::Not;
+	TArray<FString> ToldAhead;
+	int32 Taken = 0, BytesAhead = 0, CountAhead = 0;
+	double WaitedAhead = 0.0;
+	/** Why it is Otherwise: the first thing that went wrong, in the words it failed with (once NameFault has them, with what was being told). */
+	FString FaultAhead;
+	bool bFaultNamed = false;
+	void NameFault(const FString& Named)
+	{
+		if (Ahead == EAhead::Otherwise && !bFaultNamed)
+		{
+			FaultAhead = Named;
+			bFaultNamed = true;
+		}
+	}
+	/** For Ask, set by AskSo alone: the line went before and only its answer is read; the line goes and its answer is read later. */
+	bool bLineWentAhead = false, bAnswerLater = false;
+	/**
+	 * The most that is told ahead, in bytes (the lines are ASCII). A pipe on the Mac holds 16,384 bytes before the one
+	 * who writes has to wait, and a helper busy with its book reads none of them: what is told ahead stays under half
+	 * of that, so that telling it never waits. (A wait there would be the wait this is to spare; and a helper that is
+	 * itself waiting to be read would never read on.)
+	 */
+	static constexpr int32 MaxBytesAhead = 8000;
 
 	bool HasHelper() const { return Helper > 0 && ToHelper >= 0 && FromHelper >= 0; }
 
@@ -323,6 +398,7 @@ struct FRulesHost::FImpl
 			OutError = TEXT("The rules' helper is not running");
 			return false;
 		}
+		if (!bLineWentAhead) // (tc.Speed.RulesAhead: a line told ahead went then, and only its answer is taken now)
 		{
 			const FTCHARToUTF8 Bytes(*Line, Line.Len()); // (all ASCII by now)
 			const char NewLine = '\n';
@@ -349,6 +425,11 @@ struct FRulesHost::FImpl
 				return false;
 			}
 		}
+		if (bAnswerLater)
+		{
+			OutAnswer = TEXT("null"); // (tc.Speed.RulesAhead: told ahead; AskSo takes its answer when it is wanted)
+			return true;
+		}
 		for (;;)
 		{
 			// A whole line already read?
@@ -360,6 +441,16 @@ struct FRulesHost::FImpl
 				if (Got.StartsWith(TEXT("#")))
 				{
 					UE_LOG(LogTheater, Display, TEXT("Rules: %s"), *Got.Mid(1));
+					continue;
+				}
+				if (Got.StartsWith(TEXT("%")))
+				{
+					// (tc.UI.WorldMoves: "%<moved>/<of>/<share>", between two countries of a month being played)
+					FString Moved, Rest, Of, Share;
+					if (Got.Mid(1).Split(TEXT("/"), &Moved, &Rest) && Rest.Split(TEXT("/"), &Of, &Share))
+					{
+						NoteMonthMoved(FCString::Atoi(*Moved), FCString::Atoi(*Of), FCString::Atoi(*Share));
+					}
 					continue;
 				}
 				if (Got.StartsWith(TEXT("=")))
@@ -388,6 +479,74 @@ struct FRulesHost::FImpl
 			}
 		}
 	}
+
+	/** (tc.Speed.RulesAhead) Whether the helper has ended by itself or been ended by someone else, asked without waiting. */
+	bool HelperEnded() const
+	{
+		int Status = 0;
+		return Helper > 0 && waitpid(Helper, &Status, WNOHANG) != 0;
+	}
+
+	/** (tc.Speed.RulesAhead) Ask, or what stands for it while the rules are told ahead and while those answers are taken: FRulesHost::TellAhead. */
+	bool AskSo(const FString& Line, FString& OutAnswer, FString& OutError)
+	{
+		switch (Ahead)
+		{
+		case EAhead::Not:
+			return Ask(Line, OutAnswer, OutError);
+		case EAhead::Telling:
+		{
+			if (BytesAhead + Line.Len() + 1 > MaxBytesAhead)
+			{
+				Ahead = EAhead::ToldAll; // (this one is asked when its answer is wanted, with all that follow it)
+				OutAnswer = TEXT("null");
+				return true;
+			}
+			bAnswerLater = true;
+			const bool bWent = Ask(Line, OutAnswer, OutError);
+			bAnswerLater = false;
+			if (bWent)
+			{
+				ToldAhead.Add(Line);
+				BytesAhead += Line.Len() + 1;
+			}
+			return bWent; // (false: the helper has gone, and Ask has said so)
+		}
+		case EAhead::ToldAll:
+			OutAnswer = TEXT("null");
+			return true;
+		case EAhead::Taking:
+		{
+			// (Letter for letter: the rules tell TC_far from TC_FAR, and FString's own == does not.)
+			if (Taken >= ToldAhead.Num() || !ToldAhead[Taken].Equals(Line, ESearchCase::CaseSensitive))
+			{
+				Ahead = EAhead::Otherwise;
+				OutError = FaultAhead = FString::Printf(TEXT("told otherwise than ahead: line %d of the %d told then was not this one"), Taken + 1, ToldAhead.Num());
+				return false;
+			}
+			const double Began = FPlatformTime::Seconds();
+			bLineWentAhead = true;
+			const bool bGood = Ask(Line, OutAnswer, OutError);
+			bLineWentAhead = false;
+			WaitedAhead += FPlatformTime::Seconds() - Began;
+			if (!bGood)
+			{
+				Ahead = EAhead::Otherwise; // (the answers after it are still to come down the pipe: nothing more can be asked here)
+				FaultAhead = OutError;
+				return false;
+			}
+			if (++Taken == ToldAhead.Num())
+			{
+				Ahead = EAhead::Not;
+				ToldAhead.Empty();
+			}
+			return true;
+		}
+		default:
+			OutError = FString::Printf(TEXT("the rules begun ahead are of no use any more (%s)"), *FaultAhead);
+			return false;
+		}
+	}
 };
 
 FRulesHost::FRulesHost()
@@ -407,6 +566,13 @@ FRulesHost::FRulesHost()
 		JSStringRef LogName = JSStringCreateWithUTF8CString("__log");
 		JSObjectSetProperty(Impl->Context, Global, LogName, JSObjectMakeFunctionWithCallback(Impl->Context, LogName, &LogCallback), kJSPropertyAttributeNone, nullptr);
 		JSStringRelease(LogName);
+	}
+
+	// (tc.UI.WorldMoves) The rules' word between two countries of a month, as the helper's __moved is.
+	{
+		JSStringRef MovedName = JSStringCreateWithUTF8CString("__moved");
+		JSObjectSetProperty(Impl->Context, Global, MovedName, JSObjectMakeFunctionWithCallback(Impl->Context, MovedName, &MovedCallback), kJSPropertyAttributeNone, nullptr);
+		JSStringRelease(MovedName);
 	}
 
 	// The one doorway in: call a rule by name with JSON arguments, get JSON back.
@@ -447,15 +613,81 @@ bool FRulesHost::IsAvailable() const
 	return Impl->HasHelper() || (Impl->Context != nullptr && Impl->Dispatcher != nullptr);
 }
 
+bool FRulesHost::TellAhead()
+{
+	FScopeLock Hold(&Gate);
+	if (!Impl->HasHelper() || Impl->Ahead != FImpl::EAhead::Not)
+	{
+		return false;
+	}
+	Impl->Ahead = FImpl::EAhead::Telling;
+	Impl->ToldAhead.Reset();
+	Impl->Taken = Impl->BytesAhead = Impl->CountAhead = 0;
+	Impl->WaitedAhead = 0.0;
+	Impl->FaultAhead.Reset();
+	Impl->bFaultNamed = false;
+	return true;
+}
+
+void FRulesHost::AskAgain()
+{
+	FScopeLock Hold(&Gate);
+	if (Impl->Ahead == FImpl::EAhead::Telling || Impl->Ahead == FImpl::EAhead::ToldAll)
+	{
+		Impl->CountAhead = Impl->ToldAhead.Num();
+		Impl->Taken = 0;
+		Impl->Ahead = Impl->ToldAhead.Num() > 0 ? FImpl::EAhead::Taking : FImpl::EAhead::Not;
+		// (A helper that has ended since may have left every answer in the pipe: it would be taken whole, and be of no
+		// use for the first thing asked after.)
+		if (Impl->HelperEnded())
+		{
+			Impl->Ahead = FImpl::EAhead::Otherwise;
+			Impl->FaultAhead = TEXT("the helper begun ahead has ended since");
+			Impl->bFaultNamed = true;
+		}
+	}
+}
+
+FString FRulesHost::AheadFault() const
+{
+	if (Impl->Ahead == FImpl::EAhead::Otherwise)
+	{
+		return Impl->FaultAhead;
+	}
+	return Impl->Ahead == FImpl::EAhead::Taking ? FString::Printf(TEXT("only %d of the %d lines told then were told again"), Impl->Taken, Impl->ToldAhead.Num()) : FString();
+}
+
+bool FRulesHost::AllTaken() const
+{
+	return Impl->Ahead == FImpl::EAhead::Not;
+}
+
+int32 FRulesHost::ToldAheadCount() const
+{
+	return (Impl->Ahead == FImpl::EAhead::Telling || Impl->Ahead == FImpl::EAhead::ToldAll) ? Impl->ToldAhead.Num() : Impl->CountAhead;
+}
+
+double FRulesHost::WaitedForAhead() const
+{
+	return Impl->WaitedAhead;
+}
+
+bool FRulesHost::HelperGone() const
+{
+	return Impl->HelperEnded(); // (tc.Speed.ContinueAhead: asked without waiting, and of the system, not of the helper)
+}
+
 bool FRulesHost::Evaluate(const FString& Source, const FString& SourceName, FString& OutError)
 {
 	FScopeLock Hold(&Gate);
+	ToldCount.fetch_add(1, std::memory_order_acq_rel); // (tc.Speed.ContinueAhead: counted in the order told, FRulesHost::Told)
 	if (Impl->HasHelper())
 	{
 		FString Answer, Error;
-		if (!Impl->Ask(TEXT("E") + QuotedAscii(Source), Answer, Error))
+		if (!Impl->AskSo(TEXT("E") + QuotedAscii(Source), Answer, Error))
 		{
 			OutError = FString::Printf(TEXT("%s: %s"), *SourceName, *Error);
+			Impl->NameFault(OutError);
 			return false;
 		}
 		return true;
@@ -482,13 +714,15 @@ bool FRulesHost::Evaluate(const FString& Source, const FString& SourceName, FStr
 bool FRulesHost::LoadScript(const FString& Path, FString& OutError)
 {
 	FScopeLock Hold(&Gate);
+	ToldCount.fetch_add(1, std::memory_order_acq_rel); // (tc.Speed.ContinueAhead: counted in the order told, FRulesHost::Told)
 	if (Impl->HasHelper())
 	{
 		// (the helper reads the file itself)
 		FString Answer, Error;
-		if (!Impl->Ask(TEXT("L") + QuotedAscii(FPaths::ConvertRelativePathToFull(Path)), Answer, Error))
+		if (!Impl->AskSo(TEXT("L") + QuotedAscii(FPaths::ConvertRelativePathToFull(Path)), Answer, Error))
 		{
 			OutError = FString::Printf(TEXT("%s: %s"), *FPaths::GetCleanFilename(Path), *Error);
+			Impl->NameFault(OutError);
 			return false;
 		}
 		return true;
@@ -505,6 +739,7 @@ bool FRulesHost::LoadScript(const FString& Path, FString& OutError)
 bool FRulesHost::Call(const FString& Function, const FString& ArgumentsJson, FString& OutResultJson, FString& OutError)
 {
 	FScopeLock Hold(&Gate);
+	ToldCount.fetch_add(1, std::memory_order_acq_rel); // (tc.Speed.ContinueAhead: counted in the order told, FRulesHost::Told)
 	if (!IsAvailable())
 	{
 		OutError = TEXT("The rules engine did not start");
@@ -513,9 +748,10 @@ bool FRulesHost::Call(const FString& Function, const FString& ArgumentsJson, FSt
 	if (Impl->HasHelper())
 	{
 		FString Error;
-		if (!Impl->Ask(TEXT("C") + Function + TEXT("\t") + JsonOnOneAsciiLine(ArgumentsJson), OutResultJson, Error))
+		if (!Impl->AskSo(TEXT("C") + Function + TEXT("\t") + JsonOnOneAsciiLine(ArgumentsJson), OutResultJson, Error))
 		{
 			OutError = FString::Printf(TEXT("%s: %s"), *Function, *Error);
+			Impl->NameFault(OutError);
 			return false;
 		}
 		return true;
@@ -545,6 +781,13 @@ struct FRulesHost::FImpl
 FRulesHost::FRulesHost() : Impl(MakeUnique<FImpl>()) {}
 FRulesHost::~FRulesHost() = default;
 bool FRulesHost::IsAvailable() const { return false; }
+bool FRulesHost::TellAhead() { return false; }
+void FRulesHost::AskAgain() {}
+bool FRulesHost::AllTaken() const { return true; }
+int32 FRulesHost::ToldAheadCount() const { return 0; }
+FString FRulesHost::AheadFault() const { return FString(); }
+double FRulesHost::WaitedForAhead() const { return 0.0; }
+bool FRulesHost::HelperGone() const { return false; }
 bool FRulesHost::Evaluate(const FString&, const FString&, FString& OutError) { OutError = TEXT("No JavaScript engine on this platform yet"); return false; }
 bool FRulesHost::LoadScript(const FString&, FString& OutError) { OutError = TEXT("No JavaScript engine on this platform yet"); return false; }
 bool FRulesHost::Call(const FString&, const FString&, FString&, FString& OutError) { OutError = TEXT("No JavaScript engine on this platform yet"); return false; }

@@ -3,7 +3,8 @@
 # LandArmourSkin and LandGear with the text M_LandArmour runs on the graphics chip, built by clang and g++ with the Mac's
 # strictest warnings, over every model that has a sheet (Content/Models/Battle/Skin). See land_armour_test.cpp.
 # The sheets are made by unwrap.py (armour_bake.cpp does the looking), the two repeating pictures by tiles.py, and
-# armour_picture.cpp paints pictures of a scene on the same code.
+# armour_picture.cpp paints pictures of a scene on the same code. The far shapes' own small sheets (the row "farworn",
+# <Name>.far) are made by far.py (armour_far.cpp does the looking) and unpacked for the test by unpack.py.
 # Usage: Tools/land_armour/run.sh [model name ...]
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -22,4 +23,6 @@ fi
 if [ -n "$CLANG" ]; then
   wait "$CLANG"
 fi
-"$OUT/land_armour_test" "$ROOT/Content/Models/Battle" "$@"
+rm -rf "$OUT/far"
+python3 "$HERE/unpack.py" "$OUT/far" "$@"
+"$OUT/land_armour_test" "--far=$OUT/far" "$ROOT/Content/Models/Battle" "$@"

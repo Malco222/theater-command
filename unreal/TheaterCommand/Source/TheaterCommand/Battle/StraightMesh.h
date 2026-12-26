@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 
+class FStaticMeshRenderData;
 class UStaticMesh;
 
 /**
@@ -56,7 +57,33 @@ namespace StraightMesh
 		void Begin(int32 Ink);
 	};
 
-	/** A new mesh, its materials already given, made of these levels, the nearest first. On the game thread, once a mesh.
-	 * False, and nothing done, where a level has no triangle. */
+	/** A mesh's buffers filled, not yet a mesh's (25 December 2026, tc.Speed.StraightCloth): the filling is all but a tenth
+	 * of a millisecond of a mesh's making, and may be done ahead on any thread. Made by Prepare there, taken by Finish on
+	 * the game thread. */
+	class FFilled
+	{
+	public:
+		FFilled();
+		~FFilled();
+		FFilled(FFilled&& Other);
+		FFilled& operator=(FFilled&& Other);
+		bool IsValid() const { return Drawn.IsValid(); }
+
+	private:
+		friend FFilled Prepare(const TArray<FLevel>& Levels, bool bCpuAccess);
+		friend bool Finish(UStaticMesh& Made, FFilled&& Filled);
+		TUniquePtr<FStaticMeshRenderData> Drawn;
+		FBoxSphereBounds Bounds;
+	};
+
+	/** Every level has its points, its triangles and its coordinates, whole. */
+	bool Sound(const TArray<FLevel>& Levels);
+	/** The buffers of a mesh made of these levels, the nearest first. On any thread. Not valid where they are not Sound.
+	 * bCpuAccess: the mesh's own bAllowCPUAccess. */
+	FFilled Prepare(const TArray<FLevel>& Levels, bool bCpuAccess);
+	/** A new mesh, its materials already given, with those buffers. On the game thread, once a mesh. False, and nothing
+	 * done, where they are not valid. */
+	bool Finish(UStaticMesh& Made, FFilled&& Filled);
+	/** The two in one. On the game thread. */
 	bool Build(UStaticMesh& Made, const TArray<FLevel>& Levels);
 }

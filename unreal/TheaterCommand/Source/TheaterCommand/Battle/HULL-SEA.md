@@ -72,7 +72,42 @@ puts it into one.
   is drawn in upright threads (the lace picture's streaks, turned), and water seen this steeply mirrors little.
 - On the level sea the sheet's foot has to end before the drawn sea (`Level`): it shows through the foam that lies there, which hides
   nothing, and would end in a straight line. On the new sea the waves hide the foot, and it has to go on down behind them.
+- By her stem the foam on the level sea (`SeaFoam.cpp`, `AcrossHer`: `Leaps`, `AtStem`, `Bits`) must not be heaped to one height: it had a
+  top like a ruler. No two metres of it are alike now, its face is round, its foot goes a little under the sea, and it begins a metre
+  ahead of her stem, where bare water showed her dark forefoot.
+- What falls back out beside her (`Falls`, the same place) opens from her stem on as a furrow does. Thrown out to its full 4 to 8 m at
+  once, it stood across her bow as a stiff, pointed white flap. The net's rim lies on the sea; lifted with the rest it showed as a dark
+  edge. And only the places outside her own wave's crest are drawn out for it: pushed out with their height they stood beside her in
+  rough water as pointed humps of dark glass (found and mended by the thread "Make sea battles grand and epic").
+- The foam on today's sea is a net that lies 0.2 m over the drawn sea (`Level`). Far off nobody sees it; from three metres up beside
+  a bow, that is a strip of bare hull, red where she lifts, under the white. So by the bows its foot goes down to the sea and a
+  little under it (`Down`), and `Falls` must not draw the face, foot and tongues there outward again (`Stands`).
+- Clear dark water where the stem parts it stands up as a dark fin ahead of her from low down. There all of it is white (`Glass`).
+- From a low eye any line on a level sea looks straight, however far it wanders in and out. What makes the foot of the white water
+  ragged is the white itself: dips in it (`Frays`) with the wave's dark face showing through, not the shape of the net.
+- What runs down her plating is drawn with the lace picture's long streaks turned upright. Its net of cells, bent by the slow patches,
+  gave pale curls like oil paint on dark steel. Where the sheet stands off her plates (`Lies` in `HullWash.cpp`) nothing runs, or each
+  run shows the bend.
+- From 70 to 200 m the thrown water stood along a ship in upright tufts, like a fringe of fur or bales of straw, though it looked right
+  from close by. Its pattern was drawn out upward at every height; now it is read by `Streams` (`HullWash.cpp`): by the sea it lies along
+  her, dragged aft, and slants upward only where it is thrown high. The height over the sea alone may tell it. Told by how high the water
+  is thrown at a place, the strands folded in zigzags. Judge a change from that far off, abeam, on a pale ship and on a dark one.
+- White water that ends on bare sea ends in a ruled line. Its hem lies in the sea's own foam (`Hem` in `SeaFoam.cpp`, only with the row on).
 - A ship at rest and a ship in a turn both need the wash to fade past her stem and her stern, or it ends in a step in the sea.
+- A ship that lies still or limps throws nothing up, and the level sea met her in a ruled line, with her red bottom bare where she lifts.
+  Under 5.5 m/s (`Calm` in `HullWash::Lay`) the wave that stands at her side is drawn on her plates as water, as high as it stands
+  (`Lap`), and always over the end of her black band. Its foot runs out over the sea for a few metres (`Skirts`) and thins out: her dark
+  side in the water, and no line where the two meet. Seen from 7 m up that strip is a hand high, so less than 2 m of it does nothing.
+- That foot must not lie over the foam beside her (`Foot`): the sheet is drawn after the foam, and turned white water to gray.
+- Her plating is read a metre about, so at her stem it is a metre too wide: drawn whole there, the water stood off her as a flag.
+- On ships under way the same water did little and showed as a pane on dark hulls, so they have none of it.
+
+## Ships under an air battle
+
+The row "flyHullSea" gives the same to the ships at sea in the air battles (AIR-SCENE.md item 213). They keep their places while the
+water goes past them, so `Riders::Came` tells how far each would have come, and the waves are read there; `AirHullSea.h` fades them in
+for the table those ships sway by, from 3.5 km off. `FHullSeaScene` is the same one: a change of the sheet, the ride or the foam shows
+in both kinds of battle.
 
 ## Checks
 

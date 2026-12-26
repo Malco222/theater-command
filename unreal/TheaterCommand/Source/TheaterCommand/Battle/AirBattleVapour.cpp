@@ -211,7 +211,7 @@ void AAirBattle::TrailsBuild()
 	TrailsBuilding = UE::Tasks::Launch(TEXT("Air battle: the vapor trails"), [Keep = State, Frame = TrailFrame, Seen, Sun, Now = State->Show.AirNow(), Units = static_cast<double>(UnitsPerMetre)]()
 	{
 		const int32 Own = Keep->Ribbons.Build(Now, Seen);
-		// (the row "flyTipVapor", item 219: the wisps off the wingtips after them, the nearest things in it; off, none)
+		// (the row "flyTipVapor", item 216: the wisps off the wingtips after them, the nearest things in it; off, none)
 		std::vector<AirVapour::Corner> Tips;
 		const int32 Quads = Own + (Keep->bTipVapor ? Keep->Wisps.Build(Now, Seen, Tips, RibbonRoom - Own) : 0);
 		Frame->Open(Quads, 4, true);

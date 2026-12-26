@@ -46,7 +46,17 @@ namespace ShipCrew
 		double SeaZ = 0.0;    // the sea's face, in the scene
 		Place Goes;           // how fast she goes there, metres a second
 		std::vector<House> Houses; // by number: the men of Group 1 + 2K stand on Houses[K]
+		std::vector<Laid> Guns;    // her light guns that are laid now; one not named stands as built
 		const Frame& Under(double X) const { return bBroken && X > CutAt ? Fore : Rest; }
+	};
+
+	/** A man at a light gun, for whoever films him: in her own frame, metres. */
+	struct GunHand
+	{
+		Place Feet;
+		double Facing = 0.0; // as Post::Facing
+		double Head = 1.64;  // how high his eyes are over Feet
+		bool bSits = false;
 	};
 
 	struct Eye
@@ -56,10 +66,41 @@ namespace ShipCrew
 		double Wide = 0.7;        // half the picture's angle from corner to corner, radians
 	};
 
+	/** A man on his way to his post, for whoever films him: in her own frame. */
+	struct Runner
+	{
+		Place Feet;
+		double Facing = 0.0;
+		double Left = 0.0;    // metres of his way still before him
+		bool bLadder = false; // on one now
+	};
+
+	/** A steel door that her men come up by, for whoever hears it: the foot of it in her own frame, and how far it stands open
+	 * (0 shut, 1 wide). */
+	struct DoorNow
+	{
+		int Number = 0; // (Stations::Doors')
+		Place Sill;
+		double Open = 0.0;
+	};
+
+	/** A man as he will be some seconds from now, for whoever has to choose now where to film him from: in her own frame. */
+	struct Foreseen
+	{
+		Place Feet;
+		double Facing = 0.0;
+		float High = 1.64f;   // his eyes over Feet, metres
+		int Whose = 0;        // the same man, the same number
+		int Gun = 0;          // the light gun he serves
+		bool bRuns = false, bLadder = false; // on his way to his post, and on a ladder
+		bool bThere = false;  // at his post
+		bool bDucks = false;  // he hunches under a blow or under water that comes down
+	};
+
 	/** What befell a ship, and when. */
 	struct Happening
 	{
-		enum class Is : uint8_t { Strike, Lose, BlowUp, FiresOut };
+		enum class Is : uint8_t { Strike, Lose, BlowUp, FiresOut, Stations, Water }; // (Stations: the gong, Crew::Call; Water: Crew::Water)
 		Is What = Is::Strike;
 		double At = 0.0;     // the scene's clock, seconds
 		double Along = 0.0;  // as Crew::Strike's
@@ -67,7 +108,12 @@ namespace ShipCrew
 		double Hard = 1.0;
 		bool bQuick = false;
 		int Below = 0;       // (Lose) so many men still come up
+		Place Foot {};       // (Water) as Crew::Water's
+		double High = 0.0, Falls = 0.0, Speed = 0.0;
 	};
+	/** A shell that missed, for a ship's men: its column High metres high went up Dx metres east and Dy north of her middle at At,
+	 * as she lay at Heading (radians clockwise from north) and made Speed metres a second. */
+	Happening Splashed(double At, double Dx, double Dy, double Heading, double Speed, double High);
 
 	/** A man of a navy as he is drawn: her looks, and what of them each job wears. */
 	struct Kind
@@ -76,6 +122,7 @@ namespace ShipCrew
 		std::vector<LookRow> Looks;
 		std::vector<int> Wears[6];        // by Job: the looks its men wear, each as often as its share
 		int Swims = 0;                    // the look of a man in the water: his cap, no helmet
+		std::vector<int> Capped;          // by look: the same with his cap in place of his helmet, -1 none (Fleet::bStations)
 	};
 
 	struct Stance
@@ -99,6 +146,14 @@ namespace ShipCrew
 		Place From, To, WasFrom, WasTo;
 		double Thick = 0.02;
 	};
+	/** A door that opens for those who come up from below, or the dark behind it: a flat piece about its middle, the way it faces
+	 * and its own up, now and a frame ago; how deep, wide and high it is. */
+	struct Panel
+	{
+		Place At, Out, Up, WasAt, WasOut, WasUp;
+		double Deep = 0.05, Wide = 0.7, High = 1.7;
+		bool bDark = false;
+	};
 	/** All that is drawn of the crews in a frame. */
 	struct Picture
 	{
@@ -109,7 +164,8 @@ namespace ShipCrew
 			std::vector<Drawn> Men;
 		};
 		std::vector<Row> Rows;  // only those with men
-		std::vector<Rod> Hoses, Ropes, Water;
+		std::vector<Rod> Hoses, Ropes, Water, Ladders;
+		std::vector<Panel> Doors;
 		std::vector<Place> Splashes; // where men of its own (Fleet::bOwnWater) have gone into the sea since the frame before, those
 		                             // near enough for it to show (Fleet::ShowsSplash): the scene's effects kit throws the water up
 		int Men = 0, Ships = 0, InWater = 0;
@@ -126,6 +182,9 @@ namespace ShipCrew
 		double SplashFrom = 7.0;
 		/** Her men jump of themselves and swim, where the scene has nobody else to say who does (the air battles). */
 		bool bOwnWater = false;
+		/** Battle stations (Battle/ShipCrewStations): the ships laid from here on have only the watch at its posts until the gong
+		 * rings (Happening::Is::Stations), where their stations are known. */
+		bool bStations = false;
 
 		/** The number of the kind of men a navy's ship has, made the first time. */
 		int KindOf(const std::string& Nation, bool bCarrier, bool bWhites);
@@ -141,6 +200,11 @@ namespace ShipCrew
 		void Tell(int Id, const Happening& What);
 		/** Whether she has been told she is lost. */
 		bool Lost(int Id) const;
+		/** Where she was struck hard enough to burn, metres ahead of amidships: her men keep away from there (Crew::Lose). */
+		void Burns(int Id, std::vector<double>& Out) const;
+		/** Where her men stand at her rail on Side (+1 starboard) now, metres ahead of amidships. False: not known, she has not
+		 * been seen yet. */
+		bool AtRail(int Id, int Side, std::vector<double>& Out) const;
 		/** Her light guns fire, or not. */
 		void Fights(int Id, bool bFires);
 		/** Her light gun Gun (N of her model's socket "aa.N") fires for the next Seconds. From the first such word on only the men
@@ -149,6 +213,17 @@ namespace ShipCrew
 		void GunFires(int Id, int Gun, double Seconds);
 		/** How many living men stand at her light gun Gun: 0 where nobody ever did, or they are hit, at a fire or leaving her. */
 		int Serves(int Id, int Gun) const;
+		/** Her men who are on their way to their posts now, up on deck. False: not known, she has not been seen yet. */
+		bool Running(int Id, std::vector<Runner>& Out) const;
+		/** Her steel doors that open for them, as they stand now. False: not known, or she has none. */
+		bool DoorsOf(int Id, std::vector<DoorNow>& Out) const;
+		/** Where her men on deck will be, now and every Every seconds from now on, Many times more, if nothing befalls her; GongIn: she
+		 * is called to her stations so many seconds from now, if she has not been yet (below 0: she is not). Played on a copy of
+		 * them, so it is true but for what they decide by chance on the way. False: she has no crew here, or is lost. */
+		bool Foresee(int Id, double Every, int Many, double GongIn, std::vector<std::vector<Foreseen>>& Out);
+		/** Where they stand now: only the living who are at their posts there, and those walking round after her. False: not known,
+		 * she has not been seen yet. */
+		bool AtGun(int Id, int Gun, std::vector<GunHand>& Out) const;
 
 		/** A frame: its clock and where it is seen from; then, for each ship Sees answers true to, how she lies; then what of it
 		 * all is drawn. */
@@ -174,6 +249,7 @@ namespace ShipCrew
 			std::vector<Happening> Told; // in the order of their times
 			size_t Played = 0;
 			std::vector<double> Guns;    // until when each light gun fires, by its number; empty: never told
+			bool bCruises = false;       // only the watch at its posts until she is told Stations
 			bool bFires = false, bShown = false, bSeen = false, bLies = false;
 			double Off = 0.0;            // metres from the eye
 			Lying How, Was;
@@ -222,8 +298,10 @@ namespace ShipCrew
 		void Play(Aboard& Her, double Now);
 		void Overboard(Aboard& Her, double Now);
 		void Swim(double Dt);
-		void Put(Picture& Out, Tally& Count, int Of, Job For, uint32_t Seed, bool bSwims, const Stance& Now, const Stance* Was) const;
+		void Put(Picture& Out, Tally& Count, int Of, Job For, uint32_t Seed, bool bSwims, bool bCap, const Stance& Now, const Stance* Was) const;
 		void Runs(const Aboard& Her, Picture& Out) const;
+		/** The ladders her model has not, and the doors that stand open. */
+		void Fits(const Aboard& Her, Picture& Out) const;
 		void Drop(const Aboard& Her, const Place& At, const Frame& On, uint32_t Seed, float Tall, const Place& Out, bool bJumps);
 	};
 }

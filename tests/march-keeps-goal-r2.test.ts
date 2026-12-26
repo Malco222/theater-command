@@ -63,9 +63,9 @@ function nextMonth(g: Game, before?: () => void): ReturnType<typeof advanceMarch
 }
 const kept = (g: Game): string[] => Object.keys(g.flags).filter((k) => k.startsWith('march') || k.startsWith('hot:'));
 /** Fill a province with small corps of his until it has no room for one more like `c`. They are returned. */
-function fill(g: Game, r: Region, c: Corps, leave = 0): Corps[] {
+function fill(g: Game, r: Region, c: Corps, leave = 0, divs = 1): Corps[] {
   const put: Corps[] = [];
-  for (let k = 0; hasRoom(g, r, c) && k < 12; k++) put.push(addCorps(g, ME, `Filler ${r.name} ${k}`, 'inf', 1, r.id, {}));
+  for (let k = 0; hasRoom(g, r, c) && k < 12; k++) put.push(addCorps(g, ME, `Filler ${r.name} ${k}`, 'inf', divs, r.id, {}));
   for (let k = 0; k < leave && put.length; k++) relocate(g, put.pop()!, place(g, 'Nantes'));
   return put;
 }
@@ -84,15 +84,17 @@ describe('a province on the way that is full is a wait, never the end of the ord
     let news = nextMonth(g, () => { block = fill(g, place(g, 'Rennes'), a); });
     expect([where(g, a), where(g, b)]).toEqual(['Maine', 'Maine']);
     expect(news).toMatchObject({ ended: [], waiting: [], told: [] });
-    // Month after month they wait there, longer than any other wait is given, and each month is one line for both.
+    // Month after month they wait there, longer than any other wait is given, and it is one line for both, told in the first
+    // month and every third month after it (25 December 2026: a war as Thailand had the same line 23 months out of 66).
     for (let m = 1; m <= WAIT_MONTHS + 2; m++) {
       const from = g.headlines.length;
       news = nextMonth(g);
       expect(news.ended).toEqual([]);
       expect(news.waiting).toEqual([{ corps: a.id, at: at(g, 'Maine'), to: at(g, 'Brittany'), behind: at(g, 'Rennes') }, { corps: b.id, at: at(g, 'Maine'), to: at(g, 'Brittany'), behind: at(g, 'Rennes') }]);
       const line = '2 of your corps wait at Maine on their marches: Rennes, next on their road, is full. They keep their orders and go on when there is room.';
-      expect(news.told).toEqual([{ note: line, region: at(g, 'Maine'), corps: [a.id, b.id] }]);
-      expect(marchNews(g, from)).toEqual([line]);
+      const told = m % 3 === 1;
+      expect(news.told).toEqual(told ? [{ note: line, region: at(g, 'Maine'), corps: [a.id, b.id] }] : []);
+      expect(marchNews(g, from)).toEqual(told ? [line] : []);
       expect([marchOf(g, a), marchOf(g, b)]).toEqual([at(g, 'Brittany'), at(g, 'Brittany')]);
       expect(g.flags[`marchWait:${a.id}`]).toBe(m);
     }
@@ -208,7 +210,7 @@ describe('several corps sent to a place that cannot hold them all', () => {
     const said: string[] = [];
     for (let m = 0; m < 4 && TC.view().corps.some((c) => ids.includes(c.id) && c.marchTo >= 0); m++) said.push(...TC.endMonth().headlines.filter((h) => h.nat === ME && /arrived| halted | waits? /.test(h.text)).map((h) => h.text));
     expect(said.some((t) => / halted /.test(t))).toBe(false);
-    expect(said.some((t) => /has arrived at Gascony\.$/.test(t))).toBe(true);
+    expect(said.some((t) => /has arrived in Gascony\.$/.test(t))).toBe(true);
     expect(said.some((t) => /beside Gascony/.test(t))).toBe(true);
     const ends = TC.view().corps.filter((c) => ids.includes(c.id)).map((c) => c.reg);
     expect(ends.filter((r) => r === at(g, 'Gascony')).length).toBe(1);
@@ -289,12 +291,13 @@ describe('the chief\'s list: many corps far behind a front that is fighting', ()
   it('where the front is full, it stands once a third of the field army is idle four provinces back, takes the largest group in hand, and counts no corps told to march or to hold', () => {
     flags.TC_HOLD_ORDER = true;
     const each = 9, { g, put } = idle(each);
-    for (const name of ['Alsace', 'Lorraine']) expect(fill(g, place(g, name), put[0]).length).toBeGreaterThan(0);
+    // (Corps of the usual size: small ones the page would join into bigger ones, small-corps-r2.test.ts.)
+    for (const name of ['Alsace', 'Lorraine']) expect(fill(g, place(g, name), put[0], 0, 3).length).toBeGreaterThan(0);
     TC.load(saveGame(g));
     // (With room left just behind the front MOVE THE ARMY brings them up to there, and that is the one row.)
     expect(waits()!.tip).toContain('The front is full, but there is room just behind it, a month from the next battle.');
     expect(rear()).toBeUndefined();
-    for (const f of reservesOf(g)!.behind) for (let k = 0; k < RESERVE_BEHIND; k++) addCorps(g, ME, `Close Corps ${f.region} ${k}`, 'inf', 1, f.region, {});
+    for (const f of reservesOf(g)!.behind) for (let k = 0; k < RESERVE_BEHIND; k++) addCorps(g, ME, `Close Corps ${f.region} ${k}`, 'inf', 3, f.region, {});
     TC.load(saveGame(g));
     expect(waits()).toBeUndefined();
     const row = rear()!;

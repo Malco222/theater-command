@@ -113,11 +113,11 @@ describe('MOVE THE ARMY and a road that is full', () => {
     expect(marchOf(g, c)).toBe(f.region);
     expect(reservesOf(g)!.waiting).not.toContain(c);
     TC.load(saveGame(g));
-    expect(lines().join(' ')).toMatch(/Now at Berry\. It is there in about/);
+    expect(lines().join(' ')).toMatch(/Now in Berry\. It is there in about/);
     ring(g, at(g, 'Berry'));
     g.flags[`marchWait:${c.id}`] = RESERVE_STUCK;
     TC.load(saveGame(g));
-    expect(lines().join(' ')).toMatch(/It stands still at Berry: .+, next on the road, has no room\./);
+    expect(lines().join(' ')).toMatch(/It stands still in Berry: .+, next on the road, has no room\./);
     const again = loadGame(saveGame(g))!;
     expect(reservesOf(again)!.waiting.map((x) => x.id)).toContain(c.id);
     // (His own order is his: it stays an order, however long the road is shut.)

@@ -1,0 +1,133 @@
+{
+	"what": "The end of a ship as the grander sea film stays with it (release 2, row seaepic, -TheaterSeaEpic=1; Battle/SEA-GRAND.md, 'To her very end'), from low on the water 100 to 350 m off. Laid over battle-fx.json, it gives two of its rows filmed pieces in place of painted ones; every other number of theirs stays. steam.vent, the steam out of her boilers and broken pipes: filmed 1, out of the filmed smoke (Battle::SteamFilm), so fewer and wider rags that live longer. sizes.churn, the sea boiling over her as she goes under: spout.film_boil 1, rags and jets of filmed water, white lace and mist (Battle::FilmBoil). sizes.churn_last is new: her last breath, twice as high and wide. All only with the film's sheets (rows seafire and splashfilm).",
+	"steam": {
+		"vent": {
+			"filmed": 1,
+			"every_s": 0.11,
+			"cone_deg": 16,
+			"gap_m": 0.3,
+			"rag": 0.2,
+			"rise_mps": 2.2,
+			"windage": 0.9,
+			"alpha": 0.92,
+			"life_s": [
+				2.6,
+				5.5
+			],
+			"colour": [
+				236,
+				239,
+				243
+			],
+			"colour_old": [
+				222,
+				227,
+				233
+			]
+		}
+	},
+	"sizes": {
+		"churn": {
+			"spout": {
+				"film_boil": 1,
+				"boil_s": 7.0,
+				"rags": [
+					10,
+					14
+				],
+				"jets": [
+					2,
+					4
+				],
+				"lace": [
+					3,
+					5
+				],
+				"lace_s": [
+					9,
+					16
+				],
+				"lace_alpha": 0.75,
+				"mist": [
+					2,
+					4
+				],
+				"mist_s": [
+					4,
+					8
+				],
+				"mist_alpha": 0.4,
+				"foam": 16,
+				"foam_alpha": 0.4
+			}
+		},
+		"churn_last": {
+			"_what": "her last breath: the air left in a ship as the sea closes over her, coming up in one great boil, three to a cruiser's length (AAirStage::Breathe). Water moved by no explosion, as churn: quiet.",
+			"scale": 1.0,
+			"crown_m": [
+				7,
+				11
+			],
+			"crater_m": 0.0,
+			"linger_s": [
+				8,
+				12
+			],
+			"shake_within_m": 0,
+			"quiet": 1,
+			"spout": {
+				"rise_s": 4.0,
+				"fall_s": [
+					6.0,
+					10.0
+				],
+				"wide": 1.0,
+				"crown_wide": 1.7,
+				"piece_max_m": 1.6,
+				"alpha": 0.85,
+				"domes": [
+					10,
+					13
+				],
+				"dome_in_s": 0.3,
+				"surge": 20,
+				"foam": 24,
+				"foam_reach": 3.2,
+				"foam_alpha": 0.45,
+				"foam_s": [
+					40,
+					70
+				],
+				"mist": [
+					4,
+					6
+				],
+				"base_to": 0.02,
+				"film_boil": 1,
+				"boil_s": 9.0,
+				"rags": [
+					15,
+					20
+				],
+				"jets": [
+					5,
+					8
+				],
+				"lace": [
+					5,
+					7
+				],
+				"lace_s": [
+					18,
+					32
+				],
+				"lace_alpha": 0.8,
+				"mist_s": [
+					6,
+					11
+				],
+				"mist_alpha": 0.55
+			}
+		}
+	}
+}

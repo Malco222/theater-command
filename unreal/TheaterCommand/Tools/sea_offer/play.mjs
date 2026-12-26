@@ -114,7 +114,13 @@ function month() {
     // Fought by hand.
     const end = fight(TC, TC('seaStart', s.key));
     ok(end.key === s.key, 'the hand back says which action it was', end && end.key);
+    // The game closed on the result's card, and the war opened again: the month ends as if it had stayed open.
+    const kept = TC('save').text, opened = table();
+    opened('load', kept); opened('seaMode', 'ask');
+    ok(kept.includes('seaFought') && opened('save').text === kept, 'the save carries the battle he has fought');
     out = TC('endMonth');
+    const late = opened('endMonth');
+    ok(JSON.stringify(late) === JSON.stringify(out) && opened('save').text === TC('save').text, 'and the month then ends as it does with the game left open');
     for (let n = 0; out && out.sea && n < 4; n++) { ok(!shown.includes(out.sea.key), 'no action is met twice', out.sea.key); shown.push(out.sea.key); out = TC('seaLeave', out.sea.key); }
     ok(!!out && !!out.view && out.month !== undefined, 'the month ends after it, with its view');
     fallen = !!(out && out.fallen);
@@ -123,8 +129,47 @@ function month() {
   ok(TC('seaLeave', 'nothing') === null, 'an action that is not there is answered with null, and the C++ ends the month itself');
 }
 
+// ---- His own attack ------------------------------------------------------------------------------------------------
+function attacks() {
+  const TC = table();
+  TC('start', { human: 'UK', from: 1, view: 'grand', seed: 5 });
+  let commanded = 0, asked = 0, none = 0, fallen = false;
+  for (let k = 0; k < 24 && commanded < 4 && !fallen; k++) {
+    TC('seaMode', 'ask');
+    for (const f of JSON.parse(TC('save').text).fleets?.filter((x) => x.nat === 'UK') ?? []) {
+      const hand = TC('fleetInHand', f.id), target = hand && hand.attack && hand.attack[0];
+      if (!(target >= 0) || commanded >= 4) continue;
+      const card = TC('page', `fleetattack:${f.id}:${target}`, -1), button = card.top.find((b) => b.label === 'COMMAND THE FLEET');
+      asked++;
+      if (!button) { none++; continue; }
+      ok(button.act === `fleetcommand:${f.id}:${target}` && button.ok && text(button.tip), 'the card offers him the fleet', button);
+      const before = TC('save').text, start = TC('seaAttack', f.id, target);
+      ok(TC('save').text === before, 'opening his attack changes nothing in the war');
+      if (!start) {
+        const said = TC('act', `fleetattack:${f.id}:${target}:staff`, -1);
+        ok(said.ok && said.outcome !== 'fought' && text(said.note), 'an attack that finds nobody says so', said.note);
+        say(said.note);
+        continue;
+      }
+      const end = fight(TC, start, commanded % 2 ? { staffAt: 60 } : {}), kept = TC('save').text;
+      ok(kept !== before, 'the order is given as his battle ends');
+      const said = TC('act', `fleetattack:${f.id}:${target}`, -1);
+      ok(said.ok && said.outcome === 'fought' && said.seaFight >= 0 && text(said.note) && !!said.view && Array.isArray(said.sunk), 'the map is told what came of it', said.note);
+      ok(TC('save').text === kept, 'and nothing is ordered twice');
+      say(`   ${said.note}`);
+      ok(!!end, 'his attack has a card');
+      commanded++;
+    }
+    TC('seaMode', 'never');
+    fallen = !!TC('endMonth').fallen;
+  }
+  say(`${asked} attacks asked for, ${commanded} commanded, ${none} the staff's alone`);
+  ok(commanded >= 1, 'he commanded an attack of his own in these months', { asked, none });
+}
+
 const t0 = Date.now();
 ownBattle();
 month();
+attacks();
 console.log(`sea_offer: ${checks - failed} of ${checks} checks hold (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
 process.exit(failed ? 1 : 0);

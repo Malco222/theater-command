@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Battle/LandTags.h"
+#include "Battle/ScreenRest.h"
 #include "Battle/SeaAdmiral.h"
 
 #include <algorithm>
@@ -56,6 +57,8 @@ namespace SeaAdmiral
 		std::string Called, Name;
 		double X = 0.0, Y = 0.0, Face = 0.0, Str = 1.0;
 		int Ships0 = 1, Ships = 1, Burnt = 0;
+		/** The gun turrets of the ship that takes the blows, and how many of them are out for good (sim.ts gunsOut); 0 while all fire. */
+		int Turrets = 0, TurretsOut = 0;
 		double Way = 0.0;
 		/** 0 slow, 1 cruising, 2 full speed; and the one he asked for that no view has shown yet (-1 none). */
 		int Gait = 1, GaitAsked = -1;
@@ -75,7 +78,10 @@ namespace SeaAdmiral
 		 * that bear on the enemy she fires at (below 0: not said). */
 		double FishIn = -1.0, FishRun = 0.0, Bears = -1.0, DodgeAt = -99.0;
 		bool bDodging = false, bDodgeAsked = false;
+		/** In the last view, and (at night) in sight: an enemy nobody of his makes out has no tag, no mark on the plot, and cannot be picked. */
 		bool bSeen = false;
+		/** By night: she holds her fire. */
+		bool bSilent = false;
 		int Group = 0;
 		/** The desk's own clock: her last hurt, and when she was out. */
 		double HurtAt = -99.0, OutAt = -99.0;
@@ -103,6 +109,8 @@ namespace SeaAdmiral
 		bool Big() const { return What == Kind::Battleship || What == Kind::Carrier; }
 		/** The hull of the ship that takes the blows, 1 whole to 0 as she leaves the line (the rules: at half her own). */
 		double Hull() const;
+		/** Whether her card says how many of her turrets are left: a battleship or a cruiser that has lost one. */
+		bool SaysTurrets() const { return Live() && TurretsOut > 0 && (What == Kind::Battleship || What == Kind::Cruiser); }
 		double PlaceX() const { return bShown ? SX : X; }
 		double PlaceY() const { return bShown ? SY : Y; }
 		double Heading() const { return bShown ? SFace : Face; }
@@ -120,6 +128,27 @@ namespace SeaAdmiral
 		int Id = -1;
 		double X = 0.0, Y = 0.0;
 		bool bMine = false, bBurning = false;
+	};
+
+	/** A night action (the field's `night`, the view's `sea.night`; SEA-LIVE.md): the moon, whose radar works, and what his side
+	 * knows of the enemy now. */
+	struct NightNow
+	{
+		bool bOn = false;
+		/** The moon: how much of its face is lit, 0 to 1, and how high it stands, degrees (below 0: it has set). */
+		double Lit = 0.0, Up = 0.0;
+		bool bRadar[2] = { false, false };
+		/** Metres: how far a star shell reaches, and how near the enemy comes before silent ships open fire by themselves; seconds it flies. */
+		double StarReach = 5400.0, StarFlight = 8.0, Point = 1400.0;
+		/** His ships with guns to fire, and how many of them hold their fire; seconds till the next star shell. */
+		int Guns = 0, Silent = 0, StarIn = 0;
+		/** An enemy near enough for star shell; his side has made out the enemy; the enemy has not made out his; a gun has fired. */
+		bool bInReach = false, bSighted = false, bHidden = true, bMet = false;
+		/** The nearest enemy in sight, metres (below 0: none). */
+		double Metres = -1.0;
+		/** HOLD FIRE or OPEN FIRE pressed, and no view has shown it yet. */
+		bool bAsked = false, bAskedOn = false;
+		double AskedAt = 0.0;
 	};
 
 	struct News
@@ -198,6 +227,8 @@ namespace SeaAdmiral
 		std::vector<int> Units;
 		bool bStrike = false;
 		bool bDodge = false;
+		/** HOLD FIRE and OPEN FIRE, STAR SHELL. */
+		bool bSilence = false, bStar = false;
 	};
 
 	/** The share of a ship's guns from which it is said that all of them bear, and from which most do. */
@@ -210,14 +241,19 @@ namespace SeaAdmiral
 	};
 
 	/** The first five are taught where the rules have no admiral's orders; where they have, the last three alone, each at the
-	 * moment it matters (B as the guns come into range, F at an enemy badly hurt, T as torpedoes run). */
-	constexpr int TipCount = 8;
-	constexpr const char* TipNames[TipCount] = { "pick", "engage", "pace", "plot", "film", "broadside", "focus", "dodge" };
-	constexpr int TipSide = 5, TipFocus = 6, TipDodge = 7;
+	 * moment it matters (B as the guns come into range, F at an enemy badly hurt, T as torpedoes run); and by night two more
+	 * (silent guns while the fleets close, and the moment to open fire). */
+	constexpr int TipCount = 10;
+	/** How long a new tip keeps the desk from stepping aside (the row "stepback"), real seconds: time to read it. */
+	constexpr double TipReading = 9.0;
+	constexpr const char* TipNames[TipCount] = { "pick", "engage", "pace", "plot", "film", "broadside", "focus", "dodge", "silence", "openfire" };
+	constexpr int TipSide = 5, TipFocus = 6, TipDodge = 7, TipSilence = 8, TipOpen = 9;
 	/** From so many pieces of his the tray has a card for each kind of ship instead of one for each piece. */
 	constexpr int CrowdFrom = 15;
 	/** An enemy's hull below which she is called badly hurt, and the fire of every big gun on her soonest puts her out. */
 	constexpr double HurtHull = 0.5;
+	/** By night: the range at which a fleet that has not been seen does best to open fire (played in the rules: 2,000 to 2,500 m). */
+	constexpr double OpenFrom = 2500.0;
 
 	struct Desk::Inner
 	{
@@ -226,6 +262,7 @@ namespace SeaAdmiral
 		/** The rules have the admiral's orders (the field's `admiral`): BROADSIDE and the dodge, whose torpedoes they are, how many
 		 * guns bear. Without it the screen has none of them. */
 		bool bAdmiral = false;
+		NightNow Night;
 		int Me = 0;
 		double FieldSize = 20000.0;
 		std::string Title, Date, ZoneName;
@@ -263,7 +300,7 @@ namespace SeaAdmiral
 		std::vector<std::string> Sounds;
 
 		// ---- the pace ----------------------------------------------------------------------------------------------------
-		bool bWaiting = false, bHeld = false, bApproachHand = false, bChaseHand = false;
+		bool bWaiting = false, bHeld = false, bApproachHand = false, bChaseHand = false, bBeside = false;
 		/** A raid going in on either fleet: until when it is watched (Now), and whether he waved it by (x8 all the same). */
 		double RaidUntil = -1e9;
 		bool bRaidWaved = false;
@@ -276,12 +313,19 @@ namespace SeaAdmiral
 		View LeapEye = View::Fleet;
 		int LeapRiding = -1;
 		double Veil = 0.0;
+		/** The opening filmed: whether this battle has one, whether it runs and since when (Now), and that he has broken it off. */
+		bool bOpensOnFilm = false, bOpening = false, bCommand = false;
+		double OpenedAt = -99.0;
+		/** Aircraft are over a fleet in the picture last seen. */
+		bool bRaided = false;
 
 		// ---- what stands over the sea --------------------------------------------------------------------------------------
 		Question Asking = Question::None;
 		double AskedAt = -99.0;
 		/** When he is asked whether to pursue (Now; below 0: not). */
 		double ChaseAt = -1.0;
+		/** Their fleet has broken off, and whether to go after it is still for him to say. */
+		bool AsksOfChase() const { return Asking == Question::Chase || ChaseAt >= 0.0; }
 		std::string AskOrder;
 		std::vector<int> AskUnits;
 		View Eye = View::Fleet;
@@ -309,7 +353,7 @@ namespace SeaAdmiral
 		// ---- the end ------------------------------------------------------------------------------------------------------
 		bool bEnded = false, bFailed = false, bClosed = false;
 		double EndedAt = -99.0;
-		std::string EndTitle, EndLevel, EndKicker, EndExpected, EndFault;
+		std::string EndTitle, EndLevel, EndKicker, EndExpected;
 		bool bWon = false, bLosses = false;
 		std::vector<std::string> EndLines;
 		int Lost[2][4] = { { 0, 0, 0, 0 }, { 0, 0, 0, 0 } };
@@ -338,6 +382,9 @@ namespace SeaAdmiral
 		double KnotAt = 0.5;
 		/** How far the film view's desk stands in the picture, 0 to 1. */
 		double Shown = 1.0;
+		/** The row "stepback": his own view's desk steps aside too while he only watches; whether he touched anything since the last frame. */
+		bool bStepsAside = false, bHandled = false;
+		ScreenRest::Rest Aside;
 		/** And the tray with his orders: over the film it comes only to a pointer at the picture's foot. */
 		double FootShown = 1.0;
 		Sheet Page;
@@ -398,6 +445,8 @@ namespace SeaAdmiral
 		void MarkFoe(int Id);
 		void LookAt(double X, double Y);
 		std::vector<int> Trayed() const;
+		/** The ships that fight side-on: his battleships and cruisers that answer, or his destroyers where he has neither. */
+		std::vector<int> BattleLine() const;
 		bool Crowded() const;
 		/** All of a kind in hand, and their own cards out: a click on the kind's card, or its number. Again: the cards go in. */
 		void TakeKind(int K, bool bAdd);
@@ -411,20 +460,32 @@ namespace SeaAdmiral
 		void MakeWay(const std::vector<int>& Units, int To);
 		void ToggleFull();
 		void HoldThem(Deed What);
-		/** B: those in hand turn side-on to the enemy, so that every gun bears. T: those with torpedoes at them turn away. */
+		/** B: those in hand, or with nobody in hand his battle line, turn side-on to the enemy, so that every gun bears.
+		 *  T: those with torpedoes at them turn away. */
 		void SideOn();
 		void Dodge();
+		/** By night. Z: his whole fleet holds its fire, or opens it. X: star shell over the nearest enemy. */
+		void HoldFire();
+		void StarShell();
 		void AskFirst(Question Q);
 		void Answer(bool bYes);
 		std::string AskWords() const;
 		bool OwnSea(double X, double Y) const;
 		bool Chasing() const { return Broken == 1 && !bOver; }
+		/** Nothing happens yet: no gun has fired, nor (at night) has his side made out the enemy. */
+		bool Calm() const { return bQuiet && !(Night.bOn && Night.bSighted); }
+		/** By night, while no gun has fired: he may hold his fire. */
+		bool Stealing() const { return Night.bOn && !Night.bMet && Broken < 0 && !bOver && Night.Guns > 0; }
+		/** Every ship of his holds her fire (or was just told to). */
+		bool Silent() const { return Night.bAsked ? Night.bAskedOn : Night.Guns > 0 && Night.Silent >= Night.Guns; }
 		bool Rushing() const;
 		double PaceNow() const;
 		void SetSpeed(int To);
 		void SlowDown(const std::string& Why);
 		void TogglePause();
-		void Begun();
+		void Begun(bool bToTheGuns = false);
+		/** The opening film is over, by his hand or the battle's: he stands over his fleet. */
+		void EndOpening();
 		void Leap();
 		void EndLeap();
 		void ToFilm(bool bOn);

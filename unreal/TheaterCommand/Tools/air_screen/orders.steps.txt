@@ -1,0 +1,35 @@
+# What an order does, said on the screen (row flyOrderWords), and squadrons that go back to their bombers (row flyRejoin),
+# on the Mac: the raid of clear-raid.steps.txt (France, January 1940, seed 1, DAY BOMBING: RHINELAND), flown live. The
+# formations meet at about battle second 181, the bombs fall at about 393.
+# Launch: -TheaterShots=<folder> -TheaterSteps=<this file> -TheaterAirCampaignLive -TheaterAirClearHud
+#   -TheaterAirOrderWords -TheaterAirRejoin
+# flyRejoin is a rule of Content/Rules/campaign-rules.js: build it from this tree first (Tools/build_rules.sh). The log says
+# as the battle opens what the rules answer: "rejoin":true.
+# Without the two switches the line over the orders is the one on the right button, and no dispatch says "back to the bombers".
+
+# 001 to 004: the raid's card, flown, the opening flyover over
+start	FRA 1940-01 seed 1
+open-page	plan:bomb:7:33.10	card DAY BOMBING: RHINELAND
+press	FLY IT YOURSELF	does
+air-wait	flyover
+# 005: squadron 1 in hand
+air-key	1
+# 006: HUNT: over the orders "They leave the bombers and go after the enemy's fighters. Expect to lose more bombers."
+air-key	f
+# 007: HOLD: "They circle here until you send them on. The bombers fly on without them."
+air-key	h
+# 008: STAY CLOSE: "They stay beside the bombers and turn on whatever comes at them. It is the bombers' best cover."
+air-key	g
+# 009: eight seconds on: the sentence is gone, the line on the right button is back
+air-wait	8s
+# 010: the fight: battle second 200; 011: squadron 3 in hand; 012: sent at an enemy (its card: HUNTING)
+air-wait	200
+air-key	3
+air-key	attack
+# 013: x2; 014 to 017: until that enemy turns for home: a dispatch says the squadron goes back to the bombers, and its card
+# says ESCORTING again (in one of these, not in every one)
+air-key	x2
+air-wait	240
+air-wait	280
+air-wait	320
+air-wait	360

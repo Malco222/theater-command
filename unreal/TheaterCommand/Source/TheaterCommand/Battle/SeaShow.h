@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Battle/SeaDye.h"
 #include "Battle/ShipGuns.h"
 #include "Effects/TheaterFxCore.h"
 
@@ -115,6 +116,8 @@ namespace SeaShow
 		 * moon's (degrees, below 0 under the horizon), the moon's bearing (degrees from north) and the share of her lit;
 		 * how far a ship is seen (metres, 0 not said). Look only, apart from vis, which the battle drew. */
 		bool bLight = false;
+		/** A fleet action the rules fight by night (field.night): who sees whom and every star shell are the rules' own. */
+		bool bByNight = false;
 		double SunUp = 90.0, MoonUp = -90.0, MoonFrom = 0.0, MoonLit = 0.0, Seeing = 0.0;
 		/** Boats (the header's subs{scope, deep, crush, dived}): the keel's depth at periscope depth, running deep, and where
 		 * her hull fails (metres below the surface); her best speed dived (metres a second: a Type VIIC's 7.6 knots). */
@@ -128,6 +131,25 @@ namespace SeaShow
 		 * says it: TC.seaStart and the rules' recorder both write it from 27 November). The torpedo words' gate
 		 * (SeaFeed::FriendlyTorpedoes); the show itself never reads it. */
 		bool bOwnWater = false;
+		/** Whether a gun turret that is hit is out for the rest of the battle (field.gunsOut: src/battle/sea/sim.ts gunsOut): the
+		 * pieces then say which of a ship's turrets are out, and her fire goes by those that work and can point there. */
+		bool bGunsOut = false;
+	};
+
+	/** Turrets knocked out, as the battle tells them: how many the ship has, how many of those look ahead, and which are out (or,
+	 * in an event, have just been put out), counted from her bow. */
+	struct TurretsOut
+	{
+		int Of = 0, Fore = 0;
+		std::vector<int> Which;
+	};
+
+	/** One of a ship's turrets as her model has it (SetTurrets): where it stands (Along: a share of her length from amidships, her
+	 * bow plus; Across metres to starboard; Up metres over the sea), the way it lies stowed off her bow and how far it turns
+	 * either way from there (degrees, clockwise from above). */
+	struct GunMount
+	{
+		double Along = 0.0, Across = 0.0, Up = 8.0, Rest = 0.0, Least = -145.0, Most = 145.0;
 	};
 
 	/** One piece as a view gives it (battle-bridge.ts unitOut for a sea piece). */
@@ -138,11 +160,15 @@ namespace SeaShow
 		std::string Class, Nation, Name, Fleet, State, Act, SpeedOrder;
 		double X = 0.0, Y = 0.0, Face = 0.0, Str = 1.0, Mor = 1.0, Speed = 0.0, Depth = 0.0;
 		int Ships0 = 1, Ships = 1, Sunk = 0, Burnt = 0;
+		/** The turrets out on the ship of this piece that is being hit now (Field::bGunsOut). */
+		TurretsOut Turrets;
 		int Engaged = -1;  // the enemy piece its guns are on, -1 none
 		int Run = -1;      // the enemy piece it is running in on with torpedoes, -1 none
 		bool bScreen = false;
 		double Planes = 1.0;
 		bool bStrikeWinding = false;
+		/** By night (the rules' extra.unseen, as each view says): the other side has not made her out. */
+		bool bUnseen = false;
 		/** The battle's own look fields (the ship plan's B1, sim.ts, from claude/project-thread-ty2kvs's look head): set
 		 * when the view carries them, and then read in place of the show's own guesses. */
 		bool bLooks = false;
@@ -217,6 +243,7 @@ namespace SeaShow
 		double Flown = -1.0, Landed = -1.0; // sea:strike: the weight flown and landed
 		double Denied = 0.0, Share = 0.0;   // sea:cap (share turned back), sea:flak (weight denied)
 		std::string Cls;      // sea:sunk, sea:burning: the class lost
+		TurretsOut Turrets;   // sea:turret: those just knocked out
 		// The battle's look extras (B1), where the view carries them:
 		/** sea:line: why the line formed or turned together ("form", "edge", "crossed"), its hand (+1 starboard, -1 port
 		 * of the bearing to the enemy) and its new course (radians, a field bearing). */
@@ -246,6 +273,9 @@ namespace SeaShow
 		int Fish = 0;         // sea:torpedo from a boat: the torpedoes of her salvo (0: not said)
 		double Fan = 0.0;     // sea:torpedo from a boat: the salvo's spread, degrees across
 		bool bWakeless = false; // sea:torpedo: electric torpedoes, leaving almost no track
+		// A fleet action by night (sim.ts, field.night), where the event gives them:
+		bool bUnseen = false; // sea:torpedo: let go by ships the other side had not made out: her lookouts see the tracks late
+		double In = 0.0, Burn = 0.0; // sea:starshell: seconds from the gun to the burst, and how long it burns (0: not said)
 		/** sea:surrender (the naval rules, behind their subSurrender switch): the piece she strikes to, an escort or the
 		 * aircraft that forced her up (-1 none said). Her How is "scuttled" (her crew send her down; "scuttle" read the same)
 		 * or "captured" (a boarding party takes her). Her own piece is Unit, so this is read by name, never through it. */
@@ -315,6 +345,8 @@ namespace SeaShow
 		 * below 0, never: the scene runs a gun back as it fires). */
 		bool bAftGun = false, bGunLaid = false;
 		double ShakenAt = -1.0, FiredAt = -1.0;
+		/** Her main turrets that are out for good: bit K, the K'th as SetTurrets told them (Field::bGunsOut). */
+		unsigned GunsOut = 0;
 		bool bBurning = false;
 		bool bScreen = false; // laying smoke
 		int LineAt = -1;      // in her column, her piece's place in its side's battle line (0 the guide), -1 in none
@@ -670,7 +702,7 @@ namespace SeaShow
 		             //   What "ss": a boat's deck gun, "mv": a merchant's gun (one gun, one round: the scene lights it at her
 		             //   model's muzzle, her after gun's where her ShipOut's bAftGun, laid as its Train and Elevation; Until,
 		             //   when its round falls)
-		Splash,      // a shell into the sea: At, What ("heavy", "medium", "light"; "small": a boat's or a merchant's gun), Size (calibre mm)
+		Splash,      // a shell into the sea: At, What ("heavy", "medium", "light"; "small": a boat's or a merchant's gun), Size (calibre mm), Text (the dye it was loaded with, SeaDye; empty: none)
 		ShellHit,    // a shell striking a ship: Key (ship), At, What ("shell_heavy", "shell_medium", "shell_light"), Size (calibre mm);
 		             //   Normal, her side that faced the gun (below)
 		TorpedoHit,  // a torpedo striking a ship: Key (ship), At (at her side); Normal, her side struck (below)
@@ -719,6 +751,10 @@ namespace SeaShow
 		Rescue,      // a ship picking up survivors: Key (the rescuer), At (her), Aim (where they are), Until (battle time it ends), Side
 		Surrender,   // a boat striking (sea:surrender): Key (the boat), At, What ("scuttled" or "captured"), Size (the piece she
 		             //   strikes to, -1 none), Aim (that piece's ship nearest her, where there is one), Text (the line), Side
+		GunOut,      // one of a ship's turrets put out for good (Field::bGunsOut): Key (ship), At (the turret), Size (which, as
+		             //   SetTurrets told them), What (the shell that struck it; empty: no shell of the show's), Normal, Side
+		GunLay,      // (SetGunLays) a light gun's crew on an aircraft and not firing, or waiting for one: Key (its stream), At (its
+		             //   muzzle), Aim (the aircraft)
 	};
 
 	struct Fx
@@ -732,6 +768,7 @@ namespace SeaShow
 		double Rate = 0.0, Mv = 0.0; // a stream's rounds a minute and their speed (Gun)
 		Vec Normal;                  // PlaneHit; ShellHit, TorpedoHit, BombHit: her side struck (FxKind)
 		double Spread = 0.0, Sinking = 0.0; // ChargeDrop
+		bool bOnGun = false;         // ShellHit: it struck one of her turrets and put it out: her GunOut follows at the same place
 	};
 
 	/**
@@ -811,7 +848,8 @@ namespace SeaShow
 		double MostGap = 0.0;       // metres a follower lay off her place in the line (once closed up, and after keeping clear of a ship once back in it, or five minutes on)
 		double MostHeel = 0.0;      // degrees
 		double MostZigAfter = 0.0;  // metres of zig-zag still in the course a minute after contact
-		int Salvos = 0, Splashes = 0, ShellHits = 0, TorpedoHits = 0, BombHits = 0, NearMisses = 0;
+		int TurretsOut = 0, TurretsLate = 0; // turrets put out, and those of them without a shell seen to do it
+		int Salvos = 0, Splashes = 0, SideSplashes = 0, ShellHits = 0, TorpedoHits = 0, BombHits = 0, NearMisses = 0;
 		int Sinks = 0, Leaves = 0, TracksRun = 0, Launches = 0, Landings = 0, PlanesDown = 0, FlakBursts = 0, Screens = 0;
 		int SunkEvents = 0, BurningEvents = 0, TorpedoEvents = 0, TorpedoHitEvents = 0, StrikeEvents = 0, StrikeLandEvents = 0, AirEvents = 0, RecoverEvents = 0;
 		int CoverUp = 0;            // fighters of the cover seen over the carriers at the most
@@ -930,10 +968,29 @@ namespace SeaShow
 		 * -TheaterSeaShowAll). */
 		void SetMine(int Side) { MySide = Side == 0 || Side == 1 ? Side : -1; }
 		int MineSide() const { return MySide; }
+		/**
+		 * (Field::bGunsOut) A ship's turrets as the model she is drawn with has them, in any order: told once she is first drawn.
+		 * Which of them can point at a target, how many shells a salvo of hers has, which are put out and where the shell that
+		 * does it lands all go by them; of one never told, by the usual places for as many as the battle says she has. Told once:
+		 * a second telling changes nothing.
+		 */
+		void SetTurrets(int Key, const std::vector<GunMount>& Is);
+		/** A burst the scene drew on her has struck her turret Which: it is out, as any gun that is hit. The next the battle puts
+		 * out on her that looks the same way is then this one. */
+		void TurretStruck(int Key, int Which);
+		/**
+		 * (the rows of the guns along the ships' sides, seasideguns: Battle/ShipSideGuns) A round of that calibre that one of ship
+		 * From's fired at ship On, in the air for Flight seconds. Where it falls beside her it throws up its water: it never
+		 * strikes. What the battle tells of hits is her main battery's (LandShells), which nothing of this touches; its dice are
+		 * its own too, so the battle goes the same with the camera near a ship or far from her.
+		 */
+		void SideRound(int From, int On, double Mm, double Flight);
 		/** Seconds an enemy boat stays in sight after the last escort holding her loses her, or after a blow on her under: her
 		 * hunters' run in on where she was lost and their charges sinking to her (form.md section 5: asdic lost close at 150
 		 * to 300 m, charges 20 to 25 s down). */
 		static constexpr double FoundFor = 90.0;
+		/** How long before it arrives a side's lookouts sight the tracks of a salvo let go unseen by night (the rules' night.fish). */
+		static constexpr double LateSight = 25.0;
 		/** A boat's deck gun and a merchant's guns (the convoy battle's "gun", one gun firing at a time): how far either side
 		 * of where it lies stowed each trains, as the battle modeller's models' mounts turn (their turret.A and turret.Y
 		 * limits, which Tools/convoy_looks reads): a boat's 145 degrees, so it never fires through her own tower (an American
@@ -962,6 +1019,9 @@ namespace SeaShow
 		const std::vector<PlaneOut>& Planes() const { return OutPlanes; }
 		/** The ships' anti-aircraft guns' own count (ShipGuns: the cloud test reads it). */
 		const ShipGuns::Tally& Guns() const { return Gunners.Tallied(); }
+		/** The ships on whose models the scene turns the light guns: it is told whom each of those follows while it does not fire
+		 * (GunLay; ShipGuns::Gunnery::LaysOn). None by default, and nothing else changes with it. */
+		void SetGunLays(const std::vector<int>& Of) { Gunners.LaysOn = Of; }
 		/** Ships whose dodge is not yet judged (the cloud test: still under attack as the battle ends). */
 		int OpenDodges() const;
 		const std::vector<TorpOut>& Torpedoes() const { return OutTorps; }
@@ -1076,6 +1136,11 @@ namespace SeaShow
 			int AimKey = -1;
 			double NextSalvo = -1.0; // battle time of her next salvo (below 0: not yet laid)
 			bool bLaid = false;      // her guns bore on her target as last looked at
+			// (Field::bGunsOut) her turrets (SetTurrets), those out (bit K, the K'th), and of those the ones the scene's own
+			// bursts put out before the battle told any (TurretStruck)
+			std::vector<GunMount> Mounts;
+			unsigned GunsOut = 0, GunsAhead = 0;
+			bool bOwnMounts = false; // (as SetTurrets told them, not the usual places)
 			int Engaged = -1;
 			bool bFiring = false;
 			double FiredAt = -1.0;
@@ -1190,7 +1255,25 @@ namespace SeaShow
 			// (laid on a ship of that piece wherever she lies afloat, in her line or out of it, as a boat's or a merchant's gun
 			// is, or a warship's gun told on her piece: where it falls, NearestAfloatOf, not her line's nearest)
 			bool bLaidAfloat = false;
+			// (Field::bGunsOut) the ship of that piece it was laid on (-1: not said)
+			int AimedAt = -1;
+			std::string Dye; // (SeaDye: what its ship loaded; empty, none)
 		};
+		/** (SideRound) One of a ship's side guns', in the air. */
+		struct SideShell
+		{
+			int On = -1;
+			double Lands = 0.0, Mm = 127.0;
+			Vec Fired;
+		};
+		/** A turret the battle has put out (sea:turret), waiting for the shell that is seen to do it. */
+		struct TurretDue
+		{
+			int Of = 0, Fore = 0, Which = 0;
+			double At = 0.0;
+		};
+		/** So long it waits for one before it is out without: a torpedo or a bomb did it, or nobody is in range any more. */
+		static constexpr double TurretWaits = 20.0;
 
 		struct Torp
 		{
@@ -1206,6 +1289,10 @@ namespace SeaShow
 			bool bFromPoint = false;
 			Vec End;
 			double AimAt = 0.0, Arrive = 0.0, Running = 75.0;
+			// (by night, let go by an enemy nobody had made out: no track in the picture before the lookouts sight it,
+			// LateSight; whose it is, and whether electric, for its track then)
+			bool bHidden = false, bWakeless = false;
+			std::string Nation;
 		};
 		/** A track as it would have been fired at the battle's moment from each ship's place, never drawn (a shadow): the
 		 * shadows keep the room's count and pick the ship a hit strikes as the tracks did before any ship held hers, so the
@@ -1227,7 +1314,7 @@ namespace SeaShow
 		{
 			int Salvo = 0, Ship = -1, Piece = -1, Side = 0;
 			std::string Class, Nation;
-			bool bBoat = false, bWakeless = false;
+			bool bBoat = false, bWakeless = false, bHidden = false;
 			Vec Aim;
 			double Told = 0.0, Arrive = 0.0, Running = 75.0, Fan = 3.5;
 			std::vector<double> Ks, Scatter, Ends;
@@ -1343,6 +1430,10 @@ namespace SeaShow
 		std::map<int, Column> Lines;
 		std::map<int, Hull> Hulls;
 		std::vector<Shells> Flying;
+		SeaDye::Loads Dyes; // (which ship's shells throw up water of which colour)
+		std::vector<SideShell> SideFlying;
+		ColumnRoom SideColumns; // (their splashes', beside Columns: LandSideShells)
+		Dice SideRoll;
 		std::vector<Torp> Torps;
 		std::vector<Shadow> Shadows;
 		std::vector<Held> Holding;
@@ -1360,6 +1451,8 @@ namespace SeaShow
 		std::map<int, Plane> Air;
 		std::vector<Strike> Strikes;
 		std::map<int, Owed> Debt;         // by piece: hits the battle has taken off its hull not yet drawn
+		std::map<int, int> StruckShip;    // by piece: the ship that takes them (StruckOf)
+		std::map<int, std::vector<TurretDue>> TurretsDue; // by piece
 		std::map<int, double> LastStr;     // by piece: its hull as the view before had it
 		std::map<int, double> AirBlowAt;   // by piece: battle time of the last strike, raid or torpedo hit on it
 		std::vector<Zone> Zones;
@@ -1591,7 +1684,20 @@ namespace SeaShow
 		/** A point of a column's track by how far its leader had steamed (S), and his heading there. */
 		static void Along(const Column& C, double S, Vec& OutP, double& OutHdg, double* OutK = nullptr);
 		void Gunnery(double Dt);
+		/** (Field::bGunsOut) The ship of a piece that takes its hits, one at a time as the battle wears them: the one struck last
+		 * while she is in her line, else Else, which is then the one. */
+		Hull* StruckOf(int PieceId, Hull* Else);
+		/** Which of her turrets the battle's turret D is (more than one, where her model has more than the battle counts). */
+		std::vector<int> TurretsFor(Hull& H, const TurretDue& D);
+		/** How many of her turrets work and can point Off degrees off her bow. */
+		int TurretsBearing(Hull& H, double Off);
+		/** Turret Which of hers out for good, by the shell Weapon (empty: none of the show's). */
+		void PutOutTurret(Hull& H, int Which, const std::string& Weapon, const Vec& Side);
+		/** Those waited for too long; all of a piece's, on the ship that leaves its line. */
+		void LateTurrets(int PieceId, Hull* On);
 		void LandShells();
+		/** (LandShells.) What the guns along the ships' sides have fired. */
+		void LandSideShells();
 		void RunTorpedoes(double Dt);
 		/** Brian, 25 November 12:52Z: each of a held ship's tubes fired where its way is clear now (from her own place; from a
 		 * third of the run, or once she is out of her line, the salvo's firing point too): whether any are still held. */
@@ -1607,6 +1713,8 @@ namespace SeaShow
 		const std::vector<std::vector<std::pair<Vec, double>>>& Foreseen(const Hull& O, double Upto) const;
 		mutable std::map<int, std::vector<std::vector<std::pair<Vec, double>>>> ForeseenWays;
 		mutable double ForeseenAt = -1.0;
+		/** A torpedo's track begins in the picture, from where it is now. */
+		void StartTrack(const Torp& T);
 		/** A held tube fired as planned (its entry taken out of hers). */
 		void LaunchTube(Held& R, size_t Tube, const FirePlace& From, const TubeWay& W);
 		/** Why a held tube's way is not clear now, at the places it may be fired from: 0 her own piece's ships alone, 1 other

@@ -1,9 +1,10 @@
 #pragma once
 
-#include <atomic>
+#include "Battle/LoopMixer.h"
+
 #include <cstdint>
-#include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 /**
@@ -61,30 +62,23 @@ namespace BattleAtmosphere
 	/** Each loop's level for what is around, dB (Off: silent). */
 	void Levels(const Around& A, const Rules& R, double (&OutDb)[Beds]);
 
-	/** Mixes the loops: Tell from the game, Render on its sound thread. A loop with no file is left out. */
+	/** Mixes the loops (LoopMixer.h): Tell from the game, Render on its sound thread. A loop with no file is left out. */
 	class Mixer
 	{
 	public:
 		Mixer();
-		~Mixer();
-		Mixer(const Mixer&) = delete;
-		Mixer& operator=(const Mixer&) = delete;
 
 		Rules R;
 		/** Before the first Render. */
-		bool SetBed(Bed Which, std::vector<uint8_t> Ogg, std::string& OutError);
+		bool SetBed(Bed Which, std::vector<uint8_t> Ogg, std::string& OutError) { return Loops.SetLoop(Which, std::move(Ogg), OutError); }
 		void Tell(const Around& A);
 		/** The whole level, 0 to 1 and over (the player's effects setting, a dip under a blast), reached in Seconds. */
-		void SetLevel(float Gain, float Seconds = 0.05f);
-		void Render(float* Out, int Frames);
+		void SetLevel(float Gain, float Seconds = 0.05f) { Loops.SetLevel(Gain, Seconds); }
+		void Render(float* Out, int Frames) { Loops.Render(Out, Frames); }
 		/** A loop's level now, 0 to 1 and over, for the log. */
-		float LevelOf(Bed Which) const { return Shown[Which].load(std::memory_order_relaxed); }
+		float LevelOf(Bed Which) const { return Loops.LevelOf(Which); }
 
 	private:
-		struct State;
-		std::unique_ptr<State> S;
-		void Step(float* To);
-		std::atomic<float> Want[Beds], Shown[Beds];
-		std::atomic<float> WantLevel{ 1.0f }, LevelSeconds{ 0.05f };
+		LoopMixer Loops;
 	};
 }

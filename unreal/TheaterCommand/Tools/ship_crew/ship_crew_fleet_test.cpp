@@ -2,7 +2,7 @@
 // eye that comes from far off, looks away and comes back, while she rolls, is struck, trains her turrets, breaks in two and goes
 // down. Holds that who is drawn is drawn where he stands and moves no faster than a man on a ship does, that the drawing keeps its
 // limits, that a ship first seen long after she was lost shows the men of that hour, that a clock run back or leapt ahead does
-// no harm, that men who go over the side reach the water and swim; and says what a frame costs.
+// no harm, that men who go over the side reach the water and swim, and that men hunch under the water of a miss; and says what a frame costs.
 //
 // Usage: ship_crew_fleet_test Content/Models/Ships/Fine [NAME ...]
 #include "Battle/LandJson.h"
@@ -110,6 +110,107 @@ namespace
 			for (const Rod& R : *Rods) Hold(std::isfinite(R.From.X + R.From.Y + R.From.Z + R.To.X + R.To.Y + R.To.Z + R.WasFrom.X + R.WasTo.X) && R.Thick > 0.0 && Apart(R.From, R.To) < 90.0, Ship, "a line of no length");
 		}
 	}
+
+
+	/** A film's cut to a gun: the scene lays it on its plane at once and her crew a second time with the clock unchanged. Her men are
+	 * about her in that same picture, nobody has raced there, and whoever films them is told where they are. */
+	void AtACut(const std::string& Name, const std::shared_ptr<const Plan>& P)
+	{
+		Fleet F;
+		F.Lay(3, P, F.KindOf("USA", P->bCarrier, false), 11u);
+		std::vector<GunHand> Hands;
+		Hold(!F.AtGun(3, P->Turning[0].N, Hands) && !F.AtGun(4, P->Turning[0].N, Hands), Name, "she tells of men at a gun before she is seen");
+		Lying L;
+		L.Rest = L.Fore = FrameOf({}, 0.3, 0.0, 0.0);
+		const Eye From = EyeOf({ 0.0, -0.5 * P->Long - 30.0, 15.0 }, {}, 1250.0);
+		Picture Out;
+		auto Shows = [&](double T, double Turn, bool bTold)
+		{
+			L.Guns.clear();
+			for (const Turner& G : P->Turning)
+			{
+				if (bTold) L.Guns.push_back({ G.N, Turn, 20.0 });
+			}
+			F.Begin(T, From);
+			if (F.Sees(3, {})) F.Lies(3, L);
+			F.End(Out);
+			Check(Name, Out, F, 1.0 / 30.0);
+		};
+		for (int K = 0; K <= 60; ++K) Shows(50.0 + K / 30.0, 0.0, false);
+		for (const double Turn : { 150.0, -60.0 })
+		{
+			const double T = Turn > 0.0 ? 52.0 : 53.0;
+			for (int K = 0; Turn < 0.0 && K <= 30; ++K) Shows(52.0 + K / 30.0, 150.0, true);
+			Shows(T, Turn, true);
+			for (const Turner& G : P->Turning)
+			{
+				Hold(F.AtGun(3, G.N, Hands) && static_cast<int>(Hands.size()) <= P->AtGuns[static_cast<size_t>(G.N)], Name, "more men at a gun than serve it");
+				for (const Post& M : P->Posts)
+				{
+					// (those who ride her have gone round with her at once)
+					if (M.Gun != G.N || !M.bOn) continue;
+					const double C = std::cos(Turn * Pi / 180.0), S = std::sin(Turn * Pi / 180.0), X = M.At.X - G.X, Y = M.At.Y - G.Y;
+					const Place To { G.X + X * C - Y * S, G.Y + X * S + Y * C, M.At.Z };
+					Hold(std::any_of(Hands.begin(), Hands.end(), [&](const GunHand& H) { return Apart(H.Feet, To) < 0.05 && std::fabs(std::remainder(H.Facing - M.Facing - Turn * Pi / 180.0, 2.0 * Pi)) < 0.2 && H.Head > 0.9 && H.Head < 2.0; }), Name, "a man on a gun is not told of where it has taken him");
+				}
+			}
+		}
+		F.Tell(3, { Happening::Is::Lose, 53.0, 0.0, 1, 1.0, false, 0 });
+		Hold(F.AtGun(3, P->Turning[0].N, Hands) && Hands.empty(), Name, "men at a gun as she is left");
+	}
+
+	// A shell that misses close beside her: the men its water comes down on hunch and nobody else, none is hurt, and once it is down
+	// they are where they were. One far off nobody minds.
+	void Splash(const std::string& Name, const std::shared_ptr<const Plan>& P)
+	{
+		Fleet F;
+		F.bOwnWater = true;
+		F.Lay(2, P, F.KindOf("USA", P->bCarrier, false), 41u);
+		constexpr double Heading = 0.7, Speed = 9.0, High = 36.0;
+		const double East = std::sin(Heading), North = std::cos(Heading);
+		Picture Out;
+		std::vector<std::vector<Foreseen>> Now;
+		std::map<int, Place> Stood;
+		int Ducked = 0, Down = 0;
+		const auto Aboard = [&]() { return F.Foresee(2, 0.5, 0, -1.0, Now) && Now.size() == 1 ? static_cast<int>(Now[0].size()) : 0; };
+		int Before = 0;
+		for (int K = 0; K <= 420; ++K)
+		{
+			const double T = 20.0 + K / 30.0;
+			Lying L;
+			L.Rest = L.Fore = FrameOf({}, 0.0, 0.0, 0.0);
+			if (K == 60)
+			{
+				// (over her middle's starboard side, 14 m off her; and one a hundred metres off, which is out of reach)
+				Before = Aboard();
+				for (const Foreseen& M : Now[0]) Stood[M.Whose] = M.Feet;
+				const double Off = 0.5 * P->Beam + 14.0;
+				F.Tell(2, Splashed(T, Off * North, -Off * East, Heading, Speed, High));
+				F.Tell(2, Splashed(T, -(Off + 100.0) * North, (Off + 100.0) * East, Heading, Speed, High));
+			}
+			F.Begin(T, EyeOf({ 0.0, -0.5 * P->Long - 25.0, 18.0 }, {}, 1250.0));
+			if (F.Sees(2, {})) F.Lies(2, L);
+			F.End(Out);
+			Check(Name, Out, F, 1.0 / 30.0);
+			if (K < 60 || K % 15 != 0) continue;
+			const int Here = Aboard();
+			Down = 0;
+			for (const Foreseen& M : Now[0])
+			{
+				if (!M.bDucks) continue;
+				++Down;
+				Hold(std::hypot(std::max(std::fabs(M.Feet.X) - 0.6 * Speed * 3.4 - 1.0, 0.0), M.Feet.Y - (0.5 * P->Beam + 14.0)) < 1.5 * High + 1.0, Name, "a man hunches far from any water");
+			}
+			Ducked = std::max(Ducked, Down);
+			Hold(Here == Before, Name, std::to_string(Before) + " men aboard before a miss, " + std::to_string(Here) + " after it");
+		}
+		Hold(Down == 0, Name, std::to_string(Down) + " still hunch ten seconds later");
+		int Near = 0, Away = 0;
+		for (const Post& M : P->Posts) Near += std::hypot(M.At.X, M.At.Y - 0.5 * P->Beam - 14.0) < 0.35 * High ? 1 : 0;
+		Hold(Ducked * 3 >= Near, Name, "only " + std::to_string(Ducked) + " of " + std::to_string(Near) + " near it hunch");
+		for (const Foreseen& M : Now[0]) Away += M.bThere && Stood.count(M.Whose) && Apart(Stood[M.Whose], M.Feet) > 1.0 ? 1 : 0;
+		Hold(Away <= 1 + static_cast<int>(P->Posts.size()) / 20, Name, std::to_string(Away) + " at their posts are not where they were before a miss");
+	}
 }
 
 int main(int Argc, char** Argv)
@@ -193,12 +294,20 @@ int main(int Argc, char** Argv)
 					++Broke;
 				}
 				for (size_t H = 0; H < Pivots.size(); ++H) L.Houses.push_back({ Pivots[H], 0.8 * std::sin(0.3 * On + static_cast<double>(H)) });
+				// (her light guns follow a plane round, but every fifth)
+				for (size_t N = 0; N < P->Turning.size(); ++N)
+				{
+					if (N % 5 != 4) L.Guns.push_back({ P->Turning[N].N, 100.0 * std::sin(0.35 * On + static_cast<double>(N)), 30.0 + 30.0 * std::sin(0.5 * On) });
+				}
 				if (K == 150) F.Tell(5, { Happening::Is::Strike, T, 0.1, 1, 3.0, false, 0 });
 				if (std::fabs(On - LostAt) < 0.5 * Dt)
 				{
 					if (Run == 1) F.Tell(5, { Happening::Is::BlowUp, T, 0.05, 0, 1.0, false, 0 });
 					F.Tell(5, { Happening::Is::Lose, T, 0.0, Run == 0 ? -1 : 1, 1.0, Run == 1, 40 });
 					Hold(F.Lost(5), Name, "told, and not lost");
+					std::vector<double> Burnt;
+					F.Burns(5, Burnt);
+					Hold(Burnt.size() == 1 && std::fabs(Burnt[0] - 0.1 * P->Long) < 1e-9, Name, "she does not say where she was struck hard");
 				}
 				F.Fights(5, On > 5.0);
 				if (Run == 0 && OneGun > 0)
@@ -207,6 +316,11 @@ int main(int Argc, char** Argv)
 					if (K == 10) Hold(F.Serves(5, OneGun) == P->AtGuns[static_cast<size_t>(OneGun)] && F.Serves(5, 0) == 0 && F.Serves(5, 511) == 0 && F.Serves(9, OneGun) == 0, Name, "a gun's crew miscounted");
 					if (On > 6.0 && On < 16.0) F.GunFires(5, OneGun, 0.5);
 					if (After > 25.0) Hold(F.Serves(5, OneGun) == 0, Name, "a gun still served as she is left");
+					// (nobody stands at a rail before the word; half a minute after it they stand at the one they go over, along her)
+					std::vector<double> High, Low;
+					const bool bKnown = F.AtRail(5, -1, High) && F.AtRail(5, 1, Low);
+					if (On > 6.0 && On < 16.0) Hold(bKnown && High.empty() && Low.empty(), Name, "men at the rail before she is lost");
+					if (After > 30.0 && After < 31.0) Hold(bKnown && !High.empty() && Low.empty() && std::all_of(High.begin(), High.end(), [&](double X) { return std::fabs(X) < 0.5 * P->Long; }), Name, "nobody at the rail as she is left");
 				}
 				// (from 90 m, from 25, and for two seconds the other way)
 				const double Off = 0.5 * P->Long + (K % 600 < 300 ? 90.0 : 25.0);
@@ -236,6 +350,9 @@ int main(int Argc, char** Argv)
 		}
 		if (!bBoat) Hold(Over >= 8 && Swam > 0, Name, "only " + std::to_string(Over) + " in the water");
 		if (!bBoat) Hold(Splashed >= 4 && Splashed <= static_cast<int>(P->Posts.size()) + 60, Name, std::to_string(Splashed) + " splashes");
+
+		if (!P->Turning.empty()) AtACut(Name, P);
+		Splash(Name, P);
 
 		// First seen three minutes after she was lost, against one watched all the way: about as many still aboard.
 		if (!bBoat)

@@ -301,7 +301,7 @@ describe('the Battle Ticket', () => {
     for (const c of att) c.xp = 0;
     g.nations.GER.quality = g.nations.POL.quality;
     const row = assess(g, att, target).lines.find((x) => x.label === 'Troops')!;
-    expect(row.value).toBe('Green attackers against veteran defenders');
+    expect(row.value).toBe('Attackers new to battle, defenders veterans');
     const k = (0.85 + 0.4 * 0.9) / 0.85;
     expect(row.effect).toContain(`each defending division counts for about ${k.toFixed(1)} attacking ones`);
     expect(row.effect).toContain('the more experienced troops');

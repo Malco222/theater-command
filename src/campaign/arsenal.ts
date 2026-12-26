@@ -8,6 +8,7 @@
 import './far-rows'; // the far side's rows are laid over the data before anything reads it (off unless stage.json says so)
 import { byHand } from './depth';
 import data from '../../data/campaign/arsenal.json';
+import { lookAt } from './look';
 import { worksName } from './rivers';
 import { noScript } from './noscript';
 import { AIR, AIRWAR, airFleetsOf, airPool, airRange, airWar, airfieldsHold, carrierRules, cover, foundAirFleet, hasAirfield, joinPilots, km, poolIn, standingGuns, whyNotBase } from './air';
@@ -43,6 +44,10 @@ import { theGroupName } from './groupname';
 import { QUICK, quick, quickNeeds, quickTurns, worksAreFactories } from './quickbuild';
 import { busyWords, buildsWing, captured, cityTurns, corpsTurns, kindSlot, pickSite, wingSite, worksAt } from './lines';
 import { joinsWords, noRoomAtAll, whyNoPlace } from './billets';
+import { homeIsles } from './homeisles';
+import { armyIdle } from './world';
+import { orderLost } from './wish';
+import { wantsTroopship } from './farquay';
 
 export type Wing = 'ftr' | 'bmr';
 export type Hull = ShipClass | 'tp';
@@ -228,7 +233,7 @@ export function hasAircraftWorks(g: Game, nat: string, wing: Wing): boolean {
 }
 
 /** The month a shut works opens for this kind, or null where it never builds it (the same reckoning as whyNoWorks). */
-function worksOpensAt(g: Game, nat: string, wing: Wing): number | null {
+export function worksOpensAt(g: Game, nat: string, wing: Wing): number | null {
   const w = SMALL().works[nat];
   const from = w?.[wing] ?? null;
   if (!w || from === null) return null;
@@ -555,6 +560,10 @@ export const canLay = (g: Game, nat: string, r: Region | undefined, yard: number
 
 /** Where a ship would be laid down: the port asked for if its yard will do, else the nation's best yard. -1 if it has none big enough. */
 export function slipSite(g: Game, nat: string, yard: number, want = -1): number {
+  const L = lookAt(g);
+  return L ? L.once(`slip:${nat}:${yard}:${want}`, () => slipNow(g, nat, yard, want)) : slipNow(g, nat, yard, want);
+}
+function slipNow(g: Game, nat: string, yard: number, want: number): number {
   // (Release 2, lines.ts, behind its switch: a yard has as many slips as its level.)
   if (quick(g)) return pickSite(g, nat, 'slip', (r) => canLay(g, nat, r, yard), want);
   if (canLay(g, nat, g.regions[want], yard)) return want;
@@ -687,7 +696,7 @@ export function offers(g: Game, nat: string, sel = -1): Offer[] {
 }
 
 /** How the refusal of a corps the reserve of men cannot fill begins. */
-export const NO_MEN = 'The reserve has not the men';
+export const NO_MEN = 'The reserve is short of men';
 
 /** Why no place at home can raise a corps of this kind: every line at work (release 2, lines.ts), or no such place. */
 const noSite = (g: Game, nat: string, kind: string, need: number): string =>
@@ -768,7 +777,7 @@ function listOffers(g: Game, nat: string, sel: number): Omit<Offer, 'poor'>[] {
     const listed = corpsCost(g, nat, kind), cost = handDownPrice(g, nat, kind, at, listed);
     const held = gate(`corps:${kind}`);
     // (Why not in the town he picked: its line is taken, it lacks the factories, or it raises no troops at all.)
-    const apart = at !== sel && r && canRaiseKind(g, nat, r, kind) ? `: ${city(r)} is busy` : need && at !== sel && r && canRaise(g, nat, r) ? `: ${city(r)} has not the ${plural(need, 'factory', 'factories')} this needs` : elsewhere(at);
+    const apart = at !== sel && r && canRaiseKind(g, nat, r, kind) ? `: ${city(r)} is busy` : need && at !== sel && r && canRaise(g, nat, r) ? `: ${city(r)} has too few factories, for this takes ${need}` : elsewhere(at);
     out.push({
       key: `corps:${kind}`, group: 'army', label: spec.label, blurb: spec.blurb, size: plural(spec.divs, 'division'), cost, months: corpsTurns(g, kind, at, spec.months),
       upkeep: budgeted(g) ? corpsUpkeep(kind, spec.divs) : 0, at,
@@ -1114,7 +1123,7 @@ export function deliverArsenal(g: Game, nat: string, b: Build, air?: AirDelivery
     }
     let f = joinsFleet(g, nat, hull, r.id);
     if (!f && (isHome(g, nat, r) || ((settledTownsOn(g) || b.conq) && r.ctrl === nat)) && r.port && r.seas.length) f = foundFleet(g, nat, r, `${r.name} Fleet`);
-    if (!f) { tell(`With no port left to take them, the ${NAVY.classes[hull].many} building at ${r.name} are lost.`); return; }
+    if (!f) { tell(`With no port left to take them, the ${NAVY.classes[hull].many} building at ${r.name} are lost.`); orderLost(g, nat, b.id); return; }
     // New ships join at the back of their class, with no battle stars (stars.ts).
     mendStars(f, hull);
     f.ships[hull] += count;
@@ -1343,6 +1352,8 @@ export function programmeWants(g: Game, nat: string): string[] {
   const fleets = fleetsOf(g, nat);
   const bled = (id: string): number => { const m = g.convoys[id]; return m && m.turn >= g.turn - 1 ? m.loss ?? 0 : 0; };
   if (room('ship', 'dd') && NAVY.convoys.some((c) => c.to === nat && bled(c.id) >= P.bled)) out.push('ship:dd');
+  // (Taken harbours, release 2, farquay.ts behind its switch: a troopship for a staff whose ships cannot lift the force it has named a crossing for. Never with that rule off.)
+  if (wantsTroopship(g, nat)) out.push('ship:tp');
   const A = airBought(g, nat);
   const can = (w: Wing): boolean => room('air', w) && A.over[w] + ARSENAL.air[w].count <= P.share * A.base[w];
   const raid = g.raids[nat];
@@ -1372,7 +1383,8 @@ export function aiProgramme(g: Game, nat: string): void {
   if (!P || !budgeted(g) || nat === g.human || !n?.alive || !n.atWar.length || stopOf(g) < P.fromStop) return;
   const wants = programmeWants(g, nat);
   if (!wants.length) return;
-  const men = menSpare(g, nat) >= (specOf(g, 'inf')?.divs ?? 1);
+  // (Release 2, isleguard.ts, behind its switch: an island country's staff that raises no corps this month keeps no corps' price back from its yards.)
+  const men = menSpare(g, nat) >= (specOf(g, 'inf')?.divs ?? 1) && !(homeIsles(g, nat) && armyIdle(g, nat));
   const keep = PRODUCTION.aiReserve + (men ? corpsList(g, nat, 'inf') : 0);
   const inc = income(g, nat);
   let spare = inc - upkeepTotal(g, nat);

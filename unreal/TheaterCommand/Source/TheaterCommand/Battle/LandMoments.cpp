@@ -5,12 +5,31 @@
 
 namespace LandMoments
 {
+	bool IsMany(const std::string& Name)
+	{
+		for (const char* Of : { " machine guns", " mortars", " MGs" })
+		{
+			const std::string End = Of;
+			if (Name.size() > End.size() && Name.compare(Name.size() - End.size(), End.size(), End) == 0) return true;
+		}
+		return false;
+	}
+
+	std::string NameIs(const LandFeed::Block* Unit)
+	{
+		return Unit == nullptr ? std::string("Your unit is") : Unit->Name + (IsMany(Unit->Name) ? " are" : " is");
+	}
+
 	namespace
 	{
 		/** Units that come into a fight within this of one another are one moment (battle seconds). */
 		constexpr double OneClash = 15.0;
 		/** A unit is told as hit from the side again only after this. */
-		constexpr double SideAgain = 40.0;
+		constexpr double SideAgain = 60.0;
+		/** Hit from the side is a call for him only with an enemy this near it that is no battery (metres): under far guns the
+		 * same units were "hit from behind" nineteen times in one quiet, and the key N stopped at every one (the land testers,
+		 * 26 December 2026). */
+		constexpr double SideNear = 900.0;
 		/** A unit is where he sent it this near the point (metres). */
 		constexpr double There = 80.0;
 		/** A dispatch and a view this near each other tell of the same shots (battle seconds). */
@@ -26,8 +45,10 @@ namespace LandMoments
 		};
 		constexpr Weight Weights[] = {
 			{ Kind::Shaken, 6, 30.0 },
-			{ Kind::Side, 5, 8.0 },
-			{ Kind::Running, 4, 8.0 },
+			{ Kind::Running, 5, 8.0 },
+			// (a fight going against a unit comes before a hit from the side, which it may stand well)
+			{ Kind::Losing, 4, 15.0 },
+			{ Kind::Side, 3, 8.0 },
 			{ Kind::EnemyRuns, 3, 8.0 },
 			{ Kind::Arrived, 3, 20.0 },
 			{ Kind::Help, 2, 12.0 },
@@ -60,6 +81,18 @@ namespace LandMoments
 		{
 			const LandFeed::Block* B = Rec.BlockOf(Block);
 			return B && (B->Kind == "art" || B->Team == "mor");
+		}
+
+		/** His unit is in a fight, or an enemy he knows of stands within SideNear of it, one that is no battery. */
+		bool FoeNear(const LandFeed::Recording& Rec, double T, int Block)
+		{
+			const LandFeed::View* V = Rec.ViewAt(T);
+			const LandFeed::Unit* U = UnitIn(V, Block);
+			if (U && U->Engaged >= 0 && !FiresFromFar(Rec, U->Engaged)) return true;
+			return U && std::any_of(V->Units.begin(), V->Units.end(), [&](const LandFeed::Unit& E)
+			{
+				return E.Side != Rec.Me && E.bKnown && !E.bVague && (E.State == "steady" || E.State == "wavering") && !FiresFromFar(Rec, E.Id) && std::hypot(E.X - U->X, E.Y - U->Y) <= SideNear;
+			});
 		}
 
 		/** One of his units is in a fight in a view (his guns fire all day): the first of them, null none. */
@@ -135,7 +168,7 @@ namespace LandMoments
 			else if (E.What == "flanked" && M.bMine && E.Unit >= 0)
 			{
 				Mine& Unit = OwnOf(E.Unit);
-				if (E.T - Unit.SideAt < SideAgain) continue;
+				if (E.T - Unit.SideAt < SideAgain || !FoeNear(Rec, E.T, E.Unit)) continue;
 				Unit.SideAt = E.T;
 				M.What = Kind::Side;
 			}
@@ -159,7 +192,7 @@ namespace LandMoments
 					M.Unit = U->Id;
 					M.bMine = true;
 					const LandFeed::Block* B = Rec.BlockOf(U->Id);
-					M.Words = (B ? B->Name : std::string("Your unit")) + " is in action.";
+					M.Words = NameIs(B) + " in action.";
 					Add(M);
 					ShotsAt = V.T;
 				}
@@ -179,7 +212,7 @@ namespace LandMoments
 					M.Unit = U.Id;
 					M.bMine = true;
 					const LandFeed::Block* B = Rec.BlockOf(U.Id);
-					M.Words = (B ? B->Name : std::string("Your unit")) + " is where you sent it.";
+					M.Words = NameIs(B) + (B && IsMany(B->Name) ? " where you sent them." : " where you sent it.");
 					Add(M);
 				}
 				Unit.bMarching = bMarches;
@@ -199,6 +232,14 @@ namespace LandMoments
 			M.Words = "One minute left.";
 			Add(M);
 		}
+		// (an army has broken: the chase runs on past the day's last minute, and nobody waits for it)
+		if (Rec.After > 0)
+		{
+			for (Moment& M : Moments)
+			{
+				if (M.What == Kind::LastMinute && M.T > Rec.AfterAt) M.bSeen = true;
+			}
+		}
 	}
 
 	int Book::Here(const LandFeed::Recording& Rec, double Battle) const
@@ -217,6 +258,8 @@ namespace LandMoments
 			if (M.What == Kind::Shaken && U->State != "wavering") continue;
 			if (M.What == Kind::Side && U->State == "routing") continue;
 			if (M.What == Kind::Arrived && (!U->OrderKind.empty() || U->OrderIn >= 0.0 || U->Engaged >= 0)) continue;
+			// (over: it wavers, which is told by itself, or it is out of the fight)
+			if (M.What == Kind::Losing && (U->State != "steady" || U->Engaged < 0)) continue;
 			if (Best < 0 || W.Much >= WeightOf(Moments[static_cast<size_t>(Best)].What).Much) Best = static_cast<int>(K);
 		}
 		return Best;
@@ -253,6 +296,54 @@ namespace LandMoments
 			// (its unit's running is news of its own, never told by its wavering)
 			if (Unit >= 0 && M.Unit == Unit && M.T <= Until && M.What != Kind::Running) M.bSeen = true;
 		}
+	}
+
+	void Book::Losing(const LandFeed::Recording& Rec, double T, int Unit)
+	{
+		if (Unit < 0 || T - LosingAt < LosingApart) return;
+		for (const Moment& M : Moments)
+		{
+			if (M.What == Kind::Losing && M.Unit == Unit && T - M.T < LosingAgain) return;
+		}
+		LosingAt = T;
+		Moment M;
+		M.T = T;
+		M.What = Kind::Losing;
+		M.Unit = Unit;
+		M.bMine = true;
+		const LandFeed::Block* B = Rec.BlockOf(Unit);
+		M.Words = NameIs(B) + (B && IsMany(B->Name) ? " losing their fight." : " losing its fight.");
+		Add(M);
+	}
+
+	void Book::NotLosing(int Unit, double Battle)
+	{
+		for (Moment& M : Moments)
+		{
+			if (M.What == Kind::Losing && M.Unit == Unit && M.T <= Battle) M.bSeen = true;
+		}
+	}
+
+	void Book::HoldsItsSide(int Unit, double Battle)
+	{
+		for (Moment& M : Moments)
+		{
+			if (M.What == Kind::Side && M.Unit == Unit && M.T <= Battle) M.bSeen = true;
+		}
+	}
+
+	bool Book::OnlyGuns(const LandFeed::Recording& Rec, double Battle)
+	{
+		// (over the last seconds, not this very one: between two salvos the word would come and go)
+		for (size_t K = Rec.Views.size(); K-- > 0 && Rec.Views[K].T > Battle - Lull;)
+		{
+			if (Rec.Views[K].T > Battle) continue;
+			for (const LandFeed::Unit& U : Rec.Views[K].Units)
+			{
+				if (U.bKnown && U.Engaged >= 0 && FiresFromFar(Rec, U.Id)) return true;
+			}
+		}
+		return false;
 	}
 
 	bool Book::IsQuiet(const LandFeed::Recording& Rec, double Battle) const
@@ -297,12 +388,56 @@ namespace LandMoments
 		return true;
 	}
 
-	void Skip::Start(double Battle)
+	Book Book::Onward() const
+	{
+		Book Out = *this;
+		Out.EventsRead = Out.ViewsRead = 0;
+		Out.ReadTo = -1.0;
+		return Out;
+	}
+
+	void Scout::Begin(const LandFeed::Recording& Rec, const Book& Of)
+	{
+		Clear();
+		bOut = true;
+		// (what the book asks of a recording, and nothing of the men)
+		Ahead.bLive = Rec.bLive;
+		Ahead.Me = Rec.Me;
+		Ahead.Limit = Rec.Limit;
+		Ahead.Contact = Rec.Contact;
+		Ahead.Fought = Rec.Fought;
+		Ahead.Blocks = Rec.Blocks;
+		Found = Of.Onward();
+	}
+
+	bool Scout::Take(const std::string& Piece, std::string& OutWhy)
+	{
+		LandFeed::Grown Grown;
+		if (!bOut || !LandFeed::AppendDelta(Piece, Ahead, Grown, OutWhy)) return false;
+		Found.Read(Ahead);
+		return true;
+	}
+
+	double Scout::Goal(double Battle) const
+	{
+		const int Which = bOut ? Found.Next(Battle) : -1;
+		const double At = Which >= 0 ? Found.All()[static_cast<size_t>(Which)].T : -1.0;
+		// (the day's last minute is known from the start: told only once he has seen that nothing comes before it)
+		return At >= 0.0 && At <= Ahead.Fought + 1e-6 ? At : -1.0;
+	}
+
+	void Skip::Start(double Battle, bool bQuickly)
 	{
 		if (IsOn()) return;
 		Clear();
 		Now = Phase::Down;
-		Began = Battle;
+		Began = Sweep = Battle;
+		bQuick = bQuickly;
+	}
+
+	void Skip::Goal(double At)
+	{
+		if (bQuick && GoalAt < 0.0) GoalAt = At;
 	}
 
 	void Skip::Stop()
@@ -319,11 +454,24 @@ namespace LandMoments
 		// still be seen to happen; a battle fought to its end is known to its end)
 		const double Most = std::max(Battle, Rec.bOver ? Rec.End : Rec.Fought - Before - 0.1);
 		Age += Real;
+		All += Real;
+		if (bQuick && !bPassing && GoalAt >= 0.0 && !bStopped && Cover() >= Dark)
+		{
+			// (nothing he orders reaches the battle from here on, so what the scout found is what will be)
+			const double To = GoalAt - Before - Settle;
+			bPassing = To - Rec.Fought >= LeastPass;
+			bQuick = bPassing;
+			if (bPassing)
+			{
+				Out.PassTo = To;
+				SetOut = LastFought = Rec.Fought;
+			}
+		}
 		switch (Now)
 		{
 		case Phase::Down:
 			Out.Battle = std::min(Most, Battle + Real * Plain);
-			if (bStopped)
+			if (bStopped && !bPassing)
 			{
 				// (thought better of: the cover lifts from where it has come to)
 				Age = UpS * (1.0 - std::clamp(Age / DownS, 0.0, 1.0));
@@ -337,6 +485,11 @@ namespace LandMoments
 			break;
 		case Phase::Under:
 		{
+			if (bQuick)
+			{
+				Quickly(Real, Battle, Rec, Of, Out);
+				break;
+			}
 			const int Ahead = Of.Next(Battle);
 			Found = Ahead;
 			FoundAt = Ahead >= 0 ? Of.All()[static_cast<size_t>(Ahead)].T : -1.0;
@@ -378,9 +531,56 @@ namespace LandMoments
 		return Out;
 	}
 
+	void Skip::Quickly(double Real, double Battle, const LandFeed::Recording& Rec, Book& Of, Frame& Out)
+	{
+		if (!bPassing)
+		{
+			// (the scout is still out: he is stopped, or no longer waited for, and the quiet is run fast as without him)
+			if (bStopped)
+			{
+				Now = Phase::Up;
+				Age = 0.0;
+				Out.bArrived = true;
+			}
+			else if (Age > ScoutS)
+			{
+				bQuick = false;
+				Age = 0.0;
+			}
+			return;
+		}
+		// The map runs over what the rules have fought since, never past them.
+		const double End = GoalAt - Before;
+		if (Rec.Fought > SetOut + 1.0)
+		{
+			SweepAge += Real;
+			const double U = std::clamp(SweepAge / SweepS, 0.0, 1.0), Most = (End - Began) / SweepS * 2.5 * Real;
+			Sweep = std::max(Sweep, std::min({ Began + (End - Began) * U * U * (3.0 - 2.0 * U), Rec.Fought, Sweep + Most }));
+		}
+		Still = Rec.Fought > LastFought + 1e-6 ? 0.0 : Still + Real;
+		LastFought = Rec.Fought;
+		// (rules that have put a question to him, whether to fight on after an army has broken, wait for his answer)
+		const bool bStood = Rec.bOver || Rec.Fought >= GoalAt + 0.1 || Rec.After == 1;
+		if (!(bStood && Sweep >= End - 1e-6) && Still <= RulesS) return;
+		// There: the clock goes over all of it in this one frame. (rules that never came so far are the scene's to deal with)
+		const int Ahead = Of.Next(Battle);
+		FoundAt = Ahead >= 0 ? Of.All()[static_cast<size_t>(Ahead)].T : -1.0;
+		const bool bThere = bStood && Ahead >= 0 && FoundAt <= GoalAt + Before;
+		Out.Battle = std::clamp(bThere ? FoundAt - Before : End, Battle, std::max(Battle, Rec.bOver ? Rec.End : Rec.Fought - 0.5));
+		Out.bJumped = Out.Battle > Battle + 1e-6;
+		Out.bArrived = true;
+		Out.Which = Found = bThere ? Of.BestFrom(Ahead, Before) : -1;
+		if (Found >= 0) Of.See(Found, FoundAt + Before);
+		if (Found >= 0 && Found != Ahead) Of.See(Ahead, FoundAt);
+		Now = Found >= 0 ? Phase::Arrive : Phase::Up;
+		Age = 0.0;
+	}
+
 	double Skip::AheadOf(double Battle) const
 	{
 		if (Now != Phase::Down && Now != Phase::Under) return LeadAfter;
+		// (the quick way: no further while the scout is out; then up to the moment he found, the men drawn on the last of it)
+		if (bQuick) return bPassing ? std::max(LeadAfter, GoalAt + 0.5 - Battle) : LeadAfter;
 		return FoundAt >= 0.0 ? std::clamp(FoundAt + 0.5 - Battle, LeadAfter, Lead) : Lead;
 	}
 
@@ -397,9 +597,19 @@ namespace LandMoments
 		return 0.0;
 	}
 
-	std::string Plate(const Moment& M)
+	std::string Plate(const Moment& M, const LandFeed::Recording* Rec)
 	{
 		std::string Words = M.Words;
+		// (a regiment is named as its sign on the field names it, without its division: "German Panzer-Regiment 36, 12th
+		// Panzer breaks and runs" was half the screen wide, and lay over the messages)
+		if (Rec && Words.find(", ") != std::string::npos)
+		{
+			for (const LandFeed::Block& B : Rec->Blocks)
+			{
+				const size_t At = B.Short.empty() || B.Name.find(", ") == std::string::npos ? std::string::npos : Words.find(B.Name);
+				if (At != std::string::npos) Words.replace(At, B.Name.size(), B.Short);
+			}
+		}
 		while (!Words.empty() && (Words.back() == '.' || Words.back() == ' ')) Words.pop_back();
 		return Capitals(Words);
 	}
@@ -407,7 +617,7 @@ namespace LandMoments
 	std::string Heading(const LandFeed::Recording& Rec, const Book& Of, const Skip& Pass, double Battle)
 	{
 		const int Came = Pass.IsArriving() ? Pass.CameTo() : -1;
-		if (Came >= 0 && Came < static_cast<int>(Of.All().size())) return Plate(Of.All()[static_cast<size_t>(Came)]);
+		if (Came >= 0 && Came < static_cast<int>(Of.All().size())) return Plate(Of.All()[static_cast<size_t>(Came)], &Rec);
 		const LandFeed::View* V = Rec.ViewAt(Battle);
 		// (nobody has met yet: the armies close; else the fight goes on)
 		return V && Rec.Contact >= 0.0 && Battle >= Rec.Contact ? "THE FIGHT GOES ON" : "THE ARMIES CLOSE IN";

@@ -33,6 +33,8 @@ import { armHooks } from './armhooks';
 import { idleHome, noScript } from './noscript';
 import { armsWanted } from './ownwars';
 import { remnant, shippedOut } from './twooceans';
+import { isleShort, yardsFirst } from './homeisles';
+import { doorstep, onTheStep, shipsOutOn, type Doorstep } from './shipsout';
 import { SECONDFRONT, planOn, secondFrontOn } from './secondfront';
 
 interface WorldMap {
@@ -530,11 +532,14 @@ export function enemyAtTheDoor(g: Game, nat: string): boolean {
   // and it is not America's side: Italy's colony on the Horn of Africa, hers since 1936, is no invader at America's
   // door, and with it counted no American, Canadian or Brazilian corps ever sailed for Europe.)
   const side = n.capital >= WORLD_FIRST ? shoreOf(n.capital) : -1;
+  const open = shipsOutOn(g);
+  let step: Doorstep | null = null;
   for (let i = WORLD_FIRST; i < g.regions.length; i++) {
     const r = g.regions[i];
     if (!n.atWar.includes(r.ctrl) || (side >= 0 && shoreOf(i) !== side)) continue;
     const cap = g.nations[r.ctrl]?.capital ?? -1;
-    if (cap >= 0 && !beyondEurope(cap)) return true;
+    // (Release 2, shipsout.ts, behind its switch: only where the army at home has a road to him, or he a short crossing to it: never on a far island.)
+    if (cap >= 0 && !beyondEurope(cap) && (!open || onTheStep(step ??= doorstep(g, nat), nat, r))) return true;
     if (r.nb.some((j) => g.regions[j].ctrl === nat && ((g.regions[j].owner === nat && !g.regions[j].overseas) || neighbour(r.ctrl)))) return true;
   }
   return false;
@@ -548,7 +553,11 @@ export function armyIdle(g: Game, nat: string): boolean {
   if (!worldOn(g) || nat === g.human) return false;
   const n = g.nations[nat];
   if (!n || n.capital < 0 || !beyondEurope(n.capital)) return false;
+  // (Release 2, isleguard.ts, behind its switch: an island country's yards are paid before its army.)
+  if (yardsFirst(g, nat)) return true;
   if (enemyAtTheDoor(g, nat)) return false;
+  // (Release 2, isleguard.ts, behind its switch: nor is a country whose home the sea surrounds done raising while its islands want a guard.)
+  if (isleShort(g, nat)) return false;
   // Corps on order count as if they had already formed.
   let home = n.queue.reduce((s, b) => s + (b.what === 'corps' && b.kind !== 'eng' ? 1 : 0), 0);
   // (Release 2, twooceans.ts: a beaten garrison's remnant that came home guards it, and is no part of the army that waits to sail. None with the switch off.)
@@ -621,7 +630,8 @@ export function wouldStandWithAllies(g: Game, nat: string, on: string): boolean 
  */
 export function standWithAllies(g: Game, nat: string, was: string | null = null): boolean {
   const n = g.nations[nat];
-  if (!worldOn(g) || !WORLD.overseas[nat] || !n?.alive) return false;
+  // (A player who goes his own way stands with nobody until he says so: ownroad.ts, release 2.)
+  if (!worldOn(g) || !WORLD.overseas[nat] || !n?.alive || (g.flags.ownroad === 1 && nat === g.human)) return false;
   const say = (): void => headline(g, 'event', `${theName(n, true)} stands with the Allies: their ports and their supply lines are open to its armies.`, nat);
   // The declaration itself may have done it (a country leaning to the Allies that attacks their enemy): it is told all the same.
   if (bloc(n) === 'allies' && was === 'none') { say(); return true; }

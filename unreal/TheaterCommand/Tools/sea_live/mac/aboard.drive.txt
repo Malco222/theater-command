@@ -1,0 +1,29 @@
+# The film camera among the sailors (the row "seaaboard", with "seagrand" and "deckcrew"; Battle/SEA-GRAND.md): America against
+# Japan with a carrier a side, watched as a film from the start. The first gun crew is filmed at about 164 s of the battle
+# whatever the frame rate; the later shots move with it, so pictures are taken through every stretch where one came in the
+# cloud: at a gun near 164, 327, 419 and 445 s, off the rail of a sinking ship near 389, 415, 492 and 577 s.
+# (Battle/SeaLiveDrive.h says what each line does. Tools/sea_live/run.sh plays this same file against the rules first.)
+2.5     picture 01-the-card
+4       press begin
+5       press film
+@165.5  picture 02-a-gun-crew
+@168    picture 03-a-gun-crew
+@328     picture 04-among-the-sailors
+@329.5   picture 05-among-the-sailors
+@391     picture 06-among-the-sailors
+@393     picture 07-among-the-sailors
+@416     picture 08-among-the-sailors
+@418     picture 09-among-the-sailors
+@420     picture 10-among-the-sailors
+@422     picture 11-among-the-sailors
+@424     picture 12-among-the-sailors
+@446     picture 13-among-the-sailors
+@447.5   picture 14-among-the-sailors
+@493.5   picture 15-among-the-sailors
+@496     picture 16-among-the-sailors
+@498     picture 17-among-the-sailors
+@579     picture 18-among-the-sailors
+@581     picture 19-among-the-sailors
+@583     picture 20-among-the-sailors
+over+1  picture 21-the-end
+over+3  quit

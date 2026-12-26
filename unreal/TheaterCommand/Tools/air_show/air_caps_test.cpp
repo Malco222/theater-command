@@ -111,7 +111,7 @@ namespace
 						Head = 1.0f - (1.0f - Head) * (1.0f - Laid * Fresh * saturate(Cycle * 2.5f) * Laced * Bright);
 						Tail = 1.0f - (1.0f - Tail) * (1.0f - Laid * saturate(1.0f - Age / Life) * saturate((Age - 0.1f) * 3.3f) * Mottle * 0.5f);
 					}
-					const float2 Made = Ink.Capped(At, float2(Metre, 0.0f), float2(0.0f, Metre), Head, Tail, Of.Torn * Close, Lace);
+					const float2 Made = Ink.Capped(At, float2(Metre, 0.0f), float2(0.0f, Metre), Head, Tail, Of.Torn * Close, 0.0f, Lace);
 					Out[static_cast<size_t>(Y) * Points + static_cast<size_t>(X)] = 1.0f - (1.0f - Of.HeadTone * Made.x) * (1.0f - Of.TailTone * Made.y * Of.TailShare);
 				}
 			}

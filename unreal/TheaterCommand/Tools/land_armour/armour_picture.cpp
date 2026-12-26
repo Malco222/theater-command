@@ -15,7 +15,9 @@
 //   own <coat> <second coat, - for none>     (six hex figures: the cars after it belong to a country whose dress the battles do
 //     not know, as Greece's: NationKit::Coat; her mark is NationKit's own drawing of it unless layers follow)
 //   ring <colour> <inner> <outer>   star <colour> <inner> <outer> <points>   bar <colour> <across> <across> <up> <up>
-//   car <Model> <nation> <year> <month> <x> <y> <heading> <turret> <old|new|far> <seed> [her lids, 0 shut to 1 open]
+//   car <Model> <nation> <year> <month> <x> <y> <heading> <turret> <old|new|far|worn> <seed> [her lids, 0 shut to 1 open]
+//     (far: her plain shape past the hand-over; worn: the same with her own small sheet, the row "farworn")
+//   haze <metres>    (how far off all but a third of a thing is lost in the haze: 420 unless told)
 
 #include "Battle/LandArmourChip.h"
 #include "rays.h"
@@ -132,6 +134,7 @@ namespace
 	struct Corner
 	{
 		V N, Rest, Paint;
+		float Whole = 1.0f; // (a far shape's: over a half, her paint is her sheet's)
 		float U = 0.0f, W = 0.0f, Kind = 0.0f, Soot = 0.0f, High = 0.0f;
 	};
 	struct Car
@@ -139,6 +142,7 @@ namespace
 		bool bNew = false, bFar = false;
 		LandArmour::Own Own;
 		const Picture* Sheet = nullptr;
+		const Picture* Flat = nullptr; // (three: a far shape's own sheet, LandArmour::FarPictures)
 	};
 	struct Face
 	{
@@ -151,7 +155,7 @@ namespace
 	{
 		int W = 1600, H = 900, Rays = 16;
 		V Eye = V(-9, -9, 4), Look = V(0, 0, 1.2f);
-		float Lens = 38.0f;
+		float Lens = 38.0f, Haze = 420.0f;
 		float SunFrom = 140.0f, SunUp = 38.0f, Sun = 3.2f;
 		V Ground = V(98, 90, 66), Soil = V(92, 78, 58);
 		float Exposure = 1.0f;
@@ -289,12 +293,38 @@ namespace
 			const float Streak = Mud.See(Along * Ta + Sz, Rest.Z * Td + Sx, Pixel * Ta * 1024.0f, true).w;
 			const float Scrape = Steel.See(Along * 0.42f + Sx, Rest.Z * 5.1f + Sy, Pixel * 1.6f * 1024.0f, true).z;
 			const float U = Lay([](const Corner& C) { return C.U; }) * 0.5f + 0.5f, W = Lay([](const Corner& C) { return C.W; }) * 0.5f + 0.5f;
-			const float4 Sheet = Me.Sheet->See(U, W, Pixel / 0.0078f, false);
-			const float Kind = F.C[0].Kind;
-			const FLandArmourSpot Out = Skin.Skin(F3(Lin), Kind, Lay([](const Corner& C) { return C.High; }), N.Z, Sheet, St, Slope(Steel, Ts, Sx, Sy), Mu, Slope(Mud, Tm, Sy, Sz), Streak, Scrape, Broad,
+			float4 Sheet;
+			float Kind = F.C[0].Kind, Soot = Lay([](const Corner& C) { return C.Soot; });
+			float3 Coat = F3(Lin), Stands = F3(N);
+			if (Me.Flat)
+			{
+				// (a far shape's own glue, build_land_far_armour's: her paint, her stuff and how her near shape leans, off her
+				// small sheet; what has no place there keeps its point's paint)
+				const float Twice = std::fabs((F.C[1].U - F.C[0].U) * (F.C[2].W - F.C[0].W) - (F.C[2].U - F.C[0].U) * (F.C[1].W - F.C[0].W)) * 0.25f;
+				const float Wide = static_cast<float>(Me.Flat[0].L[0].W);
+				const float Spots = Pixel * Wide * std::sqrt(Twice / std::max(1e-9f, Length(Cross(R1, R2))));
+				Sheet = float4(0.0f, std::min(1.0f, Lay([](const Corner& C) { return C.Whole; }) * 2.0f), 0.0f, 0.0f);
+				if (F.C[0].Whole > 0.75f)
+				{
+					const float4 Of = Me.Flat[0].See(U, W, Spots, false), Leans = Me.Flat[2].See(U, W, Spots, false);
+					Sheet = Me.Flat[1].See(U, W, Spots, false);
+					Coat = float3(ToLinear(Of.x), ToLinear(Of.y), ToLinear(Of.z));
+					Soot = Of.w;
+					const auto& Copies = Me.Flat[2].L;
+					const Picture::Level& Copy = Copies[static_cast<size_t>(std::clamp(std::log2(std::max(Spots, 1e-6f)) + 0.5f, 0.0f, static_cast<float>(Copies.size() - 1)))];
+					const int Px = std::clamp(static_cast<int>(U * static_cast<float>(Copy.W)), 0, Copy.W - 1), Py = std::clamp(static_cast<int>(W * static_cast<float>(Copy.H)), 0, Copy.H - 1);
+					Kind = static_cast<float>(Copy.B[static_cast<size_t>((Py * Copy.W + Px) * 4 + 3)]);
+					Stands = Skin.Facing(Stands, F3(F.E1), F3(F.E2), F3(R1), F3(R2), float3(Leans.x - 0.5f, Leans.y - 0.5f, Leans.z - 0.5f) * 5.0f);
+				}
+			}
+			else
+			{
+				Sheet = Me.Sheet->See(U, W, Pixel / 0.0078f, false);
+			}
+			const FLandArmourSpot Out = Skin.Skin(Coat, Kind, Lay([](const Corner& C) { return C.High; }), Stands.z, Sheet, St, Slope(Steel, Ts, Sx, Sy), Mu, Slope(Mud, Tm, Sy, Sz), Streak, Scrape, Broad,
 				float4(Mine.Mine[0], Mine.Mine[1], Mine.Mine[2], Mine.Mine[3]), float4(Mine.Also[0], Mine.Also[1], Mine.Also[2], Mine.Also[3]),
 				float3(static_cast<float>(S.Field.Soil[0]), static_cast<float>(S.Field.Soil[1]), static_cast<float>(S.Field.Soil[2])),
-				Lay([](const Corner& C) { return C.Soot; }), static_cast<float>(S.Field.Wet) * 0.8f, static_cast<float>(S.Field.Snow), 0.0f, Skin.AwayOf(Metres));
+				Soot, static_cast<float>(S.Field.Wet) * 0.8f, static_cast<float>(S.Field.Snow), 0.0f, Skin.AwayOf(Metres));
 			O.Colour = Of(Out.Colour);
 			if (S.Show > 0)
 			{
@@ -305,7 +335,7 @@ namespace
 				O.Shine = 0.0f;
 				return O;
 			}
-			O.N = Of(Skin.Facing(F3(N), F3(F.E1), F3(F.E2), F3(R1), F3(R2), Out.Slope));
+			O.N = Of(Skin.Facing(Stands, F3(F.E1), F3(F.E2), F3(R1), F3(R2), Out.Slope));
 			O.Rough = Out.Rough;
 			O.Metal = Out.Metal;
 			O.Shine = Out.Shine;
@@ -397,7 +427,7 @@ namespace
 				Out = Out + Diff * 0.12f;
 			}
 			// (a little haze with distance)
-			const float Far = 1.0f - std::exp(-T / 420.0f);
+			const float Far = 1.0f - std::exp(-T / S.Haze);
 			return Deep == 0 ? Out + (V(0.52f, 0.54f, 0.55f) - Out) * Far : Out;
 		}
 
@@ -487,6 +517,7 @@ int main(int argc, char** argv)
 	}
 	std::map<std::string, std::unique_ptr<LandKit::Model>> Models;
 	std::map<std::string, std::unique_ptr<Picture>> Sheets;
+	std::map<std::string, std::array<Picture, 3>> Flats;
 	std::ifstream F(argv[4]);
 	std::string Line;
 	struct Want
@@ -512,6 +543,7 @@ int main(int argc, char** argv)
 			else if (Word == "lens") I >> P.S.Lens;
 			else if (Word == "sun") I >> P.S.SunFrom >> P.S.SunUp >> P.S.Sun;
 			else if (Word == "show") I >> P.S.Show;
+			else if (Word == "haze") I >> P.S.Haze;
 			else if (Word == "exposure") I >> P.S.Exposure;
 			else if (Word == "ground") I >> P.S.Ground.X >> P.S.Ground.Y >> P.S.Ground.Z;
 			else if (Word == "soil") I >> P.S.Soil.X >> P.S.Soil.Y >> P.S.Soil.Z;
@@ -565,12 +597,12 @@ int main(int argc, char** argv)
 	for (const Want& W : Wants)
 	{
 		// (far: her far mesh as LandCrowd draws it past 140 m, dirtied point by point)
-		const bool bNew = W.How == "new", bFar = W.How == "far", bSkinned = bNew || bFar;
+		const bool bNew = W.How == "new", bWorn = W.How == "worn", bFar = W.How == "far" || bWorn, bSkinned = bNew || bFar;
 		const std::string Key = W.Model + W.Nation + std::to_string(W.Year * 100 + W.Month) + W.How;
 		std::unique_ptr<LandKit::Model>& M = Models[Key];
 		if (!M)
 		{
-			std::string Text, Skin, Why;
+			std::string Text, Skin, FarSkin, Why;
 			Read(Content + "/Models/Battle/" + W.Model + ".json", Text);
 			const bool bBytes = bSkinned && Read(SkinDir + "/" + W.Model + ".skin", Skin);
 			M = std::make_unique<LandKit::Model>();
@@ -590,7 +622,9 @@ int main(int argc, char** argv)
 			{
 				D.Terrain = "desert";
 			}
-			if (!M->Load(Text, D, Why, bBytes ? &Skin : nullptr) || (bSkinned && !M->bSkin))
+			// (as far.py packs it, unpacked by unpack.py)
+			const bool bFarBytes = bWorn && Read(SkinDir + "/" + W.Model + ".far.raw", FarSkin);
+			if (!M->Load(Text, D, Why, bBytes ? &Skin : nullptr, bFarBytes ? &FarSkin : nullptr) || (bSkinned && !M->bSkin) || (bWorn && M->Flat.Empty()))
 			{
 				std::printf("%s: %s\n", W.Model.c_str(), Why.empty() ? "her skin does not fit" : Why.c_str());
 				return 1;
@@ -601,7 +635,7 @@ int main(int argc, char** argv)
 			LandArmour::DirtFar(*M, P.S.Field);
 		}
 		Car C;
-		C.bNew = bNew;
+		C.bNew = bNew || bWorn;
 		C.bFar = bFar;
 		C.Own = LandArmour::OwnOf(W.Seed, M->Kind, P.S.Field);
 		if (bNew)
@@ -617,6 +651,24 @@ int main(int argc, char** argv)
 				}
 			}
 			C.Sheet = Sh.get();
+		}
+		if (bWorn)
+		{
+			std::array<Picture, 3>& Flat3 = Flats[Key];
+			if (Flat3[0].L.empty())
+			{
+				std::vector<std::vector<uint8_t>> Copies[3];
+				LandArmour::FarPictures(*M, Copies);
+				for (size_t K = 0; K < 3; ++K)
+				{
+					for (size_t I = 0; I < Copies[K].size(); ++I)
+					{
+						const int Wide = M->Flat.Size >> I;
+						Flat3[K].L.push_back({ Wide, Wide, std::move(Copies[K][I]) });
+					}
+				}
+			}
+			C.Flat = Flat3.data();
 		}
 		P.Cars.push_back(C);
 		std::vector<LandGear::Load> Gear;
@@ -636,7 +688,7 @@ int main(int argc, char** argv)
 		{
 			const LandKit::Body& Bo = M->Bodies[B];
 			const LandKit::Place& Pl = Ve.Bodies()[B];
-			const auto Add = [&](const LandKit::Mesh& Me, const LandArmour::Points& Pt)
+			const auto Add = [&](const LandKit::Mesh& Me, const LandArmour::Points& Pt, const uint8_t* Colours = nullptr)
 			{
 				auto Point = [&](uint32_t I, Corner& Co, V& Pos)
 				{
@@ -644,7 +696,9 @@ int main(int argc, char** argv)
 					const LandKit::V3 N = Pl.Way(LandKit::V3(Me.Normals[I * 3], Me.Normals[I * 3 + 1], Me.Normals[I * 3 + 2]));
 					Pos = V(static_cast<float>(A.X), static_cast<float>(A.Y), static_cast<float>(A.Z));
 					Co.N = V(static_cast<float>(N.X), static_cast<float>(N.Y), static_cast<float>(N.Z));
-					Co.Paint = V(Me.Colours[I * 4] / 255.0f, Me.Colours[I * 4 + 1] / 255.0f, Me.Colours[I * 4 + 2] / 255.0f);
+					const uint8_t* Four = Colours ? Colours + I * 4 : &Me.Colours[I * 4];
+					Co.Paint = V(Four[0] / 255.0f, Four[1] / 255.0f, Four[2] / 255.0f);
+					Co.Whole = Four[3] / 255.0f;
 					Co.U = Pt.Pair[0][I * 2];
 					Co.W = Pt.Pair[0][I * 2 + 1];
 					Co.Rest = V(Pt.Pair[1][I * 2], Pt.Pair[1][I * 2 + 1], Pt.Pair[2][I * 2]);
@@ -668,6 +722,18 @@ int main(int argc, char** argv)
 				}
 			};
 			LandArmour::Points Pt;
+			if (bWorn)
+			{
+				// (as the crowd's pieces give the chip its points: this body by itself, a piece of one)
+				LandKit::FarSplit Split;
+				Split.StandIn.assign(M->Bodies.size(), Bo.Far.Triangles.empty() ? 1 : 0);
+				LandKit::FarPiece Piece;
+				Piece.Bodies = { static_cast<int>(B) };
+				std::vector<uint8_t> Colours;
+				LandArmour::PointsOf(*M, Split, Piece, Pt, Colours);
+				Add(Split.Level(*M, static_cast<int>(B)), Pt, Colours.data());
+				continue;
+			}
 			LandArmour::PointsOf(*M, Bo, bFar ? Bo.Far : Bo.Near, Pt);
 			Add(bFar ? Bo.Far : Bo.Near, Pt);
 			for (const LandGear::Load& L : Gear)

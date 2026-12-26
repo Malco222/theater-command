@@ -33,6 +33,9 @@ namespace SeaLiveEye
 			return Class == "bb" ? 5 : Class == "cv" ? 4 : Class == "ca" ? 3 : Class == "dd" ? 2 : 1;
 		}
 
+		/** Battle seconds a real second at the most beside a ship's deck, and as he goes there out of the quiet (which then runs at his own pace). */
+		constexpr double PaceMost = 8.0;
+
 		/** How far round a hull the floor slopes up, metres. */
 		constexpr double Skirt = 45.0;
 	}
@@ -49,7 +52,7 @@ namespace SeaLiveEye
 			if (!Ship.bShown || Ship.Doing == SeaShow::Fate::Gone || (Ship.Doing == SeaShow::Fate::Sinking && Ship.Down > 0.6)) continue;
 			const double Long = In.Long ? In.Long->DrawnLong(Ship) : Ship.Long, H = Ship.Heading * Rad;
 			// (her masthead, near enough: 40 m on a battleship, 17 m on a destroyer)
-			All.push_back({ Ship.Key, Ship.At.X, Ship.At.Y, std::sin(H), std::cos(H), 0.5 * Long, 0.5 * Ship.Beam, std::clamp(0.155 * Long, 8.0, 42.0) });
+			All.push_back({ Ship.At.X, Ship.At.Y, std::sin(H), std::cos(H), 0.5 * Long, 0.5 * Ship.Beam, std::clamp(0.155 * Long, 8.0, 42.0), Ship.Key });
 		}
 	}
 
@@ -391,20 +394,24 @@ namespace SeaLiveEye
 
 	// ---- The opening ----------------------------------------------------------------------------------------------------------
 
+	const SeaShow::ShipOut* FlagshipOf(const SeaShow::Show& Show, int Side, const std::function<bool(int Key)>& Which)
+	{
+		const SeaShow::ShipOut* Flag = nullptr;
+		for (const SeaShow::ShipOut& Ship : Show.Ships())
+		{
+			if (Ship.Side != Side || !Fights(Ship) || (Which && !Which(Ship.Key))) continue;
+			if (!Flag || WeightOf(Ship.Class) > WeightOf(Flag->Class) || (WeightOf(Ship.Class) == WeightOf(Flag->Class) && Ship.Key < Flag->Key)) Flag = &Ship;
+		}
+		return Flag;
+	}
+
 	void Keeper::Open(const Seen& In)
 	{
 		*this = Keeper();
 		bOpen = true;
 		Free.Set = SeaFreeEye::SeaSettings(In.Aspect, In.Ceiling);
 		AspectFitted = In.Aspect;
-		const SeaShow::ShipOut* Flag = nullptr;
-		if (In.Show)
-			for (const SeaShow::ShipOut& Ship : In.Show->Ships())
-			{
-				if (Ship.Side != In.MySide || !Fights(Ship)) continue;
-				// (his heaviest, the van of his line first)
-				if (!Flag || WeightOf(Ship.Class) > WeightOf(Flag->Class) || (WeightOf(Ship.Class) == WeightOf(Flag->Class) && Ship.Key < Flag->Key)) Flag = &Ship;
-			}
+		const SeaShow::ShipOut* Flag = In.Show ? FlagshipOf(*In.Show, In.MySide) : nullptr;
 		if (!Flag)
 		{
 			const double Mid = 0.5 * In.BoardSize;
@@ -461,6 +468,174 @@ namespace SeaLiveEye
 		if (CraneT >= CraneHold + CraneFor) CraneT = -1.0;
 	}
 
+	// ---- Alongside a ship ------------------------------------------------------------------------------------------------------
+
+	namespace
+	{
+		SeaDeckEye::Lying LyingOf(const SeaShow::ShipOut& Ship)
+		{
+			SeaDeckEye::Lying L;
+			L.At = Vec{ Ship.At.X, Ship.At.Y, 0.0 };
+			L.Heading = Ship.Heading * Rad;
+			L.Heel = Ship.Heel * Rad;
+			L.Pitch = Ship.Pitch * Rad;
+			L.Heave = Ship.Heave;
+			return L;
+		}
+	}
+
+	const SeaDeckEye::Shape* Keeper::ShapeOf(const Seen& In, const SeaShow::ShipOut* Ship) const
+	{
+		if (!Ship || !In.Beside.Of || !Ship->bShown || !(In.Pace <= PaceMost)) return nullptr;
+		if (!Fights(*Ship) && !(Ship->Doing == SeaShow::Fate::Sinking && Ship->Down < 0.3 && Ship->How != "break" && Ship->How != "explode")) return nullptr;
+		if (std::fabs(Ship->Heel) > 12.0 || std::fabs(Ship->Pitch) > 7.0 || Ship->Dived > 0.6) return nullptr;
+		const SeaDeckEye::Shape* Shape = In.Beside.Of(In.Beside.Context, Ship->Key);
+		return Shape && Shape->Good() ? Shape : nullptr;
+	}
+
+	const SeaShow::ShipOut* Keeper::LookedAt(const Seen& In) const
+	{
+		if (!In.Show) return nullptr;
+		// (the place he looks at itself, without the rise that a hull under the eye gives the whole view)
+		const Vec At = Free.Ref() + Free.Rel();
+		int Key = -1;
+		if (NearestHull(In, At.X, At.Y, &Key) <= 3.0) return In.Show->Ship(Key);
+		const FreeEye::Pose& P = Free.Last();
+		SeaFreeEye::Ray Along;
+		Along.From = P.Eye;
+		Along.Way = (P.Look - P.Eye).Unit();
+		const SeaShow::ShipOut* Ship = In.Show->Ship(SeaFreeEye::PickAlongRay(In.Show->Ships(), Along));
+		return Ship && NearestHull(In, P.Eye.X, P.Eye.Y) < 3.0 * ArmNear && std::hypot(Ship->At.X - At.X, Ship->At.Y - At.Y) < 0.5 * LongOf(In, *Ship) + 3.0 * ArmNear ? Ship : nullptr;
+	}
+
+	bool Keeper::TurnsNearer(const Seen& In, const FreeEye::Input& Feed)
+	{
+		// (a ship he follows is held off by her own length: there the wheel stops sooner)
+		const double Stop = Free.ZoomOf(std::max(ArmNear, Feed.bLock ? Feed.AnchorClear : 0.0));
+		if (!In.Beside.Of || CraneT >= 0.0 || Free.WantZoom() > Stop + 1e-6 || Free.Zoom() > Stop + 0.03 || Feed.Zoom < 0.0)
+		{
+			TurnedOn = 0.0;
+			return false;
+		}
+		TurnedOn += Feed.Zoom;
+		return Feed.Zoom > 0.0 && TurnedOn >= 0.8;
+	}
+
+	void Keeper::SwayTo(const SeaDeckEye::Lying& Lies, const SeaDeckEye::Shape& Shape, const Vec& Eye, const Vec& Look, const Vec& Drift, double Over)
+	{
+		// (the last picture is a frame old, and the ship and the new view have gone on)
+		const Vec Off = LastEye + Drift * FrameDt - Eye, OffLook = LastLook + Drift * FrameDt - Look;
+		bool bOpenWay = bLast && Off.Finite() && OffLook.Finite() && Off.Length() < SwayMost;
+		if (bOpenWay)
+		{
+			// (the speed it has goes over with it)
+			SwayEye.To(Off, SpeedEye - Drift, Vec{}, Vec{}, Over);
+			SwayLook.To(OffLook, SpeedLook - Drift, Vec{}, Vec{}, Over);
+		}
+		auto Pushed = [&](const Vec& At)
+		{
+			const Vec Hers = Beside.Mine(Lies, At);
+			return (Shape.Outside(Beside.Hand(), Hers) - Hers).Length();
+		};
+		const double Most = std::max(Pushed(Eye), Pushed(LastEye)) + 0.3;
+		for (int K = 0; bOpenWay && K <= 32; ++K)
+		{
+			// Another ship on the way, or she herself, or so near along her that she would push him about.
+			const Vec At = Eye + SwayEye.At(Over * K / 32.0);
+			bOpenWay = Floor.FloorBut(At.X, At.Y, SwayShip) < At.Z - 1.0 && Pushed(At) < Most;
+		}
+		if (bOpenWay) return;
+		SwayEye.For = SwayLook.For = 0.0;
+		bOwedCut = true;
+	}
+
+	void Keeper::GoAlongside(const Seen& In, SeaAdmiral::Desk& Desk, const SeaShow::ShipOut& Ship, const SeaDeckEye::Shape& Shape)
+	{
+		const FreeEye::Pose& P = Free.Last();
+		// (beside the place he looks at on her, not where the rise over her has carried his look)
+		const Vec At = Free.Ref() + Free.Rel();
+		const SeaDeckEye::Lying Lies = LyingOf(Ship);
+		Beside.Begin(Shape, Lies, bLast ? LastEye : P.Eye, Vec{ At.X, At.Y, 0.0 }, Free.Heading());
+		DeckShip = SwayShip = Ship.Key;
+		TurnedOn = 0.0;
+		Glide.For = 0.0;
+		CraneT = -1.0;
+		bDown = bBack = false;
+		Desk.LetGo();
+		Desk.Beside(true);
+		Followed = WasPiece = -1;
+		Was = Desk.Looking();
+		KeepWith(&Ship);
+		// (from the next frame on the quiet no longer runs)
+		const double Fast = Ship.Speed * std::min(In.Pace, Desk.Pace()), H = Ship.Heading * Rad, Far = (LastEye - Beside.Eye()).Length();
+		SwayTo(Lies, Shape, Beside.Eye(), Beside.Look(), Vec{ Fast * std::sin(H), Fast * std::cos(H), 0.0 }, std::clamp(1.0 + Far / 70.0, 1.2, 2.6));
+	}
+
+	void Keeper::LeaveDeck(const Seen& In, bool bCut)
+	{
+		if (DeckShip < 0) return;
+		const SeaShow::ShipOut* Ship = In.Show ? In.Show->Ship(DeckShip) : nullptr;
+		SwayShip = DeckShip;
+		DeckShip = -1;
+		const double To = Beside.Heading(), Tilt = std::max(Beside.Tilt(), 10.0 * Rad);
+		const Vec F{ std::sin(To) * std::cos(Tilt), std::cos(To) * std::cos(Tilt), -std::sin(Tilt) };
+		Vec Look{ Beside.Look().X, Beside.Look().Y, 10.0 }, Eye = Look - F * ArmOff;
+		const double Rise = std::max(0.0, Floor.Floor(Eye.X, Eye.Y) + Free.Set.FloorClear - Eye.Z);
+		Look.Z += Rise;
+		Eye.Z += Rise;
+		Free.Begin(Eye, Look, Water);
+		Glide.For = 0.0;
+		KeepWith(Ship && Ship->bShown && Ship->Doing != SeaShow::Fate::Gone ? Ship : nullptr);
+		const SeaDeckEye::Shape* Shape = Ship && In.Beside.Of ? In.Beside.Of(In.Beside.Context, SwayShip) : nullptr;
+		if (bCut || !Shape)
+		{
+			SwayEye.For = SwayLook.For = 0.0;
+			bOwedCut = true;
+			return;
+		}
+		const double Fast = Ship->Speed * In.Pace, H = Ship->Heading * Rad;
+		SwayTo(LyingOf(*Ship), *Shape, Eye, Look, Vec{ Fast * std::sin(H), Fast * std::cos(H), 0.0 }, 1.8);
+	}
+
+	bool Keeper::DeckFrame(const Seen& In, const FreeEye::Input& Feed, double Dt, Shot& Out)
+	{
+		const SeaShow::ShipOut* Ship = In.Show ? In.Show->Ship(DeckShip) : nullptr;
+		const SeaDeckEye::Shape* Shape = ShapeOf(In, Ship);
+		if (!Shape)
+		{
+			LeaveDeck(In, !Ship || !(In.Pace <= PaceMost));
+			return false;
+		}
+		Beside.Update(*Shape, LyingOf(*Ship), Feed, Dt);
+		Out.Eye = Beside.Eye();
+		Out.Look = Beside.Look();
+		// (he has turned the wheel back; or another ship comes over the place he stands)
+		if (Beside.Left() || Floor.FloorBut(Out.Eye.X, Out.Eye.Y, DeckShip) > Out.Eye.Z - 1.0)
+		{
+			LeaveDeck(In, false);
+			return false;
+		}
+		return true;
+	}
+
+	void Keeper::Sway(const Seen& In, double Dt, Shot& Out)
+	{
+		if (!SwayEye.On() || Out.bCut)
+		{
+			SwayEye.For = SwayLook.For = 0.0;
+			return;
+		}
+		SwayEye.T += Dt;
+		SwayLook.T += Dt;
+		Out.Eye += SwayEye.At(SwayEye.T);
+		Out.Look += SwayLook.At(SwayLook.T);
+		const SeaShow::ShipOut* Ship = In.Show ? In.Show->Ship(SwayShip) : nullptr;
+		const SeaDeckEye::Shape* Shape = Ship && In.Beside.Of ? In.Beside.Of(In.Beside.Context, SwayShip) : nullptr;
+		if (!Shape || !Shape->Good()) return;
+		const SeaDeckEye::Lying Lies = LyingOf(*Ship);
+		Out.Eye = Beside.Board(Lies, Shape->Outside(Beside.Hand(), Beside.Mine(Lies, Out.Eye)));
+	}
+
 	// ---- One frame -------------------------------------------------------------------------------------------------------------
 
 	double Keeper::Swell::Floor(double X, double Y) const
@@ -514,6 +689,7 @@ namespace SeaLiveEye
 		if (!bOpen || bArrives) Open(In);
 		if (bArrives) bOwedCut = true;
 		const double Dt = std::isfinite(In.RealDt) ? std::clamp(In.RealDt, 0.0, 0.25) : 0.0;
+		FrameDt = Dt;
 		const double Aspect = std::isfinite(In.Aspect) && In.Aspect > 0.1 ? In.Aspect : 16.0 / 9.0;
 		Free.Set.EyeMost = In.Ceiling;
 		// (a ship to follow this far off in the picture is glided to, farther is a cut)
@@ -524,6 +700,7 @@ namespace SeaLiveEye
 			AspectFitted = Aspect;
 		}
 		Floor.Take(In);
+		Desk.Beside(DeckShip >= 0 || (SwayEye.On() && !bFilmed));
 
 		bool bHis = SeaFreeEye::HandsMove(Hands);
 		// (a film that has found nothing to show yet has no picture)
@@ -541,6 +718,13 @@ namespace SeaLiveEye
 		}
 		if (bFilm && bHis && FilmFor < 0.5) bHis = false;
 		FilmFor += Dt;
+		if (bFilm && bHis && Desk.Opening())
+		{
+			// (the opening's film stands among her men, on her deck: his hand on the camera gives him the command, over his fleet)
+			Desk.Press("back");
+			bFilm = false;
+		}
+		const bool bCommands = Desk.TakeCommand();
 		if (bFilm && bHis)
 		{
 			// (his hand on the camera while the film runs: it is his from where it stands, the film's own cut in this frame with it)
@@ -557,24 +741,27 @@ namespace SeaLiveEye
 			LensSwing = 0.0;
 			Was = SeaAdmiral::View::Fleet;
 		}
-		if (bFilmed && !bFilm)
+		if ((bFilmed && !bFilm) || bCommands)
 		{
 			bOwedCut = true;
 			// (the battle has gone on while he watched: back to his ships, if they have left the place he looked at)
 			Vec Mid;
 			double To = Free.Heading();
-			if (Desk.Looking() == SeaAdmiral::View::Fleet && Desk.Locked() < 0 && !HasHis(In) && OverFleet(In, To, Mid, To))
+			if (Desk.Looking() == SeaAdmiral::View::Fleet && Desk.Locked() < 0 && (bCommands || !HasHis(In)) && OverFleet(In, To, Mid, To))
 			{
 				const double Tilt = FleetTilt * Rad;
 				const Vec F{ std::sin(To) * std::cos(Tilt), std::cos(To) * std::cos(Tilt), -std::sin(Tilt) };
 				Free.Begin(Mid - F * FleetArm, Mid, Water);
 				Glide.For = 0.0;
+				CraneT = -1.0;
 				With = -1;
 				bBack = bDown = false;
 			}
 		}
 		bFilmed = bFilm;
 		if (bFilm) CraneT = -1.0;
+		// (the film, a ship to follow or to ride: off the one he is alongside of)
+		if (bFilm || Desk.Locked() >= 0 || Desk.Looking() == SeaAdmiral::View::Ride) LeaveDeck(In, true);
 
 		Drift(In);
 		if (bHis && CraneT >= 0.0)
@@ -590,6 +777,7 @@ namespace SeaLiveEye
 		if (Desk.TakeLook(X, Y))
 		{
 			CraneT = -1.0;
+			LeaveDeck(In, true);
 			const double Arm = Free.ArmOf(Free.WantZoom());
 			GoTo(Vec{ X, Y, Arm < 500.0 ? 10.0 : 0.0 }, Arm, Kept, Kept);
 			// (sent to a ship, it stays with her)
@@ -600,11 +788,12 @@ namespace SeaLiveEye
 		if (Desk.TakeLow(Piece))
 		{
 			CraneT = -1.0;
+			LeaveDeck(In, true);
 			if (Desk.Looking() == SeaAdmiral::View::Fleet) Low(In, Piece);
 		}
 		const bool bPans = Hands.SlideRight != 0.0 || Hands.SlideAhead != 0.0 || (Hands.Bits & (SeaFreeEye::PanLeft | SeaFreeEye::PanRight | SeaFreeEye::PanAhead | SeaFreeEye::PanBack));
 		// (sliding the view off a ship he follows lets go of her; turning, tilting and the wheel do not)
-		if (bPans && !bFilm)
+		if (bPans && !bFilm && DeckShip < 0)
 		{
 			With = -1;
 			if (Followed >= 0) Desk.LetGo();
@@ -614,6 +803,12 @@ namespace SeaLiveEye
 		Hands.Wheel = Hands.Pinch = Hands.Twist = Hands.SlideRight = Hands.SlideAhead = 0.0;
 		Hands.bJ = Hands.bC = Hands.bClick = Hands.bDouble = false;
 		Hands.Tab = 0;
+		Shot Out;
+		if (DeckShip >= 0)
+		{
+			if (DeckFrame(In, Feed, Dt, Out)) return Taken(In, SeaFreeEye::LensNear, Dt, Out);
+			Feed.Zoom = 0.0; // (the turn of the wheel that took him off her is spent)
+		}
 		Crane(Dt);
 		if (Glide.On())
 		{
@@ -639,22 +834,41 @@ namespace SeaLiveEye
 			// (as SeaFreeEye::Step: a rise is never more than the ceiling has room for)
 			const double Arm = std::max(Free.Arm(), Free.ArmOf(Free.WantZoom())), Up = std::max({ std::sin(Free.Tilt()), std::sin(Free.WantTilt()), 0.0 });
 			const double Room = In.Ceiling - (Free.Ref().Z + Free.WantRel().Z + Free.Lift()) - Arm * Up;
-			const double Step = Free.Set.RiseRate * std::max(Free.Arm(), Free.Set.PanArmLeast) * Dt;
-			Feed.Rise = Step > 0.0 ? std::clamp(Room / Step, 0.0, Feed.Rise) : 0.0;
+			const double Rises = Free.Set.RiseRate * std::max(Free.Arm(), Free.Set.PanArmLeast) * Dt;
+			Feed.Rise = Rises > 0.0 ? std::clamp(Room / Rises, 0.0, Feed.Rise) : 0.0;
+		}
+		if (!bFilm && TurnsNearer(In, Feed))
+		{
+			const SeaShow::ShipOut* Ship = LookedAt(In);
+			if (const SeaDeckEye::Shape* Shape = ShapeOf(In, Ship))
+			{
+				GoAlongside(In, Desk, *Ship, *Shape);
+				FreeEye::Input Still;
+				Still.Aspect = Aspect;
+				if (DeckFrame(In, Still, Dt, Out)) return Taken(In, SeaFreeEye::LensNear, Dt, Out);
+			}
 		}
 		Climb.Least = ClimbBy(In, Dt);
 		Climb.Sea = Floor.Sea;
 		Floor.Sea = &Climb;
 		const FreeEye::Pose P = Free.Update(Feed, Dt, &Floor);
 		if (const double Nearest = Free.ZoomOf(ArmNear); Free.WantZoom() < Nearest) Free.Want(Kept, Kept, Nearest);
-		if (bFilm) return *Film;
-
-		Shot Out;
+		if (bFilm)
+		{
+			bLast = false;
+			return *Film;
+		}
 		Out.Eye = P.Eye;
 		Out.Look = P.Look;
-		Out.bCut = P.bCut || bOwedCut;
+		Out.bCut = P.bCut;
+		return Taken(In, SeaFreeEye::HorizontalLens(P.Fov, Aspect), Dt, Out);
+	}
+
+	Shot Keeper::Taken(const Seen& In, double Want, double Dt, Shot Out)
+	{
+		Out.bCut = Out.bCut || bOwedCut;
 		bOwedCut = false;
-		const double Want = SeaFreeEye::HorizontalLens(P.Fov, Aspect);
+		Sway(In, Dt, Out);
 		if (Out.bCut)
 		{
 			Lens = Want;
@@ -662,6 +876,15 @@ namespace SeaLiveEye
 		}
 		else SeaFreeEye::EaseLens(Lens, LensSwing, Want, Dt);
 		Out.Lens = Lens;
+		if (bLast && !Out.bCut && Dt > 0.0)
+		{
+			SpeedEye = (Out.Eye - LastEye) * (1.0 / Dt);
+			SpeedLook = (Out.Look - LastLook) * (1.0 / Dt);
+		}
+		else if (Out.bCut || !bLast) SpeedEye = SpeedLook = Vec{};
+		LastEye = Out.Eye;
+		LastLook = Out.Look;
+		bLast = true;
 		return Out;
 	}
 }

@@ -99,8 +99,9 @@ public:
 	 * With bOnArmour a hit draws its sparks on the plate and no column, on water too. Inboard: on water, the way from the
 	 * column to the ship it stands beside, for a row that leans over her (spout.inboard: sea_torpedo); zero, or a row
 	 * without it, as before. Goes: on a ship under way, her velocity (world units a second), which the filmed burst on her
-	 * steel (sizes.<size>.deck) is born with. */
-	void ShellOfSize(const FVector& WorldAt, const FString& Size, const FString& Ground, bool bOnArmour = false, const FVector& Inboard = FVector::ZeroVector, const FVector& Goes = FVector::ZeroVector);
+	 * steel (sizes.<size>.deck) is born with. Dye: on water, the dye its ship loaded (sea_splash.dyes, as SeaSplash's): the
+	 * water it throws up is that colour; empty, white. */
+	void ShellOfSize(const FVector& WorldAt, const FString& Size, const FString& Ground, bool bOnArmour = false, const FVector& Inboard = FVector::ZeroVector, const FVector& Goes = FVector::ZeroVector, const FString& Dye = FString());
 	/** An armour-piercing round that misses and skips along Heading: a low spurt of earth, no crown, no crater. Nation:
 	 * whose gun it is, as the land rules name an army ("USA", "GER", "SOV"); with the land battles' sparks laid over the
 	 * recipe (battle-fx-land-tracers.json) its tracer skips on in that army's colour. */
@@ -119,7 +120,7 @@ public:
 	/** A gun firing: its muzzle at WorldAt, pointing along Facing. Gun is "rifle", "mg", "tank_gun", "at_gun",
 	 * "howitzer" or "mortar". Ground is what its blast throws up: on "sand" a tank or field gun's shot (a towed gun's
 	 * `muzzle` socket too) raises a veil of dust that hides the gun and its line of sight for a second or two. */
-	void Muzzle(const FVector& WorldAt, const FVector& Facing, const FString& Gun, const FString& Ground = TEXT("earth"));
+	void Muzzle(const FVector& WorldAt, const FVector& Facing, const FString& Gun, const FString& Ground = TEXT("earth"), float CalibreMm = 0.0f);
 	/** Dust behind a moving vehicle: every frame, for each of its dust sockets ("dust.left", "dust.right"), where the
 	 * socket is and the vehicle's velocity (world units a second). Id: any number that stays the same for that socket
 	 * (the vehicle's number times two, plus one for the right). Ground is the ground it drives on ("sand" throws the
@@ -462,6 +463,8 @@ public:
 	 * pay nothing. False, with a log line, without M_BattlePuffs and M_BattlePuffsSoft (Tools/build_content.sh with
 	 * TC_REBUILD=M_BattlePuffsSoft), and the kit draws as before. */
 	bool SetSoftContact(float Metres = 0.1f);
+	/** With SetSoftContact: smoke and dust near the ground are whole seen from above (TheaterFx::Battle::SetWholeHaze). */
+	void SetWholeHaze(bool bOn) { Core.SetWholeHaze(bOn); }
 	/** The sea battle's fires as moving pictures (the owner, 23 December 2026: "the fire in the water doesnt look real").
 	 * The kit's mesh takes M_SeaFire: every piece as M_BattlePuffs draws it, but burning oil and burning ships carry
 	 * standing flames from a sheet of 64 pictures of a simulated oil fire, and their smoke is rolling billows from another
@@ -498,6 +501,12 @@ public:
 	 * and the bursts as before. */
 	enum class EFilmFires : uint8 { None, Land, Air };
 	void OfferFilmFires(EFilmFires Which);
+	/** Whether a land battle's tanks, anti-tank guns and howitzers fire as a film shows it (release 2, "gunfilm"; the recipe's
+	 * muzzle.shot, battle-fx-land-guns.json; TheaterFx::Battle::SetFilmShots): the fire out of filmed pieces, the smoke a film
+	 * of a simulated shot (Tools/land_muzzle), which M_LandFilm shows. Call it after OfferFilmFires, before the first Tick, on
+	 * this thread. Without the material, or with one built before its sheet was in it, a log line, once, and they fire as
+	 * before. Off as it comes. */
+	void SetGunFilm(bool bOn) { bGunFilm = bOn; }
 	/** The moving sea under burning oil: how high it stands over the still one at a place of the world, metres (a scene
 	 * whose sea is flat never calls it). The flames SetFilm draws ride it; asked inside Tick, once a flame shown. */
 	void SetSeaUp(TFunction<double(const FVector& World)> MetresUp);
@@ -530,6 +539,10 @@ public:
 	 * On the sea's smooth face the point of so strong a lamp stood as a ruled, broken white line under every burning ship
 	 * (the Mac's pictures of 24 and 25 December); its light stays. The stage asks for it with its sea. Kept until End. */
 	void SetLampShine(float Share);
+	/** How much of its own light the lamp of whatever burns on gives (a fire, burning oil, a fireball), 0 to 1 (1 as made;
+	 * kept until End); a shot's flash keeps all of its own. For a scene whose lens stands open, a film's night at sea, where
+	 * a burning ship's fires bleached her side to a white patch and a gun's flash alone was right. */
+	void SetFireLampShare(float Share);
 	/** Everything gone: a new battle. */
 	void Clear();
 
@@ -591,8 +604,9 @@ private:
 	bool bFilmFires = false; // (and they burn as pictures now: Ink is M_LandFire's, M_LandFilm's or M_AirFire's)
 	bool bNoFilmFires = false; // (their material is missing: told once, not asked for again)
 	bool bFilmBursts = false, bNoFilmBursts = false; // (the same for a land battle's shell bursts: Ink is M_LandFilm's)
+	bool bGunFilm = false, bFilmShots = false, bNoFilmShots = false; // (SetGunFilm; and for its big guns' smoke, M_LandFilm's too)
 	bool bCloseInk = false; // (tc.Battle.CloseSmoke as Ink has it, a land battle's alone)
-	bool IsPictured() const { return bFilmInk || bFilmFires || bFilmBursts; } // (Ink reads pictures, so the mesh must have their places)
+	bool IsPictured() const { return bFilmInk || bFilmFires || bFilmBursts || bFilmShots; } // (Ink reads pictures, so the mesh must have their places)
 	void ReadFilmFires(); // (tc.Battle.LandFire, tc.Battle.AirFire, tc.Battle.ShellFilm, before each frame the kit draws)
 	bool HangInk(UMaterialInterface* Base); // (a new instance of Base on every section the mesh has, as bright and as soft as the last)
 	UMaterialInterface* PlainInk() const; // (what the mesh wears without pictures)
@@ -602,6 +616,7 @@ private:
 	TheaterFx::Battle::LampRule AskedRule; // (SetLampRule's, kept for Begin; the default until a scene asks)
 	static constexpr float UsualLampShine = 0.1f;
 	float LampShine = UsualLampShine; // (SetLampShine's)
+	float FireLampShare = 1.0f; // (SetFireLampShare's)
 	UPointLightComponent* MakeLamp(AActor* Owner, USceneComponent* Parent);
 	int32 LampsAsked() const; // (the rule's Most, else game.max_lamps; never over MostLamps)
 	void LampsByRule(); // (under a scene's rule, its lamps light directly only: no Lumen bounce, no fog)
@@ -628,6 +643,11 @@ private:
 	TArray<bool> FilmedSections; // (which sections last held a puff that shows a picture: only they are sent the longer way)
 	bool FillFilm(int32 FirstPuff, int32 Puffs); // (those of a section's first Puffs puffs, none for the rest; true if any shows a picture)
 	void SendSection(int32 Section, bool bFilmed); // (Points and Colours, and the pictures where it has or had any)
+	// (tc.Speed.TightFilm, the kit's SetTightFilm: its pieces are cut to what their pictures show, so each point's place in
+	// the picture is told anew each frame; and which sections last held such places, to be given FilmSpots' again after)
+	TArray<FVector2D> CutSpots;
+	TArray<bool> CutSections;
+	bool FillSpots(int32 Section); // (true: CutSpots holds this section's places, to be sent. After Points are filled)
 	// (-TheaterFxRoomLog: the most drawn in the 10 s of the kit's clock, when, and the room asked then)
 	int32 LogMost = -1, LogAsked = 0;
 	double LogMostAt = 0.0, LogFrom = -1.0;

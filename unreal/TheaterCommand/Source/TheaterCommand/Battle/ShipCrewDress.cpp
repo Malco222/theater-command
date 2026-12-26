@@ -246,12 +246,19 @@ bool FShipCrews::MakeCloth(int32 Kind, int32 Look, int32 Level, int32 Face, int3
 		}
 	};
 	const LandMen::Cloth& File = Of->Men.Of();
+	Look = ClothLook(Kind, Look);
 	Make(BodyKey(Kind, Look, Level), Of->Body[Level], File.Body[Level], Fleet.Kinds()[static_cast<size_t>(Kind)].Looks[static_cast<size_t>(Look)]);
 	if (Face < Of->Men.Faces(Level))
 	{
 		Make(HeadKey(Of->Number, Face, Level), Of->Heads[Level][static_cast<size_t>(Face)], File.Heads[Level][static_cast<size_t>(Face)], ShipCrew::LookRow());
 	}
 	return bAny;
+}
+
+int32 FShipCrews::ClothLook(int32 Kind, int32 Look) const
+{
+	const int32 Same = Fleet.Kinds()[static_cast<size_t>(Kind)].Looks[static_cast<size_t>(Look)].Same;
+	return Same >= 0 ? Same : Look;
 }
 
 void FShipCrews::ChooseCloth(int32 Most)
@@ -284,7 +291,7 @@ void FShipCrews::ChooseCloth(int32 Most)
 	const ShipCrew::Wardrobe::May Can = [this, &Has](int Of, int Look, int Level, int Face)
 	{
 		const FCloth& Navy = *ClothBy[static_cast<size_t>(Of)];
-		return Has(BodyKey(Of, Look, Level)) && (Navy.Men.Faces(Level) == 0 || Has(HeadKey(Navy.Number, Face, Level)));
+		return Has(BodyKey(Of, ClothLook(Of, Look), Level)) && (Navy.Men.Faces(Level) == 0 || Has(HeadKey(Navy.Number, Face, Level)));
 	};
 	Wardrobe.Choose(Shown, Navies, Can, Dressed, ClothWanted);
 	bool bMade = false;
@@ -386,7 +393,7 @@ void FShipCrews::DrawCloth()
 	}
 	for (const ShipCrew::InCloth& Man : Dressed)
 	{
-		ClothParts.FindOrAdd(BodyKey(Man.Of, Man.Look, Man.Level)).Now.Add(&Man);
+		ClothParts.FindOrAdd(BodyKey(Man.Of, ClothLook(Man.Of, Man.Look), Man.Level)).Now.Add(&Man);
 		const FCloth& Of = *ClothBy[static_cast<size_t>(Man.Of)];
 		if (Of.Men.Faces(Man.Level) > 0)
 		{

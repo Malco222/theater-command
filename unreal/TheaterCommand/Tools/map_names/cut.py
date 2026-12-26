@@ -1,7 +1,8 @@
-"""Cuts what names_test.cpp compiles out of the game's own files: cut.py CampaignMapActor.h CampaignMapActor.cpp <out>"""
+"""Cuts what names_test.cpp compiles out of the game's own files: cut.py CampaignMapActor.h CampaignMapActor.cpp
+CampaignTrueArmies.cpp <out>"""
 import sys
 
-head, code, out = open(sys.argv[1]).read(), open(sys.argv[2]).read(), sys.argv[3]
+head, code, armies, out = open(sys.argv[1]).read(), open(sys.argv[2]).read(), open(sys.argv[3]).read(), sys.argv[4]
 
 
 def part(text, first, last):
@@ -20,5 +21,6 @@ words = words.replace("\tFString NamesOnWater, NamesOverRoofs;\n", "\tstd::strin
 named = part(words, "\t\tconst bool bTownNamed = ", ";\n") + ";\n"
 words = words.replace(named, "\t\tconst bool bTownNamed = true;\n")
 spot = part(code, "FVector ACampaignMapActor::ArmySpot(", "\nAArmyPiece* ACampaignMapActor::FindPiece(")
+field = part(armies, "bool ACampaignMapActor::IsInField(", "\ndouble ACampaignMapActor::GroundOfTroops(")
 first = part(code, "\tdouble FirstTownRadius(const FCampaignRegion& Region)", "\n\t}\n") + "\n\t}\n"
-open(f"{out}/map_names.inc", "w").write("namespace\n{\n\tint32 MovedNames = 0;\n" + first + "}\n\n" + words + "\n" + spot)
+open(f"{out}/map_names.inc", "w").write("namespace\n{\n\tint32 MovedNames = 0;\n" + first + "}\n\n" + words + "\n" + field + "\n" + spot)

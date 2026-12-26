@@ -3,6 +3,7 @@
 #include "Battle/LandLive.h"
 #include "Campaign/CampaignMapData.h"
 #include "Campaign/TheaterSpeed.h"
+#include "LaunchAhead.h"
 #include "Release2Ship.h"
 #include "Rules/RulesHost.h"
 #include "TheaterCommand.h"
@@ -57,6 +58,25 @@ namespace
 		TEXT("tc.Speed.RulesAside"), 1,
 		TEXT("1 (default): a march, a landing and an attack are answered by the rules on a thread of their own, with the questions the army in hand asks next, and the press waits for nothing. 0: answered in the frame of the press, as before."),
 		ECVF_Default);
+
+	/** (Loading, 25 December 2026: see FCampaignSession::BeginSaveAhead.) */
+	TAutoConsoleVariable<int32> CVarContinueAhead(
+		TEXT("tc.Speed.ContinueAhead"), 0,
+		TEXT("1: while the opening screen stands with a saved campaign on offer, the rules are told on their own thread what CONTINUE will tell them (which map the war was saved on, then the war itself), and CONTINUE takes those answers where the saved war is letter for letter the same and the rules have been told nothing else since: a quarter to half a second of the wait on the whole world. Once a start of the game, never while a war runs. 2: in a run of steps or of pictures too, so that a night can price it. 0 (as it comes): CONTINUE asks the rules itself, as before."),
+		ECVF_Default);
+
+	/** (Loading, 25 December 2026: see FCampaignSession::BeginRulesAhead.) */
+	TAutoConsoleVariable<int32> CVarRulesAhead(
+		TEXT("tc.Speed.RulesAhead"), 0,
+		TEXT("1: the rules' helper is started before the campaign table is built and told everything the start tells it, its 14 MB book among it, without being waited for; once the table stands the same is told again, and where it is letter for letter the same those answers are taken (a quarter of a second of the start on the Mac), and where it is not the rules are begun again as before. 0 (default): begun once the table stands and waited for, as before. Read as the game mode starts: -TheaterSet= gives it too."),
+		ECVF_Default);
+
+	/**
+	 * (tc.Speed.RulesAhead) The rules' host begun before the table and told ahead, until Prepare takes it, and when it
+	 * was begun. Prepare or DropRulesAhead ends it, never the program's own end: a host says its last to the speed log.
+	 */
+	FRulesHost* RulesBegunAhead = nullptr;
+	double RulesBegunAt = 0.0;
 }
 
 FCampaignSession::FCampaignSession() = default;
@@ -75,6 +95,10 @@ FCampaignSession::~FCampaignSession()
 	if (HandAskRun.IsValid())
 	{
 		HandAskRun.Wait();
+	}
+	if (SaveAheadRun.IsValid())
+	{
+		SaveAheadRun.Wait(); // (tc.Speed.ContinueAhead)
 	}
 }
 
@@ -128,13 +152,96 @@ namespace
 	{
 		return FString::Printf(TEXT("[[%s]]"), *IdList(CorpsIds));
 	}
+	FString PageArgs(const FString& Id, int32 RegionId)
+	{
+		return FString::Printf(TEXT("[%s,%d]"), *JsonQuote(Id), RegionId);
+	}
 	FString RailShowArgs(const TArray<int32>& CorpsIds, const TArray<int32>& March, const FString& Army, const TArray<int32>& ArmyIds)
 	{
 		return FString::Printf(TEXT("[[%s],[%s]%s]"), *IdList(CorpsIds), *IdList(March), *ArmyArgs(Army, ArmyIds));
 	}
 }
 
+void FCampaignSession::BeginRulesAhead()
+{
+	DropRulesAhead(); // (one begun for an earlier table that never stood)
+	if (LaunchAhead::WishAtStart(TEXT("tc.Speed.RulesAhead"), CVarRulesAhead.GetValueOnGameThread()) == 0
+		|| FParse::Param(FCommandLine::Get(), TEXT("TheaterRulesInside"))) // (the rules inside the game answer as they are told: nothing can go ahead)
+	{
+		return;
+	}
+	const double Began = FPlatformTime::Seconds();
+	TUniquePtr<FRulesHost> Fresh = MakeUnique<FRulesHost>();
+	if (!Fresh->TellAhead())
+	{
+		UE_LOG(LogTheater, Display, TEXT("Rules ahead: the rules have no helper here, and nothing can be told ahead. They are begun once the table stands, as before."));
+		return;
+	}
+	// Prepare itself, gone through on a session nobody keeps: whatever it tells the rules goes down the pipe and is
+	// answered "null" at once. (The map is the one the table is about to lay; Prepare sets it against the one it laid.)
+	FString Error;
+	TUniquePtr<FRulesHost> Told;
+	bool bTold = false;
+	{
+		FCampaignSession Rehearsal;
+		bTold = Rehearsal.PrepareWith(MoveTemp(Fresh), FCampaignMapData::ChartForeseen(), Error);
+		Told = MoveTemp(Rehearsal.Host);
+	}
+	if (!bTold || !Told.IsValid() || !Told->IsAvailable() || Told->ToldAheadCount() == 0)
+	{
+		UE_LOG(LogTheater, Display, TEXT("Rules ahead: nothing is begun before the table (%s). The rules are begun once it stands, as before."),
+			bTold ? TEXT("nothing could be told without waiting") : *Error);
+		return; // (the helper goes with Told)
+	}
+	RulesBegunAt = Began;
+	UE_LOG(LogTheater, Display, TEXT("Rules ahead: the rules are begun before the table is built and not waited for (tc.Speed.RulesAhead): lines told %d; starting their helper and telling them took %.0f ms"),
+		Told->ToldAheadCount(), (FPlatformTime::Seconds() - Began) * 1000.0);
+	RulesBegunAhead = Told.Release();
+}
+
+void FCampaignSession::DropRulesAhead()
+{
+	if (RulesBegunAhead)
+	{
+		delete RulesBegunAhead;
+		RulesBegunAhead = nullptr;
+		UE_LOG(LogTheater, Display, TEXT("Rules ahead: what was begun was not wanted (no table stood for it), and its helper is ended."));
+	}
+}
+
 bool FCampaignSession::Prepare(FString& OutError)
+{
+	// (Loading, 25 December 2026: tc.Speed.RulesAhead.) Where the rules were begun before the table (BeginRulesAhead),
+	// Prepare is gone through on that host now that they are wanted: each thing it tells is set against what was told
+	// then and takes that answer. The host is kept only where everything told then was told again now, letter for
+	// letter and in its order, and every answer was a good one. Anything else, and it goes: the rules are begun from
+	// nothing, as they always were.
+	if (RulesBegunAhead)
+	{
+		TUniquePtr<FRulesHost> Begun(RulesBegunAhead);
+		RulesBegunAhead = nullptr;
+		const double Came = FPlatformTime::Seconds();
+		const int32 Told = Begun->ToldAheadCount();
+		Begun->AskAgain();
+		FString Why;
+		if (PrepareWith(MoveTemp(Begun), FCampaignMapData::ChartChoice(), Why) && Host.IsValid() && Host->AllTaken())
+		{
+			UE_LOG(LogTheater, Display, TEXT("Rules ahead: taken %.2f s after they were begun; what was told then was told again letter for letter (lines %d), and %.0f ms were left to wait for the answers"),
+				Came - RulesBegunAt, Told, Host->WaitedForAhead() * 1000.0);
+			return true;
+		}
+		if (Why.IsEmpty() && Host.IsValid())
+		{
+			Why = Host->AheadFault(); // (where Prepare itself went on past what went wrong, as it does with the player's notes)
+		}
+		UE_LOG(LogTheater, Display, TEXT("Rules ahead: what was begun before the table is not used (%s). The rules are begun again from nothing, as before."), *Why);
+		bReady = false;
+		Host.Reset();
+	}
+	return PrepareWith(nullptr, FCampaignMapData::ChartChoice(), OutError);
+}
+
+bool FCampaignSession::PrepareWith(TUniquePtr<FRulesHost>&& Begun, const FChartChoice& Chart, FString& OutError)
 {
 	DropAside(); // (before the engine it was asked of goes)
 	bReady = false;
@@ -143,7 +250,7 @@ bool FCampaignSession::Prepare(FString& OutError)
 	ScrambleModeSent = TEXT("never"); // (and start at "never", as the contract has it, until told otherwise)
 	bNoSeaMode = false; // (release 2, the row seacommand: the same of TC.seaMode)
 	bSeaModeAsks = false;
-	Host = MakeUnique<FRulesHost>();
+	Host = Begun.IsValid() ? MoveTemp(Begun) : MakeUnique<FRulesHost>(); // (tc.Speed.RulesAhead: the one told ahead, where there is one)
 	if (!Host->IsAvailable())
 	{
 		OutError = TEXT("This build has no engine to run the rules on");
@@ -210,7 +317,7 @@ bool FCampaignSession::Prepare(FString& OutError)
 	// has switched it OFF under OPTIONS, or this build has no chart of it), they are told it is off. Otherwise they are
 	// told nothing, and the run is the run it always was. (It was -TheaterFar beside -TheaterWorld, in development
 	// builds only: the table now makes that wish with the others, FCampaignMapData::ChartChoice.)
-	const FChartChoice& Laid = FCampaignMapData::ChartChoice();
+	const FChartChoice& Laid = Chart; // (FCampaignMapData::ChartChoice; told before the table, tc.Speed.RulesAhead, the map it is about to lay)
 	if (bReal && (Laid.bWholeLaid || Laid.bStageFar)
 		&& !Host->Evaluate(Laid.bWholeLaid ? TEXT("globalThis.TC_FAR = 1;") : TEXT("globalThis.TC_FAR = 0;"), TEXT("release 2 the far side"), OutError))
 	{
@@ -247,6 +354,15 @@ bool FCampaignSession::Prepare(FString& OutError)
 		const IConsoleVariable* HoldLine = IConsoleManager::Get().FindConsoleVariable(TEXT("tc.UI.HoldOrder"));
 		if (bReal && (FParse::Param(FCommandLine::Get(), TEXT("TheaterHoldOrder")) || (HoldLine && HoldLine->GetInt() != 0))
 			&& !Host->Evaluate(TEXT("globalThis.TC_HOLD_ORDER = 1;"), TEXT("release 2 hold this line"), OutError))
+		{
+			return false;
+		}
+		// ---- (end release 2)
+		// ---- (release 2, tc.UI.WorldMoves) The rules are handed the host's __moved, to say between two countries of a month
+		// how many have moved: END THE MONTH counts them while he waits. Rules that know nothing of it tell nothing.
+		const IConsoleVariable* WorldMoves = IConsoleManager::Get().FindConsoleVariable(TEXT("tc.UI.WorldMoves"));
+		if (bReal && (FParse::Param(FCommandLine::Get(), TEXT("TheaterWorldMoves")) || (WorldMoves && WorldMoves->GetInt() != 0))
+			&& !Host->Evaluate(TEXT("globalThis.TC_HOST_MONTH_PROGRESS = typeof __moved === 'function' ? __moved : undefined;"), TEXT("release 2 the world's month counted"), OutError))
 		{
 			return false;
 		}
@@ -531,6 +647,7 @@ bool FCampaignSession::Begin(const FString& Human, int32 From, const FString& Vi
 		bFirstCommand ? TEXT(",\"first\":true") : TEXT(""));
 	FString ViewJson;
 	DropAside();
+	DropSaveAhead(TEXT("a new war is begun instead")); // (tc.Speed.ContinueAhead)
 	RulesMemo.Reset(); // (a new war, or one read in: nothing asked of the old one holds)
 	TellSubScene(); // (D1: before the start, which already plays the opening month's war at sea)
 	const double Began = FPlatformTime::Seconds();
@@ -595,27 +712,38 @@ FString FCampaignSession::DescribeSave(const FString& SaveText)
 	return FString::Printf(TEXT("%s, %s%s"), *Who, *Date, !Name.IsEmpty() && bFreePlay ? TEXT(", free play") : TEXT(""));
 }
 
+namespace
+{
+	/** What TC.peekChart answered, read: PeekChart's, and the one kept ahead (tc.Speed.ContinueAhead, SaveAheadPeeked). */
+	FSaveChart ReadSaveChart(const FString& Json)
+	{
+		FSaveChart Out;
+		TSharedPtr<FJsonObject> Object;
+		Out.bAsked = true;
+		if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json), Object) || !Object.IsValid())
+		{
+			return Out; // (no saved war of this game's)
+		}
+		Out.bValid = true;
+		Object->TryGetStringField(TEXT("chart"), Out.Chart);
+		Object->TryGetStringField(TEXT("now"), Out.Now);
+		Object->TryGetBoolField(TEXT("fits"), Out.bFits);
+		Object->TryGetStringField(TEXT("why"), Out.Why);
+		return Out;
+	}
+}
+
 FSaveChart FCampaignSession::PeekChart(const FString& SaveText)
 {
-	FSaveChart Out;
 	FString Json, Error;
-	TSharedPtr<FJsonObject> Object;
 	Settle(); // (an order still being answered on the rules' thread comes first, as for every other call)
-	if (!bReady || SaveText.IsEmpty() || !Host->Call(TEXT("peekChart"), FString::Printf(TEXT("[%s]"), *JsonQuote(SaveText)), Json, Error))
+	// (tc.Speed.ContinueAhead: asked while the opening screen was looked at, where it was and that answer still holds)
+	if (!TakeSaveAhead(TEXT("peekChart"), SaveText, Json)
+		&& (!bReady || SaveText.IsEmpty() || !Host->Call(TEXT("peekChart"), FString::Printf(TEXT("[%s]"), *JsonQuote(SaveText)), Json, Error)))
 	{
-		return Out; // (rules that have no such reading: the caller judges as it did before the door)
+		return FSaveChart(); // (rules that have no such reading: the caller judges as it did before the door)
 	}
-	Out.bAsked = true;
-	if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json), Object) || !Object.IsValid())
-	{
-		return Out; // (no saved war of this game's)
-	}
-	Out.bValid = true;
-	Object->TryGetStringField(TEXT("chart"), Out.Chart);
-	Object->TryGetStringField(TEXT("now"), Out.Now);
-	Object->TryGetBoolField(TEXT("fits"), Out.bFits);
-	Object->TryGetStringField(TEXT("why"), Out.Why);
-	return Out;
+	return ReadSaveChart(Json);
 }
 
 bool FCampaignSession::Load(const FString& SaveText)
@@ -624,7 +752,9 @@ bool FCampaignSession::Load(const FString& SaveText)
 	TSharedPtr<FJsonObject> Object;
 	DropAside();
 	RulesMemo.Reset(); // (a new war, or one read in: nothing asked of the old one holds)
-	const bool bRead = bReady && !SaveText.IsEmpty() && Host->Call(TEXT("load"), FString::Printf(TEXT("[%s]"), *JsonQuote(SaveText)), Json, Error);
+	// (tc.Speed.ContinueAhead: read by the rules while the opening screen was looked at, where it was and that still holds)
+	const bool bRead = TakeSaveAhead(TEXT("load"), SaveText, Json)
+		|| (bReady && !SaveText.IsEmpty() && Host->Call(TEXT("load"), FString::Printf(TEXT("[%s]"), *JsonQuote(SaveText)), Json, Error));
 	if (bRead)
 	{
 		ShipWarSwitches(*Host, Json);
@@ -663,7 +793,8 @@ namespace
 			TEXT("bargainsLook"), // R2 bargains hook: the map's look at the bargains (changes nothing; Campaign/BargainCalls.cpp)
 			TEXT("warFleetAttack"), // (release 2) a fleet set down on a fleet at peace: read on a copy, the save as it was
 			TEXT("buildBoard"), // (release 2, tc.UI.Boards) a town's BUILD board: each card's earnings read with it built and undone at once, the save as it was
-			TEXT("raiseBoard") }; // (release 2, Quick building) the BUILD screen for another city: it reads and never writes
+			TEXT("raiseBoard"), // (release 2, Quick building) the BUILD screen for another city: it reads and never writes
+			TEXT("seaWarn") }; // (release 2, the Pacific playtest's A25) what one crossing by sea would cost: the map asks it under the pointer, and it reads only
 		return Questions.Contains(Function);
 	}
 
@@ -761,6 +892,18 @@ bool FCampaignSession::CallRules(const FString& Function, const FString& Argumen
 	if (!bQuestion && !IsBesideTheWar(Function))
 	{
 		RulesMemo.Reset();
+		if (PressAhead.Num() > 0)
+		{
+			// (tc.Speed.PressAside.) The page's button asked the rules this already, in this order and of this war.
+			if (PressAhead[0].Function == Function && PressAhead[0].Arguments == ArgumentsJson)
+			{
+				OutObject = PressAhead[0].Answer;
+				PressAhead.RemoveAt(0);
+				TheaterSpeed::NoteRulesCall(Function, 0.0, true);
+				return OutObject.IsValid();
+			}
+			PressAhead.Reset(); // (something else is asked, and may change the war: none of it holds)
+		}
 	}
 	const FString Key = bQuestion && TheaterSpeed::RulesMemo() ? Function + TEXT("|") + ArgumentsJson : FString();
 	const double Began = FPlatformTime::Seconds();
@@ -1527,6 +1670,8 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetBoolField(TEXT("sailors"), Out.bSailors); // (release 2, the sea field's sailor rules: battle/sea/ticket.ts)
 	Object->TryGetBoolField(TEXT("ownWater"), Out.bOwnWater); // (release 2, the sea field's own water: battle/sea/ticket.ts)
 	Object->TryGetBoolField(TEXT("seaOrders"), Out.bSeaOrders); // (release 2, the sea field's admiral: battle/sea/ticket.ts)
+	Object->TryGetBoolField(TEXT("seaNights"), Out.bSeaNights); // (release 2, the sea field by night: battle/sea/ticket.ts)
+	Object->TryGetBoolField(TEXT("seaGuns"), Out.bSeaGuns); // (release 2, the sea field's guns: battle/sea/ticket.ts)
 	Object->TryGetBoolField(TEXT("seaMines"), Out.bSeaMines); // (release 2, mines.ts)
 	Object->TryGetBoolField(TEXT("heavySeas"), Out.bHeavySeas); // (release 2, heavyseas.ts)
 	Object->TryGetBoolField(TEXT("shadowRelay"), Out.bShadowRelay); // (release 2, shadow.ts)
@@ -1536,6 +1681,8 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetBoolField(TEXT("carrierStrike"), Out.bCarrierStrike); // (release 2, harbourstrike.ts)
 	Object->TryGetBoolField(TEXT("roused"), Out.bRoused); // (release 2, roused.ts)
 	Object->TryGetBoolField(TEXT("parley"), Out.bParley); // (release 2, parley.ts)
+	Object->TryGetBoolField(TEXT("labGoals"), Out.bLabGoals); // (release 2, labgoals.ts: a goal for the research teams)
+	Object->TryGetBoolField(TEXT("afterWar"), Out.bAfterWar); // (release 2: peace after the great war)
 	Object->TryGetBoolField(TEXT("takenHeld"), Out.bTakenHeld); // (release 2, takenheld.ts)
 	Object->TryGetBoolField(TEXT("shoreFree"), Out.bShoreFree); // (release 2, pacific.ts)
 	Object->TryGetBoolField(TEXT("berths"), Out.bBerths); // (release 2, berths.ts)
@@ -1543,8 +1690,14 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetBoolField(TEXT("postRoom"), Out.bPostRoom); // (release 2, postroom.ts)
 	Object->TryGetBoolField(TEXT("cratedAir"), Out.bCratedAir); // (release 2, cratedair.ts)
 	Object->TryGetBoolField(TEXT("secondWave"), Out.bSecondWave); // (release 2, secondwave.ts)
+	Object->TryGetBoolField(TEXT("cityShore"), Out.bCityShore); // (release 2, cityshore.ts)
+	Object->TryGetBoolField(TEXT("grounded"), Out.bGrounded); // (release 2, grounded.ts)
+	Object->TryGetBoolField(TEXT("cede"), Out.bCede); // (release 2, cedepeace.ts)
+	Object->TryGetBoolField(TEXT("deckswait"), Out.bDecksWait); // (release 2, deckswait.ts)
+	Object->TryGetBoolField(TEXT("trueWatch"), Out.bTrueWatch); // (release 2, truewatch.ts)
 	Object->TryGetBoolField(TEXT("armclock"), Out.bArmClock); // (release 2, armclock.ts)
 	Object->TryGetBoolField(TEXT("noscript"), Out.bNoScript); // (release 2, noscript.ts)
+	Object->TryGetBoolField(TEXT("rival"), Out.bRival); // (release 2, noscript.ts rivalOn)
 	Object->TryGetBoolField(TEXT("widerCall"), Out.bWiderCall); // (release 2, wider.ts)
 	Object->TryGetBoolField(TEXT("exile"), Out.bExile); // (release 2, exile.ts)
 	// (Release 2, exile.ts) The governments that sit away from their capital: the capital each left, and its seat now.
@@ -1584,6 +1737,8 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetBoolField(TEXT("nextAim"), Out.bNextAim); // (release 2, aims.ts)
 	Object->TryGetBoolField(TEXT("annexAsks"), Out.bAnnexAsks); // (release 2, annexasks.ts)
 	Object->TryGetBoolField(TEXT("staffSpends"), Out.bStaffSpends); // (release 2, staffspends.ts)
+	Object->TryGetBoolField(TEXT("forces"), Out.bForces); // (release 2, forces.ts)
+	Object->TryGetBoolField(TEXT("wish"), Out.bWish); // (release 2, wish.ts)
 	Object->TryGetBoolField(TEXT("dumpFires"), Out.bDumpFires); // (release 2, dumpfires.ts)
 	Object->TryGetBoolField(TEXT("trueReachOn"), Out.bTrueReachOn); // (release 2, game.ts trueReach)
 	Object->TryGetBoolField(TEXT("trueReachCan"), Out.bTrueReachCan);
@@ -1687,8 +1842,23 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetBoolField(TEXT("foreseen"), Out.bForeseen); // (release 2, foreseen.ts: he has read your book)
 	Object->TryGetBoolField(TEXT("posts"), Out.bPosts); // (release 2, frontier.ts: frontier posts)
 	Object->TryGetBoolField(TEXT("coastheld"), Out.bCoastHeld); // (release 2, coastheld.ts: the conquered coast is watched)
+	Object->TryGetBoolField(TEXT("warmeeting"), Out.bWarMeeting); // (release 2, meeting.ts: war meetings and messages to allies)
+	Object->TryGetBoolField(TEXT("joinwar"), Out.bJoinWar); // (release 2, joinwar.ts: asking an ally to join a war)
+	Object->TryGetBoolField(TEXT("goodname"), Out.bGoodName); // (release 2, goodname.ts: countries remember what the player did)
 	Object->TryGetBoolField(TEXT("secondfront"), Out.bSecondFront); // (release 2, secondfront.ts: the second front comes when the map says so)
+	Object->TryGetBoolField(TEXT("ownarmy"), Out.bOwnArmy); // (release 2, ownarmy.ts: an offensive needs an army of its own)
+	Object->TryGetBoolField(TEXT("hitback"), Out.bHitBack); // (release 2, hitback.ts: armies under attack hit back)
+	Object->TryGetBoolField(TEXT("colonyhelp"), Out.bColonyHelp); // (release 2, colonyhelp.ts: help for threatened colonies)
+	Object->TryGetBoolField(TEXT("sidewar"), Out.bSideWar); // (release 2, sidewar.ts: every front has a commander)
+	Object->TryGetBoolField(TEXT("shipsout"), Out.bShipsOut); // (release 2, shipsout.ts: armies overseas set out)
+	Object->TryGetBoolField(TEXT("farquay"), Out.bFarQuay); // (release 2, farquay.ts: conquerors take to the sea)
+	Object->TryGetBoolField(TEXT("openfront"), Out.bOpenFront); // (release 2, openfront.ts: fronts that can move)
 	Object->TryGetBoolField(TEXT("twooceans"), Out.bTwoOceans); // (release 2, twooceans.ts: an army for two oceans)
+	Object->TryGetBoolField(TEXT("isleguard"), Out.bIsleGuard); // (release 2, isleguard.ts: island countries guard their home)
+	Object->TryGetBoolField(TEXT("nextwar"), Out.bNextWar); // (release 2, nextwar.ts: armies sail on to the next war)
+	Object->TryGetBoolField(TEXT("fleetfront"), Out.bFleetFront); // (release 2, fleetfront.ts: fleets go back to the front)
+	Object->TryGetBoolField(TEXT("wayover"), Out.bWayOver); // (release 2, wayover.ts: the way to an enemy overseas)
+	Object->TryGetBoolField(TEXT("islekeep"), Out.bIsleKeep); // (release 2, islekeep.ts: taken islands keep a guard)
 	Out.OrdersArrows.Reset();
 	Out.OrdersStamp = 0;
 	const TArray<TSharedPtr<FJsonValue>>* OrdersHeld = nullptr;
@@ -3205,6 +3375,17 @@ FString FCampaignSession::WhyNotBySea(const TArray<int32>& CorpsIds, int32 Regio
 	return Why;
 }
 
+FString FCampaignSession::CrossingWarn(const TArray<int32>& CorpsIds, int32 RegionId)
+{
+	FString Why;
+	TSharedPtr<FJsonObject> Object;
+	if (CorpsIds.Num() > 0 && CallRules(TEXT("seaWarn"), FString::Printf(TEXT("[[%s],%d]"), *IdList(CorpsIds), RegionId), Object))
+	{
+		Object->TryGetStringField(TEXT("why"), Why);
+	}
+	return Why;
+}
+
 FApproachPlan FCampaignSession::PlanApproach(const TArray<int32>& CorpsIds, int32 RegionId)
 {
 	FApproachPlan Plan;
@@ -3486,6 +3667,7 @@ void FCampaignSession::EndMonthAside(bool bAside, TFunction<void(FMonthResult&&)
 		InThen(EndMonth()); // (at once, as before)
 		return;
 	}
+	FRulesHost::ForgetMonthProgress(); // (tc.UI.WorldMoves: last month's count is not this one's)
 	// (the month played and its answer read on the rules' thread; the picture of the war is taken by Settle, then Then runs)
 	const TSharedRef<FMonthResult, ESPMode::ThreadSafe> Read = MakeShared<FMonthResult, ESPMode::ThreadSafe>();
 	Order(TEXT("endMonth"), TEXT("[]"), true,
@@ -3559,6 +3741,7 @@ namespace
 		Out.Zone = Object->TryGetNumberField(TEXT("zone"), Number) && Number >= 0.0 ? FMath::RoundToInt32(Number) : INDEX_NONE;
 		Object->TryGetStringField(TEXT("zoneName"), Out.ZoneName);
 		Object->TryGetStringField(TEXT("words"), Out.Words);
+		Object->TryGetStringField(TEXT("light"), Out.Light);
 		ReadSeaSide(Object, TEXT("mine"), Out.Mine);
 		ReadSeaSide(Object, TEXT("theirs"), Out.Theirs);
 		Out.Chance = Object->TryGetNumberField(TEXT("chance"), Number) ? FMath::Clamp(static_cast<float>(Number), 0.0f, 1.0f) : 0.5f;
@@ -3743,6 +3926,8 @@ FMonthResult FCampaignSession::ReadMonth(const TSharedPtr<FJsonObject>& Object, 
 			Entry->TryGetBoolField(TEXT("ending"), Told.bEnding);
 			Entry->TryGetStringField(TEXT("more"), Told.More);
 			Entry->TryGetNumberField(TEXT("region"), Told.Region);
+			Entry->TryGetStringField(TEXT("unit"), Told.Unit); // (release 2, wish.ts)
+			Entry->TryGetBoolField(TEXT("own"), Told.bOwnUnit);
 			const TArray<TSharedPtr<FJsonValue>>* Facts = nullptr;
 			if (Entry->TryGetArrayField(TEXT("facts"), Facts))
 			{
@@ -4036,7 +4221,7 @@ FDocumentPage FCampaignSession::Record(int32 CorpsId)
 			Honours.Add(FString::Printf(TEXT("%s  \u00B7  %s, %s\n%s"), *Title, *Kind, *Date, *Citation));
 		}
 	}
-	Page.Sections.Add({ TEXT("Honours"), Honours.Num() > 0 ? FString::Join(Honours, TEXT("\n\n")) : FString(TEXT("None yet.")) });
+	Page.Sections.Add({ TEXT("Honors"), Honours.Num() > 0 ? FString::Join(Honours, TEXT("\n\n")) : FString(TEXT("None yet.")) });
 
 	TArray<FString> Diary;
 	if (Object->TryGetArrayField(TEXT("diary"), List))
@@ -4063,7 +4248,7 @@ FDocumentPage FCampaignSession::Roll()
 		return Page;
 	}
 	Page.bValid = true;
-	Page.Title = TEXT("The roll of honour");
+	Page.Title = TEXT("The roll of honor");
 
 	TArray<FString> Awards;
 	const TArray<TSharedPtr<FJsonValue>>* List = nullptr;
@@ -4080,8 +4265,8 @@ FDocumentPage FCampaignSession::Roll()
 			Awards.Add(FString::Printf(TEXT("%s  \u00B7  %s, %s\n%s"), *Unit, *Title, *Date, *Citation));
 		}
 	}
-	Page.Subtitle = FString::Printf(TEXT("%d honour%s won so far. The newest come first."), Awards.Num(), Awards.Num() == 1 ? TEXT("") : TEXT("s"));
-	Page.Sections.Add({ TEXT("Honours"), Awards.Num() > 0 ? FString::Join(Awards, TEXT("\n\n")) : FString(TEXT("No unit has been honoured yet. Take a capital, break a line, hold out under siege.")) });
+	Page.Subtitle = FString::Printf(TEXT("%d honor%s won so far. The newest come first."), Awards.Num(), Awards.Num() == 1 ? TEXT("") : TEXT("s"));
+	Page.Sections.Add({ TEXT("Honors"), Awards.Num() > 0 ? FString::Join(Awards, TEXT("\n\n")) : FString(TEXT("No unit has been honored yet. Take a capital, break a line, hold out under siege.")) });
 
 	TArray<FString> Fallen;
 	if (Object->TryGetArrayField(TEXT("fallen"), List))
@@ -4466,7 +4651,7 @@ FProvinceInfo FCampaignSession::Province(int32 RegionId)
 	TArray<FString> Holdings;
 	Holdings.Add(Industry > 0 ? FString::Printf(TEXT("Industry %d"), Industry) : FString(TEXT("No industry")));
 	Holdings.Add(Works > 0 ? FString::Printf(TEXT("Fortified, level %d"), Works) : FString(TEXT("No works")));
-	Holdings.Add(bHarbour ? TEXT("Harbour") : TEXT("No harbour"));
+	Holdings.Add(bHarbour ? TEXT("Harbor") : TEXT("No harbor"));
 	Info.Holdings = FString::Join(Holdings, TEXT("   \u00B7   "));
 	// What kind of country it is for an army, its rivers and bridges, its railway.
 	TArray<FString> Country;
@@ -4497,7 +4682,7 @@ FProvinceInfo FCampaignSession::Province(int32 RegionId)
 		};
 		Part(TEXT("factories"), Factories);
 		Part(TEXT("land"), Land);
-		Part(TEXT("harbour"), Port);
+		Part(TEXT("harbor"), Port);
 		Part(TEXT("oil"), Oil);
 		Part(TEXT("seat of government"), Capital);
 		Info.Yield = Total > 0
@@ -5402,6 +5587,144 @@ namespace
 		}
 	}
 
+	/** A share between 0 and 1, as the bridge sends it. */
+	float ReadShare(const TSharedPtr<FJsonObject>& Told, const TCHAR* Field)
+	{
+		double Share = 0.0;
+		Told->TryGetNumberField(Field, Share);
+		return FMath::Clamp(static_cast<float>(Share), 0.0f, 1.0f);
+	}
+
+	/** (Release 2, wish.ts.) The road to a unit he cannot order yet: the bridge's wishCard, field for field. */
+	void ReadRaiseWish(const TSharedPtr<FJsonObject>& Told, FRaiseWish& Out)
+	{
+		Out.bValid = true;
+		Told->TryGetBoolField(TEXT("on"), Out.bOn);
+		Told->TryGetBoolField(TEXT("can"), Out.bCan);
+		Told->TryGetStringField(TEXT("why"), Out.WhyNot);
+		Told->TryGetStringField(TEXT("label"), Out.Label);
+		Told->TryGetStringField(TEXT("terms"), Out.Terms);
+		Told->TryGetStringField(TEXT("under"), Out.Under);
+		Told->TryGetStringField(TEXT("act"), Out.Act);
+		Told->TryGetStringField(TEXT("title"), Out.Title);
+		Told->TryGetStringField(TEXT("has"), Out.Has);
+		Told->TryGetStringField(TEXT("step"), Out.Step);
+		Told->TryGetStringField(TEXT("ready"), Out.Ready);
+		Told->TryGetNumberField(TEXT("turns"), Out.Turns);
+		Out.Share = ReadShare(Told, TEXT("share"));
+		Out.Now = ReadShare(Told, TEXT("now"));
+		const TArray<TSharedPtr<FJsonValue>>* Rows = nullptr;
+		if (Told->TryGetArrayField(TEXT("rows"), Rows))
+		{
+			for (const TSharedPtr<FJsonValue>& Value : *Rows)
+			{
+				const TSharedPtr<FJsonObject>* Entry = nullptr;
+				if (Value->TryGetObject(Entry))
+				{
+					FRaiseStep& Step = Out.Road.AddDefaulted_GetRef();
+					FString State;
+					(*Entry)->TryGetStringField(TEXT("k"), Step.Kind);
+					(*Entry)->TryGetStringField(TEXT("text"), Step.Text);
+					(*Entry)->TryGetStringField(TEXT("when"), Step.When);
+					(*Entry)->TryGetStringField(TEXT("state"), State);
+					Step.bDone = State == TEXT("done");
+					Step.bNow = State == TEXT("now");
+					Step.From = ReadShare(*Entry, TEXT("from"));
+					Step.To = ReadShare(*Entry, TEXT("to"));
+				}
+			}
+		}
+	}
+
+	/** (Release 2, forces.ts.) The whole forces of the BUILD screen: the bridge's forceCard and forceOrders, field for field. */
+	void ReadRaiseForces(const TSharedPtr<FJsonObject>& Told, const TCHAR* Field, TArray<FRaiseForce>& Out)
+	{
+		const TArray<TSharedPtr<FJsonValue>>* Values = nullptr;
+		if (!Told->TryGetArrayField(Field, Values))
+		{
+			return;
+		}
+		for (const TSharedPtr<FJsonValue>& Value : *Values)
+		{
+			const TSharedPtr<FJsonObject>* EntryPtr = nullptr;
+			if (!Value->TryGetObject(EntryPtr))
+			{
+				continue;
+			}
+			const TSharedPtr<FJsonObject>& Entry = *EntryPtr;
+			FRaiseForce& Force = Out.AddDefaulted_GetRef();
+			Entry->TryGetStringField(TEXT("plan"), Force.Plan);
+			Entry->TryGetStringField(TEXT("name"), Force.Name);
+			Entry->TryGetStringField(TEXT("say"), Force.Say);
+			Entry->TryGetStringField(TEXT("label"), Force.Label);
+			Entry->TryGetStringField(TEXT("act"), Force.Act);
+			Entry->TryGetStringField(TEXT("why"), Force.WhyNot);
+			Entry->TryGetStringField(TEXT("under"), Force.Under);
+			Entry->TryGetStringField(TEXT("ready"), Force.Ready);
+			Entry->TryGetStringField(TEXT("reset"), Force.Reset);
+			Entry->TryGetNumberField(TEXT("n"), Force.Count);
+			Entry->TryGetNumberField(TEXT("total"), Force.Total);
+			Entry->TryGetNumberField(TEXT("turns"), Force.Turns);
+			Entry->TryGetNumberField(TEXT("here"), Force.Here);
+			Entry->TryGetNumberField(TEXT("open"), Force.Open);
+			Entry->TryGetBoolField(TEXT("on"), Force.bOn);
+			Entry->TryGetBoolField(TEXT("can"), Force.bCan);
+			Force.Share = ReadShare(Entry, TEXT("share"));
+			const TSharedPtr<FJsonObject>* Call = nullptr;
+			if (Entry->TryGetObjectField(TEXT("call"), Call) && Call && Call->IsValid())
+			{
+				(*Call)->TryGetStringField(TEXT("label"), Force.CallLabel);
+				(*Call)->TryGetStringField(TEXT("terms"), Force.CallTerms);
+				(*Call)->TryGetStringField(TEXT("act"), Force.CallAct);
+				(*Call)->TryGetStringField(TEXT("why"), Force.CallWhy);
+				(*Call)->TryGetBoolField(TEXT("can"), Force.bCall);
+			}
+			const TArray<TSharedPtr<FJsonValue>>* Works = nullptr;
+			if (Entry->TryGetArrayField(TEXT("works"), Works))
+			{
+				for (const TSharedPtr<FJsonValue>& WorkValue : *Works)
+				{
+					const TSharedPtr<FJsonObject>* Work = nullptr;
+					if (WorkValue->TryGetObject(Work))
+					{
+						TPair<FString, int32>& Each = Force.Works.Emplace_GetRef(FString(), 0);
+						(*Work)->TryGetStringField(TEXT("name"), Each.Key);
+						(*Work)->TryGetNumberField(TEXT("cost"), Each.Value);
+					}
+				}
+			}
+			const TArray<TSharedPtr<FJsonValue>>* Rows = nullptr;
+			if (Entry->TryGetArrayField(TEXT("rows"), Rows))
+			{
+				for (const TSharedPtr<FJsonValue>& RowValue : *Rows)
+				{
+					const TSharedPtr<FJsonObject>* RowEntry = nullptr;
+					if (!RowValue->TryGetObject(RowEntry))
+					{
+						continue;
+					}
+					FRaiseForceRow& Row = Force.Rows.AddDefaulted_GetRef();
+					(*RowEntry)->TryGetStringField(TEXT("key"), Row.Key);
+					(*RowEntry)->TryGetStringField(TEXT("id"), Row.Id);
+					(*RowEntry)->TryGetStringField(TEXT("name"), Row.Name);
+					(*RowEntry)->TryGetStringField(TEXT("why"), Row.Why);
+					(*RowEntry)->TryGetStringField(TEXT("ready"), Row.Ready);
+					(*RowEntry)->TryGetStringField(TEXT("state"), Row.State);
+					(*RowEntry)->TryGetStringField(TEXT("step"), Row.Step);
+					(*RowEntry)->TryGetStringField(TEXT("less"), Row.Less);
+					(*RowEntry)->TryGetStringField(TEXT("more"), Row.More);
+					(*RowEntry)->TryGetStringField(TEXT("swap"), Row.Swap);
+					(*RowEntry)->TryGetStringField(TEXT("swapAct"), Row.SwapAct);
+					(*RowEntry)->TryGetNumberField(TEXT("n"), Row.Count);
+					(*RowEntry)->TryGetNumberField(TEXT("cost"), Row.Cost);
+					(*RowEntry)->TryGetNumberField(TEXT("turns"), Row.Turns);
+					(*RowEntry)->TryGetNumberField(TEXT("here"), Row.Here);
+					(*RowEntry)->TryGetBoolField(TEXT("own"), Row.bOwn);
+				}
+			}
+		}
+	}
+
 	/** (Release 2, Quick building.) The BUILD screen: the bridge's raiseScreen, field for field. */
 	void ReadRaiseScreen(const TSharedPtr<FJsonObject>& Told, FRaiseScreen& Out)
 	{
@@ -5413,6 +5736,8 @@ namespace
 		Told->TryGetStringField(TEXT("road"), Out.Road);
 		ReadRaiseChoices(Told, TEXT("groups"), Out.Groups);
 		ReadRaiseChoices(Told, TEXT("plans"), Out.Plans);
+		ReadRaiseForces(Told, TEXT("forces"), Out.Forces);
+		ReadRaiseForces(Told, TEXT("underWay"), Out.UnderWay);
 		const TArray<TSharedPtr<FJsonValue>>* Units = nullptr;
 		if (Told->TryGetArrayField(TEXT("units"), Units))
 		{
@@ -5449,6 +5774,11 @@ namespace
 				Entry->TryGetBoolField(TEXT("own"), Unit.bOwn);
 				Entry->TryGetBoolField(TEXT("faster"), Unit.bFaster);
 				Entry->TryGetStringArrayField(TEXT("plans"), Unit.Plans);
+				const TSharedPtr<FJsonObject>* Wish = nullptr;
+				if (Entry->TryGetObjectField(TEXT("wish"), Wish) && Wish && Wish->IsValid())
+				{
+					ReadRaiseWish(*Wish, Unit.Wish);
+				}
 				const TArray<TSharedPtr<FJsonValue>>* Needs = nullptr;
 				if (Entry->TryGetArrayField(TEXT("needs"), Needs))
 				{
@@ -5510,6 +5840,28 @@ namespace
 							(*SlotEntry)->TryGetNumberField(TEXT("left"), Line.Left);
 						}
 					}
+				}
+			}
+		}
+		// (wish.ts) The units his staff is bringing about.
+		const TArray<TSharedPtr<FJsonValue>>* Wishes = nullptr;
+		if (Told->TryGetArrayField(TEXT("wishes"), Wishes))
+		{
+			for (const TSharedPtr<FJsonValue>& Value : *Wishes)
+			{
+				const TSharedPtr<FJsonObject>* Entry = nullptr;
+				if (Value->TryGetObject(Entry))
+				{
+					FRaiseComing& Coming = Out.Coming.AddDefaulted_GetRef();
+					(*Entry)->TryGetStringField(TEXT("id"), Coming.Id);
+					(*Entry)->TryGetStringField(TEXT("name"), Coming.Name);
+					(*Entry)->TryGetStringField(TEXT("ready"), Coming.Ready);
+					(*Entry)->TryGetStringField(TEXT("step"), Coming.Step);
+					(*Entry)->TryGetStringField(TEXT("act"), Coming.Act);
+					(*Entry)->TryGetNumberField(TEXT("turns"), Coming.Turns);
+					(*Entry)->TryGetNumberField(TEXT("order"), Coming.Order);
+					(*Entry)->TryGetBoolField(TEXT("own"), Coming.bOwn);
+					Coming.Share = ReadShare(*Entry, TEXT("share"));
 				}
 			}
 		}
@@ -5778,7 +6130,7 @@ FOfficePage FCampaignSession::Page(const FString& Id, int32 RegionId)
 	FOfficePage Out;
 	TSharedPtr<FJsonObject> Object;
 	bool bOk = false;
-	if (!CallRules(TEXT("page"), FString::Printf(TEXT("[%s,%d]"), *JsonQuote(Id), RegionId), Object) || !Object.IsValid() || !Object->TryGetBoolField(TEXT("ok"), bOk) || !bOk)
+	if (!CallRules(TEXT("page"), PageArgs(Id, RegionId), Object) || !Object.IsValid() || !Object->TryGetBoolField(TEXT("ok"), bOk) || !bOk)
 	{
 		return Out;
 	}
@@ -6112,6 +6464,16 @@ FOfficePage FCampaignSession::Page(const FString& Id, int32 RegionId)
 				Entry->TryGetBoolField(TEXT("dayOnly"), Seat.bDayOnly);
 			}
 		}
+		// (Release 2, flySendEscort) his fighters that could still go with the bombers, all in one press; null where none could
+		const TSharedPtr<FJsonObject>* EscortObject = nullptr;
+		if (Told->TryGetObjectField(TEXT("escort"), EscortObject) && EscortObject && EscortObject->IsValid())
+		{
+			(*EscortObject)->TryGetStringField(TEXT("label"), Card.EscortLabel);
+			(*EscortObject)->TryGetStringField(TEXT("head"), Card.EscortHead);
+			(*EscortObject)->TryGetStringField(TEXT("words"), Card.EscortWords);
+			(*EscortObject)->TryGetStringField(TEXT("tip"), Card.EscortTip);
+			(*EscortObject)->TryGetStringField(TEXT("act"), Card.EscortAct);
+		}
 		const TArray<TSharedPtr<FJsonValue>>* Meets = nullptr;
 		if (Told->TryGetArrayField(TEXT("meets"), Meets))
 		{
@@ -6283,7 +6645,7 @@ FFleetHand FCampaignSession::FleetInHand(int32 FleetId)
 {
 	FFleetHand Out;
 	TSharedPtr<FJsonObject> Object;
-	if (!CallRules(TEXT("fleetInHand"), FString::Printf(TEXT("[%d]"), FleetId), Object) || !Object.IsValid() || !Object->HasField(TEXT("ok")))
+	if (!CallRules(TEXT("fleetInHand"), RegionArgs(FleetId), Object) || !Object.IsValid() || !Object->HasField(TEXT("ok")))
 	{
 		return Out;
 	}
@@ -6381,41 +6743,47 @@ FFleetHand FCampaignSession::FleetInHand(int32 FleetId)
 	return Out;
 }
 
+/** What TC.act answered, but for its picture of the war: read by Act, and on the rules' thread by ActAside. */
+static void ReadAct(const TSharedPtr<FJsonObject>& Object, bool& bOutOk, FString& OutNote, TArray<FSortie>* OutSorties, FString* OutOpen, FActExtras* OutExtras)
+{
+	Object->TryGetBoolField(TEXT("ok"), bOutOk);
+	Object->TryGetStringField(TEXT("note"), OutNote);
+	if (OutOpen)
+	{
+		Object->TryGetStringField(TEXT("open"), *OutOpen);
+	}
+	if (OutExtras)
+	{
+		Object->TryGetNumberField(TEXT("shell"), OutExtras->Shell);
+		Object->TryGetNumberField(TEXT("made"), OutExtras->Made);
+		Object->TryGetNumberField(TEXT("joined"), OutExtras->Joined);
+		// (Release 2, fleetattack.ts) A fleet sent at the enemy: the sea it was fought in, what came of it, and the ships that went down.
+		Object->TryGetNumberField(TEXT("seaFight"), OutExtras->SeaFight);
+		Object->TryGetStringField(TEXT("outcome"), OutExtras->Outcome);
+		const TArray<TSharedPtr<FJsonValue>>* Sunk = nullptr;
+		if (Object->TryGetArrayField(TEXT("sunk"), Sunk))
+		{
+			ReadSinkings(*Sunk, OutExtras->Sinkings);
+		}
+		if (OutExtras->SeaFight < 0) { OutExtras->SeaFight = INDEX_NONE; }
+		if (OutExtras->Shell < 0) { OutExtras->Shell = INDEX_NONE; }
+		if (OutExtras->Made < 0) { OutExtras->Made = INDEX_NONE; }
+		if (OutExtras->Joined < 0) { OutExtras->Joined = INDEX_NONE; }
+	}
+	const TArray<TSharedPtr<FJsonValue>>* Flies = nullptr;
+	if (OutSorties && Object->TryGetArrayField(TEXT("flies"), Flies))
+	{
+		ReadSorties(*Flies, *OutSorties);
+	}
+}
+
 bool FCampaignSession::Act(const FString& Action, int32 RegionId, FString& OutNote, TArray<FSortie>* OutSorties, FString* OutOpen, FActExtras* OutExtras)
 {
 	TSharedPtr<FJsonObject> Object;
 	bool bOk = false;
-	if (CallRules(TEXT("act"), FString::Printf(TEXT("[%s,%d]"), *JsonQuote(Action), RegionId), Object))
+	if (CallRules(TEXT("act"), PageArgs(Action, RegionId), Object))
 	{
-		Object->TryGetBoolField(TEXT("ok"), bOk);
-		Object->TryGetStringField(TEXT("note"), OutNote);
-		if (OutOpen)
-		{
-			Object->TryGetStringField(TEXT("open"), *OutOpen);
-		}
-		if (OutExtras)
-		{
-			Object->TryGetNumberField(TEXT("shell"), OutExtras->Shell);
-			Object->TryGetNumberField(TEXT("made"), OutExtras->Made);
-			Object->TryGetNumberField(TEXT("joined"), OutExtras->Joined);
-			// (Release 2, fleetattack.ts) A fleet sent at the enemy: the sea it was fought in, what came of it, and the ships that went down.
-			Object->TryGetNumberField(TEXT("seaFight"), OutExtras->SeaFight);
-			Object->TryGetStringField(TEXT("outcome"), OutExtras->Outcome);
-			const TArray<TSharedPtr<FJsonValue>>* Sunk = nullptr;
-			if (Object->TryGetArrayField(TEXT("sunk"), Sunk))
-			{
-				ReadSinkings(*Sunk, OutExtras->Sinkings);
-			}
-			if (OutExtras->SeaFight < 0) { OutExtras->SeaFight = INDEX_NONE; }
-			if (OutExtras->Shell < 0) { OutExtras->Shell = INDEX_NONE; }
-			if (OutExtras->Made < 0) { OutExtras->Made = INDEX_NONE; }
-			if (OutExtras->Joined < 0) { OutExtras->Joined = INDEX_NONE; }
-		}
-		const TArray<TSharedPtr<FJsonValue>>* Flies = nullptr;
-		if (OutSorties && Object->TryGetArrayField(TEXT("flies"), Flies))
-		{
-			ReadSorties(*Flies, *OutSorties);
-		}
+		ReadAct(Object, bOk, OutNote, OutSorties, OutOpen, OutExtras);
 		TakeView(Object);
 	}
 	return bOk;
@@ -6713,6 +7081,7 @@ FResearch FCampaignSession::Research()
 				Entry->TryGetNumberField(TEXT("year"), Node.Year);
 				Entry->TryGetNumberField(TEXT("base"), Node.Base);
 				Entry->TryGetStringField(TEXT("tag"), Node.Tag);
+				Entry->TryGetStringField(TEXT("go"), Node.Go); // (release 2, labgoals.ts; no such field with its switch off)
 				const TArray<TSharedPtr<FJsonValue>>* All = nullptr;
 				if (Entry->TryGetArrayField(TEXT("all"), All))
 				{
@@ -6909,7 +7278,7 @@ bool FCampaignSession::Declare(const FString& Nation, FString* Said)
 	return bOk;
 }
 
-bool FCampaignSession::CancelOrder(int32 OrderId)
+bool FCampaignSession::CancelOrder(int32 OrderId, FString* Said)
 {
 	TSharedPtr<FJsonObject> Object;
 	if (!CallRules(TEXT("cancel"), FString::Printf(TEXT("[%d]"), OrderId), Object))
@@ -6918,6 +7287,10 @@ bool FCampaignSession::CancelOrder(int32 OrderId)
 	}
 	bool bOk = false;
 	Object->TryGetBoolField(TEXT("ok"), bOk);
+	if (Said)
+	{
+		Object->TryGetStringField(TEXT("note"), *Said); // (release 2, wish.ts) what comes off with it, and what his staff no longer works toward
+	}
 	TakeView(Object);
 	return bOk;
 }
@@ -6947,6 +7320,8 @@ struct FCampaignSession::FAside
 	TArray<FKept> Kept;
 	/** (tc.Speed.BargainsAhead) Set on the game thread as the order is given: the map's look at the bargains is asked after it, and kept. */
 	bool bLook = false;
+	/** (tc.Speed.PressAside) The fleet in hand and the page, asked last: see PressAhead. */
+	TArray<FAskedAhead> Ahead;
 	std::atomic<bool> bDone{ false };
 };
 
@@ -7144,6 +7519,31 @@ void FCampaignSession::Order(const FString& Function, const FString& ArgumentsJs
 			{
 				Ask(TEXT("bargainsLook"), TEXT("[]")); // (tc.Speed.BargainsAhead: kept by SettleOrder, found by BargainsLook)
 			}
+			// (tc.Speed.PressAside.) What a page's button asks last: the fleet in hand, then the page. One that cannot be
+			// answered ends it, and the game thread asks that one and the rest itself.
+			auto AskInTurn = [Rules, &Job](const TCHAR* Question, const FString& Asked) -> TSharedPtr<FJsonObject>
+			{
+				const double At = FPlatformTime::Seconds();
+				FString Said, Wrong;
+				TSharedPtr<FJsonObject> Read;
+				if (!Rules->Call(Question, Asked, Said, Wrong) || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Said), Read) || !Read.IsValid())
+				{
+					return nullptr;
+				}
+				FAskedAhead& Ahead = Job->Ahead.AddDefaulted_GetRef();
+				Ahead.Function = Question;
+				Ahead.Arguments = Asked;
+				Ahead.Answer = Read;
+				Ahead.Seconds = FPlatformTime::Seconds() - At;
+				return Read;
+			};
+			bool bInTurn = Next.Fleet == INDEX_NONE || AskInTurn(TEXT("fleetInHand"), RegionArgs(Next.Fleet)).IsValid();
+			for (int32 Index = 0; bInTurn && Index < Next.Rooms.Num(); ++Index)
+			{
+				const TSharedPtr<FJsonObject> Read = AskInTurn(TEXT("page"), PageArgs(Next.Rooms[Index].Key, Next.Rooms[Index].Value));
+				bool bReads = false;
+				bInTurn = Read.IsValid() && !(Read->TryGetBoolField(TEXT("ok"), bReads) && bReads); // (a room that does not read: the next one)
+			}
 		}
 		Job->bDone.store(true, std::memory_order_release);
 	}, 8 * 1024 * 1024);
@@ -7158,6 +7558,7 @@ void FCampaignSession::Settle()
 void FCampaignSession::SettleOrder()
 {
 	WaitSceneAsk(); // (the month's scene being asked for comes first: the rules answer one thing at a time)
+	WaitSaveAhead(); // (tc.Speed.ContinueAhead: and so does the saved war being told to them from the opening screen)
 	if (!Aside.IsValid())
 	{
 		return;
@@ -7196,6 +7597,11 @@ void FCampaignSession::SettleOrder()
 			RulesMemo.Add(Kept.Function + TEXT("|") + Kept.Arguments, MoveTemp(Kept.Json));
 		}
 	}
+	for (const FAskedAhead& Each : Job->Ahead)
+	{
+		TheaterSpeed::NoteRulesCall(Each.Function, Each.Seconds, false);
+	}
+	PressAhead = MoveTemp(Job->Ahead); // (tc.Speed.PressAside: none, but for a page's button)
 	const TSharedPtr<FJsonObject> Answer = Job->bOk ? Job->Answer : TSharedPtr<FJsonObject>();
 	AsideThen = [Then = MoveTemp(Job->Then), Answer]()
 	{
@@ -7220,6 +7626,7 @@ void FCampaignSession::Deliver(bool bWait)
 		const TFunction<void()> Run = MoveTemp(AsideThen);
 		AsideThen = nullptr;
 		Run();
+		PressAhead.Reset(); // (tc.Speed.PressAside: what the button's own Then did not ask is asked afresh)
 	}
 	// (D1) The month's scene asked for, once it is in.
 	if (SceneAsk.IsValid() && (bWait || SceneAsk->bDone.load(std::memory_order_acquire)))
@@ -7244,6 +7651,7 @@ void FCampaignSession::DropAside()
 {
 	Settle();
 	AsideThen = nullptr;
+	PressAhead.Reset();
 	SceneAsk.Reset(); // (its Then unrun: the war it was asked of is going)
 	SceneAskRun = TFuture<void>();
 }
@@ -7380,6 +7788,205 @@ void FCampaignSession::TakeHandAsk(bool bWait)
 			RulesMemo.Add(Kept.Function + TEXT("|") + Kept.Arguments, MoveTemp(Kept.Json));
 		}
 	}
+}
+
+// ---- (Loading, 25 December 2026: tc.Speed.ContinueAhead) The saved war told to the rules from the opening screen ----
+
+struct FCampaignSession::FSaveAhead
+{
+	/** The saved war as the opening screen read it from the disk; and as the rules are handed it, "[...]", made on the rules' thread and kept from the first telling for the second. */
+	FString Text, Arguments;
+	/**
+	 * One thing told: what came of it, how many things the host had been told once it was (FRulesHost::Told), and
+	 * whether it was told alone: nothing else told between the thing before it and it, nor while it was being told.
+	 */
+	struct FTold
+	{
+		bool bOk = false, bAlone = false;
+		FString Json, Error;
+		int64 After = 0;
+		double Seconds = 0.0;
+	};
+	FTold Peek, Read;
+	// The game thread's: how many of the two were told (1: which map; 2: the war read too) and how many taken, when it
+	// was begun, and how long the game has waited for it.
+	int32 Told = 0, Taken = 0;
+	double BegunAt = 0.0, Waited = 0.0;
+	/** Set on the rules' thread once what it was given to tell is told and answered; the rest of this is the game thread's again from then. */
+	std::atomic<bool> bDone{ false };
+};
+
+int32 FCampaignSession::ContinueAheadWish()
+{
+	return CVarContinueAhead.GetValueOnGameThread();
+}
+
+bool FCampaignSession::BeginSaveAhead(const FString& SaveText)
+{
+	// (Once in a session's life: a war read ahead and not taken stays the war the rules hold, and a second reading
+	// would be a second war read before the one that is played. Never while a war runs: the rules hold that war. And
+	// not while the rules answer something else: this is told after it, as CONTINUE's own asking would be.)
+	if (bSaveAheadSpent || SaveAhead.IsValid() || !bReady || bRunning || !Host.IsValid() || SaveText.IsEmpty()
+		|| IsAnswering() || SceneAsk.IsValid() || HandAsk.IsValid())
+	{
+		return false;
+	}
+	bSaveAheadSpent = true;
+	const TSharedRef<FSaveAhead, ESPMode::ThreadSafe> Job = MakeShared<FSaveAhead, ESPMode::ThreadSafe>();
+	Job->Text = SaveText;
+	Job->Told = 1;
+	Job->BegunAt = FPlatformTime::Seconds();
+	SaveAhead = Job;
+	FRulesHost* Rules = Host.Get();
+	// (a thread of its own, as an order's: see Order)
+	SaveAheadRun = AsyncThread([Rules, Job]()
+	{
+		const double Began = FPlatformTime::Seconds();
+		Job->Arguments = FString::Printf(TEXT("[%s]"), *JsonQuote(Job->Text));
+		const int64 Before = Rules->Told();
+		Job->Peek.bOk = Rules->Call(TEXT("peekChart"), Job->Arguments, Job->Peek.Json, Job->Peek.Error);
+		Job->Peek.After = Rules->Told();
+		Job->Peek.bAlone = Job->Peek.After == Before + 1;
+		Job->Peek.Seconds = FPlatformTime::Seconds() - Began;
+		Job->bDone.store(true, std::memory_order_release);
+	}, 8 * 1024 * 1024);
+	UE_LOG(LogTheater, Display, TEXT("Continue ahead: the saved war on the opening screen is told to the rules while the screen is looked at (tc.Speed.ContinueAhead): %d characters; first they are asked which map it was saved on"), SaveText.Len());
+	return true;
+}
+
+bool FCampaignSession::SaveAheadPeeked(FSaveChart& Out)
+{
+	if (!SaveAhead.IsValid() || SaveAhead->Told != 1 || SaveAhead->Taken != 0 || !SaveAhead->bDone.load(std::memory_order_acquire))
+	{
+		return false; // (nothing kept, or not in yet, or past this)
+	}
+	if (!SaveAhead->Peek.bAlone || !Host.IsValid() || Host->Told() != SaveAhead->Peek.After)
+	{
+		DropSaveAhead(TEXT("the rules were told something else meanwhile"));
+		return false;
+	}
+	if (!SaveAhead->Peek.bOk)
+	{
+		DropSaveAhead(TEXT("the rules could not be asked then")); // (only an answer is kept: CONTINUE asks them itself)
+		return false;
+	}
+	Out = ReadSaveChart(SaveAhead->Peek.Json); // (as PeekChart reads it; nothing is taken)
+	return true;
+}
+
+bool FCampaignSession::LoadSaveAhead()
+{
+	FSaveChart Peeked;
+	if (!SaveAheadPeeked(Peeked) || bRunning || IsAnswering() || SceneAsk.IsValid() || HandAsk.IsValid())
+	{
+		return false;
+	}
+	const TSharedRef<FSaveAhead, ESPMode::ThreadSafe> Job = SaveAhead.ToSharedRef();
+	Job->Told = 2;
+	Job->bDone.store(false, std::memory_order_release);
+	FRulesHost* Rules = Host.Get();
+	SaveAheadRun = AsyncThread([Rules, Job]()
+	{
+		const double Began = FPlatformTime::Seconds();
+		const int64 Before = Rules->Told();
+		Job->Read.bOk = Rules->Call(TEXT("load"), Job->Arguments, Job->Read.Json, Job->Read.Error);
+		Job->Read.After = Rules->Told();
+		Job->Read.bAlone = Before == Job->Peek.After && Job->Read.After == Before + 1;
+		Job->Read.Seconds = FPlatformTime::Seconds() - Began;
+		Job->Arguments.Empty(); // (some megabytes, wanted no more)
+		Job->bDone.store(true, std::memory_order_release);
+	}, 8 * 1024 * 1024);
+	UE_LOG(LogTheater, Display, TEXT("Continue ahead: the saved war can be laid on this table (the rules said which map in %.0f ms), and they read the war itself now"), Job->Peek.Seconds * 1000.0);
+	return true;
+}
+
+const FString& FCampaignSession::SaveAheadText() const
+{
+	static const FString None;
+	return SaveAhead.IsValid() ? SaveAhead->Text : None;
+}
+
+void FCampaignSession::WaitSaveAhead()
+{
+	if (SaveAhead.IsValid() && !SaveAhead->bDone.load(std::memory_order_acquire))
+	{
+		THEATER_SPEED_SCOPE(RulesWait); // (something asked the rules while the saved war was still being told to them)
+		const double Began = FPlatformTime::Seconds();
+		SaveAheadRun.Wait();
+		SaveAhead->Waited += FPlatformTime::Seconds() - Began;
+	}
+}
+
+bool FCampaignSession::TakeSaveAhead(const TCHAR* Function, const FString& SaveText, FString& OutJson)
+{
+	if (!SaveAhead.IsValid())
+	{
+		return false;
+	}
+	WaitSaveAhead();
+	FSaveAhead& Job = *SaveAhead;
+	// The next one kept: which map first, then the war itself where that was told too. (Nothing stays kept once all
+	// that was told has been taken, so there always is a next one here.)
+	FSaveAhead::FTold* const Next = Job.Taken == 0 ? &Job.Peek : Job.Taken == 1 && Job.Told == 2 ? &Job.Read : nullptr;
+	const FSaveAhead::FTold& Last = Job.Told == 2 ? Job.Read : Job.Peek;
+	const bool bWantsMap = FCString::Strcmp(Function, TEXT("peekChart")) == 0;
+	const TCHAR* Why = nullptr;
+	if (!Next || (Next == &Job.Peek) != bWantsMap)
+	{
+		Why = TEXT("the game asked for something else than the next thing told ahead");
+	}
+	else if (!Job.Peek.bAlone || (Job.Told == 2 && !Job.Read.bAlone) || !Host.IsValid() || Host->Told() != Last.After)
+	{
+		Why = TEXT("the rules were told something else meanwhile");
+	}
+	else if (!Job.Peek.bOk || (Job.Told == 2 && !Job.Read.bOk))
+	{
+		Why = TEXT("the rules could not answer then"); // (only an answer is kept: what failed is asked again, as before)
+	}
+	else if (Host->HelperGone())
+	{
+		Why = TEXT("the rules' helper has ended since"); // (the war it read went with it: CONTINUE finds that out as it did before)
+	}
+	else if (!Job.Text.Equals(SaveText, ESearchCase::CaseSensitive))
+	{
+		Why = TEXT("it is not, letter for letter, the saved war that was told ahead");
+	}
+	if (Why)
+	{
+		DropSaveAhead(Why);
+		return false;
+	}
+	OutJson = MoveTemp(Next->Json);
+	if (++Job.Taken == Job.Told)
+	{
+		// All that was told ahead is taken: the rules have been told what a CONTINUE without this tells them, in that order.
+		if (Job.Told == 2)
+		{
+			UE_LOG(LogTheater, Display, TEXT("Continue ahead: taken %.2f s after it was begun; the rules had said which map in %.0f ms and read the war in %.0f ms while the opening screen was looked at, and %.0f ms were left to wait for them"),
+				FPlatformTime::Seconds() - Job.BegunAt, Job.Peek.Seconds * 1000.0, Job.Read.Seconds * 1000.0, Job.Waited * 1000.0);
+		}
+		else
+		{
+			UE_LOG(LogTheater, Display, TEXT("Continue ahead: which map the saved war was saved on is taken (asked in %.0f ms, %.0f ms left to wait); the war itself was not read ahead and is read now, as before"),
+				Job.Peek.Seconds * 1000.0, Job.Waited * 1000.0);
+		}
+		SaveAhead.Reset();
+		SaveAheadRun = TFuture<void>();
+	}
+	return true;
+}
+
+void FCampaignSession::DropSaveAhead(const TCHAR* Why)
+{
+	if (!SaveAhead.IsValid())
+	{
+		return;
+	}
+	WaitSaveAhead();
+	UE_LOG(LogTheater, Display, TEXT("Continue ahead: what the rules were told ahead is not used (%s; %s). A saved war is read when it is continued, as before."),
+		Why, SaveAhead->Told == 2 ? TEXT("they had read the war") : TEXT("they had only been asked which map"));
+	SaveAhead.Reset();
+	SaveAheadRun = TFuture<void>();
 }
 
 void FCampaignSession::WaitSceneAsk()
@@ -7534,6 +8141,21 @@ void FCampaignSession::SubSceneAside(int32 Mark, TFunction<void(int32 NextMark, 
 		Job->Seconds = FPlatformTime::Seconds() - Began;
 		Job->bDone.store(true, std::memory_order_release);
 	}, 8 * 1024 * 1024);
+}
+
+void FCampaignSession::ActAside(const FString& Action, int32 RegionId, bool bAside, TFunction<FHandNext(const FActAnswer&)>&& InGuess, TFunction<void(const FActAnswer&)>&& InThen)
+{
+	const TSharedRef<FActAnswer, ESPMode::ThreadSafe> Read = MakeShared<FActAnswer, ESPMode::ThreadSafe>();
+	Order(TEXT("act"), PageArgs(Action, RegionId), bAside,
+		[Read, Guess = MoveTemp(InGuess)](const TSharedPtr<FJsonObject>& Answer)
+		{
+			ReadAct(Answer, Read->bOk, Read->Note, &Read->Sorties, &Read->Open, &Read->Extras);
+			return Guess ? Guess(*Read) : FHandNext();
+		},
+		[Read, Then = MoveTemp(InThen)](const TSharedPtr<FJsonObject>& Answer)
+		{
+			Then(Answer.IsValid() ? *Read : FActAnswer());
+		});
 }
 
 void FCampaignSession::MoveAside(const TArray<int32>& CorpsIds, int32 RegionId, const FString& Army, const TArray<int32>& ArmyIds, bool bAside,
@@ -7715,6 +8337,7 @@ namespace
 		Object->TryGetStringField(TEXT("does"), Note.Does);
 		Object->TryGetStringField(TEXT("due"), Note.Due);
 		if (Object->TryGetNumberField(TEXT("region"), Number) && Number >= 0.0) { Note.Region = static_cast<int32>(Number); }
+		if (Object->TryGetNumberField(TEXT("target"), Number) && Number >= 0.0) { Note.Target = static_cast<int32>(Number); }
 		return Note;
 	}
 

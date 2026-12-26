@@ -357,9 +357,10 @@ function placeWorth(g: Game, nat: string, r: Region): Worth | null {
  * the landing rules' own range (navy.json landing.range, troopships cross so many seas at most), through straits that
  * let that enemy's ships pass and over seas his own side does not close (navy.ts closedTo's own measure, with only the
  * enemy ships he has found counted): an enemy harbour with troops in it, or one he cannot see into; or enemy warships.
- * A place his own troops stand next to by land is not at a landing's mercy, and is asked about the land only.
+ * A place his own troops stand next to by land is not at a landing's mercy, and is asked about the land only (`alone`:
+ * those next door are not counted, since the one who asks reckons with them himself).
  */
-function comersFor(g: Game, nat: string, r: Region, gone: ReadonlySet<Corps>, seen: Uint8Array, to = -1): Comer | null {
+function comersFor(g: Game, nat: string, r: Region, gone: ReadonlySet<Corps>, seen: Uint8Array, to = -1, alone = false): Comer | null {
   const foe = (u: Corps): boolean => !u.dead && u.kind !== 'fort' && atWar(g, u.nat, nat) && (!gunsRule(g) || fights(u));
   let land: Comer | null = null;
   for (const j of r.nb) {
@@ -368,7 +369,7 @@ function comersFor(g: Game, nat: string, r: Region, gone: ReadonlySet<Corps>, se
     if (there.length && (!land || there.length > (land as { corps: number }).corps)) land = { how: 'land', nat: there[0].nat, at: j, corps: there.length };
   }
   if (land) return land;
-  if (!r.seas.length || r.nb.some((j) => g.regions[j].units.some((u) => !gone.has(u) && allied(g, u.nat, nat) && realUnit(u)))) return null;
+  if (!r.seas.length || (!alone && r.nb.some((j) => g.regions[j].units.some((u) => !gone.has(u) && allied(g, u.nat, nat) && realUnit(u))))) return null;
   // (A landing there, won or thrown back, or its shelling by an enemy fleet: the game's own marks and reports.)
   for (const n of g.nations[nat].atWar) {
     const at = g.flags[`landedAt:${r.id}:${n}`];
@@ -447,8 +448,9 @@ export function seaComers(g: Game, nat: string, r: Region, seen: Uint8Array, to 
  * side leaves (the weightiest, where they come from several), what stays there, what it is to him and who could come for
  * it. Null where a real unit stays, where none was there, where the place is nothing to him, where nobody could come, and
  * outside the grand campaign. `to` is the enemy shore a landing goes to: the troops there are the ones he goes to meet.
+ * `alone`: his troops next door are left out of the reckoning (comersFor).
  */
-export function leftBehind(g: Game, nat: string, going: Corps[], to = -1, seen?: Uint8Array): LeftBehind | null {
+export function leftBehind(g: Game, nat: string, going: Corps[], to = -1, seen?: Uint8Array, alone = false): LeftBehind | null {
   if (g.flags.open !== 1 || !going.length || !g.nations[nat]?.atWar.length) return null;
   const gone = new Set(going);
   let best: LeftBehind | null = null, eyes = seen; // (his sight is asked for only once a place is left bare: most hands leave none)
@@ -461,7 +463,7 @@ export function leftBehind(g: Game, nat: string, going: Corps[], to = -1, seen?:
     if (!movers.length || stay.some(realUnit)) continue;
     const worth = placeWorth(g, nat, r);
     if (!worth || (best && order.indexOf(best.worth.what) <= order.indexOf(worth.what))) continue;
-    const comer = comersFor(g, nat, r, gone, (eyes ??= sightOf(g, nat)), to);
+    const comer = comersFor(g, nat, r, gone, (eyes ??= sightOf(g, nat)), to, alone);
     if (comer) best = { region: id, movers, posts: stay, worth, comer };
   }
   return best;

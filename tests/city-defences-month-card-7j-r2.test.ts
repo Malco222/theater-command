@@ -96,6 +96,10 @@ function shore(on: boolean, place: string): CardRow {
 /** A row with its place and headline left out: what must not move with the switch. */
 const rest = (r: CardRow): string => JSON.stringify({ ...r, place: '', head: '', report: null });
 
+/** A raid on a railway, as the rules report one: a raid on the industry of a province that says what became of its line. (A
+ *  raid of the mission 'line' is one on fieldworks: its row said "rail yard" until 25 December 2026.) */
+const RAIL = { mission: 'bomb', result: 'The railway through the place is cut: no train runs until engineers relay it.' } as const;
+
 describe('7j, item 5: the verb follows the game\'s one plural list', () => {
   it('is the same list that makes "the Midlands\' output", and no other', () => {
     const plural = [...THE.filter((n) => /s$/.test(n)), 'Netherlands', 'United States'];
@@ -113,7 +117,7 @@ describe('7j, item 5: the verb follows the game\'s one plural list', () => {
   });
 
   it('bombs the Midlands, and the Midlands beat off the raid, with the switch on; as shipped with it off', () => {
-    for (const mission of ['bomb', 'night', 'ground', 'airfield'] as const) {
+    for (const mission of ['bomb', 'night', 'ground'] as const) {
       expect(air(true, 'Midlands', { mission }).place).toBe('The Midlands');
       expect(heads(true, 'Midlands', { mission })).toEqual(['The raid on the Midlands fails', 'The Midlands are bombed', 'The Midlands beat off the raid', 'The Midlands are bombed']);
       expect(air(false, 'Midlands', { mission }).place).toBe('Midlands');
@@ -147,12 +151,12 @@ describe('7j, item 7: the article on town and rail-yard rows', () => {
 
   it('names the Canary Islands rail yard, which is one thing and takes the singular verb', () => {
     expect(townName(kept(true).regions[regionOf(kept(true), 'Canary Islands')])).toBe('Canary Islands');
-    expect(air(true, 'Canary Islands', { mission: 'line' }).place).toBe('The Canary Islands rail yard');
-    expect(heads(true, 'Canary Islands', { mission: 'line' })).toEqual([
+    expect(air(true, 'Canary Islands', RAIL).place).toBe('The Canary Islands rail yard');
+    expect(heads(true, 'Canary Islands', RAIL)).toEqual([
       'The raid on the Canary Islands rail yard fails', 'The Canary Islands rail yard is bombed', 'The Canary Islands rail yard beats off the raid', 'The Canary Islands rail yard is bombed',
     ]);
-    expect(air(false, 'Canary Islands', { mission: 'line' }).place).toBe('Canary Islands rail yard');
-    expect(heads(false, 'Canary Islands', { mission: 'line' })).toEqual([
+    expect(air(false, 'Canary Islands', RAIL).place).toBe('Canary Islands rail yard');
+    expect(heads(false, 'Canary Islands', RAIL)).toEqual([
       'The raid on Canary Islands rail yard fails', 'Canary Islands rail yard is bombed', 'Canary Islands rail yard beats off the raid', 'Canary Islands rail yard is bombed',
     ]);
   });
@@ -162,19 +166,20 @@ describe('7j, item 7: the article on town and rail-yard rows', () => {
       for (const mission of ['bomb', 'town'] as const) {
         expect(heads(on, 'The Pas', { mission })).toEqual(['The raid on The Pas fails', 'The Pas is bombed', 'The Pas beats off the raid', 'The Pas is bombed']);
       }
-      expect(heads(on, 'The Pas', { mission: 'line' })).toEqual(['The raid on The Pas rail yard fails', 'The Pas rail yard is bombed', 'The Pas rail yard beats off the raid', 'The Pas rail yard is bombed']);
+      expect(heads(on, 'The Pas', RAIL)).toEqual(['The raid on The Pas rail yard fails', 'The Pas rail yard is bombed', 'The Pas rail yard beats off the raid', 'The Pas rail yard is bombed']);
       for (const mission of ['bomb', 'town'] as const) {
         expect(air(on, 'Bremen', { mission }).place).toBe('Bremen');
         expect(heads(on, 'Bremen', { mission })).toEqual(['The raid on Bremen fails', 'Bremen is bombed', 'Bremen beats off the raid', 'Bremen is bombed']);
       }
-      expect(air(on, 'Bremen', { mission: 'line' }).place).toBe('Bremen rail yard');
+      expect(air(on, 'Bremen', RAIL).place).toBe('Bremen rail yard');
     }
   });
 
   it('moves only the place and the headline', () => {
-    for (const [place, mission] of [['Azores', 'town'], ['Canary Islands', 'line'], ['Midlands', 'bomb'], ['Riviera', 'superiority']] as const) {
+    for (const [place, mission] of [['Azores', 'town'], ['Midlands', 'bomb'], ['Riviera', 'superiority']] as const) {
       FOUR.forEach((f) => expect(rest(air(true, place, { mission, ...f }))).toBe(rest(air(false, place, { mission, ...f }))));
     }
+    FOUR.forEach((f) => expect(rest(air(true, 'Canary Islands', { ...RAIL, ...f }))).toBe(rest(air(false, 'Canary Islands', { ...RAIL, ...f }))));
   });
 });
 

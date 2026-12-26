@@ -142,7 +142,11 @@ export function citation(g: Game, a: Award): string {
   const N = g.nations[a.nat];
   // (A unit named in the plural takes "have": "Mobile Fleet carrier fighters have driven...", the playtest's finding 12.)
   const cite = pluralName(a.name) ? d.cite.replace(/\{unit\} has /g, '{unit} have ') : d.cite;
-  return fill(cite, { unit: a.name, place: placeName(g, a.kind, a.at) || 'the front', where: a.kind === 'fleet' && g.seas[a.at] ? seaWhere(g.seas[a.at].name) : `in ${placeName(g, a.kind, a.at) || 'the front'}`, year: turnToDate(a.turn).year, n: a.n, rival: a.rival, designation: designation(a.nat), adj: N?.adj });
+  // (A fleet and what flies from it is said with "the": "Home Fleet brought an enemy fleet to action" was read in a British
+  // war of 25 December 2026. Corps, air groups and wings with a name of their own stay as they are.)
+  const the = (name: string): string => (/^the /i.test(name) || !/\b(?:Fleet|Navy)(?: strike wing)?$/.test(name) ? name : `the ${name}`);
+  const said = fill(cite, { unit: the(a.name), place: placeName(g, a.kind, a.at) || 'the front', where: a.kind === 'fleet' && g.seas[a.at] ? seaWhere(g.seas[a.at].name) : `in ${placeName(g, a.kind, a.at) || 'the front'}`, year: turnToDate(a.turn).year, n: a.n, rival: a.rival, designation: designation(a.nat), adj: N?.adj });
+  return said.charAt(0).toUpperCase() + said.slice(1);
 }
 
 /** What an honour is worth when it is cashed in: more for the first of its kind in the nation. */

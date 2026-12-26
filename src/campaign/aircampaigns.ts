@@ -83,15 +83,20 @@ export const farFieldRows = (): { region: string; from: number; class: number }[
 export function recordField(g: Game, region: number): number {
   const name = g.regions[region]?.name;
   let out = 0;
-  for (const f of FAR_FIELDS.get(name) ?? []) if (f.from <= g.turn) out = Math.max(out, f.class);
-  if (!acOn(g)) return out;
-  // (The Mediterranean's rows by province, sorted once: every airfield question asked the whole table.)
-  if (!MED_FIELDS) { MED_FIELDS = new Map(); for (const f of AC.fields.rows) MED_FIELDS.set(f.region, [...(MED_FIELDS.get(f.region) ?? []), f]); }
-  for (const f of MED_FIELDS.get(name) ?? []) if (f.from <= g.turn) out = Math.max(out, f.class);
+  const far = FAR_FIELDS.get(name);
+  if (far) for (const f of far) if (f.from <= g.turn) out = Math.max(out, f.class);
+  const med = medFields().get(name);
+  if (med && acOn(g)) for (const f of med) if (f.from <= g.turn) out = Math.max(out, f.class);
   return out;
 }
-/** The Mediterranean's record fields (aircampaigns.json) by province, made on the first question with the air campaigns on. */
+/** The Mediterranean's record fields (aircampaigns.json) by province, sorted once: every airfield question asked the whole table. */
 let MED_FIELDS: Map<string, { from: number; class: number }[]> | undefined;
+function medFields(): Map<string, { from: number; class: number }[]> {
+  if (!MED_FIELDS) { MED_FIELDS = new Map(); for (const f of AC.fields.rows) MED_FIELDS.set(f.region, [...(MED_FIELDS.get(f.region) ?? []), f]); }
+  return MED_FIELDS;
+}
+/** The provinces recordField can ever answer more than 0 for, by name (air.ts fieldClass). */
+export const recordFieldPlaces = (): string[] => [...FAR_FIELDS.keys(), ...medFields().keys()];
 
 /**
  * True when a new grand campaign opens with air campaigns flown (aircampaigns.json `on`; on as shipped: the design

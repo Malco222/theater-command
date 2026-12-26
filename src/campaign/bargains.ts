@@ -271,6 +271,12 @@ export function standing(g: Game, row: BargainRow, bids: Record<string, number>,
   return Object.fromEntries(Object.entries(bids).filter(([b]) => whyNoBargain(g, row, b, ctx) === null));
 }
 
+/** How the goods would go to one who bids for them, as things stand today, and the share of them sunk on the way. A right to a base ships nothing. */
+export function bidWay(g: Game, row: BargainRow, buyer: string, ctx: TradeCtx = new Map()): { way: 'land' | 'sea' | 'none' | 'base'; lost: number } {
+  const r = routeOf(g, row, buyer, ctx);
+  return r.way === 'none' ? { way: 'none', lost: 1 } : row.gives.base ? { way: 'base', lost: 0 } : { way: r.way, lost: r.lost };
+}
+
 // ---- What a bargain is worth, and the computer's bid -------------------------------------------------------------
 
 /** What a bargain is worth to a country a month, in production points: its goods, the production it keeps going, a base right at the floor. */
@@ -386,7 +392,9 @@ function refresh(g: Game, row: BargainRow, h: BargainHeld, ctx: TradeCtx): void 
  * use of the Azores": no ground changes hands, and "Portugal sells the Azores to Australia" read as if it did (24
  * December 2026, from a war as America). Words only.
  */
-const sellsWords = (row: BargainRow): string => (row.gives.base ? `leases the use of ${row.name}` : `sells ${row.name}`);
+const sellsWords = (row: BargainRow, goods = row.name): string => (row.gives.base ? `leases the use of ${goods}` : `sells ${goods}`);
+/** A contract's goods in a sale to this country: the old buyer's name is no part of them in a sale to another ("Romania sells Romanian oil for Italy to Japan", 25 December 2026). Words only. */
+export const goodsTo = (row: BargainRow, B: Nation): string => row.name.replace(/ for ([A-Z][a-z]+)$/, (all: string, old: string) => (old === B.name ? all : ''));
 
 /** Starts a term: the seller sells to this buyer (or to nobody) for the next 'term' months. */
 function setTerm(g: Game, row: BargainRow, buyer: string | null, price: number, ctx: TradeCtx, quiet = false, from = g.turn): void {
@@ -397,8 +405,8 @@ function setTerm(g: Game, row: BargainRow, buyer: string | null, price: number, 
   if (quiet) return;
   const S = g.nations[row.seller], B = buyer ? g.nations[buyer] : null;
   // (The price is the winning sealed bid: only the seller and the buyer are told it. Everyone else hears who buys.)
-  const plain = B ? `${S.name} ${sellsWords(row)} to ${theName(B)} for a year.` : `${S.name} ${sellsWords(row)} to nobody this year.`;
-  const words = B ? `${S.name} ${sellsWords(row)} to ${theName(B)} for a year, at ${money(price)} a month.` : plain;
+  const plain = B ? `${S.name} ${sellsWords(row, goodsTo(row, B))} to ${theName(B)} for a year.` : `${S.name} ${sellsWords(row)} to nobody this year.`;
+  const words = B ? `${S.name} ${sellsWords(row, goodsTo(row, B))} to ${theName(B)} for a year, at ${money(price)} a month.` : plain;
   const me = g.human;
   if (me && (me === row.seller || me === buyer)) headline(g, 'info', words, me, capOf(g, row.seller));
   else if (me && was === me) headline(g, 'info', `${plain} Your term is over.`, me, capOf(g, row.seller));
@@ -507,7 +515,7 @@ function setSplit(g: Game, row: BargainRow, a: string, b: string, bids: Record<s
   h.half = { buyer: b, price: bids[b], way: 'none', seas: [], lost: 0, share: 0 };
   refresh(g, row, h, ctx);
   const S = g.nations[row.seller], A = g.nations[a], B = g.nations[b], me = g.human;
-  const plain = `${S.name} sells ${row.name} half to ${theName(A)} and half to ${theName(B)} for a year.`;
+  const plain = `${S.name} sells ${goodsTo(row, A)} half to ${theName(A)} and half to ${theName(B)} for a year.`;
   if (me && (me === row.seller || me === a || me === b)) {
     const priced = me === row.seller ? ` ${The(A)} pays ${money(bids[a] * SPLIT.part)} a month and ${theName(B)} ${money(bids[b] * SPLIT.part)}; neither side's patience with you falls for it.` : ` Your half costs ${money(bids[me] * SPLIT.part)} a month.`;
     headline(g, 'info', plain + priced, me, capOf(g, row.seller));
@@ -836,6 +844,8 @@ export function baseRight(g: Game, nat: string, region: number): boolean {
   return false;
 }
 
+/** The provinces baseField can ever answer more than 0 for, by name: only a named row gives a base (rowsOf: the others give goods). */
+export const baseFieldPlaces = (): string[] => BARGAINS.rows.flatMap((r) => (r.gives.base && r.gives.field ? [r.gives.base] : []));
 /** The class of airfield a bargain's right counts at this region while it is held (air.ts fieldClass). */
 export function baseField(g: Game, region: number): number {
   if (!bargainRules(g)) return 0;

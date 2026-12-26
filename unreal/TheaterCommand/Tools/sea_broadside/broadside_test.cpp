@@ -293,6 +293,66 @@ namespace
 		}
 	}
 
+	/** The rows of the guns along the big ships' sides (the owner, 26 December 2026: "make sure all cannons can move around and shoot
+	 * in a realistic range of motion"; Battle/ShipSideGuns): one barrel at a time, all along her, for as long as she fights. */
+	void SideBlasts(const FxLamps::JsonRecipe& Over)
+	{
+		struct Side { const char* Row; const char* What; double Powder, Every; int Guns; };
+		// ([HIST] Powder: a 5-inch charge of 7 kg, a 155 mm one of 20; Every and Guns: as ShipSideGuns fires and the scene draws them)
+		for (const Side& G : { Side{ "naval_side", "a 5-inch gun along her side", 7.0, 4.2, 14 }, Side{ "naval_side_big", "a 6-inch one", 20.0, 8.5, 10 } })
+		{
+			const double Long = Over.Numbers.at(std::string("muzzle.") + G.Row + ".blast.long_m");
+			Check(std::fabs(Long / SeaBroadside::BlastReach(G.Powder) - 1.0) < 0.12, std::string(G.What) + "'s blast by the cube root of its powder", Say("%.0f m, the rule %.0f", Long, SeaBroadside::BlastReach(G.Powder)));
+			const Vec Out = Vec(0.0, 1.0, 0.12).Unit(Vec());
+			const Battle::View Near = Looking(Vec(60.0, 90.0, 22.0), Vec(0.0, 5.0, 12.0));
+			Battle One;
+			Begin(One, Over, true);
+			Look(One, 0.9, Near);
+			One.Muzzle(1.0, Vec(0.0, 0.0, 12.0), Out, G.Row, "water");
+			double FireGone = 0.0, Gone = 0.0, Lit = 0.0;
+			int Hot = 0, Most = 0;
+			for (int K = 1; K <= 60 * 25; ++K)
+			{
+				const double Since = K / 60.0;
+				const Shown Is = Look(One, 1.0 + Since, Near);
+				Battle::Lamp Lamps[8];
+				for (int I = 0, Many = One.Lamps(1.0 + Since, Lamps, 8, 0.0); I < Many; ++I) { Lit = K < 3 ? std::max(Lit, Lamps[I].Strength) : Lit; }
+				Hot = K == 3 ? Is.Hot : Hot;
+				FireGone = Is.Hot > 0 ? Since : FireGone;
+				Gone = Is.Pieces > 0 ? Since : Gone;
+				Most = std::max(Most, Is.Pieces);
+			}
+			Check(Hot > 0 && FireGone > 0.06 && FireGone < 0.7 && Lit > 0.5, "a round of it: a ball of fire that lights her side, out within the second", Say("%.0f pieces burning at 0.05 s, the last at %.2f s, its lamp %.1f", Hot, FireGone, Lit));
+			Check(Gone > 4.0 && Gone < 20.0 && Most <= 40, "its smoke thins away", Say("in %.0f s, %.0f pieces at most", Gone, Most));
+			// a side of them, for two minutes, seen from her own rail and from abeam: she is not lost in her own smoke
+			for (const bool bFar : { false, true })
+			{
+				const Battle::View Eye = bFar ? Looking(Vec(40.0, 420.0, 30.0), Vec(0.0, 0.0, 12.0)) : Near;
+				Battle All;
+				Begin(All, Over, true);
+				Look(All, 0.9, Eye);
+				double Cover = 0.0;
+				int Pieces = 0, Frames = 0, Rounds = 0;
+				std::vector<double> Due;
+				for (int K = 0; K < G.Guns; ++K) { Due.push_back(1.0 + G.Every * K / G.Guns); }
+				for (double T = 1.0; T < 121.0; T += 1.0 / 30.0)
+				{
+					for (int K = 0; K < G.Guns; ++K)
+					{
+						if (T < Due[static_cast<size_t>(K)]) { continue; }
+						Due[static_cast<size_t>(K)] += G.Every * (0.9 + 0.02 * ((K * 7 + Rounds) % 11));
+						All.Muzzle(T, Vec(-55.0 + 110.0 * K / (G.Guns - 1), 0.0, 12.0), Out, G.Row, "water");
+						++Rounds;
+					}
+					const Shown Is = Look(All, T, Eye);
+					Pieces = std::max(Pieces, Is.Pieces);
+					if (T > 30.0) { Cover += Is.Cover; ++Frames; }
+				}
+				Check(Pieces < 700 && Cover / Frames < (bFar ? 0.3 : 4.0), bFar ? "all of them, for two minutes, from 400 m abeam" : "and from 100 m", Say("%.0f rounds, %.0f pieces at most, the picture covered %.2f times over", Rounds, Pieces, Cover / Frames));
+			}
+		}
+	}
+
 	void Blasts(const std::string& Project)
 	{
 		std::printf("the blast\n");
@@ -307,8 +367,9 @@ namespace
 		FxLamps::JsonRecipe Alone;
 		Lay(Rows + SeaBroadside::RecipeFile, Alone);
 		bool bOwn = !Alone.Numbers.empty();
-		for (const auto& [Path, Number] : Alone.Numbers) { bOwn = bOwn && Path.rfind("muzzle.", 0) == 0 && Path.find("blast.") != std::string::npos; }
+		for (const auto& [Path, Number] : Alone.Numbers) { bOwn = bOwn && Path.rfind("muzzle.", 0) == 0 && (Path.find("blast.") != std::string::npos || Path.rfind("muzzle.naval_side", 0) == 0) && Plain.Numbers.count(Path) == 0; }
 		Check(bOwn, "the overlay changes no number the recipe already has");
+		SideBlasts(Over);
 
 		for (const Rig& R : Rigs())
 		{
@@ -872,6 +933,7 @@ namespace
 				Pin{ "her lean, added to her heel under it", "Ship.Heel + (Under ? Under->Shudder(Ship.Key, S.BattleT) : 0.0) + (bBroadside ? LeanOf(Ship) : 0.0)" },
 				Pin{ "her turrets' ripple by it, else as before", "bBroadside ? SeaBroadside::Of(Ship.Class).Between : ShipTurrets::RippleOf(bBattleship, bDestroyer)" },
 				Pin{ "their run back by it, else as before", ": ShipTurrets::BackOf(Is, S.BattleT, ShipTurrets::RunOutOf(bBattleship, bDestroyer))" },
+				Pin{ "the side guns' flash by its rows, else as a heavy anti-aircraft gun's", "!bBroadside ? TEXT(\"ship_aa\") : Shot.Mm >= 140.0 ? TEXT(\"naval_side_big\") : TEXT(\"naval_side\")" },
 				Pin{ "the bursts' rows laid over, unless the old ones are asked for", "TEXT(\"TheaterSeaOldFlakPuffs\")))\n\t{\n\t\tEffects->LayOver(TEXT(\"battle-fx-sea-flak.json\"));" },
 				Pin{ "the eye of the broadside from the core", "SeaBroadside::EyeOf(" }, Pin{ "its end chosen as the shot is planned", "SeaBroadside::EndOf(" } })
 		{

@@ -50,6 +50,8 @@ public:
 		double Toward = 0.0;                      // the way it blows, radians from east toward north
 		uint64 Seed = 1;
 		FLinearColor Sky = FLinearColor::White;   // the sky's light over the horizon
+		FVector SkyOver = FVector(0.17, 0.20, 0.23); // and higher up, as shares of it (red, green, blue): a clear day's
+		double SkyFalls = 0.105;                  // how fast it falls off to that (radians up)
 		FVector Sun = FVector::UpVector;          // the way to the key body, in the world's axes
 		double SunShare = 1.0;                    // its strength against a clear day's
 		double LeastSwell = 0.0, SwellLong = 0.0; // the swell raised to this height and length (FleetSwell::Weather; 0: as the wind has it)
@@ -67,6 +69,7 @@ public:
 	/** A fire on or over the water, which the waves mirror with its smoke: its foot on the board (metres), how high its
 	 * flames stand, the two half axes of the oval they stand on, and how bright it is (0 to 1). */
 	using FFire = FleetSea::Fire;
+	using FHull = FleetSea::Hull;
 
 	FFleetSeaSheet() = default;
 	~FFleetSeaSheet();
@@ -88,6 +91,8 @@ public:
 	}
 	/** The fires the water mirrors: the brightest four by the eye are kept. */
 	void SetFires(const TArray<FFire>& Given) { Fires = Given; }
+	/** The ships it mirrors: the four that look the largest from the eye are kept. */
+	void SetHulls(const TArray<FHull>& Given) { Hulls = Given; }
 
 	/** After the eye is aimed. bHide: the sea is not drawn (the eye is under it). */
 	void Tick(double BattleT, double RealNow, const FEye& Eye, bool bHide);
@@ -184,6 +189,7 @@ private:
 	FleetWake::Scene Laying;
 	bool bLaid = false; // (Laying is this frame's)
 	TArray<FFire> Fires;
+	TArray<FHull> Hulls;
 	double BandTotal = 0.0, BandLongest = 0.0, TickTotal = 0.0, TickLongest = 0.0;
 	int32 BandCount = 0, TickCount = 0;
 

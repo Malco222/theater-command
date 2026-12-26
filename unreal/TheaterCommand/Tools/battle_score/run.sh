@@ -11,7 +11,7 @@ ROOT="$(cd "$HERE/../.." && pwd)"
 SRC="$ROOT/Source/TheaterCommand"
 OUT="${BATTLE_SCORE_OUT:-${TMPDIR:-/tmp}/battle_score}"
 mkdir -p "$OUT"
-CORES="$SRC/Battle/BattleScore.cpp $SRC/Battle/BattleAtmosphere.cpp $SRC/Battle/BattleScoreOgg.cpp $SRC/Battle/LandJson.cpp"
+CORES="$SRC/Battle/BattleScore.cpp $SRC/Battle/BattleAtmosphere.cpp $SRC/Battle/LoopMixer.cpp $SRC/Battle/BattleScoreOgg.cpp $SRC/Battle/LandJson.cpp"
 CXX="${CXX:-g++}"
 # The Mac builds with clang and warns of more: build with it too where it is here.
 CLANG="$(command -v clang++ || true)"

@@ -1,0 +1,48 @@
+# The war in the Pacific (rows isleguard, nextwar, fleetfront; ON in the ship list since the owner's pick of 25 December
+# 2026, and the one saved game below carries the three switches ON in itself as well). ONE launch, 14 steps, about three
+# minutes: two months are ended.
+# A fourth row came later the same day, islekeep ("Taken islands keep a guard"), ON in the ship list by the owner's second
+# pick of 25 December 2026. The saved game was made before it and does not carry its switch; the launch word
+# -TheaterR2RowsAsShipped switches it on from the ship list, as it does in the owner's own game. It binds computer staffs
+# alone, so nothing America's player sees in steps 001 to 005 depends on it, and the two months are ended with it on.
+# Launch words: -TheaterWorld -TheaterFar -TheaterScreenSize=medium -TheaterR2RowsAsShipped, window 1441 by 878,
+# -TheaterShots=<folder>, -TheaterSteps=<this file>, both absolute.
+# The saved game it loads lies gzipped in saves/ beside this file: unzip it INTO THE FOLDER OF THE STEP FILE first:
+#   gunzip -kc saves/usa-1943-09-fleet-front.json.gz > "<folder of the step file>/usa-1943-09-fleet-front.json"
+# It is a war the computer played alone in the cloud from September 1939 (history stop 3, seed 6) with the three rules,
+# secondfront, hitback and ownarmy on, taken up in September 1943 from America's chair. Nothing is ordered in the steps.
+# Before the rules America's battle fleet lay at Santa Barbara in California in September 1943 in twelve wars of
+# twenty-nine. Every sentence quoted below is what the rules gave there on the version this file came with
+# (tests/pacific-war-steps-r2 pins them). How any of it LOOKS, and whether a line is cut off, is only known from the Mac.
+# Right: no ERROR in the log, no blank page, no sentence cut off.
+
+# ---- America, September 1943: the fleet is at the front ----
+# 001: the saved game opens: America, September 1943. The chief's list leads "A CORPS HAS NO SUPPLIES" (in Bataan)
+load	usa-1943-09-fleet-front.json	does
+# 002: the Mariana Islands: the Pacific Fleet and the Pacific Carrier Fleet are based at Saipan, and their marks stand off
+# the islands and in the Philippines
+look-at	Saipan middle
+# 003: the fleet's page: PACIFIC FLEET, "Patrolling Leyte Gulf", 15 battleships, 21 cruisers and 116 destroyers
+open-page	fleet:39
+# 004: Esc
+close
+# 005: Japan: markers of Japanese corps, not identified, stand on the home islands
+look-at	Tokyo middle
+# 006: 12 corps wait in the rear: the first press shows the nudge
+end-month
+# 007: the second ends the month. October 1943, and the month's card
+end-month		does
+# 008: Esc
+close
+# 009: the fleet's page again. Its base is still Saipan or another harbor west of Hawaii, never California
+open-page	fleet:39
+# 010: Esc
+close
+# 011 to 013: OPTIONS, COMPUTER COUNTRIES. Four rows of that heading read "Island countries guard their home",
+# "Armies sail on to the next war", "Fleets go back to the front" and "Taken islands keep a guard", all four ON. They may
+# stand below the edge of the page: the log line "Options page: N rows: ..." names every row whatever is in view
+press	MENU
+press	OPTIONS
+press	COMPUTER COUNTRIES
+# 014: back on the map
+press	BACK TO THE WAR

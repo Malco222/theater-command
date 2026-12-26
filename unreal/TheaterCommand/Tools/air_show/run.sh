@@ -401,7 +401,7 @@ $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" 
 # with no words, flown as fast as the machine can. Its law, each recording given from the opening film to its end with the
 # row off and on, what a hidden step leaves for the frame to play, and the Unreal side's lines.
 $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
-  "$HERE/air_straight_in_test.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirHudWords.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+  "$HERE/air_straight_in_test.cpp" "$SRC/Battle/AirMoments.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirHudWords.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
   -o "$OUT/air_straight_in_test"
 "$OUT/air_straight_in_test" "$SRC" "$@" || STATUS=1
 # The bomb run watched, a break in the clouds over the target and the countdown to the target (the Battle rules card's
@@ -1185,7 +1185,7 @@ for C in "$CXX" clang++; do
   if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
     "$HERE/air_hold_test.cpp" "$SRC/Battle/AirHold.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirHudWords.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Battle/AirLand.cpp" "$SRC/Battle/AirLandClimate.cpp" "$SRC/Battle/LandJson.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
     -o "$OUT/air_hold_test" -pthread; then echo "FAIL: air_hold_test does not build with $C"; STATUS=1; continue; fi
-  if "$OUT/air_hold_test" "$ROOT"/Content/Data/AirBattles/*.json "$HERE"/data/raid-busy.json --mixed "$HERE"/data/bremen-b17-typical.json > "$OUT/air_hold_test.txt" \
+  if "$OUT/air_hold_test" "$ROOT"/Content/Data/AirBattles/*.json "$HERE"/data/raid-busy.json "$HERE"/data/night-bremen.json --mixed "$HERE"/data/bremen-b17-typical.json > "$OUT/air_hold_test.txt" \
     && "$OUT/air_hold_test" --source "$SRC" >> "$OUT/air_hold_test.txt"; then
     echo "pass: the camera keeps to the fight ($C)"
   else
@@ -1297,7 +1297,7 @@ for F in "$@"; do
     STATUS=1
   fi
 done
-# ---- Vapor off the wingtips (AIR-SCENE.md item 219, release 2, 26 December 2026; the row flyTipVapor; Brian's "make it more
+# ---- Vapor off the wingtips (AIR-SCENE.md item 216, release 2, 26 December 2026; the row flyTipVapor; Brian's "make it more
 # realistic, and dramatic battles"). air_tips_test: the law (nothing in an ordinary turn; in a hard one two lines from the very
 # tips, gone within a second of it; sooner by the clouds; the pull read alike at every frame rate; nothing joined over a cut of the
 # clock; never more than there is room for); over every recorded raid, a sight now and then, never off a heavy bomber; and the
@@ -1384,7 +1384,7 @@ for C in "$CXX" clang++; do
   if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
     "$HERE/air_ship_film_test.cpp" "$SRC/Battle/AirShipFilm.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirHudWords.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Battle/LandJson.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
     -o "$OUT/air_ship_film_test"; then echo "FAIL: air_ship_film_test does not build with $C"; STATUS=1; continue; fi
-  if "$OUT/air_ship_film_test" "$ROOT/Content/Effects/battle-fx.json" "$ROOT"/Content/Data/AirBattles/{midway-fleet,oahu,bremen-b17}.json "$HERE"/data/fleet-*.json > "$OUT/air_ship_film_test.txt" \
+  if "$OUT/air_ship_film_test" "$ROOT/Content/Effects/battle-fx.json" "$ROOT"/Content/Data/AirBattles/{midway-fleet,oahu,bremen-b17}.json "$HERE"/data/fleet-*.json "$HERE/data/strikes/atlantic.json" > "$OUT/air_ship_film_test.txt" \
     && "$OUT/air_ship_film_test" --source "$SRC" >> "$OUT/air_ship_film_test.txt"; then
     echo "pass: the attacks on ships, filmed, and the torpedoes' tracks ($C)"
   else
@@ -1664,6 +1664,25 @@ for C in "$CXX" clang++; do
   else
     echo "FAIL: one going down that hits another ($C; $OUT/air_collide_test.txt):"
     grep "FAIL" "$OUT/air_collide_test.txt" || true
+    STATUS=1
+  fi
+done
+# ---- A raid by night that the player flies himself (AIR-SCENE.md item 200, release 2, 25 December 2026; the row flyNight; the
+# idea "Fly the night raid"). air_night_test: the stream, the circle for the green flares, the corkscrew and the bombs on the
+# flares, in a recorded raid of Lancasters; the searchlights that find a bomber and keep her, the flares, the fire bombs, the
+# guns and the photographs' flashes; the same twice, and whatever the clock does; the orders' words; and the scene's side, read
+# from its source. About a minute, on four cores. Built and run with clang++ too where it is. ----
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+    "$HERE/air_night_test.cpp" "$SRC/Battle/AirNight.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" "$SRC/Battle/LandJson.cpp" \
+    -o "$OUT/air_night_test" -pthread; then echo "FAIL: air_night_test does not build with $C"; STATUS=1; continue; fi
+  if "$OUT/air_night_test" "$HERE/data/night-bremen.json" > "$OUT/air_night_test.txt" \
+    && "$OUT/air_night_test" --source "$ROOT" >> "$OUT/air_night_test.txt"; then
+    echo "pass: a raid by night that he flies himself ($C)"
+  else
+    echo "FAIL: a raid by night that he flies himself ($C; $OUT/air_night_test.txt):"
+    grep "FAIL" "$OUT/air_night_test.txt" || true
     STATUS=1
   fi
 done

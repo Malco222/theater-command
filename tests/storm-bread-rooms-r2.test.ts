@@ -82,7 +82,7 @@ describe('UNDER THE STORM', () => {
     expect(card.wait.text).toMatch(/hides and waits\. .*storm over .* within 3 months\..* Under it nothing flies, for either side\. Hidden for a month.* to win; hidden for 3 months, .*%\. Today's attack has .*%\./);
     const r = TC.act(card.wait.act, to);
     expect(r.ok).toBe(true);
-    expect(r.note).toMatch(/^Your army at .* hides and waits for a storm over .* When it comes, the army attacks that month\.$/);
+    expect(r.note).toMatch(/^Your army (?:at|in|on) .* hides and waits for a storm over .* When it comes, the army attacks that month\.$/);
     expect(waitsOf(now(), 'FRA')).toHaveLength(1);
     const again = TC.previewAttack(ids, to, true).wait;
     expect(again).toMatchObject({ label: 'STOP WAITING', ok: true, act: `stormwait:stop:${from}` });

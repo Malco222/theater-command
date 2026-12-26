@@ -23,14 +23,16 @@ import { bomberGuns, fighterGuns, type GunKind } from './guns';
 import { airDrawn } from './drawn';
 import { airRules, type AirRule } from './rules';
 import { crashThrough, type CrashBox } from './crash';
-import { partsOf, splitUnits, squadOf } from './squadrons';
+import { groupOf, partsOf, splitUnits, squadOf } from './squadrons';
 import { ACES, aceFellWords, aceLines, aceScoredWords, vetFellWords, vetScoredWords, type AceBack, type AirAce } from './aces';
 import { tourOf } from '../../campaign/bombers';
-import { cloudDay, controlWords, dayLines, DAY, drawRows, leadWords, meetWords, cloudWords, type DayCloud, type DayDraw } from './day';
+import { cloudDay, controlWords, dayLines, DAY, drawRows, leadWords, meetWords, placedAndLed, cloudWords, type DayCloud, type DayDraw } from './day';
+import { metres, flareWord, NIGHT, NightBook, nightLines, type DarkGroup, type FlareColour, type NightView } from './night';
 import type { AirAim, AirHitWho, AirShown, AirJob, AirOutcome, AirPlace, AirUnit, BomberTold, Fall, FallHow, Straggler } from './types';
 import type { BomberSeat } from '../../campaign/types';
-import { afterWords, bombWorth, railChanceOf, ruinChanceOf, staffHow, troopCutOf } from '../../campaign/airfought';
+import { afterWords, airfieldsOf, bombWorth, railChanceOf, ruinChanceOf, staffHow, sweptSky, troopCutOf } from '../../campaign/airfought';
 import { placeName } from '../../campaign/game';
+import { fleetName } from '../../campaign/navy';
 import type { VictoryLevel } from '../../core/ticket';
 export { peopleOf } from '../../campaign/airfought';
 
@@ -230,6 +232,10 @@ export class AirSim implements BattleSim<AirUnit> {
   private openTold = new Set<number>();
   /** The enemy group each close escort has broken off to engage, if any. */
   private chasing = new Map<number, number | null>();
+  /** The fighter groups the player sent at an enemy, each with what it did before, to go back to (the switch 'rejoin'). */
+  private sent = new Map<number, AirJob>();
+  /** The watch over the target such a group was left on for want of a raider in sight: not an order of the player's. */
+  private idle = new Map<number, AirJob>();
   /** A strike on ships (ships.ts, ruling 238): the ships under attack, and what the guns' toll is scaled by once carrier groups fly at their own heights. */
   private sea: ShipBook | null = null;
   private flakNorm = 1;
@@ -289,6 +295,8 @@ export class AirSim implements BattleSim<AirUnit> {
   private risen = new Set<number>();
   /** A split defence's pool (arm): each group's weight, by which it shares what the defence still in the fight has left. */
   private pool: Map<number, number> | null = null;
+  /** In a fight for the sky, the losses each side can deal over the battle (arm), by which the defence keeps up (drawIn). */
+  private sky: { att: number; def: number } | null = null;
   /** The escorts that have fought the defence, each with the box it was escorting: one fought out still counts over it (tied). */
   private foughtFor = new Map<number, number>();
   /**
@@ -307,13 +315,23 @@ export class AirSim implements BattleSim<AirUnit> {
    * battle is the one it always was.
    */
   readonly rules: Record<AirRule, boolean>;
+  /** The groups that are not their side's lead nation's, by campaign id: their own country's word (ForceTicket.adj). */
+  private readonly allies = new Map<number, string>();
   /**
    * (Switch 'day', day.ts) The day the battle drew, null off: the cloud as counted, each defending group's controller
    * and each escort's rendezvous (by group id), and the groups told as well led or ragged at their first fight.
    */
-  private day: { cloud: DayCloud | null; raid: boolean; control: Map<number, DayDraw>; meet: Map<number, DayDraw>; well: number[]; ragged: number[]; met: Set<number> } | null = null;
+  private day: { cloud: DayCloud | null; raid: boolean; control: Map<number, DayDraw>; meet: Map<number, DayDraw>; well: number[]; ragged: number[]; met: Set<number>; from: Map<number, Band> } | null = null;
   /** (Switch 'day') Groups held back: by group id, how long (battle seconds), until when (null: from when it is scrambled), and whether it waits on the ground. */
   private holds = new Map<number, { kind: 'control' | 'meet'; how: string; delay: number; at: number | null; ground: boolean }>();
+  /**
+   * (Release 2, a night raid flown by the player: night.ts) The night's flares, searchlights and corkscrews; null for any
+   * other battle, and then nothing below that asks for it does anything. 'nightKit': what the whole defence had for the
+   * bombers as it was armed, of which the night fighters the flares draw in are given a share.
+   */
+  private night: NightBook | null = null;
+  private nightKit = 0;
+  private litTold = new Set<number>();
   /** (Switch 'day') Escorts going after their bombers after a late rendezvous, until they reach their box. */
   private catching = new Set<number>();
   /**
@@ -389,6 +407,7 @@ export class AirSim implements BattleSim<AirUnit> {
     let id = 1;
     for (const side of ['att', 'def'] as Side[]) {
       for (const f of ticket[side].forces) {
+        if (f.adj) this.allies.set(f.corps, f.adj);
         const s = this.place.starts[f.corps];
         if (!s) continue;
         const kind = f.kind === 'bmr' ? 'bmr' : 'ftr';
@@ -449,6 +468,14 @@ export class AirSim implements BattleSim<AirUnit> {
     }
     this.deal();
     this.arm();
+    // (A night raid: its own stream, fork 101, taken only here, so no other battle's throws move.)
+    if (this.place.dark) {
+      // (With the campaign's weather on, cloud over the target hides the raid from the lights altogether, as the raid
+      // card says: 'The searchlights cannot see the bombers through it.')
+      const c = this.place.cloud, hidden = !!c?.weather && c.weather !== 'clear';
+      this.night = new NightBook(this.place.dark, hidden ? 1 : c?.cover ?? 0, this.rng.fork(101));
+      this.nightKit = this.units.reduce((t, u) => t + (u.side === 'def' ? u.kit.bmr : 0), 0);
+    }
     // (Switch 'aces', aces.ts; Brian, 11 December 2026: aces and veteran crews "perform better ... distinct difference")
     if (this.rules.aces) this.layAces();
     // (Switch 'crash', crash.ts; Brian, 25 December 2026) One going down out of control may run into another.
@@ -587,9 +614,9 @@ export class AirSim implements BattleSim<AirUnit> {
       const u = this.unit(id)!;
       const box = u.job.do === 'escort' && u.job.on !== undefined ? this.unit(u.job.on) : undefined;
       const words = h.kind === 'meet' ? meetWords(h.how, 'held', box ? subjectOf(this.called(box)).whom : 'the bombers') : controlWords(h.how, false, 'held');
-      this.say('air:day', u, told(this.called(u), words), { day: h.kind, how: h.how, hold: h.delay });
+      if (this.knows(u)) this.say('air:day', u, told(this.called(u), words), { day: h.kind, how: h.how, hold: h.delay });
     }
-    return { cloud, raid, control, meet, well: [], ragged: [], met: new Set() };
+    return { cloud, raid, control, meet, well: [], ragged: [], met: new Set(), from: new Map() };
   }
 
   /** (Switch 'day') Whether a group is held back now: on the ground (it waits there) or orbiting where it is. */
@@ -613,7 +640,7 @@ export class AirSim implements BattleSim<AirUnit> {
         up = true;
       }
       const words = h.kind === 'meet' ? meetWords(h.how, 'go', '') : controlWords(h.how, h.ground, 'go');
-      this.say('air:day', u, told(this.called(u), words), { day: h.kind, how: h.how }, h.ground ? C.scramble : undefined);
+      if (this.knows(u)) this.say('air:day', u, told(this.called(u), words), { day: h.kind, how: h.how }, h.ground ? C.scramble : undefined);
       if (h.kind === 'meet') this.catching.add(id);
     }
     if (up) this.think('def');
@@ -622,7 +649,7 @@ export class AirSim implements BattleSim<AirUnit> {
       if (!u || off(u) || !box || off(box) || u.job.do !== 'escort') { this.catching.delete(id); continue; }
       if (dist(u.x, u.y, box.x, box.y) > SKY.escort.near) continue;
       this.catching.delete(id);
-      this.say('air:day', u, told(this.called(u), meetWords('late', 'met', subjectOf(this.called(box)).whom)), { day: 'meet', with: box.id });
+      if (this.knows(u)) this.say('air:day', u, told(this.called(u), meetWords('late', 'met', subjectOf(this.called(box)).whom)), { day: 'meet', with: box.id });
     }
   }
 
@@ -632,13 +659,12 @@ export class AirSim implements BattleSim<AirUnit> {
     if (D.met.has(x.id)) return;
     D.met.add(x.id);
     const lead = leadWords(x.air === 'bmr', x.luck);
-    if (lead) {
-      (x.luck > 1 ? D.well : D.ragged).push(x.id);
-      this.say('air:day', x, told(this.called(x), lead), { day: 'lead', luck: Math.round(x.luck * 100) / 100 });
-    }
     const c = D.control.get(x.id);
     const well = c ? controlWords(c.how, false, 'met') : '';
-    if (well) this.say('air:day', x, told(this.called(x), well), { day: 'control', how: c!.how });
+    if (lead) {
+      (x.luck > 1 ? D.well : D.ragged).push(x.id);
+      this.say('air:day', x, told(this.called(x), well ? placedAndLed(x.luck) : lead), { day: 'lead', luck: Math.round(x.luck * 100) / 100, ...(well ? { how: c!.how } : {}) });
+    } else if (well) this.say('air:day', x, told(this.called(x), well), { day: 'control', how: c!.how });
   }
 
   /** (Switch 'day') What the day did, for the after card (day.ts dayLines). */
@@ -648,7 +674,8 @@ export class AirSim implements BattleSim<AirUnit> {
     const rows = (m: Map<number, DayDraw>): [string, string][] => [...m].map(([id, d]) => [name(id), d.how] as [string, string]);
     return dayLines({
       place: placeName(this.place.name), month: this.when.month, cloud: D.cloud, raid: D.raid,
-      control: rows(D.control), meet: rows(D.meet), well: D.well.map(name), ragged: D.ragged.map(name), adj: this.ticket.def.adj,
+      control: rows(D.control), meet: rows(D.meet), well: D.well.map(name), ragged: D.ragged.map(name), adj: this.ticket.def.adj, night: !!this.night,
+      bombed: this.units.filter((u) => u.dropped > 0 && D.from.has(u.id)).map((u) => ({ n: u.dropped, from: D.from.get(u.id)! })),
     });
   }
 
@@ -800,20 +827,20 @@ export class AirSim implements BattleSim<AirUnit> {
     const seen: (AceBack & { group: string; kills: number })[] = [];
     for (const [id, list] of this.aces) {
       const u = this.unit(id)!;
-      for (const a of list) seen.push({ corps: a.corps, slot: a.slot, name: a.name, scored: a.scored, fell: a.fell, back: a.back, group: subjectOf(u.name).whom, kills: a.kills + a.scored });
+      for (const a of list) seen.push({ corps: a.corps, slot: a.slot, name: a.name, scored: a.scored, fell: a.fell, back: a.back, group: groupOf(subjectOf(u.name).whom), kills: a.kills + a.scored });
     }
     let flew = 0, shot = 0;
-    const lost: string[] = [];
+    const fell: { crew: number; told: string }[] = [];
     for (const [id, n] of this.vets) {
       flew += n;
       const u = this.unit(id)!, B = this.seated.get(id);
       if (!B) continue;
       const tour = ACES.vet.from * tourOf(u.nat);
-      for (const k of B.fell) { const b = B.all[k]; if (b.crew >= tour) lost.push(b.name ? `${b.name} (${b.crew} ${B.flown}s)` : `a crew of ${b.crew} ${B.flown}s`); }
+      for (const k of B.fell) { const b = B.all[k]; if (b.crew >= tour) fell.push({ crew: b.crew, told: b.name ? `${b.name} (${b.crew} ${B.flown}s)` : `a crew of ${b.crew} ${B.flown}s` }); }
       // (what the veteran crews' own gunners brought down: gunnerOf's credit, seat by seat)
       for (const [k, by] of B.shot) if (B.all[k].crew >= tour) shot += Object.values(by).reduce((t, x) => t + x, 0);
     }
-    return { seen: seen.map(({ corps, slot, name, scored, fell, back }) => ({ corps, slot, name, scored, fell, back })), told: aceLines({ aces: seen, vets: { flew, lost, shot } }) };
+    return { seen: seen.map(({ corps, slot, name, scored, fell, back }) => ({ corps, slot, name, scored, fell, back })), told: aceLines({ aces: seen, vets: { flew, lost: fell.sort((x, y) => y.crew - x.crew).map((x) => x.told), shot } }) };
   }
 
   /** The boxes (a fighter group's squadrons) its models fly in now (AR2). */
@@ -863,7 +890,17 @@ export class AirSim implements BattleSim<AirUnit> {
    */
   private adjOf(u: AirUnit): string {
     const t = this.ticket;
-    return t[u.side].human || !(t.att.human || t.def.human) ? '' : t[u.side].adj;
+    return t[u.side].human || !(t.att.human || t.def.human) ? '' : this.allies.get(u.corps) ?? t[u.side].adj;
+  }
+
+  /**
+   * (Switch 'day'; the air battle tester, 26 December 2026: a raider was told at second 0 which enemy squadrons orbited
+   * their beacon and which chased a feint.) Whether a side is told how a group's own control or rendezvous goes: its own
+   * side only; with nobody's hand on either side, everybody.
+   */
+  private knows(u: AirUnit): boolean {
+    const t = this.ticket;
+    return t[u.side].human || !(t.att.human || t.def.human);
   }
 
   private say(what: FieldEvent['what'], u: AirUnit | null, text: string, extra?: Record<string, unknown>, cue?: string): void {
@@ -910,8 +947,9 @@ export class AirSim implements BattleSim<AirUnit> {
     return true;
   }
 
-  private think(side: Side, first = false): void {
+  private think(side: Side, first = false, only?: Set<number>): void {
     for (const u of this.units) {
+      if (only && !only.has(u.id)) continue;
       if (u.side !== side || off(u) || u.job.do === 'home' || u.job.do === 'wait' || u.state === 'routing') continue;
       if (u.air === 'bmr') { if (u.job.do !== 'route') u.job = { do: 'route' }; continue; }
       if (side === 'att') {
@@ -971,6 +1009,43 @@ export class AirSim implements BattleSim<AirUnit> {
       }
     }
     this.aimAll();
+  }
+
+  /**
+   * The switch 'rejoin' (rules.ts), a side in the player's hand: a fighter group whose task is over takes up the next by
+   * itself. Without it one whose quarry is beaten follows it home or circles where it was, and an escort whose bombers
+   * are gone circles too, until the player sees it. A raid's group goes back to what it did before he sent it (its
+   * bombers, or its hunt), a defender goes for the next raider still coming on, as its staff would send it (think). An
+   * order that stands is never touched: a quarry still in the fight, a place to hold, a height, a hunt. Told only of a
+   * group he sent.
+   */
+  private takeUp(side: Side): void {
+    const free = new Set<number>();
+    for (const u of this.units) {
+      if (u.side !== side || u.air !== 'ftr' || off(u) || u.state === 'routing') continue;
+      const j = u.job;
+      if (j.do === 'escort' ? this.valid(u, j) : j.do !== 'intercept' && this.idle.get(u.id) !== j) continue;
+      const e = j.do === 'intercept' ? this.unit(j.on) : undefined;
+      if (e && flying(e) && !away(e)) continue;
+      if (j.do !== 'intercept') this.sent.delete(u.id);
+      free.add(u.id);
+      if (side === 'def') continue;
+      const was = this.sent.get(u.id), box = was?.do === 'escort' ? this.unit(was.on) : undefined;
+      if (was?.do === 'hunt') u.job = { do: 'hunt' };
+      else if (was?.do === 'escort' && box && this.valid(u, was)) {
+        u.job = { ...was };
+        u.to = (was.top ? Math.min(2, box.band + 1) : box.band) as Band;
+      } else u.job = { do: 'patrol', x: u.x, y: u.y }; // (think deals it to a box, as at the start)
+    }
+    if (!free.size) return;
+    this.think(side, false, free);
+    for (const id of free) {
+      const u = this.unit(id)!;
+      if (u.job.do === 'patrol') this.idle.set(id, u.job);
+      if (!this.sent.delete(id)) continue;
+      if (u.job.do === 'escort') this.say('air:back', u, told(this.called(u), '{N} [goes|go] back to the bombers.'));
+      else if (u.job.do === 'intercept') this.say('air:next', u, told(this.called(u), '{N} [turns|turn] on the next of the raiders.'));
+    }
   }
 
   /**
@@ -1089,10 +1164,12 @@ export class AirSim implements BattleSim<AirUnit> {
     const dt = DT * SKY.scale;
     this.t = Math.round((this.t + DT) * 1000) / 1000;
     for (const side of ['att', 'def'] as Side[]) if (this.ai[side] && this.t >= this.thinkAt) this.think(side);
+    if (this.rules.rejoin && this.t >= this.thinkAt) for (const side of ['att', 'def'] as Side[]) if (!this.ai[side]) this.takeUp(side);
     if (this.t >= this.thinkAt) this.thinkAt = this.t + SKY.think;
     this.scramble();
     if (this.holds.size || this.catching.size) this.dayHolds();
     if (this.troops) this.strafeDue();
+    if (this.night) this.darken(dt);
     for (const u of this.units) if (!off(u) && !this.heldNow(u)) this.fly(u, dt);
     this.touch();
     this.wear(dt);
@@ -1166,7 +1243,7 @@ export class AirSim implements BattleSim<AirUnit> {
       const h = this.holds.get(u.id);
       if (h && h.at === null) {
         h.at = this.t + h.delay;
-        this.say('air:day', u, told(this.called(u), controlWords(h.how, true, 'held')), { day: 'control', how: h.how });
+        if (this.knows(u)) this.say('air:day', u, told(this.called(u), controlWords(h.how, true, 'held')), { day: 'control', how: h.how });
         continue;
       }
       u.job = { do: 'patrol', x: SKY.target.x, y: SKY.target.y };
@@ -1196,16 +1273,26 @@ export class AirSim implements BattleSim<AirUnit> {
         const s = this.strafing.get(u.id);
         return s ? (s.run ? s.to : s.from) : [u.x, u.y];
       }
-      case 'route': return u.dropped || u.jettisoned ? [u.x, -5_000] : [T.x + u.lane, T.y];
+      // (A night raid's group makes for the flares it is to bomb on, and on over them to the far side of the ring: one that
+      // corkscrews there flies on, never stands over the target.)
+      case 'route': {
+        if (u.dropped || u.jettisoned) return [u.x, -5_000];
+        if (!this.night) return [T.x + u.lane, T.y];
+        const M = this.nightMark(u);
+        return [M.x + u.lane, Math.min(T.y + T.r, Math.max(M.y, u.y + 1_000))];
+      }
       case 'home': return [u.homeX, u.homeY];
       case 'wait': return [u.x, u.y];
       case 'patrol': {
-        const e = this.nearest(u, (v) => dist(v.x, v.y, j.x, j.y) <= SKY.escort.reach);
-        return e ? [e.x, e.y, e] : [j.x, j.y];
+        // (By night the defenders wait over the flares, where the bombers will come: the light shows them the way too.)
+        const at = this.night && u.side === 'def' && j.x === T.x && j.y === T.y ? this.lastFlares() : j;
+        const e = this.nearest(u, (v) => dist(v.x, v.y, at.x, at.y) <= SKY.escort.reach);
+        return e ? [e.x, e.y, e] : [at.x, at.y];
       }
       case 'intercept': { const e = this.unit(j.on); return e && this.valid(u, j) ? [e.x, e.y, e] : [u.x, u.y]; }
       case 'hunt': {
-        const e = this.nearest(u, (v) => v.air === 'ftr') ?? this.nearest(u, () => true);
+        // (the switch 'rejoin', in the player's hand: the enemy's fighters still in the fight before those that run)
+        const e = (this.rules.rejoin && !this.ai[u.side] ? this.nearest(u, (v) => v.air === 'ftr' && !away(v)) : null) ?? this.nearest(u, (v) => v.air === 'ftr') ?? this.nearest(u, () => true);
         return e ? [e.x, e.y, e] : [T.x, T.y];
       }
       case 'escort': {
@@ -1271,9 +1358,11 @@ export class AirSim implements BattleSim<AirUnit> {
     if (this.show) this.engaging(u, was);
     const d = dist(u.x, u.y, tx, ty);
     const climbing = u.to > u.band;
-    const v = (u.air === 'bmr' ? SKY.speed.bmr : SKY.speed.ftr) * (climbing ? SKY.speed.climbing : 1) * dt;
+    const G = this.night && u.air === 'bmr' ? this.night.of(u.id) : null;
+    const v = (u.air === 'bmr' ? SKY.speed.bmr : SKY.speed.ftr) * (climbing ? SKY.speed.climbing : 1) * (G && G.screw > 0 ? NIGHT.corkscrew.speed : 1) * dt;
     u.speed = 0;
-    if (d > 1) {
+    if (G?.round) this.roundOnce(u, G, v);
+    else if (d > 1) {
       u.face = bearing(u.x, u.y, tx, ty);
       const k = Math.min(1, v / d);
       u.x += (tx - u.x) * k; u.y += (ty - u.y) * k;
@@ -1298,12 +1387,19 @@ export class AirSim implements BattleSim<AirUnit> {
     // box's (the tactics panel's air brief, item 7; the design director, 20 November 03:19Z).
     if (u.air === 'bmr' && u.side === 'att' && u.job.do === 'route' && !u.dropped && !u.jettisoned) {
       const T = SKY.target;
-      if (dist(u.x, u.y, T.x, T.y) <= T.r || (Math.abs(u.lane) > T.r && dist(u.x, u.y, T.x + u.lane, T.y) < 1)) {
-        u.run += dt;
-        if (u.run >= SKY.run) {
+      const M = G ? this.nightMark(u) : null;
+      if (M ? M.y - u.y <= T.r : dist(u.x, u.y, T.x, T.y) <= T.r || (Math.abs(u.lane) > T.r && dist(u.x, u.y, T.x + u.lane, T.y) < 1)) {
+        // (By night: a group told to wait for the green goes round once, and one that corkscrews has to fly level again first.)
+        if (G && G.wait && !G.been && !G.round) this.goRound(u, G);
+        if (!G || (!G.round && G.screw <= 0)) u.run += dt;
+        // (By night the bombs go where the target's would, that far short of the flares: a group that comes off its circle
+        // close under them has a shorter run, never less than a quarter.)
+        if (u.run >= SKY.run || (M && u.run >= SKY.run / 4 && M.y - u.y <= T.r - SKY.run * SKY.speed.bmr)) {
+          if (G) { G.on = this.night!.best(G)?.colour ?? null; G.aim = this.night!.aimNow(G, u.band); G.from = u.band; }
+          else if (this.day && this.place.bombs) this.day.from.set(u.id, u.band);
           u.dropped = u.n;
           // Torpedo bombers attack; dive and level bombers bomb (the UI director, 19 November 14:26Z, ruling 6).
-          this.say('air:bombs', u, `${told(this.called(u), u.strike === 'torpedo' ? '{N} [attacks|attack]' : '{N} [bombs|bomb]')} ${this.quarry() ?? placeName(this.place.name)}: ${u.n} bombers over the target.`, { n: u.n }, C.bombs);
+          this.say('air:bombs', u, `${told(this.called(u), u.strike === 'torpedo' ? '{N} [attacks|attack]' : '{N} [bombs|bomb]')} ${this.quarry() ?? placeName(this.place.name)}: ${u.n} bombers over the target${G?.on ? `, on the ${G.on} flares` : ''}.`, { n: u.n, ...(G?.on ? { flares: G.on, aim: Math.round(G.aim * 1000) / 1000 } : {}) }, C.bombs);
           this.bombsFall();
           if (this.sea) for (const x of this.sea.drop(this.droppedNow(), u.strike ?? 'bomb', this.t, u.corps)) this.say(x.what, u, x.text, x.extra);
           // A raid on troops: what the bombs are seen to hit, as far as the men the law now books lost allow.
@@ -1312,6 +1408,106 @@ export class AirSim implements BattleSim<AirUnit> {
       }
     }
     if (u.job.do === 'strafe') this.pass(u);
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // A night raid (release 2, night.ts): the flares, the circle, the searchlights and the corkscrew.
+
+  /** The night's tick, before anyone moves: the flares as they fall, then each bomber group's lights and corkscrew. */
+  private darken(dt: number): void {
+    const N = this.night!, T = SKY.target;
+    const boxes = this.units.filter((u) => u.side === 'att' && u.air === 'bmr' && flying(u));
+    const coming = boxes.filter((u) => !away(u) && !u.dropped && !u.jettisoned);
+    const mine = this.ticket.att.human;
+    if (coming.length) {
+      const f = N.drop(Math.min(...coming.map((u) => dist(u.x, u.y, T.x, T.y))), dt, this.t);
+      if (f) {
+        const word = flareWord(f.off);
+        this.say('air:flares', null, mine
+          ? `The ${f.colour} flares are down, ${metres(f.off)} from the aiming point: ${word === 'good' ? 'well placed' : word === 'poor' ? 'badly placed' : 'a little wide'}.`
+          : `${f.colour === 'red' ? 'Red' : 'Green'} flares are falling over ${placeName(this.place.name)}.`,
+        { colour: f.colour, off: Math.round(f.off), aim: Math.round(f.aim * 1000) / 1000, how: word, x: f.x, y: f.y });
+      }
+    }
+    for (const u of boxes) {
+      const g = N.of(u.id), lit = g.lit?.id;
+      const under = !u.dropped && !u.jettisoned && !away(u) && dist(u.x, u.y, T.x, T.y) <= SKY.flakR;
+      const now = N.tick(g, u.band, under, dt);
+      if (now === 'lit') {
+        // Told the first time a light finds each group; the scene shows the rest.
+        const first = mine && !this.litTold.has(u.id);
+        this.litTold.add(u.id);
+        this.say('air:lit', u, first ? told(this.called(u), 'Searchlights have caught {n}: every gun turns on [it|them].') : '', { id: g.lit!.id, left: g.lit!.left });
+      } else if (now === 'dark') this.say('air:unlit', u, '', { id: lit });
+    }
+  }
+
+  /**
+   * A group starts its circle at the edge of the target ring, and the flares draw the night fighters in: those still
+   * fighting get their second wind (air-night.json round.fighters), shared by their weight and the group's size.
+   */
+  private goRound(u: AirUnit, g: DarkGroup): void {
+    const R = NIGHT.round;
+    g.round = { p: 0, x: u.x + R.r * Math.cos(u.face), y: u.y - R.r * Math.sin(u.face), from: u.face };
+    u.run = 0;
+    const B = this.units.reduce((t, b) => t + (b.side === 'att' && b.air === 'bmr' ? b.n0 : 0), 0);
+    const up = this.units.filter((f) => f.side === 'def' && f.air === 'ftr' && flying(f) && !away(f) && f.kit0 > 0);
+    const W = up.reduce((t, f) => t + this.weight(f), 0);
+    if (W > 0) for (const f of up) f.kit.bmr += (R.fighters * this.nightKit * (u.n0 / Math.max(1, B)) * this.weight(f)) / W;
+  }
+
+  /** A group on its circle: `v` metres further round it, clockwise; all the way round, it goes in. */
+  private roundOnce(u: AirUnit, g: DarkGroup, v: number): void {
+    const R = NIGHT.round.r, c = g.round!, x0 = u.x, y0 = u.y;
+    c.p = Math.min(1, c.p + v / (2 * Math.PI * R));
+    const a = c.from + 2 * Math.PI * c.p;
+    u.x = c.x - R * Math.cos(a); u.y = c.y + R * Math.sin(a);
+    u.face = Math.atan2(Math.sin(a), Math.cos(a));
+    u.speed = dist(x0, y0, u.x, u.y) / DT;
+    if (c.p >= 1) { g.round = null; g.been = true; }
+  }
+
+  /** Where a bomber group makes for by night: the flares it is to bomb on, or the target while it has none (none have fallen, or it waits for the green). */
+  private nightMark(u: AirUnit): { x: number; y: number } {
+    const g = this.night!.of(u.id);
+    return (g.wait && !g.been ? null : this.night!.best(g)) ?? SKY.target;
+  }
+
+  /** The flares a bomber group still coming is making for, else the last that fell; the target while none have. */
+  private lastFlares(): { x: number; y: number } {
+    const N = this.night!, next = this.units.find((u) => u.side === 'att' && u.air === 'bmr' && flying(u) && u.job.do === 'route' && !u.dropped && !u.jettisoned);
+    if (next) return this.nightMark(next);
+    const { red, green } = N.flares;
+    return green.at !== null ? green : red.at !== null ? red : SKY.target;
+  }
+
+  /** What the 3D game draws and the order bar reads of a bomber group by night. */
+  private darkShown(u: AirUnit): Record<string, unknown> {
+    const g = this.night!.of(u.id), K = NIGHT.corkscrew, done = u.dropped > 0 || u.jettisoned || away(u);
+    return {
+      flares: g.wait || g.been ? 'green' : 'red', ...(g.been ? { been: true } : {}),
+      ...(g.round ? { round: Math.round(g.round.p * 1000) / 1000 } : {}),
+      ...(g.screw > 0 ? { screw: Math.round((g.screw / K.for) * 1000) / 1000 } : {}),
+      ...(g.rest > 0 && !done ? { rest: Math.round((g.rest / K.rest) * 1000) / 1000 } : {}),
+      ...(g.lit ? { lit: g.lit.id } : {}),
+    };
+  }
+
+  /** The night over the target in each view: the flares that have fallen, and until the green the moment they are due. */
+  private nightView(): NightView {
+    const N = this.night!;
+    return {
+      lamps: N.beams ? N.place.lamps : 0, moon: N.place.moon,
+      flares: (['red', 'green'] as FlareColour[]).map((c) => N.flares[c]).filter((f) => f.at !== null)
+        .map((f) => ({ colour: f.colour, x: Math.round(f.x), y: Math.round(f.y), off: Math.round(f.off), how: flareWord(f.off), at: f.at! })),
+    };
+  }
+
+  /** The after card's line on the flares the raid bombed on. */
+  private nightTold(): string[] {
+    const N = this.night!, bs = this.units.filter((u) => u.side === 'att' && u.air === 'bmr' && u.dropped > 0);
+    const bombed = bs.map((u) => ({ on: N.of(u.id).on, n: u.dropped, from: N.of(u.id).from })).filter((b): b is { on: FlareColour; n: number; from: Band } => b.on !== null).map((b) => ({ ...b, off: N.flares[b.on].off }));
+    return nightLines({ bombed, aim: this.bombsAim(), round: bs.some((u) => N.of(u.id).been) });
   }
 
   // ---------------------------------------------------------------------------------------------------------------
@@ -1561,7 +1757,7 @@ export class AirSim implements BattleSim<AirUnit> {
           const pass = this.show ? this.passes.get(x.air === 'bmr' ? `${other.id}:${x.id}` : `${x.id}:${other.id}`) : undefined;
           const how = this.show ? { form: x.form, style: x.style, ...(pass ? { pass } : {}) } : {};
           const extra = x.air === 'bmr' ? { with: other.id, ...how } : this.show ? { with: other.id, ...how } : undefined;
-          this.say('contact', x, told(this.called(x), '{N} [is|are] in a fight.'), extra, x.air === 'bmr' ? C.onBombers : C.dogfight);
+          this.say('contact', x, told(this.called(x), this.night && x.air === 'bmr' ? 'Night fighters are on {n}.' : '{N} [is|are] in a fight.'), extra, x.air === 'bmr' ? C.onBombers : C.dogfight);
           if (this.metAt === null) this.metAt = this.t;
           if (this.day) this.dayMet(x);
         }
@@ -1612,6 +1808,8 @@ export class AirSim implements BattleSim<AirUnit> {
     for (const u of def) { const k = D > 0 ? this.weight(u, u.n0) / D : 0; u.kit = { ftr: onFighters * k * full, bmr: onBombers * k * full }; }
     // A split defence (deal) fights from one pool: each group holds its weight's share of what the defence has left.
     this.pool = def.some((u) => u.def === 'escort') && D > 0 ? new Map(def.map((u) => [u.id, this.weight(u, u.n0)])) : null;
+    // A sky a sweep has come to win: what each side has to give, by which the defence keeps up with the raiders (drawIn).
+    this.sky = !boxes.length && A > 0 && D > 0 ? { att: toEscort * full, def: onFighters * full } : null;
     for (const u of this.units) u.kit0 = u.kit.ftr + u.kit.bmr;
     // The card's weights (assessAir): the escort counted L.escort times over, the bombers' own defence of the month.
     const escort = P.law.escort ?? 1, own = P.law.guns ?? P.bomberDefence;
@@ -1692,6 +1890,35 @@ export class AirSim implements BattleSim<AirUnit> {
     }
   }
 
+  /**
+   * In a fight for the sky the raid card weighs every defender in reach, but a sweep meets the first groups up, spends its
+   * fight on them and goes home before the rest arrive, whose shares of the card's losses were never dealt: over 138
+   * sweeps from saved wars the raiders lost three quarters of what the card said, and 266 Germans won over 822 defenders
+   * of London each time (the air battle tester, 26 December 2026). So the defence keeps up with the raiders: where it has
+   * dealt less of its fight than they of theirs, the groups in contact deal the difference out of the shares of those not
+   * in it yet. The groups on their way have their time first: early on the defence may lag by SKY.lag, and by nothing once
+   * the raiders are fought out. Where every defender meets them, nothing changes. Gives what each group in contact deals
+   * more this tick.
+   */
+  private drawIn(live: AirUnit[], meets: (u: AirUnit) => boolean): Map<number, number> {
+    const more = new Map<number, number>(), sky = this.sky;
+    if (!sky) return more;
+    const F = this.units.filter((u) => u.air === 'ftr');
+    const spent = (side: Side): number => 1 - F.reduce((s, u) => s + (u.side === side ? u.kit.ftr : 0), 0) / Math.max(1e-9, sky[side]);
+    const raid = spent('att'), wait = SKY.lag * Math.max(0, 1 - raid / (1 - SKY.spent));
+    const behind = (raid - spent('def') - wait) * sky.def;
+    if (behind <= 0) return more;
+    const busy = live.filter((u) => u.side === 'def' && u.air === 'ftr' && !away(u) && meets(u));
+    const idle = F.filter((u) => u.side === 'def' && !off(u) && !away(u) && !u.contacts.length && u.kit.ftr > 0);
+    const W = busy.reduce((s, u) => s + this.weight(u), 0), have = idle.reduce((s, u) => s + u.kit.ftr, 0);
+    if (W <= 0 || have <= 0) return more;
+    const deal = Math.min(behind, have), kept = 1 - deal / have;
+    // (A group that lent has less to deal when it comes, and is no more tired for it: tire reads what is left of kit0.)
+    for (const u of idle) { u.kit.ftr *= kept; u.kit0 *= kept; }
+    for (const u of busy) more.set(u.id, (deal * this.weight(u)) / W);
+    return more;
+  }
+
   /** The wear: what contact and the guns cost each group this tick, owed until a whole aircraft is lost. */
   private wear(dt: number): void {
     const P = this.place;
@@ -1726,6 +1953,7 @@ export class AirSim implements BattleSim<AirUnit> {
       m.set(by, (m.get(by) ?? 0) + k);
       this.owedBy.set(v.id, m);
     };
+    const more = this.drawIn(live, (u) => foes(u, 'ftr').length > 0);
     for (const u of live) {
       // (A raid on troops: a group fought out against the fighters that has gone down on the troops has no fight left to give.)
       if (u.air !== 'ftr' || !u.contacts.length || u.kit0 <= 0 || away(u) || (u.job.do === 'strafe' && u.vig < SKY.spent)) continue;
@@ -1736,7 +1964,7 @@ export class AirSim implements BattleSim<AirUnit> {
         u.kit.ftr -= spend;
         const nF = sum(F);
         for (const v of F) {
-          const k = spend * (v.n / Math.max(1, nF)) * Math.min(2, this.edge(u) / this.place_(v));
+          const k = (spend * Math.min(2, this.edge(u) / this.place_(v)) + (more.get(u.id) ?? 0)) * (v.n / Math.max(1, nF));
           owe(v, u.id, k);
           u.fire.push({ on: v.id, rate: k / dt });
         }
@@ -1751,7 +1979,7 @@ export class AirSim implements BattleSim<AirUnit> {
           if (most <= 0) continue;
           const cover = covers.get(b.id) ?? this.cover(b, live);
           covers.set(b.id, cover);
-          const k = Math.min(most, spend * (b.n / Math.max(1, nB)) * cover * Math.min(2, this.edge(u)) * (this.vetHold.get(b.id) ?? 1));
+          const k = Math.min(most, spend * (b.n / Math.max(1, nB)) * cover * Math.min(2, this.edge(u)) * (this.vetHold.get(b.id) ?? 1) * (this.night ? this.night.fighters(this.night.of(b.id)) : 1));
           owe(b, u.id, k);
           u.fire.push({ on: b.id, rate: k / dt, ...(this.passes.has(`${u.id}:${b.id}`) ? { pass: this.passes.get(`${u.id}:${b.id}`) } : {}) });
           if (cover > 1.2) b.mor = clamp01(b.mor - SKY.morale.alone * dt);
@@ -1796,7 +2024,7 @@ export class AirSim implements BattleSim<AirUnit> {
         if (u.dropped || u.jettisoned) continue;
         const pass = SKY.flak.hold ? this.beats.get(u.id) : undefined;
         const own = pass?.go ? pass.by : null;
-        owe(u, own ?? 'flak', (u.n * P.gunLoss * SKY.flak.band[u.band] * this.flakNorm * dt) / this.flakIn);
+        owe(u, own ?? 'flak', (u.n * P.gunLoss * SKY.flak.band[u.band] * this.flakNorm * dt * (this.night ? this.night.guns(this.night.of(u.id), u.band) : 1)) / this.flakIn);
         u.shot = Math.min(1, u.shot + dt / this.flakIn);
         if (own !== null) holding.set(u.id, own);
       } else if (SKY.flak.fighters > 0) owe(u, 'flak', (u.n * P.gunLoss * SKY.flak.fighters * SKY.flak.band[u.band] * dt) / this.flakT);
@@ -2174,7 +2402,7 @@ export class AirSim implements BattleSim<AirUnit> {
       if (this.held.has(box) || this.heldTold.has(box)) continue;
       this.heldTold.add(box);
       const b = this.unit(box)!, d = this.unit(by)!;
-      this.shownSay('air:hold', b, `The guns of ${placeName(this.place.name)} hold their fire as ${told(this.called(d), '{n} [goes|go] in on')} ${subjectOf(this.called(b)).whom}.`, { box, by, hold: true });
+      this.shownSay('air:hold', b, `The guns of ${this.quarry() ?? placeName(this.place.name)} hold their fire as ${told(this.called(d), '{n} [goes|go] in on')} ${subjectOf(this.called(b)).whom}.`, { box, by, hold: true });
     }
     for (const [box, by] of this.held) {
       if (now.has(box) || this.openTold.has(box)) continue;
@@ -2184,7 +2412,7 @@ export class AirSim implements BattleSim<AirUnit> {
       this.openTold.add(box);
       const d = this.unit(by);
       const how = this.beats.has(box) ? '{N} [pulls|pull] away, and the' : '{N} [breaks|break] off, and the';
-      this.shownSay('air:hold', b, `${d ? told(this.called(d), how) : 'The'} guns of ${placeName(this.place.name)} open up again on ${subjectOf(this.called(b)).whom}.`, { box, by, hold: false, ...(this.beats.has(box) ? { between: true } : {}) });
+      this.shownSay('air:hold', b, `${d ? told(this.called(d), how) : 'The'} guns of ${this.quarry() ?? placeName(this.place.name)} open up again on ${subjectOf(this.called(b)).whom}.`, { box, by, hold: false, ...(this.beats.has(box) ? { between: true } : {}) });
     }
     this.held = now;
   }
@@ -2425,6 +2653,7 @@ export class AirSim implements BattleSim<AirUnit> {
       ...this.heldLook(u, done),
       // (Switch 'aces') The veteran crews flying in it now, for its tag: 0 once the last of them is down or out of it.
       ...(this.vets.has(u.id) ? { vets: this.vetsFlying(u) } : {}),
+      ...(this.night && u.side === 'att' ? this.darkShown(u) : {}),
     };
   }
 
@@ -2579,7 +2808,8 @@ export class AirSim implements BattleSim<AirUnit> {
    * on the place; undefined for any other raid, a harbour's included. */
   private quarry(): string | undefined {
     const name = this.place.ships && !this.place.ships.law.harbour ? this.place.ships.law.fleets[0]?.name : undefined;
-    return name ? `the ${name}` : undefined;
+    // (And the bombers of a fight for the sky go for the airfields: AirPlace.fields.)
+    return name ? fleetName({ name }) : this.place.fields ? airfieldsOf(this.place.name) : undefined;
   }
 
   /** The band a box is drawn at: a torpedo box flies its run in low, though it is counted in the middle (ships.ts BAND). */
@@ -2735,6 +2965,8 @@ export class AirSim implements BattleSim<AirUnit> {
         const e = this.unit(c.target);
         if (!e || e.side === by || !flying(e)) return false;
         const us = fighters(c.units);
+        // (what it leaves for this, to go back to; one sent on from quarry to quarry goes back to what it did at first)
+        if (this.rules.rejoin) for (const u of us) if (u.job.do !== 'intercept' || !this.sent.has(u.id)) this.sent.set(u.id, { ...u.job });
         for (const u of us) u.job = { do: 'intercept', on: e.id };
         this.keptUp(us);
         this.aimAll();
@@ -2789,6 +3021,27 @@ export class AirSim implements BattleSim<AirUnit> {
           if (u.job.do === 'strafe' && b > 0) { u.job = { do: 'patrol', x: u.x, y: u.y }; this.keptUp([u]); }
           u.to = b as Band; u.climbT = 0; u.rise = false;
         });
+        return us.length > 0;
+      }
+      // A night raid (release 2, night.ts). Which flares to bomb on: go round once more for the green, or bomb as they lie.
+      case 'air:flares': {
+        if (!this.night) return false;
+        const us = mine(c.units).filter((u) => u.air === 'bmr' && u.job.do === 'route' && !u.dropped && !u.jettisoned && !this.night!.of(u.id).been);
+        for (const u of us) {
+          const g = this.night.of(u.id);
+          if (g.wait === (c.wait === true)) continue;
+          g.wait = c.wait === true;
+          // Called back in off its circle: it turns in from where it is, and has seen the green if they are down.
+          if (!g.wait && g.round) { g.been = this.night.flares.green.at !== null; g.round = null; }
+          this.say('air:round', u, g.wait ? told(this.called(u), '{N} will go round again and wait for the green flares.') : told(this.called(u), '{N} [goes|go] straight in.'), { wait: g.wait });
+        }
+        return us.length > 0;
+      }
+      // The corkscrew: shakes off a night fighter or a searchlight, and nobody can bomb while it lasts.
+      case 'air:corkscrew': {
+        if (!this.night) return false;
+        const us = mine(c.units).filter((u) => u.air === 'bmr' && this.night!.screw(this.night!.of(u.id)));
+        for (const u of us) this.say('air:corkscrew', u, told(this.called(u), '{N} [corkscrews|corkscrew].'), { for: NIGHT.corkscrew.for });
         return us.length > 0;
       }
       case 'air:jettison': {
@@ -2848,12 +3101,12 @@ export class AirSim implements BattleSim<AirUnit> {
    * The view, with land's two army bars in land's shape: breaking (how near each side is to breaking off, 0 to 1; it
    * breaks at 1) and contact (battle seconds of the first contact, null before it), so the 3D top bar reads both alike.
    */
-  view(as?: Side): BattleView<AirUnit> & { breaking: Record<Side, number>; contact: number | null; ships?: ReturnType<ShipBook['view']>; marks?: ReturnType<TroopBook['view']> } {
+  view(as?: Side): BattleView<AirUnit> & { breaking: Record<Side, number>; contact: number | null; ships?: ReturnType<ShipBook['view']>; marks?: ReturnType<TroopBook['view']>; night?: NightView } {
     const units = this.units.map((u) => ({ ...u, spotted: { att: this.sees('att', u), def: this.sees('def', u) } }))
       .filter((u) => !as || u.side === as || u.spotted[as]);
     const events = this.events;
     this.events = [];
-    return { t: this.t, limit: this.ticket.limit, units, balance: this.balance(), events, zones: this.zones, ai: { ...this.ai }, over: this.over, breaking: { att: this.nearBreak('att'), def: this.nearBreak('def') }, contact: this.metAt, ...(this.sea ? { ships: this.sea.view() } : {}), ...(this.troops ? { marks: this.troops.view() } : {}) };
+    return { t: this.t, limit: this.ticket.limit, units, balance: this.balance(), events, zones: this.zones, ai: { ...this.ai }, over: this.over, breaking: { att: this.nearBreak('att'), def: this.nearBreak('def') }, contact: this.metAt, ...(this.sea ? { ships: this.sea.view() } : {}), ...(this.troops ? { marks: this.troops.view() } : {}), ...(this.night ? { night: this.nightView() } : {}) };
   }
 
   /** Every event so far, for the after-action card and replays. */
@@ -2970,13 +3223,35 @@ export class AirSim implements BattleSim<AirUnit> {
   }
 
   /**
+   * The bombers that have dropped as their bombs count: by night each group's by the flares it bombed on and how
+   * scattered a corkscrew left it (night.ts); by day by the height it bombed from (day.ts; the day's cloud is in the law).
+   */
+  private hitsNow(): number {
+    const from = this.day?.from;
+    if (!this.night && !from?.size) return this.droppedNow();
+    const aim = (id: number): number => (this.night ? this.night.of(id).aim : DAY.height.aim[from!.get(id) ?? 1]);
+    return this.units.filter((u) => u.side === 'att' && u.air === 'bmr').reduce((t, u) => t + u.dropped * (u.dropped > 0 ? aim(u.id) : 1), 0);
+  }
+
+  /**
+   * How a raid's bombs counted beside the bombers that dropped them (1 the average night, or the usual height by day).
+   * Handed to the staff partway, those still on their way count as the staff's own would.
+   */
+  private bombsAim(): number {
+    const bs = this.units.filter((u) => u.side === 'att' && u.air === 'bmr');
+    const coming = this.staff ? bs.filter((b) => !off(b) && !b.dropped && !b.jettisoned && !away(b)).reduce((t, b) => t + b.n, 0) : 0;
+    const n = this.droppedNow() + coming;
+    return n > 0 ? (this.hitsNow() + coming) / n : 1;
+  }
+
+  /**
    * As each box bombs: whether the bombs dropped so far have cut the railway, or wrecked a factory outright, by the
    * campaign's own law against the field's throws (b397). Told once each, as it happens.
    */
   private bombsFall(): void {
     const L = this.place.bombs;
     if (!L) return;
-    const n = this.droppedNow();
+    const n = this.hitsNow();
     if (!this.railCut && railChanceOf(L, n) > this.rolls.rail) {
       this.railCut = true;
       this.say('air:rail', null, `The railway through ${placeName(this.place.name)} is cut.`, { x: SKY.target.x, y: SKY.target.y });
@@ -2996,10 +3271,13 @@ export class AirSim implements BattleSim<AirUnit> {
     const R = this.place.reckon, L = this.place.bombs;
     const lost = (s: Side): number => this.units.filter((u) => u.side === s).reduce((t, u) => t + u.n0 - u.n, 0);
     const dropped = this.droppedNow();
-    const worth = this.place.mission === 'superiority' ? 0
-      : this.sea ? this.sea.value()
+    // (A fight for the sky counts its bombs on the airfields too, as the campaign books them (fly) and as the raid card
+    // and staffChance weigh them. It counted nothing, so where bombers flew alone, six such fights in ten, the screen
+    // said BEHIND SO FAR to the last second and YOU LOST, and the card then a decisive victory: 92 of 371 raids of the
+    // air battle tester, 26 December 2026.)
+    const worth = this.sea ? this.sea.value()
       : this.troops ? this.troops.value(dropped, this.strafed)
-      : L ? bombWorth(L, dropped) + 300 * ((this.railCut ? 1 : 0) + (this.ruined ? 1 : 0))
+      : L ? bombWorth(L, this.hitsNow()) + 300 * ((this.railCut ? 1 : 0) + (this.ruined ? 1 : 0))
       : this.through0 > 0 ? R.value * Math.min(1.5, dropped / this.through0) : 0;
     const up = (s: Side): number => this.units.filter((u) => u.side === s && u.air === 'ftr' && flying(u)).reduce((t, u) => t + u.n, 0);
     const l = { att: lost('att'), def: lost('def') };
@@ -3022,7 +3300,7 @@ export class AirSim implements BattleSim<AirUnit> {
     if (L) {
       // By the campaign's own law (b397): what the bombers still getting through should do, and, for the railway and a
       // factory, what has happened already, or the chance the staff's own throw gives it from all the bombs.
-      const t = this.droppedNow(), T = Math.max(t, this.throughNow(bmrToCome));
+      const t = this.hitsNow(), T = Math.max(t, this.throughNow(bmrToCome) + t - this.droppedNow());
       // Handed over, a railway already cut stays cut, and the staff throw again for one not yet cut, from all the bombs.
       const rest = (done: boolean, p: (n: number) => number): number => (done ? 1 : p(T));
       pr = rest(this.railCut, (n) => railChanceOf(L, n));
@@ -3038,7 +3316,10 @@ export class AirSim implements BattleSim<AirUnit> {
       if (this.troops) value = this.troops.value(Math.max(this.droppedNow(), this.throughNow(bmrToCome)), this.strafedExpected());
     }
     const beats = (worth: number): number => { const x = Math.pow((foe + worth + 10) / (ftr + bmr + 10), R.k); return x / (1 + x); };
-    return (1 - pr) * (1 - pf) * beats(value) + pr * (1 - pf) * beats(value + 300) + (1 - pr) * pf * beats(value + 300) + pr * pf * beats(value + 600);
+    const all = (1 - pr) * (1 - pf) * beats(value) + pr * (1 - pf) * beats(value + 300) + (1 - pr) * pf * beats(value + 300) + pr * pf * beats(value + 600);
+    // (Over a place with nothing but a railway to win, the raid card's own word, campaign/airwar.ts shownChance: no more
+    // than the chance that the line is cut or an enemy aircraft shot down. It said 6% and the battle opened at 37%.)
+    return L && pf === 0 && R.value <= 1e-9 ? Math.max(0, Math.min(all, pr + (1 - pr) * Math.min(1, foe))) : all;
   }
 
   outcome(): AirOutcome {
@@ -3061,7 +3342,7 @@ export class AirSim implements BattleSim<AirUnit> {
     // A box that bombed lost u.n0 - u.dropped on the way in and u.dropped - u.n after; one that never bombed lost all its losses on the way.
     const after = att.reduce((s, u) => s + (u.dropped ? u.dropped - u.n : 0), 0);
     return {
-      groups: [...groups.values()], chance: this.place.chance,
+      groups: [...groups.values()], chance: this.place.chance, ...(this.place.told !== undefined ? { told: this.place.told } : {}),
       dropped: att.reduce((s, u) => s + u.dropped, 0), jettisoned: att.reduce((s, u) => s + (u.jettisoned ? u.n : 0), 0),
       lostBefore: att.reduce((s, u) => s + u.n0 - u.n, 0) - after, lostAfter: after,
       ...(this.quitter() ? { gaveUp: this.quitter()! } : {}),
@@ -3078,7 +3359,9 @@ export class AirSim implements BattleSim<AirUnit> {
       ...(this.troops?.law.reach ? { strafers: [...this.firedOn].sort((x, y) => x - y), strafeFire: this.fireOwed, strafedBy: Object.fromEntries([...this.booked].sort((x, y) => x[0] - y[0])), ...(this.ended.size ? { strafeEnd: Object.fromEntries([...this.ended].sort((x, y) => x[0] - y[0])) } : {}) } : {}),
       ...(this.place.bombs ? { rolls: this.staff ? { ...(this.railCut ? { rail: 0 } : {}), ...(this.ruined ? { ruin: 0 } : {}) } : { ...this.rolls }, railCut: this.railCut, ruined: this.ruined } : {}),
       // (Switch 'day') The day's aim for the campaign's bombs (a raid on a province), and its account for the after card.
-      ...(this.day ? { day: { aim: this.place.bombs ? this.day.cloud?.aim ?? 1 : 1, told: this.dayTold() } } : {}),
+      ...(this.day ? { day: { aim: this.place.bombs ? (this.day.cloud?.aim ?? 1) * (this.night ? 1 : this.bombsAim()) : 1, told: this.dayTold() } } : {}),
+      // (A night raid) How its bombs counted, and the after card's line on the flares they fell on.
+      ...(this.night ? { night: { aim: this.bombsAim(), told: this.nightTold() } } : {}),
       ...(this.aceRng && (this.aces.size || this.vets.size) ? { aces: this.acesBack() } : {}),
     };
   }
@@ -3092,9 +3375,10 @@ export class AirSim implements BattleSim<AirUnit> {
    */
   private judge(): { won: boolean; level: VictoryLevel; ratio: number } {
     const { ratio, lost, worth } = this.score();
-    // A side that gave up lost. A tie with nothing lost on either side and nothing hit is not a win (the break-off test).
-    const quit = this.quitter();
-    const won = quit ? quit === 'def' : ratio >= 1 && lost.att + lost.def + worth > 0;
+    // A side that gave up lost. A tie with nothing lost on either side and nothing hit is not a win (the break-off test),
+    // but for a sky the raider's fighters have swept (sweptSky).
+    const quit = this.quitter(), sent = (s: Side): number => this.units.filter((u) => u.side === s && u.air === 'ftr').reduce((t, u) => t + u.n, 0);
+    const won = quit ? quit === 'def' : ratio >= 1 && (lost.att + lost.def + worth > 0 || (this.place.mission === 'superiority' && sweptSky(sent('att'), sent('def'))));
     const level: VictoryLevel = won ? (ratio >= 2 ? 'Decisive victory' : 'Close victory') : ratio < 0.5 ? 'Decisive defeat' : 'Close defeat';
     return { won, level, ratio };
   }
@@ -3119,7 +3403,7 @@ export class AirSim implements BattleSim<AirUnit> {
     const bill = (s: Side) => ({ ftr: count(s, 'ftr'), bmr: count(s, 'bmr') });
     const quarry = this.quarry();
     const lines = afterWords({
-      place: this.place.name, ...(quarry ? { target: quarry } : {}), sky: this.place.mission === 'superiority', me, adj: { att: this.ticket.att.adj, def: this.ticket.def.adj },
+      place: this.place.name, ...(quarry ? { target: quarry } : {}), sky: this.place.mission === 'superiority' && this.place.fields !== 'alone', me, adj: { att: this.ticket.att.adj, def: this.ticket.def.adj },
       bombers: this.toStaff ? 0 : bombers0, dropped: out.dropped, jettisoned: Math.max(0, bombers0 - out.dropped - out.lostBefore), lostBefore: out.lostBefore, staff: this.toStaff,
       bill: this.toStaff ? null : { att: bill('att'), def: bill('def') }, before: this.before,
       ...(this.staff ? { how: staffHow(me, this.staff, this.place.chance) } : {}),
@@ -3170,11 +3454,11 @@ function laneOf(pieces: { x: number; y: number }[], road: [number, number][] | n
 
 /** What each kind of piece is called in a dispatch. */
 const MARK_WORDS: Record<string, string> = {
-  men: 'infantry', wagon: 'horse-drawn wagons', lorry: 'lorries', halftrack: 'half-tracks', car: 'staff cars', gun: 'field guns', aa: 'anti-aircraft guns', tank: 'tanks',
+  men: 'infantry', wagon: 'horse-drawn wagons', lorry: 'trucks', halftrack: 'half-tracks', car: 'staff cars', gun: 'field guns', aa: 'anti-aircraft guns', tank: 'tanks',
 };
 
 /**
- * The line for the biggest hit of a bomb pattern or a strafing pass, in plain words ("Bombs burst among the lorries:
+ * The line for the biggest hit of a bomb pattern or a strafing pass, in plain words ("Bombs burst among the trucks:
  * several are burning."); 'your' where the troops are the player's own.
  */
 function markWords(x: MarkNews, what: MarkWhat, own: boolean): string {

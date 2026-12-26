@@ -7,6 +7,9 @@
 #include "Battle/SeaBattle.h"
 
 #include "Battle/AirStage.h"
+#include "Battle/LandJson.h"
+#include "Battle/ScreenRestRule.h"
+#include "Battle/SeaAboard.h"
 #include "Battle/SeaAdmiral.h"
 #include "Battle/SeaAdmiralScreen.h"
 #include "Battle/SeaBattleScreen.h"
@@ -15,6 +18,9 @@
 #include "Battle/SeaLive.h"
 #include "Battle/SeaLiveDrive.h"
 #include "Battle/SeaLiveEye.h"
+#include "Battle/SeaOpening.h"
+#include "Battle/SeaRush.h"
+#include "Battle/ShipCrewFleet.h"
 #include "Campaign/CampaignGameMode.h"
 #include "Campaign/CampaignMapActor.h"
 #include "Campaign/CampaignSession.h"
@@ -34,6 +40,8 @@
 #include "TheaterCommand.h"
 #include "UnrealClient.h"
 
+#include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -44,6 +52,8 @@ struct FSeaLivePart
 	SeaLiveEye::Keeper Camera;
 	/** The film's own camera, while he watches it (C). */
 	SeaDirector::Director Film;
+	/** The one of her men running to their guns, as he takes the command (-TheaterSeaOpening=1). */
+	SeaOpening::Film Opening;
 	SeaFreeEye::Hands Hands;
 	std::vector<SeaAdmiral::Stand> Stands;
 	/** (for the check's drive) Whose each of Stands is: 0 the attacker's, 1 the defender's. */
@@ -158,6 +168,8 @@ bool ASeaBattle::BeginLiveCall(FCampaignSession* InSession, const FString& Funct
 		LivePart.Reset();
 		return false;
 	}
+	L.Action.Desk().OpensOnFilm(bSeaOpening);
+	L.Action.Desk().StepsAside(ScreenRest::RuleOn());
 	return true;
 }
 
@@ -252,12 +264,21 @@ bool ASeaBattle::StepLive(std::vector<SeaFeed::Frame>& Views, double& OutT)
 	L.Action.Orders();
 	// (-TheaterSeaGrand=1, while the film is on: the ships at their own weight in the quiet minutes too, and the time made good
 	// where one shot ends and the next begins)
-	const bool bFilmed = GrandBody && L.Film.Rolling();
-	L.Action.Stroll = bFilmed ? SeaGrand::Stroll : 0.0;
+	const bool bFilmed = GrandBody && L.Film.Rolling(), bOpens = bSeaOpening && L.Action.Desk().Opening();
+	L.Action.Stroll = bFilmed || bOpens ? SeaGrand::Stroll : 0.0;
+	L.Action.Holds = bFilmed ? L.Film.Holds() : 0.0; // (-TheaterSeaEpic=1: a ship's end is never run through)
 	if (bFilmed && L.Action.Behind() > 1.0 && L.Film.Ends(FreeDt))
 	{
 		RunOnTo(L.Action.RunOn(Views));
 		L.Film.Leave(); // (a fresh shot from where they have come to)
+	}
+	if (bOpens && L.Action.Behind() > 1.0 && L.Opening.Ends(FreeDt))
+	{
+		RunOnTo(L.Action.RunOn(Views)); // (and he takes over where they have come to)
+	}
+	if (BeganAt < 0.0 && !L.Action.Desk().Waiting())
+	{
+		BeganAt = RealT;
 	}
 	OutT = L.Action.Step(FreeDt, Views);
 	if (L.Action.Failures > 0 && !L.bSaidFailure)
@@ -268,9 +289,181 @@ bool ASeaBattle::StepLive(std::vector<SeaFeed::Frame>& Views, double& OutT)
 	return true;
 }
 
+void ASeaBattle::WatchEnds()
+{
+	struct FEnds : SeaDirector::Doom
+	{
+		explicit FEnds(const ASeaBattle& In) : Of(In) {}
+		virtual bool Goes(int Key, double BattleT, ShipEnd::Hers& Out, double& OutT, double& OutPace) const override
+		{
+			return Of.Stage && Of.Stage->GoesDown(Key, BattleT, Out, OutT, OutPace);
+		}
+		const ASeaBattle& Of;
+	};
+	FilmDoom = MakeShared<FEnds>(*this);
+}
+
+void ASeaBattle::BoardShips()
+{
+	// (what every place at every gun and off every rail shows, worked out beforehand on her finest model: Tools/sea_aboard/bake.sh)
+	std::string Text, Why;
+	const std::shared_ptr<std::map<std::string, SeaAboard::Faces>> Faces = std::make_shared<std::map<std::string, SeaAboard::Faces>>();
+	if (!LandJson::ReadFile(TCHAR_TO_UTF8(*FPaths::ConvertRelativePathToFull(FPaths::ProjectContentDir() / TEXT("Data/SeaAboard.json"))), Text) || !SeaAboard::ReadFaces(Text, *Faces, Why))
+	{
+		UE_LOG(LogTheater, Warning, TEXT("Sea battle: Content/Data/SeaAboard.json does not read (%s): nobody aboard is filmed from near."), Why.empty() ? TEXT("no such file") : UTF8_TO_TCHAR(Why.c_str()));
+	}
+	// (and the places on her decks from which her men are seen running to their guns, of the same making)
+	const std::shared_ptr<std::map<std::string, SeaRush::Hers>> Rush = std::make_shared<std::map<std::string, SeaRush::Hers>>();
+	if (bCrewStations && bLiveBattle
+		&& (!LandJson::ReadFile(TCHAR_TO_UTF8(*FPaths::ConvertRelativePathToFull(FPaths::ProjectContentDir() / TEXT("Data/SeaRush.json"))), Text) || !SeaRush::Read(Text, *Rush, Why)))
+	{
+		UE_LOG(LogTheater, Warning, TEXT("Sea battle: Content/Data/SeaRush.json does not read (%s): no battle opens among the men."), Why.empty() ? TEXT("no such file") : UTF8_TO_TCHAR(Why.c_str()));
+	}
+	FilmMen = MakeShared<SeaAboard::Men>();
+	FilmMen->Of = [this, Faces, Rush](int Key, SeaAboard::Her& Out)
+	{
+		AAirStage::FAboard Hers;
+		if (!Stage || !Stage->AboardOf(Key, Hers))
+		{
+			return false;
+		}
+		const auto Known = Faces->find(std::string(TCHAR_TO_UTF8(*Hers.Model)));
+		Out.Decks = Hers.Decks;
+		Out.Men = Hers.Men;
+		Out.Guns = Hers.Guns;
+		Out.Burns = Hers.Burns;
+		Out.Serve = [this, Key](int Gun) { return Stage ? static_cast<int>(Stage->CrewAtGun(Key, Gun)) : 0; };
+		Out.Rail = [this, Key](int Side, std::vector<double>& Along) { return Stage && Stage->CrewAtRail(Key, Side, Along); };
+		if (bGunsTurn)
+		{
+			Out.Mounts = Stage->GunMountsOf(Key);
+			Out.Lay = [this, Key](int Gun, SeaAboard::Laid& Lies)
+			{
+				FVector2D Axis;
+				FVector Trunnions;
+				return Stage && Stage->LightGunPose(Key, Gun, Lies.Turn, Lies.Raise, Axis, Trunnions);
+			};
+			Out.Heads = [this, Key](int Gun, std::vector<SeaAboard::Vec>& Tops)
+			{
+				std::vector<ShipCrew::GunHand> Hands;
+				if (!Stage || !Stage->CrewStandsAtGun(Key, Gun, Hands)) return false;
+				Tops.clear();
+				for (const ShipCrew::GunHand& One : Hands) Tops.push_back(SeaAboard::Vec{ One.Feet.X, One.Feet.Y, One.Feet.Z + One.Head });
+				return true;
+			};
+		}
+		Out.Seen = Known == Faces->end() ? nullptr : &Known->second;
+		const auto Runs = Rush->find(std::string(TCHAR_TO_UTF8(*Hers.Model)));
+		Out.Rush = Runs == Rush->end() ? nullptr : &Runs->second;
+		Out.Foresee = [this, Key](double Every, int Many, double GongIn, SeaRush::Crew& Then) { return Stage && Stage->CrewForesees(Key, Every, Many, GongIn, Then); };
+		const FVector At = BoardOf(Hers.At);
+		const auto Way = [this, &At](const FVector& Metre)
+		{
+			const FVector Off = (BoardOf(Metre) - At).GetSafeNormal();
+			return SeaAboard::Vec{ Off.X, Off.Y, Off.Z };
+		};
+		Out.Lies.At = SeaAboard::Vec{ At.X, At.Y, At.Z };
+		Out.Lies.Ahead = Way(Hers.Ahead);
+		Out.Lies.Starboard = Way(Hers.Starboard);
+		Out.Lies.Up = Way(Hers.Up);
+		if (bSeaDrench)
+		{
+			// (a camera on her weather deck keeps clear of her great guns, wherever they are trained)
+			Out.Barrels = [this, Key, Lies = Out.Lies](std::vector<SeaSoak::Barrel>& Great)
+			{
+				TArray<FStageTurret> Turrets;
+				const double* Long = DrawnLong.Find(Key);
+				if (!Stage || !Stage->Turrets(Key, Turrets)) return;
+				for (const FStageTurret& Each : Turrets)
+				{
+					TArray<FVector> Muzzles;
+					FVector Bore = FVector::ForwardVector;
+					bool bNear = false;
+					if (!Stage->TurretMuzzles(Key, Each.Mount, Muzzles, Bore, bNear)) continue;
+					const auto Hers = [&Lies](const FVector& Off)
+					{
+						const SeaAboard::Vec V{ Off.X, Off.Y, Off.Z };
+						return SeaAboard::Vec{ V.X * Lies.Ahead.X + V.Y * Lies.Ahead.Y + V.Z * Lies.Ahead.Z, V.X * Lies.Starboard.X + V.Y * Lies.Starboard.Y + V.Z * Lies.Starboard.Z, V.X * Lies.Up.X + V.Y * Lies.Up.Y + V.Z * Lies.Up.Z };
+					};
+					const FVector Middle(Lies.At.X, Lies.At.Y, Lies.At.Z);
+					for (const FVector& Muzzle : Muzzles)
+					{
+						const FVector Is = BoardOf(Muzzle);
+						Great.push_back({ Hers(Is - Middle), Hers((BoardOf(Muzzle + Bore * UnitsPerMetre) - Is).GetSafeNormal()), FMath::Clamp(0.055 * (Long ? *Long : 200.0), 4.0, 16.0) });
+					}
+				}
+			};
+		}
+		return true;
+	};
+	UE_LOG(LogTheater, Display, TEXT("Sea battle: the film camera goes among the men of the finer ships (%d models with a place at their guns)."), static_cast<int32>(Faces->size()));
+}
+
 void ASeaBattle::LiveNote(const SeaShow::Show& Show, double BattleT)
 {
 	LivePart->Film.Note(Show.Effects, BattleT);
+}
+
+bool ASeaBattle::OpensOn(const SeaShow::Show& Show, double Dt, SeaLiveEye::Shot& Out)
+{
+	FSeaLivePart& L = *LivePart;
+	SeaAdmiral::Desk& Desk = L.Action.Desk();
+	const bool bWaits = Desk.Waiting(), bOpens = Desk.Opening();
+	int32 Flag = INDEX_NONE;
+	if (Stage && (bWaits || bOpens))
+	{
+		const SeaShow::ShipOut* Ship = SeaLiveEye::FlagshipOf(Show, FreeSide, [this](int Key) { return Stage->HasCrew(Key); });
+		Flag = bOpens && L.Opening.Rolling() ? L.Opening.On() : Ship ? Ship->Key : INDEX_NONE;
+	}
+	if (Stage)
+	{
+		Stage->KeepAtHand(Flag);
+	}
+	if (!bWaits && !bOpens)
+	{
+		L.Opening.Leave();
+		return false;
+	}
+	L.Opening.bSun = FilmSun(L.Opening.SunFrom, L.Opening.SunUp);
+	if (!L.Opening.Of)
+	{
+		L.Opening.Of = FilmMen->Of;
+	}
+	if (bWaits)
+	{
+		L.Opening.Waits(Flag, Dt); // (he reads the card: meanwhile it looks round aboard her for the first picture)
+		return false;
+	}
+	if (!L.Opening.Rolling() && L.Opening.Begin(Flag))
+	{
+		UE_LOG(LogTheater, Display, TEXT("Sea battle (live): it opens on ship %d, among her men (-TheaterSeaOpening=1)."), Flag);
+	}
+	const bool bWas = L.Opening.Rolling();
+	if (L.Opening.Frame(Dt, Out))
+	{
+		if (Out.bCut)
+		{
+			UE_LOG(LogTheater, Display, TEXT("Sea battle (live): the opening shows them %s, %.1f s after BEGIN."), UTF8_TO_TCHAR(SeaOpening::NameOf(L.Opening.Showing())), RealT - BeganAt);
+		}
+		return true;
+	}
+	if (!bWas)
+	{
+		UE_LOG(LogTheater, Display, TEXT("Sea battle (live): nothing to show aboard ship %d (she is not at hand in her finest form, or has no place for it): no opening."), Flag);
+	}
+	Desk.OpeningDone();
+	return false;
+}
+
+bool ASeaBattle::FilmSun(double& OutFrom, double& OutUp) const
+{
+	const FVector Sun = bFieldDay ? DayKeyWay() : (Stage ? Stage->TowardSun() : FVector::ZeroVector);
+	const FVector Origin = World(0.0, 0.0, 0.0);
+	const double East = FVector::DotProduct(Sun, World(1.0, 0.0, 0.0) - Origin), North = FVector::DotProduct(Sun, World(0.0, 1.0, 0.0) - Origin);
+	const bool bSun = East * East + North * North > 1.0e-6;
+	OutFrom = bSun ? FMath::RadiansToDegrees(FMath::Atan2(East, North)) : 0.0;
+	OutUp = FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(Sun.GetSafeNormal().Z, -1.0, 1.0)));
+	return bSun;
 }
 
 void ASeaBattle::LiveAim(const SeaShow::Show& Show, double BattleT, FVector& From, FVector& To, double& Lens, bool& bOutCut)
@@ -297,33 +490,49 @@ void ASeaBattle::LiveAim(const SeaShow::Show& Show, double BattleT, FVector& Fro
 	SeaLiveEye::Seen In;
 	In.Show = &Show;
 	In.Long = &Long;
+	if (Stage)
+	{
+		// (the ships with a living crew: the wheel brings him alongside them)
+		In.Beside.Of = [](const void* Context, int Key) { return static_cast<const AAirStage*>(Context)->BesideShip(Key); };
+		In.Beside.Context = Stage.Get();
+	}
 	In.MySide = FreeSide;
 	In.RealDt = Dt;
-	In.Pace = L.Action.Pace();
+	In.Pace = L.Action.Asked();
 	In.Aspect = L.Aspect;
 	In.Sea = &FreeFloor;
 	In.BoardSize = Show.Board().Size;
 	In.Ceiling = FreeCeiling;
-	const bool bFilm = L.Camera.Films(Desk, Dt);
 	SeaLiveEye::Shot Filmed;
-	if (bFilm)
+	const bool bOpens = bSeaOpening && OpensOn(Show, Dt, Filmed);
+	const bool bFilm = L.Camera.Films(Desk, Dt);
+	if (bFilm && !bOpens)
 	{
 		// (where the sun stands on the board: a ship lit from the side has a shape)
-		const FVector Sun = bFieldDay ? DayKeyWay() : (Stage ? Stage->TowardSun() : FVector::ZeroVector);
-		const FVector Origin = World(0.0, 0.0, 0.0);
-		const double East = FVector::DotProduct(Sun, World(1.0, 0.0, 0.0) - Origin), North = FVector::DotProduct(Sun, World(0.0, 1.0, 0.0) - Origin);
-		L.Film.bSun = East * East + North * North > 1.0e-6;
-		L.Film.SunFrom = L.Film.bSun ? FMath::RadiansToDegrees(FMath::Atan2(East, North)) : 0.0;
+		double SunUp = 0.0;
+		L.Film.bSun = FilmSun(L.Film.SunFrom, SunUp);
 		if (GrandBody)
 		{
 			L.Film.bGrand = true;
-			L.Film.SunUp = FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(Sun.GetSafeNormal().Z, -1.0, 1.0)));
+			L.Film.Men = FilmMen.Get();
+			L.Film.bEpic = FilmDoom.IsValid();
+			L.Film.Dying = FilmDoom.Get();
+			L.Film.SunUp = SunUp;
+			// (a bow that goes into a sea, where the bows throw their filmed sheets; a deck under the water of a near miss, where the
+			// misses fling theirs over the ships)
+			L.Film.bPlunge = bSeaDrench && Weather.IsValid() && Effects.IsValid() && Effects->HasFilmWater();
+			L.Film.bDrench = bSeaDrench && bFlungWater && FilmMen.IsValid() && Effects.IsValid() && Effects->HasFilmFling();
 		}
 		Filmed = L.Film.Frame(In, BattleT);
 	}
 	else
 	{
 		L.Film.Leave();
+	}
+	if (SeaFreeEye::HandsMove(L.Hands))
+	{
+		// (the row `stepback`: a hand on the camera is a hand on the screen)
+		Desk.Touched();
 	}
 	L.Seen = L.Camera.Frame(In, Desk, L.Hands, bFilm ? &Filmed : nullptr);
 	if (GrandBody)
@@ -332,9 +541,10 @@ void ASeaBattle::LiveAim(const SeaShow::Show& Show, double BattleT, FVector& Fro
 		// camera waiting beside a ship for the shells keeps some of the columns of water for them, SeaShow::ColumnRoom)
 		GrandFelt = bFilm ? 1.0 : 0.35;
 		GrandRoll = L.Seen.Roll;
-		GrandKept = bFilm ? L.Film.KeepsColumns() : 0;
+		GrandKept = bFilm && !bOpens ? L.Film.KeepsColumns() : 0;
+		GrandKeptWithin = L.Film.KeepsWithin();
 	}
-	FreeHero = bFilm ? L.Film.On() : L.Camera.Following();
+	FreeHero = bOpens ? L.Opening.On() : bFilm ? L.Film.On() : L.Camera.Following();
 	bOutCut = L.Seen.bCut;
 	From = World(L.Seen.Eye.X, L.Seen.Eye.Y, L.Seen.Eye.Z);
 	To = World(L.Seen.Look.X, L.Seen.Look.Y, L.Seen.Look.Z);
@@ -369,6 +579,23 @@ void ASeaBattle::LiveAim(const SeaShow::Show& Show, double BattleT, FVector& Fro
 	L.OverFor = L.Action.Over() ? FMath::Max(L.OverFor, 0.0) + Dt : -1.0;
 }
 
+void ASeaBattle::LiveCut(double BattleT)
+{
+	const SeaDirector::Director& Film = LivePart->Film;
+	const int Hero = LivePart->Opening.Rolling() ? LivePart->Opening.On() : Film.On();
+	TArray<TPair<int32, FVector>> Aims;
+	if (bGunsTurn && FilmMen && Film.AtGun() > 0)
+	{
+		std::vector<std::pair<int, SeaAboard::Vec>> Firing;
+		FilmMen->Aims(Film.On(), Film.AtGun(), BattleT, Firing);
+		for (const std::pair<int, SeaAboard::Vec>& Each : Firing)
+		{
+			Aims.Emplace(Each.first, World(Each.second.X, Each.second.Y, Each.second.Z));
+		}
+	}
+	Stage->CutTo(EyeAt, EyeFacing.Vector(), EyeLens, BattleT, Hero, Aims);
+}
+
 void ASeaBattle::DriveLive(double BattleT)
 {
 	FSeaLivePart& L = *LivePart;
@@ -391,7 +618,7 @@ void ASeaBattle::DriveLive(double BattleT)
 	Hand.Wide = Room.X;
 	Hand.High = Room.Y;
 	// (one step a frame: the desk paints between a question and its answer, and the engine keeps only the last picture asked)
-	const SeaLive::DriveStep* Step = L.Drive.Due(L.RealFor, BattleT, L.OverFor);
+	const SeaLive::DriveStep* Step = L.Drive.Due(L.RealFor, BattleT, L.OverFor, L.Film.Rolling() ? SeaDirector::NameOf(L.Film.Showing()) : nullptr, L.Film.Age());
 	if (!Step)
 	{
 		return;
@@ -416,8 +643,9 @@ void ASeaBattle::DriveLive(double BattleT)
 
 void ASeaBattle::CloseLive()
 {
-	UE_LOG(LogTheater, Display, TEXT("Sea battle (live): closed after %.0f s, %d views, %d orders (%d refused), %d calls failed%s."), LivePart->RealFor, LivePart->Action.Views, LivePart->Action.OrdersSent,
-		LivePart->Action.OrdersRefused, LivePart->Action.Failures, LivePart->Action.Answer().empty() ? TEXT("; no result") : TEXT(""));
+	UE_LOG(LogTheater, Display, TEXT("Sea battle (live): closed after %.0f s, %d views, %d orders (%d refused), %d calls failed%s%s."), LivePart->RealFor, LivePart->Action.Views, LivePart->Action.OrdersSent,
+		LivePart->Action.OrdersRefused, LivePart->Action.Failures, LivePart->Action.Answer().empty() ? TEXT("; no result") : TEXT(""),
+		LivePart->Action.LastError.empty() ? TEXT("") : *(TEXT("; the last trouble: ") + SeaLiveParts::Broad(LivePart->Action.LastError)));
 	if (LivePart->Drive.On())
 	{
 		Quit(TEXT("the live battle's drive closed it")); // (its own "quit" would go down with the scene, and the campaign stand open behind it)

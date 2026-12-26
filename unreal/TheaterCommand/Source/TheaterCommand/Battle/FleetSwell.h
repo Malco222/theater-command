@@ -82,10 +82,11 @@ namespace FleetSwell
 		/** Which way a band's square lies (radians): each turned from the next, so that no line of sight runs along the sides of
 		 * more than one. A place X, Y of the board lies in it at (X cos + Y sin, Y cos - X sin) / Length. */
 		static double Lies(int B);
-		/** How much a band's squeeze counts toward the foam (the ripples' little, or it would show as specks). */
-		static double FoamShare(int B) { return B < 3 ? 1.0 : 0.35; }
+		/** How much a band's squeeze counts toward the foam: the smaller waves' less, so that the crests of the great ones break, in
+		 * long torn lines, and not a speck on every ripple. The shader's sums (FleetSeaInk.inl, Squeeze and Was) have the same. */
+		static double FoamShare(int B) { return B < 2 ? 1.0 : B == 2 ? 0.6 : 0.15; }
 		/** The same for the squeeze kept: the ripples leave nothing. */
-		static double KeptShare(int B) { return B < 3 ? 1.0 : 0.0; }
+		static double KeptShare(int B) { return B < 2 ? 1.0 : B == 2 ? 0.6 : 0.0; }
 		/** The wave lengths a band holds (metres). */
 		double Shortest(int B) const { return From[B]; }
 		double Longest(int B) const { return To[B]; }

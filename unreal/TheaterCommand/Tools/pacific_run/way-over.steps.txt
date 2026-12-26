@@ -1,0 +1,72 @@
+# The way to an enemy overseas (row wayover; ON in the ship list since 26 December 2026 by the coordinator's choice while the owner's card stood
+# unanswered, and the one saved game below carries the switch ON in itself as well: a rule a saved game has on stays on
+# when it is loaded). ONE launch,
+# 17 steps, about two minutes.
+# Launch words: -TheaterWorld -TheaterFar -TheaterScreenSize=medium -TheaterR2RowsAsShipped, window 1441 by 878,
+# -TheaterShots=<folder>, -TheaterSteps=<this file>, both absolute.
+# The saved game it loads lies gzipped in saves/ beside this file: unzip it INTO THE FOLDER OF THE STEP FILE first:
+#   gunzip -kc saves/usa-1944-07-no-way-to-japan.json.gz > "<folder of the step file>/usa-1944-07-no-way-to-japan.json"
+# It is the late wars' playtester's game of America (26 December 2026), taken up in July 1944: Germany beaten, Japan
+# untouched, six corps of three divisions in Pennsylvania that no road leads from to any front, and the battle fleet in
+# harbour at Midway. The switch was turned on by its own act and the game saved by the rules' own save before anything
+# was ordered. Every sentence quoted below is what the rules gave there on the version this file came with
+# (tests/way-over-steps-r2 pins them). How any of it LOOKS, and whether a line is cut off, is only known from the Mac.
+# Right: no ERROR in the log, no blank page, no sentence cut off, and each button named below on its own entry.
+
+# ---- America, July 1944: no way to Japan ----
+# 001: the saved game opens: America, July 1944
+load	usa-1944-07-no-way-to-japan.json	does
+# 002: MOVE THE ARMY, headed "A way to Japan by sea. 2 shores you could land on. 16 corps wait in the rear, and no
+# place at the front has room". Its first block is headed THE WAY TO JAPAN, over SHORES YOU COULD LAND ON, and says
+# "Your army cannot march to Japan: it must cross the sea. This is the crossing your staff would take. The landing
+# itself is always your own order." Its one entry is titled "Honolulu to Kushiro · six marches from Tokyo" and has
+# five lines: "From Kushiro a road leads to Tokyo, six marches on. It is three seas from Honolulu, your harbour, and
+# the crossing your ships can make most safely."; in amber "You cannot see who holds Kushiro. Aircraft based near it or
+# agents would show you before you sail."; "Five corps would go: XXIII Corps, XIX Corps, XX Corps, XXI Corps and XXII
+# Corps. None is at Honolulu yet; they could be there in about two months. Your ships carry eight corps a month."; in
+# amber "Japanese fighters hold the sky over Kushiro, and no invasion fleet can cross under them. Win the sky there
+# first. As things stand about 7 in 100 of the men would be caught at sea."; and, muted, "Once it is your plan, your
+# admirals keep a fleet off the beach and clear the sea on the way and your air staff fights for the sky over it."
+# Beside it two buttons: MAKE THIS THE PLAN and GO THERE
+open-page	moves
+# 003: the plan named. The note says: "The crossing from Honolulu to Kushiro is your plan now. Five corps go to
+# Honolulu, the last there in about a month. From next month your admirals clear the sea for it, and your air staff
+# fights for the sky over the beach. The landing itself stays your own order." The page is read again, headed now
+# "Your landing at Kushiro is being prepared. 2 shores you could land on. 16 corps wait in the rear, and no place at
+# the front has room": the block says "This is how your plan stands.", the entry's third line reads "Five corps would
+# go: XXIII Corps, XIX Corps, XX Corps, XXI Corps and XXII Corps. One corps stands at Honolulu, four are on the way.
+# Your ships carry eight corps a month.", its last line, in green, "This crossing is your plan. While it is your plan,
+# your admirals keep a fleet off the beach and clear the sea on the way and your air staff fights for the sky over
+# it.", and its buttons are now DROP THE PLAN, PICK UP THE ARMY and GO THERE
+press	MAKE THIS THE PLAN	does
+# 004: the beach on the map: Kushiro, in the north of Japan
+press	GO THERE
+# 005: Esc puts away whatever is still open
+close
+# 006: three armies at the front still have moves left: the first press shows the nudge
+end-month
+# 007: the second ends the month. August 1944
+end-month		does
+# 008 and 009: Esc, and the battle fleet's own page: PACIFIC FLEET, headed "Patrolling the waters off the Kuriles". Its note says
+# "Your admirals sent the Pacific Fleet into the waters off the Kuriles" and, further on, "Your admirals: it stands off
+# the Kuriles, off the beach your army means to land on."
+close
+open-page	fleet:39
+# 010 and 011: Esc, and MOVE THE ARMY again. The entry's second line now reads "You can see nobody at Kushiro.", its third
+# "Five corps would go: XX Corps, XXIII Corps, XIX Corps, XXI Corps and XXII Corps. Two corps stand at Honolulu, three
+# are on the way. Your ships carry eight corps a month.", its fourth, in amber, "Japanese fighters hold the sky over
+# Kushiro, and no invasion fleet can cross under them. Win the sky there first."
+close
+open-page	moves
+# 012: the plan dropped. The note says: "The plan is dropped. Your admirals and your air staff go back to their own
+# work; the corps on their way to the quay march on." The entry has the button MAKE THIS THE PLAN again
+press	DROP THE PLAN	does
+# 013: Esc
+close
+# 014 to 016: OPTIONS, ARMIES AND SUPPLY: the switch "The way to an enemy overseas" reads ON (this saved game has it on,
+# and so has a new campaign)
+press	MENU
+press	OPTIONS
+press	ARMIES AND SUPPLY
+# 017: back on the map
+press	BACK TO THE WAR

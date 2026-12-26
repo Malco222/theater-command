@@ -17,7 +17,6 @@
 #include "Sound/SoundWaveProcedural.h"
 #include "SubmixEffects/AudioMixerSubmixEffectDynamicsProcessor.h"
 
-#include <atomic>
 #include <cstring>
 
 namespace BattleSoundtrack
@@ -54,7 +53,7 @@ namespace BattleSoundtrack
 		return Where == BattleAtmosphere::Scene::Land ? TEXT("land") : Where == BattleAtmosphere::Scene::Sea ? TEXT("sea") : TEXT("air");
 	}
 
-	static bool ReadBytes(const FString& Name, std::vector<uint8_t>& Out)
+	bool ReadBytes(const FString& Name, std::vector<uint8_t>& Out)
 	{
 		TArray64<uint8> Bytes;
 		if (!FFileHelper::LoadFileToArray(Bytes, *PackFile(Name), FILEREAD_Silent) || Bytes.IsEmpty())
@@ -63,11 +62,6 @@ namespace BattleSoundtrack
 		}
 		Out.assign(Bytes.GetData(), Bytes.GetData() + Bytes.Num());
 		return true;
-	}
-
-	static float FromDb(double Db)
-	{
-		return static_cast<float>(FMath::Pow(10.0, Db / 20.0));
 	}
 
 	FNumbers Read(FString& OutText)
@@ -97,32 +91,6 @@ namespace BattleSoundtrack
 		Take("seaCeilingDb", N.SeaCeilingDb);
 		return N;
 	}
-
-	/** What making the frames costs the sound threads, for the log. */
-	struct FCost
-	{
-		std::atomic<int64> Bites{ 0 }, Frames{ 0 }, Cycles{ 0 }, Longest{ 0 };
-
-		void Add(uint64 From, int32 InFrames)
-		{
-			const int64 Took = static_cast<int64>(FPlatformTime::Cycles64() - From);
-			Bites.fetch_add(1, std::memory_order_relaxed);
-			Frames.fetch_add(InFrames, std::memory_order_relaxed);
-			Cycles.fetch_add(Took, std::memory_order_relaxed);
-			if (Took > Longest.load(std::memory_order_relaxed))
-			{
-				Longest.store(Took, std::memory_order_relaxed);
-			}
-		}
-
-		FString Say() const
-		{
-			const double Seconds = static_cast<double>(Frames.load(std::memory_order_relaxed)) / BattleScore::Rate;
-			const double Ms = FPlatformTime::ToMilliseconds64(static_cast<uint64>(Cycles.load(std::memory_order_relaxed)));
-			return FString::Printf(TEXT("%.0f s made in %lld bites, %.2f ms of work a second of sound, the longest bite %.2f ms"), Seconds, Bites.load(std::memory_order_relaxed),
-				Seconds > 0.0 ? Ms / Seconds : 0.0, FPlatformTime::ToMilliseconds64(static_cast<uint64>(Longest.load(std::memory_order_relaxed))));
-		}
-	};
 }
 
 // ---- One endless sound ------------------------------------------------------------------------------------------

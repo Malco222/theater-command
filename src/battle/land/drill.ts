@@ -35,7 +35,7 @@
 // back to it on his own feet.
 
 import data from '../../../data/battle/drill.json';
-import { DT, type Side, type Zone } from '../core/types';
+import { DT as TICK, type Side, type Zone } from '../core/types';
 import { GROUNDS, type Ground, type LandField } from './field';
 import { Digs, type Digger } from './digs';
 import { Trunks, type Going } from './trunks';
@@ -51,6 +51,13 @@ import { BOX_CELL, Houses, boxKey, type Box, type Girth, type Turn } from './rou
 import { farther, nearer } from './nearer';
 import { turnToDate } from '../../core/ticket';
 import type { Calibre } from '../core/types';
+
+/**
+ * The battle seconds the drill's step now running covers, and how many of the rules' steps that is: one, a tenth of a
+ * second, unless it runs at a wide stride (Drill.wide). Set as a step begins and put back as it ends (Drill.step), so what
+ * the rules ask between two steps, and any other battle's drill, always find the plain step here.
+ */
+let STEPS = 1, DT = TICK;
 
 /**
  * What a man, tank, gun or lorry is in his block. 'hmg' and 'mortar' (release 2: a support team's, Drill.teams) are a
@@ -894,6 +901,11 @@ function boxOverlap(ax: number, ay: number, af: number, al: number, aw: number, 
   return [least, nx, ny];
 }
 
+/** What a block carries over as its men are drawn up afresh on its way (Drill.back): how it goes, and since when. */
+const WAY = ['vx', 'vy', 'heading', 'speed', 'pushed', 'front', 'track', 'wx', 'wy', 'net', 'trod', 'jam', 'stuck', 'fast', 'slow', 'lastX', 'lastY', 'harm', 'phase', 'since'] as const;
+/** A block that has gone no further than this in the time nobody watched (metres), nor turned further (radians), keeps its men where they are (Drill.back). */
+const BACK = { stood: 3, turned: 0.15 };
+
 interface Squad {
   u: LandUnit;
   /**
@@ -1191,6 +1203,8 @@ export class Drill {
   private get wet(): boolean { return (this.wetField ??= this.b.field.ground.some((g) => riverAt(GROUNDS[g]))); }
   private readonly seed: number;
   private settled = false;
+  /** Where each block stood as the steps nobody watches began (unseen); null while the men are watched. */
+  private left: Map<number, { x: number; y: number; face: number }> | null = null;
   /**
    * Platoon cam (release 2; Brian, 22 November: "Do 2 and 3"): the squad leading each side's assault, as [block, group
    * (grp)], chosen every half second (Drill.pickLeads), and the battle time the next choice is made.
@@ -1321,6 +1335,7 @@ export class Drill {
 
   constructor(b: LandBattle, opts: { sections?: boolean; platoons?: boolean; book?: boolean; life?: boolean; hatches?: boolean; seasoned?: boolean; shellwise?: boolean; leaders?: boolean; tankmind?: boolean; tankmg?: boolean; exits?: boolean; teamwork?: boolean; fallen?: boolean; ownpace?: boolean; scale?: number } = {}) {
     this.b = b;
+    this.movedAt = Math.round(b.t / TICK);
     this.seed = b.ticket.seed;
     this.sections = !!opts.sections || !!opts.platoons;
     this.platoons = !!opts.platoons;
@@ -1376,7 +1391,7 @@ export class Drill {
    * (thin). They are kept under the block's id less one, negative, so no lookup by a block's id finds them, and the 3D
    * game draws them with the block's own men (view).
    */
-  private addMech(u: LandUnit): void {
+  private addMech(u: LandUnit, was?: Squad): void {
     const key = -(u.id + 1);
     this.squads.delete(key);
     if (!this.b.mech || u.kind !== 'arm') return;
@@ -1394,7 +1409,7 @@ export class Drill {
       tray: { value: c, enumerable: true },
       men0: { value: Math.round(u.men0 * M.share), enumerable: true },
     });
-    this.squads.set(key, this.make(v, { base, n: c, carriers, of: u.id }));
+    this.squads.set(key, this.make(v, { base, n: c, carriers, of: u.id }, was));
   }
 
   /**
@@ -1671,7 +1686,7 @@ export class Drill {
 
   // ---- Who is in a block ------------------------------------------------------------------------------------------
 
-  private make(u: LandUnit, mech?: { base: number; n: number; carriers: string[]; of: number }): Squad {
+  private make(u: LandUnit, mech?: { base: number; n: number; carriers: string[]; of: number }, was?: Squad): Squad {
     const men: Man[] = [], veh: Man[] = [];
     const n = mech ? mech.n : Math.max(0, u.figures0);
     const roles = rolesFor(u.kind, u.tray, n, u.team);
@@ -1749,6 +1764,8 @@ export class Drill {
       lastX: u.x, lastY: u.y, heading: u.face, speed: 0, vx: 0, vy: 0, pushed: false, track: [], wx: 0, wy: 0, net: 0, trod: 0, jam: 0, down: u.kind !== 'mot' && u.kind !== 'cav', fast: 0, slow: 0, close: false, ran: false, salvoAt: 0, ripple: 0, flank: 0, officerAt: 0, leap: true,
       m0: men.length, lost: 0, ...(mech ? { of: mech.of } : {}),
     };
+    // (drawn up again on its way, back(): it goes as it went)
+    if (was) for (const k of WAY) (sq as unknown as Record<string, unknown>)[k] = was[k];
     // Drawn up where the battle opens: each man at his place in the line, in the best cover near it.
     this.layStart(sq);
     return sq;
@@ -1776,10 +1793,12 @@ export class Drill {
   private layStart(sq: Squad): void {
     const u = sq.u;
     sq.phase = this.phaseOf(sq);
-    const tpl = u.kind === 'arm' || u.kind === 'art' ? 'line' : sq.phase === 'rest' ? 'rest' : 'line';
+    // (never a march column as a battle opens: nothing has moved yet; one drawn up again on its way may be in one, back)
+    const files = sq.phase === 'column' && u.kind !== 'arm' && u.kind !== 'art';
+    const tpl = files ? 'column' : u.kind === 'arm' || u.kind === 'art' ? 'line' : sq.phase === 'rest' ? 'rest' : 'line';
     for (const m of sq.men) {
       const [a, l] = this.slot(sq, m, tpl);
-      const s = toWorld(u, u.face, a, l);
+      const s = toWorld(u, files ? sq.heading : u.face, a, l);
       const best = this.seek(sq, m, s, this.threatDir(sq), sq.men);
       m.x = best.x; m.y = best.y; m.spot = [best.x, best.y]; m.cover = best.kind; m.slotAt = s;
       m.pose = u.kind === 'arm' ? 'halt' : u.kind === 'art' ? 'deployed' : u.kind === 'mot' || u.kind === 'cav' ? (u.kind === 'mot' ? 'mounted' : 'ride') : 'wait';
@@ -1814,7 +1833,51 @@ export class Drill {
 
   // ---- Each step ----------------------------------------------------------------------------------------------------
 
+  /** How many of the rules' steps the men are moved on at once (wide), and the step they were last moved at, counted from the battle's start. */
+  private stride = 1;
+  private movedAt: number;
+
+  /**
+   * How far the men are moved on at a time: 1, every step of the rules (a tenth of a battle second, as ever), or 2, every
+   * other one, by twice as much. For a big battle watched at a fast speed on a machine whose rules could not keep up with
+   * the picture (Battle/LandLivePace.h): the drill and the look at every man are four fifths of the rules' work there.
+   * At four times the speed he still sees each man at twice as many places a real second as at normal speed. Looks only:
+   * the fight reads nothing of the drill, so who wins, and when, stays the same (Tools/land_live/wide-check.ts).
+   */
+  wide(stride: number): void {
+    const n = stride >= 2 ? 2 : 1;
+    if (n === this.stride) return;
+    this.stride = n;
+    // (each block's track of where it stood is spaced by the step, so it is laid out anew: every other place of it, the
+    // newest kept, or one more halfway between each two)
+    for (const sq of this.squads.values()) {
+      const g = sq.track, to: number[] = [];
+      if (n === 2) for (let i = (g.length / 2 - 1) % 2; i < g.length / 2; i += 2) to.push(g[2 * i], g[2 * i + 1]);
+      else for (let i = 0; i < g.length; i += 2) {
+        if (i) to.push((g[i - 2] + g[i]) / 2, (g[i - 1] + g[i + 1]) / 2);
+        to.push(g[i], g[i + 1]);
+      }
+      sq.track = to;
+      sq.trod = 0;
+      for (let i = 2; i < to.length; i += 2) sq.trod += Math.hypot(to[i] - to[i - 2], to[i + 1] - to[i - 1]);
+    }
+  }
+
+  /** Whether the men have been moved on to where the battle now is: not after a step a wide stride leaves out. */
+  get upToDate(): boolean { return this.movedAt === Math.round(this.b.t / TICK); }
+
   step(): void {
+    const b = this.b, at = Math.round(b.t / TICK);
+    // (at a wide stride only the even steps move the men, and the battle's last and the one it stops at to ask him: what
+    // the rules took in between waits in the block's books, as it does within a step)
+    if (this.stride > 1 && at % this.stride && !b.over && b.aftermath?.phase !== 'ask') return;
+    STEPS = Math.min(this.stride, Math.max(1, at - this.movedAt));
+    DT = TICK * STEPS;
+    this.movedAt = at;
+    try { this.moveOn(); } finally { STEPS = 1; DT = TICK; }
+  }
+
+  private moveOn(): void {
     const b = this.b, t = b.t;
     // The battle's last step: the models the rules took in it fall (with their rounds) before every man stands easy.
     // (a man whose killing round is still in flight as the battle ends falls with the rest: dooms, at the last)
@@ -1831,28 +1894,7 @@ export class Drill {
     for (let i = this.bursts.length - 1; i >= 0; i--) if (this.bursts[i][2] <= t + 1e-6) { const [x, y] = this.bursts[i]; this.bursts.splice(i, 1); this.duck(x, y); }
     for (const sq of this.squads.values()) {
       const u = sq.u;
-      // The share of its strength it lost this step, smoothed over about two seconds.
-      const lost = Math.max(0, sq.lastStr - u.str) / Math.max(1e-6, u.str0);
-      sq.harm = sq.harm * 0.95 + (lost / DT) * 0.05;
-      sq.lastStr = u.str;
-      const moved = Math.hypot(u.x - sq.lastX, u.y - sq.lastY);
-      // The ground it makes, over about half a second (vx, vy) and over MOUNT.span (wx, wy): one jostled by the block beside
-      // it steps on and is pushed back every tenth of a second, and its men ran for its rear, its flank and its front by turns.
-      sq.vx = sq.vx * 0.8 + ((u.x - sq.lastX) / DT) * 0.2; sq.vy = sq.vy * 0.8 + ((u.y - sq.lastY) / DT) * 0.2;
-      sq.lastX = u.x; sq.lastY = u.y;
-      sq.track.push(u.x, u.y);
-      if (sq.track.length > 2) sq.trod += moved;
-      if (sq.track.length > 2 * (Math.round(MOUNT.span / DT) + 1)) {
-        const [x0, y0, x1, y1] = sq.track; sq.trod = Math.max(0, sq.trod - Math.hypot(x1 - x0, y1 - y0)); sq.track.splice(0, 2);
-      }
-      const span = (sq.track.length / 2 - 1) * DT;
-      sq.wx = span > 0 ? (u.x - sq.track[0]) / span : 0; sq.wy = span > 0 ? (u.y - sq.track[1]) / span : 0;
-      sq.net = Math.hypot(sq.wx, sq.wy);
-      this.gait(sq, span, moved);
-      sq.slow = sq.speed < MOUNT.down || sq.net < MOUNT.down ? sq.slow + DT : 0;
-      // Fast: making ground at a lorry's or a horse's pace, and going so now. A moment's check is not a halt: the count of
-      // fast seconds wears off then, and is gone once it has stood a second.
-      sq.fast = sq.net > MOUNT.up && sq.speed > MOUNT.up ? sq.fast + DT : sq.slow >= 1 ? 0 : Math.max(0, sq.fast - 2 * DT);
+      this.goes(sq);
       // (men whose killing round has reached them fall now, whatever their block is doing: HITS-5)
       this.dooms(sq);
       // (men who leave the field: a block out of the fight takes no more part in the drill; its men leave on their own)
@@ -1884,9 +1926,159 @@ export class Drill {
     this.shellKills.clear(); this.byOf.clear(); this.landAt.clear();
     for (const [id, by] of this.hitNow) this.hitLate.set(id, { t, by });
     this.hitNow.clear();
-    this.hullsApart();
+    this.hullsApart(DR.hulls.most * STEPS);
     if (b.escort) this.clearOfVehicles();
     if (t >= this.leadAt) { this.leadAt = t + 0.5; this.pickLeads(); }
+  }
+
+  /** What a block has lost and the ground it has made, a step on: what its men go by (its harm, its way, its pace). */
+  private goes(sq: Squad): void {
+    const u = sq.u;
+    // (what is smoothed step by step keeps its time: two steps' share at a wide stride)
+    const [calm, felt, held, now] = STEPS === 1 ? [0.95, 0.05, 0.8, 0.2] : [0.9025, 0.0975, 0.64, 0.36];
+    // The share of its strength it lost this step, smoothed over about two seconds.
+    const lost = Math.max(0, sq.lastStr - u.str) / Math.max(1e-6, u.str0);
+    sq.harm = sq.harm * calm + (lost / DT) * felt;
+    sq.lastStr = u.str;
+    const moved = Math.hypot(u.x - sq.lastX, u.y - sq.lastY);
+    // The ground it makes, over about half a second (vx, vy) and over MOUNT.span (wx, wy): one jostled by the block beside
+    // it steps on and is pushed back every tenth of a second, and its men ran for its rear, its flank and its front by turns.
+    sq.vx = sq.vx * held + ((u.x - sq.lastX) / DT) * now; sq.vy = sq.vy * held + ((u.y - sq.lastY) / DT) * now;
+    sq.lastX = u.x; sq.lastY = u.y;
+    sq.track.push(u.x, u.y);
+    if (sq.track.length > 2) sq.trod += moved;
+    if (sq.track.length > 2 * (Math.round(MOUNT.span / DT) + 1)) {
+      const [x0, y0, x1, y1] = sq.track; sq.trod = Math.max(0, sq.trod - Math.hypot(x1 - x0, y1 - y0)); sq.track.splice(0, 2);
+    }
+    const span = (sq.track.length / 2 - 1) * DT;
+    sq.wx = span > 0 ? (u.x - sq.track[0]) / span : 0; sq.wy = span > 0 ? (u.y - sq.track[1]) / span : 0;
+    sq.net = Math.hypot(sq.wx, sq.wy);
+    this.gait(sq, span, moved);
+    sq.slow = sq.speed < MOUNT.down || sq.net < MOUNT.down ? sq.slow + DT : 0;
+    // Fast: making ground at a lorry's or a horse's pace, and going so now. A moment's check is not a halt: the count of
+    // fast seconds wears off then, and is gone once it has stood a second.
+    sq.fast = sq.net > MOUNT.up && sq.speed > MOUNT.up ? sq.fast + DT : sq.slow >= 1 ? 0 : Math.max(0, sq.fast - 2 * DT);
+  }
+
+  /**
+   * A step of the fight that nobody watches (LiveBattle.pass, release 2, row `quickpass`; looks only, as all the drill):
+   * the men stay where they are, and only what must not stand still goes on: their blocks' ways and paces, a killing
+   * round in the air, a stretcher on its way, the men of a block that has left the fight. back() stands the rest again.
+   */
+  unseen(): void {
+    if (this.b.over) return;
+    // (every step of the rules is taken here, however far apart the men were moved on before: Drill.wide)
+    this.wide(1);
+    this.movedAt = Math.round(this.b.t / TICK);
+    if (!this.left) {
+      this.left = new Map();
+      for (const [key, sq] of this.squads) this.left.set(key, { x: sq.u.x, y: sq.u.y, face: sq.u.face });
+    }
+    this.hullGrid = null; this.footGrid = null;
+    this.drawOn();
+    for (const sq of this.squads.values()) {
+      this.goes(sq);
+      this.dooms(sq);
+      if (this.exits && this.leaves(sq)) continue;
+      if (sq.carries?.length) {
+        for (const c of sq.carries) this.carryStep(sq, c);
+        sq.carries = sq.carries.filter((c) => c.front.job === c || c.rear.job === c);
+      }
+    }
+    this.shellKills.clear(); this.byOf.clear(); this.landAt.clear(); this.hitNow.clear();
+    this.bursts.length = 0;
+  }
+
+  /**
+   * The men back after steps nobody watched (unseen): those of a block that has gone on are drawn up afresh where it is
+   * now, as it goes now, by what draws them up when the battle opens (make); those of one that has stood stay as they
+   * are. The fallen lie where they fell, and a stretcher and its bearers are where they have got to. Whom the block lost
+   * meanwhile lies on the field at once, with no round for him now. The steps after this one settle the rest: the
+   * picture comes back a few seconds on.
+   */
+  back(): void {
+    const left = this.left, t = this.b.t;
+    this.left = null;
+    if (!left) return;
+    // (a corps from next door that walked on meanwhile)
+    for (const u of this.b.units) this.join(u);
+    const gone = new Set<Man>();
+    for (const [key, was] of left) {
+      const sq = this.squads.get(key), u = sq?.u;
+      if (!sq || !u) continue;
+      sq.nextThink = t + roll(this.seed, u.id, key, 6) * 0.3;
+      if (key !== u.id || !live(u) || (Math.hypot(u.x - was.x, u.y - was.y) < BACK.stood && Math.abs(wrap(u.face - was.face)) < BACK.turned)) continue;
+      const its = [key, -(key + 1), -(key + 1) - 1e6, -(key + 1) - 2e6, -(key + 1) - 3e6];
+      const old = its.map((k) => this.squads.get(k)), h = this.trails.get(key);
+      this.digs?.leave(key);
+      this.squads.set(key, this.make(u, undefined, sq));
+      this.addMech(u, old[1]);
+      this.addEscorts(u);
+      if (h && this.trails.has(key)) this.trails.set(key, h);
+      its.forEach((k, i) => { const now = this.squads.get(k); if (old[i] && now) this.takeUp(old[i], now, gone); if (now) this.rolls(now); });
+      this.priMemo.delete(key);
+    }
+    for (const [k, list] of this.escorts) this.escorts.set(k, list.filter((m) => !gone.has(m)));
+    this.tankMemo = { t: -1, at: {} };
+    this.layApart();
+    // (his round was fired and landed while nobody watched: only a vehicle's is kept, for the hole it left in her)
+    const shot = this.shots.length;
+    for (const sq of this.squads.values()) if (live(sq.u) || !this.exits) { this.falls(sq); this.dooms(sq, true); }
+    this.shots.push(...this.shots.splice(shot).filter((r) => r.fc));
+    this.bursts.length = 0;
+  }
+
+  /** A block's men drawn up afresh (back) take over from those before them: the fallen, the stretchers and whoever is leaving are as they were, the rest are new. */
+  private takeUp(old: Squad, now: Squad, gone: Set<Man>): void {
+    const keeps = (m: Man): boolean => m.fell !== undefined || !!m.job || m.lv !== undefined || !!m.light;
+    for (const f of ['men', 'veh'] as const) for (let i = 0; i < now[f].length; i++) {
+      const m = old[f][i];
+      if (!m || m.n !== now[f][i].n) continue;
+      if (keeps(m)) now[f][i] = m; else gone.add(m);
+    }
+    for (const m of old.fo ?? []) gone.add(m);
+    now.lost = old.lost; now.lastStr = old.lastStr; now.shelledAt = old.shelledAt;
+    now.lying = old.lying; now.dressing = old.dressing; now.carries = old.carries;
+    now.brs = old.brs?.map((m) => (keeps(m) ? m : now.men.find((x) => x.n === m.n) ?? m));
+    for (const m of now.brs ?? []) m.br = true;
+    now.flank = old.flank; now.flankOf = old.flankOf; now.smokeAt = old.smokeAt; now.smokeLeft = old.smokeLeft; now.closeAt = old.closeAt;
+    now.nextThink = this.b.t;
+    now.memo = undefined;
+    // (a section whose first man has fallen joins another, as it had)
+    if (now.tier >= 1) for (const m of now.men) if (m.j === undefined && m.fell !== undefined) this.regroup(now, m);
+  }
+
+  /**
+   * Vehicles drawn up afresh while their block is on its way (back) are on their way with it: its lorries in their file
+   * with the men aboard, its tanks under way. Drawn up as a battle opens they stood behind it or at a halt, each took its
+   * order in its own moment, and they closed up on the block for the next twenty seconds.
+   */
+  private rolls(sq: Squad): void {
+    const v = sq.speed, u = sq.u;
+    if (v <= 0.4 || sq.phase === 'hold' || sq.phase === 'startline') return;
+    const way = this.bearing(sq), under = (m: Man): void => { m.pose = 'drive'; m.face = way; m.v = v; m.went = v; };
+    if (u.kind === 'arm') {
+      if (!this.tankmind) return;
+      for (const m of sq.men) if (m.role === 'tank' && m.fell === undefined && !m.tm && this.stands(sq, m)) {
+        under(m); m.way = v; m.tm = this.mindOf(sq, m, this.b.t);
+        const s = this.tankPlace(sq, m);
+        m.x = s[0]; m.y = s[1]; m.spot = s; m.slotAt = s; m.cover = 'none';
+      }
+      if (this.trunks) this.clearTrunks(sq);
+      this.clearAll(sq);
+      this.dryAll(sq);
+      return;
+    }
+    if (u.kind !== 'mot' || sq.down || !sq.veh.length || sq.men.some((m) => m.fell === undefined && !m.job && m.pose !== 'mounted')) return;
+    sq.veh.forEach((c, i) => {
+      const s = toWorld(u, way, 0, u.d / 2 - 8 - i * 18);
+      under(c); c.x = s[0]; c.y = s[1]; c.spot = s; c.slotAt = s; c.cover = 'none';
+      if (this.b.trucks) c.roadF = way;
+    });
+    if (this.trunks) this.clearTrunks(sq);
+    this.clearAll(sq);
+    this.dryAll(sq);
+    for (const m of sq.men) if (m.pose === 'mounted' && m.fell === undefined) { const p = this.seat(sq, m); m.x = p[0]; m.y = p[1]; m.spot = p; }
   }
 
   /**
@@ -6294,7 +6486,7 @@ export class Drill {
     let e: LandUnit | null | undefined, behind: number | undefined;
     for (const m of tanks) {
       // (her first order too from her own moment)
-      const tm = (m.tm ??= { next: t + lerpIn(T.take[m.k === 0 ? 0 : 1], roll(this.seed, u.id, m.n, 220)), ph: sq.phase, bnd: m.k % 2 ? 'cover' : 'go', halt: 0, settle: lerpIn(T.settle, roll(this.seed, u.id, m.n, 221)), nx: 0, nCyc: 0, vs: sq.speed });
+      const tm = (m.tm ??= this.mindOf(sq, m, t + lerpIn(T.take[m.k === 0 ? 0 : 1], roll(this.seed, u.id, m.n, 220))));
       if ((m.went ?? 0) < 0.3) tm.still ??= t;
       else tm.still = undefined;
       if (t < tm.next) continue;
@@ -6326,6 +6518,11 @@ export class Drill {
       this.mind(sq, m, tm, tanks, e, behind);
       if (m.pose === 'halt' && m.shot !== undefined && t - m.shot < 1.5) m.pose = 'fire';
     }
+  }
+
+  /** A tank's own mind as she is given her first order: she takes it up at battle time next. */
+  private mindOf(sq: Squad, m: Man, next: number): NonNullable<Man['tm']> {
+    return { next, ph: sq.phase, bnd: m.k % 2 ? 'cover' : 'go', halt: 0, settle: lerpIn(DR.tankmind.settle, roll(this.seed, sq.u.id, m.n, 221)), nx: 0, nCyc: 0, vs: sq.speed };
   }
 
   /**
@@ -7523,7 +7720,7 @@ export class Drill {
           if (m.role === 'tank' && m.pose === 'drive' && (bend ? Math.hypot(m.spot[0] - m.x, m.spot[1] - m.y) : d) < 30 && !m.deck && !m.lined && Math.abs(wrap(way - m.face)) > 1.9) { m.pose = 'reverse'; m.v = Math.min(m.v, 4); s = Math.min(d, m.v * DT); }
           const want = way + (m.pose === 'reverse' ? Math.PI : 0), f0 = m.face;
           // (among big trees she eases onto her way: turned at her full rate she swung over it and back with every new point)
-          m.face = turnTo(m.face, want, veh && this.trunks ? Math.min(rate, DR.trunks.ease * Math.abs(wrap(want - m.face)) + 0.002) : rate);
+          m.face = turnTo(m.face, want, veh && this.trunks ? Math.min(rate, DR.trunks.ease * STEPS * Math.abs(wrap(want - m.face)) + 0.002) : rate);
           // He turns before he goes: a man about-turns on the spot, a tank, a lorry or a gun slows while her nose is off
           // her way and pivots where it is far off: no one walks backward or crabs.
           const c = Math.cos(wrap(want - m.face));
@@ -7947,7 +8144,7 @@ export class Drill {
     if (m.fell !== undefined) return;
     // (on a bridge she keeps to her lane: no tree by its ends puts her off it)
     if (m.deck) m.wind = undefined;
-    const goes = MOVING.has(m.pose) && m.v > 0, touches = !m.deck && this.putOff(sq, m, K.off, m.wind?.thru);
+    const goes = MOVING.has(m.pose) && m.v > 0, touches = !m.deck && this.putOff(sq, m, K.off * STEPS, m.wind?.thru);
     if (!goes) { m.wind = undefined; m.jam = undefined; return; }
     const [L, W] = this.hullOf(sq, m), lim = this.pushes(sq, m);
     T.fell(m.x, m.y, this.hullFace(m), L / 2, W / 2, lim);
@@ -8140,7 +8337,7 @@ export class Drill {
       if (m.shot !== undefined && m.shot !== m.fired) {
         m.fired = m.shot;
         const w: Weapon | undefined = m.role === 'tank' || (m.role === 'gun' && u.team === 'atg') ? 'tank' : m.role === 'gun' ? 'gun' : m.role === 'mortar' ? 'mortar' : m.pose === 'throw_grenade' ? 'grenade' : m.role === 'at' ? 'at' : undefined;
-        if (w && m.aim && m.shot > t - 0.05) this.round(sq, m, w, m.aim);
+        if (w && m.aim && m.shot > t - DT + 0.05) this.round(sq, m, w, m.aim);
       }
       // A support team's machine gun on its tripod fires long bursts, close together, all the while it is firing; a
       // tank's machine guns (the drill book) bursts at the enemy's foot between her main gun's rounds.

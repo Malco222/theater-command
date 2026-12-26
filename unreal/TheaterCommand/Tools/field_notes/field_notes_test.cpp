@@ -738,7 +738,7 @@ int main(int Argc, char** Argv)
 			Check(FieldNotes::CountWords(New.Notes[K].Text) <= 30, New.Notes[K].Id + " with the new controls: 30 words at most (" + std::to_string(FieldNotes::CountWords(New.Notes[K].Text)) + ")");
 			Changed += New.Notes[K].Text != W.Notes[K].Text ? 1 : 0;
 		}
-		Check(Changed == 3 && New.Closing.Text != W.Closing.Text && FieldNotes::CountWords(New.Closing.Text) <= 30, "the view's, the pace's, the bar's and the closing note have new words (" + std::to_string(Changed) + ")");
+		Check(Changed == 4 && New.Closing.Text != W.Closing.Text && FieldNotes::CountWords(New.Closing.Text) <= 30, "the view's, the pace's, the units in hand's, the bar's and the closing note have new words (" + std::to_string(Changed) + ")");
 		Check(New.Notes[2].Text.find("minus and plus") != std::string::npos && New.Notes[2].Text.find("1, 2 and 3") == std::string::npos, "the pace is taught on the keys it is on");
 		FieldNotes::Words One;
 		Check(FieldNotes::ReadWords(Text, One, Why, { "clearhud" }) && One.Notes[2].Text == W.Notes[2].Text && One.Notes[6].Text == New.Notes[6].Text, "one control on: only its own notes change");
@@ -1000,6 +1000,84 @@ int main(int Argc, char** Argv)
 		Known.Frames(1.2);
 		Known.Frames(40.0);
 		Check(Known.Up() == "-" && Known.Saved.AllDone(WithKey) && Known.Saved.AllDone(W), "and nothing after it, with the row on or off again");
+	}
+
+	// ---- The battle's first shot (the rows grandopen and openshot): no note under it, and its moves are no deed of his ----
+	{
+		// (grandopen: BEGIN THE BATTLE, and in that very frame his screen is away and his view stands at the shot's end)
+		const auto Begin = [](Play& P)
+		{
+			P.F.bDeploying = false;
+			P.F.bBusy = P.F.bLed = true;
+			P.F.LookY += 400.0;
+			P.F.Heading += 0.6;
+			P.F.Zoom *= 0.5;
+		};
+		Play First;
+		First.Desk.Begin(W, FieldNotes::Book(), true);
+		First.F.bGeneral = First.F.bDeploying = true;
+		First.Frames(4.0);
+		Check(First.Up() == "ground", "setting out his army: the ground's note (" + First.Up() + ")");
+		Begin(First);
+		First.Frames(10.0);
+		Check(!First.Desk.Now().bStamped && !First.Saved.IsDone("ground"), "ten seconds of the first shot: held, not stamped out of his sight");
+		First.F.bBusy = First.F.bLed = false;
+		First.Frames(0.1);
+		Check(First.Desk.Now().bStamped && First.Desk.Now().StampAge < 0.1 && First.Saved.IsDone("ground"), "his screen back: DONE, before his eyes");
+		First.Frames(3.5);
+		Check(First.Up() == "look" && First.Desk.Now().Age < 0.5, "and only then the view's note, new (" + First.Up() + ")");
+
+		Play Second;
+		Second.Desk.Begin(W, FieldNotes::Book(), true);
+		Second.F.bGeneral = Second.F.bDeploying = true;
+		Second.Frames(2.0);
+		Second.F.Placed = 1;
+		Second.Frames(5.0);
+		Check(Second.Up() == "look" && !Second.Desk.Now().bStamped, "a unit set down: the view's note, still in the setup step (" + Second.Up() + ")");
+		Begin(Second);
+		Second.Frames(10.0);
+		Second.F.bBusy = Second.F.bLed = false;
+		Second.Frames(4.0);
+		Check(Second.Up() == "look" && !Second.Desk.Now().bStamped && !Second.Saved.IsDone("look"), "the shot moved his view, not he: the note still waits for him");
+		Second.F.LookX += 30.0;
+		Second.Frames(0.1);
+		Check(Second.Desk.Now().bStamped && Second.Saved.IsDone("look"), "he looks round himself: DONE");
+
+		// (nothing left to teach but later notes, and none up as he begins: the next comes with his screen, not before)
+		FieldNotes::Book Knows;
+		Knows.MarkDone("ground");
+		Knows.MarkDone("look");
+		Play Third;
+		Third.Desk.Begin(W, Knows, true);
+		Third.F.bGeneral = Third.F.bDeploying = true;
+		Third.Frames(2.0);
+		Begin(Third);
+		Third.Frames(10.0);
+		Check(Third.Up() == "-", "none goes up while his screen is away (" + Third.Up() + ")");
+		Third.F.bBusy = Third.F.bLed = false;
+		Third.Frames(0.1);
+		Check(Third.Up() == "clock", "the clock's as it is back (" + Third.Up() + ")");
+
+		// (openshot: his screen stays up while the view comes down)
+		Play Down;
+		Down.Desk.Begin(W, FieldNotes::Book(), true);
+		Down.F.bGeneral = Down.F.bDeploying = true;
+		Down.Frames(2.0);
+		Down.F.Placed = 1;
+		Down.Frames(5.0);
+		Down.F.bDeploying = false;
+		Down.F.bLed = true;
+		for (int K = 0; K < 60; ++K)
+		{
+			Down.F.LookY += 6.0;
+			Down.F.Zoom *= 0.98;
+			Down.Frames(0.1);
+		}
+		Check(Down.Up() == "look" && !Down.Desk.Now().bStamped, "the crane's shot comes down with the note up: no deed of his");
+		Down.F.bLed = false;
+		Down.F.bTopView = true;
+		Down.Frames(0.1);
+		Check(Down.Desk.Now().bStamped, "his own top view after it is");
 	}
 
 	// ---- A battle with no setup step: the ground's note waits for one; the closing note waits for all ----

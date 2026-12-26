@@ -924,10 +924,10 @@ int main(int Argc, char** Argv)
 							   !(std::isalnum(static_cast<unsigned char>(Minis[At + 9])) || Minis[At + 9] == '_');
 			Reads += bWord ? 1 : 0;
 		}
-		Check(Reads == 4 && Has(Minis, "(Raw->bShip ? FString(UTF8_TO_TCHAR(ShipPaintCore::KeyOf(ShipPaint).c_str())) : FString())") &&
+		Check(Reads == 5 && Has(Minis, "bTorpedoLoad ? 1 : 0) + FString(UTF8_TO_TCHAR(ShipPaintCore::KeyOf(ShipPaint).c_str()))") && Has(Minis, "(Raw->bShip ? FString(UTF8_TO_TCHAR(ShipPaintCore::KeyOf(ShipPaint).c_str())) : FString())") &&
 				  Has(Minis, "ShipPaintCore::Paint(At, ShipColours, ShipPaint)") && Has(Minis, "\t\tif (Raw->bShip && ShipPaint.bRustRamp && Raw->PaintColours.Num() > 0)\n") &&
 				  Has(Minis, "Fresh.Finish = bShipSteel ? ShipPaintCore::SteelFinish(At, ShipPaint) : 255;"),
-			"the miniatures read them in four places only: a ship's cache key, the run marks under the skin, and the ship branch's paint and its finish", std::to_string(Reads) + " reads");
+			"the miniatures read them in five places only: a ship's cache key, a map fleet's look (tc.Speed.KeepShips), the run marks under the skin, and the ship branch's paint and its finish", std::to_string(Reads) + " reads");
 		// (the run marks: made only under the skin, by the core's BodyAbove from the same wear and paints the branch hands the
 		// core, the file's own triangles and each point's facing, and handed to each point; with the skin off nothing is made,
 		// and nothing read)

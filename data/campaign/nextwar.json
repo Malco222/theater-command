@@ -1,0 +1,7 @@
+{
+  "_note": "Armies sail on to the next war (release 2, src/campaign/nextwar.ts, behind its switch). A computer-run country that ships its army over two oceans (world.json 'overseas', pacific.json 'runs') and has no enemy left across one of them sends the corps that stand idle there on to the other. 'first': corps a month that sail before the month's landings take the troopships; 'most': corps a month in all, the rest of them only on ships the landings and the ocean runs leave unused. 'months': how long the long passage takes, with no loss on the way. 'fit': a corps sails with at least this part of the men it can hold; one below it stays, fills up and sails later.",
+  "first": 1,
+  "most": 3,
+  "months": 2,
+  "fit": 0.7
+}

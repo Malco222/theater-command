@@ -694,7 +694,7 @@ def build_deck_shade():
     finish(m)
 
 
-def build_stage_sea():
+def build_stage_sea(name="M_StageSea", sky=True, shored=True, caps=True):
     """THE AIR BATTLE'S SEA (Brian, 21 November 2026 05:53Z: "make the water more detailed in the pearl harbor air
     battle scene"). The stage's sea (AirStage::BuildSea, and the shallows and reef over it) keeps its colour from the
     mesh, the deep paint and its long patches, and over it a surface that moves: the ripples picture the game paints
@@ -708,8 +708,18 @@ def build_stage_sea():
     the game paints, "Waves", CampaignTextures::MakeWaves); whitecaps break and leave their foam on the open sea
     ("FoamA", "FoamB", from the whitecaps' picture, "Foam", SeaFace::MakeFoam); and the shore's picture ("Shore",
     SeaFace::MakeShore) keeps a harbour, a loch or a lagoon calm and greener, the sea under a lee shore quiet for a
-    few kilometres, and breaks the surf along an open reef (the art director's notes on v2, 21 November 07:20Z)."""
-    m = new_material("M_StageSea")
+    few kilometres, and breaks the surf along an open reef (the art director's notes on v2, 21 November 07:20Z).
+
+    Waste, 26 December 2026 (tc.Speed.PlainSea, Battle/PlainSea.h): the same sea without the parts that come to nothing
+    where it is laid, as materials of their own, so that the chip does not work them out at every point of the water.
+    Nothing else differs: what stands between them is the same nodes with the same numbers.
+      sky=False     without the sky it mirrors: an air battle's sea, whose "SkyReflect" is 0;
+      shored=False  without the shore's picture and all it does (surf, harbour, reef, coral, the lee and the calm): a sea
+                    with no land in it, whose picture is one point of open sea (SeaFace::Shore: 1, 1, 1, 0);
+      caps=False    without the whitecaps: water that lies past "FoamFadeFrom" + "FoamFadeSpan" and past "FoamNear" +
+                    "FoamSpan" at every one of its points.
+    Tools/plain_sea/run.sh works all of them out side by side and holds them to the whole one's numbers."""
+    m = new_material(name)
     m.set_editor_property("tangent_space_normal", False)  # (the waves are summed in the world's own frame)
     MASK, DOT, SAT = unreal.MaterialExpressionComponentMask, unreal.MaterialExpressionDotProduct, unreal.MaterialExpressionSaturate
     colour = node(m, unreal.MaterialExpressionVertexColor, -900, -400)
@@ -775,11 +785,12 @@ def build_stage_sea():
     # to the ocean, alpha how closely it is shut in. A harbour, a loch or a lagoon keeps only its cat's-paws and
     # ripples; under a lee shore the swell is low and the whitecaps few for some kilometres; the surf breaks along an
     # open reef or shore.
-    shore = picture(m, "Shore", node(m, unreal.MaterialExpressionTextureCoordinate, -3200, 7100, coordinate_index=0), -3000, 7100, numbers=True)
-    edge = times(m, plus(m, (shore, "R"), -0.5, -2750, 7000), 1000.0, -2600, 7000)
-    shut = comp(shore, "A", -2750, 7300)
-    calm = one_in(m, unreal.MaterialExpressionOneMinus, shut, -2600, 7300)
-    fetched = times(m, (shore, "G"), calm, -2450, 7200)
+    if shored:
+        shore = picture(m, "Shore", node(m, unreal.MaterialExpressionTextureCoordinate, -3200, 7100, coordinate_index=0), -3000, 7100, numbers=True)
+        edge = times(m, plus(m, (shore, "R"), -0.5, -2750, 7000), 1000.0, -2600, 7000)
+        shut = comp(shore, "A", -2750, 7300)
+        calm = one_in(m, unreal.MaterialExpressionOneMinus, shut, -2600, 7300)
+        fetched = times(m, (shore, "G"), calm, -2450, 7200)
     # Cat's-paws and slicks: the wind's gusts roughen the water in patches some hundreds of metres across and drawn
     # out three to five times as long along the wind ("Gusts": the waves picture's slow unevenness, alpha, read
     # along the wind by "Gusts" and across it by "GustsAcross"; Gusts' alpha how much they vary, 0 none). In a gust
@@ -802,13 +813,16 @@ def build_stage_sea():
     # (with none, every patch as the usual one)
     gust = lerp(m, 0.65, one_in(m, SAT, plus(m, times(m, gusting, 1.6, -2450, 4600), -0.15, -2300, 4600), -2150, 4600), comp(gusts, "A", -2300, 4750), -2000, 4600)
     gusty = lerp(m, 0.45, 1.4, gust, -1850, 4600)
-    swell = times(m, swell, times(m, lerp(m, scalar(m, "LeeSwell", 0.3, -1400, 2900), 1.0, (shore, "G"), -1250, 2900), calm, -1100, 2900), -950, 300)
-    # (on a reef flat, within 300 m or so of its edge, the chop is kept at more than half: "ReefChop" of the calm taken
-    # off; a lagoon or a loch farther in lies calm)
-    reef_flat = times(m, one_in(m, SAT, times(m, edge, -1.0 / 30.0, -1700, 3300), -1550, 3300),
-                 one_in(m, SAT, times(m, plus(m, edge, 450.0, -1700, 3400), 1.0 / 150.0, -1550, 3400), -1400, 3400), -1250, 3350)
-    stilled = times(m, shut, lerp(m, 1.0, one_in(m, unreal.MaterialExpressionOneMinus, scalar(m, "ReefChop", 0.5, -1400, 3500), -1250, 3500), reef_flat, -1100, 3400), -950, 3300)
-    chop = times(m, chop, times(m, gusty, lerp(m, 1.0, scalar(m, "CalmChop", 0.3, -1400, 3100), stilled, -1250, 3100), -1100, 3100), -950, 1250)
+    if shored:
+        swell = times(m, swell, times(m, lerp(m, scalar(m, "LeeSwell", 0.3, -1400, 2900), 1.0, (shore, "G"), -1250, 2900), calm, -1100, 2900), -950, 300)
+        # (on a reef flat, within 300 m or so of its edge, the chop is kept at more than half: "ReefChop" of the calm taken
+        # off; a lagoon or a loch farther in lies calm)
+        reef_flat = times(m, one_in(m, SAT, times(m, edge, -1.0 / 30.0, -1700, 3300), -1550, 3300),
+                     one_in(m, SAT, times(m, plus(m, edge, 450.0, -1700, 3400), 1.0 / 150.0, -1550, 3400), -1400, 3400), -1250, 3350)
+        stilled = times(m, shut, lerp(m, 1.0, one_in(m, unreal.MaterialExpressionOneMinus, scalar(m, "ReefChop", 0.5, -1400, 3500), -1250, 3500), reef_flat, -1100, 3400), -950, 3300)
+        chop = times(m, chop, times(m, gusty, lerp(m, 1.0, scalar(m, "CalmChop", 0.3, -1400, 3100), stilled, -1250, 3100), -1100, 3100), -950, 1250)
+    else:
+        chop = times(m, chop, gusty, -950, 1250)
     slope = plus(m, plus(m, swell, chop, -800, 800), times(m, ripples, gusty, -950, 2250), -650, 1500)
     over = node(m, unreal.MaterialExpressionDivide, -950, -150)
     connect(node(m, unreal.MaterialExpressionPixelDepth, -1250, -200), "", over, "A")
@@ -816,223 +830,232 @@ def build_stage_sea():
     far = one_in(m, SAT, over, -800, -150)
     slope = times(m, slope, lerp(m, 1.0, scalar(m, "FarLean", 0.35, -800, 50), far, -650, 0), -500, 200)
     up = node(m, unreal.MaterialExpressionVertexNormalWS, -500, 400)
-    # WHITECAPS (the art director, 07:20Z): the whitecaps' picture (SeaFace::MakeFoam, "Foam": red its foam, green
-    # when each breaks, blue how far its crest has run, alpha a mottle) read twice ("FoamA", "FoamB": along the wind,
-    # drifting downwind as the water does; their alpha how many). Each whitecap breaks once in its read's cycle (13
-    # and 17 seconds, put out of step from place to place by "FoamShift", a slow unevenness, so that the picture's
-    # repeats do not break together): its crest runs down its length over "FoamRun" seconds as a short bright streak
-    # across the wind, brightening over the first 0.4 s, each point of it bright for "HeadHold" and fading over
-    # "HeadFade", and leaves behind it a see-through mottled tail that is gone 3 to 6 s later. More of them where the
-    # gusts blow (each breaks only where the gusts' share reaches its own, a figure drawn from its green), none where
-    # the water is shut in, few in a lee, none past "FoamFadeFrom" + "FoamFadeSpan".
-    # Far off (from "FoamNear", fully "FoamSpan" beyond it) a whitecap is a speck a pixel or two across and the
-    # picture's smaller pictures blur its crest's run away: there the whole whitecap flashes, as bright as the share
-    # of the pixel it covers above a fifth ("FarShare" of a near head's white), and only a few of them break
-    # ("FarCount" of the share near), so that the specks are as few as the art director passed in v2 and bright by
-    # their size.
-    run = scalar(m, "FoamRun", 1.8, -2350, 5000)
-    # (how long a whitecap's foam lasts behind it, times its 3 to 6 s: "TailLife", 1 for Pearl; little foam in a light
-    # breeze, grey-white foam for 10 to 20 s in a strong one, within the read's cycle)
-    tail_life = scalar(m, "TailLife", 1.0, -1450, 5500)
-    depth = node(m, unreal.MaterialExpressionPixelDepth, -3200, 4300)
+    if caps:
+        # WHITECAPS (the art director, 07:20Z): the whitecaps' picture (SeaFace::MakeFoam, "Foam": red its foam, green
+        # when each breaks, blue how far its crest has run, alpha a mottle) read twice ("FoamA", "FoamB": along the wind,
+        # drifting downwind as the water does; their alpha how many). Each whitecap breaks once in its read's cycle (13
+        # and 17 seconds, put out of step from place to place by "FoamShift", a slow unevenness, so that the picture's
+        # repeats do not break together): its crest runs down its length over "FoamRun" seconds as a short bright streak
+        # across the wind, brightening over the first 0.4 s, each point of it bright for "HeadHold" and fading over
+        # "HeadFade", and leaves behind it a see-through mottled tail that is gone 3 to 6 s later. More of them where the
+        # gusts blow (each breaks only where the gusts' share reaches its own, a figure drawn from its green), none where
+        # the water is shut in, few in a lee, none past "FoamFadeFrom" + "FoamFadeSpan".
+        # Far off (from "FoamNear", fully "FoamSpan" beyond it) a whitecap is a speck a pixel or two across and the
+        # picture's smaller pictures blur its crest's run away: there the whole whitecap flashes, as bright as the share
+        # of the pixel it covers above a fifth ("FarShare" of a near head's white), and only a few of them break
+        # ("FarCount" of the share near), so that the specks are as few as the art director passed in v2 and bright by
+        # their size.
+        run = scalar(m, "FoamRun", 1.8, -2350, 5000)
+        # (how long a whitecap's foam lasts behind it, times its 3 to 6 s: "TailLife", 1 for Pearl; little foam in a light
+        # breeze, grey-white foam for 10 to 20 s in a strong one, within the read's cycle)
+        tail_life = scalar(m, "TailLife", 1.0, -1450, 5500)
+        depth = node(m, unreal.MaterialExpressionPixelDepth, -3200, 4300)
 
-    def beyond(start, span, x, y):
-        """0 nearer than a distance, rising to 1 a span beyond it."""
-        over = node(m, unreal.MaterialExpressionDivide, x + 300, y)
-        connect(plus(m, depth, times(m, start, -1.0, x, y), x + 150, y), "", over, "A")
-        connect(span, "", over, "B")
-        return one_in(m, SAT, over, x + 450, y)
+        def beyond(start, span, x, y):
+            """0 nearer than a distance, rising to 1 a span beyond it."""
+            over = node(m, unreal.MaterialExpressionDivide, x + 300, y)
+            connect(plus(m, depth, times(m, start, -1.0, x, y), x + 150, y), "", over, "A")
+            connect(span, "", over, "B")
+            return one_in(m, SAT, over, x + 450, y)
 
-    blend = beyond(scalar(m, "FoamNear", 40000.0, -3200, 4400), scalar(m, "FoamSpan", 110000.0, -3200, 4480), -3000, 4400)
-    close = one_in(m, unreal.MaterialExpressionOneMinus, blend, -2400, 4400)
-    fade = one_in(m, unreal.MaterialExpressionOneMinus, beyond(scalar(m, "FoamFadeFrom", 400000.0, -3200, 4200), scalar(m, "FoamFadeSpan", 600000.0, -3200, 4280), -3000, 4200), -2400, 4200)
-    gather = times(m, times(m, fetched, fade, -2250, 4250), one_in(m, SAT, times(m, plus(m, gusty, -0.6, -1700, 4400), 1.6, -1550, 4400), -1400, 4400), -1250, 4300)
-    # (how many of them break, by the wind: "CapShare", 1 for Pearl's trade wind, the fleet battle's own wind setting
-    # it by the share of the sea whitecaps cover, Monahan's 3.84e-6 U^3.41, against the trade wind's; the art
-    # director's fleet water targets, 21 November 23:44Z)
-    gather = times(m, gather, scalar(m, "CapShare", 1.0, -1400, 4150), -1100, 4250)
-    count = times(m, gather, lerp(m, 1.0, scalar(m, "FarCount", 0.12, -1400, 4500), blend, -1250, 4500), -1100, 4400)
-    share = lerp(m, 1.0, scalar(m, "FarShare", 0.75, -1400, 4600), blend, -1250, 4600)
-    run_close = times(m, run, close, -2200, 5000)
-    hold = plus(m, scalar(m, "HeadHold", 0.1, -2350, 5080), times(m, run, blend, -2200, 5080), -2050, 5080)
-    head_fade = scalar(m, "HeadFade", 1.2, -2350, 5160)
-    head_lace = scalar(m, "HeadLace", 0.08, -2350, 5320)
-    rag = times(m, scalar(m, "HeadRag", 0.3, -2350, 5240), close, -2200, 5240)
-    shift_uv, shift_amount = slid("FoamShift", 4300)
-    shift = times(m, (picture(m, "Waves", shift_uv, -2550, 4300, numbers=True), "A"), shift_amount, -2350, 4300)
+        blend = beyond(scalar(m, "FoamNear", 40000.0, -3200, 4400), scalar(m, "FoamSpan", 110000.0, -3200, 4480), -3000, 4400)
+        close = one_in(m, unreal.MaterialExpressionOneMinus, blend, -2400, 4400)
+        fade = one_in(m, unreal.MaterialExpressionOneMinus, beyond(scalar(m, "FoamFadeFrom", 400000.0, -3200, 4200), scalar(m, "FoamFadeSpan", 600000.0, -3200, 4280), -3000, 4200), -2400, 4200)
+        gather = times(m, times(m, fetched, fade, -2250, 4250) if shored else fade, one_in(m, SAT, times(m, plus(m, gusty, -0.6, -1700, 4400), 1.6, -1550, 4400), -1400, 4400), -1250, 4300)
+        # (how many of them break, by the wind: "CapShare", 1 for Pearl's trade wind, the fleet battle's own wind setting
+        # it by the share of the sea whitecaps cover, Monahan's 3.84e-6 U^3.41, against the trade wind's; the art
+        # director's fleet water targets, 21 November 23:44Z)
+        gather = times(m, gather, scalar(m, "CapShare", 1.0, -1400, 4150), -1100, 4250)
+        count = times(m, gather, lerp(m, 1.0, scalar(m, "FarCount", 0.12, -1400, 4500), blend, -1250, 4500), -1100, 4400)
+        share = lerp(m, 1.0, scalar(m, "FarShare", 0.75, -1400, 4600), blend, -1250, 4600)
+        run_close = times(m, run, close, -2200, 5000)
+        hold = plus(m, scalar(m, "HeadHold", 0.1, -2350, 5080), times(m, run, blend, -2200, 5080), -2050, 5080)
+        head_fade = scalar(m, "HeadFade", 1.2, -2350, 5160)
+        head_lace = scalar(m, "HeadLace", 0.08, -2350, 5320)
+        rag = times(m, scalar(m, "HeadRag", 0.3, -2350, 5240), close, -2200, 5240)
+        shift_uv, shift_amount = slid("FoamShift", 4300)
+        shift = times(m, (picture(m, "Waves", shift_uv, -2550, 4300, numbers=True), "A"), shift_amount, -2350, 4300)
 
-    def caps(name, period, y):
-        uv, amount = slid(name, y)
-        sample = picture(m, "Foam", uv, -2550, y, numbers=True)
-        turn = plus(m, plus(m, times(m, clock, 1.0 / period, -2350, y + 200), (sample, "G"), -2200, y + 200), shift, -2100, y + 200)
-        cycle = times(m, one_in(m, unreal.MaterialExpressionFrac, turn, -2000, y + 200), period, -1900, y + 200)
-        # (how long since the crest ran over this point; a little ragged, so the streak's edges are not ruled)
-        age = plus(m, plus(m, cycle, times(m, times(m, (sample, "B"), run_close, -2050, y + 320), -1.0, -1900, y + 320), -1750, y + 260),
-                   times(m, plus(m, (sample, "A"), -0.5, -2050, y + 380), rag, -1900, y + 380), -1650, y + 300)
-        grown = one_in(m, SAT, times(m, age, 12.0, -1600, y + 260), -1450, y + 260)
-        young = node(m, unreal.MaterialExpressionDivide, -1500, y + 400)
-        connect(plus(m, age, times(m, hold, -1.0, -1650, y + 440), -1600, y + 400), "", young, "A")
-        connect(head_fade, "", young, "B")
-        fresh = one_in(m, SAT, plus(m, 1.0, times(m, young, -1.0, -1400, y + 400), -1300, y + 400), -1150, y + 400)
-        rising = one_in(m, SAT, times(m, cycle, 2.5, -1600, y + 480), -1450, y + 480)
-        # (whether this one breaks: its own figure against the gusts' share; far off, against a few of it)
-        rank = one_in(m, unreal.MaterialExpressionFrac, times(m, (sample, "G"), 13.37, -1750, y + 140), -1600, y + 140)
-        breaks = one_in(m, SAT, times(m, plus(m, count, times(m, rank, -1.0, -1450, y + 140), -1300, y + 140), 6.0, -1150, y + 140), -1000, y + 140)
-        # (far off, only where the whitecap covers more than a fifth of the pixel: its foam above that, from 0 to 1; and
-        # only its head and the start of its tail, where how far its crest has run, over how much foam there is, reads
-        # past three quarters: the Mac's release 2 check saw the whole whitecap, a tail up to 20 m long, flash at
-        # once as a hard slab 10 to 25 m long at 1.3 km)
-        some = node(m, unreal.MaterialExpressionMax, -2050, y - 40)
-        _feed(m, some, "A", (sample, "R"))
-        _feed(m, some, "B", 0.04)
-        run_over = node(m, unreal.MaterialExpressionDivide, -1900, y - 20)
-        _feed(m, run_over, "A", (sample, "B"))
-        _feed(m, run_over, "B", some)
-        heady = one_in(m, SAT, times(m, plus(m, run_over, -0.75, -1750, y - 20), 5.0, -1600, y - 20), -1450, y - 20)
-        far_cover = times(m, one_in(m, SAT, times(m, plus(m, (sample, "R"), -0.2, -1750, y + 60), 1.25, -1600, y + 60), -1450, y + 60), heady, -1400, y + 20)
-        cover = lerp(m, (sample, "R"), far_cover, blend, -1300, y + 60)
-        foam = times(m, times(m, cover, grown, -1150, y + 200), times(m, breaks, amount, -1000, y + 200), -850, y + 220)
-        # (only the crest's own line solid white: behind it, after "HeadLace" seconds, the foam is lacy, with holes)
-        mottle = one_in(m, SAT, plus(m, times(m, (sample, "A"), 1.6, -1150, y + 800), -0.2, -1000, y + 800), -850, y + 800)
-        behind = node(m, unreal.MaterialExpressionDivide, -1300, y + 520)
-        connect(age, "", behind, "A")
-        connect(head_lace, "", behind, "B")
-        laced = lerp(m, 1.0, mottle, times(m, one_in(m, SAT, behind, -1150, y + 520), close, -1000, y + 520), -850, y + 520)
-        head = times(m, foam, times(m, times(m, times(m, fresh, rising, -1000, y + 440), laced, -850, y + 480), share, -850, y + 440), -700, y + 300)
-        life = times(m, lerp(m, 3.0, 6.0, one_in(m, unreal.MaterialExpressionFrac, times(m, (sample, "G"), 7.31, -1600, y + 560), -1450, y + 560), -1300, y + 560), tail_life, -1200, y + 560)
-        fading = node(m, unreal.MaterialExpressionDivide, -1300, y + 640)
-        connect(age, "", fading, "A")
-        connect(life, "", fading, "B")
-        lasting = one_in(m, SAT, plus(m, 1.0, times(m, fading, -1.0, -1150, y + 640), -1000, y + 640), -850, y + 640)
-        after = one_in(m, SAT, times(m, plus(m, age, -0.1, -1150, y + 720), 3.3, -1000, y + 720), -850, y + 720)
-        tail = times(m, times(m, foam, times(m, lasting, after, -700, y + 680), -550, y + 500), times(m, mottle, 0.5, -700, y + 800), -400, y + 600)
-        return head, tail, sample
+        def caps(name, period, y):
+            uv, amount = slid(name, y)
+            sample = picture(m, "Foam", uv, -2550, y, numbers=True)
+            turn = plus(m, plus(m, times(m, clock, 1.0 / period, -2350, y + 200), (sample, "G"), -2200, y + 200), shift, -2100, y + 200)
+            cycle = times(m, one_in(m, unreal.MaterialExpressionFrac, turn, -2000, y + 200), period, -1900, y + 200)
+            # (how long since the crest ran over this point; a little ragged, so the streak's edges are not ruled)
+            age = plus(m, plus(m, cycle, times(m, times(m, (sample, "B"), run_close, -2050, y + 320), -1.0, -1900, y + 320), -1750, y + 260),
+                       times(m, plus(m, (sample, "A"), -0.5, -2050, y + 380), rag, -1900, y + 380), -1650, y + 300)
+            grown = one_in(m, SAT, times(m, age, 12.0, -1600, y + 260), -1450, y + 260)
+            young = node(m, unreal.MaterialExpressionDivide, -1500, y + 400)
+            connect(plus(m, age, times(m, hold, -1.0, -1650, y + 440), -1600, y + 400), "", young, "A")
+            connect(head_fade, "", young, "B")
+            fresh = one_in(m, SAT, plus(m, 1.0, times(m, young, -1.0, -1400, y + 400), -1300, y + 400), -1150, y + 400)
+            rising = one_in(m, SAT, times(m, cycle, 2.5, -1600, y + 480), -1450, y + 480)
+            # (whether this one breaks: its own figure against the gusts' share; far off, against a few of it)
+            rank = one_in(m, unreal.MaterialExpressionFrac, times(m, (sample, "G"), 13.37, -1750, y + 140), -1600, y + 140)
+            breaks = one_in(m, SAT, times(m, plus(m, count, times(m, rank, -1.0, -1450, y + 140), -1300, y + 140), 6.0, -1150, y + 140), -1000, y + 140)
+            # (far off, only where the whitecap covers more than a fifth of the pixel: its foam above that, from 0 to 1; and
+            # only its head and the start of its tail, where how far its crest has run, over how much foam there is, reads
+            # past three quarters: the Mac's release 2 check saw the whole whitecap, a tail up to 20 m long, flash at
+            # once as a hard slab 10 to 25 m long at 1.3 km)
+            some = node(m, unreal.MaterialExpressionMax, -2050, y - 40)
+            _feed(m, some, "A", (sample, "R"))
+            _feed(m, some, "B", 0.04)
+            run_over = node(m, unreal.MaterialExpressionDivide, -1900, y - 20)
+            _feed(m, run_over, "A", (sample, "B"))
+            _feed(m, run_over, "B", some)
+            heady = one_in(m, SAT, times(m, plus(m, run_over, -0.75, -1750, y - 20), 5.0, -1600, y - 20), -1450, y - 20)
+            far_cover = times(m, one_in(m, SAT, times(m, plus(m, (sample, "R"), -0.2, -1750, y + 60), 1.25, -1600, y + 60), -1450, y + 60), heady, -1400, y + 20)
+            cover = lerp(m, (sample, "R"), far_cover, blend, -1300, y + 60)
+            foam = times(m, times(m, cover, grown, -1150, y + 200), times(m, breaks, amount, -1000, y + 200), -850, y + 220)
+            # (only the crest's own line solid white: behind it, after "HeadLace" seconds, the foam is lacy, with holes)
+            mottle = one_in(m, SAT, plus(m, times(m, (sample, "A"), 1.6, -1150, y + 800), -0.2, -1000, y + 800), -850, y + 800)
+            behind = node(m, unreal.MaterialExpressionDivide, -1300, y + 520)
+            connect(age, "", behind, "A")
+            connect(head_lace, "", behind, "B")
+            laced = lerp(m, 1.0, mottle, times(m, one_in(m, SAT, behind, -1150, y + 520), close, -1000, y + 520), -850, y + 520)
+            head = times(m, foam, times(m, times(m, times(m, fresh, rising, -1000, y + 440), laced, -850, y + 480), share, -850, y + 440), -700, y + 300)
+            life = times(m, lerp(m, 3.0, 6.0, one_in(m, unreal.MaterialExpressionFrac, times(m, (sample, "G"), 7.31, -1600, y + 560), -1450, y + 560), -1300, y + 560), tail_life, -1200, y + 560)
+            fading = node(m, unreal.MaterialExpressionDivide, -1300, y + 640)
+            connect(age, "", fading, "A")
+            connect(life, "", fading, "B")
+            lasting = one_in(m, SAT, plus(m, 1.0, times(m, fading, -1.0, -1150, y + 640), -1000, y + 640), -850, y + 640)
+            after = one_in(m, SAT, times(m, plus(m, age, -0.1, -1150, y + 720), 3.3, -1000, y + 720), -850, y + 720)
+            tail = times(m, times(m, foam, times(m, lasting, after, -700, y + 680), -550, y + 500), times(m, mottle, 0.5, -700, y + 800), -400, y + 600)
+            return head, tail, sample
 
-    head_a, tail_a, foam_a = caps("FoamA", 13.0, 5200)
-    head_b, tail_b, _ = caps("FoamB", 17.0, 6100)
-    # (the two reads laid over each other: where both have foam, the more of it)
-    head = lerp(m, head_a, 1.0, head_b, -250, 5300)
-    tail = lerp(m, tail_a, 1.0, tail_b, -250, 5700)
-    # (near the eye the whitecaps fade, to "CapNearKeep" of themselves nearer than "CapNearFrom", wholly back
-    # "CapNearSpan" beyond it: close up their picture showed as flat white patches with hard edges, the art director on
-    # the Mac's Samar frames of 22 November, 01, 04, 05 and 07; the fleet action's stage sets 30 m, 60 m and 0.3, and
-    # elsewhere, as made, they keep all of themselves: Pearl's sea as it was)
-    near_keep = lerp(m, scalar(m, "CapNearKeep", 1.0, -700, 5900), 1.0,
-                     beyond(scalar(m, "CapNearFrom", 3000.0, -1000, 5960), scalar(m, "CapNearSpan", 6000.0, -1000, 6040), -900, 5980), -500, 5940)
-    head = times(m, head, near_keep, -100, 5300)
-    tail = times(m, tail, near_keep, -100, 5700)
-    # (or, in the fleet action's scene, torn near the eye into bubbles and threads as the ships' foam is, by the same text and
-    # the same picture (the row "seafoam", AAirStage::TearCaps): "CapLace" 1 there; elsewhere, as made, 0, and they stay as
-    # they are)
-    torn = custom(m, 100, 5500, "SeaCapsTorn", _sea_foam_texts()[1],
-                  {"CapPlace": sea_metres(m, position, scalar(m, "LaceUnits", 100.0, -1500, 6100), -1300, 6100), "CapHead": head, "CapTail": tail,
-                   "CapHow": times(m, scalar(m, "CapLace", 0.0, -300, 6200), close, -100, 6200), "Lace": lace_picture(m, -300, 6300)},
-                  (), unreal.CustomMaterialOutputType.CMOT_FLOAT2)
-    head = node_from(m, MASK, torn, 300, 5400, r=True, g=False, b=False, a=False)
-    tail = node_from(m, MASK, torn, 300, 5700, r=False, g=True, b=False, a=False)
-    # THE SURF on an open reef or shore (the art director: "a broken surf line on the reef"): a band about 90 m wide
-    # about the edge, more on the reef than off it, where the shore lies open to the ocean, broken into sections
-    # some hundreds of metres long that come and go ("SurfRead": the waves picture's slow unevenness, alpha, and its
-    # swell, red, read along the wind) and, near, the foam's mottle.
-    sets_uv, surf_amount = slid("SurfRead", 7600)
-    sets = picture(m, "Waves", sets_uv, -2550, 7600, numbers=True)
-    band = one_in(m, SAT, plus(m, 1.0, times(m, one_in(m, unreal.MaterialExpressionAbs, plus(m, edge, 20.0, -2450, 7900), -2300, 7900), -1.0 / 45.0, -2150, 7900), -2000, 7900), -1850, 7900)
-    exposed = one_in(m, SAT, times(m, plus(m, (shore, "B"), -0.3, -2450, 8000), 2.0, -2300, 8000), -2150, 8000)
-    sections = plus(m, plus(m, times(m, (sets, "A"), 2.2, -2350, 7500), -0.55, -2200, 7500), times(m, plus(m, (sets, "R"), -0.5, -2350, 7700), 0.6, -2200, 7700), -2050, 7600)
-    broken = one_in(m, SAT, plus(m, sections, times(m, times(m, plus(m, (foam_a, "A"), -0.5, -2050, 7800), 0.8, -1900, 7800), close, -1750, 7800), -1600, 7700), -1450, 7700)
-    surf = times(m, times(m, times(m, band, exposed, -1700, 7950), broken, -1300, 7850), times(m, surf_amount, lerp(m, 1.0, 0.75, far, -1300, 8050), -1150, 8000), -1000, 7900)
-    # (and inside the break its whitewater, lacy, fading over the next 60 m toward the shore, so the line reads from
-    # 1,500 m: "Wash" how white; the art director on v3)
-    wash = times(m, one_in(m, SAT, times(m, plus(m, edge, 80.0, -1700, 8200), 1.0 / 60.0, -1550, 8200), -1400, 8200),
-                 one_in(m, SAT, times(m, plus(m, edge, 10.0, -1700, 8300), -0.1, -1550, 8300), -1400, 8300), -1250, 8250)
-    lacy = lerp(m, one_in(m, SAT, plus(m, times(m, (foam_a, "A"), 1.6, -1700, 8400), -0.2, -1550, 8400), -1400, 8400), 0.6, blend, -1250, 8400)
-    washed = times(m, times(m, times(m, wash, exposed, -1100, 8250), broken, -950, 8250), times(m, lacy, scalar(m, "Wash", 0.55, -1250, 8500), -1100, 8450), -800, 8300)
-    surf = lerp(m, surf, 1.0, washed, -650, 8000)
-    head = lerp(m, head, 1.0, surf, 50, 5400)
+        head_a, tail_a, foam_a = caps("FoamA", 13.0, 5200)
+        head_b, tail_b, _ = caps("FoamB", 17.0, 6100)
+        # (the two reads laid over each other: where both have foam, the more of it)
+        head = lerp(m, head_a, 1.0, head_b, -250, 5300)
+        tail = lerp(m, tail_a, 1.0, tail_b, -250, 5700)
+        # (near the eye the whitecaps fade, to "CapNearKeep" of themselves nearer than "CapNearFrom", wholly back
+        # "CapNearSpan" beyond it: close up their picture showed as flat white patches with hard edges, the art director on
+        # the Mac's Samar frames of 22 November, 01, 04, 05 and 07; the fleet action's stage sets 30 m, 60 m and 0.3, and
+        # elsewhere, as made, they keep all of themselves: Pearl's sea as it was)
+        near_keep = lerp(m, scalar(m, "CapNearKeep", 1.0, -700, 5900), 1.0,
+                         beyond(scalar(m, "CapNearFrom", 3000.0, -1000, 5960), scalar(m, "CapNearSpan", 6000.0, -1000, 6040), -900, 5980), -500, 5940)
+        head = times(m, head, near_keep, -100, 5300)
+        tail = times(m, tail, near_keep, -100, 5700)
+        # (or, in the fleet action's scene, torn near the eye into bubbles and threads as the ships' foam is, by the same text and
+        # the same picture (the row "seafoam", AAirStage::TearCaps): "CapLace" 1 there; elsewhere, as made, 0, and they stay as
+        # they are. "CapCrisp" 1 in a sea battle, whose waves are close by made anew out of that foam (Battle/SeaCaps.h); elsewhere 0)
+        torn = custom(m, 100, 5500, "SeaCapsTorn", _sea_foam_texts()[1],
+                      {"CapPlace": sea_metres(m, position, scalar(m, "LaceUnits", 100.0, -1500, 6100), -1300, 6100), "CapHead": head, "CapTail": tail,
+                       "CapHow": times(m, scalar(m, "CapLace", 0.0, -300, 6200), close, -100, 6200),
+                       "CapCrisp": times(m, scalar(m, "CapCrisp", 0.0, -300, 6400), close, -100, 6400), "Lace": lace_picture(m, -300, 6300)},
+                      (), unreal.CustomMaterialOutputType.CMOT_FLOAT2)
+        head = node_from(m, MASK, torn, 300, 5400, r=True, g=False, b=False, a=False)
+        tail = node_from(m, MASK, torn, 300, 5700, r=False, g=True, b=False, a=False)
+    if shored:
+        # THE SURF on an open reef or shore (the art director: "a broken surf line on the reef"): a band about 90 m wide
+        # about the edge, more on the reef than off it, where the shore lies open to the ocean, broken into sections
+        # some hundreds of metres long that come and go ("SurfRead": the waves picture's slow unevenness, alpha, and its
+        # swell, red, read along the wind) and, near, the foam's mottle.
+        sets_uv, surf_amount = slid("SurfRead", 7600)
+        sets = picture(m, "Waves", sets_uv, -2550, 7600, numbers=True)
+        band = one_in(m, SAT, plus(m, 1.0, times(m, one_in(m, unreal.MaterialExpressionAbs, plus(m, edge, 20.0, -2450, 7900), -2300, 7900), -1.0 / 45.0, -2150, 7900), -2000, 7900), -1850, 7900)
+        exposed = one_in(m, SAT, times(m, plus(m, (shore, "B"), -0.3, -2450, 8000), 2.0, -2300, 8000), -2150, 8000)
+        sections = plus(m, plus(m, times(m, (sets, "A"), 2.2, -2350, 7500), -0.55, -2200, 7500), times(m, plus(m, (sets, "R"), -0.5, -2350, 7700), 0.6, -2200, 7700), -2050, 7600)
+        # (without the whitecaps the water is far off, where the mottle is gone: "close" 0, "blend" 1)
+        mottled = plus(m, sections, times(m, times(m, plus(m, (foam_a, "A"), -0.5, -2050, 7800), 0.8, -1900, 7800), close, -1750, 7800), -1600, 7700) if caps else sections
+        broken = one_in(m, SAT, mottled, -1450, 7700)
+        surf = times(m, times(m, times(m, band, exposed, -1700, 7950), broken, -1300, 7850), times(m, surf_amount, lerp(m, 1.0, 0.75, far, -1300, 8050), -1150, 8000), -1000, 7900)
+        # (and inside the break its whitewater, lacy, fading over the next 60 m toward the shore, so the line reads from
+        # 1,500 m: "Wash" how white; the art director on v3)
+        wash = times(m, one_in(m, SAT, times(m, plus(m, edge, 80.0, -1700, 8200), 1.0 / 60.0, -1550, 8200), -1400, 8200),
+                     one_in(m, SAT, times(m, plus(m, edge, 10.0, -1700, 8300), -0.1, -1550, 8300), -1400, 8300), -1250, 8250)
+        lacy = lerp(m, one_in(m, SAT, plus(m, times(m, (foam_a, "A"), 1.6, -1700, 8400), -0.2, -1550, 8400), -1400, 8400), 0.6, blend, -1250, 8400) if caps else 0.6
+        washed = times(m, times(m, times(m, wash, exposed, -1100, 8250), broken, -950, 8250), times(m, lacy, scalar(m, "Wash", 0.55, -1250, 8500), -1100, 8450), -800, 8300)
+        surf = lerp(m, surf, 1.0, washed, -650, 8000)
+        head = lerp(m, head, 1.0, surf, 50, 5400) if caps else surf
     # The colour: the mesh's paint; a harbour's water greener and greyer ("HarbourColour", "HarbourShare") away from
     # its edge; a slick a little lighter and a gust a little darker ("SlickLight", "GustDark"); the whitecaps' tails
     # aqua and see-through ("TailColour") and their heads and the surf white ("HeadColour").
     painted = times(m, to_linear, vector(m, "Tint", (1.0, 1.0, 1.0, 1.0), -700, -250), -500, -400)
-    harbour = times(m, times(m, shut, one_in(m, SAT, times(m, plus(m, edge, -60.0, -1250, -700), 1.0 / 150.0, -1100, -700), -950, -700), -800, -650),
-                    scalar(m, "HarbourShare", 0.85, -950, -550), -650, -650)
-    painted = lerp(m, painted, vector(m, "HarbourColour", (0.06, 0.11, 0.075, 1.0), -650, -550), harbour, -400, -550)
-    # (a reef flat or lagoon a clearer, deeper turquoise-green, "ReefColour" by "ReefShare", with darker coral heads
-    # some tens of metres across where the waves picture's slow unevenness, 900 m to it and still, runs high:
-    # "CoralRead", "CoralDark"; the art director on v3: Ewa's reef read as pale ice)
-    reef = one_in(m, SAT, times(m, edge, -1.0 / 30.0, -950, -1000), -800, -1000)
-    coral_uv, _ = slid("CoralRead", -1300)
-    coral = times(m, one_in(m, SAT, times(m, plus(m, (picture(m, "Waves", coral_uv, -2550, -1300, numbers=True), "A"), -0.52, -2350, -1300), 4.0, -2200, -1300), -2050, -1300), reef, -800, -1150)
-    painted = lerp(m, painted, vector(m, "ReefColour", (0.021, 0.30, 0.26, 1.0), -650, -1000), times(m, reef, scalar(m, "ReefShare", 0.6, -800, -900), -650, -900), -400, -950)
-    painted = times(m, painted, one_in(m, unreal.MaterialExpressionOneMinus, times(m, coral, scalar(m, "CoralDark", 0.45, -800, -1250), -650, -1200), -500, -1200), -300, -1000)
+    if shored:
+        harbour = times(m, times(m, shut, one_in(m, SAT, times(m, plus(m, edge, -60.0, -1250, -700), 1.0 / 150.0, -1100, -700), -950, -700), -800, -650),
+                        scalar(m, "HarbourShare", 0.85, -950, -550), -650, -650)
+        painted = lerp(m, painted, vector(m, "HarbourColour", (0.06, 0.11, 0.075, 1.0), -650, -550), harbour, -400, -550)
+        # (a reef flat or lagoon a clearer, deeper turquoise-green, "ReefColour" by "ReefShare", with darker coral heads
+        # some tens of metres across where the waves picture's slow unevenness, 900 m to it and still, runs high:
+        # "CoralRead", "CoralDark"; the art director on v3: Ewa's reef read as pale ice)
+        reef = one_in(m, SAT, times(m, edge, -1.0 / 30.0, -950, -1000), -800, -1000)
+        coral_uv, _ = slid("CoralRead", -1300)
+        coral = times(m, one_in(m, SAT, times(m, plus(m, (picture(m, "Waves", coral_uv, -2550, -1300, numbers=True), "A"), -0.52, -2350, -1300), 4.0, -2200, -1300), -2050, -1300), reef, -800, -1150)
+        painted = lerp(m, painted, vector(m, "ReefColour", (0.021, 0.30, 0.26, 1.0), -650, -1000), times(m, reef, scalar(m, "ReefShare", 0.6, -800, -900), -650, -900), -400, -950)
+        painted = times(m, painted, one_in(m, unreal.MaterialExpressionOneMinus, times(m, coral, scalar(m, "CoralDark", 0.45, -800, -1250), -650, -1200), -500, -1200), -300, -1000)
     painted = times(m, painted, lerp(m, scalar(m, "SlickLight", 1.12, -550, -800), scalar(m, "GustDark", 0.88, -550, -700), gust, -400, -750), -250, -600)
-    # THE SKY ON THE WATER (the sea battle's low eye, Brian, 21 November 23:37Z: "make the water more realistic"; the
-    # art director's fleet water targets, 23:44Z). Water mirrors the sky, more the lower it is looked at (Schlick's
-    # Fresnel, a fiftieth straight down). But the sea is rough: of its facets, a low eye sees those leaning toward it
-    # (the others hide behind them), which mirror higher, darker sky, and less of it. So each point is seen as a facet
-    # leaning toward the eye by "SkyTilt" (radians: the wind's slopes, Cox and Munk's, set by the game), less the lower
-    # it is looked at ("SkyTiltFall"), and by the drawn waves' own slope toward the eye at "SkyLean" of it (so near
-    # water keeps dark faces and bright backs). The sky it mirrors falls off above the horizon: "SkyColour" there,
-    # going to "SkyHigh" over "SkyBend" radians up (both light, as the engine takes it, not a still's pixels). Far off
-    # the air between lifts the sea toward "HazeTop" of the sky's colour (half way at "HazeReach", in the world's
-    # units), so the horizon stays a line, a little darker than the sky, and the wave detail is gone into it. Fitted
-    # to the Mac's first frames (22 November): the sea 0.85 of the sky at the horizon, 0.5 to 0.7 of it where the
-    # ships are, a third to a half of it near. "SkyReflect" how much (0 for Pearl, which keeps the engine's own
-    # reflection alone); the foam covers it.
-    reflect = scalar(m, "SkyReflect", 0.0, -650, 1400)
-    eye = node(m, unreal.MaterialExpressionCameraVectorWS, -900, 1650)
-    low = node(m, unreal.MaterialExpressionMax, -600, 1650, const_b=0.0)
-    connect(node_from(m, MASK, eye, -750, 1650, r=False, g=False, b=True, a=False), "", low, "A")
-    eye_flat = node_from(m, MASK, eye, -750, 1800, r=True, g=True, b=False, a=False)
-    flat_sq = node(m, DOT, -600, 1800)
-    connect(eye_flat, "", flat_sq, "A")
-    connect(eye_flat, "", flat_sq, "B")
-    flat_len = node(m, unreal.MaterialExpressionMax, -300, 1800, const_b=0.2)
-    connect(one_in(m, unreal.MaterialExpressionSquareRoot, flat_sq, -450, 1800), "", flat_len, "A")
-    lean_dot = node(m, DOT, -600, 1950)
-    connect(slope, "", lean_dot, "A")
-    connect(eye_flat, "", lean_dot, "B")
-    toward = node(m, unreal.MaterialExpressionDivide, -300, 1950)
-    connect(lean_dot, "", toward, "A")
-    connect(flat_len, "", toward, "B")
-    unseen = node(m, unreal.MaterialExpressionMax, -150, 1700, const_b=0.0)
-    connect(plus(m, scalar(m, "SkyTilt", 0.124, -600, 1550), times(m, low, times(m, scalar(m, "SkyTiltFall", 0.1, -600, 1500), -1.0, -450, 1500), -300, 1550), -200, 1600), "", unseen, "A")
-    tilt = plus(m, unseen, times(m, toward, scalar(m, "SkyLean", 0.5, -300, 2050), -150, 1950), 0, 1750)
-    graze_low = node(m, unreal.MaterialExpressionMax, 250, 1650, const_b=0.002)
-    connect(plus(m, low, tilt, 150, 1650), "", graze_low, "A")
-    graze = node(m, unreal.MaterialExpressionMin, 350, 1650, const_b=1.5)
-    connect(graze_low, "", graze, "A")
-    # (the sine of the grazing angle, to its cube)
-    sine = times(m, graze, plus(m, times(m, times(m, graze, graze, 450, 1750), -1.0 / 6.0, 600, 1750), 1.0, 750, 1750), 900, 1650)
-    fifth = node(m, unreal.MaterialExpressionPower, 1200, 1650, const_exponent=5.0)
-    connect(one_in(m, SAT, one_in(m, unreal.MaterialExpressionOneMinus, sine, 1000, 1650), 1100, 1650), "", fifth, "Base")
-    schlick = plus(m, times(m, fifth, 0.98, 1300, 1650), 0.02, 1400, 1650)
-    rise = node(m, unreal.MaterialExpressionMax, 300, 1900, const_b=0.0)
-    connect(plus(m, low, times(m, tilt, 2.0, 150, 1950), 200, 1900), "", rise, "A")
-    bend = node(m, unreal.MaterialExpressionDivide, 450, 1900)
-    connect(rise, "", bend, "A")
-    connect(scalar(m, "SkyBend", 0.105, 300, 2000), "", bend, "B")
-    open_sky = node(m, unreal.MaterialExpressionDivide, 750, 1900, const_a=1.0)
-    connect(plus(m, times(m, bend, bend, 600, 1950), 1.0, 650, 1900), "", open_sky, "B")
-    sky_colour = vector(m, "SkyColour", (0.56, 0.60, 0.70, 1.0), 900, 2100)
-    sky_at = lerp(m, vector(m, "SkyHigh", (0.095, 0.12, 0.16, 1.0), 900, 2000), sky_colour, open_sky, 1050, 1950)
-    seen = times(m, sky_at, schlick, 1500, 1800)
-    reach = node(m, unreal.MaterialExpressionDivide, 300, 2200)
-    connect(node(m, unreal.MaterialExpressionPixelDepth, 150, 2200), "", reach, "A")
-    connect(scalar(m, "HazeReach", 500000.0, 150, 2300), "", reach, "B")
-    reach_sq = times(m, reach, reach, 450, 2200)
-    hazed = node(m, unreal.MaterialExpressionDivide, 750, 2200)
-    connect(reach_sq, "", hazed, "A")
-    connect(plus(m, reach_sq, 1.0, 600, 2250), "", hazed, "B")
-    lit = lerp(m, seen, times(m, sky_colour, scalar(m, "HazeTop", 0.6, 1050, 2300), 1200, 2250), hazed, 1650, 1900)
-    mirrored = one_in(m, SAT, times(m, schlick, reflect, 1500, 1450), 1600, 1450)
-    painted = times(m, painted, one_in(m, unreal.MaterialExpressionOneMinus, mirrored, -400, -300), -300, -450)
-    # (the air between dims the water's own colour as it lifts it)
-    painted = times(m, painted, one_in(m, unreal.MaterialExpressionOneMinus, times(m, hazed, one_in(m, SAT, reflect, -500, -250), -450, -250), -350, -250), -250, -350)
+    if sky:
+        # THE SKY ON THE WATER (the sea battle's low eye, Brian, 21 November 23:37Z: "make the water more realistic"; the
+        # art director's fleet water targets, 23:44Z). Water mirrors the sky, more the lower it is looked at (Schlick's
+        # Fresnel, a fiftieth straight down). But the sea is rough: of its facets, a low eye sees those leaning toward it
+        # (the others hide behind them), which mirror higher, darker sky, and less of it. So each point is seen as a facet
+        # leaning toward the eye by "SkyTilt" (radians: the wind's slopes, Cox and Munk's, set by the game), less the lower
+        # it is looked at ("SkyTiltFall"), and by the drawn waves' own slope toward the eye at "SkyLean" of it (so near
+        # water keeps dark faces and bright backs). The sky it mirrors falls off above the horizon: "SkyColour" there,
+        # going to "SkyHigh" over "SkyBend" radians up (both light, as the engine takes it, not a still's pixels). Far off
+        # the air between lifts the sea toward "HazeTop" of the sky's colour (half way at "HazeReach", in the world's
+        # units), so the horizon stays a line, a little darker than the sky, and the wave detail is gone into it. Fitted
+        # to the Mac's first frames (22 November): the sea 0.85 of the sky at the horizon, 0.5 to 0.7 of it where the
+        # ships are, a third to a half of it near. "SkyReflect" how much (0 for Pearl, which keeps the engine's own
+        # reflection alone); the foam covers it.
+        reflect = scalar(m, "SkyReflect", 0.0, -650, 1400)
+        eye = node(m, unreal.MaterialExpressionCameraVectorWS, -900, 1650)
+        low = node(m, unreal.MaterialExpressionMax, -600, 1650, const_b=0.0)
+        connect(node_from(m, MASK, eye, -750, 1650, r=False, g=False, b=True, a=False), "", low, "A")
+        eye_flat = node_from(m, MASK, eye, -750, 1800, r=True, g=True, b=False, a=False)
+        flat_sq = node(m, DOT, -600, 1800)
+        connect(eye_flat, "", flat_sq, "A")
+        connect(eye_flat, "", flat_sq, "B")
+        flat_len = node(m, unreal.MaterialExpressionMax, -300, 1800, const_b=0.2)
+        connect(one_in(m, unreal.MaterialExpressionSquareRoot, flat_sq, -450, 1800), "", flat_len, "A")
+        lean_dot = node(m, DOT, -600, 1950)
+        connect(slope, "", lean_dot, "A")
+        connect(eye_flat, "", lean_dot, "B")
+        toward = node(m, unreal.MaterialExpressionDivide, -300, 1950)
+        connect(lean_dot, "", toward, "A")
+        connect(flat_len, "", toward, "B")
+        unseen = node(m, unreal.MaterialExpressionMax, -150, 1700, const_b=0.0)
+        connect(plus(m, scalar(m, "SkyTilt", 0.124, -600, 1550), times(m, low, times(m, scalar(m, "SkyTiltFall", 0.1, -600, 1500), -1.0, -450, 1500), -300, 1550), -200, 1600), "", unseen, "A")
+        tilt = plus(m, unseen, times(m, toward, scalar(m, "SkyLean", 0.5, -300, 2050), -150, 1950), 0, 1750)
+        graze_low = node(m, unreal.MaterialExpressionMax, 250, 1650, const_b=0.002)
+        connect(plus(m, low, tilt, 150, 1650), "", graze_low, "A")
+        graze = node(m, unreal.MaterialExpressionMin, 350, 1650, const_b=1.5)
+        connect(graze_low, "", graze, "A")
+        # (the sine of the grazing angle, to its cube)
+        sine = times(m, graze, plus(m, times(m, times(m, graze, graze, 450, 1750), -1.0 / 6.0, 600, 1750), 1.0, 750, 1750), 900, 1650)
+        fifth = node(m, unreal.MaterialExpressionPower, 1200, 1650, const_exponent=5.0)
+        connect(one_in(m, SAT, one_in(m, unreal.MaterialExpressionOneMinus, sine, 1000, 1650), 1100, 1650), "", fifth, "Base")
+        schlick = plus(m, times(m, fifth, 0.98, 1300, 1650), 0.02, 1400, 1650)
+        rise = node(m, unreal.MaterialExpressionMax, 300, 1900, const_b=0.0)
+        connect(plus(m, low, times(m, tilt, 2.0, 150, 1950), 200, 1900), "", rise, "A")
+        bend = node(m, unreal.MaterialExpressionDivide, 450, 1900)
+        connect(rise, "", bend, "A")
+        connect(scalar(m, "SkyBend", 0.105, 300, 2000), "", bend, "B")
+        open_sky = node(m, unreal.MaterialExpressionDivide, 750, 1900, const_a=1.0)
+        connect(plus(m, times(m, bend, bend, 600, 1950), 1.0, 650, 1900), "", open_sky, "B")
+        sky_colour = vector(m, "SkyColour", (0.56, 0.60, 0.70, 1.0), 900, 2100)
+        sky_at = lerp(m, vector(m, "SkyHigh", (0.095, 0.12, 0.16, 1.0), 900, 2000), sky_colour, open_sky, 1050, 1950)
+        seen = times(m, sky_at, schlick, 1500, 1800)
+        reach = node(m, unreal.MaterialExpressionDivide, 300, 2200)
+        connect(node(m, unreal.MaterialExpressionPixelDepth, 150, 2200), "", reach, "A")
+        connect(scalar(m, "HazeReach", 500000.0, 150, 2300), "", reach, "B")
+        reach_sq = times(m, reach, reach, 450, 2200)
+        hazed = node(m, unreal.MaterialExpressionDivide, 750, 2200)
+        connect(reach_sq, "", hazed, "A")
+        connect(plus(m, reach_sq, 1.0, 600, 2250), "", hazed, "B")
+        lit = lerp(m, seen, times(m, sky_colour, scalar(m, "HazeTop", 0.6, 1050, 2300), 1200, 2250), hazed, 1650, 1900)
+        mirrored = one_in(m, SAT, times(m, schlick, reflect, 1500, 1450), 1600, 1450)
+        painted = times(m, painted, one_in(m, unreal.MaterialExpressionOneMinus, mirrored, -400, -300), -300, -450)
+        # (the air between dims the water's own colour as it lifts it)
+        painted = times(m, painted, one_in(m, unreal.MaterialExpressionOneMinus, times(m, hazed, one_in(m, SAT, reflect, -500, -250), -450, -250), -350, -250), -250, -350)
     # (a whitecap's tail "TailShare" as strong: Pearl's from high up whole; the fleet camera's low look at a darker sea
     # wants it faint, the water +15 to +40 at first, the art director's targets)
-    tail = times(m, tail, scalar(m, "TailShare", 1.0, -400, -550), -300, -550)
-    painted = lerp(m, painted, vector(m, "TailColour", (0.50, 0.62, 0.62, 1.0), -250, -450), tail, -100, -500)
-    painted = lerp(m, painted, vector(m, "HeadColour", (0.79, 0.81, 0.82, 1.0), -100, -350), head, 50, -450)
+    if caps:
+        tail = times(m, tail, scalar(m, "TailShare", 1.0, -400, -550), -300, -550)
+        painted = lerp(m, painted, vector(m, "TailColour", (0.50, 0.62, 0.62, 1.0), -250, -450), tail, -100, -500)
+    if caps or shored:
+        painted = lerp(m, painted, vector(m, "HeadColour", (0.79, 0.81, 0.82, 1.0), -100, -350), head, 50, -450)
     to_property(painted, "", unreal.MaterialProperty.MP_BASE_COLOR)
     level = node(m, unreal.MaterialExpressionConstant, -500, 300, r=0.0)
     normal = one_in(m, unreal.MaterialExpressionNormalize, plus(m, up, pair(m, slope, level, -350, 250), -200, 300), -50, 300)
@@ -1041,10 +1064,13 @@ def build_stage_sea():
     # darker patches; the slicks lie glassy; foam is rough)
     rough = times(m, lerp(m, scalar(m, "Roughness", 0.07, -500, 600), scalar(m, "RoughFar", 0.22, -500, 700), far, -300, 650),
                   lerp(m, scalar(m, "SlickRough", 0.3, -500, 800), scalar(m, "GustRough", 1.35, -500, 900), gust, -300, 850), -200, 700)
-    frothy = lerp(m, head, 1.0, times(m, tail, 0.8, -300, 1000), -150, 950)
-    sky = times(m, times(m, lit, reflect, 1800, 1800), one_in(m, unreal.MaterialExpressionOneMinus, frothy, 1800, 1900), 1950, 1850)
-    to_property(sky, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
-    to_property(lerp(m, rough, 0.6, frothy, -100, 650), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    frothy = lerp(m, head, 1.0, times(m, tail, 0.8, -300, 1000), -150, 950) if caps else head if shored else None
+    if sky:
+        glint = times(m, lit, reflect, 1800, 1800)
+        if frothy is not None:
+            glint = times(m, glint, one_in(m, unreal.MaterialExpressionOneMinus, frothy, 1800, 1900), 1950, 1850)
+        to_property(glint, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    to_property(lerp(m, rough, 0.6, frothy, -100, 650) if frothy is not None else rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
     to_property(lerp(m, scalar(m, "SlickSpecular", 0.7, -500, 1100), scalar(m, "GustSpecular", 0.4, -500, 1200), gust, -300, 1150),
                 "", unreal.MaterialProperty.MP_SPECULAR)
     finish(m)
@@ -1417,6 +1443,75 @@ def build_wake():
     on_the_map = one_in(m, unreal.MaterialExpressionSaturate,
                         times(m, plus(m, east, times(m, scalar(m, "WestEdge", -10000000.0, -500, 940), -1.0, -400, 940), -200, 860), scalar(m, "EdgeSoft", 0.01, -400, 1020), -100, 900), 0, 900)
     to_property(times(m, times(m, times(m, kept, (colour, "A"), 0, 380), scalar(m, "Opacity", 1.0, -200, 640), 150, 420), on_the_map, 300, 500), "", unreal.MaterialProperty.MP_OPACITY)
+    finish(m)
+
+
+def build_wake_true():
+    """THE TORN FOAM of a ship's wake on the campaign map's true sea (release 2, tc.Map.TrueShips with tc.Map.TrueSea and
+    tc.Map.ShipRide). M_Wake's foam is a noise drawn out along the ship's track: from close by, streaks. This one is out of the
+    true sea's own foam (T_MapFoam, made by Tools/true_sea/make_sea_pictures.py): lace at the ship's own scale by her stern,
+    the same lace three times as wide where it has begun to go, and holes that open where the picture's slow patches have them.
+    The mesh says the same things as M_Wake's: red how white, green how whole, blue the band of churned water under the foam,
+    alpha how much; its texture coordinate runs astern (u) and across (v) in the ship's beams. Every read repeats in twelve
+    beams, or in a whole share of them, so that the game can carry the coordinate astern as she sails and the foam stays on the
+    water (AArmyPiece::BendWake). It takes the numbers M_Wake takes, but for the three that set how a noise breaks up."""
+    SAT = unreal.MaterialExpressionSaturate
+    MASK = unreal.MaterialExpressionComponentMask
+    lace = unreal.load_asset("/Game/Campaign/Textures/Sea/T_MapFoam") or sea_film_sheet("T_MapFoam", "true_sea", "make_sea_pictures.py")
+    m = new_material("M_WakeTrue")
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    m.set_editor_property("two_sided", True)
+    colour = node(m, unreal.MaterialExpressionVertexColor, -2600, 0)
+    uv = node(m, unreal.MaterialExpressionTextureCoordinate, -3000, 400)
+    v = node_from(m, MASK, uv, -2800, 600, r=False, g=True, b=False, a=False)
+    gone = times(m, node(m, unreal.MaterialExpressionTime, -3000, 200), times(m, scalar(m, "Drift", 0.06, -3000, 280), -1.0, -2850, 280), -2700, 240)
+    u = plus(m, node_from(m, MASK, uv, -2800, 440, r=True, g=False, b=False, a=False), gone, -2600, 400)
+
+    def read(long, wide, along, across, y):
+        """The foam's picture, one turn of it `long` beams astern and `wide` across. (Its small copies go flat: it is told to
+        take one twice as fine as it would, since the table is mostly seen from a slant.)"""
+        at = pair(m, plus(m, times(m, u, 1.0 / long, -2400, y), along, -2250, y), plus(m, times(m, v, 1.0 / wide, -2400, y + 90), across, -2250, y + 90), -2100, y)
+        n = node(m, unreal.MaterialExpressionTextureSampleParameter2D, -1900, y, parameter_name="MapFoam", texture=lace, sampler_type=sampler_for(lace),
+                 mip_value_mode=unreal.TextureMipValueMode.TMVM_MIP_BIAS, const_mip_value=-1.0)
+        connect(at, "", n, "UVs")
+        return n
+
+    fine, broad, patches = read(4.0, 4.0, 0.0, 0.5, 400), read(12.0, 3.0, 0.31, 0.13, 700), read(12.0, 6.0, 0.0, 0.0, 1000)
+    whole = (colour, "G")
+    # (the fine lace where the foam is whole, the wide where it is going)
+    share = plus(m, times(m, one_in(m, SAT, times(m, whole, 1.1, -1700, 300), -1600, 300), 0.4, -1500, 300), 0.35, -1400, 300)
+    height = plus(m, times(m, lerp(m, (broad, "R"), (fine, "R"), share, -1250, 500), 1.3, -1100, 500), -0.15, -1000, 500)
+    # (what of it is left: more holes the less whole it is, and they come in patches)
+    ragged = times(m, plus(m, (patches, "B"), -0.5, -1600, 1000), plus(m, times(m, whole, -0.231, -1600, 1100), 0.42, -1500, 1100), -1400, 1000)
+    edge = plus(m, plus(m, times(m, whole, -1.12, -1250, 900), times(m, ragged, -1.0, -1250, 1000), -1100, 900), 1.0, -1000, 900)
+    # (From high up a dot of the screen covers so much of the picture that its lace is one grey, and a hard edge would keep all
+    # of the foam or none of it: the edge goes soft as far as that grey tells how much there is.)
+    steps = []
+    for k, way in enumerate((unreal.MaterialExpressionDDX, unreal.MaterialExpressionDDY)):
+        step = one_in(m, way, uv, -2800, 1300 + 150 * k)
+        size = node(m, unreal.MaterialExpressionDotProduct, -2650, 1300 + 150 * k)
+        connect(step, "", size, "A")
+        connect(step, "", size, "B")
+        steps.append(size)
+    # (in dots of the fine read's picture, 256 to a beam: from 8 of them to 40)
+    dots = times(m, one_in(m, unreal.MaterialExpressionSquareRoot, plus(m, steps[0], steps[1], -2500, 1350), -2350, 1350), 256.0, -2200, 1350)
+    far = one_in(m, SAT, plus(m, times(m, dots, 1.0 / 32.0, -2050, 1350), -0.25, -1900, 1350), -1750, 1350)
+    way_up = over(m, plus(m, plus(m, height, times(m, edge, -1.0, -900, 900), -800, 600), lerp(m, 0.1, 0.5, far, -900, 1100), -650, 600), lerp(m, 0.32, 1.0, far, -900, 1250), -500, 600)
+    t = one_in(m, SAT, way_up, -400, 600)
+    kept = times(m, times(m, t, t, -250, 600), plus(m, times(m, t, -2.0, -250, 700), 3.0, -150, 700), 0, 600)
+    band = (colour, "B")
+    # (the foam: its high threads lighter than its low ones, whitest by her stern; the band under it lighter and thicker in patches)
+    white = times(m, times(m, vector(m, "Foam", (0.54, 0.6, 0.62, 1.0), -900, -400), plus(m, times(m, height, 0.56, -900, -250), 0.672, -780, -250), -600, -350), (colour, "R"), -450, -350)
+    churned = times(m, vector(m, "Band", (0.13, 0.3, 0.31, 1.0), -900, -100), plus(m, times(m, (patches, "B"), 0.5, -900, 50), 0.75, -780, 50), -600, -50)
+    ink = times(m, times(m, lerp(m, white, churned, band, -300, -200), scalar(m, "Brightness", 1.0, -300, -50), -150, -200), vector(m, "Tint", (1.0, 1.0, 1.0, 1.0), -300, 50), 0, -200)
+    to_property(ink, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    under = one_in(m, SAT, plus(m, times(m, (patches, "B"), 1.1, -300, 800), 0.35, -150, 800), 0, 800)
+    # (a wake stops at the west edge of the map, as M_Wake's does)
+    east = node_from(m, MASK, node(m, unreal.MaterialExpressionWorldPosition, -500, 1000), -300, 1000, r=False, g=True, b=False, a=False)
+    on_the_map = one_in(m, SAT, times(m, plus(m, east, times(m, scalar(m, "WestEdge", -10000000.0, -500, 1120), -1.0, -400, 1120), -200, 1040), scalar(m, "EdgeSoft", 0.01, -400, 1200), -100, 1080), 0, 1080)
+    much = times(m, times(m, lerp(m, kept, under, band, 150, 650), (colour, "A"), 300, 650), scalar(m, "Opacity", 1.0, 150, 850), 450, 700)
+    to_property(times(m, much, on_the_map, 600, 750), "", unreal.MaterialProperty.MP_OPACITY)
     finish(m)
 
 
@@ -2548,6 +2643,48 @@ def build_land():
     finish(m)
 
 
+# THE LAND'S PAINT WITHOUT WHAT NEVER SHOWS (waste, 26 December 2026; tc.Speed.PlainLand; Tools/plain_paint.py). M_Land is one paint
+# for all the campaign map's land, 801 sums and 28 pictures at every point: the New World's squares, the painted rivers, the
+# tropics' canopy, straw under a blue country, each worked out over Germany too, where a number or a picture has made it nought.
+# These are build_land's own graph again, less what comes to nothing on the ground each is laid on. What is known of that ground
+# stands here, and the game lays a form only where it is so (Campaign/PlainLand.h, which reads the pictures it has painted):
+# a picture's four parts by their least and greatest, a parameter by its one value.
+# (No country's blue is marked for the New World's wheat beside it: the film look's rule, FCampaignGround::MarksCool.)
+PLAIN_LAND_UNMARKED = [(0.0, 1.0), (0.0, 1.0), (0.0, 1.0), (0.0, 114.0 / 255.0)]
+# (No square field: the picture of the fields' lie never says "no turn", red 255 and green 128. Either its red is less or its green more.)
+PLAIN_LAND_TURNED = ([(0.0, 254.0 / 255.0), (0.0, 1.0), (0.0, 1.0)], [(0.0, 1.0), (129.0 / 255.0, 1.0), (0.0, 1.0)])
+PLAIN_LANDS = {
+    # Europe's own sheet with the picture of farmland: no shake in its shading, no fringe to its woods, no plots with an edge and no
+    # hedges drawn, no painted waters, and every wood of Europe's canopy (ground of another bears no wood and has none near: HasEuropesCanopy).
+    "M_PlainLandHome": (
+        {"ReliefJitter": (0.0, 0.0, 0.0, 0.0), "WoodsFringe": 0.0, "PlotEdge": 0.0, "HedgeStrength": 0.0, "FieldBond": 0.0},
+        [{"Relief": PLAIN_LAND_UNMARKED, "Lie": turned + [(1.0, 1.0)], "Wet": [(1.0, 1.0), (1.0, 1.0), (0.0, 0.0), (0.0, 0.0)],
+          "WetInk": [(1.0, 1.0), (1.0, 1.0), (0.0, 0.0), (0.0, 0.0)]} for turned in PLAIN_LAND_TURNED]),
+    # A sheet beyond Europe with no square field on it.
+    "M_PlainLandPlots": ({}, [{"Relief": PLAIN_LAND_UNMARKED, "Lie": turned + [(0.0, 1.0)]} for turned in PLAIN_LAND_TURNED]),
+    # Any sheet.
+    "M_PlainLandWide": ({}, [{"Relief": PLAIN_LAND_UNMARKED}]),
+}
+
+
+def build_plain_land_or_tell(name):
+    """One of PLAIN_LANDS, laid only with tc.Speed.PlainLand on: without it the land wears M_Land, and the game says so. Whatever goes
+    wrong in it is told, and the rest of the content is built as before."""
+    import runpy
+    import traceback
+    try:
+        plain = runpy.run_path(os.path.join(os.path.dirname(os.path.abspath(__file__)), "plain_paint.py"))
+        numbers, pictures = PLAIN_LANDS[name]
+        plain["make"](globals(), build_land, name, numbers, pictures)
+    except Exception:
+        unreal.log_error(f"Theater Command: {name} was not built (the campaign map's land keeps M_Land):\n" + traceback.format_exc())
+        try:
+            if eal.does_asset_exist(f"{MATERIALS}/{name}"):
+                eal.delete_asset(f"{MATERIALS}/{name}")
+        except Exception:
+            unreal.log_error(f"Theater Command: and the half-built {name} could not be removed:\n" + traceback.format_exc())
+
+
 # The breakers' measures (release 2, surf on the coasts: the art director's campaign map upgrade 4, 25 November 2026;
 # tc.Map.Surf). In one place, so that the cloud's check (Tools/sea_surf) builds the material from the same numbers
 # and compares what it draws with the picture they were judged on. Distances from the shore are the Water picture's
@@ -2573,6 +2710,36 @@ SEA_BREAKERS = {
 }
 
 
+def sea_by_hour(m, water):
+    """The sea's colour out of the picture the game paints, graded by the hour. Shared by M_Sea and M_SeaTrue."""
+    # The hour's grading of the water, all of it nothing by day: by moonlight the game greys it (lit by a blue moon,
+    # blue water goes cobalt), tints it and lifts the deeps a little.
+    weights = node(m, unreal.MaterialExpressionConstant3Vector, -1250, -760, constant=unreal.LinearColor(0.3, 0.59, 0.11, 0.0))
+    brightness = node(m, unreal.MaterialExpressionDotProduct, -1100, -760)
+    connect(water, "RGB", brightness, "A")
+    connect(weights, "", brightness, "B")
+    greyed = lerp(m, (water, "RGB"), brightness, scalar(m, "Grey", 0.0, -1100, -880), -950, -760)
+    graded = plus(m, times(m, greyed, vector(m, "Tint", (1.0, 1.0, 1.0, 1.0), -950, -960), -800, -760), vector(m, "Lift", (0.0, 0.0, 0.0, 1.0), -800, -960), -650, -760)
+    return graded, brightness
+
+
+def sea_on_paper(m, water, brightness):
+    """The sea of the staff map, and how much of it is asked for ("Paper"). Shared by M_Sea and M_SeaTrue."""
+    # The staff map (art fix 11): from the top of the zoom the sea is pale blue-grey paper, a little darker over the
+    # deeps, with the coast drawn in ink and a second line ruled round it a little way out, as a chart has.
+    paper = scalar(m, "Paper", 0.0, 0, -900)
+
+    def ruled(at, wide, x, y):
+        off = one_in(m, unreal.MaterialExpressionAbs, plus(m, (water, "A"), -at, x, y), x + 150, y)
+        return one_in(m, unreal.MaterialExpressionSaturate, plus(m, times(m, off, -1.0 / wide, x + 300, y), 1.0, x + 450, y), x + 600, y)
+
+    lines = plus(m, ruled(0.03, 0.09, -1000, -1300), times(m, ruled(0.62, 0.1, -1000, -1450), 0.55, -250, -1450), -100, -1350)
+    sheet = lerp(m, vector(m, "PaperSea", (0.3, 0.37, 0.37, 1.0), -300, -1100), vector(m, "PaperDeep", (0.24, 0.31, 0.33, 1.0), -300, -1200),
+                 one_in(m, unreal.MaterialExpressionSaturate, plus(m, times(m, brightness, -6.0, -500, -1150), 1.0, -400, -1150), -300, -1050), -100, -1100)
+    sheet = lerp(m, sheet, vector(m, "PaperSeaInk", (0.1, 0.15, 0.17, 1.0), -100, -1250), one_in(m, unreal.MaterialExpressionSaturate, lines, 0, -1350), 100, -1150)
+    return sheet, paper
+
+
 def build_sea(name="M_Sea", breakers=None):
     """The sea: its colour from a picture the game paints (pale over the shoals, dark over the deeps), glossy
     like poured resin, with two sets of small ripples sliding across each other so that the lamp glints and moves on it;
@@ -2588,14 +2755,7 @@ def build_sea(name="M_Sea", breakers=None):
     # (how strong it is on each stretch of shore is in a second picture: it comes and goes, and is strongest where
     # the open ocean runs in)
     shore = picture(m, "Shore", uv, -1400, -500, numbers=True)
-    # The hour's grading of the water, all of it nothing by day: by moonlight the game greys it (lit by a blue moon,
-    # blue water goes cobalt), tints it and lifts the deeps a little.
-    weights = node(m, unreal.MaterialExpressionConstant3Vector, -1250, -760, constant=unreal.LinearColor(0.3, 0.59, 0.11, 0.0))
-    brightness = node(m, unreal.MaterialExpressionDotProduct, -1100, -760)
-    connect(water, "RGB", brightness, "A")
-    connect(weights, "", brightness, "B")
-    greyed = lerp(m, (water, "RGB"), brightness, scalar(m, "Grey", 0.0, -1100, -880), -950, -760)
-    graded = plus(m, times(m, greyed, vector(m, "Tint", (1.0, 1.0, 1.0, 1.0), -950, -960), -800, -760), vector(m, "Lift", (0.0, 0.0, 0.0, 1.0), -800, -960), -650, -760)
+    graded, brightness = sea_by_hour(m, water)
     # THE MOVING SEA (Brian, 16 November 2026: "can we make the ocean and water ripple and move so its not stagment?";
     # the art director's moving-water brief). The chart stays the chart: the colours and the depths he reads stay
     # where they are, and the surface moves. Four thin layers, all from one picture the game makes ("Waves": red a
@@ -2744,18 +2904,7 @@ def build_sea(name="M_Sea", breakers=None):
         # (a breaker's crest goes toward white; the wash's line stays the surf's pale blue, as it was)
         surf_colour = lerp(m, surf_colour, vector(m, "BreakerColour", (0.8, 0.9, 0.95, 1.0), 400, 1600), whiten, 550, 1500)
     colour = lerp(m, glinting, surf_colour, foam, 700, 1200)
-    # The staff map (art fix 11): from the top of the zoom the sea is pale blue-grey paper, a little darker over the
-    # deeps, with the coast drawn in ink and a second line ruled round it a little way out, as a chart has.
-    paper = scalar(m, "Paper", 0.0, 0, -900)
-
-    def ruled(at, wide, x, y):
-        off = one_in(m, unreal.MaterialExpressionAbs, plus(m, (water, "A"), -at, x, y), x + 150, y)
-        return one_in(m, unreal.MaterialExpressionSaturate, plus(m, times(m, off, -1.0 / wide, x + 300, y), 1.0, x + 450, y), x + 600, y)
-
-    lines = plus(m, ruled(0.03, 0.09, -1000, -1300), times(m, ruled(0.62, 0.1, -1000, -1450), 0.55, -250, -1450), -100, -1350)
-    sheet = lerp(m, vector(m, "PaperSea", (0.3, 0.37, 0.37, 1.0), -300, -1100), vector(m, "PaperDeep", (0.24, 0.31, 0.33, 1.0), -300, -1200),
-                 one_in(m, unreal.MaterialExpressionSaturate, plus(m, times(m, brightness, -6.0, -500, -1150), 1.0, -400, -1150), -300, -1050), -100, -1100)
-    sheet = lerp(m, sheet, vector(m, "PaperSeaInk", (0.1, 0.15, 0.17, 1.0), -100, -1250), one_in(m, unreal.MaterialExpressionSaturate, lines, 0, -1350), 100, -1150)
+    sheet, paper = sea_on_paper(m, water, brightness)
     colour = lerp(m, sky_over(m, colour, flat, 600, -5200), sheet, paper, 250, -500)
     to_property(colour, "", unreal.MaterialProperty.MP_BASE_COLOR)
 
@@ -2775,6 +2924,210 @@ def build_sea(name="M_Sea", breakers=None):
     to_property(lerp(m, scalar(m, "Roughness", 0.16, -400, 100), 0.92, paper, -200, 100), "", unreal.MaterialProperty.MP_ROUGHNESS)
     to_property(lerp(m, scalar(m, "Specular", 0.75, -400, 200), 0.2, paper, -200, 200), "", unreal.MaterialProperty.MP_SPECULAR)
     finish(m)
+
+
+# THE TRUE SEA of the campaign map (release 2, tc.Map.TrueSea; Brian, 23 December 2026: "remember i love the realistic view and
+# i want this to look like a 3d movie production"): its measures, as they were judged on pictures of the Channel, the North
+# Sea and Norway (Tools/true_sea). Lengths are the table's units (ten to a map unit; at playing height a pixel is about two and
+# a half), leans are how much of the picture's lean is taken, shares of six map units are the Water picture's alpha.
+SEA_TRUE = {
+    # how the pictures are read: degrees off the wind, one turn of the picture, its pace a second
+    "Swell": (0.0, 1150.0, 11.0), "Seas": (-24.0, 610.0, 8.0), "Chop": (19.0, 233.0, 5.0),
+    "Gusts": (4.0, 2900.0, 3.0), "Lace": (31.0, 260.0, 1.2), "Shores": (63.0, 900.0, 1.0),
+    "LeanSwell": 0.17, "LeanSeas": 0.15, "LeanChop": 0.13,
+    "Body": 0.55,        # how much of the chart's colour the water keeps
+    "Greyer": 0.08,
+    "Heave": 0.55,       # crests lighter, troughs darker
+    "Patches": 0.5,      # the gusts' dark water against the slicks
+    "Sky": 0.9,          # the sky seen in a wave that leans away
+    "Caps": 0.8,         # whitecaps: how many
+    "Reach": (0.05, 0.36),  # how far out the foam at a shore lies, in a bay and on an open coast
+    "Open": (0.12, 0.34),   # what the Shore picture calls a bay, and what an open coast
+    "Lee": 0.2, "Faces": (-0.45, 0.6),  # how much of the surf a coast in the lee keeps; how far a coast must face the wind for all of it
+    "Rough": 0.42, "Shine": 0.35,
+}
+
+
+def build_sea_true(name="M_SeaTrue"):
+    """THE TRUE SEA: the campaign map's sea as it looks from a bomber (release 2, tc.Map.TrueSea). The chart's colours stay
+    where they are, darkened; over them run three sizes of real waves out of one picture (T_MapSea: a wind's own spectrum, made
+    by Tools/true_sea/make_sea_pictures.py), so that the lamp lights their sides and the sky shows in the ones that lean away.
+    The wind's gusts lie on it as long dark patches with slicks between, whitecaps break where two seas meet in a gust, the
+    water goes pale and green over the shallows, and on an open coast the swell breaks into torn foam. Nothing is ruled round
+    the land. T_MapFoam holds the foam's lace, the gusts and the raggedness of a shore.
+
+    It takes the numbers M_Sea takes ("Grey", "Tint", "Lift", "Swell", "Chop", "Surf", "GlintAt", "Paper" and the weather's), so
+    the game drives both alike. The headings of its six reads are numbers too ("ReadSwell" ...: red and green the heading over
+    the length, blue the pace over the length), since on the whole world's map each has to repeat a whole number of times round
+    the world. Thirteen reads of pictures, the weather's five among them, where M_Sea has seventeen."""
+    import math
+    b = SEA_TRUE
+    SAT, INV, MAX, DOT = unreal.MaterialExpressionSaturate, unreal.MaterialExpressionOneMinus, unreal.MaterialExpressionMax, unreal.MaterialExpressionDotProduct
+    MASK = unreal.MaterialExpressionComponentMask
+    pictures = {"MapSea": sea_film_sheet("T_MapSea", "true_sea", "make_sea_pictures.py"), "MapFoam": sea_film_sheet("T_MapFoam", "true_sea", "make_sea_pictures.py")}
+    m = new_material(name)
+    m.set_editor_property("tangent_space_normal", False)  # (the waves are summed in the world's own frame)
+    uv = node(m, unreal.MaterialExpressionTextureCoordinate, -1800, 0)
+    water = picture(m, "Water", uv, -1400, 0)
+    shore = picture(m, "Shore", uv, -1400, -500, numbers=True)
+    graded, brightness = sea_by_hour(m, water)
+    offshore = (water, "A")  # (how far offshore: 1 at six map units)
+    flat = node_from(m, MASK, node(m, unreal.MaterialExpressionWorldPosition, -3600, 1400), -3400, 1400, r=True, g=True, b=False, a=False)
+    clock = node(m, unreal.MaterialExpressionTime, -3600, 1600)
+    wind = math.degrees(math.atan2(0.9, 0.25))  # (the way the flags fly and the smoke leans)
+    row = [1400]
+
+    def down():
+        row[0] += 260
+        return row[0]
+
+    def eased(low, high, value):
+        """Nothing at `low`, whole at `high`, eased between (and the other way round where low is the greater)."""
+        y = down()
+        t = one_in(m, SAT, plus(m, times(m, value, 1.0 / (high - low), -900, y), -low / (high - low), -780, y), -660, y)
+        return times(m, times(m, t, t, -540, y), plus(m, times(m, t, -2.0, -540, y + 90), 3.0, -420, y + 90), -300, y)
+
+    def eased_from(low, wide, value):
+        """The same where the low end is itself a value: `wide` above it, whole."""
+        y = down()
+        t = one_in(m, SAT, times(m, plus(m, value, times(m, low, -1.0, -1020, y + 90), -900, y), 1.0 / wide, -780, y), -660, y)
+        return times(m, times(m, t, t, -540, y), plus(m, times(m, t, -2.0, -540, y + 90), 3.0, -420, y + 90), -300, y)
+
+    def read(which, name):
+        """One read of a picture along its own heading, sliding down it."""
+        angle, length, pace = b[which]
+        a, y = math.radians(wind + angle), down()
+        p = vector(m, "Read" + which, (math.cos(a) / length, math.sin(a) / length, pace / length, 0.0), -3200, y)
+        way = node_from(m, MASK, p, -3000, y, r=True, g=True, b=False, a=False)
+        across = pair(m, times(m, node_from(m, MASK, p, -3000, y + 90, r=False, g=True, b=False, a=False), -1.0, -2850, y + 90),
+                      node_from(m, MASK, p, -3000, y + 180, r=True, g=False, b=False, a=False), -2700, y + 130)
+        u, v = node(m, DOT, -2550, y), node(m, DOT, -2550, y + 130)
+        for each, heading in ((u, way), (v, across)):
+            connect(flat, "", each, "A")
+            connect(heading, "", each, "B")
+        gone = plus(m, u, times(m, times(m, clock, node_from(m, MASK, p, -2550, y + 220, r=False, g=False, b=True, a=False), -2400, y + 200), -1.0, -2280, y + 200), -2160, y)
+        n = node(m, unreal.MaterialExpressionTextureSampleParameter2D, -1900, y, parameter_name=name, texture=pictures[name], sampler_type=sampler_for(pictures[name]))
+        connect(pair(m, gone, v, -2040, y), "", n, "UVs")
+        return n, math.cos(a), math.sin(a)
+
+    def lean(sample, c, s, much):
+        """How the water leans in the world's own frame: the picture's slopes (a half is level, the whole range 1.6 either way)
+        turned to its heading."""
+        y = down()
+        x = plus(m, times(m, (sample, "R"), c, -1600, y), times(m, (sample, "G"), -s, -1600, y + 90), -1480, y)
+        z = plus(m, times(m, (sample, "R"), s, -1600, y + 180), times(m, (sample, "G"), c, -1600, y + 270), -1480, y + 180)
+        level = (-0.5 * (c - s), -0.5 * (s + c))
+        both = pair(m, plus(m, x, level[0], -1360, y), plus(m, z, level[1], -1360, y + 180), -1240, y)
+        return times(m, times(m, both, 3.2, -1120, y), much, -1000, y)
+
+    swell, seas, chop = read("Swell", "MapSea"), read("Seas", "MapSea"), read("Chop", "MapSea")
+    gusts, lace, shores = read("Gusts", "MapFoam")[0], read("Lace", "MapFoam")[0], read("Shores", "MapFoam")[0]
+    # (the game's own measures of the swell and the chop, 1.3 and 0.55 at the full: they go as the eye rises)
+    swelling = times(m, scalar(m, "Swell", 1.3, -1800, 900), 1.0 / 1.3, -1650, 900)
+    chopping = times(m, scalar(m, "Chop", 0.55, -1800, 1050), 1.0 / 0.55, -1650, 1050)
+    windy = plus(m, times(m, (gusts, "G"), 1.15, -1650, 1150), 0.25, -1500, 1150)
+    # (Which way the coast faces: offshore is the way the distance from land grows, worked out from how that distance and the
+    # place on the table change from one pixel to the next. The swell runs with the wind: it breaks on the coasts it runs in
+    # on and leaves the lee sides quiet, or every island wears the same white collar.)
+    DDX, DDY = unreal.MaterialExpressionDDX, unreal.MaterialExpressionDDY
+    px, py = one_in(m, DDX, flat, -3300, 5200), one_in(m, DDY, flat, -3300, 5350)
+    ax, ay = one_in(m, DDX, offshore, -3300, 5500), one_in(m, DDY, offshore, -3300, 5650)
+
+    def part(of, red, x, y):
+        return node_from(m, MASK, of, x, y, r=red, g=not red, b=False, a=False)
+
+    def minus(p, q, x, y):
+        return plus(m, p, times(m, q, -1.0, x - 100, y + 60), x, y)
+
+    turn = minus(times(m, part(px, True, -3100, 5200), part(py, False, -3100, 5260), -2950, 5200), times(m, part(px, False, -3100, 5320), part(py, True, -3100, 5380), -2950, 5320), -2800, 5200)
+    out_x = minus(times(m, ax, part(py, False, -3100, 5500), -2950, 5500), times(m, ay, part(px, False, -3100, 5560), -2950, 5560), -2800, 5500)
+    out_y = minus(times(m, ay, part(px, True, -3100, 5640), -2950, 5640), times(m, ax, part(py, True, -3100, 5700), -2950, 5700), -2800, 5640)
+    # (times `turn` and not over it: only its sign matters, since the way is brought to a length of one; far out, where the
+    # distance no longer grows, there is no way, and the coast faces neither to nor from the wind)
+    out = times(m, pair(m, out_x, out_y, -2650, 5500), turn, -2500, 5500)
+    long = node(m, DOT, -2350, 5650)
+    connect(out, "", long, "A")
+    connect(out, "", long, "B")
+    against = node(m, DOT, -2350, 5500)
+    connect(out, "", against, "A")
+    connect(node(m, unreal.MaterialExpressionConstant2Vector, -2500, 5800, r=-math.cos(math.radians(wind)), g=-math.sin(math.radians(wind))), "", against, "B")
+    facing = over(m, against, one_in(m, unreal.MaterialExpressionSquareRoot, plus(m, long, 1e-9, -2200, 5650), -2100, 5650), -1950, 5500)
+    open_coast = times(m, eased(b["Open"][0], b["Open"][1], (shore, "R")), lerp(m, b["Lee"], 1.0, eased(b["Faces"][0], b["Faces"][1], facing), -200, 5500), -100, 5500)
+    # 1. How the water leans: the long swell, the sea the wind raises on it, and the chop, all quieter close to land.
+    rough_water = times(m, windy, swelling, -1350, 1150)
+    leans = plus(m, plus(m, lean(*swell, times(m, swelling, b["LeanSwell"], -1350, 900)), lean(*seas, times(m, rough_water, b["LeanSeas"], -1200, 1150)), -850, 1500),
+                 lean(*chop, times(m, times(m, windy, chopping, -1350, 1050), b["LeanChop"], -1200, 1050)), -700, 1500)
+    leans = times(m, leans, lerp(m, 0.45, 1.0, eased(0.0, 0.5, offshore), -700, 1650), -550, 1500)
+    normal = one_in(m, unreal.MaterialExpressionNormalize,
+                    pair(m, times(m, leans, -1.0, -400, 1500), node(m, unreal.MaterialExpressionConstant, -400, 1620, r=1.0), -250, 1500), -100, 1500)
+    # 2. Its colour: the chart's, darker; lighter on the crests, dark where the wind is on it; and the sky in every wave that
+    # leans away from the eye.
+    high = times(m, plus(m, times(m, plus(m, (swell[0], "B"), -0.5, -1650, 1300), 1.2, -1500, 1300),
+                         times(m, times(m, plus(m, (seas[0], "B"), -0.5, -1650, 1400), windy, -1500, 1400), 1.0, -1350, 1400), -1200, 1300), swelling, -1050, 1300)
+    light = times(m, plus(m, times(m, high, b["Heave"], -900, 1300), 1.0, -750, 1300), plus(m, times(m, (gusts, "G"), -b["Patches"], -900, 1400), 1.12 + 0.5 * b["Patches"], -750, 1400), -600, 1300)
+    body = times(m, lerp(m, graded, brightness_of(m, graded, -600, -300), b["Greyer"], -450, -300), times(m, light, b["Body"], -450, 1300), -300, 0)
+    body = plus(m, body, times(m, vector(m, "SeaDeep", (0.0012, 0.0045, 0.0105, 1.0), -600, 100), light, -450, 100), -300, 100)
+    body = plus(m, body, times(m, vector(m, "SeaGreen", (0.005, 0.014, 0.0126, 1.0), -450, 200), one_in(m, SAT, times(m, high, 1.6, -900, 1200), -750, 1200), -300, 200), -150, 0)
+    seen = node(m, DOT, 50, 1500)
+    connect(normal, "", seen, "A")
+    connect(node(m, unreal.MaterialExpressionCameraVectorWS, -100, 1650), "", seen, "B")
+    away = one_in(m, INV, one_in(m, SAT, seen, 200, 1500), 350, 1500)
+    mirrored = times(m, times(m, away, away, 500, 1500), times(m, away, b["Sky"], 500, 1600), 650, 1500)
+    colour = plus(m, body, times(m, vector(m, "SeaSky", (0.265, 0.35, 0.435, 1.0), 500, 300), mirrored, 800, 300), 950, 0)
+    # 3. The shallows: paler and greener, their edge as ragged as a sandbank's.
+    ragged, uneven = (shores, "B"), (shores, "A")
+    shoal = eased(0.55, 0.0, plus(m, plus(m, offshore, times(m, ragged, 0.25, -1050, 700), -900, 700), -0.125, -780, 700))
+    colour = plus(m, times(m, colour, plus(m, times(m, shoal, 0.55, 950, 200), 1.0, 1100, 200), 1250, 0), times(m, vector(m, "SeaShoal", (0.012, 0.030, 0.024, 1.0), 1100, 350), shoal, 1250, 300), 1400, 0)
+    # 4. Foam. At a shore: how far out it lies here (more on an open coast, more here than there), torn by the lace; seaward of
+    # it, the swell's own crests break as they come in, on an open coast only, and not everywhere along it. On the open sea:
+    # whitecaps, where two seas break at once in a gust.
+    surf = times(m, scalar(m, "Surf", 0.45, -1200, 600), 1.0 / 0.45, -1050, 600)
+    reach = times(m, plus(m, times(m, open_coast, b["Reach"][1], -900, 500), b["Reach"][0], -780, 500), plus(m, times(m, ragged, 1.3, -900, 600), 0.3, -780, 600), -640, 500)
+    lies = one_in(m, SAT, one_in(m, INV, over(m, offshore, reach, -500, 500), -380, 500), -260, 500)
+    breaking = plus(m, times(m, (seas[0], "A"), 0.6, -1650, 1900), times(m, (swell[0], "A"), 0.4, -1650, 2000), -1500, 1900)
+    torn = plus(m, times(m, (lace, "R"), 0.7, -1500, 2100), 0.3, -1350, 2100)
+    fringe = eased_from(plus(m, times(m, lies, -1.05, -1200, 2200), 1.0, -1080, 2200), 0.8, plus(m, times(m, (lace, "R"), 0.7, -1350, 2200), times(m, breaking, 0.3, -1350, 2300), -1200, 2300))
+    zone = times(m, times(m, eased(0.7, 0.1, offshore), open_coast, -150, 2400), eased(0.22, 0.6, plus(m, times(m, uneven, 0.45, -1200, 2500), times(m, ragged, 0.55, -1200, 2600), -1080, 2500)), 0, 2400)
+    rolling = times(m, eased_from(plus(m, times(m, zone, -0.52, 100, 2700), 1.0, 220, 2700), 0.24, breaking), torn, 350, 2700)
+    much = plus(m, times(m, times(m, (gusts, "G"), (gusts, "G"), -1500, 2800), -0.10 * b["Caps"], -1350, 2800), 1.0 - 0.045 * b["Caps"] - 0.06, -1200, 2800)
+    caps = times(m, times(m, eased_from(much, 0.12, plus(m, times(m, (swell[0], "A"), 0.55, -1500, 2900), times(m, (seas[0], "A"), 0.45, -1500, 3000), -1350, 2900)), torn, 100, 2900),
+                 times(m, eased(0.15, 0.5, offshore), one_in(m, SAT, swelling, -100, 3000), 0, 3000), 250, 2900)
+    milk = times(m, times(m, times(m, lies, 0.5, 400, 500), plus(m, times(m, ragged, 0.6, 400, 600), 0.4, 520, 600), 640, 500), surf, 760, 500)
+    colour = lerp(m, colour, vector(m, "SeaMilk", (0.17, 0.24, 0.25, 1.0), 1400, 350), one_in(m, SAT, milk, 880, 500), 1550, 0)
+    foam = one_in(m, SAT, plus(m, times(m, plus(m, times(m, fringe, 0.9, 500, 2400), times(m, rolling, 0.85, 500, 2600), 650, 2400), surf, 800, 2400), caps, 950, 2400), 1100, 2400)
+    colour = lerp(m, colour, vector(m, "SeaFoam", (0.56, 0.61, 0.62, 1.0), 1550, 350), times(m, foam, 0.9, 1400, 500), 1700, 0)
+    # 5. The lamp's path: the waves' own steep sides that face it shine, thick in one broad band whose heart the game moves
+    # with the eye ("GlintAt"), thin elsewhere.
+    heart = vector(m, "GlintAt", (0.0, 0.0, 0.000006, 0.0), -1900, 4500)
+    apart = plus(m, flat, times(m, node_from(m, MASK, heart, -1700, 4500, r=True, g=True, b=False, a=False), -1.0, -1550, 4500), -1400, 4500)
+    far = node(m, DOT, -1250, 4500)
+    connect(apart, "", far, "A")
+    connect(apart, "", far, "B")
+    near = one_in(m, SAT, one_in(m, INV, times(m, far, (heart, "B"), -1100, 4500), -950, 4500), -800, 4500)
+    band = lerp(m, scalar(m, "GlintElsewhere", 0.1, -800, 4650), 1.0, near, -650, 4500)
+    toward = node(m, DOT, -500, 4300)
+    connect(leans, "", toward, "A")
+    connect(node(m, unreal.MaterialExpressionConstant2Vector, -650, 4300, r=0.36, g=0.93), "", toward, "B")
+    shining = times(m, times(m, times(m, eased(0.62, 1.05, toward), band, 0, 4400), scalar(m, "Glints", 1.0, 0, 4550), 150, 4400),
+                    times(m, one_in(m, INV, foam, 1250, 2550), eased(0.1, 0.4, offshore), 150, 4600), 300, 4400)
+    colour = lerp(m, colour, times(m, vector(m, "GlintColour", (0.68, 0.83, 0.96, 1.0), 1700, 350), 1.1, 1850, 350), times(m, shining, 0.68, 1700, 500), 2000, 0)
+
+    sheet, paper = sea_on_paper(m, water, brightness)
+    to_property(lerp(m, sky_over(m, colour, flat, 2100, -5200), sheet, paper, 2300, 0), "", unreal.MaterialProperty.MP_BASE_COLOR)
+    # (paper is flat and does not shine)
+    to_property(one_in(m, unreal.MaterialExpressionNormalize, lerp(m, normal, node(m, unreal.MaterialExpressionConstant3Vector, 2150, 1650, constant=unreal.LinearColor(0.0, 0.0, 1.0, 0.0)), paper, 2300, 1500), 2450, 1500),
+                "", unreal.MaterialProperty.MP_NORMAL)
+    to_property(lerp(m, plus(m, times(m, foam, 0.5, 2000, 700), scalar(m, "SeaRough", b["Rough"], 2000, 800), 2150, 700), 0.92, paper, 2300, 700), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    to_property(lerp(m, scalar(m, "SeaShine", b["Shine"], 2000, 950), 0.2, paper, 2300, 950), "", unreal.MaterialProperty.MP_SPECULAR)
+    finish(m)
+
+
+def brightness_of(m, colour, x, y):
+    """How bright a colour is, as one number."""
+    n = node(m, unreal.MaterialExpressionDotProduct, x, y)
+    connect(*(colour if isinstance(colour, tuple) else (colour, "")), n, "A")
+    connect(node(m, unreal.MaterialExpressionConstant3Vector, x - 150, y + 90, constant=unreal.LinearColor(0.3, 0.59, 0.11, 0.0)), "", n, "B")
+    return n
 
 
 # ---- The ground battle's ground (release 2) -----------------------------------------------------------------------
@@ -4523,6 +4876,17 @@ def hull_texture(name, sheet, kind):
     return texture
 
 
+def hull_sheet_or_keep(name, sheet, kind):
+    """hull_texture, or nothing with TC_AIR_SHEETS=keep where that sheet is in the project already: M_AirHull alone is then
+    made again in seconds (its graph, and the small stand-ins it names in its sheets' place), where bringing every
+    aircraft's sheets in again takes minutes and working room on the disk. Only where no sheet's picture file has changed:
+    one that has is not brought in by it. Without it, as before."""
+    import os
+    if os.environ.get("TC_AIR_SHEETS", "") == "keep" and eal.does_asset_exist(f"{AIR_TEXTURES}/T_{name}_{sheet}_{kind}"):
+        return
+    hull_texture(name, sheet, kind)
+
+
 def other_hulls_or_tell():
     """The sheets of every other painted aircraft, brought in with M_AirHull, which wears them all. One type whose sheets
     cannot be is told, and flies in its plain paint; the others, and the new B-17, are made as before."""
@@ -4531,7 +4895,7 @@ def other_hulls_or_tell():
     for kind, sheets in sorted(painted_sheets(os.listdir(hull_folder())).items()):
         try:
             for each in sheets:
-                hull_texture(*each)
+                hull_sheet_or_keep(*each)
         except Exception:
             unreal.log_error(f"Theater Command: the painted sheets of {kind} were not brought in (it flies in its plain paint):\n" + traceback.format_exc())
 
@@ -4722,7 +5086,7 @@ def build_air_hull_or_tell(name, ink, far=False):
                 hull_texture(*each)
         if not ink and not far:
             for each in HULL_SHEETS:
-                hull_texture(*each)
+                hull_sheet_or_keep(*each)
             other_hulls_or_tell()
         build_air_hull(name, ink, far)
     except Exception:
@@ -5071,7 +5435,7 @@ float3 SeaFacing;
 float3 SeaFinish;
 float2 SeaSaid;
 Sea.Water(SeaAt, SeaStands, SeaUp, ddx(SeaAt), ddy(SeaAt), SeaWay / SeaOff, SeaOff, Turn0, Turn1, Per0, Per1, Foam, Slope, Wind, Sky, High, Deep, Haze, Sun,
-	Win0, Win1, Lift, Kept, Lain, Fire0, Fire1, Fire2, Fire3, Fires, Deeps, {given("Lean0", "Lean1", "Lean2", "Lean3", "Lace", "Mark0", "Mark1", "Shape0", "Shape1")},
+	Win0, Win1, Lift, Kept, Lain, Fire0, Fire1, Fire2, Fire3, Fires, Deeps, Ship0, Ship1, Ship2, Ship3, Beams, Tops, {given("Lean0", "Lean1", "Lean2", "Lean3", "Lace", "Mark0", "Mark1", "Shape0", "Shape1")},
 	SeaBase, SeaGlow, SeaFacing, SeaFinish, SeaSaid);
 SeaLight = SeaGlow;
 SeaNormal = float3(SeaFacing.y, SeaFacing.x, SeaFacing.z);
@@ -5088,7 +5452,7 @@ def build_fleet_sea():
     node lays each out in a fan round the eye and lifts it with the waves ("Place0" to "Place3", four sizes of them, worked
     out afresh each frame) and with the ships' own ("Shape0", "Shape1"). The second runs for each point of the picture: the
     waves' slopes ("Lean0" to "Lean3"), the foam's lace ("Lace"), the wakes and the oil ("Mark0", "Mark1"), the sky mirrored
-    in it and the four fires nearest ("Fire0" to "Fire3"). What clear water mirrors it gives as its own light, since the
+    in it, the four fires nearest ("Fire0" to "Fire3") and the four ships ("Ship0" to "Ship3"). What clear water mirrors it gives as its own light, since the
     room has no other mirror; foam is lit by the lamps as the ships are, and the ambient occlusion pin keeps the sky's soft
     light to the foam. All the numbers are Battle/FleetSeaCore.h's, by name, and FleetSea.cpp sets them; "Eye" is the point
     of the still sea under the eye from the sheet's middle (world units), and the units of a metre."""
@@ -5100,7 +5464,7 @@ def build_fleet_sea():
     # (numbers that draw a quiet sea in the editor's own preview; the game sets every one)
     defaults = {"Fan0": (0.0, 1.0, 1.0, 1.0), "Fan1": (6.0, 800.0, 176.0, 20.0), "Per0": (0.001, 0.0, 0.004, 0.0), "Per1": (0.015, 0.0, 0.06, 0.0), "Cells": (8.0, 2.0, 0.5, 0.13),
                 "Foam": (0.6, 0.2, 0.3, 0.05), "Slope": (0.005, 0.1, 6.0, 0.001), "Wind": (1.0, 0.0, 0.01, 0.001), "Sky": (0.57, 0.62, 0.71, 9.0), "High": (0.1, 0.12, 0.16, 1.0),
-                "Deep": (0.004, 0.011, 0.016, 1.0), "Haze": (0.9, 0.0001, 1.5, 0.0), "Sun": (0.5, 0.5, 0.7, 1.0), "Lift": (0.5, 1.0, 4.0, 0.0), "Kept": (0.5, 0.2, -0.3, 0.45), "Fires": (1.0, 1.0, 1.0, 1.0), "Deeps": (1.0, 1.0, 1.0, 1.0), "Eye": (0.0, 0.0, 0.0, 100.0)}
+                "Deep": (0.004, 0.011, 0.016, 1.0), "Haze": (0.9, 0.0001, 1.5, 0.0), "Sun": (0.5, 0.5, 0.7, 1.0), "Lift": (0.5, 1.0, 4.0, 0.0), "Kept": (0.5, 0.2, -0.3, 0.45), "Fires": (1.0, 1.0, 1.0, 1.0), "Deeps": (1.0, 1.0, 1.0, 1.0), "Beams": (5.0, 5.0, 5.0, 5.0), "Eye": (0.0, 0.0, 0.0, 100.0)}
     kept = {}
 
     def number(name):
@@ -5121,7 +5485,7 @@ def build_fleet_sea():
 
     pins = {"SeaPlaces": one_in(m, unreal.MaterialExpressionVertexInterpolator, (sheet, "SeaPlaces"), -1800, 200),
             "SeaUp": one_in(m, unreal.MaterialExpressionVertexInterpolator, (sheet, "SeaUp"), -1800, 350)}
-    pins.update({n: number(n) for n in ("Fan1", "Turn0", "Turn1", "Per0", "Per1", "Foam", "Slope", "Wind", "Sky", "High", "Deep", "Haze", "Sun", "Win0", "Win1", "Lift", "Kept", "Lain", "Fire0", "Fire1", "Fire2", "Fire3", "Fires", "Deeps")})
+    pins.update({n: number(n) for n in ("Fan1", "Turn0", "Turn1", "Per0", "Per1", "Foam", "Slope", "Wind", "Sky", "High", "Deep", "Haze", "Sun", "Win0", "Win1", "Lift", "Kept", "Lain", "Fire0", "Fire1", "Fire2", "Fire3", "Fires", "Deeps", "Ship0", "Ship1", "Ship2", "Ship3", "Beams", "Tops")})
     pins.update({n: given(n) for n in ("Lean0", "Lean1", "Lean2", "Lean3", "Lace", "Mark0", "Mark1", "Shape0", "Shape1")})
     water = custom(m, -1300, 200, "FleetSeaPicture", pixels, pins, (("SeaLight", O.CMOT_FLOAT3), ("SeaNormal", O.CMOT_FLOAT3), ("SeaRest", O.CMOT_FLOAT3)))
     to_property(water, "", unreal.MaterialProperty.MP_BASE_COLOR)
@@ -5165,7 +5529,7 @@ return FoamLight;
 // (the glue: one point of the stage's sea; CapHow is 0 in every scene but the fleet's, and far off, and then nothing is read)
 SeaFoamFns Foams;
 float2 CapAt = float2(CapPlace.y, CapPlace.x);
-return Foams.Capped(CapAt, ddx(CapAt), ddy(CapAt), CapHead, CapTail, CapHow, Lace, LaceSampler);
+return Foams.Capped(CapAt, ddx(CapAt), ddy(CapAt), CapHead, CapTail, CapHow, CapCrisp, Lace, LaceSampler);
 """
     return foam, caps
 
@@ -5495,7 +5859,51 @@ def armour_textures():
     return found[0], found[-2], found[-1]
 
 
-def build_land_armour(name="M_LandArmour"):
+# What M_LandFarArmour does otherwise than M_LandArmour in the glue of build_land_armour: who she is, what lies at the pixel,
+# and what comes out. (Tools/land_armour/armour_picture.cpp has the same in C++, its "worn" cars.)
+LAND_FAR_ARMOUR_WHO = """// (who she is: her line of the table)
+int LaLine = int(LaNumber + 0.5f) % 512;
+float4 LaMine = LaWho.Load(int3(0, LaLine, 0));
+float4 LaAlso = LaWho.Load(int3(1, LaLine, 0));
+float4 LaShift = LaWho.Load(int3(2, LaLine, 0));
+"""
+LAND_FAR_ARMOUR_OWN = """// (what her far shape has flattened, off her own three pictures, or, with no place on them, the point's own paint; the
+// stuff is read whole, never blended, from the copy the engine would read)
+float4 LaCoat = float4(LaMesh.xyz, LaSoot.x);
+float4 LaOwn = float4(0.0f, min(LaKept * 2.0f, 1.0f), 0.0f, 0.0f);
+float LaKind = floor(LaUp.y + 0.5f);
+float3 LaStands = LaN;
+float2 LaAt = LaSpot * 0.5f + 0.5f;
+float2 LaAtX = ddx(LaAt);
+float2 LaAtY = ddy(LaAt);
+float3 LaWhereX = ddx(LaWhere);
+float3 LaWhereY = ddy(LaWhere);
+if (LaKept > 0.75f)
+{
+	float LaGrade = exp2(LaBias);
+	LaCoat = LaPaint.SampleGrad(LaPaintSampler, LaAt, LaAtX * LaGrade, LaAtY * LaGrade);
+	LaOwn = LaDirt.SampleGrad(LaDirtSampler, LaAt, LaAtX * LaGrade, LaAtY * LaGrade);
+	float3 LaBent = (LaTurned.SampleGrad(LaTurnedSampler, LaAt, LaAtX * LaGrade, LaAtY * LaGrade).xyz - 0.5f) * 5.0f;
+	float LaStep = max(length(LaAtX), length(LaAtY)) * LaWide * LaGrade;
+	int LaCopy = int(clamp(log2(max(LaStep, 0.000001f)) + 0.5f, 0.0f, floor(log2(LaWide) + 0.001f)));
+	int LaSpots = max(int(LaWide + 0.5f) >> LaCopy, 1);
+	int2 LaCell = clamp(int2(floor(LaAt * float(LaSpots))), int2(0, 0), int2(LaSpots - 1, LaSpots - 1));
+	LaKind = floor(LaTurned.Load(int3(LaCell, LaCopy)).w * 255.0f + 0.5f);
+	LaStands = Armour.Facing(LaN, LaWhereX, LaWhereY, LaRestX * LaUnits, LaRestY * LaUnits, LaBent);
+}
+float LaBurn = saturate(LaBurns.x * LaBurnt);
+float3 LaTo = lerp(LaBurntAll.xyz, float3(LaBurns.y, LaBurnsTo.x, LaBurnsTo.y), LaByPoint);
+"""
+LAND_FAR_ARMOUR_OUT = """FLandArmourSpot LaOut = Armour.Skin(pow(max(lerp(LaCoat.xyz, LaTo, LaBurn), 0.0f), 2.2f), LaKind, LaSoot.y, LaStands.z, LaOwn,
+	LaSteelA * LaOne + LaSteelB * LaTwo, LaSteelLean, LaMudA * LaOne + LaMudB * LaTwo, LaMudLean, LaStreak, LaScrape, LaBroad,
+	LaMine, LaAlso, LaSoil.xyz, saturate(LaCoat.w), LaRain * 0.8f, LaSnow, LaBurn, Armour.AwayOf(length(LaWhere) / LaUnits));
+ArmourNormal = Armour.Facing(LaStands, LaWhereX, LaWhereY, LaRestX * LaUnits, LaRestY * LaUnits, LaOut.Slope);
+ArmourFinish = float4(max(LaOut.Rough, LaRoughLeast), LaOut.Metal, min(LaOut.Shine, LaShineMost), LaOut.Shade);
+return LaOut.Colour * LaTint.xyz * (1.0f + saturate(ArmourNormal.z) * LaTop);
+"""
+
+
+def build_land_armour(name="M_LandArmour", far=False):
     """THE TANKS, LORRIES AND GUNS AS THE WAR LEAVES THEM (release 2, the row "armourskin"; Brian, 23 December 2026: "can we
     make the tanks and vechicles upleveled in graphics now too?"; Battle/LandArmourSkin.h, Battle/LandArmourInk.h).
 
@@ -5506,26 +5914,54 @@ def build_land_armour(name="M_LandArmour"):
     ("ArmourSteel", "ArmourMud"), laid on her from the two sides a plate faces most, nine readings in all. "ArmourMine",
     "ArmourAlso" and "ArmourShift" are who she is, no two alike; "Soil", "Rain" and "Snow" the field's. C++ makes one
     instance a vehicle. The cloud's painter (Tools/land_armour/armour_picture.cpp, SkinAt) has this glue in C++: keep the
-    two alike."""
+    two alike.
+
+    With far, M_LandFarArmour (the row "farworn", 25 December 2026; Battle/LandCrowd, LandArmourInk::FarInkFor), the same
+    paint on her plain far shape past the hand-over, one instance a model, drawn as instances. What is flattened on that
+    shape comes off three pictures of her own, "FarWide" spots wide: "FarPaint", her clean paint in her camouflage and
+    her soot; "FarDirt", what the near sheet says there; "FarLean", how her near shape leans there (five times what is over
+    a half) and, in the last number, never blended, what stuff it is. A point whose alpha is not over three quarters has no
+    place on them: its paint is its own and its alpha, doubled, how open it lies. Who she is stands in "ArmourWho", a line a
+    vehicle, her line her instance's custom number 1; how far she has burnt is custom number 0, as in M_LandSteel, whose
+    first two texture coordinates it has too. "Specular", "Roughness" and "Tint" are the general's view's: the most she may
+    shine, the least she is rough, and a tint."""
     O = unreal.CustomMaterialOutputType
-    sheet, steel, mud = armour_textures()
+    if far:
+        # (M_LandArmour's pictures as they lie in the game: not one of them brought in again for this)
+        kept = [unreal.load_asset(f"{ARMOUR_TEXTURES}/{tile}") for tile in ("T_ArmourSteel", "T_ArmourMud")]
+        sheet, steel, mud = (kept[0], *kept) if None not in kept else armour_textures()
+    else:
+        sheet, steel, mud = armour_textures()
     m = new_material(name)
     m.set_editor_property("tangent_space_normal", False)  # (her facing is given in the world)
+    if far:
+        m.set_editor_property("used_with_instanced_static_meshes", True)
     colour = node(m, unreal.MaterialExpressionVertexColor, -2400, 0)
     pins = {"LaMesh": colour, "LaKept": (colour, "A"), "LaFacing": node(m, unreal.MaterialExpressionVertexNormalWS, -2400, 200)}
     where = node(m, unreal.MaterialExpressionWorldPosition, -2400, 300)
     where.set_editor_property("world_position_shader_offset", unreal.WorldPositionIncludedOffsets.WPT_CAMERA_RELATIVE)
     pins["LaWhere"] = where
     for k, pin in enumerate(("LaSpot", "LaAhead", "LaUp", "LaSoot")):
-        pins[pin] = node(m, unreal.MaterialExpressionTextureCoordinate, -2400, 400 + 100 * k, coordinate_index=k)
-    for k, (pin, parameter, texture) in enumerate((("LaSheet", "ArmourSheet", sheet), ("LaSteel", "ArmourSteel", steel), ("LaMud", "ArmourMud", mud))):
+        pins[pin] = node(m, unreal.MaterialExpressionTextureCoordinate, -2400, 400 + 100 * k, coordinate_index=k + (2 if far else 0))
+    hers = (("LaPaint", "FarPaint", sheet), ("LaDirt", "FarDirt", sheet), ("LaTurned", "FarLean", sheet), ("LaWho", "ArmourWho", sheet)) if far else (("LaSheet", "ArmourSheet", sheet),)
+    for k, (pin, parameter, texture) in enumerate(hers + (("LaSteel", "ArmourSteel", steel), ("LaMud", "ArmourMud", mud))):
         pins[pin] = node(m, unreal.MaterialExpressionTextureObjectParameter, -2400, 850 + 250 * k, parameter_name=parameter, texture=texture, sampler_type=sampler_for(texture))
-    for k, (pin, parameter, value) in enumerate((("LaMine", "ArmourMine", (0.8, 0.6, 0.4, 0.5)), ("LaAlso", "ArmourAlso", (0.4, 0.5, 0.4, 1.0)),
-                                                 ("LaShift", "ArmourShift", (0.0, 0.0, 0.0, 0.0)), ("LaSoil", "Soil", (0.105, 0.080, 0.050, 1.0)))):
+    who = (("LaMine", "ArmourMine", (0.8, 0.6, 0.4, 0.5)), ("LaAlso", "ArmourAlso", (0.4, 0.5, 0.4, 1.0)), ("LaShift", "ArmourShift", (0.0, 0.0, 0.0, 0.0)))
+    if far:
+        who = (("LaBurntAll", "BurntColour", (38.0 / 255.0, 33.0 / 255.0, 29.0 / 255.0, 1.0)), ("LaTint", "Tint", (1.0, 1.0, 1.0, 1.0)))
+    for k, (pin, parameter, value) in enumerate(who + (("LaSoil", "Soil", (0.105, 0.080, 0.050, 1.0)),)):
         pins[pin] = vector(m, parameter, value, -2000, 400 + 150 * k)
-    # (a vector parameter's own pin gives three of its four numbers: the fourth by its alpha)
-    pins["LaMine4"], pins["LaAlso4"] = (pins["LaMine"], "A"), (pins["LaAlso"], "A")
-    for k, (pin, parameter, value) in enumerate((("LaRain", "Rain", 0.0), ("LaSnow", "Snow", 0.0), ("LaTop", "TopLight", 0.08), ("LaUnits", "UnitsPerMetre", 100.0))):
+    numbers = (("LaRain", "Rain", 0.0), ("LaSnow", "Snow", 0.0), ("LaTop", "TopLight", 0.08), ("LaUnits", "UnitsPerMetre", 100.0))
+    if far:
+        for k, pin in enumerate(("LaBurns", "LaBurnsTo")):
+            pins[pin] = node(m, unreal.MaterialExpressionTextureCoordinate, -2400, 2400 + 100 * k, coordinate_index=k)
+        for k, pin in enumerate(("LaBurnt", "LaNumber")):
+            pins[pin] = node(m, unreal.MaterialExpressionPerInstanceCustomData, -2400, 2600 + 100 * k, data_index=k)
+        numbers += (("LaWide", "FarWide", 8.0), ("LaByPoint", "BurntByPoint", 0.0), ("LaShineMost", "Specular", 1.0), ("LaRoughLeast", "Roughness", 0.0))
+    else:
+        # (a vector parameter's own pin gives three of its four numbers: the fourth by its alpha)
+        pins["LaMine4"], pins["LaAlso4"] = (pins["LaMine"], "A"), (pins["LaAlso"], "A")
+    for k, (pin, parameter, value) in enumerate(numbers):
         pins[pin] = scalar(m, parameter, value, -2000, 1050 + 100 * k)
     text = _battle_text("LandArmourSkin.inl") + """
 // (the glue: one pixel of one vehicle)
@@ -5552,7 +5988,7 @@ float3 LaOver = LaAbove ? float3(0.0f, 1.0f, 0.0f) : float3(0.0f, 0.0f, 1.0f);
 float LaTs = 1.0f / 0.62f;
 float LaTm = 1.0f / 1.35f;
 float LaTb = 1.0f / 5.3f;
-float4 LaSteelA = Texture2DSampleBias(LaSteel, LaSteelSampler, LaA * LaTs + LaShift.xy, LaBias);
+""" + (LAND_FAR_ARMOUR_WHO if far else "") + """float4 LaSteelA = Texture2DSampleBias(LaSteel, LaSteelSampler, LaA * LaTs + LaShift.xy, LaBias);
 float4 LaSteelB = Texture2DSampleBias(LaSteel, LaSteelSampler, LaB * LaTs + LaShift.xy, LaBias);
 float4 LaMudA = Texture2DSampleBias(LaMud, LaMudSampler, LaA * LaTm + LaShift.yz, LaBias);
 float4 LaMudB = Texture2DSampleBias(LaMud, LaMudSampler, LaB * LaTm + LaShift.yz, LaBias);
@@ -5561,16 +5997,16 @@ float LaBroad = Texture2DSampleBias(LaSteel, LaSteelSampler, LaA * LaTb + LaShif
 float LaAlong = LaSides.x > LaSides.y ? LaRest.y : LaRest.x;
 float LaStreak = Texture2DSampleBias(LaMud, LaMudSampler, float2(LaAlong / 1.15f + LaShift.z, LaRest.z / 2.7f + LaShift.x), LaBias).w;
 float LaScrape = Texture2DSampleBias(LaSteel, LaSteelSampler, float2(LaAlong * 0.42f + LaShift.x, LaRest.z * 5.1f + LaShift.y), LaBias).z;
-float4 LaOwn = Texture2DSampleBias(LaSheet, LaSheetSampler, LaSpot * 0.5f + 0.5f, LaBias);
-float3 LaSteelLean = Armour.Lean(LaSteelA, LaAcross, float3(0.0f, 0.0f, 1.0f)) * LaOne + Armour.Lean(LaSteelB, float3(1.0f, 0.0f, 0.0f), LaOver) * LaTwo;
+""" + (LAND_FAR_ARMOUR_OWN if far else """float4 LaOwn = Texture2DSampleBias(LaSheet, LaSheetSampler, LaSpot * 0.5f + 0.5f, LaBias);
+""") + """float3 LaSteelLean = Armour.Lean(LaSteelA, LaAcross, float3(0.0f, 0.0f, 1.0f)) * LaOne + Armour.Lean(LaSteelB, float3(1.0f, 0.0f, 0.0f), LaOver) * LaTwo;
 float3 LaMudLean = Armour.Lean(LaMudA, LaAcross, float3(0.0f, 0.0f, 1.0f)) * LaOne + Armour.Lean(LaMudB, float3(1.0f, 0.0f, 0.0f), LaOver) * LaTwo;
-FLandArmourSpot LaOut = Armour.Skin(pow(max(LaMesh.xyz, 0.0f), 2.2f), floor(LaUp.y + 0.5f), LaSoot.y, LaN.z, LaOwn,
+""" + (LAND_FAR_ARMOUR_OUT if far else """FLandArmourSpot LaOut = Armour.Skin(pow(max(LaMesh.xyz, 0.0f), 2.2f), floor(LaUp.y + 0.5f), LaSoot.y, LaN.z, LaOwn,
 	LaSteelA * LaOne + LaSteelB * LaTwo, LaSteelLean, LaMudA * LaOne + LaMudB * LaTwo, LaMudLean, LaStreak, LaScrape, LaBroad,
 	float4(LaMine.xyz, LaMine4), float4(LaAlso.xyz, LaAlso4), LaSoil.xyz, saturate(LaSoot.x), LaRain * 0.8f, LaSnow, 1.0f - LaKept, Armour.AwayOf(length(LaWhere) / LaUnits));
 ArmourNormal = Armour.Facing(LaN, ddx(LaWhere), ddy(LaWhere), LaRestX * LaUnits, LaRestY * LaUnits, LaOut.Slope);
 ArmourFinish = float4(LaOut.Rough, LaOut.Metal, LaOut.Shine, LaOut.Shade);
 return LaOut.Colour * (1.0f + saturate(ArmourNormal.z) * LaTop);
-"""
+""")
     pixels = custom(m, -1300, 500, "LandArmourPixels", text, pins, (("ArmourNormal", O.CMOT_FLOAT3), ("ArmourFinish", O.CMOT_FLOAT4)))
     to_property(pixels, "", unreal.MaterialProperty.MP_BASE_COLOR)
     to_property(pixels, "ArmourNormal", unreal.MaterialProperty.MP_NORMAL)
@@ -5595,6 +6031,22 @@ def build_land_armour_or_tell():
                 eal.delete_asset(f"{MATERIALS}/M_LandArmour")
         except Exception:
             unreal.log_error("Theater Command: and the half-built M_LandArmour could not be removed:\n" + traceback.format_exc())
+
+
+def build_land_far_armour_or_tell():
+    """M_LandFarArmour is the far tanks', lorries' and guns' alone (the row "farworn"), and without it they are drawn plain
+    past the hand-over, as before (Battle/LandArmourInk.h, FarReady): whatever goes wrong in it is told, and the rest of the
+    content is built as before."""
+    import traceback
+    try:
+        build_land_armour("M_LandFarArmour", far=True)
+    except Exception:
+        unreal.log_error("Theater Command: M_LandFarArmour was not built (far tanks are drawn plain, as before):\n" + traceback.format_exc())
+        try:
+            if eal.does_asset_exist(f"{MATERIALS}/M_LandFarArmour"):
+                eal.delete_asset(f"{MATERIALS}/M_LandFarArmour")
+        except Exception:
+            unreal.log_error("Theater Command: and the half-built M_LandFarArmour could not be removed:\n" + traceback.format_exc())
 
 
 def build_land_leaves_or_tell():
@@ -6008,6 +6460,9 @@ REBUILD = os.environ.get("TC_REBUILD", "")
 # (Release 2, 23 December: M_LandArmour, the tanks, lorries and guns in worn paint and mud, the same: built once when
 # missing; TC_REBUILD=M_LandArmour after a change to Battle/LandArmourSkin.inl, whose text its Custom node holds, or to
 # the pictures in Content/Models/Battle/Skin and Tools/land_armour, which its build brings in again.)
+# (Release 2, 25 December: M_LandFarArmour, the same paint on their plain far shapes (the row "farworn"), the same: built once
+# when missing; TC_REBUILD=M_LandFarArmour with every change to LandArmourSkin.inl or to build_land_armour. It brings no
+# picture in; the .far files in Content/Models/Battle/Skin are read by the game itself.)
 # (Release 2, 22 December: M_LandCloth and M_LandClothFar, the men dressed in cloth, the same; TC_REBUILD=M_LandCloth,
 # M_LandClothFar after a change to Battle/LandClothChip.inl, whose text their Custom nodes hold, and M_LandCloth also
 # after Tools/battle_units/cloth_men has made a new army's pictures, which it brings in.)
@@ -6022,7 +6477,10 @@ REBUILD = os.environ.get("TC_REBUILD", "")
 # after a change to build_air_glass.)
 # (M_AirHull and M_AirHullInk, an aircraft's painted skin close to and the paint laid over it (row flyB17New), the same:
 # built once when missing; TC_REBUILD=M_AirHull,M_AirHullInk after a change to build_air_hull or to her sheets in
-# Content/Models/Hull, which M_AirHull's build brings in again.)
+# Content/Models/Hull, which M_AirHull's build brings in again. With TC_AIR_SHEETS=keep beside it the sheets that are in the
+# project already are left alone and only the two materials are made again: for a change to build_air_hull alone, as the
+# small stand-ins the materials name since 25 December in her sheets' place, without which her first sheets stay in the
+# chip's memory with any painted aircraft.)
 # (The wind and the clouds' shadows, release 2, 23 November: M_LandBlades, the grass, corn and trees the wind bends, and
 # M_LandCloudShade, the clouds' shadows on the field, the same; they and M_LandSurface, M_LandLeaves and M_LandStalks read
 # Tools/land_look/T_LandCloudWind.png: TC_REBUILD=M_LandBlades,M_LandCloudShade,M_LandSurface,M_LandLeaves,M_LandStalks
@@ -6073,8 +6531,18 @@ REBUILD = os.environ.get("TC_REBUILD", "")
 # once when missing; TC_REBUILD=M_AirTown after a change to build_air_town.)
 # (Release 2, 25 December: M_AirVapour, the high bombers' trails (the row "flyGrandTrails"), the same: TC_REBUILD=M_AirVapour after a
 # change to build_air_vapour or to Battle/AirVapourChip.inl.)
-for name, build in (("M_MapSurface", build_map_surface), ("M_MapShroud", build_map_shroud_or_tell), ("M_MapWoods", build_map_woods_or_tell), ("M_MapShade", build_map_shade_or_tell), ("M_MapTown", build_map_town_or_tell), ("M_LandSteel", build_land_steel_or_tell), ("M_FieldSurface", lambda: build_field_paint_or_tell("M_FieldSurface", wears=False)), ("M_FieldSteel", lambda: build_field_paint_or_tell("M_FieldSteel", grained=False)), ("M_AirPaint", build_air_paint_or_tell), ("M_AirGlass", build_air_glass_or_tell), ("M_AirTown", build_air_town_or_tell), ("M_AirVapour", build_air_vapour_or_tell), ("M_AirHull", lambda: build_air_hull_or_tell("M_AirHull", False)), ("M_AirHullInk", lambda: build_air_hull_or_tell("M_AirHullInk", True)), ("M_AirHullFar", lambda: build_air_hull_or_tell("M_AirHullFar", False, True)), ("M_AirHullFarInk", lambda: build_air_hull_or_tell("M_AirHullFarInk", True, True)), ("M_LandWorn", build_land_worn_or_tell), ("M_LandCrowd", build_land_crowd_or_tell), ("M_LandManWorn", lambda: build_land_men_worn_or_tell("M_LandManWorn", False)), ("M_LandCrowdWorn", lambda: build_land_men_worn_or_tell("M_LandCrowdWorn", True)), ("M_LandArmour", build_land_armour_or_tell), ("M_LandCloth", lambda: build_land_cloth_or_tell("M_LandCloth", False)), ("M_LandClothFar", lambda: build_land_cloth_or_tell("M_LandClothFar", True)), ("M_LandSurface", build_land_surface_or_tell), ("M_LandFields", lambda: build_land_surface_or_tell(rows=True)), ("M_LandTracks", lambda: build_land_surface_or_tell(tracks=True)), ("M_LandFieldTracks", lambda: build_land_surface_or_tell(rows=True, tracks=True)), ("M_LandFieldsWet", lambda: build_land_surface_or_tell(rows=True, wet=True)), ("M_LandFieldTracksWet", lambda: build_land_surface_or_tell(rows=True, tracks=True, wet=True)), ("M_LandWall", build_land_wall_or_tell), ("M_LandLeaves", build_land_leaves_or_tell), ("M_LandBoughs", build_land_boughs_or_tell), ("M_LandBoughsFilm", lambda: build_land_film_trees_or_tell("M_LandBoughsFilm", lambda: build_land_leaves("M_LandBoughsFilm", "T_LandBoughsFilm", edges=True, film=True))), ("M_LandBark", lambda: build_land_film_trees_or_tell("M_LandBark", build_land_bark)), ("M_LandShade", build_land_shade_or_tell), ("M_LandStalks", build_land_stalks_or_tell), ("M_LandFilmSky", build_land_film_sky_or_tell), ("M_LandRiver", build_land_river_or_tell), ("M_LandGrass", build_land_grass_or_tell), ("M_LandBlades", build_land_blades_or_tell), ("M_LandCloudShade", build_land_cloud_shade_or_tell), ("M_Solid", build_solid), ("M_Highlight", build_highlight), ("M_ScrewHaze", build_screw_haze_or_tell), ("M_CloudTurned", build_cloud_turned_or_tell), ("M_LandFall", build_land_fall_or_tell), ("M_Flag", build_flag), ("M_Land", build_land), ("M_Sea", build_sea), ("M_Wake", build_wake), ("M_FlakSmoke", build_flak_smoke), ("M_Beam", build_beam), ("M_FlakLit", build_flak_lit), ("M_Glow", build_glow), ("M_Cloud", build_cloud), ("M_DeckShade", build_deck_shade), ("M_StageSea", build_stage_sea), ("M_FleetSea", build_fleet_sea_or_tell), ("M_SeaFoam", build_sea_foam), ("M_SeaOil", build_sea_oil), ("M_HullWash", build_hull_wash), ("M_ShipSteel", build_ship_steel_or_tell), ("M_HitMark", build_hit_mark), ("M_UnderSea", build_under_sea), ("M_SkyDome", build_sky_dome), ("M_NightSky", build_night_sky)):
-    if REBUILD == "all" or name in REBUILD.split(",") or not eal.does_asset_exist(f"{MATERIALS}/{name}"):
+# (Release 2, 26 December: M_PlainSeaAir, M_PlainSeaAirFar, M_PlainSeaAirOpen, M_PlainSeaAirOpenFar and M_PlainSeaFleet, M_StageSea
+# without the parts that come to nothing where each is laid (tc.Speed.PlainSea, Battle/PlainSea.h), the same: built once when missing.
+# They are the same sea, so TC_REBUILD=M_StageSea, after a change to build_stage_sea or to Battle/SeaFoamInk.inl, makes them again
+# too (MADE_FROM). Tools/plain_sea/run.sh holds them to it.)
+# (Release 2, 26 December: M_PlainLandHome, M_PlainLandPlots and M_PlainLandWide, M_Land without the parts that come to nothing on the
+# ground each is laid on (tc.Speed.PlainLand, Campaign/PlainLand.h), the same: built once when missing, and again with M_Land,
+# TC_REBUILD=M_Land, after any change to build_land. Tools/plain_land/run.sh holds them to it.)
+# What is made out of another material's builder, and is old when that one is made again.
+MADE_FROM = {**{form: "M_StageSea" for form in ("M_PlainSeaAir", "M_PlainSeaAirFar", "M_PlainSeaAirOpen", "M_PlainSeaAirOpenFar", "M_PlainSeaFleet")},
+             **{form: "M_Land" for form in PLAIN_LANDS}}
+for name, build in (("M_MapSurface", build_map_surface), ("M_MapShroud", build_map_shroud_or_tell), ("M_MapWoods", build_map_woods_or_tell), ("M_MapShade", build_map_shade_or_tell), ("M_MapTown", build_map_town_or_tell), ("M_LandSteel", build_land_steel_or_tell), ("M_FieldSurface", lambda: build_field_paint_or_tell("M_FieldSurface", wears=False)), ("M_FieldSteel", lambda: build_field_paint_or_tell("M_FieldSteel", grained=False)), ("M_AirPaint", build_air_paint_or_tell), ("M_AirGlass", build_air_glass_or_tell), ("M_AirTown", build_air_town_or_tell), ("M_AirVapour", build_air_vapour_or_tell), ("M_AirHull", lambda: build_air_hull_or_tell("M_AirHull", False)), ("M_AirHullInk", lambda: build_air_hull_or_tell("M_AirHullInk", True)), ("M_AirHullFar", lambda: build_air_hull_or_tell("M_AirHullFar", False, True)), ("M_AirHullFarInk", lambda: build_air_hull_or_tell("M_AirHullFarInk", True, True)), ("M_LandWorn", build_land_worn_or_tell), ("M_LandCrowd", build_land_crowd_or_tell), ("M_LandManWorn", lambda: build_land_men_worn_or_tell("M_LandManWorn", False)), ("M_LandCrowdWorn", lambda: build_land_men_worn_or_tell("M_LandCrowdWorn", True)), ("M_LandArmour", build_land_armour_or_tell), ("M_LandFarArmour", build_land_far_armour_or_tell), ("M_LandCloth", lambda: build_land_cloth_or_tell("M_LandCloth", False)), ("M_LandClothFar", lambda: build_land_cloth_or_tell("M_LandClothFar", True)), ("M_LandSurface", build_land_surface_or_tell), ("M_LandFields", lambda: build_land_surface_or_tell(rows=True)), ("M_LandTracks", lambda: build_land_surface_or_tell(tracks=True)), ("M_LandFieldTracks", lambda: build_land_surface_or_tell(rows=True, tracks=True)), ("M_LandFieldsWet", lambda: build_land_surface_or_tell(rows=True, wet=True)), ("M_LandFieldTracksWet", lambda: build_land_surface_or_tell(rows=True, tracks=True, wet=True)), ("M_LandWall", build_land_wall_or_tell), ("M_LandLeaves", build_land_leaves_or_tell), ("M_LandBoughs", build_land_boughs_or_tell), ("M_LandBoughsFilm", lambda: build_land_film_trees_or_tell("M_LandBoughsFilm", lambda: build_land_leaves("M_LandBoughsFilm", "T_LandBoughsFilm", edges=True, film=True))), ("M_LandBark", lambda: build_land_film_trees_or_tell("M_LandBark", build_land_bark)), ("M_LandShade", build_land_shade_or_tell), ("M_LandStalks", build_land_stalks_or_tell), ("M_LandFilmSky", build_land_film_sky_or_tell), ("M_LandRiver", build_land_river_or_tell), ("M_LandGrass", build_land_grass_or_tell), ("M_LandBlades", build_land_blades_or_tell), ("M_LandCloudShade", build_land_cloud_shade_or_tell), ("M_Solid", build_solid), ("M_Highlight", build_highlight), ("M_ScrewHaze", build_screw_haze_or_tell), ("M_CloudTurned", build_cloud_turned_or_tell), ("M_LandFall", build_land_fall_or_tell), ("M_Flag", build_flag), ("M_Land", build_land), ("M_PlainLandHome", lambda: build_plain_land_or_tell("M_PlainLandHome")), ("M_PlainLandPlots", lambda: build_plain_land_or_tell("M_PlainLandPlots")), ("M_PlainLandWide", lambda: build_plain_land_or_tell("M_PlainLandWide")), ("M_Sea", build_sea), ("M_Wake", build_wake), ("M_FlakSmoke", build_flak_smoke), ("M_Beam", build_beam), ("M_FlakLit", build_flak_lit), ("M_Glow", build_glow), ("M_Cloud", build_cloud), ("M_DeckShade", build_deck_shade), ("M_StageSea", build_stage_sea), ("M_PlainSeaAir", lambda: build_stage_sea("M_PlainSeaAir", sky=False)), ("M_PlainSeaAirFar", lambda: build_stage_sea("M_PlainSeaAirFar", sky=False, caps=False)), ("M_PlainSeaAirOpen", lambda: build_stage_sea("M_PlainSeaAirOpen", sky=False, shored=False)), ("M_PlainSeaAirOpenFar", lambda: build_stage_sea("M_PlainSeaAirOpenFar", sky=False, shored=False, caps=False)), ("M_PlainSeaFleet", lambda: build_stage_sea("M_PlainSeaFleet", shored=False)), ("M_FleetSea", build_fleet_sea_or_tell), ("M_SeaFoam", build_sea_foam), ("M_SeaOil", build_sea_oil), ("M_HullWash", build_hull_wash), ("M_ShipSteel", build_ship_steel_or_tell), ("M_HitMark", build_hit_mark), ("M_UnderSea", build_under_sea), ("M_SkyDome", build_sky_dome), ("M_NightSky", build_night_sky)):
+    if REBUILD == "all" or name in REBUILD.split(",") or MADE_FROM.get(name) in REBUILD.split(",") or not eal.does_asset_exist(f"{MATERIALS}/{name}"):
         # (a material after the 15 pinned ones is built in a try of its own: a fault in a new one never stops the
         # pinned materials, which the run before it has already written. The release 2 ocean plan, step 13)
         if name in ("M_MapSurface", "M_Solid", "M_Highlight", "M_Flag", "M_Land", "M_Sea", "M_Wake", "M_FlakSmoke",
@@ -6546,30 +7014,50 @@ return max(Lit, 0.0) * Tint;
 # sheet of its own: two films of 64 pictures, sixteen to a row (TheaterFx::Battle::SetFilmBursts; Tools/land_burst). A picture
 # holds how much light comes back from each spot from the right (red), from above (green) and from the left (blue), less from
 # black smoke than from dust; what gives none back is not black but has the sky's own light in it, BurstShade. Its alpha is
-# what it hides, eaten from its thin edges in by Wear.x as the smoke goes.
+# what it hides, eaten from its thin edges in by Wear.x as the smoke goes. Where Shows.x is 9 it is a big gun's smoke, held the
+# same way in the sheet of its own: 64 pictures twice as wide as high, eight to a row (SetFilmShots; Tools/land_muzzle).
 LAND_FILM_BURST_HLSL = """
 [branch]
 if (Shows.x > 5.5)
 {
 	float2 Own = clamp(Place, 0.004, 0.996);
-	float2 Grid = float2(16.0, 8.0);
 	float Frame = Shows.y + 0.01;
-	float One = fmod(floor(Frame), 128.0);
-	float Two = fmod(One + 1.0, 128.0);
-	float4 Is = Texture2DSampleGrad(Burst, BurstSampler, (float2(fmod(One, 16.0), floor(One / 16.0)) + Own) / Grid, SlopeX / Grid, SlopeY / Grid);
-	float4 Next = Texture2DSampleGrad(Burst, BurstSampler, (float2(fmod(Two, 16.0), floor(Two / 16.0)) + Own) / Grid, SlopeX / Grid, SlopeY / Grid);
+	float4 Is;
+	float4 Next;
+	[branch]
+	if (Shows.x > 8.5)
+	{
+		float One = fmod(floor(Frame), 64.0);
+		float Two = fmod(One + 1.0, 64.0);
+		Is = Texture2DSampleGrad(Shot, ShotSampler, (float2(fmod(One, 8.0), floor(One / 8.0)) + Own) / 8.0, SlopeX / 8.0, SlopeY / 8.0);
+		Next = Texture2DSampleGrad(Shot, ShotSampler, (float2(fmod(Two, 8.0), floor(Two / 8.0)) + Own) / 8.0, SlopeX / 8.0, SlopeY / 8.0);
+	}
+	else
+	{
+		float2 Grid = float2(16.0, 8.0);
+		float One = fmod(floor(Frame), 128.0);
+		float Two = fmod(One + 1.0, 128.0);
+		Is = Texture2DSampleGrad(Burst, BurstSampler, (float2(fmod(One, 16.0), floor(One / 16.0)) + Own) / Grid, SlopeX / Grid, SlopeY / Grid);
+		Next = Texture2DSampleGrad(Burst, BurstSampler, (float2(fmod(Two, 16.0), floor(Two / 16.0)) + Own) / Grid, SlopeX / Grid, SlopeY / Grid);
+	}
 	float4 Film = lerp(Is, Next, frac(Frame));
 	float Side = abs(Light.x);
 	float Lights = Side * (Light.x >= 0.0 ? Film.r : Film.b) + Light.y * Film.g + (1.0 - Side - Light.y) * 0.5 * (Film.r + Film.b);
 	Lights = saturate(1.5 * pow(max(Lights, 0.0), 1.2));
 	Lit *= (BurstShade + (1.0 - BurstShade) * Lights) * (1.0 + 0.11 * Fine);
-	float Thin = 1.0 - saturate((Film.a - Wear.x) / max(1.0 - Wear.x, 0.02));
+	float Worn = Shows.x < 8.5 ? max(Wear.x, saturate((Wear.y - (1.0 - Own.y)) / 0.2)) : Wear.x;
+	float Thin = 1.0 - saturate((Film.a - Worn) / max(1.0 - Worn, 0.02));
 	float Thick = 1.0 - Thin * sqrt(Thin);
 	There *= saturate(Thick + Fine * Thick * (1.0 - Thick));
 }
 else
 """
 LAND_FILM_LOOK_HLSL = BATTLE_FIRE_LOOK_HLSL.replace("[branch]\nif (Shows.x > 0.5)\n", LAND_FILM_BURST_HLSL.lstrip("\n") + "[branch]\nif (Shows.x > 0.5)\n", 1)
+# (a gun's smoke is twice as wide as high: the close smoke's own dots are as square on it as on the others)
+for _was, _is in (("float Size = 256.0 * ", "float2 Dots = Shows.x > 8.5 ? float2(512.0, 256.0) : float2(256.0, 256.0);\nfloat Size = sqrt(Dots.x * Dots.y) * "),
+                  ("float2 Dot = Spot * 256.0;", "float2 Dot = Spot * Dots;"), ("Place += Shake * (Nearness / 256.0);", "Place += Shake * Nearness / Dots;")):
+    assert LAND_FILM_LOOK_HLSL.count(_was) == 1, _was
+    LAND_FILM_LOOK_HLSL = LAND_FILM_LOOK_HLSL.replace(_was, _is)
 
 
 def battle_fire_sheet(name, maker="battle_fire", script="make_sheets.sh"):
@@ -6601,8 +7089,9 @@ def build_battle_fire(name, sheet_name, across, soft, bursts=False):
     battles?"). Every piece as M_BattlePuffs draws it (soft: as M_BattlePuffsSoft does, thinning out within FadeCm of the
     ground or a hull), and a piece may show a picture of a flame out of its sheet, pictures standing Across to a row, or of
     the smoke those flames turn into, out of T_SeaFire (FBattleEffects::OfferFilmFires; TheaterFx::Battle::SetFilmFires).
-    bursts: M_LandFilm, which is M_LandFire and besides it shows a shell burst out of T_LandBurst (release 2, the row
-    "shellfilm"; the owner, 24 December 2026, on all graphics: "Make it look great")."""
+    bursts: M_LandFilm, which is M_LandFire and besides it shows a shell burst out of T_LandBurst and a big gun's smoke out of
+    T_LandShot (release 2, the rows "shellfilm" and "gunfilm"; the owner, 24 December 2026, on all graphics: "Make it look
+    great")."""
     m = new_material(name)
     m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
     m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
@@ -6616,7 +7105,9 @@ def build_battle_fire(name, sheet_name, across, soft, bursts=False):
     own = {}
     if bursts:
         thrown = battle_fire_sheet("T_LandBurst", "land_burst", "make_sheet.sh")
+        fired = battle_fire_sheet("T_LandShot", "land_muzzle", "make_sheet.sh")
         own = {"Burst": node(m, unreal.MaterialExpressionTextureObjectParameter, -1150, -750, parameter_name="Burst", texture=thrown, sampler_type=sampler_for(thrown)),
+               "Shot": node(m, unreal.MaterialExpressionTextureObjectParameter, -1150, -1000, parameter_name="Shot", texture=fired, sampler_type=sampler_for(fired)),
                "BurstShade": rgb("BurstShade", (0.14, 0.15, 0.17, 1.0), 1200)}
     look = custom(m, -600, 0, name[2:] + "Look", LAND_FILM_LOOK_HLSL if bursts else BATTLE_FIRE_LOOK_HLSL,
                   own | {"Sheet": sheet, "Smoke": smoke, "Spot": spot, "Shows": shows, "Light": light, "Wear": wear, "Paint": paint, "PaintSeen": (paint, "A"),
@@ -6660,6 +7151,177 @@ def build_battle_fire_or_tell(name, *how):
                 eal.delete_asset(f"{MATERIALS}/{name}")
         except Exception:
             unreal.log_error(f"Theater Command: and the half-built {name} could not be removed:\n" + traceback.format_exc())
+
+
+# What a card of the war round a land battle looks like (build_land_veil): Battle/LandVeil lays them, Tools/land_film draws
+# the same sums, and Tools/land_front/run.sh holds the numbers here to LandVeil's (Lamp 0.9, Open 0.6, OpenLeast 0.35,
+# BurstFoot 0.34). Shows.x is 0 a soft round light, 2 a billow of the smoke in the lower half of T_SeaFire, 6 a shell burst
+# out of T_LandBurst, 12 a stretch of a standing column out of T_LandPlume, whose film of 64 comes round to its beginning and
+# rolls on from one picture to the next (each of the two read as far down or up as the smoke climbs between them: ClimbFoot
+# 0.008, ClimbTop 0.003); Shows.y the picture, which stays within its own film of 64. The pictures are read a little inside
+# their edges, the farther off the more: a card eight pixels wide would have its neighbours' rims in it. The colours are
+# shares of the haze's own light, so a card stands in any day's air without the engine's haze over it.
+LAND_VEIL_LOOK_HLSL = """
+float2 SlopeX = ddx(Spot);
+float2 SlopeY = ddy(Spot);
+float Rim = clamp(max(length(SlopeX), length(SlopeY)), 0.004, 0.45);
+float2 Own = clamp(Spot, Rim, 1.0 - Rim);
+float Shown = 0.0;
+float3 Lit = float3(1.0, 1.0, 1.0);
+float3 Air = Haze;
+Quick = 1.0;
+[branch]
+if (Shows.x > 0.5)
+{
+	float Frame = Shows.y + 0.01;
+	float One = fmod(floor(Frame), 128.0);
+	float Two = min(One + 1.0, One < 63.5 ? 63.0 : 127.0);
+	float Part = frac(Frame);
+	float2 First = float2(fmod(One, 16.0), floor(One / 16.0)) + Own;
+	float2 Then = float2(fmod(Two, 16.0), floor(Two / 16.0)) + Own;
+	[branch]
+	if (Shows.x > 13.5)
+	{
+		float2 Grid = float2(16.0, 8.0);
+		float Now = fmod(floor(Shows.y), 64.0);
+		float After = fmod(Now + 1.0, 64.0);
+		float2 Edge = clamp(max(abs(SlopeX), abs(SlopeY)), float2(0.004, 0.002), 0.2);
+		float2 In = clamp(Spot, Edge, 1.0 - Edge);
+		float4 Is = Texture2DSampleGrad(Smoke, SmokeSampler, (float2(fmod(Now, 16.0), floor(Now / 16.0)) + In) / Grid, SlopeX / Grid, SlopeY / Grid);
+		float4 Next = Texture2DSampleGrad(Smoke, SmokeSampler, (float2(fmod(After, 16.0), floor(After / 16.0)) + In) / Grid, SlopeX / Grid, SlopeY / Grid);
+		float4 Film = lerp(Is, Next, frac(Shows.y));
+		Lit = pow(max(Film.rgb, 0.0), 2.2) * FlameGain;
+		float Tip = saturate((Spot.y - 0.7) / (0.285 * 0.55));
+		float Rims = saturate(min(Spot.x, 1.0 - Spot.x) / 0.14);
+		float Burns = saturate((Film.r - 0.20) / 0.22);
+		Shown = Film.a * Tip * Tip * (3.0 - 2.0 * Tip) * Rims * Rims * (3.0 - 2.0 * Rims) * (0.12 + 0.88 * Burns);
+		Air = float3(1.0, 1.0, 1.0);
+		Quick = 30.0;
+	}
+	else if (Shows.x > 11.5)
+	{
+		float2 Grid = float2(16.0, 4.0);
+		float Whole = floor(Shows.y);
+		float Goes = Shows.y - Whole;
+		float Now = fmod(Whole, 64.0);
+		float After = fmod(Whole + 1.0, 64.0);
+		float Climbs = lerp(0.003, 0.008, saturate(Spot.y) * saturate(Spot.y));
+		float2 Edge = clamp(max(abs(SlopeX), abs(SlopeY)), float2(0.004, 0.002), 0.45);
+		float2 Low = clamp(Spot + float2(0.0, Goes * Climbs), Edge, 1.0 - Edge);
+		float2 High = clamp(Spot - float2(0.0, (1.0 - Goes) * Climbs), Edge, 1.0 - Edge);
+		float4 Is = Texture2DSampleGrad(Plume, PlumeSampler, (float2(fmod(Now, 16.0), floor(Now / 16.0)) + Low) / Grid, SlopeX / Grid, SlopeY / Grid);
+		float4 Next = Texture2DSampleGrad(Plume, PlumeSampler, (float2(fmod(After, 16.0), floor(After / 16.0)) + High) / Grid, SlopeX / Grid, SlopeY / Grid);
+		float4 Film = lerp(Is, Next, Goes);
+		float Side = abs(Light.x);
+		float Lights = Side * (Light.x >= 0.0 ? Film.r : Film.b) + Light.y * Film.g + (1.0 - Side - Light.y) * 0.5 * (Film.r + Film.b);
+		float Give = saturate(1.5 * pow(max(Lights, 0.0), 1.2));
+		Lit = float3(Give, Give, Give);
+		float Thin = 1.0 - saturate((Film.a - Wear.x) / max(1.0 - Wear.x, 0.02));
+		Shown = 1.0 - Thin * sqrt(Thin);
+	}
+	else if (Shows.x > 5.5)
+	{
+		float2 Grid = float2(16.0, 8.0);
+		float4 Is = Texture2DSampleGrad(Burst, BurstSampler, First / Grid, SlopeX / Grid, SlopeY / Grid);
+		float4 Next = Texture2DSampleGrad(Burst, BurstSampler, Then / Grid, SlopeX / Grid, SlopeY / Grid);
+		float4 Film = lerp(Is, Next, Part);
+		float Side = abs(Light.x);
+		float Lights = Side * (Light.x >= 0.0 ? Film.r : Film.b) + Light.y * Film.g + (1.0 - Side - Light.y) * 0.5 * (Film.r + Film.b);
+		Lit = BurstShade + (1.0 - BurstShade) * saturate(1.5 * pow(max(Lights, 0.0), 1.2));
+		float Thin = 1.0 - saturate((Film.a - Wear.x) / max(1.0 - Wear.x, 0.02));
+		Shown = 1.0 - Thin * sqrt(Thin);
+		float Low = saturate((1.0 - Spot.y) / 0.34);
+		Shown *= Low * Low * (3.0 - 2.0 * Low);
+	}
+	else
+	{
+		float2 Below = float2(0.0, 8.0);
+		float4 Is = Texture2DSampleGrad(Smoke, SmokeSampler, (First + Below) / 16.0, SlopeX / 16.0, SlopeY / 16.0);
+		float4 Next = Texture2DSampleGrad(Smoke, SmokeSampler, (Then + Below) / 16.0, SlopeX / 16.0, SlopeY / 16.0);
+		float4 Film = lerp(Is, Next, Part);
+		float Aside = Light.x >= 0.0 ? Film.r : saturate(Film.g + Film.b - Film.r);
+		float Lights = 1.0 - abs(Light.x) * (1.0 - Aside) - Light.y * (1.0 - Film.g);
+		float Give = pow(max(Lights, 0.0), 1.4);
+		Lit = float3(Give, Give, Give);
+		float Thin = 1.0 - saturate((Film.a - Wear.x) / (1.0 - 0.4 * Wear.x));
+		Shown = 1.0 - Thin * Thin * Thin;
+	}
+	if (Shows.x < 13.5) Lit = 0.9 * Lit + 0.6 * (0.35 + 0.65 * Lit);
+}
+else
+{
+	float2 Off = 2.0 * Spot - 1.0;
+	float Near = saturate(1.0 - length(Off));
+	Shown = Near * (2.0 - Near);
+	Shown *= Shown;
+}
+Seen = saturate(Shown * PaintSeen * Opacity);
+return max(Paint, 0.0) * Wear.y * Air * Lit * Brightness;
+"""
+
+
+def build_land_veil():
+    """M_LandVeil (release 2, the rows "farfront" and "battlesmoke"; Brian, 25 December 2026: "i want the air battles to be
+    grand and epic feeling", "do the same for land battles and sea battles"): the smoke columns, gun flashes and far shell
+    bursts on a land battle's skyline and the smoke that gathers over a long fight, one mesh and one draw each
+    (Battle/LandBattleWar.cpp). Light of its own, see-through, one coat; the engine's haze is not laid over it, as its
+    colours have the day's haze in them ("Haze"); a burning field's flames (the row "fieldfires", LandGrassFire: Shows.x 14, the
+    upper half of T_SeaFire) are a light of their own and take none. It thins out within "FadeCm" of the ground or a hull behind it."""
+    m = new_material("M_LandVeil")
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    m.set_editor_property("two_sided", True)
+    try:
+        m.set_editor_property("use_translucency_vertex_fog", False)
+    except Exception:
+        unreal.log_warning("Theater Command: M_LandVeil: the engine's haze cannot be kept off it; it stands a little paler")
+    billows = sea_fire_sheet()
+    smoke = node(m, unreal.MaterialExpressionTextureObjectParameter, -1150, -500, parameter_name="Smoke", texture=billows, sampler_type=sampler_for(billows))
+    thrown = battle_fire_sheet("T_LandBurst", "land_burst", "make_sheet.sh")
+    burst = node(m, unreal.MaterialExpressionTextureObjectParameter, -1150, -750, parameter_name="Burst", texture=thrown, sampler_type=sampler_for(thrown))
+    spot, shows, light, wear = (node(m, unreal.MaterialExpressionTextureCoordinate, -1450, 150 * k, coordinate_index=k) for k in range(4))
+    standing = battle_fire_sheet("T_LandPlume", "land_plume", "make_sheet.sh")
+    plume = node(m, unreal.MaterialExpressionTextureObjectParameter, -1150, -1000, parameter_name="Plume", texture=standing, sampler_type=sampler_for(standing))
+    paint = node(m, unreal.MaterialExpressionVertexColor, -1150, 350)
+    rgb = lambda name, value, y: node_from(m, unreal.MaterialExpressionComponentMask, vector(m, name, value, -1350, y), -1150, y, r=True, g=True, b=True, a=False)
+    look = custom(m, -600, 0, "LandVeilLook", LAND_VEIL_LOOK_HLSL,
+                  {"Smoke": smoke, "Burst": burst, "Plume": plume, "Spot": spot, "Shows": shows, "Light": light, "Wear": wear, "Paint": paint, "PaintSeen": (paint, "A"),
+                   "Brightness": scalar(m, "Brightness", 1.0, -1150, 550), "Opacity": scalar(m, "Opacity", 1.0, -1150, 650),
+                   "FlameGain": scalar(m, "FlameGain", 5.0, -1150, 1050), "Haze": rgb("Haze", (0.62, 0.66, 0.70, 1.0), 750), "BurstShade": rgb("BurstShade", (0.14, 0.15, 0.17, 1.0), 900)},
+                  (("Seen", unreal.CustomMaterialOutputType.CMOT_FLOAT1), ("Quick", unreal.CustomMaterialOutputType.CMOT_FLOAT1)))
+    to_property(look, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    # (how far in front of the opaque world this pixel is, as a share of FadeCm: LandVeil's Contact)
+    gap = node(m, unreal.MaterialExpressionSubtract, -700, 480)
+    connect(node(m, unreal.MaterialExpressionSceneDepth, -900, 440), "", gap, "A")
+    connect(node(m, unreal.MaterialExpressionPixelDepth, -900, 540), "", gap, "B")
+    share = node(m, unreal.MaterialExpressionDivide, -550, 480)
+    connect(gap, "", share, "A")
+    connect(scalar(m, "FadeCm", 1200.0, -700, 600), "", share, "B")
+    # (a flame is no bank of smoke: it ends within LandVeil's FlameContact, so many times sooner)
+    sooner = node(m, unreal.MaterialExpressionMultiply, -480, 560)
+    connect(share, "", sooner, "A")
+    connect(look, "Quick", sooner, "B")
+    touch = one_in(m, unreal.MaterialExpressionSaturate, sooner, -400, 480)
+    faded = node(m, unreal.MaterialExpressionMultiply, -250, 300)
+    connect(look, "Seen", faded, "A")
+    connect(touch, "", faded, "B")
+    to_property(faded, "", unreal.MaterialProperty.MP_OPACITY)
+    finish(m)
+
+
+def build_land_veil_or_tell():
+    """Without M_LandVeil a land battle has no war on its skyline and no smoke lying over it, as before: whatever goes wrong in
+    it is told, and the rest of the content is built as before."""
+    import traceback
+    try:
+        build_land_veil()
+    except Exception:
+        unreal.log_error("Theater Command: M_LandVeil was not built (the land battle's skyline stays empty, as before):\n" + traceback.format_exc())
+        try:
+            if eal.does_asset_exist(f"{MATERIALS}/M_LandVeil"):
+                eal.delete_asset(f"{MATERIALS}/M_LandVeil")
+        except Exception:
+            unreal.log_error("Theater Command: and the half-built M_LandVeil could not be removed:\n" + traceback.format_exc())
 
 
 # The fire's spread, after the scene's grade: in the post-process input (the picture as the screen shows it), a pixel
@@ -6753,6 +7415,12 @@ for name, *how in (("M_LandFire", "T_LandFire", 8, True), ("M_LandFilm", "T_Land
         build_battle_fire_or_tell(name, *how)
     else:
         unreal.log(f"Theater Command: {MATERIALS}/{name} already exists, left alone")
+# (M_LandVeil, the war round a land battle (the rows "farfront" and "battlesmoke"): built when missing, or with
+# TC_REBUILD=M_LandVeil or all, which also brings both its sheets in again)
+if REBUILD == "all" or "M_LandVeil" in REBUILD.split(",") or not eal.does_asset_exist(f"{MATERIALS}/M_LandVeil"):
+    build_land_veil_or_tell()
+else:
+    unreal.log(f"Theater Command: {MATERIALS}/M_LandVeil already exists, left alone")
 # (M_TallyMark, the air battle's aces' marks: built when missing, or with TC_REBUILD=M_TallyMark or all. Without it no
 # ace's victories are painted)
 if REBUILD == "all" or "M_TallyMark" in REBUILD.split(",") or not eal.does_asset_exist(f"{MATERIALS}/M_TallyMark"):
@@ -6784,6 +7452,37 @@ if REBUILD == "all" or "M_SeaSurf" in REBUILD.split(",") or not eal.does_asset_e
             unreal.log_error("Theater Command: and the half-built M_SeaSurf could not be removed:\n" + traceback.format_exc())
 else:
     unreal.log(f"Theater Command: {MATERIALS}/M_SeaSurf already exists, left alone")
+# (M_SeaTrue, release 2, the campaign map's true sea (tc.Map.TrueSea; build_sea_true, SEA_TRUE) and its two pictures. The same:
+# built when missing, or with TC_REBUILD=M_SeaTrue or all, which also brings the pictures in again. The map draws its sea with
+# M_Sea when this one is not there.)
+if REBUILD == "all" or "M_SeaTrue" in REBUILD.split(",") or not eal.does_asset_exist(f"{MATERIALS}/M_SeaTrue"):
+    try:
+        build_sea_true()
+    except Exception:
+        import traceback
+        unreal.log_error("Theater Command: M_SeaTrue was not built (the map's sea is drawn as before):\n" + traceback.format_exc())
+        try:
+            if eal.does_asset_exist(f"{MATERIALS}/M_SeaTrue"):
+                eal.delete_asset(f"{MATERIALS}/M_SeaTrue")
+        except Exception:
+            unreal.log_error("Theater Command: and the half-built M_SeaTrue could not be removed:\n" + traceback.format_exc())
+else:
+    unreal.log(f"Theater Command: {MATERIALS}/M_SeaTrue already exists, left alone")
+# (M_WakeTrue, release 2, the torn foam of the fleets' wakes on that sea (tc.Map.TrueShips; build_wake_true). The same: built when
+# missing, or with TC_REBUILD=M_WakeTrue or all. The map lays M_Wake's foam when this one is not there.)
+if REBUILD == "all" or "M_WakeTrue" in REBUILD.split(",") or not eal.does_asset_exist(f"{MATERIALS}/M_WakeTrue"):
+    try:
+        build_wake_true()
+    except Exception:
+        import traceback
+        unreal.log_error("Theater Command: M_WakeTrue was not built (the fleets' wakes are drawn as before):\n" + traceback.format_exc())
+        try:
+            if eal.does_asset_exist(f"{MATERIALS}/M_WakeTrue"):
+                eal.delete_asset(f"{MATERIALS}/M_WakeTrue")
+        except Exception:
+            unreal.log_error("Theater Command: and the half-built M_WakeTrue could not be removed:\n" + traceback.format_exc())
+else:
+    unreal.log(f"Theater Command: {MATERIALS}/M_WakeTrue already exists, left alone")
 # (M_FireSpread, the same: built when missing, or with TC_REBUILD=M_FireSpread or all. An M_BattlePuffs made before it
 # came does not mark its pixels: TC_REBUILD=M_BattlePuffs,M_FireSpread once)
 if REBUILD == "all" or "M_FireSpread" in REBUILD.split(",") or not eal.does_asset_exist(f"{MATERIALS}/M_FireSpread"):

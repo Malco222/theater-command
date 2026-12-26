@@ -39,5 +39,8 @@ namespace BattleLook
 	 * sky as it was.
 	 */
 	void AirSkyBegin(AActor& Scene, UDirectionalLightComponent* Sun);
+	/** How bright that sky stands, a share of what its sun would make it (a raid by night: the moon's air is as dark as she
+	 * is dim, but the lens is opened for her). Nothing where no such sky stands. */
+	void AirSkyDim(double Share);
 	void AirSkyEnd();
 }

@@ -22,6 +22,7 @@ import { canRaise, specOf } from './economy';
 import { captured } from './lines';
 import { divisionsOf, growCorps } from './armies';
 import { islandOf, roomLeft } from './islands';
+import { lookAt } from './look';
 import { binds } from './rifles';
 import { isTeam } from './teams';
 import { townName } from './towns';
@@ -65,6 +66,10 @@ const MOST_ASKED = 10;
  * captured town's factories raise theirs in the town itself, lines.ts: `region` names the place the order is for.)
  */
 export function placesLeft(g: Game, nat: string, region = -1): number {
+  const L = lookAt(g);
+  return L ? L.once(`places:${nat}:${region}`, () => leftNow(g, nat, region)) : leftNow(g, nat, region);
+}
+function leftNow(g: Game, nat: string, region: number): number {
   const orders = onOrder(g, nat), r = g.regions[region] as Region | undefined;
   const there = r && captured(g, nat, r) ? Math.max(0, placesAt(g, nat, r) - orders.filter((b) => b.line === region).length) : 0;
   // (Counted only as far as anybody asks: the BUILD board asks this for every unit, and a great country has a hundred provinces.)

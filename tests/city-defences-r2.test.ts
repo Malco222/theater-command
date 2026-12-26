@@ -2113,7 +2113,7 @@ describe('city defences in the bridge, the sub-switch off', () => {
 // back under the sub-switch flakGround (off, no row), while the note left them out. One switch, one account of it.
 describe('city defences in the 3D Options: the row says what its own notes say', () => {
   it('the row is the note with the switch on, then the note with it off, and no word of tanks', () => {
-    const row = /Add\(TEXT\("citydefencesrule"\), TEXT\("City defences"\), TEXT\("([^"]*)"\)/.exec(optionsRows);
+    const row = /Add\(TEXT\("citydefencesrule"\), TEXT\("City defen[cs]es"\), TEXT\("([^"]*)"\)/.exec(optionsRows);
     expect(row).not.toBeNull();
     TC().load(saveGame(britain(true)));
     const off = (TC().act('citydefencesrule:off') as { note: string }).note;

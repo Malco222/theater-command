@@ -26,6 +26,7 @@ import { fogOn } from './intel';
 import { CLASSES, NAVY, airOver, atSea, cutOff, passageWhy, fleetAction, fleetName, fleetPower, fleetReach, hasSought, markSought, sail, seaRng, shipCount, surfaceShips } from './navy';
 import { lossAt, oddsSwing, oddsWord, shares, type SeaPlanFleet, type SeaPlanSide } from './seaplan';
 import { seaWhere } from './sea-words';
+import { allShadows } from './shadow';
 import type { Fleet, Game, SeaReport, ShipClass, Ships } from './types';
 
 export const FLEET_ATTACK = data as unknown as { atAnchor: number; gunsPerLevel: number };
@@ -285,8 +286,14 @@ export function planFleetAttack(g: Game, id: number, target: number, viewer: str
   const worn = mine.filter((x) => x.ready < 0.8);
   if (worn.length) plan.lines.push({ label: 'Readiness', value: `${worn.map((x) => x.name).join(', ')} not fully fit for sea`, effect: 'A fleet in need of refit fights below its strength' });
 
+  // (The Pacific playtest of 25 December 2026: "Your admiral would have offered battle at these odds anyway", said of
+  // the 4th Fleet while it shadowed his carriers. Left to the admiral it "keeps its distance ... too fast to be brought
+  // to battle", and this order caught it at once: "the sentence talks the player out of a press that matters". A
+  // shadow found alone slips a patrolling fleet most times, navy.ts seaBattles; an order of attack brings it to battle.)
+  const fast = !at.harbour && allShadows(g, met), one = met.length === 1;
   plan.notes.push(plan.enough
-    ? `Your admiral would have offered battle at these odds anyway: this fights it now, not at the month's end.`
+    ? fast ? `${cap(listNames(met))} ${one ? 'is a fast scouting force' : 'are fast scouting forces'}: left to your admiral at the month's end, ${one ? 'it' : 'they'} would most likely keep ${one ? 'its' : 'their'} distance. This order brings ${one ? 'it' : 'them'} to battle now.`
+    : `Your admiral would have offered battle at these odds anyway: this fights it now, not at the month's end.`
     : `Your admiral would not offer battle at these odds (he wants ${B.seek} to 1 and has ${oddsWord(mid)}): it is your order, and it will be carried out.`);
   const foe = foeWords(g, [t], identified(g, viewer));
   // (1.5.3, playtest #25) A fleet only reported is drawn at sea as patrolling, whatever it is about: the note says what may

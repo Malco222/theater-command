@@ -11,6 +11,7 @@ import supportData from '../../data/campaign/support.json';
 import carrierData from '../../data/campaign/carriers.json';
 import { turnToDate } from '../core/ticket';
 import { EASTERN, allied, atWar, headline } from './game';
+import { lookAt } from './look';
 import { RESEARCH } from './research';
 import { liftByRecord } from './pacific';
 import { traitRule, type Trait, type When } from './traits';
@@ -365,9 +366,40 @@ export function whyNotResearch(g: Game, nat: string, id: string): string | null 
 /** Puts a free research team to work on a technology. */
 export function startResearch(g: Game, nat: string, id: string): boolean {
   if (whyNotResearch(g, nat, id) !== null) return false;
-  const of = monthsFor(BY_ID[id], bookTurn(g, g.turn), g), s = techOf(g, nat)!;
-  s.work.push({ id, left: of, of, ...(forSpyTeam(g, nat, s, BY_ID[id]) ? { spy: true } : {}) });
+  const s = techOf(g, nat)!;
+  s.work.push({ id, ...termsOf(g, s, id, g.turn), ...(forSpyTeam(g, nat, s, BY_ID[id]) ? { spy: true } : {}) });
+  dropAside(s, id);
   return true;
+}
+/** The months a team needs for it, and of how many: what was put aside goes on from where it stood. */
+function termsOf(g: Game, s: TechState, id: string, turn: number): { left: number; of: number } {
+  const of = monthsFor(BY_ID[id], bookTurn(g, turn), g), was = s.aside?.find((w) => w.id === id);
+  return was && was.left < of ? { left: was.left, of: was.of } : { left: of, of };
+}
+function dropAside(s: TechState, id: string): void {
+  if (!s.aside) return;
+  s.aside = s.aside.filter((w) => w.id !== id);
+  if (!s.aside.length) delete s.aside;
+}
+
+/** The work put aside that a team can go back to, the longest put aside first. */
+export const asideOf = (g: Game, s: TechState): NonNullable<TechState['aside']> => (s.aside ?? []).filter((w) => BY_ID[w.id] && !outOfTree(g, BY_ID[w.id]) && !s.done.includes(w.id) && !s.work.some((x) => x.id === w.id));
+/** Takes a team off its work for something more pressing (release 2, wish.ts). What it has learned is kept, and a team goes back to it when one is free. */
+export function putAside(g: Game, nat: string, id: string): boolean {
+  const s = techOf(g, nat), w = s?.work.find((x) => x.id === id);
+  if (!s || !w || w.spy) return false;
+  s.work = s.work.filter((x) => x !== w);
+  s.aside = [...(s.aside ?? []).filter((x) => x.id !== id), { id, left: w.left, of: w.of }];
+  return true;
+}
+/** Teams with nothing to do go back to the work that was put aside. Returns what they took up. */
+export function takeUp(g: Game, nat: string): string[] {
+  const s = techOf(g, nat), up: string[] = [];
+  if (!s?.aside) return up;
+  const open = asideOf(g, s);
+  for (const w of s.aside.filter((x) => !open.includes(x))) dropAside(s, w.id);
+  for (const w of open) if (teamWork(s).length < teamsOf(g, nat) && startResearch(g, nat, w.id)) up.push(w.id);
+  return up;
 }
 
 /** Takes a team off a technology. The work done on it is lost. */
@@ -414,6 +446,10 @@ export function facesTanks(g: Game, nat: string): boolean {
 
 /** What a computer-run nation's staff would research next, or null when nothing is open to it. */
 export function staffPick(g: Game, nat: string, turn = g.turn, spy = false): string | null {
+  const L = lookAt(g);
+  return L ? L.once(`pick:${nat}:${turn}:${spy}`, () => pickNow(g, nat, turn, spy)) : pickNow(g, nat, turn, spy);
+}
+function pickNow(g: Game, nat: string, turn: number, spy: boolean): string | null {
   const s = techOf(g, nat);
   if (!s) return null;
   // With the air campaigns on, a staff bombed by night takes Fighter control first (b569(2)).
@@ -486,8 +522,8 @@ function fill(g: Game, n: Nation, turn: number): string[] {
     while (room()) {
       const id = staffPick(g, n.id, turn, spy);
       if (!id) break;
-      const of = monthsFor(BY_ID[id], bookTurn(g, turn), g);
-      s.work.push({ id, left: of, of, ...(spy ? { spy: true } : {}) });
+      s.work.push({ id, ...termsOf(g, s, id, turn), ...(spy ? { spy: true } : {}) });
+      dropAside(s, id);
       begun.push(id);
     }
   }
@@ -744,6 +780,8 @@ export interface TechNode {
   of: number;
   /** Why it cannot be started now, or null when a free team can begin. */
   why: string | null;
+  /** The months of work done on it before its team was taken off for a unit the player asked for: `months` is what is left. */
+  kept?: number;
 }
 
 export interface TechView {
@@ -771,14 +809,14 @@ export function techView(g: Game, nat: string): TechView | null {
   const nodes: TechNode[] = TECH.techs.filter((t) => !outOfTree(g, t)).map((t) => {
     const w = s.work.find((x) => x.id === t.id);
     const done = s.done.includes(t.id);
-    const open = t.needs.every((x) => s.done.includes(x));
+    const open = t.needs.every((x) => s.done.includes(x)), kept = w || done ? undefined : s.aside?.find((x) => x.id === t.id);
     return {
       id: t.id, branch: t.branch, tier: t.tier, name: t.name, text: t.text, rule: techRule(t, g, nat), year: t.year,
       needs: t.needs.map((x) => ({ id: x, name: BY_ID[x]?.name ?? x, done: s.done.includes(x) })),
       state: done ? 'done' : w ? 'work' : open ? 'ready' : 'locked',
-      months: monthsFor(t, bookTurn(g, g.turn), g), base: t.months ?? TECH.months[t.tier],
+      months: kept ? Math.max(1, Math.ceil(termsOf(g, s, t.id, g.turn).left - 1e-9)) : monthsFor(t, bookTurn(g, g.turn), g), base: t.months ?? TECH.months[t.tier],
       left: w ? Math.max(1, Math.ceil(w.left - 1e-9)) : 0, of: w ? w.of : 0,
-      why: whyNotResearch(g, nat, t.id),
+      why: whyNotResearch(g, nat, t.id), ...(kept ? { kept: Math.max(0, Math.round(kept.of - kept.left)) } : {}),
     };
   });
   return {

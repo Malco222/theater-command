@@ -1,0 +1,106 @@
+# The seventh round of the campaign's feel, 25 December 2026 (release 2). What still came back every month, or had no button at
+# all, once the marches and the attacks went at one press. What these steps show:
+#   - A STRONGER ENEMY BESIDE ...: a row in the chief's list in the month a big enemy army comes up beside a weaker one of his;
+#   - SHORES YOU COULD LAND ON, on the page MOVE THE ARMY: each beach his ships reach, with the chance, the prize and the danger;
+#   - JOIN SMALL CORPS INTO BIGGER ONES: one press, the same divisions, and room at a full front;
+#   - SEND THEM UP EVERY MONTH: said once, and corps that wait in the rear go up as each month opens;
+#   - SHIP N CORPS OUT: one press for the armies that wait for ships;
+#   - HOLD THEM EVERY MONTH: said once, and armies at the front with nothing to do hold their lines as each month opens;
+#   - two mends in the 3D game's own code: another war puts the old one's page and report away.
+# Run with the release 2 ship list, beside -TheaterShots=<folder> -TheaterSteps=<this file>, in Brian's window (1441 by
+# 878), with -TheaterScreenSize=medium and -TheaterR2RowsAsShipped. Each step's picture is step-NNN.png.
+# Before pictures: none of this has a switch; its before pictures are those of the version before this one.
+# Every sentence quoted below is what the rules gave in the cloud for these saved wars on the version this file came with
+# (tests/feel7-steps-r2 pins them). How any of it LOOKS, and whether a line is cut off, is only known from the Mac.
+# The four saved wars were played by the computer from September 1939. Nothing in them was set by hand.
+# The way home, the round's one aim for a country that lost its own, needs the whole world: feel7-far.steps.txt.
+
+# ---- Belgium, May 1940: an army has come up -----------------------------------------------------------------------------------
+# 001: the war loaded. Must show, first in the chief's list and in amber, A STRONGER ENEMY BESIDE ANTWERP (31 letters: check
+# that none is cut off). Its card, with the pointer on it: "German troops have come up to Brabant, beside Antwerp, and can
+# attack it next month. The enemy has about 15 divisions beside it, against four of yours there, and about 94 chances in a
+# hundred of taking it."
+load	feel7-bel-may1940.save.json
+# 002: that row pressed. Must show the army at Antwerp in hand, in the middle of the map
+press	A STRONGER ENEMY BESIDE ANTWERP
+# 003: Esc. Nothing in hand
+close
+
+# ---- Germany, September 1940: the new parts of MOVE THE ARMY ------------------------------------------------------------------
+# 004: the war loaded. The chief's list has 12 CORPS WAIT IN THE REAR
+load	feel7-ger-sep1940.save.json
+# 005: that row pressed. Must show the page MOVE THE ARMY from its top, its headline "One attack looks worth making. One shore you
+# could land on. 12 corps wait in the rear. The front has a place for 3, and there is room for 9 just behind it", the button
+# SEND 12 CORPS UP, and ATTACKS WORTH MAKING · 1 with "Paris · about 74%"
+press	12 CORPS WAIT IN THE REAR
+# 006: the shores brought into view. Must show SHORES YOU COULD LAND ON · 1 with "Corsica · nobody seen there", its lines "To win: a
+# harbour.", "1 corps from Liguria.", "About 22 in 100 of the men would be caught at sea." and "Nobody could reach them by land
+# within three months. The sea behind them is yours today, but the enemy has ships enough to fight you for it.", and three
+# buttons side by side: LAND 1 CORPS, PICK UP THE ARMY, GO THERE
+scroll-to	LAND 1 CORPS
+# 007: the joining part brought into view. Must show JOIN SMALL CORPS INTO BIGGER ONES with "Orleans · 4 corps into 3", "4 corps of yours
+# hold it, with only 6 divisions between them. Joined they are 3, and one more corps has room beside them." and the button
+# MAKE 4 INTO 3
+scroll-to	MAKE 4 INTO 3
+# 008: MAKE 4 INTO 3. Must show the notice "4 corps at Orleans are now 3, with every division still there. One place is open at the
+# front for the corps that wait." The page stays where it stood, its headline now says "The front has a place for 4", and
+# that part of the page is gone
+press	MAKE 4 INTO 3
+# 009: the standing order brought into view. Must show EVERY MONTH with "Corps that wait in the rear stay until you send them"
+scroll-to	SEND THEM UP EVERY MONTH
+# 010: SEND THEM UP EVERY MONTH. Must show the notice "From now on the corps that wait in the rear go up as each month opens. 12 corps are
+# on the road to 4 places at the front and 8 provinces just behind it: 2 are there already, the last in about 2 months
+# more. Any other order ends a march." The row now reads "Corps that wait in the rear go up by themselves", with the button
+# STOP SENDING THEM UP
+press	SEND THEM UP EVERY MONTH
+# 011: Esc. The map, with the marches drawn on it
+close
+# 012: END THE MONTH, the first press. Nine armies have an attack or an order left, so the button asks for a second press
+end-month
+# 013: the second press. Must show the report of September 1940, "Ruhr is bombed again", with two warnings above it, and at its foot,
+# whole and covered by nothing, "At Orleans 4 corps are now 3, with the same 6 divisions."
+end-month
+
+# ---- America, September 1943: armies that wait for ships ----------------------------------------------------------------------
+# 014: another war loaded while the German report stands open. Must show the map of September 1943 and the American list, with 7
+# CORPS WAIT FOR SHIPS in it, and nothing of the German report or its page (before: the old war's report stayed on top)
+load	feel7-usa-sep1943.save.json
+# 015: that row pressed. Must show MOVE THE ARMY from its top (not scrolled down, as the German page was left), its headline "A way to
+# Germany by sea. 7 corps at Washington and Norfolk could go by sea", the button SHIP 2 CORPS OUT, and under SEND THEM BY SEA three
+# rows, the first "Bergen · 2 corps" with "2 corps from Norfolk by ship: there this month." and "The crossing is safe today."
+# (Since 26 December 2026 the row wayover is on in the ship list: the section THE WAY TO GERMANY stands above SEND THEM BY SEA, and
+# the headline names it first.)
+press	7 CORPS WAIT FOR SHIPS
+# 016: SHIP 2 CORPS OUT. Must show the notice "2 corps go by sea to Bergen. They sail this month. Any other order ends it.", and the
+# headline "5 corps at Washington and Norfolk could go by sea"
+press	SHIP 2 CORPS OUT
+# 017: Esc. The map, with the crossing drawn on it
+close
+
+# ---- The Soviet Union, December 1941: an order to hold, given once ------------------------------------------------------------
+# 018: another war loaded (the third round's). Must show the map of December 1941, with 22 CORPS WAIT IN THE REAR in the list
+load	feel3-sov-dec1941.save.json
+# 019: the page MOVE THE ARMY, opened with that row, from its top
+press	22 CORPS WAIT IN THE REAR
+# 020: the page rolled to its section EVERY MONTH. Must show two rows: "Corps that wait in the rear stay until you send them" with SEND
+# THEM UP EVERY MONTH, and "Armies at the front with nothing to do wait for your order", under it "You can say it once: then they
+# are told to hold as each month opens, as HOLD ... WITH NOTHING TO DO does." with HOLD THEM EVERY MONTH
+scroll-to	HOLD THEM EVERY MONTH
+# 021: HOLD THEM EVERY MONTH. Must show the notice "From now on armies at the front with nothing to do hold their lines as each month
+# opens. One army holds its line now and asks for no more orders. It comes back by itself when an attack from there looks
+# fair, ground beside it lies open, an enemy army comes close or the front has moved on." and the row now "Armies at the front
+# with nothing to do hold their lines by themselves" with STOP HOLDING THEM
+press	HOLD THEM EVERY MONTH
+# 022: Esc
+close
+# 023: the page YOUR STAFF, opened from the map. Must show as its first part EVERY MONTH, "Say a thing once here and it is done as
+# each month opens, until you stop it.", with four rows, each with its button: "Towns build only what you order" with BUILD THEM UP
+# EVERY MONTH, "Damaged towns wait until you repair them" with REPAIR THEM EVERY MONTH, "Corps that wait in the rear stay until you
+# send them" with SEND THEM UP EVERY MONTH, and "Armies at the front with nothing to do hold their lines by themselves" with STOP
+# HOLDING THEM. Under it HOW DEEP YOU PLAY, as before
+open-page	staff
+# 024: REPAIR THEM EVERY MONTH. Must show the notice "From now on damaged towns are repaired as each month opens. Repaired: Moscow and
+# Kharkov." and the row now "Damaged towns are repaired by themselves" with STOP REPAIRING THEM
+press	REPAIR THEM EVERY MONTH
+# 025: Esc. The map, and no line on damaged towns in the list
+close

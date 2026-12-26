@@ -178,7 +178,7 @@ describe('drawing on the reserve', () => {
     expect(offers(g, 'GER').find((x) => x.group === 'air')!.men).toBeUndefined();
     set(g, 'GER', 1);
     o = offers(g, 'GER').find((x) => x.key === 'corps:inf')!;
-    expect(o.why).toMatch(/The reserve has not the men: this takes 45,000 and 15,000 are left\. 36,000 come of age each month\./);
+    expect(o.why).toMatch(/The reserve is short of men: this takes 45,000 and 15,000 are left\. 36,000 come of age each month\./);
     expect(o.poor).toBe(false);
     // Outside the grand campaign an offer says nothing of men.
     const h = createGame(1, 'GER');

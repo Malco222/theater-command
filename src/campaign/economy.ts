@@ -11,6 +11,7 @@ import './far-rows'; // the far side's rows are laid over the data before anythi
 import setup from '../../data/campaign/setup-1939.json';
 import rivalsData from '../../data/campaign/rivals.json';
 import { fits, islandOf, roomLeft, roomForDivision } from './islands';
+import { lookAt } from './look';
 import type { Build, Corps, Game, Kind, Region, ShipClass, Terrain } from './types';
 import { addCorps, allied, armySize, fights, headline, roomless, theName } from './game';
 import { dropBattle, reformNames } from './drawn';
@@ -53,6 +54,7 @@ import { noScript } from './noscript';
 import { QUICK, quick, quickNeeds, quickTurns, specialTurns } from './quickbuild';
 import { captured, corpsTurns, kindSlot, lineFree, pickSite } from './lines';
 import { billeted, joinHome, joinsOne, meantFor, waitForRoom, whyNoPlace } from './billets';
+import { orderLost } from './wish';
 
 export interface BuildSpec { label: string; divs: number; cost: number; months: number; blurb: string }
 
@@ -282,6 +284,11 @@ export const farShare = (r: Region): number => (!r.overseas && shoreOf(r) === 2 
  * power's first day moves.
  */
 export function provinceYield(g: Game, r: Region, nat: string = r.ctrl, whole = false, bare = false): Yield {
+  // (Kept in a look as its holder's books read it.)
+  const L = nat === r.ctrl && !bare ? lookAt(g) : null;
+  return L ? L.onceOf(r, whole ? 'yield whole' : 'yield', () => yieldNow(g, r, nat, whole, false)) : yieldNow(g, r, nat, whole, bare);
+}
+function yieldNow(g: Game, r: Region, nat: string, whole: boolean, bare: boolean): Yield {
   const own = r.owner === nat;
   // A factory wrecked by bombing earns nothing until engineers rebuild it (the grand campaign only).
   // (A country's own home ground on the far side of the world counts at its share, every part of its pay: ruling b466.)
@@ -513,6 +520,10 @@ export function ledger(g: Game, nat: string): Ledger {
 interface Nationwide { works: number; prizes: number; footing: number; trade: number; bargains: number; flat: number; by: number[] }
 
 function nationwide(g: Game, nat: string): Nationwide {
+  const L = lookAt(g);
+  return L ? L.once(`nationwide:${nat}`, () => wideNow(g, nat)) : wideNow(g, nat);
+}
+function wideNow(g: Game, nat: string): Nationwide {
   const n = g.nations[nat];
   // The level of the campaign adds to the player's earnings, or to his rivals': at the fair level, nothing.
   const gift = traitMoney(g, nat);
@@ -535,6 +546,10 @@ function monthOf(w: Nationwide, lands: number, seat: number, towns: { commerce: 
 
 /** Production points a nation earns this month, before its forces are paid for. */
 export function income(g: Game, nat: string): number {
+  const L = lookAt(g);
+  return L ? L.once(`income:${nat}`, () => incomeNow(g, nat)) : incomeNow(g, nat);
+}
+function incomeNow(g: Game, nat: string): number {
   const n = g.nations[nat];
   if (budgeted(g)) {
     let lands = 0, seat = n.offmap ? BUDGET.capital : 0;
@@ -839,6 +854,23 @@ export function cancelBuild(g: Game, nat: string, id: number): boolean {
   return true;
 }
 
+/**
+ * (Peace at a price, parley.ts.) The works a country has on order that stand in ground it no longer holds and could be
+ * finished nowhere else (a level of fortification, of a town's building, a factory, a yard, a field) are taken back,
+ * whatever month they were ordered in, and their cost goes back to its treasury. For ground that changes hands by a
+ * treaty: what is lost in war is lost with its money, as before (deliver, deliverCivic, deliverArsenal). Returns what
+ * was taken back, in order: nothing where it has no such order there.
+ */
+export function worksTakenBack(g: Game, nat: string, ground: Set<number>): Build[] {
+  const n = g.nations[nat];
+  if (!n) return [];
+  const gone = n.queue.filter((b) => (b.what === 'fort' || b.what === 'civic' || b.what === 'work') && ground.has(b.region) && g.regions[b.region]?.ctrl !== nat);
+  if (!gone.length) return [];
+  n.queue = n.queue.filter((b) => !gone.includes(b));
+  for (const b of gone) n.pp += b.cost;
+  return gone;
+}
+
 /** The nearest place with room to a province: the fewest marches by friendly roads, then the lower number; with none by road, the fewest kilometres over the sea. */
 function nearestRoom(g: Game, nat: string, from: Region, room: (x: Region) => boolean): Region | null {
   const seen = new Set<number>([from.id]);
@@ -900,7 +932,7 @@ export function deliver(g: Game, nat: string): void {
       if (b.joins !== undefined) { delete b.joins; b.name = corpsName(nat, b.kind!, n.corpsNo++); }
       if (!at) waitForRoom(g, nat, b);
     }
-    if (!at) continue; // nowhere left to form up
+    if (!at) { orderLost(g, nat, b.id); continue; } // nowhere left to form up
     if (b.cadre !== undefined) {
       const i = (n.cadres ?? []).findIndex((x) => x.id === b.cadre);
       if (i < 0) continue;

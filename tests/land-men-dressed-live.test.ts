@@ -41,7 +41,7 @@ describe('the land battle\'s men keep their materials from the field\'s opening 
 
   it('leaves no other weakly held material of a land battle\'s without somebody who holds it', () => {
     const known: Record<string, string[]> = {
-      'LandCloth.h': ['NearInk', 'FarInk', 'Ink'], 'LandVat.h': ['CrowdInk', 'Ink'], 'LandCrowd.h': ['Steel', 'SootParent'], 'LandArmourInk.h': ['Parent'],
+      'LandCloth.h': ['NearInk', 'FarInk', 'Ink'], 'LandVat.h': ['CrowdInk', 'Ink'], 'LandCrowd.h': ['Steel', 'SootParent'], 'LandArmourInk.h': ['Parent', 'FarParent'],
     };
     for (const [file, names] of Object.entries(known)) {
       const found = [...read(file).matchAll(/^\tTWeakObjectPtr<UMaterialInterface> ([^;]+);/gm)].flatMap((m) => m[1].split(',').map((n) => n.trim()));

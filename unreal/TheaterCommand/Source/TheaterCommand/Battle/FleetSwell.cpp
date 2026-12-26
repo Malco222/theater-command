@@ -347,7 +347,7 @@ namespace FleetSwell
 				const uint32_t At = (static_cast<uint32_t>(W.Turns[I]) * Clock >> Shift) & (SineSteps - 1);
 				const float S = Sines[At], C = Sines[At + SineSteps / 4];
 				const float R0 = W.Re[I], I0 = W.Im[I], R1 = W.Re[J], I1 = W.Im[J];
-				HRe[I] = (R0 + R1) * C + (I0 - I1) * S;
+				HRe[I] = (R0 + R1) * C + (I0 + I1) * S;
 				HIm[I] = (I0 - I1) * C + (R1 - R0) * S;
 			}
 		}

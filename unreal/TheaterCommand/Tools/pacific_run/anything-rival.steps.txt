@@ -1,0 +1,95 @@
+# A rival's demand at Anything goes (row rival, "A rival's demand"; the owner's pick of 24 December 2026 on the card
+# "Let Japan demand land when you play America or the Soviet Union?": "Let Japan demand land", only if it runs without
+# faults on the MacBook Air). ONE launch, 22 steps, about four minutes.
+# Launch words: -TheaterHistory=5 -TheaterWorld -TheaterFar -TheaterScreenSize=medium -TheaterR2RowsAsShipped, window 1441
+# by 878, -TheaterShots=<folder>, -TheaterSteps=<this file>, both absolute.
+# The five saved games it loads lie gzipped in saves/ beside this file: unzip them INTO THE FOLDER OF THE STEP FILE first:
+#   for f in usa-1939-12-japan-demands-attu usa-1940-01-japan-held-off-at-attu usa-1940-02-japan-sails-for-attu \
+#     usa-1940-03-japan-offers-peace usa-1940-04-japan-last-month; do
+#     gunzip -kc "saves/$f.json.gz" > "<folder of the step file>/$f.json"; done
+# Each was played in the cloud from the first day as the 3D game starts it (America seed 31, history stop 5, the ship
+# list's ON rules), and saved by the rules' own save. Nothing in them was set by hand: the one division that stands on
+# Attu in part 2 was sent there by the same order a right-click gives. Every sentence quoted below is what the rules gave
+# there on the version this file came with (tests/anything-rival-steps-r2 pins them). How any of it LOOKS, and whether a
+# line is cut off, is only known from the Mac.
+# A month ends on ONE end-month in all five: no army waits without orders.
+# Right: no ERROR in the log at a month's end, no blank page, no sentence cut off, and a red row is red. A press that
+# reads MISSING on a to-do row is no fault of the rule where the row sits lower on the slimmer screen: say so, and go by
+# the next picture.
+# (The neighbour's demand, for a country that has a neighbour of its size, is anything-demand.steps.txt beside this file.)
+
+# ---- PART 1. America, December 1939: Japan demands Attu ----
+# 001: the saved game opens. The to-do list's first row, in amber: JAPAN DEMANDS ATTU. Its hover: "Japan demands Attu
+# and may sail for it from February 1940 on. It goes for Attu only while no division of yours stands there: your staff
+# reckons 1 more division there would hold it off. A press shows you Attu."
+load	usa-1939-12-japan-demands-attu.json	does
+# 002: that row pressed: the camera stands over Attu, at the far end of the Aleutians, with no corps on it
+press	JAPAN DEMANDS ATTU
+# 003 to 005: OPTIONS, COMPUTER COUNTRIES: the switch "A rival's demand" reads ON
+press	MENU
+press	OPTIONS
+press	COMPUTER COUNTRIES
+# 006
+press	BACK TO THE WAR
+# 007: the month ends: January 1940, no ERROR, no war. The row has turned red: "Japan demands Attu and may sail for it
+# any month now. It goes for Attu only while no division of yours stands there: your staff reckons 1 more division there
+# would hold it off."
+end-month		does
+
+# ---- PART 2. January 1940, answered: Fourth Army, one division, was shipped from San Francisco to Attu in December ----
+# 008: the saved game opens. The row is plain now: JAPAN IS HELD OFF AT ATTU. Its hover: "Japan still demands Attu, and
+# no longer finds it thinly held. Hold it as it is and it lets the demand rest in 3 months."
+load	usa-1940-01-japan-held-off-at-attu.json	does
+# 009: the row pressed: the camera stands over Attu, where Fourth Army stands
+press	JAPAN IS HELD OFF AT ATTU
+# 010: the month ends: February 1940, no ERROR, no war, and the row counts down: "it lets the demand rest in 2 months"
+end-month		does
+
+# ---- PART 3. February 1940, never answered: Japan has declared war and sails ----
+# 011: the saved game opens. The first row, in red: JAPAN SAILS FOR ATTU. Its hover: "Japan is at war with you for Attu
+# and may land there any day. Your staff reckons 1 more division there would still hold it off, sent this month. While
+# it fights you alone it lands nowhere else of yours. A press shows you Attu."
+load	usa-1940-02-japan-sails-for-attu.json	does
+# 012: the row pressed: the camera stands over Attu
+press	JAPAN SAILS FOR ATTU
+# 013: the month ends: March 1940, no ERROR. The month card leads with "Japanese troops land at Attu from the sea" and
+# carries the band "Japan offers peace". Attu is in Japan's colour on the map.
+end-month		does
+# 014: the card closed: the list now holds the row JAPAN OFFERS PEACE (second, under NEXT AIM: A FOOTHOLD IN FORMOSA),
+# and no row and no card of the coast watch: Japan came for Attu alone and lands nowhere else
+close
+
+# ---- PART 4. March 1940: Attu is lost and Japan offers peace ----
+# 015: the saved game opens. The row JAPAN OFFERS PEACE, plain. Its hover: "Japan has offered you peace: it keeps Attu
+# and gives back the rest. The offer stands while it holds Attu and nothing more of yours. Open PEACE TALKS. Its army
+# goes no further this month or the next."
+load	usa-1940-03-japan-offers-peace.json	does
+# 016: the row pressed: the room PEACE TALKS. Headline "Japan has offered you peace." Under Japan: "Japan has offered
+# you peace. The offer stands while it holds Attu and nothing more of yours. Its army goes no further this month or the
+# next." and "Japan would keep Attu, the ground it claimed. Everything else either side has taken goes back to its
+# owner.", then in amber "It would end your last war: your industry goes back to half speed, about 3,069 a month
+# less.", and the button ACCEPT. Check that the long note at the head of the room is not cut off: it ends "Whoever
+# breaks a truce finds nobody who signs with them for 12 months, and whoever breaks a peace they gave land for is at
+# war again with everyone they gave land to."
+press	JAPAN OFFERS PEACE
+# 017
+close
+
+# ---- PART 5. April 1940: the last month Japan's army stands still ----
+# 018: the saved game opens. The first row, in red: JAPAN OFFERS PEACE. Its hover: "Japan has offered you peace: it
+# keeps Attu and gives back the rest. The offer stands while it holds Attu and nothing more of yours. Open PEACE TALKS.
+# Its army goes no further this month. From next month it fights the war in full and can reach Adak, the nearest to
+# Attu, and Manila, Honolulu, Pearl Harbor and 41 more. Once it has taken more of yours it no longer signs for Attu
+# alone."
+load	usa-1940-04-japan-last-month.json	does
+# 019: the row pressed: PEACE TALKS, and under Japan the same warning: "Its army goes no further this month. From next
+# month it fights the war in full and can reach Adak, the nearest to Attu, and Manila, Honolulu, Pearl Harbor and 41
+# more. Once it has taken more of yours it no longer signs for Attu alone."
+press	JAPAN OFFERS PEACE
+# 020: pressed: "America makes peace with Japan and gives up Attu."
+press	ACCEPT	does
+# 021: the room again: "You are at peace under a truce.", and "Truce with Japan: 24 of 24 months left. Its staff makes
+# no war on you while it lasts. Declaring war on it ends the truce."
+open-page	peace
+# 022: the month ends: May 1940, no ERROR, America at peace, Attu in Japan's colour on the map
+end-month		does
