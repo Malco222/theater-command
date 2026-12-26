@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of e2e1bd35e 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 83545d171 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -78288,7 +78288,7 @@
     if (B3.helped !== void 0 && g2.turn - B3.helped < H.gap || friendNeed(g2, me) < H.from) return;
     let best = null;
     for (const nat of alliesOf(g2)) {
-      if (regardOf(g2, nat) !== "friend" || needOf(g2, nat) >= H.from) continue;
+      if (regardOf(g2, nat) !== "friend" || needOf(g2, nat) >= H.from || !wayOpen(g2, nat, me)) continue;
       for (const good of ["pp", "oil", "sup"]) {
         const most = canSend2(g2, nat, good), amt = Math.min(most, Math.max(2, Math.round(most * H.share * 4))), v = amt >= 1 ? goodsWorth(g2, me, good, amt, H.months) : 0;
         if (v > (best?.v ?? 0)) best = { nat, x: { kind: "goods", good, amt: Math.floor(amt), months: H.months }, v };
@@ -79578,28 +79578,51 @@
   function lettersArrive(g2) {
     const B3 = g2.council, me = g2.human;
     if (!meetingOn(g2) || !me || !B3?.letters?.length) return;
-    for (const l of B3.letters) {
-      if (l.turn !== g2.turn || !(l.call || l.due) || !letterStands(g2, l) || !placeGone(g2, l)) continue;
-      let ask = null;
-      if (l.call) ask = callAnew(g2, l);
-      else {
-        const owed = B3.pledges.find((x) => !x.end && x.kind === "favor" && x.by === me && x.to === l.nat);
-        if (!owed) continue;
-        const had = owed.back;
-        owed.back = 1;
-        ask = favorAsks(g2, owed, l.turn).find((x) => x.kind === "goods") ?? null;
-        if (!ask && !had) delete owed.back;
-      }
-      if (!ask || askGone(g2, { ...l, asks: [ask] })) continue;
-      l.asks = [ask];
-      const head = theWords(`A letter from ${The2(g2, l.nat)}`);
+    const news3 = (l, text, head) => {
+      const was = theWords(`A letter from ${The2(g2, l.nat)}`);
       for (let i = g2.headlines.length - 1; i >= 0 && g2.headlines[i].turn >= g2.turn - 1; i--) {
         const h = g2.headlines[i];
-        if (h.nat !== l.nat || h.head !== head) continue;
-        h.text = theWords(`${Name2(g2, l.nat)} writes to you: "${letterWords(g2, l)}" Answer it under DIPLOMACY.`);
+        if (h.nat !== l.nat || h.head !== was) continue;
+        h.text = theWords(text);
+        if (head) h.head = theWords(head);
         delete h.region;
         break;
       }
+    };
+    const back = /* @__PURE__ */ new Set();
+    for (const l of B3.letters) {
+      if (l.turn !== g2.turn) continue;
+      if (!letterStands(g2, l)) {
+        back.add(l);
+        const who = Name2(g2, l.nat);
+        news3(l, !g2.nations[l.nat]?.alive ? `${who} wrote to you before it fell. Its letter needs no answer.` : !stillAlly(g2, l.nat) ? `${who} wrote to you while it was your ally. Its letter needs no answer.` : `${who} wrote to you for help. ${NO_FOE} Its letter needs no answer.`);
+        if (l.call) callBack(g2, false);
+        continue;
+      }
+      const gone = askGone(g2, l);
+      if (!gone) continue;
+      let ask = null;
+      if (l.call && placeGone(g2, l)) ask = callAnew(g2, l);
+      else if (l.due && placeGone(g2, l)) {
+        const owed = B3.pledges.find((x) => !x.end && x.kind === "favor" && x.by === me && x.to === l.nat);
+        if (owed) {
+          owed.back = 1;
+          ask = favorAsks(g2, owed, l.turn).find((x) => x.kind === "goods") ?? null;
+        }
+      }
+      if (ask && !askGone(g2, { ...l, asks: [ask] })) {
+        l.asks = [ask];
+        news3(l, `${Name2(g2, l.nat)} writes to you: "${letterWords(g2, l)}" Answer it under DIPLOMACY.`);
+        continue;
+      }
+      back.add(l);
+      news3(l, `${Name2(g2, l.nat)} wrote to you, and the war overtook its letter before it reached you: "${gone}"`, `${Name2(g2, l.nat)} takes back its letter`);
+      if (l.call) callBack(g2);
+      else if (l.due) favorBack(g2, l.nat);
+    }
+    if (back.size) {
+      B3.letters = B3.letters.filter((l) => !back.has(l));
+      if (!B3.letters.length) delete B3.letters;
     }
   }
   function put3(g2, l) {
@@ -79655,7 +79678,12 @@
     }) ?? null;
   }
   function askGone(g2, l) {
-    return placeGone(g2, l) ?? (l.call && nameOn(g2) && homeInvaded(g2, g2.human) ? "The enemy stands in your own country now. Forget what I asked." : null);
+    return placeGone(g2, l) ?? wayGone(g2, l) ?? (l.call && nameOn(g2) && homeInvaded(g2, g2.human) ? "The enemy stands in your own country now. Forget what I asked." : null);
+  }
+  function wayGone(g2, l) {
+    const a = l.asks[0];
+    if (a.kind !== "goods" || wayOpen(g2, g2.human, l.nat)) return null;
+    return `I asked for your ${a.good === "pp" ? "money" : a.good === "oil" ? "oil" : "supplies"}. No road and no sea lane is open between us now. Forget what I asked.${l.due ? " You still owe me the favor." : ""}`;
   }
   function placeGone(g2, l) {
     const a = l.asks[0], me = g2.human;
@@ -120115,7 +120143,15 @@
     if (l?.call && !askGone(g2, l)) return { k: "page:table:book", t: `${bare2(g2, l.nat).toUpperCase()} CALLS ON YOU`, tip: `"${letterWords(g2, l)}" A press opens the letter. No answer at all is the worst answer.` };
     if (l) return { k: "page:table:book", t: `${bare2(g2, l.nat).toUpperCase()} WRITES TO YOU`, tip: `"${letterWords(g2, l)}" A press opens the letter.` };
     const v = openPledges(g2, g2.human).find((x) => x.kind === "ground" && g2.regions[x.at].ctrl === g2.human);
-    return v ? { k: "page:table:book", t: `YOU OWE ${bare2(g2, v.to).toUpperCase()} ${at4(g2, v.at).toUpperCase()}`, tip: `You promised it. Hand it over by ${monthName(v.last)}, or your word is broken.` } : null;
+    if (v) return { k: "page:table:book", t: `YOU OWE ${bare2(g2, v.to).toUpperCase()} ${at4(g2, v.at).toUpperCase()}`, tip: `You promised it. Hand it over by ${monthName(v.last)}, or your word is broken.` };
+    const had = g2.nations[g2.human].pp;
+    let left2 = had;
+    for (const x of openPledges(g2, g2.human)) {
+      if (x.kind !== "goods" || x.good !== "pp" || x.then || !wayOpen(g2, g2.human, x.to)) continue;
+      if (left2 < x.amt) return { k: "page:table:book", t: `YOU CANNOT PAY ${bare2(g2, x.to).toUpperCase()} THIS MONTH`, tip: `You promised it ${goodsWords("pp", x.amt)} a month, and your treasury holds ${goodsWords("pp", Math.max(0, left2)).replace(" in money", "")}${left2 < had ? " after your other promises" : ""}. Nothing goes if it is still short when the month ends. ${x.late ? "You missed a month already: a second breaks your word." : "Miss it twice and your word is broken."}` };
+      left2 -= x.amt;
+    }
+    return null;
   }
   function brokenWords(g2, from2) {
     if (!meetingOn(g2)) return [];
