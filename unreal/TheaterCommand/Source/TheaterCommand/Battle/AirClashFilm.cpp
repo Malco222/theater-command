@@ -317,7 +317,9 @@ bool AirClashFilm::Behind(const AirShow::Show& Show, const Told& Now, double Air
 	// Cut from, once he has rolled away or before she is out of the picture or the eye among them, to those who fly on.
 	double X = 0.0, Y = 0.0;
 	const bool bHer = Framed(Way, WithLens, Hers, X, Y) && std::max(std::fabs(X), std::fabs(Y)) < 0.9;
-	if ((!bGoesIn && Air - BrokeAt >= BrokeS) || Room < NearS * Fast || (!bHer && !Her->bFalling && Air - Since >= TakeLeastS))
+	// (hit by her gunners as the take has just begun, he turns for home: stayed with until it has stood long enough to be seen)
+	const bool bLeft = !bGoesIn && Air - BrokeAt >= BrokeS && Air - Since >= TakeLeastS;
+	if (bLeft || Room < NearS * Fast || (!bHer && !Her->bFalling && Air - Since >= TakeLeastS))
 	{
 		return GoAlong(Show, Now, Air);
 	}
