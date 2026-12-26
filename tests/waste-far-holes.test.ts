@@ -68,7 +68,8 @@ describe('the far shell holes without their loose soil', () => {
     expect(settle).toContain('const LandField::ThinPaint* const Thin = Ink == GroundInk ? ThinOf(Piece->Kind, Piece->A, Piece->B, *M) : nullptr;');
     expect(count(settle, 'ThinOf(')).toBe(1);
     // (the one-level maker is as it was: it knows nothing of a far level, and nothing else calls the two-level one)
-    expect(groundMesh).toContain('static UStaticMesh* GroundMesh(UObject* Owner, const FName& Name, const LandField::Mesh& M, UMaterialInterface* Ink, double U, const LandField::ThinPaint* Thin = nullptr)');
+    // (a last word may follow, the points filled ahead by the speed work: this call gives none)
+    expect(groundMesh).toMatch(/^static UStaticMesh\* GroundMesh\(UObject\* Owner, const FName& Name, const LandField::Mesh& M, UMaterialInterface\* Ink, double U, const LandField::ThinPaint\* Thin = nullptr(?:,\s*[^()]*= nullptr)?\)/);
     for (const word of ['Far', 'ScreenSize', 'LandCraterFar']) expect(groundMesh, word).not.toContain(word);
     expect(count(battle, 'GroundMeshFar(')).toBe(2);
     // (the log: its line only with the switch on)
