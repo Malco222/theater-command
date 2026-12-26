@@ -953,6 +953,24 @@ describe('Your word follows you: allies who notice', () => {
     expect(M.stillAlly(peace, 'GER')).toBe(true);
     expect(M.letterStands(peace, M.council(peace).letters![0])).toBe(false);
     expect(press(peace, 'table:book').letters).toEqual([]);
+    // (And a call is taken back once the enemy stands in his own country: nobody asks more of him then, as his page says. A
+    // pretend Germany that gave no orders read "NOBODY ASKS MORE" beside Italy's call, written the month before the Soviet
+    // army crossed its border, and the news a month later said that it had never answered.)
+    const invaded = clone(g);
+    expect(A.homeInvaded(invaded, 'ITA')).toBe(false);
+    invaded.regions.find((r) => r.owner === 'ITA' && !r.overseas && r.nb.length > 0)!.ctrl = 'FRA';
+    expect(A.homeInvaded(invaded, 'ITA')).toBe(true);
+    const sorry = 'The enemy stands in your own country now. Forget what I asked.';
+    expect(M.askGone(invaded, M.council(invaded).letters![0])).toBe(sorry);
+    expect(tableRow(invaded)).toMatchObject({ t: 'GERMANY WRITES TO YOU', tip: `"${sorry}" A press opens the letter.` });
+    const put = press(invaded, 'table:book').letters[0];
+    expect([put.text, put.buttons.map((b) => b.label)]).toEqual([sorry, ['PUT IT AWAY']]);
+    expect(press(invaded, 'table:name').name!.part!.note).toBe('The enemy stands in your own country, and nobody asks more of you.');
+    const before = invaded.headlines.length;
+    M.judge(invaded);
+    expect(M.council(invaded).letters ?? []).toEqual([]);
+    expect(invaded.goodname!.deeds.map((d) => d.kind)).not.toContain('silent');
+    expect(invaded.headlines.slice(before).map((h) => [h.text, h.head])).toContainEqual([`Germany takes back its letter to you: "${sorry}"`, 'Germany takes back its letter']);
     month(g); month(g);
     expect(g.goodname!.deeds.map((d) => d.kind)).toContain('silent');
     expect(M.council(g).letters ?? []).toEqual([]);

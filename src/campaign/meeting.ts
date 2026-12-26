@@ -44,7 +44,7 @@ import { hopAims } from './pacific';
 import { seaWhat, seaWhere } from './sea-words';
 import { askedWar, goesToWar, joinersOf, names, warOn } from './joinwar';
 import { iouStop, list, nameFaith, nameLoyal, nameOn, note, paysAhead } from './goodname';
-import { answerCall, callBack, callLapsed, callMonth, callWords } from './allycalls';
+import { answerCall, callBack, callLapsed, callMonth, callWords, homeInvaded } from './allycalls';
 
 export { landingsOn, meetingOn, openPledges } from './pledges';
 export const MEETING = data;
@@ -1446,6 +1446,12 @@ function wouldGive(g: Game, nat: string, ask: PledgeTerm): PledgeTerm | null {
  * was written, and Romania's turn.
  */
 export function askGone(g: Game, l: AllyLetter): string | null {
+  // (And a call for help is taken back once the enemy stands in his own country: nobody asks more of him then, as his page
+  // says. A pretend Germany that gave no orders read "NOBODY ASKS MORE" beside Italy's call for money, written the month
+  // before the Soviet army crossed its border, and a month later the news said that it had never answered.)
+  return placeGone(g, l) ?? (l.call && nameOn(g) && homeInvaded(g, g.human!) ? 'The enemy stands in your own country now. Forget what I asked.' : null);
+}
+function placeGone(g: Game, l: AllyLetter): string | null {
   const a = l.asks[0], me = g.human!;
   if (a.at === undefined || (a.kind !== 'strike' && a.kind !== 'lend')) return null;
   const own = fieldCtrl(g, g.regions[a.at]), still = l.due ? ' You still owe me the favor.' : '';

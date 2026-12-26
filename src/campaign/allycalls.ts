@@ -91,6 +91,10 @@ function lastBlow(g: Game, me: string, foes: string[]): number {
   return Math.max(t, g.goodname?.blow ?? -99);
 }
 
+/** Whether the enemy stands in a country's own land: its mainland, or a large island of its own (see `home` in partsOf). */
+export const homeInvaded = (g: Game, me: string): boolean =>
+  g.regions.some((r) => r.owner === me && !r.overseas && (r.nb.length > 0 || r.vp > 1) && (atWar(g, me, r.ctrl) || r.units.some((u) => !u.dead && u.kind !== 'fort' && atWar(g, me, u.nat))));
+
 /** The part each member of the player's alliance carries, or null where he has no ally in the field beside him. */
 export function partsOf(g: Game): Parts | null {
   const me = g.human;
@@ -109,7 +113,7 @@ export function partsOf(g: Game): Parts | null {
   // (His own country: its mainland, and a large island that counts for its will to fight. A pretend Japan was excused from every
   // call for thirty months because New Zealand held Marcus Island, and another for two years, with 150 corps in the field,
   // because Australia held Iwo Jima: an outpost of one point is not his country. Okinawa is.)
-  const home = g.regions.some((r) => r.owner === me && !r.overseas && (r.nb.length > 0 || r.vp > 1) && (atWar(g, me, r.ctrl) || r.units.some((u) => !u.dead && u.kind !== 'fort' && atWar(g, me, u.nat))));
+  const home = homeInvaded(g, me);
   // (A circle of his own dominions does not count its mother country's part: a pretend Britain at the head of the League, with
   // four fifths of its army, was told that Canada did not mind.)
   const led = allies.every((a) => patronOf(a) === me);
