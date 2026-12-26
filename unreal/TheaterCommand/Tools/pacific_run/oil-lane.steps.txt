@@ -17,7 +17,7 @@
 load	jap-1943-08-oil-lane-shut.json	does
 # 002: that row pressed. The page OIL, headed "Run out: only 53% of the need was met as this month opened". Under the
 # headline, its second line: "Full, they would hold 760.7 at this month's rate of use." Under WHAT
-# YOU CAN DO the first entry is titled "Up to 11.4 a month" and reads: "Stopped: the southern oil lane, 11.4 a month.
+# YOU CAN DO the first entry is titled "The southern oil lane · up to 11.4 a month" and reads: "Stopped: the southern oil lane, 11.4 a month.
 # The Luzon Strait is closed to the ships of Japan. The Pacific Carrier Fleet and the Asiatic Fleet of the United
 # States hold it. 1st Air Division, 2nd Air Brigade and 4th Air Brigade stand down within reach of it: back on patrol
 # they should open it. Flying again they burn about 1.4 more oil a month, and your oil is short. The Mobile Fleet at
@@ -32,7 +32,7 @@ load	jap-1943-08-oil-lane-shut.json	does
 press	THE OIL HAS RUN OUT
 # 003: the order given. The note says: "Three air groups are back on patrol over the Luzon Strait: 1st Air Division,
 # 2nd Air Brigade and 4th Air Brigade. It is open to your ships again as things stand. Eight air groups still stand
-# down." The page is read again: the stopped lane's entry is gone, an entry titled "Up to 2.4 a month" reads "Raiders
+# down." The page is read again: the stopped lane's entry is gone, an entry titled "Raiders on the southern oil lane · up to 2.4 a month" reads "Raiders
 # sink 21% of what the southern oil lane carries, 2.4 a month. Warships save part of it: ESCORT THIS LANE, on a
 # fleet's page.", and under COMES IN EACH MONTH · 11.9 the line "The southern oil lane · 9" reads "79% getting
 # through"

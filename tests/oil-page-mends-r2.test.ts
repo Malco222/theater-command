@@ -93,7 +93,7 @@ describe('each fleet at sea has its own order on the page', () => {
     load();
     const g = game(), v = stores(g, 'JAP')!, helps = dryHelps(g, 'JAP', v, 'oil');
     const ships = helps.find((h) => h.fleets)!;
-    expect([helps.indexOf(ships), ships.drain, Math.round(ships.gain * 10) / 10]).toEqual([1, undefined, 3.2]);
+    expect([helps.indexOf(ships), ships.drain, Math.round(ships.gain * 10) / 10]).toEqual([1, undefined, 2.7]);
     const sea = fleetsAtSea(g, 'JAP');
     expect(sea.map((x) => [x.name, x.port, Math.round(x.now * 10) / 10, Math.round(x.harbour * 10) / 10, x.can])).toEqual([
       ['2nd Fleet', 'Palembang', 1.9, 0.5, true], ['3rd Fleet', 'Mako', 1.2, 0.3, true], ['4th Fleet', 'Guam', 0.8, 0.2, true], ['China Area Fleet', 'Shanghai', 0.3, 0.1, true],
@@ -101,8 +101,11 @@ describe('each fleet at sea has its own order on the page', () => {
     // the one that would save the most stands first, and together they save what the entry above them says. (A fleet's
     // own figure also holds its submarines that lie at the base, which the books count with the ships in harbour.)
     const out = v.oil.spend.find((l) => l.key === 'sea')!.amount;
-    expect(sea.reduce((n, x) => n + x.now - x.harbour, 0)).toBeCloseTo(ships.gain, 6);
-    expect(ships.gain).toBeCloseTo(out * 0.75, 6);
+    // (26 December 2026: less what the lanes would lose with all of them in, so the row promises no more than he gets)
+    expect(sea.reduce((n, x) => n + x.now - x.harbour, 0)).toBeCloseTo(out * 0.75, 6);
+    expect(sea.reduce((n, x) => n + x.saves, 0) - ships.gain).toBeGreaterThanOrEqual(0);
+    expect(sea.reduce((n, x) => n + x.saves, 0) - ships.gain).toBeLessThan(0.3);
+    expect(ships.gain).toBeLessThan(out * 0.75);
     expect(sea.reduce((n, x) => n + x.now, 0)).toBeGreaterThanOrEqual(out);
     // (the playtest of the mended page, 25 December 2026: each says what his lanes would lose with it in, counted as the books count it)
     for (const x of sea) expect(x.text).toMatch(/^Escorting the southern (oil )?lane .*, from \w+\. In harbour it would burn [\d.]+ a month, [\d.]+ less\. (Without it your lanes would bring [\d.]+ a month less oil as things stand, so it would save [\d.]+ in all|As things stand that lane would lose next to nothing without it)\.$/);
@@ -120,6 +123,22 @@ describe('each fleet at sea has its own order on the page', () => {
     expect(sec.rows[0].buttons[0].tip).toBe('The fleet makes for Palembang now and lies there, burning 0.5 a month, until you give it another order on its own page.');
     // a country whose navy is on an allowance, or another country's fleets, has no such rows
     expect(fleetsAtSea(g, 'XXX')).toEqual([]);
+  });
+
+  it('fleets that keep more oil from the raiders than they burn are not called a saving (Britain, September 1940: "Up to 15 a month" where 1.2 was to be had)', () => {
+    const g = loadGame(gunzipSync(readFileSync(new URL('../unreal/TheaterCommand/Tools/map_feel/whole-far-uk-sep1940.save.json.gz', import.meta.url))).toString())!;
+    const row = () => dryHelps(g, 'UK', stores(g, 'UK')!, 'oil').find((h) => /^Ships at sea burn/.test(h.text))!;
+    // as it stands nothing is to be had from any of them: one line under "Where it goes", and no block of fleets
+    expect([row().text, row().drain, row().gain, row().fleets]).toEqual(['Ships at sea burn 17 a month, and earn it back: without them raiders would sink more oil on your lanes than they burn.', true, 0, undefined]);
+    // with the escort off its lane some do save a little: the row says how many to leave, and promises the rest's saving
+    g.fleets.find((f) => f.name === 'Western Approaches Fleet' && f.nat === 'UK')!.stance = 'patrol';
+    expect([row().text, row().head, row().fleets]).toEqual(['Ships at sea burn 17 a month. Two of your fleets earn their oil by keeping raiders off your lanes. In harbour the other five would save 0.6 a month together.', 'Fleets into harbour', true]);
+    const sea = fleetsAtSea(g, 'UK'), burnt = sea.reduce((n, x) => n + x.now - x.harbour, 0);
+    expect(burnt).toBeGreaterThan(10); expect(row().gain).toBeLessThan(1);
+    // the ones that would save stand first, the ones to leave where they are last
+    expect(sea.map((x) => x.saves)).toEqual(sea.map((x) => x.saves).sort((x, y) => y - x));
+    // asking changes no fleet's order
+    expect(g.fleets.filter((f) => f.nat === 'UK' && f.stance === 'port')).toEqual(loadGame(gunzipSync(readFileSync(new URL('../unreal/TheaterCommand/Tools/map_feel/whole-far-uk-sep1940.save.json.gz', import.meta.url))).toString())!.fleets.filter((f) => f.nat === 'UK' && f.stance === 'port'));
   });
 
   it('INTO HARBOUR is the fleet order of its own page: the fleet lies in harbour under his order, the page is read again, and the oil lasts longer', () => {
