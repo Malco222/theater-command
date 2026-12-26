@@ -256,6 +256,10 @@ export function callWords(g: Game, l: AllyLetter): string {
   // "has not attacked at all" where the first two had read "since August". Where his last attack lies before what is kept, the
   // letter speaks of the months it knows; "at all" is for a war that began inside them, or a list nothing was cut from.)
   const reach = g.reports.length >= KEEP_REPORTS ? g.reports[0].turn : -99;
+  // (Where his last blow lies before them, the book remembers its month: the same letter read "in more than a year" in the
+  // sitting it came in and "in 9 months" once the war had been saved and opened again.)
+  const book = g.goodname?.blow ?? -1;
+  if (last < 0 && book > 0 && book < reach) last = book;
   const began = Math.min(...foes.map((e) => Math.max(g.flags[`war:${me}:${e}`] ?? -99, g.flags[`war:${e}:${me}`] ?? -99)));
   const ago = last > 0 ? g.turn - last : began >= reach ? -1 : Math.max(2, g.turn - reach);
   const quiet = `your army has not attacked ${ago < 0 ? 'at all' : ago > 11 ? 'in more than a year' : last > 0 ? `since ${monthName(last)}` : `in ${ago} months`}`;

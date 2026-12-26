@@ -634,6 +634,14 @@ describe('Your word follows you: allies who notice', () => {
     expect(lend.end).toBe('kept');
     expect(g.goodname!.deeds.at(-1)).toMatchObject({ kind: 'answered', to: ['GER'] });
     expect(said(g)[1]).toBe(`Germany waited at ${M.at(g, home.id)} for 1 corps of yours, and it came. It had called for help. The whole alliance hears of it.`);
+    // (A favor called in, and paid by the promise he gave for it: a pretend America that sent the Soviet Union its money read
+    // "It will ask less of you next time".)
+    B.pledges.push({ id: B.next++, by: 'ITA', to: 'GER', kind: 'favor', deal: B.next++, made: g.turn - 3, first: g.turn - 3, last: g.turn + 9, end: 'kept', ended: g.turn });
+    const pays: Pledge = { ...strike, id: B.next++, end: undefined, ended: undefined };
+    B.pledges.push(pays);
+    M.judge(g);
+    expect(pays.end).toBe('kept');
+    expect(said(g)[2]).toBe(`Germany waited for your attack on ${M.at(g, r.id)}, and it came. The favor you owed it is paid.`);
     // (With the switch off the war meetings are as they were: his kept word is in the book, and in no paper.)
     N.setGoodName(off, false);
     const same: Pledge = { ...strike, end: undefined, ended: undefined };
@@ -782,6 +790,15 @@ describe('Your word follows you: allies who notice', () => {
     fought(cut, 'GER', 'FRA', false, 200, cut.turn - 9);
     fought(cut, 'FRA', 'GER', true, 6);
     expect(said(cut)).toBe('in 9 months');
+    // (His last blow lies before them, and the book remembers its month: a pretend Britain's letter read "in more than a
+    // year" in the sitting it came in, and "in 9 months" once the war had been saved and opened again.)
+    const kept = clone(cut);
+    kept.goodname!.blow = kept.turn - 15;
+    expect(said(kept)).toBe('in more than a year');
+    kept.goodname!.blow = kept.turn - 10;
+    expect(said(kept)).toBe(`since ${M.monthName(kept.turn - 10)}`);
+    kept.goodname!.blow = kept.turn - 5;
+    expect(said(kept)).toBe('in 9 months');
     cut.flags['war:ITA:FRA'] = cut.flags['war:FRA:ITA'] = cut.turn - 4;
     expect(said(cut)).toBe('at all');
     // No second letter while this one waits, and none for four months after.
