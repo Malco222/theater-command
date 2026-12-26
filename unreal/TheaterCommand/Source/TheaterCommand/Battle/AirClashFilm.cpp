@@ -1,5 +1,7 @@
 #include "Battle/AirClashFilm.h"
 
+#include "Battle/AirLee.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -88,6 +90,12 @@ namespace
 			Least = std::min(Least, (Off + By * When).Length() / KeepOff(P));
 		}
 		return Least;
+	}
+
+	/** Whether the smoke of one who burns blows over such an eye in the next For air seconds, hers it is beside too (AirLee). */
+	bool Smoked(const AirShow::Show& Show, const Vec& At, const Vec& Goes, double For)
+	{
+		return std::any_of(Show.Planes().begin(), Show.Planes().end(), [&](const AirShow::PlaneOut& P) { return P.bBurning && Flies(P) && AirLee::Blown(P.At, GoesOf(P), At, Goes, For); });
 	}
 
 	/** Whether a place is on the same side of the deck of cloud as another, and off it. */
@@ -355,7 +363,7 @@ bool AirClashFilm::StandBy(const AirShow::Show& Show, const Told& Now, double Ai
 					const double Round = Bearing + (K % 2 ? 1.0 : -1.0) * Rounds[(K + 1) / 2] * Deg;
 					const Vec Place = (HeadOf(Round) * std::cos(High * Deg) + Vec(0.0, 0.0, std::sin(High * Deg))) * (Far * Span);
 					const Vec EyeAt = It.Her->At + Place;
-					if (EyeAt.Z < GroundAt(Show, EyeAt) + LowM + 4.0 || !SameSky(Show, Now.Base, EyeAt, It.Her->At) || ClearOf(Show, It.Her->Key, EyeAt, It.HersGoes, It.Pass + PastS) < 1.0)
+					if (EyeAt.Z < GroundAt(Show, EyeAt) + LowM + 4.0 || !SameSky(Show, Now.Base, EyeAt, It.Her->At) || ClearOf(Show, It.Her->Key, EyeAt, It.HersGoes, It.Pass + PastS) < 1.0 || Smoked(Show, EyeAt, It.HersGoes, It.Pass + PastS))
 					{
 						continue;
 					}
@@ -557,7 +565,7 @@ bool AirClashFilm::GoAlong(const AirShow::Show& Show, const Told& Now, double Ai
 				{
 					const Vec Place = (HeadOf((Her->Heading + Round) * Deg) * std::cos(High * Deg) + Vec(0.0, 0.0, std::sin(High * Deg))) * (Far * Her->Span);
 					const Vec EyeAt = Her->At + Place, Hers = (Place * -1.0).Unit();
-					if (EyeAt.Z < GroundAt(Show, EyeAt) + LowM + 4.0 || !SameSky(Show, Now.Base, EyeAt, Her->At) || ClearOf(Show, Her->Key, EyeAt, Goes, AwayS) < 1.0)
+					if (EyeAt.Z < GroundAt(Show, EyeAt) + LowM + 4.0 || !SameSky(Show, Now.Base, EyeAt, Her->At) || ClearOf(Show, Her->Key, EyeAt, Goes, AwayS) < 1.0 || Smoked(Show, EyeAt, Goes, AwayS))
 					{
 						continue;
 					}

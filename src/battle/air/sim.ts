@@ -1878,15 +1878,34 @@ export class AirSim implements BattleSim<AirUnit> {
    * kit, so a box that has lost bombers is not counted better escorted for it (ruling 227 parity, 22 Nov).
    */
   private cover(b: AirUnit, live: AirUnit[]): number {
-    const L = this.law, P = this.place;
-    if (L.met <= 0) return 1;
+    if (this.law.met <= 0) return 1;
     const by = (f: AirUnit): boolean => f.side === 'att' && ((f.job.do !== 'home' && Math.abs(f.band - b.band) <= 1 && dist(f.x, f.y, b.x, b.y) <= SKY.escort.near) || this.tied(f, b));
     // The escort per bomber round this box: the fighters near it over the bombers near it (boxes in a stream share theirs),
     // each at its starting strength.
     const E = live.filter((f) => f.air === 'ftr' && by(f)).reduce((s, f) => s + this.weight(f, f.n0), 0);
-    const per = E / Math.max(1, live.filter((f) => f.air === 'bmr' && by(f)).reduce((s, f) => s + f.n0, 0));
+    return this.coverOf(E / Math.max(1, live.filter((f) => f.air === 'bmr' && by(f)).reduce((s, f) => s + f.n0, 0)));
+  }
+
+  /** The law's cover for so much escort per bomber: 1 at the raid's own share. */
+  private coverOf(per: number): number {
+    const L = this.law;
+    if (L.met <= 0) return 1;
     const met = L.D / Math.max(1e-9, L.D + L.B * (per * L.escort + L.guns));
-    return Math.max(SKY.escort.cover[0], Math.min(SKY.escort.cover[1], Math.pow(met / L.met, P.law.power)));
+    return Math.max(SKY.escort.cover[0], Math.min(SKY.escort.cover[1], Math.pow(met / L.met, this.place.law.power)));
+  }
+
+  /**
+   * The cover a box is to be reckoned with for what is still to come: the one it has now while fighters are at it, and
+   * else the whole raid's, its escorts still in the fight over its bombers. An escort a few kilometers out of its station
+   * for a minute is no word on the rest of the battle: "Your chance now" took it for one, so over Rouen the defender read
+   * 55%, 13% and 55% again before a shot was fired, and 5% as the escort turned on the first fighters (the air battle
+   * tester, 26 December 2026: in 156 of 240 great raids it leapt so before the fight; in the fight it promised the raider
+   * 146 of the 115 he won).
+   */
+  private coverDue(b: AirUnit, live: AirUnit[]): number {
+    if (b.contacts.some((i) => this.unit(i)?.air === 'ftr')) return this.cover(b, live);
+    const E = live.filter((f) => f.air === 'ftr' && f.side === 'att' && (f.job.do !== 'home' || this.tied(f, b))).reduce((s, f) => s + this.weight(f, f.n0), 0);
+    return this.coverOf(E / Math.max(1, live.filter((f) => f.air === 'bmr' && f.side === 'att' && f.job.do !== 'home').reduce((s, f) => s + f.n0, 0)));
   }
 
   /**
@@ -3270,7 +3289,7 @@ export class AirSim implements BattleSim<AirUnit> {
       const nB = Bs.reduce((s, v) => s + v.n, 0);
       for (const b of Bs) {
         const most = this.place.law.most * b.n0 - (b.n0 - b.n) - (took.get(b.id) ?? 0);
-        const hit = most > 0 ? Math.min(most, u.kit.bmr * k * (b.n / Math.max(1, nB)) * this.cover(b, live)) : 0;
+        const hit = most > 0 ? Math.min(most, u.kit.bmr * k * (b.n / Math.max(1, nB)) * this.coverDue(b, live)) : 0;
         took.set(b.id, (took.get(b.id) ?? 0) + hit);
         out.bmr += hit;
       }

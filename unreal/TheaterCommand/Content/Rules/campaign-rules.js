@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 48cc0616b 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of c29fb3650 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -92291,7 +92291,7 @@
       ...w.staff ? [staffLine({ place: w.place, sky: w.sky, how: w.how ?? "rest" })] : [],
       ...w.bombers > 0 ? [bombersLine(w)] : [],
       ...w.kept ?? [],
-      ...w.bill ? [`The ${w.sky ? `fight for the sky over ${placeName(w.place)}` : "raid"} cost you ${what(w.bill, w.me) || "nothing"}, and the ${them} lost ${what(w.bill, foe) || "none"}.`] : [],
+      ...w.bill ? [`The ${w.sky ? `fight for the sky over ${placeName(w.place)}` : "raid"} cost you ${what(w.bill, w.me) || "no aircraft"}, and the ${them} lost ${what(w.bill, foe) || (what(w.bill, w.me) ? "no aircraft" : "none")}.`] : [],
       // Two kinds of his own already carry an 'and', so a comma sets the enemy's part apart.
       // Nothing down on either side yet: the sea card's form (the UI director, air review 2).
       ...w.before ? [mine0 === "none" && !theirs0 ? "Before you handed it to the staff, no aircraft had fallen on either side." : `Before you handed it to the staff, you had lost ${mine0}${mine0.includes(" and ") ? "," : ""} and the ${them} ${theirs0 || "none"}.`] : []
@@ -150525,7 +150525,8 @@
      */
     prospects(total2) {
       const L3 = this.P.law, V = CARRIERS.strike.value;
-      const now2 = shipHitsBy(L3, this.dropped * this.mul), then = shipHitsBy(L3, Math.max(this.dropped, total2) * this.mul);
+      const law = this.dropped === 0 && L3.berths ? { ...L3, berths: evenBerths(L3.berths) } : L3;
+      const now2 = shipHitsBy(law, this.dropped * this.mul), then = shipHitsBy(law, Math.max(this.dropped, total2) * this.mul);
       let all = /* @__PURE__ */ new Map([[0, 1]]);
       L3.fleets.forEach((f, i) => {
         for (const c of CLASSES4) {
@@ -153467,13 +153468,30 @@
      * kit, so a box that has lost bombers is not counted better escorted for it (ruling 227 parity, 22 Nov).
      */
     cover(b, live7) {
-      const L3 = this.law, P2 = this.place;
-      if (L3.met <= 0) return 1;
+      if (this.law.met <= 0) return 1;
       const by2 = (f) => f.side === "att" && (f.job.do !== "home" && Math.abs(f.band - b.band) <= 1 && dist(f.x, f.y, b.x, b.y) <= SKY.escort.near || this.tied(f, b));
       const E = live7.filter((f) => f.air === "ftr" && by2(f)).reduce((s, f) => s + this.weight(f, f.n0), 0);
-      const per = E / Math.max(1, live7.filter((f) => f.air === "bmr" && by2(f)).reduce((s, f) => s + f.n0, 0));
+      return this.coverOf(E / Math.max(1, live7.filter((f) => f.air === "bmr" && by2(f)).reduce((s, f) => s + f.n0, 0)));
+    }
+    /** The law's cover for so much escort per bomber: 1 at the raid's own share. */
+    coverOf(per) {
+      const L3 = this.law;
+      if (L3.met <= 0) return 1;
       const met2 = L3.D / Math.max(1e-9, L3.D + L3.B * (per * L3.escort + L3.guns));
-      return Math.max(SKY.escort.cover[0], Math.min(SKY.escort.cover[1], Math.pow(met2 / L3.met, P2.law.power)));
+      return Math.max(SKY.escort.cover[0], Math.min(SKY.escort.cover[1], Math.pow(met2 / L3.met, this.place.law.power)));
+    }
+    /**
+     * The cover a box is to be reckoned with for what is still to come: the one it has now while fighters are at it, and
+     * else the whole raid's, its escorts still in the fight over its bombers. An escort a few kilometers out of its station
+     * for a minute is no word on the rest of the battle: "Your chance now" took it for one, so over Rouen the defender read
+     * 55%, 13% and 55% again before a shot was fired, and 5% as the escort turned on the first fighters (the air battle
+     * tester, 26 December 2026: in 156 of 240 great raids it leapt so before the fight; in the fight it promised the raider
+     * 146 of the 115 he won).
+     */
+    coverDue(b, live7) {
+      if (b.contacts.some((i) => this.unit(i)?.air === "ftr")) return this.cover(b, live7);
+      const E = live7.filter((f) => f.air === "ftr" && f.side === "att" && (f.job.do !== "home" || this.tied(f, b))).reduce((s, f) => s + this.weight(f, f.n0), 0);
+      return this.coverOf(E / Math.max(1, live7.filter((f) => f.air === "bmr" && f.side === "att" && f.job.do !== "home").reduce((s, f) => s + f.n0, 0)));
     }
     /**
      * An escort held off by the defenders its staff sent against it (deal) still counts over its own box: the split is
@@ -154862,7 +154880,7 @@
         const nB = Bs.reduce((s, v) => s + v.n, 0);
         for (const b of Bs) {
           const most = this.place.law.most * b.n0 - (b.n0 - b.n) - (took.get(b.id) ?? 0);
-          const hit = most > 0 ? Math.min(most, u.kit.bmr * k * (b.n / Math.max(1, nB)) * this.cover(b, live7)) : 0;
+          const hit = most > 0 ? Math.min(most, u.kit.bmr * k * (b.n / Math.max(1, nB)) * this.coverDue(b, live7)) : 0;
           took.set(b.id, (took.get(b.id) ?? 0) + hit);
           out.bmr += hit;
         }
@@ -160471,7 +160489,7 @@
   // Rules/scramble-offer.ts
   var MOST3 = 3;
   var FEW = 20;
-  var SKY2 = { size: 40, low: 0.2, high: 0.8 };
+  var BIG = { size: 40, high: 0.8, low: { superiority: 0.2, bomb: 0.1 } };
   var keyOf = (g2, r, ids2) => `raid:${g2.turn}:${r.m}:${r.target}:${r.nat}:${ids2.join(".")}`;
   function staffOnRaid(raider) {
     const n = Math.min(95, Math.max(5, Math.round((1 - raider) * 20) * 5));
@@ -160487,9 +160505,9 @@
       if (mode === "every") return his2 >= FEW;
       if (r.g.turn < nextGreatRaid(r.g)) return false;
       if (r.salt === GREAT2) return true;
-      if (r.m !== "superiority" || his2 < SKY2.size || r.a.E < SKY2.size) return false;
+      if (his2 < BIG.size || (r.m === "bomb" ? r.a.B : r.a.E) < BIG.size) return false;
       const chance3 = forecastAir(r.g, r.a, r.m, r.target).success;
-      return chance3 >= SKY2.low && chance3 <= SKY2.high;
+      return chance3 >= BIG.low[r.m] && chance3 <= BIG.high;
     }
     function offerFor(r, me, ids2, key10) {
       const { ticket: t } = airTicket(r.g, r.m, r.target, ids2, r.nat);
@@ -160514,10 +160532,12 @@
             noteGreatRaid(r.g);
             return mine6;
           }
-          if (!notes || asked5.has(key10) || met2.length >= MOST3 || mode === "big" && met2.length > 0) return void 0;
+          const full3 = mode === "big" ? met2.length > 0 && (met2[0].salt === GREAT2 || r.salt !== GREAT2) : met2.length >= MOST3;
+          if (!notes || full3 || asked5.has(key10)) return void 0;
           const his2 = r.a.def.reduce((s, x) => s + (x.f.nat === me ? x.f.ftr * x.w : 0), 0);
           if (!worth11(r, his2)) return void 0;
           const offer = offerFor(r, me, ids2, key10);
+          if (offer && mode === "big") met2.length = 0;
           if (offer) met2.push({ key: key10, text: saveGame(r.g), nat: r.nat, m: r.m, target: r.target, ids: ids2, salt: r.salt, offer });
         } catch {
         }
@@ -164328,11 +164348,11 @@
     if (x.dear) return "It is dear even if it is won, so it is yours to call.";
     return "What stands there is half a guess, so it is yours to call.";
   }
-  var BIG = 4;
+  var BIG2 = 4;
   var OPEN_FROM = 45;
   var OPEN_TO = 85;
   function worthFighting(all, turn2, field6) {
-    const open5 = (x) => x.what === "attack" && x.foes > 0 && x.corps.length + x.foes >= BIG && pct17(x.chance) >= OPEN_FROM && pct17(x.chance) <= OPEN_TO;
+    const open5 = (x) => x.what === "attack" && x.foes > 0 && x.corps.length + x.foes >= BIG2 && pct17(x.chance) >= OPEN_FROM && pct17(x.chance) <= OPEN_TO;
     const had = all.filter(open5).sort((a, b) => b.foes - a.foes || b.corps.length - a.corps.length || a.at - b.at).slice(0, 3);
     const first2 = had.findIndex(field6), next = first2 >= 0 && turn2 % 2 ? had.findIndex((x, i) => i > first2 && field6(x)) : -1;
     return first2 < 0 ? null : next < 0 ? { it: had[first2], first: true } : { it: had[next], first: false };

@@ -8,6 +8,7 @@
 
 import { CARRIERS, deckBred, foundShare, shipHitsBy, shipLaw, type AirAssess, type ShipHits, type ShipLaw } from '../../campaign/air';
 import { fleetHulls, type KnownHulls } from '../../campaign/hulls';
+import { evenBerths } from '../../campaign/berths';
 import { techMul } from '../../campaign/research';
 import type { AirMission, Game, ShipClass } from '../../campaign/types';
 import type { Rng } from '../../core/rng';
@@ -528,7 +529,11 @@ export class ShipBook {
    */
   prospects(total: number): [number, number][] {
     const L = this.P.law, V = CARRIERS.strike.value;
-    const now = shipHitsBy(L, this.dropped * this.mul), then = shipHitsBy(L, Math.max(this.dropped, total) * this.mul);
+    // (The luck of a raid on a harbour is a throw too: until its first bomb it is weighed at even luck, as the raid card
+    // weighs it. The battle over Naples opened at 63% under a card of 69%, before anything had happened: the air battle
+    // tester, 26 December 2026.)
+    const law = this.dropped === 0 && L.berths ? { ...L, berths: evenBerths(L.berths) } : L;
+    const now = shipHitsBy(law, this.dropped * this.mul), then = shipHitsBy(law, Math.max(this.dropped, total) * this.mul);
     let all = new Map<number, number>([[0, 1]]);
     L.fleets.forEach((f, i) => {
       for (const c of CLASSES) {

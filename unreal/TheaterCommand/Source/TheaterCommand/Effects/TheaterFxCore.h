@@ -239,6 +239,7 @@ namespace TheaterFx
 		double Ribbon = 0.0, ShowFrom = 0.0, ShowBy = 0.0, SmearHold = -1.0;
 		Reach Back;
 		bool bSoft = false; // (a ribbon's piece: its colour runs along it to the colour of the piece behind, so no piece shows as a block)
+		double YoungS = 0.0; // (over 0, a ribbon's piece: from nothing where it leaves its engine to its own density this many seconds on, at each of its two ends by the age of the trail there; young_s)
 		double Torn = 0.0; // (a ribbon's piece: its two sides wobble in and out by this much more, a torn outline; edge_torn)
 		double Lean = 0.0; // (a soft ribbon's piece, -1 to 1: thinner by this much on the side it leans from, running to the piece behind's along its length, so the column has lighter folds along it and is never one even tube)
 		// (a ribbon's piece widens in two stages, GrowBy over 0: from R0 to RMid over its first GrowBy seconds, by the
@@ -1449,7 +1450,7 @@ namespace TheaterFx
 			// middle, KnotAlpha as dense as the piece, KnotDark as dark, hanging KnotS. Fold: how much denser its one
 			// side is than its other, wandering along its length (Bit::Lean): lighter folds between its knots. SpurtM: a denser, wider
 			// spurt that long at its source, SpurtWide times its width and SpurtAlpha its density)
-			double TailWiden = 0.0, Knots = 0.0, KnotAlpha = 0.7, KnotDark = 0.8, Fold = 0.0, EdgeTorn = 0.0, SpurtWide = 2.0, SpurtAlpha = 1.6;
+			double TailWiden = 0.0, Knots = 0.0, KnotAlpha = 0.7, KnotDark = 0.8, Fold = 0.0, EdgeTorn = 0.0, SpurtWide = 2.0, SpurtAlpha = 1.6, YoungS = 0.0;
 			Span KnotR{ 0.3, 0.55 }, KnotOff{ 0.15, 0.9 }, KnotS{ 2.5, 5.0 }, SpurtM{ 0.0, 0.0 };
 			// (bSoft: the strip's colour runs from each piece to the next and its density swells and thins with its width over
 			// several pieces, so no piece shows as a block. Blend: a trail changing to this kind goes over to it in that
@@ -2061,6 +2062,10 @@ namespace TheaterFx
 		// and dark beneath. The films have no light from behind the eye, so with the sun there a trail was one flat grey. 0,
 		// and without the key: lit by its films alone, as every other smoke is)
 		double SmokeForm = 0.0;
+		// (game.smoke_heave, 0 to 1: how unevenly a burning aircraft's filmed smoke comes: in heaves, thick and thin by turns
+		// along the trail, and swung a little to this side and that. Without it every billow was as big as the next, and
+		// from half a kilometre off the trail was a plait. 0, as it was: to the byte)
+		double SmokeHeave = 0.0;
 		double FormGain(const Vec& Facing, double Day, const View& Eye) const;
 		// (SetLensFade: the land battle's fade by depth in front of the lens, and its near plane. 0, 0: none)
 		double LensGone = 0.0, LensWhole = 0.0, LensPlane = 0.0;

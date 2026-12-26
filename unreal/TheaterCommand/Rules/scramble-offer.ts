@@ -22,10 +22,13 @@
 //                               place of the dice. The after card is made on the war as it stood at the raid.
 //
 // Which raids stop a month. Under 'big' at most one in a month, and after it none for DAY_RAID.apart months: the great
-// raid by day, which a computer staff makes only while his months may stop for it (src/campaign/dayraid.ts: without it no
-// raid of theirs by day ever comes where his fighters can rise), or else a fight for the sky over his ground that is
-// open and big enough. Under 'every', up to MOST a month: any raid by day on his ground that 'few' of his fighters or
-// more go up to meet. By night next to none of them do, so a night raid stays with the staff.
+// raid by day, which a computer staff makes only while his months may stop for it (src/campaign/dayraid.ts: without it
+// next to no raid of theirs by day comes where his fighters can rise), or else a raid by day or a fight for the sky over
+// his ground that is open and big enough. (Those raids come late in the war, American bombers with no escort over the
+// Ruhr and Hamburg: the air battle tester's wars of 26 December 2026 had 14 of them in 29 months of Germany's, met by 50
+// to 220 of his fighters, and his staff fought every one without a word to him.) Under 'every', up to MOST a month: any
+// raid by day on his ground that 'few' of his fighters or more go up to meet. By night next to none of them do, so a
+// night raid stays with the staff.
 //
 // Whatever fails here, the month as the staff fought it stands.
 
@@ -41,8 +44,8 @@ import { raidWords, scrambleCalls, type ScrambleMode, type ScrambleOffer } from 
 
 /** The most a month stops for him under 'every'. */
 export const MOST = 3;
-/** The fighters of his that must go up under 'every'; and under 'big' a fight for the sky's size, each side, and how open it must be (the raider's chance). */
-const FEW = 20, SKY = { size: 40, low: 0.2, high: 0.8 };
+/** The fighters of his that must go up under 'every'; and under 'big' a fight's size, each side, and how open it must be (the raider's chance): a fight for the sky, and a raid of bombers, which he may be likelier to turn back. */
+const FEW = 20, BIG = { size: 40, high: 0.8, low: { superiority: 0.2, bomb: 0.1 } };
 
 /** The offer as the month's answer carries it (the contract's scramble object). */
 export type MonthScramble = Omit<ScrambleOffer, 'demo'>;
@@ -105,9 +108,9 @@ export function scrambleOffers(h: ScrambleHooks) {
     if (mode === 'every') return his >= FEW;
     if (r.g.turn < nextGreatRaid(r.g)) return false;
     if (r.salt === GREAT) return true;
-    if (r.m !== 'superiority' || his < SKY.size || r.a.E < SKY.size) return false;
+    if (his < BIG.size || (r.m === 'bomb' ? r.a.B : r.a.E) < BIG.size) return false;
     const chance = forecastAir(r.g, r.a, r.m, r.target).success;
-    return chance >= SKY.low && chance <= SKY.high;
+    return chance >= BIG.low[r.m] && chance <= BIG.high;
   }
 
   /** The card of a raid about to be met, or null where the battle in the air can't be fought for it. */
@@ -134,10 +137,13 @@ export function scrambleOffers(h: ScrambleHooks) {
         if (!me || r.g !== h.game() || r.g.regions[r.target]?.ctrl !== me || (r.m !== 'bomb' && r.m !== 'superiority')) return undefined;
         const ids = r.fleets.map((f) => f.id), key = keyOf(r.g, r, ids), mine = fought.get(key);
         if (mine) { noteGreatRaid(r.g); return mine; }
-        if (!notes || asked.has(key) || met.length >= MOST || (mode === 'big' && met.length > 0)) return undefined;
+        // (under 'big' the month's first, whose place a great raid takes where one comes after it)
+        const full = mode === 'big' ? met.length > 0 && (met[0].salt === GREAT || r.salt !== GREAT) : met.length >= MOST;
+        if (!notes || full || asked.has(key)) return undefined;
         const his = r.a.def.reduce((s, x) => s + (x.f.nat === me ? x.f.ftr * x.w : 0), 0);
         if (!worth(r, his)) return undefined;
         const offer = offerFor(r, me, ids, key);
+        if (offer && mode === 'big') met.length = 0;
         if (offer) met.push({ key, text: saveGame(r.g), nat: r.nat, m: r.m, target: r.target, ids, salt: r.salt, offer });
       } catch { /* (the staff settles what cannot be told) */ }
       return undefined;

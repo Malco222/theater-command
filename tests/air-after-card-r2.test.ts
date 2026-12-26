@@ -30,7 +30,7 @@ describe('what the bombs did, on the after card', () => {
       '688 of your 700 bombers dropped their bombs on Vitebsk; 12 were lost before the target.',
       RESULT,
       'There was little there to hit: the staff counts the damage as worth less than the 12 aircraft it cost you.',
-      'The raid cost you 12 bombers, and the Soviets lost none.',
+      'The raid cost you 12 bombers, and the Soviets lost no aircraft.',
     ]);
     expect(c.stamp).toBe(LITTLE.stamp);
     expect(c.level).toBe('Decisive defeat'); // (what was booked)
@@ -66,7 +66,7 @@ describe('what the bombs did, on the after card', () => {
     const card = (over: Partial<AirReport>) => afterCard(game, rep({ mission: 'fleet', place: 'the Gulf of Finland', ...over }), fought()).lines;
     const sank = 'One battleship, 1 cruiser and 4 destroyers of the Baltic Fleet are sunk.';
     expect(card({ result: sank, ships: [row('Baltic Fleet', { bb: 1, ca: 1, dd: 4 })] })).toEqual([
-      '688 of your 700 bombers dropped their bombs on the Baltic Fleet; 12 were lost before the target.', sank, 'The raid cost you 12 bombers, and the Soviets lost none.']);
+      '688 of your 700 bombers dropped their bombs on the Baltic Fleet; 12 were lost before the target.', sank, 'The raid cost you 12 bombers, and the Soviets lost no aircraft.']);
     // (plain "Force H", never "the Force H"; none sunk is told too)
     expect(card({ result: 'Ships of Force H were hit, but none was sunk.', ships: [row('Force H', {})] }).slice(0, 2)).toEqual([
       '688 of your 700 bombers dropped their bombs on Force H; 12 were lost before the target.', 'Ships of Force H were hit, but none was sunk.']);

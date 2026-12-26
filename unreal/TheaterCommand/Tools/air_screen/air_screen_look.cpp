@@ -205,6 +205,7 @@ int main(int Argc, char** Argv)
 	const double Real = 1.0 / 30.0;
 	while (S.BattleT < At - 1e-9)
 	{
+		S.Clock.bStrike = S.Show.StrikeOn(); // (AAirBattle::Tick: while bombs or torpedoes are still on their way it runs at his own pace)
 		S.Clock.bLights = S.Desk.AtTheLights();
 		const double Run = S.Clock.Step(Real, S.Desk.Head(), S.Board.Scale, S.ClockTag);
 		S.BattleT = std::min(At, S.BattleT + std::max(Run, 1e-4));

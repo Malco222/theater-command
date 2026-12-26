@@ -8,6 +8,7 @@ import { syncWings } from '../src/campaign/carriers';
 import { createGame } from '../src/campaign/game';
 import { fleetHulls } from '../src/campaign/hulls';
 import { zoneOf } from '../src/campaign/navy';
+import { setBerths } from '../src/campaign/berths';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
 import { beginHuman, endHuman, humanUp, stepAI } from '../src/campaign/turn';
@@ -15,6 +16,7 @@ import type { Fleet, Game, ShipClass } from '../src/campaign/types';
 import { Rng } from '../src/core/rng';
 import { SKY } from '../src/battle/air/book';
 import { ShipBook, type ShipNews } from '../src/battle/air/ships';
+import { AirSim } from '../src/battle/air/sim';
 import { airTicket, flyKinds, raidGroups, STRIKE_MOST } from '../src/battle/air/ticket';
 import { battleCalls } from '../unreal/TheaterCommand/Rules/battle-bridge';
 
@@ -216,5 +218,35 @@ describe('a strike on a fleet at sea, flown by the player', () => {
     const down = (v.ships.pieces as { sunk?: unknown }[]).filter((p) => p.sunk).length, out: any = TC.battleEnd();
     expect(out.ok).toBe(true);
     expect(was - inPort()).toBe(down);
+  }, 120_000);
+
+  it("a raid on a harbor opens at the raid card's chance: its luck is not told before the first bomb", () => {
+    const { g, foe } = rig();
+    setBerths(g, true);
+    foe.stance = 'port'; foe.zone = -1 as never;
+    flyKinds(['harbour']);
+    // (the weakest wing that has a real fight for it: a sure thing would show nothing)
+    const cards = raidGroups(g, 'harbour', foe.base, 'UK').map((id) => airTicket(g, 'harbour', foe.base, [id], 'UK').ticket!);
+    const ticket = cards.filter((t) => t).sort((a, b) => Math.abs(a.place.chance - 0.5) - Math.abs(b.place.chance - 0.5))[0];
+    expect(ticket!.place.ships!.law.berths).toBeTruthy();
+    const opens = (luck: number): AirSim => {
+      const t = structuredClone(ticket!);
+      delete t.place.cloud; // (the day over the target is known there alone: air-strikes-flown's own matter, not the luck's)
+      for (const c of CLASSES) t.place.ships!.law.berths!.luck[c] = luck;
+      return new AirSim(t, { show: false });
+    };
+    const poor = opens(0.5), good = opens(1.8);
+    expect(poor.staffChance()).toBe(good.staffChance());
+    expect(Math.abs(poor.staffChance() - ticket!.place.chance)).toBeLessThan(0.02);
+    expect(poor.staffChance()).toBeGreaterThan(0.02); // (neither lost nor won before it begins)
+    expect(poor.staffChance()).toBeLessThan(0.98);
+    // Once bombs have fallen the raid's luck shows in what they hit, and counts.
+    const awaits = (s: AirSim, dropped: number): number => {
+      const sea = (s as unknown as { sea: { dropped: number; prospects(total: number): [number, number][] } }).sea;
+      sea.dropped = dropped;
+      return sea.prospects(12).reduce((t, [worth, p]) => t + worth * p, 0);
+    };
+    expect(awaits(poor, 0)).toBe(awaits(good, 0));
+    expect(awaits(poor, 2)).toBeLessThan(awaits(good, 2));
   }, 120_000);
 });
