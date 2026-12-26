@@ -10266,7 +10266,7 @@ function reportsPage(s: Game): Page | null {
     if (v && s.human && s.nations[s.human]?.alive) {
       staffed = v.desks.filter((d) => d.staff && d.news).map((d) => ({
         nat: '', title: `${d.name}  \u00B7  your staff runs it`, lines: [d.news as string],
-        buttons: [{ label: 'TAKE IT BACK', act: `desk:${d.id}:own`, ok: true, tip: `${deskDef(d.id)?.hand ?? ''} What your staff ordered this month stands.` }],
+        buttons: [{ label: 'RUN IT MYSELF', act: `desk:${d.id}:own`, ok: true, tip: `${deskDef(d.id)?.hand ?? ''} What your staff ordered this month stands.` }],
       }));
     }
   } catch { staffed = []; }
@@ -12235,7 +12235,7 @@ function homeBoard(s: Game): HomeBoard | null {
     { k: 'money', label: 'TREASURY', figure: money.toLocaleString('en-US'), sub: T && T.budget ? `${net < 0 ? '−' : '+'}${Math.abs(net).toLocaleString('en-US')} a month` : '' },
     { k: 'orders', label: 'ON ORDER', figure: String(orders.length), sub: orders.length ? `next ready ${orders[0].due}` : 'nothing is being raised' },
     // (The Pacific playtest of 24 December 2026, find A2.) Where the treasury pays for fewer than could build, both are said, as the list's row counts them.
-    { k: 'towns', label: 'TOWNS', figure: String(towns.length), sub: `${payable < ready ? `${payable} of ${ready}` : ready} can build  ·  ${goingUp} building${waits ? `  ·  ${waits} waiting` : ''}` },
+    { k: 'towns', label: 'TOWNS', figure: String(towns.length), sub: `${payable < ready ? `${payable} of ${ready}` : ready} can build${goingUp ? `  ·  ${goingUp} going up` : ''}${waits ? `  ·  ${waits} waiting` : ''}` },
     ...(men ? [{ k: 'men', label: 'MEN IN RESERVE', figure: short((men as { men: number }).men), sub: (men as { word: string }).word }] : []),
   ];
   let staff: HomeBoard['staff'] = null;
@@ -12823,7 +12823,7 @@ function homePage(s: Game, region = -1): (Page & { home: HomeBoard & { raising?:
       // (Release 2, the desk split) Recruitment and towns and trade, each with its own switch: the board draws them on its staff strip.
       ...(h.staff ? [{ heading: 'WHO GIVES THESE ORDERS', text: h.staff.line, rows: h.staff.desks.map((d) => ({
         nat: '', title: `${d.name}  ·  ${d.on ? 'YOUR STAFF' : 'YOU'}`, lines: [],
-        buttons: [{ label: d.on ? 'TAKE IT BACK' : 'LET MY STAFF RUN IT', act: d.act, ok: true, tip: d.tip }],
+        buttons: [{ label: d.on ? 'RUN IT MYSELF' : 'LET MY STAFF RUN IT', act: d.act, ok: true, tip: d.tip }],
       })) }] : []),
     ],
     home: { ...headedBoard(h, plan, far), ...(raising ? { raising } : {}) },
@@ -13843,7 +13843,7 @@ function deskBar(s: Game, desk: DeskId, only = ''): { staff: boolean; line: stri
   // fleet, and not what the admirals did with another: every fleet's page read "Your admirals sent the Asiatic Fleet...".
   const told = only && !(news ?? '').includes(only) ? '' : `${news ?? 'Nothing to report this month.'} `;
   return d.staff
-    ? { staff: true, line: `${runsLine(def.lead, d.name)} ${told}What you order here by hand still goes out.`, label: 'TAKE IT BACK', act: `desk:${desk}:own`, tip: `${def.hand} You can hand it back to your staff in any month.` }
+    ? { staff: true, line: `${runsLine(def.lead, d.name)} ${told}What you order here by hand still goes out.`, label: 'RUN IT MYSELF', act: `desk:${desk}:own`, tip: `${def.hand} You can hand it back to your staff in any month.` }
     : { staff: false, line: '', label: `LET MY STAFF RUN ${d.name.toUpperCase()}`, act: `desk:${desk}:staff`, tip: `${deskRuns(s, desk)} You can take it back in any month.` };
 }
 
@@ -13907,7 +13907,7 @@ function staffPage(s: Game): Page | null {
         rows: v.desks.map((d) => ({
           nat: '', title: `${d.name}  \u00B7  ${d.staff ? 'your staff runs it' : 'you run it'}`,
           lines: [d.text, d.state, d.staff ? (d.news ? `This month: ${d.news}` : 'This month: nothing to report.') : ''].filter(Boolean),
-          buttons: [{ label: d.staff ? 'TAKE IT BACK' : 'LET MY STAFF RUN IT', act: `desk:${d.id}:${d.staff ? 'own' : 'staff'}`, ok: true, tip: d.staff ? `${deskDef(d.id)?.hand ?? ''} What your staff ordered this month stands.` : `${deskRuns(s, d.id)} Handed over in your own month, the staff goes to work at once.` }],
+          buttons: [{ label: d.staff ? 'RUN IT MYSELF' : 'LET MY STAFF RUN IT', act: `desk:${d.id}:${d.staff ? 'own' : 'staff'}`, ok: true, tip: d.staff ? `${deskDef(d.id)?.hand ?? ''} What your staff ordered this month stands.` : `${deskRuns(s, d.id)} Handed over in your own month, the staff goes to work at once.` }],
         })),
       },
       {

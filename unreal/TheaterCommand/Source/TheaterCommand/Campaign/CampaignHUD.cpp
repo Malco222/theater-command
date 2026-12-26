@@ -1292,7 +1292,7 @@ namespace
 					const bool bOver = Over == 2;
 					Fill(Box.Min.X, Box.Min.Y, Box.GetSize().X, Box.GetSize().Y, bOver ? Desk700 : Desk800, 1);
 					Edge(Box.Min.X + 0.5, Box.Min.Y + 0.5, Box.GetSize().X - 1.0, Box.GetSize().Y - 1.0, Desk->bStaff ? BrightBrass : Brass700, 1.0f, 2);
-					const FString Says = Desk->bStaff ? TEXT("TAKE IT BACK") : TEXT("LET MY STAFF RUN IT");
+					const FString Says = Desk->bStaff ? TEXT("RUN IT MYSELF") : TEXT("LET MY STAFF RUN IT");
 					Write(Says, Box.GetCenter().X - Wide(Says, Typed(Px(11.0f), true, 60)) * 0.5, Box.Min.Y + 10.0, Typed(Px(11.0f), true, 60), Desk->bStaff ? BrightBrass : Muted, 3);
 				}
 				const FBox2D Stud = CloseBox();
