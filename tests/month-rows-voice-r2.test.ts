@@ -307,6 +307,23 @@ describe('one row a place and kind in the air and at sea', () => {
     expect(lead([1, 2], true).head).toBe('X is shelled from the sea, the third month running');
     expect(lead([1, 2, 3, 4, 6], true).head).toBe('X is shelled from the sea, the fifth month running');
   });
+  it('a siege that is broken at the same town within three months is raised again (the late wars, 26 December 2026)', () => {
+    const lead = (before: number[], theirs = true): string => {
+      const g = game(), city = works(g);
+      g.turn = 12;
+      const relief = (turn: number, attNat: string): void => { land(g, city, { attNat, defNat: attNat === ME ? 'POL' : ME, relief: true, taken: true, town: true }); g.reports[g.reports.length - 1].turn = turn; };
+      for (const n of before) relief(g.turn - n, theirs ? 'POL' : ME);
+      const mark = monthMark(g, ME);
+      relief(g.turn, 'POL');
+      return card(g, mark).lead!.head.replace(city.name, 'X');
+    };
+    expect(lead([])).toBe('The siege of X is raised');
+    expect(lead([4])).toBe('The siege of X is raised');
+    expect(lead([2])).toBe('The siege of X is raised again');
+    expect(lead([1, 2])).toBe('The siege of X is raised, the third month running');
+    // (his own men set free there before is another story)
+    expect(lead([1], false)).toBe('The siege of X is raised');
+  });
   // (The newcomer's playtest of 26 December 2026, finds D4 and D7.)
   it('from the ninth month on a day like it says only "again"', () => {
     const g = game(), city = works(g), none = { bb: 0, cv: 0, ca: 0, dd: 0, ss: 0, tp: 0 };

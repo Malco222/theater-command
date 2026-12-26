@@ -2190,6 +2190,10 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     } else {
       const shot = x.row.report, r = shot?.type === 'shore' ? shores.find((y) => y.id === shot.id) : undefined;
       if (r) ago = g.shoreReports.filter((y) => y.region === r.region && mine(y.nat) === mine(r.nat)).map((y) => r.turn - y.turn);
+      // (A ring that is broken month after month: "The siege of Saratov is raised" headed five cards of seven in a German war
+      // of the late wars, 26 December 2026.)
+      const ring = shot?.type === 'land' ? lands.find((y) => y.id === shot.id) : undefined;
+      if (ring?.relief && ring.taken) ago = g.reports.filter((y) => y.region === ring.region && y.relief && y.taken && side(y.attNat) === side(ring.attNat)).map((y) => ring.turn - y.turn);
     }
     return [...new Set(ago.filter((n) => n > 0))].sort((a, b) => a - b);
   };
@@ -2204,7 +2208,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
   const best = topG && topS ? (!old(topS) && ((topS.great && light(topG)) || order(topS) > order(topG)) ? topS : topG) : topG ?? topS;
   card.lead = best?.row ?? null;
   // (Where such a day leads all the same, its head says that it is not the first: "Riviera is shelled from the sea, the third month running".)
-  const ago = best && / (?:shelled from the sea|bombed|struck from the air)$/.test(best.row.head) ? before(best) : [];
+  const ago = best && / (?:shelled from the sea|bombed|struck from the air|raised)$/.test(best.row.head) ? before(best) : [];
   if (best && ago[0] <= 3) {
     const gap = ago.findIndex((n, i) => n !== i + 1), running = 1 + (gap < 0 ? ago.length : gap);
     // (A head keeps to one line of 64 letters: a long name says "again" for either.)
