@@ -326,7 +326,11 @@ namespace SeaShow
 		double Long = 180.0, Beam = 20.0;
 		Fate Doing = Fate::Line;
 		std::string How;     // sinking: settle, sink, capsize, explode, burn, break; a boat also crushed, scuttled, rammed, shelled
-		double Down = 0.0;   // sinking: 0 as she starts to go, 1 under
+		double Down = 0.0;   // sinking: 0 as she starts to go, 1 under, by this show's own count
+		/** The same by the hull the player sees (HullUnder), which the sea closes over long before Down has run: for all that
+		 * goes by whether she still stands out of the water (her lamps, her foam, her fires, her sounds, what the camera keeps
+		 * clear of). As Down where nobody has told it. */
+		double Under = 0.0;
 		/** Sinking: whether she lies where she will go under, her way all but off her (or her end too near to wait for it):
 		 * what burns on the water burns there (the stage's LightOil), not where she was struck, far astern of her. */
 		bool bLies = false;
@@ -1056,7 +1060,8 @@ namespace SeaShow
 		 * her by an end of its own (Battle/ShipEnd), quicker than this show's count of her sinking. Her men are over the side
 		 * before that, from the part of her that still stands over it, and what floats up of her comes then. First: which end
 		 * goes first (1 her bow, -1 her stern, about 0 neither). Stands: a ship that rolls over, how many seconds her deck can be
-		 * stood on, and they are off her by then. Unsaid, they go over for as long as this show has her sinking. */
+		 * stood on, and they are off her by then. Unsaid, they go over for as long as this show has her sinking. ShipOut's Under
+		 * goes by it too. */
 		void HullUnder(int Ship, double Seconds, double First, double Stands = 1.0e9);
 		/** The share of the men in the water the show keeps (1: every man; less where there were more than the room). */
 		double MenShare() const { return Check.MenReal > 0 ? static_cast<double>(Check.MenKept) / Check.MenReal : 1.0; }
@@ -1157,6 +1162,8 @@ namespace SeaShow
 			double LeftAt = -1.0, Away = 0.0, NextFire = 0.0, LimpSpd = 5.0;
 			std::string How;
 			double SinkAt = -1.0, SinkFor = 120.0;
+			// as the scene draws her: since when she goes, how far down she was then, and when she is under (HullUnder; below 0: not said)
+			double GoesAt = -1.0, GoesFrom = 0.0, UnderAt = -1.0;
 			// abandoned (sea:abandon): her men leaving her, she settling and losing way, until the battle says she goes
 			bool bAbandoned = false;
 			// sent to pick men out of the water (sea:rescue, a follower of her line): she lies off her wreck (Wrecked's place)

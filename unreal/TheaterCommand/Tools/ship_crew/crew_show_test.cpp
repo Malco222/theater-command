@@ -29,6 +29,8 @@ namespace
 		int Side = 0, Men = 0, Most = 0;
 		std::map<int, int> Over; // (his key: the side he went over)
 		double Sinks = -1.0, First = 0.0;
+		double Went = 0.0, Under = 0.0; // (by the show's own clock; ShipOut's: how far down she was seen to be last)
+		bool bUnder = true; // (it never went back, and said 1 as she was under)
 		int Gone = 0, Late = 0, High = 0; // (over after her hull was under; in the last part before it; of those, from her high end)
 		int Fell = 0;                     // (over once her deck could not be stood on)
 	};
@@ -59,10 +61,19 @@ namespace
 				if (!Down || Down->Class == "ss" || Down->How == "burn" || Down->How == "settle") continue;
 				Told& Ship = Ships[E.Key];
 				Ship.Sinks = T;
+				Ship.Went = Show.Shown();
 				Ship.First = E.Key % 2 ? 1.0 : -1.0;
 				Show.HullUnder(E.Key, Hull0, Ship.First, Feet0);
 			}
 			Show.Effects.clear();
+			for (auto& [Id, Ship] : Ships)
+			{
+				const SeaShow::ShipOut* Hull = Ship.Sinks >= 0.0 ? Show.Ship(Id) : nullptr;
+				if (!Hull) continue;
+				const double Share = (Show.Shown() - Ship.Went) / std::min(Hull0, Hull->DownFor); // (never later than the show has her gone)
+				Ship.bUnder = Ship.bUnder && Hull->Under >= std::max(Ship.Under, Hull->Down) - 1e-9 && std::fabs(Hull->Under - std::clamp(Share, 0.0, 1.0)) < 0.05;
+				Ship.Under = Hull->Under;
+			}
 			Show.Leavers(Going);
 			for (const SeaShow::Show::Leaver& Her : Going)
 			{
@@ -152,6 +163,7 @@ int main(int Argc, char** Argv)
 				Gone += Ship.Gone;
 				Late += Ship.Late;
 				High += Ship.High;
+				Hold(Ship.bUnder, Name + ", ship " + std::to_string(Id) + ": how far under she is said to be goes with her hull");
 				// (one that sinks as the recording ends has no time left for all her men)
 				if (Ship.Sinks + 40.0 > Rec.Views.back().Head.T) continue;
 				Hold(Ship.Sinks < 0.0 || Ship.Men <= 0 || Ship.Most == Ship.Men, Name + ", ship " + std::to_string(Id) + ": " + std::to_string(Ship.Most) + " of " + std::to_string(Ship.Men) + " over, her hull under in 40 s");

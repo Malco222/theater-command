@@ -4594,7 +4594,7 @@ void ASeaBattle::LayWakes()
 	const double Now = S.BattleT;
 	for (const SeaShow::ShipOut& Ship : S.Show.Ships())
 	{
-		if (Ship.Doing == SeaShow::Fate::Sinking && Ship.Down >= 0.4)
+		if (Ship.Doing == SeaShow::Fate::Sinking && (Ship.Down >= 0.4 || Ship.Under >= 0.85))
 		{
 			continue;
 		}
@@ -4793,7 +4793,7 @@ void ASeaBattle::DrawMarks()
 			continue;
 		}
 		TArray<FWakePoint> Line = Path;
-		if (const SeaShow::ShipOut* Ship = S.Show.Ship(It.Key()); Ship && (Ship->Doing != SeaShow::Fate::Sinking || Ship->Down < 0.4))
+		if (const SeaShow::ShipOut* Ship = S.Show.Ship(It.Key()); Ship && (Ship->Doing != SeaShow::Fate::Sinking || (Ship->Down < 0.4 && Ship->Under < 0.85)))
 		{
 			const double Long = DrawnLong.Contains(It.Key()) ? DrawnLong[It.Key()] : Ship->Long;
 			const FVector2D Stern = FVector2D(Ship->At.X, Ship->At.Y) - Ahead(Ship->Heading) * (Long * 0.48);
@@ -4899,7 +4899,7 @@ void ASeaBattle::DrawMarks()
 	// wave, and the boil at her stern (the art director on Samar r2e, frame 01).
 	for (const SeaShow::ShipOut& Ship : S.Show.Ships())
 	{
-		const bool bMaking = Ship.Doing != SeaShow::Fate::Sinking || Ship.Down < 0.4;
+		const bool bMaking = Ship.Doing != SeaShow::Fate::Sinking || (Ship.Down < 0.4 && Ship.Under < 0.85);
 		if (bTornFoam || !bMaking || !Ship.bShown || Ship.Wake <= 0.12)
 		{
 			continue;
@@ -5533,7 +5533,7 @@ void ASeaBattle::GatherWakes(FleetWake::Scene& Into)
 			AddStep(Path[K]);
 		}
 		const SeaShow::ShipOut* Ship = S.Show.Ship(It.Key());
-		if (Ship && (Ship->Doing != SeaShow::Fate::Sinking || Ship->Down < 0.4))
+		if (Ship && (Ship->Doing != SeaShow::Fate::Sinking || (Ship->Down < 0.4 && Ship->Under < 0.85)))
 		{
 			const FVector2D Bow = Ahead(Ship->Heading);
 			Her.Long = FMath::Max(DrawnLong.Contains(It.Key()) ? DrawnLong[It.Key()] : Ship->Long, 10.0);
@@ -6043,15 +6043,15 @@ void ASeaBattle::LightRealSea()
 		{
 			Hers->At = FVector2D(Ship.At.X, Ship.At.Y); // (ablaze along her whole length: its light on the water goes with her)
 		}
-		if (Ship.bShown && Ship.Down < 0.9)
+		if (Ship.bShown && Ship.Under < 0.9)
 		{
 			// (the water mirrors her as far as she stands out of it: a boat on the surface is low, one under it is not there)
 			const FVector2D Ahead = SeaParts::Ahead(Ship.Heading);
-			const double Stands = (Ship.Dive.empty() ? FleetSea::StandsOf(Long) : 5.0 - Ship.Dived) * (1.0 - Ship.Down / 0.9);
+			const double Stands = (Ship.Dive.empty() ? FleetSea::StandsOf(Long) : 5.0 - Ship.Dived) * (1.0 - Ship.Under / 0.9);
 			Hulls.Add(FFleetSeaSheet::FHull{ Ship.At.X, Ship.At.Y, Ahead.X, Ahead.Y, Long, Ship.Beam, Stands });
 		}
 		const int32 Alight = FMath::Max(Stage->FiresOn(Ship.Key, Now), Ship.bBurning ? 2 : 0);
-		if (Alight > 0 && Ship.bShown && Ship.Down < 0.6)
+		if (Alight > 0 && Ship.bShown && Ship.Down < 0.6 && Ship.Under < 0.85)
 		{
 			// (along her deck, and half as broad as she is)
 			const FVector2D Bow = SeaParts::Ahead(Ship.Heading) * FMath::Clamp(0.04 * Long * Alight, 4.0, 0.36 * Long);
@@ -9852,7 +9852,7 @@ void ASeaBattle::PlaySoundtrack(double Real)
 	for (const SeaShow::ShipOut& Ship : S.Show.Ships())
 	{
 		SoundHeat += Ship.bFiring ? 1.0 : 0.0;
-		if (!Ship.bShown || Ship.Down >= 1.0)
+		if (!Ship.bShown || Ship.Under >= 1.0)
 		{
 			continue;
 		}
@@ -9955,7 +9955,7 @@ void ASeaBattle::DeepFires()
 	std::vector<DeepSound::Fire> Alight;
 	for (const SeaShow::ShipOut& Ship : S.Show.Ships())
 	{
-		const int32 Fires = Ship.bShown && Ship.Down < 0.6 ? FMath::Max(Stage->FiresOn(Ship.Key, Now), Ship.bBurning ? 2 : 0) : 0;
+		const int32 Fires = Ship.bShown && Ship.Down < 0.6 && Ship.Under < 0.85 ? FMath::Max(Stage->FiresOn(Ship.Key, Now), Ship.bBurning ? 2 : 0) : 0;
 		const bool bOil = Fires == 0 && Ship.Doing == SeaShow::Fate::Sinking && Stage->OilBurns(Ship.Key);
 		if (Fires > 0 || bOil)
 		{

@@ -826,6 +826,7 @@ namespace SeaShow
 		for (const char* W : Words0) bSaid = bSaid || How == W;
 		H.How = bSaid ? How : WayDown(H);
 		H.SinkAt = ShownT;
+		H.UnderAt = -1.0;
 		const double For = H.How == "explode" ? 40.0 : H.How == "break" ? 70.0 : H.How == "capsize" ? 110.0 : H.How == "sink" ? 150.0 : H.How == "burn" ? 260.0
 			: H.How == "crushed" ? 25.0 : H.How == "scuttled" ? 160.0 : H.How == "rammed" ? 60.0 : H.How == "shelled" ? 120.0 : 200.0;
 		H.SinkFor = For * Roll.U(0.8, 1.25);
@@ -5577,6 +5578,15 @@ namespace SeaShow
 
 	void Show::HullUnder(int Ship, double Seconds, double First, double Stands)
 	{
+		for (auto& Pair : Hulls)
+		{
+			Hull& H = Pair.second;
+			// (a prize is held afloat, her clock with her)
+			if (H.Key != Ship || H.Doing != Fate::Sinking || H.bPrize || !(Seconds > 1.0) || !std::isfinite(Seconds)) continue;
+			H.GoesAt = ShownT;
+			H.GoesFrom = Clamp((ShownT - H.SinkAt) / std::max(1.0, H.SinkFor), 0.0, 1.0);
+			H.UnderAt = std::min(ShownT + Seconds, std::max(H.SinkAt + H.SinkFor, ShownT + 1.0));
+		}
 		for (Wreck& W : Wrecked)
 		{
 			// (a boat that struck: her men go by their own turns, Muster)
@@ -5614,6 +5624,7 @@ namespace SeaShow
 		H.How = "settle";
 		H.SinkAt = ShownT;
 		H.SinkFor = AbandonedFor;
+		H.UnderAt = -1.0;
 		H.ScreenUntil = -1.0;
 		Abandon(H);
 		// (her men over the side as she loses her way, over two minutes, so that the first of them string out along her track
@@ -7295,6 +7306,11 @@ namespace SeaShow
 			S.DownFor = H.SinkFor;
 			// (a prize's sinking clock is held in steps, so she is drawn at the step's Down, not carried on to the frame)
 			S.Down = H.Doing == Fate::Sinking ? Clamp(((H.bPrize ? ShownT : DrawT) - H.SinkAt) / std::max(1.0, H.SinkFor), 0.0, 1.0) : 0.0;
+			S.Under = S.Down;
+			if (H.Doing == Fate::Sinking && !H.bPrize && H.UnderAt > 0.0)
+			{
+				S.Under = std::max(S.Down, H.GoesFrom + (1.0 - H.GoesFrom) * Clamp((DrawT - H.GoesAt) / (H.UnderAt - H.GoesAt), 0.0, 1.0));
+			}
 			if (H.Doing == Fate::Sinking)
 			{
 				// (she lies once she makes under 2.5 m/s, and at the latest 12 s after a magazine, which takes her in half a
