@@ -38,6 +38,8 @@ struct FTheaterFight; // (release 2, attacks seen on the map: Campaign/CampaignF
 struct FMapFightAsk;
 struct FTheaterSeaFight; // (and those at sea: Campaign/CampaignSeaFights.h)
 struct FMapSeaAsk;
+struct FTheaterConvoys; // (release 2, convoys on the sea lanes: Campaign/CampaignConvoys.h)
+struct FConvoySail;
 struct FTroopsLent;
 namespace TheaterMapArmies { enum class EWhat : uint8_t; struct FRoad; } // (Campaign/MapArmies.h)
 struct FMiniatureMesh;
@@ -1445,6 +1447,19 @@ private:
 	void UpdateSeaFight();
 	void DrawSeaFight(const FRaidBrush& Brush) const;
 	void DropSeaFight();
+	// (release 2, tc.Map.TrueConvoys: CampaignConvoys.cpp) The convoys on the sea lanes: laid from what ShowLanes is given, made near the eye, moved, and drawn with the rest of the smoke.
+	TSharedPtr<FTheaterConvoys> Convoys;
+	static bool TrueConvoysAsked();
+	void AskConvoys(const TArray<FViewLane>& Lanes);
+	void LayConvoyWays(FTheaterConvoys& Now);
+	bool MakeConvoy(FConvoySail& Sail);
+	bool StrikeConvoy(FTheaterConvoys& Now, FConvoySail& Sail, double Time);
+	void SoundConvoy(FConvoySail& Sail, double Time, float CameraDistance);
+	void UpdateConvoys(const FVector& CameraFocus, float CameraDistance);
+	void DrawConvoys(const FRaidBrush& Brush) const;
+	void DropConvoy(FConvoySail& Gone);
+	void DropConvoys();
+	bool ConvoysSeen() const;
 	TArray<TWeakObjectPtr<UPointLightComponent>> RaidLamps;
 	TMap<int32, float> TownsLamped; // how much of a town's firelight its raid's real lamps give, 0 to 1: the painted pool of light gives the rest
 	int32 RaidsFlown = 0, RaidModelsLeft = 0; // (how many more of their models may be made in this frame)

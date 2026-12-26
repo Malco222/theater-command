@@ -949,7 +949,7 @@ bool ACampaignMapActor::MakeEscort(FTheaterFight& Now)
 		Wake->SetVisibility(false);
 		Wake->RegisterComponent();
 		Ship.Wake = Wake;
-		if (Foam.Beams.Num() > 0) { Ship.Foam = MoveTemp(Foam.UVs); }
+		if (Foam.Beams.Num() > 0) { Ship.Foam = MoveTemp(Foam.UVs); Ship.FoamPoints = MoveTemp(Foam.Vertices); }
 	}
 	return true;
 }
@@ -1020,7 +1020,7 @@ void ACampaignMapActor::MoveEscort(FTheaterFight& Now, double Time, double Grown
 			const double Ran = FMath::Fmod(Fight::EscortPace * FMath::Max(Time, 0.0) / FMath::Max(Ship.Beam * Ship.Scale, 0.1), 12.0);
 			TArray<FVector2D> Foam = Ship.Foam;
 			for (FVector2D& Each : Foam) { Each.X -= Ran; }
-			Wake->UpdateMeshSection(0, TArray<FVector>(), TArray<FVector>(), Foam, TArray<FColor>(), TArray<FProcMeshTangent>());
+			Wake->UpdateMeshSection(0, Ship.FoamPoints, TArray<FVector>(), Foam, TArray<FColor>(), TArray<FProcMeshTangent>());
 		}
 	}
 }

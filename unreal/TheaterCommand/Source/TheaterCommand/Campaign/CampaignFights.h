@@ -114,6 +114,7 @@ struct FTheaterFight
 	{
 		TWeakObjectPtr<UProceduralMeshComponent> Mesh, Wake;
 		TArray<FVector2D> Foam; // how her wake reads the foam's picture as it was laid (torn foam only)
+		TArray<FVector> FoamPoints; // (a mesh takes no new reading without its points)
 		FString Nation;
 		TArray<FVector> Funnels, Muzzles;
 		TArray<double> Lags;   // each muzzle's turret fires so long after the first of its salvo

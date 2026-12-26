@@ -1133,7 +1133,15 @@ void FStepPlayer::Act(ACampaignPlayerController& Player, const FStep& Step)
 			}
 		}
 		ACampaignCameraPawn* Eye = Cast<ACampaignCameraPawn>(Player.GetPawn());
-		if (!Find(Name) || Region == INDEX_NONE || !Map || !Eye || !Map->GetData().Regions.IsValidIndex(Region))
+		FString East, South;
+		if (Map && Eye && Name.Split(TEXT(","), &East, &South) && East.IsNumeric() && South.IsNumeric())
+		{
+			// ("66,452 near": a place on the open sea, by the map's own measure)
+			Eye->GoTo(Map->MapToWorld(FCString::Atod(*East), FCString::Atod(*South)), Height == TEXT("near") ? 0.2f : Height == TEXT("far") ? 0.8f : 0.45f, true);
+			bPan = Verb == TEXT("pan-zoom");
+			bLook = !bPan;
+		}
+		else if (!Find(Name) || Region == INDEX_NONE || !Map || !Eye || !Map->GetData().Regions.IsValidIndex(Region))
 		{
 			bMissing = true;
 			Note = TEXT("no such place");

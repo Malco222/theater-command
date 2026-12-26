@@ -392,6 +392,7 @@ int main(int Words, char** Word)
 	std::printf("set out in %.1f ms, at most %.1f; its ships are there after %.2f s, at most %.2f; moved in %.2f ms, at most %.1f; drawn with %.0f puffs a frame (half the battles), at most %.0f (half under %.0f); at most %d sounds\n", Middle(StageMs, 0.5), Middle(StageMs, 1.0),
 		Middle(Ready, 0.5), Middle(Ready, 1.0), Middle(MoveMs, 0.5), Middle(MoveMs, 1.0), Middle(Lumps, 0.5), Middle(Tops, 1.0), Middle(Tops, 0.5), MostHeard);
 	for (const auto& [Fault, Many] : Said) { std::printf("  %d times %s\n", Many, Fault.c_str()); }
+	Check(UProceduralMeshComponent::Refused == 0, "a mesh is to change without its points: the engine does nothing", std::to_string(UProceduralMeshComponent::Refused));
 	std::printf("%lld checks, %lld faults\n", static_cast<long long>(Checks), static_cast<long long>(Faults));
 	return Faults ? 1 : 0;
 }

@@ -1,0 +1,29 @@
+# Convoys and submarines on the campaign map's sea lanes (release 2, row "trueconvoys", tc.Map.TrueConvoys). How to run it and
+# what keeps it off: NOTES-trueconvoys.md beside this. Every step is looked at as a film strip (-FilmCritic -FilmCriticStrip=12,8),
+# and tc.Map.ConvoyStrikes is 2, so a convoy is wherever a lane is looked at from near by, and is attacked at once on a raided one.
+# Each launch is a little different: which ship is hit, and whether the submarine is blown up, is by chance.
+
+# 001-002: Britain, November 1940, a saved war: the Atlantic lane is raided by German submarines, the two others are cut and lie empty
+load	feel3-uk-nov1940.save.json
+close
+# 003: the Atlantic west of Ireland from the usual height, by the map's own measure. In its strip merchant ships in columns with
+# destroyers around them, each with a wake behind her and a little smoke from her funnel, all bows the way the lane goes; no ship on land
+look-at	66,452 middle
+# 004-010: the same from close by, seven strips of one attack. The white track of a torpedo comes to a merchant ship and she is struck:
+# a flash, a white column, then fire and black smoke that drifts off with the wind; she falls behind, settles and goes under. The others
+# sail on. One or two destroyers turn out, never through another ship, and drop depth charges: the sea heaves up in white over each a
+# moment after it falls. In about one attack of three the submarine comes up in white water, is shot at and goes down for good
+look-at	66,452 near
+look-at	66,452 near
+look-at	66,452 near
+look-at	66,452 near
+look-at	66,452 near
+look-at	66,452 near
+look-at	66,452 near
+# 011-012: the speed of it: the map moved and zoomed over the lane with its convoy under attack
+pan-zoom	66,452 near
+pan-zoom	66,452 middle
+# 013-015: Italy, March 1941, a saved war: Britain's lane past Gibraltar is open, and a convoy is on its way there in peace
+load	feel5-ita-mar1941.save.json
+close
+look-at	75,1433 near
