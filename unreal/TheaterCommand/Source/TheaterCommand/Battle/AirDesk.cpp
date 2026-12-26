@@ -2351,10 +2351,20 @@ namespace AirDesk
 		if (bRide) Alight = Fires;
 	}
 
+	void BombEye::Lend(bool bAway)
+	{
+		if (bLent && !bAway && Out.What != Part::None)
+		{
+			Out.bCut = true;
+			if (StillFall == 0) GiveUp();
+		}
+		bLent = bAway;
+	}
+
 	double BombEye::Quicken(double AirS, double Real)
 	{
 		double Want = 0.0; // (the air seconds to a real one asked for; 0 none: the player's own)
-		if (bRide && Out.What == Part::Fall)
+		if (bRide && Out.What == Part::Fall && !bLent)
 		{
 			const bool bFalls = Bursts.empty() && LastAir - FallFrom > 0.8 && FirstLands > 3.2 && FirstLands < 1e8;
 			const bool bBurns = BurnFrom >= 0.0 && LastAir - (bEnough ? BurnFrom : LastBurst) > 1.2;
@@ -2462,7 +2472,7 @@ namespace AirDesk
 			const auto Of = GroupOf.find(T.Key);
 			if (Of != GroupOf.end() && Of->second == Watched) Bombs.push_back(&T);
 		}
-		const int Falling = static_cast<int>(Bombs.size());
+		const int Falling = StillFall = static_cast<int>(Bombs.size());
 		const bool bFirst = Out.bCut || !bFallEye;
 		const double Dt = std::clamp(Air - (FallSeen < 0.0 ? Air : FallSeen), 0.0, 1.0);
 		FallSeen = Air;
@@ -2482,6 +2492,18 @@ namespace AirDesk
 			MostFalling = Falling;
 			Struck = Strikes * (1.0 / Falling);
 			Struck.Z = Show.Ground ? Show.Ground(Struck.X, Struck.Y) : 0.0;
+		}
+		// (bombs on ships: the one of the box's that does the most to a ship, and where she is)
+		const AirShow::Show::StrikeDue* Mark = nullptr;
+		const std::vector<AirShow::Show::StrikeDue> Due = Show.StrikesDue();
+		for (const AirShow::Show::StrikeDue& D : Due)
+		{
+			const auto Worth = [](const AirShow::Show::StrikeDue& Of) { return Of.bEnds ? Of.bBig ? 3 : 2 : 1; };
+			if (!D.bTorpedo && D.Group == Watched && (!Mark || Worth(D) > Worth(*Mark))) Mark = &D;
+		}
+		for (const AirShow::Ship& S : Show.Ships())
+		{
+			if (Mark && S.Id == Mark->Ship && OffFrom < 0.0) Struck = AirShow::Vec(S.At.X, S.At.Y, Struck.Z);
 		}
 		// The stick it goes with: the lead's own, else the one nearest the box's middle; its last bomb, the highest, T air
 		// seconds on, and how many times farther off than at first the eye stands then, as the stick draws out.
@@ -2518,7 +2540,7 @@ namespace AirDesk
 		const AirShow::Vec EyeWas = FallEye;
 		if (bFirst && Falling > 0)
 		{
-			Stick = Lead;
+			Stick = Mark ? Mark->Plane : Lead;
 			if (!LastOf(Stick, 0.0, Last))
 			{
 				double Best = 1e18;

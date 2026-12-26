@@ -87,6 +87,12 @@ namespace
 		return Show.Ground ? std::max(0.0, Show.Ground(At.X, At.Y)) : 0.0;
 	}
 
+	/** What is done to a ship, for whether it is worth the seeing: struck; ended; ended by her own magazine. */
+	int DoneTo(bool bEnds, bool bBig)
+	{
+		return bEnds ? bBig ? 3 : 2 : 1;
+	}
+
 	/** Where a ship is looked at past an aircraft: a little up her side. */
 	Vec Her(const AirShow::Ship& S)
 	{
@@ -157,8 +163,8 @@ bool AirShipFilm::TryTorpedoes(const AirShow::Show& Show, const Told& Now, doubl
 			DroppedAt[Id] = Air;
 		}
 		const double Since = !bGone ? -1.0 : Seen == DroppedAt.end() ? 0.0 : Air - Seen->second;
-		// (whom they strike: of the ships near ahead the one that ends, else the first; and where they strike none, the
-		// greatest near ahead, for the run alone)
+		// (whom they strike: of the ships near ahead one that ends, a great one before any other, else the first; and where
+		// they strike none, the greatest near ahead, for the run alone)
 		// (by the foremost of them: one made late can be far behind)
 		const Vec Fore = HeadOf(Them.front()->Heading * Deg);
 		const AirShow::PlaneOut* Lead = Them.front();
@@ -172,12 +178,13 @@ bool AirShipFilm::TryTorpedoes(const AirShow::Show& Show, const Told& Now, doubl
 			const double Far = Flat(Off), Before = Off.Dot(Fore);
 			return Far < ReachM && Before > 0.45 * Far;
 		};
+		const auto Counts = [](const AirShow::Show::ShipBlow& B) { return !B.bEnds ? 1 : B.bBig ? 3 : 2; };
 		const AirShow::Show::ShipBlow* Blow = nullptr;
 		const AirShow::Ship* Mark = nullptr;
 		for (const AirShow::Show::ShipBlow& B : Blows)
 		{
 			const AirShow::Ship* S = B.bTorpedo && B.Group == Id ? ShipBy(Show, B.Ship) : nullptr;
-			if (S && Ahead(*S) && (!Blow || (B.bEnds && !Blow->bEnds)))
+			if (S && Ahead(*S) && (!Blow || Counts(B) > Counts(*Blow) || (Counts(B) == Counts(*Blow) && B.At < Blow->At)))
 			{
 				Blow = &B;
 				Mark = S;
@@ -317,6 +324,59 @@ bool AirShipFilm::TryDive(const AirShow::Show& Show, const Told& Now, double Air
 	return true;
 }
 
+bool AirShipFilm::TryStrike(const AirShow::Show& Show, const Told& Now, double Air)
+{
+	using Due = AirShow::Show::StrikeDue;
+	const std::vector<Due> All_ = Show.StrikesDue();
+	// (nothing that has been seen done to her already; the larger ship of two)
+	auto WorthOf = [&](const Due& D)
+	{
+		const AirShow::Ship* S = ShipBy(Show, D.Ship);
+		const int Did = DoneTo(D.bEnds, D.bBig);
+		const auto Had = Filmed.find(D.Ship);
+		return !S || (Had != Filmed.end() && Had->second >= Did) ? 0.0 : Did + 0.001 * S->Long;
+	};
+	const Due* Next = nullptr;
+	double Best = 0.0;
+	for (const Due& D : All_)
+	{
+		const double Worth = D.In <= StrikeLeadS && D.In >= StrikeLeastS ? WorthOf(D) : 0.0;
+		if (Worth > Best)
+		{
+			Best = Worth;
+			Next = &D;
+		}
+	}
+	if (!Next || (On() && Next->Ship == Target))
+	{
+		return false;
+	}
+	for (const Due& D : All_)
+	{
+		// (a ship's end soon after this one's hit: that is waited for)
+		if (D.Ship != Next->Ship && D.In > StrikeLeadS && D.In < Next->In + StrikeWaitS && WorthOf(D) > Best + 0.9)
+		{
+			return false;
+		}
+	}
+	const Due It = *Next;
+	const AirShow::Ship* S = ShipBy(Show, It.Ship);
+	End(Air);
+	Begin(Take::Ship, -1, It.Ship, Air);
+	++Strikes;
+	Group = It.Group;
+	Going = Vec();
+	At = S->At;
+	const auto G = Show.Groups().find(Group);
+	if (It.bTorpedo && G != Show.Groups().end())
+	{
+		// (from the side the torpedo comes in on: its track, and the column it throws up)
+		Going = Vec(G->second.X - S->At.X, G->second.Y - S->At.Y, 0.0);
+	}
+	ToShip(Show, Now);
+	return true;
+}
+
 void AirShipFilm::Fly(const AirShow::Show& Show, double Step)
 {
 	// (her own way while she flies; shot down in the picture, the eye flies on as she was flying and she falls out of it)
@@ -400,11 +460,13 @@ void AirShipFilm::Watch(const AirShow::Show& Show, const Told& Now)
 	if (!On())
 	{
 		Rested += std::max(0.0, Now.Real);
-		if (!Now.bFree || Now.QuietFor < QuietS || Rested < RestS)
+		if (!Now.bFree || Now.bBombs || Now.QuietFor < QuietS)
 		{
 			return;
 		}
-		const bool bBegun = (Runs < RunsMost && TryTorpedoes(Show, Now, Air)) || (Dives < DivesMost && TryDive(Show, Now, Air));
+		const bool bRested = Rested >= RestS && !Now.bLends;
+		const bool bBegun = (bRested && Runs < RunsMost && TryTorpedoes(Show, Now, Air)) || (bRested && Dives < DivesMost && TryDive(Show, Now, Air))
+			|| (Rested >= StrikeRestS && Strikes < StrikesMost && TryStrike(Show, Now, Air));
 		if (!bBegun)
 		{
 			return;
@@ -419,6 +481,11 @@ void AirShipFilm::Watch(const AirShow::Show& Show, const Told& Now)
 			GiveUp();
 			return;
 		}
+		if (Now.bBombs)
+		{
+			End(Air);
+			return;
+		}
 		StruckFor += StruckFor >= 0.0 ? Real : 0.0;
 		MissedFor += MissedFor >= 0.0 ? Real : 0.0;
 		Fly(Show, Step);
@@ -430,11 +497,18 @@ void AirShipFilm::Watch(const AirShow::Show& Show, const Told& Now)
 				continue;
 			}
 			bEnded = bEnded || E.Kind == AirShow::FxKind::ShipSunk;
+			int& Had = Filmed[Target];
+			Had = std::max(Had, DoneTo(E.Kind == AirShow::FxKind::ShipSunk, E.Size >= 1.0));
 			if (StruckFor < 0.0 && (GoneAt >= 0.0 || What == Take::Ship))
 			{
 				StruckFor = 0.0;
 				All.back().StruckAt = Air;
 			}
+		}
+		// (seen struck, and held for as long as it takes to see it: over to the next ship, if one is about to be)
+		if (StruckFor >= (bEnded ? HeldEndS : HeldS) && Strikes < StrikesMost)
+		{
+			TryStrike(Show, Now, Air);
 		}
 	}
 
@@ -527,6 +601,10 @@ void AirShipFilm::Watch(const AirShow::Show& Show, const Told& Now)
 		for (const AirShow::Thing& T : Show.Things())
 		{
 			bFalling = bFalling || (T.Kind == AirShow::ThingKind::Bomb && T.Ship == Target && T.Group == Group);
+		}
+		for (const AirShow::Show::StrikeDue& D : Show.StrikesDue())
+		{
+			bFalling = bFalling || D.Ship == Target;
 		}
 		if (!bFalling && StruckFor < 0.0 && MissedFor < 0.0)
 		{

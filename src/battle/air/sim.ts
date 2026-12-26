@@ -37,6 +37,8 @@ import type { VictoryLevel } from '../../core/ticket';
 export { peopleOf } from '../../campaign/airfought';
 
 const C = SKY.cues;
+/** How far on a level box's bombs fly from where the battle has it let them go, metres, as the 3D game draws them. */
+const THROW = 2_150;
 
 /** One of a tick's losses, before how it goes is drawn (AirSim.fated). */
 interface Loss {
@@ -444,8 +446,6 @@ export class AirSim implements BattleSim<AirUnit> {
       this.flakNorm = sp.flakNorm;
       const boxes = this.units.filter((u) => u.side === 'att' && u.air === 'bmr');
       this.sea = new ShipBook(this.place.ships, this.rng.fork(29), this.rng.fork(31), boxes.reduce((t, u) => t + u.n, 0), this.ticket.def.human ? this.ticket.def.nat : null);
-      // Each wing's quarry, carriers first (the tactics panel's S2): where the 3D bends its run, and where its hits land.
-      this.sea.aim(boxes);
     }
     // A raid on troops: the army under it, its looks on a stream of their own that no count reads (fork 71; 67 is the
     // ticket's, which laid the pieces), and the lane the fighters' passes run down.
@@ -467,6 +467,8 @@ export class AirSim implements BattleSim<AirUnit> {
       const boxes = raid.filter((u) => u.air === 'bmr');
       boxes.forEach((u, k) => { u.lane = (k - (boxes.length - 1) / 2) * SKY.stream; u.x = entry + u.lane; u.homeX = u.x; });
       raid.filter((u) => u.air === 'ftr').forEach((u, k) => { u.x = entry + (k % 2 ? 1 : -1) * (SKY.escort.close + Math.floor(k / 2) * 600); u.homeX = u.x; });
+      // Each wing's quarry, carriers first (the tactics panel's S2): where the 3D bends its run, and where its hits land.
+      this.sea?.aim(boxes);
     }
     this.deal();
     this.arm();
@@ -1412,13 +1414,18 @@ export class AirSim implements BattleSim<AirUnit> {
           // Torpedo bombers attack; dive and level bombers bomb (the UI director, 19 November 14:26Z, ruling 6).
           this.say('air:bombs', u, `${told(this.called(u), u.strike === 'torpedo' ? '{N} [attacks|attack]' : '{N} [bombs|bomb]')} ${this.quarry() ?? placeName(this.place.name)}: ${u.n} bombers over the target${G?.on ? `, on the ${G.on} flares` : ''}.`, { n: u.n, ...(G?.on ? { flares: G.on, aim: Math.round(G.aim * 1000) / 1000 } : {}) }, C.bombs);
           this.bombsFall();
-          if (this.sea) for (const x of this.sea.drop(this.droppedNow(), u.strike ?? 'bomb', this.t, u.corps)) this.say(x.what, u, x.text, x.extra);
+          if (this.sea) for (const x of this.sea.drop(this.droppedNow(), u.strike ?? 'bomb', this.t, u.corps, this.fallsAt(u))) this.say(x.what, u, x.text, x.extra);
           // A raid on troops: what the bombs are seen to hit, as far as the men the law now books lost allow.
           if (this.troops) this.marksHit(u, this.troops.land(this.droppedNow(), this.strafed, 'bomb', u.x, u.y));
         }
       }
     }
     if (u.job.do === 'strafe') this.pass(u);
+  }
+
+  /** Where the bombs a level box lets go now come down, as the 3D game flies them: THROW further along its way in. */
+  private fallsAt(u: AirUnit): { x: number; y: number } {
+    return { x: u.x + THROW * Math.sin(u.face), y: u.y + THROW * Math.cos(u.face) };
   }
 
   // ---------------------------------------------------------------------------------------------------------------

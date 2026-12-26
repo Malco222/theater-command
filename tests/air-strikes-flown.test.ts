@@ -11,6 +11,9 @@ import { loadGame, saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
 import { beginHuman, endHuman, humanUp, stepAI } from '../src/campaign/turn';
 import type { Fleet, Game, ShipClass } from '../src/campaign/types';
+import { Rng } from '../src/core/rng';
+import { SKY } from '../src/battle/air/book';
+import { ShipBook, type ShipNews } from '../src/battle/air/ships';
 import { airTicket, flyKinds, raidGroups, STRIKE_MOST } from '../src/battle/air/ticket';
 import { battleCalls } from '../unreal/TheaterCommand/Rules/battle-bridge';
 
@@ -83,6 +86,50 @@ describe('a strike on a fleet at sea, flown by the player', () => {
     expect(mine).toContain('Home Fleet torpedo planes');
     expect(mine).toContain('Home Fleet dive bombers');
     expect(mine.some((n) => / strike wing$/.test(n))).toBe(false);
+  });
+
+  it('the fleet steams closed up, its big ships some 750 m apart: near enough for bombs that fall among them', () => {
+    const { TC, foe, ids } = rig();
+    TC.airKinds(['fleet']);
+    foe.ships = { ...foe.ships, cv: 2, bb: 4, ca: 6, dd: 24, ss: 0 };
+    const P = TC.airLook('fleet', foe.id, ids).ticket!.place.ships!.pieces, big = P.filter((p) => p.cls !== 'dd' && p.cls !== 'ss');
+    const off = (a: { x: number; y: number }, b: { x: number; y: number }): number => Math.hypot(a.x - b.x, a.y - b.y);
+    expect(big.length).toBe(12);
+    for (const p of big) {
+      const next = Math.min(...big.filter((x) => x !== p).map((x) => off(x, p)));
+      expect(next).toBeGreaterThan(550);
+      expect(next).toBeLessThan(1_100);
+    }
+    // (no two of any class in one another's way; the whole of it 8 km across at the most, where it was 13)
+    for (const p of P) expect(Math.min(...P.filter((x) => x !== p).map((x) => off(x, p)))).toBeGreaterThan(200);
+    expect(Math.max(...P.map((p) => Math.max(...P.map((x) => off(x, p)))))).toBeLessThan(8_000);
+  });
+
+  it('level bombers strike the ships under their own lane, as many as the law gives them wherever they fly', () => {
+    const { TC, foe, ids } = rig(), T = SKY.target;
+    TC.airKinds(['fleet']);
+    foe.ships = { ...foe.ships, cv: 0, bb: 5, ca: 8, dd: 20, ss: 0 };
+    const place = TC.airLook('fleet', foe.id, ids).ticket!.place.ships!, lanes = [-1_500, 0, 1_500];
+    const tally = (N: ShipNews[]): string => N.filter((x) => x.what === 'air:ship-sunk').map((x) => x.piece.cls).sort().join();
+    let hits = 0, near = 0, sunk = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      const book = (): ShipBook => new ShipBook(structuredClone(place), new Rng(seed), new Rng(seed + 500), 600);
+      const a = book(), b = book(), over: ShipNews[] = [], plain: ShipNews[] = [];
+      a.aim(lanes.map((lane, k) => ({ corps: k + 1, n: 200, lane })));
+      b.aim(lanes.map((lane, k) => ({ corps: k + 1, n: 200, lane })));
+      lanes.forEach((lane, k) => {
+        const at = { x: T.x + lane, y: T.y }, now = a.drop(200 * (k + 1), 'bomb', k, k + 1, at);
+        over.push(...now);
+        plain.push(...b.drop(200 * (k + 1), 'bomb', k, k + 1));
+        // (one of a class with none in reach is struck where she lies: the 3D game has another box's bomb do it)
+        for (const x of now.filter((n) => n.what === 'air:ship-hit')) { hits++; near += Math.hypot(x.piece.x - at.x, x.piece.y - at.y) <= 1_250 ? 1 : 0; }
+      });
+      expect(tally(over)).toBe(tally(plain));
+      sunk += over.filter((x) => x.what === 'air:ship-sunk').length;
+    }
+    expect(hits).toBeGreaterThan(40);
+    expect(sunk).toBeGreaterThan(10);
+    expect(near / hits).toBeGreaterThan(0.85);
   });
 
   it('flown to its end, the ships he saw go down are gone from the campaign\'s fleet', () => {

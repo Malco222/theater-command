@@ -593,7 +593,9 @@ namespace AirShow
 			auto Drawn = Now.find(G.Id);
 			if (Drawn != Now.end()) Named(Drawn->second);
 		}
-		for (const Event& E : InEvents) Queue.push_back(E);
+		std::vector<Event> Events = InEvents;
+		if (bShipStruck) SpaceTorpedoes(Events);
+		for (const Event& E : Events) Queue.push_back(E);
 		std::stable_sort(Queue.begin(), Queue.end(), [](const Event& A, const Event& B) { return A.T < B.T; });
 		if (!InShips.empty()) ShipsNow = InShips;
 		// (a raid on troops: the view's word on the pieces, kept for its time; AirShowTroops.cpp)
@@ -5625,6 +5627,271 @@ namespace AirShow
 		Check.ShipBombMove = std::max(Check.ShipBombMove, std::hypot(X - Down.X, Y - Down.Y));
 	}
 
+	int Show::StickAboard(const Craft& C) const
+	{
+		if (C.bFighter || C.Doing == Role::Fall || C.Doing == Role::Gone || C.Doing == Role::Ground || C.Doing == Role::Dive) return 0;
+		if (C.bDropped) return C.bStickTorpedo ? 0 : C.StickLeft;
+		// (her moment given; or about to be, as her lead's first bomb goes: Release. One with a single bomb under her has no
+		// doors to wait for; the others need them open in time)
+		const int Has = BombsOf(C.Model, C.Form.Span, false);
+		const bool bReady = !bBombRun || Has <= 1 || (1.0 - C.Bay) * BayOpenS + 0.1 <= DropOnLeadMost - DropOnLeadLateS;
+		return C.DropDue >= 0.0 || (LeadLets == C.Group && bReady) ? Has : 0;
+	}
+
+	int Show::SticksAt(int Unit, int Ship) const
+	{
+		const auto L = LevelStrikes.find(Unit);
+		const auto M = Members.find(Unit);
+		if (M == Members.end()) return 0;
+		int Count = 0;
+		for (int Key : M->second)
+		{
+			const Craft& C = Crafts.find(Key)->second;
+			const int Has = StickAboard(C);
+			if (Has <= 0) continue;
+			if (Ship >= 0)
+			{
+				if (L == LevelStrikes.end()) continue;
+				const auto Own = L->second.Own.find(Key);
+				if ((Own != L->second.Own.end() ? Own->second.Ship : L->second.Box.Ship) != Ship) continue;
+			}
+			Count += Has;
+		}
+		return Count;
+	}
+
+	void Show::AimLevel(int Unit)
+	{
+		LevelStrike& L = LevelStrikes[Unit];
+		// Where the middle of each stick still aboard would come down, flown on to its moment.
+		struct Stick
+		{
+			int Key = 0;
+			Vec Down;
+			bool bTaken = false;
+		};
+		std::vector<Stick> Sticks;
+		Vec Mid;
+		for (int Key : Members[Unit])
+		{
+			const Craft& C = Crafts.find(Key)->second;
+			const int Has = StickAboard(C);
+			if (Has <= 0) continue;
+			const int Size = C.bDropped ? C.StickSize : Has;
+			const double First = C.bDropped ? C.StickNext - (C.StickSize - C.StickLeft) * StickGap
+			                     : C.DropDue >= 0.0 ? C.DropDue : AirT + 0.5 * (DropOnLeadLeast + DropOnLeadMost);
+			Thing B;
+			B.At = C.P;
+			B.Vel = Velocity(C);
+			Stick S;
+			S.Key = Key;
+			LandsAt(B, S.Down.X, S.Down.Y);
+			S.Down += Vec(B.Vel.X, B.Vel.Y, 0.0) * (First + 0.5 * (Size - 1) * StickGap - AirT);
+			Mid += S.Down;
+			Sticks.push_back(S);
+		}
+		if (Sticks.empty()) return;
+		Mid = Mid * (1.0 / static_cast<double>(Sticks.size()));
+		// The ship the box is after. (Its hits come in the same view as its bombs, still queued behind them.)
+		std::set<int> Hits;
+		auto Told = [&Hits, Unit](const Event& E)
+		{
+			if (E.Unit == Unit && (E.What == "air:ship-hit" || E.What == "air:ship-sunk")) Hits.insert(E.Ship);
+		};
+		for (const Held& H : Later) if (H.bForBomb) Told(H.E);
+		for (const Event& E : Queue) Told(E);
+		const auto G = Now.find(Unit);
+		const int Quarry = G == Now.end() ? -1 : G->second.Quarry;
+		const Ship* Mark = nullptr;
+		double Best = 0.0;
+		for (const Ship& S : ShipsNow)
+		{
+			const double Off = Flat(S.At - Mid);
+			const bool bHit = Hits.count(S.Id) > 0;
+			if (Off > LevelReach || (S.bSunk && !bHit)) continue;
+			// (one it hits, the larger the better; its quarry; the nearest)
+			const double Worth = (bHit ? 1e6 + 1e3 * S.Long : S.Id == Quarry ? 1e5 : 1e4) - Off;
+			if (Mark && Worth <= Best) continue;
+			Mark = &S;
+			Best = Worth;
+		}
+		if (!Mark) return;
+		L.Box.Ship = Mark->Id;
+		L.Box.Move = Mark->At - Mid;
+		L.Box.Move.Z = 0.0;
+		// (each other ship it hits: two bombers, one from a small box, those whose sticks fall nearest her; but at least
+		// half of them stay with the box)
+		const size_t Each = Sticks.size() >= 9 ? 2 : 1;
+		size_t Spare = Sticks.size() / 2;
+		for (const Ship& S : ShipsNow)
+		{
+			if (S.Id == Mark->Id || !Hits.count(S.Id)) continue;
+			for (size_t K = 0; K < Each && Spare > 0; ++K)
+			{
+				Stick* Near = nullptr;
+				for (Stick& T : Sticks)
+					if (!T.bTaken && Flat(S.At - T.Down) <= LevelStickReach && (!Near || Flat(S.At - T.Down) < Flat(S.At - Near->Down))) Near = &T;
+				if (!Near) break;
+				Near->bTaken = true;
+				Spare--;
+				LevelAim& A = L.Own[Near->Key];
+				A.Ship = S.Id;
+				A.Move = S.At - Near->Down;
+				A.Move.Z = 0.0;
+			}
+		}
+	}
+
+	double Show::OffHull(const Ship& S, const Vec& P, Vec* Deck)
+	{
+		const Vec F = Ahead(S.Face), R = RightOf(S.Face), D(P.X - S.At.X, P.Y - S.At.Y, 0.0);
+		const double Along = D.Dot(F), Abeam = D.Dot(R);
+		const double On = Clamp(Along, -0.5 * S.Long, 0.5 * S.Long), Over = Clamp(Abeam, -0.5 * S.Beam, 0.5 * S.Beam);
+		if (Deck) *Deck = S.At + F * Clamp(Along, -0.38 * S.Long, 0.38 * S.Long) + R * Clamp(Abeam, -0.3 * S.Beam, 0.3 * S.Beam);
+		return std::hypot(Along - On, Abeam - Over);
+	}
+
+	void Show::ClearOfHulls(Vec& P, double Share) const
+	{
+		// (out past her side, the side it was coming down on)
+		for (int Try = 0; Try < 4; ++Try)
+		{
+			const Ship* In = nullptr;
+			for (const Ship& S : ShipsNow) if (OffHull(S, P) < 8.0) In = &S;
+			if (!In) break;
+			const Vec R = RightOf(In->Face);
+			const double Abeam = (P - In->At).Dot(R);
+			P += R * ((Abeam < 0.0 ? -1.0 : 1.0) * (0.5 * In->Beam + 9.0 + 16.0 * Share + 25.0 * Try) - Abeam);
+		}
+	}
+
+	bool Show::HandBlow(int Unit, int Ship)
+	{
+		const auto Her = std::find_if(ShipsNow.begin(), ShipsNow.end(), [Ship](const AirShow::Ship& S) { return S.Id == Ship; });
+		const auto Own = Now.find(Unit);
+		if (Her == ShipsNow.end() || Own == Now.end()) return false;
+		auto Left = [this](const Thing& B) { return B.SteerAt + 0.875 * B.LandLeft - AirT; };
+		std::set<int> Bound; // (the sticks with a hit of their own)
+		for (const Thing& B : Small) if (B.Kind == ThingKind::Bomb && B.bLevel && B.bStrikes) Bound.insert(B.Key);
+		const Thing* Near = nullptr;
+		double Least = 0.0;
+		for (const Thing& B : Small)
+		{
+			if (B.Kind != ThingKind::Bomb || !B.bLevel || B.bStrikes || Left(B) < HandLeastS || Bound.count(B.Key)) continue;
+			const auto G = Now.find(B.Group);
+			if (G == Now.end() || G->second.Side != Own->second.Side) continue;
+			const double Off = OffHull(*Her, Vec(B.WantX, B.WantY, 0.0));
+			if (Off > HandMps * Left(B) || (Near && Off >= Least)) continue;
+			Near = &B;
+			Least = Off;
+		}
+		if (!Near) return false;
+		const int Group = Near->Group, Key = Near->Key;
+		Vec Deck;
+		OffHull(*Her, Vec(Near->WantX, Near->WantY, 0.0), &Deck);
+		const Vec Move(Deck.X - Near->WantX, Deck.Y - Near->WantY, 0.0);
+		for (Thing& B : Small)
+		{
+			if (B.Kind != ThingKind::Bomb || !B.bLevel || B.Key != Key || (&B != Near && Left(B) < HandLeastS)) continue;
+			Vec Down = Vec(B.WantX, B.WantY, 0.0) + Move;
+			B.Ship = Ship;
+			B.bStrikes = &B == Near;
+			if (!B.bStrikes) ClearOfHulls(Down, std::fmod(B.Sway * 0.618034 + std::fabs(B.WantX) * 0.0754877, 1.0));
+			B.WantX = Down.X;
+			B.WantY = Down.Y;
+			B.SteerAt = AirT;
+		}
+		// (what she has still aboard falls with the rest)
+		LevelStrike& L = LevelStrikes[Group];
+		const auto Has = L.Own.find(Key);
+		LevelAim Aim = Has != L.Own.end() ? Has->second : L.Box;
+		Aim.Ship = Ship;
+		Aim.Move += Move;
+		L.Own[Key] = Aim;
+		// (the hit, and the end that follows it before her next: ShowBlow)
+		bool bHad = false;
+		for (Held& H : Later)
+		{
+			if (!H.bForBomb || H.E.Unit != Unit || H.E.Ship != Ship) continue;
+			if (bHad && H.E.What == "air:ship-hit") break;
+			bHad = true;
+			H.E.Unit = Group;
+		}
+		Check.BlowsHanded++;
+		return true;
+	}
+
+	void Show::SpaceTorpedoes(std::vector<Event>& Events)
+	{
+		auto Is = [](const Event& E, const char* What) { return E.Strike == "torpedo" && E.What == What; };
+		// (the ships a strike has struck in this view for the first time, those that end first, the larger first of two)
+		std::map<int, std::map<int, double>> Fresh;
+		for (const Event& E : Events)
+		{
+			if (!Is(E, "air:ship-hit") && !Is(E, "air:ship-sunk")) continue;
+			if (TorpedoTurns[E.Unit].count(E.Ship)) continue;
+			double& Worth = Fresh[E.Unit][E.Ship];
+			for (const Ship& S : ShipsNow) if (S.Id == E.Ship) Worth = std::max(Worth, S.Long);
+			if (Is(E, "air:ship-sunk")) Worth = std::max(Worth, E.bBig ? 2000.0 : 1000.0) + (Worth < 1000.0 ? Worth : 0.0);
+		}
+		for (const auto& [Unit, Ships] : Fresh)
+		{
+			std::vector<std::pair<double, int>> Order;
+			for (const auto& [Id, Worth] : Ships) Order.push_back({ -Worth, Id });
+			std::sort(Order.begin(), Order.end());
+			std::map<int, std::pair<int, int>>& Turns = TorpedoTurns[Unit];
+			for (const auto& One : Order)
+			{
+				const int Turn = static_cast<int>(Turns.size());
+				Turns[One.second] = { Turn, 0 };
+			}
+		}
+		for (Event& E : Events)
+		{
+			const bool bHit = Is(E, "air:ship-hit");
+			if (!bHit && !Is(E, "air:ship-sunk")) continue;
+			std::pair<int, int>& Turn = TorpedoTurns[E.Unit][E.Ship];
+			Turn.second += bHit ? 1 : 0;
+			E.After = std::min(TorpedoAll, Turn.first * TorpedoEach) + TorpedoAgain * std::max(0, Turn.second - 1);
+		}
+	}
+
+	void Show::LayOnFleet(Thing& B, const Craft& C)
+	{
+		if (!LevelStrikes.count(C.Group)) AimLevel(C.Group);
+		const LevelStrike& L = LevelStrikes[C.Group];
+		const auto Own = L.Own.find(C.Key);
+		const LevelAim& Aim = Own != L.Own.end() ? Own->second : L.Box;
+		B.Group = C.Group;
+		B.bLevel = true;
+		double X = 0.0, Y = 0.0;
+		B.LandLeft = LandsAt(B, X, Y);
+		Vec Down = Vec(X, Y, 0.0) + Aim.Move;
+		// The bomb that carries the next hit on the ship its stick is laid on: one that falls on her or close beside her;
+		// or whichever is left, once there are few left for the hits owed.
+		for (const Ship& S : ShipsNow)
+		{
+			if (S.Id != Aim.Ship) continue;
+			B.Ship = S.Id;
+			const int Owed = BlowsHeld(C.Group, S.Id) - BlowsFalling(C.Group, S.Id);
+			if (Owed <= 0) break;
+			Vec Deck;
+			// (C's own bomb is still counted in her bay)
+			const bool bFew = SticksAt(C.Group, S.Id) - 1 < 4 * Owed;
+			if (OffHull(S, Down, &Deck) > LevelCarryM && !bFew) break;
+			B.bStrikes = true;
+			Down = Deck;
+			break;
+		}
+		// Every other falls in the sea clear of every hull.
+		if (!B.bStrikes) ClearOfHulls(Down, std::fmod(static_cast<double>(Small.size()) * 0.618034 + C.Key * 0.754877, 1.0));
+		B.bWant = true;
+		B.WantX = Down.X;
+		B.WantY = Down.Y;
+		Check.LevelBombs++;
+		Check.LevelMove = std::max(Check.LevelMove, std::hypot(X - Down.X, Y - Down.Y));
+	}
+
 	bool Show::ShowBlow(int Unit, int Ship)
 	{
 		std::vector<Event> Blow;
@@ -5668,7 +5935,54 @@ namespace AirShow
 			Told.push_back(B);
 		};
 		for (const Held& H : Later) Take_(H.E, H.At);
-		for (const Event& E : Queue) Take_(E, AirT + std::max(0.0, E.T - ShownT) * Scale + TorpedoWait + (E.Strike == "torpedo" ? RunOnOf(E.Unit) : 0.0));
+		for (const Event& E : Queue) Take_(E, AirT + std::max(0.0, E.T - ShownT) * Scale + TorpedoWait + (E.Strike == "torpedo" ? RunOnOf(E.Unit) + E.After : 0.0));
+		return Told;
+	}
+
+	std::vector<Show::StrikeDue> Show::StrikesDue() const
+	{
+		std::vector<StrikeDue> Told;
+		if (!bShipStruck) return Told;
+		for (const Thing& B : Small)
+		{
+			if (B.Kind != ThingKind::Bomb || !B.bStrikes || B.Ship < 0) continue;
+			StrikeDue D;
+			D.Group = B.Group;
+			D.Ship = B.Ship;
+			D.Plane = B.Key;
+			// (LandLeft: as she was last steered, a level bomber's an eighth of it before SteerAt)
+			D.In = std::max(0.0, B.bLevel ? B.SteerAt + 0.875 * B.LandLeft - AirT : B.LandLeft);
+			Told.push_back(D);
+		}
+		std::stable_sort(Told.begin(), Told.end(), [](const StrikeDue& A, const StrikeDue& B) { return A.In < B.In; });
+		// (each carries the next blow held for her ship by its group: ShowBlow)
+		std::map<std::pair<int, int>, size_t> From;
+		for (StrikeDue& D : Told)
+		{
+			size_t& K = From[{ D.Group, D.Ship }];
+			bool bHad = false;
+			for (; K < Later.size(); ++K)
+			{
+				const Held& H = Later[K];
+				if (!H.bForBomb || H.E.Unit != D.Group || H.E.Ship != D.Ship) continue;
+				if (bHad && H.E.What == "air:ship-hit") break;
+				bHad = true;
+				D.bEnds = D.bEnds || H.E.What == "air:ship-sunk";
+				D.bBig = D.bBig || (H.E.What == "air:ship-sunk" && H.E.bBig);
+			}
+		}
+		for (const ShipBlow& B : BlowsToCome())
+		{
+			if (!B.bTorpedo) continue;
+			StrikeDue D;
+			D.Group = B.Group;
+			D.Ship = B.Ship;
+			D.bTorpedo = true;
+			D.bEnds = B.bEnds;
+			D.bBig = B.bBig;
+			D.In = std::max(0.0, B.At - AirT);
+			Told.push_back(D);
+		}
 		return Told;
 	}
 
@@ -5722,11 +6036,14 @@ namespace AirShow
 			DiveStrike& D = DiveStrikes[Unit];
 			if (!bEnded && Later[K].At > AirT)
 			{
-				if (BlowsFalling(Unit, Ship) > 0 || DiversAt(Unit, Ship) > 0) continue;
+				const bool bLevel = Later[K].E.Strike != "dive";
+				if (BlowsFalling(Unit, Ship) > 0 || DiversAt(Unit, Ship) > 0 || (bLevel && SticksAt(Unit, Ship) > 0)) continue;
+				// (none of its own box's falls near her: another's, that is over her)
+				if (bLevel && LevelStrikes.count(Unit) && HandBlow(Unit, Ship)) continue;
 				if (AirT < D.LooseAt + ShipLooseGap) continue;
 				// (the strike's first bomb down, or nobody left to let one go)
-				const bool bAnyFalling = std::any_of(Small.begin(), Small.end(), [Unit](const Thing& B) { return B.Kind == ThingKind::Bomb && B.Ship >= 0 && B.Group == Unit; });
-				if (D.FirstDown >= 0.0 ? AirT < D.FirstDown + ShipLooseGap : bAnyFalling || DiversAt(Unit, -1) > 0) continue;
+				const bool bAnyFalling = std::any_of(Small.begin(), Small.end(), [Unit](const Thing& B) { return B.Kind == ThingKind::Bomb && (B.Ship >= 0 || B.bLevel) && B.Group == Unit; });
+				if (D.FirstDown >= 0.0 ? AirT < D.FirstDown + ShipLooseGap : bAnyFalling || DiversAt(Unit, -1) > 0 || (bLevel && SticksAt(Unit, -1) > 0)) continue;
 			}
 			D.LooseAt = AirT;
 			Check.BlowsLoose++;
@@ -7761,6 +8078,8 @@ namespace AirShow
 				// (a dive bomber's, on the ship she dived on or beside her: SetShipStruck)
 				if (bShipStruck && C.Doing == Role::Dive && !B.bTorpedo && !B.bWant) LayOnShip(B, C);
 				if (G != Now.end() && G->second.Dark.bTold && !B.bTorpedo) DriftToFlares(B, C);
+				// (a level bomber's over a fleet: laid across the ship her box is after)
+				if (bShipStruck && !ShipsNow.empty() && !C.bFighter && !B.bTorpedo && !B.bWant && C.Doing != Role::Dive && G != Now.end() && G->second.Strike != "dive" && G->second.Strike != "torpedo") LayOnFleet(B, C);
 				Small.push_back(B);
 				C.StickAway++;
 				Check.StickBombs++;
@@ -7799,10 +8118,10 @@ namespace AirShow
 		if (bShips)
 		{
 			// Held until the bombs or the torpedoes could have reached her: the stage shows the hit as the bombs land.
-			const double Wait = E.Strike == "level" ? 26.0 : E.Strike == "dive" ? 30.0 : E.Strike == "torpedo" ? TorpedoWait + RunOnOf(E.Unit) : 20.0;
+			const double Wait = E.Strike == "level" ? 26.0 : E.Strike == "dive" ? 30.0 : E.Strike == "torpedo" ? TorpedoWait + RunOnOf(E.Unit) + E.After : 20.0;
 			Later.push_back(Held{ E, AirT + Wait, false });
-			// (a dive bomber's: until her own bomb lands, SetShipStruck)
-			if (bShipStruck && E.Strike == "dive" && !bEnded)
+			// (a dive or a level bomber's: until her own bomb lands, SetShipStruck)
+			if (bShipStruck && E.Strike != "torpedo" && !bEnded)
 			{
 				Later.back().At = AirT + DiveWaitMost;
 				Later.back().bForBomb = true;
@@ -8223,7 +8542,9 @@ namespace AirShow
 				Craft& L = *Find(Lead->Key);
 				Band& B = Bands[E.Unit];
 				const bool bLedAlready = L.bDropped && B.LeadBombAt >= 0.0;
+				LeadLets = E.Unit;
 				Drop(L, false);
+				LeadLets = -1;
 				// (his first bomb's time: still to come while his doors open, or just gone; each bomb after it StickGap on)
 				const double First = bLedAlready ? B.LeadBombAt : L.StickNext - (L.StickSize - L.StickLeft) * StickGap;
 				B.LeadBombAt = First;
@@ -11297,7 +11618,12 @@ namespace AirShow
 			{
 				T.Vel = T.Vel * (1.0 - 0.02 * Dt) + Vec(0.0, 0.0, -Gee * Dt);
 				// (a raid on troops: steered for where it is laid; AirShowTroops.cpp)
-				if (T.bWant) SteerBomb(T);
+				if (T.bWant && (!T.bLevel || AirT >= T.SteerAt))
+				{
+					SteerBomb(T);
+					// (a level box's hundreds: again when an eighth of the fall it had left is gone, so all the oftener near its end)
+					if (T.bLevel) T.SteerAt = AirT + T.LandLeft / 8.0;
+				}
 			}
 			T.At += T.Vel * Dt;
 		}
@@ -11355,6 +11681,7 @@ namespace AirShow
 					Hit.Id = T.Serial;
 					Check.Bombs++;
 					BombsDown++;
+					if (T.bLevel && DiveStrikes[T.Group].FirstDown < 0.0) DiveStrikes[T.Group].FirstDown = AirT;
 					if (T.Ship >= 0)
 					{
 						// (SetShipStruck: on her deck the stage draws what it does, ShipHit; beside her, a column of water)
@@ -11365,7 +11692,7 @@ namespace AirShow
 						if (D.FirstDown < 0.0) D.FirstDown = AirT;
 						if (T.bStrikes && ShowBlow(Unit, Ship)) Check.BlowsCarried++;
 					}
-					else if (T.bWant) BombDown(T);
+					else if (T.bWant && !T.bLevel) BombDown(T);
 				}
 			}
 			else if (T.Kind == ThingKind::Piece)

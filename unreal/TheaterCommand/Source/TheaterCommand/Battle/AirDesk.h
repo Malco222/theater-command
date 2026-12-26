@@ -1038,6 +1038,14 @@ namespace AirDesk
 		/** How many times the player's own pace the clock runs now, at least 1, eased over Real seconds: AirS the air seconds
 		 * to a real one the player's own pace runs (AirDesk::Clock::AirPace). 1 with no ride on. */
 		double Quicken(double AirS, double Real);
+		/**
+		 * Bombs on ships (26 December 2026, AIR-SCENE.md item 149): it goes down with the stick that strikes a ship of all the
+		 * box's, the ship worth the most of them, and comes to rest over her. And while they fall it lends the picture for any
+		 * ship that is struck meanwhile (Battle/AirShipFilm): Lends says it may be cut away from, Lend, each frame after
+		 * Watch, that it is (bAway). Back again it cuts; with none left to fall by then, it is over.
+		 */
+		bool Lends() const { return bRide && Out.What == Part::Fall; }
+		void Lend(bool bAway);
 		/** The bombs are down and the eye stays for the fires: the clock is not to run the raid home meanwhile. */
 		bool Stays() const { return bRide && Out.What == Part::Fall && LastBurst >= 0.0; }
 		/** It has shown enough of a stream's bursts, and left more bombs falling: the clock need not wait for the last of them at the
@@ -1074,6 +1082,8 @@ namespace AirDesk
 		double FarFall = 1.0;                      // (SetFar)
 		double DeckBase = 0.0, DeckOver = 0.0; // (metres; over 0: no deck)
 		int Stick = -1, MostFalling = 0;           // whose stick it rides with; the most of the box's bombs seen in the air
+		int StillFall = 0;                         // the box's bombs in the air now
+		bool bLent = false;                        // (Lend)
 		double Faster = 1.0, FirstLands = 1e9;     // the clock's quickening now; the air seconds until the first strikes
 		double FirstBurst = -1.0;                  // (air seconds)
 		bool bEnough = false;                      // the bursts have been watched for BurstMostS, and more bombs fall

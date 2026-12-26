@@ -184,6 +184,7 @@ namespace AirShow
 		int Ship = -1;        // air:ship-hit, air:ship-sunk
 		std::string How, Strike;   // air:lost: the way down (explode ... collide); air:ship-sunk: how she goes
 		bool bBig = false;
+		double After = 0.0;   // (the show's own, SetShipStruck) a torpedo's hit or end: air seconds after its strike's first
 		std::string Name;
 		// air:lost's way down (the air rules decide it, Brian 11-20 14:23Z: "many different ways a plan can go down"):
 		int Fid = -1;              // this loss's own number; With, for struck and collide, the other's
@@ -520,10 +521,13 @@ namespace AirShow
 		 * PlaneOut::GoneAt. Its aircraft's key is an eighth of its own. For the drawing of it only. */
 		int Part = 0;
 		double PartAt = 0.0;
-		/** (SetShipStruck) A dive bomber's bomb: the ship it was aimed at (-1 none), and whether it is one that strikes her
-		 * (it carries a hit the battle counted) or one that falls beside her. */
+		/** (SetShipStruck) A dive or a level bomber's bomb: the ship it was aimed at (-1 none), and whether it is one that
+		 * strikes her (it carries a hit the battle counted) or one that falls beside her. */
 		int Ship = -1;
 		bool bStrikes = false;
+		/** (SetShipStruck) A level bomber's: when it is next steered for where it is to come down (a box lets hundreds go). */
+		bool bLevel = false;
+		double SteerAt = 0.0;
 		/** (SetBail) A parachute: the man himself, from the moment he climbs out (Man.bOn; bOpen from when his canopy is
 		 * full). Which aircraft he left: Man.From, her key. */
 		AirBail::Man Man;
@@ -792,8 +796,11 @@ namespace AirShow
 		int Sagging = 0;                   // bombers flying their place with an engine out, sagging back in it (SetStragFall)
 		// (release 2, 24 December 2026: Show::SetShipStruck)
 		int ShipBombs = 0;                 // dive bombs aimed at a ship
+		int LevelBombs = 0;                // level bombs laid over a fleet
+		double LevelMove = 0.0;            // and the farthest one was moved from where it would have come down, metres
 		int BlowsCarried = 0;              // hits on ships shown as the bomb that carries them lands
 		int BlowsLoose = 0;                // and shown with none left to carry them
+		int BlowsHanded = 0;               // and handed to a stick of another box than its own
 		double ShipBombMove = 0.0;         // the farthest a dive bomb was moved from where it would have come down, metres
 		int WingDrops = 0;                 // engines that died with a wing dropped toward them (SetEngineOut)
 		int Staggers = 0;                  // bombers that fell out of a box and lost way at once (SetEngineOut)
@@ -1134,7 +1141,13 @@ namespace AirShow
 		 * - the hit, and the end that goes with it, is shown as its bomb lands (ShowBlow). One that no drawn bomb is left to
 		 *   carry (its diver shot down, or more hits than divers) comes ShipLooseGap after the last, once the strike's first
 		 *   bomb is down; none waits past DiveWaitMost.
-		 * Torpedoes and level bombs keep their fixed waits: they agree with what is drawn. Off here; the air battle sets it
+		 * Level bombers the same way (26 December 2026: a ship blew up 12 to 19 air seconds before a box's first bomb was
+		 * down, 3 to 5 km from the nearest): a box's sticks are laid as they fall, in the pattern they have, across the ship
+		 * it is after (LayOnFleet): the largest it hits within LevelReach of where they would come down, else its quarry, else
+		 * the nearest; where it hits others too, a bomber or two lay theirs on each. The bomb nearest her carries the hit, the
+		 * rest fall in the sea clear of every hull, and the hit shows as it lands. One on a ship out of reach comes as a dive
+		 * strike's that no bomb is left to carry.
+		 * Torpedoes keep their fixed wait: it agrees with what is drawn. Off here; the air battle sets it
 		 * from the card's "Ships are struck as the bombs land" (FLandLive's rule "flyShipStruck"). Off: as before, to the
 		 * byte.
 		 */
@@ -1151,6 +1164,13 @@ namespace AirShow
 		};
 		Fallen Landed() const;
 		double DiveRunInMost = 45.0, DiveReachDeg = 62.0, DiveWaitMost = 150.0, ShipLooseGap = 2.0, DiveMissLeast = 14.0, DiveMissMore = 40.0;
+		/** (SetShipStruck) How far a box of level bombers has its sticks moved to fall across a ship, metres at the most (some
+		 * 25 m a second across a fall of half a minute), and one bomber hers for another ship; and how near her side a bomb
+		 * falls to be the one that strikes her. */
+		double LevelReach = 900.0, LevelStickReach = 1500.0, LevelCarryM = 30.0;
+		/** (SetShipStruck) A hit no stick of its own box can reach goes to the stick of another that falls nearest that ship,
+		 * moved over to her at no more than this many metres a second in the fall it has left (at least HandLeastS). */
+		double HandMps = 25.0, HandLeastS = 3.0;
 		/** (SetShipStruck) A railway cut or a factory wrecked waits for half the raid's bombs, between these, air seconds. */
 		double FallWaitLeast = 5.0, FallWaitMost = 90.0;
 		/** (For the film of these attacks, Battle/AirShipFilm, AIR-SCENE.md item 149; reading them changes nothing.) The ships
@@ -1166,10 +1186,24 @@ namespace AirShow
 			double At = 0.0;
 		};
 		std::vector<ShipBlow> BlowsToCome() const;
+		/** Every bomb and torpedo in the air (or the water) that will strike a ship: whose (Plane: the bomber that let it go, -1
+		 * for a torpedo), which ship, in how many air seconds, and what the battle has it do to her (the hit it carries, and
+		 * the end that goes with it). */
+		struct StrikeDue
+		{
+			int Group = 0, Ship = 0, Plane = -1;
+			bool bTorpedo = false, bEnds = false, bBig = false;
+			double In = 0.0;
+		};
+		std::vector<StrikeDue> StrikesDue() const;
 		/** Air seconds a torpedo group flies on from the battle's call to its drop: 0 but over a harbour's works (Works). */
 		double RunOnOf(int GroupId) const;
 		/** Air seconds from a torpedo group's drop to its hits being shown. */
 		static constexpr double TorpedoWait = 14.0;
+		/** (SetShipStruck) A torpedo strike's ships are struck one after another, the ends first and the larger first of two:
+		 * air seconds from one to the next (so long that the film can go from each to the next, AirShipFilm::HeldEndS), for all of
+		 * them at the most, and between two torpedoes in one ship. */
+		static constexpr double TorpedoEach = 3.0, TorpedoAll = 12.0, TorpedoAgain = 0.5;
 		/** The dive bombers on their way down with their bombs still in them (SetShipStruck): the ship each is after, whether
 		 * hers is a bomb that strikes, and where it is to come down. */
 		struct Diver
@@ -2058,7 +2092,7 @@ namespace AirShow
 			bool bLineHeldOn = false;
 			/** (SetGunLine) A gunner held for a friend in his line with it, or a window was passed over for one. */
 			bool bLineEvent = false;
-			/** (SetShipStruck) A hit on a ship, or her end, held for a dive bomber's bomb to land (ShowBlow). */
+			/** (SetShipStruck) A hit on a ship, or her end, held for a dive or a level bomber's bomb to land (ShowBlow). */
 			bool bForBomb = false;
 			/** (SetShipStruck) The railway cut or the factory wrecked, held until half the raid's bombs are down (Landed). */
 			bool bForFall = false;
@@ -2289,6 +2323,22 @@ namespace AirShow
 			double FirstDown = -1.0, LooseAt = -1e9;
 		};
 		std::map<int, DiveStrike> DiveStrikes;
+		/** (SetShipStruck) A box of level bombers over ships: the ship each of its aircraft lays her stick on, and how far
+		 * from where it would come down (none: the box's own). */
+		struct LevelAim
+		{
+			int Ship = -1;
+			Vec Move;
+		};
+		struct LevelStrike
+		{
+			LevelAim Box;
+			std::map<int, LevelAim> Own;
+		};
+		std::map<int, LevelStrike> LevelStrikes;
+		/** (SetShipStruck) A torpedo strike's ships, by its group: each one's turn to be struck, and the hits it has had. */
+		std::map<int, std::map<int, std::pair<int, int>>> TorpedoTurns;
+		int LeadLets = -1;                   // the box whose lead is letting his stick go now, the others' moments not yet given
 		bool bEscortOver = false;            // (SetEscortOver)
 		bool bHitRun = false;                // (SetHitRun)
 		bool bGoHome = false;                // (SetGoHome)
@@ -2852,6 +2902,20 @@ namespace AirShow
 		Vec ShipPlace(const Craft& C, const Ship& Her, bool bStrikes) const;
 		/** (SetShipStruck) A dive bomber's bomb just let go: laid where it is to come down. */
 		void LayOnShip(Thing& B, const Craft& C);
+		/** (SetShipStruck) A level bomber's bomb just let go over ships: laid where it is to come down (LevelAims, made with
+		 * the first of her box's). SticksAt: the bombs of a box still in its bays, at one ship, or at any (-1). */
+		void LayOnFleet(Thing& B, const Craft& C);
+		void AimLevel(int Unit);
+		int SticksAt(int Unit, int Ship) const;
+		int StickAboard(const Craft& C) const;
+		/** (SetShipStruck) How far P is from a ship's hull (0 on her), and the place on her deck nearest it; P moved out past
+		 * the sides of every hull it is on or close beside (Share, 0 to 1: how far out). */
+		static double OffHull(const Ship& S, const Vec& P, Vec* Deck = nullptr);
+		void ClearOfHulls(Vec& P, double Share) const;
+		/** (SetShipStruck) The next blow of a box on a ship handed to another box's stick that can still reach her (HandMps). */
+		bool HandBlow(int Unit, int Ship);
+		/** (SetShipStruck) The moments of a torpedo strike's hits and ends, one ship after another (Event::After). */
+		void SpaceTorpedoes(std::vector<Event>& Events);
 		/** (SetShipStruck) The next blow of a group on a ship shown: her hit, and the end that goes with it. */
 		bool ShowBlow(int Unit, int Ship);
 		/** (SetShipStruck) Each frame: the blows no drawn bomb is left to carry. */

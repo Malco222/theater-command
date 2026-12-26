@@ -134,12 +134,15 @@ void AAirBattle::ShipLook(double Real, bool bRunning)
 	Told.Real = bRunning ? Real : 0.0;
 	Told.QuietFor = S.FilmQuiet;
 	// (only the strategy camera's, as the last look back's: AirBattleCity.cpp)
-	Told.bFree = !S.bClose && !S.bFlying && !S.bWarming && S.LockKey < 0 && S.BombEye.Now().What == AirDesk::BombEye::Part::None && !S.LookBack.On() && !S.BailFilm.On() && !S.ClashFilm.On() && !S.CrashFilm.On()
+	Told.bFree = !S.bClose && !S.bFlying && !S.bWarming && S.LockKey < 0 && !S.LookBack.On() && !S.BailFilm.On() && !S.ClashFilm.On() && !S.CrashFilm.On()
 		&& !(S.bTimeCut && S.Cut.Cover() > 0.0) && ShotFolder.IsEmpty() && TimeEyeKey < 0 && (S.ShipFilm.On() || !S.Clock.bQuestion);
+	Told.bLends = S.BombEye.Lends();
+	Told.bBombs = !Told.bLends && S.BombEye.Now().What != AirDesk::BombEye::Part::None;
 	const FVector Sun = TowardSun(); // (the scene's X is the board's Y, its Y the board's X: World)
 	Told.Sun = AirShow::Vec(Sun.Y, Sun.X, Sun.Z);
 	Told.Seen = [&S](const AirShow::Vec& From, const AirShow::Vec& To) { return S.SeenPast(From, To); };
 	S.ShipFilm.Watch(S.Show, Told);
+	S.BombEye.Lend(S.ShipFilm.On());
 	const AirShipFilm::Take Is = S.ShipFilm.Of();
 	if (S.ShipFilm.All.size() != Takes || (Is != Was && Is == AirShipFilm::Take::Ship))
 	{
