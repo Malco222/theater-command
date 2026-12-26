@@ -180929,13 +180929,16 @@
         if (key11 === "bold" && now2 === "lost") return;
         const longOpen = key11 === "short" && goalState(s, "long") === "open" && !!goalOf(s, me0, "long");
         const gone2 = now2 === "won" ? goalChecks(s, me0, goal).filter((c) => !c.done && (c.kind === "own" || c.kind === "hold") && c.place !== void 0).map((c) => s.regions[c.place].name) : [];
+        const checks = goalChecks(s, me0, goal);
+        const shown5 = now2 === "won" ? checks : [...checks.filter((c) => !c.done), ...checks.filter((c) => c.done)];
+        const lacks2 = (c) => (c.kind === "div" || c.kind === "land") && c.have !== void 0 && c.need !== void 0 ? `only ${Math.floor(c.have)}` : "not done";
         announce.unshift({
           nat: me0,
           title: now2 === "won" ? `VICTORY: ${goal.title.toUpperCase()}` : `${goal.title.toUpperCase()}: THE CHANCE IS GONE`,
           text: now2 === "won" ? `${goal.text} It is done.${gone2.length ? ` ${goneSince(gone2)}` : ""} The ${GOAL_NAME[key11]} is won.` : `${goal.text} It was not to be: the ${GOAL_NAME[key11]} is lost.`,
           more: now2 === "won" ? longOpen ? "The war goes on, and the long campaign is still to win. You can play on as long as you like." : "You can play on as long as you like." : "The war goes on, and you can play on as long as you like.",
           kicker: `The ${GOAL_NAME[key11]} · ${turnToDate(month02).label}`,
-          facts: goalChecks(s, me0, goal).slice(0, 3).map((c) => ({ label: c.label, value: c.done ? "done" : now2 === "won" ? "done, lost since" : "not done" })),
+          facts: shown5.slice(0, 3).map((c) => ({ label: c.label, value: c.done ? "done" : now2 === "won" ? "done, lost since" : lacks2(c) })),
           region: capitalOfNat(me0),
           good: now2 === "won",
           ending: true
