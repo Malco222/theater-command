@@ -1337,6 +1337,13 @@ Stage `Content/Data` (AirBattles, Stages and Sound) with the game, as `Content/E
      the film alone). Now, where no raider is in sight: what he defends (4.5 s, the target's shot, its look lifting toward
      the field), then the first squadron off its field (3.5 s, `BeginClimb`), or his fighters that are up already (the
      guard's shot); the button stands on it as on every film. With a raider in sight nothing is changed.
+   - **The way home** (26 December 2026, the air testers' fifth round; a rule, `follows()` in `src/battle/air/sim.ts`, no
+     row, in every air battle with bombers). Once the last bombers have bombed or turned back, a defending squadron that is
+     at nobody but them and can bring no more of them down (its share for bombers fought out, or the boxes at the most
+     they may lose) breaks off for home. Until then it sat on the box to the edge of the map with nothing falling, and the
+     battle, and the clock's hurry on the way home, waited for it. At x1, SCRAMBLE to the end: Kent July 1940 34 minutes,
+     now 15; Alsace April 1940 31, now 20; Leningrad June 1943 28, now 19; the other six of nine at most 3 minutes less.
+     263 raids of the player's from saved wars, same dice: the same winner in 262, bombers lost 20,681 and 20,659.
    - **The month stops for good** (26 December 2026; `Rules/scramble-offer.ts`, `src/campaign/dayraid.ts`). What the
      contract left to the rules is built, the way the month stops at sea (CampaignSeaOffer.cpp): the month is played once
      with the staff's dice and put by, the war goes back to END THE MONTH, and the card comes in the month's place. LEAVE
