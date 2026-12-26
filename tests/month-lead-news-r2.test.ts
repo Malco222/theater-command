@@ -124,7 +124,7 @@ describe('a country that gives in', () => {
     const c = card(g, mark), corps = g.corps.filter((x) => x.nat === ME && !x.dead && g.regions[x.reg].owner === 'POL').length;
     expect(c.lead).toMatchObject({ tag: 'FALLEN', tone: 'good', kind: 'CAPITULATION', ours: 'POL', theirs: null, picture: 'town', head: 'Poland capitulates to Italy' });
     expect(c.lead!.follows).toMatch(/^(No great power is at war with you now\.|Still at war with you: .+\.|.+ is the one great power still at war with you\.)/);
-    if (corps) expect(c.lead!.follows).toMatch(/ of yours stands? on its ground, free for another front\.$/);
+    if (corps) expect(c.lead!.follows).toMatch(/ of yours stands? on [A-Z][a-z]+ ground, free for another front\.$/);
     expect(said(c, /^Poland capitulates/)).toBe(1);
   });
   // (The newcomer's playtest of 26 December 2026, night round: Italy, at peace with everyone since the war began, read

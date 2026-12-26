@@ -152,5 +152,7 @@ export function sendHelp(s: Game, towns: HelpTown[], region: number, seen: Uint8
   const went = h.go.map((c) => ({ c, o: orderMarch(s, c, h.to) })).filter((w) => !w.o.why), n = went.length, to = placeName(s.regions[h.to].name);
   if (!n) return { ok: false, note: 'No army can come there now.' };
   const kept = went.some((w) => w.o.kept), last = Math.max(1, ...went.map((w) => w.o.months));
-  return { ok: true, note: `${cap(h.name)} ${kept ? `is on the road to ${to}, there in ${aboutMonths(last)}` : `is at ${to}`}.` };
+  // ("Four corps of the army at Mechili is at Tobruk": helpFor names a part of an army so where the rest stays.)
+  const be = / corps of the army /.test(h.name) && !/^one /i.test(h.name) ? 'are' : 'is';
+  return { ok: true, note: `${cap(h.name)} ${kept ? `${be} on the road to ${to}, there in ${aboutMonths(last)}` : `${be} at ${to}`}.` };
 }

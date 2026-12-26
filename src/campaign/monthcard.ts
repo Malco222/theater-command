@@ -2017,7 +2017,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
         const F = g.nations[nat], idle = g.corps.filter((c) => c.nat === me && !c.dead && g.regions[c.reg]?.owner === nat).length;
         const friends = powers.filter((x) => !mine(x) && x !== nat && side(x) && !!g.nations[x]?.alive);
         lead(b, majors.has(nat) ? STORY_MEN.great : STORY_MEN.small, { tag: 'FALLEN', tone: enemy ? 'good' : 'bad', place: F.name, ours: nat, kind: 'CAPITULATION', picture: 'town',
-          follows: enemy ? `${still(nat)}${idle ? ` ${plural(idle, 'corps', 'corps')} of yours ${idle === 1 ? 'stands' : 'stand'} on its ground, free for another front.` : ''}`
+          follows: enemy ? `${still(nat)}${idle ? ` ${plural(idle, 'corps', 'corps')} of yours ${idle === 1 ? 'stands' : 'stand'} on ${F.adj} ground, free for another front.` : ''}`
             : `${cap(theName(F))} fights beside you no more. ${friends.length ? `Of the great powers, ${names(friends)} ${friends.length === 1 ? 'is' : 'are'} still on your side.` : 'No great power is on your side now.'}`,
           facts: [...(p.provinces > 0 ? [{ n: String(p.provinces), label: p.provinces === 1 ? 'home province given up' : 'home provinces given up' }] : []), { n: String(against(nat).length), label: against(nat).length === 1 ? 'great power at war with you' : 'great powers at war with you' }] });
       } else if (b.band.word === 'NEWS' && PEACE_HEAD.test(b.band.head) && b.h.nat && (mine(b.h.nat) || side(b.h.nat))) {

@@ -43,6 +43,9 @@ describe('an attack his supplies would not follow', () => {
     expect(fed.hungry).toBeUndefined();
     const row = (TC().page('moves') as Page).sections.find((s) => s.heading.startsWith('ATTACKS WORTH MAKING'))!.rows.find((r) => r.title.startsWith('Wad Medani'))!;
     expect(row.lines.at(-1)).toMatch(/^No supplies would reach them there: on this ground lorries carry them (?:two|three) provinces past the last railway or port, and a corps with none lays down its arms after about three months, so it is yours to call\.$/);
+    // (Said in full once: the page of one Italian month had it on three rows.)
+    const dryRows = (TC().page('moves') as Page).sections.find((s) => s.heading.startsWith('ATTACKS WORTH MAKING'))!.rows.filter((r) => /^No supplies would reach/.test(r.lines.at(-1)!)).map((r) => / lorries carry them /.test(r.lines.at(-1)!));
+    expect(dryRows).toEqual(dryRows.map((_, i) => i === 0));
     TC().act('strike:all', -1);
     expect(war().byName['Wad Medani'].ctrl).not.toBe('ITA');
   }, 60000);

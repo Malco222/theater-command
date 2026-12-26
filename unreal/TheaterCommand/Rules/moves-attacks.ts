@@ -77,17 +77,19 @@ export function worth(s: Game, at: number, why: Map<number, string> = reasons(s)
   ].filter(Boolean).join(' ');
 }
 const price = (x: GoodAttack): string => {
+  if (x.won !== null && x.lost !== null && men(x.won) === men(x.lost)) return `Likely to cost you about ${men(x.won)} men, won or lost.`;
   const won = x.won !== null ? `about ${men(x.won)} men if it is won` : '', lost = x.lost !== null ? `${won ? '' : 'about '}${men(x.lost)}${won ? '' : ' men'} if it is thrown back` : '';
   return won || lost ? `Likely to cost you ${[won, lost].filter(Boolean).join(', ')}.` : x.what === 'storm' ? 'Streets cost more men than open ground.' : '';
 };
 const whoseName = (s: Game, nat: string): string => (nat === 'UK' ? 'Britain' : theName(s.nations[nat]));
 /** The attack he promised, once its month has come; '' for any other. */
 const promised = (s: Game, x: GoodAttack): string => (x.vow && !x.vow.early ? `You promised ${listed(x.vow.owed.to.map((n) => whoseName(s, n)))} this attack for ${monthName(x.vow.owed.first)}.` : '');
-/** Why the press for all of them leaves this one to him; '' where it takes it. */
-function yours(s: Game, x: GoodAttack): string {
+/** Why the press for all of them leaves this one to him; '' where it takes it. (`again`: a row above has said how far lorries go.) */
+function yours(s: Game, x: GoodAttack, again = false): string {
   if (x.sure) return '';
   if (x.seat) return `It takes troops out of ${s.regions[s.nations[s.human!].capital].name}, where your government sits and the enemy can land, so it is yours to call.`;
   if (x.vow?.early) return `You promised ${listed(x.vow.owed.to.map((n) => whoseName(s, n)))} this attack for ${monthName(x.vow.owed.first)}. Take the place now, and your word is kept. Be thrown back now, and you still owe it, so it is yours to call.`;
+  if (x.hungry && again) return 'No supplies would reach them there either, so it is yours to call.';
   if (x.hungry) return `No supplies would reach them there: on this ground lorries carry them ${numberWord(byLorry(s.regions[x.at], s.human!))} provinces past the last railway or port, and a corps with none lays down its arms after about three months, so it is yours to call.`;
   if (x.report) return 'It turns on a report nobody has checked, so it is yours to call.';
   if (x.bare.length) return `It would leave ${names(s, x.bare)} open to the enemy behind ${x.bare.length === 1 ? 'it' : 'them'}, so it is yours to call.`;
@@ -134,8 +136,8 @@ function askAlong(s: Game, all: GoodAttack[]): { x: GoodAttack; nat: string } | 
   return null;
 }
 
-function attackRow(s: Game, up: boolean, x: GoodAttack, big: 'first' | 'next' | null, gain: string, ally: string | null = null): PageRow {
-  const why = yours(s, x), word = promised(s, x), cost = price(x), next = x.prize && x.bare.length ? `It leaves ${names(s, x.bare)} open to the enemy for a month. Your staff takes that risk for ${whoseIs(s.nations[s.regions[x.at].ctrl])} capital.` : x.trap && !x.trap.behind.length ? `${outweighed(s, x)}.` : '', storm = x.what === 'storm', from = x.from[0] ?? x.at, one = x.corps.length === 1;
+function attackRow(s: Game, up: boolean, x: GoodAttack, big: 'first' | 'next' | null, gain: string, ally: string | null = null, again = false): PageRow {
+  const why = yours(s, x, again), word = promised(s, x), cost = price(x), next = x.prize && x.bare.length ? `It leaves ${names(s, x.bare)} open to the enemy for a month. Your staff takes that risk for ${whoseIs(s.nations[s.regions[x.at].ctrl])} capital.` : x.trap && !x.trap.behind.length ? `${outweighed(s, x)}.` : '', storm = x.what === 'storm', from = x.from[0] ?? x.at, one = x.corps.length === 1;
   return {
     nat: s.regions[x.at].ctrl, title: `${storm ? 'Storm ' : ''}${place(s, x)}  \u00B7  ${chance(x)}`,
     lines: [...(word ? [word] : []), ...(gain ? [gain] : []), whoGoes(s, x), ...(cost ? [cost] : []), ...(big ? [`${big === 'first' ? 'The biggest' : 'A big'} battle here that could go either way. To command it yourself, open its card${x.sure ? ' before you order them all' : ''}.`] : []), ...(next ? [next] : []), ...(why ? [why] : [])],
@@ -159,7 +161,7 @@ export function attackHalf(s: Game, up: boolean, field: (x: GoodAttack) => boole
   const all = up ? attacksNow(s) : [];
   const done = struck && struck.s === s && struck.turn === s.turn ? struck.lines : [];
   if (!all.length && !done.length) return { top: [], sections: [], head: '' };
-  const sure = all.filter((x) => x.sure), n = all.length, more = all.slice(ROWS), bill = sure.reduce((sum, x) => sum + (x.won ?? 0), 0), big = worthFighting(all.slice(0, ROWS), s.turn, field), why = n ? reasons(s) : new Map<number, string>(), along = up ? askAlong(s, all.slice(0, ROWS)) : null;
+  const sure = all.filter((x) => x.sure), n = all.length, more = all.slice(ROWS), bill = sure.reduce((sum, x) => sum + (x.won ?? 0), 0), big = worthFighting(all.slice(0, ROWS), s.turn, field), why = n ? reasons(s) : new Map<number, string>(), along = up ? askAlong(s, all.slice(0, ROWS)) : null, dry = all.find((x) => x.hungry && !x.seat && !x.vow?.early);
   // (`best`: his own best attack on a front that has stood still for months, moves-around.ts: one press for it at the page's head.)
   const top: PageButton[] = !sure.length ? (best ? [{ label: `${best.what === 'storm' ? 'STORM' : 'ATTACK'} ${place(s, best).toUpperCase()}, ${pct(best.chance)}%`, act: `strike:${best.what === 'storm' ? 's' : 'a'}${best.at}`, ok: up, tip: `${whoGoes(s, best)} ${called(s, best)} The battle is decided at once.` }] : []) : [{
     label: sure.length === 1 ? `ATTACK ${place(s, sure[0]).toUpperCase()}` : `ATTACK AT ${sure.length} PLACES`, act: 'strike:all', ok: up,
@@ -171,7 +173,7 @@ export function attackHalf(s: Game, up: boolean, field: (x: GoodAttack) => boole
       heading: `ATTACKS WORTH MAKING${n ? `  \u00B7  ${n}` : ''}`,
       text: [...done, n ? `Every place your armies could take this month at 40% or better. ${NO_PROMISE} Each row has corps of its own, so you can order them all. ${leftOut(s)}` : 'No other attack looks worth making this month.'].join('\n'),
       rows: [
-        ...all.slice(0, ROWS).map((x) => attackRow(s, up, x, x !== big?.it ? null : big.first ? 'first' : 'next', worth(s, x.at, why), along?.x === x ? along.nat : null)),
+        ...all.slice(0, ROWS).map((x) => attackRow(s, up, x, x !== big?.it ? null : big.first ? 'first' : 'next', worth(s, x.at, why), along?.x === x ? along.nat : null, !!dry && dry !== x)),
         ...(more.length ? [{ nat: '', title: `${more.length} more`, lines: [`${listed(more.map((x) => `${place(s, x)} (${chance(x)})`))}.`], buttons: [] }] : []),
       ],
     }],
