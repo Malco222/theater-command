@@ -534,17 +534,30 @@ void ACampaignMapActor::DrawTrueRaids(const FRaidBrush& Brush)
 	THEATER_SPEED_SCOPE(DrawTrueRaids);
 	const double U = UnitScale;
 	const bool bClose = Brush.Distance < 5200.0, bTop = Brush.Distance > 9000.0;
-	int32 Fine = 48; // (so many bursts are drawn whole; in a raid of four groups the rest are drawn as from higher up)
 	const double Sees = Brush.Distance * 1.6 + 2500.0;
 	const FVector Across(-Brush.Downwind.Y, Brush.Downwind.X, 0.0);
-	// One place a bomb or a bomber struck, so many seconds ago.
+	// One place a bomb or a bomber struck, so many seconds ago. (All of them first, then drawn: how much of each one is drawn hangs on how many are younger.)
+	struct FStrike
+	{
+		FVector At;
+		double Age, Size;
+		uint32 Own;
+		bool bSea, bFire;
+	};
+	TArray<FStrike> Strikes;
 	auto Hit = [&](const FVector& At, double Age, uint32 Own, double Size, bool bSea, bool bFire)
 	{
 		if (Age < 0.0 || FVector::DistSquared2D(At, Brush.Focus) > Sees * Sees || (Age > RaidShape::BurstLasts && !bFire))
 		{
 			return;
 		}
-		const double Big = Size * U;
+		Strikes.Add({ At, Age, Size, Own, bSea, bFire });
+	};
+	auto DrawStrike = [&](const FStrike& Struck, int32 Younger)
+	{
+		const FVector At = Struck.At;
+		const double Age = Struck.Age, Size = Struck.Size, Big = Size * U;
+		const uint32 Own = Struck.Own;
 		Brush.NewHeap(At);
 		auto Puff = [&](RaidShape::EKindOfPuff Kind, double Along, double Aside, double Up, double Radius, double Red, double Green, double Blue, double Alpha, double Worn, uint32 Which)
 		{
@@ -559,13 +572,13 @@ void ACampaignMapActor::DrawTrueRaids(const FRaidBrush& Brush)
 				Brush.Lump(Place, Radius * Big, Ink, static_cast<float>(Alpha), Worn, Which);
 			}
 		};
-		if (bSea)
+		if (Struck.bSea)
 		{
 			RaidShape::Splash(Age, Own, bClose, Puff);
 			return;
 		}
-		RaidShape::Burst(Age, Own, bClose && Age < RaidShape::BurstLasts && --Fine >= 0, Puff);
-		if (bFire)
+		RaidShape::Burst(Age, Own, bClose ? RaidShape::WholeOf(Younger) : 0.0, Puff);
+		if (Struck.bFire)
 		{
 			const float Burns = static_cast<float>(RaidShape::FireAt(Age));
 			if (Burns > 0.01f)
@@ -729,4 +742,6 @@ void ACampaignMapActor::DrawTrueRaids(const FRaidBrush& Brush)
 			}
 		}
 	}
+	Strikes.Sort([](const FStrike& A, const FStrike& B) { return A.Age != B.Age ? A.Age < B.Age : A.Own < B.Own; });
+	for (int32 K = 0; K < Strikes.Num(); ++K) { DrawStrike(Strikes[K], K); }
 }
