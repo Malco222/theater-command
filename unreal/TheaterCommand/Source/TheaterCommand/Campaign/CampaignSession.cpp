@@ -7094,10 +7094,10 @@ struct FCampaignSession::FAside
 		double Seconds = 0.0;
 	};
 	TArray<FKept> Kept;
-	/** (tc.Speed.PressAside) The fleet in hand and the page, asked last: see PressAhead. */
-	TArray<FAskedAhead> Ahead;
 	/** (tc.Speed.BargainsAhead) Set on the game thread as the order is given: the map's look at the bargains is asked after it, and kept. */
 	bool bLook = false;
+	/** (tc.Speed.PressAside) The fleet in hand and the page, asked last: see PressAhead. */
+	TArray<FAskedAhead> Ahead;
 	std::atomic<bool> bDone{ false };
 };
 
