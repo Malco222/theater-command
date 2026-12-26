@@ -208,6 +208,22 @@ void FSeaUnder::Bind(const FRoom& InRoom, const SeaShow::Field& InBoard)
 		DaySee = FMath::Clamp(FCString::Atod(*Day), 10.0, 300.0);
 		NightSee = FMath::Clamp(FCString::Atod(*Night), 10.0, 300.0);
 	}
+	// (the film's water, the row "seaunder": clearer by day, as the cloud's pictures were judged; without its material, November's)
+	Film.Reset();
+	if (Room.bFilm)
+	{
+		Film = MakeUnique<FSeaUnderLook>();
+		if (!Film->Begin())
+		{
+			Film.Reset();
+		}
+		else if (See.IsEmpty())
+		{
+			DaySee = SeaUnderFilm::SeeDay;
+			NightSee = SeaUnderFilm::SeeNight;
+		}
+		Stirs.Begin();
+	}
 	// (clearer water sees farther: an unfound boat must be the farther off for the eye to go under near her)
 	ClearBy = SeaUnder::UnheldClearBy(DaySee, NightSee);
 	Sea.Begin(Board, DaySee, NightSee);
@@ -335,6 +351,22 @@ bool FSeaUnder::EyeFor(int32 Index, const SeaShow::Show& Show, double Now, FVect
 			return false;
 		}
 		const SeaUnder::Window& W = Plan[Index];
+		const bool bAttack = W.What == SeaUnder::Kind::Fire || W.What == SeaUnder::Kind::Strike;
+		// (an attack's window holds two pictures: from one to the other is a cut)
+		const int32 Picture = 2 * Index + (bAttack && Now >= W.When - (W.What == SeaUnder::Kind::Fire ? SeaUnderFilm::Attacks::Mouth : SeaUnderFilm::Attacks::Below) ? 1 : 0);
+		bPictureCut = bPictureCut || (Picture != PictureShown && PictureShown >= 0 && PictureShown / 2 == Index);
+		PictureShown = Picture;
+		if (bAttack)
+		{
+			if (!Film || !SeaUnderFilm::EyeOfAttack(W, Show, Stirs, HullsOf(Show), SunFrom, Now, Pose))
+			{
+				return false;
+			}
+			OutEye = World(Pose.Eye);
+			OutLook = World(Pose.Look);
+			OutLens = Pose.Lens;
+			return true;
+		}
 		const SeaShow::ShipOut* Boat = Show.Ship(W.Boat);
 		// (posed only while the show draws her, PoseOf, and her crew are below, CrewUp: else the eye is up over the pattern,
 		// as the director planned it from the same show)
@@ -349,6 +381,13 @@ bool FSeaUnder::EyeFor(int32 Index, const SeaShow::Show& Show, double Now, FVect
 	OutLook = World(Pose.Look);
 	OutLens = Pose.Lens;
 	return true;
+}
+
+bool FSeaUnder::TookCut()
+{
+	const bool bCut = bPictureCut;
+	bPictureCut = false;
+	return bCut;
 }
 
 void FSeaUnder::PressU(bool bShift, const SeaShow::Show& Show, double Now, const FVector& EyeAt)
@@ -395,6 +434,15 @@ void FSeaUnder::PressU(bool bShift, const SeaShow::Show& Show, double Now, const
 void FSeaUnder::Effect(const SeaShow::Fx& E, const SeaShow::Show& Show, double Now, bool bSkip)
 {
 	using namespace SeaUnderParts;
+	if (Film && bOn)
+	{
+		Stirs.Effect(Now, E, Show);
+		if (E.Kind == SeaShow::FxKind::TorpedoHit)
+		{
+			// (its blow in the camera, as a charge's: the kit's own column and fire are above the sea)
+			Sea.Burst(Now, SeaUnder::P3(E.At.X, E.At.Y, -SeaUnderFilm::RunsAt), "torpedo");
+		}
+	}
 	// A boat's end, whichever boat she is and with the view on or off: her air goes up from her alone, once it has come,
 	// whenever she is posed after it (SeaUnder::Water::Lay); her hull's last rattle heard if she is the one beside the eye.
 	if (E.Kind == SeaShow::FxKind::Sink)
@@ -516,6 +564,10 @@ void FSeaUnder::Tick(const SeaShow::Show& Show, double Now, const FVector& EyeAt
 			}
 		}
 		Sea.Remember(Now, Down, BoatsMoving);
+		if (Film)
+		{
+			Stirs.Remember(Now, Show);
+		}
 	}
 	const bool bNowUnder = bOn && EyeAt.Z < -0.05 * Room.UnitsPerMetre;
 	bCrossed = bNowUnder != bUnder;
@@ -535,11 +587,18 @@ void FSeaUnder::Tick(const SeaShow::Show& Show, double Now, const FVector& EyeAt
 	{
 		return;
 	}
-	const SeaUnder::P3 Eye = BoardOf(EyeAt);
-	const SeaUnder::Murk M = SeaUnder::MurkAt(-Eye.Z, Daylight, SunUp, DaySee, NightSee);
-	SetMurk(M);
-	LayCeiling(Eye, Now, M);
-	LayLooks(Show, Now, Eye, Facing);
+	if (Film)
+	{
+		LayFilm(Show, Now);
+	}
+	else
+	{
+		const SeaUnder::P3 Eye = BoardOf(EyeAt);
+		const SeaUnder::Murk M = SeaUnder::MurkAt(-Eye.Z, Daylight, SunUp, DaySee, NightSee);
+		SetMurk(M);
+		LayCeiling(Eye, Now, M);
+		LayLooks(Show, Now, Eye, Facing);
+	}
 	Hear(Show, Now, bSkip);
 }
 
@@ -550,7 +609,7 @@ void FSeaUnder::GoUnder(const SeaShow::Show& Show, double Now, bool bSkip)
 	KeptFogs.Reset();
 	for (const TWeakObjectPtr<UExponentialHeightFogComponent>& Each : Room.Fogs)
 	{
-		if (UExponentialHeightFogComponent* Fog = Each.Get())
+		if (UExponentialHeightFogComponent* Fog = Film ? nullptr : Each.Get()) // (the film's water is the ink's: no haze)
 		{
 			FKeptFog& Kept = KeptFogs.AddDefaulted_GetRef();
 			Kept.Fog = Fog;
@@ -572,6 +631,14 @@ void FSeaUnder::GoUnder(const SeaShow::Show& Show, double Now, bool bSkip)
 	{
 		FPostProcessSettings& Lens = Room.Eye->GetCameraComponent()->PostProcessSettings;
 		KeptLens = Lens;
+		if (Film)
+		{
+			Film->GoUnder(Room.Owner ? Room.Owner->GetWorld() : nullptr, Lens);
+		}
+	}
+	if (Room.Eye && !Film)
+	{
+		FPostProcessSettings& Lens = Room.Eye->GetCameraComponent()->PostProcessSettings;
 		Lens.bOverride_SceneColorTint = true;
 		Lens.SceneColorTint = FLinearColor(0.78f, 1.0f, 0.9f);
 		Lens.bOverride_ColorSaturation = true;
@@ -587,7 +654,7 @@ void FSeaUnder::GoUnder(const SeaShow::Show& Show, double Now, bool bSkip)
 	}
 	// The sun's lamp casts no shadow under the water: the stage's sea is one-sided and faces up, so from below a hull's
 	// shadow on it would stand in the murk with nothing to fall on (and the near hulls' shadows cost frames).
-	if (UDirectionalLightComponent* Key = Room.Key.Get())
+	if (UDirectionalLightComponent* Key = Film ? nullptr : Room.Key.Get()) // (the film's look puts all shadows away itself)
 	{
 		bKeyShadows = Key->CastShadows;
 		bShadowsKept = true;
@@ -630,6 +697,10 @@ void FSeaUnder::ComeUp()
 	if (Room.Eye)
 	{
 		Room.Eye->GetCameraComponent()->PostProcessSettings = KeptLens;
+	}
+	if (Film)
+	{
+		Film->ComeUp();
 	}
 	if (bShadowsKept)
 	{
@@ -767,13 +838,9 @@ void FSeaUnder::LayCeiling(const SeaUnder::P3& At, double Now, const SeaUnder::M
 	bCeilingLaid = true;
 }
 
-void FSeaUnder::LayLooks(const SeaShow::Show& Show, double Now, const SeaUnder::P3& At, const FRotator& Facing)
+UProceduralMeshComponent* FSeaUnder::LooksMesh()
 {
 	using namespace SeaUnderParts;
-	if (!Room.Owner)
-	{
-		return;
-	}
 	UProceduralMeshComponent* Mesh = Looks.Get();
 	if (!Mesh)
 	{
@@ -803,6 +870,16 @@ void FSeaUnder::LayLooks(const SeaShow::Show& Show, double Now, const SeaUnder::
 		{
 			UE_LOG(LogTheater, Warning, TEXT("Sea battle: M_Glow is missing (run Tools/build_content.sh): no flash and no sun shafts under the water."));
 		}
+	}
+	return Mesh;
+}
+
+void FSeaUnder::LayLooks(const SeaShow::Show& Show, double Now, const SeaUnder::P3& At, const FRotator& Facing)
+{
+	using namespace SeaUnderParts;
+	if (!Room.Owner)
+	{
+		return;
 	}
 	const int32 Who = BoatNow();
 	const SeaShow::ShipOut* Boat = Who >= 0 ? Show.Ship(Who) : nullptr;
@@ -858,6 +935,13 @@ void FSeaUnder::LayLooks(const SeaShow::Show& Show, double Now, const SeaUnder::
 		const FVector Side = FVector::CrossProduct(Way, Toward).GetSafeNormal() * (0.5 * S.Wide * U);
 		Laid[GlowSection].Flat(Mid, Side, Way * (0.5 * S.Long * U), Toward, FColor(200, 235, 210, static_cast<uint8>(FMath::Clamp(S.Strength * 255.0, 0.0, 255.0))));
 	}
+	SetLooks();
+}
+
+void FSeaUnder::SetLooks()
+{
+	using namespace SeaUnderParts;
+	UProceduralMeshComponent* Mesh = LooksMesh();
 	// (made afresh only when a section's shape changed, as ConvoyLooks and the wreck mesh do)
 	for (int32 I = 0; I < Sections; ++I)
 	{
@@ -882,6 +966,96 @@ void FSeaUnder::LayLooks(const SeaShow::Show& Show, double Now, const SeaUnder::
 			SectionsLaid &= ~(1 << I);
 		}
 	}
+}
+
+void FSeaUnder::LayFilm(const SeaShow::Show& Show, double Now)
+{
+	using namespace SeaUnderParts;
+	if (!Room.Owner || !Film)
+	{
+		return;
+	}
+	// The camera as it stands, a burst's shake and all: the ink reckons every place from it.
+	const FTransform Stands = Room.Eye ? Room.Eye->GetActorTransform() : FTransform(FRotator::ZeroRotator, EyeNow);
+	SeaUnder::P3 At = BoardOf(Stands.GetLocation());
+	At.Z = FMath::Min(At.Z, -0.3);
+	const int32 Who = BoatNow();
+	const SeaShow::ShipOut* Boat = Who >= 0 ? Show.Ship(Who) : nullptr;
+	const SeaUnder::BoatPose Pose = Boat ? SeaUnder::PoseOf(*Boat) : SeaUnder::BoatPose();
+	LastBoatAt = Pose.At;
+	Sea.Lay(Now, At, Pose.bThere ? &Pose : nullptr, Daylight, SunUp, SunFrom, InWater); // (the charges sinking and the silt)
+	SeaUnderFilm::Water Day;
+	Day.Daylight = Daylight;
+	Day.See = FMath::Lerp(NightSee, DaySee, FMath::Clamp(Daylight, 0.0, 1.0));
+	Day.SunUp = SunUp;
+	Day.SunFrom = SunFrom;
+	Day.Ripples = SeaUnderFilm::Ripples;
+	const SeaUnder::Window* In = ShownWindow >= 0 && ShownWindow < static_cast<int32>(Plan.size()) ? &Plan[ShownWindow] : nullptr;
+	Stirs.Lay(Now, At, Day.See, Show, InWater.Drums, In, Stir);
+	SeaUnderFilm::Tell(At, Now, Day, Stir.Hulls, Stir.Blows, Stir.Clouds, InkNow);
+	Film->Tell(InkNow, Stands.GetUnitAxis(EAxis::X), Room.UnitsPerMetre);
+
+	// What is solid: the torpedoes, the charges, and the silt, which is specks and no haze (a see-through thing would be drawn
+	// over the water).
+	for (FLaid& Section : Laid)
+	{
+		Section.Reset();
+	}
+	FLaid& Solid = Laid[SolidSection];
+	const auto Shape = [this, &Solid](const std::vector<SeaUnderFilm::Corner>& Corners, const SeaUnder::P3& Mid, double Heading, double Pitch, double Size)
+	{
+		const double Tip = FMath::DegreesToRadians(Pitch);
+		const SeaUnder::P3 Level = ConvoyLook::AheadOf(Heading), Right = ConvoyLook::RightOf(Heading);
+		const SeaUnder::P3 Ahead(Level.X * FMath::Cos(Tip), Level.Y * FMath::Cos(Tip), FMath::Sin(Tip));
+		const SeaUnder::P3 Over(-Level.X * FMath::Sin(Tip), -Level.Y * FMath::Sin(Tip), FMath::Cos(Tip));
+		const auto Turned = [&Ahead, &Right, &Over](const SeaUnder::P3& P) { return Ahead * P.X + Right * P.Y + Over * P.Z; };
+		for (size_t K = 0; K + 2 < Corners.size(); K += 3)
+		{
+			FVector Points[3];
+			for (size_t C = 0; C < 3; ++C)
+			{
+				Points[C] = World(Mid + Turned(Corners[K + C].At) * Size);
+			}
+			const SeaUnderFilm::Corner& One = Corners[K];
+			Solid.Tri(Points[0], Points[1], Points[2], World(Turned(One.Facing)), FLinearColor(One.R, One.G, One.B, 1.0f).ToFColor(true));
+		}
+	};
+	for (const SeaUnderFilm::Fish& F : Stir.Fishes)
+	{
+		if (FMath::Sqrt(FMath::Square(F.At.X - At.X) + FMath::Square(F.At.Y - At.Y)) < 1.6 * Day.See)
+		{
+			SeaUnderFilm::MakeFish(F.Turn, FishShape);
+			Shape(FishShape, F.At, F.Heading, F.Pitch, 1.0);
+		}
+	}
+	if (DrumShape.empty())
+	{
+		SeaUnderFilm::MakeDrum(DrumShape);
+	}
+	for (const SeaUnder::Drum& D : InWater.Drums)
+	{
+		if (D.bBomb)
+		{
+			// (an ahead bomb: about 1.2 m with its fins and 0.18 across, nose down)
+			const FVector Mid = World(D.At), Half = FVector::UpVector * (0.6 * Room.UnitsPerMetre);
+			Solid.Rod(Mid - Half, Mid + Half, 0.09 * Room.UnitsPerMetre, 8, ChargeDark);
+		}
+		else
+		{
+			Shape(DrumShape, D.At, D.Yaw, D.Tilt, 1.0);
+		}
+	}
+	const FVector Across = Stands.GetUnitAxis(EAxis::Y), Up = Stands.GetUnitAxis(EAxis::Z), Toward = -Stands.GetUnitAxis(EAxis::X);
+	for (size_t K = 0; K < InWater.Motes.size(); ++K)
+	{
+		// (no two of a size, and none larger in the picture than a grain near the glass: 1 to 2 cm at 8 m and beyond)
+		const SeaUnder::P3& P = InWater.Motes[K];
+		const double Far = FMath::Sqrt(FMath::Square(P.X - At.X) + FMath::Square(P.Y - At.Y) + FMath::Square(P.Z - At.Z));
+		const double Wide = (0.4 + 0.6 * ConvoyLook::Hash01(static_cast<uint64_t>(K) + 77u)) * FMath::Min(0.018, 0.0022 * Far) * Room.UnitsPerMetre;
+		const FVector Mid = World(P);
+		Solid.Tri(Mid + Across * Wide, Mid - Across * (0.6 * Wide) + Up * (0.8 * Wide), Mid - Across * (0.5 * Wide) - Up * (0.9 * Wide), Toward, FColor(176, 182, 168, 255));
+	}
+	SetLooks();
 }
 
 void FSeaUnder::Hear(const SeaShow::Show& Show, double Now, bool bSkip)
@@ -1037,13 +1211,14 @@ void FSeaUnder::Muffle(UAudioComponent* Heard) const
 float FSeaUnder::LightShare() const
 {
 	// (the sun's lamp under the water: what reaches her middle as the window opened, of what reaches the face, MurkAt's 0.6)
-	return bUnder ? static_cast<float>(FMath::Clamp(LightAtBoat / 0.6, 0.1, 1.0)) : 1.0f;
+	// (the film's water lights what stands in it itself, from its paint: the lamps are left as they are)
+	return bUnder && !Film ? static_cast<float>(FMath::Clamp(LightAtBoat / 0.6, 0.1, 1.0)) : 1.0f;
 }
 
 FLinearColor FSeaUnder::LightTint() const
 {
 	// [EST] the water takes the red first: green by day, a colder green by night
-	return !bUnder ? FLinearColor::White : (Daylight >= 0.3 ? FLinearColor(0.62f, 0.92f, 0.80f) : FLinearColor(0.50f, 0.72f, 0.78f));
+	return !bUnder || Film ? FLinearColor::White : (Daylight >= 0.3 ? FLinearColor(0.62f, 0.92f, 0.80f) : FLinearColor(0.50f, 0.72f, 0.78f));
 }
 
 double FSeaUnder::Shudder(int32 ShipKey, double Now) const
@@ -1066,7 +1241,10 @@ double FSeaUnder::PaceCap(double InSpeed, bool bOwnPace) const
 {
 	// Under the water the battle runs no faster than one and a half times: the charges take 20 s to sink, and the film
 	// needs them to. A picture run and the month's scene keep their own pace (the stager's windows are timed).
-	return bUnder && !bOwnPace ? FMath::Min(InSpeed, 1.5) : InSpeed;
+	// (and an attack, a few seconds long, plays as fast as it is)
+	const bool bAttack = Plan.size() > 0 && ShownWindow >= 0 && ShownWindow < static_cast<int32>(Plan.size()) &&
+		(Plan[ShownWindow].What == SeaUnder::Kind::Fire || Plan[ShownWindow].What == SeaUnder::Kind::Strike);
+	return bUnder && !bOwnPace ? FMath::Min(InSpeed, bAttack ? 1.0 : 1.5) : InSpeed;
 }
 
 void FSeaUnder::Took(double Seconds)

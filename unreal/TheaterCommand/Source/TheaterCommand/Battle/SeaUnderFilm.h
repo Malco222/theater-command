@@ -23,6 +23,9 @@ namespace SeaUnderFilm
 
 	/** The pictures' sides in points. */
 	inline constexpr int NetSide = 512, FuzzSide = 256, CloudsMost = 32;
+	/** How far this water lets the eye see by day and by night (metres, five in the hundred left), and its ripples (SeaUnder's
+	 * SeeDay and SeeNight are November's): what the pictures shown to the owner on 26 December were drawn with. */
+	inline constexpr double SeeDay = 100.0, SeeNight = 78.0, Ripples = 2.0;
 
 	/**
 	 * The net of light that the sun throws through a rippled face, four numbers a point (Side by Side, it repeats): red the

@@ -5577,6 +5577,79 @@ def build_fleet_sea_or_tell():
             unreal.log_error("Theater Command: and the half-built M_FleetSea could not be removed:\n" + traceback.format_exc())
 
 
+def _sea_under_text():
+    """The text of M_SeaUnder's Custom node (Battle/SeaUnderInk.inl)."""
+    hulls = ", ".join(f"Hull{k}a, Hull{k}b" for k in range(4))
+    return _sea_ink("SeaUnderInk.inl") + f"""
+// (the glue: one point of the finished picture; the board's east and north are the world's Y and X. ToEye: from the point
+// toward the eye. Ahead: the way the camera faces, and the units of a metre. Clock.x: which of the upscaler's eight frames)
+SeaUnderFns Under;
+float3 SeaRay = -normalize(ToEye);
+float SeaFine = max(length(ddx(SeaRay)), length(ddy(SeaRay)));
+float SeaFar = SeaDepth.x / max(dot(SeaRay, float3(Ahead.x, Ahead.y, Ahead.z)), 0.05f) / max(Ahead.w, 1e-3f);
+float3 SeaFaces = float3(SeaFacing.y, SeaFacing.x, SeaFacing.z);
+SeaFaces = dot(SeaFaces, SeaFaces) > 0.01f ? normalize(SeaFaces) : float3(0.0f, 0.0f, 1.0f);
+float SeaGloss = clamp(0.95f - SeaRough.x, 0.1f, 1.0f);
+float2 SeaDot = Parameters.SvPosition.xy + 5.588238f * Clock.x;
+float SeaRoll = frac(52.9829189f * frac(dot(SeaDot, float2(0.06711056f, 0.00583715f))));
+float3 SeaLight = Under.Seen(float3(SeaRay.y, SeaRay.x, SeaRay.z), SeaFar, saturate(SeaPaint.xyz), SeaFaces, SeaGloss, SeaFine, SeaRoll,
+	Eye, Sun, Murk, Takes, Lain, {hulls}, Blow0, Blow1, Blow2, Nets, NetsSampler, Fuzz, FuzzSampler, Clouds, CloudsSampler);
+return min(max(SeaLight, 0.0f), 60.0f);
+"""
+
+
+SEA_UNDER_NUMBERS = ("Ahead", "Clock", "Eye", "Sun", "Murk", "Takes", "Lain", "Hull0a", "Hull0b", "Hull1a", "Hull1b", "Hull2a", "Hull2b", "Hull3a", "Hull3b", "Blow0", "Blow1", "Blow2")
+SEA_UNDER_PICTURES = ("Nets", "Fuzz", "Clouds")
+
+
+def build_sea_under():
+    """UNDER THE SEA AS A FILM SHOWS IT (the owner, 26 December 2026: "views of submarines underwater attacking as well as depth
+    charges"; the row "seaunder", Battle/SeaUnderLook.h).
+
+    Laid over the whole picture while the eye is under the water, before the upscaler, so that what it paints is smoothed as
+    everything else is: it takes only the paint, the facing, the shine and the distance of what stands there, and lights
+    it afresh as the sea does, with the sea's face seen from below, the sun's net and shafts, bursts and clouds of bubbles
+    (Battle/SeaUnderInk.inl). The light it gives is in the film's own measure (a middle gray is 0.18), and the lens that
+    goes with it holds the exposure at one (FSeaUnderLook::Dress), so nothing here has to know the exposure."""
+    m = new_material("M_SeaUnder")
+    m.set_editor_property("material_domain", unreal.MaterialDomain.MD_POST_PROCESS)
+    where = None
+    for name in ("BL_SCENE_COLOR_BEFORE_DOF", "BL_BEFORE_TRANSLUCENCY", "BL_SCENE_COLOR_AFTER_DOF", "BL_BEFORE_TONEMAPPING"):
+        where = getattr(unreal.BlendableLocation, name, None)
+        if where is not None:
+            break
+    if where is None:
+        raise RuntimeError("this Unreal has no place before the tonemapper for a post-process material")
+    m.set_editor_property("blendable_location", where)
+    pins = {"ToEye": node(m, unreal.MaterialExpressionCameraVectorWS, -1600, -400)}
+    for y, (name, which) in enumerate((("SeaDepth", unreal.SceneTextureId.PPI_SCENE_DEPTH), ("SeaPaint", unreal.SceneTextureId.PPI_BASE_COLOR),
+                                       ("SeaFacing", unreal.SceneTextureId.PPI_WORLD_NORMAL), ("SeaRough", unreal.SceneTextureId.PPI_ROUGHNESS))):
+        pins[name] = (node(m, unreal.MaterialExpressionSceneTexture, -1600, 160 * y, scene_texture_id=which), "Color")
+    for k, name in enumerate(SEA_UNDER_NUMBERS):
+        pins[name] = (vector(m, name, {"Ahead": (1.0, 0.0, 0.0, 100.0), "Eye": (10.0, 0.0, 85.0, 1.0), "Sun": (0.4, 0.3, 0.86, 1.0), "Murk": (0.07, 0.168, 0.166, 1.15),
+                                       "Takes": (0.06, 0.021, 0.024, 0.7)}.get(name, (0.0, 0.0, 0.0, 0.0)), -2200, 160 * k), "RGBA")
+    for k, name in enumerate(SEA_UNDER_PICTURES):
+        pins[name] = node(m, unreal.MaterialExpressionTextureObjectParameter, -2600, 200 * k, parameter_name=name, texture=stand_in(True), sampler_type=sampler_for(stand_in(True)))
+    water = custom(m, -600, 0, "UnderTheSea", _sea_under_text(), pins, ())
+    to_property(water, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    finish(m)
+
+
+def build_sea_under_or_tell():
+    """M_SeaUnder is the view under the water's alone (the row "seaunder"), and without it the view keeps November's green fog
+    (Battle/SeaUnder.cpp): whatever goes wrong in it is told, and the rest of the content is built as before."""
+    import traceback
+    try:
+        build_sea_under()
+    except Exception:
+        unreal.log_error("Theater Command: M_SeaUnder was not built (the view under the water keeps its green fog):\n" + traceback.format_exc())
+        try:
+            if eal.does_asset_exist(f"{MATERIALS}/M_SeaUnder"):
+                eal.delete_asset(f"{MATERIALS}/M_SeaUnder")
+        except Exception:
+            unreal.log_error("Theater Command: and the half-built M_SeaUnder could not be removed:\n" + traceback.format_exc())
+
+
 def _sea_foam_texts():
     """The text of M_SeaFoam's Custom node, and of the one that tears M_StageSea's whitecaps near the eye (Battle/SeaFoamInk.inl)."""
     ink = _sea_ink("SeaFoamInk.inl")
@@ -7556,6 +7629,12 @@ if REBUILD == "all" or "M_WakeTrue" in REBUILD.split(",") or not eal.does_asset_
             unreal.log_error("Theater Command: and the half-built M_WakeTrue could not be removed:\n" + traceback.format_exc())
 else:
     unreal.log(f"Theater Command: {MATERIALS}/M_WakeTrue already exists, left alone")
+# (M_SeaUnder, release 2, the water as a film shows it from below (the row "seaunder"; build_sea_under): built when missing, or
+# with TC_REBUILD=M_SeaUnder or all; after a change of Battle/SeaUnderInk.inl it has to be made again)
+if REBUILD == "all" or "M_SeaUnder" in REBUILD.split(",") or not eal.does_asset_exist(f"{MATERIALS}/M_SeaUnder"):
+    build_sea_under_or_tell()
+else:
+    unreal.log(f"Theater Command: {MATERIALS}/M_SeaUnder already exists, left alone")
 # (M_FireSpread, the same: built when missing, or with TC_REBUILD=M_FireSpread or all. An M_BattlePuffs made before it
 # came does not mark its pixels: TC_REBUILD=M_BattlePuffs,M_FireSpread once)
 if REBUILD == "all" or "M_FireSpread" in REBUILD.split(",") or not eal.does_asset_exist(f"{MATERIALS}/M_FireSpread"):

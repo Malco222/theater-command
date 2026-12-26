@@ -206,7 +206,7 @@ struct SeaUnderFns
 			float Soft = 0.15f + 0.85f * Top * Top;
 			float Shade = Past(At, Sun, Hull0a, Hull0b) * Past(At, Sun, Hull1a, Hull1b) * Past(At, Sun, Hull2a, Hull2b) * Past(At, Sun, Hull3a, Hull3b);
 			float Falls = saturate(Dot(Facing, float3(Sun.x, Sun.y, Sun.z)));
-			float Lines = Net(At, Eye, Sun, Lain, Points, Nets);
+			float Lines = Net(At, Eye, Sun, Lain, Points, FS_GIVEN(Nets));
 			float Beam = Falls * Lines * Shade * Sun.w * 2.1f;
 			// (wet steel: the sky's window mirrored in it)
 			float3 Turn = float3(Way.x - 2.0f * Dot(Way, Facing) * Facing.x, Way.y - 2.0f * Dot(Way, Facing) * Facing.y, Way.z - 2.0f * Dot(Way, Facing) * Facing.z);
@@ -229,11 +229,11 @@ struct SeaUnderFns
 			{
 				float Points = D * Fine / max(Way.z, 0.08f);
 				float3 On = float3(At.x, At.y, 0.0f);
-				float White = Froth(On, Eye, Lain, Points, Hull0a, Hull0b, Fuzz);
-				White = max(White, Froth(On, Eye, Lain, Points, Hull1a, Hull1b, Fuzz));
-				White = max(White, Froth(On, Eye, Lain, Points, Hull2a, Hull2b, Fuzz));
-				White = max(White, Froth(On, Eye, Lain, Points, Hull3a, Hull3b, Fuzz));
-				Light = Face(On, Way, Eye, Sun, Murk, Lain, Points, White, Nets);
+				float White = Froth(On, Eye, Lain, Points, Hull0a, Hull0b, FS_GIVEN(Fuzz));
+				White = max(White, Froth(On, Eye, Lain, Points, Hull1a, Hull1b, FS_GIVEN(Fuzz)));
+				White = max(White, Froth(On, Eye, Lain, Points, Hull2a, Hull2b, FS_GIVEN(Fuzz)));
+				White = max(White, Froth(On, Eye, Lain, Points, Hull3a, Hull3b, FS_GIVEN(Fuzz)));
+				Light = Face(On, Way, Eye, Sun, Murk, Lain, Points, White, FS_GIVEN(Nets));
 			}
 		}
 
@@ -275,7 +275,7 @@ struct SeaUnderFns
 			float4 Cb = FS_READ_AT(Clouds, Two(Col, 0.046875f), 0.0f);
 			float4 Cc = FS_READ_AT(Clouds, Two(Col, 0.078125f), 0.0f);
 			// (cut where the eye's way ends: it lies round a hull that stands in it, and flat under the face)
-			float3 One = Cloud(Way, D, Eye, Ca, Cb, Cc, Fine, Fuzz);
+			float3 One = Cloud(Way, D, Eye, Ca, Cb, Cc, Fine, FS_GIVEN(Fuzz));
 			float Shown = One.x;
 			FS_BRANCH if (Shown > 0.002f)
 			{

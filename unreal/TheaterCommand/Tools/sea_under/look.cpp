@@ -505,6 +505,84 @@ namespace
 }
 
 #include "shots.h"
+#include "battle.h"
+
+namespace
+{
+	/** A window of a recorded battle, as the game would show it: film=N frames a second from its start to its end (or from= to=, or
+	 * at= one moment), each to out with its number. The shades of a ship from the show's own look of her. */
+	int Battle()
+	{
+		UnderNight Night;
+		std::string Error;
+		if (!Night.Read(Word("rec", ""), static_cast<int>(Of("mine", -1.0)), Error)) { std::fprintf(stderr, "%s\n", Error.c_str()); return 1; }
+		Night.Daylight = Of("day", 1.0);
+		Night.SunUp = Of("sunup", 42.0);
+		Night.SunFrom = Of("sunfrom", 235.0);
+		Night.Plan(Of("staged", 0.0) > 0.0);
+		const SeaUnder::Window* W = nullptr;
+		int Left = static_cast<int>(Of("window", 0.0));
+		for (const SeaUnder::Window& Each : Night.Windows) { if (Each.Name == Word("name", Each.Name) && Left-- == 0) { W = &Each; break; } }
+		if (!W) { std::fprintf(stderr, "no such window\n"); return 1; }
+		const double Rate = Of("film", 0.0), Begins = W->When >= 0.0 ? W->When : W->From;
+		const double From = Given.count("at") ? Begins + Of("at", 0.0) : Given.count("from") ? Begins + Of("from", 0.0) : W->From, To = Given.count("at") ? From : Given.count("to") ? Begins + Of("to", 0.0) : W->Until;
+		const std::string Path = Word("out", "/tmp/under.ppm");
+		Night.Begin();
+		SeaUnderFilm::Stirred Stir;
+		int Shown = 0;
+		// (the game's frames, thirty a second; the pictures are taken from them)
+		for (int K = 0; Night.BeginT + K / 30.0 <= To + 1e-6; ++K)
+		{
+			const double T = Night.BeginT + K / 30.0;
+			Night.Go(T);
+			if (T < From - 1e-6 || (Rate > 0.0 && static_cast<int>((T - From) * Rate + 1e-6) < Shown) || (Rate <= 0.0 && Shown > 0)) { continue; }
+			SeaUnder::EyePose Pose;
+			if (!Night.Eye(*W, Pose)) { std::fprintf(stderr, "no eye at %.2f\n", T); ++Shown; continue; }
+			Scene S;
+			S.T = T;
+			S.Eye = P3(Pose.Eye.X, Pose.Eye.Y, Pose.Eye.Z);
+			const SeaUnder::P3 Shake = Night.Sea.ShakeAt(T, Pose.Eye);
+			S.Look = Pose.Look;
+			S.Eye = S.Eye + Shake;
+			S.Look = S.Look + Shake;
+			S.Lens = Pose.Lens;
+			S.Day = Night.Day();
+			Night.Lay(W, S.Eye, Stir);
+			S.Hulls = Stir.Hulls;
+			S.Blows = Stir.Blows;
+			S.Clouds = Stir.Clouds;
+			for (const SeaShow::ShipOut& Ship : Night.Live.Ships())
+			{
+				if (Ship.Doing == SeaShow::Fate::Gone || !Ship.bShown || std::hypot(Ship.At.X - S.Eye.X, Ship.At.Y - S.Eye.Y) > 320.0) { continue; }
+				const std::string Of1 = Ship.Side == 0 ? Night.Rec.Board.AttNat : Night.Rec.Board.DefNat;
+				const std::string Name = Ship.Class == "ss" ? "Submarine_" + (Of1 == "GER" || Of1 == "ITA" || Of1 == "JAP" || Of1 == "UK" || Of1 == "USA" || Of1 == "SOV" ? Of1 : std::string("GER")) : Ship.Class == "dd" ? "Destroyer_UK" : Ship.Class == "mv" ? "Freighter" : "Cruiser_UK";
+				Laid One{ &Get(Name), P3(Ship.At.X, Ship.At.Y, Ship.Class == "ss" ? -std::max(0.0, Ship.Dived) : -Ship.Under * 0.3 * Ship.Long), Ship.Heading, Ship.Pitch, Ship.Heel, 0.5f };
+				S.Things.push_back(One);
+			}
+			std::vector<Model> Eels(Stir.Fishes.size());
+			for (size_t F2 = 0; F2 < Stir.Fishes.size(); ++F2)
+			{
+				const SeaUnderFilm::Fish& Eel = Stir.Fishes[F2];
+				std::vector<SeaUnderFilm::Corner> Corners;
+				SeaUnderFilm::MakeFish(Eel.Turn, Corners);
+				Eels[F2] = OfCorners(Corners);
+				S.Things.push_back(Laid{ &Eels[F2], Eel.At, Eel.Heading, Eel.Pitch, 0.0, 0.7f });
+			}
+			for (const SeaUnder::Drum& D : Night.InWater.Drums) { S.Things.push_back(Laid{ &Drum(), D.At, D.Yaw, D.bBomb ? -90.0 : D.Tilt, 0.0, 0.5f }); }
+			std::string To2 = Path;
+			if (Rate > 0.0)
+			{
+				char Number[16];
+				std::snprintf(Number, sizeof Number, "-%04d", Shown);
+				To2.insert(To2.rfind('.'), Number);
+			}
+			Draw(S, static_cast<int>(Of("wide", 1280)), static_cast<int>(Of("high", 720)), static_cast<int>(Of("super", 2)), To2);
+			++Shown;
+		}
+		std::printf("%s: %d pictures of %s, %.1f to %.1f s\n", Night.Rec.Board.Title.c_str(), Shown, W->Name.c_str(), From, To);
+		return 0;
+	}
+}
 
 int main(int Argc, char** Argv)
 {
@@ -516,6 +594,7 @@ int main(int Argc, char** Argv)
 	}
 	Root = Word("root", ".");
 	const auto Begun = std::chrono::steady_clock::now();
+	if (Word("shot", "") == "battle") { return Battle(); }
 	Scene S;
 	if (!Shot(Word("shot", "stalk"), Of("t", 0.0), S)) { std::fprintf(stderr, "no such shot\n"); return 1; }
 	Draw(S, static_cast<int>(Of("wide", 1280)), static_cast<int>(Of("high", 720)), static_cast<int>(Of("super", 2)), Word("out", "/tmp/under.ppm"));

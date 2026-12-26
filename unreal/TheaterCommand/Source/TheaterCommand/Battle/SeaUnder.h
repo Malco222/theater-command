@@ -2,6 +2,8 @@
 
 #include "CoreMinimal.h"
 #include "Battle/SeaUnderCore.h"
+#include "Battle/SeaUnderLook.h"
+#include "Battle/SeaUnderTale.h"
 #include "Engine/Scene.h"
 #include "UObject/StrongObjectPtr.h"
 #include <map>
@@ -30,6 +32,11 @@ class USoundBase;
  * (ASeaBattle::LightTheBattle), sounds from above dulled (ASeaBattle::Sound), the surface's beds pressed down
  * (ASeaBattle::Beds). The stage's own sun (AAirStage::TowardSun, the day it always lights) sets the murk and the light, so
  * above and below agree. Behind the player's switch: off, the eye never goes under and nothing of it is made.
+ *
+ * AS A FILM SHOWS IT (the owner, 26 December 2026: "views of submarines underwater attacking as well as depth charges"; the row
+ * "seaunder", FRoom::bFilm): with M_SeaUnder in the game the water, its face, the sun's net and shafts, the bursts and every
+ * cloud of bubbles are the ink's (Battle/SeaUnderLook) in place of the haze, the disc and the flat discs above; torpedoes run
+ * in it, and the eye goes under for the attack too: a boat that fires, and a torpedo that strikes (Battle/SeaUnderTale).
  */
 class FSeaUnder
 {
@@ -45,6 +52,7 @@ public:
 		AAirStage* Stage = nullptr;
 		TArray<TWeakObjectPtr<UExponentialHeightFogComponent>> Fogs; // the room's hazes, as TakeTheRoom set them
 		TWeakObjectPtr<UDirectionalLightComponent> Key;               // the battle's sun lamp (LightTheBattle's key)
+		bool bFilm = false;                                           // the row "seaunder" (-TheaterSeaUnderFilm=1)
 		double UnitsPerMetre = 100.0;
 	};
 
@@ -67,6 +75,10 @@ public:
 	/** How far a boat the show hides must be from her for the eye to go under beside her, by the water's sight in use
 	 * (SeaUnder::UnheldClearBy): for PlanShots' director, as for the player's own dive. */
 	double UnheldClear() const { return ClearBy; }
+	/** The water is the film's (the row on, and its material in this game): PlanShots then plans the attack's windows too. */
+	bool IsFilm() const { return Film.IsValid(); }
+	/** The picture just asked for (EyeFor) is a new one inside the same window: a clean cut, told once. */
+	bool TookCut();
 	/** PlanShots' windows (always planned: the switch is read as they play) and its Sight (the asdic's pings on her hull;
 	 * whom the eye may go under beside is the show's own ShipOut::bShown, read live). */
 	void TakeWindows(std::vector<SeaUnder::Window>&& InWindows, const SeaUnder::Sight& InSight);
@@ -146,6 +158,11 @@ private:
 	void SetMurk(const SeaUnder::Murk& M);
 	void LayCeiling(const SeaUnder::P3& At, double Now, const SeaUnder::Murk& M);
 	void LayLooks(const SeaShow::Show& Show, double Now, const SeaUnder::P3& At, const FRotator& Facing);
+	/** The film's water: the ink told, the torpedoes, the charges and the silt laid (in place of the three above). */
+	void LayFilm(const SeaShow::Show& Show, double Now);
+	/** What was laid into Laid, on the looks mesh. */
+	void SetLooks();
+	UProceduralMeshComponent* LooksMesh();
 	void Hear(const SeaShow::Show& Show, double Now, bool bSkip);
 	UProceduralMeshComponent* MakeMesh(const TCHAR* Name);
 	UAudioComponent* MakeBed(const TCHAR* Name);
@@ -201,4 +218,13 @@ private:
 	TWeakObjectPtr<UAudioComponent> UnderBed, Screws, BedsSeen[2];
 	bool bBedDulled[2] = { false, false };
 	TArray<float> FramesUnder;
+	/** The film's water (null: November's), what stirs it, a frame of it, and the shapes of a charge and a torpedo. */
+	TUniquePtr<FSeaUnderLook> Film;
+	SeaUnderFilm::Tale Stirs;
+	SeaUnderFilm::Stirred Stir;
+	SeaUnderFilm::Numbers InkNow;
+	std::vector<SeaUnderFilm::Corner> FishShape, DrumShape;
+	/** The window and which of its two pictures EyeFor gave last (a window's own number twice, and one more for the second). */
+	int32 PictureShown = INDEX_NONE;
+	bool bPictureCut = false;
 };

@@ -2819,6 +2819,7 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 		}
 		Below.Key = BattleKey;
 		Below.UnitsPerMetre = UnitsPerMetre;
+		Below.bFilm = SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaUnderFilm="); // (the row "seaunder": the water below as a film shows it, and the attack seen from there)
 		if (bFieldDay)
 		{
 			Under->SetSky(Day.SunUp, Day.SunFrom); // (step 11(d): field mode's sun, unclamped, so night under the water is night)
@@ -7948,6 +7949,10 @@ void ASeaBattle::PlanShots()
 	// whom it may go under beside the trial's own (SetMine above: ShipOut::bShown, as the surface draws)
 	SeaUnder::Director UnderPlan;
 	UnderPlan.Begin(S.Rec.Board, Under ? Under->UnheldClear() : SeaUnder::UnheldClearBy());
+	// (and, with the row "seaunder", for the attack itself: a boat that fires and a torpedo that strikes, Battle/SeaUnderTale)
+	SeaUnderFilm::Attacks UnderAttacks;
+	UnderAttacks.Begin(Under ? Under->UnheldClear() : SeaUnder::UnheldClearBy());
+	const bool bUnderAttacks = Under && Under->IsFilm();
 	size_t Given = 0;
 	auto TakeNext = [&Trial, &S, &Given, &UnderPlan]()
 	{
@@ -8265,6 +8270,10 @@ void ASeaBattle::PlanShots()
 			}
 		}
 		UnderPlan.Step(T, Trial); // U1 hook (under water): the step's effects read before they go
+		if (bUnderAttacks)
+		{
+			UnderAttacks.Step(T, Trial);
+		}
 		Trial.Effects.clear();
 		const bool bDuel = T - LastSalvoAt[0] <= 30.0 && T - LastSalvoAt[1] <= 30.0;
 		if (Step % 4 == 0 && (bDuel || LinesSeen.Num() > 0))
@@ -8633,6 +8642,12 @@ void ASeaBattle::PlanShots()
 			}
 		}
 		std::vector<SeaUnder::Window> UnderWindows = UnderPlan.Finish(Busy, Paces, S.BeginT, S.EndT);
+		if (bUnderAttacks)
+		{
+			const std::vector<SeaUnder::Window> Attacking = UnderAttacks.Finish(UnderWindows, Paces, S.BeginT, S.EndT);
+			UnderWindows.insert(UnderWindows.end(), Attacking.begin(), Attacking.end());
+			std::stable_sort(UnderWindows.begin(), UnderWindows.end(), [](const SeaUnder::Window& L, const SeaUnder::Window& R) { return L.From < R.From; });
+		}
 		if (Under->IsOn() && !ShotFolder.IsEmpty())
 		{
 			// (a picture run takes the windows as its own pictures: named by their window, so no two shots share a name)
@@ -8646,6 +8661,16 @@ void ASeaBattle::PlanShots()
 				Dived.Other = W.Escort;
 				Dived.Spot = FVector2D(W.Aim.X, W.Aim.Y);
 				Dived.Way = FVector2D(static_cast<double>(K), 0.0);
+				if (W.What == SeaUnder::Kind::Fire || W.What == SeaUnder::Kind::Strike)
+				{
+					// (an attack's own moments: the stalk and the shot, or the run in, the last yards, the blow and the gas after it)
+					const bool bFires = W.What == SeaUnder::Kind::Fire;
+					Add(Dived, *(Named + (bFires ? TEXT("-stalk") : TEXT("-run"))), FMath::Max(W.When - (bFires ? 3.2 : 2.6), W.From + 0.1));
+					Add(Dived, *(Named + (bFires ? TEXT("-shot") : TEXT("-below"))), W.When + (bFires ? 0.9 : -0.5));
+					Add(Dived, *(Named + (bFires ? TEXT("-away") : TEXT("-blow"))), W.When + (bFires ? 2.6 : 0.3));
+					Add(Dived, *(Named + TEXT("-after")), FMath::Min(W.When + (bFires ? 4.2 : 2.4), W.Until - 0.1));
+					continue;
+				}
 				Add(Dived, *Named, W.From + SeaParts::CutBefore);
 				if (W.FirstBurst > W.From + SeaParts::CutBefore + 1.0)
 				{
@@ -9256,6 +9281,7 @@ void ASeaBattle::AimEye()
 		}
 	}
 	// SeaFreeEye block ends
+	bEyeCut = bEyeCut || (Under && Under->TookCut()); // (an attack under the water holds two pictures, the row "seaunder")
 	if (bLiveBattle)
 	{
 		// (the battle he commands: his own camera, and the desk's sight of the same picture; there are no shots planned, so

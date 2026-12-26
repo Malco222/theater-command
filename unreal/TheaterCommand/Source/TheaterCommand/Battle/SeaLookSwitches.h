@@ -174,6 +174,9 @@ namespace SeaLookSwitches
 		// (a thought of our own, 26 December: each big ship's shells throw up water of their own colour, so that he can tell whose
 		// fall beside the enemy, Battle/SeaDye.h)
 		{ "TheaterSeaDye=", "0", "with Splashes", "splashes", true },
+		// (the owner, 26 December: "views of submarines underwater attacking as well as depth charges": the water below as a film
+		// shows it, and the eye under it for a boat's shot and a torpedo's hit, Battle/SeaUnderLook.h and Battle/SeaUnderTale.h)
+		{ "TheaterSeaUnderFilm=", "0", "own", "under", true },
 		// (the ship detail plan, round 1: the ships at sea, each for review pictures until the art director's Mac check; the
 		// light, the file's shade on each point and the top light, which takes a value (off or 0, none; 1 or on, 0.10; or a
 		// top light from 0.0 to 0.30: TakeReviewNumber); the skin, the rust ramp and the material's own wear; the shade,

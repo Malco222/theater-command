@@ -49,7 +49,8 @@ namespace SeaUnder
 	 * how far her casing stands over her pressure hull: her hull's middle lies half of both above her keel. */
 	inline constexpr double BoatDraught = 4.7, BoatCasing = 1.8;
 
-	enum class Kind { Pattern, Ahead, Dive, Rise, ByHand };
+	/** (Fire and Strike are Battle/SeaUnderTale's: a boat letting her torpedoes go, and one running in on a ship.) */
+	enum class Kind { Pattern, Ahead, Dive, Rise, ByHand, Fire, Strike };
 
 	/** One stretch of the battle seen from under the water. */
 	struct Window
@@ -74,6 +75,11 @@ namespace SeaUnder
 		double Heading = 0.0, Keel = 0.0, Long = 67.0, Beam = 6.2; // hers as it opened
 		int Hand = 1;                     // the eye stands to her starboard (+1) or port (-1)
 		double End = -1.0;                // she went down in it (battle seconds), else -1
+		int Fish = -1, Target = -1;       // Fire, Strike: the torpedo (the show's key); Strike: the ship it strikes (her key)
+		double When = -1.0;               // Fire: it left its tube; Strike: it struck
+		P3 HitAt, SideOut;                // Strike: where it struck her; her side there, facing out (level, length 1)
+		double Along = 0.0;               // Strike: how far ahead of her middle that is
+		double FishWay = 0.0, FishFast = 15.0; // its heading and its metres a second
 	};
 
 	/**
