@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of c29a7e94b 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of c60ab68b9 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -40274,13 +40274,13 @@
     _about: "How other countries see the player (release 2, row goodname, off unless switched on; Brian, 26 December 2026: 'how your actions inpacts how others treat you if you keep your word', 'if you start fading away you will sometimes be called out by your allies to help or they sometimes dont care', 'how you respond and your actions impact how other nations see you as a friend, enemy, or neutral country', 'feel like your apart of an alliance if you want to be or go it alone'). Read by src/campaign/goodname.ts, allycalls.ts and ownroad.ts. Views run from -100 to 100.",
     _leftIn: "The same peace, toward an ally that went to war with that enemy because he asked it to (Join my war): the heaviest of them. (The break-it playtest of 26 December 2026: Britain asked the Soviet Union into its war with Japan and bought its own peace the month Moscow declared.)",
     _sidePeace: "A peace of his own with an enemy his allies still fight, signed while he stands in the alliance (wherever it is signed: the peace talks, a price in ground, the peace button): counted by each ally that enemy still stands against. ('ownPeace' is the same done by a country that has left its alliance, which its old allies expect of it.)",
-    _deeds: "What the player did, and what it is worth: 'to' with the country it was done to, 'friends' with that country's friends and its alliance, 'mates' with the player's own allies, 'world' with everyone else. It fades evenly over 'months', down to the share 'keep' that stays for the whole war (small things fade, a betrayal sticks). The second good deed of a kind counts 'again' of the first, the third that much of the second; a bad one 'againBad' (trust is slow to earn and quick to lose).",
+    _deeds: "What the player did, and what it is worth: 'to' with the country it was done to, 'friends' with that country's friends and its alliance, 'mates' with the player's own allies, 'world' with everyone else. It fades evenly over 'months', down to the share 'keep' that stays for the whole war (small things fade, a betrayal sticks). The second good deed of a kind counts 'again' of the first, the third that much of the second; a bad one 'againBad' (trust is slow to earn and quick to lose). 'foes' is what a country at war with the one it was done to makes of it, where that differs from 'world': a Germany at war with the Soviet Union thought 2 better of a Yugoslavia that had gone to war beside Moscow.",
     again: 0.7,
     againBad: 0.9,
     deeds: {
       kept: { to: 10, friends: 4, mates: 4, world: 1, months: 24, keep: 0, word: 1 },
       broke: { to: -22, friends: -8, mates: -8, world: -4, months: 24, keep: 0, word: 1 },
-      came: { to: 25, friends: 10, mates: 6, world: 2, months: 36, keep: 0.2 },
+      came: { to: 25, friends: 10, mates: 6, world: 2, months: 36, keep: 0.2, foes: 0 },
       stood: { to: 0, friends: 0, mates: 5, world: 0, months: 12, keep: 0 },
       answered: { to: 14, friends: 5, mates: 5, world: 1, months: 24, keep: 0 },
       silent: { to: -14, friends: -4, mates: -4, world: -1, months: 18, keep: 0 },
@@ -40295,7 +40295,7 @@
       sidePeace: { to: -22, friends: 0, mates: -8, world: -3, months: 30, keep: 0.1, word: 1 },
       leftIn: { to: -50, friends: -10, mates: -12, world: -6, months: 60, keep: 0.4, word: 1 },
       turned: { to: -70, friends: -30, mates: -10, world: -20, months: 60, keep: 0.6, word: 1 },
-      freed: { to: 45, friends: 15, mates: 3, world: 4, months: 48, keep: 0.4 }
+      freed: { to: 45, friends: 15, mates: 3, world: 4, months: 48, keep: 0.4, foes: 0 }
     },
     _base: "Where a country stands before any deed is counted: at war with the player; in his alliance; fighting an enemy of his without being in his alliance; at war with an ally of his; a neutral's own leaning toward or away from his alliance (this share of its opinion); an old friendship.",
     base: { war: -60, ally: 40, sameFoe: 12, foeOfAlly: -15, lean: 0.3, friend: 12 },
@@ -40353,6 +40353,11 @@
       delete g2.flags.goodname;
       delete g2.flags.ownroad;
       delete g2.goodname;
+      const B3 = g2.council;
+      if (B3?.letters) {
+        B3.letters = B3.letters.filter((l) => !l.call);
+        if (!B3.letters.length) delete B3.letters;
+      }
     }
     return g2.flags.goodname === 1 === on2;
   }
@@ -78231,7 +78236,7 @@
     if (x.kind === "lend") return `Send me ${x.n === 1 ? "a corps" : `${x.n} corps`} at ${at(g2, x.at)} by ${monthName(x.by)}`;
     return `${blowAt(g2, g2.human, x.at) || !landingsOn(g2) ? "Attack" : "Land at"} ${at(g2, x.at)} in ${monthName(x.by)}`;
   }
-  var letDown = (g2, nat) => (g2.goodname?.deeds ?? []).some((d) => d.kind === "broke" && d.to?.includes(nat));
+  var letDown = (g2, nat) => (g2.goodname?.deeds ?? []).filter((d) => (d.kind === "broke" || d.kind === "kept" || d.kind === "answered") && d.to?.includes(nat)).at(-1)?.kind === "broke";
   function callWords(g2, l) {
     const me = g2.human, foes = foesWith(g2, l.nat), faced = Math.round(foes.reduce((s, e) => s + tiedRead(g2, l.nat, e).here, 0));
     const lead2 = foes.map((e) => ({ e, h: tiedRead(g2, l.nat, e).here })).sort((a, b) => b.h - a.h)[0];
@@ -78248,7 +78253,7 @@
     const ago = last > 0 ? g2.turn - last : began >= reach3 ? -1 : Math.max(2, g2.turn - reach3);
     const quiet2 = `your army has not attacked ${ago < 0 ? "at all" : ago > 11 ? "in more than a year" : last > 0 ? `since ${monthName(last)}` : `in ${ago} months`}`;
     const before = (g2.goodname?.deeds ?? []).some((d) => (d.kind === "silent" || d.kind === "refused") && d.to?.includes(l.nat));
-    return `${letDown(g2, l.nat) ? "Your last word to me was not kept. " : before ? "I am asking again. " : ""}${front}, and ${quiet2}. ${askWords(g2, l.asks[0])}.`;
+    return `${letDown(g2, l.nat) ? "You have let me down before. " : before ? "I am asking again. " : ""}${front}, and ${quiet2}. ${askWords(g2, l.asks[0])}.`;
   }
   function answerCall(g2, l, yes) {
     const me = g2.human, B3 = council(g2), who = newsName(g2.nations[l.nat]), danger = l.call >= NAME2.calls.danger * 100;
@@ -79389,6 +79394,7 @@
     if (void_.size && B3.letters) B3.letters = B3.letters.filter((l) => !(l.due && void_.has(l.nat) && !B3.pledges.some((x) => !x.end && x.kind === "favor" && x.by === me && x.to === l.nat)));
     B3.pledges = B3.pledges.filter((v) => !v.end || g2.turn - (v.ended ?? 0) < M2.memory);
     B3.letters = (B3.letters ?? []).filter((l) => {
+      if (l.call && !nameOn(g2)) return false;
       const gone = askGone(g2, l);
       if (gone) {
         headline(g2, "info", `${Name2(g2, l.nat)} takes back its letter to you: "${gone}"`, l.nat, l.asks[0].at, { head: `${Name2(g2, l.nat)} takes back its letter` });
