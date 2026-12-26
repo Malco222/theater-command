@@ -3180,7 +3180,7 @@ the climate's look exactly as it did, byte for byte.
     250 m through the band, and with the south's hills begun at the field's edge they climbed a cliff on ramps.
   - *Colours.* What a garden shows finer than the tiles' points lie apart must be in the plain tone too (`Spot::bFine` for
     the fields' 2 m picture), or it comes out as pink and turquoise fringes, for tiles and picture divide by each other.
-- **The suburbs' yards** (the row `yards`, OFF, 25 December; needs `outskirts` and `fieldrows`, and `beetrows` for its plants):
+- **The suburbs' yards** (the row `yards`, ON for the update after 26 December's; needs `outskirts` and `fieldrows`, and `beetrows` for its plants):
   the villas of Quarter 1 stood on one worn lawn, streets and all, a tan plain from the general's height.
   - Each villa has a plot (`Home`, laid by `LayYards` out of the houses as they were set down): from a fence 3.9 m from the
     middle of its street to the middle of the block, as wide as halfway to its neighbours, at most 26 m. Trodden round the
@@ -3670,6 +3670,26 @@ bushes, and for `LAND.hide.locate.secs` the fire back at each counted half. Now 
 stood still in cover for `LAND.los.calm` seconds. One that opens fire on the march, or fires at cover where nobody is, is
 found (`land:found`, how: `shown`), has no ambush's first fire, and is fired back at in full. 219 battles with line of
 sight: the same winner in 98 of 100, attackers win 55.3 v 54.8 in 100. Test: `tests/land-sight.test.ts`.
+
+## A battle in the jungle of Burma, and a wood in the snow (repairs without rows, 26 December)
+
+Seen in a film of a battle at Pegu in September and one at Kharkov in January:
+
+- **Jungle green.** The British, Australians, New Zealanders and Indians fought in Burma in Europe's brown serge. `armies.json`
+  has rows for them on the front `pacific` (`UK@pacific` and so on; LandMen asks for `ARMY@front` first), and
+  `LandMen::FrontAt` counts Burma and Assam (5 to 28 N, 90 to 98.5 E) as that front. The Japanese khaki is less cream: the
+  grade keeps more of the middle tones' colour in the jungle than in Normandy, for which it was mixed.
+- **The monsoon's grass.** The kunai was straw all the year. `Rained()` in LandTropic.cpp (1 while the rains fall, 0 in the
+  dry months; with `fieldrows`) greens its ground and its blades but for one in six, and it stands without plumes. Thick
+  grass takes its colour from the clump's mesh (`LandGrass::Retuft`, tips the most), so sixteen cream filaments of a plume
+  dyed the whole meadow: the clump's colours are the place to change it, not the slab's.
+- **Shell holes in suburb roofs** (with `wallwork`). `TornSlope` in LandCity.cpp lays the slope's tiles out in courses round a
+  ragged hole, with broken battens, the rafters bare across it and the loft's floor under it. It was a dark patch with
+  stripes on whole tiles.
+- **The floor of a snowy wood** is last year's leaves, soaked and grey brown (LandSnow.cpp, `Through`). It kept the autumn's
+  red brown and lay in the white like brick dust.
+- **Roots** are as dark as the foot of their trunk (LandTree.cpp, `Roots`): lit as if they faced the open sky they stood round
+  black trunks like pale skirts.
 
 ## A blocked unit waits its turn (release 2, a real rule: row `patient`)
 
