@@ -20,6 +20,7 @@ import { majorsOf } from './diplomacy';
 import { allied, assess, atWar, fights, hostileUnits, placeName, roomForAll } from './game';
 import { sightOf } from './intel';
 import { islandOf } from './islands';
+import { whatIf } from './look';
 import { farGround, marchMonths, marchOf, marchState, orderMarch, orderSeaMarch } from './marches';
 import { NAVY, armyReach, foeShores, landingOpts, lookAcross, planCrossing, plannedCrossing, seaKept, seaPath, seaReadingKept, wayWeights } from './navy';
 import { harbourShut } from './neutralports';
@@ -252,15 +253,17 @@ function weigh(g: Game, me: string, foe: string, kind: 'home' | 'step', q: Regio
   const there = force.map((w) => ({ ...w.c, reg: q.id, ap: Math.max(w.c.ap, w.c.apMax ?? 4) }));
   const risk = look.account.risk, held = seen ? hostileUnits(g, b, me) : [];
   const navy = wayWeights(g, me, look.path), clear = navy.own > 0 && navy.own >= WAYOVER.cover.odds * navy.theirs;
-  let chance: number | null = seen ? 1 : null, after: WayOver['after'] = null;
-  if (there.length && seen) {
+  // (Asked of corps that stand elsewhere today, so asked afresh: nothing a look at the war has kept is read for them, look.ts.)
+  const [chance, after] = whatIf((): [number | null, WayOver['after']] => {
+    let chance: number | null = seen ? 1 : null;
+    if (!there.length || !seen) return [chance, null];
     if (held.length) {
       const going = there.map((c) => ({ ...c, str: c.str * (1 - risk) }));
       const o = outlookOf(g, assess(g, going, b, landingOpts(g, there, b)), b, going);
       chance = o.exact ? o.chance : o.guess;
     }
-    if ((chance ?? 0) >= WAYOVER.win) after = ashoreSays(g, there, b, me, told)?.tone ?? null;
-  }
+    return [chance, (chance ?? 0) >= WAYOVER.win ? ashoreSays(g, there, b, me, told)?.tone ?? null : null];
+  });
   return {
     foe, kind, quay: q.id, beach: b.id, path: look.path, hops, barred: look.barred, bar: look.bar, risk, seen, foes: held.length,
     weight: held.reduce((n, u) => n + strength(u), 0), chance, after, force,
