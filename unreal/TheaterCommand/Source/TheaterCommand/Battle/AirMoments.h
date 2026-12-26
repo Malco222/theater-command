@@ -65,6 +65,9 @@ namespace AirMoments
 
 	/** Enemy fighters this near his bombers are coming at them (metres): some 20 battle seconds before they fire. */
 	constexpr double NearM = 25000.0;
+	/** The defender's own word that nobody goes for a raider ("NO ONE IS ATTACKING THEM") waits until it is this near to a
+	 * fighter of his that is free, or to its target: before that his squadrons are still on their way to all of them. */
+	constexpr double LooseM = 40000.0;
 
 	/** Whether most of a bomber squadron have let their bombs go: the rules keep it flying in until it leaves the board. */
 	bool BombsGone(const std::vector<AirShow::PlaneOut>& Planes, int Id);

@@ -195,8 +195,8 @@ describe('fighting on after the break (pursue)', () => {
       expect(o.pursued!.took).toBeCloseTo(took / P, 3);
       expect(['left', 'off', 'time', 'spent']).toContain(o.pursued!.ended);
       // The after card: how long he pursued and what it cost them, under the break's line; the strength line counts both.
-      expect(o.lines[1]).toMatch(/^Your army chased (the|their) .*army for (half a minute|a minute( and a half)?|\w+( and a half)? minutes) (but did it no more harm|and cost it (about )?[\d,]+ more men, (about \d+%|less than 1%) of its strength|and cost it (about \d+%|less than 1%) more of its strength)\.$/);
-      if (o.pursued!.took >= 1e-4 && o.pursued!.men >= 1) expect(o.lines[1]).toContain(` ${aboutMen(o.pursued!.men)} more men, `);
+      expect(o.lines[1]).toMatch(/^Your army chased (the|their) .*army for (half a minute|a minute( and a half)?|\w+( and a half)? minutes) (but did it no more harm|and cost it (about )?[\d,]+ more men|and cost it (about \d+%|less than 1%) more of its strength)\.$/);
+      if (o.pursued!.took >= 1e-4 && o.pursued!.men >= 1) expect(o.lines[1]).toContain(` ${aboutMen(o.pursued!.men)} more men.`);
       expect(o.lines.some((l) => l.includes(c.off.how === 'rout' ? 'counting the rout and the chase' : 'counting the chase'))).toBe(c.off.lines.some((l) => l.includes("By the day's end")));
       // And its last dispatch, by how it ended.
       const said = sim.log.filter((e) => e.what === 'land:pursuit').map((e) => e.text);

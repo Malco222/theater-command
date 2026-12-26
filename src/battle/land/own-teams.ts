@@ -49,6 +49,17 @@ export const OWN_TEAM_ID = -1_000_001;
 // LAND.atguns, release 2.)
 const WORD: Record<Exclude<Team, 'snp' | 'atg'>, [string, string]> = { mg: ['machine guns', 'MGs'], mor: ['mortars', 'mortars'] };
 
+/**
+ * A dispatch that opens with such a block's name, its verb and what follows in the plural: "I Corps mortars spring their
+ * ambush from the woods", where it read "springs its". Any other text comes back as it is.
+ */
+export function asMany(text: string, name: string): string {
+  if (!/ (?:machine guns|mortars)$/.test(name) || !text.startsWith(`${name} `)) return text;
+  const verb = (v: string): string => (v === 'is' ? 'are' : v === 'has' ? 'have' : v.replace(/s$/, ''));
+  return name + text.slice(name.length).replace(/^ [a-z]+/, (v) => ` ${verb(v.slice(1))}`).replace(/ and (runs|falls|pulls)\b/, (_, v: string) => ` and ${verb(v)}`)
+    .replace(' it fires helps the enemy find it', ' they fire helps the enemy find them').replace('knows it is there', 'knows they are there').replace(/ its /g, ' their ');
+}
+
 /** Whether a force is one of these team blocks (by its id). */
 export const isOwnTeam = (f: { corps: number }): boolean => f.corps <= OWN_TEAM_ID;
 

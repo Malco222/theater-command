@@ -144,6 +144,15 @@ namespace AirMoments
 		if (Side == 1)
 		{
 			const bool bFree = std::any_of(Groups.begin(), Groups.end(), [](const auto& Each) { return Each.second.Side == 1 && Each.second.bFighter && Presses(Each.second) && !Fights(Each.second); });
+			const auto bNear = [&Groups, Target](const AirShow::Group& Raider)
+			{
+				if (Target && std::hypot(Raider.X - Target->X, Raider.Y - Target->Y) - Target->Ring <= LooseM) return true;
+				return std::any_of(Groups.begin(), Groups.end(), [&Raider](const auto& Each)
+				{
+					const AirShow::Group& G = Each.second;
+					return G.Side == 1 && G.bFighter && Presses(G) && !Fights(G) && Apart(G, Raider) <= LooseM;
+				});
+			};
 			Moment In{ Kind::Loose, -1, 0, 0, true }, Run{ Kind::TheirRun, -1, 0, 0, true };
 			int Biggest = -1, Most = -1;
 			for (const auto& [Id, G] : Groups)
@@ -160,7 +169,7 @@ namespace AirMoments
 						Run.Group = Id;
 					}
 				}
-				else if (bFree && !Met(Id))
+				else if (bFree && !Met(Id) && bNear(G))
 				{
 					++In.Count;
 					In.Planes += G.N;

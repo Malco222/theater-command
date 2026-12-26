@@ -5,6 +5,7 @@
 #include "Battle/LandBattle.h"
 
 #include "Battle/LandBattleState.h"
+#include "Battle/LandHudWords.h"
 #include "Battle/LandLive.h"
 #include "Battle/ScreenRestRule.h"
 #include "TheaterCommand.h"
@@ -39,7 +40,9 @@ void ALandBattle::TickWatch(double Real)
 	const bool bMayGo = ScreenRest::RuleOn() && Live.IsValid() && !bLiveBroken && G.bOn && !G.bFilm && !S.NightNow.bNight && S.Rec.Me >= 0 && !S.Rec.bSetup
 		&& !G.Clipboard.Deploying() && !S.bCard && !bDecided && S.Speed > 0.0 && !S.Pass.IsOn() && S.ScreenAway <= 0.0 && !bDrag && !bAsked && !bRead;
 	// (his pointer left on a unit, whose plate he may still be reading: twice the wait)
-	S.Rest.Step(Real, bTouched, bMayGo, S.FieldHover >= 0 ? 2.0 * ScreenRest::Rest::After : ScreenRest::Rest::After);
+	// (an army near breaking, and the day's last minute: the line that says so stands while the rest is away)
+	const bool bUrgent = LandHudWords::AimAt(S.Rec, S.Battle, G.bAllBack, S.Words.BreakOwn, S.Words.BreakEnemy).IsUrgent();
+	S.Rest.Step(Real, bTouched, bMayGo, S.FieldHover >= 0 ? 2.0 * ScreenRest::Rest::After : ScreenRest::Rest::After, bUrgent);
 }
 
 bool ALandBattle::KeepUpOffered() const
