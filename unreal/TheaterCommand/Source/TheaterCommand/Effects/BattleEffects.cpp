@@ -511,6 +511,14 @@ void FBattleEffects::ShellOfSize(const FVector& WorldAt, const FString& Size, co
 	});
 }
 
+void FBattleEffects::StandsBeside(const FVector& WorldAt, const FVector& Out, float ClearMetres)
+{
+	Do([=, this]()
+	{
+		Core.StandsBeside(ToFx(WorldAt), ToFxWay(Out), ClearMetres);
+	});
+}
+
 void FBattleEffects::Skip(const FVector& WorldAt, const FVector& Heading, const FString& Ground, const FString& Nation)
 {
 	Do([=, this]()

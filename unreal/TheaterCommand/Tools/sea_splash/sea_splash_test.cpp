@@ -23,10 +23,10 @@
 #include "Battle/SeaSplashRows.h"
 
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <ctime>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -536,6 +536,77 @@ namespace
 			Said("%.1f to %.1f m out from her side, ", Inboard, Outboard) + Said("%.0f m along while she goes %.0f", With, Goes.X * Gone));
 	}
 
+	/** A shell's column a few metres off a ship's side (Battle/SeaDeluge, Beside; StandsBeside): to an eye that looks along her
+	 * the half of its picture toward her stood inside her, cut by her plates at a ruled line. */
+	void CheckBeside(const FxLamps::JsonRecipe& Recipe)
+	{
+		SeaDeluge::Ship Her;
+		Her.Heading = 0.5;
+		Her.Speed = 14.0;
+		Her.Long = 180.0;
+		Her.Beam = 18.0;
+		const double High = SeaDeluge::HighOf("sea_heavy"), Ax = std::sin(Her.Heading), Ay = std::cos(Her.Heading);
+		// (a place so far ahead of her middle, and so far out to starboard of her middle line)
+		auto Asked = [&](double Ahead, double Right, double& Out, double& Clear)
+		{
+			double X = 0.0, Y = 0.0;
+			const bool bIs = SeaDeluge::Beside(Ahead * Ax + Right * Ay, Ahead * Ay - Right * Ax, High, Her, X, Y, Clear);
+			Out = X * Ay - Y * Ax;
+			return bIs;
+		};
+		double Right = 0.0, Left = 0.0, Off = 0.0, Port = 0.0, Struck = 0.0, None = 0.0, Ahead = 0.0;
+		const bool bRight = Asked(20.0, 14.0, Right, Off), bLeft = Asked(-60.0, -17.0, Left, Port), bStruck = Asked(0.0, 3.0, None, Struck), bSoon = Asked(130.0, 14.0, Ahead, None);
+		const bool bPast = Asked(-95.0, 14.0, None, None), bFar = Asked(0.0, 60.0, None, None), bNever = Asked(400.0, 14.0, None, None);
+		Check("beside a ship: the way out from the side it stands off, and how far", bRight && bLeft && std::fabs(Right - 1.0) < 1e-9 && std::fabs(Left + 1.0) < 1e-9 && std::fabs(Off - 5.0) < 1e-9 && std::fabs(Port - 8.0) < 1e-9);
+		Check("beside a ship: also one she steams up to while it stands, never one astern, far out or far ahead; one against her plates stands at them", bSoon && !bPast && !bFar && !bNever && bStruck && std::fabs(Struck) < 1e-9);
+
+		Battle Plain, Kit;
+		for (Battle* One : { &Plain, &Kit })
+		{
+			Begin(*One, Recipe, true);
+			One->SetFilmFling(true);
+		}
+		// (her plates lie along X, five metres behind the first column; the second stands alone)
+		constexpr double Clear = 5.0;
+		const Vec By, Alone(300.0, 0.0, 0.0);
+		Kit.StandsBeside(By, Vec(0.0, 1.0, 0.0), Clear);
+		for (Battle* One : { &Plain, &Kit })
+		{
+			One->Shell(0.0, By, "sea_heavy", "water");
+			One->Shell(0.0, Alone, "sea_heavy", "water");
+		}
+		double Square = 0.0, Other = 0.0, Reached = 0.0, Reaches = 0.0, Jump = 0.0, Was = 0.0;
+		for (int Frame = 0; Frame < 240; ++Frame)
+		{
+			const double Now = Frame * Step;
+			for (int Side = 0; Side < 2; ++Side)
+			{
+				const Battle::View Eye = Side == 0 ? Looking(Vec(0.0, 400.0, 20.0), Vec(0.0, 0.0, 20.0)) : Looking(Vec(-400.0, 0.0, 20.0), Vec(0.0, 0.0, 20.0));
+				for (const float Film : { 5.0f, 9.0f })
+				{
+					const std::vector<Column> Were = Columns(Plain, Plain.Draw(Now, Eye), Film), Are = Columns(Kit, Kit.Draw(Now, Eye), Film);
+					for (size_t K = 0; K < Were.size() && K < Are.size(); ++K)
+					{
+						const double Moved = (Are[K].Foot() - Were[K].Foot()).Length();
+						if (Were[K].Foot().X > 150.0) Other = std::max(Other, Moved);
+						else if (Side == 0) Square = std::max(Square, Moved);
+						else if (Film == 5.0f && Were[K].Head().Z - Were[K].Foot().Z > 40.0)
+						{
+							// (three quarters of the picture's half is water)
+							Reached = std::max(Reached, 0.375 * Were[K].Wide() - Were[K].Foot().Y - Clear);
+							if (Now > 4.0) Reaches = std::max(Reaches, 0.375 * Are[K].Wide() - Are[K].Foot().Y - Clear);
+							Jump = std::max(Jump, std::fabs(Moved - Was));
+							Was = Moved;
+						}
+					}
+					Square += Were.size() == Are.size() ? 0.0 : 1e3;
+				}
+			}
+		}
+		Check("beside a ship: to an eye square to her side it stands where it struck, and another column does everywhere", Square < 1e-3 && Other < 1e-3, Said("%.4f m, %.4f m", Square, Other));
+		Check("beside a ship: to an eye that looks along her it has come clear of her plates, and not at a stroke", Reached > 3.0 && Reaches < 0.1 && Jump < 0.35, Said("%.1f m of it in her before, %.2f m now", Reached, Reaches) + Said(", %.2f m a frame at the most%.0s", Jump, 0.0));
+	}
+
 	void CheckLens(const FxLamps::JsonRecipe& Recipe)
 	{
 		double Closest = 0.0;
@@ -644,9 +715,9 @@ namespace
 			const Battle::View Eye = Looking(Watched + Vec(500.0, -700.0, 60.0), Watched);
 			for (int K = 0; K < 3; ++K)
 			{
-				const auto From = std::chrono::steady_clock::now();
+				const std::clock_t From = std::clock(); // (the test's own time on the processor: by the wall's clock another program beside it made it fail)
 				const int Puffs = Kits[K].Draw(T, Eye);
-				Took[K] += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - From).count();
+				Took[K] += 1000.0 * static_cast<double>(std::clock() - From) / CLOCKS_PER_SEC;
 				Laid[K] += Puffs;
 				Most[K] = std::max(Most[K], Puffs);
 				for (const Column& C : Columns(Kits[K], Puffs))
@@ -695,6 +766,7 @@ int main(int Count, char** Words)
 	CheckAboard(Recipe);
 	CheckSide(Recipe);
 	CheckBow(Recipe);
+	CheckBeside(Recipe);
 	CheckLens(Recipe);
 	CheckOthers(Recipe);
 	for (int I = 4; I < Count; ++I)

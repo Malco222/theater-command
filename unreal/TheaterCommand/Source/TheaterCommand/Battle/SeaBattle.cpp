@@ -4339,6 +4339,7 @@ void ASeaBattle::PlayEffects(bool bSkip)
 			if (Kit)
 			{
 				const char* Column = SeaSplashRows::Shell(E.What, E.Size, bSplashRows);
+				FHeavyWeather::Beside(Kit, S.Show, Column, E.At.X, E.At.Y, UnitsPerMetre, DrawnLong);
 				Kit->ShellOfSize(OnSea, UTF8_TO_TCHAR(Column), TEXT("water"), false, FVector::ZeroVector, FVector::ZeroVector, bShellDye ? Wide(E.Text) : FString());
 				if (bFlungWater)
 				{
@@ -4375,6 +4376,7 @@ void ASeaBattle::PlayEffects(bool bSkip)
 			if (Kit)
 			{
 				const char* Column = SeaSplashRows::NearMiss(E.What, bSplashRows);
+				FHeavyWeather::Beside(Kit, S.Show, Column, E.At.X, E.At.Y, UnitsPerMetre, DrawnLong);
 				Kit->ShellOfSize(OnSea, UTF8_TO_TCHAR(Column), TEXT("water"));
 				if (bFlungWater)
 				{

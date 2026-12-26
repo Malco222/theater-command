@@ -405,6 +405,9 @@ public:
 	 * dye name from the recipe's sea_splash.dyes ("pink" Nagato, "red" Kongo, "yellow" Haruna, ...; empty for none,
 	 * Yamato), and a stained foam patch. Without the sea_splash row: ShellOfSize on "water" as before. */
 	void SeaSplash(const FVector& WorldAt, float CalibreMm, const FString& Dye = FString());
+	/** The column laid next at WorldAt (ShellOfSize on "water") stands beside a ship: Out, the way out from her side, and
+	 * ClearMetres from her plates to its foot. Seen along her it moves out instead of being cut by them. */
+	void StandsBeside(const FVector& WorldAt, const FVector& Out, float ClearMetres);
 	/** The battle's wind (metres a second, world axes): smoke leans and drifts with it. */
 	void SetWind(const FVector& MetresPerSecond);
 	/** The sky or haze behind the battle's smoke as the SCREEN shows it at this hour (as GroundColour's: red, green and
