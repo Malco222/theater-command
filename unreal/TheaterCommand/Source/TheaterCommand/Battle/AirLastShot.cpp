@@ -38,6 +38,17 @@ namespace
 	{
 		return Show.Ground ? std::max(0.0, Show.Ground(At.X, At.Y)) : 0.0;
 	}
+
+	/** How far an eye that flies at Goes makes room for one of them: where the two are nearest one another in the next moments. */
+	Vec RoomFor(const Vec& Eye, const Vec& Goes, const Vec& Its, const Vec& ItsGoes, double Span)
+	{
+		const double Want = AirLastShot::RoomTimes * std::max(AirLastShot::ClearM, AirLastShot::ClearSpans * Span);
+		const Vec Off = Eye - Its, By = Goes - ItsGoes;
+		const double Fast = By.Dot(By), When = Fast > 1.0 ? std::clamp(-Off.Dot(By) / Fast, 0.0, AirLastShot::RoomAheadS) : 0.0;
+		const Vec Then = Off + By * When;
+		const double Far = Then.Length();
+		return Far < Want ? Then.Unit(Vec(0.0, 0.0, 1.0)) * (Want - Far) : Vec();
+	}
 }
 
 AirLastShot::Vec AirLastShot::Stand(double T, double Span, double Near, double Hand, const Vec& Fore, const Vec& Right)
@@ -80,6 +91,8 @@ bool AirLastShot::Begin(const AirShow::Show& Show, const Told& Now)
 		Vec Goes;
 	};
 	std::vector<Flier> Left, Up;
+	std::vector<AirRoam::Flier> Lot;
+	AirRoam::Fliers(Show, Lot);
 	for (const AirShow::PlaneOut& P : Show.Planes())
 	{
 		if (Flies(P))
@@ -103,7 +116,14 @@ bool AirLastShot::Begin(const AirShow::Show& Show, const Told& Now)
 				}
 			}
 		}
-		double Best = 0.0;
+		// (every place there is by what there is to see from it, and then the best of those with a clear way: the ways are the dear part)
+		struct Place
+		{
+			const AirShow::PlaneOut* P = nullptr;
+			double Worth = 0.0, Off = 1.0, Side = 1.0;
+			Vec Flown, All, Fore, Right;
+		};
+		std::vector<Place> Places;
 		for (const Flier& Of : Left)
 		{
 			const AirShow::PlaneOut* P = Of.P;
@@ -138,7 +158,7 @@ bool AirLastShot::Begin(const AirShow::Show& Show, const Told& Now)
 				for (const double T : { 0.5, 4.0, 10.0, 24.0 })
 				{
 					const Vec From = Stand(T, S, Off, Side, Fore, Right);
-					Worth += (T < 20.0 ? 0.2 : 0.4) * AirRoam::Worth(Show, P->At + From, Flown, Look(T, From, All, Side), Lens, 0.0);
+					Worth += (T < 20.0 ? 0.2 : 0.4) * AirRoam::Worth(Lot, P->At + From, Flown, Look(T, From, All, Side), Lens, 0.0);
 				}
 				if (Worth < WorthLeast)
 				{
@@ -147,40 +167,58 @@ bool AirLastShot::Begin(const AirShow::Show& Show, const Told& Now)
 				Worth *= P->bBurning ? BurningWorth : !P->DeadEngines.empty() ? HurtWorth : P->Struck > 0 ? StruckWorth : 1.0;
 				Worth *= About < 2 && Left.size() > 1 ? LoneWorth : 1.0;
 				Worth *= Now.Sun.Length() > 0.5 && (Now.Sun.Dot(Right) * Side > 0.0) ? SunWorth : 1.0;
-				if (Worth <= Best)
+				Places.push_back({ P, Worth, Off, Side, Flown, All, Fore, Right });
+			}
+		}
+		std::stable_sort(Places.begin(), Places.end(), [](const Place& A, const Place& B) { return A.Worth > B.Worth; });
+		for (const Place& It : Places)
+		{
+			const double S = SpanOf(*It.P);
+			// (its whole way clear of everybody, of the ground and of the cloud, each flying on as they fly now)
+			bool bClear = true;
+			for (double T = 0.0; T <= DrawS + 4.0 && bClear; T += 0.5)
+			{
+				const double Air = T * Now.Pace;
+				const Vec Eye = It.P->At + It.Flown * Air + Stand(T, S, It.Off, It.Side, It.Fore, It.Right);
+				bClear = Eye.Z > GroundAt(Show, Eye) + LowM;
+				const double Top = Show.CloudTop, Is = It.P->At.Z + It.Flown.Z * Air;
+				bClear = bClear && (Top <= 0.0 || (Eye.Z > Top + DeckM && Is > Top) || (Eye.Z < Now.Base - DeckM && Is < Now.Base));
+				for (const AirRoam::Flier& Q : Lot)
 				{
-					continue;
-				}
-				// (its whole way clear of everybody, of the ground and of the cloud, each flying on as they fly now)
-				bool bClear = true;
-				for (double T = 0.0; T <= DrawS + 4.0 && bClear; T += 0.5)
-				{
-					const double Air = T * Now.Pace;
-					const Vec Eye = P->At + Flown * Air + Stand(T, S, Off, Side, Fore, Right);
-					bClear = Eye.Z > GroundAt(Show, Eye) + LowM;
-					const double Top = Show.CloudTop, Is = P->At.Z + Flown.Z * Air;
-					bClear = bClear && (Top <= 0.0 || (Eye.Z > Top + DeckM && Is > Top) || (Eye.Z < Now.Base - DeckM && Is < Now.Base));
-					for (const Flier& Q : Up)
+					if (!bClear)
 					{
-						if (!bClear)
-						{
-							break;
-						}
-						bClear = (Q.P->At + Q.Goes * Air - Eye).Length() > std::max(ClearM, ClearSpans * SpanOf(*Q.P));
+						break;
 					}
+					bClear = (Q.At + Q.Goes * Air - Eye).Length() > std::max(ClearM, ClearSpans * Q.Span);
 				}
-				if (bClear)
+			}
+			// (nor any swing to keep her in it: making room for one of them it may be pushed close past another, or past her)
+			Vec Gives, Was;
+			for (double T = 0.0; T <= DrawS && bClear; T += TryS)
+			{
+				const double Air = T * Now.Pace;
+				const Vec Stands = Stand(T, S, It.Off, It.Side, It.Fore, It.Right);
+				Vec Makes;
+				for (const AirRoam::Flier& Q : Lot)
 				{
-					Best = Worth;
-					bOn = true;
-					Plane = P->Key;
-					Span = S;
-					Hand = Side;
-					Near = Off;
-					At = P->At;
-					Goes = Flown;
-					Middle = All;
+					Makes += RoomFor(It.P->At + It.Flown * Air + Stands, It.Flown, Q.At + Q.Goes * Air, Q.Goes, Q.Span);
 				}
+				Gives = T > 0.0 ? Gives + (Makes - Gives) * (1.0 - std::exp(-TryS / RoomInS)) : Makes;
+				const Vec Is = Look(T, Stands + Gives, It.All, It.Side);
+				bClear = T <= 0.0 || Is.Dot(Was) > std::cos(TurnMost * TryS * Deg);
+				Was = Is;
+			}
+			if (bClear)
+			{
+				bOn = true;
+				Plane = It.P->Key;
+				Span = S;
+				Hand = It.Side;
+				Near = It.Off;
+				At = It.P->At;
+				Goes = It.Flown;
+				Middle = It.All;
+				break;
 			}
 		}
 	}
@@ -220,19 +258,9 @@ AirLastShot::Vec AirLastShot::Room(const AirShow::Show& Show, const Vec& Eye) co
 	Vec Sum;
 	for (const AirShow::PlaneOut& P : Show.Planes())
 	{
-		if (!Flies(P))
+		if (Flies(P))
 		{
-			continue;
-		}
-		// (where the two are nearest one another in the next moments)
-		const double Want = RoomTimes * std::max(ClearM, ClearSpans * SpanOf(P));
-		const Vec Off = Eye - P.At, By = Goes - GoesOf(P);
-		const double Fast = By.Dot(By), When = Fast > 1.0 ? std::clamp(-Off.Dot(By) / Fast, 0.0, RoomAheadS) : 0.0;
-		const Vec Then = Off + By * When;
-		const double Far = Then.Length();
-		if (Far < Want)
-		{
-			Sum += Then.Unit(Vec(0.0, 0.0, 1.0)) * (Want - Far);
+			Sum += RoomFor(Eye, Goes, P.At, GoesOf(P), SpanOf(P));
 		}
 	}
 	return Sum;
@@ -266,4 +294,32 @@ void AirLastShot::GiveUp()
 {
 	bOn = false;
 	Out = AirDesk::BombEye::Shot();
+}
+
+double AirLastShot::Smoke::Moved(double Air, double Lit)
+{
+	const double Was = Last < 0.0 ? Lit : std::max(Last, Lit);
+	Last = Air;
+	if (Air < Was)
+	{
+		Quiet = -1.0; // (time going back: a battle opened again)
+		return 0.0;
+	}
+	if (Air - Was > SilentS)
+	{
+		// (leapt over. The next step may leap as well: laid once it flies again, not at every one of them)
+		if (Quiet < 0.0)
+		{
+			Quiet = Was;
+		}
+		Settled = 0;
+		return 0.0;
+	}
+	if (Quiet < 0.0 || ++Settled < SettleMoves)
+	{
+		return 0.0;
+	}
+	const double Back = std::min(Air - Quiet, WholeS);
+	Quiet = -1.0;
+	return Back;
 }

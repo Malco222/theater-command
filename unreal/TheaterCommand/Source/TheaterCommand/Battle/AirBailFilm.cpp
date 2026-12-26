@@ -130,7 +130,7 @@ namespace
 	}
 }
 
-bool AirBailFilm::RunSoon(const AirShow::Show& Show, int MySide, double TargetX, double TargetY)
+bool AirBailFilm::RunSoon(const AirShow::Show& Show, int MySide, double TargetX, double TargetY, double Within)
 {
 	bool bHis = false, bHisNear = false, bNear = false;
 	for (const auto& [Id, G] : Show.Groups())
@@ -139,7 +139,7 @@ bool AirBailFilm::RunSoon(const AirShow::Show& Show, int MySide, double TargetX,
 		{
 			continue;
 		}
-		const bool bThere = std::hypot(G.X - TargetX, G.Y - TargetY) < SoonM;
+		const bool bThere = std::hypot(G.X - TargetX, G.Y - TargetY) < Within;
 		bNear = bNear || bThere;
 		bHis = bHis || G.Side == MySide;
 		bHisNear = bHisNear || (bThere && G.Side == MySide);
