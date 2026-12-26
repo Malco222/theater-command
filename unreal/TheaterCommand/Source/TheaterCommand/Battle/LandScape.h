@@ -344,7 +344,7 @@ namespace LandScape
 	class Region
 	{
 	public:
-		Region(const LandField::Field& F, uint64_t InSeed) : Fd(F), Seed(InSeed) {}
+		Region(const LandField::Field& F, uint64_t InSeed) : Fd(F), Seed(InSeed), bFieldRows(F.FieldRows()), bThickGrass(F.ThickGrass()) {}
 		virtual ~Region() = default;
 		virtual Look Which() const = 0;
 		/** The look of its open land: its own; for a city on trial ("outskirts") that of the country it stands in, whose fields
@@ -602,6 +602,9 @@ namespace LandScape
 	protected:
 		const LandField::Field& Fd;
 		uint64_t Seed = 1;
+		/** The field's FieldRows and ThickGrass, asked once: they look their word up in the list of the trials, and a region is
+		 * asked of every plant and every bit of ground. */
+		const bool bFieldRows, bThickGrass;
 	};
 
 	/** Whether a bush of a land's picture stands where so much of the second ground shows (Region::OverAt), First its place in

@@ -4477,6 +4477,8 @@ namespace LandScape
 				const double Pick = Unit(Hash(S, 0xA417));
 				Mark = Sty == South ? (Pick < 0.55 ? KDome : Pick < 0.8 ? KSpire : KStation) : Sty == East ? (Pick < 0.45 ? KSpire : Pick < 0.8 ? KDome : KStation) : (Pick < 0.65 ? KSpire : KStation);
 				if (bMinarets) Mark = Pick < 0.85 ? KDome : KStation;
+				const int Season = F.Lat < 0.0 ? (F.Month + 5) % 12 + 1 : F.Month;
+				bRowsTime = F.Tried("beetrows") && Season >= 6 && Season <= 10;
 				if (F.Tried("outskirts")) MakeLand(F, S);
 				bYards = Land && F.Tried("yards");
 			}
@@ -4964,11 +4966,7 @@ namespace LandScape
 			LandField::Lies LiesOf(int C) const override { return !Land ? Region::LiesOf(C) : C == Gardens ? LandField::Lies::Planted : Land->LiesOf(C); }
 			/** Whether the gardens' plants stand in the rows the ground draws, as beet does in its field ("beetrows", June to
 			 * October there and here): else each bed's lie strewn over it. */
-			bool RowsStand() const
-			{
-				const int Season = Fd.Lat < 0.0 ? (Fd.Month + 5) % 12 + 1 : Fd.Month;
-				return Land && Fd.Tried("beetrows") && Season >= 6 && Season <= 10;
-			}
+			bool RowsStand() const { return Land && bRowsTime; }
 			bool IsBeet(int C) const override { return Land && (C == Gardens ? RowsStand() : Land->IsBeet(C)); }
 			bool BeetAt(const Spot& S) const override
 			{
@@ -6660,6 +6658,7 @@ namespace LandScape
 			double CX = 0.0, CY = 0.0;
 			Grid Main, Old, Suburb;
 			bool bYards = false;     // (the row "yards")
+			bool bRowsTime = false;  // (the row "beetrows" and its months, asked once: RowsStand is asked of every plant)
 			std::vector<Home> Steads; // the yards, block by block
 			std::unordered_map<uint64_t, std::pair<uint32_t, uint32_t>> SteadsOf; // which are a block's: the first, and past the last
 			int Mark = KSpire;
