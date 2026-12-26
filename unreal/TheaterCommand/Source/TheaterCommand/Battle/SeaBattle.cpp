@@ -6206,7 +6206,6 @@ void ASeaBattle::PoolMarks(SeaMarksPool::Shape& Into, UProceduralMeshComponent* 
 
 void ASeaBattle::FromTheRail(const std::vector<SeaShow::ManOut>& ShowMen, std::vector<SeaShow::ManOut>& MenJoined)
 {
-	constexpr double Eases = 0.6;
 	const double Now = State->BattleT;
 	// (he swims back what he went over farther along her at less than a metre a second)
 	auto Swims = [](const FOverRail& From) { return 4.0 + 1.6 * From.Along.Size(); };
@@ -6302,7 +6301,9 @@ void ASeaBattle::FromTheRail(const std::vector<SeaShow::ManOut>& ShowMen, std::v
 			continue;
 		}
 		const bool bFalls = InAir(*From, Man), bShowFalls = Man.Doing == SeaShow::Swim::Jump;
-		const double Left = 1.0 - FMath::SmoothStep(0.0, 1.0, (Now - From->At) / Eases);
+		// (out from her rail at one pace for as long as he falls, as whoever leaps does. Over in the first 0.6 seconds, on a ship
+		// that had rolled far he was shot eight metres out to her side)
+		const double Left = 1.0 - FMath::Clamp((Now - From->At) / FMath::Max(0.6, SeaSailors::JumpLasts(From->High)), 0.0, 1.0);
 		double Kept = bFalls || From->In < 0.0 ? 1.0 : 1.0 - FMath::Clamp((Now - From->In) / Swims(*From), 0.0, 1.0);
 		if (From->Holds >= 0.0)
 		{

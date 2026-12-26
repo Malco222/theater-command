@@ -569,6 +569,17 @@ namespace ShipCrew
 				Found->At = { P.Items[2].Num(), P.Items[3].Num(), P.Items[4].Num() };
 				if (Found->Row == 0) F.Falls(Found->At, S == 1 ? 1 : -1, &Found->bSheer);
 			}
+			// (more than a deck's height over the lowest of them near by: as she rolls over he would come sailing out of the sky,
+			// eight metres across her to the sea. From a carrier's flight deck they do go)
+			for (RailPlace& R : Rail)
+			{
+				double Low = R.At.Z;
+				for (const RailPlace& Q : Rail)
+				{
+					if (std::fabs(Q.At.X - R.At.X) < 15.0) Low = std::min(Low, Q.At.Z);
+				}
+				R.bHigh = R.At.Z > Low + 3.5 && !(Out.bCarrier && R.At.Z < Flight + 0.6);
+			}
 		}
 		Out.Deck.Tight.assign(F.Up.size(), 0);
 		if (static_cast<size_t>(File["tight"]["of"].Num()) == F.Up.size())
@@ -1983,7 +1994,7 @@ namespace ShipCrew
 			const Man& M = All[K];
 			if (M.Side != Side || M.Rail < 0 || (M.State != Man::Is::AtRail && M.State != Man::Is::Leaving)) continue;
 			const RailPlace& His = Her->Rails[Side > 0 ? 1 : 0][static_cast<size_t>(M.Rail)];
-			if (His.Row != 0 || Flat(M.At, His.At) > 0.5 || std::fabs(M.At.Z - His.At.Z) > 0.3) continue;
+			if (His.Row != 0 || His.bHigh || Flat(M.At, His.At) > 0.5 || std::fabs(M.At.Z - His.At.Z) > 0.3) continue;
 			const double Far = std::fabs(M.At.X - Along);
 			if (Far < Least)
 			{

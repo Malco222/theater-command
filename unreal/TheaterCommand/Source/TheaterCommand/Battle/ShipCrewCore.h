@@ -99,6 +99,7 @@ namespace ShipCrew
 		double Edge = 0.0; // how far out from her middle her side is there
 		bool bSheer = false; // nothing of hers lies outside him (Floor::Falls)
 		bool bWire = false;  // a guard rail stands there: his hands are on it
+		bool bHigh = false;  // far up over the deck beside her side, as a bridge's wing: nobody leaps from there
 	};
 
 	struct Plan
@@ -244,7 +245,7 @@ namespace ShipCrew
 		bool Leaving() const { return bLost; }
 		/** One of her men goes over the side near Along (metres ahead of amidships): the nearest of those with their hands on that
 		 * rail is taken off her and where he stood given. Never one who stands behind them, or higher up inside her: he would
-		 * fall through the deck. False: nobody stands at the rail within Reach metres of there. */
+		 * fall through the deck. Nor one on a bridge's wing (RailPlace::bHigh). False: nobody stands at the rail within Reach metres of there. */
 		bool TakeOver(double Along, int Side, double Reach, Place& OutAt, uint32_t& OutSeed);
 		/** Her man of that number in Men is off her. */
 		void Gone(size_t Which);
