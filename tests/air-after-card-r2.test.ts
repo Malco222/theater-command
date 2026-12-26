@@ -36,7 +36,7 @@ describe('what the bombs did, on the after card', () => {
     expect(c.level).toBe('Decisive defeat'); // (what was booked)
   });
 
-  it('a raid that lost its bombers, or turned back, or won keeps its stamp; and only a raid on a province has the line', () => {
+  it('a raid that lost its bombers, or turned back, or won keeps its stamp; and only a raid on a province or its airfields has the line', () => {
     const did = (over: Partial<AirReport>, w: Partial<{ bombers: number; dropped: number; flew: number; lost: number }> = {}, me: 'att' | 'def' = 'att') =>
       bombsDid(rep(over), me, { bombers: 700, dropped: 688, flew: 700, lost: 12, ...w });
     expect(did({}, { lost: 80, dropped: 640 })).toEqual({ lines: [RESULT] });
@@ -52,7 +52,10 @@ describe('what the bombs did, on the after card', () => {
     expect(did({ won: true })).toEqual({ lines: [RESULT] });
     expect(did({}, {}, 'def')).toEqual({ lines: [RESULT] });
     expect(did({}, { dropped: 0 })).toEqual({ lines: [] });
-    expect(did({ mission: 'superiority' })).toEqual({ lines: [] });
+    // (bombers in a fight for the sky go for the airfields: the line without every squadron's name)
+    expect(did({ mission: 'superiority', won: true, result: 'The airfields of the 5th Air Brigade, the 2nd Sentai and Jagdgeschwader 1 were bombed: readiness cut by 12%. 37 aircraft destroyed on the ground.' }))
+      .toEqual({ lines: ['The bombs hit the airfields: the squadrons there are 12% less ready to fly. 37 aircraft destroyed on the ground.'] });
+    expect(did({ mission: 'superiority', result: '' }, { dropped: 0 })).toEqual({ lines: [] });
     expect(did({ mission: 'ground' })).toEqual({ lines: [] });
     expect(did({}, { lost: 1 }).lines[1]).toBe('There was little there to hit: the staff counts the damage as worth less than the one aircraft it cost you.');
   });
