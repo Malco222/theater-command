@@ -451,6 +451,7 @@ public:
 	 * IsFightDecided says so, or sooner. FightSeen: the ground of the one not yet told, for the eye, and how wide it is.
 	 */
 	static bool TrueFightAsked();
+	static bool TrueLandingsAsked(); // (and those from over the sea with it: tc.Map.TrueFightLanding, CampaignLandings.cpp)
 	bool StageFight(const FMapFightAsk& Ask);
 	/**
 	 * Another country's attack on the player's troops, as the watch of the others' month comes to it: the table still shows
@@ -1364,6 +1365,12 @@ private:
 	FTheaterFight* HeldFight() const; // the one whose result has not been told yet
 	/** The way over land from one flag to another, round the towns; and how bad the worst of it is (0 open ground). */
 	double FightWay(const FVector2D& From, const FVector2D& To, TheaterMapArmies::FRoad& OutRoad) const;
+	// (an attack from over the sea: CampaignLandings.cpp) Sets it out on the best beach of the province it goes at, if one has room for
+	// three boats; the boats are made, moved and drawn beside the figures of the fight.
+	bool StageLanding(const FMapFightAsk& Ask);
+	bool MakeBoats(FTheaterFight& Now, double Until); // (true once all of them are there)
+	void MoveBoats(FTheaterFight& Now, double Time, double Grown);
+	void DrawBoats(const FTheaterFight& Now, const FRaidBrush& Brush, double Time, const FVector& Turned) const;
 	/** Shells on a place where nobody is seen to go forward. */
 	bool StageBarrage(int32 RegionId, const FVector& Where);
 	/** The map is being shown the result: those who took the ground march on from where the fight has them. */

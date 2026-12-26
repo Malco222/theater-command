@@ -87,6 +87,15 @@ namespace
 	FVector ShellPlace(const FTheaterFight& Now, const Fight::FShell& Shell, double& OutMetre)
 	{
 		OutMetre = Now.TheirMetre;
+		if (Shell.Column == Fight::AtSea && Now.Columns.Num() > 0)
+		{
+			// (among the boats, or on the sand before them)
+			const FTheaterFight::FColumn& Lands = Now.Columns[0];
+			OutMetre = Lands.Metre;
+			const std::array<double, 3> There = Lands.Road.Spot(Shell.X * OutMetre);
+			const std::array<double, 2> Goes = Lands.Road.Way(Shell.X * OutMetre, 30.0);
+			return FVector(There[0] - Goes[1] * Shell.Y * OutMetre, There[1] + Goes[0] * Shell.Y * OutMetre, There[2]);
+		}
 		if (Shell.Column < 0 || !Now.Columns.IsValidIndex(Shell.Column))
 		{
 			const FVector Ahead = Level(Now.TheirBearing), Right(-Ahead.Y, Ahead.X, 0.0);
@@ -196,6 +205,10 @@ bool ACampaignMapActor::StageFight(const FMapFightAsk& Ask)
 		return false;
 	}
 	THEATER_SPEED_SCOPE(StageFight);
+	if (Ask.bLanding)
+	{
+		return StageLanding(Ask);
+	}
 	// ---- Those who go: the armies of the corps that went in, the greatest of them first. ----
 	TArray<AArmyPiece*, TInlineAllocator<4>> Going;
 	TArray<int32, TInlineAllocator<4>> Sent; // (how many of the corps are in each)
@@ -588,6 +601,12 @@ void ACampaignMapActor::DropFight(FTheaterFight& Gone)
 		}
 	}
 	Gone.LeftBehind.Reset();
+	for (const FTheaterFight::FCraft& Craft : Gone.Boats)
+	{
+		if (UProceduralMeshComponent* Hull = Craft.Hull.Get()) { Hull->DestroyComponent(); }
+		if (UProceduralMeshComponent* Ramp = Craft.Ramp.Get()) { Ramp->DestroyComponent(); }
+	}
+	Gone.Boats.Reset();
 	if (!Gone.bHomeAgain)
 	{
 		Gone.bHomeAgain = true;
@@ -612,7 +631,7 @@ bool ACampaignMapActor::IsFightDecided() const
 {
 	const FTheaterFight* Held = HeldFight();
 	const double Clock = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
-	return !Held || (Held->bReady ? Clock - Held->Began >= Fight::Hands && !AreFightsStopped() : Clock - Held->Asked > 3.0);
+	return !Held || (Held->bReady ? Clock - Held->Began >= Held->Plan.HandsAt && !AreFightsStopped() : Clock - Held->Asked > 3.0);
 }
 
 bool ACampaignMapActor::IsFightBegun() const
@@ -696,19 +715,24 @@ void ACampaignMapActor::TellFights(TMap<int32, FVector>& Before, TMap<int32, dou
 		}
 		if (Told.Plan.bWon)
 		{
-			if (bAllOn && !Told.Plan.bYielded)
+			if (bAllOn && !Told.Plan.bYielded && Time > 1.4 * Told.Plan.Lead)
 			{
-				Told.Began = FMath::Min(Told.Began, Clock - (Fight::Decides - 0.6)); // (told early: those who have lost go now)
+				// (told early: those who have lost go now; not while boats still come in, which would be ashore at one bound)
+				Told.Began = FMath::Min(Told.Began, Clock - (Told.Plan.Lead + Fight::Decides - 0.6));
 			}
-			if (AArmyPiece* Piece = Told.Theirs.Get())
+			for (const TWeakObjectPtr<AArmyPiece>& Beaten : { Told.Theirs, Told.Inland })
 			{
-				for (const FViewCorps& Unit : Piece->GetCorps())
+				if (AArmyPiece* Piece = Beaten.Get())
 				{
-					Told.TheirCorps.Add(Unit.Id);
+					for (const FViewCorps& Unit : Piece->GetCorps())
+					{
+						Told.TheirCorps.Add(Unit.Id);
+					}
+					Piece->TroopsToFight(false);
 				}
-				Piece->TroopsToFight(false);
 			}
 			Told.Theirs.Reset();
+			Told.Inland.Reset();
 		}
 		Told.bHomeAgain = bAllOn && Told.Plan.bWon;
 	}
@@ -758,7 +782,7 @@ void ACampaignMapActor::SweepFight(FTheaterFight& Now, double Time)
 {
 	// (An army stands round its flag in one place, whoever's it is: without this the winner's tank drove up onto the wreck of
 	// the one it had beaten and seemed to burn, and so did the next tank of those who had held their ground.)
-	if (Now.bSwept || !Now.bTold || Now.Bodies.Num() == 0 || (!Now.Plan.bWon && Time < Fight::Home - SweepLasts))
+	if (Now.bSwept || !Now.bTold || Now.Bodies.Num() == 0 || (!Now.Plan.bWon && Time < Now.Plan.Lead + Fight::Home - SweepLasts))
 	{
 		return;
 	}
@@ -807,7 +831,7 @@ void ACampaignMapActor::SweepFight(FTheaterFight& Now, double Time)
 			}
 		}
 	}
-	Now.bSwept = Now.bSwept || Time > Fight::Home + 1.0; // (nobody has come)
+	Now.bSwept = Now.bSwept || Time > Now.Plan.Lead + Fight::Home + 1.0; // (nobody has come)
 }
 
 void ACampaignMapActor::MakeFight(FTheaterFight& Now)
@@ -839,7 +863,7 @@ void ACampaignMapActor::MakeFight(FTheaterFight& Now)
 		}
 		Now.Bodies[Now.Made].Mesh = StandHidden(Alone);
 	}
-	if (Now.Made < Now.Bodies.Num())
+	if (Now.Made < Now.Bodies.Num() || !MakeBoats(Now, Until))
 	{
 		return;
 	}
@@ -860,7 +884,8 @@ void ACampaignMapActor::MakeFight(FTheaterFight& Now)
 void ACampaignMapActor::MoveFight(FTheaterFight& Now, double Time)
 {
 	const double Eye = LastAskedDistance;
-	const double Both = TheaterMapArmies::Grown(Eye, Now.Joint);
+	const double Both = TheaterMapArmies::Grown(Eye, Now.Joint), Ends = Now.Plan.Lead + Fight::Home;
+	MoveBoats(Now, Time, Both);
 	for (int32 K = 0; K < Now.Bodies.Num(); ++K)
 	{
 		FTheaterFight::FBody& Body = Now.Bodies[K];
@@ -883,7 +908,22 @@ void ACampaignMapActor::MoveFight(FTheaterFight& Now, double Time)
 		}
 		double Heading = 0.0;
 		FVector At;
-		if (One.Column >= 0)
+		if (One.Boat >= 0)
+		{
+			// (over the sea: straight in, every step of it from the water's edge)
+			const FTheaterFight::FColumn& Column = Now.Columns[One.Column];
+			// (in his boat and beside it as large as it is drawn, and nearer together or farther apart with that)
+			const Fight::FBoat& Boat = Now.Plan.Boats[static_cast<size_t>(One.Boat)];
+			const double Bow = Pose.bAboard ? Now.Boats[One.Boat].X : Boat.Ground, Before = Pose.X - Bow, By = 1.0 - FMath::Clamp(Before / 8.0, 0.0, 1.0);
+			const double Size = Both * (Pose.bAboard ? Now.Boats[One.Boat].Small : 1.0), Wide = FMath::Lerp(1.0, Size, By);
+			const double Along = Bow + Before * Wide, Aside = Boat.Y + (Pose.Y - Boat.Y) * Wide;
+			Body.Metre = Column.Metre * Size;
+			const std::array<double, 3> Mid = Column.Road.Spot(Along * Column.Metre);
+			const std::array<double, 2> Heads = Column.Road.Way(Along * Column.Metre, 30.0);
+			At = FVector(Mid[0] - Heads[1] * Aside * Column.Metre, Mid[1] + Heads[0] * Aside * Column.Metre, Mid[2]);
+			Heading = BearingOf(FVector(Heads[0], Heads[1], 0.0)) + Pose.Turn;
+		}
+		else if (One.Column >= 0)
 		{
 			// From where it stands round its flag to its place in the attack, and back again where it goes back.
 			const FTheaterFight::FColumn& Column = Now.Columns[One.Column];
@@ -906,11 +946,30 @@ void ACampaignMapActor::MoveFight(FTheaterFight& Now, double Time)
 		}
 		else
 		{
-			const double In = Fight::Smooth(0.0, 1.0, Pose.Moves) * (Now.Plan.bWon ? 1.0 : 1.0 - Fight::Smooth(Fight::Home - 1.0, Fight::Home - 0.1, Pose.Moves));
+			const double In = Fight::Smooth(0.0, 1.0, Pose.Moves) * (Now.Plan.bWon ? 1.0 : 1.0 - Fight::Smooth(Ends - 1.0, Ends - 0.1, Pose.Moves));
 			Body.Metre = Now.TheirMetre * FMath::Lerp(TheaterMapArmies::Grown(Eye, Now.TheirMost), Both, In);
 			const FVector Ahead = Level(Now.TheirBearing), Right(-Ahead.Y, Ahead.X, 0.0);
 			At = Now.Stand + (Ahead * Pose.X + Right * Pose.Y) * Body.Metre;
 			Heading = Now.TheirBearing + Pose.Turn;
+			if (Now.Boats.Num() > 0 && Now.Plan.bWon && Time > Now.Plan.Lead + Fight::Decides)
+			{
+				// (thrown off a beach of a narrow island: no farther than its other shore)
+				auto Dry = [&](double Share)
+				{
+					const FVector2D On = WorldToMap(FMath::Lerp(At, Now.Stand, Share));
+					return GroundAt(On.X, On.Y) > 0.0f;
+				};
+				if (!Dry(0.0))
+				{
+					double Wet = 0.0, Ashore = 1.0;
+					for (int32 J = 0; J < 9; ++J)
+					{
+						const double Half = 0.5 * (Wet + Ashore);
+						(Dry(Half) ? Ashore : Wet) = Half;
+					}
+					At = FMath::Lerp(At, Now.Stand, Ashore);
+				}
+			}
 		}
 		Body.Pace = Pose.Pace;
 		// On the ground, tipped with it the way it points.
@@ -922,6 +981,17 @@ void ACampaignMapActor::MoveFight(FTheaterFight& Now, double Time)
 			return SurfacePoint(On.X, On.Y, 0.0).Z;
 		};
 		At.Z = Under(At);
+		if (One.Boat >= 0 && (Pose.bAboard || Pose.X < Now.Plan.Shore + 30.0))
+		{
+			// (on the floor of his boat, and under water with her; on its ramp, in the water before the sand, and on the sand)
+			const double Floor = Now.Boats[One.Boat].Sea + Pose.Deck * Body.Metre;
+			auto Wades = [&](double Off)
+			{
+				const FVector2D On = WorldToMap(At + Ahead * (Off * Body.Metre));
+				return GroundAt(On.X, On.Y) <= 0.0f ? 1.0 : 0.0;
+			};
+			At.Z = Pose.bAboard ? Floor : FMath::Lerp(FMath::Max(At.Z, Floor), Floor, (Wades(-0.7) + Wades(0.0) + Wades(0.7)) / 3.0);
+		}
 		double Climb = 0.0;
 		if (bTips)
 		{
@@ -963,7 +1033,7 @@ void ACampaignMapActor::MoveFight(FTheaterFight& Now, double Time)
 	for (const FTheaterFight::FLeft& Stays : Now.LeftBehind)
 	{
 		// (until those who left it are there again themselves, or have gone from there for good)
-		const bool bThere = bPiecesShown && !Now.bHomeAgain && Time < Fight::Home && (Stays.Column >= 0 ? Time < Now.Columns[Stays.Column].LeftAt : !Now.bTold || !Now.Plan.bWon);
+		const bool bThere = bPiecesShown && !Now.bHomeAgain && Time < Ends && (Stays.Column >= 0 ? Time < Now.Columns[Stays.Column].LeftAt : !Now.bTold || !Now.Plan.bWon);
 		if (UProceduralMeshComponent* Mesh = Stays.Mesh.Get())
 		{
 			if (Mesh->IsVisible() != bThere)
@@ -978,7 +1048,7 @@ void ACampaignMapActor::MoveFight(FTheaterFight& Now, double Time)
 	}
 	if (!Now.bHomeAgain)
 	{
-		const bool bHome = Time >= Fight::Home;
+		const bool bHome = Time >= Ends;
 		for (int32 C = 0; C < Now.Columns.Num(); ++C)
 		{
 			FTheaterFight::FColumn& Column = Now.Columns[C];
@@ -1064,7 +1134,28 @@ void ACampaignMapActor::SoundFight(FTheaterFight& Now, double Time)
 	const Fight::FPlan& Plan = Now.Plan;
 	const double Since = Now.Heard;
 	Now.Heard = Time;
-	if (Since < 0.0)
+	if (Plan.Boats.size() > 0)
+	{
+		// (the ships' guns first, where the press that sent them in has not been heard with them; and the battle as the first ramps go down)
+		if (Since < 0.0 && Now.Skips > 0.0)
+		{
+			CampaignSounds::Play(this, TEXT("ship_guns"), 0.5f);
+		}
+		if (!Now.bAshoreHeard && Time > Plan.Lead - 0.6)
+		{
+			Now.bAshoreHeard = true;
+			CampaignSounds::Play(this, TEXT("battle"), Plan.bYielded ? 0.4f : 0.75f);
+		}
+		for (const Fight::FBoat& Boat : Plan.Boats)
+		{
+			if (Boat.HitAt >= 0.0 && Boat.HitAt > Since && Boat.HitAt <= Time)
+			{
+				CampaignSounds::Play(this, TEXT("explosion"), 0.60f, 0.80f);
+				Now.LastBang = Time;
+			}
+		}
+	}
+	else if (Since < 0.0)
 	{
 		CampaignSounds::Play(this, TEXT("battle"), Plan.bYielded ? 0.45f : 0.8f);
 		if (Plan.Shells.size() > 0)
@@ -1140,7 +1231,7 @@ void ACampaignMapActor::UpdateFights()
 		if (!Now.bReady)
 		{
 			MakeFight(Now);
-			if (Now.Made < Now.Bodies.Num())
+			if (Now.Made < Now.Bodies.Num() || Now.BoatsMade < Now.Boats.Num())
 			{
 				continue;
 			}
@@ -1271,6 +1362,24 @@ void ACampaignMapActor::DrawFights(const FRaidBrush& Brush)
 		{
 			continue;
 		}
+		// ---- (over the sea) The boats: foam, what falls into the water round them, and the one that is struck. ----
+		if (Plan.Boats.size() > 0)
+		{
+			DrawBoats(Now, Brush, Time, Turned);
+			for (int32 K = 0; K < Now.Boats.Num(); ++K)
+			{
+				const Fight::FBoat& Boat = Plan.Boats[static_cast<size_t>(K)];
+				const FTheaterFight::FCraft& Craft = Now.Boats[K];
+				if (Boat.HitAt < 0.0 || Time < Boat.HitAt)
+				{
+					continue;
+				}
+				// (over where she went down, not with her)
+				const FVector Struck = FVector(Craft.At.X, Craft.At.Y, Craft.Sea) + Turned - Craft.Front * (0.5 * Boat.Long() * Craft.Metre);
+				Burst(Struck + FVector(0.0, 0.0, 0.8 * Craft.Metre), Time - Boat.HitAt, Boat.Own, 2.3 * Craft.Metre);
+				Burn(Struck + FVector(0.0, 0.0, 0.7 * Craft.Metre), Time - Boat.HitAt, Boat.Own, 0.85 * Craft.Metre, 1.5 * Craft.Metre, Now.Began + Boat.HitAt + Fight::BoatSinks - 1.6);
+			}
+		}
 		// ---- What is hit: a tank blows up and burns, a man goes down in a spurt of earth. ----
 		for (int32 K = 0; K < Now.Bodies.Num(); ++K)
 		{
@@ -1388,7 +1497,7 @@ void ACampaignMapActor::DrawFights(const FRaidBrush& Brush)
 		}
 		// ---- The haze of the battle, thickest as it is decided, and carried off. ----
 		{
-			const float Thick = static_cast<float>(0.30 * Fight::Smooth(0.8, 4.0, Time) * (1.0 - Fight::Smooth(7.0, 19.0, Time)));
+			const float Thick = static_cast<float>(0.30 * Fight::Smooth(0.8, 4.0, Time - 0.6 * Plan.Lead) * (1.0 - Fight::Smooth(7.0, 19.0, Time - Plan.Lead)));
 			if (Thick > 0.01f)
 			{
 				const FVector Middle = Now.Middle + Turned;

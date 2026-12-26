@@ -16721,7 +16721,10 @@ void ACampaignPlayerController::ConfirmWar()
 		// The landing goes in. (The card is down and the guns are heard at once; the rules answer on their own thread,
 		// with what the army ashore will ask next: speed, b414 mark 1. See AfterLanding.)
 		CampaignSounds::Play(this, TEXT("ship_guns"), 0.6f);
-		CampaignSounds::PlayLater(this, TEXT("battle"), 0.8f, 0.7f);
+		if (!HoldsLandings()) // (release 2, tc.Map.TrueFightLanding: a landing that is seen has its own sound, and one that is not is heard once that is known)
+		{
+			CampaignSounds::PlayLater(this, TEXT("battle"), 0.8f, 0.7f);
+		}
 		const int32 Beach = Asked.Region;
 		const TWeakObjectPtr<ACampaignPlayerController> Self(this);
 		Session->LandAside(PickedCorps, Beach, !bScripted,
@@ -16797,19 +16800,31 @@ void ACampaignPlayerController::ConfirmWar()
 
 void ACampaignPlayerController::AfterLanding(int32 RegionId, const FLandingResult& Result)
 {
+	if (!HoldLanding(RegionId, Result)) // (release 2, tc.Map.TrueFightLanding)
+	{
+		if (HoldsLandings() && Result.bOk)
+		{
+			CampaignSounds::Play(this, TEXT("battle"), 0.8f);
+		}
+		TellLanding(RegionId, Result, false);
+	}
+}
+
+void ACampaignPlayerController::TellLanding(int32 RegionId, const FLandingResult& Result, bool bSeen)
+{
 	FCampaignSession* Session = GetSession();
 	if (!Session)
 	{
 		return;
 	}
-	if (Map.IsValid() && Result.bOk)
+	if (Map.IsValid() && Result.bOk && !bSeen)
 	{
 		Map->AddBattleSmoke(RegionId);
 	}
 	ShowWar(Session->GetView(), Result.Moved, nullptr, true);
 	if (Result.bOk)
 	{
-		CampaignSounds::PlayLater(this, Result.bTaken ? TEXT("victory") : TEXT("defeat"), 3.2f, 0.6f);
+		CampaignSounds::PlayLater(this, Result.bTaken ? TEXT("victory") : TEXT("defeat"), bSeen ? 0.2f : 3.2f, 0.6f);
 	}
 	if (Result.Moved.Num() > 0)
 	{
@@ -18455,8 +18470,12 @@ bool ACampaignPlayerController::HoldFight(int32 RegionId, bool bMarch, bool bSto
 	FightHeld.Card = FaceOff;
 	FaceOff.bVisible = false;
 	BattleMusicUntil = FPlatformTime::Seconds() + 9.0;
+	EyeToFight();
+	return true;
+}
 
-	// The eye goes down to it, unless he has it before him already; and never up from where he is.
+void ACampaignPlayerController::EyeToFight()
+{
 	ACampaignCameraPawn* Eye = Cast<ACampaignCameraPawn>(GetPawn());
 	FVector Middle;
 	double Wide = 0.0;
@@ -18476,6 +18495,56 @@ bool ACampaignPlayerController::HoldFight(int32 RegionId, bool bMarch, bool bSto
 			RaidLook.Moves = Eye->GetMoves();
 		}
 	}
+}
+
+bool ACampaignPlayerController::HoldsLandings() const
+{
+	return ACampaignMapActor::TrueLandingsAsked() && !bNoHolding && !FightHeld.bOn && Map.IsValid() && (!bScripted || RunHasFights());
+}
+
+double ACampaignPlayerController::ShareLost(const FString& Note, const TCHAR* After, double Unsaid)
+{
+	// (priceLine in campaign-bridge.ts: "It cost you 4,200 men, 12% of those sent in, against 3,100 (9%) of theirs.")
+	const int32 Price = Note.Find(TEXT("It cost you "), ESearchCase::CaseSensitive);
+	const int32 Words = Price == INDEX_NONE ? INDEX_NONE : Note.Find(After, ESearchCase::CaseSensitive, ESearchDir::FromStart, Price);
+	const int32 Sign = Words == INDEX_NONE ? INDEX_NONE : Note.Find(TEXT("%"), ESearchCase::CaseSensitive, ESearchDir::FromStart, Words);
+	int32 Digits = Sign;
+	while (Digits > Words && FChar::IsDigit(Note[Digits - 1]))
+	{
+		--Digits;
+	}
+	return Digits == Sign ? Unsaid : FMath::Clamp(FCString::Atod(*Note.Mid(Digits, Sign - Digits)) / 100.0, 0.0, 0.6);
+}
+
+bool ACampaignPlayerController::HoldLanding(int32 RegionId, const FLandingResult& Result)
+{
+	if (!Result.bOk || !HoldsLandings())
+	{
+		return false;
+	}
+	FMapFightAsk Ask;
+	Ask.bLanding = true;
+	Ask.Region = RegionId;
+	Ask.Corps = PickedCorps;
+	for (const FCorpsMove& Ashore : Result.Moved)
+	{
+		Ask.Onward.Add(Ashore.CorpsId);
+	}
+	Ask.bWon = Result.bTaken;
+	Ask.bYielded = Result.bTaken && !Result.Note.Contains(TEXT("It cost you ")); // (it names no price where nobody stood and fought)
+	Ask.Loss = Ask.bYielded ? 0.0 : ShareLost(Result.Note, TEXT(" men, "), 0.01);
+	Ask.TheirLoss = Ask.bYielded ? 0.0 : ShareLost(Result.Note, TEXT(" against "), 0.01);
+	if (!Map->StageFight(Ask))
+	{
+		return false; // (no beach there that boats can be seen to come in to)
+	}
+	FightHeld.bOn = true;
+	FightHeld.bLanding = true;
+	FightHeld.Region = RegionId;
+	FightHeld.Since = FPlatformTime::Seconds();
+	FightHeld.Landing = Result;
+	BattleMusicUntil = FPlatformTime::Seconds() + 11.0;
+	EyeToFight();
 	return true;
 }
 
@@ -18548,8 +18617,11 @@ void ACampaignPlayerController::TellHeldFight(bool bAtOnce)
 	}
 	const FFightHeld Told = FightHeld;
 	FightHeld = FFightHeld();
-	FaceOff = Told.Card;
-	FaceOff.bVisible = true;
+	if (!Told.bLanding)
+	{
+		FaceOff = Told.Card;
+		FaceOff.bVisible = true;
+	}
 	if (RaidLook.Stage == 2 && RaidLook.bFight)
 	{
 		// (the eye stays a moment longer, to see them go on into the ground they have won; not where he would have it over)
@@ -18557,6 +18629,11 @@ void ACampaignPlayerController::TellHeldFight(bool bAtOnce)
 		RaidLook.Since = (GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0) + (bAtOnce ? 0.1 : 1.6);
 	}
 	const bool bSeen = Map.IsValid() && Map->IsFightBegun();
+	if (Told.bLanding)
+	{
+		TellLanding(Told.Region, Told.Landing, bSeen);
+		return;
+	}
 	TellFight(Told.Region, Told.bMarch, Told.bStorm, Told.bSally, Told.Result, bSeen);
 }
 // ---- (end release 2)
