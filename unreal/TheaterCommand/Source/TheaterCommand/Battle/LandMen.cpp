@@ -6371,6 +6371,30 @@ namespace LandMen
 		return true;
 	}
 
+	void Crowd::SetSkinColour(double Share)
+	{
+		const double Keep = std::clamp(Share, 0.0, 1.0);
+		if (Keep >= 1.0) return;
+		constexpr size_t SkinPaint = 7;
+		for (auto& [Name, Row] : Inner->Armies)
+		{
+			double Lin[3];
+			for (int C = 0; C < 3; ++C)
+			{
+				const double V = static_cast<double>(Row.Paint[SkinPaint] >> (16 - 8 * C) & 255u) / 255.0;
+				Lin[C] = V <= 0.04045 ? V / 12.92 : std::pow((V + 0.055) / 1.055, 2.4);
+			}
+			const double Light = 0.2126 * Lin[0] + 0.7152 * Lin[1] + 0.0722 * Lin[2];
+			uint32_t Out = 0;
+			for (const double Was : Lin)
+			{
+				const double V = std::clamp(Light + (Was - Light) * Keep, 0.0, 1.0);
+				Out = Out << 8 | static_cast<uint32_t>(std::lround(255.0 * (V <= 0.0031308 ? 12.92 * V : 1.055 * std::pow(V, 1.0 / 2.4) - 0.055)));
+			}
+			Row.Paint[SkinPaint] = Out;
+		}
+	}
+
 	bool Crowd::Build(const std::string& RecordingText, GroundFn GroundAt, std::string& OutError)
 	{
 		return Build(RecordingText, std::move(GroundAt), Options(), OutError);

@@ -403,7 +403,7 @@ namespace
 		// The sheet from above: each triangle in the field, its level, and the ground under it.
 		// (the rice country's flooded plots lie in the same sheet, told by their points' marks: each follows its own terrace and
 		// dips under the ground at its rim, so there only the way over the ground counts)
-		long Seen = 0, Tilted = 0, Bare = 0, DryUnder = 0, DrySquares = 0, Flooded = 0, Aloft = 0;
+		long Seen = 0, Tilted = 0, Bare = 0, DryUnder = 0, DrySquares = 0, Flooded = 0, Aloft = 0, Inner = 0, Sinks = 0, Mud = 0;
 		double Steepest = 0.0;
 		for (size_t K = 0; K + 2 < Sheet.Triangles.size(); K += 3)
 		{
@@ -420,6 +420,15 @@ namespace
 			{
 				++Flooded;
 				if (Mz > G.HeightAt(Mx, My) + 0.12) ++Aloft;
+				// (well inside its plot: a man there stands in the mud over his boots, and a round throws up mud)
+				const double Area = 0.5 * std::fabs((P[1][0] - P[0][0]) * (P[2][1] - P[0][1]) - (P[2][0] - P[0][0]) * (P[1][1] - P[0][1]));
+				if (Area > 12.0)
+				{
+					++Inner;
+					const double Down = G.WadeDepth(Mx, My);
+					if (Down > 0.08 && Down < 0.13) ++Sinks;
+					if (std::string(G.At(Mx, My).Fx) == "mud") ++Mud;
+				}
 				continue;
 			}
 			++Seen;
@@ -434,6 +443,7 @@ namespace
 		}
 		Check(Seen > 100 && Tilted == 0, "the river's water lies level", Fmt("%.0f triangles in the field, the steepest climbs %.3f m a metre", static_cast<double>(Seen), Steepest));
 		if (Flooded > 0) Check(Aloft * 1000 <= Flooded, "a flooded rice plot's water lies in its plot, not over the ground round it", Fmt("%.0f of %.0f triangles more than 12 cm up", static_cast<double>(Aloft), static_cast<double>(Flooded)));
+		if (Inner > 0) Check(Sinks * 20 >= Inner * 19 && Mud * 20 >= Inner * 19, "who stands in a flooded rice plot stands in its mud", Fmt("%.0f of %.0f places a hand deep, %.0f that throw up mud", static_cast<double>(Sinks), static_cast<double>(Inner), static_cast<double>(Mud)));
 		Check(Bare == 0, "who asks for the ground's height on the water gets the water's", Fmt("%.0f of %.0f places off by more than 12 cm", static_cast<double>(Bare), static_cast<double>(Seen)));
 		for (int J = 0; J < F.Rows; ++J)
 			for (int I = 0; I < F.Cols; ++I)

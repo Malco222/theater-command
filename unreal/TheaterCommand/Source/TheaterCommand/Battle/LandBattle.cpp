@@ -5566,6 +5566,12 @@ void ALandBattle::MakeMen()
 		{
 			UE_LOG(LogTheater, Warning, TEXT("Land battle: armies.json: %s"), *LandParts::Wide(ArmiesError));
 		}
+		// (faces and necks were mixed for the picture that keeps about half the middle tones' colour, as the Americans'
+		// olive drab was: calmed by as much where this one keeps more. "-TheaterLandNoCalmSkin": as they were mixed)
+		if (const double Kept = LandParts::ColourKept(S.Rec, *FieldPtr); Kept > LandKit::CoatMixedFor && !FParse::Param(FCommandLine::Get(), TEXT("TheaterLandNoCalmSkin")))
+		{
+			Crowd->SetSkinColour(LandKit::CoatMixedFor / Kept);
+		}
 	}
 	// The soldier files (Content/Models/Soldiers, the soldiers thread's): each army's own, or the one standing in
 	// (Battle/LandSoldiers.h: which, and how one is read).

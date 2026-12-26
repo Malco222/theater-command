@@ -498,6 +498,7 @@ namespace LandScape
 			LandField::Base Kind = LandField::Base::Count;
 			double X = 0.0, Y = 0.0, Yaw = 0.0;
 			uint64_t Key = 0;
+			bool bBound = false; // what bounds a field (its banks), which stays where a defenders' works lie over it
 		};
 		/** Those of S's own parcel whose middles lie within Half metres of (MX, MY) both ways (a few more may be told: the
 		 * field keeps what lies in its square and in the parcel). */

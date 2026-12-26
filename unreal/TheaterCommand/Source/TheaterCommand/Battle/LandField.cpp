@@ -567,6 +567,17 @@ namespace LandField
 		void LayBasins();
 		bool bBasins = false;
 		int BasinsLaid = 0;
+		/** The flooded plots, for a man's feet: each one's middle, way and half sides, and for each pixel of the raster that has
+		 * a plot's water on it the plot's number (from 1). Whoever stands in one stands in its mud (WadeAt). */
+		struct Flooded
+		{
+			double X = 0.0, Y = 0.0, Ca = 1.0, Sa = 0.0, HalfL = 0.0, HalfW = 0.0;
+		};
+		std::vector<Flooded> Floods;
+		std::vector<uint16_t> FloodOf;
+		/** How deep a man stands under the ground's face in a flooded plot: its soft mud takes his boots to the ankle under a
+		 * hand of water; on a bank between two plots he stands higher (less than 0). */
+		double MudAt(double X, double Y) const;
 		/** The ground's colour by a river: the mud of its bed and its edge, the earth of its cut banks. Under snow only
 		 * what stays bare there. */
 		Col Bankside(Col C, double X, double Y) const;
@@ -2737,8 +2748,32 @@ namespace LandField
 		return false;
 	}
 
+	double Ground::Impl::MudAt(double X, double Y) const
+	{
+		constexpr double Mud = 0.11, Rise = 0.16, Half = 0.25;
+		// (the plot he is in: the one of the pixels about him that he lies deepest in, so the raster's step is not felt)
+		double Deep = -1e9;
+		for (const double Dx : { -0.5, 0.5 })
+			for (const double Dy : { -0.5, 0.5 })
+			{
+				const double Qx = X + Dx * Res, Qy = Y + Dy * Res;
+				if (!InRaster(Qx, Qy)) continue;
+				const uint16_t Of = FloodOf[Pix(Qx, Qy)];
+				if (Of == 0) continue;
+				const Flooded& F = Floods[Of - 1u];
+				const double Ox = X - F.X, Oy = Y - F.Y;
+				Deep = std::max(Deep, std::min(F.HalfL - std::fabs(Ox * F.Ca + Oy * F.Sa), F.HalfW - std::fabs(Oy * F.Ca - Ox * F.Sa)));
+			}
+		if (Deep < -2.0 * Half) return 0.0;
+		// (dry ground at the parcel's edge, a lane, a house: the water ends there, and the mud with it)
+		const double Dry = std::min(Bilinear(DistE, X, Y), static_cast<double>(LaneD[Pix(X, Y)])) - 0.7;
+		return (Mud * Smooth(0.0, 0.9, Deep) - Rise * std::max(0.0, 1.0 - std::fabs(Deep + Half) / (2.0 * Half))) * Smooth(0.0, 1.0, Dry);
+	}
+
 	double Ground::Impl::WadeAt(double X, double Y) const
 	{
+		if (!FloodOf.empty() && InRaster(X, Y))
+			if (const double Mud = MudAt(X, Y); Mud != 0.0) return Mud;
 		if (!bRivers || WaterIn.empty() || !InRaster(X, Y)) return 0.0;
 		const size_t P = Pix(X, Y);
 		if (WaterIn[P] <= 0.0f || LaneD[P] < LaneWall || (OccR[P] & OcHouse)) return 0.0;
@@ -12619,6 +12654,21 @@ namespace LandField
 				const Rgb8 Says = Byte(Col{ 128.0 + 127.0 * Ca, 128.0 + 127.0 * Sa, 128.0 * B.Shade });
 				const uint8_t Leaf = static_cast<uint8_t>(std::clamp(std::lround(125.0 * B.Leaf), 0l, 250l));
 				++BasinsLaid;
+				if (Floods.size() < 65535u)
+				{
+					if (FloodOf.empty()) FloodOf.assign(static_cast<size_t>(NX) * static_cast<size_t>(NY), 0);
+					Floods.push_back({ B.X, B.Y, Ca, Sa, 0.5 * B.Long, 0.5 * B.Wide });
+					const double RX = 0.5 * (B.Long * std::fabs(Ca) + B.Wide * std::fabs(Sa)), RY = 0.5 * (B.Long * std::fabs(Sa) + B.Wide * std::fabs(Ca));
+					for (double Y = B.Y - RY; Y <= B.Y + RY + Res; Y += Res)
+						for (double X = B.X - RX; X <= B.X + RX + Res; X += Res)
+						{
+							if (!InRaster(X, Y)) continue;
+							const size_t K = Pix(X, Y);
+							const double Ox = RX0 + (K % static_cast<size_t>(NX) + 0.5) * Res - B.X, Oy = RY0 + (K / static_cast<size_t>(NX) + 0.5) * Res - B.Y;
+							if (std::fabs(Ox * Ca + Oy * Sa) > 0.5 * B.Long || std::fabs(Oy * Ca - Ox * Sa) > 0.5 * B.Wide) continue;
+							if (Pid[K] == Mine && !(OccR[K] & OcNear) && (River.Empty() || River.Off(X, Y) > 4.0)) FloodOf[K] = static_cast<uint16_t>(Floods.size());
+						}
+				}
 				std::vector<int64_t> Put(Of.size(), -1);
 				auto Lay = [&](const Point& P) {
 					const double Z = P.Z + std::min(Deep, (Deep + Under) * P.In / Shore - Under);
@@ -12790,17 +12840,30 @@ namespace LandField
 			for (const Rgb8& C : M.Near.Colours) Mean = { Mean.R + C.R, Mean.G + C.G, Mean.B + C.B };
 			if (!M.Near.Colours.empty()) Mean = Scaled(Mean, 1.0 / static_cast<double>(M.Near.Colours.size()));
 			if (bTree || !M.Cards.Empty()) Mean = bBare ? Rgb(74, 66, 56) : Rgb(44, 55, 30);
+			// (how much of a tree is bare trunk: up to where its lowest leaves hang)
+			double Bare = 0.14;
+			if (bTree && M.Cards.Points() > 60)
+			{
+				std::vector<float> Leaf(M.Cards.Points());
+				for (size_t Q = 0; Q < Leaf.size(); ++Q) Leaf[Q] = M.Cards.Positions[Q * 3 + 2];
+				std::nth_element(Leaf.begin(), Leaf.begin() + static_cast<std::ptrdiff_t>(Leaf.size() / 25), Leaf.end());
+				Bare = std::clamp(static_cast<double>(Leaf[Leaf.size() / 25]) / M.Height, 0.14, 0.6);
+			}
+			auto InWood = [&G](double X, double Y) { return G.InRaster(X, Y) && G.Rgn[G.Pix(X, Y)] == RgWoods; };
 			for (const Placed& P : G.Inst[K])
 			{
 				if (P.X < At.X0 - 8.0 || P.Y < At.Y0 - 8.0 || P.X > At.X0 + At.W * Metre + 8.0 || P.Y > At.Y0 + At.H * Metre + 8.0) continue;
-				const bool bInWood = G.InRaster(P.X, P.Y) && G.Rgn[G.Pix(P.X, P.Y)] == RgWoods;
+				const bool bInWood = InWood(P.X, P.Y);
 				const double R = std::max(bTree ? 2.3 : 1.2, static_cast<double>(M.Radius * P.Scale) * (bTree ? 1.0 : 0.9)), High = static_cast<double>(M.Height * P.ScaleZ);
 				Stand(P.X, P.Y, P.Z, R, [&](double X, double Y, double& Top, double& Under) {
 					const double Far = ((X - P.X) * (X - P.X) + (Y - P.Y) * (Y - P.Y)) / (R * R);
 					if (Far > 1.0) return false;
 					Top = P.Z + High * (bTree ? 1.0 - 0.5 * Far : 1.0 - 0.25 * Far);
-					// (a lone tree's crown stands over the light behind it; a wood is dark down to its floor)
-					Under = bTree && !bInWood ? P.Z + 0.14 * High : 0.0;
+					// (a tree's crown stands over the light behind it, and so do those along a wood's edge: the crown of one that
+					// leans out over the water, dark down to it, was a black slab on a rice field. A wood is dark down to its
+					// floor only from some way in, and never where its trees stand on tall bare trunks)
+					const bool bDark = !bTree || (Bare < 0.3 && bInWood && InWood(X, Y) && InWood(X - 6.0, Y) && InWood(X + 6.0, Y) && InWood(X, Y - 6.0) && InWood(X, Y + 6.0));
+					Under = bDark ? 0.0 : P.Z + Bare * High;
 					return true;
 				}, Col{ Mean.R * P.Tint.R / 128.0, Mean.G * P.Tint.G / 128.0, Mean.B * P.Tint.B / 128.0 });
 			}
@@ -13758,6 +13821,8 @@ namespace LandField
 			break;
 		default: Fx = CellFx == 1 || CellFx == 7 ? CellFx : Plain; break; // (a town's cell or a rock's its own; else the plain's)
 		}
+		// (a flooded plot: a round throws up mud and no dust)
+		if (Fx == Plain && !G.FloodOf.empty() && G.InRaster(X, Y) && G.FloodOf[G.Pix(X, Y)] != 0) Fx = 4;
 		S.Fx = FxWords[Fx];
 		return S;
 	}
@@ -14000,7 +14065,10 @@ namespace LandField
 					if ((!Trench.Empty() && Trench.Off(L.X, L.Y) < 1.6) || (!River.Empty() && River.Off(L.X, L.Y) < 4.0)) continue;
 					Drawn What = Drawn::Beyond;
 					const double Z = Top(L.X, L.Y, &What);
-					if (What == Drawn::Works || What == Drawn::Lane || What == Drawn::Floor) continue;
+					if (What == Drawn::Lane || What == Drawn::Floor) continue;
+					// (on a defenders' works a field keeps what bounds it, its banks: without them the plain ridge that stands
+					// for a bank far off is all there is at the lens, and it reads as a plank. What grows is trodden down there)
+					if (What == Drawn::Works && !L.bBound) continue;
 					Placed Q;
 					Q.Kind = L.Kind;
 					Q.X = static_cast<float>(L.X);

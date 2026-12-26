@@ -1553,6 +1553,22 @@ A campaign battle south of Rome in June, watched whole through the film camera, 
 
 Look at: a Sherman in the evening, bushes and a ploughed field from a man's height and from the hill, tracks across stubble.
 
+## Repairs from a battle watched in southern China (no row of their own, 26 December)
+
+- **Black slabs lay on the flooded plots.** The water's picture of what stands beside it (`Ground::MapRiver`) took each tree for a
+  dark block as high as its crown. A lone tree is now a stem and a light crown, only a wood is a dark wall, and trees that are bare or
+  stand in the plots' own rows are left out.
+- **Some banks between the plots were planks.** The grassed bank lengths of `LandAsia` were left out wherever the ground is the
+  defenders' works, and the bare ridge showed. What bounds a field (`Lined::bBound`) now stands on works too, and still never on a lane.
+- **Men walked on the water as on glass.** `Ground::MudAt`, asked first by `WadeAt`: in a flooded plot a man sinks 11 cm, a bank lifts
+  him 16 cm, and a round that strikes there throws mud (`Ground::At` gives the word "mud"), not dust.
+- **Faces were beetroot in the evening.** The kept colour again (`LandDay::ColourKept`, above): `Crowd::SetSkinColour` takes the
+  skin's colour back by as much, equally light. `-TheaterLandNoCalmSkin` is as before.
+- **Packs and webbing were white, the British and the Italians one cream** (`armies.json`): leather is brown where an army wore
+  leather, webbing khaki green, the British serge a khaki brown, the Italians in the desert grey green.
+
+Look at: a flooded plot with a bank, men in it and trees behind it, from a man's height; British and Italian men at noon in the desert.
+
 ## Haycocks of loose hay (`haycocks`, ON as a repair)
 
 The bocage's haycocks were lathed in layers of forkfuls with a lip and a shaded step each: from two metres and from the

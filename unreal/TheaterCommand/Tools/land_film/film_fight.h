@@ -669,6 +669,7 @@ namespace LandFilm
 			Men->SetRunStyles(true);
 			std::string Said;
 			if (!Men->ReadArmies(ReadFile(Content + "/Data/LandBattles/armies.json"), Said)) std::fprintf(stderr, "land film: armies.json: %s\n", Said.c_str());
+			if (Lamp.Colour > 0.0) Men->SetSkinColour(LandKit::CoatMixedFor / Lamp.Colour);
 			const std::string Folder = Content + "/Models/Soldiers/";
 			std::set<std::string> Armies;
 			for (const LandFeed::SideInfo& Side : Rec.Sides)
