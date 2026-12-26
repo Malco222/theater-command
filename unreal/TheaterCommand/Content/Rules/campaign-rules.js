@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 7175b0a1b 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of a9ec7f6c5 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -85144,11 +85144,12 @@
     const led2 = allies.every((a) => patronOf(a) === me);
     const excuse = home2 ? "The enemy stands in your own country, and nobody asks more of you." : g2.turn - Math.max(1, since) < P2.young ? "This war is young, and nobody counts yet." : mine7.army < P2.least ? "Your army is small, and nobody asks more of you." : led2 ? "Your allies follow where you lead, and nobody counts your part." : null;
     const blow3 = foes.length ? lastBlow(g2, me, foes) : -99;
-    const idle = foes.length && !excuse && !(g2.council?.pledges ?? []).some((v) => v.by === me && !v.end && v.kind !== "favor") ? g2.turn - Math.max(blow3, since) : 0;
-    const still = !(theirs > P2.floor), most = work2 > 0 && mine7.work / work2 >= P2.most, sat = idle >= P2.quiet;
+    const gap = foes.length && !excuse ? g2.turn - Math.max(blow3, since) : 0;
+    const idle = (g2.council?.pledges ?? []).some((v) => v.by === me && !v.end && v.kind !== "favor") ? 0 : gap;
+    const still = !(theirs > P2.floor), most = work2 > 0 && mine7.work / work2 >= P2.most, sat = idle >= P2.quiet, stale2 = gap >= P2.quiet;
     const quiet2 = !still && !most && sat ? idle : 0;
     const light = !excuse && (even < P2.light || quiet2 > 0);
-    return { all, even, light, full: !led2 && even >= P2.full && !sat && mine7.work / mine7.army > P2.floor, excuse, quiet: quiet2, still, blow: blow3, held: !light && !still && sat && even >= P2.full ? idle : 0 };
+    return { all, even, light, full: !led2 && even >= P2.full && !stale2 && mine7.work / mine7.army > P2.floor, excuse, quiet: quiet2, still, blow: blow3, held: !light && !still && stale2 && even >= P2.full ? gap : 0 };
   }
   function tideOf(g2, nat) {
     const from3 = g2.turn - NAME2.part.look, foes = foesWith(g2, nat);
@@ -85246,6 +85247,7 @@
     if (x.kind === "lend") return `Send me ${x.n === 1 ? "a corps" : `${x.n} corps`} at ${at(g2, x.at)} by ${monthName(x.by)}`;
     return `${blowAt(g2, g2.human, x.at) || !landingsOn(g2) ? "Attack" : "Land at"} ${at(g2, x.at)} in ${monthName(x.by)}`;
   }
+  var letDown = (g2, nat) => (g2.goodname?.deeds ?? []).some((d) => d.kind === "broke" && d.to?.includes(nat));
   function callWords(g2, l) {
     const me = g2.human, foes = foesWith(g2, l.nat), faced = Math.round(foes.reduce((s, e) => s + tiedRead(g2, l.nat, e).here, 0));
     const lead3 = foes.map((e) => ({ e, h: tiedRead(g2, l.nat, e).here })).sort((a, b) => b.h - a.h)[0];
@@ -85260,7 +85262,7 @@
     const ago = last > 0 ? g2.turn - last : began >= reach4 ? -1 : Math.max(2, g2.turn - reach4);
     const quiet2 = `your army has not attacked ${ago < 0 ? "at all" : ago > 11 ? "in more than a year" : last > 0 ? `since ${monthName(last)}` : `in ${ago} months`}`;
     const before = (g2.goodname?.deeds ?? []).some((d) => (d.kind === "silent" || d.kind === "refused") && d.to?.includes(l.nat));
-    return `${before ? "I am asking again. " : ""}${front}, and ${quiet2}. ${askWords(g2, l.asks[0])}.`;
+    return `${letDown(g2, l.nat) ? "Your last word to me was not kept. " : before ? "I am asking again. " : ""}${front}, and ${quiet2}. ${askWords(g2, l.asks[0])}.`;
   }
   function answerCall(g2, l, yes) {
     const me = g2.human, B3 = council(g2), who2 = newsName(g2.nations[l.nat]), danger = l.call >= NAME2.calls.danger * 100;
@@ -85268,9 +85270,9 @@
       note2(g2, danger ? "refused" : "declined", [l.nat]);
       return danger ? `You say not now. ${who2} is in danger, and it will remember.` : `You say not now. ${who2} is sorry to hear it, and will manage.`;
     }
-    const x = l.asks[0];
+    const x = l.asks[0], again = letDown(g2, l.nat);
     B3.pledges.push({ ...write(g2, me, l.nat, B3.next++, x), call: 1 });
-    return `You give your word. ${who2} counts on you.`;
+    return again ? `You give your word again. ${who2} will believe it when it sees your army.` : `You give your word. ${who2} counts on you.`;
   }
   function callBack(g2) {
     const B3 = nameBook(g2);
@@ -129052,14 +129054,15 @@
     const P2 = partsOf(g2), B3 = g2.goodname;
     if (!P2) return null;
     const me = P2.all[0], a = allianceOf(g2);
-    const badge = P2.excuse ? "NOBODY ASKS MORE" : P2.light ? "FADING" : P2.full ? "PULLING YOUR WEIGHT" : P2.held ? "HOLDING THE LINE" : P2.still ? "A QUIET WAR" : "A LIGHT SHARE";
+    const word3 = P2.held > 0 && me.ofWork < NAME2.part.most;
+    const badge = P2.excuse ? "NOBODY ASKS MORE" : P2.light ? "FADING" : P2.full ? "PULLING YOUR WEIGHT" : word3 ? "A PROMISE OPEN" : P2.held ? "HOLDING THE LINE" : P2.still ? "A QUIET WAR" : "A LIGHT SHARE";
     const tone = P2.excuse ? "dim" : P2.light ? "bad" : P2.full ? "good" : P2.still ? "dim" : "fair";
     const idle = B3?.idle ?? 0, steady4 = B3?.steady ?? 0;
     const waits4 = [...new Set((g2.council?.letters ?? []).filter((l) => l.call && !askGone(g2, l)).map((l) => bare2(g2, l.nat)))];
     const given3 = [...new Set((g2.council?.pledges ?? []).filter((v) => v.call && v.by === g2.human && !v.end).map((v) => bare2(g2, v.to)))];
     const shrug = B3?.shrugged !== void 0 && (B3.called === void 0 || B3.shrugged > B3.called);
     const mate = P2.all.length === 2 ? nm(g2, P2.all[1].nat) : "your allies", one2 = !a && P2.all.length === 2 ? nm(g2, P2.all[1].nat, true) : null;
-    const note5 = waits4.length ? `${listed18(waits4)} ${waits4.length === 1 ? "has" : "have"} called on you. The letter lies under LETTERS AND PROMISES. No answer at all is the worst answer.` : given3.length ? `${listed18(given3)} ${given3.length === 1 ? "counts" : "count"} on your word. Keep it, and ${a ? "the whole alliance" : "every country"} hears of it.` : P2.excuse ?? (P2.light ? `${P2.quiet ? `Your army has struck no blow at an enemy ${a ? "of your alliance" : `you share with ${mate}`} for ${P2.quiet} months.` : `Your part has been light for ${idle === 1 ? "a month" : `${Math.max(idle, 1)} months`}.`} ${idle < NAME2.calls.idle && !P2.quiet ? one2 ? `${one2} notices after three.` : "Allies notice after three." : shrug ? one2 ? `${one2} does not mind for now: its own war goes well. That changes when it turns.` : "Your allies do not mind for now: their own war goes well. That changes when it turns." : one2 ? `${one2} may call on you when it is hard pressed. While its own war goes well, it will not mind.` : "An ally that is hard pressed may call on you. One whose war goes well will not mind."}` : P2.full ? steady4 ? `Carry your share for ${NAME2.part.after - steady4 === 1 ? "one more month" : `${NAME2.part.after - steady4} more months`} and ${one2 ? mate : "your allies"} will remember it.` : one2 ? `${one2} sees that you carry your share.` : "Your allies see that you carry your share." : P2.held ? `Your army carries its share by holding its ground, and has struck no blow of its own for ${P2.held} months. Nobody blames you for that, and nobody thanks you for it either.` : P2.still ? a ? "Your alliance fights little these months, and nobody counts who does more." : `You and ${mate} fight little these months, and nobody counts who does more.` : one2 ? `${one2} carries more of the war than you do, for its size. It has said nothing yet.` : "Your allies carry more of the war than you do, for their size. Nobody has said anything yet.");
+    const note5 = waits4.length ? `${listed18(waits4)} ${waits4.length === 1 ? "has" : "have"} called on you. The letter lies under LETTERS AND PROMISES. No answer at all is the worst answer.` : given3.length ? `${listed18(given3)} ${given3.length === 1 ? "counts" : "count"} on your word. Keep it, and ${a ? "the whole alliance" : "every country"} hears of it.` : P2.excuse ?? (P2.light ? `${P2.quiet ? `Your army has struck no blow at an enemy ${a ? "of your alliance" : `you share with ${mate}`} for ${P2.quiet} months.` : `Your part has been light for ${idle <= 1 ? "a month" : `${idle} months`}.`} ${idle < NAME2.calls.idle && !P2.quiet ? one2 ? `${one2} notices after three.` : "Allies notice after three." : shrug ? one2 ? `${one2} does not mind for now: its own war goes well. That changes when it turns.` : "Your allies do not mind for now: their own war goes well. That changes when it turns." : one2 ? `${one2} may call on you when it is hard pressed. While its own war goes well, it will not mind.` : "An ally that is hard pressed may call on you. One whose war goes well will not mind."}` : P2.full ? steady4 ? `Carry your share for ${NAME2.part.after - steady4 === 1 ? "one more month" : `${NAME2.part.after - steady4} more months`} and ${one2 ? mate : "your allies"} will remember it.` : one2 ? `${one2} sees that you carry your share.` : "Your allies see that you carry your share." : word3 ? `You carry your share, though your army has struck no blow of its own for ${P2.held} months. While your word to an ally stands open, nobody blames you for that, and nobody thanks you for it either.` : P2.held ? `Your army carries its share by holding its ground, and has struck no blow of its own for ${P2.held} months. Nobody blames you for that, and nobody thanks you for it either.` : P2.still ? a ? "Your alliance fights little these months, and nobody counts who does more." : `You and ${mate} fight little these months, and nobody counts who does more.` : one2 ? `${one2} carries more of the war than you do, for its size. It has said nothing yet.` : "Your allies carry more of the war than you do, for their size. Nobody has said anything yet.");
     const out = a ? Object.keys(g2.nations).filter((x) => x !== g2.human && g2.nations[x].alive && !g2.nations[x].dormant && allied(g2, g2.human, x) && !foesWith(g2, x).length) : [];
     const apart5 = out.reduce((s, x) => s + fieldArmy(g2, x), 0) >= P2.all.reduce((s, x) => s + x.army, 0) * NAME2.part.apart;
     return {
