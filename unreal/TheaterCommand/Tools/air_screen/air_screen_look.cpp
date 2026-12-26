@@ -45,6 +45,22 @@ bool AAirBattle::AllFightersOn()
 	return ClearHudOn() && FLandLive::RuleNow(TEXT("flyAllFighters"));
 }
 
+bool AAirBattle::WingCardsOn()
+{
+	return ClearHudOn() && FLandLive::RuleNow(TEXT("flyWingCards"));
+}
+
+void AAirBattle::TakeSquadrons(const std::vector<int>& Ids, bool bAdd)
+{
+	FAirBattleState& S = *State;
+	std::string Says = std::string(bAdd ? "take and add" : "take") + " a formation of " + std::to_string(Ids.size()) + ":";
+	for (const int Id : Ids) Says += " " + std::to_string(Id);
+	Done.push_back(Says);
+	if (!bAdd) S.Hand.clear();
+	S.Hand.insert(S.Hand.end(), Ids.begin(), Ids.end());
+	S.Watch = Ids.front();
+}
+
 void AAirBattle::TakeFighters()
 {
 	FAirBattleState& S = *State;

@@ -116,7 +116,9 @@ describe('the picture steps of Grounded aircraft burn less say what the rules gi
     says('GOES OUT EACH MONTH · 22.4 has two lines for the aircraft, "Aircraft · 11.1" and "Aircraft stood down · 0.7"');
   });
 
-  it('the month ends on the second press, a raid finds two of them on the ground, and the order for those two alone puts them back', () => {
+  // (26 December 2026, joined with the campaign's line: the Chinese now take Hankow back that month, within reach of a
+  // third group that stands down, so the scene is of three groups and two fights.)
+  it('the month ends on the second press, fighting finds three of them on the ground, and the order for those three alone puts them back', () => {
     load();
     expect(TC().view().round.bright).toBe(22);
     says('22 armies at the front still have moves left: the first press shows the nudge');
@@ -124,31 +126,31 @@ describe('the picture steps of Grounded aircraft burn less say what the rules gi
     TC().act('ground:down');
     const e = TC().endMonth() as { month?: { lead?: { headline?: string } } };
     expect(TC().view().date).toBe('May 1943');
-    expect(e.month?.lead?.headline).toBe('The Pacific Fleet is struck from the air');
-    says('May 1943, and the month\'s card, which leads "The Pacific Fleet is struck from the air"');
-    const amber = list().filter((r) => r.tone === 1).map((r) => r.t);
-    expect(amber.slice(0, 2)).toEqual(['OIL RUNS OUT IN 1 MONTH', '2 STOOD-DOWN AIR GROUPS MISSED A FIGHT']);
-    says('both in amber: OIL RUNS OUT IN 1 MONTH, and under it 2 STOOD-DOWN AIR GROUPS MISSED A FIGHT');
-    const row = list().find((r) => r.t === '2 STOOD-DOWN AIR GROUPS MISSED A FIGHT')!;
+    expect(e.month?.lead?.headline).toBe('Hankow is lost');
+    says('May 1943, and the month\'s card, which leads "Hankow is lost"');
+    const amber = list().filter((r) => r.tone === 1).map((r) => r.t), oil = amber.indexOf('OIL RUNS OUT IN 1 MONTH');
+    expect(amber.slice(oil, oil + 2)).toEqual(['OIL RUNS OUT IN 1 MONTH', '3 STOOD-DOWN AIR GROUPS MISSED A FIGHT']);
+    says('both in amber: OIL RUNS OUT IN 1 MONTH, and under it 3 STOOD-DOWN AIR GROUPS MISSED A FIGHT');
+    const row = list().find((r) => r.t === '3 STOOD-DOWN AIR GROUPS MISSED A FIGHT')!;
     expect(row.k).toBe('page:oil');
-    const begins = '1st Air Brigade and 2nd Air Division stand down to save oil, and since last month there was fighting within their reach: a raid on Batavia.';
+    const begins = '1st Air Brigade, 2nd Air Division and 15th Air Brigade stand down to save oil, and since last month there was fighting within their reach: a battle at Hankow and a raid on Batavia.';
     expect(row.tip.startsWith(begins)).toBe(true);
     says(`its tip begins "${begins}"`);
-    expect(orders).toContain('press\t2 STOOD-DOWN AIR GROUPS MISSED A FIGHT');
+    expect(orders).toContain('press\t3 STOOD-DOWN AIR GROUPS MISSED A FIGHT');
     // (the playtest of 25 December 2026: the row names the order that puts back the groups it names)
     expect(row.tip).toContain('Put them back on patrol with BACK ON PATROL NEAR THE FIGHTING, which leaves the others down, or ALL BACK ON PATROL on the OIL page');
     expect(page().headline).toBe('Enough for 1.3 months at this rate: empty in July');
     says('headed "Enough for 1.3 months at this rate: empty in July"');
     const mine = can().find((r) => r.buttons.some((b) => b.act === 'ground:up'))!;
-    expect(mine.lines.join(' ').endsWith('Since last month there was fighting within reach of 1st Air Brigade and 2nd Air Division.')).toBe(true);
-    says('now ends "Since last month there was fighting within reach of 1st Air Brigade and 2nd Air Division."');
+    expect(mine.lines.join(' ').endsWith('Since last month there was fighting within reach of 1st Air Brigade, 2nd Air Division and 15th Air Brigade.')).toBe(true);
+    says('now ends "Since last month there was fighting within reach of 1st Air Brigade, 2nd Air Division and 15th Air Brigade."');
     expect(mine.buttons.map((b) => [b.label, b.act])).toEqual([['BACK ON PATROL NEAR THE FIGHTING', 'ground:near'], ['ALL BACK ON PATROL', 'ground:up']]);
     says('with two buttons beside it: BACK ON PATROL NEAR THE FIGHTING and ALL BACK ON PATROL');
     expect(orders).toContain('press\tBACK ON PATROL NEAR THE FIGHTING\tdoes');
     const up = TC().act('ground:near') as { ok: boolean; note: string; open: string };
-    expect([up.ok, up.open, up.note]).toEqual([true, 'oil', 'Two air groups are back on patrol: 1st Air Brigade and 2nd Air Division. Three air groups still stand down.']);
-    says('"Two air groups are back on patrol: 1st Air Brigade and 2nd Air Division. Three air groups still stand down."');
-    expect(resting().sort()).toEqual(['14th Air Brigade', '15th Air Brigade', '8th Air Brigade']);
+    expect([up.ok, up.open, up.note]).toEqual([true, 'oil', 'Three air groups are back on patrol: 1st Air Brigade, 2nd Air Division and 15th Air Brigade. Two air groups still stand down.']);
+    says('"Three air groups are back on patrol: 1st Air Brigade, 2nd Air Division and 15th Air Brigade. Two air groups still stand down."');
+    expect(resting().sort()).toEqual(['14th Air Brigade', '8th Air Brigade']);
     expect(can().find((r) => r.buttons.some((b) => b.act === 'ground:up'))!.buttons.map((b) => b.label)).toEqual(['ALL BACK ON PATROL']);
     says('the entry keeps the one button ALL BACK ON PATROL');
     expect(list().some((r) => /STOOD-DOWN/.test(r.t))).toBe(false);

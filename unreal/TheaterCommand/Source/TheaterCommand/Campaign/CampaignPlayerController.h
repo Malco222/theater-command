@@ -1196,6 +1196,8 @@ public:
 	/** A way of fighting picked, or put away by a second press. */
 	void PickRaisePlan(const FString& Plan);
 	void PickRaiseUnit(const FString& Key);
+	/** (Release 2, forces.ts) One more, one fewer or another unit in the force he is looking at: "force:set:break:tanks:2". */
+	void DraftForce(const FString& Action);
 	/** The city that builds what is ordered next, or none by a second press on it. */
 	void PickRaiseCity(int32 Region);
 	/** This many of a unit ordered with one press, in the city picked or wherever the rules find room. */

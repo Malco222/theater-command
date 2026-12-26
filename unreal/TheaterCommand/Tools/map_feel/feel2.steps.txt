@@ -57,8 +57,8 @@ start	FIN 1939-09 seed 1
 # 010: the opening flight skipped. Must show the chief's list with five rows, the last two NOTHING IS ON ORDER and 2 TOWNS ARE
 # WORTH BUILDING IN (the next aim has no free row here: it stands on the objectives page alone)
 key	space
-# 011: the key 1, the BUILD door. Must show the board's head "BUILD  ·  FINLAND  ·  SEPTEMBER 1939" and under it, as the
-# board's headline, "2,188 to spend, +889 a turn", on the tab UNITS
+# 011: the key 1, the BUILD door. Must show the board's head "BUILD  ·  FINLAND  ·  SEPTEMBER 1939  ·  A TURN IS A MONTH" and under it, as the
+# board's headline, "2,188 to spend, +889 a month", on the tab UNITS
 key	1
 # 012: the tab CITIES, the towns' board. Must show the staff strip beginning "You raise the forces and run the towns and
 # trade yourself." with no word of what comes first (something can be paid for), as the first row "The staff's plan" with
@@ -74,7 +74,7 @@ close
 # set by hand. Germany has 27,548 in hand and 82 towns that can take a building, 22 of them worth building in.
 # 014: the war loaded
 load	feel2-ger-may1941.save.json
-# 015: the key 1, the BUILD door. Must show the headline "27,548 to spend, +4,794 a turn", on the tab UNITS
+# 015: the key 1, the BUILD door. Must show the headline "27,548 to spend, +4,794 a month", on the tab UNITS
 key	1
 # 016: the tab CITIES. Must show the same headline and, as the FIRST row of "Build in your towns" a row named "The staff's plan" with the kind "one press, many towns", lying open:
 #   - its own line: "Building plan: 8 buildings", 6,280, 3 months, and under it "Up to a quarter of the treasury, in 8

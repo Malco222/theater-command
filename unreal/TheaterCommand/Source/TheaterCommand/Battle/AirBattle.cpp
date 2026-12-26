@@ -5750,8 +5750,8 @@ void AAirBattle::Tick(float DeltaSeconds)
 		if (BrokenAt >= 0.0)
 		{
 			// (release 2, the scramble offer: an enemy raid he met himself goes back to his staff, who meet it as the month runs on)
-			S.Note = S.bScramble ? "THE BATTLE STOPPED HERE: ITS RULES FAILED. YOUR STAFF MEETS THE RAID; BACK TO THE MAP IN A MOMENT"
-				: "THE RAID STOPPED HERE: ITS RULES FAILED. NOTHING IS BOOKED; BACK TO THE MAP IN A MOMENT";
+			S.Note = S.bScramble ? "SOMETHING WENT WRONG AND THE BATTLE HAD TO STOP. YOUR STAFF MEETS THE RAID; BACK TO THE MAP IN A MOMENT"
+				: "SOMETHING WENT WRONG AND THE RAID HAD TO STOP. NOTHING WAS LOST; BACK TO THE MAP IN A MOMENT";
 			S.NoteAge = -1.0; // (held, and put back each frame: no other note takes its place)
 			if (Now - BrokenAt > 4.0)
 			{
@@ -13058,6 +13058,10 @@ void AAirBattle::PickAt(const FVector2D& Pixel, bool bAdd)
 	if (Tag && Tag->bMine && std::find(S.Hand.begin(), S.Hand.end(), Id) == S.Hand.end())
 	{
 		S.Hand.push_back(Id);
+	}
+	if (Tag && Tag->bMine)
+	{
+		TakeWithIt(Pixel, Id); // (release 2, the row flyWingCards: one name for a formation's squadrons)
 	}
 	// (in the close view a click on a tag rides that squadron, his or the enemy's: the chase view's switch)
 	if (Tag && S.bClose && !S.bFlying && Id != S.RideGroup)

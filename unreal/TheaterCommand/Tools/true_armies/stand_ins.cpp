@@ -13,6 +13,11 @@ void UTheaterStillMesh::CreateRenderState_Concurrent(FRegisterComponentContext*)
 void UTheaterStillMesh::OnComponentDestroyed(bool) {}
 void UTheaterStillMesh::BeginDestroy() {}
 UTheaterStillMesh* UTheaterStillMesh::Make(UObject* Outer, const TCHAR* Kind) { return NewObject<UTheaterStillMesh>(Outer, FName(Kind)); }
+int32 UTheaterStillMesh::PointsOf(UProceduralMeshComponent* Mesh, int32 Section)
+{
+	const FProcMeshSection* Its = Mesh ? Mesh->GetProcMeshSection(Section) : nullptr;
+	return Its ? Its->ProcVertexBuffer.Num() : 0; // (the editing copy stays here: nothing leans in this test)
+}
 
 ACampaignMapActor::ACampaignMapActor() {}
 void ACampaignMapActor::EndPlay(const EEndPlayReason::Type) {}

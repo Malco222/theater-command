@@ -35,11 +35,17 @@ got = {"Lamp": float(m.group(1)), "Open": float(m.group(2)), "OpenLeast": float(
        "Contact": float(re.search(r'"FadeCm", ([0-9.]+)', paint).group(1)) / 100.0}
 shares = float(m.group(3)) + float(m.group(4))
 m = re.search(r"float Climbs = lerp\(([0-9.]+), ([0-9.]+), saturate\(Spot\.y\) \* saturate\(Spot\.y\)\);", look)
-is_ |= {n: float(re.search(r"\b%s = ([0-9.]+)" % n, head).group(1)) for n in ("ClimbFoot", "ClimbTop", "FlameGain", "FlameTips", "FlameTop", "FlameFoot", "FlameContact")}
+is_ |= {n: float(re.search(r"\b%s = ([0-9.]+)" % n, head).group(1)) for n in ("ClimbFoot", "ClimbTop", "FlameGain", "FlameTips", "FlameTop", "FlameFoot", "FlameContact", "FlameSides", "FlameSoot", "FlameWhole", "SootLeft")}
 got |= {"ClimbTop": float(m.group(1)), "ClimbFoot": float(m.group(2))}
 m = re.search(r"Tip = saturate\(\(Spot\.y - ([0-9.]+)\) / \(([0-9.]+) \* ([0-9.]+)\)\);", look)
 got |= {"FlameTop": float(m.group(1)), "FlameFoot": round(float(m.group(1)) + float(m.group(2)), 9), "FlameTips": float(m.group(3)),
         "FlameGain": float(re.search(r'"FlameGain", ([0-9.]+)', paint).group(1)), "FlameContact": got["Contact"] / float(re.search(r"Quick = ([0-9.]+);\n\t}", look).group(1))}
+got["FlameSides"] = float(re.search(r"Rims = saturate\(min\(Spot\.x, 1\.0 - Spot\.x\) / ([0-9.]+)\);", look).group(1))
+m = re.search(r"Burns = saturate\(\(Film\.r - ([0-9.]+)\) / ([0-9.]+)\);", look)
+got |= {"FlameSoot": float(m.group(1)), "FlameWhole": round(float(m.group(1)) + float(m.group(2)), 9)}
+m = re.search(r"\(([0-9.]+) \+ ([0-9.]+) \* Burns\);", look)
+got["SootLeft"] = float(m.group(1))
+shares += abs(float(m.group(1)) + float(m.group(2)) - 1.0)
 bad = [f"{n}: the paint has {got[n]}, LandVeil.h {is_[n]}" for n in is_ if abs(got[n] - is_[n]) > 1e-9]
 if abs(shares - 1.0) > 1e-9: bad.append("the open light's two shares are not one")
 bad += wrong

@@ -279,7 +279,8 @@ namespace TheaterMapRaid
 		// (up from its field and home to it are one and the same: the time to or from the ring, T, runs from 0 there to 1 at the field)
 		const bool bComes = Share < Joins;
 		const double At = bComes ? Joins : Leaves, Span = bComes ? Joins - MeetsFrom(P, Which) : MeetsTo(P, Which) - Leaves, T = std::min(std::fabs(Share - At) / Span, 1.0);
-		const FSpot Home = P.Rise + FSpot{ 1.1 * Which, -0.8 * Which, 0.0 }, Ring = MeetsRing(P, Which, At);
+		const double Apart = P.bRiseFar ? 0.4 : 1.0; // (an airfield is a small place: they start and land close together on it)
+		const FSpot Home = P.Rise + FSpot{ 1.1 * Apart * Which, -0.8 * Apart * Which, 0.0 }, Ring = MeetsRing(P, Which, At);
 		const FSpot Going = (MeetsRing(P, Which, At + 0.001) - MeetsRing(P, Which, At - 0.001)) * ((bComes ? -1.0 : 1.0) / 0.002); // (a share, away from the ring)
 		const double Fast = std::max(std::sqrt(Going.X * Going.X + Going.Y * Going.Y), 1.0e-6), HX = Going.X / Fast, HY = Going.Y / Fast;
 		const double Radius = std::max(2.4 * P.Wings, Fast / Lasts / 4.5);

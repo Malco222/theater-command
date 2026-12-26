@@ -493,6 +493,17 @@ describe('who goes first (the second playtest of 25 December 2026)', () => {
     expect(reckon([heavy, { ...tanks, men: 1.6 }], 200, 10, { have: 1.7, month: 0.093, short: 0, rate: 0 }).order).toEqual([0, 1]);
   });
 
+  it('counts what the armies\' replacements take of the treasury, and a store of rifles once for all of them', () => {
+    // Japan, September 1939: 29 a month come in, five of them go to the divisions in China.
+    const guns = aim('Artillery', 33, 1), pool: Pool = { have: 9, month: 1, short: 20, rate: 1.25 };
+    expect(reckon([guns, guns], 17, 29, pool).at).toEqual([1, 2]);
+    expect(reckon([guns, guns], 17, 29, { ...pool, paid: 4 }).at).toEqual([1, 3]);
+    // China: a division's rifles come in every two and a half months.
+    const foot = aim('Infantry', 0, 1, {}, { rifles: 1 }), planes = aim('Fighters', 12, 0), store: Pool = { have: 9, month: 1, short: 0, rate: 0, rifles: { have: 0.4, month: 0.4 } };
+    expect(reckon([foot, foot, planes], 20, 19, store).at).toEqual([2, 4, 0]);
+    expect(reckon([foot], 20, 19, { ...store, rifles: { have: 0.4, month: 0 } }).roads[0].ready).toBe(100);
+  });
+
   it('it does not where that one comes soon, nor where the later one could not go out today', () => {
     const heavy = aim('Heavy tanks', 88, 2, {}, { day: 4, gives: 2 }), tanks = aim('Tanks', 30.4, 1);
     const pool: Pool = { have: 1.7, month: 0.1, short: 0, rate: 0 };

@@ -449,6 +449,11 @@ private:
 
 public:
 	/**
+	 * (Release 2, tc.Map.TrueRaid; Campaign/MapRaid.h, CampaignRaids.h, CampaignRaids.cpp.) A raid as a war film shows
+	 * it: a formation of bombers, each on its own, whose bombs are seen to fall and burst.
+	 */
+	static bool TrueRaidAsked();
+	/**
 	 * A province crowded with the flags of one side (two armies or more) shows one flag, the player's own if it is there, with a count
 	 * of the others beside it; pointed at or picked, it fans them all out. This gives, for each province that is
 	 * folded up, the piece that is shown and how many are put away behind it.
@@ -1311,13 +1316,14 @@ private:
 		TSharedPtr<FTrueRaid> True; // (release 2, tc.Map.TrueRaid: it is flown machine by machine, by CampaignRaids.cpp, and the models above are not made)
 	};
 	TArray<FFlight> Flights;
-	/**
-	 * (Release 2, tc.Map.TrueRaid; Campaign/MapRaid.h, CampaignRaids.h, CampaignRaids.cpp.) A raid as a war film shows
-	 * it: a formation of bombers, each on its own, whose bombs are seen to fall and burst.
-	 */
-	static bool TrueRaidAsked();
 	/** The two ends of a raid as it is flown: its airfield in the turn of the world nearest the eye, and its target in the turn nearest the airfield. */
 	void RaidEnds(const FSortie& Sortie, FVector2D& OutField, FVector2D& OutAimed) const;
+	/**
+	 * (Brian, 26 December 2026: "Have the defense fighters come from the airfield around the city not the city center", "And return to
+	 * the air field too".) Where on the map the fighters that meet a raid take off and land: the airfield the rules name; where they
+	 * name none, the town's own, else the nearest their country holds, else the open ground where the town's would lie. False over the sea.
+	 */
+	bool MeetersField(const FSortie& Sortie, const FVector2D& Aimed, FVector2D& OutField) const;
 	void BeginTrueRaid(FFlight& Flight);
 	/** Moves every machine to where it is at this share of the raid, and says for the rest of the map where the leader is. */
 	void FlyTrueRaid(FFlight& Flight, double Share, const FVector& Field0, const FVector& Aim);
@@ -1332,6 +1338,8 @@ private:
 	/** One of its seven guns (0 to 3 the fighters', 4 to 6 the bombers' gunners): where it is and what it fires at. */
 	bool RaidGunfire(const FFlight& Flight, int32 Gun, FVector& OutMuzzle, FVector& OutMark) const;
 	void DrawTrueRaids(const FRaidBrush& Brush);
+	/** The fire of the guns round the towns under a raid, by day and by night: flash, blast, dust and the shell going up (CampaignFlak.cpp; tc.Look.FlakRing). */
+	void DrawFlakFire(const FRaidBrush& Brush);
 	/** What a raid lights by night (CampaignRaidNight.cpp): real lamps in its fires, its bombs' flashes and its flares, the flares themselves and the light guns' tracer. Nothing by day. */
 	void LightTrueRaids(const FRaidBrush& Brush);
 	void PutOutRaidLamps();
@@ -1975,8 +1983,17 @@ private:
 		FVector Pivot = FVector::ZeroVector;    // (what it turns about: its trunnion)
 		double Rest = 0.0;                      // (the bearing it lies at when nobody comes, degrees)
 		double Turned = 0.0, Raised = 70.0;     // (its bearing and its height now)
+		bool bLaid = true;                      // (it points at what it is to fire at, near enough: a gun still turning holds its fire)
+		// (its last shots, the newest first, each where the barrel's mouth was as it fired: the smoke stays there when the gun turns on)
+		struct FShot
+		{
+			double At = -1.0e9;
+			FVector Mouth = FVector::ZeroVector, Bore = FVector::UpVector;
+		};
+		FShot Shots[3];
 	};
 	TMap<int32, TArray<FFlakGun>> FlakGuns;
+	double FlakLooked = -1.0e9; // (when the guns' fire was last drawn: DrawFlakFire)
 	/**
 	 * (CampaignFlak.cpp.) The guns of a town with their crews, laid when the eye is near enough to know a man from a
 	 * post. While bombers come over, the guns turn after the leader: they are then one model of their own that is laid
@@ -2107,7 +2124,8 @@ private:
 		double Length = 0.0;
 		int32 Steps = 1;
 		FBox2D Bounds = FBox2D(ForceInit); // (where its ribbon's points lie, and a little more)
-		int32 Line = INDEX_NONE; // (the section it was last laid in: 0 the frontier, 1 the province line, 2 the pale one)
+		int32 Line = INDEX_NONE; // (the kind of line it was last laid as: 0 the frontier, 1 the province line, 2 the pale one)
+		int32 Square = 0; // (tc.Speed.BordersSquares: the square of country it lies in)
 		TArray<FVector> Laid[2]; // (its ribbon's points as laid, at a province line's width [0] and a frontier's [1]: made when first wanted, and again when the ground under them changes)
 	};
 	TArray<FBorderEdge> BorderEdges;
@@ -2118,6 +2136,27 @@ private:
 	void BuildBordersKept();
 	/** A fine sheet has stood up or been taken away over Box: the frontier lines over and around it are laid again next time. */
 	void ForgetBorderEdges(const FBox2D& Box);
+	/** Lays an edge's ribbon at a frontier's width or a province line's, if it is not kept from before, and puts it into Into. */
+	void AddBorderEdge(FBorderEdge& Edge, bool bNational, const FColor& Ink, FCampaignMeshBuffers& Into);
+	/** Every ribbon is laid again where the ground has been laid at another height since. */
+	void KeepBorderScale();
+	/**
+	 * (Speed, tc.Speed.BordersSquares.) The edges by squares of country, and the lines in a section for each kind and
+	 * square: the frontiers of every square first, then the province lines, then the pale ones, Line * squares + square,
+	 * so that the kinds lie over one another as they did in three sections. A province that changes hands then has only
+	 * the sections laid again that its own edges are in, or were.
+	 */
+	TArray<TArray<int32>> BorderSquareEdges; // (each square's edges, in the order they were learned; empty until the switch is first on)
+	TArray<TArray<int32>> BorderRegionEdges; // (and each province's, by where it stands in the map's: those it is on either side of)
+	TArray<FString> BorderHolders; // (who held each province as the squares were last laid, by the same count)
+	TArray<int8> BorderDark; // (and whether his is a dark country, whose province lines are pale)
+	TArray<bool> BorderSquareStale; // (a section to be laid again)
+	TArray<bool> BorderSeamLaid; // (whether the twin over the world's seam has the section as it is laid now: LayOverSeam)
+	int32 BorderFrontiers = 0; // (how many of the edges are frontiers now)
+	bool bBordersInSquares = false; // (the form that BorderMesh is laid in)
+	void SetBordersInSquares(bool bSquares);
+	void SquareBorderEdges();
+	void BuildBordersInSquares();
 	double InkBegan = 0.0, PaintStepped = 0.0;
 	// ---- (release 2, the front you can read) ----
 	float InkSeconds = 1.0f; // how long ink takes to cross a province: release 1's second, the art director's ruling of 22 November (run 3); "-TheaterInkSeconds=1.5" for the plan's second and a half

@@ -196,7 +196,16 @@ namespace LandFilm
 				if (B.Fires.Skin(P).Triangles.empty()) continue;
 				Draw D;
 				D.M = &B.Fires.Skin(P);
-				D.Mat = MatGround;
+				// (on the fields' own paint with the share of each point that is its own, as the game's SendBurnt hands it on: black
+				// ground and straw meet by the clod there and not as one smear)
+				if (GroundSurface().bOn && !GroundSurface().Map.Paint.empty())
+				{
+					Unpainted& Thin = Charred[P];
+					Thin.Burnt = { { 0u, static_cast<uint32_t>(D.M->Points()) } };
+					B.G->UnpaintLaid(*D.M, ThrownOn(*B.G), Thin);
+					D.Thin = &Thin;
+				}
+				D.Mat = D.Thin ? MatField : MatGround;
 				Sc.Draws.push_back(D);
 			}
 			Took.FieldTris = Sc.Tris;
@@ -272,6 +281,7 @@ namespace LandFilm
 		std::vector<float> Open;    // (a pixel's near dark: 1 open)
 		std::vector<float> Covered; // (how much of a pixel is the kit's own fire and light)
 		FilmPic Sheets[6];
+		std::map<int, Unpainted> Charred; // (the burnt fields' skins as M_LandFields takes them, by their patch)
 		float Gain = 1.0f;
 		double Candela = 2000.0;
 		int MostLamps = 2;
@@ -1136,6 +1146,7 @@ namespace LandFilm
 						}
 						else
 						{
+							if (P.Own && P.Own->SootTo > 0.0) A *= static_cast<float>(P.Own->SootLeft + (1.0 - P.Own->SootLeft) * std::clamp((Shows[0] - P.Own->SootFrom) / (P.Own->SootTo - P.Own->SootFrom), 0.0, 1.0));
 							const float Fire[3] = { Lit22(Shows[0]), Lit22(Shows[1]), Lit22(Shows[2]) }, Off[3] = { 1.0f, 0.94f, 0.89f };
 							const float Soot = std::clamp((Fire[2] - 0.17f * Fire[0]) * 1.35f, 0.0f, 1.0f) * (1.0f - P.Told[2]);
 							for (int K = 0; K < 3; ++K) Shows[K] = std::max(Fire[K] - Soot * Off[K], 0.0f) * 3.0f;
@@ -1156,6 +1167,11 @@ namespace LandFilm
 						{
 							const float Low = std::clamp((1.0f - V) / static_cast<float>(P.Own->Foot), 0.0f, 1.0f);
 							A *= Low * Low * (3.0f - 2.0f * Low);
+						}
+						if (P.Own->Rims > 0.0)
+						{
+							const float In = std::clamp(std::min(U, 1.0f - U) / static_cast<float>(P.Own->Rims), 0.0f, 1.0f);
+							A *= In * In * (3.0f - 2.0f * In);
 						}
 						if (P.Own->Tips > 0.0)
 						{

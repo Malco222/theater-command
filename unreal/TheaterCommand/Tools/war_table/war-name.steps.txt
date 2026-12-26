@@ -1,0 +1,94 @@
+# Your word follows you, 26 December 2026 (release 2, row goodname). Brian: "to make it feel like your apart of an alliance if
+# you want to be or go it alone? and how your actions inpacts how others treat you if you keep your word", "if you start
+# fading away you will sometimes be called out by your allies to help or they sometimes dont care", and "how you respond and
+# your actions impact how other nations see you as a friend, enemy, or neutral country".
+# What these steps show: the switch, the page WHERE YOU STAND with its ladder from friends down to enemies, one country picked,
+# the two ways out of an alliance asked and not taken, an ally's letter to a player who has faded, his answer, and the month after.
+# Run with the release 2 ship list, beside -TheaterShots=<folder> -TheaterSteps=<this file>, in Brian's window (1441 by 878),
+# with -TheaterWorld -TheaterFar (the saved war is of the whole world) and -TheaterScreenSize=medium.
+# Each step's picture is step-NNN.png. While the war table is open "press" finds its painted places by their words.
+# Every sentence quoted below is what the rules gave in the cloud for this saved war on the version this file came with
+# (tests/war-name-steps-r2 pins them). The look is Tools/war_table's to the pixel but for the engine's own letters: pictures of
+# these screens drawn in the cloud lie in /mnt/project-files/allied-meetings/good-name/page/.
+# The saved war is Italy's, January 1942. The computer played every country from September 1939; the seat was then given to
+# the player and Italy's army left without orders, so that its part in the Axis' war grew light: Germany shrugged in November
+# 1941 ("its own war goes well without you"), and Romania wrote in December.
+# WRONG anywhere: words cut off or over each other, a grey box in place of a flag, a mark on a ladder that stands outside its
+# bar, the top bar or the chief's list showing through, a click sound missing.
+
+# ---- The switch -----------------------------------------------------------------------------------------------------------------
+# 001: the war loaded. The chief's list must hold the row ROMANIA CALLS ON YOU
+load	war-name-ita-jan1942.save.json
+# 002-004: MENU, OPTIONS, then the shelf THIS WAR
+press	MENU
+press	OPTIONS
+press	THIS WAR
+# 005: its row brought into view. Must show "Your word follows you" reading ON
+scroll-to	Your word follows you
+# 006: back to the war
+press	BACK TO THE WAR
+
+# ---- Where you stand ------------------------------------------------------------------------------------------------------------
+# 007: DIPLOMACY. Must show among its buttons WHERE YOU STAND and LETTERS AND PROMISES
+open-page	powers
+# 008: WHERE YOU STAND. The page is gone, the frame is put away, the map is dimmed. Must show "How the world sees Italy", a bar
+# across the top with three counts ("6 COUNTRIES COUNT YOU A FRIEND", "42 ARE NEITHER", "7 SEE AN ENEMY"), a list of countries each
+# with its flag and a mark on a ladder from red to green, and on the right "YOUR PART IN THE WAR OF THE AXIS" with the badge FADING,
+# "You field 21% of your alliance's army and carry 5% of its fighting in the last three months." and "Romania has called on you.
+# The letter lies under LETTERS AND PROMISES. No answer at all is the worst answer."
+press	WHERE YOU STAND
+# 009: Germany, in the list. Must show its flag large, the badge COUNTS YOU A FRIEND, "It stands in your alliance." and under
+# WHAT THAT CHANGES "It pays for an attack you promise when it sees it. Keep a promise, and it pays ahead."
+press	Germany
+# 010: the tab Your allies. Must show "THE COUNTRIES OF YOUR ALLIANCE" and only the Axis in the list
+press	Your allies
+# 011: the tab At war with you. Must show "THE COUNTRIES YOU ARE AT WAR WITH"
+press	At war with you
+# 012: the Soviet Union, in the list. Must show the badge AT WAR WITH YOU and "You are at war. Only a country that goes its own
+# way can ask an enemy to let it out."
+press	Soviet Union
+
+# ---- The two ways out, asked and not taken ----------------------------------------------------------------------------------
+# 013: WALK OUT TONIGHT. Nothing has happened yet. Must show the question "Walk out of the Axis tonight?" with "You are gone
+# today. Germany, Romania, Hungary and 3 more wake up to the news." and "Every ally you leave remembers it for the rest of the
+# war, and the whole world hears that you walk out on your friends."
+press	WALK OUT TONIGHT
+# 014: NO, STAY AS YOU ARE. The question is gone and the two buttons stand as before
+press	NO, STAY AS YOU ARE
+# 015: GIVE NOTICE. Must show "Your allies are told today. You stay until April, and can change your mind until then." and "Your
+# old allies think a little less of you for about two years. Nobody else holds it against you."
+press	GIVE NOTICE
+# 016: NO, STAY AS YOU ARE
+press	NO, STAY AS YOU ARE
+# 017: Esc. The map with the whole frame back, and the pointer working on it
+close
+
+# ---- An ally calls ------------------------------------------------------------------------------------------------------------
+# 018: DIPLOMACY
+open-page	powers
+# 019: LETTERS AND PROMISES. Must show the book, "Letters and promises", with Romania's letter and its flag: "I have 23 of the
+# Soviet Union's divisions in front of me, and your army has not attacked at all. Send me 2 corps at Ploiesti by March." and the
+# buttons COUNT ON ME and NOT NOW
+press	LETTERS AND PROMISES
+# 020: COUNT ON ME (a stamp is heard). Must show "You give your word. Romania counts on you.", the letter gone, and the promise
+# "Bring 2 corps to Ploiesti." in the book under YOU TO ROMANIA, with the badge BY MARCH
+press	COUNT ON ME
+# 021: Esc
+close
+# 022: DIPLOMACY
+open-page	powers
+# 023: WHERE YOU STAND. Must show under the part in the war "Romania counts on your word. Keep it, and the whole alliance hears
+# of it."
+press	WHERE YOU STAND
+# 024: Esc
+close
+
+# ---- The month after ----------------------------------------------------------------------------------------------------------
+# 025: END THE MONTH. The month's own screens come as ever
+end-month
+# 026: DIPLOMACY
+open-page	powers
+# 027: WHERE YOU STAND, in February. Must show "WHERE YOU STAND" with FEBRUARY 1942 above the title, and the promise still open
+press	WHERE YOU STAND
+# 028: Esc
+close

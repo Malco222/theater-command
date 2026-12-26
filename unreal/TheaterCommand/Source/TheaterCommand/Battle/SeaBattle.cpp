@@ -41,6 +41,7 @@
 #include "Campaign/CampaignSession.h"
 #include "Campaign/CampaignTextures.h"
 #include "Campaign/OwnMachines.h"
+#include "Campaign/TheaterSpeed.h" // (the scene's jobs by name in the speed log; tc.Speed.SeaAside)
 #include "Campaign/TheaterStillMesh.h"
 #include "Components/AudioComponent.h"
 #include "Components/DirectionalLightComponent.h"
@@ -10029,6 +10030,7 @@ void ASeaBattle::Tick(float DeltaSeconds)
 	{
 		return;
 	}
+	THEATER_SPEED_SCOPE(SeaTick); // (the speed thread, 26 December 2026: the whole scene's own frame, and its parts below by name)
 	FSeaBattleState& S = *State;
 	FreeDt = DeltaSeconds; // (the sea free eye: real seconds, unclamped; the core holds them to a quarter second itself)
 	const double Dt = FMath::Clamp(static_cast<double>(DeltaSeconds), 0.0, 0.1);
@@ -10096,7 +10098,10 @@ void ASeaBattle::Tick(float DeltaSeconds)
 	{
 		return; // (he has closed it: the scene is taken down, and nothing of it is touched after)
 	}
-	StepTo(StepT, false);
+	{
+		THEATER_SPEED_SCOPE(SeaStep);
+		StepTo(StepT, false);
+	}
 	MoveKnot(Dt, bSkippedOn);
 	for (int32 K = FlakLater.Num() - 1; K >= 0; --K)
 	{
@@ -10118,27 +10123,43 @@ void ASeaBattle::Tick(float DeltaSeconds)
 			FlakLater.RemoveAtSwap(K);
 		}
 	}
-	Stage->SeaLitBy(BattleKey.Get());
-	if (bSideGuns)
+	// (the speed thread, 26 December 2026: tc.Speed.SeaAside. The foam and the marks are laid farther down, while another core
+	// draws the kit's frame; the men who have just reached the water are still noted here, for DrawWrecks. With the real
+	// water there is nothing to lay meanwhile, and all is as it was)
+	const bool bMarksMeanwhile = TheaterSpeed::SeaAside() && Effects && Eye && !(RealSea && RealSea->IsOn());
 	{
-		TellSideGuns();
+		THEATER_SPEED_SCOPE(SeaStage);
+		Stage->SeaLitBy(BattleKey.Get());
+		if (bSideGuns)
+		{
+			TellSideGuns();
+		}
+		Stage->Advance(S.BattleT);
+		if (bSideGuns)
+		{
+			PlaySideGuns();
+		}
+		// (Field::bGunsOut: a turret that a burst drawn on her has struck is out, though the battle has told none)
+		for (const TPair<int32, int32>& Hit : Stage->TakeTurretsStruck())
+		{
+			S.Show.TurretStruck(Hit.Key, Hit.Value);
+		}
+		DrawPlanes();
+		RunTrails();
 	}
-	Stage->Advance(S.BattleT);
-	if (bSideGuns)
+	if (bMarksMeanwhile)
 	{
-		PlaySideGuns();
+		SeeMenLand();
 	}
-	// (Field::bGunsOut: a turret that a burst drawn on her has struck is out, though the battle has told none)
-	for (const TPair<int32, int32>& Hit : Stage->TakeTurretsStruck())
+	else
 	{
-		S.Show.TurretStruck(Hit.Key, Hit.Value);
+		THEATER_SPEED_SCOPE(SeaMarks);
+		DrawMarks();
 	}
-	DrawPlanes();
-	RunTrails();
-	DrawMarks();
 	AimEye();
 	if (ShipsSea)
 	{
+		THEATER_SPEED_SCOPE(SeaHull);
 		ShipsSea->Draw(); // (row "hullsea": the water on their plating, now that they lie where they are)
 	}
 	PlaceTorpedoWords(); // (the torpedo words over the eye just aimed: Battle/SeaWordsCore)
@@ -10152,8 +10173,14 @@ void ASeaBattle::Tick(float DeltaSeconds)
 			RoomCheckedAt = -10.0;
 		}
 	}
-	TickRealSea(); // (row "realsea": the water at this moment, before what floats on it is drawn)
-	DrawWrecks();
+	{
+		THEATER_SPEED_SCOPE(SeaWater);
+		TickRealSea(); // (row "realsea": the water at this moment, before what floats on it is drawn)
+	}
+	{
+		THEATER_SPEED_SCOPE(SeaWrecks);
+		DrawWrecks();
+	}
 	Night.Tick(S.Show, S.BattleT, bSkipping || bSkippedOn, EyeAt); // (step 11: night fighting's beams and star shells)
 	if (Effects && Eye)
 	{
@@ -10166,8 +10193,23 @@ void ASeaBattle::Tick(float DeltaSeconds)
 		// today's, otherwise)
 		const float Clouded = bFilmDay ? static_cast<float>(FilmDay.Unlit) : 1.0f;
 		const FLinearColor HourShade = bFieldDay ? FLinearColor(static_cast<float>(Day.HourLight.R), static_cast<float>(Day.HourLight.G), static_cast<float>(Day.HourLight.B), 1.0f) : FLinearColor(Clouded, Clouded, Clouded, 1.0f);
-		Effects->Tick(S.BattleT, Eye->GetActorLocation(), Eye->GetActorRotation(), Eye->GetCameraComponent()->FieldOfView, ViewW, HourShade, ViewH);
+		if (bMarksMeanwhile)
+		{
+			// (tc.Speed.SeaAside: nothing but DrawMarks stands between the two ends. It asks nothing of the kit and moves no
+			// ship, and the kit's worker asks this scene only for the deck or the sea under a point: DeckUnder, SeaUpAt)
+			Effects->TickBegin(S.BattleT, Eye->GetActorLocation(), Eye->GetActorRotation(), Eye->GetCameraComponent()->FieldOfView, ViewW, HourShade, ViewH);
+			{
+				THEATER_SPEED_SCOPE(SeaMarks);
+				DrawMarks();
+			}
+			Effects->TickEnd();
+		}
+		else
+		{
+			Effects->Tick(S.BattleT, Eye->GetActorLocation(), Eye->GetActorRotation(), Eye->GetCameraComponent()->FieldOfView, ViewW, HourShade, ViewH);
+		}
 	}
+	THEATER_SPEED_SCOPE(SeaSound); // (to the end of the frame: what is heard, once a second the lamps, and a picture run's pictures)
 	for (int32 K = Later.Num() - 1; K >= 0; --K)
 	{
 		if (Later[K].At <= RealT)

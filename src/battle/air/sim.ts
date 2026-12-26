@@ -30,7 +30,7 @@ import { cloudDay, controlWords, dayLines, DAY, drawRows, leadWords, meetWords, 
 import { metres, flareWord, NIGHT, NightBook, nightLines, type DarkGroup, type FlareColour, type NightView } from './night';
 import type { AirAim, AirHitWho, AirShown, AirJob, AirOutcome, AirPlace, AirUnit, BomberTold, Fall, FallHow, Straggler } from './types';
 import type { BomberSeat } from '../../campaign/types';
-import { afterWords, bombWorth, railChanceOf, ruinChanceOf, staffHow, troopCutOf } from '../../campaign/airfought';
+import { afterWords, bombWorth, railChanceOf, ruinChanceOf, staffHow, sweptSky, troopCutOf } from '../../campaign/airfought';
 import { placeName } from '../../campaign/game';
 import type { VictoryLevel } from '../../core/ticket';
 export { peopleOf } from '../../campaign/airfought';
@@ -294,6 +294,8 @@ export class AirSim implements BattleSim<AirUnit> {
   private risen = new Set<number>();
   /** A split defence's pool (arm): each group's weight, by which it shares what the defence still in the fight has left. */
   private pool: Map<number, number> | null = null;
+  /** In a fight for the sky, the losses each side can deal over the battle (arm), by which the defence keeps up (drawIn). */
+  private sky: { att: number; def: number } | null = null;
   /** The escorts that have fought the defence, each with the box it was escorting: one fought out still counts over it (tied). */
   private foughtFor = new Map<number, number>();
   /**
@@ -1420,7 +1422,7 @@ export class AirSim implements BattleSim<AirUnit> {
       if (f) {
         const word = flareWord(f.off);
         this.say('air:flares', null, mine
-          ? `The ${f.colour} flares are down, ${metres(f.off)} from the aiming point: ${word === 'good' ? 'well placed' : word === 'poor' ? 'badly placed' : 'fairly placed'}.`
+          ? `The ${f.colour} flares are down, ${metres(f.off)} from the aiming point: ${word === 'good' ? 'well placed' : word === 'poor' ? 'badly placed' : 'a little wide'}.`
           : `${f.colour === 'red' ? 'Red' : 'Green'} flares are falling over ${placeName(this.place.name)}.`,
         { colour: f.colour, off: Math.round(f.off), aim: Math.round(f.aim * 1000) / 1000, how: word, x: f.x, y: f.y });
       }
@@ -1804,6 +1806,8 @@ export class AirSim implements BattleSim<AirUnit> {
     for (const u of def) { const k = D > 0 ? this.weight(u, u.n0) / D : 0; u.kit = { ftr: onFighters * k * full, bmr: onBombers * k * full }; }
     // A split defence (deal) fights from one pool: each group holds its weight's share of what the defence has left.
     this.pool = def.some((u) => u.def === 'escort') && D > 0 ? new Map(def.map((u) => [u.id, this.weight(u, u.n0)])) : null;
+    // A sky a sweep has come to win: what each side has to give, by which the defence keeps up with the raiders (drawIn).
+    this.sky = !boxes.length && A > 0 && D > 0 ? { att: toEscort * full, def: onFighters * full } : null;
     for (const u of this.units) u.kit0 = u.kit.ftr + u.kit.bmr;
     // The card's weights (assessAir): the escort counted L.escort times over, the bombers' own defence of the month.
     const escort = P.law.escort ?? 1, own = P.law.guns ?? P.bomberDefence;
@@ -1884,6 +1888,35 @@ export class AirSim implements BattleSim<AirUnit> {
     }
   }
 
+  /**
+   * In a fight for the sky the raid card weighs every defender in reach, but a sweep meets the first groups up, spends its
+   * fight on them and goes home before the rest arrive, whose shares of the card's losses were never dealt: over 138
+   * sweeps from saved wars the raiders lost three quarters of what the card said, and 266 Germans won over 822 defenders
+   * of London each time (the air battle tester, 26 December 2026). So the defence keeps up with the raiders: where it has
+   * dealt less of its fight than they of theirs, the groups in contact deal the difference out of the shares of those not
+   * in it yet. The groups on their way have their time first: early on the defence may lag by SKY.lag, and by nothing once
+   * the raiders are fought out. Where every defender meets them, nothing changes. Gives what each group in contact deals
+   * more this tick.
+   */
+  private drawIn(live: AirUnit[], meets: (u: AirUnit) => boolean): Map<number, number> {
+    const more = new Map<number, number>(), sky = this.sky;
+    if (!sky) return more;
+    const F = this.units.filter((u) => u.air === 'ftr');
+    const spent = (side: Side): number => 1 - F.reduce((s, u) => s + (u.side === side ? u.kit.ftr : 0), 0) / Math.max(1e-9, sky[side]);
+    const raid = spent('att'), wait = SKY.lag * Math.max(0, 1 - raid / (1 - SKY.spent));
+    const behind = (raid - spent('def') - wait) * sky.def;
+    if (behind <= 0) return more;
+    const busy = live.filter((u) => u.side === 'def' && u.air === 'ftr' && !away(u) && meets(u));
+    const idle = F.filter((u) => u.side === 'def' && !off(u) && !away(u) && !u.contacts.length && u.kit.ftr > 0);
+    const W = busy.reduce((s, u) => s + this.weight(u), 0), have = idle.reduce((s, u) => s + u.kit.ftr, 0);
+    if (W <= 0 || have <= 0) return more;
+    const deal = Math.min(behind, have), kept = 1 - deal / have;
+    // (A group that lent has less to deal when it comes, and is no more tired for it: tire reads what is left of kit0.)
+    for (const u of idle) { u.kit.ftr *= kept; u.kit0 *= kept; }
+    for (const u of busy) more.set(u.id, (deal * this.weight(u)) / W);
+    return more;
+  }
+
   /** The wear: what contact and the guns cost each group this tick, owed until a whole aircraft is lost. */
   private wear(dt: number): void {
     const P = this.place;
@@ -1918,6 +1951,7 @@ export class AirSim implements BattleSim<AirUnit> {
       m.set(by, (m.get(by) ?? 0) + k);
       this.owedBy.set(v.id, m);
     };
+    const more = this.drawIn(live, (u) => foes(u, 'ftr').length > 0);
     for (const u of live) {
       // (A raid on troops: a group fought out against the fighters that has gone down on the troops has no fight left to give.)
       if (u.air !== 'ftr' || !u.contacts.length || u.kit0 <= 0 || away(u) || (u.job.do === 'strafe' && u.vig < SKY.spent)) continue;
@@ -1928,7 +1962,7 @@ export class AirSim implements BattleSim<AirUnit> {
         u.kit.ftr -= spend;
         const nF = sum(F);
         for (const v of F) {
-          const k = spend * (v.n / Math.max(1, nF)) * Math.min(2, this.edge(u) / this.place_(v));
+          const k = (spend * Math.min(2, this.edge(u) / this.place_(v)) + (more.get(u.id) ?? 0)) * (v.n / Math.max(1, nF));
           owe(v, u.id, k);
           u.fire.push({ on: v.id, rate: k / dt });
         }
@@ -3330,9 +3364,10 @@ export class AirSim implements BattleSim<AirUnit> {
    */
   private judge(): { won: boolean; level: VictoryLevel; ratio: number } {
     const { ratio, lost, worth } = this.score();
-    // A side that gave up lost. A tie with nothing lost on either side and nothing hit is not a win (the break-off test).
-    const quit = this.quitter();
-    const won = quit ? quit === 'def' : ratio >= 1 && lost.att + lost.def + worth > 0;
+    // A side that gave up lost. A tie with nothing lost on either side and nothing hit is not a win (the break-off test),
+    // but for a sky the raider's fighters have swept (sweptSky).
+    const quit = this.quitter(), sent = (s: Side): number => this.units.filter((u) => u.side === s && u.air === 'ftr').reduce((t, u) => t + u.n, 0);
+    const won = quit ? quit === 'def' : ratio >= 1 && (lost.att + lost.def + worth > 0 || (this.place.mission === 'superiority' && sweptSky(sent('att'), sent('def'))));
     const level: VictoryLevel = won ? (ratio >= 2 ? 'Decisive victory' : 'Close victory') : ratio < 0.5 ? 'Decisive defeat' : 'Close defeat';
     return { won, level, ratio };
   }
