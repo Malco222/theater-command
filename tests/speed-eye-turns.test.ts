@@ -294,7 +294,8 @@ describe('the price of houses and walls in real stone and wood under two eyes (s
     // (and the rick, the one model of Vinnitsa's kit, the east's, that its paints call built)
     expect(all.slice(10)).toEqual(['LandThing_Haystack']);
     expect(farm).toContain('const char* Folder() const override { return "East"; }');
-    expect(farm).toContain('case KHaystack: return "Haystack";');
+    // (Norway's and Finland's hay dries on racks, built in code: not Vinnitsa's)
+    expect(farm).toMatch(/case KHaystack: return (bNorden \? "HayRack" : )?"Haystack";/);
     if (joined) {
       // (the land thread's head: the tiles' built mesh has its own name, and what wears the walls' surface is what says what it is made of)
       expect(battle).toContain('D.Built = Lay(Tile.Built, WallInk ? WallInk.Get() : ThingInk.Get(), !bRing, TEXT("LandBuilt"));');
