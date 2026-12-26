@@ -1,14 +1,17 @@
 // tc.Speed.DeckPlanes (26 December 2026): the aircraft on the decks of the campaign map's ships in the form of the map's own
 // formations, 0 as it comes. The game's own models are built and drawn both ways by Tools/deck_planes/run.sh, where the tree has the
 // stand-ins of Tools/true_armies; here it is held to where the switch reaches and where it must not.
+// @ts-ignore (node's own module: the test reads the 3D game's sources from the tree)
 import { execFileSync } from 'node:child_process';
+// @ts-ignore (node's own module: the test reads the 3D game's sources from the tree)
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
+// @ts-ignore (node's own module: the test reads the 3D game's sources from the tree)
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-const root = join(__dirname, '..', 'unreal', 'TheaterCommand');
+const root = join('unreal', 'TheaterCommand');
 const source = join(root, 'Source', 'TheaterCommand');
-const read = (name: string) => readFileSync(join(source, name), 'utf8');
+const read = (name: string): string => readFileSync(join(source, name), 'utf8');
 
 describe('tc.Speed.DeckPlanes', () => {
   it('is off as it comes', () => {
@@ -21,7 +24,7 @@ describe('tc.Speed.DeckPlanes', () => {
     for (const folder of ['Campaign', 'Battle', 'Effects', '.']) {
       for (const file of readdirSync(join(source, folder))) {
         if (!file.endsWith('.cpp')) continue;
-        const text = readFileSync(join(source, folder, file), 'utf8');
+        const text: string = readFileSync(join(source, folder, file), 'utf8');
         for (const line of text.split('\n')) {
           if (/TGuardValue<bool>.*bDecksPlain|bDecksPlain = true/.test(line)) asks.push(file);
         }
