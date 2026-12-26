@@ -549,8 +549,14 @@ const GROUND_FIGHTING = 0, GROUND_PROVINCES = 1, GROUND_NEWS = 2;
  *             Sized on the twenty landing months of the two British wars: with its province (67,500, and 90,000 with a
  *             harbour) a landing stands above sixteen submarines sunk (30,000) and above a fleet action that sank no
  *             great ship (45,000 and its ships); a fleet action lost with a battleship gone (165,000) still leads it.
+ *   front     two corps more for such a landing where it opens a front: no ground of an enemy lay within NEW_FRONT.marches
+ *             of it as the month opened, and the land there is no small island. (The newcomer's night of 26 December 2026:
+ *             the British came ashore in Brittany in January 1943, Paris fell to them in March, and Germany's card was led
+ *             by "Bryansk is taken and held".) A city lost in a hard fight (465,000 with its doubling) still leads it.
  */
-const OUTCOME_MEN = { province: 0.5 * CORPS_MEN, city: 0.5 * CORPS_MEN, capital: 1.5 * CORPS_MEN, harbour: 0.5 * CORPS_MEN, ashore: CORPS_MEN };
+const OUTCOME_MEN = { province: 0.5 * CORPS_MEN, city: 0.5 * CORPS_MEN, capital: 1.5 * CORPS_MEN, harbour: 0.5 * CORPS_MEN, ashore: CORPS_MEN, front: 2 * CORPS_MEN };
+/** What makes a landing a new front: no enemy as near as this by land as the month opened, and at least so many provinces there. */
+const NEW_FRONT = { marches: 6, land: 12 };
 /** From this many provinces gone one way on one front in a month (net of what went back), the front's own story leads the ground. */
 const FRONT_PROVINCES = 4;
 /**
@@ -821,6 +827,20 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     if (side(l.nat)) return reg.ctrl === l.nat || reg.units.some((c) => c.nat === l.nat && !c.dead) ? 1 : 0;
     return foe(l.nat) && reg.ctrl === l.nat && side(mark.before[i]) ? -1 : 0;
   };
+  /** A landing that opened a front there (NEW_FRONT), as ashoreOf counts it: his side's 1, an enemy's -1, else 0. */
+  const frontOf = (i: number): number => {
+    const shore = ashoreOf(i);
+    if (!shore) return 0;
+    const seen = new Set<number>([i]);
+    for (let edge = [i], step = 0; step < NEW_FRONT.marches && edge.length; step++) {
+      const next: number[] = [];
+      for (const j of edge) for (const b of g.regions[j].nb) if (!seen.has(b)) { seen.add(b); next.push(b); if (shore < 0 && foe(mark.before[b])) return 0; }
+      edge = next;
+    }
+    // (His own landing is on the enemy's ground: a front is new there where no troops of his side stood on that land.)
+    if (shore > 0 && [...seen].some((j) => j !== i && side(mark.before[j]))) return 0;
+    return seen.size >= NEW_FRONT.land ? shore : 0;
+  };
   /** What a province's outcome adds to the row that tells it (OUTCOME_MEN). */
   const outcomeMen = (i: number): number => {
     const reg = g.regions[i], way = movedOf(i), shore = ashoreOf(i);
@@ -828,7 +848,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     const size = reg.cap ? 'capital' : townSize(g, reg);
     const ground = way ? OUTCOME_MEN.province + (size === 'capital' ? OUTCOME_MEN.capital : size === 'city' ? OUTCOME_MEN.city : 0) : 0;
     const harbour = way && reg.port && (way < 0 || !!landings.get(i)?.ashore) ? OUTCOME_MEN.harbour : 0;
-    return ground + harbour + (shore ? OUTCOME_MEN.ashore : 0);
+    return ground + harbour + (shore ? OUTCOME_MEN.ashore : 0) + (frontOf(i) ? OUTCOME_MEN.front : 0);
   };
   /** The men his fights cost in each province, both sides: a front's story weighs them. `met`: a battle was fought there, not only ground given up. */
   const menAt = new Map<number, { ours: number; theirs: number; turn: number; week: number; met: boolean }>();
@@ -2213,6 +2233,9 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
   const light = (x: Ranked): boolean => x.weight < CORPS_MEN;
   const best = topG && topS ? (!old(topS) && ((topS.great && light(topG)) || order(topS) > order(topG)) ? topS : topG) : topG ?? topS;
   card.lead = best?.row ?? null;
+  // (A landing that opens a front says so where it leads: the row alone told of one shore more.)
+  const newFront = best?.row.region !== undefined && best.moved ? frontOf(best.row.region) : 0;
+  if (newFront) best!.row.follows = `${best!.row.follows || best!.row.line} ${newFront < 0 ? `It opens a new front: as the month began no enemy stood within ${count(NEW_FRONT.marches).toLowerCase()} marches of it.` : 'It opens a new front.'}`;
   // (Where such a day leads all the same, its head says that it is not the first: "Riviera is shelled from the sea, the third month running".)
   const ago = best && / (?:shelled from the sea|bombed|struck from the air|raised)$/.test(best.row.head) ? before(best) : [];
   if (best && ago[0] <= 3) {
