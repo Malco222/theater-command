@@ -83,7 +83,7 @@ describe('the shores in reach when a truce ends', () => {
     TC.load(saveGame(g));
     const row = TC.view().todo.find((r) => /TRUCES? .*IN [A-Z]+$/.test(r.t))!;
     expect(row.tip).toContain('Their troops could come by sea: nobody holds Etorofu and Paramushiro, within their reach.');
-    expect(row.tip).toMatch(/Post troops there while the truce lasts\. A press opens PEACE TALKS\.$/);
+    expect(row.tip).toMatch(/Post troops there while the truce lasts\. Click to open PEACE TALKS\.$/);
     const rows = TC.page('peace').sections.flatMap((x) => x.rows), sov = rows.find((r) => r.nat === 'SOV')!, chi = rows.find((r) => r.nat === 'CHN')!;
     expect(sov.lines[1]).toBe(truceShores(g, ['SOV'])!.line);
     expect([sov.tones, sov.buttons.map((b) => [b.label, b.act])]).toEqual([['', 'amber'], [['GO THERE', `goto:region:${truceShores(g, ['SOV'])!.shores[0].id}`]]]);

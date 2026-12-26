@@ -147,9 +147,9 @@ describe('a player who follows the staff\'s buttons and no note', () => {
     expect(TC().view().date).toBe('January 1940');
     const n = note();
     expect(n).toMatchObject({ kind: 'lesson', id: 'goals', n: 1, of: 4 });
-    expect(GOALS.GER.short.by).toBe(16);
-    expect(n.text).toMatch(/^Your short campaign must be won by the end of December 1940\. GOALS \(O\) lists/);
-    expect(TC().page('goals', -1).sections[0].text).toContain('by the end of December 1940');
+    expect(GOALS.GER.short.by).toBe(28);
+    expect(n.text).toMatch(/^Your short campaign must be won by the end of December 1941\. GOALS \(O\) lists/);
+    expect(TC().page('goals', -1).sections[0].text).toContain('by the end of December 1941');
     expect(seen.slice(0, 3)).not.toContain('goals');
     // (that page was its deed; the lesson that made way is back for the rest of the month)
     const after = TC().lessonNow({});

@@ -1232,7 +1232,7 @@ namespace
 			}
 
 			// ---- The head: whose laboratories and when, how many are done, and a plate for each research team.
-			Write(FString::Printf(TEXT("THE LABORATORIES \u00B7 %s \u00B7 %s"), *Labs.Nation.ToUpper(), *Labs.Date.ToUpper()), 30.0, 22.0, Typed(Px(11.0f), true, 30), Brass, 2);
+			Write(FString::Printf(TEXT("RESEARCH \u00B7 %s \u00B7 %s"), *Labs.Nation.ToUpper(), *Labs.Date.ToUpper()), 30.0, 22.0, Typed(Px(11.0f), true, 30), Brass, 2);
 			Write(FString::Printf(TEXT("%d of %d technologies"), Labs.Done, Labs.Total), 30.0, 38.0, Serif(TEXT("Bold"), Px(24.0f)), Cream, 2);
 			{
 				TArray<const FTechNode*> AtWork;
@@ -2796,7 +2796,7 @@ namespace
 				const FBox2D Door = DoorBox();
 				Fill(Door.Min.X, Door.Min.Y, Door.GetSize().X, Door.GetSize().Y, Desk800, 2);
 				Edge(Door.Min.X + 0.5, Door.Min.Y + 0.5, Door.GetSize().X - 1.0, Door.GetSize().Y - 1.0, Over == -2 ? BrightBrass : Brass700, 1.0f, 3);
-				const FString Says = TEXT("OPEN THE SECRET SERVICE");
+				const FString Says = TEXT("OPEN SPIES");
 				Write(Says, Door.GetCenter().X - Wide(Says, Head10) * 0.5, Door.Min.Y + 8.0, Head10, Over == -2 ? BrightBrass : Cream, 3);
 			}
 
@@ -7541,8 +7541,23 @@ namespace
 								[
 									SNew(SHorizontalBox)
 									.Visibility_Lambda([this]() { return StoresShown() ? EVisibility::Visible : EVisibility::Collapsed; })
-									+ SHorizontalBox::Slot().AutoWidth().Padding(0.0f, 0.0f, 12.0f, 0.0f)[MakeGauge(TEXT("OIL"), 0)]
-									+ SHorizontalBox::Slot().AutoWidth()[MakeGauge(TEXT("SUPPLIES"), 1)]
+									// (buttons, as MEN is: each opens its own page, where the store comes from and what is stopping it)
+									+ SHorizontalBox::Slot().AutoWidth().Padding(-6.0f, -2.0f, 0.0f, -2.0f)
+									[
+										SNew(SButton).ButtonStyle(&PlateButton).ContentPadding(FMargin(6.0f, 2.0f)).IsFocusable(false)
+										.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->OpenPage(TEXT("oil")); } return FReply::Handled(); })
+										[
+											MakeGauge(TEXT("OIL"), 0)
+										]
+									]
+									+ SHorizontalBox::Slot().AutoWidth().Padding(0.0f, -2.0f, 0.0f, -2.0f)
+									[
+										SNew(SButton).ButtonStyle(&PlateButton).ContentPadding(FMargin(6.0f, 2.0f)).IsFocusable(false)
+										.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->OpenPage(TEXT("supplies")); } return FReply::Handled(); })
+										[
+											MakeGauge(TEXT("SUPPLIES"), 1)
+										]
+									]
 								]
 								// The reserve of men (version 59), for every nation that keeps one: a line of its own.
 								+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 3.0f, 0.0f, 0.0f)
@@ -7901,7 +7916,7 @@ namespace
 										]
 									]
 									+ SHorizontalBox::Slot().AutoWidth()[MakeDoor(1, TEXT("GENERALS"), TEXT("Your generals: who commands what, who is waiting for a command, and the corps that have nobody. (2)"), [this]() { Controller->OpenGenerals(); })]
-									+ SHorizontalBox::Slot().AutoWidth()[MakeDoor(2, TEXT("RESEARCH"), TEXT("The design offices: put design teams on the branches whose new weapons you want early. The number is the teams standing idle. (3)"), [this]() { Controller->OpenResearch(); }, [this]() { return Controller->GetIdleTeams(); })]
+									+ SHorizontalBox::Slot().AutoWidth()[MakeDoor(2, TEXT("RESEARCH"), TEXT("Your research teams: choose what they work on. The number is the teams standing idle. (3)"), [this]() { Controller->OpenResearch(); }, [this]() { return Controller->GetIdleTeams(); })]
 									+ SHorizontalBox::Slot().AutoWidth()[MakeDoor(3, TEXT("DIPLOMACY"), TEXT("The foreign office: who is at war, where every neutral stands, courting them, and declaring war. (4)"), [this]() { Controller->OpenDiplomacy(); })]
 									// (Ruling 163: the secret service's own door, where the rules open that room. The room keeps its name.)
 									+ SHorizontalBox::Slot().AutoWidth()
@@ -9924,7 +9939,7 @@ namespace
 												.Text_Lambda([this]()
 												{
 													const FResearch* Labs = Controller.IsValid() ? &Controller->GetResearch() : nullptr;
-													return Labs ? FText::FromString(FString::Printf(TEXT("%s  \u00B7  %s  \u00B7  %s"), Labs->bTree ? TEXT("THE LABORATORIES") : TEXT("THE DESIGN OFFICES"), *Labs->Nation.ToUpper(), *Labs->Date.ToUpper())) : FText::GetEmpty();
+													return Labs ? FText::FromString(FString::Printf(TEXT("%s  \u00B7  %s  \u00B7  %s"), Labs->bTree ? TEXT("RESEARCH") : TEXT("THE DESIGN OFFICES"), *Labs->Nation.ToUpper(), *Labs->Date.ToUpper())) : FText::GetEmpty();
 												})
 											]
 											+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 2.0f, 0.0f, 0.0f)
@@ -10019,7 +10034,7 @@ namespace
 												.Text_Lambda([this]()
 												{
 													const FDiplomacy* Office = Controller.IsValid() ? &Controller->GetDiplomacy() : nullptr;
-													return Office ? FText::FromString(FString::Printf(TEXT("THE FOREIGN OFFICE  \u00B7  %s  \u00B7  %s"), *Office->Nation.ToUpper(), *Office->Date.ToUpper())) : FText::GetEmpty();
+													return Office ? FText::FromString(FString::Printf(TEXT("DIPLOMACY  \u00B7  %s  \u00B7  %s"), *Office->Nation.ToUpper(), *Office->Date.ToUpper())) : FText::GetEmpty();
 												})
 											]
 											+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 2.0f, 0.0f, 0.0f)
@@ -16001,7 +16016,7 @@ namespace
 					]
 					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(4.0f, 0.0f, 0.0f, 0.0f)
 					[
-						SlimDoor(2, TEXT("RESEARCH"), TEXT("The design offices: put design teams on the branches whose new weapons you want early. The number is the teams standing idle. (3)"), [this]() { Controller->OpenResearch(); }, [this]() { return Controller->GetIdleTeams(); })
+						SlimDoor(2, TEXT("RESEARCH"), TEXT("Your research teams: choose what they work on. The number is the teams standing idle. (3)"), [this]() { Controller->OpenResearch(); }, [this]() { return Controller->GetIdleTeams(); })
 					]
 					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(4.0f, 0.0f, 0.0f, 0.0f)
 					[
@@ -18344,7 +18359,7 @@ namespace
 							]
 							+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(3.0f, 0.0f, 3.0f, 0.0f)
 							[
-								GlanceCell(2, 1, TEXT("teams idle"), TEXT("Design teams standing idle: a team with nothing to do designs nothing. A click opens RESEARCH, where they are given work. (3)"), [this]() { Controller->OpenResearch(); })
+								GlanceCell(2, 1, TEXT("teams idle"), TEXT("Research teams standing idle: an idle team learns nothing. Click to open RESEARCH and give them work. (3)"), [this]() { Controller->OpenResearch(); })
 							]
 							+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(3.0f, 0.0f, 0.0f, 0.0f)
 							[
@@ -18614,7 +18629,7 @@ namespace
 				+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
 				[
 					SNew(SVerticalBox)
-					+ SVerticalBox::Slot().AutoHeight()[Heading(TEXT("DISPATCHES  ·  THE MONTH IN ONE LOOK"))]
+					+ SVerticalBox::Slot().AutoHeight()[Heading(TEXT("REPORT  ·  THE MONTH IN ONE LOOK"))]
 					+ SVerticalBox::Slot().AutoHeight()
 					[
 						// (ruling 123(b): the card that opens a campaign is headed by the moment, "As September 1939 opens")
@@ -19319,6 +19334,19 @@ namespace
 				];
 		}
 
+		/** The same for a chance that is a range: its low end bright, and dim from there to its high end. */
+		TSharedRef<SWidget> RaidRangeMeter(float Low, float Top, const FLinearColor& Ink, float High)
+		{
+			const FLinearColor Dim(Ink.R, Ink.G, Ink.B, 0.42f);
+			return SNew(SBox).HeightOverride(High)
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().FillWidth(FMath::Clamp(Low, 0.001f, 1.0f))[SNew(SBorder).BorderImage(&BarBrush).BorderBackgroundColor(Ink)]
+					+ SHorizontalBox::Slot().FillWidth(FMath::Clamp(Top - Low, 0.001f, 1.0f))[SNew(SBorder).BorderImage(&BarBrush).BorderBackgroundColor(Dim)]
+					+ SHorizontalBox::Slot().FillWidth(FMath::Clamp(1.0f - Top, 0.001f, 1.0f))[SNew(SBorder).BorderImage(&BarBrush).BorderBackgroundColor(FLinearColor(0.0f, 0.0f, 0.0f, 0.5f))]
+				];
+		}
+
 		/** (The defences brief.) A place's anti-aircraft guns as three pips: brass up to the level, a hollow ring after it. */
 		TSharedRef<SWidget> GunPips(int32 Level, float Size, float Gap)
 		{
@@ -19768,14 +19796,14 @@ namespace
 							SNew(SHorizontalBox).ToolTipText(FText::FromString(Way.bChosen ? Card.Ticket : FString()))
 							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Bottom)
 							[
-								SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("%d%%"), FMath::RoundToInt32(Way.Success * 100.0f)))).Font(Serif(TEXT("Bold"), 25)).ColorAndOpacity(BrightBrass)
+								SNew(STextBlock).Text(FText::FromString(Way.Chance.IsEmpty() ? FString::Printf(TEXT("%d%%"), FMath::RoundToInt32(Way.Success * 100.0f)) : Way.Chance)).Font(Serif(TEXT("Bold"), Way.Chance.IsEmpty() ? 25 : 19)).ColorAndOpacity(BrightBrass)
 							]
 							+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Bottom).Padding(9.0f, 0.0f, 0.0f, 5.0f)
 							[
-								SNew(SPhraseText).Text(FText::FromString(Way.Verdict)).Face(Serif(TEXT("Bold"), 11)).Ink(Cream).Guess(130.0f) // (on to a second line where it must be, never cut)
+								SNew(SPhraseText).Text(FText::FromString(Way.Chance.IsEmpty() ? Way.Verdict : Way.ChanceSays)).Face(Serif(TEXT("Bold"), 11)).Ink(Cream).Guess(130.0f) // (on to a second line where it must be, never cut)
 							]
 						];
-						Inside->AddSlot().AutoHeight().Padding(0.0f, 2.0f, 0.0f, 0.0f)[RaidMeter(Way.Success, BrightBrass, 4.0f)];
+						Inside->AddSlot().AutoHeight().Padding(0.0f, 2.0f, 0.0f, 0.0f)[Way.Chance.IsEmpty() ? RaidMeter(Way.Success, BrightBrass, 4.0f) : RaidRangeMeter(Way.Success, Way.ChanceTop, BrightBrass, 4.0f)];
 						auto Lost = [&](const TCHAR* Name, const FString& Says, float Share) -> TSharedRef<SWidget>
 						{
 							return SNew(SVerticalBox)
@@ -19877,14 +19905,14 @@ namespace
 					SNew(SHorizontalBox).ToolTipText(FText::FromString(Card.Ticket))
 					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Bottom)
 					[
-						SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("%d%%"), FMath::RoundToInt32(Card.Success * 100.0f)))).Font(Serif(TEXT("Bold"), 44)).ColorAndOpacity(BrightBrass)
+						SNew(STextBlock).Text(FText::FromString(Card.Chance.IsEmpty() ? FString::Printf(TEXT("%d%%"), FMath::RoundToInt32(Card.Success * 100.0f)) : Card.Chance)).Font(Serif(TEXT("Bold"), Card.Chance.IsEmpty() ? 44 : 32)).ColorAndOpacity(BrightBrass)
 					]
 					+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Bottom).Padding(16.0f, 0.0f, 0.0f, 9.0f)
 					[
-						SNew(STextBlock).Text(FText::FromString(Card.Verdict)).Font(Serif(TEXT("Bold"), 20)).ColorAndOpacity(Cream)
+						SNew(STextBlock).Text(FText::FromString(Card.Chance.IsEmpty() ? Card.Verdict : Card.ChanceSays)).Font(Serif(TEXT("Bold"), Card.Chance.IsEmpty() ? 20 : 17)).ColorAndOpacity(Cream).AutoWrapText(true)
 					]
 				];
-				Forecast->AddSlot().AutoHeight().Padding(0.0f, 2.0f, 0.0f, 0.0f)[RaidMeter(Card.Success, BrightBrass, 9.0f)];
+				Forecast->AddSlot().AutoHeight().Padding(0.0f, 2.0f, 0.0f, 0.0f)[Card.Chance.IsEmpty() ? RaidMeter(Card.Success, BrightBrass, 9.0f) : RaidRangeMeter(Card.Success, Card.ChanceTop, BrightBrass, 9.0f)];
 				// (who goes, and who rises to meet them)
 				{
 					int32 Able = 0;
@@ -21489,7 +21517,7 @@ namespace
 				Card->AddSlot().AutoHeight().HAlign(HAlign_Left).Padding(0.0f, 6.0f, 0.0f, 0.0f)
 				[
 					OfficeButton(bAsked ? TEXT("DISMISS HIM FOR GOOD? PRESS AGAIN") : TEXT("DISMISS"), bAsked ? Alarm : Muted, true,
-						General.bPopular ? TEXT("He leaves the army for good and cannot be recalled. He is popular with his men: his corps loses cohesion and you lose political capital.")
+						General.bPopular ? TEXT("He leaves the army for good and cannot be recalled. He is popular with his men: his corps is shaken, as after a fight, and you lose political capital.")
 							: TEXT("He leaves the army for good and cannot be recalled."),
 						[this, Id = General.Id]() { if (Controller.IsValid()) { Controller->SackGeneral(Id); } })
 				];
@@ -22686,7 +22714,7 @@ namespace
 				[
 					SNew(SBorder).BorderImage(&TownLook().Tile).Padding(FMargin(8.0f, 6.0f))
 					.ToolTipText(FText::FromString(FString::Printf(TEXT("%s %s: %s, up in %d months. It adds about %d a month to what is left, and pays for itself in %s.%s"),
-						*Way.Name, *Where, *Cash(Way.Cost), Way.Months, Way.Gain, *Way.Back, Way.bWar ? TEXT(" Much of industry stands idle for the war in peacetime: at war a factory pays far more than this.") : TEXT(""))))
+						*Way.Name, *Where, *Cash(Way.Cost), Way.Months, Way.Gain, *Way.Back, Way.More.IsEmpty() ? TEXT("") : *FString::Printf(TEXT(" It pays %s."), *Way.More))))
 					[
 						SNew(SHorizontalBox)
 						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 8.0f, 0.0f)

@@ -59,6 +59,11 @@ namespace LandDay
 		return (1.0 - Soft(LeastSun, 32.0, HeightOf(SunZ))) * (1.0 - std::clamp(Overcast, 0.0, 1.0));
 	}
 
+	double ColourKept(double Day, double Low, double Late)
+	{
+		return Day + (std::max(Day, Low) - Day) * std::clamp(Late, 0.0, 1.0);
+	}
+
 	Lamps LampsOf(const Ask& A)
 	{
 		Lamps L;
@@ -84,6 +89,22 @@ namespace LandDay
 		L.SkyLight = std::max(0.72 + 0.25 * A.Cover, std::clamp(A.SkyShare, 0.0, 0.95) * L.Shade * L.Whole / 0.15);
 		L.Fill = std::max(0.05, (L.Shade * L.Whole - 0.15 * L.SkyLight) / std::sin(std::clamp(A.FillUp, 15.0, 90.0) * Deg));
 		return L;
+	}
+
+	Drift SmokeOf(const Lamps& L, double SunZ, double Overcast)
+	{
+		// (a forenoon with some cloud gives open ground 4 to 5.6: from a little under that up smoke is as it was painted)
+		constexpr double Fair = 3.6, Least = 0.36;
+		const double Dull = std::clamp(Overcast, 0.0, 1.0), Gold = Evening(SunZ, Dull) * std::clamp((5200.0 - L.KeyKelvin) / 2200.0, 0.0, 1.0);
+		const double Cool[3] = { -0.02, 0.0, 0.03 }, Warm[3] = { 0.16, -0.04, -0.26 };
+		const double Strong = std::clamp(L.Whole / Fair, Least, 1.0);
+		Drift Out;
+		for (int C = 0; C < 3; ++C)
+		{
+			Out.Light[C] = Strong * (1.0 + Cool[C] * Dull + Warm[C] * Gold);
+		}
+		Out.Sun = 1.0 - 0.6 * Dull;
+		return Out;
 	}
 
 	double SkyTimes(double SunZ, double Overcast)

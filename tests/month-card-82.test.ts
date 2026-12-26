@@ -800,7 +800,7 @@ describe('at home, what his staff did, and elsewhere', () => {
     N.queue.push({ id: 9921, what: 'work', item: 'aa', name: `Anti-aircraft guns at ${at.name}`, region: at.id, ordered: g.turn - 2, eta: g.turn, cost: 20 } as never);
     N.queue.push({ id: 9922, what: 'work', item: 'field', name: `Airfield at ${at.name}`, region: at.id, ordered: g.turn - 2, eta: g.turn, cost: 20 } as never);
     const mark = monthMark(g, ME);
-    expect(mark.orders.map((o) => o.label).sort()).toEqual(['airfields', 'anti-aircraft guns']);
+    expect(mark.orders.map((o) => o.label).sort()).toEqual(['airfield', 'anti-aircraft battery']);
     // The month passes: both are finished, the guns at their second level.
     N.queue.length = 0;
     g.flags[`wk:aa:${at.id}`] = 2;
@@ -814,7 +814,7 @@ describe('at home, what his staff did, and elsewhere', () => {
     expect(card.alsoFull.join(' ')).not.toMatch(/are in place|are ready/);
     expect(card.alsoFull).toContain('A new bridge is open at Cologne.');
     expect(card.home).toHaveLength(2);
-    expect(card.home.find((h) => h.sign === mark.orders.find((o) => o.label === 'anti-aircraft guns')!.mark)).toMatchObject({ text: 'Anti-aircraft guns ready', place: `${townName(at)}, level 2`, region: at.id, bare: true });
+    expect(card.home.find((h) => h.sign === mark.orders.find((o) => o.label === 'anti-aircraft battery')!.mark)).toMatchObject({ text: 'Anti-aircraft guns ready', place: `${townName(at)}, level 2`, region: at.id, bare: true });
     expect(card.home.map((h) => h.text).sort()).toEqual(['Airfields finished', 'Anti-aircraft guns ready']);
     expect(card.home.every((h) => !/^\d/.test(h.text))).toBe(true);
   });

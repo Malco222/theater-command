@@ -12,7 +12,7 @@
 # 001: the war loaded: August 1945, Turkey, Sinai and Damascus under its flag. First in the list, in amber, THE WAR IS DECIDED:
 # CHOOSE ITS END. No row about a peace yet: the countries offer one as the month turns
 load	feel7-peace-tur-aug1945.save.json
-# 002: END THE MONTH, the first press. Three armies have moves left, so the button asks for a second press
+# 002: END THE MONTH, the first press. Seven armies have moves left, so the button asks for a second press
 end-month
 # 003: the second press. Must show the month's report of August 1945 with a band at its top under the British flag, "The great war is
 # decided", whole. (A banner MANCHUKUO HAS FALLEN may stand over the map: leave it)

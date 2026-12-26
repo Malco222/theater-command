@@ -430,7 +430,7 @@ describe('a say over the call-up', () => {
     expect((menLeft(g, 'GER') - before) * MEN_PER_DIV).toBeCloseTo(v.early.men, -1);
     expect(classGapUntil(g, 'GER')).toBe(g.turn + E.gap);
     expect(g.headlines.slice(h).some((x) => /The next class is called up early/.test(x.text))).toBe(true);
-    // Not twice: the boys are with the colours already, and for those months nobody comes of age.
+    // Not twice: the boys are in uniform already, and for those months nobody comes of age.
     expect(orderEarlyClass(g)).toBe(false);
     expect(whyNotOrderEarlyClass(g)).toMatch(/^The next class is in uniform already: none comes of age until /);
     expect(manpowerOf(g)!.gap).toBe(E.gap);

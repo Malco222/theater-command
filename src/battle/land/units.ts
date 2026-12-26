@@ -188,6 +188,8 @@ export interface LandUnit extends UnitBase {
   pressing?: number;
   /** The friend it made way for this tick (LAND.queue): next tick it waits rather than step back into that friend's way. */
   yieldTo?: number;
+  /** (patient) How it gets on under this order: from where and when, the metres it marched since, how often it got nowhere, and till when it waits (LAND.stall). */
+  stall?: { on: string; x: number; y: number; t: number; walked: number; n: number; until?: number };
   /** Where its attack has it stand, as last worked out: its own stretch, which a friend coming on later stands beside (b439). */
   stand?: [number, number];
   /** What its stand was worked out for (its target, and its lane): the stand holds while it is still its own (b453). */

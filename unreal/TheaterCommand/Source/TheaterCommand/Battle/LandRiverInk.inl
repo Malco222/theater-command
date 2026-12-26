@@ -12,7 +12,8 @@
 //   Place   where the pictures' first pixel begins (x, y), and 1 over their whole width and height
 //   Wind    how strong the small ripples are, how strong the slow ones, the current's pace (metres a second), the time
 //   Sun     toward the sun (x, y, z), and how much of what stands there is lit where the sun does not reach
-//   Key     the sun's light on what faces it, as the picture's light (linear), and 0
+//   Key     the sun's light on what faces it, as the picture's light (linear), and how many metres short of 31.875 the
+//           tallest thing on the banks stays (0: nothing said)
 //   Shade   the sky's light on what stands there, the same way, and 0
 //   Low     the sky at the horizon, and how fast it falls off with height
 //   High    the sky higher up, and how much of the mirror is kept
@@ -105,20 +106,30 @@ struct LandRiverFns
 	// (a grain that lies still on the water, for Stands' first step)
 	float Grain(float2 At) { return Part(abs(sin(At.x * 127.1f + At.y * 311.7f)) * 437.585f); }
 
+	// (how many metres round a place nothing stands, by what the banks' picture says there: where nothing stands on a place, its
+	// blue says that and not where the thing on it begins)
+	float Clear(float4 Lie) { return Lie.y > 0.0f ? 0.0f : Lie.z * 127.5f; }
+
 	// (the banks, the trees, the houses and the bridges, from the ray's first metre to its last: their light, and how much of
-	// the ray they stop. Shake, 0 to 1: a grain that hides the steps)
-	float4 Stands(float2 From, float3 Way, float Shake, float4 Place, float4 Sun, float4 Key, float4 Shade, LR_TEXTURE(Lies), LR_TEXTURE(Looks))
+	// the ray they stop. Shake, 0 to 1: a grain that hides the steps. Free: Clear of the water it comes from. A step that ends
+	// where nothing stands, or over the tallest thing there is, is taken without looking: it can meet nothing)
+	float4 Stands(float2 From, float3 Way, float Shake, float Free, float4 Place, float4 Sun, float4 Key, float4 Shade, LR_TEXTURE(Lies), LR_TEXTURE(Looks))
 	{
 		float Flat = max(sqrt(Way.x * Way.x + Way.y * Way.y), 0.0001f), Climb = max(Way.z, 0.0f) / Flat;
 		float2 Go = Two(Way.x / Flat, Way.y / Flat);
 		float3 Got = float3(0.0f, 0.0f, 0.0f);
 		float Left = 1.0f, Step = 0.9f, Far = 0.5f + Shake * Step;
 		// (how the sun finds a face turned to the water there)
-		float Faces = saturate(-(Go.x * Sun.x + Go.y * Sun.y) * 0.80f + 0.42f * Sun.z);
+		float Faces = saturate(-(Go.x * Sun.x + Go.y * Sun.y) * 0.80f + 0.42f * Sun.z), Tallest = 31.875f - Key.w;
 		for (int K = 0; K < 18; K++)
 		{
 			LR_BRANCH
-			if (Left > 0.02f)
+			if (Far < Free)
+			{
+				Far = Far + Step;
+				Step = Step * 1.17f;
+			}
+			else if (Left > 0.02f && Climb * Far < Tallest)
 			{
 				float2 Uv = Two((From.x + Go.x * Far - Place.x) * Place.z, (From.y + Go.y * Far - Place.y) * Place.w);
 				float4 L = LR_READ_AT(Lies, Uv);
@@ -137,6 +148,7 @@ struct LandRiverFns
 					Got = Got + By(Paint, Light) * (Left * Stops);
 					Left = Left * (1.0f - Stops);
 				}
+				Free = Far + Clear(L);
 				Far = Far + Step;
 				Step = Step * 1.17f;
 			}
@@ -158,8 +170,14 @@ struct LandRiverFns
 	// nothing on open water)
 	float Iced(float2 At, float In, float Much, LR_TEXTURE(Ripples))
 	{
-		float4 N = LR_READ_LOD(Ripples, Two(At.x * 0.0213f, At.y * 0.0213f), 2.0f);
-		return Much > 0.01f ? 4.0f * Much + 7.0f * (N.x - 0.502f) + 3.0f * (N.w - 0.502f) - In : -9.0f;
+		float Rim = -9.0f;
+		LR_BRANCH
+		if (Much > 0.01f)
+		{
+			float4 N = LR_READ_LOD(Ripples, Two(At.x * 0.0213f, At.y * 0.0213f), 2.0f);
+			Rim = 4.0f * Much + 7.0f * (N.x - 0.502f) + 3.0f * (N.w - 0.502f) - In;
+		}
+		return Rim;
 	}
 
 	// (the ice's own colour, Far metres in from its rim: bare, wet and dark at the rim and where the wind has swept it, snow

@@ -150,7 +150,7 @@ describe('the BUILD screen, as 65 countries played it', () => {
   }, 60_000);
 
   it('tells America at peace why 63 factories bring in so little', () => {
-    expect(begin('USA').road).toMatch(/^At peace only 10 in 100 of your factories work for war/);
+    expect(begin('USA').road).toMatch(/^At peace only 10% of your factories work for war/);
     expect(begin('GER').road).toBe('');
   });
 

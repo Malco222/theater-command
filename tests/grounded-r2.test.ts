@@ -424,7 +424,7 @@ describe('the stood-down group that missed a fight', () => {
     battle(g, 9, g.byName.Warsaw.id, 'GER', 'POL');
     expect(groundRow(g, 'GER')).toEqual({
       k: 'page:oil', t: 'A STOOD-DOWN AIR GROUP MISSED A FIGHT', tone: 1,
-      tip: '1. Fliegerdivision stands down to save oil, and since last month there was fighting within its reach: a battle at Warsaw. Stood down it flies nothing and meets no raid. Put it back on patrol with ALL BACK ON PATROL on the OIL page, or one at a time on the air group\'s own page. A press opens OIL.',
+      tip: '1. Fliegerdivision stands down to save oil, and since last month there was fighting within its reach: a battle at Warsaw. Stood down it flies nothing and meets no raid. Put it back on patrol with ALL BACK ON PATROL on the OIL page, or one at a time on the air group\'s own page. Click to open OIL.',
     });
   });
 
@@ -436,7 +436,7 @@ describe('the stood-down group that missed a fight', () => {
     const row = groundRow(g, 'GER')!;
     expect(row.t).toBe('2 STOOD-DOWN AIR GROUPS MISSED A FIGHT');
     expect(kmTo(g, grp(g, 'Jagdgeschwader 1'), g.byName.Hamburg.id)).toBeGreaterThan(airRange(grp(g, 'Jagdgeschwader 1'), g).ftr);
-    expect(row.tip).toBe('Jagdgeschwader 1 and 1. Fliegerdivision stand down to save oil, and since last month there was fighting within their reach: a battle at Warsaw and a raid on Berlin. Stood down they fly nothing and meet no raid. Put them back on patrol with ALL BACK ON PATROL on the OIL page, or one at a time on the air group\'s own page. A press opens OIL.');
+    expect(row.tip).toBe('Jagdgeschwader 1 and 1. Fliegerdivision stand down to save oil, and since last month there was fighting within their reach: a battle at Warsaw and a raid on Berlin. Stood down they fly nothing and meet no raid. Put them back on patrol with ALL BACK ON PATROL on the OIL page, or one at a time on the air group\'s own page. Click to open OIL.');
   });
 
   it('with the rule off there is no such row', () => {

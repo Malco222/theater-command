@@ -1,4 +1,4 @@
-// Vapor off the wingtips in the scene (AIR-SCENE.md item 216, the row flyTipVapor; Battle/AirTips says what it is, and why).
+// Vapor off the wingtips in the scene (AIR-SCENE.md item 219, the row flyTipVapor; Battle/AirTips says what it is, and why).
 // Each frame, once the show has been advanced and the gusts are laid over it, every aircraft tells how it flies as it is drawn; one
 // that pulls hard enough has its two tips asked for, and AirBattleVapour.cpp lays the ribbons after the bombers' trails, in the
 // same mesh and the same draw. So it needs those trails' row (flyGrandTrails) on: without their mesh there is nothing of it.

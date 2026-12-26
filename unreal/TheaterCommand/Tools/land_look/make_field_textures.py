@@ -17,7 +17,7 @@ T_LandLie.png      1024 px, about 40 m a repeat: T_LandPatch's own four numbers 
 T_LandRows.png     1024 px, 24 m across the rows (u) by 64 m along them (v): a brightness, 0.5 "as painted".
                    R  corn standing in its drill rows (18 cm), an open seam between two passes of the drill (2.7 m)
                    G  stubble or mown hay: the cutter's swaths (1.6 m), straw along their middles, the wheels' lines
-                   B  ploughed land: the slices' lit crests and dark furrows (28 cm), clods, an open furrow every 8 m
+                   B  ploughed land: the slices (28 cm) broken into clods, dark between them, an open furrow every 8 m
                    A  beet, potatoes, beans, maize: plants in rows (65 cm), here and there one missing
 T_LandSward.png    1024 px, 32 m square: rank grass seen from above, blade by blade, a brightness, 0.5 "as painted".
                    R  the steppe in summer: feather grass laid over by the wind, bare ground between
@@ -129,7 +129,7 @@ ACROSS, ALONG = 24.0, 64.0  # metres (Battle/LandRowsChip.inl, Turned)
 
 
 def rows(rng):
-    """T_LandRows' four brightnesses: across the rows is axis 1, along them axis 0."""
+    """T_LandRows' corn, swaths and plants: across the rows is axis 1, along them axis 0."""
     def drift(across, along, power=1.0):
         """Noise that repeats, no wave of it shorter than so many metres across the rows and along them."""
         fx, fy = np.fft.rfftfreq(ROWS) * ROWS / ACROSS, np.fft.fftfreq(ROWS) * ROWS / ALONG
@@ -173,14 +173,12 @@ def rows(rng):
     swath = (1.9 * straw * (0.8 + 0.45 * drift(0.3, 0.9, 0.5)) - 1.2 * wheels + 0.5 * each(15)[k] + 0.3 * np.cos(2 * np.pi * stalks)
              + 0.75 * drift(0.035, 0.3, 0.25) * (0.6 + 0.7 * straw) + 0.45 * fine)
 
-    # ploughed land
-    wander = 0.05 * drift(3, 8)
-    f, k = cut(86, wander + 0.03 * drift(0.25, 0.5, 0.5))
-    open_f, _ = cut(3, wander)
-    slices = np.where(f < 0.62, np.clip(np.sin(np.pi * f / 0.62), 0, 1) ** 0.7, -0.75)
-    opened = np.exp(-(np.minimum(open_f, 1 - open_f) * ACROSS / 3 / 0.28) ** 2)
-    plough = (slices + 0.35 * each(86)[k] + 0.95 * drift(0.09, 0.12, 0.3) + 0.4 * fine
-              - 1.9 * opened * (0.6 + 0.4 * drift(0.8, 5, 0.6).clip(-1, 1.5)) + 0.5 * drift(1.0, 4, 0.9))
+    # (what the ploughed land drew here until 26 December, thrown away: the plants below stay as they were)
+    for _ in range(2):
+        rng.standard_normal((ROWS, ROWS))
+    each(86)
+    for _ in range(3):
+        rng.standard_normal((ROWS, ROWS))
 
     # plants in rows
     f, k = cut(37, 0.04 * drift(4, 9))
@@ -192,7 +190,62 @@ def rows(rng):
     leaf = np.exp(-((f - 0.5) / (0.17 + 0.03 * tone.clip(-1, 1))) ** 2) * (0.75 + 0.25 * np.cos(2 * np.pi * (place - np.floor(place) - 0.5))) * grows
     plant = 3.0 * leaf * (1.0 + 0.18 * tone) + 0.6 * drift(0.06, 0.1, 0.3) * (0.5 + leaf) + 0.35 * fine
 
-    return centred(corn, 0.16), centred(swath, 0.17), centred(plough, 0.18), centred(plant, 0.2)
+    return centred(corn, 0.16), centred(swath, 0.17), centred(plant, 0.2)
+
+
+def ploughed(rng):
+    """T_LandRows' ploughed land. A plough lays slices over, and they break into clods: each slice a crest with a dark furrow
+    behind it, clods as broad as they are long on the crests, great and small, their feet dark. It was the slices with noise
+    drawn out along them, and from a tank's side the grain of a plank (the cloud's film of an Italian evening, 26 December).
+    Painted finer than it is kept, for a point of the picture is 2 cm by 6."""
+    wide, long = 2 * ROWS, 4 * ROWS
+    u, v = (x.astype(np.float32) for x in np.meshgrid((np.arange(wide) + 0.5) / wide * ACROSS, (np.arange(long) + 0.5) / long * ALONG))
+
+    def drift(across, along, power=1.0):
+        """Noise that repeats, no wave of it shorter than so many metres across the rows and along them."""
+        fx, fy = np.fft.rfftfreq(wide) * wide / ACROSS, np.fft.fftfreq(long) * long / ALONG
+        r = np.hypot(fy[:, None] * along, fx[None, :] * across)
+        strength = np.where((r <= 1.0) & (r > 0.0), np.maximum(r, 1e-3) ** -power, 0.0)
+        return normalised(np.fft.irfft2(np.fft.rfft2(rng.standard_normal((long, wide))) * strength, s=(long, wide)))
+
+    def clods(size, move_u, move_v):
+        """One seed to each square of so many metres: how far each pixel is from the nearest and from the next (in squares),
+        and which one it is."""
+        nx, ny = int(round(ACROSS / size)), int(round(ALONG / size))
+        seed_x, seed_y = (rng.uniform(0.1, 0.9, (ny, nx)).astype(np.float32) for _ in range(2))
+        x, y = (u + move_u) / ACROSS * nx, (v + move_v) / ALONG * ny
+        column, row = np.floor(x).astype(np.int32), np.floor(y).astype(np.int32)
+        first = np.full(x.shape, 9.0, np.float32)
+        second, which = first.copy(), np.zeros(x.shape, np.int32)
+        for down in (-1, 0, 1):
+            for over in (-1, 0, 1):
+                a, b = (column + over) % nx, (row + down) % ny
+                far = np.hypot(column + over + seed_x[b, a] - x, row + down + seed_y[b, a] - y)
+                nearer = far < first
+                second = np.where(nearer, first, np.minimum(second, far))
+                which = np.where(nearer, b * nx + a, which)
+                first = np.where(nearer, far, first)
+        return first, second, which, nx * ny
+
+    wander, count = 0.05 * drift(3, 8), 86
+    p = (u + wander + 0.03 * drift(0.25, 0.5, 0.5)) / ACROSS * count
+    k = np.floor(p).astype(int)
+    crest = (0.5 + 0.5 * np.cos(2 * np.pi * (p - k - 0.42))) ** 0.8
+    each = rng.normal(0.0, 1.0, count)[k % count]
+    # the furrow left open between two lands of the plough
+    q = (u + wander) / ACROSS * 3
+    opened = np.exp(-(np.abs(q - np.floor(q + 0.5)) * ACROSS / 3 / 0.28) ** 2)
+    lumps = np.zeros_like(u)
+    for size, many, strong in ((0.24, 0.42, 1.0), (0.13, 0.75, 0.75)):
+        first, second, which, n = clods(size, 0.03 * drift(0.1, 0.1, 0.6), 0.03 * drift(0.1, 0.1, 0.6))
+        tone, chance = rng.normal(0, 1, n)[which], rng.random(n)[which]
+        dome = np.clip((second - first) * 1.6, 0, 1) ** 0.6
+        lies = np.clip((many * (0.55 + 0.7 * crest) - chance) / 0.08, 0, 1)
+        lumps += strong * lies * (dome * (1.15 + 0.35 * tone) - 0.45)
+    # (hardly anything broader than a land: from the general's height it lay over the field as smears)
+    plough = (1.15 * (crest - 0.5) * (1 + 0.25 * each) + 0.95 * lumps + 0.3 * drift(0.04, 0.04, 0.2)
+              - 0.85 * opened * (0.85 + 0.15 * drift(0.8, 5, 0.6).clip(-1, 1.5)) + 0.16 * drift(1.0, 3, 0.9))
+    return centred(plough.reshape(ROWS, 4, ROWS, 2).mean((1, 3)), 0.16)
 
 
 # ------------------------------------------------------------------------------------------------ rank grass from above
@@ -276,7 +329,8 @@ def sward(rng):
 def main():
     value, warmth, wear, clump = (halved(x) for x in lie(np.random.default_rng(SEED)))
     save(os.path.join(HERE, "T_LandLie.png"), [coarse(value, 6), coarse(warmth, 5), coarse(wear, 5), coarse(clump, 5, 1)])
-    corn, swath, plough, plant = rows(np.random.default_rng(SEED + 4))
+    corn, swath, plant = rows(np.random.default_rng(SEED + 4))
+    plough = ploughed(np.random.default_rng(SEED + 40))
     save(os.path.join(HERE, "T_LandRows.png"), [coarse(corn, 6), coarse(swath, 6), coarse(plough, 6), coarse(plant, 6, 1)])
     save(os.path.join(HERE, "T_LandSward.png"), [coarse(x, 6, 1 if k == 3 else 0) for k, x in enumerate(sward(np.random.default_rng(SEED + 9)))])
 

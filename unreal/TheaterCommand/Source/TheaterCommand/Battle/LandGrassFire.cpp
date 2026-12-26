@@ -67,6 +67,8 @@ namespace LandGrassFire
 		constexpr double BillowCoats = 1.15;    // pictures that all of them may cover
 		constexpr double PuffNear = 70.0;       // metres to which all of them are drawn; farther off fewer and wider
 		constexpr double PuffFirst = 20.0, PuffLast = 61.0; // the pictures of a shell's film (T_LandBurst) it runs through: its smoke, once the earth is down
+		constexpr double BandGone = 0.42, BandWhole = 0.80; // its long smoke is gone where the look goes along it so far (the sine of what is between them)
+		constexpr int BandPuffs = 7;           // the billows that stand for it there, each foot's
 		constexpr double PuffWhole = 0.08, PuffGone = 0.26; // it thins out as it comes to cover these shares of the picture
 
 		// ---- the burnt ground
@@ -594,6 +596,17 @@ namespace LandGrassFire
 
 	// ---- the flames and the smoke
 
+	namespace
+	{
+		/** How well a band of long smoke shows its side to a look that goes by Dx, Dy, Dz: 0 along it, 1 across it. */
+		double SideOn(const LandFront::Piece& P, double Dx, double Dy, double Dz)
+		{
+			const double Look = std::max(1e-6, std::sqrt(Dx * Dx + Dy * Dy + Dz * Dz)), Way = std::max(1e-6, std::sqrt(P.DriftX * P.DriftX + P.DriftY * P.DriftY + P.Rise * P.Rise));
+			const double Along = (Dx * P.DriftX + Dy * P.DriftY + Dz * P.Rise) / (Look * Way);
+			return Smooth(BandGone, BandWhole, std::sqrt(std::max(0.0, 1.0 - Along * Along)));
+		}
+	}
+
 	void Fires::Cards(const LandVeil::View& V, std::vector<LandVeil::Card>& Out) const
 	{
 		Out.clear();
@@ -757,14 +770,48 @@ namespace LandGrassFire
 					if (!LandVeil::OfPiece(P, Now, V, L.Is)) continue;
 					// (the lens stands clear of it, and low down the billows have its place; each corner by its own place alone,
 					// or a seam shows where one stretch ends and the next begins)
+					// (and nothing of it where the eye looks along it, as from over the field with the smoke coming on: a band seen
+					// so narrows to a pale beam, and its film is drawn out to streaks. Billows stand for it there, below)
 					for (int C = 0; C < 4; ++C)
 					{
 						const double* Is = L.Is.At[C];
+						const double* Other = L.Is.At[C ^ 1];
+						L.Is.Alphas[C] *= SideOn(P, 0.5 * (Is[0] + Other[0]) - V.X, 0.5 * (Is[1] + Other[1]) - V.Y, 0.5 * (Is[2] + Other[2]) - V.Z);
 						L.Is.Alphas[C] *= Smooth(12.0, 60.0, std::hypot(Is[0] - V.X, Is[1] - V.Y, Is[2] - V.Z)) * Smooth(0.03, 0.30, 1.0 - L.Is.Spot[C] / LandVeil::PlumeSeat);
 					}
 					L.Is.Alpha = std::max({ L.Is.Alphas[0], L.Is.Alphas[1], L.Is.Alphas[2], L.Is.Alphas[3] });
 					if (L.Is.Alpha < 0.003) continue;
 					L.Far = std::hypot(L.Is.X - V.X, L.Is.Y - V.Y);
+					Laid.push_back(L);
+				}
+				// (looked along, the same smoke is billows that climb the same way, one before another)
+				for (int Q = 0; Q < BandPuffs && Laid.size() < static_cast<size_t>(MostCards); ++Q)
+				{
+					const double Up = std::fmod(Now / P.Period * 1.6 + (Q + 0.7 * Dice(Own * BandPuffs + Q, 28)) / BandPuffs, 1.0);
+					const LandFront::Across Is = LandFront::Band(P, Up, Now, V.X, V.Y, V.Sight);
+					const double Dx = Is.X - V.X, Dy = Is.Y - V.Y, Dz = Is.Z - V.Z, Off = std::max(1.0, std::hypot(Dx, Dy)), Away = std::hypot(Off, Dz), Half = 0.95 * Is.Half;
+					const double Stands = 1.0 - SideOn(P, Dx, Dy, Dz);
+					if (Stands < 0.02) continue;
+					One L;
+					LandVeil::Card& C = L.Is;
+					C.Of = LandVeil::Show::Burst;
+					C.bFlip = Dice(Own * BandPuffs + Q, 29) < 0.5;
+					C.X = Is.X;
+					C.Y = Is.Y;
+					C.Z = Is.Z + 0.3 * Half;
+					C.HalfWide = Half * 1.35;
+					C.HalfHigh = Half * 0.95;
+					C.Picture = (Dice(Own * BandPuffs + Q, 30) < 0.5 ? 0.0 : 64.0) + Mix(PuffFirst + 6.0, PuffLast - 6.0, Up);
+					C.Worn = 0.35 + 0.25 * Up;
+					C.Alpha = 0.9 * P.Alpha * Stands * Smooth(0.0, 0.14, Up) * Smooth(1.0, 0.68, Up) * Smooth(12.0, 60.0, Away) * Smooth(PuffGone, PuffWhole, 4.0 * Half * Half / (Away * Away * Picture));
+					if (C.Alpha < 0.01) continue;
+					const double Far = std::exp(-Off / std::max(1.0, V.Sight)), Aside = std::clamp((V.SunX * Dy - V.SunY * Dx) / Off, -1.0, 1.0), Above = std::clamp(V.SunZ, 0.0, 1.0), Most = std::max(1.0, std::fabs(Aside) + Above);
+					C.Side = 0.75 * Far * Aside / Most;
+					C.Above = 0.75 * Far * Above / Most;
+					C.Ink[0] = Mix(LandVeil::AsHaze, 0.80, Far);
+					C.Ink[1] = Mix(LandVeil::AsHaze, 0.75, Far);
+					C.Ink[2] = Mix(LandVeil::AsHaze, 0.68, Far);
+					L.Far = Off;
 					Laid.push_back(L);
 				}
 			}

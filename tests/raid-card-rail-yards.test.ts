@@ -3,7 +3,9 @@
 import { describe, expect, it } from 'vitest';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 import { assessAir, forecastAir } from '../src/campaign/air';
-import { planRaid, raidTargets, type RaidKind } from '../src/campaign/airwar';
+import { planRaid, raidTargets, shownChance, type RaidKind } from '../src/campaign/airwar';
+import { airTicket } from '../src/battle/air/ticket';
+import { airBattle } from '../src/battle/air/sim';
 import { loadGame } from '../src/campaign/save';
 
 const TC = (globalThis as unknown as { TC: any }).TC;
@@ -15,7 +17,7 @@ describe('the raid card over an undefended rail yard', () => {
     const p = planRaid(g, kind, t.id, undefined, 'UK');
     if (p.why || !p.picked.length) return null;
     const fc = forecastAir(g, assessAir(g, p.picked.map((id) => g.airFleets.find((f) => f.id === id)!), kind as 'bomb' | 'night', t.id), kind as 'bomb' | 'night', t.id);
-    return { p, fc, works: fc.worth - 300 * ((fc.rail ?? 0) + (fc.ruin ?? 0)) > 1e-9 || !!fc.ruin };
+    return { kind: kind as 'bomb' | 'night', id: t.id, p, fc, works: fc.worth - 300 * ((fc.rail ?? 0) + (fc.ruin ?? 0)) > 1e-9 || !!fc.ruin };
   }).filter((x) => !!x));
 
   it('says no more than the chance to cut the line or shoot somebody down', () => {
@@ -26,6 +28,27 @@ describe('the raid card over an undefended rail yard', () => {
     const low = yards.filter((x) => x!.fc.success > x!.p.success + 0.1);
     expect(low.length).toBeGreaterThan(5);
     for (const x of low) if (x!.p.success < 0.2) expect(x!.p.verdict).toBe('Very likely to fail');
+  });
+
+  it('and the battle opens at the same figure', () => {
+    const yards = cards.filter((x) => !x!.works && x!.fc.success > x!.p.success + 0.1).slice(0, 12);
+    expect(yards.length).toBeGreaterThan(5);
+    let flown = 0;
+    for (const x of yards) {
+      const t = airTicket(g, x!.kind, x!.id, x!.p.picked, 'UK', { ships: false }).ticket;
+      if (!t) continue;
+      flown++;
+      // (What the battle knows of the defence may be more than the card under fog does: held to the forecast behind it.)
+      const at = shownChance(x!.kind, x!.fc);
+      expect(t.place.chance).toBeCloseTo(at, 6);
+      expect(airBattle(structuredClone(t), { show: false }).staffChance()).toBeCloseTo(at, 2);
+    }
+    expect(flown).toBeGreaterThan(3);
+  });
+
+  it('is never a figure below nothing, however heavy the guns', () => {
+    const fc = { ...cards.find((x) => !x!.works)!.fc, success: 0.001, rail: -0.001, ruin: 0, worth: -0.6, foeLoss: 0 };
+    expect(shownChance('bomb', fc)).toBe(0);
   });
 
   it('leaves the card of a raid on works, and the staffs\' forecast, as they were', () => {

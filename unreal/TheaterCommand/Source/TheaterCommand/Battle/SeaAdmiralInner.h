@@ -97,6 +97,8 @@ namespace SeaAdmiral
 
 		// ---- as drawn ----
 		bool bShown = false, bAfire = false;
+		/** The colours of the water her misses throw up (Stand::Dyes). */
+		std::vector<std::string> Dyes;
 		double SX = 0.0, SY = 0.0, SFace = 0.0, SLong = 200.0;
 		/** In the picture: before the eye, and inside its edges. Shares of the picture: her side at the water, her masthead, her
 		 * column's last ship. */
@@ -445,8 +447,6 @@ namespace SeaAdmiral
 		void MarkFoe(int Id);
 		void LookAt(double X, double Y);
 		std::vector<int> Trayed() const;
-		/** The ships that fight side-on: his battleships and cruisers that answer, or his destroyers where he has neither. */
-		std::vector<int> BattleLine() const;
 		bool Crowded() const;
 		/** All of a kind in hand, and their own cards out: a click on the kind's card, or its number. Again: the cards go in. */
 		void TakeKind(int K, bool bAdd);

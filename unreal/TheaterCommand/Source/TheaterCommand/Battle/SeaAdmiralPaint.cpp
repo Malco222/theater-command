@@ -1265,6 +1265,19 @@ namespace SeaAdmiral
 			I.Plates.push_back({ X, Y - 2.0, Total, H + 14.0 });
 		}
 
+		/** A dye of SeaDye's as the desk shows it: its word, and its ink. */
+		struct DyeSeen { const char* Word; Ink Is; };
+		DyeSeen DyeOf(const std::string& Dye)
+		{
+			if (Dye == "red") return { "RED", { 0xD9544D, 1.0f } };
+			if (Dye == "yellow") return { "YELLOW", { 0xE6C65C, 1.0f } };
+			if (Dye == "green") return { "GREEN", { 0x72C26C, 1.0f } };
+			if (Dye == "orange") return { "ORANGE", { 0xE58B3A, 1.0f } };
+			if (Dye == "pink") return { "PINK", { 0xEBA0BE, 1.0f } };
+			if (Dye == "blue") return { "BLUE", { 0x639BDE, 1.0f } };
+			return { "WHITE", { 0xF2F2F2, 1.0f } };
+		}
+
 		/** What is in hand and what it may be told: only while something is in hand. */
 		void Orders(Desk::Inner& I, Brush& B, double PlotLeft, double Middle, double& Top)
 		{
@@ -1318,6 +1331,11 @@ namespace SeaAdmiral
 			const double All0 = PlotLeft - 24.0 - Buttons - Ww - 34.0;
 			const bool bGuns = Guns && All0 >= Gw, bMore = bGuns && Gm > 0.0 && All0 >= Gw + Gm + 60.0;
 			Gw = bGuns ? Gw + (bMore ? Gm : 0.0) : 0.0;
+			// The colour of the water her misses throw up, so that he can find her own among the columns: of the one ship he has picked.
+			const std::string DyeWords = N != 1 || Lead.Dyes.empty() ? std::string() : Lead.Dyes.size() == 1 ? std::string("HER MISSES SPLASH ") + DyeOf(Lead.Dyes.front()).Word : std::string("THEIR MISSES' COLORS");
+			double Dw = DyeWords.empty() ? 0.0 : 14.0 + 12.0 * static_cast<double>(Lead.Dyes.size()) + B.Wide(DyeWords, 9, true);
+			if (All0 - Gw - Dw < (What.empty() ? 0.0 : 90.0)) Dw = 0.0;
+			Gw += Dw;
 			const double Room = All0 - Gw;
 			const std::string Says = What.empty() || Room < 60.0 ? std::string() : Fit(B, What, 10, false, std::min(Room, 230.0));
 			const double Sw = Says.empty() ? 0.0 : B.Wide(Says, 10, false) + 10.0;
@@ -1330,6 +1348,16 @@ namespace SeaAdmiral
 			{
 				const double Gx = X + 12.0 + Ww + Sw + 12.0, Wide0 = B.Say(OnDesk + 3, Gx, Cy, GunWords, 10, true, Guns == 3 ? Gold : Guns == 2 ? Pale : Ink{ 0xF0A184, 1.0f });
 				if (bMore) B.Say(OnDesk + 3, Gx + Wide0, Cy, GunMore, 10, false, Cream.At(0.9));
+			}
+			if (Dw > 0.0)
+			{
+				double Dx = X + 12.0 + Ww + Sw + Gw - Dw + 14.0;
+				for (const std::string& Each : Lead.Dyes)
+				{
+					B.Round(OnDesk + 2, Dx, Cy - 4.0, 8.0, 8.0, 4.0, DyeOf(Each).Is);
+					Dx += 12.0;
+				}
+				B.Say(OnDesk + 3, Dx, Cy, DyeWords, 9, true, Cream.At(0.9));
 			}
 			double Bx = X + 12.0 + Ww + Sw + Gw + 14.0;
 			for (int K = 0; K < M; ++K) Bx += Button(B, OnDesk + 1, Bx, Cy - Bh / 2.0, Bh, All[K].Words, All[K].Key, All[K].Name, All[K].bLit, false, true) + 4.0;

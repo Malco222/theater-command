@@ -240,7 +240,7 @@ export function afterWords(w: {
   const foe = w.me === 'att' ? 'def' : 'att', them = peopleOf(w.adj[foe]);
   const what = (b: Bill, s: 'att' | 'def'): string => {
     const f = b[s].ftr, k = b[s].bmr;
-    return [f ? `${f} ${f === 1 ? 'fighter' : 'fighters'}` : '', k ? `${k} ${k === 1 ? 'bomber' : 'bombers'}` : ''].filter(Boolean).join(' and ');
+    return [f ? `${many(f)} ${f === 1 ? 'fighter' : 'fighters'}` : '', k ? `${many(k)} ${k === 1 ? 'bomber' : 'bombers'}` : ''].filter(Boolean).join(' and ');
   };
   const mine0 = w.before ? what(w.before, w.me) || 'none' : '';
   const theirs0 = w.before ? what(w.before, foe) : '';
@@ -258,6 +258,9 @@ export function afterWords(w: {
   ];
 }
 
+/** A number of aircraft as a line writes it: "2,338". */
+const many = (n: number): string => n.toLocaleString('en-US');
+
 /**
  * Whose bombers dropped, and what became of the rest, each bomber counted once (the UI director's newcomer review 5;
  * the design director, b384(a)): "36 of your 48 bombers dropped their bombs on Bremen; 8 jettisoned theirs, and 4 were
@@ -269,10 +272,10 @@ function bombersLine(w: { place: string; target?: string; me: 'att' | 'def'; adj
   const B = w.bombers, dropped = Math.max(0, Math.min(B, w.dropped)), on = w.target ?? placeName(w.place);
   const lost = Math.max(0, Math.min(B - dropped, w.lostBefore ?? 0));
   const jett = Math.max(0, Math.min(B - dropped - lost, w.jettisoned));
-  const whose = w.me === 'att' ? `your ${B}` : `${B} ${w.adj.att}`;
-  const rest = [jett ? `${jett} jettisoned ${jett === 1 ? 'its bombs' : 'theirs'}` : '', lost ? `${lost} ${lost === 1 ? 'was' : 'were'} lost before the target` : ''].filter(Boolean).join(', and ');
+  const whose = w.me === 'att' ? `your ${many(B)}` : `${many(B)} ${w.adj.att}`;
+  const rest = [jett ? `${many(jett)} jettisoned ${jett === 1 ? 'its bombs' : 'theirs'}` : '', lost ? `${many(lost)} ${lost === 1 ? 'was' : 'were'} lost before the target` : ''].filter(Boolean).join(', and ');
   if (!dropped) return `None of ${w.me === 'att' ? whose : `the ${whose}`} bombers dropped their bombs on ${on}${rest ? `: ${rest}` : ''}.`;
-  return `${dropped} of ${whose} bombers dropped their bombs on ${on}${rest ? `; ${rest}` : ''}.`;
+  return `${many(dropped)} of ${whose} bombers dropped their bombs on ${on}${rest ? `; ${rest}` : ''}.`;
 }
 
 /**
@@ -358,7 +361,7 @@ export function keptLines(rows: SeaSide[], owner: string | null): string[] {
     // (One fleet as the strike's report names it, "the Home Fleet"; several by name, three and then "and N more"; the
     // owner's own as "your Battle Fleet", and his one fleet struck alone as "Your ships".)
     const names = rows.map((x) => (x.nat === owner ? `your ${x.fleet}` : fleetsNamed([{ name: x.fleet }])));
-    const who = !mine ? (rows.length === 1 ? `Ships of the ${rows[0].fleet}` : `Ships of ${fleetsNamed(rows.map((x) => ({ name: x.fleet })))}`)
+    const who = !mine ? (rows.length === 1 ? `Ships of ${fleetsNamed([{ name: rows[0].fleet }])}` : `Ships of ${fleetsNamed(rows.map((x) => ({ name: x.fleet })))}`)
       : rows.length === 1 ? 'Your ships'
       : `Ships of ${names.length <= 3 ? andNames(names) : `${names.slice(0, 3).join(', ')} and ${names.length - 3} more`}`;
     return [`${who} were hit, but none was sunk: ${keptAfloatPast(all)}.`];
@@ -384,11 +387,17 @@ export const sweptSky = (att: number, def: number): boolean => att > 0 && att >=
  * What the bombs of a raid on a province did, for the after card, in the campaign's own words (AirReport.result), and,
  * for the raider whose raid came through well and is booked as a loss all the same, why: the verdict weighs the aircraft
  * it cost against what the bombs were worth. The card counted only aircraft, so a good raid on a place with little in it
- * read as a defeat without a reason. Nothing where no bombs fell, and nothing for any other kind of raid but a fight for
- * the sky with bombers in it: 44 bombers lost for 3 fighters over Luxembourg read DECISIVE VICTORY, and the card said
- * nothing of the 36 aircraft burned on the ground and the field shut.
+ * read as a defeat without a reason. Nothing where no bombs fell, and nothing for any other kind of raid but a strike on
+ * ships and a fight for the sky with bombers in it: 44 bombers lost for 3 fighters over Luxembourg read DECISIVE VICTORY,
+ * and the card said nothing of the 36 aircraft burned on the ground and the field shut.
  */
 export function bombsDid(rep: AirReport, me: 'att' | 'def', w: { bombers: number; dropped: number; flew: number; lost: number }): { lines: string[]; stamp?: string } {
+  // A strike on ships: which ships are sunk, or that none is, which the card told as a bare number. The ships damage
+  // control kept afloat have lines of their own there (keptLines), one of which already says that none was sunk.
+  if ((rep.mission === 'fleet' || rep.mission === 'harbour') && w.dropped > 0 && rep.ships?.length) {
+    const sunk = rep.ships.some((x) => shipCount(x.sunk)), kept = rep.ships.some((x) => x.kept && shipCount(x.kept));
+    return { lines: sunk ? [/^.*? sunk(?: at anchor)?\./.exec(rep.result)?.[0] ?? rep.result] : kept ? [] : [rep.result] };
+  }
   if ((rep.mission !== 'bomb' && rep.mission !== 'night' && rep.mission !== 'superiority') || w.dropped <= 0) return { lines: [] };
   // (The town's sentence without its tail, "its factories and its pay are down by as much until it is repaired", which the
   // month's report keeps: the card is read in seconds.)
@@ -425,7 +434,7 @@ export function afterCard(g: Game, rep: AirReport, fought: FoughtAir): AfterCard
   // (A fight for the sky flown by bombers alone is told as the raid on the airfields it was: AirPlace.fields.)
   const fields = rep.mission === 'superiority' && B > 0, alone = fields && rep.att.every((x) => x.ftr <= 0);
   const lines = afterWords({
-    place: rep.place, sky: rep.mission === 'superiority' && !alone, ...(fields ? { target: airfieldsOf(rep.place) } : {}), me, adj: { att: adj(rep.attNat), def: adj(rep.defNat) },
+    place: rep.place, sky: rep.mission === 'superiority' && !alone, ...(rep.mission === 'fleet' && rep.ships?.length ? { target: fleetsNamed(rep.ships.map((x) => ({ name: x.fleet }))) } : {}), ...(fields ? { target: airfieldsOf(rep.place) } : {}), me, adj: { att: adj(rep.attNat), def: adj(rep.defNat) },
     bombers: B, dropped, jettisoned: Math.max(0, B - dropped - lostBefore), lostBefore, staff: !!fought.staff,
     ...(fought.staff ? { how: staffHow(me, fought.staff, fought.chance) } : {}),
     ...(rep.ships ? { kept: keptLines(rep.ships, me === 'def' ? g.human : null) } : {}),

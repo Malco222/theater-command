@@ -52,7 +52,7 @@ describe('the question asked before a declaration of war', () => {
   it('says first who comes to its help, and does what it says', () => {
     start('ITA');
     const lines = plan('GRE');
-    expect(lines[0]).toMatch(/^(The United Kingdom and France|France and the United Kingdom) declare war on you the same month: each is Greece's guarantor since April 1939\.$/);
+    expect(lines[0]).toMatch(/^(The United Kingdom and France|France and the United Kingdom) declare war on you the same month: each is Greece's guarantor, by the pledge of April 1939\.$/);
     const g = game();
     declareWar(g, 'ITA', 'GRE');
     expect(g.nations.ITA.atWar).toEqual(expect.arrayContaining(['GRE', 'UK', 'FRA']));
@@ -92,9 +92,9 @@ describe('the question asked before a declaration of war', () => {
   it('gives the sales a first war ends and what its industry gains, to the figure the treasury shows', () => {
     const g = start('ROM'), said = plan('BUL');
     const sales = said.find((l) => l.startsWith('Your sales end.'))!, works = said.find((l) => l.startsWith('Your industry goes from half speed'))!;
-    expect(sales).toMatch(/your Romanian oil and Romanian oil for Italy bring you [\d,]+ a month today|Romanian oil/);
+    expect(sales).toMatch(/you earn [\d,]+ a month today from .*Romanian oil/);
     const before = income(g, 'ROM') * BUDGET.scale;
-    const sold = num(/bring you ([\d,]+)/.exec(sales)![1]), more = num(/about ([\d,]+) a month more/.exec(works)![1]);
+    const sold = num(/you earn ([\d,]+)/.exec(sales)![1]), more = num(/about ([\d,]+) a month more/.exec(works)![1]);
     declareWar(g, 'ROM', 'BUL');
     const after = income(g, 'ROM') * BUDGET.scale;
     // (its trade may lose a partner or two the same day; those have their own lines)

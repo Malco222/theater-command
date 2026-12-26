@@ -24,7 +24,8 @@ function watch(turn: number): Game {
   g.nations.USA.sealift = Math.max(g.nations.USA.sealift, 3);
   return g;
 }
-const warned = (g: Game): string[] => g.headlines.filter((h) => h.warn === 'Coast watch' && h.nat === 'JAP').map((h) => h.text);
+// (Told on a card, or in the month's news under a title of its own where his fighters hold the sky and nobody can cross.)
+const warned = (g: Game): string[] => g.headlines.filter((h) => (h.warn === 'Coast watch' || /^Coast watch: /.test((h as { head?: string }).head ?? '')) && h.nat === 'JAP').map((h) => h.text);
 
 describe('the coast watch and the landing rules agree', () => {
   it('names a harbour, not a state', () => {

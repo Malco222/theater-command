@@ -76,6 +76,18 @@ describe('aces from the record', () => {
       'Killed: Lt. Hans Vogel (II./JG 1), 12 victories.',
       'Veteran crews: 9 flew, 8 came home; lost Lucky Lady (19 missions).',
     ]);
+    // Those who scored nothing together at the end; a big raid's lost crews: four by name, the rest as a number.
+    const idle = (name: string) => ({ corps: 2, slot: 0, name, scored: 0, fell: false, back: false, group: 'JG 2', kills: 9 });
+    expect(aceLines({ aces: [idle('Ofw. Karl Stein'), idle('Lt. Jan Roth'), { corps: 1, slot: 0, name: 'Hptm. Karl Brandt', scored: 2, fell: false, back: false, group: 'I./JG 1', kills: 26 }],
+      vets: { flew: 90, lost: Array.from({ length: 79 }, (_, k) => `2-${k} (25 missions)`) } })).toEqual([
+      'Aces: Hptm. Karl Brandt (I./JG 1) shot down 2, now 26; Ofw. Karl Stein (JG 2) and Lt. Jan Roth (JG 2) scored nothing.',
+      'Veteran crews: 90 flew, 11 came home; lost 2-0 (25 missions), 2-1 (25 missions), 2-2 (25 missions), 2-3 (25 missions) and 75 more.',
+    ]);
+    // A great raid's aces: the three best by name, the others in one figure.
+    const ace = (name: string, scored: number) => ({ corps: 3, slot: 0, name, scored, fell: false, back: false, group: 'JG 3', kills: 20 + scored });
+    expect(aceLines({ aces: [ace('A', 1), ace('B', 9), ace('C', 2), ace('D', 4), ace('E', 1), idle('F'), idle('G'), idle('H'), idle('I')], vets: { flew: 0, lost: [] } })).toEqual([
+      'Aces: B (JG 3) shot down 9, now 29, D (JG 3) shot down 4, now 24, C (JG 3) shot down 2, now 22 and 2 others shot down 2 between them; 4 scored nothing.',
+    ]);
     // What the veteran crews' own gunners brought down, where they did.
     expect(aceLines({ aces: [], vets: { flew: 9, lost: [], shot: 3 } })).toEqual(['Veteran crews: 9 flew, 9 came home, their gunners shot down 3.']);
   });

@@ -1741,6 +1741,29 @@ namespace
 		Check(Point(4).find("gun turret") == std::string::npos, "nor of a ship that is lost");
 	}
 
+	void ColoredMisses()
+	{
+		std::printf("The color of her misses\n");
+		Table A(true, "att", true);
+		A.Key("Space");
+		A.M.bQuiet = false;
+		A.S.Dyes[1] = { "red" };
+		A.S.Dyes[2] = { "green", "blue" };
+		A.Give();
+		A.ClickCard(1);
+		Check(Says(A.Frame(), "HER MISSES SPLASH RED"), "the one ship in hand: which water is hers");
+		A.ClickCard(2);
+		Check(Says(A.Frame(), "THEIR MISSES' COLORS") && !Says(A.Frame(), "SPLASH RED"), "two ships in one piece: both colors, no word for either");
+		A.ClickCard(1, true);
+		Check(!Says(A.Frame(), "MISSES"), "two pieces in hand: nothing of it");
+		A.ClickCard(3);
+		Check(!Says(A.Frame(), "MISSES"), "a ship with white water: nothing of it");
+		A.S.Dyes.clear();
+		A.Give();
+		A.ClickCard(1);
+		Check(!Says(A.Frame(), "MISSES"), "and none where nobody's shells are dyed");
+	}
+
 	void AdmiralsOrders()
 	{
 		std::printf("Broadside and the dodge\n");
@@ -1773,8 +1796,8 @@ namespace
 		A.Key("Space");
 		A.M.bQuiet = false;
 		A.Give();
-		Check(A.Key("B") && A.Got.size() == 1 && A.Do() == "sea:broadside" && A.UnitsOf() == Ids({ 1, 2, 3 }) && Says(A.Frame(), "Your fleet turns side-on"), "B with nobody in hand turns his battleships and cruisers, and says his fleet turns");
-		for (const int Id : { 1, 2, 3 }) A.M.Of(Id).Order.clear();
+		Check(A.Key("B") && A.Got.size() == 1 && A.Do() == "sea:broadside" && A.UnitsOf() == Ids({ 1, 2, 3, 5 }) && Says(A.Frame(), "Your fleet turns side-on"), "B with nobody in hand turns his whole fleet but the carrier, destroyers too, and says so");
+		for (const int Id : { 1, 2, 3, 5 }) A.M.Of(Id).Order.clear();
 		A.Clear();
 		A.Give();
 		A.ClickCard(1);
@@ -2460,8 +2483,8 @@ namespace
 					const std::string Was = Holds(S, Mine.front());
 					H.Key("H");
 					H.Go(0.3);
-					// (she may be lost, or break, in that very second)
-					if (S.D.InHand() == Mine) { ++Asked; if (Holds(S, Mine.front()) == "hold") ++Shown; else if (Was != "hold") ++Lost; }
+					// (she may be lost, or break, in that very second; and so may a side: from then on there is a chase to order, and no hold)
+					if (S.D.InHand() == Mine && !S.Last["sea"]["broken"].IsString()) { ++Asked; if (Holds(S, Mine.front()) == "hold") ++Shown; else if (Was != "hold") ++Lost; }
 				}
 				break;
 			case 2:
@@ -2842,6 +2865,7 @@ int main(int N, char** V)
 			FirstMinute();
 			WhoseShip();
 			AdmiralsOrders();
+	ColoredMisses();
 			SilencedTurrets();
 			InTheDark();
 			TrueAdvice();

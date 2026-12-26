@@ -3588,7 +3588,8 @@ namespace LandCrater
 		}
 		const double Apart = std::sqrt((LX - RX) * (LX - RX) + (LY - RY) * (LY - RY));
 		// (snow on a street takes her mark as it does anywhere)
-		const auto KindAt = [&](double X, double Y) { const Under On = Kind(X, Y); return On == Under::Street && Snow >= 0.5 ? Under::Earth : On; };
+		const bool bWhite = Snow >= 0.5;
+		const auto KindAt = [&](double X, double Y) { const Under On = Kind(X, Y); return On == Under::Street && bWhite ? Under::Earth : On; };
 		const Under Mid = KindAt(0.5 * (MX + PX), 0.5 * (MY + PY));
 		const Under Of[2] = { KindAt(0.5 * (L.LX + LX), 0.5 * (L.LY + LY)), KindAt(0.5 * (L.RX + RX), 0.5 * (L.RY + RY)) };
 		// Past the battle's first pieces, away from the eye, her last piece is drawn out while she runs straight on (Fine).
@@ -3670,7 +3671,9 @@ namespace LandCrater
 			}
 		};
 		// (what mark lies on this ground: LandTrackInk.inl's Code)
-		const auto MarkOn = [&](Under On, bool bSnow, int What) {
+		// Setts: a street's under the snow, where her tracks press what lies there and leave the bare stones as they are.
+		const auto MarkOn = [&](Under On, bool bSnow, int What, bool bSetts = false) {
+			if (bSetts && bSnow && What <= Tyre) return static_cast<uint8_t>(8 * (28 + What) + 4);
 			if (On == Under::Sand && !bSnow) return static_cast<uint8_t>(8 * (24 + What) + 4);
 			return static_cast<uint8_t>(8 * ((bSnow ? 3 : On == Under::Grass ? 0 : On == Under::Corn ? 1 : 2) + 4 * What) + 4);
 		};
@@ -3714,10 +3717,15 @@ namespace LandCrater
 			const Rgb8 Ground = UnderColour ? UnderColour(0.5 * (AX + BX), 0.5 * (AY + BY)) : Rgb(100, 100, 70);
 			if (bPrints)
 			{
-				const bool bSnow = Snow >= 0.5 && Here != Under::Corn; // (how thick it lies: SnowOn, point by point)
+				const bool bSnow = bWhite && Here != Under::Corn; // (how thick it lies: SnowOn, point by point)
+				const bool bSetts = bSnow && Here == Under::Earth && Kind(0.5 * (AX + BX), 0.5 * (AY + BY)) == Under::Street;
+				if (bSetts && bPrint && SnowOn(Ground) < 0.8)
+				{
+					continue; // (she turns on bare stones)
+				}
 				const double Half = 0.5 * Width;
 				const double OldLong = std::hypot(HullWas[0], HullWas[1]);
-				StripInk Ink{ 0, Half, (PrintRim - 1.0) * Half, 0.016 + Own, bSnow ? 0.05 : 0.0, -1.0, Ground, static_cast<uint64_t>(V) * 3u + 1u + static_cast<uint64_t>(Side), MarkOn(Here, bSnow, HerPrint), 0.0, LinkOf(HerPrint) };
+				StripInk Ink{ 0, Half, (PrintRim - 1.0) * Half, 0.016 + Own, bSnow ? 0.05 : 0.0, -1.0, Ground, static_cast<uint64_t>(V) * 3u + 1u + static_cast<uint64_t>(Side), MarkOn(Here, bSnow, HerPrint, bSetts), 0.0, LinkOf(HerPrint) };
 				if (bPrint && L.bRan[1 + Side] && OldLong > 1e-6)
 				{
 					// (she stops here and turns where she stands: her mark runs on under the front half of the track that lay on the

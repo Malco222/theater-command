@@ -247,7 +247,7 @@ namespace
 		// and Midway's stages only, and the rules offered neither from the campaign. The open sea is AAirStage's "sea"
 		// (AIR-SCENE.md item 215); a raid on a harbour only where there is a stage to moor its ships at. The rules are told of
 		// it by TC.airKinds. The campaign reads it (AAirBattle::CampaignLiveOn(TEXT("fleet"))); it is never sent to the land rules.)
-		{ TEXT("flyShips"), TEXT("Fly strikes on ships yourself"), TEXT("On a strike on an enemy fleet at sea, or on Pearl Harbor or Midway, FLY IT YOURSELF takes you over the ships: your dive bombers and torpedo planes go in through their guns, and every ship you see go down is gone from the enemy's fleet. Off: your crews fly every strike on ships."), TEXT("TheaterAirNoRuleShips"), false, TEXT("TheaterAirRuleShips") },
+		{ TEXT("flyShips"), TEXT("Fly strikes on ships yourself"), TEXT("On a strike on enemy ships, at sea or in a harbor, FLY IT YOURSELF takes you over them: your dive bombers and torpedo planes go in through their guns, and every ship you see go down is gone from the enemy's fleet. Off: your crews fly every strike on ships."), TEXT("TheaterAirNoRuleShips"), false, TEXT("TheaterAirRuleShips") },
 		// (Bomber nose art, release 2: the modeller's 200 paintings on the American bombers in the air battles, Brian, 25
 		// November 2026 01:30Z, "american only". Looks only: nothing in the battle reads it. Off until the Mac holds 45 fps
 		// with it and the art director has passed it, then this row flips to on in one line; -TheaterAirNoseArt turns it
@@ -497,14 +497,14 @@ namespace
 		// rules count reads them. The camera: once a battle, from the first box's doors opening, the eye beside and under
 		// its lead, then held in the sky where the bombs left as they fall and burst (AirDesk::BombEye). The break: a deck
 		// keeps the ships' hole over a level raid's target on land by day (AirSky::Placing::bBreak). The countdown: a line
-		// under the clock's tag (AirDesk::RaidClock), in the clock's own battle seconds. Off on the card as before; the
+		// under the clock's tag (AirDesk::RaidClock), told as the clock is, in real seconds at x1 (Desk::SetSecond). Off on the card as before; the
 		// release 2 ship list starts all three on (Release2Ship.cpp); -TheaterAirBombEye, -TheaterAirBombBreak and -TheaterAirRaidClock
 		// turn each on for a run, -TheaterAirNoBombEye, -TheaterAirNoBombBreak and -TheaterAirNoRaidClock off. Their keys
 		// begin "fly" so that FLandLive::Start passes them over; the air battle reads them once a battle, never the land
 		// rules. AIR-SCENE.md item 88.)
 		{ TEXT("flyBombEye"), TEXT("The camera watches the bomb run"), TEXT("In the battle in the air, the camera goes to your first bomber box as it reaches the target: beside its lead plane as her bomb bay doors open and her bombs go first and the rest of the box follows, then held in the sky where the bombs left, watching them fall away and burst across the ground, then back. Picking a group, a drag or a zoom gives you the camera back. Off: the camera stays where you left it."), TEXT("TheaterAirNoBombEye"), false, TEXT("TheaterAirBombEye") },
 		{ TEXT("flyBombBreak"), TEXT("A break in the clouds over the target"), TEXT("In the battle in the air, on a day raid on a target on land, a solid layer of cloud below the bombers opens over the target, as it does over ships, so the bombardiers and you can see the ground and the bombs bursting. Off: the cloud can hide the target."), TEXT("TheaterAirNoBombBreak"), false, TEXT("TheaterAirBombBreak") },
-		{ TEXT("flyRaidClock"), TEXT("Countdown to the target"), TEXT("In the battle in the air, a line under the clock counts down until your bombers are over the target, then until their bombs go, says Bombs away, then counts down until they are clear of the target area. It runs in the battle's own time, as the clock does, at every speed. Off: no countdown."), TEXT("TheaterAirNoRaidClock"), false, TEXT("TheaterAirRaidClock") },
+		{ TEXT("flyRaidClock"), TEXT("Countdown to the target"), TEXT("In the battle in the air, a line under the clock counts down until your bombers are over the target, then until their bombs go, says Bombs away, then counts down until they are clear of the target area. It counts real seconds at \u00D71, as the clock does, and runs faster or slower with the battle. Off: no countdown."), TEXT("TheaterAirNoRaidClock"), false, TEXT("TheaterAirRaidClock") },
 		// (The city burns, release 2: Brian, 24 December 2026 12:37Z, "realistic like I'm watching a World War II movie"; the
 		// Mac's pictures of Bremen that day: the bombs burst, the dust drifted off, and nothing had burned. AIR-SCENE.md
 		// item 145: AirBattleCity.cpp, AirCityFire, AirLookBack.)
@@ -690,7 +690,7 @@ namespace
 		// off = the picture stands as the battle ends, as it did)
 		{ TEXT("flyLastShot"), TEXT("The survivors fly home"), TEXT("When the battle in the air is over, the planes that are left fly on home, and the camera starts close beside one of the last of your bombers, or of your fighters, and slowly falls back until you see them all, before the result comes up and behind it. The result comes as soon as ever. Drag or zoom and you have your own camera back. Off: the planes hang still in the air once the battle is over."), TEXT("TheaterAirNoLastShot"), false, TEXT("TheaterAirLastShot") },
 		// (How hard he turns, to be seen, release 2: Brian, 26 December 2026, "make it more realistic, and dramatic battles":
-		// AIR-SCENE.md item 216, AirTips, AirBattleTips.cpp, looks only; laid in flyGrandTrails' mesh, nothing without it)
+		// AIR-SCENE.md item 219, AirTips, AirBattleTips.cpp, looks only; laid in flyGrandTrails' mesh, nothing without it)
 		{ TEXT("flyTipVapor"), TEXT("Vapor off the wingtips"), TEXT("In the battle in the air, a plane that pulls a very hard turn close to the camera draws two thin white lines of vapor off its wingtips, as real fighters do in damp air. They are gone within a second, and easier to get near the clouds than high above them. Nothing shows in an ordinary turn. Needs \"Vapor trails from every engine\" on. Off: hard turns leave no mark."), TEXT("TheaterAirNoTipVapor"), false, TEXT("TheaterAirTipVapor") },
 		{ TEXT("flyRealWreck"), TEXT("Wreckage cut from the aircraft"), TEXT("When an aircraft breaks up, what falls is its own wing, tail, body and nose, in its own paint, torn ragged and scorched with broken ribs showing, and one that has lost a wing falls without it. Off: every piece is a flat gray board."), TEXT("TheaterAirNoRealWreck"), false, TEXT("TheaterAirRealWreck") },
 		// (Item 25, "if you click on a plane it locks on to it and you can follow around it with a 360 view. if you click off
@@ -825,6 +825,40 @@ namespace
 		// (Release2Ship.cpp) turns it on; off here at first as every row. -TheaterLandRuleTankwise turns it on for a run,
 		// -TheaterLandNoTankwise off.)
 		{ TEXT("tankwise"), TEXT("The general plans around tanks"), TEXT("A computer general plans around tanks that rifles cannot hurt. His infantry that has no anti-tank guns goes for enemy infantry, even some way along the line, instead of walking at tanks. When he attacks, his own tanks take on the enemy tanks that infantry was sent away from. When he defends, tanks standing idle drive to where enemy tanks are hitting his infantry, and go back once that fight is over. Your own staff does the same with the units you leave to it; a unit you ordered yourself stays yours. Needs Only anti-tank weapons stop tanks. Off: his infantry looks only at the enemy straight ahead of it, and a defender's tanks wait where they were placed. This changes how battles turn out. A change takes effect from the next battle."), TEXT("TheaterLandNoTankwise"), false, TEXT("TheaterLandRuleTankwise") },
+		// (Cracks first, release 2: the land testers' second round, 26 December 2026, on Brian's "do as many testers as
+		// possible" and "make it more realistic, and dramatic battles" (26 December 00:26Z): with luck like real battles an
+		// army quits at a point drawn for it, often with every unit still steady, and nothing on the field had said so.
+		// The rules' LandBattle.cracks, LAND.cracks: near its point some of its units waver, and at it the army comes apart
+		// unit by unit over a quarter of a minute or so before it is beaten. The point itself, and so who wins, is as drawn.
+		// A real rule: the end is fought. The ship list (Release2Ship.cpp) turns it on; -TheaterLandRuleCracks turns it on
+		// for a run, -TheaterLandNoCracks off.)
+		{ TEXT("cracks"), TEXT("Armies crack before they break"), TEXT("An army that has nearly had enough shows it: some of its units waver, then one after another they run, and only then is the battle over. So you see the end coming, for the enemy and for your own men. Off: an army can give up from one moment to the next with all its units still in order. Your chance to win stays as the card says. A change takes effect from the next battle."), TEXT("TheaterLandNoCracks"), false, TEXT("TheaterLandRuleCracks") },
+		// (Everyone fires at what he sees, release 2: the land testers' FILMS2-1 and RECHECK2-2, 26 December 2026: in Kharkov
+		// three shots in four went through a house, in Calabria one in five through a hill. The rules' Drill.clearline,
+		// drill.ts OWN_LINE: whoever fires has an open line of his own, or fires at what hides the enemy, or holds his fire;
+		// a tank that sees nobody shifts to where she does; who falls is shot by one who sees him, or by nobody that is
+		// seen. Looks only: the fight is the same to the last man. The ship list (Release2Ship.cpp) turns it on;
+		// -TheaterLandRuleClearLine turns it on for a run, -TheaterLandNoClearLine off.)
+		{ TEXT("clearline"), TEXT("Men and tanks fire at what they see"), TEXT("A rifleman, a machine gunner or a tank fires only where his own line to the enemy is open. Behind a hill, a house or a hedge bank he holds his fire, or shoots at the wall that hides the enemy, and a tank drives on to where she can see. Off: shots go through hills and houses. It changes what you see, not who wins. A change takes effect from the next battle."), TEXT("TheaterLandNoClearLine"), false, TEXT("TheaterLandRuleClearLine") },
+		// (The infantry's own mortars, release 2: the land testers' REALISM2-1, 26 December 2026: nine of ten men fell to
+		// bullets, where the US Army's count of real wounds has 58 of 100 from shells and bombs. The rules' Drill.ownmortars,
+		// drill.ts OWN_MORTARS: a share of the men a block of foot takes from another beyond close range fall to its own 81 mm
+		// mortars, two or three together where they bunch, with a miss or two about them; the tubes stand out of sight. Looks
+		// only: the fight is the same to the last man. The ship list (Release2Ship.cpp) turns it on;
+		// -TheaterLandRuleOwnMortars turns it on for a run, -TheaterLandNoOwnMortars off.)
+		{ TEXT("ownmortars"), TEXT("Foot soldiers bring their own mortars"), TEXT("Every infantry unit had mortars of its own, and most men in the real war were hit by shells and bombs, not bullets. Now you see their bombs land among the men they fight, and men fall to them two or three together. Off: nearly everyone falls to rifles and machine guns. It changes what you see, not who wins. A change takes effect from the next battle."), TEXT("TheaterLandNoOwnMortars"), false, TEXT("TheaterLandRuleOwnMortars") },
+		// (The tank you see is the tank that fights, release 2: the land testers' REALISM2-3 and FILMS2-6, 26 December 2026:
+		// three tank units in seven of the campaign were drawn as another tank than the rules weigh, a Tiger that fought as a
+		// Panzer IV, Italians in StuGs. live.ts drawnAs names the model by what the rules weigh, a heavy tank corps in its
+		// heavy tanks (NationKit.h), and at most one tank unit in four as captured ones. Looks only. The ship list
+		// (Release2Ship.cpp) turns it on; -TheaterLandRuleAsFought turns it on for a run, -TheaterLandNoAsFought off.)
+		{ TEXT("asfought"), TEXT("The tank you see is the tank that fights"), TEXT("Each tank unit in a campaign battle is drawn as the tank its army really has by then: what your research and your factories gave it. Tigers come with a heavy tank corps. Off: a mix of tanks from that army's history, whatever they fight as. It changes what you see, not who wins. A change takes effect from the next battle."), TEXT("TheaterLandNoAsFought"), false, TEXT("TheaterLandRuleAsFought") },
+		// Only units that lie in wait spring an ambush (release 2, a real rule; the land testers' SCREENS2-4 of 26 December
+		// 2026: divisions on the march "sprang their ambush" on nobody, 42 of 43 told in three attacks). LandBattle.trueambush.
+		{ TEXT("trueambush"), TEXT("Only units in wait spring an ambush"), TEXT("A unit has to stand still in cover for a while before it is hidden. One that marches through the woods, or shoots at empty bushes on its way, springs no ambush, and the enemy's fire finds it at once. Off: divisions on the march hide and spring ambushes on nobody. A change takes effect from the next battle."), TEXT("TheaterLandNoTrueAmbush"), false, TEXT("TheaterLandRuleTrueAmbush") },
+		// A unit that can't get past waits its turn (release 2, a real rule; found behind the land testers' FILMS2-7 of
+		// 26 December 2026: tanks that drove the same small square). LandBattle.patient, LAND.stall.
+		{ TEXT("patient"), TEXT("Blocked units wait their turn"), TEXT("A unit with a friend in its way stops for a few seconds and tries again, and one that has stood to fight stays put when it is nudged. Off: it marches on the spot, to and fro, and its tanks drive in small circles. A change takes effect from the next battle."), TEXT("TheaterLandNoPatient"), false, TEXT("TheaterLandRulePatient") },
 		// (Drawing up while he places his army, release 2: Brian, 26 November 2026 03:45Z, "i should be able to move my
 		// units in a formation before the battle begins during the deployed phase". A control of the setup step and no
 		// battle rule (the design director, 03:50Z): several units dragged as one, a line drawn on his ground, and LINE,

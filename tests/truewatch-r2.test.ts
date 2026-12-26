@@ -516,7 +516,9 @@ describe('the older card, of troops left on a quay', () => {
     put(g, att, at); put(g, att, at);
     return g;
   };
-  const told = (g: Game, att: string): Headline[] => { const n = cards(g).length; coastReport(g, att); return cards(g).slice(n); };
+  // (As a card or, where no landing could cross, as a titled line of the month's news.)
+  const said = (g: Game): Headline[] => g.headlines.filter((h) => h.warn === 'Coast watch' || h.head?.startsWith('Coast watch'));
+  const told = (g: Game, att: string): Headline[] => { const n = said(g).length; coastReport(g, att); return said(g).slice(n); };
   const watchMarks = (g: Game): string[] => Object.entries(g.flags).filter(([k]) => k.startsWith('cw') || k.startsWith('st:watch')).map(([k, v]) => `${k}=${v}`).sort();
 
   it("is no longer written for a coast of the Pacific's ground against a staff that lands there of its own accord; his staff mans the harbours all the same", () => {

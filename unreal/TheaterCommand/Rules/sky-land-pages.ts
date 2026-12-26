@@ -115,7 +115,7 @@ export function weatherPage(s: Game, up: boolean): RoomPage | null {
           const odds = Math.round(stationRaidOdds(s, nat, x) * 100);
           return {
             nat: x.nat, title: `${s.nations[x.nat].adj.toUpperCase()} WEATHER ${x.kind === 'ship' ? 'SHIP' : 'POST'}  \u00B7  ${(x.kind === 'ship' ? s.seas[x.at].name : placeName(s.regions[x.at].name)).toUpperCase()}`,
-            lines: [`About ${odds} chances in a hundred${x.kind === 'post' ? ', fewer if troops guard it' : ''}.`],
+            lines: [`A chance of about ${odds}%${x.kind === 'post' ? ', fewer if troops guard it' : ''}.`],
             buttons: [{ label: 'SEND A RAIDING PARTY', act: `wx:raid:${x.kind}:${x.at}:${x.nat}`, ok: why === null, tip: why ?? `${money(WXS.raid.cost)}. You hear at once whether it got through.` }, ...(x.kind === 'post' ? [see(x.at)] : [])],
           };
         }),
@@ -139,11 +139,11 @@ export function occupiedRoom(s: Game): boolean {
 
 const TONE = (a: number): string => (a >= 70 ? 'red' : a >= SQUEEZE.from ? 'amber' : a >= 15 ? '' : 'muted');
 const months = (n: number): string => (n === 1 ? 'a month' : `${n} months`);
-const strikes = (p: number): string => (p >= 0.01 ? `Partisans may strike a railway or a factory: about ${Math.round(p * 100)} chances in a hundred this month.` : '');
+const strikes = (p: number): string => (p >= 0.01 ? `Partisans may strike a railway or a factory: a chance of about ${Math.round(p * 100)}% this month.` : '');
 
 /** What a province or a country gives, in words: '115 money, 2.1 supplies and 3 oil'. */
 function gives(pp: number, goods: number, oil: number): string {
-  return listed([`${money(pp)} money`, ...(goods >= 0.05 ? [`${tenth(goods)} supplies`] : []), ...(oil >= 0.05 ? [`${tenth(oil)} oil`] : [])]);
+  return listed([`${money(pp)} for the treasury`, ...(goods >= 0.05 ? [`${tenth(goods)} supplies`] : []), ...(oil >= 0.05 ? [`${tenth(oil)} oil`] : [])]);
 }
 
 function provinceRow(s: Game, x: OccupiedRow, up: boolean): PageRow {

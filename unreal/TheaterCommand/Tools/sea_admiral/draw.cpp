@@ -227,6 +227,7 @@ int main(int N, char** V)
 		Behind(S, 900.0, 520.0, 13.0, 0.0, 24.0);
 		S.Look(0.05);
 		const std::vector<int> Bb = Of(S, true, "bb"), Foe = Of(S, false, "bb");
+		if (!Bb.empty()) S.Dyes[Bb.front()] = { "red" };
 		if (!Bb.empty()) S.D.Press("pick:" + std::to_string(Bb.front()));
 		if (PointAt(Foe) >= 0) Click(1);
 		X = S.Wide() * 0.5; Y = S.High() * 0.62;

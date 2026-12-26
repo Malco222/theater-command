@@ -16,6 +16,11 @@
 # that has only 1 it is that. November 1943 ends hurried and December with its tour, one each way in each opening, the other way round in
 # every second one, so that each month is laid twice each way, once with either kind of borders (14 and 8 provinces change hands). In a
 # game without that switch the piece leaves the lines between "from here" and "to here" out.
+# And the paint of the provinces that changed hands, in the same months (the whole-game thread's tc.Speed.PaintPatches, ad89c53fb; 0 as it
+# comes: one box round all of them, 77 ms at the middle and 175 at worst on 24 December; 1: only the provinces themselves). It takes turns
+# from month to month, September 0, 1, 0, 1 over the four openings and October 1, 0, 1, 0: so each month is laid twice each way, once with
+# either kind of borders, and each opening has one month each way, so that the borders' own figures bear the same share of it. In November
+# and December it is at 0. Read with paintpatches.py. In a game without that switch the piece leaves its steps out.
 # Read with bordersquares.py beside night-speed.sh. To look at: the pictures of Berlin, and those after each month, the switch at 1
 # beside 0: the same frontiers, not one line missing, doubled or left behind at its old place.
 # block 1: the switch at 0 from the launch. The German war opens
@@ -47,13 +52,16 @@ look-at	Berlin far
 look-at	Berlin far
 set	tc.Speed.MapRuns=0
 # September 1943 ends, its tour watched
+set	tc.Speed.PaintPatches=0
 end-month	watched
 end-month	watched
 close
 # October 1943 ends, hurried
+set	tc.Speed.PaintPatches=1
 end-month
 end-month
 close
+set	tc.Speed.PaintPatches=0
 # (the rest of the table: from here)
 # November 1943 ends, hurried, the rest of the table in one frame
 set	tc.Speed.RestSpread=0
@@ -97,13 +105,16 @@ look-at	Berlin far
 look-at	Berlin far
 set	tc.Speed.MapRuns=0
 # September 1943 ends, its tour watched
+set	tc.Speed.PaintPatches=1
 end-month	watched
 end-month	watched
 close
 # October 1943 ends, hurried
+set	tc.Speed.PaintPatches=0
 end-month
 end-month
 close
+set	tc.Speed.PaintPatches=0
 # (the rest of the table: from here)
 # November 1943 ends, hurried, the rest of the table in parts
 set	tc.Speed.RestSpread=2
@@ -147,13 +158,16 @@ look-at	Berlin far
 look-at	Berlin far
 set	tc.Speed.MapRuns=0
 # September 1943 ends, its tour watched
+set	tc.Speed.PaintPatches=0
 end-month	watched
 end-month	watched
 close
 # October 1943 ends, hurried
+set	tc.Speed.PaintPatches=1
 end-month
 end-month
 close
+set	tc.Speed.PaintPatches=0
 # (the rest of the table: from here)
 # November 1943 ends, hurried, the rest of the table in one frame
 set	tc.Speed.RestSpread=0
@@ -197,13 +211,16 @@ look-at	Berlin far
 look-at	Berlin far
 set	tc.Speed.MapRuns=0
 # September 1943 ends, its tour watched
+set	tc.Speed.PaintPatches=1
 end-month	watched
 end-month	watched
 close
 # October 1943 ends, hurried
+set	tc.Speed.PaintPatches=0
 end-month
 end-month
 close
+set	tc.Speed.PaintPatches=0
 # (the rest of the table: from here)
 # November 1943 ends, hurried, the rest of the table in parts
 set	tc.Speed.RestSpread=2

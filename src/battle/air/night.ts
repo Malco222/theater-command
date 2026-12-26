@@ -9,7 +9,7 @@
 // - the flares: bomb on the red as they lie, or go round once more for the green, which mostly lie nearer, at the price
 //   of a full circle under the guns with the night fighters drawn in;
 // - the corkscrew: shakes off a night fighter or a searchlight, and nobody can bomb while it lasts;
-// - the height, which was there before: the higher, the fewer lights and guns reach.
+// - the height, which was there before: the higher, the fewer lights and guns reach, and the wider the bombs fall.
 //
 // The numbers and why: data/battle/air-night.json. A raid given no order bombs on the red and never corkscrews, and is
 // the raid card's own night on average. The throws come from a stream of their own (fork 101 of the battle's seed), and
@@ -23,6 +23,7 @@ export const NIGHT = data as unknown as {
   flares: { lead: number; next: number; red: number; green: number; fade: number; good: number; poor: number };
   round: { r: number; fighters: number };
   corkscrew: { for: number; rest: number; fighters: number; loose: number; speed: number; scatter: number; gather: number };
+  height: { aim: [number, number, number] };
   lights: { every: number; half: number; hold: number; guns: number; cloud: number; gaps: number; band: [number, number, number]; least: number; level: number; heavy: number; most: number };
 };
 
@@ -66,9 +67,10 @@ export interface DarkGroup {
   scatter: number;
   /** The searchlight that holds it: which (a number that rises with each) and how long yet; null while none does. */
   lit: { id: number; left: number } | null;
-  /** The flares it dropped on, and how well its bombs counted. */
+  /** The flares it dropped on, how well its bombs counted, and the height they fell from. */
   on: FlareColour | null;
   aim: number;
+  from: Band;
 }
 
 /** The night of one battle: its flares, and each bomber group's state. */
@@ -100,7 +102,7 @@ export class NightBook {
 
   of(id: number): DarkGroup {
     let g = this.groups.get(id);
-    if (!g) this.groups.set(id, (g = { wait: false, round: null, been: false, screw: 0, rest: 0, scatter: 0, lit: null, on: null, aim: 1 }));
+    if (!g) this.groups.set(id, (g = { wait: false, round: null, been: false, screw: 0, rest: 0, scatter: 0, lit: null, on: null, aim: 1, from: 1 }));
     return g;
   }
 
@@ -143,8 +145,8 @@ export class NightBook {
   /** What the night fighters do to a group now: all of it, or less while it corkscrews. */
   fighters(g: DarkGroup): number { return g.screw > 0 ? NIGHT.corkscrew.fighters : 1; }
 
-  /** How well a group's bombs would count if they fell now: its flares, and how scattered a corkscrew has left it. */
-  aimNow(g: DarkGroup): number { return (this.best(g)?.aim ?? 1) * (1 - NIGHT.corkscrew.scatter * g.scatter); }
+  /** How well a group's bombs would count if they fell now: its flares, its height, and how scattered a corkscrew has left it. */
+  aimNow(g: DarkGroup, band: Band = 1): number { return (this.best(g)?.aim ?? 1) * NIGHT.height.aim[band] * (1 - NIGHT.corkscrew.scatter * g.scatter); }
 
   /** Orders a corkscrew; false while one is under way or the crews are not rested. */
   screw(g: DarkGroup): boolean {
@@ -180,7 +182,7 @@ export class NightBook {
 }
 
 /** The after card's account of the night (at most two lines), from the groups that bombed. */
-export function nightLines(o: { bombed: { on: FlareColour; n: number; off: number }[]; aim: number; round: boolean }): string[] {
+export function nightLines(o: { bombed: { on: FlareColour; n: number; off: number; from?: Band }[]; aim: number; round: boolean }): string[] {
   const n = o.bombed.reduce((s, b) => s + b.n, 0);
   if (n <= 0) return [];
   const by = (c: FlareColour): { n: number; off: number } => { const xs = o.bombed.filter((b) => b.on === c); return { n: xs.reduce((s, b) => s + b.n, 0), off: xs[0]?.off ?? 0 }; };
@@ -188,5 +190,8 @@ export function nightLines(o: { bombed: { on: FlareColour; n: number; off: numbe
   const one = (c: FlareColour, off: number): string => `the ${c} flares, ${metres(off)} from the aiming point`;
   const on = red.n && green.n ? `${one('red', red.off)}, and on ${one('green', green.off)}` : red.n ? one('red', red.off) : one('green', green.off);
   const pct = Math.round(o.aim * 100);
-  return [`The bombs fell on ${on}: ${pct >= 105 ? 'better than' : pct <= 95 ? 'worse than' : 'as well as on'} a usual night (${pct}%).${o.round ? ' The raid went round again to wait for the green.' : ''}`];
+  // (Where most of them bombed from: the height is his order, and what it did to the bombs belongs beside it.)
+  const at = (b: Band): boolean => 2 * o.bombed.reduce((s, x) => s + ((x.from ?? 1) === b ? x.n : 0), 0) > n;
+  const wide = at(2) ? ' From high up, bombs fall wider.' : at(0) ? ' From low down, bombs fall closer together.' : '';
+  return [`The bombs fell on ${on}: ${pct >= 105 ? 'better than' : pct <= 95 ? 'worse than' : 'as well as on'} a usual night (${pct}%).${wide}${o.round ? ' The raid went round again to wait for the green.' : ''}`];
 }

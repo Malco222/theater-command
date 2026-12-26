@@ -231,59 +231,102 @@ namespace LandSurfacePicture
 			return LandRowsChipCpp::float4(static_cast<float>(Out[0]), static_cast<float>(Out[1]), static_cast<float>(Out[2]), static_cast<float>(Out[3]));
 		}
 
+		/** What the ground of a point is: what the fields' map and the rows' picture say of it, and what lies over the land there. */
+		struct Found
+		{
+			LandRowsChipCpp::float4 Near, Said;
+			Tiled::Four R{ 0.5, 0.5, 0.5, 0.5 };
+			LandRowsChipCpp::float2 At, Step;
+			LandRowsChipCpp::FLandLaid Laid;
+		};
+		/** The ground itself, the ground a vehicle's mark lies on (M_LandFieldTracks lays it first and the mark on it), or the
+		 * mark, whose colour is made. */
+		enum class Layer : uint8_t { Bare, UnderMark, Marked };
+
+		/** The ground itself: the field's own tone, and what lies over the land (the game's own text, Battle/LandRowsChip.inl's
+		 * Laid; build_content.py's first Custom node of M_LandFields and, under a mark, of M_LandFieldTracks). Lay's words. */
+		Found LaidAt(double East, double North, double Across, double AlongE, double AlongN, float Colour[3], float Whole, Layer Of, float LitG = 0.0f, float LitR = 0.0f) const
+		{
+			auto Sat = [](double V) { return std::clamp(V, 0.0, 1.0); };
+			namespace Chip = LandRowsChipCpp;
+			Chip::FLandRows Fn;
+			Fn.Pad = 0.0f;
+			Found Is;
+			Is.Laid.Cover = Is.Laid.Even = 0.0f;
+			if (Map.Px.empty()) return Is;
+			const double X = (East - Map.X0) / Map.Metre - 0.5, Y = (North - Map.Y0) / Map.Metre - 0.5;
+			const int I = static_cast<int>(std::floor(X)), J = static_cast<int>(std::floor(Y));
+			const float FX = static_cast<float>(X - I), FY = static_cast<float>(Y - J);
+			const Chip::float4 P[4] = { MapAt(I, J), MapAt(I + 1, J), MapAt(I, J + 1), MapAt(I + 1, J + 1) };
+			Is.Near = P[(FY < 0.5f ? 0 : 2) + (FX < 0.5f ? 0 : 1)];
+			Is.Said = Fn.Between(P[0], P[1], P[2], P[3], FX, FY);
+			const float Way = Fn.Way(Is.Near);
+			Is.At = Fn.Turned(Way, static_cast<float>(East), static_cast<float>(North));
+			Is.Step = Fn.Turned(Way, static_cast<float>(AlongE), static_cast<float>(AlongN));
+			const double Long = std::max(Across, std::hypot(AlongE, AlongN));
+			if (Fn.Grown(Is.Near) > 0.5f) Is.R = Sward.At(East / 32.0, North / 32.0, Across / 32.0, AlongE / 32.0, AlongN / 32.0);
+			else if (Fn.Rowed(Is.Near) > 0.5f) Is.R = Rows.At(Is.At.x, Is.At.y, Across / 24.0, Is.Step.x, Is.Step.y);
+			if (Of == Layer::Marked) return Is;
+			float Natural = 1.0f - Whole;
+			if (Of == Layer::UnderMark)
+			{
+				// (a mark's own points say nothing of where men had made the ground, a lane's floor: that is asked of the map)
+				const float Half = Fn.LaneHalf(Is.Near);
+				Natural = Half > 0.1f ? static_cast<float>(Sat((std::fabs(Is.Said.z * 255.0 - 128.0) / 16.0 - Half) / 0.5)) : 1.0f;
+			}
+			const Chip::float4 Tone = ToneAt((East - Map.X0) / Map.Metre, (North - Map.Y0) / Map.Metre, std::max(Across, 0.5 * Long) / Map.Metre);
+			Tiled::Four Own{ 0.5, 0.5, 0.5, 0.5 }, Wide{ 0.5, 0.5, 0.5, 0.5 };
+			const double Rim = std::min({ East - Map.X0, Map.X0 + Map.W * Map.Metre - East, North - Map.Y0, Map.Y0 + Map.H * Map.Metre - North });
+			const double In = Sat((Rim - LandField::Ground::RimFrom) / LandField::Ground::RimOver);
+			if (Over.Ok() && Natural > 0.0f && In > 0.0)
+			{
+				const Chip::float2 A = Fn.Downwind(static_cast<float>(East), static_cast<float>(North)), D = Fn.Downwind(static_cast<float>(AlongE), static_cast<float>(AlongN));
+				Own = Over.At(A.x, A.y, Across / 64.0, D.x, D.y);
+				if (Map.How[0] < 2.5f || Map.How[0] > 3.5f) Wide = Over.At(A.x * 0.37 + 0.31, A.y * 0.37 + 0.57, Across / 64.0 * 0.37, D.x * 0.37, D.y * 0.37);
+			}
+			auto Four = [](const Tiled::Four& V) { return Chip::float4(static_cast<float>(V[0]), static_cast<float>(V[1]), static_cast<float>(V[2]), static_cast<float>(V[3])); };
+			auto Kept = [&](int C) { return static_cast<float>(std::pow(std::max(0.0f, Colour[C]), 1.0 / 2.2)); };
+			Is.Laid = Fn.Laid(Chip::float4(Kept(0), Kept(1), Kept(2), Whole), Natural, Is.Near, Four(Is.R), Tone, Four(Own), Four(Wide), Chip::float4(Map.Under[0], Map.Under[1], Map.Under[2], Map.Under[3]),
+				Chip::float4(Map.How[0], Map.How[1], Map.How[2], Map.How[3]), static_cast<float>(In), static_cast<float>(std::sqrt(Across * Long)),
+				Chip::float2(LitG, LitR), Chip::float2(static_cast<float>(East), static_cast<float>(North)),
+				Chip::float4(static_cast<float>(Across * AlongN / std::max(1e-9, std::hypot(AlongE, AlongN))), static_cast<float>(-Across * AlongE / std::max(1e-9, std::hypot(AlongE, AlongN))), static_cast<float>(AlongE), static_cast<float>(AlongN)), Is.Said.w);
+			Colour[0] = static_cast<float>(std::pow(std::max(0.0f, Is.Laid.Paint.x), 2.2f));
+			Colour[1] = static_cast<float>(std::pow(std::max(0.0f, Is.Laid.Paint.y), 2.2f));
+			Colour[2] = static_cast<float>(std::pow(std::max(0.0f, Is.Laid.Paint.z), 2.2f));
+			return Is;
+		}
+
+		/** A mark's own ground: Colour (as the mesh keeps it, sRGB) as the snow, the sand or a street's setts leave it at a place,
+		 * a pixel of the picture (XE, XN) metres wide there and (YE, YN) high. */
+		void UnderMark(double East, double North, double XE, double XN, double YE, double YN, float Colour[3]) const
+		{
+			if (!bOn || Map.Px.empty()) return;
+			const bool bTall = std::hypot(YE, YN) >= std::hypot(XE, XN);
+			const double AlongE = bTall ? YE : XE, AlongN = bTall ? YN : XN, Across = std::fabs(XE * YN - XN * YE) / std::max(1e-9, std::hypot(AlongE, AlongN));
+			for (int C = 0; C < 3; ++C) Colour[C] = std::pow(std::max(0.0f, Colour[C]), 2.2f);
+			LaidAt(East, North, std::max(1e-6, Across), AlongE, AlongN, Colour, 1.0f, Layer::UnderMark);
+			for (int C = 0; C < 3; ++C) Colour[C] = std::pow(std::max(0.0f, Colour[C]), 1.0f / 2.2f);
+		}
+
 		/** The colour (linear) and the normal of a point of the ground: East and North in metres and High, Depth from the
 		 * eye, a pixel Across metres wide there and running (AlongE, AlongN) metres over the ground the other way, or, on a
 		 * steep face, Down the way the eye looks along it (east, north, up). Whole: 1 where the colour is the ground's own, 0
-		 * where it is what the place's differs from its field's tone (LandField::Ground::Unpaint). LitG, LitR: under a shell's hole, its ThinPaint's. */
+		 * where it is what the place's differs from its field's tone (LandField::Ground::Unpaint). LitG, LitR: under a shell's hole, its ThinPaint's; 0 and 1:
+		 * a vehicle's mark. */
 		void Lay(double East, double North, double High, double Depth, double Across, double AlongE, double AlongN, const double Down[3], float Colour[3], double Normal[3], float Whole = 1.0f, float LitG = 0.0f, float LitR = 0.0f, Wet* Soaked = nullptr) const
 		{
 			const double Level = Normal[2];
 			auto Sat = [](double V) { return std::clamp(V, 0.0, 1.0); };
 			auto Mix = [](double A, double B, double T) { return A + (B - A) * T; };
-			// The ground itself: the field's own tone, and what lies over the land (the game's own text, Battle/LandRowsChip.inl's
-			// Laid; build_content.py's first Custom node of M_LandFields).
 			namespace Chip = LandRowsChipCpp;
 			Chip::FLandRows Fn;
 			Fn.Pad = 0.0f;
-			Chip::float4 Near, Said;
-			Tiled::Four R{ 0.5, 0.5, 0.5, 0.5 };
-			Chip::float2 At, Step;
-			Chip::FLandLaid Ground;
-			Ground.Cover = Ground.Even = 0.0f;
-			if (!Map.Px.empty())
-			{
-				const double X = (East - Map.X0) / Map.Metre - 0.5, Y = (North - Map.Y0) / Map.Metre - 0.5;
-				const int I = static_cast<int>(std::floor(X)), J = static_cast<int>(std::floor(Y));
-				const float FX = static_cast<float>(X - I), FY = static_cast<float>(Y - J);
-				const Chip::float4 P[4] = { MapAt(I, J), MapAt(I + 1, J), MapAt(I, J + 1), MapAt(I + 1, J + 1) };
-				Near = P[(FY < 0.5f ? 0 : 2) + (FX < 0.5f ? 0 : 1)];
-				Said = Fn.Between(P[0], P[1], P[2], P[3], FX, FY);
-				const float Way = Fn.Way(Near);
-				At = Fn.Turned(Way, static_cast<float>(East), static_cast<float>(North));
-				Step = Fn.Turned(Way, static_cast<float>(AlongE), static_cast<float>(AlongN));
-				const double Long = std::max(Across, std::hypot(AlongE, AlongN));
-				if (Fn.Grown(Near) > 0.5f) R = Sward.At(East / 32.0, North / 32.0, Across / 32.0, AlongE / 32.0, AlongN / 32.0);
-				else if (Fn.Kind(Near) > 0.5f) R = Rows.At(At.x, At.y, Across / 24.0, Step.x, Step.y);
-				const Chip::float4 Tone = ToneAt((East - Map.X0) / Map.Metre, (North - Map.Y0) / Map.Metre, std::max(Across, 0.5 * Long) / Map.Metre);
-				Tiled::Four Own{ 0.5, 0.5, 0.5, 0.5 }, Wide{ 0.5, 0.5, 0.5, 0.5 };
-				const double Rim = std::min({ East - Map.X0, Map.X0 + Map.W * Map.Metre - East, North - Map.Y0, Map.Y0 + Map.H * Map.Metre - North });
-				const double In = Sat((Rim - LandField::Ground::RimFrom) / LandField::Ground::RimOver);
-				if (Over.Ok() && Whole < 1.0f && In > 0.0)
-				{
-					const Chip::float2 A = Fn.Downwind(static_cast<float>(East), static_cast<float>(North)), D = Fn.Downwind(static_cast<float>(AlongE), static_cast<float>(AlongN));
-					Own = Over.At(A.x, A.y, Across / 64.0, D.x, D.y);
-					if (Map.How[0] < 2.5f || Map.How[0] > 3.5f) Wide = Over.At(A.x * 0.37 + 0.31, A.y * 0.37 + 0.57, Across / 64.0 * 0.37, D.x * 0.37, D.y * 0.37);
-				}
-				auto Four = [](const Tiled::Four& V) { return Chip::float4(static_cast<float>(V[0]), static_cast<float>(V[1]), static_cast<float>(V[2]), static_cast<float>(V[3])); };
-				auto Kept = [&](int C) { return static_cast<float>(std::pow(std::max(0.0f, Colour[C]), 1.0 / 2.2)); };
-				Ground = Fn.Laid(Chip::float4(Kept(0), Kept(1), Kept(2), Whole), 1.0f - Whole, Near, Four(R), Tone, Four(Own), Four(Wide), Chip::float4(Map.Under[0], Map.Under[1], Map.Under[2], Map.Under[3]),
-					Chip::float4(Map.How[0], Map.How[1], Map.How[2], Map.How[3]), static_cast<float>(In), static_cast<float>(std::sqrt(Across * Long)),
-					Chip::float2(LitG, LitR), Chip::float2(static_cast<float>(East), static_cast<float>(North)),
-					Chip::float4(static_cast<float>(Across * AlongN / std::max(1e-9, std::hypot(AlongE, AlongN))), static_cast<float>(-Across * AlongE / std::max(1e-9, std::hypot(AlongE, AlongN))), static_cast<float>(AlongE), static_cast<float>(AlongN)), Said.w);
-				Colour[0] = static_cast<float>(std::pow(std::max(0.0f, Ground.Paint.x), 2.2f));
-				Colour[1] = static_cast<float>(std::pow(std::max(0.0f, Ground.Paint.y), 2.2f));
-				Colour[2] = static_cast<float>(std::pow(std::max(0.0f, Ground.Paint.z), 2.2f));
-			}
+			// (LitG none and LitR all: a vehicle's mark, laid on its ground already)
+			const Found Is = LaidAt(East, North, Across, AlongE, AlongN, Colour, Whole, LitG <= 0.0f && LitR > 0.99f ? Layer::Marked : Layer::Bare, LitG, LitR);
+			const Chip::float4 Near = Is.Near, Said = Is.Said;
+			const Chip::float2 At = Is.At, Step = Is.Step;
+			const Tiled::Four& R = Is.R;
+			const Chip::FLandLaid& Ground = Is.Laid;
 			const double Bare = 1.0 - Ground.Cover, Rowed = Bare * Sat(4.0 * (1.0 - Whole)); // (no rows on torn soil)
 			const double SR = std::pow(std::max(0.0f, Colour[0]), 1.0 / 2.2), SG = std::pow(std::max(0.0f, Colour[1]), 1.0 / 2.2), SB = std::pow(std::max(0.0f, Colour[2]), 1.0 / 2.2);
 			// (a steep face reads the same pictures by its own side: along the ground, and up it. M_LandSurface's FaceGrain)

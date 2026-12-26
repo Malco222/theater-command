@@ -277,6 +277,8 @@ export interface MenView {
   came: number;
   /** Months still to come, after this one, in which no class comes of age because one was called up early: 0 as a rule. */
   gap: number;
+  /** True where the reserve holds all it can, so this month's class stays at home (it is lost to it: classComes). */
+  full: boolean;
   /** One word for how it stands: 'Ample', 'Thinning', 'Short' or 'Spent'. */
   word: string;
   /** How it stands, in a sentence. */
@@ -297,6 +299,9 @@ export interface MenView {
 // (The campaign playtest of 24 December 2026, third look: a small country's class of 1,512 men read as 2,000 beside a page
 // that counted 1,512. Under ten thousand the figure is given to the hundred.)
 export const round = (men: number): number => (men >= 100000 ? Math.round(men / 10000) * 10000 : men >= 10000 ? Math.round(men / 1000) * 1000 : men >= 1000 ? Math.round(men / 100) * 100 : Math.round(men));
+
+/** What a full reserve does with the month's class, in words. */
+export const FULL_RESERVE = "The reserve is full: this month's class stays at home. Raise units to use it.";
 
 /** The nation's own scale, men to one of its divisions' worth, where the rows lay one; else null. */
 export function menScale(nat: string): number | null {
@@ -464,7 +469,7 @@ export function manpower(g: Game, nat: string | null = g.human, callUp = 1): Men
     : level === 2 ? `The reserve is running short: ${menWords(divs * per)} men are left. Every loss made good and every new corps is taken from it.`
     : level === 1 ? `The reserve is thinning: ${menWords(divs * per)} men are left of ${menWords(start * per)}.`
     : reserveWords(nat, divs) ?? `${menWords(divs * per)} men stand in reserve.`);
-  return { nat, divs, men: Math.round(divs * per), start, share: start > 0 ? divs / start : 0, classMen: Math.round(cls * per), home, drawn: Math.round(drawnDivs * per), came: Math.round(Math.max(0, divs - start + drawnDivs) * per), gap, word: WORDS[level], line, oneIn, per, comes: comesWords(nat, cls) };
+  return { nat, divs, men: Math.round(divs * per), start, share: start > 0 ? divs / start : 0, classMen: Math.round(cls * per), home, full: cls > 0 && poolAtStart(g, nat) * MANPOWER.most - divs < cls * 0.5, drawn: Math.round(drawnDivs * per), came: Math.round(Math.max(0, divs - start + drawnDivs) * per), gap, word: WORDS[level], line, oneIn, per, comes: comesWords(nat, cls) };
 }
 
 /**

@@ -30,6 +30,7 @@ import { raisable } from './manpower';
 import { BUDGET, corpsCost, corpsName, income, specOf, upkeepTotal } from './economy';
 import { allied, assess, atWar, chanceOn, corpsBase, frontage, headline, homeLost, hostileUnits, limitAttackers, theName, DEFENCE } from './game';
 import { stationShut, whyStationBars } from './far';
+import { nothingLeftToFight } from './domination';
 import { DIPLOMACY, pcIncome } from './diplomacy';
 import { CIVIC, civicLevel, civicOffers, civicSum } from './buildings';
 import { besieged, besiegerOf, garrisonOf, townHeld } from './siege';
@@ -530,19 +531,19 @@ export function directiveOdds(g: Game, nat: string, region: number): number {
 }
 
 /**
- * The odds an enemy could bring against a place of the nation's own, and who: the attack card as the enemy's staff
- * would read it with its corps within two provinces brought up. Null where no enemy can reach it.
+ * The odds an enemy could bring against a place of the nation's own, its chance and who: the attack card as the enemy's
+ * staff would read it with its corps within two provinces brought up. Null where no enemy can reach it.
  */
-export function threatOdds(g: Game, nat: string, region: number): { odds: number; by: string } | null {
+export function threatOdds(g: Game, nat: string, region: number): { odds: number; chance: number; by: string } | null {
   const r = g.regions[region];
   if (!r) return null;
   const foes = new Set<string>();
   for (const j of r.nb) for (const c of g.regions[j].units) if (!c.dead && atWar(g, armyOf(c), nat)) foes.add(armyOf(c));
-  let best: { odds: number; by: string } | null = null;
+  let best: { odds: number; chance: number; by: string } | null = null;
   for (const e of [...foes].sort()) {
     if (!atWar(g, e, r.ctrl) && !hostileUnits(g, r, e).length) continue;
-    const odds = cardOdds(g, e, r, GOV.directives.take.reach);
-    if (odds > 0 && (!best || odds > best.odds)) best = { odds, by: e };
+    const { odds, chance } = cardReads(g, e, r, GOV.directives.take.reach);
+    if (odds > 0 && (!best || odds > best.odds)) best = { odds, chance, by: e };
   }
   return best;
 }
@@ -680,7 +681,7 @@ function toHold(g: Game, nat: string): { r: Region; odds: number; by: string | n
 }
 
 /** Odds in words, as a staff would say them: "about 1.8 to 1", "about 3 to 1", "better than 10 to 1". */
-function oddsWords(odds: number): string {
+export function oddsWords(odds: number): string {
   if (odds >= 10) return 'better than 10 to 1';
   const x = odds >= 3 ? Math.round(odds * 2) / 2 : Math.round(odds * 10) / 10;
   return `about ${x} to 1`;
@@ -1135,8 +1136,8 @@ function termsAt(g: Game, nat: string, r: Region, months: number, read = promise
   const capital = band.capital ? Math.max(1, Math.round(band.capital * size * haste)) : 0, money = round1(earns * band.money * size * haste);
   // (What taking it back costs is reckoned from the price as the vow keeps it, rounded, as closeVow charges it.)
   const due = g.turn + months - 1, trust = round1(band.trust * swing * haste), price = round1(band.price * swing), back = round1(price * P.back);
-  const parts = [`the cabinet's trust rises ${trust}`];
-  if (capital) parts.push(`it votes ${capital} political capital`);
+  const parts = [`trust +${trust}`];
+  if (capital) parts.push(`${capital} political capital`);
   if (money) parts.push(`${moneyShown(money)} for the treasury`);
   const reward = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0];
   const oddsWord = odds >= 10 ? 'better than 10 to 1' : `${odds >= 1 ? round1(odds) : Math.round(odds * 100) / 100} to 1`;
@@ -1145,7 +1146,7 @@ function termsAt(g: Game, nat: string, r: Region, months: number, read = promise
   return {
     region: r.id, town: townName(r), holder: r.ctrl, months, due, odds: Math.round(odds * 100) / 100, depth, band: band.id, bandName: band.name,
     trust, capital, money, price, back, reward,
-    text: `${band.name}. With your corps within ${P.reach} provinces brought up, the attack card reads ${oddsWord} against ${townName(r)}${when}. It ${past ? 'lay' : 'lies'} ${where}${past ? ' then' : ''}, and you allow yourself ${monthsWord(months)}, this one counted, to the end of ${date(due)}. Kept: ${reward}. Broken: its trust falls ${price}.`,
+    text: `${band.name}. With your corps within ${P.reach} provinces brought up, the attack card reads ${oddsWord} against ${townName(r)}${when}. It ${past ? 'lay' : 'lies'} ${where}${past ? ' then' : ''}, and you allow yourself ${monthsWord(months)}, this one counted, to the end of ${date(due)}. Keep your word: ${reward}. Break it: trust \u2212${price}.`,
   };
 }
 
@@ -1227,7 +1228,7 @@ export function promise(g: Game, nat: string, region: number, months: number): b
   st.vow = { region, issued: g.turn, due: t.due, months, band: t.band, odds: t.odds, depth: t.depth, trust: t.trust, capital: t.capital, money: t.money, price: t.price, title: `${t.town} by the end of ${date(t.due)}` };
   st.vowNext = g.turn + GOV.promise.every;
   note(g, st, `Your promise: ${st.vow.title}.`);
-  headline(g, 'info', `You give the war cabinet your word: ${st.vow.title}. ${t.bandName}: kept, ${t.reward}; broken, its trust falls ${t.price}.`, nat, region);
+  headline(g, 'info', `You give the war cabinet your word: ${st.vow.title}. ${t.bandName}: kept, ${t.reward}; broken, trust \u2212${t.price}.`, nat, region);
   return true;
 }
 
@@ -1502,7 +1503,9 @@ export function govMonth(g: Game, nat: string): void {
   }
   headMonth(g, n, st);
   noteReach(g, nat, st);
-  if (!st.dir && g.turn >= st.next) handDown(g, nat, st, red);
+  if (nothingLeftToFight(g, nat)) {
+    if (st.dir) close(g, n, st, 'void', 'The war is decided');
+  } else if (!st.dir && g.turn >= st.next) handDown(g, nat, st, red);
 }
 
 /**
@@ -1667,6 +1670,8 @@ export interface DirectiveView extends Directive {
   asidePrice: number;
   /** The month the next directive would be set if this one were set aside today. */
   asideNext: number;
+  /** True once what it asks for is done, and the month's end has still to say so: nothing is due then. */
+  met: boolean;
   /** True while it is set aside because his country is in danger (release 2): `left` is what it will have when the danger passes, and `progress` says so. */
   waits: boolean;
   /** The odds as they stand today, in a sentence: for a town to take, what the attack card reads with the corps in reach brought up; for a place to hold, what the enemy's corps in reach could attack it at. Null for other jobs. */
@@ -1773,6 +1778,7 @@ function progressOf(g: Game, d: Directive): string {
   if (d.kind === 'spare') { const lost = (d.lost ?? 0) + menLostSince(g, d.nat, d.seen ?? -1); return `The army has lost ${lost.toLocaleString('en-US')} men in battle since the order came: the cabinet will stand for ${(d.target ?? 0).toLocaleString('en-US')}.`; }
   const r = g.regions[d.region!];
   if (d.kind === 'hold') return besieged(g, r) ? `${townName(r)} is under siege, and holds.` : d.tested ? `${townName(r)} has been attacked, and holds.` : `${townName(r)} is in your hands, and the enemy has not come for it yet.`;
+  if (allied(g, d.nat, r.ctrl)) return `${townName(r)} is in ${r.ctrl === d.nat ? 'your hands' : `the hands of ${theName(g.nations[r.ctrl])}, your ally`}: the directive is met as the month ends.`;
   const mine = r.units.some((u) => !u.dead && allied(g, u.nat, d.nat));
   return mine && besieged(g, r) ? `Your side stands round ${townName(r)}: the town has still to fall.` : `${townName(r)} is held by ${theName(g.nations[r.ctrl])}.`;
 }
@@ -1819,13 +1825,13 @@ export function government(g: Game, nat: string | null = g.human): GovView | nul
     ...empty, mine: true, trust: Math.floor(st.trust + 1e-9), trustWord: trustWord(st.trust, form.fallsAt), rest: restOf(st), low: st.low, since: st.since ?? 0,
     doubts, withheld: doubts ? `It withholds ${Math.round(C.lowShare * 100)}% of the political capital you would earn each month and ${Math.round(C.lowIncome * 100)}% of the treasury's income until its trust is back to ${C.lowTrust}.` : null,
     capital: Math.floor(n.pc), capitalMonth: Math.round((pcIncome(nat, g) + civicSum(g, nat).pc + cm) * 100) / 100, seats, tracks,
-    directive: d ? { ...d, text: textShown(g, n, d), small: smallJob(d), waits: isHeld(g, d), oddsLine: oddsLineOf(g, d), by: d.from === nat ? 'The war cabinet' : theName(g.nations[d.from], true), left: Math.max(0, d.due - g.turn + 1), progress: progressOf(g, d), reward: rewardWords(d), price: Math.round(missedCost(st, false, d) * form.swing * 10) / 10, asidePrice: Math.round(missedCost(st, true, d) * form.swing * 10) / 10, asideNext: Math.max(g.turn + GOV.directives.retry, d.due + 1 + GOV.directives.every) } : null,
+    directive: d ? { ...d, text: textShown(g, n, d), small: smallJob(d), met: standing(g, d) === 'done', waits: isHeld(g, d), oddsLine: oddsLineOf(g, d), by: d.from === nat ? 'The war cabinet' : theName(g.nations[d.from], true), left: Math.max(0, d.due - g.turn + 1), progress: progressOf(g, d), reward: rewardWords(d), price: Math.round(missedCost(st, false, d) * form.swing * 10) / 10, asidePrice: Math.round(missedCost(st, true, d) * form.swing * 10) / 10, asideNext: Math.max(g.turn + GOV.directives.retry, d.due + 1 + GOV.directives.every) } : null,
     nextIn: d ? 0 : Math.max(0, st.next - g.turn), done: st.done, missed: st.missed, sums,
     wings: wingsView(st),
     promise: v && vr ? {
       ...v, town: townName(vr), bandName: P.bands.find((b) => b.id === v.band)?.name ?? 'A promise', left: Math.max(0, v.due - g.turn + 1), back: round1(v.price * P.back),
       progress: besieged(g, vr) && vr.units.some((u) => !u.dead && allied(g, u.nat, nat)) ? `Your side stands round ${townName(vr)}: the town has still to fall.` : `${townName(vr)} is held by ${theName(g.nations[vr.ctrl])}.`,
-      reward: [`the cabinet's trust rises ${v.trust}`, ...(v.capital ? [`${v.capital} political capital`] : []), ...(v.money ? [`${moneyShown(v.money)} for the treasury`] : [])].join(', '),
+      reward: [`trust +${v.trust}`, ...(v.capital ? [`${v.capital} political capital`] : []), ...(v.money ? [`${moneyShown(v.money)} for the treasury`] : [])].join(', '),
     } : null,
     promiseWhy: whyNotPromise(g, nat), kept: st.kept ?? 0, broken: st.broken ?? 0,
     head: st.head && asked ? {

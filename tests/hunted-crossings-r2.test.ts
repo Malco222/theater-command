@@ -51,8 +51,8 @@ describe('what a crossing by sea would cost, said before the order', () => {
       const warn = crossingWarn(g, [c], r);
       if (share >= 0.005) {
         warned++;
-        expect(warn, r.name).toMatch(/^The crossing runs through .+: about \d+ in 100 of the men could be lost to enemy ships and aircraft on the way\.$/);
-        expect(warn, r.name).toContain(`about ${Math.max(1, Math.round(share * 100))} in 100`);
+        expect(warn, r.name).toMatch(/^The crossing runs through .+: about \d+% of the men could be lost to enemy ships and aircraft on the way\.$/);
+        expect(warn, r.name).toContain(`about ${Math.max(1, Math.round(share * 100))}%`);
         // The seas it names are seas of that way in which the enemy is at work, the worst first.
         const hunted = way.filter((z) => seaRisk(g, z, 'UK') > 0).sort((a, b) => seaRisk(g, b, 'UK') - seaRisk(g, a, 'UK') || a - b);
         expect(hunted.length, r.name).toBeGreaterThan(0);
