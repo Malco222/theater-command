@@ -48,7 +48,7 @@ pieces at once at the most), `TheaterFx::Battle::SideSpray` lays it: five narrow
   column is laid (`StandsBeside`), and `LayColumn` moves it out as it widens, as far as its water would reach in and no further. An eye
   square to her side sees it where it struck. No row: a repair (test: `Tools/sea_splash`, "beside a ship").
 
-## A colour for each ship (row `seadye`, `-TheaterSeaDye=1`, needs `-TheaterSeaSplashes=1`; ON for the update after 26 December's)
+## A colour for each ship (row `seadye`, `-TheaterSeaDye=1`, needs `-TheaterSeaSplashes=1`; OFF: the owner saw it on 26 December and doesn't like each ship having a color of its own)
 
 The big guns' shells of the American, British, French and Japanese navies carried a little dye, another for each ship, so that a gunner could
 tell his own columns from those of the ship beside him. `SeaDye.h` gives every battleship and heavy cruiser of those four navies (200 mm and
