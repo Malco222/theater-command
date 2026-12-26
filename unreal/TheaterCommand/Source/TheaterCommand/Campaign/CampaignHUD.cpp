@@ -16770,28 +16770,39 @@ namespace
 		/**
 		 * Whether a section's rows have the room to carry their buttons at their right end, beside their words, and not on a
 		 * line of their own under them: so the list of the forces shows half as many armies again without a turn of the wheel.
-		 * All of a section's rows or none, so that the buttons stand in one column. The type is a typewriter's: every letter
-		 * is as wide as the next, and the widths are counted, with a little to spare.
+		 * All of a section's rows or none, so that the buttons stand in one column. A row may run on by one line for it (an
+		 * airfield that names six air groups), which is still shorter than a line of buttons. The type is a typewriter's:
+		 * every letter is as wide as the next, and the widths are counted, with a little to spare.
 		 */
 		static bool ButtonsBeside(const FPageSection& Section)
 		{
 			const float RowRoom = 960.0f; // (what a page of 1100 leaves inside its margins, the row's own and the flag)
+			const float LongWord = 70.0f; // (what a line that runs on leaves empty at its end, at most)
 			for (const FPageRow& Entry : Section.Rows)
 			{
 				if (Entry.Buttons.Num() > 3 || !Entry.Picture.IsEmpty())
 				{
 					return false;
 				}
-				float Across = 0.0f, Wide = Entry.Title.Len() * 9.5f;
+				float Across = 0.0f;
 				for (const FPageButton& Button : Entry.Buttons)
 				{
 					Across += Button.Label.Len() * 7.2f + 30.0f;
 				}
+				const float Room = RowRoom - Across - 20.0f;
+				if (Across > 330.0f || Entry.Title.Len() * 9.5f > Room)
+				{
+					return false;
+				}
+				int32 LinesMore = 0;
 				for (const FString& Line : Entry.Lines)
 				{
-					Wide = FMath::Max(Wide, Line.Len() * 7.8f);
+					const float Wide = Line.Len() * 7.8f;
+					const int32 Beside = Wide <= Room ? 1 : FMath::CeilToInt(Wide / (Room - LongWord));
+					const int32 Under = Wide <= RowRoom ? 1 : FMath::CeilToInt(Wide / (RowRoom - LongWord));
+					LinesMore += FMath::Max(0, Beside - Under);
 				}
-				if (Across > 330.0f || Wide + Across + 20.0f > RowRoom)
+				if (LinesMore > 1)
 				{
 					return false;
 				}
