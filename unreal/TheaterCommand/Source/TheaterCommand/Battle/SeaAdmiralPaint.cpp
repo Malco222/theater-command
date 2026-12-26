@@ -1625,7 +1625,7 @@ namespace SeaAdmiral
 			std::snprintf(P, sizeof(P), " (the staff give you %d%%).", static_cast<int>(std::lround(C * 100.0)));
 			if (C >= 0.995) return "The staff are sure you will win.";
 			if (C <= 0.005) return "The staff give you no chance of winning.";
-			return (C >= 0.8 ? "The odds are well in your favour" : C >= 0.58 ? "The odds lean your way" : C >= 0.42 ? "An even fight" : C >= 0.2 ? "The odds are against you" : "A desperate fight") + std::string(P);
+			return (C >= 0.8 ? "The odds are well in your favor" : C >= 0.58 ? "The odds lean your way" : C >= 0.42 ? "An even fight" : C >= 0.2 ? "The odds are against you" : "A desperate fight") + std::string(P);
 		}
 
 		void SetupCard(Desk::Inner& I, Brush& B)

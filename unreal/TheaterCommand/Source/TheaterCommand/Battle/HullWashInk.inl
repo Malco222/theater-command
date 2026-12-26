@@ -47,7 +47,7 @@ struct HullWashFns
 		float Rag = 0.55f * Raft.x + 0.45f * Broad.x;
 		float Mist = 0.50f * Thick * (0.55f + 0.45f * Broad.w) * lerp(Ease(0.0f, 0.55f, 1.45f * Thick - 0.62f * Rag - 0.08f), 1.0f, 0.3f * Far);
 		float Cover = 1.0f - (1.0f - New) * (1.0f - Threads) * (1.0f - Mist);
-		float Film = Ease(0.0f, 0.60f, saturate(Mark.z) * 1.30f - 0.50f * Rag) * saturate(Mark.z * 1.6f) * (1.0f - Cover) * 0.75f;
+		float Film = Ease(0.0f, 0.60f, saturate(Mark.z) * 1.30f - 0.50f * Rag) * saturate(Mark.z * 1.6f) * (1.0f - Cover) * (0.75f + 0.20f * Ease(0.70f, 1.0f, Mark.z)); // (a wave that stands at her side, not a film: her paint is gone under it)
 		float Heaps = lerp(0.55f + 0.42f * Fine.z + 0.16f * Raft.y + 0.20f * Broad.w, 0.98f, 0.8f * Far);
 		// (and it goes up in folds, one before the other: their hollows are in shade)
 		float Folds = 0.66f + 0.42f * saturate(1.7f * Broad.y - 0.30f + 0.25f * (Raft.w - 0.5f)) + 0.26f * (Tongue - 0.5f) + 0.16f * (Raft.w - 0.5f);
@@ -55,6 +55,8 @@ struct HullWashFns
 		// (water over her paint: the sea's own dark, green and milky where there is foam in it, and as bright as the light that falls
 		// there. Seen this steeply it mirrors little of the sky: more of it lay as a gray fog on a black hull)
 		float3 Own = float3(Water.x * 0.13f, Water.y * 0.20f, Water.z * 0.22f) * Told.x + Deep + float3(Water.x * 0.09f, Water.y * 0.19f, Water.z * 0.18f) * (saturate(Mark.x * 1.3f) * Told.y * Told.y);
+		// (and it lies in folds of its own, as the sea beside it does: in one even shade it is a coat of paint)
+		Own = Own * (0.62f + 0.55f * Broad.w + 0.35f * Raft.w);
 		float All = saturate(Mark.w);
 		Hides = (Cover + Film) * All;
 		return (Froth * (White * Told.y * Cover) + Own * Film) * (1.0f / max(Cover + Film, 1e-3f));

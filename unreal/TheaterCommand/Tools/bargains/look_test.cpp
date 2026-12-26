@@ -416,7 +416,7 @@ namespace
 		CHECK_TEXT(std::string(NounOf("ore")), "Ore");
 		CHECK_TEXT(std::string(NounOf("oil")), "Oil");
 		CHECK_TEXT(std::string(NounOf("chrome")), "Chrome");
-		CHECK_TEXT(std::string(NounOf("wolfram")), "Wolfram");
+		CHECK_TEXT(std::string(NounOf("wolfram")), "Tungsten");
 		CHECK_TEXT(std::string(NounOf("beef")), "Food");
 		CHECK_TEXT(std::string(NounOf("exports")), "Goods");
 		CHECK_TEXT(std::string(NounOf("base")), "Bases");
@@ -432,7 +432,7 @@ namespace
 			}
 		}
 		CHECK_TEXT(SignKey("harbour"), "goods-exports");
-		CHECK_TEXT(Caps(NounOf("wolfram")), "WOLFRAM");
+		CHECK_TEXT(Caps(NounOf("wolfram")), "TUNGSTEN");
 		CHECK_TEXT(Figure(4.5), "4.5");
 		CHECK_TEXT(Figure(2.0), "2");
 		CHECK_TEXT(Figure(0.69), "0.7");
@@ -598,7 +598,7 @@ namespace
 		// Lanes: Britain's own (first), Germany's named overland one, Germany's cut one with its mark.
 		CHECK(Look.Lanes.size() == 3);
 		CHECK(Look.Lanes.size() == 3 && Look.Lanes[0].Row == 0 && Look.Lanes[0].Ink == 0xB5574A && Look.Lanes[0].bCrate && !Look.Lanes[0].bCut);
-		CHECK(Look.Lanes.size() == 3 && Look.Lanes[0].Tag == "to Britain" && Look.Lanes[0].Hover == "Wolfram reached Britain, March: 0.4 production");
+		CHECK(Look.Lanes.size() == 3 && Look.Lanes[0].Tag == "to Britain" && Look.Lanes[0].Hover == "Tungsten reached Britain, March: 0.4 production");
 		CHECK(Look.Lanes.size() == 3 && Look.Lanes[1].Row == 1 && !Look.Lanes[1].bCrate && Look.Lanes[1].Ink == 0x3B4048 && Look.Lanes[1].Tag == "to Germany");
 		CHECK(Look.Lanes.size() == 3 && Look.Lanes[2].bCut && !Look.Lanes[2].bCrate && Look.Lanes[2].Hover == "Ore for Germany lost at sea, Bay of Biscay, March");
 		// Tint: Portugal leans to Britain at 30 (strong); Spain is not the viewer's.
@@ -1034,7 +1034,7 @@ namespace
 			Sign = Draw.Kind == EDraw::Sign ? &Draw : Sign;
 		}
 		CHECK(Sign && Sign->Key == "goods-wolfram" && Sign->Fill.Srgb == Kit::Brass700 && Near(Sign->At.X, OX) && Near(Sign->At.Y, OY + 6.0 * Px) && Near(Sign->At.W, 22.0 * Px) && Near(Sign->At.H, 22.0 * Px));
-		const FDraw* Caps_ = TextNamed(Card, "WOLFRAM");
+		const FDraw* Caps_ = TextNamed(Card, "TUNGSTEN");
 		CHECK(Caps_ && Near(Caps_->At.X, OX + 28.0 * Px) && Caps_->Font.Family == EFamily::Courier && Caps_->Font.Style == EStyle::Bold && Near(Caps_->Font.Size, 12.0 * Px) && Caps_->Font.Spacing == 80);
 		const FDraw* Seller = TextNamed(Card, "Portugal");
 		CHECK(Seller && Near(Seller->At.X, OX + 28.0 * Px) && Near(Seller->At.Y, OY + 17.0 * Px) && Seller->Font.Family == EFamily::Serif && Near(Seller->Font.Size, 12.0 * Px));

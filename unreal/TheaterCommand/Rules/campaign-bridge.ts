@@ -141,6 +141,7 @@ import { foreseenHelp, foreseenLine, foreseenOn, setForeseen } from '../../../sr
 import { coastHeldHelp, coastHeldOn, setCoastHeld } from '../../../src/campaign/coastheld';
 import { alliesOf as meetingAllies, meetingHelp, meetingOn, setMeeting } from '../../../src/campaign/meeting';
 import { goodNameHelp, nameOn, setGoodName, warName } from '../../../src/campaign/goodname';
+import { peaceName } from '../../../src/campaign/ownroad';
 import { joinHelp, joinersOf, setJoin } from '../../../src/campaign/joinwar';
 import { meetingNow } from '../../../src/campaign/meetingtable';
 import { brokenWords, tableAct, tableRow } from './war-table';
@@ -151,6 +152,7 @@ import { colonyHelpHelp, colonyHelpOn, setColonyHelp } from '../../../src/campai
 import { setSideWar, sideWarHelp, sideWarOn } from '../../../src/campaign/sidewar';
 import { setShipsOut, shipsOutHelp, shipsOutOn } from '../../../src/campaign/shipsout';
 import { farQuayHelp, farQuayOn, setFarQuay } from '../../../src/campaign/farquay';
+import { openFrontHelp, openFrontOn, setOpenFront } from '../../../src/campaign/openfront';
 import { setTwoOceans, twoOceansHelp, twoOceansOn } from '../../../src/campaign/twooceans';
 import { isleGuardHelp, isleGuardOn, setIsleGuard } from '../../../src/campaign/isleguard';
 import { nextWarHelp, nextWarOn, setNextWar } from '../../../src/campaign/nextwar';
@@ -1647,6 +1649,7 @@ function drawView(step = false) {
     sidewar: sideWarOn(s), // (release 2, sidewar.ts: every front has a commander)
     shipsout: shipsOutOn(s), // (release 2, shipsout.ts: armies overseas set out)
     farquay: farQuayOn(s), // (release 2, farquay.ts: conquerors take to the sea)
+    openfront: openFrontOn(s), // (release 2, openfront.ts: fronts that can move)
     twooceans: twoOceansOn(s), // (release 2, twooceans.ts: an army for two oceans)
     isleguard: isleGuardOn(s), // (release 2, isleguard.ts: island countries guard their home)
     nextwar: nextWarOn(s), // (release 2, nextwar.ts: armies sail on to the next war)
@@ -7559,9 +7562,9 @@ function takeBack(s: Game, id: number): { ok: boolean; note: string } {
 /** The units his staff no longer works toward once an order placed for one of them is taken back (forces.ts takenBack), in a sentence. */
 function wishBack(s: Game, me: string, w: Wish, b: Build | undefined): string {
   const what = b?.item === 'factory' ? 'factory' : 'yard', cards = w.order === undefined ? wishHands(s).board()?.units ?? [] : [];
-  const { units, whole, rest } = takenBack(s, me, w, (x) => !!cards.find((u) => u.key.split('@')[0] === x.key)?.needs.some((y) => !y.ok && y.fix?.do === what));
+  const { units, whole, rest, here } = takenBack(s, me, w, (x) => !!cards.find((u) => u.key.split('@')[0] === x.key)?.needs.some((y) => !y.ok && y.fix?.do === what));
   const names = [...whole.map((f) => `your ${f.name.toLowerCase()}`), ...new Set(units.filter((x) => !whole.some((f) => f.id === x.force)).map((x) => wishWords(s, x)))];
-  return `Your staff no longer works toward ${listOf(names)}.${rest.map((f) => ` The rest of your ${f.name.toLowerCase()} still comes.`).join('')}`;
+  return `Your staff no longer works toward ${listOf(names)}.${rest.map((f) => ` The rest of your ${f.name.toLowerCase()} still comes.`).join('')}${here.map((f) => ` The rest of your ${f.name.toLowerCase()} is already here.`).join('')}`;
 }
 
 /**
@@ -7634,6 +7637,8 @@ function declare(on: string) {
 const theName = (s: Game, id: string): string => { const nm = s.nations[id]?.name ?? id; return /^(United|Soviet|Netherlands)/.test(nm) ? `the ${nm}` : nm; };
 const upFirst = (t: string): string => (t ? t[0].toUpperCase() + t.slice(1) : t);
 const listOf = (names: string[]): string => (names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
+/** The countries a peace with these would end the war with, by name: each of them, then the dominions that sign with one of them (parley.ts ParleyCard.beside). */
+const signers = (cards: { name: string; beside?: string[] }[]): string[] => [...cards.map((c) => c.name), ...cards.flatMap((c) => c.beside ?? [])];
 /** (Rules 84.2.6.) A dominion's mother country, alive, in the open campaign outside World Domination: first among its friends. */
 const motherOf = (s: Game, nat: string): string | null => { const p = isOpen(s) && !s.flags.dom ? patronOf(nat) : null; return p && s.nations[p]?.alive ? p : null; };
 
@@ -7868,11 +7873,34 @@ function priceCostsGoals(s: Game, gone: number[]): string {
 /** A country's name in the middle of a sentence: "the Soviet Union". */
 const midName = (name: string): string => name.replace(/^The /, 'the ');
 
+/**
+ * A mark of what an order of his month can move under the books the price page reads (resources.ts stores: his lanes,
+ * his fleets' oil, his aircraft's): every fleet's base, sea, station, task and ships, every air group's field, task and
+ * aircraft, his treasury, his orders and the trade that is signed. (The thread that tries to break the game, 26
+ * December 2026: Japan of June 1943 moved a fleet's base and sent groups over a sea, and the page still said oil at 17
+ * then 77 in 100 where the books said 13 then 62. The page kept its answer by the month, the wars, the ground and the
+ * corps alone.)
+ */
+function booksMark(s: Game, me: string): number {
+  let h = 7;
+  const mix = (x: number): void => { h = (h * 31 + Math.round(x) + 1000003) % 1000000007; };
+  const word = (t: string): void => { for (let i = 0; i < t.length; i++) mix(t.charCodeAt(i)); };
+  for (const f of s.fleets) {
+    mix(f.id); mix(f.base); mix(f.zone); mix(f.station); mix(f.ready); mix(f.tied ? 1 : 0); mix(f.passage ? f.passage.due : -1);
+    word(f.stance); word(f.duty); word(f.lane ?? '');
+    for (const k of Object.keys(f.ships)) mix((f.ships as Record<string, number>)[k]);
+  }
+  for (const a of s.airFleets) { mix(a.id); mix(a.base); mix(a.target); mix(a.ftr * 16); mix(a.bmr * 16); mix(a.ready); mix(a.ship ?? -1); mix(a.close ? 1 : 0); word(a.mission); }
+  const n = s.nations[me];
+  mix(n.pp); mix(n.queue.length); mix(n.sealift); mix(s.trade.length);
+  return h;
+}
+
 /** What each price would leave him with (drypeace.ts), remembered while nothing it reads has moved: the page is drawn again at every press on it. */
 let leavesMemo: { g: Game; key: string; now: ParleyNames[]; out: Map<string, AfterPaying | null> } | null = null;
 function peaceLeaves(s: Game, nat: string, named: [string, string][]): AfterPaying | null {
   const me = s.human!, st = s.nations[me];
-  const key = `${s.turn}|${st.atWar.join(',')}|${s.regions.reduce((h, r) => (h * 31 + r.owner.charCodeAt(0) * 7 + r.ctrl.charCodeAt(1) * 3 + r.units.length) % 1000000007, 7)}|${s.corps.reduce((h, c) => (h * 31 + c.id * 7 + c.reg) % 1000000007, 7)}`;
+  const key = `${s.turn}|${st.atWar.join(',')}|${s.regions.reduce((h, r) => (h * 31 + r.owner.charCodeAt(0) * 7 + r.ctrl.charCodeAt(1) * 3 + r.units.length) % 1000000007, 7)}|${s.corps.reduce((h, c) => (h * 31 + c.id * 7 + c.reg) % 1000000007, 7)}|${booksMark(s, me)}`;
   if (!leavesMemo || leavesMemo.g !== s || leavesMemo.key !== key) leavesMemo = { g: s, key, now: parleyPrices(s), out: new Map() };
   const was = leavesMemo.out.get(nat);
   if (was !== undefined) return was;
@@ -7915,6 +7943,16 @@ function peacePage(s: Game): Page | null {
     // (The bar under the words: the months counted of the months wanted, full only where it will sign today.)
     return { nat: c.nat, title: c.name, lines, tones, buttons: [button, ...pay], meter: c.signs ? 1 : Math.min(c.n, c.of - 1) / c.of };
   });
+  // (Your word follows you, ownroad.ts: what a peace of his own does to his name with the allies it leaves fighting that
+  // enemy, on every row where a peace can be signed today: its last line in amber, and the last sentence of each button
+  // that signs. Null with the switch off, and where nobody is left fighting.)
+  for (const row of rows) {
+    const name = row.buttons.some((b) => b.danger) ? peaceName(s, row.nat) : null;
+    if (!name) continue;
+    row.lines.push(name);
+    row.tones?.push('amber');
+    for (const b of row.buttons) if (b.danger) b.tip = `${b.tip} ${name}`;
+  }
   // (watchnow.ts) A truce in its last months: the shores of his that country could land on the day it is over, and a way to look at the first.
   const truces: PageRow[] = v.truces.map((t) => {
     const at = truceShores(s, [t.nat]);
@@ -7926,8 +7964,10 @@ function peacePage(s: Game): Page | null {
   const falls: PageRow[] = v.falls.map((f) => ({ nat: f.nat, title: f.name, lines: [f.line], tones: ['green'], buttons: [] }));
   const due = [...v.cards.filter((c) => c.fallDue).map((c) => c.name), ...v.falls.filter((f) => f.due).map((f) => f.name)];
   const willing = v.cards.filter((c) => c.signs || c.offer), priced = v.cards.filter((c) => c.cede?.deal);
+  // (Peace at a price folds Britain's dominions into Britain's row. A count of who signs is of countries, so it reads
+  // them too: "7 of your enemies will sign" over three rows, one of which names the four that sign with Britain.)
   const headline = willing.length === 1 ? parleyWords(willing[0].offer ? P.pageOffered : P.pageSign, { Name: willing[0].name })
-    : willing.length > 1 ? parleyWords(P.pageSignMany, { n: willing.length })
+    : willing.length > 1 ? parleyWords(P.pageSignMany, { n: signers(willing).length })
     : due.length === 1 ? parleyWords(P.pageFall, { Name: due[0] })
     : due.length > 1 ? parleyWords(P.pageFallMany, { n: due.length })
     : priced.length === 1 ? parleyWords(CEDE.says.pageOne, { name: midName(priced[0].name) })
@@ -7937,8 +7977,9 @@ function peacePage(s: Game): Page | null {
   // among it where no war is left to him after it.)
   const A = PARLEY.after.says, all = parleyAll(s), over = afterOn(s), broke = parleyBroke(s);
   const purse = all.length < 2 ? '' : peacePurse(s, s.human, parleyEnds(s));
-  const top: PageButton[] = all.length < 2 ? [] : [{ label: parleyWords(A.allButton, { n: all.length }), act: 'parley:ask:all', ok: up, danger: true,
-    tip: `${parleyWords(A.allTip, { n: all.length, truce: PARLEY.truce, terms: v.cards.filter((c) => all.includes(c.nat) && c.moves?.length).map((c) => `${c.name}: ${c.moves?.join(' ')} `).join('') })}${purse ? ` ${purse}` : ''}` }];
+  const allN = signers(v.cards.filter((c) => all.includes(c.nat))).length;
+  const top: PageButton[] = all.length < 2 ? [] : [{ label: parleyWords(A.allButton, { n: allN }), act: 'parley:ask:all', ok: up, danger: true,
+    tip: `${parleyWords(A.allTip, { n: allN, truce: PARLEY.truce, terms: v.cards.filter((c) => all.includes(c.nat) && c.moves?.length).map((c) => `${c.name}: ${c.moves?.join(' ')} `).join('') })}${purse ? ` ${purse}` : ''}` }];
   const price = cedeSet(s) ? ` ${parleyWords(CEDE.says.note, { young: CEDE.young, broke: CEDE.broke })}` : '';
   const pages = over ? !v.cards.length ? '' : `${parleyWords(broke ? A.pageNoteBroke : A.pageNote, { quiet: PARLEY.after.quiet, truce: PARLEY.truce, date: broke })}${v.cards.some((c) => c.cede) ? price : ''}`
     : `${parleyWords(P.pageNote, { months: parleyNeed(s), truce: PARLEY.truce })}${noScript(s) ? ` ${parleyWords(P.pageNoteClaim, { tired: PARLEY.sand.tired, stand: PARLEY.sand.stand })}` : ''}${rivalOn(s) ? ` ${parleyWords(P.pageNoteRival, { tired: SANDBOX.rival.tired })}` : ''}${price}`;
@@ -9052,8 +9093,8 @@ function todoRows(s: Game): TodoRow[] {
     if (offers.length) {
       out.push({
         k: 'page:peace', ...(afterOn(s) ? {
-          t: offers.length === 1 ? parleyWords(PARLEY.after.says.chip, { NAME: offers[0].name.toUpperCase() }) : parleyWords(PARLEY.after.says.chipMany, { n: offers.length }),
-          tip: parleyWords(PARLEY.after.says.chipTip, { Names: listOf(offers.length > 6 ? [...offers.slice(0, 5).map((c) => c.name), `${offers.length - 5} more`] : offers.map((c) => c.name)) }),
+          t: offers.length === 1 ? parleyWords(PARLEY.after.says.chip, { NAME: offers[0].name.toUpperCase() }) : parleyWords(PARLEY.after.says.chipMany, { n: signers(offers).length }),
+          tip: parleyWords(PARLEY.after.says.chipTip, { Names: listOf(signers(offers).length > 6 ? [...signers(offers).slice(0, 5), `${signers(offers).length - 5} more`] : signers(offers)) }),
         } : { t: offers.length === 1 ? parleyWords(PARLEY.says.chip, { NAME: offers[0].name.toUpperCase() }) : parleyWords(PARLEY.says.chipMany, { n: offers.length }),
         tip: offers[0].tips ? offers[0].tips.chip : parleyWords(PARLEY.says.chipTip, { Name: offers[0].name }) }),
         // (An offer for ground it claimed, in the last month its army stands still for his answer and after: red.)
@@ -15225,6 +15266,14 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     note = shipsOutHelp(s);
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'openfrontrule') {
+    // (Release 2, openfront.ts: a computer country closes its army up to the stretches of front where it can advance,
+    // not to those whose far side lies beyond its stores. The computer opponent thread's find of 26 December 2026.) In any month.
+    const on = part[1] === 'on';
+    ok = setOpenFront(s, on);
+    note = openFrontHelp(s);
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'farquayrule') {
     // (Release 2, farquay.ts: a computer country whose war by land is done sails from the harbours it has taken and
     // orders the troopships it needs. The computer opponent thread's find of 26 December 2026.) In any month.
@@ -17056,6 +17105,8 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   shipsoutrule: (s) => setShipsOut(s, true),
   // (Release 2, farquay.ts: conquerors take to the sea; switched in any month.)
   farquayrule: (s) => setFarQuay(s, true),
+  // (Release 2, openfront.ts: fronts that can move; switched in any month.)
+  openfrontrule: (s) => setOpenFront(s, true),
   // (Release 2, sidewar.ts: every front has a commander; switched in any month.)
   sidewarrule: (s) => setSideWar(s, true),
   // (Release 2, twooceans.ts: an army for two oceans; switched in any month.)

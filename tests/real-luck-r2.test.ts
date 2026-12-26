@@ -164,7 +164,7 @@ describe('Luck like real battles, on: the field', () => {
   it('says what this army would stand, not what any army does', () => {
     const o = cases.flatMap((c) => c.out).find((x) => x.how === 'spent')!;
     expect(o.brokeBy!.drawn).toBe(true);
-    expect(o.lines[0]).toMatch(/more than it could stand that day/);
+    expect(o.lines[0]).toMatch(/more men than it could stand that day/);
   });
   it('is booked by the campaign as he watched it: the same winner, the same name, the beaten side\'s loss near the field\'s', () => {
     // (Seed 1 is a win that cost the attack the larger share on the field, and the enemy the larger once he is pursued.)

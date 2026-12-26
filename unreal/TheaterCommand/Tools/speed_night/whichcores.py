@@ -18,7 +18,8 @@ cores, steps worked and beats of the clock, and seconds ready but without a core
 may make about its own user's programs; it neither stops nor touches them). It ends with the game, with the process named,
 or after the seconds given.
 
-table prints for every month's end of a second or more: the rules' seconds, how much of a core the helper had, how much of
+table prints for every month's end of a second or more, and for a land battle fought live from its first to its last word on
+its clock (its rules play in a helper of their own): the rules' seconds, how much of a core the helper had, how much of
 that on the quick cores, the pace of either kind of core in GHz, the steps a second, and the cores the game kept meanwhile.
 """
 import ctypes
@@ -34,6 +35,7 @@ LOG_WAIT = 3600.0  # (s: how long the log may take to appear)
 EVERY = 0.5
 HELPER = re.compile(r'JavaScript shell, compiled as they run \(helper process (\d+)\)')
 ENDED = re.compile(r'^\[(\d{4}\.\d\d\.\d\d-\d\d\.\d\d\.\d\d):(\d{3})\].*Speed: the rules took ([\d.]+) ms over endMonth')
+CLOCK = re.compile(r'^\[(\d{4}\.\d\d\.\d\d-\d\d\.\d\d\.\d\d):(\d{3})\].*Land battle \(live\): the clock was asked for')
 HEAT = re.compile(r'^\[(\d{4}\.\d\d\.\d\d-\d\d\.\d\d\.\d\d):(\d{3})\].*Speed: the machine: heat (\w+)')
 # proc_pid_rusage's answer (struct rusage_info_v6 of sys/resource.h; v4 is its beginning): 16 bytes of name, then whole
 # numbers of 8 bytes. Times are in the chip's own ticks. The quick cores' share ("p") came with v6.
@@ -173,12 +175,15 @@ def table(path, log):
             if not line.startswith('#') and line.count('\t') == 3:
                 t, who, one, text = line.rstrip('\n').split('\t')
                 rows[who].append((float(t), int(one), {k: float(v) for k, v in (kv.split('=') for kv in text.split(';'))}))
-    heat, shown = '?', 0
+    heat, shown, clock = '?', 0, []
     print('%s: %d readings of the rules helper, %d of the game' % (os.path.basename(path), len(rows['rules']), len(rows['game'])))
     with open(log, encoding='utf-8', errors='replace') as f:
         for line in f:
             h = HEAT.match(line)
             heat = h[3] if h else heat
+            c = CLOCK.match(line)
+            if c:
+                clock.append(stamp(c[1], c[2]))
             m = ENDED.match(line)
             if not m or float(m[3]) < 1000.0:
                 continue
@@ -188,6 +193,12 @@ def table(path, log):
             for who, name in (('rules', 'the rules helper'), ('game', 'the game        ')):
                 x, y = at(rows[who], end - wall), at(rows[who], end)
                 print('    %s  %s' % (name, told(x, y, wall)[1] if x and y else 'not watched through all of it'))
+    if len(clock) > 1:
+        shown += 1
+        print('  a land battle fought live, %.0f s of it, the Mac\'s heat %s at its end' % (clock[-1] - clock[0], heat))
+        for who, name in (('rules', 'the rules helper'), ('game', 'the game        ')):
+            x, y = at(rows[who], clock[0]), at(rows[who], clock[-1])
+            print('    %s  %s' % (name, told(x, y, clock[-1] - clock[0])[1] if x and y else 'not watched through all of it'))
     if not shown:
         print('  no month\'s end of a second or more in the log')
     return 0

@@ -75,7 +75,7 @@ import { nicknamesOn } from './nicknames';
 import { airRaidFlown, airSupportFlown } from './airnicks';
 import { bookAces } from '../battle/air/aces';
 import { airShare, noScript, worksAircraft } from './noscript';
-import { standsDown } from './grounded';
+import { restOrdered, standsDown } from './grounded';
 
 type Sched = [number, number, number][];
 interface NatSpec { quality: number; ftrRange: number; bmrRange: number }
@@ -328,7 +328,17 @@ function kept(g: Game, r: FleetRow, turn = g.turn): [number, number, number] | n
   if (noScript(g)) { const e = row(r.est, 1) ?? r.est[0], k = airShare(g, r.nat); return e ? [e[0], Math.round(e[1] * k), Math.round(e[2] * k)] : null; }
   let e = row(r.est, turn);
   if (!e) return e;
-  if (r.watch) {
+  if (r.watch && r.nat === g.human) {
+    // (Where a person leads the country the record takes nothing from a command that stands apart: it is kept at the
+    // most the record has given it so far, kind by kind, and what he does with it is his own to decide. The thread that
+    // tries to break the game, 26 December 2026: a player's Soviet Union lost 2,064 aircraft of the Far East in December
+    // 1941 by these rows' date, at every stop, with nothing shot down, nothing in his reserve and no word of it. For a
+    // staff that keeps to the record that is the record's move west; a person's forces are not moved by the calendar.
+    // What the record adds beyond that most still arrives as dated.)
+    let ftr = 0, bmr = 0;
+    for (const x of r.est) { if (x[0] > turn) break; ftr = Math.max(ftr, x[1]); bmr = Math.max(bmr, x[2]); }
+    if (ftr !== e[1] || bmr !== e[2]) e = [e[0], ftr, bmr];
+  } else if (r.watch) {
     // (Rider b534: a withdrawal dated inside a war with the country the command watches was dropped for good, not
     // paid late: it is counted back in from its month on. What the record adds or takes after it comes and goes as dated.)
     let ftr = 0, bmr = 0;
@@ -2169,6 +2179,7 @@ export function harbourInReach(g: Game, f: AirFleet, target: number): boolean {
 
 export function setMission(g: Game, f: AirFleet, m: AirMission, target = -1): boolean {
   if (whyNotMission(g, f, m, target)) return false;
+  if (m === 'rest') restOrdered(g, f); // (release 2, grounded.ts: a player's rest counts from the month after the order)
   f.mission = m;
   f.target = isOffensive(m) || m === 'seapatrol' ? target : -1;
   return true;

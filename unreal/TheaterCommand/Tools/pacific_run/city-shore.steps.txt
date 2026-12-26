@@ -1,5 +1,6 @@
-# Cities are not stormed from the sea (row cityshore; OFF in the ship list until the owner answers its card, so the one
-# saved game below carries the switch ON in itself: a rule a saved game has on stays on when it is loaded). ONE launch,
+# Cities are not stormed from the sea (row cityshore; ON in the ship list since 26 December 2026 by the coordinator's choice while the owner's card stood
+# unanswered, and the one saved game below carries the switch ON in itself as well: a rule a saved game has on stays on
+# when it is loaded). ONE launch,
 # 14 steps, about two minutes.
 # Launch words: -TheaterWorld -TheaterFar -TheaterScreenSize=medium -TheaterR2RowsAsShipped, window 1441 by 878,
 # -TheaterShots=<folder>, -TheaterSteps=<this file>, both absolute.
@@ -33,8 +34,8 @@ order-province	Lingayen	card
 # 007: the landing is ordered. In the cloud XI Corps took the beach: "The landing at Lingayen has succeeded: the troops
 # are ashore."
 press	SEND THEM IN	does
-# 008 to 010: OPTIONS, THE SEA: the switch "Cities are not stormed from the sea" reads ON (this saved game has it on;
-# a new campaign has it OFF until the owner has chosen)
+# 008 to 010: OPTIONS, THE SEA: the switch "Cities are not stormed from the sea" reads ON (this saved game has it on,
+# and so has a new campaign)
 press	MENU
 press	OPTIONS
 press	THE SEA

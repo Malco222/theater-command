@@ -38,10 +38,10 @@ namespace OptionShelves
 		static const FShelf List[] = {
 			{ TEXT("war"), TEXT("THIS WAR"), TEXT("Choices that belong to the war you are playing and are saved with it: the cabinet, your office, how much of the war is on your own desk.") },
 			{ TEXT("screen"), TEXT("THE SCREEN"), TEXT("How big the screen's parts stand, the small map and the compass, how the map slides, its bars and boards, the adviser, and the notes a battle gives a general.") },
-			{ TEXT("map"), TEXT("THE CAMPAIGN MAP"), TEXT("How the map of the war looks and what stands on it: its light and colours, ships under way, and the map's own pieces of release 2.") },
+			{ TEXT("map"), TEXT("THE CAMPAIGN MAP"), TEXT("How the map of the war looks and what stands on it: its light and colors, ships under way, and the map's own pieces of release 2.") },
 			{ TEXT("month"), TEXT("THE MONTH'S END"), TEXT("What you are shown and asked as a month ends: the other nations' moves, the month's report, the stops near you.") },
 			{ TEXT("sound"), TEXT("SOUND AND FILM"), TEXT("Music, sounds, a battle's own sound, the narrator, the newsreels, the short flights over the map and a battle's film shots.") },
-			{ TEXT("armies"), TEXT("ARMIES AND SUPPLY"), TEXT("The rules of the armies in a grand war: corps and their names, tanks and guns, the line and its rearguards; and how they are fed, by columns, lorries, dumps and ships.") },
+			{ TEXT("armies"), TEXT("ARMIES AND SUPPLY"), TEXT("The rules of the armies in a grand war: corps and their names, tanks and guns, the line and its rearguards; and how they are fed, by columns, trucks, dumps and ships.") },
 			{ TEXT("towns"), TEXT("TOWNS AND TRADE"), TEXT("Towns and what they build, occupied land, and trade between countries at war and at peace.") },
 			{ TEXT("sea"), TEXT("THE SEA"), TEXT("The rules of fleets in a grand war, and how a battle at sea looks.") },
 			{ TEXT("air"), TEXT("THE AIR"), TEXT("Air units and their crews, raids and what meets them over a town, and the weather they fly in.") },
@@ -121,7 +121,7 @@ namespace OptionShelves
 			{ TEXT("retoolsrule"), TEXT("rivals") }, { TEXT("stafffogrule"), TEXT("rivals") }, { TEXT("openingsrule"), TEXT("rivals") }, { TEXT("rousedrule"), TEXT("rivals") }, { TEXT("armclockrule"), TEXT("rivals") }, { TEXT("noscriptrule"), TEXT("rivals") }, { TEXT("rivalrule"), TEXT("rivals") },
 			{ TEXT("capturedrule"), TEXT("rivals") }, { TEXT("foreseenrule"), TEXT("rivals") }, { TEXT("roadsrule"), TEXT("rivals") },
 			{ TEXT("postsrule"), TEXT("rivals") }, { TEXT("coastheldrule"), TEXT("rivals") }, { TEXT("twooceansrule"), TEXT("rivals") }, { TEXT("secondfrontrule"), TEXT("rivals") }, { TEXT("ownarmyrule"), TEXT("rivals") }, { TEXT("hitbackrule"), TEXT("rivals") }, { TEXT("colonyhelprule"), TEXT("rivals") }, { TEXT("sidewarrule"), TEXT("rivals") }, { TEXT("shipsoutrule"), TEXT("rivals") },
-			{ TEXT("isleguardrule"), TEXT("rivals") }, { TEXT("nextwarrule"), TEXT("rivals") }, { TEXT("fleetfrontrule"), TEXT("rivals") }, { TEXT("islekeeprule"), TEXT("rivals") }, { TEXT("farquayrule"), TEXT("rivals") },
+			{ TEXT("isleguardrule"), TEXT("rivals") }, { TEXT("nextwarrule"), TEXT("rivals") }, { TEXT("fleetfrontrule"), TEXT("rivals") }, { TEXT("islekeeprule"), TEXT("rivals") }, { TEXT("farquayrule"), TEXT("rivals") }, { TEXT("openfrontrule"), TEXT("rivals") },
 			// (how the units look, on their cards and in battle)
 			{ TEXT("r2:ownmachines"), TEXT("armies") }, { TEXT("r2:cardpaint"), TEXT("armies") },
 			// ---- THE AIR (THE CAMPAIGN MAP would have grown to 41 rows on 26 December 2026, with the real warships: how a raid looks on the map stands with the raids)

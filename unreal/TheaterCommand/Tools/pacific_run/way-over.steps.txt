@@ -1,5 +1,6 @@
-# The way to an enemy overseas (row wayover; OFF in the ship list until the owner answers its card, so the one saved
-# game below carries the switch ON in itself: a rule a saved game has on stays on when it is loaded). ONE launch,
+# The way to an enemy overseas (row wayover; ON in the ship list since 26 December 2026 by the coordinator's choice while the owner's card stood
+# unanswered, and the one saved game below carries the switch ON in itself as well: a rule a saved game has on stays on
+# when it is loaded). ONE launch,
 # 17 steps, about two minutes.
 # Launch words: -TheaterWorld -TheaterFar -TheaterScreenSize=medium -TheaterR2RowsAsShipped, window 1441 by 878,
 # -TheaterShots=<folder>, -TheaterSteps=<this file>, both absolute.
@@ -62,8 +63,8 @@ open-page	moves
 press	DROP THE PLAN	does
 # 013: Esc
 close
-# 014 to 016: OPTIONS, ARMIES AND SUPPLY: the switch "The way to an enemy overseas" reads ON (this saved game has it
-# on; a new campaign has it OFF until the owner has chosen)
+# 014 to 016: OPTIONS, ARMIES AND SUPPLY: the switch "The way to an enemy overseas" reads ON (this saved game has it on,
+# and so has a new campaign)
 press	MENU
 press	OPTIONS
 press	ARMIES AND SUPPLY
