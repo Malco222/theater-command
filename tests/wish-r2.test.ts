@@ -27,6 +27,7 @@ import { putBy, savesFor, unitWords } from '../src/campaign/staffspends';
 import { quietRowClass, quietRowSigns } from '../src/campaign/quiet';
 import { planKeeps } from '../src/campaign/townworth';
 import { LATE, manyOf, menPool, noteLate, orderLost, plan, saidName, setWish, wholeName, wishFor, wishMen, wishMoney, wishStep, wishesOf, type Aim, type Plan, type Pool, type Wish, type WishHands } from '../src/campaign/wish';
+import { surplusDue } from '../src/campaign/surplus';
 import type { BoardUnit } from '../src/campaign/raiseboard';
 import type { Build, Game } from '../src/campaign/types';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
@@ -229,6 +230,11 @@ describe('what can happen on the way', () => {
     expect(works).toHaveLength(1);
     expect(act(`home:cancel:${works[0]}`).note).toMatch(/ Your staff no longer works toward a cruiser\.$/);
     expect(game().wishes).toBeUndefined();
+    // (The same by a town's panel, which has a doorway of its own, TC.cancel; and works two units wait for are taken back for both.)
+    start('SWE'); press('ship:ca'); press('ship:dd');
+    expect(TC().cancel(wishesOf(game(), 'SWE')[0].works![0])).toMatchObject({ ok: true, note: 'The order is taken back and the money returned. Your staff no longer works toward a cruiser and a destroyer flotilla.' });
+    expect(game().wishes).toBeUndefined();
+    expect(TC().cancel(9999)).toMatchObject({ ok: false, note: 'An order can only be taken back in the month it was placed.' });
   }, 120_000);
 
   it('a save halfway keeps it to the day', () => {
@@ -271,6 +277,14 @@ describe('what can happen on the way', () => {
     expect(act(`raise:order:1:-1:${unit('corps:art').key}`).ok).toBe(true);
     expect([savesFor(game()), told()]).toEqual([null, false]);
   }, 120_000);
+
+  it('tanks whose seller went to war on the day they were due are not here: they are begun again', () => {
+    const w = placed('YUG', 'corps:arm'), g = game(), b = g.nations.YUG.queue.find((q) => q.id === w.order)!;
+    b.surplus = 'ITA'; b.eta = g.turn; g.nations.ITA.atWar.push('FRA');
+    surplusDue(g, 'YUG');
+    expect(g.nations.YUG.queue.includes(b)).toBe(false);
+    expect(wishFor(g, 'YUG', 'corps:arm')!.order).toBeUndefined();
+  }, 60_000);
 
   it('an order that was due and could not be handed over begins again', () => {
     const w = placed('YUG', 'corps:arm'), g = game();
