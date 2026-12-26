@@ -169,7 +169,7 @@ describe('what can stop a run, as data (src/campaign/quiet.ts)', () => {
     }
     // (the same fix: a small directive newly set and a country ready to trade are told among the skipped months, no more)
     // (the third look of the playtest of 24 December: the empty reserve stops a run once, 'men', and is a chore from then on)
-    expect(QUIET_ROWS.filter((c) => !c.key).map((c) => c.id)).toEqual(['bids-wait', 'ally-table', 'withered', 'fleet-idle', 'stores-year', 'promise-next', 'directive-kept', 'directive-due', 'frontier', 'arrived-old', 'besieging', 'strikes', 'shores-old', 'reserves', 'reserves-sea', 'generals', 'house', 'airfield', 'ruins', 'bombed', 'spies', 'saved-old', 'money-old', 'men-old', 'wish-old', 'queue', 'short', 'aim']);
+    expect(QUIET_ROWS.filter((c) => !c.key).map((c) => c.id)).toEqual(['bids-wait', 'ally-table', 'withered', 'fleet-idle', 'laid-up', 'stores-year', 'promise-next', 'directive-kept', 'directive-due', 'frontier', 'arrived-old', 'besieging', 'strikes', 'shores-old', 'reserves', 'reserves-sea', 'generals', 'house', 'airfield', 'ruins', 'bombed', 'spies', 'saved-old', 'money-old', 'men-old', 'wish-old', 'queue', 'short', 'aim']);
     // The last class takes every row, so a row a later build adds is told once and never run past.
     const last = QUIET_ROWS[QUIET_ROWS.length - 1];
     expect(last).toEqual({ id: 'other', k: '', t: '', key: 'list', by: 'title', why: 'New on your list: {t}.' });
