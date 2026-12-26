@@ -52,7 +52,7 @@ describe('the landing card says under its headline what keeps a force ashore fed
     expect(under[1]).toBe('What keeps it fed: strength of 103 off Honshu, as far as is known. You have 35 there. None of your fleets can reach that sea this month.');
     // The figures are the card's own, from the line that stood far down it and still does.
     expect(c.lines.find((l) => l.includes('Your strength off Honshu: 35'))).toContain('103 would keep it open');
-    expect(c.lines.find((l) => l.includes('The sea behind the beach'))).toContain('can be closed  (the force ashore would be cut off from its supplies, and can hold out for about three months on what it carries)');
+    expect(c.lines.find((l) => l.includes('The sea behind the beach'))).toContain('can be closed (the force ashore would be cut off from its supplies, and can hold out for about three months on what it carries)');
     // And no fleet of his reaches that sea, as the sentence says.
     const sea = g.byName.Aomori.seas;
     expect(g.fleets.filter((f) => f.nat === 'USA' && f.stance !== 'passage' && fleetReach(g, f).some((z) => sea.includes(z)) && under[0].includes(g.seas[fleetReach(g, f).find((z) => sea.includes(z))!].name)).length).toBe(0);

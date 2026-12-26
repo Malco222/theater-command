@@ -22,7 +22,7 @@ describe('the guarantee table', () => {
     for (const row of guar.rows) {
       expect(['UK', 'FRA']).toContain(row.by);
       expect(['POL', 'GRE', 'ROM', 'TUR', 'BEL', 'POR']).toContain(row.for);
-      expect(row.tie).toMatch(/guarantor|ally since 1373/);
+      expect(row.tie).toMatch(/guarantor|ally by the treaty of 1373/);
     }
     expect(guar.rows.filter((r) => r.by === 'FRA').map((r) => r.for).sort()).toEqual(['BEL', 'GRE', 'POL', 'ROM', 'TUR']);
     expect(guar.rows.filter((r) => r.for === 'ROM').every((r) => r.to === 10)).toBe(true);
@@ -35,17 +35,17 @@ describe('the card lists who stands by a country', () => {
     const g = grand('ITA');
     const gre = guarantorsOf(g, 'ITA', 'GRE');
     expect(gre.map((x) => x.nat)).toEqual(['UK', 'FRA']);
-    expect(gre[0]).toEqual({ nat: 'UK', stands: 'comes', comes: true, why: "Greece's guarantor since April 1939: it declares war on you the same month." });
+    expect(gre[0]).toEqual({ nat: 'UK', stands: 'comes', comes: true, why: "Greece's guarantor, by the pledge of April 1939: it declares war on you the same month." });
     expect(warForecast(g, 'ITA', 'GRE').guarantors).toEqual(gre);
     // The Balkan Entente comes off the card: nobody stands by Yugoslavia against Italy.
     expect(guarantorsOf(g, 'ITA', 'YUG')).toEqual([]);
     // Belgium's guarantee covered Germany alone.
-    expect(guarantorsOf(g, 'ITA', 'BEL')[0].why).toBe("Belgium's guarantor against Germany since 1937: it is not bound to declare war on you.");
+    expect(guarantorsOf(g, 'ITA', 'BEL')[0].why).toBe("Belgium's guarantor against Germany, by the pledge of 1937: it is not bound to declare war on you.");
     // Poland's covered Germany alone, and bound Britain and France only to consult against anyone else.
     const pol = guarantorsOf(g, 'SOV', 'POL');
     expect(pol.map((x) => [x.nat, x.stands])).toEqual([['UK', 'consult'], ['FRA', 'consult']]);
-    expect(pol[0].why).toBe("Poland's guarantor against Germany since August 1939: against you it would consult with Poland, not declare war.");
-    expect(guarantorsOf(g, 'GER', 'POL')[0].why).toBe("Poland's guarantor against Germany since August 1939: it is at war with you already.");
+    expect(pol[0].why).toBe("Poland's guarantor against Germany, by the pledge of August 1939: against you it would consult with Poland, not declare war.");
+    expect(guarantorsOf(g, 'GER', 'POL')[0].why).toBe("Poland's guarantor against Germany, by the pledge of August 1939: it is at war with you already.");
     expect(guarantorsOf(g, 'ESP', 'POR').map((x) => x.nat)).toEqual(['UK']);
     // Turkey's treaty dates from October 1939, and covers a European power only.
     expect(guarantorsOf(g, 'SOV', 'TUR')).toEqual([]);

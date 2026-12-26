@@ -236,7 +236,7 @@ export function tendDumps(g: Game, nat: string): { dump: Dump; road: Int16Array 
     if (d.nat !== nat) return true;
     const r = g.regions[d.region], who = r.ctrl;
     if (!who || !friendOf(g, who, nat)) {
-      if (me === nat) headline(g, 'info', `Our forward dump at ${r.name} was burned before the enemy could take it: ${Math.round(d.stock + d.fill)} division-months of supply lost.`, me, d.region, { arm: 'land', lost: me });
+      if (me === nat) headline(g, 'info', `Our forward dump at ${r.name} was burned before the enemy could take it: a month's supply for ${divsWord(d.stock + d.fill)} is lost.`, me, d.region, { arm: 'land', lost: me });
       else if (me && who === me) headline(g, 'info', `The ${g.nations[nat].adj} forward dump at ${r.name} went up in flames as our troops came in.`, me, d.region, { arm: 'land' });
       return false;
     }
@@ -248,8 +248,8 @@ export function tendDumps(g: Game, nat: string): { dump: Dump; road: Int16Array 
         // (Release 2, dumpfires.ts) Enough of it went up to set it burning: its side's corps near it are slower this month.
         const fire = fires && burnt >= FIRES.least;
         if (fire) bookFire(g, { nat, region: d.region, turn: g.turn, burnt: Math.round(burnt * 10) / 10, ...(over.mine > 0 ? { mine: 1 as const } : {}) });
-        if (me === nat && burnt >= 3) headline(g, 'info', `Enemy aircraft bombed our forward dump at ${r.name}: ${Math.round(burnt)} division-months of supply burned, ${Math.round(d.stock)} left.${fire ? ' It is still burning, and the corps it feeds will move slower this month for want of fuel and shells.' : ''}`, me, d.region, { arm: 'air', lost: me });
-        else if (fire && me && over.mine > 0 && atWar(g, me, nat)) headline(g, 'info', `Our aircraft have set the ${g.nations[nat].adj} forward dump at ${r.name} burning: ${Math.round(burnt)} division-months of their supply went up, and their troops near it will be slow this month.`, me, d.region, { arm: 'air' });
+        if (me === nat && burnt >= 3) headline(g, 'info', `Enemy aircraft bombed our forward dump at ${r.name}: a month's supply for ${divsWord(burnt)} burned, for ${divsWord(d.stock)} left.${fire ? ' It is still burning, and the corps it feeds will move slower this month for want of fuel and shells.' : ''}`, me, d.region, { arm: 'air', lost: me });
+        else if (fire && me && over.mine > 0 && atWar(g, me, nat)) headline(g, 'info', `Our aircraft have set the ${g.nations[nat].adj} forward dump at ${r.name} burning: a month's supply for ${divsWord(burnt)} went up, and their troops near it will be slow this month.`, me, d.region, { arm: 'air' });
       }
       out.push({ dump: d, road: dumpRoads(g, nat, d.region) });
     }
@@ -269,15 +269,18 @@ export function clearDumps(g: Game, nat: string): void {
   if (!g.dumps.length) delete g.dumps;
 }
 
+/** So many division-months as a player reads them, after "a month's supply for": "27 divisions" (the words' reading of 26 December 2026, find 33). */
+export const divsWord = (n: number): string => { const k = Math.max(1, Math.round(n)); return `${k} ${k === 1 ? 'division' : 'divisions'}`; };
+
 /**
  * Where a dump would save a nation most road this month: for every province on its columns' roads far enough beyond
- * the railhead, the division-provinces of road it would cut, best first.
+ * the railhead, the division-provinces of road it would cut, best first, and the divisions whose road it would shorten.
  */
-export function dumpPlaces(g: Game, nat: string, runs: ColumnRun[] = g.columns?.[nat] ?? []): { region: number; saving: number }[] {
+export function dumpPlaces(g: Game, nat: string, runs: ColumnRun[] = g.columns?.[nat] ?? []): { region: number; saving: number; divs: number }[] {
   const D = LOGI.dumps;
   const road = railheads(g, nat);
   if (!road) return [];
-  const saving = new Map<number, number>();
+  const saving = new Map<number, number>(), fed = new Map<number, number>();
   for (const r of runs) {
     if (r.fill || r.dump !== undefined) continue;
     for (let i = D.minLinks; i < r.path.length; i++) {
@@ -285,10 +288,11 @@ export function dumpPlaces(g: Game, nat: string, runs: ColumnRun[] = g.columns?.
       if (r.path.length - 1 - i > D.reach) continue;
       if (g.regions[p].ctrl !== nat || !(road[p] >= D.minLinks)) continue;
       saving.set(p, (saving.get(p) ?? 0) + r.divs * i);
+      fed.set(p, (fed.get(p) ?? 0) + r.divs);
     }
   }
   const taken = new Set((g.dumps ?? []).map((d) => d.region));
-  return [...saving].filter(([p]) => !taken.has(p)).map(([region, s]) => ({ region, saving: Math.round(s) })).sort((a, b) => b.saving - a.saving || a.region - b.region);
+  return [...saving].filter(([p]) => !taken.has(p)).map(([region, s]) => ({ region, saving: Math.round(s), divs: Math.round(fed.get(region) ?? 0) })).sort((a, b) => b.saving - a.saving || a.region - b.region);
 }
 
 /** A computer nation stocks a dump where it saves the most road, if that is worth it and it can well afford it. */

@@ -16,7 +16,9 @@
 // round, find 8: Italy with no enemy left had 21 corps with nothing to do and read "NEXT AIM: BUILD AT HOME", with
 // Athens and Cairo on its own campaign's page.) The row 'goal' names a place his own campaign asks for, and says who
 // holds it and who a war there would bring in. It never says that he should go to war: that stays his choice, and a
-// place he lets pass is not offered again.
+// place he lets pass is not offered again. (The playtest of whole campaigns, 26 December 2026, find 11: in Anything goes
+// the first war is won in a year or two "and nothing follows".) So does 'rival', the country he could beat next: at
+// peace only where he makes his own history, or once every campaign of a great power is decided.
 import data from '../../data/campaign/aims.json';
 import { turnToDate } from '../core/ticket';
 import { km } from './air';
@@ -36,20 +38,24 @@ import { guarantorsOf } from './guarantees';
 import { corpsKnown, sightOf } from './intel';
 import { founders, invites, leagueMembers, pathOptions, small, standsWith, whyNotInvite } from './league';
 import { raisable } from './manpower';
-import { NAVY, canPass, crossingsOf } from './navy';
+import { NAVY, canPass, crossingRisk, crossingsOf, seaPathTo, seaReading, seaSearch } from './navy';
+import { noScript } from './noscript';
+import { truceBars } from './parley';
 import { shipsWayWords } from './shipping';
+import { SEA_DANGER } from './seamarch';
 import { besieged, besiegerOf } from './siege';
 import { idleTeams, techOf } from './tech';
 import { inOrAt, prizesInReach, townName, townSize } from './towns';
 import { dealsOf, whyNoTrade } from './trade';
+import { wayNow } from './wayover';
 import { TOWN_WORTH, backIn, backSpan, townBooks, townGain } from './townworth';
 import { declarable } from './turn';
 import type { Corps, Game, Nation, Region } from './types';
-import { acrossTheWater } from './world';
+import { acrossTheWater, closedCountry } from './world';
 
 /** Where the player stands on the day an aim is laid: see the data's own words for each. */
 export type AimSpot = 'peace' | 'idle' | 'defence' | 'attack' | 'sea' | 'wait';
-export type AimId = 'retake' | 'hold' | 'take' | 'capital' | 'foothold' | 'research' | 'build' | 'army' | 'trade' | 'theatre' | 'road' | 'landing' | 'goal' | 'relief' | 'bulge' | 'friend' | 'lift' | 'home';
+export type AimId = 'retake' | 'hold' | 'take' | 'capital' | 'foothold' | 'research' | 'build' | 'army' | 'trade' | 'theatre' | 'road' | 'landing' | 'goal' | 'relief' | 'bulge' | 'friend' | 'lift' | 'home' | 'rival';
 
 /**
  * A row of the ladder. `great`: asked only of a great power. `free`: the title where the ground to clear is his own
@@ -62,7 +68,7 @@ interface AimRow { n: number; id: AimId; fits: AimSpot[]; title: string; text: s
 export const AIMS = data as unknown as {
   months: number; take: { odds: number }; retake: { odds: number }; defence: { threat: number }; army: { share: number; most: number };
   theatre: { most: number }; road: { marches: number }; goal: { marches: number; most: number }; bulge: { odds: number; round: number };
-  front: { length: number; share: number }; thread: AimId[]; ladder: AimRow[];
+  front: { length: number; share: number }; rival: { odds: number; marches: number; land: number }; thread: AimId[]; ladder: AimRow[];
 };
 
 /** True where the player is given aims: the grand campaign, with the switch on. */
@@ -376,6 +382,32 @@ const SHORE_NEAR = 1500;
 const SHORE_HOME = 4000;
 
 /**
+ * The friendly ground an army of his can come to: 1 where it is joined by land to one of his corps or to his capital, 2
+ * where his ships must carry it to a harbour first, by crossings that are not dangerous (seamarch.ts SEA_DANGER). (The
+ * playtest of whole campaigns, 26 December 2026: Germany's next aim was Qena, then Hurghada, for twelve months in two wars
+ * of six: beaches on the Red Sea that only Italy's Massawa looks at, with Suez in British hands and the whole army in
+ * Europe, while Alexandria lay across the water from Apulia.)
+ */
+function comesTo(g: Game, nat: string): Uint8Array {
+  const out = new Uint8Array(g.regions.length), walk: number[] = [], waters = new Set<string>();
+  const add = (id: number, how: number): void => { if (id >= 0 && !out[id] && allied(g, nat, g.regions[id].ctrl)) { out[id] = how; walk.push(id); } };
+  const byLand = (from: number, how: number): void => { for (let i = from; i < walk.length; i++) for (const j of g.regions[walk[i]].nb) add(j, how); };
+  add(g.nations[nat].capital, 1);
+  for (const c of g.corps) if (c.nat === nat && !c.dead && c.kind !== 'fort') add(c.reg, 1);
+  byLand(0, 1);
+  const ports = g.regions.filter((r) => r.port && r.seas.length > 0 && allied(g, nat, r.ctrl));
+  for (let i = 0; i < walk.length; i++) {
+    const r = g.regions[walk[i]], water = r.seas.join(',');
+    if (!r.port || !r.seas.length || waters.has(water)) continue;
+    waters.add(water);
+    const ways = seaSearch(g, nat, r, {}), had = walk.length;
+    for (const p of ports) if (!out[p.id]) { const path = seaPathTo(ways, p); if (path && crossingRisk(g, nat, path) < SEA_DANGER) add(p.id, 2); }
+    byLand(had, 2);
+  }
+  return out;
+}
+
+/**
  * The enemy shores his ships can reach this month, the best outlook first, by what he can see. They are the beaches his
  * own page reckons crossings to (navy.ts crossingsOf: enemy shore his army cannot march to), each by its safest
  * crossing, without those a closed sea, a lost sky or a want of ships bars today. The shores of a great power come
@@ -383,25 +415,28 @@ const SHORE_HOME = 4000;
  * its war with Japan was offered a foothold in Aysen, the south of Chile, which had joined the Axis; three games of
  * eight.) Where none of them does, the one nearer his own capital: Pearl Harbor and not Douala for a Japan whose enemies
  * sit in London and Washington. A shore that leads somewhere comes before one that does not: one with enemy ground
- * behind the beach, before an island that is all there is. Then, as his landing card orders its warnings: a beach whose
+ * behind the beach, before an island that is all there is; then one across the water from ground his army stands on, before
+ * one whose harbour his ships must carry it to first. Then, as his landing card orders its warnings: a beach whose
  * sea the enemy can close behind the force comes last, a whole island that can be cut off before it; then the shore
  * where he sees no army before one he cannot see, and that before one he sees defended, the fewer corps the better; then
  * the safer crossing. One where he sees as many corps as his ships carry in a month is no better for being near.
  */
-function shoresFor(g: Game, nat: string): Region[] {
+export function shoresFor(g: Game, nat: string): Region[] {
   if (shoresMemo && shoresMemo.g === g && shoresMemo.turn === g.turn && shoresMemo.nat === nat) return shoresMemo.shores;
-  const rows: { to: Region; side: number; end: number; cut: number; held: number; far: number; home: number; seen: number; risk: number }[] = [];
+  const rows: { to: Region; side: number; end: number; quay: number; cut: number; held: number; far: number; home: number; seen: number; risk: number }[] = [];
   const great = majorsOf(g), lift = g.nations[nat].sealift, own = g.nations[nat].capital;
   // (Each beach once, by the safest way to it.)
-  for (const x of lift > 0 ? crossingsOf(g, nat, { every: true }) : []) {
+  const come = lift > 0 ? seaReading(g, () => comesTo(g, nat)) : null;
+  for (const x of come ? crossingsOf(g, nat, { every: true }) : []) {
+    if (!come![x.from.id]) continue; // (An ally's harbour that no corps of his can come to is no way there for him.)
     const s = seenAt(g, nat, x.to), hold = x.account.hold, seat = g.nations[x.to.ctrl]?.capital ?? -1;
     rows.push({
-      to: x.to, side: Number(!great.includes(x.to.ctrl)), end: Number(!x.to.nb.some((j) => atWar(g, nat, g.regions[j].ctrl))), cut: hold.open ? 0 : hold.island ? 1 : 2,
+      to: x.to, side: Number(!great.includes(x.to.ctrl)), end: Number(!x.to.nb.some((j) => atWar(g, nat, g.regions[j].ctrl))), quay: come![x.from.id], cut: hold.open ? 0 : hold.island ? 1 : 2,
       held: Number(s.known && s.corps + s.forts >= lift), far: seat < 0 ? 2 : Math.min(2, Math.floor(km(g, x.to.id, seat) / SHORE_NEAR)), home: own < 0 ? 0 : Math.floor(km(g, x.to.id, own) / SHORE_HOME),
       seen: !s.known ? 1 : s.corps + s.forts ? 1 + s.corps + s.forts : 0, risk: x.account.risk,
     });
   }
-  rows.sort((a, b) => a.side - b.side || a.end - b.end || a.cut - b.cut || a.held - b.held || a.far - b.far || a.home - b.home || a.seen - b.seen || a.risk - b.risk || a.to.id - b.to.id);
+  rows.sort((a, b) => a.side - b.side || a.end - b.end || a.quay - b.quay || a.cut - b.cut || a.held - b.held || a.far - b.far || a.home - b.home || a.seen - b.seen || a.risk - b.risk || a.to.id - b.to.id);
   shoresMemo = { g, turn: g.turn, nat, shores: rows.map((x) => x.to) };
   return shoresMemo.shores;
 }
@@ -445,10 +480,10 @@ function seasInReach(g: Game, nat: string): Set<number> {
  * marches off his side's ground it lies and where that ground begins, or, with no road within the data's marches, the
  * shore his ships could land on. Null where neither leads there.
  */
-function wayTo(g: Game, nat: string, to: Region, seas: Set<number> | null): { marches: number; from: Region; sea: boolean } | null {
+function wayTo(g: Game, nat: string, to: Region, seas: Set<number> | null, most = AIMS.goal.marches): { marches: number; from: Region; sea: boolean } | null {
   const seen = new Set<number>([to.id]);
   let ring = [to.id], shore: { marches: number; from: Region; sea: boolean } | null = null;
-  for (let d = 1; d <= AIMS.goal.marches && ring.length; d++) {
+  for (let d = 1; d <= most && ring.length; d++) {
     for (const id of ring) for (const j of g.regions[id].nb) if (allied(g, nat, g.regions[j].ctrl)) return { marches: d, from: g.regions[j], sea: false };
     if (!shore && seas) for (const id of ring) if (g.regions[id].seas.some((z) => seas.has(z))) { shore = { marches: d, from: g.regions[id], sea: true }; break; }
     const next: number[] = [];
@@ -494,11 +529,11 @@ function campaignFor(g: Game, nat: string, not: number): number | null {
 const listed = (xs: string[]): string => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 
 /** What stands between him and a place his campaign asks for: who holds it, with how much, whether they are at war, and who a war there would bring in, by what the war card tells him and no more. */
-function betweenWords(g: Game, nat: string, r: Region, w: Wanted | null): string {
+function betweenWords(g: Game, nat: string, r: Region, w: Wanted | null, most = AIMS.goal.marches): string {
   const foe = g.nations[r.ctrl];
   if (!foe) return '';
-  const them = theName(foe), way = wayTo(g, nat, r, seasInReach(g, nat));
-  const road = !way ? '' : way.sea ? ' The way there is by sea.' : way.marches === 1 ? ' It lies beside your front.' : ` By land it is ${way.marches} marches, from ${townName(way.from)}.`;
+  const them = theName(foe), way = wayTo(g, nat, r, seasInReach(g, nat), most);
+  const road = !way ? '' : way.sea ? ' The way there is by sea.' : way.marches === 1 ? (atWar(g, nat, foe.id) ? ' It lies beside your front.' : ' It lies on your border.') : ` By land it is ${way.marches} marches, from ${townName(way.from)}.`;
   if (atWar(g, nat, foe.id)) return `In the hands of ${them}, and you are at war.${road}`;
   if (allied(g, nat, foe.id)) return `${theName(foe, true)} keeps it: it must be under your own flag.`;
   const divs = (id: string): number => Math.round(fieldDivisions(g, id));
@@ -518,7 +553,7 @@ function toRelieve(g: Game, nat: string): number[] {
   const at = new Set<number>();
   for (const x of cutOffPlaces(g, nat, new Set())) if (x.left > 0) at.add(x.region);
   for (const r of g.regions) if (allied(g, nat, r.ctrl) && besieged(g, r)) at.add(r.id);
-  return [...at].filter((id) => unfedAt(g, nat, id).length > 0).sort((a, b) => unfedAt(g, nat, b).length - unfedAt(g, nat, a).length || a - b);
+  return [...at].filter((id) => unfedAt(g, nat, id).length > 0 && !((g.flags[`aim:rest:${id}`] ?? 0) > g.turn)).sort((a, b) => unfedAt(g, nat, b).length - unfedAt(g, nat, a).length || a - b);
 }
 
 /** Of the provinces round a place, those his side holds and those his enemies hold. */
@@ -603,6 +638,60 @@ function groundNear(g: Game, nat: string, to: Region): { at: Region; marches: nu
   return port ? { at: port, marches: 0 } : null;
 }
 
+// ---- The next rival ---------------------------------------------------------------------------------------------------
+// (The playtest of whole campaigns, 26 December 2026, find 11: in Anything goes the first war is won in ten to twenty
+// months "and nothing follows". Germany, all three campaigns won, read "Build at home" for ten months of peace; Poland,
+// 50 divisions to Hungary's 16 and still at war with it, read "Hold Krakow" and "Hold Lwow" by turns; and in the late
+// wars America, with 288 divisions and Japan alone still standing, was offered "A new trade agreement".)
+
+/** The land provinces a country holds that are no colony over the sea: what a war on it is worth. */
+const homeland = (g: Game, id: string): number => g.regions.reduce((n, r) => n + Number(r.ctrl === id && !r.overseas), 0);
+
+/** The provinces the first of his open campaigns that counts them still lacks, with that campaign; null where none does. */
+function lacking(g: Game, nat: string): { key: GoalKey; more: number } | null {
+  for (const key of GOAL_KEYS) {
+    const goal = goalState(g, key) === 'open' ? goalOf(g, nat, key) : undefined;
+    const c = goal && !goalBarred(g, nat, goal) ? goalChecks(g, nat, goal).find((x) => x.kind === 'land' && !x.done) : undefined;
+    if (c) return { key, more: Math.max(1, Math.ceil((c.need ?? 0) - (c.have ?? 0))) };
+  }
+  return null;
+}
+
+/** Who a war on a country brings in on its side today: its guarantors, and those who stand with it. */
+const comeFor = (g: Game, nat: string, on: string): string[] => [...new Set([...guarantorsOf(g, nat, on).filter((x) => x.comes).map((x) => x.nat), ...standsWith(g, nat, on)])].filter((x) => x !== on);
+
+/**
+ * The capital of the country he could beat next, or null. At war it is one of his enemies whose army in the field is no
+ * larger than his: one his own campaigns ask him to beat first, then a great power, then the weakest for what it holds.
+ * With no war on, and only where he makes his own history (Anything goes), or as a great power whose campaigns are all
+ * decided, it is a neighbour he may declare war on and has the better of by `rival.odds`, with all who would come to its
+ * help: one his campaigns name first, then the most ground for the least army. One he lets pass at peace is not named again.
+ */
+function rivalFor(g: Game, nat: string, not: number): number | null {
+  const me = g.nations[nat], ours = fieldDivisions(g, nat), great = majorsOf(g), atPeace = !me.atWar.some((id) => g.nations[id]?.alive);
+  if (ours <= 0) return null;
+  const states = GOAL_KEYS.filter((key) => goalOf(g, nat, key)).map((key) => goalState(g, key));
+  if (atPeace && !(noScript(g) ? states.some((x) => x !== 'open') || lacking(g, nat) : great.includes(nat) && states.length && states.every((x) => x !== 'open'))) return null;
+  const named = new Set(GOAL_KEYS.flatMap((key) => (goalState(g, key) === 'open' ? goalOf(g, nat, key)?.beaten ?? [] : [])));
+  const over = atPeace ? [] : acrossTheWater(g, nat, great);
+  let seas: Set<number> | null = null, best: { at: number; rank: number } | null = null;
+  for (const id of atPeace ? declarable(g) : me.atWar) {
+    const n = g.nations[id], r = n?.alive && !n.dormant ? g.regions[n.capital] : undefined;
+    if (!r || r.ctrl !== id || r.id === not || closedCountry(id) || inExile(g, id)) continue;
+    if (atPeace && (g.flags[`aim:no:${r.id}`] === 1 || truceBars(g, nat, id))) continue;
+    const theirs = Math.max(1, fieldDivisions(g, id) + (atPeace ? comeFor(g, nat, id).reduce((s, x) => s + fieldDivisions(g, x), 0) : 0));
+    if (ours < theirs * (atPeace ? AIMS.rival.odds : 1)) continue;
+    const way = wayTo(g, nat, r, seas ?? (seas = seasInReach(g, nat)), AIMS.rival.marches);
+    if (atPeace ? !way : !way && !over.includes(id)) continue;
+    // (A neighbour of his own home first: Germany, with Tunis in its hands, was named South Africa and Iran.)
+    const near = !way ? 0.3 : (way.sea ? 0.3 : way.from.overseas ? 0.4 : 1) * (4 / (3 + way.marches));
+    const worth = Math.min(AIMS.rival.land, homeland(g, id)) * Math.min(4, ours / theirs) * near;
+    const rank = Number(named.has(id)) * 10000 + (atPeace ? 0 : Number(great.includes(id)) * 1000) + worth;
+    if (!best || rank > best.rank || (rank === best.rank && r.id < best.at)) best = { at: r.id, rank };
+  }
+  return best ? best.at : null;
+}
+
 /** The country whose capital a place is, whoever holds it. */
 const countryAt = (g: Game, at: number): Nation | undefined => Object.values(g.nations).find((n) => n.capital === at);
 
@@ -682,12 +771,19 @@ function fromRow(g: Game, nat: string, row: AimRow, not: number, spot: AimSpot, 
     case 'capital': { const t = fairTargets(g, nat, AIMS.take.odds).find((x) => !!x.capitalOf && x.r.id !== not); return t ? { at: t.r.id, need: 0 } : null; }
     case 'theatre': { const at = stretchFor(g, nat, spot, not, lean); return at === null ? null : { at, need: 0 }; }
     case 'road': { const at = capitalFor(g, nat, not, lean); return at === null ? null : { at, need: 0 }; }
-    case 'landing': { const r = shoresFor(g, nat).find((x) => x.id !== not); return r ? { at: r.id, need: 0 } : null; }
+    case 'landing': {
+      // (The second playtest of late wars, 26 December 2026: MOVE THE ARMY named the way to Tokyo by Niigata and the aim
+      // asked for Nagano.) Where his staff has a crossing that leads to a great enemy, the aim is its beach.
+      const way = nat === g.human ? wayNow(g) : null;
+      const r = (way && way.beach !== not ? g.regions[way.beach] : undefined) ?? shoresFor(g, nat).find((x) => x.id !== not);
+      return r ? { at: r.id, need: 0 } : null;
+    }
     case 'goal': { const at = campaignFor(g, nat, not); return at === null ? null : { at, need: 0 }; }
     case 'relief': { const at = toRelieve(g, nat).find((x) => x !== not); return at === undefined ? null : { at, need: 0 }; }
     case 'home': { const at = homeSeat(g, nat); return at === null ? null : { at, need: 0 }; }
     case 'bulge': { const at = bulgeFor(g, nat, not); return at === null ? null : { at, need: 0 }; }
     case 'lift': { const need = liftFor(g, nat, spot, months); return need === null ? null : { at: -1, need }; }
+    case 'rival': { const at = rivalFor(g, nat, not); return at === null ? null : { at, need: 0 }; }
     case 'friend': { const at = friendFor(g, nat, not); return at === null ? null : { at, need: 0 }; }
     // (The playtest of 24 December 2026, second look: "one province more, anywhere" led nowhere.) A great power is
     // now offered a shore by name (the row 'landing'), and this one only while no shore can be named for it: every
@@ -752,6 +848,13 @@ function standing(g: Game, nat: string, a: AimKept): 'done' | 'open' | 'void' {
     const me = g.nations[nat], n = countryAt(g, a.at);
     if (!n?.alive || (bloc(me) !== null && !me.league) || (bloc(n) !== null && !n.league) || atWar(g, nat, n.id)) return 'void';
     return me.league && n.league ? 'done' : 'open';
+  }
+  if (a.row.id === 'rival') {
+    // (Won with its capital, or with the country out of the war for good. A treaty that makes it an ally ends the aim without a word; a peace does not: the war was his to begin.)
+    const n = countryAt(g, a.at), r = g.regions[a.at];
+    if (!n || !r || n.dormant || (n.alive && allied(g, nat, n.id))) return 'void';
+    if (allied(g, nat, r.ctrl)) return 'done';
+    return n.alive && (atWar(g, nat, r.ctrl) || (g.flags['aim:peace'] === 1 && r.ctrl === n.id)) ? 'open' : 'void';
   }
   if (a.row.id === 'retake' || a.row.id === 'take' || a.row.id === 'capital' || a.row.id === 'road' || a.row.id === 'landing' || a.row.id === 'bulge' || a.row.id === 'home') {
     const r = g.regions[a.at];
@@ -827,12 +930,36 @@ const NOT_TAKEN: AimId[] = ['theatre', 'hold', 'relief', 'home'];
 /** The rows that name one enemy town to take. */
 const TO_TAKE: AimId[] = ['retake', 'take', 'capital', 'bulge'];
 /** The rows that send him out: none of them is his aim while the red alarm for his own country stands. */
-const OUTWARD: AimId[] = ['take', 'capital', 'bulge', 'road', 'landing', 'foothold', 'goal'];
+const OUTWARD: AimId[] = ['take', 'capital', 'bulge', 'road', 'landing', 'foothold', 'goal', 'rival'];
 /**
  * Whether the red alarm for his country stands: "Finland can fall next month" (danger.ts). (Seen on the Mac, 25 December
  * 2026: under that alarm, beside the cabinet's directive to hold Helsinki, the next aim was set: "Take Belomorsk".)
  */
 const inPeril = (g: Game, nat: string): boolean => nat === g.human && redAlarm(g, nat);
+
+/** A field corps of his. */
+const his = (c: Corps, nat: string): boolean => c.nat === nat && !c.dead && c.kind !== 'fort';
+/**
+ * (The newcomer's playtest of 26 December 2026, find 1: "an aim is taken back just as the player carries it out", seven
+ * aims of seven. Germany's "March on Warsaw" was set aside for the war with France, in five wars of five, while his army
+ * lay round Warsaw; and "The road to Paris was not taken up" with Paris under siege for two months.) Whether an army of
+ * his is carrying the aim out: it stands in the enemy province it names, round the town or in it, or in any enemy
+ * province of the stretch it asks him to clear. Such an aim stays his aim, whatever else comes.
+ */
+function underWay(g: Game, nat: string, a: AimKept): boolean {
+  if (a.at < 0 || !(TO_TAKE.includes(a.row.id) || OUTWARD.includes(a.row.id) || a.row.id === 'theatre')) return false;
+  const in_ = (r: Region): boolean => atWar(g, nat, r.ctrl) && r.units.some((c) => his(c, nat));
+  if (a.row.id !== 'theatre') return in_(g.regions[a.at]);
+  const name = stretchName(g, g.regions[a.at]);
+  return name !== null && g.regions.some((r) => in_(r) && stretchName(g, r) === name);
+}
+/** And whether his main effort lies there: `front.share` of his field army or more stands in the province it names or beside it. */
+function mainEffort(g: Game, nat: string, a: AimKept): boolean {
+  if (a.at < 0 || !(TO_TAKE.includes(a.row.id) || OUTWARD.includes(a.row.id) || a.row.id === 'theatre') || !atWar(g, nat, g.regions[a.at].ctrl)) return false;
+  let divs = 0;
+  for (const id of [a.at, ...g.regions[a.at].nb]) for (const c of g.regions[id].units) if (his(c, nat)) divs += c.divs;
+  return divs > 0 && divs >= AIMS.front.share * fieldDivisions(g, nat);
+}
 
 /** An aim that has just been decided, for the card that tells of one won. */
 export interface AimEnd { won: boolean; title: string; text: string; place: number }
@@ -847,6 +974,9 @@ export interface AimEnd { won: boolean; title: string; text: string; place: numb
  * attack on his country.) An aim laid at peace and not yet won is set aside once he is at war with a living country:
  * closed without blame in one line of news of its own, counted neither as won nor as left ('aim:end' 4), and the aim
  * that fits the war is laid as his month opens, the ladder tried from its head.
+ *
+ * (The newcomer's playtest of 26 December 2026, find 1.) One that an army of his is carrying out is not taken back, and
+ * its clock waits for him: it is in its last month for as long as his army stands there (underWay).
  */
 export function judgeAims(g: Game, nat: string): AimEnd | null {
   if (!nextAimOn(g) || g.flags['aim:open'] !== 1) return null;
@@ -856,7 +986,7 @@ export function judgeAims(g: Game, nat: string): AimEnd | null {
   const st = standing(g, nat, a);
   if (st === 'void') { close(3); return null; }
   // (An aim his own campaign named goes on into the war for it: whoever holds the place is the enemy he chose.)
-  const forIt = a.row.id === 'goal' && atWar(g, nat, g.regions[a.at].ctrl);
+  const forIt = (a.row.id === 'goal' || a.row.id === 'rival') && atWar(g, nat, g.regions[a.at].ctrl);
   if (st !== 'done' && g.flags['aim:peace'] === 1 && !forIt && me.atWar.some((id) => g.nations[id]?.alive)) {
     close(4);
     tell(g, nat, WAR_CAME, wordsOf(g, nat, a).title, a.at);
@@ -865,7 +995,8 @@ export function judgeAims(g: Game, nat: string): AimEnd | null {
   // (Third round, find 8: "an aim laid in a lull gives way when a great war opens".) A front with a great power that
   // was not there when the aim was laid sets it aside without blame, unless the aim is about that very front, or is
   // a few months' stand for a place of his own.
-  const front = st === 'done' ? undefined : newFront(g, nat);
+  const busy = st !== 'done' && underWay(g, nat, a);
+  const front = st === 'done' || busy || mainEffort(g, nat, a) ? undefined : newFront(g, nat);
   if (front) {
     const about = a.row.id === 'hold' || a.row.id === 'relief' || (a.at >= 0 && (g.regions[a.at].ctrl === front.foe || (a.row.id === 'theatre' && stretchName(g, g.regions[a.at]) === stretchName(g, g.regions[front.step]))));
     if (about) g.flags[`aim:vs:${front.foe}`] = 1;
@@ -877,25 +1008,28 @@ export function judgeAims(g: Game, nat: string): AimEnd | null {
   }
   // (The playtester's last look: "Next aim: take back Tarija" beside the news that the cabinet had given Tarija up.) A
   // place to take that his cabinet gives up this month as beyond his army is no aim of his either: set aside without blame.
-  if (st !== 'done' && TO_TAKE.includes(a.row.id) && gaveUp(g, nat, a.at) === g.turn) {
+  if (st !== 'done' && !busy && TO_TAKE.includes(a.row.id) && gaveUp(g, nat, a.at) === g.turn) {
     close(4);
     tell(g, nat, TOO_STRONG, wordsOf(g, nat, a).title, a.at);
     return null;
   }
   // (The same for one that sends him out while his own country can fall next month, and for a town to take that nothing of
   // his can reach any more: Belgium, led from the Congo, was asked for eleven months to take back Liege.)
-  const lost = st === 'done' ? '' : OUTWARD.includes(a.row.id) && inPeril(g, nat) ? IN_PERIL : TO_TAKE.includes(a.row.id) && cutFrom(g, nat, g.regions[a.at]) ? NO_WAY : '';
+  const lost = st === 'done' || busy ? '' : OUTWARD.includes(a.row.id) && inPeril(g, nat) ? IN_PERIL : TO_TAKE.includes(a.row.id) && cutFrom(g, nat, g.regions[a.at]) ? NO_WAY : '';
   if (lost) {
     close(4);
     tell(g, nat, lost, wordsOf(g, nat, a).title, a.at);
     return null;
   }
-  if (st !== 'done' && g.turn <= a.by) return null;
+  if (busy && g.turn > a.by) g.flags['aim:by'] = g.turn;
+  if (st !== 'done' && (busy || g.turn <= a.by)) return null;
   const won = st === 'done';
   close(won ? 1 : 2);
   // (An offer let pass is not made again: a place of his campaign, the whole of the bold one, a league.)
   if (!won && a.row.id === 'goal') g.flags[`aim:no:${wantedBy(g, nat, a.at)?.key === 'bold' ? 'bold' : a.at}`] = 1;
   if (!won && a.row.id === 'friend') g.flags['aim:no:friend'] = 1;
+  if (!won && a.row.id === 'rival' && g.flags['aim:peace'] === 1 && !forIt) g.flags[`aim:no:${a.at}`] = 1;
+  if (!won && a.row.id === 'relief') g.flags[`aim:rest:${a.at}`] = g.turn + AIMS.months;
   if (won) g.flags['aim:won'] = (g.flags['aim:won'] ?? 0) + 1;
   const w = wordsOf(g, nat, a);
   tell(g, nat, won ? 'is won' : AIM_LEFT, w.title, a.at);
@@ -946,8 +1080,9 @@ function nextOf(g: Game, nat: string): AimKept | null {
   const beside = spot === 'attack' || spot === 'defence';
   // The capital, or a home city the enemy is near, comes before everything while the country can fall.
   let a: AimKept | null = peril ? make(row('hold'), -1) : null;
-  // The war that set the last aim aside comes first: an aim on that front, where one can be named there.
-  const front = last && end === 4 && !peril ? newFront(g, nat) : undefined;
+  // The war that set the last aim aside comes first: an aim on that front, where one can be named there. So does one that
+  // opened while he carried the last aim out and won it: what was left of that campaign comes after it.
+  const front = last && (end === 4 || end === 1) && !peril ? newFront(g, nat) : undefined;
   if (front) a = frontAim(g, nat, front, pressed, notAt, laid);
   // A force of his cut off does not wait its turn.
   a = a ?? make(row('relief'), -1);
@@ -962,9 +1097,16 @@ function nextOf(g: Game, nat: string): AimKept | null {
   if (!a && last?.row.id !== 'home') a = make(row('home'), -1);
   // The campaign first, wherever no enemy is in his reach: at peace, over the sea with no shore to name, or beside an
   // enemy he has no fair attack against and who does not press him at home.
-  if (!a && (spot === 'sea' ? !shoresFor(g, nat).length : spot !== 'attack' && !pressed)) a = make(row('goal'), -1);
+  const calm = spot === 'sea' ? !shoresFor(g, nat).length : spot !== 'attack' && !pressed;
+  if (!a && calm) a = make(row('goal'), -1);
+  // Then the country he could beat next, by name. (A great power beside its enemies has a stretch of ground to clear first.)
+  if (!a && calm && !(spot === 'defence' && majorsOf(g).includes(nat))) a = make(row('rival'), -1);
   // Then what the map offers; the quiet rows; and the chores of every month only where nothing else is left.
-  a = a ?? pick(spot, false) ?? make(row('goal'), -1, 'wait') ?? (beside ? pick('wait', false) : null) ?? pick(spot, true) ?? (beside ? pick('wait', true) : null);
+  a = a ?? pick(spot, false);
+  // (The playtest of whole campaigns, 26 December 2026, find 9: "Build at home" with Helsinki under siege, and in Athens
+  // with German troops next door.) Pressed at home with nothing else to name, the place to hold is his capital again.
+  if (!a && pressed) { const seat = toHold(g, nat)[0], r = row('hold'); if (seat && r) a = laid(r, seat.id, 0); }
+  a = a ?? make(row('goal'), -1, 'wait') ?? (pressed ? null : make(row('rival'), -1, 'wait')) ?? (beside ? pick('wait', false) : null) ?? pick(spot, true) ?? (beside ? pick('wait', true) : null);
   return a;
 }
 
@@ -1082,6 +1224,16 @@ export function aimView(g: Game, nat: string): AimView {
     const w = wantedBy(g, nat, r.id);
     label = w?.own ? `${townName(r)} under your flag` : `${townName(r)} in your hands or an ally's`;
     line = done ? (r.ctrl === nat ? 'Under your flag.' : `Held by ${theName(g.nations[r.ctrl])}.`) : betweenWords(g, nat, r, w);
+  } else if (r && id === 'rival') {
+    const foe = countryAt(g, r.id), theirs = foe?.alive ? Math.round(fieldDivisions(g, foe.id)) : 0, war = !!foe && atWar(g, nat, foe.id), lack = done || war ? null : lacking(g, nat);
+    label = `${townName(r)} in your hands or an ally's`;
+    line = done ? `Held by ${theName(g.nations[r.ctrl])}.` : betweenWords(g, nat, r, null, AIMS.rival.marches);
+    if (!done && foe && war) {
+      line += ` It has ${theirs} ${theirs === 1 ? 'division' : 'divisions'} to your ${Math.round(fieldDivisions(g, nat))}.`;
+      if (!wayTo(g, nat, r, seasInReach(g, nat), AIMS.rival.marches)) line += ' No road or ship of yours reaches it from where you stand: MOVE THE ARMY names the harbours to gather in.';
+    }
+    if (lack && foe) line += ` It holds ${homeland(g, foe.id)} ${homeland(g, foe.id) === 1 ? 'province' : 'provinces'}, and your ${GOAL_NAME[lack.key]} lacks ${lack.more}.`;
+    if (!done && foe && !war) line += ' DIPLOMACY says what it would cost before you choose.';
   } else if (r && id === 'home') {
     const holder = theName(g.nations[r.ctrl]), near = done ? null : groundNear(g, nat, r);
     label = `${townName(r)} in your hands or an ally's`;

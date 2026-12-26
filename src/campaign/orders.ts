@@ -100,9 +100,19 @@ export interface CityOrders {
 }
 
 const low = (s: string): string => s.charAt(0).toLowerCase() + s.slice(1);
-const several = (s: string): string => (/^draft of /.test(s) ? s.replace('draft', 'drafts') : /(corps|ships|guns|airfields|searchlights|fortifications|troops|rifle works)$/.test(s) ? s : /y$/.test(s) ? `${s.slice(0, -1)}ies` : `${s}s`);
+const several = (s: string): string => (/^draft of /.test(s) ? s.replace('draft', 'drafts') : /(corps|ships|barracks|works)$/.test(s) ? s : /y$/.test(s) ? `${s.slice(0, -1)}ies` : `${s}s`);
 /** "in 3 months", "in 1 month", "this month". */
 export const inMonths = (m: number): string => (m <= 0 ? 'this month' : `in ${m} month${m === 1 ? '' : 's'}`);
+
+/** What finished guns, lights, airfields and forts are called where an order of them is a level and not counted ("Anti-aircraft guns ready", never "1 anti-aircraft gun"). */
+export const worksWord = (o: { what: string; sign?: string; label: string }): string =>
+  (o.what === 'fort' ? 'fortifications' : o.what === 'work' && o.sign === 'aa' ? 'anti-aircraft guns' : o.what === 'work' && o.sign === 'lights' ? 'searchlights' : o.label === 'airfield' ? 'airfields' : o.label);
+
+/** A town building on order by its own name, one of it: "cooperative farm", "market hall", "barracks", as the level that is going up is called. */
+function civicWord(g: Game, region: number, line: (typeof CIVIC.lines)[number]): string {
+  const at = Math.min(line.levels.length, (g.flags[`cv:${line.id}:${region}`] ?? 0) + 1), name = low(line.levels[at - 1] ?? `${line.name} building`);
+  return name === 'cooperative farms' ? 'cooperative farm' : name === 'granaries' ? 'granary' : name;
+}
 
 function lineOf(g: Game, b: Build, nat: string): OrderLine {
   let sign = 'civic', label = 'town building', holds = 1;
@@ -122,14 +132,14 @@ function lineOf(g: Game, b: Build, nat: string): OrderLine {
     holds = b.count ?? 1;
   } else if (b.what === 'fort') {
     sign = 'fort';
-    label = 'fortifications';
+    label = 'fortification';
   } else if (b.what === 'work') {
     sign = b.item ?? 'factory';
     // (One switch-aware name: with airfields as targets a field level is a concrete airfield or a field strip.)
-    label = low(workLabel(g, sign, b.kind));
+    label = sign === 'aa' ? 'anti-aircraft battery' : sign === 'lights' ? 'searchlight battery' : low(workLabel(g, sign, b.kind)).replace(/^airfields$/, 'airfield');
   } else {
     const line = CIVIC.lines.find((x) => x.id === b.item);
-    label = line ? `${low(line.name)} building` : 'town building';
+    label = line ? civicWord(g, b.region, line) : 'town building';
   }
   // (Release 2, billets.ts: divisions ordered for a corps that stands are no corps, "infantry division".)
   if (b.joins !== undefined) {

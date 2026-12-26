@@ -9,7 +9,7 @@ vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
 import { describe, expect, it } from 'vitest';
 import { searchOf, whyNotSearch } from '../src/campaign/carriers';
 import { merge } from '../src/campaign/fleets';
-import { atWar, createGame, declareWar } from '../src/campaign/game';
+import { atWar, createGame, declareWar, placeName } from '../src/campaign/game';
 import { minesStrike, setSeaMines } from '../src/campaign/mines';
 import {
   NAVY, anchorLoss, canPass, fleetReach, fleetsAnswer, inPassage, navalUpkeep, rebase, safeHarbour, setGate, shipCount, sortieAgainst, torpedoRisk,
@@ -226,7 +226,7 @@ describe("the fleet's page", () => {
     TC().load(saveGame(g));
     const page = TC().page(`fleet:${f.id}`) as PageOut;
     expect(page.sections.some((s) => s.heading === "OUT OF THE STRIKERS' REACH")).toBe(true);
-    const b = buttons(page).find((x) => x.label === `WITHDRAW TO ${to.name.toUpperCase()}`)!;
+    const b = buttons(page).find((x) => x.label === `WITHDRAW TO ${placeName(to.name).toUpperCase()}`)!;
     expect(b.ok).toBe(true);
     expect((TC().act(b.act) as { ok: boolean }).ok).toBe(true);
   });

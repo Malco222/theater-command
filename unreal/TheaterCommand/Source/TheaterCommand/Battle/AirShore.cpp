@@ -1,6 +1,7 @@
 #include "Battle/AirShore.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 namespace AirShore
@@ -414,6 +415,111 @@ namespace AirShore
 					}
 				}
 			}
+		}
+		return Out;
+	}
+
+	std::vector<Stone> Tipped(const std::vector<double>& Row)
+	{
+		constexpr int Mole = 5; // (harbours.ts KIND)
+		std::vector<Stone> Out;
+		if (Row.size() < 8 || static_cast<int>(Row[7]) != Mole || Row[3] < 1.0)
+		{
+			return Out;
+		}
+		const double Pi = 3.14159265358979323846, Turn = Row[6] * Pi / 180.0, AlongX = std::sin(Turn), AlongY = std::cos(Turn);
+		const double Half = Row[3] * 0.5, Side = Row[4] * 0.5, High = std::max(Row[5], 1.0), Top = Row[2] + High, Slope = High * 1.7;
+		// (its own dice, thrown in the order written: the same on every machine)
+		uint32_t Seed = static_cast<uint32_t>(static_cast<int64_t>(std::llround(Row[0] * 5.0 + Row[1] * 11.0))) * 2654435761u + 12345u;
+		auto Dice = [&Seed](double From, double To)
+		{
+			Seed = Seed * 1664525u + 1013904223u;
+			return From + (To - From) * static_cast<double>(Seed >> 8) / 16777216.0;
+		};
+		struct Spot
+		{
+			double Ahead = 0.0, Aside = 0.0, Up = 0.0;
+		};
+		auto Lay = [&](const Spot& A, const Spot& B, const Spot& C, double Red, double Green, double Blue)
+		{
+			Stone S;
+			const Spot* const Corner[3] = { &A, &B, &C };
+			for (int K = 0; K < 3; ++K)
+			{
+				S.At[K][0] = Row[0] + AlongX * Corner[K]->Ahead + AlongY * Corner[K]->Aside;
+				S.At[K][1] = Row[1] + AlongY * Corner[K]->Ahead - AlongX * Corner[K]->Aside;
+				S.At[K][2] = Corner[K]->Up;
+			}
+			auto Byte = [](double V) { return static_cast<uint32_t>(std::clamp(std::lround(V), 0L, 255L)); };
+			S.Paint = Byte(Red) << 16 | Byte(Green) << 8 | Byte(Blue);
+			Out.push_back(S);
+		};
+		auto Rock = [&](const Spot& A, const Spot& B, const Spot& C)
+		{
+			// Dry stone pale and warm; what the waves wet, up to a metre and a half over the sea, dark, with weed at the foot.
+			const double Up = (A.Up + B.Up + C.Up) / 3.0, Wet = std::clamp((Row[2] + 1.9 - Up) / 1.2, 0.0, 1.0);
+			const double Shade = Dice(0.62, 1.12), Warm = Dice(-6.0, 6.0);
+			const double Red = (118.0 + Warm) * (1.0 - Wet) + 52.0 * Wet, Green = 112.0 * (1.0 - Wet) + 56.0 * Wet, Blue = (102.0 - Warm) * (1.0 - Wet) + 46.0 * Wet;
+			Lay(A, B, C, Red * Shade, Green * Shade, Blue * Shade);
+		};
+		constexpr int Rows = 4; // (the edge of the roadway, two rows of stones, and one under water)
+		static const double Down[Rows] = { 0.0, 0.32, 0.66, 1.0 };
+		// Row R of a line of stones down the slope, Aside and Ahead being where the slope starts and OutX, OutY its way.
+		auto Stones = [&](double Ahead, double Aside, double OutAhead, double OutAside)
+		{
+			std::array<Spot, Rows> Line;
+			for (int R = 0; R < Rows; ++R)
+			{
+				const double Far = Slope * Down[R] + (R > 0 ? Dice(-0.8, 0.8) : 0.0), Off = R > 0 ? Dice(-1.2, 1.2) : 0.0;
+				Line[static_cast<size_t>(R)] = { Ahead + OutAhead * Far + OutAside * Off, Aside + OutAside * Far - OutAhead * Off,
+					R == 0 ? Top : R == Rows - 1 ? Row[2] - 1.2 : Top - (High + 1.0) * Down[R] + Dice(-0.55, 0.75) };
+			}
+			return Line;
+		};
+		// Round the whole of it: one long side, an end, the other side, the other end, and back to the first.
+		std::vector<std::array<Spot, Rows>> Round;
+		const int Steps = std::max(2, static_cast<int>(std::lround(Row[3] / 4.5)));
+		constexpr int Fan = 6;
+		for (const double Way : { 1.0, -1.0 })
+		{
+			for (int K = 0; K <= Steps; ++K)
+			{
+				Round.push_back(Stones(Way * Half * (2.0 * K / Steps - 1.0), Way * Side, 0.0, Way));
+			}
+			for (int K = 1; K < Fan; ++K)
+			{
+				// (across the end, the slope turning with it)
+				const double Part = static_cast<double>(K) / Fan, Angle = Part * Pi;
+				Round.push_back(Stones(Way * Half, Way * Side * (1.0 - 2.0 * Part), Way * std::sin(Angle), Way * std::cos(Angle)));
+			}
+		}
+		Round.push_back(Round.front());
+		for (size_t K = 0; K + 1 < Round.size(); ++K)
+		{
+			for (size_t R = 0; R + 1 < static_cast<size_t>(Rows); ++R)
+			{
+				const Spot &A = Round[K][R], &B = Round[K + 1][R], &C = Round[K + 1][R + 1], &D = Round[K][R + 1];
+				// (the seam runs either way, so no pattern shows)
+				if (Dice(0.0, 1.0) < 0.5)
+				{
+					Rock(A, B, C);
+					Rock(A, C, D);
+				}
+				else
+				{
+					Rock(A, B, D);
+					Rock(B, C, D);
+				}
+			}
+		}
+		// The roadway, cast in lengths of twelve metres or so, each its own shade of old concrete.
+		const int Casts = std::max(1, static_cast<int>(std::lround(Row[3] / 12.0)));
+		for (int K = 0; K < Casts; ++K)
+		{
+			const double From = Half * (2.0 * K / Casts - 1.0), To = Half * (2.0 * (K + 1) / Casts - 1.0), Shade = Dice(0.88, 1.06);
+			const Spot A = { From, -Side, Top }, B = { To, -Side, Top }, C = { To, Side, Top }, D = { From, Side, Top };
+			Lay(A, B, C, 108.0 * Shade, 107.0 * Shade, 102.0 * Shade);
+			Lay(A, C, D, 108.0 * Shade, 107.0 * Shade, 102.0 * Shade);
 		}
 		return Out;
 	}

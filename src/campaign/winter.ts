@@ -182,7 +182,7 @@ export function winterPeace(g: Game): WinterPeace | null {
       body: `${held ? 'Helsinki will give up Karelia, with Viipuri and the Mannerheim Line, if the war ends now.' : 'Helsinki asks for peace on the frontier as it stands.'}${back.length ? ' Any other Finnish ground you hold goes back.' : ''}`,
       // (Only the book's terms were the ones Moscow took: the UI director's mend.)
       note: held ? 'In March 1940 Moscow took these terms: Britain and France were readying an army to help Finland.' : '',
-      no: 'Fight on', noLine: 'The war goes on. The offer stands while it lasts, on Finland\'s row under Powers.',
+      no: 'Fight on', noLine: 'The war goes on. The offer stands while it lasts, on Finland\'s row under DIPLOMACY.',
       yes: 'Make peace', yesLine: held ? 'Karelia becomes Soviet ground and the war with Finland ends.' : 'The war with Finland ends where the armies stand.',
       row: held ? 'Asks for peace: it gives up Karelia if the war ends now.' : 'Asks for peace on the frontier as it stands.',
       cede: cedeNames, back: backNames, since: g.flags['wnt:offer'], key,
@@ -192,7 +192,7 @@ export function winterPeace(g: Game): WinterPeace | null {
     from: RED, to: FIN, title: 'Moscow offers peace',
     body: `${held ? 'The war ends if Finland gives up Karelia, with Viipuri and the Mannerheim Line.' : 'The war ends on the frontier as it stands.'}${back.length ? ' The Red Army hands back the rest.' : ''}`,
     note: '',
-    no: 'Fight on', noLine: `The war goes on. The offer stands while it lasts, on ${theName(g.nations[RED])}'s row under Powers.`,
+    no: 'Fight on', noLine: `The war goes on. The offer stands while it lasts, on ${theName(g.nations[RED])}'s row under DIPLOMACY.`,
     yes: 'Take the terms', yesLine: held ? 'Karelia becomes Soviet ground and the war ends.' : 'The war ends where the armies stand.',
     row: held ? 'Offers peace for Karelia.' : 'Offers peace on the frontier as it stands.',
     cede: cedeNames, back: backNames, since: g.flags['wnt:offer'], key,

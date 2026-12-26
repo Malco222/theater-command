@@ -10,6 +10,7 @@
 //      the piers out in the bay;
 //   D. the painted country (Battle/AirLand): the town behind the quay, the shore where it was cut, no water painted on dry land;
 //   E. what lies on the quays (AirShore::OnTheQuay): rails, wagons and goods, on the quays and clear of the sheds and cranes;
+//      the breakwaters' tipped rock (AirShore::Tipped), whole and in its place;
 //   F. the torpedo planes (Battle/AirShow): in over the breakwater, their torpedoes let go in the harbour's own water.
 //
 // Usage: air_harbor_test <a harbour's recording> <a strike's at sea> <a raid's over land> <towns.json>
@@ -24,6 +25,7 @@
 #include "Battle/AirSky.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -342,6 +344,54 @@ namespace
 		Check(Loads.size() > 150 && Loads.size() < 2500 && Wagons > 30, "a working quay", Said("%d things on it, %d wagons, the highest %.1f m over the sea", static_cast<int>(Loads.size()), Wagons, Highest));
 		Check(Off == 0 && In == 0, "all of it on the quay or a pier, none in a shed", Said("%d ends off it, %d in a shed", Off, In));
 		Check(Other == 0, "the same yard gives the same quay", Said("%d otherwise", Other));
+		// The breakwaters' rock: whole, in its place, under the sea at its foot, and the same twice.
+		int Stones = 0, Astray = 0, Gaps = 0, Changed = 0, Moles = 0;
+		double Peak = -1e9, Foot = 1e9;
+		for (const std::vector<double>& Row : Yard)
+		{
+			const std::vector<AirShore::Stone> Laid = AirShore::Tipped(Row), Twice = AirShore::Tipped(Row);
+			if (static_cast<int>(Row[7]) != 5)
+			{
+				Changed += Laid.empty() ? 0 : 1; // (only a breakwater is made of it)
+				continue;
+			}
+			++Moles;
+			Stones += static_cast<int>(Laid.size());
+			Changed += Laid.size() == Twice.size() && !Laid.empty() ? 0 : 1;
+			const double Turn = Row[6] * 3.14159265358979323846 / 180.0, Out = Row[5] * 1.7 + 2.5, Top = Row[2] + Row[5];
+			std::map<std::array<long, 6>, int> Edges;
+			for (size_t K = 0; K < Laid.size() && K < Twice.size(); ++K)
+			{
+				Changed += Laid[K].Paint == Twice[K].Paint && Laid[K].At[2][2] == Twice[K].At[2][2] ? 0 : 1;
+				for (int J = 0; J < 3; ++J)
+				{
+					const double* const A = Laid[K].At[J];
+					const double* const B = Laid[K].At[(J + 1) % 3];
+					const double DX = A[0] - Row[0], DY = A[1] - Row[1];
+					Astray += std::fabs(DX * std::sin(Turn) + DY * std::cos(Turn)) > Row[3] * 0.5 + Out || std::fabs(DX * std::cos(Turn) - DY * std::sin(Turn)) > Row[4] * 0.5 + Out ? 1 : 0;
+					Peak = std::max(Peak, A[2] - Top);
+					Foot = std::min(Foot, A[2] - Row[2]);
+					// (each edge has a stone on either side of it, but along the roadway's, where the two are cut in other lengths, and the foot's)
+					if ((A[2] < Top - 1e-9 || B[2] < Top - 1e-9) && (A[2] > Row[2] - 1.1 || B[2] > Row[2] - 1.1))
+					{
+						std::array<long, 6> Edge = { std::lround(A[0] * 1000), std::lround(A[1] * 1000), std::lround(A[2] * 1000), std::lround(B[0] * 1000), std::lround(B[1] * 1000), std::lround(B[2] * 1000) };
+						if (std::array<long, 3>{ Edge[3], Edge[4], Edge[5] } < std::array<long, 3>{ Edge[0], Edge[1], Edge[2] })
+						{
+							Edge = { Edge[3], Edge[4], Edge[5], Edge[0], Edge[1], Edge[2] };
+						}
+						++Edges[Edge];
+					}
+				}
+			}
+			for (const auto& Edge : Edges)
+			{
+				Gaps += Edge.second == 2 ? 0 : 1;
+			}
+		}
+		Check(Moles > 0 && Stones > 1000 && Stones < 30000, "the breakwaters are tipped rock", Said("%d stones in %d lengths", Stones, Moles));
+		Check(Astray == 0 && Peak < 0.05 && Foot < -1.0, "the rock lies where its breakwater does, no higher than its roadway, its foot under the sea", Said("%d corners astray, the highest %.2f m over the roadway, the foot %.1f m", Astray, Peak, Foot));
+		Check(Gaps == 0, "no gap between the stones", Said("%d open edges", Gaps));
+		Check(Changed == 0, "the same breakwater gives the same stones, and nothing else is made of them", Said("%d otherwise", Changed));
 		// How high it all goes, for what flies over it.
 		const AirShore::Standing Stands(Yard, R.Board.Port.Tanks);
 		int Low = 0;
@@ -482,7 +532,7 @@ namespace
 		Check(Has(Main, "P.Bay = 6000.0;") && Has(Main, "P.Quay[0] = S.Board.Port.Quay[0];"), "the painter is told of the bay and the quay", "PaintLand");
 		Check(Times(Main, "StageKey.empty()") == 3 && Has(Main, "const bool bSea = !State->Board.StageKey.empty() && !State->Board.Painted();") && !Has(Home, "Stage->IsRaised()"), "nowhere is a raid over land told by its having no stage", "Painted, HasGround");
 		Check(Has(Head, "HasGround() const { return bRaised && StageKey != TEXT(\"harbour\"); }") && Has(Stage, "if (StageKey == TEXT(\"harbour\"))\n	{\n		return; //"), "the stage lays no ground of its own there", "HasGround, BuildGround");
-		Check(Has(Stage, "case StageParts::Mole:") && Has(Stage, "case StageParts::Crane:") && Has(Stage, "case StageParts::Light:") && Has(Stage, "constexpr int32 Mole = 5, Crane = 6, Light = 7;") && Has(Stage, ": AirShore::OnTheQuay(Rows))"), "breakwaters, cranes and lights are built, and the quays loaded", "BuildWorks");
+		Check(Has(Stage, "case StageParts::Mole:") && Has(Stage, "case StageParts::Crane:") && Has(Stage, "case StageParts::Light:") && Has(Stage, "constexpr int32 Mole = 5, Crane = 6, Light = 7;") && Has(Stage, ": AirShore::OnTheQuay(Rows))") && Has(Stage, ": AirShore::Tipped(std::vector<double>("), "breakwaters, cranes and lights are built, and the quays loaded", "BuildWorks");
 		Check(Has(Main, "std::make_shared<const AirShore::Standing>(S.Board.Port.Yard, S.Board.Port.Tanks)") && Times(Main, "S.Show.Works = ") == 1, "the flight core is told what stands in the harbour, and only there", "Works");
 	}
 }

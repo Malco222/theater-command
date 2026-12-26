@@ -50,6 +50,8 @@ const blank = (): Draft => ({ seed: 0, turn: -1, open: '', nat: '', ask: '', at:
 let D: Draft = blank();
 
 const nm = (g: Game, nat: string, start = false): string => (nat === 'UK' ? 'Britain' : theName(g.nations[nat], start));
+/** The country's name before "'s": "America's plan", never "the United States's". */
+const shortOf = (g: Game, nat: string): string => (nat === 'USA' ? 'America' : nm(g, nat));
 /** The country's name for a heading, without its article. */
 const bare = (g: Game, nat: string): string => (nat === 'UK' ? 'Britain' : g.nations[nat].name);
 const at = (g: Game, id: number): string => placeName(g.regions[id].name);
@@ -177,7 +179,7 @@ function quoteOf(g: Game, nat: string, plan: MeetPlan): string {
 }
 /** A plan in two or three words: a place and a month, or a place to be held. */
 const planTitle = (g: Game, p: MeetPlan): string => (p.hold ? `Hold ${at(g, p.at)}` : `${cap(at(g, p.at))}, ${M.monthName(p.month)}`);
-const whose = (g: Game, p: MeetPlan): string => (p.by === g.human ? 'YOUR PLAN' : `${nm(g, p.by).toUpperCase()}'S PLAN`);
+const whose = (g: Game, p: MeetPlan): string => (p.by === g.human ? 'YOUR PLAN' : `${shortOf(g, p.by).toUpperCase()}'S PLAN`);
 
 function debate(g: Game, v: TableView): void {
   const m = T.meetingNow(g)!, plan = m.plans[m.on], me = g.human!;
@@ -264,7 +266,7 @@ function parts(g: Game, v: TableView): void {
   v.when = plan.hold ? [] : T.monthsNow(g).map((t) => btn(M.monthName(t), `table:when:${t}`, 'Everybody strikes in this month.', true, t === plan.month));
   const nat = D.who, a = T.standsAt(g, nat), ask = T.askOf(g, nat, m.jobs[nat] ?? 'none');
   if (ask) {
-    v.sweetHead = `SWEETEN ${nm(g, nat).toUpperCase()}'S DEAL`;
+    v.sweetHead = `SWEETEN ${shortOf(g, nat).toUpperCase()}'S DEAL`;
     v.sweetNote = '\u25B2 shows how much it cares';
     v.sweet = sweetChips(g, nat, [ask], T.offersTo(g, nat), `table:add:${nat}:`);
     const goods = (m.offers[nat] ?? []).filter((x) => x.kind === 'goods');

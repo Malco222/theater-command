@@ -208,7 +208,7 @@ describe('the row on the chief\'s list', () => {
     const rn = row(near)!;
     expect(rn.k).toBe(`goto:${G.at[0]}`);
     expect(rn.tone).toBe(1);
-    expect(rn.tip).toMatch(new RegExp(`As both armies stand today, your staff reckons ${N.more} more divisions? on that frontier, at .+, would hold it off\\. You have \\d+ elsewhere to bring\\. A press shows you ${first}\\.$`));
+    expect(rn.tip).toMatch(new RegExp(`As both armies stand today, your staff reckons ${N.more} more divisions? on that frontier, at .+, would hold it off\\. You have \\d+ elsewhere to bring\\. Click to see ${first}\\.$`));
     // (A little short even with all he has elsewhere, and a corps takes five months to raise: too late for that.)
     expect(G.more! - G.free).toBeGreaterThan(3);
     const short = with_(g, G.at[G.at.length - 1], G.more! - G.free - 3), S = gatheringOnPlayer(short)[0];
@@ -239,7 +239,7 @@ describe('the row on the chief\'s list', () => {
     expect(r.tip).toMatch(/ Gather your army on your strongest ground\.$/);
     expect(G.friends).toBe(true);
     expect(r.k).toBe('diplomacy');
-    expect(r.tip).toContain("A league or an alliance with a strong neighbour would count for more: a press opens DIPLOMACY, where YOUR COUNTRY'S PATH is.");
+    expect(r.tip).toContain("A league or an alliance with a strong neighbour would count for more: click to open DIPLOMACY, where YOUR COUNTRY'S PATH is.");
     // (With no path left to choose, here a League that was founded and has fallen, he is shown his frontier instead.)
     const alone = clone(g);
     alone.flags['league:born'] = 1;
@@ -316,7 +316,7 @@ describe('what he could still raise before war may be declared', () => {
     const r = row(rich)!;
     expect(r.k).toBe(`goto:${R.at[0]}`);
     expect(r.tone).toBe(1);
-    expect(r.tip).toMatch(new RegExp(`your staff reckons ${R.more} more divisions on that frontier, at .+, would hold it off\\. You have only ${R.free} elsewhere to bring\\. The other ${rest} would have to be raised: you have the money, the men and the time for them\\. A press shows you ${first}\\.$`));
+    expect(r.tip).toMatch(new RegExp(`your staff reckons ${R.more} more divisions on that frontier, at .+, would hold it off\\. You have only ${R.free} elsewhere to bring\\. The other ${rest} would have to be raised: you have the money, the men and the time for them\\. Click to see ${first}\\.$`));
     expect(r.tip).not.toContain('too strong');
     // (The month before war may be declared. A corps ordered now is handed over as his own month opens: in time if that
     // staff moves after him in a month, and too late if it moves first.)
@@ -326,7 +326,7 @@ describe('what he could still raise before war may be declared', () => {
     expect(A.levy!.late).toBe(false);
     expect(A.more! - A.free).toBeGreaterThan(0);
     expect(A.more! - A.free).toBeLessThanOrEqual(A.levy!.divs);
-    expect(row(after)!.tip).toMatch(/It may declare war next month\. .+ would have to be raised: you have the money, the men and the time for (it|them)\. A press shows you /);
+    expect(row(after)!.tip).toMatch(/It may declare war next month\. .+ would have to be raised: you have the money, the men and the time for (it|them)\. Click to see /);
     const before = seat(clone(rich), true); before.turn = R.from - 1;
     const B4 = gatheringOnPlayer(before)[0];
     expect(B4.levy).toEqual({ divs: 0, late: true });
