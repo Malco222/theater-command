@@ -4809,6 +4809,13 @@ const CAP_MARKS = capData as unknown as { overseas?: string[]; home?: string[]; 
 const OUT_FIX = new Set<string>(CAP_MARKS.overseas ?? []);
 const IN_FIX = new Set<string>(CAP_MARKS.home ?? []);
 const yieldMarks = (g: Game): boolean => g.flags.open === 1 && g.flags.yieldRule === 1;
+/**
+ * Ground the map leaves unmarked that is no part of the home country: of the list above, what borders none of its home ground
+ * (Syria, Albania, Spanish Morocco; Bohemia and Moravia lie inside Germany). A home country that falls does not take it along
+ * (exile.ts; the campaign playtest of 26 December 2026, find 3: with France's fall Germany held Syria, and Lebanon beside it fought on).
+ */
+export const landApart = (g: Game, r: Region): boolean =>
+  !r.overseas && OUT_FIX.has(r.name) && !r.nb.some((j) => { const o = g.regions[j]; return o.owner === r.owner && !o.overseas && !OUT_FIX.has(o.name); });
 /** The record's formal annexations, by province (capitulations.json 'annexed'): who annexed it, and from which month. */
 const ANNEXED = new Map<string, { by: string; from: number }>();
 for (const a of CAP_MARKS.annexed ?? []) for (const name of a.regions) ANNEXED.set(name, { by: a.by, from: a.from });

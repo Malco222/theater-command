@@ -27,7 +27,7 @@ import { threatTo } from './alarms';
 import { allied, assess, chanceOn, fights, limitAttackers } from './game';
 import { sightOf } from './intel';
 import { armyOf } from './joint';
-import { besieged, fieldCtrl } from './siege';
+import { besieged, fieldCtrl, previewStorm, stormers } from './siege';
 import { humanUp, onEve } from './turn';
 import type { Corps, Game, Region } from './types';
 
@@ -114,6 +114,25 @@ export function chanceAgainst(g: Game, r: Region, seen: Uint8Array, more: Corps[
   }
   return best;
 }
+
+/**
+ * The chance the army round a besieged town of his would have if it stormed the town with all it has there, against what
+ * stands inside now (the campaign playtest of 26 December 2026, find 4: CALCUTTA IS BESIEGED said only that the town "cannot
+ * be starved" while two Japanese corps had 74 to 90 chances in a hundred to storm it; it fell in 5 of 6 next months). Null where
+ * nobody there can storm. Nothing is written, no dice are thrown.
+ */
+export function stormAgainst(g: Game, r: Region): number | null {
+  if (g.supplyDirty || !besieged(g, r)) return null;
+  const foe = threatTo(g, g.human!), camps = new Set(r.units.filter((c) => !c.dead && foe(c) && c.kind !== 'fort').map(armyOf));
+  let best: number | null = null;
+  for (const nat of camps) {
+    const a = previewStorm(g, stormers(g, r, nat), r);
+    if (a) best = Math.max(best ?? 0, chanceOn(a.odds, a.dice));
+  }
+  return best;
+}
+/** From this chance on a besieged town of his is one he can lose next month: red. */
+export const STORM_RED = 0.5;
 
 /** A town away from home is told where the enemy beside it has this chance or better of taking it, however few stand there: what his own staff calls a good attack (goodattacks.ts SURE). */
 export const STANDS_CHANCE = 0.7;

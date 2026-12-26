@@ -1405,6 +1405,8 @@ export interface ParleyCard {
   offered: string;
   /** Where it would sign for a claim's settling (a war it began for a province, where nothing is scripted): the words of the buttons and the chip, which say those terms. Absent for a peace in which each side keeps what it holds. */
   tips?: { ask: string; accept: string; chip: string };
+  /** While its offer stands: his own provinces it holds that the peace would bring back, the dearest first (the campaign playtest of 26 December 2026, find 7). Absent where none comes back. */
+  back?: number[];
   /** True for such an offer in the last month its army stands still for his answer, and from then on: his list shows it in red. */
   urgent?: boolean;
   /** Once the great war is over: of those lines the ones that name ground, for the button that signs with several. */
@@ -1601,7 +1603,11 @@ export function parleyCard(g: Game, y: string): ParleyCard | null {
     ...(signs || offer ? terms : []),
     ...(price ? [price] : []),
   ];
-  return { nat: y, name: nameOf(g, y, true), label, rows, ledger, n, of: need, months, late, then, signs, fall, ...(fell?.due ? { fallDue: true } : {}), offer, offered, ...(tips ? { tips } : {}), ...(urgent ? { urgent } : {}), terms, price, ...(cede ? { cede } : {}), ...(hold ? { hold } : {}), ...(with_ ? { with: with_ } : {}), lines };
+  // (Anything goes, Romania, March 1941: Poland stood in seven of nine provinces, and its offer to give back six was a white
+  // row under NEXT AIM.) A seat of government goes home by any peace; the rest only where the claim's settling says so.
+  const back = offer ? changes(g, me.id, y, true).filter((m) => m.from === me.id && (settle ? !settle.ground.includes(m.r) : m.r.id === me.capital)).map((m) => m.r)
+    .sort((a, b) => Number(b.id === me.capital) - Number(a.id === me.capital) || b.vp - a.vp || (a.name < b.name ? -1 : 1)).map((r) => r.id) : [];
+  return { nat: y, name: nameOf(g, y, true), label, rows, ledger, n, of: need, months, late, then, signs, fall, ...(fell?.due ? { fallDue: true } : {}), offer, offered, ...(tips ? { tips } : {}), ...(urgent ? { urgent } : {}), ...(back.length ? { back } : {}), terms, price, ...(cede ? { cede } : {}), ...(hold ? { hold } : {}), ...(with_ ? { with: with_ } : {}), lines };
 }
 
 /** The talks with y once the great war is over, as the player reads them: the terms today, and what holding on would win him. */

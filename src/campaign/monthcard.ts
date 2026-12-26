@@ -601,6 +601,17 @@ export function homeFreed(hs: Headline[], me: string): { head: string; line: str
   const his = hs.filter((h) => h.kind === 'event' && h.nat === me), at = his.find((h) => HOME_AGAIN.test(h.text)), m = at && HOME_AGAIN.exec(at.text);
   return m ? { head: m[1], line: m[2], given: his.filter((h) => GIVEN_BACK.test(h.text)).map((h) => h.text), region: at.region } : null;
 }
+/** His home country falls and his government sails (exile.ts sailAway), or the port it sat in falls and it moves on. */
+const HOME_LOST = /^(.+ (?:is|are) lost), but the war is not\. (.+)$/, SEAT_LOST = /^(.+ is lost)\. (The .+ government moves to .+)$/;
+/** The month's news that his own country has fallen and fights on from the colonies, or that its seat there fell too: null in any other month. */
+export function homeLost(hs: Headline[], me: string): { head: string; line: string; home: boolean; region?: number } | null {
+  for (const h of hs) {
+    if (h.kind !== 'fall' || h.nat !== me) continue;
+    const m = HOME_LOST.exec(h.text) ?? SEAT_LOST.exec(h.text);
+    if (m) return { head: m[1], line: m[2], home: HOME_LOST.test(h.text), region: h.region };
+  }
+  return null;
+}
 const RAILS_TORN = / troops tear up the railway at .+ as they fall back\.$/, TAKEN_BACK = / take(?:s)? back [^:]+: none of your troops /;
 const NTH = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth'];
 

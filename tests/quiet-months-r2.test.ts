@@ -151,8 +151,9 @@ describe('what can stop a run, as data (src/campaign/quiet.ts)', () => {
     // (64 since a front that has stood still for months names a way round it: moves-around.ts.)
     // (67 since MAKE IT HAPPEN was played: a unit he asked for comes later or waits for men, and money is free beside one.)
     // (70: research goals and the money kept back for a corps, and the coast watch's old shores among the standing jobs.)
-    expect(QUIET_ROWS.length).toBe(70);
-    expect(new Set(QUIET_ROWS.map((c) => c.id)).size).toBe(70);
+    // (71: an army far from every war, over the sea.)
+    expect(QUIET_ROWS.length).toBe(71);
+    expect(new Set(QUIET_ROWS.map((c) => c.id)).size).toBe(71);
     for (const c of QUIET_ROWS) {
       expect(() => new RegExp(c.k), c.id).not.toThrow();
       expect(() => new RegExp(c.t), c.id).not.toThrow();
