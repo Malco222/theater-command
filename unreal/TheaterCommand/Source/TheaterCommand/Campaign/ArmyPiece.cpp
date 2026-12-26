@@ -1486,6 +1486,7 @@ void AArmyPiece::Rebuild(ACampaignMapActor* Map, const FCampaignNation& Nation)
 			WakeBody->CreateMeshSection(1 + Passage, Foam.Vertices, Foam.Triangles, Foam.Normals, Foam.UVs, Foam.Colors, TArray<FProcMeshTangent>(), false);
 			WakeBody->SetMaterial(1 + Passage, Map->GetWakeMaterial());
 		}
+		WakeLeft = 1.0;
 		// (Release 2, a fleet under way.) The passage wake is kept as it was built, to be laid along her course. Her
 		// ships lie in echelon about her middle, the sternmost stern nine of the piece's units astern of it (the
 		// battleship's: FMiniatureMesh::Fleet): from there forward the piece turns as one.
@@ -2074,6 +2075,7 @@ void AArmyPiece::StraightenWake()
 			WakeBody->UpdateMeshSection(1, WakeAtRest, TArray<FVector>(), TArray<FVector2D>(), WakeInks[0], TArray<FProcMeshTangent>());
 			WakeBody->SetMeshSectionVisible(1, true);
 			WakeBody->SetMeshSectionVisible(2, false);
+			WakeLeft = 1.0;
 		}
 	}
 	bWakeBent = false;

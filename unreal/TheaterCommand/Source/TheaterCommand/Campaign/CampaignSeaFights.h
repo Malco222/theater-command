@@ -65,7 +65,18 @@ struct FTheaterSeaFight
 
 	/** The fleets that fight: their pieces' ships are off the table meanwhile. The two whose colours fly over the lines, his and theirs. */
 	TArray<int32> Fleets;
+	TArray<int32> Returned; // and those that are themselves again
 	int32 Flags[2] = { INDEX_NONE, INDEX_NONE };
+
+	/** The smoke in which they change places: over each ship of the resting fleets and of the lines, as the battle opens and as they go home. */
+	struct FBank
+	{
+		FVector Middle = FVector::ZeroVector, Along = FVector::ForwardVector; // on the water, in the chart's own turn of the world
+		double Long = 100.0, From = 0.0; // how much of the water it covers, in the world; and when it begins to gather
+		uint32 Own = 1;
+	};
+	TArray<FBank> Banks;
+	bool bOpened = false, bHome = false; // the banks of either are laid
 
 	/** Where one of its ships is, on the water, and how she lies. bRides: with the swell, her own guns and what strikes her. */
 	TheaterMapSeaFight::FPose Lies(int32 Which, double Time, bool bRides, FVector& OutAt, FVector& OutFront, FVector& OutSide, FVector& OutUp) const;

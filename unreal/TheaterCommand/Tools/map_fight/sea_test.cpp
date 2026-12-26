@@ -69,6 +69,7 @@ int main(int Words, char** Word)
 		if (Near != INDEX_NONE) { Places.push_back({ Near, Region.Id }); }
 	}
 	int32 Tried = 0, Seen = 0, Harbours = 0, HarboursSeen = 0, MostHeard = 0, Ships = 0, Lost = 0, Marks = 0;
+	int32 AtRest = 0;
 	std::vector<double> StageMs, MoveMs, Ready, Metres, Wides, Lumps, Tops, Tells, Lasts, Edges, Offs;
 	std::string Without;
 	World->Now = 100.0;
@@ -182,6 +183,9 @@ int main(int Words, char** Word)
 		Check(!Now.Fleets.Contains(Stands), "a neutral fleet fights", Here);
 		std::vector<FVector> Last(Plan.Ships.size());
 		std::vector<bool> Was(Plan.Ships.size(), false);
+		std::map<int32, FVector> Flags;
+		std::set<int32> FlagSeen;
+		bool bOverLines = false;
 		const double Began = World->Now, TellAt = P % 11 == 7 ? 1.2 : P % 11 == 8 ? 0.0 : 99.0;
 		const bool bGrabs = P % 13 == 4, bEnds = P % 13 == 9;
 		bool bTold = false, bCut = false;
@@ -280,9 +284,15 @@ int main(int Words, char** Word)
 			{
 				const AArmyPiece* Piece = Pair.Value;
 				if (!Now.Fleets.Contains(Pair.Key)) { Check(!Piece->IsHidden() && Piece->Body->IsVisible(), "a fleet that does not fight is put away", Here); continue; }
+				Check(Time < Plan.HomeAt, "a fleet does not come home", Here + " at " + std::to_string(Time));
 				Check(!Piece->IsMarching(), "a fleet that fights sails off", Here);
 				bool bShips = Piece->Body && Piece->Body->IsVisible();
 				for (const auto& Part : Piece->Hulls) { bShips |= Part && Part->IsVisible(); }
+				if (Time < Sea::Gathers)
+				{
+					Check(bShips && !Piece->bFighting && !Piece->IsHidden(), "a fleet is gone before the smoke hides it", Here + " at " + std::to_string(Time));
+					continue;
+				}
 				Check(!bShips && Piece->bFighting, "a fleet that fights is on the table still", Here + " at " + std::to_string(Time));
 				const bool bFlag = (Pair.Key == Now.Flags[0] || Pair.Key == Now.Flags[1]) && !Piece->IsAtAnchor();
 				Check(Piece->IsHidden() == !bFlag, "a flag is not where it should be", Here);
@@ -290,7 +300,36 @@ int main(int Words, char** Word)
 				{
 					bool bOver = false, bAfloat = false; // (over one that stays afloat, if any does)
 					for (int32 K = 0; K < Now.Hulls.Num(); ++K) { bOver |= Plan.Ships[static_cast<size_t>(K)].Side == (Pair.Key == Now.Flags[0] ? 0 : 1) && Was[static_cast<size_t>(K)] && FVector::Dist2D(Piece->GetActorLocation(), Piece->Shown(Last[static_cast<size_t>(K)])) < 1.0; bAfloat |= Plan.Ships[static_cast<size_t>(K)].Side == (Pair.Key == Now.Flags[0] ? 0 : 1) && !Plan.Ships[static_cast<size_t>(K)].bLost; }
-					Check(bOver || Time > Plan.Until - 1.2 || !bAfloat, "a flag flies over nobody", Here + " at " + std::to_string(Time));
+					Check(bOver || Time < Sea::Gathers + Sea::Glides + 0.06 || Time > Plan.HomeAt - Sea::Glides - 0.06 || !bAfloat, "a flag flies over nobody", Here + " at " + std::to_string(Time));
+					FVector& Flew = Flags[Pair.Key];
+					// (it goes over with the smoke, and does not leap: but home to another sea it does)
+					if (FlagSeen.count(Pair.Key) && Time < Plan.HomeAt - Sea::Glides) { Check(FVector::Dist2D(Flew, Piece->GetActorLocation()) < 0.25 * Now.Wide || FVector::Dist2D(Piece->GetRestLocation(), Now.Middle) > 2.0 * Now.Wide, "a flag leaps", Here + " at " + std::to_string(Time) + ": " + std::to_string(FVector::Dist2D(Flew, Piece->GetActorLocation()) / Now.Wide)); }
+					Flew = Piece->GetActorLocation();
+					FlagSeen.insert(Pair.Key);
+				}
+			}
+			// ---- And as they change places, all of it is hidden: smoke over every ship that comes and every one that goes.
+			for (const double Swap : { Sea::Gathers, Plan.HomeAt })
+			{
+				if (std::fabs(Time - Swap) > 0.06) { continue; }
+				const bool bGoesHome = Swap > 1.0;
+				auto Covered = [&](const FVector& Spot) { for (const auto& Bank : Now.Banks) { if (std::fabs(Bank.From + Sea::Gathers - Swap) < 1e-6 && FVector::Dist2D(Bank.Middle, Spot) < 0.35 * Bank.Long) { return true; } } return false; };
+				for (int32 K = 0; K < Now.Hulls.Num(); ++K)
+				{
+					const auto& She = Plan.Ships[static_cast<size_t>(K)];
+					if (!Now.Hulls[K].bThere || (bGoesHome && She.bLost)) { continue; }
+					FVector At, Front, Side, Up;
+					Now.Lies(K, Swap, false, At, Front, Side, Up);
+					Check(Covered(At), "a ship comes or goes in plain sight", Here + " at " + std::to_string(Time));
+					bOverLines = true;
+				}
+				for (const TPair<int32, TObjectPtr<AArmyPiece>>& Pair : Map->FleetPieces)
+				{
+					const bool bIts = Now.Fleets.Contains(Pair.Key) || Now.Returned.Contains(Pair.Key);
+					if (!bIts || Pair.Value->IsMarching() || Pair.Value->IsSelfInHand() || FVector::Dist2D(Pair.Value->GetRestLocation(), Now.Middle) > 2.4 * Now.Wide) { continue; }
+					TArray<AArmyPiece::FShipLies> Lying;
+					Pair.Value->ShipsAtRest(Lying);
+					for (const auto& Each : Lying) { Check(Covered(Each.Middle) && Each.Long > 0.0, "a resting ship comes or goes in plain sight", Here + " at " + std::to_string(Time)); ++AtRest; }
 				}
 			}
 			// ---- All that is drawn of it.
@@ -328,6 +367,7 @@ int main(int Words, char** Word)
 		}
 		for (const auto& She : Plan.Ships) { Lost += She.bLost ? 1 : 0; }
 		if (!bCut) { Lumps.push_back(AllLumps / std::max(Drawn, 1)); Tops.push_back(Top); Edges.push_back(Edge); }
+		Check(bCut || bOverLines, "its ships were not looked at as they came", Here);
 		Check(bTold, "a battle is never told", Here);
 		Check(!Map->SeaFight.IsValid(), "a battle that is over is kept", Here);
 		if (!bTold || TellAt == 0.0) { Map->ShowFleets(After); }
@@ -347,6 +387,7 @@ int main(int Words, char** Word)
 	std::printf("%d battles asked for (%d in harbours), %d seen (%d in harbours); none at: %s\n", Tried, Harbours, Seen, HarboursSeen, Without.substr(0, 900).c_str());
 	std::printf("%.1f ships each, %d of them lost; a metre is %.2f to %.2f units of the world (half %.2f); %.0f to %.0f units wide, half under %.0f; %.0f from the place asked for, at most %.0f; the last ship %.2f of the way to the picture's edge\n", double(Ships) / std::max(Seen, 1), Lost, Middle(Metres, 0.0), Middle(Metres, 1.0),
 		Middle(Metres, 0.5), Middle(Wides, 0.0), Middle(Wides, 1.0), Middle(Wides, 0.5), Middle(Offs, 0.5), Middle(Offs, 1.0), Middle(Edges, 1.0));
+	std::printf("%d times a ship of a resting fleet was looked for in the smoke\n", AtRest);
 	std::printf("told after %.1f to %.1f seconds, over after %.1f to %.1f; %d salvos, each from a gun that bears\n", Middle(Tells, 0.0), Middle(Tells, 1.0), Middle(Lasts, 0.0), Middle(Lasts, 1.0), Marks);
 	std::printf("set out in %.1f ms, at most %.1f; its ships are there after %.2f s, at most %.2f; moved in %.2f ms, at most %.1f; drawn with %.0f puffs a frame (half the battles), at most %.0f (half under %.0f); at most %d sounds\n", Middle(StageMs, 0.5), Middle(StageMs, 1.0),
 		Middle(Ready, 0.5), Middle(Ready, 1.0), Middle(MoveMs, 0.5), Middle(MoveMs, 1.0), Middle(Lumps, 0.5), Middle(Tops, 1.0), Middle(Tops, 0.5), MostHeard);

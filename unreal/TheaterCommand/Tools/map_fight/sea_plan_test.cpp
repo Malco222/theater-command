@@ -159,7 +159,7 @@ int main(int Words, char** Word)
 			Early += She.LostAt < 0.0 ? 1 : 0;
 			Unhit += Any == 0 ? 1 : 0;
 			Lost += She.bLost ? 1 : 0;
-			Check(She.bLost ? She.UnderAt > She.LostAt + 2.5 && She.UnderAt < Plan.Until - Leaves + 1e-6 : She.LostAt > 1e8, "she goes down too fast, or is not down by the end", Where);
+			Check(She.bLost ? She.UnderAt > She.LostAt + 2.5 && She.UnderAt < Plan.HomeAt - Gathers + 1e-6 : She.LostAt > 1e8, "she goes down too fast, or is not down by the end", Where);
 			if (She.bLost)
 			{
 				const FPose Last = ShipAt(Plan, static_cast<int>(K), She.UnderAt - 0.02);
@@ -169,7 +169,7 @@ int main(int Words, char** Word)
 			// ---- No gun goes round too fast, and nobody jumps. ----
 			double Was = GunsAt(Plan, static_cast<int>(K), -0.6);
 			FPose Before = ShipAt(Plan, static_cast<int>(K), -0.6);
-			for (double Time = -0.6 + 0.05; Time < Plan.Until; Time += 0.05)
+			for (double Time = -0.6 + 0.05; Time < Plan.HomeAt; Time += 0.05)
 			{
 				const double Guns = GunsAt(Plan, static_cast<int>(K), Time);
 				const FPose Pose = ShipAt(Plan, static_cast<int>(K), Time);
