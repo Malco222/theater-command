@@ -1437,7 +1437,7 @@ namespace LandFilm
 			}
 		}
 
-		/** The fields that burn, as Battle/LandBattleFields.cpp has it. */
+		/** The fields that burn, as Battle/LandBattleWar.cpp has it. */
 		void BurnFields(double LifeDt)
 		{
 			if (!bFieldFires) return;

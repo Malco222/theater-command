@@ -279,11 +279,12 @@ namespace TheaterFx
 		// (and its lamps are handed out as ever until that one asks: SetLampRule)
 		Rules = LampRule();
 		bLampRuled = false;
-		// (nor a land battle's until it asks: SetLensFade, SetScars, SetLandGrade, SetSoftContact)
+		// (nor a land battle's until it asks: SetLensFade, SetScars, SetLandGrade, SetSoftContact, SetWholeHaze)
 		LensGone = LensWhole = LensPlane = 0.0;
 		bScars = true;
 		bLandGrade = false;
 		LieNearer = 0.0;
+		bWholeHaze = false;
 		bFromAboveAsked = false;
 		LayNear = 1.0;
 		// (the far form, far: how far its pieces are drawn, over what share of the draw range a bomb's near burst and its far
@@ -18908,7 +18909,10 @@ namespace TheaterFx
 			OutFilm[Tell + 2] = static_cast<float>((Of >= 0.0) != B.FilmFlip ? Aside : -Aside);
 			OutFilm[Tell + 3] = static_cast<float>(Over);
 			OutFilm[Tell + 4] = static_cast<float>(0.55 * Going);
-			OutFilm[Tell + 5] = 0.0f;
+			// (from the general's height one sees where it stands on the ground, and the ground would cut it off there along one
+			// crisp line: seen from above it is worn away toward its foot, wholly where that meets the ground, not at all
+			// FootWornShare of its height farther up; seen from the side the earth stands thick on the ground as it does)
+			OutFilm[Tell + 5] = static_cast<float>(EasedIn((-In.Z - 0.2) / 0.35) * (FootWornShare + BurstUnderM / BurstTallM / std::max(Lifted.Z, 0.3)));
 		}
 		B.bShown = true;
 		return 1;
@@ -23983,6 +23987,30 @@ namespace TheaterFx
 			}
 			break;
 		}
+		}
+		if (bWholeHaze && LieNearer > 0.0 && !B.bLight && !B.bThrown && B.Ribbon <= 0.0 && (B.Form == Bit::Shape::Upright || B.Form == Bit::Shape::Puff))
+		{
+			// (smoke and dust low over the ground, seen from the general's height: a piece faces the eye, so the lower half of
+			// one near the ground stood in it, and the haze ended there on one straight line across the picture. It is laid as
+			// much nearer the eye, and smaller to match, as brings all of it clear of the ground: the same picture, whole. Not
+			// from a man's height, where the grass hides that line and a haze pulled nearer would lie over the men who stand
+			// in front of it)
+			const Vec Sight = Middle - Eye.Eye;
+			const double Off = Sight.Length(), Steep = EasedIn((-Sight.Z / std::max(Off, 1e-6) - 0.2) / 0.3);
+			if (Steep > 0.0)
+			{
+				if (!(B.FloorZ == B.FloorZ))
+				{
+					B.FloorZ = static_cast<float>(Height(Middle.X, Middle.Y)); // (asked once: such a piece drifts a few metres)
+				}
+				const double Under = std::sqrt(AxA.Z * AxA.Z + AxB.Z * AxB.Z) - (Middle.Z - static_cast<double>(B.FloorZ)) + LieNearer;
+				const double Pull = Steep * std::min(Under * Off / std::max(-Sight.Z, 1e-6), 2.0 * Rad);
+				if (Pull > 0.0 && Off > 4.0 * Pull)
+				{
+					LayNear = 1.0 - Pull / Off;
+					LayEye = Eye.Eye;
+				}
+			}
 		}
 		if ((SkipPxLo > 0.0 || ThinScreens > 0.0) && Smoky(B))
 		{

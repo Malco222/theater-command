@@ -336,7 +336,12 @@ camera comes back to its shot.
   - a man down in tall growth counts for a quarter in the choice, and men elsewhere are weighed before the looser tries;
   - of the tries that failed only for having nobody in them the best is kept, and taken if nothing else is found;
   - the shot of the whole mass from the air is skipped where its men would be under 0.005 of the picture's height (it hung
-    471 m over empty fields).
+    471 m over empty fields);
+  - a shot whose men have gone is left (26 December): once nobody has stood at `FindFew` (0.02) of the picture's height for
+    `FindGone` (1.5) seconds and the shot has run its least, the next is chosen (`LookForMen`, `Why::Lost`). Not the view from
+    the air, the whole mass, a grand shot, a held or asked one; a fall is seen to its end first. The man seen last is asked
+    first and else a tenth of the men a frame, for a look at all of them costs 0.6 ms. Over eight fights the time with nobody
+    in the picture went from 6.5% to 4.7%, most of that the opening from the air and the last wide view.
 
   Time with nobody to be seen: Prokhorovka 17.5% to 5.4%, Normandy 13.6% to 3.8%. Without the row every pose is what it was.
   **`World::Crop` stays the wheat's and the tall grass's**: the general's camera and the grand shots read it too, so a wider
@@ -1018,6 +1023,14 @@ are **one piece that shows a film of a simulated burst**, as the sea's columns o
   smoke, so only what is half thick changes; each wave's lattice must be turned, or its squares show in place of the dots;
   the eddies move round a circle in the film's 128 pictures, or they jump where it starts again. The film maker in the cloud
   (`Tools/land_film`) shows it, the effects' preview does not.
+- **From the general's height** (a repair, 26 December): a burst stood in the ground and ended there on one crisp line, as the
+  ground hides what is under it and the soft contact is a hand deep. Seen from above (from 12 degrees on, wholly from 33) its
+  film is worn away toward its foot (`Wear.y` of film 6: how much of the picture's height, `FootWornShare` more of it half
+  worn); from a man's height it stands thick on the ground as it did. The round pieces of smoke and dust, a house's plaster
+  dust above all, were cut the same way: with `Battle::SetWholeHaze` (the land battle's, off in the kit as made;
+  "-TheaterLandWholeHaze=0" as before) each is laid as much nearer the eye, and smaller to match, as brings it clear of the
+  ground, so the picture is the same and whole. A low flat skirt (`Shape::Upright`) is a piece turned to the eye too, not a
+  wall: it is the one that showed the worst lines.
 - **Off, every frame is the same to the byte** (`Tools/land_burst/run.sh`, against `golden-film-off.txt`; it also holds the
   eight sizes on seven grounds, a barrage's cost, the lens that flies through one, and compiles the shader).
 - In a barrage of 75 shells: 45% of the pieces, 33 to 40% of the processor's time. A 105 mm by itself: about 140 pieces a
@@ -3415,7 +3428,9 @@ tank: what they show is what the battle has.
   to the line, a long lens along an advancing line, a drive behind tanks, a barrage walking over the field. Each is flown
   beforehand against the field, the men and the vehicles as they will stand, and is taken only where all of it is clear.
   With `findmen` on, reeds and a country's own maize and rice count as corn does: no wave sunk in them, no lens among them
-  (the opening keeps over them either way). A man close under the lens counts as one before it. A barrage over his men's
+  (the opening keeps over them either way), and the shot's own men or tanks must stay in sight to its end: at least
+  `FindGrand` (0.014) of the picture's height and clear of hedges, houses and woods for half of the times it is asked
+  (`GrandParts`' last two; a rise from a few men asks a third in its first half). It had flown at men inside a wood. A man close under the lens counts as one before it. A barrage over his men's
   helmets goes to men on open ground before men in corn or a trench, and is flown only where two of them are seen as it
   begins and one a third of the way on (`GrandPlan::Fore`); where none are, it is a slow push in from his own side.
 - **`farfront`, the skyline (`LandFront`, `LandVeil`, `LandBattleWar.cpp`, the component `LandFarWar`).** Smoke columns from
@@ -3444,10 +3459,12 @@ tank: what they show is what the battle has.
   second of life at 3 m a second of wind), slowly against it, in tongues by the field's own dice. Five a battle at the most,
   three of them from shells, each up to 2,200 squares. It does not catch within 5 m of a man and dies down before one who
   comes near; no rule of the battle knows of it.
-  - *The flames* are cards with the film of `T_SeaFire`'s upper half, up to 200, near ones first; every burning square gives
-    off two billows of smoke that roll off with the wind (up to 160 drawn, far fires' fewer and wider, and what they cover held
-    to 1.15 pictures: from close by fewer are laid, and thicker), and over them three
-    of the skyline's bending columns a fire, paler and lower. All of it one mesh and one draw, `LandFieldFires`, hung hidden as
+  - *The flames* are cards with the film of `T_SeaFire`'s upper half, up to 200. Beyond 170 m each fire's share grows smaller
+    with its distance and its cards wider, so the line stays a line and not a string of beads; along it the fire stands high in
+    places and creeps in others (`High`), which moves with it. Every burning square gives off two billows of smoke that roll off with
+    the wind: the late pictures of the shell burst's film (`T_LandBurst`, 20 to 61; round puffs read as balls however they were
+    turned or worn), up to 160 drawn, and what they cover held to 1.15 pictures: from close by they are laid smaller first, then
+    fewer, and thicker. Over them three of the skyline's bending columns a fire, paler and lower. All of it one mesh and one draw, `LandFieldFires`, hung hidden as
     the battle loads and laid every second frame of sixty while something burns or smokes.
   - *The black ground* is a skin 1 to 6 cm over the field, a mesh a patch of 32 m (`LandBurnt`), on `M_LandFields` with the
     share of each point that is its own (`ThinOf`, kind 4), baked once it stands still as a hole's is. Its points keep their
@@ -3468,12 +3485,14 @@ haze must be reckoned from the eye's height, not the card's.
 
 - Checks: `Tools/land_grand/run.sh <battle.json>...` (every opening flown over the men, the ends, the keys, the film's
   grand shots, the film without them against its digest; with `LAND_GRAND_LOOKS=1` on the field with all its looks on, for
-  corn and grass change where a shot can be), `Tools/land_front/run.sh` (the skyline and the smoke, the paint's
+  corn and grass change where a shot can be; a shot chosen on the bare field and drawn on the grown one looks empty and is
+  not the camera's fault), `Tools/land_front/run.sh` (the skyline and the smoke, the paint's
   numbers against `LandVeil.h`, the shader compiled), `Tools/land_grass_fire/run.sh` (what burns and what does not, the
   wind, the men, the most of everything, the skin and its holes, and what a frame of it costs).
 - The clips he judges: `Tools/land_film` draws a recording in the cloud with the field, the men, the vehicles, the effects'
   own cards, shadows and haze; `HOOKS=Tools/land_film/film_war.cpp` adds the skyline and the smoke by these very files
-  (`LAND_WAR_WITHOUT=front,pall,fires` leaves them out; the word `fieldfires` lights the fields). It is a likeness: Unreal's own light and air differ.
+  (`LAND_WAR_WITHOUT=front,pall,fires` leaves them out; the word `fieldfires` lights the fields). It is a likeness: Unreal's own light and air differ,
+  and a recording read whole clears the trees from every way its vehicles take, so its woods have bare lanes the live game's have not.
 
 ## Packaging
 

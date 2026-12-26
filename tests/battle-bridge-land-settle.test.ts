@@ -95,6 +95,25 @@ describe('a campaign battle handed back from the 3D game\'s land rules', () => {
     expect(state(b.g)).toBe(before);
   });
 
+  it('booked as the battle ends, a game closed on its after card keeps it, and CONTINUE books nothing more', () => {
+    // (the 3D game tells the rules as the battle ends, ALandBattle::OnOver, and asks again at CONTINUE, HandBack)
+    const a = rig();
+    const o = offers(a.g)[0];
+    const ids = o.corps.map((c) => c.id), to = o.target.id;
+    const seed = (a.TC.battleLook(ids, to) as { ticket: { seed: number } }).ticket.seed;
+    const over = givenUp(rig().TC, ids, to);
+    const before = state(a.g);
+    const told = a.TC.battleSettleLand(ids, to, { over: structuredClone(over) }, seed);
+    // closed on the card: what is saved then is the war with the battle in it
+    const kept = saveGame(a.g);
+    expect(state(loadGame(kept)!)).not.toBe(before);
+    expect(state(loadGame(kept)!)).toBe(state(a.g));
+    // read to its end: the card has the answer given first, and the save is the same
+    expect(a.TC.battleSettleLand(ids, to, { over: structuredClone(over) }, seed)).toEqual(told);
+    expect(a.count()).toBe(1);
+    expect(saveGame(a.g)).toEqual(kept);
+  });
+
   it('settles once in the campaign it was fought in: a load or a new campaign settles the same battle afresh', () => {
     // (one TC over a game that is swapped, as campaign-bridge's TC.load and TC.start swap theirs)
     let cur = newCampaign();
