@@ -5,6 +5,7 @@
 #include "Campaign/CampaignMiniatures.h"
 #include "Campaign/CampaignSounds.h"
 #include "Campaign/CampaignFights.h"
+#include "Campaign/CampaignSeaFights.h"
 
 #include "Campaign/ArmyPiece.h"
 #include "Campaign/BargainLayer.h" // R2 bargains hook
@@ -114,6 +115,17 @@ namespace
 		{
 		}
 
+		// (Only noted, never taken: which half of a doubled click it is, see NotePress.)
+		virtual bool HandleMouseButtonDownEvent(FSlateApplication& SlateApp, const FPointerEvent& InMouseEvent) override
+		{
+			return Note(InMouseEvent, false);
+		}
+
+		virtual bool HandleMouseButtonDoubleClickEvent(FSlateApplication& SlateApp, const FPointerEvent& InMouseEvent) override
+		{
+			return Note(InMouseEvent, true);
+		}
+
 		virtual bool HandleMouseWheelOrGestureEvent(FSlateApplication& SlateApp, const FPointerEvent& InWheelEvent, const FPointerEvent* InGestureEvent) override
 		{
 			ACampaignPlayerController* Player = Hand.Get();
@@ -148,6 +160,16 @@ namespace
 		}
 
 	private:
+		bool Note(const FPointerEvent& InMouseEvent, bool bSecond) const
+		{
+			ACampaignPlayerController* Player = Hand.Get();
+			if (Player && InMouseEvent.GetEffectingButton() == EKeys::LeftMouseButton)
+			{
+				Player->NotePress(bSecond);
+			}
+			return false;
+		}
+
 		TWeakObjectPtr<ACampaignPlayerController> Hand;
 	};
 }
@@ -1030,6 +1052,9 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 			// (Release 2, farquay.ts, its third switch; the computer opponent thread's find of 26 December 2026: 98 free corps stood a train ride from harbours that faced twenty empty enemy harbours, and the staff waited half a year at one port after another for landings where five corps had a third of a chance or less.)
 			Add(TEXT("farrailrule"), TEXT("Conquerors bring up their armies"), TEXT("Once a computer country that keeps sailing has no beach left near its armies, it brings idle armies to its harbors by train. It also stops waiting at a harbor for a beach that is hopeless for the biggest force its ships carry. Off: it gathers its landing forces only from the armies near its harbors, and waits half a year at a harbor for a beach it cannot take. Works only with \"Conquerors keep sailing\" on."),
 				Now.bFarRail ? TEXT("ON") : TEXT("OFF"), Now.bFarRail);
+			// (Release 2, farquay.ts, its fourth switch; the computer opponent thread's find of 26 December 2026: in sixteen whole wars Japan outlasted seven, and the Soviet Union, which held all Korea by the end of 1944, owned no troopship until 1945, because a country without a ship has no landing staff to ask for one.)
+			Add(TEXT("farshipsrule"), TEXT("Conquerors build their ships in time"), TEXT("A big computer country whose only enemies left are across the sea starts building troopships at once, two at a time, though it owns none yet. Off: it orders troopships only when it already plans a landing, and it plans none while it owns no troopship. Works only with \"Conquerors keep sailing\" on."),
+				Now.bFarShips ? TEXT("ON") : TEXT("OFF"), Now.bFarShips);
 			// (Release 2, escorts.ts; the computer opponent thread's find of 26 December 2026: in four saved wars Germany, Britain and the Soviet Union sent every day raid out with no escort, because their fighters and bombers almost never share an airfield and the staff looked for escorts nowhere else.)
 			Add(TEXT("escortsjoinrule"), TEXT("Bombers get their escorts"), TEXT("A computer country's day raids take fighters from its other airfields in reach as their escort, as yours can. Off: only the fighters on the bombers' own airfield go along, which is almost never any. Fighters that guard a sky the enemy has attacked by day lately stay there. Never on a raid against your own ground or troops."),
 				Now.bEscortsJoin ? TEXT("ON") : TEXT("OFF"), Now.bEscortsJoin);
@@ -1808,6 +1833,25 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 		if (FCampaignSession* Session = GetSession())
 		{
 			const bool bOn = Session->GetView().bFarRail;
+			FString Note;
+			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
+			{
+				ShowWar(Session->GetView(), TArray<FCorpsMove>());
+			}
+			if (!Note.IsEmpty())
+			{
+				Notify(Note, 6.0);
+			}
+		}
+		++Opening.Revision;
+		return; // (kept by the campaign, not with the options)
+	}
+	else if (Id == TEXT("farshipsrule"))
+	{
+		// (Release 2, farquay.ts, its fourth switch: conquerors build their ships in time; the computer opponent thread's find of 26 December 2026) In any month.
+		if (FCampaignSession* Session = GetSession())
+		{
+			const bool bOn = Session->GetView().bFarShips;
 			FString Note;
 			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
 			{
@@ -5316,7 +5360,23 @@ void ACampaignPlayerController::OrderOnBuildBoard(const FString& Act)
 
 bool ACampaignPlayerController::IsDoubledPress(const FString& Act, bool bRed) const
 {
-	return !bScripted && Act != PressedLast && FPlatformTime::Seconds() - PressedAt < (bRed ? 0.5 : 0.3);
+	// (An attack is ordered once: ATTACK TIENTSIN and the ATTACK the page has put in its place are one act of the rules.)
+	return !bScripted && (Act != PressedLast || Act.StartsWith(TEXT("strike:"))) && FPlatformTime::Seconds() - PressedAt < (bRed ? 0.5 : 0.3);
+}
+
+void ACampaignPlayerController::NotePress(bool bSecond)
+{
+	bSecondHalf = bSecond;
+	bPairNew = bPairNew || !bSecond;
+}
+
+bool ACampaignPlayerController::IsSecondClick(const FString& What)
+{
+	const double Now = FPlatformTime::Seconds();
+	const bool bSecond = !bScripted && What == SwitchedLast && Now - SwitchedAt < 0.35;
+	SwitchedLast = What;
+	SwitchedAt = Now;
+	return bSecond;
 }
 
 namespace
@@ -5886,6 +5946,11 @@ void ACampaignPlayerController::ShowSeaFight(const FActExtras& Extras, bool bGun
 	{
 		return;
 	}
+	if (bSawSeaFight)
+	{
+		Remember(Extras.Sinkings);
+		return; // (release 2, tc.Map.TrueFightSea: he has seen the battle itself, and has the eye where it was fought)
+	}
 	if (Extras.Outcome == TEXT("fought"))
 	{
 		Map->AddSeaBattle(Extras.SeaFight);
@@ -6178,7 +6243,14 @@ void ACampaignPlayerController::AfterPress(const FString& Action, bool bOk, cons
 	{
 		FleetInHand = Extras.Joined; // the fleet in hand is part of another now: that one is in hand
 	}
-	CampaignSounds::Play(this, bOk ? TEXT("stamp") : TEXT("click"), 0.6f);
+	if (!bTellsSeaFight)
+	{
+		CampaignSounds::Play(this, bOk ? TEXT("stamp") : TEXT("click"), 0.6f);
+		if (bOk && HoldSeaFight(Action, Note, Next, Sorties, Extras)) // (release 2, tc.Map.TrueFightSea)
+		{
+			return;
+		}
+	}
 	// (row shipanswers: a ship ordered on the BUILD screen, "raise:order:1:-1:ship:dd", answers after the stamp, as one
 	// ordered in the arsenal does after the coins)
 	const int32 ShipOrdered = bOk && Action.StartsWith(TEXT("raise:order:")) ? Action.Find(TEXT(":ship:")) : INDEX_NONE;
@@ -12203,7 +12275,15 @@ void ACampaignPlayerController::PlayerTick(float DeltaTime)
 	// Left button. On one of the player's flags: a press picks the army up and shows how far it can go; dragging
 	// carries the flag, and letting go over ground it can reach sends it there. Anywhere else: a click picks a
 	// territory (or, with an army in hand, sends the army there if it can reach it), and a drag pulls the map along.
-	if (WasInputKeyJustPressed(EKeys::LeftMouseButton) && bHaveMouse)
+	// (26 December 2026.) The second half of a doubled click whose first half a panel took is the panel's too: it comes
+	// through a card's empty ground, or falls where the card stood until CLOSE was pressed. On the table alone, both count.
+	const bool bLeftPress = WasInputKeyJustPressed(EKeys::LeftMouseButton);
+	if (bPairNew)
+	{
+		bPairNew = false;
+		bPairOnTable = bLeftPress;
+	}
+	if (bLeftPress && bHaveMouse && (bPairOnTable || !bSecondHalf))
 	{
 		bLeftHeld = true;
 		bDragging = false;
@@ -19762,6 +19842,42 @@ bool ACampaignPlayerController::HoldLanding(int32 RegionId, const FLandingResult
 	return true;
 }
 
+bool ACampaignPlayerController::HoldSeaFight(const FString& Action, const FString& Note, const FString& Next, const TArray<FSortie>& Sorties, const FActExtras& Extras)
+{
+	// (one he has commanded himself comes back by AttackHandBack, and has been seen)
+	if (Extras.SeaFight == INDEX_NONE || Extras.Outcome != TEXT("fought") || !ACampaignMapActor::TrueSeaFightsAsked() || bNoHolding || FightHeld.bOn || !Map.IsValid() || (bScripted && !RunHasFights()))
+	{
+		return false;
+	}
+	TArray<FString> Parts; // "fleetattack:5:12", or that with ":staff"
+	Action.ParseIntoArray(Parts, TEXT(":"));
+	if (Parts.Num() < 3 || Parts[0] != TEXT("fleetattack"))
+	{
+		return false;
+	}
+	FMapSeaAsk Ask;
+	Ask.Own = FCString::Atoi(*Parts[1]);
+	Ask.Target = FCString::Atoi(*Parts[2]);
+	Ask.Zone = Extras.SeaFight;
+	Ask.Sinkings = Extras.Sinkings;
+	if (!Map->StageSeaFight(Ask))
+	{
+		return false; // (no room between the shores, or nobody there whose ships are seen)
+	}
+	FightHeld.bOn = true;
+	FightHeld.bSea = true;
+	FightHeld.Since = FPlatformTime::Seconds();
+	FightHeld.Pressed = Action;
+	FightHeld.Note = Note;
+	FightHeld.Next = Next;
+	FightHeld.Sorties = Sorties;
+	FightHeld.Extras = Extras;
+	ClosePage();
+	BattleMusicUntil = FPlatformTime::Seconds() + 13.0;
+	EyeToFight();
+	return true;
+}
+
 void ACampaignPlayerController::TickFightHeld()
 {
 	if (!FightHeld.bOn)
@@ -19831,7 +19947,7 @@ void ACampaignPlayerController::TellHeldFight(bool bAtOnce)
 	}
 	const FFightHeld Told = FightHeld;
 	FightHeld = FFightHeld();
-	if (!Told.bLanding)
+	if (!Told.bLanding && !Told.bSea)
 	{
 		FaceOff = Told.Card;
 		FaceOff.bVisible = true;
@@ -19840,9 +19956,24 @@ void ACampaignPlayerController::TellHeldFight(bool bAtOnce)
 	{
 		// (the eye stays a moment longer, to see them go on into the ground they have won; not where he would have it over)
 		RaidLook.Stage = 3;
-		RaidLook.Since = (GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0) + (bAtOnce ? 0.1 : 1.6);
+		RaidLook.Since = (GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0) + (bAtOnce ? 0.1 : Told.bSea ? 5.2 : 1.6); // (those who go down take their time over it)
 	}
 	const bool bSeen = Map.IsValid() && Map->IsFightBegun();
+	if (Told.bSea)
+	{
+		// (what was struck burns and goes down on the map while he does as he likes; one that never began is off it, and it is as it was before there were any)
+		if (bSeen)
+		{
+			Map->TellSeaFight();
+		}
+		else if (Map.IsValid())
+		{
+			Map->CallOffFight();
+		}
+		TGuardValue<bool> Telling(bTellsSeaFight, true), Saw(bSawSeaFight, bSeen);
+		AfterPress(Told.Pressed, true, Told.Note, Told.Next, Told.Sorties, Told.Extras);
+		return;
+	}
 	if (Told.bLanding)
 	{
 		TellLanding(Told.Region, Told.Landing, bSeen);

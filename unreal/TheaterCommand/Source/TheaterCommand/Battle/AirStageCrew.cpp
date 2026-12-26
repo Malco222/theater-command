@@ -357,7 +357,7 @@ void AAirStage::TakeCrewSplashes(TArray<FVector>& OutWorld)
 	}
 }
 
-void AAirStage::CrewStruck(const FShip& Ship, const FString& Strike, double Side, double Now)
+void AAirStage::CrewStruck(const FShip& Ship, const FString& Strike, double Side, double Now, int32 Roof, const FVector& Mine)
 {
 	if (!Crews.IsValid())
 	{
@@ -373,6 +373,12 @@ void AAirStage::CrewStruck(const FShip& Ship, const FString& Strike, double Side
 	Blow.Along = -Along;
 	Blow.Side = Port > 0.0 ? -1 : Port < 0.0 ? 1 : 0;
 	Blow.Hard = AirStageCrew::HardOf(Strike);
+	if (Roof != INDEX_NONE)
+	{
+		// (on that turret's roof, and nowhere else: a light gun up there had its men stand to it beside the fire)
+		Blow.Roof = Roof;
+		Blow.Foot = { -Mine.X, -Mine.Y, Mine.Z };
+	}
 	Crews->Men().Tell(Ship.Given.Id, Blow);
 }
 

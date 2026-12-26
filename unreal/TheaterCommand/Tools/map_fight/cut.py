@@ -13,7 +13,7 @@ import sys
 source, out = sys.argv[1], pathlib.Path(sys.argv[2])
 
 HEADERS = ("Campaign/CampaignMapActor.h", "Campaign/ArmyPiece.h", "Campaign/TheaterSpeed.h", "HAL/IConsoleManager.h", "Misc/CommandLine.h", "Misc/Parse.h")
-MEMBERS = ("FindPieceOfCorps", "OverSeam", "NearX", "BesideEye")
+MEMBERS = ("FindPieceOfCorps", "FindFleetPiece", "LaidX", "OverSeam", "NearX", "BesideEye")
 
 
 def body(text, pattern):
@@ -52,7 +52,7 @@ header = pathlib.Path(source, "Campaign/CampaignPlayerController.h").read_text()
 player = pathlib.Path(source, "Campaign/CampaignPlayerController.cpp").read_text()
 lay("hold_controller.inc", "".join(body(header, r"^\tstruct " + name + r"$") + ";\n" for name in ("FRaidLook", "FFightHeld", "FWatchFight", "FWatchBack")))
 cut = '#include "hold_controller.h"\n\n' + body(player, r"^namespace\n\{\n\t/\*\* How far the eye is wide of ground") + "\n"
-for name in ("EndRaidLook", "EyeOnRaid", "HoldFight", "EyeToFight", "HoldsLandings", "ShareLost", "HoldLanding", "TickFightHeld", "TellHeldFight"):
+for name in ("EndRaidLook", "EyeOnRaid", "HoldFight", "EyeToFight", "HoldsLandings", "ShareLost", "HoldLanding", "HoldSeaFight", "TickFightHeld", "TellHeldFight"):
     cut += "\n" + body(player, r"^(?:void|bool|double) ACampaignPlayerController::" + name + r"\(") + "\n"
 lay("hold_controller.cpp", cut)
 

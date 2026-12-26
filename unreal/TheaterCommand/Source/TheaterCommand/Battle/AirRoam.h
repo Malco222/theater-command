@@ -117,6 +117,9 @@ public:
 	 * fight going on over the next: 26 December 2026.) */
 	static constexpr double PressM = 600.0, PressS = 2.6, PressBy = 160.0, PressWorth = 1.0;
 	static constexpr size_t PressMost = 5;
+	/** With no bomber as hard pressed as this the fighters are gone to first: beside bombers with nobody at them there is not a gun
+	 * firing. (26 December 2026, the film critic: "the whole fight" was calm bombers in an empty sky.) */
+	static constexpr double PressSome = 0.3;
 
 	/** What the scene tells it each frame. */
 	struct Told
@@ -167,7 +170,7 @@ public:
 		AirShow::Vec At, Goes;
 		double Span = 12.0;
 		int Key = 0, Side = 0;
-		bool bFighter = false, bFalling = false, bFiring = false;
+		bool bFighter = false, bFalling = false, bFiring = false, bBurning = false;
 	};
 	static void Fliers(const AirShow::Show& Show, std::vector<Flier>& Out);
 

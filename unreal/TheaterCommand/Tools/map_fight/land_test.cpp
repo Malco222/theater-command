@@ -200,7 +200,7 @@ int main(int Words, char** Word)
 			{
 				UProceduralMeshComponent* Mesh = Now.Ship.Mesh.Get();
 				Check(Mesh && Mesh->IsVisible() == Now.Ship.bShown && Now.Ship.Muzzles.Num() > 0, "the destroyer is not seen as she should be", Here);
-				Check(Now.Ship.bShown == (Time < Her.Until), "the destroyer goes too early or stays", Here + " at " + std::to_string(Time));
+				Check(Now.Ship.bShown == (Time >= TheaterMapFight::VeilGathers && Time < Her.Until), "the destroyer comes or goes too early, or stays", Here + " at " + std::to_string(Time));
 				if (Now.Ship.bShown)
 				{
 					bHerSeen = true;

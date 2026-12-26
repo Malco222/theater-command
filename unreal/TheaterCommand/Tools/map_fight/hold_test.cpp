@@ -43,6 +43,8 @@ void ACampaignPlayerController::TellLanding(int32, const FLandingResult&, bool b
 	Map->TellFights(Before, Faced, FromFight);
 }
 
+void ACampaignPlayerController::AfterPress(const FString&, bool, const FString&, const FString&, const TArray<FSortie>&, const FActExtras&) { Check(false, "a battle at sea is told that never was"); }
+
 int main(int Words, char** Word)
 {
 	for (int K = 1; K < Words; ++K) { GCommandLine += std::string(Word[K]) + " "; }

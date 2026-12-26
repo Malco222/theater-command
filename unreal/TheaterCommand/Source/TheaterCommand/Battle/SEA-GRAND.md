@@ -62,11 +62,14 @@ where a ship has gone down, until the battle ends, and a column of water for as 
 of her funnels astern. **A ship that goes down smokes herself**: for certain where she breaks, blows up or burns, one in two of
 the others, and which of them do the stage says (`Seen::Alight`, `AAirStage::FiresOn`; without it each counts for half). Before that was
 known a destroyer's last twelve seconds were filmed through her own black smoke from beginning to end, and no number showed it.
-`Hides` says how much of a line of sight they take, 0 to 1. Of the twenty ways round a ship one is laid aside where more than half
-of her is hidden, now or as far on as the shot is foreseen (for the picture of a hit two thirds, and of an end four fifths: there the
-smoke is the picture), and one that is less hidden is worth more. A shot is left after a second behind smoke that hides nearly all of
-her, unless it shows an end. It is a sketch of the kit's smoke, not a copy: it errs on the side of a picture that is clear. Held against the
-smoke as the kit draws it, puff by puff, over four battles, it misses one second in forty.
+`Hides` says how much of a line of sight they take, 0 to 1. Of the twenty ways round a ship one is laid aside where more than half of
+her is hidden, now or as far on as the shot is foreseen (for the picture of a hit two thirds, and of an end four fifths: there the smoke
+is the picture), and one that is less hidden is worth more. A shot is left after a second behind smoke that hides nearly all of her,
+unless it shows an end. A dive bomber goes down at a burning ship through her smoke, and behind it the picture was black (3 of 348
+pictures of six battles): the camera goes with another, or with none, where smoke hides over 0.4 of her in either of the two moments.
+Nor does it go down at a cruiser or a battleship whose guns fire within two and a half seconds: from above their cloud lies over all of
+her. It is a sketch of the kit's smoke, not a copy: it errs on the side of a picture that is clear. Held against the smoke as the kit
+draws it, puff by puff, over four battles, it misses one second in forty.
 
 The oil beside a sinking ship burns only once her way is off her (`ShipOut::bLies`), so while she still runs on, that side of her
 is as good as the other: she is seen from the sunny one. And a destroyer's going has one picture and her last another; before
@@ -372,8 +375,13 @@ a third time, and another ship than the last goes before the same one.
 **The water beside something.** A column is flung out nearly as far to each side as half its height, and from thirty metres off that is
 all there is to see: a blank white picture for three seconds, and the dearest one there is to draw, with four sheets of water one behind
 the other over the whole of it. So `Judge` counts how much of the picture's width it takes while it hangs there (`Shot::White`) and what is
-over a half counts against the place: she stands on one side and the water on the other. Found by the thread "Finish the sea battles";
-`film_test` holds it.
+over 0.40 counts against the place (up to 0.50 beside the greatest shells, whose water hardly leaves room for more): she stands on one
+side and the water on the other. Found by the thread "Finish the sea battles"; `film_test` holds it. Until 26 December over a half counted,
+and lightly: in 48 battles 148 such pictures, the water over 0.56 of every other one and over 0.6 of 63, and in many neither sea nor
+enemy (the film critic, that morning). So the open sea counts too, what is neither white nor steel within 45 m: under 0.22 of the picture's width
+the place loses. That alone chose water that came down sixty metres off with nobody under it, so a fall farther than 34 m from the glass
+counts no more. The same 48 battles now: 90 pictures, the water over 0.46 of the middling one, over 0.6 of 5, twelve men in
+it as before. A near miss with no such place goes by without a picture from her deck.
 
 **No lifeboat in the middle.** Every place had been tried for steel right before the glass and for walls above it, but nothing asked
 what stands 4 to 16 metres off below the level of the eye: of 27 such pictures in twelve battles about eleven had a lifeboat in its

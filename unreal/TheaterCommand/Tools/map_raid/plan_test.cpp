@@ -52,9 +52,10 @@ namespace
 int main(int Words, char** Word)
 {
 	const int Raids = Words > 1 ? std::atoi(Word[1]) : 300;
-	std::mt19937 Chance(1226 + (Words > 2 ? std::atoi(Word[2]) : 0));
+	std::mt19937 Chance(1226 + (Words > 2 ? std::atoi(Word[2]) : 0)), Fields(77u + static_cast<unsigned>(Words > 2 ? std::atoi(Word[2]) : 0));
+	auto Lies = [&](double A, double B) { return A + (B - A) * (Fields() & 0xffffff) / 16777216.0; };
 	auto Between = [&](double A, double B) { return A + (B - A) * (Chance() & 0xffffff) / 16777216.0; };
-	int Brushed = 0;
+	int Brushed = 0, Crowded = 0;
 	constexpr double Frame = 1.0 / 60.0, Step = Frame / Raid::Lasts;
 	for (int K = 0; K < Raid::Rivals; ++K) { std::printf("  rival %d joins them at %.3f and leaves at %.3f\n", K, Raid::JoinsAt(K), Raid::LeavesAt(K)); }
 	for (int R = 0; R < Raids; ++R)
@@ -70,8 +71,14 @@ int main(int Words, char** Word)
 		Ask.Loss = Between(-0.05, 0.4);
 		Ask.Late = Before > 0 ? 1.9 + 1.5 * Before : 0.0;
 		Ask.Above = 0.55 * Before;
-		Ask.bRiseFar = R % 2 == 0;
-		Ask.Rise = Ask.bRiseFar ? FSpot{ Ask.Leg + Between(-90.0, 90.0), Between(-90.0, 90.0), 1.0 } : FSpot{ Ask.Leg, 0.0, 1.0 };
+		// (the field of the fighters that meet them: beside the town or far off, whichever way it lies, long or short; or none)
+		Ask.bField = R % 8 != 7;
+		const double Within = R % 2 == 0 ? 90.0 : 16.0;
+		if (R % 2 == 0) { Between(0.0, 1.0); Between(0.0, 1.0); } // (two throws spent, so that the raids stay those that were flown before there were fields)
+		Ask.Rise = Ask.bField ? FSpot{ Ask.Leg + Lies(-Within, Within), Lies(-Within, Within), 0.3 } : FSpot{ Ask.Leg, 0.0, 1.0 };
+		Ask.RunYaw = Lies(-3.2, 3.2);
+		Ask.RunLong = Lies(3.0, 12.0);
+		Ask.Parked = Lies(0.4, 0.65);
 		Ask.Seed = Chance();
 		const Raid::FPlan P = Raid::Plan(Ask);
 		const std::string Which = Text("raid %d (leg %.0f, wings %.1f, %d machines, %s, late %.1f, loss %.2f)", R, Ask.Leg, Ask.Wings, P.Planes, Ask.bNight ? "night" : "day", Ask.Late, Ask.Loss);
@@ -113,7 +120,7 @@ int main(int Words, char** Word)
 		struct FTold { FSpot Was, Before, Ahead, Up; int Seen = 0; bool bFell = false; };
 		std::vector<FTold> Told(P.Planes + Raid::Guards + Raid::Rivals);
 		double Furthest = 0.0;
-		bool bBrushed = false;
+		bool bBrushed = false, bCrowded = false;
 		for (double Share = 0.0; Share <= 1.0 + Step; Share += Step)
 		{
 			std::vector<Raid::FPose> Now;
@@ -157,6 +164,33 @@ int main(int Words, char** Word)
 				}
 				T.Before = T.Was; T.Was = Pose.At; T.Ahead = Pose.Ahead; T.Up = Pose.Up; ++T.Seen; T.bFell |= Pose.bFalling;
 			}
+			// Those that meet them, on their field: there from the first moment to the last, never smaller than they stand, on the line of the
+			// runway and pointing along it, one behind another, and none runs into the one before it.
+			for (int K = 0; Ask.bField && K < Raid::Rivals; ++K)
+			{
+				const Raid::FPose& One = Now[P.Planes + Raid::Guards + K];
+				const std::string Here = Which + Text(" fighter %d at %.3f", K, Share);
+				Holds(One.bShown && One.Grown > Ask.Parked - 1.0e-6 && One.Grown < 1.0 + 1.0e-6, "a fighter is not there, or of no size", Here);
+				Holds(Share > 0.004 || One.Aloft < 1.0e-6, "a fighter is in the air as the raid begins", Here);
+				Holds(Share < 0.99 || One.Aloft < 1.0e-6, "a fighter is in the air as the raid ends", Here);
+				if (One.Aloft < 1.0e-4)
+				{
+					const double DX = One.At.X - Ask.Rise.X, DY = One.At.Y - Ask.Rise.Y, CX = std::cos(Ask.RunYaw), CY = std::sin(Ask.RunYaw);
+					Holds(std::fabs(-CY * DX + CX * DY) < 0.05 && std::fabs(CX * DX + CY * DY) < std::max(0.5 * Ask.RunLong, 6.0 * Ask.Parked) + 1.2, "a fighter on its wheels is off the runway", Here + Text(": %.2f across, %.2f along of %.1f", -CY * DX + CX * DY, CX * DX + CY * DY, Ask.RunLong));
+					Holds(std::fabs(CX * One.Ahead.X + CY * One.Ahead.Y) > 0.999 && std::fabs(One.At.Z - Ask.Rise.Z) < 0.01, "a fighter rolls sideways", Here);
+				}
+				for (int J = 0; J < K; ++J)
+				{
+					const Raid::FPose& Other = Now[P.Planes + Raid::Guards + J];
+					const double Far = Raid::Size(One.At - Other.At) / (2.1 * Ask.Parked);
+					if (One.Aloft < 0.15 && Other.Aloft < 0.15) { Most("on the field: nearest to another, less than nothing (lengths)", -Far, Here + Text(" and %d", J)); 
+						// (on their wheels never; just off the ground, where their ways part, now and then in the space of a frame or two)
+						const bool bApart = Far > std::min(0.95, 0.16 * std::max(Ask.RunLong, 1.0) / (2.1 * Ask.Parked));
+						Holds(bApart || (One.Aloft > 1.0e-4 && Other.Aloft > 1.0e-4), "two fighters touch on their field", Here + Text(" and %d: %.2f", J, Far));
+						bCrowded |= !bApart;
+					}
+				}
+			}
 			// No two in one place: over the whole flight but the ends, where they stream off the field and on to it.
 			const double Lead0 = Raid::Run(P, Share);
 			const bool bAloft = Lead0 > 1.3 * P.FormsIn + P.Last && Lead0 < P.Total - 1.6 * P.FormsIn - P.Last;
@@ -178,7 +212,15 @@ int main(int Words, char** Word)
 				}
 			}
 		}
-		Brushed += bBrushed ? 1 : 0;
+		Brushed += bBrushed ? 1 : 0; Crowded += bCrowded ? 1 : 0;
+		for (int K = 0; K < Raid::Rivals; ++K)
+		{
+			for (const Raid::FWay* Way : { &P.Comes[K], &P.Goes[K] })
+			{
+				Holds(Way->Long > 0.0 && Way->Starts > 0.0 && Way->Ends < 1.0 && Way->Ends > Way->Starts + 0.1, "a fighter's way takes no time, or is none", Which + Text(" fighter %d: %.1f from %.3f to %.3f", K, Way->Long, Way->Starts, Way->Ends));
+				Most("a fighter's way, in map units a second", Way->Long / (Way->Ends - Way->Starts) / Raid::Lasts, Which);
+			}
+		}
 		Most("the fastest, in wingspans a second", Furthest / Ask.Wings / Frame, Which);
 		// Everybody is home when it is over, or was seen to go down.
 		for (int K = 0; K < P.Planes; ++K)
@@ -202,6 +244,7 @@ int main(int Words, char** Word)
 	}
 	for (const auto& Each : Worst) { std::printf("  %9.3f  %s: %s\n", Each.second.first, Each.first.c_str(), Each.second.second.c_str()); }
 	Holds(Brushed * 50 <= Raids, "fighters brush past a bomber too often", Text("in %d raids of %d", Brushed, Raids));
+	Holds(Crowded * 50 <= Raids, "fighters crowd one another as they leave their field", Text("in %d raids of %d", Crowded, Raids));
 	std::printf("  in %d raids a fighter that meets them comes nearer than an eighth of a wingspan to something\n%d raids, %ld checks, %ld faults\n", Brushed, Raids, Checks, Faults);
 	return Faults > 0;
 }

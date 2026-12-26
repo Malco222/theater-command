@@ -13,6 +13,7 @@ import { startOpen } from '../src/campaign/staff';
 import { fieldCtrl } from '../src/campaign/siege';
 import * as Navy from '../src/campaign/navy';
 import * as Trade from '../src/campaign/trade';
+import * as Res from '../src/campaign/resources';
 import { beginHuman, endHuman, humanUp, stepAI } from '../src/campaign/turn';
 import * as M from '../src/campaign/meeting';
 import * as T from '../src/campaign/meetingtable';
@@ -203,6 +204,48 @@ describe('War meetings: a promise and what comes of it', () => {
     }
     // (The first amount the message shows is one it can spare.)
     for (const nat of M.alliesOf(g)) { const v = (tableAct(g, `table:word:${nat}`, true), tableAct(g, 'table:ask:goods', true)); if (v.much.length) expect(v.much.filter((b) => b.on)).toHaveLength(1); expect(v.wire?.text ?? '').not.toMatch(/I can spare/); }
+  });
+  it('a country that keeps no stocks of oil and supplies is offered none: money is all it can use', () => {
+    const g = war(true);
+    g.nations.FRA.pp = 60;
+    const keeps = Res.keepsStores, sup = (): PledgeTerm => ({ kind: 'goods', good: 'sup', amt: M.amounts(g, 'FRA', 'sup')[0], months: M.MEETING.goods.months });
+    expect(M.amounts(g, 'FRA', 'sup').length, 'France has supplies to spare').toBeGreaterThan(0);
+    // (Britain keeps stocks: France is asked for supplies like any ally, and the button is live.)
+    expect(M.usesGood(g, 'UK', 'sup')).toBe(true);
+    expect(M.answer(g, 'FRA', [sup()]).words).not.toMatch(/keeps no stocks/);
+    let v = (tableAct(g, 'table:word:FRA', true), tableAct(g, 'table:ask:goods', true));
+    expect(v.where.find((b) => b.label === 'Supplies')).toMatchObject({ ok: true });
+    expect(v.asks.find((b) => b.act === 'table:ask:goods')).toMatchObject({ label: 'Send money or stores', tip: 'It sends you money, oil or supplies for three months.' });
+    // (And an ally that will not part with a good names that good: it said "my own stores" of its money too.)
+    for (const [good, word] of [['pp', 'money'], ['oil', 'oil'], ['sup', 'supplies']] as const) expect(M.weigh(g, 'FRA', [{ kind: 'goods', good, amt: 1, months: 3 }], []).gives.map((w) => w.say)).toContain(`I need my own ${word} for my own war.`);
+    // (A country that keeps none, as every small one: what an ally sent went nowhere. A pretend Greece asked the Soviet
+    // Union for 40 supplies a month against a favor, had nothing from them, and paid the favor back in money.)
+    const spy = vi.spyOn(Res, 'keepsStores').mockImplementation((game, nat) => nat !== 'UK' && keeps(game, nat));
+    try {
+      const h = war(true);
+      h.nations.FRA.pp = 60;
+      expect(M.usesGood(h, 'UK', 'pp')).toBe(true);
+      expect(M.usesGood(h, 'UK', 'oil')).toBe(false);
+      expect(M.usesGood(h, 'FRA', 'sup')).toBe(true);
+      const a = M.answer(h, 'FRA', [sup()]);
+      expect(a.yes).toBe(false);
+      expect(a.words).toBe('No. Your country keeps no stocks of supplies, so mine would be of no use to you. Ask me for money.');
+      expect(M.answer(h, 'FRA', [{ ...sup(), good: 'oil', amt: 1 }]).words).toMatch(/keeps no stocks of oil/);
+      expect(M.answer(h, 'FRA', [{ kind: 'goods', good: 'pp', amt: M.amounts(h, 'FRA', 'pp')[0], months: M.MEETING.goods.months }]).words).not.toMatch(/keeps no stocks/);
+      // (At the table: money is the good picked, and the other two buttons say why they are dead.)
+      v = (tableAct(h, 'table:word:FRA', true), tableAct(h, 'table:ask:goods', true));
+      expect(v.asks.find((b) => b.on)).toMatchObject({ act: 'table:ask:goods', ok: true, label: 'Send money', tip: 'It sends you money for three months.' });
+      expect(v.where.map((b) => [b.label, b.ok, !!b.on])).toEqual([['Money', true, true], ['Oil', false, false], ['Supplies', false, false]]);
+      expect(v.where[1].tip).toBe('Your country keeps no stocks of oil: it would be of no use to you.');
+      expect(v.where[2].tip).toBe('Your country keeps no stocks of supplies: it would be of no use to you.');
+      expect(v.much.every((b) => / in money$/.test(b.label))).toBe(true);
+      expect(T.couldDo(h, 'FRA').goods).toBe(true);
+      // (An ally with only stores to spare: the door to goods is shut, and says which side the fault lies on.)
+      h.nations.FRA.pp = 0;
+      v = tableAct(h, 'table:word:FRA', true);
+      expect(v.asks.find((b) => b.act === 'table:ask:goods')).toMatchObject({ ok: false, tip: 'France has only oil or supplies to spare, and your country keeps no stocks of them.' });
+      expect(T.couldDo(h, 'FRA').goods).toBe(false);
+    } finally { spy.mockRestore(); }
   });
   it('goods promised are sent each month, and paid later means once the attack is made', () => {
     const g = war(true, true), B = M.council(g);
@@ -654,6 +697,20 @@ describe('War meetings: a place to hold', () => {
     const plan = T.meetingNow(g)!.plans.find((p) => p.by === 'FRA')!;
     expect(plan).toMatchObject({ hold: 1, at: T1[0].at, enemy: 'GER' });
     expect(T.stanceOn(g, 'FRA', plan)).toBeGreaterThan(0);
+  });
+  it('a town of its own the enemy has closed in on is no place to ask it to hold, and it says why', () => {
+    // (A pretend Australia's table offered Smolensk first, and the Soviet Union answered "No. The enemy holds Smolensk."
+    // with its own flag over the town.)
+    const g = war(true), first = M.placesFor(g, 'FRA', 'hold', 1)[0], r = g.regions[first], foe = g.corps.find((c) => c.nat === 'GER' && !c.dead && c.kind !== 'fort')!;
+    expect(M.answer(g, 'FRA', [{ kind: 'hold', at: first, n: 1 }]).words).not.toMatch(/closed in|The enemy holds/);
+    g.flags.sieges = 1;
+    const was = g.regions[foe.reg]; was.units = was.units.filter((u) => u !== foe); foe.reg = first; r.units.push(foe);
+    expect([r.ctrl, fieldCtrl(g, r)]).toEqual(['FRA', 'GER']);
+    expect(M.placesFor(g, 'FRA', 'hold', 99)).not.toContain(first);
+    expect(M.answer(g, 'FRA', [{ kind: 'hold', at: first, n: 1 }]).words).toBe(`No. The enemy has closed in on ${placeName(r.name)}. No more troops can get in.`);
+    // (Ground the enemy has taken reads as before.)
+    r.ctrl = 'GER'; r.units = r.units.filter((u) => u.nat === 'GER');
+    expect(M.answer(g, 'FRA', [{ kind: 'hold', at: first, n: 1 }]).words).toBe(`No. The enemy holds ${placeName(r.name)}.`);
   });
   it('it stands there with him, he brings troops, and both are held to it', () => {
     const g = pressed();

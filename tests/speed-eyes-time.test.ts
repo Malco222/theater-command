@@ -21,6 +21,7 @@ const flights: Record<string, [limit: number, said: string]> = {
   CROWNSNOR: [480, 'fly "$D/tool/timed.sh" "$n" 480 take "-TheaterLandLive=$live" "-TheaterLandScript={OUT}" "-TheaterLandEyes=$eye" -TheaterLandEyesEvery=24 -TheaterR2With=farcrowns'],
   CROWNSPRO: [480, 'fly "$D/tool/timed.sh" "$n" 480 take "-TheaterLandLive=$live" "-TheaterLandScript={OUT}" "-TheaterLandEyes=$eye" -TheaterLandEyesEvery=24 -TheaterR2With=farcrowns'],
   CROWNSVIN: [480, '480 take "-TheaterLandTicket=$TICKET" -TheaterLandSide=none "-TheaterLandEyes=$CROWNSVIN"'],
+  FARTREESVIN: [480, 'fly "$D/tool/timed.sh" "$n" 480 take "$@" "-TheaterLandEyes=$eyes" -TheaterLandEyesEvery=24 -TheaterR2With=farcrowns -TheaterLandFarSolids'],
   CITYEYE: [480, '480 take "-TheaterLandTicket=$CITYTICKET" -TheaterLandSide=none "-TheaterLandEyes=$CITYEYE"'],
   CITYPARTSEYE: [480, '480 take "-TheaterLandTicket=$CITYTICKET" -TheaterLandSide=none "-TheaterLandEyes=$CITYPARTSEYE"'],
   MARKSEYE: [480, '480 take "-TheaterLandTicket=$TICKET" -TheaterLandSide=none "-TheaterLandEyes=$eye" -TheaterLandEyesEvery=24 "-TheaterLookTime=base|hidden:tc.Speed.ProbeHide=$kinds"'],

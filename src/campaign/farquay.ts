@@ -93,6 +93,31 @@
 //     less is waited for as before: next month's force, ships or enemy may turn it.
 // Every test of a landing stands as it was here too, the test of strength above all: this rule only stops the
 // staff asking it of a hopeless beach every month. With this switch off none of it is read; its notes go with it.
+//
+// Conquerors build their ships in time (the fourth switch, g.flags.farships; the same thread, 26 December 2026). The
+// find: in sixteen whole wars from 1939 to August 1945 Japan still stood at the end of seven, with some forty fit
+// divisions against six hundred, and nobody landed on its main islands more than four times, mostly with one
+// corps. The Soviet Union, which by the end of 1944 held all Korea with four hundred divisions across a strait
+// from empty harbours, owned no troopship in any of them until its research reached landing craft in 1945: a
+// staff that has no ship names no enemy across the sea (staff.ts seaFoe), so no army abroad's staff ever stood
+// (staff.ts abroad), no month was read as 'its war by land is done' (staff.ts sailsNow), and the programme of the
+// rules above, which waits for that reading, never laid down the first ship. A ship is six months on the slips.
+// With this switch and the two first on, a country 'Conquerors keep sailing' gives a giant's programme (corps
+// enough in the field for a lift greater than a landing's force) lays those ships down, two at a time up to that
+// lift, while `shipsAhead` holds:
+//   - it is at war with a country it cannot march to (no chain of land neighbours joins that capital to the ground
+//     in one piece with its own);
+//   - of the enemies it can march to, no more than FARQUAY.sail.few of its own corps in the field stand on or
+//     beside that ground (the second rule's own reading, corps beyond its stores left out as there), counted
+//     with every enemy corps on or beside what it holds across the sea;
+//   - of the enemies it cannot march to, no more than FARQUAY.ships.ahead of its own corps in the field stand on
+//     or beside that ground: an army of theirs that is a handful to its own (Japan's in Manchuria before the
+//     Soviet Union's, a twentieth to a tenth of it in the saved wars) will be gone before the ships are built,
+//     which is the whole of 'in time'; one that is half its own (Japan's in China before China's) is a war by
+//     land, and ships are no answer to it;
+//   - no great power that is not its ally stands at peace on or beside that ground (the first rule's own bar).
+// It orders ships and nothing else: who sails in them, from where and against what odds is the rules' above and
+// the staff's, as it was. With this switch off, or on without the two first, none of it is read; it notes nothing.
 
 import data from '../../data/campaign/farquay.json';
 import open from '../../data/campaign/open.json';
@@ -104,6 +129,7 @@ export const FARQUAY = data as unknown as {
   busy: number; keep: number; leave: string[];
   sail: { beyond: boolean; few: number; every: number; sure: boolean; slips: number; lift: number; share: number; marches: number; barren: number; rest: number };
   rail: { stay: number; hopeless: number };
+  ships: { ahead: number };
 };
 
 /** The rule is in play in this campaign. */
@@ -163,6 +189,20 @@ export function setFarRail(g: Game, on: boolean): boolean {
 
 /** True for a country 'Conquerors bring up their armies' serves: one 'Conquerors keep sailing' serves, with all three switches on. */
 export const farRailFor = (g: Game, nat: string): boolean => g.flags.farrail === 1 && farSailFor(g, nat);
+
+/** 'Conquerors build their ships in time' is switched on in this campaign (it acts only where the two first rules are on too). */
+export const farShipsSet = (g: Game): boolean => g.flags.open === 1 && g.flags.farships === 1;
+
+/** Its Options switch. (It keeps no notes of its own.) */
+export function setFarShips(g: Game, on: boolean): boolean {
+  if (g.flags.open !== 1) return false;
+  if (on) g.flags.farships = 1;
+  else delete g.flags.farships;
+  return farShipsSet(g) === on;
+}
+
+/** True for a country 'Conquerors build their ships in time' serves: one 'Conquerors keep sailing' serves, with this switch on too. */
+export const farShipsFor = (g: Game, nat: string): boolean => g.flags.farships === 1 && farSailFor(g, nat);
 
 /** This country's corps in the field. */
 const fieldCorps = (g: Game, nat: string): number => {
@@ -252,6 +292,54 @@ export function conqueredShore(g: Game, nat: string, home: { list: number[]; on:
 }
 
 /**
+ * (Conquerors build their ships in time.) True while this country, at war with a country it cannot march to, has no
+ * war by land left that ships would not outlast: see the file's notes for the four tests. It reads the map and
+ * nothing a staff has noted, so it answers for a country that owns no ship and so has no staff abroad.
+ */
+export function shipsAhead(g: Game, nat: string): boolean {
+  const n = g.nations[nat];
+  if (!farShipsFor(g, nat) || n.capital < 0) return false;
+  const N = g.regions.length;
+  // (The ground in one piece with its capital, as staff.ts `homeGround` reads it, and all a march could ever reach from it.)
+  const on = new Uint8Array(N), list = [n.capital];
+  on[n.capital] = 1;
+  for (let i = 0; i < list.length; i++) for (const j of g.regions[list[i]].nb) if (!on[j] && g.regions[j].ctrl === nat) { on[j] = 1; list.push(j); }
+  const reach = Uint8Array.from(on), far = [...list];
+  for (let i = 0; i < far.length; i++) for (const j of g.regions[far[i]].nb) if (!reach[j]) { reach[j] = 1; far.push(j); }
+  const over = new Set<string>();
+  for (const e of n.atWar) {
+    const x = g.nations[e];
+    if (x?.alive && x.capital >= 0 && !reach[x.capital]) over.add(e);
+  }
+  if (!over.size) return false;
+  const great = majorsOf(g);
+  let near = 0, theirs = 0;
+  /** Counts the corps in the field on a province; false where a great power that is no ally stands there at peace. */
+  const count = (r: Region, beside: boolean): boolean => {
+    for (const u of r.units) {
+      if (u.dead || u.kind === 'fort' || u.town !== undefined || u.nat === nat) continue;
+      if (atWar(g, nat, u.nat)) {
+        if (over.has(u.nat)) theirs++;
+        else if (!(beside && FARQUAY.sail.beyond && pastStores(g, nat, r))) near++;
+      } else if (great.includes(u.nat) && !allied(g, nat, u.nat)) return false;
+    }
+    return true;
+  };
+  const seen = new Uint8Array(N);
+  for (const id of list) {
+    const r = g.regions[id];
+    if (!count(r, false)) return false;
+    for (const j of r.nb) {
+      if (on[j] || seen[j]) continue;
+      seen[j] = 1;
+      if (!count(g.regions[j], true)) return false;
+    }
+  }
+  const field = fieldCorps(g, nat);
+  return theirs <= FARQUAY.ships.ahead * field && near + foesAbroad(g, nat, { on }) <= FARQUAY.sail.few * field;
+}
+
+/**
  * True where this country's programme should order a troopship: its army abroad's staff has named a crossing from a
  * harbour it took on its own landmass (staff.ts `abroad` marks it), none is on the slips, and either its ships
  * cannot lift the landing force (open.json 'descent.force'), or every ship it has carried a corps in each of the
@@ -259,6 +347,8 @@ export function conqueredShore(g: Game, nat: string, home: { list: number[]; on:
  * (Conquerors keep sailing, the second switch: and while its war by land is done, by the staff's note of this month
  * or the last (staff.ts `sailsNow`), up to 'sail.slips' at once until its ships lift 'sail.lift' corps, or
  * 'sail.share' of its corps in the field where that is fewer; a country too small for that keeps the reading above.)
+ * (Conquerors build their ships in time, the fourth switch: and, for a country of that size no staff has so read,
+ * while `shipsAhead` holds.)
  */
 export function wantsTroopship(g: Game, nat: string): boolean {
   if (!farQuayFor(g, nat)) return false;
@@ -275,6 +365,10 @@ export function wantsTroopship(g: Game, nat: string): boolean {
       if (slips >= FARQUAY.sail.slips) return false;
       if (n.sealift + slips < lift) return true;
     }
+    // (Conquerors build their ships in time, the fourth switch: the same programme for a giant no staff has read
+    // that month, a country without a ship has no staff abroad to read it, while `shipsAhead` holds. Asked only
+    // where a ship would be ordered on its answer.)
+    else if (lift > force && slips < FARQUAY.sail.slips && n.sealift + slips < lift && shipsAhead(g, nat)) return true;
   }
   if (g.flags[`st:quayTaken:${nat}`] !== 1 || slips > 0) return false;
   if (n.sealift < force) return true;
@@ -303,4 +397,12 @@ export function farRailHelp(g: Game): string {
   return farQuayOn(g) && farSailSet(g)
     ? 'Conquerors bring up their armies: once a computer country that keeps sailing has no beach left near its armies, it brings idle armies to its harbours by train. It also stops waiting at a harbour for a beach that is hopeless for the biggest force its ships carry.'
     : 'Conquerors bring up their armies is on, and does nothing until "Conquerors take to the sea" and "Conquerors keep sailing" are switched on too.';
+}
+
+/** The line the Options screen shows when the fourth switch is thrown. */
+export function farShipsHelp(g: Game): string {
+  if (!farShipsSet(g)) return 'A computer country orders troopships only when it already plans a landing, and it plans none while it owns no troopship: a land power that has won its continent can wait years for its first ship.';
+  return farQuayOn(g) && farSailSet(g)
+    ? 'Conquerors build their ships in time: a big computer country whose only enemies left are across the sea starts building troopships at once, two at a time, though it owns none yet.'
+    : 'Conquerors build their ships in time is on, and does nothing until "Conquerors take to the sea" and "Conquerors keep sailing" are switched on too.';
 }

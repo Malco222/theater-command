@@ -147,7 +147,10 @@ describe('an army with the enemy\'s shore across the water', () => {
   it('and where it has one, the lead story does not say its headline twice', () => {
     const empty = (x: Game): void => { for (const c of [...x.corps]) if (!c.dead && atWar(x, 'UK', c.nat)) removeCorps(x, c); for (let n = 0; n < 5; n++) addCorps(x, 'UK', `Assault ${n}`, 'inf', 4, x.byName.Cornwall.id, {}); };
     const g = britain(empty), x = shoresNow(g)!.shores.find((y) => g.regions[y.to].name === 'Nantes')!;
-    expect(act(`strike:l${x.from}.${x.to}`).ok).toBe(true);
+    const out = TC().act(`strike:l${x.from}.${x.to}`, -1) as { ok: boolean; view: unknown };
+    expect(out.ok).toBe(true);
+    // (Speed, 26 December 2026: the picture is drawn once, after the landing; it is the war as it stands then.)
+    expect(JSON.stringify(out.view)).toBe(JSON.stringify(TC().view()));
     const lead = (TC().endMonth() as { month: { lead: { headline: string; line: string } } }).month.lead;
     expect([lead.headline, lead.line]).toEqual(['British troops land at Nantes from the sea', 'Your troops took the Loire bridges intact. Its factory now works for you. It opens a new front.']);
   }, 60000);

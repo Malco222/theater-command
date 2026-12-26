@@ -157,7 +157,7 @@ namespace TheaterMapFight
 	inline bool Leaves(EWhat What) { return Goes(What) || What == EWhat::Gun; }
 
 	// ---- Over the sea.
-	constexpr double LandLead = 2.0;     // the boats are seen to come in for so long, and all else is that much later than in another battle
+	constexpr double LandLead = 2.2;     // the boats are seen to come in for so long, and all else is that much later than in another battle
 	constexpr double LandTurns = LandLead + 4.2; // a landing that fails: those who are left turn round
 	constexpr double LandBack = LandLead + 7.4;  // and are in their boats again
 	constexpr int AtSea = -2;            // (a shell's Column) it falls among the boats: its place is counted along the way itself
@@ -178,9 +178,14 @@ namespace TheaterMapFight
 		double Drop = 0.0;  // its ramp: 0 up, 1 down
 		double Under = 0.0; // how far it lies too deep, in metres
 		double Tilt = 0.0;  // and how far its stern has gone down, in degrees
-		double Small = 1.0; // of its own size (less far out, as it goes out of sight)
 		bool bShown = true;
 	};
+	// A bank of mist on the water: what comes from the sea is there when it has gathered, and comes out of it as it thins; what goes
+	// home is gone when it has gathered again. (Without it boats and a ship stood on empty water from one picture to the next.)
+	constexpr double VeilGathers = 0.45, VeilLasts = 2.6;
+	/** How thick such a bank is, so many seconds after it began to gather: 0 to 1. */
+	inline double Veil(double Since) { return Smooth(0.0, VeilGathers, Since) * (1.0 - Smooth(VeilGathers + 0.10, VeilLasts, Since)); }
+
 	inline FBoatPose BoatAt(const FPlan& Plan, int Which, double Time)
 	{
 		const FBoat& B = Plan.Boats[static_cast<size_t>(Which)];
@@ -204,19 +209,18 @@ namespace TheaterMapFight
 			return Now;
 		}
 		Now.Drop = Smooth(B.Late - 0.08, B.Late + 0.34, Time) * (1.0 - Smooth(B.Leaves - 0.6, B.Leaves + 0.2, Time));
-		Now.Small = 1.0 - Smooth(B.Leaves + BoatGoes - 1.8, B.Leaves + BoatGoes, Time); // (smaller out there, until they are lost to sight)
-		Now.bShown = Time < B.Leaves + BoatGoes;
+		Now.bShown = Time >= VeilGathers && Time < B.Leaves + BoatGoes; // (out of the mist, and into it again)
 		return Now;
 	}
 
 	constexpr double EscortPace = 0.9; // metres a second along the coast
-	/** The destroyer at one moment: her middle, and how large she still is (nothing where there is none, and once she is out of sight). */
-	inline double EscortAt(const FEscort& Of, double Time, double& OutX, double& OutY)
+	/** The destroyer at one moment: her middle, and whether she is to be seen. */
+	inline bool EscortAt(const FEscort& Of, double Time, double& OutX, double& OutY)
 	{
 		const double Way = EscortPace * Time, A = Of.Heads / 57.29578;
 		OutX = Of.X + Way * std::cos(A);
 		OutY = Of.Y + Way * std::sin(A);
-		return Of.bThere ? 1.0 - Smooth(Of.Until - 1.8, Of.Until, Time) : 0.0;
+		return Of.bThere && Time >= VeilGathers && Time < Of.Until;
 	}
 
 	/** How far along its way the middle of a column is. */
@@ -319,7 +323,7 @@ namespace TheaterMapFight
 			Now.Fallen = Smooth(0.0, 0.32, Time - F.HitAt);
 		}
 		const bool bBoat = BoatAt(Plan, F.Boat, Time).bShown;
-		Now.bShown = bAboard ? bBoat : Now.bHit ? Time < F.HitAt + WreckLasts : C.bOnward ? Time < Plan.HandsAt : bBoat;
+		Now.bShown = bAboard ? bBoat : Now.bHit ? Time < F.HitAt + WreckLasts : C.bOnward ? Time < Plan.HandsAt && (bBoat || !bCarried) : bBoat;
 		return Now;
 	}
 

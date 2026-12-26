@@ -7,6 +7,7 @@
 #include "Campaign/GroundAhead.h"
 #include "LaunchAhead.h"
 #include "Release2Ship.h"
+#include "Look/SilentRun.h"
 #include "Look/WholeLook.h"
 #include "Campaign/LayoutWatch.h"
 #include "Campaign/PicturesAhead.h"
@@ -51,6 +52,8 @@ public:
 		LayoutWatch::Start();
 		// (an update's last launch, -TheaterPicturesAhead: every picture of the project made ready once; Campaign/PicturesAhead.h)
 		PicturesAhead::Start();
+		// (a test run's -TheaterSilent: every sound worked out whole and none of it heard; Look/SilentRun.h)
+		SilentRun::Start();
 		// (tc.Speed.AssetsAhead: the engine's search of its asset files, begun now and not at the end of its start; LaunchAhead.h)
 		LaunchAhead::Begin();
 		// (tc.Speed.GroundAhead: the campaign map's ground, begun on other threads while the engine starts; Campaign/GroundAhead.h.
@@ -63,10 +66,10 @@ public:
 		GroundAhead::GoHome();
 		// (an air battle's painters, if any is still at work: Battle/AirBands.h)
 		AirBands::GoHome();
+		SilentRun::Stop();
 		PicturesAhead::Stop();
 		LayoutWatch::Stop();
 		WholeLook::Stop();
-		PicturesAhead::Stop();
 	}
 };
 

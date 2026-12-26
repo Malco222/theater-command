@@ -118,7 +118,7 @@ namespace LandParts
 {
 	/** The woods out to the horizon (the row "farcrowns"), switched in a running battle: to price them inside one launch. */
 	static TAutoConsoleVariable<int32> FarCrownsSwitch(TEXT("tc.Battle.FarCrowns"), 1,
-		TEXT("1: with the row farcrowns on, trees are drawn to the horizon. 0: they end where they do without it. Can be switched while a battle runs."));
+		TEXT("1: with the row farcrowns on, trees are drawn to the horizon. 0: they end where they do without it. 2 (launched with -TheaterLandFarSolids): drawn there as plain solids, as before they wore leaves. Can be switched while a battle runs."));
 
 	static FString Wide(const std::string& Text)
 	{
@@ -4180,16 +4180,21 @@ void ALandBattle::LayThings()
 	}
 	// Trees past TreesTo (the trial "farcrowns"; Brian, 24 December 2026, "realistic like I'm watching a World War II
 	// movie"): from a hill, a battle's first picture, every wood and hedgerow ended in a line a kilometre off, and beyond
-	// it lay their floors as brown stains to the horizon. There they stand still, to FarTreesTo, as some 25 triangles
-	// each with no picture and no shadow (LandTree::FarCrown; a tree of another make keeps its crown).
+	// it lay their floors as brown stains to the horizon. There they stand still, to FarTreesTo, as a trunk and three cards
+	// of leaves that cross, 9 triangles, with no shadow (LandTree::FarCrown; a palm 38; a tree of another make keeps its
+	// crown).
 	// "-TheaterLandFarTreesTo=" metres.
 	float FarTreesTo = 3200.0f;
 	FParse::Value(FCommandLine::Get(), TEXT("TheaterLandFarTreesTo="), FarTreesTo);
 	const bool bFarCrowns = LandParts::OnTrial("farcrowns") && TreesTo > 0.0f && FarTreesTo > TreesTo;
+	// ("-TheaterLandFarSolids": the trees carry their old far form besides, plain solids of 25 to 50 triangles, for
+	// tc.Battle.FarCrowns 2: to price the two on the Mac inside one launch)
+	const bool bFarSolids = bFarCrowns && FParse::Param(FCommandLine::Get(), TEXT("TheaterLandFarSolids"));
 	FarCrownCopies.Reset();
+	FarSolidCopies.Reset();
 	FarCrownsEnd = FMath::RoundToInt32(FarTreesTo * UnitsPerMetre);
 	NearCrownsEnd = FMath::RoundToInt32(TreesTo * UnitsPerMetre);
-	bFarCrownsShown = true;
+	FarCrownsNow = 1;
 	int32 FarCrowned = 0, FarCrownTris = 0;
 	double SaidShrubFar = 0.0, SaidTreeFar = 0.0;
 	int32 Instances = 0, Meshes = 0;
@@ -4383,7 +4388,7 @@ void ALandBattle::LayThings()
 		int32 Number[Shades] = {};
 		FVector3f Mean = FVector3f::OneVector;
 		TArray<LandParts::FThingLevel> Further;
-		LandField::Mesh Crown, FarCrown;
+		LandField::Mesh Crown, FarCrown, FarBoughs, FarSolid;
 		double SaidTreeFar = -1.0, SaidShrubFar = -1.0; // (-1: it says nothing of it)
 		/** A shade's own mean tint. */
 		FVector3f TintOf(int32 Shade) const { return Number[Shade] > 0 ? Sum[Shade] / static_cast<float>(Number[Shade]) : Mean; }
@@ -4492,7 +4497,6 @@ void ALandBattle::LayThings()
 		// Its further levels (GS9): the far one where the field has it, a shrub's again with no shadow, a tree's crown.
 		TArray<LandParts::FThingLevel>& Further = Its.Further;
 		LandField::Mesh& Crown = Its.Crown;
-		LandField::Mesh& FarCrown = Its.FarCrown;
 		if (!bClutter)
 		{
 			double Plain = static_cast<double>(Shape.FarFrom) * OldLens;
@@ -4563,10 +4567,16 @@ void ALandBattle::LayThings()
 				}
 				if (bFarCrowns && Shape.bBoughs)
 				{
-					FarCrown = LandTree::FarCrown(Shape);
-					if (!FarCrown.Empty())
+					Its.FarCrown = LandTree::FarCrown(Shape, &Its.FarBoughs);
+					if (!Its.FarCrown.Empty())
 					{
-						Further.Add({ &FarCrown, FMath::Max(static_cast<double>(TreesTo), From * 1.2), false });
+						Further.Add({ &Its.FarCrown, FMath::Max(static_cast<double>(TreesTo), From * 1.2), false, &Its.FarBoughs });
+						if (bFarSolids && !Its.FarBoughs.Empty())
+						{
+							// (its last level, from nowhere on until TurnFarCrowns brings it)
+							Its.FarSolid = LandTree::FarCrown(Shape);
+							Further.Add({ &Its.FarSolid, 1.0e9, false });
+						}
 					}
 				}
 			}
@@ -4596,7 +4606,7 @@ void ALandBattle::LayThings()
 		if (!Its.FarCrown.Empty())
 		{
 			FarCrowned += static_cast<int32>(Its.Them.size());
-			FarCrownTris += static_cast<int32>(Its.Them.size() * Its.FarCrown.Tris());
+			FarCrownTris += static_cast<int32>(Its.Them.size() * (Its.FarCrown.Tris() + Its.FarBoughs.Tris()));
 		}
 	}
 	const double SortedAt = LandParts::Seconds();
@@ -4779,6 +4789,10 @@ void ALandBattle::LayThings()
 				if (bToHorizon)
 				{
 					FarCrownCopies.Add(Copies);
+					if (!Its.FarSolid.Empty())
+					{
+						FarSolidCopies.Add(Copies);
+					}
 				}
 			}
 			Copies->RegisterComponent();
@@ -5009,7 +5023,7 @@ void ALandBattle::LayThings()
 		Carpet->bCompact ? TEXT("removed, each mesh kept packed (GS7)") : TEXT("kept shrunk to nothing (-TheaterLandClutterShrunk)"));
 	if (bFarCrowns)
 	{
-		UE_LOG(LogTheater, Display, TEXT("Land battle: %d trees stand on past %.0f m, to %.0f m, as plain far crowns of %.0f triangles each (farcrowns)"), FarCrowned, TreesTo, FarTreesTo,
+		UE_LOG(LogTheater, Display, TEXT("Land battle: %d trees stand on past %.0f m, to %.0f m, as far crowns of %.0f triangles each, leaves and trunk (farcrowns)"), FarCrowned, TreesTo, FarTreesTo,
 			FarCrowned > 0 ? static_cast<double>(FarCrownTris) / FarCrowned : 0.0);
 	}
 	if (Step >= 0)
@@ -10403,20 +10417,33 @@ UTexture2D* ALandBattle::FlagOf(int32 Side) const
 
 void ALandBattle::TurnFarCrowns()
 {
-	const bool bShow = LandParts::FarCrownsSwitch.GetValueOnGameThread() != 0;
-	if (bShow == bFarCrownsShown || FarCrownCopies.Num() < 1)
+	const int32 Want = FMath::Clamp(LandParts::FarCrownsSwitch.GetValueOnGameThread(), 0, FarSolidCopies.Num() > 0 ? 2 : 1);
+	if (Want == FarCrownsNow || FarCrownCopies.Num() < 1)
 	{
 		return;
 	}
-	bFarCrownsShown = bShow;
+	const bool bTurned = (Want == 2) != (FarCrownsNow == 2);
+	FarCrownsNow = Want;
+	const int32 End = Want ? FarCrownsEnd : NearCrownsEnd;
 	for (UInstancedStaticMeshComponent* Copies : FarCrownCopies)
 	{
 		if (Copies)
 		{
-			Copies->SetCullDistances(0, bShow ? FarCrownsEnd : NearCrownsEnd);
+			Copies->SetCullDistances(0, End);
 		}
 	}
-	UE_LOG(LogTheater, Display, TEXT("Land battle: the trees drawn to %.0f m (tc.Battle.FarCrowns %d), %d meshes"), (bShow ? FarCrownsEnd : NearCrownsEnd) / UnitsPerMetre, bShow ? 1 : 0, FarCrownCopies.Num());
+	// (the solids are a mesh's last level: from where its leaves begin, or from nowhere on)
+	for (UInstancedStaticMeshComponent* Copies : FarSolidCopies)
+	{
+		FStaticMeshRenderData* Drawn = bTurned && Copies && Copies->GetStaticMesh() ? Copies->GetStaticMesh()->GetRenderData() : nullptr;
+		const int32 Last = Drawn ? Drawn->LODResources.Num() - 1 : 0;
+		if (Last > 1)
+		{
+			Drawn->ScreenSize[Last].Default = Want == 2 ? Drawn->ScreenSize[Last - 1].Default * 0.999f : 1.0e-9f;
+			Copies->MarkRenderStateDirty();
+		}
+	}
+	UE_LOG(LogTheater, Display, TEXT("Land battle: the trees drawn to %.0f m (tc.Battle.FarCrowns %d), %d meshes"), End / UnitsPerMetre, Want, FarCrownCopies.Num());
 }
 
 void ALandBattle::Tick(float DeltaSeconds)

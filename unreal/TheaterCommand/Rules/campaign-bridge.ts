@@ -157,7 +157,7 @@ import { colonyHelpHelp, colonyHelpOn, setColonyHelp } from '../../../src/campai
 import { setSideWar, sideWarHelp, sideWarOn } from '../../../src/campaign/sidewar';
 import { quietFrontsHelp, quietFrontsSet, setQuietFronts } from '../../../src/campaign/quietfronts';
 import { setShipsOut, shipsOutHelp, shipsOutOn } from '../../../src/campaign/shipsout';
-import { farQuayHelp, farQuayOn, farRailHelp, farRailSet, farSailHelp, farSailSet, setFarQuay, setFarRail, setFarSail } from '../../../src/campaign/farquay';
+import { farQuayHelp, farQuayOn, farRailHelp, farRailSet, farSailHelp, farSailSet, farShipsHelp, farShipsSet, setFarQuay, setFarRail, setFarSail, setFarShips } from '../../../src/campaign/farquay';
 import { escortsJoinHelp, escortsJoinSet, setEscortsJoin } from '../../../src/campaign/escorts';
 import { openFrontHelp, openFrontOn, setOpenFront } from '../../../src/campaign/openfront';
 import { setTwoOceans, twoOceansHelp, twoOceansOn } from '../../../src/campaign/twooceans';
@@ -1697,6 +1697,7 @@ function drawView(step = false) {
     farquay: farQuayOn(s), // (release 2, farquay.ts: conquerors take to the sea)
     farsail: farSailSet(s), // (release 2, farquay.ts, its second switch: conquerors keep sailing)
     farrail: farRailSet(s), // (release 2, farquay.ts, its third switch: conquerors bring up their armies)
+    farships: farShipsSet(s), // (release 2, farquay.ts, its fourth switch: conquerors build their ships in time)
     escortsjoin: escortsJoinSet(s), // (release 2, escorts.ts: fighters join the bombers from other airfields)
     openfront: openFrontOn(s), // (release 2, openfront.ts: fronts that can move)
     twooceans: twoOceansOn(s), // (release 2, twooceans.ts: an army for two oceans)
@@ -6770,6 +6771,10 @@ function shipSaid(dest: Region | undefined, went: { name: string; lost: number }
 
 /** Ships the chosen corps to a friendly port, and says what was done: who went, who stayed and why (`said`, as a train's order). */
 function ship(ids: number[], to: number) {
+  return { ...shipped(ids, to), view: view() };
+}
+/** The voyage itself, without the picture after it (as `landed`, for the buttons that draw their own). */
+function shipped(ids: number[], to: number) {
   const s = game();
   const moved: { id: number; path: number[] }[] = [];
   const dest: Region | undefined = s.regions[to];
@@ -6783,7 +6788,7 @@ function ship(ids: number[], to: number) {
     if (orderShip(s, c, to)) { forgetMarch(s, [c.id]); moved.push({ id: c.id, path: [to] }); went.push({ name: c.name, lost: Math.max(0, before - men(c)) }); } // (an order carried out ends a standing march)
     else stayed.push({ c, why });
   }
-  return { moved, said: shipSaid(dest, went, stayed), view: view() };
+  return { moved, said: shipSaid(dest, went, stayed) };
 }
 
 /**
@@ -6957,6 +6962,14 @@ function landingCard(s: Game, cs: Corps[], to: number, look = false) {
 const monthOf = (turn: number): string => turnToDate(turn).label.split(' ')[0];
 /** Lands the chosen corps on an enemy coast. */
 function landOn(ids: number[], to: number) {
+  return { ...landed(ids, to), view: view() };
+}
+/**
+ * The landing itself, without the picture of the war after it. (Speed, 26 December 2026: a landing pressed in MOVE THE
+ * ARMY or on the to-do list had the whole picture worked out for the map's order, thrown away and worked out again for
+ * the button's own answer: a third of a wait of 0.3 s as America, July 1944.)
+ */
+function landed(ids: number[], to: number) {
   const s = game();
   const cs = afield(corpsById(s, ids).filter((c) => canOrder(s, c))); // (the 1.5.3 review, as landingPlan: the garrison stays in its town)
   const before = new Map(cs.map((c) => [c.id, c.reg] as const));
@@ -6980,7 +6993,7 @@ function landOn(ids: number[], to: number) {
     // cost; what the attack did to the defenders' works is the battle report's to say.)
     if (r.report) { const price = priceLine(s, r.report); if (price) bits.push(price); }
   }
-  return { ok: r.ok, taken: !!r.taken, note: r.ok ? bits.join(' ') : r.why ?? 'The landing could not be made.', moved, view: view() };
+  return { ok: r.ok, taken: !!r.taken, note: r.ok ? bits.join(' ') : r.why ?? 'The landing could not be made.', moved };
 }
 
 /**
@@ -7910,10 +7923,9 @@ function knownHolders(s: Game, id: number, seen: Uint8Array): Corps[] | null {
  * on surprise: what his armies could take at once from where they stand, read as MOVE THE ARMY reads it, in the war as it would stand; and
  * where that is nothing, that they go up first. '' where only the sea lies between, for a landing has a page of its own.
  */
-function atOnce(s: Game, on: string): string {
+function atOnce(s: Game, on: string, war: Game | undefined): string {
   const me = s.human!;
   if (!s.regions.some((r) => r.ctrl === on && r.nb.some((j) => allied(s, me, s.regions[j].ctrl)))) return '';
-  const war = dryWar(s, [on])?.war;
   if (!war) return '';
   const free = unheld(war), its = (id: number): boolean => s.regions[id].ctrl === on;
   const open = frontNow(free).goals.filter((x) => its(x.to)).map((x) => s.regions[x.to].name);
@@ -7926,9 +7938,10 @@ function atOnce(s: Game, on: string): string {
 /**
  * What declaring war on a country would mean, in the words the question is asked in: where it stands, who its
  * friends are, and what follows from saying yes. Nothing is changed. With a region, the army in hand is on its way there.
- * `brief`: for its price alone, without what his armies could take at once (atOnce, which reads the whole front).
+ * `short`: for its price alone, without the lines read from the declaration made on a copy (dryWar), and without what his
+ * armies could take at once (atOnce, which reads the whole front).
  */
-function warPlan(on: string, target = -1, brief = false) {
+function warPlan(on: string, target = -1, short = false) {
   const s = game();
   const f = previewDeclare(s, on);
   const n = s.nations[on];
@@ -7958,8 +7971,8 @@ function warPlan(on: string, target = -1, brief = false) {
   // "at once" and made Germany, Italy, Slovakia and Thailand his allies, and the card had said neither.) Who stands
   // with it already and follows it the same day, and whom he then stands beside: read from the declaration made on
   // a copy. (Only those bound to it today are named: what a mother country may do stays the odds below.)
+  const dry = short ? null : dryWar(s, [on]);
   {
-    const dry = dryWar(s, [on]);
     const follow = dry ? dry.enemies.filter((x) => !word.includes(x) && !f.league.includes(x) && x !== (f as { patron?: string | null }).patron && allied(s, x, on)) : [];
     if (follow.length) lines.push(`${upFirst(listOf(follow.map((x) => theName(s, x))))} ${follow.length === 1 ? 'stands' : 'stand'} with ${theName(s, on)} already and ${follow.length === 1 ? 'goes' : 'go'} to war with you the same day, with ${divsOf(follow.reduce((sum, id) => sum + fieldArmy(s, id), 0))} between them.`);
     // (Those bound to it, or to a country that comes to its help, that follow with the month's end: read by the same terms.)
@@ -7983,7 +7996,7 @@ function warPlan(on: string, target = -1, brief = false) {
   // (The same find: silent on the oil sales a first war ends, and on the industry it sets to work.)
   if (s.human) try { lines.push(...warPurse(s, s.human, on)); } catch { /* the rest of the question stands */ }
   let ready = '';
-  if (!brief && s.human) try { ready = atOnce(s, on); } catch { /* the line stands without it */ }
+  if (!short && s.human) try { ready = atOnce(s, on, dry?.war); } catch { /* the line stands without it */ }
   if (f.sneak > 1) lines.push(`Surprise. It is at peace and not expecting you: this month your attacks on its ground are ${Math.round((f.sneak - 1) * 100)}% stronger. Next month the bonus is gone.${ready}`);
   else if (f.ready === 'war') lines.push(`No surprise: it is already at war with your side and its army is ready.${ready}`);
   else if (f.ready === 'alert') lines.push(`No surprise: ${traitsOf(on).find((t) => t.alert)?.name.toLowerCase() ?? 'its intelligence service'} has read the signs, and its army is ready.${ready}`);
@@ -14139,7 +14152,7 @@ function raidCardOf(s: Game, kind: string, target: number, picked: number[]) {
 let waysKept: { s: Game; mark: string; list: Way[] } | null = null;
 function waysNow(s: Game): Way[] {
   const mark = `${s.turn}|${s.nations[s.human!].atWar.join()}`;
-  if (waysKept?.s !== s || waysKept.mark !== mark) waysKept = { s, mark, list: waysRound(s, (on) => warWith(s, on)) };
+  if (waysKept?.s !== s || waysKept.mark !== mark) waysKept = { s, mark, list: waysRound(s, (on, of) => warWith(s, on, of)) };
   return waysKept.list;
 }
 /** His own best attack once the front has stood still for STILL.from months (moves-around.ts boldest). */
@@ -14153,8 +14166,8 @@ function boldNow(s: Game): ReturnType<typeof boldest> {
   if (boldKept?.s !== s || boldKept.mark !== mark) boldKept = { s, mark, best: boldest(s) };
   return boldKept.best;
 }
-const warWith = (s: Game, on: string): Game | null => { const f = previewDeclare(s, on); return f ? ifAtWar(s, s.human!, on, f) : null; };
-/** What the question of that war says first of its price: who comes to the country's help, whose side it joins and with how many, and how the neutral world takes it. */
+const warWith = (s: Game, on: string, of: Game): Game | null => { const f = previewDeclare(s, on); return f ? ifAtWar(of, s.human!, on, f) : null; };
+/** What the question of that war says first of its price: who comes to the country's help, whose side it joins and with how many, and how the neutral world takes it. (Neither is read from the declaration made on a copy, which takes a moment for each country: warPlan `short`.) */
 function warPrice(on: string): string[] {
   const lines = warPlan(on, -1, true).lines, joins = lines.findIndex((x) => / (joins|are at war with you from today)/.test(x));
   return [lines.slice(0, joins + 1).join(' '), lines.find((x) => x.startsWith('Its friends turn')) ?? ''].filter(Boolean);
@@ -14171,7 +14184,7 @@ function frontHalves(s: Game, up: boolean): [PageHalf, PageHalf] {
   // (Release 2, wayover.ts: the crossing his staff would take to an enemy his army cannot march to, before the shores.)
   // (The landings his southern army was gathered for, moves-plan.ts, before both.)
   const plan = planHalf(s, up), way = wayHalf(s, up), shores = shoreHalf(s, up, (ids, to) => behindLanding(s, corpsById(s, ids), to), way.beaches, plan.beaches);
-  const around = aroundHalf(s, up, todoStood.still ?? 0, (on) => warWith(s, on), warPrice);
+  const around = aroundHalf(s, up, todoStood.still ?? 0, (on, of) => warWith(s, on, of), warPrice);
   // (The corps that hunger takes this month or next, and the way back to supplies.)
   const hungry = fedHalf(s, up);
   // (The sieges that never bite, and who can close the ring.)
@@ -14704,7 +14717,7 @@ function act(action: string, region = -1, fought?: FoughtAir) {
   if (part[0] === 'strike') {
     // (Release 2, MOVE THE ARMY, moves-attacks.ts.) An attack worth making ordered from its row, or every sure one at one press.
     // (`strike:l<from>.<to>`: a landing from its row, moves-shores.ts, by the order a landing on the map gives.)
-    const did = !(humanUp(s) && !onEve(s)) ? { ok: false, note: 'It is not your month.' } : part[1]?.startsWith('l') ? landNow(s, part[1], landOn) : part[1]?.startsWith('p') ? planNow(s, part[1], landOn, ship) : strike(s, part[1], (x) => struckAt(s, x));
+    const did = !(humanUp(s) && !onEve(s)) ? { ok: false, note: 'It is not your month.' } : part[1]?.startsWith('l') ? landNow(s, part[1], landed) : part[1]?.startsWith('p') ? planNow(s, part[1], landed, shipped) : strike(s, part[1], (x) => struckAt(s, x));
     return { ...did, fly, flies, open, view: view() };
   }
   if (part[0] === 'walkin' || part[0] === 'ring' || part[0] === 'held' || part[0] === 'postidle') {
@@ -16141,6 +16154,15 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     const on = part[1] === 'on';
     ok = setFarRail(s, on);
     note = farRailHelp(s);
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'farshipsrule') {
+    // (Release 2, farquay.ts, its fourth switch: a big computer country whose only enemies left are across the sea
+    // lays down its troopships though it owns none yet, and so has no landing staff to ask for them. The computer
+    // opponent thread's find of 26 December 2026.) In any month.
+    const on = part[1] === 'on';
+    ok = setFarShips(s, on);
+    note = farShipsHelp(s);
     return { ok, note, fly, flies, open, view: view() };
   }
   if (part[0] === 'escortsjoinrule') {
@@ -18056,6 +18078,7 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   // (Release 2, farquay.ts, its second switch: conquerors keep sailing; switched in any month.)
   farsailrule: (s) => setFarSail(s, true),
   farrailrule: (s) => setFarRail(s, true),
+  farshipsrule: (s) => setFarShips(s, true),
   // (Release 2, escorts.ts: fighters join the bombers from other airfields; switched in any month.)
   escortsjoinrule: (s) => setEscortsJoin(s, true),
   // (Release 2, openfront.ts: fronts that can move; switched in any month.)

@@ -95,7 +95,9 @@ int main(int Words, char** Word)
 			for (double T = 1.0 / 30.0; T < 16.0; T += 1.0 / 30.0)
 			{
 				const FBoatPose Now = BoatAt(P, K, T);
-				Check(std::isfinite(Now.X) && Now.Drop >= 0.0 && Now.Drop <= 1.0 && Now.Small >= 0.0 && Now.Small <= 1.0, "a boat that is nowhere");
+				Check(std::isfinite(Now.X) && Now.Drop >= 0.0 && Now.Drop <= 1.0, "a boat that is nowhere");
+				// (it is there from the moment the mist has gathered until that which takes it in has, and comes and goes at its full size)
+				Check(Now.bShown == (T >= VeilGathers && T < (Boat.HitAt >= 0.0 ? Boat.HitAt + BoatSinks : Boat.Leaves + BoatGoes)), "a boat is seen before the mist has gathered, or after", T);
 				Check(!Now.bShown || std::fabs(Now.X - Last.X) * 30.0 < 25.0, "a boat jumps", (Now.X - Last.X) * 30.0);
 				Check(Now.X <= Boat.Ground + 1e-6 && Now.X - Boat.Long() > -2.0 - Boat.Far + std::min(Boat.Far, 0.0), "a boat goes where there is no water", Now.X);
 				Check(Now.Drop < 0.02 || std::fabs(Now.X - Boat.Ground) < 0.6, "a ramp goes down at sea", Boat.Ground - Now.X);
@@ -131,7 +133,7 @@ int main(int Words, char** Word)
 					Check(Now.bAboard || T > Boat.Late - 0.1, "one goes over the side before the ramp is down", T);
 					Check(!Now.bAboard || !Now.bShown || There.bShown, "one is carried by a boat that is gone");
 				}
-				else if (!Now.bHit && T < P.Lead + (P.bYielded ? -1.4 : Decides - 1.1)) { Check(std::hypot(Now.X - F.X, Now.Y - F.Y) < 0.01, "a defender leaves before it is lost"); }
+				else if (!Now.bHit && T < P.Lead + (P.bYielded ? -1.6 : Decides - 1.1)) { Check(std::hypot(Now.X - F.X, Now.Y - F.Y) < 0.01, "a defender leaves before it is lost"); }
 				if (Now.bHit && !Now.bAboard && T > F.HitAt + 2.5) { Check(std::hypot(Now.X - Last.X, Now.Y - Last.Y) < 0.05, "what is hit moves on"); }
 				Last = Now;
 			}

@@ -85,12 +85,20 @@ class Canvas:
         self.im.paste(Image.new('RGB', mask.size, colour), (fx, fy), mask)
 
 
+def band(half):
+    """The two diagonal bands of Britain's flag, corner to corner, as shapes with six corners."""
+    return [(0, 0, half, 0, 1, 1 - half, 1, 1, 1 - half, 1, 0, half), (1, 0, 1, half, half, 1, 0, 1, 0, 1 - half, 1 - half, 0)]
+
+
+# (four numbers: a box from corner to corner; more: a shape's corners one after the other. Without Britain's diagonals it was Iceland's flag)
 FLAGS = {
-    'UK': [((0, 0, 1, 1), 0x2A3B6E), ((0.40, 0, 0.60, 1), 0xE8E2D4), ((0, 0.36, 1, 0.64), 0xE8E2D4), ((0.44, 0, 0.56, 1), 0xA8322B), ((0, 0.42, 1, 0.58), 0xA8322B)],
+    'UK': [((0, 0, 1, 1), 0x2A3B6E)] + [(q, 0xE8E2D4) for q in band(0.13)] + [(q, 0xA8322B) for q in band(0.05)] + [((0.40, 0, 0.60, 1), 0xE8E2D4), ((0, 0.36, 1, 0.64), 0xE8E2D4), ((0.44, 0, 0.56, 1), 0xA8322B), ((0, 0.42, 1, 0.58), 0xA8322B)],
     'GER': [((0, 0, 1, 0.334), 0x1B1B1B), ((0, 0.334, 1, 0.667), 0xE8E2D4), ((0, 0.667, 1, 1), 0xA8322B)],
     'ITA': [((0, 0, 0.334, 1), 0x2F6B3C), ((0.334, 0, 0.667, 1), 0xE8E2D4), ((0.667, 0, 1, 1), 0xA8322B)],
     'USA': [((0, i / 7, 1, (i + 1) / 7), 0xA8322B if i % 2 == 0 else 0xE8E2D4) for i in range(7)] + [((0, 0, 0.45, 0.57), 0x2A3B6E)],
     'JAP': [((0, 0, 1, 1), 0xE8E2D4), ((0.34, 0.26, 0.66, 0.74), 0xA8322B)],
+    'SOV': [((0, 0, 1, 1), 0xA8322B)],
+    'FRA': [((0, 0, 0.334, 1), 0x2A3B6E), ((0.334, 0, 0.667, 1), 0xE8E2D4), ((0.667, 0, 1, 1), 0xA8322B)],
 }
 
 
@@ -255,7 +263,12 @@ def paint(listing, out, ground):
             xs, ys = [q[0] for q in pts], [q[1] for q in pts]
             c.shape((min(xs), min(ys), max(xs), max(ys)), fill, fa, lambda d, at: d.polygon([at(*q) for q in pts], fill=255))
         elif what == 4:
-            for (a0, b0, a1, b1), col in FLAGS.get(word, [((0, 0, 1, 1), 0x555555)]):
+            for shape, col in FLAGS.get(word, [((0, 0, 1, 1), 0x555555)]):
+                if len(shape) > 4:
+                    ends = [(x + shape[k] * iw, y + shape[k + 1] * ih) for k in range(0, len(shape), 2)]
+                    c.shape((x, y, x + iw, y + ih), rgb(col), fa, lambda d, at: d.polygon([at(*q) for q in ends], fill=255))
+                    continue
+                a0, b0, a1, b1 = shape
                 box = (x + a0 * iw, y + b0 * ih, x + a1 * iw, y + b1 * ih)
                 draw = 'ellipse' if word == 'JAP' and a0 > 0 else 'rectangle'
                 c.shape(box, rgb(col), fa, lambda d, at: getattr(d, draw)([at(box[0], box[1]), tuple(q - 1 for q in at(box[2], box[3]))], fill=255))

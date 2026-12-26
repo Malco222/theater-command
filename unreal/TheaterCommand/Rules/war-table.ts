@@ -70,7 +70,9 @@ const ASKS: { id: Ask; label: string; tip: string }[] = [
 /** The asks there are in this war: a landing only where second fronts go by the map, or where an ally has a force before the Pacific's shores; a war to join where an ally stands aside from one. */
 const asksOf = (g: Game): typeof ASKS => {
   const land = M.landingsOn(g) || M.alliesOf(g).some((n) => M.shoresFor(g, n, 1).length), war = J.joinersOf(g).length > 0;
-  return ASKS.filter((a) => (a.id === 'land' ? land : a.id === 'war' ? war : true));
+  // (A country that keeps no stocks of oil and supplies can ask for money alone, and the door says so.)
+  const money = g.human !== null && !M.usesGood(g, g.human, 'sup');
+  return ASKS.filter((a) => (a.id === 'land' ? land : a.id === 'war' ? war : true)).map((a) => (a.id === 'goods' && money ? { ...a, label: 'Send money', tip: 'It sends you money for three months.' } : a));
 };
 /** Whom he can write to: the allies at war beside him, then those that stand aside from a war of his they could join. */
 export function writeTo(g: Game, most = 99): string[] {
@@ -78,6 +80,8 @@ export function writeTo(g: Game, most = 99): string[] {
   return [...near.slice(0, Math.max(0, most - Math.min(2, aside.length))), ...aside].slice(0, most);
 }
 const GOODS: { good: M.Good; label: string }[] = [{ good: 'pp', label: 'Money' }, { good: 'oil', label: 'Oil' }, { good: 'sup', label: 'Supplies' }];
+/** True where an ally has some of a good to spare and the player's country could use it (meeting.ts usesGood). */
+const spares = (g: Game, nat: string, good: M.Good): boolean => M.usesGood(g, g.human!, good) && M.amounts(g, nat, good).length > 0;
 const ups = (worth: number): number => (worth >= 1.8 ? 3 : worth >= 0.9 ? 2 : 1);
 const btn = (label: string, act: string, tip = '', ok = true, on = false, up = 0): TableButton => ({ label, act, ok, tip, ...(on ? { on } : {}), ...(up ? { up } : {}) });
 const code = (x: PledgeTerm): string => [x.kind, x.at ?? -1, x.good ?? '', x.amt ?? 0, x.next ?? 0].join(',');
@@ -329,7 +333,7 @@ function settleDraft(g: Game): void {
   if (D.ask === 'busy' || D.ask === 'land') { const F = D.ask === 'land' ? M.landFoes(g, D.nat) : M.busyFoes(g, D.nat); if (!F.includes(D.foe)) D.foe = F[0] ?? ''; }
   if (D.ask === 'goods') {
     // (What it has, and about half of what it can spare: a first answer is no refusal for want of it.)
-    if (!M.amounts(g, D.nat, D.good).length) D.good = GOODS.find((x) => M.amounts(g, D.nat, x.good).length)?.good ?? D.good;
+    if (!spares(g, D.nat, D.good)) D.good = GOODS.find((x) => spares(g, D.nat, x.good))?.good ?? D.good;
     const A = M.amounts(g, D.nat, D.good);
     if (A.length && !A.includes(D.amt)) D.amt = A[Math.floor((A.length - 1) / 2)];
   }
@@ -341,7 +345,7 @@ function canAsk(g: Game, ask: Ask): string | null {
   if (!M.alliesOf(g).includes(D.nat)) return `${nm(g, D.nat, true)} is at war with none of your enemies. Ask it into the war first.`;
   if (ask === 'busy') return M.busyFoes(g, D.nat).length ? null : `No army of ${nm(g, D.nat)} stands against an enemy of yours on a front of its own.`;
   if (ask === 'land') return M.landFoes(g, D.nat).length || M.shoresFor(g, D.nat, 1).length ? null : `${nm(g, D.nat, true)} has no landing force that could sail against an enemy of yours.`;
-  if (ask === 'goods') return GOODS.some((x) => M.amounts(g, D.nat, x.good).length) ? null : `${nm(g, D.nat, true)} has nothing to spare.`;
+  if (ask === 'goods') return GOODS.some((x) => spares(g, D.nat, x.good)) ? null : GOODS.some((x) => M.amounts(g, D.nat, x.good).length) ? `${nm(g, D.nat, true)} has only oil or supplies to spare, and your country keeps no stocks of them.` : `${nm(g, D.nat, true)} has nothing to spare.`;
   return M.placesFor(g, D.nat, ask, 1).length ? null : ask === 'strike' ? `No enemy place lies within reach of an army of ${nm(g, D.nat)}.` : `No army of ${nm(g, D.nat)} stands near a front of yours.`;
 }
 
@@ -369,7 +373,8 @@ function message(g: Game, v: TableView): void {
   } else if (D.ask === 'land') { v.whereHead = 'WHOM'; v.where = M.landFoes(g, nat).slice(0, 4).map((e) => btn(cap(bare(g, e)), `table:foe:${e}`, `It lands on ground ${nm(g, e)} holds, where its own staff finds a beach.`, true, e === D.foe)); v.whereNote = `by ${M.monthName(g.turn + M.MEETING.land.months)}, where its staff finds a beach`; }
   else if (D.ask === 'goods') {
     v.whereHead = 'WHAT';
-    v.where = GOODS.map((x) => { const some = M.amounts(g, nat, x.good).length > 0; return btn(x.label, `table:good:${x.good}`, some ? '' : `${nm(g, nat, true)} has none to spare.`, some, x.good === D.good); });
+    // (Oil and supplies are of use only to a country that keeps stocks of them: a small country's button says so.)
+    v.where = GOODS.map((x) => { const some = M.amounts(g, nat, x.good).length > 0, use = M.usesGood(g, g.human!, x.good); return btn(x.label, `table:good:${x.good}`, !use ? `Your country keeps no stocks of ${x.label.toLowerCase()}: it would be of no use to you.` : some ? '' : `${nm(g, nat, true)} has none to spare.`, some && use, x.good === D.good); });
     v.much = M.amounts(g, nat, D.good).map((n) => btn(M.goodsWords(D.good, n), `table:amt:${n}`, `A month, for ${M.MEETING.goods.months} months.`, true, n === D.amt));
   } else {
     v.whereHead = 'WHERE';

@@ -607,6 +607,47 @@ namespace
 		Check("and 12 s on nothing rises there any more", Late == 0, std::to_string(Late));
 	}
 
+	/** And so it ends a fire whose flames are out by then, burnt down or put out by her crew, but which smokes on for minutes: until
+	 * 26 December that smoke went on coming off the open water where the ship had gone down. */
+	void CheckDrownedSmoke(const FxLamps::JsonRecipe& Recipe)
+	{
+		const Vec Fire(0.0, 0.0, 1.0);
+		const Battle::View Eye = Looking(Fire + Vec(0.0, 200.0, 12.0), Fire + Vec(0.0, 0.0, 12.0));
+		Battle Drowned, SmokesOn, PutOut;
+		Battle* const Kits[3] = { &Drowned, &SmokesOn, &PutOut };
+		for (Battle* Kit : Kits)
+		{
+			Begin(*Kit, Recipe);
+			Kit->SetFilm(true, true);
+			Kit->Burn(0.0, Fire, 12.0, Kit == &PutOut ? 3600.0 : 20.0, 1, true);
+			Kit->BurnMove(0.0, 1, Fire, Vec());
+		}
+		int Before[3] = { 0, 0, 0 }, Late[3] = { 0, 0, 0 };
+		for (int Frame = 0; Frame <= 420; ++Frame)
+		{
+			const double Now = 0.2 * Frame;
+			if (Frame == 200) PutOut.BurnOut(Now, 1, 4.0, "water");
+			if (Frame == 250)
+			{
+				Drowned.BurnOut(Now, 1, 1.5, "sea");
+				PutOut.BurnOut(Now, 1, 1.5, "sea");
+			}
+			for (int K = 0; K < 3; ++K)
+			{
+				const int Puffs = Kits[K]->Draw(Now, Eye);
+				if ((Now < 45.0 || Now > 49.9) && Now < 68.0) continue;
+				for (const Piece& P : Pieces(*Kits[K], Puffs))
+				{
+					if (P.Colours[3] < 8 || (P.Points[0] - Fire).Length() > 14.0) continue;
+					++(Now < 50.0 ? Before : Late)[K];
+				}
+			}
+		}
+		Check("a fire burnt down to its smoke smokes on, on a ship afloat", Before[0] > 40 && Before[0] == Before[1] && Late[1] > 100, std::to_string(Before[0]) + ", " + std::to_string(Late[1]));
+		Check("and no more once the sea has come over it", Late[0] == 0, std::to_string(Late[0]));
+		Check("nor one that her crew had put out before", Before[2] > 0 && Late[2] == 0, std::to_string(Before[2]) + ", then " + std::to_string(Late[2]));
+	}
+
 	void CheckOffAgain(const FxLamps::JsonRecipe& Recipe)
 	{
 		Battle Kit, Plain;
@@ -706,6 +747,7 @@ int main(int Count, char** Words)
 	CheckLies(Recipe);
 	CheckWanes(Recipe);
 	CheckDrowned(Recipe);
+	CheckDrownedSmoke(Recipe);
 	std::printf("sea_fire_test: %d checks, %d failed\n", Checks, Failed);
 	return Failed == 0 ? 0 : 1;
 #endif

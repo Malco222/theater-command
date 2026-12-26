@@ -238,7 +238,7 @@ describe('the same from three launches where the game has no live switch (speed-
 // same way, in a function of its own so that not a word of Normandy's launch changes on the eve of its night.
 describe('the far crowns where they weigh most (speed-crowns-vin)', () => {
   const names = night.match(/^\[ \$# -gt 0 \] \|\| set -- (.+)$/m)![1].split(' ');
-  const fn = night.slice(night.indexOf('crownsvin() {'), night.indexOf('\n# the same where the game has no live switch: one launch of three'));
+  const fn = night.slice(night.indexOf('crownsvin() {'), night.indexOf('\n# the far trees in leaves against the old solids'));
   const piece = night.slice(night.indexOf('  speed-crowns-vin) if'), night.indexOf('  speed-crowns-nor|speed-crowns-pro|speed-crowns2k-nor)'));
   const word = (name: string): string => night.match(new RegExp(`(?:^|; )${name}="([^"]+)"`, 'm'))![1];
 
@@ -275,5 +275,80 @@ describe('the far crowns where they weigh most (speed-crowns-vin)', () => {
     expect(fn).toMatch(/THE FAR CROWNS WERE NOT LAID[^\n]*no reading"; c=1; \}/);
     expect(fn).toMatch(/if \[ "\$c2" -lt 2 \]; then echo "    \$n: THE SWITCH \$CROWNVAR ACTED \$c2 TIMES[^\n]*no reading"; c=1\n/);
     expect(fn.trimEnd().endsWith('return $c; }')).toBe(true);
+  });
+});
+
+// The graphics thread redrew the far trees for the update after Saturday's (576f442dc, 26 December): a trunk and three
+// crossed cards of leaves, 9 triangles, for a solid of 25 to 50. Fewer triangles, more see-through dots: only the Mac can
+// weigh the two. speed-fartrees-snow, -vin and -nor carry both kinds in one launch and turn three pictures: the new trees,
+// none, and the old solids. Functions and words of their own: Saturday's flights keep every word of theirs.
+describe('the far trees in leaves against the old solids (speed-fartrees-snow, speed-fartrees-vin, speed-fartrees-nor)', () => {
+  const names = night.match(/^\[ \$# -gt 0 \] \|\| set -- (.+)$/m)![1].split(' ');
+  const fn = night.slice(night.indexOf('\nfartrees() {'), night.indexOf('\n# the same where the game has no live switch: one launch of three'));
+  const piece = night.slice(night.indexOf('  speed-fartrees-snow|speed-fartrees-vin|speed-fartrees-nor)'), night.indexOf('  speed-crowns-nor|speed-crowns-pro|speed-crowns2k-nor)'));
+  const word = (name: string): string => night.match(new RegExp(`(?:^|; )${name}="([^"]+)"`, 'm'))![1];
+
+  it('flies by name only, both kinds in one launch, and only in a game that carries both', () => {
+    for (const name of ['speed-fartrees-snow', 'speed-fartrees-vin', 'speed-fartrees-nor']) {
+      expect(names).not.toContain(name);
+      expect(night).toMatch(new RegExp(`^#   ${name} +\\d min BY NAME ONLY \\(26 Dec\\)`, 'm'));
+    }
+    expect(fn.match(/\bfly /g)).toHaveLength(1);
+    expect(fn).toContain('-TheaterR2With=farcrowns -TheaterLandFarSolids "-TheaterLookTime=base|near:$CROWNVAR=0|solid:$CROWNVAR=2" -TheaterLookTimeSettle=3 -TheaterLookTimeMeasure=2; c=$?');
+    expect(piece).toContain('if ! has "TheaterLandFarSolids" "$CROWNFILE"; then out "$n" "this game\'s far trees come in one kind');
+    expect(piece).toContain('elif [ "$n" = speed-fartrees-nor ]; then once "$NOW$n" fartrees "$n" "$CROWNSNOR" -TheaterLandLive=normandy-1944 "-TheaterLandScript={OUT}"');
+    // (the baseline stands between every two others, so each kind has the new trees on either side of it)
+    expect(look).toContain('the baseline between every two others (A B A C A D A B ...)');
+    const battle = readFileSync(`${source}/Battle/LandBattle.cpp`, 'utf8');
+    if (battle.includes('TheaterLandFarSolids')) expect(battle).toContain('Land battle: the trees drawn to %.0f m (tc.Battle.FarCrowns %d)');
+    // (Saturday's own flights ask for neither)
+    const old = night.slice(night.indexOf('\ncrowns() {'), night.indexOf('\n# the far trees in leaves against the old solids'));
+    expect(old).toContain('crownsvin() {');
+    expect(old).not.toContain('FarSolids');
+  });
+
+  it('holds the two eyes of speed-crowns-vin long enough for eight pairs of each kind, inside the fight', () => {
+    const eyes = word('FARTREESVIN').split(',').map((e) => e.split('/').map(Number));
+    const vin = word('CROWNSVIN').split(',').map((e) => e.split('/').map(Number));
+    expect(eyes.map((e) => e.slice(2))).toEqual(vin.map((e) => e.slice(2)));
+    // (a window is 5 real seconds, a battle second lasts two; four windows hold one pair of each kind)
+    for (const [, secs] of eyes) expect(Math.floor((secs * 2) / 5 / 4)).toBeGreaterThanOrEqual(8);
+    expect(eyes[1][0]).toBeGreaterThanOrEqual(eyes[0][0] + eyes[0][1] + 4);
+    expect(eyes[1][0] + eyes[1][1]).toBeLessThanOrEqual(246);
+  });
+
+  it('makes January of the June ticket by its date alone, and says so where it can\'t', () => {
+    expect(piece).toContain('sed \'s/"June 1944"/"January 1944"/\' "$TICKET" > "$O/eyes/vinnitsa-january.json"');
+    expect(piece).toContain('if grep -q \'"January 1944"\' "$O/eyes/vinnitsa-january.json"; then once');
+    expect(piece).toContain('names no \\"June 1944\\" to make January of');
+    const ticket: string = readFileSync(`${root}/Tools/land_fix/scenes/vinnitsa.json`, 'utf8');
+    expect(ticket.match(/"June 1944"/g)).toHaveLength(1);
+    expect(JSON.parse(ticket.replace('"June 1944"', '"January 1944"')).ticket.date).toBe('January 1944');
+  });
+
+  it('ends unmarked where the trees were not laid or either switch did not act', () => {
+    expect(fn).toMatch(/THE FAR TREES WERE NOT LAID[^\n]*no reading"; c=1; \}/);
+    expect(fn).toContain('if [ "$none" -lt 2 ] || [ "$old" -lt 2 ]; then echo "    $n: THE SWITCH $CROWNVAR DID NOT ACT AS ASKED');
+    expect(fn.trimEnd().endsWith('return $c; }')).toBe(true);
+  });
+
+  it('tells what none saves, and what the new trees cost over the old', () => {
+    expect(fn).toContain('python3 -I "$b" "--instead=solid:the old solid trees" "$O/eyes/$n.log"');
+    // (none: 2 frames a second more; the old solids: 1 more, so the new trees are the dearer)
+    const log = madeUp('-TheaterR2With=farcrowns -TheaterLookTime=base|near:tc.Battle.FarCrowns=0|solid:tc.Battle.FarCrowns=2', ['base', 'near', 'base', 'solid'], (name: string) => 50 + (name === 'near' ? 2 : name === 'solid' ? 1 : 0), 5, true, 48);
+    const dir = mkdtempSync(join(tmpdir(), 'fartrees-'));
+    const path = join(dir, 'speed-fartrees-nor.log');
+    writeFileSync(path, log);
+    const read = (...words: string[]): string => {
+      const out = spawnSync('python3', ['-I', turns, ...words, path], { encoding: 'utf8' });
+      expect(out.status).toBe(0);
+      return out.stdout as string;
+    };
+    const out = read('--instead=solid:the old solid trees');
+    // (1000/50 - 1000/52 = 0.77 ms, 1000/50 - 1000/51 = 0.39 ms)
+    expect(out).toMatch(/SO what "near" leaves out costs \+0\.7\d ms of the chip a frame in this view, give or take 0\.0\d \(1[12] pairs; \+2\.0 frames a second without it, give or take 0\.0\)/);
+    expect(out).toMatch(/SO the launch's own picture costs \+0\.39 ms of the chip a frame over the old solid trees in this view, give or take 0\.0\d \(1[12] pairs; \+1\.0 frames a second with those, give or take 0\.0\)/);
+    // (without the word it reads as before)
+    expect(read()).toMatch(/SO what "solid" leaves out costs \+0\.39 ms of the chip a frame in this view/);
   });
 });
