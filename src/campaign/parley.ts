@@ -961,17 +961,17 @@ function flyHome(g: Game): void {
 /** (Peace at a price.) Who gave up a place for peace is kept as `cede:by:<province>`: the country's number, read while its truce with the holder runs or the two are at war again. */
 const byKey = (id: number): string => `cede:by:${id}`;
 
-/** (Peace at a price.) The month a province changed hands by a peace paid for: `cede:at:<province>`, kept until the month after (truceMonth). */
+/** The month a province changed hands by a peace, paid for or handed back by its signing: `cede:at:<province>`, kept until the month after (truceMonth). */
 const atKey = (id: number): string => `cede:at:${id}`;
 
 /**
- * True where a province last changed hands by a peace paid for, and not by arms: the month's card tells it with the
+ * True where a province last changed hands by a peace, paid for or handed back by its signing, and not by arms: the month's card tells it with the
  * treaty and counts it in no front that gave way (monthcard.ts). (Japan gave the Soviet Union Korea for its peace, five
  * provinces, and the month's card led "The front gives way from Pyongyang to Pusan: five provinces lost".) False with
- * the switch off, and once the province has changed hands again.
+ * both switches off (Peace at a price, Peace after the great war), and once the province has changed hands again.
  */
 export function cededNotLost(g: Game, r: Region): boolean {
-  return cedeSet(g) && g.flags[atKey(r.id)] !== undefined && g.flags[atKey(r.id)] === r.since;
+  return (cedeSet(g) || afterSet(g)) && g.flags[atKey(r.id)] !== undefined && g.flags[atKey(r.id)] === r.since;
 }
 
 /**
@@ -1115,6 +1115,10 @@ function makePeace(g: Game, x: string, y: string, settle: ParleySettle | null = 
   for (const m of moved) transfer(g, m.r, m.to);
   // (And whose the ground was that this peace settles on y's side: what it keeps, what it is given, what is handed back to it. cededBy.)
   if (paid) for (const r of [...moved.map((m) => m.r), ...paid.back]) { g.flags[byKey(r.id)] = natIndex(g, x); g.flags[atKey(r.id)] = g.turn; }
+  // (Ground the signing itself hands back, either way, was not lost at a front: cededNotLost. The second playtest of late
+  // wars, 26 December 2026: Turkey signed with its last three enemies, and its month was led by "The front gives way from
+  // Sinai to Kuwait: four provinces lost".)
+  const held = cedeSet(g) || afterSet(g) ? g.regions.map((r) => r.ctrl) : null;
   const signed: [string, string][] = [];
   for (const [a, b] of pairs) {
     if (!signPeace(g, a, b)) continue;
@@ -1123,6 +1127,7 @@ function makePeace(g: Game, x: string, y: string, settle: ParleySettle | null = 
     // (A client's war its tie made, or one its patron answered for, is over with the peace: far.ts keeps no note of it.)
     for (const k of ['tie', 'duty']) { delete g.flags[`${k}:${a}:${b}`]; delete g.flags[`${k}:${b}:${a}`]; }
   }
+  if (held) for (const r of g.regions) if (r.ctrl !== held[r.id]) g.flags[atKey(r.id)] = g.turn;
   // A siege one of them laid to the other's town is over, with no news of its being raised (as siege.ts dropSieges).
   for (const r of g.regions) {
     if (g.flags[`siege:${r.id}`] === undefined || besiegers(g, r).length) continue;

@@ -10,10 +10,14 @@
 //                            beat, and the ground he began and ended with;
 //   the race for the world   a rival went from a third to two thirds of the world in World Domination without a word: a card
 //                            at a half and at two thirds, for him as for a rival, and a row for as long as a rival leads;
-//   the world is won         the browser's card, which never came to the 3D game.
+//   the world is won         the browser's card, which never came to the 3D game;
+//   a country he brings down with his own order (the second round of that playtest: he storms Paris in July 1946 and
+//                            France is out of the war) had no card as the month ended, where the fall of far-off Paraguay
+//                            had: the cards were read from the roll as it stood when he pressed END THE MONTH. `rollRead`.
 //
 // What is kept in the save: 'close:own', the month the end of his own war was told; 'close:took', the month he took that
-// victory; 'close:rise:<country>', how far the card of the race has told; 'close:world', the month the won world was told.
+// victory; 'close:rise:<country>', how far the card of the race has told; 'close:world', the month the won world was told;
+// 'close:roll', how much of the roll of the fallen was told as this month opened (absent where nothing of it is this month's).
 import { allianceWar, type Decided } from '../../../src/campaign/domination';
 import { warNotices, type OwnWarOver } from '../../../src/campaign/finish';
 import { atWar, theName } from '../../../src/campaign/game';
@@ -102,6 +106,27 @@ export function worldCard(s: Game, me: string): EndCard | null {
 
 /** What the battle that wins the world says beside its own result: until its card is told, as the month ends. */
 export const worldLine = (s: Game): string => (s.human && s.flags['dom:won'] === s.turn && !s.flags['close:world'] && standings(s).winner === s.human ? 'The world is yours: no great power is left to fight you.' : '');
+
+/**
+ * Where the month's cards of the fallen and the freed begin on the roll: after its last entry already told. `month` is the
+ * month he ends and `roll` how long the roll is as he ends it. What fell to his own orders in that month lies before `roll`.
+ */
+export function rollRead(s: Game, month: number, roll: number): number {
+  const told = s.flags['close:roll']; // (a save from before this has no note: there only what fell to him himself is read again)
+  const mine = s.passings.find((p) => p.turn === month && p.id <= roll && (told === undefined ? p.by === s.human : p.id > told));
+  return mine ? mine.id - 1 : roll;
+}
+/** The roll is told: what of it is dated in the month now open is not told again as that month ends. */
+export function rollTold(s: Game): void {
+  if (s.passings.some((p) => p.turn === s.turn)) s.flags['close:roll'] = s.passings.length; else delete s.flags['close:roll'];
+}
+
+/** What a battle that brings a country down says beside its own result: "France is beaten and out of the war." Its card comes as the month ends. */
+export function fallLine(s: Game, r: { region: number; turn: number; taken?: boolean }): string {
+  if (!s.human || !r.taken || r.turn !== s.turn) return '';
+  const fell = s.passings.find((p) => p.kind === 'fell' && p.turn === s.turn && p.by === s.human && p.capital === r.region && !s.nations[p.nat]?.alive);
+  return fell ? `${cap(theName(s.nations[fell.nat]))} is beaten and out of the war.` : '';
+}
 
 /** The list's row for the end of his war, or for the race for the world: the first of them that holds, or null. */
 export function endRow(s: Game): { k: string; t: string; tone: number; tip: string } | null {

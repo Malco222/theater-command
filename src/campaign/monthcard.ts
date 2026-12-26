@@ -62,6 +62,7 @@ import { inExile } from './exile';
 import { foldFloods, type ReadLine } from './newsfold';
 import { turnedLine } from './warpurse';
 import { cededNotLost } from './parley';
+import { wentHome } from './liberation';
 import { SHAM_SEEN } from './spyreport';
 
 export type CardTone = 'good' | 'bad' | 'warn' | 'plain';
@@ -1068,6 +1069,8 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     if (was === undefined || was === r.ctrl) return;
     // (Peace at a price, parley.ts: ground given or handed back for a peace was not lost at a front. The peace's own news tells it.)
     if (cededNotLost(g, r)) return;
+    // (Nor was an ally's own ground that he kept for it and that went home with its freed government: that country's card tells it.)
+    if (was === me && wentHome(g, me, r)) return;
     // (A province whose news tells how it changed hands, a landing or a town that opened its gates, has that row: it is in no count beside it.)
     // (Belgium, of the Allies, May 1944: the ground his allies free is his from that day, with the enemy as its last holder.
     // In the month his government comes home it is freed ground all the same, where no troops of his own marched in.)

@@ -310,6 +310,8 @@ export function afterFall(g: Game, nat: string): void {
 
 /** A freed country stands for as long as its capital is in its own side's hands. */
 export const standsFreed = (g: Game, n: Nation): boolean => !!n.freedOn && g.flags.open === 1 && n.capital >= 0 && allied(g, n.id, g.regions[n.capital].ctrl);
+/** True where a province `nat` held is its freed ally's own ground, home with its government: given up to a friend, not lost. */
+export const wentHome = (g: Game, nat: string, r: Region): boolean => r.ctrl !== nat && r.owner === r.ctrl && !!g.nations[r.ctrl] && standsFreed(g, g.nations[r.ctrl]) && allied(g, r.ctrl, nat);
 
 /**
  * The player's country has fallen and the player steps back to watch. The seat is remembered: if the country is
