@@ -6745,6 +6745,10 @@ function shipSaid(dest: Region | undefined, went: { name: string; lost: number }
 
 /** Ships the chosen corps to a friendly port, and says what was done: who went, who stayed and why (`said`, as a train's order). */
 function ship(ids: number[], to: number) {
+  return { ...shipped(ids, to), view: view() };
+}
+/** The voyage itself, without the picture after it (as `landed`, for the buttons that draw their own). */
+function shipped(ids: number[], to: number) {
   const s = game();
   const moved: { id: number; path: number[] }[] = [];
   const dest: Region | undefined = s.regions[to];
@@ -6758,7 +6762,7 @@ function ship(ids: number[], to: number) {
     if (orderShip(s, c, to)) { forgetMarch(s, [c.id]); moved.push({ id: c.id, path: [to] }); went.push({ name: c.name, lost: Math.max(0, before - men(c)) }); } // (an order carried out ends a standing march)
     else stayed.push({ c, why });
   }
-  return { moved, said: shipSaid(dest, went, stayed), view: view() };
+  return { moved, said: shipSaid(dest, went, stayed) };
 }
 
 /**
@@ -6932,6 +6936,14 @@ function landingCard(s: Game, cs: Corps[], to: number, look = false) {
 const monthOf = (turn: number): string => turnToDate(turn).label.split(' ')[0];
 /** Lands the chosen corps on an enemy coast. */
 function landOn(ids: number[], to: number) {
+  return { ...landed(ids, to), view: view() };
+}
+/**
+ * The landing itself, without the picture of the war after it. (Speed, 26 December 2026: a landing pressed in MOVE THE
+ * ARMY or on the to-do list had the whole picture worked out for the map's order, thrown away and worked out again for
+ * the button's own answer: a third of a wait of 0.3 s as America, July 1944.)
+ */
+function landed(ids: number[], to: number) {
   const s = game();
   const cs = afield(corpsById(s, ids).filter((c) => canOrder(s, c))); // (the 1.5.3 review, as landingPlan: the garrison stays in its town)
   const before = new Map(cs.map((c) => [c.id, c.reg] as const));
@@ -6955,7 +6967,7 @@ function landOn(ids: number[], to: number) {
     // cost; what the attack did to the defenders' works is the battle report's to say.)
     if (r.report) { const price = priceLine(s, r.report); if (price) bits.push(price); }
   }
-  return { ok: r.ok, taken: !!r.taken, note: r.ok ? bits.join(' ') : r.why ?? 'The landing could not be made.', moved, view: view() };
+  return { ok: r.ok, taken: !!r.taken, note: r.ok ? bits.join(' ') : r.why ?? 'The landing could not be made.', moved };
 }
 
 /**
@@ -14595,7 +14607,7 @@ function act(action: string, region = -1, fought?: FoughtAir) {
   if (part[0] === 'strike') {
     // (Release 2, MOVE THE ARMY, moves-attacks.ts.) An attack worth making ordered from its row, or every sure one at one press.
     // (`strike:l<from>.<to>`: a landing from its row, moves-shores.ts, by the order a landing on the map gives.)
-    const did = !(humanUp(s) && !onEve(s)) ? { ok: false, note: 'It is not your month.' } : part[1]?.startsWith('l') ? landNow(s, part[1], landOn) : part[1]?.startsWith('p') ? planNow(s, part[1], landOn, ship) : strike(s, part[1], (x) => struckAt(s, x));
+    const did = !(humanUp(s) && !onEve(s)) ? { ok: false, note: 'It is not your month.' } : part[1]?.startsWith('l') ? landNow(s, part[1], landed) : part[1]?.startsWith('p') ? planNow(s, part[1], landed, shipped) : strike(s, part[1], (x) => struckAt(s, x));
     return { ...did, fly, flies, open, view: view() };
   }
   if (part[0] === 'walkin' || part[0] === 'ring' || part[0] === 'held' || part[0] === 'postidle') {
