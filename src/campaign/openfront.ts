@@ -1,4 +1,4 @@
-// Armies go where they can advance (release 2, behind g.flags.openfront, off as shipped).
+// Armies go where they can advance (release 2, behind g.flags.openfront; on in the ship list since 26 December 2026 by this thread's choice for Brian on his word that night, his to drop).
 //
 // The find (the computer opponent thread, 26 December 2026, from a late World Domination war played on with every
 // seat a computer's): a computer Soviet Union with 464 divisions, at war with Britain, stood at 51 in a hundred of

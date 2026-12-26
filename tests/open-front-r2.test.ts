@@ -73,9 +73,9 @@ describe('Armies go where they can advance: the switch', () => {
     if (old.flags.open !== 1) expect(setOpenFront(old, true)).toBe(false);
   });
 
-  it('is in the ship list switched off until a choice is made, on the Options shelf of the rivals, and answers its act', () => {
+  it('is in the ship list switched on for the update after Saturday 26 December\'s, on the Options shelf of the rivals, and answers its act', () => {
     const src = (f: string): string => readFileSync(`unreal/TheaterCommand/Source/TheaterCommand/${f}`, 'utf8') as string;
-    expect(src('Release2Ship.cpp')).toMatch(/\{ TEXT\("openfront"\), EKind::CampaignRule, TEXT\(""\), TEXT\(""\), TEXT\("openfrontrule"\), false,/);
+    expect(src('Release2Ship.cpp')).toMatch(/\{ TEXT\("openfront"\), EKind::CampaignRule, TEXT\(""\), TEXT\(""\), TEXT\("openfrontrule"\), true,/);
     expect(src('Campaign/CampaignOptionShelves.h')).toContain('{ TEXT("openfrontrule"), TEXT("rivals") }');
     expect(src('Campaign/CampaignPlayerController.cpp').split('openfrontrule').length - 1).toBe(2);
     expect(src('Campaign/CampaignSession.cpp')).toContain('TryGetBoolField(TEXT("openfront"), Out.bOpenFront)');
