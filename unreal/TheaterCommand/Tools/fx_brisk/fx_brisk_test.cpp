@@ -125,6 +125,7 @@ namespace
 			Kit.Setup(&Fx, &Rolling, nullptr, 3u);
 			Kit.SetFilmFires(true, false);
 			Kit.SetSoftContact(0.1);
+			Kit.SetWholeHaze(true); // (as ALandBattle::Open asks since 26 December: low smoke whole from above)
 			Kit.SetScars(true);
 			Kit.SetLandGrade(true);
 			Kit.SetFromAbove(true);
