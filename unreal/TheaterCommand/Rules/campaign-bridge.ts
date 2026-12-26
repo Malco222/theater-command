@@ -67,7 +67,7 @@ import { enemyWords, gunsAlone, helpTo, homeAlarms, landingWords, seatEnds } fro
 import { ARRIVED_CHANCE, HELP_HOLDS, STORM_RED, arrivals, chanceAgainst, enemyBeside, noteArrivals, stormAgainst, type Arrival } from '../../../src/campaign/arrived';
 import { shownAlarms } from '../../../src/campaign/alarms';
 import { wentHome } from '../../../src/campaign/liberation';
-import { cityThreats, cornered, goalThreatWords, goalThreats, helpWords, ofFull, threatWhy, type GoalThreat } from '../../../src/campaign/troubleabroad';
+import { cityThreats, cornered, goalThreatWords, goalThreats, helpWords, homeGoalThreats, ofFull, threatWhy, type GoalThreat } from '../../../src/campaign/troubleabroad';
 import { STORES_TOLD, cutOffPlaces, cutOffRows, fleetRow, fleetsUncounted, harbourRows } from '../../../src/campaign/forgotten';
 // (Release 2, "run the quiet months"; the campaign playtest of 24 December 2026, finding 1.) What can stop a run, as data
 // (quiet.ts); the warning's own title, to tell a country in danger from the other warnings; and the armies he can see.
@@ -3464,7 +3464,9 @@ const threatWarned = (s: Game, xs: GoalThreat[]): GoalThreat[] => xs.filter((x) 
   if (x.how !== 'beside') return true;
   try { const c = chanceAgainst(s, s.regions[x.region], pictureSight(s)); return c === null || c >= ARRIVED_CHANCE; } catch { return true; }
 });
-const pictureGoalWarned = (s: Game): GoalThreat[] => inPicture(s, 'goal towns warned', () => threatWarned(s, pictureGoalThreats(s)));
+/** Those on his home ground (homeGoalThreats), for the list and the help MOVE THE ARMY can send: an army there is not told to stay for it. */
+const pictureHomeGoalThreats = (s: Game): GoalThreat[] => inPicture(s, 'goal towns at home', () => { try { return homeGoalThreats(s, s.human!, pictureSight(s)); } catch { return []; } });
+const pictureGoalWarned = (s: Game): GoalThreat[] => inPicture(s, 'goal towns warned', () => threatWarned(s, [...pictureGoalThreats(s), ...pictureHomeGoalThreats(s)]));
 // (25 December 2026.) His own cities overseas that no goal names, threatened by land: troubleabroad.ts cityThreats; and those of them warned of, by the same measure.
 const pictureCityThreats = (s: Game): GoalThreat[] => inPicture(s, 'cities overseas', () => { try { return cityThreats(s, s.human!, pictureSight(s)); } catch { return []; } });
 const pictureCityWarned = (s: Game): GoalThreat[] => inPicture(s, 'cities overseas warned', () => threatWarned(s, pictureCityThreats(s)));

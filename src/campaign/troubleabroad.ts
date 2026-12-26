@@ -4,7 +4,8 @@
 // thrown out of Brussels stood at Calais at 55% of their strength, and the chief's list said "47 TOWNS CAN BUILD"; Cairo,
 // a town Britain's campaign asks for, had Italians two marches off and no word. Two readings for that list:
 //   cornered     his corps abroad, beaten or under half strength, with the enemy beside them and nowhere to fall back;
-//   goalThreats  the towns his campaign's goals name, away from home, that an enemy army besieges or can come to.
+//   goalThreats  the towns his campaign's goals name, away from home, that an enemy army besieges or can come to;
+//   homeGoalThreats  those of them on his home ground that an enemy army stands beside.
 //   cityThreats  (25 December 2026) his own cities overseas that no goal names, read the same way by land.
 // Both are the map as it stands and only what his own side can see (his sightOf). Nothing is written, no dice are thrown
 // and no computer country reads it: only the bridge imports this file.
@@ -191,6 +192,29 @@ export function goalThreats(g: Game, nat: string, seen: Uint8Array = sightOf(g, 
   return out.sort((a, b) => HOW_ORDER[a.how] - HOW_ORDER[b.how]);
 }
 
+/**
+ * (The newcomer's night of 26 December 2026, a player's China: Changsha, one of the three towns of its short campaign, stood
+ * with a third of a division beside 2.7 Japanese ones, five Chinese corps next door at Nanchang, and fell in April 1941 without a
+ * word: the tray's alarms name three places, and the reading above leaves his home ground to them.) The towns on his home
+ * ground that his open goals name, with an enemy army he can see beside them. The capital has warnings of its own, and a
+ * town under siege the sieges' row.
+ */
+export function homeGoalThreats(g: Game, nat: string, seen: Uint8Array = sightOf(g, nat)): GoalThreat[] {
+  const n = g.nations[nat];
+  if (!n?.alive || !n.atWar.length) return [];
+  const foe = threatTo(g, nat), out: GoalThreat[] = [];
+  for (const key of GOAL_KEYS) {
+    const goal = goalState(g, key) === 'open' ? goalOf(g, nat, key) : undefined;
+    for (const name of [...(goal?.hold ?? []), ...(goal?.own ?? [])]) {
+      const r = g.byName[name];
+      if (!goal || !r || r.id === n.capital || out.some((x) => x.region === r.id) || r.owner !== nat || r.ctrl !== nat || abroad(g, nat, r) || !r.nb.length) continue;
+      const land = landThreat(g, nat, r, seen, foe);
+      if (land?.how === 'beside') out.push({ region: r.id, town: townName(r), mine: true, goal: `your ${GOAL_NAME[key]}, ${goal.title}`, ...land });
+    }
+  }
+  return out;
+}
+
 const HOW_ORDER = { siege: 0, beside: 1, road: 2, far: 3, sea: 4 };
 
 /**
@@ -261,7 +285,9 @@ export function goalThreatWords(g: Game, nat: string, x: GoalThreat, seen?: Uint
     : x.how === 'beside' ? `${who} ${many ? 'stand' : 'stands'} at ${at}, beside ${x.town}, and can attack it next month.`
     : x.how === 'far' ? `${who} ${many ? 'stand' : 'stands'} at ${at}, three marches from ${x.town}, and nobody of your side stands on the road between. ${many ? 'They' : 'It'} could be at the town next month${x.road!.bare ? ', and nobody stands in it' : ''}.`
     : `${who} ${many ? 'stand' : 'stands'} at ${at}, two marches from ${x.town}. Next month ${it} can reach the town: ${x.road!.bare ? 'nobody stands in it' : `${it} ${many ? 'are' : 'is'} stronger than all your side has on the road and in the town`}.`;
-  const r = g.regions[x.region], there = [...r.units, ...(r.garr ?? [])].filter((c) => !c.dead && c.nat === nat && c.kind !== 'fort').length;
+  const r = g.regions[x.region], own = [...r.units, ...(r.garr ?? [])].filter((c) => !c.dead && c.nat === nat && c.kind !== 'fort'), there = own.length;
+  // (Changsha, April 1941: "You have 2 corps in it", which were a third of a division between them.)
+  const thin = own.reduce((sum, c) => sum + c.divs * c.str, 0) < 0.75 ? ', less than one division in all' : '';
   // (Never the troops already on that road, whose leaving would open it wider: danger.ts says the same of the capital's.)
   const help = helpTo(g, nat, x.region, x.road ? [x.region, x.road.via] : [x.region], seen);
   const can = helpWords(help, there > 0);
@@ -269,7 +295,7 @@ export function goalThreatWords(g: Game, nat: string, x: GoalThreat, seen?: Uint
   // And his allies next door, who are then all the help at hand.)
   const lone = !help || help.months > 1;
   const sea = lone ? seaHelpWords(g, nat, r) : '', friends = lone ? friendsBeside(g, nat, r) : '';
-  return `${where} ${threatWhy(x)} ${there ? `You have ${corpsWord(there)} in it.` : 'You have no corps in it.'}${friends ? ` ${friends}` : ''} ${can}${sea ? ` ${sea}` : ''}`;
+  return `${where} ${threatWhy(x)} ${there ? `You have ${corpsWord(there)} in it${thin}.` : 'You have no corps in it.'}${friends ? ` ${friends}` : ''} ${can}${sea ? ` ${sea}` : ''}`;
 }
 
 const listed = (xs: string[], last = 'and'): string => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} ${last} ${xs[xs.length - 1]}`);

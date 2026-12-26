@@ -632,6 +632,9 @@ export function openRoadTo(g: Game, nat: string, region: number, gone: ReadonlyS
   return 0;
 }
 
+/** Fewer divisions than this are no help to a town while more can come: Changsha in April 1941 was named a tenth of one at Yochow, with five corps next door at Nanchang. */
+const HELP_LEAST = 0.5;
+
 /**
  * (troubleabroad.ts; the campaign playtest of 24 December 2026, find 7.) The nearest army of his that can come to a town of his
  * side's, his goal, as a row names it: the armies at `not` are left out, those in the town already. Of those that can come as
@@ -640,7 +643,9 @@ export function openRoadTo(g: Game, nat: string, region: number, gone: ReadonlyS
  */
 export function helpTo(g: Game, nat: string, target: number, not: number[], seen?: Uint8Array): TownHelp | null {
   const kept = keptNow(g, nat, seen);
-  return nearestHelp(g, nat, target, helpers(g, nat).filter((h) => !not.includes(h.region)), new Map(), true, kept, (h) => openRoadTo(g, nat, h.region, new Set(h.corps), target, kept.sight(nat)));
+  const all = helpers(g, nat).filter((h) => !not.includes(h.region)), real = all.filter((h) => h.corps.reduce((sum, c) => sum + c.divs * c.str, 0) >= HELP_LEAST);
+  const pick = (from: typeof all): TownHelp | null => (from.length ? nearestHelp(g, nat, target, from, new Map(), true, kept, (h) => openRoadTo(g, nat, h.region, new Set(h.corps), target, kept.sight(nat))) : null);
+  return pick(real) ?? (real.length < all.length ? pick(all) : null);
 }
 
 /**
