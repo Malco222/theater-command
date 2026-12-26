@@ -52,8 +52,10 @@ AirHold::Find AirHold::Best(const std::vector<const AirShow::PlaneOut*>& Up, con
 			if (Near > Most) { Most = Near; Middle = A; }
 		}
 		const bool bStream = G->second.Dark.bTold;
-		if (bStream && Held.Group == Id && Held.Lead >= 0)
+		if (bStream && Held.Group == Id && Held.Lead >= 0 && !Now.bCut)
 		{
+			// (not where a shot of the game's own is just over: the picture begins anew, so it begins where most of them are.
+			// Over Bremen by night it came back from the bombs to one bomber with two about her, of 47 in the air.)
 			// (the one the look is on, for as long as anyone is with her; she lost, the nearest to where she was who has company)
 			const AirShow::PlaneOut* Her = nullptr;
 			double Least = 1e18;
@@ -196,6 +198,7 @@ const AirHold::Aim& AirHold::Step(const std::vector<AirShow::PlaneOut>& Planes, 
 		bGo = BetterFor >= (bOwn ? OwnBetterS : BetterS) && HeldFor >= (bOwn ? OwnHeldS : bThin ? BetterS : HeldS) && Now.QuietFor >= QuietS;
 	}
 	Out = Aim();
+	if (Now.bCut) Mates.clear();
 	// (a shot of the game's own is over: back to the formation it held, unless something else is much better)
 	const bool bBack = Now.bCut && !bGo && Held.Plane < 0 && Top.Worth <= Here.Worth * Better;
 	if ((bGo || Now.bCut) && !bBack)

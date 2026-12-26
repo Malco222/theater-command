@@ -5392,3 +5392,5 @@ with what they send (nothing of it is in any recording today, so every golden st
    was right every time and LOW never. Bombs from high up now count 0.8 of the middle height's and from low down 1.15, by day over a target on land (data/battle/air-day.json "height") and by night (air-night.json "height", where the figures
    measured stand). A raid that gets no such order flies at the middle, as the raid card reckons, and is the same to the byte. Not on ships or on troops. The button's sentence says it with bombers in hand (AirHudWords::HintOf), and the result's card
    where most of them bombed from ("From high up, the bombs fell wider."). Tests: air-night, air-rules-day, air_hud_words_test. Look for: HIGH where the guns are many, LOW over a place nobody defends.
+   Mended with it, the night's own camera (item 146's hold): when the shot of the bombs ends, the picture begins again where most of the stream is. It went back to the one bomber it had been on, with two about her of 47 in the air (AirHold::Best,
+   Told::bCut); air_hold_test over the night raid on Bremen.
