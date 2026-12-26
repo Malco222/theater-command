@@ -797,11 +797,8 @@ namespace AirShow
 			auto It = DrawnOver.find(G.Id);
 			if (It == DrawnOver.end()) It = DrawnOver.emplace(G.Id, G.Alt).first;
 			// (after its dive, at once: its bombers are already low over the water, and come back to it there)
-			const double Was = It->second;
 			if (G.Strike == "dive" && bDropped) It->second = Want;
 			else It->second += Clamp(Want - It->second, -10.0 * Dt, 3.0 * Dt);
-			// (how fast the height drawn is changing, for GroupVelocity: none over the step down after a dive)
-			DrawnRate[G.Id] = Dt > 0.0 && !(G.Strike == "dive" && bDropped) ? (It->second - Was) / Dt : 0.0;
 			if (!bDropped) Lowered[G.Id] = It->second - G.Alt;
 			G.Alt = It->second;
 		}
@@ -843,9 +840,7 @@ namespace AirShow
 			auto It = DrawnOver.find(G.Id);
 			if (It == DrawnOver.end()) It = DrawnOver.emplace(G.Id, Height).first;
 			// (let down at up to 20 m a second, a shallow glide at its speed; up again, after the drop, at 3)
-			const double Was = It->second;
 			It->second += Clamp(Want - It->second, -20.0 * Dt, 3.0 * Dt);
-			DrawnRate[G.Id] = Dt > 0.0 ? (It->second - Was) / Dt : 0.0;
 			G.Alt = Floor + It->second;
 		}
 	}
@@ -885,23 +880,6 @@ namespace AirShow
 	}
 
 	Vec Show::GroupVelocity(int GroupId) const
-	{
-		Vec Vel = PathVelocity(GroupId);
-		// A group whose height drawn is the show's own (Heights: the torpedo planes' let-down, a dive bomber's true
-		// height) climbs and sinks as that height does, never as the battle's band changes. The battle takes a torpedo
-		// group from 4,500 m to 1,800 in a step some 12 km out and back up as its torpedoes go; read off the views, that
-		// was a dive of 12 degrees and 80 m with the sea 200 m under them, and a pull up to 6 degrees in the last second
-		// before the drop: Swordfish let go from 22 to 32 m (air_show_test over data/strikes/atlantic.json). Flown as
-		// release 1.5 flew it (SetSmooth off), as it was.
-		if (bSmooth)
-		{
-			const auto Rate = DrawnRate.find(GroupId);
-			if (Rate != DrawnRate.end()) Vel.Z = Rate->second;
-		}
-		return Vel;
-	}
-
-	Vec Show::PathVelocity(int GroupId) const
 	{
 		if (bSmooth)
 		{
@@ -6174,9 +6152,12 @@ namespace AirShow
 			// (from the second half of the run, wave-top whatever her place: the drop is from there)
 			To.Z = Slow > 0.0 ? std::max(Floor, Ahead1) + TorpedoLowM : std::max({ To.Z, Floor + TorpedoLowM, Ahead1 + TorpedoLowM });
 			Cmd K = Steer(C, To, GroupVelocity(G.Id), 0.12, Own * 0.95, C.VMax);
-			// (down to wave-top by her own height alone, a height of its own and not her group's let-down: slowing for
-			// the drop she falls behind her place, and an angle read off the whole way back to it let the last of a
-			// large strike go from 26 to 28 m)
+			// (down to wave-top by her own height alone, never by her place's: steered to her place she climbs and sinks
+			// as the battle's height band for her group does (GroupVelocity, read off its views), and the battle takes
+			// that band back up as the torpedoes go; slowing for the drop she falls behind her place besides. Swordfish
+			// let go from 22 to 32 m, 19 to 20 now (air_show_test over data/strikes/atlantic.json). Her own angle and
+			// nothing else: GroupVelocity itself is every fighter's view of her box and every aircraft's place, and with
+			// the drawn height's rate in it the fights at sea went differently (AIR-SCENE.md item 223))
 			if (Slow > 0.0) K.Gam = Clamp((To.Z - C.P.Z) * 0.12 / std::max(C.Spd, 30.0), -0.25, 0.25);
 			K.Spd = Clamp(K.Spd, Own * 0.95, Lerp(C.VMax, Own, Slow));
 			if (Over < TorpedoLowM * 0.75) K.Gam = std::max(K.Gam, 2.0 * Deg);
