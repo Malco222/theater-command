@@ -686,7 +686,8 @@ describe('one raid names its place one way under city defences (the UI director,
     };
     for (const [place, att, def, where, at] of [['Saar', 'FRA', 'GER', 'in the Saar', 'at the Saar'], ['Lorraine', 'GER', 'FRA', 'in Lorraine', 'at Lorraine'], ['Frankfurt', 'FRA', 'GER', 'at Frankfurt', 'at Frankfurt'], ['Verdun', 'GER', 'FRA', 'at Verdun', 'at Verdun']] as const) {
       const troops = (cd: boolean) => first(cd, 'ground', place, att, def), works = (cd: boolean) => first(cd, 'line', place, att, def, { dig: true });
-      expect(troops(false)).toMatch(new RegExp(`^The troops ${at} should lose about `));
+      // (a raid too small for so many men says so since 26 December 2026, and names the place the same way)
+      expect(troops(false)).toMatch(new RegExp(`^The troops ${at} (should lose about|would lose less than 1%) `));
       expect(troops(true)).toBe(troops(false).replace(`The troops ${at}`, `The troops ${where}`));
       expect(works(false)).toMatch(new RegExp(`^Should take about .* off the fieldworks ${at}, which would leave `));
       expect(works(true)).toBe(works(false).replace(`the fieldworks ${at}`, `the fieldworks ${where}`));

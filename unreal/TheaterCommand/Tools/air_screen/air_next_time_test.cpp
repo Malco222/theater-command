@@ -71,6 +71,15 @@ namespace
 		// An escort left alone, lost all the same: nothing he did.
 		Says(Tip(Raid(4), None), "", "an escort left to itself");
 
+		// Three of the enemy's fighters or more to each of his: the numbers are the lesson, whatever he ordered.
+		Day Few = Raid(1);
+		Few.TheirFighters = 284;
+		Ledger Chased;
+		Chased.Took(Order("attack", { 1 }, ",\"target\":7"), true);
+		Says(Tip(Few, Chased), "284 enemy fighters met your 24. Look for a target with fewer of theirs, or one that more of your own can reach.", "a handful of fighters against hundreds");
+		Few.TheirFighters = 71;
+		Check(Tip(Few, None).empty(), "under three to one: his orders are looked at as before");
+
 		// Sent away from the bombers: half or more of them, and not those called back.
 		Ledger Away;
 		Away.Took(Order("attack", { 1 }, ",\"target\":9"), true);
