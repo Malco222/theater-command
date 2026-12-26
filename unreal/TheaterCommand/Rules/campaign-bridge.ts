@@ -287,6 +287,8 @@ import { cutThroughGuns } from '../../../src/campaign/rails';
 import type { BattleReport, Build, Corps, Game, Kind, Nation, Posture, Region } from '../../../src/campaign/types';
 import { seaWhat, seaWhere } from '../../../src/campaign/sea-words';
 import { sailFirst } from '../../../src/campaign/navy';
+// (the island playtest of 25 December 2026: what a fleet weighs in the sea behind a beach, for the landing card's cure)
+import { fleetPower } from '../../../src/campaign/navy';
 import { watchOpens, watchRow } from '../../../src/campaign/watchnow';
 import { YIELD_ODDS, fights } from '../../../src/campaign/game';
 import { harbourName } from '../../../src/campaign/towns';
@@ -3259,7 +3261,7 @@ function gunsAloneOf(s: Game) {
 // names as his plan, and the shipping that carries his armies.
 
 // (Version 73) Whether the sea behind a beach stays open to the supply ships once the force is ashore: a ticket shaped like the reckoning.
-interface SeaHoldView { sea: number; open: boolean; port: boolean; lines: { label?: string; value?: string; effect?: string }[]; contested?: boolean; island?: boolean; months?: number; rested?: number; known?: { open: boolean; contested: boolean } }
+interface SeaHoldView { sea: number; open: boolean; port: boolean; lines: { label?: string; value?: string; effect?: string }[]; contested?: boolean; island?: boolean; months?: number; rested?: number; need?: number; own?: { total: number }; known?: { open: boolean; contested: boolean; need?: number } }
 /**
  * (The Pacific playtest, 24 December 2026.) The sea behind a beach as the player's card may speak of it: under his fog,
  * the sums made on the enemy his side knows of (navy.ts seaHold, `known`), so that the warning never counts a fleet
@@ -3282,6 +3284,39 @@ function liftLine(s: Game): string {
     const slips = (l.building ?? []).length;
     return `Sea lift: your shipping carries ${l.lift} corps a month, and ${l.left} ${l.left === 1 ? 'is' : 'are'} left this month.${slips ? ` ${slips} lot${slips === 1 ? '' : 's'} of troopships on the slips, the first ready in ${turnToDate(Math.min(...l.building)).label}.` : ''}`;
   } catch { return ''; }
+}
+
+/**
+ * (The island playtest of 25 December 2026, find 1.) What keeps a force ashore fed, for the line under a landing
+ * card's headline. It stood some thirty lines down the card ("Your strength off the Kuriles: 0 ... 111 would keep it
+ * open"), and a player who read the headline alone either lost the army within the month or never sailed at all. Said
+ * here: the strength that keeps the sea behind the beach open (navy.ts seaHold, `need`; under his fog what his side
+ * knows), what he has there now, and which of his own fleets could be there this month (fleetReach; none that
+ * covers the crossing itself). Words only: the order to send a fleet is given on that fleet's own page, as ever, and
+ * no rule reads this.
+ */
+function seaCure(s: Game, h: SeaHoldView, path: number[] = []): string {
+  const me = s.human, need = h.known?.need ?? h.need ?? 0, own = h.own?.total ?? 0;
+  if (!me || Math.round(need) <= 0) return '';
+  const n0 = (x: number): string => Math.round(x).toLocaleString('en-US');
+  // (His own fleets that do not hold that sea yet: in another sea, or in a harbour on this one. Not a fleet at sea on
+  // the crossing itself: the Pacific Carrier Fleet off Wake Island was what kept those waters open to the troopships,
+  // and sent on to the Marshalls it left the landing with no way over.)
+  const near = s.fleets
+    .filter((f) => f.nat === me && f.stance !== 'passage' && !(fleetAtSea(f) && (f.zone === h.sea || path.includes(f.zone))) && !cutOff(s, f) && fleetReach(s, f).includes(h.sea))
+    .map((f) => ({ f, p: fleetPower(s, f) })).filter((x) => x.p >= 0.5).sort((a, b) => b.p - a.p);
+  const sum = near.reduce((t, x) => t + x.p, 0), short = need - own;
+  const stay = 'while the force is ashore';
+  const said = (x: { f: Game['fleets'][number]; p: number }): string => `${fleetName(x.f)} (worth ${n0(x.p)})`;
+  // (Where more than one of them is enough alone, the smallest that is and the strongest: his to choose between.)
+  const enough = near.filter((x) => x.p > short);
+  const who = !near.length ? 'None of your fleets can reach that sea this month.'
+    : enough.length > 1 ? `${cap1(said(enough[enough.length - 1]))} or ${said(enough[0])} can be there this month: send one first, and keep it there ${stay}.`
+    : enough.length === 1 ? `${cap1(said(enough[0]))} can be there this month: send it first, and keep it there ${stay}.`
+    : near.length === 1 ? `${cap1(said(near[0]))} can be there this month, and is too little by itself.`
+    : sum > short ? `Your ${numberWord(near.length)} fleets in reach are worth ${n0(sum)} together: send them first, and keep them there ${stay}.`
+    : `Your ${numberWord(near.length)} fleets in reach are worth ${n0(sum)} together, which is too little.`;
+  return `What keeps it fed: strength of ${n0(need)} ${seaWhere(s.seas[h.sea]?.name ?? '')}${h.known ? ', as far as is known' : ''}. You have ${Math.round(own) > 0 ? n0(own) : 'none'} there. ${who}`;
 }
 
 /** (Version 73) The holding of the sea behind a beach as lines to read, under a heading of its own; nothing where the rules have none. */
@@ -6328,14 +6363,20 @@ function landingCard(s: Game, cs: Corps[], to: number, look = false) {
     // (The month is named, this one counted, as the list's row on a corps with no supplies names it: one count, said one way.)
     const months = `${holdNow?.months === 1 ? 'a month' : `${word(holdNow?.months ?? 0)} months`} on what it carries, this month counted: until ${monthOf(s.turn + Math.max(1, holdNow?.months ?? 1) - 1)} ends${holdNow?.rested ? `, or about ${word(holdNow.rested)} if it rests before it sails` : ''}`;
     const warns: { tone: 'red' | 'amber'; head: string; text: string; also: string }[] = [];
-    if (holdNow && !holdNow.open && !holdNow.island) warns.push({ tone: 'red', head: 'Ashore, then cut off', text: `The force can land, but the enemy can close the ${seaBehind} behind it and the troops would be cut off from their supplies.`, also: `And a force that did get ashore could be cut off: the enemy can close the ${seaBehind} behind it.` });
+    // (The island playtest of 25 December 2026, find 1: "Ashore, then cut off" meant lost within the month, and the
+    // card did not say so. Now it says how long the corps that would sail hold out, as it always did for an island of
+    // its own, and under it what keeps them fed: seaCure.)
+    const lasts = holdNow?.months === 1 ? 'a month' : `${word(holdNow?.months ?? 0)} months`;
+    const cure = holdNow && !holdNow.open ? seaCure(s, holdNow, p.path ?? []) : '';
+    const fed = cure ? `\n${cure}` : '';
+    if (holdNow && !holdNow.open && !holdNow.island) warns.push({ tone: 'red', head: 'Ashore, then cut off', text: `The force can land, but the enemy can close the ${seaBehind} behind it. Cut off from its supplies, it can hold out for about ${months}.${fed}`, also: `And a force that did get ashore could be cut off: the enemy can close the ${seaBehind} behind it, and it would hold out for about ${lasts}.` });
     // (Version 83.1, ruling 134(d).) The test of strength's own head, in the rules' words: red, third in the order,
     // after the fight's own and ASHORE, THEN CUT OFF. The order to sail stays his.
     // (Release 2) The reports he has not checked count here as they do on the attack card (spyreport.ts).
     const said = ashoreSays(s, cs, s.regions[to], s.human, ghostsOf(s, s.human));
     if (said?.warn) warns.push({ tone: 'red', head: said.warn.head, text: said.warn.text, also: said.warn.also });
     if (!p.surprise && !p.air && lossAtSea >= 25) warns.push({ tone: 'amber', head: 'A costly crossing', text: `About ${lossAtSea}% of the force would be lost at sea before it lands.`, also: `And about ${lossAtSea}% of the force would be lost at sea before it lands.` });
-    if (holdNow && !holdNow.open && holdNow.island) warns.push({ tone: 'amber', head: 'Ashore, but on its own', text: `The force can take ${place}, but the enemy can close the ${seaBehind} behind it. Cut off, it can hold out for about ${months}.`, also: `And a force that took ${place} would be on its own: the enemy can close the ${seaBehind} behind it, and cut off it can hold out for about ${months}.` });
+    if (holdNow && !holdNow.open && holdNow.island) warns.push({ tone: 'amber', head: 'Ashore, but on its own', text: `The force can take ${place}, but the enemy can close the ${seaBehind} behind it. Cut off, it can hold out for about ${months}.${fed}`, also: `And a force that took ${place} would be on its own: the enemy can close the ${seaBehind} behind it, and cut off it can hold out for about ${months}.` });
     if (holdNow && holdNow.contested) warns.push({ tone: 'amber', head: 'Ashore, on a contested sea', text: `The force can land and the ${seaBehind} behind it is yours today. But the enemy can bring ships enough to fight you for it, and if he wins the troops are cut off.`, also: `And the ${seaBehind} behind the force is contested: yours today, but the enemy can bring ships enough to fight you for it.` });
     // (The Pacific playtest, 24 December 2026.) The fight for the beach is fought by the corps as they step ashore:
     // the crossing first takes its share of every corps' men and order (navy.ts crossing). The card gave the odds of
@@ -6405,7 +6446,16 @@ function landOn(ids: number[], to: number) {
   forgetMarch(s, moved.map((m) => m.id)); // (an order carried out ends a standing march; one refused leaves it standing)
   const bits: string[] = [];
   if (r.ok) {
-    bits.push(r.taken ? `The landing at ${s.regions[to].name} has succeeded: the troops are ashore.` : `The landing at ${s.regions[to].name} was thrown back into the sea.`);
+    // (The replay of the mended peace, 26 December 2026, find 3: "The landing at Seoul has succeeded: the troops are
+    // ashore" while its town still held, and the corps was gone a month later. Ashore beside a town that holds, the
+    // province and its harbour are not his until it falls, and the note says so in the place of "has succeeded".)
+    const there = s.regions[to], me = s.human;
+    const holds = !!r.taken && !!me && there.ctrl !== me && !allied(s, me, there.ctrl);
+    let town = there.name;
+    try { town = townSiege(s, to)?.town ?? there.name; } catch { /* (its province's name stands) */ }
+    bits.push(!r.taken ? `The landing at ${there.name} was thrown back into the sea.`
+      : holds ? `The troops are ashore at ${there.name}, but ${town === there.name ? 'the town' : town} still holds: it is under siege, and ${there.port ? 'its harbour is' : 'the province is'} not yours until it falls.`
+        : `The landing at ${there.name} has succeeded: the troops are ashore.`);
     if (r.lostAtSea && r.lostAtSea >= 100) bits.push(`${r.lostAtSea.toLocaleString('en-US')} men were lost on the crossing.`);
     // (The UI director, 18 November 2026: a notice holds three lines at most. The landing's own sentence and what it
     // cost; what the attack did to the defenders' works is the battle report's to say.)

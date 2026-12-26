@@ -1949,6 +1949,13 @@ export const fleetsInReach = (g: Game, nat: string, path: number[], to?: Region)
 
 /** The line on how long a force cut off on an island lasts. */
 const holdsOut = (months: number): string => `cut off, the force can hold out for about ${monthsLong(months)} on what it carries`;
+/**
+ * The same for a beach that is no island of its own (the island playtest of 25 December 2026, find 1: five corps landed
+ * at Kushiro under "Ashore, then cut off" laid down their arms the next month, and the card had not said how soon).
+ * Hunger is one rule for every corps with no supplies (game.ts UNFED), so the months are counted the same way.
+ */
+const strandedFor = (months: number): string => `the force ashore would be cut off from its supplies, and can hold out for about ${monthsLong(months)} on what it carries`;
+const cutOffSaid = (island: boolean, months: number): string => (island ? holdsOut(months) : strandedFor(months));
 
 /**
  * How many months these corps would hold out once ashore and cut off. A corps lays down its arms when its order is
@@ -1963,13 +1970,12 @@ function forceMonths(cs: Corps[], risk: number, odds: number | null, rested = fa
   return monthsUnfed(clamp(org - wear, 0, 1));
 }
 
-/** The sea behind a beach as these corps would find it: how long they themselves would last cut off on an island, where a fresh force's three months would promise too much. */
+/** The sea behind a beach as these corps would find it: how long they themselves would last cut off (on an island of its own or on any other shore), where a fresh force's three months would promise too much. */
 function holdFor(h: SeaHold, cs: Corps[], risk: number, odds: number | null): SeaHold {
-  if (!h.island) return h;
   const months = forceMonths(cs, risk, odds), rested = forceMonths(cs, risk, odds, true);
   if (months === h.months) return h;
-  const was = holdsOut(h.months);
-  return { ...h, months, ...(rested > months ? { rested } : {}), lines: h.lines.map((l) => (l.effect === was ? { ...l, effect: holdsOut(months) } : l)) };
+  const was = cutOffSaid(h.island, h.months);
+  return { ...h, months, ...(rested > months ? { rested } : {}), lines: h.lines.map((l) => (l.effect === was ? { ...l, effect: cutOffSaid(h.island, months) } : l)) };
 }
 
 /**
@@ -2059,7 +2065,7 @@ export function seaHold(g: Game, nat: string, path: number[], to: Region): SeaHo
   lines.push({ label: `Your strength ${seaWhere(name)}`, value: round(own.total), effect: `${afloat}; ${needT <= 0 ? `the enemy has too little in reach to close it${asKnown}` : contestedT ? `more than the ${round(needT)} that keep it open today, and fewer than the ${round(foeT)} he can bring` : openT ? `more than the ${round(needT)} that keep it open` : `${round(needT)} would keep it open: one for every ${NAVY.closed.ratio} of his`}` });
   lines.push({
     label: 'The sea behind the beach', value: contestedT ? 'contested' : openT ? 'stays open' : 'can be closed',
-    effect: contestedT ? 'yours today, but he can bring enough to fight you for it' : openT ? 'the supply ships reach the force' : island ? holdsOut(months) : 'the force ashore would be cut off from its supplies',
+    effect: contestedT ? 'yours today, but he can bring enough to fight you for it' : openT ? 'the supply ships reach the force' : cutOffSaid(island, months),
   });
   if (!to.port) lines.push({ label: 'A harbour', value: `none at ${to.name}`, effect: 'the force is fed only once it holds a port on an open sea' });
   // (The campaign playtest of 24 December 2026, the landings: a force starved in its second month ashore because the
