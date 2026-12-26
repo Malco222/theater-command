@@ -66,8 +66,18 @@ export function staffCount(t: ConvoyTicket): number {
   const night = ((t.place.light.hours * 3600) / CONVOY.tick) * tick;
   return Math.max(STAFF_LEAST, Math.min(STAFF_NIGHTS, Math.floor(STAFF_WORK / Math.max(1, night))));
 }
-/** The most sim steps one picture works (60 battle seconds: a stall never runs the night away). */
+/** The most sim steps one call works (a stall never runs the night away). */
 const MOST_STEPS = 600;
+/**
+ * The most real time one call spends stepping the night, in milliseconds (judgment; M), and the most real time a call
+ * is taken to stand for. Without a compiler for hot code a great night's step costs a third of a millisecond, and the
+ * quiet hours at four times the clock ask for 800 steps a second: worked through whatever they cost, a call would
+ * hold the picture for a frame and more. Past the budget the rest of that call's clock is dropped, so the greatest
+ * nights' quiet hours pass a little slower than the clock says and the picture stays smooth; the action, a step every
+ * three seconds, never comes near it. The scene may call ten times a second or once (the sea scene of 26 December
+ * calls less often during the action): up to a second is taken as it is.
+ */
+const STEP_MS = 5, MOST_REAL = 1;
 
 const r1 = (x: number): number => Math.round(x * 10) / 10;
 const r3 = (x: number): number => Math.round(x * 1000) / 1000;
@@ -121,17 +131,33 @@ export function nightTick(n: NightDesk, sim: ConvoySim, me: Side, speed: number,
   // (handed over: the night stands still until the staff's count is whole, and is theirs from that picture on)
   if (n.hand) { if (n.staff.done && !sim.over) { n.hand = false; sim.command({ do: 'dice' }, me); } return; }
   if (still) return;
-  n.owed += Math.min(0.25, Math.max(0, real)) * speed;
-  let steps = 0;
-  while (!sim.over && steps < MOST_STEPS) {
+  n.owed += Math.min(MOST_REAL, Math.max(0, real)) * speed;
+  const t1 = Date.now();
+  let steps = 0, late = false;
+  while (!sim.over && steps < MOST_STEPS && !late) {
     if (sim.worked !== n.at) { n.tempo = sim.tempo(me); n.at = sim.worked; }
     const cost = DT / n.rates[n.tempo];
     if (n.owed < cost) break;
     sim.step();
     n.owed -= cost;
     steps++;
+    late = steps % 8 === 0 && Date.now() - t1 >= STEP_MS;
   }
-  if (steps >= MOST_STEPS) n.owed = 0;
+  if (steps >= MOST_STEPS || late) n.owed = 0;
+}
+
+/**
+ * The staff's own nights worked for up to 'ms' milliseconds and nothing else: no clock moves and no view is made
+ * (TC.convoyCount). For a scene that asks for the night's view less often than it draws, so that the count is still
+ * whole by dawn. { share, done }: how much of the count is done, 0 to 1, and whether it is whole.
+ */
+export function nightCount(n: NightDesk, ms?: number): { share: number; done: boolean } {
+  const most = Math.min(STAFF_MS_OVER, Math.max(0, Number.isFinite(Number(ms)) ? Number(ms) : STAFF_MS));
+  if (!n.staff.done && most > 0) {
+    const t0 = Date.now();
+    do { n.staff.work(STAFF_CHUNK); } while (!n.staff.done && Date.now() - t0 < most);
+  }
+  return { share: r3(n.staff.share), done: n.staff.done };
 }
 
 /** The pace changed by the table (the scene's own camera, or a test): each tempo's battle seconds to a real one. */
@@ -241,8 +267,11 @@ export function nightHead(t: ConvoyTicket, me: Side, n?: Pick<NightDesk, 'open'>
   const boats = t.place.fleets.filter((f) => f.side === 'att').reduce((s, f) => s + Math.min(20, f.n), 0);
   const escorts = t.place.fleets.filter((f) => f.side === 'def').reduce((s, f) => s + f.n, 0);
   const side = (s: Side) => ({ nat: t[s].nat, adj: t[s].adj, human: s === me, fleets: t.place.fleets.filter((f) => f.side === s).map((f) => f.name) });
+  // (a guard of more than sixteen fights as sixteen pieces, several escorts to a piece, sim.ts: the head says so, since
+  // the numbers on the screen are the ships that came and the pieces on the sea are fewer)
+  const groups = escorts > 16 ? ` The escorts sail in ${countWords(16)} groups${me === 'def' ? ', and a group takes your orders as one' : ''}.` : '';
   const lines = [
-    `${capital(nof(boats, 'boat', 'boats'))} against ${nof(escorts, 'escort', 'escorts')} and ${nof(t.place.ships, 'merchant ship', 'merchant ships')}.`,
+    `${capital(nof(boats, 'boat', 'boats'))} against ${nof(escorts, 'escort', 'escorts')} and ${nof(t.place.ships, 'merchant ship', 'merchant ships')}.${groups}`,
     lightWords(t),
     // (the pack is not told the escorts' kit on a campaign's night: it learns of radar by being found, sim.ts hold)
     ...(me === 'def' || n?.open ? [kitWords(t)] : []),
@@ -316,7 +345,31 @@ function escortLine(u: ConvoyUnit, name: (id: number) => string, more: { shellIn
         : x.doing === 'rescue' ? 'picking up survivors' : x.doing === 'move' ? 'steaming to the spot you gave' : '';
   const stays = more?.stayFor ? `keeps station ${Math.max(1, Math.ceil(more.stayFor / 60))} min more` : '';
   const whose = x.order ? 'your order' : '';
-  return capital([about, by, stays, whose].filter(Boolean).join(' · ')) + '.';
+  // (in a guard of more than sixteen a piece stands for several escorts: its sentence says how many are left of it, so
+  // that "Escort 4" is not read as one ship under a head that counts 45)
+  const group = (x.ships0 ?? 1) > 1 ? (x.ships > 1 ? `a group of ${countWords(x.ships)} escorts` : 'the last escort of its group') : '';
+  return capital([group, about, by, stays, whose].filter(Boolean).join(' · ')) + '.';
+}
+
+/** A piece in two words for a small card, and the card's tone: 'calm', 'busy' (on its way to a fight), 'alarm' (in one, or hunted) or 'out'. */
+function pieceBrief(u: ConvoyUnit): { brief: string; tone: 'calm' | 'busy' | 'alarm' | 'out' } {
+  const x = u.extra as ConvoyUnit['extra'] & { doing?: string; doomed?: boolean };
+  if (u.state === 'gone') return { brief: 'Lost', tone: 'out' };
+  if (u.kind === 'ss') {
+    if (x.doing === 'left') return { brief: 'Gone home', tone: 'out' };
+    if (x.doing === 'out') return { brief: 'On her way', tone: 'out' };
+    if (x.doing === 'up' || x.doing === 'gun') return { brief: x.doomed ? 'Sinking' : 'Forced up', tone: 'alarm' };
+    if (x.heardNames?.length) return { brief: 'Hunted', tone: 'alarm' };
+    if (x.doing === 'close') return x.wait ? { brief: 'Waiting', tone: 'calm' } : x.join ? { brief: 'Joining', tone: 'calm' } : { brief: 'Going in', tone: 'busy' };
+    if (x.doing === 'away') return { brief: (x.tubes ?? 0) === 0 ? 'Reloading' : 'Drawing off', tone: 'calm' };
+    return { brief: x.doing === 'evade' ? 'Slipping away' : x.doing === 'deep' ? 'Keeping quiet' : capital(DIVE_WORDS[x.dive ?? 'surfaced']), tone: 'calm' };
+  }
+  const brief: Record<string, [string, 'calm' | 'busy' | 'alarm']> = {
+    screen: ['On station', 'calm'], back: ['Going back', 'calm'], run: ['Running in', 'busy'], search: ['Searching', 'busy'], attack: ['Attacking', 'alarm'],
+    open: ['Firing', 'alarm'], rescue: ['Rescue', 'busy'], move: ['Steaming', 'busy'],
+  };
+  const b = brief[x.doing ?? ''] ?? ['On station', 'calm'];
+  return { brief: b[0], tone: b[1] };
 }
 
 /** The plan's own sentence under its buttons: what stands, who set it, and what waits on it. */
@@ -344,8 +397,8 @@ export interface NightView {
   score: { sunk: number; ships: number; boatsLost: number; boats: number; escortsLost: number; escorts: number };
   /** The standing plan (a smart night's): what is picked on each row, who set it, its sentence, and whether its two own buttons can be pressed. */
   plan: { by: 'staff' | 'player'; picked: Record<string, string>; note: string; go: boolean; staff: boolean } | null;
-  /** Each of his own pieces: its sentence, the order of his it is under (none: its captain's or the plan's), and the buttons that cannot be pressed now, each with why. */
-  pieces: Record<string, { line: string; order?: string; no?: Record<string, string> }>;
+  /** Each of his own pieces: its sentence, the same in two words for a small card with the card's tone, the order of his it is under (none: its captain's or the plan's), and the buttons that cannot be pressed now, each with why. */
+  pieces: Record<string, { line: string; brief: string; tone: 'calm' | 'busy' | 'alarm' | 'out'; order?: string; no?: Record<string, string> }>;
   /** How far the staff's own nights for the card are fought, 0 to 1 (the after card compares his night with them). */
   staffShare: number;
   /**
@@ -378,7 +431,7 @@ export function nightDesk(n: NightDesk, sim: ConvoySim, me: Side, speed: number,
       if (!sim.ticket.place.smart) no.free = 'No standing plan is in use tonight.';
       else if (!x.order && !more[u.id]?.stayFor) no.free = 'It follows the plan already.';
     }
-    pieces[u.id] = { line: u.kind === 'ss' ? boatLine(u, more[u.id]) : escortLine(u, (id) => names.get(id) ?? 'a boat', more[u.id]), ...(x.order ? { order: String(x.order) } : {}), ...(Object.keys(no).length ? { no } : {}) };
+    pieces[u.id] = { line: u.kind === 'ss' ? boatLine(u, more[u.id]) : escortLine(u, (id) => names.get(id) ?? 'a boat', more[u.id]), ...pieceBrief(u), ...(x.order ? { order: String(x.order) } : {}), ...(Object.keys(no).length ? { no } : {}) };
   }
   const p = v.standing;
   const left = Math.max(0, sim.limit - sim.worked);

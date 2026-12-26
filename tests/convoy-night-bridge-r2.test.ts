@@ -115,7 +115,7 @@ describe('a night opened', () => {
     expect(v.convoy).toMatchObject({ smart: true, pace: { tempo: 'quiet', rate: 600, speed: 0 }, score: { sunk: 0, ships: 44, boatsLost: 0, boats: 8, escortsLost: 0, escorts: 6 }, plan: { by: 'staff', picked: { screen: 'balanced' }, go: false, staff: false } });
     expect(v.convoy.plan.note).toBe(`Your staff's plan. ${SCREEN_WORDS.balanced} None is away now.`);
     expect(Object.keys(v.convoy.pieces).length).toBe(6);
-    expect(v.convoy.pieces[v.units.find((u: any) => u.kind === 'dd').id]).toEqual({ line: 'On its station.', no: { free: 'It follows the plan already.' } });
+    expect(v.convoy.pieces[v.units.find((u: any) => u.kind === 'dd').id]).toEqual({ line: 'On its station.', brief: 'On station', tone: 'calm', no: { free: 'It follows the plan already.' } });
     expect(v.convoy.dark.words).toMatch(/^(\w+ hours?)( and \w+ minutes?)? of dark left\.$/);
   });
 
@@ -219,6 +219,34 @@ describe('a night opened', () => {
     expect(v.convoy.staffShare).toBeGreaterThan(0);
     expect(v.convoy.staffShare).toBeLessThan(1);
     TC().battleEnd();
+  });
+
+  it('TC.convoyCount works the staff\'s nights and moves nothing; a call may stand for up to a second', () => {
+    TC().convoyNightStart({ role: 'def', night: 'first-pack', seed: 3 });
+    TC().battleSpeed(1);
+    const t0 = TC().battleTick(0.1).t;
+    const a = TC().convoyCount(3);
+    expect(a.done).toBe(false);
+    expect(a.share).toBeGreaterThan(0);
+    for (let k = 0; k < 5; k++) TC().convoyCount(3);
+    const b = TC().convoyCount();
+    expect(b.share).toBeGreaterThan(a.share);
+    // (the night itself stood still meanwhile, and its view says the same share)
+    const v = TC().battleView();
+    expect(v.t).toBe(t0);
+    expect(v.convoy.staffShare).toBe(b.share);
+    expect(TC().convoyCount(-5)).toEqual({ share: b.share, done: false });
+    // A scene that calls once a second during the action: the second is taken whole (a quarter of it, before).
+    TC().convoyPace({ quiet: 30 });
+    expect(TC().battleTick(1).t - t0).toBeCloseTo(30, 0);
+    expect(TC().battleTick(5).t - t0).toBeCloseTo(60, 0);
+    // (the night handed over and closed: no night is open, and the call says so without a throw)
+    TC().convoyOrder({ do: 'dice' });
+    let v2 = TC().battleView(), guard = 0;
+    while (!v2.over && guard++ < 20000) { TC().convoyCount(12); v2 = TC().battleTick(0.25); }
+    expect(TC().convoyCount().done).toBe(true);
+    expect(TC().battleEnd()).not.toBeNull();
+    expect(TC().convoyCount(2)).toBeNull();
   });
 
   it('the staff counts thirty nights, fewer of the greatest, by the ticket alone', () => {
