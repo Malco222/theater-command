@@ -173,7 +173,7 @@ import { closeLine, escapeOn, escapeView, lineCost, lineOpen, lineText, openLine
 import { armPartisans, armsCost, armsOn, buildDummy, dummyCost, dummyOn, opsView, setArmsRule, setDummyRule, setSwapRule, swapAgent, swapOn, whyNotArm, whyNotDummy, whyNotSwap } from '../../../src/campaign/spyops';
 import { SPYCRAFT, buildVans, coverOn, dropAgent, dropCost, dropOn, dropRiskPct, radioOn, setCoverRule, setDropRule, setRadio, setRadioRule, takeCover, vansCost, whyNotCover, whyNotDrop, whyNotRadio, whyNotVans, type Cover, type Radio } from '../../../src/campaign/spycraft';
 import { secretWarOn, secretWarSettable } from '../../../src/campaign/secretwar';
-import { adrift, baseTargets, cutOff, cutOffHomeTip, cutOffLine, struckLine, bookBaseOf, fleetReach, harbourFor, landingTargets, passageWhy, safeHarbour, seaAt as seaUnder, seaReading, seekOnceOn, setSeekOnce, beatReachOn, setBeatReach, voyageMonths, whyNotLand, whyNotShip, whyNotShipAll, canShip } from '../../../src/campaign/navy';
+import { adrift, baseTargets, cutOff, cutOffHomeTip, cutOffLine, struckLine, bookBaseOf, fleetReach, harbourFor, landingTargets, passageWhy, safeHarbour, seaAt as seaUnder, seaReading, seekOnceOn, setSeekOnce, beatReachOn, setBeatReach, voyageMonths, whyNotLand, whyNotShip, whyNotShipAll, canShip, surfaceShips } from '../../../src/campaign/navy';
 import { gateBars, gateSpot, gateViews } from '../../../src/campaign/gates';
 import { armyHolds, armyRound, armyStands, atFront, frontIdle, heldArmies, holdArmy, holdRear, holdsLine, nextArmy, rearToPost, releaseHolds, roundCount, roundQuestion, roundWords, settleStands, standArmy, wokenArmies } from '../../../src/campaign/round';
 import { AIR, MISSION, airRange, airTargets, fightersOver, flakGuns, forecastAir, gunsAt as gunsRound, gunsStop, km as airKm, moveTargets, noneSeen, overOcean, seenAgo, skyOver, standingGuns, whyNotMission } from '../../../src/campaign/air';
@@ -267,7 +267,7 @@ import { armourHalf, armourWords } from './moves-armour';
 import { bombedRow } from './bombed-row';
 import { fedHalf, fedPlan, savedAlready } from './moves-fed';
 import { heldAct, heldHalf, heldMonth, heldTip } from './moves-held';
-import { looseWords, openRings, ringHalf, ringMonth, shutRing, storesWords, type OpenRing } from './moves-ring';
+import { looseWords, openRings, ringHalf, ringMonth, shutRing, stillFed, storesWords, type OpenRing } from './moves-ring';
 import { eachOnce, nobodyFrees, onceInAMonth, watchersMonth } from './world-news';
 import { landingRow, wayAct, wayHalf, wayMoney, wayOffer } from './moves-way';
 import { planReserves, reservesOf, sendNewCorps } from '../../../src/campaign/reserves';
@@ -9569,7 +9569,8 @@ function todoRows(s: Game): TodoRow[] {
       let loose: OpenRing | undefined;
       try { loose = openRings(s).find((x) => theirs.some((v) => v.region === x.at)); } catch { /* the row stands as it was */ }
       if (loose) { out.push(looseWords(s, loose, theirs.length === 1 ? offer : '')); theirs.splice(theirs.findIndex((v) => v.region === loose.at), 1); }
-      if (theirs.length) out.push({ k: `siege:${theirs[0].region}`, t: theirs.length === 1 ? `YOU BESIEGE ${theirs[0].town.toUpperCase()}` : `YOU BESIEGE ${theirs.length} TOWNS`, tip: `${theirs.map((v) => v.town).slice(0, 4).join(', ')}. ${theirs.length === 1 ? storesWords(theirs[0]) : ''}${theirs.length > 1 ? 'Starve them out, or storm them: click to select your army at the first' : `${theirs[0].closed && !theirs[0].bySea && theirs[0].left <= 0 ? 'Storm it, or wait' : 'Starve it out, or storm it'}: click to select your army there`}, and STORM on its card attacks the town.${offer}` });
+      const noFleet = !s.fleets.some((f) => f.nat === me.id && surfaceShips(f) > 0);
+      if (theirs.length) out.push({ k: `siege:${theirs[0].region}`, t: theirs.length === 1 ? `YOU BESIEGE ${theirs[0].town.toUpperCase()}` : `YOU BESIEGE ${theirs.length} TOWNS`, tip: `${theirs.map((v) => v.town).slice(0, 4).join(', ')}. ${theirs.length === 1 ? storesWords(theirs[0], noFleet) : ''}${theirs.length > 1 ? `${theirs.every(stillFed) ? 'All of them are still fed, so waiting takes none: storm them' : 'Starve them out, or storm them'}: click to select your army at the first` : `${stillFed(theirs[0]) ? 'To storm it' : theirs[0].closed && theirs[0].left <= 0 ? 'Storm it, or wait' : 'Starve it out, or storm it'}${stillFed(theirs[0]) ? ',' : ':'} click to select your army there`}, and STORM on its card attacks the town.${offer}` });
     }
   } catch { /* a campaign from history has no sieges */ }
   // His corps that hunger takes this month or next: they carry stores for about three months, then lay down their arms.
