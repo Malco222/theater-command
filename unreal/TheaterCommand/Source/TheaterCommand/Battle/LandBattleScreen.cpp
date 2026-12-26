@@ -3487,9 +3487,10 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 				DrawChip(StateWords, StatePaper, StateInk, -1.0, Right - StateW, LineY, ChipH, true, 14);
 				Right -= StateW + 4.0;
 			}
-			else if (T.bHidden)
+			else if (T.bHidden && !(bClear && T.OrderKind == "withdraw"))
 			{
-				// (hidden in woods from the enemy: Brian's forest mark on the tile, 22 November 04:19Z)
+				// (hidden in woods from the enemy: Brian's forest mark on the tile, 22 November 04:19Z. The plainer screen: not
+				// on one that falls back through them, which lies in wait for nobody and needs the room for its words)
 				Forest(Right - 18.0, LineY, 18.0, LeafInk, 14);
 				Right -= 22.0;
 			}
