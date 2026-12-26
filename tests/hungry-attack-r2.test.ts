@@ -7,7 +7,10 @@ import { vi } from 'vitest';
 vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
 
 import { describe, expect, it } from 'vitest';
+import { fairTargets } from '../src/campaign/aims';
 import { addCorps, computeSupply, declareWar, storesEnd } from '../src/campaign/game';
+import { directiveOdds, govOf, takeable } from '../src/campaign/government';
+import { prizesInReach } from '../src/campaign/towns';
 import { seasUnbarred } from '../src/campaign/forgotten';
 import { SURE, attacksNow } from '../src/campaign/goodattacks';
 import { shoresNow } from '../src/campaign/goodshores';
@@ -87,5 +90,17 @@ describe('a shore no supply ship of his could follow to', () => {
     expect(list.dry.length).toBeGreaterThan(0);
     for (const x of [...list.shores, ...list.strong, ...list.poor]) expect(g.regions[x.to].seas.some((z) => !!seasUnbarred(g, 'ITA')[z])).toBe(true);
     for (const id of list.dry) expect(list.shores.map((x) => x.to)).not.toContain(id);
+  }, 60000);
+});
+
+describe('what is asked of him', () => {
+  // (The same war: the war cabinet wanted Juba, and after Athens fell the next aim was "Take Khartoum"; no lorry of his goes to either.)
+  it('is no place his supplies would not follow to: neither a directive of the cabinet nor an aim', () => {
+    const g = sudan(), hungry = (id: number): boolean => storesEnd(g, 'ITA', g.regions[id]);
+    const near = prizesInReach(g, 'ITA', 200).map((p) => p.region), dry = near.filter((id) => hungry(id) && directiveOdds(g, 'ITA', id) > 1);
+    expect(dry.map((id) => g.regions[id].name)).toContain('Wad Medani');
+    const asked = [...takeable(g, 'ITA', govOf(g, 'ITA')!).map((x) => x.p.region), ...fairTargets(g, 'ITA', 0.1).map((x) => x.r.id)];
+    expect(asked.length).toBeGreaterThan(0);
+    expect(asked.filter(hungry)).toEqual([]);
   }, 60000);
 });

@@ -28,7 +28,7 @@ import { KIND, MEN_PER_DIV, STACK, type Corps, type Directive, type Game, type G
 import { COMMAND, corpsOf, popular, rankOf, serving } from './commanders';
 import { raisable } from './manpower';
 import { BUDGET, corpsCost, corpsName, income, specOf, upkeepTotal } from './economy';
-import { allied, assess, atWar, chanceOn, corpsBase, frontage, headline, homeLost, hostileUnits, limitAttackers, theName, DEFENCE } from './game';
+import { allied, assess, atWar, chanceOn, corpsBase, frontage, headline, homeLost, hostileUnits, limitAttackers, storesEnd, theName, DEFENCE } from './game';
 import { stationShut, whyStationBars } from './far';
 import { DIPLOMACY, pcIncome } from './diplomacy';
 import { CIVIC, civicLevel, civicOffers, civicSum } from './buildings';
@@ -612,7 +612,7 @@ function armyRanks(g: Game, nat: string, towns: Region[]): Map<number, 0 | 1 | 2
  * not been given. Of each of these the front where his army fights comes first, a hard town there before a
  * fair one on another front (armyRanks).
  */
-function takeable(g: Game, nat: string, st: GovState, only: (r: Region) => boolean = () => true): Target[] {
+export function takeable(g: Game, nat: string, st: GovState, only: (r: Region) => boolean = () => true): Target[] {
   const T = GOV.directives.take;
   const all: Target[] = [];
   for (const p of prizesInReach(g, nat, 200)) {
@@ -621,6 +621,9 @@ function takeable(g: Game, nat: string, st: GovState, only: (r: Region) => boole
     // A town he has promised of his own accord is his word already: the cabinet does not order it as well.
     if (st.vow?.region === r.id) continue;
     if (besieged(g, r)) { const by = besiegerOf(g, r); if (by && (by === nat || allied(g, nat, by))) continue; }
+    // (The newcomer's playtest of 26 December 2026, Italy: "The war cabinet wants Juba taken", five provinces past the last
+    // lorry, where the corps that took it would lay down its arms three months later.)
+    if (storesEnd(g, nat, r)) continue;
     const odds = directiveOdds(g, nat, r.id);
     if (odds <= 0 || odds < T.least) continue;
     const asked = st.asked?.[r.id];

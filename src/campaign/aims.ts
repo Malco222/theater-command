@@ -30,7 +30,7 @@ import { majorsOf } from './diplomacy';
 import { orderDoor, townsDoor } from './doorwords';
 import { BUDGET, corpsCost, income, scheduledDivisions, specOf, upkeepTotal } from './economy';
 import { inExile } from './exile';
-import { EASTERN, allied, atWar, bloc, callUpHeld, theName, theWords, theatreName } from './game';
+import { EASTERN, allied, atWar, bloc, callUpHeld, storesEnd, theName, theWords, theatreName } from './game';
 import { cutOffPlaces, storesMonths } from './forgotten';
 import { GOAL_KEYS, GOAL_NAME, fieldDivisions, goalBarred, goalChecks, goalOf, goalState, landOf, type Goal, type GoalKey } from './goals';
 import { directiveOdds, gaveUp, threatOdds } from './government';
@@ -163,13 +163,14 @@ const finished = (g: Game, nat: string): number => techOf(g, nat)?.done.length ?
 const homeOf = (r: Region, nat: string): boolean => (r.first ?? r.owner) === nat && !r.overseas;
 
 /** Enemy-held provinces in reach of his front against which his attack card, with his corps in reach brought up, reads `least` or better: the richest first. One his side already stands round is about to fall, and is left out. */
-function fairTargets(g: Game, nat: string, least: number): { r: Region; capitalOf: string | null }[] {
+export function fairTargets(g: Game, nat: string, least: number): { r: Region; capitalOf: string | null }[] {
   if (fairMemo && fairMemo.g === g && fairMemo.nat === nat && fairMemo.least === least) return fairMemo.out;
   const out: { r: Region; capitalOf: string | null }[] = [];
   for (const p of prizesInReach(g, nat, 200)) {
     const r = g.regions[p.region];
     if (besieged(g, r)) { const by = besiegerOf(g, r); if (by && (by === nat || allied(g, nat, by))) continue; }
-    if (directiveOdds(g, nat, r.id) < least) continue;
+    // (The newcomer's playtest of 26 December 2026: "Take Khartoum", where no lorry of Italy's follows and its corps would starve.)
+    if (storesEnd(g, nat, r) || directiveOdds(g, nat, r.id) < least) continue;
     out.push({ r, capitalOf: p.capitalOf && atWar(g, nat, p.capitalOf) ? p.capitalOf : null });
   }
   if (fairMemo) fairMemo = { g, nat, least, out };
