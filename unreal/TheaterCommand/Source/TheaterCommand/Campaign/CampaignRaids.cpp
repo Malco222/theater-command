@@ -2,6 +2,7 @@
 
 #include "Campaign/CampaignMapActor.h"
 #include "Campaign/CampaignSounds.h"
+#include "Campaign/MapRaidNight.h"
 #include "Campaign/TheaterSpeed.h"
 #include "Campaign/TheaterStillMesh.h"
 #include "Engine/World.h"
@@ -37,12 +38,14 @@ namespace
 	/**
 	 * The coat of a machine high over the table: what stands between it and the eye gives back the sky, so it is paler
 	 * and a little greyer than the same machine on the ground. In its own paint an olive bomber was lost on green land.
+	 * (Air: how much of the sky there is of it. By night more, or she is a black shape on a black town.)
 	 */
-	FColor HighCoat(const FColor& Coat)
+	FColor HighCoat(const FColor& Coat, float Air)
 	{
 		const FLinearColor Paint(Coat);
 		const float Grey = 0.30f * Paint.R + 0.59f * Paint.G + 0.11f * Paint.B;
-		FLinearColor Seen(FMath::Lerp(Paint.R, Grey, 0.19f) * 1.50f + 0.050f, FMath::Lerp(Paint.G, Grey, 0.19f) * 1.50f + 0.058f, FMath::Lerp(Paint.B, Grey, 0.19f) * 1.50f + 0.067f);
+		const float Greyed = 0.45f * Air, Lit = 1.0f + 1.2f * Air, Hazed = 0.15f * Air;
+		FLinearColor Seen(FMath::Lerp(Paint.R, Grey, Greyed) * Lit + 0.80f * Hazed, FMath::Lerp(Paint.G, Grey, Greyed) * Lit + 0.92f * Hazed, FMath::Lerp(Paint.B, Grey, Greyed) * Lit + 1.06f * Hazed);
 		FColor Out = Seen.GetClamped().ToFColor(true);
 		Out.A = Coat.A;
 		return Out;
@@ -81,6 +84,7 @@ void ACampaignMapActor::BeginTrueRaid(FFlight& Flight)
 	{
 		Before += &Other != &Flight && Other.True.IsValid() && Other.Sortie.Region == Sortie.Region && Other.Sortie.To.Equals(Sortie.To, 0.5) && Flight.Began - Other.Began < 3.0 ? 1 : 0;
 	}
+	Raid.bLeads = Before == 0;
 	// (what may burn of it: no more than a dozen fires are lit by raids at one time, and every raid lights something)
 	Raid.Fires = 12;
 	for (const FRaidHit& Kept : RaidHits) { Raid.Fires -= Kept.bFire && Flight.Began - Kept.When < 20.0 ? 1 : 0; }
@@ -183,6 +187,7 @@ void ACampaignMapActor::EndTrueRaid(FFlight& Flight)
 			Hit.Own = Own;
 			Hit.bFire = Struck.bFire;
 			Hit.bSea = Struck.bSea;
+			Hit.Town = Flight.Sortie.Region;
 		}
 	};
 	for (int32 K = 0; K < Raid.Plan.Bombs; ++K)
@@ -247,7 +252,7 @@ void ACampaignMapActor::FlyTrueRaid(FFlight& Flight, double Share, const FVector
 				Kind.Model.Vehicle(Kind.Name, FVector::ZeroVector, 1.0, 0.0, false);
 			}
 			for (FVector& Point : Kind.Model.Vertices) { Point *= Kind.Metre; }
-			for (FColor& Coat : Kind.Model.Colors) { Coat = HighCoat(Coat); }
+			for (FColor& Coat : Kind.Model.Colors) { Coat = HighCoat(Coat, Raid.bNight ? 0.75f : 0.42f); }
 		}
 	};
 	auto MakePlane = [&](const FMiniatureMesh& Model, const TArray<FVector>& Points, const TArray<FColor>& Coats, UMaterialInterface* Ink)
@@ -546,7 +551,8 @@ void ACampaignMapActor::DrawTrueRaids(const FRaidBrush& Brush)
 				TheaterMapSmoke::FPlume Smoke = TheaterMapSmoke::Burning();
 				Smoke.Count = bTop ? 7 : 14;
 				// (it climbs from the fire as the fire takes hold: about a unit and a quarter a second)
-				Brush.Fume(At + FVector(0.0, 0.0, 0.5 * U), static_cast<int32>(Own % 9973u), 1.25 * U, Smoke, Burns, 1.3 * U * Age);
+				// (and by night its fire lights it from below)
+				Brush.Fume(At + FVector(0.0, 0.0, 0.5 * U), static_cast<int32>(Own % 9973u), 1.25 * U, Smoke, Burns, 1.3 * U * Age, 0.55f * Brush.Moon * Burns * static_cast<float>(RaidShape::Flickers(Brush.Now, Own % 97u)));
 			}
 		}
 	};
@@ -667,7 +673,8 @@ void ACampaignMapActor::DrawTrueRaids(const FRaidBrush& Brush)
 			if (bDown && Share < To && Raid.Bombers[K].bShown)
 			{
 				const FTrueRaid::FMachine& Machine = Raid.Bombers[K];
-				Brush.Light(Machine.At, 0.50 * Raid.Wings, FLinearColor(1.0f, 0.4f, 0.1f), 0.30f);
+				// (by night a real lamp lights what she falls toward, and a strong disc of light round her would read as fog)
+				Brush.Light(Machine.At, 0.50 * Raid.Wings, FLinearColor(1.0f, 0.4f, 0.1f), FMath::Lerp(0.30f, 0.10f, Brush.Moon));
 				// (the flames stream back from an engine along the way she has come, as the wind of her fall lays them)
 				const FVector Back = -Machine.Ahead, Wing = FVector(-Machine.Ahead.Y, Machine.Ahead.X, 0.0).GetSafeNormal() * (K % 2 ? 0.15 : -0.15);
 				const double Lies = FMath::Atan2(FVector::DotProduct(Back, Brush.Right), FVector::DotProduct(Back, Brush.Up));

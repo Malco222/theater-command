@@ -1366,8 +1366,21 @@ struct FQuat
 	}
 };
 inline const FQuat FQuat::Identity;
+namespace EAxis
+{
+enum Type
+{
+	None,
+	X,
+	Y,
+	Z
+};
+}
 struct FRotationMatrix
 {
+	FRotator Turn;
+	explicit FRotationMatrix(const FRotator& R) : Turn(R) {}
+	FVector GetUnitAxis(EAxis::Type A) const { return Turn.RotateVector(A == EAxis::X ? FVector(1, 0, 0) : A == EAxis::Y ? FVector(0, 1, 0) : FVector(0, 0, 1)); }
 	/** (The first axis kept as it is given, the third as near to it as may be.) */
 	static FMatrix MakeFromXZ(const FVector& X, const FVector& Z)
 	{

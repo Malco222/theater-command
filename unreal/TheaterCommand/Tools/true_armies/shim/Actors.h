@@ -245,6 +245,26 @@ public:
 	void SetHiddenInGame(bool b, bool = false) { bHiddenInGame = b; }
 	void SetMobility(int) {}
 };
+enum class ELightUnits : uint8
+{
+	Unitless,
+	Candelas,
+	Lumens,
+	EV
+};
+class UPointLightComponent : public USceneComponent
+{
+public:
+	float Intensity = 0.0f, AttenuationRadius = 1000.0f, SpecularScale = 1.0f;
+	FLinearColor Colour = FLinearColor::White;
+	ELightUnits IntensityUnits = ELightUnits::Candelas;
+	bool bUseInverseSquaredFalloff = true, bCastShadows = true;
+	void SetIntensity(float A) { Intensity = A; }
+	void SetLightColor(const FLinearColor& C, bool = true) { Colour = C; }
+	void SetAttenuationRadius(float A) { AttenuationRadius = A; }
+	void SetSpecularScale(float A) { SpecularScale = A; }
+	void SetCastShadows(bool b) { bCastShadows = b; }
+};
 class UMaterialInterface : public UObject
 {
 public:
@@ -553,6 +573,15 @@ struct FActorSpawnParameters
 	AActor* Owner = nullptr;
 };
 /** Where the picture is taken from: a test sets it. */
+/** The actors of one kind that stand in the world: here none but the map, which nothing asks for this way. */
+template <class T> struct TActorIterator
+{
+	explicit TActorIterator(UWorld*) {}
+	explicit operator bool() const { return false; }
+	TActorIterator& operator++() { return *this; }
+	T* operator*() const { return nullptr; }
+	T* operator->() const { return nullptr; }
+};
 class APlayerCameraManager : public AActor
 {
 public:

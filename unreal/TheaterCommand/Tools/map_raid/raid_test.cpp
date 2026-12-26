@@ -3,13 +3,16 @@
 // (EndTrueRaid), compiled against the stand-ins of Tools/true_armies. From every country's towns to towns of its
 // neighbours, one flight and four, by day and by night, met and not, over land and over sea. In every frame: every machine
 // has a place over the ground that the table has, no more than two models are made, all that is drawn is somewhere and of
-// some size; and a raid that is over leaves nothing behind but its fires, and those go out.
+// some size; by night no more than eight lamps are lit, over the ground and by something that burns, and none by day
+// (LightTrueRaids); and a raid that is over leaves nothing behind but its fires, and those go out, their lamps with them.
 // Usage: raid_test [-Raids=60] [-Seed=1] [-TheaterWorld] [-Old] (-Old: with the switch off, the three great bombers as they were)
 #include "Campaign/CampaignMapActor.h"
 #include "Campaign/CampaignMiniatures.h"
 #include "Campaign/CampaignRaids.h"
 #include "Campaign/CampaignSounds.h"
+#include "Campaign/MapRaidNight.h"
 #include "GameFramework/PlayerController.h"
+#include "HAL/IConsoleManager.h"
 
 #include <algorithm>
 #include <map>
@@ -57,6 +60,7 @@ int main(int Words, char** Word)
 	for (int K = 1; K < Words; ++K) { GCommandLine += std::string(Word[K]) + " "; }
 	const bool bOld = FParse::Param(FCommandLine::Get(), TEXT("Old"));
 	if (!bOld) { GCommandLine += "-TheaterTrueRaid "; }
+	ConsoleByName()["tc.Look.NightRaid"](1.0); // (or no raid is flown by night)
 	GProjectDir = PROJECT;
 	GContentDir = PROJECT "Content/";
 	static UMaterialInstanceDynamic Paint;
@@ -78,11 +82,13 @@ int main(int Words, char** Word)
 	Map->HighlightMaterial = &Paint;
 	Map->Root = NewObject<USceneComponent>(Map);
 	Map->SortieMesh = NewObject<UProceduralMeshComponent>(Map);
+	Map->BeamMesh = NewObject<UProceduralMeshComponent>(Map);
+	Map->RaidLightMesh = NewObject<UProceduralMeshComponent>(Map);
 	auto Parts = [&]()
 	{
 		int32 Many = 0;
 		for (const UActorComponent* Part : Map->Comps) { Many += Part->bGone ? 0 : 1; }
-		return Many;
+		return Many - Map->RaidLamps.Num(); // (its lamps are kept from raid to raid)
 	};
 	const int32 Bare = Parts();
 
@@ -93,6 +99,8 @@ int main(int Words, char** Word)
 	std::vector<double> Legs;
 	double MostLumps = 0.0, MostMachines = 0.0, Machines = 0.0, Frames = 0.0, SumLumps = 0.0, Points = 0.0, MostModels = 0.0;
 	std::map<std::string, int32> Flew;
+	double MostRounds = 0.0, SumLamps = 0.0, NightFrames = 0.0, Brightest = 0.0;
+	int64 LampsBy[TheaterMapRaid::MostLamps + 1] = {}, BeamsLit = 0;
 	int32 Night = 0, Fell = 0, Fires = 0, Splashes = 0, Struck = 0;
 	for (int32 R = 0; R < Raids; ++R)
 	{
@@ -217,7 +225,7 @@ int main(int Words, char** Word)
 			auto Lump = [&](const FVector& At, double Radius, const FLinearColor& Ink, float Alpha, double Worn, uint32) { ++Drawn.Lumps; Sound(At, Radius, Alpha, "a billow is nowhere"); Check(Ink.R >= 0.0f && Ink.G >= 0.0f && Ink.B >= 0.0f && Worn >= 0.0 && Worn <= 1.0, "a billow of no colour", Here + " worn " + std::to_string(Worn)); Check(Drawn.Heaps > 0, "a billow before its heap", Here); };
 			auto Tongue = [&](const FVector& At, double Broad, double High, double, int32 Which, float Strength) { ++Drawn.Tongues; Sound(At, Broad + High, Strength, "a flame is nowhere"); Check(Which >= 0 && Which < 16, "a flame that is not on the sheet", Here); };
 			auto Blaze = [&](const FVector& At, int32, double Size, float Strength) { ++Drawn.Blazes; Sound(At, Size, Strength, "a fire is nowhere"); };
-			auto Fume = [&](const FVector& At, int32, double Size, const TheaterMapSmoke::FPlume& Plume, float Strength, double Reached) { ++Drawn.Fumes; Drawn.Lumps += Plume.Count; Sound(At, Size, Strength, "a smoke is nowhere"); Check(Reached >= 0.0, "a smoke that sinks", Here); };
+			auto Fume = [&](const FVector& At, int32, double Size, const TheaterMapSmoke::FPlume& Plume, float Strength, double Reached, float Under) { Check(Under >= 0.0f && Under < 0.8f && (Sortie.bNight || Under == 0.0f), "a smoke lit too strongly, or by day", Here); ++Drawn.Fumes; Drawn.Lumps += Plume.Count; Sound(At, Size, Strength, "a smoke is nowhere"); Check(Reached >= 0.0, "a smoke that sinks", Here); };
 			auto Light = [&](const FVector& At, double Radius, const FLinearColor&, float Strength) { ++Drawn.Lights; Sound(At, Radius, Strength, "a light is nowhere"); };
 			auto Shade = [&](const FVector& At, double Radius, float Alpha) { ++Drawn.Shades; Sound(At, Radius, Alpha, "a shadow is nowhere"); };
 			auto Streak = [&](const FVector& At, const FVector& Along, double Long, double Wide, const FLinearColor&, float Alpha) { ++Drawn.Streaks; Sound(At, Long + Wide, Alpha, "a bomb is nowhere"); Check(Along.Size() > 0.5, "a bomb that points nowhere", Here); };
@@ -229,11 +237,62 @@ int main(int Words, char** Word)
 			Brush.Sun = FVector(0.55, 0.25, -0.8).GetSafeNormal();
 			Brush.Moon = Sortie.bNight ? 1.0f : 0.0f;
 			Map->DrawTrueRaids(Brush);
+			Brush.Up = FVector(0.42, 0.0, 0.91).GetSafeNormal();
+			Brush.Right = FVector(0.0, 1.0, 0.0);
+			Brush.Eye = Aim + FVector(-0.42, 0.0, 0.91) * Distance;
+			World->Viewer->PlayerCameraManager->From = Brush.Eye;
+			World->Viewer->PlayerCameraManager->Looks = FRotator(-65.0, 0.0, 0.0);
+			for (const ACampaignMapActor::FFlight& Flight : Map->Flights)
+			{
+				// (a burst of flak, as UpdateSmoke fires them)
+				if (Frame % 4 == 0 && Map->FlakBursts.Num() < 3) { auto& Shot = Map->FlakBursts.AddDefaulted_GetRef(); Shot.At = Flight.At; Shot.Born = World->Now; Shot.bTorn = true; }
+			}
+			Map->LightTrueRaids(Brush);
+			Map->NightNow = Brush.Moon;
+			Map->UpdateSearchlights(static_cast<float>(Distance));
+			int32 Lamps = 0;
+			for (const auto& Kept : Map->RaidLamps)
+			{
+				const UPointLightComponent* Lamp = Kept.Get();
+				Check(Lamp && !Lamp->bCastShadows && Lamp->IntensityUnits == ELightUnits::Candelas, "a lamp of another kind", Here);
+				if (!Lamp || !Lamp->IsVisible() || Lamp->Intensity <= 0.0f) { continue; }
+				++Lamps;
+				const FVector At = Lamp->GetComponentLocation();
+				const FVector2D On = Map->WorldToMap(At);
+				const double Over = At.Z - Map->SurfacePoint(On.X, On.Y, 0.0).Z;
+				Brightest = std::max(Brightest, double(Lamp->Intensity));
+				Check(Whole(At) && Over > 2.0 && Over < 16.0 * U, "a lamp in the ground or far over it", Here + ": " + std::to_string(Over / U));
+				Check(Lamp->Intensity < 16.0f && Lamp->AttenuationRadius > 100.0f && Lamp->AttenuationRadius < 500.0f, "a lamp too strong or too wide", Here + ": " + std::to_string(Lamp->Intensity));
+				Check(FVector::Dist2D(At, Aim) < 1.6 * Distance + 2500.0 + 60.0 * U, "a lamp far from what is seen", Here);
+			}
+			Check(Lamps <= TheaterMapRaid::MostLamps && (Sortie.bNight || Lamps == 0), "too many lamps, or lamps by day", Here + ": " + std::to_string(Lamps));
+			if (Sortie.bNight) { ++LampsBy[std::min(Lamps, TheaterMapRaid::MostLamps)]; SumLamps += Lamps; NightFrames += 1.0; }
+			Check(Sortie.bNight || Map->RaidLightMesh->GetNumSections() == 0, "tracer or flares by day", Here);
+			for (const auto& Section : Map->RaidLightMesh->Sec)
+			{
+				MostRounds = std::max(MostRounds, Section.ProcIndexBuffer.Num() / 3.0);
+				for (const auto& Vertex : Section.ProcVertexBuffer)
+				{
+					Check(Whole(Vertex.Position), "a light of the raid is nowhere", Here);
+					const FVector2D On = Map->WorldToMap(Vertex.Position);
+					Check(FVector::Dist2D(Vertex.Position, Aim) < 80.0 * U && Vertex.Position.Z < Aim.Z + 40.0 * U, "a round far from the town", Here + ": " + std::to_string(FVector::Dist2D(Vertex.Position, Aim) / U));
+				}
+			}
+			for (const auto& Beam : Map->LitBeams)
+			{
+				++BeamsLit;
+				const FVector2D On = Map->WorldToMap(Beam.Lamp);
+				Check(Whole(Beam.Lamp) && Beam.Way.Z > 0.2 && Beam.Long > 0.0 && Beam.Long < 140.0 * U, "a searchlight that lies down", Here + ": " + std::to_string(Beam.Way.Z) + ", " + std::to_string(Beam.Long / U));
+				Check(Map->GroundAt(Map->WrapX(On.X), On.Y) > 0.0f, "a searchlight in the sea", Here);
+			}
 			MostLumps = std::max(MostLumps, double(Drawn.Lumps));
 			SumLumps += Drawn.Lumps;
 			Frames += 1.0;
 		}
 		Check(Map->Flights.Num() == 0, "a raid is still in the air after its time", Here);
+		Map->FlakBursts.Reset();
+		Map->UpdateSearchlights(static_cast<float>(Distance));
+		Check(Map->BeamMesh->GetNumSections() == 0, "a searchlight that stays on after the raid", Here);
 		Check(Parts() == Bare, "a raid leaves something on the table", Here + ": " + std::to_string(Parts() - Bare));
 		if (!bOld)
 		{
@@ -245,8 +304,17 @@ int main(int Words, char** Word)
 				auto None = [](auto&&...) {};
 				FRaidBrush Brush{ None, None, None, None, None, None, None, None };
 				Brush.Now = World->Now;
+				Brush.Moon = 1.0f;
+				Brush.Focus = Aim;
+				Brush.Distance = Distance;
 				Map->DrawTrueRaids(Brush);
 				Check(Map->RaidHits.Num() == 0, "a fire that never goes out", Here);
+				Map->LightTrueRaids(Brush);
+				int32 Left = Map->RaidLightMesh->GetNumSections();
+				for (const auto& Kept : Map->RaidLamps) { Left += Kept.Get()->Intensity > 0.0f ? 1 : 0; }
+				Check(Left == 0 && Map->TownsLamped.Num() == 0, "a lamp that burns on when the fires are out", Here);
+				Map->PutOutRaidLamps();
+				for (const auto& Kept : Map->RaidLamps) { Check(!Kept.Get()->IsVisible(), "a lamp that is kept for nothing", Here); }
 			}
 		}
 	}
@@ -258,7 +326,9 @@ int main(int Words, char** Word)
 		std::printf("  machines in the air at once: up to %.0f, %.1f on average; billows up to %.0f, %.0f on average; models made in one frame: up to %.0f\n", MostMachines, Machines / std::max(Frames, 1.0), MostLumps, SumLumps / std::max(Frames, 1.0), MostModels);
 		std::printf("  %d by night, %d bombers lost, %d bombs and machines struck, %d of them in the sea, %d fires; %d explosions heard; flown by", Night, Fell, Struck, Splashes, Fires, Heard);
 		for (const auto& Each : Flew) { std::printf(" %s", Each.first.c_str()); }
-		std::printf("\n");
+		std::printf("\n  by night: %.1f lamps on average, the strongest %.1f cd, frames by number of lamps:", SumLamps / std::max(NightFrames, 1.0), Brightest);
+		for (const int64 Many : LampsBy) { std::printf(" %lld", static_cast<long long>(Many)); }
+		std::printf("; flares and tracer up to %.0f triangles; %.1f searchlights on average\n", MostRounds, BeamsLit / std::max(NightFrames, 1.0));
 	}
 	if (bOld) { std::printf("  the old way: %d battle smokes\n", Smoked); Check(Smoked > 0, "the old raid strikes nothing"); }
 	std::printf("%d raids, %lld checks, %lld faults\n", Raids, static_cast<long long>(Checks), static_cast<long long>(Faults));

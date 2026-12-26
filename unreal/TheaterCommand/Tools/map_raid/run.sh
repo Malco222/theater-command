@@ -14,7 +14,7 @@ SRC="$ROOT/Source/TheaterCommand"
 mkdir -p "$OUT/now/cut"
 python3 "$HERE/cut.py" "$SRC" "$OUT/now/cut/raid_actor.cpp"
 $CXX -std=c++20 -O2 -Wall -Wextra -Wshadow -I"$SRC" "$HERE/plan_test.cpp" -o "$OUT/now/plan_test"
-GUNS=("$HERE/not_here.cpp" "$SRC/Campaign/CampaignFlak.cpp" "$SRC/Campaign/CampaignBigWorks.cpp" "$SRC/Campaign/CampaignTrueSeats.cpp")
+GUNS=("$HERE/not_here.cpp" "$SRC/Campaign/CampaignRaidNight.cpp" "$SRC/Campaign/CampaignFlak.cpp" "$SRC/Campaign/CampaignBigWorks.cpp" "$SRC/Campaign/CampaignTrueSeats.cpp")
 SOURCES=("$HERE/raid_test.cpp" "$OUT/now/cut/raid_actor.cpp" "$SRC/Campaign/CampaignRaids.cpp" "${GUNS[@]}")
 build raid_test "$SRC" "$OUT/now"
 SOURCES[0]="$HERE/flak_test.cpp"

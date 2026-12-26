@@ -15,6 +15,7 @@
 #include "Effects/BattleEffects.h"
 #include "CampaignMapActor.generated.h"
 
+class UPointLightComponent;
 class UProceduralMeshComponent;
 struct FStreamableHandle;
 class USceneCaptureComponent2D;
@@ -1316,6 +1317,11 @@ private:
 	/** One of its seven guns (0 to 3 the fighters', 4 to 6 the bombers' gunners): where it is and what it fires at. */
 	bool RaidGunfire(const FFlight& Flight, int32 Gun, FVector& OutMuzzle, FVector& OutMark) const;
 	void DrawTrueRaids(const FRaidBrush& Brush);
+	/** What a raid lights by night (CampaignRaidNight.cpp): real lamps in its fires, its bombs' flashes and its flares, the flares themselves and the light guns' tracer. Nothing by day. */
+	void LightTrueRaids(const FRaidBrush& Brush);
+	void PutOutRaidLamps();
+	TArray<TWeakObjectPtr<UPointLightComponent>> RaidLamps;
+	TMap<int32, float> TownsLamped; // how much of a town's firelight its raid's real lamps give, 0 to 1: the painted pool of light gives the rest
 	int32 RaidsFlown = 0, RaidModelsLeft = 0; // (how many more of their models may be made in this frame)
 	double RaidHeardAt = -100.0;
 	/** Where the bombs of raids that have gone home struck: what they lit burns on, and thins away. */
@@ -1324,6 +1330,7 @@ private:
 		FVector At = FVector::ZeroVector;
 		double When = 0.0, Size = 1.0;
 		uint32 Own = 0;
+		int32 Town = INDEX_NONE;
 		bool bFire = false, bSea = false;
 	};
 	TArray<FRaidHit> RaidHits;
@@ -1568,6 +1575,11 @@ private:
 	TArray<TPair<int32, bool>> CutLamps; // the province, and whether the sign is the hollow one
 	UPROPERTY()
 	TObjectPtr<UProceduralMeshComponent> BeamMesh;
+	/** (tc.Map.TrueRaid.) A night raid's flares and the light guns' tracer: light added over the scene, as the searchlights are, and stronger. */
+	UPROPERTY()
+	TObjectPtr<UProceduralMeshComponent> RaidLightMesh;
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> RaidLightInk;
 	UPROPERTY()
 	TObjectPtr<UMaterialInterface> BeamMaterial;
 	UPROPERTY()

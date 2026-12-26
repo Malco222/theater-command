@@ -16,6 +16,7 @@ struct FTrueRaid
 {
 	TheaterMapRaid::FPlan Plan;
 	bool bBombers = true, bNight = false;
+	bool bLeads = true; // (the first group of its raid: it brings the flares, and the light guns fire at it)
 	uint32 Seed = 1;
 	double Wings = 0.0;  // a wingspan of these bombers as they are drawn, in the world's units
 	double Leg = 0.0;    // the way to the target as it was planned, in the world's units
@@ -72,12 +73,12 @@ struct FRaidBrush
 	TFunctionRef<void(const FVector&, double, const FLinearColor&, float, double, uint32)> Lump;       // a billow: place, radius, colour, thickness, how worn, its own dice
 	TFunctionRef<void(const FVector&, double, double, double, int32, float)> Tongue;                   // a tongue of flame: place, half its breadth, half its height, turn, which, strength
 	TFunctionRef<void(const FVector&, int32, double, float)> Blaze;                                    // a fire's flames: foot, seed, size, strength
-	TFunctionRef<void(const FVector&, int32, double, const TheaterMapSmoke::FPlume&, float, double)> Fume; // and its smoke: mouth, seed, size, kind, strength, how high it has come
+	TFunctionRef<void(const FVector&, int32, double, const TheaterMapSmoke::FPlume&, float, double, float)> Fume; // and its smoke: mouth, seed, size, kind, strength, how high it has come, how brightly its fire lights it from below
 	TFunctionRef<void(const FVector&, double, const FLinearColor&, float)> Light;                      // a soft round light
 	TFunctionRef<void(const FVector&, double, float)> Shade;                                           // a soft shadow lying on the ground
 	TFunctionRef<void(const FVector&, const FVector&, double, double, const FLinearColor&, float)> Streak; // a thing drawn out along a line
 	double Now = 0.0, Distance = 0.0;
 	FVector Focus = FVector::ZeroVector, Downwind = FVector::RightVector, Sun = FVector(0.0, 0.0, -1.0); // (Sun: the way its light goes)
-	FVector Right = FVector::RightVector, Up = FVector::UpVector; // (the screen's, in the world)
+	FVector Right = FVector::RightVector, Up = FVector::UpVector, Eye = FVector::ZeroVector; // (the screen's, in the world, and the eye)
 	float Moon = 0.0f;
 };

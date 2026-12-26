@@ -8,9 +8,9 @@ import sys
 
 source, out = sys.argv[1], sys.argv[2]
 
-HEADERS = ("Campaign/CampaignMapActor.h", "Campaign/ArmyPiece.h", "Campaign/CampaignMiniatures.h", "Campaign/CampaignRaids.h", "Campaign/CampaignFlakPits.h", "Campaign/TheaterSpeed.h",
+HEADERS = ("Campaign/CampaignMapActor.h", "Campaign/CampaignEnvironment.h", "Campaign/ArmyPiece.h", "Campaign/CampaignMiniatures.h", "Campaign/CampaignRaids.h", "Campaign/CampaignFlakPits.h", "Campaign/TheaterSpeed.h",
            "HAL/IConsoleManager.h", "Misc/CommandLine.h", "Misc/Parse.h")
-MEMBERS = ("ShowBuildings", "FlySortie", "UpdateSorties", "RaidEnds", "SortieStart", "FleetPlace", "AirfieldSpot", "LaidX", "OverSeam", "NearX", "AppendRibbon")
+MEMBERS = ("ShowBuildings", "FlySortie", "UpdateSorties", "RaidEnds", "SortieStart", "FleetPlace", "AirfieldSpot", "LaidX", "OverSeam", "NearX", "AppendRibbon", "UpdateSearchlights")
 
 
 def body(text, pattern):
