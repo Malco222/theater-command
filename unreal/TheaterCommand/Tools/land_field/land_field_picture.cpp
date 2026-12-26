@@ -662,10 +662,20 @@ namespace LandFieldPicture
 			const Leaves* Cards = nullptr; // a leaf card mesh: cut out by the picture's alpha, both faces drawn
 			bool bPlaced = false;
 			double X = 0.0, Y = 0.0, Z = 0.0, C = 1.0, S = 0.0, Scale = 1.0, ScaleZ = 1.0;
+			double LeanX = 0.0, LeanY = 0.0; // (LandField::Placed's)
 			float Tint[3] = { 1.0f, 1.0f, 1.0f };
 			uint8_t Mat = MatGround;
 			const Unpainted* Thin = nullptr; // a tile's colours for the painted surface ("fieldrows"), in place of its own
 		};
+
+		/** A placed thing's own offset or normal, leant with the ground it stands on. */
+		V3 Leant(const Draw& D, const V3& V)
+		{
+			if (D.LeanX == 0.0 && D.LeanY == 0.0) return V;
+			double R[9];
+			LandField::LeanTurn(D.LeanX, D.LeanY, R);
+			return { R[0] * V.X + R[1] * V.Y + R[2] * V.Z, R[3] * V.X + R[4] * V.Y + R[5] * V.Z, R[6] * V.X + R[7] * V.Y + R[8] * V.Z };
+		}
 
 		struct Target
 		{
@@ -983,9 +993,10 @@ namespace LandFieldPicture
 						if (D.bPlaced)
 						{
 							const double LX = W.X * D.Scale, LY = W.Y * D.Scale;
-							W = { D.X + LX * D.C - LY * D.S, D.Y + LX * D.S + LY * D.C, D.Z + W.Z * D.ScaleZ };
+							const V3 Off = Leant(D, { LX * D.C - LY * D.S, LX * D.S + LY * D.C, W.Z * D.ScaleZ });
+							W = { D.X + Off.X, D.Y + Off.Y, D.Z + Off.Z };
 							const double NX = Nm.X / D.Scale, NY = Nm.Y / D.Scale;
-							Nm = Unit({ NX * D.C - NY * D.S, NX * D.S + NY * D.C, Nm.Z / D.ScaleZ });
+							Nm = Leant(D, Unit({ NX * D.C - NY * D.S, NX * D.S + NY * D.C, Nm.Z / D.ScaleZ }));
 						}
 						const V3 Q = V.ToView(W);
 						Vtx& O = P[K];
@@ -1287,6 +1298,8 @@ namespace LandFieldPicture
 					L.S = std::sin(P.Yaw);
 					L.Scale = P.Scale;
 					L.ScaleZ = P.ScaleZ;
+					L.LeanX = P.LeanX;
+					L.LeanY = P.LeanY;
 					L.Tint[0] = P.Tint.R / 128.0f;
 					L.Tint[1] = P.Tint.G / 128.0f;
 					L.Tint[2] = P.Tint.B / 128.0f;
@@ -1315,6 +1328,8 @@ namespace LandFieldPicture
 				D.S = std::sin(P.Yaw);
 				D.Scale = P.Scale;
 				D.ScaleZ = P.ScaleZ;
+				D.LeanX = P.LeanX;
+				D.LeanY = P.LeanY;
 				D.Tint[0] = P.Tint.R / 128.0f;
 				D.Tint[1] = P.Tint.G / 128.0f;
 				D.Tint[2] = P.Tint.B / 128.0f;

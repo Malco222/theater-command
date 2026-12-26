@@ -113,6 +113,9 @@ namespace LandScape
 				bRussia = F.Lon >= 23.5 && !bNorden && !bBalkan;
 				bArdennes = F.Lat >= 49.85 && F.Lat <= 51.0 && F.Lon >= 4.6 && F.Lon <= 7.6; // (Sedan, at 49.7, is the Meuse's farmland)
 				bSlate = (F.Lat >= 49.3 && F.Lon < 7.6) || F.Terrain == "hills" || F.Terrain == "mountain";
+				// (slate on the roofs only where it is quarried: the west north of the Seine, the Rhine's uplands to the Harz and
+				// Thuringia; the hills of Swabia, Bohemia, Hungary or the Carpathians are red tile, as their plains)
+				SlateRoofs = (F.Lat >= 49.3 && F.Lon < 7.6) || (F.Lat >= 50.0 && F.Lat < 52.0 && F.Lon < 11.9) ? (bSlate ? 0.88 : 0.25) : bSlate ? 0.12 : 0.25;
 				SnowLying = SnowOf(F, Look::Farmland);
 				// (the trial "sprucedepth" takes in "spruce": its far crowns as that word's, the wood itself deep and ragged)
 				bDepthTrial = F.Tried("sprucedepth");
@@ -1123,7 +1126,7 @@ namespace LandScape
 					const double U = R.Next() / Odds;
 					return U < 0.07 ? 3 : U < 0.17 ? 2 : U < 0.34 ? 1 : 0;
 				};
-				auto RoofOf = [this, &R]() { return bBalkan ? (R.Next() < 0.06 ? 0 : 1) : bSlate ? (R.Next() < 0.88 ? 0 : 1) : (R.Next() < 0.25 ? 0 : 1); };
+				auto RoofOf = [this, &R]() { return bBalkan ? (R.Next() < 0.06 ? 0 : 1) : (R.Next() < SlateRoofs ? 0 : 1); };
 				const double WhiteShare = bArdennes ? 0.4 : bBalkan ? 0.8 : bEast ? 0.6 : 0.18;
 				// The church first, at the village's heart, its nave east and west (its own draws: the houses' as before; on
 				// trial, Fd.Tried("church"))
@@ -2014,6 +2017,7 @@ namespace LandScape
 			const LandField::Field& F() const { return Fd; }
 			int Month = 7;
 			bool bEast = false, bRussia = false, bArdennes = false, bSlate = true, bBare = false;
+			double SlateRoofs = 0.88; // (the share of its houses under slate)
 			bool bBalkan = false; // (on trial "climate": Bosnia, Serbia, Skopje, Bulgaria)
 			/** On trial "climate": the east south of 47.5 N (no spruce but on its mountains, no birch woods), and the log
 			 * izba's country (Russia north of 50.5 N; south of it the khata's). Off: as bRussia. */

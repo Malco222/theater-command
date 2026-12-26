@@ -1369,8 +1369,13 @@ namespace LandParts
 	 * east toward y north) is the opposite way round in the swapped frame. */
 	static FTransform PlacedAt(const LandField::Placed& One, double U)
 	{
-		return FTransform(FRotator(0.0, -FMath::RadiansToDegrees(static_cast<double>(One.Yaw)), 0.0), FVector(One.Y * U, One.X * U, One.Z * U),
-			FVector(One.Scale, One.Scale, One.ScaleZ));
+		FQuat Turn = FRotator(0.0, -FMath::RadiansToDegrees(static_cast<double>(One.Yaw)), 0.0).Quaternion();
+		if (One.LeanX != 0.0f || One.LeanY != 0.0f)
+		{
+			// (the small growth on a slope, its foot along the ground: the ground's normal, x and y swapped as all places are)
+			Turn = FQuat::FindBetweenVectors(FVector::UpVector, FVector(-One.LeanY, -One.LeanX, 1.0)) * Turn;
+		}
+		return FTransform(Turn, FVector(One.Y * U, One.X * U, One.Z * U), FVector(One.Scale, One.Scale, One.ScaleZ));
 	}
 
 	/** Whether a base is clutter (laid round the eye, not across the field). */

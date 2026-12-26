@@ -3934,6 +3934,21 @@ fences, apple trees, a church, under a northern gray sky. `LandCity.cpp` now ask
 * **Dry stone walls** (row `medwall`, now on): from 45 m the wall was six brown boxes. The far shape is three courses of
   single stones, no two of one length or color, under the pale cap.
 
+## Grass on hillsides, tile on the hills (repairs without rows, 26 December)
+
+* **The growth leans with the ground.** Grass was set level on any slope: the uphill half of a tuft lay in the earth, and a
+  steep meadow showed rows of dark strips. `Ground::LeanWithGround` (at the end of each 8 m square of `Ground::Clutter`)
+  asks the ground's fall once for every 2 m that hold growth and gives each thing `Placed::LeanX`, `LeanY`, the metres it
+  climbs a metre toward east and north. Falls under 1 in 10 are left alone, the steepest taken is 0.75, tall crops take a
+  part of it (corn grows to the sky on a hillside too), stones none. The game turns the copy in `LandParts::PlacedAt`; a tool
+  that draws clutter does the same with `LandField::LeanTurn`.
+* **The sward's color on a slope.** The short grass is painted under the ground's own tone, since blades take more light than
+  level ground (from October to March much more, so it is painted darker still). A hillside takes as much light as the
+  blades and is looked at from straight on: the same paint showed as dark hooks. From a fall of 0.1 to 0.4 the sward goes
+  back to the ground's own tone.
+* **Roofs.** Every hill village of the farmland had slate roofs, in Hungary and Bohemia too. `LandFarm`'s `SlateRoofs` is
+  the share of slate now: 0.88 in the Rhine's and the Ardennes' slate country, 0.12 in other hills, 0.25 in the plains.
+
 ## Packaging
 
 Stage `Content/Data` (LandBattles, Battle, Sound) and `Content/Models` (Soldiers, Battle) with the game, as
