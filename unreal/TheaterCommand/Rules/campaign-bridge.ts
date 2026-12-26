@@ -249,7 +249,7 @@ import { behindIt, everyMonthHold, holdMonth, holdTheIdle, idleButton, openGroun
 import { aroundHalf, stillRow, stillTold, stoodStill, waysRound, type Way } from './moves-around';
 import { GROUND_ROW, attackHalf, attackToShow, attacksRow, forgetOpened, strike, type Struck } from './moves-attacks';
 import { landNow, shoreHalf } from './moves-shores';
-import { wayAct, wayHalf } from './moves-way';
+import { landingRow, wayAct, wayHalf, wayMoney } from './moves-way';
 import { planReserves, reservesOf, sendNewCorps } from '../../../src/campaign/reserves';
 import { coastPage } from './coast-page';
 import { everyMonthRow, movesAct, movesPage, movesRow, sendKept, sendMonth, type PageHalf } from './moves-page';
@@ -8661,7 +8661,7 @@ function idleRow(s: Game, me: Nation): TodoRow | null {
   if (!buys || (filling && (!todoStood['idle:new'] || idleBought(s, me)))) return null;
   return {
     k: buys.k, t: 'MONEY LIES IDLE', sort: todoStood['idle:new'] ? 'new' : 'old',
-    tip: `${inHand(freeMoney(s, me)).toLocaleString('en-US')} lies idle${besideWords(s, me)}: it would pay for ${buys.words}. ${filling ? (me.queue.some((b) => (b.what === 'corps' || b.what === 'air' || b.what === 'ship') && !wishWork(s, me.id, b.id)) ? `What is on order takes only a part of it: the treasury has grown for ${monthsWords(months)}` : `${townsKept(s, 'plan') ? 'Your staff builds up your towns with half of what you can spare, and the rest waits for your armies' : 'What you build takes only a part of it'}: the treasury has grown for ${monthsWords(months)}, and no ${asked ? 'other ' : ''}corps, aircraft or ship is on order`) : `Nothing ${asked ? 'else ' : ''}is on order, and the treasury has grown for ${monthsWords(months)} with nothing bought`}. Open ${buys.k === 'arsenal' ? orderDoor() : townsDoor()} to spend it.`,
+    tip: `${inHand(freeMoney(s, me)).toLocaleString('en-US')} lies idle${besideWords(s, me)}: it would pay for ${buys.words}.${wayMoney(s)} ${filling ? (me.queue.some((b) => (b.what === 'corps' || b.what === 'air' || b.what === 'ship') && !wishWork(s, me.id, b.id)) ? `What is on order takes only a part of it: the treasury has grown for ${monthsWords(months)}` : `${townsKept(s, 'plan') ? 'Your staff builds up your towns with half of what you can spare, and the rest waits for your armies' : 'What you build takes only a part of it'}: the treasury has grown for ${monthsWords(months)}, and no ${asked ? 'other ' : ''}corps, aircraft or ship is on order`) : `Nothing ${asked ? 'else ' : ''}is on order, and the treasury has grown for ${monthsWords(months)} with nothing bought`}. Open ${buys.k === 'arsenal' ? orderDoor() : townsDoor()} to spend it.`,
     chore: 3, said: `money lies idle (${buys.k === 'arsenal' ? orderDoor() : townsDoor()})`,
   };
 }
@@ -9196,6 +9196,8 @@ function todoRows(s: Game): TodoRow[] {
   if (thin) out.push({ k: `goto:${thin.reg}`, tone: thin.tone, t: thin.t, tip: thin.tip });
   // (Release 2, war-table.ts) An ally's letter waits for an answer, or ground he promised is his to hand over.
   try { const row = tableRow(s); if (row) out.push(row); } catch { /* the list stands without the row */ }
+  // (Release 2, moves-way.ts; the late wars' playtest of 26 December 2026) The landing he has named can sail this month.
+  try { const row = landingRow(s, humanUp(s) && !onEve(s)); if (row) out.push(row); } catch { /* the list stands without the row */ }
   // (Release 2; the campaign playtest of 24 December 2026) Many of his corps idle far behind a front that is fighting.
   // (The third playtest of the same day, find 1: half of Germany's march orders took a rear corps to the front, one army at
   // a time.) Where the front has room for them the row leads to the page that sends them all, MOVE THE ARMY; the older row
@@ -13813,7 +13815,7 @@ function act(action: string, region = -1, fought?: FoughtAir) {
   }
   if (part[0] === 'moves') {
     // (Release 2, MOVE THE ARMY; moves-page.ts) The reserves sent up, a march of theirs stopped, and where new corps go.
-    try { ({ ok, note } = !humanUp(s) || onEve(s) ? { ok: false, note: 'It is not your month.' } : part[1] === 'help' ? sendHelp(s, helpTowns(s), Number(part[2]), pictureSight(s), waitsInRear(s)) : part[1] === 'sally' ? sallied(s, Number(part[2])) : part[1] === 'way' ? wayAct(s, part) : movesAct(s, part, goalTownsNear(s))); } catch { ok = false; note = 'That order cannot be given now.'; }
+    try { ({ ok, note } = !humanUp(s) || onEve(s) ? { ok: false, note: 'It is not your month.' } : part[1] === 'help' ? sendHelp(s, helpTowns(s), Number(part[2]), pictureSight(s), waitsInRear(s)) : part[1] === 'sally' ? sallied(s, Number(part[2])) : part[1] === 'way' ? wayAct(s, part, (b, key, label) => noteOwnOrder(s, b, key, -1, label)) : movesAct(s, part, goalTownsNear(s))); } catch { ok = false; note = 'That order cannot be given now.'; }
     return { ok, note, fly, flies, open, view: view() };
   }
   if (part[0] === 'posthold' || part[0] === 'postrear' || part[0] === 'postnone') {

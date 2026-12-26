@@ -21,8 +21,12 @@ export const WAYOVER = data as unknown as {
   cover: { odds: number; least: number; move: number };
   /** Corps in the force; the chance from which his staff would land; months within which a corps must reach the quay; a corps's least strength in divisions; the share lost at sea from which his staff would not sail. */
   force: number; win: number; gather: number; corps: number; risk: number;
+  /** Corps ashore in an enemy's country from which they are a front of their own, and his staff stops planning the next wave. */
+  foothold: number;
   /** The places whose corps are looked at, the strongest first. */
   places: number;
+  /** Fighters called up for the sky over his beach: past the margin that wins it, and the share of the groups elsewhere that moves each month (air.ts callUp). */
+  sky: { over: number; share: number };
   says: { on: string; off: string; no: string };
 };
 
