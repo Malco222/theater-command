@@ -259,6 +259,7 @@ import { everyMonthRow, movesAct, movesPage, movesRow, sendKept, sendMonth, type
 import { factoryLeft, keepTowns, nothingNow, planPart, repairButton, sayOnce, townRows, townsKept, townsMonth } from './every-month';
 import { askedPage, shortPage } from './short-pages';
 import { goalMarks, goalRows } from './lab-goals';
+import { commandAct, commandsPage } from './commands-page';
 import { labGoalsOn, labGoalsSet, pressGoal, setLabGoals } from '../../../src/campaign/labgoals';
 import { seaWaitRow } from './moves-sea';
 import { keepsStores } from '../../../src/campaign/resources';
@@ -9144,9 +9145,10 @@ function todoRows(s: Game): TodoRow[] {
   const free = open.length ? waiting(s, me.id).filter((x) => open.some((c) => !whyNotAssign(s, x, c))) : [];
   if (free.length) {
     out.push({
-      k: 'generals', t: free.length === 1 ? 'A GENERAL AWAITS A COMMAND' : `${free.length} GENERALS AWAIT A COMMAND`,
-      tip: `${free.length === 1 ? 'A general is' : `${free.length} generals are`} waiting for a command, and ${open.length === 1 ? 'a corps has' : `${open.length} corps have`} nobody. A corps with no general fights by the book. Open GENERALS.`,
-      chore: 2, said: `${free.length === 1 ? 'a general awaits' : `${free.length} generals await`} a command (GENERALS)`,
+      // (commands-page.ts) The row opens a page with one button for all of them; the GENERALS screen is one step further.
+      k: 'page:command', t: free.length === 1 ? 'A GENERAL AWAITS A COMMAND' : `${free.length} GENERALS AWAIT A COMMAND`,
+      tip: `${free.length === 1 ? 'A general is' : `${free.length} generals are`} waiting for a command, and ${open.length === 1 ? 'a corps has' : `${open.length} corps have`} nobody. A corps with no general fights by the book. One button gives each of them a corps.`,
+      chore: 2, said: `${free.length === 1 ? 'a general awaits' : `${free.length} generals await`} a command`,
     });
   }
   // Design teams with nothing to do: they never choose their own work.
@@ -13455,7 +13457,7 @@ function page(id: string, region = -1) {
     : id === 'airfield' ? airfieldPage(s, region)
     : part[0] === 'raid' ? raidPage(s, part[1] as AirMission, Number(part[2]))
     : part[0] === 'rebase' ? rebasePage(s, Number(part[1])) : part[0] === 'fold' ? foldPage(s, Number(part[1]))
-    : id === 'offers' ? offersPage(s) : id === 'abroad' ? abroadPage(s) : id === 'peace' ? peacePage(s) : id === 'annex' ? annexPage(s) : id === 'patience' ? patiencePage(s) : id === 'south' ? southPage(s) : id === 'occupied' ? occupiedPage(s, humanUp(s) && !onEve(s)) : id === 'weather' ? weatherPage(s, humanUp(s) && !onEve(s)) : id === 'bread' ? breadPage(s, humanUp(s) && !onEve(s))
+    : id === 'offers' ? offersPage(s) : id === 'command' ? commandsPage(s, humanUp(s) && !onEve(s)) : id === 'abroad' ? abroadPage(s) : id === 'peace' ? peacePage(s) : id === 'annex' ? annexPage(s) : id === 'patience' ? patiencePage(s) : id === 'south' ? southPage(s) : id === 'occupied' ? occupiedPage(s, humanUp(s) && !onEve(s)) : id === 'weather' ? weatherPage(s, humanUp(s) && !onEve(s)) : id === 'bread' ? breadPage(s, humanUp(s) && !onEve(s))
     : id === 'goods' ? goodsPage(s, humanUp(s) && !onEve(s))
     : id === 'moves' ? movesPage(s, humanUp(s) && !onEve(s), region, goalTownsNear(s), ...frontHalves(s, humanUp(s) && !onEve(s)))
     : id === 'oil' ? stockPage(s, 'oil') : id === 'supplies' ? stockPage(s, 'sup') : id === 'coast' ? coastPage(s) : null;
@@ -13693,6 +13695,11 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     // 'annex:no:<event>'. The answer is the act's note, the news's own line; the page closes when no question is left.
     const said = answerAnnex(s, part[2] ?? '', part[1] === 'yes', (part[1] === 'yes' || part[1] === 'no') && humanUp(s) && !onEve(s));
     return { ok: said !== null, note: said ?? 'The question is closed.', fly, flies, open: annexQuestions(s).length ? '' : 'close', view: view() };
+  }
+  if (part[0] === 'command') {
+    // (commands-page.ts) GENERALS WITHOUT A COMMAND: 'command:all' gives each of them a corps, 'command:one:<general>:<corps>' one of them.
+    const r = commandAct(s, part, humanUp(s) && !onEve(s));
+    return { ok: r.ok, note: r.note, fly, flies, open: r.close ? 'close' : '', view: view() };
   }
   if (part[0] === 'south') {
     // (Release 2, roads.ts) THE SOUTHERN ARMY: 'south:go' gives the order, 'south:stop' takes it back, and

@@ -151,7 +151,7 @@ export const QUIET_ROWS: QuietRowClass[] = [
   { id: 'reserves', k: '^page:moves$', t: ' WAIT IN THE REAR$', key: null, by: 'there', why: '', told: '{t} (MOVE THE ARMY sends them up).' },
   // (And those that wait for ships, seareserves.ts: Britain's run of 1939 stopped in November for three of them.)
   { id: 'reserves-sea', k: '^page:moves$', t: ' WAIT FOR SHIPS$', key: null, by: 'there', why: '', told: '{t} (MOVE THE ARMY ships them out).' },
-  { id: 'generals', k: '^generals$', t: '', key: null, by: 'there', why: '' },
+  { id: 'generals', k: '^(generals|page:command)$', t: '', key: null, by: 'there', why: '' },
   { id: 'idle', k: '^research$', t: '', key: 'research', by: 'count', why: '{t}.' },
   { id: 'route', k: '^page:trade$', t: 'CUT$', key: 'list', by: 'count', why: '{t}.' },
   // (The same fix: 3 of Greece's 12 stops were this row. The chance stands from month to month, so it is told and no more.)

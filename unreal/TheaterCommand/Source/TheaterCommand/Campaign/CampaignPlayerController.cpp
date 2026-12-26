@@ -5758,6 +5758,12 @@ void ACampaignPlayerController::PressPage(const FString& Action)
 		OpenDiplomacy();
 		return;
 	}
+	if (Action == TEXT("open:generals"))
+	{
+		// (Rules/commands-page.ts: from the page of generals without a command on to all of them.)
+		OpenGenerals();
+		return;
+	}
 	if (Action.StartsWith(TEXT("open:")))
 	{
 		// A door from one room to another: the raid planner from the airfield, and back.
