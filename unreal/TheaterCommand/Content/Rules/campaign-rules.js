@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 39f1bbd38 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 2547219ce 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -84043,9 +84043,9 @@
     const led2 = allies.every((a) => patronOf(a) === me);
     const excuse = home2 ? "The enemy stands in your own country, and nobody asks more of you." : g2.turn - Math.max(1, since) < P2.young ? "This war is young, and nobody counts yet." : mine6.army < P2.least ? "Your army is small, and nobody asks more of you." : led2 ? "Your allies follow where you lead, and nobody counts your part." : null;
     const idle = foes.length && !excuse && !(g2.council?.pledges ?? []).some((v) => v.by === me && !v.end) ? g2.turn - Math.max(lastBlow(g2, me, foes), since) : 0;
-    const still = !(theirs > P2.floor), most = work2 > 0 && mine6.work / work2 >= P2.most;
-    const quiet2 = !still && !most && idle >= P2.quiet ? idle : 0;
-    return { all, even, light: !excuse && (even < P2.light || quiet2 > 0), full: !led2 && even >= P2.full && !quiet2 && mine6.work / mine6.army > P2.floor, excuse, quiet: quiet2, still };
+    const still = !(theirs > P2.floor), most = work2 > 0 && mine6.work / work2 >= P2.most, sat = idle >= P2.quiet;
+    const quiet2 = !still && !most && sat ? idle : 0;
+    return { all, even, light: !excuse && (even < P2.light || quiet2 > 0), full: !led2 && even >= P2.full && !sat && mine6.work / mine6.army > P2.floor, excuse, quiet: quiet2, still };
   }
   function tideOf(g2, nat) {
     const from2 = g2.turn - NAME2.part.look, foes = foesWith(g2, nat);
