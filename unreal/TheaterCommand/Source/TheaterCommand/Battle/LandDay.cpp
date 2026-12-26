@@ -59,6 +59,11 @@ namespace LandDay
 		return (1.0 - Soft(LeastSun, 32.0, HeightOf(SunZ))) * (1.0 - std::clamp(Overcast, 0.0, 1.0));
 	}
 
+	double ColourKept(double Day, double Low, double Late)
+	{
+		return Day + (std::max(Day, Low) - Day) * std::clamp(Late, 0.0, 1.0);
+	}
+
 	Lamps LampsOf(const Ask& A)
 	{
 		Lamps L;

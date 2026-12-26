@@ -31,7 +31,8 @@ namespace LandArmour
 		Glass = 4,
 		Wood = 5,
 		Pipe = 6,
-		Plain = 7
+		Plain = 7,
+		Marks = 8 // her star, cross or number: the coat's paint, left bare by a whitewash
 	};
 	int StuffOf(const std::string& PaintName);
 
@@ -44,15 +45,23 @@ namespace LandArmour
 		bool bDesert = false;                     // sand: no mud to speak of, dust everywhere, paint scoured
 		double Tone = 1.0;                        // the coat paler (over 1) or darker, all of them alike ("-TheaterLandArmourTone=1.1")
 		double Dirt = 1.0;                        // more or less of every wear (mud, dust, chips, rust, streaks), all of them alike ("-TheaterLandArmourDirt=0.7")
+		double White = 0.0;                       // 0 none to 1: the army's vehicles washed white for the winter (the row "whitewash"; WhiteOf)
 	};
 
 	/** How one vehicle has been used: the chip's "Mine" and "Also", and where its pictures start on her. */
 	struct Own
 	{
 		float Mine[4] = { 0.8f, 0.6f, 0.4f, 0.5f }; // how high the mud reaches (metres), how much, dust, chips
-		float Also[4] = { 0.4f, 0.5f, 0.4f, 1.0f }; // rust, streaks, bleaching, tone
+		float Also[4] = { 0.4f, 0.5f, 0.4f, 1.0f }; // rust, streaks, bleaching, tone (and whitewash, Told)
 		float Shift[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
 	};
+	/** How much an army washes its vehicles white where Lying of the ground (0 to 1) is under snow (Field::White). */
+	double WhiteOf(double Lying);
+	/** Her tone and her whitewash (0 to 1, kept in sevenths) as one number, the chip's Also.w: no pin more on the material. */
+	float Told(double Tone, double Whitewash);
+	double ToneOf(float Told);
+	double WhitewashOf(float Told);
+
 	/** By her number in the battle (Seed), what she is (LandKit::Model's Kind) and the field. */
 	Own OwnOf(uint32_t Seed, const std::string& Kind, const Field& On);
 

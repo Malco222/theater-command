@@ -423,18 +423,24 @@ namespace LandScape
 
 			// ------------------------------------------------------------------ colours
 
+			/** How green the kunai stands: 1 while the monsoon's rains fall on it, 0 in the dry months (and as it was without the
+			 * finer fields). */
+			double Rained() const { return bRows ? Clamp01(1.25 - 1.7 * Dry) : 0.0; }
+
 			/** The kunai, the jungle's open cover and every open parcel's at its edge: a sea of tan-green grass 1-2 m, the
 			 * thatch matted under it; thinning in spots to red earth; trodden paths through it; burns black ash. */
 			Tone KunaiGround(const Spot& S) const
 			{
 				const Tone Red = bClay ? Rgb(150, 116, 70) : Rgb(158, 92, 56);
-				Tone T = Mixed(Rgb(108, 108, 60), bRows ? Rgb(160, 146, 98) : Rgb(146, 136, 84), Clamp01((bRows ? 0.36 : 0.2) + 0.45 * Dry + 0.3 * S.N1));
+				// (straw when the rains have been gone for weeks, green while they fall: as pale in September's monsoon as in March's
+				// drought the whole valley read as a cut cornfield, 26 December)
+				Tone T = Mixed(Mixed(Rgb(108, 108, 60), Rgb(74, 100, 40), Rained()), bRows ? Rgb(160, 146, 98) : Rgb(146, 136, 84), Clamp01((bRows ? 0.02 + 0.90 * Dry : 0.2 + 0.45 * Dry) + 0.3 * S.N1));
 				// (the grass in drifts some 10-40 m across, darker and greener where it stands thick, paler straw between, so it
 				// never reads as a lawn from above when the clutter has gone; smooth, never a step, as a track mark's edge takes
 				// the ground's colour a hair off its own point)
 				if (!bRows) T = Mixed(T, Rgb(84, 86, 48), 0.4 * Smooth(-0.1, 0.6, Read(S.X, S.Y, 5)));
 				T = Breakup(T, S.X, S.Y, 1.0);
-				T = Mixed(T, Mixed(Rgb(118, 110, 64), Red, Clamp01(0.4 + 0.4 * S.N2)), (bRows ? 0.35 : 0.65) * ThinAt(S.X, S.Y));
+				T = Mixed(T, Mixed(Mixed(Rgb(118, 110, 64), Rgb(92, 104, 50), Rained()), Red, Clamp01(0.4 + 0.4 * S.N2)), (bRows ? 0.35 : 0.65) * ThinAt(S.X, S.Y));
 				T = Mixed(T, Mixed(Rgb(150, 104, 70), Rgb(146, 134, 92), Clamp01(0.4 + 0.4 * S.N1)), 0.85 * TrodAt(S.X, S.Y));
 				// (seen as finely as it is painted a burn is ash and scorched stalks, the earth between them, not a black hole)
 				T = Mixed(T, bRows ? Rgb(78, 70, 58) : Mixed(Rgb(38, 36, 33), Rgb(70, 67, 60), Clamp01(0.35 + 0.5 * S.N2)), (bRows ? 0.85 : 1.0) * BurnAt(S.X, S.Y));
@@ -1494,11 +1500,14 @@ namespace LandScape
 					const V3 Foot{ R0 * std::cos(A), R0 * std::sin(A), 0.0 };
 					const std::vector<V3> Line = { Foot, Foot + Out * (0.25 * Lean * High) + V3{ 0, 0, 0.5 * High }, Foot + Out * (0.65 * Lean * High) + V3{ 0, 0, 0.85 * High },
 												   Foot + Out * ((Lean + Bend) * High) + V3{ 0, 0, (0.95 - Bend) * High } };
-					const Tone Tip = Mixed(Rgb(160, 152, 104), Rgb(140, 142, 90), Green);
+					// (in the rains only last season's blades, one in six, are straw)
+					const double Fresh = B % 6 == 5 ? 0.0 : Rained();
+					const Tone Tip = Mixed(Mixed(Rgb(160, 152, 104), Rgb(140, 142, 90), Green), Mixed(Rgb(70, 106, 38), Rgb(98, 124, 50), Green), Fresh);
 					// (lit as from above and a little outward, as a thin blade turned from the sun draws near black)
-					Ribbon(W, Line, { 0.022, 0.018, 0.012, 0.0 }, V3{ -Out.Y, Out.X, 0.0 }, Rgb(156, 144, 96), Tip, 1.8); // (pale at the foot as kunai is, never a dark reed)
+					Ribbon(W, Line, { 0.022, 0.018, 0.012, 0.0 }, V3{ -Out.Y, Out.X, 0.0 }, Mixed(Rgb(156, 144, 96), Rgb(94, 112, 52), Fresh), Tip, 1.8); // (pale at the foot as kunai is, never a dark reed)
 				}
-				if (bPlume)
+				// (it flowers when the rains are over: a field of it in the monsoon stands without a plume)
+				if (bPlume && Rained() < 0.5)
 				{
 					const double A = R.Range(0.0, 2.0 * Pi), High = R.Range(1.3, 1.5);
 					const V3 Out{ std::cos(A), std::sin(A), 0.0 };

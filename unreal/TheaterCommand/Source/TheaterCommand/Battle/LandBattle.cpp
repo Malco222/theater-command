@@ -496,6 +496,25 @@ namespace LandParts
 		return FVector(Way.X, Way.Y, Way.Z);
 	}
 
+	/** How much of the middle tones' colour this battle's picture keeps in the end: Grade's number for its ground (or the
+	 * recording's own), let go toward the low sun's as KeepColour does it. For what is painted before the day is laid. */
+	static double ColourKept(const LandFeed::Recording& Rec, const LandField::Ground& Field)
+	{
+		const LandScape::Air Look = LandScape::AirOf(LandScape::LookOf(Field.LookWord()), Field.SnowLying(), Rec.Weather.Lat, Rec.Weather.Lon, MonthOf(Rec.Date), TrialWords());
+		const double Middles = Rec.Weather.bGrade ? Rec.Weather.Grade[1] : Look.bSet ? Look.Grade[1] : 0.48;
+		if (!OnTrial("lowsun") && !OnTrial("hours"))
+		{
+			return Middles;
+		}
+		// (rain and snow fall from a closed sky)
+		const double Cover = Rec.Weather.Cover;
+		const bool bClosed = Rec.Weather.Kind == "deck" || Cover >= 0.8 || Rec.WeatherWord == "rain" || Rec.WeatherWord == "snow";
+		float Hour = static_cast<float>(Rec.Weather.Hour);
+		FParse::Value(FCommandLine::Get(), TEXT("TheaterLandHour="), Hour);
+		const double SunZ = SunWay(Rec.Weather.Lat, MonthOf(Rec.Date), FMath::Clamp(static_cast<double>(Hour), 5.0, 20.0)).GetSafeNormal().Z;
+		return LandDay::ColourKept(Middles, LandDay::ColourLow, LandDay::Evening(SunZ, bClosed ? 1.0 : FMath::SmoothStep(0.55, 0.85, Cover)));
+	}
+
 	/** A point's colour as M_LandFields takes it ("fieldrows": LandField's ThinPaint), how much of it is its own in the alpha. */
 	static FColor ThinColour(const LandField::ThinPaint& Thin, size_t K)
 	{
@@ -3764,7 +3783,13 @@ bool ALandBattle::MakeTracksInk()
 	// The ground's own paint as it stands by now (the wind, the wear, the fields' map), under the marks.
 	TracksInk = UMaterialInstanceDynamic::Create(Tracked, this);
 	TracksInk->CopyParameterOverrides(GroundInk);
-	UE_LOG(LogTheater, Display, TEXT("Land battle: the vehicles' marks as real prints (\"trackprints\") on %s"), *Tracked->GetName());
+	// (a dry country's earth is as pale under its skin as on it: her tracks there are dust, not dark loam. A dry field's 1 is less
+	// after rain. -TheaterLandTrackDry=0 for before)
+	const FLandBattleState& S = *State;
+	double Dry = !S.Field ? 0.0 : LandScape::DryEarth(LandScape::LookOf(S.Field->LookWord()), S.Field->SnowLying(), LandParts::MonthOf(S.Rec.Date)) * (1.0 - FMath::Clamp(GroundWet, 0.0, 1.0));
+	LandLook::Asked(TEXT("TheaterLandTrackDry="), { &Dry });
+	TracksInk->SetVectorParameterValue(TEXT("TrackHow"), FLinearColor(1.0f, 1.0f, 1.0f, static_cast<float>(FMath::Clamp(Dry, 0.0, 1.0))));
+	UE_LOG(LogTheater, Display, TEXT("Land battle: the vehicles' marks as real prints (\"trackprints\") on %s, the earth %.2f dry"), *Tracked->GetName(), Dry);
 	return true;
 }
 
@@ -5447,6 +5472,11 @@ namespace
 		On.Wet = Word == TEXT("rain") ? 1.0 : Word == TEXT("mud") ? 0.7 : bSnow ? 0.15 : Word == TEXT("snow") ? 0.5 : 0.0;
 		On.Snow = FMath::Max(bSnow ? FMath::Clamp(Lying, 0.5, 1.0) : 0.0, 0.35 * Lying);
 		On.bDesert = S.Field && LandScape::LookOf(S.Field->LookWord()) == LandScape::Look::Desert;
+		// (the row "whitewash": by the snow on the ground, never by the year or the army)
+		if (LandParts::OnTrial("whitewash") && !FParse::Param(FCommandLine::Get(), TEXT("TheaterLandNoWhitewash")))
+		{
+			On.White = LandArmour::WhiteOf(Lying);
+		}
 		FLinearColor Dust;
 		if (FieldDustOf(S, Dust) && Lying < 0.25)
 		{
@@ -5540,6 +5570,12 @@ void ALandBattle::MakeMen()
 			&& !Crowd->ReadArmies(LandParts::Narrow(ArmiesText), ArmiesError))
 		{
 			UE_LOG(LogTheater, Warning, TEXT("Land battle: armies.json: %s"), *LandParts::Wide(ArmiesError));
+		}
+		// (faces and necks were mixed for the picture that keeps about half the middle tones' colour, as the Americans'
+		// olive drab was: calmed by as much where this one keeps more. "-TheaterLandNoCalmSkin": as they were mixed)
+		if (const double Kept = LandParts::ColourKept(S.Rec, *FieldPtr); Kept > LandKit::CoatMixedFor && !FParse::Param(FCommandLine::Get(), TEXT("TheaterLandNoCalmSkin")))
+		{
+			Crowd->SetSkinColour(LandKit::CoatMixedFor / Kept);
 		}
 	}
 	// The soldier files (Content/Models/Soldiers, the soldiers thread's): each army's own, or the one standing in
@@ -6612,6 +6648,14 @@ void ALandBattle::MakeArmour()
 	// stood open over closed armour, since the model files show the inside as a black disc on the plate, which the worn paint's
 	// dust covers. LandKit cuts the plate as it reads the file (Dress::bOpenHatches).
 	Armour->bOpenHatches = LandParts::OnTrial("openhatches");
+	// (the Americans' olive drab was mixed for the bocage's drained daylight; under a southern noon or a low sun, whose
+	// pictures keep more colour, it read as rust: the kit calms it by as much. "-TheaterLandNoCalmCoat": as it was mixed.
+	// The day itself is laid later, so its evening is worked out here from the same sums)
+	if (!FParse::Param(FCommandLine::Get(), TEXT("TheaterLandNoCalmCoat")))
+	{
+		Armour->ColourKept = LandParts::ColourKept(S.Rec, *FieldPtr);
+		UE_LOG(LogTheater, Display, TEXT("Land battle: the picture keeps %.2f of its colour: the olive drab, mixed for %.2f, calmed to match"), Armour->ColourKept, LandKit::CoatMixedFor);
+	}
 	// The vehicles as the war leaves them (release 2, on trial: "-TheaterLandTrial=armourskin", the Options row "Battle
 	// looks: worn, muddy tanks"; Brian, 23 December: "can we make the tanks and vechicles upleveled in graphics now
 	// too?"): worn paint, chips, rust, streaks, soot, dust and mud by each model's own sheet, and packs, cans and spare
@@ -6713,6 +6757,7 @@ void ALandBattle::MakeRiders()
 	S.RoofManned.assign(S.Armour ? S.Armour->Vehicles().size() : 0, 1);
 	if (!S.Men || !S.Armour || FParse::Param(FCommandLine::Get(), TEXT("TheaterLandNoCommanders")))
 	{
+		ShutEmptyLids();
 		return;
 	}
 	static const char* const ClipNames[FRider::Kinds] = { "commander_hatch", "commander_roof_mg", "commander_roof_mg_burst", "die_hatch_slump", "die_hatch_drop" };
@@ -6839,6 +6884,29 @@ void ALandBattle::MakeRiders()
 	}
 	UE_LOG(LogTheater, Display, TEXT("Land battle: %d tank commanders up in their hatches (soldier_USA_tanker, soldier_GER_panzer): %d roof-gun bursts, %d killed up there (%d by a round at him)"),
 		static_cast<int32>(S.Riders.size()), Bursts, Killed, Struck);
+	ShutEmptyLids();
+}
+
+void ALandBattle::ShutEmptyLids()
+{
+	FLandBattleState& S = *State;
+	if (!S.Armour)
+	{
+		return;
+	}
+	std::vector<LandKit::Vehicle>& All = S.Armour->Vehicles();
+	std::vector<uint8_t> Headed(All.size(), 0);
+	for (const FLandBattleState::FRider& R : S.Riders)
+	{
+		if (R.Vehicle >= 0 && static_cast<size_t>(R.Vehicle) < Headed.size())
+		{
+			Headed[static_cast<size_t>(R.Vehicle)] = 1;
+		}
+	}
+	for (size_t V = 0; V < All.size(); ++V)
+	{
+		All[V].bShutLid = !Headed[V];
+	}
 }
 
 void ALandBattle::RideTanks()

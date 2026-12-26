@@ -63,6 +63,10 @@ namespace LandDay
 	/** How much of an evening it is: 0 with the sun at 32 degrees and over or a closed sky, 1 at 8 degrees. */
 	double Evening(double SunZ, double Overcast);
 
+	/** How much of the middle tones' colour the picture keeps in the end: Day the ground's own grade's, let go toward Low as
+	 * the evening comes on (Late), never less than by day. */
+	double ColourKept(double Day, double Low, double Late);
+
 	/** The open sky overhead under a low sun, times what it was: the lens that opens for the field opens for the sky too. */
 	double SkyTimes(double SunZ, double Overcast);
 

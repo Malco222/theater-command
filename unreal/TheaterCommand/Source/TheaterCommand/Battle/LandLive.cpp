@@ -825,6 +825,40 @@ namespace
 		// (Release2Ship.cpp) turns it on; off here at first as every row. -TheaterLandRuleTankwise turns it on for a run,
 		// -TheaterLandNoTankwise off.)
 		{ TEXT("tankwise"), TEXT("The general plans around tanks"), TEXT("A computer general plans around tanks that rifles cannot hurt. His infantry that has no anti-tank guns goes for enemy infantry, even some way along the line, instead of walking at tanks. When he attacks, his own tanks take on the enemy tanks that infantry was sent away from. When he defends, tanks standing idle drive to where enemy tanks are hitting his infantry, and go back once that fight is over. Your own staff does the same with the units you leave to it; a unit you ordered yourself stays yours. Needs Only anti-tank weapons stop tanks. Off: his infantry looks only at the enemy straight ahead of it, and a defender's tanks wait where they were placed. This changes how battles turn out. A change takes effect from the next battle."), TEXT("TheaterLandNoTankwise"), false, TEXT("TheaterLandRuleTankwise") },
+		// (Cracks first, release 2: the land testers' second round, 26 December 2026, on Brian's "do as many testers as
+		// possible" and "make it more realistic, and dramatic battles" (26 December 00:26Z): with luck like real battles an
+		// army quits at a point drawn for it, often with every unit still steady, and nothing on the field had said so.
+		// The rules' LandBattle.cracks, LAND.cracks: near its point some of its units waver, and at it the army comes apart
+		// unit by unit over a quarter of a minute or so before it is beaten. The point itself, and so who wins, is as drawn.
+		// A real rule: the end is fought. The ship list (Release2Ship.cpp) turns it on; -TheaterLandRuleCracks turns it on
+		// for a run, -TheaterLandNoCracks off.)
+		{ TEXT("cracks"), TEXT("Armies crack before they break"), TEXT("An army that has nearly had enough shows it: some of its units waver, then one after another they run, and only then is the battle over. So you see the end coming, for the enemy and for your own men. Off: an army can give up from one moment to the next with all its units still in order. Your chance to win stays as the card says. A change takes effect from the next battle."), TEXT("TheaterLandNoCracks"), false, TEXT("TheaterLandRuleCracks") },
+		// (Everyone fires at what he sees, release 2: the land testers' FILMS2-1 and RECHECK2-2, 26 December 2026: in Kharkov
+		// three shots in four went through a house, in Calabria one in five through a hill. The rules' Drill.clearline,
+		// drill.ts OWN_LINE: whoever fires has an open line of his own, or fires at what hides the enemy, or holds his fire;
+		// a tank that sees nobody shifts to where she does; who falls is shot by one who sees him, or by nobody that is
+		// seen. Looks only: the fight is the same to the last man. The ship list (Release2Ship.cpp) turns it on;
+		// -TheaterLandRuleClearLine turns it on for a run, -TheaterLandNoClearLine off.)
+		{ TEXT("clearline"), TEXT("Men and tanks fire at what they see"), TEXT("A rifleman, a machine gunner or a tank fires only where his own line to the enemy is open. Behind a hill, a house or a hedge bank he holds his fire, or shoots at the wall that hides the enemy, and a tank drives on to where she can see. Off: shots go through hills and houses. It changes what you see, not who wins. A change takes effect from the next battle."), TEXT("TheaterLandNoClearLine"), false, TEXT("TheaterLandRuleClearLine") },
+		// (The infantry's own mortars, release 2: the land testers' REALISM2-1, 26 December 2026: nine of ten men fell to
+		// bullets, where the US Army's count of real wounds has 58 of 100 from shells and bombs. The rules' Drill.ownmortars,
+		// drill.ts OWN_MORTARS: a share of the men a block of foot takes from another beyond close range fall to its own 81 mm
+		// mortars, two or three together where they bunch, with a miss or two about them; the tubes stand out of sight. Looks
+		// only: the fight is the same to the last man. The ship list (Release2Ship.cpp) turns it on;
+		// -TheaterLandRuleOwnMortars turns it on for a run, -TheaterLandNoOwnMortars off.)
+		{ TEXT("ownmortars"), TEXT("Foot soldiers bring their own mortars"), TEXT("Every infantry unit had mortars of its own, and most men in the real war were hit by shells and bombs, not bullets. Now you see their bombs land among the men they fight, and men fall to them two or three together. Off: nearly everyone falls to rifles and machine guns. It changes what you see, not who wins. A change takes effect from the next battle."), TEXT("TheaterLandNoOwnMortars"), false, TEXT("TheaterLandRuleOwnMortars") },
+		// (The tank you see is the tank that fights, release 2: the land testers' REALISM2-3 and FILMS2-6, 26 December 2026:
+		// three tank units in seven of the campaign were drawn as another tank than the rules weigh, a Tiger that fought as a
+		// Panzer IV, Italians in StuGs. live.ts drawnAs names the model by what the rules weigh, a heavy tank corps in its
+		// heavy tanks (NationKit.h), and at most one tank unit in four as captured ones. Looks only. The ship list
+		// (Release2Ship.cpp) turns it on; -TheaterLandRuleAsFought turns it on for a run, -TheaterLandNoAsFought off.)
+		{ TEXT("asfought"), TEXT("The tank you see is the tank that fights"), TEXT("Each tank unit in a campaign battle is drawn as the tank its army really has by then: what your research and your factories gave it. Tigers come with a heavy tank corps. Off: a mix of tanks from that army's history, whatever they fight as. It changes what you see, not who wins. A change takes effect from the next battle."), TEXT("TheaterLandNoAsFought"), false, TEXT("TheaterLandRuleAsFought") },
+		// Only units that lie in wait spring an ambush (release 2, a real rule; the land testers' SCREENS2-4 of 26 December
+		// 2026: divisions on the march "sprang their ambush" on nobody, 42 of 43 told in three attacks). LandBattle.trueambush.
+		{ TEXT("trueambush"), TEXT("Only units in wait spring an ambush"), TEXT("A unit has to stand still in cover for a while before it is hidden. One that marches through the woods, or shoots at empty bushes on its way, springs no ambush, and the enemy's fire finds it at once. Off: divisions on the march hide and spring ambushes on nobody. A change takes effect from the next battle."), TEXT("TheaterLandNoTrueAmbush"), false, TEXT("TheaterLandRuleTrueAmbush") },
+		// A unit that can't get past waits its turn (release 2, a real rule; found behind the land testers' FILMS2-7 of
+		// 26 December 2026: tanks that drove the same small square). LandBattle.patient, LAND.stall.
+		{ TEXT("patient"), TEXT("Blocked units wait their turn"), TEXT("A unit with a friend in its way stops for a few seconds and tries again, and one that has stood to fight stays put when it is nudged. Off: it marches on the spot, to and fro, and its tanks drive in small circles. A change takes effect from the next battle."), TEXT("TheaterLandNoPatient"), false, TEXT("TheaterLandRulePatient") },
 		// (Drawing up while he places his army, release 2: Brian, 26 November 2026 03:45Z, "i should be able to move my
 		// units in a formation before the battle begins during the deployed phase". A control of the setup step and no
 		// battle rule (the design director, 03:50Z): several units dragged as one, a line drawn on his ground, and LINE,

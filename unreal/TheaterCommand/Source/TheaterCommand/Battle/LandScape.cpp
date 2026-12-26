@@ -447,6 +447,17 @@ namespace LandScape
 
 	Air AirOf(Look L, double SnowLying) { return AirFor(L, SnowLying, false); }
 
+	double DryEarth(Look L, double SnowLying, int Month)
+	{
+		// (January to December. Italy and Greece: dry from June to September; Mongolia and Iran: from spring to autumn; north
+		// China and the Punjab: dry but for the rains of July and August)
+		constexpr double South[12] = { 0.0, 0.0, 0.1, 0.25, 0.5, 0.85, 1.0, 1.0, 0.9, 0.45, 0.1, 0.0 };
+		constexpr double Steppe[12] = { 0.3, 0.3, 0.4, 0.7, 0.8, 0.9, 0.9, 0.9, 0.9, 0.7, 0.4, 0.3 };
+		constexpr double Loess[12] = { 0.6, 0.6, 0.8, 0.9, 0.9, 0.8, 0.3, 0.25, 0.5, 0.8, 0.8, 0.6 };
+		const double* Of = L == Look::Med ? South : L == Look::Dry ? Steppe : L == Look::Plain ? Loess : nullptr;
+		return Of ? Of[std::clamp(Month, 1, 12) - 1] * (1.0 - Smooth(0.05, 0.3, SnowLying)) : 0.0;
+	}
+
 	Air AirOf(Look L, double SnowLying, double Lat, double Lon, int Month, const std::string& Trial)
 	{
 		Air A = AirFor(L, SnowLying, EastGold(L, SnowLying, Lat, Lon, Month, Trial));

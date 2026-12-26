@@ -430,9 +430,9 @@ namespace LandScape
 				// (the square's middle in the parcel's frame, and how far the square reaches in it)
 				const double MA = S.Along + (MX - S.X) * Ca + (MY - S.Y) * Sa, MB = S.Across - (MX - S.X) * Sa + (MY - S.Y) * Ca;
 				const double Reach = Half * (std::fabs(Ca) + std::fabs(Sa));
-				auto Put = [&](LandField::Base Kind, double A, double B, double Yaw, uint64_t Key) {
+				auto Put = [&](LandField::Base Kind, double A, double B, double Yaw, uint64_t Key, bool bBound = false) {
 					const double DA = A - S.Along, DB = B - S.Across;
-					Out.push_back({ Kind, S.X + DA * Ca - DB * Sa, S.Y + DA * Sa + DB * Ca, Yaw, Key });
+					Out.push_back({ Kind, S.X + DA * Ca - DB * Sa, S.Y + DA * Sa + DB * Ca, Yaw, Key, bBound });
 				};
 				const int A0 = static_cast<int>(std::floor((MA - Reach) / Lt.L + Lt.OffA)), A1 = static_cast<int>(std::floor((MA + Reach) / Lt.L + Lt.OffA));
 				const int B0 = static_cast<int>(std::floor((MB - Reach) / Lt.W + Lt.OffB)), B1 = static_cast<int>(std::floor((MB + Reach) / Lt.W + Lt.OffB));
@@ -451,7 +451,7 @@ namespace LandScape
 								const double Go = (K + 0.5) * Side / Many, A2 = Left + (bAcross ? 0.0 : Go), B2 = Low + (bAcross ? Go : 0.0);
 								if (std::fabs(A2 - MA) > Reach || std::fabs(B2 - MB) > Reach) continue;
 								const uint64_t H = Hash(Key, 0xBA4C, static_cast<uint64_t>(2 * K + (bAcross ? 1 : 0)));
-								Put(ClutOf(CBund), A2, B2, S.Angle + (bAcross ? 0.5 * Pi : 0.0) + (Unit(Hash(H, 9)) < 0.5 ? 0.0 : Pi), H);
+								Put(ClutOf(CBund), A2, B2, S.Angle + (bAcross ? 0.5 * Pi : 0.0) + (Unit(Hash(H, 9)) < 0.5 ? 0.0 : Pi), H, true);
 							}
 						}
 						const int Stage = StageOf(S.Key, Hash(S.Key, static_cast<uint64_t>((static_cast<int64_t>(A) + 512) / Lt.BA), static_cast<uint64_t>((static_cast<int64_t>(B) + 512) / Lt.BB) ^ 0xB10C), Key);

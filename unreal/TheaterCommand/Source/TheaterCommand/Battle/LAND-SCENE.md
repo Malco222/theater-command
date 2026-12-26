@@ -579,7 +579,10 @@ noon: smooth brown bands, and ruler-straight kites beside Vinnitsa's bridge.) Tw
 - The pictures: `Tools/land_look/make_track_textures.py` (`T_LandTracks`, four prints of 16 links side by side; `T_LandTorn`, clods and
   pressed stalks). `TC_REBUILD=M_LandTracks,M_LandFieldTracks` after a change to them, to the .inl or to `build_land_surface`.
   `Tools/land_field/track_chip_check.py` compiles the shader's text; the cloud painter runs the same .inl.
-- "TrackHow": how strong the relief is, how much soil shows, how dark damp earth is (1, 1, 1).
+- "TrackHow": how strong the relief is, how much soil shows, how dark damp earth is, and how dry the earth lies (1, 1, 1 and
+  the battle's own). A dry country's earth is as pale under its skin as on it, so a track there is ground-up dust a little darker
+  than the field, not dark loam: `LandScape::DryEarth` has the months for Italy and Greece, the dry steppe and the loess plains,
+  less after rain. `-TheaterLandTrackDry=0` is as before (26 December).
 - On a desert's plain and on bare stone (`Ruts::Under::Sand`, the field's own words `sand` and `rock`) a track is the
   same pale ground pressed a little deeper, its print half run in (25 December: it was a strip of brown farm soil).
 - **In a city** (`LandField::Ground::TownAt`, 25 December: pressed grass lay over Warsaw's brick dust as an olive carpet). The grit
@@ -1526,6 +1529,45 @@ same tufts of grass as on a meadow. Without `fieldrows` there was only a green f
 - With it came `Lies::Mown` (6), part of `fieldrows`: a meadow cut some weeks ago shows a breath of its swaths, not the
   stripes of fresh stubble.
 - Off, tiles, ring and instances are the same to the bit (Normandy, Prokhorovka, Vinnitsa).
+
+## Six repairs from a battle watched in Italy (no row of their own, 26 December)
+
+A campaign battle south of Rome in June, watched whole through the film camera, on Brian's "do as many testers as possible" and
+"i want to really polish this game". What read wrong, and what was done:
+
+- **The low bushes were black paper scraps.** `LandMed`'s thyme and lentisk were a few solid leaves; now a `Cushion` of small
+  cards of the leaves' picture over a low dark heart, grey-green, a little taller than wide in places, never a closed ball.
+- **The American tanks were rust.** Their olive drab was mixed for Normandy's picture, which keeps 0.48 of the middle tones'
+  colour. Italy's keeps 0.58 and a low sun lets it go to 0.8, so the same paint came out orange. `LandDay::ColourKept` says what a
+  battle's picture will keep, and the kit's `CalmCoat` takes the coat back toward the army's paint by as much, equally light.
+  Other nations' coats are let be. `-TheaterLandNoCalmCoat` is as before.
+- **The tracks were almost black on dry ground**: "TrackHow", above.
+- **The ploughed fields were brushed wood** (inside `fieldrows`). Stripes of paint on a flat ground read as grain at a man's eye
+  level, whatever their colours. `T_LandRows`' blue part is now crests broken into clods with an open furrow here and there
+  (`make_field_textures.py`, `ploughed`; the other three parts are the same to the byte), its light and shade come only where the
+  eye looks across the ground, and `Tilled` in `LandRowsChip.inl` lays the shell holes' clods over it near the lens. They must be
+  gone before a pixel is 12 cm of ground, or their light ends in a line across the field.
+- **The far mountains were one grey wall**: only in the cloud's film, whose painter left out how haze thins with height. The
+  game had it right.
+- **Each British soldier had a scrap of white on his back**: the enamel mug strapped to the pack, now the brown one.
+
+Look at: a Sherman in the evening, bushes and a ploughed field from a man's height and from the hill, tracks across stubble.
+
+## Repairs from a battle watched in southern China (no row of their own, 26 December)
+
+- **Black slabs lay on the flooded plots.** The water's picture of what stands beside it (`Ground::MapRiver`) took each tree for a
+  dark block as high as its crown. A lone tree is now a stem and a light crown, only a wood is a dark wall, and trees that are bare or
+  stand in the plots' own rows are left out.
+- **Some banks between the plots were planks.** The grassed bank lengths of `LandAsia` were left out wherever the ground is the
+  defenders' works, and the bare ridge showed. What bounds a field (`Lined::bBound`) now stands on works too, and still never on a lane.
+- **Men walked on the water as on glass.** `Ground::MudAt`, asked first by `WadeAt`: in a flooded plot a man sinks 11 cm, a bank lifts
+  him 16 cm, and a round that strikes there throws mud (`Ground::At` gives the word "mud"), not dust.
+- **Faces were beetroot in the evening.** The kept colour again (`LandDay::ColourKept`, above): `Crowd::SetSkinColour` takes the
+  skin's colour back by as much, equally light. `-TheaterLandNoCalmSkin` is as before.
+- **Packs and webbing were white, the British and the Italians one cream** (`armies.json`): leather is brown where an army wore
+  leather, webbing khaki green, the British serge a khaki brown, the Italians in the desert grey green.
+
+Look at: a flooded plot with a bank, men in it and trees behind it, from a man's height; British and Italian men at noon in the desert.
 
 ## Haycocks of loose hay (`haycocks`, ON as a repair)
 
@@ -3138,7 +3180,7 @@ the climate's look exactly as it did, byte for byte.
     250 m through the band, and with the south's hills begun at the field's edge they climbed a cliff on ramps.
   - *Colours.* What a garden shows finer than the tiles' points lie apart must be in the plain tone too (`Spot::bFine` for
     the fields' 2 m picture), or it comes out as pink and turquoise fringes, for tiles and picture divide by each other.
-- **The suburbs' yards** (the row `yards`, OFF, 25 December; needs `outskirts` and `fieldrows`, and `beetrows` for its plants):
+- **The suburbs' yards** (the row `yards`, ON for the update after 26 December's; needs `outskirts` and `fieldrows`, and `beetrows` for its plants):
   the villas of Quarter 1 stood on one worn lawn, streets and all, a tan plain from the general's height.
   - Each villa has a plot (`Home`, laid by `LayYards` out of the houses as they were set down): from a fence 3.9 m from the
     middle of its street to the middle of the block, as wide as halfway to its neighbours, at most 26 m. Trodden round the
@@ -3152,6 +3194,14 @@ the climate's look exactly as it did, byte for byte.
     them: two neighbours that tell of two streets, or one that tells of none, make a second middle, drawn as a thin looped
     rut. So a street is told well past its verge, one of two crossing streets runs through and the other's ruts end
     before it, and a rut ends a point before a paved street or a house. The ground test counts such second middles.
+  - What lies at a place (the map's kind) is its nearest point's, a square of 2 m, and only the distance to an edge is read
+    between them. So whatever ends by its kind alone ends in a stair of squares: a bed's rows and soil fade over the half metre
+    inside its edge (`Told`, `Bedded` in `LandRowsChip.inl`) before the kind can change. A bed and its path both say the bed's
+    lie, with `LandField::BedMark` (31) where a lane would say its half width, so that no headland of rank grass is drawn round
+    it as round a field. `MapFields`' last pass brings the edges down where a bed meets anything else: the ground beside it
+    stands at 0, its own last point at 2 m or less, two unlike beds at 1 m (a path between them). The ground test counts the
+    ends that would still be square.
+  - Where two streets cross, neither's ruts nor its verge of grass goes on past where its half width runs out.
   - A film made from a whole recording shows far fewer houses than a battle about to be fought: the field keeps the men's
     ways clear (`Field::Ways`), and a recording knows them all. `LAND_FIELD_NO_WAYS=1` in the ground test lays it as the game does.
 - **A city's ruins in their own stuff** (the row `wallwork`, OFF, 25 December): its walls were smooth paint, its rubble some 200
@@ -3496,6 +3546,163 @@ haze must be reckoned from the eye's height, not the card's.
   own cards, shadows and haze; `HOOKS=Tools/land_film/film_war.cpp` adds the skyline and the smoke by these very files
   (`LAND_WAR_WITHOUT=front,pall,fires` leaves them out; the word `fieldfires` lights the fields). It is a likeness: Unreal's own light and air differ,
   and a recording read whole clears the trees from every way its vehicles take, so its woods have bare lanes the live game's have not.
+
+## Cracks before the break (release 2, on from the update after 26 December's: row `cracks`)
+
+The land testers of 26 December found armies that quit at 2 to 5 % lost with every unit still steady: under "luck like
+real battles" each army's breaking point is thrown before the first shot, and nothing on the field told of it. The rule
+keeps the point, and so who wins. What changes is the way there (`LAND.cracks` in `rules.ts`, `LandBattle.cracks`):
+
+- **Near its point** some of the army's blocks waver, the worst off first.
+- **At its point** it comes apart (`comingApart`): block after block runs, for up to 36 s, and only then is it beaten. The
+  army that came to its point first is the one that loses, whatever happens to the other meanwhile. ALL FALL BACK and the
+  staff give it no second chance.
+- **Said once**: the event `land:cracks` (`LandMoments`: a near break), after the first clash.
+
+Measured on 219 battles (`tools/land-luck`, words `cracks` and `nocracks`), with the line of sight as he plays: the same
+winner in 98 of 100, attackers win 54.8 v 55.3 in 100, beaten armies with every block steady at the end 0 v 36 in 100.
+Test: `tests/land-cracks-r2.test.ts`.
+
+## Everyone fires at what he sees (release 2, on from the update after 26 December's: row `clearline`)
+
+The rules know the line of sight between two blocks, a hundred metres of front each. The drill drew every man of both
+firing along it, so in Kharkov three shots in four went through a house, in Calabria's hills one in five through a hill,
+and in Normandy nine in ten through a closed hedge bank. Now each shooter has a line of his own (`Drill.clearline`,
+`OWN_LINE` in `drill.ts`; looks only, the fight is the same to the last man):
+
+- **The line** (`far`): `Sightlines.stopped` finds the first crest, closed hedge bank or deep wood in it,
+  `Houses.between` the first house. The house he stands in or against, and the hedge he lies behind, are no matter; a line
+  down from a hill goes over the roofs. Asked again when either end has moved 2.5 m.
+- **Whom he fires at** (`pick`): the man the drill gave him if he sees him, else one his section has found, else someone
+  he can see. Nobody: half of them keep up fire at what hides the enemy for a spell of 8 s, the others hold it. An aim
+  left out is a man holding his fire.
+- **Where a shut round goes** (`round`): it strikes what stands in the line and goes no further. A battery's gun lobs hers.
+- **Tanks** that see nobody for 4 s drive to a place near by where they would (`lookout`), clear of houses and mates.
+- **Who falls** is a man somebody is firing at, where there is one (`firedAt`), and is shot by the nearest who sees him.
+  Where nobody of that block does, the round has no shooter (`k` left out): it comes from an enemy who is not seen.
+- **One gun, one kill** (`took`, `OWN_LINE.reload`): a tank, a gun or a launcher whose shell has just taken somebody is
+  loading for 5 s, and a kill in that time is a mate's, or nobody's who is seen. (Before, three of nine killing shells in
+  Calabria and six of fifty in Kharkov came from a gun that had fired another at the same moment.)
+- **Tanks shift** (`shift`, `hide`, `next`): one that has fired her few rounds backs out of sight behind a crest, a house or
+  a bank where there is one near, waits 2 to 6 s, and comes up at a place she has not used. In the open she stays and
+  fights, and now and then backs off or comes on 7 to 13 m. (Before, she drove the same small square again and again.)
+
+Counted by `tools/land-lines/run.sh`, which looks along the lines by its own geometry (rounds through something, of 100):
+
+| Battle | Rifles before | now | Tanks before | now |
+|---|---|---|---|---|
+| Kharkov, houses | 75 | 4 | 79 | 2 |
+| Calabria, hills | 20 | 0 | 28 | 0 |
+| South of Rome, hills | 39 | 1 | 35 | 0 |
+| Normandy, hedge banks | 88 | 1 | 94 | 0 |
+
+The tool must be given the field as the game lays it (the look words of the ship list), or Kharkov is open farmland. The
+drill costs the same within the measure's noise (`Houses.towns` lets a line over open country ask nothing). In a city about
+half as many bursts are drawn, as most men there see nobody. Test: `tests/land-clearline-r2.test.ts`.
+
+## White winter paint on vehicles (release 2, on from the update after 26 December's: row `whitewash`)
+
+In Kharkov's snow every tank stood nearly black, as in July. Where snow lies on the ground (`LandArmour::WhiteOf`: none under
+0.3 of it, all of an army from 0.6; never the year, never the army: Brian's rule of 26 November on paint) nine tanks in ten and
+half the lorries and guns wear a crew's whitewash: chalk brushed on in strokes, thin enough for the coat to show between
+them, rubbed off at every proud edge, flaking, gone low on the flanks. Stars, crosses and numbers stay clear of it (points
+of `Stuff::Marks`, 8, are painted as the coat in all else). It is worn most off roofs and decks, and more so for an eye far
+off (`Away`): the first drawing was lost on the snow from the general's height, and her dark back is what he finds her by.
+
+- **No new pin.** How much she wears rides on her tone, four for each seventh (`LandArmour::Told`, `ToneOf`, `WhitewashOf`; the
+  text takes it apart), so `ArmourAlso` and the far tanks' table `ArmourWho` carry it as they are. But the TEXT has changed:
+  `TC_REBUILD=M_LandArmour,M_LandFarArmour`. An old material would paint a washed tank up to 29 times too bright; without the
+  rebuild run with `-TheaterLandNoWhitewash`.
+- Vehicles with no sheet of their own (`DirtFar`'s points) wear the mean of forty.
+- Test: `Tools/land_armour/run.sh` (`CheckWhitewash`). Pictures: `armour_picture`'s word `white 1`.
+
+**A track over a snowy street** (26 December, no row): where the wind has swept a street's stones bare, her mark was drawn on them
+as pressed grass and torn soil. A mark on a street under snow says so now (`LandTrackInk.inl`: Code 28 + the print) and is cut
+away where the setts show; she tears no mud out of bare stones where she turns; and a dusty street counts as a street once snow
+lies on it (`Ground::TownAt`). `TC_REBUILD=M_LandTracks,M_LandFieldTracks`.
+
+The white ribbed bands over brown patches in the cloud's films were the painter's fault, not the game's: `M_LandFieldTracks` lays the
+ground first (snow torn into rags, a street's setts) and the mark on it, while the painter gave the mark the mesh's own paint.
+`land_surface_picture.h` does it in the game's order now (`UnderMark`; a mark's pixel carries `Lit` 0, 255).
+
+## Foot soldiers bring their own mortars (release 2, on from the update after 26 December's: row `ownmortars`)
+
+Nine of ten men in the drawn battles fell to rifles and machine guns (the land testers' REALISM2-1). In the US Army's count
+of real wounds, shells and bombs made 58 of 100 and bullets 20. The rules are right about who is lost: a division's power
+counts its 81 and 82 mm mortars (`shells.ts` MORTARS), it only never names them. So with `Drill.ownmortars` a share of the
+men a block of foot takes from another, 40 m apart or more, fall to the bombs of its own mortars (`drill.ts` OWN_MORTARS): one
+salvo's men are gathered for up to 12 s, then fall together, where most of a handful looked at stand close, with a miss or two
+13 to 34 m about the first bomb. The tubes stand out of sight behind the block, so the round names the block and no man (`by`
+without `k`: no flash, the thump from the block's place). A man struck by a shell now falls where he is, some way off its
+burst; before, he ran to the spot. Looks only: the fight ends the same to the last digit.
+
+Men who fall to mortars, off and on: Calabria 0 and 28 of 100, China 0 and 43, Kharkov's tank battle 0 and hardly any more.
+Test: `tests/land-ownmortars-r2.test.ts`. `-TheaterLandRuleOwnMortars` turns it on for a run, `-TheaterLandNoOwnMortars` off.
+
+## The tank you see is the tank that fights (release 2, on from the update after 26 December's: row `asfought`)
+
+A campaign battle's tanks were drawn by a list of stand-ins (`live.ts` `standInModel`: nation, year, and a mix), from the
+days when the game had six vehicle models. The rules weigh them by the army's own research (`LandBattle.vehicle`), so three
+units in seven were drawn as another tank than fought. `drawnAs` names what the rules weigh, by a model the game has: the
+short-gunned Panzer IV is the Panzer IV, the T-34-85 the T-34, the plain medium tank of 1942 the nation's own (the M13, the
+Char B1, the 7TP) or its light tank, which the armour sheet weighs the same. A heavy tank corps (`ForceTicket.heavy`) is
+drawn as Tigers where the nation's heavy tank is one; the Soviet KV and the others wait for models of their own. Captured
+tanks are what their last owner had by then, in one tank unit of four at the most. A set piece keeps the historian's tanks.
+Looks only. Test: `tests/land-asfought-r2.test.ts`.
+
+## Trees torn by shellfire (release 2, inside the row `wallwork`)
+
+A city's torn trees were poles with straight sticks and a round blob of leaves at each stick's end: bare of snow and grey in
+Kharkov's winter they read as poles with dark discs. `TornTree` (LandCity.cpp) draws them as the war left them: a trunk
+that leans and spreads at its foot, one side scorched, snapped off some metres up in a crown of pale splinters; boughs broken
+short, two that keep their forked twigs, one that hangs by its bark; leaves only from April to October (never on snow), a few
+ragged sprays on the twigs that are left. A stump is a trunk snapped at a man's height with its bough at its foot. Three
+levels: the twigs end at 110 m, the middle one stands in from 45 m.
+
+## Lids stay shut over nobody (release 2, a repair without a row)
+
+A tank whose commander has no figure (all but the Sherman, the Panzer IV and the Tiger of the Americans and the Germans, and
+every tank that arrives after the battle has begun) drew her hatch open over an empty hole. `LandScene::ShutEmptyLids` marks
+her `Vehicle::bShutLid` once the commanders are seated, and `LandKit` draws the lid down.
+
+## Only a unit that lies in wait springs an ambush (release 2, a real rule: row `trueambush`)
+
+With line of sight a block in cover that nobody looked at was hidden again after a while, on the march too. So divisions
+walking through a wood "sprang an ambush" as they opened fire, 42 of 43 told in three attacks, many of them on empty
+bushes, and for `LAND.hide.locate.secs` the fire back at each counted half. Now a block is hidden again only once it has
+stood still in cover for `LAND.los.calm` seconds. One that opens fire on the march, or fires at cover where nobody is, is
+found (`land:found`, how: `shown`), has no ambush's first fire, and is fired back at in full. 219 battles with line of
+sight: the same winner in 98 of 100, attackers win 55.3 v 54.8 in 100. Test: `tests/land-sight.test.ts`.
+
+## A battle in the jungle of Burma, and a wood in the snow (repairs without rows, 26 December)
+
+Seen in a film of a battle at Pegu in September and one at Kharkov in January:
+
+- **Jungle green.** The British, Australians, New Zealanders and Indians fought in Burma in Europe's brown serge. `armies.json`
+  has rows for them on the front `pacific` (`UK@pacific` and so on; LandMen asks for `ARMY@front` first), and
+  `LandMen::FrontAt` counts Burma and Assam (5 to 28 N, 90 to 98.5 E) as that front. The Japanese khaki is less cream: the
+  grade keeps more of the middle tones' colour in the jungle than in Normandy, for which it was mixed.
+- **The monsoon's grass.** The kunai was straw all the year. `Rained()` in LandTropic.cpp (1 while the rains fall, 0 in the
+  dry months; with `fieldrows`) greens its ground and its blades but for one in six, and it stands without plumes. Thick
+  grass takes its colour from the clump's mesh (`LandGrass::Retuft`, tips the most), so sixteen cream filaments of a plume
+  dyed the whole meadow: the clump's colours are the place to change it, not the slab's.
+- **Shell holes in suburb roofs** (with `wallwork`). `TornSlope` in LandCity.cpp lays the slope's tiles out in courses round a
+  ragged hole, with broken battens, the rafters bare across it and the loft's floor under it. It was a dark patch with
+  stripes on whole tiles.
+- **The floor of a snowy wood** is last year's leaves, soaked and grey brown (LandSnow.cpp, `Through`). It kept the autumn's
+  red brown and lay in the white like brick dust.
+- **Roots** are as dark as the foot of their trunk (LandTree.cpp, `Roots`): lit as if they faced the open sky they stood round
+  black trunks like pale skirts.
+
+## A blocked unit waits its turn (release 2, a real rule: row `patient`)
+
+Behind the tanks that drove in circles stood whole blocks that swayed: one marched into a friend standing in its way, was
+eased back, marched again, up to 45 s to and fro on one spot, and one that stood to fight stepped off and halted again at
+every nudge of a neighbour. Now (`LAND.stall`) a block that has marched 5 m or more in 5 s and got no further than a quarter
+of that stands for 5 s and tries again, then for 10, then for 20; and one that has stood to fight its target closes again
+only when the target is 12 m further off than it would stand at. Blocks that sway for more than 2 s in 37 battles: 18 of 100
+before, 9 now, the longest 45 s before and 15 now. 219 battles with line of sight: attackers win 54.8 v 55.3 in 100 (the
+card says 57.7), no battle takes longer. Test: `tests/land-patient-r2.test.ts`.
 
 ## Packaging
 

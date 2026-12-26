@@ -293,7 +293,7 @@ namespace
 			for (size_t K = 0; K < Body.Near.Count(); ++K)
 			{
 				const float Stuff = P.Pair[2][K * 2 + 1], Smoke = P.Pair[3][K * 2];
-				bTold = bTold && std::fabs(P.Pair[0][K * 2]) <= 1.0f && std::fabs(P.Pair[0][K * 2 + 1]) <= 1.0f && Stuff >= 0.0f && Stuff <= 7.0f && Smoke >= 0.0f && Smoke <= 1.0f
+				bTold = bTold && std::fabs(P.Pair[0][K * 2]) <= 1.0f && std::fabs(P.Pair[0][K * 2 + 1]) <= 1.0f && Stuff >= 0.0f && Stuff <= 8.0f && Smoke >= 0.0f && Smoke <= 1.0f
 					&& std::fabs(P.Pair[1][K * 2]) < 14.0f && std::fabs(P.Pair[1][K * 2 + 1]) < 5.0f && std::isfinite(P.Pair[2][K * 2]) && std::isfinite(P.Pair[3][K * 2 + 1]);
 			}
 		}
@@ -438,6 +438,67 @@ namespace
 		Check(Spread([](const LandArmour::Own& O) { return O.Also[0]; }) > 0.35f, "and the rust");
 	}
 
+	/** The row "whitewash": by the snow on the ground alone, told beside her tone in one number, worn, off her marks. */
+	void CheckWhitewash()
+	{
+		using namespace LandArmourChipCpp;
+		bool bTold = true;
+		for (int K = 0; K <= 7; ++K)
+		{
+			for (const double Tone : { 0.44, 0.88, 1.0, 1.6 })
+			{
+				const float Is = LandArmour::Told(Tone, K / 7.0);
+				bTold = bTold && std::fabs(LandArmour::ToneOf(Is) - Tone) < 1e-5 && std::fabs(LandArmour::WhitewashOf(Is) - K / 7.0) < 1e-9;
+			}
+		}
+		Check(bTold, "her tone and her whitewash come apart again");
+		Check(LandArmour::WhiteOf(0.0) == 0.0 && LandArmour::WhiteOf(0.25) == 0.0 && LandArmour::WhiteOf(0.7) == 1.0, "no whitewash on a dusting of snow, all of it on deep snow");
+		LandArmour::Field Bare, Snowed;
+		Snowed.White = 1.0;
+		int Tanks = 0, Lorries = 0, Fresh = 0;
+		bool bElse = true;
+		constexpr int Many = 400;
+		for (uint32_t Seed = 1; Seed <= Many; ++Seed)
+		{
+			const LandArmour::Own A = LandArmour::OwnOf(Seed * 40503u, "tank", Snowed), B = LandArmour::OwnOf(Seed * 40503u, "tank", Bare);
+			Tanks += LandArmour::WhitewashOf(A.Also[3]) > 0.0 ? 1 : 0;
+			Fresh += LandArmour::WhitewashOf(A.Also[3]) > 0.8 ? 1 : 0;
+			Lorries += LandArmour::WhitewashOf(LandArmour::OwnOf(Seed * 40503u, "lorry", Snowed).Also[3]) > 0.0 ? 1 : 0;
+			bElse = bElse && std::fabs(LandArmour::ToneOf(A.Also[3]) - B.Also[3]) < 1e-5 && LandArmour::WhitewashOf(B.Also[3]) == 0.0;
+			for (int K = 0; K < 4; ++K)
+			{
+				bElse = bElse && A.Mine[K] == B.Mine[K] && (K == 3 || A.Also[K] == B.Also[K]);
+			}
+		}
+		Check(Tanks > Many * 0.86 && Tanks < Many * 0.98 && Lorries > Many * 0.45 && Lorries < Many * 0.65, "on snow nine tanks in ten are washed white and half the lorries (" + std::to_string(Tanks) + " and " + std::to_string(Lorries) + " of 400)");
+		Check(Fresh < Many / 3, "and few of them lately");
+		Check(bElse, "and nothing else of her is changed by it");
+		// The chip: a dark coat gets much paler on her flanks, her marks, tracks and canvas not at all, her roofs from high up hardly.
+		std::mt19937 Dice(1943);
+		std::uniform_real_distribution<float> One(0.0f, 1.0f);
+		const auto Four = [&]() { const float A = One(Dice), B = One(Dice), C = One(Dice), D = One(Dice); return float4(A, B, C, D); };
+		FLandArmour Chip;
+		Chip.Pad = 0.0f;
+		double Flank[2] = { 0.0, 0.0 }, Roof[2] = { 0.0, 0.0 };
+		bool bClear = true;
+		for (int K = 0; K < 60000; ++K)
+		{
+			const float3 Coat(0.06f, 0.065f, 0.07f), Soil(0.105f, 0.080f, 0.050f), Lean(0.0f, 0.0f, 0.0f);
+			const float4 Sheet = Four() * 0.6f, Steel = Four(), Mud = Four(), Mine(1.0f, 0.6f, 0.2f, 0.6f);
+			const float Streak = One(Dice), Scrape = One(Dice), Broad = One(Dice), Which = static_cast<float>(1 + Dice() % 8);
+			const auto Ask = [&](float Kind, float High, float Up, float White, float Away) { return Chip.Skin(Coat, Kind, High, Up, Sheet, Steel, Lean, Mud, Lean, Streak, Scrape, Broad, Mine, float4(0.3f, 0.7f, 0.4f, LandArmour::Told(0.94, White)), Soil, 0.0f, 0.1f, 0.3f, 0.0f, Away).Colour.y; };
+			for (int W = 0; W < 2; ++W)
+			{
+				Flank[W] += Ask(0.0f, 1.7f, 0.1f, W * 0.7f, 0.0f) / 60000.0;
+				Roof[W] += Ask(0.0f, 2.2f, 1.0f, W * 0.7f, 1.0f) / 60000.0;
+			}
+			bClear = bClear && std::fabs(Ask(Which, 1.7f, 0.1f, 0.0f, 0.0f) - Ask(Which, 1.7f, 0.1f, 1.0f, 0.0f)) < 1e-6f;
+		}
+		Check(Flank[1] > Flank[0] * 2.5 && Flank[1] < 0.36, "a washed flank is far paler, and still no snow (" + std::to_string(Flank[0]) + " to " + std::to_string(Flank[1]) + ")");
+		Check(Roof[1] - Roof[0] < 0.55 * (Flank[1] - Flank[0]), "from high up her back stays dark enough to be found (" + std::to_string(Roof[0]) + " to " + std::to_string(Roof[1]) + ")");
+		Check(bClear, "her marks, tracks, rubber, canvas, glass and wood take none");
+	}
+
 	void CheckChip()
 	{
 		using namespace LandArmourChipCpp;
@@ -520,6 +581,7 @@ int main(int Count, char** Words)
 		std::sort(Names.begin(), Names.end());
 	}
 	CheckOwn();
+	CheckWhitewash();
 	CheckChip();
 	for (const std::string& Name : Names)
 	{
