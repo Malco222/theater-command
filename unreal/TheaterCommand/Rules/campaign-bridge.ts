@@ -10770,6 +10770,7 @@ function aimDoor(id: string): Page['sections'][number]['rows'][number]['buttons'
   const door = (label: string, act: string, tip: string) => [{ label, act, ok: true, tip }];
   if (id === 'research') return door('OPEN RESEARCH', 'open:research', 'The design offices: put a team to work there.');
   if (id === 'friend') return door('OPEN DIPLOMACY', 'open:diplomacy', 'The countries of the world, and what each would say to you today.');
+  if (id === 'rival') return [...door('OPEN DIPLOMACY', 'open:diplomacy', 'The countries of the world: what each thinks of you, and what a war with it would bring.'), ...door('MOVE THE ARMY', 'open:moves', 'Who stands where, and the attacks and marches your staff would make.')];
   if (id === 'trade') return door('TRADE AGREEMENTS', 'open:trade', 'What the commerce of your towns is traded for, and who would sign.');
   if ((id === 'build' || id === 'army' || id === 'lift') && homeFrontOn()) return door('OPEN BUILD', 'open:home', 'Every town of yours on one board, with raising forces and everything on order.');
   return [];
