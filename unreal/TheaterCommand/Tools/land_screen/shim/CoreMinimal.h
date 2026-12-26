@@ -386,7 +386,9 @@ inline const FLinearColor FLinearColor::White(1.0f, 1.0f, 1.0f, 1.0f);
 inline const FLinearColor FLinearColor::Black(0.0f, 0.0f, 0.0f, 1.0f);
 inline const FLinearColor FLinearColor::Transparent(0.0f, 0.0f, 0.0f, 0.0f);
 
-template <class T> class TSharedPtr
+// (Unreal's second argument says whether threads share the count; std::shared_ptr's always may)
+enum class ESPMode { NotThreadSafe, ThreadSafe };
+template <class T, ESPMode = ESPMode::ThreadSafe> class TSharedPtr
 {
 public:
 	std::shared_ptr<T> P;
