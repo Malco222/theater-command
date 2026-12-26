@@ -201,6 +201,15 @@
 #   speed-mapmesh-top 5 min  BY NAME ONLY (26 Dec)  THE SAME FROM THE VERY TOP, only in a game with tc.Speed.MapRuns (46ddd781d of the graphics thread). In
 #                            such a game all three turn that switch between 2 and 1 in the same launch, so that one flight tells the price and
 #                            the saving. If the sea names under 0.5 ms the other two are not needed
+#   speed-mapbill-mid 5 min  BY NAME ONLY (26 Dec)  WHERE THE CHIP'S TIME GOES ON THE CAMPAIGN MAP, PASS BY PASS (asked by the graphics thread: the
+#                            chip was billed so in battles only, and some 14 ms a frame of the map are explained by no piece on it). The view
+#                            held over Berlin at the campaign's opening height with the engine's bill running: the upscaler, the shadows, the
+#                            paint, the light and the lens, each by itself; then what of each is the sea's, the land's and the models',
+#                            hidden in turns, and what grows with the picture's size. Stopped by its own .stop file once the engine's table is
+#                            written. The bill slows the game, so its frames a second are no reading. Flies on any game with the probe
+#   speed-mapbill-top 5 min  BY NAME ONLY (26 Dec)  THE SAME FROM THE VERY TOP, where most of the picture is sea
+#   speed-mapbill-oldsea 5 min BY NAME ONLY (26 Dec) THE SAME FROM THE TOP WITHOUT THE ROW truesea (the map graphics thread's new sea, 508 sums a dot
+#                            for 307), set beside speed-mapbill-top: fly it right after that one. Leaves itself out in a game without the row
 #   speed-tornbill-pro 6 min BY NAME ONLY (26 Dec)  WHAT THE GROUND TORN UP BY SHELLS AND TRACKS COSTS THE CHIP, PASS BY PASS (asked by the graphics
 #                            thread). Prokhorovka's live battle, seed 17, ONE launch with the engine's bill running, one placed eye 70 m up over
 #                            the most torn ground from battle second 204 on, held past the end of the fight: the shell holes hidden in turns, the
@@ -1602,6 +1611,30 @@ mapmesh() { local n="$1" look="$2" c b r runs="" more="" rounds=8; b="$(dirname 
   case "$r" in *"NO READING"*) echo "    $n: no price from this launch: not marked, to be flown again once the cause is known"; c=1;; esac
   echo "    $n: to look at: shots/$n/time-base beside time-hidden$(case "$n" in *-sea) echo ": over the open sea they must be one picture, else the view shows some of the five and the figure is not all waste";; esac); heat at the end $("$TC/heat/heat" 2>/dev/null)"
   [ -z "$runs" ] || echo "    $n: to look at: time-base beside time-runs: one picture to the dot, clouds and sea aside, and nothing missing at an edge"; return $c; }
+# where the chip's time goes on the campaign map, PASS BY PASS (26 Dec, asked by the graphics thread). By its fit of the Mac's logs of 22 and 24 December some 14 ms of the
+# chip's frame on the map are explained by no piece on it: they are the picture itself, and nobody has their bill, for the engine's bill was flown in battles only. ONE
+# launch holds one view still (-TheaterTime, the photographer's turns: settled 2 s, timed 4 s) with the bill running, the launch's own picture between every two of: the sea
+# hidden (the world's, the fine sheets'), the land hidden, the models hidden (the country-wide five, armies and fleets), and the map at its window's full size. The passes
+# with nothing hidden are the bill; what a hidden kind takes out of a pass is its share of it (what stood behind it is then painted instead, so a share is told a little
+# low). gputurns.py --bill reads both. "Sea" is also the start of Seats and Searchlights, small things. THE END is speed-tornbill's: the engine writes its table once its
+# 10,000 frames are reached, some four rounds, and tornstop then stops the launch. Its name first, the view, more words after
+MAPBILLTURNS="base|nosea:tc.Speed.ProbeHide=WorldSea+Sea+SheetSea|base|noland:tc.Speed.ProbeHide=Terrain+LandTile|base|nomodels:tc.Speed.ProbeHide=$MAPFIVE+Body+Hull|base|big:size=100"
+mapbill() { local n="$1" look="$2" c b r="" wp beside=() G; shift 2; mkdir -p "$O/gpu"
+  G=(-csvGpuStats -csvCategories=VSM -csvCompression=0 -csvCaptureFrames=10000 "-TheaterSet=rhi.Metal.SampleComputeEncoderTimings=1,rhi.Metal.SampleBlitEncoderTimings=1")
+  b="$(dirname "$0")/gputurns.py"; [ -e "$b" ] || b="$D/tool/gputurns.py"
+  tornstop "$n" & wp=$!
+  price "$n" -TheaterWorld -TheaterFar -TheaterR2RowsAsShipped -TheaterScreenSize=medium -TheaterGrand=GER,0 "-TheaterLook=$look" -TheaterTimeRounds=8 "-TheaterTime=$MAPBILLTURNS" "$@"; c=$?
+  kill "$wp" 2>/dev/null; wait "$wp" 2>/dev/null; rm -f "$O/gpu/$n.log-began"
+  [ -e "$O/gpu/$n.log" ] || return 1; "$D/tool/jpg.sh" "$n" 2>/dev/null
+  grep -a -E "Timing: (no such setting|[0-9]+ settings)|The campaign map's sea: " "$O/gpu/$n.log" | clean | cut -c1-160 | sort -u | head -5
+  grep -a -o 'Speed probe: tc.Speed.ProbeHide "[^"]*" hid [0-9]* parts' "$O/gpu/$n.log" | sort -u | cut -c1-200 | head -8
+  if [ "$n" = speed-mapbill-oldsea ]; then
+    if [ -e "$O/gpu/speed-mapbill-top.csv" ] && [ -e "$O/gpu/speed-mapbill-top.log" ]; then beside=(--beside "$O/gpu/speed-mapbill-top.csv" "$O/gpu/speed-mapbill-top.log"); else echo "    $n: speed-mapbill-top has not flown in this night: the bill stands alone"; fi
+    ! grep -a -q "The campaign map's sea: dark water" "$O/gpu/$n.log" || { echo "    $n: THE NEW SEA WAS DRAWN in the launch that should have the old one (-TheaterR2Without=truesea did not hold)"; c=1; }; fi
+  if [ -e "$b" ] && [ -e "$O/gpu/$n.csv" ]; then r="$(python3 -I "$b" "$O/gpu/$n.csv" "$O/gpu/$n.log" GPU/ --bill ${beside[@]+"${beside[@]}"} | cut -c1-150 | head -130)"; echo "$r"; else echo "    $n: no gputurns.py beside this script or in the night's tools, or no table (its 10,000 frames were not reached): no bill"; fi
+  case "$r" in *"== THE BILL of the base windows"*"== nosea: "*) ;; *) echo "    $n: no bill of the map from this launch: not marked, to be flown again once the cause is known"; c=1;; esac
+  [ ${#beside[@]} = 0 ] || echo "    $n: the column beside is the new sea's launch; the two launches differ by the Mac's heat too: a pass that has nothing to do with the sea (the upscaler) says by how much"
+  echo "    $n: $(grep -a -c 'Timing: round' "$O/gpu/$n.log") windows timed, heat at the end $("$TC/heat/heat" 2>/dev/null). The bill slows the game: its frames a second and its whole frame are no reading of the map"; return $c; }
 # what the ground torn up by shells and tracks costs the chip, PASS BY PASS, late in a fight (26 Dec; the bill the graphics thread asked for beside its far holes). The
 # only figure so far is of all torn ground at once with the felled trees and the ground's dug parts, at Vinnitsa on 24 December (three windows: the shadow pages 0.7 ms,
 # the base pass 0.6, the depth pass before it 0.25, with 1,200 to 1,600 parts hidden). Here ONE launch with the engine's bill running, under one placed eye that stands
@@ -1895,6 +1928,8 @@ piece() { local n="$1"; case "$n" in
     elif [ ! -e "$T/pacific_run/saves/usa-1942-03-landings-on.json.gz" ]; then out "$n" "this game's tree has no Tools/pacific_run/saves/usa-1942-03-landings-on.json.gz, the war whose first month wrecks a works"; else once "$NOW$n" townschanged "$n"; fi;;
   speed-mapmesh-sea|speed-mapmesh-ger|speed-mapmesh-top) if ! has "tc.Speed.ProbeHide" Campaign/TheaterSpeed.cpp || ! has 'TEXT("TheaterTime=")' Campaign/CampaignPhotographer.cpp; then out "$n" "this game has no tc.Speed.ProbeHide or no timing rounds for the map"
     else case "$n" in *-sea) once "$NOW$n" mapmesh "$n" "@360,610:0.25";; *-top) if has "tc.Speed.MapRuns" Campaign/TheaterStillMesh.cpp; then once "$NOW$n" mapmesh "$n" "Berlin:1"; else out "$n" "this game has no tc.Speed.MapRuns"; fi;; *) once "$NOW$n" mapmesh "$n" "Berlin:0.45";; esac; fi;;
+  speed-mapbill-mid|speed-mapbill-top|speed-mapbill-oldsea) if ! has "tc.Speed.ProbeHide" Campaign/TheaterSpeed.cpp || ! has 'TEXT("TheaterTime=")' Campaign/CampaignPhotographer.cpp; then out "$n" "this game has no tc.Speed.ProbeHide or no timing rounds for the map"
+    else case "$n" in *-mid) once "$NOW$n" mapbill "$n" "Berlin:0.45";; *-top) once "$NOW$n" mapbill "$n" "Berlin:1";; *) if has '"truesea"' Release2Ship.cpp; then once "$NOW$n" mapbill "$n" "Berlin:1" -TheaterR2Without=truesea; else out "$n" "this game has no row truesea: speed-mapbill-top is the old sea already"; fi;; esac; fi;;
   speed-tornbill-pro|speed-tornbill-nor) if ! has "tc.Speed.ProbeHide" Campaign/TheaterSpeed.cpp || ! has "TheaterLandEyesEvery=" Battle/LandBattleLive.cpp; then out "$n" "this game has not the probe and the thinned stills together yet"
     elif [ "$n" = speed-tornbill-nor ]; then once "$NOW$n" tornbill "$n" "$TORNNOR" -TheaterLandLive=normandy-1944 -TheaterLandSeed=11
     else once "$NOW$n" tornbill "$n" "$TORNPRO" -TheaterLandLive=prokhorovka-1943 -TheaterLandSeed=17; fi;;
