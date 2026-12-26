@@ -124,15 +124,24 @@ export function takenRow(g: Game): { reg: number; t: string; tip: string; tone: 
   const v = takenView(g);
   if (!v) return null;
   const S = TAKEN.says, first = v.bare.filter((x) => x.left === v.bare[0].left), n = v.bare.length, rest = n - first.length, soon = v.bare[0].left <= 1;
+  const gates = v.bare.map((x) => x.r).filter((r) => gateOf(g, r)).slice(0, 3);
   const one = fill(S.one, { PLACE: v.bare[0].r.name.toUpperCase() });
   return {
     reg: v.best.r.id, tone: soon ? 2 : 1,
     t: n > 1 ? fill(S.many, { n }) : one.length <= 34 ? one : S.oneLong,
     tip: fill(soon ? S.now : S.later, { places: placesOf(first.map((x) => x.r)), them: first.length > 1 ? 'them' : 'it' })
       + (rest > 0 ? fill(S.rest, { n: rest, go: rest > 1 ? 'go' : 'goes' }) : '')
-      + (n > 1 ? fill(S.best, { place: v.best.r.name, n: v.best.n < n ? v.best.n : n === 2 ? 'both' : `all ${n}` }) : S.bestOne),
+      + (n > 1 ? fill(S.best, { place: v.best.r.name, n: v.best.n < n ? v.best.n : n === 2 ? 'both' : `all ${n}` }) : S.bestOne)
+      + (gates.length ? fill(gates.length > 1 ? S.gates : S.gate, { places: placesOf(gates) }) : ''),
   };
 }
+
+/**
+ * Whether a town he took lies beside ground of an enemy: next door is near enough for its people, but does not keep an army out.
+ * (Japan played by hand, 26 December 2026: Nanking, beside Shanghai and Wuhu that had gone back to China, was answered as
+ * the row said, with a corps next door at Yencheng. The row went, and a month later a Chinese corps walked into the empty city.)
+ */
+export const gateOf = (g: Game, r: Region): boolean => r.vp > 0 && r.nb.some((j) => { const e = g.regions[j].ctrl; return e !== r.ctrl && atWar(g, e, r.ctrl); });
 
 /** The line on a province's own page while nobody holds it, or ''. */
 export function takenCard(g: Game, r: Region): string {
