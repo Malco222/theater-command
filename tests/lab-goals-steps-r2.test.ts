@@ -29,9 +29,9 @@ describe('the picture steps (Tools/map_feel/labgoals.steps.txt) say what the rul
   const named = (n: string): Node => nodes().find((x) => x.name === n)!;
   const order = (k: number, ...what: string[]): void => { expect(orders[k - 1]).toEqual(what); };
 
-  it('has eighteen steps, each with its number above it', () => {
-    expect(orders).toHaveLength(18);
-    for (let k = 1; k <= 18; k++) if (k !== 3 && k !== 4) expect(steps).toMatch(new RegExp(`^# ${String(k).padStart(3, '0')}[:-]`, 'm'));
+  it('has seventeen steps, each with its number above it', () => {
+    expect(orders).toHaveLength(17);
+    for (let k = 1; k <= 17; k++) if (k !== 3 && k !== 4) expect(steps).toMatch(new RegExp(`^# ${String(k).padStart(3, '0')}[:-]`, 'm'));
   });
 
   it('Belgium, August 1940', () => {
@@ -39,23 +39,22 @@ describe('the picture steps (Tools/map_feel/labgoals.steps.txt) say what the rul
     TC().load(read('Tools/map_feel/feel7-far-bel-aug1940.save.json')); TC().r2Ship(SHIP);
     expect(idle()).toBe('A DESIGN TEAM IS IDLE');
     says(`In the chief's list ${idle()}`);
-    expect((TC().view() as { labGoals: boolean }).labGoals).toBe(false);
-    expect(read('Source/TheaterCommand/Campaign/CampaignPlayerController.cpp')).toContain(`TEXT("${orders[5][1]}")`);
-    act('labgoalsrule:on');
-    order(9, 'research', 'look Heavy tanks');
+    expect((TC().view() as { labGoals: boolean }).labGoals).toBe(true);
+    expect(read('Source/TheaterCommand/Campaign/CampaignPlayerController.cpp')).toContain(`TEXT("${orders[4][1]}")`);
+    order(8, 'research', 'look Heavy tanks');
     says(`read ${plain(named('Heavy tanks').go!)}, whole`);
-    order(10, 'research', 'Heavy tanks');
+    order(9, 'research', 'Heavy tanks');
     says(`"${press(named('Heavy tanks').id).why}"`);
     expect([named('Heavy tanks').tag, named('Heavy tanks').go, named('Medium tanks').tag, named('Medium tanks').stop]).toEqual(['YOUR GOAL', 'DROP THIS GOAL', 'ON THE WAY', true]);
-    order(12, 'research', 'Monoplane fighters');
+    order(11, 'research', 'Monoplane fighters');
     says(`the button read ${plain(named('Monoplane fighters').go!)}.`);
     says(`"${press(named('Monoplane fighters').id).why}"`);
     expect(idle()).toBeUndefined();
     const row = (TC().page('staff') as { sections: { rows: { title: string; lines: string[]; buttons: { label: string }[] }[] }[] }).sections[0].rows.at(-1)!;
     says(`"${row.title}"`); says(`"${row.lines[0]}"`);
-    order(16, 'press', row.buttons[0].label);
+    order(15, 'press', row.buttons[0].label);
     expect(named('Monoplane fighters').go).toBe('DROP THIS GOAL');
-    order(17, 'research', 'Monoplane fighters');
+    order(16, 'research', 'Monoplane fighters');
     says(`"${press(named('Monoplane fighters').id).why}"`);
   }, 120000);
 });

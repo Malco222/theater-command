@@ -272,7 +272,7 @@ describe('a landing that leads somewhere', () => {
     g = game();
     expect(aimView(g, 'UK').title).toBe('Clear North Africa');
     // North Africa cleared, the enemy lies over the sea: Chile's shore is open to every ship and nobody stands there.
-    g.corps = g.corps.filter((c) => c.owner !== 'CHL');
+    g.corps = g.corps.filter((c) => c.nat !== 'CHL');
     for (const r of g.regions) if (theatreName(r) === 'North Africa' && g.nations.UK.atWar.includes(r.ctrl)) hand(g, 'UK', r);
     through(g);
     const now = game(), a = aimView(now, 'UK');

@@ -24,11 +24,11 @@ const idle = (): string | undefined => (TC().view() as { todo: { t: string }[] }
 const news = (): string[] => { const g = game(); return g.headlines.filter((h) => h.turn === g.turn && h.nat === g.human && h.text.startsWith('Research complete: ')).map((h) => h.text); };
 const SHIP: string[] = [];
 for (const m of read('Source/TheaterCommand/Release2Ship.cpp').matchAll(/\{ TEXT\("(\w+)"\), EKind::CampaignRule, TEXT\("[^"]*"\), TEXT\("(?:[^"\\]|\\.)*"\), TEXT\("([\w:]+)"\), (true|false)/g)) if (m[3] === 'true') SHIP.push(m[2]);
-/** A new war as this country, with the rows of the ship list, and the goals switched on. */
+/** A new war as this country, with the rows of the ship list, among them the goals; `on` false: without those. */
 function start(nat: string, on = true): Game {
   TC().start({ human: nat, seed: 5, view: 'grand' });
   TC().r2Ship(SHIP);
-  if (on) expect(act('labgoalsrule:on').ok).toBe(true);
+  expect(act(`labgoalsrule:${on ? 'on' : 'off'}`).ok).toBe(true);
   return game();
 }
 /** A locked technology of this branch (none: any but the secret service's) with the longest road that his teams could walk. */
@@ -40,7 +40,7 @@ const doors = globalThis as { TC_BUILD_DOOR?: unknown; TC_HOME_FRONT?: unknown }
 beforeEach(() => { doors.TC_HOME_FRONT = 1; doors.TC_BUILD_DOOR = 1; });
 afterEach(() => { delete doors.TC_BUILD_DOOR; delete doors.TC_HOME_FRONT; });
 
-describe('switched off, as it is built', () => {
+describe('switched off on the Options screen', () => {
   it('changes nothing on the chart, in the war or in what a press on a locked card does', () => {
     start('SWE', false);
     expect((TC().view() as { labGoals: boolean }).labGoals).toBe(false);
@@ -50,7 +50,8 @@ describe('switched off, as it is built', () => {
     expect(press(locked.id).ok).toBe(false);
     expect(press(locked.id).why).toMatch(/^Needs .+ first\.$/);
     expect(text()).toBe(before);
-    expect(SHIP).not.toContain('labgoalsrule');
+    // (on in his game since he chose it, 25 December 2026)
+    expect(SHIP).toContain('labgoalsrule');
   }, 60000);
 
   it('forgets the goals when it is switched off, and what is being worked on goes on', () => {
@@ -174,7 +175,7 @@ describe('a goal on the research chart', () => {
 describe('a goal beside MAKE IT HAPPEN (wish.ts)', () => {
   it('a unit he asks for takes the team off a step of the road; it goes back to that step first, and the goal is reached', () => {
     TC().start({ human: 'ROM', view: 'grand', seed: 1 });
-    TC().r2Ship([...SHIP.filter((x) => x !== 'wishrule'), 'wishrule', 'labgoalsrule']);
+    TC().r2Ship(SHIP);
     const id = nodes().find((n) => n.name === 'Assembly lines')!.id, road = roadTo(new Set(game().nations.ROM.tech!.done), id);
     expect(road).toHaveLength(2);
     expect(press(id).ok).toBe(true);
