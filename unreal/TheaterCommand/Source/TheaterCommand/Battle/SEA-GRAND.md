@@ -71,6 +71,11 @@ The oil beside a sinking ship burns only once her way is off her (`ShipOut::bLie
 is as good as the other: she is seen from the sunny one. And a destroyer's going has one picture and her last another; before
 that the same one could be shown three times while others went down unseen (`Ended`).
 
+**The oil on the way she came.** A struck ship leaves burning oil astern of her too, lit by the show itself (`FxKind::OilFire`,
+"burning"). The camera did not know of it, and in a night battle (0 0 att 613 SOV ITA) it filmed the last ten seconds of a cruiser
+from right astern of her through that fire: flames from edge to edge, and no ship. `Air::Note` keeps it now with the rest. In 24 battles
+by day the camera looked through such a fire for 8.0 of the 18.7 seconds there was one near a ship going down, and now for none.
+
 **When the sea has closed over her** she hides nothing, burns no more and gives no measure to a picture, though the show counts her
 end on for up to a minute yet (`Director::Above`, by `ShipOut::Under`, which the stage tells with `Show::HullUnder`). A test that does
 not tell the show so films other ends than the game does: her men leave later, and her oil is lit later.
