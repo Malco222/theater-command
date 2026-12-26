@@ -181,7 +181,7 @@ export const BANDS: [number, number][] = [[0.44, 0.8], [0.8, 1.2], [1.2, 1.7], [
 const bandOf = (o: number): number => BANDS.findIndex(([a, b]) => o >= a && o < b);
 
 interface Fighter { kind: string }
-interface Arm { luck: boolean; sight: boolean; pierce?: boolean; bearers?: boolean; runs?: boolean; long?: boolean; staff?: boolean; atguns?: boolean; stand?: boolean; facing?: boolean; teams?: boolean; gunwise?: boolean; tankwise?: boolean }
+interface Arm { luck: boolean; sight: boolean; pierce?: boolean; bearers?: boolean; runs?: boolean; long?: boolean; staff?: boolean; atguns?: boolean; stand?: boolean; facing?: boolean; teams?: boolean; gunwise?: boolean; tankwise?: boolean; cracks?: boolean }
 function armOf(words: string): Arm {
   const a: Arm = { luck: false, sight: false };
   for (const w of words.split(',')) {
@@ -195,6 +195,7 @@ function armOf(words: string): Arm {
     else if (w === 'atguns' || w === 'noatguns') a.atguns = w === 'atguns';
     else if (w === 'gunwise' || w === 'nogunwise') a.gunwise = w === 'gunwise';
     else if (w === 'tankwise' || w === 'notankwise') a.tankwise = w === 'tankwise';
+    else if (w === 'cracks' || w === 'nocracks') a.cracks = w === 'cracks';
     // (each works only with the ones before it, as in his game: land-bridge.ts landStartTicket)
     else if (w === 'stand') a.stand = true;
     else if (w === 'facing') a.stand = a.facing = true;
@@ -243,7 +244,7 @@ function open(x: Item, s: number, arm: Arm) {
   if (arm.luck) t.reckoning.spread = realLuckFor(t);
   else { delete t.reckoning.spread; t.reckoning.dice = t.reckoning.luck!; delete t.reckoning.luck; }
   const at = latLonFor(t.place.name);
-  const live = liveTicket(t, { ...ROWS, ...x.live, sight: arm.sight, ...(arm.pierce === undefined ? {} : { pierce: arm.pierce }), ...(arm.bearers === undefined ? {} : { bearers: arm.bearers }), ...(arm.atguns === undefined ? {} : { atguns: arm.atguns }), ...(arm.gunwise ? { gunwise: true } : {}), ...(arm.tankwise ? { tankwise: true } : {}), ...(arm.stand ? { stand: true } : {}), ...(arm.facing ? { facing: true } : {}), ...(arm.teams ? { teams: true } : {}), ...(arm.runs === undefined ? {} : { runs: arm.runs }), ...(arm.long === undefined ? {} : { longshot: arm.long }), me: null, ...(at ? { sky: { ...ticketSky(t), latLon: at } } : {}) } as Parameters<typeof liveTicket>[1]);
+  const live = liveTicket(t, { ...ROWS, ...x.live, sight: arm.sight, ...(arm.pierce === undefined ? {} : { pierce: arm.pierce }), ...(arm.bearers === undefined ? {} : { bearers: arm.bearers }), ...(arm.atguns === undefined ? {} : { atguns: arm.atguns }), ...(arm.gunwise ? { gunwise: true } : {}), ...(arm.tankwise ? { tankwise: true } : {}), ...(arm.cracks === undefined ? {} : { cracks: arm.cracks }), ...(arm.stand ? { stand: true } : {}), ...(arm.facing ? { facing: true } : {}), ...(arm.teams ? { teams: true } : {}), ...(arm.runs === undefined ? {} : { runs: arm.runs }), ...(arm.long === undefined ? {} : { longshot: arm.long }), me: null, ...(at ? { sky: { ...ticketSky(t), latLon: at } } : {}) } as Parameters<typeof liveTicket>[1]);
   const sim = live.sim;
   if (arm.staff !== undefined) sim.pierceStaff = arm.staff;
   let h = 0;
@@ -291,10 +292,22 @@ function fight(x: Item, s: number, arm: Arm): Record<string, unknown> {
   // How far off tanks fight tanks: the gaps of their blows at one another, metres, their middle and the first.
   const B = sim as unknown as { blow(u: Fighter, t: Fighter, ...r: unknown[]): unknown; gap(u: Fighter, t: Fighter): number }, blow = B.blow.bind(sim), gaps: number[] = [];
   B.blow = (u, e, ...r) => { if (u.kind === 'arm' && e.kind === 'arm') gaps.push(Math.round(B.gap(u, e))); return blow(u, e, ...r); };
-  for (let i = 0; i < 400000 && !sim.over; i++) sim.step();
+  // (how steady each army looked in the last half minute: the share of its blocks not steady, second by second)
+  const shaken: Record<'att' | 'def', number>[] = [], begins = { at: -1 };
+  let next = 0;
+  for (let i = 0; i < 400000 && !sim.over; i++) {
+    if (sim.t >= next) {
+      next += 1;
+      const at = { att: 0, def: 0 }, all = { att: 0, def: 0 };
+      for (const u of sim.units) if (u.state !== 'withdrawn') { all[u.side]++; if (u.state !== 'steady') at[u.side]++; }
+      shaken.push({ att: at.att / Math.max(1, all.att), def: at.def / Math.max(1, all.def) });
+      if (begins.at < 0 && (sim.comingApart('att') || sim.comingApart('def'))) begins.at = sim.t;
+    }
+    sim.step();
+  }
   const duel = gaps.length ? { duel: [gaps[0], [...gaps].sort((a, b) => a - b)[gaps.length >> 1], gaps.length] } : {};
   const o = sim.over!, S = t.reckoning.spread;
-  return { ...told(x, s, arm, card, h, sim), w: o.winner === 'att' ? 1 : 0, how: o.how, sec: o.seconds, R: o.R, ...duel, la: r4(o.lost.att), ld: r4(o.lost.def), ...(S?.real ? { Wa: r4(S.W.att / S.real.mid.att), Wd: r4(S.W.def / S.real.mid.def) } : {}) };
+  return { ...told(x, s, arm, card, h, sim), w: o.winner === 'att' ? 1 : 0, how: o.how, sec: o.seconds, R: o.R, ...duel, la: r4(o.lost.att), ld: r4(o.lost.def), since: r4((o.seconds) - (sim.contactAt ?? o.seconds)), crack: begins.at < 0 ? null : r4(o.seconds - begins.at), before: [20, 10, 1].map((q) => { const v = shaken[Math.max(0, shaken.length - q)]; return v ? r4(o.winner === 'att' ? v.def : v.att) : 0; }), ...(S?.real ? { Wa: r4(S.W.att / S.real.mid.att), Wd: r4(S.W.def / S.real.mid.def) } : {}) };
 }
 
 // ---- The table ----------------------------------------------------------------------------------------------------------

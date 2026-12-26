@@ -769,6 +769,14 @@ namespace
 		// (Release2Ship.cpp) turns it on; off here at first as every row. -TheaterLandRuleTankwise turns it on for a run,
 		// -TheaterLandNoTankwise off.)
 		{ TEXT("tankwise"), TEXT("The general plans around tanks"), TEXT("A computer general plans around tanks that rifles cannot hurt. His infantry that has no anti-tank guns goes for enemy infantry, even some way along the line, instead of walking at tanks. When he attacks, his own tanks take on the enemy tanks that infantry was sent away from. When he defends, tanks standing idle drive to where enemy tanks are hitting his infantry, and go back once that fight is over. Your own staff does the same with the units you leave to it; a unit you ordered yourself stays yours. Needs Only anti-tank weapons stop tanks. Off: his infantry looks only at the enemy straight ahead of it, and a defender's tanks wait where they were placed. This changes how battles turn out. A change takes effect from the next battle."), TEXT("TheaterLandNoTankwise"), false, TEXT("TheaterLandRuleTankwise") },
+		// (Cracks first, release 2: the land testers' second round, 26 December 2026, on Brian's "do as many testers as
+		// possible" and "make it more realistic, and dramatic battles" (26 December 00:26Z): with luck like real battles an
+		// army quits at a point drawn for it, often with every unit still steady, and nothing on the field had said so.
+		// The rules' LandBattle.cracks, LAND.cracks: near its point some of its units waver, and at it the army comes apart
+		// unit by unit over a quarter of a minute or so before it is beaten. The point itself, and so who wins, is as drawn.
+		// A real rule: the end is fought. The ship list (Release2Ship.cpp) turns it on; -TheaterLandRuleCracks turns it on
+		// for a run, -TheaterLandNoCracks off.)
+		{ TEXT("cracks"), TEXT("Armies crack before they break"), TEXT("An army that has nearly had enough shows it: some of its units waver, then one after another they run, and only then is the battle over. So you see the end coming, for the enemy and for your own men. Off: an army can give up from one moment to the next with all its units still in order. Your chance to win stays as the card says. A change takes effect from the next battle."), TEXT("TheaterLandNoCracks"), false, TEXT("TheaterLandRuleCracks") },
 		// (Drawing up while he places his army, release 2: Brian, 26 November 2026 03:45Z, "i should be able to move my
 		// units in a formation before the battle begins during the deployed phase". A control of the setup step and no
 		// battle rule (the design director, 03:50Z): several units dragged as one, a line drawn on his ground, and LINE,

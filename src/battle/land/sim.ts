@@ -653,6 +653,17 @@ export class LandBattle implements BattleSim<LandUnit> {
    */
   gunwise = false;
   gunwiseOnly: Side | null = null;
+  /**
+   * Cracks first (release 2; the land testers' NEWCOMER2-1 and 2-3, 26 December 2026; LAND.cracks): an army near its
+   * breaking point has blocks that waver, and at the point it comes apart block by block before it is beaten, where it
+   * used to stop between two seconds with every block steady. Its point, and so who wins, is as it was drawn. A real
+   * rule (the last half minute is fought), so off unless turned on, and with it off every battle ends as it did.
+   */
+  cracks = false;
+  /** (cracks) The army that came to its breaking point first: from when it comes apart, whether that has begun, and the blocks that have started to go. Null before. */
+  private crack: { side: Side; from: number; begun: boolean; every: number; next: number; going: { id: number; at: number }[] } | null = null;
+  /** (cracks) How many of LAND.cracks.fray each army has passed. */
+  private frayed: Record<Side, number> = { att: 0, def: 0 };
   /** (gunwise) What each of a staff's blocks was last told by these habits, and when: so an order is given once, not every second. */
   gunNotes = new Map<number, { at: number; x: number; y: number; why: string }>();
   /** (gunwise) The target these habits gave a team or a battery, by its id (staffguns.ts fireWhereTheFightIs): lifted when the habit no longer names one. */
@@ -4615,13 +4626,13 @@ export class LandBattle implements BattleSim<LandUnit> {
     if (enemyNear) u.clear = 0;
     if (u.state === 'routing') {
       if (u.clear > N.quiet) u.mor = Math.min(u.mor0, u.mor + N.runnerRecover * DT);
-      if (!this.broke[u.side] && u.clear > N.quiet && u.mor >= N.rally && u.str > N.shattered) {
+      if (!this.broke[u.side] && !this.comingApart(u.side) && u.clear > N.quiet && u.mor >= N.rally && u.str > N.shattered) {
         u.state = 'wavering'; u.order = null; u.path = []; u.act = 'idle'; u.gives = false;
         this.say({ what: 'rallied', unit: u.id, side: u.side, text: `${this.named(u)} has rallied.`, x: u.x, y: u.y });
       }
       return;
     }
-    if (u.still > N.still) u.mor = Math.min(u.mor0, u.mor + N.recover * DT);
+    if (u.still > N.still && !this.comingApart(u.side)) u.mor = Math.min(u.mor0, u.mor + N.recover * DT);
     // Help that never came (hold until relieved, release 2): it breaks where a block starts to waver, until relieved.
     // A sniper team never routs (LAND.snipers.back): at half strength or the rout nerve it withdraws, as a block ordered back.
     if (u.team === 'snp' && (u.str <= LAND.snipers.back * u.str0 || u.mor < N.rout)) this.sniperBack(u);
@@ -5207,9 +5218,9 @@ export class LandBattle implements BattleSim<LandUnit> {
 
   /** The level a side's bar is shown at to the other side's player under the field spread (the mask, choice 6 (A)): never its draw. */
   private shownLevel(s: Side): number { return this.ticket.reckoning.spread?.shown?.[s] ?? SPREAD.level; }
-  /** Whether 'as' sees side s's bar through the mask: under the field spread, the other side's, until it breaks. */
+  /** Whether 'as' sees side s's bar through the mask: under the field spread, the other side's, until it breaks or comes apart in plain sight. */
   private masked(s: Side, as?: Side | null): boolean {
-    return !!this.ticket.reckoning.spread && !!as && as !== s && !this.broke[s] && this.over?.broke !== s;
+    return !!this.ticket.reckoning.spread && !!as && as !== s && !this.broke[s] && !this.comingApart(s) && this.over?.broke !== s;
   }
   /**
    * A side's bar as 'as' sees it (form s8; choice 6 (A), DD 19:47Z): his own true; under the field spread the other's as
@@ -5241,7 +5252,9 @@ export class LandBattle implements BattleSim<LandUnit> {
     // Worn past what it will stand, it still holds while most of it is fresh or has not been in the fight: the bar waits
     // at the brink (b476(1)). A small army held there gives ground with its worn (giveGround).
     const holding = over >= 1 && this.freshShare(s) > LAND.fought;
-    return { bar: Math.min(holding ? 0.99 : 1, Math.max(running / LAND.breaks, over)), worn, running, holding };
+    const bar = Math.min(holding ? 0.99 : 1, Math.max(running / LAND.breaks, over)), c = this.crack;
+    // (Cracks first: the army that came to its point first is the one that goes; meanwhile the other holds.)
+    return { bar: c ? (c.side === s && c.begun ? 1 : Math.min(0.99, bar)) : bar, worn, running, holding };
   }
 
   /**
@@ -5571,6 +5584,7 @@ export class LandBattle implements BattleSim<LandUnit> {
       const fall = this.falling[s] !== null;
       const left = this.units.filter((u) => u.side === s && fighting(u) && !(fall && u.kind === 'fort'));
       if (!left.length) {
+        if (this.crack?.side === s && this.crack.begun) { this.breaks(s, left); return; }
         const out = this.units.some((u) => u.side === s && u.state === 'withdrawn');
         // Ordered back, it withdrew while any block of it got out: those caught running on the way are its losses (b474).
         const how = out && (fall || !this.units.some((u) => u.side === s && u.state === 'routing')) ? 'withdrew' : 'destroyed';
@@ -5599,28 +5613,95 @@ export class LandBattle implements BattleSim<LandUnit> {
       }
       // An army breaks when half its power is running or gone, or when it has bled as much as an army of its side
       // will stand (LAND.spent): so a battle fought out costs about what the campaign bills for its result (b356).
-      if (near >= 1) {
-        this.broke[s] = true;
-        // Why it broke, as it stood at the break, for the result, the event and the 3D game (b496(2)).
-        const why = this.breakCause(s);
-        // The blocks that broke are already running; the rest fall back in order with their army.
-        for (const u of left) { u.fellBack = true; u.order = { kind: 'withdraw', x: u.x, y: s === 'att' ? 0 : this.field.h }; u.path = []; u.keepFace = null; u.engaged = undefined; }
-        this.say({ what: 'broken', side: s, text: breakLine(why, this.whose(s)), brokeBy: { ...why } });
-        // (Half of it running or gone, it is routed; worn out along the line with the rest standing, it is spent: an
-        // attack called off, a defence giving up the ground (the land playtest's ODDS-10). Billed alike: it broke.)
-        const how = why.by === 'running' ? 'rout' : 'spent';
-        // After the break (release 2, pursue): the winner chooses, PURSUE or END; END here is the line below.
-        if (this.pursue && this.breakOpens(s, how, why)) return;
-        this.finish(other(s), how, undefined, why);
+      if (this.cracks && !fall) {
+        this.fray(s, left, near);
+        // (Cracks first: it comes apart before it breaks. One its fresh blocks would hold at the brink does not begin to.)
+        if (this.crack?.side !== s && (near < LAND.cracks.at || b.holding || this.freshShare(s) > LAND.fought)) continue;
+        if (!this.comesApart(s, left)) continue;
+        this.breaks(s, left);
         return;
       }
+      if (near >= 1) { this.breaks(s, left); return; }
     }
     // The day done with an army still falling back: it withdrew, the rest of it caught on the way (all fall back).
     if (this.t >= this.dayEnds) {
       if (this.falling.def !== null) this.finish('att', 'withdrew');
       else if (this.falling.att !== null) this.finish('def', 'withdrew');
+      // (Cracks first: an army that has come to its point is beaten, whatever the hour.)
+      else if (this.crack) { const s = this.crack.side; this.breaks(s, this.units.filter((u) => u.side === s && fighting(u))); }
       else this.finish(this.nightfall(), 'time');
     }
+  }
+
+  /** An army breaks: its blocks still standing fall back in order, and the battle ends or the winner pursues. */
+  private breaks(s: Side, left: LandUnit[]): void {
+    this.broke[s] = true;
+    const why = this.breaksWhy(s);
+    // The blocks that broke are already running; the rest fall back in order with their army.
+    for (const u of left) { u.fellBack = true; u.order = { kind: 'withdraw', x: u.x, y: s === 'att' ? 0 : this.field.h }; u.path = []; u.keepFace = null; u.engaged = undefined; }
+    this.say({ what: 'broken', side: s, text: breakLine(why, this.whose(s)), brokeBy: { ...why } });
+    // (Half of it running or gone, it is routed; worn out along the line with the rest standing, it is spent: an
+    // attack called off, a defence giving up the ground (the land playtest's ODDS-10). Billed alike: it broke.)
+    const how = why.by === 'running' ? 'rout' : 'spent';
+    // After the break (release 2, pursue): the winner chooses, PURSUE or END; END here is the line below.
+    if (this.pursue && this.breakOpens(s, how, why)) return;
+    this.finish(other(s), how, undefined, why);
+  }
+
+  /** Why an army broke, as it stood at the break, for the result, the event and the 3D game (b496(2)). */
+  private breaksWhy(s: Side): BreakCause {
+    const why = this.breakCause(s);
+    // (Cracks first: what is seen at the end is its blocks running, so that is what is told.)
+    if (this.crack?.side === s && this.brokenShare(s) >= LAND.breaks) why.by = why.nearer = 'running';
+    else if (this.crack?.side === s && why.by === 'none') why.by = why.nearer;
+    return why;
+  }
+
+  /** (cracks) Whether this army is coming apart. */
+  comingApart(s: Side): boolean { return this.crack?.side === s && this.crack.begun; }
+
+  /** (cracks) The blocks of an army that are in the fight and still in order, the most shaken first. Guns, forts and snipers do not lead a rout. */
+  private shakiest(left: LandUnit[]): LandUnit[] {
+    return left.filter((u) => u.kind !== 'art' && u.kind !== 'fort' && u.team !== 'snp' && !u.gives && u.order?.kind !== 'withdraw' && u.met && (u.engaged !== undefined || u.still < LAND.nerve.still))
+      .sort((a, b) => (a.str / a.str0 + a.mor) - (b.str / b.str0 + b.mor) || a.id - b.id);
+  }
+
+  /** (cracks) An army near its point shows it: some of its blocks in the fight start to waver. They steady again if they are let be. */
+  private fray(s: Side, left: LandUnit[], near: number): void {
+    const C = LAND.cracks;
+    if (this.crack || this.frayed[s] >= C.fray.length || near < C.fray[this.frayed[s]]) return;
+    this.frayed[s]++;
+    const on = this.shakiest(left);
+    for (const u of on.filter((v) => v.state === 'steady').slice(0, Math.max(1, Math.round(on.length / C.apiece)))) u.mor = Math.min(u.mor, LAND.nerve.waver - C.shy);
+  }
+
+  /**
+   * (cracks) An army at its breaking point comes apart: one after another its most shaken blocks in the fight waver, then
+   * run, until half the army is running or gone, or nobody is left in the fight, or LAND.cracks.last is up. True once it
+   * has; its break is then the break it always was.
+   */
+  private comesApart(s: Side, left: LandUnit[]): boolean {
+    const C = LAND.cracks, c = this.crack ??= { side: s, from: Math.max(this.t, (this.contactAt ?? this.t) + C.clash), begun: false, every: 0, next: this.t, going: [] };
+    if (c.side !== s) return false;
+    const begins = !c.begun, half = this.brokenShare(s) >= LAND.breaks;
+    // (Half of it running already: it has come apart by itself.)
+    if (half) { c.begun = true; return true; }
+    if (this.t < c.from) return false;
+    if (begins) {
+      c.begun = true;
+      c.next = this.t;
+      c.every = C.last / (this.shakiest(left).length + 1);
+      if (this.ticket.att.human || this.ticket.def.human) this.say({ what: 'land:cracks', side: s, text: this.ticket[s].human ? 'Your army is cracking: its units give way one after another.' : `${this.army(s)} is cracking: its units give way one after another.` });
+    }
+    for (const g of c.going) if (g.at <= this.t) { const u = this.unit(g.id); if (u && fighting(u)) this.rout(u); }
+    c.going = c.going.filter((g) => g.at > this.t);
+    for (; c.next <= this.t; c.next += c.every) {
+      const u = this.shakiest(left).find((v) => fighting(v) && !c.going.some((g) => g.id === v.id));
+      if (!u) break;
+      u.mor = Math.min(u.mor, LAND.nerve.waver - C.shy);
+      c.going.push({ id: u.id, at: this.t + C.waver });
+    }
+    return this.t >= c.from + C.last || this.brokenShare(s) >= LAND.breaks || (!c.going.length && !this.shakiest(left.filter(fighting)).length);
   }
 
   /**
@@ -5634,6 +5715,7 @@ export class LandBattle implements BattleSim<LandUnit> {
     const A = this.aftermath;
     if (A) return s === A.side ? 'Your army has broken and is already falling back.' : A.phase === 'ask' ? `${this.army(A.side)} has broken: pursue it, or end the battle.` : 'Your army is pursuing: to stop, call off the pursuit.';
     if (this.falling[s] !== null) return 'Your army is already falling back.';
+    if (this.comingApart(s)) return 'Your army is giving way: it is too late to fall back in order.';
     if (!this.units.some((u) => u.side === s && fighting(u) && u.kind !== 'fort')) return 'No unit of yours can fall back.';
     return null;
   }
@@ -5897,6 +5979,8 @@ export class LandBattle implements BattleSim<LandUnit> {
   /** Hand it to the staff (ruling 217(4), the button named in b348): the rest is rolled on the dice, at the ratio then standing. */
   toDice(): void {
     if (this.over) return;
+    // (Cracks first: an army that has come to its point is beaten, and the staff only end it.)
+    if (this.crack) { const s = this.crack.side, why = this.breaksWhy(s); this.broke[s] = true; this.finish(other(s), why.by === 'running' ? 'rout' : 'spent', undefined, why); return; }
     const k = this.ticket.reckoning;
     // The strikes not yet flown are the staff's to fly in the settlement: the bill counts them (the card priced them).
     for (const s of ['att', 'def'] as Side[]) if (this.airOn[s]) this.airSettled[s] = this.airLeft[s];

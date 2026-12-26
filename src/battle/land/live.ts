@@ -494,6 +494,12 @@ export interface LiveOpts {
    */
   tankwise?: boolean;
   /**
+   * Cracks first (release 2, a real rule; the land testers' round of 26 December 2026; the rules' sim.cracks,
+   * LAND.cracks): an army near its breaking point has blocks that waver, and at the point it comes apart block by block
+   * before it is beaten. Where it breaks, and so who wins, is as it was drawn. Off unless turned on.
+   */
+  cracks?: boolean;
+  /**
    * Sound ranging (release 2, a real rule; Brian, 28 November 2026; the rules' sim.ranging, rangedAt): a hidden battery
    * firing from far back is located by its own fire, a circle closing on it round by round, and one that falls silent
    * keeps what is left of it. Works only with hiding on. Off unless true.
@@ -900,6 +906,8 @@ export class LiveBattle {
     if (opts.gunwise === true) sim.gunwise = true;
     // (the general plans around tanks: staff orders only, read each time a staff thinks)
     if (opts.tankwise === true) sim.tankwise = true;
+    // (cracks first: an army comes apart before it is beaten; read only as the battle is judged)
+    if (opts.cracks === true) sim.cracks = true;
     // (machine-gun teams go into the line where they see, before the field is told: LAND.teamLine)
     sim.siteTeams();
     if (opts.soundranging === true && opts.hide !== false) sim.ranging = true;

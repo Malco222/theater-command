@@ -687,6 +687,22 @@ export const LAND = {
     xp: 0.35, general: 0.03,
   },
   /**
+   * Cracks first (release 2, LandBattle.cracks; the land testers' NEWCOMER2-1 and 2-3, 26 December 2026: armies quit at
+   * two to five in a hundred lost with every block of theirs still steady, and nothing on the field had said so). Where
+   * an army breaks is as it was drawn, and who reaches his point first still loses; this is how an army comes to its end,
+   * in seconds of battle time:
+   *   fray: the shares of its point at which some of its blocks in the fight start to waver, one in every 'apiece'.
+   *   at: the share of its point at which it starts to come apart, a little before it, for what it loses while it does.
+   *   clash: the earliest an army comes apart after the first blow between the lines; one that has had enough sooner
+   *     fights on until then.
+   *   last: from the first block that gives way to the army's break, at the longest.
+   *   waver: a block wavers this long before it runs.
+   *   shy: how far below 'nerve.waver' a wavering block's nerve is taken.
+   * This game's judgment: long enough to see an end coming and short enough that it is no second battle, and set so that
+   * who wins and what the beaten lose stay as the card prices them (tools/land-luck, words 'cracks' and 'nocracks').
+   */
+  cracks: { fray: [0.7, 0.8, 0.9], at: 0.92, apiece: 12, clash: 60, last: 36, waver: 5, shy: 0.04 },
+  /**
    * Blocks a side: one a division. A side with fewer than 'least' has divisions split into their three regiments until
    * it has enough to handle (ruling 217(c)). No division is ever folded into another (ruling 226(10)).
    */

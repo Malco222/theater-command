@@ -140,7 +140,7 @@ namespace LandMoments
 				M.What = Kind::Side;
 			}
 			else if ((E.What == "land:joined" || E.What == "land:relieved") && M.bMine) M.What = Kind::Help;
-			else if (E.What == "nearBreak") M.What = Kind::NearBreak;
+			else if (E.What == "nearBreak" || E.What == "land:cracks") M.What = Kind::NearBreak;
 			else if (E.What == "broken") M.What = Kind::Broken;
 			else continue;
 			Add(M);

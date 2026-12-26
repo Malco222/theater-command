@@ -3544,6 +3544,22 @@ haze must be reckoned from the eye's height, not the card's.
   (`LAND_WAR_WITHOUT=front,pall,fires` leaves them out; the word `fieldfires` lights the fields). It is a likeness: Unreal's own light and air differ,
   and a recording read whole clears the trees from every way its vehicles take, so its woods have bare lanes the live game's have not.
 
+## Cracks before the break (release 2, on from the update after 26 December's: row `cracks`)
+
+The land testers of 26 December found armies that quit at 2 to 5 % lost with every unit still steady: under "luck like
+real battles" each army's breaking point is thrown before the first shot, and nothing on the field told of it. The rule
+keeps the point, and so who wins. What changes is the way there (`LAND.cracks` in `rules.ts`, `LandBattle.cracks`):
+
+- **Near its point** some of the army's blocks waver, the worst off first.
+- **At its point** it comes apart (`comingApart`): block after block runs, for up to 36 s, and only then is it beaten. The
+  army that came to its point first is the one that loses, whatever happens to the other meanwhile. ALL FALL BACK and the
+  staff give it no second chance.
+- **Said once**: the event `land:cracks` (`LandMoments`: a near break), after the first clash.
+
+Measured on 219 battles (`tools/land-luck`, words `cracks` and `nocracks`), with the line of sight as he plays: the same
+winner in 98 of 100, attackers win 54.8 v 55.3 in 100, beaten armies with every block steady at the end 0 v 36 in 100.
+Test: `tests/land-cracks-r2.test.ts`.
+
 ## Packaging
 
 Stage `Content/Data` (LandBattles, Battle, Sound) and `Content/Models` (Soldiers, Battle) with the game, as
