@@ -5153,7 +5153,9 @@ with what they send (nothing of it is in any recording today, so every golden st
    **His clock and his camera.** The jump past the quiet flight in (flyTimeCut, flyStraightIn; the clock's x10) ran until the formations meet, and by night the first fighter may come only over the target: both flares, the
    searchlights and the choice between the flares passed under the black. It ends now as his foremost bombers are 13 km from the target (AirDesk::Desk::AtTheLights, LightsM: a kilometre before the rules drop the first flares, some
    20 real seconds at x1), "THE TARGET AHEAD · RUNNING ×1". The strategy camera (flyHoldFight, AirHold) looked at the thickest part of a formation, which in a loose stream is another from one frame to the next: it stays with one
-   bomber's company now (Find::Lead). Both by night alone; the camera over the day's recordings is to the byte as it was.
+   bomber's company now (Find::Lead). The camera over the day's recordings is to the byte as it was.
+   By day the jump ends the same way since 26 December 2026, at the reach of the target's guns (Sky::FlakR and GunsM, 12.5 km), where no fighter has met the raid by then: 13 of 59 recorded day raids and strikes meet none, and there the
+   screen was black from the opening film to the bombs. 52 of the 69 bombers those raids lost fell to the guns behind it; now 19, and such a raid takes 4.5 real minutes instead of 2.9 (the row quietpass passes what is quiet in it).
    **The N key by night** (flyNextMoment, AirMoments). It passed no quiet stretch over before the first fighter, so for six real minutes, the circle for the green among them, it did nothing. By night the quiet counts from the
    target's lights on, a circling formation is quiet until it is round, and no stretch goes on over the fall of the green (AirMoments::FlaresIn). The plate says "SEARCHLIGHTS AND FLAK UNTIL THE GREEN FLARES", or "UNTIL THE TARGET".
    Over the recorded raid two presses pass 68 of 93 quiet battle seconds, no fight, bomb run or fall of the flares among them. By day it is as it was. Test: Tools/air_screen/moments.sh.
