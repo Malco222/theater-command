@@ -358,8 +358,13 @@ a third time, and another ship than the last goes before the same one.
 **The water beside something.** A column is flung out nearly as far to each side as half its height, and from thirty metres off that is
 all there is to see: a blank white picture for three seconds, and the dearest one there is to draw, with four sheets of water one behind
 the other over the whole of it. So `Judge` counts how much of the picture's width it takes while it hangs there (`Shot::White`) and what is
-over a half counts against the place: she stands on one side and the water on the other. Found by the thread "Finish the sea battles";
-`film_test` holds it.
+over 0.40 counts against the place (up to 0.50 beside the greatest shells, whose water hardly leaves room for more): she stands on one
+side and the water on the other. Found by the thread "Finish the sea battles"; `film_test` holds it. Until 26 December over a half counted,
+and lightly: in 48 battles 148 such pictures, the water over 0.56 of every other one and over 0.6 of 63, and in many neither sea nor
+enemy (the film critic, that morning). So the open sea counts too, what is neither white nor steel within 45 m: under 0.22 of the picture's width
+the place loses. That alone chose water that came down sixty metres off with nobody under it, so a fall farther than 34 m from the glass
+counts no more. The same 48 battles now: 90 pictures, the water over 0.46 of the middling one, over 0.6 of 5, twelve men in
+it as before. A near miss with no such place goes by without a picture from her deck.
 
 **No lifeboat in the middle.** Every place had been tried for steel right before the glass and for walls above it, but nothing asked
 what stands 4 to 16 metres off below the level of the eye: of 27 such pictures in twelve battles about eleven had a lifeboat in its

@@ -18350,6 +18350,10 @@ namespace TheaterFx
 			if (bSpreads)
 			{
 				Caught = S.Start + (I > 0 ? S.Oil.CatchesAt(Out_) : 0.0);
+				if (I == 0)
+				{
+					At = Vec(S.At.X, S.At.Y, At.Z); // (it catches in its middle, under its smoke and in its light: off to one side, the first smoke stood over bare water)
+				}
 			}
 			if (bStart && (S.bRuns || bSpreads))
 			{
@@ -18680,6 +18684,12 @@ namespace TheaterFx
 		Bits.push_back(B);
 	}
 
+	// What a bow throws off itself is blown away and never stands: a column's own film ends as white balls with a flat foot,
+	// which stood on the sea beside her. So from
+	// SprayGoes of its life it thins over SpraySpan of it, its foot first, widens by SprayWidens and drifts SprayDrift seconds of
+	// her way along with her.
+	constexpr double SprayGoes = 0.25, SpraySpan = 0.45, SprayWidens = 0.7, SprayDrift = 0.6;
+
 	bool Battle::BowSpray(double Now, const Vec& AtIn, const Vec& OutIn, const Vec& Goes, double Top)
 	{
 		if (!bFilmWater || !(Top > 0.0) || !(Now == Now))
@@ -18719,6 +18729,7 @@ namespace TheaterFx
 			B.FilmFrom = D.U() < 0.5 ? 0.0 : static_cast<double>(WaterFrames);
 			B.FilmFlip = D.U() < 0.5;
 			// (thrown outward off her flare, each its own share, so that no two are cut at the same slant; and then the wind has it)
+			B.FilmGoes = SprayGoes;
 			B.FilmBeam = Out_ * D.U(0.5, 0.75);
 			B.FilmLean = Out_ * (Up * D.U(0.14, 0.5)) + Blows * std::min(0.6, 8.0 / std::max(Blows.Length(), 1e-3));
 			B.bAfloat = true;
@@ -18768,6 +18779,7 @@ namespace TheaterFx
 			B.Vel = On * Keeps + Out_ * Aside;
 			B.FilmFrom = D.U() < 0.5 ? 0.0 : static_cast<double>(WaterFrames);
 			B.FilmFlip = D.U() < 0.5;
+			B.FilmGoes = SprayGoes;
 			B.FilmBeam = Out_ * D.U(0.5, 0.75);
 			B.FilmLean = Out_ * (Up * D.U(0.3, 0.8)) + Blows * std::min(0.4, 5.0 / std::max(Blows.Length(), 1e-3));
 			B.bAfloat = true;
@@ -18919,7 +18931,10 @@ namespace TheaterFx
 		const double Clear = (Eye.Eye - Vec(Foot.X, Foot.Y, std::clamp(Eye.Eye.Z, Foot.Z, Foot.Z + Tall))).Length(); // (from its middle line)
 		// (its last mist thins out over the end of the film, eaten from its thin edges in: only in part, for eaten away whole its
 		// thickest bits stood on for a moment as hard white scraps)
-		const double Going = Eased((Age / B.Life - 0.66) / 0.34);
+		const double Blown = B.FilmGoes > 0.0 ? Eased((Age / B.Life - B.FilmGoes) / SpraySpan) : 0.0;
+		const double Going = B.FilmGoes > 0.0 ? Blown : Eased((Age / B.Life - 0.66) / 0.34);
+		HalfW *= 1.0 + SprayWidens * Blown;
+		TopW *= 1.0 + SprayWidens * Blown;
 		const double Lens = bFling ? 0.3 * HalfW : HalfW; // (a fling is wide for its water: that flies past a near eye)
 		const double A = B.Alpha * (1.0 - Going) * Eased((Clear - 0.35 * Lens) / std::max(1.1 * Lens, 0.01));
 		if (A < 0.004)
@@ -18955,6 +18970,7 @@ namespace TheaterFx
 		}
 		const Vec Toward = Vec(-In.X, -In.Y, 0.0).Unit(Vec()) * ((bFling ? 0.25 : 0.45) * HalfW * Eased(-In.Z / 0.4));
 		const Vec Goes = B.FilmLean * Age;
+		Foot = Foot + Goes * (SprayDrift * Blown);
 		// (the light, as LaySmokeFilm's: how much of it comes from the picture's side and from above; the rest reaches all of it
 		// alike. Seen against the sun it stands in its own shade)
 		const double Of = Eye.Sun.Dot(Across_), Above = std::max(0.0, Eye.Sun.Z), Front = -Eye.Sun.Dot(Vec(In.X, In.Y, 0.0).Unit(Eye.Forward));
@@ -18969,7 +18985,7 @@ namespace TheaterFx
 		const double Dyed = 1.0 - 0.5 * Eased((Age / B.Life - 0.35) / 0.5);
 		// (its last water hangs as mist over the sea it fell on: whole to the end, the root of each column of a salvo stood out
 		// under that curtain as a bright knob, a row of them along one ruled line)
-		const double FootGone = SeaFootGoes * Eased((Age / B.Life - 0.22) / 0.3);
+		const double FootGone = B.FilmGoes > 0.0 ? Eased((Age / B.Life - 0.7 * B.FilmGoes) / 0.3) : SeaFootGoes * Eased((Age / B.Life - 0.22) / 0.3);
 		const size_t First = static_cast<size_t>(Slot) * PointsPerPuff;
 		for (int I = 0; I < PointsPerPuff; ++I)
 		{
@@ -19810,7 +19826,9 @@ namespace TheaterFx
 		B.Rough = B.TwinPx = 0.0;
 		B.Lumps = 0;
 		B.FilmSeat = S.At;
-		B.FilmReach = std::max(2.0, 0.22 * S.Across);
+		// (its flames light it as far up as they reach by the time it leaves them: by the whole slick's reach the first smoke of oil
+		// that had only just caught hung as orange clouds high over a small fire)
+		B.FilmReach = std::max(2.0, 0.22 * S.Across * (S.Kind == 2 && !S.bRuns && S.Houses.empty() ? S.Oil.Took(B.Born - S.Start, bFilmFlames) : 1.0));
 		B.FilmGlow = B.Born < S.Flames && S.OutAt < 0.0 ? D.U(0.35, 0.75) : 0.0;
 		if (S.bLine || !S.Houses.empty())
 		{

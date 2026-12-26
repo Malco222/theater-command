@@ -455,6 +455,7 @@ namespace TheaterFx
 		Vec FilmSeat, FilmSeatGoes; // (and how fast that seat goes on from under it: a ship's that burns along her length, ShipFireMove)
 		Vec FilmLean;
 		double FilmClear = -1.0; // (LayColumn, a shell's column beside a ship, StandsBeside: how far its foot is from her plates, metres; FilmBeam is the way out from them. Under 0: FilmBeam's own rule)
+		double FilmGoes = 0.0; // (LayColumn, spray off a ship: the share of its life from which it blows away, thinner and wider from its foot up. 0: a column's own end)
 		Vec FilmBeam; // (LayColumn, water off a ship's side: the way out from her plates, and how far, in halves of its own width, it stands further out to an eye that looks along her: BowSpray)
 		// (smoke in a slipstream, SetFilmFires: FilmWay is which way the fire's wind blows, a unit; the picture's top points
 		// there, drawn out to at least FilmTall metres to each side of its middle, and the fire's glow is gone in a blink)

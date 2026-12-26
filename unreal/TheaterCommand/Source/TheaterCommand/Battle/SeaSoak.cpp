@@ -15,8 +15,14 @@ namespace SeaSoak
 		/** The column's white foot, across, for each metre of its height (battle-fx-sea-splashes.json). */
 		constexpr double Broad = 0.14;
 		/** How far to each side of its foot the water it flings out goes, for each metre of its height, and how much of a picture
-		 * that white may fill, over the seconds it hangs there: beyond that it is a blank wall and no column any more. */
-		constexpr double Flung = 0.45, Fair = 0.50;
+		 * that white may fill, over the seconds it hangs there: beyond that it is a blank wall and no column any more. The water of
+		 * the greatest shells (some 90 m high) may fill Greater more of it: beside a battleship it can hardly fill less. (Until
+		 * 26 December 2026 half of it, and nothing asked for the sea: the water filled over 0.56 of every other picture.) */
+		constexpr double Flung = 0.45, Fair = 0.40, Greater = 0.10, Wall = 1.3;
+		/** The sea beside it, out to where the enemy is: how much of the picture's width asks for no more, and what none costs. */
+		constexpr double Open = 0.22, Shut = 0.20;
+		/** Farther from the glass than this, metres, water that comes down on her wets nobody one sees. */
+		constexpr double Felt = 34.0;
 		/** What a picture straight into the sun loses of its worth. */
 		constexpr double Shade = 0.50;
 		/** What a picture of her with nothing of her in the sun loses. */
@@ -112,7 +118,7 @@ namespace SeaSoak
 			const double Away = Off.Length();
 			if (std::hypot(Off.X, Off.Y) < Dry && Off.Z > -4.0) return Best;
 			const double At = Round(Off), E = Up(Off);
-			if (FarAt(From, At, E) < Away - 1.6) continue;
+			if (Away > Felt || FarAt(From, At, E) < Away - 1.6) continue;
 			// (it is to come down on somebody, and near enough to be felt)
 			const size_t When = std::min(static_cast<size_t>(std::lround(F.After / Every)), std::max<size_t>(Then.size(), 1) - 1);
 			double Under = 0.0;
@@ -277,14 +283,16 @@ namespace SeaSoak
 				for (const Seen& One : Men)
 					if (One.T < 0.75) First += One.Worth * Inside(One.Round - Mix(A, B, Turned(One.T)), Half) * Inside(One.Up - Up0, HalfUp);
 				Worth -= 0.10 * std::max(0.0, 1.0 - First / 0.35);
-				// (the white water beside something, not a white picture)
-				double Fills = 0.0;
+				// (the white water beside something, not a white picture: her men, and the sea she fights on)
+				double Fills = 0.0, Sea = 0.0;
 				for (size_t K = 2; K < Whites.size(); ++K)
 				{
-					const double Way = Mix(A, B, Turned(Column[K].T));
-					Fills += std::max(0.0, std::min(Whites[K].second, Way + Half) - std::max(Whites[K].first, Way - Half)) / (2.0 * Half * static_cast<double>(Whites.size() - 2));
+					const double Way = Mix(A, B, Turned(Column[K].T)), Share = 1.0 / static_cast<double>(Whites.size() - 2);
+					Fills += Share * std::max(0.0, std::min(Whites[K].second, Way + Half) - std::max(Whites[K].first, Way - Half)) / (2.0 * Half);
+					for (double R = 0.5 * SeaRush::Cell - Half; R < Half; R += SeaRush::Cell)
+						Sea += (Way + R < Whites[K].first || Way + R > Whites[K].second) && FarAt(From, Way + R, 0.5) >= 45.0 ? Share * SeaRush::Cell / (2.0 * Half) : 0.0;
 				}
-				Worth -= 0.8 * std::max(0.0, Fills - Fair);
+				Worth -= Wall * std::max(0.0, Fills - Fair - Greater * std::clamp((W.High - 50.0) / 40.0, 0.0, 1.0)) + Shut * std::max(0.0, 1.0 - Sea / Open);
 				// (a slow hand)
 				Worth -= 0.0006 * std::fabs(B - A);
 				if (Sun.Length() > 0.5)
