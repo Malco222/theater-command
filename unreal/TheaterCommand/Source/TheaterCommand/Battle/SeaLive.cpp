@@ -251,18 +251,30 @@ namespace SeaLive
 
 	double Action::RunOn(std::vector<SeaFeed::Frame>& Given)
 	{
-		const double Goal = T + std::min(std::exchange(Owing, 0.0), LongestRun);
-		while (!bOver && !bFailed && His.Hurries() && Fed <= Goal + 1e-9 && Fetch(LongStride, Given)) {}
-		// (stopped short by the first contact: the picture goes on from just before it)
-		T = std::max(T, His.Hurries() && !Over() ? std::min(Goal, Fed) : std::min(Goal, Fed - LongStride));
-		return T;
+		double Goal = T + std::min(Owing, LongestRun);
+		if (Awaits >= T) Goal = std::min(Goal, Awaits);
+		const bool bChase = His.Chases();
+		// (the battle time of the first ship lost in the views that are not shown yet)
+		const auto Loss = [&]()
+		{
+			double First = 1e18;
+			for (auto View = Given.rbegin(); bChase && View != Given.rend() && View->Head.T > T + 1e-9; ++View)
+				if (std::any_of(View->Events.begin(), View->Events.end(), [](const SeaShow::Event& E) { return E.What == "sea:sunk" || E.What == "sea:burning"; })) First = View->Head.T;
+			return First;
+		};
+		const auto Hurries = [&]() { return bChase ? His.Chases() : His.Hurries(); };
+		while (!bOver && !bFailed && Hurries() && Fed <= Goal + 1e-9 && Loss() > Goal + LongStride && Fetch(LongStride, Given)) {}
+		// (stopped short by the first contact, or by the loss of a ship: the picture goes on from just before it)
+		const double To = std::max(T, std::min({ Goal, Hurries() && !Over() ? Fed : Fed - LongStride, Loss() - LongStride }));
+		Owing = std::max(Owing - (To - T), 0.0);
+		return T = To;
 	}
 
 	double Action::Step(double RealSeconds, std::vector<SeaFeed::Frame>& Given)
 	{
 		const double Real = std::isfinite(RealSeconds) ? std::clamp(RealSeconds, 0.0, LongestFrame) : 0.0;
 		const double Pace = this->Pace();
-		Owing = Stroll > 0.0 && His.Hurries() ? Owing + Real * std::max(His.Pace() - Pace, 0.0) : 0.0;
+		Owing = Strolls() ? Owing + Real * std::max(His.Pace() - Pace, 0.0) : 0.0;
 		T += Real * Pace;
 		int Asked = 0;
 		while (!bOver && !bFailed && Fed <= T + 1e-9 && Pace > 0.0 && Fetch(Pace > 4.0 + 1e-9 ? LongStride : Stride, Given))

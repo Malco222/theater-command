@@ -79,6 +79,15 @@ describe.each(WARS)('%s', (_, save) => {
     expect(short * 2).toBeLessThan(whole);
   }, 60_000);
 
+  // (The screens' check, 26 December 2026: "2 of 3 done, decided at the end of December 1945 (24 months left)" is the last
+  // line of a campaign's text, and it waited behind HOW IT WORKS.)
+  it('GOALS says how far each campaign is as it opens', () => {
+    const at = (p: Page): string[] => p.sections.filter((s) => /CAMPAIGN/.test(s.heading)).map((s) => s.text);
+    const whole = at(page('goals', false));
+    expect(whole.length).toBeGreaterThan(1);
+    expect(at(page('goals', true))).toEqual(whole);
+  }, 60_000);
+
   it('what presses stays: every warning in red under a row that shows, every line in a color, and the page\'s own buttons', () => {
     for (const id of ids.filter((x) => !DRAWN.includes(x))) {
       const a = page(id, true), b = page(id, false);
@@ -152,8 +161,11 @@ describe('the 3D game', () => {
   const session = file(`${S}Campaign/CampaignSession.cpp`), pc = file(`${S}Campaign/CampaignPlayerController.cpp`), ship = file(`${S}Release2Ship.cpp`);
   it('asks for a page short where the switch is on, on both of its threads', () => {
     const args = session.slice(session.indexOf('FString RoomArgs('), session.indexOf('FString RoomArgs(') + 500);
-    expect(args).toContain('TEXT("TheaterShortPages")');
-    expect(args).toContain('CVarShortPages.GetValueOnAnyThread() != 0');
+    expect(args).toContain('FCampaignSession::ArePagesShort()');
+    // (The switch is read in one place, since the page's panel asks for it too: how tall it stands goes by it.)
+    const asked = session.slice(session.indexOf('bool FCampaignSession::ArePagesShort('), session.indexOf('bool FCampaignSession::ArePagesShort(') + 300);
+    expect(asked).toContain('TEXT("TheaterShortPages")');
+    expect(asked).toContain('CVarShortPages.GetValueOnAnyThread() != 0');
     expect(args).toContain('TEXT("[%s,%d,true]")');
     expect(session.match(/TEXT\("page"\), RoomArgs\(/g)!.length).toBe(2);
     expect(session).not.toMatch(/TEXT\("page"\), PageArgs\(/);

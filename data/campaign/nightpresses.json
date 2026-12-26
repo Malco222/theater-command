@@ -1,0 +1,14 @@
+{
+  "about": "The new presses and habits of the newcomer's night playtest of 26 December 2026 (src/campaign/nightpresses.ts). None of them is Brian's own pick. Each is taken out by setting its line to false here and building the rules' bundle again: what the pages say stays, the press or the habit goes.",
+  "engineers": true,
+  "moveon": true,
+  "agent": true,
+  "fleetfirst": true,
+  "generals": true,
+  "sappersalong": true,
+  "beachfleet": true,
+  "foothold": true,
+  "clock": true,
+  "planned": true,
+  "shiphelp": true
+}

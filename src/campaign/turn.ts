@@ -46,7 +46,7 @@ import {
   type EscortLane, type EscortPlan, type FleetCard, type SeaOption, type ShorePlan, type ShoreTarget,
 } from './fleets';
 import {
-  INTEL, SIGHT, armiesSeen, arrest, booksOf, cityReport, corpsKnown, fogOn, oddsBand, reconnoitre, recruit, retire, sendAgent, setFog, setMission as setAgentMission, sightOf, sortKnown, spyRoom,
+  INTEL, SIGHT, abroad, agentsOf, armiesSeen, arrest, booksOf, cityReport, corpsKnown, fogOn, oddsBand, reconnoitre, recruit, retire, sendAgent, setFog, setMission as setAgentMission, sightOf, sortKnown, spyRoom,
   turnFoe, whyNotArrest, whyNotMission, whyNotRecruit, whyNotSend, whyNotTurn, type ArmySeen, type Books, type CityReport, type Known, type SpyRoom,
 } from './intel';
 import { turnToDate, type TicketLine } from '../core/ticket';
@@ -62,6 +62,7 @@ import { parleyOpening, parleyTaken } from './parley';
 import { phaseFor, runAI } from './ai';
 import { RELATIONS, closeDiplomacy, court, majorsOf, monthlyDiplomacy, sideName, soreAtShut, soreForget, soreList, warForecast, wouldResent, type WarForecast } from './diplomacy';
 import { yieldMonth } from './yield';
+import { layDownMonth } from './laydown';
 import { acrossTheWater, farOn, standWithAllies } from './world';
 import { founders, invite, invites, pathOptions, takePath, whyNotInvite, type Invite, type PathId, type PathOption } from './league';
 import { note, warDeed } from './goodname';
@@ -84,7 +85,7 @@ import { damagedTowns, repairAll, repairAllPlan, repairCity, repairView, townsDa
 import { endTrade, gateTrade, refreshTrade, signTrade, tradeBook, type GateTradeRow, type TradeBook } from './trade';
 import { gateViews, type GateView } from './gates';
 import { SIEGE, apOutOfTown, fieldCtrl, garrison, garrisonOf, guardMen, pocketView, previewSally, previewStorm, sally, siegeRules, siegeView, siegesNow, storm, takeField, townHeld, whyNotGarrison, whyNotSally, whyNotStorm, whyNotTakeField, type PocketView, type SiegeView } from './siege';
-import { loadGame, saveGame } from './save';
+import { copyGame, saveGame } from './save';
 import { RIVALS, characterOf, effortsOf, lodgment, ops, plansKnown, quietNews, rearMonth, rivalRules, stalemates, type Character } from './staff';
 import { wordIdle } from './ownarmy';
 import {
@@ -97,6 +98,7 @@ import {
 } from './government';
 import { footingView, orderFooting, whyNotFooting, type FootingId, type FootingView } from './footing';
 import { MANPOWER, callEarly, classGapUntil, classNow, earlyClass, earlyGap, manpower, menWords, raisable, whyNotEarly, type MenView } from './manpower';
+import { shipsHold, shipsMonth } from './shipsnext';
 import { wishMonth } from './wish';
 import { commandView, crossingWord, handOver, setDepth, setStaffCap, staffMonth, type CommandView, type CrossingWord } from './desks';
 import { dropBehind, pressQueue } from './townqueue';
@@ -263,6 +265,8 @@ export function beginHuman(g: Game): void {
   shadowsFollow(g, current(g));
   // (The far side: the rear garrison of a port he took last month comes to a player as to a computer's staff, staff.ts rearMonth.)
   rearMonth(g, current(g));
+  // (A player who has said that his lost war is over, laydown.ts: his country falls as this month opens.)
+  layDownMonth(g, current(g));
   // (The yield form: the player's country is told the month the cause is met, and yields at the next opening.)
   yieldMonth(g, current(g));
   // The month's reports come in: what the player's agents have in view is identified afresh.
@@ -282,7 +286,13 @@ export function beginHuman(g: Game): void {
   // His task forces come in to refit or go back to their jobs (release 2, taskforce.ts): before his admirals' month.
   taskForcesMonth(g, current(g));
   // The next step toward each unit he has told his staff to bring about (release 2, wish.ts): before its desks, for it has the first call on a free team, a free factory and the money (nothing with that switch off).
+  // But the troopships his landing waits for come before those, where he has said so (shipsnext.ts), and the price of the
+  // next one is no money of theirs.
+  shipsMonth(g, () => orderArsenal(g, 'ship:tp', -1));
+  const n = g.human ? g.nations[g.human] : undefined, aside = n ? Math.min(Math.max(0, n.pp), shipsHold(g, g.human!)) : 0;
+  if (n && aside) n.pp -= aside;
   wishMonth(g);
+  if (n && aside) n.pp += aside;
   // His free research teams take the next step toward the goals he set them (release 2, labgoals.ts; nothing with that switch off): before his staff's desk, which chooses for the rest.
   labGoalsMonth(g);
   // Last, the desks he has handed to his staff do their month's work, each with one line of news (the grand campaign).
@@ -535,8 +545,15 @@ export interface Reach { cost: number; prev: number; attack: boolean }
  * stands from the nearest of them (marches.ts hopsTo). A place too far from all of them to be of any use with what is
  * left of the month is then not marched on from, and the answer is whole for those places and may lack others. It rests
  * on what enemyReach's `asked` rests on (marches.ts): no step costs less than one week. The rules never give it.
+ *
+ * (Speed, 26 December 2026.) Kept while a look at the war lasts, by where the corps stands and what it has left: the
+ * picture asked it up to 177 times for 106 corps. Nobody writes into what is handed out.
  */
 export function reach(g: Game, c: Corps, near?: Int32Array): Map<number, Reach> {
+  const L = near ? null : lookAt(g);
+  return L ? L.onceOf(c, `reach ${c.reg} ${c.ap}`, () => reachNow(g, c)) : reachNow(g, c, near);
+}
+function reachNow(g: Game, c: Corps, near?: Int32Array): Map<number, Reach> {
   const out = new Map<number, Reach>();
   if (c.kind === 'fort' || c.ap <= 0) return out;
   out.set(c.reg, { cost: 0, prev: -1, attack: false });
@@ -551,6 +568,10 @@ export function reach(g: Game, c: Corps, near?: Int32Array): Map<number, Reach> 
     const ca = out.get(a)!.cost;
     if (near && near[a] > Math.ceil(c.ap - ca)) continue;
     for (const j of g.regions[a].nb) {
+      // (Speed, 26 December 2026: a place reached as cheaply as the shortest step from here would reach it stays as it is,
+      // whatever that step would cost; the way back, above all. No step costs less than one week, as above.)
+      const was = out.get(j);
+      if (was && was.cost <= ca + 1) continue;
       const r = g.regions[j];
       const friendly = allied(g, c.nat, r.ctrl);
       if (!friendly && (onEve(g) || !atWar(g, c.nat, r.ctrl))) continue; // on the eve of war nobody crosses a frontier
@@ -620,7 +641,9 @@ export function whyNotLead(g: Game, corps: Corps[], to: number): string | null {
 /** The player's corps that could join an attack on a region. */
 export function candidates(g: Game, target: Region): Corps[] {
   if (g.human === null) return [];
-  return g.corps.filter((c) => canOrder(g, c) && c.ap > 0 && g.regions[c.reg].nb.includes(target.id));
+  // (Speed, 26 December 2026: who has a move left is the same for every place asked about in one look at the war.)
+  const L = lookAt(g), ready = (): Corps[] => g.corps.filter((c) => c.ap > 0 && canOrder(g, c));
+  return (L ? L.once('ready corps', ready) : ready()).filter((c) => g.regions[c.reg].nb.includes(target.id));
 }
 
 export function previewAttack(g: Game, corps: Corps[], target: Region, opts: Pick<AttackOpts, 'storm'> = {}): Assessment | null {
@@ -804,7 +827,8 @@ export function outlookOf(g: Game, believed: Assessment, target: Region, going: 
       const ours = l.value.split(', defenders')[0];
       return { ...l, value: /^Attackers/.test(ours) ? `${ours}; the defenders' spirit is not known` : "The defenders' spirit is not known", effect: l.effect ? l.effect.split(', defence')[0].replace(/^Defence.*$/, '') || undefined : undefined };
     }
-    if (l.label === 'Troops') return { label: l.label, value: 'How good the defenders are is not known', effect: 'Training and experience count for as much as numbers: identify them first' };
+    // (His own men's rest he knows; whether the defenders are tired he does not, nor that there is anything to know.)
+    if (l.label === 'Rest') return { ...l, value: l.value.split(', defenders')[0], effect: l.effect?.replace(/, defen[cs]e down \d+%/, '') };
     if (l.label === 'Armor' && /without armor/.test(l.value) && k.none.length) return { ...l, value: 'No tanks have been seen among the defenders', effect: 'Tank attack up 25% if there are none' };
     // (The grand campaign: the guns of a defence that is not identified are not known, and neither is what they take from the tanks.)
     if (l.label === 'Armor' && /^Tank attack up/.test(l.value) && k.none.length) return { label: l.label, value: 'Tank attack up by as much as 25%: their guns are not known' };
@@ -815,7 +839,10 @@ export function outlookOf(g: Game, believed: Assessment, target: Region, going: 
   // (Guns alone, ruling 211(a): before the battle the row is left out while any defender is not identified, and the
   // odds speak alone; the fog wins, the design director's log b357. After it they have been seen. The same for the
   // defenders' tanks and what they are, tankcard.ts.)
-  }).filter((l) => !k.none.length || !(l.label === 'Machine guns' || l.label === 'Tanks alone' || l.label === 'Guns alone' || l.label === 'Who pays' || l.label === TANKS_LINE || l.label === STAND_LINE || (l.label === 'Minefields' && !minesKnown(g, target, g.human))));
+  }).filter((l) => l.label !== 'Troops' && !(l.label === 'Rest' && !/^Attackers/.test(l.value)) && (!k.none.length || !(l.label === 'Machine guns' || l.label === 'Tanks alone' || l.label === 'Guns alone' || l.label === 'Who pays' || l.label === TANKS_LINE || l.label === STAND_LINE || (l.label === 'Minefields' && !minesKnown(g, target, g.human)))));
+  // (How good the defenders are: laid on every such ticket and always in this place. The true ticket has the line only where
+  // the sides differ by a tenth, so a line missing here said "as good as yours"; the land battle testers, SCREENS8-4.)
+  if (a.blooded) lines.splice(lines.findIndex((l) => l.label === 'Forces') + 1, 0, { label: 'Troops', value: `${a.blooded}; how good the defenders are is not known`, effect: 'Training and experience count for as much as numbers: identify them first' });
   // Tanks with no infantry beside them, against guns that are not known: the most they could take (ruling 164(c)).
   const loneMost = k.none.length && a.faced?.antiTank && a.faced.shock !== null ? SUPPORT.antiTank.alone.cut * (1 - a.faced.antiTank.cover) : 0;
   if (loneMost >= 0.005) {
@@ -1533,9 +1560,10 @@ const plainCopy = <T>(x: T): T => {
   return x;
 };
 function offCopy<T>(g: Game, ask: string, read: (h: Game) => T): T | undefined {
-  const text = saveGame(g);
+  // (Speed, 26 December 2026: in one look at the war every copy is made from the one save.)
+  const L = lookAt(g), text = L ? L.once('save', () => saveGame(g)) : saveGame(g);
   if (kept && kept.ask === ask && kept.text === text) return plainCopy(kept.out as T);
-  const h = loadGame(text);
+  const h = copyGame(g, text);
   if (!h) return undefined;
   const out = read(h);
   kept = { text, ask, out: plainCopy(out) };
@@ -2297,7 +2325,7 @@ export function gateQuestion(g: Game, gate: number): GateQuestion | null {
   const isShut = v.shutSince >= 0;
   const many = /s$/.test(gt.name), it = many ? 'they' : 'it', them = many ? 'them' : 'it';
   // The same game with the gate the other way, as an exact copy: the price is read off the two, and nothing changes.
-  const other = loadGame(saveGame(g));
+  const other = copyGame(g);
   let list: GateTradeRow[] = [];
   if (other) {
     setGate(other, gate, !isShut);
@@ -2938,7 +2966,19 @@ export function whyNotSendAgent(g: Game, id: number, region: number): string | n
 
 /** Sends the player's agent to any province on the map: a month on the road, then watching abroad or on guard at home. */
 export function orderSendAgent(g: Game, id: number, region: number): boolean {
-  return whyNotSendAgent(g, id, region) === null && sendAgent(g, g.human!, id, region);
+  return whyNotSendAgent(g, id, region) === null && sendAgent(g, g.human!, id, region) && ownAgent(g, id);
+}
+
+/**
+ * An agent the player sent abroad himself, or gave its work there, is his for OWN_MONTHS months of work: the staff that
+ * runs his secret service neither calls it home nor sends it on. (SEND AN AGENT TO LOOK had one set out for Albania,
+ * and the next month's staff line read "called Gimlet home from Albania to hunt enemy agents at Bergen".)
+ */
+const OWN_MONTHS = 3;
+function ownAgent(g: Game, id: number): true {
+  const a = agentsOf(g, g.human).find((x) => x.id === id);
+  if (a && abroad(g, a)) a.own = Math.max(a.ready, g.turn) + OWN_MONTHS;
+  return true;
 }
 
 /** Why the player's agent cannot be given this work where it stands, or null if it can. */
@@ -2950,7 +2990,7 @@ export function whyNotAgentMission(g: Game, id: number, mission: Mission): strin
 
 /** Gives the player's agent its work: 'watch', 'books', 'factory', 'rail', 'oil' or 'guard'. */
 export function orderAgentMission(g: Game, id: number, mission: Mission): boolean {
-  return whyNotAgentMission(g, id, mission) === null && setAgentMission(g, g.human!, id, mission);
+  return whyNotAgentMission(g, id, mission) === null && setAgentMission(g, g.human!, id, mission) && ownAgent(g, id);
 }
 
 /** Why the player cannot arrest this uncovered enemy agent now, or null (ruling 151(c)). */
@@ -3051,7 +3091,7 @@ export function rivalStaff(g: Game, nat: string): StaffView | null {
   const C = RIVALS.characters[character];
   const source = plansKnown(g, nat);
   const me = g.human;
-  const name = (id: string): string => g.nations[id]?.name ?? id;
+  const name = (id: string): string => (g.nations[id] ? theName(g.nations[id]) : id);
   const efforts: EffortView[] = !source ? [] : effortsOf(g, nat).map((e) => ({
     name: e.name, target: e.target, targetName: g.regions[e.target].name, first: e.first, firstName: g.regions[e.first].name,
     enemy: e.enemy, from: e.from, to: e.to, won: e.won, atYou: me !== null && (e.enemy === me || allied(g, me, e.enemy)),

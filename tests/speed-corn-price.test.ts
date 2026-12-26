@@ -43,7 +43,7 @@ function flown(withRow: boolean, cost: number, how: { gone?: boolean; cut?: bool
   let n = 0;
   eyes().forEach((e, k) => {
     line(`Land battle: placed eye 0${k} from ${e[0].toFixed(1)} s for ${e[1]} s: at ${e[2]}, ${e[3]}, ${e[4].toFixed(1)} m up, looking at ${e[5]}, ${e[6]}`);
-    for (let s = 0; s + 2 <= e[1]; s += 2) {
+    for (let s = 0; s + 2 <= 2 * e[1]; s += 2) { // (a battle second lasts two real ones)
       const hid = n % 2 === 1;
       if (hid) {
         at += 20;
@@ -84,7 +84,7 @@ describe('the thick grass where it weighs most (speed-cornwith-pro, speed-cornba
     expect(piece).toContain('! has \'"thickgrass"\' Release2Ship.cpp; then out "$n"');
     expect(ship).toContain('{ TEXT("thickgrass"), EKind::TrialWord,');
     expect(fn.match(/\bfly "\$D\/tool\/timed\.sh"/g)).toHaveLength(1);
-    // (Prokhorovka's live battle as the grand pieces fly it, nobody in command, stopped at four minutes: the eyes are done by second 128)
+    // (Prokhorovka's live battle as the grand pieces fly it, nobody in command, stopped at four minutes: the eyes are done by battle second 76)
     expect(fn).toContain('fly "$D/tool/timed.sh" "$n" 240 take -TheaterLandLive=prokhorovka-1943 -TheaterLandSeed=17 -TheaterLandSide=none "-TheaterLandScript={OUT}" "-TheaterLandEyes=$CORNEYES" -TheaterLandEyesEvery=30 "$rows" "-TheaterLookTime=base|grass:tc.Speed.ProbeHide=$LOOKSGRASS" -TheaterLookTimeSettle=1 -TheaterLookTimeMeasure=1; c=$?');
     expect(fn).toContain('(this script judges no row)');
   });
@@ -95,11 +95,11 @@ describe('the thick grass where it weighs most (speed-cornwith-pro, speed-cornba
     // (film A: 1500/960 looking at 1500/1000, a 45 degree lens; film B: 1530/1010 looking at 1480/1030, a 40 degree lens; both 2.2 m up, looking at 1.2 m)
     expect(list[0].slice(2)).toEqual([1500, 960, 2.2, 1500, 1000, 1.2, 45]);
     expect(list[1].slice(2)).toEqual([1530, 1010, 2.2, 1480, 1030, 1.2, 40]);
-    // (fifteen pairs an eye: a pair is base and grass, 2 s each)
-    for (const e of list) expect(Math.floor(e[1] / 4)).toBeGreaterThanOrEqual(15);
+    // (fifteen pairs an eye: a pair is base and grass, 2 real seconds each, and a battle second lasts two)
+    for (const e of list) expect(Math.floor((2 * e[1]) / 4)).toBeGreaterThanOrEqual(15);
     expect(list[1][0]).toBeGreaterThanOrEqual(list[0][0] + list[0][1] + 4);
-    // (done well before the limit, with a minute and more for the launch and the field)
-    expect(list[1][0] + list[1][1]).toBeLessThanOrEqual(240 - 100);
+    // (done well before the limit, with a minute and more for the launch, the field and the stills)
+    expect(2 * (list[1][0] + list[1][1])).toBeLessThanOrEqual(240 - 80);
     expect(word('CORNVIEWS').split('|')).toHaveLength(2);
   });
 
@@ -108,7 +108,7 @@ describe('the thick grass where it weighs most (speed-cornwith-pro, speed-cornba
     expect(told).toContain('at man height in the corn, looking up the field (eye 00): with the looks');
     expect(told).toContain('at man height in the corn, looking along it (eye 01): with the looks');
     expect(told).not.toContain("the general's height");
-    expect(told.match(/grass +thickgrass +\+2\.8\d give or take 0\.\d\d {2}A PRICE {2}\(with 3\.[34]\d\+-0\.\d\d, without 0\.[56]\d\+-0\.\d\d; 1[45] and 1[45] pairs\)/g)).toHaveLength(2);
+    expect(told.match(/grass +thickgrass +\+2\.8\d give or take 0\.\d\d {2}A PRICE {2}\(with 3\.[34]\d\+-0\.\d\d, without 0\.[56]\d\+-0\.\d\d; 1[67] and 1[67] pairs\)/g)).toHaveLength(2);
     expect(told).toMatch(/== AT MAN HEIGHT IN THE CORN, LOOKING UP THE FIELD, DEAREST FIRST: thickgrass 2\.8 ms/);
     // (2 frames a second at this view's 22.4 ms or so are about 1 ms)
     expect(told).toMatch(/2 frames a second are 1\.\d ms at this view's 22\.\d\./);

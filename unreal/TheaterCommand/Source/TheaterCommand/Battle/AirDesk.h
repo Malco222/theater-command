@@ -42,9 +42,9 @@ namespace AirDesk
 		/** The row "flyNextMoment": he passes a quiet stretch over (N), so the clock runs fast as before the formations meet,
 		 * for as long as this stands (set each frame before Step). False: never, as it was. */
 		bool bPass = false;
-		/** (Release 2, a raid by night, the row flyNight) The raid has come to the target's lights (Desk::AtTheLights, set
-		 * each frame before Step): the run-up is over as if the formations had met. By night no fighter may meet it before
-		 * the bombs, and the searchlights, the flares and the choice between them are what he came for. */
+		/** (Release 2) The raid has come to the target's lights, by day to its guns (Desk::AtTheLights, set each frame before
+		 * Step): the run-up is over as if the formations had met. No fighter may meet it before the bombs, and by night the
+		 * searchlights, the flares and the choice between them, by day the flak and those it shoots down, are what he came for. */
 		bool bLights = false;
 		/** Battle seconds to run for Real seconds; Tag is the field's top-left tag (empty for none). */
 		double Step(double Real, const AirFeed::Top& Head, double Scale, std::string& Tag);
@@ -194,7 +194,7 @@ namespace AirDesk
 		 * "LEAVING THE TARGET AREA IN 1:05"; empty with the row off, or with no bombers of his on a raid. */
 		std::string RunLine;
 		/** (The plainer screen) The same count for the defender, of the raiders he can see: "BOMBERS ARRIVE IN 4:12", "BOMBS FALL
-		 * IN 0:19", "THE BOMBS ARE FALLING". */
+		 * IN 0:19", "THE BOMBS ARE FALLING"; before the first of them comes in sight, "BOMBERS NOT IN SIGHT YET". */
 		std::string TheirLine;
 		std::string AimTarget, AimState, AimLost; // the aim slip under THE AIM
 		std::string NearLine;                // "Your raid is near breaking off" (amber, stays; none once it is over or all are going home)
@@ -267,6 +267,13 @@ namespace AirDesk
 		 * bombed already). */
 		double Left() const { return LeftS; }
 		bool Next() const { return bNext; }
+		/** What is left of the raid once no box is still to bomb, for the aim line (AirHudWords::AimAt): the bombs are gone
+		 * and the bombers going home, or every box turned back or fell without bombing. A defender's boxes out of his
+		 * sight count as still coming. */
+		enum class Home { No, Bombed, TurnedBack };
+		Home GoingHome() const;
+		/** No box of that side has come into the views yet (a raid the defender has still to sight). */
+		bool NoneYet() const { return Boxes.empty(); }
 
 	private:
 		struct Box
@@ -373,6 +380,14 @@ namespace AirDesk
 		 * target", row flyRaidClock), set as the battle opens. Off, Words::RunLine stays empty and nothing else is read. */
 		void SetRaidClock(bool bOn) { bRaidClock = bOn; }
 		/**
+		 * (Release 2, 26 December 2026, the air playtest's find 47) The tug-of-war bar shows the rules' forecast until
+		 * something has counted beside the aircraft lost (KnotToCome). A raid loses aircraft on its way in whatever its
+		 * bombs go on to do, so the bar leaned to one flag under "Your chance now" for the other: for 20 real seconds or
+		 * more in 92 of 751 raids, and five times out of six it was the bar that was wrong. The scene sets it with the
+		 * plainer screen (flyClearHud), where the two stand together; unset, the bar is as it was.
+		 */
+		void SetChanceBar(bool bOn) { bChanceBar = bOn; }
+		/**
 		 * (Release 2, 26 December 2026, the air playtest's find 28) The real seconds a battle second lasts at x1
 		 * (Clock::SecondS), set as the battle opens: the clock at the top right and the countdown are told in them and run
 		 * second by second. They told battle seconds, one a view: with the slower pace on each lasts four real ones, so
@@ -435,9 +450,13 @@ namespace AirDesk
 		 * (The same) The foremost bombers are within LightsM of the target, or the first flares are down; from then on true.
 		 * The rules drop the first flares as the leaders come within 12 km (data/battle/air-night.json, flares.lead:
 		 * air_night_test holds the two together); a kilometre before that is some 23 real seconds at x1, in which he sees the
-		 * searchlights sweep and finds his orders before he has to choose. Never by day.
+		 * searchlights sweep and finds his orders before he has to choose.
+		 * By day the same as they come within reach of the target's guns (Sky::FlakR, 12 km), GunsM before it, where no fighter
+		 * has met them yet: a raid nobody rises against was black from the film to the bombs, and the bombers the guns shot
+		 * down on the way in fell behind it (the air tester, 26 December 2026: 52 of 69 in 13 such raids).
 		 */
 		static constexpr double LightsM = 13000.0;
+		static constexpr double GunsM = 500.0;
 		bool AtTheLights() const { return bLightsNear; }
 
 	private:
@@ -452,9 +471,10 @@ namespace AirDesk
 		RaidClock Against;                     // (the raiders' count, for the side they come for)
 		double SecondS = 1.0;                  // (release 2) the real seconds a battle second lasts at x1 (SetSecond)
 		double ShownNow = 0.0;                 // the battle second shown (Reach)
+		bool bChanceBar = false;               // (the bar shows the forecast until something counts, SetChanceBar)
 		bool bHomeWords = false;               // (the pilots: the turn for home in plain words, SetHomeWords)
 		bool bStarted = false;
-		bool bLightsNear = false;              // (release 2, a raid by night: AtTheLights)
+		bool bLightsNear = false;              // (release 2: AtTheLights, by night the lights, by day the guns)
 		double KnotShown = 0.5;                // the bar's knot as drawn, eased toward KnotOf
 		std::map<int, std::string> Called;     // sim.called: kept, as the view sends only what changed
 		std::map<int, AirFeed::Label> LabelsNow;
@@ -633,6 +653,12 @@ namespace AirDesk
 	double KnotOf(const AirFeed::Top& Head, int MyIndex);
 	/** The same, with the winner the end shows given (Desk::Winner: the after card's where it is settled). */
 	double KnotOf(const AirFeed::Top& Head, int MyIndex, const std::string& Winner);
+	/**
+	 * The same with his chance (sky.chance, the raider's) as the knot for as long as the bombs have brought nothing:
+	 * no worth counted, no line cut, no factory wrecked. From there on, and once the battle is over, KnotOf. A fight
+	 * for the sky without bombers never counts any, so there it is the chance to the end. A view without one: KnotOf.
+	 */
+	double KnotToCome(const AirFeed::Top& Head, int MyIndex, const std::string& Winner);
 	/** The knot as drawn follows KnotOf with about KnotLag real seconds of lag, never a step (a long frame counts as 0.1 s). */
 	double KnotEase(double Shown, double Want, double Real);
 
@@ -697,6 +723,19 @@ namespace AirDesk
 		 * bHarbour: the target is a harbour (its ships under the land's edge), held in the target shot's lower third.
 		 */
 		bool Begin(const std::map<int, AirShow::Group>& Groups, double InTargetX, double InTargetY, bool bHarbour = false);
+		/**
+		 * (26 December 2026, the air testers' fifth round) The opening where the raid is not in sight yet. An enemy raid the
+		 * player meets (the row flyDefend) is seen by his side only once it is near: in 7 of 9 recorded ones the first view holds
+		 * his own squadrons on their fields and no raider, so Begin found no raid, and the battle went from his order to
+		 * scramble straight to the first shots: no film, no squadron taking off, and nothing that asked for his first orders
+		 * (Battle/AirFirstOrders). After a Begin that gave false: what he defends, from beyond it, the look lifting toward his
+		 * own fighters; then those that are up (the guard's shot), or, with none up, BeginClimb's: the first squadron off its
+		 * field. False where the raider is in sight, or he has no fighters there.
+		 */
+		static constexpr double UnseenOff = 20000.0, UnseenHigh = 3000.0; // where the look lifts to, as if the raid stood there
+		bool BeginHome(const std::map<int, AirShow::Group>& Groups);
+		/** The film is BeginHome's: it has no raid's shot, and tells of none. */
+		bool RaidUnseen() const { return bUnseen; }
 		/** The shot T real seconds after Begin, on the groups and their planes as they are now. */
 		Shot At(double T, const std::map<int, AirShow::Group>& Groups, const std::vector<AirShow::PlaneOut>& Planes) const;
 		/** When the shots end (the glide to the strategy view follows). */
@@ -714,8 +753,8 @@ namespace AirDesk
 		bool BeginGrand(const std::vector<AirShow::PlaneOut>& Planes, const AirShow::Vec& Sun, double CloudTop);
 		bool IsGrand() const { return bGrand; }
 		int GrandStar() const { return Grand.StarKey(); }
-		/** When the raid's part ends and the target's begins, T as At's. */
-		double RaidEnds() const { return bGrand ? AirGrand::Opening::Long() : RaidLong; }
+		/** When the raid's part ends and the target's begins, T as At's (at once where it has none: BeginHome). */
+		double RaidEnds() const { return bUnseen ? 0.0 : bGrand ? AirGrand::Opening::Long() : RaidLong; }
 		/** The raid's shot stands farther back than its trailing three ask, to hold a big raid (RaidHolds). */
 		bool StoodBack() const { const auto It = Stands.find(Raid); return It != Stands.end() && It->second.first > 1.0; }
 		/**
@@ -829,6 +868,8 @@ namespace AirDesk
 
 	private:
 		int Raid = -1, Guard = -1;
+		/** The raid is not in sight yet (BeginHome). */
+		bool bUnseen = false;
 		/** The grand opening (BeginGrand): it remembers where the raid was last seen, as the other shots do (Last). */
 		bool bGrand = false;
 		mutable AirGrand::Opening Grand;

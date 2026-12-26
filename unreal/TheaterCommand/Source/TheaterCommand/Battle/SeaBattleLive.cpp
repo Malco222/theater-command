@@ -267,7 +267,8 @@ bool ASeaBattle::StepLive(std::vector<SeaFeed::Frame>& Views, double& OutT)
 	const bool bFilmed = GrandBody && L.Film.Rolling(), bOpens = bSeaOpening && L.Action.Desk().Opening();
 	L.Action.Stroll = bFilmed || bOpens ? SeaGrand::Stroll : 0.0;
 	L.Action.Holds = bFilmed ? L.Film.Holds() : 0.0; // (-TheaterSeaEpic=1: a ship's end is never run through)
-	if (bFilmed && L.Action.Behind() > 1.0 && L.Film.Ends(FreeDt))
+	L.Action.Awaits = bFilmed ? L.Film.Awaits() : -1.0;
+	if (bFilmed && L.Action.Behind() > 1.0 && L.Film.Ends(FreeDt, L.Action.Desk().Chases()))
 	{
 		RunOnTo(L.Action.RunOn(Views));
 		L.Film.Leave(); // (a fresh shot from where they have come to)
@@ -495,6 +496,24 @@ void ASeaBattle::LiveAim(const SeaShow::Show& Show, double BattleT, FVector& Fro
 		// (the ships with a living crew: the wheel brings him alongside them)
 		In.Beside.Of = [](const void* Context, int Key) { return static_cast<const AAirStage*>(Context)->BesideShip(Key); };
 		In.Beside.Context = Stage.Get();
+	}
+	// (and whether a ship that goes down burns: her smoke hides her from the film on her lee side)
+	struct FFireWatch { const AAirStage* Stage; double Now; } FireWatch{ Stage.Get(), BattleT };
+	if (Stage)
+	{
+		In.Alight.Of = [](const void* Context, int Key) { const FFireWatch& Of = *static_cast<const FFireWatch*>(Context); return Of.Stage->FiresOn(Key, Of.Now) > 0; };
+		In.Alight.Context = &FireWatch;
+		In.Great.Of = [](const void* Context, int Key, std::vector<double>& Ahead)
+		{
+			TArray<FStageTurret> Has;
+			if (!static_cast<const AAirStage*>(Context)->Turrets(Key, Has)) return false;
+			for (const FStageTurret& Each : Has)
+			{
+				if (FMath::Abs(Each.Right) < 1.0) Ahead.push_back(Each.Fore);
+			}
+			return true;
+		};
+		In.Great.Context = Stage.Get();
 	}
 	In.MySide = FreeSide;
 	In.RealDt = Dt;

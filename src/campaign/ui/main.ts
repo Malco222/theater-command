@@ -7422,9 +7422,9 @@ function cabinetCard(nat: string): string {
       if (reg >= 0) {
         const own = GOV.promise.months.map((k) => promiseTermsOf(g, reg, k)).filter((x): x is PromiseTerms => !!x);
         const r0 = g.regions[reg];
-        if (own.length && r0 && whyNotOrderPromise(g, reg) === null) list = [{ region: reg, town: own[0].town, size: townSize(g, r0), holder: own[0].holder, odds: own[0].odds, depth: own[0].depth, terms: own }, ...list.filter((x) => x.region !== reg)].slice(0, 8);
+        if (own.length && r0 && whyNotOrderPromise(g, reg) === null) list = [{ region: reg, town: own[0].town, size: townSize(g, r0), holder: own[0].holder, odds: own[0].odds, chance: own[0].chance, depth: own[0].depth, terms: own }, ...list.filter((x) => x.region !== reg)].slice(0, 8);
       }
-      const row = (x: PromiseTarget): string => `<div class="vowrow${x.region === reg ? ' pick' : ''}"><span class="grow"><b>${esc(x.town)}</b><small>${TOWN_SIZE[x.size] ?? 'Town'} · held by ${esc(theName(x.holder))} · your troops ${x.odds >= 10 ? 'better than 10' : x.odds >= 1 ? Math.round(x.odds * 10) / 10 : x.odds} to 1 · ${x.depth <= 1 ? 'beside you' : `${x.depth} provinces off`}</small></span><span class="vowopts">${x.terms.map((t) => `<button class="vowopt ${t.band}" data-act="govpromise" data-id="${x.region}" data-months="${t.months}" ${up ? '' : 'disabled'} title="${esc(t.text)}"><b>${t.months} mo</b><small>${BAND[t.band] ?? ''}</small></button>`).join('')}</span></div>`;
+      const row = (x: PromiseTarget): string => `<div class="vowrow${x.region === reg ? ' pick' : ''}"><span class="grow"><b>${esc(x.town)}</b><small>${TOWN_SIZE[x.size] ?? 'Town'} · held by ${esc(theName(x.holder))} · your chance about ${Math.round(x.chance * 100)}% · ${x.depth <= 1 ? 'beside you' : `${x.depth} provinces off`}</small></span><span class="vowopts">${x.terms.map((t) => `<button class="vowopt ${t.band}" data-act="govpromise" data-id="${x.region}" data-months="${t.months}" ${up ? '' : 'disabled'} title="${esc(t.text)}"><b>${t.months} mo</b><small>${BAND[t.band] ?? ''}</small></button>`).join('')}</span></div>`;
       vow = `<div class="gvdir vow asking"><p>Name the town and the time you allow yourself. The cabinet reads the odds as they stand today: the weaker your troops within reach, the deeper the town and the shorter the time, the bolder the promise. A safe promise earns little. A bold one earns a great deal if it is kept, and costs you dearly if it is not.</p>
           ${list.length ? `<div class="vowlist">${list.map(row).join('')}</div><p class="sub">Any other enemy town within ${GOV.promise.reach} provinces can be promised from its province on the map.</p>` : '<div class="empty">No enemy town lies within reach of your ground or your troops.</div>'}
           <div class="acts"><button class="btn small" data-act="govkeep">Not now</button></div></div>`;
@@ -7767,7 +7767,7 @@ const chanceSaid = (lo: number, hi: number, what: string, named = false): string
   return `${oddsPct(lo) === oddsPct(hi) ? `about ${oddsPct(lo)}%` : `${oddsPct(lo)} to ${oddsPct(hi)}%`} chance ${what}`;
 };
 /** The lines of a Battle Ticket that matter most: on a narrow screen the ticket opens folded to these, with a button for the rest. */
-const TICKET_KEY = new Set(['Forces', 'Troops', 'Dug in', 'Supply', 'Earlier attacks', 'Weight of attack', 'Who pays']);
+const TICKET_KEY = new Set(['Forces', 'Troops', 'Rest', 'Dug in', 'Supply', 'Earlier attacks', 'Weight of attack', 'Who pays']);
 // ---- What you bring and what you face (the design director's rulings 146, 149 and 152; the grand campaign) ----
 /** The support weapons' signs, the art director's, as the UI director's kit draws them: strokes of one weight on a 24 box. */
 const WEAPON_SIGN: Record<string, string> = {
@@ -7818,7 +7818,7 @@ function costBlock(look: Outlook): string {
     return `<div class="costrow"><b>${head}:</b><span>you lose about <b>${roughMen(c.ours)}</b> men, they lose about ${theirs}</span></div>`;
   };
   const won = row(look.cost.won, look.cost.lost ? 'If it carries' : 'It should carry');
-  const lost = row(look.cost.lost, look.cost.won ? 'If it is thrown back' : 'Thrown back, as it will be');
+  const lost = row(look.cost.lost, look.cost.won ? 'If it is thrown back' : 'Thrown back, as your staff expects');
   if (!won && !lost) return '';
   return `<div class="costline" title="Each side's losses in the fight itself, at the middle of the luck that gives that result. Prisoners, and men lost in a retreat with nowhere to go, come on top of a victory.">${won}${lost}</div>`;
 }
@@ -8892,7 +8892,7 @@ function runOthers(): void {
 function stepOther(): string {
   const month = g.turn;
   const nat = stepAI(g);
-  if (g.human && g.turn !== month) judgeGoals(g, g.human);
+  if (g.human && g.turn !== month) judgeGoals(g, g.human, true);
   return nat;
 }
 

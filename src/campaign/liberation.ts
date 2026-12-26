@@ -20,11 +20,12 @@ import type { Game, Nation, Passing, Region } from './types';
 import { addCorps, allied, armySize, atWar, bloc, goHome, headline, newsWeek, setWar, theName, roomless, type Bloc } from './game';
 import { farOn } from './world';
 import { corpsName } from './economy';
-import { DIPLOMACY, homeOpinion } from './diplomacy';
+import { DIPLOMACY, homeOpinion, majorsOf } from './diplomacy';
 import { enrol, small } from './league';
 import { riflesFormed } from './rifles';
 import { truceBars } from './parley';
 import { leaderOf } from './noscript';
+import { townName } from './towns';
 
 export const LIB = data as unknown as {
   gap: number;
@@ -59,8 +60,11 @@ export function recordFall(g: Game, nat: string, by: string, how: Passing['how']
   for (const r of g.regions) if (r.owner === nat && !r.overseas) provinces++;
   // The roll is dated as the news is (display only), so a fall's line and its headline keep the same week.
   const week = newsWeek(g);
+  // (A country led from its colonies falls with the capital it left at home as its seat again, exile.ts `exileOver`: that is
+  // where it can be freed. Its card named the colony: "holds Batavia at the end of a month". Found on 26 December 2026.)
+  const capital = g.flags[`exhome:${nat}`] ?? X.capital;
   g.passings.push({
-    id: g.passings.length + 1, turn: g.turn, week, kind: 'fell', nat, by, how, capital: X.capital, provinces,
+    id: g.passings.length + 1, turn: g.turn, week, kind: 'fell', nat, by, how, capital, provinces,
     weeks: (g.turn - 1) * 4 + week, ...(g.human === nat ? { player: true } : {}),
   });
 }
@@ -357,7 +361,7 @@ export function fallenNations(g: Game, viewer: string | null = g.human): FallenR
   for (const X of Object.values(g.nations)) {
     if (X.alive || X.dormant || !X.fellOn) continue;
     const never = whyNoReturn(g, X.id);
-    const cap = X.capital >= 0 ? g.regions[X.capital] : null;
+    const cap = X.capital >= 0 ? g.regions[X.capital] : null, town = cap ? townName(cap) : null;
     const V = g.nations[X.fellOn.to];
     const me = viewer ? g.nations[viewer] : null;
     const why = never ?? (me ? whyNotFreedBy(g, X.id, me.id, true) : null);
@@ -367,21 +371,21 @@ export function fallenNations(g: Game, viewer: string | null = g.human): FallenR
     // (Ruling 229, part 2, in the UI director's words: a country returns at a month's end, with no enemy corps in or
     // next to its capital, and never in the month it fell.)
     const anyEnd = `${wait ? 'at the end of next month or later' : 'at the end of a month'}, with no enemy corps in or next to it`;
-    const generic = `It returns if a member of an alliance at war with ${V ? theName(V) : 'its conqueror'} holds ${cap?.name ?? 'its capital'} ${anyEnd}.`;
+    const generic = `It returns if a member of an alliance at war with ${V ? theName(V) : 'its conqueror'} holds ${town ?? 'its capital'} ${anyEnd}.`;
     let note: string;
     if (never) note = never;
     else if (yours && cap) {
       if (cap.ctrl === me!.id || allied(g, cap.ctrl, me!.id)) {
         const t = capitalThreat(g, cap, cap.ctrl);
         note = t.inIt || t.next
-          ? `Your side holds ${cap.name}, but enemy corps stand ${t.inIt && t.next ? 'in it and next to it' : t.inIt ? 'in it' : 'next to it'}: ${theName(X)} returns at the end of a month with none in or next to ${cap.name}.`
-          : `Your side holds ${cap.name}: ${theName(X)} returns at ${monthsEnd(g, X)} if no enemy corps stands in or next to it then.`;
-      } else note = `Take ${cap.name} and hold it to ${monthsEnd(g, X)}, with no enemy corps in or next to it, and ${theName(X)} is liberated: it returns to the war ${LIB.lines.sides[side!]}.`;
+          ? `Your side holds ${townName(cap)}, but enemy corps stand ${t.inIt && t.next ? 'in it and next to it' : t.inIt ? 'in it' : 'next to it'}: ${theName(X)} returns at the end of a month with none in or next to ${townName(cap)}.`
+          : `Your side holds ${townName(cap)}: ${theName(X)} returns at ${monthsEnd(g, X)} if no enemy corps stands in or next to it then.`;
+      } else note = `Take ${townName(cap)} and hold it to ${monthsEnd(g, X)}, with no enemy corps in or next to it, and ${theName(X)} is liberated: it returns to the war ${LIB.lines.sides[side!]}.`;
     } else if (me && why) note = `${why} ${generic}`;
     else note = generic;
     out.push({
       nat: X.id, name: X.name, fell: { turn: X.fellOn.turn, week: X.fellOn.week, to: X.fellOn.to, how: X.fellOn.how ?? 'beaten' },
-      capital: X.capital, capitalName: cap?.name ?? '', holder: cap?.ctrl ?? '', canReturn: !never, yours, side, note,
+      capital: X.capital, capitalName: town ?? '', holder: cap?.ctrl ?? '', canReturn: !never, yours, side, note,
     });
   }
   return out.sort((a, b) => b.fell.turn - a.fell.turn || b.fell.week - a.fell.week || (a.nat < b.nat ? -1 : 1));
@@ -414,15 +418,64 @@ const count = (n: number, one: string, many = `${one}s`): string => `${n} ${n ==
 /** The same after "its": "its one home province", "its 17 home provinces". */
 const own = (n: number, one: string): string => (n === 1 ? `one ${one}` : count(n, one));
 
+const listed = (xs: string[]): string => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+const upper = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1);
+const NUMBER = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+
+/** Japan and China are no great powers by the rules' own list, and no small countries to anybody who fights them. */
+const OWN_CARD = ['JAP', 'CHN'];
+
+/** The month's other small countries set free beside this one, or beaten beside it: those that share its card. None where it stands alone. */
+function alike(g: Game, ps: readonly Passing[], p: Passing): Passing[] {
+  const plain = (q: Passing): boolean => q.turn === p.turn && q.how === p.how && !q.player && small(q.nat) && !OWN_CARD.includes(q.nat) && !majorsOf(g).includes(q.nat) && !!g.nations[q.nat];
+  if ((p.how !== 'freed' && p.how !== 'beaten') || !plain(p)) return [];
+  const foe = (q: Passing): boolean => !!g.human && q.nat !== g.human && atWar(g, g.human, q.nat);
+  // (Those that came back stand on one side; those that fell were all the player's enemies, or none of them was, and
+  // what he beat himself is not told among what others beat. A country that fell and has stood up since has another
+  // story, and one that is gone for good has another last line.)
+  const like = ps.filter((q) => plain(q) && (p.how === 'freed' ? q.side === p.side && g.nations[q.nat].alive : foe(q) === foe(p) && (q.by === g.human) === (p.by === g.human) && !g.nations[q.nat].alive && !whyNoReturn(g, q.nat) === !whyNoReturn(g, p.nat)));
+  return like.includes(p) && like.length >= (p.how === 'freed' ? 2 : 3) ? like : [];
+}
+
+/** One card for the small countries of a month: their names, and who did it, power by power. It flies the flag of the largest. */
+function sharedCard(g: Game, like: readonly Passing[]): PassingCard {
+  const big = like.reduce((a, b) => (b.provinces > a.provinces ? b : a)), card = passingCard(g, big), when = turnToDate(big.turn).label;
+  const name = (q: Passing, i: number): string => theName(g.nations[q.nat], i === 0), all = listed(like.map(name));
+  const homes = like.reduce((n, q) => n + q.provinces, 0), corps = like.reduce((n, q) => n + (q.corps ?? 0), 0);
+  const powers = [...new Set(like.map((q) => q.by))], of = (by: string): Passing[] => like.filter((q) => q.by === by);
+  const by = powers.length > 2 ? `${NUMBER[powers.length] ?? powers.length} countries` : listed(powers.map((x) => g.nations[x].name));
+  const head = like.length === 2 ? all : `${upper(NUMBER[like.length] ?? String(like.length))} countries`;
+  if (big.kind === 'freed') {
+    const towns = (qs: Passing[]): string => listed(qs.map((q) => (q.capital >= 0 ? townName(g.regions[q.capital]) : `the capital of ${theName(g.nations[q.nat])}`)));
+    return {
+      ...card, freed: [], after: null, title: `${head} are free`,
+      text: `${upper(listed(powers.map((x) => `${g.nations[x].adj} troops hold ${towns(of(x))}`)))}. ${all} return to the war ${LIB.lines.sides[big.side ?? 'allies']}: ${homes ? `${count(homes, 'province')} ${homes === 1 ? 'is' : 'are'} back under their own flags` : 'their flags fly over their capitals again'}, and ${corps ? `${count(corps, 'new corps', 'new corps')} ${corps === 1 ? 'is' : 'are'} forming` : 'their armies have yet to be raised'}.`,
+      more: 'Each is run by its own government. What its allies win back of its ground from now on is handed over to it at once, and it stands for as long as its capital does.',
+      facts: [{ label: 'Freed by', value: by }, { label: 'Provinces returned', value: String(homes) }, { label: 'Armies raised', value: count(corps, 'corps', 'corps') }],
+    };
+  }
+  const never = whyNoReturn(g, big.nat);
+  return {
+    ...card, freed: [], after: null, title: `${head} have fallen`,
+    text: `${listed(powers.map((x, i) => `${listed(of(x).map((q, j) => theName(g.nations[q.nat], i + j === 0)))} ${i ? '' : 'fell '}to ${theName(g.nations[x])}`))} in ${when}. Their armies have laid down their arms, and their ${own(homes, 'home province')} ${homes === 1 ? 'is' : 'are'} under foreign flags.`,
+    more: never ? '' : 'Each of them can come back: an enemy of its conqueror who holds its capital at the end of a month, with no enemy corps in or next to it, sets it free.',
+    facts: [{ label: 'Fell to', value: by }, { label: 'Home provinces', value: String(homes) }],
+  };
+}
+
 /**
  * The month's entries in words, one card each; but the countries one power annexes in one month share a card, since
  * three banners one after another told one thing (Estonia, Latvia and Lithuania; the newcomer's playtest, 26 December
- * 2026). The player's own country keeps its own.
+ * 2026). So do the small countries set free in one month, and three or more of them beaten in one: the month Germany
+ * gave in brought nine cards, five of them the same four sentences over another flag (the late wars, 26 December 2026).
+ * A great power and the player's own country keep their own.
  */
 export function passingCards(g: Game, ps: readonly Passing[]): PassingCard[] {
   const out: PassingCard[] = [], done = new Set<number>();
   for (const p of ps) {
     if (done.has(p.id)) continue;
+    const kin = alike(g, ps, p);
+    if (kin.length) { for (const q of kin) done.add(q.id); out.push(sharedCard(g, kin)); continue; }
     const like = p.kind === 'fell' && p.how === 'annexed' && p.nat !== 'VIC' && !p.player
       ? ps.filter((q) => q.kind === 'fell' && q.how === 'annexed' && q.nat !== 'VIC' && !q.player && q.by === p.by && q.turn === p.turn && !g.nations[q.nat].alive) : [];
     const card = passingCard(g, p);
@@ -444,17 +497,17 @@ export function passingCards(g: Game, ps: readonly Passing[]): PassingCard[] {
 export function passingCard(g: Game, p: Passing): PassingCard {
   const X = g.nations[p.nat], B = g.nations[p.by];
   const when = turnToDate(p.turn).label;
-  const cap = p.capital >= 0 ? g.regions[p.capital] : null;
+  const cap = p.capital >= 0 ? g.regions[p.capital] : null, town = cap ? townName(cap) : null; // (the town the map shows: Copenhagen, not Zealand)
   const Name = theName(X, true), name = theName(X);
   const freedBy = p.kind === 'fell' ? g.passings.filter((q) => q.kind === 'freed' && q.after === p.nat && q.turn === p.turn && q.id > p.id).map((q) => q.nat) : [];
   const base = { id: p.id, kind: p.kind, nat: p.nat, by: p.by, region: p.capital, freed: freedBy, after: p.after ?? null, player: !!p.player };
   if (p.kind === 'freed') {
     const side = LIB.lines.sides[p.side ?? 'allies'];
-    const army = p.corps ? `${count(p.corps, 'new corps', 'new corps')} ${p.corps === 1 ? 'is' : 'are'} forming${cap ? ` at ${cap.name}` : ''}` : 'its army has yet to be raised';
+    const army = p.corps ? `${count(p.corps, 'new corps', 'new corps')} ${p.corps === 1 ? 'is' : 'are'} forming${cap ? ` at ${townName(cap)}` : ''}` : 'its army has yet to be raised';
     return {
       ...base, kicker: `Liberated · ${when}`, title: `${Name} is free`,
-      text: `${p.after && g.nations[p.after] ? `With ${theName(g.nations[p.after])} beaten, ${cap?.name ?? 'the capital'} is in ${B.adj} hands` : `${B.adj} troops hold ${cap?.name ?? 'the capital'}`}. ${Name} returns to the war ${side}: ${p.provinces ? `${count(p.provinces, 'province')} ${p.provinces === 1 ? 'is' : 'are'} back under its own flag` : 'its flag flies over its capital again'}, and ${army}.`,
-      more: p.player ? 'The country is yours to lead again. What its allies win back of it from now on is handed over to you at once.' : `It is run by its own government as ${p.by === g.human ? 'your ally' : `an ally of ${theName(B)}`}. What its allies win back of its ground from now on is handed over to it at once, and it stands for as long as ${cap?.name ?? 'its capital'} does.`,
+      text: `${p.after && g.nations[p.after] ? `With ${theName(g.nations[p.after])} beaten, ${town ?? 'the capital'} is in ${B.adj} hands` : `${B.adj} troops hold ${town ?? 'the capital'}`}. ${Name} returns to the war ${side}: ${p.provinces ? `${count(p.provinces, 'province')} ${p.provinces === 1 ? 'is' : 'are'} back under its own flag` : 'its flag flies over its capital again'}, and ${army}.`,
+      more: p.player ? 'The country is yours to lead again. What its allies win back of it from now on is handed over to you at once.' : `It is run by its own government as ${p.by === g.human ? 'your ally' : `an ally of ${theName(B)}`}. What its allies win back of its ground from now on is handed over to it at once, and it stands for as long as ${town ?? 'its capital'} does.`,
       facts: [{ label: 'Freed by', value: B.name }, { label: 'Provinces returned', value: String(p.provinces) }, { label: 'Army raised', value: count(p.corps ?? 0, 'corps', 'corps') }],
     };
   }
@@ -474,7 +527,7 @@ export function passingCard(g: Game, p: Passing): PassingCard {
   const never = X.alive ? null : whyNoReturn(g, p.nat);
   const more = X.alive ? `${Name} has since been liberated and is back in the war.`
     : never ? (g.flags.open === 1 ? `${Name} will not return. ${never}` : '')
-      : `${Name} can come back. If a member of an alliance at war with ${theName(B)} holds ${cap?.name ?? 'its capital'} ${g.turn - p.turn < LIB.gap ? 'at the end of next month or later' : 'at the end of a month'}, with no enemy corps in or next to it, ${name} is liberated and returns to the war on that side${p.player ? ', and you are given it back to lead' : ''}.`;
+      : `${Name} can come back. If a member of an alliance at war with ${theName(B)} holds ${town ?? 'its capital'} ${g.turn - p.turn < LIB.gap ? 'at the end of next month or later' : 'at the end of a month'}, with no enemy corps in or next to it, ${name} is liberated and returns to the war on that side${p.player ? ', and you are given it back to lead' : ''}.`;
   return {
     ...base, kicker: `${p.how === 'annexed' ? 'Annexed' : p.how === 'terms' ? 'Out of the war' : 'Eliminated'} · ${when}`,
     title: p.how === 'annexed' ? `${Name} is annexed` : p.how === 'terms' ? `${Name} is out of the war` : `${Name} has fallen`,

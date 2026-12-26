@@ -1763,22 +1763,15 @@ void ALandBattle::GrandOpening()
 	FLandBattleState& S = *State;
 	const int Side = S.General.Clipboard.Side() == 1 ? 1 : 0;
 	const double Facing = Side == 1 ? UE_DOUBLE_PI : 0.0, Began = FPlatformTime::Seconds();
-	const LandGeneralEye::OpenShot Shot = LandReveal::FindEnd(S.Rec, Side, S.Battle, Facing, S.EyeWorld);
+	// (his own eye put at its end's rest where a way is clear, and else left where it is)
+	LandGeneralEye::Eye Own = S.GeneralEye;
+	LandGeneralEye::OpenShot Shot;
+	const LandReveal::Plan Move = LandReveal::FindWhole(S.Rec, Side, S.Battle, S.SpeedNow / FMath::Max(0.1, S.Life), Facing, S.EyeWorld, Own, Shot);
 	if (!Shot.bFound)
 	{
 		UE_LOG(LogTheater, Display, TEXT("Land battle (the grand opening): none, no men on foot of his on the field"));
 		return;
 	}
-	LandGeneralEye::Input Press;
-	Press.bOpen = true;
-	Press.OpenAt = Shot.LookAt;
-	Press.OpenHeading = Shot.Heading;
-	Press.OpenUp = Shot.Up;
-	Press.OpenTilt = Shot.Tilt;
-	// (tried on a copy: where no way to it is clear, his own view stays where he left it)
-	LandGeneralEye::Eye Own = S.GeneralEye;
-	const LandEye::Pose End = LandReveal::Rest(Own, Press, S.Battle);
-	const LandReveal::Plan Move = LandReveal::Find(S.Rec, Side, S.Battle, S.SpeedNow / FMath::Max(0.1, S.Life), S.EyeWorld, End);
 	if (Move.bFound)
 	{
 		S.GeneralEye = Own;
@@ -1786,7 +1779,7 @@ void ALandBattle::GrandOpening()
 		S.bScreenTaken = false;
 	}
 	UE_LOG(LogTheater, Display, TEXT("Land battle (the grand opening): %s, %.1f s from %.0f, %.0f, %.1f m up, to %.0f, %.0f, %.0f m up (heading %.0f degrees); %d men near it as it begins, %d ways flown, found in %.0f ms"),
-		Move.bFound ? ANSI_TO_TCHAR(LandReveal::NameOf(Move.From)) : TEXT("no clear way"), Move.Seconds, Move.Eye.X, Move.Eye.Y, Move.Eye.Z - S.EyeWorld.Height(Move.Eye.X, Move.Eye.Y), End.Eye.X, End.Eye.Y, Shot.Up,
+		Move.bFound ? ANSI_TO_TCHAR(LandReveal::NameOf(Move.From)) : TEXT("no clear way"), Move.Seconds, Move.Eye.X, Move.Eye.Y, Move.Eye.Z - S.EyeWorld.Height(Move.Eye.X, Move.Eye.Y), Move.End.Eye.X, Move.End.Eye.Y, Shot.Up,
 		FMath::RadiansToDegrees(Shot.Heading), Move.Men, Move.Tried, (FPlatformTime::Seconds() - Began) * 1000.0);
 }
 
@@ -2172,14 +2165,19 @@ void ALandBattle::GeneralDo(const FString& Word)
 	// up to the break, and once: the rules refuse whatever else is not his to give, sim.ts afterCommand. The question's
 	// first half second takes no press: it comes up unasked, and a click or a key meant for the field must not answer it.
 	// A clock he had stopped runs again: the battle goes on, to its end or into the pursuit.)
-	else if (Word == TEXT("pursue") || Word == TEXT("endbattle"))
+	// (skipchase: he won, and ends the battle at the question or skips to the end of his own chase: it is fought out at once,
+	// to the result it would have come to with no more orders of his)
+	else if (Word == TEXT("pursue") || Word == TEXT("endbattle") || Word == TEXT("skipchase"))
 	{
 		const bool bHisAsk = S.AfterUp > 0.5, bHisRun = S.Rec.After == 2 && S.Rec.Me >= 0 && S.Battle >= S.Rec.AfterAt - 1e-6;
-		if (S.Rec.bLive && !S.Rec.bOver && S.AfterSent == 0 && (bHisAsk || (bHisRun && Word == TEXT("endbattle"))))
+		// (or his whole army falls back: the rest of its way out is fought without him)
+		const bool bHisBack = S.Rec.After == 0 && S.Rec.Me >= 0 && G.bAllBack;
+		const bool bHisSkip = Word == TEXT("skipchase") && (bHisAsk || bHisRun) && S.Rec.AfterWinner == S.Rec.Me;
+		if (S.Rec.bLive && !S.Rec.bOver && S.AfterSent == 0 && (bHisSkip || (bHisAsk && Word != TEXT("skipchase")) || ((bHisRun || bHisBack) && Word == TEXT("endbattle"))))
 		{
-			S.AfterSent = S.Rec.After;
+			S.AfterSent = bHisBack ? 3 : S.Rec.After;
 			S.AfterUp = 0.0;
-			OrderLive(FString(Word == TEXT("pursue") ? TEXT("{\"do\":\"land:pursue\"}") : TEXT("{\"do\":\"land:end\"}")));
+			OrderLive(FString(Word == TEXT("pursue") ? TEXT("{\"do\":\"land:pursue\"}") : bHisSkip ? TEXT("{\"do\":\"land:skip\"}") : TEXT("{\"do\":\"land:end\"}")));
 			if (S.Speed <= 0.0)
 			{
 				SetSpeed(1.0);
@@ -2190,7 +2188,13 @@ void ALandBattle::GeneralDo(const FString& Word)
 	// 21:27Z, as the rules' own fallBackWhy has them)
 	else if (Word == TEXT("allback") && S.Rec.After == 2)
 	{
-		Say(S.Rec.AfterWinner == S.Rec.Me ? "YOUR ARMY IS CHASING THEM: TO STOP, END THE CHASE" : "YOUR ARMY IS ALREADY FALLING BACK");
+		Say(S.Rec.AfterWinner == S.Rec.Me ? "YOUR ARMY IS CHASING THEM: IT DOES NOT FALL BACK" : "YOUR ARMY IS ALREADY FALLING BACK");
+	}
+	// (nor once his army is coming apart: the rules take it no more, and the question offered it with odds, SCREENS7-2)
+	else if ((Word == TEXT("allback") || Word == TEXT("allback:yes")) && !G.bAllBack && LandHudWords::ComingApart(S.Rec, S.Battle))
+	{
+		G.bAllBackAsk = false;
+		Say("TOO LATE: YOUR ARMY IS COMING APART");
 	}
 	// (ALL FALL BACK is for his whole army, so it is answered before "pick up a unit first": with nothing in hand it was
 	// refused, and the button for the whole army did nothing until a unit was picked up. The R2 Mac pass of 25 November 2026.)
@@ -2218,7 +2222,8 @@ void ALandBattle::GeneralDo(const FString& Word)
 			Clip.Clear();
 			G.bBox = G.bLine = G.bCarry = G.bSmoke = G.bGapAt = false;
 			OrderLive(TEXT("{\"do\":\"land:fallBack\"}"));
-			Say("YOUR WHOLE ARMY FALLS BACK: THE BATTLE ENDS WHEN THE LAST UNIT IS BEHIND THE GROUND IT STARTED FROM");
+			// (the plainer screen says under its title when the battle ends, for as long as they are on their way)
+			Say(FLandLive::RuleNow(TEXT("clearhud")) ? "YOUR WHOLE ARMY FALLS BACK" : "YOUR WHOLE ARMY FALLS BACK: THE BATTLE ENDS WHEN THE LAST UNIT IS BEHIND THE GROUND IT STARTED FROM");
 		}
 	}
 	else if (Word == TEXT("drawup") || Word.StartsWith(TEXT("drawup:")))

@@ -18,6 +18,7 @@
 #include "Battle/ShipFineMesh.h"
 #include "Battle/ShipFireMouths.h"
 #include "Battle/ShipEnd.h"
+#include "Battle/ShipLamps.h"
 #include "Battle/ShipPlateCore.h"
 #include "Battle/ShipSeaCore.h"
 #include "Battle/ShipTorn.h"
@@ -862,7 +863,7 @@ bool AAirStage::ShipModel(int32 Id, FString& OutFile, FVector& OutStretch) const
 	return true;
 }
 
-bool AAirStage::DeckUnder(const FVector& WorldAt, FVector& OutDeck) const
+bool AAirStage::DeckUnder(const FVector& WorldAt, FVector& OutDeck, double Across) const
 {
 	const FTransform Frame = GetActorTransform();
 	const FVector Local = Frame.InverseTransformPosition(WorldAt);
@@ -897,6 +898,12 @@ bool AAirStage::DeckUnder(const FVector& WorldAt, FVector& OutDeck) const
 			if (!ShipDecks::DeckAt(*Decks, On.X, On.Y, Up))
 			{
 				continue;
+			}
+			ShipDecks::Place Seat;
+			if (Across > 0.0 && ShipDecks::Seat(*Decks, On.X, On.Y, Across, 1.0, Seat))
+			{
+				OutDeck = Frame.TransformPosition(Hers.TransformPosition(FVector(Seat.X, Seat.Y, Seat.Z) * UnitsPerMetre));
+				return true;
 			}
 			OutDeck = Frame.TransformPosition(FVector(Local.X, Local.Y, Hers.TransformPosition(FVector(On.X, On.Y, Up) * UnitsPerMetre).Z));
 			return true;
@@ -1070,6 +1077,22 @@ bool AAirStage::SocketAt(int32 Id, const FString& Name, FVector& OutWorld, FVect
 	const FTransform Frame = Ship->Hull->GetComponentTransform();
 	OutWorld = Frame.TransformPosition(*Socket * Ship->Stretch * UnitsPerMetre);
 	OutWay = Frame.TransformVectorNoScale(FVector(Socket->X < 0.0 ? -1.0 : 1.0, 0.0, 0.0)).GetSafeNormal();
+	return true;
+}
+
+bool AAirStage::SearchlightAt(int32 Id, bool bStarboard, FVector& OutWorld) const
+{
+	const FShip* Ship = Ships.Find(Id);
+	const ShipLamps::Place* Lamp = Ship && Ship->Hull && !Ship->Fore && !Ship->bGone && !Ship->bHidden && !Ship->FineName.IsEmpty()
+		? ShipLamps::Of(TCHAR_TO_UTF8(*Ship->FineName))
+		: nullptr;
+	if (!Lamp)
+	{
+		return false;
+	}
+	// (her model's bow is its -X and her starboard its -Y, as her sockets are kept)
+	const FVector Mine(-Lamp->Fore, bStarboard ? -Lamp->Out : Lamp->Out, Lamp->Up);
+	OutWorld = Ship->Hull->GetComponentTransform().TransformPosition(Mine * Ship->Stretch * UnitsPerMetre);
 	return true;
 }
 
@@ -2742,6 +2765,12 @@ void AAirStage::LayShip(const FStageShip& Given)
 		}
 	}
 	Ship.Hull->SetRelativeLocationAndRotation(Ship.Base, FRotator(0.0, Ship.Yaw, 0.0));
+	if (Ship.FineName.IsEmpty())
+	{
+		// (an older hull's decks are measured now, while the scene is laid: asked for first as she was lost, they held up that
+		// frame for 15 to 34 ms on the Mac)
+		DecksOf(Ship);
+	}
 }
 
 void AAirStage::Hit(int32 Id, const FString& Strike, double Now, const FString& ColumnRow, double Side)
@@ -5130,6 +5159,7 @@ void AAirStage::StartTest(const FString& Key)
 	if (OwnEffects->Begin(Root, UnitsPerMetre, [this](const FVector& Point) { return FVector(Point.X, Point.Y, GroundZ(Point)); }))
 	{
 		Effects = OwnEffects.Get();
+		Effects->SetGroundShared(true); // (tc.Speed.PuffsCores: GroundZ only reads)
 		Effects->SetLampShine(0.0f);
 		Effects->SetSun(TowardSun());
 		Effects->SetWind(FVector(-2.0, 3.0, 0.0)); // (the trade wind, from the north-east)

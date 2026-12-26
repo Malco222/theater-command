@@ -38,16 +38,18 @@ import { groundRules } from './ground';
 import { RAILWAYS, bombFactories, bombRail, onNet, railBombChance, railCut, railsAt, ruinChance } from './rails';
 import { bombingFor, raidsMul, seat } from './difficulty';
 import { fuelAir } from './resources';
+import { lookAt } from './look';
 import { SIEGE, besieged, besiegerOf, breachCeiling, breachOf, fieldCtrl, hitTown, planTownHit, siegeRules, townBonus, townHeld, townHitText, townShare, townWorksPhrase, type TownHit } from './siege';
 import { airfieldOpenTo, prizeOut, prizeHolder } from './prizes';
 import { townName } from './towns';
 import { beyondEurope, farOn } from './world';
 import { hopAims, hopsBind, skiesOn } from './pacific';
-import { stopDef } from './history';
-import { settleFought, sweptSky, type BombLaw, type FoughtAir, type TroopLaw } from './airfought';
+import { bookFrom, stopDef } from './history';
+import { downAt, settleFought, sweptSky, type BombLaw, type FoughtAir, type TroopLaw } from './airfought';
 import { strafeOn, strafeWatch, type WhyNone } from './strafers';
 import { cityForecast, cityHit, cityWorthOf, type CityHit } from './repairs';
 import { cloudAim, cloudGuns, cloudMet, grounded, skyAt, skyAtSea, weatherOn, whyNotSky, zoneOfRegion, zoneOfSea, type Sky } from './weather';
+import { joinedEscorts } from './escorts';
 import { pickedAim } from './wxstations';
 import { airPiece, nightGunShare, whyNotField, wrecked } from './airversion';
 import { berthsLaw, evenBerths, type BerthsLaw } from './berths';
@@ -76,7 +78,7 @@ import { nicknamesOn } from './nicknames';
 import { airRaidFlown, airSupportFlown } from './airnicks';
 import { bookAces } from '../battle/air/aces';
 import { airShare, noScript, scriptEnded, worksAircraft } from './noscript';
-import { restOrdered, standsDown } from './grounded';
+import { groundedOn, restOrdered, standsDown } from './grounded';
 import { WAYOVER, wayOverOn } from './wayoverrule';
 
 type Sched = [number, number, number][];
@@ -275,6 +277,8 @@ const row = <T extends number[]>(rows: T[] | undefined, turn: number): T | null 
 const list = (xs: string[]): string => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 const cap = (s: string): string => s[0].toUpperCase() + s.slice(1);
 const planes = (n: number, one: string): string => `${n.toLocaleString('en-US')} ${one}${n === 1 ? '' : 's'}`;
+/** How many of the fighters just named can meet a raid: "about 40 fighters can meet the raid.", and none where none can ("about 0" stood there). */
+const canMeet = (n: number): string => (n < 0.5 ? 'none of their fighters can meet the raid.' : `about ${planes(Math.round(n), 'fighter')} can meet the raid.`);
 
 export const airFleetsOf = (g: Game, nat: string): AirFleet[] => g.airFleets.filter((f) => f.nat === nat);
 let ROWS: Map<string, FleetRow> | null = null, ROWS_N = -1;
@@ -333,6 +337,35 @@ function kept(g: Game, r: FleetRow, turn = g.turn): [number, number, number] | n
     if (ended === undefined) { const e = row(r.est, 1) ?? r.est[0], k = airShare(g, r.nat); return e ? [e[0], Math.round(e[1] * k), Math.round(e[2] * k)] : null; }
     turn = Math.min(turn, ended);
   }
+  const e = byRecord(g, r, turn);
+  // (A command the record renamed is gone once it has handed over, at every stop.)
+  if (!e || !r.byBook || (r.to && g.flags[`air:over:${r.name}`])) return e;
+  // (A country a person leads is not moved by the calendar at any stop: its commands keep the most the record has
+  // given them, as every country's do where no book is kept. Found by the break-it playtest of 26 December 2026: a
+  // led Japan at Close to history lost 500 aircraft at month 59 and 940 at month 65, nothing shot down and no word.)
+  const book = !!stopDef(g).book && r.nat !== g.human, from = book ? bookFrom(g) : undefined;
+  if (book && from === undefined) return e;
+  // (What left for a reason outside the game is no part of "the most": it is counted back in step by step, and what did leave taken off.)
+  const left = (at: number, did: boolean): [number, number] => {
+    let ftr = 0, bmr = 0;
+    for (const L of r.leaves ?? []) if (L[0] <= at && !(did && g.flags[`air:stay:${r.name}:${L[0]}`])) { ftr += L[1]; bmr += L[2]; }
+    return [ftr, bmr];
+  };
+  const most = (at: number): [number, number] => {
+    let ftr = 0, bmr = 0;
+    for (const x of r.est) { if (x[0] > at) break; const back = left(x[0], false); ftr = Math.max(ftr, x[1] + back[0]); bmr = Math.max(bmr, x[2] + back[1]); }
+    const gone = left(at, true);
+    return [Math.max(0, ftr - gone[0]), Math.max(0, bmr - gone[1])];
+  };
+  if (from === undefined || turn < from) { const m = most(turn); return [e[0], m[0], m[1]]; }
+  // (The book taken up in the middle of a campaign, history.ts bookFrom: what the command stood at over the record's
+  // figure in that month stays with it, for a staff as for a person, and the record's rows count from that month on. A
+  // dial turned toward history late in a war strikes nobody's aircraft off for dates that passed while no book was kept.)
+  const had = most(from), was = byRecord(g, r, from);
+  return [e[0], e[1] + Math.max(0, had[0] - (was?.[1] ?? 0)), e[2] + Math.max(0, had[1] - (was?.[2] ?? 0))];
+}
+/** What the record itself has a command at in a month: its row by date, a watch command's own reading, and a renamed command not stood down before it has handed over. */
+function byRecord(g: Game, r: FleetRow, turn: number): [number, number, number] | null {
   let e = row(r.est, turn);
   if (!e) return e;
   if (r.watch && r.nat === g.human) {
@@ -361,17 +394,7 @@ function kept(g: Game, r: FleetRow, turn = g.turn): [number, number, number] | n
     if (g.flags[`air:over:${r.name}`]) return [e[0], 0, 0];
     if (e[1] + e[2] <= 0) for (const x of r.est) { if (x[0] > turn) break; if (x[1] + x[2] > 0) e = [e[0], x[1], x[2]]; }
   }
-  if (!r.byBook || stopDef(g).book) return e;
-  // (What left for a reason outside the game is no part of "the most": it is counted back in step by step, and what did leave taken off.)
-  const left = (at: number, did: boolean): [number, number] => {
-    let ftr = 0, bmr = 0;
-    for (const L of r.leaves ?? []) if (L[0] <= at && !(did && g.flags[`air:stay:${r.name}:${L[0]}`])) { ftr += L[1]; bmr += L[2]; }
-    return [ftr, bmr];
-  };
-  let ftr = 0, bmr = 0;
-  for (const x of r.est) { if (x[0] > turn) break; const back = left(x[0], false); ftr = Math.max(ftr, x[1] + back[0]); bmr = Math.max(bmr, x[2] + back[1]); }
-  const gone = left(turn, true);
-  return [e[0], Math.max(0, ftr - gone[0]), Math.max(0, bmr - gone[1])];
+  return e;
 }
 /** The month the record ends a command it renamed: its last row, where that reads nothing. */
 const endOf = (r: FleetRow): number | undefined => { const x = r.est[r.est.length - 1]; return x[1] + x[2] <= 0 ? x[0] : undefined; };
@@ -940,6 +963,7 @@ export const skyOnLand = (g: Game): { land: number; attack: number; defence: num
 // when something is ordered, flown or fought, so between a staff's own orders the count of each side over each place
 // is made once (`skyReadingKept`), and given up by the staff at each order. Outside such a reading nothing is kept.
 // What is kept: airOverBattle's count by sides and place, and closeOf's groups on call by sides, place and whose sky.
+// (The same two are kept through a look at the war, look.ts: the player's list weighs one attack with several forces.)
 export interface SkyKept { g: Game | null; over: Map<string, number>; close: Map<string, CloseSide> }
 let skyNow: SkyKept | null = null;
 export const skyKept = (): SkyKept => ({ g: null, over: new Map(), close: new Map() });
@@ -959,9 +983,10 @@ const closeCopy = (c: CloseSide): CloseSide => ({ W: c.W, share: c.share, strike
  * the Soviet row) and at one everywhere else: raw numbers mislead.
  */
 export function airOverBattle(g: Game, side: Set<string>, foes: Set<string>, region: number): number {
-  const K = skyNow !== null && skyNow.g === g ? skyNow : null;
-  if (!K) return airOverNow(g, side, foes, region);
+  const K = skyNow !== null && skyNow.g === g ? skyNow : null, L = K ? null : lookAt(g);
+  if (!K && !L) return airOverNow(g, side, foes, region);
   const k = `${[...side].join(',')}|${[...foes].join(',')}|${region}`;
+  if (!K) return L!.once(`air:over:${k}`, () => airOverNow(g, side, foes, region));
   let v = K.over.get(k);
   if (v === undefined) K.over.set(k, (v = airOverNow(g, side, foes, region)));
   return v;
@@ -1163,10 +1188,11 @@ export const closeEdge = (W: number): number => CLOSE.most * Math.min(1, Math.ma
  * fighters x reach x airfields x readiness x technology x fuel. `underFoe`: the other side holds the sky over it.
  */
 export function closeOf(g: Game, nats: Set<string>, enemies: Set<string>, region: number, underFoe = false): CloseSide {
-  const K = skyNow !== null && skyNow.g === g ? skyNow : null;
-  if (!K) return closeNow(g, nats, enemies, region, underFoe);
+  const K = skyNow !== null && skyNow.g === g ? skyNow : null, L = K ? null : lookAt(g);
+  if (!K && !L) return closeNow(g, nats, enemies, region, underFoe);
   // (The asker writes its share and strikes into what it is handed, so a copy is kept and a copy handed out.)
   const k = `${[...nats].join(',')}|${[...enemies].join(',')}|${region}|${underFoe ? 1 : 0}`;
+  if (!K) return closeCopy(L!.once(`air:close:${k}`, () => closeNow(g, nats, enemies, region, underFoe)));
   let v = K.close.get(k);
   if (v === undefined) K.close.set(k, (v = closeCopy(closeNow(g, nats, enemies, region, underFoe))));
   return closeCopy(v);
@@ -2067,6 +2093,25 @@ export function crowdedRow(g: Game, cs: CrowdedField[]): string {
   return theWords(cs.length === 1 ? `${name}'s airfield is crowded: ${tail}` : `${cs.length} of your airfields are crowded, ${name}'s worst: ${tail}`);
 }
 
+/**
+ * What he can do about the worst of them: the nearest field with room for one of its groups, and the group. (The second
+ * night of whole campaigns, 26 December 2026: DRESDEN'S AIRFIELD IS CROWDED stood on Germany's list for eleven months
+ * and said how many could fly, not where the rest could go.)
+ */
+export function crowdedWay(g: Game, w: CrowdedField): string {
+  let best: { f: AirFleet; to: Region; d: number } | null = null;
+  for (const f of g.airFleets) {
+    if (f.nat !== g.human || f.ship !== undefined || f.base !== w.region) continue;
+    for (const r of g.regions) {
+      if (r.id === w.region || !hasAirfield(g, r.id) || !allied(g, f.nat, r.ctrl) || !fieldRoom(g, r.id, f) || whyNotBase(g, f, r)) continue;
+      const d = km(g, w.region, r.id);
+      if (!best || d < best.d - 1e-9 || (d < best.d + 1e-9 && f.id < best.f.id)) best = { f, to: r, d };
+    }
+  }
+  if (!best) return 'No field its groups can fly to this month has room for one of them: a bigger airfield is ordered under BUILD.';
+  return theWords(`${best.to.name} is the nearest field with room: move the ${counted(best.f.ftr + best.f.bmr)} aircraft of ${best.f.name} there.`);
+}
+
 const COUNT_HEAD = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];
 /** "the harbour of Naples", but a place whose name is a harbour stands alone: "Pearl Harbor" (the UI director, mend 6); the place with its article, "the harbour of the Highlands" (15:42Z). */
 export const harbourOf = (place: string): string => (/\bHarbou?r$/.test(place) ? place : `the harbour of ${placeName(place)}`);
@@ -2326,7 +2371,7 @@ export function airUpkeep(g: Game, nat: string): void {
   }
   firstOfKind(g, nat);
   handOver(g);
-  if (airWar(g)) growCommands(g, nat);
+  const formed = airWar(g) ? growCommands(g, nat) : [];
   // (The fight back: a country at war whose air force was only a rating raises it, and keeps it up.)
   raiseAirForce(g, nat);
   const p = airPool(g, nat);
@@ -2430,6 +2475,10 @@ export function airUpkeep(g: Game, nat: string): void {
     // Orders that no longer make sense lapse.
     if (!n.atWar.length || ((isOffensive(f.mission) || f.mission === 'seapatrol') && whyNotMission(g, f, f.mission, f.target))) { f.mission = 'support'; f.target = -1; }
   }
+  // (Release 2, grounded.ts: a group that rests is one the player stood down, and his air staff leaves it on the ground
+  // until he says otherwise. A group that formed this month rests by nobody's order, so once it has its aircraft it goes
+  // on patrol. Played on 26 December 2026: three new German fighter groups, some 600 aircraft, never flew.)
+  if (nat === g.human && groundedOn(g)) for (const f of formed) if (f.mission === 'rest') f.mission = 'support';
   p.ftr = Math.min(p.ftr, most.ftr);
   p.bmr = Math.min(p.bmr, most.bmr);
   p.pilots = Math.min(p.pilots, most.pilots);
@@ -2649,9 +2698,10 @@ function firstOfKind(g: Game, nat: string): void {
  * its groups of that kind can hold, new groups of that kind form beside the first of them, empty, and fill from the
  * month's deliveries. Every group of the kind is then kept at an even part of the command (the old ones keep their
  * proportions among themselves). A command that has lost every group of a kind raises none again.
+ * The groups that formed: each rests for the month's upkeep, so that replacements go to it first (airUpkeep).
  */
-function growCommands(g: Game, nat: string): void {
-  const most = AIRWAR.groups.most;
+function growCommands(g: Game, nat: string): AirFleet[] {
+  const most = AIRWAR.groups.most, formed: AirFleet[] = [];
   for (const r of AIR.fleets) {
     if (r.nat !== nat) continue;
     // (Anything goes has no script, noscript.ts: a command splits as the aircraft it holds grow, not by the record's figure for the month.)
@@ -2673,10 +2723,12 @@ function growCommands(g: Game, nat: string): void {
         };
         grp.name = groupName(g, nat, kind, Math.round(want / n), base, grp);
         g.airFleets.splice(++at, 0, grp);
+        formed.push(grp);
         headline(g, 'info', `${grp.name} forms in ${base.name}, a new group of ${r.name}.`, nat, base.id);
       }
     }
   }
+  return formed;
 }
 
 /** A fleet whose base has fallen flies out to the nearest ground its nation still holds, leaving some aircraft behind. */
@@ -3254,7 +3306,7 @@ export function assessAir(g: Game, fleets: AirFleet[], m: AirMission, target: nu
       value: `About ${planes(out.squadrons, 'fighter squadron')}`,
       effect: unseenUp > 0
         ? `From ${list(out.def.map((x) => theUnit(x.f.name)))}, and ${known?.blind ? 'the others reckoned at the worst, the place never having been seen' : 'the others last seen near it'}: about ${Math.round(out.D).toLocaleString('en-US')} fighters may meet the raid.`
-        : `From ${list(out.def.map((x) => theUnit(x.f.name)))}: about ${Math.round(out.D).toLocaleString('en-US')} fighters can meet the raid.`,
+        : `From ${list(out.def.map((x) => theUnit(x.f.name)))}: ${canMeet(out.D)}`,
     });
   } else if (unseenUp > 0) {
     // (Fog on raids: no group known for sure, but the forecast counts the fighters last seen near the place, all rising.)
@@ -3683,8 +3735,11 @@ export function fly(g: Game, nat: string, m: AirMission, target: number, fleets:
         if (have[c] <= 0) continue;
         const share = plain[c] * (x.ships[c] / have[c]);
         // Fought out, the field's own draw stands (ruling 238): the dice are still thrown, so nothing after them moves.
-        // Handed to the staff, what had sunk stays sunk and the staff's dice decide the rest from all the bombs.
-        const [n, n0] = rng.rollBoth(exp.by ? exp.by[i][c] : share, share);
+        // Handed to the staff, what had sunk stays sunk; the staff's dice decide the rest, or, once bombs had fallen, the
+        // battle's own throw (FoughtAir.throws): what it had left afloat is not thrown for again.
+        const due = exp.by ? exp.by[i][c] : share, dice = rng.rollBoth(due, share);
+        const own = staff ? battle?.throws?.[x.id]?.[c] : undefined;
+        const [n, n0] = own === undefined ? dice : [downAt(due, own), downAt(share, own)];
         const field = battle?.sunk?.[x.id]?.[c];
         const k = Math.min(x.ships[c], field === undefined ? n : staff ? Math.max(field, n) : field);
         // The ships kept afloat come from whichever sinkings stand (the design director, 13:38Z on step 9): the dice's;
@@ -3954,10 +4009,13 @@ export function fly(g: Game, nat: string, m: AirMission, target: number, fleets:
     // (The strafers' rule, the UI director 19:17Z and 21:22Z, i: where the harm rounds to nothing, a line that says the
     // outcome only, true beside any report and on either side: the cut printing as 0%, "The raids did the troops little
     // harm."; the cut nothing at all, "The raids did the troops no harm.". Off, the Play line's words of 1.5.2: a cut
-    // that rounds to nothing is "less than 1%", and a raid that reached troops and cut nothing says so.)
+    // that rounds to nothing is "less than 1%", and a raid that reached troops and cut nothing says so. Such a cut is not
+    // said to make them "fight the weaker for it": in 24 of 34 raids of up to 17 aircraft from saved wars it was so
+    // little, and a small country's bombers went out month after month for it.)
     const whom = foes.length === 1 ? foes[0].name : `the ${foes.length} corps`;
     result = (rule ? Math.round(cut * 100) > 0 : cut > 0)
-      ? `The raids wore down ${whom} at ${placeName(r.name)} by ${sharePct(cut)}${foes.some((c) => c.dug) ? ', less where they are dug in' : ''}. They fight the weaker for it until they have rested.`
+      ? Math.round(cut * 100) === 0 ? `The raids wore down ${whom} at ${placeName(r.name)} by less than 1%: too few aircraft got through to trouble so many men.`
+      : `The raids wore down ${whom} at ${placeName(r.name)} by ${sharePct(cut)}${foes.some((c) => c.dug) ? ', less where they are dug in' : ''}. They fight the weaker for it until they have rested.`
       : rule ? (cut > 0 ? 'The raids did the troops little harm.' : 'The raids did the troops no harm.')
         : foes.length && through + low > 0 ? `The raids did not wear down ${whom} at ${placeName(r.name)}.` : 'The aircraft found little to hit.';
   } else {
@@ -3985,7 +4043,7 @@ export function fly(g: Game, nat: string, m: AirMission, target: number, fleets:
     const worst = Object.entries(hurt).sort((x, y) => y[1] - x[1])[0];
     shipsSunk = shipCount(sunk);
     value += shipCount(sunk) * 30 + (worst ? worst[1] * 3000 : 0);
-    result = [shipCount(sunk) ? `${cap(shipList(sunk))} sunk.` : '', ...afloat, worst ? `Merchant shipping losses cost ${g.nations[worst[0]].name} ${tenthPct(worst[1])} of a month's production.` : ''].filter(Boolean).join(' ') || 'The bombers found little to hit.';
+    result = [shipCount(sunk) ? `${cap(shipList(sunk)).replace(/^(\d+)\b/, (d) => COUNT_HEAD[Number(d)] ?? d)} sunk.` : '', ...afloat, worst ? `Merchant shipping losses cost ${g.nations[worst[0]].name} ${tenthPct(worst[1])} of a month's production.` : ''].filter(Boolean).join(' ') || 'The bombers found little to hit.';
   }
 
   // Has the sky been won? The attacker's surviving fighters against what the defender can put up once his losses are made good.
@@ -4024,7 +4082,12 @@ export function fly(g: Game, nat: string, m: AirMission, target: number, fleets:
   // the field itself saw, with what the bombs did, and a side that broke off everything lost. The booked losses are the
   // field's (b397), so the two agree; should a group's strength cut a loss short, it books a bare close result the
   // field's way, never the opposite.
-  const rolled = sky || ratio >= 1;
+  // (A raid of the player's or on him that hit nothing and cost nobody an aircraft is no win where the staff settle it
+  // either, as the raid card says beforehand (airwar.ts shownChance): 42 of 464 such raids read "Close victory, the line
+  // still runs" on cards of 1 to 11 %; the air battle tester, 26 December 2026. The computer's own wars stay as they were.)
+  const party = !!g.human && (nat === g.human || a.def.some((x) => x.f.nat === g.human) || (target >= 0 && m !== 'fleet' && m !== 'strike' && m !== 'seapatrol' && g.regions[target]?.ctrl === g.human) || (m === 'fleet' && a.ships.some((x) => x.nat === g.human)));
+  const nothing = party && m !== 'superiority' && aLost + dLost === 0 && !(value > 0);
+  const rolled = sky || (ratio >= 1 && !nothing);
   const seen = (rows: { f: AirFleet }[]): number => rows.reduce((t, x) => t + (battle!.lost[x.f.id]?.ftr ?? 0) + (battle!.lost[x.f.id]?.bmr ?? 0), 0);
   // A tie with nothing lost on either side and nothing hit is not a win, but for a sky the raider's fighters have swept.
   const flown = (rows: { f: AirFleet }[]): number => rows.reduce((t, x) => t + (battle!.flew?.[x.f.id]?.ftr ?? 0), 0);
@@ -4034,7 +4097,7 @@ export function fly(g: Game, nat: string, m: AirMission, target: number, fleets:
   for (const x of a.att) { x.f.ready = Math.max(AIR.ready.floor, x.f.ready - (night ? AIR.ready.nightSortie : AIR.ready.sortie)); gainXp(g, x.f, won); }
   for (const x of a.def) { x.f.ready = Math.max(AIR.ready.floor, x.f.ready - AIR.ready.defend * I * (night ? 0.2 : 1)); gainXp(g, x.f, !won); }
   const level: VictoryLevel = fieldWon !== null && fieldWon !== rolled ? (won ? 'Close victory' : 'Close defeat')
-    : sky || ratio >= 2 ? 'Decisive victory' : ratio >= 1 ? 'Close victory' : ratio >= 0.5 ? 'Close defeat' : 'Decisive defeat';
+    : sky || ratio >= 2 ? 'Decisive victory' : ratio >= 1 && !nothing ? 'Close victory' : ratio >= 0.5 ? 'Close defeat' : 'Decisive defeat';
 
   // The report's own words for a battle given up, which the map's note shows first (campaign-bridge act).
   if (quit === 'att') result = m === 'superiority' ? BROKE_OFF_SKY : `The raid broke off and turned for home before it met the enemy${bombed > 0 ? '' : ', its bombs jettisoned'}.`;
@@ -4092,14 +4155,14 @@ export function fly(g: Game, nat: string, m: AirMission, target: number, fleets:
   else if (quit === 'att' && m === 'superiority') text = `${who} ${one ? 'breaks' : 'break'} off the fight for the sky over ${a.place} and ${one ? 'turns' : 'turn'} for home before meeting the enemy${aLost ? `: ${cost}` : ''}. ${df(def) ? 'The defenders still hold their sky.' : 'The sky there is not won.'}`;
   else if (quit === 'att') text = `${who} ${one ? 'breaks' : 'break'} off the raid on ${a.place} and ${one ? 'turns' : 'turn'} for home before meeting the enemy, ${bombed > 0 ? `${one ? 'its' : 'their'} bombs dropped` : `${one ? 'its' : 'their'} bombs jettisoned`}${aLost ? `: ${cost}` : ''}.`;
   else if (m === 'superiority') text = `${who} ${one ? 'fights' : 'fight'} for the sky over ${a.place}: ${dLost || aLost ? `${dLost} ${adj} aircraft destroyed, ${cost}` : 'nobody lost an aircraft'}. ${sky ? (together ? 'The Allied air forces now hold the sky there.' : `The ${g.nations[nat].adj} air force now holds the sky there.`) : held ? (nat === g.human ? 'The sky there is still yours.' : `The ${g.nations[nat].adj} air force still holds the sky there.`) : df(def) ? 'The defenders still hold their sky.' : 'No fighters came up to meet them.'}`;
-  else if (m === 'fleet') text = `${who} ${a.att.length === 1 ? 'strikes' : 'strike'} ${fleetName(a.ships[0])} ${seaAt}. ${result} ${cap(cost)}${dLost ? `, ${dLost} ${adj} fighters shot down` : ''}.`;
-  else if (m === 'harbour') text = `${who} ${a.att.length === 1 ? 'raids' : 'raid'} ${harbourOf(a.place)}${a.surprise ? ' without warning' : ''}. ${result} ${cap(cost)}${dLost ? `, ${dLost} ${adj} fighters shot down` : ''}.`;
+  else if (m === 'fleet') text = `${who} ${a.att.length === 1 ? 'strikes' : 'strike'} ${fleetName(a.ships[0])} ${seaAt}. ${result} ${cap(cost)}${dLost ? `, ${planes(dLost, `${adj} fighter`)} shot down` : ''}.`;
+  else if (m === 'harbour') text = `${who} ${a.att.length === 1 ? 'raids' : 'raid'} ${harbourOf(a.place)}${a.surprise ? ' without warning' : ''}. ${result} ${cap(cost)}${dLost ? `, ${planes(dLost, `${adj} fighter`)} shot down` : ''}.`;
   else if (m === 'airfield') text = `${who} ${a.att.length === 1 ? 'bombs' : 'bomb'} the airfield at ${a.place}${a.surprise ? ' without warning' : ''}. ${result} ${cap(cost)}${dLost ? `, ${dLost} ${adj} aircraft destroyed` : ''}.`;
-  else if (m === 'town') text = `${who} ${a.att.length === 1 ? 'bombs' : 'bomb'} the defences of ${townName(g.regions[target])}. ${result} ${cap(cost)}${dLost ? `, ${dLost} ${adj} fighters shot down` : ''}.`;
+  else if (m === 'town') text = `${who} ${a.att.length === 1 ? 'bombs' : 'bomb'} the defences of ${townName(g.regions[target])}. ${result} ${cap(cost)}${dLost ? `, ${planes(dLost, `${adj} fighter`)} shot down` : ''}.`;
   else if (sea) text = `${who} ${a.att.length === 1 ? 'strikes' : 'strike'} at shipping ${seaAt}. ${result} ${cap(cost)}.`;
-  else if (m === 'line') text = `${who} ${a.att.length === 1 ? 'bombs' : 'bomb'} the ${adj} fieldworks at ${a.place}. ${result} ${cap(cost)}${dLost ? `, ${dLost} ${adj} fighters shot down` : ''}.`;
-  else if (m === 'ground') text = `${who} ${a.att.length === 1 ? 'raids' : 'raid'} the ${adj} troops at ${a.place}. ${result} ${cap(cost)}${dLost ? `, ${dLost} ${adj} fighters shot down` : ''}.`;
-  else text = `${who} ${a.att.length === 1 ? 'bombs' : 'bomb'} ${a.place}${night ? ' by night' : ''}. ${result} ${cap(cost)}${dLost ? `, ${dLost} ${adj} fighters shot down` : ''}.`;
+  else if (m === 'line') text = `${who} ${a.att.length === 1 ? 'bombs' : 'bomb'} the ${adj} fieldworks at ${a.place}. ${result} ${cap(cost)}${dLost ? `, ${planes(dLost, `${adj} fighter`)} shot down` : ''}.`;
+  else if (m === 'ground') text = `${who} ${a.att.length === 1 ? 'raids' : 'raid'} the ${adj} troops at ${a.place}. ${result} ${cap(cost)}${dLost ? `, ${planes(dLost, `${adj} fighter`)} shot down` : ''}.`;
+  else text = `${who} ${a.att.length === 1 ? 'bombs' : 'bomb'} ${a.place}${night ? ' by night' : ''}. ${result} ${cap(cost)}${dLost ? `, ${planes(dLost, `${adj} fighter`)} shot down` : ''}.`;
   // (Release 1.5.2: set where the player's own fight for the sky met nobody and is told all the same; below.)
   let nobody = false;
   // A fight for the sky in which nobody met anybody is not news (the grand campaign).
@@ -5120,11 +5183,18 @@ function raidStaff(g: Game, nat: string, mine: AirFleet[], ph?: PlanPhase | null
       if (seen.has(homeOf(f))) continue;
       seen.add(homeOf(f));
       const escorts = fightersAt(homeOf(f));
-      const weigh = (m: AirMission, r: Region, fleets: AirFleet[]): void => {
+      const weigh = (m: AirMission, r: Region, fleets: AirFleet[], joined = false): void => {
         if (soured(m, r.id)) return;
         // (The fight back: a staff never bombs the factories of its own country's ground the enemy has taken.)
         if (FB && (m === 'bomb' || m === 'night') && r.owner === nat) return;
-        const { fc } = staffWeigh(g, nat, fleets, m, r.id, seeing());
+        const { a, fc } = staffWeigh(g, nat, fleets, m, r.id, seeing());
+        // (Fighters join the bombers from other airfields, escorts.ts, its switch on: where the enemy's fighters would
+        // come up, the same raid is weighed again with a few fighter groups from other fields, after this one.)
+        const more = !joined && a.D > 0 ? joinedEscorts(g, nat, mine, fit, fleets, m, r.id) : [];
+        weighed(m, r, fleets, fc);
+        for (const with_ of more) weigh(m, r, with_, true);
+      };
+      const weighed = (m: AirMission, r: Region, fleets: AirFleet[], fc: ReturnType<typeof staffWeigh>['fc']): void => {
         if (!fc) return;
         if (fc.bomberLoss > rules.loss || fc.success < R.success || (m === 'line' && fc.cut < rivalsData.soften.raid)) return;
         // Factories stopped, a factory wrecked, a junction cut or an army shaken, against the aircraft it should cost.

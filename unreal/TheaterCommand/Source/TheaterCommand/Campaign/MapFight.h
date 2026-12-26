@@ -78,6 +78,35 @@ namespace TheaterMapFight
 		double Late = 0.0;    // how long after the first it sets off
 		double HitAt = -1.0;  // when it is hit, or never
 		uint32_t Own = 0;
+		// ---- (over the sea) Which landing craft brings it, how far behind the bow and to the right of its middle it stands in
+		// there, and when it leaves over the ramp.
+		int Boat = -1;
+		double Back = 0.0, Aside = 0.0, Off = 0.0;
+	};
+	/** (Over the sea.) A landing craft: men in the small ones, a tank in a big one. Along the way of the first column, as those it brings. */
+	struct FBoat
+	{
+		double Y = 0.0;      // how far to the right of the way it comes in
+		double Ground = 0.0; // how far along it its bow is when it touches
+		double Far = 16.0;   // and how far short of that as it is first seen
+		double Room = 40.0;  // how far it can back off again before there is land behind it
+		double Late = 0.0;   // when it touches
+		double Leaves = 7.0; // and when it backs off again
+		double HitAt = -1.0;
+		bool bBig = false;
+		uint32_t Own = 0;
+		double Long() const { return bBig ? 14.0 : 10.2; }
+		double Beam() const { return bBig ? 4.8 : 3.5; }
+	};
+	/** (Over the sea.) The destroyer that lies off the beach and fires over the boats: her place counted as theirs is, in metres of the army's. */
+	struct FEscort
+	{
+		bool bThere = false;
+		double X = 0.0, Y = 0.0; // her middle as the boats are first seen
+		double Heads = 90.0;     // the way her bows point, in degrees to the right of the way inland
+		double Bears = 90.0;     // and her guns, in degrees to the right of her bows
+		double Until = 1e9;      // when she is lost to sight, as the boats are
+		std::vector<double> Fires; // when she fires: the turrets before her bridge and those behind it by turns
 	};
 	/** One gun fired: by whom, when, and where its shell strikes (in the frame of those it is fired at). */
 	struct FShot
@@ -112,6 +141,11 @@ namespace TheaterMapFight
 		double Toward = 0.0;
 		bool bWon = true, bYielded = false;
 		uint32_t Seed = 1;
+		// ---- (over the sea: PlanLanding, MapLanding.h) The boats, how much later than in another battle all of it is while they come in,
+		// how far along the way the water ends, and when the result is told.
+		std::vector<FBoat> Boats;
+		double Lead = 0.0, Shore = 0.0, HandsAt = Hands;
+		FEscort Escort;
 		bool HasTroops() const { return Attackers > 0; }
 	};
 
@@ -122,10 +156,81 @@ namespace TheaterMapFight
 	inline bool Goes(EWhat What) { return IsVehicle(What) || IsMan(What) || What == EWhat::Rider; }
 	inline bool Leaves(EWhat What) { return Goes(What) || What == EWhat::Gun; }
 
+	// ---- Over the sea.
+	constexpr double LandLead = 2.2;     // the boats are seen to come in for so long, and all else is that much later than in another battle
+	constexpr double LandTurns = LandLead + 4.2; // a landing that fails: those who are left turn round
+	constexpr double LandBack = LandLead + 7.4;  // and are in their boats again
+	constexpr int AtSea = -2;            // (a shell's Column) it falls among the boats: its place is counted along the way itself
+	constexpr double RampLong = 2.0, FloorHigh = 0.35; // a landing craft's ramp, and its floor over the water
+	constexpr double BoatGoes = 6.0;     // so many seconds after it backed off it is out of sight
+	constexpr double BoatSinks = 5.0;    // and after it was hit
+	/** The share of a run that is behind one who sets off at A and is there at B: fast at first, slower toward the end. */
+	inline double Run(double A, double B, double T)
+	{
+		const double U = T <= A ? 0.0 : T >= B ? 1.0 : (T - A) / std::max(B - A, 1e-6);
+		return 1.0 - std::pow(1.0 - U, 1.35);
+	}
+	/** A landing craft at one moment. */
+	struct FBoatPose
+	{
+		double X = 0.0;     // how far along the way its bow is
+		double Pace = 0.0;  // metres a second, less than nothing as it backs off
+		double Drop = 0.0;  // its ramp: 0 up, 1 down
+		double Under = 0.0; // how far it lies too deep, in metres
+		double Tilt = 0.0;  // and how far its stern has gone down, in degrees
+		bool bShown = true;
+	};
+	// A bank of mist on the water: what comes from the sea is there when it has gathered, and comes out of it as it thins; what goes
+	// home is gone when it has gathered again. (Without it boats and a ship stood on empty water from one picture to the next.)
+	constexpr double VeilGathers = 0.45, VeilLasts = 2.6;
+	/** How thick such a bank is, so many seconds after it began to gather: 0 to 1. */
+	inline double Veil(double Since) { return Smooth(0.0, VeilGathers, Since) * (1.0 - Smooth(VeilGathers + 0.10, VeilLasts, Since)); }
+
+	inline FBoatPose BoatAt(const FPlan& Plan, int Which, double Time)
+	{
+		const FBoat& B = Plan.Boats[static_cast<size_t>(Which)];
+		FBoatPose Now;
+		const bool bHit = B.HitAt >= 0.0 && Time > B.HitAt;
+		// (struck, it runs on a little, fills by the stern and is gone)
+		const double Moves = bHit ? B.HitAt + 0.45 * (1.0 - std::exp(-(Time - B.HitAt) / 0.45)) : Time;
+		auto In = [&](double T)
+		{
+			const double Share = std::min(std::max(T / std::max(B.Late, 1e-6), 0.0), 1.0);
+			const double Gone = std::max(T - B.Leaves, 0.0), Off = 5.5 * Gone * Gone / (Gone + 1.3);
+			return B.Ground - B.Far * std::pow(1.0 - Share, 1.6) - B.Room * (1.0 - std::exp(-Off / B.Room));
+		};
+		Now.X = In(Moves);
+		Now.Pace = bHit ? 0.0 : (In(Moves + 0.05) - In(Moves - 0.05)) / 0.1;
+		if (bHit)
+		{
+			Now.Under = 2.9 * Smooth(0.5, BoatSinks - 0.2, Time - B.HitAt);
+			Now.Tilt = 15.0 * Smooth(0.3, 3.0, Time - B.HitAt);
+			Now.bShown = Time < B.HitAt + BoatSinks;
+			return Now;
+		}
+		Now.Drop = Smooth(B.Late - 0.08, B.Late + 0.34, Time) * (1.0 - Smooth(B.Leaves - 0.6, B.Leaves + 0.2, Time));
+		Now.bShown = Time >= VeilGathers && Time < B.Leaves + BoatGoes; // (out of the mist, and into it again)
+		return Now;
+	}
+
+	constexpr double EscortPace = 0.9; // metres a second along the coast
+	/** The destroyer at one moment: her middle, and whether she is to be seen. */
+	inline bool EscortAt(const FEscort& Of, double Time, double& OutX, double& OutY)
+	{
+		const double Way = EscortPace * Time, A = Of.Heads / 57.29578;
+		OutX = Of.X + Way * std::cos(A);
+		OutY = Of.Y + Way * std::sin(A);
+		return Of.bThere && Time >= VeilGathers && Time < Of.Until;
+	}
+
 	/** How far along its way the middle of a column is. */
 	inline double Advance(const FPlan& Plan, int Column, double Time)
 	{
 		const FColumn& C = Plan.Columns[static_cast<size_t>(Column)];
+		if (!Plan.Boats.empty())
+		{
+			return C.From + (C.To - C.From) * (C.bOnward ? Run(Plan.Lead + 0.8, Plan.HandsAt, Time) : Run(Plan.Lead + 0.8, LandTurns, Time) * (1.0 - Smooth(LandTurns, LandBack, Time)));
+		}
 		const double Close = std::min(C.To - C.From, Closing), Before = C.To - C.From - Close;
 		if (C.bOnward)
 		{
@@ -149,16 +254,92 @@ namespace TheaterMapFight
 		double Fallen = 0.0;     // a man: 0 on his feet, 1 on the ground
 		double Pace = 0.0;       // metres a second, for the dust
 		bool bShown = true, bHit = false;
+		double Moves = 0.0;      // the time by which it moves: the battle's, and what is hit moves no more
+		double Deck = 0.0;       // (over the sea) how far over the water he stands, in his boat or on its ramp; or in it, before the sand
+		bool bAboard = false;    // and whether his boat carries him
 	};
+
+	/** (Over the sea.) One of those who land: in his boat, over the ramp, up the beach to his place, and back again where it has failed. */
+	inline FPose PoseAshore(const FPlan& Plan, const FFigure& F, double Time)
+	{
+		const FColumn& C = Plan.Columns[static_cast<size_t>(F.Column)];
+		const FBoat& B = Plan.Boats[static_cast<size_t>(F.Boat)];
+		FPose Now;
+		Now.bHit = F.HitAt >= 0.0 && Time >= F.HitAt;
+		const bool bAboard = Now.bHit && F.HitAt < F.Off; // (he goes down with her)
+		const double Runs = IsVehicle(F.What) ? 0.5 : 0.15;
+		Now.Moves = Now.bHit && !bAboard ? F.HitAt + Runs * (1.0 - std::exp(-(Time - F.HitAt) / Runs)) : Time;
+		const double Phase = 6.2832 * Throw(F.Own, 11u), Rate = 1.5 + 0.9 * Throw(F.Own, 12u);
+		auto Aboard = [&](double T, double& OutX, double& OutY, double& OutHigh)
+		{
+			const FBoatPose At = BoatAt(Plan, F.Boat, T);
+			OutX = At.X - F.Back;
+			OutY = B.Y + F.Aside;
+			OutHigh = FloorHigh - At.Under;
+		};
+		// (down the ramp, and to the waist in what water there is before the sand)
+		auto Down = [&](double Before) { return FloorHigh * (1.0 - Smooth(-0.2, RampLong, Before)) - (IsVehicle(F.What) ? 0.45 : 0.62) * Smooth(RampLong - 0.3, RampLong + 1.1, Before); };
+		auto Place = [&](double T, double& OutX, double& OutY, double& OutHigh)
+		{
+			if (T <= F.Off || bAboard)
+			{
+				Aboard(T, OutX, OutY, OutHigh);
+				return;
+			}
+			double X0 = 0.0, Y0 = 0.0, High = 0.0;
+			Aboard(F.Off, X0, Y0, High);
+			const double Until = C.bOnward ? Plan.HandsAt : LandTurns;
+			const double Gone = Run(F.Off, Until, T), Mid = Smooth(0.05, 0.35, Gone) * (C.bOnward ? 1.0 - Smooth(0.75, 1.0, Gone) : 1.0);
+			OutX = X0 + (C.To + F.X - X0) * Gone + (IsMan(F.What) ? 0.45 * Mid * std::sin(Rate * 1.6 * T + Phase) : 0.0);
+			OutY = Y0 + (F.Y * (1.0 + 0.25 * Mid) - Y0) * Smooth(0.22, 0.95, Gone) + 0.3 * Mid * std::sin(Rate * T + 2.0 * Phase);
+			OutHigh = Down(OutX - B.Ground);
+			if (!C.bOnward && T > LandTurns)
+			{
+				// (back over the sand and up the ramp he came down)
+				const double Late = 0.6 * Throw(F.Own, 13u), Back = Smooth(LandTurns + Late, LandBack - 0.5 + Late, T);
+				double X1 = 0.0, Y1 = 0.0, High1 = 0.0;
+				Aboard(T, X1, Y1, High1);
+				OutX += (X1 - OutX) * Back;
+				OutY += (Y1 - OutY) * Smooth(0.0, 0.8, Back);
+				OutHigh = std::min(High1, Down(OutX - BoatAt(Plan, F.Boat, T).X));
+			}
+		};
+		Place(Now.Moves, Now.X, Now.Y, Now.Deck);
+		double X0 = 0.0, Y0 = 0.0, X1 = 0.0, Y1 = 0.0, High = 0.0;
+		Place(Now.Moves - 0.12, X0, Y0, High);
+		Place(Now.Moves + 0.12, X1, Y1, High);
+		const double VX = (X1 - X0) / 0.24, VY = (Y1 - Y0) / 0.24;
+		const bool bCarried = bAboard || Now.Moves <= F.Off || (!C.bOnward && Now.Moves > LandBack + 0.1);
+		Now.bAboard = bCarried;
+		Now.Pace = Now.bHit || bCarried ? 0.0 : std::hypot(VX, VY);
+		if (!bCarried)
+		{
+			const bool bBack = VX < -0.4;
+			const double Heading = std::atan2(bBack ? -VY : VY, std::max(std::fabs(VX), 0.8)) * 57.29578, Going = Smooth(0.3, 2.0, std::hypot(VX, VY));
+			Now.Turn = F.Turn * (C.bOnward ? Smooth(Plan.HandsAt - 0.8, Plan.HandsAt, Now.Moves) : 0.0) * (1.0 - Going) + std::min(std::max(Heading, -40.0), 40.0) * Going + (bBack && !IsVehicle(F.What) ? 180.0 * Smooth(0.4, 2.0, -VX) : 0.0);
+		}
+		if (Now.bHit && !IsVehicle(F.What))
+		{
+			Now.Fallen = Smooth(0.0, 0.32, Time - F.HitAt);
+		}
+		const bool bBoat = BoatAt(Plan, F.Boat, Time).bShown;
+		Now.bShown = bAboard ? bBoat : Now.bHit ? Time < F.HitAt + WreckLasts : C.bOnward ? Time < Plan.HandsAt && (bBoat || !bCarried) : bBoat;
+		return Now;
+	}
 
 	inline FPose Pose(const FPlan& Plan, int Which, double Time)
 	{
 		const FFigure& F = Plan.Figures[static_cast<size_t>(Which)];
+		if (F.Boat >= 0)
+		{
+			return PoseAshore(Plan, F, Time);
+		}
 		FPose Now;
 		Now.bHit = F.HitAt >= 0.0 && Time >= F.HitAt;
 		// (what is hit stays where it was: a tank runs on for a little, a man goes down in his stride)
 		const double Runs = IsVehicle(F.What) ? 0.5 : 0.15;
 		const double Moves = Now.bHit ? F.HitAt + Runs * (1.0 - std::exp(-(Time - F.HitAt) / Runs)) : Time;
+		Now.Moves = Moves;
 		const double Phase = 6.2832 * Throw(F.Own, 11u), Rate = 1.5 + 0.9 * Throw(F.Own, 12u);
 		if (F.Column >= 0)
 		{
@@ -189,14 +370,14 @@ namespace TheaterMapFight
 		else
 		{
 			// The defenders hold where they stand, their front to those who come, and when they have lost they go.
-			const double Bears = Smooth(0.0, 1.1, Time - 0.5 * F.Late) * (Plan.bWon ? 1.0 : 1.0 - Smooth(Home - 1.6, Home, Time));
+			const double Bears = Smooth(0.0, 1.1, Time - 0.5 * F.Late) * (Plan.bWon ? 1.0 : 1.0 - Smooth(Plan.Lead + Home - 1.6, Plan.Lead + Home, Time));
 			const double A = Plan.Toward / 57.29578;
 			Now.X = F.X;
 			Now.Y = F.Y;
 			Now.Turn = F.Turn * (1.0 - 0.6 * Bears) + (Leaves(F.What) ? Plan.Toward * Bears : 0.0);
 			if (Plan.bWon && Leaves(F.What))
 			{
-				const double Off = Plan.bYielded ? 0.7 + 0.7 * F.Late : Decides - 1.0 + F.Late, Pace = IsVehicle(F.What) ? 5.6 : 4.8;
+				const double Off = Plan.bYielded ? 0.7 + 0.7 * F.Late : Plan.Lead + Decides - 1.0 + F.Late, Pace = IsVehicle(F.What) ? 5.6 : 4.8;
 				const double Gone = std::max(Moves - Off, 0.0), Far = Pace * Gone * Gone / (Gone + 0.8);
 				const double Spread = 0.16 * Far * (F.Y * std::cos(A) - F.X * std::sin(A) >= 0.0 ? 1.0 : -1.0);
 				Now.X += -Far * std::cos(A) - Spread * std::sin(A);
@@ -205,7 +386,7 @@ namespace TheaterMapFight
 				// (the men turn and run, a gun is dragged off, and a tank backs away with its front to them)
 				Now.Turn += (IsVehicle(F.What) ? 0.0 : 180.0) * Smooth(0.0, 0.35, Gone);
 			}
-			Now.bShown = Now.bHit || Time < (Plan.bWon ? Fled : Home);
+			Now.bShown = Now.bHit || Time < Plan.Lead + (Plan.bWon ? Fled : Home);
 		}
 		if (Now.bHit && !IsVehicle(F.What) && F.What != EWhat::Gun)
 		{
@@ -401,14 +582,15 @@ namespace TheaterMapFight
 	{
 		const double Fired = Which * Beat;
 		const int All = static_cast<int>(Plan.Figures.size());
-		if (Plan.Attackers == 0 || Plan.Attackers == All || Plan.bYielded || Fired < 0.6 || Fired > (Plan.bWon ? Decides + 0.1 : Home - 2.0))
+		if (Plan.Attackers == 0 || Plan.Attackers == All || Plan.bYielded || Fired < 0.6 || Fired > Plan.Lead + (Plan.bWon ? Decides + 0.1 : Home - 2.0))
 		{
 			return false;
 		}
 		const uint32_t Own = Plan.Seed * 4057u + static_cast<uint32_t>(Which) * 97u;
+		const bool bOver = Fired > Plan.Lead + Decides, bAtSea = Fired < 1.5 * Plan.Lead; // (nobody fires over the ramp of his boat)
 		// (bursts from either side in turn, thinner once it is decided)
-		const bool bOurs = Throw(Plan.Seed + static_cast<uint32_t>(Which / 4), 61u) < (Fired > Decides ? 0.2 : 0.55);
-		if (Throw(Own, 1u) > (Fired > Decides ? 0.45 : 0.86))
+		const bool bOurs = Throw(Plan.Seed + static_cast<uint32_t>(Which / 4), 61u) < (bAtSea ? 0.0 : bOver ? 0.2 : 0.55);
+		if (Throw(Own, 1u) > (bOver ? 0.45 : 0.86))
 		{
 			return false;
 		}

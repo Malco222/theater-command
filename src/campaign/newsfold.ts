@@ -57,12 +57,65 @@ const headCount = (n: number): string => {
 const listed = (xs: string[]): string => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 const bare = (name: string): string => name.replace(/^the /i, '');
 
+/** A corps hit on its way over the sea (navy.ts shipCorps), or several of them in one line (`foldCrossings`). */
+export const CROSSED = /^(?<who>.+) loses? (?<men>[\d,]+) men to enemy ships and aircraft on the crossings? to (?<to>.+)\.$/;
+/**
+ * (The newcomer's night of 26 December 2026: America, April 1942, five corps shipped to Britain at one press, and five rows
+ * "XX Corps loses 817 men to enemy ships and aircraft on the crossing to Lancashire".) A country's corps hit at sea in one
+ * month are one line, from two on: how many corps, the men together, and where they went, the worst hit first. (`card`: the lines are one
+ * month's, those who sailed on his order and those who sailed as the month ended alike.)
+ */
+function foldCrossings(lines: Headline[], card: boolean): Headline[] {
+  const heaps = new Map<string, { h: Headline; men: number; to: string }[]>();
+  for (const h of lines) {
+    const m = h.arm === 'sea' && !h.head ? CROSSED.exec(h.text)?.groups : undefined;
+    if (!m) continue;
+    const key = `${card ? '' : h.turn}:${h.nat}`, x = { h, men: Number(m.men.replace(/,/g, '')), to: m.to };
+    if (heaps.has(key)) heaps.get(key)!.push(x); else heaps.set(key, [x]);
+  }
+  const folded = new Map<Headline, Headline | null>();
+  for (const xs of heaps.values()) {
+    if (xs.length < 2) continue;
+    const order = [...xs].sort((a, b) => b.men - a.men), to = [...new Set(order.map((x) => x.to))], some = to.length > NAMED + 1 ? [...to.slice(0, NAMED), `${to.length - NAMED} more places`] : to;
+    const text = `${headCount(xs.length)} corps lose ${xs.reduce((n, x) => n + x.men, 0).toLocaleString('en-US')} men to enemy ships and aircraft on the crossing${to.length > 1 ? 's' : ''} to ${listed(some)}.`;
+    xs.forEach((x, i) => folded.set(x.h, i ? null : { ...order[0].h, text }));
+  }
+  return folded.size ? lines.flatMap((h) => { const f = folded.get(h); return f === undefined ? [h] : f ? [f] : []; }) : lines;
+}
+
+/** Aircraft that take a new base because the old one is lost, besieged or bombed shut (air.ts fallBack). */
+const NEW_BASE = /^(?<why>With .+), (?<who>.+) falls back to airfields in (?<to>.+)\.$/;
+/** The same as it is read, folded or not, and a fleet's. */
+export const NEW_BASES = /^With .+, .+ (?:falls? back to airfields in|moves its base to) .+\.$/;
+/**
+ * (The late wars of 26 December 2026: "With the Rhineland lost, 2ª Divisione Aerea falls back to airfields in Lombardy",
+ * four times over in a month, one a formation; Britain read 101 such lines in November 1944.) A country's formations that leave
+ * one place for one other in a month are one line, from two on.
+ */
+function foldBases(lines: Headline[], card: boolean): Headline[] {
+  const heaps = new Map<string, Headline[]>();
+  for (const h of lines) {
+    const m = h.kind === 'event' && !h.head && !h.warn ? NEW_BASE.exec(h.text)?.groups : undefined;
+    if (!m) continue;
+    const key = `${card ? '' : h.turn}:${h.nat}:${m.why}:${m.to}`;
+    if (heaps.has(key)) heaps.get(key)!.push(h); else heaps.set(key, [h]);
+  }
+  const folded = new Map<Headline, Headline | null>();
+  for (const xs of heaps.values()) {
+    if (xs.length < 2) continue;
+    const { why, to } = NEW_BASE.exec(xs[0].text)!.groups!;
+    xs.forEach((h, i) => folded.set(h, i ? null : { ...h, text: `${why}, ${headCount(xs.length).toLowerCase()} air units fall back to airfields in ${to}.` }));
+  }
+  return folded.size ? lines.flatMap((h) => { const f = folded.get(h); return f === undefined ? [h] : f ? [f] : []; }) : lines;
+}
+
 /**
  * The month's news with its floods folded, in the same order: a folded line stands where the first of its kind stood.
  * Every other line is the very object that came in. The countries named first are those whose goods have a name of
  * their own (chrome or oil, before "exports"), then those whose own ground is worth most.
  */
-export function foldFloods(g: Game, lines: Headline[]): ReadLine[] {
+export function foldFloods(g: Game, news: Headline[], card = false): ReadLine[] {
+  const lines = foldBases(foldCrossings(news, card), card);
   const heaps = new Map<string, { kind: Kind; power: string; at: Headline[]; who: Map<Nation, boolean> }>();
   let byName: Map<string, Nation> | null = null;
   for (const h of lines) {

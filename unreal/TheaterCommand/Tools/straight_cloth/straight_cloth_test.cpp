@@ -19,6 +19,7 @@
 #include <sstream>
 
 void FLandCloth::OutAll() {}
+int LandClothPlain::Asked() { return 0; } // (tc.Speed.PlainMen as it comes: no plainer body made)
 
 namespace
 {

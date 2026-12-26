@@ -247,7 +247,7 @@ namespace LandReveal
 		return Was;
 	}
 
-	LandGeneralEye::OpenShot FindEnd(const LandFeed::Recording& Rec, int Side, double Battle, double Facing, const LandEye::World& World, const LandGeneralEye::Settings& Eye)
+	LandGeneralEye::OpenShot FindEnd(const LandFeed::Recording& Rec, int Side, double Battle, double Facing, const LandEye::World& World, const LandGeneralEye::Settings& Eye, const std::vector<Vec>& Not)
 	{
 		LandGeneralEye::OpenShot Best;
 		if (!World.Height) return Best;
@@ -299,15 +299,29 @@ namespace LandReveal
 		const size_t Every = std::max<size_t>(1, His.size() / 200);
 		for (size_t I = 0; I < His.size(); ++I)
 			if (His[I].bVehicle || I % Every == 0) Asked.push_back(&His[I]);
+		// (a man in corn to his chest is no man in a picture from up there)
+		std::vector<double> Worth;
+		for (const One* const O : Asked)
+			Worth.push_back((O->bVehicle ? (O->bTank ? 8.0 : 2.0) / static_cast<double>(Every) : O->bLine ? 1.0 : 0.3) * (O->bVehicle || CornAt(World, O->X1, O->Y1) < 0.9 ? 1.0 : 0.25));
 		struct View
 		{
 			double Score = 0.0, Heading = 0.0, Up = 0.0, Tilt = 0.0;
-			Vec LookAt, Eye;
+			/** Men by how large they are in it, those close by, the share of all he has, what the tank beside it is worth, and what it costs. */
+			double Near = 0.0, Close = 0.0, Held = 0.0, Beside = 0.0, Less = 0.0;
+			Vec LookAt, Eye, Tank;
+		};
+		// (what a view is worth where a share Open of those near it are really seen)
+		auto Marks = [](const View& V, double Open, bool bTank)
+		{
+			const double Close = V.Close * Open;
+			return 2.4 * std::min(1.0, V.Near * Open / 130.0) + 1.4 * std::min(1.0, Close / 70.0) + 1.2 * V.Held * Open + (bTank ? V.Beside : 0.0) - V.Less - 0.8 * std::max(0.0, 1.0 - Close / 30.0) - 1.0 * (1.0 - Open);
 		};
 		std::vector<View> Views;
 		const double HalfWide = 34.0 * Rad;
+		// (as large as in a crowd scene up to Large metres off; a man past Dots is a dot)
+		constexpr double Large = 110.0, Dots = 300.0;
 		struct Height { double Up, Tilt, Cost; };
-		const Height Heights[] = { { Eye.HillUp, Eye.HillTilt, 0.0 }, { Eye.HillUp * 1.4, Eye.HillTilt + 4.0, 0.25 }, { Eye.HillUp * 1.9, Eye.HillTilt + 9.0, 0.6 } };
+		const Height Heights[] = { { 18.0, 10.0, 0.0 }, { 25.0, 12.5, 0.12 }, { Eye.HillUp, Eye.HillTilt, 0.3 }, { Eye.HillUp * 1.4, Eye.HillTilt + 4.0, 0.55 }, { Eye.HillUp * 1.9, Eye.HillTilt + 9.0, 0.9 } };
 		for (const Height& Hi : Heights)
 			for (const Post& U : Posts)
 				for (int Aside = -3; Aside <= 3; ++Aside)
@@ -321,23 +335,33 @@ namespace LandReveal
 					const Vec Fwd(std::sin(V.Heading), std::cos(V.Heading), 0.0);
 					V.LookAt = Vec(U.X + Fwd.X * (Behind - ToUnit), U.Y + Fwd.Y * (Behind - ToUnit), 0.0);
 					if (V.LookAt.X < -Eye.Margin || V.LookAt.Y < -Eye.Margin || V.LookAt.X > Rec.Ground.W + Eye.Margin || V.LookAt.Y > Rec.Ground.H + Eye.Margin) continue;
+					bool bNot = false;
+					for (const Vec& Q : Not) bNot = bNot || std::hypot(V.LookAt.X - Q.X, V.LookAt.Y - Q.Y) < NotNear;
+					if (bNot) continue;
 					V.Eye = Vec(V.LookAt.X - Fwd.X * Behind, V.LookAt.Y - Fwd.Y * Behind, 0.0);
 					V.Eye.Z = World.Height(V.LookAt.X, V.LookAt.Y) + Hi.Up;
 					if (V.Eye.Z - World.Height(V.Eye.X, V.Eye.Y) < 0.6 * Hi.Up) continue;
 					// (what it holds: his men near most, the rest by how small they are; a tank as eight men; and how many
-					// of all he has are in it at all)
-					double Near = 0.0, Held = 0.0, Of = 0.0;
-					for (const One* const O : Asked)
+					// of all he has are in it at all. Fewer than a platoon close by is a picture of a field, whatever stands
+					// farther off)
+					double Near = 0.0, Close = 0.0, Held = 0.0, Of = 0.0;
+					for (size_t K = 0; K < Asked.size(); ++K)
 					{
-						const double Dx = O->X1 - V.Eye.X, Dy = O->Y1 - V.Eye.Y, On = Dx * Fwd.X + Dy * Fwd.Y, Off = Dx * Fwd.Y - Dy * Fwd.X;
-						const double Worth = O->bVehicle ? (O->bTank ? 8.0 : 2.0) / static_cast<double>(Every) : O->bLine ? 1.0 : 0.3;
-						Of += Worth;
+						const double Dx = Asked[K]->X1 - V.Eye.X, Dy = Asked[K]->Y1 - V.Eye.Y, On = Dx * Fwd.X + Dy * Fwd.Y, Off = Dx * Fwd.Y - Dy * Fwd.X;
+						Of += Worth[K];
 						if (On < 1.3 * Hi.Up || On > 900.0 || std::abs(std::atan2(Off, On)) > HalfWide) continue;
-						Held += Worth;
-						Near += Worth * (On < 150.0 ? 1.0 : 150.0 * 150.0 / (On * On));
+						Held += Worth[K] * (On < Dots ? 1.0 : Dots * Dots / (On * On));
+						Near += Worth[K] * (On < Large ? 1.0 : Large * Large / (On * On));
+						Close += On < 0.6 * Large ? Worth[K] : 0.0;
 					}
 					if (Near <= 0.0) continue;
-					V.Score = 2.4 * std::min(1.0, Near * static_cast<double>(Every) / 130.0) + 1.2 * Held / std::max(1.0, Of) + (U.Dx * Fwd.X + U.Dy * Fwd.Y > 0.35 * std::hypot(U.Dx, U.Dy) ? 0.8 - std::hypot(U.Dx, U.Dy) / 180.0 : 0.0) - 0.05 * std::abs(Aside) - Hi.Cost;
+					V.Beside = U.Dx * Fwd.X + U.Dy * Fwd.Y > 0.35 * std::hypot(U.Dx, U.Dy) ? 0.8 - std::hypot(U.Dx, U.Dy) / 180.0 : 0.0;
+					V.Tank = Vec(U.X + U.Dx, U.Y + U.Dy, 0.0);
+					V.Near = Near * static_cast<double>(Every);
+					V.Close = Close * static_cast<double>(Every);
+					V.Held = Held / std::max(1.0, Of);
+					V.Less = 0.05 * std::abs(Aside) + Hi.Cost;
+					V.Score = Marks(V, 1.0, true);
 					Views.push_back(V);
 				}
 		std::stable_sort(Views.begin(), Views.end(), [](const View& A, const View& B) { return A.Score > B.Score; });
@@ -352,21 +376,41 @@ namespace LandReveal
 				if (World.Solid(From + Way * (D / Long), -1) == 2) return false;
 			return true;
 		};
+		// (up to 160 that show some of his men: with 48 the seven tanks under an avenue's trees filled the list, and the
+		// company in the open behind them was never asked; under a jungle's roof the best of them, low as they are, show
+		// none, and a view that is shut costs next to nothing)
 		double Most = -1e9;
-		for (size_t K = 0; K < Views.size() && K < 48; ++K)
+		int Shown = 0;
+		std::vector<const View*> Weighed;
+		for (size_t K = 0; K < Views.size() && K < 960 && Shown < 160; ++K)
 		{
 			const View& V = Views[K];
 			// (nothing it is still to be weighed for can bring it over one already weighed)
 			if (V.Score + 1.4 <= Most) break;
+			// (and one that stands where another has been weighed is no other)
+			bool bSame = false;
+			for (const View* const W : Weighed) bSame = bSame || (W->Up == V.Up && std::abs(Turn(W->Heading, V.Heading)) < 0.1 && std::hypot(W->Eye.X - V.Eye.X, W->Eye.Y - V.Eye.Y) < 4.0);
+			if (bSame) continue;
+			Weighed.push_back(&V);
 			const Vec Fwd(std::sin(V.Heading), std::cos(V.Heading), 0.0), Right(Fwd.Y, -Fwd.X, 0.0);
-			int Clear = 0, All = 0, Turn1 = 0;
-			for (const One* const O : Asked)
+			// (each for what he was weighed as: a platoon of tanks under an avenue's trees was what one view was taken for, and
+			// it ended over an empty meadow)
+			int Clear = 0, Turn1 = 0;
+			double Seen1 = 0.0, All = 0.0;
+			for (size_t I = 0; I < Asked.size(); ++I)
 			{
+				const One* const O = Asked[I];
 				const double Dx = O->X1 - V.Eye.X, Dy = O->Y1 - V.Eye.Y, On = Dx * Fwd.X + Dy * Fwd.Y, Off = Dx * Right.X + Dy * Right.Y;
-				if (On < 1.3 * V.Up || On > 320.0 || std::abs(std::atan2(Off, On)) > HalfWide || Turn1++ % 3 != 0) continue;
-				++All;
-				Clear += OpenTo(V.Eye, Vec(O->X1, O->Y1, O->Z + 1.2)) ? 1 : 0;
+				if (On < 1.3 * V.Up || On > 320.0 || std::abs(std::atan2(Off, On)) > HalfWide || (!O->bVehicle && Turn1++ % 3 != 0)) continue;
+				const double Of = Worth[I] * (O->bVehicle ? 1.0 : 3.0) * (On < Large ? 1.0 : Large * Large / (On * On));
+				All += Of;
+				const Vec Chest(O->X1, O->Y1, World.Height(O->X1, O->Y1) + (O->bVehicle ? 1.8 : 1.2));
+				if (!OpenTo(V.Eye, Chest) || (World.Open && !World.Open(V.Eye, Chest))) continue; // (nor behind a fold of the ground)
+				++Clear;
+				Seen1 += Of;
 			}
+			if (Clear == 0) continue;
+			++Shown;
 			int Far = 0, FarAll = 0;
 			for (const double On : { 300.0, 600.0, 900.0 })
 				for (int J = -5; J <= 5; J += 2)
@@ -377,9 +421,15 @@ namespace LandReveal
 					++FarAll;
 					Far += OpenTo(V.Eye, Vec(X, Y, World.Height(X, Y) + 2.0)) ? 1 : 0;
 				}
-			if (Clear == 0) continue;
-			const double Open = static_cast<double>(Clear) / std::max(1, All), Field = FarAll > 0 ? static_cast<double>(Far) / FarAll : 0.0;
-			const double Score = V.Score - 2.0 * (1.0 - Open) + 1.4 * Field;
+			const double Open = Seen1 / std::max(1e-6, All), Field = FarAll > 0 ? static_cast<double>(Far) / FarAll : 0.0;
+			// (and the tank it begins beside counts only where she is seen)
+			bool bTank = V.Beside > 0.0;
+			if (bTank)
+			{
+				const Vec Hull(V.Tank.X, V.Tank.Y, World.Height(V.Tank.X, V.Tank.Y) + 1.8);
+				bTank = OpenTo(V.Eye, Hull) && (!World.Open || World.Open(V.Eye, Hull));
+			}
+			const double Score = Marks(V, Open, bTank) + 1.4 * Field;
 			if (Score <= Most) continue;
 			Most = Score;
 			Best.bFound = true;
@@ -620,9 +670,23 @@ namespace LandReveal
 		{
 			std::stable_sort(All.begin(), All.end(), [](const Try& A, const Try& B) { return A.Score > B.Score; });
 			int Mine = 0;
-			for (Try& T : All)
+			// (the best four beside each man first, the rest of them only when no man's four are clear: among men who stand
+			// close or under trees sixty ways were flown round three of them)
+			std::vector<std::pair<int, int>> Had;
+			std::vector<char> Done(All.size(), 0);
+			for (const bool bRest : { false, true })
+			for (size_t K = 0; K < All.size(); ++K)
 			{
+				Try& T = All[K];
 				if (Mine >= Most) break;
+				if (Done[K]) continue;
+				if (!bRest)
+				{
+					auto It = std::find_if(Had.begin(), Had.end(), [&T](const std::pair<int, int>& H) { return H.first == T.P.Man; });
+					if (It == Had.end()) It = Had.insert(Had.end(), { T.P.Man, 0 });
+					if (++It->second > 4) continue;
+				}
+				Done[K] = 1;
 				++Mine;
 				++Flown;
 				LayHeights(T.P, T.P.Eye.Z - World.Height(T.P.Eye.X, T.P.Eye.Y));
@@ -677,6 +741,11 @@ namespace LandReveal
 				}
 		}
 		if (Fly(All, Set.Flown)) return Best;
+		if (Set.bAmongOnly)
+		{
+			Best.Tried = Flown;
+			return Best;
+		}
 
 		// Over their heads: a few metres up and behind them, looking down on them a little.
 		All.clear();
@@ -706,6 +775,52 @@ namespace LandReveal
 		Best.bFound = false;
 		Best.Tried = Flown;
 		return Best;
+	}
+
+	Plan FindWhole(const LandFeed::Recording& Rec, int Side, double Battle, double Pace, double Facing, const LandEye::World& World, LandGeneralEye::Eye& Own, LandGeneralEye::OpenShot& OutShot, const LandGeneralEye::Settings& Eye, const Settings& Set)
+	{
+		Settings Among = Set;
+		Among.bAmongOnly = true;
+		OutShot = LandGeneralEye::OpenShot();
+		LandGeneralEye::Eye FirstEye = Own;
+		LandEye::Pose FirstEnd;
+		std::vector<Vec> Not;
+		int Tried = 0;
+		for (int K = 0; K < Ends; ++K)
+		{
+			const LandGeneralEye::OpenShot Shot = FindEnd(Rec, Side, Battle, Facing, World, Eye, Not);
+			if (!Shot.bFound) break;
+			LandGeneralEye::Input Press;
+			Press.bOpen = true;
+			Press.OpenAt = Shot.LookAt;
+			Press.OpenHeading = Shot.Heading;
+			Press.OpenUp = Shot.Up;
+			Press.OpenTilt = Shot.Tilt;
+			// (tried on a copy: where no way to it is clear, his own view stays where he left it)
+			LandGeneralEye::Eye Its = Own;
+			const LandEye::Pose End = Rest(Its, Press, Battle);
+			if (K == 0)
+			{
+				OutShot = Shot;
+				FirstEye = Its;
+				FirstEnd = End;
+			}
+			Plan P = Find(Rec, Side, Battle, Pace, World, End, Among);
+			Tried += P.Tried;
+			if (P.bFound)
+			{
+				P.Tried = Tried;
+				OutShot = Shot;
+				Own = Its;
+				return P;
+			}
+			Not.push_back(Shot.LookAt);
+		}
+		if (Not.empty()) return Plan();
+		Plan P = Find(Rec, Side, Battle, Pace, World, FirstEnd, Set);
+		P.Tried += Tried;
+		if (P.bFound) Own = FirstEye;
+		return P;
 	}
 
 	void Runner::Begin(const Plan& P)

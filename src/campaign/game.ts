@@ -30,10 +30,10 @@ import { RES, fuelAir, fuelMet, fuelSlows, hungerLost, resourcesTick, shortAttac
 import { restRipens } from './grounded';
 import { armDrafts, armShares, armWants, riflesMonth } from './rifles';
 import { crown, warGoesOn } from './domination';
-import { colonyLarders, exileMonth, inExile, newHome, newHomeWorth, sailAway } from './exile';
+import { colonyLarders, exileMonth, exileOver, inExile, newHome, newHomeWorth, sailAway } from './exile';
 import { afterFall, recordFall, rememberWars, retaken, standsFreed } from './liberation';
 import { honour } from './guarantees';
-import { MORALE, forceMorale, heart, moraleBattle, moraleCapital, moraleMonth, moraleWord, nerve, raiseMorale, restedDrafts, restedMonth, restedOrg } from './morale';
+import { MORALE, RESTED, forceMorale, heart, moraleBattle, moraleCapital, moraleMonth, moraleWord, nerve, raiseMorale, restWord, restedDrafts, restedMonth, restedOrg } from './morale';
 import { railTownsMonth } from './railtowns';
 import { civicDrafts, civicSum, growTowns, handedOver, holdersNow, hospitalNear, hospitalWorth } from './buildings';
 import { tradeTick } from './trade';
@@ -173,7 +173,8 @@ export function capitalDistances(g: Game, capital: number): Int16Array {
   return d;
 }
 
-export function createGame(seed: number, human: string | null): Game {
+/** (`drawn` false: a wider world is laid over this one at once, which counts the distances to each capital and draws the supply picture itself, save.ts.) */
+export function createGame(seed: number, human: string | null, drawn = true): Game {
   const md = mapData as any;
   const regions: Region[] = md.regions.map(regionOf);
   const byName: Record<string, Region> = {};
@@ -198,7 +199,7 @@ export function createGame(seed: number, human: string | null): Game {
   setupResearch(g);
   // Depots: home regions that can feed an army even when cut off from the capital.
   (md.regions as any[]).forEach((r) => { if (r.flags.depot) g.flags['depot:' + r.id] = 1; });
-  for (const n of Object.values(nations)) if (n.capital >= 0) g.capDist[n.id] = capitalDistances(g, n.capital);
+  if (drawn) for (const n of Object.values(nations)) if (n.capital >= 0) g.capDist[n.id] = capitalDistances(g, n.capital);
   // 1 September 1939.
   setWar(g, 'GER', 'POL');
   setWar(g, 'SVK', 'POL');
@@ -208,7 +209,7 @@ export function createGame(seed: number, human: string | null): Game {
   headline(g, 'war', 'Germany invades Poland. Britain and France declare war on Germany.', 'GER');
   for (const n of Object.values(nations)) n.armyPeak = armySize(g, n.id);
   openingStations(g);
-  computeSupply(g);
+  if (drawn) computeSupply(g);
   return g;
 }
 
@@ -2093,10 +2094,13 @@ export function weekOf(c: Corps, cost: number): number {
  */
 const armyQuality = (g: Game, c: Corps): number => raisedQuality(g, c) ?? g.nations[c.nat].quality;
 
+/** What its rest leaves a corps of its strength: 1 for a fresh one, about two thirds for a worn one. */
+const restMul = (c: Corps): number => Math.sqrt(0.15 + 0.85 * c.org);
+
 export function corpsBase(g: Game, c: Corps): number {
   // Tanks and lorries, or rifles and guns: a corps is as good as the designs it has been issued.
   const kit = techMul(g, c.nat, c.kind === 'arm' || c.kind === 'mot' ? 'armour' : 'infantry');
-  return c.divs * c.str * Math.sqrt(0.15 + 0.85 * c.org) * armyQuality(g, c) * (0.85 + 0.4 * c.xp) * (c.supplied || fortRow(g, c) ? 1 : cmdCutOff(g, c)) * kit;
+  return c.divs * c.str * restMul(c) * armyQuality(g, c) * (0.85 + 0.4 * c.xp) * (c.supplied || fortRow(g, c) ? 1 : cmdCutOff(g, c)) * kit;
 }
 
 /** Share of the usual losses a defender takes when the attack is beaten off. */
@@ -2194,6 +2198,12 @@ export const monthsUnfed = (org = 1): number => Math.max(1, Math.ceil(org / UNFE
  */
 export const handsUpIn = (g: Game, c: Corps): number | null =>
   (c.supplied || fortRow(g, c) || (farOn(g) && witherAt(g, c, enemyAshore(g, c))) ? null : monthsUnfed(c.org));
+/**
+ * (The second night of whole campaigns, 26 December 2026.) A corps that ended its last month hungry and has marched back to
+ * ground its supplies reach: it is fed as this month ends (startPhase draws supply before it counts the hungry), so its card
+ * tells it to march no more. It fights as a hungry one until then.
+ */
+export const backInReach = (g: Game, c: Corps): boolean => !c.supplied && !!g.supply[c.nat]?.[c.reg];
 
 function airOf(g: Game, nats: Set<string>, enemies: Set<string>): number {
   const us = [...nats], them = [...enemies];
@@ -2240,6 +2250,8 @@ export interface Assessment {
    * garrison stands in the town, the guard is in this battle behind its walls, and the town falls with the field.
    */
   guard?: number;
+  /** The battles the attackers have behind them, in the ticket's words (the grand campaign): the fogged ticket says no more of either side. */
+  blooded?: string;
   /**
    * What the attack faces (the grand campaign; null everywhere else): the defence's anti-tank strength and what it is
    * made of, who pays (what each arm in the attack loses, as a multiple of the usual share), and the facts the battle
@@ -2829,6 +2841,7 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
         : 'Winning here wins the country round it. The town must then be stormed or starved out, unless it opens its gates',
     });
   }
+  let blooded = '';
   if (wide && defenders.length) {
     // Training and experience decide as many fights as numbers do: said in words, division for division.
     const grade = (cs: Corps[]): { worth: number; army: number; xp: number } => {
@@ -2841,13 +2854,14 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
     // (Battles behind them, and no more: a new corps of the best trained army read "Green attackers", the land battle
     // testers, 26 December 2026. How well they are trained is in the line below.)
     const word = (xp: number): string => (xp < 0.2 ? 'new to battle' : xp < 0.45 ? 'with some battles behind them' : xp < 0.7 ? 'seasoned' : 'veterans');
+    blooded = `Attackers ${word(ours.xp)}`;
     if (ratio >= 1.1 || ratio <= 1 / 1.1) {
       const better = ratio > 1 ? 'defending' : 'attacking', worse = ratio > 1 ? 'attacking' : 'defending';
       const k = ratio > 1 ? ratio : 1 / ratio;
       const armyK = ratio > 1 ? theirs.army / ours.army : ours.army / theirs.army, xpK = k / armyK;
       const why = [armyK >= 1.04 ? 'the better trained and led army' : '', xpK >= 1.04 ? 'the more experienced troops' : ''].filter(Boolean);
       lines.push({
-        label: 'Troops', value: `Attackers ${word(ours.xp)}, defenders ${word(theirs.xp)}`,
+        label: 'Troops', value: `${blooded}, defenders ${word(theirs.xp)}`,
         effect: `Division for division the ${better} side is the stronger${why.length ? `, as ${listAnd(why)}` : ''}: each ${better} division counts for about ${k.toFixed(1)} ${worse} ones`,
       });
     }
@@ -3108,6 +3122,20 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
     const effect = [fx(heartA, 'Attack'), fx(heartD, 'defence')].filter(Boolean).join(', ');
     lines.push({ label: 'Morale', value, effect: effect ? effect[0].toUpperCase() + effect.slice(1) : undefined });
   }
+  // Rest: said only where a side is tired, for tired troops cost him as many battles as a river does, and the card named
+  // every other reason but this one (the land battle testers, SCREENS8-1, 26 December 2026).
+  if (wide) {
+    const rest = (cs: Corps[]): { word: string; cut: number } | null => {
+      let w = 0, org = 0, left = 0;
+      for (const c of cs) { const k = c.divs * c.str; w += k; org += k * c.org; left += k * restMul(c); }
+      return w > 0 && org / w < RESTED ? { word: restWord(org / w).toLowerCase(), cut: Math.round((1 - left / w) * 100) } : null;
+    };
+    const ra = rest(attackers), rd = rest(defenders);
+    if (ra || rd) lines.push({
+      label: 'Rest', value: [ra ? `Attackers ${ra.word}` : '', rd ? `${ra ? 'defenders' : 'Defenders'} ${rd.word}` : ''].filter(Boolean).join(', '),
+      effect: `${[ra ? `Attack down ${ra.cut}%` : '', rd ? `${ra ? 'defence' : 'Defence'} down ${rd.cut}%` : ''].filter(Boolean).join(', ')}${ra ? '. A month without fighting rests an army' : ''}`,
+    });
+  }
   // (Release 2, wornout.ts) Worn out in the line: said only where a corps of either side has lost some of its edge.
   if (spentA > 0 || spentD > 0) {
     const pct = (x: number): number => Math.round(x * 100);
@@ -3180,7 +3208,7 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
   const overrun = gunsRule(g) && !town && !guarded && defenders.some((c) => c.kind === 'art' || isTeam(c)) && defenders.every((c) => c.kind === 'art' || c.kind === 'eng' || isTeam(c));
   if (overrun) lines.push(GUNS_OVERRUN);
   if (overrun) dice = today;
-  return { A, D, odds: overrun ? Math.max(A / D, OVERRUN_ODDS / dice[0]) : A / D, lines, defenders, dice, ...(dice !== today ? { luck: today } : {}), prepared, works, wear, weight, tired, faced, ...(overrun ? { overrun } : {}), ...(guarded > 0 ? { guard: guarded } : {}), ...(close ? { air: close } : {}), ...(teamFx ? { teamFire: teamFx } : {}), ...(stand !== 1 ? { stand } : {}), ...(tanksFx ? { tanks: tanksFx } : {}) };
+  return { A, D, odds: overrun ? Math.max(A / D, OVERRUN_ODDS / dice[0]) : A / D, lines, defenders, dice, ...(dice !== today ? { luck: today } : {}), prepared, works, wear, weight, tired, faced, ...(overrun ? { overrun } : {}), ...(blooded ? { blooded } : {}), ...(guarded > 0 ? { guard: guarded } : {}), ...(close ? { air: close } : {}), ...(teamFx ? { teamFire: teamFx } : {}), ...(stand !== 1 ? { stand } : {}), ...(tanksFx ? { tanks: tanksFx } : {}) };
 }
 
 function reportUnit(c: Corps): ReportUnit {
@@ -5076,16 +5104,23 @@ export function victorOf(g: Game, nat: string): string | null {
   return best;
 }
 
+/**
+ * The ground of its own side nearest to a corps that can stand where it is no longer.
+ * (The grand campaign on the whole world: the nearest with room for it, and only where none has any the nearest of all.
+ * As Poland fell to him in March 1941, eight German corps that stood on its last ground walked into Warsaw beside the five
+ * that had just stormed it, 13 where five fit, and all of them could attack from there together.)
+ */
 function nearestFriendly(g: Game, c: Corps): Region | null {
-  const seen = new Uint8Array(g.regions.length);
+  const seen = new Uint8Array(g.regions.length), roomy = farOn(g) && g.flags.open === 1;
   const q = [c.reg];
+  let first: Region | null = null;
   seen[c.reg] = 1;
   for (let i = 0; i < q.length; i++) {
     const r = g.regions[q[i]];
-    if (allied(g, c.nat, fieldCtrl(g, r)) && q[i] !== c.reg) return r;
+    if (allied(g, c.nat, fieldCtrl(g, r)) && q[i] !== c.reg) { if (!roomy || hasRoom(g, r, c)) return r; first ??= r; }
     for (const j of r.nb) if (!seen[j]) { seen[j] = 1; q.push(j); }
   }
-  return null;
+  return first;
 }
 
 /** `said`: the news of the fall in other words than "capitulates to" (a country that asks for terms, ruling 196). */
@@ -5105,7 +5140,10 @@ export function capitulate(g: Game, nat: string, by: string, said?: string): voi
   // In the last act of the grand campaign nobody signs an armistice: a fallen France is simply conquered. So is a
   // France that had been liberated and falls a second time.
   // (Anything goes has no script, noscript.ts: nor is there a Vichy or a pact over Poland there. Whoever falls, falls alike.)
-  const armistice = nat === 'FRA' && !g.flags.dom && !X.freedOn && !noScript(g);
+  // A player's France led from its colonies (exile.ts) has no south left to keep: the country at home fell months ago. Its
+  // last word signed an armistice all the same, and a Vichy France stood up with Dakar and Casablanca, or with no ground at all
+  // (found by breaking the game on purpose, 26 December 2026).
+  const armistice = nat === 'FRA' && !g.flags.dom && !X.freedOn && !noScript(g) && !inExile(g, nat);
   delete X.freedOn;
   // The far side (ruling 199(b)): its forces on far ground that passes into keeping stay at their posts and answer to the keeper.
   const keeping = keptForces(g, nat, by, armistice ? (r) => r.vichy : undefined);
@@ -5192,7 +5230,7 @@ export function capitulate(g: Game, nat: string, by: string, said?: string): voi
     // (The far side: home only while its own side holds the capital: `refugeHeld`. With the capital the enemy's the
     // corps goes to the nearest ground its side holds, or with none lays down its arms where it stands.)
     if (N.seaSupply && N.capital >= 0 && (!r.seas.length || seaOpenAt(g, c.nat, r)) && !(farOn(g) && !allied(g, c.nat, g.regions[N.capital].ctrl))) {
-      place(g, c, g.regions[N.capital]);
+      place(g, c, homeQuay(g, c));
       c.str *= 0.7; c.org = 0.3; c.ap = 0;
       if (evacNews(g, c.nat)) { headline(g, 'event', `${N.adj} troops are evacuated from the Continent, leaving their heavy equipment behind.`, c.nat, undefined, { arm: 'land', lost: c.nat }); }
     } else {
@@ -5201,6 +5239,7 @@ export function capitulate(g: Game, nat: string, by: string, said?: string): voi
     }
   }
   handedOver(g, was);
+  exileOver(g, nat);
   // (Release 2, atom.ts) Its atomic project ends with it, and whoever holds the plants' ground takes the papers.
   atomFallen(g, nat, by);
   // The fall of one nation can bring down another.
@@ -7643,15 +7682,18 @@ const worksDue = (g: Game, t: { opens?: number }): boolean => t.opens === undefi
  * Field works in the desert, and on the eastern front where history is followed, by history's calendar: in the month named, whoever of the nations listed holds the
  * place digs it in to that level, or strips its defences down to it. The works face the open desert: an attack
  * from ground of the same colony meets them. Works marked 'taken' are a beachhead's: they are dug as the month
- * closes by a holder who won the place in that month, where the others are dug as his month opens.
+ * closes by a holder who won the place in that month, where the others are dug as his month opens. Works 'against' a
+ * country are dug, and told, only by a holder at war with it while it stands: Anzio lies under German guns only while
+ * there is a German army (a war of December 2026 told of them in the month after Germany's surrender).
  */
 function desertWorks(g: Game, nat: string, closing = false): void {
   // A theatre outside the desert can list works of its own in theatres.json: they are dug the same way.
-  const rows: [number, string, number, string[], string, { taken?: boolean; port?: boolean; vs?: string[] }?][] = [...(DESERT.works ?? []), ...(g.flags.open !== 1 ? EASTERN.works ?? [] : []), ...THEATRE_LIST.flatMap((t) => (worksDue(g, t) ? t.works ?? [] : []))];
+  const rows: [number, string, number, string[], string, { taken?: boolean; port?: boolean; vs?: string[]; against?: string }?][] = [...(DESERT.works ?? []), ...(g.flags.open !== 1 ? EASTERN.works ?? [] : []), ...THEATRE_LIST.flatMap((t) => (worksDue(g, t) ? t.works ?? [] : []))];
   for (const [when, place, lv, holders, news, o] of rows) {
     const r = g.byName[place];
     if (closing && !o?.taken) continue;
     if (when !== g.turn || !r || r.ctrl !== nat || !holders.includes(nat)) continue;
+    if (o?.against && !(g.nations[o.against]?.alive && atWar(g, nat, o.against))) continue;
     // Nothing to do where the works already stand as the row wants them: the same level, facing the same way, the harbour built.
     const faces = o?.vs ?? r.fort?.vs ?? [r.owner];
     if ((r.fort?.lv ?? 0) === lv && (!o?.vs || (r.fort?.vs ?? []).join() === o.vs.join()) && (!o?.port || r.port)) continue;
@@ -8143,8 +8185,8 @@ export function startPhase(g: Game, nat: string): void {
   armDrafts(g, nat, army, want, share, arm);
   if (menRules(g) && nat === g.human) {
     const level = menWarning(g, nat), left = menWords(menLeft(g, nat) * MEN_PER_DIV), start = menWords(poolAtStart(g, nat) * MEN_PER_DIV);
-    // What he can do about it is said with the warning: the say he has over the call-up is in the ledger.
-    const say = `In the ledger you can call the next class up early${standingCallUp(g, nat) ? ', or hold the standing call-up so that the men go to the corps in the field' : ''}.`;
+    // What he can do about it is said with the warning: the say he has over the call-up is on the page of the reserve.
+    const say = `On the page THE RESERVE OF MEN you can call the next class up early${standingCallUp(g, nat) ? ', or hold the standing call-up so that the men go to the corps in the field' : ''}.`;
     if (level === 1) headline(g, 'info', `The reserve of men is thinning: ${left} are left of the ${start} the war began with. Every loss made good and every new corps is taken from it. ${say}`, nat);
     else if (level === 2) headline(g, 'info', `The reserve of men is running short: ${left} are left, under ${Math.round(MANPOWER.warn[1] * 100)}% of what the war began with. Spare the armies, or the day comes when losses cannot be made good. ${say}`, nat);
     else if (level === 3) headline(g, 'info', 'The reserve of men is spent. From now on only the class that comes of age each month reaches the armies, and no new corps can be raised.', nat);
@@ -8176,7 +8218,7 @@ export function startPhase(g: Game, nat: string): void {
     const key = `debt:${nat}`;
     if (n.pp < 0 && g.flags[key] === undefined) {
       g.flags[key] = g.turn;
-      if (nat === g.human) headline(g, 'info', `The treasury is empty. Until the books balance again no replacements go out to the armies, nothing new can be ordered, and unpaid troops rest badly and begin to drift away. Open the ledger to see where the money goes.`, nat);
+      if (nat === g.human) headline(g, 'info', `The treasury is empty. Until the books balance again no replacements go out to the armies, nothing new can be ordered, and unpaid troops rest badly and begin to drift away. The MONEY page shows where the money goes.`, nat);
     } else if (n.pp >= 0 && g.flags[key] !== undefined) {
       delete g.flags[key];
       if (nat === g.human) headline(g, 'info', `The books balance again: the treasury is out of debt.`, nat);

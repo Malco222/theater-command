@@ -2971,6 +2971,27 @@ namespace
 			SeaShow::ManOut Giving;
 			Giving.Doing = SeaShow::Swim::HandsUp;
 			Giving.Nation = Sailors.Army(K);
+			{
+				// (off a ship that rolls over he slid into the sea as he sat, or was there when the picture was: he comes up through
+				// it. The splash clip begins with him upright on the water)
+				SeaSailors::Aboard Below;
+				Below.bFromBelow = true;
+				double Was = 0.0, Fastest = 0.0, Deep = 0.0, Last = 0.0;
+				bool bPlunges = false;
+				for (int S = 0; S <= 180; ++S)
+				{
+					SeaShow::ManOut Man;
+					Man.Doing = S < 90 ? SeaShow::Swim::Swim : SeaShow::Swim::Tread;
+					const SeaSailors::Placed Up = Sailors.Place(K, Man, Below, 100.0 + S / 30.0, 100.0);
+					bPlunges = bPlunges || Up.What == Act::Enter;
+					Fastest = S > 0 ? std::max(Fastest, std::fabs(Up.Z - Was) * 30.0) : 0.0;
+					Was = Up.Z;
+					Deep = S == 0 ? Up.Z : Deep;
+					Last = Up.Z;
+				}
+				Check(!bPlunges && Deep < -1.4 && std::fabs(Last) < 0.05 && Fastest < 4.0,
+				      N + F("a man who slid into the sea comes up through it: from %.2f m to %.2f m, at most %.1f m a second", Deep, Last, Fastest));
+			}
 			Check(Sailors.Place(K, Giving, SeaSailors::Aboard(), 100.0, -1.0).What == Act::HandsUp, N + "a struck boat's man giving up: hands_up");
 		}
 		// (the art director's British sea jersey, oatmeal (6bab72b3, 22 November): made in Content only, and lost once to a

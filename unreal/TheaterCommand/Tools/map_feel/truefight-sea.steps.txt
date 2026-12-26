@@ -1,0 +1,35 @@
+# Two battles at sea on the campaign map like a war film (release 2, row "truefight", tc.Map.TrueFightSea). How to run it and what
+# keeps it off: NOTES-truefight.md beside this. The battles themselves are the film strips of steps 006 and 013
+# (-FilmCritic -FilmCriticStrip=12,8 -TheaterFightLook). What the rules make of both is written in the save: the same every time.
+
+# 001-002: Germany, May 1941, a saved war
+load	feel2-ger-may1941.save.json
+close
+# 003: the coast beside it, before the battle
+look-at	Schleswig-Holstein middle
+# 004: the battleships in hand
+select-unit	Battle Fleet
+# 005: the attack's card, "Very likely to lose", SEND THEM IN lit
+order-unit	Home Fleet
+# 006: SEND THEM IN all the same. In its strip, 8 seconds: the eye goes to the North Sea; two lines of ships steam side by side, the Germans' and the
+# British one, their turrets trained on each other; they fire by turns, with a sheet of flame and brown smoke at each barrel; white columns rise
+# round those who are shot at, and a hit is a burst, a fire and black smoke that drifts off; a turret that is hit is silent from then on. Of those
+# who are lost at most three a side are shown, the largest first: here a battleship, a cruiser and a destroyer of theirs, a cruiser and two
+# destroyers of ours, which heel over and go down, burning. After about five seconds the result comes. No ship stands on land or in another, turns on her heel or jumps
+press	SEND THEM IN
+# 007: the result: the Battle Fleet is beaten
+snapshot
+# 008: the same coast after it: each fleet once, where the rules have it, and nothing left on the water but smoke
+look-at	Schleswig-Holstein middle
+# 009-010: France, June 1940, a saved war
+load	capitalcard-fra-jun1940.save.json
+close
+# 011: the Atlantic Fleet in hand
+select-unit	Atlantic Fleet
+# 012: the attack's card, "Very likely to win"
+order-unit	Battle Fleet
+# 013: SEND THEM IN. In its strip the same in the Norwegian Sea: a German cruiser and two destroyers go down (the report counts four), and three
+# destroyers of the Allies
+press	SEND THEM IN
+# 014: the Norwegian Sea after it, from the coast of Trondheim
+look-at	Trondheim middle

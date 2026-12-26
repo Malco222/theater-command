@@ -1,0 +1,7 @@
+{
+  "_about": "Fighters join the bombers from other airfields (src/campaign/escorts.ts, the switch 'escortsjoin'): what a computer country's air staff may add to a day raid's escort.",
+  "_most": "Fighter groups from other airfields that may join one raid. A player who lacked escorts needed few: over 102 of his raids, 169 groups brought the chance as far as every group in reach did (the air battle tester's count of 26 December 2026).",
+  "_share": "The share of a country's fighter groups that may be away with the bombers by day in one month, the raids' own fields' fighters among them. A group that flew with the bombers does not rise over its own cities until its country's next month, so the rest stay to guard them.",
+  "_calm": "Months a sky must have been quiet before the fighters that guard it may leave with the bombers: a group that would rise over a place the enemy attacked by day (a raid or a fight for the sky, on its own side's ground) this month or in so many months before stays where it is. What its absence would cost is no part of a raid's forecast.",
+  "join": { "most": 3, "share": 0.34, "calm": 2 }
+}

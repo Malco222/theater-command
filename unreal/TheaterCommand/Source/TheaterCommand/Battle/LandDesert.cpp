@@ -1,4 +1,5 @@
 #include "Battle/LandScape.h"
+#include "Battle/LandRange.h"
 
 #include <algorithm>
 #include <cmath>
@@ -193,7 +194,7 @@ namespace LandScape
 			}
 			if (X0 > X1) return;
 			const float CX = static_cast<float>(0.5 * (X0 + X1)), CY = static_cast<float>(0.5 * (Y0 + Y1));
-			for (LandField::Mesh* Each : { &M.Near, &M.Far, &M.Cards, &M.Sprigs })
+			for (LandField::Mesh* Each : { &M.Near, &M.Mid, &M.Far, &M.Cards, &M.Sprigs })
 				for (size_t K = 0; K + 2 < Each->Positions.size(); K += 3)
 				{
 					Each->Positions[K] -= CX;
@@ -202,10 +203,11 @@ namespace LandScape
 		}
 
 		/** A kit model's paint changed: every point of From's colour (within a step or two) takes To's, its own
-		 * shading kept (the near level and the far). */
+		 * shading kept, at every level (the middle one was left out until 26 December: a white town stood ochre from 60 m
+		 * to 320, each house beside its own footing). */
 		void Repaint(LandField::BaseMesh& M, const Tone& From, const Tone& To)
 		{
-			for (LandField::Mesh* Each : { &M.Near, &M.Far })
+			for (LandField::Mesh* Each : { &M.Near, &M.Mid, &M.Far })
 				for (LandField::Rgb8& C : Each->Colours)
 				{
 					if (std::fabs(C.R - From.R) > 5.0 || std::fabs(C.G - From.G) > 5.0 || std::fabs(C.B - From.B) > 5.0) continue;
@@ -226,6 +228,7 @@ namespace LandScape
 				bTracks = F.Tried("trigh");
 				// (the field's own wadi with its line of scrub, and a low ridge beyond the field, on trial: "desertland")
 				bLand = F.Tried("desertland");
+				if (F.Tried("farhills")) Peaks.Lay(Range::KindOf(F), F.Width(), F.Depth(), Seed);
 				// The wadis read once onto a 4 m grid over the field and 320 m round it (the paint and the track marks ask
 				// them many times a frame: two noises each is too dear), straight from the noise beyond it.
 				GX0 = -320.0;
@@ -413,7 +416,7 @@ namespace LandScape
 				// (low swells a few hundred metres across, enough to hide a hull at a kilometre; the wadis cut under a
 				// metre inside the field, where the fight reads its own heights, and two or three beyond it)
 				const double Deep = 0.9 + 1.1 * Smooth(0.0, 250.0, Outside(X, Y));
-				return Z + 0.4 * Fbm(X, Y, 300.0, 2, Seed ^ 0xD1) - Deep * Wadi(X, Y) + Ridge(X, Y);
+				return Z + 0.4 * Fbm(X, Y, 300.0, 2, Seed ^ 0xD1) - Deep * Wadi(X, Y) + Ridge(X, Y) + (Peaks.Any() ? Peaks.At(X, Y) : 0.0);
 			}
 			/** The escarpment north of the field: metres north of its foot (negative south of it). */
 			double Scarp(double X, double Y) const
@@ -425,12 +428,15 @@ namespace LandScape
 			{
 				// (the plain undulating a metre or two, the deirs' shallow bowls, and the escarpment stepping up some 70 m
 				// on the northern horizon, its top ragged: a limestone band over its scree)
+				// (none under the Atlas: Marrakech's horizon is the range's own)
 				const double S = Scarp(X, Y);
-				const double Up = (85.0 + 15.0 * Noise(X / 700.0, 2.5, Seed ^ 0xE3)) * (0.65 * Smooth(-110.0, 10.0, S) + 0.35 * Smooth(10.0, 45.0, S));
+				const double Up = Peaks.Any() ? 0.0 : (85.0 + 15.0 * Noise(X / 700.0, 2.5, Seed ^ 0xE3)) * (0.65 * Smooth(-110.0, 10.0, S) + 0.35 * Smooth(10.0, 45.0, S));
 				return MeanZ + 6.0 * Fbm(X, Y, 3800.0, 3, Seed ^ 0xB1) + 1.5 * Fbm(X, Y, 900.0, 2, Seed ^ 0xB2) + Up;
 			}
 			double LaneDepth(double /*X*/, double /*Y*/) const override { return 0.0; } // (a track worn into the crust, no sunken lane)
 			double LaneHalf(bool bVillage, double U) const override { return (bVillage ? 3.5 : 3.2) + 2.0 * U; } // (a desert track braids wide)
+			bool RoadsRunStraight() const override { return true; }
+			double Trodden() const override { return 0.86; }
 			double LaneGreen() const override { return 0.0; }
 			double PlotMin() const override { return 90000.0; }
 			double PlotMax() const override { return 220000.0; }
@@ -491,7 +497,7 @@ namespace LandScape
 			Tone OverTone() const override { return Rgb(151, 134, 104); }
 			/** A pebble of the gravel round the eye: on trial, "fieldrows", nearly the tone of the gravel it lies on, dusty as
 			 * that is (a dark pebble on pale sand is a hole). */
-			Tone Weathered(const Tone& T) const { return Fd.FieldRows() ? Mixed(T, OverTone(), 0.55) : T; }
+			Tone Weathered(const Tone& T) const { return bFieldRows ? Mixed(T, OverTone(), 0.55) : T; }
 			/** How much of the gravel lies bare: most on the varnished flats and the rises, least on the sheets and in the wadis. */
 			double OverAt(const Spot& S) const override
 			{
@@ -505,7 +511,7 @@ namespace LandScape
 			Tone Laid(const Spot& S, int Kind, double N2, double W) const
 			{
 				const double Varn = Read(S.X, S.Y, 1), Sand = Read(S.X, S.Y, 2), Drift = Read(S.X, S.Y, 3);
-				if (!Fd.FieldRows()) return Plain(Kind, S.N1, N2, S.Broad, W, Varn, Sand, Drift);
+				if (!bFieldRows) return Plain(Kind, S.N1, N2, S.Broad, W, Varn, Sand, Drift);
 				const Tone Sheet = Plain(Kind, S.N1, N2, S.Broad, W, Varn, Sand, Drift, true);
 				return S.Ours >= 1.0 ? Sheet : Mixed(Mixed(Sheet, OverTone(), OverAt(S)), Sheet, S.Ours);
 			}
@@ -537,7 +543,7 @@ namespace LandScape
 				{
 					// (stone thrown up from the rock)
 					const Tone Thrown = Varied(Mixed(Limestone, SerirMid, 0.5), 1.0 + 0.06 * S.N2, 0.0);
-					if (!Fd.FieldRows()) return Thrown;
+					if (!bFieldRows) return Thrown;
 					// (on trial, "fieldrows": in heaps on the plain, which goes on through the line: one tone from edge to edge read
 					// from above as a sheet laid on the desert)
 					const Tone Open = Laid(S, KOpen, S.N2, Wadi(S.X, S.Y));
@@ -549,6 +555,7 @@ namespace LandScape
 				Tone T = Laid(S, S.Kind, S.N2, W);
 				if (bSpring) T = Mixed(T, Rgb(150, 150, 104), 0.22 * W + 0.08 * Smooth(0.3, 0.8, S.N1) * (1.0 - W));
 				if (bLand) T = RidgePaint(WadiPaint(T, S.X, S.Y, S.N1), S.X, S.Y);
+				if (Peaks.Any()) return Peaks.Paint(T, S.X, S.Y, S.N1, S.Broad, 0.7);
 				// (beside a track: the older wheels' spread, the broken crust a little paler than the plain, fading out)
 				if (S.Lane < 30.0) T = Mixed(T, Dust, 0.08 * Smooth(30.0, 3.0, S.Lane) * (0.7 + 0.3 * S.N1));
 				return bTracks ? Braided(T, S, false) : T;
@@ -604,7 +611,7 @@ namespace LandScape
 				// metres, a dry tuft now and then
 				const double Bare = Read(S.X, S.Y, 2), Dark = Read(S.X, S.Y, 1);
 				// (on trial, "fieldrows": as thick as the surface shows its gravel, and none on the sand sheets)
-				const double Pave = Fd.FieldRows() ? 1.5 * Smooth(0.3, 0.75, OverAt(S)) : (0.55 + 0.75 * Dark) * (1.0 - 0.85 * Bare);
+				const double Pave = bFieldRows ? 1.5 * Smooth(0.3, 0.75, OverAt(S)) : (0.55 + 0.75 * Dark) * (1.0 - 0.85 * Bare);
 				if (Pick < 0.55) return Grown{ ClutOf(CGravel), 1.9 * Pave };
 				if (Pick < 0.8) return Grown{ ClutOf(CPebbles), 0.5 * Pave };
 				if (Pick < 0.86) return Grown{ ClutOf(CSlab), 0.16 * (1.0 - 0.7 * Bare) };
@@ -662,6 +669,9 @@ namespace LandScape
 					P.Yaw = static_cast<float>(Lee + 0.5 * (U6 - 0.5));
 					const double Pale = 0.94 + 0.12 * U7;
 					P.Tint = U6 < 0.9 ? Tint(0.5 + 0.1 * U7, 0.42 + 0.08 * U7, 0.36 + 0.06 * U7) : Tint(Pale * 1.02, Pale, Pale * 0.95);
+					// (on trial, "fieldrows": one in two pale, the others' varnish a greyer brown; nine red-brown ones in ten lay
+					// about the pale sand as leather cushions)
+					if (bFieldRows) P.Tint = U6 < 0.5 ? Tint(0.60 + 0.12 * U7, 0.55 + 0.10 * U7, 0.49 + 0.09 * U7) : Tint(Pale * 0.92, Pale * 0.90, Pale * 0.86);
 					return true;
 				}
 				case CGrass:
@@ -715,7 +725,9 @@ namespace LandScape
 						const double A = 2.0 * Pi * Unit(Hash(0x9EB, B)), D = 0.24 * Unit(Hash(0x9EC, B));
 						const double R = 0.035 + 0.05 * Unit(Hash(0x9ED, B));
 						const Tone Top = Weathered(B == 0 ? Limestone : B == 1 ? GravelRed : GravelDark);
-						Chip(W, D * std::cos(A), D * std::sin(A), R, 0.42 * R, Hash(0x9EE, B), Top, Weathered(B == 0 ? LimeUnder : VarnishUnder));
+						// (on trial, "fieldrows": broken stones, two of the five pale: a smooth lens reads as a cushion)
+						if (bFieldRows) W.Stone(D * std::cos(A), D * std::sin(A), 0.85 * R, 0.62 * R, 0.3, Hash(0x9EE, B), B == 2 ? Mixed(Limestone, GravelDark, 0.35) : Top, B == 0 ? LimeUnder : Mixed(VarnishUnder, Limestone, 0.25), 3, 6);
+						else Chip(W, D * std::cos(A), D * std::sin(A), R, 0.42 * R, Hash(0x9EE, B), Top, Weathered(B == 0 ? LimeUnder : VarnishUnder));
 					}
 					M.FarFrom = 30.0f;
 					break;
@@ -730,7 +742,7 @@ namespace LandScape
 						const double R = 0.014 + 0.026 * Unit(Hash(0x6A9, B));
 						const double Which = Unit(Hash(0x6AA, B));
 						const Tone Top = Weathered(Which < 0.1 ? Limestone : Which < 0.3 ? GravelRed : Mixed(GravelDark, Rgb(62, 48, 38), Unit(Hash(0x6AC, B))));
-						Grain(W, D * std::cos(A), D * std::sin(A), R, 0.4 * R, Hash(0x6AB, B), Top, Which < 0.1 ? LimeUnder : Mixed(Top, Rgb(40, 32, 26), Fd.FieldRows() ? 0.2 : 0.4));
+						Grain(W, D * std::cos(A), D * std::sin(A), R, 0.4 * R, Hash(0x6AB, B), Top, Which < 0.1 ? LimeUnder : Mixed(Top, Rgb(40, 32, 26), bFieldRows ? 0.2 : 0.4));
 					}
 					M.FarFrom = 26.0f;
 					break;
@@ -738,8 +750,18 @@ namespace LandScape
 				case CSlab:
 				{
 					// a flat stone a forearm across and a chip beside it (tinted dark or pale), its low tail to the lee
-					Chip(W, 0.0, 0.0, 0.16, 0.06, 0x51AB, Limestone, LimeUnder);
-					Chip(W, -0.15, 0.08, 0.05, 0.035, 0x51AC, Limestone, LimeUnder);
+					if (bFieldRows)
+					{
+						// (on trial: broken stone, flat above and sharp round its edge, not a smooth lens)
+						W.Stone(0.0, 0.0, 0.165, 0.085, 0.28, 0x51AB, Limestone, LimeUnder, 5, 9);
+						W.Stone(-0.19, 0.10, 0.055, 0.05, 0.3, 0x51AC, Limestone, LimeUnder, 3, 6);
+						W.Stone(0.09, -0.19, 0.038, 0.036, 0.3, 0x51AD, Limestone, LimeUnder, 3, 6);
+					}
+					else
+					{
+						Chip(W, 0.0, 0.0, 0.16, 0.06, 0x51AB, Limestone, LimeUnder);
+						Chip(W, -0.15, 0.08, 0.05, 0.035, 0x51AC, Limestone, LimeUnder);
+					}
 					Tail(W, 0.12, 0.3, 0.3, 0.04, TailRidge, TailFlank);
 					M.FarFrom = 45.0f;
 					break;
@@ -749,7 +771,7 @@ namespace LandScape
 					// a dead shrub: a dozen grey twigs splayed from a sand hummock's crown, its short sand tail to the lee
 					// (on trial, "fieldrows": its foot in the ground itself, whose picture has the blown sand: a hummock of its own lay
 					// there as a pale plate)
-					if (!Fd.FieldRows())
+					if (!bFieldRows)
 					{
 						Chip(W, 0.0, 0.0, 0.22, 0.08, 0x7A16, TailRidge, TailFlank);
 						Tail(W, 0.14, 0.5, 0.36, 0.04, TailRidge, TailFlank);
@@ -759,7 +781,7 @@ namespace LandScape
 					{
 						const double A = 2.0 * Pi * Unit(Hash(0x7A17, B)), Out = 0.12 + 0.18 * Unit(Hash(0x7A18, B));
 						const double High = 0.18 + 0.22 * Unit(Hash(0x7A19, B));
-						W.Blade(0.0, 0.0, Fd.FieldRows() ? -0.02 : 0.05, Out * std::cos(A), Out * std::sin(A), High, 0.01, Rgb(92, 84, 72), Rgb(150, 142, 126));
+						W.Blade(0.0, 0.0, bFieldRows ? -0.02 : 0.05, Out * std::cos(A), Out * std::sin(A), High, 0.01, Rgb(92, 84, 72), Rgb(150, 142, 126));
 					}
 					LitUp(M.Near, Twigs);
 					M.Paint = 2;
@@ -782,7 +804,7 @@ namespace LandScape
 			bool OwnClutter(LandField::Base B, LandField::BaseMesh& M) const override
 			{
 				// (on trial, "fieldrows": the thorn bushes of T_LandSand)
-				if (B == LandField::Base::Fern && Fd.FieldRows())
+				if (B == LandField::Base::Fern && bFieldRows)
 				{
 					ThornBush(M, 0x7405, Rgb(84, 76, 52), Rgb(138, 134, 98));
 					return true;
@@ -866,7 +888,12 @@ namespace LandScape
 				case KBoulder: Stands(0.5f, 0.5f, 0.85f, 0.0f, 200.0f); break;
 				case KSangar:
 					Stands(0.45f, 0.45f, 0.6f, 0.0f, 220.0f); // (a man kneels behind it)
-					if (Fd.FieldRows()) Without(M, Rgb(0xD6, 0xBC, 0x8A));
+					if (Fd.Tried("wallwork"))
+					{
+						DryStoneRing(M, 0x5A26, Rgb(212, 196, 162), Rgb(168, 148, 116)); // (the plain's own limestone)
+						break;
+					}
+					if (bFieldRows) Without(M, Rgb(0xD6, 0xBC, 0x8A));
 					break;
 				case KPalm:
 				{
@@ -1736,6 +1763,7 @@ namespace LandScape
 			const char* Earth() const override { return "sand"; }
 
 		private:
+			Range Peaks; // (the ranges round a mountain province's field, on trial "farhills": LandRange.h)
 			bool bSpring = false, bPalms = false, bTracks = false, bLand = false;
 			// (the braided tracks, on trial: their strands' points, each with its way, half width, wear, its ruts' gauge and
 			// width, the metres along it, the ground under its two ruts (left, right; NaN unread), and whether the next

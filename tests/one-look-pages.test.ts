@@ -13,6 +13,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { watchLooks } from '../src/campaign/look';
+import type { StaffEye } from '../src/campaign/staffknows';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 
 type Any = Record<string, (...a: unknown[]) => any>;
@@ -36,7 +37,9 @@ beforeAll(() => {
     asked.set(kind, n);
     if (n > 400 && n % 61 !== 0) return;
     looked++;
-    const bare = (v: unknown): unknown => (name === 'flags' ? (v as string[]).filter((k) => !k.startsWith('sight:')) : v);
+    // (A staff's eye works out what is asked of it as it goes, from what it sees and the report books it reads: those are looked at.)
+    const bare = (v: unknown): unknown => (name === 'flags' ? (v as string[]).filter((k) => !k.startsWith('sight:'))
+      : name.startsWith('staff eye') ? [(v as StaffEye).sight, (v as StaffEye).q, (v as StaffEye).books] : v);
     const was = told(bare(kept)), is = told(bare(work()));
     if (was !== is && !stale.has(kind)) stale.set(kind, `${name}, kept on ${page}: ${was.slice(0, 200)} and is now ${is.slice(0, 200)}`);
   });

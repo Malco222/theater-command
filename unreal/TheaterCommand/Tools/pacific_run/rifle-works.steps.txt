@@ -1,5 +1,5 @@
-# Build your own rifle works (row rifleworks; OFF in the ship list until the owner answers the card of 26 December 2026,
-# and the one saved game below carries the switch ON in itself: a rule a saved game has on stays on when it is loaded).
+# Build your own rifle works (row rifleworks; ON in the ship list since 26 December 2026 by the coordinator's choice,
+# which is not the owner's pick; the one saved game below carries the switch ON in itself as well).
 # ONE launch, 29 steps, about three minutes.
 # Launch words: -TheaterWorld -TheaterFar -TheaterScreenSize=medium -TheaterR2RowsAsShipped, window 1441 by 878,
 # -TheaterShots=<folder>, -TheaterSteps=<this file>, both absolute.
@@ -58,11 +58,11 @@ end-month		does
 close
 # 023: Chungking's board again: among what stands, "Rifle works · level 3"
 open-page	buildboard Chungking
-# 024: the BUILD door again: the card Infantry now reads "Not enough rifles: this corps takes 21,300 and 13,700 are in
+# 024: the BUILD door again: the card Infantry now reads "Not enough rifles: this corps takes 21,300 and 12,800 are in
 # store. 10,500 come in each turn, so it can be ordered in one turn." (4,500 a month before the works)
 open-page	builddoor
 # 025 to 028: Esc, then OPTIONS, TOWNS AND TRADE: the switch "Build your own rifle works" reads ON (this saved game
-# has it on; a new campaign has it off until the owner says yes)
+# has it on, and so has a new campaign since the row went on, 26 December 2026)
 close
 press	MENU
 press	OPTIONS

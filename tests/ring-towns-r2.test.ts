@@ -135,7 +135,9 @@ describe('a town that only its own guard holds, and that would not open its gate
     expect(x.chance).toBeGreaterThanOrEqual(0.4);
     const row = rowOf(g, HELSINKI)!;
     expect(row.title).toBe('Helsinki  \u00B7  only its town guard holds it');
-    expect(row.lines[0]).toMatch(/^Only its town guard holds it, about [\d,]+ men, and nobody stands in the country round it\.$/);
+    // (What ends the war stands first, since the playtest of 26 December 2026.)
+    expect(row.lines[0]).toBe('Finland gives up the moment the town falls, and your war with Finland is over.');
+    expect(row.lines[1]).toMatch(/^Only its town guard holds it, about [\d,]+ men, and nobody stands in the country round it\.$/);
     expect(row.buttons[0].tip).toContain(`your chances are then about ${Math.min(95, Math.round(x.chance! * 100))}%, if nothing else changes.`);
     // One row for the town, here and on the list.
     expect(page().sections.flatMap((y) => y.rows).filter((r) => r.title.startsWith(HELSINKI)).length).toBe(1);
@@ -156,6 +158,18 @@ describe('a town that only its own guard holds, and that would not open its gate
     expect(ring(g, HELSINKI)).toMatchObject({ door: over.id, risky: true });
     while (1.5 * army('GER') > army('SOV')) addCorps(g, 'SOV', 'More', 'inf', 9, at(g, 'Moscow').id, {});
     expect(ring(g, HELSINKI)!.door).toBeUndefined();
+  }, 60000);
+
+  it('is offered to the only army beside it where the other enemy ground next door is a town his own army stands round', () => {
+    // (Sweden, September 1940: Trondheim, for fourteen months, for fear of Oslo, with all of Norway's army shut up in it.)
+    const g = guarded(1, 6, true), next = at(g, 'Karelia'), others = next.nb.filter((k) => k !== at(g, HELSINKI).id && atWar(g, 'SOV', g.regions[k].ctrl));
+    expect(others.length).toBeGreaterThan(0);
+    expect(ring(g, HELSINKI)).toBeUndefined(); // (it is all that keeps the line there)
+    const h = loadGame(saveGame(g))!;
+    for (const k of others) { drawnBack(h, h.regions[k].name, 1); addCorps(h, 'SOV', 'Besiegers', 'inf', 6, k, {}); }
+    computeSupply(h);
+    for (const k of others) expect(h.regions[k].ctrl).not.toBe('SOV');
+    expect(ring(h, HELSINKI)).toMatchObject({ from: [next.id], inside: 0 });
   }, 60000);
 
   it('is left alone, and the page says why, where those beside it are too few', () => {

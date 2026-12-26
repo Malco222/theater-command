@@ -65,13 +65,20 @@ bool AAirStage::GunOut(int32 Id, const FString& Mount, const FString& Strike, do
 		Jolt(*Ship, ShipRock::BlowOf(TCHAR_TO_UTF8(*Strike)), Side != 0.0 ? Side : Looks.SideOf(Id), Mine.X / FMath::Max(Ship->Long, 1.0), Now);
 		if (Ship->bCrew)
 		{
-			CrewStruck(*Ship, Strike, Side, Now);
+			CrewStruck(*Ship, Strike, Side, Now, K, Mine);
 		}
 	}
 	const FString Row = UTF8_TO_TCHAR(ShipGunReach::RowOf(TCHAR_TO_UTF8(*Strike)));
+	// (and the light guns up there and round it: until 26 December one stood on the roof of a turret that was blown in, its men
+	// about it, as if nothing had been)
+	if (!Row.IsEmpty())
+	{
+		GunsStruckBy(*Ship, Row, Mine, INDEX_NONE);
+	}
 	FShipLie Lie;
 	LieOf(*Ship, Lie);
-	const double Wide = FMath::Clamp(0.22 * 2.0 * Box.GetExtent().Y / U, 0.7, 2.2);
+	// (never under a metre: from 0.9 m on flames lick out of it, hull_smoke.flame_from_m)
+	const double Wide = FMath::Clamp(0.22 * 2.0 * Box.GetExtent().Y / U, 1.0, 2.2);
 	// (one that goes down takes no fire of its own: her end has the fires)
 	Looks.TurretOut(Id, Lie, Mine, Points, Row, Wide, Ship->SunkAt >= 0.0 ? 0.0 : ShipGunReach::Smokes(Id, K), Now, Effects);
 	if (ScarredSteel() && !Ship->FineName.IsEmpty() && Strike != TEXT("burst"))

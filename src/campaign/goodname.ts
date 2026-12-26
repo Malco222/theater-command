@@ -38,7 +38,7 @@ export const NAME = data as unknown as {
   ally: { per: number; least: number; most: number; loyal: number };
   neutral: { court: number; per: number; most: number };
   deter: { friend: number; enemy: number };
-  part: { look: number; attack: number; defence: number; raid: number; sea: number; pledge: number; light: number; full: number; after: number; young: number; least: number; floor: number; quiet: number; most: number };
+  part: { look: number; attack: number; defence: number; raid: number; sea: number; pledge: number; light: number; full: number; after: number; young: number; least: number; floor: number; quiet: number; most: number; apart: number };
   calls: { idle: number; gap: number; base: number; need: number; danger: number; calm: number; wait: number; tide: number };
   help: { from: number; gap: number; months: number; share: number };
   credit: { advance: number; iou: number; owe: number; most: number };
@@ -53,7 +53,14 @@ export const nameOn = (g: Game): boolean => g.flags.goodname === 1 && g.flags.op
 export function setGoodName(g: Game, on: boolean): boolean {
   if (g.flags.open !== 1) return false;
   if (on) g.flags.goodname = 1;
-  else { delete g.flags.goodname; delete g.flags.ownroad; delete g.goodname; }
+  else {
+    delete g.flags.goodname; delete g.flags.ownroad; delete g.goodname;
+    // (A call that waits for his answer goes with the book. Switched off in the middle of a pretend Britain's war, China's
+    // letter stayed on the table and lapsed two months on into "China called on you for help, and you never answered. Other
+    // countries have heard of it." A word he gave to a call stays: it is a promise like any other.)
+    const B = g.council;
+    if (B?.letters) { B.letters = B.letters.filter((l) => !l.call); if (!B.letters.length) delete B.letters; }
+  }
   return (g.flags.goodname === 1) === on;
 }
 export const goodNameHelp = (g: Game): string => (g.flags.goodname === 1
@@ -136,7 +143,8 @@ function told(g: Game, nat: string, skip?: (d: Deed) => boolean, word = false): 
 function stands(g: Game, nat: string): Reason[] {
   const me = g.human!, M = g.nations[me], N = g.nations[nat], B = NAME.base, out: Reason[] = [];
   if (atWar(g, me, nat)) return [{ say: 'You are at war', v: B.war }];
-  if (allied(g, me, nat)) out.push({ say: 'It stands in your alliance', v: B.ally });
+  // (Allied to him alone, where he stands in no alliance: a pretend Japan of 1942 read "It stands in your alliance" of Manchukuo beside "You go your own way".)
+  if (allied(g, me, nat)) out.push({ say: bloc(M) ? 'It stands in your alliance' : 'It is your ally', v: B.ally });
   else {
     const foes = N.atWar.filter((e) => g.nations[e]?.alive);
     if (foes.some((e) => M.atWar.includes(e))) out.push({ say: 'It fights an enemy of yours', v: B.sameFoe });
@@ -287,7 +295,7 @@ export function warName(g: Game, on: string): string | null {
   deeds.length = had;
   if (!was) delete g.goodname;
   const what = d.kind === 'truceBroke' ? `You signed a peace with ${who}, and the world will remember that you broke it.` : d.kind === 'turned' ? `${called(g, on, true)} was your ally. The world does not forget that.` : `You have no quarrel with ${who}, and its friends will remember it longest.`;
-  return `Your name: ${what}${turned.length ? ` ${turned.length > 3 ? `${turned.slice(0, 3).join(', ')} and ${turned.length - 3} more` : list(turned)} would see you as an enemy.` : ''}`;
+  return `Your name: ${what}${turned.length ? ` ${turned.length > 4 ? `${turned.slice(0, 3).join(', ')} and ${turned.length - 3} more` : list(turned)} would see you as an enemy.` : ''}`;
 }
 export const list = (xs: string[]): string => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 

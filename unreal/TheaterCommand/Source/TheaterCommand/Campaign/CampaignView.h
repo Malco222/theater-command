@@ -404,6 +404,8 @@ struct FTreasury
 	int32 Income = 0; // earned each month
 	int32 Political = 0; // political capital
 	TArray<FOrderLine> Orders;
+	int32 Retraining = 0; // (release 2) corps of his that turn into tanks or motorized infantry: they stand under ON ORDER with the orders
+	int32 OnOrder() const { return Orders.Num() + Retraining; }
 
 	// Money as the player sees it (a production point is shown as a hundred).
 	bool bBudget = false; // the grand campaign: forces cost money to keep, and the treasury can run into debt
@@ -916,6 +918,8 @@ struct FLessonRow
 	FString State;
 	/** The first waiting row carries the kit's lit glow. */
 	bool bLit = false;
+	/** What its note says, for a row still to come: a press on it reads it here. */
+	FString Text;
 };
 
 /** (Rules 84.3.3) The Guide's first page: the ten lessons under their months, and the setting. */
@@ -1742,6 +1746,8 @@ struct FCampaignView
 	bool bRoused = false; // (release 2, roused.ts) America's entry waits on its patience, not on a date (the switch as set)
 	bool bParley = false; // (release 2, parley.ts) a beaten enemy signs a peace for the asking (the switch as set)
 	bool bLabGoals = false; // (release 2, labgoals.ts) his research teams can be given a goal to work toward (the switch as set)
+	bool bAnyWar = false; // (release 2) PEACE TALKS reads every war he fights, not only wars with Japan in them (the rules' peace talks, "Peace talks in every war")
+	bool bQuietFronts = false; // (release 2) a computer country pressing an offensive on one front of Asia or the Pacific still strikes at weak points on its other fronts there (the rules' quiet fronts, "Quiet fronts keep fighting")
 	bool bAfterWar = false; // (release 2) every country he still fights signs a peace once the war between the alliances is decided (the switch as set)
 	bool bTakenHeld = false; // (release 2, takenheld.ts) taken ground nobody holds goes back to its people (the switch as set)
 	bool bShoreFree = false; // (release 2, pacific.ts) a landing in the Pacific is bound by the country's own shipping, not history's dated landing ships (the switch as set)
@@ -1885,6 +1891,14 @@ struct FCampaignView
 	bool bShipsOut = false;
 	/** (Release 2, farquay.ts) 'Conquerors take to the sea': a computer country with no enemy army left on its own continent sails from the harbours it has taken and builds the troopships it needs. */
 	bool bFarQuay = false;
+	/** (Release 2, farquay.ts, its second switch) 'Conquerors keep sailing': a computer country that has conquered its continent builds two troopships at a time, brings idle armies to its harbours and lands on a new shore each month. */
+	bool bFarSail = false;
+	/** (Release 2, farquay.ts, its third switch) 'Conquerors bring up their armies': once a computer country that keeps sailing has no beach left near its armies, it brings idle armies to its harbours by train, and it leaves alone a beach that is hopeless for the biggest force its ships carry. */
+	bool bFarRail = false;
+	/** (Release 2, farquay.ts, its fourth switch) 'Conquerors build their ships in time': a big computer country whose only enemies left are across the sea starts building troopships at once, two at a time, though it owns none yet. */
+	bool bFarShips = false;
+	/** (Release 2, escorts.ts) 'Bombers get their escorts': a computer country's day raids take fighters from its other airfields in reach as their escort, as the player's can; never on a raid against the player's own ground, troops or aircraft. */
+	bool bEscortsJoin = false;
 	/** (Release 2, openfront.ts) 'Armies go where they can advance': a computer country sends its armies to the borders where they can advance or where enemy troops face them, not to empty borders it cannot supply an advance across. */
 	bool bOpenFront = false;
 	/** (Release 2, twooceans.ts) 'America raises an army for two oceans': lost garrisons that came home no longer stop computer America raising corps. */
@@ -2099,6 +2113,7 @@ struct FStepArrow
 	bool bOurs = false; // (an allies' battle) his side attacked
 	int32 Corps = 1;
 	int32 Divs = -1; // where seen whole; -1 where only glimpsed
+	int32 Lost = 0, TheirLost = 0; // (an attack; tc.Map.TrueFight) the men it cost those who attacked, and those who were attacked
 };
 
 /** One computer-run nation's month, when it did something worth seeing. */
@@ -2299,6 +2314,7 @@ struct FGrandNation
 	bool bSmall = false; // a small country whose path is its own to choose
 	TArray<FString> Abilities; // what the country does in its own way, and its special formation, a line each
 	int32 Corps = 0;
+	int32 Divisions = 0, Armies = 0; // counted as the war's first lines count them; no armies from rules that don't say
 	int32 Regions = 0;
 };
 
@@ -2318,6 +2334,8 @@ struct FDocumentPage
 	TArray<FHonourRibbon> Ribbons;
 	TArray<FDocumentSection> Sections;
 	FString Door, DoorLabel; // a room that leads on from this page, and what its button says
+	/** Its headings stand in a list at the left and one section is read at a time ("How to play", which was one long wall of text). */
+	bool bByHeading = false;
 };
 
 /** Something the player can order in a territory: a kind of corps to raise, or works to build. */
@@ -2449,6 +2467,8 @@ struct FGeneralEntry
 	bool bRelieve = false; // he can be taken off his corps this month
 	bool bSack = false; // he can be dismissed for good
 	bool bPopular = false; // and the army would take it badly
+	bool bMay = false; // he waits, and may be given a corps this month
+	int32 Suits = INDEX_NONE; // the corps without a general that suits him best
 	TArray<FGeneralSkill> Skills;
 	TArray<FString> Traits; // "Panzer leader: ..."
 	TArray<bool> TraitGood;
@@ -2460,7 +2480,7 @@ struct FVacantCorps
 	int32 Corps = INDEX_NONE;
 	FString Name;
 	FString Line; // "Infantry, 4 divisions, at Saar"
-	int32 BestId = INDEX_NONE; // the waiting general who suits it best, if one may take it this month
+	int32 BestId = INDEX_NONE; // the waiting general whom it suits best: one corps a man, and those corps stand first
 	FString BestName;
 	bool bPromote = false; // an officer can be promoted from its ranks now
 	FString WhyPromote;
@@ -2478,6 +2498,9 @@ struct FGeneralStaff
 	int32 PromoteCost = 0;
 	int32 Commanding = 0;
 	int32 Waiting = 0;
+	int32 Fill = 0; // how many generals one press gives a command; 0 where it would be one or none
+	FString FillTip; // who takes which corps
+	FString Poor; // why no officer can be promoted: the capital is short
 	TArray<FGeneralEntry> Generals;
 	TArray<FVacantCorps> Vacant;
 	int32 Revision = 0;
@@ -2631,7 +2654,7 @@ struct FDiplomacy
 	FString ClaimsLead; // what the Powers view says above them: empty where there is nothing to say
 	FString Help; // what courting does
 	int32 Capital = 0;
-	int32 Income = 0;
+	double Income = 0.0; // political capital a month, to a tenth
 	int32 Cap = 0;
 	int32 Partners = 0;
 	int32 Cost = 0;

@@ -71,6 +71,15 @@ namespace
 		// An escort left alone, lost all the same: nothing he did.
 		Says(Tip(Raid(4), None), "", "an escort left to itself");
 
+		// Three of the enemy's fighters or more to each of his: the numbers are the lesson, whatever he ordered.
+		Day Few = Raid(1);
+		Few.TheirFighters = 284;
+		Ledger Chased;
+		Chased.Took(Order("attack", { 1 }, ",\"target\":7"), true);
+		Says(Tip(Few, Chased), "284 enemy fighters met your 24. Look for a target with fewer of theirs, or one that more of your own can reach.", "a handful of fighters against hundreds");
+		Few.TheirFighters = 71;
+		Check(Tip(Few, None).empty(), "under three to one: his orders are looked at as before");
+
 		// Sent away from the bombers: half or more of them, and not those called back.
 		Ledger Away;
 		Away.Took(Order("attack", { 1 }, ",\"target\":9"), true);
@@ -214,6 +223,17 @@ namespace
 		Says(Tip(DayOf(Card, {}, 1, true, true, true, Night), Ledger()), "", "the defender");
 		Card.Level = "VICTORY";
 		Says(Tip(DayOf(Card, {}, 0, true, true, true, Night), Ledger()), "", "a raid that went well");
+		// (a win the card stamps A VICTORY is one: the lesson is for A NARROW VICTORY, as on land)
+		Card.Level = "CLOSE VICTORY";
+		Card.Stamp.clear();
+		Says(Tip(DayOf(Card, {}, 0, true, true, true, Night, 1.1), Ledger()), Wait, "a narrow win");
+		Says(Tip(DayOf(Card, {}, 0, true, true, true, Night, 1.7), Ledger()), "", "a win, by half as much again");
+		Says(Tip(DayOf(Card, {}, 0, true, true, true, Night, 0.5), Ledger()), "", "the same, told from the other side");
+		Card.Stamp = "LITTLE GAINED";
+		Says(Tip(DayOf(Card, {}, 0, true, true, true, Night, 1.7), Green), Little, "a clear win with little gained");
+		Card.Level = "CLOSE DEFEAT";
+		Card.Stamp.clear();
+		Says(Tip(DayOf(Card, {}, 0, true, true, true, Night, 1.7), Ledger()), Wait, "a defeat, however clear");
 	}
 
 	std::string Flat(const std::string& Path)
@@ -237,8 +257,8 @@ namespace
 		Check(Has(Scene, "if (bTaken) { S.Ledger.Took(AirParts::Narrow(Command), S.Desk.Head().Contact >= 0.0); } if (bQuiet)"), "every order the rules took is entered, the quiet ones too");
 		Check(Has(Scene, "S.Desk.Say(E.What, E.Text, E.Side, E.Key); S.Ledger.Told(E.What, E.Side, E.Key);"), "every dispatch told is entered");
 		Check(Has(Scene, "S.Card = S.Desk.CardOf(After); TipFor();"), "the line is made with the card");
-		Check(Has(Hud, "if (!S.Ledger.Asked() && FirstWordOffered()) { S.Ledger.FilmAsked(); }"), "the film's button is noted when it is shown");
-		Check(Has(Hud, "S.Desk.Board().bNight, S.Desk.Head().Contact >= 0.0, S.Desk.Head().Night)"), "the night and the meeting are the battle's own");
+		Check(Has(Hud, "if (!S.Ledger.Asked() && FirstWordOffered()) { S.Ledger.FilmAsked();"), "the film's button is noted when it is shown");
+		Check(Has(Hud, "S.Desk.Board().bNight, S.Desk.Head().Contact >= 0.0, S.Desk.Head().Night, S.Desk.Head().Ratio)"), "the night, the meeting and the margin are the battle's own");
 		Check(Has(Hud, "S.NextTime = S.bOrderWords && !S.bReplay ? "), "only with the row flyOrderWords, and never in a recording");
 	}
 }

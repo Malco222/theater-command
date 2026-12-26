@@ -3,10 +3,10 @@
 #include "Battle/LandJson.h"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <functional>
 #include <map>
-#include <queue>
 
 namespace ShipCrew
 {
@@ -16,6 +16,9 @@ namespace ShipCrew
 		/** Men on one ladder keep this far apart, his shoes over the next man's cap; and so long a man waits for one at the most. */
 		constexpr double LadderGap = 1.65, LadderWait = 20.0;
 		constexpr double Degree = Pi / 180.0;
+		/** Down a ship's side (Man::Is::OnSide): how far it has to face up before a man goes that way (the sine of her roll: 27 degrees), and
+		 * when he is off her rail and when he sits on her plates, seconds after he took hold of it. */
+		constexpr double SlopeFrom = 0.45, OffRailAt = 0.68, OnPlatesAt = 1.15;
 		/** A step he takes in his stride; how far he climbs up over something in his way; how far down he takes a ladder. */
 		constexpr float Stride = 0.35f, UpMost = 1.3f, DownMost = 3.6f;
 
@@ -42,39 +45,51 @@ namespace ShipCrew
 		{
 			std::vector<float> Cost;
 			std::vector<int> Next;
+			mutable std::vector<uint8_t> Hop; // how many cells on from one the next corner lies, for all who come by it (Trace; 0: not asked yet)
 		};
 		void Spread(const Floor& F, const std::vector<std::pair<int, float>>& Goals, float Most, Field& Out)
 		{
 			const size_t N = F.Up.size();
 			Out.Cost.assign(N, 1.0e9f);
 			Out.Next.assign(N, -1);
-			using Entry = std::pair<float, int>;
-			std::priority_queue<Entry, std::vector<Entry>, std::greater<Entry>> Open;
+			Out.Hop.assign(N, 0);
+			// (the cheapest first, and of two alike the lower cell: both in one number, for no cost is below nought)
+			std::vector<uint64_t> Open;
+			Open.reserve(4096);
+			auto Push = [&Open](float Cost, int Cell)
+			{
+				Open.push_back(static_cast<uint64_t>(std::bit_cast<uint32_t>(Cost)) << 32 | static_cast<uint32_t>(Cell));
+				std::push_heap(Open.begin(), Open.end(), std::greater<uint64_t>());
+			};
 			for (const auto& G : Goals)
 			{
 				if (!F.Stands(G.first) || Out.Cost[static_cast<size_t>(G.first)] <= G.second) continue;
 				Out.Cost[static_cast<size_t>(G.first)] = G.second;
-				Open.push({ G.second, G.first });
+				Push(G.second, G.first);
 			}
 			while (!Open.empty())
 			{
-				const Entry E = Open.top();
-				Open.pop();
-				const size_t Here = static_cast<size_t>(E.second);
-				if (E.first > Out.Cost[Here] || E.first > Most) continue;
-				const int C = E.second % F.Cols, R = E.second / F.Cols;
+				const uint64_t First = Open.front();
+				std::pop_heap(Open.begin(), Open.end(), std::greater<uint64_t>());
+				Open.pop_back();
+				const float Spent = std::bit_cast<float>(static_cast<uint32_t>(First >> 32));
+				const int Cell = static_cast<int>(static_cast<uint32_t>(First));
+				const size_t Here = static_cast<size_t>(Cell);
+				if (Spent > Out.Cost[Here] || Spent > Most) continue;
+				const int C = Cell % F.Cols, R = Cell / F.Cols;
+				// (round a gun's shield and the gear on her deck, not through it, wherever there is a way round)
+				const float Round = F.Open(Cell) ? 0.f : 2.5f;
 				for (int K = 0; K < 8; ++K)
 				{
 					constexpr int Dc[8] = { 1, -1, 0, 0, 1, 1, -1, -1 }, Dr[8] = { 0, 0, 1, -1, 1, -1, 1, -1 };
 					const int C2 = C + Dc[K], R2 = R + Dr[K];
 					if (C2 < 0 || R2 < 0 || C2 >= F.Cols || R2 >= F.Rows) continue;
 					const int To = R2 * F.Cols + C2;
-					if (!F.Stands(To)) continue;
+					float Step = (K < 4 ? 0.5f : 0.7071f) + Round;
+					// (most are reached as cheaply already: no more to ask of those)
+					if (!(Spent + Step < Out.Cost[static_cast<size_t>(To)]) || !F.Stands(To)) continue;
 					// (a man goes from there to here)
 					const float Rise = F.Up[Here] - F.Up[static_cast<size_t>(To)];
-					float Step = K < 4 ? 0.5f : 0.7071f;
-					// (round a gun's shield and the gear on her deck, not through it, wherever there is a way round)
-					if (!F.Open(E.second)) Step += 2.5f;
 					if (std::fabs(Rise) > Stride)
 					{
 						if (K >= 4 || Rise > UpMost || Rise < -DownMost) continue;
@@ -86,12 +101,12 @@ namespace ShipCrew
 						const int A = R * F.Cols + C2, B = R2 * F.Cols + C;
 						if (!F.Stands(A) || !F.Stands(B) || std::fabs(F.Up[static_cast<size_t>(A)] - F.Up[Here]) > Stride || std::fabs(F.Up[static_cast<size_t>(B)] - F.Up[Here]) > Stride) continue;
 					}
-					const float Cost = E.first + Step;
+					const float Cost = Spent + Step;
 					if (Cost < Out.Cost[static_cast<size_t>(To)])
 					{
 						Out.Cost[static_cast<size_t>(To)] = Cost;
-						Out.Next[static_cast<size_t>(To)] = E.second;
-						Open.push({ Cost, To });
+						Out.Next[static_cast<size_t>(To)] = Cell;
+						Push(Cost, To);
 					}
 				}
 			}
@@ -101,15 +116,24 @@ namespace ShipCrew
 		{
 			int Best = -1;
 			double Least = 1e9;
-			for (int Dr = -4; Dr <= 4; ++Dr)
+			int Columns[9], Rows[9];
+			for (int D = -4; D <= 4; ++D)
 			{
-				for (int Dc = -4; Dc <= 4; ++Dc)
+				Columns[D + 4] = F.Column(At.X - D * F.Cell);
+				Rows[D + 4] = F.RowOf(At.Y - D * F.Cell);
+			}
+			for (const int R : Rows)
+			{
+				if (R < 0 || R >= F.Rows) continue;
+				for (const int Co : Columns)
 				{
-					const int C = F.At(At.X - Dc * F.Cell, At.Y - Dr * F.Cell);
+					const int C = Co < 0 || Co >= F.Cols ? -1 : R * F.Cols + Co;
 					if (!F.Stands(C)) continue;
+					const double Off = std::fabs(static_cast<double>(F.Up[static_cast<size_t>(C)]) - At.Z);
+					if (Off >= 1.5 || 3.0 * Off >= Least) continue;
 					const Place M = F.Middle(C);
 					const double D = Flat(M, At) + 3.0 * std::fabs(M.Z - At.Z);
-					if (D < Least && std::fabs(M.Z - At.Z) < 1.5)
+					if (D < Least)
 					{
 						Least = D;
 						Best = C;
@@ -122,7 +146,8 @@ namespace ShipCrew
 		bool Trace(const Floor& F, const Field& Down, const Place& From, Way& Out)
 		{
 			Out.clear();
-			int C = Under(F, From);
+			const int Under0 = Under(F, From);
+			int C = Under0;
 			if (C < 0 || Down.Cost[static_cast<size_t>(C)] > 1.0e8f) return false;
 			Way Cells { From };
 			for (int K = 0; C >= 0 && K < 4000; ++K)
@@ -130,13 +155,18 @@ namespace ShipCrew
 				Cells.push_back(F.Middle(C));
 				C = Down.Next[static_cast<size_t>(C)];
 			}
-			// (straight on past every corner he can see past; a ladder keeps both its ends)
+			// (straight on past every corner he can see past; a ladder keeps both its ends. From one cell on all go the same way:
+			// where the next corner lies is asked once for all of them, unless his way was cut short)
+			const bool bWhole = C < 0;
+			C = Under0;
 			Out.push_back(Cells.front());
 			size_t K = 0;
 			while (K + 1 < Cells.size())
 			{
 				size_t Far = K + 1;
-				if (K > 0)
+				uint8_t* const Known = K > 0 && bWhole ? &Down.Hop[static_cast<size_t>(C)] : nullptr;
+				if (Known && *Known > 0) Far = K + *Known;
+				else if (K > 0)
 				{
 					for (size_t Q = std::min(Cells.size() - 1, K + 24); Q > K + 1; --Q)
 					{
@@ -147,7 +177,9 @@ namespace ShipCrew
 						}
 					}
 				}
+				if (Known) *Known = static_cast<uint8_t>(Far - K);
 				Out.push_back(Cells[Far]);
+				for (size_t Q = std::max<size_t>(K, 1); Q < Far; ++Q) C = Down.Next[static_cast<size_t>(C)];
 				K = Far;
 			}
 			return true;
@@ -190,7 +222,7 @@ namespace ShipCrew
 
 	int Floor::At(double X, double Y) const
 	{
-		const int C = static_cast<int>(std::floor((Ahead0 - X) / Cell + 0.5)), R = static_cast<int>(std::floor((Side0 - Y) / Cell + 0.5));
+		const int C = Column(X), R = RowOf(Y);
 		return C < 0 || R < 0 || C >= Cols || R >= Rows ? -1 : R * Cols + C;
 	}
 	Place Floor::Middle(int C) const
@@ -334,6 +366,40 @@ namespace ShipCrew
 				P.bSheer = bSheer;
 				P.bWire = bWire;
 				Out.push_back(P);
+			}
+		}
+
+		/** Her plates under a place at the rail, for whoever slides down them (RailPlace::Plates). */
+		void Plated(const ShipDecks::Grid& Decks, int Side, RailPlace& R)
+		{
+			// (from under the deck's edge down: what stands out there, a rubbing strake or a boat's davit, is evened out)
+			std::vector<float> Raw;
+			for (int K = 0; K < 60; ++K)
+			{
+				ShipDecks::Place P;
+				if (!ShipDecks::Plating(Decks, -R.At.X, R.At.Z - 0.25 - K * PlatesEvery, -Side, P)) break;
+				const float Out = static_cast<float>(-Side * P.Y);
+				// (a step in under him, as below a flight deck: her side ends there for him)
+				if (Out < 0.3f || (!Raw.empty() && Out < Raw.back() - 1.3f)) break;
+				Raw.push_back(Out);
+			}
+			// (they have to begin at his rail, not in under an edge like a flight deck's nor out beyond a gangway, and to go down to the
+			// water, or they are no way down)
+			R.Plates.clear();
+			const int Many = static_cast<int>(Raw.size());
+			const double Begins = Many > 0 ? Raw.front() - R.At.Y * Side : 0.0;
+			if (Many < 6 || Begins < -0.8 || Begins > 1.2 || R.At.Z - 0.25 - (Many - 1) * PlatesEvery > 0.6) return;
+			for (int K = 0; K < Many; ++K)
+			{
+				float Sum = 0.f, Of = 0.f;
+				const int Near = std::min({ 3, K + 1, Many - 1 - K });
+				for (int D = -Near; D <= Near; ++D)
+				{
+					const float W = 4.f - static_cast<float>(std::abs(D));
+					Sum += W * Raw[static_cast<size_t>(std::clamp(K + D, 0, Many - 1))];
+					Of += W;
+				}
+				R.Plates.push_back(Sum / Of);
 			}
 		}
 
@@ -568,6 +634,19 @@ namespace ShipCrew
 				}
 				Found->At = { P.Items[2].Num(), P.Items[3].Num(), P.Items[4].Num() };
 				if (Found->Row == 0) F.Falls(Found->At, S == 1 ? 1 : -1, &Found->bSheer);
+			}
+			// (more than a deck's height over the lowest of them near by: as she rolls over he would come sailing out of the sky,
+			// eight metres across her to the sea. From a carrier's flight deck they do go)
+			for (RailPlace& R : Rail)
+			{
+				double Low = R.At.Z;
+				for (const RailPlace& Q : Rail)
+				{
+					if (std::fabs(Q.At.X - R.At.X) < 15.0) Low = std::min(Low, Q.At.Z);
+				}
+				R.bHigh = R.At.Z > Low + 3.5 && !(Out.bCarrier && R.At.Z < Flight + 0.6);
+				// (a carrier's stand on galleries and a flight deck that reach out past her side: nothing under them to slide on)
+				if (R.Row == 0 && R.bSheer && !R.bHigh && !Out.bCarrier) Plated(Decks, S == 1 ? 1 : -1, R);
 			}
 		}
 		Out.Deck.Tight.assign(F.Up.size(), 0);
@@ -1611,7 +1690,7 @@ namespace ShipCrew
 		const int Seat = Under(F, Fire);
 		if (Seat < 0) return;
 		Field Down;
-		Spread(F, { { Seat, 0.f } }, 80.f, Down);
+		Spread(F, { { Seat, 0.f } }, 40.f, Down);
 		std::vector<std::pair<double, int>> Worths;
 		for (size_t C = 0; C < F.Up.size(); ++C)
 		{
@@ -1635,6 +1714,8 @@ namespace ShipCrew
 			const double Out = std::atan2(Front.Y - Fire.Y, Front.X - Fire.X);
 			for (int K = -6; K <= 6; ++K)
 			{
+				// (not walked where even the longest run could not better the best so far)
+				if (1.5 * 6 + 0.2 * 10 - 0.3 * std::abs(K) - Worths[Q].first <= Most) continue;
 				const double A = Out + K * 0.22;
 				int Run = 0;
 				while (Run < 10 && F.Clear(Front, { Front.X + (Run + 1) * std::cos(A), Front.Y + (Run + 1) * std::sin(A), Front.Z })) ++Run;
@@ -1663,7 +1744,7 @@ namespace ShipCrew
 		P.Until = Clock + 70.0 + 50.0 * Roll();
 		// Who goes: those with the least to leave, the nearest first.
 		Field To;
-		Spread(F, { { Best, 0.f } }, 90.f, To);
+		Spread(F, { { Best, 0.f } }, 85.f, To);
 		std::vector<std::pair<double, int>> Near;
 		for (size_t K = 0; K < All.size(); ++K)
 		{
@@ -1699,35 +1780,52 @@ namespace ShipCrew
 		if (!P.Members.empty()) Parties.push_back(P);
 	}
 
+	Place Crew::FloorBy(const Place& At) const
+	{
+		const Floor& F = Her->Deck;
+		int Best = -1;
+		double Least = 1e9;
+		for (int C = 0; C < F.Cols * F.Rows; ++C)
+		{
+			if (!F.Stands(C) || F.Rooms[static_cast<size_t>(F.Room[static_cast<size_t>(C)])] < 40) continue;
+			const Place M = F.Middle(C);
+			if (std::fabs(M.X - At.X) > Least) continue;
+			const double D = Flat(M, At) + (F.Rooms[static_cast<size_t>(F.Room[static_cast<size_t>(C)])] < 160 ? 6.0 : 0.0);
+			if (D < Least)
+			{
+				Least = D;
+				Best = C;
+			}
+		}
+		return Best >= 0 ? F.Middle(Best) : At;
+	}
+
 	void Crew::Strike(double Along, int Side, double Hard)
 	{
 		if (!Her) return;
 		Call();
-		const Floor& F = Her->Deck;
 		// Where it burst: on the floor nearest to where it struck.
-		Place At { Along * Her->Long, Side * 0.22 * Her->Beam, 0.0 };
-		{
-			int Best = -1;
-			double Least = 1e9;
-			for (int C = 0; C < F.Cols * F.Rows; ++C)
-			{
-				if (!F.Stands(C) || F.Rooms[static_cast<size_t>(F.Room[static_cast<size_t>(C)])] < 40) continue;
-				const Place M = F.Middle(C);
-				const double D = Flat(M, At) + (F.Rooms[static_cast<size_t>(F.Room[static_cast<size_t>(C)])] < 160 ? 6.0 : 0.0);
-				if (D < Least)
-				{
-					Least = D;
-					Best = C;
-				}
-			}
-			if (Best >= 0) At = F.Middle(Best);
-		}
+		const Place At = FloorBy({ Along * Her->Long, Side * 0.22 * Her->Beam, 0.0 });
+		Bursts(At, At, -1, At, Hard);
+	}
+
+	void Crew::StrikeRoof(int House, const Place& On, const Place& Own, double Hard)
+	{
+		if (!Her) return;
+		Call();
+		Bursts(On, Own, House, FloorBy(On), Hard);
+	}
+
+	void Crew::Bursts(const Place& At, const Place& Own, int House, const Place& Deck, double Hard)
+	{
 		const double Kills = Hard >= 4.0 ? 2.0 : 1.4 + 1.1 * Hard, Shakes = 14.0 + 16.0 * Hard;
 		for (Man& M : All)
 		{
-			if (M.State == Man::Is::Dead || M.State == Man::Is::Away || M.State == Man::Is::OnRope) continue;
-			const double Far = std::hypot(Flat(M.At, At), 1.5 * (M.At.Z - At.Z));
-			if (Far < Kills && Roll() < 0.8)
+			if (M.State == Man::Is::Dead || M.State == Man::Is::Away || M.State == Man::Is::OnRope || M.State == Man::Is::OnSide) continue;
+			const Place& By = House >= 0 && M.Group > 0 && (M.Group - 1) / 2 == House ? Own : At;
+			const double Far = std::hypot(Flat(M.At, By), 1.5 * (M.At.Z - By.Z));
+			// (who stands beside a shell that bursts on a turret's roof has nothing between him and it)
+			if (Far < Kills && ((House >= 0 && Far < 0.5 * Kills) || Roll() < 0.8))
 			{
 				Fall(M);
 				continue;
@@ -1745,11 +1843,11 @@ namespace ShipCrew
 			M.Until = Clock + 1.4 + 2.6 * Roll();
 			M.Next = Clock + 0.15 + 0.25 * Roll() + Far / 340.0;
 		}
-		if (Hard >= 2.0 && Burns.size() < 8) Burns.push_back(At);
+		if (Hard >= 2.0 && Burns.size() < 8) Burns.push_back(Deck);
 		if (!bLost && Hard < 4.0 && Parties.size() < 3)
 		{
-			Muster(At, Hard >= 3.0 ? 4 : 3);
-			if (Hard >= 3.0) Muster(At, 3);
+			Muster(Deck, Hard >= 3.0 ? 4 : 3);
+			if (Hard >= 3.0) Muster(Deck, 3);
 		}
 	}
 
@@ -1760,7 +1858,7 @@ namespace ShipCrew
 		const double Reach = 0.7 * High, Start = 1.5 * High; // (as far as it throws water worth the name: SeaDeluge::ReachOf; and as far as it makes a man start)
 		for (Man& M : All)
 		{
-			if (M.State == Man::Is::Dead || M.State == Man::Is::Away || M.State == Man::Is::OnRope || M.bLadder) continue;
+			if (M.State == Man::Is::Dead || M.State == Man::Is::Away || M.State == Man::Is::OnRope || M.State == Man::Is::OnSide || M.bLadder) continue;
 			// (its foot goes by him)
 			const double Past = std::clamp(M.At.X, Foot.X - 0.6 * std::max(Speed, 0.0) * Falls, Foot.X), Far = std::hypot(M.At.X - Past, M.At.Y - Foot.Y);
 			if (!(Far < Start)) continue;
@@ -1974,8 +2072,123 @@ namespace ShipCrew
 		M.State = Man::Is::Away;
 	}
 
-	bool Crew::TakeOver(double Along, int Side, double Reach, Place& OutAt, uint32_t& OutSeed)
+	bool Crew::PlatesAt(int Side, double X, double Z, double& OutY, Place& OutFaces) const
 	{
+		// (between the two places at the rail that have him between them)
+		const RailPlace *Fore = nullptr, *Aft = nullptr;
+		for (const RailPlace& R : Her->Rails[Side > 0 ? 1 : 0])
+		{
+			if (R.Plates.empty()) continue;
+			if (R.At.X >= X && (!Fore || R.At.X < Fore->At.X)) Fore = &R;
+			if (R.At.X < X && (!Aft || R.At.X > Aft->At.X)) Aft = &R;
+		}
+		if (Fore && Aft && Fore->At.X - Aft->At.X > 8.0) (Fore->At.X - X < X - Aft->At.X ? Aft : Fore) = nullptr;
+		if (!Fore && !Aft) return false;
+		if (!Fore) Fore = Aft;
+		if (!Aft) Aft = Fore;
+		if (std::min(std::fabs(Fore->At.X - X), std::fabs(Aft->At.X - X)) > 4.0) return false;
+		// (they end where those of either do: under her stern, at the turn of her bilge)
+		auto Ends = [](const RailPlace& R) { return R.At.Z - 0.25 - PlatesEvery * static_cast<double>(R.Plates.size() - 1); };
+		if (Z < std::max(Ends(*Fore), Ends(*Aft))) return false;
+		auto Out = [](const RailPlace& R, double AtZ, double& OutLeans)
+		{
+			const int Last = static_cast<int>(R.Plates.size()) - 1;
+			const double K = std::clamp((R.At.Z - 0.25 - AtZ) / PlatesEvery, 0.0, static_cast<double>(Last) - 0.001);
+			const size_t I = static_cast<size_t>(K);
+			const double A = R.Plates[I], B = R.Plates[I + 1];
+			// (which way they lean, evened over two metres of them: no kink from one stretch to the next)
+			const size_t Lo = static_cast<size_t>(std::max(0, static_cast<int>(I) - 1)), Hi = static_cast<size_t>(std::min(Last, static_cast<int>(I) + 2));
+			OutLeans = (R.Plates[Lo] - R.Plates[Hi]) / (PlatesEvery * static_cast<double>(Hi - Lo));
+			return A + (B - A) * (K - static_cast<double>(I));
+		};
+		double LeansF = 0.0, LeansA = 0.0;
+		const double F = Out(*Fore, Z, LeansF), A = Out(*Aft, Z, LeansA), Apart = Fore->At.X - Aft->At.X;
+		const double W = Apart > 0.05 ? std::clamp((X - Aft->At.X) / Apart, 0.0, 1.0) : 0.0;
+		OutY = Side * (A + (F - A) * W);
+		const double AlongHer = Apart > 0.8 ? std::clamp((F - A) / Apart, -1.0, 1.0) : 0.0, Leans = std::clamp(LeansA + (LeansF - LeansA) * W, -1.5, 1.5);
+		const double L = std::sqrt(1.0 + AlongHer * AlongHer + Leans * Leans);
+		OutFaces = { -AlongHer / L, Side / L, -Leans / L };
+		return true;
+	}
+
+	bool Crew::OverSide(size_t Which)
+	{
+		if (!Her || Which >= All.size()) return false;
+		Man& M = All[Which];
+		if (M.Rail < 0 || M.State != Man::Is::AtRail) return false;
+		const size_t S = M.Side > 0 ? 1 : 0;
+		const RailPlace& His = Her->Rails[S][static_cast<size_t>(M.Rail)];
+		if (His.Plates.empty() || Flat(M.At, His.At) > 0.5 || std::fabs(M.At.Z - His.At.Z) > 0.3) return false;
+		double Y = 0.0;
+		Place Faces;
+		if (!PlatesAt(M.Side, M.At.X, M.At.Z - 0.6, Y, Faces)) return false;
+		if (Faces.X * Vertical.X + Faces.Y * Vertical.Y + Faces.Z * Vertical.Z < SlopeFrom) return false;
+		Taken[S][static_cast<size_t>(M.Rail)] = 0;
+		M.Rail = -1;
+		M.State = Man::Is::OnSide;
+		M.Path = { M.At };
+		M.Next = 0.0;
+		M.Slips = 0.0;
+		M.Steel = Faces;
+		M.bScenes = false;
+		Do(M, Move::Vault);
+		return true;
+	}
+
+	void Crew::Slides(Man& M, double Dt, double (*SeaAt)(const void*, const Place&), const void* With)
+	{
+		// Over the rail as over any wall as high, until he sits on it; from there onto her plates, a foot under the deck's edge.
+		const Place From = M.Path.front();
+		const double Was = M.Next;
+		M.Next += Dt;
+		M.Facing += std::clamp(Turned(M.Side * 0.5 * Pi - M.Facing), -6.0 * Dt, 6.0 * Dt);
+		double Y = 0.0;
+		if (Was < OnPlatesAt)
+		{
+			const Place Foot { From.X, From.Y, From.Z - 0.45 };
+			if (!PlatesAt(M.Side, Foot.X, Foot.Z, Y, M.Steel)) Y = From.Y + 0.3 * M.Side;
+			const double U = std::min(M.Next, OffRailAt) / ShipCrew::LongOf(Move::Vault), Wide = M.Side * (Y - From.Y);
+			Place At { From.X, From.Y + M.Side * Wide * AcrossAt(Move::Vault, U, std::max(0.1, Wide), 0.5 * std::max(0.1, Wide)), From.Z + HighAt(Move::Vault, U, 1.05, 1.05) };
+			const double W = std::clamp((M.Next - OffRailAt) / (OnPlatesAt - OffRailAt), 0.0, 1.0), E = W * W * (3.0 - 2.0 * W);
+			M.At = { At.X, At.Y + (Y - At.Y) * E, At.Z + (Foot.Z - At.Z) * E };
+			if (Was < OffRailAt && M.Next >= OffRailAt) Do(M, Move::Slip, 0.8 * Own(M.Seed, 41));
+			return;
+		}
+		// Down them: his weight along the slope, less what cloth and hands on wet paint hold him by.
+		if (!PlatesAt(M.Side, M.At.X, M.At.Z, Y, M.Steel))
+		{
+			Slid.push_back({ M.Seed, M.Tall, M.At, {}, M.Steel, M.bScenes });
+			M.State = Man::Is::Away;
+			return;
+		}
+		const Place& N = M.Steel;
+		const double Rests = Vertical.X * N.X + Vertical.Y * N.Y + Vertical.Z * N.Z;
+		Place Falls { Rests * N.X - Vertical.X, Rests * N.Y - Vertical.Y, Rests * N.Z - Vertical.Z }; // (down the slope, as long as it is steep)
+		const double Steep = std::sqrt(Falls.X * Falls.X + Falls.Y * Falls.Y + Falls.Z * Falls.Z);
+		const double Holds = (0.34 + 0.16 * Own(M.Seed, 42)) * std::max(0.0, Rests);
+		M.Slips = std::clamp(M.Slips + 9.81 * (Steep - Holds) * Dt - 0.35 * M.Slips * Dt, 0.0, 6.0);
+		if (Steep > 1e-4)
+		{
+			M.At.X += Falls.X / Steep * M.Slips * Dt;
+			M.At.Z += Falls.Z / Steep * M.Slips * Dt;
+		}
+		double NewY = Y;
+		Place Faces;
+		const bool bMore = PlatesAt(M.Side, M.At.X, M.At.Z, NewY, Faces);
+		if (bMore) M.At.Y = NewY;
+		// (the sea has him, her plates end, or she has rolled back from under him)
+		const bool bWet = SeaAt && Vertical.Z > 0.05 && (SeaAt(With, M.At) - M.At.Z) * Vertical.Z > -0.15;
+		if (bWet || !bMore || Rests < 0.08)
+		{
+			const double Has = Steep > 1e-4 ? M.Slips / Steep : 0.0;
+			Slid.push_back({ M.Seed, M.Tall, M.At, { Falls.X * Has, Falls.Y * Has, Falls.Z * Has }, M.Steel, M.bScenes });
+			M.State = Man::Is::Away;
+		}
+	}
+
+	bool Crew::TakeOver(double Along, int Side, double Reach, Place& OutAt, uint32_t& OutSeed, bool* OutSlides)
+	{
+		if (OutSlides) *OutSlides = false;
 		int Best = -1;
 		double Least = Reach;
 		for (size_t K = 0; K < All.size(); ++K)
@@ -1983,7 +2196,7 @@ namespace ShipCrew
 			const Man& M = All[K];
 			if (M.Side != Side || M.Rail < 0 || (M.State != Man::Is::AtRail && M.State != Man::Is::Leaving)) continue;
 			const RailPlace& His = Her->Rails[Side > 0 ? 1 : 0][static_cast<size_t>(M.Rail)];
-			if (His.Row != 0 || Flat(M.At, His.At) > 0.5 || std::fabs(M.At.Z - His.At.Z) > 0.3) continue;
+			if (His.Row != 0 || His.bHigh || Flat(M.At, His.At) > 0.5 || std::fabs(M.At.Z - His.At.Z) > 0.3) continue;
 			const double Far = std::fabs(M.At.X - Along);
 			if (Far < Least)
 			{
@@ -1995,6 +2208,11 @@ namespace ShipCrew
 		Man& M = All[static_cast<size_t>(Best)];
 		OutAt = M.At;
 		OutSeed = M.Seed;
+		if (OutSlides && OverSide(static_cast<size_t>(Best)))
+		{
+			M.bScenes = *OutSlides = true;
+			return true;
+		}
 		if (M.Rail >= 0) Taken[Side > 0 ? 1 : 0][static_cast<size_t>(M.Rail)] = 0;
 		M.State = Man::Is::Away;
 		return true;
@@ -2023,6 +2241,7 @@ namespace ShipCrew
 		if (!Her) return;
 		const double Dt = std::clamp(Now - Clock, 0.0, 0.25);
 		Clock = Now;
+		Vertical = Up;
 		if (Dt <= 0.0) return;
 		const double Lean = std::hypot(Up.X, Up.Y) / std::max(0.05, Up.Z);
 		const double Slow = std::clamp(1.15 - 0.9 * Lean, 0.35, 1.0);
@@ -2137,7 +2356,7 @@ namespace ShipCrew
 			if (M.Over < 1.0) M.Over = std::min(1.0, M.Over + Dt / (M.Now == Move::FallBack || M.Now == Move::FallAhead ? 0.14 : M.Now == Move::Duck ? 0.22 : 0.28));
 			const Move Gait = Own(M.Seed, 8) < 0.4 ? Move::Run : Own(M.Seed, 8) < 0.6 ? Move::RunB : Own(M.Seed, 8) < 0.8 ? Move::RunC : Move::RunD;
 			// (the sea has reached him: SeaShow's from here on)
-			if (SeaAt && M.State != Man::Is::OnRope && M.At.Z < SeaAt(With, M.At) - 0.9)
+			if (SeaAt && M.State != Man::Is::OnRope && M.State != Man::Is::OnSide && M.At.Z < SeaAt(With, M.At) - 0.9)
 			{
 				M.State = Man::Is::Away;
 				continue;
@@ -2284,8 +2503,11 @@ namespace ShipCrew
 					M.Next = Clock + 2.0 + 5.0 * Roll();
 				}
 				if (Row > 0 && Roll() < 0.6 * Dt) MoveUp(M);
+				// (her side has come up under this rail as she rolls over: one after another they climb out onto it)
+				else if (Row == 0 && bLost && Up.Y * M.Side > SlopeFrom && Roll() < (0.15 + 1.5 * (Up.Y * M.Side - SlopeFrom)) * Dt) OverSide(Index);
 				break;
 			}
+			case Man::Is::OnSide: Slides(M, Dt, SeaAt, With); break;
 			case Man::Is::OnRope:
 			{
 				// Out over the rail to the rope, his face to her side, then down it along the world's own vertical.
@@ -2394,8 +2616,11 @@ namespace ShipCrew
 			const Place Down = Hangs(Up, Of.Side);
 			return { -Down.X, -Down.Y, -Down.Z };
 		}
+		// (over the rail as he stood at it, and then his seat on her plates)
+		const double On = Of.State == Man::Is::OnSide ? std::clamp((Of.Next - 0.5 * OffRailAt) / (OnPlatesAt - 0.5 * OffRailAt), 0.0, 1.0) : 0.0, Sits = On * On * (3.0 - 2.0 * On);
 		const double W = Of.Now == Move::Sit || Of.Now == Move::SitDeck || Of.bLadder ? 0.0 : 0.88;
-		const Place U { Up.X * W, Up.Y * W, Up.Z * W + (1.0 - W) };
+		const Place Stands { Up.X * W, Up.Y * W, Up.Z * W + (1.0 - W) };
+		const Place U { Stands.X + (Of.Steel.X - Stands.X) * Sits, Stands.Y + (Of.Steel.Y - Stands.Y) * Sits, Stands.Z + (Of.Steel.Z - Stands.Z) * Sits };
 		const double L = std::sqrt(U.X * U.X + U.Y * U.Y + U.Z * U.Z);
 		return L > 1e-6 ? Place { U.X / L, U.Y / L, U.Z / L } : Place { 0.0, 0.0, 1.0 };
 	}

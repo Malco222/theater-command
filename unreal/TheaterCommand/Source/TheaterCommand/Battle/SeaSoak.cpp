@@ -14,10 +14,22 @@ namespace SeaSoak
 		constexpr double Half = 0.5 * Lens;
 		/** The column's white foot, across, for each metre of its height (battle-fx-sea-splashes.json). */
 		constexpr double Broad = 0.14;
+		/** How far to each side of its foot the water it flings out goes, for each metre of its height, and how much of a picture
+		 * that white may fill, over the seconds it hangs there: beyond that it is a blank wall and no column any more. The water of
+		 * the greatest shells (some 90 m high) may fill Greater more of it: beside a battleship it can hardly fill less. (Until
+		 * 26 December 2026 half of it, and nothing asked for the sea: the water filled over 0.56 of every other picture.) */
+		constexpr double Flung = 0.45, Fair = 0.40, Greater = 0.10, Wall = 1.3;
+		/** The sea beside it, out to where the enemy is: how much of the picture's width asks for no more, and what none costs. */
+		constexpr double Open = 0.22, NoSea = 0.20;
+		/** Farther from the glass than this, metres, water that comes down on her wets nobody one sees. */
+		constexpr double Felt = 34.0;
 		/** What a picture straight into the sun loses of its worth. */
 		constexpr double Shade = 0.50;
 		/** What a picture of her with nothing of her in the sun loses. */
 		constexpr double Dark = 0.60;
+		/** What a picture loses whose middle is a lifeboat, a mast or a seaplane on its catapult, and how much of that sort does no
+		 * harm: every deck has something standing on it. */
+		constexpr double Bars = 3.2, Few = 0.20;
 
 		double FarAt(const SeaRush::Stand& From, double Round, double Up)
 		{
@@ -76,6 +88,7 @@ namespace SeaSoak
 		// The column, while it goes up and hangs: she steams on, and leaves it astern.
 		constexpr double Moments[] = { 0.3, 0.8, 1.4, 2.0, 2.7, 3.4 };
 		std::vector<Seen> Column;
+		std::vector<std::pair<double, double>> Whites; // (where its white begins and ends, round from the stand's middle, by the moment)
 		double Stood = 0.0;
 		for (const double T : Moments)
 		{
@@ -94,6 +107,8 @@ namespace SeaSoak
 			// (at a hundred metres off it is a column among others)
 			Stood = Clear / Asked * std::clamp(1.5 - Away / 90.0, 0.2, 1.0);
 			Column.push_back({ T, At, 9.0, Stood });
+			const double White = std::atan(Flung * W.High * std::clamp(T / 1.8, 0.2, 1.0) / Away) / Rad;
+			Whites.emplace_back(At - White, At + White);
 		}
 		// Its water, where it breaks on her.
 		std::vector<Seen> Falls;
@@ -103,7 +118,7 @@ namespace SeaSoak
 			const double Away = Off.Length();
 			if (std::hypot(Off.X, Off.Y) < Dry && Off.Z > -4.0) return Best;
 			const double At = Round(Off), E = Up(Off);
-			if (FarAt(From, At, E) < Away - 1.6) continue;
+			if (Away > Felt || FarAt(From, At, E) < Away - 1.6) continue;
 			// (it is to come down on somebody, and near enough to be felt)
 			const size_t When = std::min(static_cast<size_t>(std::lround(F.After / Every)), std::max<size_t>(Then.size(), 1) - 1);
 			double Under = 0.0;
@@ -111,6 +126,8 @@ namespace SeaSoak
 				for (const ShipCrew::Foreseen& Man : Then[When]) Under += std::hypot(Man.Feet.X - F.At.X, Man.Feet.Y - F.At.Y) < 9.0 ? 1.0 : 0.0;
 			Falls.push_back({ F.After + 0.35, At, E, std::clamp(F.High / 6.0, 0.4, 1.3) * std::pow(std::min(1.0, 15.0 / Away), 1.4) * std::min(0.6 + 0.15 * Under, 1.2) });
 		}
+		// (it looks a little up at the column, and in the end along her deck)
+		constexpr double Up0 = 7.0, Up1 = -1.0;
 		// Her men, all the while.
 		const bool bShade = Her && Sun.Length() > 0.5;
 		std::vector<Seen> Men, Black;
@@ -125,8 +142,11 @@ namespace SeaSoak
 				if (FarAt(From, At, Up(Off + Vec{ 0.0, 0.0, 0.32 * static_cast<double>(Man.High) })) < Away - 0.45) continue;
 				// (a man in her shade is a black shape, and right before the glass that is all there is to see)
 				const bool bLit = !bShade || SunAt(From.Eye + Off, Sun, Her) > 0.5;
-				if (!bLit && Away < 3.8) Black.push_back({ static_cast<double>(K) * Every, At, Up(Off), 1.0 });
-				else Men.push_back({ static_cast<double>(K) * Every, At, Up(Off), std::pow(std::min(1.0, 4.6 / Away), 1.1) * (Away < 2.4 ? 0.4 : 1.0) * (bLit ? 1.0 : 0.45) });
+				// (nor one so near before a low eye that the picture's upper edge takes his head off)
+				const double T = static_cast<double>(K) * Every;
+				const bool bHeadless = Away < 4.5 && Up(Off + Vec{ 0.0, 0.0, 0.25 * static_cast<double>(Man.High) }) > Mix(Up0, Up1, Turned(T)) + HalfUp;
+				if ((!bLit && Away < 3.8) || bHeadless) Black.push_back({ T, At, Up(Off), 1.0 });
+				else Men.push_back({ T, At, Up(Off), std::pow(std::min(1.0, 4.6 / Away), 1.1) * (Away < 2.4 ? 0.4 : 1.0) * (bLit ? 1.0 : 0.45) });
 			}
 
 		const auto Close = [&From, HalfUp](double Yaw, double Tilt)
@@ -192,9 +212,41 @@ namespace SeaSoak
 				}
 			return { Asked > 0 ? Is / Asked : 0.0, Asked > 0 ? On / Asked : 0.0 };
 		};
+		// What stands up off her deck, or hangs over it, between a few steps and a boat's length before the glass: a lifeboat in its
+		// chocks or its davits, a mast, a crane's foot, a seaplane on its catapult. Close asks nearer than that, Walled above the
+		// level of the glass only, and in the middle of the picture any of them is what the picture is of. A deck itself is not.
+		std::vector<double> Posts;
+		const auto StandsUp = [&]()
+		{
+			Posts.assign(SeaRush::Cells, 0.0);
+			for (int R = 0; R < SeaRush::Tall; ++R)
+				for (int C = 0; C < SeaRush::Wide; ++C)
+				{
+					const double Yaw = (C + 0.5 - 0.5 * SeaRush::Wide) * SeaRush::Cell, Tilt = SeaRush::Low + (R + 0.5) * SeaRush::Cell, Far = FarAt(From, Yaw, Tilt);
+					if (Far < 0.0 || Far > 26.0) continue;
+					const Vec Way = SeaRush::WayOf(From.Yaw + Yaw, Tilt), P = From.Eye + Way * Far, Before = From.Eye + Way * (Far - 0.6), Behind = From.Eye + Way * (Far + 0.5);
+					if (std::max(std::fabs(Her(Before.X, Before.Y) - P.Z), std::fabs(Her(Behind.X, Behind.Y) - P.Z)) < 0.7) continue;
+					// (a black one from farther off than one the sun is on: a funnel in the light is no worse a picture for being there)
+					const double Gone = Far > 14.0 && bShade && SunAt(From.Eye + Way * (Far - 0.25), Sun, Her) <= 0.5 ? 26.0 : 19.0;
+					Posts[static_cast<size_t>(R * SeaRush::Wide + C)] = std::clamp((Gone - Far) / 5.0, 0.0, 1.0);
+				}
+		};
+		const auto Bar = [&Posts, HalfUp](double Yaw, double Tilt)
+		{
+			double Is = 0.0, Asked = 0.0;
+			for (int R = 0; R < SeaRush::Tall; ++R)
+				for (int C = 0; C < SeaRush::Wide; ++C)
+				{
+					const double Aside = std::fabs((C + 0.5 - 0.5 * SeaRush::Wide) * SeaRush::Cell - Yaw) / Half;
+					if (Aside > 1.0 || std::fabs(SeaRush::Low + (R + 0.5) * SeaRush::Cell - Tilt) > HalfUp) continue;
+					// (at its edge it is a frame, and does no harm)
+					const double Counts = 1.0 - 0.8 * Aside * Aside;
+					Asked += Counts;
+					Is += Counts * Posts[static_cast<size_t>(R * SeaRush::Wide + C)];
+				}
+			return Asked > 0.0 ? Is / Asked : 0.0;
+		};
 		constexpr double Step = 9.0, Swing = 54.0;
-		// (it looks a little up at the column, and in the end along her deck)
-		constexpr double Up0 = 7.0, Up1 = -1.0;
 		const double Edge = 0.5 * SeaRush::Wide * SeaRush::Cell - 0.7 * Half;
 		const int Ways = static_cast<int>(2.0 * Edge / Step + 0.01) + 1;
 		std::vector<double> Close0, Close1; // (steel close before the glass, by the way it looks at first and in the end)
@@ -204,6 +256,7 @@ namespace SeaSoak
 			Close0.push_back(std::max(0.0, Close(Way, Up0) - 0.10) + 1.1 * std::max(0.0, Walled(Way, Up0) - 0.30));
 			Close1.push_back(std::max(0.0, Close(Way, Up1) - 0.10) + 1.1 * std::max(0.0, Walled(Way, Up1) - 0.36));
 		}
+		std::vector<double> Bar0, Bar1;
 		std::vector<std::pair<double, double>> Hers0, Hers1; // (how much of the picture she fills, and how much of it is she with the sun on her)
 		for (int I = 0; I < Ways; ++I)
 			for (int J = 0; J < Ways; ++J)
@@ -230,6 +283,16 @@ namespace SeaSoak
 				for (const Seen& One : Men)
 					if (One.T < 0.75) First += One.Worth * Inside(One.Round - Mix(A, B, Turned(One.T)), Half) * Inside(One.Up - Up0, HalfUp);
 				Worth -= 0.10 * std::max(0.0, 1.0 - First / 0.35);
+				// (the white water beside something, not a white picture: her men, and the sea she fights on)
+				double Fills = 0.0, Sea = 0.0;
+				for (size_t K = 2; K < Whites.size(); ++K)
+				{
+					const double Way = Mix(A, B, Turned(Column[K].T)), Share = 1.0 / static_cast<double>(Whites.size() - 2);
+					Fills += Share * std::max(0.0, std::min(Whites[K].second, Way + Half) - std::max(Whites[K].first, Way - Half)) / (2.0 * Half);
+					for (double R = 0.5 * SeaRush::Cell - Half; R < Half; R += SeaRush::Cell)
+						Sea += (Way + R < Whites[K].first || Way + R > Whites[K].second) && FarAt(From, Way + R, 0.5) >= 45.0 ? Share * SeaRush::Cell / (2.0 * Half) : 0.0;
+				}
+				Worth -= Wall * std::max(0.0, Fills - Fair - Greater * std::clamp((W.High - 50.0) / 40.0, 0.0, 1.0)) + NoSea * std::max(0.0, 1.0 - Sea / Open);
 				// (a slow hand)
 				Worth -= 0.0006 * std::fabs(B - A);
 				if (Sun.Length() > 0.5)
@@ -241,6 +304,22 @@ namespace SeaSoak
 				// (somebody to feel it with)
 				Worth -= 0.25 * std::max(0.0, 1.0 - M / 0.6);
 				if (Worth <= std::max(Best.Worth, Least)) continue;
+				double Barred = 0.0;
+				if (Her)
+				{
+					if (Posts.empty())
+					{
+						StandsUp();
+						for (int K = 0; K < Ways; ++K)
+						{
+							Bar0.push_back(Bar(-Edge + K * Step, Up0));
+							Bar1.push_back(Bar(-Edge + K * Step, Up1));
+						}
+					}
+					Barred = 0.5 * (Bar0[static_cast<size_t>(I)] + Bar1[static_cast<size_t>(J)]);
+					Worth -= Bars * std::max(0.0, Barred - Few);
+					if (Worth <= std::max(Best.Worth, Least)) continue;
+				}
 				double Steel = 0.0, Lit = 1.0;
 				if (bShade)
 				{
@@ -266,6 +345,8 @@ namespace SeaSoak
 				Best.Up1 = Up1;
 				Best.Column = C;
 				Best.Falls = F;
+				Best.White = Fills;
+				Best.Barred = Barred;
 				Best.Men = M;
 				Best.Steel = Steel;
 				Best.Lit = Lit;

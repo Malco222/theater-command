@@ -13,6 +13,10 @@ fight's swing and the Mac's warming fall on both alike.
 A setting that takes a kind's shadows and leaves it drawn (tc.Speed.ProbeNoShade, speed-cityparts-kha) is read the same
 way and told as the price of those shadows.
 
+A setting that draws something else in a thing's place, not nothing, is named with --instead=<setting>:<its words>
+(speed-fartrees-snow's old solid trees for the new leafy ones): its line then says what the launch's own picture costs
+over it, and the frames a second with it. A minus there means the launch's own picture is the cheaper.
+
 With a second log (the same launch without the row, or with it): each is read, and the difference of the two costs is
 the row's own price in that view, the two errors taken together; under each eye by itself where the launches hold
 several (eye for eye by its number: both launches are given the same eyes).
@@ -129,8 +133,9 @@ def cost(eye):
     return base, found
 
 
-def tell(run):
+def tell(run, instead=None):
     """Prints one log's reading; returns each eye's first costed setting by the eye's number (for a pair of logs)."""
+    instead = instead or {}
     name = run["path"].rsplit("/", 1)[-1]
     row = f" with {run['row']}" if run["row"] else ", the game as built"
     print(f"== {name}{row}: {len(run['eyes'])} placed eyes, {run['windows']} timed windows in the whole run (settled {run['settle']:g} s, measured {run['measure']:g} s); asked: {run['asked'] or 'nothing'}")
@@ -179,12 +184,15 @@ def tell(run):
                 give = f", give or take {f['err']:.2f}" if f["err"] == f["err"] else " (one pair: no error to give)"
                 fgive = f", give or take {f['ferr']:.1f}" if f["ferr"] == f["ferr"] else ""
                 what = f'what tc.Speed.ProbeHide "{short(mine_kinds)}" hides ({mine_most} parts at the most)' if mine_kinds else f'what "{f["name"]}" leaves out'
-                costs, it = "costs", "it"
+                costs, it = "costs", "without it"
                 if "tc.Speed.ProbeNoShade=" in own and "tc.Speed.ProbeHide=" not in own:
                     took = max((h["parts"] for h in e["shaded"]), default=0)
                     what = f'the shadows of what tc.Speed.ProbeNoShade "{short(own.split("tc.Speed.ProbeNoShade=", 1)[1].split(",")[0])}" names ({took} parts at the most)'
-                    costs, it = "cost", "them"
-                print(f"      SO {what} {costs} {f['mean']:+.2f} ms of the chip a frame in this view{give} ({len(f['chip'])} pairs; {st.mean(f['fps']):+.1f} frames a second without {it}{fgive})")
+                    costs, it = "cost", "without them"
+                over = ""
+                if f["name"] in instead:
+                    what, over, it = "the launch's own picture", f" over {instead[f['name']]}", "with those"
+                print(f"      SO {what} {costs} {f['mean']:+.2f} ms of the chip a frame{over} in this view{give} ({len(f['chip'])} pairs; {st.mean(f['fps']):+.1f} frames a second {it}{fgive})")
                 first.setdefault(e["n"], f)
         if kinds and most == 0:
             print("      NOTHING WAS HIDDEN (the probe found no part of that name in the world): no reading")
@@ -198,8 +206,9 @@ def main():
     if not logs:
         print(__doc__)
         return 2
+    instead = dict(a.split("=", 1)[1].split(":", 1) for a in sys.argv[1:] if a.startswith("--instead=") and ":" in a)
     runs = [read(p) for p in logs[:2]]
-    costs = [tell(r) for r in runs]
+    costs = [tell(r, instead) for r in runs]
     both = sorted(set(costs[0]) & set(costs[1])) if len(runs) == 2 else []
     several = any(len(r["eyes"]) > 1 for r in runs)
     for n in both:

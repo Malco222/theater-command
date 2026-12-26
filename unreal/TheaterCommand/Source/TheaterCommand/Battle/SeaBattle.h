@@ -339,6 +339,8 @@ private:
 	TMap<int32, double> DrawnRake; // (how far behind the tip of her deck her model's stem meets the water, metres: where her bow wave begins)
 	TMap<int32, FVector> Falling;
 	TSet<int32> FireTrails, FunnelTrails;
+	/** The filmed fires of ships that began to sink, by trail: since when (seconds) each dies out on her. */
+	TMap<int32, double> FiresDying;
 	TMap<int32, uint8> FunnelsChosen;
 	double FunnelsChosenAt = -100.0;
 	int32 FunnelsShot = -2; // (the shot the funnels were chosen for: chosen again at once on a cut)
@@ -485,6 +487,9 @@ private:
 	/** The burning oil and the burning ships as moving pictures of a simulated oil fire (-TheaterSeaFire=1: the effects kit's
 	 * SetFilm). Off: the orange cones and the soft smoke, as before. */
 	bool bFilmedFires = false;
+	/** And the ships' funnel smoke as pieces of the same rolling smoke (-TheaterSeaFunnelFilm=1, only with them: the kit's
+	 * SetFilmFunnels; row "seafunnels"). Off: soft round puffs. */
+	bool bFilmedFunnels = false;
 	/** And the columns of water that shells, bombs and torpedoes throw up (-TheaterSeaSplashFilm=1, only with the fires: the
 	 * kit's SetFilm). Off: the naval rows' columns, piece by piece. */
 	bool bFilmedColumns = false;
@@ -574,6 +579,9 @@ private:
 		double At = 0.0, In = -1.0, Holds = -1.0; // (when he went over, into the water, and first held on to something there)
 		bool bIn = false;     // (he is in the water, and has thrown up his splash)
 		bool bUnseen = false; // (nobody stood anywhere near, and it would show: he is first seen in the water)
+		bool bSlides = false; // (she has rolled over: he slides down her side, drawn with her crew, and goes on from where he went in)
+		uint32 Whose = 0;     // (which of her crew he is: AAirStage::CrewSlides)
+		FVector Last = FVector::ZeroVector; // (where he was on her side last, the board's metres)
 	};
 	TMap<int32, FOverRail> OverRail;
 	/** How far from where the show has him such a man is drawn (metres; Z above nought while he is still in the air), so that
@@ -760,7 +768,7 @@ private:
 
 	// What the room had before the battle took its place, put back by EndPlay.
 	struct FKeptLamp { TWeakObjectPtr<UDirectionalLightComponent> Lamp; FRotator Rotation; float Intensity = 0.0f; FLinearColor Colour; float Temperature = 0.0f; float SourceAngle = 0.0f; FLinearColor SunDisc = FLinearColor::White; bool PerPixel = false; };
-	struct FKeptSky { TWeakObjectPtr<USkyLightComponent> Sky; float Intensity = 0.0f; FLinearColor Colour; };
+	struct FKeptSky { TWeakObjectPtr<USkyLightComponent> Sky; float Intensity = 0.0f; FLinearColor Colour, Lower; bool bLowerBlack = false; };
 	struct FKeptHaze { TWeakObjectPtr<UExponentialHeightFogComponent> Haze; float Start = 0.0f, Density = 0.0f, Falloff = 0.0f, MostOpacity = 0.0f; FLinearColor Colour; };
 	TArray<FKeptLamp> KeptLamps;
 	TArray<FKeptSky> KeptSkies;
@@ -799,6 +807,8 @@ private:
 	static constexpr float NightFires = 0.2f;
 	// (how much brown a night's gun smoke keeps: the rest is moonlight on grey, FBattleEffects::SetSmokePaint)
 	static constexpr float NightSmokePaint = 0.25f;
+	// (how much of the moonlight a burning ship's old smoke gives back, FBattleEffects::SetSmokeNight)
+	static constexpr float NightSmokeLight = 0.10f;
 	/** The sky's cover as it reads (SeaSky's chosen day, as FSeaWeather lays it), 0 to 1: the light core's sky and the
 	 * stars' (the cover is counted once, here, never through StarField::Visible as well). */
 	double DayCover = 0.0;
@@ -838,6 +848,8 @@ private:
 	/** The live battle on to a battle time between two shots of the film (SeaLive::Action::RunOn): what the ships leave behind
 	 * them, wakes and funnel smoke, is laid all the way. */
 	void RunOnTo(double To);
+	/** The oil that caught fire in what was passed over, burning as long as it has. */
+	void LightOil();
 	/** "-TheaterSeaBench=drop,span" read (Tools/sea_bench.sh): a recording's, or a live battle's from the command line. */
 	void TakeBench();
 	/** The live battle (SeaBattleLive.cpp), the frame's parts: his orders to the rules, the battle moved on at his pace and its

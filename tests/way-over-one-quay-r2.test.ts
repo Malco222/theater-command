@@ -26,7 +26,8 @@ describe('the way to an enemy overseas names one way for one harbour', () => {
     expect([g.human, TC().view().date, TC().view().wayover]).toEqual(['USA', 'September 1943', true]);
     expect(['GER', 'ITA'].every((n) => g.nations.USA.atWar.includes(n))).toBe(true);
     const ways = waysOver(g);
-    expect(ways.map((w) => [w.foe, g.regions[w.quay].name, g.regions[w.beach].name, w.hops])).toEqual([['GER', 'West Country', 'Jutland', 3]]);
+    // (Nantes since 26 December 2026: Jutland, three marches from Berlin, has no harbour to feed an army through.)
+    expect(ways.map((w) => [w.foe, g.regions[w.quay].name, g.regions[w.beach].name, w.hops])).toEqual([['GER', 'West Country', 'Nantes', 10]]);
     // (no two ways from one quay, whatever the enemies)
     expect(new Set(ways.map((w) => w.quay)).size).toBe(ways.length);
     const page = TC().page('moves') as Page;

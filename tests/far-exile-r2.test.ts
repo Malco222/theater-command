@@ -245,6 +245,25 @@ describe('the colonies are the country', () => {
     expect(homeAlarms(g, 'NED').map((a) => a.region)).toContain(lost.id);
   });
 
+  // (A war as France, August 1940 to September 1941: Corsica never fell, and Paris, Lyon, Lille and 33 more places stood red all year.)
+  it('an island of the home country still held brings back only the alarms of the ground beside it', () => {
+    const g = war('FRA');
+    const isle = home(g, 'FRA').find((r) => r.name === 'Corsica')!;
+    capitulate(g, 'FRA', 'GER');
+    expect(inExile(g, 'FRA')).toBe(true);
+    for (const r of home(g, 'FRA')) if (r.ctrl === 'FRA' && r !== isle) capture(g, r, 'GER');
+    if (isle.ctrl !== 'FRA') capture(g, isle, 'FRA');
+    const paris = home(g, 'FRA').find((r) => r.name === 'Paris')!, beside = paris.nb.map((j) => g.regions[j]).find((r) => r.owner === 'FRA')!;
+    addCorps(g, 'GER', 'Garrison', 'inf', 3, paris.id, {});
+    computeSupply(g);
+    const rows = (): number[] => homeAlarms(g, 'FRA').map((a) => a.region), near = (id: number): boolean => g.regions[id].nb.some((j) => allied(g, 'FRA', g.regions[j].ctrl));
+    expect(rows()).not.toContain(paris.id);
+    expect(rows().every(near)).toBe(true);
+    capture(g, beside, 'FRA');
+    expect(rows()).toContain(paris.id);
+    expect(rows().every(near)).toBe(true);
+  });
+
   it('they feed their own garrisons, on their own ground only, and hunger does not take them', () => {
     const hungry = (g: Game): string[] => { computeSupply(g); return g.corps.filter((c) => c.nat === 'NED' && g.regions[c.reg].overseas && !c.supplied).map((c) => g.regions[c.reg].name); };
     const off = war('NED', false);

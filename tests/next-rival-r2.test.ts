@@ -115,3 +115,40 @@ describe('at war', () => {
     expect(after(g, 'POL', 'hold', warsaw.id)).toMatchObject({ id: 'hold', place: warsaw.id });
   }, 60000);
 });
+
+describe('Anything goes, a smaller country whose one enemy is out of reach', () => {
+  const opened = started('TUR', 5);
+  /** Turkey, three times its divisions, at war with `foe` alone. */
+  const far = (foe: string): Game => {
+    const g = loadGame(opened)!;
+    for (const e of [...g.nations.TUR.atWar]) signPeace(g, 'TUR', e);
+    for (const k of Object.keys(g.flags)) if (/truce/.test(k)) delete g.flags[k];
+    for (const c of g.corps) if (c.nat === 'TUR') c.divs *= 3;
+    setWar(g, 'TUR', foe);
+    // (its short campaign won: the other two ask for more ground, and for an enemy beaten)
+    g.flags['goal:short'] = 1;
+    return g;
+  };
+  it('is offered the neighbour it could beat, and that far war does not set the aim aside', () => {
+    // (Late wars, third round: Turkey at war with France alone read "A new trade agreement" and "A bigger army" from 1942 to 1946, three provinces short.)
+    const g = far('BRA'), a = after(g, 'TUR', 'trade');
+    expect(a).toMatchObject({ id: 'rival', state: 'open', laid: g.turn });
+    const foe = Object.values(g.nations).find((n) => n.capital === a.place)!;
+    expect(foe.id).not.toBe('BRA');
+    expect(a.line).toMatch(/ You are at peace with .+ DIPLOMACY says what it would cost before you choose\.$/);
+    expect(g.flags['aim:peace']).toBe(2);
+    expect([judgeAims(g, 'TUR'), aimView(g, 'TUR').title]).toEqual([null, a.title]);
+    // Let pass, it is not named again; taken up, the war is his and the aim goes on into it.
+    const war = loadGame(saveGame(g))!;
+    setWar(war, 'TUR', foe.id);
+    expect([judgeAims(war, 'TUR'), aimView(war, 'TUR').title]).toEqual([null, a.title]);
+    g.flags['aim:by'] = g.turn - 1;
+    expect(judgeAims(g, 'TUR')).toMatchObject({ won: false });
+    expect(g.flags[`aim:no:${a.place}`]).toBe(1);
+  }, 60000);
+  it('is offered no second war while an enemy stands on its border', () => {
+    const near = far('BUL'), a = after(near, 'TUR', 'trade');
+    if (a.id === 'rival') expect(a.place).toBe(near.nations.BUL.capital);
+    expect(near.flags['aim:peace']).toBeUndefined();
+  }, 60000);
+});

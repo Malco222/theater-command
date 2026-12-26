@@ -37,12 +37,27 @@ void ALandBattle::TickWatch(double Real)
 	const bool bDecided = S.Rec.bOver && S.Battle >= S.Rec.End - 1e-6;
 	const bool bAsked = G.bAllBackAsk || S.AfterUp > 0.0 || S.Stalled != 0;
 	const bool bRead = S.FieldDesk.Current() || (S.WhisperDesk.Showing() && S.WhisperDesk.Now().bShown && !S.WhisperDesk.Now().bHeld);
-	const bool bMayGo = ScreenRest::RuleOn() && Live.IsValid() && !bLiveBroken && G.bOn && !G.bFilm && !S.NightNow.bNight && S.Rec.Me >= 0 && !S.Rec.bSetup
-		&& !G.Clipboard.Deploying() && !S.bCard && !bDecided && S.Speed > 0.0 && !S.Pass.IsOn() && S.ScreenAway <= 0.0 && !bDrag && !bAsked && !bRead;
+	const bool bFree = Live.IsValid() && !bLiveBroken && G.bOn && !G.bFilm && !S.NightNow.bNight && S.Rec.Me >= 0 && !S.Rec.bSetup
+		&& !G.Clipboard.Deploying() && !S.bCard && !bDecided && S.Speed > 0.0 && !S.Pass.IsOn() && S.ScreenAway <= 0.0 && !bDrag && !bAsked;
+	const bool bWatches = bFree && !bRead;
 	// (his pointer left on a unit, whose plate he may still be reading: twice the wait)
 	// (an army near breaking, and the day's last minute: the line that says so stands while the rest is away)
 	const bool bUrgent = LandHudWords::AimAt(S.Rec, S.Battle, G.bAllBack, S.Words.BreakOwn, S.Words.BreakEnemy).IsUrgent();
-	S.Rest.Step(Real, bTouched, bMayGo, S.FieldHover >= 0 ? 2.0 * ScreenRest::Rest::After : ScreenRest::Rest::After, bUrgent);
+	S.Rest.Step(Real, bTouched, bWatches && ScreenRest::RuleOn(), S.FieldHover >= 0 ? 2.0 * ScreenRest::Rest::After : ScreenRest::Rest::After, bUrgent);
+	// The key N presses itself where all is quiet and he only watches (release 2, the row `quietpass`): not while his chief of
+	// staff points out an order, nor while his whole army falls back. A staff note is up all through a new player's first
+	// battle, and the one on the quiet says that it skips itself: that one does not hold it up, and any other only for as
+	// long again, by when he has read it.
+	const FieldNotes::Note* const NoteUp = S.FieldDesk.Current();
+	const double Wait = (bRead && !(NoteUp && NoteUp->Id == "quiet") ? 2.0 : 1.0) * ScreenRest::QuietPass::OnLand;
+	const bool bCalm = S.MomentHere < 0 && S.QuietFor > FLandBattleState::QuietSaid;
+	const bool bQuiet = bFree && ScreenRest::QuietPassOn() && MomentsShown() && bCalm && S.Rec.After == 0 && !G.bAllBack
+		&& !(OpeningsShown() && S.Opening.Up(S.Battle));
+	if (S.QuietPass.Step(Real, bQuiet, Wait, bTouched, !bCalm))
+	{
+		UE_LOG(LogTheater, Display, TEXT("Land battle: all quiet at %.1f s and nothing touched for %.0f s: passed over by itself"), S.Battle, Wait);
+		NextMoment(false);
+	}
 }
 
 bool ALandBattle::KeepUpOffered() const

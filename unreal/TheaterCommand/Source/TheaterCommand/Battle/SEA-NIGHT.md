@@ -17,9 +17,21 @@ to stand where the moon does not show him, and to light the enemy up at the righ
 - STAR SHELL: `{do:'sea:star',units}`; reaches 5,400 m, flies 8 s, burns 45 s, every 90 s. The event is `sea:starshell`. It shows who fired it too.
 - The computer bides its time in three battles of ten, and fires star shells of its own.
 - `night.caught` [8, 3]: while a side that is found has not laid its guns yet, what hits it counts eightfold from near and threefold from far. Played by the tests with even fleets and no radar, a player who gives no order wins 36 in a hundred, and 67 who holds fire to 2,500 m; fired on first out of the dark, he still has 91 of 100 of his strength after a minute, and wins 27 with no order, 33 with everyone turned side-on.
+- A beam stands on the ship's own searchlight, on the side she looks to (`Battle/ShipLamps.h`, places read off the models by `Tools/ship_openings/find_lamps.py`; `--check` holds the table to them), and leans and rides with her as she is drawn (`AAirStage::SearchlightAt`). Until 26 December it came from a place by her class, amidships and 12 to 28 m up: on most ships empty air between her funnels.
 - A ship that breaks in two or blows up loses her current: her searchlight is out (`SeaNightCore`, bPower). A searchlight that looks into the camera has its glare up to 140 m before the lamp, or her own masts stand black in the middle of it.
-- What that glare looks like: a small burning middle and two wide, faint glows (`Glares` in SeaNight.cpp), none of them larger to the eye than a set angle, so a lamp close by is a dazzling lamp and never a white disc over a third of the picture, as it was. A ship between the lamp and the camera hides it, softly at her edge (`Night::InSight`: her hull and upper works as two boxes; not the ship that carries it, nor one the camera stands aboard).
+- A lamp is shut while a ship of its own side stands in its light, and is not lit at all if one stands there already (`Night::StepBeams`, FirstIn).
+  Until 26 December every fleet lit up its own ships for the enemy's guns: for 43 seconds of every 100 of a night battle one of them stood in a
+  consort's beam, a white patch from near by. The beams burn for as long as before; about a quarter fewer at once.
+- A ship in the light is as bright as in the sun and no brighter, however near the lamp and however many are on her (`LampLeft`): by the lamps' own
+  candelas she had ten suns on her, and was a white shape without plates or men.
+- A shaft thins out where it would be wide in the picture (`ShaftLeft`, by the lens): through a long one, a beam between the camera and the ship was a wall
+  of haze.
+- A shaft shines through patches of haze that drift by (`HazeAt`): alike all along its way it was a white band ruled over the horizon. A patch that
+  the eye would see shorter than the shaft is wide is left out; along a beam that comes nearly at the camera they stood close together as upright bars.
+- What that glare looks like: a small burning middle and two wide, faint glows (`Glares` in SeaNight.cpp; each falls off in five steps, `HaloOut` and `HaloLight` in the core: with one step half way out it read as a flat disc with a ring round it), none of them larger to the eye than a set angle, so a lamp close by is a dazzling lamp and never a white disc over a third of the picture, as it was. A ship between the lamp and the camera hides it, softly at her edge (`Night::InSight`: her hull and upper works as two boxes; not the ship that carries it, nor one the camera stands aboard).
 - Filmed smoke by night keeps a quarter of its own colour (`Battle::SetSmokePaint`, `ASeaBattle::NightSmokePaint`): brown, gun smoke in the moonlight was a hedge.
+- Smoke that has drifted off its fire gives back a tenth of the night's light (`Battle::SetSmokeNight`, `ASeaBattle::NightSmokeLight`): a burning
+  ship's old smoke, pure black, was a hole with an edge cut in the moonlit clouds. Over the flames it stays black, and by day nothing changes.
 
 ## What the rules give (TC)
 

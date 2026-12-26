@@ -97,7 +97,7 @@
     "works": [
       [50, "Abruzzo", 2, ["GER"], "German engineers are fortifying the mountains across Italy south of Rome, from the Garigliano to the Sangro: the Gustav Line."],
       [50, "Cassino", 2, ["GER"], "The western end of the Gustav Line is anchored on Monte Cassino, above the one good road to Rome."],
-      [53, "Anzio", 2, ["USA", "UK"], "The beachhead at Anzio is dug in. Every yard of it is under German guns.", {"taken": true}],
+      [53, "Anzio", 2, ["USA", "UK"], "The beachhead at Anzio is dug in. Every yard of it is under German guns.", {"taken": true, "against": "GER"}],
       [59, "Emilia", 3, ["GER"], "Organisation Todt and fifteen thousand Italian labourers are building the Gothic Line across the northern Apennines, from the Ligurian coast to the Adriatic at Pesaro."],
       [59, "Liguria", 2, ["GER"], "The western end of the Gothic Line closes the coast road above Pisa."]
     ],

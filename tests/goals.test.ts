@@ -105,22 +105,25 @@ describe('holding out', () => {
     expect(sixWeeks.headlines.slice(-2).map((h) => [h.kind, h.turn, h.week])).toEqual([['goal', 2, 2], ['goal', 2, 2]]);
   });
 
-  it('decides nothing on the eve of war, and gives a nation still standing its weeks when its own month comes round', () => {
+  it('decides nothing on the eve of war, nor before the month is over, and gives a nation still standing its weeks', () => {
     const g = createGame(1, 'POL');
     beginEve(g);
     expect(judgeGoals(g, 'POL')).toEqual([]);
-    // Germany's September has been played and Poland is still there: four weeks, not yet five.
+    // Germany's September has been played and Poland is still there, but September's orders are still to give: the card
+    // says "still in the war when October 1939 opens", and until 26 December 2026 it came here, after one press.
     g.flags.eve = 0;
     g.phase = g.order.indexOf('POL');
-    expect(judgeGoals(g, 'POL').map((d) => [d.key, d.won])).toEqual([['short', true]]);
-    // The news is dated to the last week Poland came through, not to the week the count was made.
-    expect(g.headlines.at(-1)).toMatchObject({ kind: 'goal', turn: 1, week: 4 });
-    // The month turns over: the fifth week has not been fought until Germany has moved again.
+    expect(judgeGoals(g, 'POL')).toEqual([]);
+    expect(goalChecks(g, 'POL', GOALS.POL.short!).map((c) => c.done)).toEqual([false]);
+    // The month turns over: four weeks. The fifth has not been fought until Germany has moved again.
     g.turn = 2;
     g.phase = 0;
-    expect(judgeGoals(g, 'POL')).toEqual([]);
+    expect(judgeGoals(g, 'POL').map((d) => [d.key, d.won])).toEqual([['short', true]]);
+    // The news is dated to the last week Poland had to come through, not to the week the count was made.
+    expect(g.headlines.at(-1)).toMatchObject({ kind: 'goal', turn: 1, week: 4 });
     g.phase = g.order.indexOf('POL');
     expect(judgeGoals(g, 'POL').map((d) => [d.key, d.won])).toEqual([['long', true]]);
+    expect(g.headlines.at(-1)).toMatchObject({ kind: 'goal', turn: 2, week: 4 });
   });
 });
 

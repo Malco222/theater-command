@@ -4298,7 +4298,7 @@ def build_land_grass_or_tell():
             unreal.log_error("Theater Command: and the half-built M_LandGrass could not be removed:\n" + traceback.format_exc())
 
 
-FILM_SKIES = ("T_LandSkyFair", "T_LandSkyTowers", "T_LandSkyLow", "T_LandSkyDeck")
+FILM_SKIES = ("T_LandSkyFair", "T_LandSkyTowers", "T_LandSkyLow", "T_LandSkyDeck", "T_LandSkyDry")
 
 
 def build_land_film_sky():
@@ -6748,12 +6748,17 @@ def sea_film_sheet(name, tool, maker):
 # sea. Here it fades over the last stretch before the solid thing: Share of the piece's own width (World is where the point
 # lies, from the eye; Spot where that is on the picture: the one's step over the other's), between Least and Most, in world
 # units. A picture that lies on the water (the white sea under a broadside) is nearer to it than that all over, and stays.
+# Water (Shows.x 5 and 9) fades over a far longer stretch, WaterShare up to WaterMost: spray is as deep as it is wide, and from
+# a deck under a near miss it was cut by the ship's own side along an upright line, where men at the rail should stand gray in
+# it. The more the eye looks down on it, the less: then the sea is what lies behind, and a column would lose its foot.
 SEA_TOUCH_HLSL = """
 float3 Right = ddx(World);
 float3 Faces = cross(Right, ddy(World));
 float Lies = smoothstep(0.9, 0.97, abs(Faces.z) / max(length(Faces), 0.000001));
 float Wide = length(Right) / max(length(ddx(Spot)), 0.000001);
-float Seen = saturate((Scene - Own) / clamp(Share * Wide, Least, Most));
+bool bWater = (Shows.x > 4.5 && Shows.x < 5.5) || Shows.x > 8.5;
+float Level = bWater ? saturate(1.0 + 2.0 * World.z / max(length(World), 0.000001)) : 0.0;
+float Seen = saturate((Scene - Own) / clamp(lerp(Share, WaterShare, Level) * Wide, Least, lerp(Most, WaterMost, Level)));
 return Shows.x < 0.5 ? 1.0 : lerp(Seen, 1.0, Lies);
 """
 
@@ -6765,7 +6770,8 @@ def sea_touch(m, seen, output, spot, shows):
     where.set_editor_property("world_position_shader_offset", unreal.WorldPositionIncludedOffsets.WPT_CAMERA_RELATIVE)
     touch = custom(m, -600, 1300, "SeaTouch", SEA_TOUCH_HLSL,
                    {"World": where, "Spot": spot, "Shows": shows, "Scene": node(m, unreal.MaterialExpressionSceneDepth, -900, 1300), "Own": node(m, unreal.MaterialExpressionPixelDepth, -900, 1380),
-                    "Share": scalar(m, "TouchShare", 0.14, -900, 1550), "Least": scalar(m, "TouchLeast", 10.0, -900, 1630), "Most": scalar(m, "TouchMost", 600.0, -900, 1710)}, (),
+                    "Share": scalar(m, "TouchShare", 0.14, -900, 1550), "Least": scalar(m, "TouchLeast", 10.0, -900, 1630), "Most": scalar(m, "TouchMost", 600.0, -900, 1710),
+                    "WaterShare": scalar(m, "TouchWaterShare", 0.42, -900, 1790), "WaterMost": scalar(m, "TouchWaterMost", 2200.0, -900, 1870)}, (),
                    unreal.CustomMaterialOutputType.CMOT_FLOAT1)
     faded = node(m, unreal.MaterialExpressionMultiply, -250, 300)
     connect(seen, output, faded, "A")

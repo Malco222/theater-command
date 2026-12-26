@@ -80,8 +80,9 @@ press	SEND THE TROOPS IN
 # 009: LEAVE THEM BE. Must show the notice "We let the hour pass: our troops do not enter Bessarabia and Bukovina."
 # Bessarabia stays Romanian. No question is left: say whether the page closes by itself or stands empty
 press	LEAVE THEM BE
-# 010: Esc. Must show the map in June 1940 and the chief's list without a question row: A DIRECTIVE IS DUE THIS MONTH,
-# NOTHING IS ON ORDER, NEXT AIM: NEW RESEARCH, 2 RESEARCH TEAMS ARE IDLE, 2 STANDING JOBS
+# 010: Esc. Must show the map in June 1940 and the chief's list without a question row: NEXT AIM: NEW RESEARCH,
+# 2 RESEARCH TEAMS ARE IDLE, 4 MINISTRIES STAND EMPTY, NOTHING IS ON ORDER, 2 STANDING JOBS (the directive asked for 98
+# divisions, and with the three countries' own there are 99: it is met, and an order that is met has no row)
 close
 # 011-013: MENU, OPTIONS, then the shelf THIS WAR. Must show among its rows, reading ON: "The cabinet asks first", with
 # one line of its words (the words in full are the card's tip: "Where the course of the war would hand your country
@@ -137,8 +138,8 @@ close
 load	feel3-uk-nov1940.save.json
 # 022: the O key: the objectives page. Must show, after the campaigns' entries, the entry "NEXT AIM  ·  CLEAR NORTH
 # AFRICA" with three lines: "No enemy holds a province in North Africa by the end of October 1942." / "An offer, never
-# a duty: nothing is lost by leaving it, and another follows." / "It runs to the end of October 1942 (24 months
-# left)." and one row: an open ring, "No enemy province left in North Africa", under it "19 provinces there are still
+# a duty: nothing is lost by leaving it, and another follows." / "24 months are left." and one row: an open
+# ring, "No enemy province left in North Africa", under it "19 provinces there are still
 # in enemy hands. The nearest to take is Mersa Matruh." and a button GO THERE
 key	o
 # 023: Esc puts the page away

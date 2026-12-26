@@ -3,16 +3,20 @@
 // page is drawn by C++ that knows none of this: buttons and sections are data, their acts come back to the bridge.
 
 import { aimView, roadTo } from '../../../src/campaign/aims';
-import { theName } from '../../../src/campaign/game';
+import { atWar, theName } from '../../../src/campaign/game';
 import { GOAL_KEYS, GOAL_NAME, goalOf, goalState } from '../../../src/campaign/goals';
 import { SURE, attacksNow, readAgain, type GoodAttack } from '../../../src/campaign/goodattacks';
+import { lastBlow } from '../../../src/campaign/lastblow';
 import { vowKey } from '../../../src/campaign/promised';
+import { looking } from '../../../src/campaign/look';
 import { quietArmies } from '../../../src/campaign/radiosilence';
 import { alliesOf, meetingOn, monthName, strikesAt } from '../../../src/campaign/meeting';
+import { NIGHT } from '../../../src/campaign/nightpresses';
 import { openPledges } from '../../../src/campaign/pledges';
 import { prizeOf, townName, whoseIs } from '../../../src/campaign/towns';
 import { townSiege, whyNotStormTown } from '../../../src/campaign/turn';
 import type { Game } from '../../../src/campaign/types';
+import { endsSaid } from './moves-open';
 import { NOT_UP, cap, listed, type PageButton, type PageRow, type RoomPage } from './page-words';
 
 /** Attacks the page shows one by one; the rest are named in one line. */
@@ -44,8 +48,9 @@ export function reasons(s: Game): Map<number, string> {
     const goal = goalState(s, k) === 'open' ? goalOf(s, me, k) : undefined;
     for (const name of [...(goal?.hold ?? []), ...(goal?.own ?? [])]) {
       const r = s.byName[name], way = r ? roadTo(s, me, r) : null;
-      if (!r || !way) continue;
-      if (way.next.id === r.id) { if (!out.has(r.id)) out.set(r.id, `Your ${GOAL_NAME[k]} asks for it.`); }
+      // (Across the sea no road leads there: the row of its shore says it, as an attack's does. Japan's Palembang stood among the shores "to win: a harbour".)
+      if (!r || (!way && (!NIGHT.planned || !r.port || !atWar(s, me, r.ctrl)))) continue;
+      if (!way || way.next.id === r.id) { if (!out.has(r.id)) out.set(r.id, `Your ${GOAL_NAME[k]} asks for it.`); }
       else roads.push({ marches: way.marches, next: way.next.id, say: `The first of ${way.marches} marches on the road to ${townName(r)}, which your ${GOAL_NAME[k]} asks for.` });
     }
   }
@@ -64,11 +69,12 @@ const outweighed = (s: Game, x: GoodAttack): string => `The enemy next door to $
  * look: Helsinki stood there for its price, with no word that it is the capital.)
  */
 export function worth(s: Game, at: number, why: Map<number, string> = reasons(s)): string {
-  const r = s.regions[at], p = prizeOf(s, at);
-  if (!p) return '';
+  const r = s.regions[at], p = prizeOf(s, at), over = endsSaid(s, s.human ? lastBlow(s, s.human, at) ?? undefined : undefined, 'it falls');
+  if (!p) return over;
   const seat = p.capitalOf ? `${whoseIs(s.nations[p.capitalOf])} capital` : '', own = r.owner === s.human;
   const all = [seat, p.factories ? (p.factories === 1 ? 'a factory' : `${p.factories} factories`) : '', p.oil > 0 && !r.overseas ? 'an oilfield' : '', p.harbour ? (p.yard > 0 ? 'a harbour with a shipyard' : 'a harbour') : ''].filter(Boolean);
   return [
+    over,
     // (Ground of an ally's goes back to that ally, and a fallen country's capital brings the country back.)
     p.frees ? `${whoseIs(s.nations[p.frees])} capital: hold it, and ${theName(s.nations[p.frees])} comes back into the war on your side.`
       : all.length ? `To win${own ? ' back' : p.kind === 'restored' ? ` back for ${theName(s.nations[p.to])}` : ''}: ${listed(all)}.` : '',
@@ -88,16 +94,20 @@ const price = (x: GoodAttack): string => {
 const whoseName = (s: Game, nat: string): string => (nat === 'UK' ? 'Britain' : theName(s.nations[nat]));
 /** The attack he promised, once its month has come; '' for any other. */
 const promised = (s: Game, x: GoodAttack): string => (x.vow && !x.vow.early ? `You promised ${listed(x.vow.owed.to.map((n) => whoseName(s, n)))} this attack for ${monthName(x.vow.owed.first)}.` : '');
+/** A win would put them where his supplies do not follow (goodattacks.ts, hungryAt). */
+const starves = (s: Game, x: GoodAttack): string => `No supplies would reach your army at ${s.regions[x.at].name}`;
 /** Why the press for all of them leaves this one to him; '' where it takes it. */
 function yours(s: Game, x: GoodAttack): string {
   if (x.sure) return '';
   if (x.seat) return `It takes troops out of ${s.regions[s.nations[s.human!].capital].name}, where your government sits and the enemy can land, so it is yours to call.`;
   if (x.vow?.early) return `You promised ${listed(x.vow.owed.to.map((n) => whoseName(s, n)))} this attack for ${monthName(x.vow.owed.first)}. Take the place now, and your word is kept. Be thrown back now, and you still owe it, so it is yours to call.`;
+  if (x.hungry) return `${starves(s, x)}, so it is yours to call.`;
   if (x.report) return 'It turns on a report nobody has checked, so it is yours to call.';
   if (x.bare.length) return `It would leave ${names(s, x.bare)} open to the enemy behind ${x.bare.length === 1 ? 'it' : 'them'}, so it is yours to call.`;
   if (x.round.length) return `A win would leave ${names(s, x.round)} empty, and the army you beat can fall back beside ${x.round.length === 1 ? 'it' : 'them'} and walk in this month, so it is yours to call.`;
   if (x.trap?.behind.length) return `${outweighed(s, x)} with nobody left at ${names(s, x.trap.behind)} behind them, so it is yours to call.`;
   if (x.thin.length) return `It would leave ${names(s, x.thin)} no stronger than the enemy who would then stand beside ${x.thin.length === 1 ? 'it' : 'them'}, so it is yours to call.`;
+  if (x.post?.length) return `Your staff would keep these troops at ${names(s, x.post)} as a guard, so it is yours to call.`;
   if (Math.round(x.chance * 100) < SURE * 100) return `Under ${Math.round(SURE * 100)}%, so it is yours to call.`;
   if (x.dear) return 'It is dear even if it is won, so it is yours to call.';
   return 'What stands there is half a guess, so it is yours to call.';
@@ -144,7 +154,7 @@ function askAlong(s: Game, all: GoodAttack[]): { x: GoodAttack; nat: string } | 
 }
 
 function attackRow(s: Game, up: boolean, x: GoodAttack, big: 'first' | 'next' | null, gain: string, ally: string | null = null): PageRow {
-  const why = yours(s, x), word = promised(s, x), cost = price(x), next = x.prize && x.bare.length ? `It leaves ${names(s, x.bare)} open to the enemy for a month. Your staff takes that risk for ${whoseIs(s.nations[s.regions[x.at].ctrl])} capital.` : x.trap && !x.trap.behind.length ? `${outweighed(s, x)}.` : '', storm = x.what === 'storm', from = x.from[0] ?? x.at, one = x.corps.length === 1;
+  const why = yours(s, x), word = promised(s, x), cost = price(x), next = x.prize && x.bare.length ? `It leaves ${names(s, x.bare)} open to the enemy for a month. Your staff takes that risk for ${whoseIs(s.nations[s.regions[x.at].ctrl])} capital.` : x.hungry && x.sure ? `${starves(s, x)}.` : x.trap && !x.trap.behind.length ? `${outweighed(s, x)}.` : '', storm = x.what === 'storm', from = x.from[0] ?? x.at, one = x.corps.length === 1;
   return {
     nat: s.regions[x.at].ctrl, title: `${storm ? 'Storm ' : ''}${place(s, x)}  \u00B7  ${chance(x)}`,
     lines: [...(word ? [word] : []), ...(gain ? [gain] : []), whoGoes(s, x), ...(cost ? [cost] : []), ...(big ? [`${big === 'first' ? 'The biggest' : 'A big'} battle here that could go either way. To command it yourself, open its card${x.sure ? ' before you order them all' : ''}.`] : []), ...(next ? [next] : []), ...(why ? [why] : [])],
@@ -196,7 +206,10 @@ export interface Struck { note: string; won: boolean; siege: boolean; ours: numb
  * the front beside it, and left out where it is no longer safe.
  */
 export function strike(s: Game, which: string, hit: (x: GoodAttack) => Struck | null): { ok: boolean; note: string } {
-  const all = attacksNow(s), every = which === 'all';
+  // (Speed, 26 December 2026.) One button reads its own place again and the attacks that would share a corps with it, not the
+  // whole front; and each reading is one look at the war, as the page's is.
+  const every = which === 'all', list = (at?: number): GoodAttack[] => looking(s, () => attacksNow(s, undefined, at === undefined ? null : (r) => r.id === at));
+  const all = list(every ? undefined : Number(which.slice(1)));
   const goals = every ? all.filter((x) => x.sure) : all.filter((x) => `${x.what === 'storm' ? 's' : 'a'}${x.at}` === which);
   // (The playtest of whole campaigns, 26 December 2026: "No attack is 70% or better now" stood over rows of 85 to 98% that were his to call.)
   const best = [...all].sort((a, b) => b.chance - a.chance)[0];
@@ -215,7 +228,7 @@ export function strike(s: Game, which: string, hit: (x: GoodAttack) => Struck | 
   // are free now, and again after each that went in: what the page calls safe after it all is ordered, and only the rest is
   // left to him.)
   for (let more = every; more && again.length;) {
-    const still = again.filter((x) => !go(x, attacksNow(s).find((y) => y.at === x.at && y.what === x.what) ?? null));
+    const still = again.filter((x) => !go(x, list(x.at).find((y) => y.at === x.at && y.what === x.what) ?? null));
     more = still.length < again.length;
     again = still;
   }
@@ -239,14 +252,25 @@ const asRead = (s: Game, all: GoodAttack[]): NonNullable<typeof opened> => ({ s,
 /** The switches of a war just opened are set after its first picture was drawn, and some change the odds: the front is read again. */
 export const forgetOpened = (): void => { opened = null; };
 
-/** The attacks worth making as his month opened that can still be ordered as they were: their corps are where they were, with their month before them, and the place is still the enemy's. */
-function stillOpen(s: Game): GoodAttack[] {
+/** The attacks worth making as his month opened that can still be ordered as they were: their corps are where they were, with their month before them, and the place is still the enemy's. `own`: those on armies round towns of his own instead. */
+function stillOpen(s: Game, own = false): GoodAttack[] {
   // (A war begun or ended this month is another front: read again. The playtest of 24 December 2026: the month he declared war had no row.)
   if (!opened || opened.s !== s || opened.turn !== s.turn || opened.wars !== warsOf(s)) opened = asRead(s, attacksNow(s));
   if (!opened.list.length) return [];
   const all = new Map(s.corps.map((c) => [c.id, c]));
-  return opened.list.filter((x) => s.regions[x.at].ctrl !== s.human && x.corps.every((id) => { const c = all.get(id); return !!c && !c.dead && x.from.includes(c.reg) && (x.what === 'storm' || c.ap > 0); }) && (x.what === 'attack' || !whyNotStormTown(s, x.at)));
+  return opened.list.filter((x) => (s.regions[x.at].ctrl === s.human) === own && x.corps.every((id) => { const c = all.get(id); return !!c && !c.dead && x.from.includes(c.reg) && (x.what === 'storm' || c.ap > 0); }) && (x.what === 'attack' || !whyNotStormTown(s, x.at)));
 }
+
+/**
+ * The attack on the army round a besieged town of his that stood on the page as his month opened, while it can still be ordered as
+ * it was: the row of that siege names it. (The newcomer's night of 26 December 2026, Romania in August 1942: "PLOIESTI IS
+ * BESIEGED ... Nearest help: the army in Transylvania ... a chance of about 57%", and nowhere on the list that MOVE THE ARMY had six
+ * corps for it, at 85%: ground that is his in name was left out of what his armies could take.)
+ */
+export const reliefOf = (s: Game, up: boolean, region: number): GoodAttack | null => (!up || s.flags.open !== 1 || !s.human ? null : stillOpen(s, true).find((x) => x.at === region && x.what === 'attack') ?? null);
+
+/** The besieged towns that row names, each with a safe storm to order this month: YOU BESIEGE leaves them to it (Germany in December 1941: the same three towns in both rows). */
+export const stormsNamed = (s: Game, up: boolean): Set<number> => new Set(!up || s.flags.open !== 1 || !s.human ? [] : stillOpen(s).filter((x) => x.sure && x.what === 'storm').map((x) => x.at));
 
 /** The least chance of an attack that a beginner is shown where the front has no sure one. */
 const SHOWN = 0.6;

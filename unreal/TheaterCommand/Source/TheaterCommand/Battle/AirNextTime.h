@@ -60,6 +60,8 @@ namespace AirNextTime
 		std::vector<int> Fighters;
 		/** What flew: his fighters and bombers, the enemy's bombers; and the bombers he lost. */
 		int FightersFlew = 0, Bombers = 0, TheirBombers = 0, BombersLost = 0;
+		/** The enemy's fighters that flew. */
+		int TheirFighters = 0;
 		/** The raid's card offers his fighters in one press (row flySendEscort). */
 		bool bOffer = false;
 		/** A raid by night, which no fighter can go with; and whether the two sides' formations met at all. */
@@ -68,17 +70,22 @@ namespace AirNextTime
 		bool bLittle = false;
 		/** By night: how far from the aiming point the red flares lay, metres, where the rules call them poor (0: they were not). */
 		double RedWide = 0.0;
+		/** How far apart the two sides ended, as the card's stamp reads it (AirHudWords::Verdict). */
+		double Ratio = 1.0;
 	};
 
 	/** The day from the card, and from the tags the screen keeps of every squadron. */
-	Day DayOf(const AirDesk::Card& Card, const std::vector<AirDesk::Tag>& Tags, int Side, bool bOffer, bool bNight, bool bMet, const AirFeed::NightNow& Night = AirFeed::NightNow());
+	Day DayOf(const AirDesk::Card& Card, const std::vector<AirDesk::Tag>& Tags, int Side, bool bOffer, bool bNight, bool bMet, const AirFeed::NightNow& Night = AirFeed::NightNow(), double Ratio = 1.0);
 
 	/**
-	 * The line, or "" where the day went well or nothing he did or left undone is known to have cost him. Won in 100,
+	 * The line, or "" where the day went well (as on land, a win stamped A VICTORY has no lesson, only A NARROW VICTORY
+	 * has) or nothing he did or left undone is known to have cost him. Won in 100,
 	 * 392 test raids or more for each: a raid left alone 66, without fighters 19, its fighters low 37 to 49, sent away from
 	 * the bombers 52 to 62 (and a quarter more bombers lost), high with the fight on 58, high before it 76; a defence
 	 * left alone 33, high with the fight on 16, sent at the enemy's fighters 41, high before it 50. Those lessons are of
-	 * fighters: none of them is for a raid by night, nor for one that met nobody (the air battle tester, 26 December 2026,
+	 * fighters: with three of the enemy's or more to each of his along, the numbers were the lesson and no order of his (of
+	 * 47 raid cards of eleven saved wars, the 40 with fewer fighters along than rose to meet them gave 23 to 33 in 100, the 6
+	 * with twice as many 78). None of them is for a raid by night, nor for one that met nobody (the air battle tester, 26 December 2026,
 	 * finds 2 and 3: 258 of 281 good raids booked as defeats met no fighter, and were told to bring an escort).
 	 * By night there is one choice that is his alone, and one lesson of it: red flares a kilometre and a half wide or more,
 	 * bombed on without waiting. In 214 such raids the bombs of those who waited for the green counted for twice as much (1.18

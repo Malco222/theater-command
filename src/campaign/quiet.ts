@@ -80,6 +80,7 @@ export const QUIET_ROWS: QuietRowClass[] = [
   { id: 'peace', k: '^page:peace$', t: '', key: 'peace', by: 'title', why: '{t}.' },
   // (The campaign playtest of 24 December 2026, second look, finds 5 and 6.) The war is decided and he has not chosen how
   // it ends, and land his cabinet asks whether to take: a run stops the month the row comes, and never for the row alone.
+  { id: 'lost-war', k: '^page:lastact$', t: '^(YOUR COUNTRY IS IN ENEMY HANDS|YOU LAY DOWN YOUR ARMS)', key: 'offer', by: 'there', why: 'Your country is in enemy hands, and whether to fight on is yours to choose.' },
   { id: 'last-act', k: '^page:lastact$', t: '', key: 'offer', by: 'there', why: 'The war between the alliances is decided, and how it ends is yours to choose.' },
   { id: 'annex', k: '^page:annex$', t: '', key: 'offer', by: 'count', why: '{tip}.' },
   // (The same playtest's third round, find 4.) Bids for his goods: while nothing is sold they stop a run again
@@ -99,7 +100,7 @@ export const QUIET_ROWS: QuietRowClass[] = [
   { id: 'cornered', k: '^siege:', t: '(BACKS? TO THE SEA|NO WAY BACK)$', key: 'enemy', by: 'count', why: 'Trouble abroad: {t}.' },
   { id: 'goal-town', k: '^goto:', t: '((IS|ARE) THREATENED|IS UNDER SIEGE)$', key: 'enemy', by: 'title', why: '{t}.' },
   { id: 'besieged', k: '^goto:', t: '(BESIEGED|CAN BE STORMED)$', key: 'siege', by: 'stands', why: '{t}.' },
-  { id: 'supplies', k: '^goto:', t: 'NO SUPPLIES$', key: 'supplies', by: 'stands', why: '{t}.' },
+  { id: 'supplies', k: '^(goto:|page:moves$)', t: 'NO SUPPLIES$', key: 'supplies', by: 'stands', why: '{t}.' },
   // (The Pacific playtest of 24 December 2026, finds A37, J34 and J64; forgotten.ts.) Corps cut off where only a ship can
   // reach them stop a run the month the row comes and again the month their stores give out; garrisons that have
   // withered and hold on are told by the list alone. A force ashore with its harbour wrecked stops it once, and so
@@ -117,6 +118,8 @@ export const QUIET_ROWS: QuietRowClass[] = [
   { id: 'oil-low', k: '^page:oil$', t: '^OIL RUNS OUT ', key: 'warning', by: 'there', why: '{t}.' },
   { id: 'supplies-out', k: '^page:supplies$', t: 'EMPTY$', key: 'warning', by: 'there', why: '{t}.' },
   { id: 'supplies-low', k: '^page:supplies$', t: '^SUPPLIES RUN OUT ', key: 'warning', by: 'there', why: '{t}.' },
+  // (Whole campaigns, the second night, 26 December 2026.) A fleet he laid up to save oil can sail again: no month waits for it, and it is told once.
+  { id: 'laid-up', k: '^page:oil$', t: ' CAN SAIL AGAIN$', key: null, by: 'title', why: '', told: '{t}.' },
   { id: 'stores-year', k: '^page:(oil|supplies)$', t: '', key: null, by: 'title', why: '', told: '{t}, at this rate.' },
   { id: 'cabinet-falls', k: '^page:cabinet$', t: 'ABOUT TO FALL$', key: 'cabinet', by: 'there', why: 'The cabinet is about to fall.' },
   { id: 'cabinet-head', k: '^page:cabinet$', t: 'WANTS A HEAD$', key: 'offer', by: 'there', why: 'The cabinet wants a head, and waits for your answer.' },
@@ -129,22 +132,30 @@ export const QUIET_ROWS: QuietRowClass[] = [
   { id: 'directive-due', k: '^page:cabinet$', t: 'DIRECTIVE IS (DUE|SET ASIDE)', key: null, by: 'there', why: '' },
   // (The campaign playtest of 26 December 2026.) An army his frontier posts have warned him of: the card stopped the run the month it came.
   { id: 'frontier', k: '^(goto:|page:moves$)', t: 'ARMY ON YOUR FRONTIER$', key: null, by: 'there', why: '' },
+  // (The newcomer's playtest of 26 December 2026.) The capital, and the country with it, can fall next month: a red alarm, every month it stands.
+  { id: 'seat-falls', k: '^((goto|siege):|page:moves$)', t: ' CAN FALL NEXT MONTH$', key: 'danger', by: 'stands', why: '{t}.' },
   // (arrived.ts; the small countries' playtest of 25 December 2026, find 18.) A run stops for enemy troops where none stood
   // by itself, and names the place; so the row adds only the months in which an army there has grown.
   // (A town away from home that he has stood beside for longer, find 42 of the campaign's playtest, stopped it when it was new.)
   { id: 'arrived-old', k: '^(goto|siege):', t: '^A STRONGER ENEMY ', key: null, by: 'there', why: '', sort: ['old'] },
   { id: 'arrived', k: '^(goto|siege):', t: '^A STRONGER ENEMY ', key: 'enemy', by: 'title', why: '{t}.' },
   { id: 'woken', k: '^siege:', t: '^THE ENEMY ', key: 'enemy', by: 'title', why: '{t}.' },
+  // (The night of 26 December 2026: one division round Chungking for 27 months.) A siege that never bites stops a run once: the row says who can close the ring.
+  { id: 'ring-open', k: '^(page:moves|siege:)', t: '( IS NOT SHUT IN|^A SIEGE IS TOO WEAK TO BITE)$', key: 'list', by: 'title', why: '{t}: its stores are not running down.' },
   { id: 'besieging', k: '^siege:', t: '^YOU BESIEGE ', key: null, by: 'there', why: '' },
   // (The same playtest, find 1.) Two provinces or more lie open: one row for all of them, which opens MOVE THE ARMY. It stops
   // a run the month it comes, and not again while it stands, whichever provinces they are.
+  // (The second night of whole campaigns, 26 December 2026; lastblow.ts.) One march that ends a war stops a run the month it can be made.
+  { id: 'last-blow', k: '^(page:moves$|siege:)', t: ' ENDS (THE|A) WAR( WITH |$)', key: 'list', by: 'title', why: '{t}.' },
   { id: 'open-ground', k: '^page:moves$', t: '(^A PROVINCE LIES| PROVINCES LIE) OPEN$', key: 'list', by: 'there', why: '{t}.' },
   // (The sixth round, goodattacks.ts.) What his armies could take is an offer that stands for as long as the war does: it stops no run.
   { id: 'strikes', k: '^page:moves$', t: '^GROUND YOU COULD TAKE', key: null, by: 'there', why: '' },
   // (Find 47 of the campaign playtest of 25 December 2026, the bridge's moves-around.ts.) A front that has stood still for months stops
   // a run in the months its row comes: once a way round it is found, and again after half a year.
   { id: 'still', k: '^page:moves$', t: '^YOUR FRONT STANDS STILL$', key: 'list', by: 'there', why: '{tip}.' },
-  { id: 'faraway', k: '^page:moves$', t: '^YOUR ARMY (IS FAR FROM THE WAR|HAS NO SHIPS)$', key: 'list', by: 'there', why: '{tip}.' },
+  { id: 'faraway', k: '^page:moves$', t: '^YOUR ARMY (IS FAR FROM THE WAR|WAITS FOR A LANDING|HAS NO SHIPS)$', key: 'list', by: 'there', why: '{tip}.' },
+  // (The same night's Japan, the bridge's moves-plan.ts.) The landings his southern army was gathered for: the month the first of them can sail, and not again as each does.
+  { id: 'planned', k: '^page:moves$', t: ' OF YOUR PLAN (CAN SAIL|WAITS? FOR A FLEET)$', key: 'list', by: 'there', why: '{t}.' },
   { id: 'road', k: '^siege:', t: '', key: 'list', by: 'title', why: '{t}.' },
   // (watchnow.ts) Shores a landing could sail for months ago already: the red row stopped the run when each was news.
   { id: 'shores-old', k: '^page:coast$', t: '', key: null, by: 'there', why: '' },
@@ -153,13 +164,15 @@ export const QUIET_ROWS: QuietRowClass[] = [
   { id: 'reserves', k: '^page:moves$', t: ' WAIT IN THE REAR$', key: null, by: 'there', why: '', told: '{t} (MOVE THE ARMY sends them up).' },
   // (And those that wait for ships, seareserves.ts: Britain's run of 1939 stopped in November for three of them.)
   { id: 'reserves-sea', k: '^page:moves$', t: ' WAIT FOR SHIPS$', key: null, by: 'there', why: '', told: '{t} (MOVE THE ARMY ships them out).' },
-  { id: 'generals', k: '^generals$', t: '', key: null, by: 'there', why: '' },
+  { id: 'generals', k: '^(generals|page:command)$', t: '', key: null, by: 'there', why: '' },
   { id: 'idle', k: '^research$', t: '', key: 'research', by: 'count', why: '{t}.' },
   { id: 'route', k: '^page:trade$', t: 'CUT$', key: 'list', by: 'count', why: '{t}.' },
   // (The same fix: 3 of Greece's 12 stops were this row. The chance stands from month to month, so it is told and no more.)
   { id: 'house', k: '^page:trade$', t: '', key: null, by: 'there', why: '', told: 'A country was ready to sign a trade agreement, and a trading house of yours was free.' },
   { id: 'airfield', k: '^field:', t: '', key: null, by: 'there', why: '' },
   { id: 'ruins', k: '^page:repairs$', t: '', key: null, by: 'there', why: '' },
+  // (The second night of whole campaigns, 26 December 2026, find 12; the bridge's bombed-row.ts.) Raids go on for years: told once, and no stop.
+  { id: 'bombed', k: '^goto:', t: '^BOMBERS KEEP HITTING ', key: null, by: 'there', why: '', told: '{t}.' },
   { id: 'uncovered', k: '^page:spies$', t: 'UNCOVERED$', key: 'list', by: 'count', why: '{t}.' },
   { id: 'spies', k: '^page:spies$', t: '', key: null, by: 'there', why: '' },
   { id: 'atom', k: '^page:atom$', t: '', key: 'list', by: 'count', why: '{t}.' },
@@ -198,7 +211,12 @@ export const QUIET_ROWS: QuietRowClass[] = [
   // (Release 2, aims.ts: the row of his next aim stands for months. A run stops when the aim is won, left or newly
   // set, and the doorway says that from the news's own lines; the row itself never stops one.)
   { id: 'aim', k: '^page:goals$', t: '^(NEXT AIM: |YOUR NEXT AIM$)', key: null, by: 'there', why: '' },
-  { id: 'step', k: '^page:goals$', t: '', key: 'goal', by: 'title', why: '{t}.' },
+  // (The clock of a campaign, whose title counts its months: a run stops as it comes and in its last three months, not in
+  // each month between. The late wars of 26 December 2026: it was "New on your list" every month.)
+  { id: 'clock-last', k: '^page:goals$', t: ' CAMPAIGN: [123] MONTHS? LEFT$', key: 'goal', by: 'title', why: '{t}.' },
+  { id: 'clock', k: '^page:goals$', t: ' CAMPAIGN: \\d+ MONTHS LEFT$', key: 'goal', by: 'there', why: '{t}.' },
+  // (An army still to go ashore opens MOVE THE ARMY where his staff sees a crossing for it: every title of these says goal or objective.)
+  { id: 'step', k: '^page:(goals|moves)$', t: '(OBJECTIVE|YOUR GOAL)', key: 'goal', by: 'title', why: '{t}.' },
   // (Anything else, and any row a later build adds: told once, the month it comes.)
   { id: 'other', k: '', t: '', key: 'list', by: 'title', why: 'New on your list: {t}.' },
 ];

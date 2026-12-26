@@ -94,10 +94,12 @@ describe('broken water at the bows', () => {
     expect(asked).toBeGreaterThan(sea);
     for (const name of ['Centre', 'Contrast', 'Sharp']) expect(map.slice(asked, said)).toContain(`TrueSea::Wake${name}`);
     const wake = models.slice(models.indexOf('void FMiniatureMesh::LayWake('), models.indexOf('void FMiniatureMesh::AirFleet('));
-    expect(wake).toContain('bWindSea ? 0.26 + 0.24 * Share : 0.09 + 0.07 * Share');
-    expect(wake).toContain('0.92, bWindSea ? 0.72 : 1.0, Row == 1 ? (bWindSea ? 2.2 : 1.0) * Strength * Fade * Peak[Column] : 0.0');
-    expect(wake.split('bWindSea')).toHaveLength(5); // (those three, and the bow wave)
-    expect(models.split('bWindSea')).toHaveLength(5);
+    // (since 26 December 2026 shorter, thinner and more broken there: they read as two straight beams)
+    expect(wake).toContain('(bWindSea ? 0.62 * FMath::Min(1.0, 1.2 * Reach) : 1.0) * Long / FMath::Cos(Open)');
+    expect(wake).toContain('bWindSea ? 0.20 + 0.26 * Share : 0.09 + 0.07 * Share');
+    expect(wake).toContain('0.92, bWindSea ? 0.22 + 0.16 * Chance2 : 1.0, Row == 1 ? (bWindSea ? 3.8 - 1.2 * Chance : 1.0) * Strength * Fade * Peak[Column] : 0.0');
+    expect(wake.split('bWindSea')).toHaveLength(6); // (those four, and the bow wave)
+    expect(models.split('bWindSea')).toHaveLength(6);
   });
 });
 

@@ -326,6 +326,7 @@ namespace SeaAboard
 		{
 			for (const Vec& Head : Men.Heads) Dark += 1.0 - SeaSoak::SunAt(Head - Vec{ 0.0, 0.0, 0.25 }, Sun, [&Ship](double X, double Y) { return Stands(*Ship.Decks, X, Y); });
 			Dark /= static_cast<double>(Men.Heads.size());
+			if (Dark > 0.75) return false; // (the next to fire will do as well)
 		}
 		double Best = 0.0;
 		for (const Shown& Place : *All)
@@ -379,7 +380,7 @@ namespace SeaAboard
 
 	Vec RailEye(const Aboard::Frame& Lies, const Aboard::Rail& Of, double Share)
 	{
-		const Vec Fore = Vec{ Lies.Ahead.X, Lies.Ahead.Y, 0.0 }.Unit(), Right = Vec{ Lies.Starboard.X, Lies.Starboard.Y, 0.0 }.Unit();
+		const Vec Fore = Vec{ Lies.Ahead.X, Lies.Ahead.Y, 0.0 }.Unit(), Right = Vec{ Fore.Y, -Fore.X, 0.0 };
 		const auto Mix = [Share](double A, double B) { return A + (B - A) * Share; };
 		const Vec D = Lies.Point(Of.At) + Fore * Mix(Of.Fore0, Of.Fore1) + Right * (Of.Side * Mix(Of.Out0, Of.Out1)) + Vec{ 0.0, 0.0, Mix(Of.Up0, Of.Up1) } - Lies.At;
 		return { Dot(D, Lies.Ahead), Dot(D, Lies.Starboard), Dot(D, Lies.Up) };
@@ -436,8 +437,9 @@ namespace SeaAboard
 			const SeaSoak::Shot One = SeaSoak::Judge(Ship.Rush->Stands[K], Then, On, Great, Sun, [&Ship](double X, double Y) { return Stands(*Ship.Decks, X, Y); });
 			if (One.Worth < SeaSoak::Least) continue;
 			// (ships of one class have the same places: not the same picture again)
-			const bool bAgain = std::any_of(Is.Before.begin(), Is.Before.end(), [&One](const Vec& P) { return (P - One.Eye).Length() < 6.0; });
-			const double Good = One.Worth + 0.15 * Chance(Turn, static_cast<int>(K)) + (bAgain ? 0.0 : 0.3);
+			const std::ptrdiff_t Again = std::count_if(Is.Before.begin(), Is.Before.end(), [&One](const Vec& P) { return (P - One.Eye).Length() < 6.0; });
+			if (Again > 1) continue;
+			const double Good = One.Worth + 0.15 * Chance(Turn, static_cast<int>(K)) + (Again > 0 ? 0.0 : 0.3);
 			if (Good <= Best) continue;
 			Best = Good;
 			Out.Eye0 = Out.Eye1 = One.Eye;
@@ -461,6 +463,7 @@ namespace SeaAboard
 				// (a new burst after a second and a half still)
 				const bool bNew = BattleT < One.Last || BattleT > One.Last + 1.5;
 				if (bNew) One.From = BattleT;
+				if (BattleT < One.Last || BattleT > One.Last + 0.35) One.Began = BattleT;
 				One.Last = BattleT;
 				One.Aim = Aim;
 				if (bNew || BattleT > One.WasAt + 0.4)
@@ -474,7 +477,7 @@ namespace SeaAboard
 				return;
 			}
 		if (Guns.size() > 400) Guns.erase(std::remove_if(Guns.begin(), Guns.end(), [BattleT](const Burst& B) { return BattleT < B.Last || BattleT > B.Last + 3.0; }), Guns.end());
-		Guns.push_back({ Key, Gun, BattleT, BattleT, Aim, Vec{}, Aim, BattleT });
+		Guns.push_back({ Key, Gun, BattleT, BattleT, Aim, Vec{}, Aim, BattleT, BattleT });
 	}
 
 	void Men::Aims(int Key, int Gun, double BattleT, std::vector<std::pair<int, Vec>>& Out) const
@@ -520,6 +523,15 @@ namespace SeaAboard
 		if (Ship.Serve && Ship.Serve(Gun) < (Ship.Men && static_cast<size_t>(Gun) < Ship.Men->AtGuns.size() ? std::min(2, Ship.Men->AtGuns[static_cast<size_t>(Gun)]) : 1)) return false;
 		const ShipGunMounts::Mount* Turns = MountOf(Ship, Gun);
 		const auto Fired = std::find_if(Guns.begin(), Guns.end(), [Key, Gun](const Burst& One) { return One.Key == Key && One.Gun == Gun; });
+		if (Fired != Guns.end())
+		{
+			// (one that rests now is no picture. A burst that has only just begun may be over with its third round, and one that
+			// has lasted is soon to end)
+			const double Now = std::max_element(Guns.begin(), Guns.end(), [](const Burst& A, const Burst& B) { return A.Last < B.Last; })->Last;
+			if (const double Lasts = Fired->Last - Fired->Began; Fired->Last < Now - 0.2 || Lasts < 0.4 || Lasts > 1.1) return false;
+			// (a plane that is going away takes the gun's work with it: the picture would open on men at rest)
+			if ((Fired->Aim + Fired->Goes * 3.0 - Ship.Lies.At).Length() > (Fired->Aim - Ship.Lies.At).Length() + 60.0) return false;
+		}
 		if (!Turns || Fired == Guns.end()) return !Turns && SeaAboard::ByGun(Ship, Gun, Sun, Turn, Out);
 		// (it will be on its plane when the picture opens, and go on after it)
 		constexpr double On = 3.5;

@@ -147,17 +147,19 @@ bool AirBailFilm::RunSoon(const AirShow::Show& Show, int MySide, double TargetX,
 	return bHis ? bHisNear : bNear;
 }
 
-bool AirBailFilm::Waits(const AirShow::Show& Show) const
+bool AirBailFilm::Waits(const AirShow::Show& Show, double Within) const
 {
 	if (bOver || static_cast<int>(All.size()) >= TakesMost)
 	{
 		return false;
 	}
-	const std::vector<AirShow::Show::Leaving> Crews = Show.CrewsToLeave();
-	return std::any_of(Crews.begin(), Crews.end(), [&Show](const AirShow::Show::Leaving& C) {
-		const AirShow::PlaneOut* P = C.Men >= MenLeast && C.In < CrewSoonS ? FallingBy(Show, C.Plane) : nullptr;
+	auto High = [&Show](int Key) {
+		const AirShow::PlaneOut* P = FallingBy(Show, Key);
 		return P && P->At.Z - GroundAt(Show, P->At) >= HighM;
-	});
+	};
+	const std::vector<AirShow::Show::Leaving> Crews = Show.CrewsToLeave();
+	return std::any_of(Crews.begin(), Crews.end(), [&](const AirShow::Show::Leaving& C) { return C.Men >= MenLeast && C.In < Within && High(C.Plane); })
+		|| std::any_of(Show.Things().begin(), Show.Things().end(), [&](const AirShow::Thing& T) { return IsMan(T) && T.Man.Nth == 0 && T.Man.Of >= MenLeast && T.Age <= FirstS && High(T.Man.From); });
 }
 
 AirShow::Vec AirBailFilm::Beside() const

@@ -435,7 +435,9 @@ namespace
 		Check(Spread([](const LandArmour::Own& O) { return O.Mine[1]; }) > 0.20f, "the mud goes from less to more over forty tanks");
 		Check(Spread([](const LandArmour::Own& O) { return O.Also[3]; }) < 0.14f, "and one army's paint stays one paint");
 		Check(Spread([](const LandArmour::Own& O) { return O.Mine[2]; }) > 0.35f, "and the dust");
-		Check(Spread([](const LandArmour::Own& O) { return O.Also[0]; }) > 0.35f, "and the rust");
+		Check(Spread([](const LandArmour::Own& O) { return O.Also[0]; }) > 0.22f, "and the rust");
+		// (with up to twice as much a third of them came out red brown from end to end, 26 December 2026)
+		Check(std::all_of(All.begin(), All.end(), [](const LandArmour::Own& O) { return O.Also[0] < 0.4f; }), "a tank in use is muddy: none is rusty from end to end");
 	}
 
 	/** The row "whitewash": by the snow on the ground alone, told beside her tone in one number, worn, off her marks. */
@@ -467,12 +469,13 @@ namespace
 			bElse = bElse && std::fabs(LandArmour::ToneOf(A.Also[3]) - B.Also[3]) < 1e-5 && LandArmour::WhitewashOf(B.Also[3]) == 0.0;
 			for (int K = 0; K < 4; ++K)
 			{
-				bElse = bElse && A.Mine[K] == B.Mine[K] && (K == 3 || A.Also[K] == B.Also[K]);
+				// (but her dust: where a crew limes its tank for the snow nothing dries to dust)
+				bElse = bElse && (K == 2 ? A.Mine[K] < 0.12f * B.Mine[K] + 1e-5f : A.Mine[K] == B.Mine[K]) && (K == 3 || A.Also[K] == B.Also[K]);
 			}
 		}
 		Check(Tanks > Many * 0.86 && Tanks < Many * 0.98 && Lorries > Many * 0.45 && Lorries < Many * 0.65, "on snow nine tanks in ten are washed white and half the lorries (" + std::to_string(Tanks) + " and " + std::to_string(Lorries) + " of 400)");
 		Check(Fresh < Many / 3, "and few of them lately");
-		Check(bElse, "and nothing else of her is changed by it");
+		Check(bElse, "and nothing else of her is changed by it but the summer's dust, which is gone");
 		// The chip: a dark coat gets much paler on her flanks, her marks, tracks and canvas not at all, her roofs from high up hardly.
 		std::mt19937 Dice(1943);
 		std::uniform_real_distribution<float> One(0.0f, 1.0f);
@@ -528,11 +531,12 @@ namespace
 					&& std::isfinite(S.Slope.x) && std::isfinite(S.Slope.y) && std::isfinite(S.Slope.z);
 			}
 			const FLandArmourSpot A = Ask(0.0f, 0.0f, 0.0f), B = Ask(0.8f, 0.0f, 0.0f), C = Ask(0.0f, 0.0f, 1.0f);
-			// From the general's height her roofs are lifted, and nothing else is: not her sides, not on snow, not on sand.
+			// From the general's height her roofs are lifted, and nothing else is: not her sides, not on sand; and on snow, where
+			// the dark is what she is found by, what lies on her only thins.
 			const FLandArmourSpot D = Ask(0.0f, 0.0f, 0.0f, 1.0f), E = Ask(0.0f, 1.0f, 0.0f), F = Ask(0.0f, 1.0f, 0.0f, 1.0f);
 			const float3 Sand(0.42f, 0.31f, 0.18f);
 			const auto OnSand = [&](float Away) { return Chip.Skin(Coat, Kind, High, Up, Sheet, Steel, Lean, Mud, Lean, Streak, Scrape, Broad, Mine, Also, Sand, Soot, 0.0f, 0.0f, 0.0f, Away).Colour.y; };
-			bSame = bSame && (Up > 0.35f || D.Colour.y == A.Colour.y) && E.Colour.y == F.Colour.y && OnSand(0.0f) == OnSand(1.0f);
+			bSame = bSame && (Up > 0.35f || D.Colour.y == A.Colour.y) && F.Colour.y <= E.Colour.y + 1.0e-6f && (Up > 0.6f || F.Colour.y == E.Colour.y) && OnSand(0.0f) == OnSand(1.0f);
 			if (Up > 0.85f)
 			{
 				Roof += A.Colour.y;
@@ -546,7 +550,7 @@ namespace
 		Check(bRange, "the chip stays in its range");
 		Check(Wet < Dry * 0.95, "rain darkens her");
 		Check(RoofFar > Roof * 1.5 && RoofFar < Roof * 2.1, "her roofs are paler for an eye high over the field");
-		Check(bSame, "and only they: not her sides, nothing on snow or sand");
+		Check(bSame, "and only they: not her sides, nothing on sand, and on snow she only gets darker");
 		Check(Chip.AwayOf(29.0f) == 0.0f && Chip.AwayOf(60.0f) > 0.4f && Chip.AwayOf(60.0f) < 0.6f && Chip.AwayOf(91.0f) == 1.0f, "close to her she is as she is");
 		Check(Burnt < Paint * 1.15, "a burnt one is no paler than her burnt paint");
 		Check(Dry < Paint * 0.85, "a used one is darker than her clean coat");

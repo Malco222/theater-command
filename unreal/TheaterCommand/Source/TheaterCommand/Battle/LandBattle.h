@@ -42,6 +42,7 @@ class UStaticMeshComponent;
 class UTexture2D;
 class UTextureRenderTarget2D;
 struct FLandBattleState;
+struct FLandTornAhead;
 namespace LandCarpet
 {
 	class Squares;
@@ -611,12 +612,15 @@ private:
 	UPROPERTY()
 	TArray<TObjectPtr<UInstancedStaticMeshComponent>> ClutterCopies;
 	/** The trees that stand on to the horizon ("farcrowns"), how far (their drawing distance, Unreal's units) with
-	 * tc.Battle.FarCrowns at 1 and at 0 (where they ended before), and which of the two they are at (TurnFarCrowns). */
+	 * tc.Battle.FarCrowns at 1 and at 0 (where they ended before), and what they are at (TurnFarCrowns). FarSolidCopies: with
+	 * "-TheaterLandFarSolids", those whose mesh ends in the old solid form as well, for 2. */
 	UPROPERTY()
 	TArray<TObjectPtr<UInstancedStaticMeshComponent>> FarCrownCopies;
+	UPROPERTY()
+	TArray<TObjectPtr<UInstancedStaticMeshComponent>> FarSolidCopies;
 	int32 FarCrownsEnd = 0, NearCrownsEnd = 0;
-	bool bFarCrownsShown = true;
-	/** tc.Battle.FarCrowns, looked at every frame and acted on when it changes: the woods to the horizon, or not. */
+	int32 FarCrownsNow = 1;
+	/** tc.Battle.FarCrowns, looked at every frame and acted on when it changes: the woods to the horizon, or not, or solid. */
 	void TurnFarCrowns();
 	TArray<int32> ClutterCopyOf;
 	/** GS9: a clutter mesh's shadowed twin (by ClutterCopies' number; -1 none): the corn's bundles cast their shadow
@@ -692,6 +696,10 @@ private:
 	/** For the 10 s log: sections sent, pieces baked, and the slowest frame's baking (ms). */
 	int32 TornSent = 0, TornBakedCount = 0;
 	double TornBakeMostMs = 0.0;
+	/** (Speed, tc.Speed.SettleAhead) And of those pieces the ones made ready on another core, with its time on them (ms), in
+	 * all and the longest; none with the switch at 0. */
+	int32 TornAheadCount = 0;
+	double TornAheadMs = 0.0, TornAheadMostMs = 0.0;
 	/** (Speed, tc.Speed.FarHolesBare, Battle/LandCraterFar.h) The switch as last asked, in SettleTorn; and for the 10 s
 	 * log the pieces of the holes baked with a far level since the last line, their triangles whole and at that level. */
 	int32 FarHolesAsked = 0, FarHolesMade = 0;
@@ -1252,13 +1260,14 @@ private:
 	void GroundOnMap(LandReplay::Map& Out) const;
 	/** The battle's moments, release 2 (LandBattleMoments.cpp). Each frame of a live battle: what has happened read, and
 	 * while a quiet stretch is passed over the clock run fast to the next; the battle time to show, To where nothing is
-	 * passed over. NextMoment, the key N: to what is happening, or the skip begun, or ended. GoToMoment: his view to a
+	 * passed over. NextMoment, the key N: to what is happening, or the skip begun, or ended (bHis: he
+	 * pressed it; the row `quietpass` presses it for him). GoToMoment: his view to a
 	 * moment's place, its unit in his hand if it is his. */
 	double MomentClock(double From, double To, double Real);
 	/** The quick way past a quiet stretch (release 2, the rule row `quickpass`): a scout sent when the skip wants one, his
 	 * report read as it comes, and called home. */
 	void ScoutTheQuiet();
-	void NextMoment();
+	void NextMoment(bool bHis = true);
 	void GoToMoment(int32 Which);
 	/** An opening his chief of staff points out (release 2, the rule row `opening`; LandBattleOpening.cpp). Each frame: the
 	 * staff told to think or not, and its newest word read. AnswerOpening, the key Y or a press on the sign: the order given,
@@ -1652,6 +1661,9 @@ private:
 	void TornChanged(int32 Kind, int32 A, int32 B);
 	/** GS8: the torn pieces unchanged TornSettleAfter seconds baked into static meshes, within TornBakeMs a frame. */
 	void SettleTorn();
+	/** (Speed, tc.Speed.SettleAhead) A settled piece's mesh made ready on another core: nothing the first time, when it is
+	 * asked for (or left for a later frame, two at a time), and until it is done; then it, once. */
+	TSharedPtr<FLandTornAhead, ESPMode::ThreadSafe> TornMadeAhead(const FTornPiece& Piece, int64 PieceKey, const LandField::Mesh& M);
 	void PlayArmourEvents();
 	void PlayMenEvents();
 	void PlaySound(double RealDt);

@@ -662,10 +662,20 @@ namespace LandFieldPicture
 			const Leaves* Cards = nullptr; // a leaf card mesh: cut out by the picture's alpha, both faces drawn
 			bool bPlaced = false;
 			double X = 0.0, Y = 0.0, Z = 0.0, C = 1.0, S = 0.0, Scale = 1.0, ScaleZ = 1.0;
+			double LeanX = 0.0, LeanY = 0.0; // (LandField::Placed's)
 			float Tint[3] = { 1.0f, 1.0f, 1.0f };
 			uint8_t Mat = MatGround;
 			const Unpainted* Thin = nullptr; // a tile's colours for the painted surface ("fieldrows"), in place of its own
 		};
+
+		/** A placed thing's own offset or normal, leant with the ground it stands on. */
+		V3 Leant(const Draw& D, const V3& V)
+		{
+			if (D.LeanX == 0.0 && D.LeanY == 0.0) return V;
+			double R[9];
+			LandField::LeanTurn(D.LeanX, D.LeanY, R);
+			return { R[0] * V.X + R[1] * V.Y + R[2] * V.Z, R[3] * V.X + R[4] * V.Y + R[5] * V.Z, R[6] * V.X + R[7] * V.Y + R[8] * V.Z };
+		}
 
 		struct Target
 		{
@@ -983,9 +993,10 @@ namespace LandFieldPicture
 						if (D.bPlaced)
 						{
 							const double LX = W.X * D.Scale, LY = W.Y * D.Scale;
-							W = { D.X + LX * D.C - LY * D.S, D.Y + LX * D.S + LY * D.C, D.Z + W.Z * D.ScaleZ };
+							const V3 Off = Leant(D, { LX * D.C - LY * D.S, LX * D.S + LY * D.C, W.Z * D.ScaleZ });
+							W = { D.X + Off.X, D.Y + Off.Y, D.Z + Off.Z };
 							const double NX = Nm.X / D.Scale, NY = Nm.Y / D.Scale;
-							Nm = Unit({ NX * D.C - NY * D.S, NX * D.S + NY * D.C, Nm.Z / D.ScaleZ });
+							Nm = Leant(D, Unit({ NX * D.C - NY * D.S, NX * D.S + NY * D.C, Nm.Z / D.ScaleZ }));
 						}
 						const V3 Q = V.ToView(W);
 						Vtx& O = P[K];
@@ -1111,13 +1122,17 @@ namespace LandFieldPicture
 			static const double To = std::getenv("LAND_FIELD_CROWNS") ? std::atof(std::getenv("LAND_FIELD_CROWNS")) : 1000.0;
 			return To;
 		}
-		/** A tree of LandTree's past the reach of its crown (LandTree::FarCrown), made once a kind. */
-		const LandField::Mesh* FarCrownFor(const LandField::BaseMesh& Bm)
+		/** A tree of LandTree's past the reach of its crown (LandTree::FarCrown), made once a kind: its trunk, and its leaves
+		 * on their cards (none for a palm, whose leaves are solid). */
+		struct FarTree { LandField::Mesh Body, Boughs; };
+		const FarTree& FarCrownFor(const LandField::BaseMesh& Bm)
 		{
-			static std::map<const LandField::BaseMesh*, LandField::Mesh> Made;
+			static std::map<const LandField::BaseMesh*, FarTree> Made;
 			const auto Got = Made.find(&Bm);
-			if (Got != Made.end()) return &Got->second;
-			return &(Made[&Bm] = LandTree::FarCrown(Bm));
+			if (Got != Made.end()) return Got->second;
+			FarTree& Its = Made[&Bm];
+			Its.Body = LandTree::FarCrown(Bm, &Its.Boughs);
+			return Its;
 		}
 		/** The game's crown for a tree without one of its own (LandField::CrownOf), made once a kind. */
 		const LandField::Mesh* CrownFor(const LandField::BaseMesh& Bm)
@@ -1221,17 +1236,19 @@ namespace LandFieldPicture
 				// trees plain from 150 m, a crown from 250, none past 1,000; shrubs plain from 80, none past 300)
 				bool bNear = Dist < Bm.FarFrom;
 				const LandField::Mesh* Round = nullptr;
+				const LandField::Mesh* Beyond = nullptr; // (a far crown's leaves)
 				bool bBare = false; // (no boughs over it)
 				if (GameLevels() && !bAllNear)
 				{
 					using LandField::Base;
 					const bool bTree = Bm.bTree || (P.Kind >= Base::Oak && P.Kind <= Base::Apple) || P.Kind == Base::Birch;
 					const bool bShrub = P.Kind == Base::ShrubA || P.Kind == Base::ShrubB || P.Kind == Base::ShrubC;
-					const bool bBeyond = bTree && Dist > CrownsTo(); // (the row "farcrowns": there still, with some 20 triangles)
+					const bool bBeyond = bTree && Dist > CrownsTo(); // (the row "farcrowns": there still, with 9 triangles)
 					if ((bBeyond && !TreesBeyond()) || (bShrub && Dist > 300.0)) return;
 					bNear = Dist < (bTree && Bm.bBoughs ? std::min(150.0, static_cast<double>(Bm.FarFrom)) : bTree ? 150.0 : bShrub ? 80.0 : Bm.Class == LandField::BaseMesh::Draw::House ? std::min(300.0, 2.1445 * Bm.FarFrom) : static_cast<double>(Bm.FarFrom));
-					if (bTree && Dist > 250.0) Round = bBeyond && Bm.bBoughs ? FarCrownFor(Bm) : Bm.bBoughs ? &Bm.Crown : CrownFor(Bm);
-					bBare = bBeyond;
+					if (bTree && Dist > 250.0) Round = bBeyond && Bm.bBoughs ? &FarCrownFor(Bm).Body : Bm.bBoughs ? &Bm.Crown : CrownFor(Bm);
+					if (bBeyond && Bm.bBoughs) Beyond = &FarCrownFor(Bm).Boughs;
+					bBare = bBeyond && (!Beyond || Beyond->Empty());
 				}
 				else if (Bm.bBoughs && Dist > 250.0 && !Bm.Crown.Empty()) Round = &Bm.Crown;
 				if (!bAllNear && !Bm.bBoughs && Bm.Class == LandField::BaseMesh::Draw::House && !Bm.Crown.Empty() && Dist > LandField::BaseMesh::BlocksFrom) Round = &Bm.Crown;
@@ -1271,7 +1288,7 @@ namespace LandFieldPicture
 				const LandField::Mesh& M = Lean ? *Lean : *Whole;
 				// (near, its leaves: on cards where the picture was read, else the sprigs, as the game draws them; a tree or
 				// a hedge of LandTree's, its boughs at every level)
-				const LandField::Mesh& OnCards = Bm.bBoughs && Round ? Bm.CrownCards : Bm.bBoughs && !bNear ? Bm.FarCards : Bm.Cards;
+				const LandField::Mesh& OnCards = Beyond ? *Beyond : Bm.bBoughs && Round ? Bm.CrownCards : Bm.bBoughs && !bNear ? Bm.FarCards : Bm.Cards;
 				if ((bNear || Bm.bBoughs) && !bBare && (!OnCards.Empty() || !Bm.Sprigs.Empty()))
 				{
 					const Leaves& Picture = Bm.bGrass ? GrassPicture() : Bm.bRinds ? FilmBoughPicture() : Bm.bBoughs ? BoughPicture() : LeafPicture();
@@ -1287,6 +1304,8 @@ namespace LandFieldPicture
 					L.S = std::sin(P.Yaw);
 					L.Scale = P.Scale;
 					L.ScaleZ = P.ScaleZ;
+					L.LeanX = P.LeanX;
+					L.LeanY = P.LeanY;
 					L.Tint[0] = P.Tint.R / 128.0f;
 					L.Tint[1] = P.Tint.G / 128.0f;
 					L.Tint[2] = P.Tint.B / 128.0f;
@@ -1315,6 +1334,8 @@ namespace LandFieldPicture
 				D.S = std::sin(P.Yaw);
 				D.Scale = P.Scale;
 				D.ScaleZ = P.ScaleZ;
+				D.LeanX = P.LeanX;
+				D.LeanY = P.LeanY;
 				D.Tint[0] = P.Tint.R / 128.0f;
 				D.Tint[1] = P.Tint.G / 128.0f;
 				D.Tint[2] = P.Tint.B / 128.0f;
@@ -1363,7 +1384,7 @@ namespace LandFieldPicture
 			/** What the day does to smoke, dust and flung earth (the row "daysmoke"). */
 			LandDay::Drift Smoke;
 			bool bDomeTurned = false;
-			double CloudSun[3] = { 0, 0, 0 }, CloudSky[3] = { 0, 0, 0 }, Colour = 0.48, Contrast = 1.42, Lens = 1.0, Tight = 4.0, Overhead = 1.0, Glitter = 1.0;
+			double CloudSun[3] = { 0, 0, 0 }, CloudSky[3] = { 0, 0, 0 }, Colour = 0.48, Contrast = 1.42, Lens = 1.0, Tight = 4.0, Overhead = 1.0, SkyTint[3] = { 1.0, 1.0, 1.0 }, Glitter = 1.0;
 		};
 
 		Light Morning(const Sky& Sk)
@@ -1449,7 +1470,7 @@ namespace LandFieldPicture
 		 * of sun time; LAND_FIELD_LOWSUN=open,shade,kelvin,colour: other numbers for the low sun. */
 		bool GameDay(Light& L, const LandField::Ground& G, const LandField::Field& F, const Sky& Sk)
 		{
-			TracksDry() = static_cast<float>(LandScape::DryEarth(LandScape::LookOf(G.LookWord()), G.SnowLying(), F.Month) * (1.0 - std::clamp(F.Rain, 0.0, 1.0)));
+			TracksDry() = static_cast<float>(LandScape::DryEarth(LandScape::LookOf(G.AirWord()), G.SnowLying(), F.Month) * (1.0 - std::clamp(F.Rain, 0.0, 1.0)));
 			const char* Asked = std::getenv("LAND_FIELD_LAMPS");
 			if (!Asked || std::atoi(Asked) == 0) return false;
 			const bool bDeck = Sk.bDeck || Sk.Cover >= 0.8 || Sk.Overcast >= 1.0;
@@ -1472,7 +1493,7 @@ namespace LandFieldPicture
 			WarmthOf(Lit.FillKelvin, Cool);
 			const double Haze[3] = { 0.62 * Sk.HazeTint[0], 0.66 * Sk.HazeTint[1], 0.70 * Sk.HazeTint[2] };
 			double Dull[3] = { 0.50, 0.52, 0.54 };
-			const LandScape::Air Own = LandScape::AirOf(LandScape::LookOf(G.LookWord()), G.SnowLying(), F.Lat, F.Lon, F.Month, F.Trial);
+			const LandScape::Air Own = LandScape::AirOf(LandScape::LookOf(G.AirWord()), G.SnowLying(), F.Lat, F.Lon, F.Month, F.Trial);
 			if (Own.bSet) std::copy_n(Own.HazeOvercast, 3, Dull);
 			double Ink[3];
 			for (int C = 0; C < 3; ++C)
@@ -1483,7 +1504,7 @@ namespace LandFieldPicture
 			LandDay::Air Air{ { Ink[0], Ink[1], Ink[2] }, { 0.0, 0.0, 0.0 } };
 			if (Day.bLow) Air = LandDay::AirOf(Ink, Day.SunZ, Day.Overcast);
 			const double Up = std::asin(std::clamp(Way.Z, 0.0, 1.0)) * 180.0 / Pi;
-			L.Dome = LandDome::KindOf(bDeck, Sk.Cover, Up);
+			L.Dome = LandDome::KindOf(bDeck, Sk.Cover, Up, LandScape::DrySky(LandScape::LookOf(G.AirWord()), G.SnowLying()));
 			L.bDomeTurned = (F.Seed & 1) != 0;
 			const LandDome::Ink Clouds = LandDome::InksOf(L.Dome, Up, Day.Overcast);
 			for (int C = 0; C < 3; ++C)
@@ -1499,7 +1520,7 @@ namespace LandFieldPicture
 				L.Sky[C] *= Sk.LightTimes;
 				L.Bounce[C] *= Sk.LightTimes;
 			}
-			L.Smoke = LandDay::SmokeOf(Lit, Day.SunZ, Day.Overcast);
+			L.Smoke = LandDay::SmokeOf(Lit, Day.SunZ, Day.Overcast, LandScape::GoldAlready(LandScape::LookOf(G.AirWord()), G.SnowLying(), F.Month));
 			for (double& One : L.Smoke.Light) One *= Sk.LightTimes;
 			L.Tight = Air.Tight;
 			L.Glitter = Lit.Glitter;
@@ -1511,8 +1532,14 @@ namespace LandFieldPicture
 				L.Lens = std::pow(2.0, Own.Stops + 0.5);
 			}
 			if (Day.bLow) L.Overhead = LandDay::SkyTimes(Day.SunZ, Day.Overcast);
-			if (Day.bLow) L.Colour = LandDay::ColourKept(L.Colour, Colour, LandDay::Evening(Day.SunZ, Day.Overcast));
-			L.FogTimes = std::max(1.0, Sk.HazeTimes);
+			// (the sky's own pixels lifted under a high sun, as LandBattle lifts them)
+			if (Own.bSet)
+			{
+				L.Overhead *= Own.LiftAt(Up);
+				for (int C = 0; C < 3; ++C) L.SkyTint[C] = Own.SkyTint[C];
+			}
+			if (Day.bLow) L.Colour = LandDay::ColourKept(L.Colour, Own.bSet ? std::min(Colour, Own.GradeLate) : Colour, LandDay::Evening(Day.SunZ, Day.Overcast));
+			L.FogTimes = std::max(1.0, Sk.HazeTimes) * (Own.bSet ? Own.HazeDensity / 0.0069 : 1.0) * G.HazeShare();
 			L.Exposure = 0.82; // (the haze's strengths are told against this: they stand as they are)
 			L.Soft = Day.Overcast;
 			L.Cover = Sk.Cover;
@@ -1557,8 +1584,8 @@ namespace LandFieldPicture
 		};
 		const DomePicture& DomeOf(LandDome::Kind K)
 		{
-			static const DomePicture Fair("Fair"), Towers("Towers"), Low("Low"), Deck("Deck");
-			return K == LandDome::Kind::Fair ? Fair : K == LandDome::Kind::Towers ? Towers : K == LandDome::Kind::Low ? Low : Deck;
+			static const DomePicture Fair("Fair"), Towers("Towers"), Low("Low"), Deck("Deck"), Dry("Dry");
+			return K == LandDome::Kind::Dry ? Dry : K == LandDome::Kind::Fair ? Fair : K == LandDome::Kind::Towers ? Towers : K == LandDome::Kind::Low ? Low : Deck;
 		}
 
 		/** What the game's grade and curve make of a light: colour held back, contrast about middle grey, the filmic curve. */
@@ -1605,7 +1632,7 @@ namespace LandFieldPicture
 				const double There = Of[3] * std::clamp((High * 180.0 / Pi - 0.35) / 1.65, 0.0, 1.0), Clear = std::pow(Of[2], 0.4);
 				for (int C = 0; C < 3; ++C)
 				{
-					const double Sheer = L.Overhead * Blue[C] + 0.01 * std::exp(-4.0 * Ray.Z) + Fair * (0.12 * std::pow(Cos, 12.0) + 0.5 * std::pow(Cos, 200.0) + (Cos > 0.99996 ? 20.0 : 0.0)) * Glow[C];
+					const double Sheer = L.Overhead * L.SkyTint[C] * Blue[C] + 0.01 * std::exp(-4.0 * Ray.Z) + Fair * (0.12 * std::pow(Cos, 12.0) + 0.5 * std::pow(Cos, 200.0) + (Cos > 0.99996 ? 20.0 : 0.0)) * Glow[C];
 					const double Cloud = GameHaze * (std::pow(4.0 * Of[0] * Of[0], 1.5) * L.CloudSun[C] + Of[1] * Of[1] * L.CloudSky[C]);
 					const double Seen = Haze[C] + (Cloud - Haze[C]) * Clear;
 					Out[C] = (GameHaze * Sheer * (1.0 - There) + Seen * There) * (1.0 - Fog) + Haze[C] * Fog;

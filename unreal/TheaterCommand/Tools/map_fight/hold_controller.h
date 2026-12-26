@@ -1,9 +1,14 @@
-// The player's hands as far as a battle whose result waits (tc.Map.TrueFight) needs them, for hold_test.cpp: the game's own
-// functions (cut out of CampaignPlayerController.cpp by cut.py) are compiled against these.
+// The player's hands as far as a battle whose result waits (tc.Map.TrueFight) needs them, for hold_test.cpp, and the watch of
+// the others' month, for month_test.cpp: the game's own functions (cut out of CampaignPlayerController.cpp by cut.py) are
+// compiled against these.
 #pragma once
 #include "Campaign/CampaignFights.h"
 #include "Campaign/CampaignMapActor.h"
+#include "Campaign/CampaignSeaFights.h"
 #include "Campaign/CampaignView.h"
+#include "Campaign/EnemyMoves.h"
+#include "Campaign/TheaterSpeed.h"
+#include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -56,12 +61,23 @@ public:
 	}
 };
 
+/** The rules' answers, as far as they are read here: the war as it stands. */
+class FCampaignSession
+{
+public:
+	FCampaignView View;
+	const FCampaignView& GetView() const { return View; }
+};
+
 /** The attack's card, as far as it is looked at here. */
 struct FFaceOff
 {
 	bool bVisible = false, bResolved = false;
 	int32 Region = INDEX_NONE;
 };
+
+// (tc.Speed.RestSpread, where the sources have it: off as it comes, and what it does is Tools/rest_spread's to prove)
+inline TAutoConsoleVariable<int32> CVarRestSpread(TEXT("tc.Speed.RestSpread"), 0, TEXT(""));
 
 class ACampaignPlayerController : public APlayerController
 {
@@ -73,7 +89,7 @@ public:
 	FRaidLook RaidLook;
 	FFightHeld FightHeld;
 	FFaceOff FaceOff;
-	TArray<int32> SentIn;
+	TArray<int32> SentIn, PickedCorps;
 	bool bNoHolding = false, bOwnFight = false, bScripted = false, bWatching = false, bMomentOn = false, bSmoothGlide = false, bPage = false;
 	bool bLeftHeld = false, bRightHeld = false, bDragging = false, bTurning = false;
 	double MomentGlideUntil = 0.0, BattleMusicUntil = 0.0, KeyShutAt = -1000.0;
@@ -87,9 +103,63 @@ public:
 	void EndRaidLook();
 	void EyeOnRaid();
 	bool HoldFight(int32 RegionId, bool bMarch, bool bStorm, bool bSally, const FAttackResult& Result);
+	void EyeToFight();
+	bool HoldsLandings() const;
+	static double ShareLost(const FString& Note, const TCHAR* After, double Unsaid);
+	bool HoldLanding(int32 RegionId, const FLandingResult& Result);
+	void TellLanding(int32 RegionId, const FLandingResult& Result, bool bSeen); // (hold_test.cpp's too)
+	bool HoldSeaFight(const FString& Action, const FString& Note, const FString& Next, const TArray<FSortie>& Sorties, const FActExtras& Extras);
+	void AfterPress(const FString& Action, bool bOk, const FString& Note, const FString& Next, const TArray<FSortie>& Sorties, const FActExtras& Extras); // (hold_sea_test.cpp's)
+	void ClosePage() { bPage = false; }
+	bool bTellsSeaFight = false, bSawSeaFight = false;
 	void TickFightHeld();
 	void TellHeldFight(bool bAtOnce);
 	void TellFight(int32 RegionId, bool bMarch, bool bStorm, bool bSally, const FAttackResult& Result, bool bSeen); // (hold_test.cpp's: what it was told, and when)
+
+	// ---- The watch of the others' month.
+	FCampaignSession* Rules = nullptr;
+	FCampaignSession* GetSession() const { return Rules; }
+	FMonthResult Month;
+	FWatchFight WatchFight;
+	FWatchBack WatchBack;
+	static FString HeadThe(const FString& Name) { return Name; }
+	int32 WatchFightDue = INDEX_NONE, WatchIndex = 0, NearShown = 0, NearCount = 0, NearLeftOut = 0, TakeRegion = INDEX_NONE;
+	bool bWatchNear = false, bWatchAll = true, bEnemyMoves = true, bAlliesThisWatch = true, bArrowsGrowing = false;
+	double WatchNext = 0.0, ArrowsSince = 0.0;
+	float WatchReturnZoom = 0.5f;
+	FString WatchNation;
+	TArray<int32> NearPicked;
+	TArray<double> NearPauses;
+	TArray<FStepArrow> ArrowsShown;
+	TMap<int32, int32> WatchStood;
+	static bool IsSmoothMonthStyle();
+	bool IsNearStep(const FMonthStep& Step) const;
+	bool IsShownNearStep(int32 StepIndex) const;
+	int32 NearStopRank(const FMonthStep& Step) const;
+	double NearStopPause(const FMonthStep& Step) const;
+	void PickNearStops();
+	void WatchNextStep();
+	void LayWatchedStep(const FMonthStep& Step, bool bFought);
+	void PlayWatchedAirAndSea(const FMonthStep& Step);
+	bool WatchesFights() const;
+	bool HoldWatchedFight(int32 StepIndex);
+	void TickWatchedFight();
+	bool IsSeenAttack(const FStepArrow& Arrow, const FCampaignView& After) const;
+	static double WeightOfAttack(const FStepArrow& Arrow);
+	void ClearStepArrows();
+	void SkipWatching();
+	// (month_test.cpp's)
+	void ShowWar(const FCampaignView& View, const TArray<FCorpsMove>& Marches, const void* Taken = nullptr, bool bRestLater = false);
+	struct FMonthLaid
+	{
+		bool bOn = false, bStop = false;
+	};
+	FMonthLaid MonthLaid;
+	int32 RestStop = INDEX_NONE;
+	bool SpreadsRest() const { return false; }
+	void FinishMonth();
+	void Notify(const FString& Text, double Seconds);
+	void Remember(const TArray<FSinking>& Sinkings) {}
 };
 
 /** The test's own clock, in place of the computer's. */

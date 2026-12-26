@@ -3,6 +3,7 @@
 #include "Campaign/CampaignMapActor.h"
 #include "Campaign/CampaignSounds.h"
 #include "Campaign/MapRaidNight.h"
+#include "Campaign/MapSeats.h"
 #include "Campaign/TheaterSpeed.h"
 #include "Campaign/TheaterStillMesh.h"
 #include "Engine/World.h"
@@ -66,8 +67,12 @@ bool ACampaignMapActor::TrueRaidAsked()
 	return Said >= 0 ? Said != 0 : CVarTrueRaid.GetValueOnGameThread() != 0;
 }
 
-bool ACampaignMapActor::MeetersField(const FSortie& Sortie, const FVector2D& Aimed, FVector2D& OutField) const
+bool ACampaignMapActor::MeetersField(const FSortie& Sortie, const FVector2D& Aimed, FVector2D& OutField, int32* OutRegion) const
 {
+	if (OutRegion)
+	{
+		*OutRegion = INDEX_NONE;
+	}
 	int32 From = Data.Regions.IsValidIndex(Sortie.MeetFrom) ? Sortie.MeetFrom : INDEX_NONE;
 	if (From == INDEX_NONE && !Data.Regions.IsValidIndex(Sortie.Region))
 	{
@@ -88,7 +93,12 @@ bool ACampaignMapActor::MeetersField(const FSortie& Sortie, const FVector2D& Aim
 		}
 	}
 	// (AirfieldSpot of a town that has none: the open ground beside it where one would be laid)
-	OutField = AirfieldSpot(From == INDEX_NONE ? Sortie.Region : From);
+	const int32 Which = From == INDEX_NONE ? Sortie.Region : From;
+	OutField = AirfieldSpot(Which);
+	if (OutRegion && AirfieldSpots.Contains(Which))
+	{
+		*OutRegion = Which;
+	}
 	OutField.X = OverSeam() ? NearX(OutField.X, Aimed.X) : OutField.X;
 	return true;
 }
@@ -161,14 +171,38 @@ void ACampaignMapActor::BeginTrueRaid(FFlight& Flight)
 		Raid.Course = FVector::ForwardVector;
 	}
 	Raid.Abeam = FVector(-Raid.Course.Y, Raid.Course.X, 0.0);
-	// The fighters that meet them take off from an airfield and land on it again; from under the raid only over the open sea.
+	// The fighters that meet them take off along the runway of an airfield and land along it again. Over the open sea they come from
+	// far off, and so do those that meet the groups behind the first, or a second raid while a field's own fighters are up.
 	Ask.Rise = RaidShape::FSpot{ Ask.Leg, 0.0, 1.0 };
 	FVector2D Theirs;
-	if (MeetersField(Sortie, AimedOn, Theirs))
+	int32 Whose = INDEX_NONE;
+	bool bFree = Before == 0 && Raid.Rivals > 0 && MeetersField(Sortie, AimedOn, Theirs, &Whose);
+	for (const FFlight& Other : Flights)
+	{
+		bFree &= &Other == &Flight || !Other.True.IsValid() || Other.True->Rivals == 0 || !Other.True->Plan.bField || (Whose == INDEX_NONE ? Other.Sortie.Region != Sortie.Region : Other.True->MeetField != Whose);
+	}
+	if (bFree)
 	{
 		const FVector Off = SurfacePoint(Theirs.X, Theirs.Y, 0.3) - Field0;
-		Ask.Rise = RaidShape::FSpot{ FVector::DotProduct(Off, Raid.Course) / U, FVector::DotProduct(Off, Raid.Abeam) / U, 0.25 };
-		Ask.bRiseFar = true;
+		const FVector2D* const Lie = Whose != INDEX_NONE ? AirfieldLie.Find(Whose) : nullptr;
+		Ask.Rise = RaidShape::FSpot{ FVector::DotProduct(Off, Raid.Course) / U, FVector::DotProduct(Off, Raid.Abeam) / U, 0.3 };
+		Ask.bField = true;
+		double Lies = FMath::Atan2(Raid.Course.Y, Raid.Course.X), Metre = 0.5 * TheaterMapSeats::FieldUnit / 9.0;
+		if (Lie)
+		{
+			// (its first runway, as BuildWorks or LayAirfield lays it, and its aircraft no larger than those that stand beside it)
+			const FFieldRow Row = FieldRowOf(Whose);
+			const FVector2D* const Level = AirfieldLevels.Find(Whose);
+			const double Share = Level ? Level->Y : 1.0, Unit = TheaterMapSeats::FieldUnit * Row.Scale;
+			Raid.MeetField = Whose;
+			Metre *= Row.Scale;
+			Lies = FMath::DegreesToRadians(Lie->X);
+			Ask.RunLong = (2.9 + 0.45 * Lie->Y - 0.3) * TheaterMapSeats::FieldUnit * Share;
+			Raid.Wheels = Row.At.Z + ((Level ? 0.132 : 0.1) * Unit + 1.2 * Metre) * U;
+		}
+		Ask.RunYaw = Lies - FMath::Atan2(Raid.Course.Y, Raid.Course.X);
+		Ask.Parked = Metre / FighterMetre;
+		ClearLanded(Whose, false);
 	}
 	Raid.Plan = RaidShape::Plan(Ask);
 	Flight.True = Made;
@@ -178,6 +212,25 @@ void ACampaignMapActor::BeginTrueRaid(FFlight& Flight)
 		bSaid = true;
 		UE_LOG(LogTheater, Display, TEXT("True raid: %s, %d machines %.1f units across, %d fighters with them, %d against them, the way %.0f units, the first bomb strikes at %.1f s"),
 			*Raid.Bomber.Name, Raid.Plan.Planes, Raid.Wings / U, Raid.Guards, Raid.Rivals, Ask.Leg, Raid.Plan.FirstLands * RaidShape::Lasts);
+	}
+}
+
+void ACampaignMapActor::ClearLanded(int32 Field, bool bAll)
+{
+	const double Sees = SortieSeenFrom * 1.2 + 60.0 * UnitScale;
+	for (int32 K = RaidLanded.Num() - 1; K >= 0; --K)
+	{
+		FRaidLanded& Each = RaidLanded[K];
+		const FVector2D Looks = WorldToMap(LastAskedFocus), Stands(OverSeam() ? NearX(Each.Spot.X, Looks.X) : Each.Spot.X, Each.Spot.Y);
+		const FVector2D* const Lies = AirfieldSpots.Find(Each.Field);
+		if (!Each.Mesh || bAll || (Field != INDEX_NONE && Each.Field == Field) || (Each.Field != INDEX_NONE && (!Lies || !Lies->Equals(Each.FieldSpot, 0.01))) || FVector2D::Distance(Stands, Looks) * UnitScale > Sees)
+		{
+			if (Each.Mesh)
+			{
+				Each.Mesh->DestroyComponent();
+			}
+			RaidLanded.RemoveAtSwap(K, EAllowShrinking::No);
+		}
 	}
 }
 
@@ -198,7 +251,20 @@ void ACampaignMapActor::EndTrueRaid(FFlight& Flight)
 	};
 	for (FTrueRaid::FMachine& Machine : Raid.Bombers) { Gone(Machine.Mesh); }
 	for (FTrueRaid::FMachine& Machine : Raid.GuardAt) { Gone(Machine.Mesh); }
-	for (FTrueRaid::FMachine& Machine : Raid.RivalAt) { Gone(Machine.Mesh); }
+	for (FTrueRaid::FMachine& Machine : Raid.RivalAt)
+	{
+		// (those that have landed stay where they stand: aircraft do not go out like lamps)
+		if (Machine.Mesh && Machine.bShown && Raid.Plan.bField && Machine.Aloft < 1.0e-6 && RaidLanded.Num() < 12)
+		{
+			FRaidLanded& Landed = RaidLanded.AddDefaulted_GetRef();
+			Landed.Mesh = Machine.Mesh;
+			Landed.Spot = WorldToMap(Machine.At);
+			Landed.Field = Raid.MeetField;
+			Landed.FieldSpot = Raid.MeetField != INDEX_NONE ? AirfieldSpots.FindRef(Raid.MeetField) : FVector2D::ZeroVector;
+			Machine.Mesh = nullptr;
+		}
+		Gone(Machine.Mesh);
+	}
 	Gone(Raid.Shell);
 	// What its bombs lit burns on after it has gone home, and the dust still hangs.
 	const double Now = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
@@ -305,13 +371,21 @@ void ACampaignMapActor::FlyTrueRaid(FFlight& Flight, double Share, const FVector
 			}
 		}
 		Machine.At = Raid.Spot(Pose.At, U);
-		if (Pose.bShown && !Pose.bFalling)
+		Machine.Aloft = Pose.Aloft;
+		if (Pose.bShown && Pose.Aloft < 0.35)
+		{
+			// (on its wheels and just off them it goes by the ground of its field, which lies level; where there is none, by the ground there is)
+			const FVector2D On = WorldToMap(Machine.At);
+			const double Stands = FMath::Max(SurfacePoint(On.X, On.Y, Plan.Stands).Z, Raid.MeetField != INDEX_NONE ? Raid.Wheels : -1.0e12);
+			Machine.At.Z = FMath::Lerp(Stands, FMath::Max(Machine.At.Z, Stands), FMath::SmoothStep(0.0, 0.35, Pose.Aloft));
+		}
+		if (Pose.bShown && !Pose.bFalling && Pose.Aloft > 0.0)
 		{
 			// (over the hills between a field and the height it flies at: never nearer to them than a unit and a half, and lifted to that by and by)
 			const FVector2D On = WorldToMap(Machine.At);
-			const double Aloft = FMath::SmoothStep(0.5, 1.0, Pose.Grown), Soft = (0.2 + 0.6 * Aloft) * U;
+			const double Aloft = Pose.Aloft < 1.0 ? FMath::SmoothStep(0.0, 0.4, Pose.Aloft) : FMath::SmoothStep(0.5, 1.0, Pose.Grown), Soft = (0.2 + 0.6 * Aloft) * U;
 			const double Short = (SurfacePoint(On.X, On.Y, 0.3 + 1.2 * Aloft).Z - Machine.At.Z) / Soft;
-			Machine.At.Z += Soft * (Short > 12.0 ? Short : FMath::Loge(1.0 + FMath::Exp(Short)));
+			Machine.At.Z += Soft * (Short > 12.0 ? Short : FMath::Loge(1.0 + FMath::Exp(Short))) * FMath::SmoothStep(0.0, 0.06, Pose.Aloft);
 		}
 		Machine.Ahead = Raid.Way(Pose.Ahead).GetSafeNormal();
 		Machine.Size = 0.5 * Pose.Grown * (&Kind == &Raid.Bomber ? Raid.Wings : 11.0 * Kind.Metre);
@@ -511,7 +585,7 @@ bool ACampaignMapActor::RaidGunfire(const FFlight& Flight, int32 Gun, FVector& O
 	const int32 While = FMath::FloorToInt32(Flight.Share * RaidShape::Lasts * 0.45);
 	if (Gun < 4)
 	{
-		if (Gun >= Raid.Rivals || !Raid.RivalAt[Gun].bShown)
+		if (Gun >= Raid.Rivals || !Raid.RivalAt[Gun].bShown || !RaidShape::Fights(Gun, Flight.Share))
 		{
 			return false;
 		}
@@ -520,7 +594,7 @@ bool ACampaignMapActor::RaidGunfire(const FFlight& Flight, int32 Gun, FVector& O
 		return true;
 	}
 	const int32 At = (Gun - 4 + While) % Raid.Rivals;
-	if (!Raid.RivalAt[At].bShown)
+	if (!Raid.RivalAt[At].bShown || !RaidShape::Fights(At, Flight.Share))
 	{
 		return false;
 	}
@@ -534,17 +608,30 @@ void ACampaignMapActor::DrawTrueRaids(const FRaidBrush& Brush)
 	THEATER_SPEED_SCOPE(DrawTrueRaids);
 	const double U = UnitScale;
 	const bool bClose = Brush.Distance < 5200.0, bTop = Brush.Distance > 9000.0;
-	int32 Fine = 48; // (so many bursts are drawn whole; in a raid of four groups the rest are drawn as from higher up)
 	const double Sees = Brush.Distance * 1.6 + 2500.0;
 	const FVector Across(-Brush.Downwind.Y, Brush.Downwind.X, 0.0);
-	// One place a bomb or a bomber struck, so many seconds ago.
+	// One place a bomb or a bomber struck, so many seconds ago. (All of them first, then drawn: how much of each one is drawn hangs on how many are younger.)
+	struct FStrike
+	{
+		FVector At;
+		double Age, Size;
+		uint32 Own;
+		bool bSea, bFire;
+	};
+	TArray<FStrike> Strikes;
 	auto Hit = [&](const FVector& At, double Age, uint32 Own, double Size, bool bSea, bool bFire)
 	{
 		if (Age < 0.0 || FVector::DistSquared2D(At, Brush.Focus) > Sees * Sees || (Age > RaidShape::BurstLasts && !bFire))
 		{
 			return;
 		}
-		const double Big = Size * U;
+		Strikes.Add({ At, Age, Size, Own, bSea, bFire });
+	};
+	auto DrawStrike = [&](const FStrike& Struck, int32 Younger)
+	{
+		const FVector At = Struck.At;
+		const double Age = Struck.Age, Size = Struck.Size, Big = Size * U;
+		const uint32 Own = Struck.Own;
 		Brush.NewHeap(At);
 		auto Puff = [&](RaidShape::EKindOfPuff Kind, double Along, double Aside, double Up, double Radius, double Red, double Green, double Blue, double Alpha, double Worn, uint32 Which)
 		{
@@ -559,13 +646,13 @@ void ACampaignMapActor::DrawTrueRaids(const FRaidBrush& Brush)
 				Brush.Lump(Place, Radius * Big, Ink, static_cast<float>(Alpha), Worn, Which);
 			}
 		};
-		if (bSea)
+		if (Struck.bSea)
 		{
 			RaidShape::Splash(Age, Own, bClose, Puff);
 			return;
 		}
-		RaidShape::Burst(Age, Own, bClose && Age < RaidShape::BurstLasts && --Fine >= 0, Puff);
-		if (bFire)
+		RaidShape::Burst(Age, Own, bClose ? RaidShape::WholeOf(Younger) : 0.0, Puff);
+		if (Struck.bFire)
 		{
 			const float Burns = static_cast<float>(RaidShape::FireAt(Age));
 			if (Burns > 0.01f)
@@ -613,13 +700,17 @@ void ACampaignMapActor::DrawTrueRaids(const FRaidBrush& Brush)
 					return;
 				}
 				const FVector Level = Machine.Ahead.GetSafeNormal2D(), Beam(-Level.Y, Level.X, 0.0);
+				// (over its own field, which lies higher than the land it was laid on)
+				const double FieldZ = Machine.Aloft < 0.05 && Raid.MeetField != INDEX_NONE ? Raid.Wheels - 0.12 * U : -1.0e12;
 				auto One = [&](double Along, double Aside, double Radius, float Alpha)
 				{
 					const FVector From = Machine.At + (Level * Along + Beam * Aside) * (2.0 * Machine.Size);
 					const FVector2D First = WorldToMap(From);
-					const double Floor = SurfacePoint(First.X, First.Y, 0.0).Z;
+					const double Floor = FMath::Max(SurfacePoint(First.X, First.Y, 0.0).Z, FieldZ);
 					const FVector2D On = WorldToMap(From + Brush.Sun * (FMath::Max(From.Z - Floor, 0.0) / -Brush.Sun.Z));
-					Brush.Shade(SurfacePoint(On.X, On.Y, 0.3), Radius * 2.0 * Machine.Size, Alpha);
+					FVector Lies = SurfacePoint(On.X, On.Y, 0.3);
+					Lies.Z = FMath::Max(Lies.Z, FieldZ);
+					Brush.Shade(Lies, Radius * 2.0 * Machine.Size, Alpha);
 				};
 				One(0.0, 0.0, 0.30, Dark);
 				One(-0.02, 0.26, 0.24, 0.8f * Dark);
@@ -721,12 +812,24 @@ void ACampaignMapActor::DrawTrueRaids(const FRaidBrush& Brush)
 					if (Seen > 0.01f)
 					{
 						const FVector At = Raid.Spot(Hangs, U) + Brush.Downwind * (0.45 * U * Aged);
-						const double Wide = FMath::Max(0.30 * U, 0.0010 * Brush.Distance);
-						Brush.Streak(At - FVector(0.0, 0.0, 1.5 * Wide), FVector::UpVector, 0.55 * Wide, 0.24 * Wide, FLinearColor(0.03f, 0.03f, 0.03f), 0.85f * Seen);
-						Brush.Streak(At, Across, Wide, 0.72 * Wide, FLinearColor(0.74f, 0.73f, 0.69f), 0.95f * Seen);
+						const double Wide = FMath::Max(0.115 * Raid.Wings, 0.0012 * Brush.Distance), Swings = 0.30 * FMath::Sin(1.9 * Brush.Now + 2.1 * J + Lost);
+						// (the man on his lines, swinging; and over him the cloth, lit on top and dark where one looks up into it)
+						const FVector Hung = (Across * Swings - FVector::UpVector).GetSafeNormal(), Side = FVector::CrossProduct(Hung, FVector::CrossProduct(Across, Hung)).GetSafeNormal();
+						const FVector Man = At + Hung * (2.3 * Wide);
+						for (const double Hand : { -0.8, 0.0, 0.8 })
+						{
+							const FVector Rim = At + Side * (Hand * Wide) + Hung * (0.25 * Wide);
+							Brush.Streak((Rim + Man) * 0.5, (Man - Rim).GetSafeNormal(), 0.5 * FVector::Dist(Rim, Man), 0.05 * Wide, FLinearColor(0.10f, 0.10f, 0.09f), 0.55f * Seen);
+						}
+						Brush.Streak(Man, Hung, 0.42 * Wide, 0.17 * Wide, FLinearColor(0.03f, 0.03f, 0.03f), 0.9f * Seen);
+						Brush.Streak(At, Side, Wide, 0.72 * Wide, FLinearColor(0.60f, 0.59f, 0.54f), 0.95f * Seen);
+						Brush.Streak(At + Hung * (0.42 * Wide), Side, 0.80 * Wide, 0.20 * Wide, FLinearColor(0.20f, 0.20f, 0.18f), 0.6f * Seen);
+						Brush.Streak(At - Hung * (0.18 * Wide) - Side * (0.22 * Wide), Side, 0.50 * Wide, 0.24 * Wide, FLinearColor(0.86f, 0.85f, 0.79f), 0.8f * Seen);
 					}
 				}
 			}
 		}
 	}
+	Strikes.Sort([](const FStrike& A, const FStrike& B) { return A.Age != B.Age ? A.Age < B.Age : A.Own < B.Own; });
+	for (int32 K = 0; K < Strikes.Num(); ++K) { DrawStrike(Strikes[K], K); }
 }

@@ -30,7 +30,7 @@ type Call = (...a: unknown[]) => unknown;
 const TC = (): Record<string, Call> => (globalThis as unknown as { TC: Record<string, Call> }).TC;
 interface Todo { k: string; t: string; tip: string }
 interface View { todo: Todo[]; nextAim: boolean; date: string; human: string | null }
-interface Card { title: string; text: string; good?: boolean; ending?: boolean }
+interface Card { title: string; text: string; kicker?: string; good?: boolean; ending?: boolean }
 interface Month { announce: Card[]; fallen?: string; view: View }
 interface Page { sections: { heading: string; text: string; rows: { title: string; lines: string[] }[] }[] }
 const text = (): string => (TC().save() as { text: string }).text;
@@ -129,13 +129,13 @@ describe('the next aim of a small country at peace, from its first day', () => {
     expect(sections.length).toBe(4);
     const aim = sections[3];
     expect(aim.heading).toBe('NEXT AIM  \u00B7  NEW RESEARCH');
-    expect(aim.text).toBe('Your research teams finish one more project by the end of August 1940: 2 in all.\nAn offer, never a duty: nothing is lost by leaving it, and another follows.\nIt runs to the end of August 1940 (12 months left).');
+    expect(aim.text).toBe('Your research teams finish one more project by the end of August 1940: 2 in all.\nAn offer, never a duty: nothing is lost by leaving it, and another follows.\n12 months are left.');
     expect(aim.rows.map((r) => r.title)).toEqual(['\u25CB  2 research projects finished']);
-    expect(aim.rows[0].lines).toEqual(['1 finished today: one more to come. 2 of your research teams stand idle: open RESEARCH and give them work.']);
+    expect(aim.rows[0].lines).toEqual(['1 finished so far. 2 of your research teams stand idle: open RESEARCH and give them work.']);
     const cards = (TC().briefing() as { cards: Card[] }).cards;
     const stop = cards.find((c) => c.title.startsWith('NEXT AIM'))!;
     expect(stop.title).toBe('NEXT AIM  \u00B7  NEW RESEARCH');
-    expect(stop.text).toMatch(/^Your research teams finish one more project by the end of August 1940: 2 in all\. .* It runs to the end of August 1940 \(12 months left\)\. An offer, never a duty: when it is won or its time is up, another follows\.$/);
+    expect(stop.text).toMatch(/^Your research teams finish one more project by the end of August 1940: 2 in all\. .* 12 months are left\. An offer, never a duty: when it is won or its time is up, another follows\.$/);
     // (his goal row has a step he can take, a league to found: it keeps its place at the head, and the aim stands at
     // the foot of a list that has room for it)
     const list = view().todo.map((t) => t.t);
@@ -150,7 +150,7 @@ describe('the next aim of a small country at peace, from its first day', () => {
     for (let i = 0; i < 11; i++) cards.push(...endMonth().announce.map((c) => c.title));
     // The twelfth month, its last: the page says so, and nothing is decided yet.
     expect(view().date).toBe('August 1940');
-    expect(entry()!.text).toMatch(/It runs to the end of August 1940 \(this is its last month\)\.$/);
+    expect(entry()!.text).toMatch(/This is its last month\.$/);
     expect(aimNews(game())).toEqual(["Greece's next aim is set: New research."]);
     TC().quietBegin();
     const out = endMonth();
@@ -185,9 +185,9 @@ describe('the next aim of a small country at peace, from its first day', () => {
     const first = tree.nodes.find((n) => n.can)!;
     expect((TC().techStart(first.id) as { ok: boolean }).ok).toBe(true);
     let won: Card | undefined, months = 0;
-    while (!won && months < 12) { won = endMonth().announce.find((c) => /^AIM WON/.test(c.title)); months++; }
+    while (!won && months < 12) { won = endMonth().announce.find((c) => /^Aim won /.test(c.kicker ?? '')); months++; }
     expect(won).toBeDefined();
-    expect(won!.title).toBe('AIM WON: NEW RESEARCH');
+    expect(won!.title).toBe('THE NEW RESEARCH IS DONE'); // (what he has brought about, not the order said again)
     expect(won!.text).toBe('Your research teams finish one more project by the end of August 1940: 2 in all. It is done.');
     expect(won!.good).toBe(true);
     expect(won!.ending).toBeUndefined();
@@ -265,7 +265,7 @@ describe('the next aim beside the campaigns', () => {
     const sections = page().sections;
     expect(sections[0].text).toMatch(/Won/);
     expect(sections[sections.length - 1].heading).toMatch(/^NEXT AIM {2}\u00B7 {2}/);
-    expect(sections[sections.length - 1].text).toMatch(/It runs to the end of \w+ 194\d \(\d+ months left\)\.$/);
+    expect(sections[sections.length - 1].text).toMatch(/\d+ months are left\.$/);
     // (never the same aim twice running)
     const laid = aimNews(game()).filter((t) => t.includes('is set')).map((t) => t.split(': ')[1]);
     for (let i = 1; i < laid.length; i++) expect(laid[i]).not.toBe(laid[i - 1]);
@@ -288,7 +288,7 @@ describe('the next aim beside the campaigns', () => {
     expect(a.line).toMatch(/You are at peace with Greece: a war there brings /);
     const rows = view().todo.filter((t) => t.k === 'page:goals');
     expect(rows.map((t) => t.t)).toEqual([`NEXT AIM: ${a.title.toUpperCase()}`]);
-    expect(rows[0].tip).toBe(`Your next aim, ${a.title}: ${a.text} ${a.line} It runs to the end of August 1940 (12 months left). An offer, never a duty: nothing is lost by leaving it, and another follows.`);
+    expect(rows[0].tip).toBe(`Your next aim, ${a.title}: ${a.text} ${a.line} 12 months are left. An offer, never a duty: nothing is lost by leaving it, and another follows.`);
     // (a standing row of the list: the run never stops for the row itself)
     expect(quietRowClass(rows[0]).id).toBe('aim');
     expect(quietRowClass(rows[0]).key).toBeNull();
@@ -319,7 +319,7 @@ describe('the next aim beside the campaigns', () => {
     const now = row(SHIP)!;
     const w = game(), a = aimView(w, 'GER');
     expect(now.t).toBe('NEXT AIM: TAKE KATOWICE');
-    expect(now.tip).toBe(`Your next aim, ${a.title}: ${a.text} ${a.line} It runs to the end of August 1940 (12 months left). An offer, never a duty: nothing is lost by leaving it, and another follows.`);
+    expect(now.tip).toBe(`Your next aim, ${a.title}: ${a.text} ${a.line} 12 months are left. An offer, never a duty: nothing is lost by leaving it, and another follows.`);
     expect(now.tip).not.toMatch(/at peace with it|war is yours/);
     // (and his campaign is where it was: the objectives page still names the Soviet Union)
     expect(page().sections.some((x) => /Soviet Union/.test(x.text))).toBe(true);
@@ -374,6 +374,55 @@ describe('the next aim beside the campaigns', () => {
     expect(a.text).toBe('Mlawa is under your flag again by the end of August 1940.');
     expect(a.line).toBe('In the hands of Germany: it must be under your own flag.');
     expect(g.nations.POL.atWar).toContain(g.regions[a.place].ctrl);
+  }, 60000);
+});
+
+describe('a place to hold is not asked for over and over (the second playtest of late wars, 26 December 2026)', () => {
+  const whole = AIMS.ladder.slice();
+  afterEach(() => { AIMS.ladder.splice(0, AIMS.ladder.length, ...whole); });
+  /** France of October 1939 with a German corps in Savoy: Lyon and Marseille are near enough to be held, and the ladder is cut to that row and the army's. */
+  const pressed = (): Game => {
+    start('FRA');
+    endMonth();
+    const g = game(), c = g.corps.find((x) => x.nat === 'GER' && !x.dead && x.kind === 'inf')!, from = g.regions[c.reg], to = g.regions.find((r) => r.name === 'Savoy')!;
+    from.units = from.units.filter((x) => x.id !== c.id);
+    c.reg = to.id;
+    to.units.push(c);
+    AIMS.ladder.splice(0, AIMS.ladder.length, ...whole.filter((r) => r.id === 'hold' || r.id === 'army'));
+    delete g.flags['aim:open'];
+    g.flags['aim:end'] = 1;
+    return g;
+  };
+  /** The aim's clock run to its end, and what the rules make of it then. */
+  const runOut = (g: Game): unknown => { g.turn = aimView(g, 'FRA').by + 1; return judgeAims(g, 'FRA'); };
+
+  it('one held is not asked for again within the year, and may be after it', () => {
+    const g = pressed(), first = g.turn;
+    expect(layAim(g, 'FRA')).toBe('Hold Lyon');
+    expect(runOut(g)).toMatchObject({ won: true, title: 'Hold Lyon' });
+    const won = g.turn;
+    expect(won).toBe(first + 4);
+    expect(layAim(g, 'FRA')).toBe('Hold Marseille');
+    expect(runOut(g)).toMatchObject({ won: true, title: 'Hold Marseille' });
+    // (It went on: Hold Lyon, Hold Marseille, Hold Lyon.)
+    expect(layAim(g, 'FRA')).toBe('A bigger army');
+    // A year after it was won it rests no longer. (The clock is moved and not the war: by the next autumn his front reads otherwise.)
+    const rest = `aim:rest:${g.regions.find((r) => r.name === 'Lyon')!.id}`;
+    expect(g.flags[rest]).toBe(won + AIMS.months);
+    delete g.flags['aim:open'];
+    g.flags[rest] = g.turn;
+    expect(layAim(g, 'FRA')).toBe('Hold Lyon');
+  }, 60000);
+
+  it('it is won on the day no enemy is left, and not held on into the peace', () => {
+    const g = pressed();
+    expect(layAim(g, 'FRA')).toBe('Hold Lyon');
+    g.turn++;
+    expect(judgeAims(g, 'FRA')).toBeNull();
+    for (const id of g.nations.FRA.atWar) g.nations[id].atWar = g.nations[id].atWar.filter((x) => x !== 'FRA');
+    g.nations.FRA.atWar = [];
+    expect(judgeAims(g, 'FRA')).toMatchObject({ won: true, title: 'Hold Lyon' });
+    expect(g.flags['aim:open']).toBeUndefined();
   }, 60000);
 });
 

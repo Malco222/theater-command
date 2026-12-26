@@ -52,6 +52,8 @@ namespace FleetWake
 		bool bUnderWay = true;           // (false: only her old wake is drawn)
 		std::vector<Step> Path;          // oldest first
 		std::vector<SideWash> Wash;      // none, or her port side's and her starboard's
+		double Washes = 1.0;             // how much of that there is, 0 to 1 (it goes from a ship that is lost)
+		bool bLow = false;               // what her bows throw up is drawn on her plating (Battle/HullWash): the wave she makes herself lies low
 	};
 	/** A ship's Rake, or where it is not told most warships' (a thirtieth of her length: 5.6 m on the 215 m battleship, 4.4 m on the
 	 * 114 m destroyer; Japanese cruisers have half as much again, merchantmen a third of it). Her bow overhangs the water by so
@@ -118,6 +120,15 @@ namespace FleetWake
 		double X = 0.0, Y = 0.0, WayX = 0.0, WayY = 1.0, Cell = 1.0;
 		int Down = 0, Over = 0;
 		std::vector<float> Fresh, Old, Up;
+		/** And the water that stands up at her edge for a second and falls again: where, how high its top is now, how wide it is
+		 * (metres), how white, and a number that makes it unlike the next. */
+		struct Leap
+		{
+			double X = 0.0, Y = 0.0;
+			float Up = 0.0f, Wide = 0.0f, White = 0.0f;
+			uint32_t Seed = 0;
+		};
+		std::vector<Leap> Leaps;
 	};
 	struct Scene
 	{

@@ -175,8 +175,8 @@ export function leftFighting(g: Game, e: string): string[] {
   return Object.values(g.nations).filter((n) => n.id !== me && n.alive && !n.dormant && patronOf(n.id) !== me && allied(g, me, n.id) && atWar(g, n.id, e) && (big || tiedRead(g, n.id, e).here >= 1)).map((n) => n.id);
 }
 
-/** Up to three countries by name and the rest counted, as a sentence begins or goes on. */
-const some = (g: Game, xs: string[], cap = false): string => { const ns = xs.map((x, k) => called(g, x, cap && k === 0)); return ns.length > 3 ? `${ns.slice(0, 3).join(', ')} and ${ns.length - 3} more` : list(ns); };
+/** Up to three countries by name and the rest counted (a fourth alone is named too), as a sentence begins or goes on. */
+const some = (g: Game, xs: string[], cap = false): string => { const ns = xs.map((x, k) => called(g, x, cap && k === 0)); return ns.length > 4 ? `${ns.slice(0, 3).join(', ')} and ${ns.length - 3} more` : list(ns); };
 /** True for an ally that went to war with this enemy because he asked it to (joinwar.ts goesToWar). */
 const broughtIn = (g: Game, ally: string, e: string): boolean => g.goodname?.brought?.[`${ally}:${e}`] !== undefined;
 
@@ -249,16 +249,18 @@ export function wouldLetGo(g: Game, e: string): { ok: boolean; why: string } {
   // (Nobody lets a conqueror off: what he took from countries that fell, or from others that still fight him, he must first lose or give up.
   // Ground of a country he never fought is not what he took: Britain keeps Iceland, the Congo and the Dutch Indies for its
   // beaten allies, and was called a conqueror for it, with no way to give them back.)
-  let took = 0, prize = '', top = -1;
+  let took = 0, prize = '', from = '', top = -1;
   for (const r of g.regions) {
     if (r.ctrl !== me || r.owner === me || r.owner === e) continue;
     const O = g.nations[r.owner];
     if (!O || (O.alive && !atWar(g, me, r.owner))) continue;
     if (!O.alive && g.flags[`war:${me}:${r.owner}`] === undefined && g.flags[`war:${r.owner}:${me}`] === undefined) continue;
     took += (r.vp || 0) + 0.25;
-    if ((r.vp || 0) > top) { top = r.vp || 0; prize = r.name; }
+    if ((r.vp || 0) > top) { top = r.vp || 0; prize = r.name; from = r.owner; }
   }
-  if (took > A.taken) return no(`You hold ${placeName(prize)}. It makes no peace with a country that keeps what it took.`);
+  // (Whose it was is said, and what he can do about it: a pretend America of 26 December 2026 was told by Germany "You hold
+  // Kwajalein. It makes no peace with a country that keeps what it took." Kwajalein was Japan's, and Japan let him go that month.)
+  if (took > A.taken) return no(`You hold ${placeName(prize)}, taken from ${called(g, from)}. It makes no peace with a country that keeps what it took.${g.nations[from].alive ? ` Settle with ${called(g, from)} first.` : ''}`);
   const others = E.atWar.filter((x) => x !== me && g.nations[x]?.alive && !g.nations[x].dormant && fieldArmy(g, x) >= NAME.part.least);
   if (!others.length) return no('It has no other war to fight, and all its army for you.');
   const here = tiedRead(g, me, e).here, ours = Math.max(1, fieldArmy(g, me));

@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
-import { allied, addCorps, computeSupply, fights, removeCorps, storesEnd } from '../src/campaign/game';
+import { allied, addCorps, atWar, computeSupply, fights, removeCorps, storesEnd } from '../src/campaign/game';
 import { AIMS } from '../src/campaign/aims';
 import { holdArmy } from '../src/campaign/round';
 import { frontNow, type OpenGoal } from '../src/campaign/openground';
@@ -122,6 +122,37 @@ describe('what it leaves alone', () => {
     expect(row.lines[1]).toMatch(/enemy corps stand beside it, more than twice the weight/);
     act('walkin:all');
     expect(allied(game(), 'SOV', game().regions[x!.to].ctrl)).toBe(false);
+  }, 60000);
+});
+
+// (The newcomer's night of 26 December 2026: two Soviet tank corps stood round Helsinki, shut in with stores for two months.
+// TAKE 1 OPEN PROVINCE sent the stronger to empty Turku, and the three divisions inside drove the other off the same month.)
+describe('an army round a town leaves only those the siege can spare', () => {
+  /** Two corps of his, of two divisions and one, stand round Orel with `inside` divisions in it, and one province behind it lies empty. */
+  const round = (inside: number): { g: Game; big: number; small: number; hole: number } => {
+    let big = -1, small = -1, hole = -1;
+    const g = open((x) => {
+      const r = at(x, 'Orel'), foe = r.ctrl;
+      hole = r.nb.filter((j) => x.regions[j].ctrl === foe).sort((a, b) => a - b)[0];
+      for (const id of new Set([r.id, ...r.nb, ...x.regions[hole].nb])) for (const c of [...x.regions[id].units, ...(x.regions[id].garr ?? [])]) if (id === r.id || id === hole || c.nat !== 'SOV' || x.regions[hole].nb.includes(id)) removeCorps(x, c);
+      const g1 = addCorps(x, foe, 'A garrison', 'inf', inside, r.id, {}); r.units = r.units.filter((u) => u !== g1); (r.garr ??= []).push(g1); g1.town = x.turn - 1;
+      big = addCorps(x, 'SOV', '25th Tank Corps', 'arm', 2, r.id, {}).id; small = addCorps(x, 'SOV', '7th Tank Corps', 'arm', 1, r.id, {}).id;
+    });
+    return { g, big, small, hole };
+  };
+  it('the one that those inside do not outweigh stays, and the other walks in', () => {
+    const { g, big, small, hole } = round(2);
+    expect(frontNow(g).goals.find((x) => x.to === hole)).toMatchObject({ from: at(g, 'Orel').id, go: [small], stay: 1 });
+    act('walkin:all');
+    expect(game().corps.find((c) => c.id === big)!.reg).toBe(at(g, 'Orel').id);
+  }, 60000);
+  it('nobody goes where it takes both to keep the enemy in, and the page says what a press all the same would do', () => {
+    const { g, hole } = round(3);
+    expect(frontNow(g).goals.find((x) => x.to === hole)).toBeUndefined();
+    expect(frontNow(g).left.find((x) => x.to === hole)).toMatchObject({ why: 'guard', from: at(g, 'Orel').id, stay: 1 });
+    const row = page().sections.flatMap((x) => x.rows).find((r) => r.title.startsWith(name(g, hole)))!;
+    expect(row.lines).toEqual(['Left alone: the army round Orel is needed there, to keep the enemy shut in.', '1 corps stays round Orel, and the enemy inside could drive it off.']);
+    expect(row.buttons[0].label).toBe('WALK IN ALL THE SAME');
   }, 60000);
 });
 
@@ -298,5 +329,31 @@ describe("the chief's list", () => {
     own.owner = 'GER';
     expect(openGroundRow(g, none)).toBeNull();
     own.owner = was;
+  }, 60000);
+
+  it('takes the harbour beside an army that no supplies reach before anything else, and sends that army nowhere else', () => {
+    // Britain, November 1940: three corps ashore in a province of France without a harbour, an empty one with a harbour and other empty ground beside it.
+    TC().load(read('Tools/map_feel/feel3-uk-nov1940.save.json')); TC().r2Ship(SHIP);
+    const g = game();
+    const foes = (r: Region): Region[] => r.nb.map((k) => g.regions[k]).filter((x) => x.ctrl === 'GER' && x.nb.every((k) => g.regions[k].ctrl === 'GER' || k === r.id));
+    const from = g.regions.find((r) => r.ctrl === 'GER' && r.owner === 'FRA' && !r.port && !r.nb.some((k) => g.regions[k].ctrl !== 'GER') && foes(r).some((x) => x.port) && foes(r).some((x) => !x.port))!;
+    const ring = new Set([from.id, ...from.nb, ...from.nb.flatMap((k) => g.regions[k].nb)]);
+    for (const id of ring) for (const c of [...g.regions[id].units, ...(g.regions[id].garr ?? [])]) removeCorps(g, c);
+    from.ctrl = 'UK';
+    for (const n of ['I', 'II', 'III']) addCorps(g, 'UK', `${n} Beach Corps`, 'inf', 3, from.id, {});
+    computeSupply(g);
+    const of = (f: ReturnType<typeof frontNow>) => ({ goals: f.goals.filter((x) => x.from === from.id), left: f.left.filter((x) => x.from === from.id) });
+    for (const c of from.units) c.supplied = true;
+    const fed = of(frontNow(g, undefined, true)), docks = from.nb.filter((k) => g.regions[k].port && g.regions[k].ctrl === 'GER');
+    expect(fed.goals.length).toBeGreaterThan(1);
+    expect(fed.goals.some((x) => x.quay)).toBe(false);
+    expect(fed.left.some((x) => x.why === 'quay')).toBe(false);
+    for (const c of from.units) c.supplied = false;
+    const dry = frontNow(g, undefined, true), his = of(dry);
+    expect(his.goals.length).toBeGreaterThan(0);
+    for (const x of his.goals) { expect(docks).toContain(x.to); expect(x.quay).toBe(true); }
+    expect(dry.goals[0].quay).toBe(true);
+    expect(his.left.filter((x) => x.why === 'quay').length).toBeGreaterThan(0);
+    for (const x of his.left) expect(['quay', 'supplies', 'town']).toContain(x.why);
   }, 60000);
 });

@@ -9,7 +9,7 @@
 //   a fleet is named only if its own attack card gives it the odds to fight the ships there (played again on 25
 //   December 2026: the page weighed ships alone and said "none of your fleets", while one of them won the fight);
 //   where his aircraft would do, the fleet with the best odds is named beside them, and the order says what it burns;
-//   a fleet sent in from the OIL page is not asked about while the oil is short.
+//   a fleet sent in from the OIL page is not asked about; it is told of once the oil can bear it at sea again.
 import { vi } from 'vitest';
 // (the save is of the whole world: the map is chosen as the rules load)
 vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
@@ -26,7 +26,7 @@ import { laidUp, laidUpSweep, layUp } from '../src/campaign/laidup';
 import { fleetToHold, foesFound, groupHolds, seaHold, seasContested, wouldOpen } from '../src/campaign/lanesea';
 import { NAVY, fleetPower, seaSide } from '../src/campaign/navy';
 import { laneSeasOf, laneShutSea, stores } from '../src/campaign/resources';
-import { dryHelps, fleetsAtSea } from '../src/campaign/runningdry';
+import { DRY, dryHelps, fleetsAtSea, fleetsLaidUp, laidUpRow } from '../src/campaign/runningdry';
 import { loadGame, saveGame } from '../src/campaign/save';
 import type { Game } from '../src/campaign/types';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
@@ -160,7 +160,7 @@ describe('the order that puts back the groups in reach of that sea', () => {
     TC().load(scene); TC().r2Ship(SHIP);
     const z = strait(game());
     const row = can()[0];
-    expect(row.title).toBe('Up to 11.4 a month');
+    expect(row.title).toBe('The southern oil lane  \u00B7  up to 11.4 a month');
     expect(row.lines[0].startsWith(LANE)).toBe(true);
     const mobile = game().fleets.find((x) => x.name === 'Mobile Fleet')!.id;
     expect(row.buttons.map((b) => [b.label, b.act, b.ok])).toEqual([['BACK ON PATROL OVER THAT SEA', `ground:sea:${z}`, true], ['THE MOBILE FLEET', `open:fleet:${mobile}`, true]]);
@@ -172,7 +172,7 @@ describe('the order that puts back the groups in reach of that sea', () => {
     expect([foe.lines.at(-1), foe.buttons.map((b) => b.label)]).toEqual(['Very likely to win: 4.9 to 1.', ['ATTACK']]);
     // the red row of the list tells the cure too: it is the largest gain on the page
     const red = list().find((r) => r.t === 'THE OIL HAS RUN OUT')!;
-    expect(red.tip).toContain('back on patrol they should open it.');
+    expect(red.tip).toMatch(/What you can do:\n\u00B7 The southern oil lane: up to [\d.]+ a month\n/);
     const did = TC().act(`ground:sea:${z}`) as { ok: boolean; note: string; open: string };
     expect([did.ok, did.open]).toEqual([true, 'oil']);
     expect(did.note).toBe('Three air groups are back on patrol over the Luzon Strait: 1st Air Division, 2nd Air Brigade and 4th Air Brigade. It is open to your ships again as things stand. Eight air groups still stand down.');
@@ -205,6 +205,18 @@ describe('small words of the two pages (played on 25 December 2026)', () => {
     const note = (TC().page('oil') as { note: string }).note;
     expect(note).toMatch(/\nThe depots hold 760\.7 at this month's rate of use\./);
     expect(note).not.toContain('Full, they would hold');
+  });
+
+  // (The screens' check, 26 December 2026: "346.4 lies in the supply depots, and the stock is growing", over "The depots hold 346.4".)
+  it('full depots are said to be full, not growing', () => {
+    const uk = JSON.parse(readFileSync(new URL('../unreal/TheaterCommand/Tools/map_feel/feel7-far-uk-apr1942.save.json', import.meta.url), 'utf8') as string) as Game;
+    uk.nations.UK.res!.sup = 400;
+    TC().load(JSON.stringify(uk));
+    const p = TC().page('supplies') as { headline: string; note: string };
+    expect(p.headline).toBe('The depots are full');
+    expect(p.note.split('\n')[0]).toBe('The supply depots are full, with 400 in them. 41.1 a month comes in and 38.6 goes out, and what is over cannot be kept.');
+    expect(p.note).not.toContain('The depots hold');
+    expect((TC().view() as unknown as { stores: { sup: { tip: string } } }).stores.sup.tip).toContain('The depots are full: what comes in over that cannot be kept.');
   });
 });
 
@@ -283,6 +295,54 @@ describe('a fleet sent into harbour from the OIL page', () => {
     const row = list().find((r) => /AWAIT YOUR ORDER/.test(r.t))!;
     expect(row.t).toBe('4 FLEETS AWAIT YOUR ORDER');
     for (const n of sent) expect(row.tip, n).not.toContain(`the ${n} at`);
+  });
+
+  // (Whole campaigns, the second night, 26 December 2026: Italy's three fleets, sent in as its page advised, were asked
+  // about in fourteen months of twenty-eight once the oil was no longer short, while at sea they would have emptied it.)
+  it('once the oil is no longer short, only the fleets it can bear at sea are told of', () => {
+    const g = game(), v = stores(g, 'JAP')!;
+    const sent = ['2nd Fleet', '3rd Fleet', '4th Fleet', 'China Area Fleet'];
+    for (const f of g.fleets) if (sent.includes(f.name)) layUp(g, f.id);
+    const before = saveGame(g), oil = (stock: number, net: number) => ({ ...v, oil: { ...v.oil, stock, net, met: 1, months: net >= 0 ? Infinity : stock / -net } });
+    // while it is short, none of them
+    const short = fleetsLaidUp(g, 'JAP', v);
+    expect(short.fleets.map((f) => f.name).sort()).toEqual([...sent].sort());
+    expect(short.fleets.filter((f) => f.can)).toEqual([]);
+    expect(laidUpRow(g, short)).toBeNull();
+    // with plenty, all four
+    const plenty = fleetsLaidUp(g, 'JAP', oil(5000, 5));
+    expect(plenty.fleets.every((f) => f.can && f.more > 0)).toBe(true);
+    const all = laidUpRow(g, plenty)!;
+    expect([all.k, all.t, all.cls]).toEqual(['page:oil', '4 FLEETS CAN SAIL AGAIN', 'laidup']);
+    expect(all.tip).toMatch(/^You sent them into harbour to save oil: the .+ \(August 1943\)\. At sea they burn [\d.]+ a month more, and the depots can bear that now: .+\. Click to open OIL and press SAIL AGAIN\.$/);
+    // with room for the largest alone, that one, and the others are better left in
+    const most = plenty.fleets[0], one = fleetsLaidUp(g, 'JAP', oil(most.more * (DRY.yearOff + 1), 0));
+    expect(one.fleets.filter((f) => f.can).map((f) => f.name)).toEqual([most.name]);
+    const row = laidUpRow(g, one)!;
+    expect(row.t).toBe(`THE ${most.name.toUpperCase()} CAN SAIL AGAIN`);
+    expect(row.tip).toContain(`they would still last ${DRY.yearOff + 1} months. The other 3 are better left in for now.`);
+    // the asking changed nothing
+    expect(saveGame(g)).toBe(before);
+  });
+
+  it('the page lists the fleets laid up, and one press sends one out again', () => {
+    const g = game(), f = g.fleets.find((x) => x.name === '3rd Fleet')!;
+    TC().load(scene); TC().r2Ship(SHIP);
+    expect(page().sections.some((s) => /LAID UP/.test(s.heading))).toBe(false);
+    layUp(g, f.id);
+    TC().load(saveGame(g)); TC().r2Ship(SHIP);
+    const up = page().sections.find((s) => s.heading === 'YOUR FLEETS LAID UP TO SAVE OIL')!;
+    expect(up.rows).toHaveLength(1);
+    expect(up.rows[0].title).toMatch(/^3rd Fleet .+ more at sea$/);
+    expect(up.rows[0].lines[0]).toMatch(/^At .+ since August 1943\. The oil is short: it saves the most where it is\.$/);
+    expect(up.rows[0].buttons.map((b) => [b.label, b.act, b.ok])).toEqual([['SAIL AGAIN', `oilsail:${f.id}`, true]]);
+    const did = TC().act(`oilsail:${f.id}`) as { ok: boolean; note: string; open: string };
+    expect([did.ok, did.open]).toEqual([true, 'oil']);
+    expect(did.note).toBe('Your admirals sail the 3rd Fleet again from next month.');
+    const after = loadGame(TC().save().text)!, x = after.fleets.find((y) => y.id === f.id)!;
+    expect([x.ordered, laidUp(after, x)]).toEqual([undefined, false]);
+    // a second press finds nothing to send
+    expect((TC().act(`oilsail:${f.id}`) as { ok: boolean }).ok).toBe(false);
   });
 
   it('a fleet the admirals last sailed in May has waited since June, whatever its log says', () => {

@@ -17,10 +17,10 @@
 # 001: the saved game opens: Japan, April 1943. In the chief's list, in amber: OIL RUNS OUT IN 2 MONTHS
 load	jap-1943-04-oil-is-short.json	does
 # 002: that row pressed. The page OIL, headed "Enough for 2.3 months at this rate: empty in July". Under WHAT YOU CAN
-# DO the entries stand by what they bring. The second entry is titled "Up to 3.2 a month" and reads: "Ships at sea burn
+# DO the entries stand by what they bring. The second entry is titled "Fleets into harbour · up to 2.7 a month" and reads: "Ships at sea burn
 # 4.2 a month, and in harbour they would burn 1.1: bring home the fleets that guard nothing. A fleet on a lane's sea
 # keeps raiders off its cargoes, and with your aircraft keeps that sea open. Each fleet at sea has its own order
-# below." The third entry is titled "Up to 2.2 a month" and reads: "Aircraft burn 13.9 a month. Five air
+# below." The third entry is titled "Quiet air groups · up to 2.2 a month" and reads: "Aircraft burn 13.9 a month. Five air
 # groups on patrol (720 aircraft) have had nothing to fly at since last month: no battle and no raid within their
 # reach, and no raid of their own. Stood down they would fly nothing until you put them back on patrol, and from next
 # month burn a quarter, 2.2 a month less." Beside it the button STAND DOWN THE QUIET GROUPS. Under it the block YOUR FLEETS AT SEA

@@ -21,6 +21,7 @@
 
 #include <array>
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cctype>
 #include <cmath>
@@ -34,6 +35,7 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <tuple>
 #include <vector>
 
@@ -289,26 +291,37 @@ namespace
 		return V[std::min(V.size() - 1, static_cast<size_t>(Q * static_cast<double>(V.size())))];
 	}
 
+	/** The inland Balkans' villages are the west's, whitewashed under red tile: no izba and no khata. */
+	bool BalkanVillage(const LandField::Field& F) { return F.Tried("climate") && LandScape::InlandBalkans(F.Lat, F.Lon); }
+
 	/** What the buildings, walls and bridges are made of (the trial "wallwork"): said of every point of theirs, and only with
 	 * the word. And beside the lanes ("worndown") the ground a man sees is the one the marks and paths are laid on: their
 	 * verges, no groove. */
 	void CheckWalls(const LandField::Field& F, const LandField::Ground& G)
 	{
 		size_t Points = 0, Said = 0, Odd = 0, Unsaid = 0;
+		double Where[3] = { 0.0, 0.0, 0.0 }; // (the first point of no stuff)
 		for (const LandField::Tile& Ti : G.Tiles())
 		{
 			const LandField::Mesh& M = Ti.Built;
 			Points += M.Points();
 			Said += M.Marks.size();
-			for (const uint8_t Of : M.Marks)
+			for (size_t I = 0; I < M.Marks.size(); ++I)
 			{
-				if (Of == LandField::OfNone) ++Unsaid;
+				const uint8_t Of = M.Marks[I];
+				if (Of == LandField::OfNone)
+				{
+					if (Unsaid++ == 0)
+						for (size_t K = 0; K < 3; ++K) Where[K] = static_cast<double>(M.Positions[I * 3 + K]);
+				}
 				else if (Of % 8 != 4 || Of > LandField::OfWattle) ++Odd;
 			}
 		}
+		// (a house's zinc gutters, pipes and dark window panes are of none: 24 points in a thousand in the Ardennes' stone villages)
 		if (F.Tried("wallwork") && !F.bNoWalls)
-			Check(Said == Points && Odd == 0 && Unsaid * 50 <= Points, "every point built is of a stuff the walls' surface knows",
-			      Fmt("%.0f points, %.0f of none, %.0f odd", static_cast<double>(Points), static_cast<double>(Unsaid), static_cast<double>(Odd)));
+			Check(Said == Points && Odd == 0 && Unsaid * 33 <= Points, "every point built is of a stuff the walls' surface knows",
+			      Fmt("%.0f points, %.0f of none, %.0f odd", static_cast<double>(Points), static_cast<double>(Unsaid), static_cast<double>(Odd))
+			          + (Unsaid > 0 ? Fmt("; the first at %.1f %.1f %.1f", Where[0], Where[1], Where[2]) : std::string()));
 		else Check(Said == 0, "no stuff said of what is built: the word is off", "");
 		// (and what stands on the field a copy at a time: every house, and whatever else its kit says men built)
 		int Houses = 0, Dumb = 0, Told = 0, Broken = 0;
@@ -2045,7 +2058,9 @@ int main(int Argc, char** Argv)
 		if (!Bm.bBoughs && !(Bm.FarCards.Empty() && (Bm.Crown.Empty() || Bm.Class == LandField::BaseMesh::Draw::House) && Bm.CrownCards.Empty())) bUvs = false;
 		if (!bUvs) BadCards += std::string(" ") + BaseNames[B];
 		// (the slabs of grass, on trial "thickgrass", have a picture of their own: CheckSlabs; a garden's plants have the leaves')
-		if (!Bm.Cards.Empty() && !Bm.bGrass && B < static_cast<int>(LandField::Base::Clut0)) ++Carded;
+		// (nor does a region's own low scrub in the fern's place count, the desert's thorn bush: twigs' leaves, and no boughs)
+		const bool bScrub = static_cast<LandField::Base>(B) == LandField::Base::Fern && !Bm.bBoughs;
+		if (!Bm.Cards.Empty() && !Bm.bGrass && !bScrub && B < static_cast<int>(LandField::Base::Clut0)) ++Carded;
 	}
 	// LAND_FIELD_DIGEST=1: a digest of everything laid (the tiles' three meshes, the ring, every base's levels, every
 	// instance), so a change meant to leave the ground as it was can be shown to (the same digest before and after).
@@ -2644,7 +2659,7 @@ int main(int Argc, char** Argv)
 	// farmland's log izbas, plank-roofed and thatched (LandHouse's Kind 7), four looks of each, each a kit slot drawn as a
 	// building with its three levels, each house planted on its floor (as the kit's model: a tenth of a metre down), within
 	// its footprint and its triangle budgets.
-	if (F.Tried("houses") && LookLaid == "farmland" && F.Lon >= 15.5)
+	if (F.Tried("houses") && LookLaid == "farmland" && F.Lon >= 15.5 && !BalkanVillage(F))
 	{
 		size_t Standing = 0, NearFew = static_cast<size_t>(-1), NearMost = 0, MidMost = 0, FarMost = 0, Near = 0;
 		int Kinds = 0;
@@ -2739,7 +2754,7 @@ int main(int Argc, char** Argv)
 	// The east's burnt-out houses (the same trial): the kit's chimney a burnt-out izba or khata at the vehicles' detail
 	// (LandHouse's Kind 9) on its house's footprint, its ash bed's skirt run down into the ground; four looks of each; in
 	// sight with the chimney's own shape; within its footprint (its ashes 0.55 m past it) and its triangle budgets.
-	if (F.Tried("houses") && LookLaid == "farmland" && F.Lon >= 15.5)
+	if (F.Tried("houses") && LookLaid == "farmland" && F.Lon >= 15.5 && !BalkanVillage(F))
 	{
 		size_t Standing = 0, NearMost = 0, MidMost = 0, FarMost = 0, NearFew = static_cast<size_t>(-1);
 		int Kinds = 0;
@@ -2911,9 +2926,9 @@ int main(int Argc, char** Argv)
 		}
 		Check(Bad.empty(), "the trial \"filmtrees\": every face of a tree's wood on one bark, trunks on roots wide of them, a hedge's bushes down into the ground", Bad.empty() ? Fmt("%.0f trunks, %.0f bushes", Trunks, Bushes) : "wrong:" + Bad);
 	}
-	// Trees past the reach of their crowns (on trial "farcrowns"): each kind of LandTree's as one plain solid or a handful of
-	// blades, 21 to 60 triangles and no picture, as high and about as wide as its crown, as light as its crown's leaves, its
-	// faces turned out; and how many of them a hill's view has.
+	// Trees past the reach of their crowns (on trial "farcrowns"): each kind of LandTree's as a trunk and three cards that
+	// cross, 9 triangles, each card one cell of the boughs' picture (a palm as solid blades, 38 and no picture), as high and
+	// about as wide as its crown and as light as its crown's leaves; and how many of them the field has.
 	if (F.LeafTrees() && F.FarCrowns())
 	{
 		std::string Bad;
@@ -2922,28 +2937,47 @@ int main(int Argc, char** Argv)
 		for (int B = 0; B < static_cast<int>(LandField::Base::Count); ++B)
 		{
 			const LandField::BaseMesh& Bm = G.BaseOf(static_cast<LandField::Base>(B));
-			const LandField::Mesh Far = LandTree::FarCrown(Bm);
+			LandField::Mesh Boughs;
+			const LandField::Mesh Far = LandTree::FarCrown(Bm, &Boughs);
 			if (!Bm.bBoughs || Bm.CrownCards.Empty())
 			{
-				if (!Far.Empty()) Bad += " " + Bm.Name + " (no boughs, and a far crown)";
+				if (!Far.Empty() || !Boughs.Empty()) Bad += " " + Bm.Name + " (no boughs, and a far crown)";
 				continue;
 			}
 			++Made;
 			if (Bm.bTree || B <= static_cast<int>(LandField::Base::Apple) || B == static_cast<int>(LandField::Base::Birch))
 			{
 				Trees += G.Instances(static_cast<LandField::Base>(B)).size();
-				Tris += Far.Tris() * G.Instances(static_cast<LandField::Base>(B)).size();
+				Tris += (Far.Tris() + Boughs.Tris()) * G.Instances(static_cast<LandField::Base>(B)).size();
 			}
-			if (Far.Tris() < 21 || Far.Tris() > 60 || !Far.Uvs.empty() || Far.Normals.size() != Far.Positions.size() || Far.Colours.size() != Far.Points()) Bad += " " + Bm.Name + Fmt(" (%.0f triangles)", static_cast<double>(Far.Tris()));
+			const bool bPalm = Boughs.Empty();
+			if (bPalm ? Far.Tris() != 38 : Far.Tris() != 3 || Boughs.Tris() != 6) Bad += " " + Bm.Name + Fmt(" (%.0f triangles and %.0f of leaves)", static_cast<double>(Far.Tris()), static_cast<double>(Boughs.Tris()));
+			if (!Far.Uvs.empty() || Boughs.Uvs.size() != 2 * Boughs.Points()) Bad += " " + Bm.Name + " (its places in the picture)";
 			double Top[2] = { 0.0, 0.0 }, Out = 0.0, Wide = 0.0, Bright[2] = { 0.0, 0.0 };
-			for (size_t K = 0; K < Far.Points(); ++K)
+			for (const LandField::Mesh* Each : { &Far, static_cast<const LandField::Mesh*>(&Boughs) })
 			{
-				const float* P = &Far.Positions[K * 3];
-				if (!std::isfinite(P[0] + P[1] + P[2])) Bad += " " + Bm.Name + " (no number)";
-				Top[0] = std::max(Top[0], static_cast<double>(P[2]));
-				Wide = std::max(Wide, std::hypot(static_cast<double>(P[0]), static_cast<double>(P[1])));
-				if (P[2] < -0.5) Out = 1.0;
-				Bright[0] += (0.3 * Far.Colours[K].R + 0.59 * Far.Colours[K].G + 0.11 * Far.Colours[K].B) / static_cast<double>(Far.Points());
+				if (Each->Normals.size() != Each->Positions.size() || Each->Colours.size() != Each->Points()) Bad += " " + Bm.Name + " (its points' own numbers)";
+				for (size_t K = 0; K < Each->Points(); ++K)
+				{
+					const float* P = &Each->Positions[K * 3];
+					if (!std::isfinite(P[0] + P[1] + P[2])) Bad += " " + Bm.Name + " (no number)";
+					Top[0] = std::max(Top[0], static_cast<double>(P[2]));
+					Wide = std::max(Wide, std::hypot(static_cast<double>(P[0]), static_cast<double>(P[1])));
+					if (P[2] < (Each == &Boughs ? -0.12 * Bm.Height : -0.5)) Out = 1.0; // (a card's empty foot may stand in the ground)
+					const LandField::Rgb8& C = Each->Colours[K];
+					if (bPalm || Each == &Boughs) Bright[0] += (0.3 * C.R + 0.59 * C.G + 0.11 * C.B) / static_cast<double>(Each->Points());
+				}
+			}
+			for (size_t First = 0; First + 2 < Boughs.Triangles.size(); First += 3)
+			{
+				// (its three corners in the cell its middle is in)
+				double Mid[2] = { 0.0, 0.0 };
+				for (size_t Q = 0; Q < 6; ++Q) Mid[Q % 2] += Boughs.Uvs[2 * Boughs.Triangles[First + Q / 2] + Q % 2] * (Q % 2 ? 8.0 : 4.0) / 3.0;
+				for (size_t Q = 0; Q < 6; ++Q)
+				{
+					const double Along = Boughs.Uvs[2 * Boughs.Triangles[First + Q / 2] + Q % 2] * (Q % 2 ? 8.0 : 4.0) - std::floor(Mid[Q % 2]);
+					if (Along < 0.0 || Along > 1.0) Bad += " " + Bm.Name + " (a card over two cells of the picture)";
+				}
 			}
 			for (size_t K = 0; K < Bm.CrownCards.Points(); ++K)
 			{
@@ -2951,12 +2985,12 @@ int main(int Argc, char** Argv)
 				const LandField::Rgb8& C = Bm.CrownCards.Colours[K];
 				Bright[1] += (0.3 * C.R + 0.59 * C.G + 0.11 * C.B) / static_cast<double>(Bm.CrownCards.Points());
 			}
-			if (Out > 0.0 || Top[0] > Top[1] + 0.3 || Top[0] < 0.7 * Top[1] || Wide > 1.6 * Bm.Radius + 0.5 || Wide < 0.35 * Bm.Radius)
+			if (Out > 0.0 || Top[0] > 1.05 * Top[1] + 0.3 || Top[0] < (bPalm ? 0.7 : 0.85) * Top[1] || Wide > 1.6 * Bm.Radius + 0.5 || Wide < 0.35 * Bm.Radius)
 				Bad += " " + Bm.Name + Fmt(" (%.1f m high, its crown %.1f)", Top[0], Top[1]) + Fmt(" (%.1f m wide, its trunk's reach %.1f)", Wide, Bm.Radius);
 			if (Bright[0] < 0.6 * Bright[1] || Bright[0] > 1.7 * Bright[1]) Bad += " " + Bm.Name + Fmt(" (%.0f bright, its leaves %.0f)", Bright[0], Bright[1]);
 		}
 		std::printf("  far crowns (farcrowns): %zu trees on the field, %zu triangles if every one stood past the reach of its crown\n", Trees, Tris);
-		Check(Made > 0 && Bad.empty(), "the trial \"farcrowns\": a tree past a kilometre stands there still, as high, as wide and as light as its crown, 60 triangles at the most", Bad.empty() ? Fmt("%.0f kinds", Made) : "wrong:" + Bad);
+		Check(Made > 0 && Bad.empty(), "the trial \"farcrowns\": a tree past a kilometre stands there still, as high, as wide and as light as its crown, with 9 triangles, a palm with 38", Bad.empty() ? Fmt("%.0f kinds", Made) : "wrong:" + Bad);
 	}
 	// A city's far half (on trial "cityfar"): every building has a plain level with its windows and, from BlocksFrom on, a
 	// plainest one. Seen from its four sides, a ray every half metre, it hides as much and is about as light as the plain one.
@@ -3130,7 +3164,8 @@ int main(int Argc, char** Argv)
 		// it, so the pieces are matched 4 m inside the overlap, where every try that lays one lies within it)
 		const bool bRuts = F.Tried("trigh") && LookLaid == "desert";
 		auto Inside = [&](const LandField::Placed& P) {
-			const double M = bRuts && (P.Kind == LandField::Base::Clut5 || P.Kind == LandField::Base::Trodden || P.Kind == LandField::Base::Stubble) ? 6.0 : 10.0;
+			// (reeds stand in clumps, each some way off the try that lays them)
+			const double M = P.Kind == LandField::Base::Reed ? 6.0 : bRuts && (P.Kind == LandField::Base::Clut5 || P.Kind == LandField::Base::Trodden || P.Kind == LandField::Base::Stubble) ? 6.0 : 10.0;
 			return P.X >= CX - M && P.X < CX + M && P.Y >= CY - M && P.Y < CY + M;
 		};
 		std::vector<std::pair<float, float>> PA, PB;
@@ -3853,6 +3888,51 @@ int main(int Argc, char** Argv)
 			Check(WorstCut <= 1.1 * OldWorst && SlowestFill <= 20, "a cut's grass costs no more than the old box's re-lay, and its far squares follow within a third of a second",
 			      Fmt("worst %.2f ms against %.2f ms, ", WorstCut, OldWorst) + Fmt("%.0f frames", SlowestFill));
 		}
+	}
+
+	// A cut's squares made side by side (LandCarpet::Squares::Share: the scene's hands with tc.Speed.NewsCores) against the
+	// same made one after another: every change to every mesh the same, over a dozen cuts and the frames after them.
+	{
+		LandCarpet::Squares Alone, Together;
+		for (LandCarpet::Squares* const C : { &Alone, &Together })
+		{
+			C->EyeReach = G.BaseOf(LandField::Base::Wheat).bGrass ? LandGrass::LaidTo : LandCarpet::Squares::EyeHalf;
+			C->CopyOf = [](const LandField::Placed& P) { return static_cast<int32_t>(P.Kind); };
+			C->Stands = [](const LandField::Placed&) { return true; };
+		}
+		int Shares = 0, MostJobs = 0;
+		Together.Share = [&Shares, &MostJobs](int Count, const std::function<void(int)>& Job)
+		{
+			++Shares;
+			MostJobs = std::max(MostJobs, Count);
+			std::atomic<int> Next{ 0 };
+			std::vector<std::thread> Hands;
+			for (int H = 0; H < 4; ++H)
+				Hands.emplace_back([&Next, &Job, Count] {
+					for (int K = Next++; K < Count; K = Next++) Job(K);
+				});
+			for (std::thread& Hand : Hands) Hand.join();
+		};
+		const auto Same = [](const LandCarpet::Op& A, const LandCarpet::Op& B) {
+			const LandField::Placed &P = A.Thing, &Q = B.Thing;
+			return A.Copy == B.Copy && A.Slot == B.Slot && A.bHide == B.bHide && A.bPop == B.bPop && P.Kind == Q.Kind && P.X == Q.X && P.Y == Q.Y && P.Z == Q.Z && P.Yaw == Q.Yaw
+				&& P.Scale == Q.Scale && P.ScaleZ == Q.ScaleZ && P.LeanX == Q.LeanX && P.LeanY == Q.LeanY && P.Tint.R == Q.Tint.R && P.Tint.G == Q.Tint.G && P.Tint.B == Q.Tint.B;
+		};
+		std::vector<LandCarpet::Op> A, B;
+		long Laid = 0, Unlike = 0;
+		for (int Frame = 0; Frame < 12 * 20; ++Frame)
+		{
+			const int Cut = Frame / 20;
+			const double X = F.Width() * (0.2 + 0.2 * (Cut % 4)) + 0.1 * Frame, Y = F.Depth() * (0.25 + 0.25 * (Cut / 4)), Way = 0.5 * Cut;
+			A.clear();
+			B.clear();
+			Alone.Update(G, X, Y, X + 60.0 * std::cos(Way), Y + 60.0 * std::sin(Way), Frame % 20 == 0, 4, Frame / 60.0, A);
+			Together.Update(G, X, Y, X + 60.0 * std::cos(Way), Y + 60.0 * std::sin(Way), Frame % 20 == 0, 4, Frame / 60.0, B);
+			Laid += static_cast<long>(A.size());
+			Unlike += A.size() == B.size() && std::equal(A.begin(), A.end(), B.begin(), Same) ? 0 : 1;
+		}
+		Check(Unlike == 0 && Laid > 0 && Shares > 12 && MostJobs > 16, "a cut's grass squares made side by side lay what they lay one after another",
+		      Fmt("%.0f frames unlike, %.0f changes; ", static_cast<double>(Unlike), static_cast<double>(Laid)) + Fmt("%.0f frames shared, ", Shares) + Fmt("%.0f squares at most", MostJobs));
 	}
 
 	// The footprint shade under a tank, a gun, a standing man and a prone one (LandShade, the art director's cut 4 fix
@@ -4746,6 +4826,7 @@ int main(int Argc, char** Argv)
 	// Nothing standing in a house, and each thing standing on the ground drawn; no tree trunk on a vehicle's way.
 	{
 		int Bad = 0, Off = 0, All = 0, InLane = 0, ShrubsInLane = 0;
+		double LaneX = 0.0, LaneY = 0.0; // (the last tree in one)
 		for (int B = 0; B < static_cast<int>(LandField::Base::Tuft); ++B)
 			for (const LandField::Placed& P : G.Instances(static_cast<LandField::Base>(B)))
 			{
@@ -4756,10 +4837,17 @@ int main(int Argc, char** Argv)
 				++All;
 				if (Su.What == LandField::Drawn::Floor) ++Bad;
 				if (std::fabs(Su.Z - P.Z) > 0.02) ++Off;
-				if (Su.What == LandField::Drawn::Lane) ++(B >= static_cast<int>(LandField::Base::Oak) && B <= static_cast<int>(LandField::Base::Apple) ? InLane : ShrubsInLane);
+				if (Su.What != LandField::Drawn::Lane) continue;
+				const bool bTree = B >= static_cast<int>(LandField::Base::Oak) && B <= static_cast<int>(LandField::Base::Apple);
+				++(bTree ? InLane : ShrubsInLane);
+				if (bTree)
+				{
+					LaneX = P.X;
+					LaneY = P.Y;
+				}
 			}
 		Check(Bad == 0, "no shrub, tree, gate, prop or kit model in a house", Fmt("%.0f of %.0f", Bad, All));
-		Check(InLane == 0, "no tree in a sunken lane (its floor or walls)", Fmt("%.0f trees (and %.0f shrubs, gates or props)", InLane, ShrubsInLane));
+		Check(InLane == 0, "no tree in a sunken lane (its floor or walls)", Fmt("%.0f trees (and %.0f shrubs, gates or props)", InLane, ShrubsInLane) + (InLane ? Fmt(", the last at %.1f, %.1f", LaneX, LaneY) : std::string()));
 		Check(Off == 0, "each stands where At() puts the ground", Fmt("%.0f of %.0f off by more than 2 cm", Off, All));
 		int OnWay = 0;
 		for (const LandField::Field::Way& W : F.Ways)
@@ -6080,7 +6168,7 @@ int main(int Argc, char** Argv)
 		}
 		// (the look's own air where its ground is not the bocage's: LandScape::AirOf, as the game sets its haze; the field's
 		// place, month and trials, the east's summer its own on trial "eastgold")
-		const LandScape::Air Air = LandScape::AirOf(LandScape::LookOf(G.LookWord()), G.SnowLying(), F.Lat, F.Lon, F.Month, F.Trial);
+		const LandScape::Air Air = LandScape::AirOf(LandScape::LookOf(G.AirWord()), G.SnowLying(), F.Lat, F.Lon, F.Month, F.Trial);
 		if (Air.bSet)
 		{
 			const double Bocage[3] = { 0.62, 0.66, 0.70 };
@@ -6088,6 +6176,7 @@ int main(int Argc, char** Argv)
 			Sk.HazeThick = Air.HazeDensity / 0.0069;
 			if (Air.Cover >= 0.0) Sk.Cover = Air.Cover;
 		}
+		Sk.HazeThick *= G.HazeShare();
 		std::printf("look laid: %s, snow %.2f%s\n", G.LookWord(), G.SnowLying(), Air.bSet ? Fmt(", haze %.2f %.2f %.2f x%.2f", Air.HazeInk[0], Air.HazeInk[1], Air.HazeInk[2], Sk.HazeThick).c_str() : "");
 		if (bFallAsked)
 		{

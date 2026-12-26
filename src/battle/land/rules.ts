@@ -707,10 +707,11 @@ export const LAND = {
    *   last: from the first block that gives way to the army's break, at the longest.
    *   waver: a block wavers this long before it runs.
    *   shy: how far below 'nerve.waver' a wavering block's nerve is taken.
+   *   told: units that have run, from here on, are what the result tells; near: the winner's bar from which the result says it was close too.
    * This game's judgment: long enough to see an end coming and short enough that it is no second battle, and set so that
    * who wins and what the beaten lose stay as the card prices them (tools/land-luck, words 'cracks' and 'nocracks').
    */
-  cracks: { fray: [0.7, 0.8, 0.9], at: 0.92, apiece: 12, clash: 60, last: 36, waver: 5, shy: 0.04 },
+  cracks: { fray: [0.7, 0.8, 0.9], at: 0.92, apiece: 12, clash: 60, last: 36, waver: 5, shy: 0.04, told: 2, near: 0.8 },
   /**
    * Blocks a side: one a division. A side with fewer than 'least' has divisions split into their three regiments until
    * it has enough to handle (ruling 217(c)). No division is ever folded into another (ruling 226(10)).
@@ -734,6 +735,8 @@ export const LAND = {
    * bill charges for the result it hands back (the design director, b356; tests/battle-land.test.ts).
    */
   spent: { att: 0.13, def: 0.18 } as Record<'att' | 'def', number>,
+  /** Luck like real battles: an army whose day ends with less than this worn away is called off early, and the words say so. */
+  early: 0.06,
   /**
    * But not while more than this share of its power stands fresh or has not fought: one worn block never takes a fresh
    * army with it (ruling 226(2), b476(1)).

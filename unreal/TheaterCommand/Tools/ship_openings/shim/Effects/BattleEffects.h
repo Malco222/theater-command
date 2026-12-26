@@ -38,7 +38,7 @@ public:
 	void ShellOfSize(const FVector& At, const FString& Size, const FString&, bool, const FVector& = FVector(), const FVector& = FVector()) { Bursts.emplace_back(Size, At); }
 	void ShipBits(const FVector&, const FString&, const FVector&, const FVector&, float, float, const FVector&, const FVector&) {}
 	void Burn(const FVector&, float, float, int32 = -1, bool = false) {}
-	void BurnOut(int32, float) {}
+	void BurnOut(int32, float, const FString& = FString()) {}
 	void BurnMove(int32, const FVector&, const FVector&) {}
 	void Steam(int32, const FVector&, const FVector&, float, float, const FString&) {}
 	void SteamStop(int32) {}

@@ -378,6 +378,7 @@ namespace
 		Show.SetBombRun(true);
 		Show.SetBoxApart(true);
 		Show.SetPressOn(true);
+		Show.SetPassFire(true);
 		Show.SetFlakHits(true);
 		Show.SetFallLooks(true);
 		Show.Eye = AirShow::Vec(Rec.Board.TargetX, Rec.Board.TargetY - EyeBack, 5000.0);
@@ -695,7 +696,7 @@ namespace
 		Check(Count(Ship, "{ TEXT(\"flyGunsTurn\"), EKind::LandRule, TEXT(\"\"), TEXT(\"\"), TEXT(\"flyGunsTurn\"), false, TEXT(\"OFF: ") == 1, "the row ships OFF until its Mac pictures");
 		Check(Count(Card, "{ TEXT(\"flyGunsTurn\"), TEXT(\"Guns and turrets follow their fire\")") == 1 && Count(Card, "TEXT(\"TheaterAirNoGunsTurn\"), false, TEXT(\"TheaterAirGunsTurn\") }") == 1, "one row on the card, off, with its two launch words");
 		Check(Count(Battle, "RuleNow(TEXT(\"flyGunsTurn\"))") == 1 && Count(Battle, "\tGunsTurnRead(S);") == 2 && Count(State, "int GunsTurnOn = 0;") == 1, "read in one place, as a recording and as a live battle opens");
-		Check(Count(Battle, "GunsTurnOn == 1") == 3 && Count(Battle, "if (bGuns)\n") == 2 && Count(Battle, "AirParts::TakeGuns(") == 1 && Count(Battle, "ShapeKey += TEXT(\"|guns\");") == 1, "off, no shape is keyed and none has its guns lifted out");
+		Check(Count(Battle, "S.GunsTurnOn == 1") == 2 && Count(Battle, "State->GunsTurnOn == 1") == 1 && Count(Battle, "if (bGuns)\n") == 2 && Count(Battle, "AirParts::TakeGuns(") == 1 && Count(Battle, "ShapeKey += TEXT(\"|guns\");") == 1, "off, no shape is keyed and none has its guns lifted out");
 		Check(Count(Battle, "Made->bGuns = Near->Guns.Num() > 0;") == 1 && Count(Battle, "Gunned->bGuns && Gunned->bNear)") == 1 && Count(Battle, "\tTurnGuns(*Gunned") == 1 && Count(Battle, "GunSwung.Add(") == 1,
 			"no section, no turning and no muzzle moved for a shape without them");
 	}

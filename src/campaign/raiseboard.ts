@@ -12,7 +12,7 @@
 // Money is in production points here, as in the rest of the rules: the bridge shows it times BUDGET.scale.
 
 import data from '../../data/campaign/raiseboard.json';
-import { ARSENAL, greatPower, harbourSite, homePort, isCity, liftFull, offers, stepsCost, whyNoWorks, worksOpensAt, yardLevel, type Hull, type Offer, type Wing } from './arsenal';
+import { ARSENAL, greatPower, harbourSite, homePort, isCity, liftFull, offers, rifleWorksNext, stepsCost, whyNoWorks, worksOpensAt, yardLevel, type Hull, type Offer, type Wing } from './arsenal';
 import { canCancel, canRaiseKind, eliteNeeds, hillWorks, isHome, needsOf } from './economy';
 import { abroad as overThere, inExile } from './exile';
 import { barredKind } from './ground';
@@ -52,7 +52,7 @@ export interface BoardNeed {
   /** How many of them, for the card's short row of ticks: 0 where a tick says it all. */
   n: number;
   /** What one press does about it, or null: the technology to begin, the region and the work to order there, more of the country's people to call up (wider.ts), at a price in political capital, or the next class to call up early (manpower.ts), after which none comes of age for `gap` turns. `why` it cannot be pressed now, in full; `under`: what of that stands under the press, where the line itself says some of it already. */
-  fix: { do: 'research'; id: string; label: string; turns: number; why: string | null; under?: string } | { do: 'factory' | 'yard'; region: number; label: string; cost: number; turns: number; why: string | null } | { do: 'callup'; label: string; men: number; capital: number; turns: number; why: string | null; under?: string } | { do: 'early'; label: string; men: number; gap: number; turns: number; why: string | null } | null;
+  fix: { do: 'research'; id: string; label: string; turns: number; why: string | null; under?: string } | { do: 'factory' | 'yard' | 'rifles'; region: number; label: string; cost: number; turns: number; why: string | null } | { do: 'callup'; label: string; men: number; capital: number; turns: number; why: string | null; under?: string } | { do: 'early'; label: string; men: number; gap: number; turns: number; why: string | null } | null;
 }
 
 export interface BoardUnit {
@@ -218,8 +218,10 @@ function rifleNeed(g: Game, nat: string, divs: number): { need: BoardNeed; turns
   const hundreds = (x: number): number => Math.round(x / 100) * 100, takes = hundreds(s.need);
   const held = s.ok ? hundreds(s.stock) : Math.max(0, Math.min(hundreds(s.stock), takes - 100)); // (a store just short of it never reads as enough)
   const n = (x: number): string => x.toLocaleString('en-US'), comes = hundreds(s.inflow) > 0;
+  // (rifleworks.ts: what brings more of them, one level at a press.)
+  const more = s.ok ? null : rifleWorksNext(g, nat);
   return {
-    need: { k: 'rifles', ok: s.ok, text: `${n(takes)} rifles`, tail: `${n(held)} in store, ${comes ? `${n(hundreds(s.inflow))} more come in each turn` : 'and none are coming in'}`, n: 0, fix: null },
+    need: { k: 'rifles', ok: s.ok, text: `${n(takes)} rifles`, tail: `${n(held)} in store, ${comes ? `${n(hundreds(s.inflow))} more come in each turn` : 'and none are coming in'}`, n: 0, fix: more ? { do: 'rifles', region: more.region, label: `${more.level > 1 ? 'Enlarge the' : 'Build'} rifle works at ${g.regions[more.region].name}`, cost: more.cost, turns: more.months, why: more.why } : null },
     turns: s.ok ? 0 : comes ? Math.min(FAR, Math.ceil((s.need - s.stock) / s.inflow - 1e-9)) : FAR, takes, most: Math.floor(s.stock / s.need + 1e-9),
   };
 }

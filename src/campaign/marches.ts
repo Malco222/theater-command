@@ -49,6 +49,7 @@
  *   marchAt:ID          the month the order was given
  *   marchAs:ID          how it stood when the march last left it (see settleMarches)
  *   marchStaff:ID       1 for a march his staff chose the place of, at one press for many (reserves.ts)
+ *   marchWar:ID         1 for one of those to a place with an enemy near it: with none left near, it ends (warGone)
  *   marchSea:ID         for an order over the sea, until it is over the water: 1, or 2 where it was given knowing that the
  *                       crossing is dangerous; with marchQuay:ID and marchPort:ID, its harbour and its port (id + 1)
  *   hot:MONTH           1 once that month's reach is written down, and
@@ -66,8 +67,10 @@
  */
 import { hashString } from '../core/rng';
 import { garrisonLine } from './armies';
-import { allied, atWar, ensureSupply, hasRoom, headline, hostileUnits, manyName, moveCost, placeName, roomForAll } from './game';
-import { blocked } from './rivers';
+import { lookAt } from './look';
+import { allied, atWar, ensureSupply, hasRoom, headline, hostileUnits, manyName, placeName, roomForAll } from './game';
+import { crossingOf, noCrossing, riverName, type Crossing } from './rivers';
+import { roadsFor } from './roadsteps';
 import { SEA_DANGER, SEA_WAIT, countMonths, seaMarchTo, seaMarchWords, seaShut, type SeaMarch } from './seamarch';
 import { liftLeft } from './navy';
 import { canOrder, humanUp, onEve, orderMove, orderShip, reach, sight, type Reach } from './turn';
@@ -80,10 +83,31 @@ export const marchOf = (g: Game, c: Corps): number => { const v = g.flags[key(c.
 export const waitsForShips = (g: Game, c: Corps): boolean => marchOf(g, c) >= 0 && g.flags[`marchSea:${c.id}`] !== undefined;
 /** Ends the standing marches of these corps, without a word. */
 export function forgetMarch(g: Game, ids: number[]): void {
-  for (const id of ids) for (const k of ['march', 'marchRep', 'marchWait', 'marchAs', 'marchLegs', 'marchAt', 'marchSea', 'marchQuay', 'marchPort', 'marchStaff']) delete g.flags[`${k}:${id}`];
+  for (const id of ids) for (const k of ['march', 'marchRep', 'marchWait', 'marchAs', 'marchLegs', 'marchAt', 'marchSea', 'marchQuay', 'marchPort', 'marchStaff', 'marchWar']) delete g.flags[`${k}:${id}`];
 }
 /** True for a march his staff ordered at a press of SEND (reserves.ts), and not he himself for that corps: a good attack on its way may take it along (goodattacks.ts). */
 export const staffMarch = (g: Game, c: Corps): boolean => marchOf(g, c) >= 0 && g.flags[`marchStaff:${c.id}`] === 1;
+/** Within so many provinces of a place, going by land, an enemy still makes it a place at the front. */
+export const FRONT_NEAR = 3;
+/** Whether ground of an enemy of theirs lies within FRONT_NEAR provinces of a place. */
+function foeNear(g: Game, nat: string, to: number): boolean {
+  const seen = new Set<number>([to]);
+  let ring = [to];
+  for (let n = 0; n < FRONT_NEAR && ring.length; n++) {
+    const next: number[] = [];
+    for (const i of ring) for (const j of g.regions[i].nb) if (!seen.has(j)) { if (atWar(g, nat, g.regions[j].ctrl)) return true; seen.add(j); next.push(j); }
+    ring = next;
+  }
+  return false;
+}
+/** Notes that a march his staff chose goes to the front, so that it ends when the front there is gone. A place with no enemy near it is no such place: a border at peace, a harbour to gather in. */
+export function forTheFront(g: Game, c: Corps): void { const to = marchOf(g, c); if (to >= 0 && foeNear(g, c.nat, to)) g.flags[`marchWar:${c.id}`] = 1; }
+/**
+ * True for a march his staff sent to the front when nothing of the enemy is left near the place: the country there has given in, or
+ * the front has moved far on. (The newcomer's night of 26 December 2026: Germany gave in in November 1944, and ten American corps
+ * went on for up to eight months to Oslo, Stettin and Liege with Japan the only enemy left.)
+ */
+const warGone = (g: Game, c: Corps, to: number): boolean => g.flags[`marchWar:${c.id}`] === 1 && !foeNear(g, c.nat, to);
 const friendlyTo = (g: Game, c: Corps, id: number): boolean => { const r = g.regions[id]; return !!r && allied(g, c.nat, r.ctrl); };
 const lastReportId = (g: Game): number => (g.reports.length ? g.reports[g.reports.length - 1].id : 0);
 /**
@@ -95,31 +119,57 @@ const standing = (c: Corps): number => hashString([c.reg, c.ap, c.fought, c.digs
 /**
  * Every province a corps could march to over friendly ground, however many months it took, by the rules' own cost
  * of each step (what a move pays, and what it cannot cross): the weeks it is off, and the province before it on the
- * cheapest way.
+ * cheapest way. `mended`: as it would be with every bridge standing.
  */
-export function farGround(g: Game, c: Corps, shut?: (id: number) => boolean): Map<number, { cost: number; prev: number }> {
+export function farGround(g: Game, c: Corps, shut?: (id: number) => boolean, mended = false): Map<number, { cost: number; prev: number }> {
+  // (Speed, 26 December 2026: kept while a look at the war lasts, as turn.ts `reach` is. Nobody writes into it.)
+  const L = shut ? null : lookAt(g);
+  return L ? L.onceOf(c, `${mended ? 'far mended' : 'far'} ${c.reg}`, () => farNow(g, c, undefined, mended)) : farNow(g, c, shut, mended);
+}
+function farNow(g: Game, c: Corps, shut?: (id: number) => boolean, mended = false): Map<number, { cost: number; prev: number }> {
   // (`shut`: provinces the road may not use, for a march that looks for a way round the ones that are full.)
-  const out = new Map<number, { cost: number; prev: number }>();
-  out.set(c.reg, { cost: 0, prev: -1 });
-  const open = [c.reg], done = new Set<number>();
-  while (open.length && done.size < 900) {
-    let best = 0;
-    for (let i = 1; i < open.length; i++) if (out.get(open[i])!.cost < out.get(open[best])!.cost) best = i;
-    const a = open.splice(best, 1)[0];
-    if (done.has(a)) continue;
-    done.add(a);
-    const ca = out.get(a)!.cost;
-    for (const j of g.regions[a].nb) {
-      if (done.has(j) || !friendlyTo(g, c, j) || shut?.(j)) continue;
-      const r = g.regions[j];
-      if (blocked(g, c, r, a)) continue;
-      const step = Math.max(1, moveCost(g, c, r, a));
-      const old = out.get(j);
-      if (old && old.cost <= ca + step) continue;
-      out.set(j, { cost: ca + step, prev: a });
-      open.push(j);
+  // (Speed, 26 December 2026: reckoned in plain rows by province, the nearest next from a heap, and written into the map at
+  // the end. Of those equally near the one found first goes on first: which of two roads of one length is taken hangs on it.)
+  const n = g.regions.length, costs = new Float64Array(n).fill(Infinity), prevs = new Int32Array(n), at = new Int32Array(n), done = new Uint8Array(n);
+  const found = [c.reg], heap: number[] = [], dues: number[] = [], steps = roadsFor(g, c, mended);
+  const sooner = (id: number, due: number, k: number): boolean => due < dues[k] || (due === dues[k] && at[id] < at[heap[k]]);
+  const push = (id: number, due: number): void => {
+    let k = heap.length;
+    heap.push(id); dues.push(due);
+    while (k > 0) { const up = (k - 1) >> 1; if (!sooner(id, due, up)) break; heap[k] = heap[up]; dues[k] = dues[up]; k = up; }
+    heap[k] = id; dues[k] = due;
+  };
+  const pop = (): number => {
+    const top = heap[0], id = heap.pop()!, due = dues.pop()!, m = heap.length;
+    if (!m) return top;
+    let k = 0;
+    for (;;) {
+      let l = 2 * k + 1;
+      if (l >= m) break;
+      if (l + 1 < m && sooner(heap[l + 1], dues[l + 1], l)) l++;
+      if (sooner(id, due, l)) break;
+      heap[k] = heap[l]; dues[k] = dues[l]; k = l;
+    }
+    heap[k] = id; dues[k] = due;
+    return top;
+  };
+  costs[c.reg] = 0; prevs[c.reg] = -1;
+  push(c.reg, 0);
+  for (let count = 0; heap.length && count < 900;) {
+    const a = pop();
+    if (done[a]) continue;
+    done[a] = 1; count++;
+    const ca = costs[a], row = steps(a);
+    for (let k = 0; k < row.length; k += 2) {
+      const j = row[k], cost = ca + row[k + 1];
+      if (done[j] || costs[j] <= cost || shut?.(j)) continue;
+      if (costs[j] === Infinity) { at[j] = found.length; found.push(j); }
+      costs[j] = cost; prevs[j] = a;
+      push(j, cost);
     }
   }
+  const out = new Map<number, { cost: number; prev: number }>();
+  for (const id of found) out.set(id, { cost: costs[id], prev: prevs[id] });
   return out;
 }
 
@@ -165,14 +215,18 @@ function marchLeg(g: Game, c: Corps, road: number[]): number[] {
 function hopsTo(g: Game, asked: Iterable<number>): Int32Array {
   const n = g.regions.length;
   const hops = new Int32Array(n).fill(1 << 30);
-  // (the roads as they are walked, read backwards from the places asked about: `nb` is not taken to run both ways)
-  const back: number[][] = Array.from({ length: n }, () => []);
-  for (const r of g.regions) for (const j of r.nb) back[j]?.push(r.id);
+  // (the roads as they are walked, read backwards from the places asked about: `nb` is not taken to run both ways. Those
+  // that lead to a province lie side by side in `back`, from `at` of it to `at` of the next.)
+  const at = new Int32Array(n + 2);
+  for (const r of g.regions) for (const j of r.nb) if (j >= 0 && j < n) at[j + 2]++;
+  for (let i = 2; i < n + 2; i++) at[i] += at[i - 1];
+  const back = new Int32Array(at[n + 1]);
+  for (const r of g.regions) for (const j of r.nb) if (j >= 0 && j < n) back[at[j + 1]++] = r.id;
   let open: number[] = [];
   for (const id of asked) if (id >= 0 && id < n && hops[id] !== 0) { hops[id] = 0; open.push(id); }
   for (let d = 1; open.length; d++) {
     const next: number[] = [];
-    for (const a of open) for (const j of back[a]) if (hops[j] > d) { hops[j] = d; next.push(j); }
+    for (const a of open) for (let i = at[a]; i < at[a + 1]; i++) { const j = back[i]; if (hops[j] > d) { hops[j] = d; next.push(j); } }
     open = next;
   }
   return hops;
@@ -237,6 +291,22 @@ function sweepHot(g: Game): void {
   for (const k of keys) if (k.startsWith('hot:') && !live.has(Number(k.split(':')[1]))) delete g.flags[k];
 }
 
+/**
+ * The bridges that are down on the shortest road a corps on wheels or tracks would have to a friendly place with every
+ * bridge standing, the first of them on its way; null where none is. (The playtest of 26 December 2026: Germany, February
+ * 1942, fourteen corps of tanks and guns idle since May 1941 for the bridges over the Meuse, and the army page said that
+ * they were "more than 6 months' march" from Sedan.) `ground`: that corps' own farGround with `mended`.
+ */
+export function bridgeInTheWay(g: Game, c: Corps, to: number, ground = farGround(g, c, undefined, true)): Crossing | null {
+  let from = c.reg;
+  for (const id of roadOver(g, c, to, () => ground)?.road ?? []) { if (noCrossing(g, c.kind, from, id)) return crossingOf(from, id); from = id; }
+  return null;
+}
+const bridgesDown = (g: Game, c: Corps, to: number): string => {
+  const x = bridgeInTheWay(g, c, to);
+  return x ? `The bridges over the ${riverName(x)} between ${placeName(g.regions[x.a].name)} and ${placeName(g.regions[x.b].name)} are down, and no other road takes ${c.name} there. Engineers can rebuild them from either bank.` : '';
+};
+
 /** Why a march to a place cannot be kept for this corps, in one line; '' when it can. */
 export function whyNotMarch(g: Game, c: Corps, to: number, groundOf: GroundOf = () => farGround(g, c)): string {
   const r = g.regions[to];
@@ -248,7 +318,7 @@ export function whyNotMarch(g: Game, c: Corps, to: number, groundOf: GroundOf = 
   if (to === c.reg) return `${c.name} is there already.`;
   if (atWar(g, c.nat, r.ctrl)) return c.ap > 0 ? 'A march is never kept onto enemy ground: an attack is planned in the month it is made, with the odds in front of you.' : 'No moves left this month. An attack is planned in the month it is made.';
   if (!allied(g, c.nat, r.ctrl)) return 'A kept march goes through friendly ground only.';
-  if (!roadOver(g, c, to, groundOf)) return `A kept march goes through friendly ground only, and there is no such road to ${r.name}.`;
+  if (!roadOver(g, c, to, groundOf)) return bridgesDown(g, c, to) || `A kept march goes through friendly ground only, and there is no such road to ${r.name}.`;
   return '';
 }
 
@@ -295,7 +365,7 @@ export function marchState(g: Game, c: Corps): { to: number; months: number; roa
   if (to < 0 || !g.regions[to]) return null;
   // (An order over the sea that is not over the water yet: the road to the harbour, the port, and the road on.)
   if (g.flags[`marchSea:${c.id}`] !== undefined) {
-    const ground = farGround(g, c), m = ground.has(to) ? null : seaNow(g, c, to, ground);
+    const ground = seaGround(g, c, to, farGround(g, c), 1, seaKept(g, c.id)), m = ground && seaNow(g, c, to, ground);
     if (m) return { to, months: Math.max(1, m.arrives), road: [...m.road, m.port, ...m.on] };
   }
   const way = farRoad(g, c, to);
@@ -332,7 +402,7 @@ export function orderMarch(g: Game, c: Corps, to: number, staff = false): MarchO
   g.flags[`marchLegs:${c.id}`] = moved > 0 ? 1 : 0;
   g.flags[`marchAt:${c.id}`] = g.turn;
   g.flags[`marchAs:${c.id}`] = standing(c);
-  if (staff) g.flags[`marchStaff:${c.id}`] = 1;
+  if (staff) { g.flags[`marchStaff:${c.id}`] = 1; forTheFront(g, c); }
   const left = farRoad(g, c, to);
   return { kept: true, moved, months: left ? marchMonths(c, left.cost) : 1, why: '' };
 }
@@ -345,18 +415,44 @@ function seaNow(g: Game, c: Corps, to: number, ground: Map<number, { cost: numbe
   return (kept.quay >= 0 && kept.port >= 0 ? seaMarchTo(g, c, to, ground, kept) : null) ?? seaMarchTo(g, c, to, ground);
 }
 
+/** So many months sooner by ship than by road, and an order goes over the sea though a road leads there; one that is under way, a month. */
+export const SEA_SPARES = 3;
+/** The harbours such an order looks at lie within so many months of road. */
+const QUAY_NEAR = 2;
+/** Of the ground a corps can march over, what lies near enough for the harbour it sails from. */
+export function nearGround(c: Corps, ground: Map<number, { cost: number; prev: number }>): Map<number, { cost: number; prev: number }> {
+  const most = QUAY_NEAR * Math.max(1, c.apMax ?? 4);
+  return new Map([...ground].filter(([, w]) => w.cost <= most));
+}
+/**
+ * The ground an order over the sea to a place is read on, or null where the road is to be taken: all of it where no road leads there,
+ * the near part of it where the ships are there so many months sooner. (The newcomer's playtest of 26 December 2026, America with
+ * Germany beaten: nine corps shipped from Bergen, Oslo and Philadelphia for the Kuskokwim in Alaska put in at Guatemala City and
+ * Eureka, and since a road leads on from there each walked it, eight months through Mexico and Canada, with the ships in harbour.)
+ */
+export function seaGround(g: Game, c: Corps, to: number, ground: Map<number, { cost: number; prev: number }>, spare = SEA_SPARES, kept?: { quay: number; port: number }): Map<number, { cost: number; prev: number }> | null {
+  const road = ground.get(to);
+  if (!road) return ground;
+  const months = marchMonths(c, road.cost);
+  if (months <= spare + 1 || (g.nations[c.nat]?.sealift ?? 0) <= 0) return null;
+  const near = nearGround(c, ground);
+  if (near.has(to)) return null;
+  const way = (kept && kept.quay >= 0 && kept.port >= 0 ? seaMarchTo(g, c, to, near, kept) : null) ?? seaMarchTo(g, c, to, near);
+  return way && way.risk < SEA_DANGER && countMonths(c, way.arrives) + spare <= months ? near : null;
+}
+
 /** One order over the sea before it is given: as planMarch, with the way itself. `now` where it is there this month. */
 export interface SeaPlan extends MarchPlan { way: SeaMarch | null }
 
 /**
  * (Release 2; the campaign playtest of 24 December 2026, find 11.) Before an order is given: can this corps be sent over
  * the sea to a friendly place on one order, and the whole way in words for the pointer. `ok` false, with no line, where a
- * road leads there or no such order can be given: then what planMarch says of the place stands. Reads the game only.
+ * road leads there in good time (seaGround) or no such order can be given: then what planMarch says of the place stands. Reads the game only.
  */
 export function planSeaMarch(g: Game, c: Corps, to: number, groundOf: GroundOf = () => farGround(g, c)): SeaPlan {
   const no: SeaPlan = { ok: false, spent: c.ap <= 0, now: false, months: 0, road: [], line: '', way: null };
   if (!g.human || !humanUp(g) || !g.regions[to] || to === c.reg || !friendlyTo(g, c, to) || !canOrder(g, c) || c.town !== undefined || onEve(g)) return no;
-  const way = seaMarchTo(g, c, to, groundOf());
+  const on = seaGround(g, c, to, groundOf()), way = on && seaMarchTo(g, c, to, on);
   return way ? { ok: true, spent: c.ap <= 0, now: way.arrives <= 0, months: countMonths(c, way.arrives), road: [...way.road, way.port, ...way.on], line: seaMarchWords(g, c, to, way), way } : no;
 }
 
@@ -374,7 +470,7 @@ export function orderSeaMarch(g: Game, c: Corps, to: number): MarchOrder & { wor
   g.flags[`marchRep:${c.id}`] = lastReportId(g);
   g.flags[`marchLegs:${c.id}`] = moved > 0 ? 1 : 0;
   g.flags[`marchAt:${c.id}`] = g.turn;
-  if (!farGround(g, c).has(to)) seaKeep(g, c, m, m.risk >= SEA_DANGER);
+  if (seaGround(g, c, to, farGround(g, c), 1, { quay: c.reg === m.via ? c.reg : m.quay, port: m.port })) seaKeep(g, c, m, m.risk >= SEA_DANGER);
   g.flags[`marchAs:${c.id}`] = standing(c);
   return { kept: true, moved, months: Math.max(1, m.arrives), why: '', words: p.line, path };
 }
@@ -482,7 +578,7 @@ const haltWords = (c: Corps, at: string, goal: string, one: string, many: string
  * them as the news has them (`told`: one for a goal's arrivals, one for an army's halt, one for all that wait), and
  * the corps that wait with their goal kept.
  */
-export function advanceMarches(g: Game): { ended: MarchNews[]; went: number[]; told: MarchLine[]; waiting: MarchWait[] } {
+export function advanceMarches(g: Game, keep = 0): { ended: MarchNews[]; went: number[]; told: MarchLine[]; waiting: MarchWait[] } {
   const ended: MarchNews[] = [], went: number[] = [], told: MarchLine[] = [], waiting: MarchWait[] = [];
   const me = g.human;
   if (!me || !humanUp(g) || onEve(g)) return { ended, went, told, waiting };
@@ -497,9 +593,11 @@ export function advanceMarches(g: Game): { ended: MarchNews[]; went: number[]; t
     const id = Number(k.slice(6)), c = g.corps.find((x) => x.id === id && !x.dead);
     const to = c ? marchOf(g, c) : -1;
     if (!c || to < 0 || !g.regions[to]) { forgetMarch(g, [id]); continue; } // (the corps is no more: there is nobody to tell of)
-    const ground = farGround(g, c);
-    // (An order over the sea whose goal a road leads to now is over the water, or has no need of it: a march like any other.)
+    let ground = farGround(g, c);
+    // (An order over the sea whose goal a road leads to now is over the water, or has no need of it: a march like any other. But for
+    // one that has put in on the way, on a coast from which the road is longer than the rest of the voyage: seaGround.)
     const quay = g.flags[`marchSea:${id}`] === undefined ? -1 : seaKept(g, id).quay;
+    if (quay >= 0) ground = seaGround(g, c, to, ground, 1, seaKept(g, id)) ?? ground;
     if (quay >= 0 && ground.has(to)) for (const f of ['marchSea', 'marchQuay', 'marchPort']) delete g.flags[`${f}:${id}`];
     live.push({ id, c, to, ground, far: ground.get(to)?.cost ?? ground.get(quay)?.cost ?? 1e9, nth: live.length });
   }
@@ -507,6 +605,8 @@ export function advanceMarches(g: Game): { ended: MarchNews[]; went: number[]; t
   const spoken = new Map<number, Corps[]>();
   const arrived: { c: Corps; to: number }[] = [], near: { c: Corps; to: number; rings: number }[] = [];
   const halted: { c: Corps; at: number; to: number; why: MarchEnd; one: string; many: string }[] = [];
+  // (Those his staff sent to a front that is gone.)
+  const quiet: { c: Corps; to: number }[] = [], NO_FOE = 'no enemy is left near there';
   // (Those that stand in a harbour and wait there for a ship, or for room at the port they are bound for.)
   const ashore: { c: Corps; at: number; port: number; cause: string }[] = [];
   for (const { id, c, to, ground } of live) {
@@ -527,6 +627,7 @@ export function advanceMarches(g: Game): { ended: MarchNews[]; went: number[]; t
       near.push({ c, to, rings });
     };
     if (c.reg === to) { arrive(); continue; }
+    if (warGone(g, c, to)) { end('closed', haltWords(c, here, goal, NO_FOE, NO_FOE), c.reg); quiet.push({ c, to }); continue; }
     if (!canOrder(g, c)) { halt('closed', 'the way is closed'); continue; }
     // Its first leg always marches. After that it halts for news: an attack on it since its last leg, or (below)
     // a next halt the enemy can strike now and could not when the order was given.
@@ -553,6 +654,13 @@ export function advanceMarches(g: Game): { ended: MarchNews[]; went: number[]; t
       if (sea.quay === c.reg) {
         const port = g.regions[sea.port].name;
         if (sea.risk >= SEA_DANGER && g.flags[`marchSea:${id}`] !== 2) { halt('enemy', `the crossing to ${placeName(port)} has become dangerous, about ${Math.round(sea.risk * 100)}% of the men would be caught at sea`); continue; }
+        // (wayover.ts shipsKept) Ships that wait in port for the landing he has named carry nobody else: a wait that is no
+        // fault of the crossing, so it does not wear the order out as two months without a ship do.
+        if (keep > 0 && liftLeft(g, c.nat) <= keep) {
+          g.flags[`marchAs:${id}`] = standing(c);
+          ashore.push({ c, at: c.reg, port: sea.port, cause: 'your ships stay in port for the landing you have planned' });
+          continue;
+        }
         if (!orderShip(g, c, sea.via)) {
           const free = liftLeft(g, c.nat) > 0;
           wait(sea.port, free ? 'no corps can go aboard there this month' : 'all your shipping is in use this month', free ? 'it could not go aboard for two months' : 'no ship has been free to take it for two months', free ? 'they could not go aboard for two months' : 'no ships have been free to take them for two months');
@@ -640,6 +748,11 @@ export function advanceMarches(g: Game): { ended: MarchNews[]; went: number[]; t
     const h = hs[0], at = g.regions[h.at].name, goal = g.regions[h.to].name;
     say(hs.length === 1 ? haltWords(h.c, at, goal, h.one, h.many)
       : `${h.c.name} and ${hs.length - 1} more corps have halted at ${at} on their march to ${goal}: ${h.many}. They wait for orders.`, h.at, hs.map((x) => x.c));
+  }
+  if (quiet.length) {
+    const goals = [...groups(quiet, (x) => `${x.to}`)].sort((a, b) => b.length - a.length).map((xs) => g.regions[xs[0].to].name), at = groups(quiet, (x) => `${x.c.reg}`).sort((a, b) => b.length - a.length)[0][0].c.reg;
+    const named = goals.length > 3 ? `${goals.slice(0, 3).join(', ')} and ${goals.length - 3} more places` : goals.length > 1 ? `${goals.slice(0, -1).join(', ')} and ${goals[goals.length - 1]}` : goals[0];
+    say(quiet.length === 1 ? haltWords(quiet[0].c, g.regions[at].name, goals[0], NO_FOE, NO_FOE) : `${quiet.length} of your corps have halted on their marches to ${named}: ${NO_FOE}. They wait for orders.`, at, quiet.map((x) => x.c));
   }
   if (waiting.length) {
     const byId = new Map(live.map((x) => [x.id, x.c] as const));

@@ -179,6 +179,78 @@ int main(int Argc, char** Argv)
 		Check(A.S->Rest.Keeps() == 0.0, "and go again once it stands better");
 	}
 
+	std::printf("a quiet stretch passes by itself\n");
+	{
+		// (the row quietpass: the scene's own clock says how long it has been quiet; here it is put on)
+		const auto Quiet = [](FLandBattleState& S) { S.QuietFor = 10.0; };
+		Scene A(Folder, From, { L"quietpass" });
+		A.Run(14.9, Quiet);
+		const bool bEarly = A.Battle.Passed == 0 && A.S->QuietPass.Counts() == 0 && A.S->QuietPass.Says() == "SKIP AHEAD";
+		A.Run(1.0, Quiet);
+		Check(bEarly && A.S->QuietPass.Counts() == 5 && A.S->QuietPass.Says() == "SKIPPING AHEAD IN 5. MOVE THE MOUSE TO STAY", "nothing for fifteen seconds, then the plate counts from five");
+		A.Run(3.5, Quiet);
+		const bool bLast = A.Battle.Passed == 0 && A.S->QuietPass.Counts() == 1;
+		A.Run(1.0, Quiet);
+		Check(bLast && A.Battle.Passed == 1 && A.Battle.Pressed == 0 && A.S->QuietPass.Counts() == 0, "after twenty it goes, once, and not as a press of his");
+		A.Run(18.0, Quiet);
+		A.S->bRestTouched = true;
+		A.Run(18.0, Quiet);
+		Check(A.Battle.Passed == 1, "he touches something: the wait begins anew");
+		// (he has just stopped a count: it stays stopped however long it is quiet, until something has happened)
+		A.Run(60.0, Quiet);
+		Check(A.Battle.Passed == 1 && A.S->QuietPass.Says() == "SKIP AHEAD", "a count he stopped does not begin again in the same quiet");
+		A.Run(1.0, [](FLandBattleState& S) { S.QuietFor = 0.0; });
+		A.Run(16.0, Quiet);
+		Check(A.S->QuietPass.Counts() > 0, "after a fight the next quiet counts again");
+		A.Run(40.0, [](FLandBattleState& S) { S.QuietFor = 0.0; });
+		Check(A.Battle.Passed == 1, "and never while something happens");
+		const int Was = A.Battle.Passed;
+		A.S->Speed = 0.0;
+		A.Run(40.0, Quiet);
+		A.S->Speed = 1.0;
+		A.S->General.bAllBack = true;
+		A.Run(40.0, Quiet);
+		A.S->General.bAllBack = false;
+		A.S->General.bFilm = true;
+		A.Run(40.0, Quiet);
+		A.S->General.bFilm = false;
+		A.Battle.bMoments = false;
+		A.Run(40.0, Quiet);
+		Check(A.Battle.Passed == Was, "nor in a battle he has stopped, while his army falls back, in the film view, or without the key N");
+		Scene B(Folder, From, Back);
+		B.Run(60.0, Quiet);
+		Check(B.Battle.Passed == 0 && B.S->QuietPass.Says() == "SKIP AHEAD", "without the row it waits for the key");
+		// (a new player's first battle: a staff note is up all the while)
+		const auto NoteUp = [](FLandBattleState& S, const char* Id)
+		{
+			FieldNotes::Words Words;
+			FieldNotes::Note One;
+			One.Id = Id;
+			One.When = "any";
+			Words.Notes.push_back(One);
+			S.FieldDesk.Begin(Words, FieldNotes::Book(), true);
+			FieldNotes::Facts Facts;
+			Facts.bGeneral = true;
+			for (int K = 0; K < 8; ++K)
+			{
+				Facts.Real = 100.0 + 0.5 * K;
+				S.FieldDesk.Tick(Facts);
+			}
+		};
+		Scene C(Folder, From, { L"quietpass" });
+		NoteUp(*C.S, "quiet");
+		C.Run(19.0, Quiet);
+		const bool bReads = C.S->FieldDesk.Current() && C.Battle.Passed == 0;
+		C.Run(2.0, Quiet);
+		Check(bReads && C.Battle.Passed == 1, "under the note that says it skips itself, it does");
+		Scene D(Folder, From, { L"quietpass" });
+		NoteUp(*D.S, "pick");
+		D.Run(39.0, Quiet);
+		const bool bHeld = D.S->FieldDesk.Current() && D.Battle.Passed == 0;
+		D.Run(2.0, Quiet);
+		Check(bHeld && D.Battle.Passed == 1, "under any other after forty seconds: he has read it by then");
+	}
+
 	std::printf("his view keeps up\n");
 	{
 		Scene A(Folder, From, Keep);

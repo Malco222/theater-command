@@ -1,9 +1,12 @@
 #include "Battle/LandHudWords.h"
 
+#include "Battle/LandDesk.h"
+
 #include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <map>
 #include <set>
 #include <unordered_map>
 
@@ -68,6 +71,20 @@ namespace LandHudWords
 		return Task.empty() || Time.empty() ? Task : Task + "  \xC2\xB7  " + Time;
 	}
 
+	bool ComingApart(const LandFeed::Recording& Rec, double Battle)
+	{
+		// (the rules may know of the break some seconds before his picture shows it: until then his army is still coming apart)
+		if (Rec.Me < 0 || (Rec.After != 0 && Battle >= Rec.AfterAt - 1e-6))
+		{
+			return false;
+		}
+		for (const LandFeed::Event& E : Rec.Events)
+		{
+			if (E.What == "land:cracks" && E.T <= Battle && LandFeed::SideOf(E.Side) == Rec.Me) return true;
+		}
+		return false;
+	}
+
 	Aim AimAt(const LandFeed::Recording& Rec, double Battle, bool bFallingBack, double BreakOwn, double BreakEnemy)
 	{
 		Aim Out;
@@ -108,7 +125,20 @@ namespace LandHudWords
 			Out.Time = Rec.bSetup ? (Rec.Me == 0 ? "IN " : "FOR ") + ClockOf(Left) : ClockOf(Left) + " LEFT";
 			Out.bLast = !Rec.bSetup && Left <= 60.0;
 		}
-		if (!Rec.bSetup && (BreakOwn >= NearAt || BreakEnemy >= NearAt))
+		// (an army at its breaking point comes apart unit by unit before it gives up, the rule `cracks`: NEAR BREAKING was
+		// still said while they ran one after another; the land testers, 26 December 2026)
+		int Apart = -1;
+		for (const LandFeed::Event& E : Rec.Events)
+		{
+			if (E.What == "land:cracks" && E.T <= Battle) Apart = LandFeed::SideOf(E.Side);
+		}
+		if (Apart >= 0)
+		{
+			Out.bNear = Apart == Rec.Me;
+			Out.bTheirsNear = !Out.bNear;
+			Out.Task = Out.bNear ? "YOUR ARMY IS COMING APART" : "THEIR ARMY IS COMING APART";
+		}
+		else if (!Rec.bSetup && (BreakOwn >= NearAt || BreakEnemy >= NearAt))
 		{
 			Out.bNear = BreakOwn >= NearAt;
 			Out.bTheirsNear = BreakEnemy >= NearAt;
@@ -121,6 +151,24 @@ namespace LandHudWords
 			Out.Task = !Out.bNear ? "THEIR ARMY IS NEAR BREAKING" : Out.bTheirsNear ? "BOTH ARMIES ARE NEAR BREAKING" : Why + "YOUR ARMY IS NEAR BREAKING";
 		}
 		return Out;
+	}
+
+	Chances BackChances(double BreakOwn, double BreakEnemy, bool bAttacks)
+	{
+		// (the enemy's bar is shown him up to 0.95 and no further until it breaks: the mask, sim.ts shownBar)
+		const double Own = std::clamp(BreakOwn, 0.0, 1.0), Enemy = std::clamp(BreakEnemy, 0.0, 0.95);
+		auto Of = [](double Z) { return 1.0 / (1.0 + std::exp(-Z)); };
+		return { Of((bAttacks ? 3.3 : 1.9) - 12.8 * Own + 5.8 * Enemy), Of((bAttacks ? 0.2 : -0.4) - 5.8 * Own + 4.8 * Enemy) };
+	}
+
+	Odds BackOdds(double BreakOwn, double BreakEnemy, bool bAttacks)
+	{
+		const Chances Now = BackChances(BreakOwn, BreakEnemy, bAttacks);
+		// (three of four, half, a quarter, hardly any: finer than that the count does not bear out)
+		auto Step = [](double Share) { return Share >= 0.62 ? 3 : Share >= 0.38 ? 2 : Share >= 0.10 ? 1 : 0; };
+		static const char* const Away[] = { "Hardly any army gets away.", "About one army in four gets away.", "About half of all armies get away.", "Most armies get away." };
+		static const char* const Win[] = { "Hardly any army wins.", "About one army in five wins.", "About half of all armies win.", "Most armies win." };
+		return { Away[Step(Now.Away)], BreakOwn < 0.2 ? "" : Win[Step(Now.Win)] };
 	}
 
 	bool WasSpent(const LandFeed::Recording& Rec)
@@ -271,7 +319,15 @@ namespace LandHudWords
 	{
 		Roll Out;
 		for (size_t K = 0; K < Of.Units.size(); ++K) Out.Units.push_back(K);
-		if (Out.Units.size() <= Room) return Out;
+		// (where the rows have room for all of them, one word is still no news 38 times over: an army sent back whole filled the
+		// card from top to bottom with FELL BACK; the land testers, SCREENS7-4. Up to eight of a word have a row each)
+		std::map<std::string, size_t> Same;
+		for (const DayUnit& Each : Of.Units)
+		{
+			if (!Each.bBest && (!Each.bStory || Each.Word == "FLED")) ++Same[Each.Word];
+		}
+		const bool bAlike = std::any_of(Same.begin(), Same.end(), [](const auto& Each) { return Each.second > 8; });
+		if (Out.Units.size() <= Room && !bAlike) return Out;
 		const auto Kept = [&Of](size_t K) { return Of.Units[K].Came > 0.0 ? Of.Units[K].Left / Of.Units[K].Came : 1.0; };
 		std::stable_sort(Out.Units.begin(), Out.Units.end(), [&Of, &Kept](size_t A, size_t B)
 		{
@@ -281,11 +337,18 @@ namespace LandHudWords
 			if (One.bStory != Two.bStory) return One.bStory;
 			return One.bStory && Kept(A) < Kept(B);
 		});
+		// (an army that came apart is no story of each of its units: 24 rows of FLED, one under the other, on the card of a
+		// lost day; the land testers, 26 December 2026. The worst hit of them are named, and the others counted)
+		constexpr size_t FledTold = 6;
+		const auto Fled = [&Of](size_t K) { return Of.Units[K].Word == "FLED" && !Of.Units[K].bBest; };
+		size_t Ran = 0;
+		const auto Counted = std::stable_partition(Out.Units.begin(), Out.Units.end(), [&](size_t K) { return !Fled(K) || ++Ran <= FledTold; });
+		const size_t Named = static_cast<size_t>(Counted - Out.Units.begin());
 		// (one with no story only where it did the most: the others are counted)
 		size_t Tell = 0;
-		while (Tell < Room && (Of.Units[Out.Units[Tell]].bStory || Of.Units[Out.Units[Tell]].bBest)) ++Tell;
+		while (Tell < std::min(Room, Named) && (Of.Units[Out.Units[Tell]].bStory || Of.Units[Out.Units[Tell]].bBest)) ++Tell;
 		const size_t Others = Of.Units.size() - Tell;
-		if (Of.Units[Out.Units[Tell]].bStory) Out.Rest = std::to_string(Others) + " more came off better than these.";
+		if (Tell < Named && Of.Units[Out.Units[Tell]].bStory) Out.Rest = std::to_string(Others) + " more came off better than these.";
 		else
 		{
 			struct Fate
@@ -295,6 +358,7 @@ namespace LandHudWords
 				const char* More;
 			};
 			static constexpr Fate Fates[] = {
+				{ "FLED", "more fled", "more fled" },
 				{ "NEVER FIRED", "never fired", "never fired" },
 				{ "FELL BACK", "fell back in good order", "fell back in good order" },
 				{ "STEADY", "was steady to the end", "were steady to the end" },
@@ -309,7 +373,9 @@ namespace LandHudWords
 			for (const auto& [Many, Is] : Counts)
 			{
 				const std::string Who = Counts.size() > 1 ? std::to_string(Many) : Tell == 0 ? "All " + std::to_string(Many) : Many == 1 ? "The other one" : "The other " + std::to_string(Many);
-				Out.Rest += (Out.Rest.empty() ? "" : " ") + Who + " " + (Many == 1 ? Is->One : Is->More) + ".";
+				// ("The other 18 fled", and "18 more fled. 14 fell back in good order.")
+				const std::string Fared = Many == 1 ? Is->One : Is->More;
+				Out.Rest += (Out.Rest.empty() ? "" : " ") + Who + " " + (Counts.size() == 1 && Fared.rfind("more ", 0) == 0 ? Fared.substr(5) : Fared) + ".";
 			}
 		}
 		Out.Units.resize(Tell);
@@ -345,7 +411,11 @@ namespace LandHudWords
 			// (the campaign's middle band, below two to one: 3,300 men lost against 24,500 was "a narrow victory" too)
 			const bool bWon = Out == "Close victory";
 			const double Winners = Of.MenLost[bWon ? 0 : 1], Losers = Of.MenLost[bWon ? 1 : 0];
-			const bool bClear = Of.bShow && Losers >= 2.0 * Winners && Losers > 0.0;
+			// (nor is one narrow that costs the loser more men, and twice the share of his army: 7,200 of 165,000 against
+			// 13,400 of 105,000 whose army broke, at Algiers)
+			const double WinnersAll = Of.Men[bWon ? 0 : 1], LosersAll = Of.Men[bWon ? 1 : 0];
+			const bool bShare = LosersAll > 0.0 && Losers > Winners && Losers * WinnersAll >= 2.0 * Winners * LosersAll;
+			const bool bClear = Of.bShow && Losers > 0.0 && (Losers >= 2.0 * Winners || bShare);
 			Out = std::string(bClear ? "a " : "a narrow ") + Out.substr(6);
 		}
 		else
@@ -454,7 +524,12 @@ namespace LandHudWords
 			Unit.Came = Kept > 0.0 ? std::clamp(Unit.Left / Kept, Unit.Left, 1.0) : 1.0;
 			Unit.bMarked = true;
 			if (State == "routing" || State == "gone") Unit.Word = "FLED";
-			else if (State == "withdrawn") Unit.Word = "FELL BACK";
+			else if (State == "withdrawn")
+			{
+				// (on a field given up they all got away in the end, sooner or later: only what is left of them is a story)
+				Unit.Word = Kept < 0.25 ? "ALMOST GONE" : Kept < 0.5 ? "HARD HIT" : "FELL BACK";
+				Unit.bMarked = Kept < 0.5 || !bLost;
+			}
 			else if (State == "wavering") Unit.Word = "SHAKEN";
 			else if (Fired.find(B.Id) == Fired.end() && B.bJoins) Unit.Word = "CAME TOO LATE";
 			else if (Fired.find(B.Id) == Fired.end())
@@ -507,9 +582,19 @@ namespace LandHudWords
 		// "96 times" was half of it that)
 		// (and only units he had led by then: "13 of your 38 units were hit from the side. Keep them side by side" was said to a
 		// man who had given no order all day; the land testers, 26 December 2026)
+		// (ALL FALL BACK, where he gave it: it puts every unit in his hand, so none is led by him from there on, and all of
+		// them have their backs to the enemy; and how his army stood then)
+		double Back = 1.0e9;
+		Chances AtBack;
+		for (const LandFeed::Event& E : Rec.Events)
+		{
+			if (E.What == "land:fallBack" && LandFeed::SideOf(E.Side) == Me) Back = std::min(Back, E.T);
+		}
 		std::unordered_map<int, double> Led;
 		for (const LandFeed::View& V : Rec.Views)
 		{
+			if (V.T > Back) break;
+			if (Back < 1.0e9) AtBack = Me == 0 ? BackChances(V.BreakingAtt, V.BreakingDef, true) : BackChances(V.BreakingDef, V.BreakingAtt, false);
 			for (const LandFeed::Unit& U : V.Units)
 			{
 				if (U.Side == Me && U.bTaken) Led.emplace(U.Id, V.T);
@@ -518,15 +603,19 @@ namespace LandHudWords
 		std::set<int> Flanked;
 		for (const LandFeed::Event& E : Rec.Events)
 		{
-			if (E.What != "flanked" || LandFeed::SideOf(E.Side) != Me || E.Unit < 0 || (Rec.After > 0 && E.T >= Rec.AfterAt)) continue;
+			if (E.What != "flanked" || LandFeed::SideOf(E.Side) != Me || E.Unit < 0 || E.T >= Back || (Rec.After > 0 && E.T >= Rec.AfterAt)) continue;
 			const auto By = Led.find(E.Unit);
 			if (By != Led.end() && E.T >= By->second) Flanked.insert(E.Unit);
 		}
 		const int Of = static_cast<int>(Led.size()), Hit = static_cast<int>(Flanked.size());
 		const bool bWon = LandFeed::SideOf(Rec.Result.Winner) == Me;
-		// (a day won by more than a hair needs no lesson: the card's own stamp decides)
-		if (Rec.Result.How == "withdrew" || (bWon && Verdict(Rec.Result.Level, Out).rfind("A NARROW", 0) != 0)) return Out;
-		if (Led.empty() && Attacks == 0)
+		// (a day won by more than a hair needs no lesson: the card's own stamp decides, in the words of his side)
+		if (Rec.Result.How == "withdrew" || (bWon && Verdict(LandDesk::LevelFor(Rec.Result.Level, Me), Out).rfind("A NARROW", 0) != 0)) return Out;
+		if (!bWon && Back < 1.0e9 && AtBack.Away < 0.38)
+		{
+			Out.Tip = "Your army broke on its way back. ALL FALL BACK works early, while your army is hurt no worse than the enemy's.";
+		}
+		else if (Led.empty() && Attacks == 0)
 		{
 			Out.Tip = "Your staff led every unit today. Click one of your units, then right-click where it should go, to lead it yourself.";
 		}
@@ -586,7 +675,9 @@ namespace LandHudWords
 			{ "general:begin", "Start the clock. Your staff fights every unit you give no order." },
 			{ "general:endbattle", "End the battle now. What is left of the beaten army gets away." },
 			// (his own army beaten: the enemy's chase is fought out all the same, 28,471 men lost either way over Maine)
-			{ "general:endbattle:lost", "Leave the field. The enemy's chase is fought out without you, and its losses still count." },
+			{ "general:endbattle:lost", "Skip to the result. The chase is fought out without you, and costs you no more than staying." },
+			{ "general:skipchase", "Skip to the result. The chase is fought out at once, and ends as it would if you watched it." },
+			{ "general:endbattle:back", "Skip to the result. The way out is fought without you, and ends as it would if you stayed." },
 			{ "general:map", "Back to your own view of the whole battle." },
 			{ "general:film", "Watch the battle as a film. C or Esc brings you back." },
 			{ "general:topview", "Look straight down on the field. Press again to go back." },

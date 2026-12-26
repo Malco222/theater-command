@@ -143,6 +143,9 @@ namespace
 	TAutoConsoleVariable<int32> CVarStraightMesh(
 		TEXT("tc.Speed.StraightMesh"), 0,
 		TEXT("(for measuring first) 1 hands a land battle's ground, trees, hedges, houses and settled shell holes straight to the buffers Unreal draws from; 0 takes them through Unreal's slow editing format first, as before. Read as each mesh is made. The same picture either way."));
+	TAutoConsoleVariable<int32> CVarSettleAhead(
+		TEXT("tc.Speed.SettleAhead"), 0,
+		TEXT("(for measuring first) 1 works out a settled piece of a land battle's torn ground (shell holes, vehicles' marks, dug earth) on another core and only hands it to the graphics chip on the game's own thread, a frame or two later; 0 works it out on the game's own thread, which the picture waits for, as before. The same picture either way."));
 	TAutoConsoleVariable<int32> CVarStraightCloth(
 		TEXT("tc.Speed.StraightCloth"), 0,
 		TEXT("(for measuring first) 1 works out the meshes of a land battle's dressed men over all the cores and hands them straight to the buffers Unreal draws from, as new kinds of men come; 0 makes them one after another through Unreal's slow editing format, as before. The same picture either way."));
@@ -155,6 +158,9 @@ namespace
 	TAutoConsoleVariable<int32> CVarTightFilm(
 		TEXT("tc.Speed.TightFilm"), 0,
 		TEXT("(for measuring first) 1 cuts each near piece of a battle's filmed fire, smoke, water and shell bursts to the shape of what its picture shows, so the graphics chip does not work out its empty edges; 0 draws the picture's whole square, as before. The same picture either way. Read each frame."));
+	TAutoConsoleVariable<int32> CVarPuffsCores(
+		TEXT("tc.Speed.PuffsCores"), 0,
+		TEXT("(for measuring first) 1 shares the laying of a land or air battle's smoke, flak, fire and tracers over the spare cores, a stretch of the puffs each; 0 has one core lay them all, one after another, as before. The same picture either way."));
 	TAutoConsoleVariable<int32> CVarLeanTracks(
 		TEXT("tc.Speed.LeanTracks"), 0,
 		TEXT("(for measuring first) 1 sends of a near tank's moving track links only where their points are now, straight into the graphics chip's buffer; 0 sends the whole track through Unreal's procedural mesh each frame, as before. The same picture either way."));
@@ -172,7 +178,7 @@ namespace
 		TEXT("(for measuring first) 1 paints each sheet of the campaign map's land without the parts that never show on it: over Europe the square fields of the New World, the rivers painted into the land beyond, the tropics' canopy; 0 works all of it out at every point of the land, as before. The same picture either way."));
 	TAutoConsoleVariable<int32> CVarNewsCores(
 		TEXT("tc.Speed.NewsCores"), 0,
-		TEXT("(for measuring first) 1 shares a live land battle's news of its men and vehicles over the spare cores as each piece of it comes in, and the vehicles' posing and the men's places for the camera each frame; 0 has the game thread do all of it, one after another, as before. The same battle and the same picture either way."));
+		TEXT("(for measuring first) 1 shares a live land battle's news of its men and vehicles over the spare cores as each piece of it comes in, the vehicles' posing and the men's places for the camera each frame, and the grass and stones laid round a new spot as the camera cuts to it; 0 has the game thread do all of it, one after another, as before. The same battle and the same picture either way."));
 	TAutoConsoleVariable<int32> CVarSpareLight(
 		TEXT("tc.Speed.SpareLight"), 1,
 		TEXT("1 leaves out a piece of lighting Unreal works out every frame for lit smoke and lit glass, which nothing in this game reads (r.TranslucencyLightingVolume 0); 0 has it worked out, as before. Read as the table is laid. The same picture either way."));
@@ -931,6 +937,11 @@ namespace TheaterSpeed
 		return CVarBriskPuffs.GetValueOnGameThread() != 0;
 	}
 
+	bool PuffsCores()
+	{
+		return CVarPuffsCores.GetValueOnGameThread() != 0;
+	}
+
 	bool NewsCores()
 	{
 		return CVarNewsCores.GetValueOnGameThread() != 0;
@@ -969,6 +980,11 @@ namespace TheaterSpeed
 	bool StraightMesh()
 	{
 		return CVarStraightMesh.GetValueOnGameThread() != 0;
+	}
+
+	bool SettleAhead()
+	{
+		return CVarSettleAhead.GetValueOnGameThread() != 0;
 	}
 
 	bool StraightCloth()

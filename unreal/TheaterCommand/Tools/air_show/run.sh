@@ -1220,8 +1220,8 @@ done
 # ---- The camera goes about the battle while nobody has a hand on it (AIR-SCENE.md item 212, release 2, 26 December 2026; the row
 # flyRoam; Brian's "more realistic, and dramatic battles"). air_roam_test, over every recorded raid at its real height, each played
 # three times (without the row, with it, and with his hand on the mouse now and then), over two at the rules' height and one
-# with some of its squadrons high over the others: it gives way to every other film, somebody is always in its picture and never as a
-# speck, the eye never turns fast nor comes near another aircraft, his own picture never stands long, his hand ends it at once; the law
+# with some of its squadrons high over the others: it gives way to every other film and none is lost to it, no picture stands for a blink between two others, somebody is always in its picture and never as a
+# speck, the eye never turns fast nor comes near another aircraft, his own picture never stands long, least of all in a battle of fighters alone (data/fighters-1942, a sweep over Luxembourg), his hand ends it at once; the law
 # of his own picture's beginning over a formation; and the scene's side, read from its source. Four raids at a time, some four minutes with each compiler (clang++ too where it is). ----
 for C in "$CXX" clang++; do
   command -v "$C" > /dev/null 2>&1 || continue
@@ -1230,7 +1230,7 @@ for C in "$CXX" clang++; do
     -o "$OUT/air_roam_test" -pthread; then echo "FAIL: air_roam_test does not build with $C"; STATUS=1; continue; fi
   rm -f "$OUT"/air_roam_test*.txt
   if "$OUT/air_roam_test" > "$OUT/air_roam_test-law.txt" && "$OUT/air_roam_test" --source "$SRC" > "$OUT/air_roam_test-source.txt" \
-    && { for R in "$ROOT"/Content/Data/AirBattles/{bremen-b17,oahu,midway-fleet}.json "$HERE"/data/{collide/bremen,grand/bremen-48,bremen-b17-1944,bremen-b17-typical,he111-1940,lancaster-1944,lancaster-day,leo-1940,raid-busy}.json; do
+    && { for R in "$ROOT"/Content/Data/AirBattles/{bremen-b17,oahu,midway-fleet}.json "$HERE"/data/{collide/bremen,grand/bremen-48,bremen-b17-1944,bremen-b17-typical,he111-1940,lancaster-1944,lancaster-day,leo-1940,raid-busy,fighters-1942}.json; do
            printf '%s\0%s\0%s\0' --high "$R" "$OUT/air_roam_test--high-$(basename "$R" .json).txt"
          done
          for R in "$ROOT"/Content/Data/AirBattles/{bremen-b17,oahu}.json; do printf '%s\0%s\0%s\0' "" "$R" "$OUT/air_roam_test-$(basename "$R" .json).txt"; done
@@ -1265,6 +1265,35 @@ for C in "$CXX" clang++; do
   else
     echo "FAIL: the survivors fly home ($C; $OUT/air_last_test*.txt):"
     grep -h "FAIL" "$OUT"/air_last_test*.txt || true
+    STATUS=1
+  fi
+done
+# ---- Fighters fire on every pass (AIR-SCENE.md item 220, release 2, 26 December 2026; the row flyPassFire; Brian's "make it more
+# realistic, and dramatic battles"). air_pass_fire_test, over raids flown with every row as shipped, this one off and on: hardly a
+# close pass at a bomber without a round; as many fall, and as many of the battle's hits seen struck; nobody flown through a bomber;
+# off, to the byte; and the scene's side, read from its source. Four raids at a time, a minute (clang++ too where it is). Then every check of
+# the show over the recordings given with it on beside every row as shipped. ----
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+    "$HERE/air_pass_fire_test.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Battle/AirVapour.cpp" "$SRC/Battle/LandJson.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+    -o "$OUT/air_pass_fire_test" -pthread; then echo "FAIL: air_pass_fire_test does not build with $C"; STATUS=1; continue; fi
+  if "$OUT/air_pass_fire_test" --source "$SRC" "$ROOT/Content/Data/AirBattles/bremen-b17.json" "$HERE"/data/{collide/bremen,grand/bremen-48,bremen-b17-1944,bremen-b17-typical,he111-1940,lancaster-1944,lancaster-day,raid-busy}.json > "$OUT/air_pass_fire_test.txt"; then
+    echo "pass: fighters fire on every pass ($C)"
+  else
+    echo "FAIL: fighters fire on every pass ($C; $OUT/air_pass_fire_test.txt):"
+    grep "FAIL" "$OUT/air_pass_fire_test.txt" || true
+    STATUS=1
+  fi
+done
+mkdir -p "$OUT/pass-fire"
+for F in "$@"; do
+  if AIR_SHOW_PASS_FIRE=1 AIR_SHOW_SHIP_STRUCK=1 AIR_SHOW_ENGINE_OUT=1 AIR_SHOW_PRESS_ON=1 AIR_SHOW_GUN_TRUE=1 AIR_SHOW_SHIP_FLAK=1 AIR_SHOW_BOX_APART=1 AIR_SHOW_TIGHT_BOX=1 AIR_SHOW_BOX_CLOSE=1 AIR_SHOW_STRAG_FALL=1 AIR_SHOW_ESCORT_OVER=1 AIR_SHOW_BOMB_RUN=1 AIR_SHOW_FLAK_HITS=1 AIR_SHOW_FALL_LOOKS=1 AIR_SHOW_PILOTS=1 AIR_SHOW_B17_FINE=1 \
+       "$OUT/air_show_test" "$F" "$OUT/pass-fire" > "$OUT/pass-fire/$(basename "$F" .json).txt"; then
+    echo "pass: with flyPassFire and every row as shipped on, every check of the show over $(basename "$F")"
+  else
+    echo "FAIL: with flyPassFire and every row as shipped on, the show over $(basename "$F") ($OUT/pass-fire/$(basename "$F" .json).txt):"
+    grep "FAIL" "$OUT/pass-fire/$(basename "$F" .json).txt" || true
     STATUS=1
   fi
 done
@@ -1409,8 +1438,8 @@ for C in "$CXX" clang++; do
   fi
 done
 # ---- A collision, filmed (AIR-SCENE.md item 202, release 2, 25 December 2026; the row flyCrashFilm; Brian's "use the physics to
-# make it realistic"). air_crash_film_test, over the recorded raid with collisions in it, by several dice, at the rules' height and
-# at its real one: one film a battle at the most, she who is struck large in the picture and he who comes down at her in it, what
+# make it realistic"). air_crash_film_test, over the recorded raids with collisions in them (Fortresses, and Wellingtons, filmed from nearer), by several dice, at the rules'
+# height and at its real one: one film a battle at the most, she who is struck large in the picture and he who comes down at her in it, what
 # is left of her in it after, no cloud between, no jolt, no fast turn, nothing near the eye, his hand ending it, and the same
 # strikes with nobody watching; and the scene's side, read from its source. Four at a time (clang++ too where it is). ----
 for C in "$CXX" clang++; do
@@ -1422,6 +1451,7 @@ for C in "$CXX" clang++; do
   if "$OUT/air_crash_film_test" --source "$SRC" > "$OUT/air_crash_film_test-source.txt" \
     && for D in 0 1 2 3; do
          for H in "" --high; do printf '%s\0%s\0%s\0%s\0' "$H" "$D" "$HERE/data/collide/bremen.json" "$OUT/air_crash_film_test$H-$D.txt"; done
+         printf '%s\0%s\0%s\0%s\0' "" "$D" "$HERE/data/collide/wellington-1942.json" "$OUT/air_crash_film_test-wellington-$D.txt"
        done | xargs -0 -n 4 -P 4 bash -c '"$0" $1 --seed "$2" --least 1 "$3" > "$4"' "$OUT/air_crash_film_test"; then
     echo "pass: a collision, filmed ($C)"
   else

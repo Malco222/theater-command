@@ -265,6 +265,9 @@ struct FMomentBanner
 	FAnnouncement Told;
 	FYearCard Year; // valid for a new year
 	bool bResult = false; // (release 2, tc.UI.ResultRibbon) the result of a battle he sent in: K opens its card again
+
+	/** His own cabinet asks him something (ANNEX_CARD in Rules/campaign-bridge.ts): K opens the page with his answers. */
+	bool IsCabinetsQuestion() const { return bTold && Told.Title == TEXT("YOUR CABINET ASKS"); }
 };
 
 /**
@@ -466,6 +469,7 @@ struct FCustomState
 	int32 Works[2] = { 0, 0 };
 	bool bTheyPick = true;
 	bool bPicked = false; // his own army has been made at least once
+	bool bOwnHand = false; // he has changed that army himself since it was made: it stays as he left it when the battle around it changes
 	FText Last;
 	bool bOpen = false; // a battle of his own is being fought
 
@@ -973,6 +977,11 @@ public:
 	void AnswerBegin(bool bBegin);
 	/** (The UI director's 84.3 check, item 6.) The door's BEGIN AS ... is up: Enter presses it, and it shows ENTER. */
 	bool CanBeginByKey() const { return Opening.bVisible && Opening.AskKind == 0 && Opening.Tab == 0 && Opening.Years.Num() > 0 && Opening.Nations.IsValidIndex(Opening.NationIndex); }
+	/**
+	 * Whether Enter is CONTINUE on the opening screen: a war is kept, the page of countries stands open and no country is
+	 * picked on it (then Enter is BEGIN AS ..., above). So the game goes on with the last war at one press after its start.
+	 */
+	bool CanContinueByKey() const { return Opening.bVisible && Opening.AskKind == 0 && Opening.Tab == 0 && !Opening.bCanReturn && !Opening.SavedLine.IsEmpty() && !Opening.Nations.IsValidIndex(Opening.NationIndex); }
 
 	/** Saves the campaign and shows the opening screen over it. */
 	void OpenMenu();
@@ -1091,6 +1100,8 @@ public:
 
 	/** The standing order for the army in hand on the day the enemy comes: "stand", "dig" or "back". */
 	void SetStance(const FString& Posture);
+	/** True where every corps of the army in hand has been told to stay behind (NONE on its card): an order for it is not given, and a note says why. */
+	bool NobodyGoes();
 
 	/** Switches between marching and going by rail for the army in hand. */
 	void ToggleRail();
@@ -1156,6 +1167,15 @@ public:
 	/** The room that lies open over the map (a page, the board, the books, the offices, the Guide) is put away whole: a press beside it, or MENU. A raid's or an attack's plan, the month's report and a question stay for their own buttons. */
 	void PutRoomAway();
 	void PressPage(const FString& Action);
+	/** The press before this one has only just laid its page or board anew, and another button lies where he pressed: the second half of a doubled click, which nothing takes. Asked by a page's buttons (the red ones wait longer) and by a town's BUILD cards. */
+	bool IsDoubledPress(const FString& Act, bool bRed = false) const;
+	/**
+	 * (26 December 2026, the tester who breaks things on purpose.) The second half of a doubled click where a press takes back
+	 * what the one before it did: a door of the bar, which opens and shuts, and the orders on an army's card (HOLD THIS LINE,
+	 * GARRISON and TAKE THE FIELD). What names the door, the same where the bar is laid a second time over an open room, or the
+	 * whole card. True, and the press does nothing.
+	 */
+	bool IsSecondClick(const FString& What);
 	/** The rooms open to the player now, for the buttons that lead to them: ids and labels, in step. */
 	void GetPageLinks(TArray<FString>& OutIds, TArray<FString>& OutLabels) const;
 	/**
@@ -1220,6 +1240,14 @@ public:
 	void OpenGenerals();
 	void CloseGenerals();
 	void AssignGeneral(int32 GeneralId, int32 CorpsId);
+	/** One press: every general who waits gets the corps that suits him best. */
+	void FillPosts();
+	/** A waiting general in hand: the corps on the right are then offered to him alone. A second press lets him go. */
+	void PickGeneral(int32 GeneralId);
+	int32 GetPickedGeneral() const { return PickedGeneral; }
+	/** The corps without a general: the first few, or all of them. */
+	void ShowAllVacant();
+	bool IsAllVacant() const { return bAllVacant; }
 	void PromoteOfficer(int32 CorpsId);
 	void RelieveGeneral(int32 GeneralId);
 	/** Dismisses a general for good: asked twice, since it cannot be undone. Says which general is being asked about. */
@@ -1451,6 +1479,12 @@ public:
 	 * the viewport's pixels, for a step; null for the real pointer.
 	 */
 	bool TakeTrackpad(ETableFingers Kind, const FVector2D& Delta, bool bAlt, const FVector2D* At = nullptr);
+	/**
+	 * (26 December 2026, the tester who breaks things on purpose.) A press of the left button as Slate has it, before any
+	 * panel or the table; bSecond: the second half of a doubled click. A panel stops a press, but not that second half: it
+	 * went through the card to the ground beneath, where it picked a province, or sent the fleet in hand to sea.
+	 */
+	void NotePress(bool bSecond);
 	/** (tc.Map.Trackpad) Wheel notches (+ out, as ACampaignCameraPawn::ZoomBy) toward the table under the pointer: At in the viewport's pixels for a step, null for the real pointer. */
 	void WheelAt(float Notches, const FVector2D* At = nullptr);
 	/** (A step.) A double click at a point of the viewport, its two clicks judged as the left button's are. True where the view glided; else OutWhy says why not. */
@@ -2395,10 +2429,20 @@ private:
 	void AfterMarch(int32 RegionId, const TArray<FCorpsMove>& Marches, FString Said, const FString& MarchSays, const FString& MarchMeets, const TOptional<FVector>& Carried);
 	void AfterFarMarch(const TArray<FCorpsMove>& Marches, const FString& Said, bool bWasSpent, const TOptional<FVector>& Carried);
 	void AfterLanding(int32 RegionId, const FLandingResult& Result);
+	/** (Release 2, tc.Map.TrueFightLanding) Whether a landing he sends in may be seen as a battle is; whether this one now is, from its boats; and what it came to. */
+	bool HoldsLandings() const;
+	bool HoldLanding(int32 RegionId, const FLandingResult& Result);
+	void TellLanding(int32 RegionId, const FLandingResult& Result, bool bSeen);
+	/** The share of its men a side lost, as the answer to a landing words it: the first "N%" after these words of its price; Unsaid where it says none. */
+	static double ShareLost(const FString& Note, const TCHAR* After, double Unsaid);
 	void AfterSiege(int32 RegionId, const FAttackResult& Result);
 	void AfterFight(int32 RegionId, bool bMarch, bool bStorm, bool bSally, const FAttackResult& Result);
 	/** (Release 2, tc.Map.TrueFight) Whether the battle is now being fought before his eyes and its result waits for it: then nothing is told yet. */
 	bool HoldFight(int32 RegionId, bool bMarch, bool bStorm, bool bSally, const FAttackResult& Result);
+	/** (Release 2, tc.Map.TrueFightSea) The same of a fleet of his sent at another: whether that battle is now being seen, and the answer to the press waits for it. */
+	bool HoldSeaFight(const FString& Action, const FString& Note, const FString& Next, const TArray<FSortie>& Sorties, const FActExtras& Extras);
+	/** The eye goes down to a battle that is held, unless he has it before him already; and never up from where he is. */
+	void EyeToFight();
 	/** Each frame while it is: the result is told once it is decided on the map, or at once when he presses a key or clicks. */
 	void TickFightHeld();
 	void TellHeldFight(bool bAtOnce);
@@ -2438,6 +2482,16 @@ private:
 	void SetPending(int32 RegionId);
 	void DropArmy(int32 RegionId, bool bOnTable);
 	void WatchNextStep();
+	/** Lays what a step of the watch did on the table, sends the eye there and says it. bFought: the worst of its attacks on him has just been seen (tc.Map.TrueFight). */
+	void LayWatchedStep(const FMonthStep& Step, bool bFought);
+	/** The coasts it shelled, its fights at sea with the ships that went down in them, and its raids. */
+	void PlayWatchedAirAndSea(const FMonthStep& Step);
+	/** (Release 2, tc.Map.TrueFight) Whether the watch shows the worst attack on him being fought; and whether it does so now, for this step, which is laid once it is decided. */
+	bool WatchesFights() const;
+	bool HoldWatchedFight(int32 StepIndex);
+	void TickWatchedFight();
+	bool IsSeenAttack(const FStepArrow& Arrow, const FCampaignView& After) const;
+	static double WeightOfAttack(const FStepArrow& Arrow);
 	/** (Release 2, tc.Speed.MonthAside) The others' months are in (Month): the watch, or the month's card. bWatchAsked: END THE MONTH AND WATCH was pressed. */
 	void MonthPlayed(bool bWatchAsked);
 	void FinishMonth();
@@ -2570,7 +2624,10 @@ private:
 	bool OpenApproach(int32 RegionId, bool bSayNone);
 	void DressApproach();
 	void CarryOutApproach(const FWarPrompt& Asked);
-	double WarPromptSince = 0.0; // (an order's card takes no key in its first half second)
+	double WarPromptSince = 0.0; // (an order's card takes no key in its first half second, and no click on its yes)
+	double QuestionSince = 0.0; // when the front door's question came up: begin, load, or throw a saved war away
+	/** The second half of a doubled click on a question that has only just come up: its yes takes none, for half a second. */
+	bool IsAnswerTooSoon(double Since) const;
 	bool bSortieAsked = false; // (the sortie's question has been answered yes: the order goes through)
 	/** Where a garrison's own order stands, said after the rules' sentence so that no hint sends him to a press that does nothing. */
 	FString GarrisonWhere() const;
@@ -2609,8 +2666,36 @@ private:
 		double Since = 0.0;
 		FAttackResult Result;
 		FFaceOff Card; // the attack's card, put away until then
+		bool bLanding = false; // it is a landing, which has no such card
+		FLandingResult Landing;
+		bool bSea = false; // it is a fleet's attack on another: what the press that sent it in was answered, all of it
+		FString Pressed, Note, Next;
+		TArray<FSortie> Sorties;
+		FActExtras Extras;
 	};
 	FFightHeld FightHeld;
+	bool bTellsSeaFight = false; // (the answer AfterPress has now was held back for such a battle)
+	bool bSawSeaFight = false;   // (and it was seen: no puffs of smoke over that sea as well)
+	// (and an attack on him that is being seen in the watch of the others' month: the step it belongs to, and where it is; and
+	// the step of this month's calm tour whose worst attack is to be seen so)
+	struct FWatchFight
+	{
+		bool bOn = false;
+		int32 Step = INDEX_NONE;
+		int32 Region = INDEX_NONE;
+	};
+	FWatchFight WatchFight;
+	// (and where the eye draws back to once its outcome is laid, a moment after it)
+	struct FWatchBack
+	{
+		bool bOn = false;
+		double At = 0.0;
+		FVector To = FVector::ZeroVector;
+		float Zoom = 0.5f;
+		uint32 Moves = 0;
+	};
+	FWatchBack WatchBack;
+	int32 WatchFightDue = INDEX_NONE;
 	TArray<int32> SentIn; // the corps the attack being answered went in with
 	bool bNoHolding = false; // (everything that is owed is being finished now)
 	/** Works out FaceOff.FieldOffer, once a card and pick (CanFightLive). */
@@ -2625,6 +2710,10 @@ private:
 	FGeneralStaff Staff;
 	bool bGeneralsOpen = false;
 	FOfficePage Page;
+	double PressedAt = 0.0; // since when the page or the town's BUILD board lies as the last press laid it, and what that press was: see IsDoubledPress
+	FString PressedLast;
+	double SwitchedAt = 0.0; // his last press on a switch, and which one: see IsSecondClick
+	FString SwitchedLast;
 	bool bPageOpen = false;
 	// (Release 2, THE HOME FRONT) The board's own state, kept while it stands: the list shown, the town unfolded, and the
 	// towns built in since it was opened.
@@ -2897,6 +2986,7 @@ private:
 	bool bHaveLastMouse = false;
 	FText HoverTip;
 	TArray<FAnnouncement> Announcements;
+	double AnnouncedAt = 0.0; // since when the month's first great moment stands on the screen: see DismissAnnouncement
 	FText ShowTitle;
 	int32 ShowCorps = INDEX_NONE;
 	bool bToldOfEvening = false; // the first dusk has been explained
@@ -2904,6 +2994,7 @@ private:
 	double LastClickAt = 0.0;
 	bool bPointerOverPanel = false; // the pointer is on one of the screen's panels, not on the map
 	bool bButtonDown = false; // the mouse was down at the last look
+	bool bPairNew = false, bPairOnTable = false, bSecondHalf = false; // the last press of the left button: not yet looked at; the first half fell on the table; it is a second half (NotePress)
 	// (The UI director's 84.3 check, item 3.) Nothing silent under a panel.
 	TArray<FBox2D> FrameOnScreen; // the panels, in the viewport's pixels
 	int32 FrameReachFor = INDEX_NONE; // an army just picked up, whose reach is to be framed clear of the panels once the view is still
@@ -2921,6 +3012,8 @@ private:
 	const void* HoveredButton = nullptr; // the button the pointer is on, to tick once as it crosses onto one
 	double BattleMusicUntil = 0.0; // the march plays until then
 	int32 SackAsked = INDEX_NONE; // the general whose dismissal has been asked once
+	int32 PickedGeneral = INDEX_NONE; // the waiting general in hand on the GENERALS page
+	bool bAllVacant = false; // every corps without a general is shown there
 	// (Rules 84.3.3) FIRST COMMAND. The rules' last answer; the note on screen and when it came; the stamp on it; the
 	// note just gone; lesson 1 laid on the month card now open; and what is owed to the rules once no order is being
 	// answered (the code checker's note on T1: every lesson call waits out an order in flight, so none is made then).

@@ -26,6 +26,13 @@ namespace
 		Vel = std::clamp(Vel + Pull * Real, -Most, Most);
 		Shown += Vel * Real;
 	}
+
+	/** So far from the middle, held under Most: as it is up to From, and on from there ever more slowly. */
+	double Within(double At, double From, double Most)
+	{
+		const double Far = std::fabs(At);
+		return Far <= From ? At : std::copysign(From + (Most - From) * std::tanh((Far - From) / (Most - From)), At);
+	}
 }
 
 double AirView::Worth(const std::vector<AirShow::PlaneOut>& Planes, const Told& Now, double Yaw, double Pitch)
@@ -201,4 +208,35 @@ const AirView::Turn& AirView::Step(const std::vector<AirShow::PlaneOut>& Planes,
 	Ease(Out.Yaw, VelYaw, Want.Yaw, Most, TurnEase, Real);
 	Ease(Out.Pitch, VelPitch, Want.Pitch, 0.5 * Most, TurnEase, Real);
 	return Out;
+}
+
+const Vec& AirView::Keep(const std::vector<AirShow::PlaneOut>& Planes, const Told& Now)
+{
+	const double H = Now.Yaw * Pi / 180.0, P = Now.Pitch * Pi / 180.0, Half = std::tan(Lens), Tall = Half * 9.0 / 16.0;
+	const Vec F(std::sin(H) * std::cos(P), std::cos(H) * std::cos(P), std::sin(P)), R(std::cos(H), -std::sin(H), 0.0);
+	const Vec U(R.Y * F.Z - R.Z * F.Y, R.Z * F.X - R.X * F.Z, R.X * F.Y - R.Y * F.X);
+	Vec Asked;
+	for (const AirShow::PlaneOut& Q : Planes)
+	{
+		if (Now.Plane < 0 || Q.Key != Now.Plane || !Q.bShown || Q.bFalling || Q.bOnGround) continue;
+		const Vec D = Q.At - (Now.Look - F * Now.Away);
+		// (one that passes close by the eye, or behind it, as from a third of the way off)
+		const double Z = std::max(D.Dot(F), 0.35 * Now.Away), X = D.Dot(R) / (Z * Half), Y = D.Dot(U) / (Z * Tall);
+		Asked = R * ((X - Within(X, KeepFrom, KeepAcross)) * Z * Half) + U * ((Y - Within(Y, KeepFrom, KeepUp)) * Z * Tall);
+		break;
+	}
+	if (Now.bCut)
+	{
+		Moved = Asked;
+		MovedVel = Vec();
+		return Moved;
+	}
+	// (critically damped, never faster than KeepMost: on the step of the exact sum, so that a long frame never swings past)
+	const double K = 2.0 / KeepS, T = std::max(Now.Real, 0.0), X = K * T, Share = 1.0 / (1.0 + X + 0.48 * X * X + 0.235 * X * X * X), Most = KeepMost * Now.Away * Half * KeepS;
+	Vec Off = Moved - Asked;
+	if (Off.Length() > Most) Off = Off * (Most / Off.Length());
+	const Vec To = Moved - Off, Pull = (MovedVel + Off * K) * T;
+	MovedVel = (MovedVel - Pull * K) * Share;
+	Moved = To + (Off + Pull) * Share;
+	return Moved;
 }

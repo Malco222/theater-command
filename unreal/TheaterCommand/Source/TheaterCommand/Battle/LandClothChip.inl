@@ -106,8 +106,14 @@ struct FLandCloth
 		float Wet = Clamp01(Rain) * (0.45f + 0.55f * Clamp01(Sky));
 		C = C * (1.0f - 0.38f * Wet);
 		Rough = Rough + (0.46f - Rough) * 0.55f * Wet;
-		float Lies = Clamp01(Snow) * Clamp01((Up - 0.35f) * 2.2f) * Clamp01(Sky * 1.6f - 0.35f);
-		C = Mix3(C, float3(0.80f, 0.84f, 0.90f), 0.85f * Lies);
+		// Snow that falls on him: on what lies flat (shoulders, the pack's top, a man's back as he lies), and torn, for he
+		// moves and it shakes off the ridges of his cloth: the wear's own mottle, where dirt keeps, breaks it. (Whole, it
+		// was a sheet of gray satin over his back and legs: the land testers' LOOKS6-6, 26 December.)
+		float Flat = Clamp01((Up - 0.48f) * 2.0f);
+		float Holds = 0.80f * Flat * Flat * (3.0f - 2.0f * Flat) - 0.12f - 0.85f * Clamp01(Wear.z * 4.0f);
+		float Lies = Clamp01(Holds * 2.4f + 0.42f);
+		Lies = Clamp01(Snow) * Clamp01(Sky * 1.6f - 0.35f) * Lies * Lies * (3.0f - 2.0f * Lies) * Clamp01(Flat * 6.0f);
+		C = Mix3(C, float3(0.80f, 0.84f, 0.90f), 0.82f * Lies);
 		Rough = Rough + (0.8f - Rough) * Lies;
 		return float4(C.x, C.y, C.z, clamp(Rough, 0.2f, 1.0f));
 	}

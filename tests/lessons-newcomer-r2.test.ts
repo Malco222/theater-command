@@ -11,6 +11,7 @@ import {
 import { GOALS } from '../src/campaign/goals';
 import { cutThroughGuns } from '../src/campaign/rails';
 import { loadGame, saveGame } from '../src/campaign/save';
+import { placesSaid } from '../src/campaign/towns';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 
 // (The BUILD door's words are lent to the notes as the rules load.)
@@ -112,7 +113,8 @@ describe('lesson 8, the railway', () => {
     expect(k).toBeTruthy();
     const n = note();
     expect(n).toBeTruthy();
-    expect(n.text).toContain(`The army at ${name(n.region)} is far from the front.`);
+    // (As English says the place, "The army in Bohemia", like every page: towns.ts placesSaid.)
+    expect(n.text).toContain(placesSaid(game(), `The army at ${name(n.region)} is far from the front.`));
     expect(n.region).not.toBe(game().nations.GER.capital);
     const hand = at(n.region);
     // (With it in hand the note reads as before: the lit railway is where a train can take this army.)
@@ -177,6 +179,17 @@ describe('a player who follows the staff\'s buttons and no note', () => {
     const rows = TC().guide({}).groups.flatMap((x: any) => x.rows);
     expect(rows.find((r: any) => r.id === 'town').state).toBe('now');
   }, 120000);
+
+  it('"Read the month card" lies on the cards of two months, and is done by the third for a player who clicks no line of them', () => {
+    // (The newcomer's night of 26 December 2026: it lay on every card he opened, until one of its pins was clicked.)
+    month(2, upTo('card'));
+    const card = (): any => TC().lessonNow({ card: true });
+    for (let k = 0; k < STANDS_MOST; k++) { expect(card().note?.id, `card ${k + 1}`).toBe('card'); TC().endMonth(); }
+    const third = card();
+    expect([third.note?.id === 'card', third.stamped]).toEqual([false, ['card']]);
+    expect(card().stamped).toEqual([]);
+    expect(TC().notebook().book.done).toContain('card');
+  }, 60000);
 
   it('the notebook keeps the months of the campaign last played, and lends them to no other', () => {
     const g = game(), b = readNotebook({ on: true, came: { war: `GER:${g.flags.seat ?? 1}`, at: { raid: 1, nonsense: 2, goals: 99 } } });
@@ -251,12 +264,14 @@ describe('lesson 9, the raid', () => {
     const k = [3, 4, 5].find((m) => { month(m, upTo('raid')); return note()?.id === 'raid'; });
     expect(k).toBeTruthy();
     const n = note(), s = game();
-    expect(n.text).toContain(`Click your bombers at ${name(n.region)} on the map`);
-    const wing = s.airFleets.find((f: any) => f.nat === 'GER' && f.base === n.region && f.bmr > 0);
-    expect(wing).toBeTruthy();
+    // ("at Berlin", "in Bavaria": a town or a province, whichever they stand at that month)
+    expect(['at', 'in'].some((x) => n.text.includes(`Click your bombers ${x} ${name(n.region)} on the map`))).toBe(true);
+    const wings = s.airFleets.filter((f: any) => f.nat === 'GER' && f.base === n.region && f.bmr > 0);
+    expect(wings.length).toBeGreaterThan(0);
     const air = () => TC().view().command.desks.find((d: any) => d.id === 'air').staff;
     expect(air()).toBe(true);
-    const target = [...s.regions].find((r: any) => s.nations.GER.atWar.includes(r.ctrl) && TC().act(`raid:bomb:${r.id}:${wing.id}`).ok);
+    // (more than one group can lie there, and not each has a target)
+    const target = s.regions.find((r: any) => s.nations.GER.atWar.includes(r.ctrl) && wings.some((w: any) => TC().act(`raid:bomb:${r.id}:${w.id}`).ok));
     expect(target).toBeTruthy();
     expect(TC().lessonNow({}).stamped).toContain('raid');
     expect(air()).toBe(true);

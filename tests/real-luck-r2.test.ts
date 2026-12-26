@@ -8,8 +8,9 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { customLook, customSandbox, type CustomSpec } from '../unreal/TheaterCommand/Rules/custom-bridge';
 import { liveTicket } from '../src/battle/land/live';
+import { LAND } from '../src/battle/land/rules';
 import { landTicket, handBack } from '../src/battle/land/ticket';
-import { REALLUCK, cardChance, chanceFrom, exchangeAt, middles, pointAt, shareUnder, verdictR, zOf } from '../src/battle/land/realluck';
+import { REALLUCK, cardChance, chanceFrom, exchangeAt, meetingOf, middles, pointAt, shareUnder, verdictR, zOf } from '../src/battle/land/realluck';
 import { billSpread, realLuckFor, realLuckOn, setRealLuck } from '../src/campaign/realluck';
 import { assess, chanceOn, createGame } from '../src/campaign/game';
 import { startOpen } from '../src/campaign/staff';
@@ -162,9 +163,16 @@ describe('Luck like real battles, on: the field', () => {
     expect(mean(lost)).toBeLessThan(0.23);
   });
   it('says what this army would stand, not what any army does', () => {
-    const o = cases.flatMap((c) => c.out).find((x) => x.how === 'spent')!;
-    expect(o.brokeBy!.drawn).toBe(true);
-    expect(o.lines[0]).toMatch(/more men than it could stand that day/);
+    const spent = cases.flatMap((c) => c.out).filter((x) => x.how === 'spent');
+    for (const o of spent) {
+      expect(o.brokeBy!.drawn).toBe(true);
+      // (`worn` is kept to three places and `early` read before the rounding: an army at the bound itself may read either way.)
+      if (Math.abs(o.brokeBy!.worn - LAND.early) > 0.0005) expect(o.brokeBy!.early).toBe(o.brokeBy!.worn < LAND.early ? true : undefined);
+      // (An army called off with hardly a loss lost no "more men than it could stand": the land testers, 26 December 2026.)
+      expect(o.lines[0]).toMatch(o.brokeBy!.early ? /: its generals saw no way to win that day/ : /: it had lost more men than it could stand that day/);
+    }
+    expect(spent.some((o) => !o.brokeBy!.early)).toBe(true);
+    expect(spent.some((o) => o.brokeBy!.early)).toBe(true);
   });
   it('is booked by the campaign as he watched it: the same winner, the same name, the beaten side\'s loss near the field\'s', () => {
     // (Seed 1 is a win that cost the attack the larger share on the field, and the enemy the larger once he is pursued.)
@@ -231,6 +239,33 @@ describe('Luck like real battles: the arithmetic', () => {
     }
     expect(pointAt(0.5, 0.1)).toBeCloseTo(0.1, 6);
     expect(shareUnder(zOf(0.3))).toBeCloseTo(0.3, 5);
+  });
+});
+
+describe('Luck like real battles: what the card does not price', () => {
+  const X = REALLUCK.exchange, at = { terrain: 'plains', size: X.size.from, numbers: 1, dug: 0, tanks: 0 };
+  it('the usual meeting is what a place alone says, so a bar shown on a guess gives nothing away', () => {
+    for (const o of [0.6, 1, 3]) for (const g of ['plains', 'marsh', 'desert']) expect(exchangeAt(o, { ...at, terrain: g })).toBeCloseTo(exchangeAt(o, g), 9);
+  });
+  it('bigger armies, more divisions for the same strength and men dug in each wear an attack faster; tanks in a swamp too, and only there', () => {
+    const was = exchangeAt(1, at);
+    expect(exchangeAt(1, { ...at, size: 1 })).toBeLessThan(was);
+    expect(exchangeAt(1, { ...at, size: 12 })).toBeGreaterThan(was);
+    expect(exchangeAt(1, { ...at, numbers: 2 })).toBeGreaterThan(was);
+    expect(exchangeAt(1, { ...at, dug: 1 })).toBeGreaterThan(was);
+    expect(exchangeAt(1, { ...at, tanks: 1 })).toBe(was);
+    expect(exchangeAt(1, { ...at, terrain: 'marsh', tanks: 1 })).toBeGreaterThan(exchangeAt(1, { ...at, terrain: 'marsh' }));
+  });
+  it('is read off the ticket\'s own corps', () => {
+    const L = look({ ...spec(3, 2), luck: true }), M = meetingOf(L.ticket), divs = (s: 'att' | 'def'): number => L.ticket[s].forces.reduce((n, f) => n + f.divs, 0);
+    expect(M.terrain).toBe(L.ticket.place.terrain);
+    expect(M.size).toBeCloseTo((divs('att') + divs('def')) / 2, 6);
+    expect(M.numbers).toBeCloseTo(divs('att') / divs('def'), 6);
+    const t = structuredClone(L.ticket);
+    for (const f of t.def.forces) f.dug = true;
+    expect(meetingOf(t).dug).toBe(1);
+    // (an army that stands in works is a harder nut on the field than the card says, so its middle is drawn the lower)
+    expect(realLuckFor(t).real!.mid.def).toBeLessThan(realLuckFor({ ...t, def: { ...t.def, forces: t.def.forces.map((f) => ({ ...f, dug: false })) } }).real!.mid.def);
   });
 });
 

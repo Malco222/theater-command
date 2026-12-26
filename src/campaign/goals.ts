@@ -40,6 +40,12 @@ export interface Goal {
    * playtester's finding 5 on 84.3.1: "Not one step back" was won at peace when Germany came in 1943).
    */
   war?: { with: string; from: number };
+  /**
+   * An endurance goal whose ground only this enemy could take back: once he is beaten it is won the month it holds. (The
+   * second playtest of late wars, 26 December 2026: "A second front" was won in December 1944, 17 months after Germany
+   * had fallen to the army that landed, and a month after the whole war was.)
+   */
+  over?: string;
   /** A goal of holding out: the nation is still in the war after this many weeks of it, four to a month. */
   outlast?: number;
   /** Cities that must be under the nation's own flag: one an ally keeps for it does not count. */
@@ -132,6 +138,11 @@ const warSince = (g: Game, a: string, b: string): number | undefined => g.flags[
 const warOver = (g: Game, nat: string, goal: Goal): boolean =>
   !!goal.war && warSince(g, nat, goal.war.with) !== undefined && !g.nations[nat].atWar.includes(goal.war.with);
 
+/** Two enemies to beat, an ocean apart: the army that was ashore against the first may be on its way to the second when he falls. */
+const twoFoes = (goal: Goal): boolean => (goal.beaten?.length ?? 0) > 1;
+/** True once the one enemy who could take back what a goal asks for is beaten (Goal.over). */
+const foeGone = (g: Game, goal: Goal): boolean => { const x = goal.over ? g.nations[goal.over] : undefined; return !!x && !x.alive && !x.dormant; };
+
 /**
  * The last month that counts toward a goal in this campaign: the book's, unless its clock is a war (see Goal.war) that
  * came later than history's, or has not come at all (Infinity: nothing is decided yet).
@@ -142,11 +153,16 @@ export function goalEndsIn(g: Game, nat: string, goal: Goal): number {
   return since === undefined ? Infinity : goal.until + Math.max(0, since - goal.war.from);
 }
 
-/** Weeks of war a nation has come through: every nation that moves before it has had its month when its own comes round. */
+/**
+ * Weeks of war a nation has come through: every nation that moves before it has had its month when its own comes round.
+ * The month it is giving orders for is not over, though: three weeks of it count, and the fourth when the next one opens.
+ * (Breaking the game on purpose, 26 December 2026: Poland's first press of END THE MONTH brought "VICTORY: THROUGH
+ * SEPTEMBER ... still in the war when October 1939 opens", with September's orders still to give.)
+ */
 function weeksThrough(g: Game, nat: string): number {
   // On the eve of war nobody has moved yet, whatever the order of play says.
   const moved = g.flags.eve !== 1 && g.phase >= g.order.indexOf(nat);
-  return (g.turn - 1) * 4 + (moved ? 4 : 0);
+  return (g.turn - 1) * 4 + (moved ? 3 : 0);
 }
 
 /** The week of the war in which a beaten nation fell, counting four to a month. */
@@ -223,7 +239,7 @@ export function goalChecks(g: Game, nat: string, goal: Goal): GoalCheck[] {
   if (goal.ashore) {
     const where = new Set(goal.ashore.in);
     const stands = (reg: number): boolean => { const r = g.regions[reg]; return where.has(r.owner) && !r.overseas && r.nb.length > 0; };
-    out.push({ label: goal.ashore.label, done: g.corps.some((c) => c.nat === nat && !c.dead && c.kind !== 'fort' && stands(c.reg)), kind: 'ashore' });
+    out.push({ label: goal.ashore.label, done: (twoFoes(goal) && g.flags['goal:was'] === 1) || g.corps.some((c) => c.nat === nat && !c.dead && c.kind !== 'fort' && stands(c.reg)), kind: 'ashore' });
   }
   if (goal.outlast !== undefined) {
     const fell = weeksLasted(g, nat);
@@ -258,6 +274,7 @@ export const goalBarred = (g: Game, nat: string, goal: Goal): boolean =>
 /** What the country has on the day its seat is taken: the shared set counts from it, and 'all' asks for no province already gone. */
 function markStart(g: Game, nat: string): void {
   for (const k of Object.keys(g.flags)) if (k.startsWith('goal:gone:')) delete g.flags[k];
+  delete g.flags['goal:was'];
   g.flags['goal:div0'] = fieldDivisions(g, nat);
   g.flags['goal:land0'] = landOf(g, nat);
   for (const r of g.regions) if ((r.first ?? r.owner) === nat && r.ctrl !== nat) g.flags[`goal:gone:${r.id}`] = 1;
@@ -266,7 +283,7 @@ function markStart(g: Game, nat: string): void {
 
 /** A goal that is not in play from month `from`: its time has gone by, or a later start hands it over already won. */
 const notInPlay = (g: Game, nat: string, goal: Goal, from: number): boolean =>
-  goalEndsIn(g, nat, goal) < from || (from > 1 && goal.by !== undefined && met(g, nat, goal));
+  goalEndsIn(g, nat, goal) < from || (from > 1 && (goal.by !== undefined || foeGone(g, goal)) && met(g, nat, goal));
 
 /**
  * Called once when a campaign opens in month `from`. A goal whose time has already gone by is not in play, and
@@ -308,10 +325,25 @@ function countSold(g: Game, nat: string): void {
   g.flags['goal:soldT'] = g.turn;
 }
 
-/** Looks at the player's goals and returns those decided just now. Safe to call as often as the interface likes. */
-export function judgeGoals(g: Game, nat: string): { key: GoalKey; goal: Goal; won: boolean }[] {
+/** (The same playtest.) Of two enemies to beat, the first is down and the army stands ashore: it has done its part there, and may sail for the other ocean. */
+function standAshore(g: Game, nat: string): void {
+  for (const key of GOAL_KEYS) {
+    const goal = goalOf(g, nat, key), down = (id: string): boolean => { const x = g.nations[id]; return !!x && !x.alive && !x.dormant; };
+    if (!goal?.ashore || !twoFoes(goal) || goalState(g, key) !== 'open' || !goal.beaten!.some(down)) continue;
+    if (goalChecks(g, nat, goal).find((c) => c.kind === 'ashore')?.done) g.flags['goal:was'] = 1;
+  }
+}
+
+/**
+ * Looks at the player's goals and returns those decided just now. Safe to call as often as the interface likes.
+ * `early`: the last month is over and the others are still at their moves, so a goal with a last month is not lost yet.
+ * (The playtest of late wars, 26 December 2026: America besieged Tokyo from October 1945, Japan gave up as December was
+ * played out, and the card that told of it read "VICTORY ON TWO OCEANS: THE CHANCE IS GONE".)
+ */
+export function judgeGoals(g: Game, nat: string, early = false): { key: GoalKey; goal: Goal; won: boolean }[] {
   const out: { key: GoalKey; goal: Goal; won: boolean }[] = [];
   countSold(g, nat);
+  standAshore(g, nat);
   for (const key of GOAL_KEYS) {
     const goal = goalOf(g, nat, key);
     if (!goal || goalState(g, key) !== 'open') continue;
@@ -325,12 +357,13 @@ export function judgeGoals(g: Game, nat: string): { key: GoalKey; goal: Goal; wo
     }
     else if (!g.nations[nat].alive) won = false;
     // (A goal whose clock runs from a war is judged the month that war ends, if it ends first: b434.)
-    else if (goal.until !== undefined) { if (g.turn > goalEndsIn(g, nat, goal) || warOver(g, nat, goal)) won = ok; }
+    // (Nor does one that asks for ground only an enemy now beaten could take back wait for its date: Goal.over.)
+    else if (goal.until !== undefined) { if (g.turn > goalEndsIn(g, nat, goal) || warOver(g, nat, goal)) won = ok; else if (ok && foeGone(g, goal)) won = true; }
     // A goal that asks for an army ashore when the enemy falls is settled the day he falls: arriving afterwards is no victory.
     else if (goal.ashore && goal.beaten?.length && goal.beaten.every((id) => { const x = g.nations[id]; return !!x && !x.alive && !x.dormant; })) won = ok && g.turn <= goalEnds(goal) + 1;
     // What stands when the month after the last one opens still counts: an ally may have finished the job.
     else if (ok && g.turn <= goalEnds(goal) + 1) won = true;
-    else if (g.turn > goalEnds(goal)) won = false;
+    else if (g.turn > goalEnds(goal) + (early ? 1 : 0)) won = false;
     if (won === null) continue;
     // (A goal the war could not offer was never the player's to lose.)
     if (!won && goalBarred(g, nat, goal)) { g.flags[`goal:${key}`] = 3; continue; }
@@ -340,8 +373,8 @@ export function judgeGoals(g: Game, nat: string): { key: GoalKey; goal: Goal; wo
     // A goal settled by a nation's fall is dated to the week it fell.
     const fell = g.nations[nat].fellOn;
     if (fell && !g.nations[nat].alive) Object.assign(g.headlines[g.headlines.length - 1], { turn: fell.turn, week: fell.week });
-    // A goal won by lasting is dated to the last week the nation came through.
-    else if (goal.outlast !== undefined) Object.assign(g.headlines[g.headlines.length - 1], { turn: Math.max(1, weeksThrough(g, nat) / 4), week: 4 });
+    // A goal won by lasting is dated to the end of the month it had to last through.
+    else if (goal.outlast !== undefined) Object.assign(g.headlines[g.headlines.length - 1], { turn: Math.max(1, goalEnds(goal)), week: 4 });
     out.push({ key, goal, won });
   }
   return out;

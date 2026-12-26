@@ -29,6 +29,7 @@
 #include "Battle/AirView.h"
 #include "Battle/ArmsSound.h"
 #include "Battle/DeepSound.h"
+#include "Battle/ScreenRest.h"
 #include "Battle/ShipAlarm.h"
 #include "Battle/AirTips.h"
 #include "Battle/AirVapour.h"
@@ -219,6 +220,11 @@ struct FAirBattleState
 	FVector RoamAsked = FVector::ZeroVector;
 	std::vector<int> RoamHeld;
 	bool bRoamHand = false, bRoamSaid = false;
+	/** (The same row) For how long the picture has stood since it was last cut, whoever has it, whether his own went over to
+	 * another formation last frame, and whether another shot is to have it within a few seconds (PictureStands): no picture
+	 * stands for a blink between two others. The last look back that waits for that holds the clock as it does when it is on. */
+	AirRoam::Stands Stood;
+	bool bHeldCut = false, bShotNear = false, bLookWaits = false;
 	/** (Release 2) The Battle rules card's "The survivors fly home" (FLandLive's rule "flyLastShot"), read once as the battle opens: the
 	 * last shot, the battle time the aircraft are drawn at once the battle is over (-1 before), and for how many real seconds
 	 * they have been flown on (AirBattleLast.cpp). Off, nothing of it runs, and the picture stands as the battle ends. */
@@ -532,9 +538,14 @@ struct FAirBattleState
 	/** He passes a quiet stretch over (N; AAirBattle::PassGoesOn), and the battle second he began at. */
 	bool bPassing = false;
 	double PassFrom = 0.0;
+	/** One passed over for him while he touches nothing (the row quietpass; AAirBattle::Watches). */
+	ScreenRest::QuietPass QuietPass;
+	AirMoments::ByItself ByItself;
 	/** "Say what an order does" (flyOrderWords, 25 December 2026): the order last given to squadrons in hand, by its action
 	 * word, and when (real seconds); its sentence stands over the orders for a moment (SAirBattleScreen::PaintFoot). */
 	bool bOrderWords = false;
+	/** He has given an order in this battle (AAirBattle::Order). */
+	bool bOrderGiven = false;
 	FString Ordered;
 	double OrderedAt = -1.0e9;
 	/** (The same row) What he ordered and how the height went, and the one line the result's card draws from it after a

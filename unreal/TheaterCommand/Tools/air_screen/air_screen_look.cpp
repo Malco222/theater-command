@@ -13,7 +13,8 @@
 //   given with a key), watch=<id> (the squadron followed), cut=<real seconds>
 //   (that far into the black of the row flyTimeCut; with the row flyStraightIn, into its blink, and lift=<real seconds> that
 //   far out of it again), film (in the opening film's frame), paints=<n> (the last paint n times over, to time it),
-//   rest=<real seconds> (the row stepback: he has touched nothing for so long; the pointer, clicks and keys come after it),
+//   rest=<real seconds> (the rows stepback and quietpass: he has touched nothing for so long; the pointer, clicks and keys
+//   come after it),
 //   then=<real seconds> (so long after those)
 
 #include "Battle/AirBattle.h"
@@ -74,6 +75,13 @@ void AAirBattle::TakeFighters()
 bool AAirBattle::NextMomentOn()
 {
 	return ClearHudOn() && FLandLive::RuleNow(TEXT("flyNextMoment"));
+}
+
+void AAirBattle::Watches(double Real, bool bIdle, bool bTouched)
+{
+	FAirBattleState& S = *State;
+	const bool bQuiet = bIdle && FLandLive::RuleNow(TEXT("quietpass")) && S.bNextMoment && !S.bPassing && !S.bClose && S.LockKey < 0 && S.Moments.Quiet();
+	if (S.QuietPass.Step(Real, bQuiet, S.Moments.OnlyFlak() ? ScreenRest::QuietPass::UnderFlak : ScreenRest::QuietPass::InTheAir, bTouched, !S.Moments.Quiet())) std::printf("the quiet passes by itself\n");
 }
 
 void AAirBattle::NextMoment()
@@ -175,6 +183,7 @@ int main(int Argc, char** Argv)
 	S.Clock.SetRealPace(FLandLive::RuleNow(TEXT("airRealPace")));
 	S.Desk.SetSecond(S.Clock.SecondS(S.Board.Scale));
 	S.Desk.SetHomeWords(true);
+	S.Desk.SetChanceBar(true);
 	const std::string Me = Asked.count("me") ? Asked["me"] : S.Recording.Views.front().Head.Me;
 	S.Desk.SetDefendRead(Me == "def");
 	S.Desk.Begin(S.Board, Me);
@@ -251,7 +260,7 @@ int main(int Argc, char** Argv)
 		std::stringstream Gave(Asked["gave"]);
 		for (std::string One; std::getline(Gave, One, ';');) S.Ledger.Took(One, true);
 	}
-	if (S.bCard && S.bOrderWords) S.NextTime = AirNextTime::Tip(AirNextTime::DayOf(S.Card, S.Words.Tags, S.Desk.MySideIndex(), FLandLive::RuleNow(TEXT("flySendEscort")), S.Desk.Board().bNight, S.Desk.Head().Contact >= 0.0, S.Desk.Head().Night), S.Ledger);
+	if (S.bCard && S.bOrderWords) S.NextTime = AirNextTime::Tip(AirNextTime::DayOf(S.Card, S.Words.Tags, S.Desk.MySideIndex(), FLandLive::RuleNow(TEXT("flySendEscort")), S.Desk.Board().bNight, S.Desk.Head().Contact >= 0.0, S.Desk.Head().Night, S.Desk.Head().Ratio), S.Ledger);
 	S.Note = Asked["note"];
 	if (Asked["hand"].rfind("ids:", 0) == 0)
 	{

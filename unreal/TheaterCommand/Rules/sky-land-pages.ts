@@ -63,7 +63,7 @@ export function weatherPage(s: Game, up: boolean): RoomPage | null {
       const lines = [SKY_MEANS[sky], forecastTold(s, nat, z)], tones = [sky === 'closed' ? 'red' : sky === 'cloud' ? 'amber' : 'green', ''];
       if (on) {
         const n = stationsFor(s, nat, z).length;
-        lines.push(q >= 1 ? 'Forecast: GOOD. Your raids, landings and attacks here pick the best days.' : q > 0 ? `Forecast: FAIR, from ${n === 1 ? 'one station' : `${n} stations`}. One more makes it good.`
+        lines.push(q >= 1 ? 'Forecast: GOOD.' : q > 0 ? `Forecast: FAIR, from ${n === 1 ? 'one station' : `${n} stations`}. One more makes it good.`
           : comesFrom(z).length ? `Forecast: A GUESS. Its weather comes from ${listed(comesFrom(z).map(zoneName))}, and nobody of yours watches there.` : 'Forecast: A GUESS.');
         tones.push(q >= 1 ? 'green' : q > 0 ? '' : 'muted');
       }
@@ -115,7 +115,7 @@ export function weatherPage(s: Game, up: boolean): RoomPage | null {
           const odds = Math.round(stationRaidOdds(s, nat, x) * 100);
           return {
             nat: x.nat, title: `${s.nations[x.nat].adj.toUpperCase()} WEATHER ${x.kind === 'ship' ? 'SHIP' : 'POST'}  \u00B7  ${(x.kind === 'ship' ? s.seas[x.at].name : placeName(s.regions[x.at].name)).toUpperCase()}`,
-            lines: [`A chance of about ${odds}%${x.kind === 'post' ? ', fewer if troops guard it' : ''}.`],
+            lines: [`A chance of about ${odds}%${x.kind === 'post' ? ', less if troops guard it' : ''}.`],
             buttons: [{ label: 'SEND A RAIDING PARTY', act: `wx:raid:${x.kind}:${x.at}:${x.nat}`, ok: why === null, tip: why ?? `${money(WXS.raid.cost)}. You hear at once whether it got through.` }, ...(x.kind === 'post' ? [see(x.at)] : [])],
           };
         }),
@@ -143,7 +143,7 @@ const strikes = (p: number): string => (p >= 0.01 ? `Partisans may strike a rail
 
 /** What a province or a country gives, in words: '115 money, 2.1 supplies and 3 oil'. */
 function gives(pp: number, goods: number, oil: number): string {
-  return listed([`${money(pp)} for the treasury`, ...(goods >= 0.05 ? [`${tenth(goods)} supplies`] : []), ...(oil >= 0.05 ? [`${tenth(oil)} oil`] : [])]);
+  return listed([`${money(pp)} for the treasury`, ...(goods >= 0.05 ? [`${tenth(goods)} ${tenth(goods) === '1' ? 'supply' : 'supplies'}`] : []), ...(oil >= 0.05 ? [`${tenth(oil)} oil`] : [])]);
 }
 
 function provinceRow(s: Game, x: OccupiedRow, up: boolean): PageRow {

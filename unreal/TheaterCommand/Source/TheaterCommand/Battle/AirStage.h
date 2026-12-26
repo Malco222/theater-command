@@ -398,8 +398,11 @@ public:
 	bool ShipModel(int32 Id, FString& OutFile, FVector& OutStretch) const;
 	/** The deck under a world point where it lies over a ship of the stage (her waterline where she lies now, settled,
 	 * and her deck's height above it, as her looks lay a burst): the effects kit's ground there, so a hit not on armour
-	 * bursts on her deck, not at the sea inside her hull. False off every ship, and over a ship going down. */
-	bool DeckUnder(const FVector& WorldAt, FVector& OutDeck) const;
+	 * bursts on her deck, not at the sea inside her hull. False off every ship, and over a ship going down.
+	 * Across over 0: for what stands that many metres wide on her (water that breaks aboard): the nearest place with a level
+	 * deck or roof under most of it, a metre along her and four across at the most (ShipDecks::Seat). Laid at the one point
+	 * under it, one fall of water in ten stood on a funnel's rim or a lamp's roof with the rest of its foot in the air. */
+	bool DeckUnder(const FVector& WorldAt, FVector& OutDeck, double Across = 0.0) const;
 	/** Ship Id's funnels, bow to stern, where her model has them: each the middle of its top where she lies now (world,
 	 * X Y Z) and its width there in metres (W), for the effects kit's funnel smoke. False if her model has none the stage
 	 * can find (it finds them by their dark caps), or she is going down or gone. */
@@ -414,6 +417,9 @@ public:
 	 * False for a ship drawn with the kit's code-built miniature (no model file), a model without the socket, or a ship
 	 * going down, gone or out of the player's sight. */
 	bool SocketAt(int32 Id, const FString& Name, FVector& OutWorld, FVector& OutWay) const;
+	/** Where ship Id's own searchlight on that side stands as she is drawn now (world; Battle/ShipLamps). False for a ship not
+	 * drawn with a finer model, one that carries none, or one gone, out of sight or in two. */
+	bool SearchlightAt(int32 Id, bool bStarboard, FVector& OutWorld) const;
 	/** One of ship Id's light guns fires (ShipGuns' streams; Stream, the key's part under 64: a mount's two are 2 M and 2 M + 1) at
 	 * Aim (world): InOutMuzzle, where ShipGuns' even rows have it, becomes the muzzle of a real gun on her model that looks that
 	 * way (its sockets "aa.1" and on; Battle/ShipGunPlaces says which, and it keeps it through the burst), where she lies this
@@ -603,7 +609,11 @@ public:
 	int32 CrewLeaves(int32 Id, double Now, bool bQuick, int32 Over);
 	/** The scene shows a man of hers going over the side at WorldAt: the one of her crew who stands nearest at that rail is his,
 	 * and goes from it. Where he stood (world); false where none stood within some twelve metres, or her men are not shown. */
-	bool CrewGoesOver(int32 Id, const FVector& WorldAt, FVector& OutWorld);
+	bool CrewGoesOver(int32 Id, const FVector& WorldAt, FVector& OutWorld, bool& bOutSlides, uint32& OutWhose);
+	/** (bOutSlides) His ship has rolled so far that he does not leap but climbs over the rail and slides down her side, and her crew
+	 * draws him until he is in the sea: true while he is on his way, OutWorld where he is; false once he is in it, OutWorld where he went
+	 * in (untouched where nobody knows, her men not having been shown). */
+	bool CrewSlides(int32 Id, uint32 Whose, FVector& OutWorld) const;
 	/** Whether a man who goes into the sea at WorldAt is near enough to the eye, as of the last frame, for his splash to show. */
 	bool ShowsCrewSplash(const FVector& WorldAt) const;
 	/** (An air battle's.) Where men have gone into the sea since this was last asked, those near enough to show: the scene's
@@ -856,7 +866,7 @@ private:
 	/** (LayFine.) A ship just laid gets her crew, and her model's still figures are left out. */
 	void LayCrew(FShip& Ship);
 	/** (Hit, Sink.) What befell her, told to her crew. Strike as Hit's; Side as Hit's (plus her port side). */
-	void CrewStruck(const FShip& Ship, const FString& Strike, double Side, double Now);
+	void CrewStruck(const FShip& Ship, const FString& Strike, double Side, double Now, int32 Roof = INDEX_NONE, const FVector& Mine = FVector::ZeroVector);
 	void CrewSinks(const FShip& Ship, double Now);
 	/** (Advance.) Every crew in sight, as its ship lies now. */
 	void ShowCrews(double Now);

@@ -82,6 +82,7 @@ namespace LandEye
 		case Grand::Rise: return "rise";
 		case Grand::Charge: return "charge";
 		case Grand::Barrage: return "barrage";
+		case Grand::Blaze: return "blaze";
 		}
 		return "?";
 	}
@@ -107,6 +108,7 @@ namespace LandEye
 		GrandLookCount = GrandFlownCount = 0;
 		GrandStage = 0;
 		GrandDue = -1.0;
+		bGrandLong = false;
 		GrandBodies.clear();
 		GrandHidden.clear();
 		GrandBursts.clear();
@@ -181,6 +183,9 @@ namespace LandEye
 		{
 			++GrandLookCount;
 			GrandStage = 1;
+			// (none found for long: among hedges and woods few stand near and open, and one a little farther off is better
+			// than none)
+			bGrandLong = Real - (GrandLog.empty() ? Set.GrandFirst - Set.GrandSoonest : GrandLog.back().CutReal) > Set.GrandSoonest + 20.0;
 			GrandScan = GrandTry = 0;
 			GrandPart = 0;
 			GrandFor = Battle + Soon(0.25);
@@ -217,12 +222,13 @@ namespace LandEye
 				GrandWeigh(GrandBodies[GrandScan]);
 			}
 			if (ShareSpent(Start, Budget)) return false;
-			GrandWeighBarrage(Battle);
+			GrandWeighBarrage();
+			GrandWeighBlaze();
 			std::stable_sort(GrandTries.begin(), GrandTries.end(), [](const GrandPlan& A, const GrandPlan& B) { return A.Score > B.Score; });
 			// (the best few of each kind, and two of those that look much alike: a wood that hides one company's line from
 			// one end must not use up the look)
 			std::vector<GrandPlan> Best;
-			int Taken[5] = { 0, 0, 0, 0, 0 };
+			int Taken[Grands] = {};
 			for (GrandPlan& P : GrandTries)
 			{
 				if (Best.size() >= 32) break;
@@ -646,12 +652,13 @@ namespace LandEye
 						{
 							const double Gap = LevelGap(Leads[K], P.Eye);
 							Nearest = std::min(Nearest, Gap);
-							const double On = 0.35 + 0.65 * Smooth((60.0 - Gap) / 45.0);
+							const double On = LeadShare(Gap);
 							Vec L = Middles[K] * (1.0 - On) + Leads[K] * On;
 							// (each as far off as the other, so the turn is even: a direction, not a place between)
 							const Vec A = (Middles[K] - P.Eye).Unit(), C = (Leads[K] - P.Eye).Unit();
 							const Vec D = (A * (1.0 - On) + C * On).Unit();
 							// (and short of her: the asks after what screens the picture look no farther than what it is of)
+							// (how high it looks is laid with the eye's own height: GrandCharge)
 							L = P.Eye + D * std::max(9.0, std::min(LevelGap(L, P.Eye), Gap - 6.0));
 							L.Z = Floor + 1.4 + LevelGap(L, P.Eye) * TanOf(Lens) * 0.16;
 							P.Looks.push_back(L);
@@ -674,14 +681,16 @@ namespace LandEye
 		}
 	}
 
-	void Director::GrandWeighBarrage(double Battle)
+	void Director::GrandWeighBarrage()
 	{
 		if (GrandAsked == Grand::None ? GrandLast == Grand::Barrage : GrandAsked != Grand::Barrage) return;
 		const double T = GrandFor;
 		const double Length = Set.GrandShort + 0.5 + 0.7 * GrandRoll() * std::max(0.0, Set.GrandLong - Set.GrandShort - 0.5);
-		// The heavy rounds that land in its time, as far as they are known, and those of the last moments.
+		// The heavy rounds that land in its time, as far as they are known, and those of the last moments: with
+		// Settings::bThere of the last six seconds, each worth half of one to come, for where they fell the next ones fall
+		// (a live battle knows its rounds some seconds ahead, and in eight of them no place had three together in those).
 		std::vector<Vec> Lands;
-		const double From = T - Soon(1.5), To = T + Soon(Length);
+		const double From = T - Soon(Set.bThere ? 6.0 : 1.5), To = T + Soon(Length);
 		auto It = std::lower_bound(Heavy.begin(), Heavy.end(), From, [this](int I, double V) { return Rec->Rounds[static_cast<size_t>(I)].L < V; });
 		for (; It != Heavy.end() && Lands.size() < 90; ++It)
 		{
@@ -689,7 +698,6 @@ namespace LandEye
 			if (Rd.L > To) break;
 			Lands.push_back(Vec(Rd.X, Rd.Y, Rd.L >= T ? 1.0 : 0.0));
 		}
-		(void)Battle;
 		constexpr double Round = 65.0;
 		// (a live battle knows its rounds only a little ahead: those few seconds must hold their share)
 		const double Known = Rec->bLive && !Rec->bOver ? std::clamp((Rec->Fought - T) / std::max(0.1, To - T), 0.2, 1.0) : 1.0;
@@ -698,15 +706,16 @@ namespace LandEye
 		std::vector<std::pair<int, Vec>> Places;
 		for (const Vec& P : Lands)
 		{
-			int N = 0;
+			int N = 0, Past = 0;
 			double X = 0.0, Y = 0.0;
 			for (const Vec& Q : Lands)
 				if (LevelGap(P, Q) < Round)
 				{
-					N += Q.Z > 0.5 ? 1 : 0;
+					++(Q.Z > 0.5 ? N : Past);
 					X += Q.X;
 					Y += Q.Y;
 				}
+			if (Set.bThere && N >= 2) N += Past / 2;
 			if (N < Least) continue;
 			int All = 0;
 			for (const Vec& Q : Lands) All += LevelGap(P, Q) < Round ? 1 : 0;
@@ -723,7 +732,61 @@ namespace LandEye
 			if (!bNear) Apart.push_back(P);
 			if (Apart.size() >= 3) break;
 		}
-		if (Apart.empty()) return;
+		std::vector<GrandPlace> Of;
+		for (const auto& P : Apart)
+		{
+			Of.emplace_back();
+			Of.back().Mid = P.second;
+			Of.back().Count = 0.9 * std::min(1.0, P.first / 10.0);
+		}
+		GrandOver(Grand::Barrage, Length, Of);
+	}
+
+	void Director::GrandWeighBlaze()
+	{
+		if (!Here.Blazes || (GrandAsked == Grand::None ? GrandLast == Grand::Blaze : GrandAsked != Grand::Blaze)) return;
+		const double Length = Set.GrandShort + 1.0 + 0.6 * GrandRoll() * std::max(0.0, Set.GrandLong - Set.GrandShort - 1.0);
+		std::vector<World::Blaze> Burn;
+		Here.Blazes(Burn);
+		std::stable_sort(Burn.begin(), Burn.end(), [](const World::Blaze& A, const World::Blaze& B) { return A.Strong > B.Strong; });
+		const Vec Goes(Rec->Weather.bWind ? Rec->Weather.WindX : 2.6, Rec->Weather.bWind ? Rec->Weather.WindY : 1.2, 0.0); // (as the effects' smoke drifts)
+		std::vector<GrandPlace> Of;
+		for (const World::Blaze& F : Burn)
+		{
+			// (one fire's stretches are one place)
+			bool bHas = F.Strong < 0.35;
+			for (const GrandPlace& P : Of) bHas = bHas || LevelGap(P.Mid, Vec(F.X, F.Y, 0.0)) < 60.0;
+			if (bHas || Of.size() >= 3) continue;
+			double Strong = 0.0, X = 0.0, Y = 0.0, Span = 0.0;
+			for (const World::Blaze& Q : Burn)
+				if (std::hypot(Q.X - F.X, Q.Y - F.Y) < 60.0)
+				{
+					Strong += Q.Strong;
+					X += Q.Strong * Q.X;
+					Y += Q.Strong * Q.Y;
+				}
+			GrandPlace P;
+			P.Mid = Vec(X / Strong, Y / Strong, 0.0);
+			for (const World::Blaze& Q : Burn)
+				if (std::hypot(Q.X - F.X, Q.Y - F.Y) < 60.0) Span = std::max(Span, std::hypot(Q.X - P.Mid.X, Q.Y - P.Mid.Y) + Q.Wide);
+			bool bHidden = false;
+			for (size_t K = 0; K < GrandHidden.size() && !bHidden; ++K) bHidden = LevelGap(P.Mid, GrandSpot(GrandHidden[K], GrandFor)) < 60.0;
+			if (bHidden) continue;
+			P.Count = 0.9 * std::min(1.0, Strong / 1.6);
+			P.Wide = std::clamp(2.4 * Span, 34.0, 70.0);
+			P.Near = 24.0 + Span;
+			P.Far = 190.0;
+			P.Best = 70.0;
+			P.Smoke = Goes.Length() > 0.3 ? Goes.Unit() : Vec();
+			Of.push_back(P);
+		}
+		GrandOver(Grand::Blaze, Length, Of);
+	}
+
+	void Director::GrandOver(Grand Of, double Length, const std::vector<GrandPlace>& Places)
+	{
+		if (Places.empty()) return;
+		const double T = GrandFor;
 		// His men who could stand between: up or on a knee, or in a trench, within reach of one of the places.
 		struct Man { Vec At; double Top = 1.75; int Track = -1; };
 		std::vector<Man> His;
@@ -735,21 +798,21 @@ namespace LandEye
 			if (!B || B->Side != Set.Own) continue;
 			const Vec At = GrandSpot(static_cast<int>(I), T);
 			bool bReach = false;
-			for (const auto& P : Apart) bReach = bReach || (LevelGap(At, P.second) < 330.0 && LevelGap(At, P.second) > 80.0);
+			for (const GrandPlace& P : Places) bReach = bReach || (LevelGap(At, P.Mid) < P.Far && LevelGap(At, P.Mid) > P.Near - 10.0);
 			if (!bReach) continue;
 			const LandFeed::Change* const C = LandFeed::ChangeAt(Tr, T);
 			if (C && C->Pose == "mounted") continue;
 			His.push_back({ At, Reaches(C), static_cast<int>(I) });
 		}
 		RaySteps += static_cast<long>(Rec->Tracks.size() / 4);
-		for (const auto& Place : Apart)
+		for (const GrandPlace& Place : Places)
 		{
-			const Vec Mid = Place.second;
-			const double Floor = HeightAt(Mid.X, Mid.Y), Count = 0.9 * std::min(1.0, Place.first / 10.0);
+			const Vec Mid = Place.Mid;
+			const double Floor = HeightAt(Mid.X, Mid.Y), Count = Place.Count;
 			auto Lay = [&](GrandPlan& P)
 			{
 				const double Dist = LevelGap(P.Eye, Mid);
-				P.Of = Grand::Barrage;
+				P.Of = Of;
 				P.Length = Length;
 				P.From = T;
 				P.Aim = Vec(Mid.X, Mid.Y, Floor + 5.0);
@@ -766,8 +829,9 @@ namespace LandEye
 			{
 				const Man& M = His[I];
 				const double Dist = LevelGap(M.At, Mid);
-				if (Dist < 90.0 || Dist > 330.0) continue;
+				if (Dist < Place.Near || Dist > Place.Far) continue;
 				const Vec Way1 = (Mid - M.At).Unit(), Side1(Way1.Y, -Way1.X, 0.0);
+				if (Way1.Dot(Place.Smoke) < -0.5) continue; // (its smoke would come over them and the lens)
 				Post S;
 				S.At = M.At;
 				S.Own = M.Top;
@@ -782,7 +846,7 @@ namespace LandEye
 					if (Q.Track != M.Track && S.Who.size() < 8) S.Who.push_back(Q.Track);
 				}
 				if (S.Mates < 3) continue;
-				S.Score = 0.5 * std::min(1.0, S.Mates / 8.0) + 0.5 * std::min(1.0, 150.0 / Dist);
+				S.Score = 0.5 * std::min(1.0, S.Mates / 8.0) + 0.5 * std::min(1.0, Place.Best / Dist);
 				Stands.push_back(S);
 			}
 			RaySteps += static_cast<long>(His.size() * std::min<size_t>(His.size(), 48) / 60);
@@ -815,15 +879,17 @@ namespace LandEye
 					P.Eye = S.At - Way1 * Behind + Vec(Way1.Y, -Way1.X, 0.0) * (2.3 * Across);
 					P.Up = std::max(1.0, S.Top + 0.25);
 					const double Dist = LevelGap(P.Eye, Mid);
-					P.Lens = std::clamp(2.0 * std::atan(62.0 / Dist / Aspect) / Rad, 14.0, 34.0);
+					P.Lens = std::clamp(2.0 * std::atan(Place.Wide / Dist / Aspect) / Rad, 14.0, 34.0);
 					P.Drift = Way1 * 0.25;
 					Lay(P);
 					P.Men = S.Mates;
 					P.Fore = S.Who;
-					P.Group = 3 * static_cast<int>(&S - Few.data()) + Across + 1 + 40 * static_cast<int>(&Place - Apart.data());
+					P.Group = 3 * static_cast<int>(&S - Few.data()) + Across + 1 + 40 * static_cast<int>(&Place - Places.data());
 					P.Score = Count + S.Score + 0.6;
 					GrandOffer(std::move(P));
 				}
+			// (a field on fire with nobody before it is a picture without the battle)
+			if (Of == Grand::Blaze) continue;
 			// A slow push in, from his own side of it.
 			Vec Rear;
 			for (const Man& M : His) Rear = Rear + M.At;
@@ -838,12 +904,37 @@ namespace LandEye
 					P.Up = 3.4;
 					P.Lens = Far < 170.0 ? 23.0 : 18.0;
 					P.Drift = (Mid - P.Eye).Unit() * 1.7;
-					P.Group = 30 + static_cast<int>((Aside + 50.0) / 25.0) + 40 * static_cast<int>(&Place - Apart.data());
+					P.Group = 30 + static_cast<int>((Aside + 50.0) / 25.0) + 40 * static_cast<int>(&Place - Places.data());
 					Lay(P);
 					P.Score = Count + 0.35 - 0.004 * std::abs(Aside);
 					GrandOffer(std::move(P));
 				}
 		}
+	}
+
+	double Director::LeadShare(double Gap)
+	{
+		return 0.35 + 0.65 * Smooth((60.0 - Gap) / 45.0);
+	}
+
+	void Director::GrandCharge(GrandPlan& P) const
+	{
+		// How high a charge looks: at the tanks' own height as the eye sees it from where it stands, a little of the picture
+		// over them. (By the ground under their middle, raised by how far off the look's place is, which is much nearer than
+		// they are: where the ground there stood 1.6 m over the lens's, it looked over their turrets.)
+		for (size_t K = 0; K < P.Looks.size(); ++K)
+		{
+			const double At = P.From + (static_cast<double>(K) - 1.0) * P.Knot;
+			const Vec Lead = GrandSpot(P.Lead, At);
+			Vec Middle;
+			for (const int I : P.Who) Middle = Middle + GrandSpot(I, At);
+			Middle = Middle * (1.0 / static_cast<double>(std::max<size_t>(1, P.Who.size())));
+			const auto UpTo = [&](const Vec& Q) { return std::atan2(HeightAt(Q.X, Q.Y) + 1.4 - P.Eye.Z, std::max(4.0, LevelGap(Q, P.Eye))); };
+			const double On = LeadShare(LevelGap(Lead, P.Eye));
+			Vec& L = P.Looks[K];
+			L.Z = P.Eye.Z + LevelGap(L, P.Eye) * std::tan(UpTo(Middle) * (1.0 - On) + UpTo(Lead) * On + std::atan(0.16 * TanOf(P.Lens)));
+		}
+		RaySteps += static_cast<long>(P.Looks.size() * (P.Who.size() / 8 + 2));
 	}
 
 	void Director::GrandLay(GrandPlan& P) const
@@ -880,11 +971,40 @@ namespace LandEye
 		return true;
 	}
 
+	bool Director::OverCrop(const Vec& Eye, const Vec& At) const
+	{
+		if (!Here.Crop) return true;
+		const Vec Way = At - Eye;
+		const double Long = LevelGap(Eye, At);
+		for (double D = 1.0; D < Long - 0.6; D += std::max(0.8, 0.07 * D))
+		{
+			const Vec P = Eye + Way * (D / Long);
+			RaySteps += 12;
+			// (the ears stand apart: a hand's height of them hides nobody)
+			if (P.Z < HeightAt(P.X, P.Y) + CropAt(P.X, P.Y) - 0.12) return false;
+		}
+		return true;
+	}
+
+	bool Director::GrandSeesPlace(const GrandPlan& P) const
+	{
+		// (the ground there or what stands up from it, at three places across the bursts)
+		const Vec& E = P.Eye;
+		const Vec To = (P.Aim - E).Unit(), Side1(To.Y, -To.X, 0.0);
+		int Seen = 0;
+		for (const double Off : { 0.0, -30.0, 30.0 }) Seen += GrandSees(E, P.Aim + Side1 * Off - Vec(0.0, 0.0, 2.0), -1) && !SmokeBetween(E, P.Aim + Side1 * Off, GrandFor) ? 1 : 0;
+		if (Seen < 2) return false;
+		// (a burning field's flames, two metres over its ground, over the corn between: from behind a rise only its smoke
+		// stood in the picture)
+		const Vec Foot = P.Aim - Vec(0.0, 0.0, 3.0);
+		return P.Of != Grand::Blaze || (GrandSees(E, Foot, -1) && OverCrop(E, Foot));
+	}
+
 	int Director::GrandParts(const GrandPlan& P) const
 	{
 		// (the start and the cheap asks, then a part for each second and a half of its way, then what it is of in sight: with
 		// Settings::bFindMen over its whole length, in two parts)
-		return 2 + static_cast<int>(std::ceil((P.Length + Tail) / 1.5)) + (Set.bFindMen && P.Of != Grand::Barrage ? 2 : 1);
+		return 2 + static_cast<int>(std::ceil((P.Length + Tail) / 1.5)) + (Set.bFindMen && !OfPlace(P.Of) ? 2 : 1);
 	}
 
 	bool Director::GrandFits(GrandPlan& P, int Part, double Battle) const
@@ -900,11 +1020,14 @@ namespace LandEye
 				if (At.X < 4.0 || At.Y < 4.0 || At.X > Rec->Ground.W - 4.0 || At.Y > Rec->Ground.H - 4.0) return false;
 			}
 			GrandLay(P);
+			if (P.Of == Grand::Charge) GrandCharge(P);
 			// (a barrage's pitch from the height it was laid at)
-			if (P.Of == Grand::Barrage)
+			if (OfPlace(P.Of))
 			{
 				const double Dist = LevelGap(P.Eye, P.Aim);
 				P.Pitch0 = P.Pitch1 = std::atan2(P.Aim.Z - 5.0 + Dist * TanOf(P.Lens) * 0.18 - P.Eye.Z, Dist);
+				// (asked first: among hedges most of them fail by it, and the look for one went by in flying their ways)
+				if (!GrandSeesPlace(P)) return false;
 			}
 			// (where a shot was left for a dark picture: not again)
 			for (const Vec& Was : DarkSpots)
@@ -985,7 +1108,7 @@ namespace LandEye
 			}
 			return true;
 		}
-		const bool bWhole = Set.bFindMen && P.Of != Grand::Barrage;
+		const bool bWhole = Set.bFindMen && !OfPlace(P.Of);
 		if (Part < Parts - (bWhole ? 2 : 1))
 		{
 			// Its way, a second and a half apart: the lens clear, the picture open.
@@ -995,6 +1118,15 @@ namespace LandEye
 			const double Over = E.Z - HeightAt(E.X, E.Y);
 			if (KeepAbove(E, 0.9).Z > E.Z + 0.02) return false;
 			if (Over < 12.0 && Here.Free && !Here.Free(E)) return false;
+			// (and between two of them: a push of 1.7 m a second went through a hedge's bank, clear of it at both ends)
+			for (const double On : { 0.5, 1.0 })
+			{
+				Vec To, There;
+				GrandPose(P, Real + On, T + Soon(Real + On), To, There);
+				if (Over < 12.0 && Here.Free && Real + On < Whole && !Here.Free(To)) return false;
+			}
+			// (a smoke round's screen before it, of those known)
+			if (SmokeWall(E, L, P.Lens, T + Soon(Real))) return false;
 			if (!RoomAt(E, -1)) return false;
 			if (Over < 9.0 && (BlockedShare(E, L, P.Lens, -1, Set.BlockedMost) > Set.BlockedMost || EdgeShare(E, L, P.Lens, -1) > Set.EdgeMost)) return false;
 			// (a wide lens low under a crown: its leaves fill the top of the picture and cost the most of all)
@@ -1012,16 +1144,9 @@ namespace LandEye
 		// clear of hedges, houses and woods, no smaller than FindGrand (four tanks driving behind a wood were seen at the two
 		// moments asked, between its trunks, and the rest of the nine seconds was trees; a rise looked after a company 340 m
 		// off, seven lines of 1,080 tall). The rise may begin with a hedge before most of them.
-		if (P.Of == Grand::Barrage)
+		if (OfPlace(P.Of))
 		{
-			Vec E, L;
-			GrandPose(P, 0.0, T, E, L);
-			// (the ground there or what stands up from it, at three places across the bursts)
-			const Vec To = (P.Aim - E).Unit(), Side1(To.Y, -To.X, 0.0);
-			int Seen = 0;
-			for (const double Off : { 0.0, -30.0, 30.0 }) Seen += GrandSees(E, P.Aim + Side1 * Off - Vec(0.0, 0.0, 2.0), -1) ? 1 : 0;
-			if (Seen < 2) return false;
-			// (and his men before them, not sunk in corn nor under the picture's edge: two as it begins, one a third on)
+			// (the place itself was asked for as it was laid: GrandSeesPlace. And his men before them, not sunk in corn nor under the picture's edge: two as it begins, one a third on)
 			for (const double Real : { 0.3, 0.35 * P.Length })
 			{
 				if (P.Fore.empty()) break;
@@ -1037,7 +1162,8 @@ namespace LandEye
 					const Vec Head(At.X, At.Y, HeightAt(At.X, At.Y) + Top - 0.2);
 					if (!InPicture(Then, Head, 0.95) || CropAt(At.X, At.Y) > Top - 0.3) continue;
 					RaySteps += 24;
-					Shown += GrandSees(Then.Eye, Head, I) ? 1 : 0;
+					// (nor behind the corn before him: his chest over it, where he stands or kneels)
+					Shown += GrandSees(Then.Eye, Head, I) && OverCrop(Then.Eye, Head - Vec(0.0, 0.0, Top > 0.9 ? 0.4 : 0.0)) ? 1 : 0;
 				}
 				if (Shown < (Real < 1.0 ? 2 : 1)) return false;
 			}
@@ -1057,16 +1183,21 @@ namespace LandEye
 				const Vec Spot = GrandSpot(Who, T + Soon(Real));
 				const Vec At(Spot.X, Spot.Y, HeightAt(Spot.X, Spot.Y) + (IsVehicleAt(static_cast<size_t>(Who)) ? 2.0 : 1.3));
 				if (!InPicture(Seen, At, 1.0)) continue;
+				// (a charge's tank from her tracks to her turret's top)
+				if (bWhole && P.Of == Grand::Charge && (!InPicture(Seen, At - Vec(0.0, 0.0, 1.7), 0.98) || !InPicture(Seen, At + Vec(0.0, 0.0, 0.4), 0.98))) continue;
 				++In;
 				if (bWhole)
 				{
+					// (nor sunk in what grows there)
 					const double High = IsVehicleAt(static_cast<size_t>(Who)) ? 2.4 : 1.75;
-					if (High < Set.FindGrand * 2.0 * LevelGap(Seen.Eye, At) * TanOf(P.Lens) || (Here.Open && !Here.Open(Seen.Eye, At))) continue;
+					if (CropAt(Spot.X, Spot.Y) > 0.62 * High || SmokeBetween(Seen.Eye, At, T + Soon(Real))) continue;
+					if (High < (bGrandLong ? 0.67 : 1.0) * Set.FindGrand * 2.0 * LevelGap(Seen.Eye, At) * TanOf(P.Lens) || (Here.Open && !Here.Open(Seen.Eye, At))) continue;
 				}
 				Clear += GrandSees(Seen.Eye, At, Who) ? 1 : 0;
 			}
-			const int Of100 = bWhole && P.Of == Grand::Rise && Real < 0.5 * P.Length ? 30 : bWhole && Real > 0.3 ? 50 : 60;
-			if (P.Of == Grand::Charge ? Clear < std::min(2, In) || In < 1 : (In < 2 || Clear * 100 < In * Of100)) return false;
+			// (where none was found for long, hedges stand before some of any line there is: two men in five will do)
+			const int Of100 = bWhole && P.Of == Grand::Rise && Real < 0.5 * P.Length ? 30 : bGrandLong ? 40 : bWhole && Real > 0.3 ? 50 : 60;
+			if (P.Of == Grand::Charge ? Clear < (bWhole && Real < 0.6 * P.Length ? 2 : std::min(2, In)) || In < 1 : (In < 2 || Clear * 100 < In * Of100)) return false;
 		}
 		return true;
 	}
@@ -1398,18 +1529,19 @@ namespace LandEye
 			const LandFeed::Change* C = LandFeed::ChangeAt(Tr, Battle);
 			if ((C && C->Pose == "mounted") || HiddenNow(static_cast<int>(I))) continue;
 			const LandFeed::Spot S = LandFeed::SpotAt(Tr, Battle);
-			Men.push_back(Vec(S.X, S.Y, 0.0));
+			Men.push_back(Vec(S.X, S.Y, S.V)); // (his pace in the place of a height)
 		}
 		RaySteps += static_cast<long>(Rec->Tracks.size() / 16);
 		if (Men.size() < 6) return false;
 		// (how many stand round each man: every so many of them asked, or all of a few)
 		const size_t Step = std::max<size_t>(1, Men.size() / 160);
-		struct Crowd { Vec At; double Of = 0.0; };
+		struct Crowd { Vec At; double Of = 0.0, Pace = 0.0; };
 		std::vector<Crowd> Crowds;
 		for (size_t I = 0; I < Men.size(); I += Step)
 		{
 			Crowd C;
-			C.At = Men[I];
+			C.At = Vec(Men[I].X, Men[I].Y, 0.0);
+			C.Pace = Men[I].Z;
 			for (size_t J = 0; J < Men.size(); J += Step) C.Of += LevelGap(Men[I], Men[J]) < 30.0 ? 1.0 : 0.0;
 			if (bClosePlaced && LevelGap(LastClose, C.At) < 90.0) C.Of *= 0.4;
 			Crowds.push_back(C);
@@ -1457,7 +1589,60 @@ namespace LandEye
 				Target = P.Look;
 				Now.Fov = P.Fov;
 			}
-		if (BestSeen < 3) return false;
+		if (BestSeen < 3)
+		{
+			// (under trees no rise shows them, and a view from high over the leaves shows nobody at all: then low among them,
+			// a few steps from one who does not stand alone and is not on his way, the lens a little over his head. In the
+			// Panama jungle a minute and a half of the film had been treetops, with eleven hundred men under them.)
+			BestSeen = 0;
+			std::vector<Vec> Asked;
+			const long From = RaySteps;
+			// (first those who stay where they are; then anybody; and only if nobody is seen elsewhere, back to where it was the
+			// last six times, the longest ago first: something is kept of what a choice may cost for those)
+			const int Passes = 2 + static_cast<int>(LowWere.size());
+			for (int Pass = 0; Pass < Passes && BestSeen == 0; ++Pass)
+			{
+				auto Spent1 = [&]() { return Set.ChooseSteps > 0 && RaySteps - From > (BestSeen > 1 ? 1L : (Pass < 2 ? 3L : 5L)) * Set.ChooseSteps; };
+				for (size_t I = 0; I < Crowds.size() && BestSeen < LowPlenty && !Spent1(); ++I)
+				{
+					const Vec& Man = Crowds[I].At;
+					if (Pass == 0 && Crowds[I].Pace > 0.4) continue;
+					if (Pass >= 2 && LevelGap(LowWere[static_cast<size_t>(Pass) - 2], Man) >= 40.0) continue;
+					bool bNear = false;
+					for (const Vec& L : LowWere) bNear = bNear || (Pass < 2 && LevelGap(L, Man) < 40.0);
+					for (const Vec& A : Asked) bNear = bNear || LevelGap(A, Man) < 15.0;
+					if (bNear) continue;
+					Asked.push_back(Man);
+					const Vec Chest(Man.X, Man.Y, HeightAt(Man.X, Man.Y) + 1.2);
+					for (int K = 0; K < 6 && BestSeen < LowPlenty && !Spent1(); ++K)
+					{
+						const Vec Base = Man + Level(Turn + K * (2.0 * Pi / 6.0)) * 7.5;
+						Pose P;
+						P.Eye = Vec(Base.X, Base.Y, HeightAt(Base.X, Base.Y) + 2.1);
+						P.Look = Chest;
+						P.Fov = 40.0;
+						Pose Q = P;
+						const Vec Along = P.Look - P.Eye;
+						Q.Eye = P.Eye + Vec(Along.Y, -Along.X, 0.0).Unit() * (CloseDrift * (Battle > Rec->End ? Set.ThereClose : Set.ShotMax * 0.7));
+						if (Here.Free && (!Here.Free(P.Eye) || !Here.Free((P.Eye + Q.Eye) * 0.5) || !Here.Free(Q.Eye))) continue;
+						if (Q.Eye.Z < HeightAt(Q.Eye.X, Q.Eye.Y) + 1.2) continue;
+						if (!SeenFrom(P.Eye, Chest, -1) || !SeenFrom(Q.Eye, Chest, -1)) continue;
+						if (BlockedShare(P.Eye, P.Look, P.Fov, -1, Set.BlockedMost) > Set.BlockedMost || ScreenShare(P.Eye, P.Look, P.Fov, -1, Set.ScreenMost) > Set.ScreenMost) continue;
+						const int Seen = std::min(MenInPicture(P, Battle, 60.0, LowPlenty, -1), MenInPicture(Q, Battle, 60.0, LowPlenty, -1));
+						if (Seen <= BestSeen) continue;
+						BestSeen = Seen;
+						BestHeart = Man;
+						Stand = P.Eye;
+						Target = P.Look;
+						Now.Fov = P.Fov;
+					}
+				}
+			}
+			if (BestSeen == 0) return false;
+			LowWere.erase(std::remove_if(LowWere.begin(), LowWere.end(), [&](const Vec& L) { return LevelGap(L, BestHeart) < 40.0; }), LowWere.end());
+			LowWere.push_back(BestHeart);
+			if (LowWere.size() > 6) LowWere.erase(LowWere.begin());
+		}
 		LastClose = BestHeart;
 		bClosePlaced = bCloseNow = true;
 		return true;

@@ -17,7 +17,8 @@
 // order to an army. With the switch off, or without war meetings and messages, nothing is read or written.
 
 import type { AllyLetter, Game, PledgeTerm } from './types';
-import { atWar, fieldArmy, headline, newsName } from './game';
+import { allied, atWar, fieldArmy, headline, newsName } from './game';
+import { fieldCtrl } from './siege';
 import { patronOf } from './world';
 import { atOnce, friendNeed, tiedRead } from './opening';
 import { KEEP_REPORTS } from './save';
@@ -47,8 +48,10 @@ export interface Parts {
   still: boolean;
   /** The month of his own last blow at an enemy of the alliance, as far as is known; -99 where none is. */
   blow: number;
-  /** He carries his share by holding alone: the months since his own last blow, where nobody blames him for them and nobody thanks him; else 0. */
+  /** He carries his share without a blow of his own, by holding most of the alliance's war or while a word of his to an ally stands open: the months since his last blow, where nobody blames him for them and nobody thanks him; else 0. */
   held: number;
+  /** A front without a blow of his own is about to count against him: the months left, where that is one or two and nothing else covers him (his alliance stands still, he carries most of its war, a word of his stands open); else 0. */
+  soon: number;
 }
 
 /** What a country carries of the war against these enemies this month. */
@@ -66,7 +69,9 @@ function workOf(g: Game, nat: string, foes: string[]): number {
     const r = g.seaReports[i];
     if ((r.attNat === nat && foes.includes(r.defNat)) || (r.defNat === nat && foes.includes(r.attNat))) w += P.sea;
   }
-  if (nat === g.human) for (const v of g.council?.pledges ?? []) if (v.by === nat && (!v.end || (v.end === 'kept' && (v.ended ?? 0) >= from))) w += P.pledge;
+  // (A favor he owes, to be named later, is no part of the war yet: the promise he gives when it is called in is. A player who
+  // owed one favor counted as carrying two attacks' worth of the war for up to a year, and was never "fading" meanwhile.)
+  if (nat === g.human) for (const v of g.council?.pledges ?? []) if (v.by === nat && v.kind !== 'favor' && (!v.end || (v.end === 'kept' && (v.ended ?? 0) >= from))) w += P.pledge;
   return w;
 }
 
@@ -81,10 +86,14 @@ function lastBlow(g: Game, me: string, foes: string[]): number {
   const air = g.airReports ?? [], sea = g.seaReports ?? [];
   for (let i = air.length - 1; i >= 0 && air[i].turn > t; i--) if (air[i].attNat === me && foes.includes(air[i].defNat)) { t = air[i].turn; break; }
   for (let i = sea.length - 1; i >= 0 && sea[i].turn > t; i--) if (sea[i].attNat === me && foes.includes(sea[i].defNat)) { t = sea[i].turn; break; }
-  for (const v of g.council?.pledges ?? []) if (v.by === me && v.end === 'kept' && (v.ended ?? -99) > t) t = v.ended!;
+  for (const v of g.council?.pledges ?? []) if (v.by === me && v.kind !== 'favor' && v.end === 'kept' && (v.ended ?? -99) > t) t = v.ended!;
   // (And the one the book remembers, where the fights that are kept no longer reach it: `callMonth` writes it down.)
   return Math.max(t, g.goodname?.blow ?? -99);
 }
+
+/** Whether the enemy stands in a country's own land: its mainland, or a large island of its own (see `home` in partsOf). */
+export const homeInvaded = (g: Game, me: string): boolean =>
+  g.regions.some((r) => r.owner === me && !r.overseas && (r.nb.length > 0 || r.vp > 1) && (atWar(g, me, r.ctrl) || r.units.some((u) => !u.dead && u.kind !== 'fort' && atWar(g, me, u.nat))));
 
 /** The part each member of the player's alliance carries, or null where he has no ally in the field beside him. */
 export function partsOf(g: Game): Parts | null {
@@ -101,28 +110,36 @@ export function partsOf(g: Game): Parts | null {
   const mine = row[0], its = work - mine.work, theirs = army - mine.army > 0 ? its / (army - mine.army) : 0;
   const even = theirs > P.floor ? mine.work / mine.army / theirs : 1;
   const since = Math.min(...foes.map((e) => Math.max(g.flags[`war:${me}:${e}`] ?? -99, g.flags[`war:${e}:${me}`] ?? -99)));
-  // (His own country: its mainland, and an island that counts for its will to fight. A pretend Japan was excused from every
-  // call for thirty months because New Zealand held Marcus Island.)
-  const home = g.regions.some((r) => r.owner === me && !r.overseas && (r.nb.length > 0 || r.vp > 0) && (atWar(g, me, r.ctrl) || r.units.some((u) => !u.dead && u.kind !== 'fort' && atWar(g, me, u.nat))));
+  // (His own country: its mainland, and a large island that counts for its will to fight. A pretend Japan was excused from every
+  // call for thirty months because New Zealand held Marcus Island, and another for two years, with 150 corps in the field,
+  // because Australia held Iwo Jima: an outpost of one point is not his country. Okinawa is.)
+  const home = homeInvaded(g, me);
   // (A circle of his own dominions does not count its mother country's part: a pretend Britain at the head of the League, with
   // four fifths of its army, was told that Canada did not mind.)
   const led = allies.every((a) => patronOf(a) === me);
   const excuse = home ? 'The enemy stands in your own country, and nobody asks more of you.' : g.turn - Math.max(1, since) < P.young ? 'This war is young, and nobody counts yet.' : mine.army < P.least ? 'Your army is small, and nobody asks more of you.' : led ? 'Your allies follow where you lead, and nobody counts your part.' : null;
   // (Holding still is fading too, however much the enemy does to him: no blow of his own for 'quiet' months, and no word given to an ally that is still open.)
   const blow = foes.length ? lastBlow(g, me, foes) : -99;
-  const idle = foes.length && !excuse && !(g.council?.pledges ?? []).some((v) => v.by === me && !v.end) ? g.turn - Math.max(blow, since) : 0;
+  // (A word that is still open keeps him from blame, and earns him no praise: a pretend Britain led by its staff, twenty months
+  // without a blow of its own, read "PULLING YOUR WEIGHT" for as long as its unkept promise to China stood, and would have
+  // been thanked for carrying its part. `gap` is the months themselves.)
+  const gap = foes.length && !excuse ? g.turn - Math.max(blow, since) : 0;
+  const idle = (g.council?.pledges ?? []).some((v) => v.by === me && !v.end && v.kind !== 'favor') ? 0 : gap;
   // (Nobody fades in a war his allies have stopped fighting too: a pretend America that had beaten Germany and Japan was "fading"
   // for the last eight months of its war, against one small enemy nobody marched on.)
   // (Nor one who carries most of the alliance's fighting, whether he attacks or holds: a pretend Germany that gave no order was
   // "fading" with nine tenths of the Axis's war on its front, and Italy, with eight British divisions before it, called it out.)
   // (He is not blamed for it, and not praised either: the same Germany on the mended rule was thanked every three months for
   // carrying its part, without an order given. Praise takes a blow of his own within the months, `sat`.)
-  const still = !(theirs > P.floor), most = work > 0 && mine.work / work >= P.most, sat = idle >= P.quiet;
+  const still = !(theirs > P.floor), most = work > 0 && mine.work / work >= P.most, sat = idle >= P.quiet, stale = gap >= P.quiet;
   const quiet = !still && !most && sat ? idle : 0;
   // (Nobody carries his part by doing nothing: where the whole alliance stands still, 'even' is 1 and a pretend America was told
   // every three months that it carried its part of the war, with none of the work.)
   const light = !excuse && (even < P.light || quiet > 0);
-  return { all, even, light, full: !led && even >= P.full && !sat && mine.work / mine.army > P.floor, excuse, quiet, still, blow, held: !light && !still && sat && even >= P.full ? idle : 0 };
+  // (And a warning before the page turns: a pretend Britain led by its staff read "PULLING YOUR WEIGHT" in its fifth month without
+  // a blow of its own, "FADING" in the sixth, and had China's letter in the seventh.)
+  const soon = !light && !still && !most && idle === gap && gap < P.quiet && gap >= P.quiet - 2 ? P.quiet - gap : 0;
+  return { all, even, light, full: !led && even >= P.full && !stale && mine.work / mine.army > P.floor, excuse, quiet, still, blow, held: !light && !still && stale && even >= P.full ? gap : 0, soon };
 }
 
 // ---- The call -----------------------------------------------------------------------------------------------------
@@ -164,14 +181,23 @@ function inReach(g: Game, me: string, id: number, most: number): number {
 }
 
 /** What an ally in need would have him do: his troops beside its own where it is weakest, an attack that takes weight off it, or goods. */
-function askOf(g: Game, nat: string, need: number): PledgeTerm | null {
-  const out: { x: PledgeTerm; v: number }[] = [], me = g.human!;
-  for (const x of wantsOfYou(g, nat)) out.push({ x, v: offerWorth(g, nat, x) + (x.kind === 'strike' ? 1.5 : 0) });
+function askOf(g: Game, nat: string, need: number, sure = false): PledgeTerm | null {
+  const out: { x: PledgeTerm; v: number }[] = [], me = g.human!, wants = wantsOfYou(g, nat);
+  // (`sure`: after a call the war overtook, what no month's fighting can overtake.)
+  // (And of a small country, whatever it has that is of some use: a pretend Romania's money was worth too little to
+  // Germany for a letter, so Germany's second call asked for troops at Warsaw, and the enemy stood in Warsaw on the day
+  // it came, as its first call, for an attack on Volhynia, had been overtaken the month before.)
+  const goods = sure ? wants.find((x) => x.kind === 'goods') ?? wantsOfYou(g, nat, true).find((x) => x.kind === 'goods') : undefined;
+  if (goods) return goods;
+  for (const x of wants) out.push({ x, v: offerWorth(g, nat, x) + (x.kind === 'strike' ? 1.5 : 0) });
   for (const T of threatsTo(g, nat).slice(0, 3)) {
     // (Only troops the roads bring there in the time: a call that named a place over the sea asked Britain for two corps at
     // Kanchow in two months, ten months' march from the nearest. An ally out of his army's reach asks for an attack or for goods.)
     const n = inReach(g, me, T.at, 2);
     if (n < 1) continue;
+    // (Nor where the enemy already stands on the ground: Germany called Hungary to Leningrad with the Soviets inside it, and
+    // the letter was overtaken on the day it came.)
+    if (!allied(g, nat, fieldCtrl(g, g.regions[T.at]))) continue;
     // (Two months from the day the letter lies on his table: his corps have a way to go.)
     const x: PledgeTerm = { kind: 'lend', at: T.at, n, by: g.turn + 3 };
     out.push({ x, v: offerWorth(g, nat, x) + need * 2 });
@@ -206,10 +232,11 @@ export function callMonth(g: Game): boolean {
   }
   for (const { nat, need } of minded) {
     if (need < C.calm) break;
-    const ask = askOf(g, nat, need);
+    const ask = askOf(g, nat, need, !!B.back);
     if (!ask) continue;
     const turn = g.turn + 1;
     B.called = g.turn;
+    delete B.back;
     put(g, { id: council(g).next++, nat, turn, until: turn + C.wait, asks: [ask], gives: [], call: Math.max(1, Math.round(need * 100)) });
     return true;
   }
@@ -224,22 +251,41 @@ function askWords(g: Game, x: PledgeTerm): string {
   return `${blowAt(g, g.human!, x.at!) || !landingsOn(g) ? 'Attack' : 'Land at'} ${at(g, x.at!)} in ${monthName(x.by!)}`;
 }
 
+/**
+ * The last word of his that this ally saw kept or broken was broken, and the world still remembers it (a word he has kept
+ * to it since makes that good). Its next call says so, and so does its answer to his
+ * yes: a pretend Britain led by its staff broke three promises to China in a year, and each letter and each "China counts
+ * on you" read as if nothing had happened. (The page WHERE YOU STAND reads it too, for its note on a word he gave.)
+ */
+export const letDown = (g: Game, nat: string): boolean => (g.goodname?.deeds ?? []).filter((d) => (d.kind === 'broke' || d.kind === 'kept' || d.kind === 'answered') && d.to?.includes(nat)).at(-1)?.kind === 'broke';
+
 /** The call in the ally's own words: what it faces, how long he has been quiet, and what it needs. */
 export function callWords(g: Game, l: AllyLetter): string {
   const me = g.human!, foes = foesWith(g, l.nat), faced = Math.round(foes.reduce((s, e) => s + tiedRead(g, l.nat, e).here, 0));
   const lead = foes.map((e) => ({ e, h: tiedRead(g, l.nat, e).here })).sort((a, b) => b.h - a.h)[0];
   const front = faced >= 5 ? `I have ${faced} ${foes.length === 1 || (lead && lead.h > faced * 0.8) ? `of ${called(g, lead.e)}'s divisions`.replace("s's ", "s' ") : 'enemy divisions'} in front of me` : 'I am hard pressed';
   let last = -1;
-  for (let i = g.reports.length - 1; i >= 0; i--) if (g.reports[i].attNat === me && foes.includes(g.reports[i].defNat)) { last = g.reports[i].turn; break; }
+  // (Only the fights a saved war would keep, before it is saved as after: a pretend Britain of September 1943 that had never
+  // attacked Japan read "not attacked at all", and "in more than a year" once the war had been opened again.)
+  const fights = g.reports.slice(-KEEP_REPORTS);
+  for (let i = fights.length - 1; i >= 0; i--) if (fights[i].attNat === me && foes.includes(fights[i].defNat)) { last = fights[i].turn; break; }
   // (A saved war keeps its last two hundred fights, about a year of a busy one: the third letter of a pretend Britain's war read
   // "has not attacked at all" where the first two had read "since August". Where his last attack lies before what is kept, the
   // letter speaks of the months it knows; "at all" is for a war that began inside them, or a list nothing was cut from.)
-  const reach = g.reports.length >= KEEP_REPORTS ? g.reports[0].turn : -99;
+  const reach = fights.length >= KEEP_REPORTS ? fights[0].turn : -99;
+  // (Where his last blow lies before them, the book remembers its month: the same letter read "in more than a year" in the
+  // sitting it came in and "in 9 months" once the war had been saved and opened again.)
+  const book = g.goodname?.blow ?? -1;
+  if (last < 0 && book > 0 && book < reach) last = book;
   const began = Math.min(...foes.map((e) => Math.max(g.flags[`war:${me}:${e}`] ?? -99, g.flags[`war:${e}:${me}`] ?? -99)));
-  const ago = last > 0 ? g.turn - last : began >= reach ? -1 : Math.max(2, g.turn - reach);
+  // (No blow of his at all that the book knows of, in a war older than the fights that are kept: the months are counted from
+  // the war's first day, as his page counts them. A pretend Greece read "no blow at an enemy of your alliance for 13 months"
+  // on its page and, a month on, "your army has not attacked in 8 months" in Britain's letter. A blow the book knows inside
+  // the kept months was no attack by land, so there the letter still speaks of the months the fights can vouch for.)
+  const ago = last > 0 ? g.turn - last : began >= reach ? -1 : Math.max(2, g.turn - (book >= reach ? reach : Math.max(1, began)));
   const quiet = `your army has not attacked ${ago < 0 ? 'at all' : ago > 11 ? 'in more than a year' : last > 0 ? `since ${monthName(last)}` : `in ${ago} months`}`;
   const before = (g.goodname?.deeds ?? []).some((d) => (d.kind === 'silent' || d.kind === 'refused') && d.to?.includes(l.nat));
-  return `${before ? 'I am asking again. ' : ''}${front}, and ${quiet}. ${askWords(g, l.asks[0])}.`;
+  return `${letDown(g, l.nat) ? 'You have let me down before. ' : before ? 'I am asking again. ' : ''}${front}, and ${quiet}. ${askWords(g, l.asks[0])}.`;
 }
 
 /** His answer: a promise like any other, which the world judges him by; or not now, which an ally in danger remembers. */
@@ -249,9 +295,21 @@ export function answerCall(g: Game, l: AllyLetter, yes: boolean): string {
     note(g, danger ? 'refused' : 'declined', [l.nat]);
     return danger ? `You say not now. ${who} is in danger, and it will remember.` : `You say not now. ${who} is sorry to hear it, and will manage.`;
   }
-  const x = l.asks[0];
+  const x = l.asks[0], again = letDown(g, l.nat);
   B.pledges.push({ ...write(g, me, l.nat, B.next++, x), call: 1 });
-  return `You give your word. ${who} counts on you.`;
+  return again ? `You give your word again. ${who} will believe it when it sees your army.` : `You give your word. ${who} counts on you.`;
+}
+/**
+ * A call the war overtook, and the ally took back (meeting.ts askGone): it is no call made. The ally writes again as soon
+ * as it needs him, without the months that lie between two calls, and what was shrugged off before it counts no more.
+ */
+export function callBack(g: Game, overtaken = true): void {
+  const B = nameBook(g);
+  if (B.called !== undefined) B.called = g.turn - NAME.calls.gap;
+  delete B.shrugged;
+  // (And its next call asks for goods where he has any to send: a pretend Hungary's second call, for troops at Leningrad, was
+  // overtaken like its first before Hungary had read it. Not where the caller itself is gone, meeting.ts letterStands.)
+  if (overtaken) B.back = 1;
 }
 /** A call he left unanswered. */
 export function callLapsed(g: Game, l: AllyLetter): void {

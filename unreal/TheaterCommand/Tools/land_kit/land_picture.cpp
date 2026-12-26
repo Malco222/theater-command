@@ -244,6 +244,17 @@ namespace
 		// The burnt coat (release 2, LandKit's Dress::bBurntCoat, the trial word "burntcoat"): her wreck in soot, rust and
 		// ash; and others standing in the same picture (LAND_KIT_BURNT=1: one burnt out among live ones, from 150 m).
 		bool bBurntCoat = false;
+		// No coat or mark by the battle's month (release 2, LandKit's Dress::bAnyYear, the trial word "anyyear").
+		bool bAnyYear = false;
+		// Every nation's mark, and marks that read (release 2, LandKit's Dress::bAllMarks, the trial word "allmarks"),
+		// and with it the three marks that wait on the historian (Dress::bNewMarks, "newmarks").
+		bool bAllMarks = false, bNewMarks = false;
+		// Marks at their real size (release 2, LandKit's Dress::bRealMarks, the trial word "realmarks"); a man 1.8 m
+		// tall standing at her marked plate, the honest ruler for a mark's size (the art director, 26 November 2026);
+		// bSayMark: her caption ends with what the mark facing the camera measures.
+		bool bRealMarks = false, bMan = false, bSayMark = false;
+		// A captured vehicle (LandKit's Dress::Captured): the nation she was taken from; Nation is then her captor.
+		std::string Captured;
 		struct Other
 		{
 			std::string ModelName, Nation;
@@ -298,6 +309,57 @@ namespace
 			}
 			S.Tris.push_back(Out);
 		}
+	}
+
+	/** A box with its sides square to the earth, its foot's middle at a place and turned to a heading, in one colour. */
+	void AddBox(double X, double Y, double Heading, double Right, double Ahead, double Z0, double Z1, double HalfWide, double HalfDeep, const Colour& Paint, Scene& S)
+	{
+		const double Sh = std::sin(Heading), Ch = std::cos(Heading);
+		auto At = [&](double R, double A, double Z) { return V3(X + Ch * (Right + R) + Sh * (Ahead + A), Y - Sh * (Right + R) + Ch * (Ahead + A), Z); };
+		const V3 Q[8] = { At(-HalfWide, -HalfDeep, Z0), At(HalfWide, -HalfDeep, Z0), At(HalfWide, HalfDeep, Z0), At(-HalfWide, HalfDeep, Z0),
+			At(-HalfWide, -HalfDeep, Z1), At(HalfWide, -HalfDeep, Z1), At(HalfWide, HalfDeep, Z1), At(-HalfWide, HalfDeep, Z1) };
+		const int Faces[6][4] = { { 0, 1, 5, 4 }, { 1, 2, 6, 5 }, { 2, 3, 7, 6 }, { 3, 0, 4, 7 }, { 4, 5, 6, 7 }, { 3, 2, 1, 0 } };
+		for (const auto& Fc : Faces)
+		{
+			const V3 Out = (Q[Fc[1]] - Q[Fc[0]]).Cross(Q[Fc[2]] - Q[Fc[0]]).Unit();
+			const int Order[6] = { 0, 1, 2, 0, 2, 3 };
+			for (int T = 0; T < 6; T += 3)
+			{
+				Tri Face;
+				for (int C = 0; C < 3; ++C)
+				{
+					Face.P[C] = Q[Fc[Order[T + C]]];
+					Face.N[C] = Out;
+					Face.C[C] = Paint;
+				}
+				S.Tris.push_back(Face);
+			}
+		}
+		for (const V3& Corner : Q)
+		{
+			S.Lo = V3(std::min(S.Lo.X, Corner.X), std::min(S.Lo.Y, Corner.Y), std::min(S.Lo.Z, Corner.Z));
+			S.Hi = V3(std::max(S.Hi.X, Corner.X), std::max(S.Hi.Y, Corner.Y), std::max(S.Hi.Z, Corner.Z));
+		}
+	}
+
+	/** A man 1.8 m tall standing on the earth at a place, turned to a heading: a plain figure of boxes in one drab (boots,
+	 * legs, body, arms, head and helmet), for a size to hold a vehicle's marks against. No soldier of the game's. */
+	void AddMan(double X, double Y, double Heading, Scene& S)
+	{
+		const Colour Drab = FromPicture(118, 110, 88), Boot = FromPicture(58, 50, 42), Skin = FromPicture(186, 146, 116), Helmet = FromPicture(74, 78, 62),
+			Belt = FromPicture(92, 80, 58);
+		for (const double Side : { -1.0, 1.0 })
+		{
+			AddBox(X, Y, Heading, Side * 0.10, 0.02, 0.0, 0.10, 0.06, 0.13, Boot, S);    // boots
+			AddBox(X, Y, Heading, Side * 0.10, 0.0, 0.10, 0.90, 0.075, 0.09, Drab, S);   // legs
+			AddBox(X, Y, Heading, Side * 0.265, 0.0, 0.82, 1.46, 0.05, 0.06, Drab, S);   // arms
+			AddBox(X, Y, Heading, Side * 0.265, 0.0, 0.74, 0.82, 0.045, 0.05, Skin, S);  // hands
+		}
+		AddBox(X, Y, Heading, 0.0, 0.0, 0.90, 1.00, 0.20, 0.115, Belt, S);  // belt
+		AddBox(X, Y, Heading, 0.0, 0.0, 1.00, 1.48, 0.21, 0.11, Drab, S);   // body
+		AddBox(X, Y, Heading, 0.0, 0.0, 1.48, 1.54, 0.05, 0.05, Skin, S);   // neck
+		AddBox(X, Y, Heading, 0.0, 0.0, 1.54, 1.72, 0.085, 0.10, Skin, S);  // head
+		AddBox(X, Y, Heading, 0.0, 0.0, 1.69, 1.80, 0.12, 0.135, Helmet, S); // helmet
 	}
 
 	/** A measuring bar standing on the earth at a place, so high: 5 cm square, banded light and dark every quarter metre. */
@@ -781,7 +843,8 @@ int main(int argc, char** argv)
 		// its army's face by month (the Type 97's khaki, then two camouflages) is a different model in each, and two
 		// panels a year apart were being painted from whichever was loaded first)
 		const std::string Key = Name + "|" + Nation + "|" + std::to_string(For.Year * 100 + For.Month) + (For.bMarks ? "|marks" : "") + (For.Coat.empty() ? "" : "|coat " + For.Coat)
-			+ (For.bBurntCoat ? "|burnt" : "");
+			+ (For.bBurntCoat ? "|burnt" : "") + (For.bAnyYear ? "|anyyear" : "") + (For.bAllMarks ? "|allmarks" : "") + (For.bNewMarks ? "|newmarks" : "")
+			+ (For.bRealMarks ? "|realmarks" : "") + (For.Captured.empty() ? "" : "|captured " + For.Captured);
 		if (!Models.count(Key))
 		{
 			std::string Text, Error;
@@ -798,6 +861,11 @@ int main(int argc, char** argv)
 			D.Month = For.Month;
 			D.Coat = For.Coat;
 			D.bBurntCoat = For.bBurntCoat;
+			D.bAnyYear = For.bAnyYear;
+			D.bAllMarks = For.bAllMarks;
+			D.bNewMarks = For.bNewMarks;
+			D.bRealMarks = For.bRealMarks;
+			D.Captured = For.Captured;
 			if (!M->Load(Text, D, Error))
 			{
 				std::printf("%s: %s\n", Name.c_str(), Error.c_str());
@@ -860,6 +928,332 @@ int main(int argc, char** argv)
 		P.Caption = K.Caption;
 		P.CloseAmong = K.CloseAmong;
 		Panels.push_back(P);
+	}
+	// (LAND_KIT_ANYYEAR=1: the trial word "anyyear"'s own sheet instead, release 2; Brian, 26 November 2026: "have the
+	// paint be on it regardless of the year". Each pair is one vehicle by the month, as shipped, and in any year: a
+	// German tank of 1944 in the grey of 1940, a British one of 1940 with her flash)
+	const bool bAnyYearSheet = std::getenv("LAND_KIT_ANYYEAR") != nullptr;
+	struct YearLook
+	{
+		const char* File;
+		const char* Model;
+		const char* Nation;
+		int Year, Month;
+		bool bAnyYear, bClose;
+		double Bearing, Up;
+		const char* Caption;
+	};
+	const YearLook YearLooks[] = {
+		{ "anyyear_a_pz4_1940", "PanzerIV", "GER", 1940, 5, false, false, 42.0, 15.0, "Panzer IV, May 1940, by the month: tank grey" },
+		{ "anyyear_b_pz4_1944_month", "PanzerIV", "GER", 1944, 7, false, false, 42.0, 15.0, "Panzer IV, July 1944, by the month (as shipped)" },
+		{ "anyyear_c_pz4_1944", "PanzerIV", "GER", 1944, 7, true, false, 42.0, 15.0, "Panzer IV, July 1944, ANY YEAR: tank grey" },
+		{ "anyyear_d_tiger_month", "Tiger", "GER", 1944, 7, false, false, 42.0, 16.0, "Tiger, July 1944, by the month (as shipped)" },
+		{ "anyyear_e_tiger", "Tiger", "GER", 1944, 7, true, false, 42.0, 16.0, "Tiger, July 1944, ANY YEAR: tank grey" },
+		{ "anyyear_f_panther_month", "Panther", "GER", 1944, 7, false, false, 42.0, 16.0, "Panther, July 1944, by the month (as shipped)" },
+		{ "anyyear_g_panther", "Panther", "GER", 1944, 7, true, false, 42.0, 16.0, "Panther, July 1944, ANY YEAR: the army's grey laid in" },
+		{ "anyyear_h_hummel", "Hummel", "GER", 1944, 7, true, false, 42.0, 16.0, "Hummel, July 1944, ANY YEAR: the army's grey laid in" },
+		{ "anyyear_i_truck_month", "Truck", "GER", 1944, 7, false, false, 42.0, 16.0, "the lorry in German hands, July 1944, by the month" },
+		{ "anyyear_j_truck", "Truck", "GER", 1944, 7, true, false, 42.0, 16.0, "the lorry in German hands, July 1944, ANY YEAR: grey" },
+		{ "anyyear_k_light_uk_month", "LightTank", "UK", 1940, 6, false, true, 42.0, 14.0, "light tank, British, June 1940, by the month: no mark" },
+		{ "anyyear_l_light_uk", "LightTank", "UK", 1940, 6, true, true, 42.0, 14.0, "light tank, British, June 1940, ANY YEAR: the flash" },
+		{ "anyyear_m_sexton_month", "Sexton", "UK", 1944, 7, false, false, 42.0, 15.0, "Sexton, British, July 1944, by the month: the white star" },
+		{ "anyyear_n_sexton", "Sexton", "UK", 1944, 7, true, false, 42.0, 15.0, "Sexton, British, July 1944, ANY YEAR: the flash" },
+		{ "anyyear_o_type97_month", "Type97", "JAP", 1943, 8, false, false, 72.0, 15.0, "Type 97, August 1943, by the month: her later coat" },
+		{ "anyyear_p_type97", "Type97", "JAP", 1943, 8, true, false, 72.0, 15.0, "Type 97, August 1943, ANY YEAR: her first coat" },
+	};
+	for (const YearLook& K : YearLooks)
+	{
+		if (!bAnyYearSheet)
+		{
+			break;
+		}
+		Panel P;
+		P.File = K.File;
+		P.ModelName = K.Model;
+		P.Nation = K.Nation;
+		P.Year = K.Year;
+		P.Month = K.Month;
+		P.bMarks = true;
+		P.bAnyYear = K.bAnyYear;
+		P.bClose = K.bClose;
+		P.CameraBearing = K.Bearing;
+		P.CameraUp = K.Up;
+		P.Caption = K.Caption;
+		Panels.push_back(P);
+	}
+	// (LAND_KIT_ALLMARKS=1: the trial word "allmarks"'s own sheet instead, release 2; Brian, 26 November 2026: "i did a
+	// tank battle in the cairo and the british tank didn't have any" markings; the art director's paper of 04:06Z and
+	// her notes of 06:17Z. The flash first: as shipped and as the map's, on the dark coat and on Cairo's stone, and whole
+	// vehicles for its size. Then each of thirty-eight nations' marks close on the light tank's turret, the smallest
+	// place there is (0.13 m), once on her dark coat and once on a light one; and one from the play eye's distance.
+	// LAND_KIT_ALLMARKS=flash paints the flash's panels alone)
+	const bool bAllMarksSheet = std::getenv("LAND_KIT_ALLMARKS") != nullptr;
+	if (bAllMarksSheet)
+	{
+		const bool bFlashOnly = std::string(std::getenv("LAND_KIT_ALLMARKS")) == "flash";
+		auto Look = [&Panels](const std::string& File, const char* Of, const char* Whose, bool bAll, bool bNew, const char* InCoat, bool bClose, const std::string& Words)
+		{
+			Panel P;
+			P.File = File;
+			P.ModelName = Of;
+			P.Nation = Whose;
+			P.Year = 1942;
+			P.Month = 6;
+			P.bMarks = true;
+			P.bAllMarks = bAll;
+			P.bNewMarks = bNew;
+			P.Coat = InCoat;
+			P.bClose = bClose;
+			P.CameraBearing = 42.0;
+			P.CameraUp = bClose ? 14.0 : 15.0;
+			P.Caption = Words;
+			Panels.push_back(P);
+		};
+		Look("allmarks_a_uk_shipped", "LightTank", "UK", false, false, "", true, "British, June 1942, as shipped: white, red, white, at her place's size");
+		Look("allmarks_b_uk_dark", "LightTank", "UK", true, false, "", true, "British, ALL MARKS: the map's flash, red, white, red");
+		Look("allmarks_c_uk_stone_shipped", "LightTank", "UK", false, false, "stone", true, "on Cairo's stone, as shipped: the white melts into the coat");
+		Look("allmarks_d_uk_stone", "LightTank", "UK", true, false, "stone", true, "on Cairo's stone, ALL MARKS: red holds the edge");
+		Look("allmarks_e_uk_light_whole", "LightTank", "UK", true, false, "stone", false, "the light tank whole, on stone, ALL MARKS");
+		Look("allmarks_f_uk_sherman", "Sherman", "UK", true, false, "", false, "Sherman, British, ALL MARKS: the flash as large as one plate takes");
+		Look("allmarks_g_can_sexton", "Sexton", "CAN", true, false, "", false, "Sexton, Canadian, ALL MARKS: the flash");
+		Look("allmarks_h_uk_lorry", "Truck", "UK", true, false, "stone", false, "the lorry in British hands, on stone, ALL MARKS");
+		// (France's roundel: the kit's first has its colours the British way about; with every nation's mark, the map's order)
+		Look("allmarks_i_fra_shipped", "LightTank", "FRA", false, false, "", true, "France, as shipped: blue outside, which is Britain's order");
+		Look("allmarks_j_fra", "LightTank", "FRA", true, false, "", true, "France, ALL MARKS: the map's order, red outside, at her place's size");
+		struct Worn
+		{
+			const char* Nation;
+			const char* Name;
+			bool bNew;
+		};
+		const Worn Wears[] = {
+			{ "AUS", "Australia", false }, { "NZL", "New Zealand", false }, { "SAF", "South Africa", false }, { "IND", "India", false }, { "POL", "Poland", false },
+			{ "VIC", "Vichy France", false }, { "BEL", "Belgium", false }, { "NED", "Netherlands", false }, { "LUX", "Luxembourg", false }, { "DEN", "Denmark", false },
+			{ "NOR", "Norway", false }, { "SWE", "Sweden", false }, { "FIN", "Finland", false }, { "EST", "Estonia", false }, { "LAT", "Latvia", false },
+			{ "LIT", "Lithuania", false }, { "IRL", "Ireland", false }, { "ESP", "Spain", false }, { "POR", "Portugal (waits on the historian)", true }, { "SUI", "Switzerland", false },
+			{ "HUN", "Hungary", false }, { "ROM", "Romania", false }, { "YUG", "Yugoslavia", false }, { "BUL", "Bulgaria", false }, { "GRE", "Greece", false },
+			{ "SVK", "Slovakia", false }, { "TUR", "Turkey", false }, { "IRQ", "Iraq", false }, { "IRN", "Iran", false }, { "THA", "Thailand", false },
+			{ "CHN", "China (waits on the historian)", true }, { "MEX", "Mexico", false }, { "BRA", "Brazil", false }, { "ARG", "Argentina", false }, { "CHL", "Chile", false },
+			{ "PER", "Peru", false }, { "COL", "Colombia", false }, { "VEN", "Venezuela (waits on the historian)", true } };
+		for (const Worn& W : Wears)
+		{
+			if (bFlashOnly)
+			{
+				break;
+			}
+			Look(std::string("allmarks_m_") + W.Nation + "_dark", "LightTank", W.Nation, true, W.bNew, "", true, std::string(W.Name) + ", on the dark coat");
+			Look(std::string("allmarks_m_") + W.Nation + "_light", "LightTank", W.Nation, true, W.bNew, "stone", true, std::string(W.Name) + ", on a light coat");
+		}
+		// (the play eye: the land battle's 70 degree lens on a screen 1,920 wide sees at 60 m what this painter's 28
+		// degree one, 560 wide, sees at about 37 m; three light tanks abreast, their turrets' marks the smallest there are)
+		for (int Eye = 0; Eye < 2 && !bFlashOnly; ++Eye)
+		{
+			Panel P;
+			P.File = Eye ? "allmarks_z_eye_light" : "allmarks_z_eye_dark";
+			P.ModelName = "LightTank";
+			P.Nation = "UK";
+			P.Year = 1942;
+			P.Month = 6;
+			P.bMarks = true;
+			P.bAllMarks = true;
+			P.Coat = Eye ? "stone" : "";
+			P.Pin.X = -7.0;
+			P.Pin.Heading = 0.15;
+			const char* Beside[2] = { "BEL", "SUI" };
+			for (int I = 0; I < 2; ++I)
+			{
+				Panel::Other O;
+				O.ModelName = "LightTank";
+				O.Nation = Beside[I];
+				O.Pin.X = I == 0 ? 0.0 : 7.0;
+				O.Pin.Y = I == 0 ? 1.5 : -1.0;
+				O.Pin.Heading = I == 0 ? -0.1 : 0.2;
+				P.Others.push_back(O);
+			}
+			P.bAim = true;
+			P.AimAt = V3(0.0, 0.0, 1.2);
+			P.AimFrom = V3(0.35, -0.92, 0.2);
+			P.AimDistance = 37.0;
+			P.Caption = Eye ? "from the play eye (60 m in the game), on a light coat: Britain, Belgium, Switzerland" : "from the play eye (60 m in the game), on the dark coat: Britain, Belgium, Switzerland";
+			Panels.push_back(P);
+		}
+	}
+	// (LAND_KIT_REALMARKS=1: the trial word "realmarks"'s own sheet instead, release 2; Brian, 26 November 2026: "the
+	// tank markings are way to big". The art director's sheet of 17:24Z: six WHOLE tanks before and after, each with a
+	// man 1.8 m tall standing at the marked plate (a cell cut to the turret makes any mark look big); then each of the
+	// thirty-eight nations' marks on the whole light tank, at its real size. Every caption ends with what the mark
+	// facing the camera measures. LAND_KIT_REALMARKS=six paints the six pairs alone.)
+	const bool bRealMarksSheet = std::getenv("LAND_KIT_REALMARKS") != nullptr;
+	if (bRealMarksSheet)
+	{
+		const bool bSixOnly = std::string(std::getenv("LAND_KIT_REALMARKS")) == "six";
+		struct Pair
+		{
+			const char* File;
+			const char* Model;
+			const char* Nation;
+			int Year, Month;
+			const char* Coat;
+			bool bAll;
+			const char* Words;
+		};
+		// (the pairs that change most first, the art director's order for Brian's copy; the last two were near their
+		// real size already and say so)
+		const Pair Pairs[] = {
+			{ "a_uk_light", "LightTank", "UK", 1942, 6, "stone", true, "light tank, British, on Cairo's stone" },
+			{ "b_fra_light", "LightTank", "FRA", 1940, 5, "", true, "light tank, French" },
+			{ "c_bel_light", "LightTank", "BEL", 1940, 5, "", true, "light tank, Belgian" },
+			{ "d_panzer", "PanzerIV", "GER", 1943, 7, "", false, "Panzer IV, German" },
+			{ "e_sherman", "Sherman", "USA", 1944, 7, "", false, "M4 Sherman, American (already close to real size)" },
+			{ "f_t34", "T34", "SOV", 1943, 7, "", false, "T-34, Soviet (already at real size)" },
+		};
+		for (const Pair& K : Pairs)
+		{
+			for (int After = 0; After < 2; ++After)
+			{
+				Panel P;
+				P.File = std::string("realmarks_") + K.File + (After ? "_2_real" : "_1_was");
+				P.ModelName = K.Model;
+				P.Nation = K.Nation;
+				P.Year = K.Year;
+				P.Month = K.Month;
+				P.Coat = K.Coat;
+				P.bMarks = true;
+				P.bAllMarks = K.bAll;
+				P.bRealMarks = After == 1;
+				P.bMan = true;
+				P.bSayMark = true;
+				P.CameraBearing = 62.0;
+				P.CameraUp = 9.0;
+				P.bDay = true;
+				P.Caption = std::string(K.Words) + (After ? ", REAL SIZE" : ", as it was");
+				Panels.push_back(P);
+			}
+		}
+		// (a captured tank: her captor's mark stays large, at half as big again as its real size; the art director's
+		// ruling of 17:56Z, with the reason in the caption)
+		// (LAND_KIT_TAKEN=<model>,<captor>,<taken from>, as Tiger,USA,GER: these panels of another captured tank
+		// than the T-34 in German hands, for looking at where each one's plates take her captor's mark)
+		std::string TakenModel = "T34", TakenBy = "GER", TakenFrom = "SOV", TakenSays = "captured T-34 in German hands", TakenShort = "captured T-34";
+		if (const char* Taken = std::getenv("LAND_KIT_TAKEN"))
+		{
+			const std::string Words = Taken;
+			const size_t C1 = Words.find(','), C2 = C1 == std::string::npos ? C1 : Words.find(',', C1 + 1);
+			if (C2 != std::string::npos)
+			{
+				TakenModel = Words.substr(0, C1);
+				TakenBy = Words.substr(C1 + 1, C2 - C1 - 1);
+				TakenFrom = Words.substr(C2 + 1);
+				TakenShort = "captured " + TakenModel;
+				TakenSays = TakenShort + " (" + TakenFrom + ") in " + TakenBy + " hands";
+			}
+		}
+		for (int After = 0; After < 2; ++After)
+		{
+			Panel P;
+			P.File = std::string("realmarks_h_captured") + (After ? "_2_real" : "_1_was");
+			P.ModelName = TakenModel;
+			P.Nation = TakenBy;
+			P.Captured = TakenFrom;
+			P.Year = 1943;
+			P.Month = 7;
+			P.bMarks = true;
+			P.bRealMarks = After == 1;
+			P.bMan = true;
+			P.bSayMark = true;
+			P.CameraBearing = 62.0;
+			P.CameraUp = 9.0;
+			P.bDay = true;
+			P.Caption = TakenSays + (After ? ", kept large on purpose (crews painted a captured tank's mark oversize so their own gunners held fire)" : ", as it was");
+			Panels.push_back(P);
+		}
+		// (her back plate and her roof: the back's mark by her sides' rule, the roof's an air mark of 0.6 m at most; the
+		// art director's rulings of 18:22Z)
+		for (int View = 0; View < 2; ++View)
+		{
+			for (int After = 0; After < 2; ++After)
+			{
+				Panel P;
+				P.File = std::string(View == 0 ? "realmarks_i_captured_back" : "realmarks_j_captured_top") + (After ? "_2_real" : "_1_was");
+				P.ModelName = TakenModel;
+				P.Nation = TakenBy;
+				P.Captured = TakenFrom;
+				P.Year = 1943;
+				P.Month = 7;
+				P.bMarks = true;
+				P.bRealMarks = After == 1;
+				P.bMan = true;
+				P.bSayMark = After == 1;
+				P.CameraBearing = View == 0 ? 200.0 : 62.0;
+				P.CameraUp = View == 0 ? 14.0 : 58.0;
+				P.bDay = true;
+				P.Caption = "the " + TakenShort + (View == 0 ? "'s back plate" : " from above")
+					+ (After ? (View == 0 ? ", by her sides' rule" : ", her roof's air mark, bounded") : (View == 0 ? ", as it was: 0.50 m across" : ", as it was: 0.60 m across"));
+				Panels.push_back(P);
+			}
+		}
+		// (two close looks at marks at their real size, for their wear: a flake of chipped paint is a tenth of the mark
+		// at most)
+		for (int Which = 0; Which < 2; ++Which)
+		{
+			Panel P;
+			P.File = Which ? "realmarks_g_close_flash" : "realmarks_g_close_cross";
+			P.ModelName = Which ? "LightTank" : "Tiger";
+			P.Nation = Which ? "UK" : "GER";
+			P.Year = Which ? 1942 : 1944;
+			P.Month = Which ? 6 : 7;
+			P.CloseAmong = Which ? 99 : 2; // (the Tiger's hull crosses, not her turret's places)
+			P.Coat = Which ? "stone" : "";
+			P.bMarks = true;
+			P.bAllMarks = Which == 1;
+			P.bRealMarks = true;
+			P.bClose = true;
+			P.bSayMark = true;
+			P.CameraBearing = Which ? 62.0 : -128.0;
+			P.CameraUp = 12.0;
+			P.bDay = true;
+			P.Caption = Which ? "the British flash at real size, close (chips and dust)" : "the Tiger's cross at real size, close (chips and dust)";
+			Panels.push_back(P);
+		}
+		struct Worn
+		{
+			const char* Nation;
+			const char* Name;
+			bool bNew;
+		};
+		const Worn Wears[] = {
+			{ "AUS", "Australia", false }, { "NZL", "New Zealand", false }, { "SAF", "South Africa", false }, { "IND", "India", false }, { "POL", "Poland", false },
+			{ "VIC", "Vichy France", false }, { "BEL", "Belgium", false }, { "NED", "Netherlands", false }, { "LUX", "Luxembourg", false }, { "DEN", "Denmark", false },
+			{ "NOR", "Norway", false }, { "SWE", "Sweden", false }, { "FIN", "Finland", false }, { "EST", "Estonia", false }, { "LAT", "Latvia", false },
+			{ "LIT", "Lithuania", false }, { "IRL", "Ireland", false }, { "ESP", "Spain", false }, { "POR", "Portugal (waits on the historian)", true }, { "SUI", "Switzerland", false },
+			{ "HUN", "Hungary", false }, { "ROM", "Romania", false }, { "YUG", "Yugoslavia", false }, { "BUL", "Bulgaria", false }, { "GRE", "Greece", false },
+			{ "SVK", "Slovakia", false }, { "TUR", "Turkey", false }, { "IRQ", "Iraq", false }, { "IRN", "Iran", false }, { "THA", "Thailand", false },
+			{ "CHN", "China (waits on the historian)", true }, { "MEX", "Mexico", false }, { "BRA", "Brazil", false }, { "ARG", "Argentina", false }, { "CHL", "Chile", false },
+			{ "PER", "Peru", false }, { "COL", "Colombia", false }, { "VEN", "Venezuela (waits on the historian)", true } };
+		for (const Worn& W : Wears)
+		{
+			if (bSixOnly)
+			{
+				break;
+			}
+			Panel P;
+			P.File = std::string("realmarks_m_") + W.Nation;
+			P.ModelName = "LightTank";
+			P.Nation = W.Nation;
+			P.Year = 1942;
+			P.Month = 6;
+			P.bMarks = true;
+			P.bAllMarks = true;
+			P.bNewMarks = W.bNew;
+			P.bRealMarks = true;
+			P.bMan = true;
+			P.bSayMark = true;
+			P.CameraBearing = 62.0;
+			P.CameraUp = 9.0;
+			P.bDay = true;
+			P.Caption = W.Name;
+			Panels.push_back(P);
+		}
 	}
 	// (LAND_KIT_HOUSE=1: the farmhouse pilot's own sheet instead, release 2's -TheaterLandTrial=houses; LAND_KIT_HOUSE=farm
 	// its barn's and byre's)
@@ -1536,7 +1930,7 @@ int main(int argc, char** argv)
 	const TankLook Tanks[3] = { { "Sherman", "USA", "M4 Sherman" }, { "PanzerIV", "GER", "Panzer IV" }, { "Tiger", "GER", "Tiger" } };
 	for (const TankLook& T : Tanks)
 	{
-		if (bMarksSheet || bHouseSheet || bJapanSheet || bBurntSheet || bSupportSheet)
+		if (bMarksSheet || bHouseSheet || bJapanSheet || bBurntSheet || bSupportSheet || bAnyYearSheet || bAllMarksSheet || bRealMarksSheet)
 		{
 			break;
 		}
@@ -1571,7 +1965,7 @@ int main(int argc, char** argv)
 		C.Caption = std::string(T.Title) + ": knocked out, hatches thrown, gun drooped";
 		Panels.push_back(C);
 	}
-	if (!bMarksSheet && !bHouseSheet && !bJapanSheet && !bBurntSheet && !bSupportSheet)
+	if (!bMarksSheet && !bHouseSheet && !bJapanSheet && !bBurntSheet && !bSupportSheet && !bAnyYearSheet && !bAllMarksSheet && !bRealMarksSheet)
 	{
 		Panel D;
 		D.File = "Tiger_d";
@@ -1697,6 +2091,45 @@ int main(int argc, char** argv)
 			const double Sh = std::sin(P.Pin.Heading), Ch = std::cos(P.Pin.Heading);
 			P.FrameHigh = std::max(S.Hi.Z + 0.10, 1.0);
 			AddBar(P.Pin.X + Sh * Back + Ch * Side, P.Pin.Y + Ch * Back - Sh * Side, std::fabs(P.Bar), S);
+		}
+		if (P.bMan || P.bSayMark)
+		{
+			// (the mark that faces the camera most: the man stands at its plate, 0.45 m clear of her side and 0.9 m
+			// toward her tail from the mark, so the camera, off her bow, sees the mark whole beside him)
+			const double Bearing = P.CameraBearing * Rad + P.Pin.Heading, UpBy = P.CameraUp * Rad;
+			const V3 Toward(std::sin(Bearing) * std::cos(UpBy), std::cos(Bearing) * std::cos(UpBy), std::sin(UpBy));
+			std::vector<MarkPlace> Places;
+			V.MarksNow(Places);
+			const MarkPlace* Seen = nullptr;
+			for (const MarkPlace& K : Places)
+			{
+				if (!Seen || K.Facing.Unit().Dot(Toward) > Seen->Facing.Unit().Dot(Toward))
+				{
+					Seen = &K;
+				}
+			}
+			const double Sh = std::sin(P.Pin.Heading), Ch = std::cos(P.Pin.Heading);
+			const V3 Ahead(Sh, Ch, 0.0), Right(Ch, -Sh, 0.0);
+			const double Side = Toward.Dot(Right) >= 0.0 ? 1.0 : -1.0;
+			const V3 Pin(P.Pin.X, P.Pin.Y, 0.0);
+			const double Along = Seen ? (Seen->At - Pin).Dot(Ahead) - 0.9 : -1.0;
+			if (P.bMan)
+			{
+				const V3 Stand = Pin + Ahead * Along + Right * (Side * (0.5 * M->Wide + 0.45));
+				AddMan(Stand.X, Stand.Y, P.Pin.Heading + (Side > 0.0 ? 90.0 : -90.0) * Rad, S);
+			}
+			if (P.bSayMark && Seen)
+			{
+				char Words[96];
+				// (a captor's mark as shipped is laid half as big again as her file's place, which is what is read here)
+				const double Half = Seen->Radius * (!P.Captured.empty() && !P.bRealMarks ? 1.5 : 1.0);
+				std::snprintf(Words, sizeof(Words), ": the mark is %.2f m across (%.0f in)", 2.0 * Half, 2.0 * Half / 0.0254);
+				P.Caption += Words;
+			}
+			else if (P.bSayMark)
+			{
+				P.Caption += ": no mark";
+			}
 		}
 		std::vector<std::unique_ptr<Vehicle>> Beside;
 		for (const Panel::Other& O : P.Others)

@@ -12,7 +12,7 @@
 // Display only: the rule is not changed, nothing is written and no dice are thrown.
 import { describe, expect, it } from 'vitest';
 import { armyWords, CAPITAL_BESIEGED, fallWarning, homeAlarms, IN_DANGER, REACH_AT, reading, redAlarm, standing, WEAK_ODDS, withinReach } from '../src/campaign/danger';
-import { oddsWords } from '../src/campaign/government';
+import { chanceWords } from '../src/campaign/government';
 import { addCorps, armySize, atWar, collapseScore, createGame, homeLost, setWar } from '../src/campaign/game';
 import { markFor, monthCard } from '../src/campaign/monthcard';
 import { saveGame } from '../src/campaign/save';
@@ -207,7 +207,7 @@ describe('1. a red band every month it can give in next month', () => {
     expect(r).toMatchObject({ canFall: true, how: 'taken', sure: true, lastMonth: false });
     expect(r.threat!.odds).toBeGreaterThanOrEqual(WEAK_ODDS);
     expect(redAlarm(g, ME)).toBe(true);
-    const note = `Bring more troops to Berlin: the enemy could attack it at ${oddsWords(r.threat!.odds)}.`;
+    const note = `Bring more troops to Berlin: the enemy would have ${chanceWords(r.threat!.chance)} against it.`;
     const w = fallWarning(g)!;
     expect(w).toMatchObject({ level: 'fall', head: 'Germany can fall next month', note });
     // (Version 84.2.6: the warning ends with the alarm's help, on the band's second line too.)

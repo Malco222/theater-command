@@ -19,6 +19,7 @@
 #include "Battle/ConvoyLooksCore.h"
 #include "Battle/SeaFeed.h"
 #include "Battle/SeaNightCore.h"
+#include "Battle/SeaNightVeil.h"
 #include "Battle/SeaShow.h"
 #include "Effects/TheaterFxCore.h"
 
@@ -443,6 +444,55 @@ namespace
 			for (const SeaNight::Beam& B : N.Beams()) bOnHidden = bOnHidden || B.Laying >= 1000 || B.Target >= 1000;
 			Check("a line the show does not draw: no beam laid on it at the end either", !bOnHidden, "none");
 		}
+		// Her own searchlights (Battle/ShipLamps, which the scene says as she is drawn): the beam stands on the lamp of the side
+		// she looks to, while every ship steams round in a circle; whom she lights is the same as from the place by her class.
+		{
+			Fleet Close;
+			Close.Gap = 3000.0;
+			SeaNight::Night Own, Old;
+			Own.Begin(239, NightLight());
+			Old.Begin(239, NightLight());
+			SeaNight::Frame F;
+			std::map<int, int> Hand;
+			int Beams = 0, OffLamp = 0, WrongSide = 0, OverBow = 0, Other = 0, OffHer = 0;
+			for (double T = 0.0; T <= 600.0; T += 1.0 / 30.0)
+			{
+				Close.Make(T, F);
+				for (SeaNight::ShipIn& S : F.Ships) S.Heading = std::fmod(90.0 + 3.0 * T, 360.0);
+				Old.Step(F);
+				for (SeaNight::ShipIn& S : F.Ships)
+				{
+					if (!Own.Burns(S.Key)) continue;
+					const double H = S.Heading * 3.14159265358979 / 180.0;
+					S.bOwnLamps = true;
+					for (int Side = 0; Side < 2; ++Side) S.OwnLamps[Side] = P3(S.At.X + 20.0 * std::sin(H) + (Side ? 4.0 : -4.0) * std::cos(H), S.At.Y + 20.0 * std::cos(H) - (Side ? 4.0 : -4.0) * std::sin(H), 21.0);
+				}
+				Own.Step(F);
+				Other += Own.Beams().size() == Old.Beams().size() ? 0 : 1;
+				for (size_t K = 0; K < Own.Beams().size() && K < Old.Beams().size(); ++K)
+				{
+					const SeaNight::Beam& B = Own.Beams()[K];
+					Other += B.Lighter == Old.Beams()[K].Lighter && B.Laying == Old.Beams()[K].Laying && B.What == Old.Beams()[K].What ? 0 : 1;
+					const SeaNight::ShipIn* Her = nullptr;
+					for (const SeaNight::ShipIn& S : F.Ships) Her = S.Key == B.Lighter ? &S : Her;
+					const double Off[2] = { Flat(B.From, Her->OwnLamps[0]), Flat(B.From, Her->OwnLamps[1]) };
+					const int Side = Off[0] < Off[1] ? 0 : 1;
+					++Beams;
+					OffLamp += Off[Side] < 1e-6 && B.From.Z == 21.0 ? 0 : 1;
+					const double Abeam = std::sin(std::atan2(B.To.X - B.From.X, B.To.Y - B.From.Y) - Her->Heading * 3.14159265358979 / 180.0);
+					WrongSide += std::fabs(Abeam) > 0.4 && (Abeam > 0.0) != (Side == 1) ? 1 : 0;
+					OffHer += B.What == SeaNight::Doing::Holding && B.Target >= 0 && B.To.Z <= 0.0 ? 1 : 0;
+					const auto Was = Hand.find(B.Lighter);
+					OverBow += Was != Hand.end() && Was->second != Side ? 1 : 0;
+					Hand[B.Lighter] = Side;
+				}
+			}
+			Check("her own searchlights: every beam stands on one, that of the side she looks to", Beams > 0 && OffLamp == 0 && WrongSide == 0 && OffHer == 0,
+				std::to_string(Beams) + " beam-frames, " + std::to_string(OffLamp) + " off her lamps, " + std::to_string(WrongSide) + " on her far side");
+			Check("her own searchlights: the beam goes over to her other side as she steams round, and never flickers between the two", OverBow > 0 && OverBow <= 20 * 10,
+				std::to_string(OverBow) + " times in ten rounds of twenty ships");
+			Check("her own searchlights: whom she lights, and when, is as before", Other == 0, std::to_string(Other) + " frames differ");
+		}
 		// Broken in two: her own lights are out with her dynamos, and the enemy's may stay on her as she goes down.
 		{
 			Fleet Torn;
@@ -461,6 +511,118 @@ namespace
 				});
 			Check("ships broken in two: their searchlights go out at once, the enemy's still light them", Before > 0 && After == 0 && OnHer > 0,
 				std::to_string(Before) + " beam-frames of theirs before, " + std::to_string(After) + " after, " + std::to_string(OnHer) + " on them after");
+		}
+		// A consort that sails to and fro between a lamp and the ship it is laid on: the lamp is shut while she is in its light.
+		{
+			SeaNight::Night N;
+			N.Begin(239, NightLight());
+			SeaNight::ShipIn Ours, Hers, Consort;
+			Ours.Key = 1;
+			Ours.Class = "ca";
+			Ours.Nation = "USA";
+			Ours.Aim = 2;
+			Hers = Ours;
+			Hers.Key = 2;
+			Hers.Side = 1;
+			Hers.Nation = "JAP";
+			Hers.Aim = -1;
+			Hers.At = P3(0.0, 2500.0, 0.0);
+			Consort = Ours;
+			Consort.Key = 3;
+			Consort.Class = "dd";
+			Consort.Long = 110.0;
+			Consort.Beam = 11.0;
+			Consort.Aim = -1;
+			Consort.Heading = 90.0;
+			int Lit = 0, OnConsort = 0, Again = 0;
+			double Brightest = 0.0, Dimmest = 1e9, ShutAt = -1.0;
+			for (double T = 0.0; T < 1800.0; T += 1.0 / 30.0)
+			{
+				SeaNight::Frame F;
+				F.T = T;
+				Ours.FiredAt = std::floor(T / 20.0) * 20.0;
+				const double Run = std::fmod(15.0 * T, 1600.0);
+				Consort.At = P3(Run < 800.0 ? Run - 400.0 : 1200.0 - Run, 1000.0, 0.0);
+				F.Ships = { Ours, Hers, Consort };
+				N.Step(F);
+				const bool bInIt = std::fabs(Consort.At.X) < 0.5 * Consort.Long + 1000.0 * std::tan(0.0131);
+				if (N.Beams().empty() && bInIt)
+				{
+					ShutAt = T;
+				}
+				for (const SeaNight::Beam& B : N.Beams())
+				{
+					OnConsort += bInIt ? 1 : 0;
+					Lit += bInIt ? 0 : 1;
+					Again += ShutAt > 0.0 && T - ShutAt < 5.0 && B.What == SeaNight::Doing::Holding ? 1 : 0;
+					if (B.Light > 0.99 && B.On == 2)
+					{
+						const double OnHer = B.Candela * 0.25 / (B.First * B.First) * SeaNight::LampLeft(B, N.Beams(), 0.25);
+						Brightest = std::max(Brightest, OnHer);
+						Dimmest = std::min(Dimmest, OnHer);
+					}
+				}
+			}
+			Check("a consort between the lamp and the enemy: shut while she is in the light, open again once she is through", Lit > 300 && OnConsort == 0 && Again > 0,
+				std::to_string(Lit) + " frames lit, " + std::to_string(OnConsort) + " of them on her, " + std::to_string(Again) + " opened again; " + std::to_string(N.Counted().Masked) + " times not lit for her sake");
+			Check("a ship in the light is as bright as in the sun, never a white hole (the day's key is 7)", Dimmest > 3.5 && Brightest < 9.0, Num(Dimmest) + " to " + Num(Brightest));
+		}
+		// What is left of a lamp and of a shaft.
+		{
+			std::vector<SeaNight::Beam> Two(2);
+			for (SeaNight::Beam& B : Two)
+			{
+				B.Candela = 9.9e8;
+				B.Light = 1.0;
+				B.On = 5;
+				B.First = B.Long = 1000.0;
+			}
+			const auto Gets = [&Two]()
+			{
+				double Sum = 0.0;
+				for (const SeaNight::Beam& B : Two) Sum += B.On >= 0 ? B.Candela * 0.25 / (B.First * B.First) * SeaNight::LampLeft(B, Two, 0.25) : 0.0;
+				return Sum;
+			};
+			const double Both = Gets();
+			Two[1].Light = 0.0;
+			const double One = Two[0].Candela * 0.25 / (Two[0].First * Two[0].First) * SeaNight::LampLeft(Two[0], Two, 0.25);
+			Two[1].On = -1;
+			Check("two lamps of 990 million candelas on a ship at 1,000 m, or one: still under 9, and the same to a tenth", Both < 9.0 && One < 9.0 && Both > One && Both < 1.1 * One, Num(One) + " and " + Num(Both));
+			Check("a lamp that is on no ship keeps all of its light", SeaNight::LampLeft(Two[1], Two, 0.25) == 1.0, "1");
+			double Was = 2.0;
+			bool bFalls = true;
+			for (double Wide = 0.0; Wide < 200.0; Wide += 1.0)
+			{
+				const double Now = SeaNight::ShaftLeft(Wide, 1000.0, 0.47);
+				bFalls = bFalls && Now <= Was;
+				Was = Now;
+			}
+			Check("a shaft thin in the picture is whole, one that would wall it off is a breath, and nothing jumps", bFalls && SeaNight::ShaftLeft(10.0, 1000.0, 0.47) == 1.0 && SeaNight::ShaftLeft(20.0, 700.0, 0.07) < 0.15, Num(Was));
+		}
+		// The haze a shaft shines through: patches that keep their middle, go with the air and never jump.
+		{
+			double Least = 9.0, Most = 0.0, Middle = 0.0, Jump = 0.0, Goes = 0.0, Coarse = 0.0;
+			constexpr int Many = 4000;
+			for (int I = 0; I < Many; ++I)
+			{
+				const P3 At(0.8 * 5.0 * I, 0.6 * 5.0 * I, 20.0), Next(At.X + 0.8, At.Y + 0.6, 20.0);
+				const double Here = SeaNight::HazeAt(At, 300.0, 10.0);
+				Least = std::min(Least, Here);
+				Most = std::max(Most, Here);
+				Middle += Here / Many;
+				Jump = std::max(Jump, std::fabs(SeaNight::HazeAt(Next, 300.0, 10.0) - Here));
+				Goes = std::max(Goes, std::fabs(SeaNight::HazeAt(At, 300.0 + 1.0 / 30.0, 10.0) - Here));
+				Coarse = std::max(Coarse, std::fabs(SeaNight::HazeAt(At, 300.0, 300.0) - 1.0));
+			}
+			Check("a searchlight's shaft stands in patches of haze, thin ones and thick ones, about their middle", Least < 0.4 && Least >= 0.15 && Most > 1.6 && Most <= 1.9 && std::fabs(Middle - 1.0) < 0.1, Num(Least) + " to " + Num(Most) + ", " + Num(Middle) + " on the whole");
+			Check("nothing in it jumps: from one metre to the next, from one picture to the next", Jump < 0.12 && Goes < 0.02, Num(Jump) + ", " + Num(Goes));
+			Check("a shaft drawn too coarsely for its patches has none", Coarse == 0.0, Num(Coarse));
+			bool bOn = SeaNight::RingAt(0) == 0.0 && SeaNight::RingAt(SeaNight::ShaftRings) == 1.0;
+			for (int I = 0; I < SeaNight::ShaftRings; ++I)
+			{
+				bOn = bOn && SeaNight::RingAt(I + 1) > SeaNight::RingAt(I);
+			}
+			Check("the shaft's rings run from the lamp to its end, the first 5 m out at most on a beam of 5 km", bOn && 5000.0 * SeaNight::RingAt(1) < 5.0, Num(5000.0 * SeaNight::RingAt(1)));
 		}
 		// The glare of a lamp that shines at the eye: another ship in between hides it, softly at her edge.
 		{
@@ -1005,6 +1167,113 @@ namespace
 	}
 }
 
+// ---- the smoke before a light (Battle/SeaNightVeil.h) ----
+
+namespace
+{
+	/** Pieces as the kit lays them (its middle, then two rings of sixteen points from the lower left corner on), across the way
+	 * from an eye at 0, 0, 20 to the north. */
+	struct Pieces
+	{
+		static constexpr int Per = 33;
+		std::vector<TheaterFx::Vec> Points;
+		std::vector<uint8_t> Rgba;
+		int Many = 0;
+		void Lay(const TheaterFx::Vec& Middle, const TheaterFx::Vec& Across, const TheaterFx::Vec& Up, double Hides)
+		{
+			Points.push_back(Middle);
+			for (const double Share : { 0.5, 1.0 })
+			{
+				for (int I = 0; I < 16; ++I)
+				{
+					const double At = (I % 4) / 2.0 - 1.0; // (along this side, -1 to 1)
+					const double X[4] = { At, 1.0, -At, -1.0 }, Y[4] = { -1.0, At, 1.0, -At };
+					Points.push_back(Middle + Across * (Share * X[I / 4]) + Up * (Share * Y[I / 4]));
+				}
+			}
+			for (int I = 0; I < Per; ++I)
+			{
+				Rgba.insert(Rgba.end(), { 0, 0, 0, static_cast<uint8_t>(I == 0 ? 255.0 * Hides + 0.5 : 0.0) });
+			}
+			++Many;
+		}
+		SeaNight::Veil Told() const
+		{
+			SeaNight::Veil Out;
+			Out.Take(Points, Rgba, Many, Per, TheaterFx::Vec(0.0, 0.0, 20.0));
+			return Out;
+		}
+	};
+
+	double Comes(SeaNight::Veil Smoke, const TheaterFx::Vec& Light)
+	{
+		Smoke.Between(Light, Light);
+		return Smoke.Left(Light);
+	}
+}
+
+static void SmokeBefore()
+{
+	std::printf("== the smoke between the eye and a light\n");
+	using TheaterFx::Vec;
+	const Vec Lamp(3000.0, 0.0, 30.0), East(0.0, 20.0, 0.0), High(0.0, 0.0, 20.0);
+	Pieces None, Black, Behind, Beside, Half, Two, Thin, Edge;
+	Black.Lay(Vec(300.0, 0.0, 21.0), East, High, 1.0);
+	Behind.Lay(Vec(3100.0, 0.0, 30.0), East * 10.0, High * 10.0, 1.0);
+	Beside.Lay(Vec(300.0, 45.0, 21.0), East, High, 1.0);
+	Half.Lay(Vec(300.0, 0.0, 21.0), East, High, 0.5);
+	Two.Lay(Vec(300.0, 0.0, 21.0), East, High, 0.5);
+	Two.Lay(Vec(500.0, 0.0, 22.0), East, High, 0.5);
+	Thin.Lay(Vec(300.0, 0.0, 21.0), East, High, 0.04);
+	Edge.Lay(Vec(300.0, 0.0, 21.0), Vec(20.0, 0.0, 0.0), High, 1.0);
+	Check("no smoke, or smoke behind the light, beside its way or thinner than one sees: all of it comes through",
+		Comes(None.Told(), Lamp) == 1.0 && Comes(Behind.Told(), Lamp) == 1.0 && Comes(Beside.Told(), Lamp) == 1.0 && Comes(Thin.Told(), Lamp) == 1.0, "1 each");
+	Check("black smoke before a searchlight hides it (a ship burning beside the camera, 26 December)", Comes(Black.Told(), Lamp) == 0.0, Num(Comes(Black.Told(), Lamp)));
+	Check("half black smoke leaves half, two pieces of it a quarter", std::fabs(Comes(Half.Told(), Lamp) - 0.5) < 0.01 && std::fabs(Comes(Two.Told(), Lamp) - 0.25) < 0.01,
+		Num(Comes(Half.Told(), Lamp)) + ", " + Num(Comes(Two.Told(), Lamp)));
+	Check("a piece of smoke seen along its edge hides nothing", Comes(Edge.Told(), Vec(3000.0, 1.0, 30.0)) == 1.0, Num(Comes(Edge.Told(), Vec(3000.0, 1.0, 30.0))));
+	// (a shaft that runs into the smoke and out of it: no jump along it, and the same whichever way Between narrowed them)
+	SeaNight::Veil Along = Black.Told();
+	const Vec From(3000.0, -900.0, 30.0), To(3000.0, 900.0, 5.0);
+	Along.Between(From, To);
+	double Was = Along.Left(From), Jump = 0.0, Off = 0.0, Least = 1.0;
+	const double Ends[2] = { Was, Along.Left(To) };
+	for (int I = 1; I <= 900; ++I)
+	{
+		const Vec At = From + (To - From) * (I / 900.0);
+		const double Now = Along.Left(At);
+		Jump = std::max(Jump, std::fabs(Now - Was));
+		Off = std::max(Off, std::fabs(Now - Comes(Black.Told(), At)));
+		Least = std::min(Least, Now);
+		Was = Now;
+	}
+	Check("a shaft that runs behind it goes out and comes back with no jump, and asking for the whole shaft at once says the same as place by place",
+		Ends[0] == 1.0 && Ends[1] == 1.0 && Least == 0.0 && Jump < 0.05 && Off == 0.0, "jump " + Num(Jump, 3) + ", off " + Num(Off, 6));
+	// (what it costs: as many pieces as the kit has room for, and four shafts)
+	Pieces Full;
+	for (int K = 0; K < 3000; ++K)
+	{
+		Full.Lay(Vec(200.0 + 0.3 * K, 700.0 * std::sin(1.7 * K), 60.0 + 50.0 * std::sin(0.9 * K)), East, High, 0.3);
+	}
+	double Sum = 0.0, Best = 1e9;
+	for (int Try = 0; Try < 20; ++Try)
+	{
+		const auto T0 = std::chrono::steady_clock::now();
+		SeaNight::Veil All = Full.Told();
+		for (int B = 0; B < 4; ++B)
+		{
+			const Vec A(3000.0, -900.0 + 400.0 * B, 30.0), Z(2500.0, 900.0 - 300.0 * B, 5.0);
+			All.Between(A, Z);
+			for (int I = 0; I < 18; ++I)
+			{
+				Sum += All.Left(A + (Z - A) * (I / 17.0));
+			}
+		}
+		Best = std::min(Best, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - T0).count());
+	}
+	Check("four shafts behind 3,000 pieces of smoke are asked for in under half a millisecond", Best < 0.5 && Sum > 0.0, Num(Best, 3) + " ms");
+}
+
 int main(int Argc, char** Argv)
 {
 	if (Argc < 3)
@@ -1020,6 +1289,7 @@ int main(int Argc, char** Argv)
 	Fleets();
 	Convoys();
 	Cost();
+	SmokeBefore();
 	GunLamps(Content);
 	Recordings(Paths);
 	std::printf("sea_night_test: %d checks, %d failed\n", Checks, Failed);

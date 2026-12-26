@@ -650,6 +650,7 @@ namespace SeaAdmiral
 			}
 			I.TagTaken.clear();
 			for (const Zone& Z : I.Plates) I.TagTaken.push_back({ Z.X, Z.Y, Z.X + Z.W, Z.Y + Z.H });
+			if (const Zone& Z = I.Headline; Z.W > 0.0) I.TagTaken.push_back({ Z.X, Z.Y, Z.X + Z.W, Z.Y + Z.H });
 			const std::vector<LandTags::Place>& Places = I.TagRoom.Lay(I.TagWants, I.TagTaken, LandTags::Box{ 8.0, 8.0, I.W - 8.0, I.H - 8.0 }, I.Dt);
 			for (size_t K = 0; K < All.size(); ++K)
 			{
@@ -759,16 +760,17 @@ namespace SeaAdmiral
 			if (I.bWaiting && !I.bCardFolded) std::snprintf(A.Words, sizeof(A.Words), "Your fleet closes with the enemy. Space: begin. N: skip to the %s.", First);
 			else if (I.bWaiting) std::snprintf(A.Words, sizeof(A.Words), "PAUSED. Give your orders. Space: begin. N: skip to the %s.", First);
 			else if (I.bHeld) std::snprintf(A.Words, sizeof(A.Words), "PAUSED. Give your orders; Space goes on.");
-			else if (I.Broken == 0) std::snprintf(A.Words, sizeof(A.Words), "YOUR FLEET IS BREAKING OFF. The battle ends when it is clear.");
+			else if (I.bLeap && I.bLeapEnd) std::snprintf(A.Words, sizeof(A.Words), "To the end of the battle...");
+			else if (I.Broken == 0) std::snprintf(A.Words, sizeof(A.Words), "YOUR FLEET IS BREAKING OFF. The battle ends when it is clear. Press N to go there now.");
 			else if (I.AsksOfChase()) A.Words[0] = 0; // (the question beside it says it all)
-			else if (I.Broken == 1) std::snprintf(A.Words, sizeof(A.Words), "THE CHASE%s: sink what you can before they get away.", bRush ? " at \xC3\x97" "8" : "");
+			else if (I.Broken == 1) std::snprintf(A.Words, sizeof(A.Words), "THE CHASE%s: sink what you can before they get away. Press N to go to the end.", bRush ? " at \xC3\x97" "8" : "");
 			else if (I.Near[0] >= 0.75 && I.Near[0] >= I.Near[1]) { std::snprintf(A.Words, sizeof(A.Words), "YOUR FLEET IS NEAR BREAKING OFF. R may save a badly hit ship."); A.Color = Ink{ 0xF0A184, 1.0f }; A.bCry = true; }
 			else if (I.Near[1] >= 0.75) std::snprintf(A.Words, sizeof(A.Words), "THE %s FLEET IS NEAR BREAKING OFF. Keep firing!", Capitals(Enemy).c_str());
 			else if (I.bLeap) std::snprintf(A.Words, sizeof(A.Words), "To the %s...", First);
 			else if (bRush && I.Minutes > 0) std::snprintf(A.Words, sizeof(A.Words), "In %s in about %s. Give your orders, or press N to go there now.", I.Night.bOn ? "sight" : "range", I.Minutes == 1 ? "a minute" : (std::to_string(I.Minutes) + " minutes").c_str());
 			else if (bRush) std::snprintf(A.Words, sizeof(A.Words), "Nearly in %s. Press N to go there now.", I.Night.bOn ? "sight" : "range");
 			else std::snprintf(A.Words, sizeof(A.Words), "THE AIM: hit their ships until the %s fleet breaks off.", Enemy);
-			A.bSkips = !I.bLeap && !I.bHeld && bRush && I.Broken < 0;
+			A.bSkips = !I.bLeap && !I.bHeld && (I.Broken < 0 ? bRush : !I.bWaiting && !I.AsksOfChase());
 			return A;
 		}
 
@@ -1040,7 +1042,9 @@ namespace SeaAdmiral
 			const double Was = B.Fade;
 			B.Fade = Was * std::clamp(Left0 * 1.6, 0.0, 1.0);
 			// (over the large plot it needs a plate of its own)
-			if (const double Wd = B.Wide(I.Banner, 17, true) + 36.0; I.bLarge) B.Round(OnTip - 1, I.W / 2.0 - Wd / 2.0, Y + 1.0, Wd, 30.0, 5.0, Dark.At(0.8));
+			const double Wd = B.Wide(I.Banner, 17, true) + 36.0;
+			I.Headline = { I.W / 2.0 - Wd / 2.0, Y + 1.0, Wd, 30.0 };
+			if (I.bLarge) B.Round(OnTip - 1, I.W / 2.0 - Wd / 2.0, Y + 1.0, Wd, 30.0, 5.0, Dark.At(0.8));
 			B.SayBare(OnTip, I.W / 2.0, Y + 16.0, I.Banner, 17, true, Pale, 0.5);
 			B.Fade = Was;
 			Y += 36.0;
@@ -1622,9 +1626,9 @@ namespace SeaAdmiral
 		std::string OddsWords(double C)
 		{
 			char P[48];
-			std::snprintf(P, sizeof(P), " (the staff give you %d%%).", static_cast<int>(std::lround(C * 100.0)));
-			if (C >= 0.995) return "The staff are sure you will win.";
-			if (C <= 0.005) return "The staff give you no chance of winning.";
+			std::snprintf(P, sizeof(P), " (the staff gives you %d%%).", static_cast<int>(std::lround(C * 100.0)));
+			if (C >= 0.995) return "The staff is sure you will win.";
+			if (C <= 0.005) return "The staff gives you no chance of winning.";
 			return (C >= 0.8 ? "The odds are well in your favor" : C >= 0.58 ? "The odds lean your way" : C >= 0.42 ? "An even fight" : C >= 0.2 ? "The odds are against you" : "A desperate fight") + std::string(P);
 		}
 
@@ -1775,10 +1779,14 @@ namespace SeaAdmiral
 			}
 			std::vector<std::string> Last;
 			Cut(B, I.EndExpected, 11, true, W - 2.0 * In, Last);
+			// One thing to do better, of a battle he lost (SeaNextTime.h): as the cards of land and air battles have it.
+			std::vector<std::string> Next;
+			Cut(B, I.EndNext, 11, false, W - 2.0 * In, Next);
+			const double Lesson = I.EndNext.empty() ? 0.0 : 37.0 + static_cast<double>(Next.size()) * 17.0;
 			int Kinds = 0;
 			for (int K = 0; K < 4; ++K) Kinds += I.CountOf(true, static_cast<Kind>(K), false) + I.CountOf(false, static_cast<Kind>(K), false) + I.Lost[0][K] + I.Lost[1][K] > 0;
 			const double Table = I.bLosses ? 30.0 + 24.0 * Kinds + 8.0 : 0.0;
-			const double H = 88.0 + Table + static_cast<double>(Rows) * 17.0 + static_cast<double>(I.EndLines.size()) * 3.0 + 10.0 + static_cast<double>(Last.size()) * 17.0 + 16.0 + 36.0 + 20.0;
+			const double H = 88.0 + Table + static_cast<double>(Rows) * 17.0 + static_cast<double>(I.EndLines.size()) * 3.0 + 10.0 + static_cast<double>(Last.size()) * 17.0 + Lesson + 16.0 + 36.0 + 20.0;
 			double Y = std::max(20.0, (I.H - H) * 0.4);
 			B.Round(OnCard + 1, X, Y, W, H, 8.0, Dark.At(0.92), (I.bWon ? Gold : Slate).At(0.7), 1.4);
 			B.Say(OnCard + 4, I.W / 2.0, Y + 36.0, Fit(B, Capitals(Verdict(I.EndLevel)), 21, true, W - 2.0 * In), 21, true, I.bWon ? Gold : Pale, 0.5);
@@ -1817,6 +1825,13 @@ namespace SeaAdmiral
 			}
 			Y += 6.0;
 			for (const std::string& L : Last) { B.Say(OnCard + 4, X + In, Y, L, 11, true, Pale); Y += 17.0; }
+			if (Lesson > 0.0)
+			{
+				B.Box(OnCard + 2, X + In, Y + 1.0, W - 2.0 * In, 1.0, Cream.At(0.2));
+				B.Say(OnCard + 4, X + In, Y + 18.0, "NEXT TIME", 10, true, Cream.At(0.7));
+				Y += 37.0;
+				for (const std::string& L : Next) { B.Say(OnCard + 4, X + In, Y, L, 11, false, Cream); Y += 17.0; }
+			}
 			Y += 4.0;
 			const double Bw = Button(B, 0, 0.0, 0.0, 36.0, "CONTINUE", "Enter", "continue", true, false, false);
 			Button(B, OnCard + 2, (I.W - Bw) / 2.0, Y, 36.0, "CONTINUE", "Enter", "continue", true);
@@ -1894,6 +1909,7 @@ namespace SeaAdmiral
 		Marks.clear();
 		Plates.clear();
 		TagTaken.clear();
+		Headline = Zone();
 		if (!bBegun && !bEnded) return Page;
 
 		Brush B(*this);

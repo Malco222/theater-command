@@ -1,8 +1,11 @@
 #include "Battle/AirRoam.h"
 
+#include "Battle/AirLee.h"
+
 #include <algorithm>
 #include <cmath>
 #include <string>
+#include <utility>
 
 namespace
 {
@@ -99,12 +102,17 @@ namespace
 		return Least;
 	}
 
-	/** Whether nobody but these two comes nearer to such an eye than she is to be kept off (ClearOf at 1 or more), at the first who does. */
+	/** Whether nobody but these two comes nearer to such an eye than she is to be kept off (ClearOf at 1 or more), at the first who
+	 * does; and whether nobody's burning smoke blows over it (AirLee), hers it is with among them, unless it goes down with her. */
 	bool IsClear(const std::vector<AirRoam::Flier>& Up, int Not, int Nor, const Vec& At, const Vec& Goes, double For)
 	{
 		for (const AirRoam::Flier& P : Up)
 		{
 			const Vec Off = P.At - At;
+			if (P.bBurning && !(P.Key == Not && P.bFalling) && AirLee::Blown(P.At, P.Goes, At, Goes, For))
+			{
+				return false;
+			}
 			if (P.Key == Not || P.Key == Nor || Off.Dot(Off) > 9.0e6)
 			{
 				continue;
@@ -167,7 +175,7 @@ void AirRoam::Fliers(const AirShow::Show& Show, std::vector<Flier>& Out)
 	{
 		if (Flies(P))
 		{
-			Out.push_back({ P.At, GoesOf(P), SpanOf(P), P.Key, P.Side, P.bFighter, P.bFalling, P.bFiring });
+			Out.push_back({ P.At, GoesOf(P), SpanOf(P), P.Key, P.Side, P.bFighter, P.bFalling, P.bFiring, P.bBurning });
 		}
 	}
 }
@@ -298,15 +306,30 @@ namespace
 		return Out;
 	}
 
-	/** So many of them, evenly out of the whole, so that every formation has its turn and the work stays small. */
-	std::vector<InBox> Some(const std::vector<InBox>& All, size_t Most, int Turn)
+	/** So many of them: those under attack, the hardest pressed first, and the rest evenly out of the whole, so that every formation
+	 * has its turn and the work stays small. */
+	std::vector<InBox> Some(const std::vector<InBox>& All, size_t Most, int Turn, const std::map<int, double>& Pressed)
 	{
 		if (All.size() <= Most)
 		{
 			return All;
 		}
+		std::vector<std::pair<double, size_t>> Hard;
+		for (size_t K = 0; K < All.size(); ++K)
+		{
+			const auto Is = Pressed.find(All[K].P->Key);
+			if (Is != Pressed.end())
+			{
+				Hard.push_back({ -Is->second, K });
+			}
+		}
+		std::sort(Hard.begin(), Hard.end());
 		std::vector<InBox> Out;
-		for (size_t K = 0; K < Most; ++K)
+		for (size_t K = 0; K < std::min({ Hard.size(), AirRoam::PressMost, Most }); ++K)
+		{
+			Out.push_back(All[Hard[K].second]);
+		}
+		for (size_t K = Out.size(); K < Most; ++K)
 		{
 			Out.push_back(All[(K * All.size() / Most + static_cast<size_t>(Turn) * 7) % All.size()]);
 		}
@@ -320,13 +343,73 @@ namespace
 	}
 }
 
+void AirRoam::Press(const AirShow::Show& Show)
+{
+	Pressed.clear();
+	std::map<int, const Flier*> Bombers;
+	for (const Flier& P : Lot)
+	{
+		if (!P.bFighter && !P.bFalling)
+		{
+			Bombers[P.Key] = &P;
+		}
+	}
+	for (const AirShow::PlaneOut& P : Show.Planes())
+	{
+		if (!P.bFighter || P.Target < 0 || !Flies(P) || P.bFalling || (P.Task != "attacking" && P.Task != "closing"))
+		{
+			continue;
+		}
+		const auto Her = Bombers.find(P.Target);
+		if (Her == Bombers.end() || Her->second->Side == P.Side)
+		{
+			continue;
+		}
+		const Vec To = Her->second->At - P.At;
+		const double Far = To.Length(), Closes = (GoesOf(P) - Her->second->Goes).Dot(To.Unit());
+		if (Far > PressM && (Closes < 20.0 || (Far - PressM) / Closes > PressS))
+		{
+			continue;
+		}
+		for (const auto& [Key, Q] : Bombers)
+		{
+			const double By = Q == Her->second ? 0.0 : (Q->At - Her->second->At).Length();
+			if (Q->Side == Her->second->Side && By < PressBy)
+			{
+				double& Is = Pressed[Key];
+				Is = std::min(1.0, Is + (Q == Her->second ? 0.7 : 0.35));
+			}
+		}
+	}
+}
+
+bool AirRoam::Calls(const AirShow::Show& Show, const Told& Now)
+{
+	PressLook -= std::max(0.0, Now.Real);
+	if (HomeFor < PressHomeS || Wait > 0.0 || PressLook > 0.0)
+	{
+		return false;
+	}
+	PressLook = PressLookS;
+	Fliers(Show, Lot);
+	Press(Show);
+	return std::any_of(Pressed.begin(), Pressed.end(), [](const std::pair<const int, double>& One) { return One.second >= PressHard; });
+}
+
+double AirRoam::PressOf(int Key) const
+{
+	const auto Is = Pressed.find(Key);
+	return Is != Pressed.end() ? Is->second : 0.0;
+}
+
 AirRoam::Find AirRoam::Besides(const AirShow::Show& Show, const Told& Now, bool bAny) const
 {
 	Find Top;
 	const double For = BesideS * Now.Pace;
-	for (const InBox& It : Some(Boxes(Show, Lot, bAny ? 1 : BoxLeast), 7, Turns))
+	for (const InBox& It : Some(Boxes(Show, Lot, bAny ? 1 : BoxLeast), 7, Turns, Pressed))
 	{
 		const Vec Goes = GoesOf(*It.P);
+		const double Hot = 1.0 + PressWorth * PressOf(It.P->Key);
 		int FarNo = -1;
 		for (const double Far : { 2.4, 3.6, 5.0 })
 		{
@@ -347,7 +430,7 @@ AirRoam::Find AirRoam::Besides(const AirShow::Show& Show, const Told& Now, bool 
 						continue;
 					}
 					double Got = Worth(Lot, Eye, Goes, Look, BesideLens, 0.0) + Worth(Lot, Eye, Goes, Look, BesideLens, 0.6 * For);
-					Got = 0.5 * Got * (1.0 + 0.3 * Now.Sun.Dot(Side)) * Fresh(Look, Now) * Changes(Take::Beside, FarNo, HighNo) * (1.0 - 0.004 * std::fabs(High - 3.0));
+					Got = 0.5 * Got * (1.0 + 0.3 * Now.Sun.Dot(Side)) * Fresh(Look, Now) * Changes(Take::Beside, FarNo, HighNo) * (1.0 - 0.004 * std::fabs(High - 3.0)) * Hot;
 					if (Got > Top.Worth && OverLand(Show, Eye))
 					{
 						Top.Of = Take::Beside;
@@ -371,7 +454,7 @@ AirRoam::Find AirRoam::Passes(const AirShow::Show& Show, const Told& Now) const
 {
 	Find Top;
 	const double For = PastS * Now.Pace, When = 0.45 * For;
-	for (const InBox& It : Some(Boxes(Show, Lot), 8, Turns))
+	for (const InBox& It : Some(Boxes(Show, Lot), 8, Turns, Pressed))
 	{
 		const Vec Goes = GoesOf(*It.P), Flat = Vec(Goes.X, Goes.Y, 0.0).Unit(Vec(0.0, 1.0, 0.0)), Right(Flat.Y, -Flat.X, 0.0);
 		int OffNo = -1;
@@ -393,7 +476,7 @@ AirRoam::Find AirRoam::Passes(const AirShow::Show& Show, const Told& Now) const
 					const Vec To = (It.P->At + Goes * (For * T) - Eye).Unit();
 					Got += 0.25 * Worth(Lot, Eye, Vec(), To, PastLens, For * T) * (1.0 - 0.45 * Now.Sun.Dot(To));
 				}
-				Got *= (Up < 0.0 ? 1.1 : 1.0) * Changes(Take::Past, OffNo, UpNo);
+				Got *= (Up < 0.0 ? 1.1 : 1.0) * Changes(Take::Past, OffNo, UpNo) * (1.0 + PressWorth * PressOf(It.P->Key));
 				if (Got > Top.Worth && OverLand(Show, Eye))
 				{
 					Top.Of = Take::Past;
@@ -418,7 +501,22 @@ AirRoam::Find AirRoam::Wides(const AirShow::Show& Show, const Told& Now) const
 	const size_t Step = std::max<size_t>(1, Planes.size() / 24);
 	const AirShow::PlaneOut* Mid = nullptr;
 	int Most = 0;
+	std::vector<size_t> Tries;
 	for (size_t K = static_cast<size_t>(Turns) % Step; K < Planes.size(); K += Step)
+	{
+		Tries.push_back(K);
+	}
+	// (and the bombers under attack: where the guns are firing)
+	size_t Hard = 0;
+	for (size_t K = 0; K < Planes.size() && Hard < PressMost; ++K)
+	{
+		if (PressOf(Planes[K].Key) > 0.6)
+		{
+			Tries.push_back(K);
+			++Hard;
+		}
+	}
+	for (const size_t K : Tries)
 	{
 		if (!Flies(Planes[K]) || Planes[K].bFalling)
 		{
@@ -430,7 +528,7 @@ AirRoam::Find AirRoam::Wides(const AirShow::Show& Show, const Told& Now) const
 			About += (Q.At - Planes[K].At).Length() < 1100.0 ? 1 : 0;
 		}
 		// (a box of bombers before as many fighters: it is larger, and the fight comes to it)
-		About = Planes[K].bFighter ? About / 2 + 1 : About;
+		About = Planes[K].bFighter ? About / 2 + 1 : static_cast<int>(About * (1.0 + PressWorth * PressOf(Planes[K].Key)));
 		if (About > Most)
 		{
 			Most = About;
@@ -741,6 +839,7 @@ AirRoam::Find AirRoam::Best(const AirShow::Show& Show, const Told& Now, double A
 bool AirRoam::Begin(const AirShow::Show& Show, const Told& Now, double Air, bool bFallOnly)
 {
 	std::vector<Take> Order;
+	Press(Show);
 	if (bFallOnly)
 	{
 		Order = { Take::Down };
@@ -750,11 +849,16 @@ bool AirRoam::Begin(const AirShow::Show& Show, const Told& Now, double Air, bool
 		// (a new fall first; else those longest not seen, and never the last again)
 		Order = { Take::Beside, Take::Chase, Take::Past, Take::Pair, Take::Wide };
 		std::stable_sort(Order.begin(), Order.end(), [this](Take A, Take B) { return Used[static_cast<int>(A)] < Used[static_cast<int>(B)]; });
+		// (nobody is at the bombers, nor about to be: with a fighter who is after another before with them, where not a gun would fire)
+		if (std::none_of(Pressed.begin(), Pressed.end(), [](const std::pair<const int, double>& One) { return One.second >= PressSome; }))
+		{
+			std::stable_partition(Order.begin(), Order.end(), [](Take Of) { return Of == Take::Chase || Of == Take::Pair; });
+		}
 		Order.insert(Order.begin(), Take::Down);
 	}
 	const Take Last = All.empty() ? Take::None : All.back().Of;
 	// (his own picture has stood twice as long as it should: the kind it was last will do, and one bomber by herself)
-	const bool bAny = !bFallOnly && Shots == 0 && HomeFor > 2.0 * HomeS;
+	const bool bAny = !bFallOnly && Shots == 0 && HomeFor > (bFighters ? SpecksAnyS : 2.0 * HomeS);
 	if (bAny)
 	{
 		Order.push_back(Last == Take::None || Last == Take::Down ? Take::Beside : Last);
@@ -1020,7 +1124,7 @@ bool AirRoam::Film(const AirShow::Show& Show, const Told& Now, double Air, doubl
 	double Largest = 0.0;
 	DullFor = Worth(Lot, EyeAt, Vec(), Way, Out.Lens, 0.0, nullptr, &Largest) < DullWorth && EndsAt < 0.0 ? DullFor + Step : 0.0;
 	SpeckFor = Largest < SpeckPx && What != Take::Down ? SpeckFor + Step : 0.0; // (one that falls has a law of her own)
-	if (Shown >= Lasts || (EndsAt >= 0.0 && Air >= EndsAt && (Shown >= LeastS || bStruck)) || DullFor > DullS || SpeckFor > DullS)
+	if (Shown >= Lasts + (Now.bNear ? LingerS : 0.0) || (EndsAt >= 0.0 && Air >= EndsAt + (Now.bNear ? EndMoreS : 0.0) && (Shown >= LeastS || bStruck)) || DullFor > DullS || SpeckFor > DullS)
 	{
 		return false;
 	}
@@ -1036,8 +1140,10 @@ void AirRoam::Watch(const AirShow::Show& Show, const Told& Now)
 	const double Step = bNew ? 0.0 : std::max(0.0, Air - LastAir);
 	LastAir = Air;
 	Out.bCut = false;
+	bFighters = true;
 	for (const AirShow::PlaneOut& P : Show.Planes())
 	{
+		bFighters = bFighters && (P.bFighter || P.bFalling || !Flies(P));
 		if (P.bFalling && Flies(P))
 		{
 			Fell.emplace(P.Key, bNew ? LongAgo : Air);
@@ -1070,7 +1176,7 @@ void AirRoam::Watch(const AirShow::Show& Show, const Told& Now)
 		bNext = Shots < RoundMost || bStruck;
 		Shots = Shots < RoundMost ? Shots : 0;
 	}
-	if (!Now.bFree)
+	if (!Now.bFree || Now.bDarkens)
 	{
 		HomeFor = 0.0;
 		Shots = 0;
@@ -1078,7 +1184,8 @@ void AirRoam::Watch(const AirShow::Show& Show, const Told& Now)
 	}
 	if (!bNext)
 	{
-		HomeFor += std::max(0.0, Now.Real);
+		// (his own picture cut to another formation: that one is looked at as long as if it had come back to it)
+		HomeFor = std::min(HomeFor + std::max(0.0, Now.Real), Now.Stood);
 		Wait -= std::max(0.0, Now.Real);
 	}
 	if (Now.bSoon || Now.Pace > PaceMost || Now.QuietFor < QuietS * std::pow(2.0, Took))
@@ -1086,7 +1193,7 @@ void AirRoam::Watch(const AirShow::Show& Show, const Told& Now)
 		Shots = 0;
 		return;
 	}
-	const bool bHome = !bNext && HomeFor < HomeS;
+	const bool bHome = !bNext && HomeFor < (bFighters ? SpecksHomeS : HomeS) && !Calls(Show, Now);
 	if ((bHome && HomeFor < FallHomeS) || (!bNext && Wait > 0.0))
 	{
 		return;

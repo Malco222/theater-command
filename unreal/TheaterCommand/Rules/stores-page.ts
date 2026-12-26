@@ -11,8 +11,9 @@ import { byHand } from '../../../src/campaign/depth';
 import { GROUNDED } from '../../../src/campaign/grounded';
 import { GOOD_NAME, laneNotCounted, type Good, type StoresView } from '../../../src/campaign/resources';
 import { RES } from '../../../src/campaign/resources';
-import { DRY_DOOR, dryCosts, dryHelps, dryLasts, dryPage, dryStands, fleetsAtSea, onlyPc, type DryHelp, type DryState } from '../../../src/campaign/runningdry';
+import { DRY_DOOR, dryCosts, dryFull, dryHelps, dryLasts, dryPage, dryStands, fleetsAtSea, fleetsLaidUp, onlyPc, type DryHelp, type DryState } from '../../../src/campaign/runningdry';
 import type { Game } from '../../../src/campaign/types';
+import { turnToDate } from '../../../src/core/ticket';
 import { NOT_UP, cap, see, tenth, type PageButton, type PageRow, type RoomPage } from './page-words';
 
 const fill = (t: string, v: Record<string, string>): string => t.replace(/\{(\w+)\}/g, (_, k: string) => v[k] ?? '');
@@ -25,6 +26,7 @@ function helpButtons(h: DryHelp): PageButton[] {
     ...(h.sea ? [{ label: GROUNDED.says.seaLabel, act: `ground:sea:${h.sea.z}`, ok: true, tip: fill(GROUNDED.says.seaTip, { sea: h.holder?.sea ?? 'that sea', names: h.sea.names }) }] : []),
     ...(h.holder ? [{ label: `THE ${h.holder.name.toUpperCase()}`, act: `open:fleet:${h.holder.id}`, ok: true, tip: `Opens the fleet's own page: PATROL beside ${h.holder.sea}, under SEAS IN ITS REACH, sends it there.` }] : []),
   ];
+  if (h.escort) return [{ label: `${/(Fleet|Navy)$/.test(h.escort.name) ? 'THE ' : ''}${h.escort.name.toUpperCase()}`, act: `open:fleet:${h.escort.id}`, ok: true, tip: 'Opens the fleet\'s own page: ESCORT THIS LANE, under LANES TO ESCORT, binds it to the convoys.' }];
   if (h.region >= 0) return [see(h.region)];
   if (h.research) return [{ label: 'OPEN RESEARCH', act: 'open:research', ok: true, tip: 'The design offices: put a team on it there.' }];
   if (h.ground === 'down') return [{ label: GROUNDED.says.downLabel, act: 'ground:down', ok: true, tip: GROUNDED.says.downTip }];
@@ -43,21 +45,23 @@ export function storesPage(s: Game, v: StoresView | null, good: Good, state: Dry
   const helps = dryHelps(s, s.human, v, good);
   // (His fleets at sea, each with what it burns and its own order, under the line that says what they burn together.)
   const ships = good === 'oil' && helps.some((h) => h.fleets) ? fleetsAtSea(s, s.human) : [];
+  // (Whole campaigns, the second night: the fleets he sent in from here, each with the way out again.)
+  const laid = good === 'oil' ? fleetsLaidUp(s, s.human, v).fleets : [], staff = !byHand(s, s.human, 'navy');
   const share = `${Math.round(RES.oil.need.port * 100)}%`;
   const costs = dryCosts(b);
   const will = v.hungerLost >= 0.01 ? `Going short has worn away ${Math.round(v.hungerLost * 100)}% of the nation's will to fight, and a country worn down far enough asks for terms.` : '';
   return {
     id: dryPage(good), title: GOOD_NAME[good].toUpperCase(),
     headline: state === 3 ? (b.met < 0.995 ? `Run out: ${onlyPc(b.met)} of the need was met as this month opened` : 'The need is met again, with next to nothing in the depots')
-      : dryLasts(b, s.turn) || (b.net > 0.05 ? 'The stock is growing' : 'The stock is steady'),
+      : dryLasts(b, s.turn) || (dryFull(b) ? 'The depots are full' : b.net > 0.05 ? 'The stock is growing' : 'The stock is steady'),
     // (Played on 25 December 2026: "The depots hold 760.7" right after "The oil depots are empty" read as if 760.7 lay in them.)
-    note: [dryStands(b, state), b.stock < 0.05 ? `Full, they would hold ${tenth(b.cap)} at this month's rate of use.` : `The depots hold ${tenth(b.cap)} at this month's rate of use.`, costs, will].filter(Boolean).join('\n'),
+    note: [dryStands(b, state), dryFull(b) ? '' : b.stock < 0.05 ? `Full, they would hold ${tenth(b.cap)} at this month's rate of use.` : `The depots hold ${tenth(b.cap)} at this month's rate of use.`, costs, will].filter(Boolean).join('\n'),
     top: [{ label: DRY_DOOR[other], act: `open:${dryPage(other)}`, ok: true, tip: `The same page for ${other === 'oil' ? 'the oil' : 'the supplies'}.` }],
     sections: [
       ...(helps.length ? [{
         heading: b.net < 0 || state ? 'WHAT YOU CAN DO' : 'WHAT WOULD BRING MORE', text: '',
         rows: helps.map((h) => ({
-          nat: '', title: h.gone ? 'Lost for good' : h.peace ? 'Stopped by the war' : h.drain ? 'Where it goes' : h.gain >= 0.05 ? `Up to ${tenth(h.gain)} a month` : 'More',
+          nat: '', title: h.gone ? 'Lost for good' : h.peace ? 'Stopped by the war' : h.drain ? h.head ?? 'Where it goes' : h.gain >= 0.05 ? `${h.head ? `${h.head}  \u00B7  up` : 'Up'} to ${tenth(h.gain)} a month` : h.head ?? 'More',
           lines: [h.fleets && ships.length ? `${h.text} Each fleet at sea has its own order below.` : h.text], buttons: helpButtons(h), ...(h.gone || h.peace ? { tones: ['muted'] } : {}),
         })),
       }] : []),
@@ -68,6 +72,15 @@ export function storesPage(s: Game, v: StoresView | null, good: Good, state: Dry
         rows: ships.map((x): PageRow => ({
           nat: '', title: `${x.name}  \u00B7  ${tenth(x.now)}`, lines: [x.text],
           buttons: x.can ? [{ label: 'INTO HARBOUR', act: `oilport:${x.id}`, ok: up, tip: up ? `The fleet makes for ${x.port} now and lies there, burning ${tenth(x.harbour)} a month, until you give it another order on its own page.` : NOT_UP }] : [],
+        })),
+      }] : []),
+      ...(laid.length ? [{
+        heading: 'YOUR FLEETS LAID UP TO SAVE OIL', text: `You sent them into harbour from this page, and they lie there until you send them out.${staff ? ' SAIL AGAIN hands a fleet back to your admirals, who sail it from next month.' : ' SAIL AGAIN sends a fleet back to the sea it kept.'}`,
+        rows: laid.map((x): PageRow => ({
+          nat: '', title: `${x.name}  \u00B7  ${tenth(x.more)} more at sea`,
+          lines: [`At ${x.port} since ${turnToDate(x.since).label}. ${x.can ? 'The depots can bear it at sea again.' : state ? 'The oil is short: it saves the most where it is.' : 'At sea it would bring the shortage back within a year.'}`],
+          buttons: [{ label: 'SAIL AGAIN', act: `oilsail:${x.id}`, ok: up, tip: up ? (staff ? 'Your admirals sail it again from next month, with the rest of the navy.' : 'It puts to sea now, to the sea it kept before.') : NOT_UP }],
+          ...(x.can ? {} : { tones: ['muted'] }),
         })),
       }] : []),
       { heading: `COMES IN EACH MONTH  \u00B7  ${tenth(b.made)}`, text: '', rows: comes },

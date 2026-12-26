@@ -108,7 +108,8 @@ namespace ShipCrew
 		double Hard = 1.0;
 		bool bQuick = false;
 		int Below = 0;       // (Lose) so many men still come up
-		Place Foot {};       // (Water) as Crew::Water's
+		Place Foot {};       // (Water) as Crew::Water's; (Strike, with Roof) as Crew::StrikeRoof's
+		int Roof = -1;       // (Strike) it burst on the roof of that main turret, and not where Along has it
 		double High = 0.0, Falls = 0.0, Speed = 0.0;
 	};
 	/** A shell that missed, for a ship's men: its column High metres high went up Dx metres east and Dy north of her middle at At,
@@ -233,8 +234,13 @@ namespace ShipCrew
 		void End(Picture& Out);
 
 		/** One of ship Id's men goes over the side now (Crew::TakeOver): where he stood, in the scene. False where nobody of hers
-		 * is at that rail within Reach metres of Along (metres ahead of amidships), or her men are not being shown. */
-		bool GoesOver(int Id, double Along, int Side, double Reach, Place& OutAt, uint32_t& OutSeed);
+		 * is at that rail within Reach metres of Along (metres ahead of amidships), or her men are not being shown.
+		 * OutSlides: he does not leap, he climbs over the rail and slides down her side, drawn here until he is in the sea (Slides). */
+		bool GoesOver(int Id, double Along, int Side, double Reach, Place& OutAt, uint32_t& OutSeed, bool& OutSlides);
+		/** Such a man of ship Id's: where he is now, in the scene, on her side still or as he went into the sea; Nowhere: neither (her men
+		 * have not been shown since). */
+		enum class Slide : uint8_t { Nowhere, OnHer, InSea };
+		Slide Slides(int Id, uint32_t Whose, Place& OutAt) const;
 		/** Whether a man's splash there is near enough to the eye to be seen. */
 		bool ShowsSplash(const Place& At) const;
 
@@ -242,7 +248,7 @@ namespace ShipCrew
 		struct Aboard
 		{
 			std::shared_ptr<const Plan> Her;
-			int Of = 0;
+			int Id = -1, Of = 0;
 			uint32_t Seed = 1;
 			Crew Men;
 			double Clock = 0.0;
@@ -264,6 +270,8 @@ namespace ShipCrew
 				double OffLeft = 0.0; // and for how long, seconds
 			};
 			std::vector<Kept> Last;      // by man
+			struct Wet { uint32_t Whose = 0; Place At; };
+			std::vector<Wet> InSea;      // who came down her side and goes on as the scene's own man, and where he went in
 			double NextOver = 0.0;
 		};
 		/** A man off his ship: in the air or in the water. */
@@ -272,12 +280,22 @@ namespace ShipCrew
 			int Of = 0;
 			uint32_t Seed = 0;
 			float Tall = 1.f;
+			Job For = Job::Hand; // (what he wears until he comes up again: Man::For, Man::bCap)
+			bool bCap = false;
 			Place At, Goes;
 			double Facing = 0.0, Bearing = 0.0, SeaZ = 0.0;
 			Move Does = Move::Drop, Did = Move::Drop;
 			double Since = 0.0, Over = 1.0, DidSince = 0.0, Until = 0.0;
 			Stance Last;
 			bool bLast = false;
+			// (off the end of a slide down a ship's side: how he lay on it, for the first moment, and whose scene goes on with him
+			// once he is in the sea, -1 none)
+			Place Lay, Feet;
+			double Rights = 0.0;
+			int Scene = -1;
+			// (he is in the sea and going under as he went in; that man was the scene's, whose own comes up; he comes up himself,
+			// SeaSailors::StillUnder)
+			bool bGoes = false, bScenes = false, bUnder = false;
 		};
 		struct Tally
 		{

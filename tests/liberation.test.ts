@@ -7,7 +7,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import lib from '../data/campaign/liberation.json';
 import { allied, atWar, bloc, capitulate, capture, checkCollapse, createGame, removeCorps } from '../src/campaign/game';
 import { enrol } from '../src/campaign/league';
-import { LIB, capitalThreat, fallenNations, liberate, liberationMonth, passingCard, standsFreed, whyNoReturn, whyNotFreedBy } from '../src/campaign/liberation';
+import { LIB, capitalThreat, fallenNations, liberate, liberationMonth, passingCard, passingCards, standsFreed, whyNoReturn, whyNotFreedBy } from '../src/campaign/liberation';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
 import { announcement, announcements, fallenCapitalAt, nationsFallen, playerFell, playerLost, runTurnAI } from '../src/campaign/turn';
@@ -110,6 +110,34 @@ describe('the roll of fallen nations', () => {
     expect(announcement(g, 999)).toBeNull();
     expect(announcements(g, g.nations.FRA.fellOn!.turn).some((c) => c.nat === 'FRA')).toBe(true);
     expect(announcements(g, 1).some((c) => c.nat === 'FRA')).toBe(false);
+  });
+
+  it('puts the small countries set free, or beaten, in one month on one card (the late wars, 26 December 2026)', () => {
+    const g = world();
+    const roll = (nat: string, over: object) => ({ id: 0, turn: g.turn, week: 1, kind: 'freed', nat, by: 'UK', how: 'freed', capital: g.nations[nat].capital, provinces: 3, corps: 1, side: 'allies', ...over }) as (typeof g.passings)[number];
+    const month = (ps: (typeof g.passings)[number][]) => { ps.forEach((p, i) => { p.id = 901 + i; }); return passingCards(g, ps); };
+    // Set free: France is a great power and keeps its own card; the three small ones share one, power by power.
+    for (const n of ['FRA', 'BEL', 'NOR', 'DEN', 'GRE']) g.nations[n].alive = true;
+    const free = month([roll('FRA', {}), roll('BEL', {}), roll('NOR', { provinces: 9 }), roll('DEN', { by: 'SOV' })]);
+    expect(free.map((c) => c.title)).toEqual(['France is free', 'Three countries are free']);
+    expect(free[1].nat).toBe('NOR'); // (the flag of the largest)
+    expect(free[1].text).toBe('British troops hold Brussels and Oslo and Soviet troops hold Copenhagen. Belgium, Norway and Denmark return to the war beside the Allies: 15 provinces are back under their own flags, and 3 new corps are forming.');
+    expect(free[1].facts.map((f) => f.value)).toEqual(['United Kingdom and Soviet Union', '15', '3 corps']);
+    // Two are named in the headline; one alone, one on the other side, and the player's own country keep their card.
+    expect(month([roll('BEL', {}), roll('GRE', {})]).map((c) => c.title)).toEqual(['Belgium and Greece are free']);
+    expect(month([roll('BEL', {}), roll('GRE', { side: 'league' })]).map((c) => c.title)).toEqual(['Belgium is free', 'Greece is free']);
+    expect(month([roll('BEL', {}), roll('GRE', { player: true })]).map((c) => c.title)).toEqual(['Belgium is free', 'Greece is free']);
+    // Beaten: two falls are two cards, three are one.
+    const beaten = { kind: 'fell', how: 'beaten', by: 'GER' };
+    for (const n of ['BEL', 'NED', 'DEN']) g.nations[n].alive = false;
+    expect(month([roll('BEL', beaten), roll('NED', beaten)]).map((c) => c.title)).toEqual(['Belgium has fallen', 'The Netherlands has fallen']);
+    const fell = month([roll('BEL', beaten), roll('NED', beaten), roll('DEN', { ...beaten, by: 'SOV' })]);
+    expect(fell.map((c) => c.title)).toEqual(['Three countries have fallen']);
+    // What the player beat himself is not told among what others beat.
+    g.human = 'GER';
+    expect(month([roll('BEL', beaten), roll('NED', beaten), roll('DEN', { ...beaten, by: 'SOV' })])).toHaveLength(3);
+    expect(month([roll('BEL', beaten), roll('NED', beaten), roll('DEN', beaten)])).toHaveLength(1);
+    expect(fell[0].text).toMatch(/^Belgium and the Netherlands fell to Germany and Denmark to the Soviet Union in \w+ \d{4}\. Their armies have laid down their arms, and their 9 home provinces are under foreign flags\.$/);
   });
 
   it('lists the fallen with what it would take to free each', () => {

@@ -23,12 +23,17 @@ what he reads (`SeaAdmiral`), and the screen only draws the desk and passes on k
 - H HOLD, R BREAK OFF (those in hand), L ALL BREAK OFF (asks first), G FULL SPEED and back to cruising (a second right click where the
   order went is full speed too), F MAIN EFFORT (the whole fleet on the enemy picked or under the pointer; ALL FIRE ON where the field says `admiral`), K a carrier's STRIKE.
   (Carriers send their aircraft again by themselves as soon as they are ready; K says at whom.)
+- NEXT TIME, on the card of a battle he lost: one lesson in the words of the buttons, from what his gun ships were told while the guns fired and
+  how many of their guns bore (`Battle/SeaNextTime.h`; the figures each lesson rests on stand at its Tip). None where he won, broke off
+  or gave the battle to the staff, none where nothing he did is known to have cost him it.
 - Torpedoes running at his ships are cried out: at whom, and from which side of her (ahead, behind, her left, her right). Every ship turns away from them by herself: the
   rules have no order for it, so the screen has no button. (So it is while the field does not say `admiral`.)
 - Where the opening's field says `admiral: true` he has two orders more; without it neither the keys nor a word of them are there
   (the cloud test holds the two pages against each other, thing for thing).
   B BROADSIDE: the ships in hand turn side-on to the enemy, so that every gun bears, till they are told otherwise (a carrier is
-  left out; not in the chase). With nobody in hand it is the fleet's: his battleships and cruisers turn. The lighter ships he has told
+  left out; not in the chase). Told so before the guns have met they come on with their fleet first and turn as he comes within
+  `orders.broadside.lead` metres of the range they fight side-on at (sim.ts callTurns), so the line over the tray offers it from the first
+  minute, to any fleet with a battleship or a cruiser in it; destroyers alone turn their guns on him by themselves. With nobody in hand it is the fleet's: his battleships and cruisers turn. The lighter ships he has told
   nothing keep company with the heavier ones that lie side-on, on their course, until they have a torpedo run to make (sim.ts company). With one ship picked the bar over the tray says how many of her guns can fire: ALL GUNS, MOST GUNS or FEW GUNS,
   and what to do about it.
   T TURN AWAY: the ships in hand with torpedoes at them turn away at full speed; where none of those in hand has any, every ship
@@ -58,6 +63,8 @@ what he reads (`SeaAdmiral`), and the screen only draws the desk and passes on k
 - Space PAUSE and go; - and + the pace (x1, x2, x4). The numbers are NOT the pace: 1 to 9 are his groups, as in every battle
   (Command with a number, Control elsewhere, ties those in hand; the number takes them; twice glides to them). They are tied from the
   start, a number for each kind of ship he brought: battleships, carriers, cruisers, destroyers.
+- 0 lets go of the ships picked and says which orders the whole fleet takes (F, B, L). It is the whole army on land and
+  every fighter in the air; here it takes nobody in hand, for a whole fleet sent at one enemy loses most battles.
 - The tray: a card for each of his pieces. From fifteen pieces on (counted at the start, so that it never changes in the middle of a
   battle) a card for each KIND of ship instead: its number, how many are left, the worst hull, and every hull as a stroke of its
   foot. A click on it, or its number, takes them all in hand and sets their own cards out to the right; a second click, or nobody of
@@ -95,6 +102,8 @@ what he reads (`SeaAdmiral`), and the screen only draws the desk and passes on k
 - C, the film, finds its own ships and cuts by itself; back from it he stands over his own fleet, wherever it has sailed. At the
   end the picture stands over ships too, his own first, and the card comes over them.
 - Time runs x8 until the fleets are in range and again in the chase, the picture saying so; any pace key takes it in hand.
+  Over the film the ships keep their own pace both times, and the time is made good at its cuts (SEA-GRAND.md).
+- N once a fleet has broken off: straight to the end of the battle, whatever happens on the way.
   Aircraft going in on a ship bring it back to the battle's own pace until they are done (Stand::bRaided).
 - The keys and words above are those of the land and air battles (the thread "Make battles easy and fun" keeps the shared list).
 - ALL BREAK OFF and HAND IT TO THE STAFF each ask once, and say what the answer costs. In the chase (the enemy has broken off)

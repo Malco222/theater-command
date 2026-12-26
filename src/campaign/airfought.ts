@@ -50,15 +50,20 @@ export interface FoughtAir {
   told?: number;
   /**
    * The field's throws for the railway and for a factory (b397): each is cut or wrecked when its chance, from the bombers
-   * that dropped, comes above the throw. fly() uses them in place of its own, so it books what the field showed.
+   * that dropped, comes above the throw. fly() uses them in place of its own, so it books what the field showed. Handed
+   * to the staff before a bomb has fallen there are none, and fly() throws its own; once bombs have fallen the field's
+   * throws stand for the rest of the raid too. (The staff threw afresh for all the bombs, so a player whose bombs had
+   * missed got a second chance for the asking; the air battle tester, 26 December 2026.)
    */
   rolls?: { rail?: number; ruin?: number };
   /**
    * A strike on ships (ruling 238): by fleet id, the ships of each class the field sank as the bombers dropped, drawn by
    * the campaign's own law (shipHits). fly() books them in place of its own roll; handed to the staff, they stand and
-   * the staff's dice may add to them.
+   * the bombers still to drop may add to them: by the staff's dice, or, once bombs have fallen, by the field's own
+   * throws ('throws', one for each class in each fleet; only on a battle handed over).
    */
   sunk?: Record<number, Partial<Record<ShipClass, number>>>;
+  throws?: Record<number, Partial<Record<ShipClass, number>>>;
   /**
    * Ruling 240 (C3; the design director, 13:38Z on step 9): where damage control is in play, by fleet id, the ships of
    * each class it kept afloat on the field: on the same throws, the plain law's sinkings less the eased law's (ShipBook
@@ -156,6 +161,8 @@ export interface BombLaw {
 }
 /** The share of output the bombs of n bombers stop. */
 export const bombStopped = (L: BombLaw, n: number): number => (n > 0 ? Math.min(L.out.most, (n * L.hit) / L.out.scale) * L.out.keep : 0);
+/** The ships of a class that go down where the law expects 'due' and the throw is u: the whole ones, and one more where the odd share comes above the throw. */
+export const downAt = (due: number, u: number): number => { const whole = Math.floor(due); return whole + (u < due - whole ? 1 : 0); };
 /** What the bombs of n bombers are worth on the campaign's scale (aircraft), before a cut railway or a wrecked factory. */
 export const bombWorth = (L: BombLaw, n: number): number => L.out.worth * bombStopped(L, n);
 /** The chance that the bombs of n bombers cut the railway. */
@@ -360,7 +367,7 @@ export function keptLines(rows: SeaSide[], owner: string | null): string[] {
     for (const x of kept) for (const c of Object.keys(all) as ShipClass[]) all[c] += x.kept![c];
     // (One fleet as the strike's report names it, "the Home Fleet"; several by name, three and then "and N more"; the
     // owner's own as "your Battle Fleet", and his one fleet struck alone as "Your ships".)
-    const names = rows.map((x) => (x.nat === owner ? `your ${x.fleet}` : fleetsNamed([{ name: x.fleet }])));
+    const names = [...new Set(rows.map((x) => (x.nat === owner ? `your ${x.fleet}` : fleetsNamed([{ name: x.fleet }]))))];
     const who = !mine ? (rows.length === 1 ? `Ships of ${fleetsNamed([{ name: rows[0].fleet }])}` : `Ships of ${fleetsNamed(rows.map((x) => ({ name: x.fleet })))}`)
       : rows.length === 1 ? 'Your ships'
       : `Ships of ${names.length <= 3 ? andNames(names) : `${names.slice(0, 3).join(', ')} and ${names.length - 3} more`}`;

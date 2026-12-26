@@ -4,7 +4,7 @@
 // countries at peace, and no row, page or aim named the way through Luxembourg, which gave attacks in 3 to 7 months of ten.
 //
 //   stoodStill   whether a month opens with armies at the front, those told to hold among them, no attack of 70% or better,
-//                no open ground beside them and nothing taken the month before: the bridge keeps the count of such months;
+//                no open ground beside them and nothing taken or lost the month before: the bridge keeps the count of such months;
 //   waysRound    the countries at peace with him that lie between an army of his and new ground of an enemy his front
 //                faces, where the attack would be a safe one if he were at war with them: the list of attacks
 //                (goodattacks.ts), read on a copy of the war. A small country comes before a great power, whatever the
@@ -30,6 +30,7 @@ import { greatPower } from '../../../src/campaign/arsenal';
 import { atWar, fieldArmy, theName } from '../../../src/campaign/game';
 import { SURE, attacksNow, type GoodAttack } from '../../../src/campaign/goodattacks';
 import { frontNow } from '../../../src/campaign/openground';
+import { looking } from '../../../src/campaign/look';
 import { truceBars } from '../../../src/campaign/parley';
 import { armyRound, unheld } from '../../../src/campaign/round';
 import { declarable } from '../../../src/campaign/turn';
@@ -47,14 +48,16 @@ export function stoodStill(s: Game): boolean {
   if (s.flags.open !== 1 || !me || !s.nations[me]?.atWar.length) return false;
   const free = unheld(s), f = frontNow(free);
   if (!f.armies.length || f.goals.length || attacksNow(free).some((x) => x.sure)) return false;
-  return !s.regions.some((r) => r.ctrl === me && r.owner !== me && r.since >= s.turn - 1);
+  // (Nor has it stood still where the enemy came forward beside it: Germany of March to June 1944, twenty provinces lost
+  // from Vienna to Bavaria, read YOUR FRONT STANDS STILL in three of those four months.)
+  return !s.regions.some((r) => r.since >= s.turn - 1 && (r.ctrl === me ? r.owner !== me : atWar(s, me, r.ctrl) && r.nb.some((j) => s.regions[j].ctrl === me)));
 }
 
 /** His best attack among those the press for all of them does not take, from STILL.bold on; null where none is, or a sure one stands on the page. */
 export function boldest(s: Game): GoodAttack | null {
   const all = attacksNow(s);
   if (all.some((x) => x.sure)) return null;
-  const why = reasons(s), good = all.filter((x) => Math.round(x.chance * 100) >= STILL.bold * 100 && !x.seat && !x.vow?.early && !x.report);
+  const why = reasons(s), good = all.filter((x) => Math.round(x.chance * 100) >= STILL.bold * 100 && !x.seat && !x.vow?.early && !x.report && !x.hungry);
   return good.sort((a, b) => Number(why.has(b.at)) - Number(why.has(a.at)) || b.chance - a.chance || a.at - b.at)[0] ?? null;
 }
 
@@ -62,20 +65,21 @@ export function boldest(s: Game): GoodAttack | null {
 export const stillTold = (months: number, last: number, ways: () => { length: number }): boolean =>
   months >= STILL.from && (!last || months >= last + STILL.again) && ways().length > 0;
 
-/** `ifWar`: the war as it would stand with that country in it (the bridge's ifAtWar), or null where it cannot be declared. The small countries first, then the best chance. */
-export function waysRound(s: Game, ifWar: (on: string) => Game | null): Way[] {
+/** `ifWar`: the war `of` as it would stand with that country in it (the bridge's ifAtWar), or null where it cannot be declared. The small countries first, then the best chance. */
+export function waysRound(s: Game, ifWar: (on: string, of: Game) => Game | null): Way[] {
   const me = s.human;
   if (!me) return [];
   const mine = new Set(s.corps.filter((c) => !c.dead && c.nat === me && c.kind !== 'fort').map((c) => c.reg)), out: Way[] = [];
   // What his front stands before today: the enemies it faces, and the ground of theirs it needs no way round to.
-  const before = new Set<number>(), faced = new Set<string>();
-  for (const a of armyRound(unheld(s))) if (a.front) for (const j of s.regions[a.reg].nb) if (atWar(s, me, s.regions[j].ctrl)) { before.add(j); faced.add(s.regions[j].ctrl); }
+  const before = new Set<number>(), faced = new Set<string>(), today = unheld(s);
+  for (const a of armyRound(today)) if (a.front) for (const j of s.regions[a.reg].nb) if (atWar(s, me, s.regions[j].ctrl)) { before.add(j); faced.add(s.regions[j].ctrl); }
   for (const nat of declarable(s)) {
     if (truceBars(s, me, nat)) continue; // (his word holds him)
     const own = s.regions.filter((r) => r.ctrl === nat);
     if (!own.some((r) => r.nb.some((j) => mine.has(j))) || !own.some((r) => r.nb.some((j) => faced.has(s.regions[j].ctrl) && !before.has(j)))) continue;
-    const war = ifWar(nat);
-    const best = war && attacksNow(unheld(war)).find((x) => x.what === 'attack' && x.sure && s.regions[x.at].ctrl === nat);
+    const war = ifWar(nat, today), free = war && unheld(war);
+    // (One look at that war, as the page has one at his own: look.ts.)
+    const best = free && looking(free, () => attacksNow(free, undefined, (r) => r.ctrl === nat)).find((x) => x.what === 'attack' && x.sure && s.regions[x.at].ctrl === nat);
     if (!best) continue;
     // (By land from the place it takes, over that country's own ground: the Dutch in Guiana are beside France, those in Brabant are not.)
     const over = new Set([best.at]), beyond = new Set<number>();
@@ -90,7 +94,7 @@ const names = (s: Game, ids: number[], most = 3): string => listed([...ids.slice
 const monthsSaid = (n: number): string => `${['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'][n] ?? n} months`;
 
 /** The section of the page: `months` the front has stood still, `price` the first things the question of war would tell of that country. */
-export function aroundHalf(s: Game, up: boolean, months: number, ifWar: (on: string) => Game | null, price: (on: string) => string[]): RoomPage['sections'] {
+export function aroundHalf(s: Game, up: boolean, months: number, ifWar: (on: string, of: Game) => Game | null, price: (on: string) => string[]): RoomPage['sections'] {
   if (!up || months < STILL.from) return [];
   const ways = waysRound(s, ifWar);
   if (!ways.length) return [];

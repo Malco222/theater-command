@@ -139,8 +139,8 @@ def main():
         most = max([most] + free)
         print("      the holes under it, by the game's own lines: " + (f"{lay[0]} lying at its first line, {lay[-1]} at its last" if lay else "no 10 s line inside this eye") + "; "
               + (f"{len(free)} turns to the far level, {free[0]} baked pieces set free at the first and {free[-1]} at the last" if free else "NO TURN TO THE FAR LEVEL inside this eye"))
-        if eye["at"] < 200.0:
-            print(f"      (this eye begins at battle second {eye['at']:.0f}, before 200: the holes' price grows with the fight, and so early it is the lower one)")
+        if eye["at"] < 150.0:
+            print(f"      (this eye begins at battle second {eye['at']:.0f}, before 150: the holes' price grows with the fight, and so early it is the lower one)")
         n = len(p["chip"])
         if not n:
             print(f"      NOT TOLD: no window of '{TURN}' between two of the launch's own")

@@ -12,7 +12,7 @@
 // months later half of Britain's patience was gone, unasked.) Which great powers lose patience over the sale is said
 // with it, and before it, on the row that gives him the month to choose.
 
-import { bargainRules, bidScore, chooseBuyer, heldOf, rowsOf, sells, splitBids, standing, yours, SPLIT, type BargainRow } from './bargains';
+import { bargainRules, bidScore, chooseBuyer, heldOf, rowsOf, sells, splitBids, standing, yourGoods, SPLIT, type BargainRow } from './bargains';
 import { byHand, depthRules } from './depth';
 import { BUDGET } from './economy';
 import { majorsOf } from './diplomacy';
@@ -35,8 +35,6 @@ function choicesOf(g: Game, row: BargainRow, bids: Record<string, number>): { to
 }
 
 const listAnd = (xs: string[]): string => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
-/** "your Romanian oil", for the oil that was Italy's too: the contract's old buyer is no part of the goods' name in a sale to another. */
-const goodsOf = (row: BargainRow): string => yours(row).replace(/ for [A-Z][a-z]+$/, '');
 
 /** What his ministers' sale of these goods would cost him abroad, before they make it: "Sold to Germany, your Romanian oil will cost you the patience of the United Kingdom, month by month." '' for a sale that angers nobody. */
 export function saleCosts(g: Game, rows: BargainRow[]): string {
@@ -44,7 +42,7 @@ export function saleCosts(g: Game, rows: BargainRow[]): string {
   for (const row of rows) {
     const h = heldOf(g, row.id), pick = h?.round ? choicesOf(g, row, standing(g, row, h.round.bids))[0] : null;
     const foes = pick && !pick.half ? angers(g, pick.to[0]) : [];
-    if (foes.length) said.add(` Sold to ${theName(g.nations[pick!.to[0]])}, ${goodsOf(row)} will cost you the patience of ${listAnd(foes)}, month by month.`);
+    if (foes.length) said.add(` Sold to ${theName(g.nations[pick!.to[0]])}, ${yourGoods(row)} will cost you the patience of ${listAnd(foes)}, month by month.`);
   }
   return [...said].join('');
 }
@@ -59,7 +57,7 @@ export function sellGoods(g: Game, nat: string): string[] {
     if (!round || g.turn - round.opened < 1) continue;
     const bids = standing(g, row, round.bids), pick = choicesOf(g, row, bids).find((x) => chooseBuyer(g, nat, row.id, x.half ? 'split' : x.to[0]) === null);
     if (!pick) continue;
-    const what = goodsOf(row), key = [what, ...pick.to].join('|'), one = sold.get(key) ?? { what, ...pick, pp: 0 };
+    const what = yourGoods(row), key = [what, ...pick.to].join('|'), one = sold.get(key) ?? { what, ...pick, pp: 0 };
     one.pp += pick.half ? (bids[pick.to[0]] + bids[pick.to[1]]) * SPLIT.part : bids[pick.to[0]];
     sold.set(key, one);
   }

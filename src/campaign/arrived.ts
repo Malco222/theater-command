@@ -69,7 +69,7 @@ export function enemyBeside(g: Game, seen?: Uint8Array): Map<number, number> {
 }
 
 /** What his side has in a province to hold it with: its fighting corps and its fort troops, in the field and in the town. `troops`: without the men of the fortress. */
-const holders = (g: Game, nat: string, r: Region, troops = false): number => weigh([...r.units, ...(r.garr ?? [])], (c) => allied(g, nat, c.nat) && (fights(c) || (!troops && c.kind === 'fort')));
+export const holders = (g: Game, nat: string, r: Region, troops = false): number => weigh([...r.units, ...(r.garr ?? [])], (c) => allied(g, nat, c.nat) && (fights(c) || (!troops && c.kind === 'fort')));
 
 /** As his month opens: the provinces of his beside which an army's weight of the enemy has come up since he handed the last one over (`before`, enemyBeside of then; `held`, his ground of then). */
 export function noteArrivals(g: Game, before: Map<number, number>, held: Set<number>): void {
@@ -98,6 +98,18 @@ export interface Arrival {
   stands?: true;
   /** What his side has there is the men of its fortress alone. */
   guns?: true;
+}
+
+/**
+ * The dearest town of his beside such a place that is worth more than it and that less than one division holds: where the
+ * enemy goes next (the second night of whole campaigns, 26 December 2026: four German divisions in Thrace, "a stronger enemy
+ * beside Izmir", and Istanbul lost in the same month with a third of a division in it and no word). One that has the enemy's
+ * arrival of its own (`told`) is not said twice. Null for none.
+ */
+export function nextBehind(g: Game, region: number, told: ReadonlySet<number>): Region | null {
+  const me = g.human!, r = g.regions[region];
+  const open = r.nb.map((j) => g.regions[j]).filter((x) => x.ctrl === me && x.vp > r.vp && !told.has(x.id) && fieldCtrl(g, x) === me && !besieged(g, x) && holders(g, me, x) < 1);
+  return open.sort((a, b) => b.vp - a.vp || holders(g, me, a) - holders(g, me, b) || a.id - b.id)[0] ?? null;
 }
 
 /** The best chance an enemy army he can see beside a province would have against what stands there now. `more`: with these corps of his in it as well. Nothing is written, no dice are thrown. */

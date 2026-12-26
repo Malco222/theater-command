@@ -126,12 +126,24 @@ export function whyNotStop(g: Game, n: number): string | null {
  */
 export function setStop(g: Game, n: number, fresh = false): boolean {
   if (whyNotStop(g, n)) return false;
-  const most = fresh ? n : Math.max(loosest(g), n), none = noScript(g);
+  const most = fresh ? n : Math.max(loosest(g), n), none = noScript(g), book = !!stopDef(g).book;
   if (n === FREE) delete g.flags.hist; else g.flags.hist = n;
   if (most === FREE && g.flags.hist === undefined) delete g.flags.histMax; else g.flags.histMax = most;
   noteScript(g, none);
+  // (The book taken up in the middle of a campaign: the month is kept, bookFrom. Turned away from it, nothing is.)
+  if (!stopDef(g).book) delete g.flags[BOOK_FROM];
+  else if (!book && !fresh && g.turn > 1) g.flags[BOOK_FROM] = g.turn;
   return true;
 }
+const BOOK_FROM = 'hist:book';
+/**
+ * The month a campaign came to a stop that keeps the book from one that keeps none, in the middle of its war: what the
+ * record took away by its dates before that month is not taken from anybody after all (air.ts kept), and its dates count
+ * from that month on. Undefined in a campaign that began at such a stop and never left it, and at the stops that keep
+ * no book. (The thread that tries to break the game, 26 December 2026: a led Japan of June 1945, turned from History's
+ * shape to Close to history, had 2,000 of its 7,800 aircraft struck off the month after, nothing shot down and no word.)
+ */
+export const bookFrom = (g: Game): number | undefined => (stopDef(g).book ? g.flags[BOOK_FROM] : undefined);
 
 /** A draw between 0 and 1 that depends only on the war's seed and what is being decided, never on the battle dice. */
 export const dialDraw = (g: Game, ...key: (string | number)[]): number => new Rng(hashString(`${g.seed}:hist:${key.join(':')}`)).next();

@@ -17,6 +17,9 @@
 // playtest: over a box held an enemy fighter large enough to be one was in the picture a fifth of the time, though half the
 // time some were within 600 metres of it). It does not go round a formation, and once his hand has turned the camera his own
 // way is kept for formations for the whole of the battle.
+// And the fighter held stays in the picture (Keep): the look is on the middle of her and those about her, and she herself, who
+// turns hardest, was out of the picture a tenth of the time and at its edge another tenth (26 December 2026, twelve recorded
+// raids). Past the inner half of it the look goes along with her, softly, so that she never comes to its edge.
 // What it gives is a turn and a tilt to be laid over his own (AAirBattle::Yaw and Pitch), which stay as he left them; over
 // bombers, or with the row off, none. Plain C++, for Unreal and the tests alike.
 #pragma once
@@ -57,6 +60,11 @@ public:
 	/** How fast it goes round at the most, degrees a real second, and how soon it is up to that (seconds). */
 	static constexpr double TurnMost = 9.0, TurnEase = 1.6;
 
+	/** How far from the picture's middle she may be before the look begins to go with her, and what she never comes past, across
+	 * and up (1: the picture's edge; up and down less, for the cards and words along its foot); how soon the look is with her
+	 * (real seconds), and how fast it goes after her at the most, half pictures a real second. */
+	static constexpr double KeepFrom = 0.45, KeepAcross = 0.75, KeepUp = 0.68, KeepS = 0.35, KeepMost = 1.2;
+
 	struct Told
 	{
 		double Real = 0.0;        // real seconds since the last frame
@@ -82,11 +90,18 @@ public:
 	/** What there is to see behind her from this side: the sum over the aircraft and the ships in the picture of how large
 	 * each is in it, those near its edge for less; one going down or firing for more. */
 	static double Worth(const std::vector<AirShow::PlaneOut>& Planes, const Told& Now, double Yaw, double Pitch);
+	/** How far the look is moved off where it would be (Now.Look, her own Keep not in it) so that she stays in the picture: Yaw,
+	 * Pitch and Away as the picture is drawn. None over a formation, and where she is well inside it; whole at once on a cut. */
+	const AirShow::Vec& Keep(const std::vector<AirShow::PlaneOut>& Planes, const Told& Now);
+	/** What it was moved by in the last frame; and none, where the look is somebody else's. */
+	const AirShow::Vec& Kept() const { return Moved; }
+	void KeepNone() { Moved = MovedVel = AirShow::Vec(); }
 	/** For the log and the tests: how often it has gone round while it held her. */
 	int Rounds = 0;
 
 private:
 	Turn Out, Want;
+	AirShow::Vec Moved, MovedVel; // (Keep)
 	double VelYaw = 0.0, VelPitch = 0.0, BetterFor = 0.0, Since = 0.0, Stood = 0.0;
 	bool bHis = false, bHisBox = false, bStarted = false, bGoing = false;
 	/** The aircraft about a formation as they fly on beside it, each fighter once for every one of SoonS. */

@@ -39,7 +39,7 @@ import { CAPITAL_BESIEGED, fallWarning, withinReach } from './danger';
 import { NO_LAST_MONTH, ROME_HOLDS, majorsOf, stakeDue, stakeWarning } from './diplomacy';
 import { ARSENAL, workLevel, yardLevel } from './arsenal';
 import { BUDGET, PRODUCTION, ledger } from './economy';
-import { EVACUATED, DEFENCE, allied, atWar, isPluralPlace, men, placeName, theName } from './game';
+import { EVACUATED, DEFENCE, allied, atWar, collapseScore, isPluralPlace, men, monthsUnfed, placeName, theName } from './game';
 import { AIRWAR, loweredOf, loweredShort, loweredSum } from './air';
 import { CLASSES, NAVY, shipCount, shipList } from './navy';
 import { cityOrders, worksWord } from './orders';
@@ -60,7 +60,8 @@ import { berthsNews } from './berthsea';
 import { seaSaid, seaWhere } from './sea-words';
 import { rowsWaitingOnRows, struckOnCard } from './arrivalwaits';
 import { inExile } from './exile';
-import { foldFloods, type ReadLine } from './newsfold';
+import { ordinal } from './armies';
+import { CROSSED, foldFloods, type ReadLine } from './newsfold';
 import { turnedLine } from './warpurse';
 import { cededNotLost } from './parley';
 import { wentHome } from './liberation';
@@ -309,7 +310,7 @@ const brief = (text: string, max: number): string => {
  * came about, which the line under the head has; it is cut only where that is still too long.
  */
 const headOf = (text: string, max: number): string => {
-  const steps = [(t: string): string => t.replace(/ \([^()]*\)/g, ''), (t: string): string => cap(t.replace(/^(?:Cut off|Starved out|With nowhere|With [^,]+? (?:lost|knocked out))[^,]*, /, ''))];
+  const steps = [(t: string): string => t.replace(/ \([^()]*\)/g, '').replace(/ men to enemy ships and aircraft on the crossing to /, ' men on the crossing to '), (t: string): string => cap(t.replace(/^(?:Cut off|Starved out|With nowhere|With [^,]+? (?:lost|knocked out))[^,]*, /, ''))];
   return brief(steps.reduce((t, step) => (t.length <= max ? t : step(t)), text), max);
 };
 /** A row's one sentence, kept to the room the row has: whole where it fits, else cut at a clause or a word. */
@@ -548,10 +549,41 @@ const GROUND_FIGHTING = 0, GROUND_PROVINCES = 1, GROUND_NEWS = 2;
  *             Sized on the twenty landing months of the two British wars: with its province (67,500, and 90,000 with a
  *             harbour) a landing stands above sixteen submarines sunk (30,000) and above a fleet action that sank no
  *             great ship (45,000 and its ships); a fleet action lost with a battleship gone (165,000) still leads it.
+ *   front     two corps more for such a landing where it opens a front: no ground of an enemy lay within NEW_FRONT.marches
+ *             of it as the month opened, and the land there is no small island. (The newcomer's night of 26 December 2026:
+ *             the British came ashore in Brittany in January 1943, Paris fell to them in March, and Germany's card was led
+ *             by "Bryansk is taken and held".) A city lost in a hard fight (465,000 with its doubling) still leads it.
  */
-const OUTCOME_MEN = { province: 0.5 * CORPS_MEN, city: 0.5 * CORPS_MEN, capital: 1.5 * CORPS_MEN, harbour: 0.5 * CORPS_MEN, ashore: CORPS_MEN };
+const OUTCOME_MEN = { province: 0.5 * CORPS_MEN, city: 0.5 * CORPS_MEN, capital: 1.5 * CORPS_MEN, harbour: 0.5 * CORPS_MEN, ashore: CORPS_MEN, front: 2 * CORPS_MEN };
+/** What makes a landing a new front: no enemy as near as this by land as the month opened, and at least so many provinces there. */
+const NEW_FRONT = { marches: 6, land: 12 };
 /** From this many provinces gone one way on one front in a month (net of what went back), the front's own story leads the ground. */
 const FRONT_PROVINCES = 4;
+/**
+ * Ground that changed hands is one front's while this many marches or fewer lie between one province and the next.
+ * (The late wars' second night, 26 December 2026: land joins Rotterdam to Emilia and Gascony to Ethiopia, so "The front
+ * moves forward from Rotterdam to Emilia" led a month of Holland and Italy. In the saved wars measured the provinces of
+ * one front lie one to four marches from the next, and those of two fronts six and more.)
+ */
+const FRONT_MARCHES = 4;
+/** The ground of `group` (provinces of one stretch of land, `reach`) by the fronts it lies on, each with the provinces FRONT_MARCHES or fewer from it. */
+function stretches(g: Game, group: number[], reach: Set<number>): { group: number[]; reach: Set<number> }[] {
+  const out: { group: number[]; reach: Set<number> }[] = [], left = new Set(group);
+  for (const start of group) {
+    if (!left.delete(start)) continue;
+    const mine = [start], near = new Set<number>([start]);
+    for (let k = 0; k < mine.length; k++) {
+      const seen = new Set<number>([mine[k]]);
+      for (let edge = [mine[k]], step = 0; step < FRONT_MARCHES && edge.length; step++) {
+        const next: number[] = [];
+        for (const i of edge) for (const b of g.regions[i].nb) if (reach.has(b) && !seen.has(b)) { seen.add(b); near.add(b); next.push(b); if (left.delete(b)) mine.push(b); }
+        edge = next;
+      }
+    }
+    out.push({ group: group.filter((i) => mine.includes(i)), reach: near });
+  }
+  return out;
+}
 /** The ground's own first part: a whole front's story stands before the single fights it is made of. */
 const GROUND_FRONT = -1;
 /** The day his own country is free stands after a front's story and before the single fights, where it does not lead. */
@@ -576,6 +608,20 @@ const GROUND_HOME = -0.5;
 const STORY_MEN = { great: 12 * CORPS_MEN, small: 4 * CORPS_MEN };
 /** The share of a country's production, in percent, that a month's raids must stop to head the card again when raids have fallen in the months before. */
 const RAID_LEADS = 1;
+/**
+ * What a raid on works came to, as the card's story tells it. (A month was headed "Hong Kong is bombed", and under it stood
+ * "The bombing stopped less than 1% of Hong Kong's output for a month: less than 0.1% of British production. Hong Kong took
+ * 1% more damage and is now 4% in ruins: its factories and its pay are down by as much until it is repaired.") A raid that
+ * stopped less than RAID_LEADS of a country's production, wrecked nothing and cut no line is told in one plain sentence; the
+ * report keeps its figures. Any other keeps the report's own words.
+ */
+const RAID_SMALL = /^The bombing (?:did not stop any of .+? output|stopped (?:less than )?([\d.]+)% of .+? output for a month: (?:less than 0\.1|0\.\d)% of .+? production)\.(?: .+? took .+? more damage and is now (?:less than 1|(\d+))% in ruins: its factories and its pay are down by as much until it is repaired\.)?$/;
+export function raidStory(result: string): string {
+  const m = RAID_SMALL.exec(result.trim());
+  if (!m) return result;
+  const lost = Number(m[1] ?? 0), ruins = Number(m[2] ?? 0);
+  return `${lost < 10 ? 'Little harm was done: its factories work on almost as before.' : `Its factories lose ${Math.round(lost)}% of their output for a month.`}${ruins >= 10 ? ` ${ruins}% of the city lies in ruins.` : ''}`;
+}
 /** The rules' news of a campaign goal decided (goals.ts judgeGoals): not an aim's, and not a bold campaign never taken up. */
 const CAMPAIGN_DECIDED = /'s? (short|long|bold) campaign is (won|lost): (.+)\.$/, PEACE_HEAD = /^Peace between .+ and .+$/;
 /** How many honours have a row each; the rest are one row that counts them. */
@@ -659,6 +705,17 @@ interface Ranked {
 }
 
 /**
+ * A text cut for a small card at the end of a sentence, and never at the point of a figure: Britain's newsreel of
+ * August 1944 closed on "The bombing stopped 2% of Paris's output for a month: 0." (0.4% of German production).
+ */
+export function toSentence(text: string, most: number): string {
+  if (text.length <= most) return text;
+  let end = 0;
+  for (const m of text.slice(0, most + 1).matchAll(/(?<!\bSt)\.(?= )/g)) end = m.index + 1;
+  return end ? text.slice(0, end) : `${text.slice(0, most)}...`;
+}
+
+/**
  * An item's date in the card's words (the design director's ruling 102, on a June card that said "July, week 4").
  * In the card's own month it is the week. News of the month that has just turned is another country's move, made
  * before the player's own month opens: its week counts that country's month, not his calendar, so the card says only
@@ -702,7 +759,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
   const side = (nat?: string | null): boolean => !!nat && !!g.nations[nat] && (nat === me || allied(g, nat, me));
   const foe = (nat?: string | null): boolean => !!nat && !!g.nations[nat] && atWar(g, nat, me);
   // (The playtest of 24 December 2026, find 6: news of one kind from three countries or more is one line, newsfold.ts.)
-  const hs: ReadLine[] = foldFloods(g, g.headlines.slice(mark.h));
+  const hs: ReadLine[] = foldFloods(g, g.headlines.slice(mark.h), true);
   const used = new Set<Headline>();
   // (The telling's struck lines, arrivalwaits.ts `struckOnCard`: the card's own from the start, first among the home
   // lines with the waiting lines (section 6), so that no other part of the card takes one and none is counted in
@@ -770,6 +827,20 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     if (side(l.nat)) return reg.ctrl === l.nat || reg.units.some((c) => c.nat === l.nat && !c.dead) ? 1 : 0;
     return foe(l.nat) && reg.ctrl === l.nat && side(mark.before[i]) ? -1 : 0;
   };
+  /** A landing that opened a front there (NEW_FRONT), as ashoreOf counts it: his side's 1, an enemy's -1, else 0. */
+  const frontOf = (i: number): number => {
+    const shore = ashoreOf(i);
+    if (!shore) return 0;
+    const seen = new Set<number>([i]);
+    for (let edge = [i], step = 0; step < NEW_FRONT.marches && edge.length; step++) {
+      const next: number[] = [];
+      for (const j of edge) for (const b of g.regions[j].nb) if (!seen.has(b)) { seen.add(b); next.push(b); if (shore < 0 && foe(mark.before[b])) return 0; }
+      edge = next;
+    }
+    // (His own landing is on the enemy's ground: a front is new there where no troops of his side stood on that land.)
+    if (shore > 0 && [...seen].some((j) => j !== i && side(mark.before[j]))) return 0;
+    return seen.size >= NEW_FRONT.land ? shore : 0;
+  };
   /** What a province's outcome adds to the row that tells it (OUTCOME_MEN). */
   const outcomeMen = (i: number): number => {
     const reg = g.regions[i], way = movedOf(i), shore = ashoreOf(i);
@@ -777,7 +848,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     const size = reg.cap ? 'capital' : townSize(g, reg);
     const ground = way ? OUTCOME_MEN.province + (size === 'capital' ? OUTCOME_MEN.capital : size === 'city' ? OUTCOME_MEN.city : 0) : 0;
     const harbour = way && reg.port && (way < 0 || !!landings.get(i)?.ashore) ? OUTCOME_MEN.harbour : 0;
-    return ground + harbour + (shore ? OUTCOME_MEN.ashore : 0);
+    return ground + harbour + (shore ? OUTCOME_MEN.ashore : 0) + (frontOf(i) ? OUTCOME_MEN.front : 0);
   };
   /** The men his fights cost in each province, both sides: a front's story weighs them. `met`: a battle was fought there, not only ground given up. */
   const menAt = new Map<number, { ours: number; theirs: number; turn: number; week: number; met: boolean }>();
@@ -814,7 +885,13 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
   const prizeWords = (reg: Game['regions'][number] | undefined, gone: boolean): string => {
     const prize = reg ? prizeOf(g, reg.id, me) : null;
     if (!prize) return '';
-    if (prize.capitalOf && prize.capitalOf !== me) return gone ? '' : `The seat of ${theName(g.nations[prize.capitalOf])}'s government is in your hands.`;
+    if (prize.capitalOf && prize.capitalOf !== me) {
+      // (Moscow fell to Germany in January 1945, the late wars of 26 December 2026: the card said whose seat it was, and
+      // not that the war went on, or how much was left to do.)
+      const N = g.nations[prize.capitalOf], left = 1 - collapseScore(g, N.id) / N.resilience;
+      const on = N.alive && atWar(g, me, N.id) && left > 0 ? ` It fights on, with about ${Math.max(1, Math.round(left * 100))}% of its will to fight left.` : '';
+      return gone ? '' : `The seat of ${theName(N)}'s government is in your hands.${on}`;
+    }
     if (prize.factories > 0) {
       // (The campaign playtest of 24 December 2026, second look: "Its 1 factory is lost to you". One is not counted.)
       const its = prize.factories === 1 ? 'Its factory' : `Its ${plural(prize.factories, 'factory', 'factories')}`;
@@ -1097,14 +1174,20 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
   for (const nat of [...new Set([...Object.keys(tookFrom), ...Object.keys(goneTo)])]) {
     const other = g.nations[nat], won = tookFrom[nat] ?? [], gone = goneTo[nat] ?? [], both = [...won, ...gone];
     if (!other || both.length < FRONT_PROVINCES) continue;
-    const seen = new Set<number>();
+    // (A country beaten in the month gives up its ground everywhere at once: that is one story, and no front moved.)
+    const over = !other.alive && (other.fellOn?.turn ?? -1) >= mark.turn && won.length - gone.length >= FRONT_PROVINCES;
+    const seen = new Set<number>(), parts: { group: number[]; reach: Set<number> }[] = [];
     for (const start of both) {
       if (seen.has(start)) continue;
       const reach = new Set<number>([start]), walk = [start];
       for (let k = 0; k < walk.length; k++) for (const b of g.regions[walk[k]]?.nb ?? []) { const c = g.regions[b]?.ctrl; if (!reach.has(b) && (c === nat || side(c))) { reach.add(b); walk.push(b); } }
       const group = both.filter((i) => reach.has(i));
       for (const i of group) seen.add(i);
-      const up = won.filter((i) => reach.has(i)), down = gone.filter((i) => reach.has(i));
+      parts.push(...(over ? [{ group, reach }] : stretches(g, group, reach)));
+    }
+    if (over) parts.splice(0, parts.length, { group: both, reach: new Set(parts.flatMap((p) => [...p.reach])) });
+    for (const { group, reach } of parts) {
+      const up = won.filter((i) => group.includes(i)), down = gone.filter((i) => group.includes(i));
       fronts.push({ nat, reach, won: up.length, lost: down.length });
       if (Math.abs(up.length - down.length) < FRONT_PROVINCES) continue;
       const gain = up.length > down.length, ids = gain ? up : down, back = gain ? down : up, R = g.regions;
@@ -1129,7 +1212,9 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
       row.ours = me; row.theirs = nat;
       row.join = { word: 'against', name: theName(other) };
       row.kind = 'THE FRONT';
-      row.head = `The front ${gain ? 'moves forward' : 'gives way'} from ${nameOf(a)} to ${nameOf(b)}: ${count(n).toLowerCase()} provinces ${gain ? 'taken' : 'lost'}${among.length ? `, ${listOf(among)} among them` : ''}`;
+      // (Britain's card of August 1944, Japan beaten: "The front moves forward from Kushiro to Kagoshima: 19 provinces taken".)
+      const most = over ? byRank(ids.filter((i) => big(i) > 0)).slice(0, 2).map(nameOf) : among;
+      row.head = `${over ? `${cap(theName(other))} ${other.fellOn?.how === 'annexed' ? 'is no more' : 'lays down its arms'}: ${count(n).toLowerCase()} provinces pass to you` : `The front ${gain ? 'moves forward' : 'gives way'} from ${nameOf(a)} to ${nameOf(b)}: ${count(n).toLowerCase()} provinces ${gain ? 'taken' : 'lost'}`}${most.length ? `, ${listOf(most)} among them` : ''}`;
       row.line = `${count(n)} provinces ${gain ? 'taken' : 'lost'}${walked === n ? ' without a battle' : walked ? `, ${count(walked).toLowerCase()} of them without a battle` : ''}${back.length ? `; ${count(back.length).toLowerCase()} ${gain ? 'lost' : 'taken'}` : ''}.`;
       row.follows = `${gain ? 'Taken' : 'Lost'}: ${some(ids)}.${back.length ? ` ${gain ? 'Lost' : 'Taken'} on the same front: ${some(back)}.` : ''}`;
       row.figures = [{ n: String(n), label: 'provinces' }];
@@ -1137,9 +1222,11 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
       row.region = byRank(ids)[0];
       // (Its date is its last fight's: "as July opens" where the front moved in the days after the month turned. Where
       // nobody fought, the month the last of its provinces changed hands, which the game keeps: Region.since.)
+      // (The provinces a beaten country gives up keep the date they had: Britain's card of August 1944, Japan out of the
+      // war, was led by "THE FRONT, AS FEBRUARY OPENS". Nothing on a month's card is older than its month.)
       const latest = ids.map((i) => menAt.get(i)).reduce<{ turn: number; week: number } | undefined>((best, x) => (x && (!best || x.turn > best.turn || (x.turn === best.turn && x.week > best.week)) ? x : best), undefined);
       if (latest) { row.week = latest.week; Object.assign(row, dated(latest.turn)); }
-      else Object.assign(row, dated(Math.max(...ids.map((i) => R[i].since))));
+      else Object.assign(row, dated(Math.max(mark.turn, ...ids.map((i) => R[i].since))));
       // It weighs what its provinces came to and what the fights for them cost both sides: so it stands against the sea and the air as any row does.
       const moved = ids.reduce((sum, i) => sum + outcomeMen(i), 0);
       ranked.push({ row, sub: GROUND_FRONT, weight: moved + group.reduce((sum, i) => sum + (menAt.get(i)?.ours ?? 0) + (menAt.get(i)?.theirs ?? 0), 0), moved });
@@ -1168,8 +1255,13 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     const out: string[] = [], hb = besideOf.get(i) ?? [];
     const rivers = (re: RegExp, at: number): string[] => [...new Set(hb.map((h) => re.exec(h.text)?.[at]).filter((x): x is string => !!x))];
     const taken = rivers(BRIDGES_TAKEN, 2), blown = rivers(BRIDGES_BLOWN, 1), captor = hb.find((h) => BRIDGES_TAKEN.test(h.text))?.won;
-    if (taken.length) out.push(`${mine(captor) ? 'Your' : captor && g.nations[captor] ? g.nations[captor].adj : 'Enemy'} troops took the ${listOf(taken)} bridges intact.`);
-    if (blown.length) out.push(`The ${listOf(blown)} bridges were blown first.`);
+    const whose = `${mine(captor) ? 'your' : captor && g.nations[captor] ? g.nations[captor].adj : 'enemy'} troops`, open = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1);
+    // (The night playtest of 26 December 2026: "British troops took the Awash bridges intact. The Blue Nile and Awash bridges were
+    // blown first.": two crossings of one river, one taken and one blown, read as a contradiction.)
+    const both = taken.filter((x) => blown.includes(x)), whole = taken.filter((x) => !both.includes(x)), gone = blown.filter((x) => !both.includes(x));
+    if (whole.length) out.push(`${open(whose)} took the ${listOf(whole)} bridges intact.`);
+    if (gone.length) out.push(`The ${listOf(gone)} bridges were blown first.`);
+    if (both.length) out.push(`Some of the ${listOf(both)} bridges were blown first; ${whose} took the others intact.`);
     if (hb.some((h) => RAILS_TORN.test(h.text))) out.push('The railway there was torn up first.');
     return out.join(' ');
   };
@@ -1399,7 +1491,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
         : r.mission === 'airfield' ? ['airfield', placeName(r.place, true), `${what} hit the airfield there.`, 'The raid on the airfield was beaten off.']
         : r.mission === 'harbour' ? ['harbour', named ? cap(harbourOf(placeName(r.place))) : /\bHarbou?r$/.test(r.place) ? r.place : `${r.place} harbour`, `${what} struck the ships in harbour.`, 'The raid on the harbour was beaten off.']
         : r.mission === 'fleet' ? ['fleet', cap(the(r.ships?.[0]?.fleet ?? r.place)), `${what} struck the fleet at sea.`, 'The strike on the fleet was beaten off.']
-        : r.mission === 'strike' ? ['fleet', cap(r.place.replace(/^the /, 'The ')), `${what} struck the shipping there.`, 'The strike on the shipping was beaten off.']
+        : r.mission === 'strike' ? ['fleet', cap(r.place.replace(/^the /i, '')), `${what} struck the shipping there.`, 'The strike on the shipping was beaten off.']
         : r.mission === 'ground' ? ['troops', named ? placeName(r.place, true) : r.place, `${what} struck the troops there.`, 'The raid on the troops was beaten off.']
         : r.mission === 'town' ? ['town', theAt(town), `${what} broke down its defences.`, 'The raid on its defences was beaten off.']
         : ['factories', named ? placeName(r.place, true) : r.place, `${what} hit its factories${r.mission === 'night' ? ' by night' : ''}.`, 'The bombers were beaten off.'];
@@ -1427,7 +1519,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
       // (The Pacific playtest, J54: "The strike on the Pacific Fleet fails" over "Two destroyers of the Pacific Fleet are sunk".)
       if (!r.won && shipsHit && shipCount(shipsHit)) row.head = att ? row.head.replace(/ fails$/, ' falls short') : row.head.replace(/ is beaten off$/, ' is beaten off at a price');
     }
-    row.follows = r.result;
+    row.follows = raidStory(r.result);
     const sunkHere = shipsHit ? shipCount(shipsHit) : 0;
     row.figures = sunkHere ? [{ n: String(sunkHere), label: `${classWord(shipsHit!)} ${att ? 'sunk' : 'lost'}` }]
       : att ? (ourLost ? [{ n: num(ourLost), label: r.att.every((u) => !u.lostFtr) ? (ourLost === 1 ? 'bomber lost' : 'bombers lost') : 'aircraft lost' }] : theirLost ? [{ n: num(theirLost), label: 'shot down' }] : [])
@@ -1555,6 +1647,9 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     // His side's fleet that would not fight and made for port (navy.ts, fleetattack.ts) lost no ship and no battle: the
     // row says so with no stamp and in no colour. (The campaign playtest, 24 December 2026: it was stamped LOST, in red.)
     const slipped = bad && h.arm === 'sea' && / declines? battle /.test(h.text);
+    // Corps hit on their way over the sea came through, and the harbour they went to is no less his. (The newcomer's night of
+    // 26 December 2026, America: "San Francisco LOST", in red, over 1,504 men lost on the crossing there.)
+    const crossed = h.arm === 'sea' && h.region !== undefined && CROSSED.test(h.text);
     const row = blank();
     row.cls = h.arm === 'land' ? 3 : 4; row.arm = h.arm;
     row.week = h.week;
@@ -1567,7 +1662,8 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     row.place = h.region !== undefined ? g.regions[h.region].name : seaAt ? g.seas[seaAt.i].name : where ? cap(where[1].replace(/^the /, '')) : h.arm === 'sea' ? 'At sea' : 'In the air';
     // (A province, or a place the news names "in the X": with the switch on it keeps the news's article, "The Ardennes".
     // A sea, "At sea" and "In the air" are as they were.)
-    const bare = row.place, land = h.region !== undefined || (!seaAt && !!where);
+    if (crossed) row.place = 'At sea';
+    const bare = row.place, land = !crossed && (h.region !== undefined || (!seaAt && !!where));
     if (land) label(row, bare, theAt(bare));
     // (A sea has a place on the chart: the row's pin goes there.)
     const zone = seaAt ? seaAt.i : where ? g.seas.findIndex((z) => z.name.replace(/^the /i, '') === where[1].replace(/^the /i, '')) : -1;
@@ -1577,12 +1673,14 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     const sinking = h.arm !== 'land' && /\b(sinks?|sunk|torpedoes|scuttled)\b/.test(h.text);
     // Bridges blown in his path block him; blown by his own men they are his doing.
     const blocked = bridges && /\bblow\b/.test(h.text) && !mine(h.nat);
-    row.tag = blocked ? 'BLOCKED' : sinking && (good || bad) ? 'SUNK' : good ? 'WON' : bad && !slipped ? 'LOST' : '';
+    row.tag = blocked ? 'BLOCKED' : crossed && bad ? 'HIT' : sinking && (good || bad) ? 'SUNK' : good ? 'WON' : bad && !slipped ? 'LOST' : '';
     row.tone = blocked ? 'warn' : good ? 'good' : bad && !slipped ? 'bad' : 'plain';
     // (The Pacific playtest's America war: "Australian troops land at Palawan from the sea", "United States against Australia". A friend is not the other side.)
     const other = [h.won, h.lost, h.nat].find((x) => x !== undefined && !side(x) && !!g.nations[x]);
     row.ours = me; row.theirs = other ?? null;
-    const said = first(seaAt ? h.text.replace(seaAt.said, '') : where ? h.text.replace(where[0], '') : h.text);
+    // (An ally's corps says whose it is: "British XI Armoured Corps loses 1,484 men ...".)
+    const text = crossed && h.nat && !mine(h.nat) ? `${g.nations[h.nat]?.adj ?? ''} ${/^[A-Z][a-z-]+ corps lose /.test(h.text) ? h.text[0].toLowerCase() + h.text.slice(1) : h.text}`.trim() : h.text;
+    const said = first(seaAt ? text.replace(seaAt.said, '') : where ? text.replace(where[0], '') : text);
     const river = bridges ? /bridges over (the [A-Z][A-Za-z' -]*?)(?= at | between | as | before |[.,]|$)/.exec(h.text) : null;
     const ships = sinking ? CLASS_WORD.exec(h.text) : null;
     // A heavy ship torpedoed out of its fleet: one ship, named by its class.
@@ -1610,6 +1708,18 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
       row.head = named && h.region !== undefined ? `The ring closes ${inOrAt(g.regions[h.region])}` : `The ring closes at ${land ? theIn(bare) : row.place}`;
       row.follows = `${cap(ring[1])} ${/^(1|one|a|an) /i.test(ring[1]) ? 'is' : 'are'} cut off from all supply.`;
       row.facts = row.figures;
+      // (The newcomer's night of 26 December 2026: America landed in Gascony with nobody there, as her staff advised, and the card led
+      // with "The ring closes in Gascony". Nobody had closed one: the shore has no harbour, and Bordeaux next door has.)
+      const r = h.region !== undefined ? g.regions[h.region] : undefined, came = r ? landings.get(r.id) : undefined;
+      if (r && mine(h.lost) && !r.port && came?.ashore && mine(came.nat)) {
+        const docks = r.nb.map((j) => g.regions[j]).filter((x) => x.port && atWar(g, me, x.ctrl)).slice(0, 3).map((x) => x.name), one = /^(1|one|a|an) /i.test(ring[1]);
+        const till = turnToDate(g.turn + monthsUnfed(Math.min(1, ...r.units.filter((c) => mine(c.nat) && !c.dead && !c.supplied && c.kind !== 'fort').map((c) => c.org))) - 1).label.split(' ')[0];
+        row.tag = 'ASHORE'; row.tone = 'warn';
+        row.line = `${cap(who)} ${one ? 'stands' : 'stand'} ashore with no harbour: no supplies come in.`;
+        row.figures = row.facts = [{ n: ring[2], label: 'men ashore' }];
+        row.head = `Ashore ${named ? inOrAt(r) : `at ${row.place}`}, with no harbour`;
+        row.follows = `What the men carry lasts until about the end of ${till}.${docks.length ? ` ${docks.length > 1 ? `${docks.slice(0, -1).join(', ')} or ${docks[docks.length - 1]}` : docks[0]} beside them has the harbour they need.` : ''}`;
+      }
     }
     // (And in its sentence, what came before: the siege it ended, the landing that began it, the siege a landing laid.)
     // (The Pacific playtest, J45: one unopposed landing at Davao was four rows, the last step first. The rules write its
@@ -1727,7 +1837,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
 
   // ---- 1 and 2. The red bands -------------------------------------------------------------------------------
   const majors = new Set(majorsOf(g));
-  const banded: { band: CardBand; rank: number; h: Headline; onHim?: boolean; good?: boolean }[] = [];
+  const banded: { band: CardBand; rank: number; h: Headline; onHim?: boolean; good?: boolean; place?: string }[] = [];
   /** Whether a line names a country, by its name or by another the news gives it; and the countries a line names, in its order. */
   const nameAt = (id: string, text: string): number => {
     const n = g.nations[id];
@@ -1882,6 +1992,28 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     const full = said(` ${verb} at war with ${m[3]} too`);
     b.band.head = full.length <= BAND_ROOM ? full : said(` ${verb} at war too`);
   }
+  // The dominions follow their mother country into each of her wars in the same month (world.ts worldMonth), and so do
+  // the far side's friends of a great power (far.ts, and the Pacific's line, which names several at once): one line for
+  // each enemy, as the far declarations below are one. (The newcomer's playtest of 26 December 2026, Italy by hand:
+  // "Canada is at war with Thailand, beside the United Kingdom." and the same for South Africa, Nepal, Australia and New
+  // Zealand filled five of the card's rows in November 1940, under a sixth that was cut before it named Japan.)
+  const FOLLOWS = /^(.+) (?:is|are) at war with (.+), beside (.+)$/;
+  const follow = new Map<string, typeof banded>();
+  for (const b of banded) {
+    const m = b.h.kind === 'war' ? FOLLOWS.exec(b.band.head) : null;
+    if (m) follow.set(`${m[2]}|${m[3]}`, [...(follow.get(`${m[2]}|${m[3]}`) ?? []), b]);
+  }
+  follow.forEach((bs) => {
+    const [keep, ...rest] = bs, [, , enemy, lead] = FOLLOWS.exec(keep.band.head)!;
+    const who = [...new Set(bs.flatMap((b) => FOLLOWS.exec(b.band.head)![1].split(/, | and /)))].map((x, i) => (i ? midName(x) : x));
+    if (who.length < 2) return;
+    const tail = ` are at war with ${enemy}, beside ${lead}`;
+    keep.band.head = `${listIn(who, BAND_ROOM - tail.length)}${tail}`;
+    keep.band.text = `${listOf(who)}${tail}.`;
+    keep.rank = Math.min(...bs.map((b) => b.rank));
+    keep.place = `${who.length} countries`;
+    for (const b of rest) banded.splice(banded.indexOf(b), 1);
+  });
   for (const b of banded) {
     b.band.head = brief(b.band.head, BAND_ROOM);
     // A declaration or a fall has a place to show too: the capital of the first country it names that is not his
@@ -1964,7 +2096,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     const out: Story[] = [], powers = majorsOf(g), names = (ids: string[]): string => listOf(ids.map((x) => theName(g.nations[x])));
     /** The great powers at war with him as he reads the card, but `not` one the sentence before has told. */
     const against = (not?: string): string[] => powers.filter((x) => x !== not && !mine(x) && !!g.nations[x]?.alive && foe(x));
-    const still = (not?: string): string => { const xs = against(not); return !xs.length ? 'No great power is at war with you now.' : xs.length === 1 ? `${cap(theName(g.nations[xs[0]]))} is the one great power still at war with you.` : `Still at war with you: ${names(xs)}.`; };
+    const still = (not?: string): string => { const xs = against(not); return !xs.length ? (N.atWar.length ? 'No great power is at war with you now.' : 'You are at war with nobody.') : xs.length === 1 ? `${cap(theName(g.nations[xs[0]]))} is the one great power still at war with you.` : `Still at war with you: ${names(xs)}.`; };
     const lead = (b: (typeof banded)[number] | null, men: number, x: Partial<CardRow>, goal?: Ranked): void => {
       const row: CardRow = { ...blank(), cls: 2, ours: me, ...(b ? { week: b.band.week, head: b.band.head, line: `${b.band.head}.`, ...(b.band.month ? { month: b.band.month } : {}), ...(b.band.region !== undefined ? { region: b.band.region } : {}) } : {}), ...x };
       out.push({ men, row, ...(b ? { band: b } : {}), ...(goal ? { goal } : {}) });
@@ -1991,7 +2123,9 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
         if (!by) continue;
         const M = g.nations[by], them = theName(M);
         const near = g.regions.filter((r) => r.ctrl === me && r.nb.some((n) => g.regions[n]?.ctrl === by)).sort((p, q) => q.vp - p.vp || p.id - q.id), rest = against(by);
-        const border = near.length ? `Its ground borders ${near.length === 1 ? theIn(near[0].name) : `${count(near.length).toLowerCase()} of your provinces: ${near.length > 4 ? `${near.slice(0, 3).map((r) => theIn(r.name)).join(', ')} and ${near.length - 3} more` : listOf(near.map((r) => theIn(r.name)))}`}.` : 'Its ground borders none of yours: it can come at you only by sea, by air or across another country.';
+        // ("Britain and France stand by Greece. Its ground borders 23 of your provinces": whose? The name, where the headline has more countries than one beside his.)
+        const its = namedIn(b.band.head).filter((x) => x !== me && x !== by).length ? `The ground of ${them}` : 'Its ground';
+        const border = near.length ? `${its} borders ${near.length === 1 ? theIn(near[0].name) : `${count(near.length).toLowerCase()} of your provinces: ${near.length > 4 ? `${near.slice(0, 3).map((r) => theIn(r.name)).join(', ')} and ${near.length - 3} more` : listOf(near.map((r) => theIn(r.name)))}`}.` : `${its} borders none of yours: it can come at you only by sea, by air or across another country.`;
         if (on) {
           lead(b, STORY_MEN.great, { tag: 'WAR', tone: 'bad', place: M.name, theirs: by, kind: 'DECLARATION OF WAR', picture: 'troops', join: { word: 'against', name: them },
             follows: `${border}${rest.length ? ` You are at war with ${names(rest)} too.` : ''}`,
@@ -2012,7 +2146,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
         const F = g.nations[nat], idle = g.corps.filter((c) => c.nat === me && !c.dead && g.regions[c.reg]?.owner === nat).length;
         const friends = powers.filter((x) => !mine(x) && x !== nat && side(x) && !!g.nations[x]?.alive);
         lead(b, majors.has(nat) ? STORY_MEN.great : STORY_MEN.small, { tag: 'FALLEN', tone: enemy ? 'good' : 'bad', place: F.name, ours: nat, kind: 'CAPITULATION', picture: 'town',
-          follows: enemy ? `${still(nat)}${idle ? ` ${plural(idle, 'corps', 'corps')} of yours ${idle === 1 ? 'stands' : 'stand'} on its ground, free for another front.` : ''}`
+          follows: enemy ? `${still(nat)}${idle ? ` ${plural(idle, 'corps', 'corps')} of yours ${idle === 1 ? 'stands' : 'stand'} on ${F.adj} ground, free for another front.` : ''}`
             : `${cap(theName(F))} fights beside you no more. ${friends.length ? `Of the great powers, ${names(friends)} ${friends.length === 1 ? 'is' : 'are'} still on your side.` : 'No great power is on your side now.'}`,
           facts: [...(p.provinces > 0 ? [{ n: String(p.provinces), label: p.provinces === 1 ? 'home province given up' : 'home provinces given up' }] : []), { n: String(against(nat).length), label: against(nat).length === 1 ? 'great power at war with you' : 'great powers at war with you' }] });
       } else if (b.band.word === 'NEWS' && PEACE_HEAD.test(b.band.head) && b.h.nat && (mine(b.h.nat) || side(b.h.nat))) {
@@ -2082,6 +2216,10 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     } else {
       const shot = x.row.report, r = shot?.type === 'shore' ? shores.find((y) => y.id === shot.id) : undefined;
       if (r) ago = g.shoreReports.filter((y) => y.region === r.region && mine(y.nat) === mine(r.nat)).map((y) => r.turn - y.turn);
+      // (A ring that is broken month after month: "The siege of Saratov is raised" headed five cards of seven in a German war
+      // of the late wars, 26 December 2026.)
+      const ring = shot?.type === 'land' ? lands.find((y) => y.id === shot.id) : undefined;
+      if (ring?.relief && ring.taken) ago = g.reports.filter((y) => y.region === ring.region && y.relief && y.taken && side(y.attNat) === side(ring.attNat)).map((y) => ring.turn - y.turn);
     }
     return [...new Set(ago.filter((n) => n > 0))].sort((a, b) => a - b);
   };
@@ -2095,8 +2233,11 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
   const light = (x: Ranked): boolean => x.weight < CORPS_MEN;
   const best = topG && topS ? (!old(topS) && ((topS.great && light(topG)) || order(topS) > order(topG)) ? topS : topG) : topG ?? topS;
   card.lead = best?.row ?? null;
+  // (A landing that opens a front says so where it leads: the row alone told of one shore more.)
+  const newFront = best?.row.region !== undefined && best.moved ? frontOf(best.row.region) : 0;
+  if (newFront) best!.row.follows = `${best!.row.follows || best!.row.line} ${newFront < 0 ? `It opens a new front: as the month began no enemy stood within ${count(NEW_FRONT.marches).toLowerCase()} marches of it.` : 'It opens a new front.'}`;
   // (Where such a day leads all the same, its head says that it is not the first: "Riviera is shelled from the sea, the third month running".)
-  const ago = best && / (?:shelled from the sea|bombed|struck from the air)$/.test(best.row.head) ? before(best) : [];
+  const ago = best && / (?:shelled from the sea|bombed|struck from the air|raised)$/.test(best.row.head) ? before(best) : [];
   if (best && ago[0] <= 3) {
     const gap = ago.findIndex((n, i) => n !== i + 1), running = 1 + (gap < 0 ? ago.length : gap);
     // (A head keeps to one line of 64 letters: a long name says "again" for either.)
@@ -2143,6 +2284,8 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     const lostHere = { n: num(ours), label: att ? (plane === 'bomber' ? `bomber${ours === 1 ? '' : 's'} lost` : 'aircraft lost') : ours === 1 ? 'fighter lost' : 'fighters lost' };
     row.figures = att ? (ours ? [lostHere] : theirs ? [shot] : []) : theirs ? [shot] : ours ? [lostHere] : [];
     row.facts = [{ n: num(sum((f) => f.flown)), label: att ? 'aircraft flew' : 'aircraft came' }, { n: num(ours), label: 'lost' }, { n: num(theirs), label: 'of theirs shot down' }];
+    // (Raids on two countries carry neither's flag: "Lyon, Krakow and Warsaw" stood under "against France" alone.)
+    if (bombed.some((x) => x.row.theirs !== row.theirs)) { row.theirs = null; delete row.join; }
     for (const x of bombed) if (x !== keep) ranked.splice(ranked.indexOf(x), 1);
   }
   card.bands = banded.slice(0, 2).map((b) => b.band);
@@ -2152,7 +2295,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     const row = blank();
     row.cls = 2;
     row.week = b.band.week;
-    row.place = b.band.word === 'WARNING' ? b.band.title ?? 'Warning' : g.nations[b.band.nats[0] ?? '']?.name ?? cap(b.band.word.toLowerCase());
+    row.place = b.place ? b.place : b.band.word === 'WARNING' ? b.band.title ?? 'Warning' : g.nations[b.band.nats[0] ?? '']?.name ?? cap(b.band.word.toLowerCase());
     row.tag = b.band.word;
     row.tone = b.good ? 'good' : b.band.word === 'NEWS' ? 'plain' : 'bad';
     if (b.band.month) row.month = b.band.month;

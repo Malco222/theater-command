@@ -89,7 +89,7 @@ namespace
 			std::string& Copies = B.Next("copies " + std::to_string(K) + " " + M.Name);
 			for (const LandField::Placed& P : G.Instances(Kind))
 			{
-				for (const float One : { P.X, P.Y, P.Z, P.Yaw, P.Scale, P.ScaleZ }) Put(Copies, One);
+				for (const float One : { P.X, P.Y, P.Z, P.Yaw, P.Scale, P.ScaleZ, P.LeanX, P.LeanY }) Put(Copies, One);
 				Put(Copies, P.Tint);
 			}
 		}
@@ -123,7 +123,7 @@ namespace
 		std::string& Clutter = B.Next("clutter");
 		for (const LandField::Placed& P : Laid)
 		{
-			for (const float One : { P.X, P.Y, P.Z, P.Yaw, P.Scale, P.ScaleZ }) Put(Clutter, One);
+			for (const float One : { P.X, P.Y, P.Z, P.Yaw, P.Scale, P.ScaleZ, P.LeanX, P.LeanY }) Put(Clutter, One);
 			Put(Clutter, P.Tint);
 			Put(Clutter, P.Kind);
 		}

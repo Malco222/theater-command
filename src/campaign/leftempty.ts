@@ -30,6 +30,7 @@ import { GOAL_KEYS, GOAL_NAME, goalOf, goalState } from './goals';
 import { sightOf } from './intel';
 import { fits, islandOf } from './islands';
 import { armyOf } from './joint';
+import { lookAt } from './look';
 import { NAVY, airOver, atSea, canPass, fleetPower, inPassage, seaSide, surfaceShips } from './navy';
 import { fieldYield, lanesTo } from './resources';
 import { blocked } from './rivers';
@@ -76,6 +77,8 @@ export interface LeftEmpty {
   stay: Corps[];
   /** His army there only stands round a town it has not taken: with nobody left the siege is raised, and the ground is the town's holder's again at once. */
   siege: boolean;
+  /** Of a siege: what those shut in the town weigh, in divisions counted as rested: somebody stays, and is outweighed by them (nothing where they do not weigh the most). */
+  inside?: number;
   /** Corps of his side are inside its town: the town is held, the country round it is not. */
   garrison: boolean;
   /** Enemy corps that can march, standing beside it where he can see them, with those his map only reports; and of them, how many are only reported. */
@@ -104,6 +107,14 @@ export interface LeftEmptyAll { places: LeftEmpty[]; cutTogether: boolean }
 /** What corps weigh where they stand: divisions at their strength, as seat.ts weighs an open road; guns and engineers, which hold no ground alone under the guns' rule, weigh nothing. */
 const holdWeight = (g: Game, cs: Corps[]): number => cs.reduce((sum, c) => sum + (gunsRule(g) && !fights(c) ? 0 : c.divs * c.str), 0);
 
+/**
+ * What the enemy corps shut in a town weigh against those who keep the ring round it, in divisions. (The newcomer's night of
+ * 26 December 2026: two tank corps stood round Helsinki, whose stores had two months to last. TAKE 1 OPEN PROVINCE left the
+ * lighter one to keep the siege, one division, and the three inside drove it off: in 8 of 8 replays, in 2 of 8 with the
+ * heavier one there, in none with both.) They count as if rested: in the town they soon are.
+ */
+export const insideOf = (g: Game, nat: string, r: Region): number => (r.garr ?? []).reduce((n, u) => n + (u.dead || !fights(u) || !atWar(g, u.nat, nat) ? 0 : u.divs), 0);
+
 /** What is left to walk into an empty town of an army just beaten, as a share of what it was: a staff's rule of thumb. */
 const BEATEN_LEFT = 0.5;
 
@@ -119,6 +130,11 @@ const home = (g: Game, nat: string, r: Region): boolean => r.ctrl === r.owner &&
  * is what it has looked at.
  */
 function roads(g: Game, nat: string, side: Uint8Array, won: number, lost: ReadonlySet<number>): Uint8Array {
+  // (Speed: the list of good attacks asks of one attack with several forces, and its road back is the same for all of them.)
+  const L = lookAt(g), now = (): Uint8Array => roadsNow(g, nat, side, won, lost);
+  return L ? L.once(`left:roads:${nat}:${won}:${[...lost].sort((a, b) => a - b).join(',')}`, now) : now();
+}
+function roadsNow(g: Game, nat: string, side: Uint8Array, won: number, lost: ReadonlySet<number>): Uint8Array {
   const bySea = !!g.nations[nat]?.seaSupply;
   const out = new Uint8Array(g.regions.length);
   const walk: number[] = [];
@@ -132,6 +148,12 @@ function roads(g: Game, nat: string, side: Uint8Array, won: number, lost: Readon
     }
   }
   return out;
+}
+
+/** Whose the field is, province by province: 1 where his side holds it, 0 elsewhere. Handed out shared: nobody writes into it. */
+function fieldOf(g: Game, nat: string): Uint8Array {
+  const now = (): Uint8Array => Uint8Array.from(g.regions, (r) => (allied(g, nat, fieldCtrl(g, r)) ? 1 : 0)), L = lookAt(g);
+  return L ? L.once(`left:field:${nat}`, now) : now();
 }
 
 /**
@@ -184,20 +206,23 @@ export function leftEmpty(g: Game, nat: string, going: Corps[], target: Region, 
       const back = target.nb.filter((j) => r.nb.includes(j) && target.units.some((u) => threat(u) && allied(g, u.nat, fieldCtrl(g, g.regions[j]))) && !g.regions[j].units.some(ours));
       if (back.length) { count(target.id); if (foes) { round = back; weight *= BEATEN_LEFT; atLeast = false; } }
     }
-    if (!foes && (!siege || stay.length)) continue;
-    // (Somebody stays: a warning only where the enemy beside them outweighs them, at the odds guardFor asks of a guard.)
-    if (stay.length && holdWeight(g, stay) * YIELD_ODDS >= weight) continue;
+    // (The newcomer's playtest of 26 December 2026: Romania, November 1941, five corps round Budapest with a month's stores left
+    // inside. ATTACKS WORTH MAKING sent four of them on to Transdanubia, "one stays behind". No other enemy stood beside
+    // the lines, so nothing was said of the five divisions in the town: they broke out, and ten divisions were cut off.)
+    const inner = siege && stay.length ? insideOf(g, nat, r) : 0;
+    if (!foes && (!siege || (stay.length && !inner))) continue;
+    // (Somebody stays: a warning only where the enemy beside them, or shut in by them, outweighs them, at the odds guardFor asks of a guard.)
+    if (stay.length && holdWeight(g, stay) * YIELD_ODDS >= Math.max(weight, inner)) continue;
     places.push({
       region: id, movers, stay, siege, garrison: (r.garr ?? []).some(ours), foes, reported, weight,
-      from: [...by.keys()].sort((a, b) => by.get(b)! - by.get(a)! || a - b), atLeast, cut: false, strands: null, ...(round ? { beaten: round } : {}),
+      from: [...by.keys()].sort((a, b) => by.get(b)! - by.get(a)! || a - b), atLeast, cut: false, strands: null, ...(round ? { beaten: round } : {}), ...(inner > weight ? { inside: inner } : {}),
     });
   }
   if (!places.length) return none;
   // The road back, asked only now that there is something to warn of: for the troops in the ground won, where they
   // have a road today, and for every other army of his own that has one today.
   let cutTogether = false;
-  const side = new Uint8Array(g.regions.length);
-  for (const r of g.regions) if (allied(g, nat, fieldCtrl(g, r))) side[r.id] = 1;
+  const side = fieldOf(g, nat);
   const today = roads(g, nat, side, -1, new Set());
   const hadRoad = [...gone].some((c) => today[c.reg] === 1);
   // (His own corps that stay where they are, province by province: the armies a lost province could leave behind the enemy.)
@@ -221,8 +246,7 @@ export function leftEmpty(g: Game, nat: string, going: Corps[], target: Region, 
  */
 export function roadsClosedBy(g: Game, nat: string, ids: Iterable<number>): Map<number, { region: number; corps: number }> {
   const out = new Map<number, { region: number; corps: number }>();
-  const side = new Uint8Array(g.regions.length);
-  for (const r of g.regions) if (allied(g, nat, fieldCtrl(g, r))) side[r.id] = 1;
+  const side = fieldOf(g, nat);
   const today = roads(g, nat, side, -1, new Set());
   const armies = new Map<number, number>();
   for (const c of g.corps) if (!c.dead && c.nat === nat && c.kind !== 'fort' && today[c.reg] === 1) armies.set(c.reg, (armies.get(c.reg) ?? 0) + 1);
@@ -246,8 +270,8 @@ export interface GuardPlan {
  * The guard an attack could leave: for each province it would empty, the fewest of the corps leaving it, and of
  * those the lightest, that the enemy standing beside it does not outweigh at the odds that carry a position (1.2 to
  * 1, game.ts YIELD_ODDS, weighed as seat.ts weighs an open road: divisions at their strength, the ground and its
- * works left out of it, so "not outweighed" is a staff's rule of thumb and no promise). One corps keeps a siege where
- * no enemy stands beside it. The corps he picked up first (`lead`) is not the one left while any guard without it
+ * works left out of it, so "not outweighed" is a staff's rule of thumb and no promise). A siege is kept by as many as
+ * those inside the town do not outweigh, or by everyone he has there where they do. The corps he picked up first (`lead`) is not the one left while any guard without it
  * will do; where none will, it may stay (the card names who stays; and who stands first in a whole army taken up at
  * once is the list's order, no choice of his). Taking corps out of an
  * attack lets others go in and follow up in their place (`without` gives the attack that goes in with some held
@@ -260,19 +284,22 @@ export function guardFor(g: Game, nat: string, going: Corps[], target: Region, l
   const weigh = (cs: Corps[]): number => holdWeight(g, cs);
   const pick = (p: LeftEmpty): { stay: Corps[]; short: boolean } => {
     const there = weigh(p.stay);
+    const need = p.siege ? Math.max(p.weight, insideOf(g, nat, g.regions[p.region])) : p.weight;
     // The fewest first, then the lightest: at most five corps leave a province for the ground won, so every choice of them is looked at.
-    // (One corps keeps a siege nobody stands beside; guns alone keep nothing, so the one left is a corps that fights.)
+    // (Guns alone keep nothing, so a siege is kept by a corps that fights.)
     const least = (can: Corps[]): Corps[] | null => {
       let best: Corps[] | null = null, bestW = 0;
       for (let mask = 1; mask < 1 << can.length; mask++) {
         const set = can.filter((_, i) => mask & (1 << i)), w = weigh(set);
-        if (w <= 0 || (there + w) * YIELD_ODDS < p.weight) continue;
+        if (w <= 0 || (there + w) * YIELD_ODDS < need) continue;
         if (!best || set.length < best.length || (set.length === best.length && w < bestW)) { best = set; bestW = w; }
       }
       return best;
     };
     const best = least(p.movers.filter((c) => c.id !== lead)) ?? least(p.movers);
-    return best ? { stay: best, short: false } : { stay: [], short: (there + weigh(p.movers)) * YIELD_ODDS < p.weight };
+    if (best) return { stay: best, short: false };
+    const short = (there + weigh(p.movers)) * YIELD_ODDS < p.weight;
+    return need > p.weight && !short && weigh(p.movers) > 0 ? { stay: p.movers, short } : { stay: [], short };
   };
   const posts = first.places.map((p) => ({ region: p.region, ...pick(p) }));
   const stay = new Set(posts.flatMap((p) => p.stay));

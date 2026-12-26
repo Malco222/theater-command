@@ -3957,6 +3957,7 @@ void ACampaignMapActor::LevelLand(FLandSheet& Sheet)
 	Sheet.Heights.Reset();
 	Sheet.Cover.Reset();
 	Sheet.Sizes.Reset();
+	Sheet.Lands.Reset();
 	Sheet.Heights.Add(Shape.Height);
 	Sheet.Cover.Add(Shape.Coverage);
 	Sheet.Sizes.Add(FIntPoint(Shape.NX, Shape.NY));
@@ -3999,6 +4000,10 @@ void ACampaignMapActor::LevelLand(FLandSheet& Sheet)
 		Sheet.Cover.Add(MoveTemp(Cover));
 		Sheet.Sizes.Add(Coarse);
 	}
+	for (const FIntPoint& Size : Sheet.Sizes)
+	{
+		Sheet.Lands.AddDefaulted_GetRef().SetNumZeroed(FMath::DivideAndRoundUp(Size.X - 1, TileQuads) * FMath::DivideAndRoundUp(Size.Y - 1, TileQuads));
+	}
 }
 
 bool ACampaignMapActor::LandTileHasLand(const FLandSheet& Sheet, int32 Level, int32 TileX, int32 TileY) const
@@ -4029,17 +4034,27 @@ bool ACampaignMapActor::LandTileHasLand(const FLandSheet& Sheet, int32 Level, in
 			return false;
 		}
 	}
-	for (int32 J = J0; J <= J1; ++J)
+	// (Speed, 26 December 2026: UpdateLand asks this of every tile in the view, every frame, and a tile of open sea is read
+	// to its last point, 4,225 of them, before it can be called that: 1.0 ms of every frame of the campaign map and of the
+	// battles over it in the Mac's logs of 24 December, 1.6 over the Pacific. The answer never changes while the sheet
+	// stands, so it is kept.)
+	uint8& Found = Sheet.Lands[Level][TileY * FMath::DivideAndRoundUp(Size.X - 1, TileQuads) + TileX];
+	if (Found == 0)
 	{
-		for (int32 I = I0; I <= I1; ++I)
+		Found = 1;
+		for (int32 J = J0; J <= J1 && Found == 1; ++J)
 		{
-			if (Cover[J * Size.X + I] >= 0.3f)
+			for (int32 I = I0; I <= I1; ++I)
 			{
-				return true;
+				if (Cover[J * Size.X + I] >= 0.3f)
+				{
+					Found = 2;
+					break;
+				}
 			}
 		}
 	}
-	return false;
+	return Found == 2;
 }
 
 UProceduralMeshComponent* ACampaignMapActor::BuildLandTile(FLandSheet& Sheet, int32 Level, int32 TileX, int32 TileY)
@@ -13659,6 +13674,11 @@ void ACampaignMapActor::ShowArmies(const FCampaignView& View, const TArray<FCorp
 	}
 	// (Release 2, tc.Map.TrueFight.) Those who have just been seen to win their ground march on from where they fought.
 	TSet<int32> FromFight;
+	if (TroopsFallenIn != View.Turn)
+	{
+		TroopsFallenIn = View.Turn;
+		TroopsFallen.Reset(); // (their ranks are filled up again)
+	}
 	TellFights(Before, FacedBefore, FromFight);
 	TSet<FString> KeysBefore;
 	PieceByKey.GetKeys(KeysBefore);
@@ -14612,7 +14632,8 @@ void ACampaignMapActor::ShowFleets(const FCampaignView& View)
 		const FIntPoint* WasPlace = FleetPlaces.Find(Fleet.Id);
 		const FVector2D* WasSpot = FleetSpots.Find(Fleet.Id);
 		const bool bSail = bShipsSail && bWasLaid && WasPlace && WasSpot && *WasPlace != Place && !Fleet.bReport
-			&& FVector2D::DistSquared(*WasSpot, At) > 4.0;
+			&& FVector2D::DistSquared(*WasSpot, At) > 4.0
+			&& !IsInSeaFight(Fleet.Id); // (release 2, tc.Map.TrueFightSea: it is seen fighting still, and is found where it is now when that is over)
 		// (Release 2: fading wakes.) An enemy fleet seen to change its sea or harbour leaves its wake behind it, the
 		// way it went by water, whether or not ships sail on the map. Not the player's own fleets, nor his allies'.
 		const bool bFriend = Fleet.Nation == View.Human || (View.RegionStanding.IsValidIndex(Fleet.Base)
@@ -14728,6 +14749,10 @@ void ACampaignMapActor::ShowFleets(const FCampaignView& View)
 			FleetSpots.Remove(It.Key());
 			It.RemoveCurrent();
 		}
+	}
+	if (SeaFight.IsValid())
+	{
+		KeepSeaFleets(); // (release 2, tc.Map.TrueFightSea: those who fight stay off the table)
 	}
 	// (Release 2: fading wakes) laid again only when one is added or a month has passed.
 	if (bWakesDirty || WakesLaidFor != View.Turn)
@@ -18464,6 +18489,10 @@ void ACampaignMapActor::UpdateSorties()
 	{
 		return;
 	}
+	if (RaidLanded.Num() > 0)
+	{
+		ClearLanded(INDEX_NONE, false); // (release 2, tc.Map.TrueRaid)
+	}
 	if (Flights.Num() == 0)
 	{
 		if (SortieMesh->GetNumSections() > 0)
@@ -18503,13 +18532,16 @@ void ACampaignMapActor::UpdateSorties()
 		// The course of the raid, pencilled on the table from the airfield to the target while it is flown.
 		auto Pencil = [&]()
 		{
-			const double Length = FVector2D::Distance(Field, Aimed);
+			// (tc.Map.TrueRaid: from the edge of the airfield to the edge of the town. Over its roofs the dashes lay like planks.)
+			const double Whole = FVector2D::Distance(Field, Aimed), Clear = Flight.True.IsValid() ? FMath::Min(1.05 * TownRadius(Flight.Sortie.Region) + 1.0, 0.45 * Whole) : 0.0;
+			const FVector2D Begins = FMath::Lerp(Field, Aimed, 0.3 * Clear / FMath::Max(Whole, 0.01)), Stops = FMath::Lerp(Aimed, Field, Clear / FMath::Max(Whole, 0.01));
+			const double Length = FVector2D::Distance(Begins, Stops);
 			const int32 Dashes = FMath::Clamp(FMath::RoundToInt32(Length / 7.0), 2, 200);
 			for (int32 Dash = 0; Dash < Dashes; ++Dash)
 			{
 				TArray<FVector2D> Stroke;
-				Stroke.Add(FMath::Lerp(Field, Aimed, (Dash + 0.15) / Dashes));
-				Stroke.Add(FMath::Lerp(Field, Aimed, (Dash + 0.75) / Dashes));
+				Stroke.Add(FMath::Lerp(Begins, Stops, (Dash + 0.15) / Dashes));
+				Stroke.Add(FMath::Lerp(Begins, Stops, (Dash + 0.75) / Dashes));
 				// (The art director's round 37: close up the dashes were cream slabs 30 px wide through the middle of the
 				// bombers, and by night the brightest thing after the beams. Thinned below playing height, let down by night.)
 				const double Thin = FMath::Lerp(0.3, 1.0, FMath::SmoothStep(2600.0, 4600.0, static_cast<double>(SortieSeenFrom)));
@@ -20700,7 +20732,7 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 	// (Release 2, tc.Map.TrueRaid; Campaign/CampaignRaids.cpp.) What the bombs of a raid do where they strike, its
 	// machines' shadows, and those that burn; and the fire of the guns under it (tc.Look.FlakRing; Campaign/CampaignFlak.cpp).
 	const bool bRaidsDrawn = bBillows && (Flights.Num() > 0 || RaidHits.Num() > 0);
-	const bool bFightsDrawn = bBillows && Fights.Num() > 0 && bPiecesShown; // (release 2, tc.Map.TrueFight; Campaign/CampaignFights.cpp)
+	const bool bFightsDrawn = bBillows && (Fights.Num() > 0 || SeaFight.IsValid()) && bPiecesShown; // (release 2, tc.Map.TrueFight; Campaign/CampaignFights.cpp)
 	if (bRaidsDrawn || bFightsDrawn || (bFlakRing && Flights.Num() > 0))
 	{
 		const FLinearColor TongueInk = FMath::Lerp(FLinearColor(1.0f, 0.80f, 0.60f), FLinearColor(1.0f, 0.64f, 0.38f), GetMoonlight());

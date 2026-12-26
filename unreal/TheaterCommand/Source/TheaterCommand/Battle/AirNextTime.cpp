@@ -1,5 +1,7 @@
 #include "Battle/AirNextTime.h"
 
+#include "Battle/AirHudWords.h"
+
 #include <cstdio>
 #include <cstdlib>
 
@@ -50,9 +52,11 @@ namespace AirNextTime
 
 		std::string Times(int N) { return N == 1 ? "once" : N == 2 ? "twice" : std::to_string(N) + " times"; }
 
-		bool WentBadly(const std::string& Level)
+		/** A day with a lesson in it: a loss, a win that cost too much, and a win the card itself calls narrow. */
+		bool WentBadly(const std::string& Level, double Ratio)
 		{
-			return Level.find("DEFEAT") != std::string::npos || Level.rfind("CLOSE", 0) == 0 || Level.rfind("PYRRHIC", 0) == 0;
+			return Level.find("DEFEAT") != std::string::npos || Level.rfind("PYRRHIC", 0) == 0
+				|| (Level.rfind("CLOSE", 0) == 0 && AirHudWords::Verdict(Level, Ratio).rfind("A NARROW ", 0) == 0);
 		}
 	}
 
@@ -133,10 +137,11 @@ namespace AirNextTime
 		return N;
 	}
 
-	Day DayOf(const AirDesk::Card& Card, const std::vector<AirDesk::Tag>& Tags, int Side, bool bOffer, bool bNight, bool bMet, const AirFeed::NightNow& Night)
+	Day DayOf(const AirDesk::Card& Card, const std::vector<AirDesk::Tag>& Tags, int Side, bool bOffer, bool bNight, bool bMet, const AirFeed::NightNow& Night, double Ratio)
 	{
 		Day Out;
 		Out.Level = Card.Level;
+		Out.Ratio = Ratio;
 		Out.Side = Side;
 		Out.bOffer = bOffer;
 		Out.bNight = bNight;
@@ -155,12 +160,13 @@ namespace AirNextTime
 		Out.Bombers = Card.Bombers[0].Flew;
 		Out.BombersLost = Card.Bombers[0].Lost;
 		Out.TheirBombers = Card.Bombers[1].Flew;
+		Out.TheirFighters = Card.Fighters[1].Flew;
 		return Out;
 	}
 
 	std::string Tip(const Day& Of, const Ledger& Book)
 	{
-		if (!WentBadly(Of.Level))
+		if (!WentBadly(Of.Level, Of.bLittle ? 1.0 : Of.Ratio)) // (stamped LITTLE GAINED, the card calls no win clear)
 		{
 			return std::string();
 		}
@@ -192,6 +198,11 @@ namespace AirNextTime
 		auto Most = [All](int N) { return 2 * N >= All && N > 0; };
 		if (Of.Side == 0)
 		{
+			if (Of.FightersFlew > 0 && Of.TheirFighters >= 3 * Of.FightersFlew)
+			{
+				return std::to_string(Of.TheirFighters) + " enemy fighters met your " + std::to_string(Of.FightersFlew)
+					+ ". Look for a target with fewer of theirs, or one that more of your own can reach.";
+			}
 			if (const int Low = Book.Low(Of.Fighters); Most(Low))
 			{
 				return "You took " + Share(Low, All) + " low, where the enemy can dive on them. Keep them as high as the bombers, or higher.";

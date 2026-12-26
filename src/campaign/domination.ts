@@ -142,9 +142,15 @@ function noticeWords(g: Game): string {
  * December 2026, find 10: Germany beat Italy, its only war, and was told that the Allies were beaten and the war was
  * decided). There it is a war of the world once two great powers of one alliance have fallen, or as many great powers
  * have fallen as still stand. The last act can be opened either way: this is read by what the player is told.
+ *
+ * (The third round of late wars, 26 December 2026: Poland, at war with the Soviet Union and Warsaw next to fall, read "THE WAR IS
+ * DECIDED: CHOOSE ITS END" at the head of its list.) Nor is it the end there for a country that a great power still standing
+ * is fighting, unless its own side is the one that is beaten: it is told when that war of its own is over.
  */
 export function allianceWar(g: Game, d: Decided): boolean {
   if (!noScript(g)) return true;
+  const me = g.human ? g.nations[g.human] : undefined;
+  if (me?.alive && !d.beaten.some((s) => s === bloc(me)) && d.standing.some((id) => id !== me.id && me.atWar.includes(id))) return false;
   return d.fallen.length >= d.standing.length || d.beaten.some((s) => d.fallen.filter((id) => bloc(g.nations[id]) === s).length >= 2);
 }
 
@@ -400,8 +406,8 @@ export interface BoardRow {
   income: number | null;
   /** How much fight it has left, from 1 down to 0 at the point of collapse. */
   will: number;
-  /** When it fell and to whom: for the fallen. */
-  fell: { turn: number; to: string } | null;
+  /** When it fell, to whom and how (Nation.fellOn): for the fallen. */
+  fell: { turn: number; to: string; how?: NonNullable<Nation['fellOn']>['how'] } | null;
 }
 
 export interface WorldBoard {
@@ -441,7 +447,7 @@ export function worldBoard(g: Game, viewer: string | null = g.human): WorldBoard
       divisions: army.divs, exact: army.exact, few: !!army.few,
       income: L && open ? L.gross : null,
       will: n.alive ? Math.max(0, Math.min(1, 1 - collapseScore(g, n.id) / n.resilience)) : 0,
-      fell: n.fellOn ? { turn: n.fellOn.turn, to: n.fellOn.to } : null,
+      fell: n.fellOn ? { turn: n.fellOn.turn, to: n.fellOn.to, how: n.fellOn.how } : null,
     };
   };
   const rows = contenders(g).map(row).sort((a, b) => b.share - a.share || b.divisions - a.divisions || (a.nat < b.nat ? -1 : 1));

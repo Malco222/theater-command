@@ -169,7 +169,7 @@ namespace LandFilm
 			{
 				std::string Folder;
 				std::vector<std::string> Names;
-				if (LandScape::KitWanted(F, Folder, Names))
+				for (int Part = 0; LandScape::KitWanted(F, Folder, Names, Part); ++Part) // (a region's things may lie in several folders)
 					for (const std::string& One : Names)
 						for (const std::string& Dir : { Content + "/Models/" + Folder, "/mnt/project-files/battle-models/" + Low(Folder) + "/models" })
 							if (std::string Is = ReadFile(Dir + "/" + One + ".json"); !Is.empty())
@@ -334,7 +334,7 @@ namespace LandFilm
 			Sk.Lat = Rec.Weather.Lat;
 			Sk.Lon = Rec.Weather.Lon;
 			Sk.Day = 15 + static_cast<int>((F.Month - 1) * 30.44);
-			const LandScape::Air Air = LandScape::AirOf(LandScape::LookOf(G->LookWord()), G->SnowLying(), F.Lat, F.Lon, F.Month, F.Trial);
+			const LandScape::Air Air = LandScape::AirOf(LandScape::LookOf(G->AirWord()), G->SnowLying(), F.Lat, F.Lon, F.Month, F.Trial);
 			const double Bocage[3] = { 0.62, 0.66, 0.70 };
 			for (int C = 0; C < 3; ++C) HazeInk[C] = Bocage[C];
 			if (Air.bSet)
@@ -347,6 +347,7 @@ namespace LandFilm
 				Sk.HazeThick = Air.HazeDensity / 0.0069;
 				if (Air.Cover >= 0.0) Sk.Cover = Air.Cover;
 			}
+			Sk.HazeThick *= G->HazeShare();
 			Sky = Sk;
 			for (int K = 0; K < 256; ++K) LinearOf[K] = static_cast<float>(Linear(K));
 			Lamp = Morning(Sk);
@@ -400,7 +401,7 @@ namespace LandFilm
 			Dirt.Snow = bSnow ? static_cast<float>(std::clamp(Lying, 0.5, 1.0)) : 0.0f;
 			Dirt.Armour.Wet = Wet;
 			Dirt.Armour.Snow = std::max(static_cast<double>(Dirt.Snow), 0.35 * Lying);
-			Dirt.Armour.bDesert = LandScape::LookOf(G->LookWord()) == LandScape::Look::Desert;
+			Dirt.Armour.bDesert = LandScape::LookOf(G->AirWord()) == LandScape::Look::Desert;
 			if (F.Tried("whitewash")) Dirt.Armour.White = LandArmour::WhiteOf(Lying);
 			if (N > 0.0 && Lying < 0.25)
 			{
@@ -437,7 +438,15 @@ namespace LandFilm
 			Kit.BrewWaitLeast = 5.5;
 			Kit.BrewWaitMost = 10.0;
 			Kit.bMarks = true;
-			if (const char* V = std::getenv("LAND_FIELD_TRIAL")) Kit.bOpenHatches = ("," + std::string(V) + ",").find(",openhatches,") != std::string::npos;
+			if (const char* V = std::getenv("LAND_FIELD_TRIAL"))
+			{
+				const std::string Words = "," + std::string(V) + ",";
+				const auto Has = [&Words](const char* Word) { return Words.find("," + std::string(Word) + ",") != std::string::npos; };
+				Kit.bOpenHatches = Has("openhatches");
+				Kit.bAnyYear = Has("anyyear");
+				Kit.bAllMarks = Has("allmarks");
+				Kit.bRealMarks = Has("realmarks");
+			}
 			Kit.ColourKept = Lamp.Colour;
 			if (!LandKit::ReadFireOdds(ReadFile(Content + "/Data/Battle/performance-land.json"), Kit.Fires, Said)) std::fprintf(stderr, "land film: performance-land.json: %s\n", Said.c_str());
 			Kit.Skins = [this](const std::string& File, std::string& Out) {
@@ -1235,6 +1244,7 @@ namespace LandFilm
 			World.GroundWord = [this](double X, double Y) { return std::string(G->At(X, Y).Fx); };
 			if (const char* V = std::getenv("LAND_FIELD_TRIAL")) World.bSolidShots = ("," + std::string(V) + ",").find(",landtracers,") != std::string::npos;
 			if (const char* V = std::getenv("LAND_FIELD_TRIAL")) bScreenFilm = ("," + std::string(V) + ",").find(",screenfilm,") != std::string::npos;
+			if (const char* V = std::getenv("LAND_FIELD_TRIAL")) bFilmDust = ("," + std::string(V) + ",").find(",filmdust,") != std::string::npos;
 			if (const char* V = std::getenv("LAND_FIELD_TRIAL")) bTankSmoke = ("," + std::string(V) + ",").find(",tanksmoke,") != std::string::npos;
 			if (const char* V = std::getenv("LAND_FIELD_TRIAL")) World.bLaunchers = ("," + std::string(V) + ",").find(",launchers,") != std::string::npos;
 			if (const char* V = std::getenv("LAND_FIELD_TRIAL")) bGunFilm = ("," + std::string(V) + ",").find(",gunfilm,") != std::string::npos;
@@ -1355,12 +1365,14 @@ namespace LandFilm
 		bool bHotScraps = false; // (on trial "hotscraps")
 		bool bTankSmoke = false; // (on trial "tanksmoke")
 		bool bScreenFilm = false; // (on trial "screenfilm")
+		bool bFilmDust = false; // (on trial "filmdust")
 
 		bool LoadCore(std::string& Why)
 		{
-			for (const char* One : { "battle-fx.json", "battle-fx-film.json", "battle-fx-guns.json", "battle-fx-land-tracers.json", "battle-fx-land-guns.json", "battle-fx-land-scraps.json", "battle-fx-land-launchers.json", "battle-fx-land-column.json", "battle-fx-land-screen.json" })
+			for (const char* One : { "battle-fx.json", "battle-fx-film.json", "battle-fx-guns.json", "battle-fx-land-tracers.json", "battle-fx-land-guns.json", "battle-fx-land-scraps.json", "battle-fx-land-launchers.json", "battle-fx-land-column.json", "battle-fx-land-screen.json", "battle-fx-land-dust.json" })
 			{
 				if (std::string(One) == "battle-fx-land-screen.json" && !bScreenFilm) continue; // (release 2, a smoke round's screen as a film shows it)
+				if (std::string(One) == "battle-fx-land-dust.json" && !bFilmDust) continue; // (release 2, the vehicles' dust in billows)
 				if (std::string(One) == "battle-fx-land-column.json" && !bTankSmoke) continue; // (release 2, a burning tank's column as it goes)
 				if (std::string(One) == "battle-fx-land-launchers.json" && !World.bLaunchers) continue; // (release 2, soldiers' own anti-tank weapons)
 				if (std::string(One) == "battle-fx-land-scraps.json" && !bHotScraps) continue; // (release 2, sparks, flying earth and a hit vehicle's first smoke)

@@ -52,7 +52,7 @@ describe('DISPATCHES: the last notices can be read again', () => {
     expect(open.indexOf('if (!IsDispatchLogStyle())')).toBeGreaterThan(0);
     expect(open.indexOf('if (!IsDispatchLogStyle())')).toBeLessThan(open.indexOf('EndNewsreel();'));
     expect(open).toMatch(/if \(Document\.bValid && Document\.Title == TEXT\("Dispatches"\)\)\s*\{\s*CloseDocument\(\);\s*return;/);
-    expect(hud).toContain('SlimRow(-1, TEXT("DISPATCHES"), TEXT("J"), TEXT("What your staff has told you lately at the top of the map, newest first: a notice stands there only a few seconds. (J)"), [this]() { Controller->OpenDispatches(); })');
+    expect(hud).toContain('SlimRow(3, TEXT("DISPATCHES"), TEXT("J"), TEXT("What your staff has told you lately at the top of the map, newest first: a notice stands there only a few seconds. (J)"), [this]() { Controller->OpenDispatches(); })');
     expect(hud).toContain('.Visibility_Lambda([]() { return ACampaignPlayerController::IsDispatchLogStyle() ? EVisibility::Visible : EVisibility::Collapsed; })');
   });
 
@@ -71,7 +71,7 @@ describe('DISPATCHES: the last notices can be read again', () => {
   });
 
   it('is told in the Guide, and a picture step can open it', () => {
-    expect(pc).toContain('Guide.Sections.Last().Body += TEXT(" What your staff tells you at the top of the map stands only a few seconds: DISPATCHES (J, or in the MENU) keeps the last thirty, newest first.");');
+    expect(pc).toContain('Guide.Sections.Last().Body += TEXT("\\nWhat your staff tells you at the top of the map stands only a few seconds: DISPATCHES (J, or in the MENU) keeps the last thirty, newest first.");');
     expect(steps).toContain('else if (Page == TEXT("dispatches")) { Player.OpenDispatches(); }');
     expect(steps).toContain('else if (Key == TEXT("j")) { Player.OpenDispatches(); }');
     const file = src('Tools/map_feel/dispatchlog.steps.txt');

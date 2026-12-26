@@ -4,7 +4,7 @@
 // his, what it pays and whom it angers, with a button for each; and the row on the chief's list that opens it. The
 // choice is the one the trade card at his capital gives (bargains.ts chooseBuyer), by the same order.
 
-import { BARGAINS, SPLIT, bargainRules, bidWay, heldOf, rowById, rowsOf, sells, splitBids, splitSaleOn, standing, takersOf, yours, type BargainRow } from '../../../src/campaign/bargains';
+import { BARGAINS, SPLIT, bargainRules, bidWay, heldOf, rowById, rowsOf, sells, splitBids, splitSaleOn, standing, takersOf, titleOf, yourGoods, yours, type BargainRow } from '../../../src/campaign/bargains';
 import { theName } from '../../../src/campaign/game';
 import { angers, saleCosts, staffSells } from '../../../src/campaign/staffsells';
 import { TRADE, type TradeCtx } from '../../../src/campaign/trade';
@@ -33,7 +33,9 @@ export function bidsFor(g: Game): GoodsBids[] {
     const h = row.seller === me ? heldOf(g, row.id) : undefined;
     if (!h?.round) continue;
     const bids = Object.entries(standing(g, row, h.round.bids, ctx)).map(([nat, pp]) => { const r = bidWay(g, row, nat, ctx); return { nat, pp, comes: r.lost < RAIDED ? pp : pp * (1 - r.lost), ...r }; })
-      .sort((a, b) => b.comes - a.comes || b.pp - a.pp || (a.nat < b.nat ? -1 : 1));
+      // (The newcomer's night of 26 December 2026: Finland was named Germany's bid as the best and Japan's as the second, for the same money,
+      // and Germany's costs it the patience of Britain and France. Of two that pay the same, the one that angers nobody comes first.)
+      .sort((a, b) => b.comes - a.comes || b.pp - a.pp || angers(g, a.nat).length - angers(g, b.nat).length || (a.nat < b.nat ? -1 : 1));
     if (bids.length) out.push({ row, bids, runs: !!h.buyer, since: Math.max(0, g.turn - h.round.opened) });
   }
   return out;
@@ -88,12 +90,13 @@ export const theirsWords = (g: Game, rows: BargainRow[]): string => `Your minist
 export function bidsRow(g: Game): { k: string; t: string; tip: string; tone?: number; chore?: 1; sort: 'unsold' | 'waits' | 'runs' } | null {
   const all = bidsFor(g);
   if (!all.length) return null;
-  const one = `BIDS WAIT FOR ${yours(all[0].row).toUpperCase()}`, best = all.reduce((n, x) => n + x.bids[0].comes, 0), unsold = all.some((x) => !x.runs);
+  // (Romania, January 1943: "BIDS WAIT FOR 2 OF YOUR GOODS", and both were shares of its oil.)
+  const kinds = new Set(all.map((x) => yourGoods(x.row))), one = `BIDS WAIT FOR ${yourGoods(all[0].row).toUpperCase()}`, best = all.reduce((n, x) => n + x.bids[0].comes, 0), unsold = all.some((x) => !x.runs);
   // (Where his ministers answer the bids for him, staffsells.ts, the row tells him so and is no alarm.)
   const theirs = all.filter((x) => staffSells(g, x.row)), desk = theirs.length === all.length;
   const top = all.length === 1 ? `the best is ${theName(g.nations[all[0].bids[0].nat])}'s, ${money(best)} a month` : `the best of them come to ${money(best)} a month together`;
   return {
-    k: 'page:goods', t: all.length > 1 ? `BIDS WAIT FOR ${all.length} OF YOUR GOODS` : one.length <= 34 ? one : 'BIDS WAIT FOR YOUR GOODS',
+    k: 'page:goods', t: kinds.size > 1 ? `BIDS WAIT FOR ${kinds.size} OF YOUR GOODS` : one.length <= 34 ? one : 'BIDS WAIT FOR YOUR GOODS',
     tip: `Countries at war bid for ${listed(all.map((x) => yours(x.row)))}: ${top}. ${unsold ? 'Nothing is sold until you choose' : 'The contract that runs now is ending'}. ${desk ? `${theirsWords(g, theirs.map((x) => x.row))} ` : ''}Open YOUR GOODS FOR SALE to choose a buyer with one press, or to sell to nobody this year.`,
     ...(unsold && !desk ? { tone: 1 } : { chore: 1 as const }), sort: desk ? 'runs' : bidsSort(all),
   };
@@ -126,7 +129,7 @@ export function goodsPage(g: Game, up: boolean): RoomPage | null {
       nat: me, title: 'Nobody', lines: [runs ? 'The contract that runs now ends, and nobody buys for a year.' : 'The bids are sent home, and nobody asks again for a year.'],
       buttons: [button('SELL TO NOBODY', `goods:sell:${row.id}:none`, `${cap(yours(row))} ${many(row) ? 'stay' : 'stays'} at home for ${term()}. It takes the row off your list.`)],
     });
-    return { heading: row.name.toUpperCase(), text: runs ? 'An old contract still runs this month; the one you choose follows it.' : 'Nothing is sold today.', rows };
+    return { heading: titleOf(row).toUpperCase(), text: runs ? 'An old contract still runs this month; the one you choose follows it.' : 'Nothing is sold today.', rows };
   });
   const sum = all.reduce((n, x) => n + x.bids[0].comes, 0), sold = soldNow(g), running = sold.said.length ? `Sold: ${listed(sold.said)}. ` : '';
   return {

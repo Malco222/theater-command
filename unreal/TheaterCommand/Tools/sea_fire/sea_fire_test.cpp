@@ -510,6 +510,144 @@ namespace
 		}
 	}
 
+	/** Burning oil with an end of its own (OilFire's Until) burns down over its last wane_s seconds: when the last of its smoke has
+	 * left the water the column ends below in a thin wisp, and not in thick smoke cut off at a stroke, as that of the same fire put
+	 * out at that moment (OilStop) does. Until its last seconds it burns as any other. */
+	void CheckWanes(const FxLamps::JsonRecipe& Recipe)
+	{
+		constexpr double Ends = 200.0;
+		const Vec Fire(0.0, 0.0, 0.0);
+		const Battle::View Eye = Looking(Fire + Vec(0.0, 1500.0, 40.0), Fire + Vec(0.0, 0.0, 40.0));
+		Battle Dies, Stopped;
+		for (Battle* Kit : { &Dies, &Stopped })
+		{
+			Begin(*Kit, Recipe);
+			Kit->SetFilm(true, true);
+			Kit->OilFire(0.0, 1, Fire, 60.0, "burning", Kit == &Dies ? Ends : 0.0, 60.0);
+		}
+		// (how much of the sky its lowest pieces of smoke hide: the five that hang the lowest, each its room times its ink)
+		auto Lowest = [&](const Battle& Kit, int Puffs)
+		{
+			std::vector<std::pair<double, double>> Hides;
+			for (const Piece& P : Pieces(Kit, Puffs))
+			{
+				if (P.Film[0] != 2.0f) continue;
+				const double Half = 0.5 * (P.Points[1 + Kit.Ring()] - P.Points[1 + Kit.Ring() + Kit.Ring() / 4]).Length();
+				Hides.push_back({ P.Points[0].Z, Half * Half * P.Colours[3] / 255.0 * (1.0 - 0.5 * P.Film[4]) });
+			}
+			std::sort(Hides.begin(), Hides.end());
+			double Sum = 0.0;
+			for (size_t I = 0; I < std::min<size_t>(5, Hides.size()); ++I) Sum += Hides[I].second;
+			return Sum;
+		};
+		bool bSame = true;
+		double Wisp = 0.0, Cut = 0.0;
+		for (int Frame = 0; Frame <= 2100; ++Frame)
+		{
+			const double Now = 0.1 * Frame;
+			if (Frame == 2000)
+			{
+				Stopped.OilStop(Now, 1);
+			}
+			const int Puffs = Dies.Draw(Now, Eye), Others = Stopped.Draw(Now, Eye);
+			if (Now < Ends - 46.0)
+			{
+				bSame = bSame && Puffs == Others && Dies.Colours() == Stopped.Colours();
+			}
+			if (Now > Ends + 7.0)
+			{
+				Wisp += Lowest(Dies, Puffs);
+				Cut += Lowest(Stopped, Others);
+			}
+		}
+		Check("burning oil with an end burns as any other until its last seconds", bSame);
+		Check("and its smoke ends below in a wisp, not in a column cut off", Cut > 0.0 && Wisp < 0.15 * Cut, std::to_string(Wisp / std::max(Cut, 1.0e-9)) + " as thick there as that of a fire put out");
+	}
+
+	/** A deck fire the sea comes over as its ship goes down (BurnOut's "sea") leaves nothing afloat: no glow of embers on the water
+	 * and, some seconds later, no smoke out of it. As one put out by her crew ("water") it glowed on there for a quarter of a minute. */
+	void CheckDrowned(const FxLamps::JsonRecipe& Recipe)
+	{
+		const Vec Fire(0.0, 0.0, 1.0);
+		const Battle::View Eye = Looking(Fire + Vec(0.0, 160.0, 12.0), Fire + Vec(0.0, 0.0, 8.0));
+		Battle Drowned, PutOut;
+		for (Battle* Kit : { &Drowned, &PutOut })
+		{
+			Begin(*Kit, Recipe);
+			Kit->SetFilm(true, true);
+			Kit->Burn(0.0, Fire, 8.0, 3600.0, 1, true);
+			Kit->BurnMove(0.0, 1, Fire, Vec());
+		}
+		int Glows[2] = { 0, 0 }, Late = 0;
+		bool bSame = true, bSteams = false;
+		for (int Frame = 0; Frame <= 400; ++Frame)
+		{
+			const double Now = 0.1 * Frame;
+			if (Frame == 120)
+			{
+				Drowned.BurnOut(Now, 1, 1.5, "sea");
+				PutOut.BurnOut(Now, 1, 1.5, "water");
+			}
+			const int Puffs[2] = { Drowned.Draw(Now, Eye), PutOut.Draw(Now, Eye) };
+			bSame = bSame && (Frame >= 120 || (Puffs[0] == Puffs[1] && Drowned.Colours() == PutOut.Colours()));
+			for (int K = 0; K < 2 && Now > 14.0; ++K)
+			{
+				for (const Piece& P : Pieces(K == 0 ? Drowned : PutOut, Puffs[K]))
+				{
+					if (P.Colours[3] < 8 || (P.Points[0] - Fire).Length() > 8.0) continue;
+					Glows[K] += P.Film[0] == 0.0f && P.Colours[0] > 2 * P.Colours[1] ? 1 : 0;
+					bSteams = bSteams || (K == 0 && Now < 17.0 && P.Colours[2] > 100);
+					Late += K == 0 && Now > 24.0 ? 1 : 0;
+				}
+			}
+		}
+		Check("a fire the sea comes over burns until then as any other", bSame);
+		Check("steam bursts from it", bSteams);
+		Check("no glow of it stays afloat, as of one her crew put out", Glows[0] == 0 && Glows[1] > 100, std::to_string(Glows[0]) + " and " + std::to_string(Glows[1]));
+		Check("and 12 s on nothing rises there any more", Late == 0, std::to_string(Late));
+	}
+
+	/** And so it ends a fire whose flames are out by then, burnt down or put out by her crew, but which smokes on for minutes: until
+	 * 26 December that smoke went on coming off the open water where the ship had gone down. */
+	void CheckDrownedSmoke(const FxLamps::JsonRecipe& Recipe)
+	{
+		const Vec Fire(0.0, 0.0, 1.0);
+		const Battle::View Eye = Looking(Fire + Vec(0.0, 200.0, 12.0), Fire + Vec(0.0, 0.0, 12.0));
+		Battle Drowned, SmokesOn, PutOut;
+		Battle* const Kits[3] = { &Drowned, &SmokesOn, &PutOut };
+		for (Battle* Kit : Kits)
+		{
+			Begin(*Kit, Recipe);
+			Kit->SetFilm(true, true);
+			Kit->Burn(0.0, Fire, 12.0, Kit == &PutOut ? 3600.0 : 20.0, 1, true);
+			Kit->BurnMove(0.0, 1, Fire, Vec());
+		}
+		int Before[3] = { 0, 0, 0 }, Late[3] = { 0, 0, 0 };
+		for (int Frame = 0; Frame <= 420; ++Frame)
+		{
+			const double Now = 0.2 * Frame;
+			if (Frame == 200) PutOut.BurnOut(Now, 1, 4.0, "water");
+			if (Frame == 250)
+			{
+				Drowned.BurnOut(Now, 1, 1.5, "sea");
+				PutOut.BurnOut(Now, 1, 1.5, "sea");
+			}
+			for (int K = 0; K < 3; ++K)
+			{
+				const int Puffs = Kits[K]->Draw(Now, Eye);
+				if ((Now < 45.0 || Now > 49.9) && Now < 68.0) continue;
+				for (const Piece& P : Pieces(*Kits[K], Puffs))
+				{
+					if (P.Colours[3] < 8 || (P.Points[0] - Fire).Length() > 14.0) continue;
+					++(Now < 50.0 ? Before : Late)[K];
+				}
+			}
+		}
+		Check("a fire burnt down to its smoke smokes on, on a ship afloat", Before[0] > 40 && Before[0] == Before[1] && Late[1] > 100, std::to_string(Before[0]) + ", " + std::to_string(Late[1]));
+		Check("and no more once the sea has come over it", Late[0] == 0, std::to_string(Late[0]));
+		Check("nor one that her crew had put out before", Before[2] > 0 && Late[2] == 0, std::to_string(Before[2]) + ", then " + std::to_string(Late[2]));
+	}
+
 	void CheckOffAgain(const FxLamps::JsonRecipe& Recipe)
 	{
 		Battle Kit, Plain;
@@ -607,6 +745,9 @@ int main(int Count, char** Words)
 	CheckRides(Recipe);
 	CheckHolds(Recipe);
 	CheckLies(Recipe);
+	CheckWanes(Recipe);
+	CheckDrowned(Recipe);
+	CheckDrownedSmoke(Recipe);
 	std::printf("sea_fire_test: %d checks, %d failed\n", Checks, Failed);
 	return Failed == 0 ? 0 : 1;
 #endif

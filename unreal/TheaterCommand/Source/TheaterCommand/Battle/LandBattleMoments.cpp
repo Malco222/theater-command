@@ -7,6 +7,7 @@
 #include "Battle/LandBattleState.h"
 #include "Battle/LandField.h"
 #include "Battle/LandLive.h"
+#include "Battle/ScreenRestRule.h"
 #include "TheaterCommand.h"
 
 #include <algorithm>
@@ -164,7 +165,7 @@ double ALandBattle::MomentClock(double From, double To, double Real)
 	if (Now.bArrived)
 	{
 		UE_LOG(LogTheater, Display, TEXT("Land moments: from %.0f s to %.0f s passed over in %.1f s%s, the rules at %.1f s; %s"), Began, Now.Battle, S.Pass.Took(), Now.bJumped ? TEXT(" (unseen)") : TEXT(""), S.Rec.Fought,
-			Now.Which >= 0 ? UTF8_TO_TCHAR(LandMoments::Plate(S.Moments.All()[static_cast<size_t>(Now.Which)]).c_str()) : TEXT("stopped"));
+			Now.Which >= 0 ? UTF8_TO_TCHAR(LandMoments::Plate(S.Moments.All()[static_cast<size_t>(Now.Which)], &S.Rec).c_str()) : TEXT("stopped"));
 		GoToMoment(Now.Which);
 	}
 	if (Now.bJumped)
@@ -199,7 +200,7 @@ void ALandBattle::GoToMoment(int32 Which)
 	S.GeneralIn.bFollow = false;
 }
 
-void ALandBattle::NextMoment()
+void ALandBattle::NextMoment(bool bHis)
 {
 	if (!MomentsShown())
 	{
@@ -215,7 +216,7 @@ void ALandBattle::NextMoment()
 	{
 		return; // (the battle is decided: its card comes in a moment)
 	}
-	++S.FieldMoments; // (field notes: the key used)
+	S.FieldMoments += bHis || ScreenRest::QuietPassOn() ? 1 : 0; // (field notes: the key used, or the quiet skipped before his eyes while he only watched)
 	auto Say = [&S](const std::string& Words)
 	{
 		S.Note = Words;
@@ -237,7 +238,7 @@ void ALandBattle::NextMoment()
 		S.Moments.See(Which, FMath::Max(S.Battle, S.Moments.All()[static_cast<size_t>(Which)].T));
 		if (!S.General.bFilm)
 		{
-			Say(Here >= 0 ? LandMoments::Plate(S.Moments.All()[static_cast<size_t>(Which)]) : std::string("WATCH HERE: SOMETHING IS ABOUT TO HAPPEN"));
+			Say(Here >= 0 ? LandMoments::Plate(S.Moments.All()[static_cast<size_t>(Which)], &S.Rec) : std::string("WATCH HERE: SOMETHING IS ABOUT TO HAPPEN"));
 		}
 		GoToMoment(Which);
 		return;
@@ -265,7 +266,7 @@ void ALandBattle::NextMoment()
 		S.GeneralIn.bFollow = false;
 		LandMoments::Moment Told;
 		Told.Words = LandMoments::NameIs(Block) + " in the fight.";
-		Say(LandMoments::Plate(Told));
+		Say(LandMoments::Plate(Told, &S.Rec));
 	}
 	else
 	{

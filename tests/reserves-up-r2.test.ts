@@ -14,7 +14,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { addCorps, allied, atWar, capture, createGame, removeCorps, roomForAll, setWar } from '../src/campaign/game';
 import { sightOf } from '../src/campaign/intel';
-import { farRoad, marchOf } from '../src/campaign/marches';
+import { farRoad, marchOf, orderMarch } from '../src/campaign/marches';
 import { quietRowClass } from '../src/campaign/quiet';
 import { RESERVE_BEHIND, RESERVE_FAR, RESERVE_QUIET, TOWN_WANTS, planReserves, reservesOf, shareOut } from '../src/campaign/reserves';
 import { atFront, holdArmy } from '../src/campaign/round';
@@ -286,6 +286,38 @@ describe('who stays', () => {
     expect(watch.reduce((n, c) => n + c.divs * c.str, 0)).toBeLessThan(Math.max(8, across * 2 + 8));
   });
 
+  // (The late wars of 26 December 2026: ten German divisions in Berlin before four hundred, and 28 on the borders of
+  // Belgium, Spain and Switzerland. Here France, with the enemy in Champagne.)
+  it('with the enemy near the capital one corps watches each quiet border, and the others are called home', () => {
+    const g = loadGame(START)!, border = g.regions.filter((r) => r.ctrl === ME && r.nb.some((j) => g.regions[j].ctrl === 'ESP')).map((r) => r.id);
+    const inside = g.regions.filter((r) => r.ctrl === 'ESP' && r.nb.some((j) => border.includes(j)));
+    for (const r of border) for (const u of [...g.regions[r].units]) removeCorps(g, u);
+    for (const r of inside) for (let k = 0; k < 3; k++) addCorps(g, 'ESP', `Spanish Corps ${k}`, 'inf', 5, r.id, {});
+    const put = border.flatMap((r) => [0, 1, 2].map((k) => addCorps(g, ME, `Border Corps ${r} ${k}`, 'inf', 4, r, {})));
+    const text = saveGame(g), ids = new Set(put.map((c) => c.id));
+    const watch = (h: Game): Corps[] => reservesOf(h)!.stays.filter((x) => x.why === 'border').flatMap((x) => x.corps).filter((c) => ids.has(c.id));
+    const quiet = loadGame(text)!;
+    expect(reservesOf(quiet)!.home).toBeUndefined();
+    expect(watch(quiet).length).toBeGreaterThan(2);
+    // The enemy in Champagne with more than all that faces him.
+    const near = (h: Game): Game => {
+      const lost = h.regions[at(h, 'Champagne')], foe = h.regions.map((r) => r.ctrl).find((n) => atWar(h, ME, n))!;
+      for (const u of [...lost.units]) removeCorps(h, u);
+      capture(h, lost, foe);
+      for (let k = 0; k < 4; k++) addCorps(h, foe, `Spearhead ${k}`, 'inf', 9, lost.id, {});
+      return h;
+    };
+    const pressed = near(loadGame(text)!), now = reservesOf(pressed)!;
+    expect(now.home).toBe(true);
+    expect(watch(pressed)).toHaveLength(1);
+    expect(now.waiting.filter((c) => ids.has(c.id)).length).toBeGreaterThan(0);
+    // Spain in an alliance with one of his enemies is watched as before.
+    const wary = near(loadGame(text)!), foe = wary.regions.map((r) => r.ctrl).find((n) => atWar(wary, ME, n))!;
+    wary.nations.ESP.align = wary.nations[foe].align;
+    expect(allied(wary, foe, 'ESP')).toBe(true);
+    if (!atWar(wary, ME, 'ESP')) expect(watch(wary).length).toBeGreaterThan(1);
+  });
+
   // (The same find: Hamburg, which the coast watch had named twice, stood empty while eleven corps watched neutrals.)
   it('a coast the watch has named and nobody holds is asked for one corps, before any other place, and whoever stands there stays', () => {
     const { g } = rear(), coast = at(g, 'Brittany');
@@ -399,6 +431,27 @@ describe('said once for every month (25 December 2026: the same press as each mo
     for (const c of put.slice(0, 2)) expect(where().get(c.id)).toEqual([c.reg, -1]);
   });
 
+  // (Try to break the game, 26 December 2026: Britain sent a corps to Mongo by hand. "VIII Motorized Corps has arrived at
+  // Mongo", and it stood at Zouar, three provinces on: the order had taken it as it came.)
+  it('a corps he sent to a place himself stands there in the month it comes, and goes up in the next unless he holds it', () => {
+    const { g, put } = tired(), mine = put[0], to = at(g, REAR[2]);
+    expect(orderMarch(g, mine, to).kept).toBe(true);
+    g.flags[`sendk:${ME}`] = 1;
+    TC.load(saveGame(g));
+    TC.endMonth();
+    expect(where().get(mine.id)).toEqual([to, -1]);
+    // (The others that waited went up as ever.)
+    expect(put.slice(1).some((c) => where().get(c.id)!.join() !== [c.reg, -1].join())).toBe(true);
+    const next = TC.save().text, held = loadGame(next)!;
+    expect(holdArmy(held, to, true)).toBeGreaterThan(0);
+    TC.load(saveGame(held));
+    TC.endMonth();
+    expect(where().get(mine.id)).toEqual([to, -1]);
+    TC.load(next);
+    TC.endMonth();
+    expect(where().get(mine.id)).not.toEqual([to, -1]);
+  });
+
   // (The playtest of the monthly orders, 25 December 2026, find 5: Brazil at peace in September 1939, three of its four
   // corps on the road to the empty Amazon, the border of the countries its campaign names.)
   it('at peace it sends nobody to a border with no army beyond it, and says so; the press for once still does', () => {
@@ -421,6 +474,23 @@ describe('said once for every month (25 December 2026: the same press as each mo
     expect(planReserves(tur)!.now.eve).toBe(true);
     expect(monthPlan(tur)!.goals.map((x) => tur.regions[x.front.region].name)).toEqual(['Diyarbakir']);
     expect(TC.act('moves:keep:1').note).toMatch(/^From now on the corps that wait in the rear go up as each month opens\. (One|1) corps is on the road to Diyarbakir/);
+  }, 120000);
+
+  // (The newcomer's playtest of 26 December 2026: Italy at peace in April 1940, whose campaign aims at Britain, was told to
+  // send eight corps to Liege and the Rhineland, where Germany was at war with Britain, "on the border with" it.)
+  it('at peace nobody is sent to the front of an ally\u2019s own war, and an ally\u2019s quiet border still counts', () => {
+    (TC as unknown as { start: (o: object) => void }).start({ human: 'ITA', seed: 5, view: 'grand' });
+    const g = loadGame(TC.save().text)!, beyond = g.regions.find((r) => r.ctrl === 'FRA' && r.nb.some((j) => g.regions[j].ctrl === 'GER'))!.id;
+    expect(allied(g, 'ITA', 'GER')).toBe(true);
+    if (!atWar(g, 'GER', 'UK')) setWar(g, 'GER', 'UK');
+    addCorps(g, 'UK', 'British Expeditionary Force', 'inf', 3, beyond, {});
+    const near = (x: Game): string[] => planReserves(loadGame(saveGame(x))!)!.now.fronts.map((f) => x.regions[f.region].ctrl!);
+    expect(planReserves(g)!.now.eve).toBe(true);
+    expect(near(g).length).toBeGreaterThan(0);
+    expect(near(g)).not.toContain('GER');
+    // (the same border, were Germany at peace with Britain too, is one to stand on: Romania's, before the war with Russia)
+    for (const n of Object.values(g.nations)) n.atWar = n.id === 'GER' ? [] : n.atWar.filter((x) => x !== 'GER');
+    expect(near(g)).toContain('GER');
   }, 120000);
 
   it('while it stands, no row of the list asks for that press', () => {

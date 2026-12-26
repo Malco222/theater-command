@@ -16,7 +16,7 @@ import { gunzipSync } from 'node:zlib';
 import { beforeAll, describe, expect, it } from 'vitest';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 import { CEDE, setCede } from '../src/campaign/cedepeace';
-import { collapseScore } from '../src/campaign/game';
+import { addCorps, allied, collapseScore, placeName, removeCorps } from '../src/campaign/game';
 import { parleyView, wayOut } from '../src/campaign/parley';
 import { loadGame, saveGame } from '../src/campaign/save';
 import type { Game } from '../src/campaign/types';
@@ -81,5 +81,26 @@ describe('a losing player is told that an enemy would sign for a price', () => {
     expect(old.some((r) => r.tip.includes(CEDE.says.outSaid))).toBe(true);
     expect(mine(list(at(0.48), 9))?.tone).toBe(1);
     expect(mine(list(at(0.4), 9))?.tone).toBe(2);
+  });
+
+  // (The late wars' third round, 26 December 2026. Germany, May 1944, Soviet troops at Dresden: the Soviet Union would have signed for
+  // Saxony, Vienna, Dresden and Lower Silesia, and that stood in the last of eight chores. Berlin fell the same month.)
+  it('stands red right under the capital that can fall next month, where the enemy at its gates names a price', () => {
+    const g = at(0.9), cards = parleyView(g)!.cards;
+    // The enemy at the gates, alone, however well his country bears the war; one that names no price is no way out.
+    const o = wayOut(g, cards, 'SOV')!;
+    expect([o.gate, o.tone, o.cards.map((c) => c.nat)]).toEqual([true, 2, ['SOV']]);
+    expect(wayOut(g, cards.filter((c) => c.nat !== 'SOV'), 'SOV')?.gate).toBeUndefined();
+    // His capital a town on that front, the Soviet army beside it.
+    const h = at(0.6), seat = h.regions.filter((r) => allied(h, r.ctrl, 'JAP') && r.nb.some((j) => h.regions[j].ctrl === 'SOV' && h.regions[j].units.some((c) => c.nat === 'SOV'))).sort((a, b) => a.units.length - b.units.length)[0];
+    seat.ctrl = 'JAP'; h.nations.JAP.capital = seat.id;
+    for (const c of [...seat.units, ...(seat.garr ?? [])]) removeCorps(h, c);
+    const beside = seat.nb.find((j) => h.regions[j].ctrl === 'SOV')!;
+    for (let k = 0; k < 6; k++) addCorps(h, 'SOV', `At the gates ${k + 1}`, 'inf', 4, beside, {});
+    const todo = list(h), city = placeName(seat.name);
+    expect(todo.slice(0, 2).map((r) => [r.t, r.tone])).toEqual([[`${city.toUpperCase()} CAN FALL NEXT MONTH`, 2], [`PEACE WOULD SAVE ${city.toUpperCase()}`, 2]]);
+    expect(todo[1].k).toBe('page:peace');
+    expect(todo[1].tip).toContain('Soviet');
+    expect(mine(todo)).toBeUndefined();
   });
 });

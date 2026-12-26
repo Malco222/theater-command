@@ -74,13 +74,14 @@ describe('the picture steps of Grounded aircraft burn less say what the rules gi
     says('headed "Enough for 2.3 months at this rate: empty in July"');
     const rows = can(), mine = rows.findIndex((r) => r.buttons.some((b) => b.act === 'ground:down'));
     // (the playtest of 25 December 2026: what the fleets would save in harbour ranks with the other gains, above it)
-    expect(rows.map((r) => r.title).slice(0, 4)).toEqual(['Up to 6.6 a month', 'Up to 3.2 a month', 'Up to 2.2 a month', 'Up to 1 a month']);
+    // (26 December 2026: each row says what it is before its figure, and the fleets' row counts what the lanes would lose)
+    const plain = (t: string): string => t.replace(/\s+/g, ' ');
+    expect(rows.map((r) => plain(r.title)).slice(0, 4)).toEqual(['Oilfields within reach \u00B7 up to 6.6 a month', 'Fleets into harbour \u00B7 up to 2.7 a month', 'Quiet air groups \u00B7 up to 2.2 a month', 'Lost to raiders \u00B7 1 a month']);
     const ships = 'Ships at sea burn 4.2 a month, and in harbour they would burn 1.1: bring home the fleets that guard nothing. A fleet on a lane\'s sea keeps raiders off its cargoes, and with your aircraft keeps that sea open. Each fleet at sea has its own order below.';
     expect([rows[1].lines.join(' '), rows[1].buttons]).toEqual([ships, []]);
-    says(`The second entry is titled "Up to 3.2 a month" and reads: "${ships}"`);
+    says(`The second entry is titled "Fleets into harbour \u00B7 up to 2.7 a month" and reads: "${ships}"`);
     expect(mine).toBe(2);
-    says('The third entry is titled "Up to 2.2 a month"');
-    expect(rows[mine].title).toBe('Up to 2.2 a month');
+    says('The third entry is titled "Quiet air groups \u00B7 up to 2.2 a month"');
     const text = rows[mine].lines.join(' ');
     expect(text).toBe('Aircraft burn 13.9 a month. Five air groups on patrol (720 aircraft) have had nothing to fly at since last month: no battle and no raid within their reach, and no raid of their own. Stood down they would fly nothing until you put them back on patrol, and from next month burn a quarter, 2.2 a month less.');
     says(`"${text}"`);

@@ -2,8 +2,8 @@
 # The men's worn look in the cloud (release 2, behind tc.Look.Worn: LandMen::Crowd::SetWearMix, the soldier files' own
 # wear and weather with the field's soil, and each paint's roughness): builds land_worn_men_test.cpp with g++ and clang
 # under the Mac's strict warnings and runs both on Content's soldier files; then the OFF proof against the code before
-# the worn look: the same program's --dump built against Battle/LandMen as it stood at LAND_WORN_BASE (default 1330c56f,
-# the commit the worn look was made on; read with git show) and against today's, every byte of every look the crowd
+# the worn look: the same program's --dump built against Battle/LandMen as it stood at LAND_WORN_BASE (default bd45a816e,
+# when helmets began to go by the snow; read with git show) and against today's, every byte of every look the crowd
 # makes with the switch off compared (each man's and rider's at every level, the banked far sets, the body sets and
 # their helmets, the uniforms that age off and on). Without git or that commit, said and skipped.
 # Usage: Tools/land_show/worn.sh [soldiers folder]  (LAND_WORN_OUT: where; default ${TMPDIR:-/tmp}/land_worn)
@@ -25,7 +25,9 @@ if command -v clang++ >/dev/null 2>&1; then
   "$OUT/land_worn_men_test_clang" "$SOLDIERS" "$ARMIES" "$SOLDIERS/pose_bank.json" > "$OUT/clang.txt" || { cat "$OUT/clang.txt"; STATUS=1; }
   tail -n 1 "$OUT/clang.txt" | sed 's/^/clang: /'
 fi
-BASE="${LAND_WORN_BASE:-1330c56f}"
+# (1330c56f until 26 December 2026, when helmets began to go by the snow on the ground and no longer by the month and the
+# year; with the old choice put back that day's crowd was still the code's at 1330c56f to the byte)
+BASE="${LAND_WORN_BASE:-bd45a816e}"
 if command -v git >/dev/null 2>&1 && git -C "$ROOT" cat-file -e "$BASE^{commit}" 2>/dev/null; then
   mkdir -p "$OUT/base/Battle"
   git -C "$ROOT" show "$BASE:./Source/TheaterCommand/Battle/LandMen.h" > "$OUT/base/Battle/LandMen.h"

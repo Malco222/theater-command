@@ -44,6 +44,8 @@ struct FTrueRaid; // (release 2, raids as a war film shows them: Campaign/Campai
 struct FRaidBrush;
 struct FTheaterFight; // (release 2, attacks seen on the map: Campaign/CampaignFights.h)
 struct FMapFightAsk;
+struct FTheaterSeaFight; // (and those at sea: Campaign/CampaignSeaFights.h)
+struct FMapSeaAsk;
 struct FTroopsLent;
 namespace TheaterMapArmies { enum class EWhat : uint8_t; struct FRoad; } // (Campaign/MapArmies.h)
 struct FMiniatureMesh;
@@ -479,9 +481,32 @@ public:
 	 * IsFightDecided says so, or sooner. FightSeen: the ground of the one not yet told, for the eye, and how wide it is.
 	 */
 	static bool TrueFightAsked();
+	static bool TrueLandingsAsked(); // (and those from over the sea with it: tc.Map.TrueFightLanding, CampaignLandings.cpp)
 	bool StageFight(const FMapFightAsk& Ask);
+	/**
+	 * (tc.Map.TrueFightSea; Campaign/MapSeaFight.h, CampaignSeaFights.h, CampaignSeaFights.cpp.) The same of a fleet's attack on
+	 * another at sea or in harbour. One at a time; IsFightDecided and FightSeen answer for it too, and TellSeaFight says that its
+	 * result has been laid on the table: it is seen to its end beside it.
+	 */
+	static bool TrueSeaFightsAsked();
+	bool StageSeaFight(const FMapSeaAsk& Ask);
+	void TellSeaFight();
+	bool IsInSeaFight(int32 FleetId) const;
+	/**
+	 * Another country's attack on the player's troops, as the watch of the others' month comes to it: the table still shows
+	 * the war before it, After is the war as that country left it. CallOffFight takes the one not yet told off the table.
+	 */
+	bool StageAttackOn(const FString& Human, const FStepArrow& Attack, const FCampaignView& After, double Skips);
+	/** Whether such an attack can only have come from the sea: neither they nor anyone else at war with him held ground beside it, before or after, and none of them stood in it. */
+	bool ComesOverSea(const FStepArrow& Attack, const FCampaignView& After) const;
+	/** Whether two provinces that are neighbours lie on either side of a strait: Jutland and Zealand, Calabria and Sicily. */
+	bool AreAcrossWater(int32 One, int32 Other) const;
+	/** The one not yet told: how many seconds it is seen for, and whether it is a landing. */
+	double FightSeconds(bool& bOutLanding) const;
+	void CallOffFight();
 	bool IsFightDecided() const;
 	bool IsFightBegun() const; // its figures are there and it is being fought
+	static double FightStopsAt();
 	static bool AreFightsStopped(); // ("-TheaterFightHeld=2.6": for a picture or a timing every fight stands still at that second, and is never decided)
 	bool FightSeen(FVector& OutMiddle, double& OutWide) const;
 	/** Every fight and barrage is off the table at once: another war is laid out. */
@@ -816,6 +841,9 @@ private:
 		TArray<TArray<float>> Heights; // the heights at each level: level 1 has every second point of level 0, and so on
 		TArray<TArray<float>> Cover; // the most land anywhere near each of those points, for telling which tiles are all sea
 		TArray<FIntPoint> Sizes; // how many points each level has, across and down
+		// (Speed, 26 December 2026.) Which tiles have any land in them, a level at a time, as LandTileHasLand found it the first
+		// time each was asked for: 0 not asked yet, 1 all sea, 2 land. It hangs on Cover alone and is let go of with it (LevelLand).
+		mutable TArray<TArray<uint8>> Lands;
 		int32 TopLevel = 0;
 		TArray<FBox2D> Holes; // ground that a finer sheet draws is left out of this one: these boxes of it, in map units
 		double Sink = 0.0; // how far it lies below its true height round those boxes, in map units, so that it never fights the finer sheet where they meet
@@ -1367,7 +1395,18 @@ private:
 	 * the air field too".) Where on the map the fighters that meet a raid take off and land: the airfield the rules name; where they
 	 * name none, the town's own, else the nearest their country holds, else the open ground where the town's would lie. False over the sea.
 	 */
-	bool MeetersField(const FSortie& Sortie, const FVector2D& Aimed, FVector2D& OutField) const;
+	bool MeetersField(const FSortie& Sortie, const FVector2D& Aimed, FVector2D& OutField, int32* OutRegion = nullptr) const;
+	/** The fighters that have met a raid and landed stand on by their runway (EndTrueRaid) till nobody looks there, or the field is wanted. */
+	struct FRaidLanded
+	{
+		TObjectPtr<UProceduralMeshComponent> Mesh;
+		FVector2D Spot = FVector2D::ZeroVector; // (on the map, for the turn of the world)
+		int32 Field = INDEX_NONE;
+		FVector2D FieldSpot = FVector2D::ZeroVector; // (and where that field was: it may be laid elsewhere)
+	};
+	TArray<FRaidLanded> RaidLanded;
+	/** Takes away those nobody looks at; all of a field's, or with All every one there is. */
+	void ClearLanded(int32 Field, bool bAll);
 	void BeginTrueRaid(FFlight& Flight);
 	/** Moves every machine to where it is at this share of the raid, and says for the rest of the map where the leader is. */
 	void FlyTrueRaid(FFlight& Flight, double Share, const FVector& Field0, const FVector& Aim);
@@ -1393,12 +1432,34 @@ private:
 	FTheaterFight* HeldFight() const; // the one whose result has not been told yet
 	/** The way over land from one flag to another, round the towns; and how bad the worst of it is (0 open ground). */
 	double FightWay(const FVector2D& From, const FVector2D& To, TheaterMapArmies::FRoad& OutRoad) const;
+	// (an attack from over the sea: CampaignLandings.cpp) Sets it out on the best beach of the province it goes at, if one has room for
+	// three boats; the boats are made, moved and drawn beside the figures of the fight.
+	bool StageLanding(const FMapFightAsk& Ask);
+	bool MakeBoats(FTheaterFight& Now, double Until); // (true once all of them are there)
+	void MoveBoats(FTheaterFight& Now, double Time, double Grown);
+	void DrawBoats(const FTheaterFight& Now, const FRaidBrush& Brush, double Time, const FVector& Turned) const;
+	/** The mist that they come out of, and go back into. */
+	void DrawVeils(const FTheaterFight& Now, const FRaidBrush& Brush, double Time, const FVector& Turned) const;
+	void FindEscort(FTheaterFight& Now, double Edge, double Middle, double Wide, bool bTheirs) const; // (tc.Map.TrueFightShip: the destroyer that fires over the boats)
+	bool MakeEscort(FTheaterFight& Now); // (true once she is there, or there is none)
+	/** She as she lies at a moment: her middle, and the way her bows, her right hand and her masts point. How large she still is, 0 to 1. */
+	bool EscortLies(const FTheaterFight& Now, double Time, bool bRides, FVector& OutAt, FVector& OutFront, FVector& OutSide, FVector& OutUp) const;
+	void MoveEscort(FTheaterFight& Now, double Time, double Grown);
+	void DrawEscort(const FTheaterFight& Now, const FRaidBrush& Brush, double Time, const FVector& Turned) const;
 	/** Shells on a place where nobody is seen to go forward. */
 	bool StageBarrage(int32 RegionId, const FVector& Where);
 	/** The map is being shown the result: those who took the ground march on from where the fight has them. */
 	void TellFights(TMap<int32, FVector>& Before, TMap<int32, double>& FacedBefore, TSet<int32>& OutFromFight);
 	/** Those who have been seen to be beaten, and stand elsewhere in this war, are sent there from where they fought. */
 	void RetreatFromFights(const FCampaignView& View, TArray<FCorpsMove>& Marches);
+	/** Those of an army that were seen to be hit this month (their place in it, and what they were as Z): it stands without them until the next. */
+	struct FTroopsFallen
+	{
+		TArray<int32> Corps;
+		TArray<FVector> Things;
+	};
+	TArray<FTroopsFallen> TroopsFallen;
+	int32 TroopsFallenIn = 0; // that month
 	void MakeFight(FTheaterFight& Now);
 	void MoveFight(FTheaterFight& Now, double Time);
 	/** What was wrecked just where an army comes to stand afterwards is cleared away, and the fires there are put out. */
@@ -1409,7 +1470,18 @@ private:
 	/** And in the smoke: shells, fires, guns, tracer and dust. */
 	void DrawFights(const FRaidBrush& Brush);
 	void DropFight(FTheaterFight& Gone);
+	void FollowShots(FTheaterFight& Now, double Time);
 	void SoundFight(FTheaterFight& Now, double Time);
+	// (a battle at sea: CampaignSeaFights.cpp) Its ships are made one a frame, moved, heard, and drawn with the rest of the smoke.
+	TSharedPtr<FTheaterSeaFight> SeaFight;
+	int32 SeaFightFrames = 0;
+	void MakeSeaFight(FTheaterSeaFight& Now);
+	void MoveSeaFight(FTheaterSeaFight& Now, double Time);
+	void KeepSeaFleets();
+	void SoundSeaFight(FTheaterSeaFight& Now, double Time);
+	void UpdateSeaFight();
+	void DrawSeaFight(const FRaidBrush& Brush) const;
+	void DropSeaFight();
 	TArray<TWeakObjectPtr<UPointLightComponent>> RaidLamps;
 	TMap<int32, float> TownsLamped; // how much of a town's firelight its raid's real lamps give, 0 to 1: the painted pool of light gives the rest
 	int32 RaidsFlown = 0, RaidModelsLeft = 0; // (how many more of their models may be made in this frame)

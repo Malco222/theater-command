@@ -3,8 +3,10 @@
 #include "Battle/SeaLiveEye.h"
 #include "Battle/SeaPlunge.h"
 #include "Battle/SeaShow.h"
+#include "Battle/SeaVeils.h"
 #include "Battle/ShipEnd.h"
 
+#include <array>
 #include <map>
 #include <utility>
 #include <vector>
@@ -66,7 +68,9 @@ namespace SeaDirector
 		LastOf,    // from among her people in the water as she rears up, rolls over or slides under
 		Shoulder,  // through a long glass past a ship as her guns fire, at the one she fires at
 		Bracket,   // through a long glass at a ship as a salvo falls round her
-		Sweep,     // the film's first picture: along the flagship from astern and up over her bow toward the enemy
+		Sweep,     // the film's first picture, one of four: along the flagship from astern and up over her bow toward the enemy, the same
+		           // down out of the clouds, she comes on with the others astern of her, or along her side
+		Watch,     // from her bridge before the first gun, over the turrets
 		// Only with bPlunge, and with bDrench and Men:
 		Plunge,    // from a boat that goes along low off her bow, as she goes into a sea and throws it aside
 		Drench,    // on her deck as a shell goes in beside her, and its water comes down on her
@@ -141,6 +145,9 @@ namespace SeaDirector
 	/** How far the horizon leans in a picture made from her deck, degrees (SeaLiveEye::Shot::Roll): whoever holds the camera stands
 	 * as she does. */
 	double Leans(const Aboard::Frame& Deck, const Vec& Eye, const Vec& Look);
+	/** A man aboard leans with her, but the further she goes the more he keeps himself upright: past eight degrees the picture
+	 * follows her less and less, and never beyond eleven. */
+	double Upright(double Lean);
 
 	/** How a ship goes down as she is drawn (the stage gives it: AAirStage::GoesDown; another may stand in for it in a test). */
 	struct Doom
@@ -195,19 +202,27 @@ namespace SeaDirector
 		double KeepsWithin() const { return bRolling && Now.What == Kind::Bracket ? std::max(900.0, Now.Off0 + 500.0) : 900.0; }
 		/** The shot has stood its time by the next frame, and waits for no moment. (Not while a bow goes into a sea within a second or
 		 * two that is to be the next picture: over a leap of the clock it would be another sea.) */
-		bool Ends(double RealDt) const
+		bool Ends(double RealDt, bool bChase = false) const
 		{
 			if (!bRolling) return false;
 			if (Now.What == Kind::Plunge) return Now.Past + RealDt >= Now.After && Now.T + RealDt >= Now.Least;
-			return Now.Due < 0.0 && Now.T + RealDt >= Now.For && !(bSeaComes && Now.T < Now.Most);
+			if (bChase) return Enough(Now.T + RealDt, Now.Past + RealDt);
+			return Now.Due < 0.0 && Now.T + RealDt >= Now.For && !(bSeaComes && Now.T + RealDt < Now.Most);
 		}
 		/** The pace it holds the battle to while it shows a ship's end or her magazine, 0 for any other picture: a pursuit runs at
 		 * twice the pace, and a cruiser that goes down in five seconds is a toy. (SeaLiveEye::Seen::Pace is the pace without it.) */
 		double Holds() const { return bRolling && bEpic && (Now.What == Kind::LastOf || Now.What == Kind::Blast) ? 1.0 : 0.0; }
+		/** The battle time at which the next ship going down comes to her last moments (Kind::LastOf), -1 none: a leap at a cut
+		 * goes no further (SeaLive::Action::Awaits), or she would be gone by the next picture. */
+		double Awaits() const { return bRolling ? Comes : -1.0; }
+		/** Which of its ways the first sweep goes, 0 to 3. */
+		int SweepsBy() const { return Now.Way; }
 		/** Real seconds since the last cut. */
 		double Age() const { return Now.T; }
 
 	private:
+		/** In the chase: its picture has said what it has to say after T seconds, Past of them since its moment. */
+		bool Enough(double T, double Past) const;
 		/** The pace the battle has in a picture of that kind, where Asked is the pace without Holds. */
 		double PaceOf(Kind What, double Asked) const { return std::max(bEpic && (What == Kind::LastOf || What == Kind::Blast) ? std::min(Asked, 1.0) : Asked, 0.25); }
 		/** Something worth a shot. */
@@ -222,7 +237,7 @@ namespace SeaDirector
 			double Worth = 0.0;
 			/** The way out of her side struck (0, 0: not known). */
 			double SideX = 0.0, SideY = 0.0;
-			/** LastOf: which act of her end (ShipEnd::Acts), the real seconds it takes, the end of her that rises (1 her bow, -1 her
+			/** Sweep: which of its ways. LastOf: which act of her end (ShipEnd::Acts), the real seconds it takes, the end of her that rises (1 her bow, -1 her
 			 * stern, 0 neither) and the way her masts go as she rolls over (radians from north; none: bRolls false). */
 			int Act = 0;
 			double Takes = 0.0, Rises = 0.0, Falls = 0.0;
@@ -241,19 +256,22 @@ namespace SeaDirector
 			 * moment; the moment (battle time, below 0 none) and the real seconds since. */
 			double T = 0.0, For = 6.0, Least = 3.0, Most = 11.0, After = 2.8, Due = -1.0, Past = 0.0;
 			double Worth = 0.0;
+			/** Her guns' moment will not come after all. */
+			bool bOff = false;
 			/** From what it shows toward the camera: the way (radians, clockwise from north) and its swing; metres off; metres up. */
 			double Bear = 0.0, Swing = 0.0, Off0 = 300.0, Off1 = 300.0, Up0 = 15.0, Up1 = 15.0;
 			/** Degrees across. */
 			double Lens0 = 42.0, Lens1 = 42.0;
 			/** What it looks at: metres along her course from her middle, metres up, and in the end this share of the way to With. */
 			double Ahead = 0.0, LookUp0 = 12.0, LookUp1 = 12.0, Toward = 0.0;
-			/** LastOf: the same in the end. */
+			/** LastOf, Sweep: the same in the end. */
 			double Ahead1 = 0.0;
 			/** Shoulder: this share of the way to With from the beginning. */
 			double Toward0 = 0.0;
 			/** Sweep: metres ahead of her middle at the beginning and at the end, and to starboard of her middle line; the way it looks
 			 * in the end (radians from her bow). */
 			double Fore0 = 0.0, Fore1 = 0.0, Beside0 = 0.0, Beside1 = 0.0, High = 30.0, Ends = 0.0;
+			int Way = 0;
 			/** Passing, Bow, LastOf, Blast: the boat lies still here (metres from north and east of the board's corner). */
 			double StillX = 0.0, StillY = 0.0;
 			/** Bridge: metres to starboard of her middle line the camera stands (Ahead of her middle), and how far it looks down
@@ -275,6 +293,8 @@ namespace SeaDirector
 		static double LongOf(const SeaLiveEye::Seen& In, const SeaShow::ShipOut& Ship);
 		void Look(const SeaLiveEye::Seen& In, double BattleT, std::vector<Beat>& Out) const;
 		void Idles(const SeaLiveEye::Seen& In, double Since, std::vector<Beat>& Out) const;
+		/** Which opening this film has: another than the battle before it. */
+		void Open(const SeaLiveEye::Seen& In);
 		/** How much of both fleets stands in a shot's last picture: more for his own. */
 		double Fleets(const SeaLiveEye::Seen& In, const Take& Of, const SeaShow::ShipOut& Ship) const;
 		/** How far other hulls run into hers, seen through a long glass (0: she stands alone). */
@@ -295,12 +315,22 @@ namespace SeaDirector
 		/** Men in the water and what they hold on to, between a camera on the water and what it looks at. */
 		static double People(const SeaLiveEye::Seen& In, const Vec& Eye, const Vec& At, double Lens);
 		bool Among(const SeaLiveEye::Seen& In, const Beat& From, Take& Out);
+		/** A ship to be seen: not one the sea has closed over, though the show counts her end on for a while yet. */
+		bool Above(const SeaShow::ShipOut& Ship) const;
+		/** Whether a rail of a ship going down is still clear of the sea in so many seconds of the battle. */
+		bool Stays(int Key, const Aboard::Frame& Lies, const Vec& Rail, double Secs) const;
 		SeaLiveEye::Shot AmongThem(double U, double Dt);
 		/** The shot of a ship from one way round her, and how good it is (0 or below: not one). */
 		double Try(const SeaLiveEye::Seen& In, const Beat& From, const SeaShow::ShipOut& Ship, double Bear, Take& Out) const;
 		/** Clear water for a shot's camera and nothing between it and her as the ships go on: 2 all the way, 1 all but the end,
 		 * 0 not. */
 		int Clears(const SeaLiveEye::Seen& In, const Take& Of, const SeaShow::ShipOut& Ship) const;
+		/** How bright what one sees of a ship on this heading is from that bearing off her (radians): her side and her end faces, as
+		 * much of each as shows, by how squarely the sun falls on them. A sun that only grazes her side leaves it as black as one
+		 * behind it. -1 nothing in the sun, 1 the most of it, 0 without a sun. */
+		double BrightFrom(double Heading, double From) const;
+		/** How much of her smoke hides in a shot's first seconds, 0 to 1 (1 too where a column comes down on the camera). */
+		double Smothered(const SeaLiveEye::Seen& In, const Take& Of, const SeaShow::ShipOut& Ship) const;
 		/** Where a shot's camera stands and looks, U of the way through it, with what it shows at Ship. */
 		static void Lay(const Take& Of, double U, const Vec& Ship, double Heading, const Vec& Other, Vec& Eye, Vec& At);
 		SeaLiveEye::Shot Picture(const SeaLiveEye::Seen& In, double Dt);
@@ -315,11 +345,17 @@ namespace SeaDirector
 		/** A battleship's broadside has been filmed. */
 		bool bGreatGuns = false;
 		SeaLiveEye::Hulls Floor;
+		/** Where smoke and falling water stand, and that smoke so many seconds of film from now, for judging a shot before it is
+		 * taken; the battle's clock this frame, and how long smoke has hidden what is shown. */
+		static constexpr std::array<double, 2> HazeAt{ 0.9, 3.6 };
+		SeaVeils::Air Smoke;
+		std::array<std::vector<SeaVeils::Puff>, 2> Hazes;
+		double Clock = 0.0, SmokedFor = 0.0;
 		std::vector<Mark> Marks;
 		/** What it shows, where it was last frame and how it went (metres a real second): when a torpedo has struck or an
 		 * aircraft is gone the picture goes on the way it went and comes to rest. */
 		Vec Anchor, Going, OtherAt, Way;
-		double Course = 0.0, HiddenFor = 0.0;
+		double Course = 0.0, HiddenFor = 0.0, NearWas = 1e9;
 		/** At a gun that turns: how far round from where the shot was laid the picture has gone with the men, how much wider it is
 		 * for them, and the seconds the barrel has pointed at the camera. */
 		Vec Follows;
@@ -329,6 +365,23 @@ namespace SeaDirector
 		std::vector<Beat> Beats;
 		/** The last shots, newest last: what and of whom; and the seconds of film run, and when it last rose over the fleets. */
 		std::vector<std::pair<Kind, int>> Shown;
+		/** The last forty pictures: how, whose ship, of what kind and length, and from what bearing off her bow. Two sisters shown the
+		 * same way are the same picture twice. */
+		struct Portrait
+		{
+			Kind What = Kind::Alongside;
+			int Side = 0;
+			std::string Class;
+			double Long = 0.0, Bear = 0.0;
+			bool Is(Kind How, int Whose, const std::string& Of, double Reach) const { return What == How && Side == Whose && Class == Of && std::fabs(Long - Reach) < 2.0; }
+		};
+		std::vector<Portrait> Portraits;
+		/** What a place loses for a picture of her, or of a sister of hers, from nearly the same bearing; and what a moment does. */
+		double Again(const Take& Of, const SeaShow::ShipOut& Ship, double Long) const;
+		double Told(Kind What, const SeaShow::ShipOut& Ship, double Long) const;
+		/** From what bearing off her bow a shot begins, radians. */
+		static double OffBow(const Take& Of, const SeaShow::ShipOut& Ship);
+		int Opens = -1; // (which opening this film has)
 		double Film = 0.0, RoseAt = -1.0e9;
 		/** The guns that fire now, when a gun's crew was last shown (seconds of film), the ships whose men have been
 		 * shown leaving them, and how the ship they are on lay last. */
@@ -336,18 +389,22 @@ namespace SeaDirector
 		double CrewAt = -1.0e9;
 		double Silent = 0.0; // (for so long the gun filmed has not fired)
 		std::vector<int> Left;
-		/** When each ship's end began (the show's word), the acts of theirs already shown (ship's key times 2 and the act), and how
-		 * many pictures small ships' ends have had. */
+		std::vector<SeaShow::Show::Leaver> Leaving;
+		double Comes = -1.0;
+		double SoughtRail = -1.0e9; // (when a rail was last sought for the men of a ship that is seen going down, in seconds of film)
+		/** When each ship's end began (the show's word), the acts of theirs already shown (ship's key times 2 and the act), the ships
+		 * whose end has had a picture, and how many of those small ships had. */
 		std::map<int, std::pair<double, std::string>> EndsAt;
-		std::vector<int> Acted;
+		std::vector<int> Acted, Ended;
 		int SmallEnds = 0;
 		/** Every bow in the sea, watched; one that is to be the next picture is all but there; when such a picture was last shown,
 		 * and one of a deck drenched (seconds of film). */
 		SeaPlunge::Watch Bows;
 		bool bSeaComes = false, bFought = false; // (bFought: somebody has fired)
 		double PlungeAt = -1.0e9, DrenchAt = -1.0e9;
-		/** Where on their ships the last three of those were made from (Aboard::Water::Before). */
+		/** Where on their ships the last six of those were made from (Aboard::Water::Before). */
 		std::vector<Vec> DrenchedFrom;
+		int DrenchOn = -1; // (the ship it was on last)
 		/** The shells that went into the sea in this moment and whose water falls on whatever is close by. */
 		struct Wet
 		{

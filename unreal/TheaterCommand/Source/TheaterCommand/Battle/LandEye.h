@@ -63,8 +63,9 @@ namespace LandEye
 	 * along an advancing company or tank platoon, so that they stand one behind another; Rise, from a man's height behind
 	 * an advancing company up to 12 to 18 m as it goes away, the front opening beyond it; Charge, three tanks or more
 	 * coming at a low long lens, which turns with the first as it passes; Barrage, many shells in a small space, over his
-	 * own men's helmets or in a slow push. LandEyeGrand.cpp. */
-	enum class Grand : unsigned char { None, Line, Rise, Charge, Barrage };
+	 * own men's helmets or in a slow push; Blaze, a field on fire beyond his own men. LandEyeGrand.cpp. */
+	enum class Grand : unsigned char { None, Line, Rise, Charge, Barrage, Blaze };
+	inline constexpr int Grands = 6;
 	const char* NameOf(Why W);
 	const char* NameOf(Special S);
 	const char* NameOf(Grand G);
@@ -123,6 +124,12 @@ namespace LandEye
 
 	struct World
 	{
+		/** A stretch of corn or grass on fire now (Battle/LandGrassFire): where it stands, how wide, how strongly it burns
+		 * (0 to 1). */
+		struct Blaze
+		{
+			double X = 0.0, Y = 0.0, Wide = 0.0, Strong = 0.0;
+		};
 		std::function<double(double X, double Y)> Height;
 		/** Whether the eye can stand at a point (not inside a bank, a hedge's shrubs, a house or a tree); unset: yes. */
 		std::function<bool(const Vec& At)> Free;
@@ -158,6 +165,8 @@ namespace LandEye
 		 * face filled 75% of a still): a shot whose picture stays over Settings::DarkLeave is left, and the next stands
 		 * clear of where it stood. Unset: never asked (the rays cannot see light). */
 		std::function<double()> DarkNow;
+		/** The fields that burn now; unset: none ever do. A grand shot is laid over his men toward one (Grand::Blaze). */
+		std::function<void(std::vector<Blaze>& Out)> Blazes;
 		/** Whether a vehicle's crew may get out at her end (the effects thread's bail-out, release 2, -TheaterLandBailOut:
 		 * a tank or an armoured car with a fates row and a soldier file for her crew). Asked before her kill, as the film
 		 * goes to a tank's end 1 to 3 s ahead; Director::BailOut then says at the kill whether anyone did. Unset: none,
@@ -416,7 +425,10 @@ namespace LandEye
 		 * for six seconds, and a man hit in the corn was held for four and a half more, only stalks to be seen. */
 		double FindFew = 0.02, FindGone = 1.5;
 		/** The men or tanks a grand shot is of (bGrand) stand at least this share of its picture's height. */
-		double FindGrand = 0.014;
+		double FindGrand = 0.021;
+		/** The smoke rounds' screens as the camera reckons them (SmokeBetween): how high the wall stands and how far to either
+		 * side of its middle, metres; how long a piece of it hangs, real seconds; and the nearest wall that spoils a picture. */
+		double SmokeHigh = 7.5, SmokeHalf = 4.5, SmokeHangs = 30.0, SmokeNear = 60.0;
 		/** The village still (Ask's Building): a man within HouseNear metres of a house first, else within HouseFar; the
 		 * look turned HouseLook of the way from him toward the house; the house at least HouseLeast of the picture's height
 		 * across (half its width over the distance) and seen at HouseSeen of its points in the picture at the least. */
@@ -631,6 +643,11 @@ namespace LandEye
 		 * in its first CloudFor seconds at battle time T. */
 		double CloudOf(const LandFeed::Round& R) const;
 		bool InCloud(const Vec& At, double T) const;
+		/** Whether a smoke round's screen hangs between the lens and a place at battle time T (Settings::bFindMen): the
+		 * canister's smoke goes off down the wind, a wall some SmokeHigh metres high and SmokeHalf to either side. */
+		bool SmokeBetween(const Vec& Eye, const Vec& At, double T) const;
+		/** And whether one fills the picture: before three of five places across it, SmokeNear metres from the lens or less. */
+		bool SmokeWall(const Vec& Eye, const Vec& Look, double Fov, double T) const;
 		/** Whether a point is within Settings::FuelVehicle of a vehicle knocked out between two battle times (its fuel
 		 * ball), and when the first went up. InCloud and LensBurst count these too. */
 		bool InFuelBall(const Vec& At, double From, double To, double* OutWhen = nullptr) const;
@@ -932,6 +949,10 @@ namespace LandEye
 		 * and the first round the lens left out). Except: the track the point is on (a tank's hull runs 3.2 m from her
 		 * middle, so her own hull would hide her own shot), -1 none. */
 		bool SeenFrom(const Vec& Eye, const Vec& At, int Except) const;
+		/** Whether the line from the eye to a point on that track is open: by the ground and what stands on it as a whole
+		 * (World::Open: banks, houses, woods); with bThere, closer than AmongTrees, by each thing that really stands there. */
+		bool OpenTo(const Vec& Eye, const Vec& At, int Except) const;
+		static constexpr double AmongTrees = 16.0;
 		/** Whether a pose (eye, look) would be a bad picture: the lens in or too near something, the picture filled near
 		 * the lens, or screened past Limit. */
 		bool BadPicture(const Vec& Eye, const Vec& Look, double Fov, double Limit) const;
@@ -1190,6 +1211,8 @@ namespace LandEye
 		/** The rounds by when they land (indices into the recording's rounds), kept as the rounds grow. */
 		std::vector<int> ByLanding;
 		size_t ByLandingRounds = 0;
+		/** Of them the smoke rounds, as they came. */
+		std::vector<int> Smokes;
 		void IndexLandings();
 		/** Ahead's heat by 35 m squares (a hashed table of chains, each heat in its own square once), for HeatNear. */
 		std::vector<int32_t> HeatHead, HeatNext;
@@ -1239,7 +1262,9 @@ namespace LandEye
 		GrandPlan GrandShot;
 		std::vector<GrandBeat> GrandLog;
 		Grand GrandLast = Grand::None, GrandAsked = Grand::None;
-		int GrandUsed[5] = { 0, 0, 0, 0, 0 };
+		int GrandUsed[Grands] = {};
+		/** No grand shot has been found for long: those a little smaller are taken too. */
+		bool bGrandLong = false;
 		int GrandLookCount = 0, GrandFlownCount = 0;
 		/** The look for one, a frame's share at a time (GrandStage 0 none under way, 1 the men and tanks gathered, 2 the
 		 * places weighed, 3 the best of them flown); GrandDue, the real time the next is due (below 0: not set yet);
@@ -1265,11 +1290,31 @@ namespace LandEye
 		Vec GrandSpot(int Track, double T) const;
 		bool GrandGather(double Battle, long Start, long Budget);
 		void GrandWeigh(const GrandBody& B);
-		void GrandWeighBarrage(double Battle);
+		void GrandWeighBarrage();
+		void GrandWeighBlaze();
+		/** Something that stands on one place and is looked at from his side of it, a barrage or a burning field: over the
+		 * helmets of some of his men who stand Near to Far metres from it (Best or nearer the best), the picture Wide
+		 * metres across there. */
+		struct GrandPlace
+		{
+			Vec Mid;
+			double Count = 0.0, Wide = 62.0, Near = 90.0, Far = 330.0, Best = 150.0;
+			/** The way its smoke goes, level and a metre long, or nothing: no eye stands in it. */
+			Vec Smoke;
+		};
+		void GrandOver(Grand Of, double Length, const std::vector<GrandPlace>& Places);
+		/** Whether a shot is of a place, and not of men or tanks on the move. */
+		static bool OfPlace(Grand Of) { return Of == Grand::Barrage || Of == Grand::Blaze; }
 		void GrandOffer(GrandPlan&& P);
 		double GrandSmoke(const GrandPlan& P, double Beyond) const;
 		void GrandLay(GrandPlan& P) const;
+		void GrandCharge(GrandPlan& P) const;
+		static double LeadShare(double Gap);
 		/** Whether a plan is a fit picture, a part at a time; GrandParts: how many. */
+		/** Whether what a shot of a place is of stands open to its eye. */
+		bool GrandSeesPlace(const GrandPlan& P) const;
+		/** Whether a line passes over the standing corn and tall grass between. */
+		bool OverCrop(const Vec& Eye, const Vec& At) const;
 		int GrandParts(const GrandPlan& P) const;
 		bool GrandFits(GrandPlan& P, int Part, double Battle) const;
 		bool GrandSees(const Vec& Eye, const Vec& At, int Except) const;
@@ -1297,6 +1342,8 @@ namespace LandEye
 		Vec LastClose;
 		bool bClosePlaced = false, bCloseNow = false; // (the shot on the screen is one)
 		static constexpr double CloseDrift = 0.9;       // metres a second it moves across
+		std::vector<Vec> LowWere;                      // (the men the last of them low under trees were of)
+		static constexpr int LowPlenty = 5;             // (under trees, low among them: how many in one picture are enough)
 		int ThereStays = 0, TakenStyle = 0;
 		std::vector<ThereBeat> ThereLog;
 		/** The tanks that have fired of late or are about to (tracks, sorted), for the tanks' turn. */

@@ -396,10 +396,14 @@ export interface Pledge {
   shut?: 1;
   /** The player made the attack too early for it to count, and has been told. */
   early?: 1;
+  /** The player's promise of an attack by land: a front of his touched the place on the day he gave his word. (A landing he promised has none.) */
+  reach?: 1;
   /** The player has reminded the ally of it: it thinks twice before it goes back on it. */
   nudge?: 1;
   /** Promised in answer to an ally's call for help (allycalls.ts). */
   call?: 1;
+  /** A favor he owes whose calling in the war overtook: it is called in next for what no month's fighting can overtake. */
+  back?: 1;
   end?: 'kept' | 'broken' | 'off';
   ended?: number;
   why?: string;
@@ -444,6 +448,8 @@ export interface NameBook {
   steady?: number;
   called?: number;
   shrugged?: number;
+  /** An ally took its last call back, the war having overtaken what it asked (meeting.ts askGone): its next asks for goods, which no moving front overtakes. */
+  back?: 1;
   helped?: number;
   /** The month of his own last blow at an enemy of his alliance, as the months' closes saw it: a saved war keeps only its last fights, about a year of a busy one. */
   blow?: number;
@@ -2443,6 +2449,11 @@ export interface Agent {
   armed?: number;
   /** (Escape lines, release 2: escapelines.ts.) The province the agent opened an escape line in: it runs while the agent works there. */
   line?: number;
+  /**
+   * (Release 2, the night playtest of 26 December 2026.) The month until which the staff's desk leaves the agent where
+   * the player's own order sent it and at the work he gave it (turn.ts orderSendAgent, desks.ts spies).
+   */
+  own?: number;
 }
 
 /**

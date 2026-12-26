@@ -46,6 +46,10 @@ namespace LandFold
 		bool bChosen = false;
 		/** Its name as it would stand by itself: the upper left corner, which may be off the field, and the size. */
 		double X = 0.0, Y = 0.0, W = 0.0, H = 0.0;
+		/** Its army has broken and it runs: no news of this one unit any more, so it goes under a plate with those of its
+		 * corps that run too, and never with those that don't (23 plates with FLEEING lay over the field in the chase at
+		 * Voronezh; the land testers, SCREENS7-5). */
+		bool bRuns = false;
 	};
 
 	enum class Where { Field, Left, Right, Top, Bottom };
@@ -58,6 +62,8 @@ namespace LandFold
 		bool bMine = true;
 		/** Gun teams only. */
 		bool bTeams = false;
+		/** Those that run from a battle their army has lost. */
+		bool bRuns = false;
 		/** He holds them all. */
 		bool bChosen = false;
 		/** On the field shown, or beyond which edge of it. */

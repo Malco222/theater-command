@@ -11,10 +11,10 @@
  * months that follow and the way it ends are the kept march's own (marches.ts): friendly ground only, never a landing.
  * It is a player's order: no computer country asks anything here, so no war that nobody plays can move.
  */
-import { allied, hasRoom, hostileUnits, moveCost, placeName, theName } from './game';
-import { convoySteps, liftLeft, sailReach, sailRisks, sailsFrom, seaReading, seasBetween, whyNotQuay } from './navy';
+import { allied, hasRoom, hostileUnits, placeName, theName } from './game';
+import { convoySteps, liftLeft, quayTakes, sailReach, sailRisks, sailsFrom, seaReading, seasBetween, sideHarbours, whyNotQuay } from './navy';
 import { prizeOut } from './prizes';
-import { blocked } from './rivers';
+import { roadsFor } from './roadsteps';
 import type { Corps, Game, Region } from './types';
 
 /** From this share of a force caught at sea the game calls a crossing dangerous (the landing's card, campaign-bridge.ts landingCard, says so from the same figure). */
@@ -47,17 +47,30 @@ const until = (c: Corps, cost: number): number => (cost <= Math.max(0, c.ap) ? 0
 
 /**
  * (The far chart.) A voyage beyond a month's sailing: the ships put in at a port of his side's on the way, the one that
- * lies nearest the port they are bound for (as navy.ts sailLeg sends a corps shipped by hand), and sail on from there.
+ * lies nearest the port they are bound for (as navy.ts sailLeg sends a corps shipped by hand), and sail on from there,
+ * month by month. Null where any of those months has no port to put in at. (Broken on purpose, 26 December 2026: only the
+ * first month was looked at. Japan of April 1943 was told to land in Scotland from Oslo, "by ship from Tokyo to Oosthaven
+ * and on to Oslo: about 2 months"; five corps sailed for Sumatra, no port lay within a month of it, and there they stood.)
+ * `steps`: the seas counted from the port it is bound for, so that one search by sea answers for every port on the way.
+ * `via`: the port they put in at first, -1 where that is the one they are bound for. The answer is the same for every port
+ * on the same seas that takes the corps: from wherever one of them can be reached in a month, all of them can.
  */
-function longVoyage(g: Game, c: Corps, from: Region, to: Region, direct: readonly Region[]): { months: number; via: number; risk: number } | null {
-  // (Asked of the port it is bound for, so that one search by sea answers for every port on the way.)
-  const reach = sailReach(g, c.nat), steps = convoySteps(g, c.nat, to).steps, now = off(steps, from);
-  if (!reach || !now) return null;
-  let on: Region | null = null, least = now;
-  for (const p of direct) { const d = p === to ? 0 : off(steps, p); if (d > 0 && d < least) { least = d; on = p; } }
-  const risk = on ? sailRisks(g, c.nat, from)(on) : -1;
-  return on && risk >= 0 ? { months: Math.max(2, Math.ceil(now / reach)), via: on.id, risk } : null;
+function longVoyage(g: Game, c: Corps, from: Region, to: Region, steps: Int16Array, directFrom: (q: Region) => Direct): { months: number; via: number; risk: number } | null {
+  let least = off(steps, from), at = from, via = -1, months = 0, safe = 1;
+  if (!least) return null;
+  while (at !== to) {
+    const near = directFrom(at);
+    let on: Region | null = near.sails(to) ? to : null;
+    if (!on) for (const p of near.ports) { const d = off(steps, p); if (d > 0 && d < least) { least = d; on = p; } }
+    const risk = on ? sailRisks(g, c.nat, at)(on) : -1;
+    if (!on || risk < 0) return null;
+    if (!months && on !== to) via = on.id;
+    safe *= 1 - risk; months++; at = on;
+  }
+  return { months: Math.max(2, months), via, risk: 1 - safe };
 }
+/** What one month's sailing reaches from a harbour: whether a port lies within it, and of the ports on the same seas the first that takes the corps, in the map's order. */
+interface Direct { sails: (p: Region) => boolean; ports: Region[] }
 /** The fewest seas to a coast in a search by sea (navy.ts convoySteps); 0 where no way leads there. */
 function off(steps: Int16Array, r: Region): number {
   let d = 0;
@@ -93,85 +106,96 @@ const cannot = (g: Game, c: Corps): boolean => (g.nations[c.nat]?.sealift ?? 0) 
 /** The month the ships sail from a harbour it reaches in `there` months: at once where it stands there with its whole month before it and a ship is free. */
 const sailsIn = (g: Game, c: Corps, quay: number, there: number): number => (quay === c.reg ? (whole(c) && liftLeft(g, c.nat) > 0 ? 0 : 1) : there + 1);
 
-type Land = Map<number, { cost: number; prev: number; port: number }>;
+/**
+ * The land a search found, by province: the weeks to it, the province before it on the way (-1: a port, where the way
+ * begins) and the port it begins at (-1: not found). `ids`: the provinces, as they were found. `done`: 1 where the way
+ * is settled, 2 on the corps' own ground.
+ */
+interface Land { ids: number[]; port: Int16Array; cost: Float64Array; prev: Int16Array; done: Uint8Array }
 /**
  * The land behind a set of ports as a corps would march it from them, however many months it took: `farGround`, begun at
- * several places. `done`: filled with the places whose way is settled (all of them, but for the largest alliances: the
- * search ends at 900). `end`: the one place wanted, and nothing is looked for once its way is settled.
+ * several places. The way to all of it is settled, but for the largest alliances: the search ends at 900 places. `end`:
+ * the one place wanted, and nothing is looked for once its way is settled.
  */
-function beyond(g: Game, c: Corps, starts: Map<number, number>, ground: Ground, done = new Set<number>(), end = -1): Land {
-  const out: Land = new Map();
-  // (The nearest next, from a heap: behind the ports of a whole alliance lies most of the far chart, and an army is picked up often.)
-  const heap: [number, number][] = [];
-  const less = (a: number, b: number): boolean => heap[a][0] < heap[b][0] || (heap[a][0] === heap[b][0] && heap[a][1] < heap[b][1]);
-  const swap = (a: number, b: number): void => { const x = heap[a]; heap[a] = heap[b]; heap[b] = x; };
+function beyond(g: Game, c: Corps, starts: Map<number, number>, ground: Ground, end = -1): Land {
+  const n = g.regions.length, ids: number[] = [], done = new Uint8Array(n), port = new Int16Array(n).fill(-1), costs = new Float64Array(n), prev = new Int16Array(n).fill(-1);
+  // (The nearest next, from a heap: behind the ports of a whole alliance lies most of the far chart, and an army is picked up often.
+  // Two rows of plain numbers, the weeks and the province: nothing is made for a place it looks at.)
+  const at: number[] = [], who: number[] = [], steps = roadsFor(g, c);
+  const less = (a: number, b: number): boolean => at[a] < at[b] || (at[a] === at[b] && who[a] < who[b]);
+  const swap = (a: number, b: number): void => { const x = at[a], y = who[a]; at[a] = at[b]; who[a] = who[b]; at[b] = x; who[b] = y; };
   const push = (cost: number, id: number): void => {
-    let k = heap.push([cost, id]) - 1;
+    let k = at.push(cost) - 1;
+    who.push(id);
     while (k > 0) { const up = (k - 1) >> 1; if (!less(k, up)) break; swap(k, up); k = up; }
   };
   const pop = (): number => {
-    const id = heap[0][1], end = heap.pop()!;
-    if (heap.length) {
-      heap[0] = end;
+    const id = who[0], cost = at.pop()!, last = who.pop()!;
+    if (at.length) {
+      at[0] = cost; who[0] = last;
       for (let k = 0; ;) {
         const l = 2 * k + 1;
         let m = k;
-        if (l < heap.length && less(l, m)) m = l;
-        if (l + 1 < heap.length && less(l + 1, m)) m = l + 1;
+        if (l < at.length && less(l, m)) m = l;
+        if (l + 1 < at.length && less(l + 1, m)) m = l + 1;
         if (m === k) break;
         swap(k, m); k = m;
       }
     }
     return id;
   };
-  for (const [id, cost] of starts) { out.set(id, { cost, prev: -1, port: id }); push(cost, id); }
-  while (heap.length && done.size < 900) {
+  for (const id of ground.keys()) done[id] = 2;
+  for (const [id, cost] of starts) { ids.push(id); port[id] = id; costs[id] = cost; push(cost, id); }
+  for (let settled = 0; at.length && settled < 900;) {
     const a = pop();
-    if (done.has(a)) continue;
-    done.add(a);
+    if (done[a]) continue;
+    done[a] = 1; settled++;
     if (a === end) break;
-    const at = out.get(a)!;
-    for (const j of g.regions[a].nb) {
-      const r = g.regions[j];
-      if (done.has(j) || ground.has(j) || !allied(g, c.nat, r.ctrl) || blocked(g, c, r, a)) continue;
-      const cost = at.cost + Math.max(1, moveCost(g, c, r, a)), old = out.get(j);
-      if (old && old.cost <= cost) continue;
-      out.set(j, { cost, prev: a, port: at.port });
+    const row = steps(a);
+    for (let k = 0; k < row.length; k += 2) {
+      const j = row[k];
+      if (done[j]) continue;
+      const cost = costs[a] + row[k + 1];
+      if (port[j] < 0) ids.push(j); else if (costs[j] <= cost) continue;
+      costs[j] = cost; prev[j] = a; port[j] = port[a];
       push(cost, j);
     }
   }
-  return out;
+  return { ids, port, cost: costs, prev, done };
 }
 
+/** A voyage to the ports on one stretch of water, the way of a `SeaMarch` without its roads. `via` is -1 where the ships go straight to the port. */
+interface Voyage { quay: number; via: number; there: number; sails: number; arrives: number; risk: number }
 /** Every port over the water his ships could take the corps to, each by the harbour that serves it best: a safe crossing before a dangerous one, then the sooner there, then the shorter road to the ship. */
-function portsOver(g: Game, c: Corps, ground: Ground, only?: Set<number>, keep = -1): Map<number, SeaMarch> {
-  const out = new Map<number, SeaMarch>();
+function portsOver(g: Game, c: Corps, ground: Ground, only?: Set<number>, keep = -1): Map<number, Voyage> {
+  const out = new Map<number, Voyage>();
   if (cannot(g, c)) return out;
   const quays = quaysOf(g, c, ground, keep);
   if (!quays.length) return out;
-  const near = quays[0].r, asked = new Map<number, boolean>(), there = rested(c, near.id);
-  const takes = (p: Region): boolean => {
-    let v = asked.get(p.id);
-    if (v === undefined) asked.set(p.id, (v = (p === near || whyNotQuay(g, there, p, true) === null) && !hostileUnits(g, p, c.nat).length));
-    return v;
-  };
-  const harbours = g.regions.filter((p) => p.port && p.seas.length && allied(g, c.nat, p.ctrl));
+  const near = quays[0].r, asked = new Int8Array(g.regions.length), quay = quayTakes(g, rested(c, near.id));
+  const takes = (p: Region): boolean => (asked[p.id] || (asked[p.id] = (p === near ? !hostileUnits(g, p, c.nat).length : quay(p)) ? 1 : -1)) > 0;
+  const harbours = sideHarbours(g, c.nat);
   // (When the corps stands in each harbour, when its ships sail, and what each voyage from it inside one month's sailing risks.)
   const from = quays.map((q) => { const t = q.r.id === c.reg ? 0 : until(c, q.cost); return { ...q, there: t, sails: sailsIn(g, c, q.r.id, t), risk: sailRisks(g, c.nat, q.r) }; });
   type From = typeof from[number];
-  const put = (p: Region, q: From, v: { months: number; via: number; risk: number }): void => {
-    out.set(p.id, { quay: q.r.id, port: p.id, via: v.via, road: [], on: [], there: q.there, sails: q.sails, arrives: q.sails + v.months - 1, risk: v.risk });
-  };
+  const voyage = (q: From, v: { months: number; via: number; risk: number }): Voyage => ({ quay: q.r.id, via: v.via, there: q.there, sails: q.sails, arrives: q.sails + v.months - 1, risk: v.risk });
   const reach = sailReach(g, c.nat);
-  // (The ports one month's sailing reaches from a harbour, for the voyages that go beyond it: worked out once a harbour.)
-  const directs = new Map<number, Region[]>();
-  const directFrom = (q: Region): Region[] => {
+  // (The ports one month's sailing reaches from a harbour, for the voyages that go beyond it: worked out once a harbour.
+  // Those on the same seas are as near to anywhere, so one of them stands for all.)
+  const directs = new Map<number, Direct>();
+  const directFrom = (q: Region): Direct => {
     let d = directs.get(q.id);
-    if (!d) { const sails = sailsFrom(g, c.nat, q); directs.set(q.id, (d = harbours.filter((p) => p !== q && sails(p) && takes(p)))); }
+    if (!d) {
+      const sails = sailsFrom(g, c.nat, q), ports: Region[] = [];
+      for (const same of harbours.seas) if (sails(same[0])) { const p = same.find((x) => x !== q && takes(x)); if (p) ports.push(p); }
+      directs.set(q.id, (d = { sails, ports: ports.sort((a, b) => a.id - b.id) }));
+    }
     return d;
   };
-  for (const p of harbours) {
-    if (ground.has(p.id) || (only && !only.has(p.id)) || !takes(p)) continue;
+  // (Speed, 26 December 2026: what the sea says of a port it says of every port on the same seas, so it is asked once for all of them.)
+  // (`p`: one of them that takes the corps, and is no place a road leads to.)
+  const ways: (Voyage | null | undefined)[] = [];
+  const wayTo = (p: Region): Voyage | null => {
     let by: From | null = null, risk = 0;
     for (const q of from) {
       const r = q.risk(p);
@@ -179,17 +203,30 @@ function portsOver(g: Game, c: Corps, ground: Ground, only?: Set<number>, keep =
       const bad = r >= SEA_DANGER, had = risk >= SEA_DANGER;
       if (!by || (bad === had ? q.sails < by.sails : had)) { by = q; risk = r; }
     }
-    if (by) { put(p, by, { months: 1, via: p.id, risk }); continue; }
-    if (!reach) continue;
-    // (Too far for a month's sailing from every harbour of his: from the one that is there soonest, by a port on the way.)
+    // (The newcomer's playtest of 26 December 2026: with Germany beaten a corps in Paris was to go to Honolulu by twelve months of road
+    // to Nikolayevsk on the Pacific, for from there it is one month's sailing, and from Rouen two.)
+    const direct = by && voyage(by, { months: 1, via: -1, risk });
+    if ((by && by.sails <= 1) || !reach) return direct;
+    // (Too far for a month's sailing from every harbour of his, or from all but one far down the road: from the one that is there soonest, by a port on the way.)
     let best: From | null = null, soon = Infinity;
     const steps = convoySteps(g, c.nat, p).steps;
     for (const q of from) {
       const seas = off(steps, q.r), at = seas ? (q.r.id === c.reg ? 0 : q.there + 1) + Math.ceil(seas / reach) : Infinity;
       if (at < soon) { soon = at; best = q; }
     }
-    const v = best ? longVoyage(g, c, best.r, p, directFrom(best.r)) : null;
-    if (best && v) put(p, best, v);
+    const over = best && longVoyage(g, c, best.r, p, steps, directFrom), far = over && voyage(best!, over);
+    if (!direct || !far) return far ?? direct;
+    const bad = far.risk >= SEA_DANGER, had = direct.risk >= SEA_DANGER;
+    return bad === had ? (far.arrives < direct.arrives ? far : direct) : had ? far : direct;
+  };
+  for (let i = 0; i < harbours.all.length; i++) {
+    const p = harbours.all[i];
+    if (ground.has(p.id) || (only && !only.has(p.id))) continue;
+    if (!takes(p)) continue;
+    const at = harbours.of[i];
+    let v = ways[at];
+    if (v === undefined) ways[at] = v = wayTo(p);
+    if (v) out.set(p.id, v);
   }
   return out;
 }
@@ -203,43 +240,46 @@ function roadIn(c: Corps, ground: Ground, to: number): number[] {
 
 /** The friendly ports from which a road of his side's leads to a place, over ground the corps cannot reach by road: the place itself among them where it is one. */
 function portsTo(g: Game, c: Corps, to: number, ground: Ground): Set<number> {
-  const seen = new Set<number>([to]), out = new Set<number>();
-  for (const id of seen) {
-    if (g.regions[id].port) out.add(id);
-    for (const j of g.regions[id].nb) if (!ground.has(j) && allied(g, c.nat, g.regions[j].ctrl)) seen.add(j);
+  const seen = new Uint8Array(g.regions.length), at = [to], out = new Set<number>(), { holds } = sideHarbours(g, c.nat);
+  seen[to] = 1;
+  for (let i = 0; i < at.length; i++) {
+    const r = g.regions[at[i]];
+    if (r.port) out.add(r.id);
+    for (const j of r.nb) if (!seen[j]) { seen[j] = 1; if (holds(j) && !ground.has(j)) at.push(j); }
   }
   return out;
 }
 
 /** Where the ways to the land behind the ports begin: the weeks until the corps is ashore in each, one behind a dangerous crossing after every other. */
-const ashore = (c: Corps, ports: Map<number, SeaMarch>): Map<number, number> => new Map([...ports].map(([id, m]) => [id, m.arrives * ofMonth(c) + (m.risk >= SEA_DANGER ? LAST : 0)] as const));
+const ashore = (c: Corps, ports: Map<number, Voyage>): Map<number, number> => new Map([...ports].map(([id, m]) => [id, m.arrives * ofMonth(c) + (m.risk >= SEA_DANGER ? LAST : 0)] as const));
 const LAST = 1e6;
 /** Months from now, of a cost in weeks from such a beginning. */
 const monthOf = (c: Corps, cost: number): number => Math.ceil((cost % LAST) / ofMonth(c));
 
 /**
  * The order over the sea to one place, or null where there is none: no harbour, no ships, no way by sea, or a road that
- * leads there. `keep`: only by the harbour and the port an order already given goes by.
+ * leads there. `keep`: only by the harbour and the port an order already given goes by. `shut`: harbours that will have no room for it.
  */
-export function seaMarchTo(g: Game, c: Corps, to: number, ground: Ground, keep?: { quay: number; port: number }): SeaMarch | null {
+export function seaMarchTo(g: Game, c: Corps, to: number, ground: Ground, keep?: { quay: number; port: number }, shut?: ReadonlySet<number>): SeaMarch | null {
   const r = g.regions[to];
   if (!r || ground.has(to) || !allied(g, c.nat, r.ctrl) || cannot(g, c)) return null;
   return seaReading(g, () => {
     const shore = portsTo(g, c, to, ground);
+    for (const p of shut ?? []) shore.delete(p);
     if (keep && !shore.has(keep.port)) return null;
     const ports = portsOver(g, c, ground, keep ? new Set([keep.port]) : shore, keep?.quay);
     if (!ports.size) return null;
-    return wayOver(c, to, ground, ports, beyond(g, c, ashore(c, ports), ground, undefined, to));
+    return wayOver(c, to, ground, ports, beyond(g, c, ashore(c, ports), ground, to));
   });
 }
 
 /** The way to a place, read from the ports and the land behind them. */
-function wayOver(c: Corps, to: number, ground: Ground, ports: Map<number, SeaMarch>, land: Land): SeaMarch | null {
-  const end = land.get(to), m = end ? ports.get(end.port) : undefined;
-  if (!end || !m) return null;
+function wayOver(c: Corps, to: number, ground: Ground, ports: Map<number, Voyage>, land: Land): SeaMarch | null {
+  const port = land.port[to], m = port < 0 ? undefined : ports.get(port);
+  if (!m) return null;
   const on: number[] = [];
-  for (let at = to; at !== end.port && at >= 0; at = land.get(at)!.prev) on.unshift(at);
-  return { ...m, road: roadIn(c, ground, m.quay), on, arrives: monthOf(c, end.cost) };
+  for (let at = to; at !== port && at >= 0; at = land.prev[at]) on.unshift(at);
+  return { quay: m.quay, port, via: m.via < 0 ? port : m.via, road: roadIn(c, ground, m.quay), on, there: m.there, sails: m.sails, arrives: monthOf(c, land.cost[to]), risk: m.risk };
 }
 
 /** Every place over the water one order could send a corps to, with about how many months it takes: this month counted, but for a corps with no moves left, as the kept march counts them. */
@@ -259,12 +299,11 @@ export interface SeaLook { months: (id: number) => number | undefined; places: (
 export function seaLook(g: Game, c: Corps, ground: Ground): SeaLook {
   if (cannot(g, c)) return { months: () => undefined, places: () => [], to: () => null };
   return seaReading(g, () => {
-    const ports = portsOver(g, c, ground), done = new Set<number>();
-    const land: Land = ports.size ? beyond(g, c, ashore(c, ports), ground, done) : new Map();
+    const ports = portsOver(g, c, ground), land = beyond(g, c, ashore(c, ports), ground);
     return {
-      months: (id) => { const w = land.get(id); return w && countMonths(c, monthOf(c, w.cost)); },
-      places: () => land.keys(),
-      to: (id) => (done.has(id) ? wayOver(c, id, ground, ports, land) : seaMarchTo(g, c, id, ground)),
+      months: (id) => (land.port[id] >= 0 ? countMonths(c, monthOf(c, land.cost[id])) : undefined),
+      places: () => land.ids,
+      to: (id) => (land.done[id] === 1 ? wayOver(c, id, ground, ports, land) : seaMarchTo(g, c, id, ground)),
     };
   });
 }

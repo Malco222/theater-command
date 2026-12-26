@@ -43,8 +43,8 @@ function once(g: Game, key: string, stands: number): boolean {
   if (stands) g.flags[k] = stands; else delete g.flags[k];
   return !!stands && was !== stands;
 }
-/** Why the standing order builds nothing any more: 1 every town has what pays for itself, 2 what is left costs too much to save for; 0 while it still builds, or waits for the money of its next building. */
-const runDry = (g: Game, plan: WorthPlan): 0 | 1 | 2 => (plan.list.length || plan.save || g.nations[g.human!].queue.some((b) => b.what === 'civic') ? 0 : plan.dear ? 2 : 1);
+/** Why the standing order builds nothing any more: 1 every town has what pays for itself, 2 what is left costs too much to save for, 3 the money is put by for the units he asked for; 0 while it still builds, or waits for the money of its next building. */
+const runDry = (g: Game, plan: WorthPlan): 0 | 1 | 2 | 3 => (plan.list.length || plan.save || g.nations[g.human!].queue.some((b) => b.what === 'civic') ? 0 : plan.held ? (putBy(g, g.human!) > 0 ? 3 : 0) : plan.dear ? 2 : 1);
 /** Of the plan's orders, the best return first, those the standing order places at once: up to half of what he can spare, and the first of them in any case. */
 export function planPart(g: Game, list: Orders): Orders {
   const nat = g.human!, half = Math.max(0, g.nations[nat].pp - planKeeps(g, nat)) / 2;
@@ -87,7 +87,9 @@ export function townsMonth(g: Game, plan: (keep: number) => WorthPlan, build: (r
 /** Why nothing is built any more, in the month's report once and on YOUR STAFF while it lasts. */
 const DRY_SAID = ['',
   'Your towns have every building that pays for itself. Until there is more to build, all that comes in is yours to spend.',
-  'What is still worth building in your towns costs more than you save in three months, so your staff leaves it to you.'];
+  'What is still worth building in your towns costs more than you save in three months, so your staff leaves it to you.',
+  // (The newcomer's playtest of 26 December 2026: America saved for a tank force from December to May, and April's card said "Your towns have every building that pays for itself" with 60 towns on BUILD waiting for one.)
+  'Your towns wait: your money is put by for the units you asked for. Building goes on by itself once they are ordered.'];
 const nearSaid = (towns: string[]): string => `Your staff builds nothing at ${someTowns(towns)} while a stronger enemy stands so close.`;
 /**
  * What the answer to BUILD THEM UP EVERY MONTH says where nothing is ordered at once. (The playtest of the monthly orders,
@@ -95,7 +97,7 @@ const nearSaid = (towns: string[]): string => `Your staff builds nothing at ${so
  * building left was a factory, and the staff leaves factories to him.)
  */
 export function nothingNow(plan: WorthPlan, all: WorthOffer[]): string {
-  if (plan.save || plan.dear) return 'There is nothing to spare for it this month.';
+  if (plan.save || plan.dear || plan.held) return 'There is nothing to spare for it this month.';
   if (plan.near.length) return nearSaid(plan.near);
   return all.some((o) => o.line === 'factory') ? factoryLeft(all) : 'No building is worth its price this month.';
 }
@@ -117,7 +119,7 @@ export function townRows(g: Game, up: boolean): PageRow[] {
   return [
     {
       nat, title: plan ? 'Your towns are built up by themselves' : 'Towns build only what you order',
-      lines: [plan ? (dry ? `${DRY_SAID[dry]} The order stands: it goes on when there is something for it.` : PLAN_ON) : 'You can say it once: then your staff orders the buildings worth their price as each month opens, with up to half of what you can spare.'],
+      lines: [plan ? (dry ? `${DRY_SAID[dry]}${dry === 3 ? '' : ' The order stands: it goes on when there is something for it.'}` : PLAN_ON) : 'You can say it once: then your staff orders the buildings worth their price as each month opens, with up to half of what you can spare.'],
       buttons: [plan ? { label: 'STOP BUILDING THEM UP', act: 'home:plan:stop', ok: up, tip: up ? 'Takes the order back: from next month your towns build what you order. What is going up goes on.' : NOT_UP }
         : { label: 'BUILD THEM UP EVERY MONTH', act: 'home:plan:every', ok: up, tip: up ? `Orders the best of them now, and goes on every month. ${PLAN_ON}` : NOT_UP }],
     },
@@ -129,15 +131,18 @@ export function townRows(g: Game, up: boolean): PageRow[] {
   ];
 }
 
-type Chore = Order | 'send' | 'hold';
+type Chore = Order | 'send' | 'hold' | 'command';
 /** The presses of a month's chores, and where the order stands that has each done every month. */
 const CHORES: { what: Chore; press: RegExp; where: string }[] = [
   { what: 'plan', press: /^home:plan:\d+$/, where: 'BUILD THEM UP EVERY MONTH, on YOUR STAFF,' },
   { what: 'repairs', press: /^repair:all$/, where: 'REPAIR THEM EVERY MONTH, on the same page,' },
   { what: 'send', press: /^moves:send$/, where: 'SEND THEM UP EVERY MONTH, on the same page,' },
   { what: 'hold', press: /^postidle$/, where: 'HOLD THEM EVERY MONTH, on MOVE THE ARMY,' },
+  { what: 'command', press: /^command:all$/, where: 'GIVE THEM COMMANDS EVERY MONTH, on YOUR STAFF,' },
 ];
 const CHORE = { told: 3, again: 6, gap: 2 };
+/** Where each of these orders stands in the saved war (those of MOVE THE ARMY: sendKept in moves-page.ts, holdKept in moves-open.ts; commandsKept in commands-page.ts). */
+const STANDS: Record<Chore, string> = { ...KEY, send: 'sendk', hold: 'holdk', command: 'genk' };
 let pressed: { nat: string; turn: number; by: Partial<Record<Chore, { turn: number; n: number }>> } = { nat: '', turn: 0, by: {} };
 /**
  * What the answer to a chore adds the third time he gives it in a row (a month between is let pass), and every six times
@@ -145,7 +150,9 @@ let pressed: { nat: string; turn: number; by: Partial<Record<Chore, { turn: numb
  */
 export function sayOnce(g: Game, act: string): string {
   const c = CHORES.find((x) => x.press.test(act)), nat = g.human;
-  if (!c || !nat) return '';
+  // (Nothing to say where the order stands already. Japan, November 1939: SEND THEM UP EVERY MONTH given in September, and the
+  // press for those an attack had freed since was answered with "You give this order nearly every month. SEND THEM UP EVERY MONTH ...".)
+  if (!c || !nat || g.flags?.[`${STANDS[c.what]}:${nat}`] === 1) return '';
   if (pressed.nat !== nat || g.turn < pressed.turn) pressed = { nat, turn: g.turn, by: {} };
   pressed.turn = g.turn;
   const was = pressed.by[c.what];

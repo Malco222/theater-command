@@ -25,4 +25,11 @@ namespace AirHand
 
 	/** The note that goes with what it took (empty where there is nothing to add to the hand's own plate). */
 	std::string Says(const std::map<int, AirShow::Group>& Groups, int Side, const std::vector<int>& Took);
+
+	/** Out of ammunition and on its way home to rearm: no order turns it back (src/battle/air/sim.ts, armed). */
+	bool Spent(const AirShow::Group& G);
+
+	/** With nothing but such squadrons in his hand, what the screen says in place of orders that would not be taken; bZero:
+	 * the key 0 is there to press. Empty with any other in it. */
+	std::string SpentSays(const std::map<int, AirShow::Group>& Groups, int Side, const std::vector<int>& Hand, bool bZero);
 }

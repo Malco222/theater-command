@@ -116,6 +116,8 @@ namespace LandGrassFire
 		struct Foot
 		{
 			double X = 0.0, Y = 0.0, Wide = 6.0, Strong = 0.0;
+			/** How much burns there at this moment (0 to 1): its smoke stands on for a while after the flames. */
+			double Flames = 0.0;
 			bool bSet = false;
 		};
 		void Smokes(std::vector<Foot>& Out) const;

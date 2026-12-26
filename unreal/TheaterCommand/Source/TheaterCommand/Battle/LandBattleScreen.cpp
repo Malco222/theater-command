@@ -193,6 +193,34 @@ namespace
 		return S && S->Rec.bLive && S->Rec.After == 2 && S->Rec.Me >= 0 && S->Rec.AfterWinner != S->Rec.Me && S->Battle >= S->Rec.AfterAt - 1e-6;
 	}
 
+	/** He gave ALL FALL BACK and his army is on its way out: it takes no more orders at all. */
+	bool HisBack(const FLandBattleState* S)
+	{
+		return S && S->Rec.bLive && S->Rec.After == 0 && S->Rec.Me >= 0 && S->General.bAllBack;
+	}
+
+	/** He won, and his army chases the beaten one (release 2, `pursue`). */
+	bool HisChase(const FLandBattleState* S)
+	{
+		return S && S->Rec.bLive && S->Rec.After == 2 && S->Rec.Me >= 0 && S->Rec.AfterWinner == S->Rec.Me && S->Battle >= S->Rec.AfterAt - 1e-6;
+	}
+
+	/** ALL FALL BACK may stand on his screen: not once it is given, not once a battle is decided (his own army broken goes
+	 * back already, and one that chases has won), nor once his army is coming apart, when the rules take no such
+	 * order any more (the land testers, SCREENS7-2). */
+	bool MayAllBack(const FLandBattleState& S)
+	{
+		return !S.General.bAllBack && !(S.Rec.After > 0 && S.Battle >= S.Rec.AfterAt - 1e-6) && !LandHudWords::ComingApart(S.Rec, S.Battle);
+	}
+
+	/** The way past that chase, or past that way out, is offered him (SKIP TO THE RESULT, the plainer screen's): Enter
+	 * presses it. (Of a chase of his own too: it takes four to twelve minutes at x1, about as long as the battle;
+	 * the land testers, SCREENS7-1.) */
+	bool HisLeave(const FLandBattleState* S)
+	{
+		return (HisBroke(S) || HisBack(S) || HisChase(S)) && ClearHud(*S) && S->General.bOn && !S->bCard && !S->Rec.bOver && S->AfterSent == 0;
+	}
+
 	/**
 	 * ALL FALL BACK's question is up (release 1.5): until it is answered it holds the screen. Only its two buttons, Y, N
 	 * and Esc answer it; the view's own keys, the wheel and the pause still move and stop the clock; no click, drag or order key
@@ -265,7 +293,7 @@ namespace
 
 	bool AllBackAnswer(const FString& Action)
 	{
-		return Action == TEXT("general:allback:yes") || Action == TEXT("general:allback:no") || Action == TEXT("general:pursue") || Action == TEXT("general:endbattle");
+		return Action == TEXT("general:allback:yes") || Action == TEXT("general:allback:no") || Action == TEXT("general:pursue") || Action == TEXT("general:endbattle") || Action == TEXT("general:skipchase");
 	}
 
 	/** Whether each name on his screen finds room of its own (release 2, the trial word "tagroom"; LandTags.h).
@@ -535,6 +563,14 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 		// so the pace's buttons lose their number marks and one small muted mark of the two keys stands after them; the
 		// UI director, 26 November 2026. A part with no action is that mark: words only, no button.)
 		const bool bGroupKeys = FLandLive::RuleNow(TEXT("groups"));
+		// (ALL FALL BACK, release 1.5: his whole army back behind the ground it started from, once the battle has begun. In
+		// the plainer screen it is the first of the row, which is set from the right: last in it, it left with the battle's
+		// worst second, and PAUSE slid under the pointer of him who reached for x4; the land testers, SCREENS8-3)
+		const bool bAllBack = !bDeploying && MayAllBack(S);
+		if (bClear && bAllBack)
+		{
+			Tops.Add({ TEXT("ALL FALL BACK"), TEXT("L"), TEXT("general:allback"), false });
+		}
 		if (!bDeploying)
 		{
 			// (the clock standing, the same button sets it going: PAUSE lit in brass was all that said so)
@@ -563,11 +599,9 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 			Tops.Add({ TEXT("HILL VIEW"), TEXT("I"), TEXT("general:hillview"), S.GeneralEye.HillView() });
 			Tops.Add({ TEXT("LOCK ON"), TEXT("J"), TEXT("general:lockon"), LockLit(S) });
 		}
-		// (ALL FALL BACK, release 1.5: his whole army back behind the ground it started from, once the battle has begun)
-		// (not once his army has broken: it is going back already, and the button only said so)
-		if (!bDeploying && !S.General.bAllBack && !HisBroke(&S))
+		if (!bClear && bAllBack)
 		{
-			Tops.Add({ TEXT("ALL FALL BACK"), TEXT("L"), TEXT("general:allback"), !bClear && S.General.bAllBackAsk });
+			Tops.Add({ TEXT("ALL FALL BACK"), TEXT("L"), TEXT("general:allback"), S.General.bAllBackAsk });
 		}
 	}
 	auto TopWidth = [&](const FTop& P)
@@ -575,6 +609,11 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 		// (the pace keys' small mark, and a button with no key mark: no cap's room)
 		return !P.Action[0] ? WideOf(P.Label, TopFace) + 6.0 : WideOf(P.Label, TopFace) + 18.0 + (P.Key[0] ? WideOf(P.Key, TopCapFace) + 16.0 : 0.0);
 	};
+	// (ALL FALL BACK keeps its room in the plainer screen's row where it is not offered: without it the row fitted under the
+	// clock, and PAUSE and the paces leapt there from the foot in the very second his army came apart, broke or was sent
+	// back, just as he reached for them; the land testers, SCREENS7-6)
+	const double GoneW = bClear && !S.General.Clipboard.Deploying() && Tops.Num() > 0 && !Tops.ContainsByPredicate([](const FTop& P) { return FCString::Strcmp(P.Action, TEXT("general:allback")) == 0; })
+		? TopWidth({ TEXT("ALL FALL BACK"), TEXT("L"), TEXT("general:allback"), false }) + 5.0 : 0.0;
 	double TopsW = 0.0;
 	for (const FTop& P : Tops)
 	{
@@ -582,7 +621,7 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 	}
 	// (the plainer screen keeps the clock's buttons under the clock: where the bar is short of room the paces' key marks
 	// go first, for the keys still work)
-	if (bClear && Size.X - 22.0 - TopsW < Size.X * 0.5 + 190.0 + 10.0 + 27.0 + 14.0)
+	if (bClear && Size.X - 22.0 - TopsW - GoneW < Size.X * 0.5 + 190.0 + 10.0 + 27.0 + 14.0)
 	{
 		TopsW = 0.0;
 		for (FTop& P : Tops)
@@ -592,19 +631,20 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 		}
 	}
 	// (clear of the tug of war and its flags in the middle: 190 either side of the middle, the flag and a margin)
-	bControlsOnTop = Tops.Num() > 0 && Size.X - 22.0 - TopsW >= Size.X * 0.5 + 190.0 + 10.0 + 27.0 + 14.0;
+	bControlsOnTop = Tops.Num() > 0 && Size.X - 22.0 - TopsW - GoneW >= Size.X * 0.5 + 190.0 + 10.0 + 27.0 + 14.0;
 	// (what is happening, or that nothing is, with its key N; release 2, `nextmoment`: one plate under the top band's middle,
 	// a press on it as the key)
 	const FSlateFontInfo MomentFace = Typed(11.0f, true, 30);
 	FString MomentWords, MomentDoes;
 	bool bMomentTrouble = false;
 	const bool bMoments = bGeneral && Scene->MomentsShown();
-	if (bMoments && S.Rec.After == 0 && !AllBackAsking(&S) && !bAway)
+	// (not while his whole army falls back: he can do nothing for the unit it names, and that line has its place)
+	if (bMoments && S.Rec.After == 0 && !HisBack(&S) && !AllBackAsking(&S) && !bAway)
 	{
 		if (S.MomentHere >= 0 && S.MomentHere < static_cast<int>(S.Moments.All().size()))
 		{
 			const LandMoments::Moment& M = S.Moments.All()[static_cast<size_t>(S.MomentHere)];
-			MomentWords = Wide(LandMoments::Plate(M));
+			MomentWords = Wide(LandMoments::Plate(M, &S.Rec));
 			MomentDoes = TEXT("GO THERE");
 			bMomentTrouble = M.What == LandMoments::Kind::Shaken || M.What == LandMoments::Kind::Running || M.What == LandMoments::Kind::Side || M.What == LandMoments::Kind::Losing;
 		}
@@ -612,7 +652,7 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 		{
 			// (his guns and theirs fire from the first seconds on: beside their noise "all quiet" was not true)
 			MomentWords = LandMoments::Book::OnlyGuns(S.Rec, S.Battle) ? TEXT("ONLY THE GUNS ARE FIRING") : TEXT("ALL QUIET");
-			MomentDoes = TEXT("SKIP AHEAD");
+			MomentDoes = Wide(S.QuietPass.Says());
 		}
 	}
 	const double MomentCapW = WideOf(TEXT("N"), TopCapFace) + 11.0, MomentDoesW = WideOf(MomentDoes, MomentFace);
@@ -649,9 +689,11 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 	// was written over the messages; the battle decided, nothing stands there any more, and the message that says why has
 	// the room to be read whole)
 	const bool bBroken = S.General.bOn && !S.bCard && S.Rec.bLive && !S.Rec.bOver && S.Rec.After > 0 && S.Rec.Me >= 0 && S.Battle >= S.Rec.AfterAt - 1e-6;
-	const bool bMiddle = !bDecided && (bMoments || bBroken || (bGeneral && Scene->OpeningsShown()));
+	// (his whole army falls back, the plainer screen's: three to four battle minutes with no order left to give)
+	const bool bHisBack = ClearHud(S) && S.General.bOn && !S.bCard && !S.Rec.bOver && HisBack(&S);
+	const bool bMiddle = !bDecided && (bMoments || bBroken || bHisBack || (bGeneral && Scene->OpeningsShown()));
 	const double NewsHalf = FMath::Clamp(Size.X * 0.5, 320.0, 760.0);
-	const double NewsRoom = bMiddle ? FMath::Clamp(Size.X * 0.5 - 285.0 - 42.0, 240.0, NewsHalf) : NewsHalf;
+	const double NewsRoom = bMiddle ? FMath::Clamp(Size.X * 0.5 - FMath::Max(285.0, MomentW * 0.5) - 42.0, 240.0, NewsHalf) : NewsHalf;
 	// (a message's lines; one that would be cut short for want of lines beside the middle says so with three points)
 	auto NewsRows = [&](const std::string& Text, const FSlateFontInfo& Face)
 	{
@@ -682,8 +724,8 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 	}
 	// The pursuit after a break (release 2, `pursue`): its line in the middle under the title band and the button under it,
 	// laid out here so that his units' names keep clear of them and drawn further down.
-	const bool bRunning = bBroken && S.Rec.After == 2;
-	const bool bHisPursuit = bRunning && S.Rec.AfterWinner == S.Rec.Me;
+	const bool bRunning = (bBroken && S.Rec.After == 2) || bHisBack;
+	const bool bHisPursuit = bRunning && !bHisBack && S.Rec.AfterWinner == S.Rec.Me;
 	const FSlateFontInfo RunFace = Serif(TEXT("Regular"), 13.0f);
 	const double RunTop = 66.0 + 10.0, RunLineH = 24.0;
 	TArray<FString> RunLines;
@@ -695,14 +737,18 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 		FString ByName = S.Rec.AfterWinnerName.empty() ? FString(TEXT("the enemy army")) : Wide(S.Rec.AfterWinnerName);
 		ByName = ByName.Left(1).ToLower() + ByName.Mid(1);
 		// (the plainer screen's title band says already that his army has broken)
-		const FString RunWord = bHisPursuit ? TEXT("Your army is chasing them. ") + Till
+		const FString RunWord = bHisBack ? FString(TEXT("The battle ends when your last unit is out."))
+			: bHisPursuit ? TEXT("Your army is chasing them. ") + Till
 			: bClear ? TEXT("Your men are falling back. ") + Till
 			: FString::Printf(TEXT("Your army %s and falls back to your own edge of the field, with %s after it. "), LandHudWords::WasSpent(S.Rec) ? TEXT("can take no more") : TEXT("has broken"), *ByName) + Till;
 		const double Clear = bGeneral ? Size.X - 2.0 * (18.0 + NewsRoom + 16.0 + 8.0) - 20.0 : Size.X - 560.0;
 		RunLines = Wrap(RunWord, RunFace, FMath::Clamp(Clear, 200.0, 550.0));
 	}
-	// (of the beaten army's own player it takes him off the field, and the chase goes on without him)
-	const FString RunEnd = bHisPursuit ? TEXT("END THE CHASE") : TEXT("LEAVE THE FIELD");
+	// (of the beaten army's own player it takes him off the field, and the chase goes on without him, at once and to the same
+	// end: up to five minutes of it, played at x1, with nothing left to win, and LEAVE THE FIELD told no one that; Enter, as
+	// the result card's CONTINUE, HisLeave)
+	// (his own chase has the same way past it, SCREENS7-1; END THE CHASE, which let the rest get away, is gone, SCREENS8-2)
+	const FString RunEnd = bClear ? TEXT("SKIP TO THE RESULT  ENTER") : bHisPursuit ? TEXT("SKIP TO THE RESULT") : TEXT("LEAVE THE FIELD");
 	const double RunEndW = WideOf(RunEnd, Typed(10.0f, true, 30)) + 22.0;
 	if (bGeneral)
 	{
@@ -753,6 +799,13 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 			if (NoteBox.Right > NoteBox.Left && S.FieldDesk.Showing())
 			{
 				NewsBoxes.Add(NoteBox);
+			}
+			// (a question in the middle of the screen lay over half of a unit's name: "INFANTRY" stuck out beside it)
+			if (AllBackAsking(&S))
+			{
+				const double AskW = FMath::Min(520.0, FMath::Max(300.0, Size.X - 40.0)) + 12.0, AskH = AfterAsking(&S) ? 190.0 : 250.0;
+				const double AskY = FMath::Max(80.0, (Size.Y - AskH) * 0.5);
+				NewsBoxes.Add(FSlateRect(static_cast<float>((Size.X - AskW) * 0.5), static_cast<float>(AskY), static_cast<float>((Size.X + AskW) * 0.5), static_cast<float>(AskY + AskH)));
 			}
 			if (bRunning)
 			{
@@ -1189,8 +1242,14 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 	{
 		const FSlateFontInfo HeadFace = Serif(TEXT("Bold"), 17.0f), LineFace = Typed(10.0f);
 		const double QW = FMath::Min(520.0, FMath::Max(300.0, Size.X - 40.0)), Inner = QW - 44.0;
-		const TArray<FString> Lines = Wrap(TEXT("Every unit of yours falls back behind the ground it started from, under fire as it goes. When the last is out, the battle ends as your retreat, and your army lives to fight another day. It takes no new orders after this."), LineFace, Inner);
-		const double QH = 22.0 + 30.0 + 18.0 * Lines.Num() + 16.0 + 26.0 + 22.0;
+		const TArray<FString> Lines = Wrap(TEXT("Every unit of yours goes back behind the ground it started from, under fire as it goes, and takes no new orders. When the last is out, the battle ends as your retreat. An army too badly hurt breaks on the way."), LineFace, Inner);
+		// (what each answer comes to, side by side: it said his army "lives to fight another day", and mostly it did not)
+		const LandHudWords::Odds Say = LandHudWords::BackOdds(S.Words.BreakOwn, S.Words.BreakEnemy, S.Rec.Me == 0);
+		const FString Ways[][2] = { { TEXT("IF YOU FALL BACK"), Wide(Say.Away) }, { TEXT("IF YOU FIGHT ON"), Wide(Say.Win) } };
+		const FSlateFontInfo WayFace = Typed(9.0f), OddsFace = Typed(10.0f, true);
+		const double WayW = FMath::Max(WideOf(Ways[0][0], WayFace), WideOf(Ways[1][0], WayFace)) + 14.0;
+		const int32 WayRows = Say.Win.empty() ? 1 : 2;
+		const double QH = 22.0 + 30.0 + 18.0 * Lines.Num() + 10.0 + 20.0 * WayRows + 16.0 + 26.0 + 22.0;
 		const double QX = (Size.X - QW) * 0.5, QY = FMath::Max(BarH + 20.0, (Size.Y - QH) * 0.5);
 		Fill(QX - 1.0, QY - 1.0, QW + 2.0, QH + 2.0, Brass, 14);
 		Fill(QX, QY, QW, QH, Paper, 15);
@@ -1202,6 +1261,13 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 			Write(Each, QX + 22.0, QLine, LineFace, DeskInk, 16);
 			QLine += 18.0;
 		}
+		QLine += 10.0;
+		for (int32 K = 0; K < WayRows; ++K)
+		{
+			Write(Ways[K][0], QX + 22.0, QLine + 1.0, WayFace, InkSoft, 16);
+			Write(Ways[K][1], QX + 22.0 + WayW, QLine, OddsFace, DeskInk, 16);
+			QLine += 20.0;
+		}
 		QLine += 16.0;
 		const double Next = Button(TEXT("KEEP FIGHTING  N"), TEXT("general:allback:no"), QX + 22.0, QLine, true, 16);
 		Button(TEXT("ALL FALL BACK  Y"), TEXT("general:allback:yes"), Next, QLine, false, 16);
@@ -1211,15 +1277,17 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 	// have the option to continue on with the battle or end it"). The player who won is asked in the middle of the screen,
 	// as ALL FALL BACK's question is, once the clock shown has come up to the break, and it stands until he answers. While
 	// a pursuit runs, one line under the title band says so and how long it can last, with the button that ends it: his
-	// own pursuit called off, or the battle ended where it is his army that broke. The words are the UI director's (26
-	// November, 13:32Z and 18:12Z; battle-pursue-UI-MARKS.md); no key ends a battle, since that cannot be taken back.
+	// own pursuit or the enemy's, fought out at once. The words were the UI director's (26 November, 13:32Z and 18:12Z;
+	// battle-pursue-UI-MARKS.md). Since 26 December END THE BATTLE lets nobody go: his staff leads the chase, fought out at
+	// once and unseen (`skipchase`). Over 60 won battles handed to the campaign, ending without it cost the enemy a tenth
+	// less, never his own side more, and gave him nothing (the land testers, SCREENS8-2); so Enter may answer it.
 	// ----
 	if (AfterAsking(&S))
 	{
 		const FSlateFontInfo HeadFace = Serif(TEXT("Bold"), 17.0f), LineFace = Typed(10.0f);
 		const double QW = FMath::Min(520.0, FMath::Max(300.0, Size.X - 40.0)), Inner = QW - 44.0;
 		const FString Head = Wide(LandHudWords::BreakHead(S.Rec));
-		const TArray<FString> Lines = Wrap(TEXT("Chase them, or end the battle now. The clock stands until you choose. A chase goes on until the last of them has left the field. It can cost them more men, and you can end it at any time."), LineFace, Inner);
+		const TArray<FString> Lines = Wrap(TEXT("Lead the chase yourself, or end the battle now. If you end it, your staff leads the chase and you see the result at once. The clock stands until you choose."), LineFace, Inner);
 		const double QH = 22.0 + 30.0 + 18.0 * Lines.Num() + 16.0 + 26.0 + 22.0;
 		const double QX = (Size.X - QW) * 0.5, QY = FMath::Max(BarH + 20.0, (Size.Y - QH) * 0.5);
 		Fill(QX - 1.0, QY - 1.0, QW + 2.0, QH + 2.0, Brass, 14);
@@ -1234,7 +1302,7 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 		}
 		QLine += 16.0;
 		const double Next = Button(TEXT("CHASE THEM  P"), TEXT("general:pursue"), QX + 22.0, QLine, true, 16);
-		Button(TEXT("END THE BATTLE"), TEXT("general:endbattle"), Next, QLine, false, 16);
+		Button(TEXT("END THE BATTLE  ENTER"), TEXT("general:skipchase"), Next, QLine, false, 16);
 	}
 	else if (bRunning)
 	{
@@ -1248,7 +1316,7 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 		}
 		if (S.AfterSent == 0)
 		{
-			Button(RunEnd, TEXT("general:endbattle"), (Size.X - RunEndW) * 0.5, RunY + 6.0, false, 8);
+			Button(RunEnd, bHisPursuit ? TEXT("general:skipchase") : TEXT("general:endbattle"), (Size.X - RunEndW) * 0.5, RunY + 6.0, false, 8);
 		}
 	}
 
@@ -1531,8 +1599,8 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 		const FButton* Under = ButtonAt(HoverAt);
 		// (LOCK ON does another thing with no unit in hand where the view can keep up with the fighting, the row `keepup`)
 		const bool bKeeps = Under && Under->Action == TEXT("general:lockon") && Scene->KeepUpOffered();
-		const bool bLeaves = Under && Under->Action == TEXT("general:endbattle") && HisBroke(&S);
-		const FString Said = Under ? Wide(LandHudWords::HintOf(bKeeps ? std::string("general:lockon:keepup") : bLeaves ? std::string("general:endbattle:lost") : std::string(TCHAR_TO_UTF8(*Under->Action)))) : FString();
+		const bool bEnds = Under && Under->Action == TEXT("general:endbattle"), bLeaves = bEnds && HisBroke(&S), bLeft = bEnds && HisBack(&S);
+		const FString Said = Under ? Wide(LandHudWords::HintOf(bKeeps ? std::string("general:lockon:keepup") : bLeaves ? std::string("general:endbattle:lost") : bLeft ? std::string("general:endbattle:back") : std::string(TCHAR_TO_UTF8(*Under->Action)))) : FString();
 		const float Shown = HintShown(Said);
 		if (!Said.IsEmpty() && Shown > 0.0f)
 		{
@@ -2557,7 +2625,7 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 					// (the corps' name without what it is made of: "Seventh Army: LXXXIV Corps (352nd and 716th Divisions)"
 					// is LXXXIV CORPS on its plate, and whole on the list under the pointer)
 					P.Name = Wide(LandFold::Brief(C.Parent)).ToUpper() + (C.bTeams ? TEXT(" TEAMS") : TEXT(""));
-					P.Count = FString::FromInt(static_cast<int32>(C.Blocks.size()));
+					P.Count = FString::FromInt(static_cast<int32>(C.Blocks.size())) + (C.bRuns ? TEXT(" FLEEING") : TEXT(""));
 					P.NameW = WideOf(P.Name, Typed(11.0f, true, 0));
 					int32 Known = 0, Seen = 0;
 					double Least = 1.0;
@@ -2579,7 +2647,7 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 					P.bKnown = Known > 0;
 					P.Str = Known > 0 ? P.Str / Known : 0.0;
 					P.Mor = Least;
-					P.Wide = (P.Group > 0 ? 19.0 : 0.0) + P.NameW + 12.0 + DrawChip(P.Count, Leather, Cream, -1.0, 0.0, 0.0, 21.0, false, 0);
+					P.Wide = (P.Group > 0 ? 19.0 : 0.0) + P.NameW + 12.0 + DrawChip(P.Count, C.bRuns ? Alarm : Leather, Cream, -1.0, 0.0, 0.0, 21.0, false, 0);
 					CorpsPlates.push_back(P);
 					Each.push_back({ C.Id, C.X - P.Wide * 0.5, C.Y - 12.0, P.Wide, 24.0, C.bMine });
 				}
@@ -2676,8 +2744,10 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 			Wants.push_back({ M.Block, WantX, WantY, TW, TH + 3.0, T->bMine });
 			if (bFold)
 			{
-				// (one that has something to say, or that he can't tell, keeps its own name whatever its corps does)
-				FoldUnits.push_back({ M.Block, T->bMine, T->Parent, !T->Team.empty(), !T->bKnown || !StateWords.IsEmpty(), T->bChosen, WantX, WantY, TW, TH + 3.0 });
+				// (one that has something to say, or that he can't tell, keeps its own name whatever its corps does; that a
+				// unit runs is no news once its whole army has broken)
+				const bool bRan = T->State == "routing" && S.Rec.After > 0 && S.Battle >= S.Rec.AfterAt - 1e-6 && T->bMine == (S.Rec.AfterWinner != S.Rec.Me);
+				FoldUnits.push_back({ M.Block, T->bMine, T->Parent, !T->Team.empty(), !T->bKnown || (!StateWords.IsEmpty() && !bRan), T->bChosen, WantX, WantY, TW, TH + 3.0, bRan });
 			}
 			continue;
 		}
@@ -2786,7 +2856,7 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 			TiedChip(P.Group, TX + 4.0, TY + 2.5, 6);
 		}
 		Write(P.Name, TX + 6.0 + TiedW, TY + 2.0, Typed(11.0f, true, 0), bFoe ? Cream : DeskInk, 6);
-		DrawChip(P.Count, Leather, Cream, -1.0, TX + TiedW + P.NameW + 12.0, TY, TH, true, 6);
+		DrawChip(P.Count, C.bRuns ? Alarm : Leather, Cream, -1.0, TX + TiedW + P.NameW + 12.0, TY, TH, true, 6);
 		if (P.bKnown)
 		{
 			Fill(TX, TY + TH, TW, 3.0, Leather, 5);
@@ -3168,6 +3238,12 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 		}
 		if (!bControlsOnTop)
 		{
+			// (first in the plainer screen's row, as under the clock: SCREENS8-3)
+			const bool bAllBack = !Clip.Deploying() && MayAllBack(S);
+			if (bClear && bAllBack)
+			{
+				Ends.Add({ TEXT("ALL FALL BACK"), TEXT("L"), TEXT("general:allback"), false });
+			}
 			if (!Clip.Deploying())
 			{
 				// (groups on the number keys, release 2: the pace's buttons lose their number marks and one small muted
@@ -3192,7 +3268,7 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 				Ends.Add({ TEXT("HILL VIEW"), TEXT("I"), TEXT("general:hillview"), S.GeneralEye.HillView() });
 				Ends.Add({ TEXT("LOCK ON"), TEXT("J"), TEXT("general:lockon"), LockLit(S) });
 			}
-			if (!Clip.Deploying() && !G.bAllBack && !HisBroke(&S))
+			if (!bClear && bAllBack)
 			{
 				Ends.Add({ TEXT("ALL FALL BACK"), TEXT("L"), TEXT("general:allback"), false });
 			}
@@ -3355,13 +3431,14 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 			// cards: each ran on over the next card's name, and the last card's under the arrow; campaign battles of
 			// Germany's and Italy's drawn in the cloud, 25 December 2026. First it takes shorter words still and loses the
 			// gaps after them ("PZ.REGT.13", "101ST ABN.", "1ST INF.RGT."); a name too long even so is cut with three dots,
-			// its end kept where the end says which it is (a number, or a gun team's MGS or MORTARS). A name over its
+			// its end kept where the end says which it is (a number, the letter of COMBAT COMMAND A, B or R, or a gun team's
+			// MGS or MORTARS). A name over its
 			// neighbour's is no name for either, and the whole of it stands on the plate that comes up under the pointer.
 			// A name that only crowds its card's margin stays as it was.)
 			const double NameRoom = CW - 8.0 - TiedW;
 			if (WideOf(Name, LineFace) > NameRoom)
 			{
-				static const TCHAR* const Shortest[][2] = { { TEXT(". "), TEXT(".") }, { TEXT("PANZER-"), TEXT("PZ.") }, { TEXT("AIRBORNE"), TEXT("ABN.") }, { TEXT("REGT."), TEXT("RGT.") } };
+				static const TCHAR* const Shortest[][2] = { { TEXT(". "), TEXT(".") }, { TEXT("PANZER-"), TEXT("PZ.") }, { TEXT("AIRBORNE"), TEXT("ABN.") }, { TEXT("REGT."), TEXT("RGT.") }, { TEXT("COMMAND"), TEXT("CMD.") } };
 				FString Tried = Name;
 				for (const auto& Pair : Shortest)
 				{
@@ -3383,7 +3460,7 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 					{
 						--Last;
 					}
-					if (Last > 0 && (!T.Team.empty() || (Name[Last + 1] >= TEXT('0') && Name[Last + 1] <= TEXT('9'))))
+					if (Last > 0 && (!T.Team.empty() || Last == Name.Len() - 2 || (Name[Last + 1] >= TEXT('0') && Name[Last + 1] <= TEXT('9'))))
 					{
 						Tail = Name.Mid(Last);
 						Name = Name.Left(Last);
@@ -3447,9 +3524,10 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 				DrawChip(StateWords, StatePaper, StateInk, -1.0, Right - StateW, LineY, ChipH, true, 14);
 				Right -= StateW + 4.0;
 			}
-			else if (T.bHidden)
+			else if (T.bHidden && !(bClear && T.OrderKind == "withdraw"))
 			{
-				// (hidden in woods from the enemy: Brian's forest mark on the tile, 22 November 04:19Z)
+				// (hidden in woods from the enemy: Brian's forest mark on the tile, 22 November 04:19Z. The plainer screen: not
+				// on one that falls back through them, which lies in wait for nobody and needs the room for its words)
 				Forest(Right - 18.0, LineY, 18.0, LeafInk, 14);
 				Right -= 22.0;
 			}
@@ -4200,6 +4278,10 @@ void SLandBattleScreen::PaintFieldNote(const FGeometry& Geometry, FSlateWindowEl
 		{
 			const LandCommand::General& Clip = S.General.Clipboard;
 			const std::vector<int> Hand = Clip.Chosen();
+			// (the one in his hand; else one that stands well inside his view, for the first tag of all was often one kept at
+			// the picture's edge for a unit out of sight, half under the paper: the hills of Calabria, drawn 26 December
+			// 2026. Of several the same one from frame to frame.)
+			int Best = -1, Of = -1;
 			for (const FTagBox& B : TagBoxes)
 			{
 				const LandCommand::Tag* T = Clip.TagOf(B.Block);
@@ -4207,15 +4289,15 @@ void SLandBattleScreen::PaintFieldNote(const FGeometry& Geometry, FSlateWindowEl
 				{
 					continue;
 				}
-				const bool bInHand = HandHas(Hand, B.Block);
-				if (!bAim || bInHand)
+				const double MidX = (B.Rect.Left + B.Rect.Right) * 0.5, MidY = (B.Rect.Top + B.Rect.Bottom) * 0.5;
+				const bool bInside = MidX > Size.X * 0.3 && MidX < Size.X * 0.88 && MidY > Size.Y * 0.15 && MidY < Size.Y * 0.85;
+				const int Rank = HandHas(Hand, B.Block) ? 2 : bInside ? 1 : 0;
+				if (Rank > Best || (Rank == Best && B.Block < Of))
 				{
+					Best = Rank;
+					Of = B.Block;
 					AimAt = B.Rect;
 					bAim = true;
-				}
-				if (bInHand)
-				{
-					break;
 				}
 			}
 		}
@@ -5508,7 +5590,11 @@ FReply SLandBattleScreen::OnKeyDown(const FGeometry& Geometry, const FKeyEvent& 
 	}
 	if (Key == EKeys::Enter && S->bCard)
 	{
-		Scene->Press(TEXT("continue"));
+		// (a key still held from SKIP TO THE RESULT must not put the card away unread)
+		if (!Event.IsRepeat())
+		{
+			Scene->Press(TEXT("continue"));
+		}
 		return FReply::Handled();
 	}
 	// (SCREEN-4: a live battle that has stopped coming through: ENTER his staff finish it, ESC he leaves it; back with the
@@ -5524,6 +5610,24 @@ FReply SLandBattleScreen::OnKeyDown(const FGeometry& Geometry, const FKeyEvent& 
 		if (!Event.IsRepeat())
 		{
 			Scene->GeneralDo(TEXT("pursue"));
+		}
+		return FReply::Handled();
+	}
+	// (and Enter ends the battle there: his staff leads the chase, unseen)
+	if (Key == EKeys::Enter && AfterAsking(S))
+	{
+		if (!Event.IsRepeat())
+		{
+			Scene->GeneralDo(TEXT("skipchase"));
+		}
+		return FReply::Handled();
+	}
+	// (his army beaten and chased, or chasing the beaten one: Enter skips to the result, over his map and the film alike)
+	if (Key == EKeys::Enter && HisLeave(S))
+	{
+		if (!Event.IsRepeat())
+		{
+			Scene->GeneralDo(HisChase(S) ? TEXT("skipchase") : TEXT("endbattle"));
 		}
 		return FReply::Handled();
 	}

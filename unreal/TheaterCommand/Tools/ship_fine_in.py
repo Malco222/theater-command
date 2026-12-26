@@ -18,6 +18,7 @@ A .shp is the four letters "SHP1", the length of what follows once unpacked (uin
   points x int8 for the facing's x, then y, then z, in 127ths, each less the one before it (wrapping);
   points x uint8 for paint, wear, soot, salt, shade (255ths), group;
   triangles x 3 corners, each as a varint of (highest corner seen yet, plus one, less this corner).
+Her paint is cut clean along her waterline and her boat bays are shut on the way in (ship_paint_lines.py, which also does it to ships already here).
 Groups: 0 her hull; for turret K (her turrets in the .json's order) 1 + 2K its house and all that rides on it, and
 2 + 2K its guns, which rise and run back together.
 """
@@ -31,6 +32,7 @@ import zlib
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "tools", "battle-models"))
+import ship_paint_lines  # noqa: E402  (the clean edges between her hull's paint, the black band at her waterline and the red under it)
 import turnout  # noqa: E402  (whether her hull's plates all look outward: the game draws a plate from its face only)
 
 FORMS = ("near", "mid", "far")
@@ -105,7 +107,8 @@ def varints(values):
     return out[keep].tobytes()
 
 
-def pack(mesh, group_of_part):
+def pack(mesh, group_of_part, lines=None):
+    """A form's file; lines: her paint lines (ship_paint_lines.lines_of), and the paint is cut clean along them."""
     points = np.array(mesh["points"], np.float64).reshape(-1, 3)
     facings = np.array(mesh["facings"], np.float64).reshape(-1, 3)
     n = len(points)
@@ -135,7 +138,18 @@ def pack(mesh, group_of_part):
     flat = np.all(a == b, 1) | np.all(b == c, 1) | np.all(a == c, 1)
     corners = corners.reshape(-1, 3, rows.shape[1])[~flat]
     order = np.argsort(corners[:, 0, -1], kind="stable")  # (group by group; within one, the file's own order)
-    corners = corners[order].reshape(-1, rows.shape[1])
+    corners = corners[order]
+    if lines is not None:
+        corners = ship_paint_lines.cut(corners, lines, least, size)[0]
+        ship_paint_lines.shut(corners, lines["names"], least, size)
+    data, m, tall = seal(corners, least, size)
+    return data, m, tall, int(flat.sum()), int(torn.sum()), n
+
+
+def seal(corners, least, size):
+    """The file's bytes, its points and its triangles: corners is triangles x 3 x 12 whole numbers (place, facing, paint,
+    wear, soot, salt, shade, group), the groups in turn; least and size are the box."""
+    corners = corners.reshape(-1, corners.shape[-1])
     # one point for each different corner, numbered as it is first met
     as_bytes = np.ascontiguousarray(corners).view(np.dtype((np.void, corners.dtype.itemsize * corners.shape[1]))).ravel()
     _, first, back = np.unique(as_bytes, return_index=True, return_inverse=True)
@@ -157,7 +171,7 @@ def pack(mesh, group_of_part):
         raw.append(kept[:, k].astype(np.uint8).tobytes())
     raw.append(varints(codes))
     raw = b"".join(raw)
-    return b"SHP1" + struct.pack("<I", len(raw)) + zlib.compress(raw, 9), m, len(index) // 3, int(flat.sum()), int(torn.sum()), n
+    return b"SHP1" + struct.pack("<I", len(raw)) + zlib.compress(raw, 9), m, len(index) // 3
 
 
 def main(out, paths):
@@ -182,8 +196,9 @@ def main(out, paths):
         head["turrets"] = turrets
         head["sockets"] = [{k: s[k] for k in ("name", "at", "facing") if k in s} for s in model["sockets"]]
         head["forms"] = {}
+        lines = ship_paint_lines.lines_of(pack(model["near"], group)[0], model["paint_names"])
         for form in FORMS:
-            data, points, tris, flat, torn, was = pack(model[form], group)
+            data, points, tris, flat, torn, was = pack(model[form], group, lines)
             with open(os.path.join(out, "%s.%s.shp" % (name, form)), "wb") as f:
                 f.write(data)
             head["forms"][form] = {"points": points, "triangles": tris}

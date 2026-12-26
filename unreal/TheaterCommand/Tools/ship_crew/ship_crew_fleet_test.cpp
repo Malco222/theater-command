@@ -20,6 +20,7 @@
 #include <functional>
 #include <iterator>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -111,6 +112,68 @@ namespace
 		}
 	}
 
+
+	/** A shell on the roof of a main turret, trained as she fires: whoever stands up there is down, and nobody a deck's length off is
+	 * for it. Returns how many stood on it. */
+	int OnTheRoof(const std::string& Name, const std::shared_ptr<const Plan>& P)
+	{
+		int Best = 0, House = -1;
+		for (int H = 0; H < 8; ++H)
+		{
+			int Men = 0;
+			for (const Post& M : P->Posts) Men += M.Group == 1 + 2 * H ? 1 : 0;
+			if (Men > Best) { Best = Men; House = H; }
+		}
+		if (House < 0) return 0;
+		Place Mean;
+		for (const Post& M : P->Posts) if (M.Group == 1 + 2 * House) Mean = { Mean.X + M.At.X / Best, Mean.Y + M.At.Y / Best, Mean.Z + M.At.Z / Best };
+		Fleet F;
+		F.Lay(3, P, F.KindOf("USA", P->bCarrier, false), 21u);
+		Lying L;
+		L.Rest = L.Fore = FrameOf({}, 0.0, 0.0, 0.0);
+		// (the men's own middle is off her pivot, so that a turret laid the other way round has them elsewhere)
+		const Place Pivot { Mean.X - 3.0, Mean.Y, 0.0 };
+		for (int H = 0; H <= House; ++H) L.Houses.push_back({ Pivot, 1.9 });
+		const Place Hit { Pivot.X + 3.0 * std::cos(1.9), Pivot.Y + 3.0 * std::sin(1.9), Mean.Z };
+		std::vector<std::vector<Foreseen>> Before, After;
+		const Eye From = EyeOf({ 0.0, -0.5 * P->Long - 30.0, 15.0 }, {}, 1250.0);
+		Picture Out;
+		for (int K = 0; K < 90; ++K)
+		{
+			const double T = 100.0 + K / 30.0;
+			if (K == 30)
+			{
+				Happening Blow;
+				Blow.At = T;
+				Blow.Hard = 3.0;
+				Blow.Roof = House;
+				Blow.Foot = Hit;
+				F.Tell(3, Blow);
+			}
+			F.Begin(T, From);
+			if (F.Sees(3, {})) F.Lies(3, L);
+			F.End(Out);
+			if (K == 29) F.Foresee(3, 0.5, 0, -1.0, Before);
+			if (K == 89) F.Foresee(3, 0.5, 0, -1.0, After);
+		}
+		std::set<int> Alive;
+		if (!After.empty()) for (const Foreseen& M : After[0]) Alive.insert(M.Whose);
+		int Stood = 0, Fell = 0, Far = 0;
+		if (!Before.empty())
+		{
+			for (const Foreseen& M : Before[0])
+			{
+				const double Off = std::hypot(Apart({ M.Feet.X, M.Feet.Y, 0.0 }, { Hit.X, Hit.Y, 0.0 }), 1.5 * (M.Feet.Z - Hit.Z));
+				Stood += Off < 4.0 ? 1 : 0;
+				Fell += Off < 4.0 && !Alive.count(M.Whose) ? 1 : 0;
+				Far += Off > 20.0 && !Alive.count(M.Whose) ? 1 : 0;
+			}
+		}
+		Hold(Stood * 2 >= Best, Name, "only " + std::to_string(Stood) + " of " + std::to_string(Best) + " men are found on the roof of a turret laid aside");
+		Hold(Fell * 2 >= Stood && Fell > 0, Name, "a shell on a turret's roof, and only " + std::to_string(Fell) + " of the " + std::to_string(Stood) + " men up there fall");
+		Hold(Far == 0, Name, std::to_string(Far) + " men fall 20 m from a shell on a turret's roof");
+		return Best;
+	}
 
 	/** A film's cut to a gun: the scene lays it on its plane at once and her crew a second time with the clock unchanged. Her men are
 	 * about her in that same picture, nobody has raced there, and whoever films them is told where they are. */
@@ -211,6 +274,88 @@ namespace
 		for (const Foreseen& M : Now[0]) Away += M.bThere && Stood.count(M.Whose) && Apart(Stood[M.Whose], M.Feet) > 1.0 ? 1 : 0;
 		Hold(Away <= 1 + static_cast<int>(P->Posts.size()) / 20, Name, std::to_string(Away) + " at their posts are not where they were before a miss");
 	}
+
+	/** She rolls over to starboard, watched from her port side: whoever goes over that rail then slides down her side, is drawn all the
+	 * way (Slides says where), and is in the sea at the end of it: the scene's own men go on as the scene's, the others here.
+	 * bAir: an air battle's ship, whose men all are this one's. Returns how many came down her side for the scene. */
+	int RollsOver(const std::string& Name, const std::shared_ptr<const Plan>& P, bool bAir)
+	{
+		Fleet F;
+		F.bOwnWater = bAir;
+		F.Lay(3, P, F.KindOf("ITA", P->bCarrier, false), 77u);
+		constexpr double Dt = 1.0 / 30.0;
+		struct Gone { Place At; bool bIn = false, bOver = false; double Since = 0.0; };
+		std::map<uint32_t, Gone> Mine;
+		Picture Out;
+		int Came = 0, InWater = 0;
+		for (int K = 0; K * Dt < 48.0; ++K)
+		{
+			const double T = 200.0 + K * Dt, On = K * Dt, After = std::max(0.0, On - 14.0);
+			Lying L;
+			L.Goes = { 2.0, 0.0, -0.05 };
+			L.Rest = L.Fore = FrameOf({ 2.0 * On, 0.0, -0.05 * After }, 0.0, std::min(80.0, 3.0 * After), 0.0);
+			if (K == 60) F.Tell(3, { Happening::Is::Lose, T, 0.0, -1, 1.0, true, 0 });
+			// (an air battle's ship is heading as this one is, and her port side is at -Y)
+			F.Begin(T, EyeOf({ 2.0 * On, -0.5 * P->Beam - 70.0, 14.0 }, { 2.0 * On, 0.0, 4.0 }, 1250.0));
+			if (F.Sees(3, L.Rest.At)) F.Lies(3, L);
+			F.End(Out);
+			Check(Name, Out, F, Dt);
+			InWater = std::max(InWater, Out.InWater);
+			// (nobody is shown by the clip that begins upright on the sea's face, however far he fell)
+			for (const Picture::Row& R : Out.Rows)
+			{
+				for (const Drawn& M : R.Men) Hold(M.Now.A < FirstPose(Move::Plunge) || M.Now.A >= FirstPose(Move::Plunge) + PosesOf(Move::Plunge), Name, "a man stands on the sea before he sinks");
+			}
+			// (whoever is the scene's from here on is drawn until he is under, on his way down all the while. Until 26 December he
+			// was gone the moment he touched the water, and the scene's man stood up on it in his place)
+			for (auto& [Whose, His] : Mine)
+			{
+				// (and those near the picture's edge may be out of it)
+				His.bOver = His.bOver || (His.bIn && std::fabs(His.At.X - 2.0 * On) > 45.0);
+				if (!His.bIn || His.bOver) continue;
+				// (further off than he sinks between two pictures, it is another man)
+				double Least = His.At.Z < L.SeaZ - 0.01 ? 0.6 : 1.0;
+				const auto In = [](int Pose, Move What) { return Pose >= FirstPose(What) && Pose < FirstPose(What) + PosesOf(What); };
+				const Drawn* Him = nullptr;
+				for (const Picture::Row& R : Out.Rows)
+				{
+					for (const Drawn& M : R.Men)
+					{
+						const double Off = Apart(M.Now.At, His.At);
+						if (Off < Least && (In(M.Now.A, Move::Drop) || In(M.Now.A, Move::Slip))) { Least = Off; Him = &M; }
+					}
+				}
+				Hold(Him || His.At.Z < L.SeaZ - 0.75, Name, "a man is gone " + std::to_string(L.SeaZ - His.At.Z) + " m under the sea's top");
+				Hold(!Him || Him->Now.At.Z < His.At.Z - 0.5 * Dt, Name, "a man who slid into the sea stands on it");
+				His.bOver = !Him || Him->Now.At.Z < L.SeaZ - 0.95;
+				if (Him) His.At = Him->Now.At;
+			}
+			if (!bAir && On > 20.0 && K % 10 == 0)
+			{
+				Place At;
+				uint32_t Whose = 0;
+				bool bSlides = false;
+				if (F.GoesOver(3, ((K / 10 * 37) % 80 - 40) * 0.01 * P->Long, -1, 0.3 * P->Long, At, Whose, bSlides) && bSlides) Mine[Whose] = { At, false, false, On };
+			}
+			for (auto& [Whose, His] : Mine)
+			{
+				if (His.bIn) continue;
+				Place At;
+				const Fleet::Slide Now = F.Slides(3, Whose, At);
+				Hold(Now != Fleet::Slide::Nowhere, Name, "a man on her side is lost sight of");
+				if (Now == Fleet::Slide::Nowhere) { His.bIn = true; continue; }
+				Hold(Apart(At, His.At) < 16.0 * Dt + 0.12, Name, "a man on her side leaps " + std::to_string(Apart(At, His.At)) + " m");
+				His.At = At;
+				if (Now != Fleet::Slide::InSea) continue;
+				His.bIn = true;
+				++Came;
+				Hold(std::fabs(At.Z - L.SeaZ) < 1.0, Name, "a man goes into the sea " + std::to_string(At.Z - L.SeaZ) + " m over it");
+				Hold(On - His.Since < 14.0, Name, "a man is " + std::to_string(On - His.Since) + " s on her side");
+			}
+		}
+		if (bAir) Hold(InWater >= 3, Name, "only " + std::to_string(InWater) + " in the water beside a ship that rolls over");
+		return Came;
+	}
 }
 
 int main(int Argc, char** Argv)
@@ -231,6 +376,7 @@ int main(int Argc, char** Argv)
 	std::vector<std::shared_ptr<const Plan>> Plans;
 	double All = 0.0, Worst = 0.0, Catch = 0.0;
 	long Frames = 0;
+	int Roofs = 0;
 	auto Timed = [](const std::function<void()>& Do)
 	{
 		const auto From = std::chrono::steady_clock::now();
@@ -352,7 +498,15 @@ int main(int Argc, char** Argv)
 		if (!bBoat) Hold(Splashed >= 4 && Splashed <= static_cast<int>(P->Posts.size()) + 60, Name, std::to_string(Splashed) + " splashes");
 
 		if (!P->Turning.empty()) AtACut(Name, P);
+		Roofs += OnTheRoof(Name, P) > 0 ? 1 : 0;
 		Splash(Name, P);
+		{
+			size_t Ways = 0;
+			for (const RailPlace& R : P->Rails[0]) Ways += R.Plates.empty() ? 0u : 1u;
+			const int Came = RollsOver(Name, P, false);
+			if (Ways >= 80) Hold(Came >= 2, Name, "only " + std::to_string(Came) + " of the scene's men came down her side as she rolled over");
+			if (!bBoat) RollsOver(Name, P, true);
+		}
 
 		// First seen three minutes after she was lost, against one watched all the way: about as many still aboard.
 		if (!bBoat)
@@ -429,6 +583,7 @@ int main(int Argc, char** Argv)
 		std::printf("all %zu ships before one eye: up to %d men on %d ships drawn; a frame %.3f ms, the longest %.2f ms\n", Plans.size(), Most, Ships, Full / 899.0, FullWorst);
 	}
 	std::printf("a frame of one ship near by: %.3f ms, the longest %.2f ms; one first seen 140 s after she was lost: %.2f ms at most\n", All / std::max(1L, Frames), Worst, Catch);
+	std::printf("%d ships of these with men on a main turret's roof\n", Roofs);
 	std::printf("%d of %d held\n", Asked - Wrong, Asked);
 	return Wrong == 0 && Asked > 0 ? 0 : 1;
 }

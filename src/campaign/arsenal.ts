@@ -29,12 +29,12 @@ import { TECH, hasTech, locked, paraCount, whyNoPara } from './tech';
 import { eliteCount, eliteGate, eliteOf, eliteRule, priceOf, specialsOf, whyNoElite, type Elite } from './traits';
 import { abroad } from './exile';
 import { besieged } from './siege';
-import { townName } from './towns';
+import { inOrAt, townName } from './towns';
 import { allied, atWar, headline, theName } from './game';
 import { majorsOf } from './diplomacy';
 import { stopOf } from './history';
 import { turnToDate } from '../core/ticket';
-import { NAVY, fleetsOf, foundFleet, liftLeft, shipCount } from './navy';
+import { fleetName, NAVY, fleetsOf, foundFleet, liftLeft, shipCount } from './navy';
 import { onPlans, whyNoPlans } from './plans';
 import { chartDist } from './wrap';
 import { mendStars } from './stars';
@@ -157,6 +157,20 @@ export function rifleSitesOpen(g: Game, nat: string): Region[] {
     .sort((a, b) => Number(b.cap) - Number(a.cap) || b.fac - a.fac || a.id - b.id);
 }
 
+/**
+ * The next level of rifle works a country would order, the cheapest first: where, which level, its price and its months;
+ * null where it has rifles enough by its record, or no place left for one. (The second night of whole campaigns,
+ * 26 December 2026: China with 12,019 in the treasury and rifles for a corps in nine turns was told that its idle money
+ * would pay for a bomber wing.)
+ */
+export function rifleWorksNext(g: Game, nat: string): { region: number; level: number; cost: number; months: number; why: string | null } | null {
+  const spec = ARSENAL.works.rifles, level = (r: Region): number => rifleWorksMark(g, r.id) + queued(g, nat, 'rifles', r.id) + 1;
+  const r = rifleSitesOpen(g, nat).reduce<Region | null>((x, y) => (x && level(x) <= level(y) ? x : y), null);
+  if (!r || !spec) return null;
+  const cost = priceOf(g, nat, 'work:rifles', spec.cost[Math.min(TOP, level(r))]);
+  return { region: r.id, level: level(r), cost, months: quickTurns(g, 'rifles', spec.months), why: g.nations[nat].pp < cost ? POOR : null };
+}
+
 /** "Chungking", "Chungking and Hankow", "Chungking, Hankow and Changteh". */
 const listed = (names: string[]): string => (names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
 
@@ -240,7 +254,7 @@ export function worksRate(g: Game, nat: string, wing: Wing): number {
 export function whyNoWorks(g: Game, nat: string, wing: Wing): string | null {
   const name = g.nations[nat].name;
   // (Release 2, quickbuild.ts, behind its switch: a country builds aircraft where it has the factories, whatever its record.)
-  if (worksAreFactories(g)) return buildsWing(g, nat, wing) ? null : `Needs a city with ${plural(quickNeeds(g, wing, ARSENAL.air[wing].factories), 'factory', 'factories')}.`;
+  if (worksAreFactories(g)) return buildsWing(g, nat, wing) ? null : `Needs a town with ${plural(quickNeeds(g, wing, ARSENAL.air[wing].factories), 'factory', 'factories')}.`;
   const w = SMALL().works[nat];
   if (!w || (w.ftr === null && w.bmr === null)) return `${name} has no aircraft industry: more aircraft come only from abroad.`;
   const from = w[wing], other: Wing = wing === 'ftr' ? 'bmr' : 'ftr';
@@ -729,7 +743,10 @@ const POOR = 'The treasury cannot cover it.';
  */
 export function offers(g: Game, nat: string, sel = -1): Offer[] {
   // (Release 2, wider.ts: a refusal for want of men says where more can be called up. As it was with that switch off.)
-  return listOffers(g, nat, sel).map((o) => ({ ...o, why: widerHint(g, nat, o.why), poor: o.why === POOR }));
+  const list = (): Offer[] => listOffers(g, nat, sel).map((o) => ({ ...o, why: widerHint(g, nat, o.why), poor: o.why === POOR }));
+  // (Speed, 26 December 2026: a province's card asked for this list four times over, the BUILD screen five. Once a look, look.ts.)
+  const L = lookAt(g);
+  return L ? L.once(`offers ${nat} ${sel}`, list) : list();
 }
 
 /** How the refusal of a corps the reserve of men cannot fill begins. */
@@ -738,7 +755,14 @@ export const NO_MEN = 'The reserve is short of men';
 /** Why no place at home can raise a corps of this kind: every line at work (release 2, lines.ts), or no such place. */
 const noSite = (g: Game, nat: string, kind: string, need: number): string =>
   busyWords(g, nat, kindSlot(g, kind), (x) => canRaiseKind(g, nat, x, kind, need))
+  ?? shutIn(g, nat)
   ?? (need ? `Needs a home province with ${plural(need, 'factory', 'factories')}. Build factories in a city first.` : 'There is no home ground left to raise troops on.');
+/** (A war as Poland, November 1939: Warsaw held out alone, and BUILD said "There is no home ground left".) All the home ground he holds lies under siege: which town, or how many. Null where any other is left, or none at all. */
+function shutIn(g: Game, nat: string): string | null {
+  const home = g.regions.filter((r) => isHome(g, nat, r) && !r.overseas);
+  if (!home.length || !home.every((r) => besieged(g, r))) return null;
+  return home.length === 1 ? `${townName(home[0])} is under siege: no troops can be raised there until the ring is broken.` : 'Every town you hold at home is under siege: no troops can be raised until a ring is broken.';
+}
 
 function listOffers(g: Game, nat: string, sel: number): Omit<Offer, 'poor'>[] {
   const n = g.nations[nat];
@@ -746,7 +770,7 @@ function listOffers(g: Game, nat: string, sel: number): Omit<Offer, 'poor'>[] {
   const poor = (cost: number): string | null => (n.pp < cost ? POOR : null);
   // Every new corps is filled from the reserve of men (the grand campaign).
   // (A nation with a scale of its own says it in divisions' worth, the class at its own scale: manpower.ts noMenWords.)
-  const noMen = (divs: number): string | null => (raisable(g, nat, divs) < 1 ? noMenWords(nat, divs, menLeft(g, nat), classNow(g, nat, govMul(g, nat, 'men'))) ?? `${NO_MEN}: this takes ${menWords(divs * MEN_PER_DIV)} and ${menWords(menLeft(g, nat) * MEN_PER_DIV)} are left. ${menWords(classNow(g, nat, govMul(g, nat, 'men')) * MEN_PER_DIV)} come of age each month.` : null);
+  const noMen = (divs: number): string | null => (raisable(g, nat, divs) < 1 ? noMenWords(nat, divs, menLeft(g, nat), classNow(g, nat, govMul(g, nat, 'men'))) ?? `${NO_MEN}: this takes ${menWords(divs * MEN_PER_DIV)} and ${menLeft(g, nat) * MEN_PER_DIV >= 1 ? menWords(menLeft(g, nat) * MEN_PER_DIV) : 'none'} are left. ${menWords(classNow(g, nat, govMul(g, nat, 'men')) * MEN_PER_DIV)} come of age each month.` : null);
   const menFor = (divs: number): { men?: number } => (menRules(g) ? { men: divs * MEN_PER_DIV } : {});
   // And armed from the store of rifles, where the nation keeps one (rifles.ts): a store too short refuses the order.
   // (The refusal names the order by its kind: "this brigade" for a support team, "this corps" for the rest; rifles.ts.)
@@ -869,7 +893,7 @@ function listOffers(g: Game, nat: string, sel: number): Omit<Offer, 'poor'>[] {
     const joins = at >= 0 ? fleetAt(g, nat, at, wing) : null;
     const home = priceOf(g, nat, `air:${wing}`, spec.cost);
     const cost = seller ? Math.round(home * ABROAD()!.price) : home;
-    const where = at < 0 ? '' : joins ? `Joins ${joins.name} at ${g.regions[at].name}.` : airWar(g) ? `Forms a new air group on the airfield at ${g.regions[at].name}.` : `Founds a new air fleet on the airfields of ${g.regions[at].name}.`;
+    const where = at < 0 ? '' : joins ? `Joins ${joins.name} ${inOrAt(g.regions[at])}.` : airWar(g) ? `Forms a new air group on the airfield ${inOrAt(g.regions[at])}.` : `Founds a new air fleet on the airfields of ${g.regions[at].name}.`;
     out.push({
       key: `air:${wing}`, group: 'air', label: spec.label, blurb: spec.blurb, size: `${spec.count} ${wing === 'ftr' ? 'fighters' : 'bombers'}`, cost, months: seller ? abroadMonths(g, nat, wing) : line >= 0 ? cityTurns(g.regions[line], quickTurns(g, wing, spec.months)) : small && built ? worksMonths(g, nat, wing) : quickTurns(g, wing, spec.months),
       upkeep: spec.count * BUDGET.upkeep.air[wing], at,
@@ -898,7 +922,7 @@ function listOffers(g: Game, nat: string, sel: number): Omit<Offer, 'poor'>[] {
       upkeep: hull === 'tp' ? 0 : spec.count * BUDGET.upkeep.ships[hull], at,
       // (The campaign playtest, 22 December 2026: the card said only where the troopships are built. A player who did not
       // know that his lift bounds his war ended 1945 with 83 corps at home, so the card says what his ships carry today.)
-      note: at < 0 ? '' : hull === 'tp' ? `Built at ${g.regions[at].name}. ${g.nations[nat].sealift > 0 ? `Your ships carry ${g.nations[nat].sealift} corps a month now` : 'You have no troopships yet'}.` : fleet ? `Laid down at ${g.regions[at].name}. Joins the ${fleet.name}.` : `Laid down at ${g.regions[at].name}. Forms a new fleet there.`,
+      note: at < 0 ? '' : hull === 'tp' ? `Built ${inOrAt(g.regions[at])}. ${g.nations[nat].sealift > 0 ? `Your ships carry ${g.nations[nat].sealift} corps a month now` : 'You have no troopships yet'}.` : fleet ? `Laid down ${inOrAt(g.regions[at])}. Joins the ${fleet.name}.` : `Laid down ${inOrAt(g.regions[at])}. Forms a new fleet there.`,
       why: noPlans ?? held?.why ?? (at < 0 ? busyWords(g, nat, 'slip', (x) => canLay(g, nat, x, spec.yard)) ?? `Needs a shipyard of level ${spec.yard} in one of your home ports.` : full ? 'The nation has all the troopships its ports can handle.' : poor(cost)),
     });
   }
@@ -922,7 +946,7 @@ function listOffers(g: Game, nat: string, sel: number): Omit<Offer, 'poor'>[] {
     const why = ceiling ?? (!r ? pick : (quick(g) ? abroad(g, nat, r) : r.overseas) ? 'Factories are built in the home country.' : whyNotWorksHere(g, nat, r, 'Factories are built in the home country.', !isCity(r) ? notCity : null) ?? (!isCity(r) ? notCity : have >= most ? `${r.name} has room for no more new factories.` : poor(cost)));
     const carry = factoryCeiling(g, nat);
     const said = carry !== null && carry > 0 && !ceiling ? ` ${g.nations[nat].name} has ${factoriesHeld(g, nat).held + factoriesHeld(g, nat).building} of the ${plural(carry, 'factory', 'factories')} its industry can carry in this war.` : '';
-    out.push({ key: 'work:factory', group: 'works', label: W.factory.label, blurb: W.factory.blurb, size: 'one factory', cost, months: quickTurns(g, 'factory', W.factory.months), upkeep: 0, at: r ? r.id : -1, note: r ? `${r.name} has ${plural(r.fac, 'factory', 'factories')}${have ? `, ${have} of ${most} new ones built or building` : ''}.${said}` : '', why });
+    out.push({ key: 'work:factory', group: 'works', label: W.factory.label, blurb: W.factory.blurb, size: 'one factory', cost, months: quickTurns(g, 'factory', W.factory.months), upkeep: 0, at: r ? r.id : -1, note: r ? `${r.name} has ${r.fac ? plural(r.fac, 'factory', 'factories') : 'no factory yet'}${have ? `, ${have} of ${most} new ones built or building` : ''}.${said}` : '', why });
   }
   const FULL = { yard: 'The shipyard at % is as large as a yard can be.', aa: 'The guns at % are as heavy as they can be.', field: 'The airfields at % are as large as they can be.', lights: 'The searchlights at % are as many as they can be.' };
   const NONE = { yard: 'no shipyard', field: 'only rough landing grounds', lights: 'no searchlights' };
@@ -1172,7 +1196,7 @@ export function deliverArsenal(g: Game, nat: string, b: Build, air?: AirDelivery
     // A new carrier joins with its aircraft aboard (the grand campaign).
     const decks = hull === 'cv' && carrierRules(g);
     if (decks) syncWings(g);
-    tell(`${cap(plural(count, `new ${NAVY.classes[hull].one}`, `new ${NAVY.classes[hull].many}`))} ${count === 1 ? 'joins' : 'join'} the ${f.name}${decks ? ', with fighters and strike aircraft aboard' : ''}.`, 'ship');
+    tell(`${cap(plural(count, `new ${NAVY.classes[hull].one}`, `new ${NAVY.classes[hull].many}`))} ${count === 1 ? 'joins' : 'join'} ${fleetName(f)}${decks ? ', with fighters and strike aircraft aboard' : ''}.`, 'ship');
     return;
   }
   const what = b.item as Work;

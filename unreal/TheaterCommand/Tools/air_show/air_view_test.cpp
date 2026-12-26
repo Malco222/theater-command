@@ -78,6 +78,16 @@ namespace
 		return Across * 1920.0 / (2.0 * Half * Z);
 	}
 
+	/** How far from the picture's middle a place is, 1 at its edge (across or up, whichever is more). */
+	double EdgeAt(const Vec& At, const Vec& Look, double Yaw, double Pitch, double Away)
+	{
+		const double H = Yaw * Pi / 180.0, P = Pitch * Pi / 180.0, Half = std::tan(27.5 * Pi / 180.0);
+		const Vec F(std::sin(H) * std::cos(P), std::cos(H) * std::cos(P), std::sin(P)), R(std::cos(H), -std::sin(H), 0.0);
+		const Vec U(R.Y * F.Z - R.Z * F.Y, R.Z * F.X - R.X * F.Z, R.X * F.Y - R.Y * F.X), D = At - (Look - F * Away);
+		const double Z = D.Dot(F);
+		return Z < 5.0 ? 9.0 : std::max(std::fabs(D.Dot(R)), std::fabs(D.Dot(U)) * 16.0 / 9.0) / (Z * Half);
+	}
+
 	/** The strategy camera with a squadron followed, as AimEye has it at the player's own zoom, turn and tilt (800 m, along his
 	 * raid, -12), and with the row on what AirView lays over it. */
 	struct Camera
@@ -92,6 +102,9 @@ namespace
 		int Anchor = -1, Cuts = 0, Jumps = 0;
 		bool bSet = false;
 		Vec Look;
+		Vec Kept; // (what the look is moved by so that the fighter held stays in the picture, AirView::Keep)
+		int Plane = -1;
+		double Seen_ = 0.0, Out = 0.0, AtEdge = 0.0; // (the counts with a fighter held; with her out of the picture, and near its edge)
 		double Away = 800.0, Fastest = 0.0, Unsteady = 0.0, Was = 0.0, Vel = 0.0;
 		// (each half second: aircraft and ships in the picture)
 		std::vector<double> Counts, Ships;
@@ -107,6 +120,7 @@ namespace
 			Told.bCut = !bSet;
 			Told.bDeep = bView;
 			const AirHold::Aim& Held = Hold.Step(Show.Planes(), Show.Groups(), Told);
+			Plane = Held.Plane;
 			if (Held.Keys.empty()) { bSet = false; return; }
 			if (Held.bCut) { bSet = false; ++Cuts; }
 			Seen.clear();
@@ -140,6 +154,10 @@ namespace
 			View_.Look = A.Focus;
 			for (const AirShow::Ship& Ship : Show.Ships()) if (!Ship.bSunk) View_.Ships.push_back(Ship.At);
 			Turn = View.Step(Show.Planes(), View_);
+			View_.Yaw = Yaw + Turn.Yaw;
+			View_.Pitch = -12.0 + Turn.Pitch;
+			View_.Look = Look;
+			Kept = View.Keep(Show.Planes(), View_);
 			const double Now = Round(Turn.Yaw - Was) / Dt;
 			if (!bCut)
 			{
@@ -154,10 +172,19 @@ namespace
 		{
 			if (!bSet) return;
 			int In = 0, Afloat = 0;
+			const Vec Look_ = Look + Kept;
 			for (const AirShow::PlaneOut& Q : Show.Planes())
-				if (Q.bShown && !Q.bOnGround && PixelsAt(Q.At, Q.Span > 1.0 ? Q.Span : 12.0, Look, Yaw + Turn.Yaw, -12.0 + Turn.Pitch, Away) >= 12.0) ++In;
+			{
+				if (Plane < 0 || Q.Key != Plane || !Q.bShown || Q.bFalling) continue;
+				const double Edge = EdgeAt(Q.At, Look_, Yaw + Turn.Yaw, -12.0 + Turn.Pitch, Away);
+				Seen_ += 1.0;
+				Out += Edge > 1.0 ? 1.0 : 0.0;
+				AtEdge += Edge > 0.8 ? 1.0 : 0.0;
+			}
+			for (const AirShow::PlaneOut& Q : Show.Planes())
+				if (Q.bShown && !Q.bOnGround && PixelsAt(Q.At, Q.Span > 1.0 ? Q.Span : 12.0, Look_, Yaw + Turn.Yaw, -12.0 + Turn.Pitch, Away) >= 12.0) ++In;
 			for (const AirShow::Ship& Ship : Show.Ships())
-				if (!Ship.bSunk && PixelsAt(Ship.At, Ship.Long, Look, Yaw + Turn.Yaw, -12.0 + Turn.Pitch, Away) >= 12.0) ++Afloat;
+				if (!Ship.bSunk && PixelsAt(Ship.At, Ship.Long, Look_, Yaw + Turn.Yaw, -12.0 + Turn.Pitch, Away) >= 12.0) ++Afloat;
 			Counts.push_back(In);
 			Ships.push_back(Afloat);
 			Lonely += In <= 2 && Afloat == 0 ? 1.0 : 0.0;
@@ -253,6 +280,8 @@ namespace
 		for (const Camera* C : { &Was, &Now })
 			std::printf("    %-9s %4.0f real s: %4.1f in the picture (aircraft of 12 px or more, ships), aircraft: a quarter %2.0f, middle %2.0f, three quarters %2.0f; two or fewer and no ship %2.0f%%; %d cuts, %d times round\n", C->bView ? "row on" : "as it was", C->Real,
 				C->Mean(), Nth(C->Counts, 0.25), Nth(C->Counts, 0.5), Nth(C->Counts, 0.75), 100.0 * C->Lonely / std::max(1.0, C->Looked), C->Cuts, C->View.Rounds);
+		for (const Camera* C : { &Was, &Now }) std::printf("    the fighter held: out of the picture %2.0f%% of the time, out of it or at its edge %2.0f%%\n", 100.0 * C->Out / std::max(1.0, C->Seen_), 100.0 * C->AtEdge / std::max(1.0, C->Seen_));
+		Check(Now.Seen_ < 20.0 || (Now.Out <= 0.04 * Now.Seen_ && Now.AtEdge <= 0.12 * Now.Seen_), "the fighter held stays in the picture", Said("out of it %.1f%% of the time, was %.1f%%", 100.0 * Now.Out / std::max(1.0, Now.Seen_), 100.0 * Was.Out / std::max(1.0, Was.Seen_)));
 		const double LonelyWas = Was.Lonely / std::max(1.0, Was.Looked), LonelyNow = Now.Lonely / std::max(1.0, Now.Looked);
 		// (over a fleet most of what is in the picture are its ships, there either way)
 		const bool bFleet = Nth(Was.Ships, 0.75) > 0.0;
@@ -426,6 +455,88 @@ namespace
 		}
 	}
 
+	/** The look goes with the fighter held (AirView::Keep), on one flown by hand. */
+	void Keeps()
+	{
+		const Vec Here(0.0, 0.0, 6000.0), Right(1.0, 0.0, 0.0), Up(0.0, 0.0, 1.0);
+		const double Half = 800.0 * std::tan(27.5 * Pi / 180.0), Dt = 1.0 / 60.0;
+		AirView::Told Told;
+		Told.Real = Dt;
+		Told.Plane = 100;
+		Told.Yaw = 0.0;
+		Told.Pitch = 0.0;
+		Told.Away = 800.0;
+		Told.Look = Here;
+		Sky In;
+		In.Put(1, 1, Here, 11.0);
+		Vec& Her = In.Planes.front().At;
+		const auto Edge = [&](const Vec& Kept) { return EdgeAt(Her, Here + Kept, 0.0, 0.0, 800.0); };
+		{
+			AirView V;
+			Her = Here + Right * (0.4 * Half) + Up * (0.4 * Half * 9.0 / 16.0);
+			for (int I = 0; I < 120; ++I) V.Keep(In.Planes, Told);
+			Check(V.Kept().Length() == 0.0, "well inside the picture: the look is not moved", "");
+			Told.Plane = -1;
+			Her = Here + Right * (2.0 * Half);
+			for (int I = 0; I < 120; ++I) V.Keep(In.Planes, Told);
+			Check(V.Kept().Length() == 0.0, "a formation held: nor there", "");
+			Told.Plane = 100;
+		}
+		for (const bool bUp : { false, true })
+		{
+			// (she pulls away at 150 metres a second, turns about and comes back)
+			AirView V;
+			double Far = 0.0, Most = 0.0, Hop = 0.0;
+			Vec One, Two;
+			for (int I = 0; I < 60 * 24; ++I)
+			{
+				const double T = I * Dt, Off = 900.0 * std::sin(2.0 * Pi * T / 24.0 * 1.0) * (bUp ? 0.6 : 1.0);
+				Her = Here + (bUp ? Up : Right) * Off;
+				const Vec Now = V.Keep(In.Planes, Told);
+				Far = std::max(Far, Edge(Now));
+				Most = std::max(Most, std::fabs(Off) / (Half * (bUp ? 9.0 / 16.0 : 1.0)));
+				if (I > 2) Hop = std::max(Hop, (Now - Two * 2.0 + One).Length() * 960.0 / Half);
+				One = Two;
+				Two = Now;
+			}
+			Check(Most > 1.8 && Far < 0.95, bUp ? "she climbs out of the picture: the look goes up with her" : "she flies out of the picture: the look goes with her", Said("%.2f of the way to its edge at the most (she went %.2f)", Far, Most));
+			Check(Hop < 1.0, "and without a jolt", Said("%.2f pixels a frame in a frame at the most", Hop));
+			Check(V.Kept().Length() < 1.0, "she is back in its middle: so is the look", Said("%.2f m", V.Kept().Length()));
+		}
+		{
+			AirView V;
+			Her = Here + Right * (1.6 * Half);
+			Told.bCut = true;
+			V.Keep(In.Planes, Told);
+			Check(Edge(V.Kept()) <= AirView::KeepAcross, "a cut to her: she is in it from the first frame", Said("%.2f of the way to its edge", Edge(V.Kept())));
+			Told.bCut = false;
+			// (another of her squadron is looked at, on the other side: over to her, no faster than KeepMost)
+			Sky Two;
+			Two.Put(1, 2, Here, 11.0);
+			Two.Planes[0].At = Her;
+			Two.Planes[1].At = Here - Right * (1.6 * Half);
+			Told.Plane = 101;
+			double Fast = 0.0, Past = 0.0;
+			Vec Was = V.Kept();
+			for (int I = 0; I < 60 * 6; ++I)
+			{
+				const Vec Now = V.Keep(Two.Planes, Told);
+				Fast = std::max(Fast, (Now - Was).Length() / Dt / Half);
+				Past = std::max(Past, EdgeAt(Two.Planes[1].At, Here + Now, 0.0, 0.0, 800.0) < 0.6 ? 1.0 : 0.0);
+				Was = Now;
+			}
+			Check(Fast <= AirView::KeepMost * 1.01 && Past == 0.0 && EdgeAt(Two.Planes[1].At, Here + Was, 0.0, 0.0, 800.0) <= AirView::KeepAcross + 0.001, "over to another: at a walk, not past her", Said("%.2f half pictures a second at the most", Fast));
+			V.KeepNone();
+			Check(V.Kept().Length() == 0.0, "the look somebody else's: nothing kept", "");
+			for (const double Long : { 0.5, 2.0, 0.0 })
+			{
+				Told.Real = Long;
+				for (int I = 0; I < 20; ++I) V.Keep(Two.Planes, Told);
+				Check(std::isfinite(V.Kept().X) && V.Kept().Length() < 2.0 * Half, "a long frame, or none: it holds", Said("%.1f s, %.0f m", Long, V.Kept().Length()));
+			}
+		}
+	}
+
 	// ---- The scene's side, read from its source ----
 	size_t Count(const std::string& Text, const std::string& What)
 	{
@@ -457,7 +568,10 @@ namespace
 		const size_t Own = Scene.find("Down = Pitch, Heading = Yaw;"), Asked = Scene.find("FightViewLook(Real, Focus, Away, Heading, Down);"), Faced = Scene.find("const FRotator Facing(Down, Heading, 0.0);");
 		Check(Own < Asked && Asked < Faced && Faced != std::string::npos && Count(Scene, "FightViewLook(") == 1, "laid over his own turn and tilt in the strategy camera alone, before the eye is placed", "");
 		// (each switch's Off leaves the state it had: nothing before the row's own test)
-		for (const char* Of : { "void AAirBattle::FightViewLook(", "void AAirBattle::FightViewTaken(" })
+		const size_t Eased = Scene.find("const AirShow::Vec LookWas = AirShow::Vec(LookAt.Y / U, LookAt.X / U, LookAt.Z / U) - S.View.Kept();"), Moved = Scene.find("const AirShow::Vec LookNow = FightViewKeep(Real, S.Over.Look(LookWas, Focus, Real), Away, Heading, Down);"),
+			None = Scene.find("S.View.KeepNone();"), Cut = Scene.find("const AirShow::Vec LookNow = FightViewKeep(Real, Focus, Away, Heading, Down);");
+		Check(Asked < Eased && Eased < Moved && Moved < None && None < Cut && Cut < Faced && Count(Scene, "FightViewKeep(") == 2 && Count(Scene, "S.View.KeepNone();") == 1, "the look moved for the fighter held once it is eased, and what it was moved by taken off it first; begun afresh on a cut", "");
+		for (const char* Of : { "void AAirBattle::FightViewLook(", "void AAirBattle::FightViewTaken(", "AirShow::Vec AAirBattle::FightViewKeep(" })
 		{
 			const std::string Its = Body(Mine, Of);
 			const size_t Off = Its.find("if (!S.bFightView)");
@@ -477,6 +591,7 @@ int main(int Argc, char** Argv)
 	else
 	{
 		Law();
+		Keeps();
 		for (int I = 1; I < Argc; ++I) Play(Argv[I]);
 	}
 	std::printf("%s\n", Failed ? "SOME CHECKS FAILED" : "ALL CHECKS PASSED");

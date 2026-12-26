@@ -50,6 +50,8 @@ export const SKY = {
   think: 6,
   /** Once every bomber has dropped or turned back and nobody has been in contact for this many air seconds, it is over. */
   quiet: 120,
+  /** How far from the raid's own edge of the map, in meters, a defender behind a homeward box still has to reach it for the battle to wait (AirSim.closing). */
+  catch: 5_000,
 
   /**
    * The wear. The campaign settles a raid in one throw (fly() in campaign/air.ts): the raid card's forecast says how
@@ -63,6 +65,8 @@ export const SKY = {
   /** A group in contact spends its fight by e every this many air seconds; it breaks off with 'spent' of it left. */
   tire: 120,
   spent: 0.12,
+  /** Of what is left for homeward bombers when it is not half an aircraft any more, the share dealt in one last pass. */
+  last: 0.65,
   /**
    * In a fight for the sky: how far, as a share of its whole fight, the defence may lag behind the raiders' at the start
    * while its groups are on their way (drawIn); measured on the design director's two checks of the field against the card.

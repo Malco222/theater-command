@@ -6,7 +6,7 @@
 // A message being written is kept here and not in the save: until hands are shaken nothing has happened.
 
 import { armiesSeen } from '../../../src/campaign/intel';
-import { allied, atWar, placeName, sameSide, theName, theWords } from '../../../src/campaign/game';
+import { allied, atWar, bloc, placeName, sameSide, theName, theWords } from '../../../src/campaign/game';
 import { fieldCtrl } from '../../../src/campaign/siege';
 import * as M from '../../../src/campaign/meeting';
 import * as T from '../../../src/campaign/meetingtable';
@@ -45,8 +45,8 @@ export interface TableView {
 }
 
 type Ask = M.AskKind;
-interface Draft { seed: number; turn: number; open: '' | 'call' | 'meeting' | 'word' | 'book' | 'name'; nat: string; ask: Ask | ''; at: number; foe: string; by: number; n: number; good: M.Good; amt: number; offers: PledgeTerm[]; more: boolean; /** The ally picked at the meeting's table. */ who: string; /** The allies he has asked to the table. */ seats: string[] }
-const blank = (): Draft => ({ seed: 0, turn: -1, open: '', nat: '', ask: '', at: -1, foe: '', by: 0, n: 2, good: 'sup', amt: 10, offers: [], more: false, who: '', seats: [] });
+interface Draft { seed: number; /** Whose table it is: every campaign started from the menu has the same seed. */ me: string; turn: number; open: '' | 'call' | 'meeting' | 'word' | 'book' | 'name'; nat: string; ask: Ask | ''; at: number; foe: string; by: number; n: number; good: M.Good; amt: number; offers: PledgeTerm[]; more: boolean; /** The ally picked at the meeting's table. */ who: string; /** The allies he has asked to the table. */ seats: string[] }
+const blank = (): Draft => ({ seed: 0, me: '', turn: -1, open: '', nat: '', ask: '', at: -1, foe: '', by: 0, n: 2, good: 'sup', amt: 10, offers: [], more: false, who: '', seats: [] });
 let D: Draft = blank();
 
 const nm = (g: Game, nat: string, start = false): string => (nat === 'UK' ? 'Britain' : theName(g.nations[nat], start));
@@ -70,7 +70,9 @@ const ASKS: { id: Ask; label: string; tip: string }[] = [
 /** The asks there are in this war: a landing only where second fronts go by the map, or where an ally has a force before the Pacific's shores; a war to join where an ally stands aside from one. */
 const asksOf = (g: Game): typeof ASKS => {
   const land = M.landingsOn(g) || M.alliesOf(g).some((n) => M.shoresFor(g, n, 1).length), war = J.joinersOf(g).length > 0;
-  return ASKS.filter((a) => (a.id === 'land' ? land : a.id === 'war' ? war : true));
+  // (A country that keeps no stocks of oil and supplies can ask for money alone, and the door says so.)
+  const money = g.human !== null && !M.usesGood(g, g.human, 'sup');
+  return ASKS.filter((a) => (a.id === 'land' ? land : a.id === 'war' ? war : true)).map((a) => (a.id === 'goods' && money ? { ...a, label: 'Send money', tip: 'It sends you money for three months.' } : a));
 };
 /** Whom he can write to: the allies at war beside him, then those that stand aside from a war of his they could join. */
 export function writeTo(g: Game, most = 99): string[] {
@@ -78,6 +80,8 @@ export function writeTo(g: Game, most = 99): string[] {
   return [...near.slice(0, Math.max(0, most - Math.min(2, aside.length))), ...aside].slice(0, most);
 }
 const GOODS: { good: M.Good; label: string }[] = [{ good: 'pp', label: 'Money' }, { good: 'oil', label: 'Oil' }, { good: 'sup', label: 'Supplies' }];
+/** True where an ally has some of a good to spare and the player's country could use it (meeting.ts usesGood). */
+const spares = (g: Game, nat: string, good: M.Good): boolean => M.usesGood(g, g.human!, good) && M.amounts(g, nat, good).length > 0;
 const ups = (worth: number): number => (worth >= 1.8 ? 3 : worth >= 0.9 ? 2 : 1);
 const btn = (label: string, act: string, tip = '', ok = true, on = false, up = 0): TableButton => ({ label, act, ok, tip, ...(on ? { on } : {}), ...(up ? { up } : {}) });
 const code = (x: PledgeTerm): string => [x.kind, x.at ?? -1, x.good ?? '', x.amt ?? 0, x.next ?? 0].join(',');
@@ -329,7 +333,7 @@ function settleDraft(g: Game): void {
   if (D.ask === 'busy' || D.ask === 'land') { const F = D.ask === 'land' ? M.landFoes(g, D.nat) : M.busyFoes(g, D.nat); if (!F.includes(D.foe)) D.foe = F[0] ?? ''; }
   if (D.ask === 'goods') {
     // (What it has, and about half of what it can spare: a first answer is no refusal for want of it.)
-    if (!M.amounts(g, D.nat, D.good).length) D.good = GOODS.find((x) => M.amounts(g, D.nat, x.good).length)?.good ?? D.good;
+    if (!spares(g, D.nat, D.good)) D.good = GOODS.find((x) => spares(g, D.nat, x.good))?.good ?? D.good;
     const A = M.amounts(g, D.nat, D.good);
     if (A.length && !A.includes(D.amt)) D.amt = A[Math.floor((A.length - 1) / 2)];
   }
@@ -341,7 +345,7 @@ function canAsk(g: Game, ask: Ask): string | null {
   if (!M.alliesOf(g).includes(D.nat)) return `${nm(g, D.nat, true)} is at war with none of your enemies. Ask it into the war first.`;
   if (ask === 'busy') return M.busyFoes(g, D.nat).length ? null : `No army of ${nm(g, D.nat)} stands against an enemy of yours on a front of its own.`;
   if (ask === 'land') return M.landFoes(g, D.nat).length || M.shoresFor(g, D.nat, 1).length ? null : `${nm(g, D.nat, true)} has no landing force that could sail against an enemy of yours.`;
-  if (ask === 'goods') return GOODS.some((x) => M.amounts(g, D.nat, x.good).length) ? null : `${nm(g, D.nat, true)} has nothing to spare.`;
+  if (ask === 'goods') return GOODS.some((x) => spares(g, D.nat, x.good)) ? null : GOODS.some((x) => M.amounts(g, D.nat, x.good).length) ? `${nm(g, D.nat, true)} has only oil or supplies to spare, and your country keeps no stocks of them.` : `${nm(g, D.nat, true)} has nothing to spare.`;
   return M.placesFor(g, D.nat, ask, 1).length ? null : ask === 'strike' ? `No enemy place lies within reach of an army of ${nm(g, D.nat)}.` : `No army of ${nm(g, D.nat)} stands near a front of yours.`;
 }
 
@@ -353,7 +357,7 @@ function message(g: Game, v: TableView): void {
   v.kicker = `SEND WORD  \u00B7  ${year(g.turn).toUpperCase()}`;
   v.leave = btn('CLOSE', 'table:leave', 'Puts the message away.');
   v.letters = letters(g).slice(0, 1).map((l) => ({ ...l, buttons: [btn('ANSWER', 'table:book', 'Opens the letter.')] }));
-  { const n = (g.council?.pledges ?? []).filter((x) => !x.end).length; if (n) v.side.push(btn(`PROMISES (${n})`, 'table:book', 'What was promised, and how it stands.')); }
+  { const n = (g.council?.pledges ?? []).filter((x) => M.promiseStands(g, x)).length; if (n) v.side.push(btn(`PROMISES (${n})`, 'table:book', 'What was promised, and how it stands.')); }
   if (!nat) { v.title = 'Nobody to write to'; v.whereNote = 'You have no ally in the field that fights an enemy of yours.'; return; }
   v.title = `A message to ${nm(g, nat)}`;
   v.allies = writeTo(g, 8).map((n) => btn(n, `table:word:${n}`, bare(g, n), true, n === nat));
@@ -369,7 +373,8 @@ function message(g: Game, v: TableView): void {
   } else if (D.ask === 'land') { v.whereHead = 'WHOM'; v.where = M.landFoes(g, nat).slice(0, 4).map((e) => btn(cap(bare(g, e)), `table:foe:${e}`, `It lands on ground ${nm(g, e)} holds, where its own staff finds a beach.`, true, e === D.foe)); v.whereNote = `by ${M.monthName(g.turn + M.MEETING.land.months)}, where its staff finds a beach`; }
   else if (D.ask === 'goods') {
     v.whereHead = 'WHAT';
-    v.where = GOODS.map((x) => { const some = M.amounts(g, nat, x.good).length > 0; return btn(x.label, `table:good:${x.good}`, some ? '' : `${nm(g, nat, true)} has none to spare.`, some, x.good === D.good); });
+    // (Oil and supplies are of use only to a country that keeps stocks of them: a small country's button says so.)
+    v.where = GOODS.map((x) => { const some = M.amounts(g, nat, x.good).length > 0, use = M.usesGood(g, g.human!, x.good); return btn(x.label, `table:good:${x.good}`, !use ? `Your country keeps no stocks of ${x.label.toLowerCase()}: it would be of no use to you.` : some ? '' : `${nm(g, nat, true)} has none to spare.`, some && use, x.good === D.good); });
     v.much = M.amounts(g, nat, D.good).map((n) => btn(M.goodsWords(D.good, n), `table:amt:${n}`, `A month, for ${M.MEETING.goods.months} months.`, true, n === D.amt));
   } else {
     v.whereHead = 'WHERE';
@@ -400,14 +405,19 @@ function message(g: Game, v: TableView): void {
 }
 
 function letters(g: Game): TableLetter[] {
-  return (g.council?.letters ?? []).map((l) => {
+  // (Only those that still want an answer, meeting.ts lettersNow: a writer that fell since the month closed has none coming.)
+  return M.lettersNow(g).map((l) => {
     // (What his own staff makes of the attack or landing it asks for, on the button that gives his word: meeting.ts staffOn.)
     const staff = M.staffOn(g, l), yes = (words: string): string => (staff ? `${words} ${staff}` : words);
+    // (A letter the war has overtaken, meeting.ts askGone: it says so itself, and can only be put away.)
+    if (M.askGone(g, l)) return { id: l.id, nat: l.nat, name: bare(g, l.nat), text: M.letterWords(g, l), buttons: [btn('PUT IT AWAY', `table:letter:${l.id}:0`, 'It takes the letter back. Nothing is held against you.')] };
     return {
       id: l.id, nat: l.nat, name: bare(g, l.nat), text: M.letterWords(g, l),
       // (An ally that calls on a player who has gone quiet: a yes is a promise like any other; a no is remembered, and so is no answer at all. allycalls.ts.)
-      buttons: l.call ? [btn('COUNT ON ME', `table:letter:${l.id}:1`, yes('You give your word. Keep it, and the whole alliance hears of it.')), btn('NOT NOW', `table:letter:${l.id}:0`, l.call >= NAME.calls.danger * 100 ? 'It is in danger, and will remember that you said no. Saying nothing at all is worse.' : 'It will manage. Saying nothing at all is worse.')]
-        : [btn('AGREE', `table:letter:${l.id}:1`, yes(l.due ? 'You pay back the favor.' : 'You shake hands on it.')), btn('TURN DOWN', `table:letter:${l.id}:0`, l.due ? 'You owe it this. Turning it down breaks your word.' : 'It bears no grudge.')],
+      // (A favor called in: the yes is a promise too, and his word is kept when he has done it. The button read "You pay back the favor.")
+      // (Beside one country and in no alliance, a Japan with Manchukuo: every country hears of it, as the page WHERE YOU STAND says.)
+      buttons: l.call ? [btn('COUNT ON ME', `table:letter:${l.id}:1`, yes(`You give your word. Keep it, and ${g.human && bloc(g.nations[g.human]) ? 'the whole alliance' : 'every country'} hears of it.`)), btn('NOT NOW', `table:letter:${l.id}:0`, l.call >= NAME.calls.danger * 100 ? 'It is in danger, and will remember that you said no. Saying nothing at all is worse.' : 'It will manage. Saying nothing at all is worse.')]
+        : [btn('AGREE', `table:letter:${l.id}:1`, yes(l.due ? 'You give your word for it. The favor is paid when you have done it.' : 'You shake hands on it.')), btn('TURN DOWN', `table:letter:${l.id}:0`, l.due ? 'You owe it this. Turning it down breaks your word.' : 'It bears no grudge.')],
     };
   });
 }
@@ -456,22 +466,34 @@ function book(g: Game, v: TableView): void {
   else if (v.promises.some((x) => !x.mine)) v.foot = 'An ally weighs its promise again each month, and may go back on it.';
   if (writeTo(g).length) v.side.push(btn('SEND WORD TO AN ALLY', 'table:word', 'Ask one ally for one thing.'));
 }
+/** Beside a favor he owes: when the ally may call it in (once it has done its own part of the bargain), and until when. */
+const favorNote = (g: Game, v: Pledge): string =>
+  (v.kind !== 'favor' || v.end || v.by !== g.human ? '' : ` It may call it in ${M.favorRipe(g, v) ? '' : 'once it has done its own part, '}until ${year(v.last)}.`);
+/** Beside a promise that fell away since the month closed: why. (The month's close says it in the news, and this row has no news yet.) */
+const goneWhy = (g: Game, who: string): string =>
+  (!g.nations[who]?.alive ? `${nm(g, who, true)} has fallen.` : !M.stillAlly(g, who) ? `${nm(g, who, true)} is your ally no longer.` : M.NO_FOE);
 /** The book of promises: those open first, then what came of the last few. */
 export function promises(g: Game, most = 7): TablePromise[] {
   const all = g.council?.pledges ?? [], me = g.human!, open = all.filter((v) => !v.end), done = all.filter((v) => v.end === 'kept' || v.end === 'broken' || (v.end === 'off' && g.turn - (v.ended ?? 0) <= 2)).sort((a, b) => (b.ended ?? 0) - (a.ended ?? 0) || b.id - a.id);
   return [...open, ...done].slice(0, most).map((v): TablePromise => {
     const mine = v.by === me, who = mine ? v.to : v.by, its = open.some((x) => x.by === v.to && x.deal === v.deal && x.late && !x.met);
+    // (A promise dies with the country it was made with, and the month is judged as it closes: one that fell since then
+    // shows as fallen away at once, with nothing left to press. A pretend Japan's word to a Germany beaten that month.
+    // And troops still due where the last enemy the two shared has fallen: a pretend America's two corps for Australia.)
+    const gone = !v.end && !M.promiseStands(g, v);
     // (The month is judged as it closes: a place that fell since then says so at once.)
     const troops = v.kind === 'hold' || v.kind === 'lend', there = troops ? M.standing(g, v) : 0, fell = troops && !v.end && !allied(g, me, fieldCtrl(g, g.regions[v.at!]));
     // (Troops to bring are due in the month they were promised for, the month a call's letter names; LATE after it, and judged at the last.)
-    const badge = v.end === 'kept' ? 'KEPT' : v.end === 'broken' ? 'BROKEN' : v.end === 'off' ? 'FELL AWAY' : v.late && !v.met ? 'LATE' : fell ? 'FALLEN' : v.met && !troops && v.kind !== 'ground' ? 'DONE' : v.met ? (there < v.n! ? `${there} OF ${v.n}` : 'IN PLACE') : v.kind === 'goods' ? v.then ? 'WAITS' : `${v.sent ?? 0} OF ${v.months}` : v.kind === 'favor' ? 'OWED' : `${v.kind === 'hold' ? 'UNTIL' : 'BY'} ${M.monthName(v.kind === 'lend' ? v.first : v.last).toUpperCase()}`;
-    const tone: Tone = v.end === 'kept' || (v.met && !v.end && !fell && there * 2 >= (v.n ?? 0)) ? 'good' : v.end === 'broken' ? 'bad' : (v.late || v.met) && !v.end ? 'fair' : 'dim';
+    // (A favor he owed, once it is settled: saying yes to what was asked for it is not yet his word kept. The promise he gave for it is, in a row of its own.)
+    const owed = v.kind === 'favor' && mine && !!v.end;
+    const badge = owed && v.end === 'kept' ? 'CALLED IN' : v.end === 'kept' ? 'KEPT' : v.end === 'broken' ? 'BROKEN' : v.end === 'off' || gone ? 'FELL AWAY' : v.late && !v.met ? 'LATE' : fell ? 'FALLEN' : v.met && !troops && v.kind !== 'ground' ? 'DONE' : v.met ? (there < v.n! ? `${there} OF ${v.n}` : 'IN PLACE') : v.kind === 'goods' ? v.then ? 'WAITS' : `${v.sent ?? 0} OF ${v.months}` : v.kind === 'favor' ? 'OWED' : `${v.kind === 'hold' ? 'UNTIL' : 'BY'} ${M.monthName(v.kind === 'lend' ? v.first : v.last).toUpperCase()}`;
+    const tone: Tone = (owed && v.end === 'kept') || gone ? 'dim' : v.end === 'kept' || (v.met && !v.end && !fell && there * 2 >= (v.n ?? 0)) ? 'good' : v.end === 'broken' ? 'bad' : (v.late || v.met) && !v.end ? 'fair' : 'dim';
     const buttons: TableButton[] = [];
-    if (!v.end && !mine && !v.nudge && v.kind !== 'favor') buttons.push(btn('Remind them', `table:remind:${v.id}`, 'It thinks twice before it goes back on it, and tells you how it stands today.'));
-    if (!v.end && mine && v.kind === 'goods') buttons.push(btn(`Stop the ${v.good === 'pp' ? 'money' : v.good === 'oil' ? 'oil' : 'supplies'}`, `table:stop:${v.id}`, its ? 'It is late with its own part: nobody can blame you.' : 'It has kept to its side so far: this breaks your word.'));
-    if (!v.end && mine && v.kind === 'ground' && g.regions[v.at!].ctrl === me) buttons.push(btn('Hand it over', `table:give:${v.id}`, `${nm(g, v.to, true)} takes over ${at(g, v.at!)}.`));
+    if (!v.end && !gone && !mine && !v.nudge && v.kind !== 'favor') buttons.push(btn('Remind them', `table:remind:${v.id}`, 'It thinks twice before it goes back on it, and tells you how it stands today.'));
+    if (!v.end && !gone && mine && v.kind === 'goods') buttons.push(btn(`Stop the ${v.good === 'pp' ? 'money' : v.good === 'oil' ? 'oil' : 'supplies'}`, `table:stop:${v.id}`, its ? 'It is late with its own part: nobody can blame you.' : 'It has kept to its side so far: this breaks your word.'));
+    if (!v.end && !gone && mine && v.kind === 'ground' && g.regions[v.at!].ctrl === me) buttons.push(btn('Hand it over', `table:give:${v.id}`, `${nm(g, v.to, true)} takes over ${at(g, v.at!)}.`));
     if (v.at !== undefined) buttons.push(btn('Look', `table:look:${v.at}`, 'Looks at the place on the map.'));
-    return { id: v.id, nat: who, mine, head: mine ? `YOU TO ${nm(g, who).toUpperCase()}` : bare(g, who).toUpperCase(), badge, tone, text: `${M.pledgeWords(g, v)}.${v.kind === 'land' && !v.end ? ` ${M.landingNow(g, v)}` : ''}`, why: v.end === 'broken' && v.why ? v.why : '', buttons };
+    return { id: v.id, nat: who, mine, head: mine ? `YOU TO ${nm(g, who).toUpperCase()}` : bare(g, who).toUpperCase(), badge, tone, text: `${owed ? `A favor you owed it.${v.end === 'kept' ? ' It asked, and you agreed.' : v.end === 'broken' ? ' It asked, and you turned it down.' : ''}` : `${M.pledgeWords(g, v)}.`}${v.kind === 'land' && !v.end && !gone ? ` ${M.landingNow(g, v)}` : ''}${gone ? '' : favorNote(g, v)}`, why: v.end === 'broken' && v.why ? v.why : gone ? goneWhy(g, who) : v.end === 'off' && v.why ? v.why : '', buttons };
   });
 }
 
@@ -505,7 +527,10 @@ export function tableView(g: Game, note = '', dirty = false, look = -1, up = tru
 export const tableAct = (g: Game, act: string, up: boolean): TableView => M.steady(g, () => pressed(g, act, up));
 function pressed(g: Game, act: string, up: boolean): TableView {
   const p = act.split(':'), me = g.human;
-  if (D.seed !== g.seed || D.turn !== g.turn) D = { ...blank(), seed: g.seed, turn: g.turn, open: D.seed === g.seed ? D.open : '' };
+  // (A draft belongs to one war, one seat and one month; what lies open stays open into the same war's next month only. A
+  // new war in the same sitting, as another country in the same month, had the last war's ally and half-written word on its table.)
+  const seat = me ?? '';
+  if (D.seed !== g.seed || D.turn !== g.turn || D.me !== seat) D = { ...blank(), seed: g.seed, me: seat, turn: g.turn, open: D.seed === g.seed && D.me === seat && g.turn > D.turn ? D.open : '' };
   const say = (note: string, dirty = false, look = -1): TableView => tableView(g, note, dirty, look, up);
   // (WHERE YOU STAND is read with or without war meetings: war-name.ts; release 2, row goodname.)
   if (p[1] === 'name') {
@@ -616,9 +641,9 @@ function pressed(g: Game, act: string, up: boolean): TableView {
 /** The row on the to-do list: an ally's letter waits for an answer this month, or a place he promised is his to hand over. */
 export function tableRow(g: Game): { k: string; t: string; tip: string } | null {
   if (!M.meetingOn(g) || g.human === null) return null;
-  const l = g.council?.letters?.[0], m = T.meetingNow(g);
+  const l = M.lettersNow(g)[0], m = T.meetingNow(g);
   if (m) return { k: 'page:table:meet', t: 'YOUR ALLIES ARE AT THE TABLE', tip: 'You left the meeting before anybody shook hands. They wait until the month ends.' };
-  if (l?.call) return { k: 'page:table:book', t: `${bare(g, l.nat).toUpperCase()} CALLS ON YOU`, tip: `"${M.letterWords(g, l)}" A press opens the letter. No answer at all is the worst answer.` };
+  if (l?.call && !M.askGone(g, l)) return { k: 'page:table:book', t: `${bare(g, l.nat).toUpperCase()} CALLS ON YOU`, tip: `"${M.letterWords(g, l)}" A press opens the letter. No answer at all is the worst answer.` };
   if (l) return { k: 'page:table:book', t: `${bare(g, l.nat).toUpperCase()} WRITES TO YOU`, tip: `"${M.letterWords(g, l)}" A press opens the letter.` };
   const v = M.openPledges(g, g.human).find((x) => x.kind === 'ground' && g.regions[x.at!].ctrl === g.human);
   return v ? { k: 'page:table:book', t: `YOU OWE ${bare(g, v.to).toUpperCase()} ${at(g, v.at!).toUpperCase()}`, tip: `You promised it. Hand it over by ${M.monthName(v.last)}, or your word is broken.` } : null;

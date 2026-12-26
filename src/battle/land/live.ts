@@ -830,6 +830,14 @@ export function ticketSky(t: FieldTicket<LandPlace>): LiveSky {
   const lean = ((t.seed % 21) - 10) / 100;
   const c = (x: number): number => Math.round(Math.min(1, Math.max(0, x + lean)) * 100) / 100;
   if (w === 'rain') return { cover: c(0.85), base: 600, kind: 'deck', hour: 11 };
+  // (Snow and mud lie under every sky: the campaign's own where it keeps one, else drawn from the seed, three battles in
+  // ten clear and four in ten under broken cloud. Every winter battle stood under one gray deck at eleven o'clock, also in
+  // the months the campaign called clear: the land testers' LOOKS8-1, 26 December 2026.)
+  if (w === 'snow' || w === 'mud') {
+    const roll = (Math.imul((t.seed ^ 0x5ca1ab1e) >>> 0, 0x9e3779b1) >>> 16) % 10, sky = t.sky ?? (roll < 3 ? 'clear' : roll < 7 ? 'cloud' : 'closed');
+    if (sky === 'clear') return { cover: c(0.2), base: 1400, kind: 'cumulus', hour: 10 };
+    if (sky === 'cloud') return { cover: c(0.65), base: 900, kind: 'cumulus', hour: 10 };
+  }
   if (w === 'snow') return { cover: c(0.9), base: 500, kind: 'deck', hour: 11 };
   if (w === 'mud') return { cover: c(0.7), base: 800, kind: 'deck', hour: 11 };
   if (w === 'clear') return { cover: c(0.2), base: 1400, kind: 'cumulus', hour: 10 };

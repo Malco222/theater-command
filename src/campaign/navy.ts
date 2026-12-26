@@ -44,7 +44,7 @@ import { unitsDecide } from './units';
 import { patrolLoss, patrolOn, watchAgainst, watchFor } from './seapatrol';
 import { noteSeaSight, seaMonth, seenAir, type SeaMonth } from './seasight';
 import causeData from '../../data/campaign/convoycause.json';
-import { whyBarred } from './ground';
+import { barred, whyBarred } from './ground';
 import { lineShut } from './line';
 import { alongside, riding } from './stations';
 import { stationBars, whyStationBars } from './far';
@@ -70,6 +70,7 @@ import { landedFor, meetingOn } from './pledges';
 import { armHooks } from './armhooks';
 import { RES, fieldBeside, fuelFleet, laneStopped } from './resources';
 import { bargainOutputLoss, replacedDeal } from './bargains';
+import { NIGHT } from './nightpresses';
 import { noScript } from './noscript';
 import { FLEETFRONT, fleetFrontOn, leftHarbour, noteWithdrawn, restsFromFront } from './fleetfront';
 import { WAYOVER, wayOverOn } from './wayoverrule';
@@ -265,6 +266,13 @@ const cap = (s: string): string => s[0].toUpperCase() + s.slice(1);
  * but plain "Force H".
  */
 export const fleetName = (f: { name: string }): string => (/(Fleet|Navy)$/.test(f.name) ? `the ${f.name}` : f.name);
+/**
+ * The names of fleets that act together, each told from the others. (The newcomer's night of 26 December 2026: "The Home
+ * Fleet, the Dover Fleet, the Mediterranean Fleet and the Mediterranean Fleet defeat the Battle Fleet": Britain's and
+ * France's.) Where two countries' fleets share a name, each is named with its country.
+ */
+export const fleetsApart = (g: Game, fs: Fleet[]): string[] =>
+  fs.map((f) => (fs.some((o) => o.nat !== f.nat && o.name === f.name) ? `the ${g.nations[f.nat].adj} ${f.name}` : fleetName(f)));
 
 export const zoneOf = (g: Game, key: string): number => g.seas.findIndex((z) => z.key === key);
 export const shipCount = (s: Ships, list: ShipClass[] = CLASSES): number => list.reduce((n, c) => n + s[c], 0);
@@ -738,7 +746,9 @@ interface SeaReading { g: Game; closed: Map<string, Int8Array>; risk: Map<string
   /** The enemy fleets that could come out against a nation's landings (sortieAgainst), by nation. */
   comeOut?: Map<string, ComesOut[]>;
   /** The danger of the voyages from a harbour (sailRisks), by nation and harbour. */
-  sails?: Map<string, (to: Region) => number>; }
+  sails?: Map<string, (to: Region) => number>;
+  /** The harbours of a side by the seas they stand on (sideHarbours), and what stands on each quay (quayTakes), by nation. */
+  harbours?: Map<string, SideHarbours>; quays?: Map<string, Int16Array>; }
 let reading: SeaReading | null = null;
 const newReading = (g: Game): SeaReading => ({ g, closed: new Map(), risk: new Map(), searches: new Map(), steps: new Map() });
 export function seaReading<T>(g: Game, f: () => T): T {
@@ -1370,9 +1380,14 @@ function wayTo(prev: Int16Array, end: number): number[] {
 
 /** The way a search (seaSearch) found to a coast, as the seas crossed in order, or null if there is none. */
 export function seaPathTo(s: SeaSearch, to: Region): number[] | null {
+  const end = seaEnd(s, to);
+  return end < 0 ? null : wayTo(s.prev, end);
+}
+/** The sea a search's way to a coast ends in; -1 where there is none. */
+function seaEnd(s: SeaSearch, to: Region): number {
   let end = -1;
   for (const z of to.seas) if (s.cost[z] < 1e9 && (end < 0 || s.cost[z] < s.cost[end])) end = z;
-  return end < 0 ? null : wayTo(s.prev, end);
+  return end;
 }
 
 /**
@@ -1504,30 +1519,41 @@ export function seasBetween(g: Game, nat: string, from: Region, to: Region): num
  * convoy takes the shortest; and where the shortest is longer than a month's sailing there is none.
  */
 export function sailWay(g: Game, nat: string, from: Region, to: Region): number[] | null {
-  const reach = sailReach(g, nat);
-  if (!reach) return seaPath(g, nat, from, to);
-  const safe = seaPath(g, nat, from, to, { max: reach });
-  if (safe) return safe;
-  if (!from.seas.length || !to.seas.length) return null;
-  const S = convoySteps(g, nat, from);
-  let end = -1;
-  for (const z of to.seas) if (S.steps[z] && (end < 0 || S.steps[z] < S.steps[end])) end = z;
-  return end >= 0 && S.steps[end] <= reach ? wayTo(S.prev, end) : null;
+  const w = sailings(g, nat, from)(to);
+  return w && wayTo(w.prev, w.end);
+}
+/** The same way for one port after another: the sea it ends in, and the search that found it. Ports whose ways end in one sea by one search share the voyage. */
+function sailings(g: Game, nat: string, from: Region): (to: Region) => { prev: Int16Array; end: number } | null {
+  const reach = sailReach(g, nat), o = reach ? { max: reach } : {};
+  let safe: SeaSearch | undefined, short: ConvoySteps | undefined;
+  return (to) => {
+    if (!from.seas.length || !to.seas.length) return null;
+    let end = seaEnd(safe ??= seaSearch(g, nat, from, o), to);
+    if (end >= 0) return { prev: safe.prev, end };
+    if (!reach) return null;
+    const { steps, prev } = short ??= convoySteps(g, nat, from);
+    for (const z of to.seas) if (steps[z] && (end < 0 || steps[z] < steps[end])) end = z;
+    return end >= 0 && steps[end] <= reach ? { prev, end } : null;
+  };
 }
 /**
  * The share of a force caught at sea on that way (`sailWay`, `crossingRisk`) from one harbour to each of many others; -1
  * where there is none. (Speed, 26 December 2026: each voyage is worked out once, and once for a whole sea reading. A dozen
  * armies whose roads lead to the same harbours ask it of the same voyages: seamarch.ts, for the way to an enemy
- * overseas.) Asked and answered while nothing in the war changes.
+ * overseas. Once for every port on the sea it ends in, too: four hundred ports of an alliance lie on some hundred seas.)
+ * Asked and answered while nothing in the war changes.
  */
 export function sailRisks(g: Game, nat: string, from: Region): (to: Region) => number {
   const R = readingOf(g), k = `${nat}|${from.id}`, had = R?.sails?.get(k);
   if (had) return had;
-  const risks = new Float64Array(g.regions.length).fill(NaN);
+  const sail = sailings(g, nat, from), risks = new Map<Int16Array, Float64Array>();
   const to = (p: Region): number => {
-    let v = risks[p.id];
-    if (Number.isNaN(v)) { const path = sailWay(g, nat, from, p); risks[p.id] = v = path ? crossingRisk(g, nat, path) : -1; }
-    return v;
+    const w = sail(p);
+    if (!w) return -1;
+    let at = risks.get(w.prev);
+    if (!at) risks.set(w.prev, (at = new Float64Array(g.seas.length).fill(NaN)));
+    if (Number.isNaN(at[w.end])) at[w.end] = crossingRisk(g, nat, wayTo(w.prev, w.end));
+    return at[w.end];
   };
   if (R) (R.sails ??= new Map()).set(k, to);
   return to;
@@ -1693,6 +1719,52 @@ export function whyNotQuay(g: Game, c: Corps, to: Region, rides = false): string
   // (A row that goes with a corps already shipped there this month sails in that corps' lift: `rides`, rider b604 to ruling 234.)
   if (!rides && ownShips !== c.nat && liftLeft(g, c.nat) < 1) return 'All the shipping is in use this month.';
   return null;
+}
+
+/**
+ * Whether a corps as it stands in a harbour, its whole month before it, could be shipped to each of many friendly ports
+ * with no enemy before them: `whyNotQuay` of one that rides, without its words. (Speed, 26 December 2026: one search by
+ * sea asks it of four hundred ports, and an army's plan makes a hundred such searches. What hangs on the port alone, and
+ * how many corps stand on its quay, is looked up once for a whole sea reading.) A reason added to `whyNotQuay` belongs
+ * here too: tests/quay-takes-r2.test.ts asks both. Asked and answered while nothing in the war changes.
+ */
+export function quayTakes(g: Game, c: Corps): (to: Region) => boolean {
+  const from = g.regions[c.reg], nat = c.nat;
+  if (g.nations[nat].sealift <= 0 || c.town !== undefined || c.kind === 'fort' || withered(g, c) || c.ap < Math.min(4, c.apMax) || !from.port || prizeOut(g, from, 'harbour') > 0) return () => false;
+  const R = readingOf(g);
+  // (Of each port: 0 not looked at yet, -1 shut to all of them, or one more than the corps on its quay.)
+  let quays = R?.quays?.get(nat);
+  if (!quays) { quays = new Int16Array(g.regions.length); if (R) (R.quays ??= new Map()).set(nat, quays); }
+  const at = quays;
+  return (to) => {
+    const n = at[to.id] || (at[to.id] = quayShut(g, nat, to) ? -1 : placed(g, to, nat).length + 1);
+    return n > 0 && to.id !== from.id && !barred(g, c, to) && fits(g, to, nat, [c], { rows: n - 1 });
+  };
+}
+const quayShut = (g: Game, nat: string, p: Region): boolean => !p.port || !allied(g, nat, p.ctrl) || !!harbourShut(g, nat, p) || thornGround(g, p, nat) || lineShut(g, nat, p) || prizeOut(g, p, 'harbour') > 0 || hostileUnits(g, p, nat).length > 0;
+
+/** The harbours of a side, in the map's order, and those on the same seas together: what the sea says of one of them it says of all. */
+export interface SideHarbours {
+  all: Region[]; seas: Region[][];
+  /** For each of `all`, which of `seas` it is of. */
+  of: Int32Array;
+  /** Whether a province is held by the side, looked at once. */
+  holds: (id: number) => boolean;
+}
+export function sideHarbours(g: Game, nat: string): SideHarbours {
+  const kept = readingOf(g), had = kept?.harbours?.get(nat);
+  if (had) return had;
+  const all = g.regions.filter((p) => p.port && p.seas.length && allied(g, nat, p.ctrl)), at = new Map<string, number>(), seas: Region[][] = [], of = new Int32Array(all.length);
+  all.forEach((p, i) => {
+    const k = p.seas.join();
+    let n = at.get(k);
+    if (n === undefined) { at.set(k, (n = seas.length)); seas.push([]); }
+    seas[n].push(p); of[i] = n;
+  });
+  const held = new Int8Array(g.regions.length);
+  const now: SideHarbours = { all, seas, of, holds: (id) => (held[id] || (held[id] = allied(g, nat, g.regions[id].ctrl) ? 1 : -1)) > 0 };
+  if (kept) (kept.harbours ??= new Map()).set(nat, now);
+  return now;
 }
 
 /** Whether a corps can be shipped to a port this month: `whyNotShip` without its words (the list of ports a corps can sail to asks this of every port). */
@@ -2526,6 +2598,87 @@ export function armyReach(g: Game, nat: string): Uint8Array {
 }
 
 /**
+ * The player's footholds across the water that are penned in: a small piece of ground none of which is his own country's
+ * (WAYOVER.penned.ground provinces at most), no part of it taken in the last WAYOVER.penned.months, with the enemy beside it
+ * more than WAYOVER.penned.odds times as strong as his side on it. His army marches nowhere from there by itself.
+ *
+ * (The second night of whole campaigns, 26 December 2026: Japan in Anything goes took Foochow in December 1939, a town with room
+ * for five corps and fifteen of China's round it. From that month on every other shore of China was one its army "could march to",
+ * so no page named one, and two years later the war stood where it had, with 27 corps idle at home.)
+ */
+export function pennedIn(g: Game, me: string): Set<number> {
+  const out = new Set<number>(), done = new Set<number>(), W = WAYOVER.penned;
+  const field = (u: Corps): boolean => !u.dead && u.kind !== 'fort';
+  for (const r of g.regions) {
+    if (done.has(r.id) || !allied(g, me, r.ctrl) || !r.units.some((u) => u.nat === me && field(u))) continue;
+    const ground = new Set([r.id]), beside = new Set<number>();
+    for (const id of ground) {
+      if (ground.size > W.ground) break;
+      for (const j of g.regions[id].nb) if (allied(g, me, g.regions[j].ctrl)) ground.add(j); else if (atWar(g, me, g.regions[j].ctrl)) beside.add(j);
+    }
+    for (const id of ground) done.add(id);
+    const all = [...ground].map((id) => g.regions[id]);
+    if (ground.size > W.ground || !beside.size || all.some((x) => x.owner === me || g.turn - x.since < W.months)) continue;
+    const weigh = (us: Corps[], ours: boolean): number => us.reduce((n, u) => n + (field(u) && (ours ? allied(g, me, u.nat) : atWar(g, me, u.nat)) ? u.divs * u.str : 0), 0);
+    if ([...beside].reduce((n, j) => n + weigh(g.regions[j].units, false), 0) > W.odds * all.reduce((n, x) => n + weigh(x.units, true), 0)) for (const id of ground) out.add(id);
+  }
+  return out;
+}
+
+/**
+ * The ground on which the player's army has a front of its own, for his pages: 1 for each province he holds, or an ally
+ * holds with a corps of his in it, that is his own country's, or round which (WAYOVER.lent.round marches over his side's
+ * ground) stands his share of his side's divisions (WAYOVER.lent.share), or a good part of his own army
+ * (WAYOVER.lent.army: Britain's in France, 1940), or no division at all. Elsewhere his few corps stand in an ally's line.
+ * Nor is a foothold penned in (`penned`) such a front.
+ *
+ * (The second playtest of late wars, 26 December 2026: one American corps was lent to the Red Army at Sumy, and from
+ * January 1943 no page of America's named a beach in France for a year, for its army "could march there". In the two wars
+ * in which it gathered eleven corps in Britain and landed all the same, Germany was beaten by June and by September 1944;
+ * in the two without, it still stood at the end of that year.)
+ */
+export function ownFronts(g: Game, me: string, penned = pennedIn(g, me)): Uint8Array {
+  const out = new Uint8Array(g.regions.length), at = new Int32Array(g.regions.length);
+  const field = (u: Corps): boolean => !u.dead && u.kind !== 'fort';
+  const army = g.corps.reduce((n, c) => n + (c.nat === me && field(c) ? c.divs * c.str : 0), 0);
+  let look = 0;
+  for (const r of g.regions) {
+    if (penned.has(r.id) || !allied(g, me, r.ctrl) || !(r.ctrl === me || r.units.some((u) => u.nat === me && field(u)) || (r.garr ?? []).some((u) => u.nat === me && field(u)))) continue;
+    if (r.owner === me) { out[r.id] = 1; continue; }
+    let his = 0, all = 0, ring = [r.id];
+    at[r.id] = ++look;
+    for (let d = 0; ring.length; d++) {
+      const next: number[] = [];
+      for (const id of ring) {
+        for (const u of g.regions[id].units) if (field(u) && allied(g, me, u.nat)) { all += u.divs * u.str; if (u.nat === me) his += u.divs * u.str; }
+        if (d < WAYOVER.lent.round) for (const j of g.regions[id].nb) if (at[j] !== look && allied(g, me, g.regions[j].ctrl)) { at[j] = look; next.push(j); }
+      }
+      ring = next;
+    }
+    if (his >= WAYOVER.lent.share * all || his >= WAYOVER.lent.army * army) out[r.id] = 1;
+  }
+  return out;
+}
+
+/**
+ * What the player's army can march to, for his pages: from a front of his own as far as the land goes (`armyReach`), and
+ * from an ally's line where a few of his corps stand, so many marches on (WAYOVER.lent.marches), or from a foothold penned
+ * in (WAYOVER.penned.marches; `lent` false: from neither). With the way to an enemy overseas switched off it is `armyReach`.
+ */
+export function hisReach(g: Game, me: string, lent = true): Uint8Array {
+  if (!wayOverOn(g)) return armyReach(g, me);
+  const penned = pennedIn(g, me), own = ownFronts(g, me, penned), byLand = new Uint8Array(g.regions.length), depth = new Uint16Array(g.regions.length), q: number[] = [];
+  const mine = (u: Corps): boolean => u.nat === me && !u.dead && u.kind !== 'fort';
+  const seeds = g.regions.filter((r) => r.ctrl === me || (allied(g, me, r.ctrl) && (r.units.some(mine) || (r.garr ?? []).some(mine))));
+  for (const [from, most] of [[seeds.filter((r) => own[r.id]), Infinity], [lent ? seeds.filter((r) => !own[r.id] && !penned.has(r.id)) : [], WAYOVER.lent.marches], [lent ? seeds.filter((r) => penned.has(r.id)) : [], WAYOVER.penned.marches]] as [Region[], number][]) {
+    q.length = 0;
+    for (const r of from) { byLand[r.id] = 1; depth[r.id] = 0; q.push(r.id); }
+    for (const id of q) if (depth[id] < most) for (const j of g.regions[id].nb) if (!byLand[j] && atWar(g, me, g.regions[j].ctrl) && !stationBars(g, me, g.regions[j])) { byLand[j] = 1; depth[j] = depth[id] + 1; q.push(j); }
+  }
+  return byLand;
+}
+
+/**
  * A crossing weighed and not yet accounted for. (Speed, 25 December 2026: the list tries every quay against every beach,
  * some hundreds of ways for a power at war round the world, and shows a dozen. Which are shown hangs on their risk, their
  * sky and what bars them; the account's lines, its helps and the sea behind the beach are written for those alone.)
@@ -2560,7 +2713,7 @@ export function lookAcross(g: Game, nat: string, from: Region, to: Region, reach
  * dropped off a British or an American player's list.)
  */
 export function foeShores(g: Game, nat: string): Region[] {
-  const byLand = armyReach(g, nat);
+  const byLand = nat === g.human ? hisReach(g, nat) : armyReach(g, nat);
   // Nor is the lost ground of a living ally that the ally's own army can march to: freeing it is that army's work
   // (Odessa is the Red Army's to retake, not a beach for a corps from Devon). A fallen ally's country stays.
   const theirs = new Map<string, Uint8Array>();
@@ -3042,7 +3195,7 @@ export function whyNotEscort(g: Game, f: Fleet, lane: string): string | null {
   const rt = seaRoutes(g).find((r) => r.id === lane);
   if (!rt) return 'There is no such lane.';
   const to = g.nations[rt.to];
-  if (!shipCount(f.ships)) return `The ${f.name} has no ships.`;
+  if (!shipCount(f.ships)) return `${cap(fleetName(f))} has no ships.`;
   if (inPassage(f)) return passageWhy(g, f);
   // (A lane may be named in the plural: "the Arctic convoys" feed, "the Atlantic lane" feeds.)
   const many = /s$/.test(rt.name);
@@ -3050,7 +3203,7 @@ export function whyNotEscort(g: Game, f: Fleet, lane: string): string | null {
   if (!to.atWar.length || !g.nations[f.nat].atWar.length) return `Not under attack: nobody is at war over ${rt.name}.`;
   const stop = laneStopped(g, lane);
   if (stop) return `Nothing sails on ${rt.name} now. ${stop.why}`.trim();
-  if (escortWorth(f.ships) <= 0) return `The ${f.name} has nothing that can guard a convoy: escorts are destroyers, carriers and cruisers.`;
+  if (escortWorth(f.ships) <= 0) return `${cap(fleetName(f))} has nothing that can guard a convoy: escorts are destroyers, carriers and cruisers.`;
   const reach = fleetReach(g, f);
   if (!rt.zones.some((z) => reach.includes(z))) return `${cap(rt.name)} ${many ? 'are' : 'is'} out of reach of ${fleetName(f)} from ${f.port}.`;
   return null;
@@ -4047,7 +4200,8 @@ export function keptAfloat(f: { name: string }, saved: Ships, how: KeptForm | bo
  * elsewhere is left as it is.)
  */
 export function fleetsNamed(fs: { name: string }[]): string {
-  const names = fs.map((f) => fleetName(f));
+  // (The newcomer's night of 26 December 2026: "The Home Fleet, the Mediterranean Fleet and the Mediterranean Fleet". One hit twice is named once.)
+  const names = [...new Set(fs.map((f) => fleetName(f)))];
   return names.length <= 3 ? andList(names) : `${names.slice(0, 3).join(', ')} and ${names.length - 3} more`;
 }
 
@@ -6809,7 +6963,7 @@ export function seaBattles(g: Game, nat: string): SeaReport[] {
     const airA = airOver(g, z, nat) * NAVY.air.weight, airD = airOver(g, z, nat, true) * NAVY.air.weight;
     const A = sum(mine) + airA, D = Math.max(1, sum(met) + airD);
     if (A < NAVY.battle.seek * D) continue;
-    const names = (fs: Fleet[]): string => { const l = fs.map(fleetName); return l.length === 1 ? l[0] : `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}`; };
+    const names = (fs: Fleet[]): string => andList(fleetsApart(g, fs));
     // (Release 2, shadow.ts) Shadows found alone are faster than what they follow: they keep their distance, most times.
     if (allShadows(g, met) && rng.chance(SHADOW.slip)) {
       headline(g, 'event', `${cap(names(met))} ${met.length === 1 ? 'keeps its' : 'keep their'} distance from ${names(mine)} ${seaWhere(zone.name)}, too fast to be brought to battle.`, met[0].nat, undefined, { arm: 'sea' });
@@ -6835,7 +6989,7 @@ export function seaBattles(g: Game, nat: string): SeaReport[] {
 export function fleetAction(g: Game, zone: Game['seas'][number], nat: string, mine: Fleet[], met: Fleet[], rng: Rng, airA: number, airD: number, at?: { port: string; shore: number; anchor: number }): SeaReport {
   const z = zone.id;
   const sum = (fs: Fleet[]): number => fs.reduce((s, f) => s + fleetPower(g, f), 0);
-  const names = (fs: Fleet[]): string => { const l = fs.map(fleetName); return l.length === 1 ? l[0] : `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}`; };
+  const names = (fs: Fleet[]): string => andList(fleetsApart(g, fs));
   const where = at ? `at ${at.port}` : seaWhere(zone.name);
   // (1.5.3, playtest #26) Each side's strength as it came to the battle, summed before any ship goes down: the report's
   // "before the battle" line was summed after the sinkings.
@@ -7108,7 +7262,7 @@ function coverBases(g: Game, nat: string, orders?: { fleet: string }[]): { cover
       g.flags[`fl:coverAt:${f.id}`] = r.id + 1;
       covers.add(f.id);
       moved.add(f.id);
-      headline(g, 'info', `The ${f.name} moves its base to ${r.name} to cover the landing at ${to.name}.`, nat, r.id);
+      headline(g, 'info', `${cap(fleetName(f))} moves its base to ${r.name} to cover the landing at ${to.name}.`, nat, r.id);
       break;
     }
   }
@@ -7123,7 +7277,7 @@ function coverBases(g: Game, nat: string, orders?: { fleet: string }[]): { cover
     if (!goBack(f, r)) continue;
     moved.add(f.id);
     // (Turned back on its way, the turn is its news.)
-    if (!going) headline(g, 'info', `The ${f.name} returns to ${r.name}.`, nat, r.id);
+    if (!going) headline(g, 'info', `${cap(fleetName(f))} returns to ${r.name}.`, nat, r.id);
   }
   return { covers, moved };
 }
@@ -7148,6 +7302,70 @@ export function coverWaits(g: Game, nat: string): boolean {
   const his = hisWay(g, nat), path = his && !byHand(g, nat, 'navy') ? seaPath(g, nat, his.from, his.to, { max: NAVY.landing.range, surprise: true }) : null;
   if (!his || !path?.length) return false;
   return coverSky(g, nat, his.to, path, fleetsOf(g, nat).filter((f) => inPassage(f) || (freeToCover(g, f) && fleetReach(g, f).includes(path[path.length - 1])))).waits;
+}
+
+/** The ground a beachhead is, at most, in provinces: past that his army ashore is a front of its own, with ports to choose from. And the places his admirals keep fed at a time. */
+const BEACHHEAD = { ground: 12, most: 2 };
+/** The place without a front whose sea his admirals opened for hungry troops, as its province and one: they stay while the troops do. */
+const feedsKey = (nat: string): string => `st:feeds:${nat}`;
+/**
+ * (The newcomer's night playtest of 26 December 2026: America named the crossing to Kushiro, its admirals kept the sea open
+ * for it, two corps got ashore and the plan was done. The fleets sailed off that very month, the enemy closed the waters off
+ * the Kuriles behind them, and the men on the beach had no supplies from their first day.) The ground across the water where
+ * the player's own field corps live by ship alone: a small piece of ground of his side's, no country's capital on it, with a
+ * harbour; and for each the harbour's sea that is the cheapest to keep open. `front`: it lies beside the enemy, a beachhead.
+ * Without one it counts only where his troops are out of supply (four corps gathered for a landing on Paramushiro, three
+ * months later, cut off when the fleets had gone on with the army), and from then on while they are there. Beachheads first,
+ * then those with most corps. `every`: all of them, whether or not that rule is on (seafirst.ts asks which fleets must stay where they are).
+ */
+export function beachheads(g: Game, nat: string, every = false): { at: Region; z: number; front: boolean; ground: number[] }[] {
+  if (nat !== g.human || !(every || wayOverOn(g)) || !g.nations[nat].atWar.length) return [];
+  const mine = (r: Region): Corps[] => r.units.filter((u) => !u.dead && u.nat === nat && fights(u) && u.kind !== 'fort');
+  const seats = new Set(Object.values(g.nations).map((n) => n.capital)), done = new Set<number>(), fed = (g.flags[feedsKey(nat)] ?? 0) - 1;
+  const out: { at: Region; z: number; front: boolean; n: number; ground: number[] }[] = [];
+  for (const r of g.regions) {
+    if (done.has(r.id) || !allied(g, nat, r.ctrl) || !mine(r).length) continue;
+    const ground = new Set([r.id]);
+    let front = false, seat = false;
+    for (const id of ground) {
+      if (ground.size > BEACHHEAD.ground) break;
+      if (seats.has(id) && allied(g, nat, g.regions[id].owner)) seat = true;
+      for (const j of g.regions[id].nb) if (allied(g, nat, g.regions[j].ctrl)) ground.add(j); else if (atWar(g, nat, g.regions[j].ctrl)) front = true;
+    }
+    for (const id of ground) done.add(id);
+    if (seat || ground.size > BEACHHEAD.ground) continue;
+    const all = [...ground].map((id) => g.regions[id]), corps = all.flatMap(mine);
+    if (!front && !ground.has(fed) && corps.every((c) => c.supplied)) continue;
+    const quays = all.filter((x) => x.port && x.seas.length > 0);
+    const seas = quays.flatMap((x) => x.seas.map((z) => ({ at: x, z, w: seaReckoned(g, z, nat).total }))).sort((a, b) => a.w - b.w || a.z - b.z || a.at.id - b.at.id);
+    if (seas.length) out.push({ at: seas[0].at, z: seas[0].z, front, n: corps.length, ground: [...ground] });
+  }
+  return out.sort((a, b) => Number(b.front) - Number(a.front) || b.n - a.n || a.at.id - b.at.id).slice(0, every ? undefined : BEACHHEAD.most);
+}
+/**
+ * The fleets that keep the sea behind his beachheads open, each with its sea and the place it feeds: those there already, then
+ * the smallest that is enough alone, else the strongest, until they are WAYOVER.cover.odds times what it takes (seaHold). None
+ * where all in reach together would not keep it open. (The rule's own figure, not what is known of the enemy: a fleet nobody has
+ * sighted closes the sea all the same, and the admirals stayed in harbour until it had.) The admirals of a player who runs his navy himself send nobody.
+ */
+function feeds(g: Game, nat: string, orders?: { fleet: string }[]): Map<number, { z: number; at: Region }> {
+  const out = new Map<number, { z: number; at: Region }>(), all = NIGHT.beachfleet ? beachheads(g, nat) : [], cut = all.find((x) => !x.front);
+  if (cut) g.flags[feedsKey(nat)] = cut.at.id + 1; else if (g.flags[feedsKey(nat)]) delete g.flags[feedsKey(nat)];
+  for (const { at, z } of all) {
+    const hold = seaHold(g, nat, [z], at), need = hold.need * WAYOVER.cover.odds;
+    if (need <= 0) continue;
+    const there = (f: Fleet): boolean => atSea(f) && f.zone === z;
+    const can = fleetsOf(g, nat).filter((f) => freeToCover(g, f) && !out.has(f.id) && !orders?.some((o) => o.fleet === f.name) && f.cruised !== g.turn && !cameIn(g, f) && f.ready >= (atSea(f) ? 0.5 : NAVY.ready.sortieAt) && fleetReach(g, f).includes(z))
+      .map((f) => ({ f, p: fleetPower(g, f) })).sort((a, b) => Number(there(b.f)) - Number(there(a.f)) || b.p - a.p || a.f.id - b.f.id);
+    let own = hold.own.total - can.reduce((n, x) => n + (there(x.f) ? x.p : 0), 0);
+    if (own + can.reduce((n, x) => n + x.p, 0) <= need / WAYOVER.cover.odds) continue;
+    while (own < need && can.length) {
+      const alone = can.filter((x) => own + x.p >= need), x = there(can[0].f) ? can[0] : alone.length ? alone[alone.length - 1] : can[0];
+      can.splice(can.indexOf(x), 1);
+      own += x.p; out.set(x.f.id, { z, at });
+    }
+  }
+  return out;
 }
 
 /**
@@ -7335,8 +7553,10 @@ export function navalAI(g: Game, nat: string, orders?: { fleet: string; zone: st
   const n = g.nations[nat];
   let cross: { off: Set<number>; way: Set<number> } | null = null;
   // (The fleet goes to the beach it covers, and the cover of the hops: the Pacific's, none while the far side is off.)
-  const bases = coverBases(g, nat, orders);
-  const covering = n.atWar.length ? coverHops(g, nat, orders, bases) : null;
+  // (First the player's men who are ashore already: the fleets that keep their sea open cover nothing else, feeds.)
+  const fed = feeds(g, nat, orders), taken = fed.size ? [...(orders ?? []), ...fleetsOf(g, nat).filter((f) => fed.has(f.id)).map((f) => ({ fleet: f.name }))] : orders;
+  const bases = coverBases(g, nat, taken);
+  const covering = n.atWar.length ? coverHops(g, nat, taken, bases) : null;
   const duty = (f: Fleet): Stance => (bases.covers.has(f.id) && !bases.waits ? 'patrol' : f.duty);
   const named = hisWay(g, nat), his = named ? new Set(seaPath(g, nat, named.from, named.to, { max: NAVY.landing.range, surprise: true }) ?? []) : null;
   let theirs: { off: Set<number>; way: Set<number> } | null = null;
@@ -7368,6 +7588,8 @@ export function navalAI(g: Game, nat: string, orders?: { fleet: string; zone: st
     if (!n.atWar.length || !shipCount(f.ships) || (f.duty !== 'raid' && keepsHarbour(g, nat))) { home(n.atWar.length ? undefined : 'The country is at peace, so it lies in harbour.'); continue; }
     const o = orders?.find((x) => x.fleet === f.name);
     if (o) { if (!sail(g, f, zoneOf(g, o.zone), o.stance)) home(); continue; }
+    const post = fed.get(f.id);
+    if (post && sail(g, f, post.z, 'patrol')) { say(`It keeps ${what(post.z)} open, so that supplies reach your troops ashore at ${placeName(post.at.name)}.`); continue; }
     if (covering?.has(f.id) || bases.moved.has(f.id)) continue;
     // (Release 2, the far chart: a fleet struck at anchor this month or last withdraws out of the strikers' reach,
     // where staying costs more than the move: withdraws. Read before the worn rest, which kept it in the struck harbour.)

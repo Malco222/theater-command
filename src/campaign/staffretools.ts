@@ -61,8 +61,8 @@ export function betweenCampaigns(g: Game, nat: string): boolean {
   return !capitalNear(g, nat);
 }
 
-/** How many more tank and motorised corps a staff's army wants: one to every 'per' corps on foot, those forming and retraining counted. */
-export function strikingArmShort(g: Game, nat: string): number {
+/** How many more tank and motorised corps a staff's army wants: one to every 'per' corps on foot, those forming and retraining counted. (The offer to the player asks with a measure of its own: moves-armour.ts.) */
+export function strikingArmShort(g: Game, nat: string, per = STAFF_RETOOLS.retrain.per): number {
   let foot = 0, fast = 0;
   for (const c of g.corps) {
     if (c.nat !== nat || c.dead || isTeam(c)) continue;
@@ -71,11 +71,11 @@ export function strikingArmShort(g: Game, nat: string): number {
     else if (kind === 'inf' || kind === 'mtn' || kind === 'cav') foot++;
   }
   for (const b of g.nations[nat]?.queue ?? []) if (b.what === 'corps' && (b.kind === 'arm' || b.kind === 'mot')) fast++;
-  return Math.max(0, Math.ceil(foot / STAFF_RETOOLS.retrain.per) - fast);
+  return Math.max(0, Math.ceil(foot / per) - fast);
 }
 
 /** True where ground an enemy of this country holds lies within so many provinces of this one. */
-function enemyWithin(g: Game, nat: string, from: number, steps: number): boolean {
+export function enemyWithin(g: Game, nat: string, from: number, steps: number): boolean {
   const seen = new Set<number>([from]);
   let ring = [from];
   for (let d = 0; d < steps; d++) {

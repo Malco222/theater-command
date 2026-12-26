@@ -97,6 +97,50 @@ describe('where nothing is scripted', () => {
   }, 60000);
 });
 
+// (The third round of late wars, 26 December 2026: Poland fought the Soviet Union for its life, and its list said that the war was decided.)
+describe('where nothing is scripted, a small country that a great power is still fighting', () => {
+  it('is told of the end once its own war is over, or at once where its own side is beaten', () => {
+    const g = war();
+    capitulate(g, 'GER', 'UK');
+    for (const n of Object.values(g.nations)) for (const e of [...n.atWar]) if (n.id < e) signPeace(g, n.id, e);
+    g.human = 'TUR'; g.phase = g.order.indexOf('TUR');
+    setWar(g, 'SOV', 'TUR');
+    expect(endNow(g)).not.toBeNull(); // (where history has its alliances, theirs is over, and the page says which wars of his go on)
+    signPeace(g, 'SOV', 'TUR');
+    capitulate(g, 'ITA', 'UK');
+    g.flags.noscript = 1; g.flags.hist = 5;
+    expect(endRow(g)?.t).toBe('THE WAR IS DECIDED: CHOOSE ITS END');
+    setWar(g, 'SOV', 'TUR');
+    expect(warDecided(g)).not.toBeNull(); // (the last act can be opened all the same)
+    expect(endNow(g)).toBeNull();
+    expect(endRow(g)).toBeNull();
+    signPeace(g, 'SOV', 'TUR');
+    setWar(g, 'BUL', 'TUR');
+    expect(endNow(g)).not.toBeNull(); // (a small war holds nothing back)
+    g.human = 'HUN'; g.nations.HUN.align = 'axis';
+    setWar(g, 'SOV', 'HUN');
+    expect(endNow(g)).not.toBeNull();
+  }, 60000);
+});
+
+describe('who stands and who has fallen, on the page of the end', () => {
+  it('has the countries with next to nothing in one row, and says how each fallen one left the war', () => {
+    const g = war();
+    capitulate(g, 'GER', 'UK');
+    for (const n of Object.values(g.nations)) for (const e of [...n.atWar]) if (n.id < e) signPeace(g, n.id, e);
+    for (const [id, to, how] of [['ITA', 'GER', 'terms'], ['LIT', 'SOV', 'annexed']] as const) { g.nations[id].alive = false; g.nations[id].fellOn = { turn: g.turn, week: 1, to, how }; }
+    load(g);
+    const rows = (h: string): { title: string; lines: string[] }[] => page().sections.find((s) => s.heading === h)!.rows, stand = rows('STILL STANDING');
+    expect(stand.at(-1)!.title).toMatch(/^\d+ small countries$/);
+    expect(stand.at(-1)!.lines[0]).toMatch(/^Each holds less than 1% of the world, and together they hold \d+%: .*Luxembourg.* and .+\.$/);
+    expect(stand.slice(0, -1).filter((r) => / 0% of the world/.test(r.lines[0]))).toEqual([]);
+    const fell = Object.fromEntries(rows('FALLEN').map((r) => [r.title, r.lines[0]]));
+    expect(fell.Germany).toMatch(/^Fell in .+ 1939 to the United Kingdom\.$/);
+    expect(fell.Italy).toMatch(/^Left the war by treaty in .+ 1939\. Germany took over what was left of it\.$/);
+    expect(fell.Lithuania).toMatch(/^Annexed by the Soviet Union in .+ 1939\.$/);
+  }, 60000);
+});
+
 describe('the race for the world, and the world won', () => {
   const g = war();
   capitulate(g, 'GER', 'UK');
@@ -183,6 +227,9 @@ describe('the close of a war goes by what it was for his own country', () => {
     const { page: p, keep } = read(closed('UK'));
     expect(keep.label).toBe('TAKE THE VICTORY AND KEEP THE PEACE');
     expect(p.note).toMatch(/^The war between the alliances is decided\. You can take the victory and leave the world as it is, or choose World Domination/);
+    expect(TC().act('dom:peace')).toMatchObject({ ok: true });
+    expect(page().headline).toBe('The victory is yours');
+    expect(page().note).toMatch(/^The war between the alliances is decided\. You have taken the victory; the last act stays open to you\. World Domination: every alliance is dissolved, /);
   }, 60000);
 
   it('his side lost and he still stands: no word of a victory, on the page, its button, its answer or the count of his war', () => {

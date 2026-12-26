@@ -200,6 +200,16 @@ export function clientsInto(g: Game, e: string, into: ReadonlySet<string>): { na
 }
 
 /**
+ * True while the other side's own tie keeps the war between the two: it is a client too, and its patron fights this one.
+ * Manchukuo at war with the Soviet Union while Japan stands aside had Mongolia in beside its patron and out again for
+ * Japan's peace, six times over in one month, twelve lines of news with it (trying to break the game, 26 December 2026).
+ */
+function heldFromThere(g: Game, client: string, e: string): boolean {
+  const row = CLIENTS[e];
+  return !!row && row.wars.includes(client) && tieHolds(g, e, row.patron) && !!g.nations[row.patron]?.atWar.includes(client);
+}
+
+/**
  * The month of the clients' ties: each client into its patron's wars with the neighbours on its row and out of them
  * again, each patron into a war somebody has made on its client, and the parting where a tie has stopped reading.
  * 'quiet' on the first day, when nothing is news.
@@ -230,7 +240,7 @@ export function clientMonth(g: Game, quiet = false): void {
           g.supplyDirty = true;
           moved = true;
           if (!quiet) headline(g, 'war', `${theName(C, true)} is at war with ${theName(E)}, beside ${theName(P)}.`, client);
-        } else if (!patronIn && clientIn && (g.flags[tieFlag(client, e)] !== undefined || g.flags[tieFlag(e, client)] !== undefined)) {
+        } else if (!patronIn && clientIn && (g.flags[tieFlag(client, e)] !== undefined || g.flags[tieFlag(e, client)] !== undefined) && !heldFromThere(g, client, e)) {
           // A war the tie made ends with the patron's: the client had no say in the one or the other.
           signPeace(g, client, e);
           delete g.flags[tieFlag(client, e)];

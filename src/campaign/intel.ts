@@ -589,6 +589,7 @@ export function sendAgent(g: Game, nat: string, id: number, to: number): boolean
   a.mission = abroad(g, a) ? 'watch' : 'guard';
   if (a.drop !== undefined) delete a.drop;
   if (a.recover !== undefined) delete a.recover;
+  if (a.own !== undefined) delete a.own;
   if (press) a.came = g.turn; else if (a.came !== undefined) delete a.came;
   return true;
 }

@@ -386,12 +386,14 @@ namespace AirDesk
 			Raid.Read(View);
 			if (MyIndex == 1) Against.Read(View);
 		}
-		if (Sky.Dark.bGiven && !bLightsNear)
+		if (!bLightsNear)
 		{
+			// (by day the reach of the target's guns: AtTheLights)
+			const double Near = Sky.Dark.bGiven ? LightsM : Sky.FlakR + GunsM;
 			bLightsNear = !View.Head.Night.Fallen.empty();
 			for (const AirShow::Group& G : View.Groups)
 			{
-				bLightsNear = bLightsNear || (G.Side == 0 && !G.bFighter && G.Doing != AirShow::Act::Down && std::hypot(G.X - Sky.TargetX, G.Y - Sky.TargetY) <= LightsM);
+				bLightsNear = bLightsNear || (G.Side == 0 && !G.bFighter && G.Doing != AirShow::Act::Down && std::hypot(G.X - Sky.TargetX, G.Y - Sky.TargetY) <= Near);
 			}
 		}
 	}
@@ -481,7 +483,7 @@ namespace AirDesk
 			Out.Chance += std::string(" \xC2\xB7 ") + (ColumnTheirs() ? "their" : "your") + " column's organization cut by " + Tenths(MarksCutNow) + " so far";
 		}
 		// The tug-of-war bar (it took the place of the strength fill and its start mark: the UI director, 14:47Z).
-		KnotShown = KnotEase(KnotShown, KnotOf(H, MyIndex, Winner()), Real);
+		KnotShown = KnotEase(KnotShown, bChanceBar ? KnotToCome(H, MyIndex, Winner()) : KnotOf(H, MyIndex, Winner()), Real);
 		Out.Knot = KnotShown;
 		Out.MyNat = MyIndex == 0 ? Sky.AttNat : Sky.DefNat;
 		Out.TheirNat = MyIndex == 0 ? Sky.DefNat : Sky.AttNat;
@@ -495,6 +497,11 @@ namespace AirDesk
 		Out.Clock = Elapsed((H.T + Since) * SecondS);
 		if (bRaidClock) Out.RunLine = Raid.Line(SecondS, Since);
 		if (bRaidClock && MyIndex == 1 && !H.bOver) Out.TheirLine = Against.TheirLine(SecondS, Since);
+		// (a raid on troops may be fighters alone, and one for the sky too: only where bombers are sure to come)
+		if (bRaidClock && MyIndex == 1 && !H.bOver && Out.TheirLine.empty() && Against.NoneYet() && !H.bWinding && Sky.PlaceKind != "ground" && Sky.PlaceKind != "superiority" && Sky.PlaceKind != "sky")
+		{
+			Out.TheirLine = "BOMBERS NOT IN SIGHT YET";
+		}
 		Out.bOver = H.bOver;
 
 		// The aim slip (b397): what the raid is for, how it stands, the aircraft lost.
@@ -580,7 +587,9 @@ namespace AirDesk
 		Out.bAllHome = His > 0 && Pressing == 0;
 		if (Mine.At >= 0.75 && !H.bOver && !Out.bAllHome)
 		{
-			Out.NearLine = MyIndex == 0 ? "Your raid is near breaking off" : "Your fighters are near breaking off";
+			// (a fight for the sky without a bomber in it is no raid to its player: his fighters, as the rules call them)
+			const bool bRaid = MyIndex == 0 && ((Sky.PlaceKind != "sky" && Sky.PlaceKind != "superiority") || Sky.bFields);
+			Out.NearLine = bRaid ? "Your raid is near breaking off" : "Your fighters are near breaking off";
 			if (Mine.Why == "ammo") Out.NearLine += ": short of ammunition";
 		}
 
@@ -1341,6 +1350,7 @@ namespace AirDesk
 		TargetY = InTargetY;
 		bOverHarbour = bHarbour;
 		Raid = Guard = -1;
+		bUnseen = false; // (BeginHome's, after this, where no raid is found)
 		bGrand = false; // (BeginGrand's, after this: the row flyGrandOpen)
 		bClimb = false; // (the climb's shot is BeginClimb's, after this: the row flyClimbShot)
 		bScramble = false;
@@ -1390,6 +1400,29 @@ namespace AirDesk
 				Guard = G.Id;
 			}
 		}
+		return true;
+	}
+
+	bool Flyover::BeginHome(const std::map<int, AirShow::Group>& Groups)
+	{
+		if (Raid >= 0) return false;
+		// (his fighters: the biggest formation up, else the biggest that waits on its field)
+		const AirShow::Group *Up = nullptr, *Waits = nullptr;
+		for (const auto& Pair : Groups)
+		{
+			const AirShow::Group& G = Pair.second;
+			if (G.Side == 0) return false;
+			if (!G.bFighter || G.Doing == AirShow::Act::Down) continue;
+			const AirShow::Group*& Most = Flying(G) ? Up : Waits;
+			if (!Most || std::max(G.N, G.Figures) > std::max(Most->N, Most->Figures)) Most = &G;
+		}
+		const AirShow::Group* Mine = Up ? Up : Waits;
+		if (!Mine) return false;
+		bUnseen = true;
+		Guard = Up ? Up->Id : -1;
+		// (nobody knows yet where the raid comes from: the look lifts toward the squadron the next shot shows)
+		Toward = Level(AirShow::Vec(Mine->X, Mine->Y, 0.0) - AirShow::Vec(TargetX, TargetY, 0.0), AirShow::Vec(0.0, 1.0, 0.0));
+		RaidAt = AirShow::Vec(TargetX, TargetY, 0.0) + Toward * UnseenOff + AirShow::Vec(0.0, 0.0, UnseenHigh);
 		return true;
 	}
 
@@ -1878,6 +1911,12 @@ namespace AirDesk
 		return std::min(0.98, std::max(0.02, K));
 	}
 
+	double KnotToCome(const AirFeed::Top& Head, int MyIndex, const std::string& Winner)
+	{
+		if (Head.bOver || !Head.bChance || Head.Worth > 0.0 || Head.bCut || Head.bRuined) return KnotOf(Head, MyIndex, Winner);
+		return std::min(0.98, std::max(0.02, MyIndex == 0 ? Head.Chance : 1.0 - Head.Chance));
+	}
+
 	double KnotEase(double Shown, double Want, double Real)
 	{
 		if (!(Real > 0.0) || !std::isfinite(Want)) return Shown;
@@ -2050,6 +2089,18 @@ namespace AirDesk
 			const double Ran = WasLeft - Dt;
 			if (LeftS > Ran && LeftS - Ran < 3.0) LeftS = std::max(0.0, Ran);
 		}
+	}
+
+	RaidClock::Home RaidClock::GoingHome() const
+	{
+		bool bAny = false, bBombed = false;
+		for (const auto& [Id, B] : Boxes)
+		{
+			bAny = true;
+			bBombed = bBombed || B.bDropped;
+			if (!B.bDropped && !B.bOut && B.bAlive) return Home::No;
+		}
+		return !bAny ? Home::No : bBombed ? Home::Bombed : Home::TurnedBack;
 	}
 
 	std::string RaidClock::Line(double Second, double Since) const
@@ -2756,7 +2807,7 @@ namespace AirDesk
 		bScramble = false;
 		ClimbGround = {};
 		ClimbSlots.clear();
-		if (Raid < 0 || Guard >= 0) return false;
+		if ((Raid < 0 && !bUnseen) || Guard >= 0) return false;
 		// (the view: the raider's groups, and what it holds of the defence: its fighters standing on their fields, the
 		// biggest of those groups and how many aircraft they are, and whether one of its fighters is in the air)
 		bool bRaider = false, bDefence = false, bDefenceUp = false;
@@ -2780,7 +2831,7 @@ namespace AirDesk
 				bDefenceUp = true;
 			}
 		}
-		if (!bRaider) return false;
+		if (!bRaider && !bUnseen) return false;
 		// Whose a start is. The board's starts are the two sides' together, each by its corps (ticket.ts), and nothing on
 		// the board says whose; the view's groups go by numbers of their own, counted from 1 (sim.ts), their corps named
 		// only where the rules send it. So: the raid's own starts are where it came on from, behind each of its groups on

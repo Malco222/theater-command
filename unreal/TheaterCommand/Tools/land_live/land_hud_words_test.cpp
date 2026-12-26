@@ -176,6 +176,26 @@ int main(int Count, char** Words)
 			Same(LandHudWords::AimAt(Told, 100.0, false, 0.75, 0.2).Line(), "HEAVY LOSSES: YOUR ARMY IS NEAR BREAKING" + Left, "of its losses");
 			Told.Events.back().Nearer = "running";
 			Same(LandHudWords::AimAt(Told, 100.0, false, 0.75, 0.2).Line(), "UNITS RUNNING: YOUR ARMY IS NEAR BREAKING" + Left, "of those that run");
+			Told.Events.back().Nearer = "early";
+			Same(LandHudWords::AimAt(Told, 100.0, false, 0.75, 0.2).Line(), "YOUR ARMY IS NEAR BREAKING" + Left, "no heavy losses where there are hardly any");
+			// (and from when it comes apart, that, whatever its bar)
+			Tell(Told, 95.0, "land:cracks", "att", -1, "Your army is cracking: its units give way one after another.");
+			const LandHudWords::Aim Apart = LandHudWords::AimAt(Told, 96.0, false, 0.99, 0.2);
+			Same(Apart.Line(), "YOUR ARMY IS COMING APART" + (Dot + "4:24 LEFT"), "his army comes apart");
+			Check(Apart.bNear && Apart.IsUrgent(), "in amber, and it must be seen");
+			Check(LandHudWords::ComingApart(Told, 95.0) && !LandHudWords::ComingApart(Told, 94.9), "ALL FALL BACK is taken from then on no more");
+			Same(LandHudWords::AimAt(Told, 94.0, false, 0.99, 0.2).Line(), "YOUR ARMY IS NEAR BREAKING" + (Dot + "4:26 LEFT"), "not before it does");
+			// (the rules know of the break before his picture shows it: the button must not come back in between)
+			Told.After = 1;
+			Told.AfterAt = 100.0;
+			Check(LandHudWords::ComingApart(Told, 99.0) && !LandHudWords::ComingApart(Told, 100.0), "it is coming apart until his picture shows the break");
+			Told.After = 0;
+			Told.AfterAt = 0.0;
+			Told.Events.back().Side = "def";
+			const LandHudWords::Aim Foe = LandHudWords::AimAt(Told, 96.0, false, 0.8, 0.95);
+			Same(Foe.Line(), "THEIR ARMY IS COMING APART" + (Dot + "4:24 LEFT"), "theirs does");
+			Check(!Foe.bNear && Foe.IsUrgent(), "not amber");
+			Check(!LandHudWords::ComingApart(Told, 96.0), "his own army may still fall back whole");
 		}
 		Same(LandHudWords::AimAt(Rec, 100.0, false, 0.8, 0.9).Line(), "BOTH ARMIES ARE NEAR BREAKING" + Left, "both");
 		Same(LandHudWords::AimAt(Rec, 100.0, true, 0.8, 0.9).Line(), "YOUR ARMY IS FALLING BACK", "an army that falls back says that");
@@ -407,6 +427,11 @@ int main(int Count, char** Words)
 			All.Result.Winner = "def";
 			All.Result.Level = "Decisive defeat";
 			Same(LandHudWords::DayOf(All).Tip, "", "and won: nothing to say");
+			// (a defense well won in the attack's words is a close thing: A VICTORY got a lesson all the same)
+			All.Result.Level = "Close defeat";
+			All.Result.MenAtt = 18000;
+			Same(LandHudWords::Verdict("Close victory", LandHudWords::DayOf(All)), "A VICTORY", "the stamp of a defense won two to one");
+			Same(LandHudWords::DayOf(All).Tip, "", "needs no lesson either");
 		}
 		// (what is left of a unit is part of its word: a fifth of its men left is not STEADY)
 		{
@@ -466,6 +491,15 @@ int main(int Count, char** Words)
 			Same(LandHudWords::Verdict("Close defeat", Of), "A DEFEAT", "no narrow defeat");
 			Same(LandHudWords::Verdict("Close victory", Of), "A NARROW VICTORY", "won, at a price");
 			Same(LandHudWords::Verdict("Decisive victory", Of), "A DECISIVE VICTORY", "the others as they are");
+			{
+				LandHudWords::Day Algiers = Of;
+				Algiers.Men[0] = 165000; Algiers.Men[1] = 105000; Algiers.MenLost[0] = 7200; Algiers.MenLost[1] = 13400;
+				Same(LandHudWords::Verdict("Close victory", Algiers), "A VICTORY", "twice the share of a smaller army");
+				Algiers.Men[1] = 165000;
+				Same(LandHudWords::Verdict("Close victory", Algiers), "A NARROW VICTORY", "less than twice, of as large a one");
+				Algiers.Men[1] = 40000; Algiers.MenLost[1] = 6000;
+				Same(LandHudWords::Verdict("Close victory", Algiers), "A NARROW VICTORY", "and never where the winner lost more men");
+			}
 			Same(LandHudWords::Verdict("Orderly withdrawal", Of), "AN ORDERLY WITHDRAWAL", "and an");
 			Of.bShow = false;
 			Same(LandHudWords::Verdict("Close defeat", Of), "A NARROW DEFEAT", "no numbers to go by");
@@ -530,6 +564,38 @@ int main(int Count, char** Words)
 		Roll = LandHudWords::RollOf(Big, 8);
 		Check(Roll.Units == std::vector<size_t>({ 9 }), "the one that fled");
 		Same(Roll.Rest, "6 never fired. 3 were steady to the end.", "and the others counted");
+		// (an army that came apart: 24 rows of FLED, one under the other, told of nobody)
+		{
+			LandHudWords::Day Broken;
+			for (int K = 0; K < 38; ++K)
+			{
+				LandHudWords::DayUnit U;
+				U.Block = K;
+				U.Word = K < 24 ? "FLED" : "FELL BACK";
+				U.bMarked = U.bStory = K < 24;
+				U.Left = K < 24 ? 0.95 - 0.02 * K : 0.9;
+				U.bBest = K == 2;
+				Broken.Units.push_back(U);
+			}
+			Roll = LandHudWords::RollOf(Broken, 24);
+			Check(Roll.Units == std::vector<size_t>({ 2, 18, 19, 20, 21, 22, 23 }), "the one that did the most, and the six worst hit of those that fled");
+			Same(Roll.Rest, "17 more fled. 14 fell back in good order.", "and the others counted");
+			for (size_t K = 24; K < 38; ++K) Broken.Units[K] = Broken.Units[0];
+			Roll = LandHudWords::RollOf(Broken, 24);
+			Check(Roll.Units.size() == 7, "all of them fled");
+			Same(Roll.Rest, "The other 31 fled.", "in a line");
+			Roll = LandHudWords::RollOf(Broken, 38);
+			Check(Roll.Units.size() == 7 && Roll.Rest == "The other 31 fled.", "and in the same line where there is room for all of them");
+			LandHudWords::Day Whole = Broken;
+			Whole.Units.resize(38);
+			for (LandHudWords::DayUnit& Each : Whole.Units) { Each.Word = "FELL BACK"; Each.bStory = Each.bBest = Each.bMarked = false; }
+			Roll = LandHudWords::RollOf(Whole, 60);
+			Check(Roll.Units.empty(), "38 units sent back in good order: no row of any");
+			Same(Roll.Rest, "All 38 fell back in good order.", "but one line");
+			Whole.Units.resize(8);
+			Roll = LandHudWords::RollOf(Whole, 60);
+			Check(Roll.Units.size() == 8 && Roll.Rest.empty(), "eight have a row each");
+		}
 		// (HEROIC against the odds alone, as the campaign's card has it)
 		LandHudWords::Day Odds;
 		Odds.bShow = true;
@@ -538,6 +604,21 @@ int main(int Count, char** Words)
 		Same(LandHudWords::Verdict("Heroic victory", Odds), LandHudWords::Verdict("Decisive victory", Odds), "a great win over no more men than that is a decisive one");
 		Odds.Men[1] = 30000;
 		Check(LandHudWords::Verdict("Heroic victory", Odds) != LandHudWords::Verdict("Decisive victory", Odds), "against half as many again it is heroic");
+		Check(!LandHudWords::HintOf("general:endbattle:back").empty() && LandHudWords::HintOf("general:endbattle:back") != LandHudWords::HintOf("general:endbattle:lost"), "and that of him who skips his army's way out");
+		// (what becomes of an army sent back whole, by the two bars: the worse off, the worse the word, and never that it
+		// lives to fight another day where it hardly ever does)
+		auto Says = [](double Own, double Enemy, bool bAttacks, const char* Word) { const LandHudWords::Odds Said = LandHudWords::BackOdds(Own, Enemy, bAttacks); return (Said.Away + " " + Said.Win).find(Word) != std::string::npos; };
+		Check(Says(0.0, 0.0, true, "Most armies get away") && Says(0.0, 0.0, false, "Most armies get away") && LandHudWords::BackOdds(0.0, 0.0, true).Win.empty(), "whole, most get away, and nothing is counted yet of how the fight goes");
+		Check(Says(0.3, 0.4, true, "Most armies get away") && Says(0.3, 0.05, true, "About half of all armies get away") && Says(0.45, 0.2, true, "one army in four gets away"), "an attacker hurt no worse than the enemy gets away; one hurt alone is chased");
+		Check(Says(0.3, 0.4, false, "About half of all armies get away") && Says(0.3, 0.05, false, "one army in four gets away"), "a defender has the attack upon him, and gets away less often");
+		Check(Says(0.75, 0.3, true, "Hardly any army gets away") && Says(0.75, 0.3, true, "Hardly any army wins") && Says(0.75, 0.9, true, "one army in four gets away") && Says(0.75, 0.9, true, "About half of all armies win"), "near breaking");
+		for (int Tenth = 0; Tenth < 9; ++Tenth)
+		{
+			const double Own = 0.1 * Tenth;
+			const LandHudWords::Chances A = LandHudWords::BackChances(Own, 0.5, true), B = LandHudWords::BackChances(Own + 0.1, 0.5, true), C = LandHudWords::BackChances(Own, 0.6, true), D = LandHudWords::BackChances(Own, 0.5, false);
+			Check(B.Away < A.Away && B.Win < A.Win && C.Away > A.Away && C.Win > A.Win && D.Away < A.Away, "each bar the right way");
+		}
+		Check(!LandHudWords::HintOf("general:skipchase").empty() && LandHudWords::HintOf("general:skipchase") != LandHudWords::HintOf("general:endbattle:lost"), "the way past a chase of his own costs him nothing to say");
 		Check(!LandHudWords::HintOf("general:endbattle:lost").empty() && LandHudWords::HintOf("general:endbattle:lost") != LandHudWords::HintOf("general:endbattle"), "the beaten player's own sentence");
 	}
 

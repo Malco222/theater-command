@@ -368,6 +368,8 @@ namespace LandFilm
 				D.S = std::sin(P.Yaw);
 				D.Scale = P.Scale;
 				D.ScaleZ = P.ScaleZ;
+				D.LeanX = P.LeanX;
+				D.LeanY = P.LeanY;
 				D.Mat = MatLeaves;
 				if (Bm.bGrass && !Bm.Cards.Empty() && GrassPicture().Ok())
 				{

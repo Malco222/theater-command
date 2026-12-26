@@ -310,6 +310,11 @@ export interface FieldTicket<P = unknown> {
   /** The campaign's weather over the place, in its own words ('clear', 'rain', 'snow', 'mud'), where it keeps any. */
   weather?: string;
   /**
+   * The campaign's sky over the place that month, beside a 'weather' of 'snow' or 'mud' (the ground's own word, which
+   * says nothing of the sky): a snowy month may be a clear one. Absent where the campaign keeps no skies. Looks only.
+   */
+  sky?: 'clear' | 'cloud' | 'closed';
+  /**
    * Scarred ground (release 2): the land battles fought on this place before this one, and the months since the last;
    * absent where none has been. Looks only: the field lays old craters from it, and nothing in the fight reads it.
    */
@@ -539,6 +544,8 @@ export interface BreakCause {
   spent: number;
   /** Luck like real battles: 'spent' is this army's own point, drawn for the battle, so the words say so. */
   drawn?: true;
+  /** So drawn, it is nearest to (or past) its point by its losses, and has hardly any (LAND.early): its words don't speak of men lost. Never to the other side's player before the break. */
+  early?: true;
   /** Under the field spread's army ledger (step 1b): the ledger's share of its mark, which fills the bar in place of worn / spent. */
   ledger?: number;
   /** The share of its power in blocks running or fled from the field, each counted whole as it started. */

@@ -137,6 +137,11 @@ export const hillWorks = (g: Game, nat: string, kind: string): boolean =>
 
 /** Where a new corps of this kind would form: the region asked for if it will do, else the capital, else the home province with the most industry. -1 if nowhere. */
 export function raiseSite(g: Game, nat: string, kind: string, want = -1, need = needsOf(g, kind)): number {
+  // (Speed: every corps' card asks for each arm it could be retrained as where the country could raise it.)
+  const L = want < 0 ? lookAt(g) : null;
+  return L ? L.once(`raise:site:${nat}:${kind}:${need}`, () => siteNow(g, nat, kind, want, need)) : siteNow(g, nat, kind, want, need);
+}
+function siteNow(g: Game, nat: string, kind: string, want: number, need: number): number {
   // (Release 2, lines.ts, behind its switch: a city builds one thing in each factory, so an order goes where a line is free.)
   if (quick(g)) return pickSite(g, nat, kindSlot(g, kind), (r) => canRaiseKind(g, nat, r, kind, need), want);
   if (canRaiseKind(g, nat, g.regions[want], kind)) return want;
@@ -434,6 +439,11 @@ export function upkeep(g: Game, nat: string): LedgerLine[] {
 
 /** A nation's books for the month: where the money comes from, what the forces cost, and what is left. */
 export function ledger(g: Game, nat: string): Ledger {
+  // (Speed, 26 December 2026: one page closed the same books more than once, each time a walk of every province. Once a look, look.ts.)
+  const L = lookAt(g);
+  return L ? L.once(`ledger:${nat}`, () => booksNow(g, nat)) : booksNow(g, nat);
+}
+function booksNow(g: Game, nat: string): Ledger {
   const n = g.nations[nat];
   const budget = budgeted(g);
   const provinces: Ledger['provinces'] = [];

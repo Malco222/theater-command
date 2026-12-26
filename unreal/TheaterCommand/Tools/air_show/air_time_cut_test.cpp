@@ -4,6 +4,7 @@
 // halved the player's x1 and left the clock's own x10 in view. Plain C++, the code the game runs:
 //   T1 the cut's own law on a made clock: dark at the player's pace, the fast run only under the whole black, back at
 //      the player's pace; a hold, a question, the flyover and the battle's end lift it; its words and minutes.
+//   T1b a raid no fighter meets: the cut ends at the reach of the target's guns, not with the bombs.
 //   T2 every recording given, through the game's clock at x1 with the slower pace on, 60 frames a second, with the cut
 //      off and on: the fastest a bomber of the raid's box moves a real second while the picture can be seen, the real
 //      seconds the raid takes, how long each black stands, and the same aircraft fallen from the same groups.
@@ -138,6 +139,44 @@ namespace
 		Head.bOver = true;
 		for (int F = 0; F < 120; ++F) Tick();
 		Check(bDown && Cut.Cover() == 0.0, "the battle's end lifts it for the after card");
+	}
+
+	// ---- T1b: where no fighter meets them, the flight in ends at the target's guns (AirDesk::Desk::AtTheLights by day) ----
+	void Guns()
+	{
+		std::printf("T1b the target's guns\n");
+		AirFeed::Sky Board;
+		const auto At = [&Board](double Out, bool bFighter = false, bool bDown = false, int Side = 0) {
+			AirFeed::Frame View;
+			View.Head.Contact = -1.0;
+			AirShow::Group G;
+			G.Id = 1;
+			G.Side = Side;
+			G.bFighter = bFighter;
+			G.X = Board.TargetX;
+			G.Y = Board.TargetY - Out;
+			if (bDown) G.Doing = AirShow::Act::Down;
+			View.Groups.push_back(G);
+			AirDesk::Desk Desk;
+			Desk.Begin(Board, "att");
+			Desk.Take(View);
+			return Desk.AtTheLights();
+		};
+		const double Reach = Board.FlakR + AirDesk::Desk::GunsM;
+		Check(!At(Reach + 100.0) && At(Reach - 100.0), "the bombers come to them: from there on it is seen", Num(Reach, 0) + " m");
+		Check(!At(1000.0, true) && !At(1000.0, false, true) && !At(1000.0, false, false, 1), "not for fighters, a formation that is down, or the other side's");
+		AirDesk::Clock Clock;
+		Clock.SetRealPace(true);
+		AirDesk::TimeCut Cut;
+		AirFeed::Top Head;
+		Head.Contact = -1.0;
+		std::string Tag;
+		const auto Run = [&](int Frames) { for (int F = 0; F < Frames; ++F) { const double Clocked = Clock.Step(1.0 / 60.0, Head, 2.0, Tag); Cut.Step(Clocked, Clock.PlayerRun(), Clock.FastShare(), Clock.Home(), 1.0 / 60.0, 2.0); } };
+		Run(120);
+		const bool bDark = Cut.Cover() == 1.0;
+		Clock.bLights = true;
+		Run(120);
+		Check(bDark && Cut.Cover() == 0.0 && Tag.rfind("THE TARGET AHEAD", 0) == 0, "the black lifts there, and the clock says why it slows", Tag);
 	}
 
 	// ---- T2: the recordings ----
@@ -282,6 +321,7 @@ int main(int Argc, char** Argv)
 {
 	if (Argc < 3) { std::printf("usage: air_time_cut_test <Source/TheaterCommand> <recording.json>...\n"); return 2; }
 	Law();
+	Guns();
 	Flights(Argc, Argv);
 	Source(Argv[1]);
 	std::printf("%s\n", Bad ? (std::to_string(Bad) + " failed").c_str() : "all pass");

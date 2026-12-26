@@ -362,6 +362,11 @@ namespace FieldNotes
 			At.Zoom = F.Zoom;
 			At.bTopView = F.bTopView;
 		}
+		else if (Shown.bShown && F.bCarried)
+		{
+			At.LookX = F.LookX;
+			At.LookY = F.LookY;
+		}
 		if (Shown.bShown)
 		{
 			if (bHide)

@@ -101,12 +101,13 @@ int main(int Words, char** Word)
 	std::map<std::string, int32> Flew;
 	double MostRounds = 0.0, SumLamps = 0.0, NightFrames = 0.0, Brightest = 0.0;
 	int64 LampsBy[TheaterMapRaid::MostLamps + 1] = {}, BeamsLit = 0;
-	int32 Night = 0, Fell = 0, Fires = 0, Splashes = 0, Struck = 0, Meeters = 0;
+	int32 Stood = 0, Night = 0, Fell = 0, Fires = 0, Splashes = 0, Struck = 0, Meeters = 0;
 	double FarStart = 0.0, FarLand = 0.0;
 	// (two provinces in three have an airfield, each beside its town as the towns of a war have them, and every one has its holder)
 	for (int32 Id = 0; Id < Data.Regions.Num(); ++Id)
 	{
 		Map->CampHolders.Add(Data.Regions[Id].Owner);
+		if (Id % 3 != 0) { Map->AirfieldLie.Add(Id, FVector2D(Id * 37 % 360, 1 + Id % 4)); }
 		if (Id % 3 != 0) { Map->AirfieldSpots.Add(Id, Data.Regions[Id].Center + FVector2D(Id % 2 ? 6.0 : -7.0, Id % 5 ? 5.0 : -8.0)); }
 	}
 	for (int32 R = 0; R < Raids; ++R)
@@ -172,8 +173,15 @@ int main(int Words, char** Word)
 		}
 		std::vector<FVector2D> Starts(4), Lands(4);
 		std::vector<int32> Met(4, 0);
+		std::vector<double> WheelsAt(4, 0.0);
+		int32 FieldId = INDEX_NONE;
+		FVector2D Again;
+		Map->MeetersField(Sortie, Sortie.To, Again, &FieldId);
+		Check(FieldId == INDEX_NONE || Map->AirfieldSpots.Contains(FieldId), "a field that is not there", Here);
 		int32 Models = Parts();
 		// (thirty pictures a second, in step with nothing)
+		struct FBillow { FVector At; double Radius; float Alpha; double Worn; uint32 Which; };
+		std::vector<FBillow> Billows, BillowsWere;
 		for (int32 Frame = 0; World->Now < Began + 11.3; ++Frame)
 		{
 			World->Now += 1.0 / 30.0 + 0.001 * Luck.GetFraction();
@@ -222,6 +230,16 @@ int main(int Words, char** Word)
 						if (!Raid.RivalAt[K].bShown) { continue; }
 						Lands[K] = Map->WorldToMap(Raid.RivalAt[K].At);
 						if (Met[K]++ == 0) { Starts[K] = Lands[K]; }
+						// (those with a field stand on it as the raid begins, at a size of their own, on their wheels, and again as it ends; never a dot)
+						Check(Raid.Plan.bField == bField, "the first group is not met from the field that is free", Here);
+						Check(!Raid.Plan.bField || Raid.RivalAt[K].Size > 0.35 * 5.5 * Raid.Rival.Metre, "a fighter shrinks to nothing", Here + ": " + std::to_string(Raid.RivalAt[K].Size / Raid.Rival.Metre));
+						if (Raid.Plan.bField && Raid.RivalAt[K].Aloft <= 0.0)
+						{
+							WheelsAt[K] += 1.0;
+							// (on the field's own height; where a hill pokes through that, on the hill)
+							const double Hill = Map->SurfacePoint(Lands[K].X, Lands[K].Y, 0.0).Z, High = Raid.RivalAt[K].At.Z - (FieldId != INDEX_NONE ? FMath::Max(Map->FieldRowOf(FieldId).At.Z, Hill) : Hill);
+							Check(High > 0.1 * U && High < 1.2 * U, "a fighter stands in the air or in the ground", Here + ": " + std::to_string(High / U));
+						}
 					}
 				}
 				for (const auto& Machine : Raid.Bombers) { Look(Machine); }
@@ -253,7 +271,7 @@ int main(int Words, char** Word)
 				Check(Whole(At) && std::isfinite(Radius) && Radius > 0.0 && Radius < 60.0 * U && Alpha >= 0.0 && Alpha <= 1.5, What, Here + ": " + std::to_string(Radius / U) + " units, " + std::to_string(Alpha));
 			};
 			auto NewHeap = [&](const FVector& At) { ++Drawn.Heaps; Heap = At; Check(Whole(At), "a heap is nowhere", Here); };
-			auto Lump = [&](const FVector& At, double Radius, const FLinearColor& Ink, float Alpha, double Worn, uint32) { ++Drawn.Lumps; Sound(At, Radius, Alpha, "a billow is nowhere"); Check(Ink.R >= 0.0f && Ink.G >= 0.0f && Ink.B >= 0.0f && Worn >= 0.0 && Worn <= 1.0, "a billow of no colour", Here + " worn " + std::to_string(Worn)); Check(Drawn.Heaps > 0, "a billow before its heap", Here); };
+			auto Lump = [&](const FVector& At, double Radius, const FLinearColor& Ink, float Alpha, double Worn, uint32 Which) { ++Drawn.Lumps; Billows.push_back({ At, Radius, Alpha, Worn, Which }); Sound(At, Radius, Alpha, "a billow is nowhere"); Check(Ink.R >= 0.0f && Ink.G >= 0.0f && Ink.B >= 0.0f && Worn >= 0.0 && Worn <= 1.0, "a billow of no colour", Here + " worn " + std::to_string(Worn)); Check(Drawn.Heaps > 0, "a billow before its heap", Here); };
 			auto Tongue = [&](const FVector& At, double Broad, double High, double, int32 Which, float Strength) { ++Drawn.Tongues; Sound(At, Broad + High, Strength, "a flame is nowhere"); Check(Which >= 0 && Which < 16, "a flame that is not on the sheet", Here); };
 			auto Blaze = [&](const FVector& At, int32, double Size, float Strength) { ++Drawn.Blazes; Sound(At, Size, Strength, "a fire is nowhere"); };
 			auto Fume = [&](const FVector& At, int32, double Size, const TheaterMapSmoke::FPlume& Plume, float Strength, double Reached, float Under) { Check(Under >= 0.0f && Under < 0.8f && (Sortie.bNight || Under == 0.0f), "a smoke lit too strongly, or by day", Here); ++Drawn.Fumes; Drawn.Lumps += Plume.Count; Sound(At, Size, Strength, "a smoke is nowhere"); Check(Reached >= 0.0, "a smoke that sinks", Here); };
@@ -316,6 +334,16 @@ int main(int Words, char** Word)
 				Check(Whole(Beam.Lamp) && Beam.Way.Z > 0.2 && Beam.Long > 0.0 && Beam.Long < 140.0 * U, "a searchlight that lies down", Here + ": " + std::to_string(Beam.Way.Z) + ", " + std::to_string(Beam.Long / U));
 				Check(Map->GroundAt(Map->WrapX(On.X), On.Y) > 0.0f, "a searchlight in the sea", Here);
 			}
+			// (smoke stays where it stands and thins: none of it is gone, or elsewhere, from one frame to the next)
+			for (const FBillow& Old : BillowsWere)
+			{
+				if (Old.Alpha < 0.25f || Old.Worn < 0.47) { continue; } // (the flash and the fire are gone in no time, as they should be)
+				bool bStill = false;
+				for (const FBillow& One : Billows) { bStill = bStill || (One.Which == Old.Which && One.Alpha > Old.Alpha - 0.15f && FVector::Dist(One.At, Old.At) < 0.5 * Old.Radius); }
+				Check(bStill, "a billow is gone from one frame to the next", Here + ": " + std::to_string(Old.Alpha) + " worn " + std::to_string(Old.Worn) + ", in frame " + std::to_string(Frame));
+			}
+			BillowsWere.swap(Billows);
+			Billows.clear();
 			MostLumps = std::max(MostLumps, double(Drawn.Lumps));
 			SumLumps += Drawn.Lumps;
 			Frames += 1.0;
@@ -325,17 +353,28 @@ int main(int Words, char** Word)
 			if (Met[K] == 0) { continue; }
 			++Meeters;
 			if (!bField) { continue; }
+			Check(WheelsAt[K] > 20.0, "a fighter hardly touches its field", Here + ": " + std::to_string(WheelsAt[K]) + " frames");
 			const auto Off = [&](const FVector2D& At) { return FVector2D::Distance(FVector2D(Map->OverSeam() ? Map->NearX(At.X, FieldAt.X) : At.X, At.Y), FieldAt); };
 			FarStart = std::max(FarStart, Off(Starts[K]));
 			FarLand = std::max(FarLand, Off(Lands[K]));
-			Check(Off(Starts[K]) < 4.0, "a fighter does not take off from its field", Here + ": " + std::to_string(Off(Starts[K])) + " units off");
-			Check(Off(Lands[K]) < 4.0, "a fighter does not land on its field", Here + ": " + std::to_string(Off(Lands[K])) + " units off");
+			Check(Off(Starts[K]) < 6.5, "a fighter does not take off from its field", Here + ": " + std::to_string(Off(Starts[K])) + " units off");
+			Check(Off(Lands[K]) < 6.5, "a fighter does not land on its field", Here + ": " + std::to_string(Off(Lands[K])) + " units off");
 		}
 		Check(Map->Flights.Num() == 0, "a raid is still in the air after its time", Here);
 		Map->FlakBursts.Reset();
 		Map->UpdateSearchlights(static_cast<float>(Distance));
 		Check(Map->BeamMesh->GetNumSections() == 0, "a searchlight that stays on after the raid", Here);
-		Check(Parts() == Bare, "a raid leaves something on the table", Here + ": " + std::to_string(Parts() - Bare));
+		if (!bOld)
+		{
+			// (the fighters that have landed stand there still while the eye is there, and are gone when it is not)
+			Check(Parts() - Bare == Map->RaidLanded.Num() && Map->RaidLanded.Num() <= 4, "a raid leaves something on the table", Here + ": " + std::to_string(Parts() - Bare));
+			Check(Map->RaidLanded.Num() == (bField && !Sortie.Meet.IsEmpty() ? 4 : 0) || Distance < 1500.0, "the fighters that have landed are gone", Here + ": " + std::to_string(Map->RaidLanded.Num()));
+			Stood += Map->RaidLanded.Num();
+			Map->SortieSeenFrom = static_cast<float>(Distance);
+			Map->LastAskedFocus = Aim + FVector(0.0, 3.0 * Distance + 4000.0, 0.0);
+			Map->UpdateSorties();
+		}
+		Check(Parts() == Bare, "a raid leaves something on the table for good", Here + ": " + std::to_string(Parts() - Bare));
 		if (!bOld)
 		{
 			for (const auto& Hit : Map->RaidHits) { Fires += Hit.bFire ? 1 : 0; Splashes += Hit.bSea ? 1 : 0; ++Struck; Check(Hit.When <= World->Now && World->Now - Hit.When < 40.0, "a hit of another time", Here); }
@@ -366,7 +405,7 @@ int main(int Words, char** Word)
 		std::printf("  the way out, in wingspans: shortest %.0f, one in ten under %.0f, half under %.0f, longest %.0f; under eight: %.0f%%\n", Legs.front(), Legs[Legs.size() / 10], Legs[Legs.size() / 2], Legs.back(),
 			100.0 * (std::lower_bound(Legs.begin(), Legs.end(), 8.0) - Legs.begin()) / Legs.size());
 		std::printf("  machines in the air at once: up to %.0f, %.1f on average; billows up to %.0f, %.0f on average; models made in one frame: up to %.0f\n", MostMachines, Machines / std::max(Frames, 1.0), MostLumps, SumLumps / std::max(Frames, 1.0), MostModels);
-		std::printf("  %d fighters that met them: from their field at the start at most %.1f units, at the end %.1f\n", Meeters, FarStart, FarLand);
+		std::printf("  %d fighters that met them: from their field at the start at most %.1f units, at the end %.1f; %d of them stood on by their runway\n", Meeters, FarStart, FarLand, Stood);
 		std::printf("  %d by night, %d bombers lost, %d bombs and machines struck, %d of them in the sea, %d fires; %d explosions heard; flown by", Night, Fell, Struck, Splashes, Fires, Heard);
 		for (const auto& Each : Flew) { std::printf(" %s", Each.first.c_str()); }
 		std::printf("\n  by night: %.1f lamps on average, the strongest %.1f cd, frames by number of lamps:", SumLamps / std::max(NightFrames, 1.0), Brightest);

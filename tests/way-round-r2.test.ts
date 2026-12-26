@@ -5,6 +5,8 @@
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { attacksNow, type GoodAttack } from '../src/campaign/goodattacks';
+import { looking } from '../src/campaign/look';
 import { frontNow } from '../src/campaign/openground';
 import { quietRowClass } from '../src/campaign/quiet';
 import { armyRound, holdArmy } from '../src/campaign/round';
@@ -102,6 +104,10 @@ describe('a front that has stood still for months', () => {
     expect(stoodStill(loadGame(readFileSync(new URL('../unreal/TheaterCommand/Tools/map_feel/feel3-sov-dec1941.save.json', import.meta.url), 'utf8') as string)!)).toBe(false);
     // (Ground taken the month before: the front has moved.)
     expect(stoodStill(none((g) => { const r = g.regions.find((x) => x.ctrl === 'FRA' && x.owner === 'FRA')!; r.owner = 'GER'; r.since = g.turn - 1; }))).toBe(false);
+    // (Nor where the enemy came forward beside it: that front falls back. Ground lost months ago is no news.)
+    const lost = (ago: number) => (g: Game): void => { const r = g.regions.find((x) => x.ctrl === 'GER' && x.nb.some((j) => g.regions[j].ctrl === 'FRA'))!; r.since = g.turn - ago; };
+    expect(stoodStill(none(lost(1)))).toBe(false);
+    expect(stoodStill(none(lost(2)))).toBe(true);
     // Nothing but the countries that lie between: with no war to be had with them, no way.
     expect(waysRound(none(() => {}), () => null)).toEqual([]);
   }, 60000);
@@ -135,6 +141,25 @@ describe('a front that has stood still for months', () => {
     const small = { ...ways[0], great: undefined } as Way, great = { ...ways[0], nat: 'SOV', great: 113 } as Way;
     expect(stillRow(g, 3, [small, great])!.tip).not.toContain('Soviet Union');
     expect(stillRow(g, 3, [great])!.tip).toContain("through the Soviet Union. It is at peace with you and lies beside your enemy's ground. It is a great power, with 113 divisions in the field. At war with it, ");
+  }, 60000);
+
+  // (Speed, 26 December 2026: each neighbour is asked about by itself, on a copy of the war, and the rest of a long front was
+  // read each time. An army that could go either way still chooses as it does on the whole list.)
+  // The button of one attack reads its own place the same way.
+  it('reads of one country, or of one place, what the whole list says of it', () => {
+    const save = (name: string): Game => loadGame(readFileSync(new URL(`../unreal/TheaterCommand/Tools/map_feel/${name}.save.json`, import.meta.url), 'utf8') as string)!;
+    let rows = 0, spared = 0;
+    for (const g of [save('feel4-ger-dec1941'), save('feel7-ger-sep1940'), save('feel3-sov-dec1941')]) {
+      const whole = attacksNow(g), of = (l: GoodAttack[], nat: string): GoodAttack[] => l.filter((x) => g.regions[x.at].ctrl === nat);
+      for (const nat of g.nations[g.human!].atWar) {
+        const some = looking(g, () => attacksNow(g, undefined, (r) => r.ctrl === nat));
+        expect(of(some, nat)).toEqual(of(whole, nat));
+        rows += of(some, nat).length; spared += whole.length - some.length;
+      }
+      for (const x of whole) expect(looking(g, () => attacksNow(g, undefined, (r) => r.id === x.at)).filter((y) => y.at === x.at)).toEqual(whole.filter((y) => y.at === x.at));
+    }
+    expect(rows).toBeGreaterThan(8);
+    expect(spared).toBeGreaterThan(0);
   }, 60000);
 
   it('is told once, and again after half a year while nothing has changed', () => {

@@ -151,9 +151,15 @@ describe('what can stop a run, as data (src/campaign/quiet.ts)', () => {
     // (64 since a front that has stood still for months names a way round it: moves-around.ts.)
     // (67 since MAKE IT HAPPEN was played: a unit he asked for comes later or waits for men, and money is free beside one.)
     // (70: research goals and the money kept back for a corps, and the coast watch's old shores among the standing jobs.)
-    // (71: an army far from every war, over the sea. 72: an army on his frontier in peacetime.)
-    expect(QUIET_ROWS.length).toBe(72);
-    expect(new Set(QUIET_ROWS.map((c) => c.id)).size).toBe(72);
+    // (71: an army far from every war, over the sea. 72: an army on his frontier in peacetime.
+    // 73: a town the bombers come back to, a chore that stops no run. 74: a siege that does not shut its town in, once.
+    // 75: the landings of the southern army of a player's Japan that can sail. 76: his capital, and the country with it, can
+    // fall next month. 77: a lost war is his to end, told once and again a year after he fights on.
+    // 78 and 79: the clock of a campaign, as it comes and in its last three months.
+    // 80 since the second night of whole campaigns: one march that ends a war stops a run the month it can be made.
+    // 81 the same night: a fleet laid up to save oil that can sail again is told, and stops none.)
+    expect(QUIET_ROWS.length).toBe(81);
+    expect(new Set(QUIET_ROWS.map((c) => c.id)).size).toBe(81);
     for (const c of QUIET_ROWS) {
       expect(() => new RegExp(c.k), c.id).not.toThrow();
       expect(() => new RegExp(c.t), c.id).not.toThrow();
@@ -163,19 +169,21 @@ describe('what can stop a run, as data (src/campaign/quiet.ts)', () => {
     }
     // (the same fix: a small directive newly set and a country ready to trade are told among the skipped months, no more)
     // (the third look of the playtest of 24 December: the empty reserve stops a run once, 'men', and is a chore from then on)
-    expect(QUIET_ROWS.filter((c) => !c.key).map((c) => c.id)).toEqual(['bids-wait', 'ally-table', 'withered', 'fleet-idle', 'stores-year', 'promise-next', 'directive-kept', 'directive-due', 'frontier', 'arrived-old', 'besieging', 'strikes', 'shores-old', 'reserves', 'reserves-sea', 'generals', 'house', 'airfield', 'ruins', 'spies', 'saved-old', 'money-old', 'men-old', 'wish-old', 'queue', 'short', 'aim']);
+    expect(QUIET_ROWS.filter((c) => !c.key).map((c) => c.id)).toEqual(['bids-wait', 'ally-table', 'withered', 'fleet-idle', 'laid-up', 'stores-year', 'promise-next', 'directive-kept', 'directive-due', 'frontier', 'arrived-old', 'besieging', 'strikes', 'shores-old', 'reserves', 'reserves-sea', 'generals', 'house', 'airfield', 'ruins', 'bombed', 'spies', 'saved-old', 'money-old', 'men-old', 'wish-old', 'queue', 'short', 'aim']);
     // The last class takes every row, so a row a later build adds is told once and never run past.
     const last = QUIET_ROWS[QUIET_ROWS.length - 1];
     expect(last).toEqual({ id: 'other', k: '', t: '', key: 'list', by: 'title', why: 'New on your list: {t}.' });
     expect(quietRowClass({ k: 'something:new', t: 'A ROW NOBODY HAS WRITTEN YET', tip: '' }).id).toBe('other');
     // Only what stands red is weighed with no hand-over to measure against.
-    expect(QUIET_ROWS.filter((c) => c.by === 'stands').map((c) => c.id)).toEqual(['besieged', 'supplies']);
+    expect(QUIET_ROWS.filter((c) => c.by === 'stands').map((c) => c.id)).toEqual(['besieged', 'supplies', 'seat-falls']);
   });
 
   it('rows as the doorway words them fall where they should', () => {
     const cls = (k: string, t: string): string => quietRowClass({ k, t, tip: '' }).id;
     expect(cls('goto:12', 'ATHENS IS BESIEGED')).toBe('besieged');
     expect(cls('goto:12', '3 CORPS HAVE NO SUPPLIES')).toBe('supplies');
+    // (Where a press on MOVE THE ARMY can bring them back, the row opens that page: a red alarm all the same.)
+    expect(cls('page:moves', '3 CORPS HAVE NO SUPPLIES')).toBe('supplies');
     // (find 7 of the playtest of 24 December 2026: trouble abroad)
     expect(cls('siege:12', '3 CORPS WITH BACKS TO THE SEA')).toBe('cornered');
     expect(cls('goto:12', 'CAIRO IS THREATENED')).toBe('goal-town');
@@ -453,6 +461,13 @@ describe('the rules\' side reads only what he is shown, and keeps nothing', () =
     // The line is laid on the card for the screen and left out of the save.
     expect(bridge).toContain('if (lastCard) flags.monthCard = lastCard.quiet ? { ...lastCard, quiet: undefined } : lastCard;');
     expect(block).not.toMatch(/s\.flags(\.|\[)[^;\n]*=[^=]/); // (no flag of the war is written here)
+  });
+
+  it('a town hit a little stops no run where he has said once that they are repaired every month; one in ruins always does', () => {
+    // (Breaking the game on purpose, 26 December 2026: a Germany that had handed everything over was stopped 24 times in six years by
+    // "Enemy aircraft have damaged Hamburg: it pays less until it is repaired.", with nothing for him to do about it.)
+    expect(block).toMatch(/if \(ruin\) why\.push\(`Enemy aircraft have left \$\{ruin\.town\} in ruins\.`\);/);
+    expect(block).toContain("else if (hurt && !townsKept(s, 'repairs')) why.push(");
   });
 
   it('nothing the bare engine of the 3D game lacks', () => {

@@ -1,9 +1,11 @@
 #include "Battle/AirHull.h"
 
-#include "Async/Async.h" // (AsyncThread: TearAside)
+#include "Async/Async.h" // (AsyncThread: TearAside; Async: CutAside)
 #include "Async/ParallelFor.h"
 #include "Battle/AirBands.h"
+#include "Battle/StraightMesh.h"
 #include "Engine/StaticMesh.h"
+#include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
 #include "Materials/MaterialInterface.h"
 #include "MeshDescription.h"
@@ -20,13 +22,21 @@ namespace
 	using AirHullPack::Levels;
 	using AirHullPack::V3;
 
+	// (Speed, 26 December 2026.) An air battle's opening is held behind its black for as long as its aircraft take to make:
+	// 5.7 s over Bremen on the MacBook Air (24 December), a second of it the new B-17's 19 meshes alone.
+	TAutoConsoleVariable<int32> CVarQuickPlanes(
+		TEXT("tc.Speed.QuickPlanes"), 0,
+		TEXT("(for measuring first) 1 hands an air battle's aircraft (the painted ones close to, what is laid over them, their torn parts and soot, and every aircraft's copies far off) straight to the buffers Unreal draws from, filled on the threads that lay them, and works a painted type's near shape out once for all the shares of the dirt it flies in; 0 takes them through Unreal's slow editing format first and works that shape out again for every share, as before. Read as each is made. The same picture either way."));
+
 	/** A mesh's slots by their names: her parts', and those of one past 300 m (AirFar::Part). */
 	constexpr int32 MostSlots = 4;
 	static_assert(Kinds <= MostSlots && AirFar::Parts <= MostSlots, "a slot a kind");
 	const TCHAR* const HullSlots[Kinds] = { TEXT("SheetA"), TEXT("SheetB"), TEXT("Glass") };
 	const TCHAR* const FarSlots[AirFar::Parts] = { TEXT("SheetA"), TEXT("SheetB"), TEXT("InkA"), TEXT("InkB") };
 
-	/** A mesh's one level as it is filled: a section a kind of her skin, made as the first triangle of it comes. */
+	/** A mesh's one level as it is filled: a section a kind of her skin, made as the first triangle of it comes. Filled into
+	 * the engine's editing format, D, or (bStraight: tc.Speed.QuickPlanes) as the drawing buffers take it: the same points in
+	 * the same order, and each kind's triangles by themselves until it is whole (Straighten). */
 	struct FHullLevel
 	{
 		FMeshDescription D;
@@ -34,22 +44,46 @@ namespace
 		bool bSection[MostSlots] = {};
 		const TCHAR* const* Slots = HullSlots;
 		int32 Triangles = 0;
+		bool bStraight = false;
+		StraightMesh::FLevel Whole;
+		TArray<uint32> LaidOf[MostSlots];
+		TArray<int32> LaidFirst; // (the kinds, in the order they came: the sections' own)
 
-		FHullLevel(const TCHAR* const* InSlots = HullSlots) : Slots(InSlots)
+		FHullLevel(const TCHAR* const* InSlots = HullSlots, bool bInStraight = false) : Slots(InSlots), bStraight(bInStraight)
 		{
+			if (bStraight)
+			{
+				return;
+			}
 			FStaticMeshAttributes Attributes(D);
 			Attributes.Register();
 			Attributes.GetVertexInstanceUVs().SetNumChannels(1);
 		}
 
+		/** A point as it is handed over. */
+		struct FPoint
+		{
+			FVector3f At = FVector3f::ZeroVector, Out = FVector3f::UpVector, Along = FVector3f::ForwardVector;
+			float Side = 1.0f;
+			FVector2f Uv = FVector2f::ZeroVector;
+			FColor Colour = FColor::White;
+		};
+		static_assert(sizeof(FPoint) == 52, "nothing between or inside that nobody wrote (AirHullPack::Alike)");
+
 		/** Points of one kind and their triangles. Fill gives point I its place, facing, sheet way and side, sheet place
 		 * and colour. Her file's corners run the other way round to the engine's, so each triangle's last two change
-		 * places. */
+		 * places. bOnce: points that are the same to the last bit are laid once and shared (what is cut from her has three of
+		 * its own a triangle): the same triangles in the same order, a third of the points or fewer. */
 		template <typename TFill>
-		void Add(int32 Kind, int32 Count, const std::vector<uint32_t>& Corners, const TFill& Fill)
+		void Add(int32 Kind, int32 Count, const std::vector<uint32_t>& Corners, const TFill& Fill, bool bOnce = false)
 		{
 			if (Count <= 0 || Corners.size() < 3)
 			{
+				return;
+			}
+			if (bStraight)
+			{
+				AddStraight(Kind, Count, Corners, Fill, bOnce);
 				return;
 			}
 			FStaticMeshAttributes Attributes(D);
@@ -65,26 +99,53 @@ namespace
 				Section[Kind] = D.CreatePolygonGroup();
 				Attributes.GetPolygonGroupMaterialSlotNames()[Section[Kind]] = FName(Slots[Kind]);
 			}
-			D.ReserveNewVertices(Count);
-			D.ReserveNewVertexInstances(Count);
+			// (bOnce: all of them first, and each one's number or that of the first like it)
+			TArray<FPoint> Points;
+			std::vector<uint32_t> First;
+			int32 Unlike = Count;
+			if (bOnce)
+			{
+				Points.SetNum(Count);
+				for (int32 I = 0; I < Count; ++I)
+				{
+					FPoint& P = Points[I];
+					Fill(I, P.At, P.Out, P.Along, P.Side, P.Uv, P.Colour);
+				}
+				First = AirHullPack::Alike(Points.GetData(), static_cast<size_t>(Count), sizeof(FPoint));
+				for (size_t I = 0; I < First.size(); ++I)
+				{
+					Unlike -= First[I] != I ? 1 : 0;
+				}
+			}
+			D.ReserveNewVertices(Unlike);
+			D.ReserveNewVertexInstances(Unlike);
 			D.ReserveNewTriangles(static_cast<int32>(Corners.size() / 3));
 			TArray<FVertexInstanceID> Laid;
 			Laid.SetNum(Count);
 			for (int32 I = 0; I < Count; ++I)
 			{
-				FVector3f At = FVector3f::ZeroVector, Out = FVector3f::UpVector, Along = FVector3f::ForwardVector;
-				float Side = 1.0f;
-				FVector2f Uv = FVector2f::ZeroVector;
-				FColor Colour = FColor::White;
-				Fill(I, At, Out, Along, Side, Uv, Colour);
+				FPoint P;
+				if (!bOnce)
+				{
+					Fill(I, P.At, P.Out, P.Along, P.Side, P.Uv, P.Colour);
+				}
+				else if (const int32 Its = static_cast<int32>(First[static_cast<size_t>(I)]); Its != I)
+				{
+					Laid[I] = Laid[Its]; // (the first of them always comes before)
+					continue;
+				}
+				else
+				{
+					P = Points[I];
+				}
 				const FVertexID Vertex = D.CreateVertex();
-				Positions[Vertex] = At;
+				Positions[Vertex] = P.At;
 				const FVertexInstanceID Corner = D.CreateVertexInstance(Vertex);
-				Normals[Corner] = Out.GetSafeNormal(1e-6f, FVector3f::UpVector);
-				Tangents[Corner] = Along.GetSafeNormal(1e-6f, FVector3f::ForwardVector);
-				Signs[Corner] = Side < 0.0f ? -1.0f : 1.0f;
-				Colours[Corner] = FVector4f(FLinearColor(Colour));
-				Uvs.Set(Corner, 0, Uv);
+				Normals[Corner] = P.Out.GetSafeNormal(1e-6f, FVector3f::UpVector);
+				Tangents[Corner] = P.Along.GetSafeNormal(1e-6f, FVector3f::ForwardVector);
+				Signs[Corner] = P.Side < 0.0f ? -1.0f : 1.0f;
+				Colours[Corner] = FVector4f(FLinearColor(P.Colour));
+				Uvs.Set(Corner, 0, P.Uv);
 				Laid[I] = Corner;
 			}
 			for (size_t T = 0; T + 2 < Corners.size(); T += 3)
@@ -94,16 +155,143 @@ namespace
 				{
 					continue;
 				}
+				if (bOnce && (First[Corners[T]] == First[Corners[T + 1]] || First[Corners[T + 1]] == First[Corners[T + 2]] || First[Corners[T + 2]] == First[Corners[T]]))
+				{
+					continue; // (two corners in one place: nothing of it was ever drawn)
+				}
 				const FVertexInstanceID Three[3] = { Laid[A], Laid[C], Laid[B] };
 				D.CreateTriangle(Section[Kind], TArrayView<const FVertexInstanceID>(Three, 3));
 				++Triangles;
 			}
 		}
+
+		/** (tc.Speed.QuickPlanes) Add's, for the drawing buffers: every point and triangle it lays, numbered as it numbers them. */
+		template <typename TFill>
+		void AddStraight(int32 Kind, int32 Count, const std::vector<uint32_t>& Corners, const TFill& Fill, bool bOnce)
+		{
+			if (!bSection[Kind])
+			{
+				bSection[Kind] = true;
+				LaidFirst.Add(Kind);
+			}
+			const auto Lay = [](StraightMesh::FPoint& To, const FPoint& P)
+			{
+				To.At = P.At;
+				To.Normal = P.Out.GetSafeNormal(1e-6f, FVector3f::UpVector);
+				To.Along = P.Along.GetSafeNormal(1e-6f, FVector3f::ForwardVector);
+				To.Side = P.Side < 0.0f ? -1.0f : 1.0f;
+				To.Uv = P.Uv;
+				To.Colour = P.Colour;
+			};
+			// (each point's number: its place in what is given, or bOnce that of the first like it)
+			const uint32 Before = static_cast<uint32>(Whole.Points.Num());
+			std::vector<uint32_t> First;
+			std::vector<uint32> Number;
+			if (bOnce)
+			{
+				TArray<FPoint> Points;
+				Points.SetNum(Count);
+				for (int32 I = 0; I < Count; ++I)
+				{
+					FPoint& P = Points[I];
+					Fill(I, P.At, P.Out, P.Along, P.Side, P.Uv, P.Colour);
+				}
+				First = AirHullPack::Alike(Points.GetData(), static_cast<size_t>(Count), sizeof(FPoint));
+				Number.resize(static_cast<size_t>(Count));
+				uint32 Next = Before;
+				for (size_t I = 0; I < Number.size(); ++I)
+				{
+					Number[I] = First[I] == I ? Next++ : Number[First[I]]; // (the first of them always comes before)
+				}
+				Whole.Points.SetNum(static_cast<int32>(Next));
+				for (size_t I = 0; I < Number.size(); ++I)
+				{
+					if (First[I] == I)
+					{
+						Lay(Whole.Points[static_cast<int32>(Number[I])], Points[static_cast<int32>(I)]);
+					}
+				}
+			}
+			else
+			{
+				Whole.Points.SetNum(static_cast<int32>(Before) + Count);
+				for (int32 I = 0; I < Count; ++I)
+				{
+					FPoint P;
+					Fill(I, P.At, P.Out, P.Along, P.Side, P.Uv, P.Colour);
+					Lay(Whole.Points[static_cast<int32>(Before) + I], P);
+				}
+			}
+			TArray<uint32>& Into = LaidOf[Kind];
+			Into.Reserve(Into.Num() + static_cast<int32>(Corners.size()));
+			const size_t Most = static_cast<size_t>(Count);
+			for (size_t T = 0; T + 2 < Corners.size(); T += 3)
+			{
+				const size_t A = Corners[T], B = Corners[T + 1], C = Corners[T + 2];
+				if (A == B || B == C || C == A || A >= Most || B >= Most || C >= Most || (bOnce && (First[A] == First[B] || First[B] == First[C] || First[C] == First[A])))
+				{
+					continue;
+				}
+				for (const size_t Corner : { A, C, B })
+				{
+					Into.Add(bOnce ? Number[Corner] : Before + static_cast<uint32>(Corner));
+				}
+				++Triangles;
+			}
+		}
+
+		/** (tc.Speed.QuickPlanes) What was laid, whole: a section a kind, one after the other. It is taken from here. */
+		StraightMesh::FLevel Straighten()
+		{
+			Whole.Corners.Reserve(Triangles * 3);
+			for (const int32 Kind : LaidFirst)
+			{
+				Whole.Begin(Kind);
+				Whole.Corners.Append(LaidOf[Kind]);
+				LaidOf[Kind].Empty();
+			}
+			// (a sheet is 4,096 across: HullMesh says why)
+			Whole.bFine = true;
+			return MoveTemp(Whole);
+		}
 	};
 
-	/** The levels as one mesh on her inks. Over makes its measure: the box it is to have, or none for its own and a little
-	 * more. */
-	UStaticMesh* HullMesh(UObject* Owner, const TCHAR* Name, const TArray<FHullLevel>& From, const TArray<UMaterialInterface*>& Inks, double U, const FBox& Over)
+	/** So many levels to be filled, all in the one form (tc.Speed.QuickPlanes, asked once a mesh). */
+	TArray<FHullLevel> LevelsOf(int32 Count, const TCHAR* const* Slots = HullSlots)
+	{
+		const bool bStraight = AirHull::Straight();
+		TArray<FHullLevel> Out;
+		Out.Reserve(Count);
+		for (int32 L = 0; L < Count; ++L)
+		{
+			Out.Emplace(Slots, bStraight);
+		}
+		return Out;
+	}
+
+	/** (tc.Speed.QuickPlanes) These levels' drawing buffers, filled on the thread that laid them. None where they are in the
+	 * editing format, or one of them has nothing in it: HullMesh makes no mesh of those. */
+	StraightMesh::FFilled BuffersOf(TArrayView<FHullLevel> From)
+	{
+		for (const FHullLevel& Level : From)
+		{
+			if (!Level.bStraight || Level.Triangles == 0)
+			{
+				return StraightMesh::FFilled();
+			}
+		}
+		TArray<StraightMesh::FLevel> Whole;
+		Whole.Reserve(From.Num());
+		for (FHullLevel& Level : From)
+		{
+			Whole.Add(Level.Straighten());
+		}
+		return StraightMesh::Prepare(Whole, false);
+	}
+
+	/** The levels as one mesh on her inks, Buffers theirs where they were laid straight (BuffersOf: taken from there). Over
+	 * makes its measure: the box it is to have, or none for its own and a little more. */
+	UStaticMesh* HullMesh(UObject* Owner, const TCHAR* Name, const TArray<FHullLevel>& From, StraightMesh::FFilled& Buffers, const TArray<UMaterialInterface*>& Inks, double U, const FBox& Over)
 	{
 		TArray<const FMeshDescription*> Descriptions;
 		for (const FHullLevel& Level : From)
@@ -124,20 +312,30 @@ namespace
 			Made->GetStaticMaterials().Add(FStaticMaterial(Inks[K], FName(From[0].Slots[K])));
 		}
 		// (a sheet is 4,096 across, and half a number is not fine enough to say where on it: whole ones, and whole tangents)
-		TArray<UStaticMesh::FBuildMeshDescriptionsLODParams> Fine;
-		for (int32 L = 0; L < Descriptions.Num(); ++L)
+		if (From[0].bStraight)
 		{
-			UStaticMesh::FBuildMeshDescriptionsLODParams& Each = Fine.AddDefaulted_GetRef();
-			Each.bUseFullPrecisionUVs = true;
-			Each.bUseHighPrecisionTangentBasis = true;
+			if (!StraightMesh::Finish(*Made, MoveTemp(Buffers)))
+			{
+				return nullptr;
+			}
 		}
-		UStaticMesh::FBuildMeshDescriptionsParams Params;
-		Params.bMarkPackageDirty = false;
-		Params.bBuildSimpleCollision = false;
-		Params.bCommitMeshDescription = false;
-		Params.bFastBuild = true;
-		Params.PerLODOverrides = Fine;
-		Made->BuildFromMeshDescriptions(Descriptions, Params);
+		else
+		{
+			TArray<UStaticMesh::FBuildMeshDescriptionsLODParams> Fine;
+			for (int32 L = 0; L < Descriptions.Num(); ++L)
+			{
+				UStaticMesh::FBuildMeshDescriptionsLODParams& Each = Fine.AddDefaulted_GetRef();
+				Each.bUseFullPrecisionUVs = true;
+				Each.bUseHighPrecisionTangentBasis = true;
+			}
+			UStaticMesh::FBuildMeshDescriptionsParams Params;
+			Params.bMarkPackageDirty = false;
+			Params.bBuildSimpleCollision = false;
+			Params.bCommitMeshDescription = false;
+			Params.bFastBuild = true;
+			Params.PerLODOverrides = Fine;
+			Made->BuildFromMeshDescriptions(Descriptions, Params);
+		}
 		FStaticMeshRenderData* Drawn = Made->GetRenderData();
 		if (!Drawn || Drawn->LODResources.Num() == 0)
 		{
@@ -164,15 +362,22 @@ namespace
 
 namespace AirHull
 {
+	bool Straight()
+	{
+		return CVarQuickPlanes.GetValueOnAnyThread() != 0;
+	}
+
 	struct FInkFilled
 	{
 		TArray<FHullLevel> Of;
+		StraightMesh::FFilled Buffers; // (tc.Speed.QuickPlanes: all of them as the drawing takes them)
 		double U = 100.0;
 	};
 
 	struct FFarFilled
 	{
 		TArray<FHullLevel> Of; // a mesh of its own each
+		TArray<StraightMesh::FFilled> Buffers;
 		double U = 100.0;
 	};
 
@@ -251,13 +456,13 @@ namespace AirHull
 		return Fresh;
 	}
 
-	TSharedPtr<FInkFilled, ESPMode::ThreadSafe> FillOf(const TArray<const AirHullPack::Group*>& Groups, const FFrame& Frame, double Half)
+	TSharedPtr<FInkFilled, ESPMode::ThreadSafe> FillOf(const TArray<const AirHullPack::Group*>& Groups, const FFrame& Frame, double Half, bool bCut, bool bAlone)
 	{
 		TSharedPtr<FInkFilled, ESPMode::ThreadSafe> Made = MakeShared<FInkFilled, ESPMode::ThreadSafe>();
 		Made->U = Frame.U;
 		TArray<FHullLevel>& Filled = Made->Of;
-		Filled.SetNum(Levels);
-		ParallelFor(Levels, [&Filled, &Groups, &Frame, Half](int32 L)
+		Filled = LevelsOf(Levels);
+		ParallelFor(Levels, [&Filled, &Groups, &Frame, Half, bCut](int32 L)
 		{
 			for (const AirHullPack::Group* Group : Groups)
 			{
@@ -274,16 +479,17 @@ namespace AirHull
 						Uv = FVector2f(From.Uv[K * 2], From.Uv[K * 2 + 1]);
 						// (on her painted sheets the alpha is her place across, for M_AirHull's sway; on her glass, its own)
 						Colour = FColor(From.Colour[K * 4], From.Colour[K * 4 + 1], From.Colour[K * 4 + 2], Kind < 2 ? AirHullOwn::Across(From.At[K * 3], From.At[K * 3 + 1], Half) : From.Colour[K * 4 + 3]);
-					});
+					}, bCut);
 				}
 			}
-		});
+		}, bAlone ? EParallelForFlags::ForceSingleThread : EParallelForFlags::None);
+		Made->Buffers = BuffersOf(Filled);
 		return Made;
 	}
 
-	UStaticMesh* FilledMeshOf(UObject* Owner, const FInkFilled& Filled, const TArray<UMaterialInterface*>& Inks, const UStaticMesh* Body)
+	UStaticMesh* FilledMeshOf(UObject* Owner, FInkFilled& Filled, const TArray<UMaterialInterface*>& Inks, const UStaticMesh* Body)
 	{
-		return HullMesh(Owner, TEXT("AirHullMesh"), Filled.Of, Inks, Filled.U, Body ? Body->GetBounds().GetBox() : FBox(ForceInit));
+		return HullMesh(Owner, TEXT("AirHullMesh"), Filled.Of, Filled.Buffers, Inks, Filled.U, Body ? Body->GetBounds().GetBox() : FBox(ForceInit));
 	}
 
 	UStaticMesh* MeshOf(UObject* Owner, const TArray<const AirHullPack::Group*>& Groups, const FFrame& Frame, const TArray<UMaterialInterface*>& Inks, const UStaticMesh* Body, double Half)
@@ -399,7 +605,7 @@ namespace AirHull
 							}
 						}
 					}
-					Filled->Pieces.Add(FillOf(Groups, Where));
+					Filled->Pieces.Add(FillOf(Groups, Where, 24.0, true));
 				}
 			}
 			Filled->Ms = 1000.0 * (FPlatformTime::Seconds() - Began);
@@ -407,23 +613,51 @@ namespace AirHull
 		return Tearing;
 	}
 
-	TSharedPtr<FSooting, ESPMode::ThreadSafe> LaySoot(const FPackRef& Pack, int32 Engine, int32 Stage)
+	TSharedPtr<FSooting, ESPMode::ThreadSafe> LaySoot(const FPackRef& Pack, int32 Engine, int32 Stage, const FFrame& Frame)
 	{
 		TSharedPtr<FSooting, ESPMode::ThreadSafe> Sooting = MakeShared<FSooting, ESPMode::ThreadSafe>();
-		Sooting->Done = AirBands::Aside([Filled = Sooting, From = Pack, Engine, Share = SootAt[FMath::Clamp(Stage, 0, SootStages)]]()
+		Sooting->Done = AirBands::Aside([Filled = Sooting, From = Pack, Where = Frame, Engine, Share = SootAt[FMath::Clamp(Stage, 0, SootStages)]]()
 		{
 			const double Began = FPlatformTime::Seconds();
-			AirHullTear::Soot(From->Hull, Engine, Share, Filled->Soot);
+			AirHullPack::Group Soot;
+			AirHullTear::Soot(From->Hull, Engine, Share, Soot);
+			// (filled here too, on this one thread: on the game's it held the picture for 26 ms, 81 at the most, 8 to 17 times
+			// a battle; the Mac's logs of 23 and 24 December 2026)
+			Filled->Filled = FillOf({ &Soot }, Where, 24.0, true, true);
 			Filled->Ms = 1000.0 * (FPlatformTime::Seconds() - Began);
 		});
 		return Sooting;
 	}
 
-	TSharedPtr<FInkFilled, ESPMode::ThreadSafe> FillInk(const AirHullPack::Ink& Near, const AirHullPack::Ink& Far, const FFrame& Frame)
+	TSharedPtr<FCutting, ESPMode::ThreadSafe> CutAside(const TSharedPtr<FLaying, ESPMode::ThreadSafe>& Laying, int32 Mask, double U)
+	{
+		TSharedPtr<FCutting, ESPMode::ThreadSafe> Cutting = MakeShared<FCutting, ESPMode::ThreadSafe>();
+		// (the pool's threads, as the wreckage of any other aircraft (AirBattleWreck.inl) and not the painters': those may be at
+		// a job of seconds, and her wing hangs on her until this is done)
+		Cutting->Done = Async(EAsyncExecution::ThreadPool, [Filled = Cutting, From = Laying, Mask, U]()
+		{
+			const double Began = FPlatformTime::Seconds();
+			AirHullPack::Ink Of, Far;
+			for (int32 K = 0; K < AirHullTear::Parts; ++K)
+			{
+				if ((Mask >> K & 1) != 0)
+				{
+					AirHullTear::Join(Of, From->Cut[K]);
+					AirHullTear::Join(Far, From->CutFar[K]);
+				}
+			}
+			// (a scrap of paint too small for the coarser laying is the same at every level: a level with nothing in it is no mesh)
+			Filled->Filled = FillInk(Of, Far.Triangles() > 0 ? Far : Of, FFrame{ FVector::ZeroVector, U }, true);
+			Filled->Ms = 1000.0 * (FPlatformTime::Seconds() - Began);
+		});
+		return Cutting;
+	}
+
+	TSharedPtr<FInkFilled, ESPMode::ThreadSafe> FillInk(const AirHullPack::Ink& Near, const AirHullPack::Ink& Far, const FFrame& Frame, bool bCut)
 	{
 		TSharedPtr<FInkFilled, ESPMode::ThreadSafe> Filled = MakeShared<FInkFilled, ESPMode::ThreadSafe>();
 		Filled->U = Frame.U;
-		Filled->Of.SetNum(Levels);
+		Filled->Of = LevelsOf(Levels);
 		for (int32 L = 0; L < Levels; ++L)
 		{
 			for (int32 Kind = 0; Kind < Glass; ++Kind)
@@ -438,9 +672,10 @@ namespace AirHull
 					Side = From.Side[K];
 					Uv = FVector2f(From.Uv[K * 2], From.Uv[K * 2 + 1]);
 					Colour = FColor(From.Colour[K * 3], From.Colour[K * 3 + 1], From.Colour[K * 3 + 2], 255);
-				});
+				}, bCut);
 			}
 		}
+		Filled->Buffers = BuffersOf(Filled->Of);
 		return Filled;
 	}
 
@@ -456,11 +691,12 @@ namespace AirHull
 			const std::vector<uint8_t> Coats = AirHullPack::CoatsUnder(Corners);
 			TSharedPtr<FFarFilled, ESPMode::ThreadSafe> Filled = MakeShared<FFarFilled, ESPMode::ThreadSafe>();
 			Filled->U = Where.U;
+			Filled->Of = LevelsOf(AirFar::Levels, FarSlots);
 			for (int32 L = 0; L < AirFar::Levels; ++L)
 			{
 				AirFar::Surface Laid[AirFar::Parts];
 				AirFar::Make(From->Hull, L, Half, bTwoSheets, Colours, Corners, Coats, Laid);
-				FHullLevel& Level = Filled->Of.Emplace_GetRef(FarSlots);
+				FHullLevel& Level = Filled->Of[L];
 				for (int32 Part = 0; Part < AirFar::Parts; ++Part)
 				{
 					const AirFar::Surface& Each = Laid[Part];
@@ -477,6 +713,7 @@ namespace AirHull
 					});
 				}
 				Into->Triangles[L] = Level.Triangles;
+				Filled->Buffers.Add(BuffersOf(TArrayView<FHullLevel>(&Level, 1)));
 			}
 			Into->Filled = Filled;
 			Into->Ms = 1000.0 * (FPlatformTime::Seconds() - Began);
@@ -492,11 +729,11 @@ namespace AirHull
 		}
 		TArray<FHullLevel> One;
 		One.Add(MoveTemp(Laid.Filled->Of[Level]));
-		return HullMesh(Owner, TEXT("AirFarMesh"), One, Inks, Laid.Filled->U, FBox(ForceInit));
+		return HullMesh(Owner, TEXT("AirFarMesh"), One, Laid.Filled->Buffers[Level], Inks, Laid.Filled->U, FBox(ForceInit));
 	}
 
-	UStaticMesh* InkMeshOf(UObject* Owner, const FInkFilled* Filled, const TArray<UMaterialInterface*>& Inks, const UStaticMesh* Body)
+	UStaticMesh* InkMeshOf(UObject* Owner, FInkFilled* Filled, const TArray<UMaterialInterface*>& Inks, const UStaticMesh* Body)
 	{
-		return Filled && Body ? HullMesh(Owner, TEXT("AirHullInk"), Filled->Of, Inks, Filled->U, Body->GetBounds().GetBox()) : nullptr;
+		return Filled && Body ? HullMesh(Owner, TEXT("AirHullInk"), Filled->Of, Filled->Buffers, Inks, Filled->U, Body->GetBounds().GetBox()) : nullptr;
 	}
 }

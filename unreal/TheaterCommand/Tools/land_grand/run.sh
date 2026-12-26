@@ -15,7 +15,7 @@ SRC="$ROOT/Source/TheaterCommand"
 OUT="${LAND_GRAND_OUT:-${TMPDIR:-/tmp}/land_grand}"
 . "$ROOT/Tools/land_field/field_files.sh"
 B="$SRC/Battle"
-CORES="$LAND_FIELD_FILES $B/LandJson.cpp $B/LandFeed.cpp $B/LandPlay.cpp $B/LandSight.cpp $B/LandCrater.cpp $B/LandEye.cpp $B/LandEyeGrand.cpp $B/LandGeneralEye.cpp $B/LandReveal.cpp"
+CORES="$LAND_FIELD_FILES $B/LandJson.cpp $B/LandFeed.cpp $B/LandPlay.cpp $B/LandSight.cpp $B/LandCrater.cpp $B/LandEye.cpp $B/LandEyeGrand.cpp $B/LandGeneralEye.cpp $B/LandReveal.cpp $B/LandFront.cpp $B/LandPall.cpp $B/LandVeil.cpp $B/LandGrassFire.cpp"
 CLANG="$(command -v clang++ || ls /usr/bin/clang++-[0-9]* 2>/dev/null | sort -V | tail -n 1 || true)"
 [ -n "${LAND_GRAND_ONE:-}" ] && CLANG=""
 one() {
@@ -27,7 +27,7 @@ one() {
 }
 export -f one; export OUT SRC HERE
 unset LAND_FIELD_TRIAL
-if [ -n "${LAND_GRAND_LOOKS:-}" ]; then . "$ROOT/Tools/land_film/words.sh"; export LAND_FIELD_TRIAL="$LAND_FILM_WORDS"; fi
+if [ -n "${LAND_GRAND_LOOKS:-}" ]; then . "$ROOT/Tools/land_film/words.sh"; export LAND_FIELD_TRIAL="$LAND_FILM_WORDS,fieldfires"; fi
 for CC in g++ ${CLANG:+"$CLANG"}; do
   printf '%s\n' "$HERE/land_grand_test.cpp" "$HERE/land_grand_digest.cpp" $CORES | xargs -P"${JOBS:-4}" -I{} bash -c 'one "$0" {}' "$CC"
   O="$OUT/o-$(basename "$CC")"; ALL=""; for F in $CORES; do ALL="$ALL $O/$(basename "$F" .cpp).o"; done

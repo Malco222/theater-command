@@ -300,8 +300,10 @@ int32 AAirStage::CrewLeaves(int32 Id, double Now, bool bQuick, int32 Over)
 	return Lost.Side;
 }
 
-bool AAirStage::CrewGoesOver(int32 Id, const FVector& WorldAt, FVector& OutWorld)
+bool AAirStage::CrewGoesOver(int32 Id, const FVector& WorldAt, FVector& OutWorld, bool& bOutSlides, uint32& OutWhose)
 {
+	bOutSlides = false;
+	OutWhose = 0;
 	const FShip* Ship = Ships.Find(Id);
 	if (!Ship || !Ship->bCrew || !Crews.IsValid() || !Ship->Hull)
 	{
@@ -310,12 +312,29 @@ bool AAirStage::CrewGoesOver(int32 Id, const FVector& WorldAt, FVector& OutWorld
 	const FVector Mine = Ship->Hull->GetComponentTransform().InverseTransformPosition(WorldAt) / UnitsPerMetre;
 	ShipCrew::Place Stood;
 	uint32_t Whose = 0;
-	if (!Crews->Men().GoesOver(Id, -Mine.X, Mine.Y < 0.0 ? 1 : -1, 12.0, Stood, Whose))
+	if (!Crews->Men().GoesOver(Id, -Mine.X, Mine.Y < 0.0 ? 1 : -1, 12.0, Stood, Whose, bOutSlides))
 	{
 		return false;
 	}
+	OutWhose = Whose;
 	OutWorld = GetActorTransform().TransformPosition(FVector(Stood.X, Stood.Y, Stood.Z) * UnitsPerMetre);
 	return true;
+}
+
+bool AAirStage::CrewSlides(int32 Id, uint32 Whose, FVector& OutWorld) const
+{
+	if (!Crews.IsValid())
+	{
+		return false;
+	}
+	ShipCrew::Place Is;
+	const ShipCrew::Fleet::Slide How = Crews->Men().Slides(Id, Whose, Is);
+	if (How == ShipCrew::Fleet::Slide::Nowhere)
+	{
+		return false;
+	}
+	OutWorld = GetActorTransform().TransformPosition(FVector(Is.X, Is.Y, Is.Z) * UnitsPerMetre);
+	return How == ShipCrew::Fleet::Slide::OnHer;
 }
 
 bool AAirStage::ShowsCrewSplash(const FVector& WorldAt) const
@@ -338,7 +357,7 @@ void AAirStage::TakeCrewSplashes(TArray<FVector>& OutWorld)
 	}
 }
 
-void AAirStage::CrewStruck(const FShip& Ship, const FString& Strike, double Side, double Now)
+void AAirStage::CrewStruck(const FShip& Ship, const FString& Strike, double Side, double Now, int32 Roof, const FVector& Mine)
 {
 	if (!Crews.IsValid())
 	{
@@ -354,6 +373,12 @@ void AAirStage::CrewStruck(const FShip& Ship, const FString& Strike, double Side
 	Blow.Along = -Along;
 	Blow.Side = Port > 0.0 ? -1 : Port < 0.0 ? 1 : 0;
 	Blow.Hard = AirStageCrew::HardOf(Strike);
+	if (Roof != INDEX_NONE)
+	{
+		// (on that turret's roof, and nowhere else: a light gun up there had its men stand to it beside the fire)
+		Blow.Roof = Roof;
+		Blow.Foot = { -Mine.X, -Mine.Y, Mine.Z };
+	}
 	Crews->Men().Tell(Ship.Given.Id, Blow);
 }
 

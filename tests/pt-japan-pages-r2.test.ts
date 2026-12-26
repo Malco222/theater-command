@@ -9,11 +9,13 @@ vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
 import { beforeAll, describe, expect, it } from 'vitest';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 import { allied, atWar } from '../src/campaign/game';
+import { SURE } from '../src/campaign/goodattacks';
 import { islandOf } from '../src/campaign/islands';
 import { parleyCard, setParley } from '../src/campaign/parley';
 import { ROADS, seatGoals, seatNews, seatView } from '../src/campaign/roads';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { placesSaid } from '../src/campaign/towns';
+import { siegeView } from '../src/campaign/siege';
 import { stormOutlook, whyNotStormTown } from '../src/campaign/turn';
 import type { Game } from '../src/campaign/types';
 
@@ -69,7 +71,9 @@ describe("Japan's pages, the playtest of 24 December 2026", () => {
     expect(after.some((l) => /not called/.test(l))).toBe(false);
     const open = seatView(game())!.groups.flatMap((x) => x.rows).filter((r) => r.state === 'open');
     expect(open.length).toBeGreaterThan(10);
-    for (const r of open) expect(after.some((l) => l.startsWith(placesSaid(game(), `${r.name}: waiting its turn. It gathers at ${r.place}.`).slice(0, -1)))).toBe(true);
+    // (Asked once: a war read from its save for every line of the page took this test a minute.)
+    const g = game();
+    for (const r of open) expect(after.some((l) => l.startsWith(placesSaid(g, `${r.name}: waiting its turn. It gathers at ${r.place}.`).slice(0, -1)))).toBe(true);
     // (A force whose ground is not his still says what it waits for.)
     expect(after.some((l) => / waits until .+ is yours\./.test(l))).toBe(true);
   });
@@ -236,8 +240,19 @@ describe("Japan's pages, the playtest of 24 December 2026", () => {
     TC().load(saveGame(g));
     TC().r2Ship(SHIP);
     const w = game(), tip = todo(`siege:${laid}`)?.tip ?? '';
+    // (Germany, December 1941, read on the night of 26 December 2026: one town in two rows. A storm his staff calls safe is told
+    // by the row of the ground he could take, and there alone.)
+    if (!tip) {
+      const o = stormOutlook(w, laid)!, ground = (TC().view().todo as { t: string; tip: string }[]).find((r) => r.t === 'GROUND YOU COULD TAKE THIS MONTH');
+      expect(whyNotStormTown(w, laid)).toBeNull();
+      expect(o.chance).toBeGreaterThanOrEqual(SURE);
+      expect(ground?.tip).toMatch(new RegExp(` at [^.]*\\b${w.regions[laid].name}\\b| and \\d+ more places`));
+      return;
+    }
     expect(todo(`siege:${laid}`)?.t).toMatch(/^YOU BESIEGE /);
-    expect(tip).toContain('Starve it out, or storm it');
+    // (A town that ships still feed is not told to be starved: 26 December 2026.)
+    const fed = siegeView(w, laid)!;
+    expect(tip).toContain(fed.bySea || fed.byBook ? 'To storm it, click to select your army there' : 'Starve it out, or storm it');
     const offer = / A storm can be ordered this month at (.+)\.$/.exec(tip);
     if (whyNotStormTown(w, laid) === null) {
       // (The odds are the town's own card's: stormOutlook.)
@@ -291,7 +306,7 @@ describe("Japan's pages, the playtest of 24 December 2026", () => {
     const open = (TC().view().todo as { t: string; tip: string }[]).find((x) => /^THE ROAD TO .+ IS OPEN$|^ENEMY GROUND LIES OPEN$/.test(x.t));
     if (open) {
       expect(open.tip).toMatch(/Your reports show (\d+|no) enemy corps beside it/);
-      expect(open.tip).toContain("The march's own card names the road back, and whether supplies reach it.");
+      expect(open.tip).toMatch(/(No supplies would reach an army at .+: one that stays there goes hungry and loses men|Supplies would follow it to .+)\. The march's own card names the road back\./);
     }
   });
 });

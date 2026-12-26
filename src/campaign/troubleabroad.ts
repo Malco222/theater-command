@@ -4,7 +4,8 @@
 // thrown out of Brussels stood at Calais at 55% of their strength, and the chief's list said "47 TOWNS CAN BUILD"; Cairo,
 // a town Britain's campaign asks for, had Italians two marches off and no word. Two readings for that list:
 //   cornered     his corps abroad, beaten or under half strength, with the enemy beside them and nowhere to fall back;
-//   goalThreats  the towns his campaign's goals name, away from home, that an enemy army besieges or can come to.
+//   goalThreats  the towns his campaign's goals name, away from home, that an enemy army besieges or can come to;
+//   homeGoalThreats  those of them on his home ground that an enemy army stands beside.
 //   cityThreats  (25 December 2026) his own cities overseas that no goal names, read the same way by land.
 // Both are the map as it stands and only what his own side can see (his sightOf). Nothing is written, no dice are thrown
 // and no computer country reads it: only the bridge imports this file.
@@ -15,10 +16,10 @@ import { armyCard } from './armies';
 import { aAn } from './articles';
 import { enemyWords, helpTo } from './danger';
 import { abroad } from './exile';
-import { allied, atWar, men, placeName, theName } from './game';
+import { allied, atWar, men, placed, placeName, theName } from './game';
 import { GOAL_KEYS, GOAL_NAME, goalOf, goalState } from './goals';
 import { sightOf } from './intel';
-import { islandOf } from './islands';
+import { fits, islandOf } from './islands';
 import { armyOf } from './joint';
 import { fleetToHold, foesFound, seaHold } from './lanesea';
 import { NAVY, atSea, canShip, closedTo, fleetName, fleetReach, inPassage, liftLeft, sailWay, seaReading, seasBetween, surfaceShips, whyNotQuay, whyNotShip } from './navy';
@@ -191,6 +192,29 @@ export function goalThreats(g: Game, nat: string, seen: Uint8Array = sightOf(g, 
   return out.sort((a, b) => HOW_ORDER[a.how] - HOW_ORDER[b.how]);
 }
 
+/**
+ * (The newcomer's night of 26 December 2026, a player's China: Changsha, one of the three towns of its short campaign, stood
+ * with a third of a division beside 2.7 Japanese ones, five Chinese corps next door at Nanchang, and fell in April 1941 without a
+ * word: the tray's alarms name three places, and the reading above leaves his home ground to them.) The towns on his home
+ * ground that his open goals name, with an enemy army he can see beside them. The capital has warnings of its own, and a
+ * town under siege the sieges' row.
+ */
+export function homeGoalThreats(g: Game, nat: string, seen: Uint8Array = sightOf(g, nat)): GoalThreat[] {
+  const n = g.nations[nat];
+  if (!n?.alive || !n.atWar.length) return [];
+  const foe = threatTo(g, nat), out: GoalThreat[] = [];
+  for (const key of GOAL_KEYS) {
+    const goal = goalState(g, key) === 'open' ? goalOf(g, nat, key) : undefined;
+    for (const name of [...(goal?.hold ?? []), ...(goal?.own ?? [])]) {
+      const r = g.byName[name];
+      if (!goal || !r || r.id === n.capital || out.some((x) => x.region === r.id) || r.owner !== nat || r.ctrl !== nat || abroad(g, nat, r) || !r.nb.length) continue;
+      const land = landThreat(g, nat, r, seen, foe);
+      if (land?.how === 'beside') out.push({ region: r.id, town: townName(r), mine: true, goal: `your ${GOAL_NAME[key]}, ${goal.title}`, ...land });
+    }
+  }
+  return out;
+}
+
 const HOW_ORDER = { siege: 0, beside: 1, road: 2, far: 3, sea: 4 };
 
 /**
@@ -261,7 +285,9 @@ export function goalThreatWords(g: Game, nat: string, x: GoalThreat, seen?: Uint
     : x.how === 'beside' ? `${who} ${many ? 'stand' : 'stands'} at ${at}, beside ${x.town}, and can attack it next month.`
     : x.how === 'far' ? `${who} ${many ? 'stand' : 'stands'} at ${at}, three marches from ${x.town}, and nobody of your side stands on the road between. ${many ? 'They' : 'It'} could be at the town next month${x.road!.bare ? ', and nobody stands in it' : ''}.`
     : `${who} ${many ? 'stand' : 'stands'} at ${at}, two marches from ${x.town}. Next month ${it} can reach the town: ${x.road!.bare ? 'nobody stands in it' : `${it} ${many ? 'are' : 'is'} stronger than all your side has on the road and in the town`}.`;
-  const r = g.regions[x.region], there = [...r.units, ...(r.garr ?? [])].filter((c) => !c.dead && c.nat === nat && c.kind !== 'fort').length;
+  const r = g.regions[x.region], own = [...r.units, ...(r.garr ?? [])].filter((c) => !c.dead && c.nat === nat && c.kind !== 'fort'), there = own.length;
+  // (Changsha, April 1941: "You have 2 corps in it", which were a third of a division between them.)
+  const thin = own.reduce((sum, c) => sum + c.divs * c.str, 0) < 0.75 ? ', less than one division in all' : '';
   // (Never the troops already on that road, whose leaving would open it wider: danger.ts says the same of the capital's.)
   const help = helpTo(g, nat, x.region, x.road ? [x.region, x.road.via] : [x.region], seen);
   const can = helpWords(help, there > 0);
@@ -269,7 +295,7 @@ export function goalThreatWords(g: Game, nat: string, x: GoalThreat, seen?: Uint
   // And his allies next door, who are then all the help at hand.)
   const lone = !help || help.months > 1;
   const sea = lone ? seaHelpWords(g, nat, r) : '', friends = lone ? friendsBeside(g, nat, r) : '';
-  return `${where} ${threatWhy(x)} ${there ? `You have ${corpsWord(there)} in it.` : 'You have no corps in it.'}${friends ? ` ${friends}` : ''} ${can}${sea ? ` ${sea}` : ''}`;
+  return `${where} ${threatWhy(x)} ${there ? `You have ${corpsWord(there)} in it${thin}.` : 'You have no corps in it.'}${friends ? ` ${friends}` : ''} ${can}${sea ? ` ${sea}` : ''}`;
 }
 
 const listed = (xs: string[], last = 'and'): string => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} ${last} ${xs[xs.length - 1]}`);
@@ -300,6 +326,43 @@ function friendsBeside(g: Game, nat: string, r: Region): string {
   return said.length ? `On your side next door: ${listed(said)}.` : '';
 }
 
+/** A harbour from which corps of his can sail to a town this month: which of them, the one with the most men first, and how many seas off. */
+export interface SeaHelper { port: Region; corps: Corps[]; seas: number }
+/**
+ * Those harbours, the one whose strongest corps has the most men first, then the shortest way; and, where there is none,
+ * whether his corps at a harbour stand too far off or behind a sea the enemy holds. Asked as if shipping were left,
+ * which is counted once for them all (liftLeft).
+ */
+export function seaHelpers(g: Game, nat: string, r: Region): { from: SeaHelper[]; far: boolean; between: boolean } {
+  return seaReading(g, () => {
+    const ports = new Map<number, Corps[]>();
+    for (const c of g.corps) {
+      const p = g.regions[c.reg];
+      if (c.dead || c.nat !== nat || c.kind === 'fort' || c.town !== undefined || c.reg === r.id || !p?.port || !p.units.includes(c)) continue;
+      const cs = ports.get(p.id);
+      if (cs) cs.push(c); else ports.set(p.id, [c]);
+    }
+    let far = false, between = false;
+    const from: SeaHelper[] = [];
+    for (const [id, cs] of ports) {
+      const p = g.regions[id], way = sailWay(g, nat, p, r);
+      if (!way) { if (seasBetween(g, nat, p, r)) far = true; else between = true; continue; }
+      let can = cs.filter((c) => whyNotQuay(g, c, r, true) === null).sort((a, b) => men(b) - men(a) || a.id - b.id);
+      // (Played on 25 December 2026: the row named Guam, whose corps "is the island's only corps, at 5% strength",
+      // before San Francisco's armour at 88%. An island keeps its last corps: the weakest there is not offered.)
+      const holds = islandOf(g, p) ? [...p.units, ...(p.garr ?? [])].filter((c) => !c.dead && c.nat === nat && c.kind !== 'fort').length : Infinity;
+      if (can.length >= holds) can = can.slice(0, Math.max(0, holds - 1));
+      if (can.length) from.push({ port: p, corps: can, seas: way.length });
+    }
+    // (the harbours whose strongest corps has the most men first, then the shortest way: the same playtest)
+    from.sort((a, b) => men(b.corps[0]) - men(a.corps[0]) || a.seas - b.seas || b.corps.length - a.corps.length);
+    return { from, far, between };
+  });
+}
+
+/** Whether these corps find room on that quay together: whyNotQuay asks it of one corps at a time (islands.ts `fits`, five of a side, or an island's own room in men). */
+export const seaRoom = (g: Game, nat: string, r: Region, going: readonly Corps[]): boolean => fits(g, r, nat, going, { rows: placed(g, r, nat).length });
+
 /**
  * Whether more of his troops can come to a harbour town by sea this month (the Pacific playtest of 25 December 2026, on
  * the row of a city overseas: "the sea decides Manila, and the row says only: No other army of yours can come by road
@@ -324,32 +387,13 @@ export function seaHelpWords(g: Game, nat: string, r: Region): string {
       const reaches = g.fleets.some((x) => x.nat === nat && surfaceShips(x) > 0 && !inPassage(x) && fleetReach(g, x).includes(z));
       return `The enemy holds ${sea}, off ${town}: no troops reach it by ship until that sea is opened. ${f ? `${fleetName(f).replace(/^t/, 'T')} at ${placeName(f.port)} is strong enough to open it on patrol there` : `It opens when the enemy there is less than ${NAVY.closed.ratio === 2 ? 'twice' : `${NAVY.closed.ratio} times`} as strong as your ships and aircraft over it: ${reaches ? 'a fleet on patrol in it counts, and will have to fight for it' : `none of your fleets reaches it from its base, and one based at ${town} would`}`}.`;
     }
-    const ports = new Map<number, Corps[]>();
-    for (const c of g.corps) {
-      const p = g.regions[c.reg];
-      if (c.dead || c.nat !== nat || c.kind === 'fort' || c.town !== undefined || c.reg === r.id || !p?.port || !p.units.includes(c)) continue;
-      const cs = ports.get(p.id);
-      if (cs) cs.push(c); else ports.set(p.id, [c]);
-    }
-    let far = false, between = false;
-    const from: { name: string; n: number; seas: number; best: number }[] = [];
-    for (const [id, cs] of ports) {
-      const p = g.regions[id], way = sailWay(g, nat, p, r);
-      if (!way) { if (seasBetween(g, nat, p, r)) far = true; else between = true; continue; }
-      // (asked as if shipping were left, which is counted once for them all below)
-      let can = cs.filter((c) => whyNotQuay(g, c, r, true) === null).sort((a, b) => men(b) - men(a) || a.id - b.id);
-      // (Played on 25 December 2026: the row named Guam, whose corps "is the island's only corps, at 5% strength",
-      // before San Francisco's armour at 88%. An island keeps its last corps: the weakest there is not offered.)
-      const holds = islandOf(g, p) ? [...p.units, ...(p.garr ?? [])].filter((c) => !c.dead && c.nat === nat && c.kind !== 'fort').length : Infinity;
-      if (can.length >= holds) can = can.slice(0, Math.max(0, holds - 1));
-      if (can.length) from.push({ name: placeName(p.name), n: can.length, seas: way.length, best: men(can[0]) });
-    }
-    const could = from.reduce((n, x) => n + x.n, 0);
+    const { from, far, between } = seaHelpers(g, nat, r);
+    const could = from.reduce((n, x) => n + x.corps.length, 0);
     if (could && lift < 1) return `All your shipping is in use this month, so no more comes by sea.`;
     if (could) {
-      // (the harbours whose strongest corps has the most men first, then the shortest way: the same playtest)
-      from.sort((a, b) => b.best - a.best || a.seas - b.seas || b.n - a.n);
-      const n = Math.min(could, lift), names = from.slice(0, 2).map((x) => x.name);
+      const going: Corps[] = [];
+      for (const c of from.flatMap((x) => x.corps)) if (going.length < lift && seaRoom(g, nat, r, [...going, c])) going.push(c);
+      const n = Math.max(1, going.length), names = from.slice(0, 2).map((x) => placeName(x.port.name));
       return `By sea, your ships can bring ${corpsWord(n)} more this month, from ${listed(names, 'or')}${from.length > 2 ? ' among others' : ''}.`;
     }
     return far ? `No corps of yours stands ready at a harbour within a month's sailing of it.`

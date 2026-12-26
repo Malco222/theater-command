@@ -47,8 +47,6 @@ struct FBox2D
 	FBox2D(const FVector2D& InMin, const FVector2D& InMax) : Min(InMin), Max(InMax), bIsValid(true) {}
 };
 struct FVector4 { double X = 0.0, Y = 0.0, Z = 0.0, W = 0.0; FVector4() = default; FVector4(double InX, double InY, double InZ, double InW) : X(InX), Y(InY), Z(InZ), W(InW) {} };
-struct FQuat { double X = 0.0, Y = 0.0, Z = 0.0, W = 1.0; static const FQuat Identity; };
-inline const FQuat FQuat::Identity;
 struct FProcMeshTangent {};
 class FBattleEffects {};
 class FWeatherFall {};
@@ -110,6 +108,9 @@ public:
 	TArray<int32> T;
 	static UClass* StaticClass() { static UClass One; return &One; }
 	void CreateMeshSection(int32, const TArray<FVector>& InP, const TArray<int32>& InT, const TArray<FVector>& InN, const TArray<FVector2D>&, const TArray<FColor>& InC, const TArray<FProcMeshTangent>&, bool) { P = InP; T = InT; N = InN; C = InC; }
+	void ClearMeshSection(int32 Section) { Cleared.push_back(Section); }
+	void ClearAllMeshSections() { Cleared.push_back(0); }
+	std::vector<int32> Cleared;
 };
 template <class T> T* NewObject(UObject* Owner, const UClass*, const FName& Name) { return NewObject<T>(Owner, Name); }
 

@@ -422,6 +422,23 @@ export function vacant(g: Game, nat: string): Corps[] {
   return g.corps.filter((c) => c.nat === nat && c.general === null && c.kind !== 'fort');
 }
 
+/** Each waiting general who may take a command this month, the most senior first, with the corps without one that suits him best: one corps a man.
+ *  (A corps that is cut off may lay down its arms and its general with it: it gets one only where no other corps is open.) */
+export function suited(g: Game, nat: string): Array<{ gen: General; corps: Corps }> {
+  const all = vacant(g, nat).filter((c) => !c.dead), fed = all.filter((c) => g.supply[nat]?.[c.reg]);
+  const open = fed.length ? fed : all, out: Array<{ gen: General; corps: Corps }> = [];
+  for (const gen of waiting(g, nat)) {
+    let best: Corps | null = null, bs = -1e9;
+    for (const c of open) {
+      if (out.some((o) => o.corps === c) || whyNotAssign(g, gen, c)) continue;
+      const s = fit(g, gen, c);
+      if (s > bs) { bs = s; best = c; }
+    }
+    if (best) out.push({ gen, corps: best });
+  }
+  return out;
+}
+
 /** The computer gives every waiting general the best corps that has none. */
 export function aiAssign(g: Game, nat: string): void {
   const free = waiting(g, nat);

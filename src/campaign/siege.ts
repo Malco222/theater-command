@@ -271,7 +271,7 @@ export const opensTo = (g: Game, r: Region, force: Corps[]): boolean =>
 const wholeOf = (force: Corps[]): Corps[] => (force.some((c) => c.bookPart) ? force.map((c) => (c.bookPart ? { ...c, divs: c.divs / c.bookPart[0] } : c)) : force);
 
 /** A guard's size in words: "1 division's worth", "2.4 divisions' worth", and below one, "part of a division's worth" (never 0). */
-export const guardWorth = (d: number): string => d >= 0.95 && d < 1.05 ? "1 division's worth" : d >= 1.05 ? `${(Math.round(d * 10) / 10).toFixed(1)} divisions' worth` : "part of a division's worth";
+export const guardWorth = (d: number): string => (d >= 0.95 && d < 1.05 ? "1 division's worth" : d >= 1.05 ? `${Math.round(d * 10) / 10} divisions' worth` : "part of a division's worth");
 
 /**
  * How much stronger the guard fights behind the town's walls in a battle for the province (ruling 232), as it would in
@@ -801,7 +801,8 @@ function tell(g: Game, r: Region, text: string, nat: string, parties: string[], 
   if (size === 'capital' || size === 'city' || mine) headline(g, 'battle', text, nat, r.id, { arm: 'land', ...out });
 }
 
-const placeWords = (g: Game, r: Region): string => (r.cap && r.owner === r.ctrl ? `the capital of ${theName(g.nations[r.owner])}` : `the ${TOWNS.words[townSize(g, r)].toLowerCase()}`);
+/** The place in the news: a capital, a city, or "the town" for every smaller one, as each other word on a siege says it (the smallest size read "Mogilev: the village is under siege"). */
+const placeWords = (g: Game, r: Region): string => (r.cap && r.owner === r.ctrl ? `the capital of ${theName(g.nations[r.owner])}` : `the ${townSize(g, r) === 'city' || townSize(g, r) === 'capital' ? TOWNS.words[townSize(g, r)].toLowerCase() : 'town'}`);
 const months = (n: number): string => (n <= 1 ? 'a month' : `${n} months`);
 /** Months in words up to ten and in digits above, for the card of a port under true reach (the UI director, 22:08Z). */
 const COUNTED = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];

@@ -41,6 +41,7 @@ public:
 	void TakeFighters(); // (air_screen_look.cpp, as the game's)
 	static bool NextMomentOn();
 	void NextMoment();
+	void Watches(double Real, bool bIdle, bool bTouched);
 	void LetGoOfHand() { Done.push_back("let go of the hand"); }
 	void RideSquadron(int32 Id) { Done.push_back("ride " + std::to_string(Id)); }
 	void LockSquadron() { Done.push_back("lock"); }

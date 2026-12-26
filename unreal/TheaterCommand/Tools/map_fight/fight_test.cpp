@@ -38,7 +38,7 @@ int main(int Words, char** Word)
 
 	FRandomStream Luck(static_cast<int32>(Asked("Seed=", 1.0)));
 	const int32 Wanted = static_cast<int32>(Asked("Fights=", 160.0));
-	int32 SumHeard = 0, MostHeard = 0, WentBack = 0, Wrecks = 0, Swept = 0;
+	int32 SumHeard = 0, MostHeard = 0, WentBack = 0, Wrecks = 0, Swept = 0, Fallen = 0;
 	long Camps = 0;
 	int32 Staged = 0, Dropped = 0, Overseas = 0, WholeOnes = 0, Heads = 0, SeenTheirs = 0, Columns = 0, FramesToMake = 0;
 	std::vector<double> Gaps, Wides, HandOver, Rough, MoveMs;
@@ -83,6 +83,7 @@ int main(int Words, char** Word)
 		const std::string Here = std::string(*Data.Regions[Went[0]->GetRegionId()].Name) + " to " + *To.Name + (Ask.bTown ? " (the town)" : "") + (Ask.bWon ? " won" : " lost");
 		Map->LastAskedFocus = Map->SurfacePoint(To.Center.X, To.Center.Y, 0.0);
 		++Staged;
+		Map->TroopsFallen.Reset(); // (a new month)
 		if (!Map->StageFight(Ask))
 		{
 			++Overseas;
@@ -108,6 +109,9 @@ int main(int Words, char** Word)
 
 		std::vector<FVector> Last(static_cast<size_t>(Now.Bodies.Num()));
 		std::vector<bool> Was(static_cast<size_t>(Now.Bodies.Num()), false);
+		struct FBillow { FVector At; double Radius; float Alpha; double Worn; uint32 Which; };
+		std::vector<FBillow> Billows, BillowsWere, Risen; // (Risen: a fire's smoke as it was half a second ago)
+		double RisenAt = -1e9;
 		const double TellAt = F % 8 == 7 ? 2.0 : F % 16 == 1 ? 0.02 : 99.0; // (some are told early, as by a key; a few before there is anybody)
 		bool bTold = false, bWentBack = false, bCleared = false;
 		const double Began = World->Now;
@@ -140,7 +144,29 @@ int main(int Words, char** Word)
 				const bool bWasReady = Now.bReady;
 				const double Time = World->Now - Now.Began;
 				const bool bTheirsSeen = Now.Theirs.IsValid();
+				auto Standing = [&Map](const AArmyPiece* Piece) { FTroopsLent There; return Map->LendTroops(Piece, TArray<int32>(), There) ? static_cast<int>(There.Army.Things.size()) : 0; };
+				std::vector<int> Stood0;
+				for (const AArmyPiece* Piece : Went) { Stood0.push_back(Standing(Piece)); }
+				const int Theirs0 = Standing(Defends);
 				Map->TellFights(Before, Faced, FromFight);
+				// What was hit is missing from its army for the rest of the month, and nothing else is.
+				auto HitOf = [&](int32 C, double By) { int Many = 0; for (const auto& One : Now.Plan.Figures) { Many += One.Column == C && One.HitAt >= 0.0 && One.HitAt <= By ? 1 : 0; } return Many; };
+				for (int32 C = 0; bWasReady && C < Now.Columns.Num(); ++C)
+				{
+					for (size_t W = 0; W < Went.size(); ++W)
+					{
+						if (!Now.Columns[C].bWhole || Now.Columns[C].Corps.Num() == 0 || !Went[W]->GetCorps().ContainsByPredicate([&](const FViewCorps& Unit) { return Unit.Id == Now.Columns[C].Corps[0]; })) { continue; }
+						const int Hit = HitOf(C, Now.Plan.bWon ? World->Now - Now.Began : 1e6), Left = Standing(Went[W]);
+						Check(Left == std::max(Stood0[W] - Hit, std::min(Stood0[W], 3)), "what was hit still stands with its army, or more is missing than was hit", Here + ": " + std::to_string(Stood0[W]) + " less " + std::to_string(Hit) + " is " + std::to_string(Left));
+						Fallen += Stood0[W] - Left;
+					}
+				}
+				if (bWasReady && bTheirsSeen)
+				{
+					const int Hit = HitOf(-1, Now.Plan.bWon ? World->Now - Now.Began : 1e6), Left = Standing(Defends);
+					Check(Left == std::max(Theirs0 - Hit, std::min(Theirs0, 3)), "what was hit still stands with the beaten, or more is missing than was hit", Here + ": " + std::to_string(Theirs0) + " less " + std::to_string(Hit) + " is " + std::to_string(Left));
+					Fallen += Theirs0 - Left;
+				}
 				{
 					// Those who were beaten stand in the next province afterwards, or are no more.
 					const bool bGoBack = F % 4 != 2;
@@ -207,6 +233,7 @@ int main(int Words, char** Word)
 				{
 					const double Speed = FVector::Dist2D(Last[static_cast<size_t>(K)], Body.At) / Body.Metre / Step;
 					if (World->Now > ToldLast + 0.05) { Fastest = std::max(Fastest, Speed); }
+					if (One.HitAt >= 0.0 && Time > One.HitAt + 3.0 && World->Now > ToldLast + 0.05) { Check(Speed < 0.3, "what was hit does not lie still", Here + ": " + std::to_string(Speed) + " m a second at " + std::to_string(Time)); }
 					if (World->Now > ToldLast + 0.05) { Check(Speed < 135.0, "a figure jumps", Here + ": " + std::to_string(Speed) + " m a second at " + std::to_string(Time)); }
 				}
 				Last[static_cast<size_t>(K)] = Body.At;
@@ -216,7 +243,8 @@ int main(int Words, char** Word)
 			for (const FTheaterFight::FLeft& Stays : Now.LeftBehind)
 			{
 				const AArmyPiece* Piece = Stays.Column >= 0 ? Now.Columns[Stays.Column].Piece.Get() : Now.Theirs.Get();
-				Check(Stays.Mesh.Get() && (Stays.Mesh.Get()->IsVisible() == (Piece && Piece->AreTroopsFighting()) || World->Now <= ToldLast), "a camp is gone while its army fights, or stands twice", Here + " at " + std::to_string(Time));
+				const bool bSmoked = Stays.GoneAt < 1e8;
+				Check(Stays.Mesh.Get() && (Stays.Mesh.Get()->IsVisible() == (bSmoked ? Time < Stays.GoneAt + TheaterMapFight::VeilGathers : Piece && Piece->AreTroopsFighting()) || World->Now <= ToldLast), "a camp is gone while its army fights, or stands twice", Here + " at " + std::to_string(Time));
 				Camps += Frame == 0 ? 0 : Stays.Mesh.Get() && Stays.Mesh.Get()->IsVisible() ? 1 : 0;
 			}
 			// Nothing that was hit lies under those who stand there once the winners have come, or the beaten attackers have gone.
@@ -260,10 +288,24 @@ int main(int Words, char** Word)
 				Check(Whole(At) && std::isfinite(Radius) && Radius > 0.0 && Radius < 40.0 * U && Alpha >= 0.0 && Alpha <= 1.5, What, Here + ": " + std::to_string(Radius / U) + " units, " + std::to_string(Alpha));
 			};
 			auto NewHeap = [&](const FVector& At) { Heaps += 1.0; Check(Whole(At), "a heap is nowhere", Here); };
-			auto Lump = [&](const FVector& At, double Radius, const FLinearColor& Ink, float Alpha, double Worn, uint32) { Lumps += 1.0; Sound(At, Radius, Alpha, "a billow is nowhere"); Check(Heaps > 0.0 && Ink.R >= 0.0f && Worn >= 0.0 && Worn <= 1.0, "a billow of no colour or of no heap", Here); };
+			auto Lump = [&](const FVector& At, double Radius, const FLinearColor& Ink, float Alpha, double Worn, uint32 Which) { Lumps += 1.0; Billows.push_back({ At, Radius, Alpha, Worn, Which }); Sound(At, Radius, Alpha, "a billow is nowhere"); Check(Heaps > 0.0 && Ink.R >= 0.0f && Worn >= 0.0 && Worn <= 1.0, "a billow of no colour or of no heap", Here); };
 			auto Tongue = [&](const FVector& At, double Broad, double High, double, int32, float Strength) { Sound(At, Broad + High, Strength, "a flame is nowhere"); };
 			auto Blaze = [&](const FVector& At, int32, double Size, float Strength) { Lumps += 6.0; Sound(At, Size, Strength, "a fire is nowhere"); };
-			auto Fume = [&](const FVector& At, int32, double Size, const TheaterMapSmoke::FPlume& Plume, float Strength, double Reached, float) { Lumps += Plume.Count; Sound(At, Size, Strength, "a smoke is nowhere"); Check(Reached >= 0.0, "a smoke that sinks", Here); };
+			auto Fume = [&](const FVector& At, int32 Seed, double Size, const TheaterMapSmoke::FPlume& Plume, float Strength, double Reached, float)
+			{
+				Lumps += Plume.Count;
+				Sound(At, Size, Strength, "a smoke is nowhere");
+				Check(Reached >= 0.0 && Plume.Out >= 0.0, "a smoke that sinks", Here);
+				// (puff by puff, as the map's own lambda draws it: none may be gone from one frame to the next)
+				TheaterMapSmoke::FPlume Of = Plume;
+				Of.Big = Size;
+				Of.Seed = static_cast<uint32>(Seed) * 2u + 1u;
+				Of.Dense = FMath::Min(Of.Dense * Strength, 1.0f);
+				TheaterMapSmoke::Plume(Of, World->Now, [&](double High, double Along, double Sway, double Half, double, int32 Cell, const float (&)[3], float Alpha)
+				{
+					if (High < Reached) { Billows.push_back({ At + FVector(Along, Sway, High), Half, Alpha * static_cast<float>(1.0 - FMath::SmoothStep(0.72 * Reached, Reached, High)), 1.0, Of.Seed * 64u + static_cast<uint32>(Cell) }); }
+				});
+			};
 			auto Light = [&](const FVector& At, double Radius, const FLinearColor&, float Strength) { Lumps += 1.0; Sound(At, Radius, Strength, "a light is nowhere"); };
 			auto Shade = [&](const FVector& At, double Radius, float Alpha) { Sound(At, Radius, Alpha, "a shadow is nowhere"); };
 			auto Streak = [&](const FVector& At, const FVector& Along, double Long, double Wide, const FLinearColor&, float Alpha) { Lumps += 1.0; Sound(At, Long + Wide, Alpha, "a streak is nowhere"); Check(std::fabs(Along.Size() - 1.0) < 1e-3, "a streak that points nowhere", Here); };
@@ -275,6 +317,29 @@ int main(int Words, char** Word)
 			Map->DrawFights(Brush);
 			MostLumps = std::max(MostLumps, Lumps);
 			if (Time < 9.0) { SumLumps += Lumps; Frames += 1.0; }
+			// (smoke stays where it stands and thins: none of it is gone, or elsewhere, from one frame to the next)
+			for (const FBillow& Old : Step < 0.05 && (TellAt > 50.0 || World->Now > ToldLast + 0.05) ? BillowsWere : std::vector<FBillow>())
+			{
+				if (Old.Alpha < 0.25f || Old.Worn < 0.47) { continue; } // (the flash and the fire are gone in no time, as they should be)
+				bool bStill = false;
+				for (const FBillow& One : Billows) { bStill = bStill || (One.Which == Old.Which && One.Alpha > Old.Alpha - 0.15f && FVector::Dist(One.At, Old.At) < 0.5 * Old.Radius); }
+				Check(bStill, "a billow is gone from one frame to the next", Here + " at " + std::to_string(Time) + ": " + std::to_string(Old.Alpha) + " worn " + std::to_string(Old.Worn) + ", the result told at " + std::to_string(ToldLast - Now.Began));
+			}
+			// (and the smoke of a fire drifts off when the fire is put out: half a second takes at most half of it; a young puff climbs by one and a half times its size in that)
+			if (World->Now >= RisenAt + 0.5)
+			{
+				for (const FBillow& Old : World->Now < RisenAt + 0.6 ? Risen : std::vector<FBillow>())
+				{
+					float Left = 0.0f;
+					for (const FBillow& One : Billows) { if (One.Which == Old.Which && FVector::Dist(One.At, Old.At) < 2.5 * Old.Radius) { Left = std::max(Left, One.Alpha); } }
+					Check(Left > 0.5f * Old.Alpha, "a fire's smoke is gone in half a second", Here + " at " + std::to_string(Time) + ": " + std::to_string(Old.Alpha) + " to " + std::to_string(Left));
+				}
+				Risen.clear();
+				RisenAt = World->Now;
+				for (const FBillow& One : Billows) { if (One.Worn == 1.0 && One.Alpha > 0.35f) { Risen.push_back(One); } }
+			}
+			BillowsWere.swap(Billows);
+			Billows.clear();
 		}
 		Check(Map->Fights.Num() == 0, "a fight that is over is kept", Here);
 		SumHeard += Heard;
@@ -290,7 +355,7 @@ int main(int Words, char** Word)
 	}
 	std::printf("%d attacks, %d of them seen, %d over water; %d columns (%d whole armies, %d told off), %d on an army that is seen; %.1f figures each\n", Staged, Dropped, Overseas, Columns, WholeOnes, Heads, SeenTheirs, Figures / std::max(Dropped, 1));
 	std::printf("what they left standing was seen in %ld frames\n", Camps);
-	std::printf("%d beaten armies went back from where they stood; %d of %d wrecks cleared away for those who come to stand there\n", WentBack, Swept, Wrecks);
+	std::printf("%d beaten armies went back from where they stood; %d of %d wrecks cleared away for those who come to stand there; %d missing from their armies afterwards\n", WentBack, Swept, Wrecks, Fallen);
 	std::printf("from flag to flag %.0f, %.0f, %.0f, %.0f, %.0f metres (a tenth, a quarter, half, three quarters, nine tenths); ground %.0f, %.0f, %.0f units wide\n", Middle(Gaps, 0.1), Middle(Gaps, 0.25), Middle(Gaps, 0.5), Middle(Gaps, 0.75), Middle(Gaps, 0.9), Middle(Wides, 0.1), Middle(Wides, 0.5), Middle(Wides, 0.9));
 	std::printf("the fastest %.1f m a second; handed on to the march %.1f m from its place, at most %.1f\n", Fastest, Middle(HandOver, 0.5), Middle(HandOver, 1.0));
 	std::printf("in the water %.2f%% of the time, among houses %.2f%%\n", 100.0 * Wet / std::max(Stood, 1.0), 100.0 * Housed / std::max(Stood, 1.0));

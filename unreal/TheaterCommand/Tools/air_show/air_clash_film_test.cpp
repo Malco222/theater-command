@@ -21,6 +21,7 @@
 #include "Battle/AirDesk.h"
 #include "Battle/AirFeed.h"
 #include "Battle/AirGround.h"
+#include "Battle/AirLee.h"
 #include "Battle/AirShow.h"
 #include "Battle/AirSky.h"
 
@@ -89,7 +90,7 @@ namespace
 	/** A film as it was seen. */
 	struct Seen
 	{
-		int Frames = 0, Cuts = 0, LooseCuts = 0;
+		int Frames = 0, Cuts = 0, LooseCuts = 0, Smoked = 0; // (Smoked: cuts to beside her, or to the formation, in the smoke of one who burns)
 		int HerOut = 0, ComesOut = 0, ComesSeen = 0, HimOut = 0, PreyOut = 0, Clouded = 0; // frames that failed (or, Seen, were looked at)
 		double Real = 0.0, First = 0.0, Beside = 0.0, With = 0.0, Away = 0.0;     // real seconds of each part
 		double ComesBig = 0.0, HimSmall = 1e9, HimBig = 0.0;        // of the picture's width: he who comes, and the one gone in with
@@ -130,6 +131,7 @@ namespace
 		Show.SetFlakHits(true);
 		Show.SetFallLooks(true);
 		Show.SetPressOn(true);
+		Show.SetPassFire(true);
 		Show.SetEngineOut(true);
 		Show.SetEngineSpent(true);
 		Show.SetBail(true);
@@ -217,6 +219,12 @@ namespace
 				It.Real += Dt;
 				It.Cuts += Shot.bCut ? 1 : 0;
 				It.LooseCuts += Shot.bCut && Film.Of() == Was ? 1 : 0;
+				for (const AirShow::PlaneOut& P : Show.Planes())
+				{
+					const double Up = P.Pitch * Pi / 180.0, East = P.Heading * Pi / 180.0;
+					It.Smoked += Shot.bCut && (Film.Of() == Take::Beside || Film.Of() == Take::Away) && P.bShown && P.bBurning
+						&& AirLee::Blown(P.At, Vec(std::sin(East) * std::cos(Up), std::cos(East) * std::cos(Up), std::sin(Up)) * P.Speed, Shot.Eye, Vec(), 0.0) ? 1 : 0;
+				}
 				It.Pace = std::max(It.Pace, (Air - AirWas) / Dt);
 				double X = 0.0, Y = 0.0, Wide = 0.0;
 				std::map<int, const AirShow::PlaneOut*> By;
@@ -358,6 +366,7 @@ namespace
 			{
 				Check(S.PreyOut == 0, "she he goes for, and she the eye is off, in the picture", Said("%.0f frames not", S.PreyOut));
 			}
+			Check(S.Smoked == 0, "no place taken in the smoke of one who burns", Said("%.0f", S.Smoked));
 			Check(S.Clouded == 0, "no cloud between", Said("%.0f frames", S.Clouded));
 			Check(S.Nearest > 0.8 && S.Low > 11.0, "nothing in the eye's way", S.Close);
 			Check(S.Cuts == 1 + (Told.BesideAt >= 0.0 ? 1 : 0) + (bNext ? 1 : 0) + (bAway ? 1 : 0) && S.LooseCuts == 0, "a cut to each of them, no other", Said("%.0f", S.Cuts));

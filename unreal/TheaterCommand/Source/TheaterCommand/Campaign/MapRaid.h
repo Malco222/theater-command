@@ -52,8 +52,12 @@ namespace TheaterMapRaid
 		double Loss = 0.0;    // the share of the bombers likely to be lost
 		double Late = 0.0;    // how many wingspans it flies behind another group of the same raid
 		double Above = 0.0;   // and how many over it
-		FSpot Rise;           // where the fighters that meet it come up from, in the raid's own frame
-		bool bRiseFar = false; // (a field of their own some way off: a longer climb)
+		// Where the fighters that meet it take off and land, in the raid's own frame: the middle of their runway (Z: how high one stands on
+		// its wheels), which way it lies (radians), how long it is, and their size as they stand there, of their size in the air.
+		// Without a field they come in from far off, already in the air, and go off again.
+		bool bField = false;
+		FSpot Rise;
+		double RunYaw = 0.0, RunLong = 9.0, Parked = 0.65;
 		uint32_t Seed = 1;
 	};
 	/** A machine's place: how far behind the leader along his path, how far to the right of it, and how far above. */
@@ -63,6 +67,19 @@ namespace TheaterMapRaid
 		int Plane = 0;
 		double Left = 0.0, Lands = 0.0; // when it leaves its bomber and when it strikes, as shares of the raid
 		FSpot From, To;                 // (To.Z is nothing: the ground is the caller's)
+	};
+	/**
+	 * A fighter's way between its ring among the bombers and its place on the ground, told homeward whichever way it is flown:
+	 * a turn out of the ring, straight, a turn in on to the line of the runway, and along the runway to where it stands. (Rolls: so
+	 * much of it on its wheels.) From and Until are when it begins to roll or leaves the ring, and when it is in the ring or stands.
+	 */
+	struct FWay
+	{
+		FSpot From;
+		double Yaw = 0.0, FirstTurn = 0.0, FirstRound = 1.0, Straight = 0.0, LastTurn = 0.0, LastRound = 1.0, Rolls = 0.0, Long = 0.0;
+		double Starts = 0.0, Ends = 1.0, Fast = 1.0; // (Fast: the pace of the ring where it joins or leaves it, for a whole raid)
+		/** So much of a raid it is on its wheels at a time: the same for each of them, so that none runs into the one before it. */
+		static constexpr double Wheels = 0.06;
 	};
 	struct FPlan
 	{
@@ -76,14 +93,16 @@ namespace TheaterMapRaid
 		double FirstLands = 2.0;
 		FSeat Seats[MostPlanes], Guard[Guards]; // the bombers, and the fighters that go with them
 		FBomb Bomb[MostBombs];
-		FSpot Rise;
-		bool bRiseFar = false;
+		bool bField = false;
+		double Stands = 0.0, Parked = 0.65; // (how high the fighters that meet them stand on their wheels, and how large)
+		FWay Comes[Rivals], Goes[Rivals];
 	};
 	/** A machine at one moment: where it is, which way it points and which way its back is turned. */
 	struct FPose
 	{
 		FSpot At, Ahead{ 1.0, 0.0, 0.0 }, Up{ 0.0, 0.0, 1.0 };
 		double Grown = 1.0;  // its size: it is let grow as it leaves the airfield, and shrinks to it
+		double Aloft = 1.0;  // how far it has climbed: nothing on its wheels, 1 at the height it fights at (told only of the fighters that meet them)
 		bool bShown = false;
 		bool bFalling = false; // it has been shot down, and falls
 	};
@@ -158,7 +177,7 @@ namespace TheaterMapRaid
 		// It takes its place as it climbs away and leaves it as it lets down; a formation closes up in a turn.
 		auto InPlace = [&](double S) { return Smooth(0.15 * P.FormsIn, 1.3 * P.FormsIn, S) * (1.0 - Smooth(P.Total - 1.3 * P.FormsIn, P.Total - 0.1 * P.FormsIn, S)); };
 		const double Place = InPlace(At);
-		const double Tight = std::min(1.0, 0.6 * P.Round / std::max(P.Broad, 0.01));
+		const double Tight = std::min(1.0, 0.85 * P.Round / std::max(P.Broad, 0.01));
 		auto Abreast = [&](double S) { return InPlace(S) * Seat.Side * Mix(1.0, Tight, Turns(P, S)); };
 		const double Now = Share * Lasts, A = 6.2832 * Dice(Seat.Own, 11u), B = 6.2832 * Dice(Seat.Own, 12u);
 		// (none is still in the air: it slides, sinks and rises by a tenth of its wings, each in its own time)
@@ -239,8 +258,6 @@ namespace TheaterMapRaid
 	inline double RingPace(int Which) { return (2.25 + 0.06 * Which) * Lasts; }
 	inline double LeavesAt(int Which) { return 0.57 + 0.04 * Which; }
 	inline double JoinsAt(int Which) { return LeavesAt(Which) - 2.0 * Turn / RingPace(Which); }
-	inline double MeetsFrom(const FPlan& P, int Which) { return JoinsAt(Which) - (P.bRiseFar ? 0.24 : 0.15); }
-	inline double MeetsTo(const FPlan& P, int Which) { return LeavesAt(Which) + (P.bRiseFar ? 0.27 : 0.22); }
 	inline FSpot MeetsRing(const FPlan& P, int Which, double Share)
 	{
 		const double W = P.Wings, Hand = Which % 2 == 0 ? 1.0 : -1.0, A = RingPace(Which) * (Share - LeavesAt(Which));
@@ -250,71 +267,179 @@ namespace TheaterMapRaid
 		return FSpot{ Goes + Ahead, Side, P.High + Up };
 	}
 	/**
-	 * The way from a place in the air, flown through on a heading, to a field: round in a turn of this radius until the
-	 * field lies ahead (after so many whole rounds), and straight there. Says how long it is, and where one is who has flown so much of it. (Flown the
-	 * other way about it is the way up from the field.)
+	 * The shortest way from one place on one heading to another place on another: a turn, straight on, and a turn, either of them to
+	 * either side, with a whole round more in the first where it has to be. Shortest: among those that are at least this long; and with
+	 * a wished length, the one nearest to that. False if there is none.
 	 */
-	inline double Breaks(const FSpot& From, double HX, double HY, const FSpot& Field, double Radius, int Rounds, double Far, double& OutX, double& OutY)
+	inline bool Leads(FWay& Out, const FSpot& From, double Yaw, double FirstRound, const FSpot& To, double ToYaw, double LastRound, double AtLeast, double Wished = 0.0)
 	{
-		double Shortest = 1.0e30;
-		for (int Side = -1; Side <= 1; Side += 2)
+		auto Round = [](double Angle) { const double A = std::fmod(Angle, 2.0 * Turn); return A < -1.0e-9 ? A + 2.0 * Turn : std::max(A, 0.0); };
+		double Best = 1.0e30;
+		for (const double First : { -1.0, 1.0 })
 		{
-			const double CX = From.X - Side * Radius * HY, CY = From.Y + Side * Radius * HX, DX = Field.X - CX, DY = Field.Y - CY, Off = std::sqrt(DX * DX + DY * DY);
-			if (Off <= 1.001 * Radius) { continue; } // (it lies inside that turn, and so outside the other)
-			const double Starts = std::atan2(From.Y - CY, From.X - CX), Ends = std::atan2(DY, DX) - Side * std::acos(Radius / Off);
-			double Sweep = std::fmod(Side * (Ends - Starts), 2.0 * Turn);
-			Sweep += 2.0 * Turn * (Rounds + (Sweep < 0.0 ? 1 : 0));
-			const double Straight = std::sqrt(Off * Off - Radius * Radius), Long = Radius * Sweep + Straight;
-			if (Long >= Shortest) { continue; }
-			Shortest = Long;
-			const double At = Starts + Side * std::min(Far / Radius, Sweep), Past = std::max(Far - Radius * Sweep, 0.0);
-			OutX = CX + Radius * std::cos(At) - Side * std::sin(At) * Past; OutY = CY + Radius * std::sin(At) + Side * std::cos(At) * Past;
+			for (const double Last : { -1.0, 1.0 })
+			{
+				// (the middles of the two turns, and the line that touches both on the sides they are flown to)
+				const double DX = To.X - Last * LastRound * std::sin(ToYaw) - From.X + First * FirstRound * std::sin(Yaw), DY = To.Y + Last * LastRound * std::cos(ToYaw) - From.Y - First * FirstRound * std::cos(Yaw);
+				const double Off = std::sqrt(DX * DX + DY * DY), Apart = Last * LastRound - First * FirstRound;
+				if (Off <= std::fabs(Apart) + 1.0e-3) { continue; }
+				const double Straight = std::sqrt(Off * Off - Apart * Apart), Heads = std::atan2(DY, DX) - std::atan2(Apart, Straight);
+				for (int Rounds = 0; Rounds < 2; ++Rounds)
+				{
+					const double One = Round(First * (Heads - Yaw)) + 2.0 * Turn * Rounds, Two = Round(Last * (ToYaw - Heads)), Long = One * FirstRound + Straight + Two * LastRound;
+					if (std::fabs(Long - Wished) >= Best || Long < AtLeast) { continue; }
+					Best = std::fabs(Long - Wished);
+					Out.From = From; Out.Yaw = Yaw; Out.FirstTurn = First * One; Out.FirstRound = FirstRound; Out.Straight = Straight; Out.LastTurn = Last * Two; Out.LastRound = LastRound; Out.Long = Long;
+				}
+			}
 		}
-		return Shortest;
+		return Best < 1.0e30;
 	}
-	inline FSpot MeetsAt(const FPlan& P, int Which, double Share)
+	/** Where one is who has gone so much of a way, and which way he heads. */
+	inline FSpot Along(const FWay& Way, double Far, double& OutYaw)
+	{
+		FSpot At = Way.From;
+		double Yaw = Way.Yaw, Left = std::max(Far, 0.0);
+		auto Bend = [&](double Turns, double Radius)
+		{
+			const double Arc = std::fabs(Turns) * Radius, Goes = std::min(Left, Arc), By = Arc > 1.0e-9 ? Turns * Goes / Arc : 0.0, Side = Turns < 0.0 ? -Radius : Radius;
+			At.X += Side * (std::sin(Yaw + By) - std::sin(Yaw)); At.Y -= Side * (std::cos(Yaw + By) - std::cos(Yaw));
+			Yaw += By; Left -= Goes;
+		};
+		Bend(Way.FirstTurn, Way.FirstRound);
+		const double Goes = std::min(Left, Way.Straight);
+		At.X += Goes * std::cos(Yaw); At.Y += Goes * std::sin(Yaw); Left -= Goes;
+		Bend(Way.LastTurn, Way.LastRound);
+		At.X += Left * std::cos(Yaw); At.Y += Left * std::sin(Yaw);
+		OutYaw = Yaw;
+		return At;
+	}
+	/**
+	 * Lays the ways of the fighters that meet them. (Brian, 26 December 2026: "Have the defense fighters come from the airfield around the
+	 * city", "And return to the air field too"; and the film critic of what came of it: they swelled from a dot and flew off across the
+	 * runway.) They stand on the runway one behind another, the first in front, roll along it one after the other, turn for the
+	 * bombers once they are off the ground, and land along it the same way, the first rolling on to its far end.
+	 */
+	inline void LayWays(FPlan& P, const FAsk& Ask)
+	{
+		P.bField = Ask.bField; P.Stands = Ask.Rise.Z; P.Parked = Ask.Parked;
+		// (a fighter is some 2.1 of the map's units long in the air: they stand a good length apart, closer where the runway is short)
+		const double Length = 2.1 * Ask.Parked, Gap = std::min(1.2 * Length, 0.17 * std::max(Ask.RunLong, 1.0)), Half = 0.5 * std::max(Ask.RunLong, 3.0 * Gap + 2.2 * Length);
+		double Best = 1.0e30;
+		for (const double Way : { 1.0, -1.0 })
+		{
+			const double Heads = Ask.RunYaw + (Way > 0.0 ? 0.0 : Turn), CX = std::cos(Heads), CY = std::sin(Heads);
+			FWay Up[Rivals], Down[Rivals];
+			double Cost = 0.0, AirUp = 0.0, AirDown = 0.0, LongUp = 0.0, LongDown = 0.0;
+			// (twice over: they follow one another close, so none may have a much shorter way than the others, and the second time all are laid as long as the longest)
+			for (int Each = 0; Each < 2 * Rivals; ++Each)
+			{
+				const int K = Each % Rivals;
+				for (const bool bUp : { true, false })
+				{
+					double& Longest = bUp ? LongUp : LongDown;
+					FWay& W = bUp ? Up[K] : Down[K];
+					const double At = bUp ? JoinsAt(K) : LeavesAt(K);
+					const FSpot Ring = MeetsRing(P, K, At), Going = (MeetsRing(P, K, At + 0.001) - MeetsRing(P, K, At - 0.001)) * ((bUp ? -1.0 : 1.0) / 0.002); // (away from the ring)
+					W.Fast = std::max(std::sqrt(Going.X * Going.X + Going.Y * Going.Y), 1.0e-6);
+					const double Off = std::hypot(Ask.Rise.X - Ring.X, Ask.Rise.Y - Ring.Y), Yaw = std::atan2(Going.Y, Going.X), Wide = std::max(2.4 * P.Wings, std::max(W.Fast, 4.0 * Off) / Lasts / 4.5);
+					if (!Ask.bField)
+					{
+						// (from far beyond the target, spread out, and off again to the same side)
+						const double Far = 70.0 + 4.0 * K, Side = (K % 2 == 0 ? 1.0 : -1.0) * (24.0 + 5.0 * K);
+						const FSpot Afar{ Ask.Rise.X + Far, Ask.Rise.Y + Side, 0.0 };
+						Leads(W, Ring, Yaw, Wide, Afar, std::atan2(Afar.Y - Ring.Y, Afar.X - Ring.X), Wide, 0.0);
+						W.Rolls = 0.0;
+					}
+					else
+					{
+						// (on the line of the runway: where it stands before and after, and where its wheels leave the ground or touch it)
+						const double Stands = bUp ? -Half + 0.6 * Length + (Rivals - 1 - K) * Gap : Half - 0.6 * Length - K * Gap;
+						// (as much for each as the first of them has before it; and straight on for a little before it turns)
+						const double Rolls = 2.0 * Half - 0.7 * Length - (Rivals - 1) * Gap, Clear = 1.6 * Length, Turns = bUp ? Stands + Rolls + Clear : Stands - Rolls - Clear;
+						const FSpot Gate{ Ask.Rise.X + CX * Turns, Ask.Rise.Y + CY * Turns, 0.0 };
+						// (homeward both: what is flown up from the field is told backward, and heads against the take-off)
+						const double Lands = bUp ? Heads + Turn : Heads, Near = std::max(0.6 * Wide, std::max(4.5, 4.0 * Off / Lasts / 5.0));
+						const double Need = 2.2 * std::max(Ring.Z - Ask.Rise.Z, 1.0), Wished = Each < Rivals ? 0.0 : Longest;
+						if (!Leads(W, Ring, Yaw, Wide, Gate, Lands, Near, Need, Wished)) { Leads(W, Ring, Yaw, Wide, Gate, Lands, Near, 0.0, Wished); }
+						Longest = Each < Rivals ? std::max(Longest, W.Long) : Longest;
+						W.Rolls = Rolls;
+						W.Long += Clear + Rolls;
+					}
+					if (Each < Rivals) { continue; }
+					(bUp ? AirUp : AirDown) = std::max(bUp ? AirUp : AirDown, (W.Long - W.Rolls) / W.Fast);
+					Cost += W.Long;
+				}
+			}
+			if (Cost >= Best) { continue; }
+			Best = Cost;
+			// (one after another, each taking as long as the others, so that none runs into the one before it)
+			const double UpIn = std::min(std::max(1.3 * AirUp, 0.12) + FWay::Wheels, JoinsAt(0) - 0.012), HomeIn = std::min(std::max(1.3 * AirDown, 0.12) + FWay::Wheels, 0.975 - LeavesAt(Rivals - 1));
+			for (int K = 0; K < Rivals; ++K)
+			{
+				P.Comes[K] = Up[K]; P.Comes[K].Starts = JoinsAt(K) - UpIn; P.Comes[K].Ends = JoinsAt(K);
+				P.Goes[K] = Down[K]; P.Goes[K].Starts = LeavesAt(K); P.Goes[K].Ends = LeavesAt(K) + HomeIn;
+			}
+		}
+	}
+	/** Where such a fighter is, which way it heads on the level, and how far it has climbed (nothing on its wheels). */
+	inline FSpot MeetsAt(const FPlan& P, int Which, double Share, double& OutYaw, double& OutAloft)
 	{
 		const double Joins = JoinsAt(Which), Leaves = LeavesAt(Which);
-		if (Share >= Joins && Share <= Leaves) { return MeetsRing(P, Which, Share); }
-		// (up from its field and home to it are one and the same: the time to or from the ring, T, runs from 0 there to 1 at the field)
+		OutAloft = 1.0;
+		if (Share >= Joins && Share <= Leaves)
+		{
+			const FSpot Goes = MeetsRing(P, Which, Share + 0.001) - MeetsRing(P, Which, Share - 0.001);
+			OutYaw = std::atan2(Goes.Y, Goes.X);
+			return MeetsRing(P, Which, Share);
+		}
 		const bool bComes = Share < Joins;
-		const double At = bComes ? Joins : Leaves, Span = bComes ? Joins - MeetsFrom(P, Which) : MeetsTo(P, Which) - Leaves, T = std::min(std::fabs(Share - At) / Span, 1.0);
-		const double Apart = P.bRiseFar ? 0.4 : 1.0; // (an airfield is a small place: they start and land close together on it)
-		const FSpot Home = P.Rise + FSpot{ 1.1 * Apart * Which, -0.8 * Apart * Which, 0.0 }, Ring = MeetsRing(P, Which, At);
-		const FSpot Going = (MeetsRing(P, Which, At + 0.001) - MeetsRing(P, Which, At - 0.001)) * ((bComes ? -1.0 : 1.0) / 0.002); // (a share, away from the ring)
-		const double Fast = std::max(std::sqrt(Going.X * Going.X + Going.Y * Going.Y), 1.0e-6), HX = Going.X / Fast, HY = Going.Y / Fast;
-		const double Radius = std::max(2.4 * P.Wings, Fast / Lasts / 4.5);
-		double X = 0.0, Y = 0.0, Long = Breaks(Ring, HX, HY, Home, Radius, 0, 0.0, X, Y);
-		const int Rounds = 2.6 * Long < Fast * Span ? 1 : 0; // (a field close by: once round over it, or it would have to stop in the air)
-		if (Rounds > 0) { Long = Breaks(Ring, HX, HY, Home, Radius, Rounds, 0.0, X, Y); }
-		const double Off = std::min(Fast * Span, 3.0 * Long), Slows = 0.5 * Long, T2 = T * T, T3 = T2 * T;
-		Breaks(Ring, HX, HY, Home, Radius, Rounds, std::min((T3 - 2.0 * T2 + T) * Off + (3.0 * T2 - 2.0 * T3) * Long + (T3 - T2) * Slows, Long), X, Y);
-		// (it is under them soon after it leaves the ring, and comes up from under them late: it does not cross their formation)
-		const double Since = T * Span * Lasts, Steep = Going.Z / Lasts;
-		const double Under = 1.3 * P.Wings * Smooth(0.0, 0.6, Since) * (1.0 - Smooth(0.3, 0.7, T));
-		return FSpot{ X, Y, std::max(Mix(Ring.Z + Steep * Since * std::exp(-Since / 0.35), Home.Z, Smooth(0.0, 0.7, T)) - Under, std::min(Home.Z, 0.5)) };
+		const FWay& Way = bComes ? P.Comes[Which] : P.Goes[Which];
+		// (Told from the field, or from far off, to the ring: ever faster on its wheels, and in the air from that pace to the ring's own.)
+		const double Passed = std::min(std::max(bComes ? Share - Way.Starts : Way.Ends - Share, 0.0), Way.Ends - Way.Starts), Rolling = P.bField ? FWay::Wheels : 0.0, Air = std::max(Way.Long - Way.Rolls, 1.0e-6);
+		double Gone = 0.0;
+		if (Passed < Rolling) { Gone = Way.Rolls * (Passed / Rolling) * (Passed / Rolling); }
+		else
+		{
+			const double Span = Way.Ends - Way.Starts - Rolling, T = std::min((Passed - Rolling) / Span, 1.0), T2 = T * T, T3 = T2 * T;
+			const double Lifts = P.bField ? std::min(2.0 * Way.Rolls / Rolling * Span, 3.0 * Air) : Air, Joining = std::min(Way.Fast * Span, 3.0 * Air);
+			Gone = Way.Rolls + (T3 - 2.0 * T2 + T) * Lifts + (3.0 * T2 - 2.0 * T3) * Air + (T3 - T2) * Joining;
+		}
+		const double Far = std::max(Way.Long - Gone, 0.0);
+		FSpot At = Along(Way, Far, OutYaw);
+		OutYaw += bComes ? Turn : 0.0;
+		// Its height: out of the ring as it was going, soon under the bombers, and flat in over the runway's end.
+		const double Rejoins = bComes ? Joins : Leaves, Since = std::fabs(Share - Rejoins) * Lasts, V = std::min(Far / Air, 1.0);
+		const FSpot Ring = MeetsRing(P, Which, Rejoins);
+		const double Steep = (MeetsRing(P, Which, Rejoins + 0.001).Z - MeetsRing(P, Which, Rejoins - 0.001).Z) / 0.002 / Lasts * (bComes ? -1.0 : 1.0);
+		const double Tops = Ring.Z + Steep * Since * std::exp(-Since / 0.35) - (P.bField ? 1.2 * P.Wings * Smooth(0.0, 0.6, Since) : 0.0);
+		if (!P.bField) { At.Z = Tops; return At; }
+		OutAloft = 1.0 - Smooth(0.0, 1.0, V);
+		At.Z = Mix(P.Stands, std::max(Tops, P.Stands), OutAloft);
+		return At;
 	}
 	inline FPose Meets(const FPlan& P, int Which, double Share)
 	{
 		FPose Out;
-		const double Step = 0.004, Wide = 0.018, From = MeetsFrom(P, Which), To = MeetsTo(P, Which), Mid = std::min(std::max(Share, From + Wide), To - Wide);
-		Out.bShown = Share > From && Share < To;
-		Out.At = MeetsAt(P, Which, Share);
-		const FSpot Going = MeetsAt(P, Which, Mid + Step) - MeetsAt(P, Which, Mid - Step);
-		const double Long = Size(Going), Flat = std::sqrt(Going.X * Going.X + Going.Y * Going.Y);
-		if (Flat > 1.0e-6)
-		{
-			Out.Ahead = Going * (1.0 / Long);
-			// (it lies over as hard as it turns, to the side it turns to, and never on its back)
-			const FSpot& F = Out.Ahead;
-			const FSpot Right{ -Going.Y / Flat, Going.X / Flat, 0.0 }, Back{ -F.X * F.Z * Long / Flat, -F.Y * F.Z * Long / Flat, Flat / Long };
-			const FSpot Bends = MeetsAt(P, Which, Mid + Wide) + MeetsAt(P, Which, Mid - Wide) - MeetsAt(P, Which, Mid) * 2.0;
-			const double Lean = 1.25 * std::tanh((Bends.X * Right.X + Bends.Y * Right.Y) / (0.70 * P.Wings));
-			Out.Up = Back * std::cos(Lean) + Right * std::sin(Lean);
-		}
-		Out.Grown = Smooth(From, From + 0.03, Share) * (1.0 - Smooth(To - 0.03, To, Share));
+		const double Step = 0.004, Wide = 0.028, From = P.Comes[Which].Starts, To = P.Goes[Which].Ends;
+		// (on a field they are seen from the raid's first moment to its last: they stand there)
+		Out.bShown = P.bField || (Share > From && Share < To);
+		double Yaw = 0.0, Else = 0.0, Yaw0 = 0.0, Yaw1 = 0.0;
+		Out.At = MeetsAt(P, Which, Share, Yaw, Out.Aloft);
+		const FSpot Before = MeetsAt(P, Which, Share - Step, Yaw0, Else), After = MeetsAt(P, Which, Share + Step, Yaw1, Else);
+		const double Flat = std::sqrt((After.X - Before.X) * (After.X - Before.X) + (After.Y - Before.Y) * (After.Y - Before.Y)), Climb = std::atan2(After.Z - Before.Z, std::max(Flat, 1.0e-3));
+		const double CP = std::cos(Climb), SP = std::sin(Climb);
+		Out.Ahead = FSpot{ std::cos(Yaw) * CP, std::sin(Yaw) * CP, SP };
+		// (it lies over as hard as it turns, to the side it turns to, and never on its back; on its wheels not at all)
+		const FSpot Right{ -std::sin(Yaw), std::cos(Yaw), 0.0 }, Back{ -std::cos(Yaw) * SP, -std::sin(Yaw) * SP, CP };
+		const FSpot Bends = MeetsAt(P, Which, Share + Wide, Yaw1, Else) + MeetsAt(P, Which, Share - Wide, Yaw0, Else) - Out.At * 2.0;
+		const double Lean = 1.25 * std::tanh((Bends.X * Right.X + Bends.Y * Right.Y) / (1.60 * P.Wings)) * Smooth(0.0, 0.12, Out.Aloft);
+		Out.Up = Back * std::cos(Lean) + Right * std::sin(Lean);
+		Out.Grown = P.bField ? Mix(P.Parked, 1.0, Smooth(0.0, 0.55, Out.Aloft)) : Mix(0.35, 1.0, Smooth(From, From + 0.03, Share) * (1.0 - Smooth(To - 0.03, To, Share)));
 		return Out;
 	}
+	/** Whether it is among the bombers, or as good as: it fires, and is fired at. */
+	inline bool Fights(int Which, double Share) { return Share > JoinsAt(Which) - 0.035 && Share < LeavesAt(Which) + 0.025; }
 	/** While they are among the bombers, and the guns fire on both sides. */
 	inline bool Engaged(double Share) { return Share > 0.31 && Share < 0.66; }
 
@@ -338,7 +463,6 @@ namespace TheaterMapRaid
 		P.Hand = Dice(Ask.Seed, 1u) < 0.5 ? 1 : -1;
 		// The seats, in wingspans: a leading three, three above them to the right and three below to the left, each
 		// three a leader with one behind either wing. By night there is no formation: one after another, at no even distance.
-		P.Rise = Ask.Rise; P.bRiseFar = Ask.bRiseFar;
 		static const double Day[MostPlanes][3] = { { 0.0, 0.0, 0.0 }, { 0.72, 0.86, 0.06 }, { 0.72, -0.86, 0.05 }, { 1.62, 1.92, 0.46 }, { 2.34, 1.06, 0.52 }, { 2.34, 2.78, 0.51 }, { 1.80, -1.96, -0.42 }, { 2.52, -1.10, -0.37 }, { 2.52, -2.82, -0.38 } };
 		for (int K = 0; K < P.Planes; ++K)
 		{
@@ -450,6 +574,7 @@ namespace TheaterMapRaid
 				P.Trailing = Which;
 			}
 		}
+		LayWays(P, Ask);
 		return P;
 	}
 
@@ -478,41 +603,48 @@ namespace TheaterMapRaid
 	 * A bomb's burst at an age in seconds: the flash, a ball of fire that is smoke in half a second, earth thrown up and
 	 * falling, and dust that spreads along the ground and goes off with the wind. Seven seconds and it is gone; it thins
 	 * all that while and never stops at once. `Puff(kind, along the wind, across it, up, radius, red, green, blue, alpha,
-	 * worn, own)`, in the burst's own measure (a bomb's is about one map unit).
+	 * worn, own)`, in the burst's own measure (a bomb's is about one map unit). Whole: how much of its finer half is drawn,
+	 * 1 near by, 0 from high up.
 	 */
 	constexpr double BurstLasts = 7.0;
 	template <class TPuff>
-	void Burst(double Age, uint32_t Own, bool bClose, TPuff&& Puff)
+	void Burst(double Age, uint32_t Own, double Whole, TPuff&& Puff)
 	{
 		if (Age < 0.0 || Age >= BurstLasts) { return; }
 		const double Big = 0.8 + 0.5 * Dice(Own, 1u);
 		// Earth and brick, thrown up in a crown and hanging: brown and dark, paler as it thins.
 		const double Gone = 1.0 - Smooth(2.2, BurstLasts, Age), Drift = 0.42 * std::pow(Age, 1.15);
 		const double Pale = Smooth(0.3, 4.0, Age);
-		const int Skirts = bClose ? 3 : 1;
+		const int Skirts = Whole > 0.0 ? 3 : 1;
 		for (int K = 0; K < Skirts; ++K)
 		{
 			// (the dust along the ground first: the rest stands on it)
 			const double A = 6.2832 * (static_cast<double>(K) / 3.0 + 0.2 * Dice(Own, 20u + K)), Out = Big * (0.35 + 0.95 * (1.0 - std::exp(-2.2 * Age)));
-			const double Alpha = 0.62 * Smooth(0.03, 0.22, Age) * Gone * Gone;
+			const double Alpha = 0.62 * Smooth(0.03, 0.22, Age) * Gone * Gone * (K > 0 ? Whole : 1.0);
 			Puff(Billow, Out * std::cos(A) + 0.8 * Drift, Out * std::sin(A), 0.30 * Big + 0.05 * Age, Big * (0.75 + 1.15 * (1.0 - std::exp(-1.4 * Age))), Mix(0.36, 0.46, Pale), Mix(0.31, 0.41, Pale), Mix(0.25, 0.35, Pale), Alpha, std::min(1.0, 0.25 + Age / 6.0), Own * 7u + 200u + K);
 		}
-		const int Crown = bClose ? 4 : 2;
+		const int Crown = Whole > 0.0 ? 4 : 2;
 		for (int K = 0; K < Crown; ++K)
 		{
 			const double A = 6.2832 * Dice(Own, 30u + K), Tall = Big * (0.9 + 0.62 * K) * (0.8 + 0.4 * Dice(Own, 40u + K));
 			const double Up = Tall * (1.0 - std::exp(-4.2 * Age)) - 0.10 * Tall * std::min(Age, 3.0) * 0.6, Aside = 0.28 * Big * (1.0 - std::exp(-3.0 * Age));
 			const double Radius = Big * (0.40 + 0.62 * (1.0 - std::exp(-1.7 * Age)) + 0.06 * Age) * (1.0 - 0.10 * K);
-			const double Alpha = 0.95 * Smooth(0.0, 0.08, Age) * Gone;
+			const double Alpha = 0.95 * Smooth(0.0, 0.08, Age) * Gone * (K > 1 ? Whole : 1.0);
 			Puff(Billow, Aside * std::cos(A) + Drift * (0.7 + 0.25 * K), Aside * std::sin(A), std::max(Up, 0.2 * Big), Radius, Mix(0.15, 0.40, Pale), Mix(0.125, 0.36, Pale), Mix(0.10, 0.315, Pale), Alpha, std::min(1.0, 0.05 + Age / 5.5), Own * 7u + 300u + K);
 		}
-		// The fire in it, smoke within half a second.
+		// The fire in it, smoke within half a second. Each part of it cools by its own clock, through orange to brown: one
+		// colour going from orange to red all over read as a painted ball, and red as no fire is. And soot rolls out over it.
 		if (Age < 0.6)
 		{
-			const double Hot = 1.0 - Smooth(0.10, 0.60, Age);
 			for (int K = 0; K < 2; ++K)
 			{
-				Puff(Billow, 0.22 * Big * (K == 0 ? -1.0 : 1.0), 0.1 * Big, Big * (0.35 + 1.5 * Age + 0.25 * K), Big * (0.42 + 0.85 * Age), Mix(0.26, 1.9, Hot), Mix(0.085, 0.85, Hot * Hot), Mix(0.035, 0.30, Hot * Hot), 0.95 * Smooth(0.0, 0.03, Age) * (1.0 - Smooth(0.28, 0.60, Age)), 0.1, Own * 7u + 400u + K);
+				const double Hot = 1.0 - Smooth(0.06, 0.50, Age * (K == 0 ? 1.0 : 1.45)), Glare = Hot * std::sqrt(Hot);
+				Puff(Billow, 0.22 * Big * (K == 0 ? -1.0 : 1.0), 0.1 * Big, Big * (0.35 + 1.5 * Age + 0.25 * K), Big * (0.42 + 0.85 * Age), Mix(0.12, 2.0, Glare), Mix(0.10, 1.0, Glare * Hot), Mix(0.08, 0.32, Glare * Glare), 0.95 * Smooth(0.0, 0.03, Age) * (1.0 - Smooth(0.28, 0.60, Age)), 0.12 + 0.5 * Age, Own * 7u + 400u + K);
+			}
+			for (int K = 0; Whole > 0.0 && K < 2; ++K)
+			{
+				const double A = 6.2832 * Dice(Own, 50u + K);
+				Puff(Billow, Big * (0.30 * std::cos(A) + 0.1), Big * 0.30 * std::sin(A), Big * (0.30 + 1.7 * Age + 0.45 * K), Big * (0.20 + 0.95 * Age), 0.10, 0.085, 0.07, 0.85 * Whole * Smooth(0.08, 0.26, Age) * (1.0 - Smooth(0.40, 0.60, Age)), 0.1 + 0.6 * Age, Own * 7u + 600u + K);
 			}
 		}
 		// The flash: a ragged white-hot heart in a short glow. (A round disc of light read as a cotton ball.)
@@ -523,21 +655,49 @@ namespace TheaterMapRaid
 			for (int K = 0; K < 2; ++K) { Puff(Billow, 0.16 * Big * (K == 0 ? -1.0 : 1.0), 0.08 * Big, Big * (0.38 + 0.8 * Age), Big * (0.50 + 1.6 * Age) * (K == 0 ? 1.0 : 0.72), 2.6, Mix(1.0, 2.1, Left), Mix(0.25, 1.15, Left), std::sqrt(Left), 0.0, Own * 7u + 500u + K); }
 		}
 	}
-	/** The same in the sea: a white column that stands up and falls back, and the patch of broken water it leaves. */
+	/**
+	 * So many bursts are drawn whole, the youngest; those before them lose their finer half little by little as new ones come,
+	 * and never at once.
+	 */
+	constexpr int MostWhole = 48;
+	inline double WholeOf(int Younger) { return 1.0 - Smooth(0.5 * MostWhole, 1.25 * MostWhole, static_cast<double>(Younger)); }
+	/**
+	 * The same in the sea: a white column that stands up and falls back, the water thrown out all round its foot, a mist that
+	 * drifts off from it, and the patch of broken water it leaves.
+	 */
 	constexpr double SplashLasts = 5.0;
 	template <class TPuff>
 	void Splash(double Age, uint32_t Own, bool bClose, TPuff&& Puff)
 	{
 		if (Age < 0.0 || Age >= SplashLasts) { return; }
-		const double Big = 0.8 + 0.5 * Dice(Own, 1u), Stands = Smooth(0.0, 0.30, Age) * (1.0 - Smooth(0.9, 2.3, Age));
+		const double Big = 0.8 + 0.5 * Dice(Own, 1u), Stands = Smooth(0.0, 0.12, Age) * (1.0 - Smooth(0.9, 2.3, Age));
 		// (the foam lies on the water, and thins as it spreads)
-		for (int K = 0; K < 2; ++K) { Puff(Billow, 0.25 * Big * (K == 0 ? -1.0 : 1.0), 0.2 * Big * (K == 0 ? 1.0 : -1.0), 0.10 * Big, Big * (0.55 + 0.32 * Age), 0.62, 0.68, 0.70, 0.60 * Smooth(0.0, 0.25, Age) * (1.0 - Smooth(1.2, SplashLasts, Age)), std::min(1.0, 0.3 + 0.2 * Age), Own * 7u + 200u + K); }
-		const int Tall = bClose ? 5 : 3;
+		for (int K = 0; K < 3; ++K)
+		{
+			const double Way = 2.094 * K + 6.2832 * Dice(Own, 2u), Off = Big * (0.28 + 0.16 * Age);
+			Puff(Billow, Off * std::cos(Way), Off * std::sin(Way), 0.08 * Big, Big * (0.55 + 0.30 * Age), 0.80, 0.86, 0.88, 0.72 * Smooth(0.0, 0.25, Age) * (1.0 - Smooth(1.2, SplashLasts, Age)), std::min(1.0, 0.3 + 0.2 * Age), Own * 7u + 200u + K);
+		}
+		// (the column: broad at its foot, torn at its head)
+		const int Tall = bClose ? 6 : 3;
 		const double Falls0 = 1.0 - 0.75 * Smooth(0.7, 2.2, Age);
 		for (int K = 0; K < Tall; ++K)
 		{
-			const double T = static_cast<double>(K) / (Tall - 1), Up = Big * 3.1 * T * (1.0 - std::exp(-6.0 * Age)) * Falls0;
-			Puff(Billow, 0.16 * Big * (Dice(Own, 30u + K) - 0.5) + 0.25 * T * Age, 0.16 * Big * (Dice(Own, 40u + K) - 0.5), Up + 0.2 * Big, Big * (0.46 - 0.16 * T + 0.22 * Age), 0.74, 0.79, 0.81, 0.9 * Stands * (1.0 - 0.35 * T), std::min(1.0, 0.15 + 0.4 * Age), Own * 7u + 300u + K);
+			const double T = static_cast<double>(K) / (Tall - 1), Up = Big * 3.5 * T * (1.0 - std::exp(-6.0 * Age)) * Falls0;
+			Puff(Billow, 0.20 * Big * (Dice(Own, 30u + K) - 0.5) + 0.25 * T * Age, 0.20 * Big * (Dice(Own, 40u + K) - 0.5), Up + 0.25 * Big, Big * (0.66 - 0.36 * T + 0.24 * Age), 0.90, 0.95, 0.97, 0.95 * Stands * (1.0 - 0.35 * T), std::min(1.0, 0.10 + 0.4 * Age), Own * 7u + 300u + K);
+		}
+		if (!bClose) { return; }
+		// (what is thrown out goes up and falls back, each its own way)
+		for (int K = 0; K < 7; ++K)
+		{
+			const double Way = 6.2832 * (K + 0.7 * Dice(Own, 50u + K)) / 7.0, Goes = 0.9 + 0.9 * Dice(Own, 60u + K), Rises = 2.6 + 1.5 * Dice(Own, 70u + K);
+			const double Off = Big * (0.25 + Goes * Age), Up = Big * (0.15 + Rises * Age - 2.4 * Age * Age);
+			const double BackAt = (Rises + std::sqrt(Rises * Rises + 1.44)) / 4.8; // (it is back in the water then, and has thinned all the way down)
+			if (Up <= 0.0 || Age >= BackAt) { continue; }
+			Puff(Billow, Off * std::cos(Way), Off * std::sin(Way), Up, Big * (0.17 + 0.17 * Age), 0.92, 0.97, 0.99, 0.85 * Smooth(0.0, 0.08, Age) * (1.0 - Smooth(0.4 * BackAt, BackAt, Age)), std::min(1.0, 0.25 + 0.5 * Age), Own * 7u + 400u + K);
+		}
+		for (int K = 0; K < 2; ++K)
+		{
+			Puff(Billow, Big * (0.1 + (0.35 + 0.15 * K) * Age), 0.3 * Big * (K == 0 ? -1.0 : 1.0), Big * (0.8 + 0.9 * K), Big * (0.65 + 0.42 * Age), 0.78, 0.83, 0.85, 0.26 * Smooth(0.35, 1.1, Age) * (1.0 - Smooth(1.8, SplashLasts, Age)), std::min(1.0, 0.45 + 0.2 * Age), Own * 7u + 420u + K);
 		}
 	}
 	/** Whether something burns where this one struck. (About one in four, and the place's fires together never more than its caller draws.) */

@@ -265,6 +265,17 @@ describe('the main effort', () => {
     expect(plansKnown(startOpen(createGame(3, null)), 'POL')).toBe('ally');
   });
 
+  it('names the enemy as it is spoken of: against the Soviet Union, the United States', () => {
+    // (Trying to break the game, 26 December 2026: DIPLOMACY said "against Soviet Union" and "against United States".)
+    const g = playing('GER');
+    for (const e of ['SOV', 'USA']) { war(g, 'UK', e); g.flags[`st:on:UK:${e}`] = g.turn; }
+    reader(g, g.nations.UK.capital);
+    const line = rivalStaff(g, 'UK')!.line;
+    expect(line).toMatch(/^A general offensive against /);
+    expect(line).toContain('the Soviet Union');
+    expect(line).toContain('the United States');
+  });
+
   it('is never named by the player\'s own staff', () => {
     const g = playing('POL');
     war(g, 'GER', 'POL');

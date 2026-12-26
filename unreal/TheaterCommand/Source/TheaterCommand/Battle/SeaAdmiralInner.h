@@ -3,6 +3,7 @@
 #include "Battle/LandTags.h"
 #include "Battle/ScreenRest.h"
 #include "Battle/SeaAdmiral.h"
+#include "Battle/SeaNextTime.h"
 
 #include <algorithm>
 #include <array>
@@ -311,7 +312,7 @@ namespace SeaAdmiral
 		bool bSlowedForContact = false;
 		/** N: the quiet water is passed over on the plot, to the first gun or the next aircraft. Where he looked from before it
 		 * and whether the plot was open; the raid he waves by with it, till that is over; how far the dark lies over the sea. */
-		bool bLeap = false, bLeapPlot = false, bLeapRaid = false, bArrived = false;
+		bool bLeap = false, bLeapPlot = false, bLeapRaid = false, bLeapEnd = false, bArrived = false;
 		View LeapEye = View::Fleet;
 		int LeapRiding = -1;
 		double Veil = 0.0;
@@ -356,6 +357,11 @@ namespace SeaAdmiral
 		bool bEnded = false, bFailed = false, bClosed = false;
 		double EndedAt = -99.0;
 		std::string EndTitle, EndLevel, EndKicker, EndExpected;
+		/** How his ships were handled, for the one lesson on the card of a battle he lost (NEXT TIME, SeaNextTime.h), and when the
+		 *  guns met. */
+		SeaNextTime::Ledger Deeds;
+		double MetAt = -1.0;
+		std::string EndNext;
 		bool bWon = false, bLosses = false;
 		std::vector<std::string> EndLines;
 		int Lost[2][4] = { { 0, 0, 0, 0 }, { 0, 0, 0, 0 } };
@@ -398,6 +404,8 @@ namespace SeaAdmiral
 		struct Painted { int Piece = -1; Zone At; bool bCard = false; bool bPlot = false; bool bFleet = false; };
 		std::vector<Painted> Marks;
 		std::vector<Zone> Plates;
+		/** Where the headline stands on this page, W 0 where there is none: the ships' names keep clear of it. */
+		Zone Headline;
 		std::vector<Item> Sorted;
 		std::vector<std::string> Cut;
 		/** What lay under the pointer as the frame began. */
@@ -418,6 +426,8 @@ namespace SeaAdmiral
 		bool InTheBox(int Id) const { return std::find(Boxed.begin(), Boxed.end(), Id) != Boxed.end(); }
 		void ReadHead(const Json& Opened);
 		void ReadView(const Json& View);
+		/** Enters in Deeds what his gun ships did in the view just read, over the seconds since the one before. */
+		void NoteDeeds(double Seconds);
 		/** His groups as the battle opens, a number for each kind of ship he brought: 1 the battleships, and so on down. */
 		void TieFirst();
 		void ReadPiece(const Json& U);

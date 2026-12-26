@@ -1588,6 +1588,8 @@ public:
 	bool ProcessKeyUpEvent(const FKeyEvent& E);
 	bool ProcessMouseMoveEvent(const FPointerEvent& E, bool = false);
 	bool ProcessMouseButtonDownEvent(const TSharedPtr<struct FGenericWindow>&, const FPointerEvent& E);
+	/** The second half of a doubled click: a button takes it as a press, a border only where it says so (OnMouseDoubleClick), and what nothing takes goes on to the game as a press. */
+	bool ProcessMouseButtonDoubleClickEvent(const TSharedPtr<struct FGenericWindow>&, const FPointerEvent& E);
 	bool ProcessMouseButtonUpEvent(const FPointerEvent& E);
 	bool ProcessMouseWheelOrGestureEvent(const FPointerEvent& E, const FPointerEvent*);
 	void ReleaseAllPointerCapture() { Caught = nullptr; }

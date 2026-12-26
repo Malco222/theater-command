@@ -18,7 +18,7 @@
 
 import openingsData from '../../data/campaign/openings.json';
 import type { Game, Nation } from './types';
-import { allied, atWar, bloc, fieldArmy, headline, homeLost, theName, warning } from './game';
+import { allied, atWar, bloc, fieldArmy, headline, homeLost, newsName, theName, warning } from './game';
 import { stopOf } from './history';
 import { acrossSea, bigEnough, bordering, covets, homeFrontier, numbersOn, wants } from './ownwars';
 import { noScript, playerSpared } from './noscript';
@@ -425,8 +425,12 @@ export function openingEffort(g: Game, nat: string, o: Opening): void {
 }
 
 const ofName = (name: string): string => (name.endsWith('s') ? `${name}'` : `${name}'s`);
-const nameOf = (g: Game, id: string | null): string => (id && g.nations[id] ? theName(g.nations[id]) : 'its other enemies');
-const Name = (g: Game, id: string): string => theName(g.nations[id], true);
+// (Britain by the name the rest of a war's news gives it, game.ts `newsName`: in a war played as China every other
+// headline said "Britain" and this file's said "The United Kingdom stands by you". Found by the war meetings' thread,
+// 26 December 2026.)
+const told = (g: Game, id: string, start = false): string => (id === 'UK' ? newsName(g.nations[id]) : theName(g.nations[id], start));
+const nameOf = (g: Game, id: string | null): string => (id && g.nations[id] ? told(g, id) : 'its other enemies');
+const Name = (g: Game, id: string): string => told(g, id, true);
 
 /**
  * What the player is told when a staff takes a chance at war: an offensive opened on shorter odds than it would
@@ -448,7 +452,7 @@ export function openingTold(g: Game, nat: string, o: Opening, at?: number): void
   const does = local ? `strikes at a weak point of ${whose} line${g.regions[at!] ? `, ${g.regions[at!].name}` : ''}` : `opens an offensive against ${yours ? 'you' : nameOf(g, o.enemy)}`;
   if (o.why === 'help' && o.friend) {
     const him = o.friend === me ? 'you' : nameOf(g, o.friend);
-    headline(g, foe ? 'event' : 'info', `${Name(g, nat)} ${does} to take the weight off ${him}${local ? '.' : `: its staff attacks on shorter odds than it would for itself.`}`, nat, at,
+    headline(g, foe ? 'event' : 'info', `${Name(g, nat)} ${does}${local && g.regions[at!] ? ',' : ''} to take the weight off ${him}${local ? '.' : `: its staff attacks on shorter odds than it would for itself.`}`, nat, at,
       o.friend === me ? { head: `${Name(g, nat)} attacks to take the weight off you` } : yours ? { head: `${Name(g, nat)} attacks you to take the weight off ${him}` } : undefined);
     return;
   }

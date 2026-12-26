@@ -114,7 +114,14 @@ describe('finding 12: a share that rounds to nothing is never "0%"', () => {
     corpsAtCalais(g);
     for (const x of g.airFleets) if (x.nat === 'GER') x.ftr = 0;
     const rep = launchRaid(g, 'ground', regionOf(g, 'Calais'), [f.id], 'USA')!;
-    expect(rep.result).toMatch(/^The raids wore down .+ at Calais by less than 1%(, less where they are dug in)?\. They fight the weaker for it until they have rested\.$/);
+    expect(rep.result).toMatch(/^The raids wore down .+ at Calais by less than 1%: too few aircraft got through to trouble so many men\.$/);
+    // (and the card says so before they fly, instead of "about 0%" and an attack that "meets them at their weakest")
+    const card = overTheChannel('bmr', 3);
+    corpsAtCalais(card.g);
+    for (const x of card.g.airFleets) if (x.nat === 'GER') x.ftr = 0;
+    const told = planRaid(card.g, 'ground', regionOf(card.g, 'Calais'), [card.f.id], 'USA').effects.join(' ');
+    expect(told).toContain('Too few bombers would get through to do the troops');
+    expect(told).not.toContain('at their weakest');
     expect(rep.result).not.toContain('0%');
   });
 
@@ -1066,7 +1073,8 @@ describe("the UI director's final read (15:42Z)", () => {
     foe.home = port; foe.base = port; sail(g, foe, port, 'port');
     home.ships.cv = 6; home.zone = g.seas.find((z) => z.name === 'Baltic Sea')!.id; home.stance = 'patrol'; delete home.lane; syncWings(g);
     const strike = wingsOf(g, home.id).find((w) => w.kind === 'bmr')!;
-    expect(planRaid(g, 'harbour', port, [strike.id], 'UK').title).toBe('Harbour raid: the harbour of the Danzig Corridor');
+    // (The title's own kind says that it is the harbour: the words tester, 26 December 2026, find 84.)
+    expect(planRaid(g, 'harbour', port, [strike.id], 'UK').title).toBe('Harbour raid: the Danzig Corridor');
     expect(airTicket(g, 'harbour', port, [strike.id], 'UK', { ships: true }).ticket!.title).toBe('The raid on the harbour of the Danzig Corridor');
     // A harbour wrecked (built by hand: Britain's own harbour in the Highlands blown up, a corps at London to ship there).
     const w = startOpen(createGame(3, 'UK'));
@@ -1082,7 +1090,7 @@ describe("the UI director's final read (15:42Z)", () => {
     for (const [place, town] of [['Ohio Valley', 'the Ohio Valley'], ['Dakotas', 'the Dakotas'], ['Azores', 'the Azores'], ['Canary Islands', 'the Canary Islands'], ['Pampas', 'the Pampas'], ['Valdai', 'the Valdai'], ['Mosquitia', 'the Mosquitia']]) {
       expect(order(place)).toBe(`Ordered against the defences of ${town}: flies when the month ends`);
     }
-    expect(planRaid(g, 'town', regionOf(g, 'Ohio Valley'), undefined, 'GER').title).toBe('Raid on a town: the defences of the Ohio Valley');
+    expect(planRaid(g, 'town', regionOf(g, 'Ohio Valley'), undefined, 'GER').title).toBe('Raid on a town: the Ohio Valley');
     // A province on the list whose town has its own name, and one off the list: as before.
     expect(order('Highlands')).toBe('Ordered against the defences of Inverness: flies when the month ends');
     expect(order('London')).toBe('Ordered against the defences of London: flies when the month ends');

@@ -57,6 +57,8 @@ namespace SeaSoak
 		double Worth = 0.0;                                  // 0 to 1; 0: none
 		double Column = 0.0, Falls = 0.0, Men = 0.0;         // how much of the column is seen, how many falls, how many men at a time
 		double Steel = 0.0, Lit = 0.0;                       // how much of the picture is her, and how much of that the sun is on
+		double White = 0.0;                                  // how much of it the water she is under fills, while it hangs there
+		double Barred = 0.0;                                 // how much of its middle is a boat, a mast or a seaplane of hers close by
 	};
 	/** The best picture from that stand. W: the falls' Z is the deck there. Sun as SeaRush::Judge has it; Her: empty, her own shade is
 	 * not asked for. */

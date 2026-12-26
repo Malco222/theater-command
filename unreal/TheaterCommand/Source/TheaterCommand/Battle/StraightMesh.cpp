@@ -29,7 +29,7 @@ namespace
 		{
 			const StraightMesh::FPoint& P = From.Points[static_cast<int32>(I)];
 			Places.VertexPosition(I) = P.At;
-			Ways.SetVertexTangents(I, P.Along, FVector3f::CrossProduct(P.Normal, P.Along).GetSafeNormal(), P.Normal);
+			Ways.SetVertexTangents(I, P.Along, FVector3f::CrossProduct(P.Normal, P.Along).GetSafeNormal() * P.Side, P.Normal);
 			Ways.SetVertexUV(I, 0, P.Uv);
 			for (int32 C = 0; C < From.MoreUvs.Num(); ++C)
 			{

@@ -8,6 +8,7 @@ import { declareWar, setWar } from '../src/campaign/game';
 import { enrol } from '../src/campaign/league';
 import { loadGame, saveGame } from '../src/campaign/save';
 import type { Game } from '../src/campaign/types';
+import { setGoodName } from '../src/campaign/goodname';
 import { leagueCards, warBefore, warComesCard } from '../unreal/TheaterCommand/Rules/war-comes';
 
 type Bridge = Record<string, (...args: unknown[]) => unknown>;
@@ -73,6 +74,21 @@ describe('a war that comes to him', () => {
     g.corps.filter((c) => c.nat === 'NEP').forEach((c) => { c.divs = 0.1; });
     expect(warComesCard(g, 'NOR', was, [], g.turn)).toBeNull();
   });
+  // (The late wars' third round, 26 December 2026: Germany read POLAND IS AT WAR WITH YOU, and then POLAND IS FREE.)
+  it('is silent about a country that was gone and is free again: its own card says that it returns to the war', () => {
+    const g = war(NOR);
+    g.nations.DEN.alive = false;
+    const was = warBefore(g, 'NOR');
+    g.nations.DEN.alive = true;
+    setWar(g, 'DEN', 'NOR');
+    expect(g.nations.NOR.atWar).toContain('DEN');
+    expect(warComesCard(g, 'NOR', was, [], g.turn)).toBeNull();
+    // and names it beside no other
+    declareWar(g, 'GER', 'NOR');
+    const card = warComesCard(g, 'NOR', was, g.headlines, g.turn)!;
+    expect(card.nat).toBe('GER');
+    expect(card.text).not.toMatch(/Denmark[^.]* at war with you/);
+  });
   it('writes nothing in the save', () => {
     const g = war(NOR), was = warBefore(g, 'NOR');
     declareWar(g, 'GER', 'NOR');
@@ -92,6 +108,15 @@ describe('a country that joins his League', () => {
     expect(joined[0]).toMatchObject({ nat: 'DEN', title: 'DENMARK JOINS YOUR LEAGUE', facts: [{ label: 'Members now', value: '3' }, { label: 'Their divisions together' }] });
     expect(joined[0].text).toMatch(/From today an attack on Denmark is an attack on you/);
     expect(joined[0].text).toMatch(/Germany stands beside it with \d+ divisions in all, and is at war already\./);
+    expect(joined[0].more).toMatch(/^Denmark brings .+\. The League stands under YOUR COUNTRY'S PATH in DIPLOMACY\.$/);
+  });
+  it('names the way out where there is one (the row "Your word follows you")', () => {
+    const g = war(ESP);
+    g.human = 'ESP';
+    for (const id of ['ESP', 'POR']) enrol(g, g.nations[id]);
+    expect(setGoodName(g, true)).toBe(true);
+    const { joined } = after(g, 'ESP', (x) => enrol(x, x.nations.DEN));
+    expect(joined[0].more).toMatch(/ The way out of it is there too, under WHERE YOU STAND: 3 months' notice\.$/);
   });
   it('has none while he is in no League, nor for those that stood in it before', () => {
     const g = war(ESP);

@@ -28,6 +28,20 @@ namespace HeavyWeatherParts
 		FHoldWater& operator=(const FHoldWater&) = delete;
 	};
 
+	/** A ship of the show as SeaDeluge asks for her, as long as she is drawn. */
+	static SeaDeluge::Ship Lying(const SeaShow::ShipOut& S, const TMap<int32, double>& DrawnLong)
+	{
+		SeaDeluge::Ship Her;
+		const double* Drawn = DrawnLong.Find(S.Key);
+		Her.X = S.At.X;
+		Her.Y = S.At.Y;
+		Her.Heading = FMath::DegreesToRadians(S.Heading);
+		Her.Speed = S.Speed;
+		Her.Long = Drawn ? *Drawn : S.Long;
+		Her.Beam = S.Beam;
+		return Her;
+	}
+
 	/** Metres from the eye's ground point: further off no splash on a deck is seen (Deluge). */
 	static constexpr double DelugeFarM = 4000.0;
 }
@@ -154,6 +168,31 @@ void FHeavyWeather::HitsOf(TUniquePtr<FHeavyWeather>& Held, double Now, std::vec
 	}
 }
 
+void FHeavyWeather::Beside(FBattleEffects* Kit, const SeaShow::Show& Show, const char* Row, double X, double Y, double UnitsPerMetre, const TMap<int32, double>& DrawnLong)
+{
+	using namespace HeavyWeatherParts;
+	const double High = Kit && Kit->HasFilmWater() ? SeaDeluge::HighOf(Row) : 0.0;
+	if (!(High > 0.0))
+	{
+		return;
+	}
+	double Least = 1e9, OutX = 0.0, OutY = 0.0;
+	for (const SeaShow::ShipOut& S : Show.Ships())
+	{
+		double WayX = 0.0, WayY = 0.0, Clear = 0.0;
+		if (S.bShown && S.Dived <= 0.5 && S.Doing != SeaShow::Fate::Gone && SeaDeluge::Beside(X, Y, High, Lying(S, DrawnLong), WayX, WayY, Clear) && Clear < Least)
+		{
+			Least = Clear;
+			OutX = WayX;
+			OutY = WayY;
+		}
+	}
+	if (Least < 1e8)
+	{
+		Kit->StandsBeside(World(X, Y, 0.0, UnitsPerMetre), World(OutX, OutY, 0.0, 1.0), static_cast<float>(Least));
+	}
+}
+
 void FHeavyWeather::Deluge(FBattleEffects* Kit, const AAirStage* Stage, const SeaShow::Show& Show, const char* Row, double X, double Y, double UnitsPerMetre,
                            const TMap<int32, double>& DrawnLong, bool bFilmed, std::vector<SeaDeluge::Fall>* Told)
 {
@@ -169,20 +208,13 @@ void FHeavyWeather::Deluge(FBattleEffects* Kit, const AAirStage* Stage, const Se
 		{
 			continue;
 		}
-		SeaDeluge::Ship Her;
-		const double* Drawn = DrawnLong.Find(S.Key);
-		Her.X = S.At.X;
-		Her.Y = S.At.Y;
-		Her.Heading = FMath::DegreesToRadians(S.Heading);
-		Her.Speed = S.Speed;
-		Her.Long = Drawn ? *Drawn : S.Long;
-		Her.Beam = S.Beam;
+		const SeaDeluge::Ship Her = Lying(S, DrawnLong);
 		const FVector Goes = World(S.Speed * FMath::Sin(Her.Heading), S.Speed * FMath::Cos(Her.Heading), 0.0, UnitsPerMetre);
 		const uint64 Seed = static_cast<uint64>(static_cast<int64>(X * 16.0)) * 73856093ull ^ static_cast<uint64>(static_cast<int64>(Y * 16.0)) * 19349663ull ^ static_cast<uint64>(S.Key);
 		for (const SeaDeluge::Fall& F : SeaDeluge::Over(X, Y, High, Her, Seed))
 		{
 			FVector Deck;
-			if (Stage->DeckUnder(World(F.X, F.Y, 0.0, UnitsPerMetre), Deck))
+			if (Stage->DeckUnder(World(F.X, F.Y, 0.0, UnitsPerMetre), Deck, F.Across()))
 			{
 				Kit->WaterAboard(Deck, Goes, static_cast<float>(F.After), static_cast<float>(F.High));
 				if (Told)

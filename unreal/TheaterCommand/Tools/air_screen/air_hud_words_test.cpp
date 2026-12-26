@@ -75,6 +75,18 @@ int main(int Count, char** Words)
 		Same(AimAt(Fields, 1, false, "").Line(), "KEEP THE BOMBERS OFF YOUR AIRFIELDS", "the airfields defended");
 		Check(AirHudWords::BarSays(Fields).find("airfields") != std::string::npos && AirHudWords::BarSays(Over("superiority", "Kent")).find("airfields") == std::string::npos, "the bar's note names the airfields where bombs fall on them");
 		Same(AimAt(Over("city", ""), 0, false, "").Line(), "HIT THE TARGET AND BRING THE BOMBERS HOME", "a place without a name");
+		using AirHudWords::Stage;
+		Same(AimAt(Over("city", "Kent"), 1, false, "", Stage::Bombed).Line(), "MAKE THEM PAY ON THEIR WAY HOME", "nothing left to stop once the bombs have fallen");
+		Same(AimAt(Over("city", "Kent"), 1, false, "", Stage::TurnedBack).Line(), "THE RAID IS STOPPED: MAKE THEM PAY ON THE WAY HOME", "every bomber turned back");
+		Same(AimAt(Over("city", "Kent"), 1, false, "", Stage::Over).Line(), "THE RAID IS OVER: YOUR FIGHTERS ARE GOING HOME", "nobody left up to make them pay");
+		Same(AimAt(Over("city", "Bremen"), 0, false, "LEAVING THE TARGET AREA IN 1:05", Stage::Bombed).Line(), "BRING THE BOMBERS HOME" + Dot + "LEAVING THE TARGET AREA IN 1:05", "the raider's half that is left");
+		Same(AimAt(Over("fleet", "Midway", "Mobile Force"), 0, false, "", Stage::Bombed).Line(), "BRING YOUR AIRCRAFT HOME", "after an attack on ships");
+		Same(AimAt(Over("superiority", "Kent"), 0, false, "", Stage::Bombed).Line(), "WIN THE SKY OVER KENT", "a fight for the sky goes on after its bombs");
+		Same(AimAt(Fields, 1, false, "", Stage::Bombed).Line(), "MAKE THEM PAY ON THEIR WAY HOME", "bombers alone against the airfields are a raid");
+		Same(AimAt(Over("superiority", "Kent"), 0, false, "", Stage::Over).Line(), "THE FIGHT IS OVER: YOUR FIGHTERS ARE GOING HOME", "a fight for the sky with nobody left to fight");
+		Same(AimAt(Over("superiority", "Kent"), 1, false, "", Stage::Over).Line(), "THE FIGHT IS OVER: YOUR FIGHTERS ARE GOING HOME", "and for its defender");
+		Same(AimAt(Over("superiority", "Kent"), 1, false, "", Stage::TurnedBack).Line(), "THE ENEMY IS TURNING FOR HOME", "a sky held, his fighters still up");
+		Same(AimAt(Over("superiority", "Kent"), 0, false, "", Stage::TurnedBack).Line(), "WIN THE SKY OVER KENT", "its bombers turned back, its fighters fight on");
 	}
 	// ---- How it stands ----
 	{
@@ -141,6 +153,8 @@ int main(int Count, char** Words)
 		Home.bWinding = true;
 		At = StandingOf(Fleet, Home, 1, "American", false, 0, 0, -1);
 		Check(At.Word == "AHEAD SO FAR" && At.Way == 1, "defending, the raid turned for home with nothing done");
+		At = StandingOf(City, Lost(72, 3, 0.0, 0.6), 1, "German", false, 0, 0, -1, false, 0, 0.8, true);
+		Check(At.Way == 1 && At.Word == "AHEAD SO FAR", "the bombs all down and no harm done: the defender is told that he is ahead while the last of them are still fought");
 		At = StandingOf(City, Lost(16, 1, 0.5, 0.42), 1, "American", false, 0, 0, -1, false, 0, 0.02);
 		Check(At.Word == "SO FAR" && At.Way == 0, "never ahead beside almost no chance");
 		At = StandingOf(City, Lost(16, 1, 0.5, 0.42), 0, "German", false, 0, 0, -1, false, 0, 0.98);

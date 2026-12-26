@@ -252,6 +252,25 @@ function followers(g: Game, lead: string): void {
   headline(g, 'war', fill(P.says.follow, { Names: cap(listed(came.map((n) => theName(n)))), are: came.length === 1 ? 'is' : 'are', power: theName(J), lead: newsName(L) }), came[0].id);
 }
 
+/**
+ * The countries whose war with Japan would be this one's too, were the computer leading it: its mother country and the
+ * one the ties name it with (the same day, followers above), and for Britain and America each other (a month on,
+ * pacificMonth). One in a player's hands goes to that war only when its player says so, and war-yours.ts tells him so.
+ */
+export function japanWarLeads(g: Game, id: string): string[] {
+  const P = PACIFIC;
+  if (!P || !reads(g)) return [];
+  const J = live(g, P.power), n = live(g, id);
+  if (!J || !n || id === J.id || sameSide(g, id, J.id)) return [];
+  const out = new Set<string>();
+  for (const [lead, ids] of Object.entries(P.with)) if (ids.includes(id) && live(g, lead) && sameSide(g, id, lead)) out.add(lead);
+  const mother = WORLD.follow[id];
+  if (mother && live(g, mother) && sameSide(g, id, mother)) out.add(mother);
+  const [x, y] = P.pair, other = id === x ? y : id === y ? x : null, O = other ? live(g, other) : null;
+  if (O) { const side = bloc(O); if (side !== null && side !== 'league' && bloc(n) === side) out.add(O.id); }
+  return [...out];
+}
+
 /** A declaration of war as the Pacific's ties read it (game.ts declareWar, once the war is set): who is at war with Japan the same day. */
 export function pacificWar(g: Game, a: string, b: string): void {
   const P = PACIFIC;

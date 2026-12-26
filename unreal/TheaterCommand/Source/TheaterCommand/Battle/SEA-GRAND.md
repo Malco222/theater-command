@@ -20,6 +20,7 @@ Only in the film view of a battle he commands (row `seacommand`), and in the fil
 | Near miss | 60 m and more off her bow, down on the water, off the shells' line | As a salvo is about to fall beside her |
 | Down the line | 11 m up, 700 to 1,500 m off, a long lens (11 to 15.5 degrees, creeping in): of three lenses and five places to aim at, the one with the most ships whole and clear of each other, near ones large and the rest along the horizon, which stands in the lower third under the sky | In the quiet minutes |
 | Rising | From 6 m up to over the masts, so that it ends with both fleets in the picture | In the quiet minutes |
+| On the watch | From her bridge wing as above, on her sunlit side, while no gun is about to fire: her foredeck, her men and the enemy's quarter of the sky | In the quiet minutes |
 | Sinking | Begins 4.5 m up, as the men in the water see her | A ship going down |
 
 A battleship's first broadside of the battle is worth more to the camera than anything beside it, until one has been filmed.
@@ -29,27 +30,142 @@ thread), never under 2 m; no jolt over 900 degrees a second squared; nothing see
 
 The camera goes behind a torpedo or an aircraft only while there is a run left to go with and no ship lies in its way: begun all
 but there, or as the torpedo left its own ship's side, the picture was given up in the frame it opened, four times in a tenth of a
-second in one battle. A ship is seen from her sunlit side wherever her picture allows it (`Sunny`, beside `Lit`, which
-only keeps the camera out of the sun's own quarter: with that alone her dark side filled 45 seconds of 100 of the shots at one ship,
-and under fire it is under 10 now). A ship that blows up is not given up for another that steams between: her fire stands high over
+second in one battle. A ship that blows up is not given up for another that steams between: her fire stands high over
 any. And where a sinking ship swings across the
 wind, so that her oil burns on the camera's side of her, the picture ends.
+
+**Her sunlit side.** `Lit` only keeps the camera out of the sun's own quarter: with that alone a ship's dark side filled 45
+seconds of 100 of the shots at one ship. So every way round her is weighed by the light on what he would see of her. `Sunny` asks
+which side the sun is on: from her bridge, past her guns and in the low broadside there is none on her dark side at all (it filled
+a third of the picture like a wall), but one: a black outline in front of a low sun's own light, the best pictures of the lot
+(`Glows`). `Bright` asks how squarely it falls on her side and on her end, as much of each as shows: a sun that only grazes a hull
+leaves it as black as one behind it, so then she is seen from ahead or astern, where it does fall on her. Black hulls on
+grey were 16 seconds of 100 with `Sunny` alone, and are 7 now, over twelve battles (none in the pictures of ships that sink). Two pictures
+that nothing asks for just then, under her bow and rising over the fleets, are laid aside where she is black. From behind an aircraft or a
+torpedo the light does not choose the way in, but it chooses which of them: one that goes in on a ship's sunlit side is worth more.
+
+**The horizon** leans with the ship whose deck the camera stands on, whole up to eight degrees, then less and less, and never past eleven
+(`Upright`): a man aboard holds himself up too.
+
+**From her bridge** he stands a tenth of her length behind the second of her forward turrets, by where they stand on her model
+(`Seen::Great`, `AAirStage::Turrets`): with one share for every ship he stood level with that turret on Yamato, Iowa and Arizona, and had
+an empty foredeck with the ends of its guns at the edge (found by the thread "Playtest sea battles"). There is no such picture where the
+steel beside him lies in the shade: it is a third of the picture, and a black wall.
+
+### Smoke in the way
+
+Every picture of four battles drawn and looked at showed the camera's other fault: it knew where every hull stood and nothing of the
+smoke. It filmed ships behind the brown cloud of their own salvo, or behind the smoke of a fire to windward, up to ten seconds on end.
+`Battle/SeaVeils.h` tells it, from what the show itself tells: a cloud before the guns for 22 seconds after a salvo, the
+band down the wind of a fire a hit has lit and of a ship afire, a screen being laid, the black column over the oil that burns
+where a ship has gone down, until the battle ends, and a column of water for as long as it stands. A great ship under way has the veil
+of her funnels astern. **A ship that goes down smokes herself**: for certain where she breaks, blows up or burns, one in two of
+the others, and which of them do the stage says (`Seen::Alight`, `AAirStage::FiresOn`; without it each counts for half). Before that was
+known a destroyer's last twelve seconds were filmed through her own black smoke from beginning to end, and no number showed it.
+`Hides` says how much of a line of sight they take, 0 to 1. Of the twenty ways round a ship one is laid aside where more than half of
+her is hidden, now or as far on as the shot is foreseen (for the picture of a hit two thirds, and of an end four fifths: there the smoke
+is the picture), and one that is less hidden is worth more. A shot is left after a second behind smoke that hides nearly all of her,
+unless it shows an end. A dive bomber goes down at a burning ship through her smoke, and behind it the picture was black (3 of 348
+pictures of six battles): the camera goes with another, or with none, where smoke hides over 0.4 of her in either of the two moments.
+Nor does it go down at a cruiser or a battleship whose guns fire within two and a half seconds: from above their cloud lies over all of
+her. It is a sketch of the kit's smoke, not a copy: it errs on the side of a picture that is clear. Held against the smoke as the kit
+draws it, puff by puff, over four battles, it misses one second in forty.
+
+The oil beside a sinking ship burns only once her way is off her (`ShipOut::bLies`), so while she still runs on, that side of her
+is as good as the other: she is seen from the sunny one. And a destroyer's going has one picture and her last another; before
+that the same one could be shown three times while others went down unseen (`Ended`).
+
+**The oil on the way she came.** A struck ship leaves burning oil astern of her too, lit by the show itself (`FxKind::OilFire`,
+"burning"). The camera did not know of it, and in a night battle (0 0 att 613 SOV ITA) it filmed the last ten seconds of a cruiser
+from right astern of her through that fire: flames from edge to edge, and no ship. `Air::Note` keeps it now with the rest. In 24 battles
+by day the camera looked through such a fire for 8.0 of the 18.7 seconds there was one near a ship going down, and now for none.
+Smoke is what an end looks like and costs a place little, so such a fire between the camera and her is weighed by itself (`Air::Flames`):
+one battle more in sixty had 12 seconds of it.
+
+**When the sea has closed over her** she hides nothing, burns no more and gives no measure to a picture, though the show counts her
+end on for up to a minute yet (`Director::Above`, by `ShipOut::Under`, which the stage tells with `Show::HullUnder`). A test that does
+not tell the show so films other ends than the game does: her men leave later, and her oil is lit later.
+
+**A salvo that is called off.** A camera that waits for her guns waits for a salvo the scene has promised (`Ahead`); the battle
+can still call it off, when her aim has gone down or she has turned away. It used to wait on to the end of its time beside silent
+guns. Now it leaves her as soon as the promise is gone (`Take::bOff`), and where a ship's last is about to begin, goes to that
+a little early rather than wait for it there.
+
+While it does stay beside such silent guns, for the picture's shortest time, that is 2.9 seconds now and no longer the 4 or 5 of a
+shot that got its broadside.
+
+**Down the line** weighs a line by the ships of one side, hers. It used to count every ship in the picture alike, and often
+showed one ship of her line with the other fleet as specks behind her. The others together count for a third of a ship now, and
+a line that has not two of hers whole in the picture is none.
+
+**Another ship that comes up.** Down on the water the camera is lifted over a ship that passes close, gently. In a battle that runs
+eight times as fast one was upon it within a second and threw it up over her deck in one jerk. It leaves before that (`Lost`).
 
 Six of the scene's fourteen columns of water are kept for what falls within 900 m of a camera that waits beside a ship under
 fire (`SeaShow::ColumnRoom::Kept`); otherwise far destroyers' small shells used them all up and the great ones fell unseen.
 In every other shot three are kept, room for one salvo: a column stands nine seconds, and the cut to such a ship comes only three
 seconds before her shells do, so by then the fight elsewhere had often taken all fourteen (5 of 74 such shots showed no water; 1 now).
 
+**Not her sister the same way.** While nothing is about to happen the film shows ships for their own sake: from under a bow, alongside,
+rising, down the line. Two destroyers of one class shown so from the same side look like the same picture twice, 18 times in twelve
+battles. It remembers its last forty pictures (`Director::Portraits`: the kind of picture, the kind of ship, the side she was seen from);
+the same portrait among the last eight again is worth less than another kind, and where it comes all the same it is from another side of
+her (`Again`).
+
+The same holds since 26 December for the pictures that have a moment of their own. Of 1,400 shots in twenty-five battles 230 were an
+earlier one over again (the same kind, the same sort of ship, from within 25 degrees of there and about as near), most of all the black
+cruiser on the low sun's light as she fires, up to five times in a battle. Now a place loses by how near it is to the earlier one's, and
+the third such picture in the last forty is worth ten less than the first (`Told`), so that it is her guns seen another way: 143 of
+1,380. What happens to a ship, a hit or her end, is shown however often it happens, only from elsewhere. `film_test` holds it: three in
+eleven at most. The light is behind a ship no oftener for it (259 seconds of 6,020, 235 of 5,950 before).
+
+### Not the same battle twice
+
+Sixty battles the test never saw, drawn by lot over places, sizes, sides and navies, showed what eight known ones had not: forty of
+them began with the very same four pictures in the same order. So the film has an opening now (`Director::Open`): one of four ways for the sweep past the flagship, and
+which three kinds of picture it would rather have next. Eight such are written down (`Openings`), and the battle picks one by what
+it is, its ships and its sun, so that a battle played again opens as it did, but never the way the battle before it did in the same sitting.
+
+| Way | The flagship is seen |
+|---|---|
+| 0 | from astern, beside her wake, and up past her masts to rest over her guns |
+| 1 | from ahead: she comes on, and the camera rises by her bow |
+| 2 | from 210 m up over the whole fleet, down to 9 m beside her on her sunlit side; it looks at her all the way |
+| 3 | from low and close, along her whole side |
+
+It is a wish and no order: a picture that is black, hidden or not to be had is passed over as ever, and what is worth much more comes
+first. Over sixty battles the four ways come about 20, 14, 13 and 13 times, with some thirty different openings, the most frequent one six times.
+Way 2 was first drawn over her masts from the other side; the pictures showed three seconds of empty sea and then a black ship against the
+sun, so it comes down on the side the light falls on and keeps her in the middle.
+`Tools/sea_director/run.sh` fails when one of the four ways is missing from its films, or fewer than five of eight battles open differently.
+The quiet before the first gun is no longer for it: 21.8, 33.2 and 35.2 seconds of film (least, middle, most of sixty).
+
 ### The quiet minutes at the ships' own weight
 
 Before the first shot the battle hurries at eight times its pace (`SeaAdmiral::Desk`, `Rush`), and at eight times a
 battleship close by goes past like a speedboat. So while the film camera is rolling there, the ships move at their true pace
 (`SeaLive::Action::Stroll`), and the time owed is made good all at once at the cut from one shot to the next
-(`Action::RunOn`, `ASeaBattle::RunOnTo`; 90 battle seconds a leap at most). First contact comes no later than before, within
-one shot's length. Nothing leaps inside a shot. As soon as he takes the camera himself the hurry is the old one.
+(`Action::RunOn`, `ASeaBattle::RunOnTo`; 90 battle seconds a leap at most, and what is owed beyond that is left for the next
+cut: while it was forgiven, a cut to a bow that is about to strike a sea, where nothing can leap, cost him up to five seconds more). First contact comes no later than before, within
+one shot's length. Nothing leaps inside a shot. After 24 seconds of film every further picture is a short one, five seconds or a
+quicker rise: nobody is to wait longer for the battle. As soon as he takes the camera himself the hurry is the old one.
 
 N (straight to the first gun) ends the film while it runs, so nothing is strolled or owed then; at the first gun the film is back
 with a fresh shot. `Tools/sea_director` presses it in the middle of a filmed quiet: 149 battle seconds in 1.4.
+
+### The chase at the ships' own weight
+
+Once a fleet has broken off, the battle hurries at eight times its pace once more, for 150 battle seconds, unless he took the pace
+in hand (CHASE THEM does it for him, at twice the pace): it is how a battle that he loses ends, every second one. Filmed so, battleships raced past
+like speedboats, and no ship was seen going down, for a battle that fast shows no end (below). Now the film strolls there too
+(`SeaAdmiral::Desk::Chases`), with the leaps at its cuts, and two things stop a leap short: a ship that is lost on the way (the
+picture goes on two battle seconds before it), and the last moments of one that is going down already (`Director::Awaits`; of small
+ships only the first one's). Its pictures are short: guns and shells their moment, a ship going down all of hers, anything else four and
+a half seconds (`Director::Enough`). In 62 of the test films this ending took 30 seconds on average and 57 at most, for the 19 it took before.
+`film_test` fails when the picture runs faster than the battle in a shot of the chase, when time leaps inside a shot, or when a leap goes past a ship that is lost.
+
+N goes straight to the end of the battle from there, under the same dark as over the quiet; the line under the bar says so and is its
+button (`Desk::Inner::Leap`, `bLeapEnd`).
 
 ### Among her men (row `seaaboard`, `-TheaterSeaAboard=1`, ON for the update after Saturday 26 December's by the owner's choice; only with `seagrand` and `deckcrew` ON)
 
@@ -58,8 +174,8 @@ rolls with her and the men stand still in the picture while the sea tilts.
 
 | Shot | Where the camera is | When |
 |---|---|---|
-| At a gun | 5 to 8 m off the side of a light gun, a little over the men's heads: the crew from the chest up and the gun out to its muzzle, their faces rather than their backs, the sun on them where it can be | While that gun fires at aircraft: a fresh burst first. It stays through the crew's rests between bursts, up to two seconds, and goes when the gun has been silent for longer (left after 0.6 seconds, two shots in five went just before the next burst) |
-| Over her side | 9 to 13 m off the high rail where her men come together, looking along it at them, the sea beyond where it can be | While men go over that rail from a ship going down |
+| At a gun | 5 to 8 m off the side of a light gun, a little over the men's heads: the crew from the chest up and the gun out to its muzzle, their faces rather than their backs, the sun on them where it can be | While that gun fires at aircraft, and has for 0.4 to 1.1 seconds: a burst that has only just begun is often over with its third round, one that lasts is soon to end. How long it still lasts cannot be foretold: over 38,000 moments of twelve battles neither the plane's distance, nor its way, nor how much the gun had fired before said anything of it. It stays through the crew's rests between bursts, up to two seconds, and goes when the gun has been silent for longer (left after 0.6 seconds, two shots in five went just before the next burst). None at a gun whose plane is flying away, which would be silent within a second, nor at a crew in their own ship's shade |
+| Over her side | 9 to 13 m off the high rail where her men come together, looking along it at them, the sea beyond where it can be | While men go over that rail from a ship going down; the first of a battle goes before nearly all else, as soon as one man jumps. Not at a rail that the sea will have reached within four seconds (`Director::Stays`): such a picture was gone after one or two. Nor at the rail of a ship that rolls over, once she lies more than 55 degrees to a side: the camera stands off her side as she is headed, for her own starboard turns round as she rolls and threw it across her |
 
 `SeaDirector` chooses the moment, `Battle/SeaAboard` the place. A gun's shield stands half a metre from the faces behind it, too
 fine a thing for the half-metre heights of her decks (`ShipDecks`), and half of the places those heights allowed looked at steel.
@@ -89,6 +205,10 @@ in her nearest form, is torn in two, or has fewer than two of a gun's men left a
 light guns with a crew have no place that is worth it, nor have the submarines' rails but the American one's. Among her men the camera may
 stand nearer than elsewhere (4 m and more from a face): the sailors' thread found that their clothes hold up from there. Without
 that row a sailor stays 12 m off.
+
+**The men who go over her side** are soon gone, so they do not wait. While they jump the camera no longer stays with a ship on her
+way because something may happen soon; and from her own sinking, seen from a way off, it cuts to that rail once that picture
+has stood its shortest time, if enough of them are still to go (`Show::Leavers`: four seconds' worth, one and a half men a second).
 
 ### At a gun that turns (row `seagunsturn`, `Battle/ShipGunMounts`)
 
@@ -122,18 +242,21 @@ seconds, while she had only begun to lean, and a magazine was seen from so near 
 more (`Director::bEpic`); without the row not one picture of a battle changes (29 films, byte for byte).
 
 - **Going under** (`LastOf`): from a boat that lies still, 4 m over the water among her people, as she rears up, rolls over or
-  slides down, until the sea has closed over her and her last air has come up. A battleship, a cruiser and a carrier get two such
+  slides down, until the sea has closed over her and her last air has come up. A ship that went down unseen makes the next one's end worth
+  more. A battleship, a cruiser and a carrier get two such
   pictures where there is time, a destroyer one, and never one destroyer straight after another; the third destroyer to go in a
   battle, and those after her, give way to other pictures.
 - **Blowing up** (`Blast`): from low on the water, 560 to 1,500 m off (5.4 times her length), so that the column of fire and the
-  cloud, one and a half times her length high within seconds, stand whole in it. It cuts in at once, whatever else is on.
+  cloud, one and a half times her length high within seconds, stand whole in it. It cuts in at once, whatever else is on. No other ship
+  may cover her as it begins, in the middle or as it ends: of 57 explosions 4 seemed to be another ship's (found and mended by the thread
+  "Playtest sea battles").
 - **Past her guns** (`Shoulder`): a long glass behind a ship and a little to one side of her line of fire. She fills half the
   picture and fires; the one she fires at, a mile or ten off, stands small beside her with the salvo falling round him.
 - **Bracketed** (`Bracket`): a long glass from 750 to 1,700 m at a ship as a salvo falls round her: the columns of water before and
   behind her stand as tall as she does. (Columns are kept for shells near the eye, `SeaShow::ColumnRoom::KeptWithin`; for this
   shot that reaches as far as the ship, `Director::KeepsWithin`.)
 - **Sweeping in** (`Sweep`): the film's first picture, 12 seconds along the player's flagship from astern, up past her masts, and
-  to rest over her guns looking the way the enemy is.
+  to rest over her guns looking the way the enemy is. That is one of four ways it opens ("Not the same battle twice", section 1).
 
 **How she goes** is written once, in `Battle/ShipEnd.h`: `Lies` (depth, pitch, roll, break by the clock) is what
 `AAirStage::MoveShip` lays her by, moved there without a change (`end_test`: 456,960 poses, bit for bit), and what the camera and
@@ -151,6 +274,8 @@ is laid over the kit's recipe with this row only: `steam.vent` out of the filmed
 the filmed water (`Battle::FilmBoil`), and `sizes.churn_last`, her last breath, which `AAirStage::Breathe` sets off. The boil's mist
 is filmed water too, thin, slow and leaning down the wind: out of the filmed smoke, pressed flat and seen through, each piece was a pale
 plate with an edge from low on the water, and three over each other a stack of them (seen 26 December 2026, 110 m off and 7 m up).
+For the same reason no such smoke lies on the sea between the rags any more: from low on the water it was an ice floe, from a deck's
+edge spilled milk. The white there is the spout's own foam and the sea closing over her (`SeaClosing`).
 They need the film's sheets (rows `seafire` and `splashfilm`); without those the painted ones stay.
 
 **Her burning oil.** The stage sets the oil of a ship that goes down burning as she comes to rest: a slick 0.6 of her length long and
@@ -158,11 +283,12 @@ a quarter of it broad. It lay over her middle, which from a boat close by is a w
 cloud's first drawings of these shots did not have it. With this row it lies along her, beside her, down the wind, where a slick drifts
 (`ShipEnd::OilSide`, `OilOff`; `AAirStage::BurnOil`, `OilBeside`), and the camera keeps to the other side: she goes down in front of the
 burning sea, and her men, who go over the side the wind comes from, are not in it. `film_test` holds that in every battle: of the film of
-a ship going down with her oil alight, less than a tenth has it before her. A ship ablaze from end to end (`burn`) keeps her own fire.
+a ship going down with her oil alight, less than a tenth has it before her, beyond the three seconds after which the camera leaves a ship
+whose oil was laid on its side after all. A ship ablaze from end to end (`burn`) keeps her own fire.
 
 **Her own pace.** The pursuit after a won fight runs at twice the pace, which put a cruiser under in five seconds. While the film
 shows a ship's end or a magazine the battle runs at its true pace, whatever the desk says (`Director::Holds`, `SeaLive::Action::Holds`),
-and goes back to the desk's at the cut; nothing of it is made good. Where the picture before was already of a great ship going
+and goes back to the desk's at the cut; nothing of it is made good, but where the film strolls. Where the picture before was already of a great ship going
 down, her end cuts in as it begins. A battle run faster than two and a half times shows neither her end nor the sweep.
 
 ### The alarm (row `seaopening`, `-TheaterSeaOpening=1`, ON for the update after Saturday 26 December's, the owner's pick of 25 December, 23:55Z; only with `seagrand`, `seaaboard` and `crewstations` ON, and only in a battle he commands)
@@ -175,7 +301,7 @@ With this row the gong waits for him, and the battle opens as a film would:
 2. **To their stations** (4.75 s). Along her decks and up her ladders.
 3. **At the guns** (5.5 s). A light gun as its men come to it, their helmets on, shells handed along.
 
-Then a straight cut to what every battle opens on: low beside the flagship and up over the fleet. About a quarter of a minute,
+Then a straight cut to one of the four openings ("Not the same battle twice", section 1). About a quarter of a minute,
 at the battle's own pace; what the quiet approach would have run faster meanwhile is made good at that cut (section 1, at most
 90 battle seconds), so the first gun comes about when it did. Any key, and his hand on the camera, ends it at once with the view
 over his fleet, and he has the command (`SeaAdmiral::Desk::OpensOnFilm`). His flagship is his heaviest ship with a living crew.
@@ -226,7 +352,9 @@ watches every ship's stem, four times a second for the last quarter of a minute,
 last eight, runs it on 4.75 seconds, and asks `FleetSpray::BowSea` when she would throw. Two seconds ahead it is right 97 times in
 100. It knows only the stem's height over the water, not what lifts her, so it holds for any swell. With the waves that carry the
 ships (`hullsea`) short seas pass her stem too, and they can call up a sheet that never comes; such a word does not last. So the
-camera goes only where three looks running have said the same moment, and for nothing under 6.5 m.
+camera goes only where three looks running have said the same moment, and for nothing under 7.5 m: at 6.5 m, the height from which
+a sheet is a picture at all, a small mistake of the word is no sheet. When she has not struck by the moment told (`Watch::Struck`) the
+picture stays for the next sea, up to 6.2 seconds in all (4.4 in the quiet), and only then leaves her: it used to go just before.
 
 **Where the water comes down is known** in the frame the shell goes in (`SeaDeluge::Over`, the same call and the same seed that
 draw it). `SeaSoak::Judge` picks among the places on her weather deck that were baked for the men's run (`SeaRush.json`): the
@@ -241,7 +369,27 @@ a camera with the sun behind it still saw black decks: of 53 such pictures in tw
 So `SeaSoak::SunAt` goes from a place aboard toward the sun, step by step over her deck's and roofs' heights, and the picture
 wants her steel lit (four tenths of what is seen of her, and that a fifth of the picture), men who stand in the light, and no man in
 the shade right before the glass (a black shape as tall as the picture); now it is 2 of 43. For a gun's crew it is asked too, of the six crews that began to fire last (`SeaAboard::ByGun`): 1 of 15 in the shade,
-and 5 before. And not the same place again: ships of one class have the same ones, so the last three are remembered.
+and 5 before. And not the same place again: ships of one class have the same ones, so the last six are remembered, none is used
+a third time, and another ship than the last goes before the same one.
+
+**The water beside something.** A column is flung out nearly as far to each side as half its height, and from thirty metres off that is
+all there is to see: a blank white picture for three seconds, and the dearest one there is to draw, with four sheets of water one behind
+the other over the whole of it. So `Judge` counts how much of the picture's width it takes while it hangs there (`Shot::White`) and what is
+over 0.40 counts against the place (up to 0.50 beside the greatest shells, whose water hardly leaves room for more): she stands on one
+side and the water on the other. Found by the thread "Finish the sea battles"; `film_test` holds it. Until 26 December over a half counted,
+and lightly: in 48 battles 148 such pictures, the water over 0.56 of every other one and over 0.6 of 63, and in many neither sea nor
+enemy (the film critic, that morning). So the open sea counts too, what is neither white nor steel within 45 m: under 0.22 of the picture's width
+the place loses. That alone chose water that came down sixty metres off with nobody under it, so a fall farther than 34 m from the glass
+counts no more. The same 48 battles now: 90 pictures, the water over 0.46 of the middling one, over 0.6 of 5, twelve men in
+it as before. A near miss with no such place goes by without a picture from her deck.
+
+**No lifeboat in the middle.** Every place had been tried for steel right before the glass and for walls above it, but nothing asked
+what stands 4 to 16 metres off below the level of the eye: of 27 such pictures in twelve battles about eleven had a lifeboat in its
+chocks, a mast or a seaplane on its catapult for their middle, and one a sailor whose head the picture's edge took off. So `Judge`
+goes over the stand's own picture of her steel (`Stand::Far`), takes what rises more than 0.7 m off her deck or hangs over it, the
+middle counting five times the edge, what lies in her shade from farther off than what the sun is on, and a place loses for what is
+over a fifth (`Shot::Barred`). In 16 battles 16 of 55 had it before, none of 42 now; 13 near misses go by without a picture
+from her deck. Found by the thread "Playtest sea battles"; `film_test` holds it by her decks' heights, another way than `Judge` has it.
 
 **Her decks' heights are kept the other way round** (`ShipDecks::Grid`: as her model is built, bow toward -X, right hand at -Y);
 men, falls and stands count ahead and to starboard. `SeaAboard::DeckUnder` turns it. Until 26 December the falls took their
@@ -279,6 +427,10 @@ hours as before. By the battle's seed, latitude and month, never by its year. `-
 degrees (12 without this row), and under 12 the sun's lamp is up to 1.35 times as strong, about half of what the engine's air
 takes from it. The sky's own light on the ships is up to 1.6 times as strong under a sun of 10 degrees and less (`FillOf`; 1
 from 24 degrees up): without it ships against the light were black cut-outs, and with 2 the foam and the sea went pale.
+What lifts a shadow side under any sun is the sea's own light (`SeaDay::OffTheSea`, 26 December): the sky's lamp was the campaign
+map's, whose lower half is a dark ground, so a cruiser with the sun behind her stood at 20 of 255 on the Mac. Its lower half is now the
+bright sea, 1.1 of the horizon's light (`-TheaterSeaBelow=`; 0 as before). It reaches walls and undersides and nothing that faces
+up, so the sea and its foam keep their dark. By day only; laid and taken back in `TakeTheRoom` and `GiveBackTheRoom`.
 The film sky (row `seaclouds`), where it is on, picks its low sky by itself.
 
 ## Tests, without the engine
@@ -290,7 +442,8 @@ The film sky (row `seaclouds`), where it is on, picks its low sky by itself.
   picture, and that she goes at her own pace; word `all`, with the sailors' shots too; word `every`, with the water's as well
   (`wet`: with the water's alone): that the sheet foretold is thrown in the picture, that the water of the shell comes down in it
   and not on the glass, and that no great gun swings to within a metre of the camera; word `rides`, all of that with ships that
-  the waves carry (`hullsea`).
+  the waves carry (`hullsea`). It films 60 battles. Sixty others, drawn by lot, found what those had grown used to: before a
+  larger change to the camera is called good, film some that it never saw.
   `end_test` holds `ShipEnd` to the poses the stage laid ships by before, and its acts, sides and last air to every kind of end.
 - `Tools/sea_aboard/run.sh`: every light gun and rail of the 44 ships, each place held to her finest model (a minute), and every
   gun that turns at six turns between those it was baked at, a living crew about it (`ShipCrew::Crew`) against where the camera

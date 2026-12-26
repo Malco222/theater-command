@@ -192,7 +192,7 @@ describe('Promised landings: what comes of them', () => {
     const never = (own: boolean): number => {
       let n = 0;
       if (own) v.own = 1; else delete v.own;
-      for (let k = 1; k <= 60; k++) { v.id = k; if (/never much in it/.test(M.secondThoughts(g, v) ?? '')) n++; }
+      for (let k = 1; k <= 60; k++) { v.id = k; if (/never stood to gain much/.test(M.secondThoughts(g, v) ?? '')) n++; }
       v.id = id;
       return n;
     };
@@ -342,5 +342,26 @@ describe('A landing asked of the player: nothing his own staff calls hopeless', 
     expect(row.buttons[1].tip).toBe('It bears no grudge.');
     // (Goods it asks for are no matter for his staff.)
     expect(M.staffOn(g, { ...l, asks: [{ kind: 'goods', good: 'oil', amt: 2, months: 6 }] })).toBe('');
+  });
+  it('a landing asked for that his staff gives no fair chance any more is taken back, and the letter says which test the shore fails', () => {
+    // (A pretend Britain read "Open a second front: land at Narvik in March" in the news and, in the letter itself the same
+    // day, "The war has moved on, and your army can no longer come at it." Germany had moved before Britain's turn: the
+    // beach was as empty as before, and Britain's staff no longer expected a force landed there to last three months.)
+    const fair = thin(false);
+    expect(M.askGone(fair.g, letter(fair.g, fair.shore.id))).toBeNull();
+    // The beach is held now.
+    const held = thin(true);
+    expect(M.askGone(held.g, letter(held.g, held.shore.id))).toBe('I asked for your landing at Schleswig-Holstein. Your own staff no longer gives a landing there a fair chance. Forget what I asked.');
+    // The beach is empty, and Germany's army stands within reach of it.
+    const g = war(), shore = g.byName['Schleswig-Holstein'];
+    for (const c of [...shore.units]) if (c.nat === 'GER' && c.kind !== 'fort') removeCorps(g, c);
+    expect(M.landingRead(g, shore.id)).toEqual({ take: 1, after: 'lost', corps: 3 });
+    const l = { ...letter(g, shore.id), due: 1 as const };
+    const words = 'I asked for your landing at Schleswig-Holstein. Your own staff would no longer expect a force landed there to be still ashore three months on. Forget what I asked. You still owe me the favor.';
+    expect(M.askGone(g, l)).toBe(words);
+    expect(M.letterWords(g, l)).toBe(words);
+    // (No force of his on a quay that could sail for it: the old words.)
+    for (const c of [...g.corps]) if (c.nat === 'UK' && !c.dead && c.kind !== 'fort') removeCorps(g, c);
+    expect(M.askGone(loadGame(saveGame(g))!, l)).toBe('I asked for your attack on Schleswig-Holstein. The war has moved on, and your army can no longer come at it. Forget what I asked. You still owe me the favor.');
   });
 });

@@ -16,7 +16,7 @@
 import { describe, expect, it } from 'vitest';
 import { atWar, createGame, declareWar } from '../src/campaign/game';
 import { DIARY, diaryEntry } from '../src/campaign/diary';
-import { monthCard, monthMark, type CardRow, type MonthCard } from '../src/campaign/monthcard';
+import { monthCard, monthMark, toSentence, type CardRow, type MonthCard } from '../src/campaign/monthcard';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
 import { townSize } from '../src/campaign/towns';
@@ -98,6 +98,31 @@ describe('the outcome weighs (find 2a)', () => {
     expect(order(card).filter((r) => r.region === beach.id && r.cls === 3)).toHaveLength(1);
   });
 
+  // (The newcomer's night of 26 December 2026: the British came ashore in Brittany in January 1943, Paris fell to them in
+  // March, and Germany's card of that January was led by "Bryansk is taken and held", 232,000 men against one shore.)
+  it('a landing that opens a new front leads a hard fight won elsewhere, and says that it does', () => {
+    const month = (near: boolean): MonthCard => {
+      const g = game(), beach = g.byName.Brittany, far = fields(g)[0];
+      declareWar(g, 'UK', ME);
+      const round = new Set([beach.id]);
+      for (let k = 0; k < 6; k++) for (const i of [...round]) for (const j of g.regions[i].nb) round.add(j);
+      for (const i of round) if (atWar(g, ME, g.regions[i].ctrl) || i === beach.id) g.regions[i].ctrl = ME;
+      if (near) g.regions[beach.nb[0]].ctrl = 'UK';
+      const mark = monthMark(g, ME);
+      hold('UK', beach);
+      hold(ME, far);
+      news(g, { kind: 'battle', arm: 'land', text: `British troops land at ${beach.name} from the sea.`, nat: 'UK', won: 'UK', lost: ME, region: beach.id });
+      land(g, far, { attLost: 36000, defLost: 195000 });
+      return monthCard(g, mark, ME);
+    };
+    const lead = month(false).lead!;
+    expect(lead).toMatchObject({ tag: 'LOST', place: 'Brittany' });
+    expect(lead.follows).toMatch(/ It opens a new front: as the month began no enemy stood within six marches of it\.$/);
+    // With the British next door already it is one shore more, and the hard fight leads as before.
+    expect(month(true).lead).toMatchObject({ tag: 'WON' });
+    expect(order(month(true)).some((r) => /new front/.test(r.follows))).toBe(false);
+  });
+
   it('a landing thrown back into the sea adds nothing, and the fleet action leads', () => {
     const g = game();
     const beach = g.regions.find((r) => r.owner === 'POL' && r.ctrl === 'POL' && r.port)!;
@@ -168,6 +193,49 @@ describe('one lead for a whole front (find 2b and 2c)', () => {
     expect(order(card).filter((r) => /^(Taken|Lost) without a battle/.test(r.line))).toHaveLength(0);
   });
 
+  it('is dated in its own month where the ground was given up with an older date on it (late wars, 26 December 2026)', () => {
+    // (Japan out of the war in August 1944: twenty-one provinces were Britain's, "THE FRONT, AS FEBRUARY OPENS".)
+    const g = game();
+    g.turn = 30;
+    const mark = monthMark(g), ground = fields(g).slice(0, 6);
+    for (const r of ground) r.since = 24;
+    hold(ME, ...ground);
+    const front = order(monthCard(g, mark, ME)).find((r) => r.kind === 'THE FRONT')!;
+    expect(front).toMatchObject({ tag: 'WON' });
+    expect([front.month, front.when]).toEqual([undefined, `week ${front.week}`]);
+  });
+
+  it('ground taken far apart is two fronts, though land joins it: each is named by its own ends (late wars, 26 December 2026)', () => {
+    // ("The front moves forward from Rotterdam to Emilia", "from Gascony to Adowa": Holland and Italy, France and Ethiopia.)
+    const g = game(), of = (...names: string[]): Region[] => names.map((n) => g.regions.find((r) => r.name === n && r.ctrl === ME)!);
+    const left = of('Eifel', 'Saar', 'Baden', 'Westphalia', 'Hesse'), right = of('Memel', 'Konigsberg', 'Masuria', 'Elbing'), mark = monthMark(g, ME);
+    hold('POL', ...left, ...right);
+    const fronts = order(monthCard(g, mark, ME)).filter((r) => r.kind === 'THE FRONT');
+    expect(fronts.map((r) => r.figures[0].n).sort()).toEqual(['4', '5']);
+    for (const r of fronts) {
+      const [, from, to] = r.head.match(/^The front gives way from (.+) to (.+): (?:four|five) provinces lost/)!, side = (r.figures[0].n === '5' ? left : right).flatMap((x) => [x.name]);
+      for (const end of [from, to]) expect(side.some((name) => end.endsWith(name)), `${r.head} | ${side.join(', ')}`).toBe(true);
+    }
+    // (Three here and three there are no front, where six on one front were.)
+    const h = game(), mark2 = monthMark(h, ME);
+    hold('POL', ...[...left.slice(0, 3), ...right.slice(0, 3)].map((r) => h.regions[r.id]));
+    expect(order(monthCard(h, mark2, ME)).some((r) => r.kind === 'THE FRONT')).toBe(false);
+  });
+
+  it('a country that gives up in the month is told so, whatever ground of its came with it', () => {
+    // (Britain's card of August 1944, Japan beaten: "The front moves forward from Kushiro to Kagoshima: 19 provinces taken".)
+    const g = game(), mark = monthMark(g, ME), ground = g.regions.filter((r) => r.owner === 'POL' && r.ctrl === 'POL');
+    hold(ME, ...ground);
+    Object.assign(g.nations.POL, { alive: false, fellOn: { turn: g.turn, week: 4, to: ME, how: 'beaten' } });
+    const row = (): CardRow => order(monthCard(g, mark, ME)).find((r) => r.kind === 'THE FRONT')!;
+    expect(row().head).toMatch(/^Poland lays down its arms: \w+ provinces pass to you, Warsaw and .+ among them$/);
+    g.nations.POL.fellOn!.how = 'annexed';
+    expect(row().head).toMatch(/^Poland is no more: /);
+    // (One that fell in an earlier month gives up nothing in this one.)
+    g.nations.POL.fellOn!.turn = g.turn - 1;
+    expect(row().head).toMatch(/^The front moves forward from /);
+  });
+
   it('three provinces lost are not a front: the heaviest row leads as before', () => {
     const g = game();
     const lost = home(g).slice(0, 3), town = g.regions.find((r) => r.owner === 'POL' && r.ctrl === 'POL' && isCity(g, r) && !r.cap)!;
@@ -198,7 +266,8 @@ describe('one lead for a whole front (find 2b and 2c)', () => {
 
   it('an attack thrown back never leads a month in which its front took four provinces, though two went back', () => {
     const g = game();
-    const [a, b, c, d, f] = fields(g), [x, y] = home(g);
+    // (The two that go back lie on the same front: his ground nearest to theirs.)
+    const [a, b, c, d, f] = fields(g), far = (r: Region): number => (r.x - a.x) ** 2 + (r.y - a.y) ** 2, [x, y] = home(g).sort((p, q) => far(p) - far(q));
     const mark = monthMark(g, ME);
     hold(ME, a, b, c, d);
     hold('POL', x, y);
@@ -473,5 +542,14 @@ describe('September 1939, played through the bridge', () => {
     const card = TC.endMonth().month;
     expect(card.lead).toMatchObject({ stamp: 'WON' });
     expect(card.lead!.headline).toMatch(/^The front moves forward from .+ to .+: \w+ provinces taken/);
+  });
+});
+
+describe('a text cut for the newsreel', () => {
+  it('ends with a sentence, and never at the point of a figure', () => {
+    const told = "Soviet forces took Frankfurt and St. Vith. The bombing stopped 2% of Paris's output for a month: 0.4% of German production.";
+    expect(toSentence(told, told.length)).toBe(told);
+    for (let most = 45; most < told.length; most++) expect(toSentence(told, most)).toBe('Soviet forces took Frankfurt and St. Vith.');
+    expect(toSentence('One long line without an end', 8)).toBe('One long...');
   });
 });

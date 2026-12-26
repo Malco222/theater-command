@@ -19,7 +19,7 @@
 //   those where his pointer said COSTLY), away=<0 to 1> (the battle's first shot filmed, his screen so far
 //   away; taken: and he has pressed something), click=<x,y>, wheel=<notches> (after the keys; "does:" lines tell what each
 //   of them reached), rest=<real seconds> (the rule stepback: he has touched nothing for so long; the keys, the click and
-//   the wheel come after it), keepup=1 (the rule keepup: his view keeps up with the fighting)
+//   the wheel come after it; with the rule quietpass the plate of the key N counts too), keepup=1 (the rule keepup: his view keeps up with the fighting)
 
 #include "Battle/LandBattle.h"
 #include "Battle/LandBattleScreen.h"
@@ -350,6 +350,8 @@ int main(int Argc, char** Argv)
 		Scene.bReplay = S.ReplayLaid > 0;
 	}
 	if (Asked.count("ask")) G.bAllBackAsk = true;
+	// (ALL FALL BACK given in the recording: the button's own word for it, as the scene keeps it)
+	for (const LandFeed::Event& E : S.Rec.Events) G.bAllBack = G.bAllBack || (E.What == "land:fallBack" && E.T <= At && LandFeed::SideOf(E.Side) == S.Rec.Me);
 	if (Asked.count("broke")) { S.Rec.After = std::atoi(Asked["broke"].c_str()); S.Rec.AfterWinner = S.Rec.Me; S.AfterUp = S.Rec.After == 1 ? 1.0 : 0.0; }
 
 	if (Asked.count("tip"))
@@ -391,6 +393,8 @@ int main(int Argc, char** Argv)
 	if (bRests)
 	{
 		for (double T = 0.0; T < Num("rest", 0.0); T += 0.02) S.Rest.Step(0.02, false, true, ScreenRest::Rest::After, bUrgent);
+		// (the rule quietpass: the last seconds before the key N presses itself, as TickWatch counts them)
+		for (double T = 0.0; FLandLive::RuleNow(TEXT("quietpass")) && T < Num("rest", 0.0); T += 0.02) S.QuietPass.Step(0.02, S.QuietFor > 0.0 && S.MomentHere < 0, ScreenRest::QuietPass::OnLand);
 		Drawn.All.clear();
 		Screen.OnPaint(FPaintArgs(), Geometry, FSlateRect(), Drawn, 0, FWidgetStyle(), true);
 	}

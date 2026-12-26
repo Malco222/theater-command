@@ -7,6 +7,7 @@ import { allied, atWar, fights, gunsRule } from './game';
 import { sightOf } from './intel';
 import { armyOf } from './joint';
 import { seatShort, type SeaThreat } from './lastseat';
+import { ghostAt } from './spyreport';
 import type { Corps, Game, Region } from './types';
 
 /**
@@ -134,4 +135,47 @@ export function seatLeftOpen(g: Game, nat: string, gone: Corps[], target: Region
   if (beside !== undefined) return { beside };
   const road = openRoad(g, nat, seen, { gone: new Set(left), notVia: target.id });
   return road ? { road } : seatShort(g, nat, left, seen, ask.filter((c) => c.reg === cap));
+}
+
+/** Marches from the capital within which an enemy army counts against it: fifteen saved months showed that the army behind the one next door takes a city too (the newcomer's night of 26 December 2026). */
+const NEAR_SEAT = 3;
+/** The share of what stands so near that must stay in the city. In those months no capital fell to less than four times the troops in it; half as many as the enemy keeps well clear of that. */
+const SEAT_SHARE = 0.5;
+
+/**
+ * Who of these must stay in the capital where seatLeftOpen says that it would lie open without them, for corps that only
+ * walk into empty ground next door: the strongest first, until those in the city weigh half of all the enemy he can see or
+ * has reports of within three marches of it. Everyone, where all of them together are too few.
+ *
+ * (The newcomer's playtest of 26 December 2026: Romania at war with Bulgaria, seven divisions in Bucharest, three in all
+ * across the river. Nobody might leave the capital, so MOVE THE ARMY said "nothing worth doing" month after month, while
+ * Varna and Plovdiv lay empty next door. Three of the seven sent there by hand, and Bulgaria gave up the month after.)
+ */
+export function seatKeepers(g: Game, nat: string, from: readonly Corps[], seen: Uint8Array = sightOf(g, nat)): Corps[] {
+  const cap = g.nations[nat]?.capital ?? -1, there = from.filter((c) => c.reg === cap && fights(c));
+  if (cap < 0 || !there.length) return [];
+  const weight = (cs: readonly Corps[]): number => cs.reduce((sum, u) => sum + (gunsRule(g) && !fights(u) ? 0 : u.divs * u.str), 0);
+  const steps = new Map<number, number>([[cap, 0]]), walk = [cap];
+  let foe = 0;
+  for (let i = 0; i < walk.length; i++) {
+    const n = steps.get(walk[i])!;
+    if (n === NEAR_SEAT) continue;
+    for (const j of g.regions[walk[i]].nb) {
+      const r = g.regions[j];
+      if (steps.has(j) || !(allied(g, nat, r.ctrl) || atWar(g, r.ctrl, nat))) continue;
+      steps.set(j, n + 1);
+      walk.push(j);
+      if (!seen[j]) continue;
+      foe += weight(r.units.filter((u) => !u.dead && u.kind !== 'fort' && atWar(g, u.nat, nat)));
+      for (const x of ghostAt(g, j, nat)?.list ?? []) if (atWar(g, x.nat, nat)) foe += x.divs;
+    }
+  }
+  const seat = g.regions[cap], out: Corps[] = [];
+  let left = weight([...seat.units, ...(seat.garr ?? [])].filter((u) => !u.dead && allied(g, u.nat, nat) && !from.includes(u)));
+  for (const c of [...there].sort((a, b) => b.divs * b.str - a.divs * a.str || a.id - b.id)) {
+    if (out.length && left >= foe * SEAT_SHARE) break;
+    out.push(c);
+    left += c.divs * c.str;
+  }
+  return out;
 }

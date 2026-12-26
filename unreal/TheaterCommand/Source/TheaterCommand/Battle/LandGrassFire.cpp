@@ -69,6 +69,7 @@ namespace LandGrassFire
 		constexpr double PuffFirst = 20.0, PuffLast = 61.0; // the pictures of a shell's film (T_LandBurst) it runs through: its smoke, once the earth is down
 		constexpr double BandGone = 0.42, BandWhole = 0.80; // its long smoke is gone where the look goes along it so far (the sine of what is between them)
 		constexpr int BandPuffs = 7;           // the billows that stand for it there, each foot's
+		constexpr double BandCoats = 0.34;     // pictures that all of those may cover from PuffNear in; farther off less, as it falls
 		constexpr double PuffWhole = 0.08, PuffGone = 0.26; // it thins out as it comes to cover these shares of the picture
 
 		// ---- the burnt ground
@@ -80,13 +81,20 @@ namespace LandGrassFire
 	{
 		const LandField::Ground* Gp = &G;
 		if (bWet || G.SnowLying() > 0.02) return [](double, double) { return Growth::None; };
-		return [Gp](double X, double Y) {
+		// (on the dry steppe a field of the rules is a hay meadow, of the same straw as the grass round it: a fire goes on across it)
+		const bool bSteppe = G.OverAll() == LandField::LiesOver::Grass;
+		return [Gp, bSteppe](double X, double Y) {
 			const LandField::Surface Su = Gp->At(X, Y);
 			const bool bCorn = Su.What == LandField::Drawn::Crop && Gp->CornAt(X, Y);
-			const bool bGrass = Su.What == LandField::Drawn::Rough || Su.What == LandField::Drawn::Beyond || Su.What == LandField::Drawn::Pasture;
+			const bool bGrass = Su.What == LandField::Drawn::Rough || Su.What == LandField::Drawn::Beyond || Su.What == LandField::Drawn::Pasture || (bSteppe && Su.What == LandField::Drawn::Crop);
 			if (!bCorn && !bGrass) return Growth::None;
 			const std::string Fx = Su.Fx;
-			if (Fx == "water" || Fx == "town" || Fx == "sand" || Fx == "rock") return Growth::None;
+			// ("mud": the thaw's and the autumn rains' wet ground, also on a day when nothing falls)
+			if (Fx == "water" || Fx == "town" || Fx == "sand" || Fx == "rock" || Fx == "mud") return Growth::None;
+			// (soil is as brown as straw, and does not burn: never ploughed land, beet, beans or a garden's beds. The land battle
+			// tester's round three: flames crept over the furrows of a March field)
+			const LandField::Lies Lie = Gp->LiesAt(X, Y);
+			if (Lie == LandField::Lies::Ploughed || Lie == LandField::Lies::Planted || Lie == LandField::Lies::Beet || Lie == LandField::Lies::Paved) return Growth::None;
 			// (ripe or gone to straw: LandField's own reckoning, Toned)
 			const LandField::Rgb8 C = Gp->ShownAt(X, Y);
 			const double R = std::max(1.0, static_cast<double>(C.R));
@@ -403,6 +411,7 @@ namespace LandGrassFire
 					F.bSet = true;
 				}
 				const double Aim = std::min(1.0, S.W[K] / FootSmokes);
+				F.Flames = Aim;
 				F.Strong = Mix(F.Strong, Aim, 1.0 - std::exp(-Seconds / (Aim > F.Strong ? 7.0 : 16.0)));
 				if (!bAny && F.Strong < 0.01) F.Strong = 0.0;
 			}
@@ -735,6 +744,13 @@ namespace LandGrassFire
 			Laid.push_back(L);
 			++Billows;
 		}
+		struct Stood
+		{
+			One L;
+			double Covers = 0.0, Rank = 0.0;
+		};
+		std::vector<Stood> Along;
+		double AlongCovers = 0.0, AlongNear = 1e9;
 		for (size_t N = 0; N < All.size(); ++N)
 			for (int K = 0; K < Feet; ++K)
 			{
@@ -785,36 +801,52 @@ namespace LandGrassFire
 					Laid.push_back(L);
 				}
 				// (looked along, the same smoke is billows that climb the same way, one before another)
-				for (int Q = 0; Q < BandPuffs && Laid.size() < static_cast<size_t>(MostCards); ++Q)
+				for (int Q = 0; Q < BandPuffs; ++Q)
 				{
 					const double Up = std::fmod(Now / P.Period * 1.6 + (Q + 0.7 * Dice(Own * BandPuffs + Q, 28)) / BandPuffs, 1.0);
 					const LandFront::Across Is = LandFront::Band(P, Up, Now, V.X, V.Y, V.Sight);
 					const double Dx = Is.X - V.X, Dy = Is.Y - V.Y, Dz = Is.Z - V.Z, Off = std::max(1.0, std::hypot(Dx, Dy)), Away = std::hypot(Off, Dz), Half = 0.95 * Is.Half;
 					const double Stands = 1.0 - SideOn(P, Dx, Dy, Dz);
 					if (Stands < 0.02) continue;
-					One L;
-					LandVeil::Card& C = L.Is;
+					Stood T;
+					T.L.Is.HalfWide = Half * 1.35;
+					T.L.Is.HalfHigh = Half * 0.95;
+					T.Covers = 4.0 * T.L.Is.HalfWide * T.L.Is.HalfHigh / (Away * Away * Picture);
+					LandVeil::Card& C = T.L.Is;
 					C.Of = LandVeil::Show::Burst;
 					C.bFlip = Dice(Own * BandPuffs + Q, 29) < 0.5;
 					C.X = Is.X;
 					C.Y = Is.Y;
 					C.Z = Is.Z + 0.3 * Half;
-					C.HalfWide = Half * 1.35;
-					C.HalfHigh = Half * 0.95;
 					C.Picture = (Dice(Own * BandPuffs + Q, 30) < 0.5 ? 0.0 : 64.0) + Mix(PuffFirst + 6.0, PuffLast - 6.0, Up);
 					C.Worn = 0.35 + 0.25 * Up;
 					C.Alpha = 0.9 * P.Alpha * Stands * Smooth(0.0, 0.14, Up) * Smooth(1.0, 0.68, Up) * Smooth(12.0, 60.0, Away) * Smooth(PuffGone, PuffWhole, 4.0 * Half * Half / (Away * Away * Picture));
-					if (C.Alpha < 0.01) continue;
+					if (C.Alpha < 0.03) continue;
 					const double Far = std::exp(-Off / std::max(1.0, V.Sight)), Aside = std::clamp((V.SunX * Dy - V.SunY * Dx) / Off, -1.0, 1.0), Above = std::clamp(V.SunZ, 0.0, 1.0), Most = std::max(1.0, std::fabs(Aside) + Above);
 					C.Side = 0.75 * Far * Aside / Most;
 					C.Above = 0.75 * Far * Above / Most;
 					C.Ink[0] = Mix(LandVeil::AsHaze, 0.80, Far);
 					C.Ink[1] = Mix(LandVeil::AsHaze, 0.75, Far);
 					C.Ink[2] = Mix(LandVeil::AsHaze, 0.68, Far);
-					L.Far = Off;
-					Laid.push_back(L);
+					T.L.Far = Off;
+					// (those of one foot stand down so that the others stay evenly along it; of several feet not all at once)
+					constexpr int Down[BandPuffs] = { 0, 4, 2, 6, 1, 5, 3 };
+					T.Rank = (Down[Q] + 0.98 * Dice(Own, 31)) / BandPuffs;
+					Along.push_back(T);
+					AlongCovers += T.Covers;
+					AlongNear = std::min(AlongNear, Off);
 				}
 			}
+		// (held to its coats too: they stand one before another, so fewer hide as much, each a little thicker)
+		const double AlongRoom = Along.empty() ? 1.0 : std::min(1.0, BandCoats * std::clamp(std::pow(PuffNear / AlongNear, 1.6), 0.08, 1.0) / std::max(0.01, AlongCovers));
+		for (const Stood& T : Along)
+		{
+			if (T.Rank >= AlongRoom || Laid.size() >= static_cast<size_t>(MostCards)) continue;
+			One L = T.L;
+			L.Is.Alpha *= std::min(1.0, (AlongRoom - T.Rank) / 0.12);
+			L.Is.Alpha = std::min(0.75, L.Is.Alpha * Mix(1.6, 1.0, AlongRoom));
+			if (L.Is.Alpha >= 0.01) Laid.push_back(L);
+		}
 		std::vector<std::pair<double, int>> Order(Laid.size());
 		for (size_t K = 0; K < Laid.size(); ++K) Order[K] = { -Laid[K].Far, static_cast<int>(K) };
 		std::sort(Order.begin(), Order.end());

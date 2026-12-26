@@ -348,6 +348,8 @@ struct FMiniatureMesh
 	static bool MakeTrueShip(int32 Battleships, int32 Carriers, int32 Cruisers, int32 Destroyers, int32 Submarines, const FString& Tag);
 	static bool MakeTrueShip(const TArray<const TCHAR*>& Kinds, const FString& Tag);
 	static bool TrueShipsWanted();
+	/** Which part of her each point of a ship's plain form belongs to, what her file calls the parts ("turret.A", "turret.A.gun.1"), and where each is hung, as Sculpted lays her: false where she is not read, or her file does not say. */
+	static bool ShipParts(const FString& Name, TArray<uint8>& OutOf, TArray<FString>& OutNames, TArray<FVector>& OutPivots);
 	/** What a fleet's look says of them: nothing while hers are the ships built in code, for the switch is off or her files are still being read. */
 	static FString TrueShipsSay(int32 Battleships, int32 Carriers, int32 Cruisers, int32 Destroyers, int32 Submarines, const FString& Tag);
 	static FString TrueShipsSay(const TArray<const TCHAR*>& Kinds, const FString& Tag);
@@ -512,4 +514,39 @@ struct FMiniatureMesh::FTrueShip
 	FMiniatureMesh Model; // (with the aircraft on her deck, and her funnels' tops)
 	double Long = 0.0, Beam = 0.0; // at the waterline
 	int32 Faces = 0; // how many of the model's faces are her own: her aircraft's come after them
+	/** One of her main turrets: the name her file has for it, where it stands, and whether it points astern at rest. */
+	struct FTurret
+	{
+		FString Name;
+		FVector Pivot = FVector::ZeroVector;
+		bool bAft = false;
+	};
+	TArray<FTurret> Turrets;
+	/** What of her turns: a turret's house, or a barrel, which its turret carries and which is raised at a pivot of its own. */
+	struct FMover
+	{
+		int32 Turret = 0;
+		bool bBarrel = false;
+		FVector Pivot = FVector::ZeroVector;
+	};
+	TArray<FMover> Movers;
+	TArray<uint8> Moves; // for each point of the model: 0 what stands still, else one more than its place among the Movers
+	/** A gun's muzzle as she is built, its turret, and where its barrel is hung. */
+	struct FMuzzle
+	{
+		FVector At = FVector::ZeroVector, Hung = FVector::ZeroVector;
+		int32 Turret = 0;
+	};
+	TArray<FMuzzle> Muzzles;
+	/** As far as a turret turns from where it rests, degrees to either side: what her files say of every one of them. */
+	static constexpr double Swings = 145.0;
+
+	/** (tc.Map.TrueFight) Her guns by themselves, and the rest of her without them: so only they are laid anew as they turn. Which: the Movers' numbers for the points of Guns. */
+	void Part(FMiniatureMesh& Hull, FMiniatureMesh& Guns, TArray<uint8>& Which) const;
+	/** The points of Guns (or of the whole of her, with Moves) with each turret so many degrees to the right of her bows, its barrels raised so many. */
+	void Swing(const FMiniatureMesh& Of, const TArray<uint8>& Which, const TArray<double>& Bears, const TArray<double>& Raised, TArray<FVector>& OutVertices, TArray<FVector>& OutNormals) const;
+	/** Where a muzzle is then, and the way its barrel points. */
+	FVector MuzzleAt(int32 Which, double Bears, double Raised, FVector* OutWay = nullptr) const;
+	/** (The destroyer off a beach, Campaign/CampaignLandings.cpp.) She with all her guns turned so many degrees to the right of her bows, and where their muzzles are then, one for each barrel. */
+	void Train(double Bears, FMiniatureMesh& Out, TArray<FVector>& OutMuzzles) const;
 };

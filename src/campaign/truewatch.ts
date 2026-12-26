@@ -26,8 +26,8 @@ import data from '../../data/campaign/truewatch.json';
 import type { Game } from './types';
 
 export const TRUEWATCH = data as unknown as {
-  again: number; news: number; thin: number; names: number; cardNames: number; keep: number; quays: number;
-  says: Record<'on' | 'off' | 'card' | 'cardMany' | 'cardMore' | 'stop' | 'stopBare' | 'stopMany' | 'rowOne' | 'rowMany' | 'rowTip' | 'rowLine' | 'rowMore' | 'rowOldOne' | 'rowOld' | 'oldOne' | 'oldMany' | 'oldLong' | 'oldTip' | 'oldSaid' | 'oldSaidOne' | 'page' | 'pageHead' | 'pageHeadOne' | 'pageHeadNone' | 'pageNote' | 'pageNews' | 'pageOld' | 'pageForce' | 'pageForceMany' | 'pageBare' | 'pageHeld' | 'pageHeldOne' | 'truceTheir' | 'truceIts' | 'truceBoth' | 'truceBare' | 'truceThin', string>;
+  again: number; cardVp: number; news: number; thin: number; names: number; cardNames: number; keep: number; quays: number;
+  says: Record<'on' | 'off' | 'card' | 'cardMany' | 'cardMore' | 'stop' | 'stopBare' | 'stopMany' | 'rowOne' | 'rowMany' | 'rowTip' | 'rowLine' | 'rowMore' | 'rowMoreOne' | 'rowOldOne' | 'rowOld' | 'oldOne' | 'oldMany' | 'oldLong' | 'oldTip' | 'oldSaid' | 'oldSaidOne' | 'page' | 'pageHead' | 'pageHeadOne' | 'pageHeadNone' | 'pageNote' | 'pageNews' | 'pageOld' | 'pageForce' | 'pageForceMany' | 'pageBare' | 'pageHeld' | 'pageHeldOne' | 'truceTheir' | 'truceIts' | 'truceBoth' | 'truceBare' | 'truceThin', string>;
 };
 
 /** The switch as set (the flag 'truewatch'; Options row "The coast watch reports real sailings"). */

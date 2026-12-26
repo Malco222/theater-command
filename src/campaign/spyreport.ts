@@ -193,6 +193,13 @@ export function ghostWords(x: Pick<Ghost, 'corps' | 'divs' | 'kind'>): string {
 }
 /** What a ghost claimed beyond the troops that stand there, to open a sentence's second half: "the further 3 corps, about 9 divisions", "the further corps, about 2 divisions". */
 export const furtherWords = (x: Pick<Ghost, 'corps' | 'divs' | 'kind'>): string => `the further ${ghostWords(x).replace(/^1 /, '')}`;
+/**
+ * Whether what turned out false is told as the further corps it was: a dummy army always, and a plant fed to an agent where
+ * as many corps or more stood there. (The newcomer's playtest of 26 December 2026: "The battle at Kassala met 2 corps, 2
+ * divisions, not the 2 corps, about 2 divisions Agent Gimlet reported there: a British plant." Both had said two: two were
+ * there, and the plant had put two more beside them.)
+ */
+const besides = (x: Ghost, real: Corps[]): boolean => x.dummy !== undefined || real.length >= x.corps;
 /** Troops that stand somewhere, in words: "2 corps, 7 divisions", "1 corps, 1 division", or none at all. */
 const troopWords = (xs: Corps[]): string => {
   const d = Math.round(xs.reduce((s, c) => s + c.divs, 0));
@@ -300,7 +307,7 @@ export function noteFought(g: Game, corps: Corps[]): void {
     const real = troopsOf(g, x.nat, x.reg);
     // (The enemy's dummy armies, release 2: a dummy army is reported BESIDE the real corps, and "met 5 corps, not the 3
     // reported" read as if the report had been too small. Its sentence says the further corps were the dummy army.)
-    foundOut(g, x, 'battle', x.dummy !== undefined
+    foundOut(g, x, 'battle', besides(x, real)
       ? `The battle ${inOrAt(g.regions[x.reg])} met ${troopWords(real)}${outside(g, x.nat, x.reg)} and no more: ${furtherWords(x)} ${reportedBy(g, x)} there ${wereWord(x)} ${falseWord(g, x)}.`
       : `The battle ${inOrAt(g.regions[x.reg])} met ${troopWords(real)}, not the ${ghostWords(x)} ${reportedBy(g, x)} there: ${falseWord(g, x)}.`);
   }
@@ -312,7 +319,7 @@ export function checkLies(g: Game, photographed: Set<number>): void {
   for (const x of g.intel.ghosts) {
     if (x.out || goneNow(g, x) || !photographed.has(x.reg)) continue;
     const real = troopsOf(g, x.nat, x.reg);
-    foundOut(g, x, 'air', x.dummy !== undefined
+    foundOut(g, x, 'air', besides(x, real)
       ? `An air photograph ${inOrAt(g.regions[x.reg])} found ${troopWords(real)}${outside(g, x.nat, x.reg)}${real.length ? ' and no more' : ''}: ${furtherWords(x)} ${reportedBy(g, x)} ${wereWord(x)} rubber tanks and empty tents, ${falseWord(g, x)}.`
       : `An air photograph ${inOrAt(g.regions[x.reg])} found ${troopWords(real)}, not the ${ghostWords(x)} ${reportedBy(g, x)}: the rest were rubber tanks and empty tents, ${falseWord(g, x)}.`);
   }

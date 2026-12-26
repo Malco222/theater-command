@@ -263,6 +263,8 @@ public:
 	 */
 	void TroopsToFight(bool bAway, const FVector* Flag = nullptr);
 	bool AreTroopsFighting() const { return bFighting; }
+	/** (tc.Map.TrueFightSea; Campaign/CampaignSeaFights.cpp.) The same of a fleet: its ships and its ring are put away while the battle shows ships of its own, and its flag is carried over them. */
+	void ShipsToFight(bool bAway, const FVector* Flag = nullptr);
 	bool IsSelfInHand() const { return bInHand; }
 	bool AreTroopsWalking() const { return TroopWalk.IsValid(); }
 	bool HasWalkers() const { return Walkers.Num() > 0; }
@@ -285,6 +287,7 @@ public:
 	/** A fleet lying in harbour is drawn small, at anchor by its port, with no standard over it: a small badge on the port says how many ships are in (the map is the clearer for it). */
 	void SetAtAnchor(bool bInHarbour);
 	bool IsAtAnchor() const { return What == 1 && bAtAnchor; }
+	const FViewFleet& GetFleet() const { return Fleet; }
 	int32 GetFleetShips() const { return What == 1 ? Fleet.Ships() : 0; }
 	int32 GetFleetBase() const { return What == 1 ? Fleet.Base : INDEX_NONE; }
 	/**
@@ -486,6 +489,7 @@ private:
 	TSharedPtr<FTheaterTroopWalk> TroopWalk; // the march they are on
 	bool bFlagOnFoot = false; // and the flag with them
 	bool bFighting = false; // (tc.Map.TrueFight) they are off fighting: CampaignFights.cpp shows them
+	bool bShipsAway = false; // (tc.Map.TrueFightSea) and a fleet's ships are put away: CampaignSeaFights.cpp shows its own
 	FTroopsLaid TroopsAre;
 	FString TroopsMade, TroopsWanted;
 	double TroopsReach = 0.0, TroopsMost = 1.0; // how far from their middle they stand at life size, and how much larger they are ever drawn
