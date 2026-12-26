@@ -11,7 +11,8 @@
 // 4. a besieged capital's lead adds "It is your capital: the country will not long outlast it."
 // Display only: the rule is not changed, nothing is written and no dice are thrown.
 import { describe, expect, it } from 'vitest';
-import { armyWords, CAPITAL_BESIEGED, fallWarning, homeAlarms, IN_DANGER, REACH_AT, reading, standing, withinReach } from '../src/campaign/danger';
+import { armyWords, CAPITAL_BESIEGED, fallWarning, homeAlarms, IN_DANGER, REACH_AT, reading, redAlarm, standing, WEAK_ODDS, withinReach } from '../src/campaign/danger';
+import { oddsWords } from '../src/campaign/government';
 import { addCorps, armySize, atWar, collapseScore, createGame, homeLost, setWar } from '../src/campaign/game';
 import { markFor, monthCard } from '../src/campaign/monthcard';
 import { saveGame } from '../src/campaign/save';
@@ -193,14 +194,25 @@ describe('1. a red band every month it can give in next month', () => {
     lose(g, 0.55);
     weaken(g, 0.2);
     expect(fallWarning(g)).toBeNull();
+    // (The newcomer's playtest of 26 December 2026, find B1.) One corps against the army in Berlin is too weak to attack
+    // the city: the enemy is within reach, said once, and nothing falls next month.
     reds(g, beside(g));
+    expect(reading(g, ME)).toMatchObject({ canFall: false, how: null, seat: 'reach', within: true });
+    expect(reading(g, ME)!.threat!.odds).toBeLessThan(WEAK_ODDS);
+    expect(fallWarning(g)).toMatchObject({ level: 'reach' });
+    expect(fallWarning(g, ME, true)).toBeNull();
+    expect(redAlarm(g, ME)).toBe(false);
+    reds(g, beside(g), 7, 12);
     const r = reading(g, ME)!;
     expect(r).toMatchObject({ canFall: true, how: 'taken', sure: true, lastMonth: false });
+    expect(r.threat!.odds).toBeGreaterThanOrEqual(WEAK_ODDS);
+    expect(redAlarm(g, ME)).toBe(true);
+    const note = `Bring more troops to Berlin: the enemy could attack it at ${oddsWords(r.threat!.odds)}.`;
     const w = fallWarning(g)!;
-    expect(w).toMatchObject({ level: 'fall', head: 'Germany can fall next month', note: 'Hold Berlin, or win back home ground.' });
+    expect(w).toMatchObject({ level: 'fall', head: 'Germany can fall next month', note });
     // (Version 84.2.6: the warning ends with the alarm's help, on the band's second line too.)
     const help = homeAlarms(g, ME)[0].lines[2];
-    expect(w.text).toBe(`Germany can fall next month. Soviet troops are a march from Berlin, ${r.lost} of ${r.of} home provinces are lost and the army is at a fifth of its strength. If Berlin is taken, Germany gives in and your campaign ends. Hold Berlin, or win back home ground. ${help}`);
+    expect(w.text).toBe(`Germany can fall next month. Soviet troops are a march from Berlin, ${r.lost} of ${r.of} home provinces are lost and the army is at a fifth of its strength. If Berlin is taken, Germany gives in and your campaign ends. ${note} ${help}`);
     // The band's second line, printed in full: what is lost, and that the campaign ends with it.
     expect(w.sub).toBe(`Soviet troops are a march from Berlin, ${r.lost} of ${r.of} home provinces are lost and the army is at a fifth of its strength. If Berlin is taken, Germany gives in and your campaign ends. ${help}`);
     expect(w.text).toBe(`${w.head}. ${w.sub.replace(` ${help}`, '')} ${w.note} ${help}`);
@@ -210,7 +222,7 @@ describe('1. a red band every month it can give in next month', () => {
     const mark = markFor(g, ME);
     g.headlines.push({ turn: g.turn, week: 2, text: 'Hungary declares war on Germany.', kind: 'war', nat: 'HUN' });
     const card = monthCard(g, mark, ME);
-    expect(card.bands[0]).toMatchObject({ word: 'WARNING', title: IN_DANGER, nats: [ME], head: 'Germany can fall next month', note: 'Hold Berlin, or win back home ground.', region: seatOf(g).id });
+    expect(card.bands[0]).toMatchObject({ word: 'WARNING', title: IN_DANGER, nats: [ME], head: 'Germany can fall next month', note, region: seatOf(g).id });
   });
 
   it('the capital besieged', () => {
