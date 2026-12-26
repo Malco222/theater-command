@@ -336,7 +336,10 @@ function kept(g: Game, r: FleetRow, turn = g.turn): [number, number, number] | n
   const e = byRecord(g, r, turn);
   // (A command the record renamed is gone once it has handed over, at every stop.)
   if (!e || !r.byBook || (r.to && g.flags[`air:over:${r.name}`])) return e;
-  const book = !!stopDef(g).book, from = book ? bookFrom(g) : undefined;
+  // (A country a person leads is not moved by the calendar at any stop: its commands keep the most the record has
+  // given them, as every country's do where no book is kept. Found by the break-it playtest of 26 December 2026: a
+  // led Japan at Close to history lost 500 aircraft at month 59 and 940 at month 65, nothing shot down and no word.)
+  const book = !!stopDef(g).book && r.nat !== g.human, from = book ? bookFrom(g) : undefined;
   if (book && from === undefined) return e;
   // (What left for a reason outside the game is no part of "the most": it is counted back in step by step, and what did leave taken off.)
   const left = (at: number, did: boolean): [number, number] => {
