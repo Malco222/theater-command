@@ -650,6 +650,8 @@ private:
 	 * StalkClear of it, only then: from above, a clearing would be a bald ring in the corn). */
 	bool bStalksMade = false;
 	bool bStalksShown = false;
+	/** The carpet's box round what the eye looks at stands (LandCarpet's LensNear). */
+	bool bLookLaid = false;
 	/** The grass and the corn are this field's slabs (the trial "thickgrass": LandGrass, BaseMesh::bGrass). */
 	bool bSlabsLaid = false;
 	/** The shell holes (LandCrater): torn earth on the ground's own paint, one mesh a patch (a 64 m square of the
@@ -865,6 +867,9 @@ private:
 		FVector UpAt = FVector(1e30);
 		FVector Up = FVector::UpVector;
 	};
+	/** Standing, lying, a body; from the general's view a far man's shadow in the sun, and his shade without one,
+	 * standing and lying (LandShade). */
+	static constexpr int32 ManShadeKinds = 6;
 	TArray<FManShade> ManShades;
 	TArray<TArray<int32>> ManShadeFree;
 	bool bManShadesMade = false;

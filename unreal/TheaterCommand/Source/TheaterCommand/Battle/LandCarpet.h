@@ -105,6 +105,17 @@ namespace LandCarpet
 		 * way; the scene's "-TheaterLandClutterShrunk"). Set before the first Update. */
 		bool bCompact = true;
 
+		/** Whether the box round what the eye looks at is wanted: only where the lens brings that place as near as the eye's own
+		 * box lies through a wide one (WideFov, its height in degrees). The general's own view, wide and some hundred metres up,
+		 * has nothing to see of a stalk over there, only the box: a square of corn stood in the middle of his picture and came
+		 * along with it (Iowa from 70 m, 26 December 2026). bWas: whether it stood, so that a lens at the line does not blink. */
+		static constexpr double WideFov = 40.0;
+		static bool LensNear(double Away, double Fov, double EyeReach, bool bWas)
+		{
+			const double Half = 3.14159265358979323846 / 360.0;
+			return Away * std::tan(std::clamp(Fov, 1.0, 170.0) * Half) / std::tan(WideFov * Half) < EyeReach * (bWas ? 1.2 : 1.05);
+		}
+
 		/** Brings the squares round the eye and what it looks at up to date: those within AtOnce made now, and at most
 		 * MakeMost others, nearest first (CutFollow while a cut's, or the first frame's, are still being made). Now:
 		 * the battle's real clock, for the marks. The meshes' changes are added to Out. */

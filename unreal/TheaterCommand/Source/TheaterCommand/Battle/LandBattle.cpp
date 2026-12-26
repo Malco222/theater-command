@@ -5081,7 +5081,10 @@ void ALandBattle::ShowField(const FVector& EyeWorld, double Battle)
 	}
 	// The grass round the eye and round what it looks at: its squares coming into reach laid, those leaving it given
 	// back, every frame (nothing to do while the eye stays within its squares).
-	const FVector2D LookAt(State->Pose.Look.X, State->Pose.Look.Y);
+	// (what it looks at only through a lens long enough to show a stalk there; else the eye's own place, which asks for no
+	// second box)
+	bLookLaid = LandCarpet::Squares::LensNear(FVector2D::Distance(EyeAt, FVector2D(State->Pose.Look.X, State->Pose.Look.Y)), State->Pose.Fov, Carpet.IsValid() ? Carpet->EyeReach : LandCarpet::Squares::EyeHalf, bLookLaid);
+	const FVector2D LookAt = bLookLaid ? FVector2D(State->Pose.Look.X, State->Pose.Look.Y) : EyeAt;
 	LandFell::Phase("ground: the clutter");
 	LayClutter(EyeAt, LookAt, State->Pose.bCut, EyeWorld.Z / UnitsPerMetre - GroundZ(EyeAt.X, EyeAt.Y));
 }
@@ -8347,9 +8350,10 @@ void ALandBattle::DrawManShades()
 	if (!bManShadesMade)
 	{
 		bManShadesMade = true;
-		// (the fourth the sun's shadow of a man far off, laid only from the general's view: the trial word "longshadows")
-		const LandShade::Shape Shapes[4] = { LandShade::Standing(), LandShade::Prone(), LandShade::Body(), LandShade::Cast(SunShadeLight) };
-		for (int32 K = 0; K < 4; ++K)
+		// (the last three only from the general's view, with the trial word "longshadows": the sun's shadow of a man far
+		// off, and the shade under one who throws none there, standing and lying)
+		const LandShade::Shape Shapes[ManShadeKinds] = { LandShade::Standing(), LandShade::Prone(), LandShade::Body(), LandShade::Cast(SunShadeLight), LandShade::StandingFar(), LandShade::ProneFar() };
+		for (int32 K = 0; K < ManShadeKinds; ++K)
 		{
 			LandShade::Shape Shape = Shapes[K];
 			Shape.Seed = 7u + static_cast<uint32>(K);
@@ -8374,9 +8378,9 @@ void ALandBattle::DrawManShades()
 			Copies->RegisterComponent();
 			ManShadeCopies.Add(Copies);
 		}
-		ManShadeFree.SetNum(4);
+		ManShadeFree.SetNum(ManShadeKinds);
 	}
-	if (ManShadeCopies.Num() != 4)
+	if (ManShadeCopies.Num() != ManShadeKinds)
 	{
 		return;
 	}
@@ -8386,10 +8390,11 @@ void ALandBattle::DrawManShades()
 	// turned a degree. A shade given back is shrunk to nothing and used again for the next man of that kind.
 	// From the general's view (release 2, the trial word "longshadows") every man has his shade, as far as the eye looks
 	// over the field, grown as he is; and one on his feet who is drawn too far off to throw a shadow of his own (Far, past
-	// about 80 m) has the sun's, along the ground away from it: from up there a section is seen by its shadows.
+	// about 80 m) has the sun's, along the ground away from it: from up there a section is seen by its shadows. Under a
+	// closed sky, and lying down, his shade is a wider and darker one there (LandShade::FromHigh).
 	LandMen::Crowd& Crowd = *S.Men;
 	const int32 Count = Crowd.Count();
-	bool Touched[4] = { false, false, false, false };
+	bool Touched[ManShadeKinds] = {};
 	const bool bHigh = bLongShadows && S.General.bOn && !S.General.bFilm;
 	const float Reach = bHigh ? 3000.0f : 150.0f;
 	const bool bCast = bHigh && SunShadeLight < 0.9 && TowardSun.Z > 0.02;
@@ -8417,7 +8422,8 @@ void ALandBattle::DrawManShades()
 		// asked for the some thousand men near enough each frame; the frame-rate lane, 22 November)
 		if (Crowd.Visible(Man) && Crowd.Fade(Man) >= 0.5f && Crowd.SeenDistance(Man) < Reach && !HiddenMan(Man) && !Crowd.IsRider(Man) && Crowd.PlaceAsPosed(Man, X, Y, Z, Facing))
 		{
-			Kind = Crowd.Frozen(Man) ? 2 : Crowd.LieOf(Man) > 0.5f ? 1 : bCast && Crowd.LodOf(Man) == LandMen::Far ? 3 : 0;
+			const bool bFar = bHigh && Crowd.LodOf(Man) == LandMen::Far;
+			Kind = Crowd.Frozen(Man) ? 2 : Crowd.LieOf(Man) > 0.5f ? (bFar ? 5 : 1) : !bFar ? 0 : bCast ? 3 : 4;
 		}
 		if (Kind != D.Kind)
 		{
@@ -8448,7 +8454,8 @@ void ALandBattle::DrawManShades()
 		const float Size = bHigh && MenDrawn.IsValidIndex(Man) ? FMath::RoundToFloat(MenDrawn[Man].Grow * 16.0f) / 16.0f : 1.0f;
 		const bool bSameSize = FMath::IsNearlyEqual(Size, D.Size, 0.01f);
 		const double Still = Kind == 3 ? 0.05 : 0.01;
-		if (bSameSize && Gate.Equals(D.Gate, Still) && (Kind != 1 || FMath::Abs(FMath::FindDeltaAngleDegrees(Yaw, D.Yaw)) < 1.0f))
+		const bool bLies = Kind == 1 || Kind == 5;
+		if (bSameSize && Gate.Equals(D.Gate, Still) && (!bLies || FMath::Abs(FMath::FindDeltaAngleDegrees(Yaw, D.Yaw)) < 1.0f))
 		{
 			continue;
 		}
@@ -8459,7 +8466,7 @@ void ALandBattle::DrawManShades()
 			Crowd.PlaceOf(Man, X, Y, Z, Facing);
 		}
 		const FVector At = World(X, Y, Z);
-		if (bSameSize && At.Equals(D.At, 1.0) && (Kind != 1 || FMath::Abs(FMath::FindDeltaAngleDegrees(Yaw, D.Yaw)) < 1.0f))
+		if (bSameSize && At.Equals(D.At, 1.0) && (!bLies || FMath::Abs(FMath::FindDeltaAngleDegrees(Yaw, D.Yaw)) < 1.0f))
 		{
 			continue;
 		}
@@ -8480,7 +8487,7 @@ void ALandBattle::DrawManShades()
 		ManShadeCopies[Kind]->UpdateInstanceTransform(D.Slot, FTransform(Q, At, Scale), true, false, true);
 		Touched[Kind] = true;
 	}
-	for (int32 K = 0; K < 4; ++K)
+	for (int32 K = 0; K < ManShadeKinds; ++K)
 	{
 		if (Touched[K])
 		{

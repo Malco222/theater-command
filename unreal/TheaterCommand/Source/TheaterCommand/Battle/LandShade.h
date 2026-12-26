@@ -397,4 +397,20 @@ namespace LandShade
 		S.Feather = 0.35;
 		return S;
 	}
+
+	/** A man's shade in the general's view where he throws no shadow of his own there (a closed sky, a cloud, a wood, or
+	 * lying down): the near view's, Wide times as big and taking Deeper times as much of the ground's light. Made for the
+	 * near view it is a pixel or two from 250 m, and nothing else shows a man in drab on a gray day: 64 of 100 were hard to
+	 * see in Poland, 59 in Burma (the land tester's LOOKS12-3). Wider than this a lying man wears a halo. */
+	inline Shape FromHigh(const Shape& Laid, double Wide, double Deeper)
+	{
+		Shape S = Laid;
+		for (double* L : { &S.LoX, &S.LoY, &S.HiX, &S.HiY, &S.Corner, &S.Deep, &S.Feather }) *L *= Wide;
+		auto Darker = [Deeper](double Light) { return std::pow(1.0 - std::min(0.9, Deeper * (1.0 - std::pow(Light, 2.2))), 1.0 / 2.2); };
+		S.Belly = Darker(Laid.Belly);
+		S.Edge = Darker(Laid.Edge);
+		return S;
+	}
+	inline Shape StandingFar() { return FromHigh(Standing(), 1.4, 1.5); }
+	inline Shape ProneFar() { return FromHigh(Prone(), 1.25, 1.4); }
 }

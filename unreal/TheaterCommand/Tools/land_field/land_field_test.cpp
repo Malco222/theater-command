@@ -3529,6 +3529,14 @@ int main(int Argc, char** Argv)
 		      Fmt("%.0f bracken in the open more than 5 m from a bank, ", static_cast<double>(OpenFar)) + Fmt("%.0f rosettes", static_cast<double>(Rosettes)));
 	}
 
+	// (the second box, round what the eye looks at, is a long lens's: from the general's view it was a square of corn in the
+	// middle of his picture that came along with it, the land tester's LOOKS12-1)
+	{
+		using LandCarpet::Squares;
+		const double Reach = F.Tried("thickgrass") ? LandGrass::LaidTo : Squares::EyeHalf;
+		Check(!Squares::LensNear(220.0, 42.0, Reach, false) && !Squares::LensNear(90.0, 40.0, Reach, true) && Squares::LensNear(150.0, 12.0, Reach, false) && Squares::LensNear(Reach, 40.0, Reach, false),
+		      "the clutter stands round what the eye looks at for a long lens only", Fmt("a 12 degree lens as far as %.0f m, a wide one as far as %.0f", Reach * 1.05 * std::tan(0.349066) / std::tan(0.10472), Reach * 1.05));
+	}
 	// The clutter laid once in squares as the eye moves (LandCarpet, as the scene drives it): an eye dollying across the
 	// field at a tank's pace and looking 60 m ahead, cut away every 15 s, with shell holes torn near it. Its meshes kept
 	// here as the engine would keep them, place by place, and what they hold checked against the old box. The same walk
@@ -3906,6 +3914,7 @@ int main(int Argc, char** Argv)
 			{ "worn tank", LandShade::Softer(LandShade::Tank(-3.2, -1.85, 3.2, 1.85)) }, { "worn car", LandShade::Softer(LandShade::Car(-1.7, -0.8, 1.7, 0.8)) },
 			{ "worn gun", LandShade::Softer(LandShade::Gun(-3.5, -0.9, 1.2, 0.9)) },
 			{ "standing man", LandShade::Standing() }, { "prone man", LandShade::Prone() }, { "body", LandShade::Body() },
+			{ "far standing man", LandShade::StandingFar() }, { "far prone man", LandShade::ProneFar() },
 			{ "far man's sun shadow", LandShade::Cast(LandShade::Sunlit(0.36, 0.0)) } };
 		for (const Kind& K : Kinds)
 		{
