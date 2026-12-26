@@ -2623,6 +2623,7 @@ namespace TheaterFx
 		{
 			bool bOn = false;
 			double Wide = 0.75, LowWide = 0.7;     // (so many times as wide as the soft puffs', the billows and the low skirts: a filmed piece is dense to its edge)
+			double WideFast = 1.0;                 // (so many times wider still behind a vehicle at full speed)
 			double Flat = 0.7, LowFlat = 0.4;      // (and so many times as high as wide)
 			double Shade = 0.62, ShadeGrey = 0.25; // (its folds, where the ground has no "dark" of its own: this much of the dust's own brightness, and so far toward its own grey)
 			double Lit = 1.0, LitGrey = 0.1;       // (its sunny side, the same, where the ground has no "bright")
