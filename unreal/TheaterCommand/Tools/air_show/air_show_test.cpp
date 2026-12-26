@@ -45,6 +45,8 @@ namespace
 		if (RowEnv("AIR_SHOW_GUN_TRUE")) S.SetGunTrue(true);
 		// (and AIR_SHOW_PRESS_ON=1 "Fighters press their attacks", Show::SetPressOn)
 		if (RowEnv("AIR_SHOW_PRESS_ON")) S.SetPressOn(true);
+		// (26 December 2026: AIR_SHOW_PASS_FIRE=1 "Fighters fire on every pass", Show::SetPassFire)
+		if (RowEnv("AIR_SHOW_PASS_FIRE")) S.SetPassFire(true);
 		// (AIR_SHOW_GUNS_TURN=1 "Guns and turrets follow their fire", Show::SetGunsTurn: a gunner fires when his gun bears)
 		if (RowEnv("AIR_SHOW_GUNS_TURN")) S.SetGunsTurn(true);
 		// (23 December 2026: AIR_SHOW_ENGINE_OUT=1 "An engine dies where you can see it", Show::SetEngineOut)
@@ -144,6 +146,7 @@ namespace
 		case AirShow::FxKind::MarkHit: return "markhit";
 		case AirShow::FxKind::MarkGun: return "markgun";
 		case AirShow::FxKind::Smoke: return "smoke";
+		case AirShow::FxKind::Tear: return "tear";
 		}
 		return "?";
 	}

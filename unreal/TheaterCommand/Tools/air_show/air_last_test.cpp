@@ -89,6 +89,7 @@ namespace
 		Show.SetFlakHits(true);
 		Show.SetFallLooks(true);
 		Show.SetPressOn(true);
+		Show.SetPassFire(true);
 		Show.SetEngineOut(true);
 		Show.SetEngineSpent(true);
 		Show.SetBail(true);
@@ -120,6 +121,17 @@ namespace
 		{
 			AirFeed::RaiseTo(Rec.Board, true, AirHeights::Level::High);
 			AirFeed::RaiseViews(Rec.Board, Rec.Views);
+		}
+		// (a recording that breaks off in the middle of the fight: the rules tell the end of every battle that has a last shot,
+		// and what is still waiting for its burst then waits no longer)
+		bool bEndTold = false;
+		for (const AirFeed::Frame& F : Rec.Views) for (const AirShow::Event& E : F.Events) bEndTold = bEndTold || E.What == "end";
+		if (!bEndTold)
+		{
+			AirShow::Event E;
+			E.T = Rec.Views.back().Head.T;
+			E.What = "end";
+			Rec.Views.back().Events.push_back(E);
 		}
 		AirShow::Show Show(Seed ? Seed : Rec.Seed ? Rec.Seed : 238u);
 		AirSky::Field Sky;
@@ -193,7 +205,8 @@ namespace
 						Whose = Said(" by aircraft %.0f at %.1f s", P.Key, N * Dt);
 					}
 				}
-				Fired += P.bFiring && N * Dt > 3.0 ? 1 : 0;
+				// (a burst already under way, or opened in the last view's own second, runs out: two air seconds, at half pace)
+				Fired += P.bFiring && N * Dt > 4.5 ? 1 : 0;
 				if (P.bFalling && Down.insert(P.Key).second && N * Dt > 3.0) ++Struck;
 				if (N == 30) Way[P.Key] = 0.0;
 			}
