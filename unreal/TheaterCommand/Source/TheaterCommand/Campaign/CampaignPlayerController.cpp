@@ -4653,6 +4653,16 @@ void ACampaignPlayerController::OpenBuildDoor()
 	}
 }
 
+void ACampaignPlayerController::OpenOnOrder()
+{
+	OpenBuildDoor();
+	const FHomeBoard& Board = Page.Home;
+	if (IsRaiseScreen() && (Board.Orders.Num() > 0 || Board.Going > 0 || Board.Raising.Coming.Num() > 0 || Board.Raising.UnderWay.Num() > 0))
+	{
+		RaiseDesk.Tab = 2; // (the tile said "29 on order" and opened the units to order more)
+	}
+}
+
 void ACampaignPlayerController::ToggleBuildDoor()
 {
 	if (IsHomeFrontOpen())
