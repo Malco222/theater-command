@@ -98,6 +98,8 @@ puts it into one.
   texture place (`USeaFoamMesh::Spread`, `SendFoam`, `AAirStage::LayWakes`), and `M_SeaFoam` made before 26 December 2026 does not read it.
 - Thick white must not be shaded by the lace picture's bubbles: those are dark at each cell's edge, and drawn over a whole white face
   they are lizard skin, or cracked glaze. There its slow patches (`w`) shade it.
+  The same bubbles read at 9 m a picture, half a metre wide, were cobblestones in the foam beside a bow, by night most of all. What
+  shades it now is the lace's own threads (`1 - x`) and bubbles of a hand's width (`Heaps` in `SeaFoamInk.inl`), as bright as before.
 - Through the holes in the thrown water her black band showed, and where she lifts a red thread of her bottom. The sea's own dark water
   stands in them now (`Foots`, `Shins` in `HullWash::Lay`). By her own bow wave it must not go down so far (`Lain`): the sheet is drawn
   over the foam there and ended on it in a dark line.
