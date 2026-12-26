@@ -6,10 +6,14 @@
 // fall over or draw rubbish (a buffer let go off the drawing thread, let go twice, never let go, or drawn from after it
 // was let go). Written from Unreal 5.8's ProceduralMeshComponent.cpp, PrimitiveSceneProxy.h and StaticMeshResources.h as
 // the game's files use them. It proves the file's own logic, not that it builds on the Mac: that is the pre-check's.
+// (Tools/map_runs plays the same file on it with tc.Speed.MapRuns: views, their edges, and what is drawn afresh for one
+// frame, view by view, came in for that on 26 December 2026.)
 
 #include <algorithm>
 #include <cfloat>
+#include <chrono>
 #include <cmath>
+#include <cstdarg>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -38,7 +42,19 @@ private:
 
 class FPrimitiveSceneProxy;
 class UPrimitiveComponent;
-struct FRHICommandListBase {};
+/** A buffer as the chip holds it. */
+struct FRHIBuffer
+{
+	void* Held = nullptr;
+	uint32 Bytes = 0;
+	bool bLocked = false;
+};
+enum EResourceLockMode { RLM_WriteOnly };
+struct FRHICommandListBase
+{
+	void* LockBuffer(FRHIBuffer* Buffer, uint32 Offset, uint32 Bytes, EResourceLockMode);
+	void UnlockBuffer(FRHIBuffer* Buffer);
+};
 struct FRHICommandListImmediate : FRHICommandListBase {};
 
 namespace Stand
@@ -112,6 +128,41 @@ namespace Stand
 		return Sum;
 	}
 }
+inline void* FRHICommandListBase::LockBuffer(FRHIBuffer* Buffer, uint32 Offset, uint32 Bytes, EResourceLockMode)
+{
+	Stand::Check(Stand::Thread == Stand::Drawing && Buffer && Buffer->Held && !Buffer->bLocked && Offset + Bytes <= Buffer->Bytes, "a buffer written to that the chip does not hold, or past its end");
+	Buffer->bLocked = true;
+	return static_cast<unsigned char*>(Buffer->Held) + Offset;
+}
+inline void FRHICommandListBase::UnlockBuffer(FRHIBuffer* Buffer)
+{
+	Stand::Check(Buffer->bLocked, "a buffer unlocked that nobody had locked");
+	Buffer->bLocked = false;
+}
+struct FMemory
+{
+	static void Memcpy(void* To, const void* From, SIZE_T Bytes) { std::memcpy(To, From, Bytes); }
+};
+struct FPlatformTime
+{
+	static double Seconds() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+	static uint64 Cycles64() { return static_cast<uint64>(std::chrono::steady_clock::now().time_since_epoch().count()); }
+	static double GetSecondsPerCycle64() { return static_cast<double>(std::chrono::steady_clock::period::num) / static_cast<double>(std::chrono::steady_clock::period::den); }
+};
+namespace Stand
+{
+	inline std::vector<std::string> Said; // the log's lines
+	inline void Say(const char* Format, ...)
+	{
+		char Line[1024];
+		va_list Rest;
+		va_start(Rest, Format);
+		std::vsnprintf(Line, sizeof(Line), Format, Rest);
+		va_end(Rest);
+		Said.emplace_back(Line);
+	}
+}
+#define UE_LOG(Category, Verbosity, Format, ...) Stand::Say(Format __VA_OPT__(, ) __VA_ARGS__)
 #define ENQUEUE_RENDER_COMMAND(Name) Stand::Enqueue
 #define MoveTemp(What) std::move(What)
 inline bool IsInGameThread() { return Stand::Thread == Stand::Game; }
@@ -172,6 +223,7 @@ struct FVector2D
 struct FVector
 {
 	double X = 0.0, Y = 0.0, Z = 0.0;
+	static double Dist(const FVector& A, const FVector& B) { return std::sqrt((A.X - B.X) * (A.X - B.X) + (A.Y - B.Y) * (A.Y - B.Y) + (A.Z - B.Z) * (A.Z - B.Z)); }
 };
 struct FVector2f
 {
@@ -216,6 +268,67 @@ struct FBox
 			*this += Other.Max;
 		}
 		return *this;
+	}
+};
+struct FLinearColor
+{
+	float R = 0.0f, G = 0.0f, B = 0.0f, A = 1.0f;
+	FLinearColor(float InR, float InG, float InB) : R(InR), G(InG), B(InB) {}
+};
+/** How a model stands in the world: rows, as the engine's, the place in the fourth. */
+struct FMatrix
+{
+	double M[4][4] = { { 1.0, 0.0, 0.0, 0.0 }, { 0.0, 1.0, 0.0, 0.0 }, { 0.0, 0.0, 1.0, 0.0 }, { 0.0, 0.0, 0.0, 1.0 } };
+	FVector GetOrigin() const { return FVector{ M[3][0], M[3][1], M[3][2] }; }
+	bool Equals(const FMatrix& Other, double Tolerance) const
+	{
+		for (int Row = 0; Row < 4; ++Row)
+		{
+			for (int Column = 0; Column < 4; ++Column)
+			{
+				if (std::fabs(M[Row][Column] - Other.M[Row][Column]) > Tolerance)
+				{
+					return false;
+				}
+			}
+		}
+		return true;
+	}
+	FVector TransformPosition(const FVector& V) const
+	{
+		return FVector{ V.X * M[0][0] + V.Y * M[1][0] + V.Z * M[2][0] + M[3][0], V.X * M[0][1] + V.Y * M[1][1] + V.Z * M[2][1] + M[3][1], V.X * M[0][2] + V.Y * M[1][2] + V.Z * M[2][2] + M[3][2] };
+	}
+};
+struct FTranslationMatrix : FMatrix
+{
+	explicit FTranslationMatrix(const FVector& To)
+	{
+		M[3][0] = To.X;
+		M[3][1] = To.Y;
+		M[3][2] = To.Z;
+	}
+};
+/** A plane as the engine's: what lies on the side its way points to is outside. */
+struct FPlane
+{
+	double X = 0.0, Y = 0.0, Z = 0.0, W = 0.0;
+};
+/** A picture's edges as planes. */
+struct FConvexVolume
+{
+	std::vector<FPlane> Planes;
+	/** As the engine's: no, only where the whole box lies outside of one plane. */
+	bool IntersectBox(const FVector& Origin, const FVector& Extent) const
+	{
+		for (const FPlane& Each : Planes)
+		{
+			const double Out = Origin.X * Each.X + Origin.Y * Each.Y + Origin.Z * Each.Z - Each.W;
+			if (Out > Extent.X * std::fabs(Each.X) + Extent.Y * std::fabs(Each.Y) + Extent.Z * std::fabs(Each.Z))
+			{
+				return false;
+			}
+		}
+		return true;
 	}
 };
 /** A way packed into four bytes, as the chip takes it. */
@@ -306,6 +419,7 @@ public:
 	void InitResource(FRHICommandListBase&) { InitResource(); }
 	int32 Made = 0;
 	virtual void Sent() {}
+	virtual void Gone() {}
 	void ReleaseResource()
 	{
 		Stand::Check(Stand::Thread == Stand::Drawing, "a buffer let go off the drawing thread");
@@ -314,6 +428,7 @@ public:
 			bHeld = false;
 			--Stand::Resources;
 			Stand::ChipBytes -= Bytes();
+			Gone();
 		}
 	}
 	bool IsInitialized() const { return bHeld; }
@@ -392,13 +507,24 @@ class FColorVertexBuffer : public FRenderResource
 {
 public:
 	std::vector<FColor> Inks;
+	FRHIBuffer* VertexBufferRHI = nullptr; // (the engine holds a counted pointer; it is empty while the chip holds nothing)
 	virtual int64 Bytes() const override { return static_cast<int64>(Inks.size() * sizeof(FColor)); }
+	virtual void Sent() override
+	{
+		OnTheChip.Held = Inks.data();
+		OnTheChip.Bytes = static_cast<uint32>(Inks.size() * sizeof(FColor));
+		VertexBufferRHI = &OnTheChip;
+	}
+	virtual void Gone() override { VertexBufferRHI = nullptr; }
 	void BindColorVertexBuffer(const FVertexFactory*, FStaticMeshDataType& Data) const
 	{
 		Stand::Check(IsInitialized(), "a buffer bound that the chip does not hold");
 		Data.Inks = this;
 		Data.InksMade = Made;
 	}
+
+private:
+	FRHIBuffer OnTheChip;
 };
 class FIndexBuffer : public FRenderResource
 {
@@ -513,6 +639,10 @@ template <class T, class TFrom> T* Cast(TFrom* From)
 {
 	return dynamic_cast<T*>(From);
 }
+template <class T, class TFrom> const T* Cast(const TFrom* From)
+{
+	return dynamic_cast<const T*>(From);
+}
 template <class T> class TObjectIterator
 {
 public:
@@ -537,6 +667,7 @@ private:
 	size_t At = 0;
 };
 
+enum EConsoleVariableFlags { ECVF_Default, ECVF_RenderThreadSafe };
 template <class T> class TAutoConsoleVariable;
 namespace Stand
 {
@@ -558,7 +689,7 @@ namespace Stand
 template <class T> class TAutoConsoleVariable
 {
 public:
-	TAutoConsoleVariable(const TCHAR* Name, T Default, const TCHAR*) : Value(Default) { Stand::Switches.emplace_back(Name, &Value); }
+	TAutoConsoleVariable(const TCHAR* Name, T Default, const TCHAR*, EConsoleVariableFlags = ECVF_Default) : Value(Default) { Stand::Switches.emplace_back(Name, &Value); }
 	T GetValueOnGameThread() const
 	{
 		Stand::Check(Stand::Thread == Stand::Game, "a console variable read for the game thread off it");
@@ -575,13 +706,20 @@ private:
 class UMaterialInterface;
 struct FMaterialRenderProxy
 {
+	virtual ~FMaterialRenderProxy() = default;
 	const UMaterialInterface* Of = nullptr;
+};
+/** One material in another colour, for one frame. */
+struct FColoredMaterialRenderProxy : FMaterialRenderProxy
+{
+	FColoredMaterialRenderProxy(const FMaterialRenderProxy* Parent, const FLinearColor&) { Of = Parent ? Parent->Of : nullptr; }
 };
 class UMaterialInterface : public UObject
 {
 public:
 	UMaterialInterface() { Proxy.Of = this; }
 	bool bMasked = false; // (the test's: a material that cuts its shape out)
+	bool bMovesPoints = false; // (the test's: one that moves its points)
 	FMaterialRenderProxy* GetRenderProxy() const { return const_cast<FMaterialRenderProxy*>(&Proxy); }
 
 private:
@@ -597,6 +735,13 @@ public:
 		return &One;
 	}
 };
+class UEngine
+{
+public:
+	UMaterial* WireframeMaterial = nullptr;
+};
+inline UEngine TheEngine;
+inline UEngine* GEngine = &TheEngine;
 struct FPrimitiveViewRelevance
 {
 	bool bDrawRelevance = false, bShadowRelevance = false, bStaticRelevance = false, bDynamicRelevance = false, bRenderInMainPass = false;
@@ -607,8 +752,39 @@ struct FMaterialRelevance
 	bool bUsesWorldPositionOffset = false, bUsesDisplacement = false, bUsesPixelDepthOffset = false, bMasked = false, bDisableDepthTest = false;
 	void SetPrimitiveViewRelevance(FPrimitiveViewRelevance& Out) const { Out.bOpaque = true; }
 };
+struct FViewMatrices
+{
+	FVector Eye;
+	const FVector& GetViewOrigin() const { return Eye; }
+};
 struct FSceneView
 {
+	FConvexVolume ViewFrustum;
+	FViewMatrices ViewMatrices;
+};
+struct FEngineShowFlags
+{
+	bool Wireframe = false;
+};
+struct FSceneViewFamily
+{
+	FEngineShowFlags EngineShowFlags;
+};
+inline bool AllowDebugViewmodes() { return true; }
+/** What the chip is told of a model besides its points, made for one frame. */
+struct FPrimitiveUniformShaderParametersBuilder
+{
+	int32 OfSerial = 0;
+};
+struct FPrimitiveUniformBuffer
+{
+	int32 OfSerial = 0;
+};
+class FDynamicPrimitiveUniformBuffer
+{
+public:
+	void Set(FRHICommandListBase&, const FPrimitiveUniformShaderParametersBuilder& Builder) { UniformBuffer.OfSerial = Builder.OfSerial; }
+	FPrimitiveUniformBuffer UniformBuffer;
 };
 enum EPrimitiveType { PT_TriangleList };
 enum ESceneDepthPriorityGroup { SDPG_World };
@@ -616,13 +792,14 @@ struct FMeshBatchElement
 {
 	const FIndexBuffer* IndexBuffer = nullptr;
 	uint32 FirstIndex = 0, NumPrimitives = 0, MinVertexIndex = 0, MaxVertexIndex = 0;
+	const FPrimitiveUniformBuffer* PrimitiveUniformBufferResource = nullptr;
 };
 struct FMeshBatch
 {
 	FMeshBatchElement Elements[1];
 	const FLocalVertexFactory* VertexFactory = nullptr;
 	const FMaterialRenderProxy* MaterialRenderProxy = nullptr;
-	bool ReverseCulling = false;
+	bool ReverseCulling = false, bWireframe = false;
 	EPrimitiveType Type = PT_TriangleList;
 	ESceneDepthPriorityGroup DepthPriorityGroup = SDPG_World;
 	bool bCanApplyViewModeOverrides = true;
@@ -634,6 +811,36 @@ public:
 	virtual ~FStaticPrimitiveDrawInterface() = default;
 	virtual void ReserveMemoryForMeshes(int32 MeshNum) = 0;
 	virtual void DrawMesh(const FMeshBatch& Mesh, float ScreenSize) = 0;
+};
+/** What the models drawn afresh hand over for one frame, view by view, in their order. */
+class FMeshElementCollector
+{
+public:
+	FMeshBatch& AllocateMesh()
+	{
+		Batches.emplace_back();
+		return Batches.back();
+	}
+	void AddMesh(int32 View, FMeshBatch& Mesh)
+	{
+		Stand::Check(Mesh.VertexFactory && Mesh.Elements[0].IndexBuffer && Mesh.MaterialRenderProxy && Mesh.Elements[0].PrimitiveUniformBufferResource, "a frame's batch with nothing to draw from");
+		Stand::Check(Mesh.Elements[0].NumPrimitives > 0, "a frame's batch without a triangle");
+		Added.emplace_back(View, &Mesh);
+	}
+	template <class T> T& AllocateOneFrameResource()
+	{
+		OneFrame.emplace_back();
+		return OneFrame.back();
+	}
+	void RegisterOneFrameMaterialProxy(FMaterialRenderProxy* Proxy) { Proxies.emplace_back(Proxy); }
+	FRHICommandListBase& GetRHICommandList() { return List; }
+	std::vector<std::pair<int32, const FMeshBatch*>> Added; // (the test's to read)
+
+private:
+	std::deque<FMeshBatch> Batches;
+	std::deque<FDynamicPrimitiveUniformBuffer> OneFrame;
+	std::vector<std::unique_ptr<FMaterialRenderProxy>> Proxies;
+	FRHICommandListBase List;
 };
 class FSceneInterface
 {
@@ -654,6 +861,9 @@ public:
 	FPrimitiveSceneProxy(const FPrimitiveSceneProxy&) = delete;
 	virtual SIZE_T GetTypeHash() const = 0;
 	virtual void DrawStaticElements(FStaticPrimitiveDrawInterface*) {}
+	virtual void GetDynamicMeshElements(const TArray<const FSceneView*>&, const FSceneViewFamily&, uint32, FMeshElementCollector&) const {}
+	const FMatrix& GetLocalToWorld() const { return StandsHere; }
+	void BuildUniformShaderParameters(FPrimitiveUniformShaderParametersBuilder& Builder) const { Builder.OfSerial = OfSerial; }
 	virtual FPrimitiveViewRelevance GetViewRelevance(const FSceneView*) const { return FPrimitiveViewRelevance(); }
 	virtual bool CanBeOccluded() const { return true; }
 	virtual uint32 GetMemoryFootprint() const { return 0; }
@@ -672,6 +882,7 @@ public:
 	bool IsLocalToWorldDeterminantNegative() const { return false; }
 	SIZE_T GetAllocatedSize() const { return 0; }
 	int32 OfSerial = 0; // (the test's: whose proxy this is)
+	FMatrix StandsHere; // (the drawing thread's, once the proxy is made)
 	bool SaysDeformable() const { return bHasDeformableMesh; }
 
 protected:
@@ -690,7 +901,7 @@ namespace Stand
 		const FLocalVertexFactory* Factory = nullptr;
 		const FIndexBuffer* Corners = nullptr;
 		const FMaterialRenderProxy* Ink = nullptr;
-		uint32 Triangles = 0, MaxPoint = 0;
+		uint32 Triangles = 0, MaxPoint = 0, First = 0;
 	};
 	struct FInScene
 	{
@@ -709,7 +920,7 @@ namespace Stand
 		virtual void DrawMesh(const FMeshBatch& Mesh, float) override
 		{
 			Check(Mesh.VertexFactory && Mesh.Elements[0].IndexBuffer && Mesh.MaterialRenderProxy, "a drawing order with nothing to draw from");
-			To.Orders.push_back(FKeptOrder{ Mesh.VertexFactory, Mesh.Elements[0].IndexBuffer, Mesh.MaterialRenderProxy, Mesh.Elements[0].NumPrimitives, Mesh.Elements[0].MaxVertexIndex });
+			To.Orders.push_back(FKeptOrder{ Mesh.VertexFactory, Mesh.Elements[0].IndexBuffer, Mesh.MaterialRenderProxy, Mesh.Elements[0].NumPrimitives, Mesh.Elements[0].MaxVertexIndex, Mesh.Elements[0].FirstIndex });
 			Check(static_cast<int32>(To.Orders.size()) <= Reserved, "more drawing orders than room was asked for");
 		}
 
@@ -764,6 +975,54 @@ namespace Stand
 	/** The picture: every order of every proxy in the scene, read through to the chip's buffers. A sum that is the same
 	 * for the same picture, whatever proxy or buffer holds it. */
 	uint64 Picture(int64& OutPoints, uint64& OutWay);
+
+	/** One proxy's drawing in one view, as the scene goes about it: its kept orders where it says that it is drawn the
+	 * kept way, or what it hands over for this frame alone. */
+	struct FShown
+	{
+		const FPrimitiveSceneProxy* Proxy = nullptr;
+		bool bAfresh = false;
+		std::vector<FKeptOrder> Orders;
+	};
+	inline std::vector<FShown> DrawnIn(const std::vector<const FSceneView*>& Views, size_t Which, const FSceneViewFamily& Family)
+	{
+		const EThread Was = Thread;
+		Thread = Drawing;
+		std::vector<FShown> Out;
+		TArray<const FSceneView*> List;
+		for (const FSceneView* Each : Views)
+		{
+			List.Add(Each);
+		}
+		for (const FInScene& Each : Scene)
+		{
+			const FPrimitiveViewRelevance How = Each.Proxy->GetViewRelevance(Views[Which]);
+			Check(How.bStaticRelevance != How.bDynamicRelevance, "a model drawn both ways in one frame, or neither");
+			FShown Next;
+			Next.Proxy = Each.Proxy;
+			Next.bAfresh = How.bDynamicRelevance;
+			if (How.bStaticRelevance)
+			{
+				Next.Orders = Each.Orders;
+			}
+			else
+			{
+				FMeshElementCollector Collector;
+				Each.Proxy->GetDynamicMeshElements(List, Family, 1u << Which, Collector);
+				for (const std::pair<int32, const FMeshBatch*>& Batch : Collector.Added)
+				{
+					Check(Batch.first == static_cast<int32>(Which), "a batch for a view that was not asked for");
+					const FMeshBatchElement& Element = Batch.second->Elements[0];
+					Check(Element.PrimitiveUniformBufferResource->OfSerial == Each.Proxy->OfSerial, "a batch that says it is another model's");
+					// (a wire-frame's ink goes with the frame: what is kept is the material behind it)
+					Next.Orders.push_back(FKeptOrder{ Batch.second->VertexFactory, Element.IndexBuffer, Batch.second->bWireframe ? nullptr : Batch.second->MaterialRenderProxy, Element.NumPrimitives, Element.MaxVertexIndex, Element.FirstIndex });
+				}
+			}
+			Out.push_back(std::move(Next));
+		}
+		Thread = Was;
+		return Out;
+	}
 }
 
 // ---- components ----
@@ -863,19 +1122,30 @@ public:
 	}
 	void SetCastShadow(bool bNew)
 	{
-		if (bNew != bCastShadow)
+		if (bNew != CastShadow)
 		{
-			bCastShadow = bNew;
+			CastShadow = bNew;
 			MarkRenderStateDirty();
 		}
 	}
+	/** As the engine's: a move goes to the proxy that stands, and no new one is made. */
+	void SetStands(const FMatrix& To)
+	{
+		Stands = To;
+		if (FPrimitiveSceneProxy* Its = SceneProxy)
+		{
+			Stand::Enqueue([Its, To](FRHICommandListImmediate&) { Its->StandsHere = To; });
+		}
+	}
+	bool CastShadow = true;
+	FMatrix Stands;
 	bool IsVisible() const { return bVisible; }
 	FPrimitiveSceneProxy* SceneProxy = nullptr;
 
 private:
-	bool bVisible = true, bCastShadow = true;
+	bool bVisible = true;
 };
-inline FPrimitiveSceneProxy::FPrimitiveSceneProxy(const UPrimitiveComponent* InComponent) : OfSerial(InComponent->Serial)
+inline FPrimitiveSceneProxy::FPrimitiveSceneProxy(const UPrimitiveComponent* InComponent) : OfSerial(InComponent->Serial), StandsHere(InComponent->Stands)
 {
 	Stand::Check(Stand::Thread != Stand::Drawing, "a proxy made on the drawing thread");
 	++Stand::Proxies;
@@ -904,6 +1174,7 @@ public:
 		for (const UMaterialInterface* Each : Materials)
 		{
 			All.bMasked = All.bMasked || (Each && Each->bMasked);
+			All.bUsesWorldPositionOffset = All.bUsesWorldPositionOffset || (Each && Each->bMovesPoints);
 		}
 		return All;
 	}
@@ -969,6 +1240,11 @@ public:
 		UpdateCollision();
 		MarkRenderStateDirty();
 	}
+	/** The engine's own two calls that change a section in place: what the game's side keeps, and an order to the
+	 * proxy, which they take for the engine's own without asking. */
+	void SetMeshSectionVisible(int32 SectionIndex, bool bNewVisibility);
+	bool IsMeshSectionVisible(int32 SectionIndex) const { return SectionIndex < ProcMeshSections.Num() && ProcMeshSections[SectionIndex].bSectionVisible; }
+	void UpdateMeshSection(int32 SectionIndex, const TArray<FVector>& Vertices, const TArray<FVector>& Normals, const TArray<FVector2D>& UV0, const TArray<FColor>& VertexColors, const TArray<FProcMeshTangent>& Tangents);
 	int32 GetNumSections() const { return ProcMeshSections.Num(); }
 	FProcMeshSection* GetProcMeshSection(int32 SectionIndex) { return SectionIndex < ProcMeshSections.Num() ? &ProcMeshSections[SectionIndex] : nullptr; }
 
@@ -1090,6 +1366,61 @@ namespace Stand
 			}
 		}
 
+		/** (The engine's own is drawn afresh every frame, each shown section whole.) */
+		virtual FPrimitiveViewRelevance GetViewRelevance(const FSceneView*) const override
+		{
+			FPrimitiveViewRelevance Result;
+			Result.bDrawRelevance = Result.bDynamicRelevance = Result.bRenderInMainPass = true;
+			return Result;
+		}
+		virtual void GetDynamicMeshElements(const TArray<const FSceneView*>& Views, const FSceneViewFamily&, uint32 VisibilityMap, FMeshElementCollector& Collector) const override
+		{
+			for (const FPart& Part : Parts)
+			{
+				for (int32 View = 0; Part.Factory && Part.bShown && View < Views.Num(); ++View)
+				{
+					if (!(VisibilityMap & (1u << View)))
+					{
+						continue;
+					}
+					FDynamicPrimitiveUniformBuffer& Uniforms = Collector.AllocateOneFrameResource<FDynamicPrimitiveUniformBuffer>();
+					FPrimitiveUniformShaderParametersBuilder Builder;
+					BuildUniformShaderParameters(Builder);
+					Uniforms.Set(Collector.GetRHICommandList(), Builder);
+					FMeshBatch& Mesh = Collector.AllocateMesh();
+					Mesh.Elements[0].PrimitiveUniformBufferResource = &Uniforms.UniformBuffer;
+					Mesh.Elements[0].IndexBuffer = &Part.Corners;
+					Mesh.Elements[0].NumPrimitives = static_cast<uint32>(Part.Corners.Indices.Num() / 3);
+					Mesh.Elements[0].MaxVertexIndex = Part.Buffers.PositionVertexBuffer.GetNumVertices() - 1;
+					Mesh.VertexFactory = Part.Factory.get();
+					Mesh.MaterialRenderProxy = Part.Ink->GetRenderProxy();
+					Collector.AddMesh(View, Mesh);
+				}
+			}
+		}
+		void Show(int32 Index, bool bShown)
+		{
+			if (static_cast<size_t>(Index) < Parts.size())
+			{
+				Parts[static_cast<size_t>(Index)].bShown = bShown;
+			}
+		}
+		/** (The inks: the only thing that the game changes so.) */
+		void Take(FRHICommandListBase& RHICmdList, int32 Index, const TArray<FProcMeshVertex>& Points)
+		{
+			if (static_cast<size_t>(Index) >= Parts.size() || !Parts[static_cast<size_t>(Index)].Factory || Parts[static_cast<size_t>(Index)].Buffers.PositionVertexBuffer.Places.size() != static_cast<size_t>(Points.Num()))
+			{
+				return;
+			}
+			FRHIBuffer* Buffer = Parts[static_cast<size_t>(Index)].Buffers.ColorVertexBuffer.VertexBufferRHI;
+			FColor* To = static_cast<FColor*>(RHICmdList.LockBuffer(Buffer, 0, static_cast<uint32>(Points.Num()) * 4u, RLM_WriteOnly));
+			for (int32 Point = 0; Point < Points.Num(); ++Point)
+			{
+				To[Point] = Points[Point].Color;
+			}
+			RHICmdList.UnlockBuffer(Buffer);
+		}
+
 	private:
 		struct FPart
 		{
@@ -1159,4 +1490,46 @@ namespace Stand
 inline FPrimitiveSceneProxy* UProceduralMeshComponent::CreateSceneProxy()
 {
 	return new Stand::FPlainProxy(this);
+}
+inline void UProceduralMeshComponent::SetMeshSectionVisible(int32 SectionIndex, bool bNewVisibility)
+{
+	if (SectionIndex >= ProcMeshSections.Num())
+	{
+		return;
+	}
+	ProcMeshSections[SectionIndex].bSectionVisible = bNewVisibility;
+	if (SceneProxy)
+	{
+		Stand::FPlainProxy* Its = dynamic_cast<Stand::FPlainProxy*>(SceneProxy);
+		Stand::Check(Its != nullptr, "the engine's SetMeshSectionVisible on a model whose proxy is not the engine's");
+		if (Its)
+		{
+			Stand::Enqueue([Its, SectionIndex, bNewVisibility](FRHICommandListImmediate&) { Its->Show(SectionIndex, bNewVisibility); });
+		}
+	}
+}
+inline void UProceduralMeshComponent::UpdateMeshSection(int32 SectionIndex, const TArray<FVector>& Vertices, const TArray<FVector>& Normals, const TArray<FVector2D>& UV0, const TArray<FColor>& VertexColors, const TArray<FProcMeshTangent>& Tangents)
+{
+	if (SectionIndex >= ProcMeshSections.Num() || Vertices.Num() != ProcMeshSections[SectionIndex].ProcVertexBuffer.Num())
+	{
+		return;
+	}
+	TArray<FProcMeshVertex>& Points = ProcMeshSections[SectionIndex].ProcVertexBuffer;
+	for (int32 Point = 0; Point < Points.Num(); ++Point)
+	{
+		Points[Point].Position = Vertices[Point];
+		Points[Point].Normal = Normals.Num() == Points.Num() ? Normals[Point] : Points[Point].Normal;
+		Points[Point].UV0 = UV0.Num() == Points.Num() ? UV0[Point] : Points[Point].UV0;
+		Points[Point].Color = VertexColors.Num() == Points.Num() ? VertexColors[Point] : Points[Point].Color;
+		Points[Point].Tangent = Tangents.Num() == Points.Num() ? Tangents[Point] : Points[Point].Tangent;
+	}
+	if (SceneProxy)
+	{
+		Stand::FPlainProxy* Its = dynamic_cast<Stand::FPlainProxy*>(SceneProxy);
+		Stand::Check(Its != nullptr, "the engine's UpdateMeshSection on a model whose proxy is not the engine's");
+		if (Its)
+		{
+			Stand::Enqueue([Its, SectionIndex, Points](FRHICommandListImmediate& RHICmdList) { Its->Take(RHICmdList, SectionIndex, Points); });
+		}
+	}
 }
