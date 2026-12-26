@@ -34,7 +34,7 @@ describe("the campaign map's land without the paint that never shows", () => {
     const forms = [...plain.matchAll(/return "(M_PlainLand\w+)";/g)].map((m) => m[1]).sort();
     expect(forms).toEqual(['M_PlainLandHome', 'M_PlainLandPlots', 'M_PlainLandWide']);
     expect([...table.matchAll(/^ {4}"(\w+)": \(/gm)].map((m) => m[1]).sort()).toEqual(forms);
-    const loop = content.split('\n').find((line) => line.startsWith('for name, build in (("M_MapSurface"')) ?? '';
+    const loop = content.split('\n').find((line: string) => line.startsWith('for name, build in (("M_MapSurface"')) ?? '';
     for (const form of forms) expect(loop, form).toContain(`("${form}", lambda: build_plain_land_or_tell("${form}"))`);
     expect(content).toContain('**{form: "M_Land" for form in PLAIN_LANDS}}');
     expect(content).toContain('MADE_FROM.get(name) in REBUILD.split(",")');
