@@ -92,7 +92,9 @@ function inTheWay(ax: number, ay: number, za: number, bx: number, by: number, zb
 
 // ---- The count ----------------------------------------------------------------------------------------------------------
 const table = new Map<string, Record<string, number>>(), firing = { moments: 0, men: 0, up: 0 };
-let last = 0, contact = -1;
+const tracks = new Map<string, [number, number][]>();
+const took = new Map<string, { t: number; x: number; y: number }>();
+let last = 0, contact = -1, kills = 0, again = 0;
 const eye: Record<string, number> = { tank: LAND.los.eye.tracks, at: LAND.los.eye.foot, mg: LAND.los.eye.foot, rifle: LAND.los.eye.foot, grenade: LAND.los.eye.foot };
 const find = (id: number | undefined, k: number | undefined, j: number | undefined): M | undefined => { const q = id !== undefined ? sim.drill.squads.get(id) : undefined; return q && [...q.men, ...q.veh].find((m) => m.k === k && m.j === j); };
 let guard = 0, spent = 0, steps = 0;
@@ -107,6 +109,12 @@ while (!sim.over && guard++ < 200000) {
     last = r.n;
     if (!(r.w in eye) || r.m) continue;
     if (r.k === undefined) { const row = table.get(`${r.w} KILLS`) ?? { all: 0, hill: 0, house: 0, hedge: 0, open: 0, stopped: 0 }; row.all++; row.unseen = (row.unseen ?? 0) + 1; table.set(`${r.w} KILLS`, row); continue; }
+    // (a killing round of a gun that took another at another place less than four seconds before: she can't have loaded)
+    if (r.r === 'kill' && (r.w === 'tank' || r.w === 'at')) {
+      const key = `${r.by}:${r.k}:${r.j ?? ''}`, was = took.get(key);
+      if (was && r.t - was.t < 4 && Math.hypot(r.x - was.x, r.y - was.y) > 3) again++;
+      took.set(key, r); kills++;
+    }
     const s = find(r.by, r.k, r.j), v = r.ok !== undefined ? find(r.on, r.ok, r.oj) : undefined;
     if (!s) continue;
     const at: [number, number] | undefined = v ? [v.x, v.y] : s.aim;
@@ -120,6 +128,11 @@ while (!sim.over && guard++ < 200000) {
     if ((process.env.KILLS && r.r === 'kill' && o !== 'open') || (process.env.LIST === r.w && o !== 'open' && !stopped)) { const by = sim.units.find((u) => u.id === r.by), on = sim.units.find((u) => u.id === r.on); console.log(`    ${sim.t.toFixed(1)} s: ${by?.kind} ${s.role} ${s.pose} at ${on?.kind} ${v?.role ?? '?'}${v?.j !== undefined ? '' : ' (key)'}, ${d.toFixed(0)} m, a ${o}`); }
     table.set(`${r.w}${r.r === 'kill' ? ' KILLS' : ''}`, row);
   }
+  // Every second: where each gun tank of a block in a fight is (does she drive round and round on one spot?).
+  if (Math.round(sim.t * 10) % 10 === 0) for (const u of sim.units) {
+    const q = u.engaged !== undefined && u.kind === 'arm' ? sim.drill.squads.get(u.id) : undefined;
+    for (const m of q ? q.men : []) if (m.role === 'tank' && m.fell === undefined) { const key = `${u.id}:${m.k}`, l = tracks.get(key) ?? []; l.push([m.x, m.y]); tracks.set(key, l); }
+  }
   // Every second: how many of the men and tanks of blocks in a fight are firing at something.
   if (Math.round(sim.t * 10) % 10 === 0) for (const u of sim.units) {
     const q = u.engaged !== undefined ? sim.drill.squads.get(u.id) : undefined;
@@ -131,6 +144,24 @@ while (!sim.over && guard++ < 200000) {
 const pc = (a: number, b: number): string => (b ? ((100 * a) / b).toFixed(0) : '-');
 console.log(`${what.replace(/.*\//, '')} seed ${seedArg} ${wordsArg} | look ${F.look}, ${F.hedges.length} hedges, ${boxes.length} houses | contact ${contact.toFixed(0)} s, counted to ${sim.t.toFixed(0)} s | men of fighting blocks with an aim ${pc(firing.up, firing.men)} in 100`);
 for (const [w, r] of [...table].sort()) console.log(`  ${w.padEnd(14)} ${String(r.all).padStart(6)}  through a hill ${pc(r.hill, r.all).padStart(3)}  a house ${pc(r.house, r.all).padStart(3)}  a hedge bank ${pc(r.hedge, r.all).padStart(3)}  | open ${pc(r.open, r.all).padStart(3)}  struck what stood there ${pc(r.stopped, r.all).padStart(3)}${r.unseen ? `  nobody seen to fire it ${pc(r.unseen, r.all).padStart(3)}` : ''}`);
+console.log(`  killing shells of tanks and launchers that are seen fired: ${kills}, by one that had just fired another: ${again}`);
+// (a tank that drives 30 m or more while never leaving a square 16 m wide)
+let round = 0, stood = 0, moved = 0;
+for (const l of tracks.values()) {
+  let is = false;
+  for (let i = 0; i < l.length && !is; i++) {
+    let x0 = l[i][0], x1 = x0, y0 = l[i][1], y1 = y0, way = 0;
+    for (let j = i + 1; j < l.length; j++) {
+      x0 = Math.min(x0, l[j][0]); x1 = Math.max(x1, l[j][0]); y0 = Math.min(y0, l[j][1]); y1 = Math.max(y1, l[j][1]);
+      if (x1 - x0 > 16 || y1 - y0 > 16) break;
+      way += Math.hypot(l[j][0] - l[j - 1][0], l[j][1] - l[j - 1][1]);
+      if (way >= 30) { is = true; break; }
+    }
+  }
+  if (is) round++;
+  for (let j = 1; j < l.length; j++) if (Math.hypot(l[j][0] - l[j - 1][0], l[j][1] - l[j - 1][1]) > 0.5) moved++; else stood++;
+}
+if (tracks.size) console.log(`  gun tanks in a fight: ${tracks.size}, driving 30 m or more inside a square 16 m wide: ${round}; on the move ${pc(moved, moved + stood)} in 100 of the seconds`);
 // (what the drawing costs, and the fight itself, the same to the last man with a look on and off)
 let sum = 0;
 for (const u of sim.units as unknown as Record<string, number>[]) for (const v of [u.id, u.x, u.y, u.men ?? 0, u.org ?? 0]) sum = (Math.imul(sum, 31) + Math.round(v * 1000)) | 0;
