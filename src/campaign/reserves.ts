@@ -23,7 +23,7 @@ import { sightOf } from './intel';
 import { islandOf, roomForDivision } from './islands';
 import { marchesOff, seatGuard } from './lastseat';
 import { leftBehind, realUnit } from './leftempty';
-import { SEA_SPARES, aboutMonths, bridgeInTheWay, farGround, marchMonths, marchOf, orderMarch, orderSeaMarch, planSeaMarch, staffMarch, type MarchLine } from './marches';
+import { SEA_SPARES, aboutMonths, bridgeInTheWay, farGround, forTheFront, marchMonths, marchOf, orderMarch, orderSeaMarch, planSeaMarch, staffMarch, type MarchLine } from './marches';
 import { seatHook } from './musterhooks';
 import { boundBy, vowKey } from './promised';
 import { onWheels, riverName, type Crossing } from './rivers';
@@ -842,6 +842,7 @@ export function sendReserves(g: Game, plan: ReservePlan, only = -1, ships = true
     for (const x of goal.send) {
       const sea = x.sea && ships ? orderSeaMarch(g, x.c, goal.front.region) : null, by = !!sea && (sea.kept || sea.moved > 0);
       const done = by ? sea : orderMarch(g, x.c, goal.front.region, true);
+      if (by && sea.kept) forTheFront(g, x.c);
       if (done.why) stayed.push({ c: x.c, why: done.why }); else send.push({ ...x, sea: by ? x.sea : undefined, months: done.kept ? Math.max(1, done.months) : 0 });
     }
     went.push(...send);
