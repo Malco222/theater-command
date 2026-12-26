@@ -193,6 +193,12 @@ namespace
 		return S && S->Rec.bLive && S->Rec.After == 2 && S->Rec.Me >= 0 && S->Rec.AfterWinner != S->Rec.Me && S->Battle >= S->Rec.AfterAt - 1e-6;
 	}
 
+	/** The way past that chase is offered him (SKIP TO THE RESULT, the plainer screen's): Enter presses it. */
+	bool HisLeave(const FLandBattleState* S)
+	{
+		return HisBroke(S) && ClearHud(*S) && S->General.bOn && !S->bCard && !S->Rec.bOver && S->AfterSent == 0;
+	}
+
 	/**
 	 * ALL FALL BACK's question is up (release 1.5): until it is answered it holds the screen. Only its two buttons, Y, N
 	 * and Esc answer it; the view's own keys, the wheel and the pause still move and stop the clock; no click, drag or order key
@@ -604,7 +610,7 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 		if (S.MomentHere >= 0 && S.MomentHere < static_cast<int>(S.Moments.All().size()))
 		{
 			const LandMoments::Moment& M = S.Moments.All()[static_cast<size_t>(S.MomentHere)];
-			MomentWords = Wide(LandMoments::Plate(M));
+			MomentWords = Wide(LandMoments::Plate(M, &S.Rec));
 			MomentDoes = TEXT("GO THERE");
 			bMomentTrouble = M.What == LandMoments::Kind::Shaken || M.What == LandMoments::Kind::Running || M.What == LandMoments::Kind::Side || M.What == LandMoments::Kind::Losing;
 		}
@@ -651,7 +657,7 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 	const bool bBroken = S.General.bOn && !S.bCard && S.Rec.bLive && !S.Rec.bOver && S.Rec.After > 0 && S.Rec.Me >= 0 && S.Battle >= S.Rec.AfterAt - 1e-6;
 	const bool bMiddle = !bDecided && (bMoments || bBroken || (bGeneral && Scene->OpeningsShown()));
 	const double NewsHalf = FMath::Clamp(Size.X * 0.5, 320.0, 760.0);
-	const double NewsRoom = bMiddle ? FMath::Clamp(Size.X * 0.5 - 285.0 - 42.0, 240.0, NewsHalf) : NewsHalf;
+	const double NewsRoom = bMiddle ? FMath::Clamp(Size.X * 0.5 - FMath::Max(285.0, MomentW * 0.5) - 42.0, 240.0, NewsHalf) : NewsHalf;
 	// (a message's lines; one that would be cut short for want of lines beside the middle says so with three points)
 	auto NewsRows = [&](const std::string& Text, const FSlateFontInfo& Face)
 	{
@@ -701,8 +707,10 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 		const double Clear = bGeneral ? Size.X - 2.0 * (18.0 + NewsRoom + 16.0 + 8.0) - 20.0 : Size.X - 560.0;
 		RunLines = Wrap(RunWord, RunFace, FMath::Clamp(Clear, 200.0, 550.0));
 	}
-	// (of the beaten army's own player it takes him off the field, and the chase goes on without him)
-	const FString RunEnd = bHisPursuit ? TEXT("END THE CHASE") : TEXT("LEAVE THE FIELD");
+	// (of the beaten army's own player it takes him off the field, and the chase goes on without him, at once and to the same
+	// end: up to five minutes of it, played at x1, with nothing left to win, and LEAVE THE FIELD told no one that; Enter, as
+	// the result card's CONTINUE, HisLeave)
+	const FString RunEnd = bHisPursuit ? TEXT("END THE CHASE") : bClear ? TEXT("SKIP TO THE RESULT  ENTER") : TEXT("LEAVE THE FIELD");
 	const double RunEndW = WideOf(RunEnd, Typed(10.0f, true, 30)) + 22.0;
 	if (bGeneral)
 	{
@@ -1212,7 +1220,8 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 	// as ALL FALL BACK's question is, once the clock shown has come up to the break, and it stands until he answers. While
 	// a pursuit runs, one line under the title band says so and how long it can last, with the button that ends it: his
 	// own pursuit called off, or the battle ended where it is his army that broke. The words are the UI director's (26
-	// November, 13:32Z and 18:12Z; battle-pursue-UI-MARKS.md); no key ends a battle, since that cannot be taken back.
+	// November, 13:32Z and 18:12Z; battle-pursue-UI-MARKS.md); no key ends a battle that can still be won or a chase of his own, since that cannot be taken
+	// back.
 	// ----
 	if (AfterAsking(&S))
 	{
@@ -5508,7 +5517,11 @@ FReply SLandBattleScreen::OnKeyDown(const FGeometry& Geometry, const FKeyEvent& 
 	}
 	if (Key == EKeys::Enter && S->bCard)
 	{
-		Scene->Press(TEXT("continue"));
+		// (a key still held from SKIP TO THE RESULT must not put the card away unread)
+		if (!Event.IsRepeat())
+		{
+			Scene->Press(TEXT("continue"));
+		}
 		return FReply::Handled();
 	}
 	// (SCREEN-4: a live battle that has stopped coming through: ENTER his staff finish it, ESC he leaves it; back with the
@@ -5524,6 +5537,15 @@ FReply SLandBattleScreen::OnKeyDown(const FGeometry& Geometry, const FKeyEvent& 
 		if (!Event.IsRepeat())
 		{
 			Scene->GeneralDo(TEXT("pursue"));
+		}
+		return FReply::Handled();
+	}
+	// (his army beaten and chased: Enter skips to the result, over his map and the film alike)
+	if (Key == EKeys::Enter && HisLeave(S))
+	{
+		if (!Event.IsRepeat())
+		{
+			Scene->GeneralDo(TEXT("endbattle"));
 		}
 		return FReply::Handled();
 	}

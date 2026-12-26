@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <functional>
 #include <vector>
@@ -40,7 +41,8 @@ namespace LandFront
 		Burst, // a shell burst on a far ridge (the film of one, Tools/land_burst): thrown up, hangs, gone until its next turn
 		Flash, // a gun's flash on the horizon: a tenth of a second, then nothing until its next turn
 		Glow,  // the fire's light at a column's foot (only as it gets dark)
-		Lies,  // the low smoke that lies about a column's foot: without it the foot ends in a clean cut on the horizon
+		Lies,  // the low smoke that lies about a column's foot: without it the foot ends in a clean cut on the horizon; and the
+		       // dust over ground that is shelled
 	};
 
 	struct Piece
@@ -62,6 +64,10 @@ namespace LandFront
 		int Stretch = 0;                     // a plume's: which of its Stretches, 0 at the foot
 		double Sway = 0.0, SwayAt = 0.0;     // a plume's: how far it winds to either side at its top, metres, and where in it
 		bool bFlip = false;                  // its picture left for right
+		// a burst's: no two shells fall in one place. The places its turns fall to (field metres, with the land's height
+		// there), and its own dice for which of them, how big, how late, and whether at all
+		std::array<std::array<double, 3>, 6> Falls{};
+		uint32_t Throw = 0;
 	};
 
 	struct Seen
@@ -70,6 +76,7 @@ namespace LandFront
 		double X = 0.0, Y = 0.0, Z = 0.0;    // its middle
 		double HalfWide = 0.0, HalfHigh = 0.0;
 		double Alpha = 0.0, Picture = 0.0, Worn = 0.0; // (Worn: how far its picture is eaten from its thin edges in)
+		bool bFlip = false;                  // its picture left for right
 	};
 
 	/** The war round this field, farthest first. The same Settings give the same pieces. */
@@ -105,5 +112,9 @@ namespace LandFront
 	constexpr double PlumeEvery = 1.6, PlumeHigh = 480.0, PlumeFoot = 18.0, PlumeTop = 146.0;
 	constexpr double HazeDeep = 110.0;  // metres over the ground by which the haze's thick lies below
 	constexpr double HazeLow = 1.35, HazeHigh = 0.55; // how thick it lies at the ground and up there: 1 over Sight times it
+	constexpr double BurstEmpty = 0.28; // how many of a burst's turns nothing falls
+	constexpr double BurstLeast = 0.5, BurstMost = 1.5; // a turn's shell, times the piece's own size: most of them small
+	constexpr double BurstLow = 0.3;    // a burst goes under in the haze as what stands so much of its height over the ground: darker than the land round it, it hangs there like a bush on a string
+	constexpr double BurstBeyond = 170.0; // so much farther out than its line a shell may fall, metres
 	constexpr double BurstFilm = 0.075; // how soon a burst's film runs out: this share of what is left of it a second
 }

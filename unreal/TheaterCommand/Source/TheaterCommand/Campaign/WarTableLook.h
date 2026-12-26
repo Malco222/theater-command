@@ -57,6 +57,8 @@ namespace WarTableLook
 		/** What he did, the newest first. */
 		std::string RecordHead;
 		std::vector<FNameDeed> Record;
+		/** Under the chip "What you did": every deed still remembered, in the ladder's place. Empty under the other chips. */
+		std::vector<FNameDeed> All;
 		/** His part of his alliance's war: each member's share of its army and of its fighting. */
 		bool bPart = false;
 		std::string PartHead, PartText, PartBadge, PartTone, PartNote;

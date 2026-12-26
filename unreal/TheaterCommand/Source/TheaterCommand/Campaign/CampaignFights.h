@@ -91,8 +91,20 @@ struct FTheaterFight
 		double Metre = 9.0, Pace = 0.0;
 		double SweptAt = 1e9;  // when it is cleared away for those who come to stand there, if it is
 		bool bShown = false, bBurnt = false;
+		FVector Struck = FVector::ZeroVector; // where it was hit, on the ground
+		bool bStruck = false;  // it was seen being hit: the smoke of that stands there when it is gone itself
 	};
 	TArray<FBody> Bodies; // one for each of the plan's figures
+
+	/** One of the tanks' shots, once it is fired: smoke stands where it was made, whoever made it drives on or is the map's own again. */
+	struct FFired
+	{
+		FVector Muzzle = FVector::ZeroVector, Front = FVector::ForwardVector; // as it was fired
+		FVector Mark = FVector::ZeroVector; // where it strikes; until then it follows what it is fired at
+		double Metre = 9.0, MarkMetre = 9.0;
+		bool bFired = false, bStruck = false;
+	};
+	TArray<FFired> Fired; // one for each of the plan's shots
 
 	/** What an army leaves standing where it was while it fights: its tents, crates and lorry. */
 	struct FLeft

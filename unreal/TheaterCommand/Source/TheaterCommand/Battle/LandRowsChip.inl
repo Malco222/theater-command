@@ -490,6 +490,8 @@ struct FLandRows
 			// (the desert's thorn bushes, the darkest of its picture, 0.04 to 0.24 by which of them come first where few grow:
 			// LandScape::BushAt. Grey-green, neither ground's)
 			float Bush = Thorny > 0.5f ? Here * Clamp01((0.34f - Over.w) / 0.08f) * Clamp01(6.0f * (1.05f - 5.0f * (Over.w - 0.04f) - Share)) : 0.0f;
+			// (close by the bush itself stands there, and its picture is no more than its shade on the ground: whole it was a pool)
+			Bush = Bush * (0.2f + 0.8f * Off);
 			Out.Paint = float3(Mix1(Out.Paint.x, Second.x, Shown) * Own, Mix1(Out.Paint.y, Second.y, Shown) * Own, Mix1(Out.Paint.z, Second.z, Shown) * Own);
 			Out.Paint = float3(Mix1(Out.Paint.x, 0.30f, Bush), Mix1(Out.Paint.y, 0.285f, Bush), Mix1(Out.Paint.z, 0.19f, Bush));
 			// (grass keeps the ground's own grain, sand and scrub smooth it)

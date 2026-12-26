@@ -116,13 +116,13 @@ describe('the quick start kit', () => {
   });
 
   it('times the rules\' bundle with the words build_rules.sh has', () => {
-    // (Since the American spelling the bundle is made by Tools/american/build.mjs: its call and the bundle's first line.)
-    const words = (text: string): string[] => text.split('\n').map((one) => one.trim()).filter((one) => one.startsWith('node ') || one.startsWith('"// The campaign rules'));
-    const same = (one: string): string => one.replace('$PROJECT/Tools/', '$HERE/').replace('$TMP/campaign-rules.js', '$OUT').replace('$stamp', '$STAMP');
+    // (since 26 December 2026 the bundler is Tools/american/build.mjs: its own line, and the bundle's first line under it)
+    const words = (text: string): string[] => text.split('\n').map((one) => one.trim()).filter((one) => one.startsWith('node "') || one.startsWith('"// The campaign rules,'));
     const rules = words(readFileSync(`${game}/Tools/build_rules.sh`, 'utf8'));
     const timer = words(readFileSync(`${kit}/time.sh`, 'utf8'));
     expect(rules.length).toBe(2);
-    expect(timer.map(same)).toEqual(rules);
+    expect(rules[0]).toBe('node "$HERE/american/build.mjs" "$PROJECT/Rules/campaign-bridge.ts" "$OUT" \\');
+    expect(timer.map((one) => one.replace('$stamp', '$STAMP').replace('$PROJECT/Tools/', '$HERE/').replace('$TMP/campaign-rules.js', '$OUT'))).toEqual(rules);
   });
 
   it('keeps within what the Mac\'s old bash reads, and writes one file', () => {

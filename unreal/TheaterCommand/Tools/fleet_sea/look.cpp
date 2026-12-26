@@ -1213,7 +1213,9 @@ int main(int Argc, char** Argv)
 				Round.Step(T + Then - Ago, Skin, { OnBoard(A), OnBoard(B), bBroken, Cut }, Then);
 			}
 			const double Took = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - Began).count();
-			std::printf("the sea closing over her: %zu points of her skin, a net of %d by %d, %.3f ms a step\n", Skin.Ahead.size(), Round.Net().Down, Round.Net().Over, Took / (Steps + 1));
+			float Highest = 0.0f;
+			for (const auto& One : Round.Net().Leaps) { Highest = std::max(Highest, One.Up); }
+			std::printf("the sea closing over her: %zu points of her skin, a net of %d by %d, %.3f ms a step; %zu leaps of water at her edge, up to %.1f m\n", Skin.Ahead.size(), Round.Net().Down, Round.Net().Over, Took / (Steps + 1), Round.Net().Leaps.size(), Highest);
 			if (Round.Any()) { Marks.Closings.push_back(Round.Net()); }
 		}
 		Part Rest, Fore;

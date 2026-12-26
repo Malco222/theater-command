@@ -108,6 +108,9 @@ namespace LandFilm
 				S.Ground = M.GroundAt;
 				if (const char* Seed = std::getenv("LAND_FRONT_SEED")) S.Seed = static_cast<uint32_t>(std::atoi(Seed));
 				Front = LandFront::Make(S);
+				if (std::getenv("LAND_WAR_SAY"))
+					for (const LandFront::Piece& P : Front)
+						if (P.Of == LandFront::Kind::Burst) std::printf("  far shells fall about %.0f %.0f, %.0f m from the middle\n", P.X, P.Y, P.Away);
 			}
 			for (const LandFront::Piece& P : Front)
 				if (LandVeil::OfPiece(P, M.Life, V, Is)) Out.push_back(Shown(Is, M));

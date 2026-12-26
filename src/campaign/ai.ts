@@ -35,7 +35,7 @@ import { ordersIssued } from './captured';
 import { readinessMonth } from './readiness';
 import { roadsBlowDay, roadsMonth, roadsTold } from './roads';
 import { shoreOpen, stopOf, stormHeldBy, unitsFree } from './history';
-import { OPEN, RIVALS, afterDeclaring, opsOf, characterOf, coastRules, coastWatch, decide, doorQuay, frontAshore, fronts, heedsCard, holdsAshore, holdsOurs, homeGuard, isOpen, lostOverSea, keepsDoor, joinsOn, lodgment, mainFirst, neighbourAcrossTheWater, oceanRuns, oddsAs, builtUp, earlyDoor, earlyOn, planBeside, planGo, onTheAttack, onTheDay, opensNow, opensOn, opensSoon, ownFront, probed, probing, quayGuests, rivalRules, seaBase, seaChance, seaFoe, staffPhase, strengthAsked, temper, theatreStaff, descentAsks, freed, garrisonMonth, attackMembers, rearMonth } from './staff';
+import { OPEN, RIVALS, afterDeclaring, sailsNow, opsOf, characterOf, coastRules, coastWatch, decide, doorQuay, frontAshore, fronts, heedsCard, holdsAshore, holdsOurs, homeGuard, isOpen, lostOverSea, keepsDoor, joinsOn, lodgment, mainFirst, neighbourAcrossTheWater, oceanRuns, oddsAs, builtUp, earlyDoor, earlyOn, planBeside, planGo, onTheAttack, onTheDay, opensNow, opensOn, opensSoon, ownFront, probed, probing, quayGuests, rivalRules, seaBase, seaChance, seaFoe, staffPhase, strengthAsked, temper, theatreStaff, descentAsks, freed, garrisonMonth, attackMembers, rearMonth } from './staff';
 import { NEXTWAR, idleOver, nextWarOn, nextWarWarns, wonOcean } from './nextwar';
 import { isleKeepOn } from './islekeep';
 import { keptBack, shortIsles } from './heldisles';
@@ -76,6 +76,7 @@ import { blunted } from './wornout';
 import { waitsForStorm } from './stormwait';
 import { noScript, rivalMuster } from './noscript';
 import { openFrontFor } from './openfront';
+import { FARQUAY } from './farquay';
 
 const PLAN = plan as unknown as Record<string, PlanPhase[] | string>;
 
@@ -1657,7 +1658,10 @@ function hold(g: Game, nat: string, ph: PlanPhase | null): void {
  * year.) Does nothing with that rule off, with no quay named, and for a plan that does not stage there.
  */
 function callToQuay(g: Game, nat: string, ph: PlanPhase): void {
-  if (!secondFrontOn(g)) return;
+  // (Conquerors keep sailing, release 2, the second switch of farquay.ts: a harbour taken on the home landmass
+  // calls its force this way too, from 'sail.marches'. Never with that switch off.)
+  const sails = g.flags[`st:quayTaken:${nat}`] === 1 && sailsNow(g, nat);
+  if (!secondFrontOn(g) && !sails) return;
   const q = g.regions[(g.flags[`st:quay:${nat}:o`] ?? 0) - 1];
   const count = q ? ph.staging?.[q.name] ?? 0 : 0;
   if (!q || !count || !allied(g, nat, q.ctrl)) return;
@@ -1671,7 +1675,7 @@ function callToQuay(g: Game, nat: string, ph: PlanPhase): void {
   if (theatre && !theatre.has(q.id)) scope = new Set([...theatre, ...quayRoad(g, nat, q)]);
   try {
     const d = hops(g, q.id, (x) => allied(g, nat, ctl(g, x)) && within(x));
-    const reach = Math.max(3, SECONDFRONT.plan.reach ?? 3);
+    const reach = Math.max(3, secondFrontOn(g) ? SECONDFRONT.plan.reach ?? 3 : 3, sails ? FARQUAY.sail.marches : 0);
     const lone = (c: Corps): boolean => g.regions[c.reg].units.filter((u) => u.nat === nat && !u.dead && u.kind !== 'fort').length < 2;
     const faced = (c: Corps): boolean => g.regions[c.reg].nb.some((j) => hostileUnits(g, g.regions[j], nat).length > 0);
     const pool = g.corps
@@ -3155,10 +3159,15 @@ function crossSea(g: Game, nat: string, slot: number): void {
   const tells = landingsOn(g) && g.human !== null && allied(g, nat, g.human);
   if (tells) noteSea(g, nat, slot, null);
   if (!sea) { why('no enemy chosen'); return; }
-  const L = sea.L, you = sea.foe;
+  const you = sea.foe;
   const quay = seaBase(g, nat, slot);
   if (!quay) { why(`${sea.foe}: no quay`); return; }
   const sfx = slot ? ':o' : '';
+  // (Conquerors keep sailing, release 2, the second switch of farquay.ts: while its war by land is done, a computer
+  // country's army abroad lands the month a force stands ready, with no rest and no monthly dice. False, and
+  // nothing read, with that switch off.)
+  const sailing = slot === 1 && sailsNow(g, nat);
+  const L = sailing ? { ...sea.L, every: FARQUAY.sail.every, chance: FARQUAY.sail.sure ? 1 : sea.L.chance } : sea.L;
   // (Speed, the month's wait, fifth round, 26 December 2026. The staff keeps its eye while it weighs its harbours
   // and beaches, staffknows.ts staffEyesKept, as `hop` does: each test of strength (staff.ts holdsAshore) asked for
   // a new eye, and each new eye walked the whole chart and every corps again to reckon where the enemy's unseen
@@ -3193,10 +3202,17 @@ function crossSea(g: Game, nat: string, slot: number): void {
     if (ashore?.short && ashore.ports.length) {
       // (The test of strength, Version 83: nobody more is fed into a harbour where, with him and all the ships can
       // still bring, the men ashore would not be expected to hold.)
+      let fed = 0;
       for (const c of ready) {
         if (liftLeft(g, nat) < 1) break;
-        if (ashore.ports.some((p) => oneEye(() => fits(g, p, nat, [c], { rows: placed(g, p, nat).length }) && holdsAshore(g, nat, p, [c], followUp(g, nat, quay, [c], p))) && sailed(c, p))) { c.hold = false; g.flags[`sf:${c.id}`] = 1; }
+        const was = c.reg;
+        if (ashore.ports.some((p) => oneEye(() => fits(g, p, nat, [c], { rows: placed(g, p, nat).length }) && holdsAshore(g, nat, p, [c], followUp(g, nat, quay, [c], p))) && sailed(c, p))) { c.hold = false; g.flags[`sf:${c.id}`] = 1; fed++; }
+        // (shipMove answers false for a corps it carried one leg of the way.)
+        else if (c.reg !== was) fed++;
       }
+      // (Conquerors keep sailing: where a force stood ready, ships were free and nobody more could be fed in, the
+      // men ashore are their own front's business from now on, and the staff looks at other beaches next month.)
+      if (sailing && ready.length > 0 && !fed && liftLeft(g, nat) >= 1) delete g.flags[`st:lodged:${nat}${sfx}`];
       return;
     }
     if (ashore?.short) {
@@ -3338,7 +3354,8 @@ function crossSea(g: Game, nat: string, slot: number): void {
   const not = (k: string, r: Region): void => { (no[k] ??= []).push(r.name); };
   for (const r of shores) {
     const part = forceFor(r), men = part.reduce((s, c) => s + c.divs * c.str, 0);
-    if (r.ctrl !== you || !r.port) continue;
+    // (Conquerors keep sailing: a conqueror's army abroad takes any enemy's harbour, not only its chosen enemy's.)
+    if (!r.port || (r.ctrl !== you && !(sailing && !!r.ctrl && atWar(g, nat, r.ctrl)))) continue;
     // (The dice said no and the list picked the day: the list's shore of this month and no other.)
     if (diced && !opensNow(g, nat, r)) continue;
     // (A staff with history's list of shores opens its second front on those and nowhere else. A shore of the list
@@ -3380,6 +3397,9 @@ function crossSea(g: Game, nat: string, slot: number): void {
   if ((g.flags[`st:more:${nat}${sfx}`] ?? 0) < g.turn - 2) delete g.flags[since];
   const waits = !!best && weakMain && lesser(best) && g.turn - (g.flags[since] ?? g.turn) < L.every;
   if (weak && (!best || waits)) { g.flags[`st:more:${nat}${sfx}`] = g.turn; g.flags[since] ??= g.turn; }
+  // (Conquerors keep sailing: a quay with no beach in reach, or one that has built up 'keep' months for a strength it
+  // never had, is passed over for 'sail.barren' months, and staff.ts `abroad` names another.)
+  if (sailing && !best && (!weak || g.turn - (g.flags[since] ?? g.turn) >= FARQUAY.keep)) g.flags[`st:barren:${nat}:${quay.id}`] = g.turn;
   if (!best || waits) { why(`${you}: ${best ? 'waits for the mainland' : 'no beach'} from ${quay.name}: ${told() || 'none in reach'}`); return; }
   const res = landCorps(g, bf, best);
   if (!res.ok) { note({ no: 'cannot' }); why(`${you}: landing refused at ${best.name}`); return; }
@@ -3395,6 +3415,10 @@ function crossSea(g: Game, nat: string, slot: number): void {
     g.flags[`st:lodged:${nat}${sfx}`] = best.id + 1;
     if (sea.second) for (const c of bf) if (!c.dead) g.flags[`sf:${c.id}`] = 1;
   }
+  // (Conquerors keep sailing: the quay that has just sent its force is passed over for 'sail.rest' months, and the
+  // staff names the next harbour where a force stands, staff.ts `abroad`; unless its men ashore face an army and
+  // are short, for then this quay feeds them.)
+  if (sailing && !(res.taken && sea.second && lodgment(g, nat, slot)?.short)) g.flags[`st:barren:${nat}:${quay.id}`] = g.turn - FARQUAY.sail.barren + FARQUAY.sail.rest + 1;
 }
 
 /**

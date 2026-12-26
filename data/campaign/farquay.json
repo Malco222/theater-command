@@ -5,5 +5,18 @@
   "leave": [
     "USA",
     "JAP"
-  ]
+  ],
+  "_sail": "Conquerors keep sailing (release 2, the second switch of src/campaign/farquay.ts, g.flags.farsail; nothing of it is read unless both switches are thrown). For a country the first rule serves: 'beyond' true, an enemy corps beside its landmass on a province beyond its stores (game.ts pastStores) is no war by land still to be fought; 'few', nor are enemy corps on or beside that landmass that number no more than this share of its own corps in the field; but more enemy corps than that on or beside ground it holds across the sea are a war by land too, and keep the old reading (an army fighting in a colony, as Italy's in Libya). While its war by land is so done everywhere, and only then: its army abroad's staff lands on any enemy's harbour, 'every' months after a landing and, 'sure' true, without the monthly dice; a harbour taken on its landmass is named for corps within 'marches' and they are called from as far; a quay that has just sent its force is passed over for 'rest' months and one with no beach in reach for 'barren'; its programme builds up to 'slips' troopships at once until they lift 'lift' corps, or 'share' of its corps in the field where that is fewer (a country too small for more than the landing force of three keeps the first rule's one ship at a time).",
+  "sail": {
+    "beyond": true,
+    "few": 0.05,
+    "every": 0,
+    "sure": true,
+    "slips": 2,
+    "lift": 6,
+    "share": 0.05,
+    "marches": 8,
+    "barren": 12,
+    "rest": 2
+  }
 }

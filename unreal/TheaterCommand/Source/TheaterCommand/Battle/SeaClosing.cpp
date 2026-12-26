@@ -14,15 +14,16 @@ namespace SeaClosing
 			const float T = std::clamp((X - A) / (B - A), 0.0f, 1.0f);
 			return T * T * (3.0f - 2.0f * T);
 		}
+		uint32_t Dice(int32_t I, int32_t J, uint32_t Seed)
+		{
+			uint32_t H = static_cast<uint32_t>(I) * 374761393u + static_cast<uint32_t>(J) * 668265263u + Seed * 2246822519u;
+			H = (H ^ (H >> 13)) * 1274126177u;
+			return H ^ (H >> 16);
+		}
 		/** 0 to 1, wandering smoothly over a plane. */
 		float Stray(float X, float Y, uint32_t Seed)
 		{
-			auto At = [Seed](int32_t I, int32_t J)
-			{
-				uint32_t H = static_cast<uint32_t>(I) * 374761393u + static_cast<uint32_t>(J) * 668265263u + Seed * 2246822519u;
-				H = (H ^ (H >> 13)) * 1274126177u;
-				return static_cast<float>((H ^ (H >> 16)) & 0xFFFFu) / 65535.0f;
-			};
+			auto At = [Seed](int32_t I, int32_t J) { return static_cast<float>(Dice(I, J, Seed) & 0xFFFFu) / 65535.0f; };
 			const float Fx = std::floor(X), Fy = std::floor(Y), U = X - Fx, V = Y - Fy, Su = U * U * (3.0f - 2.0f * U), Sv = V * V * (3.0f - 2.0f * V);
 			const int32_t I = static_cast<int32_t>(Fx), J = static_cast<int32_t>(Fy);
 			const float A = At(I, J) + (At(I + 1, J) - At(I, J)) * Su, B = At(I, J + 1) + (At(I + 1, J + 1) - At(I, J + 1)) * Su;
@@ -40,6 +41,12 @@ namespace SeaClosing
 		constexpr double Longest = 0.1, Leap = 3.0, Lately = 5.0;
 		/** How quickly the white comes where the sea reaches her (seconds). [EST] */
 		constexpr float Whitens = 0.3f;
+		/** Along her edge the sea leaps up in about every such stretch (metres) once in so long (seconds), if it comes fast enough to
+		 * throw it this high (metres). [EST] */
+		constexpr double Stretch = 2.7, Turn = 1.05;
+		constexpr float Least = 0.35f;
+		/** How long water thrown up so high is in the air (seconds). */
+		double Airborne(float High) { return 2.0 * std::sqrt(2.0 * High / 9.81); }
 	}
 
 	void Take(const ShipDecks::Grid& Of, Skin& Out)
@@ -138,6 +145,8 @@ namespace SeaClosing
 		{
 			One->assign(Many, 0.0f);
 		}
+		Flies.clear();
+		GoneOn = GoneOver = 0;
 		bBegun = true;
 		bAny = false;
 	}
@@ -154,6 +163,8 @@ namespace SeaClosing
 		}
 		Lies.X += (Lies.WayX * R + Lies.WayY * C) * Lies.Cell;
 		Lies.Y += (Lies.WayY * R - Lies.WayX * C) * Lies.Cell;
+		GoneOn += R;
+		GoneOver += C;
 		for (std::vector<float>* One : { &Lies.Fresh, &Lies.Old, &Lies.Up })
 		{
 			for (int Y = 0; Y < Lies.Down; ++Y)
@@ -276,6 +287,66 @@ namespace SeaClosing
 		bAny = Most > 0.012f;
 	}
 
+	void Water::Throw(double From)
+	{
+		// (each stretch of the sea has its own turns; where one begins and she is there and going fast, the water stands up at the
+		// point where it is most at her. So it is the same water however many pictures a second there are)
+		const int Side = std::max(1, static_cast<int>(std::lround(Stretch / Lies.Cell)));
+		auto First = [Side](int Gone) { return ((-Gone) % Side + Side) % Side - Side; }; // (the stretches lie on the sea, the net goes with her)
+		for (int R0 = First(GoneOn); R0 + 1 < Lies.Down; R0 += Side)
+		{
+			for (int C0 = First(GoneOver); C0 + 1 < Lies.Over; C0 += Side)
+			{
+				const int32_t I = (R0 + GoneOn) / Side, J = (C0 + GoneOver) / Side;
+				const double Late = Turn * (Dice(I, J, 5u) & 0xFFFFu) / 65535.0, Is = std::floor((T + Late) / Turn);
+				if (Is <= std::floor((From + Late) / Turn))
+				{
+					continue;
+				}
+				float Most = 0.0f;
+				size_t Best = 0;
+				for (int R = std::max(R0, 1); R < std::min(R0 + Side, Lies.Down - 1); ++R)
+				{
+					for (int C = std::max(C0, 1); C < std::min(C0 + Side, Lies.Over - 1); ++C)
+					{
+						const size_t K = static_cast<size_t>(R * Lies.Over + C);
+						if (Meets[K] > Most)
+						{
+							Most = Meets[K];
+							Best = K;
+						}
+					}
+				}
+				if (Most < 0.45f)
+				{
+					continue;
+				}
+				const uint32_t Seed = Dice(I, J, 31u + static_cast<uint32_t>(static_cast<int64_t>(Is)));
+				const float Luck = static_cast<float>(Seed & 0xFFu) / 255.0f, Fast = Comes[Best];
+				Thrown One;
+				One.Tall = Most * (1.1f * Ease(0.05f, 0.50f, Fast) + 0.9f * Ease(0.4f, 2.0f, Fast) + 1.1f * Ease(1.5f, 6.0f, Fast)) * (0.35f + 1.45f * Luck * Luck);
+				if (One.Tall < Least)
+				{
+					continue;
+				}
+				const double R = static_cast<double>(static_cast<int>(Best) / Lies.Over) + static_cast<double>((Seed >> 8) & 0xFFu) / 255.0 - 0.5, C = static_cast<double>(static_cast<int>(Best) % Lies.Over) + static_cast<double>((Seed >> 16) & 0xFFu) / 255.0 - 0.5;
+				One.X = Lies.X + (Lies.WayX * R + Lies.WayY * C) * Lies.Cell;
+				One.Y = Lies.Y + (Lies.WayY * R - Lies.WayX * C) * Lies.Cell;
+				One.Born = Is * Turn - Late;
+				One.Wide = (1.9f + 2.0f * static_cast<float>(Seed >> 24) / 255.0f) * (0.6f + 0.4f * std::min(One.Tall, 2.0f));
+				One.Seed = Seed;
+				Flies.push_back(One);
+			}
+		}
+		std::erase_if(Flies, [this](const Thrown& Of) { return T - Of.Born >= Airborne(Of.Tall); });
+		Lies.Leaps.clear();
+		for (const Thrown& Of : Flies)
+		{
+			const float Since = static_cast<float>(std::max(T - Of.Born, 0.0) / Airborne(Of.Tall));
+			Lies.Leaps.push_back({ Of.X, Of.Y, Of.Tall * 4.0f * Since * (1.0f - Since), Of.Wide * (0.65f + 0.55f * Since), Ease(0.0f, 0.12f, Since) * Ease(1.0f, 0.55f, Since), Of.Seed });
+		}
+	}
+
 	void Water::Step(double Now, const Skin& Hers, const Pose& Is, double Been)
 	{
 		if (!Hers.Good())
@@ -300,6 +371,7 @@ namespace SeaClosing
 				Go(0.1);
 			}
 			T = Now;
+			Throw(Now); // (its leaps begin with the next picture: how fast she goes isn't known yet)
 			return;
 		}
 		if (Gone < 1.0e-6)
@@ -317,6 +389,7 @@ namespace SeaClosing
 		}
 		T = Now;
 		Last = Is;
+		Throw(Began);
 	}
 
 	void Water::Fade(double Now)
@@ -335,5 +408,6 @@ namespace SeaClosing
 			Go(Gone / Many);
 		}
 		T = Now;
+		Throw(Now);
 	}
 }
