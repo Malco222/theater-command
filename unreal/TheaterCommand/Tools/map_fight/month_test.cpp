@@ -220,10 +220,10 @@ int main(int Many, char** Word)
 		for (const FViewCorps& Unit : Told.Before.Corps) { Hands->WatchStood.Add(Unit.Id, Unit.Region); }
 		// (as MonthPlayed begins it)
 		Hands->WatchIndex = Hands->NearShown = 0;
-		Hands->bWatchEvery = true;
+		Hands->bEnemyMoves = false;
 		Hands->PickNearStops(); // (as it would be without a battle)
 		const double Without = SecondsOf(Hands->NearPauses);
-		Hands->bWatchEvery = false;
+		Hands->bEnemyMoves = true;
 		Hands->PickNearStops();
 		int32 NearCount = 0;
 		for (int32 K = 0; K < Told.Steps.Num(); ++K) { NearCount += Hands->IsShownNearStep(K) ? 1 : 0; }
