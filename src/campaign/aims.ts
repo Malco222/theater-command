@@ -224,6 +224,16 @@ const rests = (g: Game, id: number): boolean => (g.flags[`aim:rest:${id}`] ?? 0)
  */
 const nextToHold = (g: Game, nat: string, not = -1): Region | undefined => { const out = toHold(g, nat).filter((r) => r.id !== not); return out.find((r) => !rests(g, r.id)) ?? (inPeril(g, nat) ? out[0] : undefined); };
 
+/** The worthiest city he holds that is none of his home's and has an enemy, his ground or his army, right beside it. `not`: never this one. */
+function cityWonInDanger(g: Game, nat: string, not: number): Region | undefined {
+  const near = (x: Region): boolean => atWar(g, nat, x.ctrl) || x.units.some((c) => !c.dead && atWar(g, nat, c.nat));
+  return g.regions.filter((r) => {
+    if (r.ctrl !== nat || r.id === not || homeOf(r, nat) || rests(g, r.id)) return false;
+    const size = townSize(g, r);
+    return (size === 'capital' || size === 'city') && r.nb.some((j) => near(g.regions[j]));
+  }).sort((a, b) => b.vp - a.vp || a.id - b.id)[0];
+}
+
 // ---- A campaign on the map, for a great power at war ---------------------------------------------------------------
 // (The campaign playtest of 24 December 2026, second look, finding 8: "One aim for four years. Britain January 1942 to
 // 1945: 'Germany beaten' ... there is enough to do and no one says what for"; and the night the aims were built
@@ -1203,7 +1213,11 @@ function nextOf(g: Game, nat: string): AimKept | null {
   // (The playtest of whole campaigns, 26 December 2026, find 9: "Build at home" with Helsinki under siege, and in Athens
   // with German troops next door.) Pressed at home with nothing else to name, the place to hold is his capital again.
   if (!a && pressed) { const seat = toHold(g, nat)[0], r = row('hold'); if (seat && r && (seat.id === g.nations[nat].capital || !rests(g, seat.id))) a = laid(r, seat.id, 0); }
-  a = a ?? make(row('goal'), -1, 'wait') ?? (pressed ? null : make(row('rival'), -1, 'wait')) ?? (beside ? pick('wait', false) : null) ?? pick(spot, true) ?? (beside ? pick('wait', true) : null);
+  a = a ?? make(row('goal'), -1, 'wait') ?? (pressed ? null : make(row('rival'), -1, 'wait')) ?? (beside ? pick('wait', false) : null);
+  // (Brazil in April 1942, Lima taken and an American army beside it: "Build at home".) Before the chores of every month,
+  // a city he has taken that an enemy stands right beside.
+  if (!a && beside) { const won = cityWonInDanger(g, nat, notAt('hold')), r = row('hold'); if (won && r) a = laid(r, won.id, 0); }
+  a = a ?? pick(spot, true) ?? (beside ? pick('wait', true) : null);
   return a;
 }
 
