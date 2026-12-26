@@ -438,6 +438,96 @@ int main()
 		}
 		Check(bFalls, "and lets it go smoothly over the last " + Num(LetGo) + " s");
 	}
+	// ---- The same plume as billows (tc.Map.TrueSmoke): a heap of painted lumps in place of the ribbon of soft discs.
+	{
+		using Lumps = std::vector<FBillow>;
+		auto Whole = [](const FFire& Lies, int Count, double GirthOf, double Now, double Seed)
+		{
+			Lumps Out;
+			Heap(Lies, Count, GirthOf, Now, Seed, [&Lies](double) { return Lies; }, [&Out](const FBillow& One) { Out.push_back(One); });
+			return Out;
+		};
+		for (int Class = 0; Class < 4; ++Class)
+		{
+			const std::string Name = Names[Class];
+			const double G = Girth(Class);
+			for (const double Pace : { 0.0, 0.5, 1.0 })
+			{
+				const bool bWay = Pace > 0.0;
+				const FFire Lies = Fire(Pace, 0.0);
+				for (int Far = 0; Far < 3; ++Far)
+				{
+					const int Count = Billows(Far, bWay);
+					if (Count == 0)
+					{
+						Check(Far == 2 && !bWay, Name + ": from high up a ship lying still shows none");
+						continue;
+					}
+					const std::string Case = Name + ", pace " + Num(Pace) + ", " + std::to_string(Count) + " billows";
+					bool bOrder = true, bThin = true, bNoLight = true, bInside = true;
+					double WorstGap = 0.0, MostJump = 0.0, YoungestOff = 0.0, Broadest = 0.0;
+					Lumps Was;
+					for (int Frame = 0; Frame < 480; ++Frame)
+					{
+						const Lumps Now = Whole(Lies, Count, G, 40.0 + Frame / 60.0, 0.31);
+						for (size_t K = 0; K < Now.size(); ++K)
+						{
+							const FBillow& One = Now[K];
+							bThin = bThin && One.Puff.Thick >= 0.0 && One.Puff.Thick <= 1.0 && One.Worn >= 0.0 && One.Worn <= 1.0;
+							bNoLight = bNoLight && One.Ink.R < 0.75 && One.Ink.R - One.Ink.B < 0.12;
+							bInside = bInside && One.Puff.Astern <= BillowTrail * Lies.Reach + 1.0e-9 && std::fabs(One.Aside) <= 0.4 * One.Puff.Size + 1.0e-9;
+							Broadest = std::max(Broadest, One.Puff.Size);
+							if (K > 0)
+							{
+								const FBillow& Older = Now[K - 1];
+								bOrder = bOrder && Older.Worn > One.Worn;
+								const double DX = Older.Puff.Astern - One.Puff.Astern, DZ = Older.Puff.Rise - One.Puff.Rise, DW = Older.Puff.Lee - One.Puff.Lee;
+								WorstGap = std::max(WorstGap, std::sqrt(DX * DX + DZ * DZ + DW * DW) / (Older.Puff.Size + One.Puff.Size));
+							}
+							for (const FBillow& Before : Was)
+							{
+								if (Before.Own == One.Own)
+								{
+									// (told from the last frame by its own number: it has moved on by a sixtieth of a second, and no more)
+									MostJump = std::max({ MostJump, std::fabs(Before.Puff.Astern - One.Puff.Astern), std::fabs(Before.Puff.Rise - One.Puff.Rise), std::fabs(Before.Aside - One.Aside), std::fabs(Before.Puff.Size - One.Puff.Size), 0.25 * std::fabs(Before.Puff.Thick - One.Puff.Thick) });
+								}
+							}
+						}
+						if (!Now.empty())
+						{
+							YoungestOff = std::max(YoungestOff, Now.back().Puff.Astern);
+						}
+						Was = Now;
+					}
+					Check(bOrder, Case + ": the oldest is drawn first, so that the new smoke lies over the old");
+					Check(bThin && bInside, Case + ": each within what can be drawn, and none thrown wide of the plume");
+					Check(bNoLight, Case + ": none bright or warm enough to be taken for a light by night");
+					Check(WorstGap < 0.8, Case + ": every billow lies over its neighbour, with no gap to see the sea through (" + Num(WorstGap) + " of their two breadths)");
+					Check(MostJump < 0.03, Case + ": and none jumps from one frame to the next (" + Num(MostJump) + " of her length)");
+					Check(YoungestOff < 0.12, Case + ": the newest is at the funnel's mouth (" + Num(YoungestOff) + ")");
+					Check(Broadest < 0.36, Case + ": and the broadest a third of her length across the half (" + Num(Broadest) + ")");
+				}
+			}
+		}
+		const FFire Best = Fire(1.0, 0.0), Forced = Fire(0.6, Hard);
+		// (nothing is kept from frame to frame: the picture is the clock's, whatever was drawn before)
+		const Lumps One = Whole(Best, 14, 1.0, 77.7, 0.31), Two = Whole(Best, 14, 1.0, 77.7, 0.31), Other = Whole(Best, 14, 1.0, 77.7, 0.6);
+		bool bSame = One.size() == Two.size() && One.size() >= 13;
+		for (size_t K = 0; bSame && K < One.size(); ++K)
+		{
+			bSame = One[K].Own == Two[K].Own && One[K].Puff.Astern == Two[K].Puff.Astern && One[K].Aside == Two[K].Aside;
+		}
+		Check(bSame, "the same at the same moment, whatever the frame rate");
+		Check(!One.empty() && !Other.empty() && One.front().Own != Other.front().Own, "and no two funnels' plumes alike");
+		// (she begins to work up to speed: the dark leaves the funnel and goes down the plume, and the old smoke stays pale)
+		Lumps Turning;
+		Heap(Best, 18, 1.0, 50.0, 0.2, [&](double Ago) { return Ago < 1.0 ? Carries(Best, Forced, 1.0) : Best; }, [&Turning](const FBillow& Lump) { Turning.push_back(Lump); });
+		Check(Turning.size() > 12 && Turning.back().Ink.R < 0.45 && Turning.front().Ink.R > 0.55, "dark smoke goes down the plume from the funnel: what left her before stays as it was");
+		Check(Whole(Best, 0, 1.0, 5.0, 0.1).empty() && Whole(Best, 14, Girth(4), 5.0, 0.1).empty(), "no billows asked, or a submarine: none");
+		Check(Billows(-2, true) == 18 && Billows(9, true) == 15 && Billows(0, true) > Billows(1, true) && Billows(1, true) > Billows(2, true), "fewer the further off, and a level out of range is held");
+		// (each billow is one or two pictures of the sheet: 3,200 is the room all the map's smoke has)
+		Check(MostBillows * 2 <= 1400 && 3 * 3 * Billows(0, true) + 30 * Billows(1, true) <= MostBillows, "what the fleets may take: under half the room all the map's billows have, and enough for thirty ships at sea in sight");
+	}
 	// Every puff of a plume followed frame by frame down two real courses, as the map lays it (CampaignMapActor.cpp,
 	// UpdateSmoke): the fire of the moment for where it lies, the fire that made it for how thick and dark it is.
 	{

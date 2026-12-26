@@ -41,6 +41,8 @@ namespace TrueSea
 
 	/** A ship's wake over it (M_Wake's "Foam" and "Band"): the churned water under the foam was matched to the pale sea, and lay on dark water like a beam of light. */
 	inline const FLinearColor WakeFoam(0.54f, 0.6f, 0.62f), WakeBand(0.13f, 0.3f, 0.31f);
+	/** And how that foam breaks up (M_Wake's "Centre", "Contrast" and "Sharp", 0.23, 2.4 and 3 as it comes): by those it is whole for half a length astern of her, which on dark water is a white road. With these the water shows through it from the stern on. Only with tc.Map.ShipRide, which Brian is asked about apart. */
+	inline constexpr float WakeCentre = 0.305f, WakeContrast = 3.9f, WakeSharp = 2.3f;
 
 	/** Whether the map asks for it: the switch, or the launch word. Asked once, the same from then on. */
 	bool On();
