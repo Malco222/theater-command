@@ -11524,10 +11524,11 @@ namespace
 						Build = Controller->GetSession()->BuildBoard(Controller->GetMap()->GetSelectedRegion());
 					}
 					const bool bBuildBoard = Build.bValid;
-					auto TabButton = [this, &ProvinceTab](const FString& Label, int32 Tab)
+					auto TabButton = [this, &ProvinceTab](const FString& Label, int32 Tab, const TCHAR* Tip)
 					{
 						const bool bOn = ProvinceTab == Tab;
 						return SNew(SButton).ButtonStyle(bOn ? &EndMonthStyle : &PlainButton).ContentPadding(FMargin(10.0f, 4.0f)).IsFocusable(false)
+							.ToolTipText(FText::FromString(Tip))
 							.OnClicked_Lambda([this, Tab]() { if (Controller.IsValid()) { Controller->SetProvinceTab(Tab); } return FReply::Handled(); })
 							[
 								SNew(STextBlock).Text(FText::FromString(Label)).Font(SmallCaps()).ColorAndOpacity(bOn ? BrightBrass : Muted)
@@ -11540,22 +11541,22 @@ namespace
 						TSharedRef<SWrapBox> Tabs = SNew(SWrapBox).UseAllottedSize(true).InnerSlotPadding(FVector2D(5.0f, 5.0f));
 						if (bGlance)
 						{
-							Tabs->AddSlot()[TabButton(TEXT("AT A GLANCE"), 3)];
+							Tabs->AddSlot()[TabButton(TEXT("AT A GLANCE"), 3, TEXT("The town at a glance: who guards it, its guns against aircraft, its harbor and what is on order there."))];
 						}
 						if (Recruits.Num() > 0)
 						{
-							Tabs->AddSlot()[TabButton(FString::Printf(TEXT("%s  %d"), ACampaignPlayerController::IsUnitBoardStyle() ? TEXT("TROOPS") : TEXT("ORDER"), Recruits.Num()), 1)];
+							Tabs->AddSlot()[TabButton(FString::Printf(TEXT("%s  %d"), ACampaignPlayerController::IsUnitBoardStyle() ? TEXT("TROOPS") : TEXT("ORDER"), Recruits.Num()), 1, TEXT("The troops you can raise here. The number is how many kinds."))];
 						}
 						if (bBuildTab)
 						{
-							Tabs->AddSlot()[TabButton(TEXT("BUILD"), 2)];
+							Tabs->AddSlot()[TabButton(TEXT("BUILD"), 2, TEXT("What you can build in this town and the ground round it."))];
 						}
 						else if (Works.Num() > 0)
 						{
 							// (on ground that is not the player's there is nothing to build: what is offered there is an order)
-							Tabs->AddSlot()[TabButton(FString::Printf(TEXT("%s  %d"), Recruits.Num() > 0 ? TEXT("BUILD") : TEXT("ORDERS"), Works.Num()), 2)];
+							Tabs->AddSlot()[TabButton(FString::Printf(TEXT("%s  %d"), Recruits.Num() > 0 ? TEXT("BUILD") : TEXT("ORDERS"), Works.Num()), 2, TEXT("What you can build here or order done. The number is how many."))];
 						}
-						Tabs->AddSlot()[TabButton(TEXT("PROVINCE"), 0)];
+						Tabs->AddSlot()[TabButton(TEXT("PROVINCE"), 0, TEXT("The province itself: what it pays, its ground, its supply and its neighbors."))];
 						ProvinceBox->AddSlot().AutoHeight().Padding(0.0f, 12.0f, 0.0f, 0.0f)[Tabs];
 					}
 					else
@@ -12151,9 +12152,10 @@ namespace
 						];
 					}
 				}
-				auto OrderButton = [this](const TCHAR* Label, bool bOn, TFunction<void()> Do)
+				auto OrderButton = [this](const TCHAR* Label, bool bOn, TFunction<void()> Do, const TCHAR* Tip = TEXT(""))
 				{
 					return SNew(SButton).ButtonStyle(bOn ? &EndMonthStyle : &PlainButton).ContentPadding(FMargin(11.0f, 4.0f)).IsFocusable(false)
+						.ToolTipText(FText::FromString(Tip))
 						.OnClicked_Lambda([Do]() { Do(); return FReply::Handled(); })
 						[
 							SNew(STextBlock).Text(FText::FromString(Label)).Font(SmallCaps()).ColorAndOpacity(bOn ? BrightBrass : Muted)
@@ -12261,7 +12263,7 @@ namespace
 					// (tc.UI.UnitBoard, the Mac's pictures of 9 December: the orders stand in a wrap box now, which has no stretching gap: PUT DOWN follows the chips.)
 					TrayOrders->AddSlot().Padding(22.0f, 0.0f, 8.0f, 0.0f)
 					[
-						OrderButton(TEXT("PUT DOWN"), false, [this]() { if (Controller.IsValid()) { Controller->PutDownFleet(); } })
+						OrderButton(TEXT("PUT DOWN"), false, [this]() { if (Controller.IsValid()) { Controller->PutDownFleet(); } }, TEXT("Lets the fleet go: it keeps the orders it has. (Esc)"))
 					];
 
 					Cards->ClearChildren();
@@ -12349,33 +12351,36 @@ namespace
 					// (Version 58, the grand campaign: whoever stands a month digs in unasked, so there are two orders, not three)
 					TrayOrders->AddSlot().Padding(0.0f, 0.0f, 5.0f, 0.0f)
 					[
-						OrderButton(TEXT("STAND AND DIG IN"), Army.Posture != TEXT("back"), [this]() { if (Controller.IsValid()) { Controller->SetStance(TEXT("stand")); } })
+						OrderButton(TEXT("STAND AND DIG IN"), Army.Posture != TEXT("back"), [this]() { if (Controller.IsValid()) { Controller->SetStance(TEXT("stand")); } },
+							TEXT("If it is attacked, this army fights where it stands. Left there for a whole month, without marching or attacking, it digs in: a line that is dug in and fed is hard to break."))
 					];
 				}
 				else
 				{
 				TrayOrders->AddSlot().Padding(0.0f, 0.0f, 5.0f, 0.0f)
 				[
-					OrderButton(TEXT("STAND"), Army.Posture == TEXT("stand"), [this]() { if (Controller.IsValid()) { Controller->SetStance(TEXT("stand")); } })
+					OrderButton(TEXT("STAND"), Army.Posture == TEXT("stand"), [this]() { if (Controller.IsValid()) { Controller->SetStance(TEXT("stand")); } },
+						TEXT("If it is attacked, this army fights where it stands."))
 				];
 				TrayOrders->AddSlot().Padding(0.0f, 0.0f, 5.0f, 0.0f)
 				[
-					OrderButton(TEXT("DIG IN"), Army.Posture == TEXT("dig"), [this]() { if (Controller.IsValid()) { Controller->SetStance(TEXT("dig")); } })
+					OrderButton(TEXT("DIG IN"), Army.Posture == TEXT("dig"), [this]() { if (Controller.IsValid()) { Controller->SetStance(TEXT("dig")); } },
+						TEXT("After a whole month on this ground it defends a quarter stronger."))
 				];
 				}
 				TrayOrders->AddSlot().Padding(0.0f, 0.0f, 22.0f, 0.0f)
 				[
-					OrderButton(TEXT("FALL BACK"), Army.Posture == TEXT("back"), [this]() { if (Controller.IsValid()) { Controller->SetStance(TEXT("back")); } })
+					OrderButton(TEXT("FALL BACK"), Army.Posture == TEXT("back"), [this]() { if (Controller.IsValid()) { Controller->SetStance(TEXT("back")); } },
+						TEXT("If it is attacked at odds it cannot hold, this army goes back whole instead of fighting. An army told to give ground leaves its fieldworks."))
 				];
-				TrayOrders->AddSlot().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 9.0f, 0.0f)
-				[
-					SNew(STextBlock).Text(FText::FromString(TEXT("Travel:"))).Font(Font(TEXT("Regular"), 10)).ColorAndOpacity(Muted)
-				];
+				// (The word "Travel:" stood here since BY RAIL was beside BY SEA. Alone it seemed to head the whole rest of the line, NO
+				// DRAFTS and the town's orders with it.)
 				// (Ruling 118: the BY RAIL switch is gone. Inside the march's reach a right-click marches; beyond it a
 				// right-click takes the train. The line under the chips says what the trains will do.)
 				TrayOrders->AddSlot()
 				[
-					OrderButton(TEXT("BY SEA"), Army.bBySea, [this]() { if (Controller.IsValid()) { Controller->ToggleSea(); } })
+					OrderButton(TEXT("BY SEA"), Army.bBySea, [this]() { if (Controller.IsValid()) { Controller->ToggleSea(); } },
+						TEXT("Sends this army by ship from the port it stands in: press here, then right-click a friendly port, or an enemy coast to land on."))
 				];
 				// Drafts: taken as they come, or none, to keep the veterans together.
 				TrayOrders->AddSlot().Padding(22.0f, 0.0f, 0.0f, 0.0f)
@@ -12495,14 +12500,15 @@ namespace
 							SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(11.0f, 4.0f)).IsFocusable(false).IsEnabled(Army.bQuietCan)
 							.OnClicked_Lambda([this, QuietAct = Army.QuietAction]() { if (Controller.IsValid()) { Controller->UnitCardOrder(QuietAct); } return FReply::Handled(); })
 							[
-								SNew(STextBlock).Text(Army.QuietButton).Font(SmallCaps()).ColorAndOpacity(Army.bQuietCan ? BrightBrass : Muted)
+								SNew(STextBlock).Text(Army.QuietButton).Font(SmallCaps()).ColorAndOpacity(Army.bQuietCan ? Muted : Faint)
 							]
 						]
 					];
 				}
 				TrayOrders->AddSlot().Padding(Army.PendingButton.IsEmpty() ? 22.0f : 0.0f, 0.0f, 8.0f, 0.0f)
 				[
-					OrderButton(Army.bLook ? TEXT("CLOSE") : TEXT("PUT DOWN"), false, [this, bLook = Army.bLook]() { if (Controller.IsValid()) { if (bLook) { Controller->StopLooking(); } else { Controller->PutDownArmy(); } } })
+					OrderButton(Army.bLook ? TEXT("CLOSE") : TEXT("PUT DOWN"), false, [this, bLook = Army.bLook]() { if (Controller.IsValid()) { if (bLook) { Controller->StopLooking(); } else { Controller->PutDownArmy(); } } },
+						Army.bLook ? TEXT("Puts this card away. (Esc)") : TEXT("Lets the army go: it keeps the orders it has. (Esc)"))
 				];
 
 				Cards->ClearChildren();
