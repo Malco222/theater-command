@@ -280,6 +280,8 @@ namespace ShipCrew
 			int Of = 0;
 			uint32_t Seed = 0;
 			float Tall = 1.f;
+			Job For = Job::Hand; // (what he wears until he comes up again: Man::For, Man::bCap)
+			bool bCap = false;
 			Place At, Goes;
 			double Facing = 0.0, Bearing = 0.0, SeaZ = 0.0;
 			Move Does = Move::Drop, Did = Move::Drop;

@@ -427,6 +427,14 @@ namespace ShipCrew
 		L.Goes = { Her.How.Goes.X * 0.8 + Out.X * Speed, Her.How.Goes.Y * 0.8 + Out.Y * Speed, Rise };
 		L.Facing = std::atan2(Out.Y, Out.X) + 0.5 * (Own(Seed, 21) - 0.5);
 		L.Bearing = L.Facing + 0.9 * (Own(Seed, 22) - 0.5);
+		// (dressed as he was aboard)
+		for (const Man& M : Her.Men.Men())
+		{
+			if (M.Seed != Seed) continue;
+			L.For = M.For;
+			L.bCap = M.bCap;
+			break;
+		}
 		Water.push_back(L);
 	}
 
@@ -568,7 +576,7 @@ namespace ShipCrew
 					L.Rights = 0.0;
 					Do(Move::Tread);
 					L.Over = 1.0;
-					L.Until = 72.0 + 120.0 * Own(L.Seed, 23);
+					L.Until = 60.0;
 				}
 				else if (L.Does == Move::Drop)
 				{
@@ -576,10 +584,10 @@ namespace ShipCrew
 					L.Goes.Z -= Gravity * Step;
 					if (L.At.Z > L.SeaZ) continue;
 					L.At.Z = L.SeaZ;
-					// (straight off her side, still as he sat on it or nearly, he goes under so: he does not stand up on the water
-					// first. So does whoever goes on as the scene's man, who comes up out of it)
+					// (he goes under as he fell, or as he sat if he has only just come off her side. Until 26 December he stood
+					// upright on the sea's face for a moment, his hands at his chest, and sank from there: Move::Plunge)
 					const bool bSits = L.Rights > 0.55;
-					L.bGoes = bSits || L.Scene >= 0;
+					L.bGoes = true;
 					if (L.Scene >= 0)
 					{
 						const auto Hers = Ships.find(L.Scene);
@@ -595,23 +603,6 @@ namespace ShipCrew
 						L.Since = Sat;
 						L.Over = 1.0 - Rose;
 					}
-					if (L.bGoes) continue;
-					Do(Move::Plunge);
-					L.Over = 0.6;
-				}
-				else if (L.Does == Move::Plunge)
-				{
-					// (the way he had on is soon off him)
-					L.At.X += L.Goes.X * 0.25 * Step;
-					L.At.Y += L.Goes.Y * 0.25 * Step;
-					if (L.Since < LongOf(Move::Plunge)) continue;
-					if (!bOwnWater)
-					{
-						L.Until = -1.0;
-						break;
-					}
-					Do(Move::Swim);
-					L.Until = 12.0 + 30.0 * Own(L.Seed, 23);
 				}
 				else if (L.Does == Move::Swim)
 				{
@@ -629,7 +620,13 @@ namespace ShipCrew
 					if (L.bUnder)
 					{
 						L.At.Z = L.SeaZ - SeaSailors::StillUnder(L.Since);
-						L.bUnder = L.Since < 5.0;
+						if (L.Since < 3.0) continue;
+						// (up and his breath back: away from her)
+						L.bUnder = false;
+						L.At.Z = L.SeaZ;
+						Do(Move::Swim);
+						L.Until = 12.0 + 30.0 * Own(L.Seed, 23);
+						continue;
 					}
 					if (L.Since > L.Until) L.At.Z -= 0.3 * Step;
 					if (L.Since > L.Until + 6.0)
@@ -910,7 +907,8 @@ namespace ShipCrew
 			}
 			S.Tall = L.Tall;
 			Shown(M, S.A, S.B, S.Share);
-			Put(Out, Count, L.Of, Job::Hand, L.Seed, true, false, S, L.bLast ? &L.Last : nullptr);
+			const bool bSwims = L.Does == Move::Swim || L.Does == Move::Tread; // (his helmet and coat are gone when he comes up)
+			Put(Out, Count, L.Of, bSwims ? Job::Hand : L.For, L.Seed, bSwims, !bSwims && L.bCap, S, L.bLast ? &L.Last : nullptr);
 			L.Last = S;
 			L.bLast = true;
 			++Out.InWater;

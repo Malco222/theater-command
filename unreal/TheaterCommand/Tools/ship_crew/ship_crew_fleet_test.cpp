@@ -301,6 +301,11 @@ namespace
 			F.End(Out);
 			Check(Name, Out, F, Dt);
 			InWater = std::max(InWater, Out.InWater);
+			// (nobody is shown by the clip that begins upright on the sea's face, however far he fell)
+			for (const Picture::Row& R : Out.Rows)
+			{
+				for (const Drawn& M : R.Men) Hold(M.Now.A < FirstPose(Move::Plunge) || M.Now.A >= FirstPose(Move::Plunge) + PosesOf(Move::Plunge), Name, "a man stands on the sea before he sinks");
+			}
 			// (whoever is the scene's from here on is drawn until he is under, on his way down all the while. Until 26 December he
 			// was gone the moment he touched the water, and the scene's man stood up on it in his place)
 			for (auto& [Whose, His] : Mine)
