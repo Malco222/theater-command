@@ -1,5 +1,6 @@
 // (The Pacific playtest, 24 December 2026.) The words of advice to corps that have no supplies. Words only: nothing
 // here decides who is fed, and no rule reads it. The 3D game's to-do list prints it (campaign-bridge.ts).
+import { shipWords } from './forgotten';
 import { allied, byLorry, storesEnd } from './game';
 import { closedTo, numberWord } from './navy';
 import { seaWhat } from './sea-words';
@@ -19,7 +20,7 @@ export function unfedAdvice(s: Game, me: string, regs: number[], one: boolean): 
   const ours = (r: Region): boolean => r.ctrl === me || allied(s, r.ctrl, me);
   const it = one ? 'it' : 'them';
   const shutSeas = new Set<string>(), openSeas = new Set<string>(), bare = new Set<string>(), take = new Set<string>();
-  const far = new Map<string, number>(), back = new Set<string>();
+  const far = new Map<string, number>(), back = new Set<string>(), barred = new Set<string>();
   let road = false, bySea = false;
   for (const id of [...new Set(regs)]) {
     const seen = new Set<number>([id]), q = [id];
@@ -28,7 +29,9 @@ export function unfedAdvice(s: Game, me: string, regs: number[], one: boolean): 
     // fleet on the Red Sea" or to be lifted off by sea. The harbour was open: no lorry goes that far from it.)
     if (storesEnd(s, me, s.regions[id])) {
       far.set(s.regions[id].name, byLorry(s.regions[id], me));
-      const fed = q.find((k) => k !== id && s.supply[me]?.[k]);
+      // (Ground that is still fed as the month ends, for that is when they are counted: Kassala, the next province back, lost
+      // its lorries that very month, and the corps that had marched there laid down its arms all the same.)
+      const eats = (k: number): boolean => k !== id && !!s.supply[me]?.[k], fed = q.find((k) => eats(k) && !storesEnd(s, me, s.regions[k], true)) ?? q.find(eats);
       if (fed !== undefined) back.add(s.regions[fed].name);
       continue;
     }
@@ -36,7 +39,11 @@ export function unfedAdvice(s: Game, me: string, regs: number[], one: boolean): 
     if (ports.length) {
       bySea = true;
       const shut = ports.flatMap((r) => r.seas).filter((z) => closedTo(s, z, me));
-      if (shut.length) for (const z of shut) shutSeas.add(seaWhat(s.seas[z].name)); else openSeas.add(seaWhat(s.seas[ports[0].seas[0]].name));
+      if (shut.length) for (const z of shut) shutSeas.add(seaWhat(s.seas[z].name)); else {
+        // (The same Italians: the Red Sea was open and Suez shut, so no fleet there would have brought a ship in.)
+        const way = shipWords(s, me, s.regions[id]);
+        if (way) barred.add(way); else openSeas.add(seaWhat(s.seas[ports[0].seas[0]].name));
+      }
     } else if (!q.some((k) => s.regions[k].nb.some((n) => !seen.has(n)))) {
       // Ground that ends at the water on every side, with no harbour on it.
       bySea = true;
@@ -55,10 +62,13 @@ export function unfedAdvice(s: Game, me: string, regs: number[], one: boolean): 
     out.push(`${who} ${at} too far from your last railway or port: on such ground lorries carry supplies ${numberWord(Math.max(...far.values()))} provinces past it. March ${it} back${back.size ? ` towards ${[...back].slice(0, 2).join(' or ')}` : ' to ground your supplies reach'}.`);
     if (far.size === new Set(regs).size) return out[0];
   }
-  if (road) out.push(take.size > 0 && take.size <= 3 ? `March ${it} back to ground your supplies reach, or take ${[...take].join(' or ')}: enemy ground there cuts the road.` : `March ${it} back to ground your supplies reach, or take the ground that cuts the road.`);
+  if (road && far.size) out.push(`Enemy ground cuts the road to the others: take ${take.size > 0 && take.size <= 3 ? [...take].join(' or ') : 'it'}, or march them back as well.`);
+  else if (road) out.push(take.size > 0 && take.size <= 3 ? `March ${it} back to ground your supplies reach, or take ${[...take].join(' or ')}: enemy ground there cuts the road.` : `March ${it} back to ground your supplies reach, or take the ground that cuts the road.`);
+  // (Said once for all of them, and only where no sea he could open himself is named.)
+  if (barred.size && !shutSeas.size && !openSeas.size) out.push([...barred][0]);
   if (shutSeas.size) out.push(`${road ? 'For those across the water, no' : 'No'} supply ship gets through: the enemy holds ${list([...shutSeas].slice(0, 3))}. Put a fleet there to open it, or lift ${road ? 'them' : it} off by sea.`);
-  else if (openSeas.size) out.push(`${road ? 'Those across the water are' : one ? 'It is' : 'They are'} fed by sea: keep a fleet on ${list([...openSeas].slice(0, 3))} so the supply ships get through, or lift ${road ? 'them' : it} off by sea.`);
-  if (bare.size && !shutSeas.size && !openSeas.size) out.push(`There is no harbour at ${list([...bare].slice(0, 3))} to land supplies: lift ${it} off by sea, or take a harbour.`);
+  else if (openSeas.size) out.push(`${road ? 'Those across the water are' : far.size ? 'The others are' : one ? 'It is' : 'They are'} fed by sea: keep a fleet on ${list([...openSeas].slice(0, 3))} so the supply ships get through, or lift ${road ? 'them' : it} off by sea.`);
+  if (bare.size && !shutSeas.size && !openSeas.size && !barred.size) out.push(`There is no harbour at ${list([...bare].slice(0, 3))} to land supplies: lift ${it} off by sea, or take a harbour.`);
   return out.length ? out.join(' ') : `March ${it} back to ground your supplies reach, or take the ground that cuts the road.`;
 }
 

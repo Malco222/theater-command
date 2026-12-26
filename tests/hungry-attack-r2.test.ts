@@ -58,4 +58,12 @@ describe('corps that stand too far from the last railway or port', () => {
     const said = unfedAdvice(g, 'ITA', [w.id], true);
     expect(said).toMatch(/^It stands too far from your last railway or port: on such ground lorries carry supplies (?:two|three) provinces past it\. March it back towards (?:Kassala|Gedaref|Gallabat)\.$/);
   }, 60000);
+
+  // (The same war, January 1941: the Red Sea was open and Suez shut, and the row said "keep a fleet on the Red Sea".)
+  it('hear of the strait that is shut, where the sea beside them is open', () => {
+    const g = sudan(), m = g.regions.find((r) => r.name === 'Massawa')!;
+    const said = unfedAdvice(g, 'ITA', [m.id], true);
+    expect(said).toMatch(/strait/);
+    expect(said).not.toMatch(/keep a fleet/);
+  }, 60000);
 });

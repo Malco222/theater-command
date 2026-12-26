@@ -196,7 +196,7 @@ export function cutOffPlaces(g: Game, nat: string, shut: Set<number>): CutOff[] 
  * months a wrecked one is out of use, or the seas on the shortest way there that the enemy holds. '' where the lanes
  * are open, and the ships come with the next month.
  */
-function shipWords(g: Game, nat: string, r: Region): string {
+export function shipWords(g: Game, nat: string, r: Region): string {
   if (!g.nations[nat].seaSupply && g.nations[nat].sealift <= 0) return 'Your country has no ships to bring them stores.';
   // (By the ground, not the town: ships land the stores of an army round a town it has not taken as well, game.ts computeSupply.)
   const ports = friendlyRound(g, nat, r.id).filter((x) => x.port && x.seas.length > 0);
