@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of e58e64bb4 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of e6f4a647b 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -79272,7 +79272,7 @@
           if (!mine6) headline(g2, "info", `${who} kept its word to you: its troops hold ${at(g2, v.at)}.`, ally, v.at, { head: `${who} kept its word to you` });
         } else if (v.named && allied(g2, v.by, fieldCtrl(g2, g2.regions[v.at]))) {
           const by2 = fieldCtrl(g2, g2.regions[v.at]);
-          close2(g2, v, "off");
+          close2(g2, v, "off", `${by2 === me ? "You" : Name2(g2, by2)} took ${at(g2, v.at)} first.`);
           if (!mine6 && by2 !== me) headline(g2, "info", `${Name2(g2, by2)} took ${at(g2, v.at)} first. ${who} need not land there any more, and its promise falls away.`, ally, v.at);
         } else if (g2.turn >= v.last) broke(g2, v, whyNoLanding(g2, v));
         continue;
@@ -79285,18 +79285,21 @@
           continue;
         }
         if (r && allied(g2, v.by, fieldCtrl(g2, r))) {
-          close2(g2, v, "off");
+          const by2 = fieldCtrl(g2, r), first2 = `${by2 === me ? "You" : Name2(g2, by2)} took ${at(g2, r.id)} first.`;
+          close2(g2, v, "off", first2);
+          if (mine6) headline(g2, "info", `${first2} ${who} does not hold your promise of an attack there against you, and it falls away.`, ally, r.id, { head: `Your promise to ${The2(g2, ally)} falls away` });
+          else headline(g2, "info", `${first2} ${who} need not attack there any more, and its promise falls away.`, ally, r.id);
           continue;
         }
         if (g2.turn >= v.last) {
           if (mine6 && v.reach && r && !r.nb.some((n) => allied(g2, me, fieldCtrl(g2, g2.regions[n])))) {
-            close2(g2, v, "off");
+            close2(g2, v, "off", `The war has moved on, and ${at(g2, r.id)} is out of your army's reach.`);
             headline(g2, "info", `The war has moved on, and ${at(g2, r.id)} is out of your army's reach. ${who} does not hold your promise against you, and it falls away.`, ally, r.id, { head: `Your promise to ${The2(g2, ally)} falls away` });
           } else if (mine6) {
             close2(g2, v, "broken");
             headline(g2, "event", `${who} waited for your attack on ${r ? at(g2, r.id) : The2(g2, v.enemy)}, and it never came. It will ask for more next time.`, ally, v.at, { head: `You broke your word to ${The2(g2, ally)}` });
           } else if (r ? !blowAt(g2, v.by, r.id) : !blowOn(g2, v.by, v.enemy)) {
-            close2(g2, v, "off");
+            close2(g2, v, "off", "The front has moved, and the enemy there is out of its army's reach.");
             headline(g2, "info", `${who} cannot keep its promise of ${spoken(g2, v)}: the front has moved, and the enemy there is out of its army's reach.`, ally, v.at);
           } else broke(g2, v, whyNever(g2, v));
         } else if (mine6 && r && !v.early && g2.turn < countsFrom(v) && blowsMade(g2, v, g2.turn) > (g2.turn === v.made ? v.was ?? 0 : 0)) {
@@ -79311,7 +79314,7 @@
         if (!allied(g2, me, fieldCtrl(g2, r))) {
           if (n || v.met) close2(g2, v, "kept");
           else {
-            close2(g2, v, "off");
+            close2(g2, v, "off", `${at(g2, r.id)[0].toUpperCase()}${at(g2, r.id).slice(1)} fell before ${mine6 ? "your" : "its"} troops could stand there.`);
             if (!mine6) headline(g2, "info", `${at(g2, r.id)[0].toUpperCase()}${at(g2, r.id).slice(1)} fell before the troops of ${The2(g2, ally)} could stand there. Its promise falls away.`, ally, r.id);
             else if (v.call) headline(g2, "info", `${at(g2, r.id)[0].toUpperCase()}${at(g2, r.id).slice(1)} fell before your troops could stand there. ${who} does not hold it against you, and your promise falls away.`, ally, r.id, { head: `${at(g2, r.id)[0].toUpperCase()}${at(g2, r.id).slice(1)} fell before you came` });
           }
@@ -79560,7 +79563,19 @@
     if (own2 === me) return null;
     if (!atWar(g2, me, own2)) return `I asked for your attack on ${at(g2, a.at)}. It is in friendly hands now. Forget what I asked.${still}`;
     if (blowAt(g2, me, a.at) || landingsOn(g2) && fairLanding(g2, a.at)) return null;
+    const shut = landingsOn(g2) ? seaShutTo(g2, a.at) : -1;
+    if (shut >= 0) return `I asked for your landing at ${at(g2, a.at)}. ${seaHead(g2.seas[shut].name)} ${seaIs(g2.seas[shut].name)} closed to your troopships now. Forget what I asked.${still}`;
     return `I asked for your attack on ${at(g2, a.at)}. The war has moved on, and your army can no longer come at it. Forget what I asked.${still}`;
+  }
+  function seaShutTo(g2, shore) {
+    const me = g2.human, t = g2.regions[shore];
+    if (g2.nations[me].sealift <= 0) return -1;
+    const foot = (r) => r.units.filter((c) => c.nat === me && !c.dead && c.kind !== "fort").length;
+    for (const q of g2.regions.filter((r) => r.port && r.seas.length > 0 && foot(r) >= 2).sort((a, b) => foot(b) - foot(a) || a.id - b.id)) {
+      const bar = laneBar(g2, me, q, t);
+      if (bar.kind === "sea") return bar.sea;
+    }
+    return -1;
   }
   function staffOn(g2, l) {
     const a = l.asks[0], me = g2.human;
