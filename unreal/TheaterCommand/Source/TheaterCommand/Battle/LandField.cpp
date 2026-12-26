@@ -12892,6 +12892,7 @@ namespace LandField
 				return true;
 			}, Br.bTimber ? Rgb(84, 70, 54) : Rgb(140, 132, 116));
 		}
+		Out.Tallest = LandRiver::SayClear(Out.W, Out.H, Out.Metre, Out.Lies);
 		return Out;
 	}
 

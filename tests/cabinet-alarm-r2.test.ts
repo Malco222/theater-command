@@ -77,7 +77,8 @@ describe('the cabinet heeds the alarm', () => {
       asked += x ? 'h' : '-';
       expect(now.nations.FIN.gov!.missed).toBe(0);
     }
-    expect(asked).toBe('hhhh---');
+    // (Since the army at the gates is weighed, 26 December 2026, the alarm goes out in the months it is too weak to attack: then, two months on, the cabinet may ask for Helsinki again.)
+    expect(asked).toBe('hhhh--h');
   }, 240000);
 
   it('switched off, the cabinet asks as it always did, and the war is the one a build without the rule plays', () => {

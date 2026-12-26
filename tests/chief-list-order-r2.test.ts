@@ -69,10 +69,10 @@ describe('the chief\'s list: what is lost this month first, and the chores in on
     expect(bare(before)[0]).toBe('GROUND YOU COULD TAKE THIS MONTH');
     // (The Pacific playtest of the same day, find J61: with a red row on the list, what only offers him something, here
     // the idle design teams and the towns that can build, stands after every other job.)
-    const offers = (t: string): boolean => /DESIGN TEAMS|WORTH BUILDING IN$|^GROUND YOU/.test(t), jobs = bare(before);
+    const offers = (t: string): boolean => /RESEARCH TEAMS|WORTH BUILDING IN$|^GROUND YOU/.test(t), jobs = bare(before);
     expect(jobs.filter(offers)).toHaveLength(3);
     expect(bare(after.slice(1))).toEqual([...jobs.filter((t) => !offers(t)), 'GROUND YOU COULD TAKE THIS MONTH', '3 CHORES WAIT']);
-    expect(after.at(-1)!.tip).toMatch(/2 design teams are idle \(RESEARCH\); \d+ towns are worth building in/);
+    expect(after.at(-1)!.tip).toMatch(/2 research teams are idle \(RESEARCH\); \d+ towns are worth building in/);
     expect(after.some((r) => /NEXT AIM/.test(r.t))).toBe(false);
   }, 240000);
 
@@ -96,9 +96,9 @@ describe('the chief\'s list: what is lost this month first, and the chores in on
     // (The sixth round of the same day: the ground he could take has a row of its own, so the idle design teams share too.)
     expect(heap.t, names(rows)).toBe('5 CHORES WAIT');
     expect(heap.tone).toBeUndefined();
-    // A press opens what the first of them would open.
+    // Click to open what the first of them would open.
     expect(heap.k).toBe('page:moves');
-    expect(heap.tip).toMatch(/^None of these is due, so they share one row while the list is long: 3 corps wait in the rear \(MOVE THE ARMY\); Berlin is damaged \(DAMAGED TOWNS\); \d+ ministries stand empty \(THE CABINET\); 2 design teams are idle \(RESEARCH\); \d+ towns are worth building in \(BUILD\)\. A press opens the first\.$/);
+    expect(heap.tip).toMatch(/^None of these is due, so they share one row while the list is long: 3 corps wait in the rear \(MOVE THE ARMY\); Berlin is damaged \(DAMAGED TOWNS\); \d+ ministries stand empty \(THE CABINET\); 2 research teams are idle \(RESEARCH\); \d+ towns are worth building in \(BUILD\)\. Click to open the first\.$/);
     // The things left idle keep their own rows while there is room.
     expect(rows.some((r) => / AWAITS? A COMMAND$/.test(r.t))).toBe(true);
     expect(rows.some((r) => r.t === 'NOTHING IS ON ORDER')).toBe(true);
@@ -109,7 +109,7 @@ describe('the chief\'s list: what is lost this month first, and the chores in on
     const longer = todo();
     expect(longer.length, names(longer)).toBe(5);
     expect(longer.map((r) => r.t).slice(1)).toEqual([expect.stringMatching(/ AWAITS? A COMMAND$/), 'NOTHING IS ON ORDER', expect.stringMatching(/^GROUND YOU|OPEN$|GUARD|BARS THE WAY/), '5 CHORES WAIT']);
-    expect(longer.at(-1)!.tip).toMatch(/2 design teams are idle \(RESEARCH\)/);
+    expect(longer.at(-1)!.tip).toMatch(/2 research teams are idle \(RESEARCH\)/);
     // The fold is the list's alone: the count of months a standing job was left goes on as before.
     TC().endMonth();
     const stood = (game().flags as unknown as { todoStood?: Record<string, number> }).todoStood;
@@ -134,7 +134,7 @@ describe('more warnings than the screen has rows', () => {
   it('with more, the fifth row names every one that has none, and a press opens the first of them', () => {
     const out = share([...five, ...more, chores]);
     expect(out.map((r) => r.t)).toEqual(['HELSINKI IS BESIEGED', '3 CORPS HAVE NO SUPPLIES', 'THE CABINET WANTS A HEAD', 'TAKEN GROUND GOES BACK', '3 MORE WARNINGS', '4 CHORES WAIT']);
-    expect(out[4]).toEqual({ k: 'siege:4', t: '3 MORE WARNINGS', tone: 1, tip: 'More warnings stand than the list has rows, so these share the last: The enemy is beside Vyborg; A corps has no supplies; Your promise is due next month. A press opens the first.' });
+    expect(out[4]).toEqual({ k: 'siege:4', t: '3 MORE WARNINGS', tone: 1, tip: 'More warnings stand than the list has rows, so these share the last: The enemy is beside Vyborg; A corps has no supplies; Your promise is due next month. Click to open the first.' });
   });
 
   it('is red if any of them is red', () => {

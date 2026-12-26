@@ -50,7 +50,7 @@ describe('Evacuate by sea says why not', () => {
     for (const z of port.seas) { const f = ger.shift()!; f.zone = z; f.stance = 'patrol'; f.ships.bb += 20; f.ships.dd += 40; }
     expect(port.seas.every((z) => closedTo(g, z, 'UK'))).toBe(true);
     const why = whyNotEvacuate(g, c)!;
-    expect(why).toMatch(/is closed to your troopships: the enemy has \d+ there to your \d+, and \d+ would open it\./);
+    expect(why).toMatch(/is closed to your troopships: the enemy's strength there is \d+ to your \d+, and you need \d+ to open it\./);
     expect(port.seas.some((z) => why.includes(g.seas[z].name))).toBe(true);
     const h = copy(g);
     expect(evacuate(h, h.corps.find((x) => x.id === c.id)!)).toBe(false);

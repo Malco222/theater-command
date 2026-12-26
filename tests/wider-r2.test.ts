@@ -116,13 +116,13 @@ describe('a wider call-up', () => {
     expect(plain.some((w) => /^The reserve is short of men/.test(w ?? ''))).toBe(true);
     setWider(g, true);
     const told = offers(g, 'DEN').map((o) => o.why);
-    told.forEach((w, i) => expect(w).toBe(/^The reserve is short of men/.test(plain[i] ?? '') ? `${plain[i]} You can call up more of your people: press MEN IN RESERVE.` : plain[i]));
+    told.forEach((w, i) => expect(w).toBe(/^The reserve is short of men/.test(plain[i] ?? '') ? `${plain[i]} To call up more of your people, click MEN at the top of the screen.` : plain[i]));
     TC().load(saveGame(g));
     const b = row()!.buttons[0];
     expect(b).toMatchObject({ label: 'CALL UP MORE', act: 'men:wider', ok: true });
     const first = TC().act('men:wider') as Reply;
     expect(first.ok).toBe(false);
-    expect(first.note).toBe('Call up more of your people than the yearly classes bring: 30,000 men join the reserve at once. It takes 6 political capital, and their work is missed: about 2 in 100 of your income at first, less each month as others take their jobs. It cannot be undone. Press it again to call them up.');
+    expect(first.note).toBe('Call up more of your people than the yearly classes bring: 30,000 men join the reserve at once. It takes 6 political capital, and their work is missed: about 2% of your income at first, less each month as others take their jobs. It cannot be undone. Press it again to call them up.');
     const second = TC().act('men:wider') as Reply;
     expect(second).toMatchObject({ ok: true, note: '30,000 men leave their work and join the reserve.' });
     const after = row()!;
@@ -180,7 +180,7 @@ describe('a wider call-up', () => {
   }, 60000);
 
   it('says small parts of an income as small', () => {
-    expect(widerWords({ men: 30000, cost: 3, loses: 0.18, called: 0, all: 4e6, why: null, wants: null }).costs).toContain('about 0.2 in 100');
-    expect(widerWords({ men: 16300, cost: 3, loses: 3, called: 0, all: 130400, why: null, wants: null }).costs).toContain('about 3 in 100');
+    expect(widerWords({ men: 30000, cost: 3, loses: 0.18, called: 0, all: 4e6, why: null, wants: null }).costs).toContain('about 0.2%');
+    expect(widerWords({ men: 16300, cost: 3, loses: 3, called: 0, all: 130400, why: null, wants: null }).costs).toContain('about 3%');
   });
 });

@@ -11,7 +11,7 @@
 # The saved war is a plain player's Belgium, August 1940, in the Congo after the loss of its homeland. It has two research
 # teams: the spies' own is at work, the other is idle.
 
-# 001: the war loaded. In the chief's list A DESIGN TEAM IS IDLE
+# 001: the war loaded. In the chief's list A RESEARCH TEAM IS IDLE
 load	feel7-far-bel-aug1940.save.json
 # 002-004: MENU, OPTIONS, then the shelf THIS WAR
 press	MENU

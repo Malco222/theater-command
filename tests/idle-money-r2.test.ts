@@ -161,6 +161,36 @@ describe('money that does nothing', () => {
     expect(left[0]).toBeLessThan(TOWN_WORTH.bank);
   }, 120000);
 
+  // (Find 13 of the campaign playtest of 26 December 2026: Iraq's treasury went to 23,206, two thousand a month, and the row
+  // never came, for he put up a building of 600 now and then and each began the three months again.)
+  it('says it on while a treasury of six months and more grows, whatever small thing he buys, and what holds his corps back', () => {
+    TC().start({ human: 'GER', seed: 5, view: 'grand' });
+    change((g) => { g.nations.GER.pp = 400; });
+    const builds = (): void => {
+      const towns = (TC().page('home') as { home: { towns: { region: number; best: { act: string; ok: boolean } | null }[] } }).home.towns;
+      const act = towns.filter((t) => t.region >= 0).map((t) => t.best).find((b) => b?.ok && b.act.startsWith('civic:'))?.act;
+      if (act) expect((TC().act(act) as { ok: boolean }).ok).toBe(true);
+    };
+    const said: (string | undefined)[] = [];
+    let stops = 0;
+    for (let k = 0; k < 9; k++) {
+      builds();
+      if (k > 3) expect(row()).toBeUndefined(); // (in the month he buys something it keeps still)
+      TC().quietBegin();
+      TC().endMonth();
+      said.push(row()?.tip);
+      stops += idleStops().length;
+    }
+    expect(said.map((x) => x !== undefined)).toEqual([false, false, true, true, true, true, true, true, true]);
+    expect(said[8]).toMatch(/^[\d,]+ lies idle, the income of [a-z0-9 -]+ months, and the treasury still grows: it would pay for .+\. Open BUILD to spend it\.$/);
+    // It is on the list every month and stops the run of quiet months no more often than it did.
+    expect(stops).toBeLessThanOrEqual(2);
+    // With no men left it says why no corps comes of it, and what the money buys all the same.
+    change((g) => { g.flags['mp:GER'] = 0; });
+    const stuck = row()!.tip;
+    expect(stuck).toMatch(/: it would pay for an? .+\. No corps can be raised with it today\. [A-Z].+\. Open [A-Z ]+ to spend it\.$/);
+  }, 120000);
+
   it('leaves no trace in a war while he has nothing idle', () => {
     romania(100);
     const kept = (JSON.parse(text()) as { flags?: Record<string, unknown> }).flags?.todoStood as Record<string, number> | undefined;

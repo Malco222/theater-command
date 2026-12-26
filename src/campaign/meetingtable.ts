@@ -461,7 +461,7 @@ export function wantsOf(g: Game, nat: string): { wants: string; fears: string } 
   const R = readingOf(g, nat), n = g.nations[nat], danger = threatsTo(g, nat)[0], foe = n.atWar.filter((e) => g.nations[e]?.alive).sort((a, b) => brunt(g, nat, b) - brunt(g, nat, a))[0];
   const cap = n.capital !== undefined && n.capital >= 0 ? at(g, n.capital) : The(g, nat);
   const shore = R.fear > T.fear ? null : shoreOf(g, nat), own = meetingNow(g)?.plans.find((p) => p.by === nat);
-  const wants = shore && own?.at === shore.id ? `A landing at ${at(g, shore.id)}` : R.fear > T.fear ? `${foe ? The(g, foe, true) : 'The enemy'} off its own land` : R.wish && wouldStrike(g, nat).includes(R.wish.target.id) ? `${at(g, R.wish.target.id)[0].toUpperCase()}${at(g, R.wish.target.id).slice(1)}, in its own hands` : danger ? `To keep ${at(g, danger.at)}` : 'To hold what it has, and build up';
+  const wants = shore && own?.at === shore.id ? `A landing at ${at(g, shore.id)}` : R.fear > T.fear ? `${foe ? The(g, foe, true) : 'The enemy'} off its own land` : R.wish && wouldStrike(g, nat).includes(R.wish.target.id) ? `To take ${at(g, R.wish.target.id)} and keep it` : danger ? `To keep ${at(g, danger.at)}` : 'To hold what it has, and build up';
   const fears = R.fear > T.fear ? `${foe ? The(g, foe, true) : 'The enemy'} at the gates of ${cap}` : R.corps < T.small ? 'Losing the few corps it has' : R.loyal < 0.35 ? 'Dying for somebody else\'s war' : 'Heavy losses for little ground';
   return { wants, fears };
 }

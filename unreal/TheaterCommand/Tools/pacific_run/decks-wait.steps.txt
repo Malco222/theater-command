@@ -20,8 +20,8 @@
 # ---- June 1943: the aircraft wait, and he plans nothing ----
 # 001: the saved game opens: America, June 1943. Nothing was flown from the Pacific Carrier Fleet as the month opened.
 # In the chief's list, in amber: YOUR CARRIERS CAN STRIKE A FLEET. Its tip: "The 4th Fleet is off Wake Island, in
-# reach of the Pacific Carrier Fleet. You keep that fleet under your own orders, so its aircraft wait for you: a press
-# opens the strike's card, with the chance and the losses before you give the order. End the month without one and
+# reach of the Pacific Carrier Fleet. You keep that fleet under your own orders, so its aircraft wait for you: click
+# to open the strike's card, with the chance and the losses before you give the order. End the month without one and
 # your admirals fly it for you. To hold the aircraft back, order the strike wing to rest and refit (CARRIER AIRCRAFT,
 # ORDERS): that order stands until you change it."
 load	usa-1943-06-carriers-wait.json	does
@@ -40,7 +40,7 @@ open-page	fleet:40
 # 005: the page moved down to ENEMY FLEETS TO ATTACK: the entry "4th Fleet" reads "At sea, off Wake Island." and "Very
 # likely to win: 3.0 to 1.", with two buttons beside it, ATTACK and STRIKE FROM THE AIR
 scroll-to	STRIKE FROM THE AIR
-# 006: ATTACK pressed: the card ATTACK 4TH FLEET?, headed "Very likely to win: 3.0 to 1, about 100% to win". Under
+# 006: ATTACK pressed: the card ATTACK THE 4TH FLEET?, headed "Very likely to win: 3.0 to 1, about 100% to win". Under
 # WORTH KNOWING it begins: "The 4th Fleet is a fast scouting force: left to your admiral at the month's end, it would
 # most likely keep its distance. This order brings it to battle now." Its button SEND THEM IN is left alone
 press	ATTACK

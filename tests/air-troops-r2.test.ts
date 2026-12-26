@@ -93,8 +93,8 @@ describe('the switch (off by default, bit for bit as before)', () => {
       // (Rewritten at the join of the release 2 rules line and the Play line, 15 December 2026: with the switch off the
       // game prints as the Play line ships it, and release 1.5.2 there prints a cut too small for a whole per cent as
       // "less than 1%", never "0%", and names the place with its article, "at the Saar".)
-      const nil = (x: string): string => x.replace(/The raids cut the organisation of [^.]* by less than 1%\. They fight the weaker for it until they have rested\./g, 'The raids did the troops little harm.');
-      expect(ra.result).toMatch(/^The raids cut the organisation of .* at the Saar by less than 1%\./);
+      const nil = (x: string): string => x.replace(/The raids wore down [^.]* by less than 1%\. They fight the weaker for it until they have rested\./g, 'The raids did the troops little harm.');
+      expect(ra.result).toMatch(/^The raids wore down .* at the Saar by less than 1%\./);
       expect(rb.result).toBe('The raids did the troops little harm.');
       expect(JSON.stringify(rb)).toBe(nil(JSON.stringify(ra)));
       expect(saveGame(b.g)).toBe(nil(saveGame(a.g)));

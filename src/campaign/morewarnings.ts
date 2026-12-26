@@ -19,6 +19,6 @@ export function shareLastRow(rows: WarnedRow[], toneOf: (r: WarnedRow) => number
   const rest = urgent.slice(shown - 1);
   return [...urgent.slice(0, shown - 1), {
     k: rest[0].k, t: `${rest.length} MORE WARNINGS`, tone: Math.max(...rest.map(toneOf)),
-    tip: `More warnings stand than the list has rows, so these share the last: ${rest.map((r) => say(r.t)).join('; ')}. A press opens the first.`,
+    tip: `More warnings stand than the list has rows, so these share the last: ${rest.map((r) => say(r.t)).join('; ')}. Click to open the first.`,
   }, ...rows.filter((r) => !urgent.includes(r))];
 }

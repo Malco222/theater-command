@@ -324,7 +324,7 @@ describe('what a lead is worth', () => {
     const rad = assessAir(g, fleets, 'superiority', kent);
     expect(rad.Dpow).toBeCloseTo(plain.Dpow * (1 + RESEARCH.fields.radar.per), 6);
     expect(rad.bomberLoss).toBeGreaterThanOrEqual(plain.bomberLoss);
-    expect(line(rad.lines, 'Equipment')!.effect).toContain('Defender up 6%');
+    expect(line(rad.lines, 'Equipment')!.effect).toContain('Defending radar up 6%');
     shift(g, 'UK', 'radar', 0);
 
     g.nations.GER.lab!.clock.bombers = 0; // still without the Ju 88
