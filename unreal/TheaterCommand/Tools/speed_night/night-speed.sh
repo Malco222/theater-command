@@ -217,6 +217,8 @@
 #                            and at the window's full size (bigplain), and plainland.py says what it saves, beside the land not drawn at
 #                            all; IT PAYS from 0.3 ms on. 7 minutes each then. Its three paints must have been made on the Mac
 #                            (Tools/build_content.sh does, for each that is missing), else it says NO READING and is not marked.
+#                            It also has the engine list one frame's passes, to tell whether its debug drawing (0.2 to 0.4 ms of the chip
+#                            for nothing one sees, in the battle lists of 24 December) runs in the game too; so do the tornbill flights.
 #   speed-mapbill-top 5 min  BY NAME ONLY (26 Dec)  THE SAME FROM THE VERY TOP, where most of the picture is sea
 #   speed-mapbill-oldsea 5 min BY NAME ONLY (26 Dec) THE SAME FROM THE TOP WITHOUT THE ROW truesea (the map graphics thread's new sea, 508 sums a dot
 #                            for 307), set beside speed-mapbill-top: fly it right after that one. Leaves itself out in a game without the row
@@ -1758,7 +1760,7 @@ MAPBILLTURNS="base|nosea:tc.Speed.ProbeHide=WorldSea+Sea+SheetSea|base|noland:tc
 landturns() { local all="tc.Speed.PlainLand=0"; echo "base:$all|plain:tc.Speed.PlainLand=1|base:$all|bigplain:size=100,tc.Speed.PlainLand=1|$(echo "$MAPBILLTURNS" | tr '|' '\n' | sed -e "/:/s/\$/,$all/" -e "/:/!s/\$/:$all/" | paste -s -d '|' -)"; }
 mapbill() { local n="$1" look="$2" c b s r="" l="" wp frames=10000 cap="${TORNCAP:-480}" turns="$MAPBILLTURNS" land=() beside=() G; shift 2; mkdir -p "$O/gpu"
   if [ "$n" != speed-mapbill-oldsea ] && has "tc.Speed.PlainLand" Campaign/TheaterSpeed.cpp; then turns="$(landturns)"; land=(-TheaterSet=tc.Speed.PlainLand=1); frames=15000; cap="${TORNCAP:-600}"; fi
-  G=(-csvGpuStats -csvCategories=VSM -csvCompression=0 -csvCaptureFrames=$frames "-TheaterSet=rhi.Metal.SampleComputeEncoderTimings=1,rhi.Metal.SampleBlitEncoderTimings=1")
+  G=(-csvGpuStats "$DEBUGASK" -csvCompression=0 -csvCaptureFrames=$frames "-TheaterSet=rhi.Metal.SampleComputeEncoderTimings=1,rhi.Metal.SampleBlitEncoderTimings=1,r.ProfileGPU.ShowUI=0")
   b="$(dirname "$0")/gputurns.py"; [ -e "$b" ] || b="$D/tool/gputurns.py"; s="$(dirname "$0")/plainland.py"; [ -e "$s" ] || s="$D/tool/plainland.py"
   TORNCAP="$cap" tornstop "$n" & wp=$!
   price "$n" ${land[@]+"${land[@]}"} -TheaterWorld -TheaterFar -TheaterR2RowsAsShipped -TheaterScreenSize=medium -TheaterGrand=GER,0 "-TheaterLook=$look" -TheaterTimeRounds=8 "-TheaterTime=$turns" "$@"; c=$?
@@ -1777,6 +1779,7 @@ mapbill() { local n="$1" look="$2" c b s r="" l="" wp frames=10000 cap="${TORNCA
     case "$l" in *"NO READING"*|"") c=1;; esac # (the land's paint is what the flight stands early in the night for: not marked without it)
     echo "    $n: to look at: shots/$n/time-base beside time-plain, time-big beside time-bigplain: one picture but for sea, clouds and what moves"; fi
   [ ${#beside[@]} = 0 ] || echo "    $n: the column beside is the new sea's launch; the two launches differ by the Mac's heat too: a pass that has nothing to do with the sea (the upscaler) says by how much"
+  debugpass "$n"
   echo "    $n: $(grep -a -c 'Timing: round' "$O/gpu/$n.log") windows timed, heat at the end $("$TC/heat/heat" 2>/dev/null). The bill slows the game: its frames a second and its whole frame are no reading of the map"; return $c; }
 # what the ground torn up by shells and tracks costs the chip, PASS BY PASS, late in a fight (26 Dec; the bill the graphics thread asked for beside its far holes). The
 # only figure so far is of all torn ground at once with the felled trees and the ground's dug parts, at Vinnitsa on 24 December (three windows: the shadow pages 0.7 ms,
@@ -1796,8 +1799,20 @@ tornstop() { local n="$1" f t was=""; while kill -0 $$ 2>/dev/null; do
       [ -n "$f" ] && [ "$f" != "$was" ] && tail -c 4000 "$f" | grep -a -q "HasHeaderRowAtEnd" && { was="$f"; touch "$W/$n.stop"; }
       [ $(( $(date +%s) - t )) -ge "${TORNCAP:-480}" ] && [ ! -e "$W/$n.stop" ] && { touch "$W/$n.stop"; echo "    $n: no table after ${TORNCAP:-480} s (its frames were not reached): stopped"; }
       sleep "${TORNPOLL:-2}"; done; done; }
+# (26 Dec) A PASS THAT DRAWS NOTHING. In the only lists of passes the Mac has ever written (vin-gpu, 24 December, five frames) the engine's own drawing for people who
+# debug shaders (Debug Drawing, ShaderPrint::DrawView) takes 0.23, 0.28, 0.29, 0.30 and 0.39 ms of the chip, twice the pass that keeps fire orange, and shows nothing.
+# As it comes the engine leaves it off (r.ShaderPrint 0), so something in that launch turned it on: every bill has asked for the shadow maps' figures too
+# (-csvCategories=VSM), and those have a debug drawing of their own. If that is it, the game has nothing to win and the battles' bills read their lens passes a little
+# too dear. If not, it is drawn in every picture Brian sees. So these launches leave that word out, have the engine say r.ShaderPrint and list one frame's passes
+DEBUGASK="-csvExecCmds=2490:r.ShaderPrint,2500:ProfileGPU"
+debugpass() { local n="$1" L="$O/gpu/$1.log" ms was; [ -e "$L" ] || return 0
+  was="$(grep -a -o 'r\.ShaderPrint = "[^"]*" *LastSetBy: *[A-Za-z]*' "$L" | tail -1 | tr -s ' \t' ' ')"
+  ms="$(LC_ALL=C grep -a 'Debug Drawing' "$L" | LC_ALL=C sed 's/ ms[^0-9]*Debug Drawing.*$//; s/.*[^0-9.]//' | paste -s -d ' ' -)"
+  if ! grep -a -q 'GPU Profile for Frame' "$L"; then echo "    $n: the engine listed no passes (ProfileGPU at frame 2500): whether its debug drawing runs in the game is still open"
+  elif [ -n "$ms" ]; then echo "    $n: THE ENGINE'S DEBUG DRAWING RUNS WITHOUT THE SHADOW MAPS' FIGURES TOO: $ms ms of the chip in the frame listed, for nothing one sees (${was:-r.ShaderPrint not told}). So it most likely runs in the game as played. Tell the speed thread: one setting as the game starts should take it out"
+  else echo "    $n: the engine's debug drawing is not in this launch (${was:-r.ShaderPrint not told}): the word -csvCategories=VSM brought it. Nothing to win in the game; bills flown with that word read GPU/Postprocessing 0.2 to 0.4 ms too dear"; fi; }
 tornbill() { local n="$1" eyes="$2" c b e r="" h="" wp turns="$TORNTURNS" two=() G; shift 2; mkdir -p "$O/gpu"
-  G=(-csvGpuStats -csvCategories=VSM -csvCompression=0 -csvCaptureFrames=10000 "-TheaterSet=rhi.Metal.SampleComputeEncoderTimings=1,rhi.Metal.SampleBlitEncoderTimings=1")
+  G=(-csvGpuStats "$DEBUGASK" -csvCompression=0 -csvCaptureFrames=10000 "-TheaterSet=rhi.Metal.SampleComputeEncoderTimings=1,rhi.Metal.SampleBlitEncoderTimings=1,r.ProfileGPU.ShowUI=0")
   b="$(dirname "$0")/gputurns.py"; [ -e "$b" ] || b="$D/tool/gputurns.py"; e="$(dirname "$0")/eyeturns.py"; [ -e "$e" ] || e="$D/tool/eyeturns.py"
   if has "tc.Speed.FarHolesBare" Battle/LandCraterFar.cpp; then turns="$turns|bare:tc.Speed.FarHolesBare=1"; two=(-TheaterSet=tc.Speed.FarHolesBare=2); fi
   tornstop "$n" & wp=$!
@@ -1810,6 +1825,7 @@ tornbill() { local n="$1" eyes="$2" c b e r="" h="" wp turns="$TORNTURNS" two=()
   case "$h" in *"NOTHING OF LandTorn0+LandCraters WAS HIDDEN"*|*"NOTHING WAS HIDDEN"*) r="";; esac
   case "$r" in *"== noholes: "*"== nomarks: "*|*"== nomarks: "*"== noholes: "*) ;; *) echo "    $n: no bill of the torn ground from this launch: not marked, to be flown again once the cause is known"; c=1;; esac
   echo "    $n: how to read it: Basepass and Prepass are the holes' and marks' own drawing, ShadowDepths their shadow pages (the marks throw none but on snow). Where a hole is dug the ground has a gap, so a hidden hole takes a little of the ground's own paint with it: noholes is the most the holes cost"
+  debugpass "$n"
   echo "    $n: $(grep -a -c 'Whole look timing: window' "$O/gpu/$n.log") windows timed in the whole run, $(ls "$D/shots/$n" 2>/dev/null | grep -c -- '-eye[0-9]') stills of the eye, heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
 # what a field of beet costs (26 Dec, asked by the graphics thread; the land thread's row beetrows, ON since Saturday 26 December's update as a repair, to go off if it
 # costs more than 2 frames a second): a metre of a beet row is 471 triangles with no simpler form until it stops at 46 m, 4.6 million of them all round an eye in the
