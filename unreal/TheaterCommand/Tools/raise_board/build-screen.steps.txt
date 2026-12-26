@@ -96,7 +96,7 @@ open-page	builddoor
 # large brass button Build a harbour at Stockholm, 2,000 and 3 turns, whole
 press	Destroyers
 # 034: ordered: the need reads "going up in Stockholm, ready in 3 turns", and the money has fallen by 2,000
-press	Build a harbour at Stockholm
+press	Build a harbor at Stockholm
 
 # ---- China, September 1939: soldiers paid for in rifles ------------------------------------------------------------------
 # 035 to 037: the Chinese screen. The infantry's, the machine guns' and the mortars' prices are rifles: the figure 21,300

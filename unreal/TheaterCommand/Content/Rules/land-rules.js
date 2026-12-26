@@ -124,12 +124,12 @@
     says: {
       plains: "Open country: the best ground there is for tanks",
       desert: "Open desert: tank country, with nothing to hide behind",
-      forest: "Forest: tanks cannot manoeuvre among the trees",
-      hills: "Hill country: slow going for armour, good ground for mountain troops",
+      forest: "Forest: tanks cannot maneuver among the trees",
+      hills: "Hill country: slow going for armor, good ground for mountain troops",
       mountain: "Mountains: made for mountain troops, hard on anything with wheels or tracks",
-      marsh: "Marsh: the ground will not bear tanks, lorries or guns",
+      marsh: "Marsh: the ground will not bear tanks, trucks or guns",
       urban: "City streets: a fight for infantry, and no place for horses",
-      steep: "High mountains: too steep for tanks, and little better for lorries and guns"
+      steep: "High mountains: too steep for tanks, and little better for trucks and guns"
     },
     arms: {
       foot: ["inf", "mtn", "mot", "cav"],

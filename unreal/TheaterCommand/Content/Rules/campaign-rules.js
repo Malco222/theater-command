@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 6ca91c924 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of a5f083db4 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -13,20 +13,20 @@
   var arsenal_default = {
     _about: "The arsenal: everything a nation can order in the grand campaign beyond the four classic corps of production.json, and the works a province can be given. The historical scenarios do not use it. 'land' adds kinds of corps. 'needs' is how many factories the province a corps is raised in must have: infantry and mountain troops can be raised anywhere at home, heavier equipment only where there is industry. 'air' is aircraft by the wing: 'count' machines with crews, ordered by a nation that has a home province with 'factories' factories (its aircraft industry) and stationed on airfields. 'ships' are laid down in a home port whose shipyard is of level 'yard' or better; 'count' hulls join the fleet based there, or the nation's main fleet of that kind; 'tp' is troopships, each order adding one corps a month to the nation's sea lift, up to 'lift.most' orders. 'works' are built in a province: a factory in a city (a province that is urban, the capital, already has industry or is worth two victory points), at 'cost' plus 'step' for each one already added there, up to 'most' new ones; shipyards, anti-aircraft guns and airfields in levels 1 to 3 at the listed 'cost' for each level. 'yards' is the shipyard level history left in each port. A level of anti-aircraft guns stops 'cut' of the bombing of that province's industry and adds 'flak' to the bombers' losses; a level of airfields lets 'holds' more aircraft fly from the province. 'upkeep' is the monthly cost of a level. 'lights' (searchlights, levels 1 to 3, built on any ground the nation holds) is offered, built and billed only with the switch 'cityDefences' (stage.json; what a level does is in citydefences.json): a quarter of the guns' price to build and about a third of their upkeep (city defences, the design director's ruling of 25 Nov 2026 02:23Z, choice 10, A). Costs are in production points (shown times a hundred); months are how long the order takes. 'guns' is what artillery does in a land battle: each division in the attack takes 'soften' off the worth of the defender's fortifications and trenches, up to 'softenMost'; each division in the defence adds 'thicken' to the other defenders, up to 'thickenMost'. 'ai' is what a computer-run nation will do with it: put guns on its most bombed industry once it has been raided; and, facing 'facing' dug-in enemy corps or more, raise artillery corps until it has one to every 'per' of its other corps, 'most' at the most, and none while its field army is under 'fit' of the largest it has been (an army being worn away wants men in the line before guns).",
     land: {
-      art: { label: "Artillery corps", divs: 2, cost: 66, months: 5, blurb: "Massed guns. Breaks fortified lines and fieldworks in the attack, but cannot take ground without infantry or tanks. Thickens any defence it stands in. Slow, weak if caught alone, and as dear as a corps of tanks." },
-      eng: { label: "Engineer corps", divs: 1, cost: 18, months: 3, blurb: "Bridging columns, sappers and labour battalions. Rebuilds blown bridges, fortifies provinces, lays minefields, and in an assault breaches fortifications and clears mines. A poor fighter on its own, and it cannot take ground without infantry or tanks." }
+      art: { label: "Artillery corps", divs: 2, cost: 66, months: 5, blurb: "Massed guns. Breaks fortified lines and fieldworks in the attack, but cannot take ground without infantry or tanks. Thickens any defense it stands in. Slow, weak if caught alone, and as dear as a corps of tanks." },
+      eng: { label: "Engineer corps", divs: 1, cost: 18, months: 3, blurb: "Bridging columns, sappers and labor battalions. Rebuilds blown bridges, fortifies provinces, lays minefields, and in an assault breaches fortifications and clears mines. A poor fighter on its own, and it cannot take ground without infantry or tanks." }
     },
     needs: { inf: 0, mtn: 0, cav: 0, eng: 0, mot: 1, art: 1, arm: 2 },
     teams: {
       _about: "Release 2 (Brian, 21 Nov 03:57Z): support teams built apart from the infantry, off unless the game's 'teams' flag is set (src/campaign/teams.ts). One division's worth each. card: what each division of them is worth on the attack card (perDiv, at most 'most'): mg, a defence stiffened against men on foot; mor, the share of the defence's fieldworks the attack's mortars break up. A computer staff orders one only where it buys more on the card for its price than the corps or refit the same money would (the design director's 19:48Z of 25 November 2026; src/campaign/orderworth.ts). frontage: how many stand in one front sector (the staff sends no more there); in an attack each takes a place on the roads as any corps does (the design director's 21:33Z of 25 November 2026). First figures, for the design director to rule. The size, divs: 1 (one division's worth of men, and of rifles where a nation's rifles bind), is a stand-in (G) by the design director's 21:13Z of 26 November 2026: the historian is asked for a machine-gun and a mortar brigade's establishment in men and rifles, and his figure is laid with its mark before 'teams' goes on with the far side, so that no rifles-binding nation draws a division's rifles for a brigade once teams play.",
-      mg: { label: "Machine-gun brigade", name: "Machine-Gun Brigade", divs: 1, cost: 16, months: 3, blurb: "Heavy machine guns on tripods. Fires from behind the line and stiffens a defence against men on foot, most from fieldworks. Cannot take ground on its own: it goes in beside infantry or tanks, and is lost if caught alone." },
+      mg: { label: "Machine-gun brigade", name: "Machine-Gun Brigade", divs: 1, cost: 16, months: 3, blurb: "Heavy machine guns on tripods. Fires from behind the line and stiffens a defense against men on foot, most from fieldworks. Cannot take ground on its own: it goes in beside infantry or tanks, and is lost if caught alone." },
       mor: { label: "Mortar brigade", name: "Mortar Brigade", divs: 1, cost: 18, months: 3, blurb: "Heavy mortars. Lobs its bombs from behind the line and breaks up the fieldworks an attack goes in against. Cannot take ground on its own: it goes in beside infantry or tanks, and is lost if caught alone." },
       at: { label: "Anti-tank brigade", name: "Anti-Tank Brigade", divs: 1, cost: 20, months: 3, blurb: "Anti-tank guns on wheels, dug in where the tanks will come. Takes the punch out of a tank attack and knocks out more of its tanks. Cannot take ground on its own: it goes in beside infantry or tanks, and is lost if caught alone." },
       card: { mg: { perDiv: 0.04, most: 0.1 }, mor: { perDiv: 0.05, most: 0.15 }, at: { perDiv: 0.25, most: 0.5 } },
       frontage: 2
     },
     air: {
-      ftr: { label: "Fighter wing", count: 100, cost: 12, months: 3, factories: 2, blurb: "A hundred fighters with their pilots. Fighters left on defence go up against every raid within their range, and escort your own bombers." },
+      ftr: { label: "Fighter wing", count: 100, cost: 12, months: 3, factories: 2, blurb: "A hundred fighters with their pilots. Fighters left on defense go up against every raid within their range, and escort your own bombers." },
       bmr: { label: "Bomber wing", count: 100, cost: 18, months: 4, factories: 3, blurb: "A hundred bombers. They support the armies, bomb enemy industry and airfields, and strike at shipping." }
     },
     ships: {
@@ -216,7 +216,7 @@
         most: 4,
         attack: 1.25,
         defence: 1.3,
-        text: "Heavy tanks with thick armour and a long gun, gathered into a corps of their own. Costly, and very hard to stop or to shift."
+        text: "Heavy tanks with thick armor and a long gun, gathered into a corps of their own. Costly, and very hard to stop or to shift."
       }
     },
     big: { factories: 4, faster: 1 },
@@ -334,12 +334,12 @@
     says: {
       plains: "Open country: the best ground there is for tanks",
       desert: "Open desert: tank country, with nothing to hide behind",
-      forest: "Forest: tanks cannot manoeuvre among the trees",
-      hills: "Hill country: slow going for armour, good ground for mountain troops",
+      forest: "Forest: tanks cannot maneuver among the trees",
+      hills: "Hill country: slow going for armor, good ground for mountain troops",
       mountain: "Mountains: made for mountain troops, hard on anything with wheels or tracks",
-      marsh: "Marsh: the ground will not bear tanks, lorries or guns",
+      marsh: "Marsh: the ground will not bear tanks, trucks or guns",
       urban: "City streets: a fight for infantry, and no place for horses",
-      steep: "High mountains: too steep for tanks, and little better for lorries and guns"
+      steep: "High mountains: too steep for tanks, and little better for trucks and guns"
     },
     arms: {
       foot: ["inf", "mtn", "mot", "cav"],
@@ -1567,7 +1567,7 @@
     if (!a && !d) return null;
     const both = f.share.att > 0 && f.share.def > 0;
     const value = both ? "Machine guns and mortars on both sides fire before the lines meet" : f.share.def > 0 ? "The defenders' machine guns and mortars fire as the attack comes on" : "The attack's machine guns and mortars fire it in";
-    const fx = [a ? `attack down ${a}%` : "", d ? `defence down ${d}%` : ""].filter(Boolean).join(", ");
+    const fx = [a ? `attack down ${a}%` : "", d ? `defense down ${d}%` : ""].filter(Boolean).join(", ");
     return {
       label: "Support teams",
       value,
@@ -2074,7 +2074,7 @@
       },
       {
         id: "theatre",
-        name: "Theatre command",
+        name: "Theater command",
         under: "Standard",
         blurb: "The armies, the factories, the laboratories and the envoys are yours. Your staff flies the raids, sails the fleets and runs the agents. A war cabinet sits behind you, and it cannot bring you down.",
         staff: ["spies", "air", "navy"],
@@ -2149,7 +2149,7 @@
     settle: { months: 3 },
     _three: "Three ideas for a town's buildings (release 2; Brian 9 December 2026 18:14Z, 'yes to 1 and 2', each ON with its own Options switch; buildings.ts). SECOND BUILDERS' YARD (switch 'secondYard'): a city or a capital ('yard.size') can be given a second gang of builders, paid for once ('yard.cost'), so that two of its buildings go up at the same time; never two levels of one line at once. Its flag 'cvy:<region>' stays with the town whoever holds it. The computer's builders are counted country-wide (ai.gang), so a yard would give them nothing and they never buy one. TOWN TITLES (switch 'townTitles'): a town whose line of building stands at its 'titles.level' (all three of its buildings: a market hall, a merchant quarter and an exchange) is a market town, a college town, a garrison town and so on ('titles.names'; a city or a capital takes its name from 'titles.city'), and that line does 'titles.bonus' more there: its pay, its supplies, its research, its drill, its wards, its taxes. A town can carry a title for each of its plots. BOMBED BUILDINGS (switch 'bombedBuildings', read only with damaged cities on): a bombing raid on a town (by day or night, or on a besieged town) that leaves 'bombed.full' points of ruin brings one of its town buildings down a level with a chance of 'bombed.most' (less for a lighter raid), the bigger buildings likelier; never the farms, which lie outside the town. The level is lost and stands in rubble (flag 'cvr:<line>:<region>', the levels to rebuild): rebuilding a level in rubble costs 'bombed.price' of its price and takes 'bombed.time' of its months (at least one), and a plot in rubble stays the line's. A raid brings down one building at most. The computer's staffs rebuild rubble before anything new. Off: nothing of any of the three is read.",
     yard: { cost: 15, size: "city" },
-    titles: { level: 3, bonus: 0.2, names: { market: "Market town", farm: "Farm town", school: "College town", camp: "Garrison town", hospital: "Hospital town", hall: "County town" }, city: { market: "Trading city", farm: "Food centre", school: "University city", camp: "Garrison city", hospital: "Hospital city", hall: "Administrative centre" } },
+    titles: { level: 3, bonus: 0.2, names: { market: "Market town", farm: "Farm town", school: "College town", camp: "Garrison town", hospital: "Hospital town", hall: "County town" }, city: { market: "Trading city", farm: "Food center", school: "University city", camp: "Garrison city", hospital: "Hospital city", hall: "Administrative center" } },
     bombed: { full: 12, most: 0.5, price: 0.5, time: 0.5 },
     _next: "Three more ideas for a town (release 2; Brian 9 December 2026 20:49Z 'yes to add', confirmed 23:02Z; each ON with its own Options switch; buildings.ts). TOWNS THAT GROW (switch 'townsGrow'): a home town whose every plot is built and whose buildings stand at 'grow.levels' levels a plot on average, and that lies less than 'grow.ruin' in ruins, counts a month towards growing; after 'grow.months' such months it gains a building plot (flag 'cvg:<region>', at most 'grow.most'), and counts again. Every country alike. TOWN GOVERNORS (switch 'governors'): a country names a governor to one of its towns for 'governors.cost', paid once (flags 'gov:<region>' the kind, 'govt:<region>' the month), at most 'governors.least' and one more for every 'governors.per' home towns. A BUILDER puts up the town's buildings in 'builder.time' of the months; a MERCHANT makes its shops and its taxes pay 'merchant.money' more; a HARD-LINER keeps order: the corps of his country in the province gain 'hard.morale' morale a month while their morale is below its usual level, and on conquered ground the province pays 'hard.occupied' more of its worth. A governor goes when the town changes hands. The computer names merchants and builders in its richest towns. AIR-RAID SHELTERS (switch 'shelters', read with bombed buildings): a town or bigger ('shelters.size') can dig shelters for 'shelters.cost', paid once (flag 'cvs:<region>'): the chance that a raid brings one of its buildings down is 'shelters.cut' of what it would be. The computer digs them in towns bombed in the last 'shelters.recent' months. Off: nothing of any of them is read.",
     grow: { months: 9, most: 2, levels: 2, ruin: 0.25 },
@@ -2194,7 +2194,7 @@
         money: 0.45,
         trade: 0.04,
         house: 2,
-        blurb: "Shops, banks and warehouses. Every level pays into the treasury each month, the more the richer the place, and adds to what your trade agreements are worth. From the second level, in a harbour town or the capital, it opens one more trading house."
+        blurb: "Shops, banks and warehouses. Every level pays into the treasury each month, the more the richer the place, and adds to what your trade agreements are worth. From the second level, in a harbor town or the capital, it opens one more trading house."
       },
       {
         id: "farm",
@@ -2500,7 +2500,7 @@
       { id: "ITA", years: {
         "1939": "You have an army in Libya and Albania. Pick your moment and your side.",
         "1940": "Both sides are watching you. If France begins to fall, that is the moment to move. If it does not, staying out may be worth more.",
-        "1941": "Your armies are beaten in the desert and stuck in the Greek mountains, and the fleet has been hit in its own harbour. Hold Tripoli until help comes, or find another way out.",
+        "1941": "Your armies are beaten in the desert and stuck in the Greek mountains, and the fleet has been hit in its own harbor. Hold Tripoli until help comes, or find another way out.",
         "1942": "The army is back at the gates of Cyrenaica and the convoys to Tripoli are getting through. Malta is still British, and it sits on your supply line."
       } },
       { id: "USA", under: "A long peace comes first: in history the United States was not at war until December 1941. Take over in 1942 to begin at war.", peaceUntil: 28, years: {
@@ -2512,30 +2512,30 @@
       { id: "POL", years: {
         "1939": "Outnumbered and nearly surrounded. You place your army on the eve of war. The first month is the one history wrote: survive it and the rest is yours."
       } },
-      { id: "BEL", small: true, years: { "1939": "Twenty divisions behind the Albert Canal, and Germany next door. Stay neutral and hope, join the Allies before the blow falls, or look for friends among your neighbours." } },
+      { id: "BEL", small: true, years: { "1939": "Twenty divisions behind the Albert Canal, and Germany next door. Stay neutral and hope, join the Allies before the blow falls, or look for friends among your neighbors." } },
       { id: "NED", small: true, years: { "1939": "Ten divisions, the water lines and a long frontier with Germany. You kept out of the last war. Nobody promises you will be left out of this one." } },
       { id: "DEN", small: true, years: { "1939": "Two divisions and a land frontier with Germany. You cannot stop an invasion alone, so your path is a matter of who your friends are." } },
       { id: "NOR", small: true, years: { "1939": "A long coast that both sides want, and five divisions to hold it. The Nordic countries are your natural friends." } },
       { id: "SWE", small: true, years: { "1939": "Iron ore that both sides need, and five divisions. Strict neutrality has served you well, and Stockholm is the natural seat of a Nordic league." } },
       { id: "FIN", small: true, years: { "1939": "Six divisions, the forests, and the Soviet Union on your border. Find friends before Moscow makes its demands." } },
       { id: "ESP", small: true, years: { "1939": "Worn out by civil war and leaning toward the Axis, with Gibraltar on your doorstep. Join them, stay out, or change course." } },
-      { id: "POR", small: true, years: { "1939": "Britain's oldest ally and Spain's neighbour, with two divisions. The Atlantic is your shield." } },
+      { id: "POR", small: true, years: { "1939": "Britain's oldest ally and Spain's neighbor, with two divisions. The Atlantic is your shield." } },
       { id: "SUI", small: true, years: { "1939": "Six divisions in mountains where tanks cannot follow. Armed neutrality is your tradition, and nobody has broken it yet." } },
-      { id: "HUN", small: true, years: { "1939": "Leaning toward the Axis, with claims on your neighbours' land. Germany is a powerful friend and a dangerous one." } },
-      { id: "ROM", small: true, years: { "1939": "Oil that Germany needs and land that three neighbours covet. Ten divisions, with Moscow, Budapest and Sofia all waiting." } },
+      { id: "HUN", small: true, years: { "1939": "Leaning toward the Axis, with claims on your neighbors' land. Germany is a powerful friend and a dangerous one." } },
+      { id: "ROM", small: true, years: { "1939": "Oil that Germany needs and land that three neighbors covet. Ten divisions, with Moscow, Budapest and Sofia all waiting." } },
       { id: "YUG", small: true, years: { "1939": "Nine divisions between Italy, Germany and the Balkans. The Balkan Entente is your circle, and both blocs want you." } },
-      { id: "BUL", small: true, years: { "1939": "Three divisions and old grievances against every neighbour. Germany was your comrade in the last war." } },
+      { id: "BUL", small: true, years: { "1939": "Three divisions and old grievances against every neighbor. Germany was your comrade in the last war." } },
       { id: "GRE", small: true, years: { "1939": "Seven divisions in the mountains, a British guarantee, and Italy across the water in Albania." } },
       { id: "TUR", small: true, years: { "1939": "Twelve divisions astride the Straits, leaning toward the Allies. Everyone would like you on their side." } },
       { id: "IRL", small: true, years: { "1939": "One division and the Atlantic. Neutral, with Britain next door and family in America." } },
       { id: "CAN", small: true, years: { "1939": "Beside Britain from the first week, with three thin divisions, six destroyers and factories no bomber can reach. Send your army across the Atlantic, or keep it to guard your own shores." } },
-      { id: "MEX", small: true, years: { "1939": "Four thin divisions, oilfields the foreign companies want back, and a long frontier with the United States. Stay out, stand with your neighbour, or look for friends further off. Staying out is a quiet game of building and trade: a fight comes only if you choose one. Join the Allies and ship an army to their ports, join the Axis, or march on a neighbour. War with the United States is fought on your own northern frontier from its first month." } },
-      { id: "BRA", small: true, years: { "1939": "Six thin divisions, two old battleships and half a continent. Washington wants your airfields and your rubber, and Berlin wants your trade. Stay out, pick a side, or lead the continent yourself. Staying out is a quiet game of building and trade: a fight comes only if you choose one. Join the Allies and ship an army to their ports, join the Axis, or march on a neighbour. War with the United States is fought at a distance while you keep to your own ground: your coast lies beyond the reach of its landing craft. Take a colony nearer its harbours and its army lands there and marches on you." } },
-      { id: "ARG", small: true, years: { "1939": "The richest country in South America, with five divisions and the strongest navy south of the Canal. Britain buys your beef and half your officers admire Germany. Nobody can make you choose. Staying out is a quiet game of building and trade: a fight comes only if you choose one. Join the Allies and ship an army to their ports, join the Axis, or march on a neighbour. War with the United States is fought at a distance: your coast lies beyond the reach of its landing craft." } },
-      { id: "CHL", small: true, years: { "1939": "A coast four thousand kilometres long, copper every arsenal needs, and three small divisions. The Andes guard your back and the sea is your road. Staying out is a quiet game of building and trade: a fight comes only if you choose one. Join a side and ship an army to its ports, or march on a neighbour. War with the United States is fought at a distance: your coast lies beyond the reach of its landing craft." } },
+      { id: "MEX", small: true, years: { "1939": "Four thin divisions, oilfields the foreign companies want back, and a long frontier with the United States. Stay out, stand with your neighbor, or look for friends further off. Staying out is a quiet game of building and trade: a fight comes only if you choose one. Join the Allies and ship an army to their ports, join the Axis, or march on a neighbor. War with the United States is fought on your own northern frontier from its first month." } },
+      { id: "BRA", small: true, years: { "1939": "Six thin divisions, two old battleships and half a continent. Washington wants your airfields and your rubber, and Berlin wants your trade. Stay out, pick a side, or lead the continent yourself. Staying out is a quiet game of building and trade: a fight comes only if you choose one. Join the Allies and ship an army to their ports, join the Axis, or march on a neighbor. War with the United States is fought at a distance while you keep to your own ground: your coast lies beyond the reach of its landing craft. Take a colony nearer its harbors and its army lands there and marches on you." } },
+      { id: "ARG", small: true, years: { "1939": "The richest country in South America, with five divisions and the strongest navy south of the Canal. Britain buys your beef and half your officers admire Germany. Nobody can make you choose. Staying out is a quiet game of building and trade: a fight comes only if you choose one. Join the Allies and ship an army to their ports, join the Axis, or march on a neighbor. War with the United States is fought at a distance: your coast lies beyond the reach of its landing craft." } },
+      { id: "CHL", small: true, years: { "1939": "A coast four thousand kilometers long, copper every arsenal needs, and three small divisions. The Andes guard your back and the sea is your road. Staying out is a quiet game of building and trade: a fight comes only if you choose one. Join a side and ship an army to its ports, or march on a neighbor. War with the United States is fought at a distance: your coast lies beyond the reach of its landing craft." } },
       { id: "PER", small: true, years: { "1939": "Three small divisions in the mountains and an old quarrel with Ecuador over the upper Amazon. Settle it, sell your copper and oil, or join the wider war. Staying out is a quiet game of building and trade: a fight comes only if you choose one. March on Ecuador, or join a side and ship an army to its ports. War with the United States is another matter: its army lands on your shore within months." } },
-      { id: "COL", small: true, years: { "1939": "Two small divisions, a coast on each ocean and the Canal next door. Washington watches every airfield within reach of it. Stand beside it, or keep your own counsel. Staying out is a quiet game of building and trade: a fight comes only if you choose one. Join a side and ship an army to its ports, or march on a neighbour. War with the United States is another matter: its army lands on your shore within months." } },
-      { id: "VEN", small: true, years: { "1939": "Two small divisions and the oil of Maracaibo, which every navy at war wants. Sell to all comers, choose a side, or guard the wells and wait. Staying out is a quiet game of building and trade: a fight comes only if you choose one. Join a side and ship an army to its ports, or march on a neighbour. War with the United States is another matter: its army lands on your shore within months." } }
+      { id: "COL", small: true, years: { "1939": "Two small divisions, a coast on each ocean and the Canal next door. Washington watches every airfield within reach of it. Stand beside it, or keep your own counsel. Staying out is a quiet game of building and trade: a fight comes only if you choose one. Join a side and ship an army to its ports, or march on a neighbor. War with the United States is another matter: its army lands on your shore within months." } },
+      { id: "VEN", small: true, years: { "1939": "Two small divisions and the oil of Maracaibo, which every navy at war wants. Sell to all comers, choose a side, or guard the wells and wait. Staying out is a quiet game of building and trade: a fight comes only if you choose one. Join a side and ship an army to its ports, or march on a neighbor. War with the United States is another matter: its army lands on your shore within months." } }
     ],
     watch: {
       "1939": "The war begins as it did. After that no nation follows history: each one's staff decides for itself, and no two wars come out the same.",
@@ -2726,11 +2726,11 @@
     nations: {
       GER: {
         traits: [
-          { id: "tempo", name: "Lightning war", builtin: true, text: "Tanks, motorised infantry and dive bombers trained to strike together and keep moving, and a staff that plans a deep opening thrust.", rule: "Attack up 20% for tanks, motorised troops and cavalry in the first two months against a new enemy, and one more move in the month war is declared." },
-          { id: "panzer", name: "Armoured spearheads", text: "Tanks massed in their own divisions with radios in every vehicle, and lorried infantry trained to keep up with them.", attack: 1.15, when: { kinds: ["arm", "mot"], terrain: ["plains", "desert"] } },
+          { id: "tempo", name: "Lightning war", builtin: true, text: "Tanks, motorized infantry and dive bombers trained to strike together and keep moving, and a staff that plans a deep opening thrust.", rule: "Attack up 20% for tanks, motorized troops and cavalry in the first two months against a new enemy, and one more move in the month war is declared." },
+          { id: "panzer", name: "Armored spearheads", text: "Tanks massed in their own divisions with radios in every vehicle, and motorized infantry trained to keep up with them.", attack: 1.15, when: { kinds: ["arm", "mot"], terrain: ["plains", "desert"] } },
           { id: "uboats", name: "The submarine arm", text: "Yards that turn out ocean-going submarines in series for the war on shipping.", cost: { what: ["ship:ss"], mul: 0.75 } }
         ],
-        unit: { id: "heavy", label: "Heavy tank corps", word: "Heavy Tank", kind: "arm", divs: 2, cost: 88, months: 8, from: 1942, most: 2, attack: 1.25, defence: 1.3, text: "Battalions of heavy tanks with thick armour and a long high-velocity gun, gathered into a corps of their own. Few, costly, and very hard to stop or to shift." }
+        unit: { id: "heavy", label: "Heavy tank corps", word: "Heavy Tank", kind: "arm", divs: 2, cost: 88, months: 8, from: 1942, most: 2, attack: 1.25, defence: 1.3, text: "Battalions of heavy tanks with thick armor and a long high-velocity gun, gathered into a corps of their own. Few, costly, and very hard to stop or to shift." }
       },
       UK: {
         traits: [
@@ -2743,7 +2743,7 @@
       FRA: {
         traits: [
           { id: "forts", name: "The fortress line", text: "A generation of engineers who built the strongest line of forts in Europe, and troops trained to fight from them.", defence: 1.1, when: { works: true }, cost: { what: ["work:fort"], mul: 0.75 } },
-          { id: "chars", name: "Thick-skinned tanks", text: "In 1940 the French heavy tank carries armour that most anti-tank guns of the day cannot pierce.", defence: 1.15, when: { kinds: ["arm"], until: 1941 } }
+          { id: "chars", name: "Thick-skinned tanks", text: "In 1940 the French heavy tank carries armor that most anti-tank guns of the day cannot pierce.", defence: 1.15, when: { kinds: ["arm"], until: 1941 } }
         ],
         unit: { id: "africa", label: "Colonial corps", word: "Colonial", kind: "inf", divs: 3, cost: 46, months: 4, most: 2, attack: 1.2, defence: 1.1, when: { terrain: ["mountain", "hills", "desert"] }, text: "Mountain riflemen and legionaries from North Africa. Light on their feet in the hills and the desert, where heavier troops are slow." }
       },
@@ -2830,15 +2830,15 @@
       },
       POR: {
         traits: [
-          { id: "wolfram", name: "Wolfram exports", text: "Tungsten ore that both sides must have for armour-piercing shot and machine tools. It pays while Portugal is at peace.", income: 0.6, incomeAt: "peace" },
-          { id: "islands", name: "The Atlantic islands", text: "The Azores and Madeira: harbours in mid-ocean and the shipping that serves them.", sealift: 1 }
+          { id: "wolfram", name: "Tungsten exports", text: "Tungsten ore that both sides must have for armor-piercing shot and machine tools. It pays while Portugal is at peace.", income: 0.6, incomeAt: "peace" },
+          { id: "islands", name: "The Atlantic islands", text: "The Azores and Madeira: harbors in mid-ocean and the shipping that serves them.", sealift: 1 }
         ]
       },
       HUN: {
         traits: [
           { id: "granary", name: "Granary of the Danube", text: "The wheat of the great plain feeds central Europe in peace and in war.", income: 0.6 }
         ],
-        unit: { id: "rapid", label: "Rapid corps", word: "Rapid", kind: "mot", divs: 2, cost: 40, months: 5, most: 2, attack: 1.15, text: "Motorised rifle and cavalry brigades grouped into one fast corps, the best-equipped part of a small army." }
+        unit: { id: "rapid", label: "Rapid corps", word: "Rapid", kind: "mot", divs: 2, cost: 40, months: 5, most: 2, attack: 1.15, text: "Motorized rifle and cavalry brigades grouped into one fast corps, the best-equipped part of a small army." }
       },
       ROM: {
         traits: [
@@ -2900,17 +2900,17 @@
         traits: [
           { id: "beef", name: "Beef and wheat", text: "The beef and wheat of the pampas feed half of Europe, and every power at war bids for them. It pays while Argentina is at peace.", income: 0.6, incomeAt: "peace" }
         ],
-        unit: { id: "gauchos", label: "Cavalry division group", word: "Cavalry", kind: "cav", divs: 2, cost: 30, months: 4, most: 2, attack: 1.2, defence: 1.1, when: { terrain: ["plains"] }, text: "Mounted regiments raised on the pampas, at home on open grassland where a horse outruns a lorry and needs no road." }
+        unit: { id: "gauchos", label: "Cavalry division group", word: "Cavalry", kind: "cav", divs: 2, cost: 30, months: 4, most: 2, attack: 1.2, defence: 1.1, when: { terrain: ["plains"] }, text: "Mounted regiments raised on the pampas, at home on open grassland where a horse outruns a truck and needs no road." }
       },
       CHL: {
         traits: [
           { id: "copper", name: "Copper and nitrates", text: "The copper of the high desert and the nitrates of the north, which no arsenal can do without. It pays while Chile is at peace.", income: 0.6, incomeAt: "peace" },
-          { id: "cordillera", name: "The long country", text: "A ribbon of desert, mountain and forest four thousand kilometres long, with the Andes at its back and few places to land.", defence: 1.2, when: { home: true, terrain: ["mountain", "hills", "forest"] } }
+          { id: "cordillera", name: "The long country", text: "A ribbon of desert, mountain and forest four thousand kilometers long, with the Andes at its back and few places to land.", defence: 1.2, when: { home: true, terrain: ["mountain", "hills", "forest"] } }
         ]
       },
       PER: {
         traits: [
-          { id: "sierra", name: "The high sierra", text: "Passes at four thousand metres, where an invader's men gasp for breath and his lorries boil.", defence: 1.2, when: { home: true, terrain: ["mountain", "hills"] } },
+          { id: "sierra", name: "The high sierra", text: "Passes at four thousand meters, where an invader's men gasp for breath and his trucks boil.", defence: 1.2, when: { home: true, terrain: ["mountain", "hills"] } },
           { id: "talara", name: "Copper, cotton and oil", text: "The copper of the sierra, the cotton of the coast and the oil of Talara. It pays while Peru is at peace.", income: 0.4, incomeAt: "peace" }
         ]
       },
@@ -2967,11 +2967,11 @@
     wary: { all: { opinion: 8, home: 2 }, friend: { opinion: 25, home: 10 } },
     gate: { _note: "A sea gate its holder has shut (rulings 176(e) and 177(a), Version 84.2). Each country at peace and outside both blocs whose trade ran through the gate in the month it was shut moves 'month' points of opinion a month away from the side its holder stands on or leans to, for as long as it stays shut, to 'most' in all for one shutting (8 is what attacking a neutral costs with every neutral, above). Who resents it is fixed at the shutting. A holder who stands on neither side has no side to turn them from. Nothing else follows: opinion drifts home again in time.", month: 1, most: 8 },
     groups: [
-      { id: "nordic", name: "the Nordic countries", why: "Nordic neighbours who have kept the peace among themselves for a century", nations: ["NOR", "SWE", "DEN", "FIN"] },
+      { id: "nordic", name: "the Nordic countries", why: "Nordic neighbors who have kept the peace among themselves for a century", nations: ["NOR", "SWE", "DEN", "FIN"] },
       { id: "baltic", name: "the Baltic states", why: "the three Baltic republics, bound by their entente of 1934", nations: ["EST", "LAT", "LIT"] },
-      { id: "low", name: "the Low Countries", why: "the Low Countries, neighbours and partners in trade", nations: ["BEL", "NED", "LUX"] },
+      { id: "low", name: "the Low Countries", why: "the Low Countries, neighbors and partners in trade", nations: ["BEL", "NED", "LUX"] },
       { id: "balkan", name: "the Balkan Entente", why: "partners in the Balkan Pact of 1934", nations: ["YUG", "GRE", "ROM", "TUR"] },
-      { id: "iberia", name: "the Iberian neighbours", why: "bound by the Iberian treaty of friendship of 1939", nations: ["ESP", "POR"] },
+      { id: "iberia", name: "the Iberian neighbors", why: "bound by the Iberian treaty of friendship of 1939", nations: ["ESP", "POR"] },
       { id: "abc", name: "the ABC powers", why: "Argentina, Brazil and Chile, partners in the ABC pact of 1915", nations: ["ARG", "BRA", "CHL"] },
       { id: "bolivar", name: "the Bolivarian republics", why: "the republics that Bolivar freed, which have met in congress since 1826", nations: ["COL", "VEN", "ECU", "PER", "BOL"] }
     ],
@@ -2987,8 +2987,8 @@
       ["BUL", "GER", "comrades in arms of the last war"],
       ["IRL", "USA", "ties of family across the Atlantic"],
       ["USA", "PAN", "the Canal treaty of 1903, renewed in 1936"],
-      ["USA", "CUB", "neighbours bound by treaty since 1903"],
-      ["ARG", "URU", "neighbours across the River Plate"]
+      ["USA", "CUB", "neighbors bound by treaty since 1903"],
+      ["ARG", "URU", "neighbors across the River Plate"]
     ]
   };
 
@@ -3261,7 +3261,7 @@
         if: ["flag:world", "alive:GER", "alive:CUB", "war:USA,GER", "peace:CUB,GER", "openTo:CUB,allies"],
         enter: { nations: ["CUB"], align: "allies" },
         war: [["CUB", "GER"]],
-        text: "Cuba follows the United States into the war: Havana declares war on Germany and opens its harbours and airfields to the American fleet."
+        text: "Cuba follows the United States into the war: Havana declares war on Germany and opens its harbors and airfields to the American fleet."
       },
       {
         id: "mexico-war",
@@ -3282,7 +3282,7 @@
         if: ["flag:world", "alive:GER", "war:USA,GER"],
         enter: { nations: ["PAN", "COS", "NIC", "HON", "ELS", "GUA", "HAI", "DOM"], align: "allies" },
         war: [["PAN", "GER"], ["COS", "GER"], ["NIC", "GER"], ["HON", "GER"], ["ELS", "GER"], ["GUA", "GER"], ["HAI", "GER"], ["DOM", "GER"]],
-        text: "The republics of Central America and the Caribbean follow the United States into the war within the week. Their armies are small, but their harbours and airfields guard the approaches to the Canal."
+        text: "The republics of Central America and the Caribbean follow the United States into the war within the week. Their armies are small, but their harbors and airfields guard the approaches to the Canal."
       },
       {
         id: "brazil-war",
@@ -3449,7 +3449,7 @@
         to: 90,
         if: ["alive:GER", "war:GER,SOV"],
         reform: { GER: { quality: 1.15 } },
-        text: "Nearly five years of war have worn the German army down. Its divisions are rebuilt with boys, older men and the half-recovered, short of lorries and fuel. They still fight with skill, but this is no longer the army of 1941."
+        text: "Nearly five years of war have worn the German army down. Its divisions are rebuilt with boys, older men and the half-recovered, short of trucks and fuel. They still fight with skill, but this is no longer the army of 1941."
       },
       {
         id: "gustav-line-broken",
@@ -3482,7 +3482,7 @@
         mode: "history",
         past: true,
         if: ["fallen:FRA", "flag:harbour:58", "allHeld:allies,Paris"],
-        text: "Paris is free. The city rose against its garrison, General Leclerc's French 2nd Armoured Division drove in to finish it, and General de Gaulle has walked down the Champs-Elysees to Notre-Dame through a million people."
+        text: "Paris is free. The city rose against its garrison, General Leclerc's French 2nd Armored Division drove in to finish it, and General de Gaulle has walked down the Champs-Elysees to Notre-Dame through a million people."
       },
       {
         id: "brussels-liberated",
@@ -3574,7 +3574,7 @@
         mode: "history",
         past: true,
         if: ["war:GER,SOV", "allHeld:allies,Minsk,Vitebsk"],
-        text: "Minsk is free, and the tanks of two Soviet fronts have met west of it. Behind them the German Fourth Army is cut off in the forests: Army Group Centre has ceased to exist. It is the greatest defeat the German army has ever suffered."
+        text: "Minsk is free, and the tanks of two Soviet fronts have met west of it. Behind them the German Fourth Army is cut off in the forests: Army Group Center has ceased to exist. It is the greatest defeat the German army has ever suffered."
       },
       {
         id: "lublin-freed",
@@ -3592,7 +3592,7 @@
         to: 60,
         mode: "history",
         if: ["war:GER,SOV", "allHeld:allies,Lublin", "allHeld:axis,Warsaw"],
-        text: "Warsaw has risen. With Soviet guns heard across the Vistula, the Polish Home Army has come out into the streets against the German garrison and holds much of the city centre."
+        text: "Warsaw has risen. With Soviet guns heard across the Vistula, the Polish Home Army has come out into the streets against the German garrison and holds much of the city center."
       },
       {
         id: "romania-changes-sides",
@@ -3727,7 +3727,7 @@
     ],
     ministers: [
       { id: "caretaker", seat: "*", name: "A caretaker", plus: "Keeps the office running", minus: "Changes nothing", effects: {} },
-      { id: "organiser", wing: "hawk", seat: "staff", name: "The organiser", plus: "Replacements reach the armies 15% faster", minus: "He fights the cabinet for every man: half a point less political capital a month", effects: { drafts: 1.15, capital: -0.5 } },
+      { id: "organiser", wing: "hawk", seat: "staff", name: "The organizer", plus: "Replacements reach the armies 15% faster", minus: "He fights the cabinet for every man: half a point less political capital a month", effects: { drafts: 1.15, capital: -0.5 } },
       { id: "reformer", wing: "dove", seat: "staff", name: "The reformer", plus: "Research goes 10% faster", minus: "Depots are stripped for his experiments: replacements 5% slower", effects: { research: 1.1, drafts: 0.95 } },
       { id: "industrialist", wing: "hawk", seat: "arms", name: "The industrialist", plus: "New corps cost 8% less", minus: "His firms take their share: income down 2%", effects: { cost: 0.92, income: 0.98 } },
       { id: "planner", wing: "dove", seat: "arms", name: "The planner", plus: "Every factory is given a quota: income up 5%", minus: "The army waits its turn: new corps cost 4% more", effects: { income: 1.05, cost: 1.04 } },
@@ -3744,7 +3744,7 @@
         steps: [
           { id: "peace", name: "Peacetime economy", text: "Shops are full and factories work one shift.", effects: {} },
           { id: "war", name: "War economy", text: "Factories go over to war work: income up 6%. The shortages are felt: the cabinet's trust falls 0.5 a month, and holding the country to it takes half a point of political capital a month.", cost: 8, needs: "war", effects: { income: 1.06, trust: -0.5, capital: -0.5 } },
-          { id: "total", name: "Total mobilisation", text: "Everything for the front: income up 12%. The country is driven hard: the cabinet's trust falls 1.2 a month, and holding the country to it takes 1.5 political capital a month.", cost: 12, needs: "long", effects: { income: 1.12, trust: -1.2, capital: -1.5 } }
+          { id: "total", name: "Total mobilization", text: "Everything for the front: income up 12%. The country is driven hard: the cabinet's trust falls 1.2 a month, and holding the country to it takes 1.5 political capital a month.", cost: 12, needs: "long", effects: { income: 1.12, trust: -1.2, capital: -1.5 } }
         ]
       },
       {
@@ -3816,7 +3816,7 @@
       directives: "The first comes 'first' months into the player's campaign and another 'every' months after one ends ('retry' if nothing fitted). 'missed': trust lost for one ignored, 'base' and 'step' more for each ignored in a row, to 'most'; and for each ignored in a row the level trust settles at falls by 'rest', to 'restMost', until one is carried out: five in a row bring any cabinet down. One set aside costs 'aside' of that, and the next comes on the day it would have. take: months and rewards by the size of the town, money as a share of a month's income; the cabinet reckons a town from the attack card: what the card would read against it with the player's corps within 'reach' provinces brought up (as many as the roads carry; works, ground and the quality of the troops all counted), and names it only where that is 'odds' to 1 or better; with none such it may name one down to 'least', as a hard one, with 'hard.months' more months and 'hard.reward' times the reward; a town it asked for and did not get is not named again for 'again' months unless there is no other; of the towns left, those on the player's main front come first (where he has fought or taken ground within 'hold.fresh' months with at least half as much of his army as stands on any other front, else where the most of it stands), and there the ones with the most of it in reach, a hard one there before a fair one on another front. hold: a province of the player's own with troops in it, under siege, or which an enemy who has attacked the player or an ally within 'fresh' months could attack at 'threat' to 1 or better with his corps in reach brought up (the attack card as his staff would read it), but not past 'lost' to 1, where nothing would hold it; it counts only if the place was attacked or besieged while the order ran, and is withdrawn otherwise; 'siegeCapital' is the reward where the siege had already begun. raise: the army, in the field or forming, brought to 'grow' times its strength or by 'least' divisions, but never by more than the treasury and the months of income can pay for, and never twice running. trade: a country with nothing else to do is asked to sign a trade agreement. relief: an ally who has lost 'pressed' of its home asks for an attack on the enemy pressing it; one that has lost 'overrun' of it asks to be liberated; the reward is a corps of this kind. spare: with the doves on top and the army's corps under 'worn' of their strength on average, the cabinet asks that no more than 'share' of the army's men be lost in battle over 'months' months. build and agent: small jobs for a quiet time: order one building in a town, or recruit one agent. They are asked only of a country at peace, or of one that has fought no battle of its own, as attacker or defender, and begun no new war, for 'small.quiet' months, and never of a treasury that could not pay for the thing today. One missed costs 'small.missed' trust, flat (half that set aside), however many directives stand ignored, and is not itself counted as a directive ignored: it does not raise the price of the next or lower the level trust settles at. alarm (release 2, behind the switch 'cabinetalarmrule'): the words of a cabinet that heeds the red alarm for the player's country (danger.ts). While the country can fall next month no directive asks for a town: one that is due asks for the capital to be held, on the terms of 'hold', or for nothing where the enemy outnumbers it past 'hold.lost'; and a town asked for already is set aside, its months standing still, until the alarm ends.",
       wings: "Hawks and doves. Every minister but a caretaker sits with one wing ('wing' on his row); the lean of the table is hawks less doves, from -4 to 4. Each point of lean toward the hawks makes ground won count 'won' more and battles won 'wins' more with the cabinet, and home ground lost 'lost' more. Each point toward the doves makes battles lost count 'defeats' more, raises the level trust settles at by 'rest', and costs 'losses' points of trust for every hundredth of the army's men lost in battle in a month beyond 'spare'. At 'top' points of lean a wing is on top and shapes the directives: hawks ask for towns, doves ask to hold, to build up, to trade, to spare the army and to help an ally, and never for a town: a table of doves that finds nothing of its own to ask for asks for nothing.",
       promise: "Call your shot. The player may promise the cabinet an enemy town within 'reach' provinces of his ground or his troops, in one of 'months' months (the month he promises in is the first), once every 'every' months. The odds are what the attack card would read against the town with his corps within the whole reach brought up, and the cabinet takes the best reading of today and of the opening of each of the last 'memory' months, so marching the army back before promising changes nothing. For a town beyond the front the reading counts by 'deep' for its depth. Boldness is two points for every halving of the odds under 'fullOdds' (to 'oddsMost'), 'perDepth' for each province of depth past the first, less 'perMonth' for each month allowed past the shortest. The band whose 'under' it falls below sets the terms: 'trust' and 'price' in points of trust (kept or broken), 'capital' in political capital and 'money' as a share of a month's income, both times 'size' for the town; what it pays when kept is up to 'haste' more for the shortest day than for the longest. A safe promise kept does not forgive a directive ignored. Taking a promise back costs 'back' of its price.",
-      head: "The cabinet wants a head. No more often than every 'every' months, with a chance of 'chance' in a month that gives it cause, the cabinet names a general who has lost 'streak' battles running that could have been won (one is enough in a month a directive was failed) and asks for his dismissal; the player has 'answer' months. A battle that could have been won is a defence lost to an attack the card gave less than an even chance on the day (about 1.2 to 1 in the open, more against prepared positions), or an attack of his own thrown back at 'winnable' to 1 or better and better than even; others are not held against him, and only defeats of the last 'recent' months are asked about. Dismissed: trust rises 'sacked'. Stood by, or left unanswered: trust falls 'refused', and for 'watch' months the cabinet watches him: a battle won earns 'vindicated' points of trust and the mark (commanders.json, trait 'vindicated'), a battle lost first that could have been won costs 'wrong' more. Once the player has stood by him the count starts afresh: the cabinet does not ask again over the same battles."
+      head: "The cabinet wants a head. No more often than every 'every' months, with a chance of 'chance' in a month that gives it cause, the cabinet names a general who has lost 'streak' battles running that could have been won (one is enough in a month a directive was failed) and asks for his dismissal; the player has 'answer' months. A battle that could have been won is a defense lost to an attack the card gave less than an even chance on the day (about 1.2 to 1 in the open, more against prepared positions), or an attack of his own thrown back at 'winnable' to 1 or better and better than even; others are not held against him, and only defeats of the last 'recent' months are asked about. Dismissed: trust rises 'sacked'. Stood by, or left unanswered: trust falls 'refused', and for 'watch' months the cabinet watches him: a battle won earns 'vindicated' points of trust and the mark (commanders.json, trait 'vindicated'), a battle lost first that could have been won costs 'wrong' more. Once the player has stood by him the count starts afresh: the cabinet does not ask again over the same battles."
     }
   };
 
@@ -3846,7 +3846,7 @@
     costly: 0.15,
     skills: {
       offense: { label: "Offense", per: 0.02, blurb: "Each point adds 2% to his corps' attack." },
-      defense: { label: "Defense", per: 0.02, blurb: "Each point adds 2% to his corps' defence." },
+      defense: { label: "Defense", per: 0.02, blurb: "Each point adds 2% to his corps' defense." },
       logistics: { label: "Logistics", per: 0.05, cutOff: 0.04, blurb: "Each point takes 5% off the penalty of a long supply line, and his corps fights better when cut off." },
       leadership: { label: "Leadership", steady: 0.06, rally: 0.06, blurb: "Each point means 6% less cohesion lost in battle and 6% more regained each month." }
     },
@@ -3854,10 +3854,10 @@
       panzer_leader: { label: "Leader of fast troops", good: true, effect: "Fast troops under him move an extra week every month and attack 6% harder.", earned: "Three decisive victories at the head of fast troops.", attack: 1.06, ap: 1, needs: ["fast", 3], not: ["hard_charger"], mobile: true },
       hard_charger: { label: "Hard charger", good: true, effect: "Presses an attack home: 6% harder in attack.", earned: "Three attacks won when the odds were close.", attack: 1.06, needs: ["close", 3], not: ["panzer_leader", "cautious"] },
       encirclement_master: { label: "Encirclement master", good: true, effect: "Attacks 15% harder against defenders who have no line of retreat.", earned: "Three victories that ended with the defenders laying down their arms.", pocket: 1.15, needs: ["enc", 3] },
-      iron_defender: { label: "Iron defender", good: true, effect: "His corps is 6% stronger in defence.", earned: "Three positions held against a stronger attacker.", defence: 1.06, needs: ["held", 3], not: ["cautious"] },
+      iron_defender: { label: "Iron defender", good: true, effect: "His corps is 6% stronger in defense.", earned: "Three positions held against a stronger attacker.", defence: 1.06, needs: ["held", 3], not: ["cautious"] },
       winter_soldier: { label: "Winter soldier", good: true, effect: "His corps feels only half of a Russian winter in battle and in men lost to the cold, and the snow does not slow its march.", earned: "Three battles fought through a Russian winter without winter equipment.", winter: 0.5, needs: ["winter", 3] },
       rising_star: { label: "Rising star", good: true, effect: "Promoted from the ranks on merit. Learns 25% faster.", earned: "Made his name in battle, or was promoted over senior officers.", xp: 1.25 },
-      vindicated: { label: "Vindicated", good: true, effect: "The war cabinet wanted him dismissed, you stood by him, and he won. His corps is 4% stronger in attack and in defence, and the cabinet will not ask for his head again.", earned: "Won a battle after the war cabinet asked for his dismissal (the grand campaign).", attack: 1.04, defence: 1.04 },
+      vindicated: { label: "Vindicated", good: true, effect: "The war cabinet wanted him dismissed, you stood by him, and he won. His corps is 4% stronger in attack and in defense, and the cabinet will not ask for his head again.", earned: "Won a battle after the war cabinet asked for his dismissal (the grand campaign).", attack: 1.04, defence: 1.04 },
       butcher: { label: "Butcher", good: false, effect: "Attacks 5% harder, but his corps loses 25% more men doing it.", earned: "Three failed assaults that cost his corps dearly.", attack: 1.05, loss: 1.25, needs: ["costly", 3] },
       cautious: { label: "Cautious", good: false, effect: "Attacks 4% weaker, but breaks off sooner: his corps loses 15% fewer men.", earned: "Four defeats in a row.", attack: 0.96, loss: 0.85, needs: ["streak", 4], not: ["hard_charger", "iron_defender", "butcher", "panzer_leader"] }
     },
@@ -4226,7 +4226,7 @@
       ["SOV", "Western reserve", "inf", 4, "Smolensk", { hold: 1 }],
       ["SUI", "1st Army Corps", "mtn", 3, "Bern", { hold: 1 }],
       ["SUI", "2nd Army Corps", "mtn", 3, "Zurich", { hold: 1 }],
-      ["ESP", "Army of the Centre", "inf", 4, "Madrid", { hold: 1 }],
+      ["ESP", "Army of the Center", "inf", 4, "Madrid", { hold: 1 }],
       ["ESP", "Army of Catalonia", "inf", 3, "Catalonia", { hold: 1 }],
       ["ESP", "Army of the North", "inf", 2, "Basque Country", { hold: 1 }],
       ["POR", "Lisbon garrison", "inf", 2, "Lisbon", { hold: 1 }],
@@ -4302,7 +4302,7 @@
       [5, "GER", "XXXXI Corps", "arm", 2, "Frankfurt", { gen: "Georg-Hans Reinhardt", trait: "attacker", xp: 0.3 }],
       [5, "GER", "XXXVIII Corps", "inf", 3, "Wurttemberg", {}],
       [5, "GER", "XXXX Corps", "inf", 3, "Franconia", {}],
-      [6, "FRA", "Armoured reserve", "arm", 2, "Champagne", { xp: 0.1 }],
+      [6, "FRA", "Armored reserve", "arm", 2, "Champagne", { xp: 0.1 }],
       [6, "FRA", "XXIII Corps", "inf", 3, "Aube", {}],
       [7, "GER", "XXXIX Corps", "arm", 2, "Hesse", { gen: "Rudolf Schmidt", xp: 0.3 }],
       [7, "GER", "Group XXI", "inf", 3, "Schleswig-Holstein", { gen: "Nikolaus von Falkenhorst", hold: 1, xp: 0.2 }],
@@ -4400,7 +4400,7 @@
       [18, "UK", "Tobruk garrison (9th Australian Division)", "inf", 3, "Tobruk", { hold: 1, xp: 0.25, war: ["UK", "ITA"] }],
       [24, "UK", "XIII Corps, Eighth Army", "inf", 2, "Alexandria", { xp: 0.3, war: ["UK", "ITA"], openDivs: 1 }],
       [26, "UK", "XXX Corps, Eighth Army", "arm", 2, "Alexandria", { xp: 0.15, war: ["UK", "ITA"], openDivs: 1 }],
-      [17, "ITA", "Ariete Armoured Division", "arm", 1, "Tripoli", { hold: 1, xp: 0.1, war: ["UK", "ITA"] }],
+      [17, "ITA", "Ariete Armored Division", "arm", 1, "Tripoli", { hold: 1, xp: 0.1, war: ["UK", "ITA"] }],
       [18, "ITA", "Trento Motorized Division", "mot", 1, "Tripoli", { hold: 1, xp: 0.1, war: ["UK", "ITA"] }],
       [19, "ITA", "Brescia and Pavia Divisions", "inf", 1, "Tripoli", { xp: 0.1, war: ["UK", "ITA"] }],
       [23, "ITA", "Bologna and Savona Divisions", "inf", 1, "Tripoli", { xp: 0.1, war: ["UK", "ITA"] }],
@@ -4441,7 +4441,7 @@
       [34, "UK", "New Zealand and 9th Australian Divisions", "inf", 2, "Alexandria", { xp: 0.35, war: ["UK", "ITA"] }],
       [36, "UK", "X Corps (8th and 10th Armoured Divisions)", "arm", 2, "Alexandria", { gen: "Bernard Montgomery", xp: 0.2, war: ["UK", "ITA"] }],
       [37, "UK", "44th and 51st Divisions", "inf", 2, "Alexandria", { xp: 0.1, war: ["UK", "ITA"] }],
-      [31, "ITA", "Littorio Armoured Division", "arm", 1, "Tripoli", { xp: 0.1, war: ["UK", "ITA"] }],
+      [31, "ITA", "Littorio Armored Division", "arm", 1, "Tripoli", { xp: 0.1, war: ["UK", "ITA"] }],
       [36, "GER", "164th Light Division and Ramcke Brigade", "inf", 1, "Tobruk", { xp: 0.3, war: ["UK", "ITA"] }],
       [36, "ITA", "Folgore Parachute Division", "inf", 1, "Tobruk", { xp: 0.3, war: ["UK", "ITA"] }],
       [39, "UK", "First Army: 78th Division", "inf", 1, "Gibraltar", { gen: "Kenneth Anderson", trait: "defender", xp: 0.2, war: ["UK", "GER"] }],
@@ -4513,7 +4513,7 @@
       [60, "USA", "Third Army: XX Corps (7th Armored, 5th and 90th Infantry Divisions)", "mot", 3, "Cotentin", { gen: "Walton Walker", join: 1, xp: 0.2, war: ["USA", "GER"] }],
       [60, "USA", "Third Army: XII Corps (4th Armored, 35th and 80th Infantry Divisions)", "arm", 3, "Cotentin", { gen: "Manton Eddy", join: 1, xp: 0.2, war: ["USA", "GER"] }],
       [60, "USA", "Seventh Army: VI Corps (3rd, 36th and 45th Infantry Divisions)", "inf", 3, "Naples", { gen: "Lucian Truscott", trait: "attacker", join: 1, xp: 0.5, war: ["USA", "GER"] }],
-      [60, "USA", "French Army B: II Corps (1st Free French, 3rd Algerian and 1st Armoured Divisions)", "mot", 3, "Naples", { gen: "Jean de Lattre de Tassigny", trait: "attacker", join: 1, xp: 0.35, war: ["USA", "GER"] }],
+      [60, "USA", "French Army B: II Corps (1st Free French, 3rd Algerian and 1st Armored Divisions)", "mot", 3, "Naples", { gen: "Jean de Lattre de Tassigny", trait: "attacker", join: 1, xp: 0.35, war: ["USA", "GER"] }],
       [61, "GER", "First Parachute Army: II Parachute Corps and LXXXVI Corps", "inf", 3, "Gelderland", { join: 1, gen: "Kurt Student", trait: "defender", xp: 0.3, from: ["Seventh Army: II Parachute Corps (3rd Parachute, 353rd and 17th SS Panzergrenadier Divisions)", "Seventh Army: LXXXVI Corps (346th, 711th and 16th Luftwaffe Field Divisions)"], news: "General Student is given the First Parachute Army, which exists so far only on paper, and told to hold the line of the Dutch canals.", war: ["USA", "GER"], ifLost: ["Paris"] }],
       [61, "GER", "II SS Panzer Corps (9th and 10th SS Panzer Divisions), refitting", "arm", 2, "Gelderland", { join: 1, gen: "Wilhelm Bittrich", xp: 0.5, from: ["II SS Panzer Corps (9th and 10th SS Panzer Divisions)"], war: ["USA", "GER"], ifLost: ["Paris"] }],
       [61, "GER", "Fifteenth Army: LXVII and LXXXVIII Corps", "inf", 4, "Rotterdam", { join: 1, gen: "Gustav-Adolf von Zangen", xp: 0.2, from: ["Fifteenth Army: LXXXI and LXXXII Corps", "Fifteenth Army: LXVII and LXXXIX Corps"], news: "The German Fifteenth Army, cut off on the Channel coast, is ferried across the mouth of the Scheldt by night and gets away into Holland.", war: ["USA", "GER"], ifLost: ["Paris"] }],
@@ -4605,8 +4605,8 @@
         id: "loose",
         name: "Loose",
         under: "Neutrals with ambitions",
-        blurb: "History's shape, and neutrals with ambitions of their own: a weakened neighbour is an opportunity.",
-        lines: ["Countries with a claim on a neighbour's ground press it when that neighbour is weakened, and may march for it. Which claims are alive differs from war to war.", "You can read every claim beforehand on the Powers tab, and the news warns you before anyone marches.", "Staffs are less predictable, and choices history never took come up more often: the western Allies no longer wait for history's dates to land in Italy or France."],
+        blurb: "History's shape, and neutrals with ambitions of their own: a weakened neighbor is an opportunity.",
+        lines: ["Countries with a claim on a neighbor's ground press it when that neighbor is weakened, and may march for it. Which claims are alive differs from war to war.", "You can read every claim beforehand on the Powers tab, and the news warns you before anyone marches.", "Staffs are less predictable, and choices history never took come up more often: the western Allies no longer wait for history's dates to land in Italy or France."],
         mood: 1.5,
         lean: 0.5,
         other: 1.5,
@@ -4620,8 +4620,8 @@
         id: "any",
         name: "Anything goes",
         under: "No script at all",
-        blurb: "Nobody has read the history books. Any country may pick either side, or go for a neighbour on its own account.",
-        lines: ["Every country starts with factories and an army of its own size, not history's. A superpower is still the strongest, but the smallest can build tanks and aircraft too.", "Two or three wars, picked by chance, are being fought on the first day. No two campaigns open the same way, and your goals are dealt afresh too.", "Nothing comes by the calendar: no attack, army, ship or weapon. Every country grows by what it builds and goes for a neighbour when the odds look good."],
+        blurb: "Nobody has read the history books. Any country may pick either side, or go for a neighbor on its own account.",
+        lines: ["Every country starts with factories and an army of its own size, not history's. A superpower is still the strongest, but the smallest can build tanks and aircraft too.", "Two or three wars, picked by chance, are being fought on the first day. No two campaigns open the same way, and your goals are dealt afresh too.", "Nothing comes by the calendar: no attack, army, ship or weapon. Every country grows by what it builds and goes for a neighbor when the odds look good."],
         mood: 2.5,
         lean: 1,
         other: 2,
@@ -4848,7 +4848,7 @@
     works: [
       [54, "Pskov", 2, ["GER"], "Army Group North has fallen back from Leningrad to the Panther line, the northern end of the East Wall: bunkers and wire along the Narva river, the shore of Lake Peipus, and round Pskov and Ostrov."],
       [54, "Estonia", 2, ["GER"], "The Narva river is the northern anchor of the Panther line. The isthmus between the Gulf of Finland and Lake Peipus is thirty miles wide, and every yard of it is covered.", { vs: ["SOV"] }],
-      [62, "Courland", 1, ["GER"], "Army Group North is cut off in Courland with its back to the Baltic. Hitler will not have it brought out: the harbours of Libau and Windau keep it fed and armed by sea.", { port: true, vs: ["LAT", "LIT", "GER"] }],
+      [62, "Courland", 1, ["GER"], "Army Group North is cut off in Courland with its back to the Baltic. Hitler will not have it brought out: the harbors of Libau and Windau keep it fed and armed by sea.", { port: true, vs: ["LAT", "LIT", "GER"] }],
       [63, "Budapest", 2, ["HUN", "GER"], "Budapest is to be held to the last house. The Attila line, three belts of fieldworks and anti-tank ditches, covers Pest on the eastern bank, and the bridges over the Danube are mined.", { vs: ["HUN", "ROM", "YUG", "SVK"] }]
     ],
     roads: 1,
@@ -4983,8 +4983,8 @@
       class: "The class that comes of age each month with the whole homeland held, in divisions' worth; a minor's is 'classShare' of its reserve. It shrinks with the share of the homeland lost, counted by the worth of the provinces, but never under 'classFloor' of it. The reserve never holds more than 'most' times what it opened with.",
       later: "A campaign that opens after 1939 finds 'spentAYear' of each warring nation's reserve gone for every year of war behind it, to 'spentMost'.",
       warn: "The player is told when his reserve falls under these shares of what it opened with, and when it is spent.",
-      fold: "Fold two worn corps into one (Version 64). The player may fold one of his corps into another of the same kind standing in the same province when both are under 'worn' of their full strength. The men of both fill the corps that is kept, as far as it has room, and any left over go back to the reserve; what the kept corps knows and how it feels become the average of the men now in it; it loses 'org' of its organisation shaking down, has the fewer moves of the two left, and the better of the two generals commands it while the other goes to the list of generals waiting. The corps folded away is kept off the map as a cadre, with its name, its record and its honours: it can be raised again from the arsenal at 'price' times the cost of a new corps of its kind, takes the men of a new corps from the reserve and the same months to form, and comes back with 'xp' of what it knew. No computer nation folds its corps.",
-      early: "A say over the call-up. A country at war may call the next class up early: 'months' of classes join the reserve at once, and no class comes of age for the next 'gap' months, because the boys who would have are already with the colours: the same men, sooner. Where the reserve has room for fewer than 'months' of classes, only those come and the months without a class are fewer in step. A country with a standing call-up (east.json, mobilisation) may also hold it: no new corps are raised from the reserve while it is held, the waves wait, and the men of each wave that was not raised go to the corps in the field as drafts, over and above what the depots send and at no cost to the treasury. Only the player uses either."
+      fold: "Fold two worn corps into one (Version 64). The player may fold one of his corps into another of the same kind standing in the same province when both are under 'worn' of their full strength. The men of both fill the corps that is kept, as far as it has room, and any left over go back to the reserve; what the kept corps knows and how it feels become the average of the men now in it; it loses 'org' of its organization shaking down, has the fewer moves of the two left, and the better of the two generals commands it while the other goes to the list of generals waiting. The corps folded away is kept off the map as a cadre, with its name, its record and its honors: it can be raised again from the arsenal at 'price' times the cost of a new corps of its kind, takes the men of a new corps from the reserve and the same months to form, and comes back with 'xp' of what it knew. No computer nation folds its corps.",
+      early: "A say over the call-up. A country at war may call the next class up early: 'months' of classes join the reserve at once, and no class comes of age for the next 'gap' months, because the boys who would have are already with the colors: the same men, sooner. Where the reserve has room for fewer than 'months' of classes, only those come and the months without a class are fewer in step. A country with a standing call-up (east.json, mobilization) may also hold it: no new corps are raised from the reserve while it is held, the waves wait, and the men of each wave that was not raised go to the corps in the field as drafts, over and above what the depots send and at no cost to the treasury. Only the player uses either."
     }
   };
 
@@ -5220,7 +5220,7 @@
       town: "Town",
       village: "Village",
       factory: "Factories",
-      harbour: "Harbour",
+      harbour: "Harbor",
       oil: "Oilfield",
       fort: "Fortress",
       yard: "Shipyard",
@@ -5620,8 +5620,8 @@
       { id: "french", name: "the Biscay lane", from: "the Americas and the colonies", to: "FRA", zones: ["biscay"], oil: 1.05, sup: 0.08, text: "Oil and colonial goods into the French Atlantic ports.", enter: [0, 1060], draw: ["biscay"] },
       { id: "italian", name: "the Gibraltar lane", from: "the oceans beyond Gibraltar", to: "ITA", zones: ["wmed", "tyrr"], past: ["Gibraltar"], oil: 0.9, sup: 0.12, text: "Nearly all of Italy's oil comes in past Gibraltar. An enemy who holds the Rock shuts the door.", enter: [0, 1440], draw: ["wmed", "tyrr"], via: "Gibraltar" },
       { id: "german", name: "the North Sea lane", from: "the oceans beyond the North Sea", to: "GER", zones: ["nsea"], shutBy: ["UK", "USA"], oil: 0.5, sup: 0.1, text: "Germany's trade with the wider world. A war with a great sea power closes it by blockade.", enter: [300, 0], draw: ["nsea"] },
-      { id: "arctic", name: "the Arctic convoys", from: "Britain and America", to: "SOV", zones: ["norw", "barents"], allies: ["UK", "USA"], oil: 0.08, sup: 0.12, split: { lane: "persia", oil: 0.04, sup: 0.06 }, text: "Lorries, aviation fuel, tinned food and boots round the North Cape to Murmansk, once the Soviet Union fights beside the western Allies.", enter: [0, 150], draw: ["norw", "barents"] },
-      { id: "persia", name: "the Persian Corridor", from: "Britain and America", to: "SOV", zones: [], allies: ["UK", "USA"], held: ["Iran", "Kermanshah"], oil: 0.04, sup: 0.06, text: "Lorries, locomotives and aircraft by sea round Africa to the Gulf, then north by rail across Iran to the Caspian, once British and Soviet troops hold Iran.", idle: "It opens once British and Soviet troops hold Iran." }
+      { id: "arctic", name: "the Arctic convoys", from: "Britain and America", to: "SOV", zones: ["norw", "barents"], allies: ["UK", "USA"], oil: 0.08, sup: 0.12, split: { lane: "persia", oil: 0.04, sup: 0.06 }, text: "Trucks, aviation fuel, canned food and boots round the North Cape to Murmansk, once the Soviet Union fights beside the western Allies.", enter: [0, 150], draw: ["norw", "barents"] },
+      { id: "persia", name: "the Persian Corridor", from: "Britain and America", to: "SOV", zones: [], allies: ["UK", "USA"], held: ["Iran", "Kermanshah"], oil: 0.04, sup: 0.06, text: "Trucks, locomotives and aircraft by sea round Africa to the Gulf, then north by rail across Iran to the Caspian, once British and Soviet troops hold Iran.", idle: "It opens once British and Soviet troops hold Iran." }
     ],
     deals: [
       { id: "ploiesti", name: "Romanian oil", field: "Ploiesti", to: "GER", oil: 9, sup: 0, text: "Bought from the Ploiesti fields and brought up the Danube." },
@@ -5742,7 +5742,7 @@
       { nat: "SOV", name: "Western District Air Force", base: "Minsk", leader: "Ivan Kopets", est: [[1, 600, 450], [18, 900, 700]] },
       { nat: "SOV", name: "Kiev District Air Force", base: "Kiev", leader: "Yevgeny Ptukhin", est: [[1, 700, 500], [18, 1e3, 800]] },
       { nat: "SOV", name: "Odessa District Air Force", base: "Odessa", leader: "Fyodor Michugin", est: [[1, 300, 200], [18, 400, 300]] },
-      { nat: "SOV", name: "Moscow Air Defence", base: "Moscow", leader: "Mikhail Gromadin", est: [[1, 300, 0], [22, 500, 0]] },
+      { nat: "SOV", name: "Moscow Air Defense", base: "Moscow", leader: "Mikhail Gromadin", est: [[1, 300, 0], [22, 500, 0]] },
       { nat: "UK", name: "Mediterranean Air Command", base: "Malta", from: 46, leader: "Arthur Tedder", est: [[46, 500, 400]] },
       { nat: "UK", name: "Second Tactical Air Force", base: "Hampshire", from: 56, leader: "Arthur Coningham", ftrRange: 400, scripted: true, est: [[56, 1e3, 500]] },
       { nat: "UK", name: "US Ninth Air Force", base: "West Country", from: 56, leader: "Lewis Brereton", ftrRange: 600, scripted: true, est: [[56, 1e3, 600]] },
@@ -5858,7 +5858,7 @@
     guardOrg: 0.7,
     driveOut: true,
     startIn: [
-      { nat: "POL", corps: "Warsaw garrison", name: "Warsaw Defence Command", gen: "Walerian Czuma", xp: 0.05 },
+      { nat: "POL", corps: "Warsaw garrison", name: "Warsaw Defense Command", gen: "Walerian Czuma", xp: 0.05 },
       { nat: "SOV", corps: "Kiev Fortified Region", name: "Kiev Fortified Region", town: "Kiev", divs: 2, str: 0.125, fortress: true, xp: 0.05 },
       { nat: "FIN", corps: "Helsinki garrison", name: "Helsinki garrison", town: "Helsinki", divs: 1, str: 0.3, fortress: true }
     ],
@@ -5913,7 +5913,7 @@
           id: "IRQ",
           small: true,
           years: {
-            "1939": "Four thin divisions and an air force of obsolete biplanes. Neutral, bound by treaty to Britain, whose air force sits at Habbaniya, while four colonels in Baghdad look to Berlin. Honour the treaty, or break it and face India's army landing at Basra."
+            "1939": "Four thin divisions and an air force of obsolete biplanes. Neutral, bound by treaty to Britain, whose air force sits at Habbaniya, while four colonels in Baghdad look to Berlin. Honor the treaty, or break it and face India's army landing at Basra."
           }
         },
         {
@@ -5927,7 +5927,7 @@
           id: "AFG",
           small: true,
           years: {
-            "1939": "Four thin divisions in the mountains. Neutral, between the Soviet Union and British India, and no empire has held this country for long. Both neighbours are far stronger than you: keep the passes, and count staying whole as a victory."
+            "1939": "Four thin divisions in the mountains. Neutral, between the Soviet Union and British India, and no empire has held this country for long. Both neighbors are far stronger than you: keep the passes, and count staying whole as a victory."
           }
         },
         {
@@ -5956,11 +5956,11 @@
     door: {
       path: {
         SAF: "A dominion: at war with Germany beside Britain from the first day, and a member of the Allies for good. Britain's later wars are yours to join when you choose.",
-        IRN: "Join the Axis, join the Allies, stand alone, or found a League with its neighbours. Open Your path on the top bar.",
-        IRQ: "Neutral, and leaning toward the Allies by the treaty of 1930. Join the Axis, join the Allies, stand alone, or found a League with its neighbours. Open Your path on the top bar.",
-        SAU: "Join the Axis, join the Allies, stand alone, or found a League with its neighbours. Open Your path on the top bar.",
-        AFG: "Join the Axis, join the Allies, stand alone, or found a League with its neighbours. Open Your path on the top bar.",
-        YEM: "Join the Axis, join the Allies, stand alone, or found a League with its neighbours. Open Your path on the top bar.",
+        IRN: "Join the Axis, join the Allies, stand alone, or found a League with its neighbors. Open Your path on the top bar.",
+        IRQ: "Neutral, and leaning toward the Allies by the treaty of 1930. Join the Axis, join the Allies, stand alone, or found a League with its neighbors. Open Your path on the top bar.",
+        SAU: "Join the Axis, join the Allies, stand alone, or found a League with its neighbors. Open Your path on the top bar.",
+        AFG: "Join the Axis, join the Allies, stand alone, or found a League with its neighbors. Open Your path on the top bar.",
+        YEM: "Join the Axis, join the Allies, stand alone, or found a League with its neighbors. Open Your path on the top bar.",
         NEP: "Britain's friend by choice: at war with Germany beside Britain from the first day, and a member of the Allies for good. Britain's later wars are yours to join when you choose.",
         LBR: "Join the Axis, join the Allies, or stand alone. Africa has no other country free to join a League, so there is none to found. Open Your path on the top bar."
       }
@@ -6076,7 +6076,7 @@
         ],
         [
           "SAF",
-          "Cape Command (the coast defences)",
+          "Cape Command (the coast defenses)",
           "inf",
           1,
           "Cape Town",
@@ -6166,7 +6166,7 @@
         ],
         [
           "IRQ",
-          "1st and 3rd Divisions and the mechanised brigade",
+          "1st and 3rd Divisions and the mechanized brigade",
           "inf",
           2,
           "Baghdad",
@@ -6447,7 +6447,7 @@
               id: "friend",
               name: "Britain's friend by choice",
               builtin: true,
-              text: "The treaty of 1923 recognised Nepal's independence and bound it to no war. By its own choice Nepal declared war beside Britain on 4 September 1939, offered 8,000 troops for garrison duty in India, and sent eight battalions in 1940.",
+              text: "The treaty of 1923 recognized Nepal's independence and bound it to no war. By its own choice Nepal declared war beside Britain on 4 September 1939, offered 8,000 troops for garrison duty in India, and sent eight battalions in 1940.",
               rule: "At war with Britain's enemies from the first day. Led by the computer it follows Britain into each new war while the two stand in one alliance; in a player's hands it goes to a new war only when its player says so."
             }
           ]
@@ -6876,7 +6876,7 @@
           id: "MGL",
           small: true,
           years: {
-            "1939": "A people's republic recognised by hardly anyone but Moscow. Two cavalry divisions fought beside the Red Army at Khalkhin Gol, where Japan's attack on your border was broken. Watch the eastern frontier: Japan's army in Manchuria is still there."
+            "1939": "A people's republic recognized by hardly anyone but Moscow. Two cavalry divisions fought beside the Red Army at Khalkhin Gol, where Japan's attack on your border was broken. Watch the eastern frontier: Japan's army in Manchuria is still there."
           }
         }
       ]
@@ -7187,7 +7187,7 @@
         ],
         [
           "CHN",
-          "River Defence Army (Ichang and the gorges)",
+          "River Defense Army (Ichang and the gorges)",
           "inf",
           2,
           "Ichang",
@@ -7199,7 +7199,7 @@
         ],
         [
           "CHN",
-          "River Defence Army (Shasi)",
+          "River Defense Army (Shasi)",
           "inf",
           1,
           "Shasi",
@@ -7858,7 +7858,7 @@
             {
               id: "steppe",
               name: "Horsemen of the steppe",
-              text: "Cavalry that lives off the grass and crosses country no lorry can, as the Mongolian divisions crossed the Gobi beside the Red Army's tanks in August 1945.",
+              text: "Cavalry that lives off the grass and crosses country no truck can, as the Mongolian divisions crossed the Gobi beside the Red Army's tanks in August 1945.",
               attack: 1.1,
               when: {
                 kinds: [
@@ -8065,7 +8065,7 @@
         [
           "AUS",
           "NZL",
-          "neighbours across the Tasman and comrades in arms of the last war"
+          "neighbors across the Tasman and comrades in arms of the last war"
         ],
         [
           "UK",
@@ -8085,7 +8085,7 @@
         [
           "JAP",
           "MAN",
-          "the protocol of 1932, which puts its defence in Japan's hands"
+          "the protocol of 1932, which puts its defense in Japan's hands"
         ]
       ]
     },
@@ -11242,7 +11242,7 @@
             {
               id: "landing",
               name: "Landings by night",
-              text: "An army and a navy that have practised landing on a hostile shore since the war in China began, from the Yangtze to Hainan.",
+              text: "An army and a navy that have practiced landing on a hostile shore since the war in China began, from the Yangtze to Hainan.",
               attack: 1.1,
               when: {
                 landing: true
@@ -11262,7 +11262,7 @@
             when: {
               landing: true
             },
-            text: "The navy's own infantry, raised at the four naval bases to seize harbours and islands ahead of the army."
+            text: "The navy's own infantry, raised at the four naval bases to seize harbors and islands ahead of the army."
           }
         }
       }
@@ -11493,7 +11493,7 @@
         [
           10,
           "UK",
-          "KNIL mobilisation (Java's militia and the Landstorm)",
+          "KNIL mobilization (Java's militia and the Landstorm)",
           "inf",
           1,
           "Bandoeng",
@@ -15004,7 +15004,7 @@
           },
           rows: {
             "Outer Islands reinforcement (Tarakan, Menado, Koepang)": 0.8,
-            "KNIL mobilisation (Java's militia and the Landstorm)": 0.5,
+            "KNIL mobilization (Java's militia and the Landstorm)": 0.5,
             "KNIL 1st Division (West Java)": 0.7,
             "KNIL 2nd Division (Central Java)": 0.7,
             "KNIL 3rd Division (East Java)": 0.7,
@@ -15902,7 +15902,7 @@
           },
           {
             nat: "UK",
-            corps: "KNIL mobilisation (Java's militia and the Landstorm)",
+            corps: "KNIL mobilization (Java's militia and the Landstorm)",
             steps: [
               [
                 28,
@@ -19833,8 +19833,8 @@
         { nat: "JAP", name: "5th Air Group", base: "Formosa", posted: true, from: 27, leader: "Hideyoshi Obata", est: [[27, 70, 80], [31, 200, 200], [34, 120, 80], [51, 150, 80], [54, 100, 25], [63, 95, 30], [65, 40, 10]], moves: [[29, "Lingayen"], [30, "Moulmein"], [32, "Rangoon"]], ally: true, byBook: true },
         { nat: "JAP", name: "Kwantung Army air (2nd Air Group)", base: "Hsinking", posted: true, est: [[1, 150, 200], [53, 75, 100], [65, 50, 50]], ally: true, byBook: true },
         { nat: "JAP", name: "Army air in China", base: "Hankow", posted: true, est: [[1, 60, 100], [54, 80, 120]], ally: true, byBook: true },
-        { nat: "JAP", name: "Home defence (Tokyo)", base: "Tokyo", posted: true, est: [[1, 100, 50], [63, 350, 50]], home: true, byBook: true },
-        { nat: "JAP", name: "Home defence (Kyushu)", base: "Fukuoka", posted: true, from: 58, est: [[58, 100, 0]], home: true, byBook: true },
+        { nat: "JAP", name: "Home defense (Tokyo)", base: "Tokyo", posted: true, est: [[1, 100, 50], [63, 350, 50]], home: true, byBook: true },
+        { nat: "JAP", name: "Home defense (Kyushu)", base: "Fukuoka", posted: true, from: 58, est: [[58, 100, 0]], home: true, byBook: true },
         { nat: "JAP", name: "4th Air Army", base: "Rabaul", posted: true, from: 40, leader: "Kumaichi Teramoto", est: [[40, 120, 80], [56, 0, 0], [62, 250, 150], [65, 0, 0]], moves: [[46, "Wewak"], [55, "Hollandia"], [57, "Manila"]], ally: true, byBook: true },
         { nat: "JAP", name: "1st Air Fleet", base: "Saipan", posted: true, from: 54, leader: "Kakuji Kakuta", est: [[54, 300, 200], [59, 0, 0]], byBook: true, bmrRange: 1181 },
         { nat: "JAP", name: "2nd Air Fleet", base: "Formosa", posted: true, from: 60, leader: "Shigeru Fukudome", est: [[60, 400, 300], [63, 250, 150], [65, 0, 0]], moves: [[63, "Manila"]], ally: true, byBook: true, bmrRange: 1181 },
@@ -19957,7 +19957,7 @@
         { file: "setup-1939", list: "expeditions", nat: "JAP", name: "38th Division (Canton)", src: "far-world", set: { stops: [1, 2] } },
         { file: "setup-1939", list: "expeditions", nat: "JAP", name: "Tientsin-Pukow railway garrison (21st Division, less its Bataan detachment)", src: "far-world", set: { stops: [3, 4, 5] } },
         { file: "setup-1939", list: "expeditions", nat: "JAP", name: "21st Division detachment (for Bataan)", src: "far-world", set: { cut: ["Tientsin-Pukow railway garrison (21st Division, less its Bataan detachment)", "13th Army (17th Division, Hsuchow)"] } },
-        { file: "setup-1939", list: "expeditions", nat: "UK", name: "KNIL mobilisation (Java's militia and the Landstorm)", src: "far-world", as: "NED", set: { works: ["Bandoeng", 0], will: 0.3 } },
+        { file: "setup-1939", list: "expeditions", nat: "UK", name: "KNIL mobilization (Java's militia and the Landstorm)", src: "far-world", as: "NED", set: { works: ["Bandoeng", 0], will: 0.3 } },
         { file: "world", list: "corps", nat: "NED", name: "KNIL 1st Division (West Java)", src: "far-world", set: { works: ["Batavia", 0], will: 0.3 } },
         { file: "world", list: "corps", nat: "NED", name: "KNIL 2nd Division (Central Java)", src: "far-world", set: { works: ["Semarang", 0], will: 0.3 } },
         { file: "world", list: "corps", nat: "NED", name: "KNIL 3rd Division (East Java)", src: "far-world", set: { will: 0.3 } },
@@ -20600,11 +20600,11 @@
         { id: "america-japan", name: "the American trade", from: "America", source: "USA", key: "America", to: "JAP", zones: [], oil: 0.9, sup: 0.04, freeze: {}, text: "Oil bought in California and shipped across the Pacific, nine tenths of what Japan burns, with cotton, machines and scrap. It ends the day America will sell no more." },
         { id: "south-oil", name: "the southern oil lane", from: "the oilfields of the south", to: "JAP", zones: ["schina", "luzonsea", "luzonstrait", "echina"], oil: 0, sup: 0, fields: ["Palembang", "Balikpapan", "Medan", "Soerabaja", "Brunei", "Yenangyaung", "Tarakan"], closes: true, text: "The oil of Sumatra, Borneo, Java and Burma, by tanker through the South China Sea to the home islands. It is Japan's only while the tankers get home." },
         { id: "korea-japan", name: "the Korea lane", from: "Korea, Manchuria and north China", to: "JAP", zones: ["yellow", "tsushima"], oil: 0, sup: 0.19, held: ["Pusan"], key: "Pusan", closes: true, text: "Rice, coal, ore and soybeans from Korea, Manchuria and north China, across the Yellow Sea and the Tsushima Strait. It runs while Pusan is Japan's." },
-        { id: "formosa-japan", name: "Formosa's lane", from: "Formosa", to: "JAP", zones: ["echina"], oil: 0, sup: 0.05, ports: ["Taihoku", "Formosa"], key: "Formosa", closes: true, text: "Rice and sugar from Formosa, across the East China Sea. It runs while Japan holds a harbour of the island." },
+        { id: "formosa-japan", name: "Formosa's lane", from: "Formosa", to: "JAP", zones: ["echina"], oil: 0, sup: 0.05, ports: ["Taihoku", "Formosa"], key: "Formosa", closes: true, text: "Rice and sugar from Formosa, across the East China Sea. It runs while Japan holds a harbor of the island." },
         { id: "rice-japan", name: "the rice lane", from: "Indochina and Siam", to: "JAP", zones: ["schina", "luzonsea", "luzonstrait", "echina"], oil: 0, sup: 0.08, past: ["Saigon"], key: "Saigon", spared: true, closes: true, text: "The rice of Indochina and Siam, loaded at Saigon and carried north through the South China Sea. An enemy in Saigon stops it." },
         { id: "south-japan", name: "the southern lane", from: "Malaya and the Indies", to: "JAP", zones: ["schina", "luzonsea", "luzonstrait", "echina"], oil: 0, sup: 0.09, past: ["Singapore"], key: "Singapore", freeze: { until: "Singapore" }, closes: true, text: "Rubber, tin, bauxite and ore from Malaya and the Indies, past Singapore and north through the South China Sea. The freeze stops it until Singapore is Japan's." },
-        { id: "america-hawaii", name: "the Hawaii lane", from: "the West Coast", to: "USA", zones: ["hawaii", "calrun", "california"], oil: 0, sup: 0, held: ["Pearl Harbor"], landing: true, draw: [], text: "Fuel, food and stores from the harbours of California to Oahu, across the Hawaiian Approaches. It runs while Pearl Harbor is in friendly hands." },
-        { id: "america-australia", name: "the South Pacific lane", from: "America", to: "USA", zones: ["california", "calrun", "hawaii", "line", "samoa", "fiji", "tasman"], oil: 0, sup: 0, ports: ["Brisbane", "Sydney", "Melbourne"], landing: true, draw: [], text: "Stores for America's own forces in Australia, from the West Coast by Hawaii, Samoa and Fiji to the harbours of eastern Australia. It runs while one of those harbours is in American or allied hands." },
+        { id: "america-hawaii", name: "the Hawaii lane", from: "the West Coast", to: "USA", zones: ["hawaii", "calrun", "california"], oil: 0, sup: 0, held: ["Pearl Harbor"], landing: true, draw: [], text: "Fuel, food and stores from the harbors of California to Oahu, across the Hawaiian Approaches. It runs while Pearl Harbor is in friendly hands." },
+        { id: "america-australia", name: "the South Pacific lane", from: "America", to: "USA", zones: ["california", "calrun", "hawaii", "line", "samoa", "fiji", "tasman"], oil: 0, sup: 0, ports: ["Brisbane", "Sydney", "Melbourne"], landing: true, draw: [], text: "Stores for America's own forces in Australia, from the West Coast by Hawaii, Samoa and Fiji to the harbors of eastern Australia. It runs while one of those harbors is in American or allied hands." },
         { id: "britain-india", name: "the Cape lane", from: "India", to: "UK", zones: ["arabian", "cindian", "sindian"], oil: 0, sup: 0, ports: ["Bombay", "Karachi"], past: ["Cape Town"], landing: true, draw: [], text: "Troops and stores out to India and India's goods home to Britain, by the long way round the Cape of Good Hope. An enemy in Cape Town, or in both Bombay and Karachi, stops it." }
       ]
     },
@@ -21134,15 +21134,15 @@
     techs: [
       { id: "antitank", branch: "land", tier: 1, year: 1939, needs: [], name: "Anti-tank guns", text: "Light, low guns that travel with the infantry and can stop a tank at close range.", weapons: true },
       { id: "tanks", branch: "land", tier: 1, year: 1939, needs: [], name: "Tank arm", text: "Tanks gathered into divisions of their own, with the workshops, fuel columns and radio sets that keep them moving.", unlock: ["corps:arm"] },
-      { id: "motor", branch: "land", tier: 1, year: 1939, needs: [], name: "Motorised infantry", text: "Infantry carried in lorries, able to keep up with the tanks and hold what they take.", unlock: ["corps:mot"] },
-      { id: "mediums", branch: "land", tier: 2, year: 1941, needs: ["tanks"], name: "Medium tanks", text: "A tank with a gun that can fight other tanks and armour the light guns of 1939 cannot pierce.", field: "armour" },
+      { id: "motor", branch: "land", tier: 1, year: 1939, needs: [], name: "Motorized infantry", text: "Infantry carried in trucks, able to keep up with the tanks and hold what they take.", unlock: ["corps:mot"] },
+      { id: "mediums", branch: "land", tier: 2, year: 1941, needs: ["tanks"], name: "Medium tanks", text: "A tank with a gun that can fight other tanks and armor the light guns of 1939 cannot pierce.", field: "armour" },
       { id: "heavyguns", branch: "land", tier: 2, year: 1940, needs: [], name: "Heavy artillery", text: "Long-range guns and heavy howitzers, worked to a single fire plan.", attack: 1.15, defence: 1.15, when: { kinds: ["art"] } },
       { id: "smg", branch: "land", tier: 2, year: 1940, needs: ["antitank"], name: "Submachine guns and mortars", text: "Firepower a platoon can carry: more automatic weapons, and mortars of its own.", weapons: true },
-      { id: "heavies", branch: "land", tier: 3, year: 1942, needs: ["mediums"], name: "Heavy tanks", text: "Thick armour and a gun that outranges anything it meets, at the price of weight, fuel and factory hours.", field: "armour" },
-      { id: "rockets", branch: "land", tier: 3, year: 1942, needs: ["heavyguns"], name: "Rocket artillery", text: "Batteries of rockets on lorries: a whole regiment's weight of fire in half a minute, then gone before the reply.", attack: 1.15, when: { kinds: ["art"] } },
+      { id: "heavies", branch: "land", tier: 3, year: 1942, needs: ["mediums"], name: "Heavy tanks", text: "Thick armor and a gun that outranges anything it meets, at the price of weight, fuel and factory hours.", field: "armour" },
+      { id: "rockets", branch: "land", tier: 3, year: 1942, needs: ["heavyguns"], name: "Rocket artillery", text: "Batteries of rockets on trucks: a whole regiment's weight of fire in half a minute, then gone before the reply.", attack: 1.15, when: { kinds: ["art"] } },
       { id: "tankdestroyers", branch: "land", tier: 3, year: 1943, needs: ["mediums", "antitank"], name: "Tank destroyers", text: "Heavy guns on tracks: cheap to build, hard to see and deadly from ambush.", defence: 1.1, when: { kinds: ["arm", "mot"] }, weapons: true },
       { id: "assaultrifles", branch: "land", tier: 4, year: 1944, needs: ["smg"], name: "Assault rifles", text: "One weapon with the reach of a rifle and the fire of a machine pistol, in every rifleman's hands.", weapons: true },
-      { id: "latetanks", branch: "land", tier: 4, year: 1944, needs: ["heavies"], name: "Late-war armour", text: "Sloped plate, a long gun and wide tracks in one design, built in thousands.", field: "armour" },
+      { id: "latetanks", branch: "land", tier: 4, year: 1944, needs: ["heavies"], name: "Late-war armor", text: "Sloped plate, a long gun and wide tracks in one design, built in thousands.", field: "armour" },
       { id: "monoplanes", branch: "air", tier: 1, year: 1939, needs: [], name: "Monoplane fighters", text: "All-metal fighters with enclosed cockpits, retracting wheels and a battery of guns in the wings.", field: "fighters" },
       { id: "mediumbombers", branch: "air", tier: 1, year: 1939, needs: [], name: "Medium bombers", text: "Fast twin-engined bombers with trained navigators and a proper bombsight.", field: "bombers" },
       { id: "earlywarning", branch: "air", tier: 2, year: 1940, needs: [], name: "Early-warning radar", text: "A chain of stations that sees a raid forming up while it is still far out.", field: "radar" },
@@ -21167,10 +21167,10 @@
       { id: "proxfuze", branch: "naval", tier: 4, year: 1943, needs: ["firecontrol"], name: "Proximity shells", text: "A tiny radio set in the nose of each anti-aircraft shell bursts it as it passes an aircraft, so the gunners no longer need to set the fuze just right.", ships: "vt" },
       { id: "machinetools", branch: "industry", tier: 1, year: 1939, needs: [], name: "Machine tools", text: "Modern lathes, presses and gauges, and the skilled hands to set them.", field: "industry" },
       { id: "institutes", branch: "industry", tier: 1, year: 1939, months: 6, needs: [], name: "Research institutes", text: "Scientists and engineers brought together from the universities and set to war work.", slots: 1 },
-      { id: "assembly", branch: "industry", tier: 2, year: 1940, needs: ["machinetools"], name: "Assembly lines", text: "Tanks, lorries and aircraft built on a moving line from standard parts.", cost: { what: ["corps:arm", "corps:mot", "air:ftr", "air:bmr"], mul: 0.9 } },
-      { id: "mobilise", branch: "industry", tier: 2, year: 1940, needs: [], name: "General mobilisation", text: "Every class called up in its turn, with the depots and instructors to turn recruits into replacements.", drafts: 1.2 },
-      { id: "synthetics", branch: "industry", tier: 2, year: 1940, needs: [], name: "Synthetic fuel and rubber", text: "Petrol from coal and rubber from the chemical works, so the tanks and the factories do not wait on cargoes.", oil: 0.25 },
-      { id: "warplan", branch: "industry", tier: 3, year: 1942, needs: ["assembly"], name: "War economy", text: "One central plan for steel, labour and machine tools, and nothing made that the war does not need.", field: "industry" },
+      { id: "assembly", branch: "industry", tier: 2, year: 1940, needs: ["machinetools"], name: "Assembly lines", text: "Tanks, trucks and aircraft built on a moving line from standard parts.", cost: { what: ["corps:arm", "corps:mot", "air:ftr", "air:bmr"], mul: 0.9 } },
+      { id: "mobilise", branch: "industry", tier: 2, year: 1940, needs: [], name: "General mobilization", text: "Every class called up in its turn, with the depots and instructors to turn recruits into replacements.", drafts: 1.2 },
+      { id: "synthetics", branch: "industry", tier: 2, year: 1940, needs: [], name: "Synthetic fuel and rubber", text: "Gasoline from coal and rubber from the chemical works, so the tanks and the factories do not wait on cargoes.", oil: 0.25 },
+      { id: "warplan", branch: "industry", tier: 3, year: 1942, needs: ["assembly"], name: "War economy", text: "One central plan for steel, labor and machine tools, and nothing made that the war does not need.", field: "industry" },
       { id: "hydrogenation", branch: "industry", tier: 3, year: 1942, needs: ["synthetics"], name: "Hydrogenation plants", text: "Great works beside the coalfields that turn brown coal into aviation spirit by the trainload.", oil: 0.3 },
       { id: "labs", branch: "industry", tier: 3, year: 1942, months: 12, needs: ["institutes"], name: "Central laboratories", text: "The institutes joined under one directorate with first call on money and men.", slots: 1 },
       { id: "massprod", branch: "industry", tier: 4, year: 1944, needs: ["warplan"], name: "Mass production", text: "Simplified designs turned out round the clock by factories that make one thing only.", field: "industry", cost: { what: ["corps:inf"], mul: 0.9 } },
@@ -21178,7 +21178,7 @@
       { id: "chainreaction", branch: "industry", tier: 3, year: 1942, needs: ["atomphysics"], name: "Chain reaction", text: "A first atomic pile shows that a chain reaction can be started and held. With it the atomic plants can be started: a great share of the nation's factories, for years.", atom: 2 },
       { id: "atomweapon", branch: "industry", tier: 4, year: 1943, needs: ["chainreaction"], name: "Atomic weapon design", text: "A laboratory designs the bomb itself. It is of no use until the atomic plants have made its fuel.", atom: 3 },
       { id: "staff", branch: "doctrine", tier: 1, year: 1939, needs: [], name: "Staff colleges", text: "Officers trained to one method, so that an order means the same thing to everyone who reads it.", field: "doctrine" },
-      { id: "depth", branch: "doctrine", tier: 2, year: 1940, needs: [], name: "Defence in depth", text: "Belt behind belt of positions, with reserves placed to strike back at whatever breaks in.", defence: 1.15, when: { works: true } },
+      { id: "depth", branch: "doctrine", tier: 2, year: 1940, needs: [], name: "Defense in depth", text: "Belt behind belt of positions, with reserves placed to strike back at whatever breaks in.", defence: 1.15, when: { works: true } },
       { id: "mobile", branch: "doctrine", tier: 2, year: 1940, needs: ["tanks", "motor"], name: "Mobile warfare", text: "The fast troops massed at one point, sent through and kept moving, with the infantry to follow.", attack: 1.1, when: { mobile: true } },
       { id: "mountain", branch: "doctrine", tier: 2, year: 1940, needs: [], name: "Mountain warfare", text: "Pack guns, mule trains and men who can climb with a full load.", attack: 1.1, defence: 1.1, when: { kinds: ["mtn"], terrain: ["mountain", "hills"] } },
       { id: "airborne", branch: "doctrine", tier: 2, year: 1940, needs: ["staff"], name: "Airborne forces", text: "Parachute and glider troops, and the transport aircraft to deliver them behind an enemy coast.", unlock: ["para"] },
@@ -21186,11 +21186,11 @@
       { id: "combined", branch: "doctrine", tier: 3, year: 1942, needs: ["mobile", "staff"], name: "Battle groups", text: "Tanks, infantry, guns and engineers put together for the task in hand under whoever is on the spot.", field: "doctrine" },
       { id: "amphibious", branch: "doctrine", tier: 3, year: 1943, needs: ["landingcraft"], name: "Amphibious assault", text: "Navy, army and air force rehearsed to one timetable, from the bombardment to the beach.", attack: 1.2, when: { landing: true } },
       { id: "deep", branch: "doctrine", tier: 4, year: 1944, needs: ["combined"], name: "Deep operations", text: "Whole armies fed through a breach one behind another, aimed at what lies far behind the front.", field: "doctrine" },
-      { id: "radios", branch: "doctrine", tier: 2, year: 1939, needs: ["staff"], name: "Field radios", units: true, text: "Wireless sets down to the battalion and the tank, and signallers trained to work them, so that orders reach the front in hours and reports come back while they still matter." },
+      { id: "radios", branch: "doctrine", tier: 2, year: 1939, needs: ["staff"], name: "Field radios", units: true, text: "Radio sets down to the battalion and the tank, and signalers trained to work them, so that orders reach the front in hours and reports come back while they still matter." },
       { id: "nco", branch: "doctrine", tier: 2, year: 1939, needs: [], name: "NCO schools", units: true, text: "Schools for sergeants and corporals: section leaders who can take over when the officer falls and keep the men moving." },
-      { id: "battledrill", branch: "doctrine", tier: 3, year: 1939, needs: ["nco"], name: "Battle drill", units: true, text: "Every section taught the same few movements for attack and defence until they are done without thinking, under fire and in the dark." },
+      { id: "battledrill", branch: "doctrine", tier: 3, year: 1939, needs: ["nco"], name: "Battle drill", units: true, text: "Every section taught the same few movements for attack and defense until they are done without thinking, under fire and in the dark." },
       { id: "officers", branch: "doctrine", tier: 4, year: 1939, needs: ["battledrill"], name: "Officer schools", units: true, text: "Long courses for junior officers, with exercises against live opposition, so that a company is led by a man who has fought its battle on paper many times." },
-      { id: "agents", branch: "intel", tier: 1, year: 1939, needs: [], name: "Trained agents", text: "Schools for the service's people: tradecraft, wireless and the habits that keep an agent alive.", spy: { caught: 0.85 } },
+      { id: "agents", branch: "intel", tier: 1, year: 1939, needs: [], name: "Trained agents", text: "Schools for the service's people: tradecraft, radio and the habits that keep an agent alive.", spy: { caught: 0.85 } },
       { id: "cover", branch: "intel", tier: 2, year: 1940, needs: ["agents"], name: "Cover identities", text: "Papers, trades and histories ready made. After an attempt an agent becomes someone else and is back at work a month sooner.", spy: { rest: 1 } },
       { id: "microfilm", branch: "intel", tier: 2, year: 1941, needs: ["agents"], name: "Microfilm", text: "A drawing office's plans photographed in an hour and carried out in a matchbox.", spy: { theft: 0.1 } },
       { id: "couriers", branch: "intel", tier: 3, year: 1942, needs: ["cover"], name: "Courier networks", text: "Safe houses and couriers across the frontiers: the service can run more people abroad.", spy: { agents: 1 } },
@@ -21534,7 +21534,7 @@
         acc: 1.5,
         tough: 0,
         fire: 2.56,
-        plain: "It out-turns and out-climbs every Allied fighter below 5,000 m and flies twice as far. It is slow in a dive, stiff on the ailerons at speed and unarmoured, and its engine cuts out if the pilot pushes the nose down.",
+        plain: "It out-turns and out-climbs every Allied fighter below 5,000 m and flies twice as far. It is slow in a dive, stiff on the ailerons at speed and unarmored, and its engine cuts out if the pilot pushes the nose down.",
         history: "In 1940-42 it won almost every turning fight it was drawn into.",
         top: 533,
         wl: 107.4,
@@ -21633,7 +21633,7 @@
         acc: 2,
         tough: 1,
         fire: 1.89,
-        plain: "It is light, pleasant to fly and well armed, with armour added. It is slower than the newer Soviet monoplanes and weak high up.",
+        plain: "It is light, pleasant to fly and well armed, with armor added. It is slower than the newer Soviet monoplanes and weak high up.",
         history: "Finnish pilots claimed about 26 Soviet aircraft for each one they lost in it (claims): a record that belonged to the pilots.",
         top: 478,
         wl: 136.1,
@@ -21666,7 +21666,7 @@
         acc: 1,
         tough: 0.5,
         fire: 0.7,
-        plain: "It is the best of the last biplanes, quick to climb and tight in the turn. It is far slower than any monoplane fighter and carries only rifle-calibre guns.",
+        plain: "It is the best of the last biplanes, quick to climb and tight in the turn. It is far slower than any monoplane fighter and carries only rifle-caliber guns.",
         history: "Slovak pilots flew it against Poland in 1939 and the Soviet Union in 1941.",
         top: 405,
         wl: 84,
@@ -21897,7 +21897,7 @@
         acc: 1,
         tough: 0,
         fire: 0.27,
-        plain: "It is a sturdy biplane that is easy to fly. It is slower than any monoplane fighter and carries only two rifle-calibre guns.",
+        plain: "It is a sturdy biplane that is easy to fly. It is slower than any monoplane fighter and carries only two rifle-caliber guns.",
         history: "It was Estonia's fighter of the 1930s, and the Spitfires Estonia ordered in 1939 never came.",
         top: 287,
         wl: 55.8,
@@ -21963,7 +21963,7 @@
         acc: 1,
         tough: 0,
         fire: 0.61,
-        plain: "It out-turns anything in the sky and is fast for a biplane. It is 60 to 80 km/h slower than a Hurricane I, lightly armed and unarmoured, so a monoplane pilot who will not turn with it is safe.",
+        plain: "It out-turns anything in the sky and is fast for a biplane. It is 60 to 80 km/h slower than a Hurricane I, lightly armed and unarmored, so a monoplane pilot who will not turn with it is safe.",
         history: "It was Italy's most numerous fighter into 1941.",
         top: 441,
         wl: 102.5,
@@ -21996,7 +21996,7 @@
         acc: 1.5,
         tough: 1,
         fire: 0.84,
-        plain: "It is sturdy, easy to fly and quick to climb. It has fixed wheels, is slower than any fighter with retracting wheels and carries only rifle-calibre guns.",
+        plain: "It is sturdy, easy to fly and quick to climb. It has fixed wheels, is slower than any fighter with retracting wheels and carries only rifle-caliber guns.",
         history: "It was Finland's main fighter in the Winter War.",
         top: 460,
         wl: 126.5,
@@ -22260,7 +22260,7 @@
         acc: 3,
         tough: 2.5,
         fire: 3.44,
-        plain: "It is tough, hard-hitting and safe in a dive. It climbs slower than any fighter it meets and lives by teamwork, armour and deflection shooting.",
+        plain: "It is tough, hard-hitting and safe in a dive. It climbs slower than any fighter it meets and lives by teamwork, armor and deflection shooting.",
         history: "It held the line at Midway and Guadalcanal in 1942 with the Thach weave.",
         top: 513,
         wl: 139.5,
@@ -22524,7 +22524,7 @@
         acc: 1,
         tough: 0,
         fire: 0.27,
-        plain: "It is a quick-climbing, agile biplane interceptor. It is far slower than a monoplane fighter and carries two rifle-calibre guns.",
+        plain: "It is a quick-climbing, agile biplane interceptor. It is far slower than a monoplane fighter and carries two rifle-caliber guns.",
         history: "Yugoslavia flew it against the German attack of April 1941.",
         top: 359,
         wl: 70.1,
@@ -22722,7 +22722,7 @@
         acc: 1,
         tough: 0,
         fire: 0.27,
-        plain: "It is a steady biplane that is easy to fly. It is far slower than any monoplane and carries two rifle-calibre guns.",
+        plain: "It is a steady biplane that is easy to fly. It is far slower than any monoplane and carries two rifle-caliber guns.",
         history: "Denmark's army flew it in 1940 beside a handful of Fokker D.XXIs.",
         top: 370,
         wl: 61.4,
@@ -23151,7 +23151,7 @@
         acc: 1.5,
         tough: 1.5,
         fire: 1.26,
-        plain: "It is about a match for a Hurricane I or Bf 109 E and carries six machine guns. Its guns are all rifle-calibre, and it is slow beside the newer Allied and Soviet fighters.",
+        plain: "It is about a match for a Hurricane I or Bf 109 E and carries six machine guns. Its guns are all rifle-caliber, and it is slow beside the newer Allied and Soviet fighters.",
         history: "It was Romania's own fighter, and it fought over Odessa in 1941.",
         top: 510,
         wl: 167.6,
@@ -23382,7 +23382,7 @@
         acc: 1.5,
         tough: 2,
         fire: 1.05,
-        plain: "It has more power, armour and tank protection, and it keeps its extraordinary turn. It is about 100 km/h slower than the newer Allied fighters and still carries only two machine guns.",
+        plain: "It has more power, armor and tank protection, and it keeps its extraordinary turn. It is about 100 km/h slower than the newer Allied fighters and still carries only two machine guns.",
         history: "It was the Japanese army's most numerous fighter to the end of the war.",
         top: 530,
         wl: 121,
@@ -23448,8 +23448,8 @@
         acc: 3,
         tough: 2,
         fire: 3.43,
-        plain: "It is fast, strong in a dive, armoured and a good turner, a match for a Warhawk. Its engine is unreliable.",
-        history: "Its licence-built Daimler-Benz engine was its ruin in New Guinea in 1943-44.",
+        plain: "It is fast, strong in a dive, armored and a good turner, a match for a Warhawk. Its engine is unreliable.",
+        history: "Its license-built Daimler-Benz engine was its ruin in New Guinea in 1943-44.",
         top: 580,
         wl: 173.5,
         climb: 15.2,
@@ -24867,7 +24867,7 @@
         acc: 2,
         tough: 1.5,
         fire: 1.73,
-        plain: "It turns better than any other monoplane and is as fast as a Bf 109 E. Its engine cuts out if it pushes straight over into a dive, it carries only rifle-calibre guns and it has little fuel.",
+        plain: "It turns better than any other monoplane and is as fast as a Bf 109 E. Its engine cuts out if it pushes straight over into a dive, it carries only rifle-caliber guns and it has little fuel.",
         history: "About 19 Spitfire squadrons fought the Battle of Britain beside about 30 of Hurricanes.",
         top: 578,
         wl: 122.5,
@@ -29269,7 +29269,7 @@
     maxLead: 3,
     bureau: { cost: [60, 100, 150] },
     fields: {
-      armour: { label: "Tanks", noun: "tanks", per: 0.08, who: "Armoured and motorized corps", news: "New tanks reach the divisions" },
+      armour: { label: "Tanks", noun: "tanks", per: 0.08, who: "Armored and motorized corps", news: "New tanks reach the divisions" },
       infantry: { label: "Infantry weapons and guns", noun: "infantry weapons", per: 0.06, who: "Infantry, mountain, cavalry and fortress corps", news: "New weapons reach the infantry" },
       doctrine: { label: "Army doctrine", noun: "army doctrine", per: 0.05, who: "Every corps in the attack", news: "The army changes the way it fights" },
       fighters: { label: "Fighters", noun: "fighters", per: 0.08, who: "Every fighter in an air battle", news: "A new fighter enters service" },
@@ -29283,12 +29283,12 @@
         tree: "Blitzkrieg",
         armour: [["1939-08", "Panzer III and IV with short guns"], ["1940-07", "Panzer III with the 50 mm gun"], ["1942-03", "Panzer IV with the long 75 mm gun"], ["1942-09", "Tiger"], ["1943-07", "Panther"], ["1944-07", "King Tiger"]],
         infantry: [["1939-08", "Karabiner 98k, MG 34 and the 37 mm anti-tank gun"], ["1941-04", "50 mm Pak 38 anti-tank gun"], ["1942-05", "MG 42 and the 75 mm Pak 40"], ["1943-09", "Panzerfaust and Panzerschreck"], ["1944-07", "Sturmgewehr 44 assault rifle"]],
-        doctrine: [["1939-08", "Panzer divisions: tanks, infantry and guns in one formation"], ["1940-05", "Panzer groups: the tanks massed under one command"], ["1941-10", "Panzer armies"], ["1943-02", "Mobile defence: give ground, then strike the flank"], ["1944-03", "Battle groups thrown in as fire brigades"]],
+        doctrine: [["1939-08", "Panzer divisions: tanks, infantry and guns in one formation"], ["1940-05", "Panzer groups: the tanks massed under one command"], ["1941-10", "Panzer armies"], ["1943-02", "Mobile defense: give ground, then strike the flank"], ["1944-03", "Battle groups thrown in as fire brigades"]],
         fighters: [["1939-08", "Messerschmitt Bf 109E"], ["1941-03", "Messerschmitt Bf 109F"], ["1941-09", "Focke-Wulf Fw 190A"], ["1942-06", "Messerschmitt Bf 109G"], ["1944-09", "Focke-Wulf Fw 190D"]],
         bombers: [["1939-08", "Heinkel He 111, Dornier Do 17 and the Ju 87 Stuka"], ["1940-04", "Junkers Ju 88"], ["1941-06", "Dornier Do 217"], ["1943-08", "Fritz X and Hs 293 guided bombs"]],
         navy: [["1939-08", "Type VII U-boats"], ["1940-09", "Wolf packs directed by radio"], ["1941-05", "Type IXC long-range U-boats"], ["1942-04", "Supply U-boats, the milk cows"], ["1943-09", "Acoustic homing torpedoes"], ["1944-03", "The schnorkel"]],
         radar: [["1939-08", "Freya early-warning radar"], ["1940-08", "Würzburg radar to direct guns and fighters"], ["1941-07", "The Kammhuber Line of night-fighter boxes"], ["1942-03", "Lichtenstein radar in night fighters"], ["1943-10", "Naxos radar detectors"]],
-        industry: [["1939-08", "The Four-Year Plan"], ["1940-03", "Todt's Ministry of Armaments and Munitions"], ["1942-04", "Speer's Central Planning"], ["1943-02", "Total war mobilisation"], ["1944-03", "The Fighter Staff and dispersed factories"]]
+        industry: [["1939-08", "The Four-Year Plan"], ["1940-03", "Todt's Ministry of Armaments and Munitions"], ["1942-04", "Speer's Central Planning"], ["1943-02", "Total war mobilization"], ["1944-03", "The Fighter Staff and dispersed factories"]]
       },
       UK: {
         tree: "Superior Firepower",
@@ -29299,23 +29299,23 @@
         bombers: [["1939-08", "Wellington, Whitley and Hampden"], ["1941-02", "Stirling and Halifax heavy bombers"], ["1942-03", "Lancaster"], ["1942-08", "Mosquito and the Pathfinder Force"], ["1944-06", "Tallboy earthquake bombs"]],
         navy: [["1939-08", "ASDIC and the convoy system"], ["1940-04", "Flower-class corvettes"], ["1941-07", "Escort groups and ship-borne direction finding"], ["1942-06", "River-class frigates and the Hedgehog"], ["1943-03", "Support groups and escort carriers"], ["1944-01", "Squid mortar and Loch-class frigates"]],
         radar: [["1939-08", "Chain Home"], ["1940-02", "Chain Home Low"], ["1941-01", "Ground-controlled interception and radar in night fighters"], ["1942-01", "Centimetric radar at sea"], ["1943-01", "H2S and Oboe bombing aids"]],
-        industry: [["1939-08", "The shadow factories"], ["1940-05", "Ministry of Aircraft Production"], ["1941-03", "Lend-Lease"], ["1941-12", "Women conscripted for war work"], ["1943-06", "The whole nation mobilised"]]
+        industry: [["1939-08", "The shadow factories"], ["1940-05", "Ministry of Aircraft Production"], ["1941-03", "Lend-Lease"], ["1941-12", "Women conscripted for war work"], ["1943-06", "The whole nation mobilized"]]
       },
       FRA: {
         tree: "Methodical Battle",
         armour: [["1939-08", "Char B1 bis and Somua S35"], ["1940-07", "Somua S40"], ["1941-05", "Char B1 ter"], ["1942-06", "Char G1"]],
         infantry: [["1939-08", "MAS-36 rifle, FM 24/29 and the 25 mm anti-tank gun"], ["1940-03", "47 mm anti-tank gun"], ["1941-01", "MAS-40 self-loading rifle"], ["1942-04", "75 mm anti-tank gun"]],
-        doctrine: [["1939-08", "The methodical battle"], ["1940-01", "Armoured divisions"], ["1941-03", "Armour massed for the counter-stroke"], ["1942-03", "Tanks and aircraft under one command"]],
+        doctrine: [["1939-08", "The methodical battle"], ["1940-01", "Armored divisions"], ["1941-03", "Armor massed for the counter-stroke"], ["1942-03", "Tanks and aircraft under one command"]],
         fighters: [["1939-08", "Morane-Saulnier MS.406 and Curtiss H-75"], ["1940-05", "Dewoitine D.520"], ["1940-11", "Arsenal VG-33"], ["1941-09", "Dewoitine D.551"]],
         bombers: [["1939-08", "Bloch MB.210 and Amiot 143"], ["1940-03", "LeO 451 and Breguet 693"], ["1940-10", "Amiot 354"], ["1941-10", "Bloch MB.175 in number"]],
         navy: [["1939-08", "Dunkerque-class fast battleships"], ["1940-07", "Battleship Richelieu"], ["1941-06", "British ASDIC in French escorts"], ["1942-06", "Battleship Jean Bart"]],
-        radar: [["1939-08", "Sound locators and observer posts"], ["1940-03", "Electromagnetic detection barriers"], ["1941-01", "British radar sets built under licence"], ["1942-03", "Radar-directed fighters"]],
-        industry: [["1939-08", "The nationalised arms industry and Dautry's Ministry of Armaments"], ["1940-06", "American aircraft and machine tools"], ["1941-06", "Industry fully mobilised for war"], ["1942-09", "Mass production"]]
+        radar: [["1939-08", "Sound locators and observer posts"], ["1940-03", "Electromagnetic detection barriers"], ["1941-01", "British radar sets built under license"], ["1942-03", "Radar-directed fighters"]],
+        industry: [["1939-08", "The nationalized arms industry and Dautry's Ministry of Armaments"], ["1940-06", "American aircraft and machine tools"], ["1941-06", "Industry fully mobilized for war"], ["1942-09", "Mass production"]]
       },
       ITA: {
         tree: "War of Rapid Decision",
         armour: [["1939-08", "L3 tankettes and the M11/39"], ["1940-12", "M13/40"], ["1942-01", "M14/41 and the Semovente 75/18"], ["1943-06", "P26/40 heavy tank"]],
-        infantry: [["1939-08", "Carcano rifle, Breda 30 and the 47/32 gun"], ["1941-06", "Beretta MAB 38 in the line"], ["1942-04", "90/53 gun on lorries"], ["1943-04", "75/32 and 75/46 guns"]],
+        infantry: [["1939-08", "Carcano rifle, Breda 30 and the 47/32 gun"], ["1941-06", "Beretta MAB 38 in the line"], ["1942-04", "90/53 gun on trucks"], ["1943-04", "75/32 and 75/46 guns"]],
         doctrine: [["1939-08", "Two-regiment binary divisions"], ["1941-08", "The Mobile Army Corps"], ["1942-06", "Mixed battle groups"]],
         fighters: [["1939-08", "Fiat CR.42 and G.50"], ["1940-09", "Macchi C.200 Saetta"], ["1941-11", "Macchi C.202 Folgore"], ["1943-04", "Macchi C.205 and Fiat G.55"]],
         bombers: [["1939-08", "Savoia-Marchetti SM.79"], ["1940-08", "SM.79 torpedo bombers"], ["1941-03", "CANT Z.1007bis"], ["1942-06", "Piaggio P.108"]],
@@ -29332,7 +29332,7 @@
         bombers: [["1939-08", "Tupolev SB and Ilyushin DB-3"], ["1941-06", "Il-2 Sturmovik and Pe-2"], ["1942-10", "Two-seat Il-2 with a rear gunner"], ["1944-03", "Tupolev Tu-2"]],
         navy: [["1939-08", "Kirov-class cruisers and a large submarine fleet"], ["1941-02", "K-class cruiser submarines"], ["1942-08", "Lend-Lease minesweepers and sonar"], ["1943-08", "Radar aboard the fleet"]],
         radar: [["1939-08", "Sound locators and observer posts"], ["1940-07", "RUS-2 Redut radar"], ["1942-01", "Gun-laying radar from Britain"], ["1944-01", "P-3 radar and fighter control"]],
-        industry: [["1939-08", "The Third Five-Year Plan"], ["1940-06", "The seven-day working week"], ["1942-03", "Factories rebuilt beyond the Urals"], ["1942-10", "Tank building on the conveyor at Tankograd"], ["1943-06", "Lend-Lease lorries and machine tools"]]
+        industry: [["1939-08", "The Third Five-Year Plan"], ["1940-06", "The seven-day working week"], ["1942-03", "Factories rebuilt beyond the Urals"], ["1942-10", "Tank building on the conveyor at Tankograd"], ["1943-06", "Lend-Lease trucks and machine tools"]]
       }
     }
   };
@@ -29474,7 +29474,7 @@
       ],
       waves: [
         { cause: "foe", after: 1, book: 23, rows: [
-          ["2nd Red Banner Army (the Amur)", 1, "69th Motorised Division"],
+          ["2nd Red Banner Army (the Amur)", 1, "69th Motorized Division"],
           ["2nd Red Banner Army (Khabarovsk)", 1, "59th Tank Division"]
         ] },
         { cause: "freeze", after: 1, book: 25, needs: "foe", rows: [
@@ -29819,7 +29819,7 @@
   var MEN_PER_DIV = 15e3;
   var KIND = {
     inf: { label: "Infantry", atk: 10, def: 14, move: 2, mobile: false },
-    mot: { label: "Motorised", atk: 12, def: 12, move: 1, mobile: true },
+    mot: { label: "Motorized", atk: 12, def: 12, move: 1, mobile: true },
     arm: { label: "Armor", atk: 24, def: 11, move: 1, mobile: true },
     cav: { label: "Cavalry", atk: 8, def: 8, move: 1, mobile: true },
     mtn: { label: "Mountain", atk: 9, def: 15, move: 2, mobile: false },
@@ -29870,14 +29870,14 @@
         blurb: "At home in mountains, where other troops are slowed."
       },
       mot: {
-        label: "Motorised corps",
+        label: "Motorized corps",
         divs: 2,
         cost: 50,
         months: 6,
         blurb: "Infantry on trucks. Keeps up with the tanks and holds what they take."
       },
       arm: {
-        label: "Armoured corps",
+        label: "Armored corps",
         divs: 2,
         cost: 66,
         months: 7,
@@ -29900,9 +29900,17 @@
       _default: 11
     },
     armourName: {
+      UK: "Armoured",
+      CAN: "Armoured",
+      AUS: "Armoured",
+      NZL: "Armoured",
+      NZ: "Armoured",
+      SAF: "Armoured",
+      IND: "Armoured",
+      IRL: "Armoured",
       GER: "Panzer",
       USA: "Armored",
-      _default: "Armoured"
+      _default: "Armored"
     }
   };
 
@@ -30791,7 +30799,7 @@
     _about: "The stood war rows' counting formations (release 2, the grand campaign; the design director's rulings of 16:42Z, 16:45Z, 16:47Z, 17:11Z and 17:19Z, 25 November 2026, on the historian's read: historian/war-rows-classed-ita-rom-hun-1125.md, war-rows-counting-formations-1125.csv and war-rows-parent-counts-1125.md; the joiner's count in the game's own state, joins/s-rows-count-1125.md). The fault: a dated war row of Italy's or Romania's whose divisions stood on the first day was laid new and whole beside the board's own army that stands for the same men: Italy reached 57 to 63 field divisions against her 43 in six wars nobody plays. The rule (src/campaign/drawn.ts): such a row draws its divisions from the board corps named here, as a move. 'rows' is by nation and the row's own name in setup-1939.json. 'from' lists the corps it draws on, in order: 'divs' of the row's divisions come out of 'corps'. Where that corps has a record count under 'parents' ('of': how many of the record's divisions it stands for) the draw is by share: the row's divisions come with 'record' out of 'of' of the corps as it stands, and the corps keeps its own divisions, the weaker. Elsewhere whole divisions come over, the corps' last ones, each with its even share. 'war' is the war the row waits for in the grand campaign (the setup row keeps its own key, so no historical scenario moves). 'takes' is a share of a corps the row is put together from where it stands (as W Force's, game.ts): 'leaves' the player's line ({place} where that corps stands; the UI director's words of 17:46Z), 'leavesHere' the same where it stands at the row's own place, so the place is said once. Marks: L the historian read it word for word; D derived from L or from the game's own data; M the historian's memory of the order of battle; G a stand-in (every M placement is laid as a flagged G stand-in: her rule 3 of 16:45Z). A row keyed to a war is lent for that war: when it ends its drawn divisions go back to their corps, or stand on where they are (her rule 1 of 16:45Z).",
     parents: {
       ITA: {
-        "Army of the Po": { of: 10, mark: "L", note: "Two armoured, two motorised, three celere and three motor-transportable divisions (the 1938 corps, L); still ten in June 1940, Littorio in and Centauro in Albania (D). Three on the board." },
+        "Army of the Po": { of: 10, mark: "L", note: "Two armored, two motorized, three celere and three motor-transportable divisions (the 1938 corps, L); still ten in June 1940, Littorio in and Centauro in Albania (D). Three on the board." },
         "1st Army": { of: 13, mark: "L", note: "The order of battle of 10 June 1940: 11 infantry and 2 alpine divisions. Four on the board." },
         "4th Army": { of: 9, mark: "D", note: "About 9: the French border held 18 infantry and four alpine divisions (L), less the 1st Army's 13. Uncertain whether the 22 count the reserves behind the border. Three on the board." }
       }
@@ -30816,10 +30824,10 @@
           from: [{ corps: "4th Army", divs: 2, record: 4, mark: "G" }, { corps: "8th Army", divs: 2, mark: "G" }],
           note: "The alpine divisions among them (M). The 4th Army's share is 4 of its about 9 (the rows' own rate of two record divisions to one of the game's, D): a stand-in until the divisions are read."
         },
-        "Ariete Armoured Division": { from: [{ corps: "Army of the Po", divs: 1, record: 1, mark: "L" }], note: "In the Po army's Armoured Corps from 1938 (L)." },
+        "Ariete Armored Division": { from: [{ corps: "Army of the Po", divs: 1, record: 1, mark: "L" }], note: "In the Po army's Armored Corps from 1938 (L)." },
         "Trento Motorized Division": { from: [{ corps: "Army of the Po", divs: 1, record: 1, mark: "L" }], note: "The same corps, 1938 (L)." },
         "Trieste Motorized Division": { from: [{ corps: "Army of the Po", divs: 1, record: 1, mark: "L" }], note: "The same corps, 1938 (L)." },
-        "Littorio Armoured Division": { from: [{ corps: "Army of the Po", divs: 1, record: 1, mark: "D" }], note: "Formed at Parma on 6 November 1939; sent to the Aosta valley with Trieste in June 1940 (L)." },
+        "Littorio Armored Division": { from: [{ corps: "Army of the Po", divs: 1, record: 1, mark: "D" }], note: "Formed at Parma on 6 November 1939; sent to the Aosta valley with Trieste in June 1940 (L)." },
         "Brescia and Pavia Divisions": { from: [{ corps: "5th Army", divs: 1, mark: "G" }], note: "In Tripolitania by June 1940 (M); the 5th Army is the board's Tripolitania row (D)." },
         "Bologna and Savona Divisions": { from: [{ corps: "5th Army", divs: 1, mark: "G" }], note: "As above (M)." },
         "Pistoia and La Spezia Divisions": {
@@ -30860,8 +30868,8 @@
     },
     kinds: {
       inf: { word: "infantry", name: "Infantry Division", short: "Infantry" },
-      mot: { word: "motorised", name: "Motorised Division", short: "Motorised" },
-      arm: { word: "armoured", name: "Armoured Division", short: "Armoured" },
+      mot: { word: "motorized", name: "Motorized Division", short: "Motorized" },
+      arm: { word: "armored", name: "Armored Division", short: "Armored" },
       cav: { word: "cavalry", name: "Cavalry Division", short: "Cavalry" },
       mtn: { word: "mountain", name: "Mountain Division", short: "Mountain" },
       fort: { word: "fortress", name: "Fortress Division", short: "Fortress" },
@@ -30911,6 +30919,14 @@
       }
     },
     names: {
+      UK: { mot: ["Motorised Division", "Motorised"], arm: ["Armoured Division", "Armoured"] },
+      CAN: { mot: ["Motorised Division", "Motorised"], arm: ["Armoured Division", "Armoured"] },
+      AUS: { mot: ["Motorised Division", "Motorised"], arm: ["Armoured Division", "Armoured"] },
+      NZL: { mot: ["Motorised Division", "Motorised"], arm: ["Armoured Division", "Armoured"] },
+      NZ: { mot: ["Motorised Division", "Motorised"], arm: ["Armoured Division", "Armoured"] },
+      SAF: { mot: ["Motorised Division", "Motorised"], arm: ["Armoured Division", "Armoured"] },
+      IND: { mot: ["Motorised Division", "Motorised"], arm: ["Armoured Division", "Armoured"] },
+      IRL: { mot: ["Motorised Division", "Motorised"], arm: ["Armoured Division", "Armoured"] },
       GER: { arm: ["Panzer Division", "Panzer"] },
       SOV: { inf: ["Rifle Division", "Rifles"], arm: ["Tank Division", "Tanks"], mot: ["Motor Rifle Division", "Motor Rifles"] },
       USA: { arm: ["Armored Division", "Armored"], mot: ["Motorized Division", "Motorized"] },
@@ -31285,9 +31301,9 @@
         GER: "the Knight's Cross",
         JAP: "the Order of the Golden Kite",
         JPN: "the Order of the Golden Kite",
-        ITA: "the Gold Medal of Military Valour",
-        FRA: "the Legion of Honour",
-        VIC: "the Legion of Honour",
+        ITA: "the Gold Medal of Military Valor",
+        FRA: "the Legion of Honor",
+        VIC: "the Legion of Honor",
         POL: "the Virtuti Militari",
         FIN: "the Mannerheim Cross",
         NED: "the Military William Order",
@@ -31295,7 +31311,7 @@
         ROM: "the Order of Michael the Brave",
         CHN: "the Order of Blue Sky and White Sun",
         YUG: "the Order of the People's Hero",
-        _default: "the highest decoration for valour"
+        _default: "the highest decoration for valor"
       },
       given: { SOV: "made a Hero of the Soviet Union", _default: "awarded {award}" },
       since: { FIN: 28 },
@@ -31328,21 +31344,21 @@
     lastStand: 2,
     generalXp: 150,
     designation: { _default: "Elite", SOV: "Guards" },
-    voices: ["A rifleman", "A sergeant", "A gunner", "A signaller", "A stretcher-bearer", "A company commander", "A driver", "A sapper", "A corporal"],
+    voices: ["A rifleman", "A sergeant", "A gunner", "A signaler", "A stretcher-bearer", "A company commander", "A driver", "A sapper", "A corporal"],
     lettersPerMonth: 2,
     honours: [
       {
         id: "colours",
         for: "corps",
-        name: "Battle honour",
+        name: "Battle honor",
         title: "{place} {year}",
         needs: ["caps", 1],
         each: true,
         edge: { attack: 0.02, defence: 0.02 },
         fame: 2,
         ribbon: ["#7a1f1f", "#d9b65a"],
-        cite: "{unit} fought its way into {place}, the enemy's capital. The name goes on its colours.",
-        real: "Armies have sewn the names of their victories on to their colours for three hundred years. In 1945 the Soviet formations that stormed the German capital were given 'Berlin' as part of their titles."
+        cite: "{unit} fought its way into {place}, the enemy's capital. The name goes on its colors.",
+        real: "Armies have sewn the names of their victories on to their colors for three hundred years. In 1945 the Soviet formations that stormed the German capital were given 'Berlin' as part of their titles."
       },
       {
         id: "spearhead",
@@ -31459,7 +31475,7 @@
         edge: { attack: 0.03, defence: 0.03 },
         fame: 2,
         ribbon: ["#2e2e2e", "#b08d2e"],
-        nick: ["the Old Guard", "the Greybeards", "the First In", "the Long Marchers", "the Old Sweats", "the Evergreens", "the Originals", "the Old Firm"],
+        nick: ["the Old Guard", "the Graybeards", "the First In", "the Long Marchers", "the Old Sweats", "the Evergreens", "the Originals", "the Old Firm"],
         cite: "{unit} has been in the field for two years and has fought twelve battles. Few of the men who started with it are still in the ranks.",
         real: "The British 50th Division fought in France in 1940, in the desert, in Sicily and on Gold Beach. At the end of 1944, used up, it was brought home to train the men who would replace it."
       },
@@ -31472,7 +31488,7 @@
         edge: { attack: 0.02, defence: 0.02 },
         fame: 3,
         ribbon: ["#8a1f1f", "#f0c040"],
-        cite: "{unit} now carries two honours. From today it is counted among the {designation} formations of the {adj} army.",
+        cite: "{unit} now carries two honors. From today it is counted among the {designation} formations of the {adj} army.",
         real: "From September 1941 the Red Army renamed the formations that had most distinguished themselves as Guards. After Stalingrad the 62nd Army, which had held the city, became the 8th Guards Army."
       },
       {
@@ -31498,7 +31514,7 @@
         fame: 2,
         ribbon: ["#1e5a3a", "#f0f0f0"],
         cite: "{unit} was raised in {place}. Today it took the place back.",
-        real: "In August 1944 the French 2nd Armoured Division, formed in exile in Africa, was sent ahead of the Allied armies so that French soldiers would be the first into Paris."
+        real: "In August 1944 the French 2nd Armored Division, formed in exile in Africa, was sent ahead of the Allied armies so that French soldiers would be the first into Paris."
       },
       {
         id: "laststand",
@@ -31530,7 +31546,7 @@
         id: "few",
         for: "air",
         name: "Defenders of the sky",
-        title: "Defence of {place}",
+        title: "Defense of {place}",
         needs: ["saved", 250],
         edge: { all: 0.05 },
         fame: 3,
@@ -31580,7 +31596,7 @@
       {
         id: "seavictory",
         for: "fleet",
-        name: "Battle honour",
+        name: "Battle honor",
         title: "{place} {year}",
         needs: ["capital", 1],
         each: true,
@@ -31588,7 +31604,7 @@
         fame: 3,
         ribbon: ["#12305a", "#f0f0f0"],
         cite: "{unit} brought an enemy fleet to action {where} and sank one of its great ships.",
-        real: "In May 1941 the Royal Navy hunted the battleship Bismarck across the North Atlantic and sank her some three hundred miles off Brest. The ships that took part carry the battle honour 'Bismarck 1941'."
+        real: "In May 1941 the Royal Navy hunted the battleship Bismarck across the North Atlantic and sank her some three hundred miles off Brest. The ships that took part carry the battle honor 'Bismarck 1941'."
       },
       {
         id: "escort",
@@ -31613,7 +31629,7 @@
         edge: { all: 0.03 },
         fame: 2,
         ribbon: ["#2a2a2a", "#9ab0a0"],
-        nick: ["the Grey Wolves", "the Pack", "the Tonnage Kings"],
+        nick: ["the Gray Wolves", "the Pack", "the Tonnage Kings"],
         cite: "The boats of {unit} have sunk two million tons of shipping.",
         real: "Otto Kretschmer of U-99 sank more than a quarter of a million tons of shipping before he was captured in March 1941. No submarine commander of the war sank more."
       }
@@ -31621,12 +31637,12 @@
     letters: {
       victory: [
         ["", "We went through them at {place} like a door coming off its hinges. I have not slept and I do not want to. Nobody here can quite believe it."],
-        ["", "{place} is ours. By noon the road was full of their lorries pointing the wrong way, and the colonel was laughing out loud, which none of us had seen before."],
+        ["", "{place} is ours. By noon the road was full of their trucks pointing the wrong way, and the colonel was laughing out loud, which none of us had seen before."],
         ["", "Tell Father the map on the kitchen wall wants a new pin. We are in {place}, and still going."],
         ["", "It went the way the plan said, which never happens. {place} by nightfall, and hot food waiting when we got there."]
       ],
       costly: [
-        ["", "We took the ground at {place}, and it cost us more than I can write down. There are a great many empty places at the cook's lorry tonight."],
+        ["", "We took the ground at {place}, and it cost us more than I can write down. There are a great many empty places at the cook's truck tonight."],
         ["A corporal", "They are calling {place} a success. My section went in eleven strong and I am now the senior man in it."],
         ["", "Do not believe what the newspaper says about {place}. Or believe it, but know what was paid."],
         ["A company commander", "The company was read the roll after {place}. It did not take long."]
@@ -31644,8 +31660,8 @@
       ],
       cut: [
         ["", "The road behind us is cut. Rations are halved from tonight, and the post may not get out, so I am writing this small."],
-        ["", "No lorries have come up for four days and we all know what that means. {general} walked the line this evening and spoke to every post."],
-        ["", "We are an island now, at {place}. The wireless says help is coming. The wireless has said so before."]
+        ["", "No trucks have come up for four days and we all know what that means. {general} walked the line this evening and spoke to every post."],
+        ["", "We are an island now, at {place}. The radio says help is coming. The radio has said so before."]
       ],
       relief: [
         ["", "They got through to us this morning. A dusty man from the relieving column asked what day it was, and so did we."],
@@ -31671,13 +31687,13 @@
       ],
       honour: [
         ["", "They read out an order of the day about us this morning. {general} said we had made a name, and that our job now is to carry it."],
-        ["A sergeant", "We are to have '{title}' on the colours. The new men asked what it was like. Nobody who was there said very much."],
-        ["", "There was an extra ration tonight and a speech. The old hands pretend not to care about honours. They care a great deal."]
+        ["A sergeant", "We are to have '{title}' on the colors. The new men asked what it was like. Nobody who was there said very much."],
+        ["", "There was an extra ration tonight and a speech. The old hands pretend not to care about honors. They care a great deal."]
       ],
       nick: [
         ["", "The whole army calls us {nick} now. I do not know who started it. We have stopped arguing."],
         ["", "A war correspondent came up the line and wrote us down as {nick}. It has stuck. The sergeant-major says it is a great deal better than what he calls us."],
-        ["", "Somebody has painted {nick} on the side of the cookhouse lorry. Nobody has been told to scrub it off."]
+        ["", "Somebody has painted {nick} on the side of the cookhouse truck. Nobody has been told to scrub it off."]
       ],
       homeLost: [
         ["", "They told us tonight that {home} has fallen. Half this company comes from there. Nobody said a word at supper."],
@@ -31685,7 +31701,7 @@
       ],
       homeFreed: [
         ["", "{home} is free. Some of the men have asked for leave and been told there is none, and that we may march through it soon enough."],
-        ["", "We heard about {home} on the wireless and the whole battery shouted. Write to me. Tell me who is still in the street."]
+        ["", "We heard about {home} on the radio and the whole battery shouted. Write to me. Tell me who is still in the street."]
       ],
       rival: [
         ["", "It is {rival} in front of us again. Third time. We know their patrols by now, and I dare say they know ours."],
@@ -31698,7 +31714,7 @@
       fallen: [
         ["The last entry in the war diary", "Ammunition gone. The wounded cannot be moved. All ranks did what was asked of them. Closing down now."],
         ["The last entry in the war diary", "To whoever finds this book: we held {place} for as long as we had the means. Please see that the names in the back of it reach home."],
-        ["The last signal", "The position cannot be held any longer. The colours have been burned so that nobody else will have them."]
+        ["The last signal", "The position cannot be held any longer. The colors have been burned so that nobody else will have them."]
       ],
       bonds: [
         ["", "We are going home. Not for good: they want us for parades, to shake hands and to be looked at. I shall be the one at your door with a kitbag."],
@@ -32612,13 +32628,13 @@
       kinds: [
         { key: "bomb", label: "Bomb factories and railways", short: "Day bombing", blurb: "Bombers go for the factories and rail yards of one province by day. Fighters in range can go with them.", needs: "bmr" },
         { key: "night", label: "Bomb by night", short: "Night bombing", blurb: "Bombers go in darkness with no escort: few are lost, and only about a third of the bombs find the target.", needs: "bmr" },
-        { key: "ground", label: "Raid troops", short: "Raid on troops", blurb: "Fighters and bombers go for an enemy army where it stands: its organisation is cut for the battle that follows, and some of its men and guns are lost.", needs: "any" },
+        { key: "ground", label: "Raid troops", short: "Raid on troops", blurb: "Fighters and bombers go for an enemy army where it stands: its organization is cut for the battle that follows, and some of its men and guns are lost.", needs: "any" },
         { key: "line", label: "Bomb the line", short: "Bombing the line", blurb: "Bombers go for the fieldworks of an enemy army that is dug in: months of digging are taken off its works before your army attacks. The troops dig them back a month at a time, so follow the raid with the army.", needs: "bmr" },
-        { key: "town", label: "Bomb a town", short: "Raid on a town", blurb: "Bombers go for the defences of a town your army stands round or beside: part of its works are broken down for the assault, and the troops inside are shaken. A town left alone mends its works month by month, so follow the raid with the army.", needs: "bmr" },
+        { key: "town", label: "Bomb a town", short: "Raid on a town", blurb: "Bombers go for the defenses of a town your army stands round or beside: part of its works are broken down for the assault, and the troops inside are shaken. A town left alone mends its works month by month, so follow the raid with the army.", needs: "bmr" },
         { key: "superiority", label: "Fight for the sky", short: "Fight for the sky", blurb: "Fighters sweep the sky over one province and bombers hit its airfields. Win it and your armies and fleets have the air there for a month.", needs: "any" },
         { key: "strike", label: "Strike shipping", short: "Shipping strike", blurb: "Bombers hunt warships and merchant ships in one sea.", needs: "bmr" },
         { key: "fleet", label: "Strike a fleet", short: "Fleet strike", blurb: "Bombers go for one enemy fleet at sea that your side has found. Carrier aircraft are trained for it; land bombers mostly are not. Its carrier fighters and its guns defend it.", needs: "bmr" },
-        { key: "harbour", label: "Raid a harbour", short: "Harbour raid", blurb: "Bombers go for the warships lying in one harbour. Ships at anchor cannot manoeuvre, and a harbour raided in the month war is declared is caught unready.", needs: "bmr" },
+        { key: "harbour", label: "Raid a harbor", short: "Harbor raid", blurb: "Bombers go for the warships lying in one harbor. Ships at anchor cannot maneuver, and a harbor raided in the month war is declared is caught unready.", needs: "bmr" },
         { key: "airfield", label: "Bomb an airfield", short: "Airfield raid", blurb: "Bombers go for the runways, hangars and fuel of one enemy airfield by day, with fighters in range as escort. Enough bombs shut it until its owner repairs it, aircraft parked there are destroyed, and the fighters based there go up to meet you first.", needs: "bmr" },
         { key: "recon", label: "Scout from the air", short: "Reconnaissance", blurb: "A few aircraft photograph one province and the ground round it: every army there is seen whole until the month ends.", needs: "any" }
       ]
@@ -38139,17 +38155,17 @@
       who: "Under your own orders: your admirals leave it where you send it, and its aircraft wait for you. End a month with no strike planned for them and your admirals fly them at ships in reach. Aircraft you order to rest and refit stay on deck until you change that order.",
       rowFleet: "YOUR CARRIERS CAN STRIKE A FLEET",
       rowCarriers: "ENEMY CARRIERS IN REACH",
-      rowHarbour: "YOUR CARRIERS CAN STRIKE A HARBOUR",
+      rowHarbour: "YOUR CARRIERS CAN STRIKE A HARBOR",
       rowMany: "{n} CARRIER FLEETS CAN STRIKE",
       rowTip: "{what} You keep {that} under your own orders, so {its} aircraft wait for you: a press opens the strike's card, with the chance and the losses before you give the order. End the month without one and your admirals fly it for you. To hold the aircraft back, order the strike wing to rest and refit (CARRIER AIRCRAFT, ORDERS): that order stands until you change it.",
       whatFleet: "{Target} {is} {where}, in reach of {fleet}.",
       whatCarriers: "{Target}, with {carriers}, is {where}, in reach of {fleet}.",
-      whatHarbour: "Enemy ships lie in harbour at {place}, in reach of {fleet}.",
+      whatHarbour: "Enemy ships lie in harbor at {place}, in reach of {fleet}.",
       found: "{name}",
       reported: "ships reported",
       late: "flew {fleet's} aircraft at {what}, as you had planned no strike for them this month",
       atFleet: "ships {where}",
-      atHarbour: "the ships in harbour at {place}",
+      atHarbour: "the ships in harbor at {place}",
       atTrade: "shipping {where}"
     }
   };
@@ -38210,7 +38226,7 @@
   // ../../data/campaign/prizes.json
   var prizes_default = {
     _about: "Prizes outside the town (the grand campaign). A province's oilfield, factory district, airfield, harbour and great rail junction are places of their own. Those outside the walls go with the countryside: the army that wins the field has the use of them once it has held them 'settle' months, while the town still holds. A prize can be wrecked by order, and burned by an army driven off it (scorched earth). Rules in src/campaign/prizes.ts.",
-    names: { oil: "Oilfield", works: "Factory district", airfield: "Airfield", harbour: "Harbour", junction: "Rail junction" },
+    names: { oil: "Oilfield", works: "Factory district", airfield: "Airfield", harbour: "Harbor", junction: "Rail junction" },
     works: { least: 2, outside: 0.5 },
     junction: { lines: 5 },
     harbourInside: ["city", "capital"],
@@ -38230,7 +38246,7 @@
     notes: {
       works: "A province with at least 'least' factories has a factory district outside the walls: 'outside' of its factories, rounded down. The rest stand in the town.",
       junction: "A province where at least 'lines' railway lines meet has a great junction outside the town: the army holding the field runs its trains through, though the town holds.",
-      harbourInside: "A harbour lies inside the defences of a place of these sizes and of any fortress, and goes with the town. Elsewhere the quays lie outside: they go with the field, and a garrison whose harbour is lost or wrecked is not fed by sea.",
+      harbourInside: "A harbor lies inside the defenses of a place of these sizes and of any fortress, and goes with the town. Elsewhere the quays lie outside: they go with the field, and a garrison whose harbor is lost or wrecked is not fed by sea.",
       settle: "Months an army holds the field before the prizes outside the town work for it. The player is told when they start to, not when they are seized.",
       ap: "Marching time a corps needs to wreck a prize by order. The work takes the rest of its month.",
       wreck: "Months a prize is out of use when wrecked by order: a thorough job. A junction's line is cut until engineers relay it.",
@@ -38349,7 +38365,7 @@
     works: { most: 2 },
     named: { _about: "What a province's works are, by level, as the engineers' job, the province's card, the arsenal and the attack card name them (ruling 145(b), words only: no rule reads them). Level 3 is ordered from the treasury alone.", "1": "barbed wire, gun pits and an anti-tank ditch", "2": "pillboxes and dragon's teeth", "3": "a line of concrete forts", mines: "minefields and booby traps" },
     jobs: {
-      bridge: { label: "Rebuild the bridges", blurb: "Every bridge that is down on this province's rivers is rebuilt by next month, and tanks, lorries and guns can cross again." },
+      bridge: { label: "Rebuild the bridges", blurb: "Every bridge that is down on this province's rivers is rebuilt by next month, and tanks, trucks and guns can cross again." },
       rail: { label: "Relay the railway", blurb: "The track torn up or bombed in this province is relaid by next month. Trains run through again, and the armies beyond are fed from a railhead that much nearer." },
       plant: { label: "Rebuild a factory", blurb: "One factory wrecked by bombing is put back to work by next month and earns again." },
       works: { label: "Fortify the province", blurb: "Barbed wire, gun pits and an anti-tank ditch, then pillboxes and dragon's teeth: the province's fortifications rise one level, as far as level 2. A line of concrete forts is ordered from the treasury." },
@@ -38978,7 +38994,7 @@
       {
         id: "esp-wolfram",
         seller: "ESP",
-        name: "Spanish wolfram",
+        name: "Spanish tungsten",
         sign: "wolfram",
         gives: {},
         output: {
@@ -39006,7 +39022,7 @@
       {
         id: "por-wolfram",
         seller: "POR",
-        name: "Portuguese wolfram",
+        name: "Portuguese tungsten",
         sign: "wolfram",
         gives: {},
         output: {
@@ -39202,7 +39218,7 @@
       lift: 3,
       tired: 4,
       says: {
-        on: "A rival's demand is on: playing a great power that no neighbour is a match for, another great power may demand a far province or an island of yours, and warns you first.",
+        on: "A rival's demand is on: playing a great power that no neighbor is a match for, another great power may demand a far province or an island of yours, and warns you first.",
         off: "A rival's demand is off: no great power demands ground of a greater one.",
         other: "The rule is set. It is read only where the history dial stands at Anything goes."
       }
@@ -39336,7 +39352,7 @@
     }
     return out;
   }
-  var wants = (g2, r) => r.oil ? "its army runs on oil, and there are wells there" : r.fac > (g2.flags[`wk:fac:${r.id}`] ?? 0) ? "there are factories there that it wants for itself" : r.port ? "it wants the harbour" : r.terrain === "mountain" ? "its staff wants the heights for a safer frontier" : "it says the ground was always its own";
+  var wants = (g2, r) => r.oil ? "its army runs on oil, and there are wells there" : r.fac > (g2.flags[`wk:fac:${r.id}`] ?? 0) ? "there are factories there that it wants for itself" : r.port ? "it wants the harbor" : r.terrain === "mountain" ? "its staff wants the heights for a safer frontier" : "it says the ground was always its own";
   var claimKeys = (nat) => ({ at: `ns:cl:${nat}`, on: `ns:co:${nat}`, nth: `ns:ck:${nat}`, wakes: `ns:cw:${nat}`, rival: `ns:cr:${nat}`, dare: `ns:cd:${nat}`, quay: `ns:cq:${nat}` });
   function dealtClaim(g2, nat) {
     const k = claimKeys(nat), r = g2.regions[g2.flags[k.at] ?? -1], on2 = Object.keys(g2.nations)[(g2.flags[k.on] ?? 0) - 1];
@@ -39560,7 +39576,7 @@
       lapseClaim: "it no longer holds {places}",
       lapseMore: "it has taken {more} as well, and no longer signs for {places} alone",
       lapseTired: "it holds ground of yours again",
-      pageNoteClaim: "A neighbour that marched on you for a province it claims will sign sooner: for that province alone as soon as it holds it, giving back the rest, and for no ground at all once its war is {tired} months old and it holds nothing of yours. While it fights you alone and you hold no ground of its own, its army attacks nothing but that province, and stands for {stand} months once it has it.",
+      pageNoteClaim: "A neighbor that marched on you for a province it claims will sign sooner: for that province alone as soon as it holds it, giving back the rest, and for no ground at all once its war is {tired} months old and it holds nothing of yours. While it fights you alone and you hold no ground of its own, its army attacks nothing but that province, and stands for {stand} months once it has it.",
       pageNoteRival: "A great power that demanded ground of yours signs the same way, with two differences. One that came by sea signs for no ground once its war is {tired} months old and it holds nothing of yours. And once it holds more of yours than it demanded, it no longer signs for that ground alone, nor stops for it again: the war then ends as any other does.",
       offer: "{Name} offers you peace: each side keeps the ground it holds. It can no longer come at you by sea or by land, and it has lost more ground than it has taken. The offer stands while that is so. Open PEACE TALKS to accept it.",
       lapseHead: "{Name} withdraws its offer",
@@ -41700,7 +41716,7 @@
     if (!n?.alive) return "There is no country to set it up.";
     if (kind === "ship") {
       if (!g2.seas[at11] || !USEFUL.has(zoneOfSea(g2, at11))) return "No weather that matters to anyone comes from that sea.";
-      if ((near4 ?? seasNear(g2, nat, WXS.ship.reach))[at11] < 0) return `${seaWhat(g2.seas[at11].name)} is too far from any harbour of your side for a weather ship to keep its station.`.replace(/^./, (c) => c.toUpperCase());
+      if ((near4 ?? seasNear(g2, nat, WXS.ship.reach))[at11] < 0) return `${seaWhat(g2.seas[at11].name)} is too far from any harbor of your side for a weather ship to keep its station.`.replace(/^./, (c) => c.toUpperCase());
     } else {
       const r = g2.regions[at11];
       if (!r || !USEFUL.has(zoneOfRegion(g2, at11))) return "No weather that matters to anyone comes from there.";
@@ -41773,7 +41789,7 @@
     if (!s || !heardStations(g2, nat).includes(s)) return "You know of no enemy station there.";
     if (g2.flags[`wxraid:${nat}`] === g2.turn) return "Your raiding party is out already this month.";
     const d = near4 ?? seasNear(g2, nat, WXS.raid.reach);
-    if (!seasOfStation(g2, s).some((z) => d[z] > 0)) return "It is too far from any harbour of your side for a raiding party.";
+    if (!seasOfStation(g2, s).some((z) => d[z] > 0)) return "It is too far from any harbor of your side for a raiding party.";
     if (g2.nations[nat].pp < WXS.raid.cost) return "The treasury does not have the money for it.";
     return null;
   }
@@ -42127,7 +42143,7 @@
     if (c.leave !== void 0 || c.school || c.retrain) return "is out of the line";
     if (c.fought || c.pressed) return "has been in battle this month, and the enemy knows where it is";
     const rest = g2.intel.quiet?.rest?.[c.id] ?? 0;
-    if (rest > g2.turn) return `has been quiet lately, and its signallers need until ${turnToDate(rest).label} to catch up`;
+    if (rest > g2.turn) return `has been quiet lately, and its signalers need until ${turnToDate(rest).label} to catch up`;
     return null;
   }
   var canHush = (g2, reg) => g2.regions[reg] ? armyAt(g2, g2.regions[reg]).filter((c) => !quietArmyOf(g2, c) && whyNotCorps(g2, c) === null) : [];
@@ -42361,6 +42377,7 @@
     const k = `${nat}|${character}`;
     let eye = K5.eyes.get(k);
     if (!eye) K5.eyes.set(k, eye = freshEye(g2, nat, character));
+    else if (EYES_CHECK) eyeChecked(g2, eye, character);
     return eye;
   }
   var freshEye = (g2, nat, character) => ({ nat, sight: sightOf(g2, nat), q: STAFF_FOG.reads[character] ?? 0.5, books: booksOf(g2, nat), typical: /* @__PURE__ */ new Map(), located: null, spread: /* @__PURE__ */ new Map() });
@@ -42378,6 +42395,21 @@
     } finally {
       eyesNow = null;
     }
+  }
+  var eyesCheckEnv = globalThis.TC_EYES_CHECK ?? globalThis.process?.env?.TC_EYES_CHECK;
+  var EYES_CHECK = eyesCheckEnv !== void 0 && !!eyesCheckEnv && eyesCheckEnv !== "0";
+  function eyeChecked(g2, eye, character) {
+    const now2 = freshEye(g2, eye.nat, character);
+    const bad = (what) => {
+      throw new Error(`TC_EYES_CHECK: the kept eye of ${eye.nat} differs from a new one in ${what} (turn ${g2.turn})`);
+    };
+    if (now2.q !== eye.q || now2.sight.length !== eye.sight.length) bad("its reading");
+    for (let i = 0; i < now2.sight.length; i++) if (now2.sight[i] !== eye.sight[i]) bad(`what it sees of province ${i}`);
+    if (JSON.stringify(now2.books) !== JSON.stringify(eye.books)) bad("its report books");
+    const same7 = (a, b) => a.size === b.size && [...a].every(([k, v]) => b.get(k) === v);
+    for (const [of2, v] of eye.typical) if (typicalOf(g2, now2, of2) !== v) bad(`the divisions to a corps of ${of2}`);
+    if (eye.located && !same7(eye.located, locatedBy(g2, now2))) bad("what its side has located");
+    for (const [of2, m] of eye.spread) if (!same7(m, unseenSpread(g2, now2, of2))) bad(`where the unseen divisions of ${of2} stand`);
   }
   function genericDiv(g2, nat) {
     const A3 = STAFF_FOG.assume;
@@ -42974,15 +43006,15 @@
       { region: "London", turns: [1, 5], level: 2, mark: "D", lay: true, why: "the Inner Artillery Zone's 96 lights (August 1939, L) and the approaches' belt inside the region, about a level (D): L + D" },
       { region: "London", turns: [11, 13, 14, 17, 22], level: 3, mark: "D", lay: true, why: "the IAZ's '240 90 cm searchlights' (5 June 1940) and '242' (30 September 1940), L, and the belt (D): L + D" },
       { region: "London", turns: [29, 33, 34, 39, 47, 53, 57, 58], level: 3, mark: "U", lay: true, why: "held at turn 11's level: the historian's later cuts (2 from January 1942 for manpower, 1 from February 1944; U, sizes not read) are not read (the design director, 25 Nov 02:40Z)" },
-      { region: "Kent", turns: [1], level: 2, mark: "D", lay: true, why: "2,700 lights nationally in September 1939 (Pile's despatch, F), less London and the northern ports, over the belt regions: about 200-260 each (D)" },
-      { region: "Hampshire", turns: [1], level: 2, mark: "D", lay: true, why: "2,700 lights nationally in September 1939 (Pile's despatch, F), less London and the northern ports, over the belt regions: about 200-260 each (D)" },
-      { region: "West Country", turns: [1], level: 2, mark: "D", lay: true, why: "2,700 lights nationally in September 1939 (Pile's despatch, F), less London and the northern ports, over the belt regions: about 200-260 each (D)" },
-      { region: "East Anglia", turns: [1], level: 2, mark: "D", lay: true, why: "2,700 lights nationally in September 1939 (Pile's despatch, F), less London and the northern ports, over the belt regions: about 200-260 each (D)" },
-      { region: "Midlands", turns: [1], level: 2, mark: "D", lay: true, why: "2,700 lights nationally in September 1939 (Pile's despatch, F), less London and the northern ports, over the belt regions: about 200-260 each (D)" },
-      { region: "Wales", turns: [1], level: 2, mark: "D", lay: true, why: "2,700 lights nationally in September 1939 (Pile's despatch, F), less London and the northern ports, over the belt regions: about 200-260 each (D)" },
-      { region: "Lancashire", turns: [1], level: 2, mark: "D", lay: true, why: "2,700 lights nationally in September 1939 (Pile's despatch, F), less London and the northern ports, over the belt regions: about 200-260 each (D)" },
-      { region: "Yorkshire", turns: [1], level: 2, mark: "D", lay: true, why: "2,700 lights nationally in September 1939 (Pile's despatch, F), less London and the northern ports, over the belt regions: about 200-260 each (D)" },
-      { region: "Lincolnshire", turns: [1], level: 2, mark: "D", lay: true, why: "2,700 lights nationally in September 1939 (Pile's despatch, F), less London and the northern ports, over the belt regions: about 200-260 each (D)" },
+      { region: "Kent", turns: [1], level: 2, mark: "D", lay: true, why: "2,700 lights nationally in September 1939 (Pile's dispatch, F), less London and the northern ports, over the belt regions: about 200-260 each (D)" },
+      { region: "Hampshire", turns: [1], level: 2, mark: "D", lay: true, why: "2,700 lights nationally in September 1939 (Pile's dispatch, F), less London and the northern ports, over the belt regions: about 200-260 each (D)" },
+      { region: "West Country", turns: [1], level: 2, mark: "D", lay: true, why: "2,700 lights nationally in September 1939 (Pile's dispatch, F), less London and the northern ports, over the belt regions: about 200-260 each (D)" },
+      { region: "East Anglia", turns: [1], level: 2, mark: "D", lay: true, why: "2,700 lights nationally in September 1939 (Pile's dispatch, F), less London and the northern ports, over the belt regions: about 200-260 each (D)" },
+      { region: "Midlands", turns: [1], level: 2, mark: "D", lay: true, why: "2,700 lights nationally in September 1939 (Pile's dispatch, F), less London and the northern ports, over the belt regions: about 200-260 each (D)" },
+      { region: "Wales", turns: [1], level: 2, mark: "D", lay: true, why: "2,700 lights nationally in September 1939 (Pile's dispatch, F), less London and the northern ports, over the belt regions: about 200-260 each (D)" },
+      { region: "Lancashire", turns: [1], level: 2, mark: "D", lay: true, why: "2,700 lights nationally in September 1939 (Pile's dispatch, F), less London and the northern ports, over the belt regions: about 200-260 each (D)" },
+      { region: "Yorkshire", turns: [1], level: 2, mark: "D", lay: true, why: "2,700 lights nationally in September 1939 (Pile's dispatch, F), less London and the northern ports, over the belt regions: about 200-260 each (D)" },
+      { region: "Lincolnshire", turns: [1], level: 2, mark: "D", lay: true, why: "2,700 lights nationally in September 1939 (Pile's dispatch, F), less London and the northern ports, over the belt regions: about 200-260 each (D)" },
       { region: "Kent", turns: [5, 11, 13, 14, 17, 22], level: 3, mark: "D", lay: true, why: "3,361 lights at the end of 1939, 3,932 in July 1940, 4,532 early in 1941 (Pile, F): about 300-400 a region (D)" },
       { region: "Hampshire", turns: [5, 11, 13, 14, 17, 22], level: 3, mark: "D", lay: true, why: "3,361 lights at the end of 1939, 3,932 in July 1940, 4,532 early in 1941 (Pile, F): about 300-400 a region (D)" },
       { region: "West Country", turns: [5, 11, 13, 14, 17, 22], level: 3, mark: "D", lay: true, why: "3,361 lights at the end of 1939, 3,932 in July 1940, 4,532 early in 1941 (Pile, F): about 300-400 a region (D)" },
@@ -43028,7 +43060,7 @@
       { region: "Namur", turns: [14, 17, 22, 29], level: 1, mark: "D", lay: true, why: "the night-fighter belt, 'solid light ... 10 to 20 miles in depth' from the Danish border to near Maubeuge (L, a 1943 US report), October 1940 to May 1942: about 70-200 lights a region on its course (D, U)" },
       { region: "Lille", turns: [14, 17, 22, 29], level: 1, mark: "D", lay: true, why: "the night-fighter belt, 'solid light ... 10 to 20 miles in depth' from the Danish border to near Maubeuge (L, a 1943 US report), October 1940 to May 1942: about 70-200 lights a region on its course (D, U)" },
       { region: "Moscow", turns: [22], level: 3, mark: "L", lay: true, why: "'600 anti-aircraft searchlights' at the beginning of the massive raids (July 1941, L)" },
-      { region: "Moscow", turns: [29, 33, 34, 39], level: 3, mark: "L", lay: true, why: "the Moscow Air Defence Front (April 1942): '1,300 searchlights' with 1,560 guns (L)" },
+      { region: "Moscow", turns: [29, 33, 34, 39], level: 3, mark: "L", lay: true, why: "the Moscow Air Defense Front (April 1942): '1,300 searchlights' with 1,560 guns (L)" },
       { region: "Moscow", turns: [47, 53, 57, 58], level: 3, mark: "L", lay: true, why: "'four searchlight divisions' (May 1943, L)" },
       { region: "Leningrad", turns: [29, 33, 34, 39, 47], level: 3, mark: "L", lay: true, why: "'350 searchlights' with 500 guns (9 November 1941, L); carried on (L, then U)" },
       { region: "Leningrad", turns: [53, 57, 58], level: 3, mark: "U", lay: true, why: "held: carried on, nothing read after (U); the last laid level holds (the design director, 25 Nov 02:40Z)" },
@@ -43039,25 +43071,25 @@
     ],
     _startGuns: "Anti-aircraft guns laid at a history start with the switch on, where the record had them (the design director's ruling of 25 Nov 2026 04:10Z, 'Start guns from the record'; historian/start-guns-1125.md, section 2): rows in the shape of 'start', a reading of none included (level 0). A level is heavy guns divided by 120, to the nearest whole, none under 60, at most 3. Rows read L or D are laid, and rows marked D and U are laid as D, the mark kept as he wrote it. Where nothing is read the row is marked G, has no level and is not laid: ruling 124's level stands there as a stand-in until read. A start month between two listed ones takes the earlier listed reading (the same lookup as the lights'). Under the switch ruling 124's flat placement retires where a laid row reads the place; a power's own ground that it holds takes the row's level; nothing here reads a nation.",
     startGuns: [
-      { region: "Berlin", turns: [1, 5, 11, 13, 14], level: 1, mark: "D, U", lay: true, why: "Air Defence Command Berlin from 1 July 1938 (L), at the outbreak elements of five flak regiments, about 80 to 240 heavy guns (D)" },
+      { region: "Berlin", turns: [1, 5, 11, 13, 14], level: 1, mark: "D, U", lay: true, why: "Air Defense Command Berlin from 1 July 1938 (L), at the outbreak elements of five flak regiments, about 80 to 240 heavy guns (D)" },
       { region: "Berlin", turns: [17, 22, 29], level: 2, mark: "D, U", lay: true, why: "renamed the 1st Flak Division 1 September 1941 (L); grown, the count not read" },
-      { region: "Hamburg", turns: [1, 5, 11, 13, 14], level: 1, mark: "D", lay: true, why: "Air Defence Command Hamburg formed 1 July 1938 (L), one of the six before the war (L); the same standing as Berlin's" },
+      { region: "Hamburg", turns: [1, 5, 11, 13, 14], level: 1, mark: "D", lay: true, why: "Air Defense Command Hamburg formed 1 July 1938 (L), one of the six before the war (L); the same standing as Berlin's" },
       { region: "Hamburg", turns: [17, 22, 29], level: 2, mark: "D, U", lay: true, why: "as Berlin; later 54 heavy and 26 light batteries with 166 88mm guns (L, undated within 1940 to June 1943)" },
       { region: "Ruhr", turns: [1, 5, 11, 13, 14], level: 1, mark: "D", lay: true, why: "Air Defense Command Essen from 1 July 1938, later Dusseldorf, the only one in the Ruhr at first (L)" },
       { region: "Ruhr", turns: [17, 22, 29], level: 2, mark: "D, U", lay: true, why: "Cologne's command joined in 1940-41 (L); over 1,000 heavy guns in the Ruhr by mid-1943 (L)" },
-      { region: "Saxony", turns: [1, 5, 11, 13, 14, 17, 22, 29], level: 1, mark: "D, U", lay: true, why: "Leipzig's region: one of the six pre-war air defence commands (L); the count not read" },
-      { region: "Frankfurt", turns: [1, 5, 11, 13, 14, 17, 22, 29], level: 1, mark: "D, U", lay: true, why: "one of the six pre-war air defence commands (L); the count not read" },
-      { region: "Hanover", turns: [1, 5, 11, 13, 14, 17, 22, 29], level: 1, mark: "D, U", lay: true, why: "one of the six pre-war air defence commands (L); the count not read" },
+      { region: "Saxony", turns: [1, 5, 11, 13, 14, 17, 22, 29], level: 1, mark: "D, U", lay: true, why: "Leipzig's region: one of the six pre-war air defense commands (L); the count not read" },
+      { region: "Frankfurt", turns: [1, 5, 11, 13, 14, 17, 22, 29], level: 1, mark: "D, U", lay: true, why: "one of the six pre-war air defense commands (L); the count not read" },
+      { region: "Hanover", turns: [1, 5, 11, 13, 14, 17, 22, 29], level: 1, mark: "D, U", lay: true, why: "one of the six pre-war air defense commands (L); the count not read" },
       { region: "Rhineland", turns: [17, 22, 29], level: 1, mark: "D, U", lay: true, why: "Cologne's region: a command throughout 1940 and 1941 (L); the month not read" },
       { region: "Bohemia", turns: [1, 5, 11, 13, 14, 17, 22, 29], level: 0, mark: "", lay: true, why: "none: not read, and not one of the six commands" },
-      { region: "London", turns: [1, 5], level: 1, mark: "L", lay: true, why: "On mobilisation in August 1939 the 1st AA Division controlled 159 heavy guns (L)" },
+      { region: "London", turns: [1, 5], level: 1, mark: "L", lay: true, why: "On mobilization in August 1939 the 1st AA Division controlled 159 heavy guns (L)" },
       { region: "London", turns: [11, 13], level: 1, mark: "L", lay: true, why: "92 heavy guns on 7 September 1940 (L): guns had gone to the airfields and ports that summer" },
       { region: "London", turns: [14, 17, 22, 29], level: 2, mark: "L, then U", lay: true, why: "203 heavy guns two days later (L); London's count in 1941 not read" },
       { region: "Midlands", turns: [1, 5], level: 0, mark: "D", lay: true, why: "none: the 4th AA Division's 92 heavy guns over six cities in August 1939 (L), about 40 for Birmingham and Coventry (D)" },
       { region: "Midlands", turns: [11, 13, 14, 17, 22, 29], level: 1, mark: "L, then U", lay: true, why: "July 1940: Birmingham 64, Coventry 44 (L), 108 heavy guns" },
       { region: "Lancashire", turns: [1, 5], level: 0, mark: "D", lay: true, why: "none: as the Midlands, about 35 heavy guns for Liverpool and Manchester (D)" },
       { region: "Lancashire", turns: [11, 13, 14, 17, 22, 29], level: 1, mark: "L, then U", lay: true, why: "July 1940: Liverpool 52, Manchester 20 (L), 72 heavy guns" },
-      { region: "Moscow", turns: [1, 5, 11, 13, 14, 17], level: 3, mark: "D, U", lay: true, why: "1st Air Defence Corps since 11 January 1938 (L), 1,044 guns a month into the war (L): even half standing before is over 360 heavy (D)" },
+      { region: "Moscow", turns: [1, 5, 11, 13, 14, 17], level: 3, mark: "D, U", lay: true, why: "1st Air Defense Corps since 11 January 1938 (L), 1,044 guns a month into the war (L): even half standing before is over 360 heavy (D)" },
       { region: "Moscow", turns: [22, 29], level: 3, mark: "L", lay: true, why: "1,044 anti-aircraft guns in July 1941 (L); 1,560 in April 1942 (L)" },
       { region: "Leningrad", turns: [29], level: 3, mark: "L", lay: true, why: "500 anti-aircraft guns on 9 November 1941 (L)" },
       { region: "Tokyo", turns: [1, 5, 11, 13, 14, 17, 22], level: 1, mark: "D, U", lay: true, why: "around 150 anti-aircraft guns at the start of the Pacific War (L), carried back to 1939 as standing guns" },
@@ -43065,10 +43097,10 @@
       { region: "Rome", turns: [1, 5, 11, 13, 14, 17, 22, 29], level: 1, mark: "D, U", lay: true, why: "1,700 guns in 425 batteries (April 1940, L) over 32 first-degree places (L): about 53 a place (D); the capital likely twice that (U)" },
       { region: "Lombardy", turns: [1, 5, 11, 13, 14, 17, 22, 29], level: 1, mark: "D, U", lay: true, why: "Milan's region: 1,700 guns over 32 first-degree places (L), about 53 a place (D); the great industrial cities likely twice that (U)" },
       { region: "Piedmont", turns: [1, 5, 11, 13, 14, 17, 22, 29], level: 1, mark: "D, U", lay: true, why: "Turin's region: 1,700 guns over 32 first-degree places (L), about 53 a place (D); the great industrial cities likely twice that (U)" },
-      { region: "Washington", turns: [1, 5, 11, 13, 14, 17, 22], level: 0, mark: "D", lay: true, why: "none: at peace, coast-defence guns only; no city belt read before December 1941" },
+      { region: "Washington", turns: [1, 5, 11, 13, 14, 17, 22], level: 0, mark: "D", lay: true, why: "none: at peace, coast-defense guns only; no city belt read before December 1941" },
       { region: "New York", turns: [1, 5, 11, 13, 14, 17, 22], level: 0, mark: "D", lay: true, why: "read with Washington and Philadelphia (the design director, 25 Nov)" },
-      { region: "Detroit", turns: [1, 5, 11, 13, 14, 17, 22], level: 0, mark: "D", lay: true, why: "none: at peace, coast-defence guns only; no city belt read before December 1941" },
-      { region: "Philadelphia", turns: [1, 5, 11, 13, 14, 17, 22], level: 0, mark: "D", lay: true, why: "none: at peace, coast-defence guns only; no city belt read before December 1941" },
+      { region: "Detroit", turns: [1, 5, 11, 13, 14, 17, 22], level: 0, mark: "D", lay: true, why: "none: at peace, coast-defense guns only; no city belt read before December 1941" },
+      { region: "Philadelphia", turns: [1, 5, 11, 13, 14, 17, 22], level: 0, mark: "D", lay: true, why: "none: at peace, coast-defense guns only; no city belt read before December 1941" },
       { region: "Paris", turns: [1, 5, 11], mark: "G", lay: false, why: "not read: ruling 124's level stands there as a stand-in until read (the design director, 25 Nov 04:10Z)" },
       { region: "Lille", turns: [1, 5, 11], mark: "G", lay: false, why: "not read: ruling 124's level stands there as a stand-in until read (the design director, 25 Nov 04:10Z)" },
       { region: "Lyon", turns: [1, 5, 11], mark: "G", lay: false, why: "not read: ruling 124's level stands there as a stand-in until read (the design director, 25 Nov 04:10Z)" },
@@ -43094,14 +43126,14 @@
     prepared: { dice: [0.5, 1.2], spentAt: 0.5, surprise: 0.85, surpriseMonths: 1, openingMonths: 3, armour: 0.5, losses: { attacker: 1.5, defender: 0.65 } },
     staff: { odds: 0 },
     notes: {
-      entrench: "'auto': every corps in the field that ends its own month having neither moved nor fought is dug in from then on, unless it is under orders to give ground. Troops inside a town are not: its walls are their works. A corps that leaves the ground leaves its fieldworks behind it (players read 'fieldworks', never 'trenches': Brian, 2026-11-14). With 'auto' off only the player's corps under orders to dig do so, as in the historical scenarios. 'months': how long the works take to finish. A corps counts toward a prepared defence by what its works are worth so far: 'share' gives that for one month's digging, two and three, since the first month's work does the most.",
+      entrench: "'auto': every corps in the field that ends its own month having neither moved nor fought is dug in from then on, unless it is under orders to give ground. Troops inside a town are not: its walls are their works. A corps that leaves the ground leaves its fieldworks behind it (players read 'fieldworks', never 'trenches': Brian, 2026-11-14). With 'auto' off only the player's corps under orders to dig do so, as in the historical scenarios. 'months': how long the works take to finish. A corps counts toward a prepared defense by what its works are worth so far: 'share' gives that for one month's digging, two and three, since the first month's work does the most.",
       handover: "Hand over the fieldworks (Version 64). Works belong to the ground. A dug-in corps that marches off, entrains or goes forward after a battle won leaves its positions behind: a corps of its own side standing there without works takes them over at once, and otherwise they wait for the next corps of that side to march or ride in, which has them, as old as they were, from the moment it arrives and keeps them at the month's end though it marched. Standing empty they lose 'fade' months of work at the start of each of their owner's months, and they are gone the moment the enemy sets foot there. Troops driven off their ground leave nothing, and troops falling back or put down by any other means take nothing over. Remove the key to have works lost when a corps leaves, as before Version 64.",
-      probe: "Probe the line (Version 64). One fighting corps of the player's feels out the enemy army in the province beside it: every corps there is identified as a battle would identify it, and the works of each one that is dug in lose 'wear' months where the probing corps has 'weight' men or more, and in proportion where it has fewer (Version 65: a husk of a corps scratches a line, it does not open it). It costs the probing corps 'loss' of its men, 'org' of its organisation and 'ap' of its moves, and it counts as having fought, so it does no digging that month. The defenders lose no men; they count as attacked, so they dig at the pace of troops who were. Nothing changes hands, no battle is filed, no offensive is opened by it, and a line is probed once a month at most. A computer staff probes as the player does since Version 65 (rivals.json, 'soften').",
-      prepared: "'dice' is the run of the day's luck for an attack on defenders who are all dug in and in supply (in the open it is 0.8 to 1.2, and it takes 1.2 to 1 on the day to carry the ground). Where only part of the defence is prepared the run lies between the two in proportion, and massed guns in the attack take their share off it as they do off the fieldworks. 'spentAt': an attack that fails against a defence at least this far prepared leaves the attacking corps with no moves for the rest of the month. 'surprise': how much of its preparedness a line loses to a new offensive by an army trained to it (Germany's): for 'surpriseMonths' months from its first blow, or for 'openingMonths' if it is the first offensive that army has ever made on that country. 'armour': how much it loses to an attack with tanks in it when the defence has no armour of its own. Both multiply with what the guns take off. 'losses': against a fully prepared line the attackers lose 'attacker' times the men they would in the open and the defenders 'defender' times, in proportion where the line is partly prepared.",
+      probe: "Probe the line (Version 64). One fighting corps of the player's feels out the enemy army in the province beside it: every corps there is identified as a battle would identify it, and the works of each one that is dug in lose 'wear' months where the probing corps has 'weight' men or more, and in proportion where it has fewer (Version 65: a husk of a corps scratches a line, it does not open it). It costs the probing corps 'loss' of its men, 'org' of its organization and 'ap' of its moves, and it counts as having fought, so it does no digging that month. The defenders lose no men; they count as attacked, so they dig at the pace of troops who were. Nothing changes hands, no battle is filed, no offensive is opened by it, and a line is probed once a month at most. A computer staff probes as the player does since Version 65 (rivals.json, 'soften').",
+      prepared: "'dice' is the run of the day's luck for an attack on defenders who are all dug in and in supply (in the open it is 0.8 to 1.2, and it takes 1.2 to 1 on the day to carry the ground). Where only part of the defense is prepared the run lies between the two in proportion, and massed guns in the attack take their share off it as they do off the fieldworks. 'spentAt': an attack that fails against a defense at least this far prepared leaves the attacking corps with no moves for the rest of the month. 'surprise': how much of its preparedness a line loses to a new offensive by an army trained to it (Germany's): for 'surpriseMonths' months from its first blow, or for 'openingMonths' if it is the first offensive that army has ever made on that country. 'armor': how much it loses to an attack with tanks in it when the defense has no armor of its own. Both multiply with what the guns take off. 'losses': against a fully prepared line the attackers lose 'attacker' times the men they would in the open and the defenders 'defender' times, in proportion where the line is partly prepared.",
       wear: "Works wear down under attack (Version 61). Every attack on dug-in troops, won or lost, takes 'perAttack' months off the works of each defender who stays, in full if the attack came at 'fullAt' to 1 or better on the Battle Ticket and in proportion below that, so that a jab by one corps scratches a line and a real blow breaks into it. Massed guns in the attack add to it: by 'guns' times the share they take off the fieldworks. Works are never worn below nothing, and troops whose works are worn under one month lose the fieldworks' 25% in the same proportion. 'regrow': the months of digging a corps gets done in a month in which it was attacked. At a half, a line attacked once a month loses half a month's works every month and one attacked twice a month a month and a half, so steady pressure wears a line away and a quiet front builds it back. (At 0 the German player following history held Berlin to the end of 1944 in 17 to 19 wars of 24 instead of 12, and Moscow fell in 7 computer wars of 24 instead of 2: armies in contact never dug at all.)",
-      tired: "Defenders who have already fought this month fight the next blow tired (Version 63). Every attack a corps stands against in the field, won or lost, counts against it until its own month begins again: 'per' off its defence for each blow at full weight, up to 'most' blows. The weight of a blow is the same measure the wear on works uses: full at wear.fullAt to 1 or better on the Battle Ticket, in proportion below that. The defenders' losses in men and in organisation go by the same weight, so that a jab by one corps at a great stack costs it almost nothing and tires nobody.",
-      hammer: "The computer's two-wave attack (Version 63). Where its whole force cannot carry a place at the odds its staff asks, it sends a first wave to wear the works and tire the defence and the main body after it in the same month: the first wave must come at 'first' to 1 or better, and the main body must then have the staff's usual odds times 'second'. A slow command plans it too, since it is one operation laid on beforehand.",
-      frontage: "Attacked from 'sides' provinces or more at once, a defence cannot cover every road: each side's roads carry 'extra' more corps. Against fortress works or dug-in troops up to 'guns' artillery corps join an attack without taking room on the roads, since they fire over the heads of the infantry.",
+      tired: "Defenders who have already fought this month fight the next blow tired (Version 63). Every attack a corps stands against in the field, won or lost, counts against it until its own month begins again: 'per' off its defense for each blow at full weight, up to 'most' blows. The weight of a blow is the same measure the wear on works uses: full at wear.fullAt to 1 or better on the Battle Ticket, in proportion below that. The defenders' losses in men and in organization go by the same weight, so that a jab by one corps at a great stack costs it almost nothing and tires nobody.",
+      hammer: "The computer's two-wave attack (Version 63). Where its whole force cannot carry a place at the odds its staff asks, it sends a first wave to wear the works and tire the defense and the main body after it in the same month: the first wave must come at 'first' to 1 or better, and the main body must then have the staff's usual odds times 'second'. A slow command plans it too, since it is one operation laid on beforehand.",
+      frontage: "Attacked from 'sides' provinces or more at once, a defense cannot cover every road: each side's roads carry 'extra' more corps. Against fortress works or dug-in troops up to 'guns' artillery corps join an attack without taking room on the roads, since they fire over the heads of the infantry.",
       staff: "'odds': how much better odds than usual a computer staff asks before it attacks a fully prepared line. At 0 it attacks as it always did, and learns the cost in men.",
       measured: "Over 72 computer wars to the end of 1944 (Version 57 before, Version 58 after): Berlin fallen in 38 and 25, the German army still deep in Russia in 16 and 7, neither in 10 and 40; Paris falls between 2 and 3 months later. Of 36 wars run on to January 1947 Berlin had fallen in 29 and 7 were undecided. A dug-in, supplied line now throws back an attack at 1.5 to 1 about 4 times in 10 and at 2 to 1 about 1 in 7; nothing is safe under 2.4 to 1. Version 61 (works that wear, the share of each month's digging, the opening offensive, room on the roads), over 24 computer wars to December 1944 against Version 60: Paris falls in October 1940 at the median (November) and by August in 5 (none), Berlin has fallen in 6 (5) and Moscow in 4 (2); finished, supplied lines throw back 60% of attacks at 1.2 to 1.6 to 1 and 26% at 1.6 to 2.2 to 1 (59% and 23%); 280 attacks thrown back wore works down. Over 24 wars played as Germany on history's plan at Colonel, Berlin holds to the end of 1944 in 13 (12). A Soviet player who strikes first in June 1940 takes Berlin from Germany in 6 wars of 8 (4)."
     }
@@ -43462,7 +43494,7 @@
         nat: "GER",
         kind: "sea",
         what: "The Mediterranean: Malta and the convoys",
-        targets: "Malta's airfields and harbour, shipping",
+        targets: "Malta's airfields and harbor, shipping",
         time: "both",
         from: 17,
         to: 38,
@@ -43796,20 +43828,20 @@
       {
         nat: "GER",
         kind: "defence",
-        what: "Defence of the Reich",
+        what: "Defense of the Reich",
         targets: "night fighters, then day fighters at home",
         time: "both",
         from: 11,
         to: 69,
         conf: "high",
-        note: "Night fighters from July 1940; day fighters against the Americans from 1943; home defence first from autumn 1943 (50), fighters taken from the fronts.",
-        book: "Home defence is what fighter groups on patrol do: no campaign."
+        note: "Night fighters from July 1940; day fighters against the Americans from 1943; home defense first from autumn 1943 (50), fighters taken from the fronts.",
+        book: "Home defense is what fighter groups on patrol do: no campaign."
       },
       {
         nat: "UK",
         kind: "strategic",
         what: "Day raids on the German fleet only",
-        targets: "warships at sea and in harbour",
+        targets: "warships at sea and in harbor",
         time: "day",
         from: 1,
         to: 4,
@@ -44019,7 +44051,7 @@
         nat: "UK",
         kind: "strategic",
         what: "Day raids by Bomber Command, with fighter escort",
-        targets: "oil, rail, defences, cities",
+        targets: "oil, rail, defenses, cities",
         time: "day",
         from: 60,
         to: 69,
@@ -44058,14 +44090,14 @@
       {
         nat: "UK",
         kind: "sky",
-        what: "Home defence with radar and Fighter Command",
+        what: "Home defense with radar and Fighter Command",
         targets: "the sky over Britain",
         time: "both",
         from: 1,
         to: 69,
         conf: "high",
         note: "The Battle of Britain July to October 1940 (11-14).",
-        book: "Home defence is what fighter groups on patrol do: no campaign."
+        book: "Home defense is what fighter groups on patrol do: no campaign."
       },
       {
         nat: "UK",
@@ -44744,7 +44776,7 @@
         nat: "JAP",
         kind: "sea",
         what: "Anti-shipping by land-based torpedo bombers and the carriers",
-        targets: "warships and shipping; Darwin's harbour (19 Feb 1942); Colombo and Trincomalee (April 1942)",
+        targets: "warships and shipping; Darwin's harbor (19 Feb 1942); Colombo and Trincomalee (April 1942)",
         time: "day",
         from: 28,
         to: 44,
@@ -44922,20 +44954,20 @@
       {
         nat: "JAP",
         kind: "defence",
-        what: "Home defence against the B-29s",
+        what: "Home defense against the B-29s",
         targets: "the sky over Japan",
         time: "both",
         from: 58,
         to: 72,
         conf: "medium",
         note: "From June 1944; weak, and fighters were held back for the invasion from mid-1945.",
-        book: "Home defence is what fighter groups on patrol do: no campaign."
+        book: "Home defense is what fighter groups on patrol do: no campaign."
       },
       {
         nat: "ITA",
         kind: "strategic",
         what: "Malta",
-        targets: "airfields, harbour, dockyard",
+        targets: "airfields, harbor, dockyard",
         time: "both",
         from: 10,
         to: 38,
@@ -45109,7 +45141,7 @@
         book: "The staff flies it: support behind its main effort."
       }
     ],
-    bookAbout: "Rider b569 (3) and (4), with the historian's shares and bases (historian/air-shares-b569.json and .md): at the stops that follow the book a row takes its 'share' (dated rows [from turn, share]) of the front-line aircraft of its nation's 'theatre', of every kind together, as the historian gives it; a bombing row fills it with bombers, a fight for the sky with each kind it flies at that share. Its escort takes 'escort' of the theatre's fighters (the feature builder's reading). A theatre is: Germany's west, east and Mediterranean by 'split' (the historian's whole-Luftwaffe split by date); the RAF at home, its groups on British home ground; America's Europe and Pacific, its groups on either side of the world; any other nation's, its whole air force. Groups are whole: a row takes one, and another only while that comes nearer its share than stopping does. Groups in reach of the row's targets go first. A group out of reach is moved on the row's month to the field its side holds nearest any of the row's 'bases' for that month, in reach of the targets, one with room first; if the side holds none, the row flies without it.",
+    bookAbout: "Rider b569 (3) and (4), with the historian's shares and bases (historian/air-shares-b569.json and .md): at the stops that follow the book a row takes its 'share' (dated rows [from turn, share]) of the front-line aircraft of its nation's 'theater', of every kind together, as the historian gives it; a bombing row fills it with bombers, a fight for the sky with each kind it flies at that share. Its escort takes 'escort' of the theater's fighters (the feature builder's reading). A theater is: Germany's west, east and Mediterranean by 'split' (the historian's whole-Luftwaffe split by date); the RAF at home, its groups on British home ground; America's Europe and Pacific, its groups on either side of the world; any other nation's, its whole air force. Groups are whole: a row takes one, and another only while that comes nearer its share than stopping does. Groups in reach of the row's targets go first. A group out of reach is moved on the row's month to the field its side holds nearest any of the row's 'bases' for that month, in reach of the targets, one with room first; if the side holds none, the row flies without it.",
     split: {
       GER: [
         [
@@ -45242,7 +45274,7 @@
           nat: "SOV",
           from: 23,
           name: "the Redut stations",
-          by: "the air defence of Moscow and Leningrad",
+          by: "the air defense of Moscow and Leningrad",
           ground: 0.5,
           plural: true,
           regions: [
@@ -45270,7 +45302,7 @@
           nat: "JAP",
           from: 41,
           name: "the coast radars and picket boats",
-          by: "the home islands' air defence",
+          by: "the home islands' air defense",
           ground: 0.5,
           plural: true
         },
@@ -45393,7 +45425,7 @@
       },
       nightWhy: {
         UK: "1 to 16: no ground control at night and no working airborne radar (the AI Mk III Blenheims). 17: the first ground-control (GCI) stations and the Beaufighter with AI Mk IV. 19: the two together, March 1941, rising to the best month of the Blitz in May 1941. 41: centimetric radar in Mosquitos (from early 1943). 53: Mosquitos with AI Mk VIII and X against Steinbock, 1944.",
-        GER: "1 to 13: searchlights and few night fighters. 14: the searchlight belt and Freya line (October 1940), then the Himmelbett boxes in 1941. 30: Lichtenstein airborne radar in service (February 1942), general by late 1942. 41: the full Himmelbett and Lichtenstein system of 1943. 47: Window blinds Wuerzburg and Lichtenstein (Hamburg, 24/25 Jul 1943) for about two months. 49: free hunting in the bomber stream (Tame Boar and Wild Boar) with SN-2 radar, the peak of the night defence. 57: France's warning lost after D-Day, fuel short, British intruders and jamming. 63: the collapse of late 1944 and 1945.",
+        GER: "1 to 13: searchlights and few night fighters. 14: the searchlight belt and Freya line (October 1940), then the Himmelbett boxes in 1941. 30: Lichtenstein airborne radar in service (February 1942), general by late 1942. 41: the full Himmelbett and Lichtenstein system of 1943. 47: Window blinds Wuerzburg and Lichtenstein (Hamburg, 24/25 Jul 1943) for about two months. 49: free hunting in the bomber stream (Tame Boar and Wild Boar) with SN-2 radar, the peak of the night defense. 57: France's warning lost after D-Day, fuel short, British intruders and jamming. 63: the collapse of late 1944 and 1945.",
         USA: "No night raids on American soil. Overseas, the P-70 and early navy night fighters to 1944; the P-61 with SCR-720 radar from mid-1944 (58).",
         SOV: "Night fighters without radar, under searchlights, most of the war; most German night losses over Soviet cities were to guns.",
         JAP: "Night fighters with upward-firing guns and few radar sets against the B-29 fire raids from 1944.",
@@ -45532,7 +45564,7 @@
       { region: "Hanoi", from: 1, class: 2, why: "Gia Lam and Bach Mai: Japan's bombers struck Kunming and the Burma Road from them in 1940 and 1941 (M)." },
       { region: "Cam Ranh", from: 23, class: 1, why: "Nha Trang; Cam Ranh's seaplane station: fighters and flying boats (L)." },
       { region: "Hainan", from: 1, class: 2, why: "Sanya and Haikou: Japan's navy bombers and fighters (M)." },
-      { region: "Hong Kong", from: 41, class: 2, why: "Kai Tak, lengthened by Japan with prisoners' labour by about 1943 (M)." },
+      { region: "Hong Kong", from: 41, class: 2, why: "Kai Tak, lengthened by Japan with prisoners' labor by about 1943 (M)." },
       { region: "Legaspi", from: 1, class: 1, why: "Legaspi: fighters (M)." },
       { region: "Aparri", from: 1, class: 1, why: "Aparri; Vigan and Laoag: fighters (M)." },
       { region: "Truk", from: 1, class: 1, why: "Japan's navy field (L)." },
@@ -45945,7 +45977,7 @@
       return `A warning chain over all the ground it holds: every fighter in reach gets up in time to meet a raid, where without one only ${Math.round(without * 10)} in 10 do, and fewer of its aircraft are caught on the ground.`;
     }
     if (id === AC.radar.control) {
-      return stopDef(g2).book ? "Its night defence grows with the years as history's did, with or without this research." : "Its fighters are steered onto the bombers in the dark, as well as each year's sets allow. Without this, its night defence stays as it was at the start of the war.";
+      return stopDef(g2).book ? "Its night defense grows with the years as history's did, with or without this research." : "Its fighters are steered onto the bombers in the dark, as well as each year's sets allow. Without this, its night defense stays as it was at the start of the war.";
     }
     return null;
   }
@@ -46631,13 +46663,13 @@
     }
   }
   var pct2 = (m) => `${Math.round(Math.abs(m - 1) * 100)}%`;
-  var KIND_WORD = { inf: "infantry", mot: "motorised troops", arm: "tanks", cav: "cavalry", mtn: "mountain troops", fort: "fortress troops", art: "artillery", eng: "engineers" };
-  var DIV_WORD = { inf: "infantry", mot: "motorised", arm: "armoured", cav: "cavalry", mtn: "mountain", art: "artillery", eng: "engineer" };
+  var KIND_WORD = { inf: "infantry", mot: "motorized troops", arm: "tanks", cav: "cavalry", mtn: "mountain troops", fort: "fortress troops", art: "artillery", eng: "engineers" };
+  var DIV_WORD = { inf: "infantry", mot: "motorized", arm: "armored", cav: "cavalry", mtn: "mountain", art: "artillery", eng: "engineer" };
   var ORDER_WORD = {
     "corps:inf": "infantry corps",
     "corps:mtn": "mountain corps",
-    "corps:mot": "motorised corps",
-    "corps:arm": "armoured corps",
+    "corps:mot": "motorized corps",
+    "corps:arm": "armored corps",
     "corps:cav": "cavalry",
     "corps:art": "artillery corps",
     "corps:eng": "engineer corps",
@@ -46658,7 +46690,7 @@
     if (!w) return "";
     const out = [];
     if (w.kinds) out.push(`for ${list(w.kinds.map((k) => KIND_WORD[k] ?? k))}`);
-    if (w.mobile) out.push("for tanks, motorised troops and cavalry");
+    if (w.mobile) out.push("for tanks, motorized troops and cavalry");
     if (w.landing) out.push("in a landing from the sea");
     if (w.terrain) out.push(`in ${list(w.terrain.map((t) => t === "urban" ? "cities" : t === "mountain" ? "mountains" : t === "forest" ? "forest" : t))}`);
     if (w.works) out.push("behind fortifications");
@@ -46671,7 +46703,7 @@
   function fightWords(x, who) {
     const a = x.attack, d = x.defence;
     if (a === void 0 && d === void 0) return "";
-    const head = a !== void 0 && d !== void 0 ? a === d ? `Attack and defence up ${pct2(a)}` : `Attack up ${pct2(a)}, defence up ${pct2(d)}` : a !== void 0 ? `Attack up ${pct2(a)}` : `Defence up ${pct2(d)}`;
+    const head = a !== void 0 && d !== void 0 ? a === d ? `Attack and defense up ${pct2(a)}` : `Attack up ${pct2(a)}, defense up ${pct2(d)}` : a !== void 0 ? `Attack up ${pct2(a)}` : `Defense up ${pct2(d)}`;
     return `${head}${whenWords(x.when, who)}.`;
   }
   var TIMES = { 3: "three", 4: "four", 5: "five" };
@@ -47083,7 +47115,7 @@
       mtn: { name: "Mountain troops", best: "fighting in the mountains, where others slow down.", beware: "tanks on open ground." },
       cav: { name: "Cavalry", best: "moving fast where there are few roads.", beware: "machine guns and tanks." },
       para: { name: "Paratroopers", best: "dropping behind an enemy coast without a single ship.", beware: "places where enemy fighters hold the sky." },
-      mot: { name: "Motorised", best: "keeping up with your tanks and holding what they take.", beware: "leading the attack: they hit half as hard as tanks." },
+      mot: { name: "Motorized", best: "keeping up with your tanks and holding what they take.", beware: "leading the attack: they hit half as hard as tanks." },
       art: { name: "Artillery", best: "breaking forts and trenches, and backing up any defense.", beware: "being left alone: they can't take ground by themselves." },
       arm: { name: "Tanks", best: "punching a hole and racing through it.", beware: "anti-tank guns, cities, mountains and marshes." },
       heavy: { name: "Heavy tanks", best: "breaking the strongest line, and holding it afterward.", beware: "the price, and the same cities, mountains and marshes." },
@@ -47233,7 +47265,7 @@
     const inland2 = !homeland2().some((r) => r.seas.length);
     const nowhere = (what) => {
       const home2 = homeland2();
-      return what === "yard" ? !inland2 ? "you have no harbour to build one in" : "your country has no coast: take a harbour from another first" : home2.some((r) => isCity(r) && besieged(g2, r)) ? "your cities are under siege" : "you have no city to build one in";
+      return what === "yard" ? !inland2 ? "you have no harbor to build one in" : "your country has no coast: take a harbor from another first" : home2.some((r) => isCity(r) && besieged(g2, r)) ? "your cities are under siege" : "you have no city to build one in";
     };
     const men4 = menRules(g2) ? Math.max(0, menLeft(g2, nat)) : Infinity;
     const drafted3 = /* @__PURE__ */ new Set();
@@ -47301,8 +47333,8 @@
             bill2 = spot ? stepsCost(g2, nat, what, g2.regions[spot.region], steps) : 0;
             if (spot && (on2 || steps)) road2.works = { what, region: spot.region, costs: on2 ? [] : Array.from({ length: steps }, (_, i) => stepsCost(g2, nat, what, g2.regions[spot.region], i + 1) - stepsCost(g2, nat, what, g2.regions[spot.region], i)), turns: spot.turns, left: left2 };
             else road2.stuck = true;
-            const label2 = slot === "slip" ? spot && harbourSite(g2, nat, g2.regions[spot.region]) && !spot.have ? `Build a harbour at ${name4(spot.region)}` : spot && spot.have ? `Enlarge the shipyard at ${name4(spot.region)}` : `Build a shipyard at ${name4(spot?.region ?? -1)}` : `Build a factory in ${name4(spot?.region ?? -1)}`;
-            const none4 = slot === "slip" && spot && harbourSite(g2, nat, g2.regions[spot.region]) && !homePort(g2, nat) ? "you have no harbour yet" : "you have none yet";
+            const label2 = slot === "slip" ? spot && harbourSite(g2, nat, g2.regions[spot.region]) && !spot.have ? `Build a harbor at ${name4(spot.region)}` : spot && spot.have ? `Enlarge the shipyard at ${name4(spot.region)}` : `Build a shipyard at ${name4(spot?.region ?? -1)}` : `Build a factory in ${name4(spot?.region ?? -1)}`;
+            const none4 = slot === "slip" && spot && harbourSite(g2, nat, g2.regions[spot.region]) && !homePort(g2, nat) ? "you have no harbor yet" : "you have none yet";
             const toGo = steps > 1 ? `, ${steps} ${slot === "slip" ? "levels" : "factories"} to build` : "";
             needs.push({
               k,
@@ -47452,7 +47484,7 @@
   }
   var wishesOf = (g2, nat) => nat && nat === g2.human && wishOn(g2) ? g2.wishes?.[nat] ?? [] : [];
   var bare = (key10) => key10.split("@")[0];
-  var wholeName = (u) => u.own && !/s$|cavalry$/i.test(u.name) ? `${u.name} corps` : u.name === "Motorised" ? "Motorised infantry" : u.name;
+  var wholeName = (u) => u.own && !/s$|cavalry$/i.test(u.name) ? `${u.name} corps` : u.name === "Motorized" ? "Motorized infantry" : u.name;
   var PROPER = /^(Commonwealth|Guards|Marines|Ardennes|Evzones|Legion|New Zealand)/;
   var saidName = (name4) => PROPER.test(name4) || / tanks$/.test(name4) && !/^(Heavy|Light)/.test(name4) ? name4 : name4.charAt(0).toLowerCase() + name4.slice(1);
   var manyOf = (name4) => /s( from .+)?$/i.test(name4) && !/corps$/i.test(name4);
@@ -47497,7 +47529,7 @@
   var FREED = { works: "A factory comes free", slip: "A slip comes free", foot: "A town comes free", abroad: "The shipment before it" };
   var worksText = (g2, w) => {
     const r = g2.regions[w.region], at11 = townName(r);
-    return w.what === "factory" ? w.costs.length > 1 ? `${w.costs.length} factories in ${at11}` : `Factory in ${at11}` : harbourSite(g2, g2.human ?? "", r) && yardLevel(g2, r) < 1 ? `Harbour at ${at11}` : `Shipyard at ${at11}`;
+    return w.what === "factory" ? w.costs.length > 1 ? `${w.costs.length} factories in ${at11}` : `Factory in ${at11}` : harbourSite(g2, g2.human ?? "", r) && yardLevel(g2, r) < 1 ? `Harbor at ${at11}` : `Shipyard at ${at11}`;
   };
   function menPool(g2, nat, early2 = false) {
     if (!menRules(g2)) return null;
@@ -47866,7 +47898,7 @@
           else {
             const lost = fellFor(g2, list11, w, 0);
             w.steps.push({ k: f.do, text, a: g2.turn, b: b.eta });
-            did.push(`${lost?.what === f.do ? `${lost.town} has fallen, with the one that was going up there, so ` : ""}${f.do === "factory" ? "a factory goes" : b.harbour ? "a harbour with a shipyard goes" : "the shipyard goes"} up in ${townName(g2.regions[f.region])}, ready ${label(g2, b.eta)}`);
+            did.push(`${lost?.what === f.do ? `${lost.town} has fallen, with the one that was going up there, so ` : ""}${f.do === "factory" ? "a factory goes" : b.harbour ? "a harbor with a shipyard goes" : "the shipyard goes"} up in ${townName(g2.regions[f.region])}, ready ${label(g2, b.eta)}`);
           }
           at11 = f.region;
         }
@@ -48002,7 +48034,7 @@
     return true;
   }
   function farQuayHelp(g2) {
-    return farQuayOn(g2) ? "Conquerors take to the sea: a computer country with no enemy army left on its own continent sails from the harbours it has taken and builds the troopships it needs." : "A computer country sails only from its own country's harbours and builds no troopships, so one that has conquered its continent stays there.";
+    return farQuayOn(g2) ? "Conquerors take to the sea: a computer country with no enemy army left on its own continent sails from the harbors it has taken and builds the troopships it needs." : "A computer country sails only from its own country's harbors and builds no troopships, so one that has conquered its continent stays there.";
   }
 
   // ../../src/campaign/arsenal.ts
@@ -48382,7 +48414,7 @@
       if (!quick(g2) || !r || at11 < 0 || at11 === sel || r.ctrl !== nat || canRaise(g2, nat, r)) return "";
       if (besieged(g2, r)) return `: ${city(r)} is under siege`;
       if (r.owner !== nat) return `: troops are raised in your own country, not in ${city(r)}`;
-      return abroad(g2, nat, r) ? `: troops are raised at home and shipped to ${city(r)}` : `: ${city(r)} has no harbour, and in the colonies troops are raised in the ports`;
+      return abroad(g2, nat, r) ? `: troops are raised at home and shipped to ${city(r)}` : `: ${city(r)} has no harbor, and in the colonies troops are raised in the ports`;
     };
     const special = (u) => {
       const second = u.id !== eliteOf(nat)?.id;
@@ -48422,7 +48454,7 @@
         kind: c.kind,
         label: `${c.name}, a cadre`,
         // (The noun follows the cadre's own kind, "brigade" for a support team: the UI director's sixth read, point 2.)
-        blurb: `The cadre of a ${orderNoun(c.kind)} whose men were folded into another: its staff, its name, its record and its honours. Raised again it is the same ${orderNoun(c.kind)} filled with new men, and it keeps ${Math.round(MANPOWER.fold.xp * 100)}% of what it knew.`,
+        blurb: `The cadre of a ${orderNoun(c.kind)} whose men were folded into another: its staff, its name, its record and its honors. Raised again it is the same ${orderNoun(c.kind)} filled with new men, and it keeps ${Math.round(MANPOWER.fold.xp * 100)}% of what it knew.`,
         size: plural2(c.divs, "division"),
         cost: t.cost,
         months: corpsTurns(g2, c.kind, at11, t.months),
@@ -48580,11 +48612,11 @@
         months: quickTurns(g2, what, spec2.months),
         upkeep: upkeep2,
         at: r ? r.id : -1,
-        note: !r ? "" : what === "aa" ? gunsNote(r, now2, building3) : what === "yard" && harbourSite(g2, nat, r) ? `${r.name} has no harbour yet: its first shipyard is built with one${building3}.` : `${r.name} has ${now2 ? `level ${now2}` : NONE17[what]}${building3}.`,
+        note: !r ? "" : what === "aa" ? gunsNote(r, now2, building3) : what === "yard" && harbourSite(g2, nat, r) ? `${r.name} has no harbor yet: its first shipyard is built with one${building3}.` : `${r.name} has ${now2 ? `level ${now2}` : NONE17[what]}${building3}.`,
         why: why ?? (next > TOP ? FULL2[what].replace("%", r.name) : poor(cost))
       });
     };
-    const dry = r && !r.port && !harbourSite(g2, nat, r) ? `${r.name} has no harbour.` : null;
+    const dry = r && !r.port && !harbourSite(g2, nat, r) ? `${r.name} has no harbor.` : null;
     level("yard", W3.yard, r ? yardLevel(g2, r) : 0, 0, !r ? pick5 : whyNotWorksHere(g2, nat, r, "Shipyards are built in the home country.", dry) ?? dry);
     level("aa", W3.aa, r ? workLevel(g2, "aa", r.id) : 0, W3.aa.upkeep, !r ? pick5 : r.ctrl !== nat ? "That ground is not in your hands." : null);
     if (cityDefences(g2)) level("lights", W3.lights, r ? lightsAt(g2, r.id) : 0, W3.lights.upkeep, !r ? pick5 : r.ctrl !== nat ? "That ground is not in your hands." : null);
@@ -48819,7 +48851,7 @@
         g2.flags[`harbour:${r.id}`] = g2.turn;
         g2.supplyDirty = true;
         g2.flags[`wk:yard:${r.id}`] = 1;
-        tell8(`The harbour at ${r.name} is open, with a shipyard of level 1: warships can be built and based there.`);
+        tell8(`The harbor at ${r.name} is open, with a shipyard of level 1: warships can be built and based there.`);
         return;
       }
       g2.flags[`wk:yard:${r.id}`] = Math.min(TOP, yardLevel(g2, r) + 1);
@@ -49752,7 +49784,7 @@
   }
   var coastHeldWatch = { tell: null };
   function coastHeldHelp(g2) {
-    return coastHeldOn(g2) ? "The conquered coast is watched: a computer country at war with a sea power posts corps in the harbours it has taken when it sees an army gathering in his ports across the water, one for every three corps it counts there, and first in the harbours its own reserves would reach last." : "The conquered coast is not watched: a computer country guards only the harbours of its own homeland, and meets a landing on taken ground with its reserves.";
+    return coastHeldOn(g2) ? "The conquered coast is watched: a computer country at war with a sea power posts corps in the harbors it has taken when it sees an army gathering in his ports across the water, one for every three corps it counts there, and first in the harbors its own reserves would reach last." : "The conquered coast is not watched: a computer country guards only the harbors of its own homeland, and meets a landing on taken ground with its reserves.";
   }
 
   // ../../src/campaign/pledges.ts
@@ -49924,7 +49956,7 @@
     return false;
   }
   function shipsOutHelp(g2) {
-    return shipsOutOn(g2) ? "Armies overseas set out: computer America, Canada and Brazil no longer keep the whole army at home because of an enemy on a far island, and when the harbour they fill across the Atlantic is full they send the next corps to another." : "Computer America, Canada and Brazil keep the whole army at home while an enemy from across the ocean holds any ground on their side of it, and wait for room when the harbour they fill across the Atlantic is full.";
+    return shipsOutOn(g2) ? "Armies overseas set out: computer America, Canada and Brazil no longer keep the whole army at home because of an enemy on a far island, and when the harbor they fill across the Atlantic is full they send the next corps to another." : "Computer America, Canada and Brazil keep the whole army at home while an enemy from across the ocean holds any ground on their side of it, and wait for room when the harbor they fill across the Atlantic is full.";
   }
 
   // ../../data/campaign/openings.json
@@ -51054,7 +51086,7 @@
           warning(
             g2,
             "Ships are gathering against you",
-            `${Name(g2, nat)} is gathering ships and troops in its harbours: its staff wants ${wants2(g2, nat, x)} and reckons its army the stronger. It may declare war as soon as ${span3}. Raise more troops and guard your harbours, and it will think again.`,
+            `${Name(g2, nat)} is gathering ships and troops in its harbors: its staff wants ${wants2(g2, nat, x)} and reckons its army the stronger. It may declare war as soon as ${span3}. Raise more troops and guard your harbors, and it will think again.`,
             me,
             g2.regions.find((r4) => r4.ctrl === me && r4.port && !r4.overseas)?.id,
             nat
@@ -51384,7 +51416,7 @@
   function orderLapsed(g2, o, why) {
     o.done = "lapsed";
     const t = g2.regions[o.target];
-    headline(g2, "info", `The order against ${t?.name ?? "the target"} was cancelled: ${why}.`, o.by, o.target);
+    headline(g2, "info", `The order against ${t?.name ?? "the target"} was canceled: ${why}.`, o.by, o.target);
   }
   var ambushAt = (g2, target) => g2.flags["ord:fly"] === target + 1;
   var AMBUSH = () => S.orders.ambush;
@@ -51573,11 +51605,11 @@
     const n = monthsAt(g2, r.ctrl, to, me).length, up4 = Math.round(F2.defence * 100);
     if (n >= F2.times) return said ? null : expectedLine(g2, me, r);
     if (n !== F2.times - 1) return null;
-    return { label: "Your habit", value: `Attacks here were thrown back in ${n} of the last ${F2.window} months`, effect: `Thrown back here once more and the enemy will expect you at this place: its defence up ${up4}% while you keep coming` };
+    return { label: "Your habit", value: `Attacks here were thrown back in ${n} of the last ${F2.window} months`, effect: `Thrown back here once more and the enemy will expect you at this place: its defense up ${up4}% while you keep coming` };
   }
   function expectedLine(g2, att, r) {
     const n = monthsAt(g2, r.ctrl, r.id, att).length;
-    return { label: "Expected", value: `Attacks here were thrown back in ${n} of the last ${FORESEEN.window} months: the defenders expect the next one`, effect: `Defence up ${Math.round(FORESEEN.defence * 100)}%` };
+    return { label: "Expected", value: `Attacks here were thrown back in ${n} of the last ${FORESEEN.window} months: the defenders expect the next one`, effect: `Defense up ${Math.round(FORESEEN.defence * 100)}%` };
   }
   function foreseenHelp(g2) {
     const F2 = FORESEEN;
@@ -51669,7 +51701,7 @@
       const mine6 = nat === g2.human;
       if (job.what === "bridge") {
         const done = rebuildAt(g2, r.id);
-        if (done.length && mine6) headline(g2, "info", `${c.name} has rebuilt the ${done.length > 1 ? "bridges" : `bridges over the ${riverName(done[0])}`} at ${r.name}. Tanks, lorries and guns can cross again.`, nat, r.id);
+        if (done.length && mine6) headline(g2, "info", `${c.name} has rebuilt the ${done.length > 1 ? "bridges" : `bridges over the ${riverName(done[0])}`} at ${r.name}. Tanks, trucks and guns can cross again.`, nat, r.id);
       } else if (job.what === "rail") {
         if (mendRail(g2, r.id) && mine6) headline(g2, "info", `${c.name} has relaid the railway at ${r.name}. The trains run again.`, nat, r.id);
       } else if (job.what === "plant") {
@@ -52016,7 +52048,7 @@
     const trend = net >= 0.02 && c.mor < 0.995 ? "rising" : net <= -0.02 && c.mor > 5e-3 ? "falling" : "steady";
     const word3 = moraleWord(c.mor);
     const told4 = why.filter((w) => !w.earlier && w.key !== "time" && (trend === "falling" ? w.delta < 0 : trend === "rising" ? w.delta > 0 : true)).slice(0, 3).map((w) => lower(w.text));
-    const line = trend === "steady" ? `${word3}, and holding steady${told4.length ? `: ${listed2(told4)}` : ""}.` : told4.length ? `${word3} and ${trend}: ${listed2(told4)}.` : trend === "falling" ? `${word3}, and settling back towards its usual temper.` : `${word3}, and recovering with time.`;
+    const line = trend === "steady" ? `${word3}, and holding steady${told4.length ? `: ${listed2(told4)}` : ""}.` : told4.length ? `${word3} and ${trend}: ${listed2(told4)}.` : trend === "falling" ? `${word3}, and settling back toward its usual temper.` : `${word3}, and recovering with time.`;
     return { morale: c.mor, moraleWord: word3, trend, rest, restWord: restWord(rest), line, restLine, why, resting: quiet2, ...stores3 ? { stores: stores3 } : {} };
   }
   function forceMorale(cs) {
@@ -52041,12 +52073,12 @@
     _foes: "The enemies whose peace with the holder shuts a harbour: the great powers, by their tags. A harbour is shut only over its holder's peace with one of these, so that small quarrels shut no harbours. With every enemy counted (an empty list here), the saved wars of 24 December 2026 also had Japan shut out of Thailand's harbours (Thailand is at peace with China) and Britain out of Bataan and Palawan (America is at peace with Thailand), which nobody would expect.",
     foes: ["GER", "ITA", "JAP", "UK", "FRA", "USA", "SOV"],
     says: {
-      on: "Neutral harbours are closed is on. A friend's harbour gives your warships and troopships no base against a great power that friend is at peace with, where that power's home coast lies within a landing's reach of it: no fleet may be based there, no landing sails from it, and no corps is shipped into it. Troops already there may still be shipped out to an open harbour. It binds the computer's navies and armies too.",
-      off: "Neutral harbours are closed is off. Your warships and troopships may use every harbour your friends hold, whatever wars they are in.",
-      shut: "{PLACE} is closed to your warships and troopships: {host} is at peace with {foe}, and a neutral's harbour gives no base against {foe}'s coast. It opens the month {host} is at war with {foe}.",
-      shutFrom: "No landing sails from {place}: {host} is at peace with {foe}, and a neutral's harbour gives no base against {foe}'s coast. Ship the troops out to a harbour of your own, or one of a friend who is at war with {foe}, and land from there.",
-      left: "{Fleet} leaves {place}: {host} is at peace with {foe} and has closed its harbours to warships at war with {foe}. Its new base is {to}.",
-      leftBack: "{Fleet} turns back from {place}: {host} is at peace with {foe} and has closed its harbours to warships at war with {foe}."
+      on: "Neutral harbors are closed is on. A friend's harbor gives your warships and troopships no base against a great power that friend is at peace with, where that power's home coast lies within a landing's reach of it: no fleet may be based there, no landing sails from it, and no corps is shipped into it. Troops already there may still be shipped out to an open harbor. It binds the computer's navies and armies too.",
+      off: "Neutral harbors are closed is off. Your warships and troopships may use every harbor your friends hold, whatever wars they are in.",
+      shut: "{PLACE} is closed to your warships and troopships: {host} is at peace with {foe}, and a neutral's harbor gives no base against {foe}'s coast. It opens the month {host} is at war with {foe}.",
+      shutFrom: "No landing sails from {place}: {host} is at peace with {foe}, and a neutral's harbor gives no base against {foe}'s coast. Ship the troops out to a harbor of your own, or one of a friend who is at war with {foe}, and land from there.",
+      left: "{Fleet} leaves {place}: {host} is at peace with {foe} and has closed its harbors to warships at war with {foe}. Its new base is {to}.",
+      leftBack: "{Fleet} turns back from {place}: {host} is at peace with {foe} and has closed its harbors to warships at war with {foe}."
     }
   };
 
@@ -52179,7 +52211,7 @@
       raid: { label: "Raid shipping", blurb: "Hunt the enemy's merchant ships and keep clear of his fleet." },
       escort: { label: "Escort a lane", blurb: "Sail with the convoys on one shipping lane and guard them the whole way." },
       hunt: { label: "Hunt submarines", blurb: "Destroyers and carrier aircraft comb one sea for submarines." },
-      port: { label: "In harbour", blurb: "Safe, and refitting quickly." },
+      port: { label: "In harbor", blurb: "Safe, and refitting quickly." },
       passage: { label: "In passage", blurb: "At sea on its way to a new base, more than a month's steaming off: it can be found and attacked on the way, and strikes, patrols and escorts nothing until it comes in. It can be turned back." }
     }
   };
@@ -52477,8 +52509,8 @@
   function fleetDoing(g2, f) {
     const sea = g2.seas[f.zone]?.name;
     const where3 = sea ? seaWhere(sea) : "at sea", what = sea ? seaWhat(sea) : "the sea";
-    if (!atSea(f)) return `In harbour at ${f.port}`;
-    if (f.stance === "passage" && f.passage?.adrift !== void 0) return `Waiting at sea ${where3}, with no harbour it can reach`;
+    if (!atSea(f)) return `In harbor at ${f.port}`;
+    if (f.stance === "passage" && f.passage?.adrift !== void 0) return `Waiting at sea ${where3}, with no harbor it can reach`;
     if (f.stance === "passage") return `In passage to ${f.port} ${where3}${f.passage ? `, in by ${turnToDate(f.passage.due).label}` : ""}`;
     if (f.stance === "raid") return `Raiding shipping ${where3}`;
     if (f.stance === "hunt") return `Hunting submarines ${where3}`;
@@ -52646,7 +52678,7 @@
     if (!seaWar(g2)) return "Fleets shell a coast only in the grand campaign.";
     if (!shipCount(f.ships)) return `The ${f.name} has no ships.`;
     if (f.stance === "passage") return passageWhy(g2, f);
-    if (!atSea(f)) return `The ${f.name} is in harbour. Send it to sea off the coast first.`;
+    if (!atSea(f)) return `The ${f.name} is in harbor. Send it to sea off the coast first.`;
     if (!r.seas.includes(f.zone)) return `The ${f.name} is ${seaWhere(g2.seas[f.zone].name)}, and ${r.name} is not on that sea.`;
     if (!atWar(g2, f.nat, r.ctrl)) return `The enemy does not hold ${placeName(r.name)}.`;
     if (gunsRaw(f.ships) < B2.least) return `The ${f.name} has too few heavy guns to shell a coast: that is work for battleships and cruisers.`;
@@ -52703,7 +52735,7 @@
     if (pick5 === "troops") {
       const cover4 = AIRWAR.ground.cover[r.terrain] ?? 1;
       if (cover4 < 1) plan2.lines.push({ label: "Ground", value: cap4(r.terrain), effect: `Cover takes ${Math.round((1 - cover4) * 100)}% off the effect` });
-      plan2.lines.push({ label: "Troops", value: `${plural3(plan2.corps, "corps", "corps")}, ${plural3(plan2.divs, "division")}`, effect: plan2.cut > 0 ? `Organisation cut by about ${Math.round(plan2.cut * 100)}%` : "Nothing to hit" });
+      plan2.lines.push({ label: "Troops", value: `${plural3(plan2.corps, "corps", "corps")}, ${plural3(plan2.divs, "division")}`, effect: plan2.cut > 0 ? `Organization cut by about ${Math.round(plan2.cut * 100)}%` : "Nothing to hit" });
       if (foes.some((c) => c.dug || c.kind === "fort")) plan2.lines.push({ label: "Shelter", value: foes.some((c) => c.kind === "fort") ? "Fortress troops under concrete" : "Troops dug in", effect: `Dug in they lose ${Math.round(B2.troops.dug * 100)}% as much, in a fortress ${Math.round(B2.troops.fort * 100)}%` });
     } else if (pick5 === "town") {
       const v = siegeView(g2, r.id);
@@ -52734,7 +52766,7 @@
         divs3 += c.divs;
       }
       cut3 = base;
-      result = cut3 > 0 ? `The shelling cut the organisation of ${foes.length === 1 ? foes[0].name : `the ${foes.length} corps`} at ${r.name} by ${Math.round(cut3 * 100)}%${foes.some((c) => c.dug || c.kind === "fort") ? ", less where they are dug in or under concrete" : ""}. They fight the weaker for it until they have rested.` : "The guns found little to hit.";
+      result = cut3 > 0 ? `The shelling cut the organization of ${foes.length === 1 ? foes[0].name : `the ${foes.length} corps`} at ${r.name} by ${Math.round(cut3 * 100)}%${foes.some((c) => c.dug || c.kind === "fort") ? ", less where they are dug in or under concrete" : ""}. They fight the weaker for it until they have rested.` : "The guns found little to hit.";
     } else if (what === "town") {
       const hit = hitTown(g2, r, "shell", townShare("shell", plan2.guns) * rng.range(0.85, 1.15));
       works3 = hit.works;
@@ -52786,9 +52818,9 @@
     if (city) rep.city = { region: city.region, added: city.added, now: city.now };
     g2.shoreReports.push(rep);
     const adj = g2.nations[defNat].adj;
-    const news3 = `${what === "troops" ? `The ${f.name} shells the ${adj} troops at ${r.name} from ${seaWhat(g2.seas[f.zone].name)}.${shipCount(sunk) ? ` The shore batteries sink ${shipList(sunk)}.` : ""}` : what === "town" ? `The ${f.name} shells the defences of ${townName(r)} from ${seaWhat(g2.seas[f.zone].name)}.${shipCount(sunk) ? ` The shore batteries sink ${shipList(sunk)}.` : ""}` : `The ${f.name} shells the factories and docks of ${r.name}.${shipCount(sunk) ? ` The shore batteries sink ${shipList(sunk)}.` : ""}`}${afloat2 ? ` ${keptAfloat(f, kept13, shipCount(sunk) ? "fleet's" : "its")}` : ""}`;
+    const news3 = `${what === "troops" ? `The ${f.name} shells the ${adj} troops at ${r.name} from ${seaWhat(g2.seas[f.zone].name)}.${shipCount(sunk) ? ` The shore batteries sink ${shipList(sunk)}.` : ""}` : what === "town" ? `The ${f.name} shells the defenses of ${townName(r)} from ${seaWhat(g2.seas[f.zone].name)}.${shipCount(sunk) ? ` The shore batteries sink ${shipList(sunk)}.` : ""}` : `The ${f.name} shells the factories and docks of ${r.name}.${shipCount(sunk) ? ` The shore batteries sink ${shipList(sunk)}.` : ""}`}${afloat2 ? ` ${keptAfloat(f, kept13, shipCount(sunk) ? "fleet's" : "its")}` : ""}`;
     if (shipCount(sunk)) headline(g2, "battle", news3, f.nat, r.id, { arm: "sea", won: defNat, lost: f.nat });
-    else routineNews(g2, `shell:${f.nat}:${what}:${r.id}`, "battle", news3, what === "troops" ? `the ${adj} troops at ${r.name} shelled from the sea` : what === "town" ? `the defences of ${townName(r)} shelled from the sea` : `${r.name} shelled from the sea`, f.nat, r.id, { arm: "sea" });
+    else routineNews(g2, `shell:${f.nat}:${what}:${r.id}`, "battle", news3, what === "troops" ? `the ${adj} troops at ${r.name} shelled from the sea` : what === "town" ? `the defenses of ${townName(r)} shelled from the sea` : `${r.name} shelled from the sea`, f.nat, r.id, { arm: "sea" });
     return rep;
   }
   function bombardTargets(g2, f, viewer = null) {
@@ -52859,7 +52891,7 @@
     if (!shipCount(a.ships)) return `The ${a.name} has no ships.`;
     if (a.stance === "passage" || b.stance === "passage") return `${passageWhy(g2, a.stance === "passage" ? a : b)} Fleets are joined once it is in.`;
     const together2 = atSea(a) && atSea(b) ? a.zone === b.zone : !atSea(a) && !atSea(b) && a.base === b.base && a.home === b.home;
-    if (!together2) return `The ${a.name} and the ${b.name} are not in the same place: bring them into the same harbour, or the same sea.`;
+    if (!together2) return `The ${a.name} and the ${b.name} are not in the same place: bring them into the same harbor, or the same sea.`;
     return null;
   }
   function merge(g2, a, b) {
@@ -53609,7 +53641,7 @@
           { name: "The retreat to El Alamein", from: 33, to: 36, posture: "defend", quiet: true, ifLost: ["Bir Hakeim"], abandon: ["Tobruk", "Bir Hakeim", "Jarabub", "Bardia", "Sidi Barrani", "Mersa Matruh", "Siwa", "Qattara Depression"], staging: { "El Alamein": 5 } },
           { name: "The retreat to El Alamein", from: 34, to: 36, posture: "defend", quiet: true, ifLost: ["Tobruk"], abandon: ["Tobruk", "Bir Hakeim", "Jarabub", "Bardia", "Sidi Barrani", "Mersa Matruh", "Siwa", "Qattara Depression"], staging: { "El Alamein": 5 } },
           { name: "The Gazala battles", from: 33, to: 34, posture: "defend", staging: { Tobruk: 3 } },
-          { name: "Montgomery gathers the armour", from: 37, to: 37, posture: "defend", quiet: true, concentrate: { "El Alamein": 4 } },
+          { name: "Montgomery gathers the armor", from: 37, to: 37, posture: "defend", quiet: true, concentrate: { "El Alamein": 4 } },
           { name: "El Alamein", from: 38, to: 38, posture: "attack", enemies: ["ITA", "GER"], objectives: ["Mersa Matruh", "Sidi Barrani"], targets: ["Mersa Matruh", "Sidi Barrani", "Siwa", "Qattara Depression"], minOdds: 1.2 },
           { name: "The pursuit, and Operation Torch", from: 39, to: 39, posture: "attack", declare: ["VIC"], landings: [{ corps: "First Army: 78th Division", to: ["Algiers", "Constantine"], minOdds: 1 }], enemies: ["ITA", "GER"], objectives: ["Mersa Matruh", "Sidi Barrani", "Bardia", "Jarabub", "Tobruk", "Bir Hakeim", "Mechili", "Derna", "Benghazi", "Agedabia"], targets: ["Mersa Matruh", "Sidi Barrani", "Bardia", "Jarabub", "Tobruk", "Bir Hakeim", "Mechili", "Derna", "Benghazi", "Agedabia", "Siwa", "Jalo"], minOdds: 1.3 },
           { name: "To El Agheila, and the race for Tunis", from: 40, to: 40, posture: "attack", enemies: ["ITA", "GER"], objectives: ["Mersa Matruh", "Sidi Barrani", "Bardia", "Jarabub", "Tobruk", "Bir Hakeim", "Mechili", "Derna", "Benghazi", "Agedabia", "El Agheila", "Tunis"], targets: ["Mersa Matruh", "Sidi Barrani", "Bardia", "Jarabub", "Tobruk", "Bir Hakeim", "Mechili", "Derna", "Benghazi", "Agedabia", "El Agheila", "Siwa", "Jalo", "Tunis"], minOdds: 1.3, oddsFor: { Tunis: 0.25 } },
@@ -53657,7 +53689,7 @@
         [50, "Abruzzo", 2, ["GER"], "German engineers are fortifying the mountains across Italy south of Rome, from the Garigliano to the Sangro: the Gustav Line."],
         [50, "Cassino", 2, ["GER"], "The western end of the Gustav Line is anchored on Monte Cassino, above the one good road to Rome."],
         [53, "Anzio", 2, ["USA", "UK"], "The beachhead at Anzio is dug in. Every yard of it is under German guns.", { taken: true }],
-        [59, "Emilia", 3, ["GER"], "Organisation Todt and fifteen thousand Italian labourers are building the Gothic Line across the northern Apennines, from the Ligurian coast to the Adriatic at Pesaro."],
+        [59, "Emilia", 3, ["GER"], "Organization Todt and fifteen thousand Italian laborers are building the Gothic Line across the northern Apennines, from the Ligurian coast to the Adriatic at Pesaro."],
         [59, "Liguria", 2, ["GER"], "The western end of the Gothic Line closes the coast road above Pisa."]
       ],
       plans: {
@@ -53688,7 +53720,7 @@
           { name: "The beachhead", from: 54, to: 56, posture: "defend", quiet: true, staging: { Anzio: 1 } },
           { name: "Operation Diadem", from: 57, to: 57, posture: "attack", enemies: ["ITA", "GER"], objectives: ["Cassino"], targets: ["Cassino"], minOdds: 0.5 },
           { name: "The road to Rome", from: 58, to: 58, posture: "attack", enemies: ["ITA", "GER"], objectives: ["Cassino", "Rome"], targets: ["Cassino", "Rome", "Anzio"], minOdds: 1 },
-          { name: "To the Arno, and Operation Dragoon", from: 60, to: 60, posture: "attack", enemies: ["ITA", "GER"], objectives: ["Rome", "Tuscany"], targets: ["Cassino", "Rome", "Anzio", "Tuscany"], minOdds: 1.1, landings: [{ corps: "Seventh Army: VI Corps (3rd, 36th and 45th Infantry Divisions)", with: ["French Army B: II Corps (1st Free French, 3rd Algerian and 1st Armoured Divisions)"], to: ["Marseille"], minOdds: 0.9 }] },
+          { name: "To the Arno, and Operation Dragoon", from: 60, to: 60, posture: "attack", enemies: ["ITA", "GER"], objectives: ["Rome", "Tuscany"], targets: ["Cassino", "Rome", "Anzio", "Tuscany"], minOdds: 1.1, landings: [{ corps: "Seventh Army: VI Corps (3rd, 36th and 45th Infantry Divisions)", with: ["French Army B: II Corps (1st Free French, 3rd Algerian and 1st Armored Divisions)"], to: ["Marseille"], minOdds: 0.9 }] },
           { name: "To the Arno", from: 59, to: 60, posture: "attack", enemies: ["ITA", "GER"], objectives: ["Rome", "Tuscany"], targets: ["Cassino", "Rome", "Anzio", "Tuscany"], minOdds: 1.6 },
           { name: "Closing up to the Gothic Line", from: 61, to: 61, posture: "attack", enemies: ["ITA", "GER"], objectives: ["Tuscany"], targets: ["Cassino", "Rome", "Anzio", "Tuscany"], minOdds: 1.1 },
           { name: "The drive for Bologna", from: 62, to: 62, posture: "attack", enemies: ["ITA", "GER"], objectives: ["Tuscany", "Emilia"], targets: ["Cassino", "Rome", "Anzio", "Tuscany", "Emilia"], minOdds: 1.1, oddsFor: { Emilia: 0.15 }, renew: false },
@@ -53715,14 +53747,14 @@
       works: [
         [57, "Calais", 2, ["GER"], "The Atlantic Wall is strongest at the Pas de Calais, where the Channel is narrowest and the German command is sure the invasion will come.", { vs: ["UK"] }],
         [57, "Normandy", 1, ["GER"], "Field Marshal Rommel has the beaches of Normandy mined and staked below the tide line, and the meadows behind them flooded.", { vs: ["UK"] }],
-        [58, "Normandy", 1, ["USA", "UK"], "D-Day, 6 June 1944. The Allies are ashore in Normandy on a front of fifty miles. Off the beaches two artificial harbours, towed across the Channel in pieces, are being sunk into place: the armies will be fed without a port.", { taken: true, port: true, vs: ["FRA"] }],
-        [61, "Rhineland", 3, ["GER"], "Old men, boys and labourers are sent to put the West Wall back in order: the bunkers of 1939, stripped for the Atlantic Wall, are re-armed and wired from Aachen to the Swiss frontier."],
+        [58, "Normandy", 1, ["USA", "UK"], "D-Day, 6 June 1944. The Allies are ashore in Normandy on a front of fifty miles. Off the beaches two artificial harbors, towed across the Channel in pieces, are being sunk into place: the armies will be fed without a port.", { taken: true, port: true, vs: ["FRA"] }],
+        [61, "Rhineland", 3, ["GER"], "Old men, boys and laborers are sent to put the West Wall back in order: the bunkers of 1939, stripped for the Atlantic Wall, are re-armed and wired from Aachen to the Swiss frontier."],
         [61, "Eifel", 3, ["GER"], "The West Wall in the Eifel is manned again, in the forests where the Ardennes run on into Germany."],
         [61, "Saar", 3, ["GER"], "The West Wall on the Saar is manned again."],
         [61, "Gelderland", 3, ["GER"], "The Germans in Holland stand behind three great rivers: the Maas, the Waal and the Rhine at Arnhem."],
-        [59, "Normandy", 1, ["USA", "UK"], "The Allies are ashore in Normandy. Off the beaches two artificial harbours, towed across the Channel in pieces, are being sunk into place: the armies will be fed without a port.", { taken: true, port: true, vs: ["FRA"] }],
-        [60, "Normandy", 1, ["USA", "UK"], "The Allies are ashore in Normandy. Off the beaches two artificial harbours, towed across the Channel in pieces, are being sunk into place: the armies will be fed without a port.", { taken: true, port: true, vs: ["FRA"] }],
-        [61, "Normandy", 1, ["USA", "UK"], "The Allies are ashore in Normandy. Off the beaches two artificial harbours, towed across the Channel in pieces, are being sunk into place: the armies will be fed without a port.", { taken: true, port: true, vs: ["FRA"] }]
+        [59, "Normandy", 1, ["USA", "UK"], "The Allies are ashore in Normandy. Off the beaches two artificial harbors, towed across the Channel in pieces, are being sunk into place: the armies will be fed without a port.", { taken: true, port: true, vs: ["FRA"] }],
+        [60, "Normandy", 1, ["USA", "UK"], "The Allies are ashore in Normandy. Off the beaches two artificial harbors, towed across the Channel in pieces, are being sunk into place: the armies will be fed without a port.", { taken: true, port: true, vs: ["FRA"] }],
+        [61, "Normandy", 1, ["USA", "UK"], "The Allies are ashore in Normandy. Off the beaches two artificial harbors, towed across the Channel in pieces, are being sunk into place: the armies will be fed without a port.", { taken: true, port: true, vs: ["FRA"] }]
       ],
       plans: {
         UK: [
@@ -55144,7 +55176,7 @@
       enemy,
       won: flag2(g2, effKey("effWon", nat, where3)),
       ...flag2(g2, effKey("effOdds", nat, where3)) ? { odds: flag2(g2, effKey("effOdds", nat, where3)) / 100 } : {},
-      name: `the ${SEASONS[turnToDate(from2).month]} offensive towards ${g2.regions[first2 - 1].name}`
+      name: `the ${SEASONS[turnToDate(from2).month]} offensive toward ${g2.regions[first2 - 1].name}`
     };
   }
   function effortsOf(g2, nat) {
@@ -56494,7 +56526,7 @@
       const r = g2.regions[id];
       if (!taken3[id] && r.port && r.seas.length > 0 && !kept13?.has(id)) won.push(r);
     }
-    if (!idle.length && !won.length) return drop3("no quiet harbour abroad");
+    if (!idle.length && !won.length) return drop3("no quiet harbor abroad");
     const shut = g2.seas.map((z) => closedTo(g2, z.id, nat));
     let best = null, bw = 0, bs = Infinity, bh = -1;
     let near4 = null, bd = Infinity;
@@ -56559,7 +56591,7 @@
       if (foe && quay && foes.includes(foe) && shores[foes.indexOf(foe)].length && idle.includes(quay) && room2(quay)) return { foe, quay };
       if (near4 !== null && bd <= NAVY.landing.range) best = near4;
     }
-    if (!best) return drop3(`no lane from ${idle.length} quiet harbours`);
+    if (!best) return drop3(`no lane from ${idle.length} quiet harbors`);
     const got = best;
     g2.flags[kf] = ids2.indexOf(got.foe) + 1;
     g2.flags[kq] = got.quay.id + 1;
@@ -59336,7 +59368,7 @@
       door: 1.5,
       stood: 0.8,
       pressed: 1.3,
-      names: ["LANTERN", "IRON GATE", "NORTH WIND", "BLACK HARBOR", "LONG SHADOW", "RED FERRY", "STONE BRIDGE", "WINTER ROSE", "SILVER ANVIL", "HIGH TIDE", "BROKEN CROWN", "GREY HERON", "SECOND DAWN", "OPEN DOOR", "THUNDERHEAD", "QUIET RIVER", "LAST TRAIN", "FIRE ESCAPE", "TALL PINE", "DEEP CURRENT", "BRASS KEY", "COLD HARVEST", "NIGHT MARKET", "WILD GEESE"]
+      names: ["LANTERN", "IRON GATE", "NORTH WIND", "BLACK HARBOR", "LONG SHADOW", "RED FERRY", "STONE BRIDGE", "WINTER ROSE", "SILVER ANVIL", "HIGH TIDE", "BROKEN CROWN", "GRAY HERON", "SECOND DAWN", "OPEN DOOR", "THUNDERHEAD", "QUIET RIVER", "LAST TRAIN", "FIRE ESCAPE", "TALL PINE", "DEEP CURRENT", "BRASS KEY", "COLD HARVEST", "NIGHT MARKET", "WILD GEESE"]
     }
   };
 
@@ -59931,7 +59963,7 @@
       if (squeezeLand(g2, nat, r.id) === null) fresh6.push(r);
     }
     const heard = g2.human ? fresh6.filter((r) => same4(g2, g2.human, r.owner)) : [];
-    if (heard.length) headline(g2, "info", `Word comes out of ${listed5(heard)}: ${theName(n)} is taking the people's food, fuel and labour. Their anger will feed the partisans.`, nat, heard[0].id);
+    if (heard.length) headline(g2, "info", `Word comes out of ${listed5(heard)}: ${theName(n)} is taking the people's food, fuel and labor. Their anger will feed the partisans.`, nat, heard[0].id);
   }
 
   // ../../src/campaign/columns.ts
@@ -60139,10 +60171,10 @@
     if (nat === me && sent2 > 0 && lostSent / sent2 >= C5.newsAt) {
       const who = byAir >= 2 * byBands ? "Enemy aircraft caught" : byBands >= 2 * byAir ? "Partisans ambushed" : "Enemy aircraft and partisans caught";
       const got = Math.round((1 - lostSent / sent2) * 100);
-      const what = horseLost > 0 ? "lorries and wagons" : "lorries";
+      const what = horseLost > 0 ? "trucks and wagons" : "trucks";
       headline(g2, "info", `${who} our supply columns on the roads to the front: ${word2(lostSent)} of ${word2(sent2)} ${what} lost${worst2.p >= 0 ? `, the worst of it near ${g2.regions[worst2.p].name}` : ""}. The corps beyond the railhead got ${got}% of what was sent, and take in fewer drafts and less rest for it.`, me, worst2.p >= 0 ? worst2.p : void 0, { arm: "land", lost: me });
     } else if (atWar(g2, me, nat) && mineLost >= 20) {
-      headline(g2, "info", `Our aircraft caught ${g2.nations[nat].adj} ${wagonsOn(g2) ? "supply" : "lorry"} columns on the roads behind their front: about ${word2(mineLost)} ${wagonsOn(g2) ? "lorries and wagons" : "lorries"} burned${worst2.p >= 0 ? `, the most near ${g2.regions[worst2.p].name}` : ""}. What they carried never reached the front.`, me, worst2.p >= 0 ? worst2.p : void 0, { arm: "air" });
+      headline(g2, "info", `Our aircraft caught ${g2.nations[nat].adj} ${wagonsOn(g2) ? "supply" : "truck"} columns on the roads behind their front: about ${word2(mineLost)} ${wagonsOn(g2) ? "trucks and wagons" : "trucks"} burned${worst2.p >= 0 ? `, the most near ${g2.regions[worst2.p].name}` : ""}. What they carried never reached the front.`, me, worst2.p >= 0 ? worst2.p : void 0, { arm: "air" });
     }
   }
   function columnShare(g2, c) {
@@ -60250,13 +60282,13 @@
     }
   };
   var RADIO_WORDS = {
-    often: { label: "Often", text: "Reports by wireless often: the news is fresh, but radio-detection vans find a busy transmitter." },
+    often: { label: "Often", text: "Reports by radio often: the news is fresh, but radio-detection vans find a busy transmitter." },
     rarely: {
       label: "Rarely",
       text: `Reports rarely: caught ${Math.round(R.rarely * 100)}% as often, but the armies the agent watches are known only as last month's report, never fresh.`
     }
   };
-  var VANS_TEXT = `Radio-detection vans listen for enemy wireless on your ground: your agents hunting enemy agents at home find them ${R.vans.hunt === 1.5 ? "half as often again" : `${Math.round((R.vans.hunt - 1) * 100)}% more often`}. A country at war with you builds its own once it has met your agents: there, an agent who reports often is caught ${Math.round((R.vans.often - 1) * 100)}% more often, one who reports rarely ${Math.round((R.vans.rarely - 1) * 100)}% more.`;
+  var VANS_TEXT = `Radio-detection vans listen for enemy radio on your ground: your agents hunting enemy agents at home find them ${R.vans.hunt === 1.5 ? "half as often again" : `${Math.round((R.vans.hunt - 1) * 100)}% more often`}. A country at war with you builds its own once it has met your agents: there, an agent who reports often is caught ${Math.round((R.vans.often - 1) * 100)}% more often, one who reports rarely ${Math.round((R.vans.rarely - 1) * 100)}% more.`;
   var coverOf2 = (g2, a) => coverOn(g2) ? a.cover ?? "plain" : "plain";
   var radioOf = (g2, a) => radioOn(g2) && a.radio === "rarely" ? "rarely" : "often";
   var hasVans = (g2, nat) => radioOn(g2) && g2.flags[`vans:${nat}`] !== void 0;
@@ -61166,7 +61198,7 @@
     return gradeOf(trustOf(g2, agentOf(g2, x), x.nat, x.eyes, !!x.late, x.agree !== void 0));
   }
   function ghostWords(x) {
-    const kind = x.kind === "arm" ? "armoured " : "";
+    const kind = x.kind === "arm" ? "armored " : "";
     return `${x.corps} ${kind}corps, about ${x.divs} division${x.divs === 1 ? "" : "s"}`;
   }
   var furtherWords = (x) => `the further ${ghostWords(x).replace(/^1 /, "")}`;
@@ -61314,7 +61346,7 @@
     return best(here) ?? best(near4);
   }
   function forceWords(corps2, armoured, divs3) {
-    return `${corps2} corps${armoured > 0 && armoured < corps2 ? ` (${armoured} armoured)` : armoured === corps2 && corps2 > 0 ? ", armoured" : ""}, ${divs3} division${divs3 === 1 ? "" : "s"}`;
+    return `${corps2} corps${armoured > 0 && armoured < corps2 ? ` (${armoured} armored)` : armoured === corps2 && corps2 > 0 ? ", armored" : ""}, ${divs3} division${divs3 === 1 ? "" : "s"}`;
   }
   function reportView(g2, photographed) {
     const me = g2.human;
@@ -61880,7 +61912,7 @@
       { from: 56, to: 56, name: "The retreat to the Dniester", posture: "defend", quiet: true, strict: true },
       { from: 57, to: 57, name: "Waiting for the summer", posture: "defend", quiet: true, strict: true },
       { from: 58, to: 58, name: "The fortified places", posture: "defend", quiet: true, strict: true, staging: { Vitebsk: 3, Mogilev: 4 } },
-      { from: 59, to: 59, name: "Army Group Centre is gone", posture: "defend", quiet: true, strict: true, abandon: ["Polotsk", "Polesie", "Wilno", "Pskov"] },
+      { from: 59, to: 59, name: "Army Group Center is gone", posture: "defend", quiet: true, strict: true, abandon: ["Polotsk", "Polesie", "Wilno", "Pskov"] },
       { from: 60, to: 60, name: "The Vistula line", posture: "defend", quiet: true, strict: true, abandon: ["Polotsk", "Polesie", "Wilno", "Pskov", "Brest", "Bialystok", "Lublin", "Lwow", "Przemysl", "Lithuania"], staging: { Warsaw: 3, Kielce: 2, Masuria: 2, Bessarabia: 3 } },
       { from: 61, to: 61, name: "The Vistula line", posture: "defend", quiet: true, strict: true, abandon: ["Estonia"], staging: { Warsaw: 3, Kielce: 2, Masuria: 2 } },
       { from: 62, to: 62, name: "Courland and the Carpathians", posture: "defend", quiet: true, strict: true, abandon: ["Estonia", "Latvia", "Memel"], staging: { Warsaw: 3, Kielce: 2, Masuria: 3, Courland: 4, Budapest: 2 } },
@@ -61934,7 +61966,7 @@
       { from: 56, to: 56, name: "Odessa", posture: "attack", enemies: ["GER", "ROM", "HUN", "SVK"], objectives: ["Odessa", "Uman", "Vinnitsa", "Nikolaev", "Bukovina", "Volhynia", "Novgorod", "Kirovograd", "Kiev", "Zhitomir", "Gomel", "Zaporozhye", "Dnepropetrovsk", "Smolensk", "Bryansk", "Chernigov", "Poltava", "Tikhvin", "Kalinin"], targets: ["Odessa", "Uman", "Vinnitsa", "Nikolaev", "Bukovina", "Volhynia", "Novgorod", "Kirovograd", "Kiev", "Zhitomir", "Gomel", "Zaporozhye", "Dnepropetrovsk", "Smolensk", "Bryansk", "Chernigov", "Poltava", "Tikhvin", "Kalinin"], minOdds: 1.2, strict: true },
       { from: 57, to: 57, name: "The Crimea", posture: "attack", enemies: ["GER", "ROM", "HUN", "SVK"], objectives: ["Crimea", "Odessa", "Uman", "Vinnitsa", "Nikolaev", "Bukovina", "Volhynia", "Novgorod", "Kirovograd", "Kiev", "Zhitomir", "Gomel", "Zaporozhye", "Dnepropetrovsk", "Smolensk", "Bryansk", "Chernigov", "Poltava", "Tikhvin", "Kalinin"], targets: ["Crimea", "Odessa", "Uman", "Vinnitsa", "Nikolaev", "Bukovina", "Volhynia", "Novgorod", "Kirovograd", "Kiev", "Zhitomir", "Gomel", "Zaporozhye", "Dnepropetrovsk", "Smolensk", "Bryansk", "Chernigov", "Poltava", "Tikhvin", "Kalinin"], minOdds: 1.2, strict: true },
       { from: 58, to: 58, name: "Vyborg, and Operation Bagration", posture: "attack", enemies: ["GER", "ROM", "HUN", "SVK", "FIN"], objectives: ["Vitebsk", "Minsk", "Karelia", "Crimea", "Odessa", "Uman", "Vinnitsa", "Nikolaev", "Bukovina", "Volhynia", "Novgorod", "Kirovograd", "Kiev", "Zhitomir", "Gomel", "Zaporozhye", "Dnepropetrovsk", "Smolensk", "Bryansk", "Chernigov", "Poltava", "Tikhvin", "Kalinin"], targets: ["Vitebsk", "Minsk", "Karelia", "Crimea", "Odessa", "Uman", "Vinnitsa", "Nikolaev", "Bukovina", "Volhynia", "Novgorod", "Kirovograd", "Kiev", "Zhitomir", "Gomel", "Zaporozhye", "Dnepropetrovsk", "Smolensk", "Bryansk", "Chernigov", "Poltava", "Tikhvin", "Kalinin"], minOdds: 1.2, strict: true },
-      { from: 59, to: 59, name: "The destruction of Army Group Centre", posture: "attack", enemies: ["GER", "ROM", "HUN", "SVK"], objectives: ["Mogilev", "Polotsk", "Wilno", "Polesie", "Lwow", "Lublin", "Brest", "Pskov", "Bialystok", "Przemysl", "Vitebsk", "Minsk", "Karelia", "Crimea", "Odessa", "Uman", "Vinnitsa", "Nikolaev", "Bukovina", "Volhynia", "Novgorod", "Kirovograd", "Kiev", "Zhitomir", "Gomel", "Zaporozhye", "Dnepropetrovsk", "Smolensk", "Bryansk", "Chernigov", "Poltava", "Tikhvin", "Kalinin"], targets: ["Mogilev", "Polotsk", "Wilno", "Polesie", "Lwow", "Lublin", "Brest", "Pskov", "Bialystok", "Przemysl", "Vitebsk", "Minsk", "Karelia", "Crimea", "Odessa", "Uman", "Vinnitsa", "Nikolaev", "Bukovina", "Volhynia", "Novgorod", "Kirovograd", "Kiev", "Zhitomir", "Gomel", "Zaporozhye", "Dnepropetrovsk", "Smolensk", "Bryansk", "Chernigov", "Poltava", "Tikhvin", "Kalinin"], minOdds: 1.2, strict: true },
+      { from: 59, to: 59, name: "The destruction of Army Group Center", posture: "attack", enemies: ["GER", "ROM", "HUN", "SVK"], objectives: ["Mogilev", "Polotsk", "Wilno", "Polesie", "Lwow", "Lublin", "Brest", "Pskov", "Bialystok", "Przemysl", "Vitebsk", "Minsk", "Karelia", "Crimea", "Odessa", "Uman", "Vinnitsa", "Nikolaev", "Bukovina", "Volhynia", "Novgorod", "Kirovograd", "Kiev", "Zhitomir", "Gomel", "Zaporozhye", "Dnepropetrovsk", "Smolensk", "Bryansk", "Chernigov", "Poltava", "Tikhvin", "Kalinin"], targets: ["Mogilev", "Polotsk", "Wilno", "Polesie", "Lwow", "Lublin", "Brest", "Pskov", "Bialystok", "Przemysl", "Vitebsk", "Minsk", "Karelia", "Crimea", "Odessa", "Uman", "Vinnitsa", "Nikolaev", "Bukovina", "Volhynia", "Novgorod", "Kirovograd", "Kiev", "Zhitomir", "Gomel", "Zaporozhye", "Dnepropetrovsk", "Smolensk", "Bryansk", "Chernigov", "Poltava", "Tikhvin", "Kalinin"], minOdds: 1.2, strict: true },
       { from: 60, to: 60, name: "To the Vistula, and Jassy", posture: "attack", enemies: ["GER", "ROM", "HUN", "SVK"], objectives: ["Lithuania", "Moldavia", "Mogilev", "Polotsk", "Wilno", "Polesie", "Lwow", "Lublin", "Brest", "Pskov", "Bialystok", "Przemysl", "Vitebsk", "Minsk", "Karelia", "Crimea", "Odessa", "Uman", "Vinnitsa", "Nikolaev", "Bukovina", "Volhynia", "Novgorod", "Kirovograd", "Kiev", "Zhitomir", "Gomel", "Zaporozhye", "Dnepropetrovsk", "Smolensk", "Bryansk", "Chernigov", "Poltava", "Tikhvin", "Kalinin"], targets: ["Lithuania", "Moldavia", "Mogilev", "Polotsk", "Wilno", "Polesie", "Lwow", "Lublin", "Brest", "Pskov", "Bialystok", "Przemysl", "Vitebsk", "Minsk", "Karelia", "Crimea", "Odessa", "Uman", "Vinnitsa", "Nikolaev", "Bukovina", "Volhynia", "Novgorod", "Kirovograd", "Kiev", "Zhitomir", "Gomel", "Zaporozhye", "Dnepropetrovsk", "Smolensk", "Bryansk", "Chernigov", "Poltava", "Tikhvin", "Kalinin"], minOdds: 1.2, strict: true },
       { from: 61, to: 61, name: "The Balkans and the Baltic", posture: "attack", enemies: ["GER", "ROM", "HUN", "SVK"], objectives: ["Bessarabia", "Ploiesti", "Bucharest", "Dobruja", "Oltenia", "Estonia", "Lithuania", "Moldavia", "Mogilev", "Polotsk", "Wilno", "Polesie", "Lwow", "Lublin", "Brest", "Pskov", "Bialystok", "Przemysl", "Vitebsk", "Minsk", "Karelia", "Crimea", "Odessa", "Uman", "Vinnitsa", "Nikolaev", "Bukovina", "Volhynia", "Novgorod", "Kirovograd", "Kiev", "Zhitomir", "Gomel", "Zaporozhye", "Dnepropetrovsk", "Smolensk", "Bryansk", "Chernigov", "Poltava", "Tikhvin", "Kalinin"], targets: ["Bessarabia", "Ploiesti", "Bucharest", "Dobruja", "Oltenia", "Estonia", "Lithuania", "Moldavia", "Mogilev", "Polotsk", "Wilno", "Polesie", "Lwow", "Lublin", "Brest", "Pskov", "Bialystok", "Przemysl", "Vitebsk", "Minsk", "Karelia", "Crimea", "Odessa", "Uman", "Vinnitsa", "Nikolaev", "Bukovina", "Volhynia", "Novgorod", "Kirovograd", "Kiev", "Zhitomir", "Gomel", "Zaporozhye", "Dnepropetrovsk", "Smolensk", "Bryansk", "Chernigov", "Poltava", "Tikhvin", "Kalinin"], minOdds: 1.2, strict: true, release: ["Bucharest", "Sofia"] },
       { from: 62, to: 62, name: "Riga, Memel, Debrecen and Belgrade", posture: "attack", enemies: ["GER", "ROM", "HUN", "SVK"], objectives: ["Latvia", "Memel", "Transylvania", "Banat", "Debrecen", "Belgrade", "Bessarabia", "Ploiesti", "Bucharest", "Dobruja", "Oltenia", "Estonia", "Lithuania", "Moldavia", "Mogilev", "Polotsk", "Wilno", "Polesie", "Lwow", "Lublin", "Brest", "Pskov", "Bialystok", "Przemysl", "Vitebsk", "Minsk", "Karelia", "Crimea", "Odessa", "Uman", "Vinnitsa", "Nikolaev", "Bukovina", "Volhynia", "Novgorod", "Kirovograd", "Kiev", "Zhitomir", "Gomel", "Zaporozhye", "Dnepropetrovsk", "Smolensk", "Bryansk", "Chernigov", "Poltava", "Tikhvin", "Kalinin"], targets: ["Latvia", "Memel", "Transylvania", "Banat", "Debrecen", "Belgrade", "Bessarabia", "Ploiesti", "Bucharest", "Dobruja", "Oltenia", "Estonia", "Lithuania", "Moldavia", "Mogilev", "Polotsk", "Wilno", "Polesie", "Lwow", "Lublin", "Brest", "Pskov", "Bialystok", "Przemysl", "Vitebsk", "Minsk", "Karelia", "Crimea", "Odessa", "Uman", "Vinnitsa", "Nikolaev", "Bukovina", "Volhynia", "Novgorod", "Kirovograd", "Kiev", "Zhitomir", "Gomel", "Zaporozhye", "Dnepropetrovsk", "Smolensk", "Bryansk", "Chernigov", "Poltava", "Tikhvin", "Kalinin"], minOdds: 1.2, strict: true, release: ["Bucharest", "Sofia"] },
@@ -62287,7 +62319,7 @@
         n.pp += b.cost;
         orderLost(g2, nat, b.id);
         if (b.what === "corps") returnMen(g2, nat, b.divs ?? 0);
-        if (nat === g2.human) headline(g2, "info", `${S6 ? theName(S6, true) : "The seller"} is at war and keeps its old ${b.what === "air" ? "fighters" : "tanks"} for itself: the order is cancelled, and the money comes back.`, nat, b.region);
+        if (nat === g2.human) headline(g2, "info", `${S6 ? theName(S6, true) : "The seller"} is at war and keeps its old ${b.what === "air" ? "fighters" : "tanks"} for itself: the order is canceled, and the money comes back.`, nat, b.region);
         continue;
       }
       if (b.eta <= g2.turn) S6.pp += b.cost;
@@ -62703,9 +62735,9 @@
     staff: 2,
     stops: [3, 4, 5],
     says: {
-      on: "Follow the first wave ashore is on. On the whole-world map, a coast your side has landed on and taken stays open to your troopships for {months} months, port or no port: press BY SEA and send more corps in behind the first, from a harbour within a landing's reach. Each takes a corps' place in your ships. After that you need a port. It is the same for the computer's countries.",
+      on: "Follow the first wave ashore is on. On the whole-world map, a coast your side has landed on and taken stays open to your troopships for {months} months, port or no port: press BY SEA and send more corps in behind the first, from a harbor within a landing's reach. Each takes a corps' place in your ships. After that you need a port. It is the same for the computer's countries.",
       off: "Follow the first wave ashore is off. Once a landing has taken a coast, more troops can be shipped in only if the place has a port.",
-      open: "The beach is open: more corps can land behind the first {left}, from a harbour within {range} seas. Press BY SEA.",
+      open: "The beach is open: more corps can land behind the first {left}, from a harbor within {range} seas. Press BY SEA.",
       this: "until the end of this month",
       more: "this month and for {n} month{s} more",
       far: "{place} is too far to land troops over its beach from {from}: troopships cross {range} seas at most to a beach.",
@@ -62834,7 +62866,7 @@
       months: 2
     },
     says: {
-      on: "Grounded aircraft burn less is on. An air group ordered to rest and refit burns a quarter of its oil, and flies nothing at all: no raid, no escort, no defence against raids, and it is not counted over a battle. The OIL page has one order that stands down every group that has had nothing to fly at since last month, and one that puts them all back on patrol. A computer country that is short of oil stands its quiet groups down too.",
+      on: "Grounded aircraft burn less is on. An air group ordered to rest and refit burns a quarter of its oil, and flies nothing at all: no raid, no escort, no defense against raids, and it is not counted over a battle. The OIL page has one order that stands down every group that has had nothing to fly at since last month, and one that puts them all back on patrol. A computer country that is short of oil stands its quiet groups down too.",
       off: "Grounded aircraft burn less is off. An air group burns the same oil whether it flies or rests.",
       rest: " Stood down it burns a quarter of its oil, and it is not counted over a battle.",
       idle: "Aircraft burn {air} a month. {groups} on patrol ({planes} aircraft) {have} had nothing to fly at since last month: no battle and no raid within {their} reach, and no raid of {their} own. Stood down {they} would burn a quarter, {gain} a month less, and fly nothing until you put {them} back on patrol.",
@@ -63082,7 +63114,7 @@
     const r = t.base >= 0 ? g2.regions[t.base] : void 0;
     return r?.seas.find((z) => reach3.includes(z)) ?? -1;
   }
-  var whereIs = (g2, t) => atSea(t) ? seaWhere(g2.seas[t.zone]?.name ?? "sea") : `in harbour at ${t.port}`;
+  var whereIs = (g2, t) => atSea(t) ? seaWhere(g2.seas[t.zone]?.name ?? "sea") : `in harbor at ${t.port}`;
   function ruleOut2(g2, f, t) {
     if (!shipCount(f.ships)) return "There is no such fleet.";
     if (f.stance === "passage") return passageWhy(g2, f);
@@ -63168,7 +63200,7 @@
             if (f.ordered) r.ordered = true;
             relieved.add(r.id);
             tell8(`${cap8(fleetName(r))} takes over shadowing ${fleetName(t)} from ${fleetName(f)}, which makes for ${f.port} to refuel. Contact is kept: it reports ${fleetName(t)} ${whereIs(g2, t)}.`);
-          } else tell8(`${cap8(fleetName(f))} must make for ${f.port} to refuel after ${SHADOW.relay.months} months shadowing ${fleetName(t)}, and no fresh cruiser fleet lies in harbour to take over: contact is lost, ${whereIs(g2, t)}.`);
+          } else tell8(`${cap8(fleetName(f))} must make for ${f.port} to refuel after ${SHADOW.relay.months} months shadowing ${fleetName(t)}, and no fresh cruiser fleet lies in harbor to take over: contact is lost, ${whereIs(g2, t)}.`);
           continue;
         }
       }
@@ -63208,7 +63240,7 @@
     if (!shadowRelayOn(g2)) return line;
     const left2 = fuelLeft(g2, f), r = reliefFor(g2, f, t);
     const fuel = left2 <= 1 ? "Its fuel runs out at the start of next month" : `Its fuel lasts ${left2} more months on station`;
-    return `${line} ${fuel}: ${r ? `${fleetName(r)}, in harbour at ${r.port}, would take over.` : "no fresh cruiser fleet lies in harbour to take over, so contact would be lost."}`;
+    return `${line} ${fuel}: ${r ? `${fleetName(r)}, in harbor at ${r.port}, would take over.` : "no fresh cruiser fleet lies in harbor to take over, so contact would be lost."}`;
   }
 
   // ../../src/campaign/fleetattack.ts
@@ -63262,14 +63294,14 @@
     if (f.attacked === g2.turn) return `${cap9(fleetName(f))} has already been sent at the enemy this month.`;
     if (hasSought(g2, f)) return `${cap9(fleetName(f))} has already sought battle this month: a fleet seeks battle once a month.`;
     if (f.stance === "passage") return passageWhy(g2, f);
-    if (cutOff(g2, f)) return `${cap9(fleetName(f))} is cut off beyond a shut strait: send it to harbour on its side first.`;
+    if (cutOff(g2, f)) return `${cap9(fleetName(f))} is cut off beyond a shut strait: send it to harbor on its side first.`;
     const t = g2.fleets.find((x) => x.id === target);
     if (!t || !shipCount(t.ships) || fleetKnown(g2, t, f.nat) === "none") return "No such enemy fleet is known.";
     if (!asAtWar && !atWar(g2, f.nat, t.nat)) return `${g2.nations[t.nat]?.name ?? t.nat} is not at war with ${g2.nations[f.nat].name}.`;
     if (surfaceShips(t) <= 0) return "Submarines are not brought to a fleet action: send ships to hunt them in their sea.";
     if (!groundOf3(g2, f, t)) {
       const foe = foeWords(g2, [t], identified(g2, f.nat));
-      if (!foe.one) return `${cap9(foe.text)} are ${atSea(t) ? seaWhere(g2.seas[t.zone].name) : "in harbour"}, out of reach of ${fleetName(f)} from ${f.port}.`;
+      if (!foe.one) return `${cap9(foe.text)} are ${atSea(t) ? seaWhere(g2.seas[t.zone].name) : "in harbor"}, out of reach of ${fleetName(f)} from ${f.port}.`;
       return atSea(t) ? `${cap9(fleetName(t))} is ${seaWhere(g2.seas[t.zone].name)}, out of reach of ${fleetName(f)} from ${f.port}.` : `${t.port} is out of reach of ${fleetName(f)} from ${f.port}.`;
     }
     return null;
@@ -63386,8 +63418,8 @@
     plan2.lines.push({ label: "Forces", value: `${ourShips} ${ourShips === 1 ? "ship" : "ships"} against ${shipsIn(met2)}`, effect: `Fleet strength ${Math.round(ours2.ships)} against ${Math.round(theirs.ships)}` });
     if (at11.harbour) {
       const port = identified(g2, viewer)(t) ? at11.port : null;
-      plan2.lines.push({ label: "In harbour", value: `${cap9(listNames(met2))} at anchor ${port ? `at ${port}` : "in harbour"}`, effect: `Ships at anchor fight at ${pct4(at11.anchor)} of their weight` });
-      if (at11.shore > 0) plan2.lines.push({ label: "Shore batteries", value: port ? `The guns of ${port}` : "The harbour's guns", effect: `Worth ${Math.round(at11.shore)} to the defence` });
+      plan2.lines.push({ label: "In harbor", value: `${cap9(listNames(met2))} at anchor ${port ? `at ${port}` : "in harbor"}`, effect: `Ships at anchor fight at ${pct4(at11.anchor)} of their weight` });
+      if (at11.shore > 0) plan2.lines.push({ label: "Shore batteries", value: port ? `The guns of ${port}` : "The harbor's guns", effect: `Worth ${Math.round(at11.shore)} to the defense` });
     }
     if (airA > 0.5 || airD > 0.5) plan2.lines.push({ label: "Air", value: airA > airD ? "You have the stronger air cover from the coast" : airD > airA ? "The enemy has the stronger air cover from the coast" : "Even", effect: `Worth ${Math.round(airA)} against ${Math.round(airD)}` });
     plan2.lines.push({ label: "Odds", value: `${oddsWord(mid)} to 1`, effect: oddsSwing(plan2.odds.low, plan2.odds.high) });
@@ -63401,7 +63433,7 @@
     if (!at11.harbour && !foe.one) plan2.notes.push(`${cap9(foe.text)} may not be patrolling. If not, they have to be found first: about ${pct4(B3.catchRaider)} of the time. Not found, your fleet patrols ${seaWhere(sea.name)}.`);
     else if (plan2.found < 1) plan2.notes.push(`${cap9(foe.text)} is not patrolling, so it has to be found first: about ${pct4(plan2.found)} of the time. Not found, your fleet patrols ${seaWhere(sea.name)}.`);
     if (plan2.slips > 0) plan2.notes.push(`Outweighed ${B3.evadeAt} to 1 or more, the enemy makes for port about ${pct4(plan2.slips)} of the time, which leaves you the sea.`);
-    if (at11.harbour) plan2.notes.push("A fleet in harbour cannot make for port: it is there, and it fights where it lies.");
+    if (at11.harbour) plan2.notes.push("A fleet in harbor cannot make for port: it is there, and it fights where it lies.");
     if (mine6.length > 1) plan2.notes.push(`${cap9(listNames(mine6.slice(1)))}, already patrolling ${seaWhere(sea.name)}, ${mine6.length === 2 ? "joins" : "join"} the attack.`);
     plan2.notes.push("The side that loses breaks off and makes for its home port. A fleet attacks once a month, and stays where the battle leaves it until the next.");
     if (viewer !== null && fogOn(g2, viewer)) plan2.notes.push("What your side has not found is not in these figures.");
@@ -69155,6 +69187,13 @@
       return;
     }
     const sfx = slot ? ":o" : "";
+    const eyes = eyesKept();
+    const oneEye = (f) => staffEyesKept(g2, eyes, f);
+    const sailed = (c, p) => {
+      const ok4 = shipMove(g2, c, p);
+      eyes.eyes.clear();
+      return ok4;
+    };
     const note5 = (x = {}) => {
       if (tells) noteSea(g2, nat, slot, { foe: you, quay: quay.id, have: L3.force, need: L3.force, ...x });
     };
@@ -69169,7 +69208,7 @@
       if (ashore2?.short && ashore2.ports.length) {
         for (const c of ready4) {
           if (liftLeft(g2, nat) < 1) break;
-          if (ashore2.ports.some((p) => fits(g2, p, nat, [c], { rows: placed(g2, p, nat).length }) && holdsAshore(g2, nat, p, [c], followUp(g2, nat, quay, [c], p)) && shipMove(g2, c, p))) {
+          if (ashore2.ports.some((p) => oneEye(() => fits(g2, p, nat, [c], { rows: placed(g2, p, nat).length }) && holdsAshore(g2, nat, p, [c], followUp(g2, nat, quay, [c], p))) && sailed(c, p))) {
             c.hold = false;
             g2.flags[`sf:${c.id}`] = 1;
           }
@@ -69217,7 +69256,10 @@
       const w = mixed(r, pool.slice(0, top));
       return w && lands(g2, r, w) && holdsAshore(g2, nat, r, w, followUp(g2, nat, quay, w, r) + more) ? w : null;
     };
-    if (sea.second) takeAim(g2, nat, sfx, quay, ready4.slice(0, L3.force), L3, you, ask === null ? null : waveFor2);
+    if (sea.second) {
+      oneEye(() => takeAim(g2, nat, sfx, quay, ready4.slice(0, L3.force), L3, you, ask === null ? null : waveFor2));
+      eyes.eyes.clear();
+    }
     const force5 = ready4.slice(0, Math.min(L3.force, liftLeft(g2, nat)));
     const ours2 = sea.second && !slot && holdsOurs(g2, nat, you);
     const own3 = ours2 ? atQuay2.slice(0, Math.min(L3.force, liftLeft(g2, nat))) : [];
@@ -69295,7 +69337,8 @@
       }
       shores.sort((a, b) => a.id - b.id);
     }
-    const eye = eyeOf2(g2, nat);
+    eyes.eyes.clear();
+    const eye = oneEye(() => eyeOf2(g2, nat));
     const no = {};
     const not = (k, r) => {
       (no[k] ?? (no[k] = [])).push(r.name);
@@ -69336,7 +69379,7 @@
         not("army near", r);
         continue;
       }
-      const wave2 = waveFor2(r);
+      const wave2 = oneEye(() => waveFor2(r));
       if (!wave2) {
         weak = true;
         if (!lesser(r)) weakMain = true;
@@ -69706,7 +69749,7 @@
       if (!went || !at11) {
         if (here.port && colonyHelpWatch.tell) {
           const q = pleas[0].ports[0];
-          why(c, way(here, q) === Infinity ? "no safe way by sea" : !fits(g2, q, nat, [c], { rows: placed(g2, q, nat).length }) ? "no room in the harbour" : !holdsAshore(g2, nat, q, [c], pleas[0].coming + followUp(g2, nat, here, [c], q)) ? "the men there would not hold" : "no ship");
+          why(c, way(here, q) === Infinity ? "no safe way by sea" : !fits(g2, q, nat, [c], { rows: placed(g2, q, nat).length }) ? "no room in the harbor" : !holdsAshore(g2, nat, q, [c], pleas[0].coming + followUp(g2, nat, here, [c], q)) ? "the men there would not hold" : "no ship");
         }
         waiting3.push(c);
         continue;
@@ -71384,7 +71427,7 @@
       if (!r) continue;
       const name4 = placeName(r.name, true);
       if (!allied(g2, me, r.ctrl)) return { why: `${name4.replace(/^The /, "the ")} is in the hands of ${theName(g2.nations[r.ctrl])}`, room: false };
-      if (wrecked2(g2, r)) return { why: `the harbour of ${placeName(r.name)} is wrecked`, room: false };
+      if (wrecked2(g2, r)) return { why: `the harbor of ${placeName(r.name)} is wrecked`, room: false };
       if (hostileUnits(g2, r, me).length) return { why: `the enemy stands before ${placeName(r.name)}`, room: false };
     }
     if (q && p && !seaReading(g2, () => seasBetween(g2, c.nat, q, p))) return { why: `the enemy holds the sea between ${placeName(q.name)} and ${placeName(p.name)}`, room: false };
@@ -72312,7 +72355,7 @@
     },
     styles: {
       german: {
-        any: ["the Iron Woodsmen", "the Grey Millstone", "the Black Pikes", "the Stubborn Oaks", "the Wolves of the Heath", "the Hammer and Tongs", "the Night Owls", "the Granite Men", "the Old Bridge", "the Long Haul", "the Steel Ravens", "the Woodcutters", "the Grey Hedgehogs"],
+        any: ["the Iron Woodsmen", "the Gray Millstone", "the Black Pikes", "the Stubborn Oaks", "the Wolves of the Heath", "the Hammer and Tongs", "the Night Owls", "the Granite Men", "the Old Bridge", "the Long Haul", "the Steel Ravens", "the Woodcutters", "the Gray Hedgehogs"],
         arm: ["the Rolling Anvil", "the Black Boar", "the Thunder Wagons", "the Steel Lynx", "the Iron Gale"],
         place: ["the Wall of {place}", "the Wolves of {place}", "the Millers of {place}"]
       },
@@ -72327,8 +72370,8 @@
         place: ["the Saints of {place}", "the Stalwarts of {place}", "the Watchmen of {place}"]
       },
       french: {
-        any: ["the Mistral", "the Grey Bonnets", "the Stubborn Gauls", "the Hedge Foxes", "the Iron Roosters", "the Plume", "the Steadfast", "the Morning Bells", "the Slate Roofs", "the Sharp Pikes", "the Cider Men", "the Blue Lanterns"],
-        arm: ["the Iron Cuirass", "the Steel Chargers", "the Rolling Ramparts", "the Thunder Carriages", "the Grey Carabiniers"],
+        any: ["the Mistral", "the Gray Bonnets", "the Stubborn Gauls", "the Hedge Foxes", "the Iron Roosters", "the Plume", "the Steadfast", "the Morning Bells", "the Slate Roofs", "the Sharp Pikes", "the Cider Men", "the Blue Lanterns"],
+        arm: ["the Iron Cuirass", "the Steel Chargers", "the Rolling Ramparts", "the Thunder Carriages", "the Gray Carabiniers"],
         place: ["the Lanterns of {place}", "the Steadfast of {place}", "the Foxes of {place}"]
       },
       italian: {
@@ -72337,8 +72380,8 @@
         place: ["the Lions of {place}", "the Guardians of {place}", "the Swords of {place}"]
       },
       soviet: {
-        any: ["the Steel Bears", "the Red Anvil", "the Frost Hammers", "the Stubborn Ones", "the Iron Taiga", "the Birch Shields", "the Black Earth", "the Long Winter", "the Kettle Breakers", "the River Wardens", "the Grey Cranes", "the Sledgehammers"],
-        arm: ["the Iron Avalanche", "the Steel Tide", "the Thunder Rollers", "the Red Juggernaut", "the Ploughshares"],
+        any: ["the Steel Bears", "the Red Anvil", "the Frost Hammers", "the Stubborn Ones", "the Iron Taiga", "the Birch Shields", "the Black Earth", "the Long Winter", "the Kettle Breakers", "the River Wardens", "the Gray Cranes", "the Sledgehammers"],
+        arm: ["the Iron Avalanche", "the Steel Tide", "the Thunder Rollers", "the Red Juggernaut", "the Plowshares"],
         place: ["the Storm of {place}", "the Defenders of {place}", "the Iron Gate of {place}"]
       },
       polish: {
@@ -72352,7 +72395,7 @@
         place: ["the Defenders of {place}", "the Wolves of {place}"]
       },
       lowland: {
-        any: ["the Dyke Men", "the Windmills", "the Polder Wolves", "the Grey Herons", "the Canal Guard", "the Brick Walls", "the Stout Burghers", "the Iron Lace", "the Dune Foxes", "the Lion Hearts"],
+        any: ["the Dyke Men", "the Windmills", "the Polder Wolves", "the Gray Herons", "the Canal Guard", "the Brick Walls", "the Stout Burghers", "the Iron Lace", "the Dune Foxes", "the Lion Hearts"],
         arm: ["the Steel Dykes", "the Rolling Windmills", "the Iron Barges"],
         place: ["the Lions of {place}", "the Guard of {place}", "the Watch of {place}"]
       },
@@ -72367,12 +72410,12 @@
         place: ["the Wolves of {place}", "the Snow Wall of {place}", "the Keepers of {place}"]
       },
       baltic: {
-        any: ["the Amber Coast", "the Oak Guard", "the Dune Men", "the Grey Storks", "the Linden Guard", "the Marsh Lights", "the Heath Riders", "the Baltic Gulls"],
+        any: ["the Amber Coast", "the Oak Guard", "the Dune Men", "the Gray Storks", "the Linden Guard", "the Marsh Lights", "the Heath Riders", "the Baltic Gulls"],
         arm: ["the Steel Aurochs", "the Thunder Dunes", "the Rolling Amber"],
         place: ["the Defenders of {place}", "the Keepers of {place}"]
       },
       irish: {
-        any: ["the Stone Walls", "the Bog Men", "the Hurlers", "the Harp Guard", "the Turf Cutters", "the Rain Walkers", "the Grey Seals", "the Hill Foxes"],
+        any: ["the Stone Walls", "the Bog Men", "the Hurlers", "the Harp Guard", "the Turf Cutters", "the Rain Walkers", "the Gray Seals", "the Hill Foxes"],
         arm: ["the Iron Harps", "the Steel Hurlers"],
         place: ["the Guard of {place}", "the Pride of {place}"]
       },
@@ -72382,12 +72425,12 @@
         place: ["the Keepers of {place}", "the Wall of {place}"]
       },
       iberian: {
-        any: ["the Sierra Wolves", "the Cork Oaks", "the Black Bulls", "the Olive Guard", "the Iron Mules", "the Hot Winds", "the Castle Builders", "the Grey Lizards", "the Lighthouse Men", "the Sea Pines", "the Saffron", "the Bell Towers"],
+        any: ["the Sierra Wolves", "the Cork Oaks", "the Black Bulls", "the Olive Guard", "the Iron Mules", "the Hot Winds", "the Castle Builders", "the Gray Lizards", "the Lighthouse Men", "the Sea Pines", "the Saffron", "the Bell Towers"],
         arm: ["the Charging Bulls", "the Iron Galleons", "the Rolling Castles"],
         place: ["the Lions of {place}", "the Guard of {place}"]
       },
       danube: {
-        any: ["the Steppe Riders", "the Puszta Wolves", "the Danube Pikes", "the Carpathian Bears", "the Black Storks", "the Vineyard Men", "the Horn Blowers", "the Grey Horses", "the Bastion", "the Copper Domes", "the Sunflowers", "the Hill Shepherds"],
+        any: ["the Steppe Riders", "the Puszta Wolves", "the Danube Pikes", "the Carpathian Bears", "the Black Storks", "the Vineyard Men", "the Horn Blowers", "the Gray Horses", "the Bastion", "the Copper Domes", "the Sunflowers", "the Hill Shepherds"],
         arm: ["the Iron Horsemen", "the Steel Storks", "the Thunder Plains"],
         place: ["the Defenders of {place}", "the Lions of {place}"]
       },
@@ -72422,7 +72465,7 @@
         place: ["the Guardians of {place}", "the Tigers of {place}"]
       },
       _default: {
-        any: ["the Stalwarts", "the Iron Ring", "the Steadfast", "the Grey Wall", "the Thunderers", "the Old Oaks", "the Stone Guard", "the Bright Blades", "the Hard Marchers", "the Brave Hundred"],
+        any: ["the Stalwarts", "the Iron Ring", "the Steadfast", "the Gray Wall", "the Thunderers", "the Old Oaks", "the Stone Guard", "the Bright Blades", "the Hard Marchers", "the Brave Hundred"],
         arm: ["the Iron Tide", "the Steel Storm", "the Thunder Wheels"],
         place: ["the Lions of {place}", "the Heroes of {place}", "the Guard of {place}"]
       }
@@ -72453,7 +72496,7 @@
       "Black Cats",
       "Black Watch",
       "Black Brigade",
-      "Grey Wolves",
+      "Gray Wolves",
       "Gray Wolves",
       "Iron Wolf",
       "Iron Wolves",
@@ -72554,7 +72597,7 @@
           show: "{name} „{nick}“",
           any: [
             "Heath Hawks",
-            "Grey Kestrels",
+            "Gray Kestrels",
             "Storm Crows",
             "Hailstorm",
             "Rhine Gulls",
@@ -72602,7 +72645,7 @@
             "the Weathercocks",
             "the Blackthorns",
             "the Wheelwrights",
-            "the Ploughmen",
+            "the Plowmen",
             "the Curlews",
             "the Drizzle Wrens",
             "the Hedgers"
@@ -73090,7 +73133,7 @@
         "Moss green spinner, pale blue nose band, tail halved, moss green over cream",
         "Slate blue spinner, pale blue nose band, slate blue tail with a black tip",
         "Slate blue spinner, moss green nose band, slate blue and cream striped tail",
-        "Purple spinner, grey nose band, purple and grey checked tail",
+        "Purple spinner, gray nose band, purple and gray checked tail",
         "Purple spinner, pale blue nose band, tail halved, purple over pale blue",
         "Turquoise spinner, moss green nose band, turquoise tail with a moss green tip",
         "Turquoise spinner, slate blue nose band, tail banded in turquoise and slate blue",
@@ -73189,17 +73232,17 @@
       ],
       FRA: [
         "Bottle green spinner, wine red nose band, tail halved, bottle green over cream",
-        "Wine red spinner, grey nose band, tail halved, wine red over grey",
+        "Wine red spinner, gray nose band, tail halved, wine red over gray",
         "Wine red spinner, turquoise nose band, tail halved, wine red over turquoise",
         "Bottle green spinner, orange nose band, bottle green tail with an orange tip",
-        "Bottle green spinner, grey nose band, bottle green tail with a grey tip",
+        "Bottle green spinner, gray nose band, bottle green tail with a gray tip",
         "Bottle green spinner, turquoise nose band, bottle green tail with a turquoise tip",
-        "Purple spinner, grey nose band, tail banded in purple and grey",
+        "Purple spinner, gray nose band, tail banded in purple and gray",
         "Purple spinner, turquoise nose band, purple and turquoise checked tail",
         "Purple spinner, orange nose band, tail halved, purple over cream",
         "Orange spinner, purple nose band, orange and cream checked tail",
         "Orange spinner, bottle green nose band, orange and bottle green checked tail",
-        "Turquoise spinner, grey nose band, tail banded in turquoise and black",
+        "Turquoise spinner, gray nose band, tail banded in turquoise and black",
         "Turquoise spinner, bottle green nose band, tail banded in turquoise and bottle green",
         "Turquoise spinner, orange nose band, turquoise and black checked tail",
         "Turquoise spinner, purple nose band, turquoise and cream checked tail",
@@ -73599,7 +73642,7 @@
       const path = seaPath(g2, f.nat, g2.regions[f.base], r);
       const risk = path ? crossingRisk(g2, f.nat, path) * NAVY.intercept.loss : null;
       const turns5 = free2 ? 1 : 2;
-      const danger = risk === null ? "The danger at sea is not known: its field has no harbour." : Math.round(risk * 100) >= 1 ? `Danger to the ships on the way: about ${Math.round(risk * 100)}%.` : "No danger at sea known on the way.";
+      const danger = risk === null ? "The danger at sea is not known: its field has no harbor." : Math.round(risk * 100) >= 1 ? `Danger to the ships on the way: about ${Math.round(risk * 100)}%.` : "No danger at sea known on the way.";
       return { ...base, how: "sea", turns: turns5, sea: { risk, wait }, words: `${turnsWord(turns5)}: no chain of fields in range, so it goes crated by sea. ${cost ? `${cost} ` : ""}${danger}${wait ? ` ${wait} It waits until there is room.` : ""} ${gap}` };
     }
     const why = stopWhy ?? `No chain of your side's airfields reaches ${r.name}. ${gap}`;
@@ -73770,7 +73813,7 @@
       alone: "No fighters fly with this raid.",
       reach: "No fighter group has the range to go down and strafe there.",
       odds: "No fighter group is likely to go down and strafe: the defenders' fighters are stronger than yours. One you send down before it meets them still may.",
-      fought: "No fighter group is likely to go down and strafe: the air fight is likely to leave them with no fight left. One you send down before it meets the defence still may."
+      fought: "No fighter group is likely to go down and strafe: the air fight is likely to leave them with no fight left. One you send down before it meets the defense still may."
     },
     nobody: "No fighter group went down to strafe.",
     // (The report: a group that went down with too little fight left to do any harm, the UI director 19:10Z A5 and its
@@ -73822,9 +73865,9 @@
     }
     if (kind === "harbour") {
       const p = g2.regions[target]?.name ?? "";
-      return /\bHarbou?r$/.test(p) ? p : `the harbour of ${bare6 ? p : placeName(p)}`;
+      return /\bHarbou?r$/.test(p) ? p : `the harbor of ${bare6 ? p : placeName(p)}`;
     }
-    if (kind === "town") return g2.regions[target] ? `the defences of ${bare6 ? townName(g2.regions[target]) : placeName(townName(g2.regions[target]))}` : "";
+    if (kind === "town") return g2.regions[target] ? `the defenses of ${bare6 ? townName(g2.regions[target]) : placeName(townName(g2.regions[target]))}` : "";
     if (kind === "airfield") return g2.regions[target] ? `the airfield at ${bare6 ? g2.regions[target].name : placeName(g2.regions[target].name)}` : "";
     return g2.regions[target]?.name ?? "";
   }
@@ -73903,7 +73946,7 @@
     const deck = afloat(f), at11 = groupAt(g2, f);
     const fleet = deck ? carrierOf(g2, f) : f.ashore !== void 0 ? g2.fleets.find((c) => c.id === f.ashore) ?? null : null;
     const own3 = f.nat === viewer;
-    const doing3 = f.way !== void 0 ? own3 ? `${wayWords(g2, f)}: out of the fight until it gets there` : "On its way to another airfield: out of the fight" : away2 ? `Flew against ${placeName(place4)} this month: back ${deck ? "aboard" : "at its airfield"} next month` : isOffensive(f.mission) ? `Ordered against ${placeName(place4)}: flies when the month ends` : f.mission === "rest" ? "Resting and refitting" : f.mission === "seapatrol" && g2.seas[f.target] ? patrolDoing(g2, f, f.target) : kind === "bmr" ? deck ? "Ranged on deck, ready for a strike" : "Supporting the armies, and ready for a raid" : f.close && !deck ? "On ground support: on call over its own side's battles within its reach, and meets no raid" : with_ ? `On patrol, and sticking with the ${with_.name} as its escort` : deck ? fleet && !atSea(fleet) ? `In harbour at ${placeName(fleet.port)}: on patrol over its fleet` : "On patrol over its fleet: meets any raid on the ships in its sea" : "On patrol: meets any raid within its reach";
+    const doing3 = f.way !== void 0 ? own3 ? `${wayWords(g2, f)}: out of the fight until it gets there` : "On its way to another airfield: out of the fight" : away2 ? `Flew against ${placeName(place4)} this month: back ${deck ? "aboard" : "at its airfield"} next month` : isOffensive(f.mission) ? `Ordered against ${placeName(place4)}: flies when the month ends` : f.mission === "rest" ? "Resting and refitting" : f.mission === "seapatrol" && g2.seas[f.target] ? patrolDoing(g2, f, f.target) : kind === "bmr" ? deck ? "Ranged on deck, ready for a strike" : "Supporting the armies, and ready for a raid" : f.close && !deck ? "On ground support: on call over its own side's battles within its reach, and meets no raid" : with_ ? `On patrol, and sticking with the ${with_.name} as its escort` : deck ? fleet && !atSea(fleet) ? `In harbor at ${placeName(fleet.port)}: on patrol over its fleet` : "On patrol over its fleet: meets any raid on the ships in its sea" : "On patrol: meets any raid within its reach";
     return {
       id: f.id,
       nat: f.nat,
@@ -73962,7 +74005,7 @@
     const rows = hidden ? [] : g2.airFleets.filter((f) => f.base === region && !afloat(f) && flying(f)).map((f) => groupRow(g2, f, viewer));
     const used = rows.reduce((s, x) => s + x.aircraft, 0);
     const inPort = hidden ? [] : g2.fleets.filter((c) => c.base === region && !atSea(c) && c.ships.cv > 0 && viewer !== null && allied(g2, c.nat, viewer) && g2.airFleets.some((w) => w.ship === c.id && w.ftr + w.bmr > 0));
-    const aboard = inPort.length ? ` The aircraft of the ${inPort.length === 1 ? inPort[0].name : inPort.map((c) => c.name).join(" and the ")}, in harbour here, are aboard ${inPort.length === 1 ? "its" : "their"} carriers.` : "";
+    const aboard = inPort.length ? ` The aircraft of the ${inPort.length === 1 ? inPort[0].name : inPort.map((c) => c.name).join(" and the ")}, in harbor here, are aboard ${inPort.length === 1 ? "its" : "their"} carriers.` : "";
     const note5 = `${field6.word}: it has room for ${num5(field6.holds)} aircraft${hidden ? ". What flies from here is not known: scout it from the air, or put an agent on watch" : `, and ${used > 0 ? `${num5(used)} are based here` : "none are based here"}${field6.crowded ? `. It is crowded: only ${pct6(field6.holds / used)} of each group can fly` : ""}`}.${aboard}`;
     return { region, name: r.name, field: field6, note: note5, build: build3, aboard: aboard.trim(), hidden, rows };
   }
@@ -73982,7 +74025,7 @@
     const idle = !away2 && f.mission === "support";
     const far2 = `${num5(R3.ftr * AIR.range.fullAt)} km`;
     if (kind === "bmr") {
-      out.push(deck ? { key: "patrol", label: "Stand ready for a strike", on: idle, why: gone, forecast: `Ranged on deck aboard ${home2}. Its strike aircraft reach every coast of the sea the fleet is in, ${num5(R3.bmr)} km inland from it, and the seas next to it: plan a strike whenever a fleet is found or a harbour is in reach.` } : { key: "patrol", label: "Support the armies", on: idle, why: gone, forecast: `Stands ready at ${home2}. Its bombers reach ${num5(R3.bmr)} km: plan a raid for it whenever there is a target worth the losses.` });
+      out.push(deck ? { key: "patrol", label: "Stand ready for a strike", on: idle, why: gone, forecast: `Ranged on deck aboard ${home2}. Its strike aircraft reach every coast of the sea the fleet is in, ${num5(R3.bmr)} km inland from it, and the seas next to it: plan a strike whenever a fleet is found or a harbor is in reach.` } : { key: "patrol", label: "Support the armies", on: idle, why: gone, forecast: `Stands ready at ${home2}. Its bombers reach ${num5(R3.bmr)} km: plan a raid for it whenever there is a target worth the losses.` });
     } else {
       const under = g2.regions.filter((r) => guardsLand(g2, f, r.id, r.ctrl) && cover2(kmTo(g2, f, r.id), R3.ftr) > 0).length;
       out.push(deck ? {
@@ -73990,7 +74033,7 @@
         label: "Cover the fleet",
         on: idle && !with_,
         why: gone,
-        forecast: `Meets any raid on the ships in the sea its fleet is in or the harbour it lies in, and any raid on troops on coasts within ${num5(R3.ftr)} km of it. It also keeps the enemy's coastal bombers off the fleet month by month. About ${num5(f.ftr)} fighters can go up.`
+        forecast: `Meets any raid on the ships in the sea its fleet is in or the harbor it lies in, and any raid on troops on coasts within ${num5(R3.ftr)} km of it. It also keeps the enemy's coastal bombers off the fleet month by month. About ${num5(f.ftr)} fighters can go up.`
       } : {
         key: "patrol",
         label: "Patrol the sky",
@@ -74029,10 +74072,10 @@
       label: "Ground support",
       on: idle && !!f.close,
       why: gone,
-      forecast: `Flies over your own battles within ${num5(R3.ftr)} km of ${home2}, at full effect to ${far2}, strafing and bombing the enemy's troops: one battle a week, and only while its readiness is ${pct6(CLOSE.least)} or more. Each battle costs it ${pct6(CLOSE.ready)} readiness and some of its aircraft, twice as many where the enemy holds the sky. While it does this it is off air defence: it meets no raid and escorts no bomber.`
+      forecast: `Flies over your own battles within ${num5(R3.ftr)} km of ${home2}, at full effect to ${far2}, strafing and bombing the enemy's troops: one battle a week, and only while its readiness is ${pct6(CLOSE.least)} or more. Each battle costs it ${pct6(CLOSE.ready)} readiness and some of its aircraft, twice as many where the enemy holds the sky. While it does this it is off air defense: it meets no raid and escorts no bomber.`
     });
     const R22 = AIR.ready;
-    out.push({ key: "rest", label: "Rest and refit", on: f.mission === "rest", why: null, forecast: deck ? `Stands down: it regains ${pct6(R22.rest)} readiness a month in place of ${pct6(R22.support)}. It does not fly, and does not meet raids. New aircraft come aboard only while the fleet lies in harbour.${groundedOn(g2) ? GROUNDED.says.rest : ""}` : `Stands down: it regains ${pct6(R22.rest)} readiness a month in place of ${pct6(R22.support)}, and gets replacement aircraft first. It does not fly, and does not meet raids.${groundedOn(g2) ? GROUNDED.says.rest : ""}` });
+    out.push({ key: "rest", label: "Rest and refit", on: f.mission === "rest", why: null, forecast: deck ? `Stands down: it regains ${pct6(R22.rest)} readiness a month in place of ${pct6(R22.support)}. It does not fly, and does not meet raids. New aircraft come aboard only while the fleet lies in harbor.${groundedOn(g2) ? GROUNDED.says.rest : ""}` : `Stands down: it regains ${pct6(R22.rest)} readiness a month in place of ${pct6(R22.support)}, and gets replacement aircraft first. It does not fly, and does not meet raids.${groundedOn(g2) ? GROUNDED.says.rest : ""}` });
     return out;
   }
   function campaignWhy(g2, id, nat = g2.human) {
@@ -74234,7 +74277,7 @@
       const there2 = shipsInPort(g2, t, nat);
       const seen2 = there2.filter((f) => fleetKnown(g2, f, nat) === "exact");
       const bits = seen2.map((f) => `${f.name}: ${shipList(f.ships)}`);
-      if (seen2.length < there2.length) bits.push(seen2.length ? "more ships not identified" : "Warships in harbour, not identified");
+      if (seen2.length < there2.length) bits.push(seen2.length ? "more ships not identified" : "Warships in harbor, not identified");
       if (gunsBit()) bits.push(gunsBit());
       return bits.join(", ");
     }
@@ -74363,7 +74406,7 @@
       out.push("The men in the works are not hurt, and they dig the works back a month at a time: bomb in the month you attack.");
     } else if (kind === "ground") {
       const dug = g2.regions[target].units.some((u) => !u.dead && u.dug && atWar(g2, nat, u.nat));
-      out.push(`The troops ${where3()} should lose about ${pct6(fc.cut)} of their organisation${dug ? " (less where they are dug in)" : ""}, and some of their men and guns. They fight the weaker for it until they have rested, so an attack this month meets them at their weakest.`);
+      out.push(`The troops ${where3()} should lose about ${pct6(fc.cut)} of their organization${dug ? " (less where they are dug in)" : ""}, and some of their men and guns. They fight the weaker for it until they have rested, so an attack this month meets them at their weakest.`);
     }
     return out;
   }
@@ -75862,7 +75905,7 @@
       else if (s.months === 0) {
         how = "month";
         due = Math.max(g2.turn + 1, t.passage?.due ?? 0);
-        words3 = `${they(n, "lie")} in harbour at ${t.port} this month and ${join3} it ${inPassage(t) ? `when it is in, about ${turnToDate(due).label}` : "as next month opens"}.`;
+        words3 = `${they(n, "lie")} in harbor at ${t.port} this month and ${join3} it ${inPassage(t) ? `when it is in, about ${turnToDate(due).label}` : "as next month opens"}.`;
       } else {
         how = "voyage";
         due = Math.max(inBy, t.passage?.due ?? 0);
@@ -75896,7 +75939,7 @@
     }
     g2.flags[forKey(sq.id)] = t.id + 1;
     g2.flags[atKey3(sq.id)] = sq.base + 1;
-    const when4 = inPassage(sq) && sq.passage ? `due at ${sq.port} in ${turnToDate(sq.passage.due).label}` : `in harbour at ${sq.port} this month`;
+    const when4 = inPassage(sq) && sq.passage ? `due at ${sq.port} in ${turnToDate(sq.passage.due).label}` : `in harbor at ${sq.port} this month`;
     return { n: o.n, joined: false, made: sq.id, text: `${left2} as ${fleetName(sq)}, ${when4}. ${they(o.n, "join")} ${fleetName(t)} ${inPassage(sq) ? `the month ${they(o.n, "are", false)} in` : "as next month opens"}.` };
   }
   function screenWord(t) {
@@ -76491,7 +76534,7 @@
   function heroWords(g2, h) {
     const at11 = placeOf3(g2, h);
     const how = given2(h.nat, h.turn);
-    return `${h.who} of ${theUnit(h.name)} has been ${how}${how.endsWith("for valour") ? "" : " for valour"}${at11 ? h.kind === "fleet" ? ` in ${at11}` : ` at ${at11}` : ""}.`;
+    return `${h.who} of ${theUnit(h.name)} has been ${how}${how.endsWith("for valor") ? "" : " for valor"}${at11 ? h.kind === "fleet" ? ` in ${at11}` : ` at ${at11}` : ""}.`;
   }
   function arm(kind, u) {
     if (kind === "fleet") return "fleet";
@@ -77105,7 +77148,7 @@
     const held5 = heldName(g2, help);
     if (help.to === r.id) return `${held5} is in hand. Right-click ${r.name} to ${cure === "empty" ? "march in" : "send it"}.`;
     if (help.to === help.region) return `${held5} is in hand. It can ${cure === "empty" ? "march into" : cure} ${r.name} next month.`;
-    return `${held5} is in hand. Right-click ${g2.regions[help.to].name} to send it on towards ${r.name}.`;
+    return `${held5} is in hand. Right-click ${g2.regions[help.to].name} to send it on toward ${r.name}.`;
   }
   var SEAT_SORTIE = 3;
   function holdsTheSeat(g2, nat, help, target, foes, seen2, open5) {
@@ -79257,7 +79300,7 @@
     g2.flags[key10] = 1;
     if (!same7) return `began courting ${the2(best)}.`;
     if (now2 === before) return null;
-    return (now2 - before) * side6 > 0 ? `courted ${the2(best)}, which has moved a step towards us.` : `courted ${the2(best)}, which has moved a step away all the same.`;
+    return (now2 - before) * side6 > 0 ? `courted ${the2(best)}, which has moved a step toward us.` : `courted ${the2(best)}, which has moved a step away all the same.`;
   }
   function frontOf2(g2, nat) {
     const front = /* @__PURE__ */ new Map();
@@ -79397,7 +79440,7 @@
       case "superiority":
         return `the sky over ${at11.name}`;
       case "harbour":
-        return `the ships in harbour at ${at11.name}`;
+        return `the ships in harbor at ${at11.name}`;
       default:
         return at11.name;
     }
@@ -79430,7 +79473,7 @@
       else if (w.stance !== "port") back.push(`the ${f.name}`);
     }
     if (out.length) did.push(`sent ${some2(out)}`);
-    if (back.length) did.push(`brought ${some2(back)} into harbour`);
+    if (back.length) did.push(`brought ${some2(back)} into harbor`);
     const shelled = g2.shoreReports.slice(shore).filter((r) => r.nat === nat).map((r) => g2.regions[r.region].name);
     if (shelled.length) did.push(`shelled ${some2([...new Set(shelled)])}`);
     const flown2 = g2.airReports.slice(strikes3).filter((r) => r.attNat === nat);
@@ -79539,7 +79582,7 @@
       }
       case "navy": {
         const all = fleetsOf(g2, nat), sea = all.filter((f) => atSea(f)).length;
-        return all.length ? `${all.length} fleet${all.length === 1 ? "" : "s"}: ${sea} at sea, ${all.length - sea} in harbour.` : "No fleets.";
+        return all.length ? `${all.length} fleet${all.length === 1 ? "" : "s"}: ${sea} at sea, ${all.length - sea} in harbor.` : "No fleets.";
       }
     }
   }
@@ -80265,7 +80308,7 @@
     const where3 = r.places.length ? ` at ${list6(r.places.slice(0, 3).map((id) => placeName(g2.regions[id].name)))}${r.places.length > 3 ? " and beyond" : ""}` : "";
     const mine6 = r.mine ? `You have ${num6(r.mine)} corps on that frontier.` : "You have no corps on that frontier.";
     const greater = !!r.also && majorsOf(g2).includes(r.also) && !majorsOf(g2).includes(me);
-    const also = !r.also ? "" : greater ? ` The same army stands as near to ${theName(g2.nations[r.also])}, and may be meant for the larger neighbour.` : ` The same army stands as near to ${theName(g2.nations[r.also])}.`;
+    const also = !r.also ? "" : greater ? ` The same army stands as near to ${theName(g2.nations[r.also])}, and may be meant for the larger neighbor.` : ` The same army stands as near to ${theName(g2.nations[r.also])}.`;
     const friends2 = r.friends.length ? ` Its ${r.friends.length > 1 ? "allies" : "ally"} ${list6(r.friends.map((c) => theName(g2.nations[c])))} ${r.friends.length > 1 ? "border" : "borders"} you too.` : "";
     const tail = `${mine6} ${theName(X, true)} is at peace with you, and your staff cannot say what this army is for.${also}${friends2} Man the frontier you share with it.`;
     if (!before) {
@@ -80378,10 +80421,10 @@
     _quays: "The most harbours asked for each shore and each enemy, the nearest first (a staff sails from the nearest that has a force that will do).",
     quays: 3,
     says: {
-      on: "The coast watch reports real sailings is on. In the Pacific the watch warns you of a landing only where one can sail as things stand: enemy troops free for it in a harbour within reach, a crossing your ships and aircraft do not bar, and a shore whose garrison would not throw them back. You get a card when a shore's way first lies open, and a red row for two months; after them it waits among your standing jobs until more troops could sail. Troops that only wait on a quay are no longer reported there.",
+      on: "The coast watch reports real sailings is on. In the Pacific the watch warns you of a landing only where one can sail as things stand: enemy troops free for it in a harbor within reach, a crossing your ships and aircraft do not bar, and a shore whose garrison would not throw them back. You get a card when a shore's way first lies open, and a red row for two months; after them it waits among your standing jobs until more troops could sail. Troops that only wait on a quay are no longer reported there.",
       off: "The coast watch reports real sailings is off. The watch reports any enemy troops and shipping left on a quay within reach of your home coast, and names the coast nearest to them.",
       card: "The coast watch reports {adj} shipping gathering at {quay}, with troops on the quays: enough to carry {force}. Nothing bars their way to {shores}, and they can sail before you next give orders. {stop}",
-      cardMany: "The coast watch reports {adj} shipping gathering at {n} harbours: {quays}, with troops on the quays, enough to carry {force} in all. Nothing bars their way to {shores}, and they can sail before you next give orders. {stop}",
+      cardMany: "The coast watch reports {adj} shipping gathering at {n} harbors: {quays}, with troops on the quays, enough to carry {force} in all. Nothing bars their way to {shores}, and they can sail before you next give orders. {stop}",
       cardMore: "{n} more of your shores",
       stop: "Ships of yours on the crossing, fighters over {shore} or a garrison strong enough to throw them back would hold them off.",
       stopBare: "Ships of yours on the crossing, fighters over {shore} or troops in it would hold them off: nobody holds it now.",
@@ -80777,7 +80820,7 @@
     if (!f || !shipCount(f.ships)) return "There is no such fleet.";
     if (f.nat !== g2.human || !hisMonth3(g2)) return "Only your own fleets, in your own month.";
     if (f.task) return "It is a task force already.";
-    if (!g2.nations[f.nat].atWar.length) return "In peace a fleet keeps to harbour: a task force is made in a war.";
+    if (!g2.nations[f.nat].atWar.length) return "In peace a fleet keeps to harbor: a task force is made in a war.";
     if (!jobNow(f)) return "Send it out on a job first: a patrol, a raid, a submarine hunt or a convoy escort. That job becomes its standing order.";
     return null;
   }
@@ -80839,7 +80882,7 @@
   function taskLine(g2, f) {
     if (!taskForceOn(g2) || !f.task) return "";
     const job = jobWords(g2, f.task);
-    if (onJob(f)) return `Task force: it ${job}. It comes into harbour to refit when worn, and goes back when fit.`;
+    if (onJob(f)) return `Task force: it ${job}. It comes into harbor to refit when worn, and goes back when fit.`;
     if (atSea(f)) return `Task force: it ${job}, and goes back to that next month.`;
     const why = whyNotBack(g2, f);
     if (why) return `Task force: it ${job}, but cannot go back to it now. ${why}`;
@@ -80888,7 +80931,7 @@
     const sea = seaWhere(g2.seas[e.z]?.name ?? "sea");
     switch (e.s) {
       case "port":
-        return `in harbour at ${e.p}`;
+        return `in harbor at ${e.p}`;
       case "raid":
         return `raiding shipping ${sea}`;
       case "hunt":
@@ -80965,7 +81008,7 @@
     if (f.mined === g2.turn) return "It has laid its mines this month already.";
     if (!g2.seas[z]) return "There is no such sea.";
     if (!fleetReach(g2, f).includes(z)) return `${cap12(seaWords(g2, z))} is out of its reach from ${f.port}.`;
-    if (!mineable(g2, f.nat, z)) return "Mines are laid across a narrow sea or off a harbour an enemy fleet sails from: this is open water.";
+    if (!mineable(g2, f.nat, z)) return "Mines are laid across a narrow sea or off a harbor an enemy fleet sails from: this is open water.";
     return null;
   }
   function whyNotMines(g2, id, z) {
@@ -81188,8 +81231,8 @@
     return named9;
   }
   function whyNotCarrierStrike(g2, id, region) {
-    if (!carrierStrikeOn(g2)) return "Carrier strikes on harbours are given from a fleet's page only where that is switched on.";
-    if (!carrierRules(g2)) return "Harbours are raided only in the grand campaign.";
+    if (!carrierStrikeOn(g2)) return "Carrier strikes on harbors are given from a fleet's page only where that is switched on.";
+    if (!carrierRules(g2)) return "Harbors are raided only in the grand campaign.";
     const c = ownFleet2(g2, id);
     if (!c) return "Only your own fleet can be given the order, in your own month.";
     if (c.ships.cv <= 0) return `${cap13(fleetName(c))} has no carriers.`;
@@ -81199,7 +81242,7 @@
     if (lead2.flew === g2.turn) return "Its strike aircraft have flown this month.";
     if (c.attacked === g2.turn) return `${cap13(fleetName(c))} has been sent at the enemy this month and stays where the battle left it.`;
     const r = g2.regions[region];
-    if (!r || !r.port) return "Pick a harbour.";
+    if (!r || !r.port) return "Pick a harbor.";
     if (!atWar(g2, c.nat, r.ctrl)) return `${theName(g2.nations[c.nat], true)} is at peace with ${g2.nations[r.ctrl] ? theName(g2.nations[r.ctrl]) : r.ctrl}: declare war first. A strike flown in the month war is declared goes in without warning.`;
     if (!atAnchor(g2, r, c.nat, c.nat).length) return `No enemy warships are known to lie at ${r.name}.`;
     const z = launchSea(g2, c, r);
@@ -81528,7 +81571,7 @@
     const whose2 = (s2) => reader === null ? s2 === "att" ? "the attackers'" : "the defenders'" : s2 === reader ? "your" : "their";
     const effect = `Attack ${pct21 > 0 ? "up" : "down"} ${Math.abs(pct21)}%`;
     const ours2 = nameOf4(t.ours.model), theirs = nameOf4(t.theirs.model);
-    if (t.ours.blow < 0.35 && t.theirs.blow < 0.35) return { label: TANKS_LINE, value: `Neither ${whose2("att")} ${ours2} nor ${whose2("def")} ${theirs} can get through the other's armour: the attack breaks nothing`, effect };
+    if (t.ours.blow < 0.35 && t.theirs.blow < 0.35) return { label: TANKS_LINE, value: `Neither ${whose2("att")} ${ours2} nor ${whose2("def")} ${theirs} can get through the other's armor: the attack breaks nothing`, effect };
     const s = pct21 > 0 ? "att" : "def", o = s === "att" ? "def" : "att";
     const win = s === "att" ? t.ours : t.theirs, lose3 = s === "att" ? t.theirs : t.ours, k = win.blow / Math.max(0.05, lose3.blow);
     const by2 = lose3.blow < 0.35 ? `${whose2(o)} guns hardly get through ${s === reader || reader === null ? "the front of them" : "their front"}` : `hit for hit ${whose2(s)} guns do ${k < 1.95 ? `${Math.round((k - 1) * 100)}% more harm` : `about ${k < 2.5 ? "twice" : `${Math.round(k)} times`} the harm`}`;
@@ -81539,7 +81582,7 @@
     const pct21 = Math.round((mul2 - 1) * 100);
     if (pct21 < 5) return null;
     const who = reader === "def" ? "Your tanks stand and fight theirs" : reader === "att" ? "Their tanks stand and fight yours" : "The defenders' tanks stand and fight the attackers'";
-    return { label: STAND_LINE, value: `${who} from cover: tank guns hold tanks far better than they hold men on foot`, effect: `Tank defence up ${pct21}%` };
+    return { label: STAND_LINE, value: `${who} from cover: tank guns hold tanks far better than they hold men on foot`, effect: `Tank defense up ${pct21}%` };
   }
 
   // ../../src/campaign/turn.ts
@@ -81920,7 +81963,7 @@
       }
       if (l.label === "Morale") {
         const ours2 = l.value.split(", defenders")[0];
-        return { ...l, value: /^Attackers/.test(ours2) ? `${ours2}; the defenders' spirit is not known` : "The defenders' spirit is not known", effect: l.effect ? l.effect.split(", defence")[0].replace(/^Defence.*$/, "") || void 0 : void 0 };
+        return { ...l, value: /^Attackers/.test(ours2) ? `${ours2}; the defenders' spirit is not known` : "The defenders' spirit is not known", effect: l.effect ? l.effect.split(", defense")[0].replace(/^(?:Defence|Defense).*$/, "") || void 0 : void 0 };
       }
       if (l.label === "Troops") return { label: l.label, value: "How good the defenders are is not known", effect: "Training and experience count for as much as numbers: identify them first" };
       if (l.label === "Armor" && /without armor/.test(l.value) && k.none.length) return { ...l, value: "No tanks have been seen among the defenders", effect: "Tank attack up 25% if there are none" };
@@ -82281,13 +82324,13 @@
     const tone = p >= FAVOURED ? "win" : p >= 0.3 ? "" : "loss";
     if (look.chanceLo >= 0.95) return { band: "certain", word: `${of2 === "sortie" ? "Breaking out" : "Victory"} looks certain`, tone };
     if (look.chanceHi <= 0) return { band: "none", word: `${of2 === "attack" ? "This attack" : "This"} looks hopeless`, tone };
-    if (p >= FAVOURED) return { band: "favoured", word: "The staff thinks the odds favour you", tone };
+    if (p >= FAVOURED) return { band: "favoured", word: "The staff thinks the odds favor you", tone };
     return p >= 0.3 ? { band: "even", word: "The staff cannot call it", tone } : { band: "long", word: "The staff thinks it a long shot", tone };
   }
   function verdictAt(p, of2 = "attack") {
     const tone = p >= FAVOURED ? "win" : p >= 0.3 ? "" : "loss";
     if (p >= 0.95) return { band: "certain", word: `${of2 === "sortie" ? "Breaking out" : "Victory"} is all but certain`, tone };
-    if (p >= FAVOURED) return { band: "favoured", word: "The odds favour you", tone };
+    if (p >= FAVOURED) return { band: "favoured", word: "The odds favor you", tone };
     if (p >= 0.3) return { band: "even", word: "It could go either way", tone };
     return p > 0 ? { band: "long", word: "A long shot", tone } : { band: "none", word: `${of2 === "attack" ? "This attack" : "This"} will fail`, tone };
   }
@@ -82654,9 +82697,9 @@
     if (shadowOn(g2)) out.shadow = war && !cut3 ? shadowTargets(g2, f.id) : [];
     if (seaMinesOn(g2)) out.mines = war && !held5 && !cut3 ? mineSeas(g2, f.id) : [];
     if (adrift(f)) {
-      out.held = `${passageWhy(g2, f)} ${out.ports.length ? "A harbour is open to it now: it can make for one." : "It can be scuttled."}`;
+      out.held = `${passageWhy(g2, f)} ${out.ports.length ? "A harbor is open to it now: it can make for one." : "It can be scuttled."}`;
       out.scuttle = true;
-    } else if (inPassage(f)) out.held = `${passageWhy(g2, f)} It can be turned back to ${f.passage?.fromPort ?? "the harbour it left"}.`;
+    } else if (inPassage(f)) out.held = `${passageWhy(g2, f)} It can be turned back to ${f.passage?.fromPort ?? "the harbor it left"}.`;
     else if (held5) {
       const named9 = fleetName(f);
       out.held = `${named9[0].toUpperCase()}${named9.slice(1)} was sent at the enemy this month: it stays where the battle left it until next month.`;
@@ -84518,7 +84561,7 @@
     const run = !running && !b.on ? effortsOf(g2, nat).find((e) => e.won > 0 && e.target !== b.target.id && g2.turn <= e.to) : void 0;
     if (run && x.by !== void 0 && x.by < run.to + 2) {
       out.by = run.to + 2;
-      out.stop = `I am winning ground towards ${at(g2, run.first)}. Not before ${monthName(out.by)}.`;
+      out.stop = `I am winning ground toward ${at(g2, run.first)}. Not before ${monthName(out.by)}.`;
       return;
     }
     const k = (busy ? C5.busy : 1) * (b.on ? C5.going : 1);
@@ -85583,7 +85626,7 @@
     if (client(id)) return no(CLIENT_NO);
     if (n.league) return no("Already a member.");
     const far2 = farFrom(id, members);
-    if (far2) return no(`A pact of neighbours: ${g2.nations[far2]?.name ?? "its founder"} lies in ${partName(far2)}, another part of the world.`);
+    if (far2) return no(`A pact of neighbors: ${g2.nations[far2]?.name ?? "its founder"} lies in ${partName(far2)}, another part of the world.`);
     const b = bloc(n);
     if (b) return no(`Already belongs to ${b === "axis" ? "the Axis" : "the Allies"}.`);
     const seen2 = nameOn(g2) && members.includes(g2.human ?? "") ? regardOf(g2, id) : "neutral";
@@ -85607,7 +85650,7 @@
         const shocked = founders2.some((n) => friendsOf(n.id).some((f) => g2.flags[`shock:${f.nat}`] === g2.turn - 1));
         const p = (shocked ? LEAGUE.found.shock : g2.turn > LEAGUE.found.after ? LEAGUE.found.month : 0) * leagueMul(g2);
         if (dice(g2, `found:${gp.id}`) >= p) continue;
-        found(g2, founders2, shocked ? " as the war reaches their neighbours" : "");
+        found(g2, founders2, shocked ? " as the war reaches their neighbors" : "");
         return;
       }
       return;
@@ -85654,7 +85697,7 @@
       else if (!members.length) why = "The League has fallen: none of its members is left.";
       else if (n.atWar.length) why = "The League takes in no country that is already at war.";
       else if (members.length >= LEAGUE.join.most) why = "The League is as large as it can hold together.";
-      else if (farFrom(nat, members.map((m) => m.id))) why = `The League is a pact of neighbours, and its members lie in ${partName(members[0].id)}.`;
+      else if (farFrom(nat, members.map((m) => m.id))) why = `The League is a pact of neighbors, and its members lie in ${partName(members[0].id)}.`;
       if (client(nat) && mine6 !== "league") why = CLIENT_NO;
       out.push({ id: "join", ok: why === "", why, now: mine6 === "league" });
     }
@@ -85748,7 +85791,7 @@
       const beside2 = standsWith(g2, n.id, me.id);
       if (!n.alive || atWar(g2, n.id, me.id) || !beside2.length) continue;
       const all = beside2.length > 3 ? `all ${beside2.length + 1} members` : listOf7(beside2.map((id) => theName(g2.nations[id])));
-      headline(g2, "event", `${theName(n, true)} has not moved against ${theName(me)}, and its neighbours say the League is why: war on ${theName(me)} would be war on ${all}${beside2.length > 3 ? "" : " too"}. The League makes that war dearer, not impossible.`, me.id, void 0, { head: LEAGUE_HOLDS });
+      headline(g2, "event", `${theName(n, true)} has not moved against ${theName(me)}, and its neighbors say the League is why: war on ${theName(me)} would be war on ${all}${beside2.length > 3 ? "" : " too"}. The League makes that war dearer, not impossible.`, me.id, void 0, { head: LEAGUE_HOLDS });
     }
   }
   function standsWith(g2, by2, on2) {
@@ -86330,7 +86373,7 @@
         g2.flags[`amb:ask:${a.id}`] = g2.turn;
         const where3 = weigh5(g2, a, stillHeld(g2, a)).f ? "that frontier" : a.name;
         if (shy2(a)) warning(g2, "A rival demands your ground", `${n.name} demands ${a.name} of you. ${cap14(a.why)}. It does not ${goes(a)} while your fleets and aircraft cover those waters as they do today: its admirals will not risk the crossing. Should they leave, what it weighs is the troops you keep at ${a.name}.`, a.on, groundOf4(g2, a)[0]?.id, a.nat);
-        else warning(g2, rival2(a) ? "A rival demands your ground" : "A neighbour demands your ground", `${n.name} demands ${a.name} of you. ${cap14(a.why)}. It does not ${goes(a)} while ${where3} is held as it is today: what it weighs is the troops you keep there. Take them away and it will press the demand.`, a.on, groundOf4(g2, a)[0]?.id, a.nat);
+        else warning(g2, rival2(a) ? "A rival demands your ground" : "A neighbor demands your ground", `${n.name} demands ${a.name} of you. ${cap14(a.why)}. It does not ${goes(a)} while ${where3} is held as it is today: what it weighs is the troops you keep there. Take them away and it will press the demand.`, a.on, groundOf4(g2, a)[0]?.id, a.nat);
       }
     }
     if (live7) g2.flags["hist:live"] = 1;
@@ -87659,7 +87702,7 @@
   var oddsNum = (x) => `${x >= 10 ? Math.round(x) : Math.round(x * 10) / 10}`;
   function lostWords(g2, b) {
     const place4 = g2.regions[b.reg]?.name ?? "the field";
-    return b.att ? `was thrown back from ${place4} in ${date(b.t)}, attacking at ${oddsNum(b.odds)} to 1` : `lost the defence of ${place4} in ${date(b.t)} to an attack at ${oddsNum(b.odds)} to 1`;
+    return b.att ? `was thrown back from ${place4} in ${date(b.t)}, attacking at ${oddsNum(b.odds)} to 1` : `lost the defense of ${place4} in ${date(b.t)} to an attack at ${oddsNum(b.odds)} to 1`;
   }
   function toBlame(g2, nat, st) {
     const blamed = st.blame !== void 0 && g2.turn - st.blame <= 1;
@@ -88302,7 +88345,7 @@
     if (dealOf(g2, a, b)) return `You already trade with ${the3(B3)}.`;
     if (barred2(a, b)) return `${The5(B3)} will not sign with you.`;
     if (cold(A3, B3)) return `Feeling in ${bloc(B3) === null ? the3(B3) : the3(A3)} runs too strongly against it.`;
-    if (ownHouse && housesFull(g2, a)) return "Every trading house you have is in use. A merchant quarter in a harbour town or your capital opens another.";
+    if (ownHouse && housesFull(g2, a)) return "Every trading house you have is in use. A merchant quarter in a harbor town or your capital opens another.";
     if (housesFull(g2, b)) return `${The5(B3)} has no trading house free.`;
     if (tradeRoute(g2, a, b, ctx).way === "none") return `No way is open for goods between you and ${the3(B3)}: no border, no ground at peace with you both between, and the sea is closed.`;
     return null;
@@ -89447,12 +89490,12 @@
     if (good === "oil") {
       const u = oilUse(g2, nat, asked5 === void 0), k = war ? 1 : RES.oil.need.peace;
       return [
-        { key: "fast", label: "Tanks and lorried troops", amount: u.fast * k, count: u.fastDivs },
+        { key: "fast", label: "Tanks and motorized troops", amount: u.fast * k, count: u.fastDivs },
         { key: "foot", label: "The rest of the army", amount: u.foot * k, count: u.footDivs },
         { key: "air", label: "Aircraft", amount: u.air * k, count: u.planes },
         { key: "rest", label: "Aircraft stood down", amount: u.rest * k, count: u.resting },
         { key: "sea", label: "Ships at sea", amount: u.sea * k, count: u.atSea },
-        { key: "port", label: "Ships in harbour", amount: u.port * k, count: u.inPort }
+        { key: "port", label: "Ships in harbor", amount: u.port * k, count: u.inPort }
       ].filter((l) => l.amount > 1e-9);
     }
     let home2 = 0, held5 = 0;
@@ -89758,7 +89801,7 @@
   var SHORT_OIL = (m) => {
     const s = RES.oil.short, lack = 1 - m, pc2 = (x) => Math.round(x * lack * 100);
     return [
-      `Tanks and lorried troops attack ${pc2(s.attack)}% weaker and defend ${pc2(s.defence)}% weaker`,
+      `Tanks and motorized troops attack ${pc2(s.attack)}% weaker and defend ${pc2(s.defence)}% weaker`,
       ...m < s.slowAt ? ["They lose one move a month"] : [],
       `Aircraft are worth ${pc2(s.air)}% less in every fight`,
       `The fleet is ${pc2(s.fleet)}% less fit for sea`
@@ -89990,7 +90033,7 @@
     if (!hands.some((c) => c.ap >= PRIZES.ap && c.leave === void 0)) return "The troops there have no marching time left this month: it is a month's work.";
     return null;
   }
-  var wreckWords = (g2, r, kind, months7) => kind === "oil" ? `set the oilfields of ${r.name} alight: they will burn for ${months7} months` : kind === "works" ? `blow up the factory district of ${r.name}: its ${worksOutside(r) === 1 ? "factory stands" : `${worksOutside(r)} factories stand`} idle for ${months7} months` : kind === "airfield" ? fieldRules(g2) ? `plough up the airfield at ${r.name}: no aircraft will fly from it until it is repaired` : `plough up the airfield at ${r.name}: no aircraft will fly from it for ${months7} months` : kind === "harbour" ? `block the harbour of ${townName(r)} and blow up its quays: no ship will use it for ${months7} months` : `blow up the rail junction at ${r.name}: no train runs through until engineers relay the line`;
+  var wreckWords = (g2, r, kind, months7) => kind === "oil" ? `set the oilfields of ${r.name} alight: they will burn for ${months7} months` : kind === "works" ? `blow up the factory district of ${r.name}: its ${worksOutside(r) === 1 ? "factory stands" : `${worksOutside(r)} factories stand`} idle for ${months7} months` : kind === "airfield" ? fieldRules(g2) ? `plow up the airfield at ${r.name}: no aircraft will fly from it until it is repaired` : `plow up the airfield at ${r.name}: no aircraft will fly from it for ${months7} months` : kind === "harbour" ? `block the harbor of ${townName(r)} and blow up its quays: no ship will use it for ${months7} months` : `blow up the rail junction at ${r.name}: no train runs through until engineers relay the line`;
   function tellPrize(g2, r, text, nat, parties) {
     const mine6 = g2.human !== null && parties.some((p) => p === g2.human || allied(g2, p, g2.human));
     if (mine6 || r.oil || r.cap || r.fac >= 4) headline(g2, "battle", text, nat, r.id, { arm: "land" });
@@ -90107,7 +90150,7 @@
       headline(g2, "battle", `Scorched earth: ${g2.nations[from2].adj} troops ${did} as they were driven off. ${cost}.`, from2, at11 >= 0 ? at11 : rows[0].r.id, { arm: "land", won: by2, lost: from2 });
     }
   }
-  var PLACE_WORDS = { oil: "the oilfields", works: "the factory district", airfield: "the airfield", harbour: "the harbour", junction: "the rail junction" };
+  var PLACE_WORDS = { oil: "the oilfields", works: "the factory district", airfield: "the airfield", harbour: "the harbor", junction: "the rail junction" };
   var listed8 = (kinds2) => {
     const w = kinds2.map((k) => PLACE_WORDS[k]);
     return w.length === 1 ? w[0] : `${w.slice(0, -1).join(", ")} and ${w[w.length - 1]}`;
@@ -90151,7 +90194,7 @@
       if (!hasPrize(g2, r, kind)) continue;
       const inside3 = prizeInside(g2, r, kind), holder = prizeHolder(g2, r, kind), out = prizeOut(g2, r, kind), settling = prizeSettling(g2, r, kind);
       const n = worksOutside(r);
-      const detail = kind === "works" ? `${n} of ${r.fac} ${r.fac === 1 ? "factory" : "factories"} outside the walls` : kind === "airfield" ? `room for ${airfieldsHold(g2, r.id).toLocaleString("en-US")} aircraft` : kind === "junction" ? `${railsAt(r.id).length} lines meet here` : kind === "harbour" ? inside3 ? "inside the defences: it goes with the town" : "the quays lie outside the town" : "wells and refineries";
+      const detail = kind === "works" ? `${n} of ${r.fac} ${r.fac === 1 ? "factory" : "factories"} outside the walls` : kind === "airfield" ? `room for ${airfieldsHold(g2, r.id).toLocaleString("en-US")} aircraft` : kind === "junction" ? `${railsAt(r.id).length} lines meet here` : kind === "harbour" ? inside3 ? "inside the defenses: it goes with the town" : "the quays lie outside the town" : "wells and refineries";
       const who2 = g2.nations[holder]?.adj ?? holder;
       const state = out >= 99 ? "The line is cut until engineers relay it." : out > 0 && kind === "junction" ? `Torn up in haste: the railwaymen will have it running in ${monthsWord4(out)}, engineers sooner.` : out > 0 ? `${kind === "oil" ? "Burning" : "Wrecked"}: out of use for ${monthsWord4(out)} more.` : settling ? `Taken by ${who2} troops this month: it works for them from next month.` : holder !== r.ctrl ? `In ${who2} hands with the country round the town.` : besieged(g2, r) && inside3 ? "Held with the town, and still in use." : "At work.";
       prizes2.push({ kind, name: PRIZES.names[kind], inside: inside3, holder, user: prizeUser(g2, r, kind), out, settling, detail, state });
@@ -90903,7 +90946,7 @@
     if (w.flew === g2.turn) return "It flew its strike this month: it is back aboard next month.";
     if (w.moved === g2.turn) return "It has already changed base this month.";
     if (!offShore(g2, c, r.id)) {
-      return atSea(c) ? `The ${c.name} is ${seaWhere(g2.seas[c.zone].name)}: its wing can fly ashore only to an airfield on that sea.` : c.base >= 0 ? `The ${c.name} lies at ${c.port}: from harbour its wing can fly ashore only to the airfield there.` : `The ${c.name} lies at ${c.port}, where there is no airfield for its wing to fly to.`;
+      return atSea(c) ? `The ${c.name} is ${seaWhere(g2.seas[c.zone].name)}: its wing can fly ashore only to an airfield on that sea.` : c.base >= 0 ? `The ${c.name} lies at ${c.port}: from harbor its wing can fly ashore only to the airfield there.` : `The ${c.name} lies at ${c.port}, where there is no airfield for its wing to fly to.`;
     }
     const land2 = { ...w, ship: void 0, base: -1, moved: 0 };
     const no = whyNotBase(g2, land2, r, true);
@@ -90956,7 +90999,7 @@
   function decksFor(g2, f) {
     if (!carrierRules(g2) || f.ashore === void 0) return [];
     const kind = kindOfWing(f);
-    return g2.fleets.filter((c) => c.nat === f.nat && c.ships.cv > 0 && bareOf(c, kind) > 0).map((c) => ({ fleet: c.id, name: c.name, where: atSea(c) ? seaWhere(g2.seas[c.zone].name) : `in harbour at ${c.port}`, room: bareOf(c, kind), why: whyNotAboard(g2, f, c) })).sort((a, b) => (a.why ? 1 : 0) - (b.why ? 1 : 0) || (a.fleet === f.ashore ? 0 : 1) - (b.fleet === f.ashore ? 0 : 1) || a.fleet - b.fleet);
+    return g2.fleets.filter((c) => c.nat === f.nat && c.ships.cv > 0 && bareOf(c, kind) > 0).map((c) => ({ fleet: c.id, name: c.name, where: atSea(c) ? seaWhere(g2.seas[c.zone].name) : `in harbor at ${c.port}`, room: bareOf(c, kind), why: whyNotAboard(g2, f, c) })).sort((a, b) => (a.why ? 1 : 0) - (b.why ? 1 : 0) || (a.fleet === f.ashore ? 0 : 1) - (b.fleet === f.ashore ? 0 : 1) || a.fleet - b.fleet);
   }
   function whyNoDeck(g2, f) {
     const all = decksFor(g2, f);
@@ -91036,7 +91079,7 @@
       const kind = w.kind === "bmr" ? "bmr" : "ftr";
       const n = w[kind], est = w.est[kind];
       const away2 = w.flew === g2.turn;
-      const doing3 = away2 ? "Flew its strike this month: back aboard next month" : w.mission === "rest" ? "Stood down to rest and refit" : kind === "ftr" ? atSea(c) ? `On patrol over the ships ${seaWhere(g2.seas[c.zone].name)}` : `In harbour at ${c.port}: on patrol over its fleet` : "Ranged on deck, ready for a strike";
+      const doing3 = away2 ? "Flew its strike this month: back aboard next month" : w.mission === "rest" ? "Stood down to rest and refit" : kind === "ftr" ? atSea(c) ? `On patrol over the ships ${seaWhere(g2.seas[c.zone].name)}` : `In harbor at ${c.port}: on patrol over its fleet` : "Ranged on deck, ready for a strike";
       const short = est - n;
       return {
         id: w.id,
@@ -91044,7 +91087,7 @@
         kind,
         name: w.name,
         label: kind === "ftr" ? "Carrier fighters" : "Strike aircraft",
-        brief: kind === "ftr" ? "Fleet cover · escort" : "Ships · harbours · coast",
+        brief: kind === "ftr" ? "Fleet cover · escort" : "Ships · harbors · coast",
         aircraft: n,
         est,
         ready: w.ready,
@@ -91054,7 +91097,7 @@
         lost: w.lost[kind],
         where: `Aboard the ${c.name}`,
         whyNotAshore: whyNoShore(g2, w),
-        note: short <= 0 ? "At full strength." : atSea(c) ? `${plural6(short, "aircraft", "aircraft")} short. No replacements reach a deck at sea: bring the fleet into harbour.` : `${plural6(short, "aircraft", "aircraft")} short: made up from the reserve while the fleet lies in harbour.`
+        note: short <= 0 ? "At full strength." : atSea(c) ? `${plural6(short, "aircraft", "aircraft")} short. No replacements reach a deck at sea: bring the fleet into harbor.` : `${plural6(short, "aircraft", "aircraft")} short: made up from the reserve while the fleet lies in harbor.`
       };
     });
   }
@@ -92244,8 +92287,8 @@
       ferry: 0.6
     },
     says: {
-      on: "Ships in harbour is on. A raid on a harbour goes for the battleships and carriers first and takes only a few cruisers and destroyers, and how well it goes differs from raid to raid. A computer's fleet waiting at a forward base in a tense peace spends some months at sea, carriers more often than battleships, so a raid may find the harbour half empty. Your own fleets are never moved for you.",
-      off: "Ships in harbour is off: a raid on a harbour shares its hits among all the ships there by their numbers, and can sink up to half of them.",
+      on: "Ships in harbor is on. A raid on a harbor goes for the battleships and carriers first and takes only a few cruisers and destroyers, and how well it goes differs from raid to raid. A computer's fleet waiting at a forward base in a tense peace spends some months at sea, carriers more often than battleships, so a raid may find the harbor half empty. Your own fleets are never moved for you.",
+      off: "Ships in harbor is off: a raid on a harbor shares its hits among all the ships there by their numbers, and can sink up to half of them.",
       why: {
         ferry: "ferrying aircraft to {place}",
         drill: "on exercises {where}",
@@ -92388,10 +92431,10 @@
     night: { label: "Bomb by night", what: "Bombers attack by night: few are lost, and few bombs find the factories." },
     strike: { label: "Strike shipping", what: "Bombers hunt warships and merchant ships in one sea." },
     rest: { label: "Rest and refit", what: "Stands down to refit. It gets replacements first and does not fly." },
-    ground: { label: "Raid troops", what: "Fighters and bombers go for an enemy army where it stands, and cut its organisation for the battle that follows." },
+    ground: { label: "Raid troops", what: "Fighters and bombers go for an enemy army where it stands, and cut its organization for the battle that follows." },
     fleet: { label: "Strike a fleet", what: "Bombers go for one enemy fleet at sea, with fighters if it is in their range." },
-    harbour: { label: "Raid a harbour", what: "Bombers go for the warships lying in one enemy port." },
-    town: { label: "Bomb a town", what: "Bombers go for the defences of a town an army means to take, and shake the troops inside it." },
+    harbour: { label: "Raid a harbor", what: "Bombers go for the warships lying in one enemy port." },
+    town: { label: "Bomb a town", what: "Bombers go for the defenses of a town an army means to take, and shake the troops inside it." },
     line: { label: "Bomb the line", what: "Bombers go for the fieldworks of an enemy line, and take months of digging off them before the army attacks." },
     airfield: { label: "Bomb an airfield", what: "Bombers go for the runways, hangars and fuel of one enemy airfield by day: enough bombs shut it until its owner repairs it." },
     seapatrol: { label: "Patrol a sea against submarines", what: "Bombers watch one sea for submarines all month, and fly nothing else." }
@@ -93640,7 +93683,7 @@
     return theWords(cs.length === 1 ? `${name4}'s airfield is crowded: ${tail}` : `${cs.length} of your airfields are crowded, ${name4}'s worst: ${tail}`);
   }
   var COUNT_HEAD = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
-  var harbourOf = (place4) => /\bHarbou?r$/.test(place4) ? place4 : `the harbour of ${placeName(place4)}`;
+  var harbourOf = (place4) => /\bHarbou?r$/.test(place4) ? place4 : `the harbor of ${placeName(place4)}`;
   function crowdedNews(g2) {
     var _a, _b;
     const me = g2.human;
@@ -93711,7 +93754,7 @@
       if (!t) return "Pick a fleet.";
       if (!atWar(g2, f.nat, t.nat)) return `The ${t.name} is not an enemy's.`;
       if (!surfaceShips(t)) return `The ${t.name} is submarines and nothing else: destroyers and patrols hunt those.`;
-      if (!atSea(t)) return `The ${t.name} is in harbour at ${t.port}: raid the harbour.`;
+      if (!atSea(t)) return `The ${t.name} is in harbor at ${t.port}: raid the harbor.`;
       if (!f.bmr && !escort2) return "It has no bombers.";
       if (kmToSea(g2, f, t.zone) > (escort2 ? R3.ftrRange : R3.bmrRange)) return escort2 ? "That fleet is beyond its fighters." : "That fleet is beyond its bombers.";
       return null;
@@ -93720,10 +93763,10 @@
     if (!r) return "Pick a region.";
     const d = kmTo(g2, f, target);
     if (m === "harbour") {
-      if (!carrierRules(g2)) return "Harbours are raided only in the grand campaign.";
-      if (!shipsInPort(g2, target, f.nat).length) return "No enemy warships lie in harbour there.";
+      if (!carrierRules(g2)) return "Harbors are raided only in the grand campaign.";
+      if (!shipsInPort(g2, target, f.nat).length) return "No enemy warships lie in harbor there.";
       if (!f.bmr && !escort2) return "It has no bombers.";
-      return d > (escort2 ? R3.ftrRange : R3.bmrRange) ? escort2 ? "That harbour is beyond its fighters." : "That harbour is beyond its bombers." : null;
+      return d > (escort2 ? R3.ftrRange : R3.bmrRange) ? escort2 ? "That harbor is beyond its fighters." : "That harbor is beyond its bombers." : null;
     }
     if (m === "ground") {
       if (!airWar(g2)) return "Raids on troops are flown only in the grand campaign.";
@@ -94325,7 +94368,7 @@
     if (m === "fleet") out.ships = [quarry2];
     else if (m === "harbour") out.ships = shipsInPort(g2, target, nat);
     if (m === "harbour" && !out.ships.length) {
-      out.why = "No enemy warships lie in harbour there.";
+      out.why = "No enemy warships lie in harbor there.";
       return out;
     }
     out.surprise = m === "harbour" && out.ships.some((x) => g2.flags[`war:${nat}:${x.nat}`] === g2.turn);
@@ -94580,8 +94623,8 @@
     }
     if (out.ships.length) {
       const pc2 = (x) => `${Math.round(x * 100)}%`;
-      if (out.surprise) out.lines.push({ label: "Surprise", value: "War was declared this month", effect: `The harbour is caught unready: its fighters and guns count ${pc2(CARRIERS.harbour.unready)}, and the hits are multiplied by ${CARRIERS.harbour.surprise}` });
-      if (m === "harbour") out.lines.push({ label: "In harbour", value: "Ships at anchor cannot manoeuvre", effect: `Each bomber that gets through does ${CARRIERS.harbour.hit} times the damage it would at sea` });
+      if (out.surprise) out.lines.push({ label: "Surprise", value: "War was declared this month", effect: `The harbor is caught unready: its fighters and guns count ${pc2(CARRIERS.harbour.unready)}, and the hits are multiplied by ${CARRIERS.harbour.surprise}` });
+      if (m === "harbour") out.lines.push({ label: "In harbor", value: "Ships at anchor cannot maneuver", effect: `Each bomber that gets through does ${CARRIERS.harbour.hit} times the damage it would at sea` });
       const kits = shipGuns > 0 && (shipRule(g2, "stage") || shipRule(g2, "vt")) ? out.ships.map((x) => shipKit(g2, x.nat)) : [];
       const stage = ["late", "mid", "early"].find((s) => kits.some((k) => k.stage === s));
       const shells = kits.some((k) => k.vt);
@@ -95010,7 +95053,7 @@
       }
       value += cut3 * divs3 * G5.value;
       const whom = foes.length === 1 ? foes[0].name : `the ${foes.length} corps`;
-      result = (rule ? Math.round(cut3 * 100) > 0 : cut3 > 0) ? `The raids cut the organisation of ${whom} at ${placeName(r.name)} by ${sharePct(cut3)}${foes.some((c) => c.dug) ? ", less where they are dug in" : ""}. They fight the weaker for it until they have rested.` : rule ? cut3 > 0 ? "The raids did the troops little harm." : "The raids did the troops no harm." : foes.length && through3 + low3 > 0 ? `The raids did not cut the organisation of ${whom} at ${placeName(r.name)}.` : "The aircraft found little to hit.";
+      result = (rule ? Math.round(cut3 * 100) > 0 : cut3 > 0) ? `The raids cut the organization of ${whom} at ${placeName(r.name)} by ${sharePct(cut3)}${foes.some((c) => c.dug) ? ", less where they are dug in" : ""}. They fight the weaker for it until they have rested.` : rule ? cut3 > 0 ? "The raids did the troops little harm." : "The raids did the troops no harm." : foes.length && through3 + low3 > 0 ? `The raids did not cut the organization of ${whom} at ${placeName(r.name)}.` : "The aircraft found little to hit.";
     } else {
       const S6 = AIR.damage.shipping;
       const frac = Math.min(S6.maxSink, S6.sink * (through3 / (through3 + S6.scale)));
@@ -95137,7 +95180,7 @@
     else if (m === "fleet") text = `${who} ${a.att.length === 1 ? "strikes" : "strike"} ${fleetName(a.ships[0])} ${seaAt3}. ${result} ${cap15(cost)}${dLost ? `, ${dLost} ${adj} fighters shot down` : ""}.`;
     else if (m === "harbour") text = `${who} ${a.att.length === 1 ? "raids" : "raid"} ${harbourOf(a.place)}${a.surprise ? " without warning" : ""}. ${result} ${cap15(cost)}${dLost ? `, ${dLost} ${adj} fighters shot down` : ""}.`;
     else if (m === "airfield") text = `${who} ${a.att.length === 1 ? "bombs" : "bomb"} the airfield at ${a.place}${a.surprise ? " without warning" : ""}. ${result} ${cap15(cost)}${dLost ? `, ${dLost} ${adj} aircraft destroyed` : ""}.`;
-    else if (m === "town") text = `${who} ${a.att.length === 1 ? "bombs" : "bomb"} the defences of ${townName(g2.regions[target])}. ${result} ${cap15(cost)}${dLost ? `, ${dLost} ${adj} fighters shot down` : ""}.`;
+    else if (m === "town") text = `${who} ${a.att.length === 1 ? "bombs" : "bomb"} the defenses of ${townName(g2.regions[target])}. ${result} ${cap15(cost)}${dLost ? `, ${dLost} ${adj} fighters shot down` : ""}.`;
     else if (sea) text = `${who} ${a.att.length === 1 ? "strikes" : "strike"} at shipping ${seaAt3}. ${result} ${cap15(cost)}.`;
     else if (m === "line") text = `${who} ${a.att.length === 1 ? "bombs" : "bomb"} the ${adj} fieldworks at ${a.place}. ${result} ${cap15(cost)}${dLost ? `, ${dLost} ${adj} fighters shot down` : ""}.`;
     else if (m === "ground") text = `${who} ${a.att.length === 1 ? "raids" : "raid"} the ${adj} troops at ${a.place}. ${result} ${cap15(cost)}${dLost ? `, ${dLost} ${adj} fighters shot down` : ""}.`;
@@ -95152,7 +95195,7 @@
       rep.result = text;
     }
     const full3 = !!transit || sky || notable2 || shipsSunk > 0 || m === "fleet" || m === "harbour";
-    const brief2 = m === "superiority" ? `a fight for the sky over ${a.place}` : m === "town" ? `the defences of ${townName(g2.regions[target])} bombed` : m === "airfield" ? `the airfield at ${a.place} bombed` : sea ? `shipping struck ${seaAt3}` : m === "line" ? `the ${adj} fieldworks at ${a.place} bombed` : m === "ground" ? `the ${adj} troops at ${a.place} raided` : `${a.place} bombed${night ? " by night" : ""}`;
+    const brief2 = m === "superiority" ? `a fight for the sky over ${a.place}` : m === "town" ? `the defenses of ${townName(g2.regions[target])} bombed` : m === "airfield" ? `the airfield at ${a.place} bombed` : sea ? `shipping struck ${seaAt3}` : m === "line" ? `the ${adj} fieldworks at ${a.place} bombed` : m === "ground" ? `the ${adj} troops at ${a.place} raided` : `${a.place} bombed${night ? " by night" : ""}`;
     const fought2 = { arm: "air", ...defNat && !atomLine?.hit && !nobody ? won ? { won: nat, lost: defNat } : { won: defNat, lost: nat } : {} };
     if (atomLine) text = text.replace(".  ", ". ");
     if (full3) headline(g2, "battle", text, nat, sea ? void 0 : target, fought2);
@@ -96603,7 +96646,7 @@
     note4(g2, c, what, where3, n);
   }
   var RETRAINED = ["inf", "mtn", "mot", "arm", "cav"];
-  var RETRAINED_WORDS = ["infantry", "mountain troops", "motorised infantry", "tanks", "cavalry"];
+  var RETRAINED_WORDS = ["infantry", "mountain troops", "motorized infantry", "tanks", "cavalry"];
   var TRAIT_WORDS = ["street fighting", "river crossing", "winter fighting", "fighting on rough ground"];
   function diaryText(g2, u, line) {
     const [, what, where3, n] = line;
@@ -96637,7 +96680,7 @@
         return `Back in supply at ${at11} after ${n} months cut off.`;
       case "honour": {
         const a = n ? awardOf(g2, n) : void 0;
-        return a ? `Honoured: ${awardTitle(g2, a)}.` : "Honoured.";
+        return a ? `Honored: ${awardTitle(g2, a)}.` : "Honored.";
       }
       case "named": {
         const nick = u.nick;
@@ -96787,7 +96830,7 @@
       }
       const a = xs[0].a;
       const together2 = !placed3(a) && xs.every((x) => x.a.at === a.at) && a.at >= 0;
-      news(g2, a, `${listOf9(xs.map((x) => x.a.name))} have each earned the honour '${awardTitle(g2, a)}'${together2 ? ` at ${placeName2(g2, a.kind, a.at)}` : ""}.`, together2 || placed3(a) ? xs[0].region : void 0);
+      news(g2, a, `${listOf9(xs.map((x) => x.a.name))} have each earned the honor '${awardTitle(g2, a)}'${together2 ? ` at ${placeName2(g2, a.kind, a.at)}` : ""}.`, together2 || placed3(a) ? xs[0].region : void 0);
     }
   }
   function earn(g2, kind, u, at11, extra = {}) {
@@ -97333,8 +97376,8 @@
   }
   function whyNotCash(g2, a, how) {
     if (a.nat !== g2.human) return "This is not your unit.";
-    if (a.old) return "This honour was earned by the formation that carried the name before. It is a ribbon now, and no more.";
-    if (a.cash) return a.cash === "bonds" ? "This honour has already been home on a bond tour." : "The men who earned this honour are already at the schools.";
+    if (a.old) return "This honor was earned by the formation that carried the name before. It is a ribbon now, and no more.";
+    if (a.cash) return a.cash === "bonds" ? "This honor has already been home on a bond tour." : "The men who earned this honor are already at the schools.";
     const u = unitOf2(g2, a.kind, a.unit);
     if (!u) return "The unit no longer exists.";
     if (a.kind === "fleet" && how === "school") return "A fleet cannot be spared to the schools.";
@@ -97388,7 +97431,7 @@
       const f = u;
       f.ready = Math.max(a.kind === "air" ? 0.3 : 0, f.ready - C5.ready);
       note4(g2, f, how, -1);
-      headline(g2, "info", `The men of ${f.name} who earned its honour go home ${how === "bonds" ? "on a bond tour" : "to the training schools"}. ${gain}`, a.nat);
+      headline(g2, "info", `The men of ${f.name} who earned its honor go home ${how === "bonds" ? "on a bond tour" : "to the training schools"}. ${gain}`, a.nat);
     }
     a.cash = how;
     a.cashed = g2.turn;
@@ -98179,7 +98222,7 @@
     const out = [];
     if (hit.works >= 0.5) out.push(done ? `The ${by2} broke down ${Math.round(hit.works)}% of the works of ${name4}: troops inside now fight ${stronger(hit.bonusAfter)} stronger, not ${stronger(hit.bonus)}.` : `Should break down about ${Math.round(hit.works)}% of the works of ${name4}: troops inside would then fight ${stronger(hit.bonusAfter)} stronger, not ${stronger(hit.bonus)}.`);
     else out.push(hit.share > 0 && (g2.flags[`breach:${r.id}`] ?? 0) >= breachCeiling(by2 === "bombs" ? "raid" : "shell") - 0.5 ? `The works of ${name4} are already broken down as far as ${by2} can break them.` : done ? `The ${by2} did little to the works of ${name4}.` : `Too little weight to break down the works of ${name4}.`);
-    if (hit.corps && hit.org >= 5e-3) out.push(done ? `The garrison lost ${Math.round(hit.org * 100)}% of its organisation.` : `The garrison should lose about ${Math.round(hit.org * 100)}% of its organisation.`);
+    if (hit.corps && hit.org >= 5e-3) out.push(done ? `The garrison lost ${Math.round(hit.org * 100)}% of its organization.` : `The garrison should lose about ${Math.round(hit.org * 100)}% of its organization.`);
     if (hit.guard >= 1) out.push(done ? `About ${Math.round(hit.guard)}% of the town guard is out of action.` : `About ${Math.round(hit.guard)}% of the town guard should be put out of action.`);
     if (!done && !besieged(g2, r)) out.push(`Left alone, the town mends ${SIEGE.breach.mend}% of its works a month: follow the raid with the army.`);
     return out.join(" ");
@@ -98208,20 +98251,20 @@
       const closed = ringClosed(g2, r);
       const his2 = !!g2.human && allied(g2, r.ctrl, g2.human);
       const seas = bySea2 ? feedingSeas(g2, r, walk2).map((z) => g2.seas[z].name) : [];
-      lines2.push(bySea2 ? `Ships still reach the harbour${seas.length ? ` by ${seaWhatList(seas)}` : ""}: the town cannot be starved while they do.${byBook ? " Food comes in across the lake as well, so closing the sea would not starve it." : his2 ? ` Keep ${seas.length > 1 ? "those waters" : "that water"} open: once an enemy fleet can close ${seas.length > 1 ? "them" : "it"}, its stores start running down.` : ` A fleet at sea there, strong enough to close ${seas.length > 1 ? "those waters" : "that water"} to them, starts its stores running down.`}` : byBook ? "Food still comes in across the lake: however close the ring, the town is not starved while no player's troops stand in it." : !closed ? `The ring is not closed: a road out is still open, and the army round it is too weak to shut it in alone. Its stores are not running down.${his2 ? "" : " Take the ground next door, or bring more troops up beside it."}` : left2 > 0 ? `Closely invested. Its stores will feed the defenders ${left2 === 1 ? "one more month" : `${left2} more months`}; after that they go hungry.` : inside3 ? "Its stores are gone: the garrison is starving, and loses men and heart every month." : "Its stores are gone: it is about to give in.");
+      lines2.push(bySea2 ? `Ships still reach the harbor${seas.length ? ` by ${seaWhatList(seas)}` : ""}: the town cannot be starved while they do.${byBook ? " Food comes in across the lake as well, so closing the sea would not starve it." : his2 ? ` Keep ${seas.length > 1 ? "those waters" : "that water"} open: once an enemy fleet can close ${seas.length > 1 ? "them" : "it"}, its stores start running down.` : ` A fleet at sea there, strong enough to close ${seas.length > 1 ? "those waters" : "that water"} to them, starts its stores running down.`}` : byBook ? "Food still comes in across the lake: however close the ring, the town is not starved while no player's troops stand in it." : !closed ? `The ring is not closed: a road out is still open, and the army round it is too weak to shut it in alone. Its stores are not running down.${his2 ? "" : " Take the ground next door, or bring more troops up beside it."}` : left2 > 0 ? `Closely invested. Its stores will feed the defenders ${left2 === 1 ? "one more month" : `${left2} more months`}; after that they go hungry.` : inside3 ? "Its stores are gone: the garrison is starving, and loses men and heart every month." : "Its stores are gone: it is about to give in.");
       if (crew) lines2.push(`Its fortress crews live on their works' own stores: ${crew.left === 1 ? "one month" : `${crew.left} months`} of them left. When they run out the crews give in, whatever the town's own stores.`);
       if (closed && r.cap && r.owner === r.ctrl) {
         const sat = Math.max(0, g2.turn - investedOn(g2, r));
         lines2.push(sat >= SIEGE.capitalYear ? `Shut in for ${months4(sat)}, the government has lost its hold on the country: the capital counts as lost when it reckons whether to fight on.` : `A government shut in its capital loses its hold on the country month by month. After ${months4(SIEGE.capitalYear)} of siege the capital counts as lost, whether it has fallen or not.`);
       }
     } else if (!trueReach(g2)) {
-      lines2.push(`Closely invested, its stores would feed the defenders for ${months4(stores3)}${r.port ? ", and for as long as ships can reach its harbour" : ""}.`);
+      lines2.push(`Closely invested, its stores would feed the defenders for ${months4(stores3)}${r.port ? ", and for as long as ships can reach its harbor" : ""}.`);
     } else {
       const eaten = Math.min(stores3, keptAtOpening(g2, r)), would = stores3 - eaten;
-      if (would <= 0) lines2.push(`Closely invested, its defenders would go hungry at once: its stores have been eaten with no ship coming in${r.port ? ", and only ships reaching its harbour could feed them" : ""}.`);
+      if (would <= 0) lines2.push(`Closely invested, its defenders would go hungry at once: its stores have been eaten with no ship coming in${r.port ? ", and only ships reaching its harbor could feed them" : ""}.`);
       else {
         const ate = monthsSaid(eaten);
-        lines2.push(`Closely invested, its stores would feed the defenders for ${monthsSaid(would)}${r.port ? ", and for as long as ships can reach its harbour" : ""}.` + (eaten > 0 ? ` ${ate[0].toUpperCase()}${ate.slice(1)} of its stores ${eaten === 1 ? "has" : "have"} been eaten with no ship coming in.` : ""));
+        lines2.push(`Closely invested, its stores would feed the defenders for ${monthsSaid(would)}${r.port ? ", and for as long as ships can reach its harbor" : ""}.` + (eaten > 0 ? ` ${ate[0].toUpperCase()}${ate.slice(1)} of its stores ${eaten === 1 ? "has" : "have"} been eaten with no ship coming in.` : ""));
       }
     }
     return {
@@ -98407,14 +98450,14 @@
       const foe = (id) => !allied(g2, from2, fieldCtrl(g2, g2.regions[id]));
       const first2 = p.main.length ? p.main : p.targets;
       const blow3 = first2.filter(foe), more = p.targets.filter((id) => foe(id) && !first2.includes(id));
-      const fall2 = blow3.length ? `the blow is to fall on ${places3(g2, blow3)}` : more.length ? `its first objectives are taken, and it presses on towards ${places3(g2, more)}` : first2.length ? `the places it names, ${places3(g2, first2)}, are taken` : "no place is named";
+      const fall2 = blow3.length ? `the blow is to fall on ${places3(g2, blow3)}` : more.length ? `its first objectives are taken, and it presses on toward ${places3(g2, more)}` : first2.length ? `the places it names, ${places3(g2, first2)}, are taken` : "no place is named";
       if (p.strike !== void 0) {
         const name4 = p.name.replace(/^The /, "the ");
         const when4 = p.massing ? `Its army masses in ${turnToDate(p.issued).label} and strikes from ${turnToDate(p.strike).label}` : "Its attacks are under way";
         return theWords(`${dated2} ${who}'s main effort, ${name4}: ${fall2}. ${when4}, until ${turnToDate(p.last ?? p.strike).label}.${rest}`);
       }
       const way = p.axis.filter(foe);
-      const axis2 = blow3.length && way.length > 1 ? `, the armoured thrust by way of ${places3(g2, way)}` : "";
+      const axis2 = blow3.length && way.length > 1 ? `, the armored thrust by way of ${places3(g2, way)}` : "";
       return theWords(`${dated2} ${who} on the offensive${foes ? ` against ${foes}` : ""}: ${fall2}${axis2}.${rest}`);
     }
     const fast = p.fast.length ? ` Its fast troops are being gathered at ${places3(g2, p.fast, 2)} for a later stroke.` : "";
@@ -102773,8 +102816,8 @@
   }
   var pct11 = (x) => `${Math.round(x * 100)}%`;
   var FIELD_RULE = {
-    armour: (p) => `Armoured and motorised corps fight ${p} harder.`,
-    infantry: (p) => `Every corps that is not armoured or motorised fights ${p} harder.`,
+    armour: (p) => `Armored and motorized corps fight ${p} harder.`,
+    infantry: (p) => `Every corps that is not armored or motorized fights ${p} harder.`,
     doctrine: (p) => `Every corps attacks ${p} harder.`,
     fighters: (p) => `Fighters fight ${p} harder.`,
     bombers: (p) => `Bombers that get through do ${p} more damage.`,
@@ -102783,8 +102826,8 @@
     industry: (p) => `Earnings up ${p}.`
   };
   var UNLOCK_RULE = {
-    "corps:arm": "Armoured corps can be raised.",
-    "corps:mot": "Motorised corps can be raised.",
+    "corps:arm": "Armored corps can be raised.",
+    "corps:mot": "Motorized corps can be raised.",
     "ship:cv": "Aircraft carriers can be laid down.",
     para: "Airborne corps can be raised."
   };
@@ -102830,7 +102873,7 @@
   }
   var ATOM_RULE = {
     1: "The first step of the atomic project. It does nothing at the front.",
-    2: "The atomic plants can be started: they take a share of the earnings every month for years towards one great bill. A large industry finishes them in about two years; a small one never does.",
+    2: "The atomic plants can be started: they take a share of the earnings every month for years toward one great bill. A large industry finishes them in about two years; a small one never does.",
     3: "Once the plants are finished, the atomic bomb is ready, and after it one more every two months while the plants keep making them. A bomb is carried by a raid of four-engined bombers on an enemy city that is not a capital."
   };
   function techRule(t, g2, nat) {
@@ -103914,7 +103957,7 @@
     };
   }
   var MISSION_TEXT = {
-    watch: { label: "Watch and report", doing: "watching", text: "Reports every army in the province and the provinces around it: each corps, its kind and its strength. In the province itself the agent also reports what is on order there and which air fleets are based there, and your armies attack it harder for knowing its defences." },
+    watch: { label: "Watch and report", doing: "watching", text: "Reports every army in the province and the provinces around it: each corps, its kind and its strength. In the province itself the agent also reports what is on order there and which air fleets are based there, and your armies attack it harder for knowing its defenses." },
     books: { label: "Read the books", doing: "reading the government's books", text: "In a capital: the government's treasury and income, the true size of its army, what it has on order, what its laboratories are working on and what is in its depots." },
     factory: { label: "Wreck a factory", doing: "preparing to wreck a factory", text: "One working factory is put out of action until engineers rebuild it. Tried once, next month, and then the agent must lie low." },
     rail: { label: "Cut the railway", doing: "preparing to cut the railway", text: "The track is blown. No train runs through the province until engineers relay it. Tried once, next month, and then the agent must lie low." },
@@ -104279,7 +104322,7 @@
         if (base <= 0 || draw16(g2, g2.turn, "hunt", a.id, f.id) >= clamp13((base + SECRET.hunters.skill * (skillOf(a) - 1)) * boost, 0, 0.95)) continue;
         f.found = g2.turn;
         const F2 = g2.nations[f.nat], at11 = g2.regions[f.reg];
-        const text = f.kind === "watch" ? `Agent ${a.name} uncovers ${aAn3(F2?.adj ?? "enemy")} ${F2?.adj ?? "enemy"} agent watching your defences at ${at11.name}. Arrest the agent: until you do, attacks there by ${F2 ? theName(F2) : "the enemy"} and its allies go in harder.` : f.kind === "arms" ? `Agent ${a.name} uncovers ${aAn3(F2?.adj ?? "enemy")} ${F2?.adj ?? "enemy"} agent meeting the partisans at ${at11.name}. Arrest the agent before the rifles come.` : `Agent ${a.name} uncovers ${aAn3(F2?.adj ?? "enemy")} ${F2?.adj ?? "enemy"} agent at ${at11.name}. Arrest the agent before they strike.`;
+        const text = f.kind === "watch" ? `Agent ${a.name} uncovers ${aAn3(F2?.adj ?? "enemy")} ${F2?.adj ?? "enemy"} agent watching your defenses at ${at11.name}. Arrest the agent: until you do, attacks there by ${F2 ? theName(F2) : "the enemy"} and its allies go in harder.` : f.kind === "arms" ? `Agent ${a.name} uncovers ${aAn3(F2?.adj ?? "enemy")} ${F2?.adj ?? "enemy"} agent meeting the partisans at ${at11.name}. Arrest the agent before the rifles come.` : `Agent ${a.name} uncovers ${aAn3(F2?.adj ?? "enemy")} ${F2?.adj ?? "enemy"} agent at ${at11.name}. Arrest the agent before they strike.`;
         note(g2, a, f.reg, "uncovered", text, true);
         headline(g2, "event", text, nat, f.reg);
         learn2(g2, a, 1);
@@ -104362,7 +104405,7 @@
     const d = doubleIn(g2, f.nat, nat);
     if (!d) return;
     f.found = g2.turn;
-    const text = `Double agent ${d.name} warns of a new ${g2.nations[f.nat].adj} agent ${f.kind === "watch" ? "watching your defences " : f.kind === "arms" ? "meeting the partisans " : ""}at ${g2.regions[f.reg].name}.`;
+    const text = `Double agent ${d.name} warns of a new ${g2.nations[f.nat].adj} agent ${f.kind === "watch" ? "watching your defenses " : f.kind === "arms" ? "meeting the partisans " : ""}at ${g2.regions[f.reg].name}.`;
     note(g2, { name: d.name, nat }, f.reg, "warned", text, true);
     headline(g2, "event", text, nat, f.reg);
   }
@@ -104435,7 +104478,7 @@
       const d = doubleIn(g2, f.nat, nat), at11 = g2.regions[to];
       if (d) {
         f.found = g2.turn;
-        const text = `Double agent ${d.name} warns that the ${F2.adj} agent ${seen2 ? "uncovered " : ""}at ${was.name} now watches your defences at ${at11.name}.`;
+        const text = `Double agent ${d.name} warns that the ${F2.adj} agent ${seen2 ? "uncovered " : ""}at ${was.name} now watches your defenses at ${at11.name}.`;
         note(g2, { name: d.name, nat }, to, "warned", text, true);
         headline(g2, "event", text, nat, to);
       } else if (seen2) {
@@ -104589,7 +104632,7 @@
     return ordersKnown(g2, viewer).map((o) => {
       const t = g2.regions[o.target], F2 = g2.nations[o.nat];
       const when4 = o.turn > g2.turn ? "next month" : "this month";
-      const state = o.done === "flown" ? " Flown." : o.done === "lapsed" ? " Cancelled." : "";
+      const state = o.done === "flown" ? " Flown." : o.done === "lapsed" ? " Canceled." : "";
       return { text: `${F2.adj} bombers from ${placeName(g2.regions[o.field].name)} against ${placeName(t.name)} ${when4}, ${o.mission === "night" ? "by night" : "by day"}, about ${o.bombers.toLocaleString("en-US")}: read by Agent ${o.agent}.${state}`, target: o.target, turn: o.turn, done: o.done };
     });
   }
@@ -104737,9 +104780,9 @@
     const k = SMALLER(), ready4 = WATCHERS().ready;
     const smaller = everyoneOn(g2) ? `, a smaller country ${k === 0.5 ? "half as many" : `${Math.round(k * 100)}% as many`}` : "";
     const from2 = ready4 <= 1 ? "from the month after they arrive" : `from ${countWord2(ready4)} months after they arrive`;
-    return `The enemy's services send agents to watch your front as well as saboteurs. Each great power at war with you sends up to about one ${Math.round(1 / each3) <= 1 ? "a month" : `every ${countWord2(Math.round(1 / each3))} months`}${smaller}, most of them watchers. A service sends no more watchers once it has as many agents on your ground as it can spare, or once every province of your front has one, until some are arrested, turned or move on. With no land front they watch your coast facing the enemy. A watcher maps the defences of the province they are in: ${from2}, attacks there by their country and its allies go in ${Math.round(WATCHERS().attack * 100)}% harder, until they are arrested. Guards do not stop watchers: put an agent at home on HUNT ENEMY AGENTS on your front to find them. When a battle for a province you still hold says the enemy knew your defences, a watcher is there.`;
+    return `The enemy's services send agents to watch your front as well as saboteurs. Each great power at war with you sends up to about one ${Math.round(1 / each3) <= 1 ? "a month" : `every ${countWord2(Math.round(1 / each3))} months`}${smaller}, most of them watchers. A service sends no more watchers once it has as many agents on your ground as it can spare, or once every province of your front has one, until some are arrested, turned or move on. With no land front they watch your coast facing the enemy. A watcher maps the defenses of the province they are in: ${from2}, attacks there by their country and its allies go in ${Math.round(WATCHERS().attack * 100)}% harder, until they are arrested. Guards do not stop watchers: put an agent at home on HUNT ENEMY AGENTS on your front to find them. When a battle for a province you still hold says the enemy knew your defenses, a watcher is there.`;
   }
-  var HUNT_WATCH_TEXT = "Searches this province and the provinces around it for the other side's agents. An enemy agent uncovered can be arrested before they strike or, if they are watching your defences, before they help more of the enemy's attacks.";
+  var HUNT_WATCH_TEXT = "Searches this province and the provinces around it for the other side's agents. An enemy agent uncovered can be arrested before they strike or, if they are watching your defenses, before they help more of the enemy's attacks.";
   var TURNED_HELP = "An agent abroad can be turned by the enemy and go on reporting as if nothing had happened. A turned agent's reports are too good to be true: quiet months and weak enemy forces, sabotage that leaves no new damage on the map, month after month, books that show a small army, no orders ever found. Bring a doubtful agent home: they will soon be found out.";
   function viewOf3(g2, a) {
     const r = g2.regions[a.reg], out = abroad3(g2, a), work2 = atWork(g2, a);
@@ -104828,7 +104871,7 @@
           reg: f.reg,
           where: g2.regions[f.reg].name,
           watch: f.kind === "watch",
-          text: `${aAn3(g2.nations[f.nat]?.adj ?? "enemy", true)} ${g2.nations[f.nat]?.adj ?? "enemy"} agent ${f.kind === "watch" ? "watching your defences " : ""}${inOrAt(g2.regions[f.reg])}, uncovered ${f.found === g2.turn ? "this month" : "earlier"}`,
+          text: `${aAn3(g2.nations[f.nat]?.adj ?? "enemy", true)} ${g2.nations[f.nat]?.adj ?? "enemy"} agent ${f.kind === "watch" ? "watching your defenses " : ""}${inOrAt(g2.regions[f.reg])}, uncovered ${f.found === g2.turn ? "this month" : "earlier"}`,
           then: f.kind === "watch" ? `${f.strike > g2.turn ? `${f.strike - g2.turn === 1 ? "From next month" : `In ${countWord2(f.strike - g2.turn)} months`}, until they are arrested, attacks` : "Until they are arrested, attacks"} there by ${g2.nations[f.nat] ? theName(g2.nations[f.nat]) : "the enemy"} and its allies go in ${Math.round(WATCHERS().attack * 100)}% harder.` : f.kind === "arms" ? "Rifles are dropped to the partisans there unless the agent is arrested." : "The agent strikes unless they are arrested."
         }))
       } : {},
@@ -106112,7 +106155,7 @@
   };
   function harbourWrecked(g2, p) {
     const out = prizeOut(g2, p, "harbour");
-    return out > 0 ? `The harbour of ${placeName(p.name)} is wrecked: no ship will use it for ${out === 1 ? "a month" : `${out} months`} more.` : null;
+    return out > 0 ? `The harbor of ${placeName(p.name)} is wrecked: no ship will use it for ${out === 1 ? "a month" : `${out} months`} more.` : null;
   }
   function witheredAboard(g2, cs) {
     const l = cs.map((c) => c.name), who = l.length === 1 ? l[0] : `${l.slice(0, -1).join(", ")} and ${l[l.length - 1]}`;
@@ -106467,11 +106510,11 @@
       value: contestedT ? "contested" : openT ? "stays open" : "can be closed",
       effect: contestedT ? "yours today, but he can bring enough to fight you for it" : openT ? "the supply ships reach the force" : cutOffSaid(island, months7)
     });
-    if (!to.port) lines2.push({ label: "A harbour", value: `none at ${to.name}`, effect: "the force is fed only once it holds a port on an open sea" });
+    if (!to.port) lines2.push({ label: "A harbor", value: `none at ${to.name}`, effect: "the force is fed only once it holds a port on an open sea" });
     else if (hasPrize(g2, to, "harbour") && to.ctrl !== nat && !allied(g2, nat, to.ctrl)) {
       const wait = PRIZES.burn.months.harbour;
       lines2.push({
-        label: `The harbour at ${to.name}`,
+        label: `The harbor at ${to.name}`,
         value: "may be wrecked",
         effect: `if its defenders blow up the quays as they go, no ship feeds the force through them for about ${wait === 1 ? "a month" : `${wait} months`}: tanks or airborne troops in the landing leave them less time for it, and an engineer corps ashore has the quays working in about half the time`
       });
@@ -106506,7 +106549,7 @@
     for (const d of ds) {
       if (d.ships >= 0.5) lines2.push({ label: `Enemy strength at sea ${seaWhere(name4(d.z))}`, value: round3(d.ships), effect: "hunt the troopships" });
       if (d.air >= 0.5) lines2.push({ label: `Enemy air strength over ${seaWhat(name4(d.z))}`, value: round3(d.air), effect: "count for half against ships under way" });
-      if (d.last && d.sortie >= 0.5) lines2.push({ label: "Enemy strength that will come out", value: round3(d.sortie), effect: "from harbours on these seas and the seas next to them" });
+      if (d.last && d.sortie >= 0.5) lines2.push({ label: "Enemy strength that will come out", value: round3(d.sortie), effect: "from harbors on these seas and the seas next to them" });
       if (d.last) lines2.push({ label: `The sky over ${to.name}`, value: sky === "ours" ? "yours" : sky === "denied" ? "held by enemy fighters" : "nobody holds it", effect: sky === "ours" ? `keeps ${Math.round((1 - AIR.sky.seaFoe) * 100)}% of them off the troopships` : sky === "denied" ? "no invasion fleet can cross under them" : fly2 ? "no help to either side" : "out of reach of your fighters from any airfield you hold" });
       if (d.hunters > 0 || d.last) lines2.push({ label: `Your strength ${seaWhere(name4(d.z))}`, value: `${round3(d.own.ships)} at sea and ${round3(d.own.air)} in the air`, effect: d.own.total >= 0.5 ? "each counts double against the hunters" : "nothing covers the troopships" });
     }
@@ -106522,7 +106565,7 @@
       };
       if (fly2 && skyWon !== null) tell8("sky", fly2.how === "now" ? `Win the sky over ${to.name} with a fight for the sky flown by your fighters` : `Bring fighters up to the airfields of ${g2.regions[fly2.base].name} and win the sky over ${to.name}`, skyWon);
       if (more >= 1) tell8("sea", `Send ${cover4.length === 1 ? cover4[0].name : `your ${cover4.length} fleets in reach`} to patrol ${seaWhat(name4(worst2.z))}`, caughtIn(seaDangers(g2, nat, path, to, { more, at: worst2.z })));
-      if (foes) tell8("fleets", "Beat the enemy fleets within reach, or strike them in harbour, so that none comes out", caughtIn(seaDangers(g2, nat, path, to, { beaten: true })));
+      if (foes) tell8("fleets", "Beat the enemy fleets within reach, or strike them in harbor, so that none comes out", caughtIn(seaDangers(g2, nat, path, to, { beaten: true })));
       if (helps.length > 1) {
         const rest = () => caughtIn(seaDangers(g2, nat, path, to, { more: more >= 1 ? more : 0, at: worst2.z, beaten: foes }));
         tell8("all", "All of these together", helps.some((h) => h.id === "sky") ? withSky(g2, to.id, nat, rest) : rest());
@@ -106806,7 +106849,7 @@
         const sky = ours2.length ? "" : lookAcross(g2, att, seen2.quay, seen2.coast, skyReach(g2, att))?.account.sky ?? "";
         const what = ours2.length ? `${seen2.coast.name} is within their reach, and a landing could come as soon as next month.` : sky === "denied" ? `${seen2.coast.name} is within their reach, but no landing force can cross while your fighters hold the sky over it, as they do now.` : `${seen2.coast.name} is within their reach, and they could try a landing as soon as next month. The watch cannot tell whether they mean to: troops often wait on a quay and sail nowhere.`;
         warning(g2, "Coast watch", `The coast watch reports ${n.adj} shipping gathering at ${harbourName(seen2.quay)}, with troops on the quays: enough to carry ${force5}. ${what}`, d, seen2.coast.id, att);
-      } else if (att === g2.human) headline(g2, "info", `${x.adj} coast watchers have seen your shipping and troops gather at ${harbourName(seen2.quay)}: ${x.name} expects a landing and is manning its harbours.`, att, seen2.quay.id);
+      } else if (att === g2.human) headline(g2, "info", `${x.adj} coast watchers have seen your shipping and troops gather at ${harbourName(seen2.quay)}: ${x.name} expects a landing and is manning its harbors.`, att, seen2.quay.id);
     }
   }
   function baseSeas(g2, f) {
@@ -106923,7 +106966,7 @@
   function cutOffLine(g2, f) {
     if (!cutOff(g2, f)) return "";
     const r = harbourFor(g2, f), gate = shutBetween(g2, f);
-    return `Cut off${gate ? `: ${gateIs(gate)} shut to it` : ""}. ${r ? `Nearest friendly harbour on its side: ${r.name}.` : "No friendly harbour on its side can take it."}`;
+    return `Cut off${gate ? `: ${gateIs(gate)} shut to it` : ""}. ${r ? `Nearest friendly harbor on its side: ${r.name}.` : "No friendly harbor on its side can take it."}`;
   }
   function cutOffHomeTip(g2, f) {
     const r = cutOff(g2, f) ? harbourFor(g2, f) : null;
@@ -106940,7 +106983,7 @@
       if (g2.flags[key10] !== void 0 || !(keptByHand(g2, f) || byHand(g2, nat, "navy"))) continue;
       g2.flags[key10] = g2.turn;
       const r = harbourFor(g2, f), gate = shutBetween(g2, f);
-      headline(g2, "info", r && r.id === f.base ? `${cap22(fleetName(f))} is cut off in the ${g2.seas[f.zone].name}${gate ? `: ${gateIs(gate)} shut to it` : ""}. Send it to harbour and it comes in to ${r.name} on this side of the strait, and keeps its base there.` : `${cap22(fleetName(f))} is cut off in the ${g2.seas[f.zone].name}${gate ? `: ${gateIs(gate)} shut to it` : ""}, so it cannot sail home to ${f.port}. ${r ? `Send it to harbour and it makes for ${r.name}, the nearest friendly harbour it can reach, or move its base on its page.` : "No friendly harbour on its side of the strait can take it: it stays at sea."}`, nat);
+      headline(g2, "info", r && r.id === f.base ? `${cap22(fleetName(f))} is cut off in the ${g2.seas[f.zone].name}${gate ? `: ${gateIs(gate)} shut to it` : ""}. Send it to harbor and it comes in to ${r.name} on this side of the strait, and keeps its base there.` : `${cap22(fleetName(f))} is cut off in the ${g2.seas[f.zone].name}${gate ? `: ${gateIs(gate)} shut to it` : ""}, so it cannot sail home to ${f.port}. ${r ? `Send it to harbor and it makes for ${r.name}, the nearest friendly harbor it can reach, or move its base on its page.` : "No friendly harbor on its side of the strait can take it: it stays at sea."}`, nat);
     }
   }
   function sail(g2, f, zone, stance2, lane) {
@@ -107203,7 +107246,7 @@
       f.zone = f.home;
       f.stance = "port";
       g2.supplyDirty = true;
-      headline(g2, "info", `${cap22(fleetName(f))} turns back, and is in harbour at ${f.port} again.`, f.nat, f.base);
+      headline(g2, "info", `${cap22(fleetName(f))} turns back, and is in harbor at ${f.port} again.`, f.nat, f.base);
     }
     syncWings(g2);
     return true;
@@ -107297,7 +107340,7 @@
     if (!hits.length) return "";
     const n = hits.reduce((s, e) => s + e.n, 0), r = safeHarbour(g2, f);
     const lost = n ? `${n === 1 ? "one ship" : `${numberWord2(n)} ships`} lost there this month and last` : "struck there this month or last";
-    return `Struck at anchor at ${f.port}: ${lost}. ${r ? `Nearest friendly harbour out of the strikers' reach: ${r.name}${voyageMonths(g2, f, r) ? `, ${voyageMonths(g2, f, r) + 1} months away` : ""}.` : "No friendly harbour is out of the strikers' reach: fighters over the harbour keep them off."}`;
+    return `Struck at anchor at ${f.port}: ${lost}. ${r ? `Nearest friendly harbor out of the strikers' reach: ${r.name}${voyageMonths(g2, f, r) ? `, ${voyageMonths(g2, f, r) + 1} months away` : ""}.` : "No friendly harbor is out of the strikers' reach: fighters over the harbor keep them off."}`;
   }
   function withdraws(g2, f) {
     if (!anchorStrikes(g2, f).length || g2.flags[`withArmy:${f.id}`]) return false;
@@ -107492,12 +107535,12 @@
     g2.flags[k] = g2.turn;
     if (told4 !== void 0 && told4 >= g2.turn - 2) return;
     const r = safeHarbour(g2, f);
-    headline(g2, "info", `${cap22(fleetName(f))} is struck from the air at anchor at ${f.port}. You keep it under your own orders, so it stays there: ${r ? `the nearest friendly harbour out of the strikers' reach is ${r.name}, and its page offers the move.` : "no friendly harbour is out of the strikers' reach, and fighters over the harbour keep them off."}`, f.nat, f.base);
+    headline(g2, "info", `${cap22(fleetName(f))} is struck from the air at anchor at ${f.port}. You keep it under your own orders, so it stays there: ${r ? `the nearest friendly harbor out of the strikers' reach is ${r.name}, and its page offers the move.` : "no friendly harbor is out of the strikers' reach, and fighters over the harbor keep them off."}`, f.nat, f.base);
   }
   var cameIn = (g2, f) => g2.flags[`fin:${f.id}`] === g2.turn && !atSea(f);
   function passageWhy(g2, f) {
     const p = f.passage;
-    if (adrift(f)) return `${cap22(fleetName(f))} has no harbour it can reach: it waits at sea ${seaWhere(g2.seas[f.zone]?.name ?? "sea")}, open to attack, and strikes, patrols and escorts nothing until one opens.`;
+    if (adrift(f)) return `${cap22(fleetName(f))} has no harbor it can reach: it waits at sea ${seaWhere(g2.seas[f.zone]?.name ?? "sea")}, open to attack, and strikes, patrols and escorts nothing until one opens.`;
     const due = p ? `, due in ${turnToDate(p.due).label}` : "";
     return `${cap22(fleetName(f))} is in passage to ${f.port}, at sea on the way${due}: it strikes, patrols and escorts nothing until it comes in.`;
   }
@@ -107568,7 +107611,7 @@
       g2.flags[`fin:${f.id}`] = g2.turn;
       g2.supplyDirty = true;
       syncWings(g2);
-      headline(g2, "info", p.back ? `${cap22(fleetName(f))} is back in harbour at ${f.port}, ${months7 === 1 ? "a month" : `${months7} months`} after it turned back.` : `${cap22(fleetName(f))} comes in to its new base at ${f.port} after ${months7 === 1 ? "a month" : `${months7} months`} in passage.`, nat, f.base);
+      headline(g2, "info", p.back ? `${cap22(fleetName(f))} is back in harbor at ${f.port}, ${months7 === 1 ? "a month" : `${months7} months`} after it turned back.` : `${cap22(fleetName(f))} comes in to its new base at ${f.port} after ${months7 === 1 ? "a month" : `${months7} months`} in passage.`, nat, f.base);
     }
   }
   var toughAt = (c, dc) => NAVY.classes[c].tough / (c === "ss" ? 1 : dc);
@@ -108411,7 +108454,7 @@
       }
       if (look) look.cost = cost;
       const first2 = h.fleets.find(atSea) ?? h.fleets[0];
-      const who = groups.length ? `Destroyers of ${fleetName(groups[0])}` : first2 ? `${atSea(first2) ? "The escorts" : "The harbour patrols"} of ${fleetName(first2)}` : `${g2.nations[nat].adj} aircraft`;
+      const who = groups.length ? `Destroyers of ${fleetName(groups[0])}` : first2 ? `${atSea(first2) ? "The escorts" : "The harbor patrols"} of ${fleetName(first2)}` : `${g2.nations[nat].adj} aircraft`;
       const told4 = !g2.human || g2.human === nat || allied(g2, g2.human, nat) || quarry2.some((f) => f.nat === g2.human);
       const subsSunk = `${sunk} ${g2.nations[quarry2[0].nat].adj} submarine${sunk === 1 ? "" : "s"}`;
       const sinks = groups.length || !first2 || atSea(first2) || sunk !== 1 ? subsSunk : `${aAn(g2.nations[quarry2[0].nat].adj)} ${g2.nations[quarry2[0].nat].adj} submarine`;
@@ -108633,8 +108676,8 @@
     delete f.shadowAt;
     g2.supplyDirty = true;
     syncWings(g2);
-    const his2 = f.nat === g2.human ? waitsForHim(g2, f) ? " Its page offers what it can still do: make for a harbour if one opens, or be scuttled." : " Its admirals will make for a harbour as soon as one opens; only your order scuttles it." : "";
-    headline(g2, "event", `${lead2}, ${fleetName(f)} has no harbour it can reach: it waits at sea ${seaWhere(g2.seas[f.zone]?.name ?? "sea")}, open to attack, until one opens.${his2}`, f.nat, f.base);
+    const his2 = f.nat === g2.human ? waitsForHim(g2, f) ? " Its page offers what it can still do: make for a harbor if one opens, or be scuttled." : " Its admirals will make for a harbor as soon as one opens; only your order scuttles it." : "";
+    headline(g2, "event", `${lead2}, ${fleetName(f)} has no harbor it can reach: it waits at sea ${seaWhere(g2.seas[f.zone]?.name ?? "sea")}, open to attack, until one opens.${his2}`, f.nat, f.base);
   }
   var waitsForHim = (g2, f) => f.nat === g2.human && (byHand(g2, f.nat, "navy") || keptByHand(g2, f));
   function scuttleFleet(g2, f) {
@@ -108643,7 +108686,7 @@
     g2.fleets.splice(g2.fleets.indexOf(f), 1);
     syncWings(g2);
     g2.supplyDirty = true;
-    headline(g2, "event", `With no harbour it can reach, ${fleetName(f)} is scuttled at sea ${seaWhere(g2.seas[f.zone]?.name ?? "sea")} on your order.`, f.nat, void 0, { arm: "sea", lost: f.nat });
+    headline(g2, "event", `With no harbor it can reach, ${fleetName(f)} is scuttled at sea ${seaWhere(g2.seas[f.zone]?.name ?? "sea")} on your order.`, f.nat, void 0, { arm: "sea", lost: f.nat });
     return true;
   }
   function airAttack(g2, f) {
@@ -109419,8 +109462,8 @@
     if (at11) {
       rep.port = at11.port;
       const n = airA > 0.5 || airD > 0.5 ? 2 : 1;
-      lines2.splice(n, 0, { label: "In harbour", value: `${cap22(names8(met2))} ${met2.length === 1 ? "was" : "were"} caught at anchor at ${at11.port}`, effect: `Ships at anchor fight at ${Math.round(at11.anchor * 100)}% of their weight` });
-      if (at11.shore > 0) lines2.splice(n + 1, 0, { label: "Shore batteries", value: `The guns of ${at11.port} fire on the attackers`, effect: `Worth ${Math.round(at11.shore)} to the defence` });
+      lines2.splice(n, 0, { label: "In harbor", value: `${cap22(names8(met2))} ${met2.length === 1 ? "was" : "were"} caught at anchor at ${at11.port}`, effect: `Ships at anchor fight at ${Math.round(at11.anchor * 100)}% of their weight` });
+      if (at11.shore > 0) lines2.splice(n + 1, 0, { label: "Shore batteries", value: `The guns of ${at11.port} fire on the attackers`, effect: `Worth ${Math.round(at11.shore)} to the defense` });
     }
     g2.seaReports.push(rep);
     const win = won ? mine6 : met2, lose3 = won ? met2 : mine6;
@@ -109697,7 +109740,7 @@
         if (says) f.why = [g2.turn, why];
       };
       if (inPassage(f)) {
-        say3(adrift(f) ? "With no harbour it can reach, it waits at sea until one opens." : `In passage to its new base at ${f.port}, it keeps on its way.`);
+        say3(adrift(f) ? "With no harbor it can reach, it waits at sea until one opens." : `In passage to its new base at ${f.port}, it keeps on its way.`);
         continue;
       }
       const where3 = (z) => seaWhere(g2.seas[z]?.name ?? "sea");
@@ -109714,7 +109757,7 @@
         continue;
       }
       if (!n.atWar.length || !shipCount(f.ships) || f.duty !== "raid" && keepsHarbour(g2, nat)) {
-        home2(n.atWar.length ? void 0 : "The country is at peace, so it lies in harbour.");
+        home2(n.atWar.length ? void 0 : "The country is at peace, so it lies in harbor.");
         continue;
       }
       const o = orders2?.find((x) => x.fleet === f.name);
@@ -109728,11 +109771,11 @@
         continue;
       }
       if (cameIn(g2, f)) {
-        say3(`In from its passage this month, it lies in harbour at ${f.port}.`);
+        say3(`In from its passage this month, it lies in harbor at ${f.port}.`);
         continue;
       }
       if (f.ready < 0.5 || !atSea(f) && f.ready < NAVY.ready.sortieAt) {
-        home2(`Worn down to ${Math.round(f.ready * 100)}% readiness, it refits in harbour and sails again at ${Math.round(NAVY.ready.sortieAt * 100)}%.`);
+        home2(`Worn down to ${Math.round(f.ready * 100)}% readiness, it refits in harbor and sails again at ${Math.round(NAVY.ready.sortieAt * 100)}%.`);
         continue;
       }
       if (f.duty !== "raid" && !f.tied && !bases.covers.has(f.id) && standsForward(g2, f)) {
@@ -109759,7 +109802,7 @@
           }
         }
         if (sail(g2, f, f.station, "raid")) say3(`A raider, it hunts the enemy's merchant ships ${where3(f.station)}.`);
-        else home2(`Its hunting ground ${where3(f.station)} is out of its reach, so it waits in harbour.`);
+        else home2(`Its hunting ground ${where3(f.station)} is out of its reach, so it waits in harbor.`);
         continue;
       }
       const lane = seaWar(g2) ? laneOnBeat(g2, f) : null;
@@ -109829,7 +109872,7 @@
         }
       }
       if (best >= 0 && sail(g2, f, best, "patrol")) say3(bestWhy || `It patrols ${what(best)}.`);
-      else home2(shy3 > 0 ? "Enemy bombers command the seas in its reach, so it waits in harbour." : "Nothing in its reach is worth the risk this month, so it waits in harbour.");
+      else home2(shy3 > 0 ? "Enemy bombers command the seas in its reach, so it waits in harbor." : "Nothing in its reach is worth the risk this month, so it waits in harbor.");
     }
   }
   function laneUnguarded(g2, f, seas) {
@@ -110702,7 +110745,7 @@
     const whose2 = to === nat ? "your treasury" : `${theName(g2.nations[to])}'s treasury`;
     if (budgeted(g2) || factories) {
       const y = provinceYield(g2, r, to);
-      const named9 = [["land", y.land], ["harbour", y.port], ["oilfield", y.oil], [plural8(factories, "factory", "factories"), y.fac], ["seat of government", y.capital]].filter(([, v]) => v > 0);
+      const named9 = [["land", y.land], ["harbor", y.port], ["oilfield", y.oil], [plural8(factories, "factory", "factories"), y.fac], ["seat of government", y.capital]].filter(([, v]) => v > 0);
       const exact = named9.map(([, v]) => v * scale), whole4 = exact.map(Math.floor);
       let left2 = income2 - whole4.reduce((a, b) => a + b, 0);
       for (const i of exact.map((_, i2) => i2).filter((i2) => exact[i2] >= 0.5).sort((a, b) => exact[b] - whole4[b] - (exact[a] - whole4[a]) || a - b)) {
@@ -110715,7 +110758,7 @@
     }
     if (r.fac > 0) items.push({ key: "factory", label: "Industry", text: `${plural8(r.fac, "factory", "factories")}${factories < r.fac ? `, ${r.fac - factories} wrecked by bombing` : ""}${to !== r.owner ? ". Working for a conqueror they turn out less, and heavy equipment can only be built at home" : ""}` });
     if (r.oil) items.push({ key: "oil", label: "Oil", text: resRules(g2) && !fieldOverseas(r) ? `An oilfield: ${Math.round(oil * 10) / 10} a month to ${to === nat ? "your" : `${g2.nations[to].adj}`} depots${to !== r.owner ? ", less than its owner draws" : ""}` : "An oilfield" });
-    if (r.port) items.push({ key: "harbour", label: "Harbour", text: yard > 0 ? `A harbour with a shipyard of level ${yard}: a base for fleets, and a port for supply and for landings` : "A harbour: a base for fleets, and a port for supply and for landings" });
+    if (r.port) items.push({ key: "harbour", label: "Harbor", text: yard > 0 ? `A harbor with a shipyard of level ${yard}: a base for fleets, and a port for supply and for landings` : "A harbor: a base for fleets, and a port for supply and for landings" });
     const beach3 = beachSays(g2, nat, r);
     if (beach3) items.push({ key: "beach", label: "Beach", text: beach3 });
     if (airfield > 0) items.push({ key: "airfield", label: "Airfield", text: `An airfield of level ${airfield} to fly from` });
@@ -110728,7 +110771,7 @@
       // (A count of one is "a", and the harbour reads as its own row does, so the list has one "and": the UI director.)
       factories ? factories === 1 ? "a factory" : plural8(factories, "factory", "factories") : "",
       r.oil ? "an oilfield" : "",
-      r.port ? yard > 0 ? "a harbour with a shipyard" : "a harbour" : "",
+      r.port ? yard > 0 ? "a harbor with a shipyard" : "a harbor" : "",
       r.vp > 0 && !r.overseas ? vpShare(r.vp, vpAll, owner) : ""
     ].filter(Boolean);
     const tail = gains.length ? `: ${listed13(gains)}` : "";
@@ -111883,7 +111926,7 @@
     if (nat === g2.human && (small3 || c.also.includes(nat))) return c.player;
     return small3 ? c.all : BUDGET.capital;
   };
-  var KIND_LABEL = { inf: "Infantry", mtn: "Mountain troops", cav: "Cavalry", mot: "Motorised troops", art: "Artillery", eng: "Engineers", arm: "Armour", fort: "Fortress troops", mg: "Machine-gun brigades", mor: "Mortar brigades", at: "Anti-tank brigades" };
+  var KIND_LABEL = { inf: "Infantry", mtn: "Mountain troops", cav: "Cavalry", mot: "Motorized troops", art: "Artillery", eng: "Engineers", arm: "Armor", fort: "Fortress troops", mg: "Machine-gun brigades", mor: "Mortar brigades", at: "Anti-tank brigades" };
   var SHIP_LABEL = { bb: "Battleships", cv: "Carriers", ca: "Cruisers", dd: "Destroyers", ss: "Submarines" };
   var corpsUpkeep = (kind, divs3, str = 1) => (BUDGET.upkeep.corps[kind] ?? BUDGET.upkeep.corps.inf) * divs3 * str;
   function upkeep(g2, nat) {
@@ -111983,7 +112026,7 @@
       { key: "occupied", label: "Factories on occupied ground", amount: facOcc, count: nOcc },
       { key: "homeland", label: "Industry in the homeland, beyond the map", amount: away2, count: away2 },
       { key: "land", label: "Towns, farms and land", amount: land2, count: held5 },
-      { key: "ports", label: "Harbours", amount: ports, count: nPorts },
+      { key: "ports", label: "Harbors", amount: ports, count: nPorts },
       { key: "oil", label: "Oilfields", amount: oil, count: nOil },
       ...prizeRules(g2) ? [{ key: "prizes", label: "Prizes held outside towns under siege", amount: prizes2.total, count: prizes2.count }] : [],
       { key: "trade", label: budget ? "Trade agreements" : "Trade with friendly neutrals", amount: trade, count: partners },
@@ -112378,7 +112421,7 @@
       const old = b.revive !== void 0 ? fallenOf(g2, b.revive) : void 0;
       if (old && old.heir === void 0) inherit(g2, c, old.id);
       const how = formedWith(g2, c, b);
-      if (nat === g2.human) headline(g2, "info", old ? `${b.name} is raised again at ${at11.name}, ${g2.turn - old.turn} months after it was lost at ${g2.regions[old.reg].name}. It carries the old colours and is ready for orders.${how}` : `${b.name} has finished forming at ${at11.name}${near4 ? `, the nearest place with room to ${r.name},` : ""} and is ready for orders.${how}`, nat, at11.id, { ready: "corps", unit: c.id });
+      if (nat === g2.human) headline(g2, "info", old ? `${b.name} is raised again at ${at11.name}, ${g2.turn - old.turn} months after it was lost at ${g2.regions[old.reg].name}. It carries the old colors and is ready for orders.${how}` : `${b.name} has finished forming at ${at11.name}${near4 ? `, the nearest place with room to ${r.name},` : ""} and is ready for orders.${how}`, nat, at11.id, { ready: "corps", unit: c.id });
     }
     const line = airLine(air2);
     if (line) headline(g2, "info", line.text, nat, line.region, { ready: "air" });
@@ -112695,8 +112738,8 @@
   var RETRAIN = unitcards_default.retrain;
   var SIZES = unitcards_default.sizes;
   var TRAITS2 = unitcards_default.traits;
-  var ARM_WORDS = { inf: "infantry", mtn: "mountain troops", mot: "motorised infantry", arm: "tanks", cav: "cavalry" };
-  var ARM_CARDS = { inf: "INFANTRY", mtn: "MOUNTAIN", mot: "MOTORISED", arm: "TANKS", cav: "CAVALRY" };
+  var ARM_WORDS = { inf: "infantry", mtn: "mountain troops", mot: "motorized infantry", arm: "tanks", cav: "cavalry" };
+  var ARM_CARDS = { inf: "INFANTRY", mtn: "MOUNTAIN", mot: "MOTORIZED", arm: "TANKS", cav: "CAVALRY" };
   var retrainOn = (g2) => g2.flags.open === 1 && g2.flags.retrain === 1;
   var ownCorpsOn = (g2) => g2.flags.open === 1 && g2.flags.ownCorps === 1;
   var traitsOn = (g2) => g2.flags.open === 1 && g2.flags.battleTraits === 1;
@@ -112729,7 +112772,7 @@
     if (!retrainOn(g2)) return "Retraining is switched off in Options.";
     if (c.dead || !mayOrder(g2, c.nat)) return "Only your own corps can be retrained.";
     if (c.retrain) return `It is retraining as ${ARM_WORDS[c.retrain.to] ?? c.retrain.to} already, until ${turnToDate(c.retrain.eta).label}.`;
-    if (!RETRAIN.from.includes(c.kind) || isTeam(c) || c.kind === "fort") return "Only infantry, mountain, motorised, armoured and cavalry corps can be retrained.";
+    if (!RETRAIN.from.includes(c.kind) || isTeam(c) || c.kind === "fort") return "Only infantry, mountain, motorized, armored and cavalry corps can be retrained.";
     if (!RETRAIN.kinds.includes(to) || to === c.kind) return `It cannot be retrained as ${ARM_WORDS[to] ?? to}.`;
     if (c.elite) return "One of the nation's special formations keeps its arm.";
     if (c.vol || c.raised) return "It answers to another country's army: it keeps its arm.";
@@ -112930,7 +112973,7 @@
     g2.flags.battleGroups = on2 ? 1 : 0;
     return battleGroupsOn(g2);
   }
-  var MEN_WORDS = { inf: "infantrymen", mtn: "mountain men", mot: "lorried infantry", arm: "tank crews", cav: "cavalrymen" };
+  var MEN_WORDS = { inf: "infantrymen", mtn: "mountain men", mot: "motorized infantry", arm: "tank crews", cav: "cavalrymen" };
   function knowsArm(g2, c) {
     const gen = generalOf(g2, c);
     if (!gen) return false;
@@ -112972,7 +113015,7 @@
   var TANKS = new Set(GROUPS.arms);
   var FOOT_ARMS = new Set(GROUPS.foot);
   var pairs = (a, b) => TANKS.has(a) && FOOT_ARMS.has(b) || FOOT_ARMS.has(a) && TANKS.has(b);
-  var DIV_WORDS = { inf: "infantry", mtn: "mountain", mot: "motorised", arm: "tank", cav: "cavalry" };
+  var DIV_WORDS = { inf: "infantry", mtn: "mountain", mot: "motorized", arm: "tank", cav: "cavalry" };
   function whyNotGrouped(g2, c) {
     if (c.dead || !mayOrder(g2, c.nat)) return "Only your own corps make battle groups.";
     if (!TANKS.has(c.kind) && !FOOT_ARMS.has(c.kind)) return "A battle group is tanks with men on foot.";
@@ -114883,9 +114926,9 @@
     if (mine6.length) {
       const n = mine6.reduce((s, t) => s + t.n, 0);
       const who = mine6.length === 1 ? mine6[0].c.name : `${mine6.length} of our corps`;
-      return `${count8(n)} ${adj} tanks knocked out at ${place4} are got running again and join ${who}, in our colours. Without spare parts they will not last for ever.`;
+      return `${count8(n)} ${adj} tanks knocked out at ${place4} are got running again and join ${who}, in our colors. Without spare parts they will not last for ever.`;
     }
-    if (p.from === me) return `The enemy has got ${count8(p.n)} of our tanks left on the field at ${place4} running again, and drives them in his own colours.`;
+    if (p.from === me) return `The enemy has got ${count8(p.n)} of our tanks left on the field at ${place4} running again, and drives them in his own colors.`;
     return "";
   }
   function pressedMonth(g2, nat) {
@@ -114925,7 +114968,7 @@
   function kitLine(g2, c) {
     if (!pressedOn(g2) || !c.kit || c.kit.n < 1) return "";
     const n = Math.round(c.kit.n);
-    return `${n.toLocaleString("en-US")} captured ${g2.nations[c.kit.from]?.adj ?? c.kit.from} tank${n === 1 ? "" : "s"} in its own colours.`;
+    return `${n.toLocaleString("en-US")} captured ${g2.nations[c.kit.from]?.adj ?? c.kit.from} tank${n === 1 ? "" : "s"} in its own colors.`;
   }
 
   // ../../src/campaign/heldline.ts
@@ -115003,7 +115046,7 @@
     quiet: [
       "Quiet on every front. The men cleaned their rifles and wrote home.",
       "Nothing to set down but the weather and the waiting.",
-      "No battle for our corps this month. The rumours did the fighting.",
+      "No battle for our corps this month. The rumors did the fighting.",
       "The post came up on time and the rations were hot. That is the whole of it.",
       "Drill in the morning, drill in the afternoon. The staff call it readiness.",
       "A month of sentries, boots and paperwork. Nobody complains of it aloud.",
@@ -115018,13 +115061,13 @@
       "The generals came, looked at the ground, nodded and went away again."
     ],
     fellQuiet: [
-      "The wireless has the fall of {fallen}, and nobody had much to say after it. No battle for our own corps.",
+      "The radio has the fall of {fallen}, and nobody had much to say after it. No battle for our own corps.",
       "The news of the month is the fall of {fallen}. Of our own corps there is nothing to set down.",
-      "Out of the war, says the wireless: {fallen}. For our own corps, no battle."
+      "Out of the war, says the radio: {fallen}. For our own corps, no battle."
     ],
     lostQuiet: [
       "No battle for our corps, yet the map is the poorer: {lost} in {adj} hands tonight, with none of ours there to dispute it.",
-      "We lost {lost} this month without one of our corps firing a shot in its defence. Not a quiet month, whatever the casualty returns say.",
+      "We lost {lost} this month without one of our corps firing a shot in its defense. Not a quiet month, whatever the casualty returns say.",
       "The returns show no battle, but the {adj} flag flies over {lost} tonight. Ground that nobody holds is ground given away."
     ],
     wonQuiet: [
@@ -116015,7 +116058,7 @@
         if (at11.length) headline(g2, "battle", text, nat, at11[0], { arm: "land" });
       };
       say3(news3.first, `No ship reaches ${names8(news3.first)} any more: your troops there live on what is in store, and no replacements come from home.`);
-      say3(news3.half, `Half the stores at ${names8(news3.half)} are gone: no lorry goes over the border any more, and troops beyond it go hungry.`);
+      say3(news3.half, `Half the stores at ${names8(news3.half)} are gone: no truck goes over the border any more, and troops beyond it go hungry.`);
       say3(news3.spent, `The stores at ${names8(news3.spent)} are spent: your troops there live off the land, and about ${Math.round(100 * CUTOFF.fade)} in 100 of them are lost each month until your ships can reach them again.`);
       say3(news3.full, `The stores at ${names8(news3.full)} are full again.`);
     }
@@ -117337,7 +117380,7 @@
     }
     if (wide3) {
       const a = groundLine(g2, attackers2.filter((c) => !barred(g2, c, target)), target, false), d = town ? "" : groundLine(g2, defenders, target, true);
-      const fx = [tooSteep ? `${tooSteep === 1 ? "one armoured corps" : `${tooSteep} armoured corps`} cannot climb here and ${tooSteep === 1 ? "takes" : "take"} no part` : "", a, d].filter(Boolean).join("; ");
+      const fx = [tooSteep ? `${tooSteep === 1 ? "one armored corps" : `${tooSteep} armored corps`} cannot climb here and ${tooSteep === 1 ? "takes" : "take"} no part` : "", a, d].filter(Boolean).join("; ");
       if (fx) lines2.push({ label: "Ground", value: groundSays(g2, target), effect: fx[0].toUpperCase() + fx.slice(1) });
       const pc2 = (m) => Math.round(Math.abs(m - 1) * 100);
       if (armsA) {
@@ -117348,14 +117391,14 @@
         const fx2 = [foot, tank].filter(Boolean).join(", ");
         lines2.push({
           label: "Combined arms",
-          value: !together2 ? lone ? `Tanks attacking into ${close5} with no infantry beside them` : "Tanks attacking without infantry" : armsA.cover < 1 ? "Tanks and infantry attack together, but the infantry is too thin to cover all the armour" : armsA.share < 1 ? "Tanks and infantry attack together, with tanks enough for part of the infantry" : "Tanks and infantry attack together",
+          value: !together2 ? lone ? `Tanks attacking into ${close5} with no infantry beside them` : "Tanks attacking without infantry" : armsA.cover < 1 ? "Tanks and infantry attack together, but the infantry is too thin to cover all the armor" : armsA.share < 1 ? "Tanks and infantry attack together, with tanks enough for part of the infantry" : "Tanks and infantry attack together",
           effect: fx2 ? fx2[0].toUpperCase() + fx2.slice(1) : "Infantry with the tanks would make both stronger"
         });
       }
       if (armsD && (armsD.foot > 0 || armsD.alone < 1)) lines2.push({
         label: "Combined arms",
         value: armsD.foot > 0 ? "The defenders have tanks in reserve behind their infantry" : `Tanks holding ${target.terrain === "urban" ? "city streets" : "forest"} with no infantry`,
-        effect: [armsD.foot > 0 ? `Infantry defence up ${pc2(armsD.infantry)}%` : "", armsD.alone < 1 ? `${armsD.foot > 0 ? "tank" : "Tank"} defence down ${pc2(armsD.alone)}%` : ""].filter(Boolean).join(", ")
+        effect: [armsD.foot > 0 ? `Infantry defense up ${pc2(armsD.infantry)}%` : "", armsD.alone < 1 ? `${armsD.foot > 0 ? "tank" : "Tank"} defense down ${pc2(armsD.alone)}%` : ""].filter(Boolean).join(", ")
       });
     }
     if (wide3 && (rivers.size || noBridge)) {
@@ -117364,7 +117407,7 @@
       const fx = [
         overBridges ? `over the bridges the attack is cut to ${Math.round(ENGINEERING.river.attack * 100)}%` : "",
         inBoats ? `infantry crossing in boats fights at ${Math.round((sap ? ENGINEERING.blown.withEngineers : ENGINEERING.blown.attack) * 100)}%${sap ? ", with engineers to get it over" : ""}` : "",
-        noBridge ? `${noBridge === 1 ? "one corps of tanks, lorries or guns" : `${noBridge} corps of tanks, lorries or guns`} cannot cross and ${noBridge === 1 ? "takes" : "take"} no part` : ""
+        noBridge ? `${noBridge === 1 ? "one corps of tanks, trucks or guns" : `${noBridge} corps of tanks, trucks or guns`} cannot cross and ${noBridge === 1 ? "takes" : "take"} no part` : ""
       ].filter(Boolean).join("; ");
       lines2.push({
         label: "River",
@@ -117380,14 +117423,14 @@
     if (breach2 && target.fort && (fortFaced || roundFaced)) lines2.push({ label: "Engineers", value: "Assault engineers go in with the attack", effect: `They breach the works: the fortifications count for ${Math.round(breach2 * 100)}% less` });
     if (breach2 && town) lines2.push({ label: "Engineers", value: "Assault engineers go in with the attack", effect: `They blow in the barricades: the town counts for ${Math.round(breach2 * 100)}% less` });
     if (target.fort && !town) {
-      if (!served) lines2.push({ label: "Fortifications", value: `Level ${target.fort.lv}: ${worksName(target.fort.lv)}, dug by ${theName(g2.nations[worksBy(target)])}`, effect: "Works count only for the side that dug them: no help to the defence here" });
+      if (!served) lines2.push({ label: "Fortifications", value: `Level ${target.fort.lv}: ${worksName(target.fort.lv)}, dug by ${theName(g2.nations[worksBy(target)])}`, effect: "Works count only for the side that dug them: no help to the defense here" });
       else lines2.push({ label: "Fortifications", value: `Level ${target.fort.lv}: ${worksName(target.fort.lv)}`, effect: fortFaced === attackers2.length ? `Attacked head-on: the attack is cut to ${Math.round(100 / FORT_MUL[target.fort.lv])}% strength` : fortFaced > 0 ? roundFaced > 0 ? "Partly outflanked: the fortress troops' share keeps its works all round" : "Partly outflanked: only the corps attacking head-on are slowed" : roundFaced > 0 ? "Taken from behind: the fortress troops' share keeps its works all round" : "Outflanked: the works face the other way" });
     }
-    if (coastOut) lines2.push({ label: "Coast defences", value: "The fortress troops man the works that face the sea", effect: "They take no part in this fight" });
+    if (coastOut) lines2.push({ label: "Coast defenses", value: "The fortress troops man the works that face the sea", effect: "They take no part in this fight" });
     const beside2 = thicken > 0 && defenders.some((d) => d.kind !== "art");
     if (soften || beside2) lines2.push({
       label: "Artillery",
-      value: soften && beside2 ? "Massed guns on both sides" : soften ? "Massed guns support the attack" : "Massed guns stand in the defence",
+      value: soften && beside2 ? "Massed guns on both sides" : soften ? "Massed guns support the attack" : "Massed guns stand in the defense",
       effect: [
         soften ? town ? `The bombardment takes ${Math.round(soften * 100)}% off the worth of the town to its defenders` : target.fort && (fortFaced || roundFaced) || dugIn ? `The bombardment takes ${Math.round(soften * 100)}% off the worth of the ${target.fort && (fortFaced || roundFaced) ? dugIn ? "fortifications and fieldworks" : "fortifications" : "fieldworks"}` : "There are no fortifications or fieldworks here for the guns to break" : "",
         beside2 ? `${soften ? "the" : "The"} other defenders fight ${Math.round(thicken * 100)}% stronger under their own guns` : ""
@@ -117406,12 +117449,12 @@
       lines2.push({
         label: "Earlier attacks",
         value: opts.after ? "The defenders as the first wave will leave them" : tiredMost < 0.5 ? "The defenders have been attacked lightly already this month" : `The defenders have already stood off ${n === 1 ? "an attack" : `${n} attacks`} this month`,
-        effect: `Tired men: defence down ${pct21 ? `as much as ${pct21}%` : "a little"} for the corps that fought. They are fresh again when their own month begins`
+        effect: `Tired men: defense down ${pct21 ? `as much as ${pct21}%` : "a little"} for the corps that fought. They are fresh again when their own month begins`
       });
     }
     if (wide3 && !town && defenders.length && weight10 < 0.95) lines2.push({
       label: "Weight of attack",
-      value: weight10 < 0.35 ? "A jab: too light to engage more than a part of the defence" : "A light attack for a defence of this size",
+      value: weight10 < 0.35 ? "A jab: too light to engage more than a part of the defense" : "A light attack for a defense of this size",
       effect: `Win or lose, the defenders lose about ${Math.round(weight10 * 100)}% of the men and the order a full attack would cost them, and it tires them and wears their works in the same proportion`
     });
     if (wide3 && dugIn) {
@@ -117419,7 +117462,7 @@
       const built = works3 >= full3 - 0.05 ? "their works are finished" : works3 < 0.05 ? "their works have been battered flat" : `their works are ${age === 1 ? "a month" : `${age} months`} old of the ${full3} they take to finish`;
       const who = dugIn === defenders.length ? "The defenders are dug in" : `${dugIn} of the ${defenders.length} defending corps are dug in`;
       const worked = soften && mortar ? "the guns and mortars have" : mortar ? "the mortars have" : "the guns have";
-      const broke2 = !at11 ? "LINE has no armour to meet the tanks" : at11.strength < 0.1 ? "LINE has little to stop the tanks" : "the tanks break part of the way into LINE";
+      const broke2 = !at11 ? "LINE has no armor to meet the tanks" : at11.strength < 0.1 ? "LINE has little to stop the tanks" : "the tanks break part of the way into LINE";
       const lost = [(soften || mortar) && prepared < 1 ? `${worked} worked LINE over` : "", offBalance && caught === offBalance ? "the new offensive has caught LINE off balance" : caught ? "the attack comes at LINE out of the storm" : "", pierced ? broke2 : ""].filter(Boolean).map((t, i) => t.replace("LINE", i ? "it" : "the line"));
       const cover4 = dugD > 0 ? Math.round((DUG_IN - 1) * Math.min(1, works3) * 100) : 0;
       const luck = prepared > 5e-3 ? `The day runs against the attack: an even chance takes about ${evenOdds(dice2).toFixed(1)} to 1, and ${sureWords(dice2)}. The attackers lose ${Math.round((DEFENCE.prepared.losses.attacker - 1) * prepared * 100)}% more men and the defenders ${Math.round((1 - DEFENCE.prepared.losses.defender) * prepared * 100)}% fewer` : defenders.some((d) => d.dug && !d.supplied && !fortRow(g2, d)) && !defenders.some((d) => d.dug && (d.supplied || fortRow(g2, d))) ? "Cut off from supply, the line is no better than open ground on the day" : "On the day the line is no better than open ground";
@@ -117434,14 +117477,14 @@
     lines2.push({ label: "Supply", value: `${aUns ? `${aUns} attacking corps cut off` : "Attackers in supply"}; ${dUns ? `${dUns} defending corps cut off` : "defenders in supply"}`, effect: aUns || dUns ? defenders.some((c) => !c.supplied && fortRow(g2, c)) ? defenders.every((c) => c.supplied || fortRow(g2, c)) && !aUns ? "Fortress troops cut off fight on from their works' own stores, at full strength while those last" : "Corps that are cut off fight at half strength; fortress troops fight on from their works' own stores, at full strength while those last" : "Corps that are cut off fight at half strength" : void 0 });
     const wxLine = wxSky !== "clear" ? skyBattleLine(g2, zoneOfRegion(g2, target.id), target.name) : null;
     const picked = wxSky === "cloud" && g2.human !== null && aN.has(g2.human) && Math.abs(skyEdge) > 0.05 && forecastOf(g2, attNat, zoneOfRegion(g2, target.id)) > 0;
-    if (wxLine) lines2.push({ label: "The sky", value: wxLine, ...picked ? { effect: skyEdge > 0 ? "Your forecast picks the clearest days, for your aircraft" : "Your forecast picks the greyest days, against theirs" } : {} });
+    if (wxLine) lines2.push({ label: "The sky", value: wxLine, ...picked ? { effect: skyEdge > 0 ? "Your forecast picks the clearest days, for your aircraft" : "Your forecast picks the grayest days, against theirs" } : {} });
     const onCall2 = (n, who) => n ? `; ${n === 1 ? "an air strike" : `${n} air strikes`} on call for the ${who}` : "";
-    const closeWords2 = close4 ? onCall2(close4.att.strikes, "attack") + onCall2(close4.def.strikes, "defence") : "";
-    if (wxSky !== "closed") lines2.push({ label: "Air", value: (byNumbers ? `The ${byNumbers === "att" ? "attacker" : "defender"}'s air force holds the sky here by its numbers` : skyWon || skyLost ? `The ${g2.nations[sky].adj} air force has won the sky here` : skyEdge > 0.15 ? "Attacker holds the sky" : skyEdge < -0.15 ? "Defender holds the sky" : "Contested") + closeWords2, effect: Math.abs(airEdge) > 0.05 ? `${airEdge > 0 ? "Attack" : "Defence"} strengthened by about ${Math.round(Math.abs(airEdge) * S6.attack * 100)}%` : void 0 });
+    const closeWords2 = close4 ? onCall2(close4.att.strikes, "attack") + onCall2(close4.def.strikes, "defense") : "";
+    if (wxSky !== "closed") lines2.push({ label: "Air", value: (byNumbers ? `The ${byNumbers === "att" ? "attacker" : "defender"}'s air force holds the sky here by its numbers` : skyWon || skyLost ? `The ${g2.nations[sky].adj} air force has won the sky here` : skyEdge > 0.15 ? "Attacker holds the sky" : skyEdge < -0.15 ? "Defender holds the sky" : "Contested") + closeWords2, effect: Math.abs(airEdge) > 0.05 ? `${airEdge > 0 ? "Attack" : "Defense"} strengthened by about ${Math.round(Math.abs(airEdge) * S6.attack * 100)}%` : void 0 });
     const gens = commandersIn(g2, attackers2), dgens = commandersIn(g2, defenders);
     if (gens || dgens) {
       const up4 = rawA > 0 ? Math.round((cmdA / rawA - 1) * 100) : 0, dup = rawD > 0 ? Math.round((cmdD / rawD - 1) * 100) : 0;
-      const fx = [up4 ? `Attack ${up4 > 0 ? "up" : "down"} ${Math.abs(up4)}%` : "", dup ? `defence ${dup > 0 ? "up" : "down"} ${Math.abs(dup)}%` : ""].filter(Boolean).join(", ");
+      const fx = [up4 ? `Attack ${up4 > 0 ? "up" : "down"} ${Math.abs(up4)}%` : "", dup ? `defense ${dup > 0 ? "up" : "down"} ${Math.abs(dup)}%` : ""].filter(Boolean).join(", ");
       lines2.push({ label: "Commanders", value: `${gens || "No general named"} against ${dgens || "no general named"}`, effect: fx ? fx[0].toUpperCase() + fx.slice(1) : void 0 });
     }
     const kitOf = (cs) => [...new Set(cs.map((c) => c.kind === "arm" || c.kind === "mot" ? "armour" : "infantry"))];
@@ -117451,14 +117494,14 @@
       lines2.push({
         label: "Equipment",
         value: [...kitA, ...kitD].map((x) => x.text).join("; "),
-        effect: [...kitA.map((x) => `Attack ${up4(x.pct)}`), ...kitD.map((x) => `Defence ${up4(x.pct)}`)].join(", ")
+        effect: [...kitA.map((x) => `Attack ${up4(x.pct)}`), ...kitD.map((x) => `Defense ${up4(x.pct)}`)].join(", ")
       });
     }
     if (waited !== 1 && defenders.length) lines2.push(expectedLine(g2, attNat, target));
     if (proudA > 1 || proudD > 1) lines2.push({
-      label: "Honours",
-      value: proudA > 1 && proudD > 1 ? "Honoured corps on both sides of this fight" : `Corps that carry honours, are fighting for their home ground or face an old enemy are ${proudA > 1 ? "attacking" : "defending"} here`,
-      effect: [proudA > 1 ? `Attack up as much as ${Math.round((proudA - 1) * 100)}% for those corps` : "", proudD > 1 ? `${proudA > 1 ? "defence" : "Defence"} up as much as ${Math.round((proudD - 1) * 100)}% for those corps` : ""].filter(Boolean).join(", ")
+      label: "Honors",
+      value: proudA > 1 && proudD > 1 ? "Honored corps on both sides of this fight" : `Corps that carry honors, are fighting for their home ground or face an old enemy are ${proudA > 1 ? "attacking" : "defending"} here`,
+      effect: [proudA > 1 ? `Attack up as much as ${Math.round((proudA - 1) * 100)}% for those corps` : "", proudD > 1 ? `${proudA > 1 ? "defense" : "Defense"} up as much as ${Math.round((proudD - 1) * 100)}% for those corps` : ""].filter(Boolean).join(", ")
     });
     if (opts.sea !== void 0) lines2.push(opts.air ? { label: "Airborne assault", value: "By parachute and glider, without heavy weapons", effect: `Attack cut to ${Math.round(opts.sea * 100)}%` } : opts.surprise ? { label: "Landing", value: "From the sea, on the day war is declared", effect: "The defenders are caught unready: the landing fights at full strength" } : { label: "Landing", value: "From the sea, against a defended shore", effect: `Attack cut to ${Math.round(opts.sea * 100)}%` });
     if (calm2 > 1) lines2.push({ label: "The forecast", value: "The landing waits for the calmest days of the month", effect: `Attack up ${Math.round((calm2 - 1) * 100)}%` });
@@ -117466,7 +117509,7 @@
       const off3 = Math.round(STORM.surprise * underStorm * 100);
       lines2.push({ label: "Under the storm", value: "The army has hidden and waited for this storm", effect: stormA > 1 ? `Attack up ${Math.max(1, Math.round((stormA - 1) * 100))}%${readyD > 0 && caught > offBalance ? `, and the prepared line is worth ${off3}% less on the day` : ""}` : `${readyD > 0 && caught > offBalance ? `The prepared line is worth ${off3}% less on the day. The` : "The"} army is off the air as well, and surprise counts once` });
     }
-    if (helpA > 1) lines2.push({ label: "The people", value: `Angry at what ${theName(g2.nations[target.ctrl])} has taken, they guide the attackers and hinder the defence`, effect: `Attack up ${Math.round((helpA - 1) * 100)}%` });
+    if (helpA > 1) lines2.push({ label: "The people", value: `Angry at what ${theName(g2.nations[target.ctrl])} has taken, they guide the attackers and hinder the defense`, effect: `Attack up ${Math.round((helpA - 1) * 100)}%` });
     if (trap) lines2.push({ label: "Encirclement", value: "The defenders have no line of retreat", effect: "A general who knows how to close a pocket hits 15% harder" });
     if (unitsDecide(g2) && !town && !opts.breakout && defenders.some(fights)) {
       const ours2 = g2.human !== null && dN.has(g2.human);
@@ -117482,7 +117525,7 @@
           if (by2 && (!chasedBy || KIND[by2.kind].mobile && !KIND[chasedBy.kind].mobile)) chasedBy = by2;
         }
       }
-      const arm2 = (u) => u?.kind === "arm" ? "armour" : u?.kind === "mot" ? "lorried troops" : u?.kind === "cav" ? "cavalry" : "troops";
+      const arm2 = (u) => u?.kind === "arm" ? "armor" : u?.kind === "mot" ? "motorized troops" : u?.kind === "cav" ? "cavalry" : "troops";
       if (cutAt.size) {
         const at12 = listAnd9([...cutAt].map((j) => g2.regions[j].name));
         lines2.push({ label: "Pursuit", value: `${ours2 ? "Our" : "Their"} road out is cut at ${at12}`, effect: `If the line breaks, ${ours2 ? "our" : "their"} men on foot who can go no other way are taken whole by the ${arm2(blocks2.get([...cutAt][0]))} already there` });
@@ -117504,11 +117547,11 @@
     }
     if (lineMul < 1) lines2.push(attackers2.some((c) => inDesert(g2.regions[c.reg])) ? { label: "Supply line", value: `Stretched over ${Math.round(longest)} regions of desert from the nearest working port`, effect: `Attack cut to as little as ${Math.round(lineMul * 100)}% until a port nearer the front is working` } : EASTERN.deepOwners.includes(lineGround) ? { label: "Supply line", value: `Stretched over ${Math.round(longest)} regions of Soviet railway`, effect: `Attack cut to as little as ${Math.round(lineMul * 100)}% until the track behind is relaid` } : { label: "Supply line", value: `Stretched over ${Math.round(longest)} regions of poor roads and broken railway${g2.nations[lineGround] ? ` in ${g2.nations[lineGround].name}` : ""}`, effect: `Attack cut to as little as ${Math.round(lineMul * 100)}% until the roads and railways behind are mended` });
     if (railA < 1) lines2.push({ label: "Railhead", value: `Attackers as far as ${roadA} provinces by road beyond their nearest working railway`, effect: `Attack cut to as little as ${Math.round(railA * 100)}% until engineers bring the line forward` });
-    if (railD < 1) lines2.push({ label: "Railhead", value: `Defenders as far as ${roadD} provinces by road beyond their nearest working railway`, effect: `Defence cut to as little as ${Math.round(railD * 100)}% until their line is relaid` });
-    if (turned) lines2.push(fewGuns ? { label: "Open desert", value: "Dug in, but with too few anti-tank guns the position can be driven round", effect: `Foot infantry defends at ${Math.round(DESERT.open * 100)}% against tanks and lorries` } : turnedTo2 > DESERT.open ? { label: "Open desert", value: "Infantry on foot whose works are not finished, against tanks and lorried troops", effect: `Foot infantry defends at as little as ${Math.round(turnedTo2 * 100)}% until the box is dug` } : { label: "Open desert", value: "Infantry on foot with no works to anchor on, against tanks and lorried troops", effect: `Foot infantry defends at ${Math.round(DESERT.open * 100)}%` });
+    if (railD < 1) lines2.push({ label: "Railhead", value: `Defenders as far as ${roadD} provinces by road beyond their nearest working railway`, effect: `Defense cut to as little as ${Math.round(railD * 100)}% until their line is relaid` });
+    if (turned) lines2.push(fewGuns ? { label: "Open desert", value: "Dug in, but with too few anti-tank guns the position can be driven round", effect: `Foot infantry defends at ${Math.round(DESERT.open * 100)}% against tanks and trucks` } : turnedTo2 > DESERT.open ? { label: "Open desert", value: "Infantry on foot whose works are not finished, against tanks and motorized troops", effect: `Foot infantry defends at as little as ${Math.round(turnedTo2 * 100)}% until the box is dug` } : { label: "Open desert", value: "Infantry on foot with no works to anchor on, against tanks and motorized troops", effect: `Foot infantry defends at ${Math.round(DESERT.open * 100)}%` });
     if (cold2) lines2.push({ label: "Winter", value: "Attackers without winter equipment", effect: `Attack cut to ${Math.round(EASTERN.winter.attack * 100)}%` });
-    if (thin < 1) lines2.push({ label: "Supply line", value: "Defenders at the end of a long supply line", effect: `Defence cut to as little as ${Math.round(thin * 100)}%` });
-    if (coldDef) lines2.push({ label: "Winter", value: "Defenders without winter equipment", effect: `Defence cut to ${Math.round(EASTERN.winter.defence * 100)}%` });
+    if (thin < 1) lines2.push({ label: "Supply line", value: "Defenders at the end of a long supply line", effect: `Defense cut to as little as ${Math.round(thin * 100)}%` });
+    if (coldDef) lines2.push({ label: "Winter", value: "Defenders without winter equipment", effect: `Defense cut to ${Math.round(EASTERN.winter.defence * 100)}%` });
     if (tempo) lines2.push({ label: "Tempo", value: "New offensive", effect: "Fast troops hit 20% harder in the first two turns" });
     if (giftA !== 1 || giftD !== 1) {
       const a = giftA !== 1 ? traitNames(g2, attackers2, target, "attack", !land2) : [], d = giftD !== 1 ? traitNames(g2, defenders, target, "defence") : [];
@@ -117516,7 +117559,7 @@
       lines2.push({
         label: "Abilities and technology",
         value: [a.length ? `Attacking: ${say3(a)}` : "", d.length ? `Defending: ${say3(d)}` : ""].filter(Boolean).join(". "),
-        effect: [giftA !== 1 ? `Attack up as much as ${Math.round((giftA - 1) * 100)}% for the corps it covers` : "", giftD !== 1 ? `${giftA !== 1 ? "defence" : "Defence"} up as much as ${Math.round((giftD - 1) * 100)}% for the corps it covers` : ""].filter(Boolean).join(", ")
+        effect: [giftA !== 1 ? `Attack up as much as ${Math.round((giftA - 1) * 100)}% for the corps it covers` : "", giftD !== 1 ? `${giftA !== 1 ? "defense" : "Defense"} up as much as ${Math.round((giftD - 1) * 100)}% for the corps it covers` : ""].filter(Boolean).join(", ")
       });
     }
     if (specA > 1 || specD > 1) {
@@ -117524,7 +117567,7 @@
       lines2.push({
         label: "Battle specialty",
         value: [a.length ? `Attacking: ${a.join(", ")}` : "", d.length ? `Defending: ${d.join(", ")}` : ""].filter(Boolean).join(". "),
-        effect: [specA > 1 ? `Attack up ${Math.round((specA - 1) * 100)}% for those corps` : "", specD > 1 ? `${specA > 1 ? "defence" : "Defence"} up ${Math.round((specD - 1) * 100)}% for those corps` : ""].filter(Boolean).join(", ")
+        effect: [specA > 1 ? `Attack up ${Math.round((specA - 1) * 100)}% for those corps` : "", specD > 1 ? `${specA > 1 ? "defense" : "Defense"} up ${Math.round((specD - 1) * 100)}% for those corps` : ""].filter(Boolean).join(", ")
       });
     }
     if (habA < 1 || habD < 1) {
@@ -117532,7 +117575,7 @@
       lines2.push({
         label: "Old habits",
         value: [a.length ? `Attacking: ${a.join(", ")}` : "", d.length ? `Defending: ${d.join(", ")}` : ""].filter(Boolean).join(". "),
-        effect: [habA < 1 ? `Attack down ${Math.round((1 - habA) * 100)}% for those corps` : "", habD < 1 ? `${habA < 1 ? "defence" : "Defence"} down ${Math.round((1 - habD) * 100)}% for those corps` : ""].filter(Boolean).join(", ")
+        effect: [habA < 1 ? `Attack down ${Math.round((1 - habA) * 100)}% for those corps` : "", habD < 1 ? `${habA < 1 ? "defense" : "Defense"} down ${Math.round((1 - habD) * 100)}% for those corps` : ""].filter(Boolean).join(", ")
       });
     }
     if (wary < 1) lines2.push(WARY_LINE());
@@ -117552,12 +117595,12 @@
           fuel = Math.min(fuel, c.kind === "arm" || c.kind === "mot" ? fuelMet(g2, c.nat) : 1);
           sup = Math.min(sup, suppliesMet(g2, c.nat));
         }
-        return [fuel < 1 ? `fuel for ${Math.round(fuel * 100)}% of what their tanks and lorries need` : "", sup < 1 ? `${Math.round(sup * 100)}% of the supplies they need` : ""].filter(Boolean).join(" and ");
+        return [fuel < 1 ? `fuel for ${Math.round(fuel * 100)}% of what their tanks and trucks need` : "", sup < 1 ? `${Math.round(sup * 100)}% of the supplies they need` : ""].filter(Boolean).join(" and ");
       };
       lines2.push({
         label: "Oil and supplies",
         value: [shortA < 1 ? `Attackers have ${worst2(attackers2)}` : "", shortD < 1 ? `Defenders have ${worst2(defenders)}` : ""].filter(Boolean).join(". "),
-        effect: [shortA < 1 ? `Attack cut to as little as ${Math.round(shortA * 100)}%` : "", shortD < 1 ? `${shortA < 1 ? "defence" : "Defence"} cut to as little as ${Math.round(shortD * 100)}%` : ""].filter(Boolean).join(", ")
+        effect: [shortA < 1 ? `Attack cut to as little as ${Math.round(shortA * 100)}%` : "", shortD < 1 ? `${shortA < 1 ? "defense" : "Defense"} cut to as little as ${Math.round(shortD * 100)}%` : ""].filter(Boolean).join(", ")
       });
     }
     const heartA = forceMorale(attackers2), heartD = forceMorale(defenders);
@@ -117568,7 +117611,7 @@
         return pct21 ? `${what} ${pct21 > 0 ? "up" : "down"} ${Math.abs(pct21)}%` : "";
       };
       const value = [say3(heartA, "Attackers"), say3(heartD, heartA === null ? "Defenders" : "defenders")].filter(Boolean).join(", ");
-      const effect = [fx(heartA, "Attack"), fx(heartD, "defence")].filter(Boolean).join(", ");
+      const effect = [fx(heartA, "Attack"), fx(heartD, "defense")].filter(Boolean).join(", ");
       lines2.push({ label: "Morale", value, effect: effect ? effect[0].toUpperCase() + effect.slice(1) : void 0 });
     }
     if (spentA > 0 || spentD > 0) {
@@ -117576,18 +117619,18 @@
       lines2.push({
         label: "Worn out",
         value: [spentA > 0 ? `Attackers worn by months in the line` : "", spentD > 0 ? `${spentA > 0 ? "defenders" : "Defenders"} worn by months in the line` : ""].filter(Boolean).join(", "),
-        effect: [spentA > 0 ? `Attack cut by up to ${pct21(spentA)}%` : "", spentD > 0 ? `${spentA > 0 ? "defence" : "Defence"} cut by up to ${pct21(spentD)}%` : ""].filter(Boolean).join(", ")
+        effect: [spentA > 0 ? `Attack cut by up to ${pct21(spentA)}%` : "", spentD > 0 ? `${spentA > 0 ? "defense" : "Defense"} cut by up to ${pct21(spentD)}%` : ""].filter(Boolean).join(", ")
       });
     }
-    if (spied) lines2.push({ label: "Intelligence", value: `Agent ${spied} has mapped the defences of ${target.name}`, effect: `Attack up ${Math.round(INTEL.battle.attack * 100)}%` });
+    if (spied) lines2.push({ label: "Intelligence", value: `Agent ${spied} has mapped the defenses of ${target.name}`, effect: `Attack up ${Math.round(INTEL.battle.attack * 100)}%` });
     if (watched2) {
       const adj = g2.nations[watched2.nat]?.adj ?? "enemy", by2 = g2.nations[watched2.by]?.adj ?? "enemy", own3 = watched2.by === watched2.nat;
       const an5 = /^[AEIOU]/.test(adj) && !/^(Uru|Ukr|Uni|Eu)/.test(adj) ? "an" : "a";
-      const value = watched2.found ? `The ${adj} agent uncovered at ${target.name} has mapped its defences${own3 ? "" : ` for the ${by2} army`}` : `The ${by2} army knew the defences of ${target.name}: ${own3 ? "one of its agents" : `${an5} ${adj} agent`} is at work there`;
+      const value = watched2.found ? `The ${adj} agent uncovered at ${target.name} has mapped its defenses${own3 ? "" : ` for the ${by2} army`}` : `The ${by2} army knew the defenses of ${target.name}: ${own3 ? "one of its agents" : `${an5} ${adj} agent`} is at work there`;
       lines2.push({ label: "Enemy intelligence", value, effect: `Attack up ${Math.round((watched2.mul - 1) * 100)}%` });
     }
     if (sneaked) lines2.push({ label: "Surprise", value: "War was declared this month on a country at peace", effect: `The defenders are caught unready: attack up ${Math.round((RELATIONS.sneak.attack - 1) * 100)}%` });
-    if (armorShock) lines2.push(at11 ? { label: "Armor", value: `Tank attack up ${Math.round(25 * (1 - at11.strength))}%` } : { label: "Armor", value: "Tanks against a defence without armor", effect: "Tank attack up 25%" });
+    if (armorShock) lines2.push(at11 ? { label: "Armor", value: `Tank attack up ${Math.round(25 * (1 - at11.strength))}%` } : { label: "Armor", value: "Tanks against a defense without armor", effect: "Tank attack up 25%" });
     if (armorStuck) lines2.push({ label: "Armor", value: "Tanks in close country", effect: "Tank attack cut to 60%" });
     if (stand3 !== 1 && defHasArmor) {
       const l = standLine(stand3, readerOf(g2, aN, dN));
@@ -117627,9 +117670,9 @@
           up4 += k * (machineGuns(g2, d, onFoot, facing5.works(d)) - 1);
         }
         if (armorAlone >= 5e-3) lines2.push({ label: "Tanks alone", value: `Tank attack cut by ${Math.round(armorAlone * 100)}%`, ...aloneOver < 1 ? { effect: `This takes the place of the ${Math.round((1 - aloneOver) * 100)}% cut for tanks alone in close country` } : {} });
-        if (w > 0 && up4 / w >= 5e-3) lines2.push({ label: "Machine guns", value: `Defence up ${Math.round(up4 / w * 100)}% against the men on foot` });
+        if (w > 0 && up4 / w >= 5e-3) lines2.push({ label: "Machine guns", value: `Defense up ${Math.round(up4 / w * 100)}% against the men on foot` });
         if (mortar >= 5e-3 && dugNow) lines2.push({ label: "Mortars", value: `The fieldworks count for ${Math.round(mortar * 100)}% less` });
-        if (mgUp && onFoot > 0) lines2.push({ label: "Machine-gun brigades", value: `Defence up to ${Math.round(mgUp * onFoot * 100)}% more against the men on foot` });
+        if (mgUp && onFoot > 0) lines2.push({ label: "Machine-gun brigades", value: `Defense up to ${Math.round(mgUp * onFoot * 100)}% more against the men on foot` });
         if (attackers2.some((c) => assaultFire(g2, c) > 1)) lines2.push({ label: "Assault rifles", value: `Infantry attack up ${Math.round(SUPPORT.assault.attack * 100)}%` });
       }
       const off3 = (x) => Math.round((x - 1) * 100);
@@ -118602,7 +118645,7 @@
     for (const c of [a, b]) if (c.kind === "fort" || c.town !== void 0 || c.leave !== void 0) return `${c.name} is not in the field.`;
     if (!allied(g2, a.nat, b.nat)) return "They are not of one side.";
     const ra = g2.regions[a.reg], rb = g2.regions[b.reg];
-    if (ra === rb || !ra.nb.includes(rb.id)) return "They do not stand in neighbouring provinces.";
+    if (ra === rb || !ra.nb.includes(rb.id)) return "They do not stand in neighboring provinces.";
     if (!allied(g2, a.nat, ra.ctrl) || !allied(g2, a.nat, rb.ctrl) || hostileUnits(g2, ra, a.nat).length || hostileUnits(g2, rb, a.nat).length) return "Both provinces must be in your side's hands, with no enemy in them.";
     if (blocked(g2, a, rb) || blocked(g2, b, ra)) return "The way between them is closed to one of them.";
     if (a.kind === "eng" !== (b.kind === "eng")) return "Engineers change places only with engineers.";
@@ -119272,7 +119315,7 @@
       drawMen(g2, nat, asGuns ? guns2.divs : plan2.divs);
     }
     callUpWatch.tell?.({ nat, turn: g2.turn, wave: wave2, want, raised: raisedNow, divs: plan2.divs });
-    if (count8 > 0 && month3 === 0) headline(g2, "event", `${n.name} orders general mobilisation.`, nat);
+    if (count8 > 0 && month3 === 0) headline(g2, "event", `${n.name} orders general mobilization.`, nat);
     const close4 = (r) => {
       const seen2 = /* @__PURE__ */ new Set([r.id]);
       let ring = [r.id];
@@ -119292,7 +119335,7 @@
       const due = when4 === month3 || g2.flags.open === 1 && month3 >= 1 && month3 < when4 && !!r && close4(r);
       if (!due || !r || r.ctrl !== nat || (r.fort?.lv ?? 0) >= lv) continue;
       r.fort = { lv, vs: r.fort?.vs ?? [nat], by: nat };
-      headline(g2, "event", `Defence lines are dug around ${r.name}.`, nat, r.id);
+      headline(g2, "event", `Defense lines are dug around ${r.name}.`, nat, r.id);
     }
   }
   var THEATRE_LIST = Object.values(theatres_default).filter((x) => typeof x !== "string");
@@ -119823,7 +119866,7 @@
       if (P2.waits) return `It forms once you are at war with ${theName(g2.nations[posting.ctrl])}, which holds ${posting.name}.`;
       if (o.cut && !(Array.isArray(o.cut) ? o.cut : [o.cut]).some((nm3) => rowLanded(g2, nm3))) return "The formation its men are released from has not been formed.";
       if (old) return null;
-      if (!reg) return `There is nowhere for it to form: ${posting?.name ?? row2[5]} is not yours, and you hold no harbour on that ground, nor your capital.`;
+      if (!reg) return `There is nowhere for it to form: ${posting?.name ?? row2[5]} is not yours, and you hold no harbor on that ground, nor your capital.`;
       if (!o.join && !rowFits(g2, nat, reg, row2, o)) {
         forRoom = true;
         const isle2 = !stopDef(g2).book && !rowOut(g2, nat, o).length && islandOf(g2, reg) ? roomRefusal(g2, reg, rowCorps(g2, nat, row2, o).map((c) => ({ ...c, name: row2[2], dead: true })), { forms: true }) : null;
@@ -120677,7 +120720,7 @@
     const kept13 = from2.filter((nm3) => !gone.includes(nm3));
     const what = told4.length === 1 ? `the ${told4[0].c.name} forms ${at11(told4[0].c)}` : `${listOf11(told4.map((t) => `the ${t.c.name} ${at11(t.c)}`))} are formed`;
     const end2 = gone.length === from2.length ? gone.length > 1 ? ", which are stood down" : ", which is stood down" : gone.length ? `: the ${listOf11(gone)} ${gone.length > 1 ? "are" : "is"} stood down, the ${listOf11(kept13)} ${kept13.length > 1 ? "keep" : "keeps"} the rest` : `, which ${from2.length > 1 ? "keep" : "keeps"} the rest`;
-    headline(g2, "info", `Your army reorganises this month by its own schedule: ${what} from the men of the ${listOf11(from2)}${end2}. No new men join.`, nat, told4[0].c.reg);
+    headline(g2, "info", `Your army reorganizes this month by its own schedule: ${what} from the men of the ${listOf11(from2)}${end2}. No new men join.`, nat, told4[0].c.reg);
   }
   function datedNews(g2, nat, came) {
     if (!came.length) return;
@@ -121150,7 +121193,7 @@
         const n = Math.min(could, lift2), names8 = from2.slice(0, 2).map((x) => x.name);
         return `By sea, your ships can bring ${corpsWord(n)} more this month, from ${listed14(names8, "or")}${from2.length > 2 ? " among others" : ""}.`;
       }
-      return far2 ? `No corps of yours stands ready at a harbour within a month's sailing of it.` : between3 ? `The enemy holds the sea between it and your corps that stand ready at a harbour.` : `No corps of yours stands ready at a harbour to sail for it this month.`;
+      return far2 ? `No corps of yours stands ready at a harbor within a month's sailing of it.` : between3 ? `The enemy holds the sea between it and your corps that stand ready at a harbor.` : `No corps of yours stands ready at a harbor to sail for it this month.`;
     });
   }
   function seaThreatWords(g2, nat, x, seen2) {
@@ -121211,7 +121254,7 @@
       k: `page:fleet:${x.fleet.id}`,
       t: one2 ? fit3(`THE ${name4} AWAITS YOUR ORDER`, `${name4} AWAITS YOUR ORDER`, "A FLEET AWAITS YOUR ORDER") : `${all.length} FLEETS AWAIT YOUR ORDER`,
       ...hot ? { tone: 1, sort: "near" } : { cls: "fleets", n: all.length, said: `${one2 ? "a fleet awaits" : `${all.length} fleets await`} your order` },
-      tip: `Under your own orders and with none to carry out, ${one2 ? "this fleet lies" : "these fleets lie"} in harbour: ${listed15(rest ? [...told4, `${numberWord2(rest)} more`] : told4)}.${why ? ` ${why}` : ""}${staff ? ` Your admirals leave ${one2 ? "it" : "them"} to you.` : ""} Give ${one2 ? "it an order" : "each an order"}${staff ? `, or press HAND BACK TO YOUR ADMIRALS on its page and they sail it again from next month` : ""}. A press opens ${one2 ? "its page" : `the page of the ${x.fleet.name}`}.`
+      tip: `Under your own orders and with none to carry out, ${one2 ? "this fleet lies" : "these fleets lie"} in harbor: ${listed15(rest ? [...told4, `${numberWord2(rest)} more`] : told4)}.${why ? ` ${why}` : ""}${staff ? ` Your admirals leave ${one2 ? "it" : "them"} to you.` : ""} Give ${one2 ? "it an order" : "each an order"}${staff ? `, or press HAND BACK TO YOUR ADMIRALS on its page and they sail it again from next month` : ""}. A press opens ${one2 ? "its page" : `the page of the ${x.fleet.name}`}.`
     };
   }
   var ROAD_NEAR = 3;
@@ -121267,7 +121310,7 @@
     const ports = friendlyRound(g2, nat, r.id).filter((x) => x.port && x.seas.length > 0);
     if (!ports.length) {
       const beside2 = [...new Set(friendlyRound(g2, nat, r.id).flatMap((x) => x.nb))].map((j) => g2.regions[j]).filter((x) => x.port && !allied(g2, nat, x.ctrl));
-      return `There is no harbour there for a supply ship: take one${beside2.length ? `, as ${listed15(beside2.slice(0, 2).map((x) => townName(x)))} beside it` : " near by"}, and the ships can come.`;
+      return `There is no harbor there for a supply ship: take one${beside2.length ? `, as ${listed15(beside2.slice(0, 2).map((x) => townName(x)))} beside it` : " near by"}, and the ships can come.`;
     }
     const wrecked3 = ports.filter((x) => prizeOut(g2, x, "harbour") > 0);
     if (wrecked3.length === ports.length && pocketNat(g2, r) === nat) return wreckWords2(g2, wrecked3[0]);
@@ -121302,7 +121345,7 @@
   function wreckWords2(g2, h) {
     const out = prizeOut(g2, h, "harbour"), sooner = Math.max(1, Math.ceil(out / (1 + Math.max(0, PRIZES.mend))));
     const word3 = (n) => n === 1 ? "a month" : monthsOf5(n);
-    return `The harbour of ${townName(h)} is wrecked, and no ship can use it for ${word3(out)} more.${sooner < out ? ` An engineer corps standing there would have the quays working in ${word3(sooner)}.` : ""}`;
+    return `The harbor of ${townName(h)} is wrecked, and no ship can use it for ${word3(out)} more.${sooner < out ? ` An engineer corps standing there would have the quays working in ${word3(sooner)}.` : ""}`;
   }
   function cutOffRows(g2, nat, all) {
     const live7 = all.filter((x) => x.left > 0 && x.left <= STORES_TOLD), gone = all.filter((x) => x.left === 0);
@@ -121369,8 +121412,8 @@
       out.push({
         k: `goto:${h.id}`,
         tone: 1,
-        t: fit3(`NO HARBOUR AT ${town.toUpperCase()}`, "A FORCE ASHORE HAS NO HARBOUR"),
-        tip: `${wreckWords2(g2, h)} None is there now. Until a ship can come in, ${one2 ? "your corps ashore lives" : `your ${numberWord2(force5)} corps ashore live`} on ${v && !v.spent ? `the stores of ${v.town}, enough for ${monthsOf5(v.left)} more, and then on what ${one2 ? "it carries" : "they carry"}` : `what ${one2 ? "it carries" : "they carry"}: the stores of ${v?.town ?? town} are spent`}. Another harbour taken beside it would feed ${one2 ? "it" : "them"} too.`
+        t: fit3(`NO HARBOR AT ${town.toUpperCase()}`, "A FORCE ASHORE HAS NO HARBOR"),
+        tip: `${wreckWords2(g2, h)} None is there now. Until a ship can come in, ${one2 ? "your corps ashore lives" : `your ${numberWord2(force5)} corps ashore live`} on ${v && !v.spent ? `the stores of ${v.town}, enough for ${monthsOf5(v.left)} more, and then on what ${one2 ? "it carries" : "they carry"}` : `what ${one2 ? "it carries" : "they carry"}: the stores of ${v?.town ?? town} are spent`}. Another harbor taken beside it would feed ${one2 ? "it" : "them"} too.`
       });
     }
     return out;
@@ -121430,8 +121473,8 @@
     { id: "cut-off-last", k: "^siege:", t: "( CUT OFF | ARE CUT OFF )", key: "supplies", by: "title", why: "{t}: their stores run out this month.", sort: ["last"] },
     { id: "cut-off", k: "^siege:", t: "( CUT OFF | ARE CUT OFF )", key: "supplies", by: "title", why: "{t}." },
     { id: "withered", k: "^siege:", t: " HOLDS? OUT UNFED", key: null, by: "there", why: "" },
-    { id: "no-harbour", k: "^goto:", t: "(^NO HARBOUR AT | HAS NO HARBOUR$)", key: "supplies", by: "title", why: "{tip}." },
-    { id: "fleet-near", k: "^page:fleet:", t: "", key: "list", by: "there", why: "A fleet under your own orders lies idle in harbour while the enemy is about.", sort: ["near"] },
+    { id: "no-harbour", k: "^goto:", t: "(^NO HARBOR AT | HAS NO HARBOR$)", key: "supplies", by: "title", why: "{tip}." },
+    { id: "fleet-near", k: "^page:fleet:", t: "", key: "list", by: "there", why: "A fleet under your own orders lies idle in harbor while the enemy is about.", sort: ["near"] },
     { id: "fleet-idle", k: "^page:fleet:", t: "", key: null, by: "there", why: "" },
     // (The same playtest, Japan's war, J53 and J63: the oil and the supplies ran out and no run would have stopped for it.)
     // Each stops a run once when it is about to run out and once when it has, and not again until it has clearly left that
@@ -122474,24 +122517,24 @@
       const holder = theName(g2.nations[r.ctrl]), near4 = done ? null : groundNear(g2, nat, r);
       label2 = `${townName(r)} in your hands or an ally's`;
       line = done ? `Held by ${holder}.` : `In the hands of ${holder}.`;
-      if (!done && !near4) line += " No harbour near it is on your side: an ally who holds one could open the way (DIPLOMACY).";
+      if (!done && !near4) line += " No harbor near it is on your side: an ally who holds one could open the way (DIPLOMACY).";
       if (near4) {
         const own3 = g2.corps.filter((c) => c.nat === nat && !c.dead && c.kind !== "fort" && c.leave === void 0), there2 = own3.filter((c) => c.reg === near4.at.id).length;
-        line += near4.marches ? ` Your side stands ${near4.marches === 1 ? "beside it" : `${near4.marches} marches from it`}, ${inOrAt(near4.at)}.` : ` No road leads there from your side's ground yet. The harbour nearest to it is ${townName(near4.at)}, and a landing of your side's can open the way.`;
+        line += near4.marches ? ` Your side stands ${near4.marches === 1 ? "beside it" : `${near4.marches} marches from it`}, ${inOrAt(near4.at)}.` : ` No road leads there from your side's ground yet. The harbor nearest to it is ${townName(near4.at)}, and a landing of your side's can open the way.`;
         line += !own3.length ? " You have no corps in the field: raise one first (BUILD), so that it can go home with the others." : there2 ? ` ${there2 === 1 ? "A corps of yours is" : `${there2} corps of yours are`} there already.` : ` None of your ${own3.length === 1 ? "troops are" : `${own3.length} corps is`} there yet: bring some by road${g2.nations[nat].sealift > 0 ? ", by rail or BY SEA." : ` or by rail. You have no ships to bring them by sea. ${nat === g2.human ? shipsWayWords(g2, nat) : ""}`.trimEnd()}`;
         place4 = near4.at.id;
       }
     } else if (r && id === "relief") {
       const cut3 = unfedAt(g2, nat, r.id), left2 = cut3.map((c) => storesMonths(g2, c) ?? 0).filter((x) => x > 0), first2 = left2.length ? Math.min(...left2) : 0;
       label2 = `Your troops ${inOrAt(r)} are supplied again`;
-      line = done ? "They are supplied again." : `${cut3.length === 1 ? "A corps of yours is" : `${cut3.length} corps of yours are`} cut off there${first2 ? `, with stores for ${first2 === 1 ? "this month" : `${first2} months`}` : ""}. ${besieged(g2, r) && allied(g2, nat, r.ctrl) ? "Beat the army round the town, or open a road to it." : "Open a road to it, or bring a fleet or an engineer corps to its harbour, and the ships can come in."}`;
+      line = done ? "They are supplied again." : `${cut3.length === 1 ? "A corps of yours is" : `${cut3.length} corps of yours are`} cut off there${first2 ? `, with stores for ${first2 === 1 ? "this month" : `${first2} months`}` : ""}. ${besieged(g2, r) && allied(g2, nat, r.ctrl) ? "Beat the army round the town, or open a road to it." : "Open a road to it, or bring a fleet or an engineer corps to its harbor, and the ships can come in."}`;
     } else if (r && id === "bulge") {
       const x = roundOf(g2, nat, r);
       label2 = `${townName(r)} in your hands or an ally's`;
       line = done ? `Held by ${theName(g2.nations[r.ctrl])}.` : `In the hands of ${theName(g2.nations[r.ctrl])}. Your side holds ${x.ours} of the ${r.nb.length} provinces round it: taken, it leaves you a shorter line to hold.`;
     } else if (r && id === "friend") {
       const n2 = countryAt(g2, r.id), me = g2.nations[nat];
-      label2 = `You and ${n2 ? theName(n2) : "your neighbour"} in one league`;
+      label2 = `You and ${n2 ? theName(n2) : "your neighbor"} in one league`;
       line = done ? "You stand together." : me.league ? "It says yes today: open DIPLOMACY and invite it." : `It says yes today: open DIPLOMACY and look under YOUR COUNTRY'S PATH. A league's members go to war for one another.`;
     } else if (r && id === "retake") {
       label2 = `${r.name} under your flag`;
@@ -122615,7 +122658,7 @@
       Paris: { river: "Seine", form: "through", flows: 295, great: false, bridges: 6, note: "the islands at the heart" },
       Lyon: { river: "Rhone", form: "meet", flows: 180, join: "Saone", joinFrom: 0, great: false, bridges: 6, joinBridges: 6, note: "the Presqu'ile between them, meeting at its southern tip" },
       Bordeaux: { river: "Garonne", form: "through", flows: 10, great: true, bridges: 1, note: "the crescent; La Bastide on the right bank" },
-      Amsterdam: { river: "IJ", form: "shore", flows: 270, water: 0, great: true, note: "the IJ along the old centre's north edge, the station on its islands; the Amstel (70 to 100 m) came in from the south-east and stopped at the old centre. In a street fight the canal ring matters more" },
+      Amsterdam: { river: "IJ", form: "shore", flows: 270, water: 0, great: true, note: "the IJ along the old center's north edge, the station on its islands; the Amstel (70 to 100 m) came in from the south-east and stopped at the old center. In a street fight the canal ring matters more" },
       Rotterdam: { river: "Nieuwe Maas", form: "through", flows: 270, great: true, bridges: 1, note: "the Willems bridge, May 1940; Feijenoord south" },
       London: { river: "Thames", form: "through", flows: 90, great: true, bridges: 6, note: "the City north, Southwark south" },
       Liverpool: { river: "Mersey", form: "shore", flows: 330, water: 270, great: true, note: "the estuary along the west; Birkenhead across" },
@@ -122624,7 +122667,7 @@
       Riga: { river: "Daugava", form: "through", flows: 320, great: true, bridges: 2, note: "the old town on the east bank" },
       Kaunas: { river: "Nemunas", form: "meet", flows: 280, join: "Neris", joinFrom: 60, great: false, bridges: 1, joinBridges: 1, note: "the old town on the point where the Neris comes in" },
       Rome: { river: "Tiber", form: "through", flows: 190, great: false, bridges: 6, note: "Trastevere and the Vatican west" },
-      Turin: { river: "Po", form: "through", flows: 10, great: false, bridges: 6, note: "the centre west of it, the hill east" },
+      Turin: { river: "Po", form: "through", flows: 10, great: false, bridges: 6, note: "the center west of it, the hill east" },
       Bern: { river: "Aare", form: "shore", flows: 0, water: 90, great: false, note: "a horseshoe: the Aare wraps the old town on the north, east and south in a gorge 30 to 40 m down, open to the west; one edge, east, is the best single choice" },
       Lisbon: { river: "Tagus", form: "shore", flows: 250, water: 170, great: true, note: "the estuary along the city's south edge (b526: a shore, not through it)" },
       Bratislava: { river: "Danube", form: "through", flows: 100, great: true, bridges: 1, note: "the old town north, Petrzalka south" },
@@ -122692,7 +122735,7 @@
       Melbourne: { river: "Yarra", form: "through", flows: 270, great: false, bridges: 6 },
       Ufa: { river: "Belaya", form: "shore", flows: 340, water: 270, great: true, note: "the Ufa River comes into the Belaya at the city's northern edge" },
       Irkutsk: { river: "Angara", form: "through", flows: 340, great: true, bridges: 1 },
-      Molotov: { river: "Kama", form: "shore", flows: 245, water: 330, great: true, strip: true, note: "Perm until 1940, Molotov from 1940 to 1957; the centre on the Kama's south-east bank; 20 to 25 km along it with Motovilikha, 3 to 4 deep (b619)" },
+      Molotov: { river: "Kama", form: "shore", flows: 245, water: 330, great: true, strip: true, note: "Perm until 1940, Molotov from 1940 to 1957; the center on the Kama's south-east bank; 20 to 25 km along it with Motovilikha, 3 to 4 deep (b619)" },
       Kuibyshev: { river: "Volga", form: "shore", flows: 190, water: 250, great: true, note: "the Samara River comes into the Volga at the city's southern edge" },
       Kazan: { river: "Kazanka", form: "shore", flows: 270, water: 0, great: false, note: "along the kremlin's north side, west into the Volga; the heart south of it, only suburbs across. The Volga ran 5 to 6 km off before its reservoir (1955-57)" },
       Omsk: { river: "Irtysh", form: "meet", flows: 0, join: "Om", joinFrom: 90, great: true, bridges: 0, joinBridges: 2 },
@@ -124340,7 +124383,7 @@
       const act2 = kind === "recon" ? `scout:${p.picked[0]}:${t.id}` : `open:plan:${kind}:${t.id}:${p.picked.join(".")}`;
       return { nat: t.holder, title: t.name, lines: lines2, buttons: [{ label: kind === "recon" ? "SEND THE FLIGHT" : "PLAN THIS RAID", act: act2, ok: up4 && !p.why, tip: p.why ?? (kind === "recon" ? "" : "Choose which groups fly it, and see what meeting up is worth, before you give the order.") }] };
     };
-    const none4 = kind === "fleet" ? "No enemy fleet at sea has been found within reach. Search a sea from a group's page, or send a fleet to look: a fleet has to be found before it can be struck." : kind === "harbour" ? "No enemy warships lie in a harbour within reach." : kind === "town" ? "No enemy town that your armies stand round or beside is within reach of a bomber group that can still fly." : "Move a group to an airfield nearer the enemy, or wait until one that has flown is back.";
+    const none4 = kind === "fleet" ? "No enemy fleet at sea has been found within reach. Search a sea from a group's page, or send a fleet to look: a fleet has to be found before it can be struck." : kind === "harbour" ? "No enemy warships lie in a harbor within reach." : kind === "town" ? "No enemy town that your armies stand round or beside is within reach of a bomber group that can still fly." : "Move a group to an airfield nearer the enemy, or wait until one that has flown is back.";
     const held5 = !all.length && group >= 0 ? heldWhy(g2, kind, group) : null;
     const sections = targetSections(g2, kind, all, row2, held5 ?? none4);
     const lay4 = all.length || held5 || kind === "fleet" || kind === "harbour" || kind === "town" || kind === "strike" || kind === "recon" || !reachNothing(g2) ? null : fieldToLay(g2, group);
@@ -124383,7 +124426,7 @@
         ...p.strafe && !p.why ? [{ heading: p.strafe.heading, text: p.strafe.names.length ? p.strafe.note : p.strafe.none, rows: p.strafe.names.map((n) => ({ nat: "", title: n, lines: [], buttons: [] })) }] : [],
         { heading: "COULD JOIN IT", text: could.length ? "" : "No other group can reach it this month.", rows: could.map(seat5) },
         // (Fog on raids: what the side knows of the target's defences, and the forecast's band.)
-        ...p.fog && !p.why ? [{ heading: "WHAT IS KNOWN OF ITS DEFENCES", text: [p.fog.fighters, p.fog.guns, p.fog.damage, p.fog.band].filter(Boolean).join("\n"), rows: [] }] : [],
+        ...p.fog && !p.why ? [{ heading: "WHAT IS KNOWN OF ITS DEFENSES", text: [p.fog.fighters, p.fog.guns, p.fog.damage, p.fog.band].filter(Boolean).join("\n"), rows: [] }] : [],
         { heading: "RISING TO MEET THEM", text: p.fog && !p.fog.live ? p.meets.length ? "Only the groups whose airfields are in sight are named: more may come." : "No enemy fighter is known for sure to be in reach. Scout it to see what is there." : p.meets.length ? "" : "No enemy fighters are in reach.", rows: p.meets.map((m) => ({ nat: m.nat, title: m.name, lines: [`${num10(m.ftr)} fighters ${m.afloat ? "aboard the" : "at"} ${m.afloat ? m.baseName : placeName(m.baseName)}: about ${num10(m.able)} can meet the raid.`], buttons: [] })) },
         { heading: "THE BATTLE TICKET", text: p.lines.map((l) => `${l.label}: ${l.value}${l.effect ? ` (${l.effect})` : ""}`).join("\n"), rows: [] },
         { heading: "CANNOT GO", text: "", rows: cannot2.slice(0, 8).map(seat5) }
@@ -124425,7 +124468,7 @@
         id: `rebase:${id}`,
         title: `ASHORE  ·  ${x.name.toUpperCase()}`,
         headline: fields.length ? `${fields.length} airfield${fields.length === 1 ? "" : "s"} on the shore where its fleet is` : "No friendly airfield is in reach of its fleet",
-        note: `${x.name} is aboard the ${x.baseName}. A wing can fly ashore to the airfield of the harbour its fleet lies in, or from sea to a friendly airfield on that sea. Ashore it is an air group like any other. ${x.wingMove?.why ?? x.wingMove?.price ?? ""}`,
+        note: `${x.name} is aboard the ${x.baseName}. A wing can fly ashore to the airfield of the harbor its fleet lies in, or from sea to a friendly airfield on that sea. Ashore it is an air group like any other. ${x.wingMove?.why ?? x.wingMove?.price ?? ""}`,
         top: [{ label: "BACK", act: `open:group:${id}`, ok: true, tip: "" }],
         sections: [{ heading: "AIRFIELDS", text: "", rows: fields }]
       };
@@ -124485,7 +124528,7 @@
       id: `aboard:${id}`,
       title: `BACK ABOARD  ·  ${x.name.toUpperCase()}`,
       headline: rows.length ? `${rows.length} fleet${rows.length === 1 ? "" : "s"} with deck room for it` : "No carrier has deck room standing empty for it",
-      note: `${x.name} is ashore at ${placeName(x.baseName)}. It goes back aboard a fleet of its navy that has deck room standing empty, when that fleet lies in the harbour here or in the sea off this coast.`,
+      note: `${x.name} is ashore at ${placeName(x.baseName)}. It goes back aboard a fleet of its navy that has deck room standing empty, when that fleet lies in the harbor here or in the sea off this coast.`,
       top: [{ label: "BACK", act: `open:group:${id}`, ok: true, tip: "" }],
       sections: [{ heading: "FLEETS", text: "", rows }]
     };
@@ -124511,7 +124554,7 @@
       id: `wings:${fleet}`,
       title: `THE AIRCRAFT OF THE ${c.name.toUpperCase()}`,
       headline: carriers ? `${carriers} carrier${carriers === 1 ? "" : "s"}: ${num10(c.aboard)} of ${num10(c.deckRoom)} aircraft aboard${c.bare ? `. ${c.bare}` : ""}` : "This fleet has no carriers",
-      note: "A carrier is a floating airfield: its fighters and strike aircraft go where the fleet goes. At sea they reach every coast of the sea the fleet is in, the ground inland of it, and the seas next to it. The fighters cover the fleet; the strike aircraft go for a fleet your side has found, ships in a harbour, or a target ashore. New aircraft come aboard only in harbour, and a carrier that is sunk takes most of its aircraft with it.",
+      note: "A carrier is a floating airfield: its fighters and strike aircraft go where the fleet goes. At sea they reach every coast of the sea the fleet is in, the ground inland of it, and the seas next to it. The fighters cover the fleet; the strike aircraft go for a fleet your side has found, ships in a harbor, or a target ashore. New aircraft come aboard only in harbor, and a carrier that is sunk takes most of its aircraft with it.",
       top: [{ label: "PLAN A STRIKE", act: "open:raids", ok: up4 && mine6, tip: "Pick the kind of raid, then the target: you see the chance of success and the losses to expect before you give the order." }],
       sections: [
         { heading: "THE WINGS", text: rows.length ? "" : ashore2.length ? "None aboard." : `Carriers are built in ${orderDoor()}, in a port with a great yard.`, rows },
@@ -124556,14 +124599,14 @@
   }
   function raidTitle(g2, r) {
     if (r.mission === "fleet") return `Air strike on the ${r.ships?.[0]?.fleet ?? "fleet"}`;
-    if (r.mission === "harbour") return `Raid on the harbour of ${placeName(r.place)}`;
-    if (r.mission === "town") return `Bombing of the defences of ${placeName(r.region >= 0 ? townName(g2.regions[r.region]) : r.place)}`;
+    if (r.mission === "harbour") return `Raid on the harbor of ${placeName(r.place)}`;
+    if (r.mission === "town") return `Bombing of the defenses of ${placeName(r.region >= 0 ? townName(g2.regions[r.region]) : r.place)}`;
     return r.mission === "superiority" ? `The sky over ${placeName(r.place)}` : r.mission === "bomb" ? `Bombing of ${placeName(r.place)}` : r.mission === "night" ? `Night raid on ${placeName(r.place)}` : r.mission === "ground" ? `Raid on the troops at ${placeName(r.place)}` : r.mission === "line" ? `Bombing of the line at ${placeName(r.place)}` : `Air strikes, ${r.place.replace(/^the /, "")}`;
   }
   var planes2 = (ftr, bmr) => [[ftr, "fighter"], [bmr, "bomber"]].filter(([n]) => n >= 1).map(([n, w]) => `${num10(n)} ${w}${Math.round(n) === 1 ? "" : "s"}`).join(", ") || "no aircraft";
   var fell = (ss) => ss.reduce((n, x) => n + x.lostFtr + x.lostBmr, 0);
   var lostWord = (n) => n >= 1 ? num10(n) : "no";
-  var raidBill = (r) => `The raid lost ${lostWord(fell(r.att))} aircraft. ${r.def.length ? `The defence lost ${lostWord(fell(r.def))}.` : "No fighters came up."}`;
+  var raidBill = (r) => `The raid lost ${lostWord(fell(r.att))} aircraft. ${r.def.length ? `The defense lost ${lostWord(fell(r.def))}.` : "No fighters came up."}`;
   function raidsToRead(g2) {
     const me = g2.human;
     if (!me) return [];
@@ -124598,7 +124641,7 @@
       return { nat: x.nat, title: x.fleet, lines: [`${had[0].toUpperCase()}${had.slice(1)}${x.admiral ? `. ${x.admiral} commands` : ""}. ${sunk === "no ships" ? "No ships lost." : `Lost ${sunk}.`}`], buttons: [] };
     });
     const sky = skyWords(g2, r);
-    const unready = r.surprise ? " Caught unready: war was declared this month, so the harbour had no warning, its fighters and guns were not manned, and the ships lay at their moorings." : "";
+    const unready = r.surprise ? " Caught unready: war was declared this month, so the harbor had no warning, its fighters and guns were not manned, and the ships lay at their moorings." : "";
     const where3 = r.zone >= 0 ? [{ label: `GO TO ${r.place.replace(/^the /i, "THE ").toUpperCase()}`, act: `goto:sea:${r.zone}`, ok: true, tip: "Looks at the place on the map." }] : r.region >= 0 ? [{ label: `GO TO ${r.place.toUpperCase()}`, act: `goto:region:${r.region}`, ok: true, tip: "Looks at the place on the map." }] : [];
     return {
       id: `airreport:${id}`,
@@ -124880,7 +124923,7 @@
     { id: "monterrey", region: "Monterrey", from: "Nuevo Laredo", month: 6, name: "The dry hills of Monterrey", blurb: "Scrub and dry ground under a hot sun." },
     // (offered once their looks pass: the open steppe, the jungle)
     { id: "kalmyk", region: "Kalmyk Steppe", from: "Astrakhan", month: 8, name: "The Kalmyk steppe", blurb: "Bare rolling grassland to the horizon: nowhere to hide." },
-    { id: "panama", region: "Panama City", from: "Colon", month: 9, name: "The jungle at Panama", blurb: "Thick jungle and rain: fighting at a few metres." }
+    { id: "panama", region: "Panama City", from: "Colon", month: 9, name: "The jungle at Panama", blurb: "Thick jungle and rain: fighting at a few meters." }
   ];
   var AIR_PLACES = [
     { id: "brussels", region: "Brussels", from: "Kent", month: 6, name: "Over Brussels", blurb: "A city and its railway yards, with the Channel behind the raid." },
@@ -124890,11 +124933,11 @@
     { id: "epirus", region: "Epirus", from: "Apulia", month: 4, name: "Over Epirus", blurb: "Mountains running down to the Ionian Sea." }
   ];
   var SEA_PLACES = [
-    { id: "nsea", key: "nsea", sea: "North Sea", at: [56.3, 3.2], month: 5, name: "The North Sea", blurb: "Grey, shallow water between narrow coasts, under quick-changing skies." },
-    { id: "norw", key: "norw", sea: "Norwegian Sea", at: [66.2, 4], month: 3, name: "The Norwegian Sea in winter", blurb: "Cold, rough water far to the north, and short grey days." },
+    { id: "nsea", key: "nsea", sea: "North Sea", at: [56.3, 3.2], month: 5, name: "The North Sea", blurb: "Gray, shallow water between narrow coasts, under quick-changing skies." },
+    { id: "norw", key: "norw", sea: "Norwegian Sea", at: [66.2, 4], month: 3, name: "The Norwegian Sea in winter", blurb: "Cold, rough water far to the north, and short gray days." },
     { id: "channel", key: "channel", sea: "English Channel", at: [50.1, -1.2], month: 6, name: "The English Channel", blurb: "Narrow water in the long light of June." },
     { id: "ionian", key: "ionian", sea: "Ionian Sea", at: [37.3, 18.3], month: 7, name: "The Ionian Sea", blurb: "Blue Mediterranean water in high summer: ships are seen from far off." },
-    { id: "atlantic", key: "midnatl", sea: "North Atlantic", at: [47.5, -33], month: 10, name: "The open Atlantic", blurb: "A long autumn swell, a thousand miles from any harbour." },
+    { id: "atlantic", key: "midnatl", sea: "North Atlantic", at: [47.5, -33], month: 10, name: "The open Atlantic", blurb: "A long autumn swell, a thousand miles from any harbor." },
     { id: "caribbean", key: "caribbean", sea: "Caribbean Sea", at: [15.2, -75.5], month: 2, name: "The Caribbean", blurb: "Warm blue water and a steady trade wind." },
     { id: "coral", key: "coral", sea: "Coral Sea", at: [-15, 152], month: 5, name: "The Coral Sea", blurb: "Tropical water between the reefs and the islands." },
     { id: "philippine", key: "philippine", sea: "Philippine Sea", at: [19, 132], month: 10, name: "The wide Pacific", blurb: "Deep, warm, empty ocean to every horizon." }
@@ -124926,7 +124969,7 @@
       training: TRAINING.map(({ id, name: name4, blurb }) => ({ id, name: name4, blurb })),
       sizes: sea ? SIZES3.map((x) => ({ ...x, ...SEA_SIZES[x.id] })) : SIZES3,
       size: "battle",
-      land: { buys: landBuys(), works: { label: "Fieldworks", cost: WORKS_COST, blurb: "The defence digs in before the battle: trenches, wire and gun pits. Only the defending side can have them." } },
+      land: { buys: landBuys(), works: { label: "Fieldworks", cost: WORKS_COST, blurb: "The defense digs in before the battle: trenches, wire and gun pits. Only the defending side can have them." } },
       air: {
         buys: airBuys(),
         flak: { label: "Anti-aircraft guns", costs: [1, 2, 3].map(flakCost), most: 3, blurb: "Levels of heavy guns round the target. Only the defending side can have them." },
@@ -125134,7 +125177,7 @@
     const of2 = (x, k) => Math.max(0, Math.floor(x.buys[k] ?? 0));
     for (const [s, side6, who] of [[me, spec2.me, "Your fleet"], [them, spec2.them, "The computer's fleet"]]) {
       const has3 = shipsOf(side6.nat), name4 = nationRow(side6.nat).name;
-      if (!has3.length) return `${name4} has no coast, and no navy: pick a nation with a harbour.`;
+      if (!has3.length) return `${name4} has no coast, and no navy: pick a nation with a harbor.`;
       if (s.count === 0) return `${who} has nothing in it yet.`;
       if (s.spent > s.budget) return `${who} costs ${(s.spent * 100).toLocaleString("en-US")}, more than the treasury of ${(s.budget * 100).toLocaleString("en-US")}.`;
       if (s.count > s.room) return `${who} has ${s.count} ships; there is room in this battle for ${s.room}.`;
@@ -125154,7 +125197,7 @@
       if (s.count === 0) return `${who} has nothing in it yet.`;
       if (s.spent > s.budget) return `${who} costs ${(s.spent * 100).toLocaleString("en-US")}, more than the treasury of ${(s.budget * 100).toLocaleString("en-US")}.`;
       if (s.count > s.room) return `${who} has ${s.count} ${spec2.domain === "air" ? "wings" : "corps"}; there is room on this ground for ${s.room}.`;
-      if (s.count - s.guns > s.roads) return `${who} has ${s.count - s.guns} corps on the roads in; there is room for ${s.roads} (only artillery can join past that, against a dug-in defence).`;
+      if (s.count - s.guns > s.roads) return `${who} has ${s.count - s.guns} corps on the roads in; there is room for ${s.roads} (only artillery can join past that, against a dug-in defense).`;
       if (spec2.domain === "land" && !Object.entries(s.buys).some(([k, n]) => n > 0 && k !== "art" && k !== "eng")) return `${who} needs infantry or tanks: guns and engineers cannot take or hold ground alone.`;
       if (spec2.domain === "air" && spec2.kind === "bomb" && s === (spec2.role === "att" ? me : them) && !(s.buys.bmr > 0)) return "A bombing raid needs bombers.";
     }
@@ -149997,7 +150040,7 @@
     // Japan's flexible 7.7 mm, the Lewis pattern on 97-round pans (rate and speed unchecked).
     type92: { gun: "Type 92", kind: "rifle", rate: 600, mv: 750 },
     // The plain fighter and bomber of a nation the sources do not cover: a rifle-calibre and a heavy gun of the period.
-    rifle: { gun: "rifle-calibre machine gun", kind: "rifle", rate: 1100, mv: 800 },
+    rifle: { gun: "rifle-caliber machine gun", kind: "rifle", rate: 1100, mv: 800 },
     heavy: { gun: "heavy machine gun", kind: "hmg", rate: 800, mv: 860 }
   };
   function gun(spec2, mount, where3, rounds, more = {}) {
@@ -154342,7 +154385,7 @@
     };
     return { ticket, why: null };
   }
-  var harbourOf2 = (place4) => /\bHarbou?r\b/.test(place4) ? place4 : `the harbour of ${placeName(place4)}`;
+  var harbourOf2 = (place4) => /\bHarbou?r\b/.test(place4) ? place4 : `the harbor of ${placeName(place4)}`;
   var OPEN_SEA = { land: [], rivers: [], borders: [], target: [], terrain: "sea", inland: false, north: [0, 1] };
   var seaGround = (turn2) => ({ ...OPEN_SEA, north: [Math.round(-Math.sin(turn2) * 1e6) / 1e6 + 0, Math.round(Math.cos(turn2) * 1e6) / 1e6 + 0] });
   function seaPlace(x, y) {
@@ -159046,7 +159089,7 @@
     const n = Math.min(99, Math.max(1, Math.round(p * 100)));
     const about5 = `your staff would win it about ${n} time${n === 1 ? "" : "s"} in 100.`;
     if (p >= 0.95) return "Your staff is all but certain of winning it.";
-    if (p >= 0.6) return `The odds favour you: ${about5}`;
+    if (p >= 0.6) return `The odds favor you: ${about5}`;
     if (p >= 0.3) return `It could go either way: ${about5}`;
     return p >= 5e-3 ? `A long shot: ${about5}` : "Your staff sees no way to win it.";
   }
@@ -159290,7 +159333,7 @@
     return [a, loans ? "A loan's end: send the regiment home into its division, or keep it for good." : ""].filter(Boolean).join(" ");
   }
   var monthOf8 = (t) => turnToDate(t).label;
-  var DIV_WORD2 = { Armor: "armoured", Engineers: "engineer", Fortress: "fortress" };
+  var DIV_WORD2 = { Armor: "armored", Engineers: "engineer", Fortress: "fortress" };
   var kindWord2 = (kind) => {
     const w = DIV_WORD2[KIND[kind]?.label ?? ""] ?? KIND[kind]?.label ?? "Corps";
     return w.charAt(0).toUpperCase() + w.slice(1);
@@ -159307,7 +159350,7 @@
       const at11 = r ? `${onOrAt(r)} ${r.name}` : "";
       const where3 = o.joins ? `, to join your ${o.joins}${at11 ? ` ${at11}` : ""}` : at11 ? `, to form ${at11}` : "";
       out.push({ text: `${kindWord2(o.kind)}, ${menWords(o.men)} men${where3}.`, tone: "" });
-      if (o.moved && o.moved.by === "sea") out.push({ text: `${placeName(s.regions[o.moved.from].name, true)} has no room for it. ${s.regions[o.moved.to].name} is your nearest harbour with room.`, tone: "" });
+      if (o.moved && o.moved.by === "sea") out.push({ text: `${placeName(s.regions[o.moved.from].name, true)} has no room for it. ${s.regions[o.moved.to].name} is your nearest harbor with room.`, tone: "" });
       for (const t of o.takes) out.push({ text: `Takes your ${t.name} at ${place4(t.region)}, ${menWords(t.men)} men.`, tone: "" });
       const over = o.takes.reduce((n, t) => n + round(t.men), 0) - round(o.men);
       if (over > 0 && o.takes.length) out.push({ text: o.rest === "stay" ? `The other ${menWords(over)} stay in your ${o.takes[o.takes.length - 1].name}.` : `The other ${menWords(over)} are lost with the old corps.`, tone: "" });
@@ -160136,11 +160179,11 @@
       const cost = Number(/It cost (\d+) aircraft/.exec(text)?.[1] ?? 0);
       if (n > 1) return cost ? fit4(`${n} raids, ${cost} aircraft lost`, `${n} raids flown`) : fit4(`${n} raids flown`);
       const on2 = /^the (.+?) at (.+)$/.exec(raids[2]);
-      const thing = on2 ? /^ships/.test(on2[1]) ? "harbour" : on2[1] : "";
+      const thing = on2 ? /^ships/.test(on2[1]) ? "harbor" : on2[1] : "";
       return on2 ? fit4(`a raid on ${of(on2[2])} ${thing}`, `a raid on ${on2[2]}`, "a raid flown") : fit4(`a raid on ${raids[2]}`, "a raid flown");
     }
-    const nearer2 = /^courted (.+?), which has moved a step towards us$/.exec(said);
-    if (nearer2) return fit4(`${nearer2[1]} moves a step towards us`, `${nearer2[1]} moves a step nearer`, `courted ${nearer2[1]}`, "a country moves a step nearer");
+    const nearer2 = /^courted (.+?), which has moved a step (?:towards|toward) us$/.exec(said);
+    if (nearer2) return fit4(`${nearer2[1]} moves a step toward us`, `${nearer2[1]} moves a step nearer`, `courted ${nearer2[1]}`, "a country moves a step nearer");
     const deeds = said.split(/ and (?=[a-z])/).map((d) => d.replace(/^sent (the .+?) into (the .+)$/, "$1 to $2"));
     return deeds.length > 1 ? fit4(`${deeds[0]} and ${deeds.length - 1} more`, deeds[0]) : fit4(deeds[0]);
   }
@@ -160370,7 +160413,7 @@
       if (prize2.oil > 0 && !reg.overseas) return gone ? "Its oil is lost to you." : "Its oil now flows to your depots.";
       if (prize2.harbour) {
         const out = gone || !reg ? 0 : prizeOut(g2, reg, "harbour");
-        return gone ? "Its harbour is closed to your ships." : out > 0 ? `Its harbour is wrecked: no ship can use it for ${out === 1 ? "a month" : `${out} months`}.` : "Its harbour is open to your ships.";
+        return gone ? "Its harbor is closed to your ships." : out > 0 ? `Its harbor is wrecked: no ship can use it for ${out === 1 ? "a month" : `${out} months`}.` : "Its harbor is open to your ships.";
       }
       return "";
     };
@@ -160984,7 +161027,7 @@
         const field6 = `airfield at ${placeName(r.place)}`, works3 = `fieldworks at ${placeName(r.place)}`;
         const rails = (r.mission === "bomb" || r.mission === "night") && (/^The (?:railway through|bombs fell on the rail yards of) /.test(r.result) || r.region >= 0 && g2.regions[r.region]?.fac === 0 && /^No bombers /.test(r.result));
         const cut3 = /^The railway through .+ is cut/.test(r.result);
-        const [pic, place4, hit, miss] = rails ? ["rail-yard", `${theAt(town)} rail yard`, cut3 ? `${what} cut the railway there.` : `${what} bombed the rail yard. The line still runs.`, "The bombs fell wide. The line still runs."] : r.mission === "line" ? ["fieldworks", placeName(r.place, true), `${what} broke up the fieldworks there.`, "The raid on the fieldworks was beaten off."] : r.mission === "airfield" ? ["airfield", placeName(r.place, true), `${what} hit the airfield there.`, "The raid on the airfield was beaten off."] : r.mission === "harbour" ? ["harbour", named9 ? cap25(harbourOf(placeName(r.place))) : /\bHarbou?r$/.test(r.place) ? r.place : `${r.place} harbour`, `${what} struck the ships in harbour.`, "The raid on the harbour was beaten off."] : r.mission === "fleet" ? ["fleet", cap25(the5(r.ships?.[0]?.fleet ?? r.place)), `${what} struck the fleet at sea.`, "The strike on the fleet was beaten off."] : r.mission === "strike" ? ["fleet", cap25(r.place.replace(/^the /, "The ")), `${what} struck the shipping there.`, "The strike on the shipping was beaten off."] : r.mission === "ground" ? ["troops", named9 ? placeName(r.place, true) : r.place, `${what} struck the troops there.`, "The raid on the troops was beaten off."] : r.mission === "town" ? ["town", theAt(town), `${what} broke down its defences.`, "The raid on its defences was beaten off."] : ["factories", named9 ? placeName(r.place, true) : r.place, `${what} hit its factories${r.mission === "night" ? " by night" : ""}.`, "The bombers were beaten off."];
+        const [pic, place4, hit, miss] = rails ? ["rail-yard", `${theAt(town)} rail yard`, cut3 ? `${what} cut the railway there.` : `${what} bombed the rail yard. The line still runs.`, "The bombs fell wide. The line still runs."] : r.mission === "line" ? ["fieldworks", placeName(r.place, true), `${what} broke up the fieldworks there.`, "The raid on the fieldworks was beaten off."] : r.mission === "airfield" ? ["airfield", placeName(r.place, true), `${what} hit the airfield there.`, "The raid on the airfield was beaten off."] : r.mission === "harbour" ? ["harbour", named9 ? cap25(harbourOf(placeName(r.place))) : /\bHarbou?r$/.test(r.place) ? r.place : `${r.place} harbor`, `${what} struck the ships in harbor.`, "The raid on the harbor was beaten off."] : r.mission === "fleet" ? ["fleet", cap25(the5(r.ships?.[0]?.fleet ?? r.place)), `${what} struck the fleet at sea.`, "The strike on the fleet was beaten off."] : r.mission === "strike" ? ["fleet", cap25(r.place.replace(/^the /, "The ")), `${what} struck the shipping there.`, "The strike on the shipping was beaten off."] : r.mission === "ground" ? ["troops", named9 ? placeName(r.place, true) : r.place, `${what} struck the troops there.`, "The raid on the troops was beaten off."] : r.mission === "town" ? ["town", theAt(town), `${what} broke down its defenses.`, "The raid on its defenses was beaten off."] : ["factories", named9 ? placeName(r.place, true) : r.place, `${what} hit its factories${r.mission === "night" ? " by night" : ""}.`, "The bombers were beaten off."];
         row2.picture = pic;
         row2.place = place4;
         row2.line = r.won ? att ? hit : hit.replace(/^([\d,]+) (bombers|aircraft)/, "Their $2") : miss;
@@ -161002,7 +161045,7 @@
       const sunkHere = shipsHit ? shipCount(shipsHit) : 0;
       row2.figures = sunkHere ? [{ n: String(sunkHere), label: `${classWord(shipsHit)} ${att ? "sunk" : "lost"}` }] : att ? ourLost ? [{ n: num13(ourLost), label: r.att.every((u) => !u.lostFtr) ? ourLost === 1 ? "bomber lost" : "bombers lost" : "aircraft lost" }] : theirLost ? [{ n: num13(theirLost), label: "shot down" }] : [] : theirLost ? [{ n: num13(theirLost), label: "shot down" }] : ourLost ? [{ n: num13(ourLost), label: ourLost === 1 ? "fighter lost" : "fighters lost" }] : [];
       row2.facts = [{ n: num13(flown2), label: att ? "aircraft flew" : "aircraft came" }, { n: num13(ourLost), label: "lost" }, { n: num13(theirLost), label: "of theirs shot down" }];
-      const did = sky2 ? "" : row2.picture === "rail-yard" ? / cut the railway /.test(row2.line) ? "cut the railway there" : "bombed the rail yard there" : r.mission === "line" ? "broke up the fieldworks there" : r.mission === "airfield" ? "hit the airfield there" : r.mission === "harbour" ? "struck the ships in harbour" : r.mission === "fleet" ? "struck the fleet at sea" : r.mission === "strike" ? "struck the shipping there" : r.mission === "ground" ? "struck the troops there" : r.mission === "town" ? "broke down its defences" : "hit its factories";
+      const did = sky2 ? "" : row2.picture === "rail-yard" ? / cut the railway /.test(row2.line) ? "cut the railway there" : "bombed the rail yard there" : r.mission === "line" ? "broke up the fieldworks there" : r.mission === "airfield" ? "hit the airfield there" : r.mission === "harbour" ? "struck the ships in harbor" : r.mission === "fleet" ? "struck the fleet at sea" : r.mission === "strike" ? "struck the shipping there" : r.mission === "ground" ? "struck the troops there" : r.mission === "town" ? "broke down its defenses" : "hit its factories";
       raidDated(row2, r);
       ranked2.push({
         row: row2,
@@ -161064,7 +161107,7 @@
       row2.theirs = att ? r.defNat || null : r.nat;
       row2.tag = "HIT";
       row2.tone = att ? "good" : "bad";
-      const target = r.what === "troops" ? "the troops ashore" : r.what === "city" ? "the city" : "the defences of the town";
+      const target = r.what === "troops" ? "the troops ashore" : r.what === "city" ? "the city" : "the defenses of the town";
       row2.line = `${cap25(the5(r.fleet))} shelled ${target}.`;
       row2.figures = lost2 ? [{ n: String(lost2), label: `${classWord(r.sunk)} ${att ? "lost" : "sunk"}` }] : r.what === "troops" ? [{ n: String(r.divs), label: r.divs === 1 ? "division hit" : "divisions hit" }] : r.what === "city" ? [{ n: `${Math.round(r.output * 100)}%`, label: "output stopped" }] : [{ n: `${Math.round(r.works ?? 0)}%`, label: "of its works" }];
       row2.kind = "SHELLED FROM THE SEA";
@@ -161179,7 +161222,7 @@
       if (laid && bad && h.won && g2.nations[h.won]) {
         Object.assign(row2, { tag: "BESIEGED", tone: "warn", picture: "town", line: `${g2.nations[h.won].adj} troops close round the town.`, head: `${row2.place} ${be(bare6)} besieged`, theirs: h.won });
       }
-      const effort2 = h.arm === "land" ? /^(.+ offensive towards .+?) is over\. (?:It took (.+?),|The line held)/.exec(h.text) : null;
+      const effort2 = h.arm === "land" ? /^(.+ offensive (?:towards|toward) .+?) is over\. (?:It took (.+?),|The line held)/.exec(h.text) : null;
       if (effort2) {
         const line = `${effort2[1]} is over: ${effort2[2] ? `it took ${effort2[2]}` : "the line held"}`;
         Object.assign(row2, { tag: effort2[2] ? "OVER" : "HELD", tone: effort2[2] ? "plain" : "good", line: `${line}.`, head: brief(line, 64) });
@@ -161243,11 +161286,11 @@
       row2.sign = "star";
       row2.week = h.week;
       Object.assign(row2, dated2(h.turn));
-      row2.place = h.kind === "goal" ? "Campaign goal" : "Honour";
+      row2.place = h.kind === "goal" ? "Campaign goal" : "Honor";
       row2.tone = "good";
       row2.ours = me;
       row2.line = `${first(h.text)}.`;
-      row2.kind = h.kind === "goal" ? "CAMPAIGN GOAL" : "HONOUR";
+      row2.kind = h.kind === "goal" ? "CAMPAIGN GOAL" : "HONOR";
       row2.head = first(h.text);
       if (h.region !== void 0) row2.region = h.region;
       used.add(h);
@@ -161259,13 +161302,13 @@
       const row2 = blank3();
       row2.cls = 5;
       row2.sign = "star";
-      row2.place = "Honours";
+      row2.place = "Honors";
       row2.tone = "good";
       row2.ours = me;
-      row2.kind = "HONOUR";
+      row2.kind = "HONOR";
       row2.week = folded[0].week;
       Object.assign(row2, dated2(folded[0].turn));
-      row2.head = `${count6(folded.length)} more honours were earned this month`;
+      row2.head = `${count6(folded.length)} more honors were earned this month`;
       row2.line = `${row2.head}: they are in the Newsreel.`;
       ranked2.push({ row: row2, sub: 2, weight: 0 });
     }
@@ -162153,12 +162196,12 @@
     if (ground.length) {
       for (const x of ground) if (x.order === "up" || air2 >= least || x.gain >= 0.05) grounds2.push({ text: x.text, gain: x.gain, region: -1, ...x.gain >= 0.05 ? {} : { drain: true }, ...x.order === "up" || x.gain > 0 ? { ground: x.order } : {}, ...x.near ? { near: x.near } : {} });
     } else if (air2 >= least) drains.push({ a: air2, gain: 0, text: `Aircraft burn ${num14(air2)} a month whether they fly or not, so resting them saves nothing. Raise no more of them for now.` });
-    const inPort = sea * (1 - RES.oil.need.port), shipsText = `Ships at sea burn ${num14(sea)} a month, and in harbour they would burn ${num14(sea * RES.oil.need.port)}: bring home the fleets that guard nothing. A fleet on a lane's sea keeps raiders off its cargoes, and with your aircraft keeps that sea open.`;
+    const inPort = sea * (1 - RES.oil.need.port), shipsText = `Ships at sea burn ${num14(sea)} a month, and in harbor they would burn ${num14(sea * RES.oil.need.port)}: bring home the fleets that guard nothing. A fleet on a lane's sea keeps raiders off its cargoes, and with your aircraft keeps that sea open.`;
     if ((sea >= least || b.net < 0 && inPort >= 0.5) && navyAllowance(g2, nat) <= 0) {
       if (inPort >= 0.05 && fleetsAtSea(g2, nat).length) out.push({ text: shipsText, gain: inPort, region: -1, fleets: true });
       else drains.push({ a: sea, gain: inPort, text: shipsText });
     }
-    if (fast >= least) drains.push({ a: fast, gain: 0, text: `Tanks and lorried troops burn ${num14(fast)} a month: a division on foot burns ${pc(RES.oil.need.corps._default / RES.oil.need.corps.arm)} of what a tank division does.` });
+    if (fast >= least) drains.push({ a: fast, gain: 0, text: `Tanks and motorized troops burn ${num14(fast)} a month: a division on foot burns ${pc(RES.oil.need.corps._default / RES.oil.need.corps.arm)} of what a tank division does.` });
     out.push(...grounds2);
     for (const x of drains.sort((p, q) => q.gain - p.gain || q.a - p.a)) out.push({ text: x.text, gain: x.gain, region: -1, drain: true });
     return out;
@@ -162187,7 +162230,7 @@
       if (now2 - harbour2 < 0.05) continue;
       const sea = g2.seas[f.zone], where3 = sea ? seaWhere(sea.name) : "at sea";
       if (inPassage(f)) {
-        out.push({ id: f.id, name: f.name, port: f.port, now: now2, harbour: harbour2, can: false, text: `On passage to ${f.port}: it comes into harbour there by itself, and burns ${num14(harbour2)} a month once it lies there.` });
+        out.push({ id: f.id, name: f.name, port: f.port, now: now2, harbour: harbour2, can: false, text: `On passage to ${f.port}: it comes into harbor there by itself, and burns ${num14(harbour2)} a month once it lies there.` });
         continue;
       }
       const lane = f.stance === "escort" ? seaRoutes(g2).find((r) => r.id === f.lane)?.name ?? "a shipping lane" : "";
@@ -162203,7 +162246,7 @@
         now: now2,
         harbour: harbour2,
         can: true,
-        text: `${doing3}, from ${f.port}. In harbour it would burn ${num14(harbour2)} a month, ${num14(now2 - harbour2)} less. ${gives3}${f.task ? " It is a task force: sent into harbour it is released from its standing job." : ""}`
+        text: `${doing3}, from ${f.port}. In harbor it would burn ${num14(harbour2)} a month, ${num14(now2 - harbour2)} less. ${gives3}${f.task ? " It is a task force: sent into harbor it is released from its standing job." : ""}`
       });
     }
     return out.sort((a, b) => b.now - b.harbour - (a.now - a.harbour) || a.id - b.id);
@@ -162330,12 +162373,12 @@
           // (The playtest of 25 December 2026, on the mended page: "the admirals eat the saving". With four fleets in,
           // the desk sailed others the next month. Said where his admirals run the navy.)
           heading: "YOUR FLEETS AT SEA",
-          text: `What each burns a month where it is. In harbour a fleet burns ${share2} of what it burns at sea, and does nothing there until you order it out again.${byHand(s, s.human, "navy") ? "" : " Your admirals still sail the fleets you have not taken in hand: one you send in from here stays in until you order it out."}`,
+          text: `What each burns a month where it is. In harbor a fleet burns ${share2} of what it burns at sea, and does nothing there until you order it out again.${byHand(s, s.human, "navy") ? "" : " Your admirals still sail the fleets you have not taken in hand: one you send in from here stays in until you order it out."}`,
           rows: ships.map((x) => ({
             nat: "",
             title: `${x.name}  ·  ${tenth4(x.now)}`,
             lines: [x.text],
-            buttons: x.can ? [{ label: "INTO HARBOUR", act: `oilport:${x.id}`, ok: up4, tip: up4 ? `The fleet makes for ${x.port} now and lies there, burning ${tenth4(x.harbour)} a month, until you give it another order on its own page.` : NOT_UP }] : []
+            buttons: x.can ? [{ label: "INTO HARBOR", act: `oilport:${x.id}`, ok: up4, tip: up4 ? `The fleet makes for ${x.port} now and lies there, burning ${tenth4(x.harbour)} a month, until you give it another order on its own page.` : NOT_UP }] : []
           }))
         }] : [],
         { heading: `COMES IN EACH MONTH  ·  ${tenth4(b.made)}`, text: "", rows: comes },
@@ -162928,7 +162971,7 @@
     const r = s.regions[at11], p = prizeOf(s, at11);
     if (!p) return "";
     const seat5 = p.capitalOf ? `${whoseIs(s.nations[p.capitalOf])} capital` : "", own3 = r.owner === s.human;
-    const all = [seat5, p.factories ? p.factories === 1 ? "a factory" : `${p.factories} factories` : "", p.oil > 0 && !r.overseas ? "an oilfield" : "", p.harbour ? p.yard > 0 ? "a harbour with a shipyard" : "a harbour" : ""].filter(Boolean);
+    const all = [seat5, p.factories ? p.factories === 1 ? "a factory" : `${p.factories} factories` : "", p.oil > 0 && !r.overseas ? "an oilfield" : "", p.harbour ? p.yard > 0 ? "a harbor with a shipyard" : "a harbor" : ""].filter(Boolean);
     return [
       // (Ground of an ally's goes back to that ally, and a fallen country's capital brings the country back.)
       p.frees ? `${whoseIs(s.nations[p.frees])} capital: hold it, and ${theName(s.nations[p.frees])} comes back into the war on your side.` : all.length ? `To win${own3 ? " back" : p.kind === "restored" ? ` back for ${theName(s.nations[p.to])}` : ""}: ${listed17(all)}.` : "",
@@ -163230,7 +163273,7 @@
   }
   function shoreRow(s, up4, x, gain, open5) {
     const n = x.corps.length, then = after(x);
-    if (!open5 && x.thin >= 0) open5 = `${x.bare ? `Nobody would be left at ${name2(s, x.from)}` : `What stays at ${name2(s, x.from)} would be weaker than the enemy beside it`}, and the enemy at ${name2(s, x.thin)} could take the harbour.`;
+    if (!open5 && x.thin >= 0) open5 = `${x.bare ? `Nobody would be left at ${name2(s, x.from)}` : `What stays at ${name2(s, x.from)} would be weaker than the enemy beside it`}, and the enemy at ${name2(s, x.thin)} could take the harbor.`;
     return {
       nat: s.regions[x.to].ctrl,
       title: `${name2(s, x.to)}  ·  ${chance2(x)}`,
@@ -163284,7 +163327,7 @@
   }
   function landNow2(s, which, land2) {
     const [from2, to] = which.slice(1).split(".").map(Number), x = s.regions[from2] && s.regions[to] ? landReady(s, from2, to, ghostsOf(s, s.human)) : null;
-    if (!x) return { ok: false, note: `Nobody at ${s.regions[from2] ? name2(s, from2) : "that harbour"} can sail there now: the troops, the ships or the sea have changed since.` };
+    if (!x) return { ok: false, note: `Nobody at ${s.regions[from2] ? name2(s, from2) : "that harbor"} can sail there now: the troops, the ships or the sea have changed since.` };
     return land2(x.corps, to);
   }
 
@@ -163542,9 +163585,9 @@
   var upFirst12 = (t) => t.charAt(0).toUpperCase() + t.slice(1);
   function where2(s, w) {
     const foe = s.nations[w.foe], cap27 = at7(s, foe.capital), q = s.regions[w.quay], me = s.human;
-    const whose2 = q.ctrl === me ? "your harbour" : `the harbour ${s.nations[q.ctrl]?.name ?? "an ally"} lends you`;
+    const whose2 = q.ctrl === me ? "your harbor" : `the harbor ${s.nations[q.ctrl]?.name ?? "an ally"} lends you`;
     const seas = `${count7(w.path.length, "sea")} from ${at7(s, w.quay)}, ${whose2}`;
-    if (w.kind === "step") return `No harbour of your side has ${foe.name}'s home shores in reach. ${at7(s, w.beach)} is the nearest step, ${seas}: from there those shores are ${count7(w.hops, "sea")} off.`;
+    if (w.kind === "step") return `No harbor of your side has ${foe.name}'s home shores in reach. ${at7(s, w.beach)} is the nearest step, ${seas}: from there those shores are ${count7(w.hops, "sea")} off.`;
     return w.hops === 0 ? `${at7(s, w.beach)} is ${foe.name}'s capital, ${seas}.` : `From ${at7(s, w.beach)} a road leads to ${cap27}, ${count7(w.hops, "march", "marches")} on. It is ${seas}, and the crossing your ships can make most safely.`;
   }
   function beach2(s, w) {
@@ -163897,7 +163940,7 @@
         risk >= 1 ? `The crossing is not quite safe: about ${risk} in 100 of the men would be caught at sea.` : "The crossing is safe today."
       ],
       buttons: [
-        { label: n === 1 ? "SHIP THIS ONE" : `SHIP THESE ${n}`, act: `moves:sea:${r.id}`, ok: up4, tip: up4 ? `Orders ${n === 1 ? "this corps" : `these ${n} corps`} over the sea to ${at9(g2, r.id)}, as a click on the map would: by road to the harbour, by ship as soon as one is free, and on by road. Any other order ends it.` : NOT_UP },
+        { label: n === 1 ? "SHIP THIS ONE" : `SHIP THESE ${n}`, act: `moves:sea:${r.id}`, ok: up4, tip: up4 ? `Orders ${n === 1 ? "this corps" : `these ${n} corps`} over the sea to ${at9(g2, r.id)}, as a click on the map would: by road to the harbor, by ship as soon as one is free, and on by road. Any other order ends it.` : NOT_UP },
         { label: "GO THERE", act: `goto:region:${r.id}`, ok: true, tip: "Looks at the place on the map." }
       ]
     };
@@ -163911,7 +163954,7 @@
       going: going2,
       none: "",
       head: `${corpsN6(going2.size)} at ${places5(s, [...going2].map((c) => c.reg))} could go by sea`,
-      top: n ? [{ label: n === 1 ? "SHIP ONE CORPS OUT" : `SHIP ${n} CORPS OUT`, act: "moves:sea", ok: up4, tip: up4 ? `Orders ${n === 1 ? "the corps" : `the ${n} corps`} below over the sea to the places where your own troops fight: ${listed17(own3.slice(0, 4).map((x) => at9(s, x.front.region)))}. They go to the harbour, sail as soon as a ship is free, and march on by themselves. Any other order ends it.` : NOT_UP }] : [],
+      top: n ? [{ label: n === 1 ? "SHIP ONE CORPS OUT" : `SHIP ${n} CORPS OUT`, act: "moves:sea", ok: up4, tip: up4 ? `Orders ${n === 1 ? "the corps" : `the ${n} corps`} below over the sea to the places where your own troops fight: ${listed17(own3.slice(0, 4).map((x) => at9(s, x.front.region)))}. They go to the harbor, sail as soon as a ship is free, and march on by themselves. Any other order ends it.` : NOT_UP }] : [],
       sections: [{
         heading: "SEND THEM BY SEA",
         text: `No road leads from these corps to the front, but your ships do. ${shipping3(p)} Only crossings are listed on which fewer than ${Math.round(SEA_SAFE * 100)} in 100 of the men would be caught at sea.`,
@@ -163992,7 +164035,7 @@
     { why: "post", says: (_g, n, where3) => `${n === 1 ? "1 small garrison guards" : `${n} small garrisons guard`} the place where ${n === 1 ? "it stands" : "they stand"}: ${where3}.` },
     { why: "worn", says: (_g, n, where3) => `${corpsN7(n)} ${n === 1 ? "is" : "are"} under half strength and ${n === 1 ? "rests" : "rest"}: ${where3}.` },
     { why: "air", says: (_g, n, where3) => `${corpsN7(n)} of airborne troops ${n === 1 ? "waits" : "wait"} for a drop, at ${where3}.` },
-    { why: "harbour", says: (_g, n, where3) => `${corpsN7(n)} ${n === 1 ? "keeps a far harbour" : "keep far harbours"} that would else stand empty: ${where3}.` },
+    { why: "harbour", says: (_g, n, where3) => `${corpsN7(n)} ${n === 1 ? "keeps a far harbor" : "keep far harbors"} that would else stand empty: ${where3}.` },
     { why: "sea", says: (_g, n, where3) => `${corpsN7(n)} ${n === 1 ? "needs" : "need"} ships, since no road leads from there to the front: ${where3}.` },
     { why: "cut", says: (_g, n, where3) => `${corpsN7(n)} ${n === 1 ? "has" : "have"} no friendly road to the front: ${where3}.` }
   ];
@@ -164398,7 +164441,7 @@
     if (road) out.push(take3.size > 0 && take3.size <= 3 ? `March ${it} back to ground your supplies reach, or take ${[...take3].join(" or ")}: enemy ground there cuts the road.` : `March ${it} back to ground your supplies reach, or take the ground that cuts the road.`);
     if (shutSeas.size) out.push(`${road ? "For those across the water, no" : "No"} supply ship gets through: the enemy holds ${list10([...shutSeas].slice(0, 3))}. Put a fleet there to open it, or lift ${road ? "them" : it} off by sea.`);
     else if (openSeas2.size) out.push(`${road ? "Those across the water are" : one2 ? "It is" : "They are"} fed by sea: keep a fleet on ${list10([...openSeas2].slice(0, 3))} so the supply ships get through, or lift ${road ? "them" : it} off by sea.`);
-    if (bare6.size && !shutSeas.size && !openSeas2.size) out.push(`There is no harbour at ${list10([...bare6].slice(0, 3))} to land supplies: lift ${it} off by sea, or take a harbour.`);
+    if (bare6.size && !shutSeas.size && !openSeas2.size) out.push(`There is no harbor at ${list10([...bare6].slice(0, 3))} to land supplies: lift ${it} off by sea, or take a harbor.`);
     return out.length ? out.join(" ") : `March ${it} back to ground your supplies reach, or take the ground that cuts the road.`;
   }
 
@@ -166623,7 +166666,7 @@
       sides: [
         { nat: "UK", name: "United Kingdom", blurb: "Two divisions against an army. Throw the Italians out of Egypt, then decide how far from Alexandria you dare to chase them." },
         { nat: "ITA", name: "Italy", blurb: "A large army on foot, a long way from Tripoli. Take Egypt before the British tanks find your open flank." },
-        { nat: null, name: "Watch the desert war", blurb: "One road, no water, and a front that swings a thousand kilometres each way: Egypt, Operation Compass, Rommel, Tobruk." }
+        { nat: null, name: "Watch the desert war", blurb: "One road, no water, and a front that swings a thousand kilometers each way: Egypt, Operation Compass, Rommel, Tobruk." }
       ]
     },
     {
@@ -166651,7 +166694,7 @@
       from: 33,
       view: "",
       sides: [
-        { nat: "UK", name: "United Kingdom", blurb: "Rommel strikes at the Gazala line as you take over, and Tobruk is not the fortress it was. Save the army, hold El Alamein, and strike back when the armour arrives." },
+        { nat: "UK", name: "United Kingdom", blurb: "Rommel strikes at the Gazala line as you take over, and Tobruk is not the fortress it was. Save the army, hold El Alamein, and strike back when the armor arrives." },
         { nat: "ITA", name: "Italy", blurb: "Most of the Axis army in Africa is yours, and so is the convoy route that feeds it. Tobruk is in reach. Decide how far past it you dare to go." },
         { nat: null, name: "Watch the desert in 1942", blurb: "The computer plays the first 32 months, then Gazala, the fall of Tobruk, the stand at El Alamein and the long pursuit back across Libya." }
       ]
@@ -166702,8 +166745,8 @@
       view: "east",
       sides: [
         { nat: "SOV", name: "Soviet Union", blurb: "You have the men, the guns and the initiative on every part of the front. History freed Leningrad in January, the Ukraine by April, Minsk in July and Bucharest in August. Choose where each blow falls, and do not let the armies you cut off get away." },
-        { nat: "GER", name: "Germany", blurb: "A front of two thousand kilometres, too few divisions to hold it, and orders to give up nothing. Italy has to be held as well, and the landing in France is coming in the summer. Decide what to give up while it is still yours to give." },
-        { nat: null, name: "Watch the Red Army's year", blurb: "The computer plays the first 52 months, then the relief of Leningrad, the spring offensive through the mud of the Ukraine, the Crimea, the destruction of Army Group Centre in the summer, Romania and Finland leaving the war, and the road to Budapest." }
+        { nat: "GER", name: "Germany", blurb: "A front of two thousand kilometers, too few divisions to hold it, and orders to give up nothing. Italy has to be held as well, and the landing in France is coming in the summer. Decide what to give up while it is still yours to give." },
+        { nat: null, name: "Watch the Red Army's year", blurb: "The computer plays the first 52 months, then the relief of Leningrad, the spring offensive through the mud of the Ukraine, the Crimea, the destruction of Army Group Center in the summer, Romania and Finland leaving the war, and the road to Budapest." }
       ]
     },
     {
@@ -166720,7 +166763,7 @@
       from: 57,
       view: "west",
       sides: [
-        { nat: "UK", name: "United Kingdom", blurb: "Two corps wait on the quays in Hampshire and the Americans beside you have a beach of their own. Win the sky over Normandy in May, land in June, and hold the German armour on your front while the Americans break out. Then see how far a single road to Arnhem will take you." },
+        { nat: "UK", name: "United Kingdom", blurb: "Two corps wait on the quays in Hampshire and the Americans beside you have a beach of their own. Win the sky over Normandy in May, land in June, and hold the German armor on your front while the Americans break out. Then see how far a single road to Arnhem will take you." },
         { nat: "GER", name: "Germany", blurb: "Some fifty divisions stand behind the Atlantic Wall and nobody can tell you which beach. The panzers can wait close to the coast or well back from it, not both. And every division kept in France is one the eastern front will not have when the Soviet summer offensive opens." },
         { nat: null, name: "Watch D-Day and the drive to the Rhine", blurb: "The computer plays the first 56 months, then the air battle over the beaches, D-Day in June, the breakout and the liberation of Paris in August, Brussels and Antwerp, Market Garden, the West Wall, and the Ardennes offensive in December." }
       ]
@@ -166731,8 +166774,8 @@
       view: "east",
       sides: [
         { nat: "SOV", name: "Soviet Union", blurb: "The landing in France is days away and the German tanks have gone south, where they expect you. Four fronts are ready in Byelorussia. Break the fortified places at Vitebsk and Mogilev, close the ring at Minsk, and see how far the summer will carry you." },
-        { nat: "GER", name: "Germany", blurb: "Army Group Centre holds a great bulge round Minsk, its tanks have been sent south, and the fortified places are to be held to the last man. The Allies are about to land in France. You have a few weeks to decide what can be saved." },
-        { nat: null, name: "Watch Bagration", blurb: "The computer plays the first 57 months, then the blow that destroyed Army Group Centre: Vitebsk and Minsk in June, the Bug and the Vistula in July, the Warsaw rising, and Romania changing sides as the summer ends." }
+        { nat: "GER", name: "Germany", blurb: "Army Group Center holds a great bulge round Minsk, its tanks have been sent south, and the fortified places are to be held to the last man. The Allies are about to land in France. You have a few weeks to decide what can be saved." },
+        { nat: null, name: "Watch Bagration", blurb: "The computer plays the first 57 months, then the blow that destroyed Army Group Center: Vitebsk and Minsk in June, the Bug and the Vistula in July, the Warsaw rising, and Romania changing sides as the summer ends." }
       ]
     }
   ];
@@ -166812,8 +166855,8 @@
       {
         id: "attack",
         head: "Attack",
-        text: "Right-click the enemy ground beside you. Before anything is spent, a card sets your army against theirs and gives the odds. Attack when its verdict favours you.",
-        named: "Right-click {target} with the army from {army}. A card gives the odds first. Attack when its verdict favours you.",
+        text: "Right-click the enemy ground beside you. Before anything is spent, a card sets your army against theirs and gives the odds. Attack when its verdict favors you.",
+        named: "Right-click {target} with the army from {army}. A card gives the odds first. Attack when its verdict favors you.",
         deed: "Order one attack.",
         does: "attack",
         due: "foe"
@@ -167856,7 +167899,7 @@
       id: "occupied",
       title: "THE OCCUPIED LAND",
       headline: taking ? `You are squeezing ${taking} of ${all.length} occupied provinces` : `${all.length} occupied ${all.length === 1 ? "province gives" : "provinces give"} you ${money8(sum5)} a month`,
-      note: "Like a loan: more food, fuel and labour now, paid back later in anger. The bars show the anger. A few months pay. A year or two cost more than they bring.",
+      note: "Like a loan: more food, fuel and labor now, paid back later in anger. The bars show the anger. A few months pay. A year or two cost more than they bring.",
       top: [],
       sections
     };
@@ -167896,7 +167939,7 @@
       }
       const reg = Number(part2[2]), name4 = placeName(s.regions[reg]?.name ?? "that province");
       const why = take3 ? squeezeLand(s, nat, reg) : easeLand(s, nat, reg);
-      return { ok: why === null, note: why ?? (take3 ? `More food, fuel and labour are taken from ${name4}. The anger there will grow.` : `You ease off ${name4}. The anger dies down slowly.`) };
+      return { ok: why === null, note: why ?? (take3 ? `More food, fuel and labor are taken from ${name4}. The anger there will grow.` : `You ease off ${name4}. The anger dies down slowly.`) };
     }
     if (part2[0] === "wx" && (part2[1] === "build" || part2[1] === "close" || part2[1] === "raid")) {
       if (!nat || !up4) return { ok: false, note: NOT_UP };
@@ -168678,6 +168721,414 @@
     }, ...rows.filter((r) => !urgent.includes(r))];
   }
 
+  // Tools/american/words.mjs
+  var SPELL_STEMS = [
+    // -our
+    ["harbour", "harbor", ["", "s", "ed", "ing", "side", "less", "master", "masters"]],
+    ["armour", "armor", ["", "s", "ed", "er", "ers", "less", "y", "ies"]],
+    ["unarmour", "unarmor", ["ed"]],
+    ["colour", "color", ["", "s", "ed", "ing", "ful", "less", "fully"]],
+    ["recolour", "recolor", ["", "s", "ed", "ing"]],
+    ["discolour", "discolor", ["", "ed"]],
+    ["honour", "honor", ["", "s", "ed", "ing", "able", "ably"]],
+    ["dishonour", "dishonor", ["", "ed", "able"]],
+    ["neighbour", "neighbor", ["", "s", "ing", "ly", "hood", "hoods"]],
+    ["favour", "favor", ["", "s", "ed", "ing", "able", "ably", "ite", "ites"]],
+    ["favouritism", "favoritism", [""]],
+    ["labour", "labor", ["", "s", "ed", "er", "ers", "ing"]],
+    ["valour", "valor", [""]],
+    ["vapour", "vapor", ["", "s"]],
+    ["rumour", "rumor", ["", "s", "ed"]],
+    ["endeavour", "endeavor", ["", "s", "ed", "ing"]],
+    ["parlour", "parlor", ["", "s"]],
+    ["behaviour", "behavior", ["", "s"]],
+    ["humour", "humor", ["", "s"]],
+    ["vigour", "vigor", [""]],
+    ["rigour", "rigor", ["", "s"]],
+    ["splendour", "splendor", ["", "s"]],
+    ["clamour", "clamor", ["", "s", "ed", "ing"]],
+    ["odour", "odor", ["", "s"]],
+    ["tumour", "tumor", ["", "s"]],
+    ["saviour", "savior", ["", "s"]],
+    ["mould", "mold", ["", "s", "ed", "ing", "y"]],
+    ["smoulder", "smolder", ["", "s", "ed", "ing"]],
+    // -ence, and the c and s of the noun and the verb
+    ["defence", "defense", ["", "s", "less"]],
+    ["offence", "offense", ["", "s"]],
+    ["pretence", "pretense", ["", "s"]],
+    ["licence", "license", ["", "s", "d"]],
+    ["practise", "practice", ["", "s", "d"]],
+    ["practising", "practicing", [""]],
+    // -re
+    ["centre", "center", ["", "s", "d", "line", "lines", "piece"]],
+    ["centring", "centering", [""]],
+    ["theatre", "theater", ["", "s"]],
+    ["metre", "meter", ["", "s"]],
+    ["kilometre", "kilometer", ["", "s"]],
+    ["centimetre", "centimeter", ["", "s"]],
+    ["millimetre", "millimeter", ["", "s"]],
+    ["litre", "liter", ["", "s"]],
+    ["calibre", "caliber", ["", "s"]],
+    ["fibre", "fiber", ["", "s"]],
+    ["sabre", "saber", ["", "s"]],
+    ["sombre", "somber", ["", "ly"]],
+    ["spectre", "specter", ["", "s"]],
+    ["meagre", "meager", ["", "ly"]],
+    ["ochre", "ocher", ["", "s"]],
+    ["manoeuvre", "maneuver", ["", "s", "d", "r"]],
+    ["manoeuvring", "maneuvering", [""]],
+    ["manoeuvrable", "maneuverable", [""]],
+    ["manoeuvrability", "maneuverability", [""]],
+    // -ise, -isation, -yse
+    ["motorise", "motorize", ["", "s", "d"]],
+    ["motorising", "motorizing", [""]],
+    ["motorisation", "motorization", [""]],
+    ["mechanise", "mechanize", ["", "s", "d"]],
+    ["mechanising", "mechanizing", [""]],
+    ["mechanisation", "mechanization", [""]],
+    ["mobilise", "mobilize", ["", "s", "d"]],
+    ["mobilising", "mobilizing", [""]],
+    ["mobilisation", "mobilization", ["", "s"]],
+    ["demobilise", "demobilize", ["", "s", "d"]],
+    ["demobilising", "demobilizing", [""]],
+    ["demobilisation", "demobilization", [""]],
+    ["organise", "organize", ["", "s", "d", "r", "rs"]],
+    ["organising", "organizing", [""]],
+    ["organisation", "organization", ["", "s", "al"]],
+    ["reorganise", "reorganize", ["", "s", "d"]],
+    ["reorganising", "reorganizing", [""]],
+    ["reorganisation", "reorganization", ["", "s"]],
+    ["disorganise", "disorganize", ["", "s", "d"]],
+    ["disorganisation", "disorganization", [""]],
+    ["nationalise", "nationalize", ["", "s", "d"]],
+    ["nationalisation", "nationalization", ["", "s"]],
+    ["industrialise", "industrialize", ["", "s", "d"]],
+    ["industrialisation", "industrialization", [""]],
+    ["recognise", "recognize", ["", "s", "d"]],
+    ["recognising", "recognizing", [""]],
+    ["unrecognised", "unrecognized", [""]],
+    ["realise", "realize", ["", "s", "d"]],
+    ["realising", "realizing", [""]],
+    ["realisation", "realization", [""]],
+    ["authorise", "authorize", ["", "s", "d"]],
+    ["authorising", "authorizing", [""]],
+    ["authorisation", "authorization", ["", "s"]],
+    ["specialise", "specialize", ["", "s", "d"]],
+    ["specialising", "specializing", [""]],
+    ["specialisation", "specialization", ["", "s"]],
+    ["apologise", "apologize", ["", "s", "d"]],
+    ["civilise", "civilize", ["", "d"]],
+    ["civilisation", "civilization", ["", "s"]],
+    ["colonise", "colonize", ["", "s", "d"]],
+    ["colonisation", "colonization", [""]],
+    ["criticise", "criticize", ["", "s", "d"]],
+    ["emphasise", "emphasize", ["", "s", "d"]],
+    ["equalise", "equalize", ["", "s", "d"]],
+    ["finalise", "finalize", ["", "s", "d"]],
+    ["memorise", "memorize", ["", "s", "d"]],
+    ["minimise", "minimize", ["", "s", "d"]],
+    ["maximise", "maximize", ["", "s", "d"]],
+    ["modernise", "modernize", ["", "s", "d"]],
+    ["modernising", "modernizing", [""]],
+    ["modernisation", "modernization", [""]],
+    ["neutralise", "neutralize", ["", "s", "d"]],
+    ["neutralising", "neutralizing", [""]],
+    ["neutralisation", "neutralization", [""]],
+    ["normalise", "normalize", ["", "s", "d"]],
+    ["paralyse", "paralyze", ["", "s", "d"]],
+    ["paralysing", "paralyzing", [""]],
+    ["analyse", "analyze", ["", "d", "r"]],
+    ["analysing", "analyzing", [""]],
+    ["prioritise", "prioritize", ["", "s", "d"]],
+    ["stabilise", "stabilize", ["", "s", "d", "r", "rs"]],
+    ["stabilising", "stabilizing", [""]],
+    ["standardise", "standardize", ["", "s", "d"]],
+    ["standardisation", "standardization", [""]],
+    ["summarise", "summarize", ["", "s", "d"]],
+    ["symbolise", "symbolize", ["", "s", "d"]],
+    ["sympathise", "sympathize", ["", "s", "d", "r", "rs"]],
+    ["terrorise", "terrorize", ["", "s", "d"]],
+    ["utilise", "utilize", ["", "s", "d"]],
+    ["vaporise", "vaporize", ["", "s", "d"]],
+    ["visualise", "visualize", ["", "s", "d"]],
+    ["capitalise", "capitalize", ["", "s", "d"]],
+    ["centralise", "centralize", ["", "s", "d"]],
+    ["demoralise", "demoralize", ["", "s", "d"]],
+    ["demoralising", "demoralizing", [""]],
+    ["immobilise", "immobilize", ["", "s", "d"]],
+    ["militarise", "militarize", ["", "d"]],
+    ["demilitarise", "demilitarize", ["", "d"]],
+    ["demilitarisation", "demilitarization", [""]],
+    ["optimise", "optimize", ["", "s", "d"]],
+    ["randomise", "randomize", ["", "s", "d"]],
+    ["localise", "localize", ["", "d"]],
+    ["pressurise", "pressurize", ["", "d"]],
+    ["subsidise", "subsidize", ["", "s", "d"]],
+    ["customise", "customize", ["", "d"]],
+    ["categorise", "categorize", ["", "d"]],
+    ["legalise", "legalize", ["", "d"]],
+    ["synchronise", "synchronize", ["", "s", "d"]],
+    ["jeopardise", "jeopardize", ["", "s", "d"]],
+    ["penalise", "penalize", ["", "s", "d"]],
+    ["revolutionise", "revolutionize", ["", "s", "d"]],
+    // one l and two
+    ["travell", "travel", ["ed", "ing", "er", "ers"]],
+    ["cancell", "cancel", ["ed", "ing"]],
+    ["duell", "duel", ["ed", "ing", "ist"]],
+    ["modell", "model", ["ed", "ing", "er", "ers"]],
+    ["signall", "signal", ["ed", "ing", "er", "ers"]],
+    ["levell", "level", ["ed", "ing"]],
+    ["labell", "label", ["ed", "ing"]],
+    ["fuell", "fuel", ["ed", "ing"]],
+    ["refuell", "refuel", ["ed", "ing"]],
+    ["marshall", "marshal", ["ed", "ing"]],
+    ["channell", "channel", ["ed", "ing"]],
+    ["tunnell", "tunnel", ["ed", "ing", "er", "ers"]],
+    ["shovell", "shovel", ["ed", "ing"]],
+    ["shrivell", "shrivel", ["ed", "ing"]],
+    ["quarrell", "quarrel", ["ed", "ing"]],
+    ["rivall", "rival", ["ed", "ing"]],
+    ["unrivall", "unrival", ["ed"]],
+    ["equall", "equal", ["ed", "ing"]],
+    ["pedall", "pedal", ["ed", "ing"]],
+    ["totall", "total", ["ed", "ing"]],
+    ["diall", "dial", ["ed", "ing"]],
+    ["swivell", "swivel", ["ed", "ing"]],
+    ["panell", "panel", ["ed", "ing"]],
+    ["pummell", "pummel", ["ed", "ing"]],
+    ["unravell", "unravel", ["ed", "ing"]],
+    ["marvell", "marvel", ["ed", "ing", "ous"]],
+    ["jewell", "jewel", ["ed", "er", "ers"]],
+    ["councillor", "councilor", ["", "s"]],
+    ["counsell", "counsel", ["ed", "ing", "or", "ors"]],
+    ["jewellery", "jewelry", [""]],
+    ["woollen", "woolen", ["", "s"]],
+    ["skilful", "skillful", ["", "ly"]],
+    ["fulfil", "fulfill", ["", "s", "ment"]],
+    ["instal", "install", ["", "s", "ment", "ments"]],
+    ["enrol", "enroll", ["", "s", "ment"]],
+    ["wilful", "willful", ["", "ly"]],
+    ["distil", "distill", ["", "s"]],
+    ["instil", "instill", ["", "s"]],
+    // one word at a time
+    ["grey", "gray", ["", "s", "er", "est", "ing", "ish", "ed", "ness"]],
+    ["greybeard", "graybeard", ["", "s"]],
+    ["plough", "plow", ["", "s", "ed", "ing", "man", "men", "share", "shares"]],
+    ["draught", "draft", ["", "s", "y"]],
+    ["storey", "story", [""]],
+    ["storeys", "stories", [""]],
+    ["storeyed", "storied", [""]],
+    ["tyre", "tire", ["", "s"]],
+    ["kerb", "curb", ["", "s", "side", "stone", "stones"]],
+    ["programme", "program", ["", "s"]],
+    ["cheque", "check", ["", "s", "book"]],
+    ["chequer", "checker", ["", "s", "ed", "board", "boards"]],
+    ["sceptic", "skeptic", ["", "s", "al", "ally", "ism"]],
+    ["judgement", "judgment", ["", "s"]],
+    ["aluminium", "aluminum", [""]],
+    ["moustache", "mustache", ["", "s", "d"]],
+    ["pyjama", "pajama", ["s"]],
+    ["gaol", "jail", ["", "s", "ed"]],
+    ["cosy", "cozy", [""]],
+    ["matt", "matte", [""]],
+    ["nought", "zero", [""]],
+    ["learnt", "learned", [""]],
+    ["spoilt", "spoiled", [""]],
+    ["artefact", "artifact", ["", "s"]],
+    ["despatch", "dispatch", ["", "es", "ed", "ing"]],
+    ["enquir", "inquir", ["e", "es", "ed", "ies", "y", "ing"]],
+    // the words that differ, not only the letters
+    ["lorry", "truck", [""]],
+    ["lorries", "trucks", [""]],
+    ["lorried", "motorized", [""]],
+    ["lorryload", "truckload", ["", "s"]],
+    ["wireless", "radio", [""]],
+    ["wirelesses", "radios", [""]],
+    ["towards", "toward", [""]],
+    ["whilst", "while", [""]],
+    ["amongst", "among", [""]],
+    ["aeroplane", "airplane", ["", "s"]],
+    ["aerodrome", "airfield", ["", "s"]],
+    ["petrol", "gasoline", [""]],
+    ["wolfram", "tungsten", [""]],
+    ["airscrew", "propeller", ["", "s"]],
+    ["tinned", "canned", [""]]
+  ];
+  var SPELL_PHRASES = [
+    ["an airscrew", "a propeller", "the article goes with the word"],
+    ["wireless operator", "radio operator", "the man, on any crew"],
+    ["petrol stations?", "gas station", "the everyday word"],
+    ["high streets?", "main street", "the everyday word"],
+    ["goods trains?", "freight train", "the everyday word"],
+    ["anti-clockwise", "counterclockwise", "the everyday word"]
+  ];
+  var BRITISH_SPELLERS = ["UK", "CAN", "AUS", "NZL", "NZ", "SAF", "IND", "IRL"];
+  var THEIR_UNITS = [
+    String.raw`(?:\d+(?:st|nd|rd|th)|Guards|Royal|British|Canadian|Polish|Australian|Indian|(?:South|New) [A-Z][a-z]+|[IVXL]+) (?:Armoured|Motorised)`,
+    String.raw`(?:Armoured|Motorised) (?:Division|Brigade|Corps|Regiment|Group|Battalion)s?`,
+    String.raw`Defence (?:Force|Corps|Regiment|Battalion|Brigade)s?`
+  ];
+  var KEEP_BRITISH = [
+    [String.raw`(?:Sudan|Union|Ceylon|Malta|Somaliland|Burma|Hong Kong|Fiji|Citizens?|Transjordan) Defence Force`, "the force's own name: British and South African"],
+    [String.raw`Volunteer Defence Corps`, "the corps' own name: Australian"],
+    [String.raw`Royal Armoured Corps`, "the corps' own name: British"],
+    [String.raw`Royal Observer Corps|Women's Voluntary Service|Civil Defence Service`, "British services by name"],
+    [String.raw`Guards Armoured(?: Division)?`, "a British division's name"],
+    [String.raw`(?:British|Polish|Canadian|South African|New Zealand|Australian|Indian) (?:\d+(?:st|nd|rd|th),? (?:and )?)+Armoured(?: Divisions?| Brigades?)?`, "a British or Commonwealth unit's name, said with its country"],
+    [String.raw`\d+(?:st|nd|rd|th) (?:Canadian|Polish|South African|New Zealand|Australian|Indian) Armoured(?: Divisions?| Brigades?)?`, "a Commonwealth or Polish unit's name (the Poles fought in Britain's army list)"],
+    [String.raw`X Corps \(British 46th, 56th and 7th Armoured Divisions\)`, "the British corps in America's Fifth Army"],
+    [String.raw`W Force(?: \(New Zealand Division and 1st Armoured Brigade\))?`, "the British force in Greece"],
+    [String.raw`1st Armoured Brigade`, "the British brigade sent to Greece"],
+    [String.raw`(?:Sydney|Grand|Valletta|Darwin|Victoria|Simpson|Poole|Portland|Scapa|Tolo|Port|Mulberry|Marsamxett|Trincomalee|Fremantle|Auckland) Harbour`, "a real place's name"],
+    [String.raw`HMS [A-Z]\w+`, "a ship's name"],
+    [String.raw`(?:Ministry|Minister) of (?:Labour|Defence)`, "British offices by name"],
+    [String.raw`Labour (?:Party|Government)`, "the British party's name"],
+    [String.raw`(?:Napier )?Sabre II?[AB]?\b(?: / II[AB])?`, "an aircraft engine's name"],
+    [String.raw`metre-gauge`, "the railway's term"]
+  ];
+
+  // Tools/american/speller.mjs
+  var SPELL_TABLE = /* @__PURE__ */ new Map();
+  for (const [was, now2, ends] of SPELL_STEMS) for (const e of ends) SPELL_TABLE.set(was + e, now2 + e);
+  var SPELL_WORDS = [...SPELL_TABLE.keys()];
+  function inItsCase(was, now2) {
+    if (was === was.toLowerCase()) return now2;
+    if (was === was.toUpperCase() && was.length > 1) return now2.toUpperCase();
+    if (was[0] === was[0].toUpperCase() && was.slice(1) === was.slice(1).toLowerCase()) return now2[0].toUpperCase() + now2.slice(1);
+    return null;
+  }
+  var keptAlways = KEEP_BRITISH.map(([re]) => new RegExp(re, "g"));
+  var keptAsTheirs = THEIR_UNITS.map((re) => new RegExp(re, "g"));
+  var phraseRows = SPELL_PHRASES.map(([re, now2]) => [new RegExp(`\\b(${re})\\b`, "gi"), now2, /s\?$/.test(re)]);
+  var WORD_RUN = /[A-Za-z\u00C0-\u024F]+/g;
+  var WORD_STARTS = new Set(SPELL_WORDS.map((w) => w.slice(0, 4)));
+  var QUICK_LOOK = new RegExp(`(?:${[...WORD_STARTS].join("|")})`, "i");
+  var spellsBritish = (nat) => BRITISH_SPELLERS.includes(nat);
+  function machineWord(s, a, b) {
+    const p = s[a - 1] ?? "", n = s[b] ?? "";
+    if (p === "_" || n === "_" || p === "|" || /\d/.test(p) || /\d/.test(n)) return true;
+    if (/^["\u0001]+:/.test(s.slice(b, b + 4)) && /["\u0001]/.test(p)) return true;
+    if (p === ":" || p === "=" || p === "{" || n === "}" || n === "=") return true;
+    return n === ":" && b + 1 < s.length && !/\s/.test(s[b + 1]);
+  }
+  function keptStretches(s, nat) {
+    const out = [];
+    for (const re of spellsBritish(nat) ? [...keptAlways, ...keptAsTheirs] : keptAlways) {
+      re.lastIndex = 0;
+      for (let m; m = re.exec(s); ) {
+        out.push([m.index, m.index + m[0].length]);
+        if (!m[0].length) re.lastIndex++;
+      }
+    }
+    return out;
+  }
+  function wordPlaces(s, nat) {
+    if (!QUICK_LOOK.test(s)) return [];
+    const out = [];
+    let safe = null;
+    const free2 = (a, b) => {
+      safe ?? (safe = keptStretches(s, nat));
+      return !safe.some(([x, y]) => a < y && b > x);
+    };
+    for (const [re, now2, many2] of phraseRows) {
+      re.lastIndex = 0;
+      for (let m; m = re.exec(s); ) {
+        const a = m.index, b = a + m[0].length;
+        if (!free2(a, b)) continue;
+        const word3 = many2 && /s$/i.test(m[0]) ? `${now2}s` : now2;
+        out.push([a, b, m[0] === m[0].toUpperCase() ? word3.toUpperCase() : m[0][0] === m[0][0].toUpperCase() ? word3[0].toUpperCase() + word3.slice(1) : word3]);
+      }
+    }
+    const taken3 = out.length;
+    WORD_RUN.lastIndex = 0;
+    for (let m; m = WORD_RUN.exec(s); ) {
+      const now2 = SPELL_TABLE.get(m[0].toLowerCase());
+      if (now2 === void 0) continue;
+      const a = m.index, b = a + m[0].length, said = inItsCase(m[0], now2);
+      if (said === null || machineWord(s, a, b) || !free2(a, b)) continue;
+      if (taken3 && out.slice(0, taken3).some(([x, y]) => a < y && b > x)) continue;
+      out.push([a, b, said]);
+    }
+    return taken3 ? out.sort((p, q) => p[0] - q[0]) : out;
+  }
+  function putWords(s, where3) {
+    if (!where3.length) return s;
+    let out = "", at11 = 0;
+    for (const [a, b, now2] of where3) {
+      out += s.slice(at11, a) + now2;
+      at11 = b;
+    }
+    return out + s.slice(at11);
+  }
+  var playerReads = (s) => /\s/.test(s) || /^[^\w]*(?:[A-Z][a-z\u00C0-\u024F]+|[A-Z]{2,})(?:['\u2019]?s|['\u2019]S)?[.!?:;,)\u2026]*$/.test(s);
+  var respell = (s, nat) => playerReads(s) ? putWords(s, wordPlaces(s, nat)) : s;
+
+  // Tools/american/old-saves.mjs
+  var NATION_CODE = /^(?:UK|[A-Z]{3})$/;
+  function oldWar(text) {
+    let war;
+    try {
+      war = JSON.parse(text);
+    } catch {
+      return text;
+    }
+    if (!war || typeof war !== "object") return text;
+    const named9 = /* @__PURE__ */ new Set();
+    let changed2 = false;
+    const nameOut = (x, nat) => {
+      if (Array.isArray(x)) {
+        for (const y of x) if (y && typeof y === "object") nameOut(y, nat);
+        return;
+      }
+      const own3 = typeof x.nat === "string" ? x.nat : nat;
+      if (spellsBritish(own3)) {
+        for (const k of ["name", "was", "from", "joins"]) if (typeof x[k] === "string" && respell(x[k]) !== respell(x[k], own3)) named9.add(x[k]);
+      }
+      for (const k of Object.keys(x)) if (x[k] && typeof x[k] === "object") nameOut(x[k], NATION_CODE.test(k) ? k : own3);
+    };
+    nameOut(war, void 0);
+    const say3 = (s, nat) => {
+      if (!playerReads(s)) return s;
+      let where3 = wordPlaces(s, nat);
+      if (!where3.length) return s;
+      if (named9.size) for (const name4 of named9) for (let at11 = s.indexOf(name4); at11 >= 0; at11 = s.indexOf(name4, at11 + 1)) where3 = where3.filter(([a, b]) => b <= at11 || a >= at11 + name4.length);
+      if (!where3.length) return s;
+      changed2 = true;
+      return putWords(s, where3);
+    };
+    const go2 = (x, nat) => {
+      if (Array.isArray(x)) {
+        for (let i = 0; i < x.length; i++) if (typeof x[i] === "string") x[i] = say3(x[i], nat);
+        else if (x[i] && typeof x[i] === "object") x[i] = go2(x[i], nat);
+        return x;
+      }
+      const own3 = typeof x.nat === "string" ? x.nat : nat;
+      let moved2 = null;
+      for (const k of Object.keys(x)) {
+        const v = x[k];
+        if (typeof v === "string") x[k] = say3(v, NATION_CODE.test(k) ? k : /^(?:text|note|line|detail|why)$/.test(k) ? void 0 : own3);
+        else if (v && typeof v === "object") x[k] = go2(v, NATION_CODE.test(k) ? k : own3);
+        if (/\s/.test(k)) {
+          const now2 = say3(k, own3);
+          if (now2 !== k) (moved2 ?? (moved2 = /* @__PURE__ */ new Map())).set(k, now2);
+        }
+      }
+      return moved2 ? Object.fromEntries(Object.entries(x).map(([k, v]) => [moved2.get(k) ?? k, v])) : x;
+    };
+    war = go2(war, void 0);
+    return changed2 ? JSON.stringify(war) : text;
+  }
+  var SPELT = ',"american":1}';
+  function readsOldWars(table) {
+    const { load: load2, save: save2 } = table;
+    table.load = (text, ...more) => load2(typeof text === "string" && !text.slice(-40).trimEnd().endsWith(SPELT) ? oldWar(text) : text, ...more);
+    table.save = (...x) => {
+      const out = save2(...x);
+      if (out && typeof out.text === "string" && out.text.endsWith("}")) out.text = out.text.slice(0, -1) + SPELT;
+      return out;
+    };
+  }
+
   // Rules/campaign-bridge.ts
   var g = null;
   var begun2 = null;
@@ -168744,7 +169195,7 @@
           const m = grand2 ? GROUND.march[kind]?.[t] ?? 0 : 0;
           if (kind === "arm" && (t === "mountain" || t === "urban" || t === "marsh")) a *= 0.6;
           if (a === 1 && d === 1 && !m) continue;
-          const bits = [a !== 1 ? `attack ${by2(a)}` : "", d !== 1 ? `defence ${by2(d)}` : "", m ? "slow to enter" : ""].filter(Boolean).join(", ");
+          const bits = [a !== 1 ? `attack ${by2(a)}` : "", d !== 1 ? `defense ${by2(d)}` : "", m ? "slow to enter" : ""].filter(Boolean).join(", ");
           (a > 1 || d > 1 ? good : poor).push(`${word3} (${bits})`);
         }
         if (kind === "arm") good.unshift("open country and desert");
@@ -168801,7 +169252,7 @@
       if (!s.human || !r || !s.nations[s.human].atWar.length) return "";
       ensureSupply(s);
       if (!storesEnd(s, s.human, r)) return "";
-      return `No supplies would reach you at ${r.name}: on this ground lorries carry them ${numberWord2(byLorry(r, s.human))} provinces past the last railway or port${r.overseas ? `, and a depot no ship reaches feeds only its own country's ground and ${CUTOFF.depot === 1 ? "one province" : `${numberWord2(CUTOFF.depot)} provinces`} past the border, while its stores last` : ""}.`;
+      return `No supplies would reach you at ${r.name}: on this ground trucks carry them ${numberWord2(byLorry(r, s.human))} provinces past the last railway or port${r.overseas ? `, and a depot no ship reaches feeds only its own country's ground and ${CUTOFF.depot === 1 ? "one province" : `${numberWord2(CUTOFF.depot)} provinces`} past the border, while its stores last` : ""}.`;
     } catch {
       return "";
     }
@@ -170560,7 +171011,7 @@
     }
     const rows = [];
     if (see2.own) {
-      for (const f of s.fleets) if (f.nat === me && f.base === id && f.stance === "port" && shipCount(f.ships) > 0 && f.ready < 0.97) rows.push({ name: f.name, line: "refit in harbour", share: Math.max(0, Math.min(1, f.ready)), sign: "hull" });
+      for (const f of s.fleets) if (f.nat === me && f.base === id && f.stance === "port" && shipCount(f.ships) > 0 && f.ready < 0.97) rows.push({ name: f.name, line: "refit in harbor", share: Math.max(0, Math.min(1, f.ready)), sign: "hull" });
       for (const f of s.airFleets) if (f.nat === me && f.base === id && f.ship === void 0 && f.ftr + f.bmr >= 1 && f.ready < 0.97) rows.push({ name: f.name, line: "resting", share: Math.max(0, Math.min(1, f.ready)), sign: f.bmr > f.ftr ? "bmr" : "ftr" });
     }
     const upN = tiles.filter((x) => x.kind === "up").length, hurtN = tiles.filter((x) => x.kind === "damaged").length;
@@ -171747,7 +172198,7 @@
         ],
         // (Version 73: set out in red where the enemy could close the sea behind the force)
         alarm: holdWarning(s, c.account?.hold, false),
-        buttons: [c.planned ? { label: "DROP THE PLAN", act: "crossing:none", ok: up4, tip: "Your admirals and your air staff go back to their own judgement." } : { label: "NAME THIS THE PLAN", act: `crossing:${c.from.id}:${c.to.id}`, ok: up4, tip: "Where you have handed them the navy and the air war, your admirals stand a fleet off this beach and your air staff fights for the sky over it. The landing itself is always your own order." }]
+        buttons: [c.planned ? { label: "DROP THE PLAN", act: "crossing:none", ok: up4, tip: "Your admirals and your air staff go back to their own judgment." } : { label: "NAME THIS THE PLAN", act: `crossing:${c.from.id}:${c.to.id}`, ok: up4, tip: "Where you have handed them the navy and the air war, your admirals stand a fleet off this beach and your air staff fights for the sky over it. The landing itself is always your own order." }]
       };
     });
     return {
@@ -171787,7 +172238,7 @@
           region: at11 ? at11.id : -1
         };
       });
-      const lead2 = d.stop > 3 ? `With the history dial at ${d.name}, a country outside the war may press a claim on ground a neighbour holds and march for it when its moment comes. It always gives warning first, and every claim that could be pressed is listed here.${rows.length ? "" : " No country holds a claim it could press today."}` : "Raised while the history dial stood looser than it does now. A war begun for a claim is fought to its end.";
+      const lead2 = d.stop > 3 ? `With the history dial at ${d.name}, a country outside the war may press a claim on ground a neighbor holds and march for it when its moment comes. It always gives warning first, and every claim that could be pressed is listed here.${rows.length ? "" : " No country holds a claim it could press today."}` : "Raised while the history dial stood looser than it does now. A war begun for a claim is fought to its end.";
       return { lead: lead2, rows };
     } catch {
       return null;
@@ -172253,7 +172704,7 @@
             no || (no = why ?? "");
             continue;
           }
-          if (q !== from2) return `The way there is by sea: march to ${placeName(q.name)}, the harbour next door, then press BY SEA in the army's tray.`;
+          if (q !== from2) return `The way there is by sea: march to ${placeName(q.name)}, the harbor next door, then press BY SEA in the army's tray.`;
           const on2 = first2 !== p ? ", and sail on from there" : p !== r ? ", and march on from there" : "";
           return `The way there is by sea: ${moved2 ? "next month " : ""}press BY SEA in the army's tray, then right-click ${placeName(first2.name)}${on2}.`;
         }
@@ -172685,7 +173136,7 @@
     if (!a) return null;
     const look = attackOutlook(s, corps2, s.regions[to]);
     const even = look?.even ?? 1.2;
-    const saidAlready = [...look?.lines ?? [], ...a.lines].some((l) => l.label === "Prepared defence" || l.label === "Dug in" && /even chance/.test(l.effect ?? ""));
+    const saidAlready = [...look?.lines ?? [], ...a.lines].some((l) => l.label === "Prepared defense" || l.label === "Dug in" && /even chance/.test(l.effect ?? ""));
     let mass2 = massNote(s, corps2, to, look?.odds ?? a.odds);
     let back = null;
     const onCard = glance ? [] : wouldAttack(s, ids2, to);
@@ -174388,11 +174839,11 @@
     const post2 = !posts.length ? "" : posts.length === 1 ? `a guard post of ${few2} men` : `${posts.length} guard posts, ${few2} men in all,`;
     const stays = !x.posts.length ? "nobody stays to hold it" : others2.length ? `only ${listNames2([...post2 ? [post2] : [], ...others2])} stay` : `only ${post2} ${posts.length === 1 ? "stays" : "stay"}`;
     const w = x.worth;
-    const what = w.what === "capital" ? "your capital" : w.what === "goal" ? `a town ${w.goal} asks for` : w.what === "oil" ? "an oilfield" : w.what === "air" ? w.groups === 1 ? "the airfield of one of your air groups" : `the airfield of ${w.groups} of your air groups` : w.what === "fleet" ? `the harbour of ${/^the /i.test(w.name) || !/(Fleet|Navy|Force|Squadron)$/.test(w.name) ? w.name : `the ${w.name}`}` : w.what === "lane" ? `a harbour on ${w.lane}` : r.ctrl === s.human ? "your harbour" : "a harbour of your side's";
+    const what = w.what === "capital" ? "your capital" : w.what === "goal" ? `a town ${w.goal} asks for` : w.what === "oil" ? "an oilfield" : w.what === "air" ? w.groups === 1 ? "the airfield of one of your air groups" : `the airfield of ${w.groups} of your air groups` : w.what === "fleet" ? `the harbor of ${/^the /i.test(w.name) || !/(Fleet|Navy|Force|Squadron)$/.test(w.name) ? w.name : `the ${w.name}`}` : w.what === "lane" ? `a harbor on ${w.lane}` : r.ctrl === s.human ? "your harbor" : "a harbor of your side's";
     const adj = s.nations[c.nat]?.adj ?? "enemy", off3 = (n) => n === 1 ? "one sea away" : `${numberWord2(n)} seas away`;
     const corps2 = (n) => n === 1 ? `${/^[AEIOU]/.test(adj) ? "an" : "a"} ${adj} corps stands` : `${n} ${adj} corps stand`;
     const when4 = (n) => n <= 0 ? "this month" : n === 1 ? "last month" : `${numberWord2(n)} months ago`;
-    const who = c.how === "land" ? `${corps2(c.corps)} beside it, at ${s.regions[c.at].name}` : c.how === "port" ? c.dark ? `the harbour of ${harbourName(s.regions[c.at])}, ${off3(c.seas)}, is ${adj}: you cannot see what stands there` : `${corps2(c.corps)} at ${s.regions[c.at].name}, ${off3(c.seas)}` : c.how === "ships" ? c.seas === 1 ? `${adj} warships are off its coast` : `${adj} warships are ${seaWhere(s.seas[c.sea].name)}, ${off3(c.seas)}` : c.how === "landed" ? `${adj} troops landed there ${when4(c.months)}` : `${adj} warships shelled it ${when4(c.months)}`;
+    const who = c.how === "land" ? `${corps2(c.corps)} beside it, at ${s.regions[c.at].name}` : c.how === "port" ? c.dark ? `the harbor of ${harbourName(s.regions[c.at])}, ${off3(c.seas)}, is ${adj}: you cannot see what stands there` : `${corps2(c.corps)} at ${s.regions[c.at].name}, ${off3(c.seas)}` : c.how === "ships" ? c.seas === 1 ? `${adj} warships are off its coast` : `${adj} warships are ${seaWhere(s.seas[c.sea].name)}, ${off3(c.seas)}` : c.how === "landed" ? `${adj} troops landed there ${when4(c.months)}` : `${adj} warships shelled it ${when4(c.months)}`;
     let guard = "";
     if (x.movers.length > 1) {
       const need = c.how === "land" ? s.regions[c.at].units.reduce((n, u) => n + (!u.dead && fights(u) && atWar(s, u.nat, s.human) ? u.divs * u.str : 0), 0) / YIELD_ODDS : 0;
@@ -174565,7 +175016,7 @@ ${cure}` : "";
       const chanceSaid2 = !fought2 ? "" : oddsPct(chance3) >= 100 ? "your staff is sure of it" : oddsPct(chance3) <= 0 ? "your staff gives it no chance" : `about ${oddsPct(chance3)} in 100 to take ${place4}`;
       const bill2 = fought2 ? battleCost(s, fought2, going2, s.regions[to]) : null;
       const hopeless3 = !!fought2 && chance3 < 0.3;
-      const fight2 = !fought2 ? "The coast is undefended" : chance3 >= 0.95 ? "Victory is all but certain" : chance3 >= 0.6 ? "The odds favour you" : chance3 >= 0.3 ? "It could go either way" : chance3 > 0 ? "A long shot" : p.air ? "This assault will fail" : "This landing will fail";
+      const fight2 = !fought2 ? "The coast is undefended" : chance3 >= 0.95 ? "Victory is all but certain" : chance3 >= 0.6 ? "The odds favor you" : chance3 >= 0.3 ? "It could go either way" : chance3 > 0 ? "A long shot" : p.air ? "This assault will fail" : "This landing will fail";
       const fightTone = !fought2 || chance3 >= 0.6 ? "good" : chance3 >= 0.3 ? "" : "red";
       const lead2 = hopeless3 ? null : warns[0] ?? null;
       const next = hopeless3 ? warns[0] ?? null : warns[1] ?? null;
@@ -174610,7 +175061,7 @@ ${next.text}` : ""}` : next ? next.also : "";
         town = townSiege(s, to)?.town ?? there2.name;
       } catch {
       }
-      bits.push(!r.taken ? `The landing at ${there2.name} was thrown back into the sea.` : holds6 ? `The troops are ashore at ${there2.name}, but ${town === there2.name ? "the town" : town} still holds: it is under siege, and ${there2.port ? "its harbour is" : "the province is"} not yours until it falls.` : `The landing at ${there2.name} has succeeded: the troops are ashore.`);
+      bits.push(!r.taken ? `The landing at ${there2.name} was thrown back into the sea.` : holds6 ? `The troops are ashore at ${there2.name}, but ${town === there2.name ? "the town" : town} still holds: it is under siege, and ${there2.port ? "its harbor is" : "the province is"} not yours until it falls.` : `The landing at ${there2.name} has succeeded: the troops are ashore.`);
       if (r.lostAtSea && r.lostAtSea >= 100) bits.push(`${r.lostAtSea.toLocaleString("en-US")} men were lost on the crossing.`);
       if (r.report) {
         const price4 = priceLine(s, r.report);
@@ -174968,8 +175419,8 @@ ${next.text}` : ""}` : next ? next.also : "";
       })()
     };
   }
-  var WRECK_WORD = { oil: "Fire the wells", works: "Blow up the works", airfield: "Plough up the airfield", harbour: "Block the harbour", junction: "Blow the junction" };
-  var WRECKED_WORD = { oil: "The wells are fired.", works: "The works are blown up.", airfield: "The airfield is ploughed up.", harbour: "The harbour is blocked.", junction: "The junction is blown." };
+  var WRECK_WORD = { oil: "Fire the wells", works: "Blow up the works", airfield: "Plow up the airfield", harbour: "Block the harbor", junction: "Blow the junction" };
+  var WRECKED_WORD = { oil: "The wells are fired.", works: "The works are blown up.", airfield: "The airfield is plowed up.", harbour: "The harbor is blocked.", junction: "The junction is blown." };
   var POLICY_WORD = { never: "never", conquered: "on conquered ground", everywhere: "everywhere" };
   var wreckTip = (k) => k === "junction" ? "One corps spends its month on it. No train runs through for either side until engineers relay the line." : `One corps spends its month on it, engineers for choice. Nobody has the use of it for ${PRIZES.wreck[k]} months, you included.`;
   function placesOf4(s, region) {
@@ -174988,7 +175439,7 @@ ${next.text}` : ""}` : next ? next.also : "";
     if (under) lines2.push(`The army round ${town} holds what lies outside its walls, and has the use of it after a month.`);
     for (const p of v.prizes) {
       const held5 = p.holder !== r.ctrl ? ` Held by ${theName2(s, p.holder)}.` : "";
-      const where3 = /inside|outside/.test(p.detail) ? "" : p.inside ? " (inside the defences)" : " (outside the walls)";
+      const where3 = /inside|outside/.test(p.detail) ? "" : p.inside ? " (inside the defenses)" : " (outside the walls)";
       lines2.push(`${p.name}${where3}: ${p.detail}. ${p.state}${held5}`);
     }
     const mine6 = !!me && s.nations[me].alive && (r.ctrl === me || v.prizes.some((p) => p.holder === me));
@@ -175036,7 +175487,7 @@ ${next.text}` : ""}` : next ? next.also : "";
   var wreckAsked = "";
   var cabinetAsked = "";
   var scuttleAsked = "";
-  var ADRIFT_PICK = "It has no harbour to turn back to: pick a harbour open to it on the map once one opens, or scuttle it.";
+  var ADRIFT_PICK = "It has no harbor to turn back to: pick a harbor open to it on the map once one opens, or scuttle it.";
   var cabinetTab = "now";
   var cabinetTabTurn = -1;
   function work(key10, region) {
@@ -175143,7 +175594,7 @@ ${next.text}` : ""}` : next ? next.also : "";
       const seen2 = fleetsInSight(s).find((x) => x.id === id);
       if (!seen2) return null;
       if (seen2.known !== "exact") {
-        const where3 = seen2.atSea ? `In the ${s.seas[f2.zone]?.name ?? "sea"}` : "In harbour";
+        const where3 = seen2.atSea ? `In the ${s.seas[f2.zone]?.name ?? "sea"}` : "In harbor";
         return { name: seen2.name, nat: f2.nat, mine: false, lines: [`${seen2.size}, not identified. ${where3}.`, "A report and no more: its ships are not counted. Search this sea from the air, or with a carrier's aircraft, to find out what it is."], options: [] };
       }
       const parts3 = [];
@@ -175156,12 +175607,12 @@ ${next.text}` : ""}` : next ? next.also : "";
       count8(f2.ships.dd, "destroyer", "destroyers");
       count8(f2.ships.ss, "submarine", "submarines");
       const sea = s.seas[f2.zone]?.name ?? "the sea";
-      const doing4 = `${fleetView(s, f2.id)?.doing ?? (f2.stance === "port" ? `In harbour at ${f2.port}` : f2.stance === "raid" ? `Raiding shipping in the ${sea}` : `On patrol in the ${sea}`)}.`;
+      const doing4 = `${fleetView(s, f2.id)?.doing ?? (f2.stance === "port" ? `In harbor at ${f2.port}` : f2.stance === "raid" ? `Raiding shipping in the ${sea}` : `On patrol in the ${sea}`)}.`;
       const mine7 = f2.nat === s.human;
       const passage = f2.stance === "passage" && f2.passage ? { from: f2.passage.fromPort } : null;
       if (mine7 && passage) {
         const lost = adrift(f2);
-        options.push({ key: `fleet:${id}:${f2.home}:port`, label: `Turn back to ${passage.from}`, detail: "Back to the harbour it left, steamed from where it is: within its reach it is in this month, beyond it in passage again.", ok: up4 && !lost, why: lost ? ADRIFT_PICK : notNow });
+        options.push({ key: `fleet:${id}:${f2.home}:port`, label: `Turn back to ${passage.from}`, detail: "Back to the harbor it left, steamed from where it is: within its reach it is in this month, beyond it in passage again.", ok: up4 && !lost, why: lost ? ADRIFT_PICK : notNow });
       } else if (mine7) {
         const held5 = heldWhy2(s, f2);
         const cut4 = cutOff(s, f2), haven2 = cut4 ? harbourFor(s, f2) : null;
@@ -175176,10 +175627,10 @@ ${next.text}` : ""}` : next ? next.also : "";
         }
         options.push({
           key: `fleet:${id}:${f2.home}:port`,
-          label: `Return to harbour at ${haven2?.name ?? f2.port}`,
-          detail: cut4 && haven2 ? haven2.id === f2.base ? `It is cut off beyond a shut strait: it comes in to ${haven2.name} on its own side, and keeps its base there.` : `It is cut off beyond a shut strait: it makes for ${haven2.name}, the nearest friendly harbour it can reach, which becomes its base.` : "Safe from the enemy fleet, and takes no part at sea.",
+          label: `Return to harbor at ${haven2?.name ?? f2.port}`,
+          detail: cut4 && haven2 ? haven2.id === f2.base ? `It is cut off beyond a shut strait: it comes in to ${haven2.name} on its own side, and keeps its base there.` : `It is cut off beyond a shut strait: it makes for ${haven2.name}, the nearest friendly harbor it can reach, which becomes its base.` : "Safe from the enemy fleet, and takes no part at sea.",
           ok: up4 && f2.stance !== "port" && !held5 && (!cut4 || !!haven2),
-          why: f2.stance === "port" ? "It is in harbour now." : notNow || held5 || (cut4 && !haven2 ? "It is cut off beyond a shut strait, and no friendly harbour on its side can take it." : "")
+          why: f2.stance === "port" ? "It is in harbor now." : notNow || held5 || (cut4 && !haven2 ? "It is cut off beyond a shut strait, and no friendly harbor on its side can take it." : "")
         });
       }
       if (mine7) {
@@ -175244,7 +175695,7 @@ ${next.text}` : ""}` : next ? next.also : "";
   }
   function fleetWhyNow(s, f) {
     const why = fleetWhy(s, f);
-    return why && /in harbour|its base to|withdraws to/.test(why) && f.stance !== "port" && f.stance !== "passage" ? "" : why;
+    return why && /in (?:harbour|harbor)|its base to|withdraws to/.test(why) && f.stance !== "port" && f.stance !== "passage" ? "" : why;
   }
   function whoSails2(s, id) {
     if (!staffRunsDesk(s, "navy")) return "";
@@ -175255,7 +175706,7 @@ ${next.text}` : ""}` : next ? next.also : "";
     return flies ? "Under your own orders: your admirals leave it where you send it. They still fly its aircraft at ships in reach as each month opens, before your own orders." : "Under your own orders: your admirals leave it to you, wherever it is.";
   }
   var HAND_BACK_TIP = "Your admirals sail it again from next month, with the rest of the navy.";
-  var TASK_TIP = "Its job now becomes its standing order: each month it comes into harbour to refit when worn, and goes back to the job when fit, until you give it another order.";
+  var TASK_TIP = "Its job now becomes its standing order: each month it comes into harbor to refit when worn, and goes back to the job when fit, until you give it another order.";
   var RELEASE_TIP = "It stays where it is, under your orders, with no standing job.";
   function forceOrder(key10) {
     const s = game();
@@ -175851,7 +176302,7 @@ ${pages}` : pages;
     if (!d || d.state === "held") return null;
     const name4 = s.nations[d.nat]?.name ?? d.nat, NAME3 = name4.toUpperCase(), AT4 = d.ground.toUpperCase();
     const fit4 = (long, short) => long.length <= 34 ? long : short;
-    const KIN = d.rival ? "RIVAL" : "NEIGHBOUR", go2 = d.rival === "sea" ? "sail" : "march";
+    const KIN = d.rival ? "RIVAL" : "NEIGHBOR", go2 = d.rival === "sea" ? "sail" : "march";
     const k = d.guard?.watch && abroadPage(s) ? "page:abroad" : d.region >= 0 ? `goto:${d.region}` : "diplomacy";
     const press = k === "page:abroad" ? " A press opens ARMS AND THE BORDER, where a watch is kept." : k.startsWith("goto:") ? ` A press shows you ${d.ground}.` : "";
     const rests = d.rests === 1 ? "a month" : `${d.rests} months`;
@@ -175869,7 +176320,7 @@ ${pages}` : pages;
       if (d.shy === "men") return {
         k: d.region >= 0 ? `goto:${d.region}` : "diplomacy",
         t: fit4(`${NAME3} IS NOT READY TO SAIL`, `YOUR ${KIN} IS NOT READY TO SAIL`),
-        tip: `${name4} still demands ${d.ground}, but it has no landing force at the harbour it would sail from. If that lasts ${rests} it lets the demand rest.${needs ? ` Should it bring one up: ${needs}` : ""}`
+        tip: `${name4} still demands ${d.ground}, but it has no landing force at the harbor it would sail from. If that lasts ${rests} it lets the demand rest.${needs ? ` Should it bring one up: ${needs}` : ""}`
       };
       return {
         k: d.region >= 0 ? `goto:${d.region}` : "diplomacy",
@@ -175949,9 +176400,9 @@ ${pages}` : pages;
         return { k: "diplomacy", tone, t, tip: `${Name3} is bringing its army up against ${ally}, and war on ${ally} would be war on you. ${may}` };
       }
       if (G5.sea) {
-        const lead3 = `${Name3} is gathering ships and troops in its harbours${why}`;
-        if (!G5.at.length) return { k: "diplomacy", t: fit4(`${NAME3} IS HELD OFF FOR NOW`, "THE LANDING IS HELD OFF FOR NOW"), tip: `${lead3}, but as it reads your army today none of your harbours would take a landing. Keep them guarded and it will think again.` };
-        return { k, tone, t, tip: `${lead3}. ${may} It lands only where it reckons no more than ${G5.most === 1 ? "1 division" : `${G5.most} divisions`} within a march of a harbour: as it reads your army today, ${or(places7.slice(0, 3))} would take a landing. Raise troops, and keep them at or beside ${places7.length === 1 ? "that harbour" : "those harbours"}.${press}` };
+        const lead3 = `${Name3} is gathering ships and troops in its harbors${why}`;
+        if (!G5.at.length) return { k: "diplomacy", t: fit4(`${NAME3} IS HELD OFF FOR NOW`, "THE LANDING IS HELD OFF FOR NOW"), tip: `${lead3}, but as it reads your army today none of your harbors would take a landing. Keep them guarded and it will think again.` };
+        return { k, tone, t, tip: `${lead3}. ${may} It lands only where it reckons no more than ${G5.most === 1 ? "1 division" : `${G5.most} divisions`} within a march of a harbor: as it reads your army today, ${or(places7.slice(0, 3))} would take a landing. Raise troops, and keep them at or beside ${places7.length === 1 ? "that harbor" : "those harbors"}.${press}` };
       }
       const lead2 = `${Name3} is bringing its army up to your frontier${why}`;
       if (G5.more === null) return { k, tone, t, tip: `${lead2}. ${may} Your staff cannot yet say what would hold it off.` };
@@ -175965,7 +176416,7 @@ ${pages}` : pages;
         return { k, tone, t, tip: `${lead2}. ${may} ${count8} ${have} would have to be raised${L3 ? `: you have the money, the men and the time for ${rest === 1 ? "it" : "them"}` : ""}.${press}` };
       }
       const theirs = G5.theirs.exact ? `${G5.theirs.divs} divisions` : `about ${G5.theirs.divs} divisions`;
-      const friends2 = G5.friends ? " A league or an alliance with a strong neighbour would count for more: a press opens DIPLOMACY, where YOUR COUNTRY'S PATH is." : "";
+      const friends2 = G5.friends ? " A league or an alliance with a strong neighbor would count for more: a press opens DIPLOMACY, where YOUR COUNTRY'S PATH is." : "";
       const said = `your staff reckons that would take ${divs3(G5.more)} there`;
       const takes2 = G5.more > G5.theirs.divs ? "that would take more divisions than you could bring and raise in time" : !L3 ? said : L3.late ? G5.free ? `${said}. You have ${G5.free} elsewhere to bring, and it is too late to raise more` : `${said}, and it is too late to raise them` : G5.free ? `${said}. You have ${G5.free} elsewhere to bring, and the money and the men for ${L3.divs ? `only ${L3.divs}` : "no"} more before then` : `${said}, and you have the money and the men for ${L3.divs ? `only ${L3.divs}` : "none"} of them before then`;
       return {
@@ -176434,7 +176885,7 @@ ${pages}` : pages;
       const pct21 = (c) => Math.round(ofFull(c) * 100);
       const told4 = groups.slice(0, 3).map((x2) => {
         const lo = Math.min(...x2.corps.map(pct21)), hi = Math.max(...x2.corps.map(pct21)), r = s.regions[x2.region], m = x2.corps.length;
-        const way = x2.ships ? `Your ships can take ${x2.ships < m ? `${inWords5(x2.ships)} of them` : m === 1 ? "it" : "them"} off to ${placeName(s.regions[x2.port].name)} this month: BY SEA on the army's tray.` : r.port ? "No ship of yours can take them off this month." : r.seas.length ? "There is no harbour there to embark from." : "";
+        const way = x2.ships ? `Your ships can take ${x2.ships < m ? `${inWords5(x2.ships)} of them` : m === 1 ? "it" : "them"} off to ${placeName(s.regions[x2.port].name)} this month: BY SEA on the army's tray.` : r.port ? "No ship of yours can take them off this month." : r.seas.length ? "There is no harbor there to embark from." : "";
         return `${upFirst14(theWords(listNames2(x2.corps.map((c) => c.name))))} ${m === 1 ? "stands" : "stand"} ${inOrAt(r)} at ${lo === hi ? `${lo}` : `${lo} to ${hi}`}% of ${m === 1 ? "its" : "their"} strength, with the enemy beside ${m === 1 ? "it" : "them"} and no friendly ground behind.${way ? ` ${way}` : ""}`;
       });
       const rest = groups.length - told4.length;
@@ -176882,7 +177333,7 @@ ${pages}` : pages;
         out.push({
           k: "page:spies",
           t: found2.length === 1 ? found2[0].watch ? "AN ENEMY WATCHER IS UNCOVERED" : "AN ENEMY AGENT IS UNCOVERED" : `${found2.length} ENEMY AGENTS ARE UNCOVERED`,
-          tip: `${upFirst14(theWords(listNames2(found2.map((f) => `${aAn(what(f))} ${what(f)}`))))}. ${watchers === found2.length ? "A watcher helps their side's attacks until arrested." : watchers ? "A saboteur strikes when their time comes, and a watcher helps their side's attacks, until arrested." : "A saboteur strikes when their time comes unless arrested."} They stand on the map in their country's colours. Open THE SECRET SERVICE to arrest ${found2.length === 1 ? "them" : "each"}${room2.doubles ? " or turn them" : ""}.`
+          tip: `${upFirst14(theWords(listNames2(found2.map((f) => `${aAn(what(f))} ${what(f)}`))))}. ${watchers === found2.length ? "A watcher helps their side's attacks until arrested." : watchers ? "A saboteur strikes when their time comes, and a watcher helps their side's attacks, until arrested." : "A saboteur strikes when their time comes unless arrested."} They stand on the map in their country's colors. Open THE SECRET SERVICE to arrest ${found2.length === 1 ? "them" : "each"}${room2.doubles ? " or turn them" : ""}.`
         });
       }
       const laid = room2 ? room2.agents.filter((a) => s.intel.agents.find((x) => x.id === a.id)?.net && a.atWork && s.intel.agents.find((x) => x.id === a.id)?.ready === s.turn) : [];
@@ -177234,7 +177685,7 @@ ${pages}` : pages;
     const notes = room2.notes.slice(0, 10).map((n) => `${turnToDate(n.turn).label}: ${theWords(n.text)}`);
     const found2 = (room2.found ?? []).map((f) => {
       const why = up4 ? whyNotArrestAgent(s, f.id) : "Orders are given in your own month.";
-      const buttons = [{ label: "ARREST", act: `spy:arrest:${f.id}`, ok: why === null, tip: why ?? (f.watch ? "Arrest the agent: they map your defences no more." : "Arrest the agent before they can strike.") }];
+      const buttons = [{ label: "ARREST", act: `spy:arrest:${f.id}`, ok: why === null, tip: why ?? (f.watch ? "Arrest the agent: they map your defenses no more." : "Arrest the agent before they can strike.") }];
       if (room2.doubles) {
         const whyTurn = up4 ? whyNotTurnAgent(s, f.id) : "Orders are given in your own month.";
         buttons.push({ label: "TURN", act: `spy:turn:${f.id}`, ok: whyTurn === null, tip: whyTurn ?? "Turn the agent: they go back to their service and work for you, warning of every new agent the service sends and opening its books, until they are found out." });
@@ -177264,7 +177715,7 @@ ${pages}` : pages;
         }))
       }] : [],
       ...ops2.dummy ? [{ heading: "DUMMY ARMIES", text: ops2.dummy.text, rows: ops2.dummy.list.map((d) => ({ nat: s.human ?? "", title: `Dummy army ${inOrAt(s.regions[d.reg])}`, lines: [`${d.left === 1 ? "Packed away at the end of this month." : `Stands ${monthAndMore(d.left)}.`} ${d.text}`], buttons: [] })) }] : [],
-      ...ops2.arms && ops2.arms.list.length ? [{ heading: "ARMED PARTISANS", text: ops2.arms.text, rows: ops2.arms.list.map((x) => ({ nat: s.regions[x.reg].owner, title: `Partisans ${inOrAt(s.regions[x.reg])}`, lines: [`Armed for ${monthAndMore(x.left)}. ${x.burned > 0 ? `Last month the partisans there and beside it burned ${x.burned.toLocaleString("en-US")} enemy lorries.` : "No enemy column has been caught there yet."}`], buttons: [] })) }] : [],
+      ...ops2.arms && ops2.arms.list.length ? [{ heading: "ARMED PARTISANS", text: ops2.arms.text, rows: ops2.arms.list.map((x) => ({ nat: s.regions[x.reg].owner, title: `Partisans ${inOrAt(s.regions[x.reg])}`, lines: [`Armed for ${monthAndMore(x.left)}. ${x.burned > 0 ? `Last month the partisans there and beside it burned ${x.burned.toLocaleString("en-US")} enemy trucks.` : "No enemy column has been caught there yet."}`], buttons: [] })) }] : [],
       ...ops2.swap && (ops2.swap.held.length || ops2.swap.cells.length) ? [{
         heading: "PRISONERS",
         text: `${ops2.swap.text}${ops2.swap.cells.length ? ` You hold: ${ops2.swap.cells.map((c) => `${aAnWord(c.adj)} ${c.adj} agent, arrested ${inOrAt(s.regions[c.at])}`).join("; ")}.` : ""}`,
@@ -177527,11 +177978,11 @@ ${pages}` : pages;
       title: `THE BATTLE REPORT  ·  ${r.regionName.toUpperCase()}`,
       headline: r.yielded ? "The defenders gave ground without a fight" : r.taken ? `${nameOf6(r.attNat)} takes ${r.regionName}` : r.siege ? `${r.regionName} is besieged` : `${nameOf6(r.defNat)} holds ${r.regionName}`,
       // (Version 84: and who paid, to what, as whichever side reads it)
-      note: `${turnToDate(r.turn).label}, week ${r.week}. Odds ${r.odds.toFixed(1)} to 1. The attack lost ${cardNum(r.attLost)} men and the defence ${cardNum(r.defLost)}${r.prisoners ? `, with ${cardNum(r.prisoners)} taken prisoner` : ""}.${r.paid && !r.yielded ? ` ${s.human && !(r.attNat === s.human || r.attackers.some((u) => u.nat === s.human)) && r.defenders.some((u) => u.nat === s.human) ? r.paid.def : r.paid.att}` : ""}`,
+      note: `${turnToDate(r.turn).label}, week ${r.week}. Odds ${r.odds.toFixed(1)} to 1. The attack lost ${cardNum(r.attLost)} men and the defense ${cardNum(r.defLost)}${r.prisoners ? `, with ${cardNum(r.prisoners)} taken prisoner` : ""}.${r.paid && !r.yielded ? ` ${s.human && !(r.attNat === s.human || r.attackers.some((u) => u.nat === s.human)) && r.defenders.some((u) => u.nat === s.human) ? r.paid.def : r.paid.att}` : ""}`,
       top: [{ label: "BACK TO THE MONTH'S REPORT", act: "open:reports", ok: true, tip: "" }, { label: `GO TO ${r.regionName.toUpperCase()}`, act: `goto:region:${r.region}`, ok: true, tip: "Looks at the place on the map." }],
       sections: [
         { heading: "THE ATTACK", text: "", rows: side6(r.attackers) },
-        { heading: "THE DEFENCE", text: "", rows: side6(r.defenders) },
+        { heading: "THE DEFENSE", text: "", rows: side6(r.defenders) },
         { heading: "WHAT THE MAP FED INTO THE FIGHT", text: r.lines.map((l) => `${l.label}: ${l.value}${l.effect ? `  (${l.effect})` : ""}`).join("\n"), rows: [] }
       ].filter((x) => x.rows.length || x.text)
     };
@@ -177674,10 +178125,10 @@ ${note5}`;
       return {
         nat: me,
         title: `${awardTitle(s, a)}  ·  ${a.name}`,
-        lines: [citation(s, a), a.cash ? a.cash === "bonds" ? "Its heroes have been home on a bond tour." : "The men who earned it are instructors at the schools." : `Worth ${fame} at home. Until it is cashed in, the honour gives its unit an edge at the front.`],
+        lines: [citation(s, a), a.cash ? a.cash === "bonds" ? "Its heroes have been home on a bond tour." : "The men who earned it are instructors at the schools." : `Worth ${fame} at home. Until it is cashed in, the honor gives its unit an edge at the front.`],
         buttons: a.cash ? [] : [
-          button("bonds", "A BOND TOUR", `Its heroes go home to sell war bonds: money for the treasury and political capital, ${fame} time${fame === 1 ? "" : "s"} over. The honour stops giving its edge at the front, and a corps is out of the line for two months.`),
-          button("school", "INSTRUCTORS", "The men who earned it go to the schools: every later draft reaches the front better trained. The honour stops giving its edge at the front, and a corps is out of the line for two months.")
+          button("bonds", "A BOND TOUR", `Its heroes go home to sell war bonds: money for the treasury and political capital, ${fame} time${fame === 1 ? "" : "s"} over. The honor stops giving its edge at the front, and a corps is out of the line for two months.`),
+          button("school", "INSTRUCTORS", "The men who earned it go to the schools: every later draft reaches the front better trained. The honor stops giving its edge at the front, and a corps is out of the line for two months.")
         ]
       };
     });
@@ -177685,10 +178136,10 @@ ${note5}`;
     return {
       id: "heroes",
       title: "HEROES AT HOME",
-      headline: mine6.length ? `${mine6.length} honour${mine6.length === 1 ? "" : "s"} won, ${open5} not yet cashed in` : "No honours have been won yet",
-      note: "An honour gives its unit an edge at the front. It can be cashed in once instead: a bond tour brings money and political capital; instructors make every later draft better trained.",
+      headline: mine6.length ? `${mine6.length} honor${mine6.length === 1 ? "" : "s"} won, ${open5} not yet cashed in` : "No honors have been won yet",
+      note: "An honor gives its unit an edge at the front. It can be cashed in once instead: a bond tour brings money and political capital; instructors make every later draft better trained.",
       top: [],
-      sections: [{ heading: "THE HONOURS", text: mine6.length ? "" : "Honours are won in battle: for ground taken against the odds, for standing fast, for a raid pressed home.", rows }]
+      sections: [{ heading: "THE HONORS", text: mine6.length ? "" : "Honors are won in battle: for ground taken against the odds, for standing fast, for a raid pressed home.", rows }]
     };
   }
   var SHIP_WORD = { bb: ["battleship", "battleships"], cv: ["carrier", "carriers"], ca: ["cruiser", "cruisers"], dd: ["destroyer", "destroyers"], ss: ["submarine", "submarines"] };
@@ -177784,7 +178235,7 @@ ${note5}`;
   }
   function cutOffWhyNoSea(s, id) {
     const f = s.fleets.find((x) => x.id === id);
-    return `Every sea in its reach lies beyond the shut strait. ${f && cutOffHomeTip(s, f) ? "RETURN TO HARBOUR takes it to a harbour on its side." : "No friendly harbour on its side can take it, so it stays at sea."}`;
+    return `Every sea in its reach lies beyond the shut strait. ${f && cutOffHomeTip(s, f) ? "RETURN TO HARBOR takes it to a harbor on its side." : "No friendly harbor on its side can take it, so it stays at sea."}`;
   }
   function fleetRuleNote(s, id) {
     const f = s.fleets.find((x) => x.id === id);
@@ -177802,7 +178253,7 @@ ${note5}`;
       if (o?.split) {
         const all = { [c.cls]: c.count };
         const whyAll = whyNotSplit(s, id, all);
-        buttons.push({ label: c.count === 1 ? "SPLIT IT OFF" : "SPLIT THEM ALL OFF", act: `fleetsplit:${id}:${c.cls}:${c.count}`, ok: up4 && !whyAll, tip: whyAll ?? "They leave as a fleet of their own, in the same sea or harbour, which can be given its own orders." });
+        buttons.push({ label: c.count === 1 ? "SPLIT IT OFF" : "SPLIT THEM ALL OFF", act: `fleetsplit:${id}:${c.cls}:${c.count}`, ok: up4 && !whyAll, tip: whyAll ?? "They leave as a fleet of their own, in the same sea or harbor, which can be given its own orders." });
         if (c.count >= 2) {
           const half = Math.floor(c.count / 2);
           const whyHalf = whyNotSplit(s, id, { [c.cls]: half });
@@ -177860,7 +178311,7 @@ ${note5}`;
     const targets2 = aims.filter((x, i) => !x.one || aims.findIndex((y) => y.one === x.one) === i).map(({ t, p, them, one: one2 }) => {
       const met2 = one2 ? aims.filter((y) => y.one === one2) : [];
       const fromAir = !!deck && whyNotMission(s, deck, "fleet", t) === null;
-      const where3 = p ? p.where === "harbour" ? `In harbour${them?.known === "exact" ? ` at ${p.port}` : ""}.` : `At sea, ${seaWhere(p.zoneName)}.` : "";
+      const where3 = p ? p.where === "harbour" ? `In harbor${them?.known === "exact" ? ` at ${p.port}` : ""}.` : `At sea, ${seaWhere(p.zoneName)}.` : "";
       const most = ["A fleet", "A small fleet", "A few ships"].find((w) => met2.some((y) => y.them?.size === w));
       return {
         nat: them?.nat ?? "",
@@ -177879,7 +178330,7 @@ ${note5}`;
       return {
         nat: them?.nat ?? "",
         title: seen2?.name ?? "An enemy fleet",
-        lines: [them ? them.stance === "port" ? `In harbour at ${them.port}.` : `At sea, ${seaWhere(s.seas[them.zone]?.name ?? "sea")}.` : ""].filter(Boolean),
+        lines: [them ? them.stance === "port" ? `In harbor at ${them.port}.` : `At sea, ${seaWhere(s.seas[them.zone]?.name ?? "sea")}.` : ""].filter(Boolean),
         buttons: [{ label: "SHADOW IT", act: `fleetshadow:${id}:${t}`, ok: up4, tip: "It follows that fleet wherever it goes in its reach, keeps it identified for you, and reports where it is each month. It seeks no battle, and is mostly fast enough to keep its distance if found." }]
       };
     });
@@ -177890,11 +178341,11 @@ ${note5}`;
       const ours2 = here.find((m) => m.own), theirs = here.filter((m) => !m.own);
       const off3 = s.fleets.filter((e) => e.home === z && s.human && Object.values(e.ships).some((n) => n > 0) && s.nations[s.human]?.atWar.includes(e.nat)).map((e) => e.port);
       const lines2 = [
-        s.seas[z]?.narrow ? "A narrow sea." : `Off ${[...new Set(off3)].join(" and ") || "an enemy harbour"}: enemy ships sailing from there pass through it.`,
+        s.seas[z]?.narrow ? "A narrow sea." : `Off ${[...new Set(off3)].join(" and ") || "an enemy harbor"}: enemy ships sailing from there pass through it.`,
         ours2 ? `Your side's minefield here is ${ours2.word}: laying again makes it whole.` : "",
         theirs.length ? `There are ${s.nations[theirs[0].nat]?.adj ?? theirs[0].nat} mines here too.` : ""
       ].filter(Boolean);
-      return { nat: card.nat, title: cap110(seaWhat(name4)), lines: lines2, buttons: [{ label: "LAY MINES", act: `fleetmines:${id}:${z}`, ok: up4, tip: "It sails there and lays a field. Enemy ships at sea there, or sailing from a harbour on it, may lose a ship each month, until their destroyers sweep it. The field wears down over a few months." }] };
+      return { nat: card.nat, title: cap110(seaWhat(name4)), lines: lines2, buttons: [{ label: "LAY MINES", act: `fleetmines:${id}:${z}`, ok: up4, tip: "It sails there and lays a field. Enemy ships at sea there, or sailing from a harbor on it, may lose a ship each month, until their destroyers sweep it. The field wears down over a few months." }] };
     });
     const fp = s.fleets.find((x) => x.id === id);
     const passing = fp?.stance === "passage";
@@ -177902,7 +178353,7 @@ ${note5}`;
       if (!fp) return tip;
       if (passing) return passageWhy(s, fp);
       const m = voyageMonths(s, fp, s.regions[r.id]);
-      return m ? `${tip.replace(/ It spends the month in harbour there\.$/, "")} It is a voyage: ${m === 1 ? "a month" : `${m} months`} at sea on the way, and a month in harbour there when it comes in.` : tip;
+      return m ? `${tip.replace(/ It spends the month in (?:harbour|harbor) there\.$/, "")} It is a voyage: ${m === 1 ? "a month" : `${m} months`} at sea on the way, and a month in harbor there when it comes in.` : tip;
     };
     const may = new Set(s.human && up4 ? declarable(s) : []);
     const harbours2 = (card.ships > 0 ? strikeHarbours(s, id, (nat) => may.has(nat)) : []).map((h) => {
@@ -177913,7 +178364,7 @@ ${note5}`;
         h.launch >= 0 ? `Its aircraft reach it from ${seaWhat(s.seas[h.launch]?.name ?? "sea")}.` : base ? `Beyond its aircraft from ${s.fleets.find((x) => x.id === id)?.port ?? "its base"}: from ${base.name} they reach it.` : "",
         h.atWar ? "" : `${who2 ? upFirst14(theName2(s, h.holder)) : h.holder} is at peace with you. Declare war first: a strike flown in the month war is declared goes in without warning.`
       ].filter(Boolean);
-      const buttons = h.launch >= 0 ? [{ label: "STRIKE FROM THE AIR", act: `fleetstrike:${id}:${h.region}`, ok: up4 && !h.why, tip: h.why ?? "It sails to the nearest sea from which its aircraft reach the harbour, and its wings go in with this month's air war. Ships at anchor cannot manoeuvre." }] : base ? [{ label: `MOVE BASE TO ${base.name.toUpperCase()}`, act: `fleetstrikebase:${id}:${base.id}`, ok: up4 && !passing, tip: moveTip(base, `Its new home port: from there its aircraft reach ${h.name}.`) }] : [];
+      const buttons = h.launch >= 0 ? [{ label: "STRIKE FROM THE AIR", act: `fleetstrike:${id}:${h.region}`, ok: up4 && !h.why, tip: h.why ?? "It sails to the nearest sea from which its aircraft reach the harbor, and its wings go in with this month's air war. Ships at anchor cannot maneuver." }] : base ? [{ label: `MOVE BASE TO ${base.name.toUpperCase()}`, act: `fleetstrikebase:${id}:${base.id}`, ok: up4 && !passing, tip: moveTip(base, `Its new home port: from there its aircraft reach ${h.name}.`) }] : [];
       return { nat: h.holder, title: `${h.name}${who2 ? ` (${who2.adj ?? who2.name})` : ""}`, lines: lines2, buttons };
     });
     const fb = s.fleets.find((x) => x.id === id);
@@ -177925,14 +178376,14 @@ ${note5}`;
         `${waits4.words} (${turnToDate(waits4.turn).label}).`,
         staffRunsDesk(s, "navy") ? "You keep it under your own orders: hand it back to your admirals and it goes there with their next month." : "You run the navy yourself: the move is yours to make."
       ],
-      buttons: [{ label: `MOVE BASE TO ${waits4.region.name.toUpperCase()}`, act: `fleetbookbase:${id}`, ok: up4 && !passing, tip: moveTip(waits4.region, "Its new home port, where the staff's plan has it. It spends the month in harbour there.") }]
+      buttons: [{ label: `MOVE BASE TO ${waits4.region.name.toUpperCase()}`, act: `fleetbookbase:${id}`, ok: up4 && !passing, tip: moveTip(waits4.region, "Its new home port, where the staff's plan has it. It spends the month in harbor there.") }]
     }] : [];
     const away2 = fp && !passing && struckLine(s, fp) ? safeHarbour(s, fp) : null;
     const withdraw2 = away2 ? [{
       nat: card.nat,
       title: away2.name,
-      lines: [`The nearest friendly harbour out of reach of the aircraft that struck it at anchor at ${fp.port}.`],
-      buttons: [{ label: `WITHDRAW TO ${away2.name.toUpperCase()}`, act: `fleetstrikebase:${id}:${away2.id}`, ok: up4, tip: moveTip(away2, "Its new home port, out of the strikers' reach. It spends the month in harbour there.") }]
+      lines: [`The nearest friendly harbor out of reach of the aircraft that struck it at anchor at ${fp.port}.`],
+      buttons: [{ label: `WITHDRAW TO ${away2.name.toUpperCase()}`, act: `fleetstrikebase:${id}:${away2.id}`, ok: up4, tip: moveTip(away2, "Its new home port, out of the strikers' reach. It spends the month in harbor there.") }]
     }] : [];
     const joins = (o?.merge ?? []).map((other5) => {
       const f = fleetView(s, other5);
@@ -177962,7 +178413,7 @@ ${note5}`;
     const task = fl ? taskLine(s, fl) : "";
     const why = fl ? fleetWhyNow(s, fl) : "";
     const whyTask = taskForceOn(s) && fl && !fl.task ? whyNotTaskForce(s, id) : null;
-    const station2 = o && o.ports.length ? " To station it elsewhere, take it in hand on the map and press a harbour of yours." : "";
+    const station2 = o && o.ports.length ? " To station it elsewhere, take it in hand on the map and press a harbor of yours." : "";
     const atPeace = !s.nations[card.nat]?.atWar.length;
     const shadowing = fl ? shadowLine(s, fl) : "";
     const voyage2 = fl ? voyageLines(s, fl) : [];
@@ -177979,10 +178430,10 @@ ${note5}`;
         fl?.stance === "passage" && fl.passage ? adrift(fl) ? { label: "TURN BACK", act: `fleet:${id}:${fl.home}:port`, ok: false, tip: `${passageWhy(s, fl)} ${ADRIFT_PICK}` } : { label: "TURN BACK", act: `fleet:${id}:${fl.home}:port`, ok: up4, tip: `${passageWhy(s, fl)} Turned back, it makes for ${fl.passage.fromPort} again, steamed from where it is.` } : (() => {
           const cut3 = !!fl && cutOff(s, fl), haven2 = cut3 && fl ? harbourFor(s, fl) : null;
           return {
-            label: "RETURN TO HARBOUR",
+            label: "RETURN TO HARBOR",
             act: `fleet:${id}:${s.fleets.find((f) => f.id === id)?.home ?? card.zone}:port`,
             ok: up4 && card.stance !== "port" && !o?.held && (!cut3 || !!haven2),
-            tip: o?.held || (cut3 ? haven2 && fl ? cutOffHomeTip(s, fl) : "Cut off beyond a shut strait, and no friendly harbour on its side can take it." : `${card.stance === "port" ? "It is in harbour now. " : ""}Safe from the enemy fleet, and takes no part at sea.`)
+            tip: o?.held || (cut3 ? haven2 && fl ? cutOffHomeTip(s, fl) : "Cut off beyond a shut strait, and no friendly harbor on its side can take it." : `${card.stance === "port" ? "It is in harbor now. " : ""}Safe from the enemy fleet, and takes no part at sea.`)
           };
         })(),
         // (Release 2, the far chart: waiting at sea with no harbour it can reach, it may be scuttled on his order.)
@@ -177990,7 +178441,7 @@ ${note5}`;
         ...staffRunsDesk(s, "navy") && fleetKeptByHand(s, id) ? [{ label: "HAND BACK TO YOUR ADMIRALS", act: `fleetstaff:${id}`, ok: up4, tip: HAND_BACK_TIP }] : [],
         ...taskForceOn(s) && fl ? [fl.task ? { label: "RELEASE TASK FORCE", act: `taskforce:${id}:off`, ok: up4, tip: RELEASE_TIP } : { label: "MAKE IT A TASK FORCE", act: `taskforce:${id}:on`, ok: up4 && !whyTask, tip: whyTask ?? TASK_TIP }] : [],
         ...shadowing ? [{ label: "STOP SHADOWING", act: `fleetshadow:${id}:off`, ok: up4, tip: "It stays where it is, under your orders, and no longer follows the enemy fleet." }] : [],
-        ...wingsOfFleet(s, id).length ? [{ label: "CARRIER AIRCRAFT", act: `open:wings:${id}`, ok: true, tip: "The fighters and strike aircraft its carriers bring: search a sea for the enemy, strike a fleet, or raid a harbour." }] : []
+        ...wingsOfFleet(s, id).length ? [{ label: "CARRIER AIRCRAFT", act: `open:wings:${id}`, ok: true, tip: "The fighters and strike aircraft its carriers bring: search a sea for the enemy, strike a fleet, or raid a harbor." }] : []
       ],
       sections: [
         { heading: "ITS SHIPS", text: "", rows: ships },
@@ -177999,11 +178450,11 @@ ${note5}`;
         { heading: "SHADOWING", text: shadowing, rows: [] },
         { heading: "ENEMY FLEETS TO SHADOW", text: "", rows: shadows },
         { heading: "SEAS TO MINE", text: "", rows: minable },
-        { heading: "ENEMY HARBOURS TO STRIKE", text: "", rows: harbours2 },
+        { heading: "ENEMY HARBORS TO STRIKE", text: "", rows: harbours2 },
         { heading: "OUT OF THE STRIKERS' REACH", text: "", rows: withdraw2 },
         { heading: "THE STAFF'S PLAN", text: "", rows: plan2 },
         // (1.5.2, the release review) Cut off, it is offered no sea: the section says why, not that the country is at peace.
-        { heading: "SEAS IN ITS REACH", text: seas.length ? "" : o?.held ? o.held : cutOffNote(s, id) ? cutOffWhyNoSea(s, id) : up4 ? atPeace ? `The country is at peace: no fleet is sent to sea.${station2 ? " It can still change its harbour." : ""}` : `No sea lies within its reach from ${fl?.port ?? "its base"}.` : "It is not your month.", rows: seas },
+        { heading: "SEAS IN ITS REACH", text: seas.length ? "" : o?.held ? o.held : cutOffNote(s, id) ? cutOffWhyNoSea(s, id) : up4 ? atPeace ? `The country is at peace: no fleet is sent to sea.${station2 ? " It can still change its harbor." : ""}` : `No sea lies within its reach from ${fl?.port ?? "its base"}.` : "It is not your month.", rows: seas },
         { heading: "LANES TO ESCORT", text: "", rows: lanes2 },
         { heading: "COASTS TO SHELL", text: "", rows: coasts },
         { heading: "FLEETS TO JOIN", text: "", rows: joins },
@@ -178034,7 +178485,7 @@ ${note5}`;
     };
     const them = p.theirs.fleets.find((x) => x.id === target);
     const name4 = them?.name ?? "the enemy fleet";
-    const where3 = p.where === "harbour" ? `in harbour${them?.known === "exact" ? ` at ${p.port}` : ""}` : seaWhere(p.zoneName);
+    const where3 = p.where === "harbour" ? `in harbor${them?.known === "exact" ? ` at ${p.port}` : ""}` : seaWhere(p.zoneName);
     const side6 = (fs, own3) => fs.map((x) => ({
       nat: x.nat,
       title: `${x.name}${x.count >= 0 ? `  ·  ${x.count} ${x.count === 1 ? "ship" : "ships"}` : x.size ? `  ·  ${x.size.toLowerCase()}` : ""}`,
@@ -178074,7 +178525,7 @@ ${note5}`;
       title: `ATTACK ${name4.toUpperCase()}?`,
       // (1.5.3) The odds as the card's own lines say them: "more than 10", and "less than 0.1", not "0.0" (seaplan.ts).
       headline: p.why ? p.why : p.odds ? `${p.verdict}: ${oddsWord(p.odds.mid)} to 1, about ${share2(p.win)} to win` : "Its strength is not known",
-      note: `${card.name} against ${name4}, ${where3}. ${p.where === "harbour" ? "Ships at anchor cannot manoeuvre, and the harbour's guns fire on the attackers." : "Fought at once, on the ships, guns, air cover, training and readiness of both sides."}`,
+      note: `${card.name} against ${name4}, ${where3}. ${p.where === "harbour" ? "Ships at anchor cannot maneuver, and the harbor's guns fire on the attackers." : "Fought at once, on the ships, guns, air cover, training and readiness of both sides."}`,
       top: [
         ...command2 ? [{ label: "COMMAND THE FLEET", act: `fleetcommand:${id}:${target}`, ok: true, tip: "You steer and fire the fleet yourself, and what you win or lose counts in the war. If the enemy is not found or makes for port, there is no battle.", danger: p.win < 0.4 }] : [],
         { label: "SEND THEM IN", act: `fleetattack:${id}:${target}`, ok: !p.why, tip: p.why ?? (command2 ? "Your staff commands, and the battle is over at once. The side that loses makes for its home port." : "The fleet sails at once and the battle is fought now. The side that loses makes for its home port."), danger: !p.why && p.win < 0.4 },
@@ -178449,7 +178900,7 @@ ${standing12}`,
       return {
         nat: me,
         title: f.name,
-        lines: [`${parts3}.`, `${fleetView(s, f.id)?.doing ?? (f.stance === "port" ? `In harbour at ${f.port}` : f.stance === "raid" ? `Raiding shipping in the ${sea}` : `On patrol in the ${sea}`)}.`],
+        lines: [`${parts3}.`, `${fleetView(s, f.id)?.doing ?? (f.stance === "port" ? `In harbor at ${f.port}` : f.stance === "raid" ? `Raiding shipping in the ${sea}` : `On patrol in the ${sea}`)}.`],
         buttons: [{ label: "GO THERE", act: `goto:fleet:${f.id}`, ok: true, tip: "Looks at the fleet and picks it up." }]
       };
     });
@@ -178561,7 +179012,7 @@ ${standing12}`,
         zoom: 0.4,
         turn: 14,
         title: "AT PEACE",
-        text: `Nobody is at war with you.${big ? ` ${cap110(theName2(s, big))} is the strongest power on your borders, with ${count8(fieldArmy(s, big), "division", "divisions")}${near4.length > 1 ? `; ${listOf14(near4.slice(1, 4).map((id) => theName2(s, id)))} ${near4.length === 2 ? "is" : "are"} your other neighbour${near4.length === 2 ? "" : "s"}` : ""}.` : ""}${farLine} The war will come to your borders or it will not: how you stand toward it is yours to decide.`
+        text: `Nobody is at war with you.${big ? ` ${cap110(theName2(s, big))} is the strongest power on your borders, with ${count8(fieldArmy(s, big), "division", "divisions")}${near4.length > 1 ? `; ${listOf14(near4.slice(1, 4).map((id) => theName2(s, id)))} ${near4.length === 2 ? "is" : "are"} your other neighbor${near4.length === 2 ? "" : "s"}` : ""}.` : ""}${farLine} The war will come to your borders or it will not: how you stand toward it is yours to decide.`
       });
     }
     const friends2 = Object.values(s.nations).filter((n) => n.alive && n.id !== me.id && allied(s, n.id, me.id)).sort((a, b) => fieldArmy(s, b.id) - fieldArmy(s, a.id));
@@ -178710,7 +179161,7 @@ ${standing12}`,
       id: "repairs",
       title: "DAMAGED TOWNS",
       headline: plan2.towns.length ? `${plan2.towns.length} town${plan2.towns.length === 1 ? "" : "s"} ${plan2.towns.some(inRuins) ? "in ruins" : "damaged"}, costing ${moneyWords(lost)} a month` : "Every one of your towns stands whole",
-      note: "Bombs, shells and the fighting leave a town partly in ruins, and it pays that much less until it is repaired: its factories, land, harbour and buildings. A repair costs a few months of what the damage costs, is paid and done at once, and can be taken back in the month it was ordered." + (townsKept(s, "repairs") && !staffRunsDesk(s, "towns") ? " As each month opens your staff repairs every town whose damage is worth it, as you told it." : ""),
+      note: "Bombs, shells and the fighting leave a town partly in ruins, and it pays that much less until it is repaired: its factories, land, harbor and buildings. A repair costs a few months of what the damage costs, is paid and done at once, and can be taken back in the month it was ordered." + (townsKept(s, "repairs") && !staffRunsDesk(s, "towns") ? " As each month opens your staff repairs every town whose damage is worth it, as you told it." : ""),
       top: [{ label: `${plan2.idle?.n ? "REPAIR ALL WORTH ITS PRICE" : "REPAIR ALL YOU CAN AFFORD"} · ${moneyWords(plan2.cost)}`, act: "repair:all", ok: up4 && plan2.pick.length > 0, tip: plan2.pick.length ? `Repairs ${plan2.pick.length} town${plan2.pick.length === 1 ? "" : "s"}, the ones whose damage costs you most first: ${moneyWords(plan2.gain)} a month more.${plan2.short ? ` ${plan2.short} more must wait for money.` : ""}${idle}` : plan2.short ? "The treasury cannot cover a repair now." : `Nothing here is worth its price now.${idle}` }, ...staffRunsDesk(s, "towns") ? [] : [repairButton(s, up4)]],
       sections: [{ heading: "THE TOWNS, THE ONES THAT COST YOU MOST FIRST", text: rows.length ? "" : "Nothing to repair.", rows }]
     };
@@ -178750,7 +179201,7 @@ ${standing12}`,
       }));
       sections.push({
         heading: "WHERE THE PLANTS WILL STAND",
-        text: `The plants are not research: they take a share of your earnings every month, for years, towards one great bill. A large industry finishes them in about two years; a small one never does. ${v.months === null ? "At today's earnings yours would never be finished." : `At ${PACE_WORD[v.pace].toLowerCase()} pace and today's earnings, they ${finishWords(v.months)}.`}`,
+        text: `The plants are not research: they take a share of your earnings every month, for years, toward one great bill. A large industry finishes them in about two years; a small one never does. ${v.months === null ? "At today's earnings yours would never be finished." : `At ${PACE_WORD[v.pace].toLowerCase()} pace and today's earnings, they ${finishWords(v.months)}.`}`,
         rows
       });
       top.push({ label: "START THE ATOMIC PLANTS", act: "atom:begin", ok: up4 && v.canPlants === null, tip: !up4 ? notUp : v.canPlants ?? `Work starts ${where3(v.site) === "nowhere yet" ? "" : `at ${where3(v.site)} `}at ${PACE_WORD[v.pace].toLowerCase()} pace.` });
@@ -178813,7 +179264,7 @@ ${standing12}`,
       const there2 = (n) => n === 0 ? "none of your divisions" : n === 1 ? "1 division of yours" : `${n} divisions of yours`;
       const counts = !G5 ? `It weighs the troops you keep at ${d.ground}.` : G5.apart ? `Its staff counts ${there2(G5.apart.stand)} at ${d.ground}${keepsWatch(s, s.human ?? "") ? ", and a border watch kept" : ""}.` : G5.near >= 100 ? `Its staff counts next to nobody of yours on that frontier, and wants odds of ${odds2(G5.want)} before it marches.` : `Its staff counts odds of ${odds2(G5.near)} on that frontier and wants ${odds2(G5.want)} before it marches.`;
       const where3 = G5?.apart ? d.ground : "the frontier", go2 = d.rival === "sea" ? "sail" : "march";
-      const lines2 = d.shy && !d.busy.length ? [`${d.shy === "men" ? "It has no landing force at the harbour it would sail from." : "Its admirals will not risk the crossing while your fleets and aircraft cover those waters as they do."} ${counts}`, d.state === "eased" ? `If that lasts ${d.rests === 1 ? "a month" : `${d.rests} months`} it lets the demand rest.` : `Should ${d.shy === "men" ? "it bring one up" : "they leave"}, what it weighs is the troops you keep there.`] : d.state === "held" ? [`It does not ${go2} while ${where3} is held as it is today. ${counts}`, "Take troops away from there and it will press the demand."] : d.state === "eased" && d.busy.length ? [`It is at war with ${listOf14(d.busy.slice(0, 2).map((e) => s.nations[e]?.name ?? e))} now, and marches on nobody else meanwhile.`, `If that lasts ${d.rests === 1 ? "a month" : `${d.rests} months`} it lets the demand rest.`] : d.state === "eased" && G5?.more ? [`It does not press the demand this month. ${counts}`, `If that lasts ${d.rests === 1 ? "a month" : `${d.rests} months`} it lets the demand rest.`] : d.state === "eased" ? [`${G5?.apart ? `It no longer finds ${d.ground} thinly held.` : "It no longer has the odds to march."} ${counts}`, `Hold ${where3} as it is and it lets the demand rest in ${d.rests === 1 ? "a month" : `${d.rests} months`}.`] : [`It may ${go2} ${s.turn + 1 >= d.from ? "any month now" : `from ${turnToDate(d.from).label} on`}. ${counts}`, demandNeeds(d)];
+      const lines2 = d.shy && !d.busy.length ? [`${d.shy === "men" ? "It has no landing force at the harbor it would sail from." : "Its admirals will not risk the crossing while your fleets and aircraft cover those waters as they do."} ${counts}`, d.state === "eased" ? `If that lasts ${d.rests === 1 ? "a month" : `${d.rests} months`} it lets the demand rest.` : `Should ${d.shy === "men" ? "it bring one up" : "they leave"}, what it weighs is the troops you keep there.`] : d.state === "held" ? [`It does not ${go2} while ${where3} is held as it is today. ${counts}`, "Take troops away from there and it will press the demand."] : d.state === "eased" && d.busy.length ? [`It is at war with ${listOf14(d.busy.slice(0, 2).map((e) => s.nations[e]?.name ?? e))} now, and marches on nobody else meanwhile.`, `If that lasts ${d.rests === 1 ? "a month" : `${d.rests} months`} it lets the demand rest.`] : d.state === "eased" && G5?.more ? [`It does not press the demand this month. ${counts}`, `If that lasts ${d.rests === 1 ? "a month" : `${d.rests} months`} it lets the demand rest.`] : d.state === "eased" ? [`${G5?.apart ? `It no longer finds ${d.ground} thinly held.` : "It no longer has the odds to march."} ${counts}`, `Hold ${where3} as it is and it lets the demand rest in ${d.rests === 1 ? "a month" : `${d.rests} months`}.`] : [`It may ${go2} ${s.turn + 1 >= d.from ? "any month now" : `from ${turnToDate(d.from).label} on`}. ${counts}`, demandNeeds(d)];
       return [{ nat: d.nat, title: `${name4.toUpperCase()} DEMANDS ${d.ground.toUpperCase()}`, lines: lines2, buttons: [] }];
     } catch {
       return [];
@@ -178857,7 +179308,7 @@ ${standing12}`,
       sections.push({
         heading: "THE BORDER WATCH",
         // (Anything goes has no script, noscript.ts: there the claims are the neighbours' own, and the demand that stands on his ground has a row here.)
-        text: noScript(s) ? `Men on every road in, for ${Math.round(WATCH.share * 100)}% of your income a month (${moneyWords(cost)} now). While the watch is kept nobody catches you by surprise when war comes, and a neighbour needs ${WATCH.odds === 2 ? "twice" : `${WATCH.odds} times`} the odds before it marches for ground it demands of you. It stands down by itself if you go to war or the treasury falls into debt.` : `Men on every road in, for ${Math.round(WATCH.share * 100)}% of your income a month (${moneyWords(cost)} now). While the watch is kept nobody catches you by surprise when war comes, and a great power needs ${WATCH.odds === 2 ? "twice" : `${WATCH.odds} times`} the odds before it presses a claim on your ground. Claims on a neutral's ground are pressed only at the Loose and Anything goes settings of the history dial. It stands down by itself if you go to war or the treasury falls into debt.`,
+        text: noScript(s) ? `Men on every road in, for ${Math.round(WATCH.share * 100)}% of your income a month (${moneyWords(cost)} now). While the watch is kept nobody catches you by surprise when war comes, and a neighbor needs ${WATCH.odds === 2 ? "twice" : `${WATCH.odds} times`} the odds before it marches for ground it demands of you. It stands down by itself if you go to war or the treasury falls into debt.` : `Men on every road in, for ${Math.round(WATCH.share * 100)}% of your income a month (${moneyWords(cost)} now). While the watch is kept nobody catches you by surprise when war comes, and a great power needs ${WATCH.odds === 2 ? "twice" : `${WATCH.odds} times`} the odds before it presses a claim on your ground. Claims on a neutral's ground are pressed only at the Loose and Anything goes settings of the history dial. It stands down by itself if you go to war or the treasury falls into debt.`,
         rows: [{ nat, title: kept13 ? "THE WATCH IS KEPT" : "NO WATCH IS KEPT", lines: [kept13 ? `It costs ${moneyWords(cost)} this month.` : "Your frontier is guarded only by the troops that stand on it."], buttons: [] }, ...demandPageRows(s)]
       });
       top.push(kept13 ? { label: "STAND THE WATCH DOWN", act: "watch:off", ok: up4, tip: !up4 ? notUp : "Save the money: the frontier is left to the troops that stand on it." } : { label: "KEEP A WATCH", act: "watch:on", ok: up4, tip: !up4 ? notUp : `Costs ${moneyWords(cost)} a month at today's income.` });
@@ -178890,8 +179341,8 @@ ${standing12}`,
       const carried3 = feed.reduce((t, r) => t + r.lorries, 0), wagons = feed.reduce((t, r) => t + (r.horse ?? 0), 0), left2 = feed.reduce((t, r) => t + (r.short ?? 0), 0);
       const fuel = Math.round(fuelMet(s, nat) * 100);
       const lines2 = [
-        `Your industry keeps ${plural10(pool, "lorry", "lorries")} on the roads this month${fuel < 100 ? `: only ${fuel}% of the fuel they need comes in, and the rest stand idle` : ""}.`,
-        need ? `Last month your columns needed ${plural10(need, "load")}: lorries carried ${Math.round(carried3).toLocaleString("en-US")}${wagons ? `, horse-drawn wagons ${Math.round(wagons).toLocaleString("en-US")}` : ""}${left2 ? `, and ${Math.round(left2).toLocaleString("en-US")} were left at the railhead for want of lorries` : ""}.` : "Last month no column of yours had to leave the railhead."
+        `Your industry keeps ${plural10(pool, "truck", "trucks")} on the roads this month${fuel < 100 ? `: only ${fuel}% of the fuel they need comes in, and the rest stand idle` : ""}.`,
+        need ? `Last month your columns needed ${plural10(need, "load")}: trucks carried ${Math.round(carried3).toLocaleString("en-US")}${wagons ? `, horse-drawn wagons ${Math.round(wagons).toLocaleString("en-US")}` : ""}${left2 ? `, and ${Math.round(left2).toLocaleString("en-US")} were left at the railhead for want of trucks` : ""}.` : "Last month no column of yours had to leave the railhead."
       ];
       const rows = [];
       if (shift) {
@@ -178904,13 +179355,13 @@ ${standing12}`,
             nat: foe,
             title: `THE ${(s.nations[foe]?.adj ?? foe).toUpperCase()} FRONT${foe === first2 ? "  ·  FIRST" : ""}`,
             lines: [d ? `${plural10(d, "division")} of yours stand beyond the railhead facing them.` : "None of your corps stands beyond the railhead facing them now."],
-            buttons: [{ label: foe === first2 ? "FIRST NOW" : "SEND THE LORRIES HERE FIRST", act: `lorries:first:${foe}`, ok: up4 && foe !== first2, tip: !up4 ? "It is not your month." : foe === first2 ? "Your lorries go to this front first already." : "From next month the columns facing them get their lorries first, the biggest concentrations first; the other fronts share what is left." }]
+            buttons: [{ label: foe === first2 ? "FIRST NOW" : "SEND THE TRUCKS HERE FIRST", act: `lorries:first:${foe}`, ok: up4 && foe !== first2, tip: !up4 ? "It is not your month." : foe === first2 ? "Your trucks go to this front first already." : "From next month the columns facing them get their trucks first, the biggest concentrations first; the other fronts share what is left." }]
           });
         }
-        if (!rows.length) lines2.push("None of your corps beyond the railhead faces an enemy now: the lorries go where they are needed.");
-        top.push({ label: "SHARE THE LORRIES EVENLY", act: "lorries:even", ok: up4 && first2 !== null, tip: !up4 ? "It is not your month." : first2 ? "Every front gets the same share of what it needs." : "Your lorries are shared out evenly already." });
+        if (!rows.length) lines2.push("None of your corps beyond the railhead faces an enemy now: the trucks go where they are needed.");
+        top.push({ label: "SHARE THE TRUCKS EVENLY", act: "lorries:even", ok: up4 && first2 !== null, tip: !up4 ? "It is not your month." : first2 ? "Every front gets the same share of what it needs." : "Your trucks are shared out evenly already." });
       }
-      sections.push({ heading: shift ? "YOUR LORRIES, AND THE FRONT THEY GO TO FIRST" : "YOUR LORRIES", text: lines2.join(" "), rows });
+      sections.push({ heading: shift ? "YOUR TRUCKS, AND THE FRONT THEY GO TO FIRST" : "YOUR TRUCKS", text: lines2.join(" "), rows });
     }
     const sorted = [...feed].sort((a, b) => b.divs - a.divs || a.path[a.path.length - 1] - b.path[b.path.length - 1]).slice(0, 12);
     sections.push({
@@ -178925,7 +179376,7 @@ ${standing12}`,
           title: `${name4(to).toUpperCase()}  ·  ${plural10(r.divs, "DIVISION", "DIVISIONS")}  ·  ${Math.round(r.share * 100)}% GOT THROUGH${r.first ? "  ·  FIRST" : ""}`,
           meter: r.share,
           lines: [
-            `${plural10(r.path.length - 1, "province")} of road from ${r.dump !== void 0 ? `the forward dump at ${name4(r.dump)}` : `the railhead at ${name4(r.path[0])}`}.  ·  ${plural10(r.lorries, "lorry", "lorries")}${r.horse ? `, ${plural10(r.horse, "wagon")}` : ""}${r.short ? `; ${plural10(r.short, "load")} left behind for want of lorries` : ""}.`,
+            `${plural10(r.path.length - 1, "province")} of road from ${r.dump !== void 0 ? `the forward dump at ${name4(r.dump)}` : `the railhead at ${name4(r.path[0])}`}.  ·  ${plural10(r.lorries, "truck", "trucks")}${r.horse ? `, ${plural10(r.horse, "wagon")}` : ""}${r.short ? `; ${plural10(r.short, "load")} left behind for want of trucks` : ""}.`,
             r.lost || r.worn ? `${r.lost ? `${Math.round(r.lost)} lost on the road${by2 ? ` (${by2})` : ""}` : "None lost"}${r.worn ? `; ${Math.round(r.worn)} held up by the ground or the wagons' pace` : ""}.` : "Nothing caught it on the road."
           ],
           buttons: [{ label: "GO THERE", act: `goto:region:${to}`, ok: true, tip: "Looks at the place on the map." }]
@@ -178939,7 +179390,7 @@ ${standing12}`,
         title: `DUMP AT ${name4(d.region).toUpperCase()}  ·  ${d.fill > 0 ? "BEING BROUGHT UP" : `${Math.round(d.stock)} DIVISION-MONTHS`}`,
         lines: [d.fill > 0 ? d.turn === s.turn ? "Ordered this month: a column brings it up from the railhead next month." : "A column is bringing it up from the railhead." : "Feeds your corps nearer to it than to the railhead, a division-month for each division a month. Enemy aircraft over it burn part of it; if its ground is lost it is burned."],
         buttons: [
-          ...d.turn === s.turn && d.stock === 0 ? [{ label: "TAKE IT BACK", act: `dump:cancel:${d.region}`, ok: up4, tip: up4 ? "The order is cancelled and the money paid back." : "It is not your month.", danger: true }] : [],
+          ...d.turn === s.turn && d.stock === 0 ? [{ label: "TAKE IT BACK", act: `dump:cancel:${d.region}`, ok: up4, tip: up4 ? "The order is canceled and the money paid back." : "It is not your month.", danger: true }] : [],
           { label: "GO THERE", act: `goto:region:${d.region}`, ok: true, tip: "Looks at the place on the map." }
         ]
       }));
@@ -178964,8 +179415,8 @@ ${standing12}`,
       headline: feed.length ? `${got}% of what your ${plural10(divs3, "division")} beyond the railhead needed got through last month` : "No corps of yours stands beyond the railhead",
       note: [
         "Beyond the railhead your armies live on what columns bring them up the roads. Enemy aircraft hunting over the roads and partisans in occupied country catch them; what does not get through means fewer drafts and worse rest at the front.",
-        shift ? "You have as many lorries as your industry and fuel allow: name the front they go to first." : "",
-        horses ? "Horse-drawn wagons carry what the lorries cannot, slower: mud bogs lorries down, snow and the desert are hard on horses." : "",
+        shift ? "You have as many trucks as your industry and fuel allow: name the front they go to first." : "",
+        horses ? "Horse-drawn wagons carry what the trucks cannot, slower: mud bogs trucks down, snow and the desert are hard on horses." : "",
         dumps ? "A forward dump beyond the railhead feeds the corps near it by a shorter road." : ""
       ].filter(Boolean).join(" "),
       top,
@@ -179583,7 +180034,7 @@ ${standing12}`,
       const at12 = Number(part2[2]), key11 = `work:${part2[1]}`;
       const why2 = arsenalOffers(s, at12).find((o) => o.key === key11)?.why;
       const b = orderArsenal(s, key11, at12);
-      return { ok: !!b, note: b ? `${part2[1] === "factory" ? "A factory is" : b.harbour ? "A harbour with a shipyard is" : "A shipyard is"} going up in ${townName(s.regions[at12])}: ready ${turnToDate(b.eta).label}.` : why2 ?? "That cannot be built there now." };
+      return { ok: !!b, note: b ? `${part2[1] === "factory" ? "A factory is" : b.harbour ? "A harbor with a shipyard is" : "A shipyard is"} going up in ${townName(s.regions[at12])}: ready ${turnToDate(b.eta).label}.` : why2 ?? "That cannot be built there now." };
     }
     if (part2[1] === "wish") return wishPress(s, part2.slice(2).join(":"));
     if (part2[1] === "save") {
@@ -179990,7 +180441,7 @@ ${standing12}`,
       const cost = shown4(o.cost);
       const open5 = o.why === null || o.poor;
       const gain = open5 && (o.line === "market" || o.line === "farm" || o.line === "hall") ? netGainBy(s, me.id, civicTry(s, o.line, region), L3.net) : 0;
-      const does = gain > 0 ? o.line === "hall" ? "a month, and favour" : "a month" : BOARD_DOES[o.line] ?? (o.effect || o.blurb);
+      const does = gain > 0 ? o.line === "hall" ? "a month, and favor" : "a month" : BOARD_DOES[o.line] ?? (o.effect || o.blurb);
       const back = paybackWords(cost, gain);
       const why = !up4 ? "It is not your month." : o.poor ? `${cash2(Math.max(1, cost - money10))} short.${sayMoney(cost, true)}` : o.why ?? "";
       const repair = !!o.repair;
@@ -180063,7 +180514,7 @@ ${standing12}`,
       { label: "Airfields", value: lv(workLevel(s, "field", region)) },
       { label: "Anti-aircraft guns", value: lv(workLevel(s, "aa", region)) },
       { label: "Fortifications", value: lv(r.fort?.lv ?? 0) },
-      { label: "Harbour", value: !r.port ? "none" : slips > 0 ? `shipyard ${slips}` : "quays" }
+      { label: "Harbor", value: !r.port ? "none" : slips > 0 ? `shipyard ${slips}` : "quays" }
     ];
     const book4 = ordersBookOf(s);
     const going2 = me.queue.filter((b) => b.region === region && (b.what === "civic" || b.what === "work")).sort((a, b) => a.eta - b.eta).map((b) => {
@@ -180558,7 +181009,7 @@ ${[...groups].map(([why, names8]) => `${why}: ${some6(names8)}.`).join("\n")}`, 
       id: `fold:${reg}`,
       title: "FOLD TWO WORN CORPS INTO ONE",
       headline: `The army at ${r.name}  ·  ${turnToDate(s.turn).label}`,
-      note: `Two corps of the same kind, both under ${Math.round(MANPOWER.fold.worn * 100)}% of their strength, can be made into one that can fight. The corps that is kept loses a little of its order while the men shake down together, and has the fewer moves of the two left this month. The other leaves the map with its name, its record and its honours, and waits in the arsenal to be raised again at ${Math.round(MANPOWER.fold.price * 100)}% of the price of a new corps.`,
+      note: `Two corps of the same kind, both under ${Math.round(MANPOWER.fold.worn * 100)}% of their strength, can be made into one that can fight. The corps that is kept loses a little of its order while the men shake down together, and has the fewer moves of the two left this month. The other leaves the map with its name, its record and its honors, and waits in the arsenal to be raised again at ${Math.round(MANPOWER.fold.price * 100)}% of the price of a new corps.`,
       top: [],
       sections: sections.length ? sections : [{ heading: "NOTHING TO FOLD", text: "No two corps here can be folded together this month.", rows: [] }]
     };
@@ -180672,7 +181123,7 @@ ${[...groups].map(([why, names8]) => `${why}: ${some6(names8)}.`).join("\n")}`, 
           take3(/stop about (\d+(?:\.\d+)?)% of [^.]*output/, (m) => `−${m[1]}%`, "output, for a month");
           take3(/(\d+)% chance of cutting the railway/, (m) => `${m[1]}%`, "chance the railway is cut");
           take3(/(\d+)% chance of wrecking a factory/, (m) => `${m[1]}%`, "chance a factory is wrecked");
-          take3(/lose about (\d+)% of their organisation/, (m) => `−${m[1]}%`, "of the troops' organisation");
+          take3(/lose about (\d+)% of their (?:organisation|organization)/, (m) => `−${m[1]}%`, "of the troops' organization");
           take3(/break down about (\d+)% of the works/, (m) => `−${m[1]}%`, "of the town's works");
           take3(/(\d+)% of the town guard/, (m) => `−${m[1]}%`, "of the town guard");
           take3(/Fighter odds (\d+(?:\.\d+)?) to 1/, (m) => `${m[1]} to 1`, "fighter odds going in");
@@ -181459,7 +181910,7 @@ ${[...groups].map(([why, names8]) => `${why}: ${some6(names8)}.`).join("\n")}`, 
       else if (part2[0] === "heavyseasrule") setHeavySeas(s, on2);
       else setShadowRelay(s, on2);
       ok4 = true;
-      note5 = part2[0] === "seaminesrule" ? seaMinesOn(s) ? "Mines at sea are on: a fleet with destroyers, cruisers or submarines can lay a field from its page, across a narrow sea or off an enemy harbour." : "Mines at sea are off: every field is gone." : part2[0] === "heavyseasrule" ? heavySeasOn(s) ? "Heavy seas are on: gales blow under a closed sky at sea, mostly in winter. Ships can sail into a gale but not on through it, and convoys through one are late." : "Heavy seas are off: no gale blows at sea." : shadowRelayOn(s) ? "The shadow relay is on: a shadow's fuel lasts three months on station, and then a fresh cruiser fleet from harbour takes over without losing contact." : on2 ? "The shadow relay will work once shadowing is on." : "The shadow relay is off: shadows stay on station as long as they keep contact.";
+      note5 = part2[0] === "seaminesrule" ? seaMinesOn(s) ? "Mines at sea are on: a fleet with destroyers, cruisers or submarines can lay a field from its page, across a narrow sea or off an enemy harbor." : "Mines at sea are off: every field is gone." : part2[0] === "heavyseasrule" ? heavySeasOn(s) ? "Heavy seas are on: gales blow under a closed sky at sea, mostly in winter. Ships can sail into a gale but not on through it, and convoys through one are late." : "Heavy seas are off: no gale blows at sea." : shadowRelayOn(s) ? "The shadow relay is on: a shadow's fuel lasts three months on station, and then a fresh cruiser fleet from harbor takes over without losing contact." : on2 ? "The shadow relay will work once shadowing is on." : "The shadow relay is off: shadows stay on station as long as they keep contact.";
       return { ok: ok4, note: note5, fly: fly2, flies, open: open5, view: view2() };
     }
     if (part2[0] === "beatreachrule") {
@@ -181556,7 +182007,7 @@ ${[...groups].map(([why, names8]) => `${why}: ${some6(names8)}.`).join("\n")}`, 
       const row2 = s.human ? fleetsAtSea(s, s.human).find((x) => x.id === id) : void 0, less = row2 ? row2.now - row2.harbour : 0;
       ok4 = !!f && orderFleet(s, id, f.home, "port");
       if (ok4 && f) layUp(s, f.id);
-      note5 = ok4 && f ? `The ${f.name} makes for harbour at ${f.port}${less >= 0.05 ? ` and burns ${(Math.round(less * 10) / 10).toLocaleString("en-US")} a month less` : ""}. It lies there until you give it another order on its own page${staffRunsDesk(s, "navy") ? ", or hand it back to your admirals" : ""}.` : (f ? fleetWhyId(s, id) : "") || "That order cannot be given now.";
+      note5 = ok4 && f ? `The ${f.name} makes for harbor at ${f.port}${less >= 0.05 ? ` and burns ${(Math.round(less * 10) / 10).toLocaleString("en-US")} a month less` : ""}. It lies there until you give it another order on its own page${staffRunsDesk(s, "navy") ? ", or hand it back to your admirals" : ""}.` : (f ? fleetWhyId(s, id) : "") || "That order cannot be given now.";
       open5 = "oil";
       return { ok: ok4, note: note5, fly: fly2, flies, open: open5, view: view2() };
     }
@@ -181629,13 +182080,13 @@ ${[...groups].map(([why, names8]) => `${why}: ${some6(names8)}.`).join("\n")}`, 
     if (part2[0] === "carrierstrikerule") {
       setCarrierStrike(s, part2[1] === "on");
       ok4 = true;
-      note5 = carrierStrikeOn(s) ? "Carrier strikes on harbours are on: a carrier fleet's page lists the enemy harbours its aircraft reach, and one order sails it there and sends its wings in." : "Carrier strikes on harbours are off.";
+      note5 = carrierStrikeOn(s) ? "Carrier strikes on harbors are on: a carrier fleet's page lists the enemy harbors its aircraft reach, and one order sails it there and sends its wings in." : "Carrier strikes on harbors are off.";
       return { ok: ok4, note: note5, fly: fly2, flies, open: open5, view: view2() };
     }
     if (part2[0] === "wingbydaterule") {
       setWingByDate(s, part2[1] === "on");
       ok4 = true;
-      note5 = wingByDateOn(s) ? "Carrier wings by date are on: a navy's carriers change their mix of aircraft on the dates the record gives (Britain's from August 1942). New room fills as losses are made good, in harbour." : "Carrier wings by date are off: every navy's carriers keep one mix of aircraft for the whole war.";
+      note5 = wingByDateOn(s) ? "Carrier wings by date are on: a navy's carriers change their mix of aircraft on the dates the record gives (Britain's from August 1942). New room fills as losses are made good, in harbor." : "Carrier wings by date are off: every navy's carriers keep one mix of aircraft for the whole war.";
       return { ok: ok4, note: note5, fly: fly2, flies, open: open5, view: view2() };
     }
     if (part2[0] === "fleetstrike") {
@@ -181643,7 +182094,7 @@ ${[...groups].map(([why, names8]) => `${why}: ${some6(names8)}.`).join("\n")}`, 
       const name4 = s.fleets.find((x) => x.id === id)?.name ?? "The fleet";
       const done = orderCarrierStrikeFleet(s, id, r);
       ok4 = !!done;
-      note5 = done ? `The ${name4} sails ${seaWhere(s.seas[done.zone]?.name ?? "sea")}, and its aircraft will strike ${s.regions[r]?.name ?? "the harbour"} with this month's air war.` : strikeHarbours(s, id, () => true).find((h) => h.region === r)?.why ?? whyNotCarrierStrike(s, id, r) ?? "It cannot strike that harbour now.";
+      note5 = done ? `The ${name4} sails ${seaWhere(s.seas[done.zone]?.name ?? "sea")}, and its aircraft will strike ${s.regions[r]?.name ?? "the harbor"} with this month's air war.` : strikeHarbours(s, id, () => true).find((h) => h.region === r)?.why ?? whyNotCarrierStrike(s, id, r) ?? "It cannot strike that harbor now.";
       return { ok: ok4, note: note5, fly: fly2, flies, open: `fleet:${part2[1]}`, view: view2() };
     }
     if (part2[0] === "fleetbookbase") {
@@ -181663,7 +182114,7 @@ ${[...groups].map(([why, names8]) => `${why}: ${some6(names8)}.`).join("\n")}`, 
       }
       scuttleAsked = "";
       ok4 = orderScuttle(s, id);
-      note5 = ok4 ? `The ${name4} is scuttled.` : "It cannot be scuttled: only a fleet with no harbour it can reach may be.";
+      note5 = ok4 ? `The ${name4} is scuttled.` : "It cannot be scuttled: only a fleet with no harbor it can reach may be.";
       return { ok: ok4, note: note5, fly: fly2, flies, open: ok4 ? "close" : `fleet:${part2[1]}`, view: view2() };
     }
     if (part2[0] === "fleetstrikebase") {
@@ -181741,7 +182192,7 @@ ${[...groups].map(([why, names8]) => `${why}: ${some6(names8)}.`).join("\n")}`, 
     if (part2[0] === "teamsrule") {
       setTeams(s, part2[1] === "on");
       ok4 = true;
-      note5 = teamsOn(s) ? "Machine gun and mortar brigades are on: you and every other power can raise them, the way artillery is raised. They fight beside your corps, never alone: the machine guns stiffen a defence against men on foot, the mortars break up the works an attack goes in against." : "Machine gun and mortar brigades are off: no new ones can be raised. Brigades already raised stay with their armies.";
+      note5 = teamsOn(s) ? "Machine gun and mortar brigades are on: you and every other power can raise them, the way artillery is raised. They fight beside your corps, never alone: the machine guns stiffen a defense against men on foot, the mortars break up the works an attack goes in against." : "Machine gun and mortar brigades are off: no new ones can be raised. Brigades already raised stay with their armies.";
       return { ok: ok4, note: note5, fly: fly2, flies, open: open5, view: view2() };
     }
     if (part2[0] === "quickbuildrule") {
@@ -181907,12 +182358,12 @@ ${[...groups].map(([why, names8]) => `${why}: ${some6(names8)}.`).join("\n")}`, 
     }
     if (part2[0] === "columns") {
       ok4 = setColumns(s, part2[1] === "on");
-      note5 = !ok4 ? "Supply columns can be switched only in the campaign's first month." : columnsOn(s) ? "Supply columns are on: each month lorries carry the supplies from the railhead to the armies beyond it, and enemy aircraft and partisans can catch them on the road." : "Supply columns are off: the armies beyond the railhead are fed as before.";
+      note5 = !ok4 ? "Supply columns can be switched only in the campaign's first month." : columnsOn(s) ? "Supply columns are on: each month trucks carry the supplies from the railhead to the armies beyond it, and enemy aircraft and partisans can catch them on the road." : "Supply columns are off: the armies beyond the railhead are fed as before.";
       return { ok: ok4, note: note5, fly: fly2, flies, open: open5, view: view2() };
     }
     if (part2[0] === "logistics") {
       const which = part2[1];
-      const label2 = which === "lorryShift" ? "Moving the lorries" : which === "wagons" ? "Horse-drawn wagons" : "Forward dumps";
+      const label2 = which === "lorryShift" ? "Moving the trucks" : which === "wagons" ? "Horse-drawn wagons" : "Forward dumps";
       ok4 = (which === "lorryShift" || which === "wagons" || which === "dumps") && setLogistics(s, which, part2[2] === "on");
       note5 = !ok4 ? `${label2} can be switched only in the campaign's first month.` : `${label2} ${logisticsSet(s, which) ? `${which === "dumps" ? "are" : which === "wagons" ? "are" : "is"} on${columnsOn(s) ? "" : " (they work only with the supply columns on)"}.` : `${which === "lorryShift" ? "is" : "are"} off.`}`;
       return { ok: ok4, note: note5, fly: fly2, flies, open: open5, view: view2() };
@@ -182014,7 +182465,7 @@ ${[...groups].map(([why, names8]) => `${why}: ${some6(names8)}.`).join("\n")}`, 
       const on2 = part2[1] === "on";
       if (part2[0] === "retrainrule") {
         ok4 = setRetrain(s, on2) === on2;
-        note5 = retrainOn(s) ? `Retraining is on: a corps standing quiet at home can be retrained as another arm, infantry as tanks or cavalry as motorised infantry. It keeps its name, its record and its men, and ${Math.round(RETRAIN.keep * 100)}% of its experience, for ${Math.round(RETRAIN.price * 100)}% of a new corps' price. Press RETRAIN on its card.` : "Retraining is off: a corps keeps its arm. One already retraining finishes.";
+        note5 = retrainOn(s) ? `Retraining is on: a corps standing quiet at home can be retrained as another arm, infantry as tanks or cavalry as motorized infantry. It keeps its name, its record and its men, and ${Math.round(RETRAIN.keep * 100)}% of its experience, for ${Math.round(RETRAIN.price * 100)}% of a new corps' price. Press RETRAIN on its card.` : "Retraining is off: a corps keeps its arm. One already retraining finishes.";
       } else if (part2[0] === "owncorpsrule") {
         ok4 = setOwnCorps(s, on2) === on2;
         note5 = ownCorpsOn(s) ? `Build your own corps is on: pick a new corps' size on its card, ${SIZES.least} to ${SIZES.most} divisions, each at its share of the price. A corps bigger than its arm's usual takes ${SIZES.slower === 1 ? "a month" : `${SIZES.slower} months`} longer for each extra division.` : "Build your own corps is off: new corps are raised at their arm's usual size. Those already ordered form as ordered.";
@@ -182121,7 +182572,7 @@ ${[...groups].map(([why, names8]) => `${why}: ${some6(names8)}.`).join("\n")}`, 
     }
     if (part2[0] === "bargainsrule") {
       ok4 = setBargains(s, part2[1] === "on") === (part2[1] === "on");
-      note5 = bargainRules(s) ? "Neutral war sales are on: a country outside the war sells its goods (Swedish iron ore, Turkish chrome, Spanish wolfram, Argentine beef and the rest) to one country at war for a term, for money every month. When a term ends the countries at war bid and the seller chooses; where you are the seller, you choose." : "Neutral war sales are off: no neutral sells to the countries at war, and no bids are made.";
+      note5 = bargainRules(s) ? "Neutral war sales are on: a country outside the war sells its goods (Swedish iron ore, Turkish chrome, Spanish tungsten, Argentine beef and the rest) to one country at war for a term, for money every month. When a term ends the countries at war bid and the seller chooses; where you are the seller, you choose." : "Neutral war sales are off: no neutral sells to the countries at war, and no bids are made.";
       return { ok: ok4, note: note5, fly: fly2, flies, open: open5, view: view2() };
     }
     if (part2[0] === "gunsbyresearchrule") {
@@ -182145,7 +182596,7 @@ ${[...groups].map(([why, names8]) => `${why}: ${some6(names8)}.`).join("\n")}`, 
     if (part2[0] === "tankworthrule") {
       const on2 = part2[1] === "on";
       ok4 = setTankWorth(s, on2) === on2;
-      note5 = tankWorthOn(s) ? "The odds count how good the tanks are: where tanks meet tanks, whose guns get through whose armour is in the odds before the battle, as it is in the battle itself. Each country's tanks are the ones it has researched." : "The odds do not count how good the tanks are: a tank corps is a tank corps on the card, and the difference shows only in the battle.";
+      note5 = tankWorthOn(s) ? "The odds count how good the tanks are: where tanks meet tanks, whose guns get through whose armor is in the odds before the battle, as it is in the battle itself. Each country's tanks are the ones it has researched." : "The odds do not count how good the tanks are: a tank corps is a tank corps on the card, and the difference shows only in the battle.";
       return { ok: ok4, note: note5, fly: fly2, flies, open: open5, view: view2() };
     }
     if (part2[0] === "interceptsrule") {
@@ -182165,7 +182616,7 @@ ${[...groups].map(([why, names8]) => `${why}: ${some6(names8)}.`).join("\n")}`, 
     }
     if (part2[0] === "pressedtanksrule") {
       ok4 = setPressed(s, part2[1] === "on");
-      note5 = pressedOn(s) ? "Captured tanks are pressed into service: after a battle won, the beaten side's tanks left on the field that can be got running again join the winner's armour that fought, in its colours, and wear out for want of spare parts. The same for every army." : "Captured tanks are not pressed into service: a win shows a few of them in the winner's paint, and no more.";
+      note5 = pressedOn(s) ? "Captured tanks are pressed into service: after a battle won, the beaten side's tanks left on the field that can be got running again join the winner's armor that fought, in its colors, and wear out for want of spare parts. The same for every army." : "Captured tanks are not pressed into service: a win shows a few of them in the winner's paint, and no more.";
       return { ok: ok4, note: note5, fly: fly2, flies, open: open5, view: view2() };
     }
     if (part2[0] === "atomrule") {
@@ -182230,7 +182681,7 @@ ${[...groups].map(([why, names8]) => `${why}: ${some6(names8)}.`).join("\n")}`, 
         note5 = "It is not your month.";
       } else if (part2[1] === "first") {
         ok4 = setLorryFirst(s, nat, part2[2] ?? "");
-        note5 = ok4 ? `From next month your lorries go first to the columns facing ${s.nations[part2[2]]?.name ?? part2[2]}, the biggest concentrations first.` : "The lorries cannot be sent there.";
+        note5 = ok4 ? `From next month your trucks go first to the columns facing ${s.nations[part2[2]]?.name ?? part2[2]}, the biggest concentrations first.` : "The trucks cannot be sent there.";
       } else {
         ok4 = setLorryFirst(s, nat, "");
         note5 = ok4 ? "From next month every front gets the same share of what it needs." : "";
@@ -182244,7 +182695,7 @@ ${[...groups].map(([why, names8]) => `${why}: ${some6(names8)}.`).join("\n")}`, 
         note5 = "It is not your month.";
       } else if (part2[1] === "cancel") {
         ok4 = cancelDump(s, nat, Number(part2[2]));
-        note5 = ok4 ? "The dump is cancelled and the money paid back." : "";
+        note5 = ok4 ? "The dump is canceled and the money paid back." : "";
       } else {
         const at11 = Number(part2[1]);
         const why = whyNoDump(s, nat, at11);
@@ -182400,7 +182851,7 @@ ${[...groups].map(([why, names8]) => `${why}: ${some6(names8)}.`).join("\n")}`, 
     if (part2[0] === "openingsrule") {
       const on2 = part2[1] === "on";
       ok4 = setOpenings(s, on2);
-      note5 = openingsOn(s) ? "Countries take their chance: a computer-led staff that sees an army taken up in one theatre strikes it in another. At war with you it attacks your thinner front on shorter odds; at peace, a country of the other side brings its army up to your frontier, you are warned, and it declares war unless you man that frontier or free your army. So does a member of an alliance one of whose members you made war on and conquered, to take that country back, for as long as you hold it. Allies attack to draw an enemy off a hard-pressed friend, and send spare corps to hold a friend's line where it is thin: you are told when one comes to yours. A country that loses a province of its own across the water comes back for it by sea, and your coast watch reports its shipping even when one corps is all it sends. A staff with ships that sees your army taken up far from a coast it may land on turns its ships there without its usual wait; the landing must still pass every test a landing passes, and the history dial's order of the great landings stands. How sharp each staff's eye is and how much it will risk are dealt afresh each war. It works from the History's shape setting of the history dial upward." : "Countries take their chance is off: every computer-led staff decides as it did before, and an army brought up for a chance is stood down.";
+      note5 = openingsOn(s) ? "Countries take their chance: a computer-led staff that sees an army taken up in one theater strikes it in another. At war with you it attacks your thinner front on shorter odds; at peace, a country of the other side brings its army up to your frontier, you are warned, and it declares war unless you man that frontier or free your army. So does a member of an alliance one of whose members you made war on and conquered, to take that country back, for as long as you hold it. Allies attack to draw an enemy off a hard-pressed friend, and send spare corps to hold a friend's line where it is thin: you are told when one comes to yours. A country that loses a province of its own across the water comes back for it by sea, and your coast watch reports its shipping even when one corps is all it sends. A staff with ships that sees your army taken up far from a coast it may land on turns its ships there without its usual wait; the landing must still pass every test a landing passes, and the history dial's order of the great landings stands. How sharp each staff's eye is and how much it will risk are dealt afresh each war. It works from the History's shape setting of the history dial upward." : "Countries take their chance is off: every computer-led staff decides as it did before, and an army brought up for a chance is stood down.";
       return { ok: ok4, note: note5, fly: fly2, flies, open: open5, view: view2() };
     }
     if (part2[0] === "goodnamerule") {
@@ -182635,7 +183086,7 @@ ${[...groups].map(([why, names8]) => `${why}: ${some6(names8)}.`).join("\n")}`, 
       return { ok: ok4, note: note5, fly: fly2, flies: [], open: ok4 ? `fleet:${part2[2]}` : `fleet:${part2[1]}`, joined: ok4 ? Number(part2[2]) : -1, view: view2() };
     } else if (part2[0] === "cash") {
       const award2 = s.stories.awards[Number(part2[1]) - 1];
-      const why = award2 ? whyNotCash(s, award2, part2[2]) : "There is no such honour.";
+      const why = award2 ? whyNotCash(s, award2, part2[2]) : "There is no such honor.";
       ok4 = orderCash(s, Number(part2[1]), part2[2]);
       note5 = ok4 ? "" : why || "That cannot be done now.";
     } else if (action === "spy:recruit") {
@@ -184679,4 +185130,5 @@ ${[...groups].map(([why, names8]) => `${why}: ${some6(names8)}.`).join("\n")}`, 
       table[name4] = keepSupply(fn, () => g);
     }
   }
+  readsOldWars(globalThis.TC);
 })();

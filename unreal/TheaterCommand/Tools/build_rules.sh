@@ -23,8 +23,7 @@ fi
 
 OUT="$PROJECT/Content/Rules/campaign-rules.js"
 STAMP="$(cd "$REPO" && git log -1 --format='%h %cs' -- src data 2> /dev/null || echo unknown)"
-"$REPO/node_modules/.bin/esbuild" "$PROJECT/Rules/campaign-bridge.ts" \
-  --bundle --format=iife --platform=neutral --target=es2020 --charset=utf8 --log-level=warning \
-  --banner:js="// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of $STAMP. Do not edit: run Tools/build_rules.sh." \
-  --outfile="$OUT"
+# (Tools/american: the words a player reads in American spelling, the sources left as they are; TC_SPELLING=british bundles them as written)
+node "$HERE/american/build.mjs" "$PROJECT/Rules/campaign-bridge.ts" "$OUT" \
+  "// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of $STAMP. Do not edit: run Tools/build_rules.sh."
 echo "Rules bundled: $(wc -c < "$OUT" | tr -d ' ') bytes, from $STAMP"

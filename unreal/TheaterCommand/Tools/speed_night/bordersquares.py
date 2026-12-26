@@ -30,6 +30,9 @@ What stands after the first step of that switch is in no figure of the borders'.
 longest frame in which any of the rest was laid, whatever else that frame did, and how long all of it took. The camera's
 stops in the enemy's month say the same in a line of their own ("A stop of the tour laid on the table, ..."; since that
 thread's 28c8a40ab). A stop's whole war is one frame at 0, so there the longest frame of all is set beside itself.
+The frame in which the month's borders are drawn is none of the rest's and is left to them ("76 (the borders 60)"; since
+that thread's 553b576e1, at 0 as well): it is told for itself, by the way the borders were laid in that block, since it
+is what can still be a stop once the rest is in parts. An older game puts a part of the rest beside them, or names none.
 
     python3 -I bordersquares.py <the launch's log, .gz or not>
 
@@ -52,6 +55,7 @@ RESTSET = re.compile(r'Speed: tc\.Speed\.RestSpread set to (\S+), was (\S+) \(a 
 MONTH = re.compile(r'A month laid on the table, tc\.Speed\.RestSpread (\d+): the rest of the table in (\d+) frames, the longest (\d+) ms \((.*?) (\d+)\); all of it (\d+) frames, (\d+) ms')
 TOUR = re.compile(r'A stop of the tour laid on the table, tc\.Speed\.RestSpread (\d+): .*?; all of it (\d+) frames, (\d+) ms: (.*)$')
 TOOK = re.compile(r'(?:^|, )(\d+) \(')
+DRAWN = re.compile(r'(?:^|, |: )(\d+) \(the borders (\d+)\)')
 OWN_JOBS = ('BuildBorders', 'StillModelHandOver')    # (the laying and the hand-over; the second also has the month's trees and towns)
 STOP_MS = 50.0    # (a frame that is seen as a stop: three pictures' time)
 SHOWS = 0.3       # (ms a frame of the draw thread from which the squares' draws are worth larger squares)
@@ -127,7 +131,8 @@ def read(path):
         m = MONTH.search(text)
         if m:
             if b['turned']:
-                b['tail'].append(dict(way=int(m[1]), frames=int(m[2]), longest=float(m[3]), part=m[4], all_ms=float(m[7])))
+                b['tail'].append(dict(way=int(m[1]), frames=int(m[2]), longest=float(m[3]), part=m[4], all_ms=float(m[7]),
+                                      borders=[(float(d[1]), float(d[2])) for d in DRAWN.finditer(text, m.end())]))
             continue
         m = TOUR.search(text)
         if m:
@@ -256,6 +261,19 @@ def parts(blocks):
     print('== THE STOP AFTER A MONTH\'S END: %s (the longest frame of any month %.0f ms at 0, %.0f at %d)' % (
         'NOT TO BE TOLD, no month was laid both ways' if not all_told else 'SHORTER IN EVERY MONTH, AND NONE OF %g ms IS LEFT' % STOP_MS if better == all_told and longest[1] < STOP_MS
         else 'SHORTER IN EVERY MONTH' if better == all_told else 'SHORTER IN %d OF %d MONTHS: look at the parts named above' % (better, all_told), longest[0], longest[1], value))
+    borders_frame(blocks)
+
+
+def borders_frame(blocks):
+    """The frame of a month's end that is left to the borders: what still stands after the rest is in parts, by the way they are laid."""
+    drawn = [[d for b in blocks if (b['way'] > 0) == bool(way) for m in b['tail'] for d in m['borders']] for way in (0, 1)]
+    if not drawn[0] and not drawn[1]:
+        print('   (the borders\' own frame has no name in those lines: a game without the whole-game thread\'s 553b576e1)')
+        return
+    said = ['%s ms at %d (the borders %s)' % (span([d[0] for d in some]), way, span([d[1] for d in some])) if some else 'not named at %d' % way for way, some in enumerate(drawn)]
+    left = [max((d[0] for d in some), default=0.0) >= STOP_MS for some in drawn]
+    print('== BESIDE IT, THE FRAME LEFT TO THE MONTH\'S BORDERS, by %s: %s%s' % (
+        SWITCH, ', '.join(said), ': A STOP OF ITS OWN AT 0, AND NONE AT 1: the two switches belong together' if left[0] and drawn[1] and not left[1] else ''))
 
 
 def tour(blocks):
