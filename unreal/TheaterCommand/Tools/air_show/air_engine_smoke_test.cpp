@@ -133,6 +133,7 @@ namespace
 		double Wide5 = 0.0, Wide20 = 0.0; // how wide the widest flame's body is 5 m and 20 m behind the engine
 		// how bright the filmed smoke's points are above and below their pieces' middles, and all together (0 to 255)
 		double FilmTop = 0.0, FilmFoot = 0.0, FilmAll = 0.0;
+		double Glare = 0.0; // and the brightest of them
 		double VapourAt = 0.0, VapourOn = 0.0; // how strong the soft pieces are within a metre of the engine, and 10 to 20 m behind it
 		std::vector<std::pair<double, double>> Billows; // (the filmed smoke's pieces: how far behind the engine, and half their length along the trail)
 		std::vector<std::pair<double, double>> Widths;  // (and half their width across it)
@@ -298,6 +299,7 @@ namespace
 						if (Up > 0.3 * Half_) { S.FilmTop += Share * Ink; Tops += Share; }
 						if (Up < -0.3 * Half_) { S.FilmFoot += Share * Ink; Feet += Share; }
 						S.FilmAll += Share * Ink;
+						if (Share >= 40.0) S.Glare = std::max(S.Glare, Ink);
 						Points += Share;
 					}
 				}
@@ -499,6 +501,25 @@ namespace
 				Check(Hole(A) > 2.0 * Hole(B) && Soft <= SoftAll, Said("%s, %.2f s after a cut to her: no strip left in their place", F.What, CutS), Said("%d soft pieces; near all the while %d", Soft, SoftAll));
 			}
 		}
+		// (a radiator's white vapour that goes over to a dead engine's smoke: its first billows are a light grey, as a hit engine's own
+		// smoke comes out, and not a few white rags; what goes over from dark smoke is what it was)
+		JsonRecipe Glaring = Fine;
+		Glaring.Set("game.smoke_pale", 0.0);
+		for (const char* Then : { "spent", "streak" })
+		{
+			double Is = 0.0, Was = 0.0;
+			for (const double ForS : { 9.3, 9.7, 10.2, 11.0 })
+			{
+				Is = std::max(Is, Fly(Fine, "glycol", ForS, From, true, Then, 9.0)[1].Glare);
+				Was = std::max(Was, Fly(Glaring, "glycol", ForS, From, true, Then, 9.0)[1].Glare);
+			}
+			Check(Is > 0.0 && Is < 0.4 * Was && Is < 90.0, Said("glycol to %s: no white rags where the one smoke goes over to the other", Then), Said("their brightest %.0f of 255, before %.0f", Is, Was));
+		}
+		for (const char* Then : { "spent", "doused", "streak" })
+		{
+			const std::vector<Seen> A = Fly(Glaring, "fire", 10.0, From, true, Then, 9.0), B = Fly(Fine, "fire", 10.0, From, true, Then, 9.0);
+			Check(A[0].Told == B[0].Told && A[1].Told == B[1].Told, Said("fire to %s: as it was to the byte", Then), Said("%d pieces", B[1].Drawn));
+		}
 		// (the strip alone: the spurt at the leak, a soft round of its own, is laid as it was)
 		JsonRecipe Bare = Now, BareFine = Fine;
 		for (JsonRecipe* R : { &Bare, &BareFine })
@@ -513,6 +534,7 @@ namespace
 		Rest.Set("game.smoke_heave", 0.0);
 		Rest.Set("game.smoke_aft", 0.0);
 		Rest.Set("game.smoke_near", 0.0);
+		Rest.Set("game.smoke_pale", 0.0);
 		Rest.Set("air_trails.glycol.young_s", 0.0);
 		for (const char* Kind : { "glycol", "smoke", "fire" })
 		{

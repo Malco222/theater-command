@@ -26,6 +26,7 @@ namespace TheaterFx
 		constexpr double FilmTightM = 160.0; // (SetFilm: as fire.smoke_column.tight_m, for the film's smoke)
 		constexpr double FilmFront = 0.3; // (SetFilm: the sheet has no light from behind the eye, which reaches every spot alike: with the sun there and counted in full, smoke lost its folds and each piece showed as a flat round patch)
 		constexpr double SlipInk = 3.0, SlipBehind = 40.0; // (SlipBillow)
+		constexpr double PaleInk = 0.42; // (game.smoke_pale: a light grey, as a hit engine's own grey smoke comes out)
 		constexpr double FilmSkirt = 0.6, FilmClods = 0.4; // (SetFilmBursts: the share of a burst's skirt and of its clods that are pieces still)
 
 		double EasedIn(double K)
@@ -347,6 +348,7 @@ namespace TheaterFx
 		SmokeHeave = SafeNum(Num("game.smoke_heave", 0.0), 0.0, 1.0, 0.0);
 		bSmokeAft = Num("game.smoke_aft", 0.0) > 0.0;
 		bSmokeNear = Num("game.smoke_near", 0.0) > 0.0;
+		bSmokePale = Num("game.smoke_pale", 0.0) > 0.0;
 		TrailWideWhole = TrailWideGone = 0.0;
 		if (TrailNearWhole > 0.0 && Has("game.trail_near_eye_wide.0"))
 		{
@@ -12028,6 +12030,12 @@ namespace TheaterFx
 			F.bThins = Row.bOldFilm;
 			F.bFire = Row.Flame > 0.0;
 		};
+		// (game.smoke_pale: of dark smoke all its ink, of pale smoke no more than makes a light grey)
+		const auto Paled = [&](const Rgb& C)
+		{
+			const double Bright = SlipInk * (0.3 * C.R + 0.59 * C.G + 0.11 * C.B);
+			return bSmokePale && !Tr.Was.bInk && Bright > PaleInk ? C * (PaleInk / Bright) : C;
+		};
 		const auto Inked = [&](Bit& Of)
 		{
 			// (a fire put out: the smoke goes from the fire's black to a dirty grey, thinner and thinner, and the feathered
@@ -12036,7 +12044,7 @@ namespace TheaterFx
 			const double K = Clamp01((T - Tr.KindBorn) / Row.FilmOver), Over = K * K * (3.0 - 2.0 * K);
 			const bool bAfter = Tr.Was.bOn && Tr.BlendFor > 0.0;
 			const Rgb Grey = Row.FilmCol * (1.0 / SlipInk);
-			Of.Col = bAfter ? Tr.Was.Col.Mix(Grey, Over) : Grey;
+			Of.Col = bAfter ? Paled(Tr.Was.Col).Mix(Grey, Over) : Grey;
 			Of.Col2 = Of.Col.Mix(Grey, 0.5);
 			Of.Alpha = (bAfter ? Tr.Was.Alpha + (Row.FilmAlpha - Tr.Was.Alpha) * Over : Row.FilmAlpha) * Thinned * (1.0 + (Row.GoutAlpha - 1.0) * Gout); // (a spent engine's thins to nothing, in puffs)
 		};

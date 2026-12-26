@@ -2087,6 +2087,10 @@ namespace TheaterFx
 			bool bThins = false, bFire = false;
 		};
 		std::vector<FarFilm> FarFilms;
+		// (game.smoke_pale, over 0: a filmed billow is inked three times over, for the black of the strips it stands in for. A radiator's
+		// white vapour going over to a dead engine's smoke was inked so too: a few glaring white rags without a shade
+		// on them. Now pale smoke's billows begin as a light grey)
+		bool bSmokePale = false;
 		double FormGain(const Vec& Facing, double Day, const View& Eye) const;
 		// (SetLensFade: the land battle's fade by depth in front of the lens, and its near plane. 0, 0: none)
 		double LensGone = 0.0, LensWhole = 0.0, LensPlane = 0.0;
