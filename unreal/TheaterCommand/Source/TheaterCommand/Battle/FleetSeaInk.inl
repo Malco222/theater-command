@@ -377,7 +377,8 @@ struct FleetSeaFns
 			float Net = lerp(Lc.x * 0.62f + Ls.x * 0.38f, Large.x, 0.15f + 0.55f * saturate(Most * 1.5f - 0.25f));
 			// (a crest does not break along a clean line: the lace tears its edge and holes in it, as far as the lace can be drawn)
 			float Tear = 0.5f * Lc.x + 0.5f * Ls.x;
-			Crest = lerp(saturate(0.80f * Break + 2.6f * (0.46f - Tear)) * Calm, Crest, Far);
+			// (gone by where the lace is no longer read, or its last flecks and the green round them end along a ruled edge)
+			Crest = lerp(saturate(0.80f * Break + 2.6f * (0.46f - Tear)) * Calm * saturate(2.5f * Break + 2.1f), Crest, Far);
 			Much = 1.0f - (1.0f - Crest) * (1.0f - Streaks * 0.5f) * (1.0f - saturate(Mark.y));
 			// (thin foam is a net with the water showing through it, thick foam a sheet)
 			White = lerp(Ease(0.07f + 0.70f * Net, 0.36f + 0.70f * Net, Much) * (0.32f + 0.68f * Much), Much * Much * (0.9f - 0.1f * Much), Far);
@@ -388,9 +389,9 @@ struct FleetSeaFns
 			// (fresh from a bow or a screw it is thick: in heaps and hollows, and holes in it from the first)
 			White = max(White, lerp(Ease(0.0f, 0.42f, Thick * 1.34f - 0.76f * Net - 0.14f * Ls.y - 0.16f * Lc.w + 0.04f) * saturate(Thick * 12.0f), Thick * (0.55f + 0.42f * Thick), Far));
 			Bright = lerp(0.20f + 0.36f * Ls.y + 0.62f * Lc.y * (1.0f - 0.45f * Lc.x) + 0.34f * (1.0f - Tear) + 0.12f * Lc.w, 0.86f, Far) * lerp(0.66f + 0.30f * Patch2.y + 0.36f * Large.w, 0.98f, Far) * lerp(0.70f, 1.0f, saturate(Much * 1.1f + Thick));
-			// (from a ship's rail those heaps are as smooth as cotton wool: there what her bow throws up is worked out of finer
-			// lace, bubbles and rafts of them, with the green water of the wave in its hollows)
-			float Nigh = Ease(0.30f, 0.07f, Most) * saturate(Thick * 6.0f);
+			// (from a ship's rail those heaps are as smooth as cotton wool, and what a crest leaves behind it a gray smear: there
+			// all of it is worked out of finer lace, bubbles and rafts of them, with the water of the wave in its hollows)
+			float Nigh = Ease(0.30f, 0.07f, Most) * saturate(max(Thick * 6.0f, 9.0f * White));
 			FS_BRANCH if (Nigh > 0.0f)
 			{
 				float2 RaftAt = Two(LaceAt.x * 1.9f + 0.4f * Large.w, LaceAt.y * 1.9f - 0.4f * Large.w), BeadAt = Two(LaceAt.y * 7.1f + 0.31f, 0.17f - LaceAt.x * 7.1f);
@@ -398,8 +399,14 @@ struct FleetSeaFns
 				float4 Bead = FS_READ(Lace, BeadAt, Two(Gx.y, -Gx.x) * (7.1f * Foam.w), Two(Gy.y, -Gy.x) * (7.1f * Foam.w));
 				float Holes = 0.68f * Raft.x + 0.32f * Bead.x, Body = (1.0f - exp(-1.9f * Thick)) * (0.44f + 0.86f * Lc.w);
 				float Heaped = Ease(0.02f, 0.40f, 1.42f * Body - 0.94f * Holes);
-				White = lerp(White, max(Heaped, White * (1.0f - Thick)), Nigh);
-				Bright = lerp(Bright, (0.10f + 0.34f * Bead.y + 0.56f * Raft.y * (0.4f + 0.6f * Bead.x) + 0.34f * Heaped) * (0.62f + 0.40f * Raft.w + 0.24f * Patch2.y), Nigh);
+				// (a crest's: whole at its heart, torn to threads at its rim; the old foam's: the net's cords alone)
+				float Fresh = Ease(0.0f, 0.34f, 1.24f * Much - 0.98f * Holes), Cords = Ease(0.0f, 0.46f, 0.92f * Left - 1.06f * Holes + 0.08f);
+				float Strewn = 1.0f - (1.0f - Fresh) * (1.0f - 0.72f * Cords);
+				White = lerp(White, max(Heaped, Strewn * (1.0f - Thick)), Nigh);
+				// (heaps are lit by their hollows; a net's cords are white, whichever way they run)
+				float Heaps = (0.10f + 0.34f * Bead.y + 0.56f * Raft.y * (0.4f + 0.6f * Bead.x) + 0.34f * Heaped) * (0.62f + 0.40f * Raft.w + 0.24f * Patch2.y);
+				float Nets = (1.02f - 0.62f * Holes + 0.12f * Bead.y) * (0.60f + 0.28f * Raft.w + 0.20f * Lc.w);
+				Bright = lerp(Bright, lerp(Nets, Heaps, saturate(2.2f * Thick)), Nigh);
 			}
 		}
 
