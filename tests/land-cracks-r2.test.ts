@@ -95,4 +95,34 @@ describe('cracks first', () => {
     }
     throw new Error('no army of the player came apart in ten battles');
   }, 120_000);
+
+  it('the result tells how it came apart and how near the winner was, and the battle itself never does', () => {
+    const lose = (s: Side, human: Side | null, ran: number, theirs: number): { b: LandBattle; line: string; near: string } => {
+      const b = open(ticket(5, human), true);
+      fight(b, () => b.contactAt !== null && b.t > b.contactAt + 30);
+      const d = b as unknown as { crack: object; breaks(s: Side, left: LandBattle['units']): void; brink(s: Side): { bar: number } };
+      b.ticket.place.region = 1; // (a place of the campaign, whose armies go by their country)
+      b.ticket.att.adj = 'Soviet'; b.ticket.def.adj = 'German';
+      const brink = d.brink.bind(b);
+      d.brink = (o) => ({ ...brink(o), ...(o === s ? {} : { bar: theirs }) });
+      d.crack = { side: s, from: 0, begun: true, every: 1, next: 0, going: [] };
+      b.units.filter((u) => u.side === s).forEach((u, k) => { u.state = k < ran ? 'routing' : 'steady'; if (k < ran) u.power0 *= 0.01; });
+      d.breaks(s, b.units.filter((u) => u.side === s && u.state === 'steady'));
+      return { b, line: b.over!.lines[0], near: b.over!.lines.find((l) => /close/.test(l) && /break/.test(l)) ?? '' };
+    };
+    const mine = lose('att', 'att', 3, 0.87), all = mine.b.units.filter((u) => u.side === 'att').length;
+    expect(mine.b.over!.how).toBe('spent');
+    expect(mine.line).toMatch(new RegExp(`^Your army came apart .+ of fighting: 3 of its ${all} units ran, and the attack was called off\\.$`));
+    expect(mine.near).toBe('Nobody knew how close the German army was to breaking.');
+    const told = said(mine.b, 'broken');
+    expect(told.map((e) => e.text)).toEqual([`Your army has come apart: 3 of its ${all} units have run.`]);
+    expect(JSON.stringify(told)).not.toContain('0.87'); // (the enemy's bar is his own secret until the day is over)
+    const theirs = lose('def', 'att', 3, 0.87);
+    expect(theirs.line).toMatch(/^The German army came apart .+ units ran, and it gave up the ground\.$/);
+    expect(theirs.near).toBe('Your own army was close to breaking too.');
+    // One unit running is no army coming apart; a winner well off is not called close; and nobody's battle is nobody's news.
+    expect(lose('att', 'att', 1, 0.5).line).toMatch(/^Your attack was called off/);
+    expect(lose('att', 'att', 3, 0.5).near).toBe('');
+    expect(lose('att', null, 3, 0.87).near).toBe('');
+  }, 120_000);
 });

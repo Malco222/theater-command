@@ -563,6 +563,7 @@ import { airAct } from '../../../src/campaign/airpages';
 import type { BattleReport, Game, SeaSide } from '../../../src/campaign/types';
 import { groundWeather, wreckLook, type FieldBill } from '../../../src/campaign/game';
 import { seaField } from '../../../src/campaign/navy';
+import { skyAt, weatherOn } from '../../../src/campaign/weather';
 import { attackOutlook, endEve, endHuman, humanUp, onEve, stepAI } from '../../../src/campaign/turn';
 import { seaLoop } from '../../../src/battle/sea/cues';
 import { sceneField, seaAfter, seaDesk, seaHead, type FieldLook, type SeaDesk } from '../../../src/battle/sea/desk';
@@ -893,6 +894,8 @@ export function battleCalls(h: BattleHooks) {
       // The ground's weather this month, in the 3D game's words (thaw mud, snow, rain, clear); looks only.
       const wx = groundWeather(g, g.regions[to]);
       if (wx && !ticket.weather) ticket.weather = wx;
+      // (and the month's sky beside it where that word is only the ground's: snow and mud lie under a clear sky too)
+      if ((ticket.weather === 'snow' || ticket.weather === 'mud') && weatherOn(g)) ticket.sky = skyAt(g, to);
       // The island's own dress (release 2; the design director, 25 November 2026, 12:39Z, B(3), and 13:00Z, D(2)): on
       // any island of the table (src/campaign/islands.ts, the whole-world chart alone) the place's own latitude and
       // longitude in degrees, to a hundredth, for the sun, the weather and the men's front; and the look its row names

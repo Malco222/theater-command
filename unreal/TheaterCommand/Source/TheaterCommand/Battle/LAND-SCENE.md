@@ -3627,6 +3627,12 @@ Measured on 219 battles (`tools/land-luck`, words `cracks` and `nocracks`), with
 winner in 98 of 100, attackers win 54.8 v 55.3 in 100, beaten armies with every block steady at the end 0 v 36 in 100.
 Test: `tests/land-cracks-r2.test.ts`.
 
+**What the result says of it** (the screens' tester, SCREENS7-3). An army that ran for half a minute and broke short of
+half of it running was told "it had lost more men than it could stand". From `LAND.cracks.told` units on, the event
+`broken` and the result count them: "Your army came apart after three minutes of fighting: 23 of its 38 units ran, and the
+attack was called off." Where the winner's own bar stood at `LAND.cracks.near` or more, a last line says so: "Nobody knew
+how close the Soviet army was to breaking." The bar itself never goes out with an event.
+
 ## Everyone fires at what he sees (release 2, on from the update after 26 December's: row `clearline`)
 
 The rules know the line of sight between two blocks, a hundred metres of front each. The drill drew every man of both
@@ -3948,6 +3954,20 @@ fences, apple trees, a church, under a northern gray sky. `LandCity.cpp` now ask
   back to the ground's own tone.
 * **Roofs.** Every hill village of the farmland had slate roofs, in Hungary and Bohemia too. `LandFarm`'s `SlateRoofs` is
   the share of slate now: 0.88 in the Rhine's and the Ardennes' slate country, 0.12 in other hills, 0.25 in the plains.
+
+## A winter day's sky (a repair without a row, 26 December)
+
+`groundWeather` gives a battle one word, and in a month of snow or thaw that word is the ground's: `snow`, `mud`.
+`ticketSky` read it as the sky's as well, so every winter battle stood under one gray deck at eleven o'clock, also in the
+one winter month in five that the campaign itself calls clear (the land testers' LOOKS8-1: 4,080 winter months of a
+province). The ticket carries the month's sky beside the ground's word now (`FieldTicket.sky`, from `skyAt`): clear is a
+fifth of cloud, "cloud" .55 to .75 in separate clouds, and only the closed sky is the deck it was. Where the campaign
+keeps no skies one is drawn from the seed: three in ten clear, four in ten broken, three in ten closed. The snow that
+lies still hangs on the word; snow falls from a cover of .88 on, so only under the deck. With no deck `LandDay::HourOf`
+draws the hour, and a low sun over snow comes for the first time. Test: `tests/r15-looks.test.ts`.
+
+**Roots in the snow** (`LandTree`, `Roots`): half as high and two thirds as long, turned aside from the sky, so that no
+snow is painted along their backs. Gray from end to end, they stood round a winter oak as smooth cones.
 
 ## Packaging
 
