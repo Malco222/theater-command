@@ -83,6 +83,10 @@ int main(int Count, char** Words)
 		Same(AimAt(Over("fleet", "Midway", "Mobile Force"), 0, false, "", Stage::Bombed).Line(), "BRING YOUR AIRCRAFT HOME", "after an attack on ships");
 		Same(AimAt(Over("superiority", "Kent"), 0, false, "", Stage::Bombed).Line(), "WIN THE SKY OVER KENT", "a fight for the sky goes on after its bombs");
 		Same(AimAt(Fields, 1, false, "", Stage::Bombed).Line(), "MAKE THEM PAY ON THEIR WAY HOME", "bombers alone against the airfields are a raid");
+		Same(AimAt(Over("superiority", "Kent"), 0, false, "", Stage::Over).Line(), "THE FIGHT IS OVER: YOUR FIGHTERS ARE GOING HOME", "a fight for the sky with nobody left to fight");
+		Same(AimAt(Over("superiority", "Kent"), 1, false, "", Stage::Over).Line(), "THE FIGHT IS OVER: YOUR FIGHTERS ARE GOING HOME", "and for its defender");
+		Same(AimAt(Over("superiority", "Kent"), 1, false, "", Stage::TurnedBack).Line(), "THE ENEMY IS TURNING FOR HOME", "a sky held, his fighters still up");
+		Same(AimAt(Over("superiority", "Kent"), 0, false, "", Stage::TurnedBack).Line(), "WIN THE SKY OVER KENT", "its bombers turned back, its fighters fight on");
 	}
 	// ---- How it stands ----
 	{

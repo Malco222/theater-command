@@ -2950,11 +2950,28 @@ export class AirSim implements BattleSim<AirUnit> {
     return !fighting && (bombers.length ? bombers.every(done) : att.every(done));
   }
 
+  /**
+   * A fight for the sky is won where every one of the defence's groups is down or has landed: the raid's fighters have
+   * what they came for and turn for home. Until 26 December 2026 they circled there until their fuel ran out: in one of
+   * sixteen such fights from saved wars, and longest where 500 met one, for ten battle minutes with nothing left to meet.
+   * Nobody can meet anybody any more, so the result stays what it was. (Bombers on the airfields end it their own way.)
+   */
+  private sweptClean(): void {
+    if (this.place.mission !== 'superiority' || this.units.some((u) => u.side === 'att' && u.air === 'bmr')) return;
+    if (!this.units.some((u) => u.side === 'def') || this.units.some((u) => u.side === 'def' && !off(u))) return;
+    const us = this.units.filter((u) => u.side === 'att' && !off(u) && u.job.do !== 'home' && u.state !== 'routing');
+    if (!us.length) return;
+    for (const u of us) this.goHome(u);
+    const { att, def } = this.ticket;
+    this.say('air:swept', null, `${def.human ? 'None of your fighters' : `No ${att.human ? 'enemy' : def.adj} fighter`} is left over ${placeName(this.place.name)}: ${att.human ? 'your' : `the ${att.adj}`} fighters turn for home.`, { side: 'att' });
+  }
+
   private end(dt: number): void {
     const att = this.units.filter((u) => u.side === 'att');
     if (att.every(off)) return this.finish('rout');
     if (this.gaveUp || this.quitter() === 'att') return this.finish('withdrew');
     if (this.t >= this.ticket.limit) return this.finish('time');
+    this.sweptClean();
     this.quietFor = this.winding() ? this.quietFor + dt : 0;
     if (this.quietFor >= SKY.quiet) this.finish('objective');
   }

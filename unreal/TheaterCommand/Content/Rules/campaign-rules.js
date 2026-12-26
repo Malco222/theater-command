@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 108e9055b 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of ae1254800 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -139746,7 +139746,7 @@
   function warnLine(why, theirs = 0, falling = false) {
     const how = why.nearer === "running" ? "nearly half of it is running or gone" : why.early ? "its generals see little chance today" : `it has lost almost as many men as it can stand${why.drawn ? " today" : ""}`;
     if (falling) return `Your army is near breaking on its way back: ${how}.`;
-    return `Your army is near breaking: ${how}. ${theirs >= 0.75 ? "So is theirs: the first to break loses." : "Win it soon: few armies this worn still get away."}`;
+    return `Your army is near breaking: ${how}. ${theirs >= 0.75 ? "So is theirs: the first to break loses." : "Win it soon: few armies this far gone still get away."}`;
   }
   var LandBattle = class {
     constructor(ticket) {
@@ -154363,11 +154363,27 @@
       if (this.troops && att.some((u) => !off2(u) && u.job.do === "strafe")) return false;
       return !fighting3 && (bombers.length ? bombers.every(done) : att.every(done));
     }
+    /**
+     * A fight for the sky is won where every one of the defence's groups is down or has landed: the raid's fighters have
+     * what they came for and turn for home. Until 26 December 2026 they circled there until their fuel ran out: in one of
+     * sixteen such fights from saved wars, and longest where 500 met one, for ten battle minutes with nothing left to meet.
+     * Nobody can meet anybody any more, so the result stays what it was. (Bombers on the airfields end it their own way.)
+     */
+    sweptClean() {
+      if (this.place.mission !== "superiority" || this.units.some((u) => u.side === "att" && u.air === "bmr")) return;
+      if (!this.units.some((u) => u.side === "def") || this.units.some((u) => u.side === "def" && !off2(u))) return;
+      const us = this.units.filter((u) => u.side === "att" && !off2(u) && u.job.do !== "home" && u.state !== "routing");
+      if (!us.length) return;
+      for (const u of us) this.goHome(u);
+      const { att, def } = this.ticket;
+      this.say("air:swept", null, `${def.human ? "None of your fighters" : `No ${att.human ? "enemy" : def.adj} fighter`} is left over ${placeName(this.place.name)}: ${att.human ? "your" : `the ${att.adj}`} fighters turn for home.`, { side: "att" });
+    }
     end(dt) {
       const att = this.units.filter((u) => u.side === "att");
       if (att.every(off2)) return this.finish("rout");
       if (this.gaveUp || this.quitter() === "att") return this.finish("withdrew");
       if (this.t >= this.ticket.limit) return this.finish("time");
+      this.sweptClean();
       this.quietFor = this.winding() ? this.quietFor + dt : 0;
       if (this.quietFor >= SKY.quiet) this.finish("objective");
     }
