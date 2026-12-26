@@ -247,7 +247,7 @@ namespace
 		// and Midway's stages only, and the rules offered neither from the campaign. The open sea is AAirStage's "sea"
 		// (AIR-SCENE.md item 215); a raid on a harbour only where there is a stage to moor its ships at. The rules are told of
 		// it by TC.airKinds. The campaign reads it (AAirBattle::CampaignLiveOn(TEXT("fleet"))); it is never sent to the land rules.)
-		{ TEXT("flyShips"), TEXT("Fly strikes on ships yourself"), TEXT("On a strike on an enemy fleet at sea, or on Pearl Harbor or Midway, FLY IT YOURSELF takes you over the ships: your dive bombers and torpedo planes go in through their guns, and every ship you see go down is gone from the enemy's fleet. Off: your crews fly every strike on ships."), TEXT("TheaterAirNoRuleShips"), false, TEXT("TheaterAirRuleShips") },
+		{ TEXT("flyShips"), TEXT("Fly strikes on ships yourself"), TEXT("On a strike on enemy ships, at sea or in a harbor, FLY IT YOURSELF takes you over them: your dive bombers and torpedo planes go in through their guns, and every ship you see go down is gone from the enemy's fleet. Off: your crews fly every strike on ships."), TEXT("TheaterAirNoRuleShips"), false, TEXT("TheaterAirRuleShips") },
 		// (Bomber nose art, release 2: the modeller's 200 paintings on the American bombers in the air battles, Brian, 25
 		// November 2026 01:30Z, "american only". Looks only: nothing in the battle reads it. Off until the Mac holds 45 fps
 		// with it and the art director has passed it, then this row flips to on in one line; -TheaterAirNoseArt turns it

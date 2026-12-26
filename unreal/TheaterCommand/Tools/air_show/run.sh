@@ -1352,9 +1352,9 @@ done
 for C in "$CXX" clang++; do
   command -v "$C" > /dev/null 2>&1 || continue
   if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
-    "$HERE/air_ship_film_test.cpp" "$SRC/Battle/AirShipFilm.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirHudWords.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Battle/LandJson.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+    "$HERE/air_ship_film_test.cpp" "$SRC/Battle/AirShipFilm.cpp" "$SRC/Battle/AirShore.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirHudWords.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Battle/LandJson.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
     -o "$OUT/air_ship_film_test"; then echo "FAIL: air_ship_film_test does not build with $C"; STATUS=1; continue; fi
-  if "$OUT/air_ship_film_test" "$ROOT/Content/Effects/battle-fx.json" "$ROOT"/Content/Data/AirBattles/{midway-fleet,oahu,bremen-b17}.json "$HERE"/data/fleet-*.json "$HERE/data/strikes/atlantic.json" > "$OUT/air_ship_film_test.txt" \
+  if "$OUT/air_ship_film_test" "$ROOT/Content/Effects/battle-fx.json" "$ROOT"/Content/Data/AirBattles/{midway-fleet,oahu,bremen-b17}.json "$HERE"/data/fleet-*.json "$HERE"/data/strikes/{atlantic,taranto}.json > "$OUT/air_ship_film_test.txt" \
     && "$OUT/air_ship_film_test" --source "$SRC" >> "$OUT/air_ship_film_test.txt"; then
     echo "pass: the attacks on ships, filmed, and the torpedoes' tracks ($C)"
   else
@@ -1653,6 +1653,25 @@ for C in "$CXX" clang++; do
   else
     echo "FAIL: a raid by night that he flies himself ($C; $OUT/air_night_test.txt):"
     grep "FAIL" "$OUT/air_night_test.txt" || true
+    STATUS=1
+  fi
+done
+# ---- A strike on ships in a harbour that has no stage (AIR-SCENE.md item 219, release 2, 26 December 2026; the row flyShips;
+# Brian: "i want every air battle playable"). air_harbor_test, over a recorded raid on Taranto: the country cut along its shore,
+# the quay a wall and the rest a beach, every ship afloat and clear of the works, the painted town behind the quay, rails, wagons
+# and goods on it, and the torpedo planes in over the breakwater to let go in the harbour's own water; and the scene's side, read
+# from its source. About 10 seconds. Built and run with clang++ too where it is. ----
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+    "$HERE/air_harbor_test.cpp" "$SRC/Battle/AirShore.cpp" "$SRC/Battle/AirLand.cpp" "$SRC/Battle/AirLandClimate.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" "$SRC/Battle/LandJson.cpp" \
+    -o "$OUT/air_harbor_test" -pthread; then echo "FAIL: air_harbor_test does not build with $C"; STATUS=1; continue; fi
+  if "$OUT/air_harbor_test" "$HERE"/data/strikes/{taranto,atlantic}.json "$HERE/data/bremen-b17-1944.json" "$ROOT/Content/Data/AirGround/towns.json" > "$OUT/air_harbor_test.txt" \
+    && "$OUT/air_harbor_test" --source "$SRC" >> "$OUT/air_harbor_test.txt"; then
+    echo "pass: a strike on ships in a harbour ($C)"
+  else
+    echo "FAIL: a strike on ships in a harbour ($C; $OUT/air_harbor_test.txt):"
+    grep "FAIL" "$OUT/air_harbor_test.txt" || true
     STATUS=1
   fi
 done
