@@ -694,7 +694,7 @@ function fogged(by: Record<Side, BreakCause>, me: Side): Record<Side, Partial<Br
  */
 function skyOut(a: AirSim, me: Side): Record<string, unknown> {
   const r3 = (x: number): number => Math.round(x * 1000) / 1000;
-  const near = (side: Side) => { const n = a.nearWhy(side); return { at: r3(n.at), why: n.why }; };
+  const near = (side: Side) => { const n = a.nearWhy(side); return { at: r3(n.at), why: n.why, ...(n.of ? { of: n.of } : {}) }; };
   const sc = a.score();
   return {
     chance: r3(a.staffChance()), fired: a.fired, winding: a.winding(), near: { att: near('att'), def: near('def') },

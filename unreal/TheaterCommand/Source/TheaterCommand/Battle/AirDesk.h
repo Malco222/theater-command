@@ -197,7 +197,7 @@ namespace AirDesk
 		 * IN 0:19", "THE BOMBS ARE FALLING"; before the first of them comes in sight, "BOMBERS NOT IN SIGHT YET". */
 		std::string TheirLine;
 		std::string AimTarget, AimState, AimLost; // the aim slip under THE AIM
-		std::string NearLine;                // "Your raid is near breaking off" (amber, stays; none once it is over or all are going home)
+		std::string NearLine;                // "Your escort is short of ammunition" (amber, stays; none once it is over or all are going home)
 		bool bAllHome = false;               // every squadron of his is out of the fight and on its way home
 		std::vector<Tag> Tags;
 		std::vector<Dispatch> Dispatches;    // newest last
@@ -296,6 +296,12 @@ namespace AirDesk
 		/** Metres a battle second it flies. */
 		double Pace(const Box& B) const;
 	};
+
+	/** The amber line that a side of his is near breaking off, by whose mark it is (AirFeed::Near::Of): his escort's while
+	 * any of it still fights, his bombers', and none once every bomber has bombed or turned back. "Your raid is near breaking
+	 * off: short of ammunition" stood for ten minutes over bombers whose escort had shot its guns empty and gone: they flew
+	 * on, bombed and won (a strike off the Bonins, 26 December 2026). bEscort: some of his escort still presses on. */
+	std::string NearSays(const AirFeed::Near& Mine, bool bEscort, bool bRaid);
 
 	class Desk
 	{

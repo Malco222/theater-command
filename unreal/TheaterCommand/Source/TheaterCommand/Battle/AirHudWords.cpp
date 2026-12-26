@@ -418,6 +418,23 @@ namespace AirHudWords
 		return std::clamp((Comes + Stays + Fades - Rested) / Fades, 0.0, 1.0);
 	}
 
+	std::string MapPlace(const std::string& Place)
+	{
+		for (const char* Lead : { "the waters ", "The waters ", "the ", "The " })
+		{
+			const size_t Long = std::string(Lead).size();
+			if (Place.size() > Long && Place.compare(0, Long, Lead) == 0) return Place.substr(Long);
+		}
+		return Place;
+	}
+
+	std::string RowName(const std::string& Name)
+	{
+		const std::string Wing = " strike wing";
+		const bool bWing = Name.size() > Wing.size() && Name.compare(Name.size() - Wing.size(), Wing.size(), Wing) == 0;
+		return bWing ? Name.substr(0, Name.size() - Wing.size()) + " bombers" : Name;
+	}
+
 	std::vector<ShortName> ShorterNames(const std::string& Name)
 	{
 		std::vector<ShortName> Out;

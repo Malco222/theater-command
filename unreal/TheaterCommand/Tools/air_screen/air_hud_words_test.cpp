@@ -371,6 +371,9 @@ int main(int Count, char** Words)
 		Check(Within("Home Fleet strike wing", 22) == "Home Fleet strike wing", "and in full where there is room");
 		Check(Within("Home Fleet torpedo planes", 26) == "Home Fleet torpedo planes" && Within("Home Fleet torpedo planes", 16) == "torpedo planes" && Within("Home Fleet dive bombers", 16) == "dive bombers",
 			"a strike's parts by what they fly, not whose they are: " + Within("Home Fleet torpedo planes", 16));
+		Check(AirHudWords::MapPlace("the waters off the Bonins") == "off the Bonins" && AirHudWords::MapPlace("the Bay of Biscay") == "Bay of Biscay" && AirHudWords::MapPlace("Bremen") == "Bremen"
+			&& AirHudWords::MapPlace("Thessaly") == "Thessaly", "the small map's place without its first words");
+		Check(AirHudWords::RowName("Home Fleet strike wing") == "Home Fleet bombers" && AirHudWords::RowName("8th Bomb Group") == "8th Bomb Group", "a carrier's bombers on the result card");
 		// (the divisions of one great raid, wings of the same number among them: the air tester's Berlin, 26 December 2026)
 		{
 			std::set<std::string> Cards;

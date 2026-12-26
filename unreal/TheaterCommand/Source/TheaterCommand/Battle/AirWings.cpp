@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <utility>
 
 namespace AirWings
 {
@@ -80,7 +81,31 @@ namespace AirWings
 			Out.push_back({ One.Name, One.bFighter, { static_cast<int>(K) } });
 			Parents.push_back(Parent);
 		}
+		OneFleet(Out);
 		return Out;
+	}
+
+	void OneFleet(std::vector<Wing>& Of)
+	{
+		// (the names as data/campaign/carriers.json and PART_NAME of src/battle/air/ships.ts make them)
+		static const char* const Flies[][2] = { { " carrier fighters", "Carrier fighters" }, { " strike wing", "Carrier bombers" }, { " torpedo planes", "Torpedo planes" },
+			{ " dive bombers", "Dive bombers" }, { " level bombers", "Level bombers" } };
+		std::string Fleet;
+		std::vector<std::pair<size_t, const char*>> Found;
+		for (size_t K = 0; K < Of.size(); ++K)
+		{
+			for (const auto& Each : Flies)
+			{
+				if (!Ends(Of[K].Name, Each[0])) continue;
+				const std::string Whose = Of[K].Name.substr(0, Of[K].Name.size() - std::string(Each[0]).size());
+				if (!Fleet.empty() && Whose != Fleet) return;
+				Fleet = Whose;
+				Found.push_back({ K, Each[1] });
+				break;
+			}
+		}
+		if (Found.size() < 2) return; // (one alone keeps its whole name)
+		for (const auto& [K, Name] : Found) Of[K].Name = Name;
 	}
 
 	std::vector<int> Flying(const std::vector<Squadron>& His, const Wing& Card)

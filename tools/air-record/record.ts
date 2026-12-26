@@ -391,7 +391,7 @@ function unitOut(u: AirUnit): Record<string, unknown> {
 
 /** What the air sim offers the screens beyond the shared view (the bridge diff for land: the top bar and the aim slip). */
 function skyOut(s: AirSim, me: Side, called: Record<number, string>): Record<string, unknown> {
-  const near = (side: Side) => { const n = s.nearWhy(side); return { at: r3(n.at), why: n.why }; };
+  const near = (side: Side) => { const n = s.nearWhy(side); return { at: r3(n.at), why: n.why, ...(n.of ? { of: n.of } : {}) }; };
   const sc = s.score();
   return {
     chance: r3(s.staffChance()), fired: s.fired, winding: s.winding(), near: { att: near('att'), def: near('def') },

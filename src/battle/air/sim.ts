@@ -1200,9 +1200,10 @@ export class AirSim implements BattleSim<AirUnit> {
    * for home ('ammo'). A group lost, routing, turned back with its bombs or fought out has broken off. Each kind is
    * weighted by the aircraft it sent up. A raid counts what turns a raid back, its losses and its escort's state
    * (the design director, b397): the further of its escort's mark and its bombers', so fresh bombers do not hold it
-   * down, and either side can fill first.
+   * down, and either side can fill first. 'of' says which of the two it is, none where a side flies one kind;
+   * 'home' once every bomber has bombed or turned back, when there is nothing left to break off.
    */
-  nearWhy(side: Side): { at: number; why: 'ammo' | 'nerve' } {
+  nearWhy(side: Side): { at: number; why: 'ammo' | 'nerve'; of?: 'escort' | 'bombers' | 'home' } {
     const sum = (us: AirUnit[]): { at: number; ammo: number; nerve: number } => {
       let all = 0, ammo = 0, nerve = 0;
       for (const u of us) {
@@ -1220,7 +1221,7 @@ export class AirSim implements BattleSim<AirUnit> {
     const bmr = mine.filter((u) => u.air === 'bmr'), ftr = mine.filter((u) => u.air === 'ftr');
     const parts = bmr.length && ftr.length ? [sum(ftr), sum(bmr)] : [sum(mine)];
     const top = parts.reduce((a, b) => (b.at > a.at ? b : a));
-    return { at: top.at, why: top.ammo > top.nerve ? 'ammo' : 'nerve' };
+    return { at: top.at, why: top.ammo > top.nerve ? 'ammo' : 'nerve', ...(bmr.length && this.allHomeward() ? { of: 'home' as const } : parts.length > 1 ? { of: top === parts[0] ? 'escort' as const : 'bombers' as const } : {}) };
   }
 
   nearBreak(side: Side): number {
@@ -1237,9 +1238,17 @@ export class AirSim implements BattleSim<AirUnit> {
       this.warned.add(side);
       const raid = side === 'att' && this.units.some((u) => u.side === 'att' && u.air === 'bmr');
       const mine = this.ticket[side].human;
+      const { why: cause, of } = this.nearWhy(side);
+      // An enemy raid's escort, or its bombers, by name: with the escort's guns empty its bombers fly on without it, which
+      // is the defender's chance ("The German raid is near breaking off" was said of a raid that then bombed the town).
+      if (!mine && raid && (of === 'escort' || of === 'bombers')) {
+        const whose = `The ${this.ticket[side].adj} ${of === 'escort' ? 'escort is' : 'bombers are'}`;
+        this.say('air:near', null, of === 'escort' && cause === 'ammo' ? `${whose} short of ammunition.` : `${whose} near ${of === 'escort' ? 'breaking off' : 'turning back'}${cause === 'ammo' ? '' : ': shaken'}.`, { side });
+        continue;
+      }
       const who = mine ? `Your ${raid ? 'raid is' : 'fighters are'}` : `The ${this.ticket[side].adj} ${raid ? 'raid is' : 'fighters are'}`;
       // The enemy's line names the cause (the UI director, 20:53Z): short of ammunition, or shaken.
-      const why = mine ? '' : this.nearWhy(side).why === 'ammo' ? ': short of ammunition' : ': shaken';
+      const why = mine ? '' : cause === 'ammo' ? ': short of ammunition' : ': shaken';
       this.say('air:near', null, `${who} near breaking off${why}.`, { side });
     }
   }

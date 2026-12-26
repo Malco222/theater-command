@@ -5519,6 +5519,13 @@ with what they send (nothing of it is in any recording today, so every golden st
    (AirHudWords `Told::Ships`); the result card "The battleship North Carolina and 3 destroyers of the Pacific Fleet are sunk."; and the campaign's card for a great ship lost marks the very ones he saw go down (`FoughtAir.hulls`, `nameLosses`),
    where it drew names of its own. The pointer's hint over a ship and the card of the ship he stays with (item 158) have the name too. Cruisers, destroyers, and two light carriers counted as one go without. Nothing counts by a name.
    Tests: air-strikes-flown, hulls, Tools/air_screen/hud_words.sh.
+   Three words of the screen from the same strikes (26 December 2026). One fleet's cards say what each flies ("CARRIER
+   FIGHTERS", "TORPEDO PLANES", "DIVE BOMBERS": AirWings::OneFleet), where each was cut by itself to a different length; two
+   fleets of his keep their names. The small map drops "THE WATERS" ("OFF THE BONINS": AirHudWords::MapPlace). And the amber
+   line under the goal names whose mark it is (AirDesk::NearSays, sky.near.of): "Your escort is short of ammunition" while the
+   escort still fights, "Your bombers are near turning back", and none once every bomber has bombed or turned back. "Your raid
+   is near breaking off" stood for ten minutes over bombers that flew on without their escort, bombed and won. The enemy's
+   dispatch does the same in a raid on him: "The German escort is short of ammunition." is his chance at the bombers.
 216. **Vapor off the wingtips** (release 2, 26 December 2026; the owner: "make it more realistic, and dramatic battles"; the row "flyTipVapor"; Battle/AirTips, AirBattleTips.cpp, laid by AirBattleVapour.cpp).
    A fighter in the show pulls up to 6 g as he turns in at a bomber or away from one, and nothing in the picture said so: from behind he only tilts. The air that spills round a wing's tip spins, the harder she pulls the faster, and in its core damp
    air shows its water: two thin white lines from the very tips, back along the way she came. They are seen from 3.6 g in damp air by the deck of cloud to 5.2 g in dry air high above it (whole 1.7 g on), not under 60 m/s; each place of them

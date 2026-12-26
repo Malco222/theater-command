@@ -1633,7 +1633,7 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 		double LongestRow = 0.0;
 		for (const AirDesk::Card::Row& R : C.Rows)
 		{
-			Rows.Add({ Wide(R.Name) + TEXT(": ") + Wide(R.Words), R.bMine, R.Lost });
+			Rows.Add({ Wide(AirHudWords::RowName(R.Name)) + TEXT(": ") + Wide(R.Words), R.bMine, R.Lost });
 			LongestRow = FMath::Max(LongestRow, WideOf(Rows.Last().Words, R.bMine ? MineFace : LineFace));
 		}
 		Longest = FMath::Max(Longest, LongestRow);
@@ -3064,7 +3064,7 @@ void SAirBattleScreen::PaintSkyMap(const FGeometry& Geometry, FSlateWindowElemen
 	{
 		// The target's name at the map's foot, or at its top (left of the map's own key) where a squadron's mark stands on it.
 		const FSlateFontInfo PlaceFace = Typed(8.0f, true, 20);
-		const FString Place = Pen.Cut(Wide(S.Board.PlaceName).ToUpper(), PlaceFace, M.W - 40.0);
+		const FString Place = Pen.Cut(Wide(AirHudWords::MapPlace(S.Board.PlaceName)).ToUpper(), PlaceFace, M.W - 40.0);
 		const double Wd = Pen.WideOf(Place, PlaceFace);
 		const double X = FMath::Clamp(Target.X - Wd * 0.5, M.X + 5.0, M.X + M.W - 5.0 - Wd), Foot = M.Y + M.H - 16.0, Top = M.Y + 4.0;
 		const double TopX = FMath::Max(M.X + 5.0, FMath::Min(X, M.X + M.W - 24.0 - Wd));
@@ -3102,7 +3102,7 @@ void SAirBattleScreen::PaintSkyMap(const FGeometry& Geometry, FSlateWindowElemen
 		// The target's name: under it, or over it where a mark stands there; off the map, at the edge it lies beyond, with an
 		// arrow that way.
 		const FSlateFontInfo PlaceFace = Typed(8.0f, true, 20);
-		const FString Place = Pen.Cut(Wide(S.Board.PlaceName).ToUpper(), PlaceFace, M.W - 60.0);
+		const FString Place = Pen.Cut(Wide(AirHudWords::MapPlace(S.Board.PlaceName)).ToUpper(), PlaceFace, M.W - 60.0);
 		const double Wd = Pen.WideOf(Place, PlaceFace);
 		const FLinearColor Ink = Cream * FLinearColor(1.0f, 1.0f, 1.0f, 0.8f);
 		const bool bRight = Target.X > M.X + M.W, bLeft = Target.X < M.X;

@@ -77,6 +77,20 @@ int main()
 	Check(Cards(Raid, true).size() == 8 && Flying(Raid, Cards(Raid, true)[4]) == Ids({ 20, 21, 22 }) && Aircraft(Raid, Cards(Raid, true)[4]) == 90, "the gone are not taken, nor counted");
 	std::vector<Squadron> Lone = Raid;
 	Lone.push_back(One(30, "9th Air Division, 1st Sentai"));
+	// (a strike by one carrier fleet, and by two)
+	auto Named = [](const std::vector<std::string>& Of)
+	{
+		std::vector<Squadron> His;
+		for (const std::string& Name : Of) His.push_back({ static_cast<int>(His.size()), Name, false, false, 30, "FLYING IN", false });
+		std::string Out;
+		for (const Wing& Card : Cards(His, true)) Out += (Out.empty() ? "" : "/") + Card.Name;
+		return Out;
+	};
+	Check(Named({ "Home Fleet carrier fighters", "Home Fleet torpedo planes", "3rd Bomb Group", "Home Fleet dive bombers" }) == "Carrier fighters/Torpedo planes/3rd Bomb Group/Dive bombers",
+		"one fleet's aircraft by what they fly: " + Named({ "Home Fleet carrier fighters", "Home Fleet torpedo planes", "3rd Bomb Group", "Home Fleet dive bombers" }));
+	Check(Named({ "Home Fleet carrier fighters", "Home Fleet strike wing" }) == "Carrier fighters/Carrier bombers", "over land too");
+	Check(Named({ "Home Fleet dive bombers", "Force H dive bombers" }) == "Home Fleet dive bombers/Force H dive bombers", "two fleets keep their names");
+	Check(Named({ "Shokaku and Zuikaku dive bombers", "Akagi fighter patrol" }) == "Shokaku and Zuikaku dive bombers/Akagi fighter patrol", "and one alone");
 	Check(Cards(Lone, true).back().Name == "9th Air Division, 1st Sentai", "one squadron alone keeps its whole name: " + Cards(Lone, true).back().Name);
 
 	// ---- What the card says they do. ----

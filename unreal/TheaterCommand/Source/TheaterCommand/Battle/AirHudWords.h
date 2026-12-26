@@ -323,6 +323,14 @@ namespace AirHudWords
 	 */
 	std::vector<ShortName> ShorterNames(const std::string& Name);
 
+	/** A battle's place as the small map writes it at its target: "off the Bonins" for "the waters off the Bonins", which ran
+	 * out of the map as "THE WATERS OFF THE BO...", and no "the" before any other. */
+	std::string MapPlace(const std::string& Place);
+
+	/** A group's name on the result card: a carrier's "strike wing" were torpedo planes and dive bombers all battle long, so
+	 * the row that counts them all says bombers ("Home Fleet bombers: lost 5 of the 144 that flew"). */
+	std::string RowName(const std::string& Name);
+
 	/**
 	 * What a button of the air battle's screen does, by its action word, in a sentence or two; empty for one that needs
 	 * none. bNight: his raid by night; bBombs: bombers of his in hand by day, over a target on land. Both say what a height

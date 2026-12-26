@@ -464,6 +464,15 @@ namespace AirDesk
 		return Buf;
 	}
 
+	std::string NearSays(const AirFeed::Near& Mine, bool bEscort, bool bRaid)
+	{
+		const bool bAmmo = Mine.Why == "ammo";
+		if (Mine.Of == "home" || (Mine.Of == "escort" && !bEscort)) return std::string();
+		if (Mine.Of == "escort") return bAmmo ? "Your escort is short of ammunition" : "Your escort is near breaking off";
+		if (Mine.Of == "bombers") return "Your bombers are near turning back";
+		return std::string(bRaid ? "Your raid is near breaking off" : "Your fighters are near breaking off") + (bAmmo ? ": short of ammunition" : "");
+	}
+
 	void Desk::Write(double Real, const std::map<int, AirShow::Group>& Shown, const std::string& ClockTag, Words& Out)
 	{
 		const AirFeed::Top& H = HeadNow;
@@ -576,21 +585,25 @@ namespace AirDesk
 		Out.AimLost = "Aircraft lost: yours " + std::to_string(Lost) + ", " + Out.TheirSide + " " + std::to_string(TheirLost);
 		// (every squadron of his out of the fight: nothing is left to break off, and no warning of it either. It stood for
 		// minutes over a raid that had bombed and was flying home, and under YOU WON)
-		int Pressing = 0, His = 0;
+		int Pressing = 0, His = 0, Escort = 0;
 		for (const auto& Pair : Shown)
 		{
 			const AirShow::Group& G = Pair.second;
 			if (G.Side != MyIndex) continue;
 			++His;
-			Pressing += G.Doing != AirShow::Act::Down && G.State != "withdrawn" && G.State != "routing" && G.Job != "home" ? 1 : 0;
+			const bool bPresses = G.Doing != AirShow::Act::Down && G.State != "withdrawn" && G.State != "routing" && G.Job != "home";
+			Pressing += bPresses ? 1 : 0;
+			Escort += bPresses && G.bFighter ? 1 : 0;
 		}
 		Out.bAllHome = His > 0 && Pressing == 0;
 		if (Mine.At >= 0.75 && !H.bOver && !Out.bAllHome)
 		{
 			// (a fight for the sky without a bomber in it is no raid to its player: his fighters, as the rules call them)
 			const bool bRaid = MyIndex == 0 && ((Sky.PlaceKind != "sky" && Sky.PlaceKind != "superiority") || Sky.bFields);
-			Out.NearLine = bRaid ? "Your raid is near breaking off" : "Your fighters are near breaking off";
-			if (Mine.Why == "ammo") Out.NearLine += ": short of ammunition";
+			// (whose mark it is. An escort that had shot its guns empty turned for home, and "Your raid is near breaking off:
+			// short of ammunition" stood for ten minutes over bombers that flew on to the target, beside "Your chance now:
+			// almost certain", and after their bombs had fallen. A strike off the Bonins, 26 December 2026)
+			Out.NearLine = NearSays(Mine, Escort > 0, bRaid);
 		}
 
 		// The tags: his own groups by their names, the enemy's with their country word (sim.called).

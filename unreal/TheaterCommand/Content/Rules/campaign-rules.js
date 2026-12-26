@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 8120c4e57 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 48cc0616b 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -152821,7 +152821,8 @@
      * for home ('ammo'). A group lost, routing, turned back with its bombs or fought out has broken off. Each kind is
      * weighted by the aircraft it sent up. A raid counts what turns a raid back, its losses and its escort's state
      * (the design director, b397): the further of its escort's mark and its bombers', so fresh bombers do not hold it
-     * down, and either side can fill first.
+     * down, and either side can fill first. 'of' says which of the two it is, none where a side flies one kind;
+     * 'home' once every bomber has bombed or turned back, when there is nothing left to break off.
      */
     nearWhy(side6) {
       const sum5 = (us) => {
@@ -152848,7 +152849,7 @@
       const bmr = mine6.filter((u) => u.air === "bmr"), ftr = mine6.filter((u) => u.air === "ftr");
       const parts3 = bmr.length && ftr.length ? [sum5(ftr), sum5(bmr)] : [sum5(mine6)];
       const top = parts3.reduce((a, b) => b.at > a.at ? b : a);
-      return { at: top.at, why: top.ammo > top.nerve ? "ammo" : "nerve" };
+      return { at: top.at, why: top.ammo > top.nerve ? "ammo" : "nerve", ...bmr.length && this.allHomeward() ? { of: "home" } : parts3.length > 1 ? { of: top === parts3[0] ? "escort" : "bombers" } : {} };
     }
     nearBreak(side6) {
       return this.nearWhy(side6).at;
@@ -152863,8 +152864,14 @@
         this.warned.add(side6);
         const raid2 = side6 === "att" && this.units.some((u) => u.side === "att" && u.air === "bmr");
         const mine6 = this.ticket[side6].human;
+        const { why: cause, of: of2 } = this.nearWhy(side6);
+        if (!mine6 && raid2 && (of2 === "escort" || of2 === "bombers")) {
+          const whose2 = `The ${this.ticket[side6].adj} ${of2 === "escort" ? "escort is" : "bombers are"}`;
+          this.say("air:near", null, of2 === "escort" && cause === "ammo" ? `${whose2} short of ammunition.` : `${whose2} near ${of2 === "escort" ? "breaking off" : "turning back"}${cause === "ammo" ? "" : ": shaken"}.`, { side: side6 });
+          continue;
+        }
         const who = mine6 ? `Your ${raid2 ? "raid is" : "fighters are"}` : `The ${this.ticket[side6].adj} ${raid2 ? "raid is" : "fighters are"}`;
-        const why = mine6 ? "" : this.nearWhy(side6).why === "ammo" ? ": short of ammunition" : ": shaken";
+        const why = mine6 ? "" : cause === "ammo" ? ": short of ammunition" : ": shaken";
         this.say("air:near", null, `${who} near breaking off${why}.`, { side: side6 });
       }
     }
@@ -159620,7 +159627,7 @@
     const r35 = (x) => Math.round(x * 1e3) / 1e3;
     const near4 = (side6) => {
       const n = a.nearWhy(side6);
-      return { at: r35(n.at), why: n.why };
+      return { at: r35(n.at), why: n.why, ...n.of ? { of: n.of } : {} };
     };
     const sc = a.score();
     return {
