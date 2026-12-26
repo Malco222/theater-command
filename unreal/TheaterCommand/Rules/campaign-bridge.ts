@@ -10050,6 +10050,9 @@ function warsGoOn(s: Game): string {
   return foes.length ? `You are still at war with ${listOf(named)}, and that war goes on.${signs ? ` ${foes.length === 1 ? PARLEY.after.says.lastActOne : signs >= foes.length ? PARLEY.after.says.lastAct : parleyWords(PARLEY.after.says.lastActSome, { N: upFirst(inWords(signs)) })}` : ''}` : '';
 }
 
+/** So many countries with next to nothing stand in one row on the page of the war's end. */
+const FOLD = 4;
+
 function lastActPage(s: Game): Page | null {
   const act = lastAct(s);
   if (!act || !(act.decided || act.own || act.on)) return null;
@@ -10061,9 +10064,25 @@ function lastActPage(s: Game): Page | null {
     nat: r.nat, title: r.you ? `${r.name} (you)` : r.name,
     lines: [r.alive
       ? `${r.provinces} province${r.provinces === 1 ? '' : 's'}, ${pct(r.share)} of the world. ${r.few ? `Fewer than ${r.divisions} divisions` : `${r.exact ? '' : 'About '}${wholeDivs(r.divisions)}`}${r.income !== null ? `. Income ${Math.round(r.income * board.scale).toLocaleString('en-US')} a month` : ''}.`
-      : `Fell in ${r.fell ? turnToDate(r.fell.turn).label : 'the war'}${r.fell ? ` to ${theName(s, r.fell.to)}` : ''}.`],
+      : fellSays(r)],
     buttons: [],
   });
+  // (The late wars' second night, 26 December 2026: Italy signed its armistice with America's army in the south, and the
+  // page of the war's end read "Fell in September 1943 to Germany", its ally, who had taken over what was left.)
+  const fellSays = ({ nat, fell: f }: (typeof board.rows)[number]): string => {
+    if (!f) return 'Fell in the war.';
+    const when = turnToDate(f.turn).label, who = theName(s, f.to);
+    if (nat === 'VIC' && f.to === 'FRA') return `Joined France again in ${when}.`;
+    if (f.how === 'annexed') return `Annexed by ${who} in ${when}.`;
+    if (f.how !== 'terms') return `Fell in ${when} to ${who}.`;
+    return board.on && f.turn >= board.since ? `Laid down its arms in ${when}.` : `Left the war by treaty in ${when}. ${upFirst(who)} took over what was left of it.`;
+  };
+  // (The same page named 52 countries, 26 of them with "0% of the world", one below the other: those stand in one row.)
+  const least = board.rows.filter((r) => !r.you && r.share < 0.005 && !board.great.includes(r.nat)), fold = least.length >= FOLD;
+  const standing: PageRow[] = [...board.rows.filter((r) => !fold || !least.includes(r)).map(row), ...(fold ? [{
+    nat: '', title: `${least.length} small countries`, buttons: [],
+    lines: [`Each holds less than 1% of the world, and together they hold ${pct(least.reduce((n, r) => n + r.share, 0))}: ${listOf(least.map((r) => theName(s, r.nat)))}.`],
+  }] : [])];
   const top: PageButton[] = [], goOn = act.on || act.winner ? '' : warsGoOn(s);
   let note = '';
   // (Version 71) Brian's rule for winning the world: the last great power standing takes it, once it holds a set share
@@ -10117,7 +10136,7 @@ function lastActPage(s: Game): Page | null {
         ],
       }] : []),
       ...(!act.on && s.human && (act.peace || (act.own && s.flags['close:took'])) ? [warCounted(s, s.human, campaignsTold(s, s.human, s.turn).won, s.flags.seat ?? 1)] : []),
-      { heading: 'STILL STANDING', text: '', rows: board.rows.map(row) },
+      { heading: 'STILL STANDING', text: '', rows: standing },
       { heading: 'FALLEN', text: board.fallen.length ? '' : 'Nobody has fallen yet.', rows: board.fallen.map(row) },
     ],
   };
