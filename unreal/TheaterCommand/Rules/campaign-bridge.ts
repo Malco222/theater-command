@@ -56,7 +56,7 @@ import { dockWords, quayWords } from '../../../src/campaign/goodshores';
 import { fleetsFor } from '../../../src/campaign/seafirst';
 import { FIELDS, MAX_TEAMS, RESEARCH, arrival, bureauCost, doctrineOf, inService, lead, monthsAhead, nextStep, stepsOf, teamsFree, teamsTotal } from '../../../src/campaign/research';
 import type { Field, Skill } from '../../../src/campaign/types';
-import { ARSENAL as arsenalBook, NO_MEN, setQuick, airJoinsPlan, factoriesBuilt, joinsFleet, workLevel, yardLevel } from '../../../src/campaign/arsenal';
+import { ARSENAL as arsenalBook, NO_MEN, rifleWorksNext, setQuick, airJoinsPlan, factoriesBuilt, joinsFleet, workLevel, yardLevel } from '../../../src/campaign/arsenal';
 import { TECH as TECH_TREE, hasTech, idleSpyTeams, idleTeams, techOf } from '../../../src/campaign/tech';
 import { eliteOf, traitRule, traitRules, traitsOf, eliteRule } from '../../../src/campaign/traits';
 import { commandOf, menWord, orderDepth, orderDesk, orderStaffCap, staffRunsDesk } from '../../../src/campaign/turn';
@@ -8959,6 +8959,9 @@ function idleBuys(s: Game, me: Nation, purse = freeMoney(s, me)): { words: strin
   const a = (label: string, size = ''): string => { const l = lowFirst(label); return (l.endsWith('s') && !l.endsWith('corps') ? l : `${aAn(l)} ${l}`) + size; };
   const unit = idleUnit(s, me, true, purse);
   const place = staffRunsDesk(s, 'towns') || townsKept(s, 'plan') ? undefined : pictureWorth(s).all.find((o) => o.cost <= purse && !(me.atWar.length && tooClose(s, me.id, o.region, pictureSight(s))));
+  // (China: the corps it could raise wait for rifles, so what makes rifles comes before a bomber wing. rifleworks.ts)
+  const short = pictureOffers(s).find((o) => o.key === 'corps:inf')?.why?.startsWith(NO_RIFLES) ? rifleWorksNext(s, me.id) : null, works = short && short.cost <= purse ? short : null;
+  if (works) return { words: `rifle works at ${townName(s.regions[works.region])}, and rifles are what your next corps waits for`, k: 'arsenal' };
   if (!unit && !place) return null;
   return { words: [unit ? a(unit.label) : '', place ? a(place.label, ` at ${place.town}`) : ''].filter(Boolean).join(', or '), k: unit ? 'arsenal' : 'page:home' };
 }
@@ -12735,11 +12738,11 @@ function raisePress(s: Game, part: string[]): { ok: boolean; note: string } {
     const left = ok ? s.nations[me].tech?.work.find((w) => w.id === part[2])?.of ?? 0 : 0;
     return { ok, note: ok ? `A team is at work on ${t?.name ?? 'it'}: ready in ${left} turn${left === 1 ? '' : 's'}.` : why ?? 'That cannot be researched now.' };
   }
-  if (part[1] === 'factory' || part[1] === 'yard') {
+  if (part[1] === 'factory' || part[1] === 'yard' || part[1] === 'rifles') {
     const at = Number(part[2]), key = `work:${part[1]}`;
     const why = arsenalOffers(s, at).find((o) => o.key === key)?.why;
     const b = orderArsenal(s, key, at);
-    return { ok: !!b, note: b ? `${part[1] === 'factory' ? 'A factory is' : b.harbour ? 'A harbour with a shipyard is' : 'A shipyard is'} going up in ${townName(s.regions[at])}: ready ${turnToDate(b.eta).label}.` : why ?? 'That cannot be built there now.' };
+    return { ok: !!b, note: b ? `${part[1] === 'factory' ? 'A factory is' : part[1] === 'rifles' ? 'Rifle works are' : b.harbour ? 'A harbour with a shipyard is' : 'A shipyard is'} going up in ${townName(s.regions[at])}: ready ${turnToDate(b.eta).label}.` : why ?? 'That cannot be built there now.' };
   }
   if (part[1] === 'wish') return wishPress(s, part.slice(2).join(':'));
   if (part[1] === 'save') {
