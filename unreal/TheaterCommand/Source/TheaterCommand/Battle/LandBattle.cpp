@@ -9647,7 +9647,8 @@ void ALandBattle::LayRiver()
 	// as HideTheTable shares it; what stands up sees four fifths of the sky)
 	const FLinearColor Warm = FLinearColor::MakeFromColorTemperature(Day.KeyKelvin), Cool = FLinearColor::MakeFromColorTemperature(Day.FillKelvin);
 	const double SunOn = Day.Key / UE_DOUBLE_PI, SkyOn = FMath::Clamp(Shaded, 0.0, 4.0) * 0.8 * (Day.Fill * FMath::Sin(FMath::DegreesToRadians(60.0)) + 0.15 * Day.SkyLight) / UE_DOUBLE_PI;
-	Four(TEXT("Key"), SunOn * Warm.R, SunOn * Warm.G, SunOn * Warm.B, 0.0);
+	// (the fourth: how far short of the most its picture can say the tallest thing on the banks stays, a hair less)
+	Four(TEXT("Key"), SunOn * Warm.R, SunOn * Warm.G, SunOn * Warm.B, bBanks ? FMath::Max(0.0, 31.865 - Map.Tallest) : 0.0);
 	Four(TEXT("Shade"), SkyOn * Cool.R, SkyOn * Cool.G, SkyOn * Cool.B, 0.0);
 	// (the sky: the haze's colour at the skyline, and overhead that of the Mac's own pictures, deeper on a fair day)
 	const double Fair = 1.0 - FMath::Clamp(static_cast<double>(Day.Overcast), 0.0, 1.0), Up = FMath::Clamp(Zenith, 0.0, 4.0);

@@ -4268,14 +4268,14 @@ float3 RvLeaf = float3(0.0f, 0.0f, 0.0f);
 float RvMirrors = River.Mirrors(RvRay, RvLean) * High.w * (1.0f - (0.35f + 0.6f * RvCrust.w) * RvIce);
 float3 RvTurn = River.Turned(RvRay, RvLean);
 float3 RvSky = River.Sky(RvTurn, Low, High);
-[branch] if (Clouds.x > 0.0f)
+[branch] if (Clouds.x > 0.0f && RvRice < 1.0f)
 {
 	RvSky = River.Clouded(RvTurn, RvSky, Sun, Low, Clouds, CloudSun, CloudSky, Dome, DomeSampler);
 }
 float4 RvStands = float4(0.0f, 0.0f, 0.0f, 0.0f);
 [branch] if (RvIn > 0.5f && RvMirrors * (1.0f - RvRice) > 0.012f)
 {
-	RvStands = River.Stands(RvAt, RvTurn, River.Grain(RvAt), Place, Sun, Key, Shade, Lies, LiesSampler, Looks, LooksSampler);
+	RvStands = River.Stands(RvAt, RvTurn, River.Grain(RvAt), River.Clear(RvHere), Place, Sun, Key, Shade, Lies, LiesSampler, Looks, LooksSampler);
 }
 float3 RvBody = lerp(River.Body(RvDepth, Deep, Mud, RvLean) * lerp(1.0f, 2.4f * RvSheet.z, RvField), float3(RvCrust.x, RvCrust.y, RvCrust.z), RvIce);
 float3 RvShown = float3(RvStands.x, RvStands.y, RvStands.z) + RvSky * (1.0f - RvStands.w);

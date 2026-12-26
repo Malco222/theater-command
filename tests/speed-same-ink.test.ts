@@ -1,9 +1,10 @@
-// The two paints that a land battle's picture is mostly made of, the ground's (Battle/LandRowsChip.inl) and that of houses, garden
-// walls and ruins (Battle/LandWallInk.inl), and the sea's light on the ships' steel (Battle/ShipSeaInk.inl) work out at a point only
-// what shows there: no rows where no crop stands, no drops' rings too far off to be seen, no slates on a wall of plaster, no wet up at
-// a mast's head. It is stepped over behind an "if" that asks for the very case in which it comes to nothing, so the picture is the
-// same; Tools/land_field/same_ground.sh, same_wall.sh and Tools/ship_plate/same_sea.sh lay an older text beside the one in the tree and
-// say so. Held here is what a point costs: whoever adds to a look adds it behind its own "if", or raises the figure knowingly.
+// The paints that a land battle's picture is mostly made of, the ground's (Battle/LandRowsChip.inl), that of houses, garden walls and
+// ruins (Battle/LandWallInk.inl) and the water's (Battle/LandRiverInk.inl), and the sea's light on the ships' steel
+// (Battle/ShipSeaInk.inl) work out at a point only what shows there: no rows where no crop stands, no drops' rings too far off to be
+// seen, no slates on a wall of plaster, nothing looked for to mirror where nothing stands, no wet up at a mast's head. It is stepped
+// over behind an "if" that asks for the very case in which it comes to nothing, so the picture is the same; Tools/land_field's
+// same_ground.sh, same_wall.sh and same_river.sh and Tools/ship_plate/same_sea.sh lay an older text beside the one in the tree and say
+// so. Held here is what a point costs: whoever adds to a look adds it behind its own "if", or raises the figure knowingly.
 // @ts-ignore (node's own module: the test runs a tool of the 3D game's from the tree)
 import { spawnSync } from 'node:child_process';
 // @ts-ignore (node's own module: the test reads the 3D game's sources from the tree)
@@ -52,6 +53,19 @@ describe('the paint of a battle works out what shows', () => {
     }
     for (const [kind, [near]] of pictures) expect(near, kind).toBeLessThanOrEqual(['fieldstones', 'squared blocks', 'charred wood', 'lime render'].includes(kind) ? 4.3 : kind === 'rubble' || kind === 'ash and dust' ? 6 : 3);
     expect(sums.get('nothing said')?.[0]).toBeLessThan(40);
+  }, 60000);
+
+  it.runIf(compiler)('on water: nothing looked for to mirror where nothing stands', () => {
+    // (sums and pictures a point, seen flat along the water, from a hill and from high up. The mirror alone is 18 steps, each a picture)
+    const sums = table('land_field/same_river.sh', 'LandRiverInk.inl', />\s*(\d+),\s+[\d.]+/g);
+    const pictures = table('land_field/same_river.sh', 'LandRiverInk.inl', />\s*\d+,\s+([\d.]+)/g);
+    expect(sums.size).toBe(6);
+    expect(Math.max(...(pictures.get('nothing on it at all') ?? [99]))).toBeLessThanOrEqual(9.5);
+    expect(Math.max(...(pictures.get('rice, trees far apart') ?? [99]))).toBeLessThan(14);
+    for (const [land, [, hill, high]] of sums) {
+      expect(hill, land).toBeLessThan(1150);
+      expect(high, land).toBeLessThan(900);
+    }
   }, 60000);
 
   it.runIf(compiler)('on a ship: how wet she is near her waterline, and not up to her masts', () => {
