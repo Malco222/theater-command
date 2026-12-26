@@ -9770,7 +9770,7 @@ function spiesPage(s: Game, region: number): Page | null {
     const rest = a.training ? '' : barredLine(a.missions, { host: theName(s, a.host), restSaid: a.atWork && a.abroad && a.rest > 0 });
     if (rest) lines.push(rest);
     // (whole divisions, as the agent card counts them: a worn corps is not "2.9472 divisions")
-    for (const x of a.sees.slice(0, 5)) { const d = Math.round(x.divs); lines.push(`In sight ${inOrAt(s.regions[x.reg])}: ${s.nations[x.nat]?.adj ?? x.nat} army, ${x.corps} corps, ${d} division${d === 1 ? '' : 's'}.`); }
+    for (const x of a.sees.slice(0, 5)) { const d = Math.round(x.divs); lines.push(`In sight ${inOrAt(s.regions[x.reg])}: ${s.nations[x.nat]?.adj ?? x.nat} army, ${x.corps} corps, ${d < 1 ? 'less than one division' : `${d} division${d === 1 ? '' : 's'}`}.`); }
     return { nat: a.nat, title: `${a.rank} ${a.name}`, lines, buttons };
   });
   const notes = room.notes.slice(0, 10).map((n) => `${turnToDate(n.turn).label}: ${theWords(n.text)}`);
@@ -13559,7 +13559,7 @@ function page(id: string, region = -1) {
   if (p && desk) {
     const bar = deskBar(s, desk, id.split(':')[0] === 'fleet' ? s.fleets.find((x) => x.id === Number(id.split(':')[1]))?.name ?? '' : '');
     if (bar) {
-      p.note = bar.staff ? `${bar.line}${p.note ? `  ${p.note}` : ''}` : p.note;
+      p.note = bar.staff ? `${bar.line}${p.note ? ` ${p.note}` : ''}` : p.note;
       p.top = [...p.top, { label: bar.label, act: bar.act, ok: true, tip: bar.tip }];
     }
   }

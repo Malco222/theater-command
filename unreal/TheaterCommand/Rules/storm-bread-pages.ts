@@ -150,7 +150,7 @@ function folkRow(s: Game, x: HungryRow, up: boolean): PageRow {
       ? x.run.why === 'short' ? 'None of your bread left last month: your own armies needed the supplies.'
         : x.run.why === 'way' ? 'None of your bread arrived last month: no way was open.'
           : `You feed it for ${bill(s, x.cost)} a month${runs > 0 ? `, ${runs === 1 ? 'since last month' : `for ${runs} months now`}` : ''}.${sunk}`
-      : x.why && x.way === 'none' ? '' : `Bread costs ${bill(s, x.cost)} a month, by ${x.way === 'sea' ? 'sea' : 'land'}, and wins its people over by about ${tenth(x.pull)} points a month.${sunk}`,
+      : x.why && x.way === 'none' ? '' : `Bread costs ${bill(s, x.cost)} a month, by ${x.way === 'sea' ? 'sea' : 'land'}, and wins its people over by about ${tenth(x.pull)} ${tenth(x.pull) === '1' ? 'point' : 'points'} a month.${sunk}`,
     others.length ? `${cap(listed(others))} ${others.length > 1 ? 'feed' : 'feeds'} it too.` : '',
   ];
   return {

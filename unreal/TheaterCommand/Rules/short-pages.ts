@@ -60,7 +60,11 @@ function lead(text: string, most: number): [string, string] {
   while (at < parts.length && (at === 0 || n + words(parts[at]) <= most)) n += words(parts[at++]);
   return [parts.slice(0, at).join(' '), parts.slice(at).join(' ')];
 }
-const hint = (t: string): string => { const flat = t.replace(/\s+/g, ' ').trim(), w = flat.split(' '); return w.length <= 60 ? flat : `${w.slice(0, 48).join(' ')}...`; };
+/** What a door shows of the text behind it while the mouse rests on it: whole, or its first whole sentences. */
+const hint = (t: string): string => {
+  const flat = t.replace(/\s+/g, ' ').trim(), w = flat.split(' '), first = w.length <= 60 ? flat : lead(flat, 48)[0];
+  return words(first) <= 60 ? first : `${w.slice(0, 48).join(' ')}...`;
+};
 
 /** One of his doors on the page: opens the part named, or puts it away. */
 const door = (id: string, key: string, label: string, tip: string): PageButton => ({ label, act: `open:${id}~${key}`, ok: true, tip });
