@@ -77,7 +77,8 @@ describe('the sixth round\'s picture steps say what the rules give', () => {
 
   it('Germany, December 1941', () => {
     load('feel4-ger-dec1941');
-    expect(todo()).toEqual(expect.arrayContaining(['GROUND YOU COULD TAKE THIS MONTH', 'YOU BESIEGE 3 TOWNS']));
+    // (YOU BESIEGE 3 TOWNS stood beside it until 26 December 2026: the same three, each with a safe storm.)
+    expect(todo()).toEqual(expect.arrayContaining(['GROUND YOU COULD TAKE THIS MONTH']));
     const part = moves().sections[0];
     says(part.heading);
     for (const r of part.rows.slice(0, 4)) says(`"${r.title}"`);

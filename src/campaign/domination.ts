@@ -400,8 +400,8 @@ export interface BoardRow {
   income: number | null;
   /** How much fight it has left, from 1 down to 0 at the point of collapse. */
   will: number;
-  /** When it fell and to whom: for the fallen. */
-  fell: { turn: number; to: string } | null;
+  /** When it fell, to whom and how (Nation.fellOn): for the fallen. */
+  fell: { turn: number; to: string; how?: NonNullable<Nation['fellOn']>['how'] } | null;
 }
 
 export interface WorldBoard {
@@ -441,7 +441,7 @@ export function worldBoard(g: Game, viewer: string | null = g.human): WorldBoard
       divisions: army.divs, exact: army.exact, few: !!army.few,
       income: L && open ? L.gross : null,
       will: n.alive ? Math.max(0, Math.min(1, 1 - collapseScore(g, n.id) / n.resilience)) : 0,
-      fell: n.fellOn ? { turn: n.fellOn.turn, to: n.fellOn.to } : null,
+      fell: n.fellOn ? { turn: n.fellOn.turn, to: n.fellOn.to, how: n.fellOn.how } : null,
     };
   };
   const rows = contenders(g).map(row).sort((a, b) => b.share - a.share || b.divisions - a.divisions || (a.nat < b.nat ? -1 : 1));

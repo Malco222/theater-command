@@ -12,7 +12,7 @@ import { AIM_NEAR, SEA_IDLE, SEA_SAFE, aimAtWar, aimFar, planSea, sendSea, type 
 import { shipsWayWords } from '../../../src/campaign/shipping';
 import type { Corps, Game } from '../../../src/campaign/types';
 import { wayOverOn } from '../../../src/campaign/wayoverrule';
-import { wayOffer, wayStands } from './moves-way';
+import { landingFirst, wayOffer, wayStands } from './moves-way';
 import { NOT_UP, cap, listed, type PageButton, type PageRow, type RoomPage } from './page-words';
 
 /** The most places the section lists. */
@@ -89,10 +89,10 @@ export function seaHalf(s: Game, up: boolean, named: readonly number[] = []): Se
     going, poised, none: '', head: `${corpsN(going.size)} at ${places(s, [...going].map((c) => c.reg))} could go by sea`,
     top: n ? [{ label: n === 1 ? 'SHIP ONE CORPS OUT' : `SHIP ${n} CORPS OUT`, act: 'moves:sea', ok: up, tip: up ? `Orders ${n === 1 ? 'the corps' : `the ${n} corps`} below over the sea ${whither}. They go to the harbour, sail as soon as a ship is free, and march on by themselves. Any other order ends it.` : NOT_UP }] : [],
     sections: [...(order.length ? [{
-      heading: 'SEND THEM BY SEA', text: `${walk ? `These corps have no road to the front, or one of more than ${RESERVE_FAR} months. Your ships can take them.` : 'No road leads from these corps to the front, but your ships do.'} ${shipping(p)} Only crossings are listed on which fewer than ${Math.round(SEA_SAFE * 100)}% of the men would be caught at sea.`,
+      heading: 'SEND THEM BY SEA', text: `${walk ? `These corps have no road to the front, or one of more than ${RESERVE_FAR} months. Your ships can take them.` : 'No road leads from these corps to the front, but your ships do.'} ${shipping(p)}${landingFirst(s)} Only crossings are listed on which fewer than ${Math.round(SEA_SAFE * 100)}% of the men would be caught at sea.`,
       rows: order.slice(0, ROWS).map((x) => seaRowOf(s, x, up)),
     }] : []), ...(gather.length ? [{
-      heading: way ? 'GATHER FOR ANOTHER LANDING' : 'GATHER FOR A LANDING', text: `${order.length ? 'The front wants no more than the corps above' : 'No front your ships can reach is short of troops'}, and ${corpsN(p.idle.length)} stand idle. ${shipping(p)} ${way ? `The way to ${way}, above, needs only some of them. These harbours have other enemy shores in reach, for the rest.` : 'Bring them to a harbour within reach of an enemy shore.'} The landing itself is your own call: once they are there, this page lists each shore with its chance.`,
+      heading: way ? 'GATHER FOR ANOTHER LANDING' : 'GATHER FOR A LANDING', text: `${order.length ? 'The front wants no more than the corps above' : 'No front your ships can reach is short of troops'}, and ${corpsN(p.idle.length)} stand idle. ${shipping(p)}${landingFirst(s)} ${way ? `The way to ${way}, above, needs only some of them. These harbours have other enemy shores in reach, for the rest.` : 'Bring them to a harbour within reach of an enemy shore.'} The landing itself is your own call: once they are there, this page lists each shore with its chance.`,
       rows: gather.map((x) => seaRowOf(s, x, up)),
     }] : [])],
   };

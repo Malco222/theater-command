@@ -48,20 +48,21 @@ function reserve(g: Game, divs: number): void {
 const OFFER = /^(GROUND YOU COULD TAKE|THE ROAD TO|ONLY A TOWN GUARD|NO ARMY BARS|ENEMY GROUND|NEXT AIM)|^YOU CAN PAY FOR|RESEARCH TEAMS?|TRADING HOUSE/;
 
 describe('what only offers him something waits while the house burns', () => {
-  it('the Soviet Union in December 1941, with four alarms: the generals, the siege and the damaged towns first', () => {
+  it('the Soviet Union in December 1941, with four alarms: the generals and the damaged towns first', () => {
     open('feel3-sov-dec1941');
     expect(view().alarms).toHaveLength(4);
     // (Find 1 of the third playtest of 24 December 2026: 23 corps wait in the rear and the front has room for 22. That is a
     // row of its own. The treasury holds less than the staff keeps in hand, so no town asks for a building: find 48 of
     // the playtest of 25 December.)
+    // (Viipuri, which he besieges, is taken by a safe storm: the last row names it, and YOU BESIEGE no more, 26 December 2026.)
     // (Petrozavodsk's damage costs 1 a month and its repair 50: the row counts the towns worth repairing, repairs.ts REPAIR_BACK.)
-    expect(names()).toEqual(['2 GENERALS AWAIT A COMMAND', 'YOU BESIEGE VIIPURI', '22 CORPS WAIT IN THE REAR', '2 TOWNS DAMAGED', 'GROUND YOU COULD TAKE THIS MONTH']);
+    expect(names()).toEqual(['2 GENERALS AWAIT A COMMAND', '22 CORPS WAIT IN THE REAR', '2 TOWNS DAMAGED', 'NEXT AIM: FREE THE SOVIET UNION', 'GROUND YOU COULD TAKE THIS MONTH']);
     expect(view().todo.slice(3).every((r) => r.tone === undefined)).toBe(true);
     // (The sixth round of the same day: one row speaks for the attacks worth making and for the open road to Kuopio.)
     expect(row(/^GROUND YOU COULD TAKE/)!.tip).toMatch(/70% or better at Viipuri, Uman and Tikhvin\. Nothing holds Kuopio, .* Click to open MOVE THE ARMY/);
     // With the reserves on their way the list is what it was.
     reservesUp();
-    expect(names()).toEqual(['2 GENERALS AWAIT A COMMAND', 'YOU BESIEGE VIIPURI', '2 TOWNS DAMAGED', 'NEXT AIM: FREE THE SOVIET UNION', 'GROUND YOU COULD TAKE THIS MONTH']);
+    expect(names()).toEqual(['2 GENERALS AWAIT A COMMAND', '2 TOWNS DAMAGED', '4 MINISTRIES STAND EMPTY', 'NEXT AIM: FREE THE SOVIET UNION', 'GROUND YOU COULD TAKE THIS MONTH']);
   }, 120000);
 
   it('its damaged towns: the row names loss, price and pay-back, and the one press leaves the town that pays next to nothing', () => {
@@ -123,7 +124,7 @@ describe('the towns he can pay for', () => {
     expect(plan).toHaveLength(4);
     expect(said.t).toBe('YOU CAN PAY FOR 4 BUILDINGS');
     expect(said.tip).toBe('The treasury holds 6,000. With about two months of upkeep and orders kept in hand, as your staff keeps them, it pays this month for 4 buildings worth their price. Best first: market hall at Gorky (price back in 16 months), market hall at Stalino (price back in 16 months) and market hall at Kharkov (price back in 17 months). Open BUILD: the staff\'s plan there orders them at one press. Your staff can see to this every month: say so once on YOUR STAFF.');
-    expect(board().tiles.find((t) => t.k === 'towns')!.sub).toMatch(/^33 worth building in( {2}\u00B7 {2}\d+ building)?$/);
+    expect(board().tiles.find((t) => t.k === 'towns')!.sub).toMatch(/^33 worth building in( {2}\u00B7 {2}[1-9]\d* building)?$/); // ("0 building" is left out)
   }, 120000);
 
   it('with money for all of them the row counts every town but the two the enemy stands beside, and with none it is gone', () => {

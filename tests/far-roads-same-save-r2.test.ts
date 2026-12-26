@@ -94,6 +94,12 @@
 // second to the third the air reports' lines ("none of their fighters can meet the raid", not "about 0"; "1 fighter shot
 // down"), the headlines that carry them, a comma in the navy staff's sentence and the figure that staff keeps of it
 // (flags dk:said:navy). The first save of the war nobody plays has none of them and is the same.
+// Retaken on the campaign's fourth batch of mends (26 December 2026, 7af51dd03). Two changes in it have no switch and change
+// sentences a save keeps, and nothing else in it: a battle's report says "2 divisions' worth", not "2.0", and an order of
+// the war cabinet speaks of a chance ("gives you all but certain success"), not of odds. Both wars were played on 467be9a94
+// (on which this test passed whole) and on that head, the one nobody plays to month thirty-four, every month's save laid
+// beside its fellow, field by field: they differ in the reports' lines, seated Japan's order and the headlines that carry it.
+// And once more on the join of that batch with the round named above (101ff9b83), whose words and one figure are the whole difference.
 import { vi } from 'vitest';
 vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
 // @ts-ignore node's own module: the tree's type check loads three's types only

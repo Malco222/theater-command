@@ -8,7 +8,21 @@
   "force": 5,
   "few": 3,
   "foothold": 15,
+  "lent": {
+    "round": 3,
+    "share": 0.25,
+    "army": 0.3,
+    "marches": 8,
+    "near": 4
+  },
   "corps": 1,
+  "again": 8,
+  "harbour": {
+    "take": 0.5,
+    "unseen": 0.4,
+    "none": 0.2,
+    "look": 0.6
+  },
   "places": 6,
   "gather": 5,
   "win": 0.6,

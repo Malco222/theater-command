@@ -5083,16 +5083,23 @@ export function victorOf(g: Game, nat: string): string | null {
   return best;
 }
 
+/**
+ * The ground of its own side nearest to a corps that can stand where it is no longer.
+ * (The grand campaign on the whole world: the nearest with room for it, and only where none has any the nearest of all.
+ * As Poland fell to him in March 1941, eight German corps that stood on its last ground walked into Warsaw beside the five
+ * that had just stormed it, 13 where five fit, and all of them could attack from there together.)
+ */
 function nearestFriendly(g: Game, c: Corps): Region | null {
-  const seen = new Uint8Array(g.regions.length);
+  const seen = new Uint8Array(g.regions.length), roomy = farOn(g) && g.flags.open === 1;
   const q = [c.reg];
+  let first: Region | null = null;
   seen[c.reg] = 1;
   for (let i = 0; i < q.length; i++) {
     const r = g.regions[q[i]];
-    if (allied(g, c.nat, fieldCtrl(g, r)) && q[i] !== c.reg) return r;
+    if (allied(g, c.nat, fieldCtrl(g, r)) && q[i] !== c.reg) { if (!roomy || hasRoom(g, r, c)) return r; first ??= r; }
     for (const j of r.nb) if (!seen[j]) { seen[j] = 1; q.push(j); }
   }
-  return null;
+  return first;
 }
 
 /** `said`: the news of the fall in other words than "capitulates to" (a country that asks for terms, ruling 196). */
@@ -5199,7 +5206,7 @@ export function capitulate(g: Game, nat: string, by: string, said?: string): voi
     // (The far side: home only while its own side holds the capital: `refugeHeld`. With the capital the enemy's the
     // corps goes to the nearest ground its side holds, or with none lays down its arms where it stands.)
     if (N.seaSupply && N.capital >= 0 && (!r.seas.length || seaOpenAt(g, c.nat, r)) && !(farOn(g) && !allied(g, c.nat, g.regions[N.capital].ctrl))) {
-      place(g, c, g.regions[N.capital]);
+      place(g, c, homeQuay(g, c));
       c.str *= 0.7; c.org = 0.3; c.ap = 0;
       if (evacNews(g, c.nat)) { headline(g, 'event', `${N.adj} troops are evacuated from the Continent, leaving their heavy equipment behind.`, c.nat, undefined, { arm: 'land', lost: c.nat }); }
     } else {

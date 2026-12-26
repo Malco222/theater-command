@@ -9,6 +9,7 @@ vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
 import { beforeAll, describe, expect, it } from 'vitest';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 import { allied, atWar } from '../src/campaign/game';
+import { SURE } from '../src/campaign/goodattacks';
 import { islandOf } from '../src/campaign/islands';
 import { parleyCard, setParley } from '../src/campaign/parley';
 import { ROADS, seatGoals, seatNews, seatView } from '../src/campaign/roads';
@@ -236,6 +237,15 @@ describe("Japan's pages, the playtest of 24 December 2026", () => {
     TC().load(saveGame(g));
     TC().r2Ship(SHIP);
     const w = game(), tip = todo(`siege:${laid}`)?.tip ?? '';
+    // (Germany, December 1941, read on the night of 26 December 2026: one town in two rows. A storm his staff calls safe is told
+    // by the row of the ground he could take, and there alone.)
+    if (!tip) {
+      const o = stormOutlook(w, laid)!, ground = (TC().view().todo as { t: string; tip: string }[]).find((r) => r.t === 'GROUND YOU COULD TAKE THIS MONTH');
+      expect(whyNotStormTown(w, laid)).toBeNull();
+      expect(o.chance).toBeGreaterThanOrEqual(SURE);
+      expect(ground?.tip).toMatch(new RegExp(` at [^.]*\\b${w.regions[laid].name}\\b| and \\d+ more places`));
+      return;
+    }
     expect(todo(`siege:${laid}`)?.t).toMatch(/^YOU BESIEGE /);
     expect(tip).toContain('Starve it out, or storm it');
     const offer = / A storm can be ordered this month at (.+)\.$/.exec(tip);

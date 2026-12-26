@@ -85,9 +85,11 @@ function airfieldPage(g: Game, region: number): Page | null {
   return {
     id: 'airfield', title: `${(c.field?.word ?? 'NO AIRFIELD').toUpperCase()} AT ${c.name.toUpperCase()}`,
     headline: !c.field ? 'No aircraft can be based here' : c.hidden ? 'What flies from here is not known' : rows.length ? `${rows.length} air group${rows.length === 1 ? '' : 's'} based here` : 'No air group is based here',
-    note: `${c.note} ${c.build} Aircraft take off from an airfield and come back to it. A fighter group patrols its sky, sticks with a bomber group as escort, ${closeRules(g) ? 'flies ground support for the armies, ' : ''}or rests; any group can fly one raid a month, planned from its target.`,
+    // (The check of every screen, 26 December 2026, find 14: eight lines of grey text stood before the first button. The head
+    // says what it holds; how to enlarge it stands at the foot, and what a group can be told to do is on its ORDERS page.)
+    note: c.field ? c.note : `${c.note} ${c.build}`,
     top: [{ label: 'PLAN A RAID', act: 'open:raids', ok: up, tip: 'Pick the kind of raid, then the target: you see the chance of success and the losses to expect, then choose which groups fly it together.' }, reportsDoor(g)],
-    sections: [{ heading: 'THE AIR GROUPS', text: rows.length || c.hidden ? '' : c.field ? `Order aircraft from ${orderDoor()}, or move a group here from another airfield.` : '', rows }],
+    sections: [{ heading: 'THE AIR GROUPS', text: rows.length || c.hidden ? '' : c.field ? `Order aircraft from ${orderDoor()}, or move a group here from another airfield.` : '', rows }, ...(c.field ? [{ heading: 'A LARGER AIRFIELD', text: c.build, rows: [] }] : [])],
   };
 }
 
@@ -600,7 +602,7 @@ function raidReportPage(g: Game, id: number): Page | null {
   const sky = skyWords(g, r);
   const unready = r.surprise ? ' Caught unready: war was declared this month, so the harbour had no warning, its fighters and guns were not manned, and the ships lay at their moorings.' : '';
   const where: PageButton[] = r.zone >= 0 ? [{ label: `GO TO ${r.place.replace(/^the /i, 'THE ').toUpperCase()}`, act: `goto:sea:${r.zone}`, ok: true, tip: 'Looks at the place on the map.' }]
-    : r.region >= 0 ? [{ label: `GO TO ${r.place.toUpperCase()}`, act: `goto:region:${r.region}`, ok: true, tip: 'Looks at the place on the map.' }] : [];
+    : r.region >= 0 ? [{ label: `GO TO ${placeName(r.place).toUpperCase()}`, act: `goto:region:${r.region}`, ok: true, tip: 'Looks at the place on the map.' }] : [];
   return {
     id: `airreport:${id}`, title: `THE RAID REPORT  ·  ${r.place.replace(/^the /i, '').toUpperCase()}`,
     headline: `${raidTitle(g, r)}: ${raidVerdict(r, side).toLowerCase()}`,

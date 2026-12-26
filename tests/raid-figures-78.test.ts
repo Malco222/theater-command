@@ -76,9 +76,8 @@ describe('a raid plan gives its figures as numbers (Version 78)', () => {
     expect(ground.length).toBeGreaterThan(0);
     for (const p of ground) {
       expect(p.figures.organisation).toBeGreaterThanOrEqual(0);
-      // (A raid that would do less than one part in a hundred says so in words.)
-      const some = Math.round(p.figures.organisation! * 100) >= 1;
-      expect(p.effects[0]).toContain(some ? `should be worn down by about ${pct(p.figures.organisation!)}` : 'Too few bombers would get through to do the troops ');
+      if (Math.round(p.figures.organisation! * 100) < 1) expect(p.effects[0]).toMatch(/^Too few bombers would get through to do the troops .+ harm\.$/);
+      else expect(p.effects[0]).toContain(`should be worn down by about ${pct(p.figures.organisation!)}`);
     }
     const sky = plans(g, 'superiority');
     expect(sky.length).toBeGreaterThan(0);

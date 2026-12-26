@@ -557,7 +557,7 @@ const haltWords = (c: Corps, at: string, goal: string, one: string, many: string
  * them as the news has them (`told`: one for a goal's arrivals, one for an army's halt, one for all that wait), and
  * the corps that wait with their goal kept.
  */
-export function advanceMarches(g: Game): { ended: MarchNews[]; went: number[]; told: MarchLine[]; waiting: MarchWait[] } {
+export function advanceMarches(g: Game, keep = 0): { ended: MarchNews[]; went: number[]; told: MarchLine[]; waiting: MarchWait[] } {
   const ended: MarchNews[] = [], went: number[] = [], told: MarchLine[] = [], waiting: MarchWait[] = [];
   const me = g.human;
   if (!me || !humanUp(g) || onEve(g)) return { ended, went, told, waiting };
@@ -633,6 +633,13 @@ export function advanceMarches(g: Game): { ended: MarchNews[]; went: number[]; t
       if (sea.quay === c.reg) {
         const port = g.regions[sea.port].name;
         if (sea.risk >= SEA_DANGER && g.flags[`marchSea:${id}`] !== 2) { halt('enemy', `the crossing to ${placeName(port)} has become dangerous, about ${Math.round(sea.risk * 100)}% of the men would be caught at sea`); continue; }
+        // (wayover.ts shipsKept) Ships that wait in port for the landing he has named carry nobody else: a wait that is no
+        // fault of the crossing, so it does not wear the order out as two months without a ship do.
+        if (keep > 0 && liftLeft(g, c.nat) <= keep) {
+          g.flags[`marchAs:${id}`] = standing(c);
+          ashore.push({ c, at: c.reg, port: sea.port, cause: 'your ships stay in port for the landing you have planned' });
+          continue;
+        }
         if (!orderShip(g, c, sea.via)) {
           const free = liftLeft(g, c.nat) > 0;
           wait(sea.port, free ? 'no corps can go aboard there this month' : 'all your shipping is in use this month', free ? 'it could not go aboard for two months' : 'no ship has been free to take it for two months', free ? 'they could not go aboard for two months' : 'no ships have been free to take them for two months');

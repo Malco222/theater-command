@@ -40,6 +40,12 @@ export interface Goal {
    * playtester's finding 5 on 84.3.1: "Not one step back" was won at peace when Germany came in 1943).
    */
   war?: { with: string; from: number };
+  /**
+   * An endurance goal whose ground only this enemy could take back: once he is beaten it is won the month it holds. (The
+   * second playtest of late wars, 26 December 2026: "A second front" was won in December 1944, 17 months after Germany
+   * had fallen to the army that landed, and a month after the whole war was.)
+   */
+  over?: string;
   /** A goal of holding out: the nation is still in the war after this many weeks of it, four to a month. */
   outlast?: number;
   /** Cities that must be under the nation's own flag: one an ally keeps for it does not count. */
@@ -131,6 +137,9 @@ const warSince = (g: Game, a: string, b: string): number | undefined => g.flags[
 /** True when the war a goal's clock runs from has come and gone: the foe has fallen, or made peace. */
 const warOver = (g: Game, nat: string, goal: Goal): boolean =>
   !!goal.war && warSince(g, nat, goal.war.with) !== undefined && !g.nations[nat].atWar.includes(goal.war.with);
+
+/** True once the one enemy who could take back what a goal asks for is beaten (Goal.over). */
+const foeGone = (g: Game, goal: Goal): boolean => { const x = goal.over ? g.nations[goal.over] : undefined; return !!x && !x.alive && !x.dormant; };
 
 /**
  * The last month that counts toward a goal in this campaign: the book's, unless its clock is a war (see Goal.war) that
@@ -266,7 +275,7 @@ function markStart(g: Game, nat: string): void {
 
 /** A goal that is not in play from month `from`: its time has gone by, or a later start hands it over already won. */
 const notInPlay = (g: Game, nat: string, goal: Goal, from: number): boolean =>
-  goalEndsIn(g, nat, goal) < from || (from > 1 && goal.by !== undefined && met(g, nat, goal));
+  goalEndsIn(g, nat, goal) < from || (from > 1 && (goal.by !== undefined || foeGone(g, goal)) && met(g, nat, goal));
 
 /**
  * Called once when a campaign opens in month `from`. A goal whose time has already gone by is not in play, and
@@ -325,7 +334,8 @@ export function judgeGoals(g: Game, nat: string): { key: GoalKey; goal: Goal; wo
     }
     else if (!g.nations[nat].alive) won = false;
     // (A goal whose clock runs from a war is judged the month that war ends, if it ends first: b434.)
-    else if (goal.until !== undefined) { if (g.turn > goalEndsIn(g, nat, goal) || warOver(g, nat, goal)) won = ok; }
+    // (Nor does one that asks for ground only an enemy now beaten could take back wait for its date: Goal.over.)
+    else if (goal.until !== undefined) { if (g.turn > goalEndsIn(g, nat, goal) || warOver(g, nat, goal)) won = ok; else if (ok && foeGone(g, goal)) won = true; }
     // A goal that asks for an army ashore when the enemy falls is settled the day he falls: arriving afterwards is no victory.
     else if (goal.ashore && goal.beaten?.length && goal.beaten.every((id) => { const x = g.nations[id]; return !!x && !x.alive && !x.dormant; })) won = ok && g.turn <= goalEnds(goal) + 1;
     // What stands when the month after the last one opens still counts: an ally may have finished the job.

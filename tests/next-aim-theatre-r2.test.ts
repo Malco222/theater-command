@@ -239,27 +239,28 @@ describe('a landing that leads somewhere', () => {
     g = game();
     let a = aimView(g, 'UK');
     expect([a.title, a.line]).toEqual(['Clear North Africa', '15 provinces there are still in enemy hands. The nearest to take is Bir Hakeim.']);
-    // North Africa cleared, the enemy lies over the sea: a shore is named, one with enemy ground behind the beach.
+    // North Africa cleared, the enemy lies over the sea: a shore is named, one with enemy ground behind the beach. (It was
+    // Calabria until 26 December 2026, where nothing feeds an army: Sicily has the harbour. wayover.ts, `fedAt`.)
     for (const r of g.regions) if (theatreName(r) === 'North Africa' && g.nations.UK.atWar.includes(r.ctrl)) hand(g, 'UK', r);
     through(g);
     g = game();
-    expect(aimNews(g).slice(-2)).toEqual(["The United Kingdom's next aim is won: Clear North Africa.", "The United Kingdom's next aim is set: A foothold in Calabria."]);
+    expect(aimNews(g).slice(-2)).toEqual(["The United Kingdom's next aim is won: Clear North Africa.", "The United Kingdom's next aim is set: A foothold in Sicily."]);
     expect(aimSpot(g, 'UK')).toBe('sea');
     a = aimView(g, 'UK');
-    expect([a.id, a.title, a.short, a.left]).toEqual(['landing', 'A foothold in Calabria', 'Land in Calabria', 12]);
-    expect(a.text).toBe("Calabria is in your hands, or an ally's, by the end of August 1940.");
-    expect(a.label).toBe("Calabria in your hands or an ally's");
+    expect([a.id, a.title, a.short, a.left]).toEqual(['landing', 'A foothold in Sicily', 'Land in Sicily', 12]);
+    expect(a.text).toBe("Sicily is in your hands, or an ally's, by the end of August 1940.");
+    expect(a.label).toBe("Sicily in your hands or an ally's");
     expect(a.line).toBe('In the hands of Italy. When this aim was set, a landing here had the best outlook of the shores your ships could reach. Today you cannot see what stands there. Your ships carry 4 corps a month.');
     const shore = g.regions[g.flags['aim:at']];
     expect(shore.nb.some((j) => g.regions[j].ctrl === 'ITA')).toBe(true);
-    expect(listed()).toBe('NEXT AIM: A FOOTHOLD IN CALABRIA');
+    expect(listed()).toBe('NEXT AIM: A FOOTHOLD IN SICILY');
     expect(entry()!.rows[0].buttons.map((b) => b.act)).toEqual([`goto:region:${shore.id}`]);
     // The beach won, the country behind it follows.
     win('UK');
     g = game();
-    expect(aimNews(g).slice(-2)).toEqual(["The United Kingdom's next aim is won: A foothold in Calabria.", "The United Kingdom's next aim is set: Clear Italy."]);
+    expect(aimNews(g).slice(-2)).toEqual(["The United Kingdom's next aim is won: A foothold in Sicily.", "The United Kingdom's next aim is set: Clear Italy."]);
     a = aimView(g, 'UK');
-    expect([a.id, a.title, a.line]).toEqual(['theatre', 'Clear Italy', '17 provinces there are still in enemy hands. The nearest to take is Palermo.']);
+    expect([a.id, a.title, a.line]).toEqual(['theatre', 'Clear Italy', '17 provinces there are still in enemy hands. The nearest to take is Reggio.']);
     expect(g.flags['aim:won']).toBe(2);
   }, 180000);
 
@@ -279,6 +280,6 @@ describe('a landing that leads somewhere', () => {
     through(g);
     const now = game(), a = aimView(now, 'UK');
     expect(crossingsOf(now, 'UK', { every: true }).some((x) => x.to.ctrl === 'CHL')).toBe(true);
-    expect([a.id, now.regions[now.flags['aim:at']].ctrl, a.title]).toEqual(['landing', 'ITA', 'A foothold in Calabria']);
+    expect([a.id, now.regions[now.flags['aim:at']].ctrl, a.title]).toEqual(['landing', 'ITA', 'A foothold in Sicily']);
   }, 180000);
 });

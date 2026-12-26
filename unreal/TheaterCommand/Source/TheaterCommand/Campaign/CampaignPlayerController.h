@@ -265,6 +265,9 @@ struct FMomentBanner
 	FAnnouncement Told;
 	FYearCard Year; // valid for a new year
 	bool bResult = false; // (release 2, tc.UI.ResultRibbon) the result of a battle he sent in: K opens its card again
+
+	/** His own cabinet asks him something (ANNEX_CARD in Rules/campaign-bridge.ts): K opens the page with his answers. */
+	bool IsCabinetsQuestion() const { return bTold && Told.Title == TEXT("YOUR CABINET ASKS"); }
 };
 
 /**
@@ -1226,6 +1229,14 @@ public:
 	void OpenGenerals();
 	void CloseGenerals();
 	void AssignGeneral(int32 GeneralId, int32 CorpsId);
+	/** One press: every general who waits gets the corps that suits him best. */
+	void FillPosts();
+	/** A waiting general in hand: the corps on the right are then offered to him alone. A second press lets him go. */
+	void PickGeneral(int32 GeneralId);
+	int32 GetPickedGeneral() const { return PickedGeneral; }
+	/** The corps without a general: the first few, or all of them. */
+	void ShowAllVacant();
+	bool IsAllVacant() const { return bAllVacant; }
 	void PromoteOfficer(int32 CorpsId);
 	void RelieveGeneral(int32 GeneralId);
 	/** Dismisses a general for good: asked twice, since it cannot be undone. Says which general is being asked about. */
@@ -2967,6 +2978,8 @@ private:
 	const void* HoveredButton = nullptr; // the button the pointer is on, to tick once as it crosses onto one
 	double BattleMusicUntil = 0.0; // the march plays until then
 	int32 SackAsked = INDEX_NONE; // the general whose dismissal has been asked once
+	int32 PickedGeneral = INDEX_NONE; // the waiting general in hand on the GENERALS page
+	bool bAllVacant = false; // every corps without a general is shown there
 	// (Rules 84.3.3) FIRST COMMAND. The rules' last answer; the note on screen and when it came; the stamp on it; the
 	// note just gone; lesson 1 laid on the month card now open; and what is owed to the rules once no order is being
 	// answered (the code checker's note on T1: every lesson call waits out an order in flight, so none is made then).

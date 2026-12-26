@@ -1290,7 +1290,7 @@ namespace
 					}
 				}
 			}
-			// (the two buttons of the head: the staff's, and the stud that closes the chart)
+			// (the two buttons of the head: the staff's, and the one that closes the chart)
 			{
 				const FViewDesk* Desk = Player->FindDesk(TEXT("research"));
 				if (Desk)
@@ -1302,10 +1302,16 @@ namespace
 					const FString Says = Desk->bStaff ? TEXT("RUN IT MYSELF") : TEXT("LET MY STAFF RUN IT");
 					Write(Says, Box.GetCenter().X - Wide(Says, Typed(Px(11.0f), true, 60)) * 0.5, Box.Min.Y + 10.0, Typed(Px(11.0f), true, 60), Desk->bStaff ? BrightBrass : Muted, 3);
 				}
-				const FBox2D Stud = CloseBox();
-				Round(Stud.GetCenter().X, Stud.GetCenter().Y, 13.0, Over == 3 ? BrightBrass : Brass, 1.5f, 2);
-				Stroke({ Stud.GetCenter() + FVector2D(-5.0, -5.0), Stud.GetCenter() + FVector2D(5.0, 5.0) }, Over == 3 ? BrightBrass : Cream, 1.8f, 3);
-				Stroke({ Stud.GetCenter() + FVector2D(-5.0, 5.0), Stud.GetCenter() + FVector2D(5.0, -5.0) }, Over == 3 ? BrightBrass : Cream, 1.8f, 3);
+				// (CLOSE and its key, as every page has them: CloseFace)
+				const FBox2D Way = CloseBox();
+				const FLinearColor WayInk = Over == 3 ? BrightBrass : Cream;
+				const FSlateFontInfo WayFont = Typed(Px(11.0f), true, 60), CapFont = Typed(Px(9.0f), true, 0);
+				const double WayWide = Wide(TEXT("CLOSE"), WayFont), CapWide = Wide(TEXT("ESC"), CapFont) + 10.0, WayX = Way.GetCenter().X - (WayWide + 8.0 + CapWide) * 0.5;
+				Fill(Way.Min.X, Way.Min.Y, Way.GetSize().X, Way.GetSize().Y, Over == 3 ? Desk700 : Desk800, 1);
+				Edge(Way.Min.X + 0.5, Way.Min.Y + 0.5, Way.GetSize().X - 1.0, Way.GetSize().Y - 1.0, Over == 3 ? BrightBrass : Brass700, 1.0f, 2);
+				Write(TEXT("CLOSE"), WayX, Way.Min.Y + 10.0, WayFont, WayInk, 3);
+				Edge(WayX + WayWide + 8.0, Way.Min.Y + 9.5, CapWide, 15.0, WayInk.CopyWithNewOpacity(0.7f), 1.0f, 3);
+				Write(TEXT("ESC"), WayX + WayWide + 13.0, Way.Min.Y + 12.0, CapFont, WayInk, 3);
 			}
 
 			// ---- The ruler of years: each era's name under a brass rule, a pointer at this month, amber dots over the years ahead.
@@ -1828,8 +1834,8 @@ namespace
 
 	private:
 		static FBox2D ActBox() { return FBox2D(FVector2D(1318.0, 921.0), FVector2D(1568.0, 961.0)); }
-		static FBox2D StaffBox() { return FBox2D(FVector2D(1300.0, 28.0), FVector2D(1500.0, 62.0)); }
-		static FBox2D CloseBox() { return FBox2D(FVector2D(1530.0, 30.0), FVector2D(1562.0, 62.0)); }
+		static FBox2D StaffBox() { return FBox2D(FVector2D(1294.0, 28.0), FVector2D(1458.0, 62.0)); }
+		static FBox2D CloseBox() { return FBox2D(FVector2D(1466.0, 28.0), FVector2D(1568.0, 62.0)); }
 
 		FString CardAt(const FVector2D& Here) const
 		{
@@ -9500,8 +9506,20 @@ namespace
 									SNew(SVerticalBox)
 									+ SVerticalBox::Slot().AutoHeight()
 									[
-										SNew(STextBlock).Font(Font(TEXT("Regular"), 24)).ColorAndOpacity(Cream).AutoWrapText(true)
-										.Text_Lambda([this]() { return Controller.IsValid() ? FText::FromString(Controller->GetDocument().Title) : FText::GetEmpty(); })
+										SNew(SHorizontalBox)
+										+ SHorizontalBox::Slot().FillWidth(1.0f)
+										[
+											SNew(STextBlock).Font(Font(TEXT("Regular"), 24)).ColorAndOpacity(Cream).AutoWrapText(true)
+											.Text_Lambda([this]() { return Controller.IsValid() ? FText::FromString(Controller->GetDocument().Title) : FText::GetEmpty(); })
+										]
+										+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top).Padding(16.0f, 0.0f, 12.0f, 0.0f)
+										[
+											SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(20.0f, 9.0f)).IsFocusable(false)
+											.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->CloseDocument(); } return FReply::Handled(); })
+											[
+												CloseFace()
+											]
+										]
 									]
 									+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 8.0f, 0.0f, 0.0f)
 									[
@@ -9532,19 +9550,6 @@ namespace
 											[
 												SNew(STextBlock).Font(Font(TEXT("Bold"), 11, 160)).ColorAndOpacity(BrightBrass)
 												.Text_Lambda([this]() { return Controller.IsValid() ? FText::FromString(Controller->GetDocument().DoorLabel) : FText::GetEmpty(); })
-											]
-										]
-										+ SHorizontalBox::Slot().AutoWidth()
-										[
-											SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(26.0f, 10.0f)).IsFocusable(false)
-											.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->CloseDocument(); } return FReply::Handled(); })
-											[
-												SNew(SHorizontalBox)
-												+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
-												[
-													SNew(STextBlock).Text(FText::FromString(TEXT("CLOSE"))).Font(Font(TEXT("Bold"), 11, 160)).ColorAndOpacity(Cream)
-												]
-												+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(10.0f, 0.0f, 0.0f, 0.0f)[KeyCap(TEXT("ESC"), Cream)] // (item 6: the way out shows its key)
 											]
 										]
 									]
@@ -9628,7 +9633,7 @@ namespace
 											SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(20.0f, 9.0f)).IsFocusable(false)
 											.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->CloseArsenal(); } return FReply::Handled(); })
 											[
-												SNew(STextBlock).Text(FText::FromString(TEXT("CLOSE"))).Font(Font(TEXT("Bold"), 12, 180)).ColorAndOpacity(Muted)
+												CloseFace()
 											]
 										]
 									]
@@ -9780,7 +9785,7 @@ namespace
 											SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(20.0f, 9.0f)).IsFocusable(false)
 											.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->CloseLedger(); } return FReply::Handled(); })
 											[
-												SNew(STextBlock).Text(FText::FromString(TEXT("CLOSE"))).Font(Font(TEXT("Bold"), 12, 180)).ColorAndOpacity(Muted)
+												CloseFace()
 											]
 										]
 									]
@@ -9818,14 +9823,20 @@ namespace
 							// box that only ever scales down: every other page has a size that fits, and is left as it is.)
 							SNew(SFitBox)
 							[
-							SAssignNew(PageCardBox, SBox).WidthOverride_Lambda([this]() { return FOptionalSize(IsMonthCard() ? 1300.0f : IsRaidCard() ? 1180.0f : IsHomeBoard() ? 1380.0f : 1100.0f); }).HeightOverride_Lambda([this]() { return IsMonthCard() ? FOptionalSize() : FOptionalSize(IsRaidCard() ? 934.0f : IsHomeBoard() ? 888.0f : 780.0f); }) // (release 2: THE HOME FRONT is a board, 1380 by 888)
+							// (The check of every screen, 26 December 2026, find 19: the cabinet's two questions stood on a panel two
+							// thirds empty.) A page is as tall as what stands on it, up to the height all pages had, and its top edge
+							// and its CLOSE stay where they always were, whatever unfolds on it. (Where he has the pages whole, by
+							// tc.UI.ShortPages, every panel is the full height, as before.)
+							SNew(SBox).VAlign(VAlign_Top).HeightOverride_Lambda([this]() { return IsMonthCard() ? FOptionalSize() : FOptionalSize(PageRoomHeight()); })
+							[
+							SAssignNew(PageCardBox, SBox).WidthOverride_Lambda([this]() { return FOptionalSize(IsMonthCard() ? 1300.0f : IsRaidCard() ? 1180.0f : IsHomeBoard() ? 1380.0f : 1100.0f); }).HeightOverride_Lambda([this]() { return IsMonthCard() || IsShortPanel() ? FOptionalSize() : FOptionalSize(PageRoomHeight()); }) // (release 2: THE HOME FRONT is a board, 1380 by 888)
 							// (the month's card is as tall as what it has to tell: a quiet month is a small card)
 							// (The Mac's night of 24 December 2026, a month of a Pacific war with a long list: with every row of
 							// the month unfolded the card asked for far more than the screen's height, and the fit box drew all
 							// of it small enough to fit, in print too small to read. It still shrinks to fit before it scrolls,
 							// the art director's brief, but to four fifths at the least: the card asks for no more than the
 							// frame's height and a quarter, and what is longer scrolls in the scroll box its body already stands in.)
-							.MaxDesiredHeight_Lambda([this]() { return IsMonthCard() ? FOptionalSize(FMath::Max(520.0f, (ScreenRoot.IsValid() ? static_cast<float>(ScreenRoot->GetTickSpaceGeometry().GetLocalSize().Y) : 972.0f) - 20.0f) / 0.8f) : FOptionalSize(); })
+							.MaxDesiredHeight_Lambda([this]() { return IsMonthCard() ? FOptionalSize(FMath::Max(520.0f, (ScreenRoot.IsValid() ? static_cast<float>(ScreenRoot->GetTickSpaceGeometry().GetLocalSize().Y) : 972.0f) - 20.0f) / 0.8f) : IsShortPanel() ? FOptionalSize(PageRoomHeight()) : FOptionalSize(); })
 							[
 								SNew(SBorder).BorderImage(&PanelBrush).Padding(FMargin(30.0f, 22.0f, 26.0f, 22.0f))
 								[
@@ -9886,7 +9897,7 @@ namespace
 											SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(20.0f, 9.0f)).IsFocusable(false)
 											.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->ClosePage(); } return FReply::Handled(); })
 											[
-												SNew(STextBlock).Text(FText::FromString(TEXT("CLOSE"))).Font(Font(TEXT("Bold"), 12, 180)).ColorAndOpacity(Muted)
+												CloseFace()
 											]
 										]
 									]
@@ -9909,6 +9920,7 @@ namespace
 									// (what a page pins to its foot stays on the screen whatever scrolls above it: the raid card's buttons)
 									+ SVerticalBox::Slot().AutoHeight()[SAssignNew(PageFoot, SVerticalBox)]
 								]
+							]
 							]
 							]
 						]
@@ -9972,7 +9984,7 @@ namespace
 											SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(20.0f, 9.0f)).IsFocusable(false)
 											.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->CloseGenerals(); } return FReply::Handled(); })
 											[
-												SNew(STextBlock).Text(FText::FromString(TEXT("CLOSE"))).Font(Font(TEXT("Bold"), 12, 180)).ColorAndOpacity(Muted)
+												CloseFace()
 											]
 										]
 									]
@@ -10078,7 +10090,7 @@ namespace
 											SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(20.0f, 9.0f)).IsFocusable(false)
 											.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->CloseResearch(); } return FReply::Handled(); })
 											[
-												SNew(STextBlock).Text(FText::FromString(TEXT("CLOSE"))).Font(Font(TEXT("Bold"), 12, 180)).ColorAndOpacity(Muted)
+												CloseFace()
 											]
 										]
 									]
@@ -10160,7 +10172,7 @@ namespace
 											SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(20.0f, 9.0f)).IsFocusable(false)
 											.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->CloseDiplomacy(); } return FReply::Handled(); })
 											[
-												SNew(STextBlock).Text(FText::FromString(TEXT("CLOSE"))).Font(Font(TEXT("Bold"), 12, 180)).ColorAndOpacity(Muted)
+												CloseFace()
 											]
 										]
 									]
@@ -14835,7 +14847,7 @@ namespace
 				const FGlanceAir& Air = Shelves.Air;
 				ProvinceBox->AddSlot().AutoHeight().Padding(0.0f, 14.0f, 0.0f, 0.0f)
 				[
-					ShelfHead(TEXT("aa"), TEXT("AIR DEFENSE"), Air.Level > 0 ? FString::Printf(TEXT("guns level %d"), Air.Level) : FString(TEXT("no guns built")))
+					ShelfHead(TEXT("aa"), TEXT("AIR DEFENSE"), Air.Level > 0 ? FString::Printf(TEXT("guns level %d"), Air.Level) : FString(TEXT("light guns only")))
 				];
 				TSharedRef<SVerticalBox> Inside = SNew(SVerticalBox);
 				Inside->AddSlot().AutoHeight()
@@ -16110,7 +16122,8 @@ namespace
 				{
 					if (Veil.IsValid() && Veil->GetVisibility() == EVisibility::Visible && Veil->GetChildren()->Num() > 0)
 					{
-						return InFrame(Veil->GetChildren()->GetChildAt(0));
+						// (a page's panel ends where its words end: the room it stands in goes on below it)
+						return Room == EasePage && PageCardBox.IsValid() ? InFrame(PageCardBox) : InFrame(Veil->GetChildren()->GetChildAt(0));
 					}
 				}
 			}
@@ -17260,6 +17273,18 @@ namespace
 				[
 					SNew(STextBlock).Text(FText::FromString(Key)).Font(Typed(9.0f, true)).ColorAndOpacity(Ink)
 				];
+		}
+
+		/** What stands on the button that closes a page: the word and its key. (The check of every screen, 26 December 2026,
+		 *  find 20: three families of pages closed in three ways and places; now all of them at the top right, with this.) */
+		TSharedRef<SWidget> CloseFace()
+		{
+			return SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+				[
+					SNew(STextBlock).Text(FText::FromString(TEXT("CLOSE"))).Font(Font(TEXT("Bold"), 12, 180)).ColorAndOpacity(Cream)
+				]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8.0f, 0.0f, 0.0f, 0.0f)[KeyCap(TEXT("ESC"), Cream)];
 		}
 
 		/**
@@ -18752,6 +18777,10 @@ namespace
 					]
 				];
 		}
+		/** How tall a page's panel may be (THE HOME FRONT is a board of its own size, and so is the raid card). */
+		float PageRoomHeight() const { return IsRaidCard() ? 934.0f : IsHomeBoard() ? 888.0f : 780.0f; }
+		/** A plain page whose panel ends where its words end. */
+		bool IsShortPanel() const { return !IsMonthCard() && !IsRaidCard() && !IsHomeBoard() && FCampaignSession::ArePagesShort(); }
 		bool IsMonthCard() const { return Controller.IsValid() && (Controller->IsPageOpen() || EaseFading(EasePage)) && Controller->GetPage().Month.bValid; } // (release 2, tc.UI.Ease: and while it fades out)
 
 		/**
@@ -20560,6 +20589,9 @@ namespace
 
 			// One brass button flies the raid. (Pinned to the card's foot: it names what he is about to do, and stays on
 			// the screen while he chooses.)
+			// (A raid that has no chance as picked is not lit: the card gave 0% and the button shone as if it were the thing to do.
+			// It still takes a click, for the price is his to pay.)
+			const bool bUnlitFly = Card.bBomb || FMath::Max(Card.Success, Card.ChanceTop) < 0.005f;
 			(PageFoot.IsValid() ? PageFoot : PageBody)->AddSlot().AutoHeight().HAlign(HAlign_Right).Padding(0.0f, 8.0f, 12.0f, 0.0f)
 			[
 				SNew(SHorizontalBox)
@@ -20601,11 +20633,11 @@ namespace
 				]
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 				[
-					Aimed(TEXT("fly"), SNew(SButton).ButtonStyle(Card.bBomb ? &PlainButton : &BrassStyle).ContentPadding(FMargin(Card.bBomb ? 20.0f : 38.0f, Card.bBomb ? 10.0f : 11.0f)).IsFocusable(false).IsEnabled(Card.Fly.bOk)
+					Aimed(TEXT("fly"), SNew(SButton).ButtonStyle(bUnlitFly ? &PlainButton : &BrassStyle).ContentPadding(FMargin(bUnlitFly ? 20.0f : 38.0f, bUnlitFly ? 10.0f : 11.0f)).IsFocusable(false).IsEnabled(Card.Fly.bOk)
 					.ToolTipText(FText::FromString(Card.Fly.Tip))
 					.OnClicked_Lambda(Go(Card.Fly.Act))
 					[
-						SNew(STextBlock).Text(FText::FromString(Card.Fly.Label.IsEmpty() ? FString(TEXT("FLY THE RAID")) : Card.Fly.Label)).Font(Font(TEXT("Bold"), Card.bBomb ? 11 : 12, Card.bBomb ? 200 : 240)).ColorAndOpacity(!Card.Fly.bOk ? Faint : Card.bBomb ? Cream : Ink)
+						SNew(STextBlock).Text(FText::FromString(Card.Fly.Label.IsEmpty() ? FString(TEXT("FLY THE RAID")) : Card.Fly.Label)).Font(Font(TEXT("Bold"), bUnlitFly ? 11 : 12, bUnlitFly ? 200 : 240)).ColorAndOpacity(!Card.Fly.bOk ? Faint : bUnlitFly ? Cream : Ink)
 					])
 				]
 			];
@@ -21703,6 +21735,13 @@ namespace
 				const bool bBeside = ButtonsBeside(Section);
 				for (const FPageRow& Entry : Section.Rows)
 				{
+					// (26 December 2026) A row that is only its buttons, SHOW ALL 26 or ABOUT THIS PAGE, stands without a card of its own:
+					// a wide gray bar with nothing in it but one button at its far end looked as if its words were missing.
+					if (Entry.Title.IsEmpty() && Entry.Lines.IsEmpty() && Entry.Alarm.IsEmpty() && Entry.Tag.IsEmpty() && Entry.Picture.IsEmpty() && Entry.Meter < 0.0f && Entry.Buttons.Num() > 0)
+					{
+						PageBody->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 8.0f)[PageButtons(Entry.Buttons)];
+						continue;
+					}
 					TSharedRef<SVerticalBox> Words = SNew(SVerticalBox)
 						+ SVerticalBox::Slot().AutoHeight()
 						[
@@ -21880,24 +21919,39 @@ namespace
 					SNew(STextBlock).Text(FText::FromString(General.Traits[Trait])).Font(Font(TEXT("Regular"), 10)).ColorAndOpacity(General.TraitGood.IsValidIndex(Trait) && !General.TraitGood[Trait] ? Alarm : Gain).AutoWrapText(true)
 				];
 			}
+			// His buttons side by side: a corps for a man who waits, and the two ways of letting one go.
+			TSharedRef<SHorizontalBox> Acts = SNew(SHorizontalBox);
+			auto AddAct = [&Acts](TSharedRef<SWidget> Button) { Acts->AddSlot().AutoWidth().Padding(0.0f, 0.0f, 6.0f, 0.0f)[Button]; };
+			const bool bPicked = Controller.IsValid() && Controller->GetPickedGeneral() == General.Id;
+			if (bPicked)
+			{
+				Card->AddSlot().AutoHeight().Padding(0.0f, 4.0f, 0.0f, 0.0f)
+				[
+					SNew(STextBlock).Text(FText::FromString(TEXT("Now press a corps on the right."))).Font(Font(TEXT("Bold"), 11)).ColorAndOpacity(BrightBrass)
+				];
+			}
+			if (General.bMay)
+			{
+				AddAct(OfficeButton(bPicked ? TEXT("LET HIM WAIT") : TEXT("CHOOSE HIS CORPS"), bPicked ? Muted : BrightBrass, true,
+					bPicked ? TEXT("He stays on the list.") : TEXT("Then press the corps on the right that he shall command."),
+					[this, Id = General.Id]() { if (Controller.IsValid()) { Controller->PickGeneral(Id); } }));
+			}
 			if (General.bRelieve)
 			{
-				Card->AddSlot().AutoHeight().HAlign(HAlign_Left).Padding(0.0f, 6.0f, 0.0f, 0.0f)
-				[
-					OfficeButton(TEXT("RELIEVE"), Muted, true, TEXT("Take him off his corps and put him back on the list, with no hard feelings. He can be given another command."),
-						[this, Id = General.Id]() { if (Controller.IsValid()) { Controller->RelieveGeneral(Id); } })
-				];
+				AddAct(OfficeButton(TEXT("RELIEVE"), Muted, true, TEXT("Take him off his corps and put him back on the list, with no hard feelings. He can be given another command."),
+					[this, Id = General.Id]() { if (Controller.IsValid()) { Controller->RelieveGeneral(Id); } }));
 			}
 			if (General.bSack)
 			{
 				const bool bAsked = Controller.IsValid() && Controller->GetSackAsked() == General.Id;
-				Card->AddSlot().AutoHeight().HAlign(HAlign_Left).Padding(0.0f, 6.0f, 0.0f, 0.0f)
-				[
-					OfficeButton(bAsked ? TEXT("DISMISS HIM FOR GOOD? PRESS AGAIN") : TEXT("DISMISS"), bAsked ? Alarm : Muted, true,
-						General.bPopular ? TEXT("He leaves the army for good and cannot be recalled. He is popular with his men: his corps is shaken, as after a fight, and you lose political capital.")
-							: TEXT("He leaves the army for good and cannot be recalled."),
-						[this, Id = General.Id]() { if (Controller.IsValid()) { Controller->SackGeneral(Id); } })
-				];
+				AddAct(OfficeButton(bAsked ? TEXT("DISMISS HIM FOR GOOD? PRESS AGAIN") : TEXT("DISMISS"), bAsked ? Alarm : Muted, true,
+					General.bPopular ? TEXT("He leaves the army for good and cannot be recalled. He is popular with his men: his corps is shaken, as after a fight, and you lose political capital.")
+						: TEXT("He leaves the army for good and cannot be recalled."),
+					[this, Id = General.Id]() { if (Controller.IsValid()) { Controller->SackGeneral(Id); } }));
+			}
+			if (General.bMay || General.bRelieve || General.bSack)
+			{
+				Card->AddSlot().AutoHeight().HAlign(HAlign_Left).Padding(0.0f, 6.0f, 0.0f, 0.0f)[Acts];
 			}
 			return SNew(SBorder).BorderImage(&CardBrush).Padding(FMargin(12.0f, 9.0f, 12.0f, 10.0f))[Card];
 		}
@@ -21920,10 +21974,21 @@ namespace
 				{
 					return;
 				}
-				GeneralsList->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 8.0f)
-				[
-					SNew(STextBlock).Text(FText::FromString(Title)).Font(Font(TEXT("Bold"), 11, 200)).ColorAndOpacity(Brass)
-				];
+				TSharedRef<SHorizontalBox> Head = SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
+					[
+						SNew(STextBlock).Text(FText::FromString(Title)).Font(Font(TEXT("Bold"), 11, 200)).ColorAndOpacity(Brass)
+					];
+				if (bWaiting && List.Fill > 1)
+				{
+					// (One press for them all; each on his own below.)
+					Head->AddSlot().AutoWidth().VAlign(VAlign_Center)
+					[
+						OfficeButton(*(List.Fill == 2 ? FString(TEXT("GIVE BOTH A COMMAND")) : FString::Printf(TEXT("GIVE ALL %d A COMMAND"), List.Fill)), BrightBrass, true, List.FillTip,
+							[this]() { if (Controller.IsValid()) { Controller->FillPosts(); } })
+					];
+				}
+				GeneralsList->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 8.0f)[Head];
 				for (int32 First = 0; First < Group.Num(); First += 2)
 				{
 					TSharedRef<SHorizontalBox> Row = SNew(SHorizontalBox);
@@ -21948,10 +22013,13 @@ namespace
 				];
 			}
 
+			// The corps that have nobody, one button a corps at the most: a general who waits, where it is the corps that suits
+			// him best, and otherwise an officer from its own ranks. With a general in hand every corps is offered to him.
 			GeneralsVacant->ClearChildren();
+			const FGeneralEntry* Hand = Controller.IsValid() ? List.Generals.FindByPredicate([Id = Controller->GetPickedGeneral()](const FGeneralEntry& One) { return One.Id == Id && One.bMay; }) : nullptr;
 			GeneralsVacant->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 8.0f)
 			[
-				SNew(STextBlock).Text(FText::FromString(TEXT("CORPS WITHOUT A GENERAL"))).Font(Font(TEXT("Bold"), 11, 200)).ColorAndOpacity(Brass)
+				SNew(STextBlock).Text(FText::FromString(Hand ? TEXT("WHICH CORPS FOR ") + Hand->Name.ToUpper() + TEXT("?") : FString(TEXT("CORPS WITHOUT A GENERAL")))).Font(Font(TEXT("Bold"), 11, 200)).ColorAndOpacity(Hand ? BrightBrass : Brass).AutoWrapText(true)
 			];
 			if (List.Vacant.Num() == 0)
 			{
@@ -21960,34 +22028,77 @@ namespace
 					SNew(STextBlock).Text(FText::FromString(TEXT("Every corps has its general."))).Font(Font(TEXT("Italic"), 11)).ColorAndOpacity(Faint)
 				];
 			}
+			TArray<const FVacantCorps*> Rows;
 			for (const FVacantCorps& Corps : List.Vacant)
 			{
-				TSharedRef<SVerticalBox> Card = SNew(SVerticalBox)
-					+ SVerticalBox::Slot().AutoHeight()
-					[
-						SNew(STextBlock).Text(FText::FromString(Corps.Name)).Font(Font(TEXT("Bold"), 12)).ColorAndOpacity(Cream).AutoWrapText(true)
-					]
-					+ SVerticalBox::Slot().AutoHeight()
-					[
-						SNew(STextBlock).Text(FText::FromString(Corps.Line)).Font(Font(TEXT("Regular"), 10)).ColorAndOpacity(Muted).AutoWrapText(true)
-					];
-				TSharedRef<SVerticalBox> Buttons = SNew(SVerticalBox);
-				if (Corps.BestId != INDEX_NONE)
+				// (The corps that suits the man in hand best stands first.)
+				Rows.Insert(&Corps, Hand && Corps.Corps == Hand->Suits ? 0 : Rows.Num());
+			}
+			constexpr int32 VacantShown = 9;
+			const bool bAll = Hand || Rows.Num() <= VacantShown + 1 || (Controller.IsValid() && Controller->IsAllVacant());
+			bool bRanks = false;
+			for (int32 Index = 0; Index < (bAll ? Rows.Num() : VacantShown); ++Index)
+			{
+				const FVacantCorps& Corps = *Rows[Index];
+				if (!Hand && !bRanks && Corps.BestId == INDEX_NONE)
 				{
-					Buttons->AddSlot().AutoHeight().HAlign(HAlign_Left).Padding(0.0f, 0.0f, 0.0f, 4.0f)
+					// (Said once, over the first of them: what an officer from the ranks costs, or that he costs too much.)
+					bRanks = true;
+					GeneralsVacant->AddSlot().AutoHeight().Padding(0.0f, Index > 0 ? 4.0f : 0.0f, 0.0f, 8.0f)
 					[
-						OfficeButton(*(TEXT("APPOINT ") + Corps.BestName.ToUpper()), BrightBrass, true, TEXT("The general on the waiting list who suits this corps best takes command of it."),
-							[this, General = Corps.BestId, Id = Corps.Corps]() { if (Controller.IsValid()) { Controller->AssignGeneral(General, Id); } })
+						SNew(STextBlock).Text(FText::FromString(!List.Poor.IsEmpty() ? List.Poor : FString::Printf(TEXT("An officer from the ranks: %d political capital each."), List.PromoteCost))).Font(Font(TEXT("Regular"), 11)).ColorAndOpacity(Brass).AutoWrapText(true)
 					];
 				}
-				Buttons->AddSlot().AutoHeight().HAlign(HAlign_Left)
+				TSharedRef<SHorizontalBox> Row = SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
+					[
+						SNew(SVerticalBox)
+						+ SVerticalBox::Slot().AutoHeight()
+						[
+							SNew(STextBlock).Text(FText::FromString(Corps.Name)).Font(Font(TEXT("Bold"), 12)).ColorAndOpacity(Cream).AutoWrapText(true)
+						]
+						+ SVerticalBox::Slot().AutoHeight()
+						[
+							SNew(STextBlock).Text(FText::FromString(Hand && Corps.Corps == Hand->Suits ? Corps.Line + TEXT(". It suits him best.") : Corps.Line)).Font(Font(TEXT("Regular"), 10)).ColorAndOpacity(Muted).AutoWrapText(true)
+						]
+					];
+				TSharedPtr<SWidget> Press;
+				if (Hand)
+				{
+					Press = OfficeButton(TEXT("GIVE HIM THIS"), BrightBrass, true, FString::Printf(TEXT("%s takes command of %s."), *Hand->Name, *Corps.Name),
+						[this, General = Hand->Id, Id = Corps.Corps]() { if (Controller.IsValid()) { Controller->AssignGeneral(General, Id); } });
+				}
+				else if (Corps.BestId != INDEX_NONE)
+				{
+					// (By his last name: the whole of it stands on his card and in the tip.)
+					int32 Space = INDEX_NONE;
+					const FString Last = Corps.BestName.FindLastChar(TEXT(' '), Space) ? Corps.BestName.Mid(Space + 1) : Corps.BestName;
+					Press = OfficeButton(*(TEXT("APPOINT ") + Last.ToUpper()), BrightBrass, true, FString::Printf(TEXT("%s takes command of %s. Of the corps without a general it suits him best."), *Corps.BestName, *Corps.Name),
+						[this, General = Corps.BestId, Id = Corps.Corps]() { if (Controller.IsValid()) { Controller->AssignGeneral(General, Id); } });
+				}
+				else if (Corps.bPromote)
+				{
+					Press = OfficeButton(TEXT("PROMOTE"), Cream, true,
+						FString::Printf(TEXT("An unknown officer of this corps takes command at level 1, for %d political capital. He is a rising star and learns faster than the old guard."), List.PromoteCost),
+						[this, Id = Corps.Corps]() { if (Controller.IsValid()) { Controller->PromoteOfficer(Id); } });
+				}
+				if (Press.IsValid())
+				{
+					Row->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(8.0f, 0.0f, 0.0f, 0.0f)[Press.ToSharedRef()];
+				}
+				else if (List.Poor.IsEmpty())
+				{
+					Row->SetToolTipText(FText::FromString(Corps.WhyPromote));
+				}
+				GeneralsVacant->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 10.0f)[Row];
+			}
+			if (!bAll)
+			{
+				GeneralsVacant->AddSlot().AutoHeight().HAlign(HAlign_Left).Padding(0.0f, 2.0f, 0.0f, 0.0f)
 				[
-					OfficeButton(*FString::Printf(TEXT("PROMOTE AN OFFICER  \u00B7  %d CAPITAL"), List.PromoteCost), BrightBrass, Corps.bPromote,
-						Corps.bPromote ? FString(TEXT("An unknown officer of this corps takes command at level 1. He is a rising star and learns faster than the old guard.")) : Corps.WhyPromote,
-						[this, Id = Corps.Corps]() { if (Controller.IsValid()) { Controller->PromoteOfficer(Id); } })
+					OfficeButton(*FString::Printf(TEXT("SHOW ALL %d"), Rows.Num()), Muted, true, TEXT("The rest of the corps without a general, the largest first."),
+						[this]() { if (Controller.IsValid()) { Controller->ShowAllVacant(); } })
 				];
-				Card->AddSlot().AutoHeight().Padding(0.0f, 5.0f, 0.0f, 0.0f)[Buttons];
-				GeneralsVacant->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 10.0f)[Card];
 			}
 		}
 

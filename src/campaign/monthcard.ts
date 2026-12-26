@@ -577,6 +577,20 @@ const GROUND_HOME = -0.5;
 const STORY_MEN = { great: 12 * CORPS_MEN, small: 4 * CORPS_MEN };
 /** The share of a country's production, in percent, that a month's raids must stop to head the card again when raids have fallen in the months before. */
 const RAID_LEADS = 1;
+/**
+ * What a raid on works came to, as the card's story tells it. (A month was headed "Hong Kong is bombed", and under it stood
+ * "The bombing stopped less than 1% of Hong Kong's output for a month: less than 0.1% of British production. Hong Kong took
+ * 1% more damage and is now 4% in ruins: its factories and its pay are down by as much until it is repaired.") A raid that
+ * stopped less than RAID_LEADS of a country's production, wrecked nothing and cut no line is told in one plain sentence; the
+ * report keeps its figures. Any other keeps the report's own words.
+ */
+const RAID_SMALL = /^The bombing (?:did not stop any of .+? output|stopped (?:less than )?([\d.]+)% of .+? output for a month: (?:less than 0\.1|0\.\d)% of .+? production)\.(?: .+? took .+? more damage and is now (?:less than 1|(\d+))% in ruins: its factories and its pay are down by as much until it is repaired\.)?$/;
+export function raidStory(result: string): string {
+  const m = RAID_SMALL.exec(result.trim());
+  if (!m) return result;
+  const lost = Number(m[1] ?? 0), ruins = Number(m[2] ?? 0);
+  return `${lost < 10 ? 'Little harm was done: its factories work on almost as before.' : `Its factories lose ${Math.round(lost)}% of their output for a month.`}${ruins >= 10 ? ` ${ruins}% of the city lies in ruins.` : ''}`;
+}
 /** The rules' news of a campaign goal decided (goals.ts judgeGoals): not an aim's, and not a bold campaign never taken up. */
 const CAMPAIGN_DECIDED = /'s? (short|long|bold) campaign is (won|lost): (.+)\.$/, PEACE_HEAD = /^Peace between .+ and .+$/;
 /** How many honours have a row each; the rest are one row that counts them. */
@@ -657,6 +671,17 @@ interface Ranked {
   decided?: { key: GoalKey | null; won: boolean; title: string; text: string };
   /** Declarations of war far from him, folded into one row: it keeps its class's brass and stands after his own battles. */
   far?: boolean;
+}
+
+/**
+ * A text cut for a small card at the end of a sentence, and never at the point of a figure: Britain's newsreel of
+ * August 1944 closed on "The bombing stopped 2% of Paris's output for a month: 0." (0.4% of German production).
+ */
+export function toSentence(text: string, most: number): string {
+  if (text.length <= most) return text;
+  let end = 0;
+  for (const m of text.slice(0, most + 1).matchAll(/(?<!\bSt)\.(?= )/g)) end = m.index + 1;
+  return end ? text.slice(0, end) : `${text.slice(0, most)}...`;
 }
 
 /**
@@ -1138,9 +1163,11 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
       row.region = byRank(ids)[0];
       // (Its date is its last fight's: "as July opens" where the front moved in the days after the month turned. Where
       // nobody fought, the month the last of its provinces changed hands, which the game keeps: Region.since.)
+      // (The provinces a beaten country gives up keep the date they had: Britain's card of August 1944, Japan out of the
+      // war, was led by "THE FRONT, AS FEBRUARY OPENS". Nothing on a month's card is older than its month.)
       const latest = ids.map((i) => menAt.get(i)).reduce<{ turn: number; week: number } | undefined>((best, x) => (x && (!best || x.turn > best.turn || (x.turn === best.turn && x.week > best.week)) ? x : best), undefined);
       if (latest) { row.week = latest.week; Object.assign(row, dated(latest.turn)); }
-      else Object.assign(row, dated(Math.max(...ids.map((i) => R[i].since))));
+      else Object.assign(row, dated(Math.max(mark.turn, ...ids.map((i) => R[i].since))));
       // It weighs what its provinces came to and what the fights for them cost both sides: so it stands against the sea and the air as any row does.
       const moved = ids.reduce((sum, i) => sum + outcomeMen(i), 0);
       ranked.push({ row, sub: GROUND_FRONT, weight: moved + group.reduce((sum, i) => sum + (menAt.get(i)?.ours ?? 0) + (menAt.get(i)?.theirs ?? 0), 0), moved });
@@ -1433,7 +1460,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
       // (The Pacific playtest, J54: "The strike on the Pacific Fleet fails" over "Two destroyers of the Pacific Fleet are sunk".)
       if (!r.won && shipsHit && shipCount(shipsHit)) row.head = att ? row.head.replace(/ fails$/, ' falls short') : row.head.replace(/ is beaten off$/, ' is beaten off at a price');
     }
-    row.follows = r.result;
+    row.follows = raidStory(r.result);
     const sunkHere = shipsHit ? shipCount(shipsHit) : 0;
     row.figures = sunkHere ? [{ n: String(sunkHere), label: `${classWord(shipsHit!)} ${att ? 'sunk' : 'lost'}` }]
       : att ? (ourLost ? [{ n: num(ourLost), label: r.att.every((u) => !u.lostFtr) ? (ourLost === 1 ? 'bomber lost' : 'bombers lost') : 'aircraft lost' }] : theirLost ? [{ n: num(theirLost), label: 'shot down' }] : [])

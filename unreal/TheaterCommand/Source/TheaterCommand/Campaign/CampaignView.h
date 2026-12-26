@@ -2456,6 +2456,8 @@ struct FGeneralEntry
 	bool bRelieve = false; // he can be taken off his corps this month
 	bool bSack = false; // he can be dismissed for good
 	bool bPopular = false; // and the army would take it badly
+	bool bMay = false; // he waits, and may be given a corps this month
+	int32 Suits = INDEX_NONE; // the corps without a general that suits him best
 	TArray<FGeneralSkill> Skills;
 	TArray<FString> Traits; // "Panzer leader: ..."
 	TArray<bool> TraitGood;
@@ -2467,7 +2469,7 @@ struct FVacantCorps
 	int32 Corps = INDEX_NONE;
 	FString Name;
 	FString Line; // "Infantry, 4 divisions, at Saar"
-	int32 BestId = INDEX_NONE; // the waiting general who suits it best, if one may take it this month
+	int32 BestId = INDEX_NONE; // the waiting general whom it suits best: one corps a man, and those corps stand first
 	FString BestName;
 	bool bPromote = false; // an officer can be promoted from its ranks now
 	FString WhyPromote;
@@ -2485,6 +2487,9 @@ struct FGeneralStaff
 	int32 PromoteCost = 0;
 	int32 Commanding = 0;
 	int32 Waiting = 0;
+	int32 Fill = 0; // how many generals one press gives a command; 0 where it would be one or none
+	FString FillTip; // who takes which corps
+	FString Poor; // why no officer can be promoted: the capital is short
 	TArray<FGeneralEntry> Generals;
 	TArray<FVacantCorps> Vacant;
 	int32 Revision = 0;
