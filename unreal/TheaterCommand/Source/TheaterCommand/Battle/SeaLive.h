@@ -68,7 +68,7 @@ namespace SeaLive
 		double Stroll = 0.0;
 		double Behind() const { return Owing; }
 		double RunOn(std::vector<SeaFeed::Frame>& Views);
-		/** RunOn never makes good more than this at once, battle seconds: the rest is forgiven. */
+		/** RunOn never makes good more than this at once, battle seconds: the rest is left for the next time. */
 		static constexpr double LongestRun = 90.0;
 
 		SeaAdmiral::Desk& Desk() { return His; }

@@ -133,6 +133,25 @@ namespace
 			Tell(Rec, 101.0, "wavering", 0, 1, "1st Infantry is wavering.");
 			Tell(Rec, 102.0, "routing", 1, 12, "German 12th Panzer breaks and runs.");
 			View(Rec, 102.0, { Unit(1, 0, "wavering", 11), Unit(2, 0), Unit(11, 1), Unit(12, 1, "routing") });
+			{
+				// (an army that comes apart: its units run one after another, and the line at the top says so once)
+				LandFeed::Recording Cracks = Rec;
+				LandMoments::Book Of;
+				Of.Read(Cracks);
+				const int Before = Of.Here(Cracks, 102.0);
+				Check(Before >= 0 && Of.All()[static_cast<size_t>(Before)].What == Kind::Shaken, "his shaken unit may be gone to");
+				Tell(Cracks, 101.5, "land:cracks", 0, -1, "Your army is cracking: its units give way one after another.");
+				Of = LandMoments::Book();
+				Of.Read(Cracks);
+				const int After = Of.Here(Cracks, 102.0);
+				Check(After >= 0 && Of.All()[static_cast<size_t>(After)].What == Kind::EnemyRuns, "not once his army comes apart; an enemy that runs may");
+				Check(Of.Here(Cracks, 101.4) == Of.Here(Rec, 101.4), "and not before it does");
+				Cracks.Events.back().Side = "def";
+				Of = LandMoments::Book();
+				Of.Read(Cracks);
+				const int Theirs = Of.Here(Cracks, 102.0);
+				Check(Theirs >= 0 && Of.All()[static_cast<size_t>(Theirs)].What == Kind::Shaken, "nor one of theirs, when theirs does");
+			}
 			View(Rec, 120.0, { Unit(1, 0, "wavering", 11), Unit(2, 0), Unit(11, 1) });
 			View(Rec, 121.0, { Unit(1, 0, "steady", 11), Unit(2, 0), Unit(11, 1) });
 			Book.Read(Rec);
@@ -148,6 +167,16 @@ namespace
 			Check(Shaken >= 0 && Runs >= 0, "his unit wavering and an enemy running are moments; an enemy wavering is not");
 			Check(Book.Here(Rec, 103.0) == Shaken, "of the two his own unit in trouble comes first");
 			Check(LandMoments::Plate(Book.All()[static_cast<size_t>(Shaken)]) == "1ST INFANTRY IS WAVERING", "the plate's words in capitals, with no stop");
+			{
+				LandFeed::Recording Named;
+				Named.Blocks.emplace_back();
+				Named.Blocks.back().Name = "Panzer-Regiment 36, 12th Panzer";
+				Named.Blocks.back().Short = "Panzer-Regiment 36";
+				LandMoments::Moment Flees;
+				Flees.Words = "German Panzer-Regiment 36, 12th Panzer breaks and runs.";
+				Check(LandMoments::Plate(Flees, &Named) == "GERMAN PANZER-REGIMENT 36 BREAKS AND RUNS", "a regiment by its sign's name, without its division");
+				Check(LandMoments::Plate(Flees) == "GERMAN PANZER-REGIMENT 36, 12TH PANZER BREAKS AND RUNS", "with no battle at hand, as told");
+			}
 			double X = 0.0, Y = 0.0;
 			Check(Book.PlaceOf(Rec, Shaken, 103.0, X, Y) && X == 100.0 && Y == 50.0, "it is gone to where its unit stands");
 			Check(Book.Here(Rec, 120.5) == Shaken && Book.Here(Rec, 121.5) != Shaken, "it stands as long as the unit wavers, and no longer");

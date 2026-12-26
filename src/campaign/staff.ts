@@ -82,7 +82,7 @@ import { BEATREACH_STAGE } from './stage';
 import { colonyHelpOn, keptAt } from './colonyhelp';
 import { homeFaces, sideWarOn } from './sidewar';
 import { idleKey, ownArmyOn, ownArmyWatch } from './ownarmy';
-import { FARQUAY, conqueredShore, farQuayFor } from './farquay';
+import { FARQUAY, conqueredShore, farQuayFor, farSailFor, landWarDone } from './farquay';
 
 export interface Temper { attackAt: number; persist: number; minOdds: number }
 
@@ -3504,6 +3504,25 @@ export function seaFoe(g: Game, nat: string, slot = 0): { foe: string; L: Landin
  */
 /** For measuring (whole-war tools): told why an army abroad names no quay, and each harbour it weighed. Null in play. */
 export const abroadWatch: { tell: ((e: { turn: number; nat: string; why: string }) => void) | null } = { tell: null };
+/**
+ * (Conquerors keep sailing, release 2, the second switch of farquay.ts.) True while that rule serves this country
+ * and its war by land is done everywhere (farquay.ts `landWarDone`): read once a month and noted, as the programme
+ * reads it (farquay.ts `wantsTroopship`). Never true, and nothing noted, with that switch off.
+ */
+export function sailsNow(g: Game, nat: string): boolean {
+  if (!farSailFor(g, nat)) return false;
+  const k = `st:sails:${nat}`, v = g.flags[k] ?? 0;
+  if ((v >> 1) === g.turn) return (v & 1) === 1;
+  const yes = landWarDone(g, nat, homeGround(g, nat));
+  g.flags[k] = g.turn * 2 + (yes ? 1 : 0);
+  return yes;
+}
+/** (The same rule.) A quay its staff has passed over within the last 'sail.barren' months: ai.ts `crossSea` notes when. */
+const passedOver = (g: Game, nat: string, p: Region): boolean => {
+  const t = g.flags[`st:barren:${nat}:${p.id}`];
+  return t !== undefined && g.turn - t < FARQUAY.sail.barren && sailsNow(g, nat);
+};
+
 function abroad(g: Game, nat: string): { foe: string; quay: Region } | null {
   const D = OPEN.descent, n = g.nations[nat];
   const ids = Object.keys(g.nations);
@@ -3526,7 +3545,10 @@ function abroad(g: Game, nat: string): { foe: string; quay: Region } | null {
   // (And the month an enemy army stands on that landmass again, or the rule no longer serves it, a quay so marked is
   // chosen afresh by the old reading: its force is wanted on land.)
   const lapsed = flag(g, mark) === 1 && !conqueredShore(g, nat, homeGround(g, nat));
-  if (!lapsed && foe && quay && !kept?.has(quay.id) && g.nations[foe].alive && atWar(g, nat, foe) && allied(g, nat, quay.ctrl) && room(quay) && (g.turn - flag(g, at) < 3 || lodgment(g, nat, 1)?.short || keeps(quay))) return { foe, quay };
+  // (Conquerors keep sailing, the second switch of farquay.ts: a quay its staff has passed over is chosen afresh,
+  // and one named on that landmass is held 'keep' months while its force marches to it from 'sail.marches'.)
+  const held = flag(g, mark) === 1 && sailsNow(g, nat) ? FARQUAY.keep : 3;
+  if (!lapsed && foe && quay && !kept?.has(quay.id) && !passedOver(g, nat, quay) && g.nations[foe].alive && atWar(g, nat, foe) && allied(g, nat, quay.ctrl) && room(quay) && (g.turn - flag(g, at) < held || lodgment(g, nat, 1)?.short || keeps(quay))) return { foe, quay };
   if (flag(g, none) === g.turn) return null;
   const drop = (why = ''): null => { delete g.flags[kf]; delete g.flags[kq]; delete g.flags[mark]; g.flags[none] = g.turn; if (why) abroadWatch.tell?.({ turn: g.turn, nat, why }); return null; };
   // (The second front by the map, secondfront.ts behind its switch, 'plan.clear' below: the quiet season stood for
@@ -3542,6 +3564,8 @@ function abroad(g: Game, nat: string): { foe: string; quay: Region } | null {
   // piece with its capital, the harbours a computer country has conquered on it serve its idle corps as quays too,
   // beside those of the quiet shores abroad, which are found as they always were. Null with that rule off.)
   const whole = homeGround(g, nat), taken = conqueredShore(g, nat, whole);
+  // (Conquerors keep sailing: such a harbour is named for corps within 'sail.marches', and they are called from as far.)
+  const marches = taken && sailsNow(g, nat) ? FARQUAY.sail.marches : 3;
   const home = whole.on;
   // Each far shore in turn: a piece of friendly ground away from home. One with the enemy on it or next to it has work of its own.
   const seen = new Uint8Array(g.regions.length);
@@ -3601,6 +3625,7 @@ function abroad(g: Game, nat: string): { foe: string; quay: Region } | null {
   for (const p of won.length ? [...idle, ...won] : idle) {
     // (A harbour of the conquered ground at home, under Taken harbours; never with that rule off.)
     const tk = !!taken && whole.on[p.id] === 1;
+    if (passedOver(g, nat, p)) continue;
     if (!room(p)) { abroadWatch.tell?.({ turn: g.turn, nat, why: `${p.name}: no room` }); continue; }
     // The corps that could be on this quay within the season: those there now, and those within three marches that would not leave a place empty.
     const d = new Int16Array(g.regions.length).fill(-1);
@@ -3615,7 +3640,7 @@ function abroad(g: Game, nat: string): { foe: string; quay: Region } | null {
       const all = r.units.filter((u) => u.nat === nat && !u.dead && u.kind !== 'fort' && u.kind !== 'eng' && !(tk && u.hold && whole.on[r.id]));
       const own = byMap ? all.filter(lands) : all;
       spare += r.id === p.id ? own.length : Math.min(own.filter((u) => !KIND[u.kind].mobile).length, Math.max(0, all.length - 1));
-      if (d[r.id] >= 3) continue;
+      if (d[r.id] >= (tk ? marches : 3)) continue;
       for (const j of r.nb) if (d[j] < 0 && allied(g, nat, g.regions[j].ctrl)) { d[j] = d[r.id] + 1; q.push(j); }
     }
     if (spare < D.force) { abroadWatch.tell?.({ turn: g.turn, nat, why: `${p.name}: ${spare} corps within three marches` }); continue; }
@@ -3645,7 +3670,7 @@ function abroad(g: Game, nat: string): { foe: string; quay: Region } | null {
   // fleets stand on the way to it, which is how a closed sea is opened. Before, the plan was dropped the month the
   // lane shut, no beach was named, and the admirals, who cover a named crossing, sent nothing.)
   if (!best && D.wait) {
-    if (foe && quay && foes.includes(foe) && shores[foes.indexOf(foe)].length && idle.includes(quay) && room(quay)) return { foe, quay };
+    if (foe && quay && foes.includes(foe) && shores[foes.indexOf(foe)].length && idle.includes(quay) && room(quay) && !passedOver(g, nat, quay)) return { foe, quay };
     if (near !== null && bd <= NAVY.landing.range) best = near;
   }
   if (!best) return drop(`no lane from ${idle.length} quiet harbours`);

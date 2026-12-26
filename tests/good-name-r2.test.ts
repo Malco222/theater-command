@@ -7,8 +7,8 @@
 // that is winning does not mind; and he can leave his alliance with notice or overnight, and the world knows which.
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
-import { beforeAll, describe, expect, it } from 'vitest';
-import { atWar, bloc, createGame, relocate } from '../src/campaign/game';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { atWar, bloc, createGame, fieldArmy, relocate } from '../src/campaign/game';
 import { signPeace } from '../src/campaign/diplomacy';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
@@ -19,6 +19,7 @@ import * as N from '../src/campaign/goodname';
 import * as J from '../src/campaign/joinwar';
 import * as R from '../src/campaign/ownroad';
 import * as A from '../src/campaign/allycalls';
+import * as Far from '../src/campaign/far';
 import type { AllyLetter, BattleReport, Game, Pledge, PledgeTerm } from '../src/campaign/types';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 import { tableAct, tableRow, type TableView } from '../unreal/TheaterCommand/Rules/war-table';
@@ -181,11 +182,13 @@ describe('Your word follows you: how a country sees him', () => {
   it('carrying his part of the war is said in one sentence, however long he carries it', () => {
     const g = seat(italy);
     N.note(g, 'stood');
-    expect(N.viewOf(g, 'GER').why[1]).toMatchObject({ say: 'You carry your part of the war', v: 5 });
+    expect(N.viewOf(g, 'GER').why[1]).toMatchObject({ say: 'You carried your part of the war', v: 5 });
     N.note(g, 'stood');
-    expect(N.viewOf(g, 'GER').why[1]).toMatchObject({ say: 'You have carried your part of the war for 6 months', v: 8.5 });
+    expect(N.viewOf(g, 'GER').why[1]).toMatchObject({ say: 'You carried your part of the war for 6 months', v: 8.5 });
     N.note(g, 'stood');
-    expect(N.viewOf(g, 'GER').why[1].say).toBe('You have carried your part of the war for 9 months');
+    // (Told as a thing done, like every other deed: "You have carried your part of the war for 9 months" stood on a pretend
+    // Britain's page beside the badge A LIGHT SHARE, three months after it had stopped.)
+    expect(N.viewOf(g, 'GER').why[1].say).toBe('You carried your part of the war for 9 months');
   });
   it('a country that changes sides has not changed its mind over his deeds, and the news does not say so', () => {
     // ("Argentina now counts you as a friend. You carry your part of the war, twice.": told the month Argentina joined the Allies.)
@@ -299,7 +302,8 @@ describe('Your word follows you: leaving an alliance', () => {
     for (const r of g.regions) if (r.owner === 'POL') r.ctrl = 'GER';
     const no = R.wouldLetGo(g, 'FRA');
     expect(no.ok).toBe(false);
-    expect(no.why).toMatch(/^You hold .+\. It makes no peace with a country that keeps what it took\.$/);
+    // (Whose it was, and what he can do about it: Poland still fights him.)
+    expect(no.why).toMatch(/^You hold .+, taken from Poland\. It makes no peace with a country that keeps what it took\. Settle with Poland first\.$/);
     expect(warsaw.ctrl).toBe('GER');
   });
   it('ground he keeps for a fallen country he never fought is not what he took', () => {
@@ -312,7 +316,7 @@ describe('Your word follows you: leaving an alliance', () => {
     for (const r of g.regions) if (r.owner === 'DEN') r.ctrl = 'GER';
     expect(R.wouldLetGo(g, 'FRA').why).toBe('It has no other war to fight, and all its army for you.');
     g.flags['war:GER:DEN'] = g.turn - 5;
-    expect(R.wouldLetGo(g, 'FRA').why).toBe('You hold Zealand. It makes no peace with a country that keeps what it took.');
+    expect(R.wouldLetGo(g, 'FRA').why).toBe('You hold Zealand, taken from Denmark. It makes no peace with a country that keeps what it took.');
   });
   it('the alliance he left does not have him back for six months', () => {
     // (The same playtest: Britain gave notice, left and joined the Allies again the same day, three times in nine months.)
@@ -461,6 +465,35 @@ describe('Your word follows you: allies who notice', () => {
     expect(part.badge).toBe('FADING');
     expect(part.bars.map((b) => [b.nat, b.me])).toEqual([['ITA', true], ['GER', false]]);
   });
+  it('outside both alliances, beside a country allied to him alone, the page names it and speaks of no alliance', () => {
+    // (A pretend Japan of 1942, in no alliance, with Manchukuo beside it: "YOUR PART IN THE WAR OF THE ALLIANCE", "94% of
+    // your alliance's army" and "It stands in your alliance" stood beside "You go your own way". Here Italy is tied to
+    // Germany as a client is to its patron on the far side of the world, far.ts.)
+    const g = clone(fading), tie = vi.spyOn(Far, 'tiedPair').mockImplementation((_g, a, b) => [a, b].sort().join() === 'GER,ITA');
+    try {
+      g.nations.ITA.align = 'independent';
+      expect([bloc(g.nations.ITA), R.allianceOf(g), M.alliesOf(g)]).toEqual([null, null, ['GER']]);
+      const n = press(g, 'table:name').name!;
+      expect(n.part!.head).toBe('YOUR PART BESIDE GERMANY');
+      expect(n.part!.text).toMatch(/^You field \d+% of the army you and Germany have between you, and carry \d+% of the fighting in the last three months\.$/);
+      expect(n.place.text).toBe('You go your own way, with Germany beside you. No great power drags you into a war, and you can deal with both sides. None comes when you are in trouble, either.');
+      expect(N.viewOf(g, 'GER').why[0].say).toBe('It is your ally');
+    } finally { tie.mockRestore(); }
+  });
+  it('where large members of his alliance are at war with none of his enemies, the page says they are not counted', () => {
+    // (The same Japan, having joined the Axis at war with China alone, read "You field 94% of your alliance's army" over two
+    // bars, its own and Manchukuo's, with Germany nowhere. Here Hungary joins the Axis at peace with France.)
+    const g = clone(fading), plain = /^You field \d+% of your alliance's army and carry \d+% of its fighting in the last three months\.$/;
+    expect(press(g, 'table:name').name!.part!.text).toMatch(plain);
+    g.nations.HUN.align = 'axis';
+    const counted = fieldArmy(g, 'ITA') + fieldArmy(g, 'GER'), own = fieldArmy(g, 'HUN');
+    expect([M.alliesOf(g), M.foesWith(g, 'HUN'), own > 0, own < counted * N.NAME.part.apart]).toEqual([['GER'], [], true, true]);
+    expect(press(g, 'table:name').name!.part!.text).toMatch(plain); // (a small one changes nothing)
+    for (const c of g.corps) if (c.nat === 'HUN') c.divs *= Math.ceil(counted / own);
+    const part = press(g, 'table:name').name!.part!;
+    expect(part.text).toMatch(/^Among the allies at war with your enemies, you field \d+% of the army and carry \d+% of the fighting in the last three months\. Hungary and Slovakia are at war with none of them, and are not counted\.$/); // (Slovakia, Germany's client, was at peace with France all along)
+    expect(part.bars.map((b) => b.nat)).toEqual(['ITA', 'GER']);
+  });
   it('holding still is fading, whatever the enemy does to him, and one blow of his own ends it', () => {
     // (A pretend Britain gave no order for thirty months and was never called out: the enemy's attacks on it, and its sea
     // battles, counted as its fighting, and it was even told that it carried its part.)
@@ -488,6 +521,15 @@ describe('Your word follows you: allies who notice', () => {
     const word = clone(g);
     M.council(word).pledges.push({ id: 99, by: 'ITA', to: 'GER', kind: 'lend', deal: 99, made: word.turn, first: word.turn + 3, last: word.turn + 6, at: 9, n: 2, size: 200 } as Pledge);
     expect(A.partsOf(word)!.quiet).toBe(0);
+    // (A favor he owes, to be named later, is not: nor is saying yes on the day it is called in. A pretend Italy that owed
+    // Germany a favor counted as carrying two attacks' worth of the war for up to a year, and could not fade meanwhile.)
+    const owes = clone(g), was = A.partsOf(g)!;
+    M.council(owes).pledges.push({ id: 98, by: 'ITA', to: 'GER', kind: 'favor', deal: 98, made: owes.turn - 2, first: owes.turn - 2, last: owes.turn + 10 } as Pledge);
+    expect(A.partsOf(owes)).toMatchObject({ light: true, quiet: 8, blow: was.blow });
+    expect(A.partsOf(owes)!.all[0].work).toBe(was.all[0].work);
+    Object.assign(M.council(owes).pledges.at(-1)!, { end: 'kept', ended: owes.turn });
+    expect(A.partsOf(owes)).toMatchObject({ light: true, quiet: 8, blow: was.blow });
+    expect(A.partsOf(owes)!.all[0].work).toBe(was.all[0].work);
     const part = press(g, 'table:name').name!.part!;
     expect([part.badge, part.note]).toEqual(['FADING', 'Your army has struck no blow at an enemy of your alliance for 8 months. An ally that is hard pressed may call on you. One whose war goes well will not mind.']);
   });
@@ -731,7 +773,7 @@ describe('Your word follows you: the page WHERE YOU STAND', () => {
     expect(t).toMatchObject({ open: 'name', kicker: 'WHERE YOU STAND  ·  NOVEMBER 1939', title: 'How the world sees Britain' });
     expect(n.counts.friend + n.counts.neutral + n.counts.enemy).toBe(N.viewers(g).length);
     expect(n.counts.enemy).toBe(1);
-    expect(n.tabs.map((b) => b.label)).toEqual(['Who matters', 'Your allies', 'Standing aside', 'At war with you']);
+    expect(n.tabs.map((b) => b.label)).toEqual(['Who matters', 'Your allies', 'Standing aside', 'At war with you', 'What you did']);
     expect(n.rows.map((r) => r.v)).toEqual([...n.rows.map((r) => r.v)].sort((a, b) => b - a));
     expect(n.rows.find((r) => r.nat === 'FRA')).toMatchObject({ tag: 'ALLY', regard: 'friend' });
     expect(n.rows.at(-1)).toMatchObject({ nat: 'GER', tag: 'AT WAR', regard: 'enemy' });
@@ -756,6 +798,37 @@ describe('Your word follows you: the page WHERE YOU STAND', () => {
     expect(n.record.map((d) => [d.text, d.good, d.fades])).toEqual([['Germany called for help, and you said nothing.', false, 'Forgotten by May 1941.'], ['Germany called for help, and you said nothing.', false, 'Forgotten by May 1941.']]);
     expect(press(g, 'table:name:tab:foes').name!.rows).toEqual([]);
     expect(press(g, 'table:name:tab:allies').name!.rows.map((r) => r.nat).sort()).toEqual(['GER', 'SVK']);
+  });
+  it('"What you did" lists every deed still remembered in the ladder\'s place, and keeps the country he was reading', () => {
+    // (A pretend Britain's page had room for the newest deed only under the Soviet Union's long card: its two broken
+    // promises to that country were out of sight on the page that judged it for them.)
+    const g = seat(italy);
+    for (let k = 0; k < 4; k++) { N.note(g, 'kept', ['GER']); g.turn++; }
+    N.note(g, 'broke', ['SVK']); g.turn++;
+    for (let k = 0; k < 3; k++) { N.note(g, 'silent', ['GER']); g.turn++; }
+    const page = press(g, 'table:name:pick:GER').name!;
+    // (Under a country, the newest six; the page draws as many of them as it has room for.)
+    expect([page.record.length, page.all.length, page.rows.length > 0]).toEqual([6, 0, true]);
+    const n = press(g, 'table:name:tab:deeds').name!;
+    expect(n.tabs.filter((b) => b.on).map((b) => b.label)).toEqual(['What you did']);
+    expect(n.rowsHead).toBe('ALL THAT THE WORLD STILL REMEMBERS OF YOU, THE NEWEST FIRST');
+    expect([n.rows.length, n.record.length, n.all.length]).toEqual([0, 0, 8]);
+    expect(n.all.map((d) => d.text)).toEqual([...Array(3).fill('Germany called for help, and you said nothing.'), 'You broke your word to Slovakia.', ...Array(4).fill('You kept your word to Germany.')]);
+    expect(n.all.map((d) => d.good)).toEqual([false, false, false, false, true, true, true, true]);
+    expect(n.all.every((d) => d.left > 0 && d.left <= 1 && /^(Forgotten by|Fades by|Never quite)/.test(d.fades))).toBe(true);
+    // (The country he was reading stays beside it, also one that "Who matters" does not list; another chip brings the ladder back.)
+    expect(n.pick!.nat).toBe('GER');
+    press(g, 'table:name:tab:allies'); press(g, 'table:name:pick:SVK');
+    expect(press(g, 'table:name:tab:deeds').name!.pick!.nat).toBe('SVK');
+    const back = press(g, 'table:name:tab:main').name!;
+    expect([back.all.length, back.record.length, back.rows.length > 0]).toEqual([0, 6, true]);
+    // (Nothing done yet: the page says so in the list's head, and draws no list.)
+    const fresh = seat(britain), none = press(fresh, 'table:name:tab:deeds').name!;
+    expect([none.rowsHead, none.all, none.rows, none.pick !== null]).toEqual(['NOTHING YET. WHAT YOU PROMISE, AND WHETHER YOU KEEP IT, IS WRITTEN DOWN HERE', [], [], true]);
+    // (Reading it writes nothing into the war.)
+    const before = JSON.stringify(fresh.goodname ?? null);
+    press(fresh, 'table:name:tab:deeds');
+    expect(JSON.stringify(fresh.goodname ?? null)).toBe(before);
   });
   it('nothing that cannot be taken back happens without a question, and the question says what comes of it', () => {
     const g = seat(britain);

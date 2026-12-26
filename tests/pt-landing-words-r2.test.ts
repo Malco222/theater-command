@@ -177,7 +177,7 @@ describe('mend 2: a fought landing says its chance, what failure costs, and the 
       const text = card.lines.join('\n');
       expect(text).toMatch(/about \d+% to take Malta|your staff is sure of it|your staff gives it no chance/);
       expect(text).not.toMatch(/about (0|100)% to take/);
-      expect(text).toMatch(/(If it is thrown back|Thrown back, as it will be): you lose about [\d,]+ men, and Malta is not taken\.|It should carry: you lose about [\d,]+ men in the fight for the beach\./);
+      expect(text).toMatch(/(If it is thrown back|Thrown back, as your staff expects): you lose about [\d,]+ men, and Malta is not taken\.|It should carry: you lose about [\d,]+ men in the fight for the beach\./);
     }
   });
 });

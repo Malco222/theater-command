@@ -490,8 +490,8 @@ int main(int Count, char** Given)
 		const std::string Looks = ShipFile::Text(Source + "/Battle/ShipLooks.cpp"), LooksHead = ShipFile::Text(Source + "/Battle/ShipLooks.h");
 		Check(Has(Sea, "bShipScars = SeaLookSwitches::TakeOnOffWhere(SeaLook, \"TheaterSeaShipScars=\", bFineShips, &bRefused);") && Has(Switches, "{ \"TheaterSeaShipScars=\", \"0\", \"with FineShips\",")
 			&& Has(Rows, "TEXT(\"shipscars\"), EKind::Launch,") && Has(Rows, "TEXT(\"-TheaterSeaShipScars=1\"),"), "the scars have a switch and a row of their own");
-		Check(Has(LooksHead, "bool bMarks = false;") && Has(Looks, "if (!bMarks || !Lie.Decks)\n\t{\n\t\treturn;\n\t}") && Has(Stage, "Looks.KeepMarks(ScarredSteel());") && Has(Stage, "if (ScarredSteel())\n\t{\n\t\tLayScars(Now);\n\t}"),
-			"without them no mark is kept and none is laid");
+		Check(Has(LooksHead, "bool bMarks = false;") && Has(Looks, "if (!bMarks || !Lie.Decks)\n\t{\n\t\treturn;\n\t}") && Has(Stage, "Looks.KeepMarks(ScarredSteel());") && Has(Stage, "if (ScarredSteel() || bGunsOut)\n\t{\n\t\tLayScars(Now);\n\t}") && Has(Stage, "if (!ScarredSteel())"),
+			"without them no mark is kept and none is laid (the guns that are out go through the same queue)");
 		Check(Has(Stage, "!bWornSteel ? 0.0f :"), "and a ship that is scarred and not worn keeps her clean paint");
 	}
 

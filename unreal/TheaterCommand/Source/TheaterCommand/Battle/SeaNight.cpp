@@ -184,6 +184,20 @@ void FSeaNight::Tick(const SeaShow::Show& Show, double Now, bool bSkip, const FV
 	}
 	SeaNight::FrameOf(Show, Read);
 	Read.T = Now;
+	if (Room.Lamp)
+	{
+		const double U = Room.UnitsPerMetre;
+		for (SeaNight::ShipIn& Ship : Read.Ships)
+		{
+			FVector Port, Starboard;
+			if (Reckoned.Burns(Ship.Key) && Room.Lamp(Ship.Key, false, Port) && Room.Lamp(Ship.Key, true, Starboard))
+			{
+				Ship.bOwnLamps = true;
+				Ship.OwnLamps[0] = SeaNight::P3(Port.Y / U, Port.X / U, Port.Z / U);
+				Ship.OwnLamps[1] = SeaNight::P3(Starboard.Y / U, Starboard.X / U, Starboard.Z / U);
+			}
+		}
+	}
 	Reckoned.Step(Read);
 	if (!Reckoned.IsOn() || (Reckoned.Beams().empty() && Reckoned.Stars().empty()))
 	{

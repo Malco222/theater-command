@@ -297,6 +297,8 @@ export class AirSim implements BattleSim<AirUnit> {
   private pool: Map<number, number> | null = null;
   /** In a fight for the sky, the losses each side can deal over the battle (arm), by which the defence keeps up (drawIn). */
   private sky: { att: number; def: number } | null = null;
+  /** The part of a defending fighter's fight that is for bombers (arm). */
+  private onBoxes = 0;
   /** The escorts that have fought the defence, each with the box it was escorting: one fought out still counts over it (tied). */
   private foughtFor = new Map<number, number>();
   /**
@@ -1810,6 +1812,7 @@ export class AirSim implements BattleSim<AirUnit> {
     this.pool = def.some((u) => u.def === 'escort') && D > 0 ? new Map(def.map((u) => [u.id, this.weight(u, u.n0)])) : null;
     // A sky a sweep has come to win: what each side has to give, by which the defence keeps up with the raiders (drawIn).
     this.sky = !boxes.length && A > 0 && D > 0 ? { att: toEscort * full, def: onFighters * full } : null;
+    this.onBoxes = onBombers + onFighters > 0 ? onBombers / (onBombers + onFighters) : 0;
     for (const u of this.units) u.kit0 = u.kit.ftr + u.kit.bmr;
     // The card's weights (assessAir): the escort counted L.escort times over, the bombers' own defence of the month.
     const escort = P.law.escort ?? 1, own = P.law.guns ?? P.bomberDefence;
@@ -1881,13 +1884,48 @@ export class AirSim implements BattleSim<AirUnit> {
     return !!o && o.air === 'bmr' && o.side === b.side && flying(o) && Math.abs(o.band - b.band) <= 1 && dist(o.x, o.y, b.x, b.y) <= SKY.escort.near;
   }
 
-  /** A fighter group's fight left, and home once all but SKY.spent of it is gone. */
+  /**
+   * A fighter group's fight left, and home once all but SKY.spent of it is gone. Also once it only follows bombers on their
+   * way home and can bring no more of them down (follows): until 26 December 2026 such a group sat on the box to the edge
+   * of the map, shooting nobody down, and held the battle open for as long, up to a quarter of an hour of the player's
+   * time (the air battle tester).
+   */
   private tire(u: AirUnit): void {
     u.vig = u.kit0 > 0 ? (u.kit.ftr + u.kit.bmr) / u.kit0 : 1;
-    if (u.vig < SKY.spent && u.job.do !== 'home') {
+    if ((u.vig < SKY.spent || this.follows(u)) && u.job.do !== 'home') {
       u.job = { do: 'home' };
       this.say('air:spent', u, told(this.called(u), '{N} [has|have] fought [itself|themselves] out and [breaks|break] off for home.'));
     }
+  }
+
+  /**
+   * Once the last bombers have bombed or turned back: a defender in contact with nobody but them, which can bring no more
+   * of them down. Its share for bombers is fought out, or each of those boxes has lost the most the card lets a box lose
+   * (law.most). While any bomber is still on its way in, a defender keeps what it has for that one.
+   */
+  private follows(u: AirUnit): boolean {
+    if (u.side !== 'def' || !this.onBoxes || !u.contacts.length || !this.allHomeward()) return false;
+    const out = u.kit.bmr <= SKY.spent * u.kit0 * this.onBoxes, most = this.place.law.most;
+    return u.contacts.every((id) => {
+      const b = this.unit(id);
+      return !b || (b.air === 'bmr' && (out || most * b.n0 <= b.n0 - b.n));
+    });
+  }
+
+  /** Every bomber still up has bombed or turned back. */
+  private allHomeward(): boolean {
+    return this.units.every((b) => b.side !== 'att' || b.air !== 'bmr' || off(b) || b.dropped > 0 || !!b.jettisoned || b.job.do === 'home' || b.state === 'routing');
+  }
+
+  /**
+   * The last pass. With the last bombers on their way home, all the defence in the air has left for them may not be half an
+   * aircraft: a lone night fighter behind 900 bombers held a raid open for two minutes on the rules' clock, over eight of
+   * the player's, with nothing falling (the air battle tester, 26 December 2026). Then what it would still have dealt is
+   * dealt in one pass (SKY.last of it), and it breaks off by follows: the bill stays the same on the whole.
+   */
+  private lastPass(): boolean {
+    if (!this.onBoxes || !this.allHomeward()) return false;
+    return this.units.reduce((t, f) => t + (f.side === 'def' && f.air === 'ftr' && !off(f) && !away(f) ? f.kit.bmr : 0), 0) < 0.5;
   }
 
   /**
@@ -1954,6 +1992,7 @@ export class AirSim implements BattleSim<AirUnit> {
       this.owedBy.set(v.id, m);
     };
     const more = this.drawIn(live, (u) => foes(u, 'ftr').length > 0);
+    const last = this.lastPass();
     for (const u of live) {
       // (A raid on troops: a group fought out against the fighters that has gone down on the troops has no fight left to give.)
       if (u.air !== 'ftr' || !u.contacts.length || u.kit0 <= 0 || away(u) || (u.job.do === 'strafe' && u.vig < SKY.spent)) continue;
@@ -1971,8 +2010,9 @@ export class AirSim implements BattleSim<AirUnit> {
       }
       // On bombers: the same, and harder on a box with less than its share of the escort by it.
       if (Bs.length && u.kit.bmr > 0) {
-        const spend = u.kit.bmr * burn * pace(u, 'bmr');
-        u.kit.bmr -= spend;
+        const slow = u.kit.bmr * burn * pace(u, 'bmr'), quick = last && u.side === 'def' && !F.length;
+        const spend = quick ? u.kit.bmr * SKY.last : slow;
+        u.kit.bmr -= quick ? u.kit.bmr * (1 - SKY.spent) : slow;
         const nB = sum(Bs);
         for (const b of Bs) {
           const most = P.law.most * b.n0 - (b.n0 - b.n) - b.owed;
@@ -1981,7 +2021,7 @@ export class AirSim implements BattleSim<AirUnit> {
           covers.set(b.id, cover);
           const k = Math.min(most, spend * (b.n / Math.max(1, nB)) * cover * Math.min(2, this.edge(u)) * (this.vetHold.get(b.id) ?? 1) * (this.night ? this.night.fighters(this.night.of(b.id)) : 1));
           owe(b, u.id, k);
-          u.fire.push({ on: b.id, rate: k / dt, ...(this.passes.has(`${u.id}:${b.id}`) ? { pass: this.passes.get(`${u.id}:${b.id}`) } : {}) });
+          u.fire.push({ on: b.id, rate: (quick ? (k * slow) / spend : k) / dt, ...(this.passes.has(`${u.id}:${b.id}`) ? { pass: this.passes.get(`${u.id}:${b.id}`) } : {}) });
           if (cover > 1.2) b.mor = clamp01(b.mor - SKY.morale.alone * dt);
         }
       }
@@ -2923,7 +2963,11 @@ export class AirSim implements BattleSim<AirUnit> {
     const bombers = att.filter((u) => u.air === 'bmr');
     // (A raid on troops is not over while its fighters are still going down on them.)
     if (this.troops && att.some((u) => !off(u) && u.job.do === 'strafe')) return false;
-    return !fighting && (bombers.length ? bombers.every(done) : att.every(done));
+    // A fight for the sky is over once nobody is left to fight for it: every defender down, gone or on its way home, none
+    // still to take off. Until 26 December 2026 the sweep then circled an empty sky until its fuel ran out, up to 25
+    // minutes of the player's time (the air battle tester); the verdict goes by the losses, so it is the same.
+    const swept = !bombers.length && this.place.mission === 'superiority' && this.units.every((u) => u.side !== 'def' || done(u));
+    return !fighting && (bombers.length ? bombers.every(done) : swept || att.every(done));
   }
 
   private end(dt: number): void {

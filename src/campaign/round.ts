@@ -55,7 +55,7 @@ import { lookAt } from './look';
 import { marchOf } from './marches';
 import { fieldCtrl } from './siege';
 import { waitsForStorm } from './stormwait';
-import { canOrder, humanUp, onEve, reach } from './turn';
+import { canOrder, humanUp, onEve } from './turn';
 import type { Corps, Game } from './types';
 
 const key = (id: number): string => `stood:${id}`;
@@ -106,8 +106,9 @@ function couldStand(g: Game, c: Corps): boolean {
 function standNow(g: Game, c: Corps): boolean {
   if (!canOrder(g, c) || c.kind === 'fort' || c.town !== undefined || c.ap <= 0) return false;
   if (c.digs || c.job || marchOf(g, c) >= 0) return false;
-  // A corps that has marched part of its month is in the round only while there is somewhere it can still go.
-  return fresh(c) || reach(g, c).size > 0;
+  // (Until 26 December 2026 this asked, of a corps that had marched part of its month, whether its reach held any place: it
+  // always holds the one it stands in, so the answer was always yes, and the reach was worked out for nothing.)
+  return true;
 }
 
 /** A corps of the player's that still wants an order this month. */

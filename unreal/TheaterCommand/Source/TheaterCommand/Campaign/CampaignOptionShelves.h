@@ -121,7 +121,7 @@ namespace OptionShelves
 			{ TEXT("retoolsrule"), TEXT("rivals") }, { TEXT("stafffogrule"), TEXT("rivals") }, { TEXT("openingsrule"), TEXT("rivals") }, { TEXT("rousedrule"), TEXT("rivals") }, { TEXT("armclockrule"), TEXT("rivals") }, { TEXT("noscriptrule"), TEXT("rivals") }, { TEXT("rivalrule"), TEXT("rivals") },
 			{ TEXT("capturedrule"), TEXT("rivals") }, { TEXT("foreseenrule"), TEXT("rivals") }, { TEXT("roadsrule"), TEXT("rivals") },
 			{ TEXT("postsrule"), TEXT("rivals") }, { TEXT("coastheldrule"), TEXT("rivals") }, { TEXT("twooceansrule"), TEXT("rivals") }, { TEXT("secondfrontrule"), TEXT("rivals") }, { TEXT("ownarmyrule"), TEXT("rivals") }, { TEXT("hitbackrule"), TEXT("rivals") }, { TEXT("colonyhelprule"), TEXT("rivals") }, { TEXT("sidewarrule"), TEXT("rivals") }, { TEXT("shipsoutrule"), TEXT("rivals") },
-			{ TEXT("isleguardrule"), TEXT("rivals") }, { TEXT("nextwarrule"), TEXT("rivals") }, { TEXT("fleetfrontrule"), TEXT("rivals") }, { TEXT("islekeeprule"), TEXT("rivals") }, { TEXT("farquayrule"), TEXT("rivals") }, { TEXT("openfrontrule"), TEXT("rivals") },
+			{ TEXT("isleguardrule"), TEXT("rivals") }, { TEXT("nextwarrule"), TEXT("rivals") }, { TEXT("fleetfrontrule"), TEXT("rivals") }, { TEXT("islekeeprule"), TEXT("rivals") }, { TEXT("farquayrule"), TEXT("rivals") }, { TEXT("farsailrule"), TEXT("rivals") }, { TEXT("openfrontrule"), TEXT("rivals") },
 			// (how the units look, on their cards and in battle)
 			{ TEXT("r2:ownmachines"), TEXT("armies") }, { TEXT("r2:cardpaint"), TEXT("armies") },
 			// ---- THE AIR (THE CAMPAIGN MAP would have grown to 41 rows on 26 December 2026, with the real warships: how a raid looks on the map stands with the raids)
@@ -142,12 +142,12 @@ namespace OptionShelves
 			// ---- BATTLE EFFECTS (the weather over a battle; BATTLE LOOKS had grown to 42 rows on 24 December 2026)
 			{ TEXT("r2:wind"), TEXT("effects") }, { TEXT("r2:cloudshadows"), TEXT("effects") }, { TEXT("r2:sunshafts"), TEXT("effects") },
 			{ TEXT("r2:screenfilm"), TEXT("effects") }, // (the sun's, the fire's and the smoke screens')
-			{ TEXT("r2:openhatches"), TEXT("battle") }, { TEXT("r2:whitewash"), TEXT("battle") }, // (a tank's own, close up; back on BATTLE LOOKS, which has room again, 26 December 2026)
-			{ TEXT("r2:loosesoil"), TEXT("battle") }, { TEXT("r2:lowsunshade"), TEXT("battle") }, { TEXT("r2:ruinash"), TEXT("battle") }, // (the ground itself: they made room on BATTLE EFFECTS for the filmed shots and the tanks' smoke)
+			{ TEXT("r2:openhatches"), TEXT("battle") }, { TEXT("r2:whitewash"), TEXT("battle") }, { TEXT("r2:anyyear"), TEXT("battle") }, { TEXT("r2:allmarks"), TEXT("battle") }, { TEXT("r2:realmarks"), TEXT("battle") }, // (a tank's own, close up; back on BATTLE LOOKS, which has room again, 26 December 2026)
+			{ TEXT("r2:loosesoil"), TEXT("fields") }, { TEXT("r2:lowsunshade"), TEXT("battle") }, { TEXT("r2:ruinash"), TEXT("fields") }, // (the ground itself; they made room on BATTLE LOOKS for the three rows of the tanks' coats and marks)
 			{ TEXT("r2:hotscraps"), TEXT("effects") }, { TEXT("r2:launchers"), TEXT("effects") }, { TEXT("r2:tanksmoke"), TEXT("effects") }, // (what a shell leaves in the ground, and what it throws)
 			{ TEXT("r2:filmsky"), TEXT("effects") }, { TEXT("r2:hours"), TEXT("effects") }, { TEXT("r2:falling"), TEXT("effects") }, { TEXT("r2:fallingsnow"), TEXT("effects") }, { TEXT("r2:longshadows"), TEXT("effects") }, // (the sky's)
 			// (and the smoke, fire and wreckage of a battle at sea: THE SEA had grown to 41 with the living crews, 25 December 2026)
-			{ TEXT("r2:seafire"), TEXT("effects") }, { TEXT("r2:seastruck"), TEXT("effects") }, { TEXT("r2:seagunsmoke"), TEXT("effects") }, { TEXT("r2:seawreckage"), TEXT("effects") }, { TEXT("r2:seamagazine"), TEXT("effects") }, { TEXT("r2:seafling"), TEXT("effects") }, { TEXT("r2:seaspray"), TEXT("effects") }, { TEXT("r2:hullsea"), TEXT("effects") }, { TEXT("r2:sinkfoam"), TEXT("effects") }, { TEXT("r2:seasplashes"), TEXT("effects") }, { TEXT("r2:splashfilm"), TEXT("effects") }, { TEXT("r2:seatorpedo"), TEXT("effects") },
+			{ TEXT("r2:seafire"), TEXT("effects") }, { TEXT("r2:seastruck"), TEXT("effects") }, { TEXT("r2:seagunsmoke"), TEXT("effects") }, { TEXT("r2:seafunnels"), TEXT("effects") }, { TEXT("r2:seawreckage"), TEXT("effects") }, { TEXT("r2:seamagazine"), TEXT("effects") }, { TEXT("r2:seafling"), TEXT("effects") }, { TEXT("r2:seaspray"), TEXT("effects") }, { TEXT("r2:hullsea"), TEXT("effects") }, { TEXT("r2:sinkfoam"), TEXT("effects") }, { TEXT("r2:seasplashes"), TEXT("effects") }, { TEXT("r2:splashfilm"), TEXT("effects") }, { TEXT("r2:seatorpedo"), TEXT("effects") },
 		};
 		OutCount = UE_ARRAY_COUNT(List);
 		return List;
@@ -170,8 +170,8 @@ namespace OptionShelves
 	/**
 	 * (Release 2, tc.UI.OptionBrief; the Mac's pictures of 23 December 2026: under a heading the page showed four switch
 	 * cards, each a wall of ten to thirteen lines of small type, and a plate "8 MORE" for a shelf of twelve.) What a
-	 * switch's card says of it at a glance: the beginning of its words, kept to one line of the card's typewriter face,
-	 * Room letters at most. Its first sentence whole where that has the room; else the words that fit, and three full
+	 * switch's card says of it at a glance: the beginning of its words, kept to the lines the page gives it (Room letters
+	 * at most). Its first sentence whole where that has the room; else the words that fit, and three full
 	 * stops. The words in full are the card's tip, read by resting the pointer on it.
 	 */
 	inline FString Brief(const FString& Blurb, int32 Room)
@@ -190,7 +190,7 @@ namespace OptionShelves
 		{
 			return Blurb.Left(Ends);
 		}
-		// Too long for the line: cut after the last whole word that leaves room for the three full stops.
+		// Too long: cut after the last whole word that leaves room for the three full stops.
 		int32 Cut = Room - 3;
 		for (int32 Spot = Cut; Spot > 0; --Spot)
 		{
@@ -265,5 +265,31 @@ namespace OptionShelves
 			}
 		}
 		return Find(TEXT("other"));
+	}
+
+	/**
+	 * A row's name as its card shows it under an open shelf (26 December 2026): "Battle looks: tank markings" stood under
+	 * the heading BATTLE LOOKS, thirty times on one shelf, and many a name took a second line for it. The subject before
+	 * the colon goes where the heading already says it, and what is left begins with a capital. Everything else that reads
+	 * a row's name (Of, the log, the notices) reads it whole.
+	 */
+	inline FString Plain(const FString& ShelfKey, const FString& Name)
+	{
+		static const TCHAR* const Said[][2] = {
+			{ TEXT("map"), TEXT("Map: ") }, { TEXT("month"), TEXT("Map: ") }, { TEXT("speed"), TEXT("Speed: ") },
+			{ TEXT("sea"), TEXT("Sea looks: ") }, { TEXT("sea"), TEXT("Sea battles: ") }, { TEXT("sea"), TEXT("Battle looks: ") },
+			{ TEXT("air"), TEXT("Air looks: ") }, { TEXT("air"), TEXT("Air battles: ") },
+			{ TEXT("battle"), TEXT("Battle looks: ") }, { TEXT("fields"), TEXT("Battle looks: ") }, { TEXT("fields"), TEXT("Battle fields: ") },
+			{ TEXT("effects"), TEXT("Battle looks: ") }, { TEXT("effects"), TEXT("Battle effects: ") },
+		};
+		for (const auto& Each : Said)
+		{
+			if (ShelfKey == Each[0] && Name.StartsWith(Each[1], ESearchCase::CaseSensitive))
+			{
+				const FString Rest = Name.Mid(FCString::Strlen(Each[1]));
+				return Rest.Left(1).ToUpper() + Rest.Mid(1);
+			}
+		}
+		return Name;
 	}
 }

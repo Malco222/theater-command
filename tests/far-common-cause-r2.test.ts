@@ -11,7 +11,7 @@ import '../unreal/TheaterCommand/Rules/campaign-bridge';
 type Call = (...a: unknown[]) => unknown;
 const TC = (): Record<string, Call> => (globalThis as unknown as { TC: Record<string, Call> }).TC;
 interface View { todo: { k: string; t: string; tip: string }[] }
-interface Office { path: { lead: string; options: { id: string; ok: boolean }[] } }
+interface Office { path: { lead: string; options: { id: string; ok: boolean; text: string }[] } }
 let base: Game;
 
 beforeAll(() => {
@@ -43,6 +43,8 @@ describe('a player\'s China beside the Allies', () => {
     const path = (TC().diplomacy() as Office).path;
     expect(path.lead).toContain('Britain is at war with Japan, as you are.');
     expect(path.options.find((o) => o.id === 'allies')?.ok).toBe(true);
+    // (China has its war already: the side's words never say that it is at war with nobody.)
+    expect(path.options.find((o) => o.id === 'allies')?.text).toMatch(/It brings no new war until you declare it or the Axis does\.$/);
   });
 
   it('stands with them of itself when nobody leads it', () => {

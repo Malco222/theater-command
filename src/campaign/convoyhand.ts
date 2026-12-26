@@ -14,7 +14,7 @@
 // Off (a campaign without the flag 'convoyBattle'), nothing here offers anything and the seam is never asked.
 
 import { CONVOY_BATTLE, convoyField, convoyRules, type ConvoyFought, type ConvoyMeeting } from './navy';
-import { loadGame, saveGame } from './save';
+import { copyGame } from './save';
 import { passMonth } from './turn';
 import type { Game } from './types';
 
@@ -45,7 +45,7 @@ export const closeMonth = (g: Game): void => { passMonth(g); };
  */
 export function convoyAhead(g: Game, close: (copy: Game) => void = closeMonth): ConvoyAhead[] {
   if (!convoyRules(g) || !g.human) return [];
-  const copy = loadGame(saveGame(g));
+  const copy = copyGame(g);
   if (!copy) return [];
   const out: ConvoyAhead[] = [];
   const human = g.human, before = convoyField.fought;

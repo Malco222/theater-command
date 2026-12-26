@@ -734,6 +734,8 @@ export const LAND = {
    * bill charges for the result it hands back (the design director, b356; tests/battle-land.test.ts).
    */
   spent: { att: 0.13, def: 0.18 } as Record<'att' | 'def', number>,
+  /** Luck like real battles: an army whose day ends with less than this worn away is called off early, and the words say so. */
+  early: 0.06,
   /**
    * But not while more than this share of its power stands fresh or has not fought: one worn block never takes a fresh
    * army with it (ruling 226(2), b476(1)).

@@ -1,4 +1,4 @@
-// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of 9296c09ca 2026-12-26. Do not edit: run Tools/build_land_rules.sh.
+// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of a13a12279 2026-12-26. Do not edit: run Tools/build_land_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -925,6 +925,8 @@
      * bill charges for the result it hands back (the design director, b356; tests/battle-land.test.ts).
      */
     spent: { att: 0.13, def: 0.18 },
+    /** Luck like real battles: an army whose day ends with less than this worn away is called off early, and the words say so. */
+    early: 0.06,
     /**
      * But not while more than this share of its power stands fresh or has not fought: one worn block never takes a fresh
      * army with it (ruling 226(2), b476(1)).
@@ -3512,6 +3514,7 @@
       if (BRIGADES.includes(nat)) return `${o} Armoured Brigade`;
       return `${o} Tank Regiment`;
     }
+    if (kind === "art") return nat === "GER" ? `Artillerie-Regiment ${n}` : `${o} Artillery Regiment`;
     const arm = kind === "mtn" ? "Mountain" : kind === "cav" ? "Cavalry" : kind === "mot" ? kindWord(nat, "mot", ym) : kind === "eng" ? "Engineer" : "Infantry";
     if (BRIGADES.includes(nat)) return `${o} ${arm} Brigade`;
     if (nat === "GER") {
@@ -6094,6 +6097,13 @@
       /** Each side's tanks standing this step, and each block's most dangerous men (its guns), worked out once a step. */
       __publicField(this, "tankMemo", { t: -1, at: {} });
       __publicField(this, "priMemo", /* @__PURE__ */ new Map());
+      /**
+       * The vehicles that go with a block (its cars, its AA and its light ones together), when each shot is one gun's
+       * (clearline): how many there are, how many still stand, and from when the next may fall. They fall in the block's
+       * share as before, but one at a time and no quicker than a gun loads: three squads of one each all came to their half
+       * in the same tick, and three vehicles 85 m apart blew up at once (the land testers' FILMS2-5, 26 December 2026).
+       */
+      __publicField(this, "companies", /* @__PURE__ */ new Map());
       /** The way what goes with a block trails it (TRAIL), by the block's id. */
       __publicField(this, "trails", /* @__PURE__ */ new Map());
       // ---- Each step ----------------------------------------------------------------------------------------------------
@@ -6373,6 +6383,8 @@
      * at half its figures), each to a round from the enemy owed most for its harm.
      */
     addEscorts(u) {
+      const C = this.clearline ? { u, first: [], left: Infinity, next: 0 } : void 0;
+      this.companies.delete(u.id);
       for (const what of ["cars", "aa", "light"]) {
         const key = -(u.id + 1) - (what === "cars" ? 1e6 : what === "aa" ? 2e6 : 3e6);
         this.squads.delete(key);
@@ -6382,13 +6394,15 @@
         this.trails.set(u.id, { u, h: u.face, x: u.x, y: u.y, off: 0 });
         const c = models.length, base = DR.mech.base + (what === "cars" ? 100 : what === "aa" ? 200 : 300), L2 = DR.light;
         const reach = what === "cars" ? DR.cars.ahead + DR.cars.side + 40 : what === "aa" ? DR.aa.back + DR.aa.battery + 40 : Math.max(L2.ahead + L2.side, L2.back + L2.run) + 40;
-        const v = Object.create(u);
+        const v = Object.create(u), from = C?.first.length ?? 0;
+        for (let i = 0; C && i < c; i++) C.first.push(roll(this.seed, u.id, base + i, 240));
         Object.defineProperties(v, {
           // (no foot's drill nor a tank block's reads them: a battery's kind, with no guns)
           kind: { value: "art", enumerable: true },
           team: { value: void 0, enumerable: true },
           figures0: { value: base + c, enumerable: true },
-          figures: { get: () => u.figures <= 0 ? 0 : base + Math.min(c, Math.round(c * u.figures / Math.max(1, u.figures0))), enumerable: true },
+          // (one after another, whichever squad they are of: company)
+          figures: { get: () => C ? base + this.upOf(C, from, c) : u.figures <= 0 ? 0 : base + Math.min(c, Math.round(c * u.figures / Math.max(1, u.figures0))), enumerable: true },
           tray: { value: c, enumerable: true },
           w: { get: () => u.w + 2 * reach, enumerable: true },
           d: { get: () => u.d + 2 * reach, enumerable: true }
@@ -6461,6 +6475,27 @@
           m.slotAt = s;
         });
         this.squads.set(key, sq);
+      }
+      if (!C?.first.length) return;
+      const lots = [...C.first].sort((p, q) => p - q);
+      C.first = C.first.map((q) => lots.indexOf(q));
+      C.left = C.first.length;
+      this.companies.set(u.id, C);
+    }
+    /** How many of the c vehicles from the one on still stand. */
+    upOf(C, from, c) {
+      let up = 0;
+      for (let i = from; i < from + c; i++) if (C.first[i] < C.left) up++;
+      return up;
+    }
+    /** Each step, before the blocks' drill: the next of a block's vehicles owed to its losses may fall. */
+    company() {
+      const t = this.b.t;
+      for (const C of this.companies.values()) {
+        const u = C.u, n = C.first.length, stand = u.figures <= 0 ? 0 : Math.min(n, Math.round(n * u.figures / Math.max(1, u.figures0)));
+        if (C.left <= stand || t < C.next) continue;
+        C.left--;
+        C.next = t + OWN_LINE.reload * (1 + roll(this.seed, u.id, C.left, 241));
       }
     }
     trail(u) {
@@ -6779,6 +6814,7 @@
       let old = 0;
       while (old < this.shots.length && this.shots[old].t < t - DR.rounds.keep) old++;
       if (old) this.shots.splice(0, old);
+      if (this.companies.size) this.company();
       this.hullGrid = this.hullsNow();
       if (this.houses && this.hullGrid) this.houses.hulks(this.hulksNow(this.hullGrid));
       if (this.ford) this.deckBook();
@@ -7556,7 +7592,7 @@
       const own = sq.of !== void 0 ? Object.getPrototypeOf(u) : u;
       for (const m of sq.men) {
         if (m.j !== void 0 || m.fell !== void 0 || m.doom !== void 0 || m.k < u.figures) continue;
-        if (u.state === "withdrawn" || u.state === "gone" && u.figures > 0) continue;
+        if (u.state === "withdrawn" || u.state === "gone" && (sq.esc ? own : u).figures > 0) continue;
         if (u.state === "gone" && (own.y < 0 || own.y > this.b.field.h)) continue;
         const key = u.id + ":" + m.k, by2 = this.byOf.get(key), shell = this.shellKills.delete(key);
         this.byOf.delete(key);
@@ -15474,9 +15510,9 @@
     _hold: "No army quits before it has lost this share of its strength, nor fights on past the second.",
     hold: [0.02, 0.45],
     _middle: "The middle of the two breaking points. 'level' is the size they share, set so that a beaten army's average loss stays where it was (17 in 100 for an attack, 21 for a defence). 'attack' is the attack's part of the difference that carries the card's chance (the defence has the rest). So an army attacking against the odds, or holding against them, stands for more than one with everything on its side: a strong army called off at the first check has lost a small share, as in the record and as the staff's own bill has it (0.14 over the odds). 'held' keeps a middle inside sense, 'chance' the card's chances it is read for.",
-    middle: { level: 0.131, attack: 0.512, held: [0.025, 0.42], chance: [0.03, 0.97] },
-    _exchange: "Measured on the field, not chosen: how much faster the attack is worn than the defence. Its logarithm is 'even' less 'odds' times the logarithm of the card's odds (1.95: about Lanchester's square, twice the strength wears the enemy nearly four times as fast), and 'ground' what each ground adds that the card does not price. tools/land-luck/run.sh fit prints them; these are from 1,007 battles with line of sight on and the tanks counted on the card, as the game ships, each judged over its whole day (450 seconds with line of sight on, LAND.los.day; the first numbers, of the same date, had judged them at 360, so attacks won more often than the card said). A swamp costs an attack more than the card prices: its tanks crawl.",
-    exchange: { even: 0.154, odds: 1.953, ground: { plains: 0.019, forest: 0.05, hills: 0.073, desert: 0.076, marsh: 0.503, mountain: -7e-3, urban: 0.061 } },
+    middle: { level: 0.127, attack: 0.516, held: [0.025, 0.42], chance: [0.03, 0.97] },
+    _exchange: "Measured on the field, not chosen: how much faster the attack is worn than the defence. Its logarithm is 'even' less 'odds' times the logarithm of the card's odds (2.2: a little over Lanchester's square, twice the strength wears the enemy over four times as fast), and then what the card does not price. 'ground': a desert costs an attack a little more, a swamp an attack on foot less. 'size': times the logarithm of the divisions a side (the two sides' mean) over 'from'; the attack is worn the faster the bigger the two armies are, for the guns behind a long line reach more of it. 'numbers': times the logarithm of the attack's divisions over the defence's; at the same odds many weak divisions melt faster than few strong ones. 'dug': the share of the defence in works. 'mired': in a swamp, the share of the attack that is tanks (they crawl). Without these four, small armies' attacks won 61 in 100 where the card said 52 (the land playtest's ODD3-2, 26 December 2026). tools/land-luck/run.sh fit prints them; these are from 541 battles with every fight rule the game ships: 219 of the usual kind, 216 of one to three divisions a side (measure.ts small), 106 on rare ground (measure.ts rare). Each number lies between what the fit and a plain regression of the wear at a tenth lost said, and the fields' share won stands within 1 in 100 of the card's, small and big.",
+    exchange: { even: 0, odds: 2.21, ground: { plains: -0.03, forest: 0.05, hills: -0.01, desert: 0.2, marsh: -0.24, mountain: 0.02, urban: -0.1 }, size: { from: 5, by: 0.17 }, numbers: 0.22, dug: 0.3, mired: 0.4 },
     _staff: "HAND IT TO THE STAFF in the middle of a fight. They settle it from the same two breaking points: what each army has left against how fast each is being worn, so a battle all but lost cannot be thrown again on fresh luck. 'noise' is what the rest of the day can still change (the spread of the logarithm), 'seen' how much of its breaking point the two armies must have lost between them before the staff go by the fight itself and not the card.",
     staff: { noise: 0.35, seen: 1 },
     _town: "Storming a town itself, which the staff always settle. The middle road, by cause: the walls and the guard are already in the odds, and the men inside have nowhere to go, so an attack is not handed the town by a garrison that quits early, as a field army may; but the stormers themselves may be stopped at any odds. So the low end is the record's (nothing is sure) and the high end is halfway from the old run's 1.15 to the record's 2.74. 1 to 1 wins 38%, 1.5 to 1 59%, 2 to 1 69%, 3 to 1 79%; nothing under 0.62 wins. Before: nothing under 1.04, sure from 1.85.",
@@ -15511,7 +15547,16 @@
     return z >= 0 ? 1 - q : q;
   }
   var cardChance = (odds, dice) => held((dice[1] - 1.2 / Math.max(1e-6, odds)) / (dice[1] - dice[0]), [0, 1]);
-  var exchangeAt = (odds, terrain) => REALLUCK.exchange.even - REALLUCK.exchange.odds * Math.log(held(odds, [0.1, 8])) + (REALLUCK.exchange.ground[terrain] ?? 0);
+  function meetingOf(t) {
+    const divs = (F, of = () => true) => F.reduce((a2, f) => a2 + (of(f) ? Math.max(0.1, f.divs) : 0), 0);
+    const a = Math.max(0.1, divs(t.att.forces)), d = Math.max(0.1, divs(t.def.forces));
+    return { terrain: t.place.terrain, size: (a + d) / 2, numbers: a / d, dug: divs(t.def.forces, (f) => f.dug === true) / d, tanks: divs(t.att.forces, (f) => f.kind === "arm") / a };
+  }
+  function exchangeAt(odds, at) {
+    const X = REALLUCK.exchange, usual = X.even - X.odds * Math.log(held(odds, [0.1, 8])), ground = (t) => X.ground[t] ?? 0;
+    if (typeof at === "string") return usual + ground(at);
+    return usual + ground(at.terrain) + X.size.by * Math.log(held(at.size, [0.5, 24]) / X.size.from) + X.numbers * Math.log(held(at.numbers, [0.125, 8])) + X.dug * at.dug + (at.terrain === "marsh" ? X.mired * at.tanks : 0);
+  }
   var pointAt = (u, middle) => held(middle * Math.exp(REALLUCK.sigma * zOf(held(u, [1e-9, 1 - 1e-9]))), REALLUCK.hold);
   var leftOf = (s, point) => Math.max(2e-3, point * (1 - Math.min(1, Math.max(s.running, s.worn / point))));
   function wearing(att, def, before) {
@@ -15885,14 +15930,18 @@
   var motionOf = (u) => u.team === "snp" ? "foot" : MOTION[u.kind];
   function breakLine(why, who, past = false) {
     if (why.by === "running") return past ? `${who} broke: half of it was running or gone, and the rest would not stand alone.` : `${who} breaks: half of it is running or gone, and the rest will not stand alone.`;
-    return past ? `${who} could take no more: it had lost ${bore(why, true)}.` : `${who} can take no more: it has lost ${bore(why, false)}.`;
+    if (why.early) return past ? `${who} gave up: ${bore(why, true)}.` : `${who} gives up: ${bore(why, false)}.`;
+    return past ? `${who} could take no more: ${bore(why, true)}.` : `${who} can take no more: ${bore(why, false)}.`;
   }
   function bore(why, past) {
     const still = why.stillSteady === "all" ? `, though none of its units ${past ? "had" : "have"} run` : why.stillSteady === "most" ? `, though most of its units still ${past ? "stood" : "stand"} firm` : "";
-    return past ? `more men than it could stand${why.drawn ? " that day" : ""}${still}` : `more men than it can stand${why.drawn ? " today" : ""}${still}`;
+    if (why.early) return past ? `its generals saw no way to win that day${still}` : `its generals see no way to win today${still}`;
+    return past ? `it had lost more men than it could stand${why.drawn ? " that day" : ""}${still}` : `it has lost more men than it can stand${why.drawn ? " today" : ""}${still}`;
   }
-  function warnLine(why) {
-    return why.nearer === "running" ? "Your army is near breaking: nearly half of it is running or gone. FALL BACK saves the worst hit, ALL FALL BACK saves everyone." : `Your army is near breaking: it has lost almost as many men as it can stand${why.drawn ? " today" : ""}. Win it soon, or give ALL FALL BACK.`;
+  function warnLine(why, theirs = 0, falling = false) {
+    const how = why.nearer === "running" ? "nearly half of it is running or gone" : why.early ? "its generals see little chance today" : `it has lost almost as many men as it can stand${why.drawn ? " today" : ""}`;
+    if (falling) return `Your army is near breaking on its way back: ${how}.`;
+    return `Your army is near breaking: ${how}. ${theirs >= 0.75 ? "So is theirs: the first to break loses." : "Win it soon: few armies this worn still get away."}`;
   }
   var LandBattle = class {
     constructor(ticket) {
@@ -17739,6 +17788,10 @@
       if (this.aftermath) {
         const done = this.afterCommand(c, by2);
         if (done !== null) return done;
+      }
+      if (c.do === "land:end" && this.falling[by2] !== null && !this.staffing && this.ticket[by2].human) {
+        this.fightOut();
+        return true;
       }
       if (this.falling[by2] !== null && c.do !== "auto" && c.do !== "dice" && c.do !== "withdrawAll") return false;
       const mine = (ids) => ids.map((i) => this.unit(i)).filter((u) => !!u && u.side === by2 && fighting2(u) && u.kind !== "fort" && !(this.staffing && u.waits && !u.waits.free));
@@ -20830,6 +20883,7 @@
       if (!this.masked(s, as)) return c;
       const rest = { ...c };
       delete rest.ledger;
+      delete rest.early;
       const lv = this.shownLevel(s), w = this.wornShare(s) / lv, r = this.brokenShare(s) / LAND.breaks;
       return { ...rest, bar: Math.round(this.shownBar(s, as) * 1e3) / 1e3, spent: lv, by: "none", nearer: r >= w && r > 0 ? "running" : "worn", holding: false, held: false, heldFor: 0 };
     }
@@ -20853,14 +20907,16 @@
       const mine = this.units.filter((u) => u.side === s), nearer2 = r >= w && r > 0 ? "running" : "worn";
       const on = mine.filter((u) => u.state !== "withdrawn"), p0 = on.reduce((a, u) => a + weightOf(u), 0);
       const steady2 = p0 > 0 ? on.filter((u) => u.state === "steady").reduce((a, u) => a + weightOf(u), 0) / p0 : 0;
+      const drawn = !!this.ticket.reckoning.spread?.real, early = drawn && nearer2 === "worn" && b.worn < LAND.early;
       return {
         side: s,
         bar: r33(b.bar),
         by: Math.max(w, r) < 1 ? "none" : nearer2,
         nearer: nearer2,
+        ...early ? { early: true } : {},
         worn: r33(b.worn),
         spent: this.spentOf(s),
-        ...this.ticket.reckoning.spread?.real ? { drawn: true } : {},
+        ...drawn ? { drawn: true } : {},
         ...this.led ? { ledger: r33(this.ledgerShare(s)) } : {},
         running: r33(b.running),
         breaks: LAND.breaks,
@@ -21137,16 +21193,17 @@
       this.finish(A.winner, A.how, void 0, A.why);
     }
     /**
-     * The player whose army broke ends the battle while it is pursued: the rest of the pursuit is fought out here, at
-     * once, by the same rules, and the result is the one he would have come to by staying and giving no more orders. The
-     * field is left as he last saw it, at the second he left it (the men with it: the drill does not walk), and of what
-     * was said in the time he did not see only the last word is kept.
+     * The player whose army broke ends the battle while it is pursued, or the one whose whole army falls back leaves it to
+     * find its way out: the rest is fought out here, at once, by the same rules, and the result is the one he would have
+     * come to by staying and giving no more orders. The field is left as he last saw it, at the second he left it (the men
+     * with it: the drill does not walk), and of what was said in the time he did not see only the last word is kept.
      */
     fightOut() {
       const drill = this.drill, t = this.t, said = this.log.length, heard = this.events.length;
       const was = this.units.map((u) => ({ ...u })), marks = [this.wrecks, this.craters, this.cuts].map((l) => [l, l.length]);
       this.drill = null;
-      while (!this.over) this.step();
+      while (!this.over) if (this.aftermath?.phase === "ask") this.endAfter("off");
+      else this.step();
       this.drill = drill;
       this.t = t;
       this.units.forEach((u, i) => {
@@ -21186,7 +21243,7 @@
         if (!this.warned[s] && (this.ticket.att.human || this.ticket.def.human) && (!own && this.ticket.reckoning.spread ? this.shownBar(s, other(s)) : near) >= 0.75) {
           this.warned[s] = true;
           const why = own ? this.breakCause(s) : void 0;
-          this.say({ what: "nearBreak", side: s, text: why ? warnLine(why) : `${this.army(s)} is near breaking.`, ...why ? { brokeBy: why } : {} });
+          this.say({ what: "nearBreak", side: s, text: why ? warnLine(why, this.shownBar(other(s), s), fall) : `${this.army(s)} is near breaking.`, ...why ? { brokeBy: why } : {} });
         }
         if (this.cracks && !fall) {
           this.fray(s, left, near);
@@ -21363,6 +21420,12 @@
       if (A) took /= this.power[A.side];
       const pct = (p) => p < 1e-4 ? "none" : p < 5e-3 ? "less than 1%" : `about ${Math.round(p * 100)}%`;
       const cap = (t) => t[0].toUpperCase() + t.slice(1);
+      const brought = (s) => this.units.reduce((n, u) => n + (u.side === s ? u.men0 : 0), 0);
+      const bill = (s, first = false) => {
+        const n = Math.round(brought(s));
+        if (n >= 1e3 || n < 1) return `${pct(lost[s])}${first ? " of its strength" : ""}`;
+        return men[s] < 1 ? "nobody" : men[s] >= n ? `all of its ${n} men` : `${men[s]} of its ${n} men`;
+      };
       const line = this.practice && this.ticket.def.human || this.mine === "def" ? "Your line" : this.practice ? "Their line" : `The ${this.ticket.def.adj} line`;
       const told = (how === "rout" || how === "spent") && why && why.by !== "none";
       const his = (s) => this.mine === s ? this.whose(s) : this.army(s);
@@ -21374,10 +21437,10 @@
         const n = ["", "a", "two", "three", "four", "five", "six"][m] ?? `${m}`;
         const span2 = m === 0 ? "half a minute" : m === 1 ? half ? "a minute and a half" : "a minute" : `${n}${half ? " and a half" : ""} minutes`;
         const head = this.ticket[loser].human ? `${this.army(winner)} chased yours for ${span2}` : `${this.whose(winner)} chased ${lower(this.army(loser))} for ${span2}`;
-        lines.push(took < 1e-4 ? `${head} but did it no more harm.` : tookMen < 1 ? `${head} and cost it ${pct(took)} more of its strength.` : `${head} and cost it ${aboutMen(tookMen)} more men.`);
+        lines.push(took < 1e-4 ? `${head} but did it no more harm.` : tookMen < 1 ? brought(loser) < 1e3 ? `${head} but did it no more harm.` : `${head} and cost it ${pct(took)} more of its strength.` : `${head} and cost it ${aboutMen(tookMen)} more men.`);
       }
-      if (how !== "objective") lines.push(lost.att < 1e-4 && lost.def < 1e-4 ? "Neither side lost any of its strength." : told ? `By the day's end, ${how === "rout" ? `counting the rout${A ? " and the chase" : ""}, ` : A ? "counting the chase, " : ""}${this.sideOf("att", "attack")} had lost ${pct(lost.att)} of its strength in all, ${this.sideOf("def", "defense")} ${pct(lost.def)}.` : `${cap(this.sideOf("att", "attack"))} lost ${pct(lost.att)} of its strength, ${this.sideOf("def", "defense")} ${pct(lost.def)}.`);
-      else if (this.contactAt !== null) lines.push(`Before you handed the battle to the staff, ${this.sideOf("att", "attack")} had lost ${pct(lost.att)} of its strength on the field, and ${this.sideOf("def", "defense")} ${pct(lost.def)}.`);
+      if (how !== "objective") lines.push(lost.att < 1e-4 && lost.def < 1e-4 ? "Neither side lost any of its strength." : told ? `By the day's end, ${how === "rout" ? `counting the rout${A ? " and the chase" : ""}, ` : A ? "counting the chase, " : ""}${this.sideOf("att", "attack")} had lost ${bill("att", true)} in all, ${this.sideOf("def", "defense")} ${bill("def")}.` : `${cap(this.sideOf("att", "attack"))} lost ${bill("att", true)}, ${this.sideOf("def", "defense")} ${bill("def")}.`);
+      else if (this.contactAt !== null) lines.push(`Before you handed the battle to the staff, ${this.sideOf("att", "attack")} had lost ${bill("att", true)} on the field, and ${this.sideOf("def", "defense")} ${bill("def")}.`);
       for (const u of this.units) if (live2(u) && u.state !== "routing") {
         u.act = "idle";
         u.speed = 0;
@@ -21464,7 +21527,7 @@
       const span2 = halves === 0 ? "within half a minute" : `after ${m === 0 ? "half a minute" : m === 1 ? half ? "a minute and a half" : "a minute" : `${n}${half ? " and a half" : ""} minutes`}`;
       const ended = `${side[0].toUpperCase()}${side.slice(1)} ${s === "att" ? "was called off" : "gave up the ground"} ${span2} of fighting`;
       if (!why || why.by === "none") return `${ended}.`;
-      return `${ended}: it had lost ${bore(why, true)}.`;
+      return `${ended}: ${bore(why, true)}.`;
     }
     brokeAfter(s, why) {
       const at = this.brokeAt(), sec = at - (this.contactAt ?? at), who = this.mine === s ? this.whose(s) : this.army(s);
@@ -21522,13 +21585,13 @@
     staffReads(card) {
       const h = { att: !!this.ticket.att.human, def: !!this.ticket.def.human };
       const att = this.asItStands("att", h.att && !h.def), def = this.asItStands("def", h.def && !h.att);
-      return att && def ? chanceFrom(att, def, exchangeAt(card, this.ticket.place.terrain)) : null;
+      return att && def ? chanceFrom(att, def, exchangeAt(card, this.ticket.reckoning.seen === void 0 ? meetingOf(this.ticket) : this.ticket.place.terrain)) : null;
     }
     /** Where the staff take the battle from here under luck like real battles: whoever would quit first, on the two breaking points the battle was drawn with, never a fresh throw. Null without it, or before the armies met. */
     staffSettles() {
       const k = this.ticket.reckoning, att = this.asItStands("att", true), def = this.asItStands("def", true);
       if (!att || !def) return null;
-      const day = outlast(att, def, exchangeAt(k.odds, this.ticket.place.terrain), zOf(this.rng.next()));
+      const day = outlast(att, def, exchangeAt(k.odds, meetingOf(this.ticket)), zOf(this.rng.next()));
       return verdictR(k, day < 0, this.rng.next());
     }
     /** Hand it to the staff (ruling 217(4), the button named in b348): the rest is rolled on the dice, at the ratio then standing. */
@@ -23145,7 +23208,7 @@
       for (let k = 0; k < f.ground.length; k++) if (f.grounds[f.ground[k]] === "water") water++;
       return f.ground.length > 0 && water * 12 > f.ground.length ? "island" : "jungle";
     }
-    if (c === "steppe" && !(lon > 38 && lon < 47 && lat > 43)) return "drysteppe";
+    if (c === "steppe" && (!(lon > 38 && lon < 47 && lat > 43) || lon > 43.2 && lat > 44.4 && lat < 47.4)) return "drysteppe";
     if (c === "temperate" && lon < 0.6 && lon > -5.5 && lat > 46.5 && lat < 49.9) return "bocage";
     if (c === "temperate" && lon < 1.8 && lon > -6 && lat >= 49.9 && lat < 55.5) return "bocage";
     return "farmland";

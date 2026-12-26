@@ -484,10 +484,10 @@ describe('flying a raid', () => {
     const before = foes.map((c) => ({ org: c.org, str: c.str }));
     const plan = previewRaid(g, 'ground', target, [...bombers.slice(0, 2), fighters[0]]);
     expect(plan.title).toMatch(/^Raid on troops: /);
-    expect(plan.effects.join(' ')).toMatch(/organisation/);
+    expect(plan.effects.join(' ')).toMatch(/worn down/);
     const rep = orderRaid(g, 'ground', target, plan.picked)!;
     expect(rep.mission).toBe('ground');
-    expect(rep.result).toMatch(/organisation/);
+    expect(rep.result).toMatch(/^The raids wore down /);
     foes.forEach((c, i) => { expect(c.org, c.name).toBeLessThan(before[i].org); expect(c.str, c.name).toBeLessThan(before[i].str); expect(c.org, c.name).toBeGreaterThanOrEqual(before[i].org - AIRWAR.ground.max - 1e-9); });
     // Fighters alone can raid troops.
     const f2 = fighters.find((id) => group(g, id).flew !== g.turn);

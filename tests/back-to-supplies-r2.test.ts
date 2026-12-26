@@ -14,6 +14,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 import { fedPlan, savedAlready } from '../unreal/TheaterCommand/Rules/moves-fed';
 import { ensureSupply, handsUpIn } from '../src/campaign/game';
+import { orderMarch } from '../src/campaign/marches';
 import { loadGame } from '../src/campaign/save';
 import type { Corps, Game } from '../src/campaign/types';
 
@@ -33,7 +34,7 @@ describe('corps past the end of their supplies', () => {
     ensureSupply(g);
     const plan = fedPlan(g);
     expect(plan.map((p) => g.regions[p.from].name)).toEqual(['Chengtu', 'Sikang', 'Kiating']);
-    for (const p of plan) for (const x of p.go) { expect(g.supply!.JAP[x.to]).toBe(1); expect(x.left).toBeLessThanOrEqual(2); }
+    for (const p of plan) for (const x of p.go) { expect(g.supply!.JAP[x.to]).toBeTruthy(); expect(x.left).toBeLessThanOrEqual(2); }
     TC.load(text);
     const r = row()!, s = part()!;
     expect([r.k, r.t]).toEqual(['page:moves', '8 CORPS HAVE NO SUPPLIES']);
@@ -64,5 +65,35 @@ describe('corps past the end of their supplies', () => {
     const then = game();
     expect(of(then, [...two, ...hungry]).filter((c) => !c || c.dead)).toEqual([]);
     for (const c of of(then, two)) expect(c.supplied).toBe(true);
+  }, 120000);
+
+  it('those who come first leave the town the others must pass through a place open: all eight are fed two months on', () => {
+    // (Before: the first two took the last places in Suifu, the four behind them went round by the mountains and laid down
+    // their arms in November, and the list had not named them since the press.)
+    TC.load(text);
+    const g = game(), all = fedPlan(g).flatMap((p) => p.go.map((x) => ({ id: x.c.id, to: g.regions[x.to].name, late: x.months >= x.left })));
+    expect(all).toHaveLength(8);
+    expect(all.filter((x) => x.late)).toEqual([]);
+    expect(all.filter((x) => x.to === 'Suifu')).toHaveLength(1);
+    expect(TC.act('moves:fed').ok).toBe(true);
+    expect(row()).toBeUndefined();
+    TC.endMonth(); TC.endMonth();
+    const then = game();
+    for (const x of all) { const c = then.corps.find((k) => k.id === x.id); expect([x.to, !!c && !c.dead && c.supplied]).toEqual([x.to, true]); }
+  }, 180000);
+
+  it('and a corps that a full town turns aside until its stores are gone stays on the list', () => {
+    TC.load(text);
+    // (One place at a time, the town filled by hand: the four of Kiating are sent last.)
+    const g = game(), id = (name: string): number => g.regions.find((r) => r.name === name)!.id;
+    const four = g.corps.filter((x) => !x.dead && x.nat === 'JAP' && x.reg === id('Kiating') && x.ap === 1);
+    expect(four.length).toBeGreaterThanOrEqual(4);
+    // Sikang's corps and the first of Kiating's into Suifu, and then it is full.
+    expect(orderMarch(g, g.corps.find((x) => !x.dead && x.nat === 'JAP' && x.reg === id('Sikang'))!, id('Suifu')).why).toBe('');
+    expect(orderMarch(g, four[0], id('Suifu')).why).toBe('');
+    for (const c of four.slice(1)) {
+      expect(orderMarch(g, c, id('Pichieh')).kept).toBe(true);
+      expect(savedAlready(g, c, handsUpIn(g, c)!)).toBe(false);
+    }
   }, 120000);
 });

@@ -211,6 +211,59 @@ namespace
 		for (const Foreseen& M : Now[0]) Away += M.bThere && Stood.count(M.Whose) && Apart(Stood[M.Whose], M.Feet) > 1.0 ? 1 : 0;
 		Hold(Away <= 1 + static_cast<int>(P->Posts.size()) / 20, Name, std::to_string(Away) + " at their posts are not where they were before a miss");
 	}
+
+	/** She rolls over to starboard, watched from her port side: whoever goes over that rail then slides down her side, is drawn all the
+	 * way (Slides says where), and is in the sea at the end of it: the scene's own men go on as the scene's, the others here.
+	 * bAir: an air battle's ship, whose men all are this one's. Returns how many came down her side for the scene. */
+	int RollsOver(const std::string& Name, const std::shared_ptr<const Plan>& P, bool bAir)
+	{
+		Fleet F;
+		F.bOwnWater = bAir;
+		F.Lay(3, P, F.KindOf("ITA", P->bCarrier, false), 77u);
+		constexpr double Dt = 1.0 / 30.0;
+		struct Gone { Place At; bool bIn = false; double Since = 0.0; };
+		std::map<uint32_t, Gone> Mine;
+		Picture Out;
+		int Came = 0, InWater = 0;
+		for (int K = 0; K * Dt < 48.0; ++K)
+		{
+			const double T = 200.0 + K * Dt, On = K * Dt, After = std::max(0.0, On - 14.0);
+			Lying L;
+			L.Goes = { 2.0, 0.0, -0.05 };
+			L.Rest = L.Fore = FrameOf({ 2.0 * On, 0.0, -0.05 * After }, 0.0, std::min(80.0, 3.0 * After), 0.0);
+			if (K == 60) F.Tell(3, { Happening::Is::Lose, T, 0.0, -1, 1.0, true, 0 });
+			// (an air battle's ship is heading as this one is, and her port side is at -Y)
+			F.Begin(T, EyeOf({ 2.0 * On, -0.5 * P->Beam - 70.0, 14.0 }, { 2.0 * On, 0.0, 4.0 }, 1250.0));
+			if (F.Sees(3, L.Rest.At)) F.Lies(3, L);
+			F.End(Out);
+			Check(Name, Out, F, Dt);
+			InWater = std::max(InWater, Out.InWater);
+			if (!bAir && On > 20.0 && K % 10 == 0)
+			{
+				Place At;
+				uint32_t Whose = 0;
+				bool bSlides = false;
+				if (F.GoesOver(3, ((K / 10 * 37) % 80 - 40) * 0.01 * P->Long, -1, 0.3 * P->Long, At, Whose, bSlides) && bSlides) Mine[Whose] = { At, false, On };
+			}
+			for (auto& [Whose, His] : Mine)
+			{
+				if (His.bIn) continue;
+				Place At;
+				const Fleet::Slide Now = F.Slides(3, Whose, At);
+				Hold(Now != Fleet::Slide::Nowhere, Name, "a man on her side is lost sight of");
+				if (Now == Fleet::Slide::Nowhere) { His.bIn = true; continue; }
+				Hold(Apart(At, His.At) < 16.0 * Dt + 0.12, Name, "a man on her side leaps " + std::to_string(Apart(At, His.At)) + " m");
+				His.At = At;
+				if (Now != Fleet::Slide::InSea) continue;
+				His.bIn = true;
+				++Came;
+				Hold(std::fabs(At.Z - L.SeaZ) < 1.0, Name, "a man goes into the sea " + std::to_string(At.Z - L.SeaZ) + " m over it");
+				Hold(On - His.Since < 14.0, Name, "a man is " + std::to_string(On - His.Since) + " s on her side");
+			}
+		}
+		if (bAir) Hold(InWater >= 3, Name, "only " + std::to_string(InWater) + " in the water beside a ship that rolls over");
+		return Came;
+	}
 }
 
 int main(int Argc, char** Argv)
@@ -353,6 +406,13 @@ int main(int Argc, char** Argv)
 
 		if (!P->Turning.empty()) AtACut(Name, P);
 		Splash(Name, P);
+		{
+			size_t Ways = 0;
+			for (const RailPlace& R : P->Rails[0]) Ways += R.Plates.empty() ? 0u : 1u;
+			const int Came = RollsOver(Name, P, false);
+			if (Ways >= 80) Hold(Came >= 2, Name, "only " + std::to_string(Came) + " of the scene's men came down her side as she rolled over");
+			if (!bBoat) RollsOver(Name, P, true);
+		}
 
 		// First seen three minutes after she was lost, against one watched all the way: about as many still aboard.
 		if (!bBoat)

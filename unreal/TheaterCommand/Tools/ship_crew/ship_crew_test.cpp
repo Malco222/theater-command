@@ -67,6 +67,9 @@ namespace
 		return (L.Sunk + P.Y * std::sin(L.List)) / std::cos(L.List);
 	}
 
+	/** A submarine's sides are the round of her tanks: a slope for a man already when she lists a little. */
+	bool RoundSides(const std::string& Ship) { return Ship.rfind("Submarine", 0) == 0; }
+
 	struct Watch
 	{
 		Place Was;
@@ -75,7 +78,7 @@ namespace
 		uint32_t Seed = 0;
 	};
 
-	const char* Names[] = { "at his post", "on his beat", "down", "on his way to the fire", "at the fire", "coming back", "leaving", "at the rail", "on a rope", "dead", "gone" };
+	const char* Names[] = { "at his post", "on his beat", "down", "on his way to the fire", "at the fire", "coming back", "leaving", "at the rail", "on a rope", "dead", "gone", "on her side", "at ease", "called" };
 
 	void Look(const std::string& Ship, const Plan& P, const Crew& C, const Lie& L, double T, double Dt, std::vector<Watch>& Seen)
 	{
@@ -100,7 +103,7 @@ namespace
 				if (W.Seed == M.Seed && W.State != Man::Is::Away && Dt > 0.0)
 				{
 					const double Far = std::sqrt(std::pow(M.At.X - W.Was.X, 2) + std::pow(M.At.Y - W.Was.Y, 2) + std::pow(M.At.Z - W.Was.Z, 2));
-					Hold(Far < 7.5 * Dt + 0.02, Ship, "a leap of " + std::to_string(Far) + " m by " + Who + Where);
+					Hold(Far < (M.State == Man::Is::OnSide ? 9.5 : 7.5) * Dt + 0.02, Ship, "a leap of " + std::to_string(Far) + " m by " + Who + Where);
 				}
 			}
 			const bool bWalks = M.State == Man::Is::Going || M.State == Man::Is::Coming || M.State == Man::Is::Leaving || M.State == Man::Is::OnBeat || M.State == Man::Is::AtFire || M.State == Man::Is::AtRail;
@@ -124,6 +127,7 @@ namespace
 			if (M.State == Man::Is::Going || M.State == Man::Is::Leaving) Hold(Long < 80.0, Ship, "stuck: " + Who + Where);
 			if (M.State == Man::Is::Down) Hold(Long < 25.0, Ship, "never up again: " + Who + Where);
 			if (M.State == Man::Is::OnRope) Hold(Long < 25.0, Ship, "stuck: " + Who + Where);
+			if (M.State == Man::Is::OnSide) Hold(L.Up().Y * M.Side > (RoundSides(Ship) ? 0.1 : 0.3), Ship, "no slope under " + Who + Where);
 			W.Was = M.At;
 			W.State = M.State;
 			W.Seed = M.Seed;
@@ -323,7 +327,7 @@ int main(int Argc, char** Argv)
 		const bool bRead = ReadPlan(Text(Folder + "/../Crew/" + Name + ".json"), Decks, P, Error);
 		Hold(bRead, Name, "her crew file: " + Error);
 		if (!bRead) continue;
-		const bool bBoat = Name.rfind("Submarine", 0) == 0;
+		const bool bBoat = RoundSides(Name);
 		Hold(P.NearPoints == Her.Points, Name, "her crew file is another model's: run stations again");
 		Hold(P.Posts.size() >= (bBoat ? 6u : 30u), Name, "too few men");
 		uint32_t Last = 0;
@@ -509,6 +513,65 @@ int main(int Argc, char** Argv)
 				Hold(Down > Began / 4, Name, "nobody ducks");
 				Told = std::to_string(Fought) + " at a fire, " + std::to_string(Ropes) + " ropes, " + std::to_string(Took) + " over the side";
 			}
+		}
+		// She rolls over to starboard: the men at her port rail climb over it and slide down her plates into the sea. None on an even
+		// keel, none on the side that goes under, and none for whoever does not ask.
+		{
+			Crew C;
+			C.Begin(P, 23u, 0.0);
+			C.FromBelow(30);
+			std::vector<Watch> Seen;
+			Lie L;
+			int Asked2 = 0, Slid = 0, OfHers = 0, In = 0, Off = 0;
+			double Fastest = 0.0, Farthest = 0.0, Through2 = 0.0, Highest = 0.0;
+			std::set<uint32_t> On;
+			for (int K = 1; K * Dt < 46.0; ++K)
+			{
+				const double T = K * Dt;
+				if (std::fabs(T - 4.0) < 0.5 * Dt) C.Lose(-1, true);
+				if (T > 12.0) L.List = std::min(1.3, 0.05 * (T - 12.0)), L.Sunk = 0.04 * (T - 12.0);
+				C.Step(T, false, L.Up(), &SeaAt, &L);
+				if (T > 8.0 && K % 12 == 0)
+				{
+					Place At;
+					uint32_t Seed = 0;
+					bool bSlides = false;
+					const int Over = K % 36 == 0 ? 1 : -1;
+					if (C.TakeOver(((K / 12 * 37) % 80 - 40) * 0.01 * P.Long, Over, 0.3 * P.Long, At, Seed, &bSlides))
+					{
+						++Asked2;
+						Slid += bSlides;
+						Hold(!bSlides || (Over < 0 && std::sin(L.List) > (RoundSides(Name) ? 0.1 : 0.4)), Name, "a man slides down a side that is no slope, she lists " + std::to_string(L.List));
+					}
+				}
+				Look(Name, P, C, L, T, Dt, Seen);
+				for (const Man& M : C.Men())
+				{
+					if (M.State != Man::Is::OnSide) continue;
+					On.insert(M.Seed);
+					Fastest = std::max(Fastest, M.Slips);
+					Farthest = std::max(Farthest, M.Path.front().Z - M.At.Z);
+					ShipDecks::Place Q, Above, Under;
+					// (not where they end, at the turn of her bilge or under her stern)
+					const auto At = [&](double Z, ShipDecks::Place& Of) { return ShipDecks::Plating(Decks, -M.At.X, Z, -M.Side, Of); };
+					if (M.Next > 1.3 && At(M.At.Z, Q) && At(M.At.Z + 0.5, Above) && At(M.At.Z - 0.6, Under) && std::fabs(Above.Y - Under.Y) < 1.2) Through2 = std::max(Through2, std::fabs(std::fabs(Q.Y) - std::fabs(M.At.Y)));
+				}
+				for (const Went& W : C.TakeWent())
+				{
+					OfHers += !W.bScenes;
+					const double Wet = (SeaAt(&L, W.At) - W.At.Z) * std::cos(L.List);
+					// (from the end of her plates he drops: that is her bilge or her stern's overhang, never high on her side)
+					Hold(On.count(W.Seed) == 1 && (Wet > -0.2 || W.At.Z < 1.2), Name, "a man off her side " + std::to_string(-Wet) + " m over the sea, " + std::to_string(W.At.Z) + " m above her waterline");
+					Highest = std::max(Highest, -Wet);
+					(Wet > -0.2 ? In : Off) += 1;
+				}
+			}
+			size_t Places = 0;
+			for (const RailPlace& R : P.Rails[0]) Places += !R.Plates.empty();
+			if (Places >= 40) Hold(On.size() >= 4 && In + Off >= 4, Name, "only " + std::to_string(On.size()) + " men slide down her side as she rolls over, " + std::to_string(In + Off) + " to the end of it");
+			Hold(Fastest < 6.01 && Through2 < 1.6, Name, "a man " + std::to_string(Through2) + " m off her plates, at " + std::to_string(Fastest) + " m a second");
+			std::printf("  %-18s %3zu places of %3zu; %d asked, %d slid, %d of themselves, %zu in all: %d into the sea, %d off the end of her plates, %.1f m up at most; %.1f m down her, %.1f m a second, %.2f m off them\n",
+				Name.c_str(), Places, P.Rails[0].size(), Asked2, Slid, OfHers, On.size(), In, Off, Highest, Farthest, Fastest, Through2);
 		}
 		std::printf("%-18s %3zu posts, %2zu beats, %3zu + %3zu at the rails, %3zu doors; %s\n", Name.c_str(), P.Posts.size(), P.Beats.size(), P.Rails[0].size(), P.Rails[1].size(), P.Doors.size(), Told.c_str());
 	}

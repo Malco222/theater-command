@@ -242,7 +242,7 @@ describe('the computer\'s air staff', () => {
     const later = months(g, 10);
     expect(later.some((r) => r.mission === 'ground' || r.mission === 'line')).toBe(true);
     expect(later.some((r) => r.mission === 'superiority')).toBe(true);
-    for (const r of later.filter((x) => x.mission === 'ground')) expect(r.result, r.place).toMatch(/organisation|little to hit/);
+    for (const r of later.filter((x) => x.mission === 'ground')) expect(r.result, r.place).toMatch(/^The raids (wore down|did not wear down) |little to hit/);
   });
 
   it('flies for the player\'s allies against the common enemy, and never against the player or a friend', () => {

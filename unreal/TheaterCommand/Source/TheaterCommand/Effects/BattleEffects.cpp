@@ -1315,6 +1315,14 @@ bool FBattleEffects::SetFilm(bool bOn, bool bWater)
 	return true;
 }
 
+void FBattleEffects::SetFilmFunnels(bool bOn)
+{
+	Do([=, this]()
+	{
+		Core.SetFilmFunnels(bOn);
+	});
+}
+
 UMaterialInterface* FBattleEffects::PlainInk() const
 {
 	return LoadObject<UMaterialInterface>(nullptr, bSoftInk ? TEXT("/Game/Campaign/Materials/M_BattlePuffsSoft.M_BattlePuffsSoft")

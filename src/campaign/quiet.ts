@@ -99,7 +99,7 @@ export const QUIET_ROWS: QuietRowClass[] = [
   { id: 'cornered', k: '^siege:', t: '(BACKS? TO THE SEA|NO WAY BACK)$', key: 'enemy', by: 'count', why: 'Trouble abroad: {t}.' },
   { id: 'goal-town', k: '^goto:', t: '((IS|ARE) THREATENED|IS UNDER SIEGE)$', key: 'enemy', by: 'title', why: '{t}.' },
   { id: 'besieged', k: '^goto:', t: '(BESIEGED|CAN BE STORMED)$', key: 'siege', by: 'stands', why: '{t}.' },
-  { id: 'supplies', k: '^goto:', t: 'NO SUPPLIES$', key: 'supplies', by: 'stands', why: '{t}.' },
+  { id: 'supplies', k: '^(goto:|page:moves$)', t: 'NO SUPPLIES$', key: 'supplies', by: 'stands', why: '{t}.' },
   // (The Pacific playtest of 24 December 2026, finds A37, J34 and J64; forgotten.ts.) Corps cut off where only a ship can
   // reach them stop a run the month the row comes and again the month their stores give out; garrisons that have
   // withered and hold on are told by the list alone. A force ashore with its harbour wrecked stops it once, and so
@@ -135,6 +135,8 @@ export const QUIET_ROWS: QuietRowClass[] = [
   { id: 'arrived-old', k: '^(goto|siege):', t: '^A STRONGER ENEMY ', key: null, by: 'there', why: '', sort: ['old'] },
   { id: 'arrived', k: '^(goto|siege):', t: '^A STRONGER ENEMY ', key: 'enemy', by: 'title', why: '{t}.' },
   { id: 'woken', k: '^siege:', t: '^THE ENEMY ', key: 'enemy', by: 'title', why: '{t}.' },
+  // (The night of 26 December 2026: one division round Chungking for 27 months.) A siege that never bites stops a run once: the row says who can close the ring.
+  { id: 'ring-open', k: '^(page:moves|siege:)', t: '( IS NOT SHUT IN|^A SIEGE IS TOO WEAK TO BITE)$', key: 'list', by: 'title', why: '{t}: its stores are not running down.' },
   { id: 'besieging', k: '^siege:', t: '^YOU BESIEGE ', key: null, by: 'there', why: '' },
   // (The same playtest, find 1.) Two provinces or more lie open: one row for all of them, which opens MOVE THE ARMY. It stops
   // a run the month it comes, and not again while it stands, whichever provinces they are.
@@ -160,6 +162,8 @@ export const QUIET_ROWS: QuietRowClass[] = [
   { id: 'house', k: '^page:trade$', t: '', key: null, by: 'there', why: '', told: 'A country was ready to sign a trade agreement, and a trading house of yours was free.' },
   { id: 'airfield', k: '^field:', t: '', key: null, by: 'there', why: '' },
   { id: 'ruins', k: '^page:repairs$', t: '', key: null, by: 'there', why: '' },
+  // (The second night of whole campaigns, 26 December 2026, find 12; the bridge's bombed-row.ts.) Raids go on for years: told once, and no stop.
+  { id: 'bombed', k: '^goto:', t: '^BOMBERS KEEP HITTING ', key: null, by: 'there', why: '', told: '{t}.' },
   { id: 'uncovered', k: '^page:spies$', t: 'UNCOVERED$', key: 'list', by: 'count', why: '{t}.' },
   { id: 'spies', k: '^page:spies$', t: '', key: null, by: 'there', why: '' },
   { id: 'atom', k: '^page:atom$', t: '', key: 'list', by: 'count', why: '{t}.' },
@@ -191,7 +195,7 @@ export const QUIET_ROWS: QuietRowClass[] = [
   { id: 'army', k: '^arsenal$', t: '^YOUR ARMY COULD BE LARGER$', key: 'afford', by: 'there', why: 'The enemy beside your ground has more divisions than your whole army, and the treasury can pay for a corps.' },
   { id: 'order-else', k: '^arsenal$', t: '^NOTHING ELSE IS ON ORDER$', key: 'afford', by: 'there', why: '{tip}.' },
   { id: 'order', k: '^arsenal$', t: '', key: 'afford', by: 'there', why: 'Nothing is on order, and the treasury can pay for something.' },
-  { id: 'towns', k: '^page:home$', t: 'WORTH BUILDING IN$', key: 'afford', by: 'there', why: 'The treasury can now pay for a building worth its price in one of your towns.' },
+  { id: 'towns', k: '^page:home$', t: '^YOU CAN PAY FOR ', key: 'afford', by: 'there', why: 'The treasury can now pay for a building worth its price in one of your towns.' },
   { id: 'queue', k: '^page:home$', t: '', key: null, by: 'there', why: '' },
   { id: 'short-pays', k: '^page:goals$', t: 'SHORT OF YOUR GOAL$', key: 'afford', by: 'there', why: 'The treasury can now pay for a corps toward your goal.', sort: ['pays'] },
   { id: 'short', k: '^page:goals$', t: 'SHORT OF YOUR GOAL$', key: null, by: 'there', why: '' },

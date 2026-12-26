@@ -7,13 +7,13 @@
       "standIn": "POL",
       "helmets": "file",
       "paints": {
-        "tunic": { "rgb": "7A7350", "about": "M1941 field jacket, cotton poplin in olive drab shade 3: a light khaki-olive that faded paler with washing; the art director's olive cloth (120,114,76) kept, a touch warmer." },
+        "tunic": { "rgb": "6A6446", "about": "M1941 field jacket, cotton poplin in olive drab shade 3: a light khaki-olive that faded paler with washing; the art director's olive cloth (120,114,76) kept, a touch warmer. (26 December: 7A7350 until then, which read as cream under a summer sun in the film pictures)" },
         "trousers": { "rgb": "615A42", "about": "Wool serge trousers, olive drab shade 33: a darker brown-olive than the jacket, as photographs of men in the jacket show." },
         "boots": { "rgb": "5A4030", "about": "Type II/III service shoes, russet roughout leather dubbed and worn dark. (In the Polish file the eyes share this paint.)" },
         "lower": { "rgb": "5A4F36", "about": "M1938 dismounted leggings, khaki duck canvas, as worn in the field: dubbed, wet and mud-stained to a dark drab. The pale A99D76 stood out too bright in the 21 Nov stills (the art director), so the soldiers thread darkened all six American files to 5A4F36 and this matches them." },
-        "straps": { "rgb": "958B65", "about": "Cotton web gear (M1923 cartridge belt, M1928 haversack straps, suspenders): khaki in 1944, turning towards olive drab no. 7 late in the year." },
+        "straps": { "rgb": "78724F", "about": "Cotton web gear (M1923 cartridge belt, M1928 haversack straps, suspenders): khaki in 1944, turning towards olive drab no. 7 late in the year. (26 December: 958B65 until then, which read as cream under a summer sun in the film pictures)" },
         "helmet": { "rgb": "50513A", "about": "M1 helmet, painted olive drab with a grit finish, dull; often netted in Normandy (not drawn). Art director: 4F5234." },
-        "pack": { "rgb": "8C8360", "about": "M1928 haversack and its carrier, khaki canvas." },
+        "pack": { "rgb": "6B6646", "about": "M1928 haversack and its carrier, khaki canvas. (26 December: 8C8360 until then, which read as cream under a summer sun in the film pictures)" },
         "skin": { "rgb": "C49A78", "about": "Skin, sunburnt by July; each face's tone multiplies it." },
         "wood": { "rgb": "5E4128", "about": "Walnut rifle stock, oiled (the M1 rifle; the file's rifle is a generic bolt-action)." },
         "steel": { "rgb": "3B3D3A", "about": "Parkerized steel, a dull grey-green; also the canteen, the shovel blade and the buckles." },
@@ -42,6 +42,27 @@
         "coat_dark": { "rgb": "3A3E34", "about": "The greatcoat's collar and shadowed panels. (Was 4A4E42: taken down with the coat, 0.79 of its value as before.)" },
         "leather": { "rgb": "2A2520", "about": "Hobnailed leather soles." },
         "blanket": { "rgb": "6B5640", "about": "The water bottle's brown felt cover." },
+        "hoof": { "rgb": "3A3028", "about": "Horses' hooves (not used by the men)." }
+      }
+    },
+    "GER@desert": {
+      "about": "German infantry on the desert front (\"GER@desert\": LandMen takes army@front first): the olive cotton of the tropical dress, faded toward sand, webbing in place of leather, the helmet painted over with sand. The body and every other paint as the GER row. About-values from surviving cloth (26 December), not yet ruled by the art director.",
+      "helmets": "file",
+      "paints": {
+        "tunic": { "rgb": "77704C", "about": "olive cotton faded by the sun (26 December)" },
+        "trousers": { "rgb": "7F7653", "about": "as the tunic, faded a little more (26 December)" },
+        "boots": { "rgb": "584A34", "about": "canvas and leather lace-ups, dusty (26 December)" },
+        "lower": { "rgb": "6A6A58", "about": "Canvas ankle gaiters, field grey (not used by the German file, which draws marching boots)." },
+        "straps": { "rgb": "5E5839", "about": "olive webbing in place of leather (26 December)" },
+        "helmet": { "rgb": "85764F", "about": "painted over with sand, worn at the rim (26 December)" },
+        "pack": { "rgb": "726A48", "about": "olive canvas, dusty (26 December)" },
+        "skin": { "rgb": "C49A78", "about": "Skin; each face's tone multiplies it." },
+        "wood": { "rgb": "5A3E27", "about": "Rifle stock, walnut or laminated beech, oiled." },
+        "steel": { "rgb": "2A2C2F", "about": "Blued and phosphated steel; also the canister and the shovel (painted field grey-green in life, near enough at a distance)." },
+        "coat": { "rgb": "4D4F48", "about": "Greatcoat, field grey (not worn in July); as the blouse (was 5E6253)." },
+        "coat_dark": { "rgb": "3A3E34", "about": "The greatcoat's collar and shadowed panels. (Was 4A4E42: taken down with the coat, 0.79 of its value as before.)" },
+        "leather": { "rgb": "2A2520", "about": "Hobnailed leather soles." },
+        "blanket": { "rgb": "7F7656", "about": "a dusty shelter quarter (26 December)" },
         "hoof": { "rgb": "3A3028", "about": "Horses' hooves (not used by the men)." }
       }
     },
@@ -238,13 +259,13 @@
       "about": "British infantry on the desert front (\"UK@desert\": LandMen takes army@front first): khaki drill shirt and shorts. The British soldier file (soldier_UK, its Brodie helmet in desert sand or dust; no soldier_UK_desert yet, so the drill is painted on the battledress body); the drill colour the art director's (23:42Z); every other paint stands in from the American row.",
       "helmets": "file",
       "paints": {
-        "tunic": { "rgb": "B8A37A", "about": "Art director 22 Nov 23:42Z: sandy khaki drill, a touch paler than the first A8946A; written with extra colour for the grade, so checked in the first game stills." },
-        "trousers": { "rgb": "B8A37A", "about": "As the shirt (art director 23:42Z)." },
+        "tunic": { "rgb": "8A7750", "about": "khaki drill, dusty and sweated through: a tone darker than the sand he lies on (26 December: the paler first one, B8A37A, stood as white as a sheet in the sun)" },
+        "trousers": { "rgb": "8F7E57", "about": "as the shirt, bleached a little more (26 December)" },
         "boots": { "rgb": "5A4030", "about": "stand-in: from the American row, not yet ruled for this army" },
-        "lower": { "rgb": "5A4F36", "about": "stand-in: from the American row, not yet ruled for this army" },
-        "straps": { "rgb": "988C64", "about": "canvas webbing bleached by the sun, dusty" },
-        "helmet": { "rgb": "50513A", "about": "stand-in: from the American row, not yet ruled for this army" },
-        "pack": { "rgb": "8E835C", "about": "canvas webbing bleached by the sun, dusty" },
+        "lower": { "rgb": "6A5E42", "about": "hose tops and short puttees, dusty (26 December)" },
+        "straps": { "rgb": "857A55", "about": "canvas webbing bleached by the sun, dusty" },
+        "helmet": { "rgb": "6F6243", "about": "desert sand, worn to the green at the rim (26 December)" },
+        "pack": { "rgb": "7B7150", "about": "canvas webbing bleached by the sun, dusty" },
         "skin": { "rgb": "C49A78", "about": "stand-in: from the American row, not yet ruled for this army" },
         "wood": { "rgb": "5E4128", "about": "stand-in: from the American row, not yet ruled for this army" },
         "steel": { "rgb": "3B3D3A", "about": "stand-in: from the American row, not yet ruled for this army" },
@@ -385,6 +406,28 @@
         "hoof": { "rgb": "3A3028", "about": "stand-in: from the American row, not yet ruled for the Australians" }
       }
     },
+    "AUS@desert": {
+      "about": "Australian infantry on the desert front (\"AUS@desert\": LandMen takes army@front first): the khaki drill the British wear there. The body and every other paint as the AUS row.",
+      "standIn": "UK",
+      "helmets": "file",
+      "paints": {
+        "tunic": { "rgb": "867149", "about": "khaki drill, dusty and sweated through: a tone darker than the sand he lies on (26 December: the paler first one, B8A37A, stood as white as a sheet in the sun)" },
+        "trousers": { "rgb": "8F7E57", "about": "as the shirt, bleached a little more (26 December)" },
+        "boots": { "rgb": "5A4030", "about": "stand-in: from the American row, not yet ruled for the Australians" },
+        "lower": { "rgb": "6A5E42", "about": "hose tops and short puttees, dusty (26 December)" },
+        "straps": { "rgb": "857A55", "about": "canvas webbing bleached by the sun, dusty" },
+        "helmet": { "rgb": "50513A", "about": "stand-in: from the American row, not yet ruled for the Australians" },
+        "pack": { "rgb": "7B7150", "about": "canvas webbing bleached by the sun, dusty" },
+        "skin": { "rgb": "C49A78", "about": "stand-in: from the American row, not yet ruled for the Australians" },
+        "wood": { "rgb": "5E4128", "about": "stand-in: from the American row, not yet ruled for the Australians" },
+        "steel": { "rgb": "3B3D3A", "about": "stand-in: from the American row, not yet ruled for the Australians" },
+        "coat": { "rgb": "5E5641", "about": "stand-in: from the American row, not yet ruled for the Australians" },
+        "coat_dark": { "rgb": "4A4434", "about": "stand-in: from the American row, not yet ruled for the Australians" },
+        "leather": { "rgb": "2B2622", "about": "stand-in: from the American row, not yet ruled for the Australians" },
+        "blanket": { "rgb": "8C8460", "about": "stand-in: from the American row, not yet ruled for the Australians" },
+        "hoof": { "rgb": "3A3028", "about": "stand-in: from the American row, not yet ruled for the Australians" }
+      }
+    },
     "AUS@pacific": {
       "about": "Australian infantry in the jungle and on the islands (\"AUS@pacific\": LandMen takes army@front first): jungle green cotton, never by year (Brian, 26 November 2026: paint and markings never go by the calendar). The body, the helmet and every other paint as the AUS row.",
       "standIn": "UK",
@@ -429,6 +472,28 @@
         "hoof": { "rgb": "3A3028", "about": "stand-in: from the American row, not yet ruled for the New Zealanders" }
       }
     },
+    "NZL@desert": {
+      "about": "New Zealand infantry on the desert front (\"NZL@desert\": LandMen takes army@front first): the khaki drill the British wear there. The body and every other paint as the NZL row.",
+      "standIn": "UK",
+      "helmets": "file",
+      "paints": {
+        "tunic": { "rgb": "8A7750", "about": "khaki drill, dusty and sweated through: a tone darker than the sand he lies on (26 December: the paler first one, B8A37A, stood as white as a sheet in the sun)" },
+        "trousers": { "rgb": "8F7E57", "about": "as the shirt, bleached a little more (26 December)" },
+        "boots": { "rgb": "5A4030", "about": "stand-in: from the American row, not yet ruled for the New Zealanders" },
+        "lower": { "rgb": "6A5E42", "about": "hose tops and short puttees, dusty (26 December)" },
+        "straps": { "rgb": "857A55", "about": "canvas webbing bleached by the sun, dusty" },
+        "helmet": { "rgb": "50513A", "about": "stand-in: from the American row, not yet ruled for the New Zealanders" },
+        "pack": { "rgb": "7B7150", "about": "canvas webbing bleached by the sun, dusty" },
+        "skin": { "rgb": "C49A78", "about": "stand-in: from the American row, not yet ruled for the New Zealanders" },
+        "wood": { "rgb": "5E4128", "about": "stand-in: from the American row, not yet ruled for the New Zealanders" },
+        "steel": { "rgb": "3B3D3A", "about": "stand-in: from the American row, not yet ruled for the New Zealanders" },
+        "coat": { "rgb": "5E5641", "about": "stand-in: from the American row, not yet ruled for the New Zealanders" },
+        "coat_dark": { "rgb": "4A4434", "about": "stand-in: from the American row, not yet ruled for the New Zealanders" },
+        "leather": { "rgb": "2B2622", "about": "stand-in: from the American row, not yet ruled for the New Zealanders" },
+        "blanket": { "rgb": "8C8460", "about": "stand-in: from the American row, not yet ruled for the New Zealanders" },
+        "hoof": { "rgb": "3A3028", "about": "stand-in: from the American row, not yet ruled for the New Zealanders" }
+      }
+    },
     "NZL@pacific": {
       "about": "New Zealand infantry in the jungle and on the islands (\"NZL@pacific\": LandMen takes army@front first): jungle green cotton, never by year (Brian, 26 November 2026: paint and markings never go by the calendar). The body, the helmet and every other paint as the NZL row.",
       "standIn": "UK",
@@ -463,6 +528,28 @@
         "straps": { "rgb": "78724F", "about": "canvas webbing under khaki green Blanco and a season's mud (26 December: the American row's pale canvas read as white in an evening battle)" },
         "helmet": { "rgb": "50513A", "about": "stand-in: from the American row, not yet ruled for the Indian Army" },
         "pack": { "rgb": "6B6646", "about": "canvas webbing under khaki green Blanco and a season's mud (26 December: the American row's pale canvas read as white in an evening battle)" },
+        "skin": { "rgb": "C49A78", "about": "stand-in: from the American row, not yet ruled for the Indian Army" },
+        "wood": { "rgb": "5E4128", "about": "stand-in: from the American row, not yet ruled for the Indian Army" },
+        "steel": { "rgb": "3B3D3A", "about": "stand-in: from the American row, not yet ruled for the Indian Army" },
+        "coat": { "rgb": "5E5641", "about": "stand-in: from the American row, not yet ruled for the Indian Army" },
+        "coat_dark": { "rgb": "4A4434", "about": "stand-in: from the American row, not yet ruled for the Indian Army" },
+        "leather": { "rgb": "2B2622", "about": "stand-in: from the American row, not yet ruled for the Indian Army" },
+        "blanket": { "rgb": "8C8460", "about": "stand-in: from the American row, not yet ruled for the Indian Army" },
+        "hoof": { "rgb": "3A3028", "about": "stand-in: from the American row, not yet ruled for the Indian Army" }
+      }
+    },
+    "IND@desert": {
+      "about": "Indian Army infantry on the desert front (\"IND@desert\": LandMen takes army@front first): the khaki drill the British wear there. The body and every other paint as the IND row.",
+      "standIn": "UK",
+      "helmets": "file",
+      "paints": {
+        "tunic": { "rgb": "8A7750", "about": "khaki drill, dusty and sweated through: a tone darker than the sand he lies on (26 December: the paler first one, B8A37A, stood as white as a sheet in the sun)" },
+        "trousers": { "rgb": "8F7E57", "about": "as the shirt, bleached a little more (26 December)" },
+        "boots": { "rgb": "5A4030", "about": "stand-in: from the American row, not yet ruled for the Indian Army" },
+        "lower": { "rgb": "6A5E42", "about": "hose tops and short puttees, dusty (26 December)" },
+        "straps": { "rgb": "857A55", "about": "canvas webbing bleached by the sun, dusty" },
+        "helmet": { "rgb": "50513A", "about": "stand-in: from the American row, not yet ruled for the Indian Army" },
+        "pack": { "rgb": "7B7150", "about": "canvas webbing bleached by the sun, dusty" },
         "skin": { "rgb": "C49A78", "about": "stand-in: from the American row, not yet ruled for the Indian Army" },
         "wood": { "rgb": "5E4128", "about": "stand-in: from the American row, not yet ruled for the Indian Army" },
         "steel": { "rgb": "3B3D3A", "about": "stand-in: from the American row, not yet ruled for the Indian Army" },

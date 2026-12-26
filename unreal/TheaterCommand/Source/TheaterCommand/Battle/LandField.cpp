@@ -6562,7 +6562,7 @@ namespace LandField
 			Tread = std::max(Tread, 0.7 * Smooth(9.0, 1.0, Out + 3.5 * Fine));
 			if (OccR[Pix(X, Y)] & OcGate) Tread = std::max(Tread, 0.75);
 		}
-		const Col Mud = Rg ? Varied(C, 0.68, 0.05) : Sp ? Rgb(78, 69, 50) : Rgb(88, 77, 51);
+		const Col Mud = Rg ? Varied(C, Rg->Trodden(), 0.05) : Sp ? Rgb(78, 69, 50) : Rgb(88, 77, 51);
 		C = Mixed(C, Mud, Tread);
 		// (pale fields darkened most and dark earth hardly, so the men and the tanks still stand out against it)
 		return Scaled(C, Lerp(0.91, 0.69, Smooth(75.0, 135.0, LumaOf(C))) + 0.05 * Fine);
@@ -12449,6 +12449,8 @@ namespace LandField
 			CornMean = Col{ std::max(0.01, Sum.R / N), std::max(0.01, Sum.G / N), std::max(0.01, Sum.B / N) };
 		}
 		for (BaseMesh& B : Bases) Measure(B);
+		for (BaseMesh& B : Bases)
+			if (B.bGrass) LandGrass::DrawIn(B.Cards);
 		// (what the things men built are made of, for their surface: "wallwork"; without it nothing is said)
 		for (BaseMesh& B : Bases)
 			for (Mesh* One : { &B.Near, &B.Mid, &B.Far, &B.Crown })
@@ -13776,6 +13778,27 @@ namespace LandField
 		const int Crop = G.Parcels[static_cast<size_t>(G.Pid[P])].Crop;
 		if (Crop >= CpRegion) return What == Drawn::Crop && G.Rg && G.Rg->IsCorn(Crop - CpRegion);
 		return What == Drawn::Crop && IsCorn(Crop);
+	}
+
+	Lies Ground::LiesAt(double X, double Y) const
+	{
+		const Impl& G = *In;
+		if (!G.InRaster(X, Y)) return Lies::None;
+		const size_t P = G.Pix(X, Y);
+		if (!G.YardOf.empty() && G.YardOf[P] && G.Rg)
+		{
+			LandScape::Region::Yarded Yard;
+			G.Rg->SuburbAt(G.SpotAt(X, Y, false), Yard);
+			return Yard.Lie;
+		}
+		const int Id = G.Pid[P];
+		if (Id < 0 || (G.Rgn[P] != RgField && G.Rgn[P] != RgOpen)) return Lies::None;
+		const ParcelInfo& Q = G.Parcels[static_cast<size_t>(Id)];
+		if (Q.Crop < CpRegion) return LiesOfCrop(Q.Crop);
+		if (!G.Rg) return Lies::None;
+		if (!G.Rg->LiesInStrips(Q.Crop - CpRegion)) return G.Rg->LiesOf(Q.Crop - CpRegion);
+		double Angle = Q.Angle;
+		return G.Rg->LiesAt(G.SpotAt(X, Y, false), Angle);
 	}
 
 	/**

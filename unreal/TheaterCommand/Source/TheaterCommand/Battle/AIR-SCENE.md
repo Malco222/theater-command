@@ -1330,6 +1330,29 @@ Stage `Content/Data` (AirBattles, Stages and Sound) with the game, as `Content/E
      it books nothing, and when it ends the month's real answer (kept aside) is shown. Step file:
      air-battles/every-kind/scramble/mac-steps/scramble-demo.steps.txt; the switch off, scramble-off.steps.txt beside it
      (launched with `-TheaterAirNoRuleDefend`).
+   - **Its opening film** (26 December 2026, the air testers' fifth round; `AirDesk::Flyover::BeginHome`, no row: only a
+     battle he defends can meet it). His side sees the raid only once it is near: in 7 of 9 recorded raids the first view
+     holds his own squadrons on their fields and no raider, so the film found no raid and did not run, and SCRAMBLE went
+     straight to the first shots, without the squadron taking off and without SEND YOUR FIGHTERS HIGH (which is asked in
+     the film alone). Now, where no raider is in sight: what he defends (4.5 s, the target's shot, its look lifting toward
+     the field), then the first squadron off its field (3.5 s, `BeginClimb`), or his fighters that are up already (the
+     guard's shot); the button stands on it as on every film. With a raider in sight nothing is changed.
+   - **The way home** (26 December 2026, the air testers' fifth round; a rule, `follows()` in `src/battle/air/sim.ts`, no
+     row, in every air battle with bombers). Once the last bombers have bombed or turned back, a defending squadron that is
+     at nobody but them and can bring no more of them down (its share for bombers fought out, or the boxes at the most
+     they may lose) breaks off for home. Until then it sat on the box to the edge of the map with nothing falling, and the
+     battle, and the clock's hurry on the way home, waited for it. At x1, SCRAMBLE to the end: Kent July 1940 34 minutes,
+     now 15; Alsace April 1940 31, now 20; Leningrad June 1943 28, now 19; the other six of nine at most 3 minutes less.
+     263 raids of the player's from saved wars, same dice: the same winner in 262, bombers lost 20,681 and 20,659.
+   - **Nobody left to fight** (26 December 2026, the air testers' sixth round; two rules in `src/battle/air/sim.ts`, no
+     row, tests/air-swept-r2.test.ts). 905 battles from saved wars were searched for stretches with nobody shot down.
+     (1) `winding()`: a fight for the sky is over once every defender is down, gone or on its way home and none is still
+     to take off. Before, the sweep circled an empty sky until its fuel ran out: Loyang, January 1941, 48 minutes at x1,
+     now 2; 320 fights with the same dice: the same losses and winner in every one. (2) `lastPass()`: with the last
+     bombers homeward and less than half an aircraft's worth of fight left in the whole defense, it is dealt in one last
+     pass (`SKY.last` of it) and the fighters go home. Before, one lone night fighter held a raid open for two minutes on
+     the rules' clock, over eight at x1. 420 night raids: the same winner in 417, bombers lost 4,982 before and 4,977
+     now; 263 raids by day 261, 239 strikes on fleets 239.
    - **The month stops for good** (26 December 2026; `Rules/scramble-offer.ts`, `src/campaign/dayraid.ts`). What the
      contract left to the rules is built, the way the month stops at sea (CampaignSeaOffer.cpp): the month is played once
      with the staff's dice and put by, the war goes back to END THE MONTH, and the card comes in the month's place. LEAVE
@@ -3495,10 +3518,19 @@ with what they send (nothing of it is in any recording today, so every golden st
    A dead engine's nacelle is scorched and its soot and oil streaked back over her wing in three stages, by the flight core's
    own count (`PlaneOut::Soot`, which nothing drew before): `HullSootOf`, one engine and stage made a frame, on a thread.
    A battle sought back to before a loss makes her whole again. Off: nothing is cut, made or asked, and she falls whole.
-   KNOWN: (1) not seen on a Mac: judge the cut's time in the log ("wings and tails that tear off: on"), and the frame a wing
-   goes in (her paint's joining is on the game thread). (2) Only the new B-17; every other aircraft falls whole. (3) Past
+   Since 26 December 2026 none of it stands in the picture's way. The Mac's logs of 23 and 24 December: a stage of soot held
+   the game thread for 26 ms (81 at most, 8 to 17 times a battle: its mesh was filled there), the frame a wing went in for 57
+   (246 at most: her paint was joined, filled and made there). The soot is now filled on the painters' thread that finds it,
+   and her paint is joined and filled on the pool's (`AirHull::CutAside`), a mesh or two made a frame (4 ms). Until it is cut
+   she is drawn as she was and the part that leaves her with her (`HullMayTear`, `HullTears`), 2 or 3 frames and never over 8;
+   aircraft that tear in one frame, two that have met, wait for one another, and the part starts from where she is when it
+   goes. One with no paint over her tears at once, and what is blown apart is there at once, its paint when it is cut.
+   What is cut from her had three points of its own a triangle; points that are the same to the bit are laid once now
+   (`AirHullPack::Alike`): her parts and ends 1.2 million for 2.9, her soot 18 in 100, every corner of every triangle as it
+   was. The log: "the paint over bomber ... cut for parts ... in ... frames", and the soot's "its mesh ... ms".
+   KNOWN: (1) not seen on a Mac since: judge those two lines. (2) Only the new B-17; every other aircraft falls whole. (3) Past
    300 m she keeps her near meshes once torn (`bNearShape`), so many torn at once cost more than whole ones far off.
-   Test: air_hull_test K9. Launch words `-TheaterAirTornOff`, `-TheaterAirNoTornOff`.
+   Test: air_hull_test K9; Tools/air_hull_mesh/run.sh (the meshes corner by corner, and when she may tear). Launch words `-TheaterAirTornOff`, `-TheaterAirNoTornOff`.
 121. **The opening shows the defence where it waits on its fields** (release 2, 23 December 2026, night; the row
    `flyClimbShot`, "The defence climbs in the opening", on since 11 December: no new row, no new switch. Number 120 is
    the brand-new B-17's, on its own branch). Brian, 23 December: "why does the scramble fighters clip new show the
@@ -5261,7 +5293,7 @@ with what they send (nothing of it is in any recording today, so every golden st
    Before the battle, on the campaign's raid card (row `flySendEscort`, ON by the same pick): the staff proposes the bombers alone, so the raid he flies
    without looking further is lost nearly always. Above FLY THE RAID the card says what his fighters in reach would change, in its own two forecasts, and
    SEND FIGHTERS TOO adds them all (Rules/campaign-bridge.ts `raidEscortOf`, tests/raid-escort-offer-r2; CampaignHUD draws it; Tools/air_screen/send-escort.steps.txt).
-   After it, on the result's card (row `flyOrderWords`): where the day went badly, NEXT TIME gives one thing to do better, taken from his orders and the dives
+   After it, on the result's card (row `flyOrderWords`): where the day went badly (a loss or A NARROW VICTORY; a win stamped A VICTORY has no lesson, as on land), NEXT TIME gives one thing to do better, taken from his orders and the dives
    told (`AirNextTime::Ledger`, `Tip`): bombers alone, half his fighters low or sent away from the bombers, a climb with the fight on, the film's button passed
    by, a defence he only watched. Each stands on 392 test raids or more; where nothing he did is known to have cost him the card says nothing.
    Tests: Tools/air_screen/next_time.sh; Tools/air_screen draws it (rows=flyClearHud,flyOrderWords live card at=9999, gave=<order>;<order>).
@@ -5311,6 +5343,8 @@ with what they send (nothing of it is in any recording today, so every golden st
    Never while another shot has the camera, nor with a box 4.6 km or less from the target on its way in. Picking a group, a drag or the wheel ends it for the battle. The clock keeps the player's pace meanwhile ("THE FIGHTERS ATTACK").
    Nor is it begun while the crew of a bomber going down is about to jump and theirs is still to be filmed (item 185; AirBailFilm::Waits, Show::CrewsToLeave): fighters go in again, those men jump once. (Over Bremen it began as such a bomber fell
    and had the camera as her crew left, and the battle had no other: found with the three films on together, 26 December.)
+   Behind him the look leans from him toward her, so that both are in it: 17 degrees off him at the most, and 12 up or down (HimOff, HimUnder: the picture is wider than high). By the first alone one who came up at her from below slid out at
+   the bottom of it for three seconds (the Lancasters by day, 26 December).
    It reads Show::Planes() and changes nothing in the show. Off: -TheaterAirNoClashFilm; for a run: -TheaterAirClashFilm. TC_REBUILD: nothing.
    The log: "Air battle: the first attack, filmed: begins at air ... s, behind fighter ... as he goes in at bomber ...", "... beside bomber ...", "... in with fighter ...", "... along the bombers, off bomber ...", "... over at air ... s".
    Tests: air_clash_film_test, over twelve recorded raids at both heights, and the scene's side from its source; air_films_together_test, with items 185 and 202 on beside it. Look for: the near shapes of the fighter and the bomber (no far shape close up), his tracers going past the lens toward
@@ -5470,3 +5504,16 @@ with what they send (nothing of it is in any recording today, so every golden st
    The log: "Air battle: "Vapor off the wingtips" (flyTipVapor) on: from ... g at the deck of cloud (... m), ... g at 8,000 m."
    Tests: air_tips_test (the law on made-up turns; every recorded raid), and the scene's side from its source. Look for, on the Mac: Bremen, riding with a fighter as he turns in at the bombers and rolls away: two thin lines from his wingtips in the
    hardest of the turn alone. Wrong: a line that hangs on after he has levelled out, stands off the tip, crosses the sky at a cut, flickers, or lies over the picture as a sheet.
+220. **Fighters fire on every pass** (release 2, 26 December 2026; the owner: "make it more realistic, and dramatic battles", "the fighters fly around aimlessly"; the row "flyPassFire"; AirShow::Show::SetPassFire).
+   A raid on London watched hands off to its end: rich for four minutes, then dull for eight, with fighters all about the bombers. They flew their passes to a hundred metres of her, their sights on her, and turned away without a round: 48 close passes of 83.
+   Three causes, the first by far the greatest. (1) An aircraft whose fall is a moment off is marked (Craft::FallDue), so that nobody's rounds are drawn about it as it goes and its own guns stop. A loss that waits a frame for that (Release) and then takes
+   another aircraft, or that no model stands for at all (one model stands for several aircraft), left the mark where it was, for good: the room kept about her grew to 80 m, no gun fired into it, a tight box lost half its fighters' fire to one such bomber, and
+   her own gunners never fired again. Over London 12 bombers were so marked by the end. Now the mark comes off with the loss (Spared). (2) The battle deals a raid's losses by its forecast and, those dealt, holds its squadrons in the fight with nobody named in
+   their fire: their pilots had no leave to shoot. With rounds left they fire, and go by, as every burst does that scores nothing. (3) One who began his run two kilometres off was called away at 18 s, half a kilometre short: closing on her he has 34 s; and one
+   whose group is given another box in the middle of his pass flies it out first (FliesOut). The battle over (FlyOn), nobody opens fire by this any more.
+   Who is hit, who is lost and when are the battle's as before: as many fall in every recorded raid; of the hits the battle counts more are seen struck by a burst (London 50 for 32 of 254), where the rest show with nobody firing. The bombers' gunners fire two to
+   three times as many bursts over a long raid (London 2,602 for 930), inside the most tracers drawn at once.
+   Looks only. Off: -TheaterAirNoPassFire; for a run: -TheaterAirPassFire. Off, the show is as before to the byte. TC_REBUILD: nothing.
+   The log: "Air battle: "Fighters fire on every pass" (flyPassFire) on: ...".
+   Tests: air_pass_fire_test (raids flown with it on and off: silent passes, falls, hits seen, nobody through a bomber, off to the byte), and the scene's side from its source. Look for, on the Mac: a long raid's second half, riding with a bomber: fighters that come
+   in firing and gunners that answer. Wrong: tracers through a bomber that take no effect, a fighter flown through one, a slower picture than a run with -TheaterAirNoPassFire.

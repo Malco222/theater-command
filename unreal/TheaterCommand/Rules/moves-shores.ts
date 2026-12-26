@@ -8,7 +8,7 @@ import { vowKey } from '../../../src/campaign/promised';
 import { reservesOf } from '../../../src/campaign/reserves';
 import { ghostsOf } from '../../../src/campaign/spyreport';
 import type { Game } from '../../../src/campaign/types';
-import { reasons, worth } from './moves-attacks';
+import { costWords, reasons, worth } from './moves-attacks';
 import { NOT_UP, listed, type PageButton, type PageRow, type RoomPage } from './page-words';
 
 /** The shores the page shows one by one; the rest are named in one line. */
@@ -31,8 +31,8 @@ const whoSails = (s: Game, x: GoodShore, open = ''): string => `${corpsN(x.corps
 /** What the sea takes, and what the fight for the beach is likely to cost. */
 function price(x: GoodShore): string {
   const sea = x.risk >= SAFE ? `About ${Math.round(x.risk * 100)}% of the men would be caught at sea.` : 'The crossing is safe today.';
-  const won = x.won !== null ? `about ${men(x.won)} men if it is won` : '', lost = x.lost !== null ? `${won ? '' : 'about '}${men(x.lost)}${won ? '' : ' men'} if it is thrown back` : '';
-  return `${sea}${x.foes && (won || lost) ? ` The beach is likely to cost you ${[won, lost].filter(Boolean).join(', ')}.` : ''}`;
+  const cost = costWords(x);
+  return `${sea}${x.foes && cost ? ` The beach is likely to cost you ${cost}.` : ''}`;
 }
 /** Three months on, and the sea behind them. */
 function after(x: GoodShore): { text: string; amber: boolean } {

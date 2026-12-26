@@ -76,7 +76,7 @@ import { nicknamesOn } from './nicknames';
 import { airRaidFlown, airSupportFlown } from './airnicks';
 import { bookAces } from '../battle/air/aces';
 import { airShare, noScript, scriptEnded, worksAircraft } from './noscript';
-import { restOrdered, standsDown } from './grounded';
+import { groundedOn, restOrdered, standsDown } from './grounded';
 import { WAYOVER, wayOverOn } from './wayoverrule';
 
 type Sched = [number, number, number][];
@@ -2345,7 +2345,7 @@ export function airUpkeep(g: Game, nat: string): void {
   }
   firstOfKind(g, nat);
   handOver(g);
-  if (airWar(g)) growCommands(g, nat);
+  const formed = airWar(g) ? growCommands(g, nat) : [];
   // (The fight back: a country at war whose air force was only a rating raises it, and keeps it up.)
   raiseAirForce(g, nat);
   const p = airPool(g, nat);
@@ -2449,6 +2449,10 @@ export function airUpkeep(g: Game, nat: string): void {
     // Orders that no longer make sense lapse.
     if (!n.atWar.length || ((isOffensive(f.mission) || f.mission === 'seapatrol') && whyNotMission(g, f, f.mission, f.target))) { f.mission = 'support'; f.target = -1; }
   }
+  // (Release 2, grounded.ts: a group that rests is one the player stood down, and his air staff leaves it on the ground
+  // until he says otherwise. A group that formed this month rests by nobody's order, so once it has its aircraft it goes
+  // on patrol. Played on 26 December 2026: three new German fighter groups, some 600 aircraft, never flew.)
+  if (nat === g.human && groundedOn(g)) for (const f of formed) if (f.mission === 'rest') f.mission = 'support';
   p.ftr = Math.min(p.ftr, most.ftr);
   p.bmr = Math.min(p.bmr, most.bmr);
   p.pilots = Math.min(p.pilots, most.pilots);
@@ -2668,9 +2672,10 @@ function firstOfKind(g: Game, nat: string): void {
  * its groups of that kind can hold, new groups of that kind form beside the first of them, empty, and fill from the
  * month's deliveries. Every group of the kind is then kept at an even part of the command (the old ones keep their
  * proportions among themselves). A command that has lost every group of a kind raises none again.
+ * The groups that formed: each rests for the month's upkeep, so that replacements go to it first (airUpkeep).
  */
-function growCommands(g: Game, nat: string): void {
-  const most = AIRWAR.groups.most;
+function growCommands(g: Game, nat: string): AirFleet[] {
+  const most = AIRWAR.groups.most, formed: AirFleet[] = [];
   for (const r of AIR.fleets) {
     if (r.nat !== nat) continue;
     // (Anything goes has no script, noscript.ts: a command splits as the aircraft it holds grow, not by the record's figure for the month.)
@@ -2692,10 +2697,12 @@ function growCommands(g: Game, nat: string): void {
         };
         grp.name = groupName(g, nat, kind, Math.round(want / n), base, grp);
         g.airFleets.splice(++at, 0, grp);
+        formed.push(grp);
         headline(g, 'info', `${grp.name} forms in ${base.name}, a new group of ${r.name}.`, nat, base.id);
       }
     }
   }
+  return formed;
 }
 
 /** A fleet whose base has fallen flies out to the nearest ground its nation still holds, leaving some aircraft behind. */

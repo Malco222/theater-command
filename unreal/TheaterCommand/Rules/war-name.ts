@@ -10,10 +10,10 @@
 
 import { partsOf } from '../../../src/campaign/allycalls';
 import { DIPLOMACY, majorsOf } from '../../../src/campaign/diplomacy';
-import { atWar, bloc } from '../../../src/campaign/game';
+import { allied, atWar, bloc, fieldArmy } from '../../../src/campaign/game';
 import * as N from '../../../src/campaign/goodname';
 import { LEAGUE, pathOptions } from '../../../src/campaign/league';
-import { faithIn, monthName } from '../../../src/campaign/meeting';
+import { faithIn, foesWith, monthName } from '../../../src/campaign/meeting';
 import { leaderOf } from '../../../src/campaign/noscript';
 import * as R from '../../../src/campaign/ownroad';
 import { orderPath } from '../../../src/campaign/turn';
@@ -42,6 +42,8 @@ export interface NamePage {
   pick: NamePick | null;
   recordHead: string;
   record: NameDeed[];
+  /** Under the chip "What you did": every deed still remembered, the newest first, in the ladder's place. Empty under the other chips. */
+  all: NameDeed[];
   part: NamePart | null;
   place: NamePlace;
 }
@@ -60,11 +62,15 @@ const some = (g: Game, xs: string[], n: number, start = false, more = 'more'): s
   const by = [...xs].sort((a, b) => (g.nations[b].armyPeak ?? 0) - (g.nations[a].armyPeak ?? 0) || (a < b ? -1 : 1)), names = by.slice(0, n).map((x, k) => nm(g, x, start && k === 0));
   return by.length > n ? `${names.join(', ')} and ${by.length - n} ${more}` : listed(names);
 };
+const DEEDS = 'deeds';
 const TABS: { id: string; label: string; head: string }[] = [
   { id: 'main', label: 'Who matters', head: 'THE GREAT POWERS, THE LARGEST OF YOUR ALLIES AND ENEMIES, AND WHOEVER CHANGED ITS MIND' },
   { id: 'allies', label: 'Your allies', head: 'THE COUNTRIES OF YOUR ALLIANCE' },
   { id: 'aside', label: 'Standing aside', head: 'COUNTRIES AT PEACE WITH YOU, OUTSIDE YOUR ALLIANCE' },
   { id: 'foes', label: 'At war with you', head: 'THE COUNTRIES YOU ARE AT WAR WITH' },
+  // (His own record at full length: under a country with much to say of him the page had room for the newest deed only, and a
+  // pretend Britain's two broken promises to the Soviet Union were out of sight on the page that judged it for them.)
+  { id: DEEDS, label: 'What you did', head: 'ALL THAT THE WORLD STILL REMEMBERS OF YOU, THE NEWEST FIRST' },
 ];
 
 /** Whether a country's view warmed or cooled in the last two months, by what he did. */
@@ -136,15 +142,26 @@ function partOf(g: Game): NamePart | null {
     : P.full ? (steady ? `Carry your share for ${N.NAME.part.after - steady === 1 ? 'one more month' : `${N.NAME.part.after - steady} more months`} and your allies will remember it.` : 'Your allies see that you carry your share.') 
     : P.held ? `Your army carries its share by holding its ground, and has struck no blow of its own for ${P.held} months. Nobody blames you for that, and nobody thanks you for it either.`
     : P.still ? 'Your alliance fights little these months, and nobody counts who does more.' : 'Your allies carry more of the war than you do, for their size. Nobody has said anything yet.');
+  // (Outside both great alliances, beside a country allied to him alone: a pretend Japan of 1942 with Manchukuo read "YOUR
+  // PART IN THE WAR OF THE ALLIANCE" and "94% of your alliance's army" above "You go your own way". Its partner is named.)
+  const mate = P.all.length === 2 ? nm(g, P.all[1].nat) : 'your allies';
+  // (Members of his alliance that are at war with no enemy of his are in none of these figures. Where they are a large part
+  // of it, the page says so: the same Japan, having joined the Axis at war with China alone, read "You field 94% of your
+  // alliance's army" over two bars, its own and Manchukuo's, with Germany nowhere.)
+  const out = a ? Object.keys(g.nations).filter((x) => x !== g.human && g.nations[x].alive && !g.nations[x].dormant && allied(g, g.human!, x) && !foesWith(g, x).length) : [];
+  const apart = out.reduce((s, x) => s + fieldArmy(g, x), 0) >= P.all.reduce((s, x) => s + x.army, 0) * N.NAME.part.apart;
   return {
-    head: `YOUR PART IN THE WAR OF ${(a?.name ?? 'the alliance').toUpperCase()}`, badge, tone, note,
-    text: `You field ${pct(me.ofArmy)} of your alliance's army and carry ${pct(me.ofWork)} of its fighting in the last three months.`,
+    head: (a ? `YOUR PART IN THE WAR OF ${a.name}` : `YOUR PART BESIDE ${mate}`).toUpperCase(), badge, tone, note,
+    text: !a ? `You field ${pct(me.ofArmy)} of the army you and ${mate} have between you, and carry ${pct(me.ofWork)} of the fighting in the last three months.`
+      : apart ? `Among the allies at war with your enemies, you field ${pct(me.ofArmy)} of the army and carry ${pct(me.ofWork)} of the fighting in the last three months. ${some(g, out, out.length === 3 ? 3 : 2, true, 'others')} ${out.length === 1 ? 'is' : 'are'} at war with none of them, and ${out.length === 1 ? 'is' : 'are'} not counted.`
+      : `You field ${pct(me.ofArmy)} of your alliance's army and carry ${pct(me.ofWork)} of its fighting in the last three months.`,
     bars: P.all.slice(0, 5).map((x, k) => ({ nat: x.nat, name: bare(g, x.nat), army: x.ofArmy, work: x.ofWork, me: k === 0 })),
   };
 }
 
 /** What he did, the newest first: each as the world tells it, with how long it will be told. */
 function recordOf(g: Game, most = 6): NameDeed[] {
+  if (most <= 0) return [];
   const out: NameDeed[] = [], list = g.goodname?.deeds ?? [];
   for (let i = list.length - 1; i >= 0 && out.length < most; i--) {
     const d = list[i], row = N.NAME.deeds[d.kind], to = (d.to ?? []).filter((x) => g.nations[x]);
@@ -216,6 +233,9 @@ function placeOf(g: Game, up: boolean): NamePlace {
   const follows = (e: string): boolean => { const m = patronOf(e); return !!m && g.nations[m]?.alive === true && atWar(g, me, m); };
   const foes = g.nations[me].atWar.filter((e) => g.nations[e]?.alive && !g.nations[e].dormant && !follows(e)).sort((x, y) => (g.nations[y].armyPeak ?? 0) - (g.nations[x].armyPeak ?? 0)).slice(0, 3);
   const buttons: NameButton[] = foes.map((e) => { const w = R.wouldLetGo(g, e); return btn(`ASK ${nm(g, e).toUpperCase()} FOR PEACE`, `table:name:ask:peace.${e}`, w.why, true); });
+  // (The countries allied to him alone, where he stands in no alliance: they are named beside "You go your own way".)
+  const pact = a ? [] : Object.keys(g.nations).filter((x) => x !== me && g.nations[x].alive && !g.nations[x].dormant && allied(g, me, x));
+  const beside = pact.length > 2 ? 'your allies' : listed(pact.map((x) => nm(g, x)));
   for (const o of pathOptions(g, me)) {
     if (o.id !== 'axis' && o.id !== 'allies' && o.id !== 'join') continue;
     if (o.id === 'join' && (o.now || a)) continue;
@@ -224,7 +244,7 @@ function placeOf(g: Game, up: boolean): NamePlace {
   return {
     head: 'YOUR PLACE', ask, buttons,
     text: a ? `You lead ${a.name}${B?.alone ? `, which you founded in ${turnToDate(B.alone).label}` : ''}. Its members go to war with you and make peace with you. No great power drags you into a war, and none comes when you are in trouble.`
-      : `${B?.alone ? `You have gone your own way since ${turnToDate(B.alone).label}` : 'You go your own way'}. Nobody drags you into a war, and you can deal with both sides. Nobody comes when you are in trouble, either.`,
+      : `${B?.alone ? `You have gone your own way since ${turnToDate(B.alone).label}` : 'You go your own way'}${beside ? `, with ${beside} beside you. No great power` : '. Nobody'} drags you into a war, and you can deal with both sides. ${beside ? 'None' : 'Nobody'} comes when you are in trouble, either.`,
   };
 }
 
@@ -244,20 +264,21 @@ export function namePage(g: Game, up: boolean): NamePage {
   const views = N.viewers(g).map((n) => N.viewOf(g, n.id));
   const counts = { friend: 0, neutral: 0, enemy: 0 };
   for (const V of views) counts[V.regard]++;
+  const tab = TABS.find((t) => t.id === D.tab) ?? TABS[0], all = tab.id === DEEDS;
   const shown = rowsOf(g, views);
-  if (!shown.some((V) => V.nat === D.pick)) D.pick = firstPick(g, shown);
+  if (!(all ? views : shown).some((V) => V.nat === D.pick)) D.pick = firstPick(g, shown);
   const pick = views.find((V) => V.nat === D.pick), word = N.wordAbroad(g), deeds = g.goodname?.deeds.length ?? 0;
   const lead = !deeds ? 'Nobody has a reason yet to think better or worse of you than of anybody else. What you promise, and whether you keep it, is remembered.'
     : word >= 1.04 ? 'Your word is good. You have kept what you promised, and countries far away have heard of it.'
       : word <= 0.96 ? 'Your word is doubted. You have broken what you promised, and countries far away have heard of it.' : 'Countries remember what you did to them, and their friends hear of it. Small things fade in a year or two. A betrayal stays for the whole war.';
-  const tab = TABS.find((t) => t.id === D.tab) ?? TABS[0];
   return {
     lead, counts,
     tabs: TABS.map((t) => btn(t.label, `table:name:tab:${t.id}`, t.head[0] + t.head.slice(1).toLowerCase() + '.', true, t.id === tab.id)),
-    rowsHead: tab.head,
-    rows: shown.map((V) => ({ nat: V.nat, name: bare(g, V.nat), v: V.v, regard: V.regard, tag: V.war ? 'AT WAR' : V.ally ? 'ALLY' : '', moved: moved(g, V), act: `table:name:pick:${V.nat}`, on: V.nat === D.pick })),
+    rowsHead: all && !deeds ? 'NOTHING YET. WHAT YOU PROMISE, AND WHETHER YOU KEEP IT, IS WRITTEN DOWN HERE' : tab.head,
+    rows: all ? [] : shown.map((V) => ({ nat: V.nat, name: bare(g, V.nat), v: V.v, regard: V.regard, tag: V.war ? 'AT WAR' : V.ally ? 'ALLY' : '', moved: moved(g, V), act: `table:name:pick:${V.nat}`, on: V.nat === D.pick })),
     pick: pick ? pickOf(g, pick) : null,
-    recordHead: 'WHAT THE WORLD REMEMBERS OF YOU', record: recordOf(g),
+    // (Under "What you did" the record stands once, at full length, and not a second time under the country.)
+    recordHead: 'WHAT THE WORLD REMEMBERS OF YOU', record: recordOf(g, all ? 0 : 6), all: all ? recordOf(g, deeds) : [],
     part: partOf(g),
     place: placeOf(g, up),
   };
@@ -270,7 +291,8 @@ export function namePress(g: Game, p: string[], up: boolean): { note: string; di
   const done = (note = '', dirty = false): { note: string; dirty: boolean } => ({ note, dirty });
   switch (p[2]) {
     case undefined: return done();
-    case 'tab': if (TABS.some((t) => t.id === p[3])) { D.tab = p[3]; D.pick = ''; } return done();
+    // (His record has no ladder of its own: the country he was reading stays beside it.)
+    case 'tab': if (TABS.some((t) => t.id === p[3])) { D.tab = p[3]; if (p[3] !== DEEDS) D.pick = ''; } return done();
     case 'pick': if (g.nations[p[3]]) D.pick = p[3]; return done();
     case 'ask': D.ask = p[3] ?? ''; return done();
     case 'no': D.ask = ''; return done();

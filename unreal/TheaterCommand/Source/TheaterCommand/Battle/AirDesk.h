@@ -194,7 +194,7 @@ namespace AirDesk
 		 * "LEAVING THE TARGET AREA IN 1:05"; empty with the row off, or with no bombers of his on a raid. */
 		std::string RunLine;
 		/** (The plainer screen) The same count for the defender, of the raiders he can see: "BOMBERS ARRIVE IN 4:12", "BOMBS FALL
-		 * IN 0:19", "THE BOMBS ARE FALLING". */
+		 * IN 0:19", "THE BOMBS ARE FALLING"; before the first of them comes in sight, "BOMBERS NOT IN SIGHT YET". */
 		std::string TheirLine;
 		std::string AimTarget, AimState, AimLost; // the aim slip under THE AIM
 		std::string NearLine;                // "Your raid is near breaking off" (amber, stays; none once it is over or all are going home)
@@ -267,6 +267,13 @@ namespace AirDesk
 		 * bombed already). */
 		double Left() const { return LeftS; }
 		bool Next() const { return bNext; }
+		/** What is left of the raid once no box is still to bomb, for the aim line (AirHudWords::AimAt): the bombs are gone
+		 * and the bombers going home, or every box turned back or fell without bombing. A defender's boxes out of his
+		 * sight count as still coming. */
+		enum class Home { No, Bombed, TurnedBack };
+		Home GoingHome() const;
+		/** No box of that side has come into the views yet (a raid the defender has still to sight). */
+		bool NoneYet() const { return Boxes.empty(); }
 
 	private:
 		struct Box
@@ -697,6 +704,19 @@ namespace AirDesk
 		 * bHarbour: the target is a harbour (its ships under the land's edge), held in the target shot's lower third.
 		 */
 		bool Begin(const std::map<int, AirShow::Group>& Groups, double InTargetX, double InTargetY, bool bHarbour = false);
+		/**
+		 * (26 December 2026, the air testers' fifth round) The opening where the raid is not in sight yet. An enemy raid the
+		 * player meets (the row flyDefend) is seen by his side only once it is near: in 7 of 9 recorded ones the first view holds
+		 * his own squadrons on their fields and no raider, so Begin found no raid, and the battle went from his order to
+		 * scramble straight to the first shots: no film, no squadron taking off, and nothing that asked for his first orders
+		 * (Battle/AirFirstOrders). After a Begin that gave false: what he defends, from beyond it, the look lifting toward his
+		 * own fighters; then those that are up (the guard's shot), or, with none up, BeginClimb's: the first squadron off its
+		 * field. False where the raider is in sight, or he has no fighters there.
+		 */
+		static constexpr double UnseenOff = 20000.0, UnseenHigh = 3000.0; // where the look lifts to, as if the raid stood there
+		bool BeginHome(const std::map<int, AirShow::Group>& Groups);
+		/** The film is BeginHome's: it has no raid's shot, and tells of none. */
+		bool RaidUnseen() const { return bUnseen; }
 		/** The shot T real seconds after Begin, on the groups and their planes as they are now. */
 		Shot At(double T, const std::map<int, AirShow::Group>& Groups, const std::vector<AirShow::PlaneOut>& Planes) const;
 		/** When the shots end (the glide to the strategy view follows). */
@@ -714,8 +734,8 @@ namespace AirDesk
 		bool BeginGrand(const std::vector<AirShow::PlaneOut>& Planes, const AirShow::Vec& Sun, double CloudTop);
 		bool IsGrand() const { return bGrand; }
 		int GrandStar() const { return Grand.StarKey(); }
-		/** When the raid's part ends and the target's begins, T as At's. */
-		double RaidEnds() const { return bGrand ? AirGrand::Opening::Long() : RaidLong; }
+		/** When the raid's part ends and the target's begins, T as At's (at once where it has none: BeginHome). */
+		double RaidEnds() const { return bUnseen ? 0.0 : bGrand ? AirGrand::Opening::Long() : RaidLong; }
 		/** The raid's shot stands farther back than its trailing three ask, to hold a big raid (RaidHolds). */
 		bool StoodBack() const { const auto It = Stands.find(Raid); return It != Stands.end() && It->second.first > 1.0; }
 		/**
@@ -829,6 +849,8 @@ namespace AirDesk
 
 	private:
 		int Raid = -1, Guard = -1;
+		/** The raid is not in sight yet (BeginHome). */
+		bool bUnseen = false;
 		/** The grand opening (BeginGrand): it remembers where the raid was last seen, as the other shots do (Last). */
 		bool bGrand = false;
 		mutable AirGrand::Opening Grand;

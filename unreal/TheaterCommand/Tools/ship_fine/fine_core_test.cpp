@@ -271,6 +271,26 @@ namespace
 					Check(Backs < 0.01, Told + ": her bow is closed (" + std::to_string(Backs * 100.0) + " percent of it shows a back)");
 					LeavesHerFigures(Folder.parent_path() / "Crew", Name, Mesh);
 				}
+				// her paint has clean edges at the waterline (Tools/ship_paint_lines.py): no red over the foot of the black band,
+				// and the band the same height from bow to stern. A ship that rears up to sink shows all of it.
+				{
+					const auto Named = [&PaintNames](const char* Asked) { return static_cast<int>(std::find(PaintNames.begin(), PaintNames.end(), Asked) - PaintNames.begin()); };
+					const int Red = Named("antifoul"), Black = Named("boot");
+					float RedTop = -1e9f, BlackFoot = 1e9f, BlackTop = -1e9f;
+					for (size_t K = 0; K < Mesh.Groups[0].Indices; ++K)
+					{
+						const size_t Corner = Mesh.Index[Mesh.Groups[0].FirstIndex + K];
+						const float High = Mesh.At[Corner * 3 + 2];
+						if (Mesh.Paint[Corner] == Red) RedTop = std::max(RedTop, High);
+						if (Mesh.Paint[Corner] == Black)
+						{
+							BlackFoot = std::min(BlackFoot, High);
+							BlackTop = std::max(BlackTop, High);
+						}
+					}
+					Check(RedTop < BlackFoot + 0.03f && BlackTop > BlackFoot + 0.5f && BlackTop < BlackFoot + 1.0f,
+						Told + ": clean lines of paint at her waterline (red to " + std::to_string(RedTop) + " m, black from " + std::to_string(BlackFoot) + " to " + std::to_string(BlackTop) + ")");
+				}
 				// each turret's guns lie ahead of her house, where the game's own frame has it (her bow at -X)
 				for (size_t K = 0; K < Turrets.Count(); ++K)
 				{

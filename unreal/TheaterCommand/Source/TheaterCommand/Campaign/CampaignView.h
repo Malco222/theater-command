@@ -1114,6 +1114,7 @@ struct FRaiseForceRow
 	FString Key, Id, Name, Why; // Key opens the unit's own card beside the units
 	FString Ready, State, Step; // "Nov to Dec 1939"; now, later, never, out; and of a force under way here, built, step with what is being done
 	FString Less, More, Swap, SwapAct; // the presses that take one away, add one, and put another unit in its place; empty where there is none
+	FString SwapWhen; // "Aug 1940" for another unit that he cannot order today; empty where he can
 	int32 Count = 0, Cost = 0, Turns = 0, Here = 0;
 	bool bOwn = false;
 };
@@ -1884,6 +1885,8 @@ struct FCampaignView
 	bool bShipsOut = false;
 	/** (Release 2, farquay.ts) 'Conquerors take to the sea': a computer country with no enemy army left on its own continent sails from the harbours it has taken and builds the troopships it needs. */
 	bool bFarQuay = false;
+	/** (Release 2, farquay.ts, its second switch) 'Conquerors keep sailing': a computer country that has conquered its continent builds two troopships at a time, brings idle armies to its harbours and lands on a new shore each month. */
+	bool bFarSail = false;
 	/** (Release 2, openfront.ts) 'Armies go where they can advance': a computer country sends its armies to the borders where they can advance or where enemy troops face them, not to empty borders it cannot supply an advance across. */
 	bool bOpenFront = false;
 	/** (Release 2, twooceans.ts) 'America raises an army for two oceans': lost garrisons that came home no longer stop computer America raising corps. */
@@ -2098,6 +2101,7 @@ struct FStepArrow
 	bool bOurs = false; // (an allies' battle) his side attacked
 	int32 Corps = 1;
 	int32 Divs = -1; // where seen whole; -1 where only glimpsed
+	int32 Lost = 0, TheirLost = 0; // (an attack; tc.Map.TrueFight) the men it cost those who attacked, and those who were attacked
 };
 
 /** One computer-run nation's month, when it did something worth seeing. */
@@ -2298,6 +2302,7 @@ struct FGrandNation
 	bool bSmall = false; // a small country whose path is its own to choose
 	TArray<FString> Abilities; // what the country does in its own way, and its special formation, a line each
 	int32 Corps = 0;
+	int32 Divisions = 0, Armies = 0; // counted as the war's first lines count them; no armies from rules that don't say
 	int32 Regions = 0;
 };
 
@@ -2630,7 +2635,7 @@ struct FDiplomacy
 	FString ClaimsLead; // what the Powers view says above them: empty where there is nothing to say
 	FString Help; // what courting does
 	int32 Capital = 0;
-	int32 Income = 0;
+	double Income = 0.0; // political capital a month, to a tenth
 	int32 Cap = 0;
 	int32 Partners = 0;
 	int32 Cost = 0;

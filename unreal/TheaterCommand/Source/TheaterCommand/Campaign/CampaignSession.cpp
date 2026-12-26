@@ -586,6 +586,8 @@ namespace
 			Entry->TryGetBoolField(TEXT("small"), Nation.bSmall);
 			Entry->TryGetStringArrayField(TEXT("abilities"), Nation.Abilities);
 			Entry->TryGetNumberField(TEXT("corps"), Nation.Corps);
+			Entry->TryGetNumberField(TEXT("divs"), Nation.Divisions);
+			Entry->TryGetNumberField(TEXT("armies"), Nation.Armies);
 			Entry->TryGetNumberField(TEXT("regions"), Nation.Regions);
 		}
 		return Out;
@@ -1870,6 +1872,7 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetBoolField(TEXT("sidewar"), Out.bSideWar); // (release 2, sidewar.ts: every front has a commander)
 	Object->TryGetBoolField(TEXT("shipsout"), Out.bShipsOut); // (release 2, shipsout.ts: armies overseas set out)
 	Object->TryGetBoolField(TEXT("farquay"), Out.bFarQuay); // (release 2, farquay.ts: conquerors take to the sea)
+	Object->TryGetBoolField(TEXT("farsail"), Out.bFarSail); // (release 2, farquay.ts, its second switch: conquerors keep sailing)
 	Object->TryGetBoolField(TEXT("openfront"), Out.bOpenFront); // (release 2, openfront.ts: fronts that can move)
 	Object->TryGetBoolField(TEXT("twooceans"), Out.bTwoOceans); // (release 2, twooceans.ts: an army for two oceans)
 	Object->TryGetBoolField(TEXT("isleguard"), Out.bIsleGuard); // (release 2, isleguard.ts: island countries guard their home)
@@ -3341,7 +3344,10 @@ FAttackPreview ReadPreview(const TSharedPtr<FJsonObject>& Object, int32 RegionId
 		const TSharedPtr<FJsonObject>* WaitStorm = nullptr;
 		if (Object->TryGetObjectField(TEXT("wait"), WaitStorm))
 		{
-			Out.bWaitStorm = true;
+			// (left out where the rules say that a storm would only cost him: a row that advises against its own button)
+			bool bQuiet = false;
+			(*WaitStorm)->TryGetBoolField(TEXT("quiet"), bQuiet);
+			Out.bWaitStorm = !bQuiet;
 			(*WaitStorm)->TryGetStringField(TEXT("label"), Out.WaitStormLabel);
 			(*WaitStorm)->TryGetStringField(TEXT("text"), Out.WaitStormText);
 			(*WaitStorm)->TryGetStringField(TEXT("act"), Out.WaitStormAct);
@@ -3814,6 +3820,12 @@ FMonthResult FCampaignSession::ReadMonth(const TSharedPtr<FJsonObject>& Object, 
 					(*Arrow)->TryGetBoolField(TEXT("ours"), Drawn.bOurs);
 					Drawn.Corps = (*Arrow)->TryGetNumberField(TEXT("corps"), Number) ? FMath::RoundToInt32(Number) : 1;
 					Drawn.Divs = (*Arrow)->TryGetNumberField(TEXT("divs"), Number) ? FMath::RoundToInt32(Number) : -1; // (null: only glimpsed)
+					const TArray<TSharedPtr<FJsonValue>>* Price = nullptr;
+					if ((*Arrow)->TryGetArrayField(TEXT("lost"), Price) && Price->Num() > 1)
+					{
+						Drawn.Lost = FMath::RoundToInt32((*Price)[0]->AsNumber());
+						Drawn.TheirLost = FMath::RoundToInt32((*Price)[1]->AsNumber());
+					}
 					if (Drawn.To >= 0) // (an arrow to nowhere is not drawn)
 					{
 						Step.Arrows.Add(MoveTemp(Drawn));
@@ -4297,7 +4309,9 @@ FDocumentPage FCampaignSession::Roll()
 			Award->TryGetStringField(TEXT("unit"), Unit);
 			Award->TryGetStringField(TEXT("citation"), Citation);
 			Award->TryGetStringField(TEXT("date"), Date);
-			Awards.Add(FString::Printf(TEXT("%s  \u00B7  %s, %s\n%s"), *Unit, *Title, *Date, *Citation));
+			// (The citation names the unit already: "Jagdgeschwader 2" stood at the head of both lines.)
+			const FString Who = Citation.Contains(Unit) ? FString() : Unit + TEXT("  \u00B7  ");
+			Awards.Add(FString::Printf(TEXT("%s%s, %s\n%s"), *Who, *Title, *Date, *Citation));
 		}
 	}
 	Page.Subtitle = FString::Printf(TEXT("%d honor%s won so far. The newest come first."), Awards.Num(), Awards.Num() == 1 ? TEXT("") : TEXT("s"));
@@ -5751,6 +5765,7 @@ namespace
 					(*RowEntry)->TryGetStringField(TEXT("more"), Row.More);
 					(*RowEntry)->TryGetStringField(TEXT("swap"), Row.Swap);
 					(*RowEntry)->TryGetStringField(TEXT("swapAct"), Row.SwapAct);
+					(*RowEntry)->TryGetStringField(TEXT("swapWhen"), Row.SwapWhen);
 					(*RowEntry)->TryGetNumberField(TEXT("n"), Row.Count);
 					(*RowEntry)->TryGetNumberField(TEXT("cost"), Row.Cost);
 					(*RowEntry)->TryGetNumberField(TEXT("turns"), Row.Turns);

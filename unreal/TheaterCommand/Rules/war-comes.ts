@@ -15,6 +15,8 @@
 import { allied, atWar, fieldArmy, theName } from '../../../src/campaign/game';
 import { leagueMembers } from '../../../src/campaign/league';
 import { majorsOf } from '../../../src/campaign/diplomacy';
+import { NAME } from '../../../src/campaign/goodname';
+import { whyNotLeave } from '../../../src/campaign/ownroad';
 import { turnToDate } from '../../../src/core/ticket';
 import { townName } from '../../../src/campaign/towns';
 import type { Game, Headline, Region } from '../../../src/campaign/types';
@@ -137,7 +139,7 @@ export function leagueCards(s: Game, me: string, was: Before, month: number): Co
     return {
       nat: n.id, title: `${it} joins your League`.toUpperCase(), kicker: `The League of Free Nations \u00B7 ${turnToDate(month).label}`, good: true,
       text: `${It} asked for a place in the League, and has it. From today an attack on ${it} is an attack on you, as it is on every member, and it goes to war for you.${near && (near.war || near.army > 2 * fieldArmy(s, n.id)) && near.army >= 1 ? ` ${theName(s.nations[near.id], true)} stands beside it with ${divs(near.army)} in all${near.war ? ', and is at war already' : ''}.` : ''}`,
-      more: `${It} brings ${divs(fieldArmy(s, n.id))}. The League stands under YOUR COUNTRY'S PATH in DIPLOMACY.`,
+      more: `${It} brings ${divs(fieldArmy(s, n.id))}. The League stands under YOUR COUNTRY'S PATH in DIPLOMACY.${me === s.human && !whyNotLeave(s) ? ` The way out of it is there too, under WHERE YOU STAND: ${NAME.leave.notice} months' notice.` : ''}`,
       facts: [{ label: 'Members now', value: String(leagueMembers(s).length) }, { label: 'Their divisions together', value: String(Math.round(leagueMembers(s).reduce((sum, m) => sum + fieldArmy(s, m.id), 0))) }],
       region: n.capital,
     };

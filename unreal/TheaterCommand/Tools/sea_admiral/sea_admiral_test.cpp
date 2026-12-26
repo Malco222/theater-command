@@ -1935,13 +1935,29 @@ namespace
 		const auto Tip = [&]() { for (const char* W : { "side-on to the enemy, so that", "is badly hurt. Press F", "Press T: the ships in danger", "Drag a box", "Space stops", "O opens", "C watches" }) if (Says(A.S.D.Paint(), W)) return std::string(W); return std::string(); };
 		A.S.D.Press("begin");
 		A.Rest(3.0);
-		Check(Tip().empty(), "far off yet: nothing to teach");
-		A.M.Minutes = 2;
-		A.Give();
-		A.Rest(1.5);
-		Check(Says(A.S.D.Paint(), "Nearly in range. Press B: your fleet turns side-on"), "nearly in range: B, for his whole fleet");
+		Check(Says(A.S.D.Paint(), "Press B: your fleet closes in and turns side-on as the guns come into range"), "from the first minute: B, for his whole fleet");
 		A.Key("1");
-		Check(Says(A.Frame(), "Nearly in range. Press B: your ships turn"), "with them in hand only the key");
+		Check(Says(A.Frame(), "Press B: your ships close in and turn side-on"), "with them in hand only the key");
+		{
+			// (told so before the guns meet: they come on first, and the page says so)
+			Table E(false, "att", true);
+			E.S.D.Press("begin");
+			E.Rest(1.0);
+			E.Key("B");
+			Check(E.Do() == "sea:broadside" && Says(E.Frame(), "Your fleet closes in and turns side-on as the guns come into range."), "B while he is far off: they close in first");
+			E.Clear();
+			E.Key("B");
+			Check(E.Got.empty() && Says(E.Frame(), "They have that order already: they turn side-on as the guns come into range."), "and again sends nothing");
+			E.ClickCard(1);
+			Check(Says(E.Frame(), "closing in, then side-on"), "her order is said as it stands");
+			// (destroyers alone: the order is worth nothing to them, and nobody is taught it)
+			Table F(false, "att", true);
+			for (const int Id : { 1, 2, 3 }) F.M.Of(Id).State = "routing";
+			F.S.D.Press("begin");
+			F.Give();
+			F.Rest(3.0);
+			Check(!Says(F.S.D.Paint(), "Press B"), "no battleship or cruiser of his left: no word of B");
+		}
 		// Torpedoes break in on it; the rest waits.
 		A.M.bQuiet = false;
 		A.M.Of(2).Fish = 40.0;
@@ -2195,6 +2211,106 @@ namespace
 		C.S.Open(Read(C.M.Opened()));
 		C.Frame();
 		Check(C.S.D.Waiting() && !C.S.D.Closed() && C.S.D.InHand().empty(), "a new battle on the same desk is clean");
+	}
+
+	/** NEXT TIME on the card of a battle he lost: one lesson, from what his ships did (Battle/SeaNextTime.h). */
+	void NextTime()
+	{
+		std::printf("Next time\n");
+		const char* const Lost = "{\"after\":{\"won\":false,\"level\":\"Close defeat\",\"lines\":[\"German ships hold the North Sea.\"],\"expected\":\"It could have gone either way: the staff gave you about 50%.\"}}";
+		const char* const Won = "{\"after\":{\"won\":true,\"level\":\"Close victory\",\"lines\":[\"British ships hold the North Sea.\"],\"expected\":\"\"}}";
+		const char* const Early = "Press B as the battle begins: your fleet closes in and turns side-on, so that every gun can fire.";
+		// Two minutes of fight as his ships stand, half of them firing with this share of their guns; then the card's lesson, or "".
+		const auto After = [&](Table& A, double Bears, const char* End = nullptr)
+		{
+			A.M.bQuiet = false;
+			A.M.bMet = A.M.bNight;
+			for (const int Id : { 1, 3 }) A.M.Of(Id).Bears = Bears;
+			for (int I = 0; I < 120; ++I) A.Give();
+			A.S.D.Ended(Read(End ? End : Lost));
+			const Sheet& P = A.Rest(0.6);
+			if (!Says(P, "NEXT TIME")) return std::string();
+			std::string Out;
+			bool bUnder = false;
+			for (const Item& I : P.Items)
+				if (I.What == Shape::Words)
+				{
+					const std::string W = P.WordOf(I);
+					if (W == "CONTINUE") break;
+					if (bUnder) Out += (Out.empty() ? "" : " ") + W;
+					bUnder = bUnder || W == "NEXT TIME";
+				}
+			return Out;
+		};
+		const auto All = [](Table& A, const char* Order, std::initializer_list<int> Of = { 1, 2, 3, 5 }) { for (const int Id : Of) A.M.Of(Id).Order = Order; };
+		const char* const Side = "{\"kind\":\"broadside\"}";
+		const char* const Going = "{\"kind\":\"move\",\"x\":10000,\"y\":9000}";
+		{ Table A(true, "att", true); Check(After(A, 0.89) == Early, "no order at all: B, as the battle begins"); }
+		{ Table A(true, "att", true); Check(After(A, 0.89, Won).empty(), "won: nothing to teach"); }
+		{ Table A(true, "def", true); All(A, Side); Check(After(A, 0.99).empty(), "the whole fleet turned side-on in time: he did what there was to do"); }
+		{ Table A(true, "att", true); All(A, Side, { 1, 2, 3 }); Check(After(A, 0.97).find("Your big ships turned side-on without your destroyers. Press B with no ship picked") == 0, "the destroyers left out: B with nobody in hand"); }
+		{ Table A(true, "att", true); All(A, Going); Check(After(A, 0.62).find("Your ships steamed straight at the enemy, so only your front guns could fire. Press B instead") == 0, "straight at them"); }
+		{ Table A(true, "att", true); All(A, Going); Check(After(A, 0.92).find("You steered your ships by hand while the guns fired. Press B instead") == 0, "steered by hand"); }
+		{ Table A(true, "att", true); A.Key("H"); All(A, "{\"kind\":\"hold\"}"); Check(After(A, 0.93).find("Your ships held their place and let them come. Press B instead of H") == 0, "held in place"); }
+		{
+			Table A(true, "att", true);
+			std::erase_if(A.M.Ships, [](const Ship& H) { return H.bHis && std::string(H.Cls) == "bb"; });
+			A.S.Open(Read(A.M.Opened()));
+			All(A, "{\"kind\":\"hold\"}", { 3, 5 });
+			A.M.bQuiet = false;
+			for (int I = 0; I < 60; ++I) A.Give();
+			A.S.D.Ended(Read(Lost));
+			Check(!Says(A.Rest(0.6), "NEXT TIME"), "held in place without a battleship, where it does no harm: nothing");
+		}
+		{
+			Table A(true, "att", true);
+			A.M.bQuiet = false;
+			for (int I = 0; I < 90; ++I) A.Give();
+			All(A, Side);
+			for (int I = 0; I < 30; ++I) A.Give();
+			Check(After(A, 0.99).empty(), "B late, and most of the fight under it: nothing");
+			Table B(true, "att", true);
+			B.M.bQuiet = false;
+			for (int I = 0; I < 200; ++I) B.Give();
+			All(B, Side);
+			Check(After(B, 0.95).find("You pressed B late, with the guns long firing.") == 0, "B late, after most of the fight: sooner");
+		}
+		{
+			Table A(true, "att", true);
+			All(A, "{\"kind\":\"leave\"}");
+			Check(After(A, 0.4).empty(), "he broke off himself: nothing");
+			Table B(true, "att", true);
+			B.Key("Space");
+			B.S.D.Press("staff");
+			B.Rest(1.0);
+			B.S.D.Press("yes");
+			Check(After(B, 0.8).empty(), "he gave it to the staff: nothing");
+		}
+		{
+			Table A(true, "att", true);
+			std::string Hopeless = A.M.Opened();
+			const size_t At = Hopeless.find("\"chance\":0.62");
+			Hopeless.replace(At, 13, "\"chance\":0.03");
+			A.S.Open(Read(Hopeless));
+			Check(After(A, 0.89) == "They were far stronger than you. Press L before the guns meet: your whole fleet breaks off and comes home.", "no chance against them: break off in time");
+		}
+		{ Table A(true, "att", true, true); Check(After(A, 0.89).find("By night, press Z as the battle begins") == 0, "by night with the guns never silent: Z"); }
+		{
+			Table A(true, "att", true, true);
+			A.Key("Z");
+			A.Give();
+			A.Give();
+			Check(After(A, 0.89).empty(), "by night, silent till the guns met: nothing");
+		}
+		{ Table A; Check(After(A, 0.6).empty(), "without the admiral's orders there is no B to speak of"); }
+		{
+			Table A(true, "att", true);
+			for (int I = 0; I < 3; ++I) A.Give();
+			A.S.D.Ended(Read(Lost));
+			Check(!Says(A.Rest(0.6), "NEXT TIME"), "the guns never met: nothing");
+			A.S.D.Failed();
+			Check(!Says(A.Frame(), "NEXT TIME"), "nor where the battle had to stop");
+		}
 	}
 
 	void Numbers(const std::string& Path)
@@ -2871,6 +2987,7 @@ int main(int N, char** V)
 			TrueAdvice();
 			Tips();
 			Ending();
+			NextTime();
 			Numbers(V[2]);
 		}
 		else if (What == "tapes") for (int I = 2; I < N; ++I) Tape(V[I]);

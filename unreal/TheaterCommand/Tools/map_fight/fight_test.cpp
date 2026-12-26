@@ -108,6 +108,9 @@ int main(int Words, char** Word)
 
 		std::vector<FVector> Last(static_cast<size_t>(Now.Bodies.Num()));
 		std::vector<bool> Was(static_cast<size_t>(Now.Bodies.Num()), false);
+		struct FBillow { FVector At; double Radius; float Alpha; double Worn; uint32 Which; };
+		std::vector<FBillow> Billows, BillowsWere, Risen; // (Risen: a fire's smoke as it was half a second ago)
+		double RisenAt = -1e9;
 		const double TellAt = F % 8 == 7 ? 2.0 : F % 16 == 1 ? 0.02 : 99.0; // (some are told early, as by a key; a few before there is anybody)
 		bool bTold = false, bWentBack = false, bCleared = false;
 		const double Began = World->Now;
@@ -207,6 +210,7 @@ int main(int Words, char** Word)
 				{
 					const double Speed = FVector::Dist2D(Last[static_cast<size_t>(K)], Body.At) / Body.Metre / Step;
 					if (World->Now > ToldLast + 0.05) { Fastest = std::max(Fastest, Speed); }
+					if (One.HitAt >= 0.0 && Time > One.HitAt + 3.0 && World->Now > ToldLast + 0.05) { Check(Speed < 0.3, "what was hit does not lie still", Here + ": " + std::to_string(Speed) + " m a second at " + std::to_string(Time)); }
 					if (World->Now > ToldLast + 0.05) { Check(Speed < 135.0, "a figure jumps", Here + ": " + std::to_string(Speed) + " m a second at " + std::to_string(Time)); }
 				}
 				Last[static_cast<size_t>(K)] = Body.At;
@@ -260,10 +264,24 @@ int main(int Words, char** Word)
 				Check(Whole(At) && std::isfinite(Radius) && Radius > 0.0 && Radius < 40.0 * U && Alpha >= 0.0 && Alpha <= 1.5, What, Here + ": " + std::to_string(Radius / U) + " units, " + std::to_string(Alpha));
 			};
 			auto NewHeap = [&](const FVector& At) { Heaps += 1.0; Check(Whole(At), "a heap is nowhere", Here); };
-			auto Lump = [&](const FVector& At, double Radius, const FLinearColor& Ink, float Alpha, double Worn, uint32) { Lumps += 1.0; Sound(At, Radius, Alpha, "a billow is nowhere"); Check(Heaps > 0.0 && Ink.R >= 0.0f && Worn >= 0.0 && Worn <= 1.0, "a billow of no colour or of no heap", Here); };
+			auto Lump = [&](const FVector& At, double Radius, const FLinearColor& Ink, float Alpha, double Worn, uint32 Which) { Lumps += 1.0; Billows.push_back({ At, Radius, Alpha, Worn, Which }); Sound(At, Radius, Alpha, "a billow is nowhere"); Check(Heaps > 0.0 && Ink.R >= 0.0f && Worn >= 0.0 && Worn <= 1.0, "a billow of no colour or of no heap", Here); };
 			auto Tongue = [&](const FVector& At, double Broad, double High, double, int32, float Strength) { Sound(At, Broad + High, Strength, "a flame is nowhere"); };
 			auto Blaze = [&](const FVector& At, int32, double Size, float Strength) { Lumps += 6.0; Sound(At, Size, Strength, "a fire is nowhere"); };
-			auto Fume = [&](const FVector& At, int32, double Size, const TheaterMapSmoke::FPlume& Plume, float Strength, double Reached, float) { Lumps += Plume.Count; Sound(At, Size, Strength, "a smoke is nowhere"); Check(Reached >= 0.0, "a smoke that sinks", Here); };
+			auto Fume = [&](const FVector& At, int32 Seed, double Size, const TheaterMapSmoke::FPlume& Plume, float Strength, double Reached, float)
+			{
+				Lumps += Plume.Count;
+				Sound(At, Size, Strength, "a smoke is nowhere");
+				Check(Reached >= 0.0 && Plume.Out >= 0.0, "a smoke that sinks", Here);
+				// (puff by puff, as the map's own lambda draws it: none may be gone from one frame to the next)
+				TheaterMapSmoke::FPlume Of = Plume;
+				Of.Big = Size;
+				Of.Seed = static_cast<uint32>(Seed) * 2u + 1u;
+				Of.Dense = FMath::Min(Of.Dense * Strength, 1.0f);
+				TheaterMapSmoke::Plume(Of, World->Now, [&](double High, double Along, double Sway, double Half, double, int32 Cell, const float (&)[3], float Alpha)
+				{
+					if (High < Reached) { Billows.push_back({ At + FVector(Along, Sway, High), Half, Alpha * static_cast<float>(1.0 - FMath::SmoothStep(0.72 * Reached, Reached, High)), 1.0, Of.Seed * 64u + static_cast<uint32>(Cell) }); }
+				});
+			};
 			auto Light = [&](const FVector& At, double Radius, const FLinearColor&, float Strength) { Lumps += 1.0; Sound(At, Radius, Strength, "a light is nowhere"); };
 			auto Shade = [&](const FVector& At, double Radius, float Alpha) { Sound(At, Radius, Alpha, "a shadow is nowhere"); };
 			auto Streak = [&](const FVector& At, const FVector& Along, double Long, double Wide, const FLinearColor&, float Alpha) { Lumps += 1.0; Sound(At, Long + Wide, Alpha, "a streak is nowhere"); Check(std::fabs(Along.Size() - 1.0) < 1e-3, "a streak that points nowhere", Here); };
@@ -275,6 +293,29 @@ int main(int Words, char** Word)
 			Map->DrawFights(Brush);
 			MostLumps = std::max(MostLumps, Lumps);
 			if (Time < 9.0) { SumLumps += Lumps; Frames += 1.0; }
+			// (smoke stays where it stands and thins: none of it is gone, or elsewhere, from one frame to the next)
+			for (const FBillow& Old : Step < 0.05 && (TellAt > 50.0 || World->Now > ToldLast + 0.05) ? BillowsWere : std::vector<FBillow>())
+			{
+				if (Old.Alpha < 0.25f || Old.Worn < 0.47) { continue; } // (the flash and the fire are gone in no time, as they should be)
+				bool bStill = false;
+				for (const FBillow& One : Billows) { bStill = bStill || (One.Which == Old.Which && One.Alpha > Old.Alpha - 0.15f && FVector::Dist(One.At, Old.At) < 0.5 * Old.Radius); }
+				Check(bStill, "a billow is gone from one frame to the next", Here + " at " + std::to_string(Time) + ": " + std::to_string(Old.Alpha) + " worn " + std::to_string(Old.Worn) + ", the result told at " + std::to_string(ToldLast - Now.Began));
+			}
+			// (and the smoke of a fire drifts off when the fire is put out: half a second takes at most half of it; a young puff climbs by one and a half times its size in that)
+			if (World->Now >= RisenAt + 0.5)
+			{
+				for (const FBillow& Old : World->Now < RisenAt + 0.6 ? Risen : std::vector<FBillow>())
+				{
+					float Left = 0.0f;
+					for (const FBillow& One : Billows) { if (One.Which == Old.Which && FVector::Dist(One.At, Old.At) < 2.5 * Old.Radius) { Left = std::max(Left, One.Alpha); } }
+					Check(Left > 0.5f * Old.Alpha, "a fire's smoke is gone in half a second", Here + " at " + std::to_string(Time) + ": " + std::to_string(Old.Alpha) + " to " + std::to_string(Left));
+				}
+				Risen.clear();
+				RisenAt = World->Now;
+				for (const FBillow& One : Billows) { if (One.Worn == 1.0 && One.Alpha > 0.35f) { Risen.push_back(One); } }
+			}
+			BillowsWere.swap(Billows);
+			Billows.clear();
 		}
 		Check(Map->Fights.Num() == 0, "a fight that is over is kept", Here);
 		SumHeard += Heard;
