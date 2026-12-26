@@ -33,6 +33,8 @@ public:
 	 * without the switch tells them, in the same order. The game's own thread.
 	 */
 	static void BeginRulesAhead();
+	/** Whether the campaign's pages open short, the rest behind MORE (tc.UI.ShortPages): the page's panel is then as tall as what stands on it. */
+	static bool ArePagesShort();
 	/** What BeginRulesAhead began, where no Prepare came for it (no table stood): its helper is ended. */
 	static void DropRulesAhead();
 

@@ -21752,14 +21752,13 @@ void ACampaignPlayerController::DropAnsweredBanner()
 	{
 		return; // (another of its questions is still open)
 	}
-	const TCHAR* const Asks = TEXT("YOUR CABINET ASKS"); // (ANNEX_CARD in Rules/campaign-bridge.ts)
-	const bool bInFront = MomentBanners.Num() > 0 && MomentBanners[0].bTold && MomentBanners[0].Told.Title == Asks;
-	MomentBanners.RemoveAll([Asks](const FMomentBanner& Each) { return Each.bTold && Each.Told.Title == Asks; });
+	const bool bInFront = MomentBanners.Num() > 0 && MomentBanners[0].IsCabinetsQuestion();
+	MomentBanners.RemoveAll([](const FMomentBanner& Each) { return Each.IsCabinetsQuestion(); });
 	if (bInFront)
 	{
 		MomentBannerAge = 0.0f;
 	}
-	if (MomentBannerLast.bTold && MomentBannerLast.Told.Title == Asks)
+	if (MomentBannerLast.IsCabinetsQuestion())
 	{
 		MomentBannerLast = FMomentBanner();
 		MomentBannerLeft = 0.0;
@@ -21800,7 +21799,8 @@ FString ACampaignPlayerController::GetMomentBannerKeys() const
 		// (release 2, tc.UI.ResultRibbon)
 		return IsMomentGoFree() ? TEXT("K  \u00B7  THE BATTLE'S CARD      G  \u00B7  GO THERE      ENTER  \u00B7  CARRY ON") : TEXT("K  \u00B7  THE BATTLE'S CARD      ENTER  \u00B7  CARRY ON");
 	}
-	const FString Press = Moment->Film.Num() > 0 ? TEXT("K  \u00B7  PLAY THE NEWSREEL")
+	const FString Press = Moment->IsCabinetsQuestion() ? TEXT("K  \u00B7  GIVE YOUR ANSWER")
+		: Moment->Film.Num() > 0 ? TEXT("K  \u00B7  PLAY THE NEWSREEL")
 		: Moment->bTold ? TEXT("K  \u00B7  THE FULL CARD")
 		: Moment->Year.bValid ? TEXT("K  \u00B7  THE YEAR'S CARD")
 		: TEXT("K  \u00B7  THE MONTH'S REPORT");
@@ -21876,6 +21876,13 @@ void ACampaignPlayerController::KeyMoment()
 			FaceOff.bVisible = true;
 			FaceOffSince = FPlatformTime::Seconds();
 		}
+	}
+	else if (Pressed.IsCabinetsQuestion())
+	{
+		// (The check of every screen, 26 December 2026, find 19.) The card told him to open his list and look for a row that
+		// leads to his answers. The key opens them, and every question of the month stands on that one page.
+		MomentBanners.RemoveAll([](const FMomentBanner& Each) { return Each.IsCabinetsQuestion(); });
+		OpenPage(TEXT("annex"));
 	}
 	else if (Pressed.Film.Num() > 0)
 	{

@@ -265,6 +265,9 @@ struct FMomentBanner
 	FAnnouncement Told;
 	FYearCard Year; // valid for a new year
 	bool bResult = false; // (release 2, tc.UI.ResultRibbon) the result of a battle he sent in: K opens its card again
+
+	/** His own cabinet asks him something (ANNEX_CARD in Rules/campaign-bridge.ts): K opens the page with his answers. */
+	bool IsCabinetsQuestion() const { return bTold && Told.Title == TEXT("YOUR CABINET ASKS"); }
 };
 
 /**

@@ -9804,14 +9804,20 @@ namespace
 							// box that only ever scales down: every other page has a size that fits, and is left as it is.)
 							SNew(SFitBox)
 							[
-							SAssignNew(PageCardBox, SBox).WidthOverride_Lambda([this]() { return FOptionalSize(IsMonthCard() ? 1300.0f : IsRaidCard() ? 1180.0f : IsHomeBoard() ? 1380.0f : 1100.0f); }).HeightOverride_Lambda([this]() { return IsMonthCard() ? FOptionalSize() : FOptionalSize(IsRaidCard() ? 934.0f : IsHomeBoard() ? 888.0f : 780.0f); }) // (release 2: THE HOME FRONT is a board, 1380 by 888)
+							// (The check of every screen, 26 December 2026, find 19: the cabinet's two questions stood on a panel two
+							// thirds empty.) A page is as tall as what stands on it, up to the height all pages had, and its top edge
+							// and its CLOSE stay where they always were, whatever unfolds on it. (Where he has the pages whole, by
+							// tc.UI.ShortPages, every panel is the full height, as before.)
+							SNew(SBox).VAlign(VAlign_Top).HeightOverride_Lambda([this]() { return IsMonthCard() ? FOptionalSize() : FOptionalSize(PageRoomHeight()); })
+							[
+							SAssignNew(PageCardBox, SBox).WidthOverride_Lambda([this]() { return FOptionalSize(IsMonthCard() ? 1300.0f : IsRaidCard() ? 1180.0f : IsHomeBoard() ? 1380.0f : 1100.0f); }).HeightOverride_Lambda([this]() { return IsMonthCard() || IsShortPanel() ? FOptionalSize() : FOptionalSize(PageRoomHeight()); }) // (release 2: THE HOME FRONT is a board, 1380 by 888)
 							// (the month's card is as tall as what it has to tell: a quiet month is a small card)
 							// (The Mac's night of 24 December 2026, a month of a Pacific war with a long list: with every row of
 							// the month unfolded the card asked for far more than the screen's height, and the fit box drew all
 							// of it small enough to fit, in print too small to read. It still shrinks to fit before it scrolls,
 							// the art director's brief, but to four fifths at the least: the card asks for no more than the
 							// frame's height and a quarter, and what is longer scrolls in the scroll box its body already stands in.)
-							.MaxDesiredHeight_Lambda([this]() { return IsMonthCard() ? FOptionalSize(FMath::Max(520.0f, (ScreenRoot.IsValid() ? static_cast<float>(ScreenRoot->GetTickSpaceGeometry().GetLocalSize().Y) : 972.0f) - 20.0f) / 0.8f) : FOptionalSize(); })
+							.MaxDesiredHeight_Lambda([this]() { return IsMonthCard() ? FOptionalSize(FMath::Max(520.0f, (ScreenRoot.IsValid() ? static_cast<float>(ScreenRoot->GetTickSpaceGeometry().GetLocalSize().Y) : 972.0f) - 20.0f) / 0.8f) : IsShortPanel() ? FOptionalSize(PageRoomHeight()) : FOptionalSize(); })
 							[
 								SNew(SBorder).BorderImage(&PanelBrush).Padding(FMargin(30.0f, 22.0f, 26.0f, 22.0f))
 								[
@@ -9895,6 +9901,7 @@ namespace
 									// (what a page pins to its foot stays on the screen whatever scrolls above it: the raid card's buttons)
 									+ SVerticalBox::Slot().AutoHeight()[SAssignNew(PageFoot, SVerticalBox)]
 								]
+							]
 							]
 							]
 						]
@@ -16077,7 +16084,8 @@ namespace
 				{
 					if (Veil.IsValid() && Veil->GetVisibility() == EVisibility::Visible && Veil->GetChildren()->Num() > 0)
 					{
-						return InFrame(Veil->GetChildren()->GetChildAt(0));
+						// (a page's panel ends where its words end: the room it stands in goes on below it)
+						return Room == EasePage && PageCardBox.IsValid() ? InFrame(PageCardBox) : InFrame(Veil->GetChildren()->GetChildAt(0));
 					}
 				}
 			}
@@ -18726,6 +18734,10 @@ namespace
 					]
 				];
 		}
+		/** How tall a page's panel may be (THE HOME FRONT is a board of its own size, and so is the raid card). */
+		float PageRoomHeight() const { return IsRaidCard() ? 934.0f : IsHomeBoard() ? 888.0f : 780.0f; }
+		/** A plain page whose panel ends where its words end. */
+		bool IsShortPanel() const { return !IsMonthCard() && !IsRaidCard() && !IsHomeBoard() && FCampaignSession::ArePagesShort(); }
 		bool IsMonthCard() const { return Controller.IsValid() && (Controller->IsPageOpen() || EaseFading(EasePage)) && Controller->GetPage().Month.bValid; } // (release 2, tc.UI.Ease: and while it fades out)
 
 		/**

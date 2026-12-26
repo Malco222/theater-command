@@ -169,14 +169,19 @@ namespace
 	/** A room's page asked for: as PageArgs, and short where he has it so. (Also asked from the rules' own thread: tc.Speed.PressAside.) */
 	FString RoomArgs(const FString& Id, int32 RegionId)
 	{
-		static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterShortPages"));
-		return bAsked || CVarShortPages.GetValueOnAnyThread() != 0 ? FString::Printf(TEXT("[%s,%d,true]"), *JsonQuote(Id), RegionId) : PageArgs(Id, RegionId);
+		return FCampaignSession::ArePagesShort() ? FString::Printf(TEXT("[%s,%d,true]"), *JsonQuote(Id), RegionId) : PageArgs(Id, RegionId);
 	}
 	// ---- (end release 2)
 	FString RailShowArgs(const TArray<int32>& CorpsIds, const TArray<int32>& March, const FString& Army, const TArray<int32>& ArmyIds)
 	{
 		return FString::Printf(TEXT("[[%s],[%s]%s]"), *IdList(CorpsIds), *IdList(March), *ArmyArgs(Army, ArmyIds));
 	}
+}
+
+bool FCampaignSession::ArePagesShort()
+{
+	static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterShortPages"));
+	return bAsked || CVarShortPages.GetValueOnAnyThread() != 0;
 }
 
 void FCampaignSession::BeginRulesAhead()
