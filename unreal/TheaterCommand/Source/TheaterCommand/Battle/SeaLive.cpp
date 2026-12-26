@@ -111,7 +111,7 @@ namespace SeaLive
 		return false;
 	}
 
-	bool Action::Read(const std::string& Reply, SeaFeed::Frame& Out)
+	bool Action::Read(const std::string& Reply, SeaFeed::Frame& Out, bool bNow)
 	{
 		Json J;
 		std::string Error;
@@ -125,7 +125,75 @@ namespace SeaLive
 		++Views;
 		if (bNight) Hour = SeaNight::ReadWord(J);
 		His.Take(J);
+		if (bNight)
+		{
+			Unread.emplace_back(Out.Head.T, std::move(J));
+			if (bNow) Reaches(Out.Head.T, true);
+		}
 		return true;
+	}
+
+	void Action::Reaches(double At, bool bAll)
+	{
+		while (!Unread.empty() && (bAll || Unread.front().first <= At + 1e-9))
+		{
+			Pack.Take(Unread.front().second);
+			ReadAt = Unread.front().first;
+			Unread.pop_front();
+		}
+	}
+
+	void Action::NightAhead(double& X, double& Y) const
+	{
+		double ShownX = 0.0, ShownY = 0.0;
+		X = Y = 0.0;
+		if (!bNight || ReadAt <= T + 1e-9) return;
+		Night.Middle(ReadAt, X, Y);
+		Night.Middle(T, ShownX, ShownY);
+		X -= ShownX;
+		Y -= ShownY;
+	}
+
+	bool Action::NightLook()
+	{
+		double X = 0.0, Y = 0.0, Ax = 0.0, Ay = 0.0;
+		if (!bNight || !Pack.TakeLook(X, Y)) return false;
+		NightAhead(Ax, Ay);
+		His.Visit(X - Ax, Y - Ay);
+		return true;
+	}
+
+	std::vector<std::string> Action::NightSounds()
+	{
+		std::vector<std::string> Out;
+		if (bNight) Out = Pack.TakeSounds();
+		if (!Out.empty()) His.Touched();
+		return Out;
+	}
+
+	ConvoyDesk::Lens Action::NightGlass(const SeaAdmiral::Lens& Of) const
+	{
+		double Ax = 0.0, Ay = 0.0;
+		NightAhead(Ax, Ay);
+		ConvoyDesk::Lens L;
+		if (Of.OnScreen) L.OnScreen = [On = Of.OnScreen, Ax, Ay](double X, double Y, double Up, double& U, double& V, double& Deep) { return On(X - Ax, Y - Ay, Up, U, V, Deep); };
+		if (Of.SeaUnder) L.SeaUnder = [Under = Of.SeaUnder, Ax, Ay](double U, double V, double& X, double& Y)
+		{
+			const bool bSea = Under(U, V, X, Y);
+			X += Ax;
+			Y += Ay;
+			return bSea;
+		};
+		return L;
+	}
+
+	void Action::Count()
+	{
+		if (bCounted || Over()) return;
+		std::string Reply, Error;
+		Json J;
+		// (rules without it, or with nothing to work at: never asked again; it is no trouble of the night's)
+		bCounted = !Call || !Call("convoyCount", "[2]", Reply, Error) || !AirFeed::Parse(Reply, J, Error) || !J.IsObject() || J["done"].Truth();
 	}
 
 	bool Action::Begin(const Rules& InRules, const std::string& Function, const std::string& Arguments, std::string& OutWhy)
@@ -158,6 +226,8 @@ namespace SeaLive
 		if (bNight)
 		{
 			Night.Begin(T, Hour);
+			Pack.Begin(J);
+			ReadAt = T;
 			if (!Ask("convoyPace", "[{\"quiet\":600,\"tense\":90,\"run\":8,\"scene\":4}]", Reply))
 			{
 				OutWhy = LastError;
@@ -180,16 +250,18 @@ namespace SeaLive
 		LastError = Why;
 		End.clear();
 		His.Failed();
+		if (bNight) Pack.Failed();
 	}
 
 	void Action::Orders()
 	{
 		bool bAny = false;
-		for (const std::string& Order : His.TakeOrders())
+		if (bNight) His.TakeOrders(); // (the fleets' desk has no word in it)
+		for (const std::string& Order : bNight ? Pack.TakeOrders() : His.TakeOrders())
 		{
 			bool bOk = false;
 			std::string Reply;
-			if (!bOver && !bFailed && Ask("battleOrder", "[" + Order + "]", Reply))
+			if (!bOver && !bFailed && Ask(bNight ? "convoyOrder" : "battleOrder", "[" + Order + "]", Reply))
 			{
 				Json J;
 				std::string Error;
@@ -199,11 +271,12 @@ namespace SeaLive
 			}
 			++OrdersSent;
 			OrdersRefused += bOk ? 0 : 1;
-			His.Answered(bOk);
+			if (bNight) Pack.Answered(bOk);
+			else His.Answered(bOk);
 		}
 		std::string Reply;
 		SeaFeed::Frame F;
-		if (!bAny || !Ask("battleView", "[]", Reply) || !Read(Reply, F)) return;
+		if (!bAny || !Ask("battleView", "[]", Reply) || !Read(Reply, F, true)) return;
 		// (the rules tell an event once: what this view tells is shown with the next that is)
 		Owed.insert(Owed.end(), F.Events.begin(), F.Events.end());
 		if (F.bZones)
@@ -337,14 +410,21 @@ namespace SeaLive
 
 	double Action::StepNight(double Real, std::vector<SeaFeed::Frame>& Given)
 	{
-		// (the desk's rush through a fleet's approach is no word of his: a night runs through its hours by itself)
-		const double Set = His.Pace(), HisPace = Over() ? 1.0 : Set > 4.0 + 1e-9 ? 1.0 : Set;
-		Night.Frame(Real, HisPace);
+		// (his desk's card read, the camera's part begins too)
+		if (His.Waiting() && !Pack.Waiting()) His.Press("begin");
+		// (his x2 and x4 are this clock's: the rules' own shared one runs on at 1, Begin)
+		double Said = 1.0;
+		Pack.TakeSpeed(Said);
+		Night.Frame(Real, Over() ? 1.0 : Pack.Speed());
+		bool bFetched = false;
 		for (int K = 0; K < 12 && !Over(); ++K)
 		{
 			const SeaNight::Clock::Question Q = Night.Next();
-			if (Q.Seconds <= 0.0 || !FetchNight(Q, Given)) break;
+			if (Q.Seconds <= 0.0) break;
+			bFetched = true;
+			if (!FetchNight(Q, Given)) break;
 		}
+		if (!bFetched) Count();
 		const bool bDone = Over() || Hour.bDone;
 		while (bDone && Fed <= Night.Now() + 2.0 * Stride)
 		{
@@ -352,6 +432,7 @@ namespace SeaLive
 			Night.Told(Fed, Hour, Last.Events);
 		}
 		T = Night.Show(Over() ? 0.0 : Holds, bDone);
+		Reaches(T, Over());
 		AskEnd();
 		return T;
 	}
@@ -403,6 +484,7 @@ namespace SeaLive
 				bAsked = true;
 				End = Reply;
 				His.Ended(J);
+				if (bNight) Pack.Ended(J);
 			}
 			else if (++InARow >= FailuresMost)
 			{

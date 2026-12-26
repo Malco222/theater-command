@@ -718,7 +718,7 @@ namespace SeaLiveEye
 	void NightFilm::Frame(SeaAdmiral::Desk& Desk, bool bHand, bool bCut, bool bAway)
 	{
 		const bool bRolls = Desk.Looking() == SeaAdmiral::View::Film;
-		if (bOn && !bRolls) bReturns = bHandWas;
+		if (bOn && !bRolls) bReturns = bHandWas || bHand;
 		bOn = bRolls;
 		bHandWas = bHand;
 		if (bRolls || Desk.Waiting()) return;

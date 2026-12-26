@@ -7,6 +7,8 @@
 #include "Battle/SeaBattle.h"
 
 #include "Battle/AirStage.h"
+#include "Battle/ConvoyDesk.h"
+#include "Battle/ConvoyDeskScreen.h"
 #include "Battle/LandJson.h"
 #include "Battle/ScreenRestRule.h"
 #include "Battle/SeaAboard.h"
@@ -230,8 +232,62 @@ void ASeaBattle::ShowLiveScreen()
 		return;
 	}
 	// (over the whole window, no size laid on it: it reads its own from the geometry it is painted in)
-	ScreenFrame = SNew(SSeaAdmiralScreen).Battle(this);
+	if (LiveNight())
+	{
+		ScreenFrame = SNew(SConvoyDeskScreen).Host(NightHost());
+	}
+	else
+	{
+		ScreenFrame = SNew(SSeaAdmiralScreen).Battle(this);
+	}
 	GEngine->GameViewport->AddViewportWidgetContent(ScreenFrame.ToSharedRef(), 20);
+}
+
+FConvoyDeskHost ASeaBattle::NightHost()
+{
+	// (the screen may be painted once more as the scene goes: it finds no desk then)
+	const TWeakObjectPtr<ASeaBattle> Weak(this);
+	FConvoyDeskHost Host;
+	Host.Desk = [Weak]() -> ConvoyDesk::Desk* { return Weak.IsValid() && Weak->LivePart.IsValid() ? Weak->LivePart->Action.NightDesk() : nullptr; };
+	Host.FreeKey = [Weak](const FKey& Key, bool bDown, bool bShift, bool bRepeat, bool bChord)
+	{
+		using SeaFreeEye::KeyName;
+		if (!Weak.IsValid() || !Weak->LivePart.IsValid())
+		{
+			return false;
+		}
+		if (Key == EKeys::C)
+		{
+			// (the film, or his own view, as in a battle of fleets)
+			return !bChord && !bRepeat && bDown && Weak->LivePart->Action.Desk().Press("film");
+		}
+		const KeyName Eye = Key == EKeys::W ? KeyName::W : Key == EKeys::A ? KeyName::A : Key == EKeys::S ? KeyName::S : Key == EKeys::D ? KeyName::D
+			: Key == EKeys::Up ? KeyName::Up : Key == EKeys::Down ? KeyName::Down : Key == EKeys::Left ? KeyName::Left : Key == EKeys::Right ? KeyName::Right
+			: Key == EKeys::Q ? KeyName::Q : Key == EKeys::E ? KeyName::E : Key == EKeys::U ? KeyName::U : KeyName::Other;
+		return Eye != KeyName::Other && Weak->FreeKey(Eye, bDown, bShift, bRepeat, bChord);
+	};
+	Host.FreeLetGoKeys = [Weak]
+	{
+		if (Weak.IsValid())
+		{
+			Weak->FreeLetGoKeys();
+		}
+	};
+	Host.FreeGesture = [Weak](double Right, double Up, double Zoom, double Turn)
+	{
+		if (Weak.IsValid())
+		{
+			Weak->FreeGesture(Right, Up, Zoom, Turn);
+		}
+	};
+	Host.FreeWheel = [Weak](double Notches)
+	{
+		if (Weak.IsValid())
+		{
+			Weak->FreeWheel(Notches);
+		}
+	};
+	return Host;
 }
 
 void ASeaBattle::TakeLiveHands()
@@ -585,7 +641,12 @@ void ASeaBattle::LiveAim(const SeaShow::Show& Show, double BattleT, FVector& Fro
 		In.BoardX = Corner.X;
 		In.BoardY = Corner.Y;
 		In.bConvoy = true;
-		L.NightFilm.Frame(Desk, SeaFreeEye::HandsMove(L.Hands), L.bCame, L.Below != INDEX_NONE);
+		const bool bTaken = L.Action.NightLook(); // (a boat he took in hand: the view goes to her)
+		L.NightFilm.Frame(Desk, bTaken || SeaFreeEye::HandsMove(L.Hands), L.bCame, L.Below != INDEX_NONE);
+		if (bTaken && L.Below != INDEX_NONE)
+		{
+			Under->LetGo();
+		}
 		if (L.bCame)
 		{
 			L.Camera.Carry(In, SeaShow::Vec(L.Came.X, L.Came.Y, 0.0));
@@ -658,8 +719,16 @@ void ASeaBattle::LiveAim(const SeaShow::Show& Show, double BattleT, FVector& Fro
 	{
 		SeaLive::SidesOf(Show, L.Stands, L.Sides);
 	}
-	Desk.See(BattleT, Dt, L.Stands, SeaLive::GlassOf(L.Seen.Eye, L.Seen.Look, L.Seen.Lens, L.Aspect, L.Seen.Roll), 0.0, 0.0, 1.0);
-	for (const std::string& Name : Desk.TakeSounds())
+	const SeaAdmiral::Lens Glass = SeaLive::GlassOf(L.Seen.Eye, L.Seen.Look, L.Seen.Lens, L.Aspect, L.Seen.Roll);
+	Desk.See(BattleT, Dt, L.Stands, Glass, 0.0, 0.0, 1.0);
+	std::vector<std::string> Sounds = Desk.TakeSounds();
+	if (ConvoyDesk::Desk* Night = L.Action.NightDesk())
+	{
+		// (a convoy's night: that desk alone is on the screen. Under the water nothing is laid on the picture)
+		Night->See(Dt, bBelow ? ConvoyDesk::Lens() : L.Action.NightGlass(Glass), 0.0, 0.0, 1.0);
+		Sounds = L.Action.NightSounds();
+	}
+	for (const std::string& Name : Sounds)
 	{
 		// (a ship he picks answers as her kind does on the campaign map, and as loudly; with the row off she clicks)
 		const FString Sound = SeaLiveParts::Broad(Name);
@@ -717,7 +786,8 @@ FVector ASeaBattle::LiveDiveFrom() const
 		return EyeAt;
 	}
 	const SeaAdmiral::Desk& Desk = LivePart->Action.Desk();
-	const std::vector<int> InHand = Desk.InHand();
+	const ConvoyDesk::Desk* Night = LivePart->Action.NightDesk();
+	const std::vector<int> InHand = Night ? Night->InHand() : Desk.InHand();
 	const int Piece = Desk.Locked() >= 0 ? Desk.Locked() : InHand.empty() ? -1 : InHand.front();
 	for (const SeaAdmiral::Stand& Each : LivePart->Stands)
 	{
@@ -760,6 +830,7 @@ void ASeaBattle::DriveLive(double BattleT)
 	}
 	SeaLive::Bench Hand;
 	Hand.Desk = &L.Action.Desk();
+	Hand.Night = L.Action.NightDesk();
 	Hand.Hands = &L.Hands;
 	Hand.Stands = &L.Stands;
 	Hand.Sides = &L.Sides;

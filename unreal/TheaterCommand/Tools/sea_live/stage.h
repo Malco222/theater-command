@@ -204,6 +204,8 @@ namespace LiveBench
 		double MidX = 0.0, MidY = 0.0, CameX = 0.0, CameY = 0.0;
 		bool bCame = false;
 		SeaLiveEye::NightFilm Hours;
+		/** (A test that plays the views from under the water: the picture is one of them.) */
+		bool bUnder = false;
 		/** The film the battle opens on (the row "seaopening"; ASeaBattle::OpensOn), asked every frame before the camera: true with
 		 * its picture; and does its last picture end this frame. */
 		std::function<bool(double Dt, SeaLiveEye::Shot& Out)> Opens;
@@ -277,6 +279,7 @@ namespace LiveBench
 			Camera.Open(Looking(0.0));
 			SeaAdmiral::Desk& D = Live.Desk();
 			D.SetMeasure([](const std::string& Words, int, bool) { return 7.0 * static_cast<double>(Words.size()); });
+			if (ConvoyDesk::Desk* Night = Live.NightDesk()) Night->SetMeasure([](const std::string& Words, int, bool) { return 7.0 * static_cast<double>(Words.size()); });
 			return true;
 		}
 
@@ -322,7 +325,7 @@ namespace LiveBench
 			else Show->Advance(T);
 			SeaLive::StandsOf(*Show, Long, Stands);
 			SeaLiveEye::Shot Filmed;
-			if (Live.IsNight()) Hours.Frame(D, SeaFreeEye::HandsMove(Hands), bCame, false);
+			if (Live.IsNight()) Hours.Frame(D, Live.NightLook() || SeaFreeEye::HandsMove(Hands), bCame, false);
 			if (bCame)
 			{
 				Camera.Carry(Looking(Dt), SeaLiveEye::Vec{ CameX, CameY, 0.0 });
@@ -341,6 +344,13 @@ namespace LiveBench
 			}
 			Show->Effects.clear();
 			Seen = Camera.Frame(Looking(Dt), D, Hands, bFilm ? &Filmed : nullptr);
+			if (ConvoyDesk::Desk* Night = Live.NightDesk())
+			{
+				Night->Room(Wide, High, 1.0);
+				Night->See(Dt, bUnder ? ConvoyDesk::Lens{} : Live.NightGlass(SeaLive::GlassOf(Seen.Eye, Seen.Look, Seen.Lens, Wide / High)), 0.0, 0.0, 1.0);
+				Night->Paint();
+				Live.NightSounds();
+			}
 			D.Room(Wide, High, 1.0);
 			D.See(T, Dt, Stands, SeaLive::GlassOf(Seen.Eye, Seen.Look, Seen.Lens, Wide / High), 0.0, 0.0, 1.0);
 			D.Paint();

@@ -14,7 +14,7 @@ ROOT="$(cd "$HERE/../.." && pwd)"
 SRC="$ROOT/Source/TheaterCommand"
 OUT="${1:-${TMPDIR:-/tmp}/sea_night_run}"
 mkdir -p "$OUT/obj"
-UNITS=(Battle/SeaNightClock Battle/SeaLive Battle/SeaLiveEye Battle/SeaDeckEye Battle/SeaDirector Battle/SeaPlunge Battle/SeaSoak Battle/SeaRush Battle/FleetSpray Battle/SeaAdmiral Battle/SeaAdmiralPaint Battle/LandTags
+UNITS=(Battle/SeaNightClock Battle/SeaLive Battle/ConvoyDesk Battle/SeaLiveEye Battle/SeaDeckEye Battle/SeaDirector Battle/SeaPlunge Battle/SeaSoak Battle/SeaRush Battle/FleetSpray Battle/SeaAdmiral Battle/SeaAdmiralPaint Battle/LandTags
   Battle/SeaShow Battle/ShipGuns Battle/SeaFeed Battle/AirFeed Battle/FreeEye Battle/SeaFreeEyeGlue Battle/ConvoyLooksCore Battle/Fates Effects/TheaterFxCore Battle/SeaUnderCore Battle/SeaUnderTale Battle/SeaUnderFilm Battle/SeaUnderLive)
 FLAGS="-std=c++20 -O2 -Wall -Wextra -Wshadow -Wconversion -Wno-sign-conversion -Werror"
 printf '%s\n' "${UNITS[@]}" | xargs -P3 -I{} sh -c "nice -n 10 ${CXX:-g++} $FLAGS -ffunction-sections -I'$SRC' -c '$SRC/{}.cpp' -o '$OUT/obj/'\$(basename {}).o"

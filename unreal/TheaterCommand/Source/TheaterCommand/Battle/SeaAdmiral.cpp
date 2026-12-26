@@ -2664,6 +2664,17 @@ namespace SeaAdmiral
 	void Desk::Touched() { In->bHandled = true; }
 	double Desk::Away() const { return In->Aside.Away(); }
 
+	void Desk::Visit(double X, double Y)
+	{
+		Inner& I = *In;
+		if (I.bWaiting || I.bOpening || I.bEnded || !std::isfinite(X + Y)) return;
+		I.Eye = View::Fleet;
+		I.Riding = I.Lock = -1;
+		I.bLook = I.bHandled = true;
+		I.LookX = X;
+		I.LookY = Y;
+	}
+
 	double Desk::StillFor() const { return In->bHandled ? 0.0 : In->Now - In->HandledAt; }
 
 	bool Desk::Rolls()

@@ -3586,6 +3586,7 @@ namespace SeaShow
 			// (a boat, ruling 241: her keel eased to the battle's depth; the swell lets go of her as she goes down, and she
 			// takes an angle down or up as she dives or surfaces, along her way through the water)
 			double Sinking = 0.0;
+			if (const Piece* P = H.Class == "ss" && !H.bWasUnder ? PieceNow(H.Piece) : nullptr) H.bWasUnder = !P->Dive.empty() && P->Dive != "surfaced";
 			const double Calm = H.Class == "ss" ? Trim(H, PieceNow(H.Piece), Dt, Sinking) : 1.0;
 			const double Beam = std::fabs(std::sin(H.Hdg - WindFromR));
 			const double TurnHeel = -std::atan(H.Spd * H.Rate / Gee) / Deg * M.TurnHeel;
@@ -7559,7 +7560,6 @@ namespace SeaShow
 			{
 				// (a night's rules say whom her gun is on, not whether it is manned: a boat that has come up from below has her crew at
 				// it for as long as she stays up; one that has run on the surface since dusk only once it has a mark)
-				H.bWasUnder = H.bWasUnder || (!P->Dive.empty() && P->Dive != "surfaced");
 				S.GunManned = P->GunManned >= 0 ? P->GunManned : bOnlyKnown && H.bWasUnder && P->Dive == "surfaced" ? 1 : -1;
 			}
 			S.ShakenAt = H.ShakenAt;

@@ -1,11 +1,13 @@
 #pragma once
 
+#include "Battle/ConvoyDesk.h"
 #include "Battle/SeaAdmiral.h"
 #include "Battle/SeaFeed.h"
 #include "Battle/SeaFreeEyeGlue.h"
 #include "Battle/SeaNightClock.h"
 #include "Battle/SeaShow.h"
 
+#include <deque>
 #include <functional>
 #include <memory>
 #include <string>
@@ -89,11 +91,26 @@ namespace SeaLive
 		/** A convoy's night (its views say so, view.convoy): Step shows it by the night's own clock (Battle/SeaNightClock), the
 		 * empty hours in shots of a few seconds. Leapt: the time Step gave back is a cut away from the last (SeaShow::Leap). */
 		bool IsNight() const { return bNight; }
+		/** The desk he commands such a night from (Battle/ConvoyDesk), null in a battle of fleets: his orders, the clock and the cards
+		 * are its own, and Desk above keeps the camera's part alone (the film, a place to look at). It reads each view as the
+		 * picture comes to it, so that its plot and its names stand where the ships are seen; what he has ordered it reads at once. */
+		ConvoyDesk::Desk* NightDesk() { return bNight ? &Pack : nullptr; }
+		const ConvoyDesk::Desk* NightDesk() const { return bNight ? &Pack : nullptr; }
+		/** How far the convoy has steamed between the picture and the view that desk reads, board metres: its names are drawn, and
+		 * his clicks read, that much back. */
+		void NightAhead(double& X, double& Y) const;
+		/** Once a frame, before the camera's: a place he asked that desk to be taken to is passed on to the camera's part. True:
+		 * there was one. */
+		bool NightLook();
+		/** That desk's sounds since last asked; what he does there keeps the film from taking the picture back meanwhile. */
+		std::vector<std::string> NightSounds();
+		/** The picture for that desk, with that taken off; none under the water. */
+		ConvoyDesk::Lens NightGlass(const SeaAdmiral::Lens& Of) const;
 		bool Leapt() const { return bNight && Night.Leapt(); }
 		const SeaNight::Clock& Hours() const { return Night; }
 		bool Over() const { return bOver || bFailed; }
 		/** He has pressed CONTINUE: hand back Answer(). */
-		bool Closed() const { return His.Closed(); }
+		bool Closed() const { return bNight ? Pack.Closed() : His.Closed(); }
 		/** TC.battleEnd's answer as it came, for the door that opened the battle; empty where its rules failed. */
 		const std::string& Answer() const { return End; }
 
@@ -103,7 +120,13 @@ namespace SeaLive
 
 	private:
 		bool Ask(const char* Function, const std::string& Arguments, std::string& Reply);
-		bool Read(const std::string& Reply, SeaFeed::Frame& Out);
+		/** bNow: an answer to an order of his, which the night's desk reads at once. */
+		bool Read(const std::string& Reply, SeaFeed::Frame& Out, bool bNow = false);
+		/** The views the picture has come to go to the night's desk (bAll: every one that has come). */
+		void Reaches(double At, bool bAll);
+		/** A frame of a night in which the rules were asked for no more of it: they work at what it would have been worth to the
+		 * staff meanwhile (TC.convoyCount), so that its card stands the sooner. */
+		void Count();
 		void Fail(const std::string& Why);
 		/** The desk hurries, and the picture does not. */
 		bool Strolls() const { return Stroll > 0.0 && (His.Hurries() || His.Chases()); }
@@ -130,6 +153,11 @@ namespace SeaLive
 		int InARow = 0, Stood = 0;
 		SeaNight::Clock Night;
 		SeaNight::Word Hour;
+		ConvoyDesk::Desk Pack;
+		std::deque<std::pair<double, Json>> Unread;
+		/** The battle time of the last view Pack has read. */
+		double ReadAt = 0.0;
+		bool bCounted = false;
 		bool bNight = false;
 		bool bOver = false, bHanded = false, bAsked = false, bFailed = false;
 	};

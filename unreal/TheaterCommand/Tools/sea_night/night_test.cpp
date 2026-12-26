@@ -174,7 +174,8 @@ namespace
 		if (!S.Open("convoyNightStart", "[{\"role\":\"" + Role + "\",\"night\":\"" + Night + "\",\"seed\":" + Seed + "}]")) throw std::runtime_error("it did not open: " + S.Why);
 		Is(S.Live.IsNight(), "it is a night");
 		SeaAdmiral::Desk& D = S.Live.Desk();
-		D.Press("begin");
+		ConvoyDesk::Desk& Pack = *S.Live.NightDesk();
+		Is(Pack.Waiting() && Pack.Press("begin"), "the opening card stands and is answered");
 		// (the film as the game sets it, and what it goes under the water for: ASeaBattle::LiveAim, FSeaUnder::LiveNow)
 		// (and one night where he takes the camera off it: a hand on it, then the film's own key)
 		const bool bHands = std::getenv("SEA_NIGHT_HAND") != nullptr;
@@ -194,7 +195,7 @@ namespace
 		bool bBelow = false;
 		S.Rolling = [] { return true; };
 		S.Holds = [&bBelow] { return bBelow ? 1.0 : 0.0; }; // (ASeaBattle::StepLive: what is seen under the water takes as long as it takes)
-		if (Speed > 1) D.Press("speed:" + std::to_string(Speed));
+		if (Speed > 1) Pack.Press("speed:" + std::to_string(Speed));
 
 		double Real = 0.0, InStep = 0.0, LeapMs = 0.0, LeapWorst = 0.0, FrameWorst = 0.0, FrameMs = 0.0, OverAt = -1.0, DoneAt = -1.0, HeldAt = -1.0;
 		int Frames = 0, Cuts = 0, Seen = 0, Skipped = 0, Overlaps = 0;
@@ -231,7 +232,7 @@ namespace
 			// (held for three seconds, twice)
 			if (HeldAt < 0.0 && ((Frames == static_cast<int>(20.0 * Rate)) || Frames == static_cast<int>(200.0 * Rate)) && !S.Live.Over())
 			{
-				D.Press("pause");
+				Pack.Press("pause");
 				HeldAt = Real;
 			}
 			const bool bHeld = HeldAt >= 0.0;
@@ -242,6 +243,13 @@ namespace
 				TookAt = Real;
 			}
 			if (bHands && (Frames == static_cast<int>(230.0 * Rate) || Frames == static_cast<int>(290.0 * Rate))) D.Press("film");
+			// (and he gives an order on the night's desk: the next of his boats, the view goes to her, and she dives)
+			if (bHands && Frames == static_cast<int>(130.0 * Rate))
+			{
+				Is(Pack.Press("next") && !Pack.InHand().empty(), "a boat in hand");
+				Is(Pack.Press("order:dive"), "told to dive");
+			}
+			S.bUnder = bBelow;
 			const auto Began = std::chrono::steady_clock::now();
 			const double AskedMs = Rules.TickMs;
 			S.Frame(Dt);
@@ -262,6 +270,12 @@ namespace
 					Is(bLeapt && Real - TookAt >= SeaLiveEye::NightFilm::HandsOff, "the film comes back at a cut, once he has let go", Words("%.1f s after", Real - TookAt));
 				}
 				if (Real > TookAt + 90.0 && TookAt >= 0.0) Is(BackAt > 0.0, "the film comes back");
+				if (Frames == static_cast<int>(130.0 * Rate) + 1)
+				{
+					Is(S.Live.OrdersSent == 1 && S.Live.OrdersRefused == 0, "the rules took his order", Words("%.0f sent, %.0f refused", S.Live.OrdersSent, S.Live.OrdersRefused) + " " + S.Live.LastError);
+					Is(!bRolls, "the view goes to the boat he took in hand");
+				}
+				if (std::fabs(Real - 229.0) < 0.5 / Rate) Is(bRolls, "and the film is back once he lets the desk alone");
 				if (Real > 230.5 && Real < 289.5) Is(!bRolls, "left by its key the film waits to be asked", Words("%.1f s", Real));
 				if (Real > 290.5) Is(bRolls, "asked for, it rolls again", Words("%.1f s", Real));
 			}
@@ -277,11 +291,15 @@ namespace
 			if (bHeld) Is(S.T == Was, "held, the picture stands", Words("%.2f to %.2f", Was, S.T));
 			if (bHeld && Real > HeldAt + 3.0)
 			{
-				D.Press("pause");
+				Pack.Press("pause");
 				HeldAt = -1.0;
 			}
 			Is(S.T >= Was - 1e-9, "time goes on", Words("%.2f after %.2f", S.T, Was));
 			if (S.Live.Hours().InStep()) InStep += Dt;
+			// (the desk's names stand where the ships are seen: what it reads is a moment ahead of the picture at the most)
+			double AheadX = 0.0, AheadY = 0.0;
+			S.Live.NightAhead(AheadX, AheadY);
+			Is(std::hypot(AheadX, AheadY) < (bHands ? 4000.0 : 60.0), "the desk's names stand by the ships", Words("%.0f s: %.0f m", Real, std::hypot(AheadX, AheadY)));
 
 			// His view goes with the convoy, and jumps nowhere but at a cut.
 			const double EyeOff = std::hypot(S.Seen.Eye.X - S.MidX, S.Seen.Eye.Y - S.MidY), EyeMoved = std::hypot(S.Seen.Eye.X - EyeWas.X, S.Seen.Eye.Y - EyeWas.Y, S.Seen.Eye.Z - EyeWas.Z);
@@ -304,7 +322,8 @@ namespace
 				};
 				++Scopes;
 				Is(On->Class == "ss" && On->Keel < 20.0 && In(On->At.X + 1.2 * std::sin(Hers), On->At.Y + 1.2 * std::cos(Hers), 1.5, 0.8, 0.9), "her periscope stands in the picture", Words("%.0f s: keel %.1f, eye %.1f up, lens %.0f", Real, On->Keel, S.Seen.Eye.Z, S.Seen.Lens));
-				Is(Prey && In(Prey->At.X, Prey->At.Y, 8.0, 1.0, 1.0), "and the ship she stalks beyond it", Words("%.0f s", Real));
+				Is(!Prey || !Prey->bShown || In(Prey->At.X, Prey->At.Y, 8.0, 1.0, 1.0), "and the ship she stalks beyond it", Words("%.0f s: %.0f m off, %.1f degrees aside", Real, Prey ? std::hypot(Prey->At.X - S.Seen.Eye.X, Prey->At.Y - S.Seen.Eye.Y) : -1.0,
+					Prey ? 57.29578 * std::remainder(std::atan2(Prey->At.X - S.Seen.Eye.X, Prey->At.Y - S.Seen.Eye.Y) - std::atan2(Way.X, Way.Y), 6.283185307) : 0.0) + (Prey ? " " + Prey->Class + Words(", lens %.0f, the periscope %.1f degrees aside at %.1f m", S.Seen.Lens, 57.29578 * std::remainder(std::atan2(On->At.X - S.Seen.Eye.X, On->At.Y - S.Seen.Eye.Y) - std::atan2(Way.X, Way.Y), 6.283185307), std::hypot(On->At.X - S.Seen.Eye.X, On->At.Y - S.Seen.Eye.Y)) : std::string()));
 			}
 			else if (On = bRolls ? S.Show->Ship(S.Reel.On()) : nullptr; On) Is(On->Class != "ss" || On->Keel < 12.0, "no picture of the empty sea over a boat gone deep", Words("%.0f s: her keel at %.0f m", Real, On->Keel));
 			if (bLeapt) Is(S.Seen.bCut, "a leap is a cut in the picture");
@@ -435,7 +454,7 @@ namespace
 			}
 			if (S.Live.Hours().Latest().bDone && DoneAt < 0.0) DoneAt = Real;
 			if (S.Live.Over() && OverAt < 0.0) OverAt = Real;
-			if (S.Live.Over() && Real > OverAt + 8.0) D.Press("continue");
+			if (S.Live.Over() && Real > OverAt + 8.0) Pack.Press("continue");
 			Was = S.T;
 		}
 		Is(S.Live.Closed(), "the night plays to its end and hands back", Words("%.0f s, battle %.0f, over %.0f", Real, S.T, OverAt));

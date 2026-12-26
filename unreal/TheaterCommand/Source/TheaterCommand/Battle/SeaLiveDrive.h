@@ -4,6 +4,7 @@
 // text of what he would press and when, read, kept in time and done at the desk here; ASeaBattle runs it (SeaBattleLive.cpp)
 // and takes its pictures. Plain C++: Tools/sea_live plays the same texts in the cloud first.
 
+#include "Battle/ConvoyDesk.h"
 #include "Battle/SeaAdmiral.h"
 #include "Battle/SeaFreeEyeGlue.h"
 #include "Battle/SeaShow.h"
@@ -91,6 +92,8 @@ namespace SeaLive
 	struct Bench
 	{
 		SeaAdmiral::Desk* Desk = nullptr;
+		/** A convoy's night: the desk he commands it from has the buttons, its keys and the clicks (null: a battle of fleets). */
+		ConvoyDesk::Desk* Night = nullptr;
 		SeaFreeEye::Hands* Hands = nullptr;
 		const std::vector<SeaAdmiral::Stand>* Stands = nullptr;
 		const std::vector<int>* Sides = nullptr;

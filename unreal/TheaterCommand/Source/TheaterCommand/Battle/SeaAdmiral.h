@@ -170,6 +170,9 @@ namespace SeaAdmiral
 		void StepsAside(bool bDoes);
 		/** He has moved his camera with his own hands (its keys, the wheel and the trackpad are not the desk's). */
 		void Touched();
+		/** (A convoy's night, whose orders are given on a desk of their own, Battle/ConvoyDesk: this one keeps the camera's part
+		 * alone.) He asked there to be taken to a place on the board: his own view over it, off the film and off any ship. */
+		void Visit(double X, double Y);
 		/** How far the desk is away because he only watches, 0 to 1. */
 		double Away() const;
 		// ---- The film of a convoy's night (SeaLiveEye::NightFilm) --------------------------------------------------------------

@@ -115,7 +115,7 @@ namespace SeaLiveEye
 	public:
 		/** Real seconds for which he has touched nothing. */
 		static constexpr double HandsOff = 12.0;
-		/** Once a frame, before Keeper::Films. bHand: his hand moves the camera this frame; bCut: the hours leap in it (or he is out
+		/** Once a frame, before Keeper::Films. bHand: his hand moves the camera this frame (or his desk has just taken it to a place); bCut: the hours leap in it (or he is out
 		 * from under the water in it); bAway: he looks at something of his own that is not the desk's to know (beside a boat). */
 		void Frame(SeaAdmiral::Desk& Desk, bool bHand, bool bCut, bool bAway);
 

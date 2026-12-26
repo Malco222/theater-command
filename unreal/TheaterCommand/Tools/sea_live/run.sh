@@ -1,5 +1,5 @@
 #!/bin/bash
-# A sea battle he fights himself (Battle/SeaLive, Battle/SeaLiveEye): the cloud test. The game's own code for the desk, the
+# A sea battle he fights himself (Battle/SeaLive Battle/ConvoyDesk, Battle/SeaLiveEye): the cloud test. The game's own code for the desk, the
 # show and the camera, built as strictly as the Mac builds it, plays whole battles against the game's own rules (the bundle in
 # Content/Rules, run by serve.mjs), with a player who gives orders and one who throws the camera about, and the checks the Mac
 # plays by itself (mac/). By night (the row "seanights") too.
@@ -12,7 +12,7 @@ ROOT="$(cd "$HERE/../.." && pwd)"
 SRC="$ROOT/Source/TheaterCommand"
 OUT="${1:-${TMPDIR:-/tmp}/sea_live_run}"
 mkdir -p "$OUT"
-UNITS=(Battle/SeaLive Battle/SeaNightClock Battle/SeaLiveEye Battle/SeaDeckEye Battle/SeaLiveDrive Battle/SeaDirector Battle/SeaPlunge Battle/SeaSoak Battle/SeaRush Battle/FleetSpray Battle/SeaAdmiral Battle/SeaAdmiralPaint Battle/LandTags Battle/SeaShow Battle/ShipGuns
+UNITS=(Battle/SeaLive Battle/ConvoyDesk Battle/SeaNightClock Battle/SeaLiveEye Battle/SeaDeckEye Battle/SeaLiveDrive Battle/SeaDirector Battle/SeaPlunge Battle/SeaSoak Battle/SeaRush Battle/FleetSpray Battle/SeaAdmiral Battle/SeaAdmiralPaint Battle/LandTags Battle/SeaShow Battle/ShipGuns
   Battle/SeaFeed Battle/AirFeed Battle/FreeEye Battle/SeaFreeEyeGlue Battle/ConvoyLooksCore Battle/Fates
   Effects/TheaterFxCore)
 STRICT="-std=c++20 -Wall -Wextra -Wshadow -Wconversion -Wno-sign-conversion -Werror"
@@ -55,7 +55,7 @@ if [ -z "${SEA_LIVE_SHORT:-}" ]; then
     "play gcc 3 3 def 21 UK GER look" "play gcc 1 2 att 22 FRA ITA look" "play gcc 0 2 att 26 ITA FRA look" "play gcc 0 0 att 7 UK GER deck" "play gcc 2 0 att 4 USA JAP deck" "play gcc 1 2 att 22 FRA ITA deck" "drive gcc line" "crews gcc" "drive gcc big" "drive gcc carriers" "drive gcc skip" "drive gcc orders" "drive gcc aboard" "drive gcc end" "drive gcc opening" "drive gcc water" "play gcc 0 0 att 7 UK GER skip" "play gcc 5 2 def 9 GER UK skip" "play gcc 2 0 att 4 USA JAP skip" "play gcc 3 2 att 5 UK GER throw" "play gcc 2 0 att 4 USA JAP throw"
     "drive gcc night" "play gcc 0 0 att 7 UK GER night" "play gcc 3 1 def 4 USA JAP night" "play gcc 5 2 att 11 GER UK night")
   if command -v clang++ > /dev/null; then
-    for UNIT in Battle/SeaLive Battle/SeaLiveEye Battle/SeaDeckEye Battle/SeaLiveDrive Battle/SeaDirector Battle/SeaPlunge Battle/SeaSoak; do clang++ -fsyntax-only $STRICT -Wunreachable-code-aggressive -I"$SRC" "$SRC/$UNIT.cpp"; done
+    for UNIT in Battle/SeaLive Battle/ConvoyDesk Battle/SeaLiveEye Battle/SeaDeckEye Battle/SeaLiveDrive Battle/SeaDirector Battle/SeaPlunge Battle/SeaSoak; do clang++ -fsyntax-only $STRICT -Wunreachable-code-aggressive -I"$SRC" "$SRC/$UNIT.cpp"; done
   fi
   # (and once with every address and every sum watched)
   build watched "${CXX:-g++}" -O1 -g1 -std=c++20 -fsanitize=address,undefined -fno-sanitize-recover=undefined

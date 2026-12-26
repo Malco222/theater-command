@@ -46,6 +46,7 @@ class SSeaBattleScreen;
 class SWidget;
 struct FSeaBattleState;
 struct FSeaLivePart;
+struct FConvoyDeskHost;
 namespace SeaAdmiral { class Desk; }
 namespace DeepSound { struct Choice; }
 namespace SeaGrand { class Body; }
@@ -885,6 +886,8 @@ private:
 	void LiveCut(double BattleT);
 	void DriveLive(double BattleT);
 	void ShowLiveScreen();
+	/** What a convoy night's screen asks of this scene: its desk, and the camera's keys, slides and wheel. */
+	FConvoyDeskHost NightHost();
 	void TakeLiveHands();
 	bool LiveKey(SeaFreeEye::KeyName Key, bool bDown, bool bShift, bool bRepeat, bool bChord);
 	SeaFreeEye::Hands* LiveHands();

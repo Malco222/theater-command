@@ -96,9 +96,14 @@ namespace SeaLive
 		if (!At.Desk || !At.Hands) return false;
 		SeaAdmiral::Desk& Desk = *At.Desk;
 		const std::string First = Step.Words.empty() ? std::string() : Step.Words[0];
-		if (Step.Verb == "press") return Desk.Press(First);
+		if (Step.Verb == "press") return At.Night && First != "film" ? At.Night->Press(First) : Desk.Press(First);
 		if (Step.Verb == "key")
 		{
+			if (At.Night && At.Night->Key(First, true, false, false, false))
+			{
+				At.Night->Key(First, false, false, false, false);
+				return true;
+			}
 			const bool bTook = Desk.Key(First, true, false, false, false);
 			Desk.Key(First, false, false, false, false);
 			return bTook;
@@ -130,6 +135,12 @@ namespace SeaLive
 		}
 		if (!(U > 0.0 && U < 1.0 && V > 0.0 && V < 1.0)) return false;
 		const int Button = Step.Verb == "pick" ? 0 : 1;
+		if (At.Night)
+		{
+			At.Night->Move(U * At.Wide, V * At.High);
+			const bool bDown = At.Night->Down(Button, U * At.Wide, V * At.High, false, false);
+			return At.Night->Up(Button, U * At.Wide, V * At.High) || bDown;
+		}
 		Desk.Move(U * At.Wide, V * At.High);
 		const bool bTook = Desk.Down(Button, U * At.Wide, V * At.High, false, false);
 		return Desk.Up(Button, U * At.Wide, V * At.High) || bTook;
