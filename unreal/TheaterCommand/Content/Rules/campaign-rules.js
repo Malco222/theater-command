@@ -168002,7 +168002,8 @@ ${[...groups].map(([why, names3]) => `${why}: ${some4(names3)}.`).join("\n")}`, 
         const x = patrolLoss(s, f, t);
         return f.bmr >= 1 ? (x.op + x.fighters) / f.bmr : 0;
       };
-      const meets = before && !before.why ? { aa: before.aa, meet: before.def.find((x) => x.f.ftr * x.w >= 1)?.f.nat ?? "", loss: lossOf2(before) } : { aa: 0, meet: "", loss: 0 };
+      const riser = before?.def.find((x) => x.f.ftr * x.w >= 1)?.f;
+      const meets = before && !before.why ? { aa: before.aa, meet: riser?.nat ?? "", meetFrom: riser?.base ?? -1, loss: lossOf2(before) } : { aa: 0, meet: "", loss: 0 };
       ok4 = orderAir(s, Number(part2[1]), m, t);
       note4 = ok4 ? t >= 0 ? `${f?.name ?? "The group"} will fly against ${placeName(airPlace(s, m, t))} when the month ends.` : `${f?.name ?? "The group"}: ${MISSION[m].label.toLowerCase()}.` : "That order cannot be given now.";
       if (ok4 && f && t >= 0) {

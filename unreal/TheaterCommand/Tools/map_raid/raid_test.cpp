@@ -101,7 +101,14 @@ int main(int Words, char** Word)
 	std::map<std::string, int32> Flew;
 	double MostRounds = 0.0, SumLamps = 0.0, NightFrames = 0.0, Brightest = 0.0;
 	int64 LampsBy[TheaterMapRaid::MostLamps + 1] = {}, BeamsLit = 0;
-	int32 Night = 0, Fell = 0, Fires = 0, Splashes = 0, Struck = 0;
+	int32 Night = 0, Fell = 0, Fires = 0, Splashes = 0, Struck = 0, Meeters = 0;
+	double FarStart = 0.0, FarLand = 0.0;
+	// (two provinces in three have an airfield, each beside its town as the towns of a war have them, and every one has its holder)
+	for (int32 Id = 0; Id < Data.Regions.Num(); ++Id)
+	{
+		Map->CampHolders.Add(Data.Regions[Id].Owner);
+		if (Id % 3 != 0) { Map->AirfieldSpots.Add(Id, Data.Regions[Id].Center + FVector2D(Id % 2 ? 6.0 : -7.0, Id % 5 ? 5.0 : -8.0)); }
+	}
 	for (int32 R = 0; R < Raids; ++R)
 	{
 		// A raid as the game sends one: from a town to one of its neighbours', or theirs, by one to four groups.
@@ -150,6 +157,21 @@ int main(int Words, char** Word)
 			++Flew[*Raid.Bomber.Name];
 			Fell += Raid.Plan.Down;
 		}
+		// Where the fighters that meet it have to take off and land: the airfield the rules name, the town's own, or the nearest of theirs.
+		FVector2D FieldAt;
+		const bool bField = Map->MeetersField(Sortie, Sortie.To, FieldAt);
+		Check(bField == (Data.Regions.IsValidIndex(Sortie.MeetFrom) || Data.Regions.IsValidIndex(Sortie.Region)), "a raid on a town is met from no field", Here);
+		if (bField)
+		{
+			const int32 Named = Data.Regions.IsValidIndex(Sortie.MeetFrom) ? Sortie.MeetFrom : Sortie.Region;
+			Check(!Map->AirfieldSpots.Contains(Named) || FMath::Abs(Map->WrapX(FieldAt.X) - Map->WrapX(Map->AirfieldSpots[Named].X)) + FMath::Abs(FieldAt.Y - Map->AirfieldSpots[Named].Y) < 0.01, "the fighters do not use the airfield that is there", Here);
+			for (const FCampaignRegion& Province : Data.Regions)
+			{
+				Check(FVector2D::Distance(FVector2D(Map->WrapX(FieldAt.X), FieldAt.Y), Province.Center) > 1.0, "the fighters come from the middle of a town", Here + " at " + *Province.Name);
+			}
+		}
+		std::vector<FVector2D> Starts(4), Lands(4);
+		std::vector<int32> Met(4, 0);
 		int32 Models = Parts();
 		// (thirty pictures a second, in step with nothing)
 		for (int32 Frame = 0; World->Now < Began + 11.3; ++Frame)
@@ -193,6 +215,15 @@ int main(int Words, char** Word)
 					for (int32 K = 0; K < Raid.Plan.Planes; ++K) { Check(!Raid.Bombers[K].bShown || Raid.Bombers[K].Mesh, "a bomber without a model", Here + " " + *Raid.Bomber.Name); }
 					Check(Raid.Bomber.Model.Vertices.Num() > 100, "a bomber of no shape", *Raid.Bomber.Name);
 				}
+				if (&Flight == &Map->Flights[0])
+				{
+					for (int32 K = 0; K < Raid.Rivals && K < 4; ++K)
+					{
+						if (!Raid.RivalAt[K].bShown) { continue; }
+						Lands[K] = Map->WorldToMap(Raid.RivalAt[K].At);
+						if (Met[K]++ == 0) { Starts[K] = Lands[K]; }
+					}
+				}
 				for (const auto& Machine : Raid.Bombers) { Look(Machine); }
 				for (const auto& Machine : Raid.GuardAt) { Look(Machine); }
 				for (const auto& Machine : Raid.RivalAt) { Look(Machine); }
@@ -229,7 +260,7 @@ int main(int Words, char** Word)
 			auto Light = [&](const FVector& At, double Radius, const FLinearColor&, float Strength) { ++Drawn.Lights; Sound(At, Radius, Strength, "a light is nowhere"); };
 			auto Shade = [&](const FVector& At, double Radius, float Alpha) { ++Drawn.Shades; Sound(At, Radius, Alpha, "a shadow is nowhere"); };
 			auto Streak = [&](const FVector& At, const FVector& Along, double Long, double Wide, const FLinearColor&, float Alpha) { ++Drawn.Streaks; Sound(At, Long + Wide, Alpha, "a bomb is nowhere"); Check(Along.Size() > 0.5, "a bomb that points nowhere", Here); };
-			FRaidBrush Brush{ NewHeap, Lump, Tongue, Blaze, Fume, Light, Shade, Streak };
+			FRaidBrush Brush{ NewHeap, Lump, Tongue, Blaze, Fume, Light, Shade, Streak, Streak };
 			Brush.Now = World->Now;
 			Brush.Distance = Distance;
 			Brush.Focus = Aim;
@@ -289,6 +320,17 @@ int main(int Words, char** Word)
 			SumLumps += Drawn.Lumps;
 			Frames += 1.0;
 		}
+		for (int32 K = 0; K < 4 && !bOld && Groups == 1; ++K)
+		{
+			if (Met[K] == 0) { continue; }
+			++Meeters;
+			if (!bField) { continue; }
+			const auto Off = [&](const FVector2D& At) { return FVector2D::Distance(FVector2D(Map->OverSeam() ? Map->NearX(At.X, FieldAt.X) : At.X, At.Y), FieldAt); };
+			FarStart = std::max(FarStart, Off(Starts[K]));
+			FarLand = std::max(FarLand, Off(Lands[K]));
+			Check(Off(Starts[K]) < 4.0, "a fighter does not take off from its field", Here + ": " + std::to_string(Off(Starts[K])) + " units off");
+			Check(Off(Lands[K]) < 4.0, "a fighter does not land on its field", Here + ": " + std::to_string(Off(Lands[K])) + " units off");
+		}
 		Check(Map->Flights.Num() == 0, "a raid is still in the air after its time", Here);
 		Map->FlakBursts.Reset();
 		Map->UpdateSearchlights(static_cast<float>(Distance));
@@ -302,7 +344,7 @@ int main(int Words, char** Word)
 			{
 				World->Now += 30.0;
 				auto None = [](auto&&...) {};
-				FRaidBrush Brush{ None, None, None, None, None, None, None, None };
+				FRaidBrush Brush{ None, None, None, None, None, None, None, None, None };
 				Brush.Now = World->Now;
 				Brush.Moon = 1.0f;
 				Brush.Focus = Aim;
@@ -324,6 +366,7 @@ int main(int Words, char** Word)
 		std::printf("  the way out, in wingspans: shortest %.0f, one in ten under %.0f, half under %.0f, longest %.0f; under eight: %.0f%%\n", Legs.front(), Legs[Legs.size() / 10], Legs[Legs.size() / 2], Legs.back(),
 			100.0 * (std::lower_bound(Legs.begin(), Legs.end(), 8.0) - Legs.begin()) / Legs.size());
 		std::printf("  machines in the air at once: up to %.0f, %.1f on average; billows up to %.0f, %.0f on average; models made in one frame: up to %.0f\n", MostMachines, Machines / std::max(Frames, 1.0), MostLumps, SumLumps / std::max(Frames, 1.0), MostModels);
+		std::printf("  %d fighters that met them: from their field at the start at most %.1f units, at the end %.1f\n", Meeters, FarStart, FarLand);
 		std::printf("  %d by night, %d bombers lost, %d bombs and machines struck, %d of them in the sea, %d fires; %d explosions heard; flown by", Night, Fell, Struck, Splashes, Fires, Heard);
 		for (const auto& Each : Flew) { std::printf(" %s", Each.first.c_str()); }
 		std::printf("\n  by night: %.1f lamps on average, the strongest %.1f cd, frames by number of lamps:", SumLamps / std::max(NightFrames, 1.0), Brightest);
