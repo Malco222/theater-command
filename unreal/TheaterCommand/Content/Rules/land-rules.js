@@ -1,4 +1,4 @@
-// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of bd6d9afab 2026-12-26. Do not edit: run Tools/build_land_rules.sh.
+// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of 4cbb9113c 2026-12-26. Do not edit: run Tools/build_land_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -3443,7 +3443,7 @@
     const s = ["th", "st", "nd", "rd"], v = n % 100;
     return n + (s[(v - 20) % 10] || s[v] || s[0]);
   };
-  var KIND_WORD = { inf: "Infantry", mtn: "Mountain", cav: "Cavalry", eng: "Engineers", mot: "Motorized", arm: "Armoured", art: "Artillery", fort: "Fortress" };
+  var KIND_WORD = { inf: "Infantry", mtn: "Mountain", cav: "Cavalry", eng: "Engineers", mot: "Motorized", arm: "Armored", art: "Artillery", fort: "Fortress" };
   var TEAM_WORD = { mg: "Machine-Gun Battalion", mor: "Mortar Battalion", snp: "Sniper Detachment", atg: "Anti-Tank Battalion" };
   var teamOf = (f) => TEAMS.includes(f.kind) ? f.kind : void 0;
   function partsFor(forces, least = LAND.blocks.least) {
@@ -3467,12 +3467,12 @@
   }
   var BRIGADES = ["UK", "CAN", "AUS", "NZL", "NZ", "SAF", "IND"];
   function kindWord(nat, k, ym = 0) {
-    if (k === "arm") return nat === "USA" ? "Armored" : nat === "GER" ? "Panzer" : nat === "SOV" || nat === "JAP" ? "Tank" : "Armoured";
+    if (k === "arm") return nat === "GER" ? "Panzer" : nat === "SOV" || nat === "JAP" ? "Tank" : BRIGADES.includes(nat) ? "Armoured" : "Armored";
     if (k === "mot") {
       if (nat === "USA" || nat === "SOV") return "Motorized";
       if (BRIGADES.includes(nat)) return "Motor";
       if (nat === "GER") return ym >= 1943 * 12 + 6 ? "Panzergrenadier" : "Motorized";
-      return "Motorised";
+      return "Motorized";
     }
     if (k === "inf" && nat === "SOV") return "Rifle";
     if (k === "mtn" && nat === "SOV") return "Mountain Rifle";
@@ -15404,12 +15404,14 @@
   var motionOf = (u) => u.team === "snp" ? "foot" : MOTION[u.kind];
   function breakLine(why, who, past = false) {
     if (why.by === "running") return past ? `${who} broke: half of it was running or gone, and the rest would not stand alone.` : `${who} breaks: half of it is running or gone, and the rest will not stand alone.`;
-    const pays = why.drawn && past ? "more than it could stand that day" : "more than it could stand";
-    const still = why.stillSteady === "all" ? ", though every part of it was still steady" : why.stillSteady === "most" ? ", though most of it was still steady" : "";
-    return `${who} ${past ? "was spent when it had lost" : "is spent: it has lost"} about ${Math.round(why.worn * 100)}% of its men along the whole line, ${pays}${still}.`;
+    return past ? `${who} could take no more: it had lost ${bore(why, true)}.` : `${who} can take no more: it has lost ${bore(why, false)}.`;
+  }
+  function bore(why, past) {
+    const still = why.stillSteady === "all" ? `, though none of its units ${past ? "had" : "have"} run` : why.stillSteady === "most" ? `, though most of its units still ${past ? "stood" : "stand"} firm` : "";
+    return past ? `more men than it could stand${why.drawn ? " that day" : ""}${still}` : `more men than it can stand${why.drawn ? " today" : ""}${still}`;
   }
   function warnLine(why) {
-    return why.nearer === "running" ? "Your army is near breaking: nearly half of it is running or gone. Pull back the worn, or hand it to the staff." : `Your army is near breaking: its losses along the whole line are near what it can stand${why.drawn ? " today" : ""}. Withdraw, or hand it to the staff.`;
+    return why.nearer === "running" ? "Your army is near breaking: nearly half of it is running or gone. FALL BACK saves the worst hit, ALL FALL BACK saves everyone." : `Your army is near breaking: it has lost almost as many men as it can stand${why.drawn ? " today" : ""}. Win it soon, or give ALL FALL BACK.`;
   }
   var LandBattle = class {
     constructor(ticket) {
@@ -16237,7 +16239,7 @@
       const on = this.riders.filter((r) => this.ticket[r.side].human && still.has(r.corps) && r.there <= r.comes);
       if (!on.length) return {};
       const r33 = (v) => Math.round(v * 1e3) / 1e3, r13 = (v) => Math.round(v * 10) / 10;
-      const KIND = { inf: "infantry", mtn: "mountain", cav: "cavalry", eng: "engineer", mot: "motorized", arm: "armoured", art: "artillery", fort: "fortress" };
+      const KIND = { inf: "infantry", mtn: "mountain", cav: "cavalry", eng: "engineer", mot: "motorized", arm: "armored", art: "artillery", fort: "fortress" };
       const mmss = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
       return {
         riders: on.map((r) => {
@@ -20114,7 +20116,7 @@
         }
         if (!l.told && l.trips.length && fighting2(u) && u.str <= u.str0 * (1 - B.tell)) {
           l.told = true;
-          if (this.ticket[u.side].human) this.say({ what: "land:bearers", unit: u.id, side: u.side, text: `${this.named(u)}'s stretcher bearers are carrying the wounded back.`, x: u.x, y: u.y });
+          if (this.ticket[u.side].human) this.say({ what: "land:bearers", unit: u.id, side: u.side, text: `The stretcher bearers of ${this.named(u)} are carrying the wounded back.`, x: u.x, y: u.y });
         }
         if (!fighting2(u) || l.waiting <= 1e-12) continue;
         const home = l.all - l.out;
@@ -20767,8 +20769,8 @@
         const head = this.ticket[loser].human ? `${this.army(winner)} chased yours for ${span2}` : `${this.whose(winner)} chased ${lower(this.army(loser))} for ${span2}`;
         lines.push(took < 1e-4 ? `${head} but did it no more harm.` : tookMen < 1 ? `${head} and cost it ${pct(took)} more of its strength.` : `${head} and cost it ${aboutMen(tookMen)} more men, ${pct(took)} of its strength.`);
       }
-      if (how !== "objective") lines.push(lost.att < 1e-4 && lost.def < 1e-4 ? "Neither side lost any of its strength." : told ? `By the day's end, ${how === "rout" ? `counting the rout${A ? " and the chase" : ""}, ` : A ? "counting the chase, " : ""}${this.sideOf("att", "attack")} had lost ${pct(lost.att)} of its strength in all, ${this.sideOf("def", "defence")} ${pct(lost.def)}.` : `${cap(this.sideOf("att", "attack"))} lost ${pct(lost.att)} of its strength, ${this.sideOf("def", "defence")} ${pct(lost.def)}.`);
-      else if (this.contactAt !== null) lines.push(`Before you handed the battle to the staff, ${this.sideOf("att", "attack")} had lost ${pct(lost.att)} of its strength on the field, and ${this.sideOf("def", "defence")} ${pct(lost.def)}.`);
+      if (how !== "objective") lines.push(lost.att < 1e-4 && lost.def < 1e-4 ? "Neither side lost any of its strength." : told ? `By the day's end, ${how === "rout" ? `counting the rout${A ? " and the chase" : ""}, ` : A ? "counting the chase, " : ""}${this.sideOf("att", "attack")} had lost ${pct(lost.att)} of its strength in all, ${this.sideOf("def", "defense")} ${pct(lost.def)}.` : `${cap(this.sideOf("att", "attack"))} lost ${pct(lost.att)} of its strength, ${this.sideOf("def", "defense")} ${pct(lost.def)}.`);
+      else if (this.contactAt !== null) lines.push(`Before you handed the battle to the staff, ${this.sideOf("att", "attack")} had lost ${pct(lost.att)} of its strength on the field, and ${this.sideOf("def", "defense")} ${pct(lost.def)}.`);
       for (const u of this.units) if (live2(u) && u.state !== "routing") {
         u.act = "idle";
         u.speed = 0;
@@ -20849,14 +20851,13 @@
      * is called off, a defence gives up the ground, after the field's own time from the first contact, as brokeAfter.
      */
     spentAfter(s, why) {
-      const at = this.brokeAt(), sec = at - (this.contactAt ?? at), side = this.namedSide(s, s === "att" ? "attack" : "defence");
+      const at = this.brokeAt(), sec = at - (this.contactAt ?? at), side = this.namedSide(s, s === "att" ? "attack" : "defense");
       const halves = Math.round(sec / 30), m = Math.floor(halves / 2), half = halves % 2 === 1;
       const n = ["", "a", "two", "three", "four", "five", "six"][m] ?? `${m}`;
       const span2 = halves === 0 ? "within half a minute" : `after ${m === 0 ? "half a minute" : m === 1 ? half ? "a minute and a half" : "a minute" : `${n}${half ? " and a half" : ""} minutes`}`;
       const ended = `${side[0].toUpperCase()}${side.slice(1)} ${s === "att" ? "was called off" : "gave up the ground"} ${span2} of fighting`;
       if (!why || why.by === "none") return `${ended}.`;
-      const still = why.stillSteady === "all" ? ", though every part of it was still steady" : why.stillSteady === "most" ? ", though most of it was still steady" : "";
-      return `${ended}: it had lost about ${Math.round(why.worn * 100)}% of its men along the whole line, ${why.drawn ? "more than it could stand that day" : "more than it could stand"}${still}.`;
+      return `${ended}: it had lost ${bore(why, true)}.`;
     }
     brokeAfter(s, why) {
       const at = this.brokeAt(), sec = at - (this.contactAt ?? at), who = this.mine === s ? this.whose(s) : this.army(s);
