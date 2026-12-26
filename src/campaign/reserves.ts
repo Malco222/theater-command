@@ -24,6 +24,7 @@ import { islandOf, roomForDivision } from './islands';
 import { marchesOff, seatGuard } from './lastseat';
 import { leftBehind, realUnit } from './leftempty';
 import { aboutMonths, bridgeInTheWay, farGround, marchMonths, marchOf, orderMarch, staffMarch, type MarchLine } from './marches';
+import { seatHook } from './musterhooks';
 import { boundBy, vowKey } from './promised';
 import { onWheels, riverName, type Crossing } from './rivers';
 import { atFront, gathers, holdsLine, standsThisMonth } from './round';
@@ -435,6 +436,8 @@ function reservesNow(g: Game, me: string, seen: Uint8Array, named: readonly numb
     if (sworn.size) keep('promise', go.filter((c) => sworn.has(c.id)));
     if (named.includes(reg)) keep('alarm', go);
     if (reg === quay) keep('plan', go);
+    // (The southern army of a player's Japan, roads.ts: its landing forces wait on their quays.)
+    keep('plan', go.filter((c) => seatHook.waits?.(g, c)));
     keep('camp', go.filter((c) => gathers(g, c)));
     go.sort(light);
     // (Those on the march away do not stay either: with them counted, one press after another in the same month freed the

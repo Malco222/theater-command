@@ -50,7 +50,7 @@
 import data from '../../data/campaign/roads.json';
 import type { Game } from './types';
 import { allied, atWar, bloc, collapseScore, datedRows, declareWar, headline, rowComes } from './game';
-import { liftHook, planHook, roadHooks, rowHooks } from './musterhooks';
+import { liftHook, planHook, roadHooks, rowHooks, seatHook } from './musterhooks';
 import { leash, stopOf } from './history';
 import { PACIFIC, freezeAt, readyRules, type ReadyRules } from './pacific';
 import { drawMen, menLeft, returnMen } from './manpower';
@@ -691,6 +691,26 @@ export function seatGoals(g: Game): { declare: string[]; goals: { name: string; 
     goals: (P.op.landings ?? []).map((L) => ({ name: L.corps, corps: g.corps.find((c) => c.nat === P.nat && c.name === L.corps && !c.dead) ?? null, to: L.to.filter((nm) => !!g.byName[nm]) })),
   };
 }
+/**
+ * (The newcomer's night playtest of 26 December 2026: gathered from October 1940 on, and by June 1941 SEND THEM UP and ATTACK AT n
+ * PLACES had marched the 5th, 16th, 18th and 48th Divisions to Tsunyi, Ankang, Pichieh and Pingliang, months from any
+ * harbor: "A landing force has to embark at a port".) A landing force of the plan, or one that sails behind it, on a quay
+ * while the order to gather stands and a place it is meant for is not his: it waits for its crossing.
+ */
+const seatNames = new WeakMap<Game, { turn: number; to: Map<string, string[]> }>();
+seatHook.waits = (g, c) => {
+  if (c.nat !== g.human || !PACIFIC || c.nat !== PACIFIC.power || !preparing(g)) return false;
+  const r = g.regions[c.reg];
+  if (!r?.port || !r.seas.length) return false;
+  let had = seatNames.get(g);
+  if (had?.turn !== g.turn) {
+    const to = new Map<string, string[]>();
+    for (const L of seatPlan(g)?.op.landings ?? []) for (const name of [L.corps, ...(L.with ?? [])]) to.set(name, [...(to.get(name) ?? []), ...L.to]);
+    seatNames.set(g, (had = { turn: g.turn, to }));
+  }
+  return !!had.to.get(c.name)?.some((nm) => g.byName[nm] && !allied(g, c.nat, g.byName[nm].ctrl));
+};
+
 /** How many forces are still to gather, as the news and the to-do tip say it. */
 export const seatLeftWords = (V: SeatView): string => (V.left.rows > 1 ? (ROADS.seat.says.monthLeft as string).replace('{left}', String(V.left.rows)) : V.left.rows === 1 ? (ROADS.seat.says.monthLeftOne as string) : (ROADS.seat.says.monthLeftNone as string));
 /** A month's calls as his own news: the forces called, what is still to gather, and each corps on the map that left its ground to make one. Words only. */

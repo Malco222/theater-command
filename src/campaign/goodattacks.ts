@@ -38,7 +38,7 @@ import { boundBy, vowOf } from './promised';
 import { quietArmyOf } from './radiosilence';
 import { covered } from './reserves';
 import { blocked } from './rivers';
-import { postedByHim, standsThisMonth } from './round';
+import { postedByHim, standsThisMonth, waitsToSail } from './round';
 import { inExile } from './exile';
 import { seatLeftOpen } from './seat';
 import { ghostAt } from './spyreport';
@@ -347,7 +347,7 @@ export function attacksNow(g: Game, seen: Uint8Array = sightOf(g, g.human)): Goo
   if (g.flags.open !== 1 || !me || !g.nations[me]?.atWar.length) return [];
   ensureSupply(g);
   // (Troops he promised an ally at a place attack no other from there: promised.ts. A town they stand round themselves they may storm.)
-  const sworn = boundBy(g), army = g.corps.filter((c) => !c.dead && c.kind !== 'fort' && armyOf(c) === me), own = army.filter((c) => unbidden(g, c));
+  const sworn = boundBy(g), army = g.corps.filter((c) => !c.dead && c.kind !== 'fort' && armyOf(c) === me), own = army.filter((c) => unbidden(g, c) && !waitsToSail(g, c));
   const beside = new Set<number>(), rings = new Set<number>();
   for (const c of own) {
     if (c.ap > 0 && !sworn.has(c.id)) for (const j of g.regions[c.reg].nb) beside.add(j);
@@ -363,7 +363,7 @@ export function attacksNow(g: Game, seen: Uint8Array = sightOf(g, g.human)): Goo
   for (const j of beside) {
     const r = g.regions[j];
     if (!hostileUnits(g, r, me).length || whyNotAttack(g, r)) continue;
-    const can = candidates(g, r).filter((c) => (unbidden(g, c) || atTheGate(g, c, j)) && !sworn.has(c.id) && !ringed.has(c.id) && !blocked(g, c, r));
+    const can = candidates(g, r).filter((c) => ((unbidden(g, c) && !waitsToSail(g, c)) || atTheGate(g, c, j)) && !sworn.has(c.id) && !ringed.has(c.id) && !blocked(g, c, r));
     if (can.some(fights)) goals.push({ key: `a${j}`, r, with: can, by: (cs) => { const safe = withStores(g, me, attackBy(g, me, cs, r, seen), r); return seatOf(g, r) && !safe?.sure ? capitalBy(g, me, cs, r, seen) ?? safe : safe; } });
   }
   for (const j of rings) goals.push({ key: `s${j}`, r: g.regions[j], with: stormCandidates(g, j).filter((c) => unbidden(g, c)), by: (cs) => stormBy(g, me, cs, g.regions[j]) });

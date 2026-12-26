@@ -29,7 +29,7 @@ import { SIGHT, sightOf } from './intel';
 import { guardFor } from './leftempty';
 import { boundBy, vowKey } from './promised';
 import { blocked } from './rivers';
-import { armyRound, atFront, holdArmy, holdsLine, lullKey, wantsOrder } from './round';
+import { armyRound, atFront, holdArmy, holdsLine, lullKey, waitsToSail, wantsOrder } from './round';
 import { seatLeftOpen } from './seat';
 import { ghostAt, ghostsOf } from './spyreport';
 import { heldNow, mustHold, takenOn } from './takenheld';
@@ -232,7 +232,7 @@ function readFront(g: Game, me: string, list: { reg: number; corps: Corps[]; unt
   for (const a of list) for (const j of g.regions[a.reg].nb) {
     const r = g.regions[j];
     if (!atWar(g, me, r.ctrl) || seen[j] !== SIGHT.full || r.units.some((u) => !u.dead) || ghostAt(g, j, me)) continue;
-    const can = a.corps.filter((c) => { const e = reach(g, c).get(j); return !!e && !e.attack && !sworn.has(c.id); });
+    const can = a.corps.filter((c) => { const e = reach(g, c).get(j); return !!e && !e.attack && !sworn.has(c.id) && !waitsToSail(g, c); });
     if (!can.some(fights)) continue;
     const v = townSiege(g, j);
     const one: Beside = { a, can };

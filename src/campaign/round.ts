@@ -55,6 +55,7 @@ import { atWar } from './game';
 import { sightOf } from './intel';
 import { lookAt } from './look';
 import { marchOf } from './marches';
+import { seatHook } from './musterhooks';
 import { fieldCtrl } from './siege';
 import { waitsForStorm } from './stormwait';
 import { canOrder, humanUp, onEve, reach } from './turn';
@@ -345,6 +346,11 @@ export function gatherHere(g: Game, c: Corps, region: number, months: number): v
  * through Manchuria to China's front, five months away.)
  */
 export const gathers = (g: Game, c: Corps): boolean => { const v = g.flags[campKey(c.id)]; return v !== undefined && v % 100000 === c.reg + 1 && g.turn <= Math.floor(v / 100000) + CAMP_WAITS; };
+/**
+ * Whether it stands on a quay to sail: gathered there for a landing, or a landing force of the southern army of a player's Japan (roads.ts).
+ * A press that orders many corps at once leaves it there: SEND n CORPS UP, ATTACK AT n PLACES and TAKE n OPEN PROVINCES.
+ */
+export const waitsToSail = (g: Game, c: Corps): boolean => gathers(g, c) || !!seatHook.waits?.(g, c);
 
 /**
  * As the player's month opens: the marks of earlier months are forgotten. An order to hold is forgotten where its
