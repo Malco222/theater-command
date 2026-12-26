@@ -797,6 +797,9 @@
 #                            by the clock, 25 s after the game's start). Read: gputurns.py's lines under the flight.
 #   speed-parts-samar 4 min  BY NAME ONLY: the same off Samar (the sea, the foam, the ships, the aircraft, the smoke and fire, and the
 #                            ships' and aircraft's shadows), each window 1 s settled and 1.5 s timed: the battle is three minutes long.
+#                            In a game with tc.Speed.TightFilm (the sea battles' thread, 26 Dec: the pieces of filmed smoke, fire and water
+#                            cut to what their pictures show, 0 as it comes) both flights turn that too, as "tight": what the see-through
+#                            pass saves is its worth, "nofx" the most it could be.
 #   speed-airsky-oahu  9 min  BY NAME ONLY (25 Dec)  WHAT THE AIR BATTLES' TWO CLOUD CUTS SAVE THE CHIP, for the night after Saturday 26 December's:
 #                            the graphics thread's tc.Speed.AirSkyOnce (every puff painted once at the strength of two coats, half the
 #                            triangles) and tc.Speed.AirSkyTrim (only the pieces of the cloud mesh that hold puffs are drawn, none while no
@@ -1024,6 +1027,9 @@ airbill() { local G=(-csvGpuStats -csvCategories=VSM -csvCompression=0 -csvCaptu
 # the windows' own lines say nothing there: the bill's passes do.
 OAHUPARTS="-TheaterLookTime=base|noclouds:tc.Speed.ProbeHide=AirClouds|nohaze:tc.Speed.ProbeHide=AirCloudShadows+AirHazeBand|nosea:tc.Speed.ProbeHide=StageSea|noland:tc.Speed.ProbeHide=Stage_land+Stage_shallows+Stage_reef|noworks:tc.Speed.ProbeHide=StageWorks+Stage_works|noships:tc.Speed.ProbeHide=ProceduralMeshComponent+ShipFineComponent|noplanes:tc.Speed.ProbeHide=AirPlane+AirHull+AirScrew+AirWreck+AirSmallThings|nofx:tc.Speed.ProbeHide=BattleEffects|noshade:tc.Speed.ProbeNoShade=Stage+AirPlane+AirHull+AirWreck+ProceduralMeshComponent+ShipFineComponent"
 SAMARPARTS="-TheaterLookTime=base|nosea:tc.Speed.ProbeHide=StageSea|nofoam:tc.Speed.ProbeHide=SeaFoam+SeaMarks|noships:tc.Speed.ProbeHide=ShipFineComponent+ProceduralMeshComponent+SeaWreck|noplanes:tc.Speed.ProbeHide=SeaPlane|nofx:tc.Speed.ProbeHide=BattleEffects|noshade:tc.Speed.ProbeNoShade=ShipFineComponent+ProceduralMeshComponent+SeaPlane+SeaWreck"
+# (26 Dec, asked for by the sea battles' thread: its tc.Speed.TightFilm, live and 0 as it comes, cuts every near piece of filmed smoke, fire and water to what its
+# picture shows; one more turn in both flights where the game has it, beside "nofx", the most that anything done to the smoke can save)
+tight() { has "tc.Speed.TightFilm" Campaign/TheaterSpeed.cpp && printf '%s' "|tight:tc.Speed.TightFilm=1"; }
 partsbill() { local n="$1" frames="$2" settle="$3" measure="$4" c b took asked G; shift 4
   G=(-csvGpuStats -csvCategories=VSM -csvCompression=0 "-csvCaptureFrames=$frames" "-TheaterSet=rhi.Metal.SampleComputeEncoderTimings=1,rhi.Metal.SampleBlitEncoderTimings=1")
   b="$(dirname "$0")/gputurns.py"; [ -e "$b" ] || b="$D/tool/gputurns.py"
@@ -2157,9 +2163,9 @@ piece() { local n="$1"; case "$n" in
   speed-gpu-oahu) if [ -e "$P/Content/Data/AirBattles/oahu.json" ]; then once "$NOW$n" airbill; else out "$n" "this game has no Content/Data/AirBattles/oahu.json"; fi;;
   speed-parts-oahu|speed-parts-samar) if ! has "TheaterLookTimeFrom=" Look/WholeLook.cpp; then out "$n" "this game's timing turns begin only on a land battle's field (no -TheaterLookTimeFrom= in Look/WholeLook.cpp)"
     elif ! has "tc.Speed.ProbeHide" Campaign/TheaterSpeed.cpp; then out "$n" "this game has no tc.Speed.ProbeHide"
-    elif [ "$n" = speed-parts-samar ]; then once "$NOW$n" partsbill "$n" 11000 1 1.5 -TheaterSeaBattle=samar "-TheaterSeaBattleShots={OUT}" "$SAMARPARTS"
+    elif [ "$n" = speed-parts-samar ]; then once "$NOW$n" partsbill "$n" 11000 1 1.5 -TheaterSeaBattle=samar "-TheaterSeaBattleShots={OUT}" "$SAMARPARTS$(tight)"
     elif [ ! -e "$P/Content/Data/AirBattles/oahu.json" ]; then out "$n" "this game has no Content/Data/AirBattles/oahu.json"
-    else once "$NOW$n" partsbill "$n" 16000 1.5 2 -TheaterAirBattle=oahu "-TheaterAirBattleShots={OUT}" -TheaterAceTest=att:6:USA=6 -TheaterAirRideType=D3A "$OAHUPARTS"; fi;;
+    else once "$NOW$n" partsbill "$n" 16000 1.5 2 -TheaterAirBattle=oahu "-TheaterAirBattleShots={OUT}" -TheaterAceTest=att:6:USA=6 -TheaterAirRideType=D3A "$OAHUPARTS$(tight)"; fi;;
   speed-airsky-oahu|speed-airsky-bremen|speed-airsky-whole) if ! has "tc.Speed.AirSkyOnce" Battle/AirBattleSkyLean.cpp || ! has "tc.Speed.AirSkyTrim" Battle/AirBattleSkyLean.cpp; then out "$n" "this game has not the air battles' cloud cuts yet (the graphics thread's cc3d4f215 on claude/project-thread-5fwj7q, not built in)"
     elif ! has "TheaterLookTimeFrom=" Look/WholeLook.cpp; then out "$n" "this game's timing turns begin only on a land battle's field (no -TheaterLookTimeFrom= in Look/WholeLook.cpp)"
     elif [ "$n" != speed-airsky-oahu ] && [ ! -e "$P/Content/Data/AirBattles/bremen-b17.json" ]; then out "$n" "this game has no Content/Data/AirBattles/bremen-b17.json"
