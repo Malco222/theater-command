@@ -378,6 +378,7 @@ namespace
 		Show.SetBombRun(true);
 		Show.SetBoxApart(true);
 		Show.SetPressOn(true);
+		Show.SetPassFire(true);
 		Show.SetFlakHits(true);
 		Show.SetFallLooks(true);
 		Show.Eye = AirShow::Vec(Rec.Board.TargetX, Rec.Board.TargetY - EyeBack, 5000.0);

@@ -264,7 +264,9 @@ bool AirClashFilm::Behind(const AirShow::Show& Show, const Told& Now, double Air
 	}
 	// (between him, low in the picture, and those he goes for)
 	const Vec Hers = (Her->At - EyeAt).Unit(), His = (Him->At - EyeAt).Unit();
-	const double Toward = std::min(0.66, HimOff / std::max(1.0, Angle(Hers, His) / Deg));
+	// (the picture is lower than it is wide: he who goes in from below her is held in it by how far under her he is)
+	const double Under = std::fabs(std::asin(std::clamp(Hers.Z, -1.0, 1.0)) - std::asin(std::clamp(His.Z, -1.0, 1.0))) / Deg;
+	const double Toward = std::min({ 0.66, HimOff / std::max(1.0, Angle(Hers, His) / Deg), HimUnder / std::max(1.0, Under) });
 	const Vec Look = Hers * Toward + His * (1.0 - Toward);
 	if (Out.bCut)
 	{
