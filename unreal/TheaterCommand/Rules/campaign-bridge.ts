@@ -6267,7 +6267,11 @@ function endMonth() {
   // A campaign of the player's own decided this month: won, or lost.
   // (not when the country itself has fallen: that is told in its own way, and there is no playing on)
   if (me0 && s.nations[me0] && !fallen) {
-    const wonOn = (goal: Goal): number => (goal.outlast !== undefined ? Math.max(month0, goalEnds(goal)) : month0);
+    // (The third round of late wars, 26 December 2026: "VICTORY IN EUROPE \u00B7 December 1944" lay on "Germany has fallen, in the first
+    // week of January 1945".) The enemy moves before he does, so one can fall in the month now opening: a campaign that asks
+    // for that fall is dated by it, and never past its own last month.
+    const fallsIn = (ids: string[]): number => Math.max(month0, ...ids.map((id) => (s.nations[id]?.alive ? 0 : s.nations[id]?.fellOn?.turn ?? 0)));
+    const wonOn = (goal: Goal): number => (goal.outlast !== undefined ? Math.max(month0, goalEnds(goal)) : goal.beaten?.length ? Math.max(month0, Math.min(fallsIn(goal.beaten), goalEnds(goal) || Infinity)) : month0);
     GOAL_KEYS.forEach((key, i) => {
       const now = goalState(s, key), goal = goalOf(s, me0, key);
       if (!goal || goals0[i] !== 'open' || (now !== 'won' && now !== 'lost')) return;
@@ -6309,7 +6313,7 @@ function endMonth() {
     try {
       if (s.human && warJustDecided(s, month0)) {
         const w = closeWords(s, me0);
-        if (card) { card.text += ` ${w.how}`; card.more = w.left; } else announce.unshift(closeCard(s, me0, month0));
+        if (card) { card.text += ` ${w.how}`; card.more = w.left; } else announce.unshift(closeCard(s, me0, fallsIn(endNow(s)?.fallen ?? [])));
         s.flags['close:told'] = s.turn;
       }
       // (The playtest of late wars, 26 December 2026, finds B, C, I and K: war-ends.ts.) A war that goes on after all has its

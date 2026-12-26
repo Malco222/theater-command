@@ -68,6 +68,19 @@ describe('the war between the alliances is decided', () => {
     expect(list().some((r) => r.t === TITLE)).toBe(true);
   }, 120000);
 
+  // (The third round of late wars, 26 December 2026: "VICTORY IN EUROPE \u00B7 December 1944" beside "Germany fell in the first week of January 1945".)
+  it('an enemy that falls as the new month opens dates the victory, and never past the campaign\'s own last month', () => {
+    war([]);
+    const g = game();
+    capitulate(g, 'GER', 'UK');
+    g.nations.GER.fellOn!.turn = g.turn + 1; g.nations.GER.fellOn!.week = 1;
+    TC().load(saveGame(g));
+    const month = g.turn, card = endMonth().announce.find((c) => c.title === 'VICTORY: VICTORY IN EUROPE')!;
+    expect(card.kicker).toBe('The long campaign \u00B7 January 1940');
+    expect(card.text).toContain('It is January 1940, and it took you 5 months.');
+    expect(game().flags['close:long']).toBe(month + 1);
+  }, 120000);
+
   it('decided after the long campaign was won: a card of its own closes his war, once', () => {
     war([]);
     TC().endMonth(); // (the month is opened here, so the war is known to have stood undecided)
