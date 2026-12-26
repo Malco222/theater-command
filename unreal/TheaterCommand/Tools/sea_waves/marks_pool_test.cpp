@@ -189,8 +189,9 @@ namespace
 								"\t * words' gate, read once; off, they show nothing. */\n\tbool bFriendlyTorpedoes = false;\n"
 								"\tdouble BattleT = 0.0;   // the battle's clock now (seconds)" },
 		// (the frame's order: the show stepped, its wakes laid and its effects played, then the breaks, then the marks)
-		{ "Battle/SeaBattle.cpp", "\tS.Show.Eye = SeaShow::Vec(Seen.X, Seen.Y, FMath::Max(Seen.Z, 2.0));\n\tS.Show.Advance(T);\n\tS.BattleT = T;\n\tLayAndSteer();\n\tLayWakes();\n\tPlayEffects(bSkip);" },
-		{ "Battle/SeaBattle.cpp", "\tStage->Advance(S.BattleT);\n\tDrawPlanes();\n\tRunTrails();\n\tDrawMarks();\n\tAimEye();" },
+		{ "Battle/SeaBattle.cpp", "\tS.Show.Eye = SeaShow::Vec(Seen.X, Seen.Y, FMath::Max(Seen.Z, 2.0));" }, // (between it and the next the light guns learn whom to follow: no mark of DrawMarks')
+		{ "Battle/SeaBattle.cpp", "\tS.Show.Advance(T);\n\tS.BattleT = T;\n\tLayAndSteer();\n\tLayWakes();\n\tPlayEffects(bSkip);" },
+		{ "Battle/SeaBattle.cpp", "\t\tStage->Advance(S.BattleT);\n\t\tDrawPlanes();\n\t\tRunTrails();\n\t}\n\tif (bMarksMeanwhile)\n\t{\n\t\tSeeMenLand();\n\t}\n\telse\n\t{\n\t\tTHEATER_SPEED_SCOPE(SeaMarks);\n\t\tDrawMarks();\n\t}\n\tAimEye();" }, // (with tc.Speed.SeaAside they are laid after the eye is set)
 		{ "Battle/SeaBattle.cpp", "S.Show.SetMine(FParse::Param(FCommandLine::Get(), TEXT(\"TheaterSeaShowAll\")) ? -1 : SeaFeed::SideOf(S.Rec.Views.front().Head.Me));" },
 		// (the torpedo tracks, PlayEffects)
 		{ "Battle/SeaBattle.cpp", "case SeaShow::FxKind::TrackStart:" },
