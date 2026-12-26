@@ -748,6 +748,8 @@ namespace LandField
 		/** What the field's owner has done with the land there: ploughed, planted in rows, corn standing, stubble (None: grass, a
 		 * wood, a village, and beyond the field). As MapFields tells it. Any thread. */
 		Lies LiesAt(double X, double Y) const;
+		/** What lies over the whole land, as MapFields tells it (Grass: the dry steppe, its hay meadows as dry as the rest). Any thread. */
+		LiesOver OverAll() const;
 
 		/** The field's tiles (and its 250 m band), row by row from the south-west. */
 		const std::vector<Tile>& Tiles() const;

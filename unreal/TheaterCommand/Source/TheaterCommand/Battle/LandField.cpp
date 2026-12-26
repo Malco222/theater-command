@@ -13206,7 +13206,7 @@ namespace LandField
 		Out.Y0 = G.RY0;
 		Out.Metre = Res;
 		Out.Px.resize(N * 4);
-		Out.Over = G.SnowLay ? LiesOver::Snow : G.Rg ? G.Rg->Over() : LiesOver::Tussocks;
+		Out.Over = OverAll();
 		switch (Out.Over)
 		{
 		case LiesOver::Snow:
@@ -13566,6 +13566,12 @@ namespace LandField
 		const int Crop = G.Parcels[static_cast<size_t>(G.Pid[P])].Crop;
 		if (Crop >= CpRegion) return What == Drawn::Crop && G.Rg && G.Rg->IsCorn(Crop - CpRegion);
 		return What == Drawn::Crop && IsCorn(Crop);
+	}
+
+	LiesOver Ground::OverAll() const
+	{
+		const Impl& G = *In;
+		return G.SnowLay ? LiesOver::Snow : G.Rg ? G.Rg->Over() : LiesOver::Tussocks;
 	}
 
 	Lies Ground::LiesAt(double X, double Y) const

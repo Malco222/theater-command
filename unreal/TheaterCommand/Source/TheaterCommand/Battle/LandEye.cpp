@@ -367,6 +367,7 @@ namespace LandEye
 		BadSince = -1.0;
 		bClosed = false;
 		bClosePlaced = bCloseNow = false;
+		LowWere.clear();
 		ThereLog.clear();
 		bMassNow = bMassDone = false;
 		MassCutAt = -1.0;

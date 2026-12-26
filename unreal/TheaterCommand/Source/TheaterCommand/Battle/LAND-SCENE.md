@@ -3435,14 +3435,16 @@ tank: what they show is what the battle has.
 - **`grandopen`, the opening (`LandReveal`, `ALandBattle::GrandOpening` and `RunReveal`).** BEGIN THE BATTLE opens beside a
   few of his foremost men, walks with them 2.8 s, then a crane goes up and back over their heads to the hill view; ten
   seconds in one move. It ends 15 to 27 m up behind his line, higher only where nothing lower is clear (it had ended 35 to 48 m
-  up, over specks; men sunk in corn count a quarter, `FindEnd`'s `Worth`). Where no way from among the men to that end is clear,
-  up to three ends 90 m apart on his line are tried before it starts over their heads (`FindWhole`). In eleven battles, both
-  sides, 14 to 91 of his men stand 25 lines tall or taller at the end, 0 to 30 before. His own view (`GeneralEye`) stands at that hill view from the first frame, only the drawn pose is
+  up, over specks). An end is judged by the men and tanks that are really seen from it, not by those who stand in its picture
+  behind crowns, houses or corn (`FindEnd`'s `Marks`: men sunk in corn count a quarter, `Worth`), and it asks on until 160 ends
+  show some men or it has asked 960: under the jungle's trees none of the first 48 did, and the attacker had no opening at all. Where no way from among the men to that end is clear,
+  up to three ends 90 m apart on his line are tried before it starts over their heads (`FindWhole`). In sixteen battles, both
+  sides, it ends 15 to 38 m up over 35 to 360 of his men in plain sight. His own view (`GeneralEye`) stands at that hill view from the first frame, only the drawn pose is
   another, so nothing jumps at the end. The battle runs on at its own pace. Any key, click or wheel ends it in 0.6 s along
   the same way (`bScreenTaken`; the screens thread's `ScreenAway` clears the screen meanwhile, 0.45 s to go and 1.2 s to
   come). A question, the film view, a place he jumps to or the after card cut it at once. It is laid only for a view he
-  has not moved, and takes the place of `openshot` where both are on. Finding the way costs some 0.1 s once, under the cut
-  at BEGIN.
+  has not moved, and takes the place of `openshot` where both are on. Finding the way costs 0.03 to 0.25 s once, under
+  the cut at BEGIN (0.45 s the worst of 32, in the cloud).
 - **`grandshots`, the film (`LandEyeGrand.cpp`, `LandEye::Settings::bGrand`).** About one shot in ten: a crane from a few men
   to the line, a long lens along an advancing line, tanks coming at the camera, a barrage walking over the field, a field on
   fire behind his men (`Grand::Blaze`, `World::Blazes`: only with `fieldfires`). Each is flown
@@ -3474,7 +3476,9 @@ tank: what they show is what the battle has.
   **No empty view.** Where no man or tank could be filmed close, the film hung high over the field; under woods and among houses
   that showed roofs and crowns. With the switch on it looks for the thickest men in sight of a place 9 to 30 m off
   (`TherePlaceClose`: four crowds, ten places each, checked where its slow drift ends too), and once the fight is over one such
-  picture follows another: a film ends on the men still standing.
+  picture follows another: a film ends on the men still standing. Under a jungle's trees no rise shows them either, and there it
+  goes low among them instead, 7.5 m from a man who holds his ground, the lens a little over his head, with whoever stands round
+  him in the picture; the last six such places come again only where there is no other (`LowWere`).
 - **`farfront`, the skyline (`LandFront`, `LandVeil`, `LandBattleWar.cpp`, the component `LandFarWar`).** Smoke columns from
   420 m beyond the field's edge, barrages along far ridges from 240 m, gun lines' flashes, to 5.5 km. By the battle's seed
   and size: 96 pieces for a skirmish, about 385 for two corps. A barrage's shells fall on another of six places each turn, strewn
@@ -3501,7 +3505,7 @@ tank: what they show is what the battle has.
   lie there), and where one shell in some eighty of 75 mm and more falls in them, or one phosphorus round in five. What is
   ripe or dry is read from the field's own colour there: green corn, snow, rain, lanes, hedges and houses do not burn, nor by what
   lies there (`Ground::LiesAt`) turned soil, a planted or beet field or a yard, whose brown the colour took for straw, nor anything
-  in the thaw's mud. A grid
+  in the thaw's mud. On the dry steppe a field is a hay meadow, and a fire goes on across it (`Ground::OverAll`). A grid
   of 2 m squares knows when each caught; from a square the fire goes on to sixteen round it, fast with the wind (some 0.4 m a
   second of life at 3 m a second of wind), slowly against it, in tongues by the field's own dice. Five a battle at the most,
   three of them from shells, each up to 2,200 squares. It does not catch within 5 m of a man and dies down before one who
