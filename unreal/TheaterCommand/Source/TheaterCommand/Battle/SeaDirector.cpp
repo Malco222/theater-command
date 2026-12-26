@@ -877,8 +877,8 @@ namespace SeaDirector
 			// deck and the fire beyond them. Weighed the same whichever way round it is asked for: there is one such place)
 			const double Aim = Turned(Enemy - H), Side = Aim > 0.0 ? 1.0 : -1.0, Off = std::fabs(Aim);
 			if (Off < 16.0 * Rad || Off > 126.0 * Rad) return 0.0;
-			// (the steel beside him is a third of the picture: a black wall where the sun is on her other side)
-			if (bSun && SunUp > 6.0 && Sunny(H - Side * 0.5 * Pi) < -0.5) return 0.0;
+			// (the steel beside him is a third of the picture: a black wall where the sun is on her other side, or ahead of her)
+			if (bSun && SunUp > 6.0 && Bright(H - Side * 0.6 * Pi) < -0.5) return 0.0;
 			const bool bBig = Ship.Class == "bb", bSmall = Ship.Class != "bb" && Ship.Class != "ca";
 			Out.For = 6.5;
 			Out.After = 3.6;
@@ -1061,6 +1061,25 @@ namespace SeaDirector
 				if (!One.bShown || One.Doing == Fate::Gone || One.Key == Ship.Key) continue;
 				const double Dx = One.At.X - Out.StillX, Dy = One.At.Y - Out.StillY, Fx = -std::sin(Bear), Fy = -std::cos(Bear), Far = Dx * Fx + Dy * Fy, Aside = std::fabs(Dx * Fy - Dy * Fx);
 				if (Far > 120.0 && Far < 3.0 * Off && Aside < 0.33 * Far && Aside > 0.05 * Far + 0.5 * LongOf(In, One) * Off / std::max(Far, 1.0) * 0.2) Good += Far < Off ? 0.35 : 0.12;
+				// (but never one that lies across her, or comes to before the shot is over: then it is that one which seems to
+				// have been hit, and the ship that blew up is nowhere to be seen)
+				double Covers = 0.0;
+				for (const double Secs : { 0.3, 0.5 * Out.For, Out.For })
+				{
+					const auto Sees = [&](const ShipOut& Of, double End, double& Deep)
+					{
+						const double Head = Of.Heading * Rad, Along = Of.Speed * Pace * Secs * (Of.Key == Ship.Key ? 0.5 : 1.0) + End * 0.5 * LongOf(In, Of);
+						const double X = Of.At.X + std::sin(Head) * Along - Out.StillX, Y = Of.At.Y + std::cos(Head) * Along - Out.StillY;
+						Deep = X * Fx + Y * Fy;
+						return (X * Fy - Y * Fx) / std::max(Deep, 1.0);
+					};
+					double Near0 = 0.0, Near1 = 0.0, Deep0 = 0.0, Deep1 = 0.0;
+					const double Its0 = Sees(One, -1.0, Near0), Its1 = Sees(One, 1.0, Near1), Her0 = Sees(Ship, -1.0, Deep0), Her1 = Sees(Ship, 1.0, Deep1);
+					if (Near0 < 1.0 || Near1 < 1.0 || std::max(Near0, Near1) > std::min(Deep0, Deep1)) continue;
+					const double Least = std::min(Her0, Her1) - 0.01, Most = std::max(Her0, Her1) + 0.01;
+					Covers += std::max(0.0, std::min(Most, std::max(Its0, Its1)) - std::max(Least, std::min(Its0, Its1))) / (Most - Least) / 3.0;
+				}
+				Good -= 2.4 * Covers;
 			}
 			break;
 		}

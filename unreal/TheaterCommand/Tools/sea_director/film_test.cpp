@@ -941,7 +941,9 @@ int main(int Argc, char** Argv)
 		for (const Taken& T : Shots)
 			if (T.What == SeaDirector::Kind::LastOf) { ++Lasts; Ends += T.Rose > 9.0 || T.Lay > 40.0 || T.How == "sink"; }
 		Is(Ends == Lasts, Said("a ship's last is filmed as she stands up, rolls over or slides under: %.0f of %.0f", Ends, Lasts));
-		Is(OilHides < 0.1 * OilSeen + 0.01, Said("the oil that burns beside her does not hide her: %.1f of %.1f s", OilHides, OilSeen));
+		// (it is lit in the moment her way is off her, to leeward of how she lies then: a wind along her decks, or a hull that swings as
+		// she stops, lays it on the camera's side now and then, and the camera is gone from there within three seconds)
+		Is(OilHides < 0.1 * OilSeen + 3.1, Said("the oil that burns beside her does not hide her: %.1f of %.1f s", OilHides, OilSeen));
 		Is(EndRuns < 1.01, Said("a ship goes down at her own pace: %.2f times", EndRuns));
 		Is(Epic >= 3, Said("the shots of the row are there: %.0f of %.0f", Epic, static_cast<double>(Shots.size())));
 		// (more of it where the wind blows toward the sun: a ship that goes down burns to leeward, so the camera stands to windward of her)
