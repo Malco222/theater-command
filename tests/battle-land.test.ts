@@ -419,7 +419,7 @@ describe('a fight, not a blink (the design director, ruling 226)', () => {
             const u = e.unit !== undefined ? b.unit(e.unit) : undefined;
             // A dispatch names a block of theirs only once he knows it: before that, "Enemy troops are attacking your ..."
             // or nothing at all, words or sound (the UI director, b464).
-            if (u && u.side === 'def' && !b.known(u)) expect(e.text).toMatch(/^\S+ troops are attacking your /);
+            if (u && u.side === 'def' && !b.known(u)) expect(e.text).toMatch(/^\S+ (?:troops are attacking|guns are shelling) your /);
             if (e.text) said.push(e.text);
           }
           if (fog && b.over === null) {

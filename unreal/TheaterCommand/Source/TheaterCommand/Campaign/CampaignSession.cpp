@@ -3340,7 +3340,10 @@ FAttackPreview ReadPreview(const TSharedPtr<FJsonObject>& Object, int32 RegionId
 		const TSharedPtr<FJsonObject>* WaitStorm = nullptr;
 		if (Object->TryGetObjectField(TEXT("wait"), WaitStorm))
 		{
-			Out.bWaitStorm = true;
+			// (left out where the rules say that a storm would only cost him: a row that advises against its own button)
+			bool bQuiet = false;
+			(*WaitStorm)->TryGetBoolField(TEXT("quiet"), bQuiet);
+			Out.bWaitStorm = !bQuiet;
 			(*WaitStorm)->TryGetStringField(TEXT("label"), Out.WaitStormLabel);
 			(*WaitStorm)->TryGetStringField(TEXT("text"), Out.WaitStormText);
 			(*WaitStorm)->TryGetStringField(TEXT("act"), Out.WaitStormAct);
@@ -4059,6 +4062,22 @@ bool FCampaignSession::ScrambleLeave(const FString& Id, bool bRest, FString& Out
 	return true;
 }
 
+void FCampaignSession::ScrambleLeaveAside(const FString& Id, bool bRest, bool bAside, TFunction<void(bool, FMonthResult&&)>&& InThen)
+{
+	// (read on the rules' thread, as SeaLeaveAside's and EndMonthAside's are: it is a whole month's answer)
+	const TSharedRef<FMonthResult, ESPMode::ThreadSafe> Read = MakeShared<FMonthResult, ESPMode::ThreadSafe>();
+	Order(TEXT("scrambleLeave"), FString::Printf(TEXT("[%s,{\"rest\":%s}]"), *JsonQuote(Id), bRest ? TEXT("true") : TEXT("false")), bAside && TheaterSpeed::MonthAside(),
+		[Read](const TSharedPtr<FJsonObject>& Answer)
+		{
+			*Read = ReadMonth(Answer, false);
+			return FHandNext();
+		},
+		[Read, Then = MoveTemp(InThen)](const TSharedPtr<FJsonObject>& Answer)
+		{
+			Then(Answer.IsValid(), Answer.IsValid() ? MoveTemp(*Read) : FMonthResult());
+		});
+}
+
 FString FCampaignSession::ScrambleArgs(const FString& Id)
 {
 	return FString::Printf(TEXT("[%s]"), *JsonQuote(Id));
@@ -4280,7 +4299,9 @@ FDocumentPage FCampaignSession::Roll()
 			Award->TryGetStringField(TEXT("unit"), Unit);
 			Award->TryGetStringField(TEXT("citation"), Citation);
 			Award->TryGetStringField(TEXT("date"), Date);
-			Awards.Add(FString::Printf(TEXT("%s  \u00B7  %s, %s\n%s"), *Unit, *Title, *Date, *Citation));
+			// (The citation names the unit already: "Jagdgeschwader 2" stood at the head of both lines.)
+			const FString Who = Citation.Contains(Unit) ? FString() : Unit + TEXT("  \u00B7  ");
+			Awards.Add(FString::Printf(TEXT("%s%s, %s\n%s"), *Who, *Title, *Date, *Citation));
 		}
 	}
 	Page.Subtitle = FString::Printf(TEXT("%d honor%s won so far. The newest come first."), Awards.Num(), Awards.Num() == 1 ? TEXT("") : TEXT("s"));
@@ -5734,6 +5755,7 @@ namespace
 					(*RowEntry)->TryGetStringField(TEXT("more"), Row.More);
 					(*RowEntry)->TryGetStringField(TEXT("swap"), Row.Swap);
 					(*RowEntry)->TryGetStringField(TEXT("swapAct"), Row.SwapAct);
+					(*RowEntry)->TryGetStringField(TEXT("swapWhen"), Row.SwapWhen);
 					(*RowEntry)->TryGetNumberField(TEXT("n"), Row.Count);
 					(*RowEntry)->TryGetNumberField(TEXT("cost"), Row.Cost);
 					(*RowEntry)->TryGetNumberField(TEXT("turns"), Row.Turns);

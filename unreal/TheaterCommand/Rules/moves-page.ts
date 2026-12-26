@@ -10,6 +10,7 @@ import { aboutMonths, farGround, forgetMarch, marchOf, marchState, type MarchLin
 import { LONE_FAR, RESERVE_FAR, aimedAt, monthsAway, newCorpsTo, planReserves, sendReserves, setNewCorpsTo, type FrontPlace, type NewTo, type ReserveGoal, type ReservePlan, type Reserves, type StayPut, type StayWhy } from '../../../src/campaign/reserves';
 import { planJoins } from '../../../src/campaign/smallcorps';
 import type { Corps, Game } from '../../../src/campaign/types';
+import { fedAct } from './moves-fed';
 import { joinAct, joinHalf, opens } from './moves-join';
 import { everyMonthHold, holdKept, keepHolding } from './moves-open';
 import { seaAct, seaHalf } from './moves-sea';
@@ -283,6 +284,7 @@ export function movesAct(s: Game, part: string[], named: readonly number[] = [])
   if (!me) return { ok: false, note: 'There is no player.' };
   if (part[1] === 'sea') return seaAct(s, part, named);
   if (part[1] === 'join') return joinAct(s, part, named);
+  if (part[1] === 'fed') return fedAct(s, part);
   if (part[1] === 'send') return sent(s, planReserves(s, undefined, named), part[2] === undefined ? -1 : Number(part[2]));
   if (part[1] === 'keep') {
     const on = part[2] === '1';

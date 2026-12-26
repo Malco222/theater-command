@@ -1114,6 +1114,7 @@ struct FRaiseForceRow
 	FString Key, Id, Name, Why; // Key opens the unit's own card beside the units
 	FString Ready, State, Step; // "Nov to Dec 1939"; now, later, never, out; and of a force under way here, built, step with what is being done
 	FString Less, More, Swap, SwapAct; // the presses that take one away, add one, and put another unit in its place; empty where there is none
+	FString SwapWhen; // "Aug 1940" for another unit that he cannot order today; empty where he can
 	int32 Count = 0, Cost = 0, Turns = 0, Here = 0;
 	bool bOwn = false;
 };

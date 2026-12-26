@@ -18,6 +18,7 @@
 #include <fstream>
 #include <iterator>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -444,6 +445,9 @@ int main(int Argc, char** Argv)
 			const double LostAt = Run == 0 ? 90.0 : 25.0, Ends = Run == 0 ? 170.0 : 75.0;
 			int Took = 0, Fought = 0;
 			size_t Lines = 0, Ropes = 0, Down = 0;
+			std::set<uint32_t> Whose; // (the men she began with; Came: those who have come up from below since)
+			for (const Man& M : C.Men()) Whose.insert(M.Seed);
+			std::set<uint32_t> Came;
 			for (int K = 1; K * Dt < Ends; ++K)
 			{
 				const double T = K * Dt;
@@ -474,6 +478,13 @@ int main(int Argc, char** Argv)
 					}
 				}
 				Look(Name, P, C, L, T, Dt, Seen);
+				if (Run == 1 && K % 10 == 0)
+				{
+					for (const Man& M : C.Men())
+					{
+						if (M.State != Man::Is::Away && !Whose.count(M.Seed)) Came.insert(M.Seed);
+					}
+				}
 				Fought = std::max(Fought, Count(C)[Man::Is::AtFire]);
 				Down = std::max(Down, static_cast<size_t>(Count(C)[Man::Is::Down]));
 				Lines = std::max(Lines, C.Hoses().size());
@@ -489,6 +500,8 @@ int main(int Argc, char** Argv)
 					Hold(N[Man::Is::AtRail] + N[Man::Is::Leaving] + Took > static_cast<int>(Began) / 4, Name, "only " + std::to_string(N[Man::Is::AtRail]) + " of " + std::to_string(Began) + " men at her rail");
 				}
 			}
+			// (lost in haste they pour out of her doors all the same)
+			if (Run == 1 && !bBoat && P.Doors.size() > 3) Hold(Came.size() >= 15, Name, "only " + std::to_string(Came.size()) + " of 30 men come up from below as she goes");
 			if (Run == 0)
 			{
 				if (!bBoat) Hold(Fought >= 2 && Lines >= 1, Name, "nobody fights her fire");

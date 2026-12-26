@@ -42,7 +42,7 @@ void ALandBattle::TickOpening()
 		const LandFeed::Block* Unit = S.Rec.BlockOf(Up->Unit);
 		const LandFeed::Block* Target = S.Rec.BlockOf(Up->Target);
 		const LandFeed::Block* By = S.Rec.BlockOf(Up->By);
-		UE_LOG(LogTheater, Display, TEXT("Land opening %d at %.1f s: %s; %s"), Up->N, S.Battle, Unit && Target ? UTF8_TO_TCHAR(LandOpening::Order(Unit->Short, Target->Short).c_str()) : TEXT("units not known"),
+		UE_LOG(LogTheater, Display, TEXT("Land opening %d at %.1f s: %s; %s"), Up->N, S.Battle, Unit && Target ? UTF8_TO_TCHAR(LandOpening::Order(Unit->Short, S.Rec.CallOf(Target->Id)).c_str()) : TEXT("units not known"),
 			UTF8_TO_TCHAR(LandOpening::Reason(*Up, By ? By->Short : std::string()).c_str()));
 	}
 }

@@ -111,7 +111,14 @@ namespace LandHudWords
 		if (!Rec.bSetup && (BreakOwn >= NearAt || BreakEnemy >= NearAt))
 		{
 			Out.bNear = BreakOwn >= NearAt;
-			Out.Task = !Out.bNear ? "THEIR ARMY IS NEAR BREAKING" : BreakEnemy >= NearAt ? "BOTH ARMIES ARE NEAR BREAKING" : "YOUR ARMY IS NEAR BREAKING";
+			Out.bTheirsNear = BreakEnemy >= NearAt;
+			std::string Why;
+			for (auto E = Rec.Events.rbegin(); E != Rec.Events.rend() && Why.empty(); ++E)
+			{
+				if (E->What == "nearBreak" && E->T <= Battle && LandFeed::SideOf(E->Side) == Rec.Me) Why = E->Nearer == "worn" ? "HEAVY LOSSES: " : E->Nearer == "running" ? "UNITS RUNNING: " : " ";
+			}
+			if (Why == " ") Why.clear();
+			Out.Task = !Out.bNear ? "THEIR ARMY IS NEAR BREAKING" : Out.bTheirsNear ? "BOTH ARMIES ARE NEAR BREAKING" : Why + "YOUR ARMY IS NEAR BREAKING";
 		}
 		return Out;
 	}
@@ -271,20 +278,54 @@ namespace LandHudWords
 			const DayUnit& One = Of.Units[A];
 			const DayUnit& Two = Of.Units[B];
 			if (One.bBest != Two.bBest) return One.bBest;
-			if (One.bMarked != Two.bMarked) return One.bMarked;
-			return One.bMarked && Kept(A) < Kept(B);
+			if (One.bStory != Two.bStory) return One.bStory;
+			return One.bStory && Kept(A) < Kept(B);
 		});
-		// (an unmarked unit only where it did the most: the others are one line)
+		// (one with no story only where it did the most: the others are counted)
 		size_t Tell = 0;
-		while (Tell < Room && (Of.Units[Out.Units[Tell]].bMarked || Of.Units[Out.Units[Tell]].bBest)) ++Tell;
+		while (Tell < Room && (Of.Units[Out.Units[Tell]].bStory || Of.Units[Out.Units[Tell]].bBest)) ++Tell;
 		const size_t Others = Of.Units.size() - Tell;
-		const std::string Number = std::to_string(Others);
-		if (Of.Units[Out.Units[Tell]].bMarked) Out.Rest = Number + " more came off better than these.";
-		else if (Tell == 0) Out.Rest = Of.Units[Out.Units[0]].Word == "STEADY" ? "All " + Number + " were steady to the end." : "All " + Number + " fell back in good order.";
-		else Out.Rest = (Others == 1 ? "The other one " : "The other " + Number + " ") + (Of.Units[Out.Units[Tell]].Word != "STEADY" ? "fell back in good order." : Others == 1 ? "was steady to the end." : "were steady to the end.");
+		if (Of.Units[Out.Units[Tell]].bStory) Out.Rest = std::to_string(Others) + " more came off better than these.";
+		else
+		{
+			struct Fate
+			{
+				const char* Word;
+				const char* One;
+				const char* More;
+			};
+			static constexpr Fate Fates[] = {
+				{ "NEVER FIRED", "never fired", "never fired" },
+				{ "FELL BACK", "fell back in good order", "fell back in good order" },
+				{ "STEADY", "was steady to the end", "were steady to the end" },
+				{ "CAME TOO LATE", "came too late", "came too late" },
+				{ "NEVER CAME UP", "never came up", "never came up" } };
+			std::vector<std::pair<size_t, const Fate*>> Counts;
+			for (const Fate& Each : Fates)
+			{
+				const size_t Many = static_cast<size_t>(std::count_if(Out.Units.begin() + static_cast<std::ptrdiff_t>(Tell), Out.Units.end(), [&Of, &Each](size_t K) { return Of.Units[K].Word == Each.Word; }));
+				if (Many > 0) Counts.push_back({ Many, &Each });
+			}
+			for (const auto& [Many, Is] : Counts)
+			{
+				const std::string Who = Counts.size() > 1 ? std::to_string(Many) : Tell == 0 ? "All " + std::to_string(Many) : Many == 1 ? "The other one" : "The other " + std::to_string(Many);
+				Out.Rest += (Out.Rest.empty() ? "" : " ") + Who + " " + (Many == 1 ? Is->One : Is->More) + ".";
+			}
+		}
 		Out.Units.resize(Tell);
 		std::sort(Out.Units.begin(), Out.Units.end());
 		return Out;
+	}
+
+	bool Met(const LandFeed::Recording& Rec, const std::vector<int>& Hand, int Foe, double Since)
+	{
+		return std::any_of(Rec.Views.begin(), Rec.Views.end(), [&](const LandFeed::View& V)
+		{
+			return V.T >= Since && std::any_of(V.Units.begin(), V.Units.end(), [&](const LandFeed::Unit& U)
+			{
+				return U.Engaged == Foe && std::find(Hand.begin(), Hand.end(), U.Id) != Hand.end();
+			});
+		});
 	}
 
 	bool TellsLossesOnly(const std::string& Line)
@@ -428,6 +469,7 @@ namespace LandHudWords
 				Unit.Word = Kept < 0.25 ? "ALMOST GONE" : Kept < 0.5 ? "HARD HIT" : bLost ? "FELL BACK" : "STEADY";
 				Unit.bMarked = Kept < 0.5;
 			}
+			Unit.bStory = Unit.Word == "FLED" || Unit.Word == "SHAKEN" || Unit.Word == "ALMOST GONE" || Unit.Word == "HARD HIT";
 			if (Kept < WorstLeft)
 			{
 				WorstLeft = Kept;
@@ -439,7 +481,7 @@ namespace LandHudWords
 		if (WorstLeft >= 0.5 && WorstLeft < 0.75 && (Out.Units[Worst].Word == "STEADY" || Out.Units[Worst].Word == "FELL BACK"))
 		{
 			Out.Units[Worst].Word = "HARDEST HIT";
-			Out.Units[Worst].bMarked = true;
+			Out.Units[Worst].bMarked = Out.Units[Worst].bStory = true;
 		}
 		for (DayUnit& Unit : Out.Units)
 		{
@@ -463,15 +505,32 @@ namespace LandHudWords
 		// ---- One thing to do better, on a day lost or narrowly won. ----
 		// (his units hit so while both armies still fought, each once: after the break everybody's back is to the enemy, and
 		// "96 times" was half of it that)
+		// (and only units he had led by then: "13 of your 38 units were hit from the side. Keep them side by side" was said to a
+		// man who had given no order all day; the land testers, 26 December 2026)
+		std::unordered_map<int, double> Led;
+		for (const LandFeed::View& V : Rec.Views)
+		{
+			for (const LandFeed::Unit& U : V.Units)
+			{
+				if (U.Side == Me && U.bTaken) Led.emplace(U.Id, V.T);
+			}
+		}
 		std::set<int> Flanked;
 		for (const LandFeed::Event& E : Rec.Events)
 		{
-			if (E.What == "flanked" && LandFeed::SideOf(E.Side) == Me && E.Unit >= 0 && (Rec.After <= 0 || E.T < Rec.AfterAt)) Flanked.insert(E.Unit);
+			if (E.What != "flanked" || LandFeed::SideOf(E.Side) != Me || E.Unit < 0 || (Rec.After > 0 && E.T >= Rec.AfterAt)) continue;
+			const auto By = Led.find(E.Unit);
+			if (By != Led.end() && E.T >= By->second) Flanked.insert(E.Unit);
 		}
-		const int Of = static_cast<int>(Out.Units.size()), Hit = static_cast<int>(Flanked.size());
+		const int Of = static_cast<int>(Led.size()), Hit = static_cast<int>(Flanked.size());
 		const bool bWon = LandFeed::SideOf(Rec.Result.Winner) == Me;
-		if (Rec.Result.How == "withdrew" || (bWon && Rec.Result.Level.rfind("Close", 0) != 0)) return Out;
-		if (Against >= 2 && Against * 3 >= Attacks)
+		// (a day won by more than a hair needs no lesson: the card's own stamp decides)
+		if (Rec.Result.How == "withdrew" || (bWon && Verdict(Rec.Result.Level, Out).rfind("A NARROW", 0) != 0)) return Out;
+		if (Led.empty() && Attacks == 0)
+		{
+			Out.Tip = "Your staff led every unit today. Click one of your units, then right-click where it should go, to lead it yourself.";
+		}
+		else if (Against >= 2 && Against * 3 >= Attacks)
 		{
 			// (test battles on the ten practice grounds, an order every 15 seconds as a new player might give them, won in 100:
 			// defending 42 with none given, 44 with only attacks IN YOUR FAVOR, 18 with only COSTLY ones and BAD TRADES at enemies
@@ -490,7 +549,7 @@ namespace LandHudWords
 		}
 		else if (Hit >= 2 && Hit * 3 >= Of)
 		{
-			Out.Tip = (Hit >= Of ? std::string(Of == 2 ? "Both your units" : "All your units") : std::to_string(Hit) + " of your " + std::to_string(Of) + " units")
+			Out.Tip = (Hit >= Of ? std::string(Of == 2 ? "Both units you led" : "All the units you led") : std::to_string(Hit) + " of the " + std::to_string(Of) + " units you led")
 				+ " were hit from the side or from behind, where a hit does up to twice the harm. Keep them side by side, facing the enemy.";
 		}
 		return Out;

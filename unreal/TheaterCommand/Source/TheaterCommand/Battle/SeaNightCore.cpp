@@ -242,8 +242,9 @@ namespace SeaNight
 			In.Long = S.Long;
 			In.Beam = S.Beam;
 			In.bShown = S.bShown;
-			In.bAfloat = S.Doing == SeaShow::Fate::Line || S.Doing == SeaShow::Fate::Limping || (S.Doing == SeaShow::Fate::Sinking && S.Down < 0.33);
-			In.bPower = !(S.Doing == SeaShow::Fate::Sinking && (S.How == "break" || S.How == "explode"));
+			In.bAfloat = S.Doing == SeaShow::Fate::Line || S.Doing == SeaShow::Fate::Limping || (S.Doing == SeaShow::Fate::Sinking && S.Down < 0.33 && S.Under < 0.85);
+			// (her current fails soon after she begins to go, before she rolls or her deck is awash: no beam over a ship that is gone)
+			In.bPower = !(S.Doing == SeaShow::Fate::Sinking && (S.How == "break" || S.How == "explode" || S.Under > 0.12));
 			In.bSurfaced = S.Class != "ss" || ((S.Dive.empty() || S.Dive == "surfaced") && S.Dived < 0.5);
 			In.bStruck = S.Doing == SeaShow::Fate::Sinking || S.Doing == SeaShow::Fate::Limping || S.bBurning;
 			In.Aim = S.Aim;

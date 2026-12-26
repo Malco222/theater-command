@@ -25,7 +25,7 @@ describe('the sea offered', () => {
   it('is shown and locked, and the offer is the one it was, until the table says it can command a fleet', () => {
     const shut = customOffer() as any;
     expect(shut.sea).toMatchObject({ open: false });
-    expect(shut.sea.why).toMatch(/3D sea battle/);
+    expect(shut.sea.why).toMatch(/not ready yet/);
     expect('seaPlaces' in shut).toBe(false);
     expect(JSON.stringify(shut)).not.toMatch(/"ships"|"only"|seaBlurb/);
     expect(shut).toEqual(customOffer({ sea: false }));

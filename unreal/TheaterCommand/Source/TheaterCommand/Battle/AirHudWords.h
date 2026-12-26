@@ -28,7 +28,8 @@ namespace AirHudWords
 		std::string Line() const;
 	};
 
-	/** The player's aim: MyIndex 0 flies the raid, 1 meets it. bColumnTheirs: a raid on troops, and the column the enemy's. */
+	/** The player's aim: MyIndex 0 flies the raid, 1 meets it. RunLine: the raid's countdown in his side's words (AirDesk::Words'
+	 * RunLine or TheirLine). bColumnTheirs: a raid on troops, and the column the enemy's. */
 	Aim AimAt(const AirFeed::Sky& Board, int MyIndex, bool bColumnTheirs, const std::string& RunLine);
 
 	/** How it stands, as the rules weigh it (src/battle/air/sim.ts judge: aircraft for aircraft, and what the bombs did). */
@@ -103,8 +104,9 @@ namespace AirHudWords
 		return Out + Line.substr(Told);
 	}
 
-	/** "Your chance now: about 27% (56% at the start)", "Your chance now: almost none"; Card under 0 where the raid had no card. */
-	std::string ChanceLine(double Card, double Now);
+	/** "Your chance now: about 27% (56% at the start)", "Your chance now: almost none"; Card under 0 where the raid had no card;
+	 * bTight, for a small window: "Chance: almost none". */
+	std::string ChanceLine(double Card, double Now, bool bTight = false);
 	/** The clock's own fast run as a notice, no button: "Running fast until the fighters meet" for its tag "×10 UNTIL THE
 	 * FORMATIONS MEET"; any other tag as it is. */
 	std::string FastSays(const std::string& Tag);
@@ -142,7 +144,41 @@ namespace AirHudWords
 		static bool Gathers(const std::string& What)
 		{
 			return OneSquadrons(What) || What == "contact" || What == "air:scramble" || What == "air:split" || What == "air:climb" || What == "air:bounce" || What == "air:spent"
-				|| What == "air:spent:plain" || What == "withdrawn" || What == "wavering" || What == "routing" || What == "air:ship-sunk" || What == "air:back" || What == "air:next";
+				|| What == "air:spent:plain" || What == "withdrawn" || What == "wavering" || What == "routing" || What == "air:ship-sunk" || What == "air:back" || What == "air:next"
+				|| What == "air:engage" || What.rfind("air:day:", 0) == 0 || What.rfind("air:hold:", 0) == 0;
+		}
+		/**
+		 * The day's news of one squadron (src/battle/air/day.ts, all of them "air:day") by what it says, so that the same
+		 * from several is one line: over the Ruhr five fighter wings were "late at the rendezvous: the bombers fly on alone
+		 * for now" within a second, four lines of three rows each. A line that is no squadron's (the weather) keeps its name.
+		 */
+		static std::string DayKind(const std::string& Text)
+		{
+			static constexpr const char* Says[][2] = {
+				{ " late at the rendezvous", "late" }, { " missed the rendezvous", "missed" }, { " after the bombers at full throttle", "after" },
+				{ " caught up with ", "met" }, { " found the bomber stream", "found" }, { " sent after a feint", "feint" }, { " from chasing a feint", "back" },
+				{ " still on the ground: ", "ground" }, { " orbiting ", "orbit" }, { " vector at last", "vector" }, { " well led today", "led" },
+				{ " piecemeal today", "ragged" }, { ", well placed by ", "placed" }, { " a loose formation today", "loose" } };
+			for (const auto& One : Says)
+			{
+				if (Text.find(One[0]) != std::string::npos) return std::string("air:day:") + One[1];
+			}
+			return "air:day";
+		}
+		/** Whether a dive told a moment ago names this squadron already: "The German I. Gruppe dives on No. 9 Group from
+		 * above" says that both are in a fight, and two lines more said it again. */
+		bool DiveTold(const std::string& Text, int Unit) const
+		{
+			const size_t Verb = std::min(Text.find(" is in a fight"), Text.find(" are in a fight"));
+			if (Verb == std::string::npos || Verb < 2) return false;
+			for (const Told& Was : Kept)
+			{
+				if (Was.What != "air:bounce" || Was.Since > Together) continue;
+				if (std::find(Was.Units.begin(), Was.Units.end(), Unit) != Was.Units.end()) return true;
+				// (its first letter aside: "The Home Fleet's fighters" opens a line and stands small inside one)
+				if (Was.Text.find(Text.substr(1, Verb - 1) + " from above") != std::string::npos) return true;
+			}
+			return false;
 		}
 		static int ChutesIn(const std::string& Text)
 		{
@@ -154,9 +190,11 @@ namespace AirHudWords
 			return From == At ? 0 : std::atoi(Text.substr(From, At - From).c_str());
 		}
 
-		void Say(const std::string& What, const std::string& Text, int Side, int Unit, bool bMine)
+		void Say(const std::string& Of, const std::string& Text, int Side, int Unit, bool bMine)
 		{
-			if (Text.empty()) return;
+			if (Text.empty() || (Of == "contact" && DiveTold(Text, Unit))) return;
+			// (the guns that fall silent for their own fighters, box by box: "The guns of Lorraine hold their fire as ...")
+			const std::string What = Of == "air:day" ? DayKind(Text) : Of != "air:hold" ? Of : Text.find(" hold their fire as ") != std::string::npos ? "air:hold:shut" : "air:hold:open";
 			const int Out = What == "air:lost" ? ChutesIn(Text) : 0;
 			for (Told& Was : Kept)
 			{

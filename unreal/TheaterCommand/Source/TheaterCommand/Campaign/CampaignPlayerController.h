@@ -1151,6 +1151,10 @@ public:
 	bool IsPageOpen() const { return bPageOpen; }
 	void OpenPage(const FString& Id);
 	void ClosePage();
+	/** Whether the room that lies open may be left without an answer: not a question asked on a page's head, not the bomb's card. True as well while none is open. */
+	bool CanLeaveRoom() const;
+	/** The room that lies open over the map (a page, the board, the books, the offices, the Guide) is put away whole: a press beside it, or MENU. A raid's or an attack's plan, the month's report and a question stay for their own buttons. */
+	void PutRoomAway();
 	void PressPage(const FString& Action);
 	/** The rooms open to the player now, for the buttons that lead to them: ids and labels, in step. */
 	void GetPageLinks(TArray<FString>& OutIds, TArray<FString>& OutLabels) const;
@@ -1923,6 +1927,8 @@ public:
 	/** SCRAMBLE (bFly) or LEAVE IT TO THE STAFF. */
 	void AnswerScramble(bool bFly);
 	void ToggleScrambleRest();
+	/** Whether the card has its tick: only where the month can stop on another raid after this one (Scramble offers: EVERY RAID), and in the demonstration. */
+	bool HasScrambleRest() const { return ScrambleMode == TEXT("every") || Scramble.Offer.bDemo; }
 	/** The card's title ("A German raid on Kent") and its words: who is coming, about how many, what he has to meet them. */
 	FString ScrambleTitle() const;
 	FString ScrambleBody() const;
@@ -2833,14 +2839,15 @@ private:
 	void MonthAnswered();
 	/** The scramble in Month offered on its card, or left to the staff at once (the switch off, a run that takes pictures,
 	 * Scramble offers NEVER, the card's tick, enough cards this month) and the month's next answer taken: true either way. False only where the
-	 * month has stopped too many times: its scramble is dropped, and the month in hand runs on. */
+	 * month has stopped too many times and still does after the rules were told not to: its scramble is dropped, and the month in hand runs on. */
 	bool OfferScramble();
-	/** TC.scrambleLeave(Id, { rest }), its answer taken as the month's next. */
+	/** TC.scrambleLeave(Id, { rest }), its answer taken as the month's next; where the rules have no month waiting, it is ended again. */
 	void LeaveScramble(const FString& Id, bool bRest);
 	/** The scramble's battle handed back at CONTINUE: TC.battleEnd's answer, or empty from the way out (then left to the staff). */
 	void ScrambleHandBack(const FString& EndJson);
-	/** The month's next answer after a scramble taken through the same handler as TC.endMonth's (MonthAnswered); where it
-	 * is not a month's (or is empty: the call failed), the month in hand is shown, and the log says so. */
+	/** The month's next answer after a scramble taken through the same handler as TC.endMonth's (MonthAnswered). Where it is
+	 * not a month's: the raid he fought is kept by the rules, and the month is ended again with it; or, in the
+	 * demonstration, the month in hand is shown, and the log says so. */
 	void TakeScrambleAnswer(const FString& Json);
 	// ---- (Release 2, the row seacommand; Campaign/CampaignSeaOffer.cpp) The card up; how often this month has stopped at
 	// sea; the action being fought, by its key; and the tick as it stood when he took that fleet.
@@ -2861,7 +2868,7 @@ private:
 	void SeaHandBack(const FString& EndJson);
 	/** TC.endMonth once more: the month played from the same moment, with his battles in it. */
 	void EndMonthAgain();
-	/** The month's next answer after a stop at sea, in Month: on through MonthAnswered, as after a scramble. */
+	/** The month's next answer after a stop at sea or at a raid, in Month: on through MonthAnswered. */
 	void SeaAnswered();
 	/** His own ATTACK on an enemy fleet while he commands it: "fleet:target", as its card has them. */
 	FString SeaAttacking;

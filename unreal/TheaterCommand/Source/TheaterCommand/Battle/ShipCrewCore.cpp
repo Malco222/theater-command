@@ -1826,7 +1826,7 @@ namespace ShipCrew
 		bHurry = bQuick;
 		GoesTo = Side >= 0 ? 1 : -1;
 		LostAt = Clock;
-		NextUp = Clock + 6.0;
+		NextUp = Clock + (bQuick ? 1.5 : 6.0);
 		Parties.clear();
 		Lines.clear();
 		// Every man's way to the rail: to the nearest place at it, drawn on toward her waist and her quarter, where the ropes
@@ -2073,22 +2073,24 @@ namespace ShipCrew
 				Do(M, Move::Slide, -1.0);
 			}
 		}
-		if (bLost && !bHurry && Below > 0 && !Her->Doors.empty() && Clock >= NextUp)
+		// (in haste they pour out, three or four a second and to either rail, until her deck stands too steep to come up on)
+		if (bLost && Below > 0 && !Her->Doors.empty() && Clock >= NextUp && (!bHurry || Up.Z > 0.7))
 		{
-			NextUp = Clock + 0.5 + 1.2 * Roll();
-			const int S = GoesTo > 0 ? 1 : 0;
+			NextUp = Clock + (bHurry ? 0.15 + 0.25 * Roll() : 0.5 + 1.2 * Roll());
+			const int To = bHurry && Roll() < 0.3 ? -GoesTo : GoesTo, S = To > 0 ? 1 : 0;
 			const std::vector<RailPlace>& Rail = Her->Rails[S];
+			auto Wet = [SeaAt, With](const Place& At) { return SeaAt && SeaAt(With, At) > At.Z - 0.3; };
 			for (int Try = 0; Try < 6; ++Try)
 			{
 				const size_t K = static_cast<size_t>(Roll() * static_cast<double>(Rail.size()));
-				if (Rail.empty() || Taken[S][K] || std::any_of(Burns.begin(), Burns.end(), [&](const Place& B) { return Flat(B, Rail[K].At) < 7.0; })) continue;
-				// (the nearest door he can walk straight from)
+				if (Rail.empty() || Taken[S][K] || Wet(Rail[K].At) || std::any_of(Burns.begin(), Burns.end(), [&](const Place& B) { return Flat(B, Rail[K].At) < 7.0; })) continue;
+				// (the nearest door he can walk straight from; none the sea is in already)
 				int Door = -1;
 				double Least = 26.0;
 				for (const int D : Her->Doors)
 				{
 					const Place P = Her->Deck.Middle(D);
-					if (Flat(P, Rail[K].At) < Least && Her->Deck.Clear(P, Rail[K].At))
+					if (Flat(P, Rail[K].At) < Least && !Wet(P) && Her->Deck.Clear(P, Rail[K].At))
 					{
 						Least = Flat(P, Rail[K].At);
 						Door = D;
@@ -2101,7 +2103,7 @@ namespace ShipCrew
 				M.Tall = static_cast<float>(0.955 + 0.09 * Own(M.Seed, 1));
 				M.Pace = 0.90 + 0.2 * Own(M.Seed, 2);
 				M.At = Her->Deck.Middle(Door);
-				M.Side = GoesTo;
+				M.Side = To;
 				M.Rail = static_cast<int>(K);
 				M.Path = { M.At, Rail[K].At };
 				M.Leg = 1;

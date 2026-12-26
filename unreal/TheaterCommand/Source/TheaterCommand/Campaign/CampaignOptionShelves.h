@@ -170,8 +170,8 @@ namespace OptionShelves
 	/**
 	 * (Release 2, tc.UI.OptionBrief; the Mac's pictures of 23 December 2026: under a heading the page showed four switch
 	 * cards, each a wall of ten to thirteen lines of small type, and a plate "8 MORE" for a shelf of twelve.) What a
-	 * switch's card says of it at a glance: the beginning of its words, kept to one line of the card's typewriter face,
-	 * Room letters at most. Its first sentence whole where that has the room; else the words that fit, and three full
+	 * switch's card says of it at a glance: the beginning of its words, kept to the lines the page gives it (Room letters
+	 * at most). Its first sentence whole where that has the room; else the words that fit, and three full
 	 * stops. The words in full are the card's tip, read by resting the pointer on it.
 	 */
 	inline FString Brief(const FString& Blurb, int32 Room)
@@ -190,7 +190,7 @@ namespace OptionShelves
 		{
 			return Blurb.Left(Ends);
 		}
-		// Too long for the line: cut after the last whole word that leaves room for the three full stops.
+		// Too long: cut after the last whole word that leaves room for the three full stops.
 		int32 Cut = Room - 3;
 		for (int32 Spot = Cut; Spot > 0; --Spot)
 		{
@@ -265,5 +265,31 @@ namespace OptionShelves
 			}
 		}
 		return Find(TEXT("other"));
+	}
+
+	/**
+	 * A row's name as its card shows it under an open shelf (26 December 2026): "Battle looks: tank markings" stood under
+	 * the heading BATTLE LOOKS, thirty times on one shelf, and many a name took a second line for it. The subject before
+	 * the colon goes where the heading already says it, and what is left begins with a capital. Everything else that reads
+	 * a row's name (Of, the log, the notices) reads it whole.
+	 */
+	inline FString Plain(const FString& ShelfKey, const FString& Name)
+	{
+		static const TCHAR* const Said[][2] = {
+			{ TEXT("map"), TEXT("Map: ") }, { TEXT("month"), TEXT("Map: ") }, { TEXT("speed"), TEXT("Speed: ") },
+			{ TEXT("sea"), TEXT("Sea looks: ") }, { TEXT("sea"), TEXT("Sea battles: ") }, { TEXT("sea"), TEXT("Battle looks: ") },
+			{ TEXT("air"), TEXT("Air looks: ") }, { TEXT("air"), TEXT("Air battles: ") },
+			{ TEXT("battle"), TEXT("Battle looks: ") }, { TEXT("fields"), TEXT("Battle looks: ") }, { TEXT("fields"), TEXT("Battle fields: ") },
+			{ TEXT("effects"), TEXT("Battle looks: ") }, { TEXT("effects"), TEXT("Battle effects: ") },
+		};
+		for (const auto& Each : Said)
+		{
+			if (ShelfKey == Each[0] && Name.StartsWith(Each[1], ESearchCase::CaseSensitive))
+			{
+				const FString Rest = Name.Mid(FCString::Strlen(Each[1]));
+				return Rest.Left(1).ToUpper() + Rest.Mid(1);
+			}
+		}
+		return Name;
 	}
 }

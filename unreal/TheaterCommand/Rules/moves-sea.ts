@@ -104,7 +104,7 @@ export function seaAct(s: Game, part: string[], named: readonly number[] = []): 
 /** From this share of his divisions on an idle army is a row of its own: the war is somewhere else. */
 const FAR_SHARE = 1 / 3;
 /** The row of the chief's list: corps that wait for ships with a place to go; read once as his month opens. Null under ROW_FROM of them. */
-let opened: { s: Game; turn: number; wars: string; n: number; from: string; to: string; whose: string; one: boolean; idle: Set<Corps>; gather: { at: string; n: number; reach: string; months: string; way: string } | null } | null = null;
+let opened: { s: Game; turn: number; wars: string; n: number; from: string; to: string; whose: string; way: string; one: boolean; idle: Set<Corps>; gather: { at: string; n: number; reach: string; months: string; way: string } | null } | null = null;
 export interface SeaWaitRow { k: string; t: string; tip: string; cls?: string; n?: number; said: string; late?: boolean; offer?: boolean }
 export function seaWaitRow(s: Game, up: boolean, named: readonly number[] = []): SeaWaitRow | null {
   if (!up || !s.human || s.flags.open !== 1 || !s.nations[s.human].atWar.length) return null;
@@ -115,14 +115,17 @@ export function seaWaitRow(s: Game, up: boolean, named: readonly number[] = []):
     const p = planOf(s, named), all = (p?.goals ?? []).filter((x) => !x.gather), own = all.filter((x) => x.own), goals = sum(own) >= ROW_FROM ? own : all, cs = goals.flatMap((x) => x.send.map((w) => w.c)), camp = (p?.goals ?? []).filter((x) => x.gather);
     const whose = own.length || !goals.length ? '' : listed([...new Set(goals.map((x) => theName(s.nations[s.regions[x.front.region].ctrl])))]);
     opened = {
-      s, turn: s.turn, wars, n: cs.length, from: places(s, cs.map((c) => c.reg)), to: listed(goals.slice(0, 3).map((x) => at(s, x.front.region))), whose, one: goals === own, idle: new Set(p?.idle),
+      s, turn: s.turn, wars, n: cs.length, from: places(s, cs.map((c) => c.reg)), to: listed(goals.slice(0, 3).map((x) => at(s, x.front.region))), whose, way: whose ? wayOffer(s) : '', one: goals === own, idle: new Set(p?.idle),
       gather: camp.length ? { at: listed(camp.map((x) => at(s, x.front.region))), n: sum(camp), reach: reach(s, [...new Set(camp.flatMap((x) => x.gather!))]), months: about(Math.max(...camp.map((x) => x.last))), way: wayOffer(s) } : null,
     };
   }
   const wait = opened.n < ROW_FROM ? 0 : reservesOf(s, undefined, named)?.stays.filter((x) => x.why === 'sea').reduce((n, x) => n + x.corps.length, 0) ?? 0;
   if (wait >= ROW_FROM) {
     const n = Math.min(wait, opened.n);
-    return { k: 'page:moves', t: `${n} CORPS WAIT FOR SHIPS`, cls: 'rear', n, late: true, said: `${n} corps wait for ships (MOVE THE ARMY)`, tip: `No road leads from ${opened.from} to the front${opened.whose ? `, and no fight of your own is short of them. Your ships could take ${n} corps to the front of ${opened.whose}` : `, but your ships could take ${n} corps to it`}, first of all to ${opened.to}. Open MOVE THE ARMY${opened.one ? ' to see who would go where and send them at one press.' : ': each place there has a button of its own.'}` };
+    // (The second night of whole campaigns, find 10: America, a month after Japan had struck, was sent to Ryazan. Where no
+    // fight of his own wants them and his staff sees a way to the enemy itself, that comes first and the ally's front after.)
+    const way = plannedCrossing(s, s.human) ? '' : opened.way;
+    return { k: 'page:moves', t: `${n} CORPS WAIT FOR SHIPS`, cls: 'rear', n, late: true, said: `${n} corps wait for ships (MOVE THE ARMY)`, tip: way ? `No fight of your own is short of the corps at ${opened.from}. ${way} Or your ships could take ${n} corps to the front of ${opened.whose}, first of all to ${opened.to}: each place there has a button of its own.` : `No road leads from ${opened.from} to the front${opened.whose ? `, and no fight of your own is short of them. Your ships could take ${n} corps to the front of ${opened.whose}` : `, but your ships could take ${n} corps to it`}, first of all to ${opened.to}. Open MOVE THE ARMY${opened.one ? ' to see who would go where and send them at one press.' : ': each place there has a button of its own.'}` };
   }
   if (s.nations[s.human].sealift <= 0) return noShipsRow(s, named, opened.idle);
   return opened.gather ? farRow(s, opened.gather, named, opened.idle) : null;

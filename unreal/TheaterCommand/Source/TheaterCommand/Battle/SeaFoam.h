@@ -36,6 +36,7 @@ namespace SeaFoam
 		float Z = 0.0f;
 		float Fresh = 0.0f, Old = 0.0f, Water = 0.0f; // 0 to 1: new thick foam, old thin foam, the wave's own water
 		float Sky = 0.0f, Lit = 1.0f;                 // the share of the sky's light that water gives back to the eye; the sun on the foam (1: as on a level sea)
+		float AsideX = 0.0f, AsideY = 0.0f;           // metres from here to the place on the sea whose foam lies here: on a steep face it is spread out along that
 	};
 	/** What the sheet is laid for: the eye and the way it looks (a unit vector), half its lens's width (radians; pi, as made: all
 	 * round), the way to the sun (a unit vector) and how long a wake lasts. */

@@ -191,6 +191,22 @@ static float RaiseWide(const FString& Words, const FSlateFontInfo& Face)
 }
 
 /**
+ * The scale the page is drawn at, to measure its parts by. A line's height is rounded to whole dots of the screen, so twenty
+ * lines measured at another scale came out a dozen too short, and the panel's list ran that far under its foot.
+ */
+float RaiseMeasure() const
+{
+	for (const TSharedPtr<SWidget>& Drawn : { StaticCastSharedPtr<SWidget>(HomeBody), StaticCastSharedPtr<SWidget>(ScreenRoot) })
+	{
+		if (Drawn.IsValid() && Drawn->GetTickSpaceGeometry().Scale > 0.1f)
+		{
+			return Drawn->GetTickSpaceGeometry().Scale;
+		}
+	}
+	return 1.0f;
+}
+
+/**
  * Words on as many lines as they need at a width that is known. The panel at the side uses these and no text that finds
  * its own width: such a one learns it only when it is drawn, and the panel measures its list before that (RaiseDetail).
  */
@@ -502,20 +518,29 @@ TSharedRef<SWidget> RaiseFixButton(const FRaiseNeed& Need, bool bLarge)
 		];
 }
 
-/** One line of the checklist: tick or cross, its sign, what is needed and what he has; and under a missing one the press that puts it right, unless that stands large at the panel's foot (bAtFoot). */
+/**
+ * One line of the checklist: tick or cross, its sign, what is needed and what he has; and under a missing one the press that
+ * puts it right, unless that stands large at the panel's foot (bAtFoot). What he has stands beside a need that is met, at the
+ * line's end, wherever both fit: with a line of its own each, four things he has already took the room of what he can still do.
+ */
 TSharedRef<SWidget> RaiseNeedLine(const FRaiseNeed& Need, bool bAtFoot)
 {
 	const FRaiseLook& Look = RaiseLook();
+	const FSlateFontInfo TextFace = Serif(TEXT("Regular"), 12.0f), TailFace = Serif(TEXT("Italic"), 10.5f);
+	const bool bBeside = Need.bOk && !Need.Tail.IsEmpty() && RaiseWide(Need.Text, TextFace) + RaiseWide(Need.Tail, TailFace) + 10.0f <= RaiseNeedWide;
+	TSharedRef<SHorizontalBox> First = SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)[RaiseWords(Need.Text, TextFace, Cream, RaiseNeedWide)];
+	if (bBeside)
+	{
+		First->AddSlot().AutoWidth().VAlign(VAlign_Center)[SNew(STextBlock).Text(FText::FromString(Need.Tail)).Font(TailFace).ColorAndOpacity(Muted)];
+	}
 	TSharedRef<SVerticalBox> Words = SNew(SVerticalBox)
-		+ SVerticalBox::Slot().AutoHeight()
-		[
-			RaiseWords(Need.Text, Serif(TEXT("Regular"), 12.0f), Cream, RaiseNeedWide)
-		];
-	if (!Need.Tail.IsEmpty())
+		+ SVerticalBox::Slot().AutoHeight()[First];
+	if (!Need.Tail.IsEmpty() && !bBeside)
 	{
 		Words->AddSlot().AutoHeight()
 		[
-			RaiseWords(Need.Tail, Serif(TEXT("Italic"), 10.5f), Need.bOk ? Muted : Alarm, RaiseNeedWide)
+			RaiseWords(Need.Tail, TailFace, Need.bOk ? Muted : Alarm, RaiseNeedWide)
 		];
 	}
 	if (!Need.Fix.IsEmpty() && !bAtFoot)
@@ -540,6 +565,45 @@ TSharedRef<SWidget> RaiseNeedLine(const FRaiseNeed& Need, bool bAtFoot)
 		]
 		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top).Padding(0.0f, 1.0f, 8.0f, 0.0f)[RaiseIcon(RaiseSign(Need.Kind), 17.0f, 1.4f, Need.bOk ? Brass : Cream)]
 		+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Top)[Words];
+}
+
+/** Whether a line of the list is no need at all but something he can still do: men of a seasoned corps lent to it, or one that is forming had a turn sooner (campaign-bridge.ts, extra). */
+static bool RaiseIsOffer(const FRaiseNeed& Need)
+{
+	return Need.bOk && !Need.Fix.IsEmpty() && (Need.Act.StartsWith(TEXT("raise:vet:")) || Need.Act.StartsWith(TEXT("raise:rush:")));
+}
+
+/** Such an offer: its sign, what it is, what it changes, and its press. No tick, since nothing is asked of him. */
+TSharedRef<SWidget> RaiseOfferLine(const FRaiseNeed& Offer)
+{
+	const float Wide = RaisePanelWide - 25.0f;
+	return SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top).Padding(0.0f, 1.0f, 8.0f, 0.0f)[RaiseIcon(RaiseSign(Offer.Kind), 17.0f, 1.4f, BrightBrass)]
+		+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Top)
+		[
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight()[RaiseWords(Offer.Text, Serif(TEXT("Regular"), 12.0f), Cream, Wide)]
+			+ SVerticalBox::Slot().AutoHeight()[RaiseWords(Offer.Tail, Serif(TEXT("Italic"), 10.5f), Muted, Wide)]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Fill).Padding(0.0f, 4.0f, 0.0f, 0.0f)[RaiseFixButton(Offer, false)]
+		];
+}
+
+/** All that he has already in one tick, where the list would not fit under the picture: "1 factory, Tank arm research, 15,000 men, 3,300 in the treasury: all there". */
+TSharedRef<SWidget> RaiseAllMet(const TArray<FRaiseNeed>& Needs)
+{
+	FString Has;
+	int32 Count = 0;
+	for (const FRaiseNeed& Need : Needs)
+	{
+		if (Need.bOk && Need.Fix.IsEmpty())
+		{
+			Has += (Has.IsEmpty() ? FString() : FString(TEXT(", "))) + Need.Text;
+			++Count;
+		}
+	}
+	return SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top).Padding(0.0f, 1.0f, 8.0f, 0.0f)[RaiseMark(true, 17.0f)]
+		+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Top)[RaiseWords(FString::Printf(TEXT("%s: %s"), *Has, Count > 2 ? TEXT("all there") : Count == 2 ? TEXT("both there") : TEXT("there")), Serif(TEXT("Regular"), 11.5f), Cream, RaisePanelWide - 25.0f)];
 }
 
 /**
@@ -663,18 +727,41 @@ TSharedRef<SWidget> RaiseDetail(const FRaiseScreen& Screen, const FRaiseUnit& Un
 	// at the panel's foot, where BUILD stands for a unit that can be had: on the Mac of 24 December "Research Tank arm" lay
 	// at the end of the list, half of it out of sight.
 	const FRaiseNeed* Step = bReady ? nullptr : Unit.Needs.FindByPredicate([](const FRaiseNeed& Each) { return !Each.bOk && Each.bCan && !Each.Fix.IsEmpty(); });
-	TSharedRef<SVerticalBox> Needs = SNew(SVerticalBox);
-	for (const bool bOk : { false, true })
+	// What he can do besides, though nothing is missing, stands under a heading of its own (the screens' look of 26 December
+	// 2026: "Build it round them" stood as a fifth need with a green tick, half of its press under the panel's foot).
+	auto ListNeeds = [this, &Unit, Step, bRoad, &Heading](bool bFold) -> TSharedRef<SWidget>
 	{
-		for (const FRaiseNeed& Need : Unit.Needs)
+		TSharedRef<SVerticalBox> Needs = SNew(SVerticalBox);
+		for (const bool bOk : { false, true })
 		{
-			// (on the road's side only what no one but the player can give: a wider call-up of his people, or more money for one that is forming)
-			if (Need.bOk == bOk && (!bRoad || (Need.Kind == TEXT("men") && !Need.Fix.IsEmpty())))
+			if (bOk && bFold)
 			{
-				Needs->AddSlot().AutoHeight().Padding(0.0f, 5.0f, 0.0f, 0.0f)[RaiseNeedLine(Need, &Need == Step && !bRoad)];
+				Needs->AddSlot().AutoHeight().Padding(0.0f, 5.0f, 0.0f, 0.0f)[RaiseAllMet(Unit.Needs)];
+			}
+			for (const FRaiseNeed& Need : Unit.Needs)
+			{
+				// (on the road's side only what no one but the player can give: a wider call-up of his people)
+				if (Need.bOk == bOk && !RaiseIsOffer(Need) && (!bRoad || (Need.Kind == TEXT("men") && !Need.Fix.IsEmpty())) && !(bOk && bFold && Need.Fix.IsEmpty()))
+				{
+					Needs->AddSlot().AutoHeight().Padding(0.0f, 5.0f, 0.0f, 0.0f)[RaiseNeedLine(Need, &Need == Step && !bRoad)];
+				}
 			}
 		}
-	}
+		bool bFirst = true;
+		for (const FRaiseNeed& Offer : Unit.Needs)
+		{
+			if (RaiseIsOffer(Offer))
+			{
+				if (bFirst)
+				{
+					Needs->AddSlot().AutoHeight().Padding(0.0f, 11.0f, 0.0f, 0.0f)[Heading(TEXT("YOU CAN ALSO"))];
+				}
+				Needs->AddSlot().AutoHeight().Padding(0.0f, bFirst ? 4.0f : 9.0f, 0.0f, 0.0f)[RaiseOfferLine(Offer)];
+				bFirst = false;
+			}
+		}
+		return Needs;
+	};
 
 	// Where it is built: the city picked along the foot, or the one the rules would choose, and how to choose another.
 	TSharedRef<SHorizontalBox> Where = SNew(SHorizontalBox)
@@ -757,12 +844,15 @@ TSharedRef<SWidget> RaiseDetail(const FRaiseScreen& Screen, const FRaiseUnit& Un
 		After += (After.IsEmpty() ? FString() : FString(TEXT(" "))) + Unit.Note;
 	}
 
-	TSharedRef<SWidget> Checks = SNew(SVerticalBox)
-		+ SVerticalBox::Slot().AutoHeight()[Told(TEXT("Best for"), BrightBrass, Unit.Best)]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 2.0f, 0.0f, 0.0f)[Told(TEXT("Beware"), Alarm, Unit.Beware)]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 11.0f, 0.0f, 0.0f)[bRoad ? RoadHead() : Heading(TEXT("WHAT IT NEEDS"))]
-		+ SVerticalBox::Slot().AutoHeight()[bRoad ? RaiseRoad(Unit) : SNullWidget::NullWidget]
-		+ SVerticalBox::Slot().AutoHeight()[Needs];
+	auto List = [&](bool bFold) -> TSharedRef<SWidget>
+	{
+		return SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight()[Told(TEXT("Best for"), BrightBrass, Unit.Best)]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 2.0f, 0.0f, 0.0f)[Told(TEXT("Beware"), Alarm, Unit.Beware)]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 11.0f, 0.0f, 0.0f)[bRoad ? RoadHead() : Heading(TEXT("WHAT IT NEEDS"))]
+			+ SVerticalBox::Slot().AutoHeight()[bRoad ? RaiseRoad(Unit) : SNullWidget::NullWidget]
+			+ SVerticalBox::Slot().AutoHeight()[ListNeeds(bFold)];
+	};
 	TSharedRef<SVerticalBox> Foot = SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 7.0f)[SNew(SBox).HeightOverride(1.0f)[SNew(SImage).Image(&Look.Hair)]]
 		+ SVerticalBox::Slot().AutoHeight()[Heading(TEXT("BUILT IN"))]
@@ -775,11 +865,23 @@ TSharedRef<SWidget> RaiseDetail(const FRaiseScreen& Screen, const FRaiseUnit& Un
 
 	// The picture's height: what the list and the foot leave of the panel, up to its own shape. Under the least of it
 	// (a list longer than any of the 65 countries' but ten) the list scrolls as it did.
+	// Before that, what he has already is folded into one tick, so that what is missing and what he can do stay in sight.
 	const FMargin ChecksIn(14.0f, 9.0f, 14.0f, 8.0f), FootIn(14.0f, 0.0f, 14.0f, 12.0f);
-	Checks->SlatePrepass(1.0f);
-	Foot->SlatePrepass(1.0f);
-	const float Left = Tall - 2.0f - static_cast<float>(Checks->GetDesiredSize().Y + Foot->GetDesiredSize().Y) - ChecksIn.Top - ChecksIn.Bottom - FootIn.Bottom;
-	const float High = FMath::Clamp(FMath::FloorToFloat(Left), 96.0f, FMath::RoundToFloat(Across * RaiseShape));
+	const float Least = 96.0f;
+	Foot->SlatePrepass(RaiseMeasure());
+	auto LeftBy = [&](const TSharedRef<SWidget>& Of) -> float
+	{
+		Of->SlatePrepass(RaiseMeasure());
+		return Tall - 2.0f - static_cast<float>(Of->GetDesiredSize().Y + Foot->GetDesiredSize().Y) - ChecksIn.Top - ChecksIn.Bottom - FootIn.Bottom;
+	};
+	TSharedRef<SWidget> Checks = List(false);
+	float Left = LeftBy(Checks);
+	if (Left < Least && !bRoad && Unit.Needs.ContainsByPredicate([](const FRaiseNeed& Each) { return Each.bOk && Each.Fix.IsEmpty(); }))
+	{
+		Checks = List(true);
+		Left = LeftBy(Checks);
+	}
+	const float High = FMath::Clamp(FMath::FloorToFloat(Left), Least, FMath::RoundToFloat(Across * RaiseShape));
 
 	// (Her name lies over the picture's lowest quarter, and tracks, keels and wheels stood behind it. So the picture is
 	// raised by the sky that is empty over her, and where it must be cut lower she keeps her turret or her fin before
@@ -885,7 +987,7 @@ TSharedRef<SWidget> RaiseForcePanel(const FRaiseForce& Force, const FString& Tag
 		{
 			Words->AddSlot().AutoHeight().Padding(0.0f, 1.0f, 0.0f, 0.0f)
 			[
-				Small(Row.State == TEXT("never") ? FString::Printf(TEXT("%s  \u00B7  no date yet"), *Cash(Row.Cost)) : FString::Printf(TEXT("%s  \u00B7  here %s"), *Cash(Row.Cost), *Row.Ready), Row.State == TEXT("never") ? Alarm : Row.State == TEXT("now") ? Gain : Brass)
+				Small(Row.State == TEXT("never") ? FString::Printf(TEXT("%s  \u00B7  no date yet"), *Cash(Row.Cost)) : FString::Printf(TEXT("%s  \u00B7  %s%s"), *Cash(Row.Cost), Row.Ready.Contains(TEXT(" to ")) ? TEXT("") : TEXT("here "), *Row.Ready), Row.State == TEXT("never") ? Alarm : Row.State == TEXT("now") ? Gain : Brass)
 			];
 		}
 		if (!Row.SwapAct.IsEmpty() && !Force.bOn && !bNone)
@@ -895,7 +997,8 @@ TSharedRef<SWidget> RaiseForcePanel(const FRaiseForce& Force, const FString& Tag
 				SNew(SButton).ButtonStyle(&Look.Bare).ContentPadding(FMargin(0.0f, 0.0f)).IsFocusable(false).ToolTipText(FText::FromString(FString::Printf(TEXT("Put %s in this place in the force."), *Row.Swap)))
 				.OnClicked_Lambda([this, Act = Row.SwapAct]() { if (Controller.IsValid()) { Controller->DraftForce(Act); } return FReply::Handled(); })
 				[
-					SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("or take %s"), *Row.Swap))).Font(Serif(TEXT("Regular"), 10.5f)).ColorAndOpacity(BrightBrass)
+					// (with the month it would be here where he cannot order it today, as every unit of the force has its month)
+					RaiseFit(Row.SwapWhen.IsEmpty() ? FString::Printf(TEXT("or take %s"), *Row.Swap) : FString::Printf(TEXT("or take %s, %s"), *Row.Swap, *Row.SwapWhen), Serif(TEXT("Regular"), 10.5f), BrightBrass)
 				]
 			];
 		}
@@ -950,7 +1053,7 @@ TSharedRef<SWidget> RaiseForcePanel(const FRaiseForce& Force, const FString& Tag
 
 	// The day all of it is here, and the one press.
 	const bool bBrass = Force.bCan && !Force.bOn;
-	const FString When = Force.Ready.IsEmpty() ? FString() : FString::Printf(TEXT("%s, in %s"), *RaiseMonth(Force.Ready), *RaiseTurns(Force.Turns));
+	const FString When = Force.Ready.IsEmpty() ? FString() : FString::Printf(TEXT("%s (%s)"), *RaiseMonth(Force.Ready), *RaiseTurns(Force.Turns));
 	TSharedRef<SVerticalBox> Label = SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[RaiseFit(Force.Label.ToUpper(), Font(TEXT("Bold"), Force.bOn ? 10 : 13, Force.bOn ? 120 : 150), bBrass ? OnBrass : Force.bCan ? Cream : Muted)];
 	if (!Force.bOn && Force.Count > 0)
@@ -996,8 +1099,8 @@ TSharedRef<SWidget> RaiseForcePanel(const FRaiseForce& Force, const FString& Tag
 
 	// The picture over it all: the dearest arm large, and beside it the next two, one over the other.
 	const FMargin ChecksIn(14.0f, 9.0f, 14.0f, 8.0f), FootIn(14.0f, 0.0f, 14.0f, 12.0f);
-	Checks->SlatePrepass(1.0f);
-	Foot->SlatePrepass(1.0f);
+	Checks->SlatePrepass(RaiseMeasure());
+	Foot->SlatePrepass(RaiseMeasure());
 	const float High = FMath::Clamp(FMath::FloorToFloat(Tall - 2.0f - static_cast<float>(Checks->GetDesiredSize().Y + Foot->GetDesiredSize().Y) - ChecksIn.Top - ChecksIn.Bottom - FootIn.Bottom), 84.0f, 180.0f);
 	TArray<const FRaiseForceRow*> Arms;
 	for (const FRaiseForceRow& Row : Force.Rows)
@@ -1194,10 +1297,11 @@ TSharedRef<SWidget> RaiseCities(const FRaiseScreen& Screen, const FString& Tag, 
 			]
 			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 			[
-				SNew(SButton).ButtonStyle(&Look.Bare).ContentPadding(FMargin(6.0f, 0.0f)).IsFocusable(false).ToolTipText(FText::FromString(TEXT("Put up markets, barracks and other buildings in your towns.")))
+				// (the same way as CITIES at the head, here where he looks at his cities: a button by its shape, as BEST CITY is)
+				SNew(SButton).ButtonStyle(&TownLook().Quiet).ContentPadding(FMargin(8.0f, 2.0f)).IsFocusable(false).ToolTipText(FText::FromString(TEXT("Put up factories, markets, barracks and other buildings in your towns.")))
 				.OnClicked_Lambda([ShowAll]() { ShowAll(); return FReply::Handled(); })
 				[
-					SNew(STextBlock).Text(FText::FromString(TEXT("Build up your cities"))).Font(Serif(TEXT("Italic"), 11.0f)).ColorAndOpacity(BrightBrass)
+					SNew(STextBlock).Text(FText::FromString(TEXT("BUILD UP YOUR CITIES"))).Font(Typed(8.5f, true, 30)).ColorAndOpacity(BrightBrass)
 				]
 			]
 		]
@@ -1474,10 +1578,11 @@ void LayOutRaise(const FOfficePage& Page)
 	}
 
 	TSharedRef<SVerticalBox> Whole = SNew(SVerticalBox) + SVerticalBox::Slot().AutoHeight()[Top];
-	Top->SlatePrepass(1.0f);
+	Top->SlatePrepass(RaiseMeasure());
 	float Above = static_cast<float>(Top->GetDesiredSize().Y) + 9.0f; // (what stands over the units and the panel)
 	const FRaiseChoice* Now = Screen.Plans.FindByPredicate([&Desk](const FRaiseChoice& Each) { return Each.Id == Desk.Plan; });
-	const FString Hint = Now ? Now->Hint : Screen.Forces.Num() > 0 ? FString(TEXT("Press one, and a whole force for it stands ready: the units that belong together, built at one press.")) : FString();
+	// (Where the country has a line of its own to read, that one stands alone: the two together were shrunk to fit the page.)
+	const FString Hint = Now ? Now->Hint : Screen.Forces.Num() > 0 && Screen.Road.IsEmpty() ? FString(TEXT("Press one, and a whole force for it stands ready: the units that belong together, built at one press.")) : FString();
 	if (!Hint.IsEmpty() || !Screen.Road.IsEmpty())
 	{
 		// (What the way of fighting comes to, in a line, and after it how far off the first tanks are, for a country that has none in reach.)
@@ -1490,7 +1595,7 @@ void LayOutRaise(const FOfficePage& Page)
 		{
 			Said->AddSlot().AutoWidth().VAlign(VAlign_Center)[SNew(STextBlock).Text(FText::FromString(Screen.Road)).Font(Serif(TEXT("Italic"), 12.0f)).ColorAndOpacity(Amber)];
 		}
-		Said->SlatePrepass(1.0f);
+		Said->SlatePrepass(RaiseMeasure());
 		Above += static_cast<float>(Said->GetDesiredSize().Y) + 7.0f;
 		Whole->AddSlot().AutoHeight().Padding(0.0f, 7.0f, 0.0f, 0.0f)
 		[

@@ -182,7 +182,24 @@ namespace AirHudWords
 			{ "wavering", "are wavering" },
 			{ "routing", "break off and head for home" },
 			{ "air:back", "go back to the bombers" },
-			{ "air:next", "turn on the next of the raiders" } };
+			{ "air:next", "turn on the next of the raiders" },
+			{ "air:engage", "have broken away from the bombers to take on the attackers" },
+			{ "air:hold:shut", "are left to the fighters while the guns below hold their fire" },
+			{ "air:hold:open", "come under fire from the guns again" },
+			{ "air:day:late", "are late at the rendezvous: the bombers fly on alone for now" },
+			{ "air:day:missed", "have missed the rendezvous: the bombers go on without them" },
+			{ "air:day:after", "set out after the bombers at full throttle" },
+			{ "air:day:met", "have caught up with the bombers" },
+			{ "air:day:found", "have found the bomber stream at last and race after it" },
+			{ "air:day:feint", "have been sent after a feint and are far from the raid" },
+			{ "air:day:back", "turn for the raid at last, back from chasing a feint" },
+			{ "air:day:ground", "are still on the ground: their controllers have not placed the raid yet" },
+			{ "air:day:orbit", "are circling, waiting for word of where the raid is" },
+			{ "air:day:vector", "know at last where the raid is and turn for it" },
+			{ "air:day:led", "are well led today: their attacks go in hard and together" },
+			{ "air:day:ragged", "go in piecemeal today: their leaders cannot hold them together" },
+			{ "air:day:placed", "are well placed by their controllers and come in on the raid in strength" },
+			{ "air:day:loose", "fly loose formations today: their gunners cannot cover each other" } };
 	}
 
 	std::string Aim::Line() const
@@ -283,8 +300,12 @@ namespace AirHudWords
 		return Out;
 	}
 
-	std::string ChanceLine(double Card, double Now)
+	std::string ChanceLine(double Card, double Now, bool bTight)
 	{
+		if (bTight)
+		{
+			return "Chance: " + ChanceOf(Now);
+		}
 		const std::string Is = ChanceOf(Now), Was = Card >= 0.0 ? ChanceOf(Card) : Is;
 		return "Your chance now: " + Is + (Was == Is ? std::string() : " (" + (Was.rfind("about ", 0) == 0 ? Was.substr(6) : Was) + " at the start)");
 	}
@@ -337,7 +358,7 @@ namespace AirHudWords
 
 	bool Small(const std::string& What)
 	{
-		return What == "air:straggle" || What == "air:fireout" || What == "air:limped" || What == "air:hold" || What == "withdrawn";
+		return What == "air:straggle" || What == "air:fireout" || What == "air:limped" || What.rfind("air:hold", 0) == 0 || What == "withdrawn";
 	}
 
 	std::vector<Told> Newest(const std::vector<Told>& All, size_t Most)

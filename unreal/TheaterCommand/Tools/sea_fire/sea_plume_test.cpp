@@ -10,6 +10,8 @@
 //     whose fires are out (TrailStop) drifts on as it did;
 //   - over a leap of the clock of a few seconds the smoke goes on, over a longer one it is laid whole where she is now,
 //     and none is left where she was;
+//   - of a ship that has turned, with the way she came told, it hangs round her turn as one laid all along does; without it
+//     (every plume behind a cut until 26 December 2026) it stood straight out astern, a pole beside a wake that curves;
 //   - a place or a time that is no number lays nothing;
 //   - and the scene calls them.
 //
@@ -108,6 +110,35 @@ namespace
 		return Out;
 	}
 	std::string Told(const Seen& S) { return Say("%.0f pieces from %.0f to %.0f m astern, the widest hole %.0f m", S.Pieces, S.Begins, S.Reach, S.Hole); }
+
+	/** Where the pieces of smoke of a picture are. */
+	std::vector<Vec> Pieces(Battle& Kit, double Now, const Vec& Eye)
+	{
+		const int Laid = Kit.Draw(Now, Looking(Eye)), Each = Kit.PerPuff(), Ring = Kit.Ring();
+		std::vector<Vec> Out;
+		for (int K = 0; K < Laid; ++K)
+		{
+			Vec At;
+			double Alpha = 0.0;
+			for (int I = 0; I < Each; ++I) { Alpha = std::max(Alpha, static_cast<double>(Kit.Colours()[static_cast<size_t>((K * Each + I) * 4 + 3)]) / 255.0); }
+			for (int I = 0; I < Ring; ++I) { At = At + Kit.Points()[static_cast<size_t>(K * Each + Each - Ring + I)] * (1.0 / Ring); }
+			if (Alpha >= 0.01) { Out.push_back(At); }
+		}
+		return Out;
+	}
+	/** How far the pieces of one picture are from the nearest of another, seen from above: the farthest but one in twenty. */
+	double Beside(const std::vector<Vec>& Of, const std::vector<Vec>& To)
+	{
+		std::vector<double> Away;
+		for (const Vec& A : Of)
+		{
+			double Least = 1.0e9;
+			for (const Vec& B : To) { Least = std::min(Least, std::hypot(A.X - B.X, A.Y - B.Y)); }
+			Away.push_back(Least);
+		}
+		std::sort(Away.begin(), Away.end());
+		return Away.empty() ? 1.0e9 : Away[Away.size() * 19 / 20];
+	}
 
 	/** Steams from one moment to another with her smoke going up (from the first: a plume that is on). */
 	void Steam(Battle& Kit, int Id, double From, double To, const Vec& Eye, double Beside = 0.0)
@@ -237,6 +268,65 @@ int main(int Argc, char** Argv)
 			Say("by %.0f seconds: one whole plume on her funnel, and no other", Leap), Told(Then));
 	}
 
+	std::printf("a ship that has turned\n");
+	{
+		// (straight on until 25 seconds before the cut, then round by 5 degrees a second for 22 of them, as a destroyer does)
+		std::vector<Vec> Track, Bow;
+		Vec At(0.0, 0.0, High);
+		for (int I = 0; I * Tick < Cut + 1.0e-6; ++I)
+		{
+			const double Turned = std::clamp(I * Tick - (Cut - 25.0), 0.0, 22.0) * 5.0 * 3.14159265358979 / 180.0;
+			Bow.push_back(Vec(std::cos(Turned), std::sin(Turned), 0.0));
+			Track.push_back(At);
+			At = At + Bow.back() * (Speed * Tick);
+		}
+		const size_t Last = Track.size() - 1;
+		const double Then = static_cast<double>(Last) * Tick;
+		const Vec Sees = Track.back() + Vec(-60.0, -260.0, 8.0), Way = Bow.back() * Speed;
+		Battle Steamed, Round, Pole;
+		Set(Steamed, Row);
+		Steamed.TrailStart(0.0, 5, Track[0], Goes, "funnel", 4.0);
+		std::vector<Battle::Been> Came;
+		for (size_t I = 0; I <= Last; ++I)
+		{
+			const double T = static_cast<double>(I) * Tick;
+			Steamed.TrailMove(T, 5, Track[I], Bow[I] * Speed, 0.85);
+			Steamed.Draw(T, Looking(Sees));
+			if (I % 36 == 0 && I < Last) { Came.push_back({ T, Track[I], 0.85 }); } // (a point every 15 m or so, as her wake has them)
+		}
+		auto Begin = [&](Battle& Kit, const std::vector<Battle::Been>& Told)
+		{
+			Set(Kit, Row);
+			Kit.Draw(Then - Tick, Looking(Far));
+			Kit.TrailStart(Then, 5, Track[Last], Way, "funnel", 4.0);
+			Kit.PlumePast(Then, 5, Track[Last], Way, 0.85, Sees, true, Told);
+			return Pieces(Kit, Then, Sees);
+		};
+		const std::vector<Vec> True = Pieces(Steamed, Then, Sees), Laid = Begin(Round, Came), Straight = Begin(Pole, {});
+		const double Off = std::max(Beside(True, Laid), Beside(Laid, True)), Stood = std::max(Beside(True, Straight), Beside(Straight, True));
+		Check(True.size() > 40 && Off < 12.0 && std::fabs(static_cast<double>(Laid.size()) / static_cast<double>(True.size()) - 1.0) < 0.15,
+			"behind a cut her smoke hangs round the turn, as if it had been laid all along", Say("%.0f m off it at most, %.0f pieces against %.0f", Off, static_cast<double>(Laid.size()), static_cast<double>(True.size())));
+		Check(Stood > 60.0, "without the way she came it stands straight out astern", Say("%.0f m off it", Stood));
+
+		// (points that are no places, or that go back in time or past now, are passed over)
+		std::vector<Battle::Been> Odd;
+		for (const Battle::Been& Each : Came)
+		{
+			Odd.push_back(Each);
+			Odd.push_back({ Each.T - 3.0, Vec(9000.0, 9000.0, High), 0.85 });
+			Odd.push_back({ Each.T + 0.5, Vec(std::numeric_limits<double>::quiet_NaN(), 0.0, High), 0.85 });
+		}
+		Odd.push_back({ Then + 4.0, Vec(9000.0, 9000.0, High), 0.85 });
+		Battle Held;
+		const std::vector<Vec> Again = Begin(Held, Odd);
+		Check(Again.size() == Laid.size() && Beside(Again, Laid) < 1.0e-6, "points of it that are no places, or out of their order, change nothing");
+
+		// (a short way told: straight on before its first point)
+		Battle Short;
+		const std::vector<Vec> Part = Begin(Short, std::vector<Battle::Been>(Came.end() - 22, Came.end()));
+		Check(std::max(Beside(True, Part), Beside(Part, True)) < 25.0, "told from just before the turn only, she came straight on until then", Say("%.0f m off it", std::max(Beside(True, Part), Beside(Part, True))));
+	}
+
 	std::printf("numbers that are none\n");
 	{
 		const double Nan = std::numeric_limits<double>::quiet_NaN();
@@ -257,7 +347,7 @@ int main(int Argc, char** Argv)
 	{
 		const std::string Scene = ReadAll(Root + "/Source/TheaterCommand/Battle/SeaBattle.cpp");
 		auto Has = [&](const char* Words) { return Scene.find(Words) != std::string::npos; };
-		Check(Has("Kit->PlumePast(Now, Id, Spot, Velocity, Power, EyeAt, bFunnelsAtOnce);") && Has("Kit->PlumeGone(Now, *It, bFunnelsAtOnce);"), "it lays a plume's past where one begins, and takes away one that is no longer chosen");
+		Check(Has("Kit->PlumePast(Now, Id, Spot, Velocity, Power, EyeAt, bFunnelsAtOnce, Way);") && Has("Wakes.Find(Ship.Key)") && Has("Kit->PlumeGone(Now, *It, bFunnelsAtOnce);"), "it lays a plume's past where one begins, along her wake, and takes away one that is no longer chosen");
 	}
 	std::printf("sea_plume_test: %s\n", Failed == 0 ? "all passed" : (std::to_string(Failed) + " failed").c_str());
 	return Failed == 0 ? 0 : 1;
