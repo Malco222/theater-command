@@ -176,11 +176,26 @@ namespace SeaNight
 	// -------------------------------------------------------------------------------------------------------------
 	// Searchlights
 
-	double LampLeft(const Beam& B, const std::vector<Beam>& All, double Share)
+	int Aboard(const Frame& F, const P3& Eye)
+	{
+		constexpr double Beside = 6.0, Over = 30.0;
+		for (const ShipIn& Ship : F.Ships)
+		{
+			const double Way = Ship.Heading * Deg, X = Eye.X - Ship.At.X, Y = Eye.Y - Ship.At.Y;
+			if (Eye.Z < Over && std::fabs(X * std::sin(Way) + Y * std::cos(Way)) < 0.5 * Ship.Long + Beside
+				&& std::fabs(X * std::cos(Way) - Y * std::sin(Way)) < 0.5 * Ship.Beam + Beside)
+			{
+				return Ship.Key;
+			}
+		}
+		return -1;
+	}
+
+	double LampLeft(const Beam& B, const std::vector<Beam>& All, double Share, int Under)
 	{
 		// (in the unit of the scene's own lamps, before the lens: the day's key is 7. [EST] by eye on the cloud's pictures of
 		// ships lit by one lamp and by two, from 1,000 to 4,000 metres)
-		constexpr double Most = 9.0;
+		const double Most = Under >= 0 && B.On == Under ? 3.5 : 9.0;
 		if (B.On < 0)
 		{
 			return 1.0;

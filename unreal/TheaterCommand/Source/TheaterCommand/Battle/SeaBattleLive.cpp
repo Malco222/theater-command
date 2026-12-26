@@ -56,6 +56,9 @@ struct FSeaLivePart
 	SeaOpening::Film Opening;
 	SeaFreeEye::Hands Hands;
 	std::vector<SeaAdmiral::Stand> Stands;
+	/** The battle as last aimed at, for what the film asks of a ship: the show, and its clock. */
+	const SeaShow::Show* Show = nullptr;
+	double BattleT = 0.0;
 	/** (for the check's drive) Whose each of Stands is: 0 the attacker's, 1 the defender's. */
 	std::vector<int> Sides;
 	SeaLiveEye::Shot Seen;
@@ -369,7 +372,18 @@ void ASeaBattle::BoardShips()
 		Out.Lies.Up = Way(Hers.Up);
 		if (bSeaDrench)
 		{
-			// (a camera on her weather deck keeps clear of her great guns, wherever they are trained)
+			// (a camera on her weather deck keeps out of her fires and of the smoke the wind takes over it)
+			TArray<FVector4> Burn;
+			if (LivePart.IsValid()) Stage->FiresAboard(Key, LivePart->BattleT, Burn);
+			for (const FVector4& Fire : Burn) Out.Fires.push_back({ SeaAboard::Vec{ Fire.X, Fire.Y, Fire.Z }, Fire.W });
+			if (const SeaShow::ShipOut* Goes = Burn.Num() > 0 && LivePart->Show ? LivePart->Show->Ship(Key) : nullptr)
+			{
+				const SeaShow::Vec Blows = LivePart->Show->Wind();
+				const SeaAboard::Vec Over = SeaAboard::Vec{ Blows.X, Blows.Y, 0.0 } - Out.Lies.Ahead * Goes->Speed;
+				const auto Along = [&Over](const SeaAboard::Vec& Hand) { return Over.X * Hand.X + Over.Y * Hand.Y; };
+				Out.Air = SeaAboard::Vec{ Along(Out.Lies.Ahead), Along(Out.Lies.Starboard), 0.0 };
+			}
+			// (and clear of her great guns, wherever they are trained)
 			Out.Barrels = [this, Key, Lies = Out.Lies](std::vector<SeaSoak::Barrel>& Great)
 			{
 				TArray<FStageTurret> Turrets;
@@ -470,6 +484,8 @@ bool ASeaBattle::FilmSun(double& OutFrom, double& OutUp) const
 void ASeaBattle::LiveAim(const SeaShow::Show& Show, double BattleT, FVector& From, FVector& To, double& Lens, bool& bOutCut)
 {
 	FSeaLivePart& L = *LivePart;
+	L.Show = &Show;
+	L.BattleT = BattleT;
 	SeaAdmiral::Desk& Desk = L.Action.Desk();
 	int32 ViewW = 1600, ViewH = 1000;
 	UWorld* Here = GetWorld();

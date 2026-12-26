@@ -339,6 +339,8 @@ namespace SeaAboard
 				if (std::any_of(std::begin(Swings), std::end(Swings), [&One](const Crew& At) { return ClearOf(At, One.Eye1) < LeastClear; })) continue;
 			}
 			const Vec F = (One.Look0 - One.Eye0).Unit();
+			// (nor in the flames or the smoke of a fire of hers, nor with nothing else before the glass)
+			if (const SeaSoak::Blaze Hot = SeaSoak::Burns(One.Eye0, std::atan2(F.Y, F.X) / Rad, std::asin(std::clamp(F.Z, -1.0, 1.0)) / Rad, One.Lens, Ship.Fires, Ship.Air); Hot.bBurnt || Hot.Flames > 0.15 || Hot.Smoke > 0.6) continue;
 			// (their faces rather than their backs, though a look over their shoulders after the tracer is a good one too)
 			double Good = 4.0 * Place.Worth + (P.Round < 90.0 ? 0.6 : P.Round < 100.0 ? 0.3 : 0.0);
 			// (lit from the side, or from behind the camera: against the light their faces are gone)
@@ -434,12 +436,12 @@ namespace SeaAboard
 		double Best = 0.0;
 		for (size_t K = 0; K < Ship.Rush->Stands.size(); ++K)
 		{
-			const SeaSoak::Shot One = SeaSoak::Judge(Ship.Rush->Stands[K], Then, On, Great, Sun, [&Ship](double X, double Y) { return Stands(*Ship.Decks, X, Y); });
+			const SeaSoak::Shot One = SeaSoak::Judge(Ship.Rush->Stands[K], Then, On, Great, Sun, [&Ship](double X, double Y) { return Stands(*Ship.Decks, X, Y); }, Ship.Fires, Ship.Air);
 			if (One.Worth < SeaSoak::Least) continue;
 			// (ships of one class have the same places: not the same picture again)
 			const std::ptrdiff_t Again = std::count_if(Is.Before.begin(), Is.Before.end(), [&One](const Vec& P) { return (P - One.Eye).Length() < 6.0; });
 			if (Again > 1) continue;
-			const double Good = One.Worth + 0.15 * Chance(Turn, static_cast<int>(K)) + (Again > 0 ? 0.0 : 0.3);
+			const double Good = One.Worth + 0.15 * Chance(Turn, static_cast<int>(K)) + (Again > 0 ? 0.0 : 0.5);
 			if (Good <= Best) continue;
 			Best = Good;
 			Out.Eye0 = Out.Eye1 = One.Eye;

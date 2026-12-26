@@ -252,7 +252,7 @@ export const SEA_PLACES = [
   { id: 'atlantic', key: 'midnatl', sea: 'North Atlantic', at: [47.5, -33.0], month: 10, name: 'The open Atlantic', blurb: 'A long autumn swell, a thousand miles from any harbour.' },
   { id: 'caribbean', key: 'caribbean', sea: 'Caribbean Sea', at: [15.2, -75.5], month: 2, name: 'The Caribbean', blurb: 'Warm blue water and a steady trade wind.' },
   { id: 'coral', key: 'coral', sea: 'Coral Sea', at: [-15.0, 152.0], month: 5, name: 'The Coral Sea', blurb: 'Tropical water between the reefs and the islands.' },
-  { id: 'philippine', key: 'philippine', sea: 'Philippine Sea', at: [19.0, 132.0], month: 10, name: 'The wide Pacific', blurb: 'Deep, warm, empty ocean to every horizon.' },
+  { id: 'philippine', key: 'philsea', sea: 'Philippine Sea', at: [19.0, 132.0], month: 10, name: 'The wide Pacific', blurb: 'Deep, warm, empty ocean to every horizon.' },
 ];
 
 const byId = <T extends { id: string }>(list: T[], id: string): T | undefined => list.find((x) => x.id === id);

@@ -800,7 +800,7 @@ void FShipLooks::Light(int32 Id, const FShipLie& Lie, double Share, double Acros
 	if (ShipLookParts::BurnWithId(Effects, InWorld(Lie, Mine), static_cast<float>(Across), static_cast<float>(Seconds), Burn))
 	{
 		Burns.FindOrAdd(Id).Add(Burn);
-		Ride(Id, 0, Burn, Lie, Mine, FVector::UpVector, Now, Now + Seconds + FireSmokeSeconds, bCounts ? Now + Seconds : 0.0);
+		Ride(Id, 0, Burn, Lie, Mine, FVector::UpVector, Now, Now + Seconds + FireSmokeSeconds, bCounts ? Now + Seconds : 0.0, Across);
 	}
 	else
 	{
@@ -979,7 +979,7 @@ void FShipLooks::TurretOut(int32 Id, const FShipLie& Lie, const FVector& Mine, c
 	Ride(Id, 4, Its, Lie, Hole, Out, Now, Now + One.After + Seconds);
 }
 
-void FShipLooks::Ride(int32 Ship, uint8 What, int32 Id, const FShipLie& Lie, const FVector& Mine, const FVector& Way, double Now, double Until, double Stops)
+void FShipLooks::Ride(int32 Ship, uint8 What, int32 Id, const FShipLie& Lie, const FVector& Mine, const FVector& Way, double Now, double Until, double Stops, double Across)
 {
 	if (!ShipLookParts::Rides<FBattleEffects>(What))
 	{
@@ -994,6 +994,7 @@ void FShipLooks::Ride(int32 Ship, uint8 What, int32 Id, const FShipLie& Lie, con
 	Rider.Way = Way;
 	Rider.Until = Until;
 	Rider.Stops = Stops;
+	Rider.Across = Across;
 	Rider.Last = InWorld(Lie, Mine);
 	Rider.LastWay = WayInWorld(Lie, Way);
 	Rider.LastAt = Now;
@@ -1091,7 +1092,7 @@ void FShipLooks::Play(const FDue& Item, const FShipLie& Lie, FBattleEffects* Eff
 		{
 			Burns.FindOrAdd(Item.Ship).Add(Burn);
 			// (its smoke outlasts its flames by the kit's fire.column_s: it rides with her until that is gone too)
-			Ride(Item.Ship, 0, Burn, Lie, FireMine, FVector::UpVector, Now, Now + (bBeaten ? Seconds + 60.0 : Seconds) + FireSmokeSeconds, Now + Seconds);
+			Ride(Item.Ship, 0, Burn, Lie, FireMine, FVector::UpVector, Now, Now + (bBeaten ? Seconds + 60.0 : Seconds) + FireSmokeSeconds, Now + Seconds, Across);
 			if (bBeaten)
 			{
 				Fates::Beat Out;
@@ -1365,6 +1366,19 @@ int32 FShipLooks::FiresOn(int32 Id, double Now) const
 		}
 	}
 	return Burning;
+}
+
+void FShipLooks::FiresAt(int32 Id, double Now, TArray<FVector4>& Out) const
+{
+	Out.Reset();
+	for (const FRider& Rider : Riders)
+	{
+		// (what smokes on after its flames is no fire any more)
+		if (Rider.Ship == Id && Rider.What == 0 && Now < Rider.Until - FireSmokeSeconds)
+		{
+			Out.Add(FVector4(Rider.Mine.X, Rider.Mine.Y, Rider.Mine.Z, Rider.Across));
+		}
+	}
 }
 
 int32 FShipLooks::FiresAll(double Now) const

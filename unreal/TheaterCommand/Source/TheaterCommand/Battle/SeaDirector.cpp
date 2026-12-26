@@ -1061,7 +1061,9 @@ namespace SeaDirector
 						const double Half = 0.5 * Mix(Out.Lens0, Out.Lens1, U) * Rad, Tall = std::atan(std::tan(Half) / std::max(In.Aspect, 1.0));
 						const double Aside = std::fabs(Turned(std::atan2(Here.X - Eye.X, Here.Y - Eye.Y) - std::atan2(At.X - Eye.X, At.Y - Eye.Y)));
 						const double Under = std::atan2(Eye.Z, std::hypot(Here.X - Eye.X, Here.Y - Eye.Y)) - std::atan2(Eye.Z - At.Z, std::hypot(At.X - Eye.X, At.Y - Eye.Y));
-						bStays = bStays && Aside < 0.66 * Half && Under < 0.7 * Tall;
+						// (nor over its upper edge, where the enemy lies on the camera's own side of her: empty sea for four seconds, until
+						// 26 December 2026)
+						bStays = bStays && Aside < 0.66 * Half && Under < 0.7 * Tall && Under > -0.5 * Tall;
 					}
 					if (bStays) break;
 				}

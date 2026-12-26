@@ -1,5 +1,7 @@
 #include "Battle/SeaSoak.h"
 
+#include "Battle/SeaVeils.h"
+
 #include <algorithm>
 #include <cmath>
 #include <utility>
@@ -30,6 +32,9 @@ namespace SeaSoak
 		/** What a picture loses whose middle is a lifeboat, a mast or a seaplane on its catapult, and how much of that sort does no
 		 * harm: every deck has something standing on it. */
 		constexpr double Bars = 3.2, Few = 0.20;
+		/** What a picture loses for the flames of her own fires in it, beyond a few that burn some way off, and for their smoke. (Until
+		 * 26 December 2026 nobody asked where she burned: a deck in the splash was eight seconds of flames.) */
+		constexpr double Fiery = 3.0, Ember = 0.06, Smoky = 0.9, Haze = 0.20;
 
 		double FarAt(const SeaRush::Stand& From, double Round, double Up)
 		{
@@ -63,13 +68,43 @@ namespace SeaSoak
 		return 1.0;
 	}
 
+	Blaze Burns(const Vec& Eye, double Yaw, double Up, double Wide, const std::vector<Fire>& Fires, const Vec& Air)
+	{
+		Blaze Is;
+		if (Fires.empty()) return Is;
+		const double Half_ = 0.5 * Wide, HalfUp = std::atan(std::tan(Half_ * Rad) / Aspect) / Rad;
+		const auto Within = [](double A, double B, double Half0) { return std::max(0.0, std::min(B, Half0) - std::max(A, -Half0)) / (2.0 * Half0); };
+		std::vector<SeaVeils::Puff> Puffs;
+		for (const Fire& F : Fires)
+		{
+			const Vec Off = F.At - Eye;
+			const double Away = std::hypot(Off.X, Off.Y), Side = 0.5 * F.Across, Tall = 1.5 * F.Across;
+			if (Away < Side + 6.0 && std::fabs(Off.Z) < Tall + 3.0)
+			{
+				Is.bBurnt = true;
+				return Is;
+			}
+			const double Round = std::remainder(std::atan2(Off.Y, Off.X) / Rad - Yaw, 360.0), Reach = std::atan(Side / Away) / Rad;
+			Is.Flames += Within(Round - Reach, Round + Reach, Half_) * Within(std::atan2(Off.Z, Away) / Rad - Up, std::atan2(Off.Z + Tall, Away) / Rad - Up, HalfUp);
+			// (its smoke, as SeaVeils has any fire's: she leaves it astern and the wind takes it, and it rises and spreads)
+			for (const double Age : { 0.35, 0.8, 1.4, 2.2, 3.4, 5.0, 7.5, 11.0 })
+			{
+				const double Rises = std::pow(Age, 0.9);
+				Puffs.push_back({ F.At + Air * Age + Vec{ 0.0, 0.0, 0.8 * F.Across + 4.0 * Rises }, 0.6 * F.Across + 3.0 * Rises, 0.85 * std::clamp((30.0 - Age) / 24.0, 0.0, 1.0) });
+			}
+		}
+		Is.Flames = std::min(Is.Flames, 1.0);
+		for (const double Aside : { -0.6, 0.0, 0.6 }) Is.Smoke += SeaVeils::Air::Hides(Puffs, Eye, Eye + SeaRush::WayOf(Yaw + Aside * Half_, Up) * 60.0) / 3.0;
+		return Is;
+	}
+
 	double Turned(double Seconds)
 	{
 		const double U = std::clamp((Seconds - Holds) / Turns, 0.0, 1.0);
 		return U * U * (3.0 - 2.0 * U);
 	}
 
-	Shot Judge(const SeaRush::Stand& From, const SeaRush::Crew& Then, const Water& W, const std::vector<Barrel>& Guns, const Vec& Sun, const Floor& Her)
+	Shot Judge(const SeaRush::Stand& From, const SeaRush::Crew& Then, const Water& W, const std::vector<Barrel>& Guns, const Vec& Sun, const Floor& Her, const std::vector<Fire>& Fires, const Vec& Air)
 	{
 		Shot Best;
 		Best.Eye = From.Eye;
@@ -256,6 +291,13 @@ namespace SeaSoak
 			Close0.push_back(std::max(0.0, Close(Way, Up0) - 0.10) + 1.1 * std::max(0.0, Walled(Way, Up0) - 0.30));
 			Close1.push_back(std::max(0.0, Close(Way, Up1) - 0.10) + 1.1 * std::max(0.0, Walled(Way, Up1) - 0.36));
 		}
+		std::vector<Blaze> Burns0, Burns1; // (her own fires, by the way it looks at first and in the end)
+		for (int K = 0; !Fires.empty() && K < Ways; ++K)
+		{
+			Burns0.push_back(Burns(From.Eye, From.Yaw - Edge + K * Step, Up0, Lens, Fires, Air));
+			Burns1.push_back(Burns(From.Eye, From.Yaw - Edge + K * Step, Up1, Lens, Fires, Air));
+			if (Burns0.back().bBurnt) return Best;
+		}
 		std::vector<double> Bar0, Bar1;
 		std::vector<std::pair<double, double>> Hers0, Hers1; // (how much of the picture she fills, and how much of it is she with the sun on her)
 		for (int I = 0; I < Ways; ++I)
@@ -303,6 +345,13 @@ namespace SeaSoak
 				}
 				// (somebody to feel it with)
 				Worth -= 0.25 * std::max(0.0, 1.0 - M / 0.6);
+				double Burning = 0.0;
+				if (!Burns0.empty())
+				{
+					const Blaze &B0 = Burns0[static_cast<size_t>(I)], &B1 = Burns1[static_cast<size_t>(J)];
+					Burning = std::max(B0.Flames, B1.Flames) + 0.5 * (B0.Smoke + B1.Smoke);
+					Worth -= Fiery * std::max(0.0, std::max(B0.Flames, B1.Flames) - Ember) + Smoky * std::max(0.0, 0.5 * (B0.Smoke + B1.Smoke) - Haze);
+				}
 				if (Worth <= std::max(Best.Worth, Least)) continue;
 				double Barred = 0.0;
 				if (Her)
@@ -347,6 +396,7 @@ namespace SeaSoak
 				Best.Falls = F;
 				Best.White = Fills;
 				Best.Barred = Barred;
+				Best.Burning = Burning;
 				Best.Men = M;
 				Best.Steel = Steel;
 				Best.Lit = Lit;

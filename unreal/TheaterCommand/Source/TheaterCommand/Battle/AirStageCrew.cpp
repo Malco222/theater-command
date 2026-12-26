@@ -204,6 +204,17 @@ bool AAirStage::AboardOf(int32 Id, FAboard& Out) const
 	return true;
 }
 
+void AAirStage::FiresAboard(int32 Id, double Now, TArray<FVector4>& Out) const
+{
+	Looks.FiresAt(Id, Now, Out);
+	for (FVector4& Fire : Out)
+	{
+		// (her model is built with her bow toward -X and her right hand at -Y)
+		Fire.X = -Fire.X;
+		Fire.Y = -Fire.Y;
+	}
+}
+
 const SeaDeckEye::Shape* AAirStage::BesideShip(int32 Id) const
 {
 	const FShip* Ship = Ships.Find(Id);
