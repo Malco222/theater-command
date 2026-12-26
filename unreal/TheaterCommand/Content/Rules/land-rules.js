@@ -1,4 +1,4 @@
-// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of 39d8e14a0 2026-12-26. Do not edit: run Tools/build_land_rules.sh.
+// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of 1f666f829 2026-12-26. Do not edit: run Tools/build_land_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -786,6 +786,15 @@
      * apart, so a jam reads as one block behind another, each on its own ground. In the open, blocks are eased apart as before.
      */
     queue: { hard: 0.2, near: 75 },
+    /**
+     * A block that can't get past waits its turn (release 2, LandBattle.patient; found behind the land testers' FILMS2-7,
+     * 26 December 2026: one block in six marched into a friend, was eased back and marched again, up to 45 seconds to and
+     * fro on one spot, its tanks and men dragged along). Every 'over' seconds: where it has marched 'walked' metres or more
+     * and got no further than the share 'got' of them, it stands for the first of 'wait' seconds, for the next where it is
+     * stuck again, and starts over once it gets on. And one that has stood to fight its target closes again only once that
+     * is 'hold' metres further off than it would stand at (it stepped off and halted again at every nudge of a neighbour).
+     */
+    stall: { over: 5, walked: 5, got: 0.25, wait: [5, 10, 20], hold: 12 },
     /** Metres between two friends' boxes where an attack's block takes its own stretch beside a friend standing there (b439). */
     room: 10,
     /** Metres off either end of a bridge kept clear: no attack has a block stand there, so those coming over can (b439). */
@@ -5738,7 +5747,7 @@
   var whatHeIsAt = (m) => ({ pose: m.pose, v: m.v, spot: m.spot, cover: m.cover, aim: m.aim, until: m.until, slotAt: m.slotAt, el: m.el, rapid: m.rapid, hidden: m.hidden, rushed: m.rushed, shot: m.shot, sentry: m.sentry });
   var BODY = { down: 1.2, up: 0.9, crawl: 3.5, pace: 1.4, rush: 1.2 };
   var LANE = { long: 15, man: 0.35, off: 0.7, again: 0.3, wait: 1.2, by: [0.9, 1.4, 2, 2.8] };
-  var OWN_LINE = { own: 1.5, roof: 5, keep: 2.5, foot: 1.5, tank: 2.2, gun: 1.2, mates: 3, others: 2, again: 1.5, blind: 0.5, far: 25, spell: 8, shift: 4, aside: [8, 16, 26, 36], on: [0, 12, 24], apart: 14 };
+  var OWN_LINE = { own: 1.5, roof: 5, keep: 2.5, foot: 1.5, tank: 2.2, gun: 1.2, mates: 3, others: 2, again: 1.5, blind: 0.5, far: 25, spell: 8, shift: 4, aside: [8, 16, 26, 36], on: [0, 12, 24], apart: 14, reload: 5, hide: { back: [10, 18, 28], round: [0, 0.5, -0.5, 1, -1], wait: [2, 6] }, next: { aside: [18, 28, 40], on: [4, -6, 12] }, used: 13, open: { more: 3, stir: 0.45, by: [7, 13] } };
   var RING = 45;
   var LINE_FRONT = { pace: 2.5, halted: 8, side: 0.5 };
   var UP_AGAIN = 20;
@@ -5908,6 +5917,11 @@
       __publicField(this, "lined", /* @__PURE__ */ new WeakMap());
       __publicField(this, "found", /* @__PURE__ */ new Map());
       __publicField(this, "blindAt", /* @__PURE__ */ new WeakMap());
+      /** (clearline) A tank's next post while she is out of sight on her way to it, and from when she goes; and the posts she has fired from. */
+      __publicField(this, "nextPost", /* @__PURE__ */ new WeakMap());
+      __publicField(this, "postsUsed", /* @__PURE__ */ new WeakMap());
+      /** When each gun, tank and launcher last took a model (clearline): she is loading for a while after (OWN_LINE.reload). */
+      __publicField(this, "took", /* @__PURE__ */ new WeakMap());
       __publicField(this, "blockOf", /* @__PURE__ */ new WeakMap());
       /** Vehicles' ways (GROUND-4, GROUND-6): the hedge lines by cell, and whether the field has a river. */
       __publicField(this, "banks", null);
@@ -10552,6 +10566,56 @@
       }
       return void 0;
     }
+    /**
+     * A tank that has fired her few rounds from one place shifts (clearline; the land testers' FILMS2-7, 26 December 2026:
+     * 84 of 106 tanks drove the same small square over and over in open ground). Where something near hides her (a crest, a
+     * house, a hedge bank) she backs behind it, waits a moment, and comes up at a place she has not used; in the open she
+     * stays and fights, and now and then backs off or comes on a few metres. False where she stays.
+     */
+    shift(sq, m, e, dir, need2) {
+      const u = sq.u, t = this.b.t, O = OWN_LINE, q = this.squads.get(e.id), no = Math.round(t), die = (k) => roll(this.seed, u.id, m.n, no, k);
+      if (!q) return false;
+      const keys = this.memo(q).keys.slice().sort((a2, c) => Math.hypot(a2.x - m.x, a2.y - m.y) - Math.hypot(c.x - m.x, c.y - m.y)).slice(0, 3), G2 = girthOf(m);
+      const used = this.postsUsed.get(m) ?? [];
+      if (!used.some((p2) => nearer(p2[0] - m.x, p2[1] - m.y, 4))) {
+        used.push([m.x, m.y]);
+        if (used.length > 5) used.shift();
+        this.postsUsed.set(m, used);
+      }
+      const open = (p2) => keys.some((x) => this.far(p2[0], p2[1], O.tank, x.x, x.y, true) === Infinity);
+      const good = (p2, from) => {
+        const l = this.leash(sq, p2, -4);
+        return l[0] === p2[0] && l[1] === p2[1] && LAND.pace.tracks[groundOf(this.b.field, p2[0], p2[1])] > 0 && !this.houses?.meets(from[0], from[1], p2[0], p2[1], G2.r + G2.gap) && !sq.men.some((x) => x !== m && x.role === "tank" && x.fell === void 0 && (nearer(x.x - p2[0], x.y - p2[1], O.apart) || nearer(x.spot[0] - p2[0], x.spot[1] - p2[1], O.apart)));
+      };
+      const s = die(650) < 0.5 ? 1 : -1;
+      for (const by2 of O.hide.back) for (const a2 of O.hide.round) {
+        const c = -Math.cos(a2), k = Math.sin(a2) * s, h = [m.x + (dir[0] * c + dir[1] * k) * by2, m.y + (dir[1] * c - dir[0] * k) * by2];
+        if (open(h) || !good(h, [m.x, m.y])) continue;
+        for (const side of O.next.aside) for (const w of [s, -s]) for (const on2 of O.next.on) {
+          const p2 = [m.x + dir[1] * side * w + dir[0] * on2, m.y - dir[0] * side * w + dir[1] * on2];
+          if (used.some((z) => nearer(z[0] - p2[0], z[1] - p2[1], O.used)) || !good(p2, h) || !open(p2)) continue;
+          this.nextPost.set(m, { up: p2 });
+          m.cyc = "back";
+          m.spot = h;
+          m.pose = "reverse";
+          m.v = 2.2 + die(651);
+          m.until = t + 16;
+          return true;
+        }
+      }
+      if ((m.shots ?? 0) < need2 + O.open.more) return false;
+      m.shots = 0;
+      if (die(652) >= O.open.stir) return false;
+      const lag = (m.slotAt[0] - m.x) * dir[0] + (m.slotAt[1] - m.y) * dir[1], on = lag > 4 ? 1 : -1, a = (die(653) - 0.5) * 1.1, r = lerpIn(O.open.by, die(654)) * on;
+      const p = [m.x + (dir[0] * Math.cos(a) + dir[1] * Math.sin(a)) * r, m.y + (dir[1] * Math.cos(a) - dir[0] * Math.sin(a)) * r];
+      if (!good(p, [m.x, m.y]) || !open(p)) return false;
+      m.cyc = "up";
+      m.spot = p;
+      m.pose = on > 0 ? "drive" : "reverse";
+      m.v = 1.8 + die(655);
+      m.until = t + 12;
+      return true;
+    }
     // ---- Foot ---------------------------------------------------------------------------------------------------------
     column(sq) {
       const u = sq.u, t = this.b.t, h = sq.heading;
@@ -12113,6 +12177,23 @@
         const there = Math.hypot(m.x - m.spot[0], m.y - m.spot[1]) < 2;
         m.aim = e ? aim() : void 0;
         if (!there && t < m.until) return;
+        const next = m.cyc === "back" ? this.nextPost.get(m) : void 0;
+        if (next) {
+          if (next.from === void 0) {
+            next.from = t + lerpIn(OWN_LINE.hide.wait, roll(seed, u.id, m.n, Math.round(t), 648));
+            m.v = 0;
+            m.spot = [m.x, m.y];
+            m.pose = "halt";
+          }
+          if (t < next.from) return;
+          this.nextPost.delete(m);
+          m.cyc = "up";
+          m.spot = next.up;
+          m.pose = "drive";
+          m.v = 3 + roll(seed, u.id, m.n, Math.round(t), 649);
+          m.until = t + 16;
+          return;
+        }
         if (m.cyc === "back") {
           m.post = (m.post ?? 0) + 1;
           const o = [0, 1, 0, -1][m.post % 4] * P, p = [s[0] + rx * o, s[1] + ry * o];
@@ -12136,6 +12217,7 @@
         }
         m.cyc = void 0;
         m.shots = 0;
+        if (this.clearline) m.pose = "halt";
       }
       if (m.pose === "reverse" && t < m.until) return;
       if (m.pose === "reverse") {
@@ -12173,7 +12255,9 @@
         }
       }
       const need2 = D2.shots[0] + Math.floor(roll(seed, u.id, m.n, m.post ?? 0, 23) * (D2.shots[1] - D2.shots[0] + 1));
-      if (posts && (m.shots ?? 0) >= need2 && m.shot !== void 0 && t - m.shot >= 1.5 + roll(seed, u.id, m.n, m.post ?? 0, 239) * 2) {
+      if (this.clearline) {
+        if (posts && (m.shots ?? 0) >= need2 && m.shot !== void 0 && t - m.shot >= 1.5 && this.shift(sq, m, e, dir, need2)) return;
+      } else if (posts && (m.shots ?? 0) >= need2 && m.shot !== void 0 && t - m.shot >= 1.5 + roll(seed, u.id, m.n, m.post ?? 0, 239) * 2) {
         m.cyc = "back";
         m.spot = this.leash(sq, [m.x - dir[0] * D2.back, m.y - dir[1] * D2.back], -4);
         m.pose = "reverse";
@@ -14509,6 +14593,16 @@
           const still = from.filter((x) => x.role !== "tank" || (x.went ?? 0) < 0.3);
           if (still.length) from = still;
         }
+        const loading = (x) => {
+          const k = this.took.get(x);
+          return k !== void 0 && k <= t && t - k < OWN_LINE.reload;
+        };
+        const heavy = this.clearline && (shellAt || v.role === "tank" && !mg && from.some((x) => x.role === "at"));
+        if (heavy && from.some(loading)) {
+          const up = from.filter((x) => !loading(x));
+          if (up.length) from = up;
+          else blind = !this.lobs(by2, shellAt);
+        }
         let dd = Infinity;
         for (const x of from) {
           const d = Math.hypot(x.x - at[0], x.y - at[1]);
@@ -14517,7 +14611,7 @@
             s = x;
           }
         }
-        if (this.clearline && s && !this.lobs(by2, shellAt) && !this.lineOpen(s, at[0], at[1])) {
+        if (this.clearline && s && !blind && !this.lobs(by2, shellAt) && !this.lineOpen(s, at[0], at[1])) {
           const near = from.map((x) => ({ x, d: Math.hypot(x.x - at[0], x.y - at[1]) })).sort((p, q) => p.d - q.d).slice(1, 10);
           const o = near.find(({ x }) => this.lineOpen(x, at[0], at[1]));
           if (o) s = o.x;
@@ -14632,6 +14726,7 @@
           s.shot = t;
           s.fired = t;
           s.aim = [v.x, v.y];
+          if (this.clearline && w !== "grenade") this.took.set(s, t);
           if (s.role === "gun" || s.role === "mortar") s.pose = "fire";
           else if (w === "grenade" && foot && !CARRIED.has(s.pose)) {
             s.pose = "throw_grenade";
@@ -15865,6 +15960,16 @@
        * rule (the last half minute is fought), so off unless turned on, and with it off every battle ends as it did.
        */
       __publicField(this, "cracks", false);
+      /**
+       * Only a block that lies in wait springs an ambush (release 2; the land testers' SCREENS2-4, 26 December 2026: 42 of 43
+       * ambushes told in three attacks were divisions on the march that had "gone to ground" a tenth of a second before and
+       * fired at empty cover, and for LAND.hide.locate.secs the fire back at each counted half). On, a block is hidden again
+       * only once it has stood still in cover for LAND.los.calm seconds; and one found by firing at cover where nobody is, or
+       * as it walks into the enemy, is simply found: no ambush's first fire, and the fire back finds it at once.
+       */
+      __publicField(this, "trueambush", false);
+      /** A block that can't get past waits its turn (release 2; LAND.stall): it stands a while and tries again, and no longer sways to and fro behind a friend. */
+      __publicField(this, "patient", false);
       /** (cracks) The army that came to its breaking point first: from when it comes apart, whether that has begun, and the blocks that have started to go. Null before. */
       __publicField(this, "crack", null);
       /** (cracks) How many of LAND.cracks.fray each army has passed. */
@@ -18595,7 +18700,7 @@
     /**
      * Found (release 2): no longer hidden from the other side, and known to the player if it is the enemy's (b464(2)).
      * 'fired': it opened fire on 'by'; 'seen': 'by' came close enough to see it; 'out': it left the woods; 'struck': hit
-     * from the air; 'patrol': the night before, by the patrol 'by' sent out (night patrol, release 2), before any shot.
+     * from the air; 'shown' (trueambush): it fired, but lay in no ambush; 'patrol': the night before, by the patrol 'by' sent out (night patrol, release 2), before any shot.
      * Told to the player as his blocks would report it.
      */
     reveal(u, how, by2) {
@@ -18607,7 +18712,7 @@
       const mineFound = this.ticket[u.side].human, theirs = this.ticket[other(u.side)].human;
       if (theirs) u.found = true;
       const where = this.inWoods(u) ? "the woods" : u.team === "snp" || u.team === "atg" ? this.sniperWhere(u) : "the hedges", who = u.team === "atg" ? "anti-tank guns" : "troops";
-      const text = u.ranged ? mineFound ? `${this.named(u)} opens fire from ${where}. Each round it fires helps the enemy find it.` : theirs ? `Enemy ${u.team === "mor" ? "mortars" : "guns"} hidden in ${where} open fire${by2 ? ` on your ${by2.name}` : ""}. Each round they fire tightens the circle round them.` : "" : u.team === "snp" && how === "fired" ? mineFound ? `${this.named(u)} has been spotted by its fire in ${where}.` : theirs ? `${by2 ? `Your ${by2.name} has` : "We have"} spotted an enemy sniper in ${where}.` : "" : mineFound ? how === "fired" ? `${this.named(u)} springs its ambush from ${where}.` : how === "seen" ? `${this.named(u)} has been seen in ${where}.` : how === "heard" ? `${this.named(u)} has been heard moving in ${where}.` : how === "out" ? `${this.named(u)} has left cover and can be seen.` : how === "searched" ? `${this.named(u)} is flushed out of ${where} by fire.` : how === "patrol" ? `An enemy patrol found ${this.named(u)} in ${where} in the night.` : `${this.named(u)} is struck in ${where}: the enemy knows it is there.` : theirs ? how === "fired" && by2 ? `Enemy ${who} hidden in ${where} open fire on your ${by2.name}.` : (how === "seen" || how === "heard") && by2 ? `Your ${by2.name} has found enemy ${who} in ${where}.` : how === "searched" && by2 ? `Your ${by2.name} has flushed enemy troops out of ${where}.` : how === "patrol" ? "Our night patrol found a hidden post." : how === "out" ? "Enemy troops come out of cover." : `Enemy troops found in ${where}.` : "";
+      const text = u.ranged ? mineFound ? `${this.named(u)} opens fire from ${where}. Each round it fires helps the enemy find it.` : theirs ? `Enemy ${u.team === "mor" ? "mortars" : "guns"} hidden in ${where} open fire${by2 ? ` on your ${by2.name}` : ""}. Each round they fire tightens the circle round them.` : "" : u.team === "snp" && how === "fired" ? mineFound ? `${this.named(u)} has been spotted by its fire in ${where}.` : theirs ? `${by2 ? `Your ${by2.name} has` : "We have"} spotted an enemy sniper in ${where}.` : "" : mineFound ? how === "fired" ? `${this.named(u)} springs its ambush from ${where}.` : how === "shown" ? by2 ? `${this.named(u)} opens fire from ${where}.` : "" : how === "seen" ? `${this.named(u)} has been seen in ${where}.` : how === "heard" ? `${this.named(u)} has been heard moving in ${where}.` : how === "out" ? `${this.named(u)} has left cover and can be seen.` : how === "searched" ? `${this.named(u)} is flushed out of ${where} by fire.` : how === "patrol" ? `An enemy patrol found ${this.named(u)} in ${where} in the night.` : `${this.named(u)} is struck in ${where}: the enemy knows it is there.` : theirs ? (how === "fired" || how === "shown") && by2 ? `Enemy ${who} hidden in ${where} open fire on your ${by2.name}.` : (how === "seen" || how === "heard") && by2 ? `Your ${by2.name} has found enemy ${who} in ${where}.` : how === "searched" && by2 ? `Your ${by2.name} has flushed enemy troops out of ${where}.` : how === "patrol" ? "Our night patrol found a hidden post." : how === "out" ? "Enemy troops come out of cover." : `Enemy troops found in ${where}.` : "";
       const at = this.ring(u) ?? u;
       this.say({ what: "land:found", unit: u.id, side: u.side, text, x: at.x, y: at.y, extra: { how, ...by2 ? { by: by2.id } : {} } });
     }
@@ -18817,12 +18922,13 @@
         const t = this.sight ? this.seenTargetOf(u) : this.targetOf(u);
         u.engaged = t?.id;
         if (!t) {
-          if (u.hid && u.search && this.hide) this.reveal(u, "fired");
+          if (u.hid && u.search && this.hide) this.reveal(u, this.trueambush ? "shown" : "fired");
           continue;
         }
         const mapped = this.sight && this.suspect(u, t), blind = !!t.hid;
         if (this.contactAt === null && u.kind !== "art") this.contactAt = this.t;
         if (u.hid && u.team === "snp") this.snipeFromHiding(u, t);
+        else if (u.hid && this.trueambush && u.speed > 0.5) this.reveal(u, "shown", t);
         else if (u.hid) {
           u.sprung = this.t;
           this.reveal(u, "fired", t);
@@ -19203,7 +19309,7 @@
           delete u.calm;
           continue;
         }
-        const quiet = u.engaged === void 0 && u.still > DT / 2 && u.unloc === void 0 && u.order?.kind !== "withdraw" && this.inCover(u) && !this.units.some((e) => e.side !== u.side && fighting2(e) && this.gap(u, e) <= O.clear);
+        const quiet = u.engaged === void 0 && !(this.trueambush && u.speed > 0.5) && u.still > DT / 2 && u.unloc === void 0 && u.order?.kind !== "withdraw" && this.inCover(u) && !this.units.some((e) => e.side !== u.side && fighting2(e) && this.gap(u, e) <= O.clear);
         if (!quiet) {
           delete u.calm;
           continue;
@@ -19810,18 +19916,18 @@
           }
         } else {
           const want = this.closeTo(u, t);
-          const far = this.standRule && u.stoodFor === t.id ? want + (this.reachAt(u, t) - want) / 2 : want;
+          const far = u.stoodFor !== t.id ? want : this.standRule ? want + (this.reachAt(u, t) - want) / 2 : this.patient ? want + Math.min(LAND.stall.hold, (this.reachAt(u, t) - want) / 2) : want;
           const blind = this.sight && u.kind !== "art" && this.gap(u, t) <= far && !this.wet(u, u.x, u.y) && !this.canSee(u, t) && !this.standsTo(u, t);
           const held2 = this.sight && this.standsTo(u, t, LAND.los.pass) && this.closeGround(u, this.unit(u.engaged));
           const at = held2 ? null : blind ? [t.x, t.y] : this.gap(u, t) > far || this.wet(u, u.x, u.y) ? this.lanePoint(u, t, want) : null;
           if (at) {
             u.path = this.route(u, at[0], at[1]);
             to = u.path[0];
-            if (this.standRule) u.stoodFor = void 0;
+            if (this.standRule || this.patient) u.stoodFor = void 0;
           } else {
             u.path = [];
             to = null;
-            if (this.standRule) u.stoodFor = held2 ? void 0 : t.id;
+            if (this.standRule || this.patient) u.stoodFor = held2 ? void 0 : t.id;
           }
         }
       } else if (u.order && u.path.length) {
@@ -19831,6 +19937,7 @@
           to = u.path[0];
         }
       }
+      if (this.patient && to && !run && u.order && u.order.kind !== "withdraw" && !this.wet(u, u.x, u.y) && this.stalled(u)) to = null;
       if (to && dist(u.x, u.y, to[0], to[1]) < 0.5 && !run) {
         if (u.path.length > 1 && u.path[0] === to) {
           u.x = to[0];
@@ -19958,6 +20065,32 @@
         u.act = "down";
         this.say({ what: "withdrawn", unit: u.id, side: u.side, text: `${this.named(u)} has fallen back out of the battle.` });
       }
+    }
+    /** (patient) Whether a block on its way waits this tick: it marched and got nowhere, or is waiting still (LAND.stall). */
+    stalled(u) {
+      const S = LAND.stall, on = `${u.order.kind} ${Math.round(u.order.x)} ${Math.round(u.order.y)}`, w = u.stall?.on === on ? u.stall : void 0;
+      const fresh = (n) => {
+        u.stall = { on, x: u.x, y: u.y, t: this.t, walked: 0, n };
+      };
+      if (!w) {
+        fresh(0);
+        return false;
+      }
+      if (w.until !== void 0) {
+        if (this.t < w.until) return true;
+        fresh(w.n);
+        return false;
+      }
+      w.walked += u.speed * DT;
+      if (this.t - w.t < S.over) return false;
+      const got = dist(w.x, w.y, u.x, u.y);
+      if (w.walked >= S.walked && got < S.got * w.walked) {
+        w.until = Math.round((this.t + S.wait[Math.min(w.n, S.wait.length - 1)]) * 1e3) / 1e3;
+        w.n++;
+        return true;
+      }
+      fresh(w.walked >= S.walked && got > 0.6 * w.walked ? 0 : w.n);
+      return false;
     }
     /** Within LAND.queue.near metres of ground this block can hardly cross or not at all: at a bridge, a pass, a gap. */
     narrows(u, x, y) {
@@ -22858,6 +22991,15 @@
     if (axis) return year >= 1943 && nat !== "JAP" ? ["StuG3", "LightTank"][n % 2] : "LightTank";
     return year >= 1942 ? ["Sherman", "Sherman", "LightTank"][n % 3] : "LightTank";
   }
+  var PLAIN_MEDIUM = { ITA: "M13", FRA: "CharB1", VIC: "CharB1", POL: "7TP" };
+  function drawnAs(weighed, nat, heavy = false) {
+    if (!weighed) return null;
+    const m = weighed.split(":")[0];
+    if (heavy && HEAVIES.includes(nat)) return "Tiger";
+    if (m === "MediumTank") return PLAIN_MEDIUM[nat] ?? "LightTank";
+    return m === "T34-85" ? "T34" : m === "25pdr" ? "Howitzer105" : m;
+  }
+  var HEAVIES = ["GER", "HUN", "ROM", "BUL", "SVK", "FIN", "ESP", "AUT", "ITA", "JAP", "MAN", "THA"];
   function ticketSky(t) {
     const w = (t.weather ?? "").toLowerCase();
     const lean = (t.seed % 21 - 10) / 100;
@@ -22963,6 +23105,8 @@
       if (opts.gunwise === true) sim.gunwise = true;
       if (opts.tankwise === true) sim.tankwise = true;
       if (opts.cracks === true) sim.cracks = true;
+      if (opts.trueambush === true) sim.trueambush = true;
+      if (opts.patient === true) sim.patient = true;
       sim.siteTeams();
       if (opts.soundranging === true && opts.hide !== false) sim.ranging = true;
       if (opts.trucks === true) sim.trucks = true;
@@ -22976,6 +23120,8 @@
       this.wreckPer = models > 0 && real > 0 ? Math.max(1, Math.round(real / models * 10) / 10) : null;
       const caught = !piece && opts.captured !== false && ticket.captured ? ticket.captured : null;
       const caughtLeft = { att: caught?.att?.n ?? 0, def: caught?.def?.n ?? 0 };
+      if (opts.asfought === true) for (const s of ["att", "def"]) caughtLeft[s] = Math.min(caughtLeft[s], Math.floor(armour.filter((u) => u.side === s).length / 4));
+      const heavies = new Set([ticket.att, ticket.def].flatMap((s) => [...s.forces, ...s.joiners ?? []]).filter((f) => f.heavy).map((f) => f.corps));
       this.blocks = sim.allBlocks().map((u) => {
         const a = piece ? u.side === "att" ? piece.att : piece.def : null;
         let model = null;
@@ -22983,11 +23129,12 @@
         else if (a && u.kind === "art" && !u.team) model = a.gun;
         else if (u.team === "atg") model = sim.vehicle(u);
         if (model && !u.team) sim.vehicleIs(u.id, model);
-        else if (!piece && !u.team && (u.kind === "arm" || u.kind === "art")) model = standInModel(u.kind, u.nat, opts.designYears?.[u.nat] ?? yearOf(ticket), tanksSeen[u.side]++, opts.japan === true);
+        else if (!piece && !u.team && (u.kind === "arm" || u.kind === "art")) model = (opts.asfought === true ? drawnAs(sim.vehicle(u), u.nat, heavies.has(u.corps)) : null) ?? standInModel(u.kind, u.nat, opts.designYears?.[u.nat] ?? yearOf(ticket), tanksSeen[u.side]++, opts.japan === true);
         const took = caught && u.kind === "arm" && caughtLeft[u.side] > 0 ? caught[u.side] : void 0;
         if (took) {
           caughtLeft[u.side]--;
-          model = standInModel("arm", took.from, opts.designYears?.[took.from] ?? yearOf(ticket), 0, opts.japan === true);
+          const year = opts.kitYears?.[took.from] ?? opts.designYears?.[took.from] ?? yearOf(ticket);
+          model = (opts.asfought === true ? drawnAs(kitVehicleOf("arm", took.from, year), took.from) : null) ?? standInModel("arm", took.from, opts.designYears?.[took.from] ?? yearOf(ticket), 0, opts.japan === true);
         }
         return {
           id: u.id,
@@ -23552,6 +23699,9 @@
         tankwise: opts?.tankwise === true,
         cracks: opts?.cracks === true,
         clearline: opts?.clearline === true,
+        trueambush: opts?.trueambush === true,
+        patient: opts?.patient === true,
+        asfought: opts?.asfought === true,
         ownkit: opts?.ownkit === true,
         soundranging: opts?.soundranging === true,
         shellwise: opts?.shellwise === true,
@@ -23631,6 +23781,9 @@
         tankwise: o.tankwise === true,
         cracks: o.cracks === true,
         clearline: o.clearline === true,
+        trueambush: o.trueambush === true,
+        patient: o.patient === true,
+        asfought: o.asfought === true,
         fog: !!o.fog,
         seen: o.seen ?? [],
         designYears: o.designYears ?? {},
