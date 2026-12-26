@@ -621,6 +621,68 @@ namespace SeaFoam
 
 		/** The torn water where the sea closes over a ship going down (Battle/SeaClosing), in blocks of its net: only those in which any
 		 * of it lies, or its whole breadth would be painted for nothing. */
+		/** 0 to 1, wandering smoothly along a line. */
+		float Wander(float X, uint32_t Seed)
+		{
+			auto At = [Seed](int32_t I)
+			{
+				uint32_t H = static_cast<uint32_t>(I) * 374761393u + Seed * 2246822519u;
+				H = (H ^ (H >> 13)) * 1274126177u;
+				return static_cast<float>((H ^ (H >> 16)) & 0xFFFFu) / 65535.0f;
+			};
+			const float F = std::floor(X), U = X - F;
+			const int32_t I = static_cast<int32_t>(F);
+			return At(I) + (At(I + 1) - At(I)) * U * U * (3.0f - 2.0f * U);
+		}
+		/** The water that stands up at the edge of a ship going down: from low on the sea its foam alone is a line, seen edge-on. Each
+		 * is a small torn sheet that stands upright and turns to the eye; the lace on it is that of the sea before it, tipped up. */
+		void LayLeaps(const FleetWake::Closing& Of, const Look& By, double Off, Sheet& Out)
+		{
+			const float Near = static_cast<float>(Ease(900.0, 550.0, Off)); // (further off they are under a point of the picture high)
+			if (Of.Leaps.empty() || Near <= 0.0f)
+			{
+				return;
+			}
+			std::vector<std::pair<double, size_t>> Order;
+			for (size_t K = 0; K < Of.Leaps.size(); ++K)
+			{
+				if (Of.Leaps[K].Up < 0.12f || Of.Leaps[K].White < 0.05f)
+				{
+					continue; // (just begun or all but over)
+				}
+				Order.push_back({ -std::hypot(Of.Leaps[K].X - By.EyeX, Of.Leaps[K].Y - By.EyeY), K });
+			}
+			std::sort(Order.begin(), Order.end()); // (the furthest first)
+			const int Rows = 3, Columns = Off < 260.0 ? 9 : 7;
+			for (const auto& [Back, K] : Order)
+			{
+				const FleetWake::Closing::Leap& One = Of.Leaps[K];
+				const double Far = std::max(-Back, 0.1), Fx = (One.X - By.EyeX) / Far, Fy = (One.Y - By.EyeY) / Far;
+				const size_t First = Out.Points.size();
+				for (int R = 0; R < Rows; ++R)
+				{
+					for (int C = 0; C < Columns; ++C)
+					{
+						const float U = 2.0f * static_cast<float>(C) / static_cast<float>(Columns - 1) - 1.0f, V = 1.0f - static_cast<float>(R) / static_cast<float>(Rows - 1);
+						const float Round = 1.0f - U * U, Top = One.Up * std::pow(Round, 0.75f) * (0.20f + 0.70f * Wander(1.7f * U + 9.0f, One.Seed) + 0.45f * Wander(3.9f * U + 9.0f, One.Seed + 1u)), Up = Top * V;
+						const double Aside = 0.5 * One.Wide * (U * (1.0 + 0.25 * V) + (Wander(4.5f, One.Seed + 2u) - 0.5) * V); // (it leans, one this way, one that)
+						Point& P = Out.Points.emplace_back();
+						// (a step before her side, so that it stands on the sea and not in her plates)
+						P.X = One.X - 0.8 * Fx - Fy * Aside;
+						P.Y = One.Y - 0.8 * Fy + Fx * Aside;
+						P.Z = static_cast<float>(Level) + Up;
+						P.AsideX = static_cast<float>(Fx) * Up;
+						P.AsideY = static_cast<float>(Fy) * Up;
+						const float White = Near * One.White * std::min(1.6f * Round, 1.0f);
+						P.Fresh = White * (1.0f - V * V);
+						P.Old = 0.75f * White * (1.0f - V * V * V);
+						Face(P, 0.0, 0.0, 1.0, By); // (as white as the foam it stands in: duller it would be smoke)
+						P.Lit = std::clamp(P.Lit * (0.95f + 0.22f * V), 0.4f, 1.35f);
+					}
+				}
+				Weave(Out, First, Rows, Columns, false, false, true);
+			}
+		}
 		void LayClosing(const FleetWake::Closing& Of, const Look& By, Sheet& Out)
 		{
 			const double Off = std::max(std::hypot(Of.X + (0.5 * Of.Down * Of.WayX + 0.5 * Of.Over * Of.WayY) * Of.Cell - By.EyeX, Of.Y + (0.5 * Of.Down * Of.WayY - 0.5 * Of.Over * Of.WayX) * Of.Cell - By.EyeY, By.EyeZ), 1.0);
@@ -665,6 +727,7 @@ namespace SeaFoam
 					Weave(Out, First, Many, Many, false, false, true);
 				}
 			}
+			LayLeaps(Of, By, Off, Out);
 		}
 	}
 
