@@ -1487,6 +1487,8 @@ private:
 	// (Lent to the fights seen on the map: an army's troops as they stand, or those of some of its corps; troops for units that
 	// are nowhere to be seen; and one of them by himself, his foot at nothing, his front toward -X, in metres.)
 	bool LendTroops(const AArmyPiece* Piece, const TArray<int32>& Corps, FTroopsLent& Out) const;
+	/** What stands round their flag that does not go forward with them (tents, crates, their lorry), at life size; false where there is none of it. */
+	bool LendCamp(const AArmyPiece* Piece, bool bFine, FMiniatureMesh& Into, FVector& OutFoot, double& OutMost) const;
 	void MusterTroops(const TArray<FBattleUnit>& Units, double Metre, uint32 Seed, FTroopsLent& Out) const;
 	void StampTrooper(TheaterMapArmies::EWhat What, const FString& Tag, bool bOnSnow, bool bFine, double Size, uint32 Seed, FMiniatureMesh& Into) const;
 	bool bTroopsComing = false; // armies in reach are still owed their troops: a picture waits

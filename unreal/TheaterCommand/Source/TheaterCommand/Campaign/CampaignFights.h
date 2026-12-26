@@ -88,6 +88,16 @@ struct FTheaterFight
 		bool bShown = false, bBurnt = false;
 	};
 	TArray<FBody> Bodies; // one for each of the plan's figures
+
+	/** What an army leaves standing where it was while it fights: its tents, crates and lorry. */
+	struct FLeft
+	{
+		TWeakObjectPtr<UProceduralMeshComponent> Mesh;
+		int32 Column = INDEX_NONE; // or none: the defenders'
+		FVector Foot = FVector::ZeroVector;
+		double Most = 1.0;
+	};
+	TArray<FLeft> LeftBehind;
 	TArray<double> PutOutAt; // and for each of its shells, when the fire it lit is put out for the same reason
 	bool bSwept = false;     // that has been looked at
 	int32 Made = 0;
