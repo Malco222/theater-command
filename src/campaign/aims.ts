@@ -851,7 +851,8 @@ function fromRow(g: Game, nat: string, row: AimRow, not: number, spot: AimSpot, 
     case 'foothold': return me.sealift > 0 && !(majorsOf(g).includes(nat) && shoresFor(g, nat).length) ? { at: -1, need: landOf(g, nat) + 1 } : null;
     case 'research': return techOf(g, nat) && !staffRuns(g, nat, 'research') && idleTeams(g, nat) > 0 ? { at: -1, need: finished(g, nat) + 1 } : null;
     case 'build': {
-      if (staffRuns(g, nat, 'towns')) return null;
+      // (The newcomer's night, 26 December 2026.) Nor where he gave the order BUILD THEM UP EVERY MONTH (every-month.ts): it wins the aim by itself.
+      if (staffRuns(g, nat, 'towns') || g.flags[`plank:${nat}`] === 1) return null;
       const site = cheapestBuilding(g, nat, months);
       return site && site.cost <= purse(g, nat, months) ? { at: -1, need: buildingsOf(g, nat) + onOrder(g, nat, 'civic', g.turn + months - 1) + 1 } : null;
     }

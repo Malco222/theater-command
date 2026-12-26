@@ -68,5 +68,5 @@ export function commandAct(g: Game, part: string[], up: boolean): { ok: boolean;
   if (!did.length) return { ok: false, note: 'That command is no longer open.', close: !seatsFor(g).length };
   const said = did.slice(0, 3).map((x) => `${nameOf(x.gen)} takes over ${x.corps.name} at ${g.regions[x.corps.reg].name}`);
   const more = did.length - said.length;
-  return { ok: true, note: `${listed([...said, ...(more ? [`${more} more generals have their corps`] : [])])}.`, close: !seatsFor(g).length };
+  return { ok: true, note: `${listed([...said, ...(more ? [more === 1 ? 'one more general has his corps' : `${more} more generals have their corps`] : [])])}.`, close: !seatsFor(g).length };
 }
