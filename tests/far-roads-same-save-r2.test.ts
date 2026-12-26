@@ -75,6 +75,13 @@
 // field by field: in June 1940 (July in the war nobody plays) III Corps (BEF), lifted from France, lies in Kent, not as the sixth corps in
 // London, and nothing else differs that month; what follows, follows from there. So the fingerprints from that month on
 // were taken again: seated Japan's nine to twelve, and those of the war nobody plays from ten on.
+// Retaken on the words of the campaign's screens (26 December 2026, tests/screen-words-r2 and its fellows). They have no
+// switch, and change sentences a save keeps, and nothing else in it. Both wars were played on 277687fa1 (on which this test
+// passed whole) and on the joined tree cea80853d, and every month's save laid beside its fellow, field by field: they
+// differ in the results and lines of the shore, air and land reports and in the headlines that carry them ("wore down
+// Corridor Group", not "cut the organisation of Corridor Group"; "Attacking fighters up 8%", not "Attacker up 8%"; no
+// line for commanders where neither side has one), and in nothing else. So every fingerprint but the first of the war
+// nobody plays was taken again.
 import { vi } from 'vitest';
 vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
 // @ts-ignore node's own module: the tree's type check loads three's types only
