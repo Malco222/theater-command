@@ -182,7 +182,10 @@ function frontsOf(g: Game, me: string, seen: Uint8Array, bound: Map<number, Corp
   if (!book) keptBeside.set(g, (book = new Map()));
   let list = book.get(mark);
   if (!list) { if (book.size > 3) book.clear(); book.set(mark, (list = besideOf(g, me, seen, eve))); }
-  return list.map((x) => { const r = g.regions[x.region]; return { ...x, war: !eve, held: r.units.filter((u) => !u.dead && allied(g, u.nat, me)), coming: (bound.get(r.id) ?? []).filter((c) => c.reg !== r.id) }; });
+  // (A town that those beside it can close round already asks for nobody more: Beirut, August 1945, five corps round it that
+  // LAY SIEGE sends in one press, and two more marched to each of the three places that hold them.)
+  const enough = (t: NonNullable<FrontPlace['town']>): boolean => weigh(g.regions[t.at].nb.flatMap((j) => g.regions[j].units.filter((u) => !u.dead && u.nat === me && fights(u)))) >= t.need;
+  return list.map((y) => { const x = y.town && enough(y.town) ? { ...y, town: undefined } : y, r = g.regions[x.region]; return { ...x, war: !eve, held: r.units.filter((u) => !u.dead && allied(g, u.nat, me)), coming: (bound.get(r.id) ?? []).filter((c) => c.reg !== r.id) }; });
 }
 
 function besideOf(g: Game, me: string, seen: Uint8Array, eve: Set<string> | null): Beside[] {

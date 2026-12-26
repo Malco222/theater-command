@@ -11413,7 +11413,7 @@ function briefing() {
   const st = storesOf(s);
   if (st) {
     const line = (word: string, b: { months: number; net: number; short: boolean }): string => (b.short ? `${word} is already short: the army and the factories are going without.`
-      : b.net < 0 && b.months >= 0 && b.months <= 18 ? `${word} will last ${count(b.months, 'month', 'months')} at this rate.` : '');
+      : b.net < 0 && b.months >= 0 && b.months <= 18 ? (Math.round(b.months) < 1 ? `${word} runs out this month at this rate.` : `${word} will last ${count(b.months, 'month', 'months')} at this rate.`) : '');
     const said = [line('Oil', st.oil), line('Supply', st.sup)].filter(Boolean);
     if (said.length) {
       const oilAt = s.regions.find((r) => r.oil && r.ctrl === me.id)?.id ?? cap;

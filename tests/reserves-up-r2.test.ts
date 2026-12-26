@@ -482,6 +482,10 @@ describe('beside a town that only its own guard holds (the playtest of whole cam
     expect(sent.length).toBeGreaterThan(RESERVE_QUIET);
     expect(divs(sent)).toBeGreaterThanOrEqual(f.town!.need);
     expect(divs(sent.slice(0, -1))).toBeLessThan(f.town!.need); // (and no more than that)
+    // Where the divisions beside the town are enough already, LAY SIEGE sends them, and no more are asked for (Beirut, August 1945).
+    const full = loadGame(saveGame(g))!, by = town.nb.find((j) => j !== place.id && full.regions[j].ctrl === ME);
+    if (by !== undefined) { addCorps(full, ME, 'Beside it', 'inf', Math.ceil(f.town!.need), by, {}); expect(reservesOf(full, sightOf(full, ME).fill(2))!.fronts.find((x) => x.region === place.id)!.town).toBeUndefined(); }
+    expect(by).toBeDefined();
     // Guns alone take none of that room: three gun units came to Milan first, and with five corps there the province was full.
     const guns = loadGame(saveGame(g))!;
     for (const c of guns.corps) if (c.nat === ME && c.kind !== 'fort') c.kind = 'art';
