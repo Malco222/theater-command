@@ -439,6 +439,11 @@ static FSeen GlazeAt(const FColor& Colour, bool bBeyond)
 	return FSeen(Glaze.R * Film.SlateRed, Glaze.G * Film.SlateGreen, Glaze.B * Film.SlateBlue);
 }
 
+bool FCampaignGround::MarksCool()
+{
+	return !IsSlated();
+}
+
 float FCampaignGround::WashBoost(const FColor& NationColour)
 {
 	// A nation whose colour has little colour in it (Germany's grey, the Baltic states' stone) is washed on

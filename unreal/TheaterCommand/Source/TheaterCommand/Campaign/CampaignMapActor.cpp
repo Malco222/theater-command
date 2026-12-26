@@ -3872,6 +3872,7 @@ void ACampaignMapActor::PrepareLand()
 	HomeLand = FLandSheet();
 	HomeLand.Shape = &Terrain;
 	HomeLand.Material = LandMaterial;
+	PlainLandShown = 0; // (made on M_Land: tc.Speed.PlainLand lays the sheets in its forms in the next frame)
 	WorldLand = FLandSheet();
 	LevelLand(HomeLand);
 	UE_LOG(LogTheater, Log, TEXT("Land: %d levels of tiles, the finest %.0f map units across and the coarsest %.0f"),
@@ -4310,7 +4311,7 @@ void ACampaignMapActor::BuildWorld()
 	Clear.Init(FColor(0, 0, 0, 255), 16);
 
 	// The same paint as the map's own, with this sheet's pictures in place of the map's.
-	WorldLandMaterial = UMaterialInstanceDynamic::Create(LandMaterial->Parent, this);
+	WorldLandMaterial = UMaterialInstanceDynamic::Create(WholeLand(), this);
 	WorldLandMaterial->CopyParameterOverrides(LandMaterial);
 	DressBeyond(WorldLandMaterial);
 	WorldLandMaterial->SetVectorParameterValue(TEXT("ReliefJitter"), FLinearColor(1.0f / FMath::Max(WorldPaint.NX, 1), 1.0f / FMath::Max(WorldPaint.NY, 1), 3.0f * WorldPaint.NX, 3.0f * WorldPaint.NY));
@@ -4931,7 +4932,7 @@ void ACampaignMapActor::DressFineSheet(FFineSheet& Sheet)
 				Lie->UpdateResource();
 			}
 		}
-		Sheet.LandPaint = UMaterialInstanceDynamic::Create(LandMaterial->Parent, this);
+		Sheet.LandPaint = UMaterialInstanceDynamic::Create(WholeLand(), this); // (M_Land itself, whatever Europe's sheet wears: tc.Speed.PlainLand)
 		Sheet.LandPaint->CopyParameterOverrides(LandMaterial);
 		// (kept for the engine at once, as its pictures are: it lives through the frames between the steps)
 		Sheet.Kept.Add(Sheet.LandPaint);
@@ -5082,6 +5083,10 @@ void ACampaignMapActor::DressFineSheet(FFineSheet& Sheet)
 		Sheet.Land.Holes.Add(FBox2D(FVector2D(0.0, 0.0), FVector2D(Data.Width, Data.Height)));
 		Sheet.Land.Sink = 0.03;
 		LevelLand(Sheet.Land);
+	}
+	if (PlainLandShown > 0)
+	{
+		LayPlainLand(Sheet); // (waste, tc.Speed.PlainLand: in the leanest form of the paint that its pictures let it wear)
 	}
 	Sheet.bDressed = true;
 	Sheet.Ahead.Empty();
@@ -21351,6 +21356,7 @@ void ACampaignMapActor::UpdateForCamera(float CameraDistance, float CameraYaw, c
 	// frame's time for tiles limited, fewer could be up at the shot than before. The pre-checker's note on 0108ac6.)
 	// (And the map's own sheet stays as it is while the eye is down on the ground of another part of the world, as a fine
 	// sheet there does: see UpdateFineSheets. Europe is there whole the moment the eye comes back to it.)
+	LayPlainLand(); // (waste, tc.Speed.PlainLand: nothing unless the switch was turned)
 	const bool bHomeComing = !IsHomeOutOfView(CameraDistance, CameraFocus) && UpdateLand(HomeLand, CameraDistance, CameraFocus, false);
 	const bool bWorldComing = UpdateLand(WorldLand, CameraDistance, CameraFocus, false);
 	bLandTilesComing = bHomeComing || bWorldComing;

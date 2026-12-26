@@ -2574,6 +2574,48 @@ def build_land():
     finish(m)
 
 
+# THE LAND'S PAINT WITHOUT WHAT NEVER SHOWS (waste, 26 December 2026; tc.Speed.PlainLand; Tools/plain_paint.py). M_Land is one paint
+# for all the campaign map's land, 801 sums and 28 pictures at every point: the New World's squares, the painted rivers, the
+# tropics' canopy, straw under a blue country, each worked out over Germany too, where a number or a picture has made it nought.
+# These are build_land's own graph again, less what comes to nothing on the ground each is laid on. What is known of that ground
+# stands here, and the game lays a form only where it is so (Campaign/PlainLand.h, which reads the pictures it has painted):
+# a picture's four parts by their least and greatest, a parameter by its one value.
+# (No country's blue is marked for the New World's wheat beside it: the film look's rule, FCampaignGround::MarksCool.)
+PLAIN_LAND_UNMARKED = [(0.0, 1.0), (0.0, 1.0), (0.0, 1.0), (0.0, 114.0 / 255.0)]
+# (No square field: the picture of the fields' lie never says "no turn", red 255 and green 128. Either its red is less or its green more.)
+PLAIN_LAND_TURNED = ([(0.0, 254.0 / 255.0), (0.0, 1.0), (0.0, 1.0)], [(0.0, 1.0), (129.0 / 255.0, 1.0), (0.0, 1.0)])
+PLAIN_LANDS = {
+    # Europe's own sheet with the picture of farmland: no shake in its shading, no fringe to its woods, no plots with an edge and no
+    # hedges drawn, no painted waters, and every wood of Europe's canopy (ground of another bears no wood and has none near: HasEuropesCanopy).
+    "M_PlainLandHome": (
+        {"ReliefJitter": (0.0, 0.0, 0.0, 0.0), "WoodsFringe": 0.0, "PlotEdge": 0.0, "HedgeStrength": 0.0, "FieldBond": 0.0},
+        [{"Relief": PLAIN_LAND_UNMARKED, "Lie": turned + [(1.0, 1.0)], "Wet": [(1.0, 1.0), (1.0, 1.0), (0.0, 0.0), (0.0, 0.0)],
+          "WetInk": [(1.0, 1.0), (1.0, 1.0), (0.0, 0.0), (0.0, 0.0)]} for turned in PLAIN_LAND_TURNED]),
+    # A sheet beyond Europe with no square field on it.
+    "M_PlainLandPlots": ({}, [{"Relief": PLAIN_LAND_UNMARKED, "Lie": turned + [(0.0, 1.0)]} for turned in PLAIN_LAND_TURNED]),
+    # Any sheet.
+    "M_PlainLandWide": ({}, [{"Relief": PLAIN_LAND_UNMARKED}]),
+}
+
+
+def build_plain_land_or_tell(name):
+    """One of PLAIN_LANDS, laid only with tc.Speed.PlainLand on: without it the land wears M_Land, and the game says so. Whatever goes
+    wrong in it is told, and the rest of the content is built as before."""
+    import runpy
+    import traceback
+    try:
+        plain = runpy.run_path(os.path.join(os.path.dirname(os.path.abspath(__file__)), "plain_paint.py"))
+        numbers, pictures = PLAIN_LANDS[name]
+        plain["make"](globals(), build_land, name, numbers, pictures)
+    except Exception:
+        unreal.log_error(f"Theater Command: {name} was not built (the campaign map's land keeps M_Land):\n" + traceback.format_exc())
+        try:
+            if eal.does_asset_exist(f"{MATERIALS}/{name}"):
+                eal.delete_asset(f"{MATERIALS}/{name}")
+        except Exception:
+            unreal.log_error(f"Theater Command: and the half-built {name} could not be removed:\n" + traceback.format_exc())
+
+
 # The breakers' measures (release 2, surf on the coasts: the art director's campaign map upgrade 4, 25 November 2026;
 # tc.Map.Surf). In one place, so that the cloud's check (Tools/sea_surf) builds the material from the same numbers
 # and compares what it draws with the picture they were judged on. Distances from the shore are the Water picture's
@@ -6422,11 +6464,16 @@ REBUILD = os.environ.get("TC_REBUILD", "")
 # change to build_air_vapour or to Battle/AirVapourChip.inl.)
 # (Release 2, 26 December: M_PlainSeaAir, M_PlainSeaAirFar, M_PlainSeaAirOpen, M_PlainSeaAirOpenFar and M_PlainSeaFleet, M_StageSea
 # without the parts that come to nothing where each is laid (tc.Speed.PlainSea, Battle/PlainSea.h), the same: built once when missing.
-# They are the same sea, so whatever makes M_StageSea again makes these again:
-# TC_REBUILD=M_StageSea,M_PlainSeaAir,M_PlainSeaAirFar,M_PlainSeaAirOpen,M_PlainSeaAirOpenFar,M_PlainSeaFleet after a change to
-# build_stage_sea or to Battle/SeaFoamInk.inl. Tools/plain_sea/run.sh holds them to it.)
-for name, build in (("M_MapSurface", build_map_surface), ("M_MapShroud", build_map_shroud_or_tell), ("M_MapWoods", build_map_woods_or_tell), ("M_MapShade", build_map_shade_or_tell), ("M_MapTown", build_map_town_or_tell), ("M_LandSteel", build_land_steel_or_tell), ("M_FieldSurface", lambda: build_field_paint_or_tell("M_FieldSurface", wears=False)), ("M_FieldSteel", lambda: build_field_paint_or_tell("M_FieldSteel", grained=False)), ("M_AirPaint", build_air_paint_or_tell), ("M_AirGlass", build_air_glass_or_tell), ("M_AirTown", build_air_town_or_tell), ("M_AirVapour", build_air_vapour_or_tell), ("M_AirHull", lambda: build_air_hull_or_tell("M_AirHull", False)), ("M_AirHullInk", lambda: build_air_hull_or_tell("M_AirHullInk", True)), ("M_AirHullFar", lambda: build_air_hull_or_tell("M_AirHullFar", False, True)), ("M_AirHullFarInk", lambda: build_air_hull_or_tell("M_AirHullFarInk", True, True)), ("M_LandWorn", build_land_worn_or_tell), ("M_LandCrowd", build_land_crowd_or_tell), ("M_LandManWorn", lambda: build_land_men_worn_or_tell("M_LandManWorn", False)), ("M_LandCrowdWorn", lambda: build_land_men_worn_or_tell("M_LandCrowdWorn", True)), ("M_LandArmour", build_land_armour_or_tell), ("M_LandFarArmour", build_land_far_armour_or_tell), ("M_LandCloth", lambda: build_land_cloth_or_tell("M_LandCloth", False)), ("M_LandClothFar", lambda: build_land_cloth_or_tell("M_LandClothFar", True)), ("M_LandSurface", build_land_surface_or_tell), ("M_LandFields", lambda: build_land_surface_or_tell(rows=True)), ("M_LandTracks", lambda: build_land_surface_or_tell(tracks=True)), ("M_LandFieldTracks", lambda: build_land_surface_or_tell(rows=True, tracks=True)), ("M_LandFieldsWet", lambda: build_land_surface_or_tell(rows=True, wet=True)), ("M_LandFieldTracksWet", lambda: build_land_surface_or_tell(rows=True, tracks=True, wet=True)), ("M_LandWall", build_land_wall_or_tell), ("M_LandLeaves", build_land_leaves_or_tell), ("M_LandBoughs", build_land_boughs_or_tell), ("M_LandBoughsFilm", lambda: build_land_film_trees_or_tell("M_LandBoughsFilm", lambda: build_land_leaves("M_LandBoughsFilm", "T_LandBoughsFilm", edges=True, film=True))), ("M_LandBark", lambda: build_land_film_trees_or_tell("M_LandBark", build_land_bark)), ("M_LandShade", build_land_shade_or_tell), ("M_LandStalks", build_land_stalks_or_tell), ("M_LandFilmSky", build_land_film_sky_or_tell), ("M_LandRiver", build_land_river_or_tell), ("M_LandGrass", build_land_grass_or_tell), ("M_LandBlades", build_land_blades_or_tell), ("M_LandCloudShade", build_land_cloud_shade_or_tell), ("M_Solid", build_solid), ("M_Highlight", build_highlight), ("M_ScrewHaze", build_screw_haze_or_tell), ("M_CloudTurned", build_cloud_turned_or_tell), ("M_LandFall", build_land_fall_or_tell), ("M_Flag", build_flag), ("M_Land", build_land), ("M_Sea", build_sea), ("M_Wake", build_wake), ("M_FlakSmoke", build_flak_smoke), ("M_Beam", build_beam), ("M_FlakLit", build_flak_lit), ("M_Glow", build_glow), ("M_Cloud", build_cloud), ("M_DeckShade", build_deck_shade), ("M_StageSea", build_stage_sea), ("M_PlainSeaAir", lambda: build_stage_sea("M_PlainSeaAir", sky=False)), ("M_PlainSeaAirFar", lambda: build_stage_sea("M_PlainSeaAirFar", sky=False, caps=False)), ("M_PlainSeaAirOpen", lambda: build_stage_sea("M_PlainSeaAirOpen", sky=False, shored=False)), ("M_PlainSeaAirOpenFar", lambda: build_stage_sea("M_PlainSeaAirOpenFar", sky=False, shored=False, caps=False)), ("M_PlainSeaFleet", lambda: build_stage_sea("M_PlainSeaFleet", shored=False)), ("M_FleetSea", build_fleet_sea_or_tell), ("M_SeaFoam", build_sea_foam), ("M_SeaOil", build_sea_oil), ("M_HullWash", build_hull_wash), ("M_ShipSteel", build_ship_steel_or_tell), ("M_HitMark", build_hit_mark), ("M_UnderSea", build_under_sea), ("M_SkyDome", build_sky_dome), ("M_NightSky", build_night_sky)):
-    if REBUILD == "all" or name in REBUILD.split(",") or not eal.does_asset_exist(f"{MATERIALS}/{name}"):
+# They are the same sea, so TC_REBUILD=M_StageSea, after a change to build_stage_sea or to Battle/SeaFoamInk.inl, makes them again
+# too (MADE_FROM). Tools/plain_sea/run.sh holds them to it.)
+# (Release 2, 26 December: M_PlainLandHome, M_PlainLandPlots and M_PlainLandWide, M_Land without the parts that come to nothing on the
+# ground each is laid on (tc.Speed.PlainLand, Campaign/PlainLand.h), the same: built once when missing, and again with M_Land,
+# TC_REBUILD=M_Land, after any change to build_land. Tools/plain_land/run.sh holds them to it.)
+# What is made out of another material's builder, and is old when that one is made again.
+MADE_FROM = {**{form: "M_StageSea" for form in ("M_PlainSeaAir", "M_PlainSeaAirFar", "M_PlainSeaAirOpen", "M_PlainSeaAirOpenFar", "M_PlainSeaFleet")},
+             **{form: "M_Land" for form in PLAIN_LANDS}}
+for name, build in (("M_MapSurface", build_map_surface), ("M_MapShroud", build_map_shroud_or_tell), ("M_MapWoods", build_map_woods_or_tell), ("M_MapShade", build_map_shade_or_tell), ("M_MapTown", build_map_town_or_tell), ("M_LandSteel", build_land_steel_or_tell), ("M_FieldSurface", lambda: build_field_paint_or_tell("M_FieldSurface", wears=False)), ("M_FieldSteel", lambda: build_field_paint_or_tell("M_FieldSteel", grained=False)), ("M_AirPaint", build_air_paint_or_tell), ("M_AirGlass", build_air_glass_or_tell), ("M_AirTown", build_air_town_or_tell), ("M_AirVapour", build_air_vapour_or_tell), ("M_AirHull", lambda: build_air_hull_or_tell("M_AirHull", False)), ("M_AirHullInk", lambda: build_air_hull_or_tell("M_AirHullInk", True)), ("M_AirHullFar", lambda: build_air_hull_or_tell("M_AirHullFar", False, True)), ("M_AirHullFarInk", lambda: build_air_hull_or_tell("M_AirHullFarInk", True, True)), ("M_LandWorn", build_land_worn_or_tell), ("M_LandCrowd", build_land_crowd_or_tell), ("M_LandManWorn", lambda: build_land_men_worn_or_tell("M_LandManWorn", False)), ("M_LandCrowdWorn", lambda: build_land_men_worn_or_tell("M_LandCrowdWorn", True)), ("M_LandArmour", build_land_armour_or_tell), ("M_LandFarArmour", build_land_far_armour_or_tell), ("M_LandCloth", lambda: build_land_cloth_or_tell("M_LandCloth", False)), ("M_LandClothFar", lambda: build_land_cloth_or_tell("M_LandClothFar", True)), ("M_LandSurface", build_land_surface_or_tell), ("M_LandFields", lambda: build_land_surface_or_tell(rows=True)), ("M_LandTracks", lambda: build_land_surface_or_tell(tracks=True)), ("M_LandFieldTracks", lambda: build_land_surface_or_tell(rows=True, tracks=True)), ("M_LandFieldsWet", lambda: build_land_surface_or_tell(rows=True, wet=True)), ("M_LandFieldTracksWet", lambda: build_land_surface_or_tell(rows=True, tracks=True, wet=True)), ("M_LandWall", build_land_wall_or_tell), ("M_LandLeaves", build_land_leaves_or_tell), ("M_LandBoughs", build_land_boughs_or_tell), ("M_LandBoughsFilm", lambda: build_land_film_trees_or_tell("M_LandBoughsFilm", lambda: build_land_leaves("M_LandBoughsFilm", "T_LandBoughsFilm", edges=True, film=True))), ("M_LandBark", lambda: build_land_film_trees_or_tell("M_LandBark", build_land_bark)), ("M_LandShade", build_land_shade_or_tell), ("M_LandStalks", build_land_stalks_or_tell), ("M_LandFilmSky", build_land_film_sky_or_tell), ("M_LandRiver", build_land_river_or_tell), ("M_LandGrass", build_land_grass_or_tell), ("M_LandBlades", build_land_blades_or_tell), ("M_LandCloudShade", build_land_cloud_shade_or_tell), ("M_Solid", build_solid), ("M_Highlight", build_highlight), ("M_ScrewHaze", build_screw_haze_or_tell), ("M_CloudTurned", build_cloud_turned_or_tell), ("M_LandFall", build_land_fall_or_tell), ("M_Flag", build_flag), ("M_Land", build_land), ("M_PlainLandHome", lambda: build_plain_land_or_tell("M_PlainLandHome")), ("M_PlainLandPlots", lambda: build_plain_land_or_tell("M_PlainLandPlots")), ("M_PlainLandWide", lambda: build_plain_land_or_tell("M_PlainLandWide")), ("M_Sea", build_sea), ("M_Wake", build_wake), ("M_FlakSmoke", build_flak_smoke), ("M_Beam", build_beam), ("M_FlakLit", build_flak_lit), ("M_Glow", build_glow), ("M_Cloud", build_cloud), ("M_DeckShade", build_deck_shade), ("M_StageSea", build_stage_sea), ("M_PlainSeaAir", lambda: build_stage_sea("M_PlainSeaAir", sky=False)), ("M_PlainSeaAirFar", lambda: build_stage_sea("M_PlainSeaAirFar", sky=False, caps=False)), ("M_PlainSeaAirOpen", lambda: build_stage_sea("M_PlainSeaAirOpen", sky=False, shored=False)), ("M_PlainSeaAirOpenFar", lambda: build_stage_sea("M_PlainSeaAirOpenFar", sky=False, shored=False, caps=False)), ("M_PlainSeaFleet", lambda: build_stage_sea("M_PlainSeaFleet", shored=False)), ("M_FleetSea", build_fleet_sea_or_tell), ("M_SeaFoam", build_sea_foam), ("M_SeaOil", build_sea_oil), ("M_HullWash", build_hull_wash), ("M_ShipSteel", build_ship_steel_or_tell), ("M_HitMark", build_hit_mark), ("M_UnderSea", build_under_sea), ("M_SkyDome", build_sky_dome), ("M_NightSky", build_night_sky)):
+    if REBUILD == "all" or name in REBUILD.split(",") or MADE_FROM.get(name) in REBUILD.split(",") or not eal.does_asset_exist(f"{MATERIALS}/{name}"):
         # (a material after the 15 pinned ones is built in a try of its own: a fault in a new one never stops the
         # pinned materials, which the run before it has already written. The release 2 ocean plan, step 13)
         if name in ("M_MapSurface", "M_Solid", "M_Highlight", "M_Flag", "M_Land", "M_Sea", "M_Wake", "M_FlakSmoke",
