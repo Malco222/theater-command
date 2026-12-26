@@ -17,7 +17,7 @@ import { STACK } from './types';
 import { TRUEWATCH, trueWatchOn, watchFill } from './truewatch';
 import { NAVY, landingOpts, lookAcross, seaHold, seaPathTo, seaSearch, shipsFor } from './navy';
 import { harbourShut } from './neutralports';
-import { rivalShut } from './parley';
+import { rivalShut, truceEnding, warAgain } from './parley';
 import { hopShores, pacificGround } from './pacific';
 import { frontArmys, lineShut } from './line';
 import { descentAsks, heedsCard, holdsAshore, oddsAs } from './staff';
@@ -163,6 +163,32 @@ export function openShores(g: Game, d: string): WatchOpen[] {
   return out.sort((a, b) => worth(b.shore) - worth(a.shore) || a.shore.id - b.shore.id);
 }
 
+/**
+ * How long he has been told of each open shore (the playtest of 25 December 2026: "LANDINGS CAN SAIL FOR n OF YOUR
+ * SHORES" stood red in 40 of 52 months of America's wars, of the guards on the islands next door, and "a player learns
+ * to skip it, and then Manila falls"). As his month opens, `twc:n:<shore>` is the months running it has been told,
+ * `twc:f:<shore>` the most corps seen that could sail for it since, `twc:l:<shore>` the month it last lay open. It is
+ * news again when more could sail than were ever told (a second corps on the quay, or ships for one), and once its way
+ * has been barred for half a year (`again`); a way that opens and shuts by the month is not news each time.
+ */
+function countTold(g: Game, open: WatchOpen[]): void {
+  for (const k of Object.keys(g.flags)) {
+    if (!k.startsWith('twc:l:') || g.turn - g.flags[k] < TRUEWATCH.again) continue;
+    const id = k.slice(6);
+    for (const x of ['l', 'n', 'f']) delete g.flags[`twc:${x}:${id}`];
+  }
+  for (const o of open) {
+    const id = o.shore.id, n = g.flags[`twc:n:${id}`] ?? 0, most = g.flags[`twc:f:${id}`] ?? 0;
+    // (Asked twice in one month, as when the rule is switched off and on, a month is counted once.)
+    if (g.flags[`twc:l:${id}`] !== g.turn) g.flags[`twc:n:${id}`] = !n || o.free > most ? 1 : n + 1;
+    g.flags[`twc:f:${id}`] = Math.max(most, o.free);
+    g.flags[`twc:l:${id}`] = g.turn;
+  }
+}
+
+/** Whether a shore is news to him this month: it has been told for the table's `news` months at most. */
+const isNews = (g: Game, r: Region): boolean => (g.flags[`twc:n:${r.id}`] ?? 1) <= TRUEWATCH.news;
+
 /** The open shores kept in the save from the month's opening, in order: flags `tw:s:<i>` the shore, `tw:q:<i>` the harbour, `tw:b:<i>` whose (its place in the order of play), each plus one. */
 function kept(g: Game): { by: string; quay: Region; shore: Region }[] {
   const out: { by: string; quay: Region; shore: Region }[] = [];
@@ -182,21 +208,25 @@ const COUNT: Record<number, string> = { 2: 'two', 3: 'three', 4: 'four', 5: 'fiv
 
 /**
  * The watch's report as the player's month opens (turn.ts beginHuman, last of all; and at once when the rule is
- * switched on in his month). The shores a landing can sail for are kept for the row, the worthiest `keep` of them.
+ * switched on in his month). The shores a landing can sail for are kept for the row, the news first and then the
+ * worthiest, `keep` of them.
  * Each enemy gets one 'Coast watch' card a month, which names the harbours its forces stand in and their shores, the
  * worthiest first, leaving out any shore a card named within the last `again` months: the row carries a shore whose
  * way opens and shuts month by month, a card names it twice a year. (One card for each harbour until the long check
  * of 25 December 2026: in the month Japan went to war three harbours wrote three cards, which took both bands of the
  * month's card and left "Japan offers peace" under them.) The save keeps the month each shore was last named (flags
  * `twc:<shore>`).
- * Nothing with the switch off, and in a war nobody plays.
+ * Nothing with the switch off, and in a war nobody plays. (The shores in reach when a truce ends are marked first: they are
+ * Peace at a price's, and no matter of this switch.)
  */
 export function watchOpens(g: Game): void {
   const d = g.human;
+  if (d) markTruceShores(g);
   if (!d || !trueWatchOn(g)) return;
   for (const k of Object.keys(g.flags)) if (k.startsWith('tw:')) delete g.flags[k];
   const open = openShores(g, d);
-  open.slice(0, TRUEWATCH.keep).forEach((o, i) => {
+  countTold(g, open);
+  [...open.filter((o) => isNews(g, o.shore)), ...open.filter((o) => !isNews(g, o.shore))].slice(0, TRUEWATCH.keep).forEach((o, i) => {
     g.flags[`tw:s:${i}`] = o.shore.id + 1;
     g.flags[`tw:q:${i}`] = o.quay.id + 1;
     g.flags[`tw:b:${i}`] = g.order.indexOf(o.by) + 1;
@@ -228,30 +258,106 @@ export function watchOpens(g: Game): void {
   }
 }
 
-/**
- * The chief's red row while a landing can sail for a shore the player holds (release 2, truewatch.ts). It reads the
- * shores kept as his month opened and asks each again as the map now stands, so that a shore he has covered since
- * (a fleet on the crossing, fighters over it, a garrison that would throw the force back) leaves the row at once. A
- * press goes to the first shore, the worthiest. Null with none, and with the switch off.
- */
-export function watchRow(g: Game, nat: string): { k: string; t: string; tip: string; tone: number } | null {
-  if (!trueWatchOn(g) || nat !== g.human) return null;
-  const list = kept(g);
-  if (!list.length) return null;
-  const asked = new Map<string, { forces: Map<number, Corps[]>; sky: ReturnType<typeof skyReach>; bound: Map<number, number> } | null>();
-  const still = list.filter((x) => {
-    if (x.shore.ctrl !== nat || !g.nations[x.by]?.alive || !atWar(g, x.by, nat)) return false;
+/** A shore of the player's that a landing can still sail for as the map now stands: whose troops, from which harbour, how many corps would go, and whether he has been told of it for so long that it is no news. */
+export interface WatchStill { by: string; quay: Region; shore: Region; corps: number; old: boolean }
+
+/** The shores kept as his month opened that a landing can sail for as the map now stands: a shore he has covered since (a fleet on the crossing, fighters over it, a garrison that would throw the force back) leaves it at once. Empty with the switch off, and for anybody but the player. */
+export function stillOpen(g: Game, nat: string): WatchStill[] {
+  if (!trueWatchOn(g) || nat !== g.human) return [];
+  const asked = new Map<string, { forces: Map<number, Corps[]>; sky: ReturnType<typeof skyReach>; bound: Map<number, number> } | null>(), out: WatchStill[] = [];
+  for (const x of kept(g)) {
+    if (x.shore.ctrl !== nat || !g.nations[x.by]?.alive || !atWar(g, x.by, nat)) continue;
     let a = asked.get(x.by);
     if (a === undefined) { const S = hopShores(g, x.by); asked.set(x.by, (a = S ? { forces: freeForces(g, x.by), sky: skyReach(g, x.by), bound: keptFor(g, x.by, S) } : null)); }
-    const cs = a?.forces.get(x.quay.id);
-    return !!a && !!cs && sails(g, x.by, x.quay, cs, x.shore, a.sky, a.bound) > 0;
-  });
-  if (!still.length) return null;
-  const S = TRUEWATCH.says, shown = still.slice(0, TRUEWATCH.names);
-  const lines = shown.map((x) => watchFill(S.rowLine, { Adj: g.nations[x.by].adj, quay: harbourName(x.quay), shore: placeName(x.shore.name) })).join(' ');
+    const cs = a?.forces.get(x.quay.id), corps = a && cs ? sails(g, x.by, x.quay, cs, x.shore, a.sky, a.bound) : 0;
+    if (corps > 0) out.push({ ...x, corps, old: !isNews(g, x.shore) });
+  }
+  return out;
+}
+
+/**
+ * The chief's red row while a landing can sail for a shore the player holds (release 2, truewatch.ts), for as long as
+ * that is news to him (countTold): the shores that have lain open for longer are the standing row's (standsRow), and
+ * its tip counts them. A press goes to the first shore, the worthiest. Null with none, and with the switch off.
+ */
+export function watchRow(g: Game, nat: string, still = stillOpen(g, nat)): { k: string; t: string; tip: string; tone: number } | null {
+  const news = still.filter((x) => !x.old), olds = still.length - news.length;
+  if (!news.length) return null;
+  const S = TRUEWATCH.says, shown = news.slice(0, TRUEWATCH.names);
+  const more = `${news.length > shown.length ? watchFill(S.rowMore, { n: news.length - shown.length }) : ''}${olds ? watchFill(olds === 1 ? S.rowOldOne : S.rowOld, { n: olds }) : ''}`;
   return {
-    k: `goto:${still[0].shore.id}`, tone: 2,
-    t: still.length === 1 ? watchFill(S.rowOne, { SHORE: placeName(still[0].shore.name).toUpperCase() }) : watchFill(S.rowMany, { n: still.length }),
-    tip: watchFill(S.rowTip, { list: lines, more: still.length > shown.length ? watchFill(S.rowMore, { n: still.length - shown.length }) : '', first: placeName(still[0].shore.name) }),
+    k: `goto:${news[0].shore.id}`, tone: 2,
+    t: news.length === 1 ? watchFill(S.rowOne, { SHORE: placeName(news[0].shore.name).toUpperCase() }) : watchFill(S.rowMany, { n: news.length }),
+    tip: watchFill(S.rowTip, { list: linesOf(g, shown), more, first: placeName(news[0].shore.name) }),
   };
+}
+/** "Japanese troops at Mindoro can land on Cebu. Japanese troops at Mindoro can land on Yap." */
+const linesOf = (g: Game, list: WatchStill[]): string => list.map((x) => watchFill(TRUEWATCH.says.rowLine, { Adj: g.nations[x.by].adj, quay: harbourName(x.quay), shore: placeName(x.shore.name) })).join(' ');
+
+/**
+ * The plain row for the shores that have lain open for longer than they are news: it waits among his standing jobs,
+ * and a press opens SHORES THAT LIE OPEN (the bridge's coast-page.ts). Null with none.
+ */
+export function standsRow(g: Game, nat: string, still = stillOpen(g, nat)): { t: string; tip: string; n: number; said: string } | null {
+  const olds = still.filter((x) => x.old), S = TRUEWATCH.says;
+  if (!olds.length) return null;
+  const one = watchFill(S.oldOne, { SHORE: placeName(olds[0].shore.name).toUpperCase() }), shown = olds.slice(0, TRUEWATCH.names);
+  const names = olds.map((x) => placeName(x.shore.name)), list = allOf(names);
+  return {
+    n: olds.length, t: olds.length > 1 ? watchFill(S.oldMany, { n: olds.length }) : one.length <= 34 ? one : S.oldLong,
+    tip: watchFill(S.oldTip, { list: linesOf(g, shown), more: olds.length > shown.length ? watchFill(S.rowMore, { n: olds.length - shown.length }) : '' }),
+    said: watchFill(olds.length > 1 ? S.oldSaid : S.oldSaidOne, { list }),
+  };
+}
+
+/** The strength of the player's troops in the field at a shore, forts and town guards left out. */
+const fieldAt = (g: Game, r: Region): number => friendlyUnits(g, r, g.human!).filter((c) => c.kind !== 'fort').reduce((n, c) => n + c.divs * c.str, 0);
+
+/**
+ * (The replay of the mended peace, 26 December 2026, find 2: "8 TRUCES END IN JUNE" said when and not where, and the
+ * months after they ran out Soviet and Australian troops stood in Etorofu and Paramushiro, where nobody was.) As the
+ * player's month opens, for each country whose truce with him ends within the months its row stands (parley.ts
+ * truceEnding): the shores of his that hold less than `thin` divisions and that its troops could reach from a harbour
+ * in its hands, were it war again today, by the ways his ships would leave open. Kept in the save as marks
+ * `ts:<country>:<shore>`, so that the list and PEACE TALKS read them for nothing. It asks what lies in reach and not
+ * what can sail today, as the watch does: that staff has the truce's last months to bring its corps up. Nothing with
+ * Peace at a price off, and for a country with no troopships.
+ */
+function markTruceShores(g: Game): void {
+  for (const k of Object.keys(g.flags)) if (k.startsWith('ts:')) delete g.flags[k];
+  const due = truceEnding(g).flatMap((x) => x.nats).filter((n) => g.nations[n].sealift > 0);
+  if (!due.length) return;
+  const weak = g.regions.filter((r) => r.ctrl === g.human && r.seas.length > 0 && fieldAt(g, r) < TRUEWATCH.thin);
+  if (!weak.length) return;
+  const war = warAgain(g, due), range = NAVY.landing.range;
+  for (const by of due) {
+    // (Harbours on the same seas have the same ways: one search for them all.)
+    const asked = new Set<string>(), left = new Set(weak);
+    for (const q of war.regions) {
+      if (q.ctrl !== by || !q.port || !q.seas.length || harbourShut(war, by, q)) continue;
+      const seas = [...q.seas].sort().join();
+      if (asked.has(seas)) continue;
+      asked.add(seas);
+      const from = seaSearch(war, by, q, { max: range });
+      for (const r of left) if (seaPathTo(from, r)) { g.flags[`ts:${by}:${r.id}`] = 1; left.delete(r); }
+      if (!left.size) break;
+    }
+  }
+}
+
+/**
+ * The shores marked as the month opened (markTruceShores) that these countries' troops could reach and that are still
+ * his and still all but empty: the worthiest first, those nobody holds before the others, and a sentence that names
+ * them. Null with none.
+ */
+export function truceShores(g: Game, nats: string[]): { shores: Region[]; line: string } | null {
+  if (!g.human) return null;
+  const S = TRUEWATCH.says, worth = (r: Region): number => 2 * r.vp + r.fac + (r.cap ? 8 : 0) + (r.port ? 1 : 0);
+  const all = g.regions.filter((r) => r.ctrl === g.human && nats.some((n) => g.flags[`ts:${n}:${r.id}`]) && fieldAt(g, r) < TRUEWATCH.thin).sort((a, b) => worth(b) - worth(a) || a.id - b.id);
+  if (!all.length) return null;
+  const bare = all.filter((r) => fieldAt(g, r) < 0.05), thin = all.filter((r) => !bare.includes(r));
+  const named = (rs: Region[]): string => allOf([...rs.slice(0, TRUEWATCH.keep).map((r) => placeName(r.name)), ...(rs.length > TRUEWATCH.keep ? [`${rs.length - TRUEWATCH.keep} more`] : [])]);
+  const who = nats.length > 1 ? S.truceTheir : watchFill(S.truceIts, { Adj: g.nations[nats[0]].adj });
+  const says = watchFill(bare.length && thin.length ? S.truceBoth : bare.length ? S.truceBare : S.truceThin, { bare: named(bare), thin: named(thin) });
+  return { shores: [...bare, ...thin], line: `${who} ${says}` };
 }

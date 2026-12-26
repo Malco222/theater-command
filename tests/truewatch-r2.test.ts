@@ -18,11 +18,11 @@ import { startOpen } from '../src/campaign/staff';
 import { TRUEWATCH, setTrueWatch, trueWatchOn, trueWatchSays, trueWatchSet, watchFill } from '../src/campaign/truewatch';
 import { beginHuman, humanUp, stepAI } from '../src/campaign/turn';
 import type { Corps, Game, Headline } from '../src/campaign/types';
-import { openShores, watchOpens, watchRow } from '../src/campaign/watchnow';
+import { openShores, standsRow, stillOpen, watchOpens, watchRow } from '../src/campaign/watchnow';
 
 interface Row { k: string; t: string; tip: string; tone?: number }
 const TC = (globalThis as unknown as { TC: {
-  start(o: Record<string, unknown>): unknown; load(text: string): unknown; view(): { trueWatch: boolean; todo: Row[] }; save(): { text: string };
+  start(o: Record<string, unknown>): unknown; load(text: string): unknown; view(): { trueWatch: boolean; todo: Row[] }; save(): { text: string }; page(id: string): { title: string; headline: string; note: string; sections: { heading: string; rows: { nat: string; title: string; lines: string[]; tones?: string[]; buttons: { label: string; act: string }[] }[] }[] } | null;
   act(a: string): { ok: boolean; note: string; view: { trueWatch: boolean } }; r2Ship(acts: string[]): unknown;
 } }).TC;
 
@@ -60,6 +60,16 @@ const names = (g: Game): string[] => openShores(g, 'USA').map((o) => `${o.quay.n
 const cards = (g: Game): Headline[] => g.headlines.filter((h) => h.warn === 'Coast watch');
 const marks = (g: Game): string[] => Object.keys(g.flags).filter((k) => k === 'truewatch' || k.startsWith('tw:') || k.startsWith('twc:'));
 const watchRows = (rows: Row[]): Row[] => rows.filter((r) => / CAN SAIL FOR /.test(r.t));
+
+/** A force brought up to that harbour and kept for that shore alone: one open shore. */
+const only = (g: Game, at: string, shore: string): Corps => {
+  const c = put(g, 'JAP', at);
+  c.hold = true;
+  g.flags[`st:hopUp:${c.id}`] = g.turn;
+  g.flags[`st:hopFor:${c.id}`] = g.byName[shore].id + 1;
+  return c;
+};
+const guamOnly = (g: Game): Corps => only(g, 'Kwajalein', 'Guam');
 
 describe('the coast watch reports real sailings: the switch', () => {
   it('is off in a new war, goes on and off by its act in any month, and off leaves the save as it was', () => {
@@ -192,15 +202,6 @@ describe('a shore a landing can sail for as things stand', () => {
 });
 
 describe('the card and the red row', () => {
-  /** A force brought up to that harbour and kept for that shore alone: one open shore. */
-  const only = (g: Game, at: string, shore: string): Corps => {
-    const c = put(g, 'JAP', at);
-    c.hold = true;
-    g.flags[`st:hopUp:${c.id}`] = g.turn;
-    g.flags[`st:hopFor:${c.id}`] = g.byName[shore].id + 1;
-    return c;
-  };
-  const guamOnly = (g: Game): Corps => only(g, 'Kwajalein', 'Guam');
 
   it('as the month opens an open shore gets a card that names the harbour, the force and what would hold it off', () => {
     const g = war();
@@ -278,7 +279,7 @@ describe('the card and the red row', () => {
     watchOpens(g);
     expect(cards(g).length).toBe(n);
     expect(watchRow(g, 'USA')?.t).toBe(watchFill(S.rowOne, { SHORE: 'GUAM' }));
-    // (Barred for a month: the force is gone, and the row with it. Back the month after: the row again, no card.)
+    // (Barred for a month: the force is gone, and the row with it. Back the month after, no card and no news: its plain row.)
     g.turn++;
     removeCorps(g, c);
     watchOpens(g);
@@ -287,7 +288,7 @@ describe('the card and the red row', () => {
     guamOnly(g);
     watchOpens(g);
     expect(cards(g).length).toBe(n);
-    expect(watchRow(g, 'USA')).not.toBeNull();
+    expect([watchRow(g, 'USA'), standsRow(g, 'USA')?.t]).toEqual([null, 'GUAM STILL LIES OPEN']);
     g.turn = WAR + TRUEWATCH.again;
     watchOpens(g);
     expect(cards(g).length).toBe(n + 1);
@@ -388,6 +389,122 @@ describe('the card and the red row', () => {
     expect(watchRows(TC.view().todo).map((r) => r.t)).toEqual(['A LANDING CAN SAIL FOR GUAM']);
     const now = loadGame(TC.save().text)!;
     expect(cards(now).filter((h) => h.turn === now.turn && h.region === now.byName.Guam.id).length).toBe(1);
+  });
+});
+
+// The playtest of 25 December 2026, second half, find 2: "LANDINGS CAN SAIL FOR n OF YOUR SHORES" stood red in 40 of 52
+// months of America's wars, for the guards on the islands next door, "and a player learns to skip it".
+describe('a shore that lies open month after month', () => {
+  /** So many months pass with nothing changed on the map, the watch asked as each opens. */
+  const months = (g: Game, n = 1): void => { for (let i = 0; i < n; i++) { g.turn++; watchOpens(g); } };
+  const olds = (g: Game): string[] => stillOpen(g, 'USA').filter((x) => x.old).map((x) => x.shore.name);
+
+  it('is red for two months, then a plain row among the standing jobs that opens the page of open shores', () => {
+    const g = war();
+    guamOnly(g);
+    watchOpens(g);
+    expect([watchRow(g, 'USA')?.tone, standsRow(g, 'USA')]).toEqual([2, null]);
+    months(g, TRUEWATCH.news - 1);
+    expect([watchRow(g, 'USA')?.tone, standsRow(g, 'USA')]).toEqual([2, null]);
+    months(g);
+    expect(watchRow(g, 'USA')).toBeNull();
+    const row = standsRow(g, 'USA')!;
+    expect([row.t, row.n]).toEqual(['GUAM STILL LIES OPEN', 1]);
+    expect(row.tip).toContain('Japanese troops at Kwajalein can land on Guam.');
+    expect(row.said).toBe('a landing can still sail for Guam (SHORES THAT LIE OPEN)');
+    TC.load(saveGame(g));
+    const todo = TC.view().todo;
+    expect(watchRows(todo)).toEqual([]);
+    const last = todo[todo.length - 1];
+    if (last.k === 'page:coast') expect([last.t, last.tone]).toEqual(['GUAM STILL LIES OPEN', undefined]);
+    else { expect(last.t).toMatch(/^\d+ (STANDING JOBS|CHORES WAIT)$/); expect(last.tip).toContain('a landing can still sail for Guam (SHORES THAT LIE OPEN)'); }
+    const p = TC.page('coast')!;
+    expect([p.title, p.headline]).toEqual(['SHORES THAT LIE OPEN', S.pageHeadOne]);
+    expect(p.sections.map((x) => x.heading)).toEqual([S.pageOld]);
+    const [guam] = p.sections[0].rows;
+    expect([guam.nat, guam.title, guam.lines, guam.buttons.map((b) => b.act)]).toEqual(['JAP', 'Guam', ['Japanese troops at Kwajalein can land there: one corps could sail.', 'You have one corps there, less than one division, too few to throw them back.'], [`goto:region:${g.byName.Guam.id}`]]);
+    expect(guam.tones).toHaveLength(guam.lines.length);
+  });
+
+  it('is news again the month more of them could sail, and not when fewer could', () => {
+    const g = war();
+    const first = guamOnly(g);
+    watchOpens(g);
+    months(g, 4);
+    expect([watchRow(g, 'USA'), olds(g)]).toEqual([null, ['Guam']]);
+    // A second corps on the quay, for the same shore: red again, for two months more.
+    const second = put(g, 'JAP', 'Kwajalein');
+    for (const k of ['hopFor', 'hopUp']) if (g.flags[`st:${k}:${first.id}`] !== undefined) g.flags[`st:${k}:${second.id}`] = g.flags[`st:${k}:${first.id}`];
+    months(g);
+    expect(g.flags[`twc:f:${g.byName.Guam.id}`]).toBeGreaterThan(1);
+    expect(watchRow(g, 'USA')?.t).toBe('A LANDING CAN SAIL FOR GUAM');
+    months(g, 2);
+    expect(watchRow(g, 'USA')).toBeNull();
+    // It sails off again, and comes back: he was told of two.
+    removeCorps(g, second);
+    months(g);
+    expect([watchRow(g, 'USA'), olds(g)]).toEqual([null, ['Guam']]);
+    const third = put(g, 'JAP', 'Kwajalein');
+    for (const k of ['hopFor', 'hopUp']) if (g.flags[`st:${k}:${first.id}`] !== undefined) g.flags[`st:${k}:${third.id}`] = g.flags[`st:${k}:${first.id}`];
+    months(g);
+    expect(watchRow(g, 'USA')).toBeNull();
+  });
+
+  it('a way that opens and shuts by the month is one story; barred for half a year, it is a new one', () => {
+    const g = war(), c = guamOnly(g);
+    watchOpens(g);
+    months(g, 3);
+    removeCorps(g, c);
+    months(g, 2);
+    expect([watchRow(g, 'USA'), standsRow(g, 'USA')]).toEqual([null, null]);
+    const back = guamOnly(g);
+    months(g);
+    expect([watchRow(g, 'USA'), olds(g)]).toEqual([null, ['Guam']]);
+    removeCorps(g, back);
+    months(g, TRUEWATCH.again);
+    expect(marks(g).filter((k) => /^twc:[lnf]:/.test(k))).toEqual([]);
+    guamOnly(g);
+    months(g);
+    expect(watchRow(g, 'USA')?.tone).toBe(2);
+  });
+
+  it('news keeps its place where more shores lie open than the list keeps, and the red row says how many are old', () => {
+    const g = war();
+    guamOnly(g);
+    watchOpens(g);
+    months(g, 3);
+    put(g, 'JAP', 'Paramushiro');
+    months(g);
+    const all = stillOpen(g, 'USA'), row = watchRow(g, 'USA')!;
+    expect(all).toHaveLength(TRUEWATCH.keep);
+    expect(all.every((x) => !x.old)).toBe(true);
+    expect(row.t).toBe(watchFill(S.rowMany, { n: TRUEWATCH.keep }));
+    // With one new and one old, each has its own row and the red one counts the other.
+    const h = war();
+    const north = only(h, 'Paramushiro', 'Attu');
+    watchOpens(h);
+    months(h, 2);
+    expect(watchRow(h, 'USA')).toBeNull();
+    guamOnly(h);
+    months(h);
+    expect(watchRow(h, 'USA')!.t).toBe('A LANDING CAN SAIL FOR GUAM');
+    expect(watchRow(h, 'USA')!.tip).toContain(S.rowOldOne.trim());
+    expect(standsRow(h, 'USA')!.t).toBe('ATTU STILL LIES OPEN');
+    expect(north.dead).toBeFalsy();
+    TC.load(saveGame(h));
+    expect(TC.page('coast')!.sections.map((x) => [x.heading, x.rows.map((r) => r.title)])).toEqual([[S.pageNews, ['Guam']], [S.pageOld, ['Attu']]]);
+  });
+
+  it('asked twice in one month, a month is counted once; the page is empty with nothing open and gone with the switch off', () => {
+    const g = war(), c = guamOnly(g);
+    watchOpens(g); watchOpens(g); watchOpens(g);
+    expect(g.flags[`twc:n:${g.byName.Guam.id}`]).toBe(1);
+    removeCorps(g, c);
+    TC.load(saveGame(g));
+    const p = TC.page('coast')!;
+    expect([p.headline, p.note, p.sections]).toEqual([S.pageHeadNone, '', []]);
+    TC.act('truewatchrule:off');
+    expect(TC.page('coast')).toEqual({ ok: false });
   });
 });
 

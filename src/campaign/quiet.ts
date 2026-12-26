@@ -143,6 +143,8 @@ export const QUIET_ROWS: QuietRowClass[] = [
   // a run in the months its row comes: once a way round it is found, and again after half a year.
   { id: 'still', k: '^page:moves$', t: '^YOUR FRONT STANDS STILL$', key: 'list', by: 'there', why: '{tip}.' },
   { id: 'road', k: '^siege:', t: '', key: 'list', by: 'title', why: '{t}.' },
+  // (watchnow.ts) Shores a landing could sail for months ago already: the red row stopped the run when each was news.
+  { id: 'shores-old', k: '^page:coast$', t: '', key: null, by: 'there', why: '' },
   // (The third playtest of 24 December 2026, find 1; reserves.ts.) Corps that wait in the rear stand on the list for as long
   // as he leaves them: a chore, so it stops no run, and it is told once among the months he did not see.
   { id: 'reserves', k: '^page:moves$', t: ' WAIT IN THE REAR$', key: null, by: 'there', why: '', told: '{t} (MOVE THE ARMY sends them up).' },

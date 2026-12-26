@@ -1271,6 +1271,22 @@ export function truceRanOut(g: Game, a: string, b: string): boolean {
 export interface TruceEnding { turn: number; date: string; left: number; nats: string[]; /** The first of them as a title names it: no article. */ title: string; names: string; back: string[]; line: string }
 
 /**
+ * The game as it would stand were the truces between the player and these countries over and the war come again today:
+ * for reading only (the coast watch asks it what shores of his they could land on, watchnow.ts). Its own list of the
+ * countries, of whom each is at war with, and of the marks; everything else is the game's own and must not be written to.
+ */
+export function warAgain(g: Game, nats: string[]): Game {
+  const me = g.human!, nations = { ...g.nations }, flags = { ...g.flags }, foes = nats.filter((n) => !atWar(g, me, n));
+  nations[me] = { ...g.nations[me], atWar: [...g.nations[me].atWar, ...foes] };
+  for (const n of foes) {
+    nations[n] = { ...g.nations[n], atWar: [...g.nations[n].atWar, me] };
+    delete flags[tKey(me, n)];
+    delete flags[tKey(principal(g, me), principal(g, n))];
+  }
+  return { ...g, nations, flags };
+}
+
+/**
  * (The playtest of 25 December 2026: "The truce's end comes without a word. Britain with its dominions, the Netherlands
  * and the Soviet Union all came back the month it ran out; no row in his list the months before.") The truces of the
  * player's that run out soon, for his list: when, with whom, and which of them have allies still at war with him, for

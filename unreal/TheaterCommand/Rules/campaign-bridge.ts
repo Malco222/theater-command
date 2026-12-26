@@ -202,7 +202,7 @@ import { groundedOn, groundedSays, groundedSet, setGrounded } from '../../../src
 import { CEDE, cedeSays, cedeSet, setCede } from '../../../src/campaign/cedepeace';
 import { DECKSWAIT, decksWait, decksWaitSays, decksWaitSet, setDecksWait } from '../../../src/campaign/deckswait';
 import { decksRow } from '../../../src/campaign/deckstaff';
-import { setTrueWatch, trueWatchSays, trueWatchSet } from '../../../src/campaign/truewatch';
+import { TRUEWATCH, setTrueWatch, trueWatchSays, trueWatchSet } from '../../../src/campaign/truewatch';
 import { backNearFight, backOnPatrol, backOverSea, groundRow, restingMissed, standDownQuiet } from '../../../src/campaign/groundstaff';
 import { ARMCLOCK, armArrives, armclockSet, setArmclock } from '../../../src/campaign/armclock';
 import { ANYTHING, SANDBOX, noScript, noscriptSet, rivalOn, rivalSet, setRival } from '../../../src/campaign/noscript';
@@ -245,6 +245,7 @@ import { aroundHalf, stillRow, stillTold, stoodStill, waysRound, type Way } from
 import { GROUND_ROW, attackHalf, attacksRow, forgetOpened, strike, type Struck } from './moves-attacks';
 import { landNow, shoreHalf } from './moves-shores';
 import { reservesOf, sendNewCorps } from '../../../src/campaign/reserves';
+import { coastPage } from './coast-page';
 import { everyMonthRow, movesAct, movesPage, movesRow, sendKept, sendMonth, type PageHalf } from './moves-page';
 import { keepTowns, planPart, repairButton, townRows, townsKept, townsMonth } from './every-month';
 import { seaWaitRow } from './moves-sea';
@@ -304,7 +305,7 @@ import { seaWhat, seaWhere } from '../../../src/campaign/sea-words';
 import { sailFirst } from '../../../src/campaign/navy';
 // (the island playtest of 25 December 2026: what a fleet weighs in the sea behind a beach, for the landing card's cure)
 import { fleetPower } from '../../../src/campaign/navy';
-import { watchOpens, watchRow } from '../../../src/campaign/watchnow';
+import { standsRow, stillOpen, truceShores, watchOpens, watchRow } from '../../../src/campaign/watchnow';
 import { YIELD_ODDS, fights } from '../../../src/campaign/game';
 import { harbourName } from '../../../src/campaign/towns';
 import { patrolLoss } from '../../../src/campaign/seapatrol';
@@ -7812,7 +7813,11 @@ function peacePage(s: Game): Page | null {
     // (The bar under the words: the months counted of the months wanted, full only where it will sign today.)
     return { nat: c.nat, title: c.name, lines, tones, buttons: [button, ...pay], meter: c.signs ? 1 : Math.min(c.n, c.of - 1) / c.of };
   });
-  const truces: PageRow[] = v.truces.map((t) => ({ nat: t.nat, title: t.name, lines: [t.line], tones: [''], buttons: [] }));
+  // (watchnow.ts) A truce in its last months: the shores of his that country could land on the day it is over, and a way to look at the first.
+  const truces: PageRow[] = v.truces.map((t) => {
+    const at = truceShores(s, [t.nat]);
+    return { nat: t.nat, title: t.name, lines: [t.line, ...(at ? [at.line] : [])], tones: ['', ...(at ? ['amber'] : [])], buttons: at ? [{ label: 'GO THERE', act: `goto:region:${at.shores[0].id}`, ok: true, tip: 'Looks at the place on the map.' }] : [] };
+  });
   // (The playtest by hand of 25 December 2026.) Enemies near their end with whom there are no talks: the line alone,
   // in green, with nothing to ask. And an enemy about to give up is the room's headline, where nobody will sign today:
   // it stood last of seven lines under "Nobody you are fighting will talk yet".
@@ -8099,7 +8104,10 @@ function truceRows(s: Game): TodoRow[] {
     const MONTH = E.date.split(' ')[0].toUpperCase(), NAME = E.title.toUpperCase();
     const one = parleyWords(P.endChip, { NAME, MONTH });
     const t = E.nats.length > 1 ? parleyWords(P.endChipMany, { n: E.nats.length, MONTH }) : one.length <= 34 ? one : parleyWords(P.endChipShort, { MONTH });
-    return { k: 'page:peace', t, tip: `${E.line} ${P.endPress}`, tone: E.left === 1 && E.back.length ? 2 : 1 };
+    // (watchnow.ts) And where they could land on him the day it is over.
+    let where = '';
+    try { const at = truceShores(s, E.nats); if (at) where = ` ${at.line}`; } catch { /* the row stands without the shores */ }
+    return { k: 'page:peace', t, tip: `${E.line}${where} ${P.endPress}`, tone: E.left === 1 && E.back.length ? 2 : 1 };
   });
 }
 
@@ -8324,7 +8332,7 @@ function todoFold(s: Game, listed: TodoRow[]): { k: string; t: string; tip: stri
   // (Release 2; the campaign playtest of 22 December 2026, find A.) A standing job he has left as it is for three months
   // running goes to the foot of the list, and two or more of them wait there as one quiet row: so a row that is new
   // this month is the one that shows. Nothing is hidden: the row's hover names each, and a press opens the first.
-  const stale = rows.filter((r) => r.cls && !r.tone && !r.stays && (todoStood[r.cls] ?? 0) > TODO_STALE);
+  const stale = rows.filter((r) => r.cls && !r.tone && !r.stays && (r.stood || (todoStood[r.cls] ?? 0) > TODO_STALE));
   const fresh = rows.filter((r) => !stale.includes(r));
   if (fresh.length + Math.min(1, stale.length) > TODO_SHOWN) {
     // (The playtest of 24 December 2026, find 5.) More rows than the screen draws: the standing chores become one row at
@@ -8349,7 +8357,7 @@ function todoFold(s: Game, listed: TodoRow[]): { k: string; t: string; tip: stri
   if (stale.length === 1) return [...fresh, stale[0]].map(plain);
   return [...fresh.map(plain), {
     k: stale[0].k, t: `${stale.length} STANDING JOBS`,
-    tip: `Left as they are for ${inWords(TODO_STALE)} months or more, so they wait here together: ${saidOf(stale)}. A press opens the first.`,
+    tip: `Left as they are for ${inWords(stale.some((r) => r.stood) ? TRUEWATCH.news : TODO_STALE)} months or more, so they wait here together: ${saidOf(stale)}. A press opens the first.`,
   }];
 }
 
@@ -8375,7 +8383,7 @@ function todoTone(s: Game, r: Pick<TodoRow, 'k' | 't' | 'tone'>): number {
 }
 
 /** A row of the chief's list as the bridge makes it: `cls` marks a standing job, by its kind, `n` is the job's number where it has one, and `said` is the job inside a sentence. `chore` says when a plain row may share one with others where the list is longer than the screen: 1 a standing chore (as every `cls` is), 2 something left idle, 3 the last of these to join it. */
-interface TodoRow { k: string; t: string; tip: string; tone?: number; cls?: string; n?: number; said?: string; chore?: 1 | 2 | 3; /** (aims.ts) His next aim's row: it stands only while the list has room for it. */ spare?: boolean; /** (moves-page.ts) A row that takes no place on a full list, as the empty offices of the cabinet: it waits, or joins the chores that share a row (todoRoom). */ late?: boolean; /** (forgotten.ts) Which of two rows of one title it is, for the quiet run (quiet.ts QuietRow). */ sort?: string; /** A standing job that costs him more each month it is left: it keeps a row of its own, however long it stands. */ stays?: boolean; /** A row that only offers something (open enemy ground, a town to build in, an idle design team, an aim): while his country burns it stands after every other (todoFold). */ offer?: boolean }
+interface TodoRow { k: string; t: string; tip: string; tone?: number; cls?: string; n?: number; said?: string; chore?: 1 | 2 | 3; /** (aims.ts) His next aim's row: it stands only while the list has room for it. */ spare?: boolean; /** (moves-page.ts) A row that takes no place on a full list, as the empty offices of the cabinet: it waits, or joins the chores that share a row (todoRoom). */ late?: boolean; /** (forgotten.ts) Which of two rows of one title it is, for the quiet run (quiet.ts QuietRow). */ sort?: string; /** A standing job that costs him more each month it is left: it keeps a row of its own, however long it stands. */ stays?: boolean; /** (watchnow.ts standsRow) A standing job that has already been told him for its months under another row: it waits with the folded ones from the first. */ stood?: boolean; /** A row that only offers something (open enemy ground, a town to build in, an idle design team, an aim): while his country burns it stands after every other (todoFold). */ offer?: boolean }
 
 /**
  * As his month opens: which standing jobs the list shows him, and for how many months running (todoStood). One that is
@@ -9053,7 +9061,12 @@ function todoRows(s: Game): TodoRow[] {
   // wait for him: amber, and a press opens that fleet's aircraft. Gone once he has planned the strike. Only in his own month.
   try { const row = humanUp(s) ? inPicture(s, 'decks wait', () => decksRow(s, me.id)) : null; if (row) out.push(row); } catch { /* the list stands without the row */ }
   // (Release 2, truewatch.ts) A landing that can sail for a shore of his as things stand: red, and a press goes to the shore. A shore he has covered since his month opened has left it.
-  try { const row = watchRow(s, me.id); if (row) out.push(row); } catch { /* the list stands without the row */ }
+  // (The playtest of 25 December 2026: red in 40 of 52 months.) One that has lain open for longer than it is news is a standing job from the first, and a press opens the page that lists them.
+  try {
+    const still = stillOpen(s, me.id), row = watchRow(s, me.id, still), old = standsRow(s, me.id, still);
+    if (row) out.push(row);
+    if (old) out.push({ k: 'page:coast', cls: 'coast', stood: true, ...old });
+  } catch { /* the list stands without the row */ }
   // (Release 2, takenheld.ts) Ground of his that nobody holds goes back to its people: a press goes where one corps would hold the most of it.
   const thin = takenRow(s);
   if (thin) out.push({ k: `goto:${thin.reg}`, tone: thin.tone, t: thin.t, tip: thin.tip });
@@ -13124,7 +13137,7 @@ function page(id: string, region = -1) {
     : id === 'offers' ? offersPage(s) : id === 'abroad' ? abroadPage(s) : id === 'peace' ? peacePage(s) : id === 'annex' ? annexPage(s) : id === 'patience' ? patiencePage(s) : id === 'south' ? southPage(s) : id === 'occupied' ? occupiedPage(s, humanUp(s) && !onEve(s)) : id === 'weather' ? weatherPage(s, humanUp(s) && !onEve(s)) : id === 'bread' ? breadPage(s, humanUp(s) && !onEve(s))
     : id === 'goods' ? goodsPage(s, humanUp(s) && !onEve(s))
     : id === 'moves' ? movesPage(s, humanUp(s) && !onEve(s), region, goalTownsNear(s), ...frontHalves(s, humanUp(s) && !onEve(s)))
-    : id === 'oil' ? stockPage(s, 'oil') : id === 'supplies' ? stockPage(s, 'sup') : null;
+    : id === 'oil' ? stockPage(s, 'oil') : id === 'supplies' ? stockPage(s, 'sup') : id === 'coast' ? coastPage(s) : null;
   // (Release 2, atom.ts) THE ATOMIC PROJECT opened with a bomb in hand: the chip under END THE MONTH has done its work.
   if (p && id === 'atom' && s.human) { const a = s.nations[s.human]?.atom; if (a && (a.bombs ?? 0) > 0) a.seen = s.turn; }
   // An air group's row carries a large picture of its own machine, wherever the row is of an air group by name:
