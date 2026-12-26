@@ -654,13 +654,6 @@ template <class T> T* GetDefault()
 	static T D;
 	return &D;
 }
-struct FIntRect
-{
-	FIntPoint Min, Max;
-	FIntRect() {}
-	FIntRect(FIntPoint A, FIntPoint B) : Min(A), Max(B) {}
-	FIntRect(int32 a, int32 b, int32 c, int32 d) : Min(a, b), Max(c, d) {}
-};
 struct FVector4
 {
 	double X = 0, Y = 0, Z = 0, W = 1;

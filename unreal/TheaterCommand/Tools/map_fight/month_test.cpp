@@ -119,7 +119,7 @@ namespace
 	}
 }
 
-void ACampaignPlayerController::ShowWar(const FCampaignView& View, const TArray<FCorpsMove>& Marches)
+void ACampaignPlayerController::ShowWar(const FCampaignView& View, const TArray<FCorpsMove>& Marches, const void*, bool)
 {
 	++Laid;
 	Map->ShowArmies(View, Marches, nullptr);

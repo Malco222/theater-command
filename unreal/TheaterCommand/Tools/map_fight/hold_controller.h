@@ -75,6 +75,9 @@ struct FFaceOff
 	int32 Region = INDEX_NONE;
 };
 
+// (tc.Speed.RestSpread, where the sources have it: off as it comes, and what it does is Tools/rest_spread's to prove)
+inline TAutoConsoleVariable<int32> CVarRestSpread(TEXT("tc.Speed.RestSpread"), 0, TEXT(""));
+
 class ACampaignPlayerController : public APlayerController
 {
 public:
@@ -110,7 +113,7 @@ public:
 	FWatchFight WatchFight;
 	FWatchBack WatchBack;
 	static FString HeadThe(const FString& Name) { return Name; }
-	int32 WatchFightDue = INDEX_NONE, WatchIndex = 0, NearShown = 0, NearLeftOut = 0, TakeRegion = INDEX_NONE;
+	int32 WatchFightDue = INDEX_NONE, WatchIndex = 0, NearShown = 0, NearCount = 0, NearLeftOut = 0, TakeRegion = INDEX_NONE;
 	bool bWatchNear = false, bWatchEvery = false, bWatchAll = true, bEnemyMoves = true, bAlliesThisWatch = true, bArrowsGrowing = false;
 	double WatchNext = 0.0, ArrowsSince = 0.0;
 	float WatchReturnZoom = 0.5f;
@@ -136,7 +139,14 @@ public:
 	void ClearStepArrows();
 	void SkipWatching();
 	// (month_test.cpp's)
-	void ShowWar(const FCampaignView& View, const TArray<FCorpsMove>& Marches);
+	void ShowWar(const FCampaignView& View, const TArray<FCorpsMove>& Marches, const void* Taken = nullptr, bool bRestLater = false);
+	struct FMonthLaid
+	{
+		bool bOn = false, bStop = false;
+	};
+	FMonthLaid MonthLaid;
+	int32 RestStop = INDEX_NONE;
+	bool SpreadsRest() const { return false; }
 	void FinishMonth();
 	void Notify(const FString& Text, double Seconds);
 	void Remember(const TArray<FSinking>& Sinkings) {}
