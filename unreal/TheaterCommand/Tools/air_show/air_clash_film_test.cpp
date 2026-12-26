@@ -6,14 +6,15 @@
 // then this row, at the player's own pace) and measures:
 // - the films: one a battle at the most; how long each part of it is, and all of it;
 // - the picture on every frame: the one gone in with, large, and the one he goes for; the bomber while the eye is beside her,
-//   and he who comes at her until he is past; and the formation as it ends; no cloud between, clear of the ground;
+//   and he who comes at her until he is past; an engine of hers set on fire, soon seen past her body; and the formation as it
+//   ends; no cloud between, clear of the ground;
 // - the eye: a cut to each take but the last, no other; no jolt, no fast turn; no aircraft near it;
 // - his hand: none begun while it was on the camera a moment ago; one ended at once by it, and no more that battle; none
 //   with the bomb run's own eye;
-// - with --high: the raid drawn at its real height (the row flyHighRaid), the same again;
+// - with --high: the raid drawn at its real height (the row flyHighRaid), the same again; with --mixed, some boxes higher;
 // - with --source <Source/TheaterCommand>: the row and the scene's hooks, read from its source (it cannot be built here).
 //
-// Usage: air_clash_film_test [--high] [--least N] [--list] <recording.json> ...   (N: a whole film in so many at the least)
+// Usage: air_clash_film_test [--high | --mixed] [--least N] [--list] <recording.json> ...   (N: a whole film in so many at the least)
 //        air_clash_film_test --source <Source/TheaterCommand>
 // Exit 1 on a failure.
 
@@ -88,8 +89,20 @@ namespace
 	}
 
 	/** A film as it was seen. */
+	/** Whether her body (a twentieth of her span to each side of its middle line: 1.6 m for a Lancaster) is between an eye and the engine that burns on her. */
+	bool Hidden(const AirShow::PlaneOut& Her, const Vec& Eye)
+	{
+		const double Up = Her.Pitch * Pi / 180.0, East = Her.Heading * Pi / 180.0, Low = Her.Bank * Pi / 180.0;
+		const Vec Nose(std::sin(East) * std::cos(Up), std::cos(East) * std::cos(Up), std::sin(Up)), Flat(std::cos(East), -std::sin(East), 0.0), Over = Flat.Cross(Nose);
+		const Vec Right = Flat * std::cos(Low) - Over * std::sin(Low), Top = Over * std::cos(Low) + Flat * std::sin(Low), Off = Eye - Her.At;
+		const double Y = Off.Dot(Right), T = Her.Burns.Y / (Her.Burns.Y - Y);
+		return Her.Burns.Y * Y < 0.0 && std::fabs(Her.Burns.Z + (Off.Dot(Top) - Her.Burns.Z) * T) < 0.052 * Her.Span;
+	}
+
 	struct Seen
 	{
+		double FireHid = 0.0, FireSeen = 0.0; // beside her as she burns, he past her: real seconds her body hid it, and did not
+		int FireLate = 0; // frames of it hidden more than FireS air seconds after that
 		int Frames = 0, Cuts = 0, LooseCuts = 0, Smoked = 0; // (Smoked: cuts to beside her, or to the formation, in the smoke of one who burns)
 		int HerOut = 0, ComesOut = 0, ComesSeen = 0, HimOut = 0, PreyOut = 0, Clouded = 0; // frames that failed (or, Seen, were looked at)
 		double Real = 0.0, First = 0.0, Beside = 0.0, With = 0.0, Away = 0.0;     // real seconds of each part
@@ -173,7 +186,7 @@ namespace
 		Show.Effects.clear();
 		Vec EyeWas, GoWas, WayWas;
 		int Smooth = 0;
-		double Told = 0.0;
+		double Told = 0.0, FiredAt = -1.0;
 		while (T < End - 1e-9)
 		{
 			// (half an air second in each of his, as the player's own pace is)
@@ -254,6 +267,13 @@ namespace
 				{
 					It.Beside += Dt;
 					const AirShow::PlaneOut* Her = Of(Whom.Bomber);
+					if (Her && Her->bBurning && !Her->bFalling && Whom.PastAt >= 0.0)
+					{
+						FiredAt = FiredAt < 0.0 ? Air : FiredAt;
+						const bool bHid = Hidden(*Her, Shot.Eye);
+						(bHid ? It.FireHid : It.FireSeen) += Dt;
+						It.FireLate += bHid && Air - FiredAt > AirClashFilm::FireS ? 1 : 0;
+					}
 					const bool bHer = Her && InPicture(Shot, Her->At, Her->Span, X, Y, Wide) && Inside(X, Y, 0.95);
 					It.HerOut += bHer || !Her || Her->bFalling ? 0 : 1;
 					if (Her) Line += Said("she %.2f %.2f wide %.2f; ", X, Y, Wide);
@@ -318,7 +338,7 @@ namespace
 		return Out;
 	}
 
-	void Battle(const std::string& Path, bool bHigh, int& Taken)
+	void Battle(const std::string& Path, bool bHigh, bool bMixed, int& Taken)
 	{
 		std::string Text, Error;
 		AirFeed::Recording Rec;
@@ -327,13 +347,13 @@ namespace
 			Check(false, "read " + Path, Error);
 			return;
 		}
-		if (bHigh)
+		if (bHigh || bMixed)
 		{
-			AirFeed::RaiseTo(Rec.Board, true, AirHeights::Level::High);
+			AirFeed::RaiseTo(Rec.Board, true, bMixed ? AirHeights::Level::Mixed : AirHeights::Level::High);
 			AirFeed::RaiseViews(Rec.Board, Rec.Views);
 		}
 		const Played It = Play(Rec);
-		std::printf("%s%s: %d filmed\n", Path.substr(Path.find_last_of('/') + 1).c_str(), bHigh ? ", at its real height" : "", static_cast<int>(It.Films.size()));
+		std::printf("%s%s: %d filmed\n", Path.substr(Path.find_last_of('/') + 1).c_str(), bHigh ? ", at its real height" : bMixed ? ", at mixed heights" : "", static_cast<int>(It.Films.size()));
 		Check(!It.bBusy, "none while his hand was on the camera a moment ago", "");
 		Check(It.Together == 0, "never with the bomb run's own eye", "");
 		Check(static_cast<int>(It.Films.size()) <= AirClashFilm::FilmsMost, "one a battle at the most", "");
@@ -350,7 +370,7 @@ namespace
 			Check(S.HimOut == 0 && S.HimSmall > 0.15 && S.HimBig < 0.62, "he large in the picture while the eye is behind him", Said("%.0f frames not", S.HimOut));
 			if (bWhole)
 			{
-				Check(S.Beside > 4.5 && S.Beside < 12.0, "beside her long enough to see him come and go", Said("%.1f s", S.Beside));
+				Check(S.Beside > 4.5 && S.Beside < (S.FireHid + S.FireSeen > 0.0 ? 16.5 : 12.0), "beside her long enough to see him come and go", Said("%.1f s", S.Beside));
 				Check(S.HerOut == 0, "she in the picture while the eye is beside her", Said("%.0f frames not", S.HerOut));
 				Check(S.ComesOut == 0 && (S.ComesBig > 0.03 || Told.PastAt - Told.BesideAt < 1.8), "he who comes at her in it until he is past, and grown", Said("%.0f of %.0f frames not; %.3f", S.ComesOut, S.ComesSeen, S.ComesBig));
 			}
@@ -367,6 +387,7 @@ namespace
 				Check(S.PreyOut == 0, "she he goes for, and she the eye is off, in the picture", Said("%.0f frames not", S.PreyOut));
 			}
 			Check(S.Smoked == 0, "no place taken in the smoke of one who burns", Said("%.0f", S.Smoked));
+			Check(S.FireLate == 0 && (S.FireHid <= 0.0 || S.FireSeen > 2.0), "an engine set on fire beyond her body is soon seen past it", Said("%.1f real s hidden, %.1f not", S.FireHid, S.FireSeen));
 			Check(S.Clouded == 0, "no cloud between", Said("%.0f frames", S.Clouded));
 			Check(S.Nearest > 0.8 && S.Low > 11.0, "nothing in the eye's way", S.Close);
 			Check(S.Cuts == 1 + (Told.BesideAt >= 0.0 ? 1 : 0) + (bNext ? 1 : 0) + (bAway ? 1 : 0) && S.LooseCuts == 0, "a cut to each of them, no other", Said("%.0f", S.Cuts));
@@ -426,14 +447,15 @@ int main(int Argc, char** Argv)
 		return Failed ? 1 : 0;
 	}
 	int Least = 0, Taken = 0;
-	bool bHigh = false;
+	bool bHigh = false, bMixed = false;
 	for (int A = 1; A < Argc; ++A)
 	{
 		const std::string Arg = Argv[A];
 		if (Arg == "--high") bHigh = true;
+		else if (Arg == "--mixed") bMixed = true;
 		else if (Arg == "--list") bList = true;
 		else if (Arg == "--least" && A + 1 < Argc) Least = std::atoi(Argv[++A]);
-		else Battle(Arg, bHigh, Taken);
+		else Battle(Arg, bHigh, bMixed, Taken);
 	}
 	Check(Taken >= Least, "whole films in enough of them", Said("%.0f, asked %.0f", Taken, Least));
 	std::printf("%s\n", Failed ? "SOME CHECKS FAILED" : "ALL CHECKS PASSED");

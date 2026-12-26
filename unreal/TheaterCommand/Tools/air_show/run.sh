@@ -1427,7 +1427,7 @@ for C in "$CXX" clang++; do
     -o "$OUT/air_clash_film_test" -pthread; then echo "FAIL: air_clash_film_test does not build with $C"; STATUS=1; continue; fi
   rm -f "$OUT"/air_clash_film_test*.txt
   if "$OUT/air_clash_film_test" --source "$SRC" > "$OUT/air_clash_film_test-source.txt" \
-    && for R in "$ROOT"/Content/Data/AirBattles/{bremen-b17,oahu,midway-fleet}.json "$HERE"/data/{collide/bremen,grand/bremen-48,bremen-b17-1944,bremen-b17-typical,he111-1940,lancaster-1944,lancaster-day,leo-1940,raid-busy}.json; do
+    && for R in "$ROOT"/Content/Data/AirBattles/{bremen-b17,oahu,midway-fleet}.json "$HERE"/data/{collide/bremen,grand/bremen-48,bremen-b17-1944,bremen-b17-typical,he111-1940,lancaster-1944,lancaster-day,leo-1940,raid-busy,clash/lancaster-hanoi-1943}.json; do
          for H in "" --high; do printf '%s\0%s\0%s\0' "$H" "$R" "$OUT/air_clash_film_test$H-$(basename "$R" .json).txt"; done
        done | xargs -0 -n 3 -P 4 bash -c '"$0" $1 "$2" > "$3"' "$OUT/air_clash_film_test"; then
     echo "pass: the first attack, filmed ($C)"

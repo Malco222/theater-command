@@ -412,6 +412,7 @@ bool AirClashFilm::StandBy(const AirShow::Show& Show, const Told& Now, double Ai
 	}
 	What = Take::Beside;
 	FellAt = -1.0;
+	FireAt = -1.0;
 	Sinks = 0.0;
 	Lead = Of->Him->Key;
 	Prey = Of->Her->Key;
@@ -425,6 +426,38 @@ bool AirClashFilm::StandBy(const AirShow::Show& Show, const Told& Now, double Ai
 	Film.Bomber = Prey;
 	Out.bCut = true;
 	return Beside(Show, Now, Air, 0.0);
+}
+
+void AirClashFilm::SeeFire(const AirShow::Show& Show, const Told& Now, const AirShow::PlaneOut& Her, double Air)
+{
+	// He has come from the far side of her, and the engine he has set on fire is the one on that side: where her body is
+	// between it and the eye, the eye goes over her back or under her, the nearer of the two that is clear on the way and there.
+	const double Far = Stand.Length(), H = Her.Heading * Deg;
+	const Vec Flat = FlatOf(Stand).Unit(HeadOf(H));
+	FireAt = Air;
+	HighFrom = HighTo = std::asin(std::clamp(Stand.Z / std::max(1.0, Far), -1.0, 1.0));
+	if (std::fabs(Her.Burns.Y) < FireOffM || Her.Burns.Y * Flat.Dot(Vec(std::cos(H), -std::sin(H), 0.0)) > 0.0)
+	{
+		return;
+	}
+	double Least = 1e9;
+	for (const double High : { FireHigh * Deg, -FireHigh * Deg })
+	{
+		const double By = std::fabs(High - HighFrom) - (High > 0.0 ? FireOver * Deg : 0.0);
+		bool bFree = std::fabs(HighFrom) < std::fabs(High) && By < Least;
+		for (const double T : { 0.5, 1.0 })
+		{
+			const double Up = HighFrom + (High - HighFrom) * T;
+			const Vec EyeAt = Her.At + Flat * (Far * std::cos(Up)) + Vec(0.0, 0.0, Far * std::sin(Up)) + Going * (FireS * T);
+			bFree = bFree && EyeAt.Z > GroundAt(Show, EyeAt) + LowM && SameSky(Show, Now.Base, EyeAt, Her.At);
+			bFree = bFree && ClearOf(Show, Prey, EyeAt - Going * (FireS * T), Going, FireStayS) >= 1.0 && !Smoked(Show, EyeAt - Going * (FireS * T), Going, FireStayS);
+		}
+		if (bFree)
+		{
+			Least = By;
+			HighTo = High;
+		}
+	}
 }
 
 bool AirClashFilm::Beside(const AirShow::Show& Show, const Told& Now, double Air, double Step)
@@ -450,7 +483,17 @@ bool AirClashFilm::Beside(const AirShow::Show& Show, const Told& Now, double Air
 	const AirShow::PlaneOut* Him = Find(Show, Lead);
 	const double S = RoundDeg * Deg * Step, C = std::cos(S), N = std::sin(S);
 	Stand = Vec(Stand.X * C + Stand.Y * N, Stand.Y * C - Stand.X * N, Stand.Z);
-	const Vec EyeAt = At + Stand, Hers = ((Her ? Her->At : At) - EyeAt).Unit();
+	if (Her && !bFell && Her->bBurning && FireAt < 0.0 && All.back().PastAt >= 0.0)
+	{
+		SeeFire(Show, Now, *Her, Air);
+	}
+	const double Burns = FireAt < 0.0 ? 0.0 : Smooth((Air - FireAt) / FireS);
+	if (HighTo != HighFrom && FireAt >= 0.0)
+	{
+		const double Up = HighFrom + (HighTo - HighFrom) * Burns, Far = Stand.Length();
+		Stand = FlatOf(Stand).Unit() * (Far * std::cos(Up)) + Vec(0.0, 0.0, Far * std::sin(Up));
+	}
+	const Vec EyeAt = At + Stand, Hers = ((Her ? Her->At - (bFell ? Vec() : GoesOf(*Her).Unit() * (Burns * FireBack * Her->Span)) : At) - EyeAt).Unit();
 	if (Film.PastAt < 0.0 && (bFell || !Him || Him->bFalling || Him->Task != "attacking" || (Him->At - At).Dot(GoesOf(*Him) - Going) > 0.0 || Angle(Him->At - EyeAt, Hers) > 30.0 * Deg))
 	{
 		Film.PastAt = Air;
@@ -496,6 +539,10 @@ bool AirClashFilm::Beside(const AirShow::Show& Show, const Told& Now, double Air
 	}
 	// (another of the formation that drifts up to the eye once he is past ends it sooner)
 	const bool bRoom = Film.PastAt < 0.0 || ClearOf(Show, Prey, EyeAt, Going, 0.25) >= 0.8;
+	if (FireAt >= 0.0 && bRoom && Air - FireAt < FireStayS)
+	{
+		return Air - Since < FireMostS;
+	}
 	if (Film.PastAt < 0.0 || (bRoom && Air - Film.PastAt < PastS))
 	{
 		return Air - Since < CutS + 3.6;
