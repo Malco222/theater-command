@@ -114,6 +114,17 @@ namespace
 		{
 		}
 
+		// (Only noted, never taken: which half of a doubled click it is, see NotePress.)
+		virtual bool HandleMouseButtonDownEvent(FSlateApplication& SlateApp, const FPointerEvent& InMouseEvent) override
+		{
+			return Note(InMouseEvent, false);
+		}
+
+		virtual bool HandleMouseButtonDoubleClickEvent(FSlateApplication& SlateApp, const FPointerEvent& InMouseEvent) override
+		{
+			return Note(InMouseEvent, true);
+		}
+
 		virtual bool HandleMouseWheelOrGestureEvent(FSlateApplication& SlateApp, const FPointerEvent& InWheelEvent, const FPointerEvent* InGestureEvent) override
 		{
 			ACampaignPlayerController* Player = Hand.Get();
@@ -148,6 +159,16 @@ namespace
 		}
 
 	private:
+		bool Note(const FPointerEvent& InMouseEvent, bool bSecond) const
+		{
+			ACampaignPlayerController* Player = Hand.Get();
+			if (Player && InMouseEvent.GetEffectingButton() == EKeys::LeftMouseButton)
+			{
+				Player->NotePress(bSecond);
+			}
+			return false;
+		}
+
 		TWeakObjectPtr<ACampaignPlayerController> Hand;
 	};
 }
@@ -5291,7 +5312,23 @@ void ACampaignPlayerController::OrderOnBuildBoard(const FString& Act)
 
 bool ACampaignPlayerController::IsDoubledPress(const FString& Act, bool bRed) const
 {
-	return !bScripted && Act != PressedLast && FPlatformTime::Seconds() - PressedAt < (bRed ? 0.5 : 0.3);
+	// (An attack is ordered once: ATTACK TIENTSIN and the ATTACK the page has put in its place are one act of the rules.)
+	return !bScripted && (Act != PressedLast || Act.StartsWith(TEXT("strike:"))) && FPlatformTime::Seconds() - PressedAt < (bRed ? 0.5 : 0.3);
+}
+
+void ACampaignPlayerController::NotePress(bool bSecond)
+{
+	bSecondHalf = bSecond;
+	bPairNew = bPairNew || !bSecond;
+}
+
+bool ACampaignPlayerController::IsSecondClick(const FString& What)
+{
+	const double Now = FPlatformTime::Seconds();
+	const bool bSecond = !bScripted && What == SwitchedLast && Now - SwitchedAt < 0.35;
+	SwitchedLast = What;
+	SwitchedAt = Now;
+	return bSecond;
 }
 
 namespace
@@ -12178,7 +12215,15 @@ void ACampaignPlayerController::PlayerTick(float DeltaTime)
 	// Left button. On one of the player's flags: a press picks the army up and shows how far it can go; dragging
 	// carries the flag, and letting go over ground it can reach sends it there. Anywhere else: a click picks a
 	// territory (or, with an army in hand, sends the army there if it can reach it), and a drag pulls the map along.
-	if (WasInputKeyJustPressed(EKeys::LeftMouseButton) && bHaveMouse)
+	// (26 December 2026.) The second half of a doubled click whose first half a panel took is the panel's too: it comes
+	// through a card's empty ground, or falls where the card stood until CLOSE was pressed. On the table alone, both count.
+	const bool bLeftPress = WasInputKeyJustPressed(EKeys::LeftMouseButton);
+	if (bPairNew)
+	{
+		bPairNew = false;
+		bPairOnTable = bLeftPress;
+	}
+	if (bLeftPress && bHaveMouse && (bPairOnTable || !bSecondHalf))
 	{
 		bLeftHeld = true;
 		bDragging = false;

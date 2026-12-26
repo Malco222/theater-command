@@ -8719,7 +8719,7 @@ namespace
 											SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(11.0f, 4.0f)).IsFocusable(false)
 											.Visibility_Lambda([this]() { return Controller.IsValid() && (Controller->IsStandingThisMonth() || Controller->IsHoldingLine()) ? EVisibility::Collapsed : EVisibility::Visible; })
 											.ToolTipText(FText::FromString(TEXT("This army stays where it is this month and is asked for no more orders: NEXT ARMY passes it by. It can still be given an order.")))
-											.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->StandThisMonth(); } return FReply::Handled(); })
+											.OnClicked_Lambda([this]() { if (Controller.IsValid() && !Controller->IsSecondClick(TEXT("card"))) { Controller->StandThisMonth(); } return FReply::Handled(); })
 											[
 												SNew(STextBlock).Text(FText::FromString(TEXT("STAND THIS MONTH"))).Font(SmallCaps()).ColorAndOpacity(Muted)
 											]
@@ -8729,7 +8729,7 @@ namespace
 											SNew(SButton).ButtonStyle(&EndMonthStyle).ContentPadding(FMargin(11.0f, 4.0f)).IsFocusable(false)
 											.Visibility_Lambda([this]() { return Controller.IsValid() && Controller->IsStandingThisMonth() && !Controller->IsHoldingLine() ? EVisibility::Visible : EVisibility::Collapsed; })
 											.ToolTipText(FText::FromString(TEXT("This army stands this month. Press to take that back: it waits for orders again.")))
-											.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->StandThisMonth(); } return FReply::Handled(); })
+											.OnClicked_Lambda([this]() { if (Controller.IsValid() && !Controller->IsSecondClick(TEXT("card"))) { Controller->StandThisMonth(); } return FReply::Handled(); })
 											[
 												SNew(STextBlock).Text(FText::FromString(TEXT("STANDING THIS MONTH"))).Font(SmallCaps()).ColorAndOpacity(BrightBrass)
 											]
@@ -8744,7 +8744,7 @@ namespace
 											SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(11.0f, 4.0f)).IsFocusable(false)
 											.Visibility_Lambda([this]() { return Controller.IsValid() && ACampaignPlayerController::IsHoldOrderStyle() && !Controller->IsHoldingLine() ? EVisibility::Visible : EVisibility::Collapsed; })
 											.ToolTipText(FText::FromString(TEXT("This army stays where it is from now on and is asked for no more orders: NEXT ARMY passes it by every month, until you give it an order or take this back. Posted where no enemy stands next door, it asks again in the month one comes there.")))
-											.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->HoldThisLine(); } return FReply::Handled(); })
+											.OnClicked_Lambda([this]() { if (Controller.IsValid() && !Controller->IsSecondClick(TEXT("card"))) { Controller->HoldThisLine(); } return FReply::Handled(); })
 											[
 												SNew(STextBlock).Text(FText::FromString(TEXT("HOLD THIS LINE"))).Font(SmallCaps()).ColorAndOpacity(Muted)
 											]
@@ -8754,7 +8754,7 @@ namespace
 											SNew(SButton).ButtonStyle(&EndMonthStyle).ContentPadding(FMargin(11.0f, 4.0f)).IsFocusable(false)
 											.Visibility_Lambda([this]() { return Controller.IsValid() && Controller->IsHoldingLine() ? EVisibility::Visible : EVisibility::Collapsed; })
 											.ToolTipText(FText::FromString(TEXT("This army holds its line and asks for no orders. Press to take that back: it waits for orders again.")))
-											.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->HoldThisLine(); } return FReply::Handled(); })
+											.OnClicked_Lambda([this]() { if (Controller.IsValid() && !Controller->IsSecondClick(TEXT("card"))) { Controller->HoldThisLine(); } return FReply::Handled(); })
 											[
 												SNew(STextBlock).Text(FText::FromString(TEXT("HOLDING THIS LINE"))).Font(SmallCaps()).ColorAndOpacity(BrightBrass)
 											]
@@ -12285,11 +12285,13 @@ namespace
 						];
 					}
 				}
+				// (The army's card is laid anew after an order, and what lies under the hand then is another one: a doubled click on GARRISON
+				// took the field again, on NO DRAFTS it took drafts. One key for the whole card, so the second half presses nothing on it.)
 				auto OrderButton = [this](const TCHAR* Label, bool bOn, TFunction<void()> Do, const TCHAR* Tip = TEXT(""))
 				{
 					return SNew(SButton).ButtonStyle(bOn ? &EndMonthStyle : &PlainButton).ContentPadding(FMargin(11.0f, 4.0f)).IsFocusable(false)
 						.ToolTipText(FText::FromString(Tip))
-						.OnClicked_Lambda([Do]() { Do(); return FReply::Handled(); })
+						.OnClicked_Lambda([this, Do]() { if (!Controller.IsValid() || !Controller->IsSecondClick(TEXT("card"))) { Do(); } return FReply::Handled(); })
 						[
 							SNew(STextBlock).Text(FText::FromString(Label)).Font(SmallCaps()).ColorAndOpacity(bOn ? BrightBrass : Muted)
 						];
@@ -12559,7 +12561,7 @@ namespace
 					[
 						SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(11.0f, 4.0f)).IsFocusable(false)
 						.ToolTipText(Army.GarrisonTip)
-						.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->TrayTownOrder(1); } return FReply::Handled(); })
+						.OnClicked_Lambda([this]() { if (Controller.IsValid() && !Controller->IsSecondClick(TEXT("card"))) { Controller->TrayTownOrder(1); } return FReply::Handled(); })
 						[
 							SNew(STextBlock).Text(Army.GarrisonButton).Font(SmallCaps()).ColorAndOpacity(Muted)
 						]
@@ -12571,7 +12573,7 @@ namespace
 					[
 						SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(11.0f, 4.0f)).IsFocusable(false)
 						.ToolTipText(FText::FromString(TEXT("The corps in hand leave the town and stand in the open country of the province again, where they can march and attack.")))
-						.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->TrayTownOrder(2); } return FReply::Handled(); })
+						.OnClicked_Lambda([this]() { if (Controller.IsValid() && !Controller->IsSecondClick(TEXT("card"))) { Controller->TrayTownOrder(2); } return FReply::Handled(); })
 						[
 							SNew(STextBlock).Text(Army.FieldButton).Font(SmallCaps()).ColorAndOpacity(Muted)
 						]
@@ -16209,7 +16211,8 @@ namespace
 		{
 			return SNew(SButton).ButtonStyle(&PromptStyle).ContentPadding(FMargin(10.0f, 7.0f)).IsFocusable(false).HAlign(HAlign_Center).VAlign(VAlign_Center)
 				.ToolTipText(FText::FromString(Tip))
-				.OnClicked_Lambda([this, Do]() { if (Controller.IsValid()) { Do(); } return FReply::Handled(); })
+				// (a door opens and shuts: a doubled click on BUILD opened the board and shut it again, and nothing seemed to happen)
+				.OnClicked_Lambda([this, Do, Door = FString(TEXT("door:")) + Label]() { if (Controller.IsValid() && !Controller->IsSecondClick(Door)) { Do(); } return FReply::Handled(); })
 				[
 					SNew(SHorizontalBox)
 					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)

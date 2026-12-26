@@ -11,7 +11,7 @@ const body = (head: string): string => { const at = hand.indexOf(head); expect(a
 
 describe('a doubled click presses one button', () => {
   it('nothing takes the second half where another button has come to lie there, but in the pictures\' scripts; a red one waits longer', () => {
-    expect(body('bool ACampaignPlayerController::IsDoubledPress(')).toMatch(/return !bScripted && Act != PressedLast && FPlatformTime::Seconds\(\) - PressedAt < \(bRed \? 0\.5 : 0\.3\);/);
+    expect(body('bool ACampaignPlayerController::IsDoubledPress(')).toContain('return !bScripted && (Act != PressedLast || Act.StartsWith(TEXT("strike:"))) && FPlatformTime::Seconds() - PressedAt < (bRed ? 0.5 : 0.3);');
   });
 
   it('is asked by the buttons of a page and by a town\'s BUILD cards', () => {
@@ -47,5 +47,31 @@ describe('a doubled click presses one button', () => {
     expect(body('void ACampaignPlayerController::ConfirmWar(')).toContain('IsAnswerTooSoon(WarPromptSince)');
     // (every card that asks says since when it stands)
     expect(hand.match(/WarPrompt\.bVisible = true;/g)?.length).toBe(hand.match(/WarPromptSince = FPlatformTime::Seconds\(\);/g)?.length);
+  });
+
+  it('a switch pressed twice at once is pressed once: BUILD opens and stays open, HOLD THIS LINE holds, a garrison stays in its town', () => {
+    const second = body('bool ACampaignPlayerController::IsSecondClick(');
+    expect(second).toContain('!bScripted && What == SwitchedLast && Now - SwitchedAt < 0.35');
+    const door = hud.slice(hud.indexOf('TSharedRef<SWidget> SlimDoor('));
+    expect(door.slice(0, door.indexOf('\n\t\t}\n'))).toContain('!Controller->IsSecondClick(Door)) { Do(); }');
+    for (const order of ['StandThisMonth()', 'HoldThisLine()', 'TrayTownOrder(1)', 'TrayTownOrder(2)']) {
+      const presses = hud.split('\n').filter(line => line.includes(`Controller->${order}`));
+      expect(presses.length, order).toBeGreaterThan(0);
+      for (const press of presses) expect(press, order).toContain('!Controller->IsSecondClick(TEXT("card"))');
+    }
+    // (BY SEA and NO DRAFTS go on and off by one button, as the other orders of the army's card are pressed)
+    const orders = hud.slice(hud.indexOf('auto OrderButton = [this]('));
+    expect(orders.slice(0, orders.indexOf('\t};\n'))).toContain('!Controller->IsSecondClick(TEXT("card"))) { Do(); }');
+  });
+
+  it('no doubled click goes through a card to the map under it: what a panel took the first half of, the table leaves alone', () => {
+    const fingers = hand.slice(hand.indexOf('class FCampaignFingers'), hand.indexOf('TWeakObjectPtr<ACampaignPlayerController> Hand;'));
+    expect(fingers).toMatch(/HandleMouseButtonDownEvent\([^)]*\) override\s*\{\s*return Note\(InMouseEvent, false\);/);
+    expect(fingers).toMatch(/HandleMouseButtonDoubleClickEvent\([^)]*\) override\s*\{\s*return Note\(InMouseEvent, true\);/);
+    expect(fingers.slice(fingers.indexOf('bool Note('))).toContain('return false;'); // (noted, never taken)
+    // (one place asks for the button on the table, and it asks this first)
+    expect(hand.match(/WasInputKeyJustPressed\(EKeys::LeftMouseButton\)/g)).toHaveLength(1);
+    expect(hand).toContain('if (bLeftPress && bHaveMouse && (bPairOnTable || !bSecondHalf))');
+    expect(body('void ACampaignPlayerController::NotePress(')).toContain('bPairNew = bPairNew || !bSecond;');
   });
 });
