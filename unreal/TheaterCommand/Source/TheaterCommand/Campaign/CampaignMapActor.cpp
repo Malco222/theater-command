@@ -12659,7 +12659,7 @@ void ACampaignMapActor::BuildLabels()
 			}
 			if (Region.bPort)
 			{
-				Worth.Add(TEXT("harbour"));
+				Worth.Add(TEXT("harbor"));
 			}
 			FPlateSpot& Spot = PlateSpots.AddDefaulted_GetRef();
 			Spot.Region = Region.Id;
