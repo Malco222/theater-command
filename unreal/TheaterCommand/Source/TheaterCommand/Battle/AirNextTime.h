@@ -60,16 +60,22 @@ namespace AirNextTime
 		int FightersFlew = 0, Bombers = 0, TheirBombers = 0, BombersLost = 0;
 		/** The raid's card offers his fighters in one press (row flySendEscort). */
 		bool bOffer = false;
+		/** A raid by night, which no fighter can go with; and whether the two sides' formations met at all. */
+		bool bNight = false, bMet = true;
+		/** The raid came through and there was little to hit (the card's own stamp, the rules' LITTLE). */
+		bool bLittle = false;
 	};
 
 	/** The day from the card, and from the tags the screen keeps of every squadron. */
-	Day DayOf(const AirDesk::Card& Card, const std::vector<AirDesk::Tag>& Tags, int Side, bool bOffer);
+	Day DayOf(const AirDesk::Card& Card, const std::vector<AirDesk::Tag>& Tags, int Side, bool bOffer, bool bNight, bool bMet);
 
 	/**
 	 * The line, or "" where the day went well or nothing he did or left undone is known to have cost him. Won in 100,
 	 * 392 test raids or more for each: a raid left alone 66, without fighters 19, its fighters low 37 to 49, sent away from
 	 * the bombers 52 to 62 (and a quarter more bombers lost), high with the fight on 58, high before it 76; a defence
-	 * left alone 33, high with the fight on 16, sent at the enemy's fighters 41, high before it 50.
+	 * left alone 33, high with the fight on 16, sent at the enemy's fighters 41, high before it 50. Those lessons are of
+	 * fighters: none of them is for a raid by night, nor for one that met nobody (the air battle tester, 26 December 2026,
+	 * finds 2 and 3: 258 of 281 good raids booked as defeats met no fighter, and were told to bring an escort).
 	 */
 	std::string Tip(const Day& Of, const Ledger& Book);
 }

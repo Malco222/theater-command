@@ -191,6 +191,9 @@ public:
 	/** An opening may be pointed out to him (release 2, the rule row `opening`; LandBattleOpening.cpp): his own live battle is
 	 * being fought from his own view, with nothing asked of him. */
 	bool OpeningsShown() const;
+	/** His view can keep up with the fighting by itself (release 2, the rule row `keepup`; LandBattleWatch.cpp): J with no unit
+	 * in hand begins it and ends it. */
+	bool KeepUpOffered() const;
 
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
@@ -1232,6 +1235,12 @@ private:
 	 * or with bShow his view taken to the unit first. */
 	void TickOpening();
 	void AnswerOpening(bool bShow);
+	/** While he only watches (release 2, the rule rows `stepback` and `keepup`; LandBattleWatch.cpp). TickWatch, each frame
+	 * before his view: how long he has touched nothing, and how far his screen steps aside for it. KeepUp, from his view: the
+	 * place it keeps up with, handed to it as a point to follow. SwitchKeepUp: it begins, or lets go. */
+	void TickWatch(double Real);
+	void KeepUp(double Real);
+	bool SwitchKeepUp();
 	/** Each frame, after the film's pose: the general's own view takes the picture while his map is up (the film's
 	 * again on C), cutting where the two switch. */
 	void GeneralView(double Real);

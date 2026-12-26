@@ -1638,6 +1638,8 @@ void ALandBattle::GeneralView(double Real)
 			In.SlideRight *= Seen * View.X / View.Y * 9.0 / 16.0;
 			In.SlideAhead *= Seen;
 		}
+		// (and the view that keeps up with the fighting by itself, release 2, the rule row `keepup`)
+		KeepUp(Real);
 		S.Pose = S.GeneralEye.Update(In, Real, S.Battle);
 	}
 	if (TopLogged >= 0)
@@ -1946,7 +1948,7 @@ void ALandBattle::GeneralDo(const FString& Word)
 				S.GeneralIn.bFollow = true;
 				Say("LOCKED ON: THE VIEW FOLLOWS THIS UNIT. MOVE THE VIEW ELSEWHERE, OR PRESS J AGAIN, TO LET GO");
 			}
-			else
+			else if (!SwitchKeepUp()) // (no unit in hand, release 2, the rule row `keepup`: the view keeps up with the fighting)
 			{
 				Say("TAKE A UNIT IN HAND FIRST: J THEN LOCKS THE VIEW ON IT");
 			}

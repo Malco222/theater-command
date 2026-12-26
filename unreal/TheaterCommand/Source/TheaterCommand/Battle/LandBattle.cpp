@@ -10474,6 +10474,7 @@ void ALandBattle::Tick(float DeltaSeconds)
 		LandFell::Phase("tick: the general's view");
 		LAND_SCOPE(GeneralView);
 		const double GenMark = LandParts::Seconds();
+		TickWatch(Real);
 		GeneralView(Real);
 		const double GenFrameMs = (LandParts::Seconds() - GenMark) * 1000.0;
 		GenEyeMs += GenFrameMs;

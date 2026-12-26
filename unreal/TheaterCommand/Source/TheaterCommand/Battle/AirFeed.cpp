@@ -1022,6 +1022,7 @@ namespace AirFeed
 		Out = After();
 		for (const Json& L : J["lines"].Items) if (L.IsString()) Out.Lines.push_back(L.Text);
 		Out.Level = J["level"].Str("");
+		Out.Stamp = J["stamp"].Str("");
 		Out.Reckoning = J["reckoning"].Str("");
 		for (const Json& G : J["groups"].Items)
 		{

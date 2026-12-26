@@ -62,6 +62,7 @@ public:
 	virtual FReply OnKeyDown(const FGeometry& Geometry, const FKeyEvent& Event) override;
 	virtual FReply OnKeyUp(const FGeometry& Geometry, const FKeyEvent& Event) override;
 	virtual void OnFocusLost(const FFocusEvent& Event) override;
+	virtual FCursorReply OnCursorQuery(const FGeometry& Geometry, const FPointerEvent& Event) const override;
 
 	/** The share of the screen's height the top bar takes (its brass line too), as last drawn: the dark read leaves those
 	 * rows out, so it reads the picture under the words (the art director's 30% is read on the picture alone). */
@@ -164,6 +165,8 @@ private:
 	bool bDragging = false;
 	double SpeedBefore = 1.0;
 
+	/** He has moved the pointer, pressed or turned something (release 2, the row `stepback`: his screen comes back). */
+	void Touched();
 	const FButton* ButtonAt(const FVector2D& Local) const;
 	void Do(const FString& Action);
 	/** The general's screen is up (a live battle of his, the film not holding the camera). */
