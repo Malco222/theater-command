@@ -77,8 +77,10 @@ export function setRefill(g: Game, on: boolean): boolean {
   return refillOn(g);
 }
 
-/** True where the player may give these orders: the grand campaign's budget, his own country, his own desk. */
-const mine = (g: Game, nat: string): boolean => budgeted(g) && nat === g.human && !!g.nations[nat]?.alive && byHand(g, nat, 'build');
+/** The player's own country in the grand campaign's budget, whoever has its recruitment desk. */
+const his = (g: Game, nat: string): boolean => budgeted(g) && nat === g.human && !!g.nations[nat]?.alive;
+/** The same with recruitment on his own desk: what a corps learns is asked of him only then (whyNoTrait). */
+const mine = (g: Game, nat: string): boolean => his(g, nat) && byHand(g, nat, 'build');
 
 // (Release 2, staffcards.ts 'The staff prepares'; Brian, 15 December 2026 13:54Z "do all 3": the computer opponent plans
 // like a general with what December added.) A computer staff gives four of these orders for its own country while
@@ -108,7 +110,10 @@ export function asStaffUnder<T>(g: Game, nat: string, on: boolean, run: () => T)
   try { return run(); } finally { staffHand = was; }
 }
 /** True where these orders may be given for this country now: by the player at his own desk, or by its staff in its own rule. */
-const mayOrder = (g: Game, nat: string): boolean => mine(g, nat) || (staffHand === nat && nat !== g.human && budgeted(g) && !!g.nations[nat]?.alive);
+// (The newcomer's playtest of 26 December 2026: with recruitment on his staff's desk, as FIRST COMMAND begins, the player's
+// own corps said "Only your own corps can be sent replacements." His staff sends none and retrains none by itself, so the
+// orders on a corps' card are his at every depth, as an order from the BUILD screen is.)
+const mayOrder = (g: Game, nat: string): boolean => his(g, nat) || (staffHand === nat && nat !== g.human && budgeted(g) && !!g.nations[nat]?.alive);
 
 /** True where its own supply line reaches a corps: what the drafts need (game.ts, the month's drafts). */
 export const draftsReach = (g: Game, c: Corps): boolean => c.supplied && !onPortStores(g, c) && !shutIn(g, c) && !onStores(g, c);
