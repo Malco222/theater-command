@@ -98,7 +98,7 @@ def close_holes(picture):
     return out, closed
 
 
-LOW_RIM, HIGH_RIM = (4.0, 2.2), (16.0, 8.0)  # (degrees over the horizon, and the brightest a rim is there: 1 a lit side)
+LOW_RIM, HIGH_RIM = (6.0, 1.4), (20.0, 6.0)  # (degrees over the horizon, and the brightest a rim is there: 1 a lit side)
 KNEE = 0.6  # (from this share of that on it is pressed together, not cut off)
 
 

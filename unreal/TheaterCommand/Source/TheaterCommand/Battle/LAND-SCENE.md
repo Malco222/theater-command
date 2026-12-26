@@ -3967,8 +3967,16 @@ fences, apple trees, a church, under a northern gray sky. `LandCity.cpp` now ask
 * **Sky, air and dust:** `Ground::AirWord()` is the look the light, the haze, the film sky and the dust go by: the look
   laid, but for a city on sand or in the dry steppe its country's. `LookWord()` still says "city" and still decides houses
   and ground.
-* **The sky overhead at noon:** every land's Air has a `SkyLift` now (3.2, a city's 2.6), as the farmland, the steppe and the
-  desert had: under a sun past 25 degrees the gaps between the clouds were near black over Algiers, Malta and Panama.
+* **The sky overhead by day:** every land's Air has a `SkyLift` now (3.2, a city's 2.6, the bocage's and the open steppe's
+  2.8): the gaps between the clouds were near black over Algiers, Malta and Panama. It rises with the sun from the
+  horizon and is whole at 20 degrees; it used to be whole at 38, and more than half of the campaign's battles are fought
+  under a sun lower than 18, so most had a navy sky over a lit field. Lands with no `SkyTint` of their own get a blue one.
+  `-TheaterLandSkyLift=1` shows the engine's own.
+* **Small clouds are scraps, not balls** (the film sky's pictures, `Tools/film_sky`): a cloud under some 500 m across is
+  drawn out along the wind, thin, frayed and see-through at its edge, as cumulus that is breaking up. Before, a fair sky
+  was full of round white balls of one size. Low toward the sun the rims are held to 1.4 times a lit side under 6 degrees
+  (`pack.py`, `LOW_RIM`): at 2.2 they still joined up into the glowing joints of a paved wall. The pictures are painted
+  anew; M_LandFilmSky must be built again.
 * **The coats:** `WorldClimate::Sand()` is the one question "does this battle stand on sand?". `Fleet::Load` asks it, so
   tanks and lorries wear sand paint in Cairo, Tripoli, Alexandria, Benghazi and Baghdad, where the campaign's terrain word
   is "urban" or "plains". `FrontAt` gives the desert dress as far east as 46 E (60 E south of 31 N).
@@ -4163,7 +4171,9 @@ Three finds of the land playtest in the Americas (LOOKS11-1 to 11-3).
   box lies through a wide one (`LensNear`).
 - **Men easier to find on a gray day** (LOOKS12-3, inside `longshadows`). With no sun a man's place is shown by the shade
   under him alone, and that was made for the near view. In the general's picture a far man gets it 1.4 times as wide and
-  1.5 times as dark (`LandShade::StandingFar`), a man lying 1.25 and 1.4 (`ProneFar`), more would be a halo.
+  1.5 times as dark (`LandShade::StandingFar`), a man lying 1.25 and 1.4 (`ProneFar`), more would be a halo. Under a sun
+  lower than 20 degrees both go to 1.6 and 1.6 (`Evening`): the woods' shadows (row `woodshade`) then lie over a third of
+  the field, and of 100 men in one 69 were hard to see from 225 m without a shade, 38 with this one.
 
 Judge them with `LAND_FIELD_LATLON="42.4 -71"` month 10 on a city, `"50 5.8"` month 10 and `"-34 -61"` month 12 on
 `farmland`. `land_field_test` holds the rest: nothing moves without `filmtrees`, or north of the line in summer.

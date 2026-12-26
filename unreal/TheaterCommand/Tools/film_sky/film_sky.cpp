@@ -167,6 +167,8 @@ namespace
 	float Top = 0.0f;
 	int Layers = 0;
 	std::vector<float> Skin;
+	/** How small the nearest cloud is, 0 (a big one) to 255 (a scrap). */
+	std::vector<uint8_t> Scrap;
 	bool bDeck = false, bDry = false;
 	float Streaks = 0.0f;
 	Vec Sun;
@@ -174,6 +176,7 @@ namespace
 	struct Ball
 	{
 		float X, Y, Z, R;
+		float Small = 0.0f;
 	};
 
 	void LayClouds(int Kind, double SunHeight, uint64_t Seed)
@@ -201,7 +204,12 @@ namespace
 			if (HidesSun(X, Y, R, High)) return;
 			// (over a dry land the few that form stand far off, low over the skyline)
 			if (bDry && std::hypot(Around(X), Around(Y)) < 12500.0) return;
-			const double Foot = Base + D.R(-40.0, 40.0), Turn = D.R(0.0, 6.283), Flat = D.R(0.55, 0.95), Lean = D.R(0.05, 0.3) * High;
+			// (a small one is a scrap drawn out along the wind, low and torn; a big one stands as wide as it is long)
+			const double Small = 1.0 - static_cast<double>(Step(260.0f, 760.0f, static_cast<float>(R)));
+			const double Foot = Base + D.R(-40.0, 40.0), Any = D.R(0.0, 6.283), Along = 0.5 + D.R(-0.35, 0.35), Turn = Small > 0.5 ? Along : Any;
+			const double Flat = D.R(0.55, 0.95) * (1.0 - 0.6 * Small), Lean = D.R(0.05, 0.3) * High;
+			R *= 1.0 + 0.9 * Small;
+			High *= 1.0 - 0.45 * Small;
 			const int Heads = static_cast<int>(9.0 + R / 42.0);
 			for (int H = 0; H < Heads; ++H)
 			{
@@ -213,7 +221,7 @@ namespace
 				for (int N = 0; N < 22 && Z < Foot + Tall; ++N)
 				{
 					const double Share_ = (Z - Foot) / High, Own = Round * (1.05 - 0.45 * Share_) * D.R(0.75, 1.12);
-					Balls.push_back({ static_cast<float>(Hx + D.R(-0.35, 0.35) * Round + Lean * Share_), static_cast<float>(Hy + D.R(-0.35, 0.35) * Round), static_cast<float>(Z), static_cast<float>(Own) });
+					Balls.push_back({ static_cast<float>(Hx + D.R(-0.35, 0.35) * Round + Lean * Share_), static_cast<float>(Hy + D.R(-0.35, 0.35) * Round), static_cast<float>(Z), static_cast<float>(Own), static_cast<float>(Small) });
 					Z += Own * D.R(0.45, 0.8);
 				}
 			}
@@ -262,9 +270,11 @@ namespace
 		}
 		Layers = static_cast<int>((Top - Base + Below + 400.0f) / Up) + 2;
 		Skin.assign(static_cast<size_t>(Wide) * Wide * static_cast<size_t>(Layers), FarOut);
+		Scrap.assign(Skin.size(), 0);
 		Parallel(Layers, [&](int K) {
 			const float Z = static_cast<float>(K) * Up + Base - Below;
 			float* Layer = &Skin[static_cast<size_t>(K) * Wide * Wide];
+			uint8_t* Scraps = &Scrap[static_cast<size_t>(K) * Wide * Wide];
 			for (const Ball& B : Balls)
 			{
 				const float Reach = B.R + FarOut, Dz = Z - B.Z, Left = Reach * Reach - Dz * Dz;
@@ -276,7 +286,9 @@ namespace
 					{
 						const float Dx = static_cast<float>(I) * Across - B.X, Dy = static_cast<float>(J) * Across - B.Y;
 						const float Off = std::sqrt(Dx * Dx + Dy * Dy + Dz * Dz) - B.R;
-						float& Was = Layer[static_cast<size_t>((J % Wide + Wide) % Wide) * Wide + static_cast<size_t>((I % Wide + Wide) % Wide)];
+						const size_t At = static_cast<size_t>((J % Wide + Wide) % Wide) * Wide + static_cast<size_t>((I % Wide + Wide) % Wide);
+						float& Was = Layer[At];
+						if (Off < Was) Scraps[At] = static_cast<uint8_t>(255.0f * B.Small);
 						// (two balls that meet run into one another over 70 m)
 						const float H = Clamp(0.5f + 0.5f * (Was - Off) / 70.0f);
 						Was = Mix(Was, Off, H) - 70.0f * H * (1.0f - H);
@@ -298,6 +310,15 @@ namespace
 		const float Fx = X - std::floor(X), Fy = Y - std::floor(Y), Fz = Z - std::floor(Z);
 		const auto G = [&](int A, int B, int C) { return Skin[(static_cast<size_t>(C) * Wide + static_cast<size_t>(B)) * Wide + static_cast<size_t>(A)]; };
 		return Mix(Mix(Mix(G(I, J, K), G(I1, J, K), Fx), Mix(G(I, J1, K), G(I1, J1, K), Fx), Fy), Mix(Mix(G(I, J, K + 1), G(I1, J, K + 1), Fx), Mix(G(I, J1, K + 1), G(I1, J1, K + 1), Fx), Fy), Fz);
+	}
+
+	/** How small the cloud about P is, 0 to 1. */
+	float ScrapAt(const Vec& P)
+	{
+		const float X = P.X / Across, Y = P.Y / Across, Z = (P.Z - Base + Below) / Up;
+		if (Z < 0.0f || Z >= static_cast<float>(Layers) - 1.01f) return 0.0f;
+		const int I = static_cast<int>(X - std::floor(X / Wide) * Wide) % Wide, J = static_cast<int>(Y - std::floor(Y / Wide) * Wide) % Wide;
+		return static_cast<float>(Scrap[(static_cast<size_t>(Z) * Wide + static_cast<size_t>(J)) * Wide + static_cast<size_t>(I)]) / 255.0f;
 	}
 
 	/** The billows push a cloud's skin out this far at most. */
@@ -326,8 +347,8 @@ namespace
 			if (In) *In = -Off;
 			return 0.0f;
 		}
-		// The billows grow upward from the flat base, and are themselves stirred about.
-		const float High = Clamp((P.Z - Base) / 450.0f), Much = Mix(0.35f, 1.0f, High);
+		// The billows grow upward from the flat base, and are themselves stirred about; a scrap has no room for big ones.
+		const float Little = ScrapAt(P), High = Clamp((P.Z - Base) / 450.0f), Much = Mix(0.35f, 1.0f, High) * Mix(1.0f, 0.62f, Little);
 		Vec Q = P + Vec{ 190.0f * (SmokeAt(P, 360.0f, 0) - 0.5f), 190.0f * (SmokeAt(P, 360.0f, 3) - 0.5f), 150.0f * (SmokeAt(P, 360.0f, 4) - 0.5f) };
 		if (Finest < 120.0f) Q = Q + Vec{ 46.0f * (SmokeAt(P, 95.0f, 2) - 0.5f), 46.0f * (SmokeAt(P, 95.0f, 5) - 0.5f), 46.0f * (SmokeAt(P, 95.0f, 1) - 0.5f) };
 		float Deep = -Off - 60.0f * Much + Much * 240.0f * (KnobsAt(Q, 520.0f, 0) - 0.6f);
@@ -336,10 +357,10 @@ namespace
 		if (Finest < 75.0f) Deep += Much * 78.0f * (KnobsAt(Q, 43.0f, 3) - 0.55f);
 		if (Finest < 32.0f) Deep += Much * 40.0f * (KnobsAt(Q, 19.0f, 4) - 0.55f);
 		// Some sides are crisp, some torn to wisps; the base always a little.
-		const float Torn = Clamp(0.14f + Step(0.46f, 0.66f, SmokeAt(P, 1500.0f, 5)) * 0.8f + (1.0f - High) * 0.5f);
+		const float Torn = Clamp(0.14f + Step(0.46f, 0.66f, SmokeAt(P, 1500.0f, 5)) * 0.8f + (1.0f - High) * 0.5f + 0.5f * Little);
 		if (Torn > 0.02f && Finest < 500.0f)
 		{
-			Deep += Torn * 330.0f * (SmokeAt(Q, 230.0f, 2) - 0.56f);
+			Deep += Torn * 330.0f * (SmokeAt(Q, 230.0f, 2) - 0.56f) + Little * 420.0f * (SmokeAt({ (Q.X * 0.88f + Q.Y * 0.48f) * 0.45f, Q.Y * 0.88f - Q.X * 0.48f, Q.Z }, 330.0f, 4) - 0.49f);
 			if (Finest < 90.0f) Deep += (0.3f + Torn) * 150.0f * (SmokeAt(Q, 74.0f, 3) - 0.5f);
 			if (Finest < 32.0f) Deep += (0.3f + Torn) * 75.0f * (SmokeAt(Q, 24.0f, 0) - 0.5f);
 		}
@@ -348,7 +369,7 @@ namespace
 			- (Finest < 40.0f ? 22.0f * (SmokeAt(P, 26.0f, 2) - 0.5f) : 0.0f);
 		Deep = std::min(Deep, Foot + 15.0f);
 		if (In) *In = Deep;
-		return Clamp(Deep / Mix(24.0f, 105.0f, Torn));
+		return Clamp(Deep / Mix(Mix(24.0f, 105.0f, Torn), 240.0f, Little));
 	}
 
 	/** What light a metre of whole cloud takes away. */

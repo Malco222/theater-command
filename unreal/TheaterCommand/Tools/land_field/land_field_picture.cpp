@@ -1532,12 +1532,9 @@ namespace LandFieldPicture
 				L.Lens = std::pow(2.0, Own.Stops + 0.5);
 			}
 			if (Day.bLow) L.Overhead = LandDay::SkyTimes(Day.SunZ, Day.Overcast);
-			// (the sky's own pixels lifted under a high sun, as LandBattle lifts them)
-			if (Own.bSet)
-			{
-				L.Overhead *= Own.LiftAt(Up);
-				for (int C = 0; C < 3; ++C) L.SkyTint[C] = Own.SkyTint[C];
-			}
+			// (the sky's own pixels lifted by day, as LandBattle lifts them)
+			L.Overhead *= Own.LiftAt(Up);
+			for (int C = 0; C < 3; ++C) L.SkyTint[C] = Own.SkyTint[C];
 			if (Day.bLow) L.Colour = LandDay::ColourKept(L.Colour, Own.bSet ? std::min(Colour, Own.GradeLate) : Colour, LandDay::Evening(Day.SunZ, Day.Overcast));
 			L.FogTimes = std::max(1.0, Sk.HazeTimes) * (Own.bSet ? Own.HazeDensity / 0.0069 : 1.0) * G.HazeShare();
 			L.Exposure = 0.82; // (the haze's strengths are told against this: they stand as they are)

@@ -358,8 +358,6 @@ namespace LandScape
 			// (as the dry steppe's, and from a low sun on: over bright sand the sky as the engine draws it was a slate grey lid,
 			// darker than the ground, at any hour)
 			A.SkyLift = 3.4;
-			A.LiftFrom = 4.0;
-			A.LiftWhole = 34.0;
 			// (and bluer: the warm grade over the sand takes the little blue that the engine's sky has)
 			A.SkyTint[0] = 0.72;
 			A.SkyTint[1] = 0.96;
@@ -478,14 +476,22 @@ namespace LandScape
 			Grade(0.50, 0.55, 1.35, -0.5, 0.55, 1.01, 0.99);
 			A.GradeLate = 0.62;
 			A.SkyLift = 3.2; // (the art director on 849c1bc1: Baghdad's zenith 50,59,74 under a sun 61 degrees up)
-			// (as the desert's, and from a low sun on: over straw at evening the gaps between the clouds were near black)
-			A.LiftFrom = 4.0;
-			A.LiftWhole = 34.0;
 			A.SkyTint[0] = 0.78;
 			A.SkyTint[1] = 0.97;
 			A.SkyTint[2] = 1.28;
 			break;
-		default: break;
+		default:
+			// (the bocage and the open steppe: Normandy's air as passed, but no night sky over them by day either)
+			A.SkyLift = 2.8;
+			break;
+		}
+		// (the engine's sky is a violet slate under the battle's warm grade; a summer's day is blue. The desert's, the dry
+		// steppe's and the south's own tints stand, and a damp country's sky is milk by itself)
+		if (A.SkyTint[0] == 1.0 && L != Look::Rice && L != Look::Jungle && L != Look::City)
+		{
+			A.SkyTint[0] = 0.86;
+			A.SkyTint[1] = 0.99;
+			A.SkyTint[2] = 1.16;
 		}
 		if (SnowLying > 0.3)
 		{
@@ -512,8 +518,6 @@ namespace LandScape
 			// (and its sky from a low sun on, as the desert's: snow is as bright a ground as sand, a winter sun hardly climbs over
 			// 25 degrees where it lies, and winter has clear days since 26 December)
 			A.SkyLift = Lerp(A.SkyLift, 3.0, K);
-			A.LiftFrom = Lerp(A.LiftFrom, 4.0, K);
-			A.LiftWhole = Lerp(A.LiftWhole, 34.0, K);
 			A.SkyTint[0] = Lerp(A.SkyTint[0], 0.84, K);
 			A.SkyTint[1] = Lerp(A.SkyTint[1], 0.98, K);
 			A.SkyTint[2] = Lerp(A.SkyTint[2], 1.20, K);

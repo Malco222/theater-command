@@ -411,6 +411,11 @@ namespace LandShade
 		S.Edge = Darker(Laid.Edge);
 		return S;
 	}
-	inline Shape StandingFar() { return FromHigh(Standing(), 1.4, 1.5); }
-	inline Shape ProneFar() { return FromHigh(Prone(), 1.25, 1.4); }
+	/** How far the shade of a far man goes from the day's to the evening's, 0 to 1, by the sun's height in degrees: whole
+	 * under 14, none from 20 up. Under a low sun a wood's shadow lies across a third of the field, and 69 of 100 men in one
+	 * were hard to see from above, 38 with a shade 1.6 times as wide and as dark (the woods' shadows, row "woodshade"); the
+	 * light lies so long there that nobody reads it as a halo. */
+	inline double Evening(double SunUp) { return std::clamp((20.0 - SunUp) / 6.0, 0.0, 1.0); }
+	inline Shape StandingFar(double SunUp = 90.0) { return FromHigh(Standing(), 1.4 + 0.2 * Evening(SunUp), 1.5 + 0.1 * Evening(SunUp)); }
+	inline Shape ProneFar(double SunUp = 90.0) { return FromHigh(Prone(), 1.25 + 0.35 * Evening(SunUp), 1.4 + 0.2 * Evening(SunUp)); }
 }

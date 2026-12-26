@@ -115,9 +115,10 @@ namespace LandScape
 		double KeyKelvin = 0.0;                      // 0: the battle's own
 		double Cover = -1.0;                         // the cloud's usual share (the desert's clear sky), for the cloud painter where
 		                                             // the recording gives its own; the game keeps the battle's weather draw
-		double SkyLift = 1.0;                        // the sky's own pixels under a high sun (LandBattle's SkyLift; 1: as drawn)
-		double LiftFrom = 6.0, LiftWhole = 38.0;     // the sun's heights, degrees, between which it lifts them (from 25 to 60
-		                                             // until 26 December: Tyrol's March and Transylvania's September stood under a night sky at noon)
+		double SkyLift = 1.0;                        // the sky's own pixels by day (LandBattle's SkyLift; 1: as drawn)
+		double LiftFrom = 0.0, LiftWhole = 20.0;     // the sun's heights, degrees, between which it lifts them (from 25 to 60, then
+		                                             // from 6 to 38, until 26 December: half the campaign's battles are fought
+		                                             // under a sun lower than 18 degrees, and stood under a night sky by day)
 		double SkyTint[3] = { 1.0, 1.0, 1.0 };       // and their hue (1: as the engine draws it)
 		/** How many times brighter the sky's own pixels are drawn under a sun so high, degrees. */
 		double LiftAt(double SunUp) const

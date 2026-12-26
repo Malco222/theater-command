@@ -8352,7 +8352,8 @@ void ALandBattle::DrawManShades()
 		bManShadesMade = true;
 		// (the last three only from the general's view, with the trial word "longshadows": the sun's shadow of a man far
 		// off, and the shade under one who throws none there, standing and lying)
-		const LandShade::Shape Shapes[ManShadeKinds] = { LandShade::Standing(), LandShade::Prone(), LandShade::Body(), LandShade::Cast(SunShadeLight), LandShade::StandingFar(), LandShade::ProneFar() };
+		const double SunUp = FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(TowardSun.Z, -1.0, 1.0)));
+		const LandShade::Shape Shapes[ManShadeKinds] = { LandShade::Standing(), LandShade::Prone(), LandShade::Body(), LandShade::Cast(SunShadeLight), LandShade::StandingFar(SunUp), LandShade::ProneFar(SunUp) };
 		for (int32 K = 0; K < ManShadeKinds; ++K)
 		{
 			LandShade::Shape Shape = Shapes[K];
@@ -9156,8 +9157,8 @@ void ALandBattle::HideTheTable()
 	// 120,145,185, near white at the horizon). The field's light grows with the sun's height (Whole, in Day's lamps) while
 	// the sky the engine draws from the key does not, so under a high sun the field outshone its own sky. The sky's own
 	// pixels only (SkyLuminanceFactor: not the haze over the far ground, and not the sky light, which is the table's
-	// cubemap): as it was to a sun a hand's breadth up, rising to SkyLift times where it stands 38 degrees high and over
-	// (Air::LiftAt). Only the looks that ask it (the dry steppe's, the farmland's and the desert's, LandScape's Air); the others' skies keep 1, as they were. "-TheaterLandSkyLift=1"
+	// cubemap): as the engine draws it with the sun on the horizon, rising to SkyLift times where it stands 20 degrees high
+	// and over (Air::LiftAt), in every land (LandScape's Air). "-TheaterLandSkyLift=1"
 	// leaves the sky as it was.
 	LandScape::Air Lifts = LookAir;
 	LandLook::Asked(TEXT("TheaterLandSkyLift="), { &Lifts.SkyLift });

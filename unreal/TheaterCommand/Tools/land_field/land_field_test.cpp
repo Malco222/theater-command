@@ -3915,6 +3915,7 @@ int main(int Argc, char** Argv)
 			{ "worn gun", LandShade::Softer(LandShade::Gun(-3.5, -0.9, 1.2, 0.9)) },
 			{ "standing man", LandShade::Standing() }, { "prone man", LandShade::Prone() }, { "body", LandShade::Body() },
 			{ "far standing man", LandShade::StandingFar() }, { "far prone man", LandShade::ProneFar() },
+			{ "far standing man of an evening", LandShade::StandingFar(8.0) }, { "far prone man of an evening", LandShade::ProneFar(8.0) },
 			{ "far man's sun shadow", LandShade::Cast(LandShade::Sunlit(0.36, 0.0)) } };
 		for (const Kind& K : Kinds)
 		{
