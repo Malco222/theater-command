@@ -23,6 +23,9 @@
 #include "Campaign/CampaignTrueLand.h"
 #include "Campaign/MapBridges.h"
 #include "Campaign/MapRivers.h"
+#if __has_include("Campaign/MapRiverMouths.h")
+#include "Campaign/MapRiverMouths.h"
+#endif
 #include "Campaign/SnowLine.h"
 
 #include <cstdio>
@@ -34,6 +37,7 @@
 
 // ---- what the land's own switches answer here: Europe's true rivers on or off, the film look's and the fog's own code
 bool GTrueRivers = true;
+uint64 GFrameCounter = 1;
 namespace TrueLand
 {
 	bool Rivers() { return GTrueRivers; }
@@ -145,6 +149,15 @@ struct ACampaignMapActor : AActor
 	bool KeepRivers();
 	void BuildWaterways();
 	bool RecolourRivers();
+	bool RecolourRiversOrOwe();
+	void CarryRiversOn();
+	static bool RiverMouthsWanted();
+	bool ChartSeaAt(const FVector2D& At) const;
+	void BoxLands() const;
+	mutable TArray<FBox2D> LandBoxes;
+	TArray<bool> RiverSinks;
+	uint64 InPartsUntil = 0; // (no month's end is laid in parts here: Tools/rest_spread plays those)
+	bool bRiverInksOwed = false;
 	void BuildRailways();
 	double TownSpread(int32 RegionId) const;
 	double TownRadius(int32 RegionId) const;

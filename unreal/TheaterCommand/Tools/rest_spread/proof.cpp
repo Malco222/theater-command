@@ -13,6 +13,7 @@
 #include <vector>
 
 using int32 = std::int32_t;
+using uint32 = std::uint32_t;
 using uint64 = std::uint64_t;
 using TCHAR = char;
 #define TEXT(Words) Words
@@ -334,6 +335,13 @@ struct ACampaignPlayerController
 	FMapPointer Map{ &TheMap };
 	FString StormFavourKey;
 	int32 TurnLaid = -1, HumanLaid = -1, AgentInHand = INDEX_NONE;
+	struct FMonthStep { FCampaignView View; };
+	struct FMonth
+	{
+		struct FSteps : TArray<FMonthStep> { bool IsValidIndex(int32 At) const { return At >= 0 && At < Num(); } } Steps;
+	} Month;
+	int32 WatchIndex = 0;
+	bool bNextStop = false; // the watch's clock says that the next stop is due
 	bool bScripted = false;
 	FCampaignSession* GetSession() { return bWar ? &War : nullptr; }
 	const FCampaignSession* GetSession() const { return bWar ? &War : nullptr; }
@@ -368,8 +376,19 @@ struct ACampaignPlayerController
 		Later([this]()
 		{
 			++Saves;
-			TornSaves += IsWhole() ? 0 : 1;
+			TornSaves += IsWhole(War.View) ? 0 : 1;
 		});
+	}
+	void WatchNextStep()
+	{
+		if (!Month.Steps.IsValidIndex(WatchIndex))
+		{
+			FinishMonth();
+			return;
+		}
+		const FMonthStep& Step = Month.Steps[WatchIndex++];
+		TArray<FCorpsMove> Marches;
+#include "stop.inc"
 	}
 	void Order()
 	{
@@ -381,6 +400,11 @@ struct ACampaignPlayerController
 	{
 #include "tell.inc"
 #include "step.inc"
+		if (bNextStop)
+		{
+			bNextStop = false;
+			WatchNextStep();
+		}
 		TheMap.UpdateForCamera();
 	}
 	/** One frame: whatever was pressed in it, and its tick. */
@@ -401,8 +425,8 @@ struct ACampaignPlayerController
 		Frame();
 		return Frames;
 	}
-	/** Whether the table shows the war as it stands, all of it. */
-	bool IsWhole() const;
+	/** Whether the table shows this war, all of it. */
+	bool IsWhole(const FCampaignView& Of) const;
 };
 namespace BargainLayer { void ShowOnMap(ACampaignPlayerController* Of) { Of->TheMap.Lay("bargains", { Of->War.View.Bargains }); } }
 #include "later.inc"
@@ -410,7 +434,7 @@ namespace BargainLayer { void ShowOnMap(ACampaignPlayerController* Of) { Of->The
 #include "show_war.inc"
 #include "rest.inc"
 
-bool ACampaignPlayerController::IsWhole() const
+bool ACampaignPlayerController::IsWhole(const FCampaignView& Of) const
 {
 	// (a table laid from nothing in one go, with the switch off, shows the same)
 	const double Kept = Clock;
@@ -418,10 +442,10 @@ bool ACampaignPlayerController::IsWhole() const
 	const int32 KeptSwitch = CVarRestSpread.Now;
 	CVarRestSpread.Now = 0;
 	ACampaignPlayerController Fresh;
-	Fresh.War = War;
+	Fresh.War = War; // (the bargains are read out of the war as it stands, whatever is shown)
 	Fresh.TheMap.Hour = TheMap.Hour;
 	Fresh.TheMap.bSides = TheMap.bSides;
-	Fresh.ShowWar(Fresh.War.View, TArray<FCorpsMove>());
+	Fresh.ShowWar(Of, TArray<FCorpsMove>());
 	Fresh.TheMap.RecolourRivers();
 	const bool bSame = Fresh.TheMap.Seen() == TheMap.Seen();
 	if (!bSame && getenv("SHOW")) { printf("  fresh %s\n  here  %s\n", Fresh.TheMap.Seen().c_str(), TheMap.Seen().c_str()); }
@@ -464,8 +488,8 @@ namespace
 	}
 
 	/**
-	 * One war, played the same way by the same dice under a way of the switch (0, 1, or -1: turned now and then), with
-	 * presses that fall while the table is still being laid. What stands after every press that has settled is told.
+	 * One war, played the same way by the same dice under a way of the switch (0, 1, 2, or -1: turned now and then), with
+	 * presses and stops of the tour that fall while the table is still being laid. What stands at the end is told.
 	 */
 	std::vector<std::string> Play(unsigned Seed, int32 Way, int32 Presses, long& Months, long& Hurried)
 	{
@@ -484,13 +508,46 @@ namespace
 		for (int32 Press = 0; Press < Presses; ++Press)
 		{
 			const int32 Kind = Any(R, 10), Wait = Any(R, 4) == 0 ? Any(R, 9) : 200;
-			auto Turn = [&]() { if (Way < 0 && Any(Turned, 5) == 0) { CVarRestSpread.Now = 1 - CVarRestSpread.Now; } };
+			auto Turn = [&]() { if (Way < 0 && Any(Turned, 5) == 0) { CVarRestSpread.Now = Any(Turned, 3); } };
 			if (Kind < 5)
 			{
 				// END MONTH: what an order still owes is finished first, and the month is laid.
 				Hurried += P.Afterwards.Num() > 0 ? 1 : 0;
-				P.Frame([&]() { P.FinishAnswer(); Change(P.War.View, R, true); P.FinishMonth(); });
+				const int32 Stops = Any(R, 2) * (1 + Any(R, 3));
+				P.Frame([&]()
+				{
+					P.FinishAnswer();
+					FCampaignView Going = P.War.View;
+					P.Month.Steps.Reset();
+					P.WatchIndex = 0;
+					const int32 TurnsAt = Any(R, Stops + 1); // (the month may turn at a stop or at its end)
+					for (int32 Stop = 0; Stop < Stops; ++Stop)
+					{
+						Change(Going, R, Stop == TurnsAt);
+						P.Month.Steps.Add({ Going });
+					}
+					Change(Going, R, Stops == TurnsAt);
+					P.War.View = Going;
+					P.bNextStop = true;
+				});
 				++Months;
+				for (int32 Stop = 0; Stop < Stops; ++Stop)
+				{
+					// (a stop is some seconds long, but a watch in a hurry, or a press that skips it, does not wait for the parts)
+					const int32 Looked = Any(R, 3) == 0 ? Any(R, 8) : 40;
+					for (int32 Frames = 0; Frames < Looked; ++Frames)
+					{
+						Turn();
+						P.Frame();
+					}
+					Hurried += P.Afterwards.Num() > 0 ? 1 : 0;
+					Check(P.Afterwards.Num() > 0 || P.IsWhole(P.Month.Steps[Stop].View), "seed " + std::to_string(Seed) + " way " + std::to_string(Way) + " press " + std::to_string(Press) + ": a stop of the tour does not show the war as it stood then");
+					P.WatchIndex = Any(R, 6) == 0 ? Stops : P.WatchIndex; // (skipped)
+					const bool bOver = P.WatchIndex >= Stops;
+					P.bNextStop = true;
+					P.Frame();
+					if (bOver) { break; }
+				}
 			}
 			else if (Kind < 8)
 			{
@@ -516,13 +573,13 @@ namespace
 			if (P.Afterwards.Num() == 0)
 			{
 				P.Frame();
-				Check(P.IsWhole(), "seed " + std::to_string(Seed) + " way " + std::to_string(Way) + " press " + std::to_string(Press) + ": something of the table is not the war as it stands");
+				Check(P.IsWhole(P.War.View), "seed " + std::to_string(Seed) + " way " + std::to_string(Way) + " press " + std::to_string(Press) + ": something of the table is not the war as it stands");
 				Check(!P.TheMap.bRiverInksOwed && !P.TheMap.bBigWorksStale, "seed " + std::to_string(Seed) + ": something is still owed when nothing is to come");
 			}
 		}
 		P.Settle();
 		Stood.push_back(P.TheMap.Seen());
-		Check(P.IsWhole(), "seed " + std::to_string(Seed) + " way " + std::to_string(Way) + ": the last table is not the war as it stands");
+		Check(P.IsWhole(P.War.View), "seed " + std::to_string(Seed) + " way " + std::to_string(Way) + ": the last table is not the war as it stands");
 		Check(P.TornSaves == 0, "seed " + std::to_string(Seed) + " way " + std::to_string(Way) + ": the war was kept before the whole table was laid");
 		return Stood;
 	}
@@ -583,18 +640,20 @@ namespace
 
 int main(int Count, char** Args)
 {
-	const int32 Wars = Count > 1 ? atoi(Args[1]) : 40;
+	const int32 Wars = Count > 1 ? atoi(Args[1]) : 24;
 	Check(CVarRestSpread.Now == 0, "the switch is not off as it comes");
 
 	// ---- 1. the same war both ways, and with the switch turned while it is played
 	long Months = 0, Hurried = 0;
 	for (int32 Seed = 1; Seed <= Wars; ++Seed)
 	{
-		const auto Off = Play(static_cast<unsigned>(Seed), 0, 40, Months, Hurried), On = Play(static_cast<unsigned>(Seed), 1, 40, Months, Hurried), Both = Play(static_cast<unsigned>(Seed), -1, 40, Months, Hurried);
-		Check(Off == On && Off == Both, "seed " + std::to_string(Seed) + ": the wars end on other tables");
+		const auto One = static_cast<unsigned>(Seed);
+		const auto Off = Play(One, 0, 40, Months, Hurried), On = Play(One, 1, 40, Months, Hurried), Tour = Play(One, 2, 40, Months, Hurried), Turned = Play(One, -1, 40, Months, Hurried);
+		Check(Off == On && Off == Tour && Off == Turned, "seed " + std::to_string(Seed) + ": the wars end on other tables");
 	}
 
 	// ---- 2. one month's end with everything new in it
+	std::string Stops;
 	const FMonth Off = OneMonth(0), On = OneMonth(1);
 	auto Worst = [](const FMonth& Of) { return *std::max_element(Of.Work.begin() + 1, Of.Work.end()); }; // (after the armies' frame and the season's)
 	Check(Without(Off.Done, "rivers") == Without(On.Done, "rivers"), "the parts are not laid in the order they were, or one is laid twice or not at all");
@@ -616,6 +675,41 @@ int main(int Count, char** Args)
 	Check(Off.Line.find("tc.Speed.RestSpread 0: the rest of the table in 1 frames, the longest ") != std::string::npos && Off.Line.find("(the mud 48)") != std::string::npos, "at 0 the line reads: " + Off.Line);
 	Check(On.Line.find("tc.Speed.RestSpread 1: the rest of the table in ") != std::string::npos && On.Line.find("(the mud 48); all of it ") != std::string::npos
 		&& On.Line.find("(the ground and the armies 2") != std::string::npos && On.Line.find("(the season 40)") != std::string::npos && On.Line.find("(the rivers 23)") != std::string::npos, "at 1 the line reads: " + On.Line);
+
+	// ---- 2b. a stop of the tour with everything new in it: at 0 and 1 all of it in the stop's own frame, at 2 in parts
+	for (int32 Way = 0; Way < 3; ++Way)
+	{
+		CVarRestSpread.Now = Way;
+		ACampaignPlayerController P;
+		P.War.View.Turn = 3;
+		P.War.View.RegionWorks.D = { 1 };
+		P.ShowWar(P.War.View, TArray<FCorpsMove>());
+		P.Settle();
+		Weigh(P.TheMap);
+		FCampaignView Then = P.War.View;
+		Then.Turn = 4;
+		Then.BridgesDown = Then.Cuts = Then.Blackout = Then.Wars = Then.Columns = Then.Bargains = Then.Unseen = 5;
+		Then.RegionWorks.D = { 2, 2 };
+		Then.bMud = true;
+		Then.WeatherGround.D = { 3 };
+		P.War.View.Turn = 4;
+		P.War.View.Unseen = 9; // (the war as it stands is further on than the stop)
+		P.Month.Steps.Add({ Then });
+		P.WatchIndex = 0;
+		P.bNextStop = true;
+		P.FrameWork.clear();
+		Said.clear();
+		const int32 Paintings = P.TheMap.RiverPaintings;
+		P.Frame();
+		const int32 Frames = P.Settle();
+		const double Longest = *std::max_element(P.FrameWork.begin() + 1, P.FrameWork.end());
+		Check(P.IsWhole(Then), "a stop shows another war than its own");
+		Check(Way < 2 ? Frames == 0 && P.FrameWork[0] > 0.4 : Frames > 5 && P.FrameWork[0] < 0.23 && Longest < 0.07, "a stop at " + std::to_string(Way) + " takes " + std::to_string(Frames) + " frames after its own, the first "
+			+ std::to_string(P.FrameWork[0] * 1000) + " ms and the longest after it " + std::to_string(Longest * 1000));
+		Check(P.TheMap.RiverPaintings - Paintings == (Way < 2 ? 2 : 1), "a stop paints the rivers " + std::to_string(P.TheMap.RiverPaintings - Paintings) + " times at " + std::to_string(Way));
+		Check(Said.size() == 1 && Said[0].find("A stop of the tour laid on the table, tc.Speed.RestSpread " + std::to_string(Way) + ": the rest of the table in " + (Way < 2 ? "1 frames" : "")) == 0, "a stop's line reads: " + (Said.empty() ? std::string("nothing") : Said[0]));
+		if (Way != 1) { Stops += "  " + Said[0] + "\n"; }
+	}
 
 	// ---- 3. an order that changes next to nothing takes no frame more
 	for (int32 Way = 0; Way < 2; ++Way)
@@ -640,13 +734,13 @@ int main(int Count, char** Args)
 		P.bScripted = true;
 		P.War.View.Turn = 5;
 		P.FinishMonth();
-		Check(P.Afterwards.Num() == 0 && P.IsWhole() && !P.TheMap.bRiverInksOwed, "a run that takes pictures is owed something");
+		Check(P.Afterwards.Num() == 0 && P.IsWhole(P.War.View) && !P.TheMap.bRiverInksOwed, "a run that takes pictures is owed something");
 		CVarPictureFirst.Now = 0;
 		ACampaignPlayerController Q;
 		Weigh(Q.TheMap);
 		Q.War.View.Turn = 5;
 		Q.FinishMonth();
-		Check(Q.Afterwards.Num() == 0 && Q.IsWhole(), "with tc.Speed.PictureFirst at 0 something is owed");
+		Check(Q.Afterwards.Num() == 0 && Q.IsWhole(Q.War.View), "with tc.Speed.PictureFirst at 0 something is owed");
 		CVarPictureFirst.Now = 1;
 	}
 
@@ -662,9 +756,9 @@ int main(int Count, char** Args)
 		P.Frame([&]() { P.FinishMonth(); });
 		P.Frame();
 		P.Frame([&]() { P.War.View.Scars = 4; P.ShowWar(P.War.View, TArray<FCorpsMove>()); P.TheMap.Told.clear(); });
-		Check(P.IsWhole() && P.TheMap.Told.empty(), "an older picture's step lays the table over again after a page has");
+		Check(P.IsWhole(P.War.View) && P.TheMap.Told.empty(), "an older picture's step lays the table over again after a page has");
 		P.Settle();
-		Check(P.Saves == 1 && P.IsWhole(), "the save is lost where a page was pressed while the table was being laid");
+		Check(P.Saves == 1 && P.IsWhole(P.War.View), "the save is lost where a page was pressed while the table was being laid");
 	}
 
 	// ---- 6. the list dropped on the way, for the door: the rivers are painted two seconds after all the same
@@ -688,9 +782,9 @@ int main(int Count, char** Args)
 		Check(bStill && !P.TheMap.bRiverInksOwed && P.TheMap.Rivers[0] == P.TheMap.Winter, "paints owed by a list that was dropped are never laid");
 	}
 
-	printf("%s: %ld checks, %d faults. %d wars three ways (%ld months' ends, %ld of them pressed while the table was still being laid).\n", Faults ? "BROKEN" : "PASS", Checks, Faults, Wars, Months, Hurried);
+	printf("%s: %ld checks, %d faults. %d wars four ways (%ld months' ends; %ld stops, months' ends and orders that came while the table was still being laid).\n", Faults ? "BROKEN" : "PASS", Checks, Faults, Wars, Months, Hurried);
 	printf("  a month's end with everything new, the longest frame of the rest %.0f ms of work at 0 and %.0f at 1, all of it %.0f and %.0f ms, in %d and %d frames\n", Worst(Off) * 1000, Worst(On) * 1000, AllOff * 1000, AllOn * 1000,
 		Off.Steps + 1, On.Steps + 1);
-	printf("  %s\n  %s\n", Off.Line.c_str(), On.Line.c_str());
+	printf("  %s\n  %s\n%s", Off.Line.c_str(), On.Line.c_str(), Stops.c_str());
 	return Faults ? 1 : 0;
 }
