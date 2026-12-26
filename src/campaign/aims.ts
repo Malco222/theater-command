@@ -770,9 +770,19 @@ const comeFor = (g: Game, nat: string, on: string): string[] => [...new Set([...
  * (A beginner's Romania, 26 December 2026: Bulgaria, Hungary and Yugoslavia beaten, the short and the bold campaign won in
  * December 1942, and "another aim follows" all through 1943 with 60,000 lying idle.) A smaller country that has beaten another
  * and holds its capital, and whose own campaigns ask no more of it than to keep what they name, is offered the next one too.
+ *
+ * (The late wars' third round, 26 December 2026. Turkey, Anything goes, Syria won in a year and France alone still its enemy, with
+ * no ground of either beside the other's: "A new trade agreement" and "A bigger army" by turns from 1942 to 1946, 25 of its corps
+ * waiting for a front, its long campaign three provinces short.) So a smaller country whose enemies are all out of its reach
+ * is offered a neighbour as one at peace is.
  */
 function rivalFor(g: Game, nat: string, not: number): number | null {
-  const me = g.nations[nat], ours = fieldDivisions(g, nat), great = majorsOf(g), atPeace = !me.atWar.some((id) => g.nations[id]?.alive);
+  const war = g.nations[nat].atWar.some((id) => g.nations[id]?.alive), at = rivalWith(g, nat, not, !war);
+  return at !== null || !war || majorsOf(g).includes(nat) || prizesInReach(g, nat, 1).length || lostHome(g, nat).length || threatened(g, nat) ? at : rivalWith(g, nat, not, true);
+}
+/** The same, among the countries he may declare war on (`atPeace`), or among his enemies. */
+function rivalWith(g: Game, nat: string, not: number, atPeace: boolean): number | null {
+  const me = g.nations[nat], ours = fieldDivisions(g, nat), great = majorsOf(g);
   if (ours <= 0) return null;
   const states = GOAL_KEYS.filter((key) => goalOf(g, nat, key)).map((key) => goalState(g, key));
   if (atPeace && !(noScript(g) ? states.some((x) => x !== 'open') || lacking(g, nat) : great.includes(nat) ? states.length && states.every((x) => x !== 'open') : conqueror(g, nat))) return null;
@@ -973,7 +983,7 @@ function standing(g: Game, nat: string, a: AimKept): 'done' | 'open' | 'void' {
     const n = countryAt(g, a.at), r = g.regions[a.at];
     if (!n || !r || n.dormant || (n.alive && allied(g, nat, n.id))) return 'void';
     if (allied(g, nat, r.ctrl)) return 'done';
-    return n.alive && (atWar(g, nat, r.ctrl) || (g.flags['aim:peace'] === 1 && r.ctrl === n.id)) ? 'open' : 'void';
+    return n.alive && (atWar(g, nat, r.ctrl) || (g.flags['aim:peace'] >= 1 && r.ctrl === n.id)) ? 'open' : 'void';
   }
   if (a.row.id === 'retake' || a.row.id === 'take' || a.row.id === 'capital' || a.row.id === 'road' || a.row.id === 'landing' || a.row.id === 'bulge' || a.row.id === 'home') {
     const r = g.regions[a.at];
@@ -1178,7 +1188,7 @@ export function judgeAims(g: Game, nat: string): AimEnd | null {
   // (But a town of his campaign that his army stands beside is no offer let pass: it comes round again.)
   if (!won && a.row.id === 'goal' && !atTheGate(g, nat, a)) g.flags[`aim:no:${wantedBy(g, nat, a.at)?.key === 'bold' ? 'bold' : a.at}`] = 1;
   if (!won && a.row.id === 'friend') g.flags['aim:no:friend'] = 1;
-  if (!won && a.row.id === 'rival' && g.flags['aim:peace'] === 1 && !forIt) g.flags[`aim:no:${a.at}`] = 1;
+  if (!won && a.row.id === 'rival' && g.flags['aim:peace'] >= 1 && !forIt) g.flags[`aim:no:${a.at}`] = 1;
   if (!won && a.row.id === 'relief') g.flags[`aim:rest:${a.at}`] = g.turn + AIMS.months;
   if (won && a.row.id === 'hold') g.flags[`aim:rest:${a.at}`] = g.turn + AIMS.months;
   if (won) g.flags['aim:won'] = (g.flags['aim:won'] ?? 0) + 1;
@@ -1317,7 +1327,7 @@ function placeToName(g: Game, nat: string): boolean {
  * on the ground just fought for, a capital of that ground before any other (and a power with no fair attack to make
  * that month, but not pressed at home, is still on the attack for them). One not taken up leaves the turn to the
  * ladder. After an aim set aside for the war the ladder is tried from its head, as for a first aim. An aim laid at
- * peace is marked ('aim:peace'), so that the outbreak of war can set it aside.
+ * peace is marked ('aim:peace'), so that the outbreak of war can set it aside; one on a neighbour while a war far off goes on as 2.
  *
  * (Third round, find 8: "A bigger army is the most common aim in six of eight wars", and the aim "doesn't follow the
  * campaign".) So the order of the asking is now: the front that has just opened with a great power; a force of his cut
@@ -1335,6 +1345,8 @@ export function layAim(g: Game, nat: string): string | null {
   for (const k of Object.keys(g.flags)) if (k.startsWith('aim:vs:') && !atWar(g, nat, k.slice(7))) delete g.flags[k];
   for (const f of greatFronts(g, nat)) g.flags[`aim:vs:${f.foe}`] = 1;
   if (!me.atWar.some((id) => g.nations[id]?.alive)) g.flags['aim:peace'] = 1;
+  // (2: at war with others, and the country named is one he is at peace with, rivalFor. The war that is on sets nothing aside.)
+  else if (a.row.id === 'rival' && !atWar(g, nat, g.regions[a.at].ctrl)) g.flags['aim:peace'] = 2;
   g.flags['aim:row'] = a.row.n;
   if (a.at >= 0) g.flags['aim:at'] = a.at;
   if (a.need > 0) g.flags['aim:need'] = a.need;
