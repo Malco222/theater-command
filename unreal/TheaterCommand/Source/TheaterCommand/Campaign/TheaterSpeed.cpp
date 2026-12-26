@@ -172,7 +172,7 @@ namespace
 		TEXT("(for measuring first) 1 paints each sheet of the campaign map's land without the parts that never show on it: over Europe the square fields of the New World, the rivers painted into the land beyond, the tropics' canopy; 0 works all of it out at every point of the land, as before. The same picture either way."));
 	TAutoConsoleVariable<int32> CVarNewsCores(
 		TEXT("tc.Speed.NewsCores"), 0,
-		TEXT("(for measuring first) 1 shares a live land battle's news of its men and vehicles over the spare cores as each piece of it comes in, and the vehicles' posing and the men's places for the camera each frame; 0 has the game thread do all of it, one after another, as before. The same battle and the same picture either way."));
+		TEXT("(for measuring first) 1 shares a live land battle's news of its men and vehicles over the spare cores as each piece of it comes in, the vehicles' posing and the men's places for the camera each frame, and the grass and stones laid round a new spot as the camera cuts to it; 0 has the game thread do all of it, one after another, as before. The same battle and the same picture either way."));
 	TAutoConsoleVariable<int32> CVarSpareLight(
 		TEXT("tc.Speed.SpareLight"), 1,
 		TEXT("1 leaves out a piece of lighting Unreal works out every frame for lit smoke and lit glass, which nothing in this game reads (r.TranslucencyLightingVolume 0); 0 has it worked out, as before. Read as the table is laid. The same picture either way."));

@@ -21,6 +21,7 @@
 
 #include <array>
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cctype>
 #include <cmath>
@@ -34,6 +35,7 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <tuple>
 #include <vector>
 
@@ -3867,6 +3869,51 @@ int main(int Argc, char** Argv)
 			Check(WorstCut <= 1.1 * OldWorst && SlowestFill <= 20, "a cut's grass costs no more than the old box's re-lay, and its far squares follow within a third of a second",
 			      Fmt("worst %.2f ms against %.2f ms, ", WorstCut, OldWorst) + Fmt("%.0f frames", SlowestFill));
 		}
+	}
+
+	// A cut's squares made side by side (LandCarpet::Squares::Share: the scene's hands with tc.Speed.NewsCores) against the
+	// same made one after another: every change to every mesh the same, over a dozen cuts and the frames after them.
+	{
+		LandCarpet::Squares Alone, Together;
+		for (LandCarpet::Squares* const C : { &Alone, &Together })
+		{
+			C->EyeReach = G.BaseOf(LandField::Base::Wheat).bGrass ? LandGrass::LaidTo : LandCarpet::Squares::EyeHalf;
+			C->CopyOf = [](const LandField::Placed& P) { return static_cast<int32_t>(P.Kind); };
+			C->Stands = [](const LandField::Placed&) { return true; };
+		}
+		int Shares = 0, MostJobs = 0;
+		Together.Share = [&Shares, &MostJobs](int Count, const std::function<void(int)>& Job)
+		{
+			++Shares;
+			MostJobs = std::max(MostJobs, Count);
+			std::atomic<int> Next{ 0 };
+			std::vector<std::thread> Hands;
+			for (int H = 0; H < 4; ++H)
+				Hands.emplace_back([&Next, &Job, Count] {
+					for (int K = Next++; K < Count; K = Next++) Job(K);
+				});
+			for (std::thread& Hand : Hands) Hand.join();
+		};
+		const auto Same = [](const LandCarpet::Op& A, const LandCarpet::Op& B) {
+			const LandField::Placed &P = A.Thing, &Q = B.Thing;
+			return A.Copy == B.Copy && A.Slot == B.Slot && A.bHide == B.bHide && A.bPop == B.bPop && P.Kind == Q.Kind && P.X == Q.X && P.Y == Q.Y && P.Z == Q.Z && P.Yaw == Q.Yaw
+				&& P.Scale == Q.Scale && P.ScaleZ == Q.ScaleZ && P.LeanX == Q.LeanX && P.LeanY == Q.LeanY && P.Tint.R == Q.Tint.R && P.Tint.G == Q.Tint.G && P.Tint.B == Q.Tint.B;
+		};
+		std::vector<LandCarpet::Op> A, B;
+		long Laid = 0, Unlike = 0;
+		for (int Frame = 0; Frame < 12 * 20; ++Frame)
+		{
+			const int Cut = Frame / 20;
+			const double X = F.Width() * (0.2 + 0.2 * (Cut % 4)) + 0.1 * Frame, Y = F.Depth() * (0.25 + 0.25 * (Cut / 4)), Way = 0.5 * Cut;
+			A.clear();
+			B.clear();
+			Alone.Update(G, X, Y, X + 60.0 * std::cos(Way), Y + 60.0 * std::sin(Way), Frame % 20 == 0, 4, Frame / 60.0, A);
+			Together.Update(G, X, Y, X + 60.0 * std::cos(Way), Y + 60.0 * std::sin(Way), Frame % 20 == 0, 4, Frame / 60.0, B);
+			Laid += static_cast<long>(A.size());
+			Unlike += A.size() == B.size() && std::equal(A.begin(), A.end(), B.begin(), Same) ? 0 : 1;
+		}
+		Check(Unlike == 0 && Laid > 0 && Shares > 12 && MostJobs > 16, "a cut's grass squares made side by side lay what they lay one after another",
+		      Fmt("%.0f frames unlike, %.0f changes; ", static_cast<double>(Unlike), static_cast<double>(Laid)) + Fmt("%.0f frames shared, ", Shares) + Fmt("%.0f squares at most", MostJobs));
 	}
 
 	// The footprint shade under a tank, a gun, a standing man and a prone one (LandShade, the art director's cut 4 fix
