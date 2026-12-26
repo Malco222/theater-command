@@ -12,7 +12,7 @@ import { gunzipSync } from 'node:zlib';
 import { beforeAll, describe, expect, it } from 'vitest';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 import { marchOf } from '../src/campaign/marches';
-import { liftLeft } from '../src/campaign/navy';
+import { liftLeft, planCrossing } from '../src/campaign/navy';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { ghostsOf } from '../src/campaign/spyreport';
 import type { Corps, Game } from '../src/campaign/types';
@@ -109,5 +109,23 @@ describe('an order over the sea to a harbour no ship can use', () => {
       expect(said.note, place).toContain(why);
       expect(TC.approach([c.id], to.id).none, place).toContain(why);
     }
+  }, 60000);
+});
+
+// America again, July 1942 to April 1943: YOUR LANDING IS TOO WEAK stood on the list for ten months, five corps waited in
+// Wales, and nothing said what else to do with them.
+describe('a landing his staff would not take', () => {
+  it('names the shore it would take instead, or else what would change its mind', () => {
+    const g = loadGame(TEXT)!, wales = g.byName['Wales'];
+    expect(planCrossing(g, 'USA', wales, g.byName['Jutland'])).toBe(true);
+    const w = waysOver(g, ghostsOf(g, 'USA')).find((x) => x.planned)!;
+    expect([w.fair, w.after, w.second]).toEqual([false, 'lost', null]);
+    expect(w.better).toMatchObject({ quay: wales.id, beach: g.byName['Cotentin'].id, fair: true });
+    expect(landingRow(g, true)).toMatchObject({ t: 'YOUR LANDING IS TOO WEAK', k: 'page:moves' });
+    expect(landingRow(g, true)!.tip).toContain('Your staff would rather land at the Cotentin. ');
+    w.better = null;
+    expect(landingRow(g, true)!.tip).toContain('Your staff sees no better shore this month. What would change that: ships enough to carry all five at once, more corps at Wales or stronger ones, or an enemy busy elsewhere. ');
+    w.lift = 5;
+    expect(landingRow(g, true)!.tip).toContain('What would change that: more corps at Wales or stronger ones, or an enemy busy elsewhere. ');
   }, 60000);
 });

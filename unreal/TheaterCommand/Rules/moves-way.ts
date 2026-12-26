@@ -202,6 +202,18 @@ function couldUse(s: Game, w: WayOver): string {
   return all.length ? ` Your crossing to ${at(s, w.beach)} could use ${listed(all.map((x) => (x.key === 'ship:tp' ? 'troopships' : x.key === 'work:field' ? 'an airfield near it' : 'fighters')))} (MOVE THE ARMY).` : '';
 }
 
+/**
+ * What to do about a landing his staff would not take: the shore it would take instead, or else what would change its mind.
+ * (The second night of whole campaigns, 26 December 2026: America's five corps stood in Wales for ten months under YOUR
+ * LANDING IS TOO WEAK, and nothing said what would make it strong enough.)
+ */
+function instead(s: Game, w: WayOver): string {
+  const b = w.better, q = at(s, w.quay);
+  if (b) return `Your staff would rather land at ${at(s, b.beach)}${b.quay === w.quay ? '' : `, from ${at(s, b.quay)}`}.`;
+  const all = w.lift < w.force.length ? `ships enough to carry all ${inWords(w.force.length)} at once, ` : '';
+  return `Your staff sees no better shore this month. What would change that: ${all}more corps at ${q} or stronger ones, or an enemy busy elsewhere.`;
+}
+
 /** For the list's row on idle money: what his own plan for an enemy overseas could use of it; '' without one. */
 export function wayMoney(s: Game): string {
   if (!wayOverOn(s) || !s.human) return '';
@@ -301,7 +313,7 @@ export function landingRow(s: Game, up: boolean): LandingRow | null {
   if (waits) return { ...page, t: `YOUR LANDING WAITS FOR THE ${waits}`, said: `your landing at ${to} waits for the ${waits.toLowerCase()} (MOVE THE ARMY)`, tip: `${stand} ${sea}${sky ? ` ${sky}` : ''}${couldUse(s, w)} ${desks(s, true)}${more} ${open}` };
   // (Thrown back if it lands alone, and there is a second wave to be had: the press that gathers it is on the page.)
   if (w.second && alone) return { ...page, t: 'YOUR LANDING NEEDS A SECOND WAVE', said: `your landing at ${to} needs a second wave (MOVE THE ARMY)`, tip: `${stand} ${look} ${wave(s, w)}${more} Open MOVE THE ARMY to gather it.` };
-  if ((w.chance !== null && w.chance < WAYOVER.win) || (w.after === 'lost' && !w.second)) return { ...page, t: 'YOUR LANDING IS TOO WEAK', said: `your landing at ${to} is too weak (MOVE THE ARMY)`, tip: `${stand} ${look}${couldUse(s, w)}${more} ${open}` };
+  if ((w.chance !== null && w.chance < WAYOVER.win) || (w.after === 'lost' && !w.second)) return { ...page, t: 'YOUR LANDING IS TOO WEAK', said: `your landing at ${to} is too weak (MOVE THE ARMY)`, tip: `${stand} ${look} ${instead(s, w)}${couldUse(s, w)}${more} ${open}` };
   if (starves(w.dry)) return { ...page, t: 'YOUR LANDING HAS NO HARBOUR', said: `your landing at ${to} has no harbour (MOVE THE ARMY)`, tip: `${stand} ${harbour(s, w)}${more} ${open}` };
   // (Its second wave is on its way to the quay it lands from: nothing for him to do until it stands there, and the page says how far it is.)
   if (!wayReady(s, w)) return null;
