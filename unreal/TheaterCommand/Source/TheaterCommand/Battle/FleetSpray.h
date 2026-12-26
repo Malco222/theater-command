@@ -22,7 +22,7 @@
  * after a sheet; only the 4 ships nearest the eye throw; at most 80 puffs of the effects kit's 3,000 are alive at once.
  *
  * Its input is shaped for the release 2 ride (step 5, not built yet): today the stem is driven from the show's table ride
- * (ShipOut's Heel, Pitch and Heave, whose period has no heading in it, so its rate is scaled by the encounter here) plus
+ * (ShipOut's SeaPitch and Heave, whose period has no heading in it, so its rate is scaled by the encounter here) plus
  * the drawn water at the stem where the swell is drawn (FleetWaves through SeaNear, or 0 for today's still face); step 5's
  * LookHeave and LookPitch drop into Hull's Heave and Pitch with bTableRide false, and the encounter is then theirs.
  *
@@ -39,24 +39,36 @@ namespace FleetSpray
 	 * throw; each ship's rest after a sheet (seconds). */
 	inline constexpr int MostLive = 80, Nearest = 4;
 	inline constexpr double Rest = 1.5;
+	/** A stem's rate is taken over this long (seconds) at the least: the show steps its ships 20 times a second and a screen
+	 * asks 60, so from frame to frame she would stand still twice and then plunge three times as fast as she does. */
+	inline constexpr double RateOver = 0.2;
 	/** [SHOW] SeaShow's Raised (the most wind its sea is raised by, Beaufort 6's top) and [PLAN] the gale's cap (step 14(c)). */
 	inline constexpr double Raised = 13.8, GaleCap = 24.4;
 	/** [P] Ochi's threshold for slamming: the bow's velocity relative to the water 0.093 sqrt(g L) (M. K. Ochi, "Prediction
 	 * of occurrence and severity of ship slamming at sea", 5th ONR Symposium on Naval Hydrodynamics, 1964: 12 ft/s for a
 	 * 520 ft ship). [EST] Spray leaves her flare well before she slams: a sheet from SprayShare of it. */
 	inline constexpr double OchiSlam = 0.093, SprayShare = 0.55;
-	/** [EST] The sheet's speed off her flare: JetGain times her stem's immersion rate, plus SpeedGain of her own speed into
-	 * a head sea (the spray of a bow meeting a wave is driven by their speeds together: Zakrzewski, "Splashing a ship with
-	 * collision-generated spray", Cold Regions Science and Technology 14, 1987). A destroyer at 15 knots into a Beaufort 6
-	 * head sea strikes at 7 to 8 m/s, so her sheet leaves at about 14 m/s and stands 10 m: her bridge. */
-	inline constexpr double JetGain = 1.6, SpeedGain = 0.25;
+	/** [EST] The sheet's speed off her flare: JetGain times her stem's immersion rate, plus SpeedGain of the speed at which she
+	 * and the wave close (the spray of a bow meeting a wave is driven by their speeds together: Zakrzewski, "Splashing a ship
+	 * with collision-generated spray", Cold Regions Science and Technology 14, 1987), all of it from a sea FullSea metres high
+	 * and less from a lower one, and less the farther it comes from off her bow. A destroyer at 21 knots with a Beaufort 6 sea
+	 * 55 degrees off her bow throws 5 to 7 m, over her forecastle; into a head sea, over her bridge. */
+	inline constexpr double JetGain = 1.6, SpeedGain = 0.5, FullSea = 2.5;
 	/** [EST] The spray's drops take this share of the wind across her deck (the wind less her own way) as they fly. */
 	inline constexpr double Windage = 0.5;
 	/** [KIT] The kit's Skip on "water" (its ap_miss row: 5 to 8 spurt puffs living 1.0 to 1.6 s, and 5 streaks living until
-	 * they land and 2 s more): counted at its most, 13 puffs for 3.5 s. [EST] A naval spray row (asked of the effects
-	 * thread) counted at 24 puffs for its life and 1 s more. */
-	inline constexpr int SkipPuffs = 13, RowPuffs = 24;
-	inline constexpr double SkipLife = 3.5, RowAfter = 1.0;
+	 * they land and 2 s more): counted at its most, 13 puffs for 3.5 s. The kit's filmed sheet (its BowSpray): 7 pieces a
+	 * side, the last born RowBorn seconds after the first, each over after RowPerRoot seconds for the root of its height. */
+	inline constexpr int SkipPuffs = 13, RowPuffs = 7;
+	inline constexpr double SkipLife = 3.5, RowBorn = 0.8, RowPerRoot = 1.65;
+	/** A wave that strikes her SIDE (the row "hullsea", Battle/HullSea's hits) throws a smaller sheet, the kit's SideSpray:
+	 * [EST] only one that strikes harder than SideFrom of the hardest, SidePerRise metres high for each metre a second the
+	 * water goes up her plates at (3.4 to 5 in the recorded battles, so 3 to 5 m, a destroyer's deck and rail); each of her
+	 * sides rests SideRest seconds after one; none higher than SideMost of her bridge; it starts SideOff of its height out from
+	 * her plates; and nothing is thrown where a bow sheet still falls; SidePuffs pieces each, at
+	 * most MostSide of them alive, a room of their own, so that they never keep a bow sheet from being thrown. */
+	inline constexpr double SideFrom = 0.35, SidePerRise = 1.0, SideLeast = 1.6, SideRest = 0.9, SideBorn = 0.25, SideMost = 0.6, SideOff = 0.25;
+	inline constexpr int SidePuffs = 5, MostSide = 40;
 
 	/** A ship's bow as spray sees it: the Beaufort (rounded, WMO's) her bow first throws a sheet at, by the plan; her
 	 * forecastle's height over the waterline at the stem; and her bridge's (the tallest a sheet stands is a little over
@@ -78,7 +90,7 @@ namespace FleetSpray
 	/** The wind spray is made with: the wind held as BeaufortOf holds it (metres a second). */
 	double WindFor(double WindU, bool bGale);
 
-	/** One ship as the spray sees her this frame. Today her ride is the show's table (ShipOut's Heave and Pitch, bTableRide
+	/** One ship as the spray sees her this frame. Today her ride is the show's table (ShipOut's Heave and SeaPitch, bTableRide
 	 * true); step 5's LookHeave and LookPitch drop in with bTableRide false. WaterAtStem: the drawn water's height at her
 	 * stem (SeaNear, where the swell is drawn), 0 for today's still face. OffBow: the sea's bearing off her bow (radians,
 	 * 0 head seas, plus from starboard, pi following), set by Step from the wind. bThrows: shown, afloat and in the line or
@@ -128,23 +140,34 @@ namespace FleetSpray
 		bool bGale = false;
 	};
 
-	/** The effects kit's rows a sheet is sent through: the naval spray row (Sheet; one call, when the kit has it: the
-	 * requires-probe HasSprayRow), or else the kit's existing Bow row, its low spurt on the water (Skip, "water"), laid on
+	/** The effects kit's rows a sheet is sent through: its filmed sheet (Sheet: BowSpray, one call for each side of her stem,
+	 * when the kit has it and its film of water is on), or else the kit's existing Bow row, its low spurt on the water (Skip, "water"), laid on
 	 * the sea (SeaSpurt) or on her deck (DeckSpurt: the kit's ground there is her deck). */
 	enum class Row
 	{
 		Sheet,
 		SeaSpurt,
 		DeckSpurt,
+		Side, // (the kit's SideSpray: Way is out from her plates)
 	};
 	enum class What
 	{
 		Sheet,
 		Green,
 		Spindrift,
+		Side,
 	};
-	/** One call on the kit: board metres; Way the way it is thrown (a spurt's level); Drift the wind across her deck the
-	 * drops take (m/s); Top, Fan and Life the sheet's; Puffs counted against MostLive until Until. */
+	/** A wave that struck a ship's side, as Battle/HullSea tells it (HullSea::Hit): the ship, which side (0 or 1), where on
+	 * her plates and which way out from them, how far aft of her stem (metres), how hard (0 to 1), and how fast the water goes
+	 * up her side there (m/s). */
+	struct Blow
+	{
+		int Key = 0, Hand = 0;
+		double X = 0.0, Y = 0.0, Z = 0.0, OutX = 1.0, OutY = 0.0, Along = 0.0, Strength = 0.0, Rise = 0.0;
+	};
+	/** One call on the kit: board metres; Way the way it is thrown (a sheet's and a spurt's level); Goes her own way over the
+	 * sea (m/s), which her stem keeps to while it throws; Drift the wind across her deck the drops take (m/s); Top, Fan and
+	 * Life the sheet's; Puffs counted against MostLive until Until. */
 	struct Call
 	{
 		Row Kit = Row::SeaSpurt;
@@ -153,14 +176,15 @@ namespace FleetSpray
 		double T = 0.0;
 		double X = 0.0, Y = 0.0, Z = 0.0;
 		double WayX = 0.0, WayY = 0.0, WayZ = 0.0;
+		double GoesX = 0.0, GoesY = 0.0;
 		double DriftX = 0.0, DriftY = 0.0;
 		double Top = 0.0, Fan = 0.0, Life = 0.0;
 		int Puffs = 0;
 		double Until = 0.0;
 	};
 
-	/** The spray's settings: the gale on (Beaufort 7 and over), the kit's naval spray row there (else the Bow row's
-	 * spurts), the battle's seed. */
+	/** The spray's settings: the gale on (Beaufort 7 and over), the kit's filmed sheet there (else the Bow row's spurts), the
+	 * battle's seed. */
 	struct Settings
 	{
 		bool bGale = false;
@@ -173,6 +197,7 @@ namespace FleetSpray
 	struct Count
 	{
 		int Sheets = 0, Green = 0, Spindrift = 0, Dropped = 0, MostLive = 0, Calls = 0;
+		int Sides = 0, SidesDropped = 0, MostSideLive = 0; // (the sheets off her sides, those there was no room for, their puffs)
 	};
 
 	/** The spray of a battle, frame by frame. */
@@ -186,12 +211,19 @@ namespace FleetSpray
 		 * taken afresh after). Out gets this frame's kit calls, nearest ship first. A clock gone back starts afresh.
 		 */
 		void Step(double T, std::vector<Hull>& Ships, double EyeX, double EyeY, const Wind& W, bool bSkipping, std::vector<Call>& Out);
+		/**
+		 * The same frame's waves that struck the ships' sides, after Step and with its ships: a smaller sheet for each hard one
+		 * on the ships that may throw (Throwing), added to Out. Nothing without the kit's filmed sheet (bSprayRow).
+		 */
+		void Sides(double T, const std::vector<Hull>& Ships, const std::vector<Blow>& Struck, bool bSkipping, std::vector<Call>& Out);
 		/** The puffs alive at T, as counted. */
 		int Live(double T) const;
 		const Count& Counted() const { return Tally; }
 		/** The keys of the ships that may throw this frame (the Nearest to the eye, nearest first). */
 		const std::vector<int>& Throwing() const { return Near; }
 		const Settings& Set() const { return Given; }
+		/** The kit's filmed sheets or its low spurts from now on (the kit is made after the spray is). */
+		void SetSprayRow(bool bHas) { Given.bSprayRow = bHas; }
 		/** The line said once a battle (the plan's step 12(b): live puffs counted and logged per battle). */
 		std::string Line() const;
 
@@ -199,7 +231,7 @@ namespace FleetSpray
 		struct Track
 		{
 			double T = -1.0e9, StemRide = 0.0, Water = 0.0, Rate = 0.0, Immersion = 0.0;
-			double LastSheet = -1.0e9, SeenAt = -1.0e9;
+			double LastSheet = -1.0e9, SeenAt = -1.0e9, LastSide[2] = { -1.0e9, -1.0e9 };
 			bool bArmed = true, bHave = false;
 			uint64_t Sheets = 0;
 		};
@@ -210,7 +242,7 @@ namespace FleetSpray
 		};
 		Settings Given;
 		std::map<int, Track> Tracks;
-		std::vector<Alive> Puffs;
+		std::vector<Alive> Puffs, SidePuff; // (the bows', and the sides')
 		std::vector<int> Near;
 		std::vector<Call> Event;
 		Count Tally;
@@ -219,15 +251,4 @@ namespace FleetSpray
 		void Throw(double T, const Hull& H, const Sea& S, const Wind& W, std::vector<Call>& Out);
 	};
 
-	/**
-	 * The requires-probe for a naval spray row (the release 2 ocean plan's ask 3 to the effects thread): a kit with
-	 * BowSpray(At, Way, Drift, TopMetres, FanDegrees, Seconds, Kind) takes a sheet whole, its fan, height and fall, in place
-	 * of the Bow row's low spurts; Kind "sheet", "green" or "spindrift"; Drift the wind across her deck (world units a
-	 * second). Instantiated by the scene with the engine's types and by the cloud test with its own.
-	 */
-	template <typename TKit, typename TVec, typename TText>
-	inline constexpr bool HasSprayRow = requires(TKit* K, const TVec& A, float F, const TText& W) { K->BowSpray(A, A, A, F, F, F, W); };
-
-	/** The kit row's word for a call's kind. */
-	const char* KindWord(What Is);
 }

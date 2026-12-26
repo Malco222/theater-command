@@ -10,8 +10,8 @@ SRC="$ROOT/Source/TheaterCommand"
 OUT="${LAND_TAGS_OUT:-${TMPDIR:-/tmp}/land_tags}"
 mkdir -p "$OUT"
 FLAGS="-std=c++20 -O2 -Wall -Wextra -Wshadow -Wconversion -Wno-sign-conversion -Werror -I$SRC"
-${CXX:-g++} $FLAGS "$HERE/land_tags_test.cpp" "$SRC/Battle/LandTags.cpp" -o "$OUT/land_tags_test"
+${CXX:-g++} $FLAGS -I"$HERE" "$HERE/land_tags_test.cpp" "$SRC/Battle/LandTags.cpp" -o "$OUT/land_tags_test"
 # The Mac builds with clang and its -Wunreachable-code-aggressive: build with it too where it is here.
-if command -v clang++ >/dev/null 2>&1; then clang++ $FLAGS -Wunreachable-code-aggressive "$HERE/land_tags_test.cpp" "$SRC/Battle/LandTags.cpp" -o "$OUT/land_tags_test_clang"; fi
+if command -v clang++ >/dev/null 2>&1; then clang++ $FLAGS -Wunreachable-code-aggressive -I"$HERE" "$HERE/land_tags_test.cpp" "$SRC/Battle/LandTags.cpp" -o "$OUT/land_tags_test_clang"; fi
 "$OUT/land_tags_test" "$OUT/scene.txt"
 if [ -n "${LAND_TAGS_PICTURE:-}" ]; then python3 "$HERE/picture.py" "$OUT/scene.txt" "$LAND_TAGS_PICTURE" "${LAND_TAGS_FIELD:-}"; fi

@@ -158,7 +158,7 @@ struct FSlateDrawElement
 	}
 };
 
-struct FKey { int32 K = 0; bool operator==(const FKey& O) const { return K == O.K; } bool operator!=(const FKey& O) const { return K != O.K; } };
+struct FKey { int32 K = 0; bool bModifier = false; bool operator==(const FKey& O) const { return K == O.K; } bool operator!=(const FKey& O) const { return K != O.K; } bool IsModifierKey() const { return bModifier; } };
 struct EKeys
 {
 #define SHIM_KEY(Name) inline static const FKey Name{ __COUNTER__ + 1 }
@@ -168,6 +168,7 @@ struct EKeys
 	SHIM_KEY(N); SHIM_KEY(O); SHIM_KEY(P); SHIM_KEY(Q); SHIM_KEY(R); SHIM_KEY(S); SHIM_KEY(T); SHIM_KEY(U); SHIM_KEY(V); SHIM_KEY(W); SHIM_KEY(X); SHIM_KEY(Y); SHIM_KEY(Z);
 	SHIM_KEY(F1); SHIM_KEY(F2); SHIM_KEY(F3); SHIM_KEY(F4); SHIM_KEY(Up); SHIM_KEY(Down); SHIM_KEY(Left); SHIM_KEY(Right); SHIM_KEY(Enter); SHIM_KEY(Escape); SHIM_KEY(SpaceBar);
 	SHIM_KEY(Tab); SHIM_KEY(Hyphen); SHIM_KEY(Equals); SHIM_KEY(Add); SHIM_KEY(Subtract); SHIM_KEY(Slash); SHIM_KEY(BackSpace);
+	inline static const FKey LeftShift{ __COUNTER__ + 1, true };
 #undef SHIM_KEY
 };
 enum class EFocusCause : uint8 { SetDirectly, Mouse };

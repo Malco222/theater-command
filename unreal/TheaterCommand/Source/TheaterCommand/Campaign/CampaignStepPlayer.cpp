@@ -5,6 +5,7 @@
 #include "Campaign/CampaignSession.h"
 #include "Campaign/FilmCritic.h" // film critic: the development facts (-FilmCritic)
 #include "Campaign/TheaterSpeed.h"
+#include "Campaign/WarTable.h" // war table hook
 #include "Battle/AirBattle.h"
 #include "Battle/AirBattleScreen.h"
 #include "Battle/AirBattleState.h"
@@ -137,10 +138,11 @@ namespace
 	{
 		static const FKey Numbers[] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine };
 		if (Low.Len() == 1 && Low[0] >= TEXT('1') && Low[0] <= TEXT('9')) { return Numbers[Low[0] - TEXT('1')]; }
+		if (Low == TEXT("0")) { return EKeys::Zero; } // (the row "flyAllFighters")
 		if (Low == TEXT("tab")) { return EKeys::Tab; }
 		if (Low == TEXT("slower")) { return EKeys::Hyphen; }
 		if (Low == TEXT("faster")) { return EKeys::Equals; }
-		if (Low.Len() == 1 && FString(TEXT("hrlgtfjmb")).Contains(Low)) { return FKey(FName(*Low.ToUpper())); }
+		if (Low.Len() == 1 && FString(TEXT("hrlgtfjmbun")).Contains(Low)) { return FKey(FName(*Low.ToUpper())); }
 		return EKeys::Invalid;
 	}
 
@@ -515,6 +517,18 @@ FStepPlayer::FSeen FStepPlayer::Look(ACampaignPlayerController& Player, int32 Re
 
 bool FStepPlayer::Press(ACampaignPlayerController& Player, const FString& Words)
 {
+	if (WarTable::IsOpen(&Player))
+	{
+		// (war table hook: its places to press are painted, not buttons of their own)
+		FString Why;
+		if (!WarTable::PressWords(&Player, Words, Why))
+		{
+			bMissing = true;
+			Note = Why;
+			return false;
+		}
+		return true;
+	}
 	// "WORDS" presses the first button that carries them; "WORDS#2" the second of several alike.
 	FString Wanted = Words, Count;
 	int32 Which = 1;
@@ -687,7 +701,8 @@ void FStepPlayer::Act(ACampaignPlayerController& Player, const FStep& Step)
 {
 	FCampaignSession* Session = Player.GetSession();
 	const ACampaignMapActor* Map = Player.GetMap();
-	bMissing = bMute = bError = bSaidWhy = bMonth = bPan = bLook = bFilm = false;
+	bMissing = bMute = bError = bSaidWhy = bMonth = bPan = bLook = bFilm = bWaitSeen = false;
+	bMonthWatched = false;
 	bAir = bAirDid = bAirHandBack = false;
 	AirWait.Reset();
 	bLand = bLandDid = bLandHandBack = false;
@@ -1339,7 +1354,19 @@ void FStepPlayer::Act(ACampaignPlayerController& Player, const FStep& Step)
 	{
 		bMonth = true;
 		Player.EndMonth();
+		// (Speed, 25 December 2026: "end-month	watched". The month's tour is left to play, as it does for a player who
+		// watches it: a hurried month skips the watch a second in, so the stops of the tour near him, the frames that lay
+		// the war at each and the eye's travel between them were in no flight. Its questions and screens are answered as ever.)
+		bMonthWatched = Step.Target.Equals(TEXT("watched"), ESearchCase::IgnoreCase);
 		Context.Reset();
+	}
+	else if (Verb == TEXT("set"))
+	{
+		// (Speed, 25 December 2026: "set	tc.Speed.PiecesSpread=3". One of the game's own switches is set between two steps,
+		// so that one sitting plays the same months with it and without: TheaterSpeed::SetByStep. A switch set is the
+		// step's doing, as an option pressed is.)
+		bOptionDid = TheaterSpeed::SetByStep(Step.Target, Note);
+		bMissing = !bOptionDid;
 	}
 	else if (Verb == TEXT("air-key") || Verb == TEXT("air-wait"))
 	{
@@ -1425,6 +1452,14 @@ void FStepPlayer::ActAir(ACampaignPlayerController& Player, const FStep& Step)
 			bMissing = true;
 			Note = TEXT("air-wait takes battle seconds (212), real seconds (20s), flyover or card");
 		}
+		return;
+	}
+	if (S->bFlying && What == TEXT("u") && Battle->FirstWordOffered())
+	{
+		// (as on the keyboard, the row flyFirstOrders: the film's one button, and the film runs on)
+		Battle->GiveFirstWord();
+		bAirDid = true;
+		Note = TEXT("his word in the film: the fighters go high");
 		return;
 	}
 	if (S->bFlying)
@@ -1644,14 +1679,14 @@ void FStepPlayer::ActLand(ACampaignPlayerController& Player, const FStep& Step)
 	if (Step.Verb == TEXT("land-wait"))
 	{
 		const bool bReal = Low.EndsWith(TEXT("s")) && Low.LeftChop(1).IsNumeric();
-		if (Low == TEXT("card") || Low == TEXT("contact") || Low == TEXT("begun") || Low == TEXT("broken") || (Low.IsNumeric() && FCString::Atod(*Low) >= 0.0) || bReal)
+		if (Low == TEXT("card") || Low == TEXT("contact") || Low == TEXT("begun") || Low == TEXT("broken") || Low == TEXT("opening") || (Low.IsNumeric() && FCString::Atod(*Low) >= 0.0) || bReal)
 		{
 			LandWait = Low;
 		}
 		else
 		{
 			bMissing = true;
-			Note = TEXT("land-wait takes battle seconds (150), real seconds (20s), begun, contact, broken or card");
+			Note = TEXT("land-wait takes battle seconds (150), real seconds (20s), begun, contact, opening, broken or card");
 		}
 		return;
 	}
@@ -1955,6 +1990,10 @@ bool FStepPlayer::LandWaiting() const
 	{
 		return false; // (handed back, or nothing asked: nothing left to wait for)
 	}
+	if (S->bOpening)
+	{
+		return true; // (tc.Speed.BattleCard: the field still behind the opening's title card)
+	}
 	if (LandWait == TEXT("card"))
 	{
 		return !S->bCard;
@@ -1973,6 +2012,12 @@ bool FStepPlayer::LandWaiting() const
 		// and takes a press, which it does not in its first half second)
 		const bool bShown = S->Rec.After != 0 && S->Battle >= S->Rec.AfterAt - 1e-6;
 		return !S->bCard && !(S->AfterUp > 0.5 || (bShown && S->Rec.After == 2));
+	}
+	if (LandWait == TEXT("opening"))
+	{
+		// (release 2, `opening`: his chief of staff's sign is up; it comes when he has thought one through, so at no set time.
+		// Once an army has broken there is none to come)
+		return !S->bCard && S->Rec.After == 0 && !(Battle->OpeningsShown() && S->Opening.Up(S->Battle));
 	}
 	if (LandWait.EndsWith(TEXT("s")))
 	{
@@ -2463,9 +2508,17 @@ bool FStepPlayer::Tick(ACampaignPlayerController& Player, float DeltaSeconds)
 			|| (!AirWait.IsEmpty() && Clock < AirWaitMost() && AirWaiting())
 			|| (!LandWait.IsEmpty() && Clock < 900.0f && LandWaiting()))
 		{
+			// (release 2, tc.UI.WorldMoves) The wait itself is seen once, about half way: step-NNN-waiting.png.
+			int32 Moved = 0, Of = 0;
+			float Share = 0.0f;
+			if (bMonth && !bWaitSeen && Player.GetWorldMoved(Moved, Of, Share) && Share >= 0.5f)
+			{
+				bWaitSeen = true;
+				FScreenshotRequest::RequestScreenshot(FPaths::Combine(Folder, FString::Printf(TEXT("step-%03d-waiting.png"), Logged + 1)), true, false);
+			}
 			if (bMonth && Clock > 1.0f)
 			{
-				Player.StepThroughMonth(); // (the questions and the screens a month's end brings are answered as a player in a hurry would)
+				Player.StepThroughMonth(bMonthWatched); // (the questions and the screens a month's end brings are answered as a player in a hurry would)
 			}
 			return true;
 		}

@@ -105,12 +105,32 @@ public:
 	void Want(double Shown, double Ahead);
 	/** The next delta fought (UTF-8 text, as LandFeed::AppendDelta reads it), in order: false when none waits. */
 	bool TakeOne(std::string& OutDelta);
+	/**
+	 * The way past a quiet stretch with nobody drawn (release 2, row `quickpass`; LandMoments::Skip's quick way). A scout, a
+	 * copy of the battle with no men in it, is sent on ahead (TC.landScout) while the battle itself stands; he is called home,
+	 * or the rules are told to fight on to a battle time with the men left out (TC.landPass), and from there as ever.
+	 */
+	void ScoutOut();
+	void ScoutHome();
+	/** The battle time he set out from, everything fought before it handed over already (TakeOne); below 0 until he has. */
+	double ScoutFrom() const;
+	/** The next piece of his report, a delta of events and views alone: false when none waits. bOutHalt: he can see no further. */
+	bool TakeScouted(std::string& OutDelta, bool& bOutHalt);
+	void PassTo(double T);
 	/** One of the player's orders: TC.landOrder's command, as JSON ({ "do": "move", "units": [..], ... }). */
 	void Order(const FString& CommandJson);
 	/** What an attack would cost, asked for the words by his pointer (release 2, row `odds`): TC.landOutlook's arguments,
 	 * "[[ids],target]", as LandOdds::Desk writes them. The answer comes back as kind "outlook" with them, its note the
 	 * rules' reading. It changes nothing in the battle. */
 	void Outlook(const FString& ArgumentsJson);
+	/**
+	 * The player's chief of staff (release 2, row `opening`): while told to, he looks for an opening in the rules' thread's
+	 * spare time, in pieces of some 25 ms with a rest after each, on copies of the fight (TC.landCounsel); the battle itself is
+	 * as it would be without him. TakeOpening: his newest word, as LandOpening::Parse reads it, "" where he takes the last one
+	 * back; false when there is no new one.
+	 */
+	void Think(bool bOn);
+	bool TakeOpening(std::string& OutNote);
 	/** A block placed in the setup step, facing Face (radians, 0 north, clockwise). */
 	void Place(int32 Id, double X, double Y, double Face);
 	/** Several blocks placed as one act in the setup step, all of them or none (release 2, drawing up): TC.landPlaceMany's
@@ -173,6 +193,23 @@ private:
 
 	/** (made UTF-8 here, on the rules' thread: some 70 KB a piece the game thread need not turn) */
 	TQueue<std::string, EQueueMode::Spsc> Deltas;
+	/** The scout's pieces, each with the scout it is from: those of one called home are not looked at. */
+	struct FScouted
+	{
+		int32 Scout = 0;
+		bool bHalt = false;
+		std::string Delta;
+	};
+	TQueue<FScouted, EQueueMode::Spsc> Scouted;
+	/** Scouts sent so far (the game thread's); the one that is out (0: none); the last that has set out, and from when. */
+	int32 Scouts = 0;
+	std::atomic<int32> ScoutOn { 0 }, ScoutSet { 0 };
+	std::atomic<double> ScoutAt { -1.0 };
+	/** The battle time the rules are to fight on to with nobody drawn, -1 none. */
+	std::atomic<double> PassT { -1.0 };
+	/** The chief of staff is to look for an opening; his words, each once. */
+	std::atomic<bool> bThink { false };
+	TQueue<std::string, EQueueMode::Spsc> Openings;
 	TQueue<FRequest, EQueueMode::Spsc> Requests;
 	TQueue<FAnswer, EQueueMode::Spsc> Replies;
 
@@ -191,7 +228,7 @@ private:
 	/** The field's hedges are in the rules (or there were none to give): the clock may run. */
 	std::atomic<bool> bFieldIn { false };
 
-	/** The battle time a delta opens with ({"t":12.3,...), whether it is the last ({"t":..,"end":..), and whether the player who won is asked how to go on ({"t":..,"ask":true,..: `pursue`). */
-	static double TimeOf(const std::string& Delta, bool& bOutLast, bool& bOutAsk);
+	/** The battle time a delta opens with ({"t":12.3,...), whether it is the last ({"t":..,"end":..), and whether the player who won is asked how to go on ({"t":..,"ask":true,..: `pursue`). bOutHalt: a scout's word that he can see no further ({"t":..,"halt":true,..). */
+	static double TimeOf(const std::string& Delta, bool& bOutLast, bool& bOutAsk, bool* bOutHalt = nullptr);
 	void Fail(const FString& InWhy);
 };

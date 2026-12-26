@@ -3319,21 +3319,42 @@ void FMiniatureMesh::Aeroplane(const FVector& Where, double Span, bool bBomber, 
 	}
 }
 
-void FMiniatureMesh::Fleet(int32 Battleships, int32 Carriers, int32 Cruisers, int32 Destroyers, int32 Submarines, double Unit, const FLinearColor& /*Nation*/, const FString& Tag, bool bUnderWay)
+namespace
+{
+	/** The three kinds of ship most worth showing of a fleet: the big ships first. */
+	TArray<const TCHAR*> FleetShown(int32 Battleships, int32 Carriers, int32 Cruisers, int32 Destroyers, int32 Submarines)
+	{
+		TArray<const TCHAR*> Show;
+		if (Battleships > 0) Show.Add(TEXT("Battleship:"));
+		if (Carriers > 0) Show.Add(TEXT("Carrier:"));
+		if (Cruisers > 0) Show.Add(TEXT("Cruiser:"));
+		if (Destroyers > 0) Show.Add(TEXT("Destroyer:"));
+		if (Submarines > 0) Show.Add(TEXT("Submarine:"));
+		Show.SetNum(FMath::Min(Show.Num(), 3));
+		if (Show.Num() == 1 && Submarines > 0)
+		{
+			Show.Add(TEXT("Submarine:")); // a submarine arm is a pack of boats
+		}
+		return Show;
+	}
+}
+
+FString FMiniatureMesh::FleetLook(int32 Battleships, int32 Carriers, int32 Cruisers, int32 Destroyers, int32 Submarines, const FString& Tag)
+{
+	FString Look;
+	for (const TCHAR* Kind : FleetShown(Battleships, Carriers, Cruisers, Destroyers, Submarines))
+	{
+		Look += Kind;
+	}
+	// (whose ships, and all that Vehicle and Sculpted keep a ship's model by, so that ships painted anew are never taken for the old ones)
+	return Look + FString::Printf(TEXT("%s|%d|%d%d%d%d%d"), *Tag, UnitTable::MarkEra(Tag), UnitTable::OneLook() ? 1 : 0, UnitTable::CloseMarks() ? 1 : 0,
+		bOldPieces ? 1 : 0, bCodeBuilt ? 1 : 0, bTorpedoLoad ? 1 : 0) + FString(UTF8_TO_TCHAR(ShipPaintCore::KeyOf(ShipPaint).c_str()));
+}
+
+void FMiniatureMesh::Fleet(int32 Battleships, int32 Carriers, int32 Cruisers, int32 Destroyers, int32 Submarines, double Unit, const FLinearColor& /*Nation*/, const FString& Tag, bool bUnderWay, bool bShips)
 {
 	TGuardValue<uint8> Painted(Finish, 128); // (ships are painted metal)
-	// The three kinds of ship most worth showing: the big ships first.
-	TArray<const TCHAR*> Show;
-	if (Battleships > 0) Show.Add(TEXT("Battleship:"));
-	if (Carriers > 0) Show.Add(TEXT("Carrier:"));
-	if (Cruisers > 0) Show.Add(TEXT("Cruiser:"));
-	if (Destroyers > 0) Show.Add(TEXT("Destroyer:"));
-	if (Submarines > 0) Show.Add(TEXT("Submarine:"));
-	Show.SetNum(FMath::Min(Show.Num(), 3));
-	if (Show.Num() == 1 && Submarines > 0)
-	{
-		Show.Add(TEXT("Submarine:")); // a submarine arm is a pack of boats
-	}
+	const TArray<const TCHAR*> Show = FleetShown(Battleships, Carriers, Cruisers, Destroyers, Submarines);
 	// The ships are in scale with one another: a real metre of ship is this much of the map, which makes a
 	// battleship about as long as two army pieces side by side. They lie in echelon, bows to the right as the
 	// eye sees them, the biggest nearest.
@@ -3349,7 +3370,10 @@ void FMiniatureMesh::Fleet(int32 Battleships, int32 Carriers, int32 Cruisers, in
 		// (a model's front is toward -X before it is turned: Ahead is the way her bows point on the table)
 		const FVector Ahead(-FMath::Cos(R), -FMath::Sin(R), 0.0), Abeam(-Ahead.Y, Ahead.X, 0.0);
 		const int32 FirstVertex = Vertices.Num(), FirstIndex = Triangles.Num(), FirstFunnel = FunnelTops.Num();
-		Vehicle(FString(Show[K]) + Tag, Where, Metre, Turn);
+		if (bShips)
+		{
+			Vehicle(FString(Show[K]) + Tag, Where, Metre, Turn);
+		}
 		if (Vertices.Num() > FirstVertex && Triangles.Num() > FirstIndex)
 		{
 			// (Release 2, a fleet under way: which part of the mesh is this ship, for the piece that gives her a mesh of her own.)
@@ -3536,7 +3560,9 @@ void FMiniatureMesh::LayWake(FWakeMesh& Out, const FVector& Sea, const FVector& 
 					Fade *= FMath::Clamp((Space - Beam * 0.2 - Lateral) / (Space * 0.45), 0.0, 1.0);
 				}
 				const FVector At = Bow + Line * Out_;
-				const double Half = Beam * (0.45 + 1.5 * Share) * (0.7 + 0.66 * Chance), Fat = Beam * (0.09 + 0.07 * Share);
+				const double Half = Beam * (0.45 + 1.5 * Share) * (0.7 + 0.66 * Chance);
+				// (on the sea of tc.Map.TrueSea, with tc.Map.ShipRide, three times as broad and broken like its own whitecaps: so thin and whole, they lay on dark water like scratches)
+				const double Fat = Beam * (bWindSea ? 0.26 + 0.24 * Share : 0.09 + 0.07 * Share);
 				// (a crest is brightest along its middle and fades to nothing at both ends and both sides)
 				static const double Along[5] = { -1.0, -0.45, 0.0, 0.45, 1.0 };
 				static const double Peak[5] = { 0.0, 0.75, 1.0, 0.75, 0.0 };
@@ -3549,7 +3575,7 @@ void FMiniatureMesh::LayWake(FWakeMesh& Out, const FVector& Sea, const FVector& 
 					{
 						const FVector Point = On + Thick * (Fat * (Row - 1));
 						Now[Row] = Out.Add(Point, FVector2D(FVector::DotProduct(Sea - Point, Ahead) / Beam, FVector::DotProduct(Point - Sea, Abeam) / Beam),
-							0.92, 1.0, Row == 1 ? Strength * Fade * Peak[Column] : 0.0);
+							0.92, bWindSea ? 0.72 : 1.0, Row == 1 ? (bWindSea ? 2.2 : 1.0) * Strength * Fade * Peak[Column] : 0.0);
 					}
 					if (Column > 0)
 					{
@@ -3564,6 +3590,46 @@ void FMiniatureMesh::LayWake(FWakeMesh& Out, const FVector& Sea, const FVector& 
 	// 3. The bow wave: a small white curl each side of the stem, hugging the first quarter of the hull. It is
 	// laid from under the hull outward, so that it meets her side whatever her lines, widens as it goes aft, and
 	// peels away from her and thins out at its end.
+	if (bWindSea)
+	{
+		// (Brian, 25 December 2026, of ships at sea: "Make the waves dynamic hitting the hull", "So it just isn't gliding".) On
+		// the sea of tc.Map.TrueSea, where her ships ride (tc.Map.ShipRide), she breaks the water all along her side: thrown up and out from the stem to a third of her
+		// length, then a wash of broken foam that hugs her to the stern, where the wake takes it up.
+		const int32 Stations = 26;
+		const double Fuller = Reach > 1.0 ? 1.0 : 0.7;
+		for (const double Side : { 1.0, -1.0 })
+		{
+			int32 Before[4] = { 0, 0, 0, 0 };
+			for (int32 Station = 0; Station <= Stations; ++Station)
+			{
+				const double Aft = FMath::Pow(static_cast<double>(Station) / Stations, 1.4); // 0 at the stem, 1 at the stern (the stations are close where the water changes fastest)
+				const FVector On = Sea + Ahead * (Long * (0.497 - 0.977 * Aft));
+				// (her side at this station: a fine entrance to the quarter length, full amidships, drawn in again to the stern the wake begins at)
+				const double Hull = Beam * 0.5 * (0.82 * (1.0 - FMath::Pow(1.0 - FMath::Min(Aft / 0.25, 1.0), 1.8)) + 0.14 * FMath::SmoothStep(0.2, 0.45, Aft) - 0.24 * FMath::SmoothStep(0.7, 1.0, Aft));
+				const double Thrown = Beam * Fuller * (0.1 + 0.5 * FMath::SmoothStep(0.0, 0.2, Aft)) * (1.0 - 0.72 * FMath::SmoothStep(0.22, 0.6, Aft));
+				const double Left = FMath::SmoothStep(0.0, 0.02, Aft) * FMath::Lerp(1.0, 0.5, FMath::SmoothStep(0.15, 0.6, Aft)) * (0.65 + 0.35 * Fuller);
+				const double Whole = FMath::Lerp(0.95, 0.6, FMath::SmoothStep(0.05, 0.45, Aft));
+				const double Offsets[4] = { Hull * 0.5, Hull + Thrown * 0.35, Hull + Thrown * 0.75, Hull + Thrown };
+				const double Muches[4] = { Left, Left, Left * 0.7, 0.0 };
+				const double Wholes[4] = { Whole, Whole, Whole * 0.85, Whole * 0.5 };
+				int32 Now[4];
+				for (int32 Row = 0; Row < 4; ++Row)
+				{
+					const FVector Point = On + Abeam * (Side * Offsets[Row]);
+					Now[Row] = Out.Add(Point, FVector2D(FVector::DotProduct(Sea - Point, Ahead) / Beam, Side * Offsets[Row] / Beam), 1.0, Wholes[Row], Muches[Row]);
+				}
+				if (Station > 0)
+				{
+					for (int32 Row = 0; Row < 3; ++Row)
+					{
+						Out.Quad(Before[Row], Before[Row + 1], Now[Row + 1], Now[Row]);
+					}
+				}
+				FMemory::Memcpy(Before, Now, sizeof(Now));
+			}
+		}
+		return;
+	}
 	{
 		const int32 Stations = 12;
 		const double Fuller = Reach > 1.0 ? 1.25 : 1.0;
@@ -4234,10 +4300,24 @@ void FMiniatureMesh::Township(const FTownSite& Site, TArray<FVector>* OutChimney
 		return X > -4.0 && X < 22.0 && Y > Site.PlotsNear - 4.0 && Y < Site.PlotsNear + 11.5;
 	};
 	auto NearQuay = [&](const FVector2D& M) { return Site.bQuay && FVector2D::DistSquared(M, Site.Quay) < FMath::Square(2.6 * Um); };
+	// (release 2, tc.Map.TrueSeats: whether any corner or side of so large a piece of ground lies over the sea. The floors
+	// of a capital's blocks stood out over the surf where only their middles were on land.)
+	auto OverSea = [&](double A, double B, double HalfA, double HalfB)
+	{
+		for (int32 Side = 0; Site.Sea && Side < 9; ++Side)
+		{
+			const FVector2D M = MapAt(A + (Side % 3 - 1) * HalfA, B + (Side / 3 - 1) * HalfB);
+			if (Site.Sea(M.X, M.Y))
+			{
+				return true;
+			}
+		}
+		return false;
+	};
 	auto CanBuild = [&](double A, double B)
 	{
 		const FVector2D M = MapAt(A, B);
-		return (!Site.Dry || Site.Dry(M.X, M.Y)) && !InPlots(M) && !NearQuay(M);
+		return (!Site.Dry || Site.Dry(M.X, M.Y)) && !InPlots(M) && !NearQuay(M) && !OverSea(A, B, 0.42 * Um, 0.42 * Um);
 	};
 	TArray<FVector>* const AllWindows = Windows;
 	// (Not every house keeps a lamp in its window: a great city would be all lamps.)
@@ -4881,14 +4961,24 @@ void FMiniatureMesh::Township(const FTownSite& Site, TArray<FVector>* OutChimney
 		}
 		const double Sea = FMath::DegreesToRadians(Site.SeaBearing);
 		const FVector Seaward(FMath::Cos(Sea), FMath::Sin(Sea), 0.0), Shoreline(-FMath::Sin(Sea), FMath::Cos(Sea), 0.0); // (on the table: north is +X, east +Y)
-		const FVector Edge = Site.Ground(Site.Quay.X, Site.Quay.Y, 0.03);
+		FVector Edge = Site.Ground(Site.Quay.X, Site.Quay.Y, 0.03);
+		if (Site.bQuayLow)
+		{
+			Edge.Z = FMath::Clamp(Edge.Z, 0.15 * PerMap, 0.32 * PerMap);
+		}
 		const double ShoreYaw = Site.SeaBearing + 90.0;
 		TrimAs = ETrim::Paving;
 		Box(Edge - Seaward * (0.25 * U) + FVector(0.0, 0.0, 0.05 * U), FVector(3.4, 0.8, 0.1) * U, Cobbles, ShoreYaw);
 		TrimAs = ETrim::Works;
 		for (const double Along : { -0.9, 0.5 })
 		{
-			House(Edge - Seaward * (0.95 * U) + Shoreline * (Along * U), 1.1 * U, 0.5 * U, 0.34 * U, 0.16 * U, RedBrick, Sooty, ShoreYaw);
+			FVector Shed = Edge - Seaward * (0.95 * U) + Shoreline * (Along * U);
+			if (Site.bQuayLow)
+			{
+				const FVector Behind = (Shed - Edge) / PerMap; // (on the table: north and east of the quay, in the map's units)
+				Shed.Z = FMath::Clamp(Site.Ground(Site.Quay.X + Behind.Y, Site.Quay.Y - Behind.X, -0.04).Z, FMath::Max(Edge.Z, Site.QuayBack * PerMap), 1.4 * PerMap);
+			}
+			House(Shed, 1.1 * U, 0.5 * U, 0.34 * U, 0.16 * U, RedBrick, Sooty, ShoreYaw);
 		}
 		TrimAs = ETrim::Stone; // (the cranes, the lighthouse and the ships)
 		ON_SCOPE_EXIT { TrimAs = ETrim::Own; };
@@ -4922,8 +5012,12 @@ void FMiniatureMesh::Township(const FTownSite& Site, TArray<FVector>* OutChimney
 		// Two merchant ships lying alongside: a black hull, a white house amidships, a funnel and two masts.
 		for (const double Along : { -1.05, 1.15 })
 		{
+			if ((Site.Berths & (Along < 0.0 ? 1 : 2)) == 0)
+			{
+				continue; // (release 2, tc.Map.TrueQuays: she would lie on the beach)
+			}
 			const FVector Berth = Edge + Seaward * (0.72 * U) + Shoreline * (Along * U);
-			const FVector Afloat(Berth.X, Berth.Y, Edge.Z - 0.02 * U);
+			const FVector Afloat(Berth.X, Berth.Y, Site.bQuayLow ? 0.03 * PerMap : Edge.Z - 0.02 * U);
 			const double Long = 1.9 * U;
 			Slab(Afloat, Long, ShoreYaw, HullPlan(0.2), 0.0, 0.085, HullBlack);
 			Slab(Afloat, Long, ShoreYaw, HullPlan(0.16), 0.085, 0.092, DeckPlanks);
@@ -5254,10 +5348,13 @@ void FMiniatureMesh::Township(const FTownSite& Site, TArray<FVector>* OutChimney
 			// How near this block is to the town's edge on its own bearing: the town thins out there, wherever
 			// that edge lies.
 			const double Local = Far / Limit;
+			// (release 2, tc.Map.TrueSeats: a block that would reach out over the sea has no floor and no terraces, only houses
+			// standing apart on what is dry of it)
+			const bool bAshore = !OverSea(A, B, PitchA * 0.52, PitchB * 0.52);
 			// The floor of the town: cobbles that meet the next block's at the heart, and toward the edge a smaller
 			// and lower patch of trodden earth under each block, so that the town has no hard square edge.
 			const double Fade = bPacked ? 0.8 * FMath::SmoothStep(0.66, 1.0, Ring) : FMath::Max(FMath::SmoothStep(Heart * 0.85, Middle, Ring), FMath::SmoothStep(0.6, 0.94, Local));
-			if (Fade < 0.97)
+			if (Fade < 0.97 && bAshore)
 			{
 				TrimAs = ETrim::Paving;
 				Box(Stand(A, B, 0.0), FVector(FMath::Lerp(PitchA, BlockA, Fade) * PerMap * 1.02, FMath::Lerp(PitchB, BlockB, Fade) * PerMap * 1.02, FMath::Lerp(0.2, 0.06, Fade) * U),
@@ -5274,7 +5371,7 @@ void FMiniatureMesh::Township(const FTownSite& Site, TArray<FVector>* OutChimney
 			const bool bTurned = ((((I >> 1) * 73856093) ^ ((J >> 1) * 19349663) ^ (Site.Seed * 83492791)) & 4) != 0;
 			// (A town packed into a small province is built tight and tall: closed blocks round its square, half as
 			// tall again, and tall terraces to its edge, with no parks and no houses standing apart.)
-			const bool bClosed = bSquareCorner || (bPacked ? (FMath::Abs(A) < SquareHalfA + PitchA && FMath::Abs(B) < SquareHalfB + PitchB) : (Ring < Heart && Local < 0.86));
+			const bool bClosed = bAshore && (bSquareCorner || (bPacked ? (FMath::Abs(A) < SquareHalfA + PitchA && FMath::Abs(B) < SquareHalfB + PitchB) : (Ring < Heart && Local < 0.86)));
 			const double Storeys = bPacked ? 1.3 : bGrandTall ? TheaterGrandCity::Storeys(Ring, Heart, Middle) : 1.0;
 			if (bClosed)
 			{
@@ -5342,7 +5439,7 @@ void FMiniatureMesh::Township(const FTownSite& Site, TArray<FVector>* OutChimney
 					Bright.Add(MapAt(A, B));
 				}
 			}
-			else if (bPacked || Local < (bCapital ? 0.88 : 0.8))
+			else if (bAshore && (bPacked || Local < (bCapital ? 0.88 : 0.8)))
 			{
 				if (!bPacked && Dice.FRand() < 0.08f)
 				{
@@ -5399,7 +5496,7 @@ void FMiniatureMesh::Township(const FTownSite& Site, TArray<FVector>* OutChimney
 			else
 			{
 				// The edge: houses standing apart, each its own way, with trees in their gardens.
-				const int32 Homes = Dice.RandRange(1, 3);
+				const int32 Homes = Dice.RandRange(1, 3) + (bAshore ? 0 : 1);
 				for (int32 K = 0; K < Homes; ++K)
 				{
 					const double HA = A + Dice.FRandRange(-0.55f, 0.55f) * Um, HB = B + Dice.FRandRange(-0.4f, 0.4f) * Um;

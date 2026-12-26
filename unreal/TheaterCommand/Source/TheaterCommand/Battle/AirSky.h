@@ -142,6 +142,10 @@ namespace AirSky
 		 * swells' near sides, the hollows between them in blue shade, so that seen from over it it is a country of cloud and
 		 * no white sheet. Off, as before: one flat lid. */
 		bool bHills = false;
+		/** Heaps with relief seen from over them (AIR-SCENE.md item 207): each lump of a cumulus lit by how it stands on its
+		 * cloud and darker where it meets the next, and the whole less bright once the eye is over the clouds (DimFrom), so
+		 * that the light and shade on it show. Off, as before: seen from above every cloud one flat white. */
+		bool bRelief = false;
 	};
 
 	/** The whole-number step across the wind that the rows and rolls repeat on (so they repeat with the square): the
@@ -258,6 +262,8 @@ namespace AirSky
 		 * not the picture's bytes): what is drawn of the deck past the tiles is darker by as much. */
 		bool bHills = false;
 		Rgb HillsMean = Rgb(1.0f, 1.0f, 1.0f);
+		/** Laid as heaps with relief (Placing::bRelief), and painted so. */
+		bool bRelief = false;
 		/** The wind it was laid for (Placing::Wind) and its whole-number step across it (WindLattice). */
 		Vec Wind = Vec(3.0, -2.0, 0.0);
 		int AcrossX = 2, AcrossY = 3;
@@ -327,6 +333,16 @@ namespace AirSky
 	};
 	/** Under: how far under a deck the lit place lies, 0 over its top to 1 under its base (cumulus: unused). */
 	Lighting LightOf(const Day& D, double Under);
+
+	/**
+	 * How bright a field's clouds are painted for an eye at a height, 1 the whole light. Heaps with relief only
+	 * (Field::bRelief), 1 for all others: the battle's grade goes flat above about a quarter of a sunlit top's paint, and
+	 * from over the clouds every part of them lay above that, so that on the Mac they stood on the sea as white cotton
+	 * balls. As the eye climbs from the clouds' foot to a tenth of their depth over their tops the light comes down to
+	 * half, where the grade is steep: the crowns still the brightest thing in the picture, the hollows between the lumps
+	 * and the sides turned from the sun grey. The eye under their foot sees them as ever, against a bright sky.
+	 */
+	double DimFrom(const Field& F, double EyeZ);
 
 	/**
 	 * The deck's shade on everything under it (the art director, 20 November 22:37Z: under a broken deck the ground and

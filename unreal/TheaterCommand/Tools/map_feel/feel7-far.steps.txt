@@ -1,0 +1,63 @@
+# The seventh round of the campaign's feel, 25 December 2026 (release 2), the part that needs the whole world: a country led from
+# its colonies gets an aim of its own, THE WAY HOME. It names the capital it left, who holds it, the friendly ground
+# nearest to it, and whether his own troops are there. (Before, Belgium's list said NEW RESEARCH for years.) And two rows of
+# the campaign playtest of 25 December: a besieged garrison that can break out by itself, and another way round for a front
+# that has stood still for three months.
+# Run with the release 2 ship list, beside -TheaterShots=<folder> -TheaterSteps=<this file>, in Brian's window (1441 by
+# 878), with -TheaterWorld -TheaterFar (the saved war is of the whole world), -TheaterScreenSize=medium and
+# -TheaterR2RowsAsShipped. Each step's picture is step-NNN.png.
+# Every sentence quoted below is what the rules gave in the cloud for this saved war on the version this file came with
+# (tests/feel7-far-steps-r2 pins them). How any of it LOOKS, and whether a line is cut off, is only known from the Mac.
+# The first saved war was played by the computer from September 1939, but for one thing: the aim it had, NEW RESEARCH, was put
+# down in July 1940, so that the next one is laid as September opens and not a year later. The two others are the playtester's.
+
+# 001: the war loaded, led from the Congo. Must show, first in the chief's list and in amber, A STRONGER ENEMY BESIDE BUTA. Its
+# card: "Italian troops have come up to Juba, beside Buta, and can attack it next month. The enemy has about three
+# divisions beside it, against nobody of yours there. No army of yours can come by road or rail. Raise troops near it
+# (BUILD), or be ready to lose it. The same goes for Paulis and Watsa."
+load	feel7-far-bel-aug1940.save.json
+# 002: END THE MONTH, one press (no army waits)
+end-month
+# 003: Esc. September 1940, and first in the list, in its ordinary colour, NEXT AIM: THE WAY HOME
+close
+# 004: that row pressed. Must show YOUR OBJECTIVES with, at its foot, NEXT AIM · THE WAY HOME: "Brussels is in your hands, or an
+# ally's, by the end of June 1941." and one row, an open ring, "Brussels in your hands or an ally's", under it "In the hands
+# of Germany. Your side stands 3 marches from it, at Paris. You have no corps in the field: raise one first (BUILD), so that
+# it can go home with the others." and a button GO THERE
+press	NEXT AIM: THE WAY HOME
+# 005: GO THERE. Must show the map at Brussels, under the German flag
+press	GO THERE
+
+# ---- Britain, April 1942: Calcutta can break out by itself --------------------------------------------------------------------
+# 006: the war loaded. Must show, first in the chief's list, CALCUTTA IS BESIEGED. Its card ends "Its garrison can break out by
+# itself, with a chance of 83 to 89%: SALLY OUT stands on MOVE THE ARMY and on the town's own card."
+load	feel7-far-uk-apr1942.save.json
+# 007: the page MOVE THE ARMY. Must show the headline "Calcutta can break the siege alone. 6 attacks look worth making. 3 provinces
+# lie open. 1 corps waits in the rear, and no place at the front has room" (check that it is not cut off), and as the first
+# section HELP FOR A TOWN IN DANGER with one row, "Calcutta  ·  besieged  ·  its garrison can break out", under it "A sortie has
+# a chance of 83 to 89% to drive off the army round the town and end the siege. Thrown back, the garrison goes in again with
+# its losses, and can try once a month." and the buttons SALLY OUT and GO THERE
+press	3 PROVINCES LIE OPEN
+# 008: SALLY OUT. Must show the notice "Decisive victory at Calcutta: the garrison of Calcutta breaks the ring: the siege is raised.",
+# with its losses, and the page at once with the next thing to do: its headline now begins "Help can reach Calcutta.", and the first
+# section has "Calcutta  ·  threatened", under it "Japanese troops stand at Chittagong, beside Calcutta, and can attack it next month.", with
+# the button SEND THIS ONE
+press	SALLY OUT
+# 009: Esc. The map, and a list whose second row is A STRONGER ENEMY BESIDE CALCUTTA where the first was its siege: without help the
+# town is shut in again next month
+close
+
+# ---- Germany, February 1941: another way round --------------------------------------------------------------------------------
+# 010: another war loaded. Must show, second in the chief's list, YOUR FRONT STANDS STILL. Its card: "Your front has stood still for
+# three months, and there is another way round, through Luxembourg. It is at peace with you and lies beside your enemy's
+# ground. At war with it, your staff gives your army in the Eifel about 98% at Luxembourg. Switzerland is another such way. A
+# press opens MOVE THE ARMY, where each way stands with its price."
+load	feel7-far-ger-feb1941.save.json
+# 011: that row pressed. Must show MOVE THE ARMY with, as its first section, ANOTHER WAY ROUND and two rows. The first: "Through
+# Luxembourg  ·  about 98% at Luxembourg", under it "5 corps from the Eifel and the Saar against 1 there. Luxembourg borders
+# Sedan, Verdun and Lorraine, held by your enemy.", "Luxembourg joins the Allies the moment it is attacked, and its 2 divisions
+# fight for them." and what other countries will think, in amber or red; its buttons PICK UP THE ARMY and GO THERE. No button
+# here declares a war
+press	YOUR FRONT STANDS STILL
+# 012: GO THERE, the first of the two. Must show the map at Luxembourg, still at peace with Germany
+press	GO THERE

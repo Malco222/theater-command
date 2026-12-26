@@ -5,7 +5,8 @@
 //    battle begins, marked in its last minute; a broken army, an army falling back and a battle over say so or nothing;
 //  - the dispatches: several of one kind and side within five seconds are one line with their number, one alone keeps the
 //    rules' own words, the two sides are never told together, a line is gone nine seconds after its last, and where there
-//    are too many the small news goes first;
+//    are too many the small news goes first; none stays up that its unit has outlived, and no words stand there twice;
+//  - an army worn out with most of it still steady is spent, never "broken";
 //  - every button the screen draws in a battle has its sentence, and a unit's card, which has a plate of its own, none.
 //  - the day in numbers on the after card: the losses are the rules' own, a unit's harm is its share of what the blocks it
 //    struck lost, every unit of his has its word, and a tip comes only after a day lost or narrowly won, from what happened.
@@ -78,6 +79,25 @@ int main(int Count, char** Words)
 		Same(LandHudWords::AimAt(Rec, 90.0, false).Line(), "THEIR ARMY HAS BROKEN", "their break");
 		Rec.AfterWinner = 1;
 		Same(LandHudWords::AimAt(Rec, 90.0, false).Line(), "YOUR ARMY HAS BROKEN", "his break");
+		// (worn out with most of it still steady: spent, in the aim's line and in the question's heading, on either side)
+		struct Gone { int Broke; const char* Reason; int Me; const char* Says; const char* Head; };
+		for (const Gone& Each : { Gone{ 1, "worn", 0, "THEIR ARMY GIVES UP THE GROUND", "The Soviet army gives up the ground." }, Gone{ 0, "worn", 1, "THEIR ATTACK IS CALLED OFF", "The Soviet army calls off its attack." },
+			Gone{ 1, "worn", 1, "YOUR ARMY GIVES UP THE GROUND", "The Soviet army gives up the ground." }, Gone{ 0, "worn", 0, "YOUR ATTACK IS CALLED OFF", "The Soviet army calls off its attack." },
+			Gone{ 1, "running", 0, "THEIR ARMY HAS BROKEN", "The Soviet army has broken." }, Gone{ 0, "", 1, "THEIR ARMY HAS BROKEN", "The Soviet army has broken." } })
+		{
+			LandFeed::Recording Day = Live(Each.Me);
+			Tell(Day, 80.0, "broken", Each.Broke == 0 ? "def" : "att", -1, "The other army, never asked about.");
+			Tell(Day, 90.0, "broken", Each.Broke == 0 ? "att" : "def", -1, "Its reason.");
+			Day.Events.front().Broke = "running";
+			Day.Events.back().Broke = Each.Reason;
+			Day.After = 1;
+			Day.AfterAt = 90.0;
+			Day.AfterBroke = Each.Broke;
+			Day.AfterWinner = 1 - Each.Broke;
+			Day.AfterBrokeName = "The Soviet army";
+			Same(LandHudWords::AimAt(Day, 90.0, false).Line(), Each.Says, "how it gave way");
+			Same(LandHudWords::BreakHead(Day), Each.Head, "the question's heading");
+		}
 		// (the end: told when the battle shown gets there, not when the rules, a few seconds ahead of it, know it)
 		Rec.bOver = true;
 		Rec.End = 120.0;
@@ -137,6 +157,46 @@ int main(int Count, char** Words)
 		for (const LandDesk::Line& L : Few) Check(L.Text.find("wounded") == std::string::npos, "the small news goes first");
 		Check(LandHudWords::Gather(Rec, 9.9, 6).empty(), "nothing before it happens");
 		Check(LandHudWords::Gather(Rec, 26.0, 6).empty(), "nothing nine seconds after the last");
+	}
+	// ---- The dispatches a unit has outlived, and the same words twice (the MacBook Air's pictures of 25 December): on the
+	// plainer screen and on the desk both screens share. ----
+	{
+		LandFeed::Recording Rec = Live(0);
+		Rec.End = 360.0;
+		auto Look = [&Rec](double T, const char* Third, const char* Fourth)
+		{
+			LandFeed::View V;
+			V.T = T;
+			V.Units.resize(2);
+			V.Units[0].Id = 3;
+			V.Units[0].Act = Third;
+			V.Units[1].Id = 4;
+			V.Units[1].Act = Fourth;
+			Rec.Views.push_back(V);
+		};
+		Look(9.0, "idle", "idle");
+		Look(13.0, "march", "idle");
+		Look(15.0, "march", "fight");
+		Tell(Rec, 10.0, "land:hidden", "att", 3, "3 has gone to ground in the woods.");
+		Tell(Rec, 11.0, "land:hidden", "att", 4, "4 has gone to ground in the woods.");
+		LandDesk::Desk Desk;
+		Desk.Begin(Rec, 0);
+		auto Up = [&](double T, const char* Plain, const char* Older)
+		{
+			std::string One, Two;
+			for (const LandDesk::Line& L : LandHudWords::Gather(Rec, T, 6)) One += L.Text + "|";
+			for (const LandDesk::Line& L : Desk.Update(T, 0.1).Lines) Two += L.Text + "|";
+			Same(One, Plain, "the plainer screen's messages");
+			Same(Two, Older, "the desk's messages");
+		};
+		Up(12.0, "2 of your units have gone to ground.|", "3 has gone to ground in the woods.|4 has gone to ground in the woods.|");
+		Up(14.0, "4 has gone to ground in the woods.|", "4 has gone to ground in the woods.|");
+		Up(15.0, "", "");
+		Tell(Rec, 30.0, "land:cut", "att", 3, "3 cuts a gap through the hedge.");
+		Tell(Rec, 33.0, "contact", "att", 4, "4 is in action.");
+		Tell(Rec, 36.0, "land:cut", "att", 3, "3 cuts a gap through the hedge.");
+		Up(34.0, "3 cuts a gap through the hedge.|4 is in action.|", "3 cuts a gap through the hedge.|4 is in action.|");
+		Up(37.0, "4 is in action.|3 cuts a gap through the hedge.|", "4 is in action.|3 cuts a gap through the hedge.|");
 	}
 	// ---- The buttons: every action word the screen names in its own source has its sentence, but for those that need
 	// none (a unit's card and a drawn shape have plates of their own; a question's buttons stand under its own words). ----
@@ -253,9 +313,24 @@ int main(int Count, char** Words)
 		for (int K = 0; K < 3; ++K) Tell(Rec, 10.0 * K, "flanked", "def", 11, "11th Infantry Division is hit from the flank.");
 		Tell(Rec, 40.0, "flanked", "att", 1, "1st Infantry Division is hit from the flank.");
 		Same(LandHudWords::DayOf(Rec).Tip, "Your units were hit from the side or from behind 3 times, where a hit does up to twice the harm. Keep them side by side, facing the enemy.", "hit from the side");
+		// (his attacks against the word by his pointer go before all else, once there are two, and a third of those he sent)
+		const std::string Side = LandHudWords::DayOf(Rec).Tip, Told = " where your pointer said COSTLY or A BAD TRADE. ";
+		Same(LandHudWords::DayOf(Rec, 7, 3).Tip, "You held this ground, and 3 of your 7 attacks went out" + Told + "Let the enemy come to you, and strike only where it says IN YOUR FAVOR.", "a defence, against the word");
+		Same(LandHudWords::DayOf(Rec, 2, 2).Tip, "You held this ground, and both your attacks went out" + Told + "Let the enemy come to you, and strike only where it says IN YOUR FAVOR.", "every one of them");
+		Same(LandHudWords::DayOf(Rec, 1, 1).Tip, Side, "one alone is no habit");
+		Same(LandHudWords::DayOf(Rec, 7, 2).Tip, Side, "nor two among seven");
+		Same(LandHudWords::DayOf(Rec, 6, 0).Tip, Side, "nor none at all");
 		Rec.Result.Winner = "def";
 		Rec.Result.Level = "Decisive defeat";
 		Same(LandHudWords::DayOf(Rec).Tip, "", "a clear win needs no tip");
+		Same(LandHudWords::DayOf(Rec, 7, 7).Tip, "", "however it was won");
+		Rec.Me = 0;
+		Same(LandHudWords::DayOf(Rec, 7, 3).Tip, "3 of your 7 attacks went in" + Told + "Look for one where it says IN YOUR FAVOR.", "an attack, against the word");
+		Same(LandHudWords::DayOf(Rec, 3, 3).Tip, "All 3 of your attacks went in" + Told + "Look for one where it says IN YOUR FAVOR.", "every one of his attacks");
+		Rec.Result.How = "withdrew";
+		Same(LandHudWords::DayOf(Rec, 3, 3).Tip, "", "a battle he broke off himself needs none");
+		Rec.Result.How = "rout";
+		Rec.Me = 1;
 		Check(!LandHudWords::DayOf(Live(0)).bShow, "nothing to read");
 		Check(LandHudWords::TellsLossesOnly("By the day's end, your attack had lost about 17% of its strength in all, the defence about 11%.")
 			&& !LandHudWords::TellsLossesOnly("Your attack was called off after two and a half minutes of fighting."), "the losses' line");

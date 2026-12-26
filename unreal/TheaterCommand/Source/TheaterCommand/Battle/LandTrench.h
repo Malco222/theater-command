@@ -102,6 +102,9 @@ namespace LandTrench
 		std::function<Tone(double X, double Y)> Soil;
 		/** The near mesh a point belongs to, and the mesh of what is built there (null: beyond the tiles). */
 		std::function<LandField::Mesh*(double X, double Y)> Near, Built;
+		/** What a point's sandbags are laid into: each as it is near by, and the same one as a plain block for the eye
+		 * LandField::Tile::BuiltFrom metres off and more (none given: into Built, and no plain ones). */
+		std::function<LandField::Mesh*(double X, double Y)> Sacks, SacksFar;
 		/** The same two of the far level, seen from a few hundred metres on: the ground as it is drawn there, and its mesh. */
 		std::function<void(double X, double Y, double& Z, double (&Up)[3], Tone& Own)> DrawnFar;
 		std::function<LandField::Mesh*(double X, double Y)> Far;

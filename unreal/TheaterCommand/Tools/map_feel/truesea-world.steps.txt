@@ -1,0 +1,14 @@
+# The same row on the whole world's map (with -TheaterWorld): NOTES-truesea.md. Played with -TheaterTrueSea.
+
+# 001-003: America, September 1939
+start	USA 1939-09 seed 1
+key	space
+close
+# 004: Hawaii in the open Pacific: dark deep water, surf on the sides the wind blows in on, quiet water behind the islands
+look-at	Honolulu middle
+# 005: the Gulf of Alaska, where the map's two ends meet: one sea, no line, step or change of the waves down the middle of it
+look-at	Cordova far
+# 006: the same at the height he plays at
+look-at	Cordova middle
+# 007: New York's coast: the bays pale and calm, the ocean side with surf
+look-at	New York middle

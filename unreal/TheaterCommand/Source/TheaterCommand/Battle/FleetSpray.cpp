@@ -92,7 +92,9 @@ namespace FleetSpray
 		}
 		Out.bSheet = true;
 		Out.Severity = Clamp((Rate - Out.Threshold) / (2.0 * Out.Threshold), 0.0, 1.0);
-		Out.Jet = JetGain * Rate + SpeedGain * std::max(0.0, H.Speed) * std::max(0.0, Out.Head);
+		// (the wind sea's peak runs at g over its frequency, 0.877 g / U: Encounter's; its height 0.021 U^2, the show's)
+		const double U = 0.836 * std::pow(static_cast<double>(Felt), 1.5), Closes = std::max(0.0, std::max(0.0, H.Speed) + U / 0.877 * Out.Head);
+		Out.Jet = JetGain * Rate + SpeedGain * Closes * Clamp(0.3 + 0.7 * Out.Head, 0.0, 1.0) * std::min(1.0, 0.021 * U * U / FullSea);
 		// (a sheet stands as a jet thrown up would, v^2 / 2g, to a little over her bridge at the most)
 		Out.Top = std::min(Out.Jet * Out.Jet / (2.0 * Gee), B.Bridge + 3.0);
 		Out.Fan = 30.0 + 30.0 * Out.Severity;
@@ -107,11 +109,6 @@ namespace FleetSpray
 			Out.bSpindrift = true;
 		}
 		return Out;
-	}
-
-	const char* KindWord(What Is)
-	{
-		return Is == What::Green ? "green" : Is == What::Spindrift ? "spindrift" : "sheet";
 	}
 
 	Spray::Spray(const Settings& InSettings) : Given(InSettings)
@@ -148,6 +145,7 @@ namespace FleetSpray
 			// (the clock gone back: another battle)
 			Tracks.clear();
 			Puffs.clear();
+			SidePuff.clear();
 			Tally = Count();
 		}
 		const double Dt = T - LastT;
@@ -202,7 +200,12 @@ namespace FleetSpray
 			const double Water = std::isfinite(H.WaterAtStem) ? H.WaterAtStem : 0.0;
 			const double Immersion = Water - Ride;
 			double Rate = 0.0;
-			const bool bRate = Tr.bHave && !bFresh && Tr.T < T;
+			if (Tr.bHave && !bFresh && Tr.T < T && T - Tr.T < RateOver)
+			{
+				Tr.SeenAt = T;
+				continue;
+			}
+			const bool bRate = Tr.bHave && !bFresh && Tr.T < T && T - Tr.T < 1.0; // (one back among the nearest is taken afresh)
 			if (bRate)
 			{
 				const double Step = T - Tr.T;
@@ -247,6 +250,75 @@ namespace FleetSpray
 		Tally.MostLive = std::max(Tally.MostLive, Now);
 	}
 
+	void Spray::Sides(double T, const std::vector<Hull>& Ships, const std::vector<Blow>& Struck, bool bSkipping, std::vector<Call>& Out)
+	{
+		SidePuff.erase(std::remove_if(SidePuff.begin(), SidePuff.end(), [T](const Alive& A) { return A.Until <= T; }), SidePuff.end());
+		if (bSkipping || !Given.bSprayRow)
+		{
+			return;
+		}
+		int Falling = 0;
+		for (const Alive& A : SidePuff)
+		{
+			Falling += A.Puffs;
+		}
+		for (const Blow& B : Struck)
+		{
+			const bool bNumbers = std::isfinite(B.X) && std::isfinite(B.Y) && std::isfinite(B.OutX) && std::isfinite(B.OutY) && std::isfinite(B.Rise);
+			if (!bNumbers || !(B.Strength >= SideFrom) || std::find(Near.begin(), Near.end(), B.Key) == Near.end())
+			{
+				continue;
+			}
+			const auto Her = std::find_if(Ships.begin(), Ships.end(), [&B](const Hull& H) { return H.Key == B.Key; });
+			const auto Kept = Tracks.find(B.Key);
+			if (Her == Ships.end() || Kept == Tracks.end())
+			{
+				continue;
+			}
+			Track& Tr = Kept->second;
+			const int Hand = B.Hand > 0 ? 1 : 0;
+			if (T - Tr.LastSide[Hand] < SideRest || (B.Along < 0.2 * Her->Long && T - Tr.LastSheet < 2.0))
+			{
+				continue;
+			}
+			// (no two alike, the same every play; never near her bridge)
+			const uint64_t Seed = Given.Seed * 0x2545F4914F6CDD1Dull + static_cast<uint64_t>(static_cast<uint32_t>(B.Key)) * 977ull + static_cast<uint64_t>(std::llround(T * 1000.0)) * 131ull + 11ull;
+			const double Top = std::min(SidePerRise * B.Rise * (0.8 + 0.5 * std::min(B.Strength, 1.0)) * (0.85 + 0.3 * Mix(Seed)), SideMost * BowOf(Her->Class, Her->Long).Bridge);
+			if (Top < SideLeast)
+			{
+				continue;
+			}
+			if (Falling + SidePuffs > MostSide)
+			{
+				++Tally.SidesDropped;
+				continue;
+			}
+			Call C;
+			C.Kit = Row::Side;
+			C.Is = What::Side;
+			C.Key = B.Key;
+			C.T = T;
+			// (a little out from her plates: what flies off them is seen in front of them)
+			C.X = B.X + B.OutX * SideOff * Top;
+			C.Y = B.Y + B.OutY * SideOff * Top;
+			C.WayX = B.OutX;
+			C.WayY = B.OutY;
+			C.GoesX = std::sin(Her->Heading) * Her->Speed;
+			C.GoesY = std::cos(Her->Heading) * Her->Speed;
+			C.Top = Top;
+			C.Life = RowPerRoot * std::sqrt(Top);
+			C.Puffs = SidePuffs;
+			C.Until = T + SideBorn + C.Life;
+			Tr.LastSide[Hand] = T;
+			SidePuff.push_back(Alive{ C.Until, C.Puffs });
+			Falling += C.Puffs;
+			Out.push_back(C);
+			++Tally.Sides;
+			++Tally.Calls;
+		}
+		Tally.MostSideLive = std::max(Tally.MostSideLive, Falling);
+	}
+
 	void Spray::Throw(double T, const Hull& H, const Sea& S, const Wind& W, std::vector<Call>& Out)
 	{
 		const double U = WindFor(W.U, W.bGale);
@@ -276,13 +348,15 @@ namespace FleetSpray
 			C.WayX = L > 1e-9 ? Wx / L : Ax;
 			C.WayY = L > 1e-9 ? Wy / L : Ay;
 			C.WayZ = L > 1e-9 ? Wz / L : 0.0;
+			C.GoesX = Ax * H.Speed;
+			C.GoesY = Ay * H.Speed;
 			C.DriftX = DriftX;
 			C.DriftY = DriftY;
 			C.Top = Top;
 			C.Fan = Fan;
 			C.Life = Life;
 			C.Puffs = Kit == Row::Sheet ? RowPuffs : SkipPuffs;
-			C.Until = T + (Kit == Row::Sheet ? Life + RowAfter : SkipLife);
+			C.Until = T + (Kit == Row::Sheet ? RowBorn + RowPerRoot * std::sqrt(Top) : SkipLife);
 			Event.push_back(C);
 		};
 		// (each sheet a little unlike the last, within her bridge and the plan's fan)
@@ -290,43 +364,30 @@ namespace FleetSpray
 		// (aft and down the wind: her deck's wind if it blows, else straight aft)
 		const double AftX = DriftLen > 0.5 ? DriftX / DriftLen : -Ax, AftY = DriftLen > 0.5 ? DriftY / DriftLen : -Ay;
 		const bool bSpindrift = S.bSpindrift && (BeaufortOf(W.U, W.bGale) >= 8 || Mix(Seed + 7) < 0.5);
-		if (Given.bSprayRow)
+		// One each side of her stem out on the sea, along the sheet's fan: the kit's filmed sheet, or its Bow row's low spurts.
+		// (3 % of her length aft is where her stem meets the water; the film close in, its front edge there, for it goes on with her
+		// from there; a spurt clear of her side)
+		const double Back = 0.03 * H.Long + (Given.bSprayRow ? 0.25 * Top : 0.0), Out1 = Given.bSprayRow ? 0.8 : 0.25 * H.Beam + 1.0;
+		const double Fr = Fan * Pi / 180.0;
+		const double Bx = StemX - Ax * Back, By = StemY - Ay * Back;
+		const Row Side = Given.bSprayRow ? Row::Sheet : Row::SeaSpurt;
+		Add(Side, What::Sheet, Bx + Sx * Out1, By + Sy * Out1, 0.0, Ax * std::cos(Fr) + Sx * std::sin(Fr), Ay * std::cos(Fr) + Sy * std::sin(Fr), 0.0, Top, Fan, Life);
+		Add(Side, What::Sheet, Bx - Sx * Out1, By - Sy * Out1, 0.0, Ax * std::cos(Fr) - Sx * std::sin(Fr), Ay * std::cos(Fr) - Sy * std::sin(Fr), 0.0, Top, Fan, Life);
+		if (Top > B.Freeboard && !Given.bSprayRow)
 		{
-			// The naval row takes the sheet whole: from her stem at the water, thrown up and a little ahead, its fan and height.
-			Add(Row::Sheet, What::Sheet, StemX, StemY, H.WaterAtStem, Ax * 0.44, Ay * 0.44, 0.9, Top, Fan, Life);
-			if (S.bGreen)
-			{
-				Add(Row::Sheet, What::Green, StemX - Ax * 0.08 * H.Long, StemY - Ay * 0.08 * H.Long, B.Freeboard, -Ax, -Ay, 0.2, B.Freeboard + 1.0, 70.0, Life + 1.0);
-			}
-			if (bSpindrift)
-			{
-				Add(Row::Sheet, What::Spindrift, StemX, StemY, Top, AftX, AftY, 0.1, Top, Fan, Life + 1.0);
-			}
+			// (on her forecastle, thrown aft and down the wind, when the sheet stands over it: the filmed one is blown there itself)
+			Add(Row::DeckSpurt, What::Sheet, StemX - Ax * 0.08 * H.Long, StemY - Ay * 0.08 * H.Long, 0.0, AftX, AftY, 0.0, Top, Fan, Life);
 		}
-		else
+		if (S.bGreen)
 		{
-			// The kit's Bow row, its low spurts: one each side of her stem out on the sea, along the sheet's fan; one on her
-			// forecastle, thrown aft and down the wind, when the sheet stands over it.
-			const double Out1 = 0.25 * H.Beam + 1.0;
-			const double Fr = Fan * Pi / 180.0;
-			const double Bx = StemX - Ax * 0.03 * H.Long, By = StemY - Ay * 0.03 * H.Long;
-			Add(Row::SeaSpurt, What::Sheet, Bx + Sx * Out1, By + Sy * Out1, 0.0, Ax * std::cos(Fr) + Sx * std::sin(Fr), Ay * std::cos(Fr) + Sy * std::sin(Fr), 0.0, Top, Fan, Life);
-			Add(Row::SeaSpurt, What::Sheet, Bx - Sx * Out1, By - Sy * Out1, 0.0, Ax * std::cos(Fr) - Sx * std::sin(Fr), Ay * std::cos(Fr) - Sy * std::sin(Fr), 0.0, Top, Fan, Life);
-			if (Top > B.Freeboard)
-			{
-				Add(Row::DeckSpurt, What::Sheet, StemX - Ax * 0.08 * H.Long, StemY - Ay * 0.08 * H.Long, 0.0, AftX, AftY, 0.0, Top, Fan, Life);
-			}
-			if (S.bGreen)
-			{
-				Add(Row::DeckSpurt, What::Green, StemX - Ax * 0.15 * H.Long, StemY - Ay * 0.15 * H.Long, 0.0, -Ax, -Ay, 0.0, B.Freeboard + 1.0, 70.0, Life + 1.0);
-			}
-			if (bSpindrift)
-			{
-				// (to leeward of her bow, carried down the wind)
-				const double Lee = (Sx * Tx + Sy * Ty) >= 0.0 ? 1.0 : -1.0;
-				const double Off = 0.5 * H.Beam + 2.0;
-				Add(Row::SeaSpurt, What::Spindrift, StemX + Sx * Off * Lee, StemY + Sy * Off * Lee, 0.0, Tx, Ty, 0.0, Top, Fan, Life + 1.0);
-			}
+			Add(Row::DeckSpurt, What::Green, StemX - Ax * 0.15 * H.Long, StemY - Ay * 0.15 * H.Long, 0.0, -Ax, -Ay, 0.0, B.Freeboard + 1.0, 70.0, Life + 1.0);
+		}
+		if (bSpindrift)
+		{
+			// (to leeward of her bow, carried down the wind)
+			const double Lee = (Sx * Tx + Sy * Ty) >= 0.0 ? 1.0 : -1.0;
+			const double Off = 0.5 * H.Beam + 2.0;
+			Add(Row::SeaSpurt, What::Spindrift, StemX + Sx * Off * Lee, StemY + Sy * Off * Lee, 0.0, Tx, Ty, 0.0, Top, Fan, Life + 1.0);
 		}
 		// The room: the whole sheet or none of it (the green sea and the spindrift are dropped first, then the sheet).
 		while (!Event.empty() && !Fits(T, Event) && Event.back().Is != What::Sheet)
@@ -357,9 +418,9 @@ namespace FleetSpray
 		char Buf[400];
 		std::snprintf(Buf, sizeof Buf,
 			"Sea spray: %d sheets over the bows of the %d ships nearest the eye (%d green seas, %d with spindrift; %d left unthrown for room), "
-			"%d calls on the kit's %s, at most %d puffs alive at once (%d allowed of its 3,000).",
-			Tally.Sheets, Nearest, Tally.Green, Tally.Spindrift, Tally.Dropped, Tally.Calls, Given.bSprayRow ? "naval spray row" : "Bow row (its low spurts on the water)",
-			Tally.MostLive, MostLive);
+			"%d calls on the kit's %s, at most %d puffs alive at once (%d allowed of its 3,000); %d smaller ones off their sides, at most %d puffs.",
+			Tally.Sheets, Nearest, Tally.Green, Tally.Spindrift, Tally.Dropped, Tally.Calls, Given.bSprayRow ? "filmed sheet" : "Bow row (its low spurts on the water)",
+			Tally.MostLive, MostLive, Tally.Sides, Tally.MostSideLive);
 		return Buf;
 	}
 }

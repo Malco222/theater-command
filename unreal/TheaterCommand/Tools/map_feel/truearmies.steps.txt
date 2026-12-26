@@ -1,0 +1,39 @@
+# Armies in the field on the campaign map (release 2, row "truearmies"). How to run it, what to time and what keeps the row
+# off: NOTES-truearmies.md beside this. Played with -TheaterTrueArmies, and with -TheaterTrueArmies=0 for the pictures
+# "before". Each step's picture is step-NNN.png.
+
+# 001-003: Germany, September 1939
+start	GER 1939-09 seed 1
+key	space
+close
+# 004: Berlin at the height he plays at. Must show: round every flag its lorries, guns and men on brown trodden ground, plain
+# to see and to tell apart; no bronze giants, no painted discs; flags, numbers, names and factory signs as easy to read as "before"
+look-at	Berlin middle
+# 005: Germany's strongest army close to, four corps and 150k: grey tanks with tracks and turrets, men with rifles, ruts behind
+# the vehicles; feet and wheels on the ground, none in the air or sunk in it, nobody in the river or among the houses. Across
+# the border the Poles in khaki, plain to see on their ground
+look-at	Upper Silesia near
+# 006: the whole front between them at the height he plays at: who stands where, and how strong, as easy to tell as "before"
+look-at	Upper Silesia middle
+# 007: an army picked: a thin bright ring on the ground round its troops, no disc; its card as "before"
+select-unit	XVI Corps
+# 008: the card closed again: the ring is gone
+close
+# 009: hills: men and vehicles tip with the slope, none floats; two countries' armies stand in one province and keep apart
+look-at	Slovakia near
+# 010: woods round an army: the trees keep off it, and the floor of its clearing is plain earth, not a carpet of bubbles
+look-at	Masuria near
+# 011: from high up: the flags lead the eye, the troops under them small dark groups, no crawling dots
+look-at	Berlin far
+# 012-014: ten seconds each of moving and zooming, for the frame rate: high up, at working height, and close over the armies
+pan-zoom	Berlin far
+pan-zoom	Berlin middle
+pan-zoom	Upper Silesia near
+# 015: the first press only warns that armies wait for orders
+end-month
+# 016: the second ends the month
+end-month
+# 017: whatever page the new month opened is closed
+close
+# 018: the front after it: no flag without its troops, no troops without their flag, nobody left behind in the old place
+look-at	Upper Silesia middle

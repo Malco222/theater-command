@@ -126,19 +126,19 @@ describe('the Bremen raid with the switch (the stock film: 161 Fw 190s of "Jagdg
 describe('the 3D game sets the switches through the battle bridge (TC.airRules)', () => {
   it('those given are set, the others kept; with none it answers which are on', () => {
     const TC = battleCalls({ game: () => null as never, attack: () => null });
-    expect(TC.airRules()).toEqual({ units: false, day: false, aces: false });
-    expect(TC.airRules({ units: true, day: true })).toEqual({ units: true, day: true, aces: false });
-    expect(TC.airRules({ day: false, aces: 1 })).toEqual({ units: true, day: false, aces: true });
-    expect(TC.airRules({ nonsense: true })).toEqual({ units: true, day: false, aces: true });
-    expect(TC.airRules({ units: false, aces: false })).toEqual({ units: false, day: false, aces: false });
+    expect(TC.airRules()).toEqual({ units: false, day: false, aces: false, rejoin: false, crash: false });
+    expect(TC.airRules({ units: true, day: true })).toEqual({ units: true, day: true, aces: false, rejoin: false, crash: false });
+    expect(TC.airRules({ day: false, aces: 1 })).toEqual({ units: true, day: false, aces: true, rejoin: false, crash: false });
+    expect(TC.airRules({ nonsense: true })).toEqual({ units: true, day: false, aces: true, rejoin: false, crash: false });
+    expect(TC.airRules({ units: false, aces: false })).toEqual({ units: false, day: false, aces: false, rejoin: false, crash: false });
   });
 });
 
 describe("the 3D game's side (Unreal-only files, read as text: they cannot be built here)", () => {
   const src = (f: string): string => readFileSync(`unreal/TheaterCommand/Source/TheaterCommand/${f}`, 'utf8');
-  it('three rows on the Battle rules card, off there, shipped on, and told to the rules before each battle in the air', () => {
+  it('four rows on the Battle rules card, off there, shipped on, and told to the rules before each battle in the air', () => {
     const rows = src('Battle/LandLive.cpp'), ship = src('Release2Ship.cpp'), sky = src('Battle/AirBattle.cpp');
-    for (const [key, off, on] of [['flyRealUnits', 'TheaterAirNoRealUnits', 'TheaterAirRealUnits'], ['flyDayLuck', 'TheaterAirNoDayLuck', 'TheaterAirDayLuck'], ['flyAces', 'TheaterAirNoAces', 'TheaterAirAces']]) {
+    for (const [key, off, on] of [['flyRealUnits', 'TheaterAirNoRealUnits', 'TheaterAirRealUnits'], ['flyDayLuck', 'TheaterAirNoDayLuck', 'TheaterAirDayLuck'], ['flyAces', 'TheaterAirNoAces', 'TheaterAirAces'], ['flyCrashes', 'TheaterAirNoCrashes', 'TheaterAirCrashes']]) {
       expect(rows).toMatch(new RegExp(`\\{ TEXT\\("${key}"\\), TEXT\\("[^"]+"\\), TEXT\\("[^"]+"\\), TEXT\\("${off}"\\), false, TEXT\\("${on}"\\) \\}`));
       expect(ship).toMatch(new RegExp(`\\{ TEXT\\("${key}"\\), EKind::LandRule, TEXT\\(""\\), TEXT\\(""\\), TEXT\\("${key}"\\), true, `));
       expect(sky).toContain(`FLandLive::RuleNow(TEXT("${key}"))`);
@@ -147,7 +147,7 @@ describe("the 3D game's side (Unreal-only files, read as text: they cannot be bu
     const at = sky.indexOf('CallBattle(TEXT("airRules")'), start = sky.indexOf('CallBattle(Function, ArgumentsJson');
     expect(at).toBeGreaterThan(0);
     expect(at).toBeLessThan(start);
-    expect(sky).toContain('[{\\"units\\":%s,\\"day\\":%s,\\"aces\\":%s}]');
+    expect(sky).toContain('[{\\"units\\":%s,\\"day\\":%s,\\"aces\\":%s,\\"rejoin\\":%s,\\"crash\\":%s}]');
     // A battle of your own opens with no war running: the call must be among those answered then.
     const own = src('Campaign/CampaignSession.cpp');
     const set = own.slice(own.indexOf('bool IsOwnBattle('), own.indexOf('return Own.Contains(Function);'));

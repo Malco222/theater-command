@@ -11,7 +11,7 @@ import { frontNow, type OpenGoal } from '../src/campaign/openground';
 import { loadGame, saveGame } from '../src/campaign/save';
 import type { Game, Region } from '../src/campaign/types';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
-import { walkIn } from '../unreal/TheaterCommand/Rules/moves-open';
+import { openGroundRow, walkIn } from '../unreal/TheaterCommand/Rules/moves-open';
 
 type Call = (...a: unknown[]) => unknown;
 interface Button { label: string; act: string; ok: boolean; tip: string }
@@ -190,5 +190,29 @@ describe("the chief's list", () => {
     expect(row.tip).toContain('A press opens MOVE THE ARMY');
     open();
     expect((TC().view() as Did['view']).todo.some((r) => / LIE OPEN$/.test(r.t))).toBe(false);
+  }, 60000);
+
+  it('counts what the press takes and, of what it leaves to him, only his own towns and works: a standing chore while those are all', () => {
+    const g = open((x) => { for (const n of HOLES) clear(x, n); }), f = frontNow(g);
+    // (Britain, May 1940 to January 1942: the row stood in 16 of 21 months, in 9 of them with nothing for the button.)
+    const now = openGroundRow(g, f)!, own = g.regions[f.goals[0].to];
+    expect(now.cls).toBeUndefined();
+    const was = own.owner;
+    own.owner = g.human!;
+    // (The campaign playtest of 25 December 2026, its fourth round: 14 to 19 months running for Gedaref, Tokar and Wajir,
+    // three empty deserts of his own that no press would walk into.)
+    const none = { ...f, goals: f.goals.map((x) => ({ ...x, risky: true })) };
+    Object.assign(own, { vp: 0, fac: 0, cap: false });
+    expect(openGroundRow(g, none)).toBeNull();
+    own.vp = 1;
+    const one = openGroundRow(g, none)!;
+    expect(one).toMatchObject({ t: 'A PROVINCE LIES OPEN', cls: 'open', offer: false, said: 'a province lies open (MOVE THE ARMY)' });
+    expect(one.tip).toBe(`Nobody is seen at ${own.name}, beside an army of yours that can still move. A press opens MOVE THE ARMY: your staff would not walk into it unasked, and says why.`);
+    // What the press takes counts whoever's it is, and one such makes it news again.
+    const mixed = openGroundRow(g, { ...none, goals: none.goals.map((x, i) => (i === 1 ? { ...x, risky: false } : x)) })!;
+    expect([mixed.t, mixed.cls]).toEqual(['2 PROVINCES LIE OPEN', undefined]);
+    own.owner = 'GER';
+    expect(openGroundRow(g, none)).toBeNull();
+    own.owner = was;
   }, 60000);
 });

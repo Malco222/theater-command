@@ -19,7 +19,7 @@ import { besiegers } from './siege';
 import { townName } from './towns';
 import { armyRound } from './round';
 import { isOpen } from './staff';
-import { canOrder, humanUp, myAirGroups, onEve, raidTargetsFor, reach } from './turn';
+import { canOrder, humanUp, myAirGroups, onEve, raidCountFor, reach } from './turn';
 import type { Corps, Game, Region } from './types';
 
 /** How an interface reports a deed: what the player did, by its name in the list. */
@@ -192,7 +192,7 @@ let bombCache: { g: Game; turn: number; flown: number; yes: boolean } | null = n
 export function bombersInRange(g: Game): boolean {
   if (!g.human) return false;
   if (bombCache && bombCache.g === g && bombCache.turn === g.turn && bombCache.flown === g.airReports.length) return bombCache.yes;
-  const yes = myAirGroups(g).some((x) => x.bmr > 0) && raidTargetsFor(g, 'bomb').length > 0;
+  const yes = myAirGroups(g).some((x) => x.bmr > 0) && raidCountFor(g, 'bomb') > 0;
   bombCache = { g, turn: g.turn, flown: g.airReports.length, yes };
   return yes;
 }

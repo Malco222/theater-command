@@ -15,6 +15,7 @@
 #include "Campaign/CampaignMapActor.h"
 #include "Campaign/CampaignSession.h"
 #include "Campaign/CampaignSounds.h"
+#include "Release2Ship.h"
 #include "TheaterCommand.h"
 #include "Battle/AirBattle.h"
 #include "Battle/LandBattle.h"
@@ -197,6 +198,12 @@ namespace CustomBattle
 	{
 		return FText::AsNumber(static_cast<int64>(Units) * 100).ToString();
 	}
+
+	/** Whether a battle at sea can be fought by night: a fleet can be commanded, and the row seanights is on. */
+	bool NightsOn()
+	{
+		return ASeaBattle::CommandOn() && Release2Ship::Ships(Release2Ship::EKind::CampaignRule, TEXT("seanightsrule"));
+	}
 }
 
 void ACampaignPlayerController::LoadCustomOffer()
@@ -204,7 +211,8 @@ void ACampaignPlayerController::LoadCustomOffer()
 	FCampaignSession* Rules = CustomBattle::RulesOf(GetMode());
 	// (the sea asked for only where a fleet can be commanded: else the offer is the one it has always been)
 	Custom.bOfferSea = ASeaBattle::CommandOn();
-	Custom.Offer = CustomBattle::Ask(Rules, TEXT("customOffer"), Custom.bOfferSea ? TEXT("[{\"sea\":true}]") : TEXT("[]"));
+	Custom.bOfferNight = CustomBattle::NightsOn();
+	Custom.Offer = CustomBattle::Ask(Rules, TEXT("customOffer"), Custom.bOfferNight ? TEXT("[{\"sea\":true,\"night\":true}]") : Custom.bOfferSea ? TEXT("[{\"sea\":true}]") : TEXT("[]"));
 	if (!Custom.Offer.IsValid())
 	{
 		return;
@@ -234,7 +242,7 @@ FString ACampaignPlayerController::CustomSpecJson(bool bWithTheirs) const
 	Spec->SetStringField(TEXT("place"), Custom.Domain == TEXT("sea") ? Custom.SeaPlace : Custom.Domain == TEXT("air") ? Custom.AirPlace : Custom.Place);
 	Spec->SetStringField(TEXT("size"), Custom.Size);
 	Spec->SetStringField(TEXT("role"), Custom.Role);
-	Spec->SetStringField(TEXT("kind"), Custom.Kind);
+	Spec->SetStringField(TEXT("kind"), Custom.Domain == TEXT("sea") && Custom.bOfferNight ? Custom.SeaKind : Custom.Kind);
 	for (int32 Side = 0; Side < 2; ++Side)
 	{
 		TSharedRef<FJsonObject> Out = MakeShared<FJsonObject>();
@@ -271,7 +279,7 @@ void ACampaignPlayerController::RefreshCustom()
 	P = FCustomPage();
 	P.Last = Custom.Last;
 	FCampaignSession* Rules = CustomBattle::RulesOf(GetMode());
-	if (!Custom.Offer.IsValid() || Custom.bOfferSea != ASeaBattle::CommandOn())
+	if (!Custom.Offer.IsValid() || Custom.bOfferSea != ASeaBattle::CommandOn() || Custom.bOfferNight != CustomBattle::NightsOn())
 	{
 		LoadCustomOffer();
 	}
@@ -349,13 +357,13 @@ void ACampaignPlayerController::RefreshCustom()
 		V.bAttacks = (Side == 0) == bAttack;
 	}
 
-	// (At sea a fleet holds only what its country can sail: with another flag over it that cannot, the computer makes that
-	// side's fleet again.)
+	// (At sea a fleet holds only what its country can sail, and by night no carriers: with another flag over it that cannot,
+	// or in the dark, the computer makes that side's fleet again.)
 	for (int32 Side = 0; bSea && Side < 2; ++Side)
 	{
 		for (const TPair<FString, int32>& Buy : Custom.Buys[Side])
 		{
-			if (Buy.Value > 0 && !CustomBattle::CanSail(Nations, Custom.Nat[Side], Buy.Key))
+			if (Buy.Value > 0 && (!CustomBattle::CanSail(Nations, Custom.Nat[Side], Buy.Key) || (Custom.IsSeaNight() && Buy.Key == TEXT("cv"))))
 			{
 				if (Side == 0)
 				{
@@ -418,7 +426,7 @@ void ACampaignPlayerController::RefreshCustom()
 		}
 	}
 
-	// The treasury, the sides and, in the air, the kind of battle.
+	// The treasury, the sides and the kind of battle: in the air a raid or a fight for the sky, at sea by day or by night.
 	for (const TSharedPtr<FJsonValue>& Value : CustomBattle::ArrayOf(O, TEXT("sizes")))
 	{
 		const TSharedPtr<FJsonObject> Size = Value.IsValid() ? Value->AsObject() : nullptr;
@@ -429,14 +437,14 @@ void ACampaignPlayerController::RefreshCustom()
 	}
 	Chip(P.Roles, TEXT("att"), bAir ? TEXT("YOU RAID") : TEXT("YOU ATTACK"), bSea ? TEXT("Your fleet goes looking for the computer's.") : bAir ? TEXT("Your aircraft fly to the target; the computer's defend it.") : TEXT("Your army attacks; the computer's holds the ground and may dig in."), bAttack);
 	Chip(P.Roles, TEXT("def"), TEXT("YOU DEFEND"), bSea ? TEXT("The computer's fleet comes looking for yours.") : bAir ? TEXT("The computer's aircraft come for the target; yours defend it.") : TEXT("The computer's army attacks; yours holds the ground and may dig in."), !bAttack);
-	if (bAir)
+	if (bAir || bSea)
 	{
-		const TSharedPtr<FJsonObject> Air = CustomBattle::ObjectOf(O, TEXT("air"));
-		for (const TSharedPtr<FJsonValue>& Value : CustomBattle::ArrayOf(Air, TEXT("kinds")))
+		const FString& Fought = bSea ? Custom.SeaKind : Custom.Kind;
+		for (const TSharedPtr<FJsonValue>& Value : CustomBattle::ArrayOf(bSea ? SeaRow : CustomBattle::ObjectOf(O, TEXT("air")), TEXT("kinds")))
 		{
 			const TSharedPtr<FJsonObject> Kind = Value.IsValid() ? Value->AsObject() : nullptr;
 			const FString Id = CustomBattle::StringOf(Kind, TEXT("id"));
-			Chip(P.Kinds, Id, CustomBattle::StringOf(Kind, TEXT("name")).ToUpper(), CustomBattle::StringOf(Kind, TEXT("blurb")), Id == Custom.Kind);
+			Chip(P.Kinds, Id, CustomBattle::StringOf(Kind, TEXT("name")).ToUpper(), CustomBattle::StringOf(Kind, TEXT("blurb")), Id == Fought);
 		}
 	}
 
@@ -504,6 +512,10 @@ void ACampaignPlayerController::RefreshCustom()
 				Row.bMineCan = CustomBattle::CanSail(Nations, Custom.Nat[0], Row.Kind);
 				Row.bTheirsCan = CustomBattle::CanSail(Nations, Custom.Nat[1], Row.Kind);
 				Row.Model = CustomBattle::ShipModel(Row.Kind, Row.bMineCan || !Row.bTheirsCan ? P.Mine.Nat : P.Theirs.Nat);
+				if (Custom.IsSeaNight() && Row.Kind == TEXT("cv"))
+				{
+					Row.bMineCan = Row.bTheirsCan = false; // (nothing flies off a carrier in the dark)
+				}
 			}
 		}
 		const TSharedPtr<FJsonObject> Works = CustomBattle::ObjectOf(List, bAir ? TEXT("flak") : TEXT("works"));
@@ -613,7 +625,14 @@ void ACampaignPlayerController::PressCustom(const FString& What)
 	}
 	else if (Verb == TEXT("kind") && Part.Num() > 1)
 	{
-		Custom.Kind = Part[1] == TEXT("superiority") ? TEXT("superiority") : TEXT("bomb");
+		if (Part[1] == TEXT("day") || Part[1] == TEXT("night"))
+		{
+			Custom.SeaKind = Part[1];
+		}
+		else
+		{
+			Custom.Kind = Part[1] == TEXT("superiority") ? TEXT("superiority") : TEXT("bomb");
+		}
 	}
 	else if (Verb == TEXT("nat") && Nations.Num() > 1)
 	{
@@ -632,9 +651,9 @@ void ACampaignPlayerController::PressCustom(const FString& What)
 	else if (Verb == TEXT("buy") && Part.Num() > 2)
 	{
 		const FString Kind = Part[2];
-		if (Custom.Domain == TEXT("sea") && Step > 0 && !CustomBattle::CanSail(Nations, Custom.Nat[Side], Kind))
+		if (Custom.Domain == TEXT("sea") && Step > 0 && (!CustomBattle::CanSail(Nations, Custom.Nat[Side], Kind) || (Custom.IsSeaNight() && Kind == TEXT("cv"))))
 		{
-			return; // (a kind of ship this navy has none of: its cell is a dash)
+			return; // (a kind of ship this navy has none of, or a carrier by night: its cell is a dash)
 		}
 		if (Side == 1)
 		{

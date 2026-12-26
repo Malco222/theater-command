@@ -824,14 +824,19 @@ describe("the UI director's answers of 15:04Z on the air words", () => {
     // cut; a cut line counts as not fitting, so the two are summed.
     const noLow = copy();
     noLow.headlines = noLow.headlines.filter((h) => !(h.turn === 46 && loweredOf(h.text)));
-    expect(monthCard(noLow, mark).also).toEqual(['2 air commands formed', 'LXVIII Panzer Corps has finished forming at Berlin and is ready for orders.']);
+    // (25 December 2026: the corps that formed is among the deliveries, and its plain sentence is not said again.)
+    expect(monthCard(noLow, mark).also).toEqual(['2 air commands formed']);
+    // The month's other line of news, kept for what follows: the same sentence of a corps no delivery names.
+    for (const h of noLow.headlines) if (h.turn === 46) h.text = h.text.replace(/^LXVIII Panzer Corps has finished/, 'LXVII Panzer Corps has finished');
+    expect(monthCard(noLow, mark).also).toEqual(['2 air commands formed', 'LXVII Panzer Corps has finished forming at Berlin and is ready for orders.']);
     // A single 'forms' line that will not fit is as before: shown cut, never "1 air commands formed" (the lowered line
     // and the first 'forms' line taken out, the second put after the month's other news, by hand).
     const one = copy();
     const forms = one.headlines.filter((h) => h.turn === 46 && / forms in /.test(h.text));
     expect(forms.map((h) => h.text)).toEqual(['5. Jagddivision forms in Konigsberg, a new group of Luftflotte 1.', '6. Jagddivision forms in Konigsberg, a new group of Luftflotte 1.']);
     one.headlines = [...one.headlines.filter((h) => !(h.turn === 46 && (loweredOf(h.text) || / forms in /.test(h.text)))), forms[1]];
-    expect(monthCard(one, mark).also).toEqual(['LXVIII Panzer Corps has finished forming at Berlin and is ready for orders.', '6. Jagddivision forms in Konigsberg, a new group…']);
+    for (const h of one.headlines) if (h.turn === 46) h.text = h.text.replace(/^LXVIII Panzer Corps has finished/, 'LXVII Panzer Corps has finished');
+    expect(monthCard(one, mark).also).toEqual(['LXVII Panzer Corps has finished forming at Berlin and is ready for orders.', '6. Jagddivision forms in Konigsberg, a new group…']);
     expect(g.headlines.some((h) => h.turn === 46 && h.text === lowered46)).toBe(true);
   });
 

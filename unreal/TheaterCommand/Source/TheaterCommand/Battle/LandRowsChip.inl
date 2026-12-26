@@ -63,6 +63,20 @@ struct FLandRows
 		return floor(floor(Near.y * 255.0f + 0.5f) / 32.0f);
 	}
 
+	// Whether a meadow's rank grass is drawn here: past where it stands as clumps (LandGrass, 34 to 62 m round the eye),
+	// where grass grows and nothing lies in rows. Near.x says how much (FieldMap): then T_LandSward is read, not T_LandRows.
+	float Grown(float4 Near)
+	{
+		return Near.y * 255.0f < 0.5f && Near.x * 255.0f > 15.5f ? 1.0f : 0.0f;
+	}
+
+	// How much of that grass stands in pale awns, 0 to 1: over a half it is the steppe's.
+	float Awned(float4 Near)
+	{
+		float Whole = floor(Near.x * 255.0f + 0.5f);
+		return (Whole - 16.0f * floor(Whole / 16.0f)) / 15.0f;
+	}
+
 	float LaneHalf(float4 Near)
 	{
 		float Whole = floor(Near.y * 255.0f + 0.5f);
@@ -120,14 +134,20 @@ struct FLandRows
 		return float3(Mesh.x * (Mesh.w + Of * Paint.x), Mesh.y * (Mesh.w + Of * Paint.y), Mesh.z * (Mesh.w + Of * Paint.z));
 	}
 
+	// Bared, below, its edge as soft as one likes: Least, how far the heights go on either side of it (0.14 there).
+	float Torn(float Share, float Mask, float Pixel, float Shape, float Least)
+	{
+		float Soft = Least + 0.5f * Clamp01(Pixel / Shape);
+		float Crisp = Clamp01((Share * (1.0f + Soft) - Mask) / Soft);
+		return Mix1(Crisp, Share, Clamp01(0.8f * Pixel / Shape - 0.6f));
+	}
+
 	// How much of one ground shows through another, crisp by the metre: Share how much of it does there on the whole (0 to 1),
 	// Mask how high what hides it lies at this very place (0 to 1, each height as often as the next). Where a pixel spans more
 	// than the shapes do (Pixel, metres; Shape, theirs), the share itself.
 	float Bared(float Share, float Mask, float Pixel, float Shape)
 	{
-		float Soft = 0.14f + 0.5f * Clamp01(Pixel / Shape);
-		float Crisp = Clamp01((Share * (1.0f + Soft) - Mask) / Soft);
-		return Mix1(Crisp, Share, Clamp01(0.8f * Pixel / Shape - 0.6f));
+		return Torn(Share, Mask, Pixel, Shape, 0.14f);
 	}
 
 	// A number of its own for a point of a lattice, 0 to 1 (East and North whole, taken round 256, which a float carries).
@@ -336,7 +356,7 @@ struct FLandRows
 	// painted. Over and Wide: the picture of what lies over the land (T_LandDrift and its like), and the same read wider: x, y
 	// how steeply it rises along the wind and across it (0.5 level, 0 and 1 half as steep as a roof of 45 degrees), z how high
 	// it lies, w its own light and dark. Under: the second ground's colour, w 0 where that is the field's own tone (snow). How:
-	// x what lies over the land (LandField::LiesOver: 0 nothing, 1 snow, 2 the desert's sand, 3 scrub, 4 the steppe's grass, 5 grass as high as a man, 6 a meadow's tussocks), y how
+	// x what lies over the land (LandField::LiesOver: 0 nothing, 1 snow (1.25 in rags and mud: "snowmud"), 2 the desert's sand, 3 scrub, 4 the steppe's grass, 5 grass as high as a man, 6 a meadow's tussocks), y how
 	// strongly its shapes lean the light, z how many metres across they are. In: 1 inside the fields' map, falling to 0 at
 	// its rim. Pixel: the metres of ground a pixel spans. Lit: what the ground's
 	// colour under a shell's hole is over its field's tone (green, red; 0.502 as painted: LandField's ThinPaint), 0 on what is
@@ -372,6 +392,7 @@ struct FLandRows
 		Out.Lean = float2(0.0f, 0.0f);
 		Out.Cover = 0.0f;
 		Out.Even = On * Natural;
+		float Mud = 0.0f; // (how much of a pixel is mud torn out of the snow)
 		if (How.x > 0.5f)
 		{
 			float Here = Natural * In;
@@ -387,9 +408,31 @@ struct FLandRows
 			float High = Clamp01(Lying);
 			// (the crests of a ploughed field and the rows of a stubble stand out of thin snow first)
 			float Row = K < 1.5f ? Read.x : (K < 2.5f ? Read.y : (K < 3.5f ? Read.z : Read.w));
-			float Rows = (How.x < 1.5f ? 0.6f : 0.0f) * On * Clamp01(1.4f - Pixel / 0.5f);
+			// (but not on the last steps to the next field: there only the drifts say what is bare, as they do beyond, or a patch
+			// that runs on over the edge is cut off by the fields' map's own points, as with a ruler)
+			float Snow = How.x < 1.5f ? 1.0f : 0.0f;
+			float Fine = Clamp01(1.4f - Pixel / 0.5f);
+			float Rags = Snow * Clamp01(8.0f * How.x - 8.5f);
+			float Well = Mix1(1.0f, Clamp01((Edge * 15.9375f - 0.9f) / 1.6f), Rags);
+			float Rows = 0.6f * Snow * On * Fine * Well;
 			float Mask = Mix1(High, Clamp01(0.5f - 1.5f * (Row - 0.5f)), Rows);
-			float Shown = Bared(Share, Mask, Pixel, How.z);
+			float Wet = 1.0f;
+			if (Rags * Fine > 0.0f && Share > 0.004f && Share < 0.996f)
+			{
+				// (a meadow's tufts stand out of it as a plough's crests do, blade by blade: T_LandSward's own, and what shows
+				// between them is last year's grass, wet and matted, dark at the blades' feet. And no edge of snow is smooth: it
+				// thaws and blows away in crumbs, great and small)
+				float Blade = (Awned(Near) > 0.55f ? Read.x : Read.y) - 0.5f;
+				float Grass = Grown(Near) * Fine;
+				Mask = Mix1(Mask, 1.0f - Clamp01(5.0f * abs(Blade)), 0.5f * Grass * Well);
+				Wet = 1.0f + Grass * (1.1f * Blade - 0.12f);
+				float Grains = Lump(Place.x * 31.0f + 5.0f, Place.y * 31.0f) - 0.5f;
+				Mask = Clamp01(Mask + 0.36f * Fine * (Crumbs(Place.x, Place.y) - 0.5f) + 0.3f * Clamp01(1.6f - Pixel / 0.02f) * Grains);
+			}
+			// (at a man's feet that edge is a step in the snow, not a haze: sharpest where a track or a boot tore it down to the mud)
+			float Earthen = Rags * Clamp01(12.0f - 12.5f * Tone.y / max(Tone.x, 0.01f));
+			float Shown = Torn(Share, Mask, Pixel, How.z, 0.14f - (0.03f * Rags + 0.07f * Earthen) * Clamp01(1.3f - Pixel / 0.03f));
+			Mud = Earthen * Shown;
 			// (close by, high grass and bushes stand there themselves, and their picture, lying flat, would be a mat of them:
 			// all but gone)
 			float Growth = How.x > 2.5f && How.x < 3.5f ? 1.0f : 0.0f;
@@ -403,10 +446,13 @@ struct FLandRows
 			Out.Lean = float2(-(0.94f * Up + 0.34f * Side), -(-0.34f * Up + 0.94f * Side));
 			// (fresh snow or sand is lightest where it lies highest; the hollows are older and greyer)
 			float Scrub = 1.0f - Drifts;
-			float Own = 1.0f + Here * ((Clamp01(1.0f - 9.0f * Scrub * (Over.w - 0.85f)) * (Over.w - 0.5f)) * How.w * Mix1(1.0f, 0.1f + 0.9f * Shown, Scrub) + 0.07f * Drifts * (High - 0.5f) * (1.0f - Shown));
+			// (the places of the desert's bushes, the darkest of its picture, are no shade of the ground's: where none stands
+			// they were stains on it)
+			float Shade = Mix1(Over.w, 0.5f, Thorny * Clamp01((0.42f - Over.w) / 0.08f));
+			float Own = 1.0f + Here * ((Clamp01(1.0f - 9.0f * Scrub * (Over.w - 0.85f)) * (Shade - 0.5f)) * How.w * Mix1(1.0f, 0.1f + 0.9f * Shown, Scrub) + 0.07f * Drifts * (High - 0.5f) * (1.0f - Shown));
 			// (snow's is the field's own tone, the tussocks' the meadow's own colour turned)
 			float3 Second = Under.w > 0.5f ? float3(Under.x, Under.y, Under.z) : float3(Tone.x, Tone.y, Tone.z);
-			Second = float3(Second.x * Mix1(1.0f, Out.Paint.x, Tussocks), Second.y * Mix1(1.0f, Out.Paint.y, Tussocks), Second.z * Mix1(1.0f, Out.Paint.z, Tussocks));
+			Second = float3(Second.x * Mix1(Wet, Out.Paint.x, Tussocks), Second.y * Mix1(Wet, Out.Paint.y, Tussocks), Second.z * Mix1(Wet, Out.Paint.z, Tussocks));
 			// (the desert's thorn bushes, the darkest of its picture, 0.04 to 0.24 by which of them come first where few grow:
 			// LandScape::BushAt. Grey-green, neither ground's)
 			float Bush = Thorny > 0.5f ? Here * Clamp01((0.34f - Over.w) / 0.08f) * Clamp01(6.0f * (1.05f - 5.0f * (Over.w - 0.04f) - Share)) : 0.0f;
@@ -426,28 +472,21 @@ struct FLandRows
 		}
 		// (the soil a shell threw lies in clods, great and small, on its bowl's sides as on its rim: painted smooth it was a lip
 		// of clay round a well)
-		float Torn = Lit.x > 0.01f ? 1.0f - Natural : 0.0f;
-		if (Torn > 0.02f && Pixel < 0.12f)
+		float Clods = max(Lit.x > 0.01f ? 1.0f - Natural : 0.0f, 0.8f * Mud);
+		if (Clods > 0.02f && Pixel < 0.12f)
 		{
 			float3 Big = Clod(Place, 0.31f, 3.0f, 0.24f, Pixel);
 			float3 Mid = Clod(float2(0.8f * Place.x - 0.6f * Place.y, 0.6f * Place.x + 0.8f * Place.y), 0.141f, 47.0f, 0.5f, Pixel);
 			Mid = float3(0.8f * Mid.x + 0.6f * Mid.y, 0.8f * Mid.y - 0.6f * Mid.x, Mid.z);
 			float3 Few = Clod(Place, 0.058f, 89.0f, 0.62f, Pixel);
 			float Past = 1.0f - 0.75f * Clamp01(4.0f * (abs(Big.x) + abs(Big.y)));
-			float Light = Mix1(1.0f, Big.z * Mix1(1.0f, Mid.z, 0.8f) * Mix1(1.0f, Few.z, 0.55f) * 1.12f, Torn);
+			float Light = Mix1(1.0f, Big.z * Mix1(1.0f, Mid.z, 0.8f) * Mix1(1.0f, Few.z, 0.55f) * 1.12f, Clods);
 			Out.Paint = float3(Out.Paint.x * Light, Out.Paint.y * Light, Out.Paint.z * Light);
-			Out.Lean = float2(Out.Lean.x + Torn * (Big.x + Past * (Mid.x + 0.6f * Few.x)), Out.Lean.y + Torn * (Big.y + Past * (Mid.y + 0.6f * Few.y)));
+			Out.Lean = float2(Out.Lean.x + Clods * (Big.x + Past * (Mid.x + 0.6f * Few.x)), Out.Lean.y + Clods * (Big.y + Past * (Mid.y + 0.6f * Few.y)));
 		}
 		// (a street: on what is torn up in it, as much as is left of the ground there)
 		if (K > 4.5f && K < 5.5f) Out = Paved(Out, Near, (Edge * 255.0f - 128.0f) / 16.0f, Lit.x > 0.01f ? Natural : 1.0f, Place, Steps, Pixel);
 		return Out;
-	}
-
-	// Whether a meadow's rank grass is drawn here: past where it stands as clumps (LandGrass, 34 to 62 m round the eye),
-	// where grass grows and nothing lies in rows. Near.x says how much (FieldMap): then T_LandSward is read, not T_LandRows.
-	float Grown(float4 Near)
-	{
-		return Near.y * 255.0f < 0.5f && Near.x * 255.0f > 15.5f ? 1.0f : 0.0f;
 	}
 
 	// The rank grass from above, blade by blade (T_LandSward, 32 m square: x the steppe's feather grass, y a hay meadow, z a
@@ -458,7 +497,7 @@ struct FLandRows
 	{
 		float Whole = floor(Near.x * 255.0f + 0.5f);
 		float Cover = floor(Whole / 16.0f) / 15.0f;
-		float Awns = Whole / 15.0f - 16.0f * Cover;
+		float Awns = Awned(Near);
 		float Steppe = Clamp01((Awns - 0.55f) / 0.2f);
 		float Hay = Clamp01((Cover - 0.45f) / 0.2f) * (1.0f - Steppe);
 		float Grazed = Clamp01(Cover / 0.35f) * (1.0f - Steppe) * (1.0f - Hay);

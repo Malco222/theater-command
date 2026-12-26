@@ -37,6 +37,17 @@ namespace LandHudWords
 	 */
 	Aim AimAt(const LandFeed::Recording& Rec, double Battle, bool bFallingBack);
 
+	/**
+	 * How the army that broke gave way (Rec.AfterBroke, the rules' own reason in the dispatch of its break): worn out along
+	 * its line with the rest of it still steady it is spent, not broken: an attack called off, a defence giving up the
+	 * ground (the MacBook Air's pictures of 25 December: "The Soviet army has broken." beside "most of it was still
+	 * steady"). False: half of it running or gone, or no reason given.
+	 */
+	bool WasSpent(const LandFeed::Recording& Rec);
+	/** The question's heading, on the enemy's army: "The Soviet army has broken.", "The Soviet army gives up the ground.",
+	 * "The Soviet army calls off its attack." */
+	std::string BreakHead(const LandFeed::Recording& Rec);
+
 	/** Seconds one dispatch stays up, as the desk's; and how near in time several of a kind are told as one. */
 	constexpr double Stays = 9.0, Together = 5.0;
 
@@ -77,9 +88,10 @@ namespace LandHudWords
 	/**
 	 * The day of a battle that is over, for the side Me commanded. A unit's harm is its share of the men and tanks that fell
 	 * in each block it fired on (the rounds the recording stamps), weighed by what that block lost; the losses are the
-	 * rules' own. Nothing is guessed: a tip names only what the recording shows.
+	 * rules' own. Nothing is guessed: a tip names only what the recording shows, or what he ordered: Attacks he sent in,
+	 * Against of them where his pointer said COSTLY or A BAD TRADE (0 and 0 without the row `nexttime`).
 	 */
-	Day DayOf(const LandFeed::Recording& Rec);
+	Day DayOf(const LandFeed::Recording& Rec, int Attacks = 0, int Against = 0);
 
 	/** Whether an after line only tells both sides' losses, which the day's numbers say already. */
 	bool TellsLossesOnly(const std::string& Line);

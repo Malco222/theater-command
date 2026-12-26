@@ -36,6 +36,8 @@ struct FSeasonTurnTable; // (release 2, the season turns: Campaign/CampaignSeaso
 class UTexture2D;
 struct FCampaignMeshBuffers;
 struct FTrueSquare; // (release 2, the land as it lies: Campaign/CampaignTrueWoods.h)
+struct FTheaterTroopPlan; // (release 2, armies in the field: Campaign/CampaignTrueArmies.cpp)
+struct FMiniatureMesh;
 namespace CardGround { struct Sheet; } // (release 2, what a machine on a unit's card stands before: Battle/CardGround.h)
 
 /**
@@ -96,6 +98,14 @@ public:
 		bool bOverRoofs = false; // a province's name with no open ground or water of its own to lie on: it lies over its town's roofs, a little smaller, with a soft dark shadow
 	};
 	const TArray<FMapWord>& GetMapWords() const { return MapWords; }
+	/** (Release 2) True while "tc.Map.NamesUnder" is on: the names lie on the ground, under the armies' flags, and a province's keeps off the place where its army stands. */
+	static bool NamesUnderWanted();
+	/** (Release 2) True while "tc.Map.FlagsHome" is on: from high up a flag flies close over its own army, and over its own country. */
+	static bool FlagsHomeWanted();
+	/** Where every army and fleet stands now and how far its base reaches, in map units (X, Y, reach): read once for all the names of a frame. */
+	void ArmyRounds(TArray<FVector>& Out) const;
+	/** Whether one of them covers a province's name that lies there: half as long as HalfLong, Tall high, all in map units. */
+	static bool ArmyOnWord(const TArray<FVector>& Rounds, const FVector2D& Spot, double HalfLong, double Tall);
 	FVector2D WorldToMap(const FVector& World) const;
 
 	/** A point on the surface of the table: on the ground over land, on the water over sea. */
@@ -135,7 +145,7 @@ public:
 	 * more frames than it did, and a picture is of the woods as they stand when it is done. And while airfields in
 	 * reach are still owed their parked aircraft, tc.Speed.ParkedSpread.)
 	 */
-	bool AreFineSheetsComing() const { return bFineSheetsComing || bLandTilesComing || bSquaresComing || FogAsideBuilding.IsValid() || SkyAsideBuilding.IsValid() || TreesDue.Num() > 0 || bParkedComing; }
+	bool AreFineSheetsComing() const { return bFineSheetsComing || bLandTilesComing || bSquaresComing || FogAsideBuilding.IsValid() || SkyAsideBuilding.IsValid() || TreesDue.Num() > 0 || bTroopsComing || bParkedComing; }
 	/** (Speed: tc.Speed.SkyAside.) Whether a changed sky is still being worked out on another thread, or waits to be laid: a step of a step run waits for it, as a picture does. */
 	bool IsSkyComing() const { return SkyAsideBuilding.IsValid(); }
 	/** (tc.Speed.SkyAside) Waits for a sky being worked out on another thread and lays it: the last of a war's laying, so
@@ -160,6 +170,11 @@ public:
 	void ShowArmies(const FCampaignView& View, const TArray<FCorpsMove>& Marches, const FVector* CarriedFrom = nullptr);
 	/** (tc.Speed.ModelWarm) Queues the model files this view's nations could ask for, to be read on a thread of their own. */
 	void WarmModels(const FCampaignView& View);
+	/**
+	 * (tc.Speed.PiecesTogether) As a war's laying begins: the model files its armies, fleets and agents are about to be built
+	 * from, read at once on a few threads while the land and the towns are laid. Nothing with the switch at 0.
+	 */
+	void ReadPieces(const FCampaignView& View);
 
 	/** The piece a line from Origin along Direction passes through, nearest first. */
 	AArmyPiece* PieceAtRay(const FVector& Origin, const FVector& Direction, double* OutDistance = nullptr, const AArmyPiece* PassOver = nullptr) const;
@@ -446,6 +461,15 @@ public:
 	 * bases and guns. A camp is laid again only when what it is laid from has changed (CampaignCamps.cpp).
 	 */
 	void BuildCamps();
+
+	/**
+	 * (Release 2, tc.Map.TrueArmies: Campaign/CampaignTrueArmies.cpp and Campaign/MapArmies.h.) What the troops of every
+	 * army are to be laid from as the armies stand now; those for which that has changed are laid again, some at once and
+	 * the rest a few milliseconds a frame, the nearest to the eye's point first. Nothing with the switch off.
+	 */
+	void BuildTroops();
+	/** How far round one of a province's kept places its trees are cut back, on the map: more round the first, where its army stands in the field. */
+	static double ArmyClearing(int32 Which);
 
 	/** The models set out for inspection ("-TheaterParade=Kiev"): whether there are any, and where one stands on the map (or the middle of them all). */
 	bool HasParade() const { return ParadeSpots.Num() > 0; }
@@ -893,6 +917,9 @@ private:
 	/** How many turns of the world east (or, negative, west) of where it is kept a thing at X is drawn, to be nearest the eye. */
 	int32 TurnFor(double X, double EyeX) const;
 	float SurfNow = 0.45f; // how strong the line at the water's edge is at this hour
+	float SurfFromHere = 1.0f; // and how much of that is drawn from the eye's height (1 but for tc.Map.TrueSea)
+	bool bTrueSea = false; // (release 2, tc.Map.TrueSea: the sea is drawn with M_SeaTrue)
+	float TrueSeaMoon = -1.0f; // (and the moonlight its colours were last mixed for)
 	UPROPERTY(Transient)
 	TObjectPtr<UProceduralMeshComponent> WorldSeaTwin; // the same sea again, a turn of the world to the side the eye is on
 	void PrepareLand();
@@ -936,6 +963,28 @@ private:
 	void BuildSeaMesh();
 	void BuildBorders();
 	void BuildWaterways();
+	/** (Release 2, tc.Map.RiverMouths; CampaignRiverMouths.cpp) Carries every river that stops short of the sea, or of the river it runs into, on to it. Before the rivers are laid. */
+	void CarryRiversOn();
+	static bool RiverMouthsWanted();
+	/** Whether the chart draws sea at a place (or, outside its frame, whether the world's real heights lie at or below it): what a fine sheet of ground beyond Europe shows there. */
+	bool ChartSeaAt(const FVector2D& At) const;
+	void BoxLands() const;
+	mutable TArray<FBox2D> LandBoxes; // (round each of the chart's lands, for ChartSeaAt: kept until the land is laid again)
+	/**
+	 * (Release 2, tc.Map.TrueQuays; CampaignQuays.cpp) Lays a port's quay along its shore, facing the open water. Quay and
+	 * Bearing: where the old rule has it (bWas), and where it is to stand. Reach: how far from the town's middle a shore is
+	 * looked for; Size: what its houses are built to, in map units. Ships: which of its two ships float, 1 and 2.
+	 */
+	bool SeatQuay(int32 RegionId, double Reach, double Size, bool bWas, FVector2D& Quay, double& Bearing, int32& Ships);
+	static bool TrueQuaysWanted();
+	struct FSeatedQuay
+	{
+		double Reach = -1.0, Size = 0.0, OldBearing = 0.0, NowBearing = 0.0;
+		FVector2D Town = FVector2D::ZeroVector, Old = FVector2D::ZeroVector, Now = FVector2D::ZeroVector;
+		bool bOld = false, bHas = false;
+		int32 Ships = 3;
+	};
+	TMap<int32, FSeatedQuay> SeatedQuays; // (by province; another map's province of the same number has its town elsewhere)
 	void BuildRailways();
 	void BuildWorks();
 	void BuildTable();
@@ -990,6 +1039,61 @@ private:
 	int32 BigWorksShown = -1; // 1 while they stand, 0 taken down again, -1 never stood
 	bool bBigWorksStale = false; // a count or a wreck changed: tended in the next frame
 	// ---- (end release 2)
+	// ---- (release 2, the true seats: Campaign/CampaignTrueSeats.cpp and Campaign/MapSeats.h; the faults of the MacBook
+	// Air's pictures of 25 December 2026: a shipyard across an airfield's runways, an airfield out over the sea, another in a hill)
+	/** True while "tc.Map.TrueSeats" is on: the shipyards stand at the water's edge and the airfields on dry, level ground of their own. */
+	static bool TrueSeatsWanted();
+	/** Where a province's shipyard and airfield stand, once found, and what they were found for. */
+	struct FWorksSeats
+	{
+		FVector2D Yard = FVector2D::ZeroVector, Field = FVector2D::ZeroVector;
+		double YardTurn = 0.0, YardLevel = 0.0, YardFoot = 0.0, FieldTurn = 0.0, FieldShare = 1.0;
+		bool bYard = false, bShore = false, bField = false; // (bShore: at the water's edge, not on dry ground for want of one)
+		uint32 For = 0;
+	};
+	/** The ground one of them takes, for what keeps off it: an oblong turned on the map. */
+	struct FSeatGround
+	{
+		FVector2D Middle = FVector2D::ZeroVector;
+		double Turn = 0.0, HalfLong = 0.0, HalfWide = 0.0;
+		int32 Region = INDEX_NONE;
+		/** How far a point of the map lies outside it. */
+		double Off(const FVector2D& Spot) const;
+		bool operator==(const FSeatGround& Other) const { return Region == Other.Region && Middle == Other.Middle && Turn == Other.Turn && HalfLong == Other.HalfLong && HalfWide == Other.HalfWide; }
+	};
+	/** How the aircraft stand on a field: from where they are measured, their share of their whole size, the field's breadth in it, and how many there is room for. */
+	struct FFieldRow
+	{
+		FVector At = FVector::ZeroVector;
+		double Scale = 1.0, Wide = 1.5;
+		int32 Most = 6;
+	};
+	/** Finds a place for every shipyard and airfield that has none yet, or whose town is another since. False while the switch is off. */
+	bool SeatWorks(const TArray<FIntVector4>& Works);
+	FWorksSeats SeatOf(int32 RegionId, bool bShips, int32 Planes) const;
+	/** Builds them; with bOn false, takes them down. How many stand. */
+	int32 StandSeats(const TArray<FIntVector4>& Works, bool bOn);
+	/** Whether the switch was turned, or the rivers and railways laid, since they were last stood. */
+	bool SeatsTurned() const;
+	/** How far a point of the map lies outside a province's shipyard and airfield (very far where it has none). */
+	double OffSeats(int32 RegionId, const FVector2D& Spot) const;
+	/** The two as rows of round places, for what keeps off round places. */
+	void SeatRounds(int32 RegionId, TArray<TPair<FVector2D, double>>& Out) const;
+	/** Those that reach into a stretch of the map. */
+	TArray<FSeatGround> SeatGroundsNear(const FBox2D& Stretch) const;
+	/** Whether a province's name lettered there would lie on its own or a neighbour's. */
+	bool SeatHidesWord(int32 RegionId, const FVector2D& Spot, double HalfLong, double Tall) const;
+	FFieldRow FieldRowOf(int32 RegionId) const;
+	/** How thick the woods are painted at a place (0 to 1; none beyond the table's own country). */
+	double WoodAt(double X, double Y) const;
+	/** Has the squares of wood planted again that lie under these. */
+	void ClearSeatTrees(const TArray<FSeatGround>& Changed);
+	TMap<int32, FWorksSeats> WorksSeats;
+	TArray<FSeatGround> SeatGrounds; // what stands, a province's together
+	TMap<int32, FIntPoint> SeatGroundsOf; // by region: the first of its own in SeatGrounds, and how many
+	TMap<int32, FVector2D> AirfieldLevels; // by region: how high its field is levelled (X, in the map's units), and the share of its whole size it is laid (Y)
+	int32 SeatsStoodFor = -1; // 0 off, 1 before the rivers and railways were laid, 2 since
+	// ---- (end release 2)
 
 	/** What the builder of a town is told of the place: its size, its works, its kit, its quay. (The table's towns and the studio's picture of one are built from the same.) */
 	void FillTownSite(const FCampaignRegion& Region, FMiniatureMesh::FTownSite& Site);
@@ -1037,8 +1141,8 @@ private:
 		FVector2D From = FVector2D::ZeroVector, To = FVector2D::ZeroVector; // its two ends, on the banks
 	};
 	TArray<FDrawnBridge> DrawnBridges;
-	/** Seats the rules' crossings on the rivers as they are laid, and finds where else a track runs over water. A track may be bent a little for it. */
-	void SeatBridges();
+	/** Seats the rules' crossings on the rivers as they are laid, and finds where else a track runs over water. A track may be bent a little for it. (tc.Speed.LandQuick, bNearOnly: each track held only against the rivers in its reach; the bridges are the same.) */
+	void SeatBridges(bool bNearOnly = false);
 	/** Builds those with a track; one that is blown has lost its middle. */
 	void StandBridges(FMiniatureMesh& Model) const;
 	// ---- (end release 2) ----
@@ -1242,6 +1346,52 @@ private:
 	TArray<FString> CampHolders; // who holds each province, as the armies were last laid out
 	TArray<FString> CampWars; // every pair of nations at war, two by two, as then
 	TArray<FBox2D> CampRiverBoxes; // the box each river runs in, so that a camp looks only at rivers near it
+	// ---- (Release 2, tc.Map.TrueArmies: Campaign/CampaignTrueArmies.cpp.) ----
+	/** Where the troops of an army stand and how large they may be drawn there, by who they are, their enemy and the ground. */
+	void PlanTroops(const AArmyPiece* Piece, FTheaterTroopPlan& Plan) const;
+	/** Whether a place on the map is land with no town on it, by the map's own provinces, which no finer ground changes: an army does not move because the eye comes near. FieldRoom: how much of the ground round a place is, out to so far on the map: 0 to 1. */
+	bool IsInField(const FVector2D& Place) const;
+	double FieldRoom(const FVector2D& Middle, double Out) const;
+	/** How the ground lies round a place where an army stands, as one number; nought on Europe's own map, whose ground never changes. */
+	double GroundOfTroops(const FVector2D& Middle) const;
+	/** Moves those of an army who would stand in a river to its nearer bank: they are clear of it near the eye and as large as they are ever drawn. */
+	void KeepTroopsDry(FTheaterTroopPlan& Plan) const;
+	mutable TArray<FBox2D> TroopRiverBoxes; // the box each river's ribbon runs in, found once: an army looks only at the rivers near it
+	/** Its things, and what tells of its supply and its rest, at so many times their size, counted from the flag's foot. DressTroops returns where its fire burns, at their life size. */
+	void StandThings(const FTheaterTroopPlan& Plan, double Growth, bool bFine, FMiniatureMesh& Into) const;
+	FVector DressTroops(const FTheaterTroopPlan& Plan, double Growth, bool bFine, FMiniatureMesh& Into) const;
+	/** A gun of this army's, in the world, with so many of its crew: for its gun line and the pits of its camp. Bearing in degrees from the world's X toward its Y; Metre as many of the world's units as one of its metres is drawn. And one of its lorries. */
+	void StandGun(const AArmyPiece* Piece, const FVector2D& Place, double Bearing, double Metre, int32 Crew, uint32 Seed, FMiniatureMesh& Into) const;
+	void StandLorry(const AArmyPiece* Piece, const FVector2D& Place, double Bearing, double Metre, uint32 Seed, FMiniatureMesh& Into) const;
+	void LayTroops(AArmyPiece* Piece, bool bFine);
+	/** Each frame: every army's troops as this eye sees them, and for so many seconds the laying of those that are due. */
+	void KeepTroops(double CameraDistance, const FVector& CameraFocus, double Seconds);
+	/**
+	 * An army marches: along the road through these corners (the first where its flag stood, the last where it goes), its
+	 * vehicles and men each a model of his own where the eye is by. FromBearing: the way it faced. bFlagToo: its flag
+	 * goes with it, else the flag is there already. bThenGone: the piece is taken off once they are in. False, and
+	 * nothing done, where there is nothing to see of it.
+	 */
+	bool MarchTroops(AArmyPiece* Piece, const TArray<FVector>& Corners, double FromBearing, bool bFlagToo, bool bThenGone);
+	TArray<TWeakObjectPtr<AArmyPiece>> TroopsSent; // the pieces sent to join an army, while they are on the road
+	bool bTroopsComing = false; // armies in reach are still owed their troops: a picture waits
+	/**
+	 * (Speed, 25 December 2026: tc.Speed.PiecesSpread, Campaign/CampaignPiecesSpread.cpp.) Whether a piece standing at a
+	 * place is in the picture, or as near its edge as a piece is large. True also where there is no camera to ask.
+	 */
+	bool IsPieceSeen(const FVector& Stands) const;
+	/** Before a piece is told what it stands for: it may wait with its new model where the switch is on and nobody can see it, neither where it stands nor where it goes. */
+	void LetPieceWait(AArmyPiece* Piece, const FVector& Goes);
+	/** Every army, fleet and air fleet on the table, and those on their way to join one that still owe their model (false: they do not stay). */
+	void EachPiece(TFunctionRef<void(AArmyPiece*, bool)> Do) const;
+	/** Each frame, before the table reads its pieces: the models still owed, in sight at once and the others a few ms, the nearest first. */
+	void KeepPieces();
+	/** Last thing in a frame, when everything has moved and the camera stands where the picture is taken from: nothing in sight still owes its model. */
+	void MakePiecesSeen(UWorld* Ticked, ELevelTick Kind, float DeltaSeconds);
+	FDelegateHandle BeforePicture;
+	bool bPiecesOwed = false;
+	double PiecesCredit = 0.0; // the ms the frames so far have left for the pieces nobody sees
+	TArray<TWeakObjectPtr<AArmyPiece>> SentUnmade; // pieces sent to join an army that were out of sight as they set out
 	/**
 	 * (Brian, 16 November 2026: "if the air raid is at night have search lights shown from the cities"; ruling 107
 	 * (f); the art director's brief.) The searchlights of every place under raid by night: lamps on the ground round
@@ -1502,6 +1652,9 @@ private:
 	UPROPERTY()
 	TObjectPtr<UProceduralMeshComponent> LanesMesh;
 	FString ShownLanes; // what is drawn now, to tell when it has changed
+	void UpdateLanes(float CameraDistance); // (release 2, tc.Map.FineLanes: which of the dashes' breadths is shown, by how near the eye is)
+	int32 LanesWeight = INDEX_NONE;
+	float LanesSeenFrom = 4000.0f;
 	/** (Release 2, columns.ts) A supply column's road as drawn: a smooth curve on the map, how far along it each point lies, and its convoys. */
 	struct FColumnRoad
 	{
@@ -1535,6 +1688,10 @@ private:
 	TObjectPtr<UProceduralMeshComponent> BuildingsMesh;
 	UPROPERTY()
 	TObjectPtr<UProceduralMeshComponent> BigWorksMesh; // (release 2, tc.Map.BigWorks: the great works beside the towns)
+	UPROPERTY()
+	TObjectPtr<UProceduralMeshComponent> SeatsMesh; // (release 2, tc.Map.TrueSeats: the shipyards, and what stands on the airfields)
+	UPROPERTY()
+	TObjectPtr<UProceduralMeshComponent> SeatsFlatMesh; // (and the airfields' grass and runways)
 
 	// Smoke: puffs that rise from the chimneys of works, and for a few seconds from a battlefield. Each puff is a
 	// small fan of triangles turned to face the eye, dense in the middle and clear at the rim.
@@ -1727,6 +1884,7 @@ private:
 	bool bVictorsMoving = false; // a flag is on its way up or down
 	UPROPERTY()
 	TObjectPtr<UProceduralMeshComponent> VictorFlagMesh;
+	TArray<bool> RiverSinks; // (release 2, tc.Map.RiverMouths) by river: it ends at no water the map draws, and thins out
 	TArray<TArray<FVector2D>> RiverPaths; // every river's course as it is drawn, wander and all
 	TArray<double> RiverBroad; // and how broad each is
 	TArray<TArray<double>> RiverHalf; // and its ribbon's half breadth at each point as it is laid (release 2: the gun pits keep off it)
@@ -2007,6 +2165,8 @@ private:
 	/** The paints of a cross-section's five points before the haze: the margin on the left, the bank, the midstream, the bank, the margin on the right. */
 	static void RiverCutInks(const FRiverCut& Cut, FColor (&Inks)[5]);
 	bool TurnRivers();
+	/** (tc.Speed.LandOnce) Whether the rivers may stay as they lie for another war on the same land: their ice and their haze are, or are put, as a laying would have them now. */
+	bool KeepRivers();
 	/**
 	 * How deep the snow lies at a place on the map (0 to 1) when the winter is this hard. (The front door's mends: on
 	 * the whole world east of the Urals, SouthHard is how hard the winter is south of the equator, which lays the
@@ -2020,6 +2180,8 @@ private:
 	struct FParkedField
 	{
 		FVector2D Spot = FVector2D::ZeroVector;
+		FVector At = FVector::ZeroVector; // (where its aircraft are measured from: see ShowAirfieldSigns)
+		double Scale = 1.0; // (tc.Map.TrueSeats: how large its aircraft are drawn, less than whole on a field laid smaller)
 		FString Nation;
 		FString YourNation; // (the player's, where his own groups stand on a field another country holds)
 		double Turn = 0.0, Wide = 1.5;
@@ -2041,6 +2203,7 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UProceduralMeshComponent> AirPennantMesh; // the player's pennants on fields other countries hold: never sunk with the box aircraft
 	FLandFeatures Land;
+	FLandFeatures LandGiven; // (tc.Speed.LandOnce) the same as the rules gave it, kept only with that switch on
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> WaterMaterial;
 	TArray<int32> ShownDown, ShownCut;
@@ -2146,6 +2309,13 @@ private:
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UProceduralMeshComponent>> TownFarSquares;
 	int32 TownsCut = -1; // 1 while the towns stand in squares, 0 in one piece, -1 not built yet
+	/**
+	 * (Smoother play, 25 December 2026; "tc.Speed.TownsChanged".) The sum of the lists each square's mesh above was last laid
+	 * from, and the two materials those layings wore: a square built again to the same sum is left standing (BuildTowns).
+	 * Shorter than the lists of meshes wherever no sum is to be believed.
+	 */
+	TArray<uint64> TownSquareSums, TownFarSquareSums;
+	TWeakObjectPtr<UMaterialInstanceDynamic> TownSumsTrim, TownSumsPlain;
 	int32 TownsGrand = -1; // (release 2, "tc.Map.GrandCities" and "tc.Map.GrandCitiesFar") 1 while the great cities stand in their grander form, plus 2 while the far side's do, 0 as they were, -1 not built yet
 	int32 TownShadowsCast = -1; // ("tc.Speed.TownShadows", for measuring only) 1 while the near towns throw shadows
 	/** Shows the near towns (and their windows' panes) or the far ones, in whichever pieces they stand. */

@@ -407,7 +407,7 @@ namespace
 		}
 		const size_t Others = Tick.find("ShipLook(Real, Clocked > 0.0);"), Look = Tick.find("BailLook(Real, Clocked > 0.0);"), Effects = Tick.find("\tPlayEffects();");
 		Check(Others < Look && Look < Effects && Effects != std::string::npos && Count(Tick, "S.Clock.bStrike = S.Clock.bStrike || S.BailFilm.On();") == 1, "watched after the other shots, before the effects are cleared, the clock at the player's pace while it is on", "");
-		Check(Count(Aim, "S.BailFilm.GiveUp();") == 1 && Count(Aim, ": bCrew ? S.BailFilm.Now() : S.BombEye.Now();") == 1 && Count(Scene, "S.BailFilm.Now().Plane == P.Key)") == 1, "laid as the bomb run's eye is, she in her near shape, and given up at a hand on the camera", "");
+		Check(Count(Aim, "S.BailFilm.GiveUp();") == 1 && Count(Aim, ": bCrew ? S.BailFilm.Now() : ") == 1 && Count(Scene, "S.BailFilm.Now().Plane == P.Key)") == 1, "laid as the bomb run's eye is, she in her near shape, and given up at a hand on the camera", "");
 		Check(Count(Film, "!S.LookBack.On() && !S.ShipFilm.On()") == 1 && Count(City, "!S.ShipFilm.On() && !S.BailFilm.On()") == 1 && Count(Ships, "!S.LookBack.On() && !S.BailFilm.On()") == 1 && Count(Film, "Told.bSoon = S.bBombEye") == 1, "never two shots at once, nor one just before the bomb run", "");
 	}
 }

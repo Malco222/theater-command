@@ -89,6 +89,11 @@ export const QUIET_ROWS: QuietRowClass[] = [
   { id: 'bids', k: '^page:goods$', t: '', key: 'offer', by: 'there', why: 'Countries at war still bid for your goods, and nothing is sold until you choose.', sort: ['unsold'] },
   { id: 'bids-wait', k: '^page:goods$', t: '', key: null, by: 'there', why: '' },
   { id: 'cause', k: '^diplomacy$', t: '', key: 'offer', by: 'title', why: '{t}.' },
+  // (Release 2, war meetings, meeting.ts.) An ally's letter waits one month for its answer, and a place he promised an ally is
+  // his to hand over: each stops a run the month it comes. A meeting he left ends with the month he hands over: it stops none.
+  { id: 'ally-table', k: '^page:table:meet$', t: '', key: null, by: 'there', why: '' },
+  { id: 'ally-owed', k: '^page:table:', t: '^YOU OWE ', key: 'offer', by: 'title', why: '{t}, as you promised.' },
+  { id: 'ally-writes', k: '^page:table:', t: '', key: 'offer', by: 'title', why: '{t}.' },
   // (The campaign playtest of 24 December 2026, find 7.) Trouble away from home: an army of his with nowhere to fall back
   // to, and an enemy at or near a town his campaign asks for. Each stops a run the month it first stands, or grows.
   { id: 'cornered', k: '^siege:', t: '(BACKS? TO THE SEA|NO WAY BACK)$', key: 'enemy', by: 'count', why: 'Trouble abroad: {t}.' },
@@ -122,17 +127,27 @@ export const QUIET_ROWS: QuietRowClass[] = [
   // (A directive is told when it is set. Its two reminders are chores: with them a quiet country stopped three months in every five.)
   // (Set aside while his country is in danger it asks nothing of him either: the alarm itself is what stops a run.)
   { id: 'directive-due', k: '^page:cabinet$', t: 'DIRECTIVE IS (DUE|SET ASIDE)', key: null, by: 'there', why: '' },
+  // (arrived.ts; the small countries' playtest of 25 December 2026, find 18.) A run stops for enemy troops where none stood
+  // by itself, and names the place; so the row adds only the months in which an army there has grown.
+  // (A town away from home that he has stood beside for longer, find 42 of the campaign's playtest, stopped it when it was new.)
+  { id: 'arrived-old', k: '^(goto|siege):', t: '^A STRONGER ENEMY ', key: null, by: 'there', why: '', sort: ['old'] },
+  { id: 'arrived', k: '^(goto|siege):', t: '^A STRONGER ENEMY ', key: 'enemy', by: 'title', why: '{t}.' },
   { id: 'woken', k: '^siege:', t: '^THE ENEMY ', key: 'enemy', by: 'title', why: '{t}.' },
   { id: 'besieging', k: '^siege:', t: '^YOU BESIEGE ', key: null, by: 'there', why: '' },
   // (The same playtest, find 1.) Two provinces or more lie open: one row for all of them, which opens MOVE THE ARMY. It stops
   // a run the month it comes, and not again while it stands, whichever provinces they are.
-  { id: 'open-ground', k: '^page:moves$', t: ' PROVINCES LIE OPEN$', key: 'list', by: 'there', why: '{t}.' },
+  { id: 'open-ground', k: '^page:moves$', t: '(^A PROVINCE LIES| PROVINCES LIE) OPEN$', key: 'list', by: 'there', why: '{t}.' },
   // (The sixth round, goodattacks.ts.) What his armies could take is an offer that stands for as long as the war does: it stops no run.
   { id: 'strikes', k: '^page:moves$', t: '^GROUND YOU COULD TAKE', key: null, by: 'there', why: '' },
+  // (Find 47 of the campaign playtest of 25 December 2026, the bridge's moves-around.ts.) A front that has stood still for months stops
+  // a run in the months its row comes: once a way round it is found, and again after half a year.
+  { id: 'still', k: '^page:moves$', t: '^YOUR FRONT STANDS STILL$', key: 'list', by: 'there', why: '{tip}.' },
   { id: 'road', k: '^siege:', t: '', key: 'list', by: 'title', why: '{t}.' },
   // (The third playtest of 24 December 2026, find 1; reserves.ts.) Corps that wait in the rear stand on the list for as long
   // as he leaves them: a chore, so it stops no run, and it is told once among the months he did not see.
-  { id: 'reserves', k: '^page:moves$', t: ' WAIT IN THE REAR$', key: null, by: 'there', why: '', told: '{t}: MOVE THE ARMY sends them up.' },
+  { id: 'reserves', k: '^page:moves$', t: ' WAIT IN THE REAR$', key: null, by: 'there', why: '', told: '{t} (MOVE THE ARMY sends them up).' },
+  // (And those that wait for ships, seareserves.ts: Britain's run of 1939 stopped in November for three of them.)
+  { id: 'reserves-sea', k: '^page:moves$', t: ' WAIT FOR SHIPS$', key: null, by: 'there', why: '', told: '{t} (MOVE THE ARMY ships them out).' },
   { id: 'generals', k: '^generals$', t: '', key: null, by: 'there', why: '' },
   { id: 'idle', k: '^research$', t: '', key: 'research', by: 'count', why: '{t}.' },
   { id: 'route', k: '^page:trade$', t: 'CUT$', key: 'list', by: 'count', why: '{t}.' },
@@ -161,6 +176,12 @@ export const QUIET_ROWS: QuietRowClass[] = [
   // again after a year of leaving it, half a year where he has made a call since (noteMen); as long as it stands it is a chore.
   { id: 'men', k: '^page:men$', t: '', key: 'list', by: 'there', why: 'The reserve has no men left for a new corps, and you can call up more of your people (THE RESERVE OF MEN).', sort: ['new'] },
   { id: 'men-old', k: '^page:men$', t: '', key: null, by: 'there', why: '' },
+  // (Release 2, wish.ts; the playtest of 25 December 2026.) A unit he has asked for comes later than promised, waits for
+  // men only he can call up, or cannot come: the month the row comes, for each unit. And money free beside what is put by for one.
+  { id: 'wish', k: '^arsenal$', t: '', key: 'list', by: 'title', why: '{tip}.', sort: ['wish'] },
+  // (Its second playtest: Greece's units waited for men seven months running. That stops a run the month it comes and after a year.)
+  { id: 'wish-old', k: '^arsenal$', t: ' WAITS? FOR MEN$', key: null, by: 'there', why: '' },
+  { id: 'order-else', k: '^arsenal$', t: '^NOTHING ELSE IS ON ORDER$', key: 'afford', by: 'there', why: '{tip}.' },
   { id: 'order', k: '^arsenal$', t: '', key: 'afford', by: 'there', why: 'Nothing is on order, and the treasury can pay for something.' },
   { id: 'towns', k: '^page:home$', t: 'WORTH BUILDING IN$', key: 'afford', by: 'there', why: 'The treasury can now pay for a building worth its price in one of your towns.' },
   { id: 'queue', k: '^page:home$', t: '', key: null, by: 'there', why: '' },

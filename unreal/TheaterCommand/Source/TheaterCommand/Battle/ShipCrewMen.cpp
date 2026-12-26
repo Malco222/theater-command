@@ -58,8 +58,27 @@ namespace ShipCrew
 			{ "plunge", "enter_water", 0.f, 1.467f, false, 14, 0.f },
 			{ "swim", "swim_breast", 0.f, 1.4f, true, 14, 0.8f },
 			{ "tread", "tread", 0.f, 2.f, true, 12, 0.f },
+			{ "sidle", "idle", 0.f, 1.f, true, 16, 0.f },
+			{ "sidle_low", "idle", 0.f, 1.f, true, 16, 0.f },
+			{ "sit_deck", "sit_raft", 0.f, 6.f, true, 16, 0.f },
+			{ "rise", "idle", 0.f, 1.f, false, 12, 0.f },
+			{ "don", "idle", 0.f, 1.8f, false, 18, 0.f },
+			{ "mount", "idle", 0.f, 1.f, true, 16, 0.f },
+			{ "descend", "idle", 0.f, 1.f, true, 16, 0.f },
+			{ "vault", "idle", 0.f, 1.50f, false, 30, 0.f },
+			{ "mantle", "idle", 0.f, 1.10f, false, 18, 0.f },
+			{ "hop", "idle", 0.f, 0.75f, false, 12, 0.f },
+			{ "rungs", "idle", 0.f, 0.48f, true, 16, 0.f },
+			{ "crest", "idle", 0.f, 1.15f, false, 24, 0.f },
+			{ "board", "idle", 0.f, 1.45f, false, 28, 0.f },
 		};
 		const MoveRow& RowOf(Move What) { return Rows[static_cast<size_t>(What)]; }
+
+		/** What a man's poses take the wall and the ledge to be that he goes over (every ship's is a little higher or lower): so far
+		 * from where he leaves the deck to where he comes down on it, and so high. */
+		constexpr float WallWide = 0.60f, WallHigh = 1.05f;
+		/** On a wall's rim (Vault): so far under it his soles would hang if he stood up straight, his seat on it. */
+		constexpr double SeatUnder = 0.74;
 
 		float Ease(float X) { X = std::clamp(X, 0.f, 1.f); return X * X * (3.f - 2.f * X); }
 		float Mix(float A, float B, float W) { return A + (B - A) * W; }
@@ -81,6 +100,71 @@ namespace ShipCrew
 				if (U <= Stops[K + 1].When) return Mix(Stops[K].At, Stops[K + 1].At, Ease((U - Stops[K].When) / std::max(1e-4f, Stops[K + 1].When - Stops[K].When)));
 			}
 			return Stops[Many - 1].At;
+		}
+
+		// ---- On a ladder: places from its head, x ahead of its rungs' line, z over where he steps off, y (Out) to a limb's own side.
+
+		/** So far under its head he is at share U of a round of Rungs. */
+		float UnderAt(float U) { return static_cast<float>(CrestRise + 2.0 * RungRise * (1.0 - U)); }
+		/** Where he is himself, U of the time through leaving it: x and z. */
+		Vec3 RootAt(Move What, float U)
+		{
+			if (What == Move::Rungs) return { static_cast<float>(-RungOff), 0.f, -UnderAt(U) };
+			const double Rise = What == Move::Crest ? CrestRise : BoardRise, Run = What == Move::Crest ? CrestRun : static_cast<double>(WallWide);
+			return { static_cast<float>(Run * AcrossAt(What, U) - RungOff), 0.f, static_cast<float>(HighAt(What, U, Rise, What == Move::Crest ? 0.0 : static_cast<double>(WallHigh)) - Rise) };
+		}
+		/** A foot or a hand that takes every other rung or as much of the bar, one of its holds at First: how high it is with him so far
+		 * Under the head. It lets go once the hold is only Least over his soles; Air: how far it has come from there to the next. */
+		float HoldAt(float Under, float First, float Least, float& Air)
+		{
+			constexpr float Two = static_cast<float>(2.0 * RungRise), Goes = 0.21f;
+			const float Hold = First - Two * std::floor((First + Under - Least + Goes) / Two);
+			Air = std::clamp((Least - Hold - Under) / Goes, 0.f, 1.f);
+			return Hold + Two * Ease(Air);
+		}
+		/** The ankle of a foot on a rung: so far before the rungs' line. */
+		constexpr float Ankled = -0.11f;
+		Vec3 FootOnLadder(Move What, int Side, float U)
+		{
+			if (What == Move::Rungs)
+			{
+				float Air = 0.f;
+				const float Z = HoldAt(UnderAt(U), Side ? -0.60f : -0.30f, 0.02f, Air);
+				return { Ankled - 0.07f * std::sin(0.5f * Tau * Air), 0.f, Z };
+			}
+			// (onto the deck: from the rungs over its edge, the right foot first)
+			static const Stop Crests[2][6] = {
+				{ { 0.f, { -0.13f, 0.f, -0.883f } }, { 0.11f, { Ankled, 0.f, -0.30f } }, { 0.46f, { Ankled, 0.f, -0.30f } }, { 0.60f, { -0.19f, 0.f, -0.02f } }, { 0.74f, { 0.03f, 0.f, 0.09f } }, { 1.f, { 0.47f, 0.f, 0.02f } } },
+				{ { 0.f, { Ankled, 0.f, -0.60f } }, { 0.20f, { Ankled, 0.f, -0.60f } }, { 0.34f, { -0.17f, 0.f, -0.12f } }, { 0.42f, { 0.02f, 0.f, 0.08f } }, { 0.50f, { 0.20f, 0.f, 0.f } }, { 1.f, { 0.20f, 0.f, 0.f } } },
+			};
+			// (over the rim: two more steps up, then one leg over it and the other)
+			static const Stop Boards[2][10] = {
+				{ { 0.f, { -0.178f, 0.f, -1.136f } }, { 0.05f, { Ankled, 0.f, -0.90f } }, { 0.22f, { Ankled, 0.f, -0.90f } }, { 0.35f, { Ankled, 0.f, -0.30f } }, { 0.60f, { Ankled, 0.f, -0.30f } }, { 0.70f, { -0.06f, 0.18f, -0.02f } }, { 0.76f, { 0.10f, 0.28f, 0.08f } }, { 0.86f, { 0.28f, 0.14f, -0.50f } }, { 0.98f, { 0.24f, 0.f, -WallHigh } }, { 1.f, { 0.24f, 0.f, -WallHigh } } },
+				{ { 0.f, { Ankled, 0.f, -1.20f } }, { 0.11f, { Ankled, 0.f, -1.20f } }, { 0.24f, { Ankled, 0.f, -0.60f } }, { 0.40f, { Ankled, 0.f, -0.60f } }, { 0.50f, { -0.10f, 0.16f, -0.12f } }, { 0.57f, { 0.10f, 0.28f, 0.08f } }, { 0.67f, { 0.34f, 0.14f, -0.35f } }, { 0.90f, { 0.40f, 0.f, -WallHigh } }, { 1.f, { 0.40f, 0.f, -WallHigh } }, { 1.f, { 0.40f, 0.f, -WallHigh } } },
+			};
+			return What == Move::Crest ? Along(Crests[Side], 6, U) : Along(Boards[Side], 10, U);
+		}
+		/** The same of a fist, and OutOver: from 0, his palm at a bar from its side, to 1, on the top rung from above. */
+		Vec3 FistOnLadder(Move What, int Side, float U, float& OutOver)
+		{
+			OutOver = 0.f;
+			if (What == Move::Rungs)
+			{
+				float Air = 0.f;
+				const float Z = HoldAt(UnderAt(U), Side ? 0.24f : 0.54f, 1.05f, Air);
+				return { -0.05f * std::sin(0.5f * Tau * Air), 0.215f, Z };
+			}
+			static const Stop Crests[2][4] = {
+				{ { 0.f, { 0.f, 0.225f, 0.54f } }, { 0.34f, { 0.f, 0.245f, 0.54f } }, { 0.50f, { 0.f, 0.25f, 0.86f } }, { 1.f, { 0.f, 0.25f, 0.86f } } },
+				{ { 0.f, { 0.f, 0.225f, 0.24f } }, { 0.07f, { 0.f, 0.235f, 0.24f } }, { 0.24f, { 0.f, 0.25f, 0.84f } }, { 1.f, { 0.f, 0.25f, 0.84f } } },
+			};
+			static const Stop Boards[2][4] = {
+				{ { 0.f, { 0.f, 0.215f, -0.06f } }, { 0.12f, { 0.f, 0.215f, -0.06f } }, { 0.24f, { 0.f, 0.15f, 0.02f } }, { 1.f, { 0.f, 0.15f, 0.02f } } },
+				{ { 0.f, { 0.f, 0.215f, -0.355f } }, { 0.12f, { 0.f, 0.15f, 0.02f } }, { 1.f, { 0.f, 0.15f, 0.02f } }, { 1.f, { 0.f, 0.15f, 0.02f } } },
+			};
+			if (What == Move::Crest) return Along(Crests[Side], 4, U);
+			OutOver = Side ? Ease(U / 0.12f) : Ease((U - 0.12f) / 0.12f);
+			return Along(Boards[Side], 4, U);
 		}
 
 		/** What his hands and his eyes do at share U of a move; what they hold (Shown) and how it lies (its nose's way). */
@@ -136,6 +220,13 @@ namespace ShipCrew
 				LookAt(Sway * 1.5f, 0.12f);
 				break;
 			}
+			case Move::Sidle:
+			case Move::SidleLow:
+				// (as Aim's; under a gun that points up her grips are lower and nearer the deck, and so is he)
+				Both(D, { What == Move::Sidle ? 0.43f : 0.45f, 0.f, What == Move::Sidle ? 1.24f : 0.95f }, 0.17f, { 0.f, 1.f, 0.f }, { 0.f, -1.f, 0.f });
+				D.Do.Bow = What == Move::Sidle ? 0.16f : 0.f;
+				LookAt(0.f, What == Move::Sidle ? 0.12f : 0.80f);
+				break;
 			case Move::Sit:
 				// (his feet on the footrest under the seat: the clip's thwart is 0.35 m over its boards)
 				D.Lift = 0.35f;
@@ -216,6 +307,86 @@ namespace ShipCrew
 				D.Do.Left = { { 0.10f, -0.34f, 0.92f }, { 0.f, 1.f, 0.f }, 1.f, Work::Body };
 				LookAt(-0.6f, 0.f);
 				break;
+			case Move::Don:
+			{
+				// (up from before his chest with it, onto his head, a tug at the rim; then the strap under his chin)
+				const Stop Path[] = { { 0.f, { 0.27f, 0.13f, -0.34f } }, { 0.16f, { 0.27f, 0.13f, -0.30f } }, { 0.38f, { 0.05f, 0.17f, 0.19f } }, { 0.48f, { 0.03f, 0.155f, 0.075f } }, { 0.56f, { 0.03f, 0.155f, 0.06f } },
+					{ 0.68f, { 0.095f, 0.03f, -0.125f } }, { 0.88f, { 0.095f, 0.03f, -0.12f } }, { 1.f, { 0.20f, 0.12f, -0.30f } } };
+				const Vec3 At = Along(Path, 8, U);
+				const float W = Ease(U / 0.14f) * (1.f - Ease((U - 0.86f) / 0.14f));
+				D.bHands = true;
+				D.Do.Left = { { At.X, -At.Y, At.Z }, { 0.f, 1.f, 0.f }, W, Work::Helmet };
+				D.Do.Right = { { At.X, At.Y, At.Z }, { 0.f, -1.f, 0.f }, W, Work::Helmet };
+				D.Do.Bow = 0.10f * W;
+				break;
+			}
+			case Move::Mount:
+			case Move::Descend:
+			{
+				// (one hand after the other along the rails, which stand 0.3 m to each side of him and as steep as the flight)
+				const bool bUp = What == Move::Mount;
+				constexpr float Steep = static_cast<float>(TreadRise / TreadRun);
+				auto On = [bUp, Round](float Side)
+				{
+					const float X = (bUp ? 0.50f : 0.20f) + 0.08f * std::sin(Round) * Side;
+					return Vec3 { X, 0.29f * Side, 0.92f + (bUp ? Steep : -Steep) * X };
+				};
+				D.bHands = true;
+				D.Do.Left = { On(-1.f), { 0.f, 0.83f, -0.55f }, 1.f, Work::Body };
+				D.Do.Right = { On(1.f), { 0.f, -0.83f, -0.55f }, 1.f, Work::Body };
+				D.Do.Bow = bUp ? 0.20f : 0.06f;
+				LookAt(0.f, bUp ? 0.30f : -0.45f);
+				break;
+			}
+			case Move::Vault:
+			{
+				// (both hands on the rim before him; once his right leg is over, that hand goes round it and holds him while the left leg
+				// comes, and the left one is off it by then)
+				const float X = 0.5f * WallWide - WallWide * static_cast<float>(AcrossAt(What, U)), Up = static_cast<float>(HighAt(What, U, WallHigh, WallHigh));
+				// (a higher wall's rim is farther up before he is on his hands: they come down on it, never up through it)
+				const float Z = WallHigh + 0.04f - Up + 0.26f * (1.f - Ease((U - 0.03f) / 0.21f)), Short = 0.16f * (1.f - Ease((U - 0.05f) / 0.09f));
+				static const Stop Right[] = { { 0.f, { 0.f, 0.13f, 0.f } }, { 0.36f, { 0.f, 0.13f, 0.f } }, { 0.42f, { -0.03f, 0.33f, 0.32f } }, { 0.50f, { 0.f, 0.40f, 0.f } }, { 1.f, { 0.f, 0.40f, 0.f } } };
+				const Vec3 R = Along(Right, 5, U);
+				const float On = Ease(U / 0.12f);
+				D.bHands = true;
+				D.Do.Left = { { X - Short, -0.14f, Z }, { 0.f, 0.f, -1.f }, On * (1.f - Ease((U - 0.50f) / 0.09f)), Work::Body };
+				D.Do.Right = { { X - Short + R.X, R.Y, Z + R.Z }, { 0.f, 0.f, -1.f }, On * (1.f - Ease((U - 0.70f) / 0.10f)), Work::Body };
+				D.Do.Bow = 0.30f * Ease((U - 0.14f) / 0.16f) * (1.f - Ease((U - 0.72f) / 0.20f));
+				LookAt(0.f, -0.35f);
+				break;
+			}
+			case Move::Mantle:
+			{
+				// (his hands on the top of it till he is over: his back bends as far as they need)
+				const float X = 0.40f - WallWide * static_cast<float>(AcrossAt(What, U));
+				const float Z = WallHigh + 0.03f - static_cast<float>(HighAt(What, U, WallHigh, 0.f));
+				const float W = Ease(U / 0.12f) * (1.f - Ease((U - 0.50f) / 0.16f));
+				D.bHands = true;
+				D.Do.Left = { { X, -0.24f, Z }, { 0.f, 0.f, -1.f }, W, Work::Body };
+				D.Do.Right = { { X, 0.24f, Z }, { 0.f, 0.f, -1.f }, W, Work::Body };
+				LookAt(0.f, -0.35f);
+				break;
+			}
+			case Move::Rungs:
+			case Move::Crest:
+			case Move::Board:
+			{
+				// (his fists stay where they hold while he goes by them)
+				const Vec3 Root = RootAt(What, U);
+				const float From = What == Move::Crest ? 0.80f : 0.66f, W = What == Move::Rungs ? 1.f : 1.f - Ease((U - From) / 0.18f);
+				auto On = [What, U, &Root, W](int Side)
+				{
+					float Over = 0.f;
+					const Vec3 At = FistOnLadder(What, Side, U, Over);
+					return Work::Hand { { At.X - Root.X, Side ? At.Y : -At.Y, At.Z - Root.Z }, { 0.f, Side ? Over - 1.f : 1.f - Over, -Over }, W, Work::Body };
+				};
+				D.bHands = true;
+				D.Do.Left = On(0);
+				D.Do.Right = On(1);
+				D.Do.Bow = What == Move::Crest ? 0.10f + 0.12f * std::sin(0.5f * Tau * U) : 0.10f;
+				LookAt(0.f, What == Move::Rungs ? 0.40f : What == Move::Crest ? 0.40f * (1.f - Ease(U / 0.6f)) : 0.40f - 0.65f * Ease(U / 0.4f));
+				break;
+			}
 			case Move::Slide:
 				D.bHands = true;
 				D.Do.Left = { { 0.22f, 0.f, 1.90f }, { 0.f, 1.f, 0.f }, 1.f, Work::Body };
@@ -281,6 +452,205 @@ namespace ShipCrew
 				}
 			}
 		}
+		/** A turn about the place At that brings the way From onto the way To, both of length 1. */
+		Xform Swing(const Vec3& At, const Vec3& From, const Vec3& To)
+		{
+			const Vec3 X { From.Y * To.Z - From.Z * To.Y, From.Z * To.X - From.X * To.Z, From.X * To.Y - From.Y * To.X };
+			const float C = From.X * To.X + From.Y * To.Y + From.Z * To.Z, K = 1.f / std::max(1e-4f, 1.f + C);
+			Xform F;
+			const float About[9] = { C + X.X * X.X * K, X.X * X.Y * K - X.Z, X.X * X.Z * K + X.Y, X.Y * X.X * K + X.Z, C + X.Y * X.Y * K, X.Y * X.Z * K - X.X, X.Z * X.X * K - X.Y, X.Z * X.Y * K + X.X, C + X.Z * X.Z * K };
+			std::memcpy(F.R, About, sizeof(About));
+			const Vec3 Now = F.Turn(At);
+			F.T[0] = At.X - Now.X;
+			F.T[1] = At.Y - Now.Y;
+			F.T[2] = At.Z - Now.Z;
+			return F;
+		}
+		float Far(const Vec3& A, const Vec3& B) { return std::sqrt((A.X - B.X) * (A.X - B.X) + (A.Y - B.Y) * (A.Y - B.Y) + (A.Z - B.Z) * (A.Z - B.Z)); }
+		Vec3 Way(const Vec3& A, const Vec3& B)
+		{
+			const float L = std::max(1e-5f, Far(A, B));
+			return { (B.X - A.X) / L, (B.Y - A.Y) / L, (B.Z - A.Z) / L };
+		}
+		/** His legs and what hangs on them. */
+		struct Leg
+		{
+			int Thigh, Shin, Foot;
+			Leg(const LandMen::Soldier& S, int Side) : Thigh(S.BoneIndex(Side ? "thigh_r" : "thigh_l")), Shin(S.BoneIndex(Side ? "calf_r" : "calf_l")), Foot(S.BoneIndex(Side ? "foot_r" : "foot_l")) {}
+			bool Whole() const { return Thigh >= 0 && Shin >= 0 && Foot >= 0; }
+		};
+		/** One leg from a hip Down lower than it stands to an ankle at To (where it was is Ankle), the knee out the way Bend (what of it
+		 * is square to the line of the leg), the foot flat, or turned with his shin by the share Follows. */
+		void ReachesBy(const LandMen::Soldier& S, Xform* Bones, int Side, const Vec3& To, float Down, Vec3 Bend, float Follows = 0.f)
+		{
+			const Leg Of(S, Side);
+			auto At = [&S, Bones](int Bone) { return Bones[Bone].Point(S.Bones[static_cast<size_t>(Bone)].Head); };
+			Vec3 Hip = At(Of.Thigh);
+			const Vec3 Knee = At(Of.Shin), Ankle = At(Of.Foot);
+			const float Upper = Far(Hip, Knee), Lower = Far(Knee, Ankle);
+			Hip.Z -= Down;
+			const float Reach = std::min(Far(Hip, To), 0.999f * (Upper + Lower));
+			const Vec3 Line = Way(Hip, To);
+			const float Along = (Upper * Upper - Lower * Lower + Reach * Reach) / (2.f * Reach), Out = std::sqrt(std::max(0.f, Upper * Upper - Along * Along));
+			const float On = Bend.X * Line.X + Bend.Y * Line.Y + Bend.Z * Line.Z;
+			Bend = Way({ 0.f, 0.f, 0.f }, { Bend.X - Line.X * On, Bend.Y - Line.Y * On, Bend.Z - Line.Z * On });
+			const Vec3 Bent { Hip.X + Line.X * Along + Bend.X * Out, Hip.Y + Line.Y * Along + Bend.Y * Out, Hip.Z + Line.Z * Along + Bend.Z * Out };
+			const Vec3 Heel { Hip.X + Line.X * Reach, Hip.Y + Line.Y * Reach, Hip.Z + Line.Z * Reach };
+			auto Lay = [](Xform& Bone, const Xform& Turn, const Vec3& By)
+			{
+				Bone = LandMen::Compose(Turn, Bone);
+				Bone.T[0] += By.X;
+				Bone.T[1] += By.Y;
+				Bone.T[2] += By.Z;
+			};
+			const Vec3 Was { Hip.X, Hip.Y, Hip.Z + Down };
+			Lay(Bones[Of.Thigh], Swing(Was, Way(Was, Knee), Way(Hip, Bent)), { 0.f, 0.f, -Down });
+			Lay(Bones[Of.Shin], Swing(Knee, Way(Knee, Ankle), Way(Bent, Heel)), { Bent.X - Knee.X, Bent.Y - Knee.Y, Bent.Z - Knee.Z });
+			// (his foot, and whatever hangs on it)
+			const Vec3 Was2 = Way(Knee, Ankle), Is = Way(Bent, Heel);
+			const Xform Foot = Follows > 0.f ? Swing(Ankle, Was2, Way({ 0.f, 0.f, 0.f }, Mix(Was2, Is, Follows))) : Xform();
+			bool bHis[LandMen::MaxBones] = {};
+			for (size_t B = static_cast<size_t>(Of.Foot); B < S.Bones.size(); ++B)
+			{
+				const int Up = S.Bones[B].Parent;
+				bHis[B] = static_cast<int>(B) == Of.Foot || (Up >= 0 && bHis[Up]);
+				if (bHis[B]) Lay(Bones[B], Foot, { Heel.X - Ankle.X, Heel.Y - Ankle.Y, Heel.Z - Ankle.Z });
+			}
+		}
+		/** The same, his knee out over his toes: ahead and a little to its own side (Splay: and so much farther out to it). */
+		void Reaches(const LandMen::Soldier& S, Xform* Bones, int Side, const Vec3& To, float Down, float Splay = 0.f)
+		{
+			ReachesBy(S, Bones, Side, To, Down, { 1.f, Side ? 0.25f + Splay : -0.25f - Splay, 0.f });
+		}
+		/** The rest of him comes down with his hips. */
+		void Sinks(const LandMen::Soldier& S, Xform* Bones, float Down)
+		{
+			const int Left = Leg(S, 0).Thigh, Right = Leg(S, 1).Thigh;
+			bool bLegs[LandMen::MaxBones] = {};
+			for (size_t B = 0; B < S.Bones.size(); ++B)
+			{
+				const int Up = S.Bones[B].Parent;
+				bLegs[B] = static_cast<int>(B) == Left || static_cast<int>(B) == Right || (Up >= 0 && bLegs[Up]);
+				if (!bLegs[B]) Bones[B].T[2] -= Down;
+			}
+		}
+		/** A step to his right, U of the way through it: his hips Down lower than he stands, his feet Wide farther apart, first the
+		 * right one out, then the left one after it, while he goes on at an even pace. */
+		void Sidles(const LandMen::Soldier& S, Xform* Bones, float U, float Down, float Wide)
+		{
+			constexpr float Step = static_cast<float>(SidleStep), Lifts = 0.07f;
+			if (!Leg(S, 0).Whole() || !Leg(S, 1).Whole()) return;
+			for (const int Side : { 0, 1 })
+			{
+				const int Foot = Leg(S, Side).Foot;
+				const Vec3 Ankle = Bones[Foot].Point(S.Bones[static_cast<size_t>(Foot)].Head);
+				// (the share of the step this foot has been in the air, and where it is beside where it stands)
+				const float Air = std::clamp(Side ? U * 2.f : U * 2.f - 1.f, 0.f, 1.f);
+				Reaches(S, Bones, Side, { Ankle.X, Ankle.Y + (Side ? Wide : -Wide) + Step * (Ease(Air) - U), Ankle.Z + Lifts * std::sin(0.5f * Tau * Air) }, Down);
+			}
+			Sinks(S, Bones, Down);
+		}
+		/** Two treads of a flight, U of the way over them, his root on the line of the treads: each foot stands on every other one, from
+		 * a little before he comes over it to a little after. */
+		void Treads(const LandMen::Soldier& S, Xform* Bones, float U, bool bUp)
+		{
+			constexpr float Rise = static_cast<float>(TreadRise), Run = static_cast<float>(TreadRun);
+			// (in treads: how far ahead of him a foot comes down, and how long it stands)
+			const float Ahead = bUp ? 0.75f : 0.50f, Stands = 1.30f, Down = bUp ? 0.13f : 0.16f;
+			if (!Leg(S, 0).Whole() || !Leg(S, 1).Whole()) return;
+			for (const int Side : { 0, 1 })
+			{
+				const int Foot = Leg(S, Side).Foot;
+				const Vec3 Ankle = Bones[Foot].Point(S.Bones[static_cast<size_t>(Foot)].Head);
+				float Since = 2.f * U + Ahead + static_cast<float>(Side);
+				Since -= 2.f * std::floor(0.5f * Since);
+				const float Air = std::clamp((Since - Stands) / (2.f - Stands), 0.f, 1.f);
+				// (up: first off the tread, then over the next; down: out over it, then down)
+				const float Out = 2.f * Ease(bUp ? (Air - 0.12f) / 0.88f : Air / 0.80f), Over = 2.f * Ease(bUp ? Air / 0.80f : (Air - 0.15f) / 0.85f);
+				const float X = Ahead - Since + Out, Z = Ahead - Since + Over;
+				Reaches(S, Bones, Side, { Ankle.X + X * Run - 0.05f, 0.75f * Ankle.Y, Ankle.Z + (bUp ? Z : -Z) * Rise + 0.05f * std::sin(0.5f * Tau * Air) }, Down);
+			}
+			Sinks(S, Bones, Down);
+		}
+		/** Up onto a ledge or down off one, U of the time through it. Where his feet are, first the right one: x ahead of
+		 * where he began, z over it. */
+		void Clambers(const LandMen::Soldier& S, Xform* Bones, Move What, float U)
+		{
+			if (!Leg(S, 0).Whole() || !Leg(S, 1).Whole()) return;
+			constexpr float Top = WallHigh + 0.07f, End = WallWide;
+			static const Stop OntoLedge[2][8] = {
+				{ { 0.f, { 0.f, 0.f, 0.f } }, { 0.24f, { 0.f, 0.f, 0.f } }, { 0.44f, { -0.02f, 0.02f, 0.36f } }, { 0.60f, { 0.08f, 0.10f, 0.86f } }, { 0.74f, { 0.42f, 0.08f, Top + 0.02f } }, { 0.88f, { End + 0.10f, 0.f, WallHigh } }, { 0.94f, { End + 0.10f, 0.f, WallHigh } }, { 1.f, { End + 0.08f, 0.f, WallHigh } } },
+				{ { 0.f, { 0.f, 0.f, 0.f } }, { 0.10f, { 0.f, 0.f, 0.f } }, { 0.25f, { 0.05f, 0.14f, 0.64f } }, { 0.37f, { 0.34f, 0.26f, Top + 0.02f } }, { 0.44f, { 0.38f, 0.22f, WallHigh } }, { 0.62f, { 0.38f, 0.16f, WallHigh } }, { 0.90f, { 0.40f, 0.02f, WallHigh } }, { 1.f, { End - 0.08f, 0.f, WallHigh } } },
+			};
+			static const Stop OffLedge[2][5] = {
+				{ { 0.f, { 0.f, 0.f, 0.f } }, { 0.30f, { -0.12f, 0.02f, 0.05f } }, { 0.50f, { -0.12f, 0.03f, 0.16f } }, { 0.72f, { -0.06f, 0.02f, 0.f } }, { 1.f, { -0.03f, 0.f, 0.f } } },
+				{ { 0.f, { 0.f, 0.f, 0.f } }, { 0.22f, { 0.16f, 0.02f, 0.06f } }, { 0.50f, { 0.12f, 0.03f, 0.05f } }, { 0.70f, { 0.08f, 0.02f, 0.f } }, { 1.f, { 0.04f, 0.f, 0.f } } },
+			};
+			// (his knees give as he leaves the deck and as he comes down on it)
+			static const Stop Gives[] = { { 0.f, { 0.f, 0.f, 0.f } }, { 0.08f, { 0.f, 0.f, 0.10f } }, { 0.22f, { 0.f, 0.f, 0.02f } }, { 0.70f, { 0.f, 0.f, 0.06f } }, { 0.84f, { 0.f, 0.f, 0.20f } }, { 1.f, { 0.f, 0.f, 0.02f } } };
+			const float Down = Along(Gives, 6, U).Z;
+			const bool bOff = What == Move::Hop;
+			const float X = bOff ? 0.f : WallWide * static_cast<float>(AcrossAt(What, U));
+			const float Z = bOff ? 0.f : static_cast<float>(HighAt(What, U, WallHigh, 0.f));
+			for (const int Side : { 0, 1 })
+			{
+				const int Foot = Leg(S, Side).Foot;
+				const Vec3 Ankle = Bones[Foot].Point(S.Bones[static_cast<size_t>(Foot)].Head);
+				const Vec3 At = bOff ? Along(OffLedge[Side], 5, U) : Along(OntoLedge[Side], 8, U);
+				Reaches(S, Bones, Side, { Ankle.X + At.X - X, Ankle.Y + (Side ? At.Y : -At.Y), Ankle.Z + At.Z - Z }, Down, 4.f * At.Y);
+			}
+			Sinks(S, Bones, Down);
+		}
+		/** Over a wall, U of the time through it: up onto his hands, one leg over with the knee out to its side, a moment on the rim with
+		 * the one leg in and the other out, then the other leg over beside him, and only then down behind it. No limb goes through the
+		 * wall: a foot passes its line over the rim, and his seat stays as high till the second one is in. */
+		void Vaults(const LandMen::Soldier& S, Xform* Bones, float U)
+		{
+			if (!Leg(S, 0).Whole() || !Leg(S, 1).Whole()) return;
+			// (an ankle: x behind the wall's line, y out to its own side, z over the rim; and which way his knee is out)
+			struct Over
+			{
+				float When;
+				Vec3 At, Knee;
+			};
+			static const Over Legs[2][11] = {
+				{ { 0.f, { -0.41f, 0.20f, -0.96f }, { 1.f, 0.25f, 0.f } }, { 0.12f, { -0.41f, 0.20f, -0.96f }, { 1.f, 0.25f, 0.f } }, { 0.27f, { -0.36f, 0.22f, -0.58f }, { 0.7f, 0.5f, 0.f } }, { 0.42f, { -0.33f, 0.24f, -0.56f }, { 0.5f, 0.7f, 0.f } }, { 0.50f, { -0.40f, 0.52f, -0.20f }, { 0.1f, 1.f, 0.4f } }, { 0.57f, { -0.24f, 0.68f, 0.10f }, { 0.4f, 1.f, 0.6f } }, { 0.64f, { 0.02f, 0.68f, 0.18f }, { 1.f, 0.6f, 0.6f } }, { 0.71f, { 0.30f, 0.46f, 0.02f }, { 1.f, 0.3f, 0.4f } }, { 0.80f, { 0.34f, 0.26f, -0.55f }, { 1.f, 0.25f, 0.f } }, { 0.89f, { 0.24f, 0.21f, -0.96f }, { 1.f, 0.25f, 0.f } }, { 1.f, { 0.19f, 0.20f, -0.96f }, { 1.f, 0.25f, 0.f } } },
+				{ { 0.f, { -0.41f, 0.18f, -0.96f }, { 1.f, 0.25f, 0.f } }, { 0.08f, { -0.41f, 0.18f, -0.96f }, { 1.f, 0.25f, 0.f } }, { 0.20f, { -0.42f, 0.42f, -0.50f }, { 0.1f, 1.f, 0.3f } }, { 0.27f, { -0.26f, 0.62f, 0.f }, { 0.3f, 1.f, 0.6f } }, { 0.34f, { 0.02f, 0.64f, 0.20f }, { 1.f, 0.6f, 0.6f } }, { 0.42f, { 0.30f, 0.46f, 0.04f }, { 1.f, 0.3f, 0.5f } }, { 0.52f, { 0.36f, 0.26f, -0.46f }, { 1.f, 0.25f, 0.f } }, { 0.70f, { 0.36f, 0.22f, -0.50f }, { 1.f, 0.25f, 0.f } }, { 0.88f, { 0.28f, 0.18f, -0.96f }, { 1.f, 0.25f, 0.f } }, { 1.f, { 0.25f, 0.18f, -0.96f }, { 1.f, 0.25f, 0.f } }, { 1.f, { 0.25f, 0.18f, -0.96f }, { 1.f, 0.25f, 0.f } } },
+			};
+			// (his knees give as he leaves the deck and as he comes down on it)
+			static const Stop Gives[] = { { 0.f, { 0.f, 0.f, 0.f } }, { 0.07f, { 0.f, 0.f, 0.10f } }, { 0.18f, { 0.f, 0.f, 0.f } }, { 0.80f, { 0.f, 0.f, 0.f } }, { 0.91f, { 0.f, 0.f, 0.16f } }, { 1.f, { 0.f, 0.f, 0.02f } } };
+			const float Down = Along(Gives, 6, U).Z, X = WallWide * static_cast<float>(AcrossAt(Move::Vault, U)) - 0.5f * WallWide, Z = static_cast<float>(HighAt(Move::Vault, U, WallHigh, WallHigh)) - WallHigh;
+			for (const int Side : { 0, 1 })
+			{
+				int K = 0;
+				while (K + 2 < 11 && U > Legs[Side][K + 1].When) ++K;
+				const Over &A = Legs[Side][K], &B = Legs[Side][K + 1];
+				const float W = Ease((U - A.When) / std::max(1e-4f, B.When - A.When));
+				const Vec3 At = Mix(A.At, B.At, W), Knee = Mix(A.Knee, B.Knee, W);
+				// (his toes hang as his shin swings up behind him)
+				const float Hangs = Ease((At.Z + 0.80f) / 0.40f);
+				ReachesBy(S, Bones, Side, { At.X - X, Side ? At.Y : -At.Y, At.Z - Z }, Down, { Knee.X, Side ? Knee.Y : -Knee.Y, Knee.Z }, 0.6f * Hangs);
+			}
+			Sinks(S, Bones, Down);
+		}
+		/** On a ladder and off its head: each foot on the rung, the deck or in the air where FootOnLadder has it. */
+		void Climbs(const LandMen::Soldier& S, Xform* Bones, Move What, float U)
+		{
+			if (!Leg(S, 0).Whole() || !Leg(S, 1).Whole()) return;
+			// (he hangs a little back from the bars, his knees out to either side of them; upright again once he is off)
+			const float Hangs = What == Move::Rungs ? 1.f : 1.f - Ease((U - 0.5f) / 0.5f), Down = 0.02f + 0.05f * Hangs, Back = 0.05f * Hangs;
+			const Vec3 Root = RootAt(What, U);
+			Vec3 Ankles[2];
+			for (const int Side : { 0, 1 }) Ankles[Side] = Bones[Leg(S, Side).Foot].Point(S.Bones[static_cast<size_t>(Leg(S, Side).Foot)].Head);
+			for (size_t B = 0; B < S.Bones.size(); ++B) Bones[B].T[0] -= Back;
+			for (const int Side : { 0, 1 })
+			{
+				const Vec3 At = FootOnLadder(What, Side, U);
+				const float Wide = Mix(Ankles[Side].Y, Side ? 0.12f : -0.12f, Hangs) + (Side ? At.Y : -At.Y);
+				Reaches(S, Bones, Side, { At.X - Root.X, Wide, Ankles[Side].Z + At.Z - Root.Z }, Down, 0.9f * Hangs + 4.f * At.Y);
+			}
+			Sinks(S, Bones, Down);
+		}
 		void PoseOf(const LandMen::Soldier& S, Move What, float U, Posed& Out)
 		{
 			const MoveRow& Row = RowOf(What);
@@ -293,12 +663,25 @@ namespace ShipCrew
 				// (a seat has one moment of the oarsman's stroke, his back upright; else the clip once through, or as often as it
 				// fits nearest)
 				const float Turns = Row.bLoops ? std::max(1.f, std::round(Row.Long / std::max(0.1f, Of.Long))) : 1.f;
-				const float Time = What == Move::Sit ? 0.30f * Of.Long : What == Move::Fire ? 0.f : U * Turns * Of.Long;
+				const bool bSteps = What == Move::Sidle || What == Move::SidleLow || What == Move::Mount || What == Move::Descend || What == Move::Vault || What == Move::Mantle || What == Move::Hop || What == Move::Rungs || What == Move::Crest || What == Move::Board;
+				const float Time = What == Move::Sit ? 0.30f * Of.Long : What == Move::Fire || bSteps ? 0.f : U * Turns * Of.Long;
 				LandMen::Sample(Of, Time, P);
 			}
+			if (const int Sits = What == Move::Rise ? S.ClipIndex(RowOf(Move::SitDeck).Clip) : -1; Sits >= 0)
+			{
+				LandMen::Pose Down, Up = P;
+				LandMen::Sample(S.Clips[static_cast<size_t>(Sits)], 0.f, Down);
+				LandMen::Blend(Down, Up, Ease(U), P);
+			}
 			LandMen::BoneFrames(S, P, Out.Bones);
-			const bool bHangs = What != Move::Sit && What != Move::Climb && What != Move::Slide && What != Move::Plunge && What != Move::Swim && What != Move::Tread;
-			if (bHangs) ArmsOut(S, Out.Bones, 0.12f);
+			const bool bHangs = What != Move::Sit && What != Move::Climb && What != Move::Slide && What != Move::Plunge && What != Move::Swim && What != Move::Tread && What != Move::SitDeck && What != Move::Rise;
+			if (bHangs) ArmsOut(S, Out.Bones, What == Move::Hop ? 0.12f + 0.55f * std::sin(0.5f * Tau * U) : 0.12f);
+			if (What == Move::Sidle) Sidles(S, Out.Bones, U, 0.06f, 0.f);
+			else if (What == Move::SidleLow) Sidles(S, Out.Bones, U, 0.36f, 0.07f);
+			else if (What == Move::Mount || What == Move::Descend) Treads(S, Out.Bones, U, What == Move::Mount);
+			else if (What == Move::Vault) Vaults(S, Out.Bones, U);
+			else if (What == Move::Mantle || What == Move::Hop) Clambers(S, Out.Bones, What, U);
+			else if (What == Move::Rungs || What == Move::Crest || What == Move::Board) Climbs(S, Out.Bones, What, U);
 			const Doing D = DoingAt(What, U);
 			if (D.bHands) LandHands::Put(S, Out.Bones, Xform(), D.Do);
 			Out.Lift = D.Lift;
@@ -470,6 +853,82 @@ namespace ShipCrew
 	double LongOf(Move What) { return static_cast<double>(RowOf(What).Long); }
 	bool Loops(Move What) { return RowOf(What).bLoops; }
 	double PaceOf(Move What) { return static_cast<double>(RowOf(What).Pace); }
+	namespace
+	{
+		/** From 0 at U = From to 1 a Long later, slowly off and slowly in. */
+		double Share(double U, double From, double Long)
+		{
+			const double X = std::clamp((U - From) / Long, 0.0, 1.0);
+			return X * X * (3.0 - 2.0 * X);
+		}
+	}
+	double RungsAt(double Under)
+	{
+		const double Rounds = (CrestRise - Under) / (2.0 * RungRise);
+		return (Rounds - std::floor(Rounds)) * ShipCrew::LongOf(Move::Rungs);
+	}
+	double AcrossAt(Move What, double U, double Far, double Edge)
+	{
+		switch (What)
+		{
+		case Move::Vault:
+		{
+			// (so far before the wall he hangs on his hands while his first leg goes over, and so near it while the second does: the
+			// same before every wall, however far he steps to it and from it)
+			const double On = Edge - 0.17 * (1.0 - 0.9 * Share(U, 0.40, 0.20));
+			return (On * Share(U, 0.09, 0.21) + (Far - On) * Share(U, 0.62, 0.26)) / Far;
+		}
+		case Move::Mantle:
+		{
+			const double On = Edge - 0.5 * static_cast<double>(WallWide);
+			return (On * Share(U, 0.04, 0.24) + (Far - On) * Share(U, 0.30, 0.56)) / Far;
+		}
+		case Move::Crest:
+		{
+			// (from hanging straight to a man's walk)
+			const double X = std::clamp((U - 0.30) / 0.70, 0.0, 1.0);
+			return X * X;
+		}
+		case Move::Board: return Share(U, 0.36, 0.50);
+		default: return Share(U, 0.0, 0.52);
+		}
+	}
+	double HighAt(Move What, double U, double Rise, double Fall)
+	{
+		switch (What)
+		{
+		case Move::Vault:
+		{
+			// (his seat as high over the rim of every wall till his second leg is in, and he falls from there)
+			const double Top = std::max(0.0, Rise - SeatUnder), Falls = std::clamp((U - 0.69) / 0.20, 0.0, 1.0);
+			const double On = Top * Share(U, 0.06, 0.22) + 0.05 * Share(U, 0.46, 0.12);
+			return On + (Rise - Fall - On) * Falls * Falls;
+		}
+		case Move::Crest:
+		{
+			// (on at the pace he climbs at, and still by the time his second foot is over the edge)
+			const double X = std::clamp(U / 0.80, 0.0, 1.0);
+			return Rise * (((-0.72 * X + 0.44) * X + 1.28) * X) - Fall * Share(U, 0.60, 0.40);
+		}
+		case Move::Board:
+		{
+			// (his hips no more than a hand over the rim as he goes across it)
+			const double X = std::clamp(U / 0.42, 0.0, 1.0);
+			return (Rise - 0.65) * (((-X + 1.0) * X + 1.0) * X) + (0.65 - Fall) * Share(U, 0.56, 0.36);
+		}
+		case Move::Mantle:
+		{
+			// (one foot on the ledge, as far over his soles as every ledge, and up from there)
+			const double On = std::max(0.0, Rise - 0.70 * static_cast<double>(WallHigh));
+			return On * Share(U, 0.02, 0.32) + (Rise - On) * Share(U, 0.44, 0.46) - Fall * Share(U, 0.60, 0.30);
+		}
+		default:
+		{
+			const double Falls = std::clamp((U - 0.24) / 0.46, 0.0, 1.0);
+			return Rise * Share(U, 0.0, 0.20) - Fall * Falls * Falls;
+		}
+		}
+	}
 	int PosesOf(Move What) { return RowOf(What).Poses; }
 	int FirstPose(Move What)
 	{

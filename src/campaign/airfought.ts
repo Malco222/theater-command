@@ -99,6 +99,11 @@ export interface FoughtAir {
    */
   day?: { aim: number; told: string[] };
   /**
+   * A night raid flown by the player (release 2, battle/air/night.ts): how its bombs counted, by the target flares they
+   * fell on (fly() counts each bomber that bombed x aim, as the field did), and the after card's line on them.
+   */
+  night?: { aim: number; told: string[] };
+  /**
    * (The air battle's switch 'aces', battle/air/aces.ts) The aces the battle saw, what each scored and whether he fell
    * (fly() keeps their records, aces.ts bookAces), and the after card's lines on them and the veteran crews.
    */
@@ -391,6 +396,8 @@ export function afterCard(g: Game, rep: AirReport, fought: FoughtAir): AfterCard
   if (strafe) lines.splice((fought.staff ? 1 : 0) + (B > 0 ? 1 : 0), 0, strafe);
   // (The air battle's switch 'day': what the day did, after the rest.)
   if (fought.day?.told.length) lines.push(...fought.day.told);
+  // (A night raid flown by the player: the flares its bombs fell on.)
+  if (fought.night?.told.length) lines.push(...fought.night.told);
   // (The air battle's switch 'aces': its aces and veteran crews, last.)
   if (fought.aces?.told.length) lines.push(...fought.aces.told);
   return {

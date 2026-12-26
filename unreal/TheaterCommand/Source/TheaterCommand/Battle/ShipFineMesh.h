@@ -4,6 +4,7 @@
 #include "Battle/ShipDecks.h"
 #include "Battle/ShipFineCore.h"
 #include "Battle/ShipGritCore.h"
+#include "Battle/ShipGunMounts.h"
 #include "Battle/ShipIce.h"
 #include "Battle/ShipPaintCore.h"
 #include "Components/MeshComponent.h"
@@ -55,8 +56,10 @@ class FShipFineStore
 {
 public:
 	/** Paint: as the sea battle's ships are painted (AAirStage::SetShipPaint), with the files' own shade always laid on.
-	 * bInMarks: each point carries what the worn steel's ink asks of it (ShipGritCore::MarkOf); without, nothing. */
-	FShipFineStore(double InUnitsPerMetre, const ShipPaintCore::Options& InPaint, const ShipIce::Frost& InFrost, bool bInMarks = false);
+	 * bInMarks: each point carries what the worn steel's ink asks of it (ShipGritCore::MarkOf); without, nothing.
+	 * bInEvenShade: that shade kept in the corners of the near forms (ShipFineCore::EvenShade), so that no porthole stands in a
+	 * dark star; without, as the files have it. */
+	FShipFineStore(double InUnitsPerMetre, const ShipPaintCore::Options& InPaint, const ShipIce::Frost& InFrost, bool bInMarks = false, bool bInEvenShade = false);
 	~FShipFineStore();
 
 	/** Whether the game has a finer ship by this name. */
@@ -77,6 +80,11 @@ public:
 	 * has NearPoints of them (another file's are left alone). For a ship whose living crew is drawn (Battle/ShipCrew): said when
 	 * she is laid, before her near form is asked for. */
 	void LeaveOut(const FString& Name, const std::vector<std::pair<uint32_t, uint32_t>>& Runs, uint32_t NearPoints);
+	/** Her light guns' pieces kept apart in her near form when that is read, so that each can be drawn on its own (Battle/
+	 * ShipGunMounts, Ships/Mounts/<Name>.json): said before her near form is asked for. Null where she has none measured. */
+	TSharedPtr<ShipGunMounts::File, ESPMode::ThreadSafe> GunsApart(const FString& Name);
+	/** Every ship read from here on with her decks as the air battles' lens can show them (ShipFineCore::Paints::ForTheAir). */
+	void PaintForTheAir() { bAir = true; }
 	/** Lets go of a near mesh nobody has asked for in a while (a ship still drawn with it keeps it). Now: seconds. */
 	void Tidy(double Now);
 
@@ -96,14 +104,17 @@ private:
 		std::vector<std::pair<uint32_t, uint32_t>> Runs;
 		uint32_t NearPoints = 0;
 	};
+	/** (PaintForTheAir.) */
+	bool bAir = false;
 	double UnitsPerMetre = 100.0;
 	ShipPaintCore::Options Paint;
 	ShipIce::Frost Frost;
-	bool bMarks = false;
+	bool bMarks = false, bEvenShade = false;
 	double Now = 0.0;
 	TMap<FString, TSharedPtr<FShipFineHead, ESPMode::ThreadSafe>> Heads;
 	TMap<FString, FHeld> Shapes;
 	TMap<FString, FLeft> Figures;
+	TMap<FString, TSharedPtr<ShipGunMounts::File, ESPMode::ThreadSafe>> GunFiles; // (null: looked for, and none)
 	TMap<FString, TSharedPtr<ShipDecks::Grid, ESPMode::ThreadSafe>> DeckGrids;
 };
 
@@ -121,6 +132,13 @@ public:
 
 	/** Draws groups First to Last (both in) of a mesh: her hull is 0, turret K's house 1 + 2K, its guns 2 + 2K. */
 	void Draw(const TSharedPtr<FShipFineShape, ESPMode::ThreadSafe>& Given, int32 First, int32 Last);
+	/** Draws one of the pieces kept apart in a near form (FShipFineStore::GunsApart): mount K's shield, seats and men are 2K, its
+	 * guns 2K + 1, in her hull's own frame. */
+	void DrawApart(const TSharedPtr<FShipFineShape, ESPMode::ThreadSafe>& Given, int32 Piece);
+	/** Leaves those pieces out of a hull, which others draw now (none: she is whole). Forgotten when Draw gives another mesh. */
+	void LeavePieces(const TArray<int32>& Pieces);
+	/** How many pieces a mesh keeps apart (0: a form or a ship without). */
+	static int32 PiecesOf(const TSharedPtr<FShipFineShape, ESPMode::ThreadSafe>& Of);
 	/** The mesh it is drawn from. */
 	const TSharedPtr<FShipFineShape, ESPMode::ThreadSafe>& Shape() const { return Drawn; }
 
@@ -133,4 +151,6 @@ public:
 private:
 	TSharedPtr<FShipFineShape, ESPMode::ThreadSafe> Drawn;
 	int32 FirstGroup = 0, LastGroup = 0;
+	int32 OnlyPiece = -1;     // (DrawApart: that one alone)
+	TArray<int32> LeftPieces; // (LeavePieces, in order)
 };

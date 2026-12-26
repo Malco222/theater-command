@@ -334,7 +334,26 @@ int main(int Count, char** Said)
 	}
 	Check(Flags.find("Flag == TEXT(\"UK.navy\")") != std::string::npos && Flags.find("Flag == TEXT(\"UK.trade\")") != std::string::npos, "both of Britain's ensigns painted");
 	auto Has = [](const std::string& In, const char* What) { return In.find(What) != std::string::npos; };
-	Check(Has(Stage, "\tif (bFlags)\n\t{\n\t\tShowFlags();\n\t}") && !Has(Air, "SetFlags"), "the stage flies them only when it was told to; the air scene never tells it");
+	Check(Has(Stage, "\tif (bFlags)\n\t{\n\t\tShowFlags();\n\t}"), "the stage flies them only when it was told to");
+	const size_t Told = Air.find("Stage->SetFlags(true, "), Laid = Air.find("// The ships as the battle lays them (the first view that carries them).");
+	Check(Has(Air, "\t\t\tif (!S.Board.bNight && !FParse::Param(FCommandLine::Get(), TEXT(\"TheaterAirNoShipFlags\")))") && Told != std::string::npos && Told < Laid && Air.find("SetFlags", Told + 20) == std::string::npos,
+		"the air battle tells it by day, before its ships are laid, unless a switch says not");
+	Check(Has(Air, "WorldVector(AirSky::Wind.X, AirSky::Wind.Y, 0.0).GetSafeNormal();\n\t\t\t\tStage->SetFlags("), "there they blow the way the ships' smoke goes");
+	Check(Has(Stage, "SeaWind > 0.0 ? FVector(FMath::Cos(WindYaw) * SeaWind, FMath::Sin(WindYaw) * SeaWind, 0.0) : FVector(FlagBreeze.X, FlagBreeze.Y, 0.0);"), "a sea with a wind of its own keeps that one");
+	{
+		// (an air battle's ship under way: the water goes past her, so her flag needs her way told. Nose to the wind, across it, before it)
+		const double Blows = 6.0, Makes = 13.0;
+		for (const double Off : { 0.0, 90.0, 180.0 })
+		{
+			const double Turn = Off * 3.14159265358979 / 180.0, AirX = -Blows * std::cos(Turn) - Makes, AirY = -Blows * std::sin(Turn);
+			SeaFlags::Cloth Hers;
+			for (int F = 0; F < 1200; ++F)
+			{
+				SeaFlags::Step(Hers, AirX, AirY, 5.0, 1.0 / 60.0);
+			}
+			Check(std::cos(Hers.Yaw) < -0.8 && Hers.Speed > 0.75 * std::hypot(AirX, AirY), "under way with the wind " + std::to_string(static_cast<int>(Off)) + " degrees off her bow her flag streams aft");
+		}
+	}
 	Check(Has(Sea, "bShipFlags = SeaLookSwitches::TakeOnOff(SeaLook, \"TheaterSeaFlags=\");") && Has(Sea, "\tif (bShipFlags)\n\t{\n\t\tStage->SetFlags(true);"), "the fleet action tells it under its own switch");
 	Check(Has(Ship, "TEXT(\"-TheaterSeaFlags=1\"), true,") && Has(Ship, "TEXT(\"-TheaterSeaTracers=1\"), true,"), "the flags and the thin tracers on the release 2 list, on");
 	Check(Has(Sea, "\tif (bThinTracers)\n\t{\n\t\tEffects->LayOver(TEXT(\"battle-fx-sea-tracers.json\"));"), "the thin tracers laid over the recipe under their own switch");

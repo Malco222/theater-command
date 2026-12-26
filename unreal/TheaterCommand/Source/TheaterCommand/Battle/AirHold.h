@@ -32,6 +32,8 @@ public:
 	 * it: a dozen heavy bombers, or as many dive bombers, which are half their size), and the fewest that make one. */
 	static constexpr double BoxSpans = 15.0, BoxM = 450.0;
 	static constexpr int BoxLeast = 3;
+	/** In a stream by night one looked at is let go of so many times as far out as one is taken in. */
+	static constexpr double Loose = 1.5;
 	/** The enemy's fighters count as at it within this of any of its aircraft (metres). */
 	static constexpr double AtItM = 800.0;
 	/** The aircraft about a fighter that is looked at (metres). */
@@ -89,10 +91,14 @@ private:
 	{
 		int Group = -1, Plane = -1;
 		double Worth = 0.0, Reach = BoxM; // (Reach: how far round At its aircraft are looked at, metres)
+		/** (A stream by night, Group::Dark: each bomber flies her own way, so its thickest part is another from one frame to
+		 * the next) The bomber the look stays with while she is up and has company, else -1. */
+		int Lead = -1;
 		AirShow::Vec At;
 	};
 	Aim Out;
 	Find Held;
+	std::set<int> Mates; // (those about her that were looked at in the last frame: let go of only a good way farther out)
 	double HeldFor = 0.0, BetterFor = 0.0;
 	Find Best(const std::vector<const AirShow::PlaneOut*>& Up, const std::map<int, AirShow::Group>& Groups, const Told& Now, Find& OutHeld) const;
 	double Fit(const std::vector<const AirShow::PlaneOut*>& In, const Told& Now) const;

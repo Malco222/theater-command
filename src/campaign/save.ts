@@ -112,6 +112,8 @@ export function saveGame(g: Game): string {
     waits: g.flags.open === 1 && g.flags.stormwait === 1 && g.waits?.length ? g.waits : undefined,
     // Bread trains (release 2, bread.ts): kept only with that switch on.
     bread: g.flags.open === 1 && g.flags.bread === 1 && g.bread?.length ? g.bread : undefined,
+    // Promises between allies and the war meeting (release 2, meeting.ts): kept only with that switch on.
+    council: g.flags.open === 1 && g.flags.warmeeting === 1 ? g.council : undefined,
     // A neutral's bargains (release 2): absent while the switch is off, so such a save is written as it always was.
     bargains: g.bargains,
     // The volunteer legions (release 2): absent while the switch is off, so such a save is written as it always was.
@@ -132,6 +134,8 @@ export function saveGame(g: Game): string {
     mines: g.flags.open === 1 && g.flags.seaMines === 1 && g.mines?.length ? g.mines : undefined,
     // A queue for a town (release 2, townqueue.ts): kept only with that switch on and something queued.
     townQueue: g.flags.open === 1 && g.flags.townQueue === 1 && g.townQueue ? g.townQueue : undefined,
+    // The units his staff brings about for him (release 2, wish.ts): kept only with that switch on and something wished for.
+    wishes: g.flags.open === 1 && g.flags['wish:on'] === 1 && g.wishes ? g.wishes : undefined,
     // Factories on the trains (release 2, railtowns.ts): kept only while one is under way, so a save without them is written as it always was.
     evacs: g.flags.open === 1 && g.evacs?.length ? g.evacs : undefined,
     headlines: g.headlines,
@@ -343,6 +347,7 @@ function readSave(text: string, promote: boolean): Game | null {
   if (Array.isArray(d.wx) && d.wx.length) g.wx = d.wx;
   if (Array.isArray(d.waits) && d.waits.length) g.waits = d.waits;
   if (Array.isArray(d.bread) && d.bread.length) g.bread = d.bread;
+  if (d.council && Array.isArray(d.council.pledges)) g.council = d.council;
   if (d.occ && typeof d.occ === 'object' && Object.keys(d.occ).length) g.occ = d.occ;
   if (Array.isArray(d.dumpFires) && d.dumpFires.length) g.dumpFires = d.dumpFires;
   if (d.lorryFirst && typeof d.lorryFirst === 'object') g.lorryFirst = d.lorryFirst;
@@ -368,6 +373,8 @@ function readSave(text: string, promote: boolean): Game | null {
   if (Array.isArray(d.mines)) g.mines = d.mines;
   // (A queue for a town, release 2.) As saved; a save without it has nothing queued.
   if (d.townQueue && typeof d.townQueue === 'object') g.townQueue = d.townQueue;
+  // (The units his staff brings about for him, release 2.) As saved; a save without them has none.
+  if (d.wishes && typeof d.wishes === 'object') g.wishes = d.wishes;
   // (Factories on the trains, release 2.) As saved; a save without them has none under way.
   if (Array.isArray(d.evacs) && d.evacs.length) g.evacs = d.evacs;
   if (Array.isArray(d.fleets)) { g.fleets = d.fleets; g.nextFleet = d.nextFleet; g.seaReports = d.seaReports ?? []; g.shoreReports = d.shoreReports ?? []; g.convoys = d.convoys ?? {}; }

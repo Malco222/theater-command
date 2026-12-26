@@ -808,6 +808,11 @@ namespace AirSky
 		return L;
 	}
 
+	double DimFrom(const Field& F, double EyeZ)
+	{
+		return F.bRelief ? 1.0 - 0.5 * Smooth((EyeZ - F.Base) / std::max(1.0, 1.1 * (F.Top - F.Base))) : 1.0;
+	}
+
 	DeckShade ShadeOf(const Field& F, int Side)
 	{
 		DeckShade S;
@@ -1113,6 +1118,7 @@ namespace AirSky
 		F.bBreak = P.bBreak;
 		F.bFilm = P.bFilm;
 		F.bHills = P.bHills && D.bDeck;
+		F.bRelief = P.bRelief && !D.bDeck;
 		F.MostPuffs = std::max(1, P.MostPuffs);
 		F.Ground = P.Ground;
 		F.GroundTop = P.GroundTop;
@@ -1512,6 +1518,17 @@ namespace AirSky
 						}
 					}
 					Me.Shadowed = (1.0 - std::exp(-Depth / 700.0)) * (P.bFilm ? 0.5 : 1.0);
+				}
+				// (heaps with relief, item 207: a lump high on its cloud and toward the sun brighter, a low one and one to lee
+				// darker than their own light has them, no two alike, and each darker where it meets the next)
+				for (int A = C.First; F.bRelief && A < C.First + C.Count; ++A)
+				{
+					Puff& Me = F.Puffs[static_cast<size_t>(A)];
+					if (Me.Lod < 2 && !Me.bFlatFoot)
+					{
+						Me.Lit = Clamp(0.5 + 2.2 * (Me.Lit - 0.5) + 0.7 * (Hash(A, 7, 1987) - 0.5), -1.0, 2.0);
+						Me.Trough = 0.28;
+					}
 				}
 				// (a turret takes most of the shade of the lump it stands on: a white cap on a grey head is no cloud)
 				for (int J = 0; J < Stood; ++J)
@@ -2106,10 +2123,11 @@ namespace AirSky
 		// (under the scene's ink, the shaded side, the base and the shadows painted darker by as much as the ink lifts
 		// them: only the sunlit top rises, the art director, 16:31Z)
 		const Rgb BaseInked = (F.bFilm ? FilmBaseSide : BaseSide) * (1.0 / Ink), ShadeInked = (F.bFilm ? FilmShadeSide : ShadeSide) * (1.0 / Ink), ShadowInked = ShadowSide * (1.0 / Ink);
-		auto Tone = [&Light, &BaseInked, &ShadeInked](double L)
+		const Rgb Lamp = Light * DimFrom(F, Seen.Z);
+		auto Tone = [&Lamp, &BaseInked, &ShadeInked](double L)
 		{
 			const Rgb B = L < 0.35 ? Blend(BaseInked, ShadeInked, Clamp(L, 0.0, 0.35) / 0.35) : Blend(ShadeInked, SunSide, (Clamp(L, 0.35, 0.9) - 0.35) / 0.55);
-			return Rgb(B.R * Light.R, B.G * Light.G, B.B * Light.B);
+			return Rgb(B.R * Lamp.R, B.G * Lamp.G, B.B * Lamp.B);
 		};
 		const Rgb Shade = Rgb(ShadowInked.R * Light.R, ShadowInked.G * Light.G, ShadowInked.B * Light.B);
 		// (a puff's rings lit at every other point, each between two given the mean of its two neighbours' light: the
@@ -2957,9 +2975,10 @@ namespace AirSky
 		};
 		const Rgb BaseInked = (F.bFilm ? FilmBaseSide : BaseSide) * (1.0 / Ink), ShadeInked = (F.bFilm ? FilmShadeSide : ShadeSide) * (1.0 / Ink);
 		Put(0, 0, SunWay.X, SunWay.Y, SunWay.Z, 0.49 / FragmentCells);
-		Put(0, 1, BaseInked.R * Light.R, BaseInked.G * Light.G, BaseInked.B * Light.B, FragmentFloor / 0.98);
-		Put(0, 2, ShadeInked.R * Light.R, ShadeInked.G * Light.G, ShadeInked.B * Light.B, Painter::SpriteSpan);
-		Put(0, 3, SunSide.R * Light.R, SunSide.G * Light.G, SunSide.B * Light.B, Reach);
+		const Rgb Lamp = Light * DimFrom(F, Seen.Z);
+		Put(0, 1, BaseInked.R * Lamp.R, BaseInked.G * Lamp.G, BaseInked.B * Lamp.B, FragmentFloor / 0.98);
+		Put(0, 2, ShadeInked.R * Lamp.R, ShadeInked.G * Lamp.G, ShadeInked.B * Lamp.B, Painter::SpriteSpan);
+		Put(0, 3, SunSide.R * Lamp.R, SunSide.G * Lamp.G, SunSide.B * Lamp.B, Reach);
 		Put(0, 4, NearAll, FarAll, LastLaid, SideCount);
 
 		// Each puff: eight texels (AirSkyChip.inl).

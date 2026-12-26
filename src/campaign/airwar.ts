@@ -563,15 +563,22 @@ function townWanted(g: Game, nat: string, region: number): boolean {
   return r.nb.some((j) => g.regions[j].units.some((u) => !u.dead && allied(g, u.nat, nat)));
 }
 
+const NOBODY: AirFleet[] = [];
 /** The kinds aimed at ground the enemy holds, which whyNotSeat refuses everywhere else. (Raids on troops go by the troops there.) */
 const ON_ENEMY_GROUND: ReadonlySet<RaidKind> = new Set<RaidKind>(['bomb', 'night', 'superiority', 'town', 'airfield', 'recon']);
 
-function reachable(g: Game, nat: string, kind: RaidKind): Map<number, AirFleet[]> {
+/**
+ * Every target of a kind that a group could still fly against this month, and the groups that could. With `lead`, only
+ * those that one group can. (Speed, 25 December 2026.) With `count` the targets alone, and nobody told of: a group's page
+ * and the raid menu want their number, and asked every group of a great power about every target for it.
+ */
+function reachable(g: Game, nat: string, kind: RaidKind, lead = -1, count = false): Map<number, AirFleet[]> {
   const out = new Map<number, AirFleet[]>();
   // (What whyNotSeat refuses a group for wherever it is sent, and whose ground a target is, are asked once here and not
   // for every pair of a group and a province: the whole-world map has some 2,000 provinces, and a great power dozens of groups.)
   const fleets = able(g, nat).filter((f) => (kind === 'recon' ? f.scouted !== g.turn : f.flew !== g.turn && f.mission !== 'rest' && f.mission !== 'seapatrol' && !isOffensive(f.mission)));
-  if (!fleets.length) return out;
+  const led = lead >= 0 ? fleets.find((f) => f.id === lead) : undefined;
+  if (!fleets.length || (lead >= 0 && !led)) return out;
   // (And how far each could fly at the most: past that whyNotSeat refuses it a province whatever is there.)
   const most = new Map(fleets.map((f) => [f, kind === 'recon' ? Math.max(airRange(f, g).ftr, airRange(f, g).bmr) : farthest(g, f, kind)]));
   const land = kind !== 'strike' && kind !== 'fleet';
@@ -579,6 +586,8 @@ function reachable(g: Game, nat: string, kind: RaidKind): Map<number, AirFleet[]
   const foes = (n: string): boolean => { let v = foe.get(n); if (v === undefined) foe.set(n, (v = atWar(g, nat, n))); return v; };
   const needs = kindRow(kind).needs;
   const sight = kind === 'ground' || kind === 'line' || kind === 'recon' ? sightOf(g, nat) : null;
+  const fit = (f: AirFleet, t: number): boolean => !(land && kmTo(g, f, t) > most.get(f)!) && whyNotSeat(g, f, kind, t) === null;
+  const flies = (f: AirFleet): boolean => needs !== 'bmr' || f.bmr > 0;
   for (const t of targetIds(g, kind, nat)) {
     if (ON_ENEMY_GROUND.has(kind) && !foes(g.regions[t].ctrl)) continue;
     if ((kind === 'ground' || kind === 'line') && !troopsSeen(g, nat, t, sight!)) continue;
@@ -586,9 +595,11 @@ function reachable(g: Game, nat: string, kind: RaidKind): Map<number, AirFleet[]
     if (kind === 'airfield' && airfieldsHold(g, t) <= 0) continue;
     // Ground in full view has something to show a camera only where an army there is not identified, or known from an old report.
     if (kind === 'recon' && sight![t] === SIGHT.full && !unidentified(g, nat, t)) continue;
-    const can = fleets.filter((f) => !(land && kmTo(g, f, t) > most.get(f)!) && whyNotSeat(g, f, kind, t) === null);
+    if (led && !fit(led, t)) continue;
     // A raid that needs bombers is not offered where only fighters reach.
-    if (!can.length || (needs === 'bmr' && !can.some((f) => f.bmr > 0))) continue;
+    if (count) { if ((led && flies(led)) || fleets.some((f) => flies(f) && fit(f, t))) out.set(t, NOBODY); continue; }
+    const can = fleets.filter((f) => fit(f, t));
+    if (!can.some(flies)) continue;
     out.set(t, can);
   }
   return out;
@@ -609,12 +620,12 @@ function allGrounded(g: Game, nat: string): string | null {
  */
 export const raidKindRows = (g: Game, nat: string | null = g.human) => (!airWar(g) || nat === null ? [] : AIRWAR.raids.kinds.filter((k) => k.key !== 'airfield' || fieldRules(g)));
 
-/** The planner's menu: every kind of raid, with the number of targets a group could still fly against this month. */
-export function raidKinds(g: Game, nat: string | null = g.human): RaidKindView[] {
+/** The planner's menu: every kind of raid, with the number of targets a group could still fly against this month. With `only`, that kind alone. */
+export function raidKinds(g: Game, nat: string | null = g.human, only: RaidKind | null = null): RaidKindView[] {
   if (!airWar(g) || nat === null) return [];
   const peace = !g.nations[nat].atWar.length;
-  return raidKindRows(g, nat).map((k) => {
-    const n = peace ? 0 : reachable(g, nat, k.key as RaidKind).size;
+  return raidKindRows(g, nat).filter((k) => !only || k.key === only).map((k) => {
+    const n = peace ? 0 : reachable(g, nat, k.key as RaidKind, -1, true).size;
     return { key: k.key as RaidKind, label: k.label, short: k.short, blurb: k.blurb, targets: n, why: peace ? 'The nation is at peace.' : n ? null : allGrounded(g, nat) ?? 'No group that can still fly this month has a target in reach.' };
   });
 }
@@ -751,6 +762,10 @@ function whatIsThere(g: Game, nat: string, kind: RaidKind, t: number, sight: Uin
   return sight[t] === SIGHT.glimpse ? 'Only a flag and a count are known' : 'Nothing is known of what stands there';
 }
 
+/** How many targets raidTargets would list. */
+export const raidCount = (g: Game, kind: RaidKind, nat: string | null = g.human, lead = -1): number =>
+  (!airWar(g) || nat === null || !g.nations[nat].atWar.length ? 0 : reachable(g, nat, kind, lead, true).size);
+
 /** Every target for one kind of raid that a group could still fly against this month, nearest first. With `lead`, only those that one group can fly against. */
 export function raidTargets(g: Game, kind: RaidKind, nat: string | null = g.human, lead = -1): RaidTarget[] {
   if (!airWar(g) || nat === null || !g.nations[nat].atWar.length) return [];
@@ -758,8 +773,7 @@ export function raidTargets(g: Game, kind: RaidKind, nat: string | null = g.huma
   const sight = sightOf(g, nat);
   const needs = kindRow(kind).needs;
   const out: RaidTarget[] = [];
-  for (const [t, can] of reachable(g, nat, kind)) {
-    if (lead >= 0 && !can.some((f) => f.id === lead)) continue;
+  for (const [t, can] of reachable(g, nat, kind, lead)) {
     const quarry = kind === 'fleet' ? g.fleets.find((x) => x.id === t)! : null;
     const zone = quarry ? quarry.zone : kind === 'strike' ? t : -1;
     const p = sea ? g.seas[zone] : g.regions[t];

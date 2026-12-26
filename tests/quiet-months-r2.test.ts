@@ -145,8 +145,13 @@ describe('what can stop a run, as data (src/campaign/quiet.ts)', () => {
     // (56 since that was played: left there it stops a run again after three months and a year, and stands between; and what
     // the savings wait for besides, research, a factory or men, is a row that stops a run when it is new.)
     // (57 since the campaign's sixth round: the ground his armies could take this month is an offer, which stops no run.)
-    expect(QUIET_ROWS.length).toBe(57);
-    expect(new Set(QUIET_ROWS.map((c) => c.id)).size).toBe(57);
+    // (60 since the war meetings: an ally's letter and a place owed to an ally each stop a run once, a meeting he left stops none.)
+    // (62 since the seventh round: corps that wait for ships are a chore, and a stronger enemy newly beside his ground stops a run once.)
+    // (63 since a town away from home beside a stronger enemy: told once, and then it stops no run.)
+    // (64 since a front that has stood still for months names a way round it: moves-around.ts.)
+    // (67 since MAKE IT HAPPEN was played: a unit he asked for comes later or waits for men, and money is free beside one.)
+    expect(QUIET_ROWS.length).toBe(67);
+    expect(new Set(QUIET_ROWS.map((c) => c.id)).size).toBe(67);
     for (const c of QUIET_ROWS) {
       expect(() => new RegExp(c.k), c.id).not.toThrow();
       expect(() => new RegExp(c.t), c.id).not.toThrow();
@@ -156,7 +161,7 @@ describe('what can stop a run, as data (src/campaign/quiet.ts)', () => {
     }
     // (the same fix: a small directive newly set and a country ready to trade are told among the skipped months, no more)
     // (the third look of the playtest of 24 December: the empty reserve stops a run once, 'men', and is a chore from then on)
-    expect(QUIET_ROWS.filter((c) => !c.key).map((c) => c.id)).toEqual(['bids-wait', 'withered', 'fleet-idle', 'stores-year', 'promise-next', 'directive-kept', 'directive-due', 'besieging', 'strikes', 'reserves', 'generals', 'house', 'airfield', 'ruins', 'spies', 'saved-old', 'money-old', 'men-old', 'queue', 'short', 'aim']);
+    expect(QUIET_ROWS.filter((c) => !c.key).map((c) => c.id)).toEqual(['bids-wait', 'ally-table', 'withered', 'fleet-idle', 'stores-year', 'promise-next', 'directive-kept', 'directive-due', 'arrived-old', 'besieging', 'strikes', 'reserves', 'reserves-sea', 'generals', 'house', 'airfield', 'ruins', 'spies', 'saved-old', 'money-old', 'men-old', 'wish-old', 'queue', 'short', 'aim']);
     // The last class takes every row, so a row a later build adds is told once and never run past.
     const last = QUIET_ROWS[QUIET_ROWS.length - 1];
     expect(last).toEqual({ id: 'other', k: '', t: '', key: 'list', by: 'title', why: 'New on your list: {t}.' });
@@ -336,7 +341,7 @@ describe('a Greek war pressed only by the run, and the same months ended by hand
       expect(p.missed).toEqual([]);
     }
     // (the second stop is the one the step file's picture 005 must show)
-    expect(later[0].end.line).toBe('One month passed: it is now December 1939. Stopped because: 5,167 lies idle: it would pay for a machine-gun brigade, or a market hall at Salonika.');
+    expect(later[0].end.line).toBe('One month passed: it is now December 1939. Stopped because: 5,167 lies idle: it would pay for an infantry corps, or a market hall at Salonika.');
   });
 
   it('the run leaves the war unchanged: the same months ended by hand give the same save, letter for letter', () => {
@@ -710,7 +715,7 @@ describe('the picture steps', () => {
     const flat = steps.replace(/\n# /g, ' ');
     expect(flat).toContain('"Two quiet months passed: it is now November 1939. Stopped because: Bids are waiting: 4 bids stand for your Greek exports."');
     expect(flat).toContain('"The treasury went from 2,235 to 4,190."');
-    expect(flat).toContain('"One month passed: it is now December 1939. Stopped because: 5,167 lies idle: it would pay for a machine-gun brigade, or a market hall at Salonika."');
+    expect(flat).toContain('"One month passed: it is now December 1939. Stopped because: 5,167 lies idle: it would pay for an infantry corps, or a market hall at Salonika."');
     expect(flat).toContain('"October 1939. Running the quiet months: 1 of 12 at most. Any key stops the run."');
     expect(flat).toContain('NO brass-edged block');
   });

@@ -634,6 +634,18 @@ namespace AirShow
 					G.Alt = Lerp(G.Alt, Next->second.Alt, F);
 					G.CountAlt = Lerp(G.CountAlt, Next->second.CountAlt, F);
 					G.Face = Wrap(G.Face + Wrap(Next->second.Face - G.Face) * F);
+					// (a night raid: how far round its circle it is, from none at its start to all of it at its end; and what
+					// is left of its corkscrew)
+					if (G.Dark.bTold)
+					{
+						const InDark& N = Next->second.Dark;
+						if (G.Dark.Round >= 0.0 || N.Round >= 0.0)
+						{
+							const double From = std::max(0.0, G.Dark.Round), To = N.Round >= 0.0 ? N.Round : From > 0.8 ? 1.0 : 0.0;
+							G.Dark.Round = Lerp(From, To, F);
+						}
+						if (G.Dark.Screw > 0.0 && N.Screw < G.Dark.Screw) G.Dark.Screw = Lerp(G.Dark.Screw, N.Screw, F);
+					}
 					// (smooth flying: a straggler's place behind her box as well, or it steps at every view; the bombers'
 					// part, SetBoxKeep)
 					if (bSmooth && bBoxKeep)
@@ -1244,8 +1256,30 @@ namespace AirShow
 		return Mid + F * C.PlaceAt.X + R * C.PlaceAt.Y + Up * C.PlaceAt.Z;
 	}
 
+	/** The way a group's places are laid: its heading; for one going round again, the heading it came in on (each flies a
+	 * circle of her own, the same as the group's, and the stream never wheels as one). */
+	static double WayOf(const Group& G)
+	{
+		return G.Dark.Round >= 0.0 ? G.Face - 2.0 * Pi * G.Dark.Round : G.Face;
+	}
+
+	Vec StreamSlotOf(const Group& G, int Slot)
+	{
+		// (a throw of its own for each place, the same every time: its share of a whole, from its number)
+		auto Throw = [Slot](double Times) { const double V = std::sin((Slot + 1) * Times) * 43758.5453; return (V - std::floor(V)) * 2.0 - 1.0; };
+		static const double Column[StreamWide] = { 0.0, 1.0, -1.0, 2.0, -2.0 };
+		const int Row = Slot / StreamWide, Col = Slot % StreamWide;
+		// (every second row half a place over, so that none flies in the slipstream of the one before it)
+		const double Across = (Column[Col] + (Row % 2 == 0 ? -0.25 : 0.25) + 0.2 * Throw(12.9898)) * StreamAcross;
+		const double Back = (Row + (Col % 2 == 0 ? 0.0 : 0.45) + 0.2 * Throw(78.233)) * StreamDeep;
+		const double High = ((Slot * 5) % 7 / 3.0 - 1.0 + 0.15 * Throw(37.719)) * StreamHigh;
+		const double Way = WayOf(G);
+		return Vec(G.X, G.Y, G.Alt) + RightOf(Way) * Across - Ahead(Way) * Back + Up * High;
+	}
+
 	Vec SlotOf(const Group& G, int Slot)
 	{
+		if (G.Dark.bTold && !G.bFighter) return StreamSlotOf(G, Slot);
 		const Vec F = Ahead(G.Face), R = RightOf(G.Face);
 		double Rt = 0.0, Bk = 0.0, Hi = 0.0, Lat = 100.0, Back = 100.0, Step = 30.0;
 		// (the model's shape, made once a model: every aircraft asks for its place every step)
@@ -2216,8 +2250,11 @@ namespace AirShow
 					const double L = std::min(1.0, C.LurchLevel);
 					Most += (RunBankMost - Most) * L * L * (3.0 - 2.0 * L);
 				}
+				const double Free = bOnRun ? 0.0 : std::max(C.Screw, C.Circle); // (a night raid: she corkscrews, or flies her circle)
+				if (Free > 0.0) Most += (ScrewBankMost - Most) * Free;
 				BankWant = Clamp(BankWant, -Most * Deg, Most * Deg);
-				if (C.Doing == Role::Slot && !bOnRun && bTwin)
+				if (Free > 0.0) RollMost = std::min(RollMost, (HeavyRollMost + (ScrewRollMost - HeavyRollMost) * Free) * Deg);
+				else if (C.Doing == Role::Slot && !bOnRun && bTwin)
 				{
 					RollMost = std::min(RollMost, HeavyRollMost * Deg);
 					bBoxed = true;
@@ -2235,7 +2272,7 @@ namespace AirShow
 			// falling out of her box, and a single-engined one falling out of hers, rolls no faster than SlotRollMost as
 			// well, her roll rate brought down to it in her own roll time; falling, she rolls as she can. A He 111 leaving
 			// her box for home rolled from level to 30 degrees in half a second, 60 degrees a second; SetSmooth)
-			if (!C.bFighter && C.Doing != Role::Fall && (bTwin ? !bBoxed : C.Doing == Role::Straggle))
+			if (!C.bFighter && C.Doing != Role::Fall && C.Screw <= 0.0 && C.Circle <= 0.0 && (bTwin ? !bBoxed : C.Doing == Role::Straggle))
 			{
 				RollMost = std::min(RollMost, std::max(SlotRollMost * Deg, std::fabs(C.RollNow) * std::exp(-Dt / std::max(C.RollTime, 0.02))));
 			}
@@ -2312,6 +2349,21 @@ namespace AirShow
 
 	void Show::Pilot(Craft& C, double Dt)
 	{
+		// (SetCrashes: a bomber out of the way of one coming down at her: her own pilot flies her place as ever, and her way
+		// aside goes on top of it)
+		if (bCrashes && !C.bFighter && C.bDodging && C.Doing != Role::Fall)
+		{
+			WearDodge(C, -1.0);
+			FlyPlace(C, Dt);
+			FlyDodge(C, Dt);
+			WearDodge(C, 1.0);
+			return;
+		}
+		FlyPlace(C, Dt);
+	}
+
+	void Show::FlyPlace(Craft& C, double Dt)
+	{
 		C.StepT += Dt;
 		C.Task = "";
 		auto GroupIt = Now.find(C.Group);
@@ -2319,6 +2371,7 @@ namespace AirShow
 		if (C.Doing == Role::Gone) return;
 		if (GroupIt == Now.end() && C.Doing != Role::Home) Leave(C);
 		const Group* G = GroupIt == Now.end() ? nullptr : &GroupIt->second;
+		if (C.Screw > 0.0 || C.Circle > 0.0 || (G && G->Dark.bTold && !C.bFighter)) DarkEased(C, G, Dt); // (a night raid)
 		// One going home: away from the target, a little lower, until it is out of the fight; then gone.
 		auto FlyHome = [this, &C, Dt]()
 		{
@@ -2721,7 +2774,7 @@ namespace AirShow
 		if (!C.bFighter && C.Doing == Role::Slot)
 		{
 			const auto Box = Bands.find(C.Group);
-			if (Box != Bands.end() && Box->second.bDropped && Rally(C, *G, Box->second, Dt)) return;
+			if (Box != Bands.end() && Box->second.bDropped && (G->Dark.bTold ? NightHome(C, *G, Box->second, Dt) : Rally(C, *G, Box->second, Dt))) return;
 		}
 		// In its place: the formation's speed, a slow escort weaving beside its bombers; an escort with a role at its
 		// station over them (EscortStation). (A bomber flying smooth: on her way to it when it has moved, PlaceWant.)
@@ -2741,7 +2794,7 @@ namespace AirShow
 		if (bSag) Want += Up * (-SagDownM) - Ahead(G->Face) * SagBackM;
 		// (SetEngineOut: and comes to it at once, no harder than SagPull, for StaggerFor after the engine died)
 		const bool bSagNow = bSag && bEngineOut && C.LurchAt >= 0.0 && AirT - C.LurchAt < StaggerFor;
-		Vec To = bSmooth && bBoxKeep && !C.bFighter ? PlaceWant(C, Vec(G->X, G->Y, G->Alt), G->Face, Want, false, SlotAheadMost, bSagNow ? std::max(SlotAheadPull, SagPull) : SlotAheadPull,
+		Vec To = bSmooth && bBoxKeep && !C.bFighter ? PlaceWant(C, Vec(G->X, G->Y, G->Alt), WayOf(*G), Want, false, SlotAheadMost, bSagNow ? std::max(SlotAheadPull, SagPull) : SlotAheadPull,
 			bLine ? TorpedoLineMost : SlotCloseMost, SlotPull, Dt, ToVel)
 			: Want;
 		bool bStation = C.bFighter && G->Doing != Act::Fight && EscortStation(C, *G, To, ToVel);
@@ -2815,6 +2868,7 @@ namespace AirShow
 			}
 			else C.bStooping = false;
 		}
+		if (!C.bFighter) Corkscrew(C, *G, To, ToVel); // (a night raid; else nothing)
 		if (C.bFighter && Len(GV) < 105.0 && !bStation && !bStoop)
 		{
 			// Wide, slow esses: the escort keeps its speed up (about 85 to 120 m/s) and its turns gentle (400 m and more).
@@ -2855,6 +2909,7 @@ namespace AirShow
 		Cmd InPlace = Steer(C, To, ToVel, Gap > 2000.0 ? 0.05 : 0.12, C.VMin, Most);
 		// (SetEngineOut: sagging to her place as the engine dies, its thrust gone at once)
 		if (bSagNow && InPlace.Spd < C.Spd) InPlace.Lag = StaggerLag;
+		if (G->Dark.bTold && !C.bFighter) NightPlace(C, *G, InPlace);
 		Fly(C, InPlace, Dt, true);
 	}
 
@@ -2972,6 +3027,9 @@ namespace AirShow
 			// (all a fighter group's guns did: its pilots are sent where it waits; a loss among it they answer)
 			DueAll[{ Owed.E.Unit, Owed.E.By }]++;
 			if (Owed.E.What != "air:lost") continue;
+			// (SetCrashes: a fighter that is to run into a bomber of a box as it goes down: one of its group goes in on that
+			// box, as for a loss to its gunners, whoever's guns had him)
+			if (Strikes(Owed.E) && Owed.E.StrikesBox != Owed.E.Unit) Due[{ Owed.E.Unit, Owed.E.StrikesBox }]++;
 			Due[{ Owed.E.Unit, Owed.E.By }]++;
 			if (Owed.E.Strag >= 0) DueStrag.insert({ Owed.E.Unit, Owed.E.Strag });
 		}
@@ -5757,13 +5815,25 @@ namespace AirShow
 			BlowApart(C, true);
 			return;
 		}
+		// (SetCrashes: a fighter that is to strike a bomber goes on as it went when it was hit, round the turn it was in, that
+		// dying away in seconds, and falling the more: nobody has the stick)
+		const bool bCarried = C.bCarry && !C.bHeavy;
+		if (bCarried)
+		{
+			const double Still = std::exp(-C.FallT / 2.5);
+			C.FallV += (C.CarryA * Still + Vec(0.0, 0.0, -Gee * (1.0 - Still)) - C.FallV * 0.08) * Dt;
+		}
 		if (bTumbling)
 		{
 			// Its own way through the air, no longer its nose's: what it was flying at dies away, and it comes down.
 			const double Ease = std::min(1.0, Dt * 0.35);
-			C.FallV.X += (0.0 - C.FallV.X) * Ease;
-			C.FallV.Y += (0.0 - C.FallV.Y) * Ease;
-			C.FallV.Z += (-Sink - C.FallV.Z) * std::min(1.0, Dt * 0.6);
+			if (!bCarried)
+			{
+				C.FallV.X += (0.0 - C.FallV.X) * Ease;
+				C.FallV.Y += (0.0 - C.FallV.Y) * Ease;
+				// (SetCrashes: a bomber that is to strike another drops as fast as anything drops, no faster, until it has)
+				C.FallV.Z += C.bCarry ? -Gee * Dt : (-Sink - C.FallV.Z) * std::min(1.0, Dt * 0.6);
+			}
 			if (C.Falling == FallHow::Spin)
 			{
 				// A helix: round its middle line as that comes down. Steep (looks 0, 1): the nose 60 to 80 degrees down;
@@ -5807,6 +5877,13 @@ namespace AirShow
 				C.P += C.FallV * Dt;
 				C.Spd = Len(C.FallV);
 			}
+		}
+		else if (bCarried)
+		{
+			C.P += C.FallV * Dt;
+			C.Spd = Len(C.FallV);
+			C.Hdg = std::atan2(C.FallV.X, C.FallV.Y);
+			C.Gam = std::asin(Clamp(C.FallV.Z / std::max(C.Spd, 1.0), -1.0, 1.0));
 		}
 		else
 		{
@@ -5867,7 +5944,7 @@ namespace AirShow
 				if (C.bFallOpen && C.FallSteep <= 0.0 && C.FallT + Way / std::sin(Steepest * Deg) > C.Dur + std::max(6.0, 0.25 * C.Dur))
 				{
 					C.FallSteep = Steepest * Deg;
-					Check.FallsSteepened++;
+					if (!bGhost) Check.FallsSteepened++;
 				}
 				if (C.FallSteep > 0.0)
 				{
@@ -5905,7 +5982,7 @@ namespace AirShow
 			if (bBoxApart && C.bHeavy)
 			{
 				const double Most = std::sqrt(C.FallV0 * C.FallV0 + 2.0 * Gee * std::max(0.0, C.FallZ0 - C.P.Z));
-				if (Pace > Most && !C.bFallCapped) { C.bFallCapped = true; Check.FallsCapped++; }
+				if (Pace > Most && !C.bFallCapped) { C.bFallCapped = true; if (!bGhost) Check.FallsCapped++; }
 				Pace = std::min(Pace, Most);
 			}
 			C.Spd += (Pace - C.Spd) * std::min(1.0, Dt * 0.8);
@@ -5919,9 +5996,17 @@ namespace AirShow
 			const double Most = (C.FallT < 0.75 ? 120.0 : C.Falling == FallHow::Wing ? 540.0 : 300.0) * Deg * Dt;
 			C.Bank = Wrap(Bank0 + Clamp(Wrap(C.Bank - Bank0), -Most, Most));
 		}
-		const Vec Moved = bTumbling ? (C.Falling == FallHow::Spin ? C.FallV + Ahead(C.Hdg) * C.Spd : C.FallV) : Velocity(C);
+		Vec Moved = bTumbling ? (C.Falling == FallHow::Spin ? C.FallV + Ahead(C.Hdg) * C.Spd : C.FallV) : Velocity(C);
+		// (SetCrashes: flown on in thought, FallPath: no more of it than where it goes; and flown, bent to the bomber it
+		// meets, and pushed by one it met)
+		if (bGhost) return;
+		if (bCrashes)
+		{
+			BendToMeet(C, Dt);
+			Moved += C.Shove;
+		}
 		// (SetBoxApart: out of the way of the bombers still flying, before her trail and her row are told where she is)
-		if (bBoxApart && C.bHeavy) FallAside(C, Moved, Dt);
+		if (bBoxApart && (C.bHeavy || bCrashes)) FallAside(C, Moved, Dt);
 		if (C.TrailKey) Emit(FxKind::TrailMove, C.Falling == FallHow::Flamer ? C.P : Local(C, C.Form.Engines.empty() ? Vec() : C.Form.Engines[0]), std::string(), C.TrailKey).Vel = Moved;
 		// (the ground where it is now, after this frame's move: on a steep slope, where it was is not where it lands)
 		const double Floor = GroundAt(C.P.X, C.P.Y);
@@ -6137,7 +6222,10 @@ namespace AirShow
 		if (Victim >= 0 && !(bSpareAce && Victim == AceKey))
 		{
 			const Craft* V = Find(Victim);
-			if (V && V->Group == E.Unit && Live(*V)) return Victim;
+			// (SetCrashes: but one that another going down is about to strike is that one's, while any other is left)
+			const std::vector<int> Left = bCrashes && StruckNext(Victim) ? LiveOf(E.Unit) : std::vector<int>();
+			const bool bHers = std::any_of(Left.begin(), Left.end(), [this](int K) { return !StruckNext(K); });
+			if (V && V->Group == E.Unit && Live(*V) && !bHers) return Victim;
 		}
 		std::vector<int> Keys = LiveOf(E.Unit);
 		if (bSpareAce) Keys.erase(std::remove(Keys.begin(), Keys.end(), AceKey), Keys.end());
@@ -6151,6 +6239,27 @@ namespace AirShow
 			std::vector<int> Free;
 			for (int K : Keys) if (Find(K)->ShotOn == 0) Free.push_back(K);
 			if (!Free.empty()) Keys = Free;
+		}
+		// (SetCrashes: nor one another going down is about to strike, while any other is left)
+		if (bCrashes && !Meetings.empty())
+		{
+			std::vector<int> Free;
+			for (int K : Keys) if (!StruckNext(K)) Free.push_back(K);
+			if (!Free.empty()) Keys = Free;
+		}
+		// (SetCrashes: one that is to strike a bomber on its way down, no burst having said which: the one that comes to one
+		// easiest from where it is)
+		if (Strikes(E))
+		{
+			int Best = -1;
+			double Least = 1e8;
+			for (int K : Keys)
+			{
+				const Craft& V = *Find(K);
+				const double Pull = StrikesEasily(E, V, 0.0);
+				if (Pull < Least) { Least = Pull; Best = K; }
+			}
+			if (Best >= 0 && Least <= BendMost(*Find(Best))) return Best;
 		}
 		// (nor one going in on a box for its gunners to have, while any other is left)
 		{
@@ -6256,6 +6365,8 @@ namespace AirShow
 	{
 		// (SetEngineOut: she goes down from as she is drawn, a wing dropped or held up for a dead engine)
 		if (C.LurchAt >= 0.0) { C.Bank = Wrap(BankOf(C)); C.LurchAt = -1.0; }
+		// (SetCrashes: and from where she had got to out of another's way)
+		C.bDodging = false;
 		C.Doing = Role::Fall;
 		C.Step = Phase::None;
 		C.FallT = 0.0;
@@ -6294,13 +6405,23 @@ namespace AirShow
 		C.FallV0 = Len(C.FallV);
 		C.FallSteep = 0.0;
 		C.bAsideV = false;
+		C.bCarry = Strikes(E);
+		C.CarryA = CarryOf(C);
 		// (an old recording says nothing of how long: a fighter is down in under a minute from its height, a heavy longer)
 		C.Dur = E.Dur > 0.0 ? E.Dur : (C.bFighter ? 45.0 : 75.0);
 		// A collision: the fighter comes apart; the bomber loses what it hit, a wing (looks 0, 1) or its tail (2, 3).
 		// Struck by another's fall: on fire (even looks) or cut in two (odd).
 		bool bCut = false;
 		if (How == "collide") How = C.bFighter ? "breakup" : C.Look < 2 ? "wing" : "tail";
-		if (How == "struck" && C.Look % 2 == 1) { How = "breakup"; bCut = true; }
+		if (How == "struck" && C.HitHow.empty() && C.Look % 2 == 1) { How = "breakup"; bCut = true; }
+		// (SetCrashes: struck, and seen to be: she loses what the other hit)
+		const bool bHit = How == "struck" && !C.HitHow.empty();
+		if (bHit)
+		{
+			bCut = C.HitHow == "cut";
+			How = bCut ? "breakup" : C.HitHow == "body" ? "struck" : C.HitHow;
+			if (C.HitSide != 0.0) C.Turn = C.HitSide;
+		}
 		C.Falling = How == "explode" ? FallHow::Explode : How == "spin" ? FallHow::Spin : How == "flamer" ? FallHow::Flamer : How == "wing" ? FallHow::Wing
 		          : How == "tail" ? FallHow::Tail : How == "pilot" ? FallHow::Pilot : How == "glide" ? FallHow::Glide : How == "breakup" ? FallHow::Breakup
 		          : How == "struck" ? FallHow::Struck : FallHow::Burn;
@@ -6308,6 +6429,7 @@ namespace AirShow
 		C.FallDeck = DeckFor(C.P);
 		C.bFallOpen = C.FallDeck <= 0.0;
 		if (bBail) PlanBail(C, E);
+		if (bBail && bHit) JumpAfter(C);
 		Check.Falls++;
 		Check.FallsBy[C.FallName]++;
 		Check.FlakFalls += E.bByFlak ? 1 : 0;
@@ -6364,7 +6486,8 @@ namespace AirShow
 			int Made = 0;
 			auto Part = [&](int Of, const Vec& At, const Vec& Push, double Size, double Flutter)
 			{
-				Piece(C, 2 + Made, At, V * 0.85 + Push, Size, Flutter, Made < Smoking ? (Made == 0 ? "fire" : "smoke") : nullptr, 120.0);
+				// (SetCrashes: cut in two by another, her engines pull what is ahead on, and what is behind falls back from it)
+				Piece(C, 2 + Made, At, V * (!bHit ? 0.85 : Made == 0 ? 0.97 : 0.86) + (bHit ? C.Shove : Vec()) + Push, Size, Flutter, Made < Smoking ? (Made == 0 ? "fire" : "smoke") : nullptr, 120.0);
 				Small.back().Part = Of;
 				Small.back().PartAt = 0.2;
 				Made++;
@@ -6388,7 +6511,7 @@ namespace AirShow
 		{
 			// The wing on its side tears away and flutters, slowly, flat like a leaf, far above the wreck; fuel mist
 			// from the torn root, on fire in looks 2 and 3 (the art director's break point and root fire).
-			const double Out_ = (C.Turn < 0.0 ? -1.0 : 1.0) * C.Form.Span * (C.Look == 1 ? 0.2 : C.Look == 3 ? 0.35 : 0.28);
+			const double Out_ = (C.Turn < 0.0 ? -1.0 : 1.0) * C.Form.Span * (bHit ? C.HitOut : C.Look == 1 ? 0.2 : C.Look == 3 ? 0.35 : 0.28);
 			Piece(C, 2, Local(C, Vec(0.0, Out_, 0.0)), V * 0.6 + RightOf(C.Hdg) * (Out_ > 0.0 ? 6.0 : -6.0), C.Form.Span * 0.45, 9.0 + 2.0 * C.Look, nullptr, 90.0);
 			C.Gone |= Out_ > 0.0 ? PartStarboard : PartPort;
 			C.GoneAt = std::fabs(Out_) / std::max(1.0, C.Form.Span);
@@ -6424,7 +6547,7 @@ namespace AirShow
 			C.Spin = Wrap(C.Hdg - C.Turn * Pi * 0.5);
 			const double Radius = C.Look < 2 ? 6.0 + C.Form.Span * 0.4 : 14.0 + C.Form.Span * 0.8;
 			C.Axis = C.P - Vec(std::sin(C.Spin), std::cos(C.Spin), 0.0) * Radius;
-			C.FallV = Vec(V.X * 0.5, V.Y * 0.5, std::min(V.Z, 0.0));
+			C.FallV = C.bCarry && C.bFighter ? V : Vec(V.X * 0.5, V.Y * 0.5, std::min(V.Z, 0.0));
 			if (C.Look == 3) { if (C.TrailKey) { Emit(FxKind::TrailStop, C.P, std::string(), C.TrailKey); C.TrailKey = 0; } break; }
 			if (!C.TrailKey) C.TrailKey = C.Key * 8 + 1;
 			Fx& T = Emit(FxKind::TrailStart, EngineAt, C.Look == 1 ? "glycol" : "smoke", C.TrailKey);
@@ -6487,11 +6610,22 @@ namespace AirShow
 		C.AsideV = V;
 		C.bAsideV = true;
 		const double Vl = std::max(Len(V), 1.0);
+		const double Clear = bCrashes ? CrashApartM : ApartM;
 		std::vector<Vec> Pushes;
 		for (const auto& Pair : Crafts)
 		{
 			const Craft& Q = Pair.second;
 			if (&Q == &C || Q.bFighter || !Q.bShown || Q.Doing == Role::Gone || Q.Doing == Role::Ground) continue;
+			// (SetCrashes: not of the one it is to strike, nor of one it has just struck; of the rest by less, and none of
+			// two going down but by a bomber)
+			if (bCrashes)
+			{
+				if ((C.MetWith == Q.Key && AirT - C.MetAt < 5.0) || (Q.MetWith == C.Key && AirT - Q.MetAt < 5.0) || (C.bFighter && Q.Doing == Role::Fall)) continue;
+				const Meeting* Mine = StruckNext(Q.Key);
+				if (Mine && Mine->Faller == C.Key) continue;
+				// (nor of any on her way to that one, laid clear of the rest)
+				if (C.bCarry && std::any_of(Meetings.begin(), Meetings.end(), [&C](const auto& Each) { return Each.second.Faller == C.Key && !Each.second.bOver && Each.second.bClear; })) continue;
+			}
 			// (another falling: the way she is going, as her own fall has it; each eased out of the other's way as she
 			// sees it)
 			const bool bBoth = Q.Doing == Role::Fall;
@@ -6501,9 +6635,9 @@ namespace AirShow
 			const Vec D = C.P - Q.P;
 			const Vec W = V - Qv;
 			const double Wl = Len(W);
-			if (Len(D) > C.Form.Span + Q.Form.Span + C.Form.Long + Q.Form.Long + ApartM + (Wl + Vl) * ApartLookS) continue;
+			if (Len(D) > C.Form.Span + Q.Form.Span + C.Form.Long + Q.Form.Long + Clear + (Wl + Vl) * ApartLookS) continue;
 			const Vec Fq = Ahead(Q.Hdg), Rq = RightOf(Q.Hdg);
-			const double Ax = ApartReach(C, Fq) + ApartReach(Q, Fq) + ApartM, Ay = ApartReach(C, Rq) + ApartReach(Q, Rq) + ApartM, Az = ApartReach(C, Up) + ApartReach(Q, Up) + ApartM;
+			const double Ax = ApartReach(C, Fq) + ApartReach(Q, Fq) + Clear, Ay = ApartReach(C, Rq) + ApartReach(Q, Rq) + Clear, Az = ApartReach(C, Up) + ApartReach(Q, Up) + Clear;
 			double Least = 1e9, LeastT = 0.0;
 			Vec At = D, LeastAt = D;
 			double Vz = V.Z;
@@ -6775,7 +6909,7 @@ namespace AirShow
 		Check.FlyAsideSteps++;
 	}
 
-	void Show::BlowApart(Craft& C, bool bFireball)
+	void Show::BlowApart(Craft& C, bool bFireball, int Most)
 	{
 		// Blown apart: a short torn flash and the pieces thrown out (4 to 8 by its look, one more for a heavy), the
 		// biggest trailing fire and smoke, two or three burning fuel streaks among them.
@@ -6797,7 +6931,7 @@ namespace AirShow
 		if (C.TrailKey) { Emit(FxKind::TrailStop, C.P, std::string(), C.TrailKey); C.TrailKey = 0; }
 		const int Pieces = std::min(8, 4 + C.Look + (C.bHeavy ? 1 : 0));
 		const int Burning = C.Look >= 2 ? 3 : 2;
-		for (int K = 0; K < Pieces && K < 6; ++K)
+		for (int K = 0; K < Pieces && K < Most; ++K)
 		{
 			const Vec At = C.P + Vec(Roll.U(-1.0, 1.0), Roll.U(-1.0, 1.0), Roll.U(-0.5, 0.5)) * (C.Form.Span * 0.25);
 			const Vec Thrown = V * 0.8 + Vec(Roll.U(-1.0, 1.0), Roll.U(-1.0, 1.0), Roll.U(-0.4, 1.0)) * 18.0;
@@ -7452,7 +7586,8 @@ namespace AirShow
 			// (and while she waits to let hers go on her lead's: her doors stay open, her heading held)
 			const auto Box = Bands.find(C.Group);
 			const bool bBoxDone = Box != Bands.end() && Box->second.bDropped;
-			const bool bOnRun = bLevel && !C.bDropped && ((!bBoxDone && Run >= 1.0 - Lead && Run > 0.0) || C.DropDue >= 0.0);
+			// (a night raid: nor while she corkscrews, C.Screw)
+			const bool bOnRun = bLevel && !C.bDropped && C.Screw <= 0.0 && ((!bBoxDone && Run >= 1.0 - Lead && Run > 0.0) || C.DropDue >= 0.0);
 			// (held open through the stick; as its last bomb leaves her bombardier closes them, shut BayShutS later, while
 			// she still flies wings level on her heading StickSteady more, and then she rolls into her box's rally turn)
 			// (the bomb run, SetBombRun: held open StickSteady after her last bomb, while her bombardier sees the bay clear;
@@ -7505,6 +7640,7 @@ namespace AirShow
 				}
 				// (a dive bomber's, on the ship she dived on or beside her: SetShipStruck)
 				if (bShipStruck && C.Doing == Role::Dive && !B.bTorpedo && !B.bWant) LayOnShip(B, C);
+				if (G != Now.end() && G->second.Dark.bTold && !B.bTorpedo) DriftToFlares(B, C);
 				Small.push_back(B);
 				C.StickAway++;
 				Check.StickBombs++;
@@ -7563,6 +7699,7 @@ namespace AirShow
 			return;
 		}
 		if (E.What == "end") bEnded = true;
+		if (E.What == "air:flares") FlaresDown.push_back(Marker{ E.X, E.Y, E.Off, AirT, E.Colour == "green", E.How });
 		// A straggler's later news must find her: her falling out of the box, still waiting on its burst, shows first.
 		if (E.Strag >= 0 && E.What != "air:straggle")
 		{
@@ -7595,6 +7732,8 @@ namespace AirShow
 		if ((E.What == "air:lost" || E.What == "air:straggle") && E.Models <= 0)
 		{
 			(E.What == "air:lost" ? Check.LostUnshown : Check.StragUnshown)++;
+			// (SetCrashes: nor is what was to strike it bent to anyone)
+			if (bCrashes && E.What == "air:lost" && E.How == "struck" && E.With >= 0) Meetings[E.With].bOver = true;
 			if (E.What == "air:straggle" && E.Strag >= 0) StragsUnshown.insert({ E.Unit, E.Strag });
 			Release(E);
 			return;
@@ -7624,6 +7763,19 @@ namespace AirShow
 				if (Ev.By >= 0 || Ev.bByFlak) break;
 				if (V.T >= Ev.T - 1e-9 && V.T > ViewT) { Whose(V.Groups); break; }
 			}
+		}
+		// (SetCrashes: a bomber struck by one going down: until the two are seen to meet, AirShowCrash.inl)
+		if (bCrashes && !bEnded && Ev.What == "air:lost" && Ev.How == "struck" && Ev.With >= 0)
+		{
+			const auto M = Meetings.find(Ev.With);
+			Bands[Ev.Unit].Pending++;
+			Held H;
+			H.E = Ev;
+			H.At = M == Meetings.end() ? AirT + 80.0 : M->second.bOver ? AirT : M->second.At + 1.5;
+			H.Since = AirT;
+			H.Crash = Ev.With;
+			Later.push_back(H);
+			return;
 		}
 		if (ForGuns(Ev))
 		{
@@ -7730,6 +7882,7 @@ namespace AirShow
 				}
 				StartFall(*Find(Key), E);
 				Bands[E.Unit].Owed.push_back(AirT);
+				if (Strikes(E)) LayMeeting(*Find(Key), E);
 			}
 			// (a loss of several models, the group's last: the rest fall with it, the crews' parachutes the first's)
 			if (E.Models > 1)
@@ -7919,6 +8072,12 @@ namespace AirShow
 					C.bOver = false;
 					K++;
 				}
+				return;
+			}
+			// (a night raid: each for herself, on the flares)
+			if (!bJettison && GroupIt != Now.end() && GroupIt->second.Dark.bTold && !GroupIt->second.bFighter)
+			{
+				NightDrop(GroupIt->second, Keys);
 				return;
 			}
 			// A level box drops on its lead (Brian, 22 November 04:11Z: "the lead plane always drops the bombs first and
@@ -8797,6 +8956,8 @@ namespace AirShow
 			{
 				// (a straggler's own loss on that straggler; any other on one still in its group)
 				if (E.Strag >= 0 ? V.StragId != E.Strag : V.StragId >= 0) continue;
+				// (SetCrashes: nor one that is to strike a bomber on its way down on one that would come nowhere near any)
+				if (Strikes(E) && StrikesEasily(E, V, Its >= 0 ? 1.6 : 0.4) > PullMost(V)) continue;
 			}
 			else if (E.What == "air:straggle")
 			{
@@ -9255,6 +9416,7 @@ namespace AirShow
 			const Craft& V = Pair.second;
 			if (V.Group != E.Unit || !Live(V) || V.ShotOn != 0 || V.StruckBy != Guns || V.StruckAt <= Latest) continue;
 			if (bLost && (E.Strag >= 0 ? V.StragId != E.Strag : V.StragId >= 0)) continue;
+			if (bLost && Strikes(E) && StrikesEasily(E, V, 0.0) > PullMost(V)) continue;
 			if (E.What == "air:straggle" && (V.bFighter || V.StragId >= 0 || V.Doing != Role::Slot)) continue;
 			if (E.What == "air:hit" && (V.Doing == Role::Ground || (bLights && Smoked(V)))) continue;
 			Best = V.Key;
@@ -10806,6 +10968,27 @@ namespace AirShow
 		}
 	}
 
+	double Show::PullsIn(double High, double Falls, double Left)
+	{
+		if (High - 30.0 >= Falls * Left + 12.0 * Left) return Left;
+		Check.BailsLow++;
+		return std::max(AirBail::OpenS + 0.1, std::min(Left, (High - 30.0) / (Falls + 12.0)));
+	}
+
+	std::vector<Show::Leaving> Show::CrewsToLeave() const
+	{
+		std::vector<Leaving> Them;
+		for (const auto& Pair : Crafts)
+		{
+			const Craft& C = Pair.second;
+			if (!C.bFighter && C.Falling != FallHow::None && C.BailNext == 0 && !C.BailAt.empty() && C.BailAt.front() >= C.FallT)
+			{
+				Them.push_back({ C.Key, static_cast<int>(C.BailAt.size()), C.BailAt.front() - C.FallT });
+			}
+		}
+		return Them;
+	}
+
 	void Show::LetOut(Craft& C, const Vec& Moved, double Dt, bool bAll)
 	{
 		const bool bRolling = C.Falling == FallHow::Wing || C.Falling == FallHow::Spin || C.Falling == FallHow::Tail || C.Falling == FallHow::Explode || C.Falling == FallHow::Breakup;
@@ -10839,15 +11022,11 @@ namespace AirShow
 			const Vec At = Local(C, D.At);
 			// (his canopy is full after Left more air seconds, from 30 m up at the least; near the ground he pulls at once,
 			// and from too low he is not shown)
-			double Left = std::max(AirBail::OpenS + 0.1, C.BailFull[N] - C.FallT);
-			const double High = At.Z - GroundAt(At.X, At.Y), Falls = std::max(12.0, -Moved.Z);
+			const double High = At.Z - GroundAt(At.X, At.Y), Asked = std::max(AirBail::OpenS + 0.1, C.BailFull[N] - C.FallT);
 			if (High < 100.0) { Check.BailsNone++; continue; }
-			if (High - 30.0 < Falls * Left + 12.0 * Left)
-			{
-				Left = std::max(AirBail::OpenS + 0.1, std::min(Left, (High - 30.0) / (Falls + 12.0)));
-				Check.BailsLow++;
-			}
-			else if (C.FallT > C.BailFull[N] - AirBail::OpenS) Check.ChutesOffTime++;
+			const int Low = Check.BailsLow;
+			const double Left = PullsIn(High, std::max(12.0, -Moved.Z), Asked);
+			if (Low == Check.BailsLow && C.FallT > C.BailFull[N] - AirBail::OpenS) Check.ChutesOffTime++;
 			Thing T;
 			T.Kind = ThingKind::Chute;
 			T.At = At;
@@ -10884,6 +11063,12 @@ namespace AirShow
 			M.bPlate = D.bPlate;
 			M.PlateAt = At + InHer(Vec(0.0, 0.0, D.By == AirBail::Way::Side ? 0.35 : 0.0));
 			M.PlateVel = Moved + InHer(D.By == AirBail::Way::Side ? Vec(-3.0, -1.5 * Side, 7.0) : Vec(-1.0, D.Push.Y * 0.8, D.Push.Z * 0.8));
+			// (SetCrashes: she is in two and gone as an aircraft, and he not yet to be seen to leave: LetClear)
+			if (bCrashes && C.HitHow == "cut" && C.BailAt[N] > C.FallT)
+			{
+				Aboards.push_back({ T, AirT, AirT + C.BailAt[N] - C.FallT });
+				continue;
+			}
 			Small.push_back(T);
 			Check.BailsOut++;
 		}
@@ -10933,6 +11118,7 @@ namespace AirShow
 
 	void Show::SmallThings(double Dt)
 	{
+		if (!Aboards.empty()) LetClear(Dt);
 		for (Thing& T : Small)
 		{
 			T.Age += Dt;
@@ -10953,6 +11139,13 @@ namespace AirShow
 				T.Vel.Z += (-T.Flutter - T.Vel.Z) * std::min(1.0, Dt * 0.9);
 				T.Spin += Dt * 1.3;
 				if (T.bTrail) Emit(FxKind::TrailMove, T.At, std::string(), T.Key).Vel = T.Vel;
+			}
+			else if (T.Kind == ThingKind::Piece && T.bMeeting)
+			{
+				// (SetCrashes: on its way to the bomber it strikes, MeetNow)
+				T.Spin += Dt * 4.0;
+				if (T.bTrail) Emit(FxKind::TrailMove, T.At, std::string(), T.Key).Vel = T.Vel;
+				continue;
 			}
 			else if (T.Kind == ThingKind::Piece)
 			{
@@ -11081,18 +11274,22 @@ namespace AirShow
 				Later[K].bLineHeldOn = true;
 				Later[K].At = AirT + 0.25;
 			}
+			// (SetCrashes: its time up, and none of them where it would come to a bomber on its way down: until one is)
+			if (Later[K].bForShot && !bEnded && Later[K].At <= AirT && Strikes(Later[K].E)
+				&& AirT - Later[K].Since < (Later[K].E.StrikesBox == Later[K].E.Unit ? 36.0 : 60.0) && !AnyStrikes(Later[K].E)) Later[K].At = AirT + 0.25;
 			// (its time up with a fighter going in on one of them: a few seconds more, once, for his guns to bear)
 			if (Later[K].bForShot && !bEnded && Later[K].At <= AirT && !Later[K].bMore && Inbound(Later[K].E))
 			{
 				Later[K].bMore = true;
 				Later[K].At = AirT + 7.0;
 			}
-			if (Later[K].At <= AirT || ((Later[K].bForShot || Later[K].Fell >= 0) && bEnded))
+			if (Later[K].At <= AirT || ((Later[K].bForShot || Later[K].Fell >= 0 || Later[K].Crash >= 0) && bEnded))
 			{
 				const Held Done = Later[K];
 				Later.erase(Later.begin() + static_cast<long>(K));
 				// (what guns did, no burst of theirs having come to carry it: shown as it can be)
 				if (Done.bForShot) ReleaseUnstruck(Done);
+				else if (Done.Crash >= 0) ReleaseUnmet(Done);
 				else if (Done.Fell >= 0)
 				{
 					// (its frame's grace over: it goes)
@@ -11117,11 +11314,13 @@ namespace AirShow
 		{
 			const int Steps = std::max(1, static_cast<int>(std::ceil(AirDt / 0.05)));
 			const double Dt = AirDt / Steps;
+			if (bCrashes) WatchFallers();
 			for (auto& Pair : Crafts) { Pair.second.LastP = Pair.second.P; Pair.second.bHasLast = Pair.second.Doing != Role::Gone; }
 			for (int S = 0; S < Steps; ++S)
 			{
 				++PilotSteps;
 				for (auto& Pair : Crafts) Pilot(Pair.second, Dt);
+				if (bCrashes && !Meetings.empty()) MeetNow(Dt);
 			}
 			for (auto& Pair : Crafts)
 			{
@@ -11192,7 +11391,9 @@ namespace AirShow
 				if (Gi != Now.end())
 				{
 					const Vec Own = SlotPlace(Gi->second, C.Slot);
-					Check.SlotGap[C.Key] = std::hypot(Own.X - C.P.X, Own.Y - C.P.Y);
+					// (SetCrashes: her place as she flies it, her way out of another's on top of it)
+					const Vec Aside = C.bDodging ? RightOf(C.Hdg) * C.DodgeX : Vec();
+					Check.SlotGap[C.Key] = std::hypot(Own.X - C.P.X + Aside.X, Own.Y - C.P.Y + Aside.Y);
 				}
 			}
 			PlaneOut P;
@@ -11455,6 +11656,9 @@ namespace AirShow
 			case ShipGuns::ShotKind::StreamStop:
 				Emit(FxKind::GunStop, Vec(), std::string(), S.Key);
 				break;
+			case ShipGuns::ShotKind::Lay:
+				Emit(FxKind::GunLay, S.At, std::string(), S.Key).Aim = S.Aim;
+				break;
 			case ShipGuns::ShotKind::Round:
 			{
 				Fx& F = Emit(FxKind::ShipGun, S.At, S.What, S.Ship);
@@ -11629,4 +11833,7 @@ namespace AirShow
 
 	// Hit and run, and going home (SetHitRun, SetGoHome): kept in a file of their own.
 #include "Battle/AirShowHitRun.inl"
+#include "Battle/AirShowCrash.inl"
+	// A night raid he flies himself: the corkscrew and the bombs on the flares.
+#include "Battle/AirShowNight.inl"
 }

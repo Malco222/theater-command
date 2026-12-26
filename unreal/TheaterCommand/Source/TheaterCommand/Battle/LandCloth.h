@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Battle/LandClothPack.h"
+#include "Templates/SharedPointer.h"
 #include "UObject/ObjectPtr.h"
 #include "UObject/WeakObjectPtrTemplates.h"
 
@@ -105,6 +106,8 @@ private:
 		LandClothPack::Gone Gone;
 		int32 Level = -1;
 		uint32 Seen = 0;
+		/** (Speed, tc.Speed.PlainMen: of the farthest size and wearing his set's plainer body) */
+		bool bPlain = false;
 	};
 
 	/** (a set's part: its body or a face's head at a level, bShade apart at the far one; or a helmet's finish) */
@@ -112,6 +115,11 @@ private:
 	{
 		return (static_cast<int64>(Set) << 40) | (static_cast<int64>(Piece) << 32) | (static_cast<int64>(Which & 0xFFFFFF) << 8) | static_cast<int64>(Level * 2 + (bShade ? 1 : 0));
 	}
+	/** (tc.Speed.StraightCloth) What Grow is about to make, worked out and filled over the cores first: MakeSet and MakeHat
+	 * then take each mesh from Ready and only finish it; one that is not there is made the old way. */
+	void MakeReady(const LandMen::Crowd& Men);
+	struct FReady;
+	TSharedPtr<FReady> Ready;
 	bool MakeSet(const LandMen::Crowd& Men, int32 Set);
 	bool MakeHat(const LandMen::Crowd& Men, int32 Set, int32 Finish);
 	UMaterialInstanceDynamic* InkFor(const LandMen::Cloth& File, int32 Level);
@@ -148,4 +156,8 @@ private:
 	float Rain = 0.0f, Snow = 0.0f;
 	int64 ToldFrames = 0, ToldLines = 0, ToldRuns = 0, ToldAt[LandMen::Cloth::Levels] = {};
 	double DrawnShare = 1.0; // (SetDrawnShare)
+	/** (Speed, tc.Speed.PlainMen, Battle/LandClothPlain.h: the switch as last asked, in Grow and in Send; the sets that
+	 * have a plainer far body; the men placed in one since Told) */
+	int32 PlainNow = 0, PlainSets = 0;
+	int64 ToldPlain = 0;
 };

@@ -308,8 +308,12 @@ struct FMiniatureMesh
 	 */
 	void WingMarking(const FVector& Where, double Radius, const FString& Tag, double Turn = 0.0);
 
-	/** A fleet: up to three ships for the classes it has most worth showing, lying together. Unit is one map unit. */
-	void Fleet(int32 Battleships, int32 Carriers, int32 Cruisers, int32 Destroyers, int32 Submarines, double Unit, const FLinearColor& Nation, const FString& Tag, bool bUnderWay = false);
+	/** A fleet: up to three ships for the classes it has most worth showing, lying together. Unit is one map unit. (With bShips false only their wakes: tc.Speed.KeepShips, for a fleet whose ships stand already.) */
+	void Fleet(int32 Battleships, int32 Carriers, int32 Cruisers, int32 Destroyers, int32 Submarines, double Unit, const FLinearColor& Nation, const FString& Tag, bool bUnderWay = false, bool bShips = true);
+	/** (Speed, 25 December 2026: tc.Speed.KeepShips.) All that decides which ships Fleet shows and how they are built and painted: two fleets of which it says the same have the same ships to the point, however many they are of each class. */
+	static FString FleetLook(int32 Battleships, int32 Carriers, int32 Cruisers, int32 Destroyers, int32 Submarines, const FString& Tag);
+	/** (Release 2, tc.Map.TrueSea and tc.Map.ShipRide, both.) Wakes are laid for the dark sea with a wind on it: more broken water at the bows and along the hull. The map says so as it takes the sea's paint, before any fleet is made. */
+	static inline bool bWindSea = false;
 	/** One ship's wake laid on the water: the ribbon astern, the V from her bow and the curl at her stem. Reach is 1 on patrol and 1.5 on passage; the two rooms are how far the V may spread on each side (less than nothing: the open sea). */
 	static void LayWake(FWakeMesh& Out, const FVector& Sea, const FVector& Ahead, const FVector& Abeam, double Long, double Beam, double Reach, double RoomPlus, double RoomMinus);
 
@@ -373,10 +377,14 @@ struct FMiniatureMesh
 		bool bQuay = false; // it is a port, and its shore has been found:
 		FVector2D Quay = FVector2D::ZeroVector; // where its quay stands on the map, at the water's edge
 		double SeaBearing = 0.0; // and which way the open water lies from there, in degrees east of north
+		int32 Berths = 3; // (release 2, tc.Map.TrueQuays) which of its two ships are there, 1 and 2: none lies on the beach
+		bool bQuayLow = false; // (and it stands at a quay's own height over the water, its ships on the water and its sheds on the ground behind)
+		double QuayBack = 0.0; // (where the ground behind a shore is not known yet, beyond Europe: how high it will lie there at least, in map units)
 		bool bPlots = false; // ground is kept clear inside it for the buildings its owner will give it:
 		double PlotsNear = 0.0, PlotsTurn = 0.0; // how far south of its middle that ground begins, and how far the whole quarter is turned (degrees)
 		TFunction<FVector(double, double, double)> Ground; // a point of the map standing on the ground, lifted a little
 		TFunction<bool(double, double)> Dry; // true where the town may be built: land, and its own province's
+		TFunction<bool(double, double)> Sea; // (release 2, tc.Map.TrueSeats) true over the water and its surf: no floor, street or house reaches out over it. Not given: only their middles are looked at, as before
 		bool bPacked = false; // a city or capital in a province too small for it: built tight and tall, with no parks, works or detached houses
 		TArray<double> Arms; // the bearings (degrees east of north) of the roads and railways out of it: the town runs out along them
 		bool bFar = false; // the same town as seen from high up: one piece for each block, no trees, streets or cranes (laid out exactly as the near one is)
@@ -439,6 +447,8 @@ struct FMiniatureMesh
 	 * first seven paints). Nothing is built.
 	 */
 	static FString FigureKit(const FString& Tag, TArray<FLinearColor>* OutPaints = nullptr);
+	/** The file of the figure a nation's men stand as: Pose 0 a rifleman, 1 a rider, 2 a pioneer, by the nation's helmet. */
+	static FString FigureFile(const FString& Tag, int32 Pose);
 
 	// ---- The bare makings, for the files that build models.
 	int32 Add(const FVector& Position, const FVector& Normal, const FColor& Colour);

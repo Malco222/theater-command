@@ -189,7 +189,9 @@ function hopsTo(g: Game, asked: Iterable<number>): Int32Array {
  * a corps with A weeks ends within A provinces of where it stands, rounded up, an attack is next door, and the
  * ground beside what it reaches with a week in hand lies within A as well. tests/waste-enemy-reach.test.ts holds
  * both: the least step, and the same answer with and without `asked` through played months. A rule that ever takes
- * something off a march step has to leave `asked` out here, or count the steps anew.
+ * something off a march step has to leave `asked` out here, or count the steps anew. The same holds for every place on
+ * the way: with A weeks left at a province more than A from all of them, nothing past it can matter, so reach is handed
+ * the distances and turns back there.
  */
 export function enemyReach(g: Game, matters: (id: number) => boolean, asked?: Iterable<number>): Set<number> {
   const danger = new Set<number>();
@@ -204,7 +206,7 @@ export function enemyReach(g: Game, matters: (id: number) => boolean, asked?: It
     if (hops && hops[e.reg] > Math.ceil(fresh)) continue;
     e.ap = fresh;
     try {
-      for (const [id, r] of reach(g, e)) {
+      for (const [id, r] of reach(g, e, hops ?? undefined)) {
         if (id !== e.reg && matters(id)) danger.add(id);
         if (!r.attack && e.ap - r.cost >= 1) {
           for (const j of g.regions[id].nb) if (atWar(g, e.nat, g.regions[j].ctrl) && matters(j)) danger.add(j);
@@ -409,6 +411,8 @@ export interface MarchWait { corps: number; at: number; to: number; behind: numb
 
 /** The months running a march waits where no full province is what stops it, before it halts with "the way is closed". */
 export const WAIT_MONTHS = 3;
+/** A wait before a full province is told in its first month, and again so many months after while it lasts. */
+const WAIT_TOLD = 3;
 /** How much longer than its cheapest road, in months of marching, the way round a full province may be for a march to take it. */
 export const ROUND_MONTHS = 2;
 
@@ -637,7 +641,9 @@ export function advanceMarches(g: Game): { ended: MarchNews[]; went: number[]; t
     const its = one && !manyName(byId.get(w.corps)!.name);
     const cause = behind >= 0 ? `${g.regions[behind].name}, next on ${its ? 'its' : 'their'} road, is full` : its ? 'it cannot move on this month' : 'they cannot move on this month';
     const goesOn = behind >= 0 ? 'when there is room' : `when ${its ? 'it' : 'they'} can`;
-    say(one ? `${byId.get(w.corps)!.name} ${its ? 'waits' : 'wait'} at ${at} on ${its ? 'its' : 'their'} march to ${g.regions[w.to].name}: ${cause}. ${its ? 'It keeps its orders and goes on' : 'They keep their orders and go on'} ${goesOn}.`
+    // (A war as Thailand, 25 December 2026: "wait on their marches ... Bangkok, next on their road, is full" 23 months out of
+    // 66.) The same wait at the same place for the same cause is told again after a quarter of a year, not every month.
+    if (behind < 0 || !g.headlines.some((h) => h.nat === me && h.region === worst && h.turn < g.turn && h.turn > g.turn - WAIT_TOLD && h.text.includes(` march`) && h.text.includes(cause))) say(one ? `${byId.get(w.corps)!.name} ${its ? 'waits' : 'wait'} at ${at} on ${its ? 'its' : 'their'} march to ${g.regions[w.to].name}: ${cause}. ${its ? 'It keeps its orders and goes on' : 'They keep their orders and go on'} ${goesOn}.`
       : there.length === waiting.length ? `${waiting.length} of your corps wait at ${at} on their marches: ${cause}. They keep their orders and go on ${goesOn}.`
         : `${waiting.length} of your corps wait on their marches, ${there.length} of them at ${at}: ${cause}. They keep their orders and go on ${goesOn}.`,
     worst, waiting.map((x) => byId.get(x.corps)!));

@@ -359,8 +359,12 @@ namespace LandScape
 			// wash over the whole of their ground reads as a figure from above)
 			const double Marked = Smooth(0.03, 0.3, Cover);
 			const double Patches = Smooth(0.0, 0.55, 0.75 * S.N1 + 0.45 * S.Broad + 0.15 * S.N2);
-			if (S.bVehicle) Out = Mixed(Out, Mixed(Slush, Mud, 0.45 + 0.35 * S.N2), 0.72 * Marked);
-			if (S.bMan) Out = Mixed(Out, S.bVehicle ? Mud : Mixed(Trodden, Slush, 0.2 + 0.25 * S.N2), (S.bVehicle ? 0.3 : 0.5 * Patches) * Marked);
+			// (where the ground's surface draws what shows through the snow, it draws their mud too, in clods and rags by the
+			// metre: Ground::Impl::PaintFields. Points four metres apart smeared it over whole hillsides like brown paint from
+			// a spray can. Here only the grey of snow that was driven and walked over)
+			const double Left = 1.0 - S.Torn;
+			if (S.bVehicle) Out = Mixed(Out, Mixed(Slush, Mud, 0.45 + 0.35 * S.N2), 0.72 * Marked * Left);
+			if (S.bMan) Out = Mixed(Out, S.bVehicle ? Mud : Mixed(Trodden, Slush, 0.2 + 0.25 * S.N2), (S.bVehicle ? 0.3 : 0.5 * Patches) * Marked * Left);
 			if (S.bGate) Out = Mixed(Out, Mud, 0.55 * Marked);
 			if (S.bNear) Out = Mixed(Out, Mixed(Trodden, Mud, 0.3 + 0.3 * S.N2), 0.45 * Marked * (bBuilt ? 1.0 - S.Ours : 1.0));
 			return Out;
@@ -428,7 +432,7 @@ namespace LandScape
 			// (it is winter: no flowers, no corn standing; the steppe's dead grass sparse, a fine stubble through the snow)
 			if (P.Kind == B::Poppies || P.Kind == B::Flowers || P.Kind == B::Stalks || P.Kind == B::Wheat) return false;
 			// (nor the leaves of a city's gardens, LandCity's CLeaf: pressed into the snow they were dark stars on it)
-			if (P.Kind == B::Clut12) return false;
+			if (P.Kind == B::Clut12 || P.Kind == B::Clut13 || P.Kind == B::Clut14) return false;
 			if (S.Kind == KWater) return false;
 			if (P.Kind == B::Tuft || P.Kind == B::TallGrass || (Under == Look::Farmland && P.Kind == B::Clut0))
 			{

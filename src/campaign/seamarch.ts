@@ -12,7 +12,7 @@
  * It is a player's order: no computer country asks anything here, so no war that nobody plays can move.
  */
 import { allied, hostileUnits, moveCost, placeName, theName } from './game';
-import { convoySteps, crossingRisk, liftLeft, sailReach, sailWay, seaReading, seasBetween, whyNotQuay } from './navy';
+import { convoySteps, crossingRisk, liftLeft, sailReach, sailWay, sailsFrom, seaReading, seasBetween, whyNotQuay } from './navy';
 import { prizeOut } from './prizes';
 import { blocked } from './rivers';
 import type { Corps, Game, Region } from './types';
@@ -157,7 +157,7 @@ function portsOver(g: Game, c: Corps, ground: Ground, only?: Set<number>, keep =
   const directs = new Map<number, Region[]>();
   const directFrom = (q: Region): Region[] => {
     let d = directs.get(q.id);
-    if (!d) directs.set(q.id, (d = harbours.filter((p) => p !== q && takes(p) && sailWay(g, c.nat, q, p) !== null)));
+    if (!d) { const sails = sailsFrom(g, c.nat, q); directs.set(q.id, (d = harbours.filter((p) => p !== q && sails(p) && takes(p)))); }
     return d;
   };
   for (const p of harbours) {

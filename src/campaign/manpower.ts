@@ -24,6 +24,7 @@ import { farShare } from './economy';
 import { binds, inWords, levelOf } from './rifles';
 import { FAR_STAGE } from './stage';
 import { SANDBOX, noScript } from './noscript';
+import { homeIsles } from './homeisles';
 
 export const MANPOWER = data as unknown as {
   /** The reserve a great power opens a campaign of September 1939 with, in divisions' worth. */
@@ -127,7 +128,8 @@ export const raisable = (g: Game, nat: string, divs: number): number => (menRule
  */
 export function menSpare(g: Game, nat: string): number {
   if (!menRules(g)) return Infinity;
-  const lvl = binds(g, nat) ? (c: Corps): number => Math.min(levelOf(g, c), 1) : (): number => 1;
+  // (Release 2, isleguard.ts, behind its switch: and for a computer-run country whose home the sea surrounds, a small garrison is short up to the size it is kept at, `full`, and no further.)
+  const lvl = binds(g, nat) ? (c: Corps): number => Math.min(levelOf(g, c), 1) : homeIsles(g, nat) ? (c: Corps): number => Math.max(c.str, c.full ?? 1) : (): number => 1;
   let short = 0;
   for (const c of g.corps) if (c.nat === nat && !c.dead) short += (lvl(c) - c.str) * c.divs;
   for (const v of g.atSea ?? []) if (v.nat === nat) short += (lvl(v.corps) - v.corps.str) * v.corps.divs;

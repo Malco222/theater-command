@@ -81,7 +81,12 @@ public:
 	 * up or her vents opened, a boat forced up or struck rides high, a rescuer's nets are kept). */
 	void Effect(const SeaShow::Fx& E, double InNow, bool bInSkip);
 
+	/** The star shells' lamps as a share of what they are under the battle's own lens: a film night opens the lens (ASeaBattle's
+	 * bFilmNight), and a lamp made for the closed one would turn the sea under it to turquoise. */
+	void SetLamps(double Share) { LampShare = Share; }
+
 private:
+	double LampShare = 1.0;
 	/** A boat as kept from step to step: what the show said of her last (In), and since when she has struck as it has her
 	 * up and since when her flag has been coming down (the show's ShipOut Struck and Lowered; below 0, not). */
 	struct FBoatKept

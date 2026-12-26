@@ -72,9 +72,9 @@ describe('the saved war still shows the scene', () => {
     expect(c.opened.startsWith('The staff has brought in every corps the roads will carry. ')).toBe(true);
     expect(c.opened).not.toContain('except');
     expect(line(c, 'The front')?.value).toBe('6 of 7 corps go in');
-    expect(line(c, 'Your capital')).toEqual({ label: 'Your capital', value: 'part of its army goes', effect: 'If this attack wins, the troops you send from Paris follow up into Aube, while an enemy army stands at Champagne, beside the city.' });
+    expect(line(c, 'Your capital')).toEqual({ label: 'Your capital', value: 'part of its army goes', effect: 'If this attack wins, the troops you send from Paris follow up into Aube, while an enemy army stands in Champagne, beside the city.' });
     expect(said('"6 of 7 corps go in"') && said('"part of its army goes"')).toBe(true);
-    expect(said('"If this attack wins, the troops you send from Paris follow up into Aube, while an enemy army stands at Champagne, beside the city."')).toBe(true);
+    expect(said('"If this attack wins, the troops you send from Paris follow up into Aube, while an enemy army stands in Champagne, beside the city."')).toBe(true);
   });
 
   it('005: back on his own five: the offer to send everyone carries no caution about Paris', () => {
@@ -97,13 +97,13 @@ describe('the saved war still shows the scene', () => {
     expect(c.opened).toBe('');
     expect(line(c, 'Your capital')).toBeUndefined();
     expect(c.mass.startsWith('4 more corps stand within reach. Send everyone the roads will carry, 6 corps in all, ')).toBe(true);
-    expect(c.mass.endsWith(' That would take your army out of Paris, your capital, while an enemy army stands at Champagne, beside the city.')).toBe(true);
+    expect(c.mass.endsWith(' That would take your army out of Paris, your capital, while an enemy army stands in Champagne, beside the city.')).toBe(true);
     const all = TC.previewAttack(c.massIds, place('Aube'), false) as Card;
     expect(all.ids.length).toBe(7); // (the two and the five of Paris: the front takes six of them)
     expect(line(all, 'The front')?.value).toBe('6 of 7 corps go in');
     expect(line(all, 'Your capital')?.value).toBe('part of its army goes');
-    expect(line(all, 'Your capital')?.effect).toBe('If this attack wins, the troops you send from Paris follow up into Aube, while an enemy army stands at Champagne, beside the city.');
-    expect(said('"4 more corps stand within reach. Send everyone the roads will carry, 6 corps in all, ..." ending "That would take your army out of Paris, your capital, while an enemy army stands at Champagne, beside the city."')).toBe(true);
+    expect(line(all, 'Your capital')?.effect).toBe('If this attack wins, the troops you send from Paris follow up into Aube, while an enemy army stands in Champagne, beside the city.');
+    expect(said('"4 more corps stand within reach. Send everyone the roads will carry, 6 corps in all, ..." ending "That would take your army out of Paris, your capital, while an enemy army stands in Champagne, beside the city."')).toBe(true);
   });
 
   it('012: the 9th Army on Champagne: a card in red whose staff names the army it left in Paris, and why', () => {
@@ -111,9 +111,9 @@ describe('the saved war still shows the scene', () => {
     const c = TC.previewAttack(inHand(v, '9th Army'), place('Champagne'), true) as Card;
     expect(c.pickedIds.length).toBe(2);
     expect(c.tone).toBe('loss');
-    expect(c.opened.startsWith('The staff has brought in every corps the roads will carry, except your army in Paris: it holds your capital, and an enemy army stands at Aube, beside the city. 4 corps go in ')).toBe(true);
-    expect(c.mass.endsWith(' That would take your army out of Paris, your capital, while an enemy army stands at Aube, beside the city.')).toBe(true);
-    expect(said('"The staff has brought in every corps the roads will carry, except your army in Paris: it holds your capital, and an enemy army stands at Aube, beside the city. 4 corps go in ..."')).toBe(true);
+    expect(c.opened.startsWith('The staff has brought in every corps the roads will carry, except your army in Paris: it holds your capital, and an enemy army stands in Aube, beside the city. 4 corps go in ')).toBe(true);
+    expect(c.mass.endsWith(' That would take your army out of Paris, your capital, while an enemy army stands in Aube, beside the city.')).toBe(true);
+    expect(said('"The staff has brought in every corps the roads will carry, except your army in Paris: it holds your capital, and an enemy army stands in Aube, beside the city. 4 corps go in ..."')).toBe(true);
   });
 
   it('asking for the cards writes nothing: the war is as it was loaded', () => {

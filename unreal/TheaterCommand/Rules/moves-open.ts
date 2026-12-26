@@ -4,7 +4,7 @@
 
 import { frontNow, holdIdle, lulled, lullsBack, type Front, type OpenGoal, type OpenLeft } from '../../../src/campaign/openground';
 import type { Game } from '../../../src/campaign/types';
-import { cap, listed, see, type PageButton, type PageRow, type RoomPage } from './page-words';
+import { NOT_UP, cap, listed, see, type PageButton, type PageRow, type RoomPage } from './page-words';
 
 /** Rows of each kind on the page; the rest are counted in one line. */
 const ROWS = 8, LEFT_ROWS = 3;
@@ -103,7 +103,7 @@ export function openSections(s: Game, up: boolean, f: Front = frontNow(s)): Room
 /** This half as moves-page.ts puts it on the page after the reserves: its buttons, its sections, and its words for the page's head. */
 export function openHalf(s: Game, up: boolean, hold = true): { top: PageButton[]; sections: RoomPage['sections']; head: string } {
   if (!s.human || !s.nations[s.human]?.alive) return { top: [], sections: [], head: '' };
-  const f = frontNow(s), n = f.goals.length;
+  const f = frontNow(s), n = worthTelling(s, f).length || f.goals.length;
   return { top: openTop(s, up, hold, f), sections: openSections(s, up, f), head: n ? `${n === 1 ? 'One province lies' : `${n} provinces lie`} open` : '' };
 }
 
@@ -142,15 +142,53 @@ export function holdTheIdle(s: Game): { ok: boolean; note: string } {
   };
 }
 
-/** The chief's row where two provinces or more lie open: a press opens the page. Null otherwise, and the row for one stands as it was. */
-export function openGroundRow(s: Game, f: Front): { k: string; t: string; tip: string; offer: boolean; said: string } | null {
-  const n = f.goals.length;
-  if (n < 2) return null;
-  const go = sure(f).length;
+/**
+ * The same order given once for every month (the playtest of 25 December 2026: of the chores of a month at the front this is the
+ * one the staff left over, 19 months of 24 as China and 17 as the Soviet Union). As each month opens, after the marches and
+ * the corps sent up, it does what the button would do then; the armies come back by themselves as they do from the button.
+ */
+export const holdKept = (g: Game): boolean => g.flags[`holdk:${g.human}`] === 1;
+/** What that order does as his month opens: the provinces whose armies it told to hold. */
+export const holdMonth = (g: Game): number[] => (g.human && holdKept(g) ? holdIdle(g) : []);
+/** Its row under EVERY MONTH. */
+export function everyMonthHold(g: Game, me: string, up: boolean): PageRow {
+  const on = holdKept(g);
   return {
-    k: 'page:moves', t: `${n} PROVINCES LIE OPEN`,
-    tip: `Nobody is seen at ${names(s, f.goals.map((x) => x.to))}, beside armies of yours that can still move. A press opens MOVE THE ARMY: ${go > 1 ? 'one button there walks them in, and' : 'a button there walks an army in, and'} leaves a guard where an enemy could come in behind.`,
+    nat: me, title: on ? 'Armies at the front with nothing to do hold their lines by themselves' : 'Armies at the front with nothing to do wait for your order',
+    lines: [on ? 'As each month opens they are told to hold. Each comes back when an attack from there looks fair, ground beside it lies open or an enemy army comes close.' : `You can say it once: then they are told to hold as each month opens, as HOLD ... WITH NOTHING TO DO does.`],
+    buttons: [on ? { label: 'STOP HOLDING THEM', act: 'moves:hold:0', ok: up, tip: up ? 'Takes the order back: from next month such armies wait for you. Those that hold now go on holding until something changes.' : NOT_UP }
+      : { label: 'HOLD THEM EVERY MONTH', act: 'moves:hold:1', ok: up, tip: up ? 'Tells those with nothing to do now to hold their lines, and from now on the ones that have nothing to do as each month opens, without another press.' : NOT_UP }],
+  };
+}
+/** A press on that row's button. */
+export function keepHolding(g: Game, on: boolean): { ok: boolean; note: string } {
+  if (!on) { delete g.flags[`holdk:${g.human}`]; return { ok: true, note: 'From next month armies with nothing to do wait for your order.' }; }
+  g.flags[`holdk:${g.human}`] = 1;
+  const now = holdTheIdle(g);
+  return { ok: true, note: `From now on armies at the front with nothing to do hold their lines as each month opens.${now.ok ? ` ${now.note}` : ''}` };
+}
+
+/** Of the ground that lies open, what the list and the page's headline count: what one press takes, and his own towns and works among the rest. */
+function worthTelling(s: Game, f: Front): OpenGoal[] {
+  return f.goals.filter((x) => { const r = s.regions[x.to]; return !x.risky || (r.owner === s.human && (r.vp > 0 || r.cap || (r.fac ?? 0) > 0)); });
+}
+
+/**
+ * The chief's row where two provinces or more lie open: a press opens the page. Null otherwise, and the row for one stands
+ * as it was. It counts what one press takes, and beside that only his own towns and works among the ground the press leaves
+ * to him. (The campaign playtest of 25 December 2026: the row stood 19, 14 and 16 months running in three British wars, for
+ * Gedaref, Tokar and Wajir, his own desert with a dozen Italian corps next door, where a press on it took nothing.) `cls`:
+ * the press would take none of them. Then it is a standing job like the others, and shares their row on a long list.
+ */
+export function openGroundRow(s: Game, f: Front): { k: string; t: string; tip: string; offer: boolean; said: string; cls?: string } | null {
+  if (f.goals.length < 2) return null;
+  const go = sure(f).length, own = (x: OpenGoal): boolean => s.regions[x.to].owner === s.human;
+  const told = worthTelling(s, f), n = told.length, one = n === 1;
+  if (!n) return null;
+  return {
+    k: 'page:moves', t: one ? 'A PROVINCE LIES OPEN' : `${n} PROVINCES LIE OPEN`,
+    tip: `Nobody is seen at ${names(s, told.map((x) => x.to))}, beside ${one ? 'an army of yours that can still move' : 'armies of yours that can still move'}. A press opens MOVE THE ARMY: ${go > 1 ? 'one button there walks them in, and leaves a guard where an enemy could come in behind' : go ? 'a button there walks an army in, and leaves a guard where an enemy could come in behind' : `your staff would ${one ? 'not walk into it' : 'walk into none of them'} unasked, and says why`}.`,
     // (An offer, unless some of it is his own ground in enemy hands: winning that back is the cure, not an adventure.)
-    offer: !f.goals.some((x) => s.regions[x.to].owner === s.human), said: `${n} provinces lie open (MOVE THE ARMY)`,
+    offer: !told.some(own), said: `${one ? 'a province lies' : `${n} provinces lie`} open (MOVE THE ARMY)`, ...(go ? {} : { cls: 'open' }),
   };
 }

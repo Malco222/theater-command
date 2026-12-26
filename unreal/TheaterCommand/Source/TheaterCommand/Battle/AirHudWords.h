@@ -33,7 +33,7 @@ namespace AirHudWords
 	/** How it stands, as the rules weigh it (src/battle/air/sim.ts judge: aircraft for aircraft, and what the bombs did). */
 	struct Standing
 	{
-		/** "AHEAD SO FAR", "BEHIND SO FAR", "NO LOSSES YET"; how the battle ended once it is over. */
+		/** "AHEAD SO FAR", "BEHIND SO FAR", "NO LOSSES YET"; "SO FAR" alone while a raid's bombs are still to count; how the battle ended once it is over. */
 		std::string Word;
 		/** "Aircraft lost: yours 16, German 1 · the bombs are still to fall". */
 		std::string Why;
@@ -42,9 +42,11 @@ namespace AirHudWords
 	};
 	/** Theirs: the enemy's country word. bToFall: the raid's bombs are still aboard. ShipsHit, ShipsSunk: of the fleet under
 	 * attack, as the battle shown has them. Won: the side the end names (0 the raid's, 1 the defence's, -1 not over).
-	 * bFalling: what the bombs did is still to be seen (AirDesk::Desk::StillFalling). */
+	 * bFalling: what the bombs did is still to be seen (AirDesk::Desk::StillFalling). ShipsAblaze: those of ShipsSunk that burn
+	 * out afloat (AirDesk::Desk::ShipsAblaze): "Ships hit: 4, sunk: 2, ablaze: 1", for the picture shows such a ship upright
+	 * under her fires and never going down. */
 	Standing StandingOf(const AirFeed::Sky& Board, const AirFeed::Top& Head, int MyIndex, const std::string& Theirs, bool bToFall, int ShipsHit, int ShipsSunk, int Won,
-		bool bFalling = false);
+		bool bFalling = false, int ShipsAblaze = 0);
 
 	/** "Your chance now about 27% (56% at the start)"; Card under 0 where the raid had no card. */
 	std::string ChanceLine(double Card, double Now);
@@ -79,7 +81,7 @@ namespace AirHudWords
 		static bool Gathers(const std::string& What)
 		{
 			return OneSquadrons(What) || What == "contact" || What == "air:scramble" || What == "air:split" || What == "air:climb" || What == "air:bounce" || What == "air:spent"
-				|| What == "air:spent:plain" || What == "withdrawn" || What == "wavering" || What == "routing" || What == "air:ship-sunk";
+				|| What == "air:spent:plain" || What == "withdrawn" || What == "wavering" || What == "routing" || What == "air:ship-sunk" || What == "air:back" || What == "air:next";
 		}
 		static int ChutesIn(const std::string& Text)
 		{
@@ -199,6 +201,12 @@ namespace AirHudWords
 
 	/** What a button of the air battle's screen does, by its action word, in a sentence or two; empty for one that needs none. */
 	std::string HintOf(const std::string& Action);
+
+	/** (the row flyOrderWords) What an order does to his fighters and the battle, on his side of it: what it brings and what
+	 * it costs, as 392 test raids for each order had it (25 December 2026); empty where HintOf's sentence says it. */
+	std::string OrderSays(const std::string& Action, bool bDefends);
+	/** Real seconds the sentence of an order just given stands over the orders. */
+	constexpr double OrderStands = 7.0;
 
 	/** How plainly a sentence of so many letters under the pointer still shows, 1 to 0, Rested seconds after the pointer last
 	 * moved: it comes once the pointer rests on something, stays long enough to be read twice, and goes until it moves again.

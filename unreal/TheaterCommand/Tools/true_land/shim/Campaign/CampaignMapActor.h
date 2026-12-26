@@ -79,6 +79,7 @@ struct FCampaignMeshBuffers
 struct FTrueSquare;
 struct ACampaignMapActor
 {
+	static double ArmyClearing(int32) { return 7.8; } // (tc.Map.TrueArmies off: the clearing of old)
 	static constexpr double UnitScale = 10.0;
 	FCampaignMapData Data;
 	FCampaignTerrain Terrain;
@@ -98,6 +99,10 @@ struct ACampaignMapActor
 	TObjectPtr<USceneComponent> Root;
 	TObjectPtr<UMaterialInstanceDynamic> WoodsMaterial, TreeShadeInk, RiverShadeInk;
 	std::map<int32, double> RoofsOf;
+	/** (tc.Map.TrueSeats) The shipyards and airfields with a place of their own: the game's own struct, and those the test sets down. */
+#include "true_seat_ground.inc"
+	TArray<FSeatGround> SeatGrounds;
+	TArray<FSeatGround> SeatGroundsNear(const FBox2D& Stretch) const;
 
 	FVector MapToWorld(double X, double Y, double Height = 0.0) const { return FVector((Data.Height * 0.5 - Y) * UnitScale, (X - Data.Width * 0.5) * UnitScale, Height * UnitScale); }
 	FVector2D WorldToMap(const FVector& World) const { return FVector2D(World.Y / UnitScale + Data.Width * 0.5, Data.Height * 0.5 - World.X / UnitScale); }

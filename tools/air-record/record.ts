@@ -10,7 +10,7 @@
 // campaign never see them.
 //
 //   npx esbuild tools/air-record/record.ts --bundle --platform=node --format=esm --outfile=dist/air-record.mjs --log-level=warning
-//   node dist/air-record.mjs <out folder> [key]    (writes oahu.json, midway-fleet.json, bremen-b17.json, troops-1941.json; or the one key)
+//   node dist/air-record.mjs <out folder> [key]    (writes oahu.json, midway-fleet.json, bremen-b17.json, troops-1941.json, night-bremen.json; or the one key)
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { loadGame, saveGame } from '../../src/campaign/save';
@@ -33,6 +33,7 @@ import { airTicket, flyKinds, raidGroups, seaGround } from '../../src/battle/air
 import { bomberGuns, fighterGuns } from '../../src/battle/air/guns';
 import { seatsOf } from '../../src/campaign/bombers';
 import type { AirUnit, AirPlace } from '../../src/battle/air/types';
+import type { NightView } from '../../src/battle/air/night';
 import type { FieldTicket, ForceTicket, Side } from '../../src/battle/core/types';
 
 /** A grand campaign with Britain at the table, played until Britain is at war with Germany (tests/carriers.test.ts). */
@@ -151,6 +152,23 @@ interface TroopRaid { key: string; nat: string; foe: string; seed: number; turn:
 
 const TROOP_RAIDS: TroopRaid[] = [{ key: 'troops-1941', nat: 'GER', foe: 'SOV', seed: 7, turn: 28 }];
 
+/**
+ * A night raid flown as a battle (release 2, src/battle/air/night.ts; the owner, 25 December 2026, to "Fly the night
+ * raid"): the stand-in is the browser campaign's own British night raid on the target, its bombers Lancasters and its
+ * night fighters the single-seat Fw 190s that hunted over the burning cities in 1943 (Jagdgeschwader 300). The computer
+ * gives no order of the night's own, so the recording's player gives them, as a careful one would: a group that finds the
+ * red flares poor goes round for the green, and one a fighter or a searchlight has found corkscrews.
+ */
+interface NightRaid { key: string; target: string; when: { year: number; month: number }; title: string; date: string; latLon: [number, number]; cover: number; moon: number; bombers: string[]; defenders: string[]; models: Record<string, { ftr: string; bmr: string }> }
+
+const NIGHT_RAIDS: NightRaid[] = [
+  {
+    key: 'night-bremen', target: 'Bremen', when: { year: 1943, month: 9 }, title: 'The night raid on Bremen', date: 'October 1943', latLon: [53.08, 8.8], cover: 0.3, moon: 0.55,
+    bombers: ['101 Squadron', '44 Squadron', '617 Squadron', '9 Squadron'], defenders: ['Jagdgeschwader 300', 'Jagdgeschwader 301'],
+    models: { UK: { ftr: 'Spitfire', bmr: 'Lancaster' }, GER: { ftr: 'Fw190', bmr: 'He111' } },
+  },
+];
+
 const wars = new Map<string, string>();
 function troopTicketOf(R: TroopRaid, seed: number): FieldTicket<AirPlace> {
   const at = `${R.seed}:${R.turn}`;
@@ -214,6 +232,42 @@ function raidTicketOf(R: DayRaid, seed: number): FieldTicket<AirPlace> {
   t.title = R.title;
   t.date = R.date;
   return t;
+}
+
+/** The stand-in night raid's ticket, turned into the record's. */
+function nightTicketOf(R: NightRaid, seed: number): FieldTicket<AirPlace> {
+  const g = startOpen(createGame(7, 'UK'));
+  setWar(g, 'UK', 'GER');
+  g.seed = seed; g.flags.airBattles = 1;
+  flyKinds(['night']);
+  const at = raidTargets(g, 'night', 'UK').find((x) => planRaid(g, 'night', x.id, undefined, 'UK').place === R.target);
+  if (!at) throw new Error(`no night raid on ${R.target}`);
+  const { ticket, why } = airTicket(g, 'night', at.id, undefined, 'UK');
+  flyKinds([]);
+  if (!ticket) throw new Error(why ?? 'no ticket');
+  const t = ticket, place = t.place;
+  let b = 0, d = 0;
+  for (const x of t.att.forces) x.name = R.bombers[b++ % R.bombers.length];
+  for (const x of t.def.forces) x.name = R.defenders[d++ % R.defenders.length];
+  place.when = R.when;
+  place.models = R.models;
+  place.guns = Object.fromEntries(Object.entries(place.models).map(([n, k]) => [n, { ftr: fighterGuns(k.ftr, n, R.when), bmr: bomberGuns(k.bmr, n, R.when) }]));
+  place.cloud = { ...cloudOf(...mapPointOf(...R.latLon), R.when, t.seed), kind: 'cumulus', cover: R.cover, sky: skyWord(R.cover) };
+  place.dark = { ...place.dark!, moon: R.moon };
+  Object.assign(place, { lat: R.latLon[0], lon: R.latLon[1] });
+  t.title = R.title;
+  t.date = R.date;
+  return t;
+}
+
+/** What the recording's player tells the bombers of a night raid as it goes (NightRaid). */
+function nightOrders(s: AirSim, night: NightView, waited: Set<number>): void {
+  const red = night.flares.find((f) => f.colour === 'red');
+  for (const u of s.units) {
+    if (u.side !== 'att' || u.air !== 'bmr' || u.n <= 0) continue;
+    if (red && red.how === 'poor' && !waited.has(u.id)) { waited.add(u.id); s.command({ do: 'air:flares', units: [u.id], wait: true }, 'att'); }
+    if (u.contacts.length && (u.dropped || Math.hypot(u.x - SKY.target.x, u.y - SKY.target.y) > SKY.flakR + 1_000)) s.command({ do: 'air:corkscrew', units: [u.id] }, 'att');
+  }
 }
 
 /** The stand-in strike's game: the Home Fleet's carriers against the German Battle Fleet in harbour, or at sea. */
@@ -349,8 +403,8 @@ function skyOut(s: AirSim, me: Side, called: Record<number, string>): Record<str
 interface Fought { s: AirSim; t: FieldTicket<AirPlace>; views: Record<string, unknown>[] }
 
 /** One set piece fought out by the computer on both sides, recorded a view every `step` battle seconds. */
-function fight(P: SetPiece | DayRaid | TroopRaid, seed: number, step: number): Fought {
-  const t = 'byStrike' in P ? ticketOf(P, seed) : 'foe' in P ? troopTicketOf(P, seed) : raidTicketOf(P, seed);
+function fight(P: SetPiece | DayRaid | TroopRaid | NightRaid, seed: number, step: number): Fought {
+  const t = 'byStrike' in P ? ticketOf(P, seed) : 'moon' in P ? nightTicketOf(P, seed) : 'foe' in P ? troopTicketOf(P, seed) : raidTicketOf(P, seed);
   // The player's seat is the raider's, as in play; the computer flies both sides for the recording.
   t.att.human = true; t.def.human = false;
   const s = new AirSim(t, { show: true });
@@ -363,8 +417,10 @@ function fight(P: SetPiece | DayRaid | TroopRaid, seed: number, step: number): F
   // A raid on troops: each view of the sim carries the pieces changed since the one before, so those of the views not
   // recorded are gathered into the next that is (the latest state of each).
   const marks = new Map<number, unknown>();
+  const waited = new Set<number>();
   const take = (): void => {
     const v = s.view();
+    if (v.night) nightOrders(s, v.night, waited);
     events.push(...v.events);
     for (const p of v.marks?.pieces ?? []) marks.set(p.id, p);
     for (const e of v.events) if (e.what === 'contact' && contact === null) contact = e.t;
@@ -380,6 +436,7 @@ function fight(P: SetPiece | DayRaid | TroopRaid, seed: number, step: number): F
       breaking: { att: r3(s.nearBreak('att')), def: r3(s.nearBreak('def')) }, contact,
       ...((v as { ships?: unknown }).ships ? { ships: (v as { ships?: unknown }).ships } : {}), sky,
       ...(v.marks ? { marks: { ...v.marks, pieces: [...marks.values()] } } : {}),
+      ...(v.night ? { night: v.night } : {}),
     });
     events = [];
     marks.clear();
@@ -391,7 +448,14 @@ function fight(P: SetPiece | DayRaid | TroopRaid, seed: number, step: number): F
 }
 
 /** How well a fight shows the record (the recording takes the luckiest of a run of battles, not a changed rule). */
-function likeRecord(P: SetPiece | DayRaid | TroopRaid, f: Fought): number {
+function likeRecord(P: SetPiece | DayRaid | TroopRaid | NightRaid, f: Fought): number {
+  // A night raid: something of everything the night has (a group round for the green, a corkscrew, a group caught in the
+  // searchlights), most of the bombs down, and a loss or a few, as such a night had.
+  if ('moon' in P) {
+    const had = (what: string) => f.views.some((v) => (v.events as { what: string }[]).some((e) => e.what === what));
+    const o = f.s.outcome(), lost = f.s.units.reduce((a, u) => a + (u.side === 'att' ? u.n0 - u.n : 0), 0);
+    return (['air:round', 'air:corkscrew', 'air:lit'].filter(had).length) * 100 + Math.min(60, o.dropped) - Math.abs(lost - 5) * 4;
+  }
   // A raid on troops: the bombs and the passes both on the troops, and the hardest fight on the way.
   if ('foe' in P) { const o = f.s.outcome(); return o.dropped > 0 && (o.strafed ?? 0) > 0 ? f.s.units.reduce((a, u) => a + u.n0 - u.n, 0) : -1; }
   // A day raid: the bombs on the target and the hardest fight on the way (every aircraft lost, either side).
@@ -402,7 +466,7 @@ function likeRecord(P: SetPiece | DayRaid | TroopRaid, f: Fought): number {
   return P.kind === 'harbour' ? down('bb') * 10 + (big ? 15 : 0) + down('dd') + down('ca') : down('cv') * 10 + (big ? 5 : 0) + down('bb') + down('ca');
 }
 
-function record(P: SetPiece | DayRaid | TroopRaid, outDir: string, step = 1.0, tries = 60): void {
+function record(P: SetPiece | DayRaid | TroopRaid | NightRaid, outDir: string, step = 1.0, tries = 60): void {
   let best: Fought | null = null, bestScore = -1, bestSeed = 0;
   for (let k = 0; k < tries; k++) {
     const seed = 238 + k * 7919;
@@ -437,5 +501,5 @@ if (!process.env.VITEST) {
   const outDir = process.argv[2] ?? 'dist/air-record';
   mkdirSync(outDir, { recursive: true });
   const only = process.argv[3];
-  for (const P of [...PIECES, ...RAIDS, ...TROOP_RAIDS]) if (!only || P.key === only) record(P, outDir);
+  for (const P of [...PIECES, ...RAIDS, ...TROOP_RAIDS, ...NIGHT_RAIDS]) if (!only || P.key === only) record(P, outDir);
 }

@@ -7,12 +7,15 @@
 //   T2 every recording given, through the game's clock at x1 with the slower pace on, the opening film first, with the
 //      row off and on: how long each black stands (this machine's own time for the reckoning), nothing in view past the
 //      player's pace, the same aircraft fallen from the same groups, the meeting not flown past.
+//      And once more with every quiet stretch passed over with N (the row flyNextMoment): no fight and no bomb run under
+//      the black, as many aircraft fallen, and how much less there is to sit through.
 //   T3 what a hidden step leaves for the frame to play.
 //   T4 the Unreal side's lines, read from their source.
 // Usage: air_straight_in_test <Source/TheaterCommand> <recording.json>...
 
 #include "Battle/AirDesk.h"
 #include "Battle/AirFeed.h"
+#include "Battle/AirMoments.h"
 #include "Battle/AirShow.h"
 
 #include <algorithm>
@@ -118,14 +121,18 @@ namespace
 		std::vector<double> Wholes;   // each, whole
 		int Leaps = 0, Steps = 0;     // most hidden steps flown in one frame, and all of them
 		double StepsS = 0.0;          // what they truly cost here, seconds
+		int Presses = 0, FoughtDark = 0; // N where all is quiet; frames with a fight or a bomb run on and the black whole for it
+		double PassedT = 0.0;         // battle seconds passed over so
+		int Falls = 0;                // falls begun, by the show's own count
 		std::map<int, int> Fell;
 	};
 
 	/** The frames as AAirBattle::Tick takes them (FilmCuts, FilmStep, StraightOn), the film FilmS long. A hidden step is
 	 * taken to cost StepMs, so that every run of the test flies the same frames; what one truly cost here is told beside it.
-	 * SceneMs: the rest of a frame. */
+	 * SceneMs: the rest of a frame. bPresses: he passes every quiet stretch over with N (the row "flyNextMoment":
+	 * ReadMoments, PassQuiet, PassGoesOn and CalmNow). */
 	constexpr double StepMs = 1.5, SceneMs = 8.0;
-	Flown Fly(const AirFeed::Recording& Rec, bool bStraight, double FilmS)
+	Flown Fly(const AirFeed::Recording& Rec, bool bStraight, double FilmS, bool bPresses = false)
 	{
 		Flown Out;
 		AirShow::Show Show(Rec.Seed ? Rec.Seed : 238);
@@ -154,6 +161,15 @@ namespace
 		std::map<int, AirShow::Vec> Was;
 		std::map<int, bool> Down;
 		const auto Falls = [&]() { for (const AirShow::PlaneOut& P : Show.Planes()) if (P.bFalling && !Down[P.Key]) { Down[P.Key] = true; ++Out.Fell[P.Group]; } };
+		AirMoments::Book Moments;
+		const AirMoments::Field Over{ Rec.Board.TargetX, Rec.Board.TargetY, Rec.Board.TargetR, Rec.Board.FlakR, Scale };
+		bool bPassing = false;
+		double PassFrom = 0.0;
+		const auto Calm = [&](const AirFeed::Top& Is) { return Is.Contact < 0.0 || Is.bWinding || Is.bOver || Show.StrikeOn() ? 0.0 : AirMoments::CalmFor(Show.Groups(), Show.Planes(), Over); };
+		const auto GoesOn = [&](const AirFeed::Top& Is) {
+			if (bPassing && Calm(Is) < AirMoments::CalmLeft) { bPassing = false; Out.PassedT += Show.Shown() - PassFrom; }
+			return bPassing;
+		};
 		double FlyT = 0.0, GlideT = -1.0, BlackFor = 0.0, WholeFor = 0.0, Spent = 0.0, FilmEnd = -1.0;
 		bool bFlying = true;
 		while (T < EndT - 1e-9)
@@ -164,6 +180,7 @@ namespace
 			const auto FilmCuts = [&]() { return bStraight && bFlying && GlideT < 0.0 && Head.Contact < 0.0 && !Head.bOver && FlyT >= FilmS - Cut.OutS; };
 			Clock.bFlyover = bFlying && !FilmCuts();
 			Clock.bStrike = Show.StrikeOn();
+			Clock.bPass = GoesOn(Head);
 			std::string Tag;
 			const double Clocked = Clock.Step(Real, Head, Scale, Tag);
 			if (Clocked <= 0.0 && Head.bOver) break;
@@ -177,12 +194,13 @@ namespace
 			TakeTo(T);
 			Show.Advance(T);
 			Falls();
+			const bool bPassed = bPassing;
 			const double Began = Now();
 			int Steps = 0;
 			while (Cut.Hurries() && Steps * StepMs < AirDesk::TimeCut::HurryS * 1000.0)
 			{
 				const AirFeed::Top& At = Reach(T);
-				if (At.bOver || (At.Contact >= 0.0 && !At.bWinding) || Show.StrikeOn() || T >= EndT - 1e-9) break;
+				if (At.bOver || (At.Contact >= 0.0 && !At.bWinding && !GoesOn(At)) || Show.StrikeOn() || T >= EndT - 1e-9) break;
 				const bool bNear = At.Contact < 0.0 && Taken > 0 && Rec.Views[Taken - 1].Head.Contact >= 0.0; // (Desk::MeetsAt)
 				const double Next = std::min(EndT, T + (bNear ? AirDesk::TimeCut::HurryNear : AirDesk::TimeCut::HurryStep));
 				Cut.Flew(Next - T, Scale);
@@ -192,6 +210,16 @@ namespace
 				Show.Advance(T);
 				Falls();
 				++Steps;
+			}
+			if (bPresses && !bFlying)
+			{
+				Moments.Read({}, Show.Shown(), -1);
+				Moments.Rest(bPassing ? 0.0 : Calm(Reach(T)), AirMoments::UnderFlak(Show.Groups()), Show.Shown());
+				if (Moments.Quiet()) { bPassing = true; PassFrom = Show.Shown(); ++Out.Presses; }
+				if (Steps && bPassed && !Reach(T).bWinding)
+				{
+					for (const auto& [Id, G] : Show.Groups()) Out.FoughtDark += G.Doing == AirShow::Act::Fight || G.Run > 0.0 ? 1 : 0;
+				}
 			}
 			Spent = Steps * StepMs / 1000.0;
 			Out.StepsS += Steps ? Now() - Began : 0.0;
@@ -226,6 +254,7 @@ namespace
 		}
 		if (BlackFor > 0.0) { Out.Blacks.push_back(BlackFor); Out.Wholes.push_back(WholeFor); }
 		Out.EndT = T;
+		Out.Falls = Show.Checked().Falls;
 		return Out;
 	}
 
@@ -265,6 +294,14 @@ namespace
 			const bool bWholeRaid = Rec.Views.back().Head.bOver;
 			Check(std::fabs(Off.EndT - On.EndT) < 1e-6 && (Off.Fell == On.Fell || !bWholeRaid), Rec.Key + ": the same battle seconds flown and the same aircraft fallen from the same groups", Num(On.EndT, 1) + " battle seconds; fallen by group " + ByGroup(Off.Fell) + " and " + ByGroup(On.Fell));
 			if (On.MetAt >= 0.0) Check(On.MetSeen <= On.MetAt + 1.0, Rec.Key + ": the meeting is not flown past by more than a battle second", "met at " + Num(On.MetAt, 1) + ", noticed at " + Num(On.MetSeen, 1));
+			// (and N where all is quiet, the row "flyNextMoment")
+			const Flown N = Fly(Rec, true, FilmS, true);
+			double Whole = 0.0;
+			for (const double B : N.Blacks) Whole = std::max(Whole, B);
+			std::printf("    N:   %d presses pass %s battle seconds over, %s real seconds fewer to sit through, blacks %s\n", N.Presses, Num(N.PassedT, 0).c_str(), Num(On.RealS - N.RealS, 0).c_str(), Said(N.Blacks, N.Wholes).c_str());
+			Check(N.FoughtDark == 0 && Whole < 2.5, Rec.Key + ": N passes no fight and no bomb run over, and its blinks are as short", std::to_string(N.FoughtDark) + ", " + Num(Whole, 2) + " s");
+			Check(std::fabs(N.EndT - On.EndT) < 1e-6 && (N.Falls == On.Falls || !bWholeRaid), Rec.Key + ": with N too the same battle is flown and as many aircraft fall", std::to_string(N.Falls) + " and " + std::to_string(On.Falls));
+			Check(N.Presses > 0 || std::fabs(N.RealS - On.RealS) < 1e-6, Rec.Key + ": never pressed, nothing is any different");
 			if (On.MetAt >= 0.0 && Off.ToFight >= 0.0) Check(On.ToFight >= 0.0 && On.ToFight < Off.ToFight, Rec.Key + ": the fight comes sooner after the film", Num(Off.ToFight, 1) + " s before, " + Num(On.ToFight, 1) + " s now");
 		}
 	}
@@ -301,9 +338,11 @@ namespace
 		const size_t Film = Battle.find("S.Clock.bFlyover = S.bFlying;\n\tif (FilmCuts())\n"), Clock = Battle.find("double Clocked = S.Clock.Step("), Cut = Battle.find("S.Cut.Step(Clocked"), Away = Battle.find("\tFilmStep();"),
 			Run = Battle.find("const double Run = S.bPaceEase"), Show = Battle.find("S.Show.Advance(S.BattleT);"), On = Battle.find("\tStraightOn();"), Play = Battle.find("\tPlayEffects();");
 		Check(Film < Clock && Clock < Cut && Cut < Away && Away < Run && Run < Show && Show < On && On < Play && Play != std::string::npos, "in the tick's order: the film's end told to the clock, the cut, the film put away, the show's own step, the hidden rest, then the effects");
-		Check(Count(Hud, "if (!S.bStraightIn || !S.bFlying || S.GlideT >= 0.0)") == 1 && Count(Hud, "if (!S.bStraightIn || !S.Cut.Hurries())") == 1 && Count(Hud, "return S.bStraightIn && S.bFlying && S.GlideT < 0.0 && Head.Contact < 0.0 && !Head.bOver && (S.bFilmCut || S.FlyT >= S.Fly.Length() - S.Cut.OutS);") == 1,
+		Check(Count(Hud, "if (!S.bStraightIn || !S.bFlying || S.GlideT >= 0.0)") == 1 && Count(Hud, "if (!S.bStraightIn || !S.Cut.Hurries())") == 1 && Count(Hud, "return S.bStraightIn && S.bFlying && S.GlideT < 0.0 && Head.Contact < 0.0 && !S.Desk.AtTheLights() && !Head.bOver && (S.bFilmCut || S.FlyT >= S.Fly.Length() - S.Cut.OutS);") == 1,
 			"with the row off none of the three does anything");
 		Check(Count(Battle, "if (S.FlyT < S.Fly.Length() || FilmCuts())") == 1 && Count(Battle, "S.bFilmCut = true;") == 1 && Count(Battle, "if (!FilmCuts())") == 1, "the film keeps its last pose while it goes dark; a key ends it into the blink, or into the short glide where they have met");
+		Check(Count(Battle, "S.Clock.bPass = PassGoesOn();") == 1 && Battle.find("S.Clock.bPass = PassGoesOn();") < Clock && Count(Hud, "(Head.Contact >= 0.0 && !Head.bWinding && !PassGoesOn())") == 1 && Count(Hud, "if (S.bPassing && CalmNow() < AirMoments::CalmLeft)") == 1 && Count(Hud, "S.bPassing = true;") == 1 && Count(State, "bool bPassing = false;") == 1,
+			"a quiet stretch is passed over only after N, and asked about before every step of it");
 		Check(Count(Screen, "if (!S.Cut.Straight())") == 1 && Count(Screen, "if (S.bStraightIn && S.Cut.Cover() > 0.0)") == 1, "the screen draws the black alone, over the film's frame too");
 	}
 }
