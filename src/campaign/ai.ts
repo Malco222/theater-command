@@ -75,6 +75,7 @@ import { TWO, longestWaiting, remnant, twoOceansOn } from './twooceans';
 import { blunted } from './wornout';
 import { waitsForStorm } from './stormwait';
 import { noScript, rivalMuster } from './noscript';
+import { openFrontFor } from './openfront';
 
 const PLAN = plan as unknown as Record<string, PlanPhase[] | string>;
 
@@ -4562,6 +4563,9 @@ function advance(g: Game, nat: string, enemies: Set<string>, wave: number, door:
   const atFront = new Uint8Array(N);
   const noRoomForDivision = (r: Region): boolean => !roomForDivision(g, r, nat, placed(g, r, nat).length);
   const q: number[] = [];
+  const movesOnly = openFrontFor(g, nat);
+  // (Release 2, staffchecks.ts: a dummy army of the player's that this staff takes for an army faces it as an army does.)
+  const dummies = movesOnly ? rubberSeen(g, nat) : null;
   for (const r of g.regions) {
     // An army closes up to its own front, not to an ally's. Overseas the allies share one front.
     // A side theatre where the nation has a plan of its own is no front of the main army's: nobody is railed there.
@@ -4571,6 +4575,9 @@ function advance(g: Game, nat: string, enemies: Set<string>, wave: number, door:
     for (const j of r.nb) {
       const t = g.regions[j];
       if (!enemies.has(ctl(g, t)) || !atWar(g, nat, ctl(g, t)) || halt.has(t.name)) continue; // a sector under a halt order draws no one
+      // (Armies go where they can advance, release 2, openfront.ts: nor does empty ground beyond the army's stores, which it
+      // may not enter. Where enemy troops stand on such ground the army faces them as before. Nothing with that switch off.)
+      if (movesOnly && pastStores(g, nat, t) && !hostileUnits(g, t, nat).length && !dummies!.has(j)) continue;
       if (t.fort && t.fort.vs.includes(r.owner) && t.fort.lv >= 2 && worksAgainst(g, t, nat)) walled = true; else open = true;
     }
     if (open) atFront[r.id] = 1;

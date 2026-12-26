@@ -81,7 +81,7 @@ describe('the picture steps of the oil lane that a closed sea stops say what the
     says('Beside it the buttons BACK ON PATROL OVER THAT SEA and THE MOBILE FLEET');
     expect((TC().page('oil') as unknown as { note: string }).note.split('\n')[1]).toBe('Full, they would hold 760.7 at this month\'s rate of use.');
     says('Under the headline, its second line: "Full, they would hold 760.7 at this month\'s rate of use."');
-    const kept = 'Aircraft burn 8.2 a month. Three air groups on patrol have had nothing to fly at since last month, but their patrol covers the Luzon Strait and the Yellow Sea, which your shipping lanes cross and the enemy contests: they are left up. A group you order to REST AND REFIT, on its own page, burns a quarter of its oil and flies nothing.';
+    const kept = 'Aircraft burn 8.2 a month. Three air groups on patrol have had nothing to fly at since last month, but their patrol covers the Luzon Strait and the Yellow Sea, which your shipping lanes cross and the enemy contests: they are left up. A group you order to REST AND REFIT, on its own page, flies nothing, and from the month after burns a quarter of its oil.';
     const up = rows.find((r) => r.lines.join(' ').startsWith('Aircraft burn'))!;
     expect([up.title, up.lines.join(' ').trim(), up.buttons]).toEqual(['Where it goes', kept, []]);
     says(`an entry "Where it goes" reads: "${kept}"`);

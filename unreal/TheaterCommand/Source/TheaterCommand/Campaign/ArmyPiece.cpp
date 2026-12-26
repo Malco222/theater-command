@@ -1787,7 +1787,7 @@ void AArmyPiece::SetSelected(bool bInSelected)
 {
 	bSelected = bInSelected;
 	ShowRing();
-	if (!bMarching)
+	if (!bMarching && !bFighting)
 	{
 		SetActorLocation(Shown(HomeLocation()));
 	}
@@ -1802,7 +1802,7 @@ void AArmyPiece::SetHovered(bool bInHovered)
 void AArmyPiece::SetRestLocation(const FVector& Location)
 {
 	RestLocation = Location;
-	if (!bMarching)
+	if (!bMarching && !bFighting) // (release 2, tc.Map.TrueFight: its flag is with those who fight, and comes back with them)
 	{
 		SetActorLocation(Shown(HomeLocation()));
 	}
@@ -1847,6 +1847,7 @@ void AArmyPiece::Carry(const FVector& GroundPoint)
 	{
 		CutWalk(); // (release 2, tc.Map.TrueArmies: taken up while it was on the road: its troops are where they were sent)
 	}
+	bFighting = false; // (release 2, tc.Map.TrueFight: taken up while they fought)
 	bMarching = false;
 	if (WakeLingers >= 0.0)
 	{
@@ -1901,6 +1902,7 @@ void AArmyPiece::MarchAlong(const TArray<FVector>& Waypoints, bool bInRemoveOnAr
 		return;
 	}
 	CutWalk(); // (release 2, tc.Map.TrueArmies: sent on before its troops were in)
+	bFighting = false;
 	Route = Waypoints;
 	bInHand = false; // (set down, or sent on her way)
 	// (Release 2, a fleet under way: a march, or a sail corner to corner, is no course of her own. SailCourse sets it after.)
