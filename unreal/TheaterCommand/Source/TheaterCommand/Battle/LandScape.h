@@ -389,6 +389,22 @@ namespace LandScape
 		/** Whether a crop is townsfolk's gardens: their rows run the plots' length, square to the parcel's grain, and stand on
 		 * the rules' open ground as in its fields. */
 		virtual bool IsGarden(int /*Crop*/) const { return false; }
+		/**
+		 * The yards between a suburb's houses (on trial, "yards"; else its village ground is one green): what lies in rows in
+		 * their beds, the way it runs (radians from east) and the metres to the bed's edge; where nothing does, how much rank
+		 * grass covers the ground and how much of that is pale awns (0 to 1); and in a dirt street the metres from its middle,
+		 * less than nothing on one side, and half the width of its cart way (0: none is drawn). False: none of its yards.
+		 */
+		struct Yarded
+		{
+			LandField::Lies Lie = LandField::Lies::None;
+			double Angle = 0.0, Edge = 99.0;
+			double Cover = 0.0, Awns = 0.0;
+			double Cart = 99.0, CartHalf = 0.0;
+		};
+		virtual bool SuburbAt(const Spot& /*S*/, Yarded& /*Out*/) const { return false; }
+		/** Whether it has any (SuburbAt is not asked else). */
+		virtual bool Yards() const { return false; }
 		/** Whether a parcel of this crop is cut into strips that lie each their own way: then LiesAt is asked at every place. */
 		virtual bool LiesInStrips(int /*Crop*/) const { return false; }
 		/** What lies in rows at a place, and the way they run (Angle, radians from east: the parcel's grain when asked). */
