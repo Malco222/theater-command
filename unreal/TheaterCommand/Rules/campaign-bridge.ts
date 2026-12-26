@@ -263,7 +263,7 @@ import { fedHalf, fedPlan, savedAlready } from './moves-fed';
 import { heldAct, heldHalf, heldMonth, heldTip } from './moves-held';
 import { looseWords, openRings, ringHalf, ringMonth, shutRing, storesWords, type OpenRing } from './moves-ring';
 import { eachOnce, nobodyFrees, onceInAMonth, watchersMonth } from './world-news';
-import { landingRow, wayAct, wayHalf, wayMoney } from './moves-way';
+import { landingRow, wayAct, wayHalf, wayMoney, wayOffer } from './moves-way';
 import { planReserves, reservesOf, sendNewCorps } from '../../../src/campaign/reserves';
 import { coastPage } from './coast-page';
 import { everyMonthRow, movesAct, movesPage, movesRow, sendKept, sendMonth, type PageHalf } from './moves-page';
@@ -11096,7 +11096,10 @@ function goalRow(s: Game, me: Nation): TodoRow | null {
     if (ashore && me.atWar.length) {
       // (The playtest's America: 83 corps at home in 1945, for want of knowing what its ships carry.)
       const home = s.corps.filter((c) => c.nat === me.id && !c.dead && c.kind !== 'fort' && (s.regions[c.reg].first ?? s.regions[c.reg].owner) === me.id && !s.regions[c.reg].overseas).length;
-      return { k: 'page:goals', t: 'OBJECTIVE: AN ARMY ASHORE', tip: `${head} ${ashore.label} is still to come. ${home === 1 ? 'One corps stands' : `${home} corps stand`} at home, and your ships carry ${me.sealift} a month. Troopships, ordered in ${orderDoor()}, carry more.`, chore: 1, offer: true, said: `an army of yours is still to go ashore (${orderDoor()} has the troopships)` };
+      // (The second night of whole campaigns, 26 December 2026: this row stood for 24 months of Canada's war and opened the
+      // page of goals, where nothing can be pressed, while MOVE THE ARMY had a crossing that one press makes the plan.)
+      const way = wayOffer(s);
+      return { k: way ? 'page:moves' : 'page:goals', t: 'OBJECTIVE: AN ARMY ASHORE', tip: `${head} ${ashore.label} is still to come. ${home === 1 ? 'One corps stands' : `${home} corps stand`} at home, and your ships carry ${me.sealift} a month. Troopships, ordered in ${orderDoor()}, carry more.${way ? ` ${way}` : ''}`, chore: 1, offer: true, said: `an army of yours is still to go ashore (${orderDoor()} has the troopships)` };
     }
     return null; // (a war in hand, or ground to win back: the map says it)
   }

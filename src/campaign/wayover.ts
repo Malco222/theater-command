@@ -342,9 +342,10 @@ function read(g: Game, me: string, told: Told[]): WayOver[] {
   // (One harbour gathers one force. Where the ways to two enemies start from the same quay they are the same corps on the
   // same ships, and the second is the first again under another name: America of September 1943 was shown THE WAY TO
   // ITALY under THE WAY TO GERMANY, by Friesland and nine marches on to Rome. The way he has named stays, then the
-  // greater enemy's.)
+  // greater enemy's. A beach from which roads lead to two enemies names both ways as his plan: Canada of May 1941, played by
+  // hand, had one crossing on the page twice, with the same presses, "11 marches from Rome" the second time.)
   const ways = out.sort((a, b) => Number(b.planned) - Number(a.planned) || Number(b.ashore > 0) - Number(a.ashore > 0));
-  return ways.filter((w, i) => w.planned || !ways.slice(0, i).some((v) => v.quay === w.quay));
+  return ways.filter((w, i) => !ways.slice(0, i).some((v) => v.quay === w.quay));
 }
 
 /**

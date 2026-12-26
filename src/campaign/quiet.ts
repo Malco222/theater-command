@@ -202,7 +202,8 @@ export const QUIET_ROWS: QuietRowClass[] = [
   // (Release 2, aims.ts: the row of his next aim stands for months. A run stops when the aim is won, left or newly
   // set, and the doorway says that from the news's own lines; the row itself never stops one.)
   { id: 'aim', k: '^page:goals$', t: '^(NEXT AIM: |YOUR NEXT AIM$)', key: null, by: 'there', why: '' },
-  { id: 'step', k: '^page:goals$', t: '', key: 'goal', by: 'title', why: '{t}.' },
+  // (An army still to go ashore opens MOVE THE ARMY where his staff sees a crossing for it: every title of these says goal or objective.)
+  { id: 'step', k: '^page:(goals|moves)$', t: '(OBJECTIVE|YOUR GOAL)', key: 'goal', by: 'title', why: '{t}.' },
   // (Anything else, and any row a later build adds: told once, the month it comes.)
   { id: 'other', k: '', t: '', key: 'list', by: 'title', why: 'New on your list: {t}.' },
 ];

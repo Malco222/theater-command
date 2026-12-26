@@ -110,7 +110,7 @@ describe('the picture steps of The way to an enemy overseas say what the rules g
     says('PACIFIC FLEET, headed "Patrolling the waters off the Kuriles"');
     for (const part of ['Your admirals sent the Pacific Fleet into the waters off the Kuriles', 'Your admirals: it stands off the Kuriles, off the beach your army means to land on.']) { expect(fp.note).toContain(part); says(`"${part}"`); }
     const [row] = way().rows;
-    expect(row.lines[1]).toBe('You can see nobody at Kushiro.');
+    expect(row.lines[1]).toBe('You can see nobody at Kushiro. This force would get ashore, and what comes after could go either way.');
     says(`second line now reads "${row.lines[1]}"`);
     says(`its third "${row.lines[2]}"`);
     expect(row.tones[3]).toBe('amber');

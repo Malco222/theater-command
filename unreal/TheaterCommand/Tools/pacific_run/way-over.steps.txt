@@ -57,7 +57,8 @@ end-month		does
 # the Kuriles, off the beach your army means to land on."
 close
 open-page	fleet:39
-# 010 and 011: Esc, and MOVE THE ARMY again. The entry's second line now reads "You can see nobody at Kushiro.", its
+# 010 and 011: Esc, and MOVE THE ARMY again. The entry's second line now reads "You can see nobody at Kushiro. This
+# force would get ashore, and what comes after could go either way.", its
 # third "Five corps would go: XX Corps, XXIII Corps, XXI Corps, XXII Corps and XIX Corps. Two corps stand at Honolulu,
 # three are on the way. Your ships carry eight corps a month.", its fourth, in amber, "Japanese fighters hold the sky
 # over Kushiro, and no invasion fleet can cross under them. Win the sky there first."

@@ -44,16 +44,21 @@ function where(s: Game, w: WayOver): string {
     : `From ${at(s, w.beach)} a road leads to ${cap}, ${count(w.hops, 'march', 'marches')} on. It is ${seas}, and the crossing your ships can make most safely.`;
 }
 
+/** What his staff expects of a force that would not hold what it takes. */
+const THROWN = 'to be thrown back into the sea within three months';
 /** Who holds the beach, as far as he can see, and what his staff gives a landing by this force. */
 function beach(s: Game, w: WayOver): { text: string; tone: string } {
   const b = at(s, w.beach);
   if (!w.seen) return { text: `You cannot see who holds ${b}. Aircraft based near it or agents would show you before you sail.`, tone: 'amber' };
-  if (!w.foes) return { text: `You can see nobody at ${b}.`, tone: '' };
+  // (The whole campaigns' second night, 26 December 2026: Canada's three corps for Jutland stood in the West Country under
+  // YOUR LANDING IS TOO WEAK and "You can see nobody at Jutland", and LAND 3 CORPS NOW beside it said no more. What the
+  // staff expects of the months after an empty beach is said as it is of a held one.)
+  if (!w.foes) return { text: `You can see nobody at ${b}.${w.after === 'even' ? ' This force would get ashore, and what comes after could go either way.' : w.after === 'lost' ? ` This force would get ashore, and your staff expects it ${THROWN}${w.second ? ' if it lands alone' : ''}.` : ''}`, tone: w.after === 'lost' && !w.second ? 'amber' : '' };
   const holds = `${upFirst(corpsN(w.foes))} ${w.foes === 1 ? 'holds' : 'hold'} ${b}, about ${count(Math.max(1, Math.round(w.weight)), 'division')}.`;
   const odds = w.chance === null ? '' : w.chance >= 0.95 ? ' This force would all but certainly get ashore' : w.chance < 0.05 ? ' This force would have no chance against them' : ` Your staff gives this force a chance of about ${pct(w.chance)}% of getting ashore`;
   // (The odds of a sure thing have the force for their subject, the others his staff: whose view the rest is, is said again.)
   const it = w.chance !== null && w.chance >= 0.95 ? 'and your staff expects it' : 'and expects it';
-  const then = w.after === 'holds' ? `, ${it} to hold what it takes.` : w.after === 'even' ? ', and what comes after could go either way.' : w.after === 'lost' ? `, ${it} to be thrown back into the sea within three months${w.second ? ' if it lands alone' : ''}.` : '.';
+  const then = w.after === 'holds' ? `, ${it} to hold what it takes.` : w.after === 'even' ? ', and what comes after could go either way.' : w.after === 'lost' ? `, ${it} ${THROWN}${w.second ? ' if it lands alone' : ''}.` : '.';
   return { text: `${holds}${odds}${odds ? then : ''}`, tone: (w.chance ?? 1) < WAYOVER.win || (w.after === 'lost' && !w.second) ? 'amber' : '' };
 }
 
@@ -198,7 +203,7 @@ function wayRow(s: Game, up: boolean, w: WayOver): PageRow {
     const go = there.length && !w.barred ? landReady(s, w.quay, w.beach, ghostsOf(s, s.human)) : null;
     if (go) buttons.push({
       label: `LAND ${go.corps.length} CORPS NOW`, act: `strike:l${w.quay}.${w.beach}`, ok: up,
-      tip: up ? `Sends ${go.corps.length === 1 ? 'this corps' : `these ${inWords(go.corps.length)} corps`} over the sea to ${at(s, w.beach)} now: ${listed(s.corps.filter((c) => !c.dead && go.corps.includes(c.id)).map((c) => c.name))}. ${!w.seen ? `You cannot see who holds ${at(s, w.beach)}, so nobody can give you the odds.` : go.foes ? `The fight for the beach is decided at once: a chance of about ${pct(go.chance)}%.` : 'You can see nobody there today.'}` : NOT_UP,
+      tip: up ? `Sends ${go.corps.length === 1 ? 'this corps' : `these ${inWords(go.corps.length)} corps`} over the sea to ${at(s, w.beach)} now: ${listed(s.corps.filter((c) => !c.dead && go.corps.includes(c.id)).map((c) => c.name))}. ${!w.seen ? `You cannot see who holds ${at(s, w.beach)}, so nobody can give you the odds.` : go.foes ? `The fight for the beach is decided at once: a chance of about ${pct(go.chance)}%.` : 'You can see nobody there today.'}${w.after === 'lost' ? ` Your staff expects ${go.corps.length === 1 ? 'it' : 'them'} ${THROWN}${w.second ? ' unless a second wave follows' : ''}.` : ''}` : NOT_UP,
     });
     if (w.better) buttons.push({ label: `PLAN FOR ${s.regions[w.better.beach].name.toUpperCase()} INSTEAD`, act: `moves:way:${w.better.quay}.${w.better.beach}`, ok: up, tip: up ? `Your staff would rather land at ${at(s, w.better.beach)}, from ${at(s, w.better.quay)}${w.better.chance === null ? '' : `: a chance of about ${pct(w.better.chance)}% of getting ashore, against ${pct(w.chance ?? 0)}% here`}. The press names it as your plan and sends the corps there.` : NOT_UP });
     if (n) buttons.push({ label: `SEND ${n} MORE CORPS`, act: `moves:way:${w.quay}.${w.beach}`, ok: up, tip: up ? `Orders ${n === 1 ? 'the corps' : `the ${inWords(n)} corps`} of the force that ${n === 1 ? 'has' : 'have'} no order yet to ${q}.` : NOT_UP });
@@ -269,7 +274,7 @@ export function landingRow(s: Game, up: boolean): LandingRow | null {
   if (waits) return { ...page, t: `YOUR LANDING WAITS FOR THE ${waits}`, said: `your landing at ${to} waits for the ${waits.toLowerCase()} (MOVE THE ARMY)`, tip: `${stand} ${sea}${sky ? ` ${sky}` : ''}${couldUse(s, w)} ${desks(s, true)}${more} ${open}` };
   // (Thrown back if it lands alone, and there is a second wave to be had: the press that gathers it is on the page.)
   if (w.second && alone) return { ...page, t: 'YOUR LANDING NEEDS A SECOND WAVE', said: `your landing at ${to} needs a second wave (MOVE THE ARMY)`, tip: `${stand} ${look} ${wave(s, w)}${more} Open MOVE THE ARMY to gather it.` };
-  if ((w.chance !== null && w.chance < WAYOVER.win) || (w.after === 'lost' && !w.second)) return { ...page, t: 'YOUR LANDING IS TOO WEAK', said: `your landing at ${to} is too weak (MOVE THE ARMY)`, tip: `${stand} ${look}${more} ${open}` };
+  if ((w.chance !== null && w.chance < WAYOVER.win) || (w.after === 'lost' && !w.second)) return { ...page, t: 'YOUR LANDING IS TOO WEAK', said: `your landing at ${to} is too weak (MOVE THE ARMY)`, tip: `${stand} ${look}${couldUse(s, w)}${more} ${open}` };
   const t = `THE LANDING AT ${to.toUpperCase()} IS READY`;
   return {
     k: `siege:${w.quay}`, cls: 'landing', first: true, t: t.length <= TITLE ? t : 'YOUR LANDING IS READY', said: `your landing at ${to} is ready`,
