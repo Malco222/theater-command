@@ -893,6 +893,24 @@ namespace
 		// screen only: no rule of the battle. Off here; -TheaterLandRuleCorpsNames turns it on for a run,
 		// -TheaterLandNoCorpsNames off.)
 		{ TEXT("corpsnames"), TEXT("Big battles: one name for each corps"), TEXT("In a battle where a side has 13 units or more, the units of one corps that lie beyond the edge of your view share one name plate with the corps' name and how many they are, and so do units far off whose names would lie against each other. Look that way or come closer and each division has its own name again. Point at a corps' plate to read who is under it; click one of your own to take them all in hand, twice to go and look at them. A unit that is running, losing or shaken always keeps its own name. Off: every unit has its own name plate at all times. The screen only: no result changes."), TEXT("TheaterLandNoCorpsNames"), false, TEXT("TheaterLandRuleCorpsNames") },
+		// (release 2, 26 December 2026, for Brian's words of 26 December 00:26Z, "make it fun and easy to play and UI, make it
+		// smoother, faster, and cleaner to play, make it more realistic, and dramatic battles": in a battle on land, in the
+		// air and at sea his bars, cards, map and name plates stood over the picture from the first minute to the last, also
+		// while he only watched. With this they fade away once he has touched nothing for seven seconds while the battle runs,
+		// the pointer with them, and come back in a fifth of a second with the mouse, a key or a click; that click does
+		// nothing else (ScreenRest, one clock for the three screens). What calls him stays: the line of the key N, torpedoes
+		// at his ships, a question, the pause, the result. Never in a run nobody watches (pictures, steps, clips: ScreenRestRule.h),
+		// unless asked by name. The screen only: no rule of the battle. Off here; -TheaterLandRuleStepBack turns it on for a
+		// run, -TheaterLandNoStepBack off.)
+		{ TEXT("stepback"), TEXT("The screen steps aside while you watch"), TEXT("In a battle on land, in the air or at sea, the buttons, cards, maps and name plates fade away once you have touched nothing for seven seconds, so you watch the battle like a film. Move the mouse, press a key or click and all of it is back at once; that click does nothing else. News that needs you stays on the screen, and so do a question, a pause and the result. Off: they stay on the screen all the time. The screen only: no result changes."), TEXT("TheaterLandNoStepBack"), false, TEXT("TheaterLandRuleStepBack") },
+		// (release 2, 26 December 2026, for the same words of Brian's: three battles seen from where the general's view opens
+		// had a fight of his own in the picture 98, 0 and 0 seconds of a hundred at the slowest pace, because an army that
+		// advances walks out of a view that stands still. With this the view follows his men by itself while he touches
+		// nothing: slowly, at the height and the angle he left it, to the fight that matters most, and it stands still while
+		// that one is well in the picture (LandKeepUp; 96, 98 and 94 seconds of a hundred in the same battles). Any move of
+		// his own takes the view back, and the key J (LOCK ON with no unit in hand) lets go of it or begins it again. The view
+		// only: no rule of the battle. Off here; -TheaterLandRuleKeepUp turns it on for a run, -TheaterLandNoKeepUp off.)
+		{ TEXT("keepup"), TEXT("Your view keeps up with the battle"), TEXT("In a land battle the view follows your men by itself while you touch nothing: slowly, from the height you left it, to the fight that matters most. Move the view yourself and it is yours again; the key J, or LOCK ON with no unit in hand, sends it back to the fighting. LOCK ON is lit while the view keeps up. Off: the view stays where you left it, and the armies walk out of it. The view only: no result changes."), TEXT("TheaterLandNoKeepUp"), false, TEXT("TheaterLandRuleKeepUp") },
 		// (release 2, 24 December 2026: the same for the battles in the air, for the same words of Brian's. What wins the raid
 		// and how it stands under the bar at the top, the orders of the squadron in hand in one row with their keys, a card for
 		// each of the player's squadrons, a small map of the sky, the dispatches gathered, a sentence for the button under the

@@ -6,6 +6,7 @@
 #include "Battle/AirHudWords.h"
 #include "Battle/AirShipStay.h"
 #include "Battle/LandLive.h"
+#include "Battle/ScreenRestRule.h"
 #include "Brushes/SlateColorBrush.h"
 #include "Engine/Texture2D.h"
 #include "Fonts/CompositeFont.h"
@@ -119,6 +120,13 @@ namespace
 	const FLinearColor Ahead = FLinearColor(FColor::FromHex(TEXT("A9C08A"))); // (his side ahead: a quiet green, the land map's leaf)
 	constexpr double FootIn = 18.0, FootUnder = 10.0, CardH = 46.0, OrderH = 28.0, ColumnW = 208.0, MapH = 104.0;
 
+	/** An ink with so much of it left (at 1 the same ink). */
+	FLinearColor WithLeft(FLinearColor Ink, float Left)
+	{
+		Ink.A *= Left;
+		return Ink;
+	}
+
 	/**
 	 * The pens of the plainer screen's own parts. The engine is never handed a box with no area, words with no letter or
 	 * a line with no length by them (it stops the game: "RenderBatch.NumIndices > 0").
@@ -128,11 +136,13 @@ namespace
 		const FGeometry& Geometry;
 		FSlateWindowElementList& Out;
 		int32 Base;
+		/** What is left of every ink, 0 to 1 (his screen on its way aside, the row stepback). */
+		float Left;
 		float Scale;
 		TSharedRef<FSlateFontMeasure> Measure;
 
-		FAirPens(const FGeometry& InGeometry, FSlateWindowElementList& InOut, int32 InBase)
-			: Geometry(InGeometry), Out(InOut), Base(InBase), Scale(FMath::Max(InGeometry.GetAccumulatedLayoutTransform().GetScale(), 0.01f)),
+		FAirPens(const FGeometry& InGeometry, FSlateWindowElementList& InOut, int32 InBase, float InLeft = 1.0f)
+			: Geometry(InGeometry), Out(InOut), Base(InBase), Left(InLeft), Scale(FMath::Max(InGeometry.GetAccumulatedLayoutTransform().GetScale(), 0.01f)),
 			Measure(FSlateApplication::Get().GetRenderer()->GetFontMeasureService())
 		{
 		}
@@ -143,9 +153,9 @@ namespace
 		void Fill(double X, double Y, double Wd, double Ht, const FLinearColor& Ink, int32 Layer) const
 		{
 			static const FSlateColorBrush Whole(FLinearColor::White);
-			if (Wd > 0.05 && Ht > 0.05 && Ink.A > 0.004f)
+			if (Wd > 0.05 && Ht > 0.05 && Ink.A * Left > 0.004f)
 			{
-				FSlateDrawElement::MakeBox(Out, Base + Layer, Geometry.ToPaintGeometry(FVector2D(Wd, Ht), FSlateLayoutTransform(FVector2D(X, Y))), &Whole, ESlateDrawEffect::None, Ink);
+				FSlateDrawElement::MakeBox(Out, Base + Layer, Geometry.ToPaintGeometry(FVector2D(Wd, Ht), FSlateLayoutTransform(FVector2D(X, Y))), &Whole, ESlateDrawEffect::None, WithLeft(Ink, Left));
 			}
 		}
 		/** A box with an edge a unit wide round its inside. */
@@ -156,9 +166,9 @@ namespace
 		}
 		void Write(const FString& Words, double X, double Y, const FSlateFontInfo& Face, const FLinearColor& Ink, int32 Layer) const
 		{
-			if (!Words.TrimStartAndEnd().IsEmpty() && Ink.A > 0.004f)
+			if (!Words.TrimStartAndEnd().IsEmpty() && Ink.A * Left > 0.004f)
 			{
-				FSlateDrawElement::MakeText(Out, Base + Layer, Geometry.ToPaintGeometry(FVector2D(1400.0, 60.0), FSlateLayoutTransform(FVector2D(X, Y))), Words, Face, ESlateDrawEffect::None, Ink);
+				FSlateDrawElement::MakeText(Out, Base + Layer, Geometry.ToPaintGeometry(FVector2D(1400.0, 60.0), FSlateLayoutTransform(FVector2D(X, Y))), Words, Face, ESlateDrawEffect::None, WithLeft(Ink, Left));
 			}
 		}
 		void Line(const TArray<FVector2D>& Points, const FLinearColor& Ink, float Thick, int32 Layer) const
@@ -168,9 +178,9 @@ namespace
 			{
 				Long += FVector2D::Distance(Points[K - 1], Points[K]);
 			}
-			if (Long > 0.5)
+			if (Long > 0.5 && Left > 0.004f)
 			{
-				FSlateDrawElement::MakeLines(Out, Base + Layer, Geometry.ToPaintGeometry(), Points, ESlateDrawEffect::None, Ink, true, Thick);
+				FSlateDrawElement::MakeLines(Out, Base + Layer, Geometry.ToPaintGeometry(), Points, ESlateDrawEffect::None, WithLeft(Ink, Left), true, Thick);
 			}
 		}
 		/** Words broken at spaces to a width. */
@@ -433,6 +443,7 @@ void SAirBattleScreen::Construct(const FArguments& Args)
 	bSkyZoom = bClear && FLandLive::RuleNow(TEXT("flySkyZoom"));
 	bAllFighters = AAirBattle::AllFightersOn();
 	bNextMoment = AAirBattle::NextMomentOn();
+	bStepBack = bClear && ScreenRest::RuleOn();
 	SetVisibility(EVisibility::Visible);
 }
 
@@ -489,13 +500,21 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 	// whole pixels at that scale, some 5 per cent wider at 1600 by 900 than at the scale of 1)
 	const float TextScale = FMath::Max(Geometry.GetAccumulatedLayoutTransform().GetScale(), 0.01f);
 	auto WideOf = [&Measure, TextScale](const FString& Words, const FSlateFontInfo& Face) { return static_cast<double>(Measure->Measure(Words, Face, TextScale).X) / TextScale; };
+	// (what is left of the inks: all of them, but where his screen steps aside while he only watches, the row stepback)
+	float Shade = 1.0f;
 	auto Fill = [&](double X, double Y, double Wd, double Ht, const FLinearColor& Ink, int32 Layer)
 	{
-		FSlateDrawElement::MakeBox(OutDrawElements, LayerId + Layer, Geometry.ToPaintGeometry(FVector2D(Wd, Ht), FSlateLayoutTransform(FVector2D(X, Y))), &Solid, ESlateDrawEffect::None, Ink);
+		if (Shade > 0.0f)
+		{
+			FSlateDrawElement::MakeBox(OutDrawElements, LayerId + Layer, Geometry.ToPaintGeometry(FVector2D(Wd, Ht), FSlateLayoutTransform(FVector2D(X, Y))), &Solid, ESlateDrawEffect::None, WithLeft(Ink, Shade));
+		}
 	};
 	auto Write = [&](const FString& Words, double X, double Y, const FSlateFontInfo& Face, const FLinearColor& Ink, int32 Layer)
 	{
-		FSlateDrawElement::MakeText(OutDrawElements, LayerId + Layer, Geometry.ToPaintGeometry(FVector2D(1400.0, 60.0), FSlateLayoutTransform(FVector2D(X, Y))), Words, Face, ESlateDrawEffect::None, Ink);
+		if (Shade > 0.0f)
+		{
+			FSlateDrawElement::MakeText(OutDrawElements, LayerId + Layer, Geometry.ToPaintGeometry(FVector2D(1400.0, 60.0), FSlateLayoutTransform(FVector2D(X, Y))), Words, Face, ESlateDrawEffect::None, WithLeft(Ink, Shade));
+		}
 	};
 	auto Centred = [&](const FString& Words, double Middle, double Y, const FSlateFontInfo& Face, const FLinearColor& Ink, int32 Layer)
 	{
@@ -503,7 +522,10 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 	};
 	auto Line = [&](const TArray<FVector2D>& Points, const FLinearColor& Ink, float Thick, int32 Layer)
 	{
-		FSlateDrawElement::MakeLines(OutDrawElements, LayerId + Layer, Geometry.ToPaintGeometry(), Points, ESlateDrawEffect::None, Ink, true, Thick);
+		if (Shade > 0.0f)
+		{
+			FSlateDrawElement::MakeLines(OutDrawElements, LayerId + Layer, Geometry.ToPaintGeometry(), Points, ESlateDrawEffect::None, WithLeft(Ink, Shade), true, Thick);
+		}
 	};
 	// Words broken at spaces to fit a width (a single word longer than the width stands on its own line).
 	auto Wrap = [&WideOf](const FString& Text, const FSlateFontInfo& Face, double Room) -> TArray<FString>
@@ -590,13 +612,6 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 			Fill(0.0, 0.0, Size.X, Size.Y, FLinearColor(0.0f, 0.0f, 0.0f, FMath::Max(CurtainA, static_cast<float>(FMath::Clamp(S.Cut.Cover(), 0.0, 1.0)))), 2);
 			return LayerId + 3;
 		}
-		if (S.bStraightIn && S.Cut.Cover() > 0.0)
-		{
-			// (the row "flyStraightIn": the film's last quarter second, going dark; ended in its first half second, never
-			// lighter than the opening's own black still is)
-			Fill(0.0, 0.0, Size.X, Size.Y, FLinearColor(0.0f, 0.0f, 0.0f, FMath::Max(CurtainA, static_cast<float>(FMath::Clamp(S.Cut.Cover(), 0.0, 1.0)))), 2);
-			return LayerId + 3;
-		}
 		if (CurtainA > 0.0f)
 		{
 			Curtain(2);
@@ -622,6 +637,21 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 		{
 			return LayerId + 2;
 		}
+	}
+
+	// (he only watches, the row stepback: all that follows steps aside but what matters most now, with its key; the staff's
+	// question and the result's card have all their ink again)
+	Shade = Stays();
+	if (Shade <= 0.0f && Rest.Telling() > 0.0)
+	{
+		// (the first time in a battle: how to have it back, where the cards stood)
+		const FString Said = TEXT("MOVE THE MOUSE TO BRING YOUR SCREEN BACK");
+		const FSlateFontInfo SaidFace = Typed(11.0f, true, 30);
+		const double Wd = WideOf(Said, SaidFace), X = (Size.X - Wd) * 0.5, SaidY = Size.Y - 46.0;
+		Shade = static_cast<float>(Rest.Telling());
+		Fill(X - 14.0, SaidY - 5.0, Wd + 28.0, 28.0, Plate, 6);
+		Write(Said, X, SaidY, SaidFace, Cream, 7);
+		Shade = 0.0f;
 	}
 
 	// ---- The top bar (land's form, b384): the sides, the chance, the tug-of-war bar, the bars, the clock. ----
@@ -686,7 +716,10 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 			const FVector2D FlagSize(27.0, 18.0), At(X, BY + 5.0 - 9.0);
 			if (const FSlateBrush* Brush = FlagOf(Nat))
 			{
-				FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 3, Geometry.ToPaintGeometry(FlagSize, FSlateLayoutTransform(At)), Brush, ESlateDrawEffect::None, FLinearColor::White);
+				if (Shade > 0.0f)
+				{
+					FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 3, Geometry.ToPaintGeometry(FlagSize, FSlateLayoutTransform(At)), Brush, ESlateDrawEffect::None, WithLeft(FLinearColor::White, Shade));
+				}
 			}
 			else
 			{
@@ -1286,7 +1319,7 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 				{
 					// (his on paper with the number of its card, the enemy's on slate with an aircraft's sign, as the land
 					// battle's plates; how much of it still flies along the foot)
-					const FAirPens Pen(Geometry, OutDrawElements, LayerId);
+					const FAirPens Pen(Geometry, OutDrawElements, LayerId, Shade);
 					const bool bMine = One.Tag->bMine;
 					const FLinearColor Words = bMine ? DeskInk : Cream;
 					if (One.bHand)
@@ -1432,6 +1465,7 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 		PaintHint(Geometry, OutDrawElements, LayerId, S);
 	}
 
+	Shade = 1.0f;
 	// ---- The staff's question, asked once, in place; the clock stands while it does. ----
 	if (S.Question != 0)
 	{
@@ -1745,8 +1779,24 @@ void SAirBattleScreen::Do(const FString& Action)
 	}
 }
 
+bool SAirBattleScreen::MayStepBack(const FAirBattleState& S) const
+{
+	return !S.bFlying && S.FlyBars <= 0.0 && S.Curtain <= 0.0 && S.Cut.Cover() <= 0.0 && !S.bCard && !S.bOver && S.Question == 0 && S.Clock.Speed > 0.0 && !bLeftDown;
+}
+
+FCursorReply SAirBattleScreen::OnCursorQuery(const FGeometry& Geometry, const FPointerEvent& Event) const
+{
+	// (the pointer goes with his screen, and comes back as it moves)
+	return Stays() <= 0.0f ? FCursorReply::Cursor(EMouseCursor::None) : SLeafWidget::OnCursorQuery(Geometry, Event);
+}
+
 FReply SAirBattleScreen::OnMouseButtonDown(const FGeometry& Geometry, const FPointerEvent& Event)
 {
+	bTouched = true;
+	if (Stays() <= 0.5f)
+	{
+		return FReply::Handled(); // (his screen has stepped aside: a click brings it back and does nothing he could not see)
+	}
 	if (Battle.IsValid() && Battle->GetState() && Battle->GetState()->bFlying)
 	{
 		const FVector2D Film = Geometry.AbsoluteToLocal(Event.GetScreenSpacePosition());
@@ -1813,6 +1863,7 @@ FReply SAirBattleScreen::OnMouseButtonDown(const FGeometry& Geometry, const FPoi
 FReply SAirBattleScreen::OnMouseButtonDoubleClick(const FGeometry& Geometry, const FPointerEvent& Event)
 {
 	// (the second press of a double click comes here in place of OnMouseButtonDown)
+	bTouched = true;
 	if (!Battle.IsValid() || Event.GetEffectingButton() != EKeys::LeftMouseButton)
 	{
 		return FReply::Unhandled();
@@ -1872,6 +1923,7 @@ FReply SAirBattleScreen::OnMouseMove(const FGeometry& Geometry, const FPointerEv
 		{
 			RestedAt = HoverAt;
 			RestedFrom = FPlatformTime::Seconds();
+			bTouched = true;
 		}
 	}
 	if (!bLeftDown || !Battle.IsValid())
@@ -1892,6 +1944,7 @@ FReply SAirBattleScreen::OnMouseMove(const FGeometry& Geometry, const FPointerEv
 
 FReply SAirBattleScreen::OnMouseWheel(const FGeometry& Geometry, const FPointerEvent& Event)
 {
+	bTouched = true;
 	if (Battle.IsValid())
 	{
 		Battle->Zoom(Event.GetWheelDelta());
@@ -1901,6 +1954,7 @@ FReply SAirBattleScreen::OnMouseWheel(const FGeometry& Geometry, const FPointerE
 
 FReply SAirBattleScreen::OnKeyDown(const FGeometry& Geometry, const FKeyEvent& Event)
 {
+	bTouched = true;
 	if (!Battle.IsValid())
 	{
 		return FReply::Unhandled();
@@ -2012,7 +2066,7 @@ FReply SAirBattleScreen::OnKeyDown(const FGeometry& Geometry, const FKeyEvent& E
 
 void SAirBattleScreen::PaintTop(const FGeometry& Geometry, FSlateWindowElementList& Out, int32 LayerId, const FAirBattleState& S) const
 {
-	const FAirPens Pen(Geometry, Out, LayerId);
+	const FAirPens Pen(Geometry, Out, LayerId, Stays());
 	const FVector2D Size = Geometry.GetLocalSize();
 	const double NameRoom = Size.X * 0.5 - 190.0 - 8.0 - 27.0 - 14.0 - 22.0;
 	float NameSize = 16.0f;
@@ -2082,7 +2136,7 @@ void SAirBattleScreen::PaintTop(const FGeometry& Geometry, FSlateWindowElementLi
 
 FSlateRect SAirBattleScreen::PaintStanding(const FGeometry& Geometry, FSlateWindowElementList& Out, int32 LayerId, const FAirBattleState& S) const
 {
-	const FAirPens Pen(Geometry, Out, LayerId);
+	const FAirPens Pen(Geometry, Out, LayerId, Stays());
 	const FVector2D Size = Geometry.GetLocalSize();
 	const AirHudWords::Aim Goal = AirHudWords::AimAt(S.Board, S.Desk.MySideIndex(), S.Desk.CanStrafe(), S.Words.RunLine);
 	const AirDesk::RaidClock::Part Now = S.Desk.Countdown().Now();
@@ -2181,7 +2235,7 @@ void SAirBattleScreen::PaintFirstWord(const FGeometry& Geometry, FSlateWindowEle
 
 SAirBattleScreen::FFoot SAirBattleScreen::PaintFoot(const FGeometry& Geometry, FSlateWindowElementList& Out, int32 LayerId, const FAirBattleState& S) const
 {
-	const FAirPens Pen(Geometry, Out, LayerId);
+	const FAirPens Pen(Geometry, Out, LayerId, Stays());
 	const FVector2D Size = Geometry.GetLocalSize();
 	const bool bLive = !S.bReplay;
 	const FSlateFontInfo Face = Typed(10.0f, true, 20);
@@ -2527,7 +2581,7 @@ AirSkyMap::Frame SAirBattleScreen::SkyMapNow(const FAirBattleState& S, double X,
 
 void SAirBattleScreen::PaintSkyMap(const FGeometry& Geometry, FSlateWindowElementList& Out, int32 LayerId, const FAirBattleState& S) const
 {
-	const FAirPens Pen(Geometry, Out, LayerId);
+	const FAirPens Pen(Geometry, Out, LayerId, Stays());
 	const FSkyMap& M = SkyMap;
 	// (the raid flies from the map's left to the target at its right: the board's north is the map's right, its east down)
 	auto Put = [&M](double BoardX, double BoardY)
@@ -2827,7 +2881,7 @@ void SAirBattleScreen::PaintHint(const FGeometry& Geometry, FSlateWindowElementL
 	{
 		return;
 	}
-	const FAirPens Pen(Geometry, Out, LayerId);
+	const FAirPens Pen(Geometry, Out, LayerId, Stays());
 	const FVector2D Size = Geometry.GetLocalSize();
 	const FButton* Over = ButtonAt(HoverAt);
 	FString Says;
@@ -3036,6 +3090,12 @@ void SAirBattleScreen::OnFocusLost(const FFocusEvent& Event)
 void SAirBattleScreen::Tick(const FGeometry& AllottedGeometry, const double InCurrentTime, const float InDeltaTime)
 {
 	SLeafWidget::Tick(AllottedGeometry, InCurrentTime, InDeltaTime);
+	if (bStepBack)
+	{
+		const FAirBattleState* Now = Battle.IsValid() ? Battle->GetState() : nullptr;
+		Rest.Step(InDeltaTime, bTouched || ViewKeys != 0u, Now && MayStepBack(*Now));
+		bTouched = false;
+	}
 	if (ViewKeys == 0u || !Battle.IsValid())
 	{
 		return;

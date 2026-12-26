@@ -12,7 +12,9 @@
 //   flyFirstOrders: he has given his word in the film), ordered=<hunt> (with the row flyOrderWords: the order he has just
 //   given with a key), watch=<id> (the squadron followed), cut=<real seconds>
 //   (that far into the black of the row flyTimeCut; with the row flyStraightIn, into its blink, and lift=<real seconds> that
-//   far out of it again), film (in the opening film's frame), paints=<n> (the last paint n times over, to time it)
+//   far out of it again), film (in the opening film's frame), paints=<n> (the last paint n times over, to time it),
+//   rest=<real seconds> (the row stepback: he has touched nothing for so long; the pointer, clicks and keys come after it),
+//   then=<real seconds> (so long after those)
 
 #include "Battle/AirBattle.h"
 #include "Battle/AirBattleScreen.h"
@@ -338,6 +340,17 @@ int main(int Argc, char** Argv)
 	Geometry.Scale = static_cast<float>(Scale);
 	FSlateWindowElementList Drawn;
 	Screen.OnPaint(FPaintArgs(), Geometry, FSlateRect(), Drawn, 0, FWidgetStyle(), true);
+	// (the frames of a while in which nothing new is asked of the screen)
+	auto Sit = [&](double Seconds)
+	{
+		for (double T = 0.0; T < Seconds; T += 0.02)
+		{
+			FPlatformTime::Now += 0.02;
+			Screen.Tick(Geometry, FPlatformTime::Now, 0.02f);
+		}
+		Screen.OnPaint(FPaintArgs(), Geometry, FSlateRect(), Drawn, 0, FWidgetStyle(), true);
+	};
+	Sit(Num("rest", 0.0));
 	if (Asked.count("x"))
 	{
 		FPointerEvent Move;
@@ -366,6 +379,8 @@ int main(int Argc, char** Argv)
 		Event.Key = It->second;
 		Screen.OnKeyDown(Geometry, Event);
 	}
+	Sit(Num("then", 0.0));
+	if (Asked.count("rest")) std::printf("the pointer: %s\n", Screen.OnCursorQuery(Geometry, FPointerEvent()).bNone ? "gone" : "there");
 	// (paints=<n>: painted n times over, to time a paint: the difference between two runs, by the paints between them)
 	for (int K = static_cast<int>(Num("paints", 1.0)); K > 0; --K)
 	{

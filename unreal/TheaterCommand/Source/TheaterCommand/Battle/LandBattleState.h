@@ -18,6 +18,7 @@
 #include "Battle/LandGeneralEye.h"
 #include "Battle/LandHands.h"
 #include "Battle/LandHulk.h"
+#include "Battle/LandKeepUp.h"
 #include "Battle/LandKit.h"
 #include "Battle/LandMen.h"
 #include "Battle/LandNight.h"
@@ -33,6 +34,7 @@
 #include "Battle/LandWalkPan.h"
 #include "Battle/LandWeather.h"
 #include "Battle/Fates.h"
+#include "Battle/ScreenRest.h"
 
 #include <array>
 #include <map>
@@ -353,6 +355,15 @@ struct FLandBattleState
 	 * sets it too where the shot ends by itself, and clears it once ScreenAway is back at 0. */
 	double ScreenAway = 0.0;
 	bool bScreenTaken = false;
+	/** While he only watches (release 2, LandBattleWatch.cpp). How long he has touched nothing and how far his screen has
+	 * stepped aside for it (the rule row `stepback`), and whether he has touched something since the last frame (his screen
+	 * says so). */
+	ScreenRest::Rest Rest;
+	bool bRestTouched = false;
+	/** The place his view keeps up with by itself (the rule row `keepup`), that it is to begin once the opening shot is down,
+	 * and that he has been told how to have it back. */
+	LandKeepUp::Keeper KeepUp;
+	bool bKeepUpDue = false, bKeepUpTold = false;
 
 	/** The camera's pose this frame and the words on the screen. */
 	LandEye::Pose Pose;

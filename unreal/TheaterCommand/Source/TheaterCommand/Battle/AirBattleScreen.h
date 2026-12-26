@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Widgets/SLeafWidget.h"
 #include "Battle/AirSkyMap.h"
+#include "Battle/ScreenRest.h"
 
 class AAirBattle;
 struct FAirBattleState;
@@ -51,6 +52,7 @@ public:
 	virtual FReply OnKeyUp(const FGeometry& Geometry, const FKeyEvent& Event) override;
 	virtual void OnMouseLeave(const FPointerEvent& Event) override;
 	virtual void OnFocusLost(const FFocusEvent& Event) override;
+	virtual FCursorReply OnCursorQuery(const FGeometry& Geometry, const FPointerEvent& Event) const override;
 	virtual void Tick(const FGeometry& AllottedGeometry, const double InCurrentTime, const float InDeltaTime) override;
 
 private:
@@ -87,6 +89,15 @@ private:
 	FVector2D RestedAt = FVector2D(-1.0, -1.0);
 	double RestedFrom = -1.0e9;
 	uint32 ViewKeys = 0;
+	/** (Release 2, the row stepback, read as the battle opens; ScreenRest.h) His screen steps aside while he only watches: how
+	 * long he has touched nothing, whether he has since the last frame, and what is left of the screen's inks, 0 to 1. What
+	 * matters most now and its key (PaintMoment) stay, and so do the questions and the result's card. */
+	bool bStepBack = false;
+	ScreenRest::Rest Rest;
+	bool bTouched = false;
+	float Stays() const { return static_cast<float>(1.0 - Rest.Away()); }
+	/** Whether it may: the fight is on, and nothing on the screen waits for him. */
+	bool MayStepBack(const FAirBattleState& S) const;
 	/** The map of the sky as last drawn: its box (local units; no width: none), and the board in it, the raid flying from
 	 * its left to its right (AirSkyMap.h). */
 	struct FSkyMap : AirSkyMap::Frame
