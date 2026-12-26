@@ -23,10 +23,13 @@ stretch, with the borders and without them (tc.Speed.ProbeHide=Borders), at tc.S
 borders cost the draw thread and the chip, each block by itself, so the Mac's heat is left out.
 
 After those two months each block may end two more, November and December 1943, one with the whole-game thread's other
-switch, tc.Speed.RestSpread (0 as it comes), and one without, the other way round in every second block:
+switch, tc.Speed.RestSpread (0 as it comes; 2 here), and one without, the other way round in every second block, the
+second with its tour:
     A month laid on the table, tc.Speed.RestSpread V: the rest of the table in N frames, the longest M ms (the haze 43); all of it F frames, T ms: 88 (...), ...
 What stands after the first step of that switch is in no figure of the borders'. Each month is set beside itself: the
-longest frame in which any of the rest was laid, whatever else that frame did, and how long all of it took.
+longest frame in which any of the rest was laid, whatever else that frame did, and how long all of it took. The camera's
+stops in the enemy's month say the same in a line of their own ("A stop of the tour laid on the table, ..."; since that
+thread's 28c8a40ab). A stop's whole war is one frame at 0, so there the longest frame of all is set beside itself.
 
     python3 -I bordersquares.py <the launch's log, .gz or not>
 
@@ -47,6 +50,8 @@ KIND = re.compile(r'(\w+) (\d+) \((\d+) points\)')
 RUNSET = re.compile(r'Speed: tc\.Speed\.MapRuns set to (\S+), was (\S+) \(a step of the step player\)')
 RESTSET = re.compile(r'Speed: tc\.Speed\.RestSpread set to (\S+), was (\S+) \(a step of the step player\)')
 MONTH = re.compile(r'A month laid on the table, tc\.Speed\.RestSpread (\d+): the rest of the table in (\d+) frames, the longest (\d+) ms \((.*?) (\d+)\); all of it (\d+) frames, (\d+) ms')
+TOUR = re.compile(r'A stop of the tour laid on the table, tc\.Speed\.RestSpread (\d+): .*?; all of it (\d+) frames, (\d+) ms: (.*)$')
+TOOK = re.compile(r'(?:^|, )(\d+) \(')
 OWN_JOBS = ('BuildBorders', 'StillModelHandOver')    # (the laying and the hand-over; the second also has the month's trees and towns)
 STOP_MS = 50.0    # (a frame that is seen as a stop: three pictures' time)
 SHOWS = 0.3       # (ms a frame of the draw thread from which the squares' draws are worth larger squares)
@@ -76,7 +81,7 @@ def lines(path):
 
 
 def new_block(way):
-    return dict(way=way, open=False, layings=[], rest=[], still={}, hid=0, months=0, turned=False, tail=[])
+    return dict(way=way, open=False, layings=[], rest=[], still={}, hid=0, months=0, turned=False, tail=[], tour=[])
 
 
 def read(path):
@@ -123,6 +128,12 @@ def read(path):
         if m:
             if b['turned']:
                 b['tail'].append(dict(way=int(m[1]), frames=int(m[2]), longest=float(m[3]), part=m[4], all_ms=float(m[7])))
+            continue
+        m = TOUR.search(text)
+        if m:
+            if b['turned']:
+                # (a stop comes before the line of its month's end: it is of the month that is not told yet)
+                b['tour'].append(dict(month=len(b['tail']), way=int(m[1]), longest=max([float(ms) for ms in TOOK.findall(m[4])] or [float(m[3])]), all_ms=float(m[3])))
             continue
         m = P.FRAMES.search(text)
         if m:
@@ -229,22 +240,46 @@ def parts(blocks):
         print(head + ': NO READING: %s' % ('no month was laid after the switch was set' if not laid else 'the switch did not hold both ways'))
         return
     print(head)
-    better, all_told = 0, 0
+    better, all_told, value = 0, 0, max(m['way'] for m in laid)
     for k in range(max(len(b['tail']) for b in blocks)):
         both = [[b['tail'][k] for b in blocks if len(b['tail']) > k and (b['tail'][k]['way'] > 0) == bool(way)] for way in (0, 1)]
         for way, some in enumerate(both):
             for m in some:
-                print('   month %d at %d: %d frames, the longest %.0f ms (%s), all of the month\'s picture %.0f ms' % (k + 1, way, m['frames'], m['longest'], m['part'], m['all_ms']))
+                print('   month %d at %d: %d frames, the longest %.0f ms (%s), all of the month\'s picture %.0f ms' % (k + 1, m['way'], m['frames'], m['longest'], m['part'], m['all_ms']))
         if both[0] and both[1]:
             long, whole = [[m['longest'] for m in some] for some in both], [[m['all_ms'] for m in some] for some in both]
-            print('   month %d, the longest frame: %s ms at 0, %s at 1: %s; the whole picture %s at 0, %s at 1' % (
-                k + 1, P.both(long[0]), P.both(long[1]), P.told(long[0], long[1]), P.both(whole[0]), P.both(whole[1])))
+            print('   month %d, the longest frame: %s ms at 0, %s at %d: %s; the whole picture %s at 0, %s at %d' % (
+                k + 1, P.both(long[0]), P.both(long[1]), value, P.told(long[0], long[1]), P.both(whole[0]), P.both(whole[1]), value))
             all_told += 1
             better += max(long[1]) < min(long[0])
     longest = [max(m['longest'] for m in laid if (m['way'] > 0) == bool(way)) for way in (0, 1)]
-    print('== THE STOP AFTER A MONTH\'S END: %s (the longest frame of any month %.0f ms at 0, %.0f at 1)' % (
+    print('== THE STOP AFTER A MONTH\'S END: %s (the longest frame of any month %.0f ms at 0, %.0f at %d)' % (
         'NOT TO BE TOLD, no month was laid both ways' if not all_told else 'SHORTER IN EVERY MONTH, AND NONE OF %g ms IS LEFT' % STOP_MS if better == all_told and longest[1] < STOP_MS
-        else 'SHORTER IN EVERY MONTH' if better == all_told else 'SHORTER IN %d OF %d MONTHS: look at the parts named above' % (better, all_told), longest[0], longest[1]))
+        else 'SHORTER IN EVERY MONTH' if better == all_told else 'SHORTER IN %d OF %d MONTHS: look at the parts named above' % (better, all_told), longest[0], longest[1], value))
+
+
+def tour(blocks):
+    """The camera's stops in the enemy's month: the longest frame of each, the same month each way."""
+    if not any(b['turned'] for b in blocks):
+        return
+    head = '== THE STOPS OF THE TOUR, EACH LAID IN ONE FRAME OR IN PARTS (tc.Speed.RestSpread 2)'
+    found = [s for b in blocks for s in b['tour']]
+    if not found:
+        print(head + ': NOT TOLD: no stop has a line in the log (a game without the whole-game thread\'s 28c8a40ab, or no enemy was near)')
+        return
+    print(head)
+    for month in sorted({s['month'] for s in found}):
+        each = [[[s for s in b['tour'] if s['month'] == month and (s['way'] >= 2) == bool(way)] for b in blocks] for way in (0, 1)]
+        each = [[some for some in blocks_of if some] for blocks_of in each]
+        for way, blocks_of in enumerate(each):
+            for some in blocks_of:
+                print('   month %d at %d: %d stops, the longest frame of each %s ms, all of each %s ms' % (
+                    month + 1, 2 * way, len(some), ', '.join('%.0f' % s['longest'] for s in some), ', '.join('%.0f' % s['all_ms'] for s in some)))
+        if not each[0] or not each[1]:
+            print('   month %d: NOT TO BE TOLD, its stops were not laid both ways' % (month + 1))
+            continue
+        middle = [[st.median(s['longest'] for s in some) for some in blocks_of] for blocks_of in each]
+        print('   month %d, the longest frame of a stop, the middle one of each opening: %s ms at 0, %s at 2: %s' % (month + 1, P.both(middle[0]), P.both(middle[1]), P.told(middle[0], middle[1])))
 
 
 def main(argv):
@@ -271,6 +306,7 @@ def main(argv):
     for b in blocks:
         say_block(b)
     parts(blocks)
+    tour(blocks)
     laid = [[b for b in some if b['layings']] for some in (off, on)]
     if not laid[0] or not laid[1]:
         print('== NO READING: no borders were laid after the war had opened at %s (no province fell, or the months did not end)' % ('0' if not laid[0] else '1'))

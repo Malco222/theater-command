@@ -12,9 +12,10 @@
 # borders and without them (tc.Speed.ProbeHide), and each block prices them by itself, the Mac's heat left out.
 # And the stop a frame after a month's end, in the same launch: everything on the table but the ground and the armies is laid in one frame
 # (tc.Speed.RestSpread 0, as it comes: 153 ms at the middle and 721 at worst on 24 December) or in thirteen parts, a few a frame (1; the
-# whole-game thread's f1b5447a6). November and December 1943 end hurried in each opening, one each way, the other way round in every
-# second one, so that each month is laid twice each way, once with either kind of borders (14 and 8 provinces change hands). In a game
-# without that switch the piece leaves the lines between "from here" and "to here" out.
+# whole-game thread's f1b5447a6), and so is each stop of the tour (2; its 28c8a40ab; 0.4 s in one frame today). 2 holds 1, and in a game
+# that has only 1 it is that. November 1943 ends hurried and December with its tour, one each way in each opening, the other way round in
+# every second one, so that each month is laid twice each way, once with either kind of borders (14 and 8 provinces change hands). In a
+# game without that switch the piece leaves the lines between "from here" and "to here" out.
 # Read with bordersquares.py beside night-speed.sh. To look at: the pictures of Berlin, and those after each month, the switch at 1
 # beside 0: the same frontiers, not one line missing, doubled or left behind at its old place.
 # block 1: the switch at 0 from the launch. The German war opens
@@ -59,10 +60,10 @@ set	tc.Speed.RestSpread=0
 end-month
 end-month
 close
-# December 1943 ends, hurried, the rest of the table in parts
-set	tc.Speed.RestSpread=1
-end-month
-end-month
+# December 1943 ends, its tour watched, the rest of the table in parts, at each stop too
+set	tc.Speed.RestSpread=2
+end-month	watched
+end-month	watched
 close
 set	tc.Speed.RestSpread=0
 # (the rest of the table: to here)
@@ -105,14 +106,14 @@ end-month
 close
 # (the rest of the table: from here)
 # November 1943 ends, hurried, the rest of the table in parts
-set	tc.Speed.RestSpread=1
+set	tc.Speed.RestSpread=2
 end-month
 end-month
 close
-# December 1943 ends, hurried, the rest of the table in one frame
+# December 1943 ends, its tour watched, the rest of the table in one frame, at each stop too
 set	tc.Speed.RestSpread=0
-end-month
-end-month
+end-month	watched
+end-month	watched
 close
 set	tc.Speed.RestSpread=0
 # (the rest of the table: to here)
@@ -159,10 +160,10 @@ set	tc.Speed.RestSpread=0
 end-month
 end-month
 close
-# December 1943 ends, hurried, the rest of the table in parts
-set	tc.Speed.RestSpread=1
-end-month
-end-month
+# December 1943 ends, its tour watched, the rest of the table in parts, at each stop too
+set	tc.Speed.RestSpread=2
+end-month	watched
+end-month	watched
 close
 set	tc.Speed.RestSpread=0
 # (the rest of the table: to here)
@@ -205,14 +206,14 @@ end-month
 close
 # (the rest of the table: from here)
 # November 1943 ends, hurried, the rest of the table in parts
-set	tc.Speed.RestSpread=1
+set	tc.Speed.RestSpread=2
 end-month
 end-month
 close
-# December 1943 ends, hurried, the rest of the table in one frame
+# December 1943 ends, its tour watched, the rest of the table in one frame, at each stop too
 set	tc.Speed.RestSpread=0
-end-month
-end-month
+end-month	watched
+end-month	watched
 close
 set	tc.Speed.RestSpread=0
 # (the rest of the table: to here)

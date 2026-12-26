@@ -304,19 +304,19 @@
 #                            --switch=tc.Speed.DeckPlanes: what the models cost the chip each way, whether the census shows fewer
 #                            triangles with the switch, and the frame that lays the month. Under some 0.3 ms at 0 the graphics thread
 #                            asks for no more. DPMORE=<name=value,...> adds settings to the launch.
-#   speed-borders     14 min BY NAME ONLY (26 Dec)  THE STOP AS A PROVINCE FALLS, for a night after Saturday 26 December's (the whole-game
+#   speed-borders     16 min BY NAME ONLY (26 Dec)  THE STOP AS A PROVINCE FALLS, for a night after Saturday 26 December's (the whole-game
 #                            thread's tc.Speed.BordersSquares, 0 as it comes, 1 to try: 32c3c4103 on claude/project-thread-an58ml; it leaves
 #                            itself out in a game without it, or whose step player has no "set" or no watched month). One province that
 #                            falls had every border line of the world turned over: frames of 89 to 105 ms on 24 December. ONE launch of
-#                            at most 18 minutes on the whole world: Germany's war of September 1943 opened FOUR times, the switch 0, 1, 1,
+#                            at most 22 minutes on the whole world: Germany's war of September 1943 opened FOUR times, the switch 0, 1, 1,
 #                            0 by a step before each opening. Each time Berlin from far is held still, with the borders and without them
 #                            (tc.Speed.ProbeHide=Borders), at tc.Speed.MapRuns 0 and 1, then September is played with its tour and October
 #                            hurried: 35 provinces change hands. bordersquares.py: how many layings of the borders were a stop of 50 ms or
 #                            more each way, their own ms, the points handed over, and what the squares' draws cost the draw thread while
 #                            the map stands still (over 0.3 ms a frame asks for larger squares, one number). In a game with that thread's
 #                            tc.Speed.RestSpread (f1b5447a6, 0 as it comes) November and December are played too, the rest of the table
-#                            laid in one frame or in parts, each month twice each way: the longest frame, and the part that made it (11
-#                            minutes without them). BQMORE=<name=value,...> adds settings to the launch.
+#                            laid in one frame or in parts (2), each month twice each way: the longest frame, and the part that made it;
+#                            December with its tour, for the stops the camera makes there (28c8a40ab) (11 minutes without the two). BQMORE=<name=value,...> adds settings to the launch.
 #   speed-leanpieces    8 min BY NAME ONLY (26 Dec)  THE HITCH AS THE EYE GOES DOWN OVER THE ARMIES AND UP AGAIN, for a night after Saturday 26
 #                            December's (the whole-game thread's tc.Speed.LeanStill 2, 0 as it comes: 0c9abdac7 on
 #                            claude/project-thread-an58ml; it leaves itself out in a game without it, or whose step player has no "set").
@@ -1995,7 +1995,7 @@ borders() { local n="$1" r c=0 m=8 b w=ger-1943-09-late-war; b="$(dirname "$0")/
   gunzip -c "$MONTHS/$w.json.gz" > "$O/months/$w.json" || return 1; cp "$MONTHS/borders-squares.steps.txt" "$O/months/" || return 1
   # (November and December, the rest of the table in parts: only in a game with the whole-game thread's tc.Speed.RestSpread)
   has "tc.Speed.RestSpread" Campaign/CampaignPlayerController.cpp && m=16 || { sed '/^# (the rest of the table: from here)$/,/^# (the rest of the table: to here)$/d' "$MONTHS/borders-squares.steps.txt" > "$O/months/borders-squares.steps.txt" || return 1; }
-  fly "$D/tool/timed.sh" "$n" 1080 take "-TheaterSteps=$O/months/borders-squares.steps.txt" -TheaterScreenSize=medium -TheaterR2RowsAsShipped -TheaterWorld -TheaterFar "-TheaterSet=tc.Speed.BordersSquares=0,tc.Speed.SteadyGlide=0${BQMORE:+,$BQMORE}"; r=$?
+  fly "$D/tool/timed.sh" "$n" 1320 take "-TheaterSteps=$O/months/borders-squares.steps.txt" -TheaterScreenSize=medium -TheaterR2RowsAsShipped -TheaterWorld -TheaterFar "-TheaterSet=tc.Speed.BordersSquares=0,tc.Speed.SteadyGlide=0${BQMORE:+,$BQMORE}"; r=$?
   rm -f "$O/months/$w.json"; [ $r = 0 ] || c=$r; [ -e "$D/logs/$n.log" ] || { echo "    $n: no log"; return 1; }; cp "$D/logs/$n.log" "$O/months/"
   grep -a -E "Steps: .*(MISSING|NOT AS EXPECTED)" "$O/months/$n.log" | clean | cut -c1-200 | head -8
   echo "    $n: $(grep -a -c 'tc.Speed.BordersSquares set to .* (a step of the step player)' "$O/months/$n.log") times the switch was set by a step (3 is right), $(grep -a -c 'over endMonth' "$O/months/$n.log") months ended ($m is right), heat at the end $("$TC/heat/heat" 2>/dev/null)"
