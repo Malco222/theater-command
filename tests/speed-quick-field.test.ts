@@ -106,7 +106,8 @@ describe('a land battle\'s field made ready over the cores', () => {
     expect(field).toContain('FilledAt.Find(&M)');
     expect(things).toMatch(/LandParts::ThingMesh\([^;]*Filled/);
     expect(field).toMatch(/LandParts::GroundMeshOf\([^;]*Filled/);
-    expect(battle.match(/StraightMesh::Finish\(\*Made, MoveTemp\(\*Filled\)\)/g)).toHaveLength(2);
+    // (a thing's, a piece of ground's, and since tc.Speed.SettleAhead a piece of ground's with a far level)
+    expect(battle.match(/StraightMesh::Finish\(\*Made, MoveTemp\(\*Filled\)\)/g)).toHaveLength(3);
   });
 });
 
