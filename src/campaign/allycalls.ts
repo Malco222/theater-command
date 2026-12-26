@@ -106,11 +106,13 @@ export function partsOf(g: Game): Parts | null {
   // for the last eight months of its war, against one small enemy nobody marched on.)
   // (Nor one who carries most of the alliance's fighting, whether he attacks or holds: a pretend Germany that gave no order was
   // "fading" with nine tenths of the Axis's war on its front, and Italy, with eight British divisions before it, called it out.)
-  const still = !(theirs > P.floor), most = work > 0 && mine.work / work >= P.most;
-  const quiet = !still && !most && idle >= P.quiet ? idle : 0;
+  // (He is not blamed for it, and not praised either: the same Germany on the mended rule was thanked every three months for
+  // carrying its part, without an order given. Praise takes a blow of his own within the months, `sat`.)
+  const still = !(theirs > P.floor), most = work > 0 && mine.work / work >= P.most, sat = idle >= P.quiet;
+  const quiet = !still && !most && sat ? idle : 0;
   // (Nobody carries his part by doing nothing: where the whole alliance stands still, 'even' is 1 and a pretend America was told
   // every three months that it carried its part of the war, with none of the work.)
-  return { all, even, light: !excuse && (even < P.light || quiet > 0), full: !led && even >= P.full && !quiet && mine.work / mine.army > P.floor, excuse, quiet, still };
+  return { all, even, light: !excuse && (even < P.light || quiet > 0), full: !led && even >= P.full && !sat && mine.work / mine.army > P.floor, excuse, quiet, still };
 }
 
 // ---- The call -----------------------------------------------------------------------------------------------------

@@ -477,7 +477,9 @@ describe('Your word follows you: allies who notice', () => {
     const front = clone(g);
     fought(front, 'FRA', 'ITA', false, 60);
     expect(A.partsOf(front)!.all[0].ofWork).toBeGreaterThan(N.NAME.part.most);
-    expect(A.partsOf(front)).toMatchObject({ light: false, full: true, quiet: 0 });
+    // (He is not blamed for it, and not thanked either: that takes a blow of his own.)
+    expect(A.partsOf(front)).toMatchObject({ light: false, full: false, quiet: 0 });
+    expect(press(front, 'table:name').name!.part!.badge).not.toBe('FADING');
     const blow = clone(g);
     fought(blow, 'ITA', 'FRA', false, 1, blow.turn - 2);
     expect(A.partsOf(blow)).toMatchObject({ light: false, full: true, quiet: 0 });
