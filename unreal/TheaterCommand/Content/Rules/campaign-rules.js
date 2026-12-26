@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 4ba3f6b93 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 6271a1dc4 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -79214,7 +79214,7 @@
     if (!v) return "That is settled already.";
     if (v.nudge) return `${Name2(g2, v.by)} has heard you.`;
     v.nudge = 1;
-    const doubts = v.met ? null : secondThoughts(g2, v);
+    const doubts = v.met || v.refund ? null : secondThoughts(g2, v);
     if (v.kind === "land") return `${Name2(g2, v.by)} ${doubts ? `hesitates. ${doubts}` : "stands by its word."} ${landingNow(g2, v)}`;
     return doubts ? `${Name2(g2, v.by)} hesitates. ${doubts}` : `${Name2(g2, v.by)} answers: "You have my word. ${v.kind === "goods" ? "It is on its way." : v.met ? "My men are there." : `Look for it in ${monthName(Math.max(v.first, g2.turn))}.`}"`;
   }
