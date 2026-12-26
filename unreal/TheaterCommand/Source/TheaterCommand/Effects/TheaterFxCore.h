@@ -454,6 +454,7 @@ namespace TheaterFx
 		double FilmFree = -1.0; // (how far beside its seat it still hangs over flames, metres; under 0: twice FilmReach)
 		Vec FilmSeat, FilmSeatGoes; // (and how fast that seat goes on from under it: a ship's that burns along her length, ShipFireMove)
 		Vec FilmLean;
+		double FilmClear = -1.0; // (LayColumn, a shell's column beside a ship, StandsBeside: how far its foot is from her plates, metres; FilmBeam is the way out from them. Under 0: FilmBeam's own rule)
 		Vec FilmBeam; // (LayColumn, water off a ship's side: the way out from her plates, and how far, in halves of its own width, it stands further out to an eye that looks along her: BowSpray)
 		// (smoke in a slipstream, SetFilmFires: FilmWay is which way the fire's wind blows, a unit; the picture's top points
 		// there, drawn out to at least FilmTall metres to each side of its middle, and the fire's glow is gone in a blink)
@@ -930,6 +931,9 @@ namespace TheaterFx
 		 * foam patch stained with it. Far off its white is held over the sky. No flash. Without the sea_splash row:
 		 * Shell on "water" with the size row its calibre is nearest (bomb500, bomb250, how150), as before. */
 		void SeaSplash(double Now, const Vec& At, double CalibreMm, const char* Dye = "");
+		/** The filmed column laid next at this place on the sea stands beside a ship: Out, the way out from her side, Clear,
+		 * metres from her plates to its foot (Battle/SeaDeluge.h, Beside). It is never cut by them at a ruled line. */
+		void StandsBeside(const Vec& At, const Vec& Out, double Clear);
 
 		/** What the eye is: where it is, which way its screen's right, up and forward point, and how many pixels a
 		 * radian across the screen is (the screen's width / (2 tan(field of view / 2))). Smoke takes SmokeLight (the
@@ -2128,6 +2132,7 @@ namespace TheaterFx
 		// rides with still trails its smoke from the engine to the tail. 0, 0: by the distance alone.
 		// game.trail_near_eye_least_m: however small, none of it within TrailLeastGone metres and no more than the
 		// distance leaves until TrailLeastWhole, so no strip is ever drawn through the eye's own plane)
+		double NearSmokeWide = 0.0, NearSmokeWidest = 0.0, NearSmokeIn = 0.0, NearSmokeOff = 0.0; // (game.film_smoke_near: filmed smoke opens as it looms before the lens; all 0: never)
 		double TrailNearGone = 0.0, TrailNearWhole = 0.0, TrailLoomsWhole = 0.0, TrailLoomsGone = 0.0, TrailLeastGone = 0.0, TrailLeastWhole = 0.0;
 		double TrailNearK(double OffEye, double HalfWide) const;
 		// (game.trail_near_eye_wide: a trail that looms wide in the picture, wherever it is: an old trail is 15 m across and
@@ -2455,6 +2460,8 @@ namespace TheaterFx
 		std::vector<SeaFoamLeft> FoamLeft;
 		void LeaveFoam(const SeaFoamLeft& Is);
 		bool bFilmFling = false; // (SetFilmFling)
+		Vec BesideAt, BesideOut; // (StandsBeside: the next column's place, and the way out from the ship it stands beside)
+		double BesideClear = -1.0; // (and how far it stands off her; under 0: none is waiting)
 		bool bFilmFunnels = false; // (SetFilmFunnels)
 		bool bFilmBursts = false; // (SetFilmBursts)
 		bool bFilmShots = false; // (SetFilmShots)
