@@ -500,7 +500,7 @@ namespace AirDesk
 		}
 		else if (Sky.PlaceKind == "sky" || Sky.PlaceKind == "superiority")
 		{
-			Out.AimTarget = "The sky over " + Place;
+			Out.AimTarget = (Sky.bFieldsAlone ? "The airfields of " : "The sky over ") + Place;
 		}
 		else if (OnTroops())
 		{
@@ -532,7 +532,7 @@ namespace AirDesk
 			Out.AimState = Done.empty() ? std::string(bTheirs ? "No hits on the column yet" : "No hits on your column yet")
 				: std::string(bTheirs ? "On the column so far: " : "On your column so far: ") + Done;
 		}
-		else if (Sky.PlaceKind == "sky" || Sky.PlaceKind == "superiority")
+		else if ((Sky.PlaceKind == "sky" || Sky.PlaceKind == "superiority") && !Sky.bFieldsAlone)
 		{
 			const int Up = MyIndex == 0 ? H.UpAtt : H.UpDef, TheirUp = MyIndex == 0 ? H.UpDef : H.UpAtt;
 			Out.AimState = "Fighters in the air: yours " + std::to_string(Up) + ", " + Out.TheirSide + " " + std::to_string(TheirUp);
@@ -617,7 +617,7 @@ namespace AirDesk
 	Card Desk::CardOf(const AirFeed::After& After, const AirFeed::Frame* Opening) const
 	{
 		Card C;
-		const bool bSky = Sky.PlaceKind == "sky" || Sky.PlaceKind == "superiority";
+		const bool bSky = (Sky.PlaceKind == "sky" || Sky.PlaceKind == "superiority") && !Sky.bFieldsAlone;
 		C.Kicker = std::string(bSky ? "BATTLE RESULT" : "RAID RESULT") + (Sky.Date.empty() ? std::string() : " \xC2\xB7 " + Sky.Date);
 		C.Title = Sky.Title;
 		C.Level = Upper(After.Level);
@@ -799,7 +799,7 @@ namespace AirDesk
 
 	std::string Desk::StaffQuestion() const
 	{
-		const bool bSky = Sky.PlaceKind == "sky" || Sky.PlaceKind == "superiority";
+		const bool bSky = (Sky.PlaceKind == "sky" || Sky.PlaceKind == "superiority") && !Sky.bFieldsAlone;
 		// (release 2, the scramble offer: read for the defender, the raid is the enemy's to hand over, the fight his, and
 		// the chance the staff give him his own, not the raider's)
 		const bool bDefending = DefendRead();

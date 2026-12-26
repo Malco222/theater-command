@@ -1460,6 +1460,20 @@ bool ACampaignMapActor::LendTroops(const AArmyPiece* Piece, const TArray<int32>&
 	return !Kinds.empty();
 }
 
+bool ACampaignMapActor::LendCamp(const AArmyPiece* Piece, bool bFine, FMiniatureMesh& Into, FVector& OutFoot, double& OutMost) const
+{
+	if (!Piece || !Piece->StandsInField() || !Data.Regions.IsValidIndex(Piece->GetRegionId()))
+	{
+		return false;
+	}
+	FTheaterTroopPlan Plan;
+	PlanTroops(Piece, Plan);
+	DressTroops(Plan, 1.0, bFine, Into);
+	OutFoot = Plan.Foot;
+	OutMost = Plan.Most;
+	return Into.Triangles.Num() > 0;
+}
+
 void ACampaignMapActor::MusterTroops(const TArray<FBattleUnit>& Units, double Metre, uint32 Seed, FTroopsLent& Out) const
 {
 	std::vector<TheaterMapArmies::ECorps> Kinds;

@@ -39,6 +39,7 @@ int main(int Words, char** Word)
 	FRandomStream Luck(static_cast<int32>(Asked("Seed=", 1.0)));
 	const int32 Wanted = static_cast<int32>(Asked("Fights=", 160.0));
 	int32 SumHeard = 0, MostHeard = 0, WentBack = 0, Wrecks = 0, Swept = 0;
+	long Camps = 0;
 	int32 Staged = 0, Dropped = 0, Overseas = 0, WholeOnes = 0, Heads = 0, SeenTheirs = 0, Columns = 0, FramesToMake = 0;
 	std::vector<double> Gaps, Wides, HandOver, Rough, MoveMs;
 	double Figures = 0.0, Wet = 0.0, Housed = 0.0, Stood = 0.0, MostLumps = 0.0, SumLumps = 0.0, Frames = 0.0, Fastest = 0.0;
@@ -211,6 +212,13 @@ int main(int Words, char** Word)
 				Last[static_cast<size_t>(K)] = Body.At;
 				Was[static_cast<size_t>(K)] = true;
 			}
+			// What they left standing is there as long as they are away, and never twice.
+			for (const FTheaterFight::FLeft& Stays : Now.LeftBehind)
+			{
+				const AArmyPiece* Piece = Stays.Column >= 0 ? Now.Columns[Stays.Column].Piece.Get() : Now.Theirs.Get();
+				Check(Stays.Mesh.Get() && (Stays.Mesh.Get()->IsVisible() == (Piece && Piece->AreTroopsFighting()) || World->Now <= ToldLast), "a camp is gone while its army fights, or stands twice", Here + " at " + std::to_string(Time));
+				Camps += Frame == 0 ? 0 : Stays.Mesh.Get() && Stays.Mesh.Get()->IsVisible() ? 1 : 0;
+			}
 			// Nothing that was hit lies under those who stand there once the winners have come, or the beaten attackers have gone.
 			FTroopsLent Stands;
 			if (bTold && Now.bSwept && !bCleared && Map->LendTroops(Defends, TArray<int32>(), Stands))
@@ -281,6 +289,7 @@ int main(int Words, char** Word)
 		++Dropped;
 	}
 	std::printf("%d attacks, %d of them seen, %d over water; %d columns (%d whole armies, %d told off), %d on an army that is seen; %.1f figures each\n", Staged, Dropped, Overseas, Columns, WholeOnes, Heads, SeenTheirs, Figures / std::max(Dropped, 1));
+	std::printf("what they left standing was seen in %ld frames\n", Camps);
 	std::printf("%d beaten armies went back from where they stood; %d of %d wrecks cleared away for those who come to stand there\n", WentBack, Swept, Wrecks);
 	std::printf("from flag to flag %.0f, %.0f, %.0f, %.0f, %.0f metres (a tenth, a quarter, half, three quarters, nine tenths); ground %.0f, %.0f, %.0f units wide\n", Middle(Gaps, 0.1), Middle(Gaps, 0.25), Middle(Gaps, 0.5), Middle(Gaps, 0.75), Middle(Gaps, 0.9), Middle(Wides, 0.1), Middle(Wides, 0.5), Middle(Wides, 0.9));
 	std::printf("the fastest %.1f m a second; handed on to the march %.1f m from its place, at most %.1f\n", Fastest, Middle(HandOver, 0.5), Middle(HandOver, 1.0));

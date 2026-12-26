@@ -178,6 +178,9 @@ public:
 	static FLinearColor SnowColour();
 	static FLinearColor SandColour();
 
+	/** Whether ground beyond Europe held under a blue or violet colour is marked for the land's paint, by a half added to its boost
+	 * in the Relief picture's alpha (never under the film look, as the game wears it: PaintTint). */
+	static bool MarksCool();
 	/** How much more wash than the rest a nation needs for its ground to read as its own: more for a grey one. */
 	static float WashBoost(const FColor& NationColour);
 	/** How far inside a national frontier its band of stronger stain reaches, in map units. */
