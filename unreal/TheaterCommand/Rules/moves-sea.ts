@@ -168,6 +168,7 @@ function farRow(s: Game, x: NonNullable<NonNullable<typeof opened>['gather']>, n
     tip: `${idle.divs} of your ${idle.of} divisions stand where no enemy is, most of them at ${places(s, idle.cs.map((c) => c.reg))}, and no front is short of them. ${way || `Your ships could bring ${corpsN(x.n)} to ${x.at} ${x.months}. From there a landing can reach ${x.reach}. Open MOVE THE ARMY and send them at one press.`}`,
   };
 }
+export const POISED_ROW = 'YOUR ARMY WAITS FOR A LANDING';
 /**
  * A good part of his army with only the sea between it and the enemy, no front that wants it, and no landing planned. (The second night of whole
  * campaigns, 26 December 2026: Japan in Anything goes, at war with China from September 1939. In December 1941 27 of its 45 corps had stood
@@ -180,7 +181,7 @@ function poisedRow(s: Game, named: readonly number[], x: NonNullable<typeof open
   if (!idle) return null;
   const said = (x.shore ??= wayOffer(s) || shoreSaid(s));
   return said ? {
-    k: 'page:moves', t: 'YOUR ARMY WAITS FOR A LANDING', cls: 'rear', n: idle.cs.length, late: 'last', offer: true, said: 'your army waits for a landing (MOVE THE ARMY)',
+    k: 'page:moves', t: POISED_ROW, cls: 'rear', n: idle.cs.length, late: 'last', offer: true, said: 'your army waits for a landing (MOVE THE ARMY)',
     tip: `${idle.divs} of your ${idle.of} divisions stand with the sea between them and the enemy, most of them at ${places(s, idle.cs.map((c) => c.reg))}, and no front your ships can reach has a use for them all. ${said}`,
   } : null;
 }
