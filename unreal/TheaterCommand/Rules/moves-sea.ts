@@ -3,11 +3,11 @@
 // fights. Where no front has a use for them, the harbour from which they could land on the enemy's shores. The reckoning is
 // src/campaign/seareserves.ts, and every order here is the one a click on the map gives.
 
-import { atWar, fights, placeName, theName } from '../../../src/campaign/game';
+import { fights, placeName, theName } from '../../../src/campaign/game';
 import { aboutMonths } from '../../../src/campaign/marches';
 import { vowKey } from '../../../src/campaign/promised';
 import { planReserves, reservesOf } from '../../../src/campaign/reserves';
-import { SEA_IDLE, SEA_SAFE, planSea, sendSea, type SeaGoal, type SeaReserves } from '../../../src/campaign/seareserves';
+import { AIM_NEAR, SEA_IDLE, SEA_SAFE, aimAtWar, aimFar, planSea, sendSea, type SeaGoal, type SeaReserves } from '../../../src/campaign/seareserves';
 import { shipsWayWords } from '../../../src/campaign/shipping';
 import type { Corps, Game } from '../../../src/campaign/types';
 import { NOT_UP, cap, listed, type PageButton, type PageRow, type RoomPage } from './page-words';
@@ -44,10 +44,9 @@ function reach(g: Game, ids: readonly number[]): string {
   if (n <= 3) return `${listed(ids.map((id) => at(g, id)))}, held by ${whose}`;
   // (The night playtest of 26 December 2026: America's aim was Paris, eight of twelve shores in reach were French, and the page named
   // Holland, Hamburg and Bremen.) The shore nearest to his next aim is named first, and said to be.
-  const aim = g.flags['aim:open'] === 1 ? g.regions[g.flags['aim:at']] : undefined, war = !!aim && !!g.human && atWar(g, g.human, aim.ctrl);
-  const far = (id: number): number => Math.hypot(g.regions[id].x - aim!.x, g.regions[id].y - aim!.y);
-  const near = war ? ids.reduce((best, id) => (far(id) < far(best) ? id : best)) : -1, named = near < 0 ? ids.slice(0, 3) : [near, ...ids.filter((id) => id !== near).slice(0, 2)];
-  return `${n} shores held by ${whose}, ${listed(named.map((id) => at(g, id)))} among them${near >= 0 && near !== aim!.id ? `, and ${at(g, near)} is the nearest to ${at(g, aim!.id)}` : ''}`;
+  const aim = aimAtWar(g), best = aim < 0 ? -1 : ids.reduce((a, b) => (aimFar(g, aim, b) < aimFar(g, aim, a) ? b : a)), near = best >= 0 && aimFar(g, aim, best) <= AIM_NEAR ? best : -1;
+  const named = near < 0 ? ids.slice(0, 3) : [near, ...ids.filter((id) => id !== near).slice(0, 2)];
+  return `${n} shores held by ${whose}, ${listed(named.map((id) => at(g, id)))} among them${near >= 0 && near !== aim ? `, and ${at(g, near)} is the nearest to ${at(g, aim)}` : ''}`;
 }
 
 function seaRowOf(g: Game, x: SeaGoal, up: boolean): PageRow {

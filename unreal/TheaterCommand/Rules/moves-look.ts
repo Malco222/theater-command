@@ -6,9 +6,10 @@
 // The order is the one a click on the map gives (turn.ts orderSendAgent): a month on the road, then the agent watches.
 
 import { abroad, agentsOf, atWork } from '../../../src/campaign/intel';
-import { allied, atWar, placeName } from '../../../src/campaign/game';
+import { allied, placeName } from '../../../src/campaign/game';
 import { pull } from '../../../src/campaign/goodshores';
 import { monthName } from '../../../src/campaign/meeting';
+import { AIM_NEAR, aimAtWar, aimFar } from '../../../src/campaign/seareserves';
 import { orderSendAgent, whyNotSendAgent } from '../../../src/campaign/turn';
 import type { Agent, Game } from '../../../src/campaign/types';
 import { NOT_UP, type PageRow } from './page-words';
@@ -17,15 +18,15 @@ const at = (g: Game, id: number): string => placeName(g.regions[id].name);
 
 /** The enemy's place he plays for next, while that war is on and no ground of his side lies beside it: one a landing could bring nearer. */
 function aimOf(g: Game): number {
-  const aim = g.flags['aim:open'] === 1 ? g.regions[g.flags['aim:at']] : undefined;
-  return aim && g.human && atWar(g, g.human, aim.ctrl) && !aim.nb.some((j) => allied(g, g.human!, g.regions[j].ctrl)) ? aim.id : -1;
+  const aim = g.regions[aimAtWar(g)];
+  return aim && !aim.nb.some((j) => allied(g, g.human!, g.regions[j].ctrl)) ? aim.id : -1;
 }
 
-/** Of these shores the one nearest to his next aim; without such an aim the one worth the most to him. */
-function shoreFor(g: Game, dark: readonly number[]): number {
-  const aim = g.regions[aimOf(g)], none = new Set<number>();
-  const cost = (id: number): number => (aim ? Math.hypot(g.regions[id].x - aim.x, g.regions[id].y - aim.y) : -pull(g, g.regions[id], none));
-  return dark.reduce((best, id) => (cost(id) < cost(best) ? id : best));
+/** Of these shores the one nearest to his next aim, where one of them is a way to it; else the one worth the most to him. */
+function shoreFor(g: Game, dark: readonly number[]): { to: number; aim: number } {
+  const aim = aimOf(g), none = new Set<number>(), least = (cost: (id: number) => number): number => dark.reduce((best, id) => (cost(id) < cost(best) ? id : best));
+  if (aim >= 0) { const to = least((id) => aimFar(g, aim, id)); if (aimFar(g, aim, to) <= AIM_NEAR) return { to, aim }; }
+  return { to: least((id) => -pull(g, g.regions[id], none)), aim: -1 };
 }
 
 /** An agent he can spare: on guard at home and free to go, the most seasoned first, while another stays. */
@@ -40,7 +41,7 @@ export function lookRow(g: Game, up: boolean, dark: readonly number[]): PageRow 
   // (One look at a time: an agent at one of them, or on the way there, shows the shores beside it too.)
   const sent = agentsOf(g, g.human).find((a) => abroad(g, a) && !atWork(g, a) && (dark.includes(a.reg) || g.regions[a.reg].nb.some((j) => dark.includes(j))));
   if (sent) return { nat: g.regions[sent.reg].ctrl, title: `${at(g, sent.reg)}  \u00B7  an agent is on the way`, lines: [`Agent ${sent.name} is at work there from ${monthName(sent.ready)}. Then this page can weigh a landing.`], tones: [''], buttons: [] };
-  const to = shoreFor(g, dark), who = spare(g, to), aim = aimOf(g);
+  const { to, aim } = shoreFor(g, dark), who = spare(g, to);
   if (!who) return null;
   return {
     nat: g.regions[to].ctrl, title: `${at(g, to)}  \u00B7  nobody has looked`,

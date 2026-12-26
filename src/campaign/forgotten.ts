@@ -201,7 +201,7 @@ export function shipWords(g: Game, nat: string, r: Region): string {
   // (By the ground, not the town: ships land the stores of an army round a town it has not taken as well, game.ts computeSupply.)
   const ports = friendlyRound(g, nat, r.id).filter((x) => x.port && x.seas.length > 0);
   if (!ports.length) {
-    const beside = [...new Set(friendlyRound(g, nat, r.id).flatMap((x) => x.nb))].map((j) => g.regions[j]).filter((x) => x.port && !allied(g, nat, x.ctrl));
+    const beside = [...new Set(friendlyRound(g, nat, r.id).flatMap((x) => x.nb))].map((j) => g.regions[j]).filter((x) => x.port && atWar(g, nat, x.ctrl));
     return `There is no harbour there for a supply ship: take one${beside.length ? `, as ${listed(beside.slice(0, 2).map((x) => townName(x)))} beside it` : ' near by'}, and the ships can come.`;
   }
   const wrecked = ports.filter((x) => prizeOut(g, x, 'harbour') > 0);

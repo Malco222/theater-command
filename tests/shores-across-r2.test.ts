@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
-import { atWar, computeSupply, removeCorps } from '../src/campaign/game';
+import { addCorps, allied, atWar, computeSupply, removeCorps } from '../src/campaign/game';
 import { SHORE_RISK, shoresNow } from '../src/campaign/goodshores';
 import { planReserves } from '../src/campaign/reserves';
 import { loadGame, saveGame } from '../src/campaign/save';
@@ -73,5 +73,46 @@ describe('an army with the enemy\'s shore across the water', () => {
     expect(line).toContain(g.regions[near.to].name);
     expect(line).toContain(`about ${Math.round(near.risk * 100)}% of the men would be caught at sea`);
     expect(line).toContain(`What helps most: ${near.help[0].toLowerCase()}${near.help.slice(1)} (then about ${Math.round(near.then * 100)}%).`);
+  }, 60000);
+
+  it('is not offered a shore where his side stands ashore already and needs nobody more', () => {
+    // Nobody of the enemy's army is left, so every shore in reach is open.
+    const clear = (x: Game): void => { for (const c of [...x.corps]) if (!c.dead && atWar(x, 'UK', c.nat)) removeCorps(x, c); };
+    const open = shoresNow(britain(clear))!.shores.find((x) => !x.foes)!;
+    expect(open).toBeDefined();
+    const land = (foes: number) => (x: Game): void => {
+      clear(x);
+      const at = x.regions[open.to];
+      addCorps(x, 'UK', 'First Ashore', 'inf', 2, at.id, {});
+      for (let i = 0; i < foes; i++) addCorps(x, 'GER', `Counterattack ${i}`, 'inf', 3, at.nb.find((j) => x.regions[j].ctrl === 'GER')!, {});
+    };
+    const alone = britain(land(0)), name = alone.regions[open.to].name;
+    expect(shoresNow(alone)!.shores.some((x) => x.to === open.to)).toBe(false);
+    expect(shores()!.rows.some((r) => r.title.startsWith(name))).toBe(false);
+    // Six divisions beside it are more than one corps can hold off: now the row says who is there, and that these would join them.
+    const g = britain(land(2)), row = shores()!.rows.find((r) => r.title.startsWith(name))!;
+    expect(shoresNow(g)!.shores.find((x) => x.to === open.to)!.joins).toBe(1);
+    expect(row.title).toBe(`${name}  \u00B7  your side is ashore there`);
+    expect(row.lines.join(' ')).toMatch(/corps from .+, to join 1 corps of your side there\./);
+    expect(row.lines.join(' ')).not.toContain('nobody seen');
+  }, 60000);
+
+  it('is told where no supply ship could follow it, and which harbour it needs, on the list and on the landing\'s card', () => {
+    const g = britain((x) => { for (const c of [...x.corps]) if (!c.dead && atWar(x, 'UK', c.nat)) removeCorps(x, c); }), list = shoresNow(g)!.shores, rows = shores()!.rows;
+    const dry = list.filter((x) => x.dockless), wet = list.filter((x) => !x.dockless);
+    expect(dry.length).toBeGreaterThan(0);
+    expect(wet.length).toBeGreaterThan(0);
+    for (const x of list) {
+      const to = g.regions[x.to], ours = to.nb.some((j) => g.regions[j].port && allied(g, 'UK', g.regions[j].ctrl)), foes = to.nb.filter((j) => g.regions[j].port && atWar(g, 'UK', g.regions[j].ctrl));
+      expect(x.dockless ?? null).toEqual(to.port || ours ? null : foes);
+      const card = TC().landingPlan(x.corps, x.to) as { ok: boolean; verdict: string; under: string }, row = rows.find((r) => r.title.startsWith(`${to.name} `));
+      const said = `There is no harbour there for your supply ships. What the men carry lasts until about the end of January${foes.length ? ': before that they must take ' : ', and no harbour'}`;
+      expect(card.ok).toBe(true);
+      expect(`${card.verdict}\n${card.under}`.includes('no harbour')).toBe(!!x.dockless);
+      if (row) expect(row.lines.some((l) => l.startsWith(said))).toBe(!!x.dockless);
+      if (x.dockless && foes.length === 1) expect(card.under).toContain(`must take ${g.regions[foes[0]].name} beside it.`);
+    }
+    // Of two shores as good otherwise, the one with a harbour stands first: the best of all has one.
+    expect(list[0].dockless).toBeUndefined();
   }, 60000);
 });

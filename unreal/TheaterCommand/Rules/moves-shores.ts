@@ -3,7 +3,7 @@
 // on. A landing is always his own call, so no button at the page's head orders them all: each row has its own, and the
 // order is the one a landing on the map gives. The page is drawn by C++ that knows none of this.
 
-import { landReady, shoresNow, type GoodShore, type Shores } from '../../../src/campaign/goodshores';
+import { dockWords, landReady, shoresNow, type GoodShore, type Shores } from '../../../src/campaign/goodshores';
 import { vowKey } from '../../../src/campaign/promised';
 import { planReserves, reservesOf } from '../../../src/campaign/reserves';
 import { planSea } from '../../../src/campaign/seareserves';
@@ -26,10 +26,10 @@ const men = (n: number): string => (Math.round(n / 100) * 100).toLocaleString('e
 const pct = (x: number): number => Math.min(99, Math.max(1, Math.round(x * 100)));
 const name = (s: Game, id: number): string => s.regions[id].name;
 const names = (s: Game, ids: number[], most = 4): string => listed([...ids.slice(0, most).map((id) => name(s, id)), ...(ids.length > most ? [`${ids.length - most} more`] : [])]);
-const chance = (x: GoodShore): string => (!x.foes && x.chance >= 1 ? 'nobody seen there' : pct(x.lo) === pct(x.hi) ? `about ${pct(x.chance)}%` : `${pct(x.lo)} to ${pct(x.hi)}%`);
+const chance = (x: GoodShore): string => (x.joins ? 'your side is ashore there' : !x.foes && x.chance >= 1 ? 'nobody seen there' : pct(x.lo) === pct(x.hi) ? `about ${pct(x.chance)}%` : `${pct(x.lo)} to ${pct(x.hi)}%`);
 
-/** "4 corps from Dover against 2 there. Nobody stays behind at Dover." */
-const whoSails = (s: Game, x: GoodShore, open = ''): string => `${corpsN(x.corps.length)} from ${name(s, x.from)}${x.foes ? ` against ${x.foes} there` : ''}.${x.guard ? ` ${corpsN(x.guard)} ${x.guard === 1 ? 'stays' : 'stay'} to guard ${name(s, x.from)} against the enemy beside it.` : x.bare && !open && x.thin < 0 ? ` Nobody stays behind at ${name(s, x.from)}.` : ''}`;
+/** "4 corps from Dover against 2 there. Nobody stays behind at Dover." And "to join 2 corps of your side there" where some are ashore already. */
+const whoSails = (s: Game, x: GoodShore, open = ''): string => `${corpsN(x.corps.length)} from ${name(s, x.from)}${x.joins ? `, to join ${corpsN(x.joins)} of your side there` : x.foes ? ` against ${x.foes} there` : ''}.${x.guard ? ` ${corpsN(x.guard)} ${x.guard === 1 ? 'stays' : 'stay'} to guard ${name(s, x.from)} against the enemy beside it.` : x.bare && !open && x.thin < 0 ? ` Nobody stays behind at ${name(s, x.from)}.` : ''}`;
 /** What the sea takes, and what the fight for the beach is likely to cost. */
 function price(x: GoodShore): string {
   const sea = x.risk >= SAFE ? `About ${Math.round(x.risk * 100)}% of the men would be caught at sea.` : 'The crossing is safe today.';
@@ -46,14 +46,14 @@ function after(x: GoodShore): { text: string; amber: boolean } {
 
 /** `open`: what the landing leaves open where it sails from, in the landing card's own words. */
 function shoreRow(s: Game, up: boolean, x: GoodShore, gain: string, open: string): PageRow {
-  const n = x.corps.length, then = after(x);
+  const n = x.corps.length, then = after(x), dry = x.dockless ? dockWords(s, s.human!, s.regions[x.to], s.corps.filter((c) => x.corps.includes(c.id))) : '';
   if (!open && x.thin >= 0) open = `${x.bare ? `Nobody would be left at ${name(s, x.from)}` : `What stays at ${name(s, x.from)} would be weaker than the enemy beside it`}, and the enemy at ${name(s, x.thin)} could take the harbour.`;
   return {
     nat: s.regions[x.to].ctrl, title: `${name(s, x.to)}  \u00B7  ${chance(x)}`,
-    lines: [...(gain ? [gain] : []), whoSails(s, x, open), price(x), then.text, ...(open ? [open] : [])],
-    tones: [...(gain ? [''] : []), '', x.risk >= DEAR ? 'amber' : 'muted', then.amber ? 'amber' : '', ...(open ? ['amber'] : [])],
+    lines: [...(gain ? [gain] : []), whoSails(s, x, open), price(x), ...(dry ? [dry] : []), then.text, ...(open ? [open] : [])],
+    tones: [...(gain ? [''] : []), '', x.risk >= DEAR ? 'amber' : 'muted', ...(dry ? ['amber'] : []), then.amber ? 'amber' : '', ...(open ? ['amber'] : [])],
     buttons: [
-      { label: `LAND ${n} CORPS`, act: `strike:l${x.from}.${x.to}`, ok: up, tip: up ? `Sends ${n === 1 ? 'this corps' : `these ${n} corps`} over the sea to ${name(s, x.to)} now. ${x.foes ? 'The fight for the beach is decided at once.' : 'You can see nobody there today.'}` : NOT_UP },
+      { label: `LAND ${n} CORPS`, act: `strike:l${x.from}.${x.to}`, ok: up, tip: up ? `Sends ${n === 1 ? 'this corps' : `these ${n} corps`} over the sea to ${name(s, x.to)} now. ${x.foes ? 'The fight for the beach is decided at once.' : x.joins ? 'Nobody bars the beach: your side holds it.' : 'You can see nobody there today.'}` : NOT_UP },
       { label: 'PICK UP THE ARMY', act: `goto:army:${x.from}`, ok: true, tip: `Takes the army at ${name(s, x.from)} in hand. Hold the pointer over ${name(s, x.to)} for the landing's own card, and choose who goes.` },
       { label: 'GO THERE', act: `goto:region:${x.to}`, ok: true, tip: 'Looks at the place on the map.' },
     ],

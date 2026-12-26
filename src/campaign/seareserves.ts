@@ -47,6 +47,14 @@ export const SEA_FORCE = 2, SEA_ALLIES = 3;
  * SEA_FACES: the provinces from a harbour opposite the enemy within which an army is where the war is (`facing`).
  */
 export const SEA_IDLE = 6, SEA_LOOKED = 12, SEA_CAMPS = 2, SEA_CAMP_FAR = 4, SEA_FACES = 6;
+/** How far on the map a shore may lie from his next aim and still be a way to it: Calais from Berlin, not Gascony from Rome. */
+export const AIM_NEAR = 320;
+/** The enemy's place he plays for next, while that war is on; -1 without one. And how far a province lies from it on the map. */
+export const aimAtWar = (g: Game): number => {
+  const aim = g.flags['aim:open'] === 1 ? g.regions[g.flags['aim:at']] : undefined;
+  return aim && g.human && atWar(g, g.human, aim.ctrl) ? aim.id : -1;
+};
+export const aimFar = (g: Game, aim: number, id: number): number => Math.hypot(g.regions[id].x - g.regions[aim].x, g.regions[id].y - g.regions[aim].y);
 
 /** One corps over the sea, and the months from this one until it is there (0: this month; 1: next month), as the note after the order counts them. */
 export interface SeaWay { c: Corps; way: SeaMarch; months: number }
@@ -215,14 +223,17 @@ function gatherAt(g: Game, me: string, idle: Corps[], room: number, wayTo: (c: C
   if (idle.length < SEA_IDLE || room < SEA_FORCE) return [];
   const foes = foeShores(g, me), wanted = new Set<number>(), worth = new Map(foes.map((r) => [r.id, pull(g, r, wanted)] as const)), fed = g.supply[me];
   const open = (r: Region): boolean => !harbourShut(g, me, r) && (!fed || !!fed[r.id]) && !r.nb.some((j) => atWar(g, me, g.regions[j].ctrl));
+  // (America in January 1943, its next aim Rome and Sardinia just taken: the page sent four corps from Virginia to an island off
+  // Sumatra, three months away, for the 21 shores in reach of it.) The harbours a landing could bring nearer to his aim come first.
+  const aim = aimAtWar(g);
   const from = harbours(g, me).map((ports) => ports.filter(open)).filter((ports) => ports.length).map((ports) => {
     const ways = seaSearch(g, me, ports[0], { max: NAVY.landing.range });
     const shores = foes.filter((r) => { const path = seaPathTo(ways, r); return !!path && landingRisk(g, me, path, r) < SHORE_RISK; }).sort((a, b) => worth.get(b.id)! - worth.get(a.id)! || a.id - b.id);
-    return { ports, shores, worth: shores.reduce((n, r) => n + worth.get(r.id)!, 0) };
-  }).filter((x) => x.shores.length).sort((a, b) => b.worth - a.worth || a.ports[0].id - b.ports[0].id);
+    return { ports, shores, worth: shores.reduce((n, r) => n + worth.get(r.id)!, 0), aims: aim >= 0 && shores.some((r) => aimFar(g, aim, r.id) <= AIM_NEAR) };
+  }).filter((x) => x.shores.length).sort((a, b) => Number(b.aims) - Number(a.aims) || b.worth - a.worth || a.ports[0].id - b.ports[0].id);
   if (!from.length) return [];
   // (Those on a quay with half as much in reach as the best have come far enough: what they need is the landing itself.)
-  const good = from.filter((x) => x.worth >= from[0].worth / 2), near = new Set(good.flatMap((x) => x.ports.map((r) => r.id)));
+  const most = Math.max(...from.map((x) => x.worth)), good = from.filter((x) => x.aims || x.worth >= most / 2), near = new Set(good.flatMap((x) => x.ports.map((r) => r.id)));
   let far = idle.filter((c) => !near.has(c.reg));
   if (far.length < SEA_IDLE) return [];
   const out: SeaGoal[] = [];

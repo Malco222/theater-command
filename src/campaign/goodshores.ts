@@ -12,10 +12,11 @@
 // Every figure is the landing card's own (navy.ts planLanding, afterCrossing; ashore.ts), and the enemy is what his map
 // shows: a shore he cannot see is counted and never judged. A landing is always his own call: no press takes them all.
 // It orders nothing. No rule of the war reads this file and no computer country asks it.
+import { turnToDate } from '../core/ticket';
 import { skyKept, skyReadingKept } from './air';
 import { ashoreSays, type Told } from './ashore';
 import { seasUnbarred } from './forgotten';
-import { YIELD_ODDS, allied, assess, atWar, fights, hostileUnits } from './game';
+import { YIELD_ODDS, allied, assess, atWar, fights, hostileUnits, monthsUnfed } from './game';
 import { unbidden } from './goodattacks';
 import { sightOf } from './intel';
 import { harbourShut } from './neutralports';
@@ -54,6 +55,10 @@ export interface GoodShore {
   guard: number;
   /** What the landing leaves there would be weaker than the enemy he can see beside it by land: where most of that enemy stands. -1: no such danger. */
   thin: number;
+  /** Corps of his side that stand ashore there already, round a town the enemy still holds. */
+  joins?: number;
+  /** No supply ship can come in there, for the shore has no harbour and none of his side's stands beside it: the enemy's harbours beside it, one of which they need before what they carry is gone. */
+  dockless?: number[];
 }
 export interface Shores {
   shores: GoodShore[];
@@ -98,6 +103,24 @@ export function pull(g: Game, to: Region, wanted: ReadonlySet<number>): number {
 
 const hopeless = (chance: number, sea: GoodShore['sea']): boolean => chance < FAIR || sea === 'shut';
 
+/**
+ * The enemy's harbours beside a shore where no supply ship could come in, for it has none itself and none of his side's stands
+ * beside it; null where the ships can come. (The newcomer's night of 26 December 2026: four American corps landed in Gascony,
+ * where nobody stood, and laid down their arms. Bordeaux beside it was the nearest harbour, and only the twentieth line of the
+ * landing's card said that they need one.)
+ */
+function docksBeside(g: Game, me: string, to: Region): Region[] | null {
+  const by = to.nb.map((j) => g.regions[j]).filter((r) => r.port);
+  return to.port || by.some((r) => allied(g, me, r.ctrl)) ? null : by.filter((r) => atWar(g, me, r.ctrl));
+}
+/** The same in words, for these corps: how long they last on what they carry, this month counted, and the harbour they need before that. '' where the shore has one. */
+export function dockWords(g: Game, me: string, to: Region, cs: Corps[]): string {
+  const near = docksBeside(g, me, to)?.slice(0, 3).map((r) => r.name);
+  if (!near) return '';
+  const till = turnToDate(g.turn + monthsUnfed(Math.min(...cs.map((c) => c.org))) - 1).label.split(' ')[0];
+  return `There is no harbour there for your supply ships. What the men carry lasts until about the end of ${till}${near.length ? `: before that they must take ${near.length > 1 ? `one of ${near.slice(0, -1).join(', ')} and ${near[near.length - 1]}` : near[0]} beside it` : ', and no harbour of the enemy\'s stands beside it'}.`;
+}
+
 /** One landing by these corps, as its card would have it; null where it cannot be made. (`after` and the divisions are left at nothing where the beach or the sea behind it is lost already.) */
 export function shoreBy(g: Game, cs: Corps[], to: Region, told: Told[] = []): GoodShore | null {
   const me = g.human;
@@ -109,12 +132,13 @@ export function shoreBy(g: Game, cs: Corps[], to: Region, told: Told[] = []): Go
   const chance = look?.chance ?? 1, sea = seaOf(p.hold), from = g.regions[cs[0].reg];
   // (What the enemy could bring there is a long reckoning, and nobody lands where the beach or the sea behind it is lost already.)
   const said = hopeless(chance, sea) ? null : ashoreSays(g, cs, to, me, told);
+  const near = docksBeside(g, me, to), dockless = near?.map((r) => r.id);
   return {
     from: from.id, to: to.id, corps: cs.map((c) => c.id), foes: hostileUnits(g, to, me).length, risk: p.risk,
     chance, lo: look ? (look.exact ? look.chance : look.chanceLo) : 1, hi: look ? (look.exact ? look.chance : look.chanceHi) : 1,
     won: look?.cost.won?.ours ?? null, lost: look?.cost.lost?.ours ?? null,
     sea, after: said?.tone === 'lost' ? 'lost' : said?.tone === 'even' ? 'even' : 'holds', mine: said?.divs.ours ?? 0, theirs: said?.divs.theirs ?? 0,
-    bare: !from.units.some((u) => !u.dead && allied(g, u.nat, me) && !cs.includes(u)), guard: 0, thin: leftThin(g, me, from, cs),
+    bare: !from.units.some((u) => !u.dead && allied(g, u.nat, me) && !cs.includes(u)), guard: 0, thin: leftThin(g, me, from, cs), ...(dockless ? { dockless } : {}),
   };
 }
 
@@ -152,8 +176,8 @@ function shoreGuarded(g: Game, cs: Corps[], to: Region, told: Told[]): GoodShore
   return all;
 }
 
-/** How good a landing is all told, for the order of the list: the chance, what is left of it three months on, the sea behind it, whether it strips its harbour, and what is won. */
-const merit = (x: GoodShore, worth: number): number => (hopeless(x.chance, x.sea) ? 0.1 : 1) * x.chance * (x.after === 'holds' ? 1 : x.after === 'even' ? 0.6 : 0.15) * (x.sea === 'open' ? 1 : x.sea === 'contested' ? 0.8 : x.sea === 'island' ? 0.5 : 0.2) * (1 - x.risk) * (x.thin >= 0 ? 0.6 : 1) * worth;
+/** How good a landing is all told, for the order of the list: the chance, what is left of it three months on, the sea behind it, whether a supply ship can come in, whether it strips its harbour, and what is won. */
+const merit = (x: GoodShore, worth: number): number => (hopeless(x.chance, x.sea) ? 0.1 : 1) * x.chance * (x.after === 'holds' ? 1 : x.after === 'even' ? 0.6 : 0.15) * (x.sea === 'open' ? 1 : x.sea === 'contested' ? 0.8 : x.sea === 'island' ? 0.5 : 0.2) * (1 - x.risk) * (x.thin >= 0 ? 0.6 : 1) * (x.dockless ? (x.dockless.length ? 0.5 : 0.2) : 1) * worth;
 
 /**
  * The shores he could land on as the month stands, the best first, each from the harbour that serves it best; null outside
@@ -203,6 +227,13 @@ function shoresRead(g: Game, wanted: ReadonlySet<number>, told: Told[]): Shores 
       if (x && x.risk < SHORE_RISK && (!best || merit(x, s.worth) > best.m)) best = { x, m: merit(x, s.worth) };
     }
     if (!best) continue;
+    // (America in November 1942: four corps stood ashore on Sardinia round Cagliari, and the page offered it again, "nobody seen
+    // there", for the last three corps in Cornwall.) Where his side is ashore already it is asked first whether those need more.
+    const ashore = hostileUnits(g, s.to, me).length ? [] : s.to.units.filter((u) => !u.dead && fights(u) && allied(g, u.nat, me));
+    if (ashore.length) {
+      if (ashoreSays(g, ashore, s.to, me, told)?.tone === 'holds') continue;
+      best.x.joins = ashore.length;
+    }
     if (hopeless(best.x.chance, best.x.sea)) out.poor.push(best.x);
     else if (best.x.after === 'lost') out.strong.push(best.x);
     else rows.push(best);

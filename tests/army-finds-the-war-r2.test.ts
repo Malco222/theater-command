@@ -11,7 +11,7 @@ import { SHORE_RISK } from '../src/campaign/goodshores';
 import { quietRowClass } from '../src/campaign/quiet';
 import { planReserves } from '../src/campaign/reserves';
 import { loadGame, saveGame } from '../src/campaign/save';
-import { SEA_CAMPS, SEA_CAMP_FAR, SEA_IDLE, planSea } from '../src/campaign/seareserves';
+import { AIM_NEAR, SEA_CAMPS, SEA_CAMP_FAR, SEA_IDLE, aimFar, planSea } from '../src/campaign/seareserves';
 import type { Game } from '../src/campaign/types';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 import { STILL, boldest } from '../unreal/TheaterCommand/Rules/moves-around';
@@ -165,6 +165,26 @@ describe('an army with no enemy near it and no front that wants it', () => {
     const lines = page().sections.find((x) => x.heading === 'GATHER FOR A LANDING')!.rows.find((x) => x.title.startsWith(g.regions[camp.front.region].name))!.lines.join(' ');
     expect(lines).toContain(`, ${placeName(g.regions[near].name)}, `);
     expect(lines).toContain(` among them, and ${placeName(g.regions[near].name)} is the nearest to Paris.`);
+  }, 60000);
+
+  // (The night playtest of 26 December 2026: America's aim was Rome, and with Sardinia in its hands the page gathered four corps on an
+  // island off Sumatra, three months away, since most shores of all were in reach of it. "Medan is the nearest to Rome.")
+  it('gathers where a landing brings it nearer to his next aim, and calls no far shore the nearest to it', () => {
+    const aimed = (at: number) => alone((x) => { Object.assign(x.flags, { 'aim:open': 1, 'aim:at': at }); });
+    const camps = (g: Game) => planSea(g, planReserves(g))!.goals.filter((x) => x.gather), said = (): string => page().sections.find((x) => x.heading === 'GATHER FOR A LANDING')!.rows.map((x) => x.lines.join(' ')).join(' ');
+    const free = alone(), aim = free.byName.Rome.id, rome = aimed(aim);
+    expect(atWar(rome, 'USA', rome.regions[aim].ctrl)).toBe(true);
+    expect(camps(rome).length).toBeGreaterThan(0);
+    for (const x of camps(rome)) expect(x.gather!.some((id) => aimFar(rome, aim, id) <= AIM_NEAR)).toBe(true);
+    expect(said()).toContain('Rome, ');
+    // Without that aim it gathers elsewhere, where more of the enemy's shores are in reach; and so it does for an aim no landing comes near.
+    expect(camps(free).map((x) => x.front.region)).not.toEqual(camps(rome).map((x) => x.front.region));
+    // An aim no landing comes near (here a harbour of America's own, given to the enemy) changes nothing, and no shore is called the nearest to it.
+    const lone = free.regions.map((r) => r.id).filter((id) => free.regions[id].seas.length && !free.regions[id].cap && camps(free).concat(camps(rome)).every((x) => x.gather!.every((s) => aimFar(free, id, s) > 3 * AIM_NEAR)))[0];
+    const far = alone((x) => { x.regions[lone].ctrl = rome.regions[aim].ctrl; Object.assign(x.flags, { 'aim:open': 1, 'aim:at': lone }); });
+    expect(atWar(far, 'USA', far.regions[lone].ctrl)).toBe(true);
+    expect(camps(far).map((x) => x.front.region)).toEqual(camps(free).map((x) => x.front.region));
+    expect(said()).not.toContain('is the nearest to');
   }, 60000);
 
   it('is no such army where the enemy stands across the water: Britain, November 1940', () => {
