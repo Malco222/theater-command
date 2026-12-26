@@ -5909,6 +5909,20 @@ void ACampaignPlayerController::AfterPress(const FString& Action, bool bOk, cons
 				Spread = FMath::Max(Spread, FVector2D::Distance(Map->SortieStart(Sortie), Sortie.To));
 			}
 			Eye->GoTo(Map->MapToWorld(Middle.X, Middle.Y), FMath::Clamp(static_cast<float>(0.3 + Spread / 420.0), 0.4f, 0.85f));
+			// (release 2, tc.Map.TrueRaid; a run of pictures or steps only where it asks for it: the runs there are were framed without it)
+			FString RunAsked;
+			const bool bPictures = FParse::Value(FCommandLine::Get(), TEXT("TheaterShots="), RunAsked, false) || FParse::Value(FCommandLine::Get(), TEXT("TheaterSteps="), RunAsked, false);
+			if (bBombers && ACampaignMapActor::TrueRaidAsked() && (!bPictures || FParse::Param(FCommandLine::Get(), TEXT("TheaterRaidLook"))))
+			{
+				// (a little short of the town, the way they come in, so that the formation is in the picture as its bombs fall)
+				const FVector2D Way = (Middle - Sorties[0].To).GetSafeNormal();
+				const FVector2D Look = Sorties[0].To + Way * 11.0;
+				RaidLook.Stage = 1;
+				RaidLook.Since = (GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0) + 1.9;
+				RaidLook.Place = Map->MapToWorld(Look.X, Look.Y);
+				RaidLook.Zoom = FMath::Min(Eye->GetZoom(), 0.33f);
+				RaidLook.Moves = Eye->GetMoves();
+			}
 		}
 		// (Brian, 24 November 2026: a raid "didnt't tell me the results of the battle".) The rules name the raid's report
 		// as the page that comes next. It opens once the aircraft have been seen to fly the raid (PlayerTick), half a
@@ -9348,6 +9362,46 @@ void ACampaignPlayerController::ToggleFrame()
 	FrameHintUntil = bFrameHidden ? FPlatformTime::Seconds() + 3.0 : 0.0;
 }
 
+void ACampaignPlayerController::EndRaidLook()
+{
+	const bool bGlides = RaidLook.Stage == 2;
+	RaidLook.Stage = 0;
+	// (a moment at the front, and the tour of a month, have their own slow travel and give it back themselves)
+	if (bGlides && !bMomentOn && MomentGlideUntil <= 0.0 && !bSmoothGlide)
+	{
+		if (ACampaignCameraPawn* Eye = Cast<ACampaignCameraPawn>(GetPawn()))
+		{
+			Eye->SetGlide(0.0f);
+		}
+	}
+}
+
+void ACampaignPlayerController::EyeOnRaid()
+{
+	if (RaidLook.Stage == 0)
+	{
+		return;
+	}
+	ACampaignCameraPawn* Eye = Cast<ACampaignCameraPawn>(GetPawn());
+	const double Since = (GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0) - RaidLook.Since;
+	// His own hand on the map, a page, or another moment that sends the eye elsewhere: it is theirs from then on.
+	if (!Eye || Eye->GetMoves() != RaidLook.Moves || bWatching || bMomentOn || IsCardUp() || Since > 9.0)
+	{
+		EndRaidLook();
+		return;
+	}
+	if (Since < 0.0)
+	{
+		return;
+	}
+	// It sets off slowly and settles slowly, and is there about a second before the first bombs strike.
+	RaidLook.Stage = 2;
+	Eye->SetGlide(static_cast<float>(FMath::Lerp(0.15, 1.9, FMath::SmoothStep(0.0, 1.5, Since))));
+	// (sent again every frame: near the map's north and south edges the eye may go only as far as its height allows)
+	Eye->GoTo(RaidLook.Place, RaidLook.Zoom);
+	RaidLook.Moves = Eye->GetMoves();
+}
+
 void ACampaignPlayerController::StartMoment(int32 RegionId)
 {
 	ACampaignCameraPawn* Eye = Cast<ACampaignCameraPawn>(GetPawn());
@@ -10967,6 +11021,7 @@ void ACampaignPlayerController::PlayerTick(float DeltaTime)
 			LayEdgeNews(bPageOpen && Page.Month.bValid ? &Page.Month : nullptr);
 		}
 	}
+	EyeOnRaid(); // (release 2, tc.Map.TrueRaid)
 	// (Brian, 24 November 2026: a raid "didnt't tell me the results of the battle".) The report of a raid his crews
 	// flew, once its aircraft have been seen to fly it, nothing else has the screen and no button of the mouse is held
 	// (a drag of the map, or of a fleet, is let finish). It is dropped when the month moves on, or when something else

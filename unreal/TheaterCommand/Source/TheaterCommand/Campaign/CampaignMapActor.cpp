@@ -20,6 +20,7 @@
 #include "Campaign/CampaignTrueWoods.h"
 #include "Campaign/CampaignWorldJoin.h"
 #include "Campaign/GroundAhead.h" // (speed, the ground begun as the game starts: tc.Speed.GroundAhead)
+#include "Campaign/CampaignRaids.h" // (release 2, raids as a war film shows them: tc.Map.TrueRaid)
 #include "Campaign/MapRivers.h"
 #include "Campaign/MapSmoke.h"
 #include "Campaign/TownSums.h" // (speed, only the squares of towns that changed laid again: tc.Speed.TownsChanged)
@@ -30,6 +31,7 @@ FLinearColor ACampaignEnvironment_DuskShade();
 
 #include "Campaign/ArmyPiece.h"
 #include "Campaign/CampaignFlags.h"
+#include "Campaign/CampaignFlakPits.h"
 #include "Campaign/CampaignUnitTable.h"
 #include "Campaign/CampaignMiniatures.h"
 #include "Campaign/CampaignTextures.h"
@@ -523,6 +525,7 @@ ACampaignMapActor::ACampaignMapActor()
 	FlakSmokeMesh = MakeMesh(TEXT("FlakSmoke"), false);
 	BillowMesh = MakeMesh(TEXT("Billows"), false); // (release 2, tc.Map.TrueSmoke: empty while it is off)
 	BeamMesh = MakeMesh(TEXT("Searchlights"), false);
+	RaidLightMesh = MakeMesh(TEXT("RaidLights"), false); // (release 2, tc.Map.TrueRaid: empty but for a raid by night)
 	FireGlowMesh = MakeMesh(TEXT("FireGlow"), false);
 	GunLineMesh = MakeMesh(TEXT("GunLines"), true);
 	CutLampMesh = MakeMesh(TEXT("CutLamps"), false);
@@ -5794,6 +5797,10 @@ void ACampaignMapActor::ShowBuildings(const TArray<FIntVector4>& Works)
 	ShownBuildings = Works;
 	bFlakRingShown = bFlakRing;
 	FlakGuns.Reset();
+	for (TPair<int32, FFlakStand>& Stand : FlakStands)
+	{
+		Stand.Value.bStale = true; // (its guns and men are laid again by and by: TendFlakGuns)
+	}
 	LastWorks = Works;
 	BuildingsMesh->ClearAllMeshSections();
 	WorksChimneys.Reset();
@@ -6027,9 +6034,14 @@ void ACampaignMapActor::ShowBuildings(const TArray<FIntVector4>& Works)
 			// houses. The ring is as wide as a wagon is long (a wagon is a unit and a half) and the barrel stands as tall
 			// as the town's spire. A province with guns and no railway keeps them at the town's edge.
 			const int32 Guns = FMath::Clamp(Built.Z, 1, 3);
-			const double Ring = 0.75; // (half a wagon, in the map's units)
+			const double Ring = bFlakRing ? FlakPits::Reach : 0.75; // (half a wagon, in the map's units; with the flak ring's own pits, how far one of those reaches)
 			TArray<FVector> Feet;
 			double Turn = 0.0;
+			auto Under = [this](const FVector& At)
+			{
+				const FVector2D On = WorldToMap(At);
+				return SurfacePoint(On.X, On.Y, 0.0).Z;
+			};
 			{
 				FVector2D FieldAt;
 				const bool bField = !bSeats && Built.W > 0 && Place(FVector2D(-10.0, 13.0), FieldAt);
@@ -6104,6 +6116,17 @@ void ACampaignMapActor::ShowBuildings(const TArray<FIntVector4>& Works)
 					Turn = Facing(Spot) + 90.0;
 					for (int32 Pit = 0; Pit < Guns; ++Pit)
 					{
+						if (bFlakRing)
+						{
+							// (from the middle outward, and none over the frontier or in the sea)
+							const FVector Stand = At + Ahead(Turn, 0.0, (Pit + 1) / 2 * (Pit % 2 ? 2.3 : -2.3) * Ring * UnitScale);
+							const FVector2D On = WorldToMap(Stand);
+							if (Pit == 0 || (Data.FindRegionAt(On.X, On.Y) == Id && GroundAt(On.X, On.Y) > 0.0f))
+							{
+								Feet.Add(Pit == 0 ? Stand : SurfacePoint(On.X, On.Y, 0.02));
+							}
+							continue;
+						}
 						Feet.Add(At + Ahead(Turn, 0.0, (Pit - (Guns - 1) * 0.5) * 0.86 * Unit));
 					}
 				}
@@ -6275,7 +6298,7 @@ void ACampaignMapActor::ShowBuildings(const TArray<FIntVector4>& Works)
 						{
 							bFree = FMath::PointDistToSegment(FVector(Asking, 0.0), FVector(KeptLines[KeptNo].From, 0.0), FVector(KeptLines[KeptNo].To, 0.0)) >= KeptLines[KeptNo].Off;
 						}
-						return bFree;
+						return bFree && !FlakPits::TooSteep(SurfacePoint(Asking.X, Asking.Y, 0.02), FlakPits::Metre * UnitScale, Under); // (nor on the side of a hill)
 					};
 					TArray<FVector2D, TInlineAllocator<9>> Seated;
 					// (the bearing each was seated at, from the town's middle, and the bearing its stand has before any slide)
@@ -6484,6 +6507,24 @@ void ACampaignMapActor::ShowBuildings(const TArray<FIntVector4>& Works)
 			for (int32 Pit = 0; Pit < Feet.Num(); ++Pit)
 			{
 				const FVector& Foot = Feet[Pit];
+				if (bFlakRing)
+				{
+					// (Release 2, December: a pit as it was dug. Its earth, its bags and its platform lie here with the town's
+					// other works; the gun and the men stand on them by themselves: CampaignFlak.cpp.)
+					const double S = FlakPits::Metre * UnitScale;
+					const uint32 Seed = FlakPits::SeedOf(Id, Pit);
+					const FVector Home = MapToWorld(Middle.X, Middle.Y, 0.0) - Foot;
+					const double Homeward = FMath::RadiansToDegrees(FMath::Atan2(Home.Y, Home.X));
+					const FVector Floor(Foot.X, Foot.Y, FlakPits::Level(Foot, S, Under));
+					FlakPits::Works(Model, Floor, S, Homeward + 30.0 * (FlakPits::Toss(Seed, 401u) - 0.5), FlakPits::Paint(FMiniatureMesh::VehicleColour(Region.Owner)), Seed, Under);
+					FFlakGun& Dug = FlakGuns.FindOrAdd(Id).AddDefaulted_GetRef();
+					Dug.Pivot = Floor + FVector(0.0, 0.0, FlakPits::Pivot * S);
+					Dug.Rest = Dug.Turned = Homeward + 180.0 + 80.0 * (FlakPits::Toss(Seed, 409u) - 0.5); // (out from the town)
+					Dug.Raised = FlakPits::RestHeight(Seed);
+					Dug.Bore = FlakPits::Out(Dug.Turned, FMath::Cos(FMath::DegreesToRadians(Dug.Raised)), FMath::Sin(FMath::DegreesToRadians(Dug.Raised)));
+					Dug.Muzzle = Dug.Pivot + Dug.Bore * (FlakPits::Barrel * S);
+					continue;
+				}
 				Model.Pillar(Foot, Rim, 0.92 * Rim, 0.11 * Unit, Sandbag, 12);
 				Model.Pillar(Foot + FVector(0.0, 0.0, 0.11 * Unit), 0.76 * Rim, 0.76 * Rim, 0.008 * Unit, Soot, 12);
 				// the cross-shaped platform, its arms across the pit
@@ -17787,6 +17828,13 @@ void ACampaignMapActor::FlySortie(const FSortie& Sortie)
 	const bool bByNight = Flight.Sortie.bNight;
 	const bool bEscorted = Flight.Sortie.bEscort;
 	Flight.Began = GetWorld()->GetTimeSeconds();
+	// (Release 2, tc.Map.TrueRaid: flown machine by machine, by CampaignRaids.cpp. Its bombs burst in the sheet of
+	// billows, so without that it is flown as before.)
+	if (TrueRaidAsked() && TakeBillows())
+	{
+		BeginTrueRaid(Flight);
+		return;
+	}
 
 	// The aircraft are the nation's own, as they stand on its pieces: its bomber in a vic of three with a pair of
 	// its fighters above them if they are escorted, or four of its fighters alone. They are built once, nose
@@ -17898,6 +17946,19 @@ bool ACampaignMapActor::FirstRaidTarget(FVector2D& OutSpot, float& OutHeight) co
 	return true;
 }
 
+void ACampaignMapActor::RaidEnds(const FSortie& Sortie, FVector2D& OutField, FVector2D& OutAimed) const
+{
+	// (seam-4: the airfield is counted in the turn of the world nearest the eye, so the whole raid, its aircraft,
+	// its pencilled course and the fighters that meet it, is flown on the eye's side of the seam, where the towns'
+	// twins stand under it. Only while both sides of the seam are drawn.)
+	const FVector2D FieldLaid = SortieStart(Sortie);
+	OutField = FVector2D(OverSeam() ? NearX(FieldLaid.X, WorldToMap(LastAskedFocus).X) : FieldLaid.X, FieldLaid.Y);
+	// (seam-2: the target is counted in the turn of the world nearest the airfield, so a raid over the chart's
+	// seam, Alaska to the Yukon, is flown the short way and not across the whole table. Only while both sides of
+	// the seam are drawn, tc.Far.OverSeam: the town it flies to stands a world on only as a twin.)
+	OutAimed = FVector2D(OverSeam() ? NearX(Sortie.To.X, OutField.X) : Sortie.To.X, Sortie.To.Y);
+}
+
 void ACampaignMapActor::UpdateSorties()
 {
 	THEATER_SPEED_SCOPE(UpdateSorties);
@@ -17918,6 +17979,7 @@ void ACampaignMapActor::UpdateSorties()
 	const double FlightLasts = 11.0;
 	const double U = UnitScale;
 	FCampaignMeshBuffers Courses;
+	RaidModelsLeft = 2;
 	for (int32 Index = Flights.Num() - 1; Index >= 0; --Index)
 	{
 		FFlight& Flight = Flights[Index];
@@ -17933,20 +17995,36 @@ void ACampaignMapActor::UpdateSorties()
 			{
 				Flight.Rivals->DestroyComponent();
 			}
+			EndTrueRaid(Flight);
 			Flights.RemoveAt(Index);
 			continue;
 		}
 		// Out to the target, a turn over it, and home: the airfield is where the air groups stand, south-west of the town.
-		// (seam-4: the airfield is counted in the turn of the world nearest the eye, so the whole raid, its aircraft,
-		// its pencilled course and the fighters that meet it, is flown on the eye's side of the seam, where the towns'
-		// twins stand under it. Only while both sides of the seam are drawn.)
-		const FVector2D FieldLaid = SortieStart(Flight.Sortie);
-		const FVector2D Field(OverSeam() ? NearX(FieldLaid.X, WorldToMap(LastAskedFocus).X) : FieldLaid.X, FieldLaid.Y);
-		// (seam-2: the target is counted in the turn of the world nearest the airfield, so a raid over the chart's
-		// seam, Alaska to the Yukon, is flown the short way and not across the whole table. Only while both sides of
-		// the seam are drawn, tc.Far.OverSeam: the town it flies to stands a world on only as a twin.)
-		const FVector2D Aimed(OverSeam() ? NearX(Flight.Sortie.To.X, Field.X) : Flight.Sortie.To.X, Flight.Sortie.To.Y);
+		FVector2D Field, Aimed;
+		RaidEnds(Flight.Sortie, Field, Aimed);
 		const FVector Field0 = SurfacePoint(Field.X, Field.Y, 0.3), Aim = SurfacePoint(Aimed.X, Aimed.Y, 0.3);
+		// The course of the raid, pencilled on the table from the airfield to the target while it is flown.
+		auto Pencil = [&]()
+		{
+			const double Length = FVector2D::Distance(Field, Aimed);
+			const int32 Dashes = FMath::Clamp(FMath::RoundToInt32(Length / 7.0), 2, 200);
+			for (int32 Dash = 0; Dash < Dashes; ++Dash)
+			{
+				TArray<FVector2D> Stroke;
+				Stroke.Add(FMath::Lerp(Field, Aimed, (Dash + 0.15) / Dashes));
+				Stroke.Add(FMath::Lerp(Field, Aimed, (Dash + 0.75) / Dashes));
+				// (The art director's round 37: close up the dashes were cream slabs 30 px wide through the middle of the
+				// bombers, and by night the brightest thing after the beams. Thinned below playing height, let down by night.)
+				const double Thin = FMath::Lerp(0.3, 1.0, FMath::SmoothStep(2600.0, 4600.0, static_cast<double>(SortieSeenFrom)));
+				AppendRibbon(Courses, Stroke, 0.45 * Thin, 0.4, FLinearColor(1.0f, 0.86f, 0.4f, 0.75f * FMath::Lerp(1.0f, 0.4f, GetMoonlight())).ToFColor(false), false);
+			}
+		};
+		if (Flight.True.IsValid())
+		{
+			FlyTrueRaid(Flight, Share, Field0, Aim);
+			Pencil();
+			continue;
+		}
 		const FVector Course = (Aim - Field0).GetSafeNormal2D();
 		const FVector Abeam(-Course.Y, Course.X, 0.0);
 		const double Leg = FVector::Dist2D(Field0, Aim);
@@ -18043,19 +18121,7 @@ void ACampaignMapActor::UpdateSorties()
 			}
 			Flight.RivalAt = Now3;
 		}
-		// The course of the raid, pencilled on the table from the airfield to the target while it is flown.
-		const double Length = FVector2D::Distance(Field, Aimed);
-		const int32 Dashes = FMath::Clamp(FMath::RoundToInt32(Length / 7.0), 2, 200);
-		for (int32 Dash = 0; Dash < Dashes; ++Dash)
-		{
-			TArray<FVector2D> Stroke;
-			Stroke.Add(FMath::Lerp(Field, Aimed, (Dash + 0.15) / Dashes));
-			Stroke.Add(FMath::Lerp(Field, Aimed, (Dash + 0.75) / Dashes));
-			// (The art director's round 37: close up the dashes were cream slabs 30 px wide through the middle of the
-			// bombers, and by night the brightest thing after the beams. Thinned below playing height, let down by night.)
-			const double Thin = FMath::Lerp(0.3, 1.0, FMath::SmoothStep(2600.0, 4600.0, static_cast<double>(SortieSeenFrom)));
-			AppendRibbon(Courses, Stroke, 0.45 * Thin, 0.4, FLinearColor(1.0f, 0.86f, 0.4f, 0.75f * FMath::Lerp(1.0f, 0.4f, GetMoonlight())).ToFColor(false), false);
-		}
+		Pencil();
 	}
 	if (!Courses.Commit(SortieMesh, 0, HighlightMaterial))
 	{
@@ -18073,17 +18139,20 @@ void ACampaignMapActor::UpdateSearchlights(float CameraDistance)
 	}
 	LitBeams.Reset();
 	// A night raid is watched in the dark: the hour falls to night as the bombers come in, and goes back when it is over.
-	bool bNightNow = false;
+	bool bNightNow = false, bTrueNight = false;
 	for (const FFlight& Flight : Flights)
 	{
-		bNightNow |= Flight.Sortie.bNight && Flight.Share > 0.05 && Flight.Share < 0.94;
+		const bool bIts = Flight.Sortie.bNight && Flight.Share > 0.05 && Flight.Share < 0.94;
+		bNightNow |= bIts;
+		bTrueNight |= bIts && Flight.True.IsValid();
 	}
 	if (bNightNow != bRaidNightAsked)
 	{
 		bRaidNightAsked = bNightNow;
 		for (TActorIterator<ACampaignEnvironment> Room(World); Room; ++Room)
 		{
-			Room->SetRaidNight(bNightNow);
+			// (tc.Map.TrueRaid: it brings lights of its own, and the moon is let down a little so that they are seen to light)
+			Room->SetRaidNight(bNightNow, bTrueNight ? 0.8f : 1.0f);
 		}
 	}
 	if (!BeamMaterial || !bNightNow)
@@ -18099,6 +18168,7 @@ void ACampaignMapActor::UpdateSearchlights(float CameraDistance)
 				Flight.Formation->SetMeshSectionVisible(1 + Flight.LitShown, false);
 				Flight.LitShown = INDEX_NONE;
 			}
+			HoldInBeam(Flight, FVector::ZeroVector, 0.0f);
 		}
 		return;
 	}
@@ -18120,9 +18190,8 @@ void ACampaignMapActor::UpdateSearchlights(float CameraDistance)
 	// (a point of the screen in the table's own measure, from playing height: nothing is ever thinner than this allows)
 	const double Point = 0.00037 * FMath::Min(static_cast<double>(CameraDistance), 6500.0);
 	const double Playing = FMath::SmoothStep(2600.0, 4600.0, static_cast<double>(CameraDistance));
-	const FLinearColor BeamInk(200.0f / 255.0f, 222.0f / 255.0f, 1.0f), HeartInk(1.0f, 252.0f / 255.0f, 240.0f / 255.0f);
+	const FLinearColor HeartInk(1.0f, 252.0f / 255.0f, 240.0f / 255.0f);
 	// (what the screen shows for a light of a given strength, found by measuring pictures: see the brief's figures)
-	const float Shown = 0.62f;
 	FCampaignMeshBuffers Light;
 	auto Ink = [](const FLinearColor& Colour, float Strength)
 	{
@@ -18176,10 +18245,16 @@ void ACampaignMapActor::UpdateSearchlights(float CameraDistance)
 		LitPlaces.Add(Region);
 		// (the raid's own clock: the same at every showing, so that a still of it is the same still)
 		const double Time = Flight.Share * FlightLasts;
-		const double Wings = (Flight.Sortie.bBombers ? 8.0 : 5.0) * U;
+		const double Wings = Flight.True.IsValid() ? 1.05 * Flight.True->Wings : (Flight.Sortie.bBombers ? 8.0 : 5.0) * U;
 		const int32 Guns = FMath::Clamp(GunsAt.FindRef(Region), 0, 3);
-		static const int32 LampsBy[4] = { 2, 3, 4, 6 }, HoldBy[4] = { 1, 1, 2, 3 };
-		const int32 Lamps = LampsBy[Guns], Holding = HoldBy[Guns];
+		static const int32 LampsBy[2][4] = { { 2, 3, 4, 6 }, { 3, 4, 6, 8 } }, HoldBy[4] = { 1, 1, 2, 3 };
+		// (Release 2, tc.Map.TrueRaid. Over a raid of nine small bombers the lamps were short fat torches among the roofs.
+		// They stand in the fields outside the houses, more of them, and their beams are thin, cold, twice as long and only
+		// half as strong: what is seen is a cage of light over the town, with the bombers in it.)
+		const bool bTrue = Flight.True.IsValid();
+		const FLinearColor BeamInk = bTrue ? FLinearColor(0.70f, 0.84f, 1.0f) : FLinearColor(200.0f / 255.0f, 222.0f / 255.0f, 1.0f);
+		const float Shown = 0.62f, BeamShown = bTrue ? 0.36f : Shown;
+		const int32 Lamps = LampsBy[bTrue ? 1 : 0][Guns], Holding = HoldBy[Guns];
 		// (on when the bombers are about four wingspans short, before the guns; they search two seconds after the
 		// bombers turn for home, and then go out one by one)
 		const double On = 0.2 * FlightLasts, Home = 0.56 * FlightLasts + 2.0;
@@ -18189,8 +18264,12 @@ void ACampaignMapActor::UpdateSearchlights(float CameraDistance)
 		const double Round = 4.6 * TownSpread(Region); // (open ground at the edge of the place, in the map's units)
 		const double High = FMath::Max(11.5 * U + Flight.At.Z * 0.0, 2.0 * U); // (the bombers' height over the place, as they fly over it)
 		// The bombers themselves, as they are now: the leader and the two behind it.
-		TArray<FVector, TInlineAllocator<4>> Machines;
-		if (Flight.Formation)
+		TArray<FVector> Machines;
+		if (Flight.True.IsValid())
+		{
+			RaidMachines(Flight, Machines, true);
+		}
+		else if (Flight.Formation)
 		{
 			const FTransform Flown = Flight.Formation->GetComponentTransform();
 			const double Metre = 0.34 * U;
@@ -18216,7 +18295,23 @@ void ACampaignMapActor::UpdateSearchlights(float CameraDistance)
 			FRandomStream Own(Region * 131 + K * 977 + 5);
 			// The lamp: on the ground at the edge of the place, at uneven spacing.
 			const double Angle = (K + Own.FRandRange(-0.28f, 0.28f)) * 2.0 * PI / Lamps + (Region % 7) * 0.6;
-			const FVector2D Stand = Middle + FVector2D(FMath::Cos(Angle), FMath::Sin(Angle)) * (Round * Own.FRandRange(0.9f, 1.2f));
+			FVector2D Stand = Middle + FVector2D(FMath::Cos(Angle), FMath::Sin(Angle)) * (bTrue ? TownRadius(Region) + 4.2 : Round * Own.FRandRange(0.9f, 1.2f));
+			if (bTrue)
+			{
+				// (none stands in the sea: a lamp of a port moves round its town to the nearest dry ground, and there is none where there is no such ground)
+				const double Further = TownRadius(Region) + 4.2 + Own.FRandRange(-1.5f, 1.5f);
+				bool bDry = false;
+				for (int32 Try = 0; Try < 7 && !bDry; ++Try)
+				{
+					const double Turned = Angle + (Try % 2 ? 1.0 : -1.0) * 0.30 * ((Try + 1) / 2);
+					Stand = Middle + FVector2D(FMath::Cos(Turned), FMath::Sin(Turned)) * Further;
+					bDry = GroundAt(WrapX(Stand.X), Stand.Y) > 0.0f;
+				}
+				if (!bDry)
+				{
+					continue;
+				}
+			}
 			const FVector Lamp = SurfacePoint(Stand.X, Stand.Y, 0.12);
 			// (they strike one after another, a third of a second apart; and go out one by one, each over half a second)
 			const double Struck = On + K * 0.33, Out = Home + ((K * 3) % Lamps) * 0.45;
@@ -18266,7 +18361,8 @@ void ACampaignMapActor::UpdateSearchlights(float CameraDistance)
 			// (round 37: asked for two hundred points they measured 150 to 175 px, with their upper half faded out)
 			// (in true pixels of the 1600 view, whatever the height: the measure `Point` stops growing above 6,500, and
 			// the raid's own picture is taken from higher than that)
-			const double Long = FMath::Max(1.6 * ToHeight, FMath::Min(230.0 * (0.00037 * CameraDistance) * Playing / Seen, 9.0 * ToHeight)) * Grown;
+			const double Long = (bTrue ? FMath::Max(2.5 * ToHeight, FMath::Min(150.0 * (0.00037 * CameraDistance) * Playing / Seen, 5.0 * ToHeight))
+				: FMath::Max(1.6 * ToHeight, FMath::Min(230.0 * (0.00037 * CameraDistance) * Playing / Seen, 9.0 * ToHeight))) * Grown;
 			FLitBeam& Kept = LitBeams.AddDefaulted_GetRef();
 			Kept.Lamp = Lamp;
 			Kept.Way = Way;
@@ -18284,12 +18380,14 @@ void ACampaignMapActor::UpdateSearchlights(float CameraDistance)
 				const FVector At = Lamp + Way * Along;
 				// (0.07 of a wingspan wide at the lamp, 0.22 at the bombers' height, 0.31 at its end; never thinner than three
 				// points at the lamp nor twelve at its end)
-				const double Wide = FMath::Max(Wings * (Along < ToHeight ? FMath::Lerp(0.07, 0.22, Along / ToHeight) : FMath::Lerp(0.22, 0.31, FMath::Clamp((Along - ToHeight) / FMath::Max(Long - ToHeight, 1.0), 0.0, 1.0))),
-					FMath::Lerp(3.0, 12.0, static_cast<double>(Ring) / Rings) * Point);
+				// (tc.Map.TrueRaid: half as wide at the lamp and two thirds at the bombers' height, for theirs are smaller wings)
+				const double AtLamp = bTrue ? 0.035 : 0.07, AtPlanes = bTrue ? 0.15 : 0.22, AtEnd = bTrue ? 0.33 : 0.31;
+				const double Wide = FMath::Max(Wings * (Along < ToHeight ? FMath::Lerp(AtLamp, AtPlanes, Along / ToHeight) : FMath::Lerp(AtPlanes, AtEnd, FMath::Clamp((Along - ToHeight) / FMath::Max(Long - ToHeight, 1.0), 0.0, 1.0))),
+					FMath::Lerp(bTrue ? 1.4 : 3.0, 12.0, static_cast<double>(Ring) / Rings) * Point);
 				// (0.80 at the lamp, 0.36 at the bombers' height, nothing at the end; a little stronger from playing height;
 				// and a little dust in it, which wavers slowly along its length)
 				float Strong = static_cast<float>(Along < ToHeight ? FMath::Lerp(0.80, 0.36, Along / ToHeight) : FMath::Lerp(0.36, 0.0, FMath::Clamp((Along - ToHeight) / FMath::Max(Long - ToHeight, 1.0), 0.0, 1.0)));
-				Strong *= static_cast<float>(FMath::Lerp(1.0, 1.15, Playing) * (1.0 + 0.14 * FMath::Sin(Along / (0.9 * Wings) - Time * 0.5 + Step))) * Lit * Shown;
+				Strong *= static_cast<float>(FMath::Lerp(1.0, 1.15, Playing) * (1.0 + 0.14 * FMath::Sin(Along / (0.9 * Wings) - Time * 0.5 + Step))) * Lit * BeamShown;
 				const FVector Side = FVector::CrossProduct(Way, At - Eye).GetSafeNormal();
 				int32 Here[7];
 				for (int32 A = 0; A < 7; ++A)
@@ -18312,6 +18410,10 @@ void ACampaignMapActor::UpdateSearchlights(float CameraDistance)
 			Glow(Lamp + FVector(0.0, 0.0, 0.2 * U), Right * Halo, Up * Halo, BeamInk, 0.7f * Lit * Shown);
 			Glow(Lamp + FVector(0.0, 0.0, 0.2 * U), Right * Heart * 1.6, Up * Heart * 1.6, HeartInk, Lit);
 			Glow(Lamp + FVector(0.0, 0.0, 0.05 * U), FVector(0.3 * Wings, 0.0, 0.0), FVector(0.0, 0.3 * Wings, 0.0), BeamInk, 0.2f * Lit * Shown);
+		}
+		if (Flight.True.IsValid())
+		{
+			HoldInBeam(Flight, HeldNow != INDEX_NONE ? Machines[HeldNow] : FVector::ZeroVector, HeldNow != INDEX_NONE ? HeldLight : 0.0f);
 		}
 		// The bomber that is held shows pale: its own shell of light, and no other's.
 		if (Flight.Formation && Flight.LitMachines > 0)
@@ -18437,6 +18539,7 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 		for (FFrontFire& Fire : FrontFires) { Brought(Fire.At); }
 		for (FBattleSmoke& Battle : Battles) { Brought(Battle.Where); }
 		for (FBombSmoke& Smoke : BombSmokes) { Brought(Smoke.Root); }
+		for (FRaidHit& Hit : RaidHits) { Brought(Hit.At); } // (of raids that are over: one still in the air has its own: tc.Map.TrueRaid)
 		// (THE FLAK BURSTS ARE NOT BROUGHT TO THE EYE. The art director ruled at 05:10Z that they must come round with
 		// the rest, so that when the eye wraps at the chart's edge (the controller's SetWrap) or the photographer jumps,
 		// the bursts in the air come round with their raid instead of hanging a world behind for the rest of their life.
@@ -18969,7 +19072,9 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 	};
 	// A whole plume from a mouth, of its kind and of so large a measure. (Of fewer puffs the smaller it is on the screen,
 	// and none where it would be a speck; thinner where it would hide an army that stands behind it.)
-	auto Fume = [&](const FVector& Mouth, int32 Seed, double Size, TheaterMapSmoke::FPlume Of, float Strength = 1.0f)
+	// (Reached: how high a smoke that has just begun has risen by now; above that there is none yet.)
+	// (Under: how brightly a fire at its foot lights it from below, strongest at the mouth and gone some three units up.)
+	auto Fume = [&](const FVector& Mouth, int32 Seed, double Size, TheaterMapSmoke::FPlume Of, float Strength = 1.0f, double Reached = 1.0e9, float Under = 0.0f)
 	{
 		if (FVector::DistSquared2D(Mouth, CameraFocus) > Reach * Reach)
 		{
@@ -18994,13 +19099,19 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 		}
 		TheaterMapSmoke::Plume(Of, Now, [&](double High, double Along, double Sway, double Half, double Turn, int32 Cell, const float (&Ink)[3], float Alpha)
 		{
+			if (High >= Reached)
+			{
+				return;
+			}
 			const FVector At = Mouth + FVector(0.0, 0.0, High) + BillowDrift * Along + Right * Sway;
 			double Covered = 0.0;
 			for (const TheaterBigWorks::FBody& Army : BillowArmiesNear)
 			{
 				Covered = FMath::Max(Covered, TheaterBigWorks::Covers(BillowEye, TheaterBigWorks::FBody{ At.X, At.Y, At.Z, Half }, Army));
 			}
-			Billow(At, Half, Half, Turn, Cell, FLinearColor(Ink[0], Ink[1], Ink[2]), Alpha * static_cast<float>(1.0 - (1.0 - BillowLeast) * Covered) * TrueLand::Numbers().Smoke / TheaterMapSmoke::Thicker);
+			const float Below = Under > 0.0f ? Under * static_cast<float>(FMath::Exp(-High / (3.2 * UnitScale))) : 0.0f;
+			Billow(At, Half, Half, Turn, Cell, FLinearColor(Ink[0] + Below, Ink[1] + 0.26f * Below, Ink[2] + 0.05f * Below), Alpha * static_cast<float>(1.0 - (1.0 - BillowLeast) * Covered) * TrueLand::Numbers().Smoke / TheaterMapSmoke::Thicker
+				* (Reached < 1.0e8 ? static_cast<float>(1.0 - FMath::SmoothStep(0.72 * Reached, Reached, High)) : 1.0f));
 		});
 	};
 	// A fire's flames, and the glow on what lies round them. (Drawn before the smoke that rises from them.)
@@ -19888,7 +19999,8 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 				const bool bHard = Burning.Columns >= 3;
 				// (it breathes: about an eighth up and down, over three to five seconds, unevenly)
 				const double Breath = 1.0 + 0.08 * FMath::Sin(Now * 1.53 + Burning.Seed) + 0.045 * FMath::Sin(Now * 2.03 + Burning.Seed * 1.7);
-				const float Glowing = GlowNight * Burning.Risen * static_cast<float>(Breath) * (bHard ? 1.0f : 0.6f);
+				// (tc.Map.TrueRaid: while real lamps burn in this town's fires they light its streets, and the painted light is only the glare of it)
+				const float Glowing = GlowNight * Burning.Risen * static_cast<float>(Breath) * (bHard ? 1.0f : 0.6f) * (1.0f - 0.7f * TownsLamped.FindRef(Lit.Key));
 				const double Houses = TownRadius(Lit.Key) * UnitScale;
 				// (seam-4: the town in the turn of the world its fire is drawn in, which is the eye's side of the seam)
 				const FVector TownLaid = SurfacePoint(Province.Center.X, Province.Center.Y, 0.0);
@@ -20088,6 +20200,44 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 	// flight alone. Light flak is fired by one flight a town at a time, over a province of the map, and never over
 	// a town with guns built or with a flight under its heavy guns.)
 	TArray<int32, TInlineAllocator<8>> TownsPuffing;
+	// (Release 2, tc.Map.TrueRaid; Campaign/CampaignRaids.cpp.) What the bombs of a raid do where they strike, its
+	// machines' shadows, and those that burn.
+	if (bBillows && (Flights.Num() > 0 || RaidHits.Num() > 0))
+	{
+		const FLinearColor TongueInk = FMath::Lerp(FLinearColor(1.0f, 0.80f, 0.60f), FLinearColor(1.0f, 0.64f, 0.38f), GetMoonlight());
+		auto RaidLump = [&](const FVector& At, double Radius, const FLinearColor& Colour, float Alpha, double Worn, uint32 Own) { Lump(At, Radius, Colour, Alpha, Worn, Own); };
+		auto RaidTongue = [&](const FVector& At, double HalfBroad, double HalfHigh, double Turn, int32 Which, float Strong)
+		{
+			bDrawingLight = true;
+			Billow(At, HalfBroad, HalfHigh, Turn, Which, TongueInk, Strong * TrueLand::Numbers().Flames);
+			bDrawingLight = false;
+		};
+		auto RaidFume = [&](const FVector& Mouth, int32 Seed, double Size, const TheaterMapSmoke::FPlume& Of, float Strength, double Reached, float Under) { Fume(Mouth, Seed, Size, Of, Strength, Reached, Under); };
+		auto RaidLight = [&](const FVector& At, double Radius, const FLinearColor& Colour, float Alpha)
+		{
+			bDrawingLight = true;
+			Draw(At, Radius, Colour, Alpha);
+			bDrawingLight = false;
+		};
+		auto RaidShade = [&](const FVector& At, double Radius, float Alpha) { DrawPuff(At, FVector(Radius, 0.0, 0.0), FVector(0.0, Radius, 0.0), FLinearColor(0.0f, 0.0f, 0.0f), Alpha, 0.5, 0.5f * Alpha, 0.0f); };
+		auto RaidStreak = [&](const FVector& At, const FVector& Along, double HalfLong, double HalfWide, const FLinearColor& Colour, float Alpha) { DrawSmear(At, Along, HalfLong, HalfWide, Colour, Alpha, 0.75, 0.95f * Alpha); };
+		FRaidBrush Brush{ NewHeap, RaidLump, RaidTongue, Blaze, RaidFume, RaidLight, RaidShade, RaidStreak };
+		Brush.Now = Now;
+		Brush.Distance = CameraDistance;
+		Brush.Focus = CameraFocus;
+		Brush.Downwind = BillowDrift;
+		Brush.Sun = FVector(0.55, 0.25, -0.8).GetSafeNormal(); // (the lamp of the table: from the west, and high)
+		Brush.Moon = GetMoonlight();
+		Brush.Right = Right;
+		Brush.Up = Up;
+		Brush.Eye = EyeAt;
+		DrawTrueRaids(Brush);
+		LightTrueRaids(Brush);
+	}
+	else
+	{
+		PutOutRaidLamps();
+	}
 	auto TownGunned = [this](int32 Town) -> bool
 	{
 		if (ShownBuildings.IsValidIndex(Town) && ShownBuildings[Town].Z > 0)
@@ -20124,12 +20274,25 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 			// eleven for heavy guns. A burst is seen for six seconds from there, so the heavy guns fire about every six
 			// tenths of a second.)
 			// (Round 37: at 0.6 s six or seven of ten could be counted from playing height, where nine to eleven are asked.)
-			const double Every = Flight.Sortie.Flak >= 3 ? 0.45 : Flight.Sortie.Flak == 2 ? 0.8 : 1.5;
+			// (tc.Map.TrueRaid: its machines are smaller and fly on through the fire, so that a burst is soon behind them: heavy guns ten a second, medium five, light two and a half)
+			const double Every = Flight.True.IsValid() ? (Flight.Sortie.Flak >= 3 ? 0.10 : Flight.Sortie.Flak == 2 ? 0.19 : 0.40)
+				: Flight.Sortie.Flak >= 3 ? 0.45 : Flight.Sortie.Flak == 2 ? 0.8 : 1.5;
 			const FVector Onward = FVector(Flight.Dir.X, Flight.Dir.Y, 0.0).GetSafeNormal();
 			const FVector Abeam(-Onward.Y, Onward.X, 0.0);
 			auto FireOne = [&](double Ago)
 			{
 				FRandomStream Chance(++FlakFired * 7919 + F * 131);
+				if (Flight.True.IsValid())
+				{
+					FFlakBurst& Shot = FlakBursts.AddDefaulted_GetRef();
+					FireAtTrueRaid(Flight, Chance, Ago, Shot.At, Shot.Wings);
+					Shot.Born = Now - Ago;
+					Shot.Seed = Chance.RandRange(1, 1 << 20);
+					Shot.Over = Flight.Sortie.Region;
+					Shot.From = Flight.Sortie.From;
+					Shot.bTorn = bBillows;
+					return;
+				}
 				// (round the formation as it is now, a little more behind than ahead: the wake is made by the bombers flying on)
 				// (The art director's round 37: from playing height the bursts over heavy guns ran together into about
 				// four. They are fired over a wider piece of sky, about two and a half wingspans either side.)
@@ -20205,8 +20368,7 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 				// clocks drift through one another, and every so often several fired within a frame or two, as one. A
 				// town's guns now load to ONE time, the town's own, and each fires at its turn round the ring and a
 				// little late of it, by up to four tenths of the gap to the next: so the fire runs round the ring and
-				// no two guns ever fire together.)
-				const double Reload = FRandomStream(Flight.Sortie.Region * 613 + 11).FRandRange(1.7f, 2.4f);
+				// no two guns ever fire together: FlakPits::SinceShot, which the guns' own recoil asks too.)
 				// (And the smoke at the barrels came and went at a step as the raid crossed into and out of its firing
 				// window. It comes in over the window's first tenth and goes out over its last, with the raid that is
 				// deepest in its window over this town.)
@@ -20222,22 +20384,31 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 				{
 					const FFlakGun& Barrel = (*TownGuns)[GunNo];
 					const FVector Mouth = Barrel.Muzzle + ToRaid; // (the barrel's mouth, in the raid's turn of the world)
-					FRandomStream Own(Flight.Sortie.Region * 613 + GunNo * 97 + 11);
 					// (a round every two seconds or so: its turn in the ring, and a little late of it)
-					const double SinceShot = FMath::Fmod(Now + Reload * ((GunNo + Own.FRandRange(0.0f, 0.4f)) / TownGuns->Num()), Reload);
-					if (SinceShot < (bMuzzleHeld ? 0.6 : 0.09))
+					const double SinceShot = FlakPits::SinceShot(Flight.Sortie.Region, GunNo, TownGuns->Num(), Now);
+					if (SinceShot < (bMuzzleHeld ? 0.6 : 0.11))
 					{
 						bDrawingLight = true;
 						DrawSmear(Mouth + Barrel.Bore * (0.9 * FlashOut), Barrel.Bore, 1.5 * FlashOut, 0.7 * FlashOut, MuzzleBody, 0.9f * NightDim, 0.6);
 						Draw(Mouth + Barrel.Bore * (0.3 * FlashOut), 0.55 * FlashOut, MuzzleHeart, 0.95f * NightDim);
 						bDrawingLight = false;
 					}
-					if (!bFromTop && SinceShot > 0.04 && SinceShot < 1.3)
+					if (!bFromTop && SinceShot > 0.04 && SinceShot < 1.65)
 					{
-						// (its smoke: thrown up the barrel's line and slowing, then taken by the wind; thin within a second)
-						const double SmokeAged = SinceShot / 1.3;
+						// (its smoke: thrown up the barrel's line and slowing, then taken by the wind; thin within a second and a half)
+						const double SmokeAged = SinceShot / 1.65;
 						const FVector SmokeAt = Mouth + Barrel.Bore * ((0.25 + 0.7 * FMath::Sqrt(SmokeAged)) * GunUnit) + DownTheWind * (0.3 * SmokeAged * GunUnit);
-						Draw(SmokeAt, FMath::Max((0.16 + 0.34 * SmokeAged) * GunUnit, 0.6 * FlashOut), GunSmoke, InWindow * static_cast<float>(0.55 * (1.0 - SmokeAged) * FMath::SmoothStep(0.04, 0.12, SinceShot)));
+						const double SmokeWide = FMath::Max((0.18 + 0.5 * SmokeAged) * GunUnit, 0.6 * FlashOut);
+						const float SmokeThick = InWindow * static_cast<float>(0.75 * (1.0 - SmokeAged) * FMath::SmoothStep(0.04, 0.12, SinceShot));
+						if (bBillows)
+						{
+							NewHeap(SmokeAt); // (torn at its edge, as the map's other smoke)
+							Lump(SmokeAt, SmokeWide, GunSmoke, SmokeThick, 0.3 + 0.5 * SmokeAged, static_cast<uint32>(GunNo * 31 + FMath::RoundToInt32((Now - SinceShot) * 3.0)));
+						}
+						else
+						{
+							Draw(SmokeAt, SmokeWide, GunSmoke, SmokeThick);
+						}
 					}
 				}
 			}
@@ -20251,7 +20422,7 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 			// seen only by its fire: a pale grey puff, half the size of a heavy burst, at two thirds of the bombers'
 			// height, one every 2.2 seconds and gone in two and a half. Something is shooting, but not much: it jolts
 			// nobody and throws no shadow.
-			const double LightWings = 0.5 * 8.0 * Table; // (half a bomber's wings: every size of a burst is in these)
+			const double LightWings = 0.5 * (Flight.True.IsValid() ? Flight.True->Wings : 8.0 * Table); // (half a bomber's wings: every size of a burst is in these)
 			auto PuffOne = [&](double HeldAgo)
 			{
 				FRandomStream Dice(++FlakFired * 7919 + F * 131);
@@ -20281,7 +20452,7 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 			if (Now >= Flight.NextFlak && FlakBursts.Num() < 70)
 			{
 				PuffOne(0.0);
-				Flight.NextFlak = Now + 2.2 * FMath::FRandRange(0.8, 1.2);
+				Flight.NextFlak = Now + (Flight.True.IsValid() ? 0.8 : 2.2) * FMath::FRandRange(0.8, 1.2);
 			}
 		}
 		if (Flight.bEngaged)
@@ -20335,7 +20506,7 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 						{
 							FRandomStream Chance(Round * 7919 + Gun * 131 + F * 17);
 							// (it burns out about as far past its mark as its mark is from it)
-							const double Range = FMath::Max(2.0 * FVector::Distance(Muzzle, Mark), 9.0 * Table);
+							const double Range = FMath::Max(2.0 * FVector::Distance(Muzzle, Mark), (Flight.True.IsValid() ? 5.0 : 9.0) * Table);
 							const double Speed = Range / TracerBurns;
 							// (led: aimed where the mark will be when the round has flown to it)
 							const FVector Led = Mark + MarkSpeed * (FVector::Distance(Muzzle, Mark) / Speed);
@@ -20347,6 +20518,7 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 							Tracer.From = Muzzle;
 							Tracer.Velocity = (Aim + Wander * 0.006 + Scatter * 0.007).GetSafeNormal() * Speed + ShooterSpeed;
 							Tracer.Born = Next;
+							Tracer.bFine = Flight.True.IsValid();
 						}
 					}
 					Next += 1.0 / RoundsASecond;
@@ -20360,7 +20532,16 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 					bDrawingLight = false;
 				}
 			};
-			for (int32 K = 0; K < 2; ++K)
+			for (int32 Gun = 0; Gun < 7 && Flight.True.IsValid(); ++Gun)
+			{
+				// (tc.Map.TrueRaid: four fighters and three gunners, each at a man of his own; the fighters keep among the bombers, so all go at the bombers' speed)
+				FVector Muzzle, Mark;
+				if (RaidGunfire(Flight, Gun, Muzzle, Mark))
+				{
+					FireGun(Gun, Gun < 4, Muzzle, Mark, BomberSpeed, BomberSpeed);
+				}
+			}
+			for (int32 K = 0; K < 2 && !Flight.True.IsValid(); ++K)
 			{
 				// (each fighter at a bomber of its own: the leader's, and the nearer of the two behind it)
 				const FVector Mark = K == 0 ? Bombers[0] : (FVector::DistSquared(Fighters[1], Bombers[1]) < FVector::DistSquared(Fighters[1], Bombers[2]) ? Bombers[1] : Bombers[2]);
@@ -20373,7 +20554,7 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 			}
 			// (a gunner in each bomber, from its back: all three at one fighter, the one nearer their leader)
 			const FVector& Hunted = FVector::DistSquared(Bombers[0], Fighters[0]) <= FVector::DistSquared(Bombers[0], Fighters[1]) ? Fighters[0] : Fighters[1];
-			for (int32 K = 0; K < 3; ++K)
+			for (int32 K = 0; K < 3 && !Flight.True.IsValid(); ++K)
 			{
 				FireGun(4 + K, false, Bombers[K] + FVector(0.0, 0.0, 0.6 * Table), Hunted, BomberSpeed, FighterSpeed);
 			}
@@ -20381,7 +20562,7 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 		Flight.SeenAt = Flight.At;
 		Flight.SeenRivalAt = Flight.RivalAt;
 		Flight.SeenWhen = Now;
-		if (Flight.Sortie.Loss >= 0.1f && Flight.Share > 0.5)
+		if (Flight.Sortie.Loss >= 0.1f && Flight.Share > 0.5 && !Flight.True.IsValid())
 		{
 			// One of them has been hit: it trails smoke all the way home. (The art director's round 37: by night it is
 			// the one the searchlights held as the bombs fell: the leader or one of the two behind it, by the place.)
@@ -20427,15 +20608,15 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 			// (The modeller on the first pictures: over a pale place, an army's sand-coloured base, the dashes were
 			// faint. The pale heart is a full three pixels across at the least, the yellow round it wider, and a thin
 			// dark edge lies under both, as a bright thing has against a bright ground.)
-			const double HalfWide = FMath::Max(0.09 * Table, 2.6 * Pixel);
+			const double HalfWide = Round.bFine ? FMath::Max(0.05 * Table, 0.00035 * FVector::Distance(EyeAt, Head)) : FMath::Max(0.09 * Table, 2.6 * Pixel);
 			// (and no longer than it has yet flown: it grows out of the muzzle)
-			const double Long = FMath::Min(FMath::Max(3.0 * Table, 9.0 * HalfWide), FMath::Max(Round.Velocity.Size() * Age, 2.0 * HalfWide));
+			const double Long = FMath::Min(FMath::Max((Round.bFine ? 2.6 : 3.0) * Table, 9.0 * HalfWide), FMath::Max(Round.Velocity.Size() * Age, 2.0 * HalfWide));
 			// (it dwindles over the last two fifths of its flight, and is out at the end)
 			const float Burning = static_cast<float>(1.0 - FMath::SmoothStep(0.6 * TracerBurns, TracerBurns, Age));
 			DrawSmear(Head - Flies * (0.42 * Long), Flies, 0.46 * Long, 1.5 * HalfWide, TracerEdge, 0.5f * Burning, 0.8, 0.42f * Burning); // the dark edge under it
 			DrawSmear(Head - Flies * (0.9 * Long), Flies, 0.6 * Long, 0.55 * HalfWide, TracerYellow, 0.6f * Burning, 0.5); // the tail, thinning
 			DrawSmear(Head - Flies * (0.4 * Long), Flies, 0.4 * Long, HalfWide, TracerYellow, 1.0f * Burning, 0.75, 0.95f * Burning); // the streak, solid
-			DrawSmear(Head - Flies * (0.25 * Long), Flies, 0.2 * Long, FMath::Max(0.5 * HalfWide, 1.5 * Pixel), TracerPale, 0.9f * Burning, 0.6, 0.7f * Burning); // its paler heart
+			DrawSmear(Head - Flies * (0.25 * Long), Flies, 0.2 * Long, FMath::Max(0.5 * HalfWide, Round.bFine ? 0.0 : 1.5 * Pixel), TracerPale, 0.9f * Burning, 0.6, 0.7f * Burning); // its paler heart
 		}
 		bDrawingLight = false;
 	}
@@ -20756,6 +20937,24 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 				const FVector Lean = Right * FMath::Cos(Skew) + Up * FMath::Sin(Skew);
 				const FVector Athwart = FVector::CrossProduct(Lean, FVector::CrossProduct(Right, Up));
 				bDrawingLight = true;
+				if (Burst.bTorn)
+				{
+					// (tc.Map.TrueRaid. A shell bursts outward, and ragged: tongues of the sheet's own fire thrown out from
+					// its middle, no two as long, with a soft light round them that the eye reads as glare.)
+					NewHeap(FlashAt);
+					// (by night the dark does for the glare: the round light is wider and fainter, or it reads as a ball, and the tongues are as bright as by day)
+					const float Torn0 = Lit0 / FMath::Lerp(1.0f, 0.6f, Moonlit);
+					Draw(FlashAt, FMath::Lerp(0.24, 0.30, static_cast<double>(Moonlit)) * W, FLinearColor(1.0f, 0.36f, 0.09f), FMath::Lerp(0.42f, 0.20f, Moonlit) * Torn0);
+					for (int32 K = 0; K < 6; ++K)
+					{
+						const double Thrown = Skew + K * (UE_DOUBLE_TWO_PI / 6.0) + Shape.FRandRange(-0.35f, 0.35f), Reaches = (0.05 + 0.055 * Shape.GetFraction()) * W;
+						// (a tongue's point lies along the screen's right by the sine of its turn, and up by the cosine)
+						Billow(FlashAt + (Right * FMath::Sin(Thrown) + Up * FMath::Cos(Thrown)) * (0.7 * Reaches), 0.55 * Reaches, Reaches, Thrown, 12 + (K + Burst.Seed) % 4, FLinearColor(1.0f, 0.70f, 0.42f), 0.95f * Torn0);
+					}
+					Draw(FlashAt, 0.05 * W, FLinearColor(1.0f, 0.82f, 0.52f), 0.9f * Torn0);
+					bDrawingLight = false;
+					continue;
+				}
 				// (Measured in the first picture of it, through its own smoke: 212, 119, 77 at its brightest, a dull
 				// orange on the way to peach. Laid deeper and redder it measured 163, 67, 47, and the art director
 				// ruled it too red, a red stain. Her colours, as they are to be seen: a yellow-orange heart of about
@@ -21113,6 +21312,7 @@ void ACampaignMapActor::UpdateForCamera(float CameraDistance, float CameraYaw, c
 	FMiniatureMesh::PumpWarm(GetWorld() ? GetWorld()->GetDeltaSeconds() : 0.016f); // (speed: model files read on another thread, put in one a frame)
 	SortieSeenFrom = CameraDistance;
 	UpdateSorties();
+	TendFlakGuns(CameraDistance, CameraFocus); // (release 2, tc.Look.FlakRing: nothing while it is off; CampaignFlak.cpp)
 	UpdateSearchlights(CameraDistance);
 	UpdateAgents(CameraDistance, CameraYaw); // (before the signs: from high up each agent is one of them)
 	UpdateCutLamps(CameraDistance);
