@@ -3155,10 +3155,23 @@ void ACampaignPlayerController::WheelDown()
 	}
 }
 
+bool ACampaignPlayerController::NobodyGoes()
+{
+	// (The game broken on purpose, 26 December 2026.) NONE leaves every corps of the army behind, and STAND AND DIG IN, FALL BACK,
+	// NO DRAFTS and the other orders of its card then did nothing without a word. A right-click has always said it.
+	if (PickedCorps.Num() > 0)
+	{
+		return false;
+	}
+	CampaignSounds::Play(this, TEXT("click"), 0.5f);
+	Notify(TEXT("Every corps of this army has been told to stay behind. Press ALL, or click the corps the order is for."), 6.0);
+	return true;
+}
+
 void ACampaignPlayerController::SetStance(const FString& Posture)
 {
 	FCampaignSession* Session = GetSession();
-	if (!Session || ArmyRegion == INDEX_NONE || PickedCorps.Num() == 0)
+	if (!Session || ArmyRegion == INDEX_NONE || NobodyGoes())
 	{
 		return;
 	}
@@ -6358,7 +6371,7 @@ void ACampaignPlayerController::SackGeneral(int32 GeneralId)
 void ACampaignPlayerController::ToggleDrafts()
 {
 	FCampaignSession* Session = GetSession();
-	if (!Session || ArmyRegion == INDEX_NONE || PickedCorps.Num() == 0)
+	if (!Session || ArmyRegion == INDEX_NONE || NobodyGoes())
 	{
 		return;
 	}
@@ -9056,7 +9069,7 @@ void ACampaignPlayerController::SetAgentWork(const FString& Act)
 void ACampaignPlayerController::StandThisMonth()
 {
 	FCampaignSession* Session = GetSession();
-	if (!Session || ArmyRegion == INDEX_NONE || PickedCorps.Num() == 0)
+	if (!Session || ArmyRegion == INDEX_NONE || NobodyGoes())
 	{
 		return;
 	}
@@ -9077,7 +9090,7 @@ bool ACampaignPlayerController::IsStandingThisMonth() const
 void ACampaignPlayerController::HoldThisLine()
 {
 	FCampaignSession* Session = GetSession();
-	if (!Session || ArmyRegion == INDEX_NONE || PickedCorps.Num() == 0)
+	if (!Session || ArmyRegion == INDEX_NONE || NobodyGoes())
 	{
 		return;
 	}
@@ -14617,7 +14630,7 @@ void ACampaignPlayerController::LayOutLook()
 void ACampaignPlayerController::TrayTownOrder(int32 Which)
 {
 	FCampaignSession* Session = GetSession();
-	if (!Session || !Map.IsValid() || ArmyRegion == INDEX_NONE || PickedCorps.Num() == 0 || IsAnswering())
+	if (!Session || !Map.IsValid() || ArmyRegion == INDEX_NONE || IsAnswering() || NobodyGoes())
 	{
 		return;
 	}
