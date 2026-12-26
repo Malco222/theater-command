@@ -50485,6 +50485,8 @@
       paidBoth: "{A} buys peace from {b}: it gives up {given} and hands back {back}.",
       paidGives: "{A} buys peace from {b}: it gives up {given}.",
       paidBack: "{A} makes peace with {b} and hands back {back}.",
+      orderBack: "The works on order at {at} are taken back: {sum} returns to the treasury.",
+      ordersBack: "The {n} works on order at {at} are taken back: {sum} returns to the treasury.",
       gainBoth: "{A} makes peace with {b}: it gains {given} and has {back} back.",
       gainGives: "{A} makes peace with {b}: it gains {given}.",
       gainBack: "{A} makes peace with {b} and has {back} back.",
@@ -58465,8 +58467,15 @@
     const back = paid2 ? paid2.back : [];
     const paidLine = (a, b, both, gv, bk) => given3.length || back.length ? fill6(given3.length && back.length ? both : given3.length ? gv : bk, { A: nameOf3(g2, a, true), b: nameOf3(g2, b), given: places(given3), back: places(back) }) : line(a, b, [], []);
     const backLine = (a, b, gv, got) => fill6(gv.length && got.length ? W3.peaceSwap : gv.length ? W3.peaceBack : W3.peaceGot, { A: nameOf3(g2, a, true), b: nameOf3(g2, b), given: few(gv), got: few(got) });
-    say(g2, head, paid2 ? paidLine(x, y, T3.paidBoth, T3.paidGives, T3.paidBack) : swap.length ? backLine(x, y, gaveBack, gotBack) : line(x, y, kept13, given3), x);
-    say(g2, head, paid2 ? paidLine(y, x, T3.gainBoth, T3.gainGives, T3.gainBack) : swap.length ? backLine(y, x, gotBack, gaveBack) : line(y, x, given3, kept13), y);
+    const orders2 = (a) => {
+      if (!paid2 && !(settle3?.kind === "back" && cedeOn(g2))) return "";
+      const gone = worksTakenBack(g2, a, /* @__PURE__ */ new Set([...moved2.map((m) => m.r.id), ...back.map((r) => r.id)]));
+      if (!gone.length) return "";
+      const at11 = [...new Set(gone.map((b) => b.region))].map((id) => g2.regions[id]);
+      return ` ${fill6(gone.length > 1 ? T3.ordersBack : T3.orderBack, { n: gone.length, at: places(at11), sum: Math.round(gone.reduce((s, b) => s + b.cost, 0) * BUDGET.scale).toLocaleString("en-US") })}`;
+    };
+    say(g2, head, (paid2 ? paidLine(x, y, T3.paidBoth, T3.paidGives, T3.paidBack) : swap.length ? backLine(x, y, gaveBack, gotBack) : line(x, y, kept13, given3)) + orders2(x), x);
+    say(g2, head, (paid2 ? paidLine(y, x, T3.gainBoth, T3.gainGives, T3.gainBack) : swap.length ? backLine(y, x, gotBack, gaveBack) : line(y, x, given3, kept13)) + orders2(y), y);
     for (const [m, e] of [[x, y], [y, x]]) {
       const them = with_.filter((n) => motherOf(g2, n) === m);
       if (them.length) say(g2, head, fill6(T3.follow, { Names: names(g2, them, true), are: them.length > 1 ? T3.areMany : T3.are, e: nameOf3(g2, e), P: nameOf3(g2, m, true) }), them[0]);
@@ -58789,7 +58798,7 @@
       ...signs || offer ? terms2 : [],
       ...price4 ? [price4] : []
     ];
-    return { nat: y, name: nameOf3(g2, y, true), label: label2, rows, ledger: ledger3, n, of: need, months: months7, late, then, signs, fall: fall2, ...fell2?.due ? { fallDue: true } : {}, offer, offered: offered2, ...tips ? { tips } : {}, ...urgent ? { urgent } : {}, terms: terms2, price: price4, ...cede ? { cede } : {}, ...hold4 ? { hold: hold4 } : {}, ...with_ ? { with: with_ } : {}, lines: lines2 };
+    return { nat: y, name: nameOf3(g2, y, true), label: label2, rows, ledger: ledger3, n, of: need, months: months7, late, then, signs, fall: fall2, ...fell2?.due ? { fallDue: true } : {}, offer, offered: offered2, ...tips ? { tips } : {}, ...urgent ? { urgent } : {}, terms: terms2, price: price4, ...cede ? { cede } : {}, ...hold4 ? { hold: hold4 } : {}, ...with_ ? { with: with_, beside: beside2.map((n2) => nameOf3(g2, n2, true)) } : {}, lines: lines2 };
   }
   function afterCard(g2, x, y, a) {
     const S6 = PARLEY.says, T3 = PARLEY.after.says, of2 = PARLEY.after.quiet, n = Math.min(a.quiet, of2), left2 = of2 - n;
@@ -58825,7 +58834,7 @@
       price: price4,
       fall: fall2,
       ...fell2?.due ? { fallDue: true } : {},
-      ...with_ ? { with: with_ } : {},
+      ...with_ ? { with: with_, beside: beside2.map((n2) => nameOf3(g2, n2, true)) } : {},
       lines: [label2, ...rows.map((r) => `${r.text}: ${r.met ? S6.met : S6.notMet}.`), ...counted5 ? [`${cap6(counted5)}.`] : [], offer ? fill6(T3.offered, words3) : then, ...with_ ? [with_] : [], ...fall2 ? [fall2] : [], ...terms2, ...price4 ? [price4] : []]
     };
   }
@@ -92329,7 +92338,15 @@
     }
     let e = row(r.est, turn2);
     if (!e) return e;
-    if (r.watch) {
+    if (r.watch && r.nat === g2.human) {
+      let ftr2 = 0, bmr2 = 0;
+      for (const x of r.est) {
+        if (x[0] > turn2) break;
+        ftr2 = Math.max(ftr2, x[1]);
+        bmr2 = Math.max(bmr2, x[2]);
+      }
+      if (ftr2 !== e[1] || bmr2 !== e[2]) e = [e[0], ftr2, bmr2];
+    } else if (r.watch) {
       let ftr2 = 0, bmr2 = 0;
       for (let k = 1; k < r.est.length && r.est[k][0] <= turn2; k++) {
         if (!g2.flags[`air:stay:${r.name}:${r.est[k][0]}`]) continue;
@@ -112161,6 +112178,15 @@
     else if (n.queue[i].what === "corps" && n.queue[i].revive === void 0) n.corpsNo--;
     n.queue.splice(i, 1);
     return true;
+  }
+  function worksTakenBack(g2, nat, ground) {
+    const n = g2.nations[nat];
+    if (!n) return [];
+    const gone = n.queue.filter((b) => (b.what === "fort" || b.what === "civic" || b.what === "work") && ground.has(b.region) && g2.regions[b.region]?.ctrl !== nat);
+    if (!gone.length) return [];
+    n.queue = n.queue.filter((b) => !gone.includes(b));
+    for (const b of gone) n.pp += b.cost;
+    return gone;
   }
   function nearestRoom(g2, nat, from2, room2) {
     const seen2 = /* @__PURE__ */ new Set([from2.id]);
@@ -163260,7 +163286,8 @@
       }
       if (best) out.push(best.w);
     }
-    return out.sort((a, b) => Number(b.planned) - Number(a.planned));
+    const ways2 = out.sort((a, b) => Number(b.planned) - Number(a.planned));
+    return ways2.filter((w, i) => w.planned || !ways2.slice(0, i).some((v) => v.quay === w.quay));
   }
   function weigh7(g2, me, foe, kind, q, b, hops2, look, force5, seen2, lift2, told4) {
     const there2 = force5.map((w) => ({ ...w.c, reg: q.id, ap: Math.max(w.c.ap, w.c.apMax ?? 4) }));
@@ -167954,9 +167981,13 @@
     const units2 = [w, ...w.order === void 0 ? wishesOf(g2, nat).filter((x) => x !== w && x.order === void 0 && x.came === void 0 && again(x)) : []];
     const of2 = forcesOf(g2).filter((f) => units2.some((x) => x.force === f.id));
     for (const x of units2) dropWish(g2, nat, x);
-    const whole4 = of2.filter((f) => !unitsOf(g2, f).length);
-    for (const f of whole4) forget4(g2, f);
-    return { units: units2, whole: whole4, rest: of2.filter((f) => !whole4.includes(f) && !forceDone(g2, f)) };
+    const whole4 = of2.filter((f) => !unitsOf(g2, f).length), here = of2.filter((f) => !whole4.includes(f) && forceDone(g2, f));
+    for (const f of here) for (const x of unitsOf(g2, f)) {
+      delete x.force;
+      delete x.group;
+    }
+    for (const f of [...whole4, ...here]) forget4(g2, f);
+    return { units: units2, whole: whole4, here, rest: of2.filter((f) => !whole4.includes(f) && !here.includes(f)) };
   }
   var forcesCame = (g2) => forcesOf(g2).filter((f) => {
     const w = unitsOf(g2, f);
@@ -175151,9 +175182,9 @@ ${next.text}` : ""}` : next ? next.also : "";
   }
   function wishBack(s, me, w, b) {
     const what = b?.item === "factory" ? "factory" : "yard", cards = w.order === void 0 ? wishHands(s).board()?.units ?? [] : [];
-    const { units: units2, whole: whole4, rest } = takenBack(s, me, w, (x) => !!cards.find((u) => u.key.split("@")[0] === x.key)?.needs.some((y) => !y.ok && y.fix?.do === what));
+    const { units: units2, whole: whole4, rest, here } = takenBack(s, me, w, (x) => !!cards.find((u) => u.key.split("@")[0] === x.key)?.needs.some((y) => !y.ok && y.fix?.do === what));
     const names8 = [...whole4.map((f) => `your ${f.name.toLowerCase()}`), ...new Set(units2.filter((x) => !whole4.some((f) => f.id === x.force)).map((x) => wishWords(s, x)))];
-    return `Your staff no longer works toward ${listOf14(names8)}.${rest.map((f) => ` The rest of your ${f.name.toLowerCase()} still comes.`).join("")}`;
+    return `Your staff no longer works toward ${listOf14(names8)}.${rest.map((f) => ` The rest of your ${f.name.toLowerCase()} still comes.`).join("")}${here.map((f) => ` The rest of your ${f.name.toLowerCase()} is already here.`).join("")}`;
   }
   function arsenal(region = -1) {
     const s = game();
@@ -175226,6 +175257,7 @@ ${next.text}` : ""}` : next ? next.also : "";
   };
   var upFirst14 = (t) => t ? t[0].toUpperCase() + t.slice(1) : t;
   var listOf14 = (names8) => names8.length <= 1 ? names8.join("") : `${names8.slice(0, -1).join(", ")} and ${names8[names8.length - 1]}`;
+  var signers = (cards) => [...cards.map((c) => c.name), ...cards.flatMap((c) => c.beside ?? [])];
   var motherOf2 = (s, nat) => {
     const p = isOpen(s) && !s.flags.dom ? patronOf(nat) : null;
     return p && s.nations[p]?.alive ? p : null;
@@ -175402,10 +175434,49 @@ ${next.text}` : ""}` : next ? next.also : "";
     return out.join(" ");
   }
   var midName2 = (name4) => name4.replace(/^The /, "the ");
+  function booksMark(s, me) {
+    let h = 7;
+    const mix4 = (x) => {
+      h = (h * 31 + Math.round(x) + 1000003) % 1000000007;
+    };
+    const word3 = (t) => {
+      for (let i = 0; i < t.length; i++) mix4(t.charCodeAt(i));
+    };
+    for (const f of s.fleets) {
+      mix4(f.id);
+      mix4(f.base);
+      mix4(f.zone);
+      mix4(f.station);
+      mix4(f.ready);
+      mix4(f.tied ? 1 : 0);
+      mix4(f.passage ? f.passage.due : -1);
+      word3(f.stance);
+      word3(f.duty);
+      word3(f.lane ?? "");
+      for (const k of Object.keys(f.ships)) mix4(f.ships[k]);
+    }
+    for (const a of s.airFleets) {
+      mix4(a.id);
+      mix4(a.base);
+      mix4(a.target);
+      mix4(a.ftr * 16);
+      mix4(a.bmr * 16);
+      mix4(a.ready);
+      mix4(a.ship ?? -1);
+      mix4(a.close ? 1 : 0);
+      word3(a.mission);
+    }
+    const n = s.nations[me];
+    mix4(n.pp);
+    mix4(n.queue.length);
+    mix4(n.sealift);
+    mix4(s.trade.length);
+    return h;
+  }
   var leavesMemo = null;
   function peaceLeaves(s, nat, named9) {
     const me = s.human, st = s.nations[me];
-    const key10 = `${s.turn}|${st.atWar.join(",")}|${s.regions.reduce((h, r) => (h * 31 + r.owner.charCodeAt(0) * 7 + r.ctrl.charCodeAt(1) * 3 + r.units.length) % 1000000007, 7)}|${s.corps.reduce((h, c) => (h * 31 + c.id * 7 + c.reg) % 1000000007, 7)}`;
+    const key10 = `${s.turn}|${st.atWar.join(",")}|${s.regions.reduce((h, r) => (h * 31 + r.owner.charCodeAt(0) * 7 + r.ctrl.charCodeAt(1) * 3 + r.units.length) % 1000000007, 7)}|${s.corps.reduce((h, c) => (h * 31 + c.id * 7 + c.reg) % 1000000007, 7)}|${booksMark(s, me)}`;
     if (!leavesMemo || leavesMemo.g !== s || leavesMemo.key !== key10) leavesMemo = { g: s, key: key10, now: parleyPrices(s), out: /* @__PURE__ */ new Map() };
     const was = leavesMemo.out.get(nat);
     if (was !== void 0) return was;
@@ -175450,15 +175521,16 @@ ${next.text}` : ""}` : next ? next.also : "";
     const falls = v.falls.map((f) => ({ nat: f.nat, title: f.name, lines: [f.line], tones: ["green"], buttons: [] }));
     const due = [...v.cards.filter((c) => c.fallDue).map((c) => c.name), ...v.falls.filter((f) => f.due).map((f) => f.name)];
     const willing2 = v.cards.filter((c) => c.signs || c.offer), priced = v.cards.filter((c) => c.cede?.deal);
-    const headline2 = willing2.length === 1 ? parleyWords(willing2[0].offer ? P2.pageOffered : P2.pageSign, { Name: willing2[0].name }) : willing2.length > 1 ? parleyWords(P2.pageSignMany, { n: willing2.length }) : due.length === 1 ? parleyWords(P2.pageFall, { Name: due[0] }) : due.length > 1 ? parleyWords(P2.pageFallMany, { n: due.length }) : priced.length === 1 ? parleyWords(CEDE.says.pageOne, { name: midName2(priced[0].name) }) : priced.length > 1 ? parleyWords(CEDE.says.page, { n: priced.length }) : v.cards.length ? P2.pageWont : v.truces.length ? P2.pageTruce : P2.pageFallOnly;
+    const headline2 = willing2.length === 1 ? parleyWords(willing2[0].offer ? P2.pageOffered : P2.pageSign, { Name: willing2[0].name }) : willing2.length > 1 ? parleyWords(P2.pageSignMany, { n: signers(willing2).length }) : due.length === 1 ? parleyWords(P2.pageFall, { Name: due[0] }) : due.length > 1 ? parleyWords(P2.pageFallMany, { n: due.length }) : priced.length === 1 ? parleyWords(CEDE.says.pageOne, { name: midName2(priced[0].name) }) : priced.length > 1 ? parleyWords(CEDE.says.page, { n: priced.length }) : v.cards.length ? P2.pageWont : v.truces.length ? P2.pageTruce : P2.pageFallOnly;
     const A3 = PARLEY.after.says, all = parleyAll(s), over = afterOn(s), broke2 = parleyBroke(s);
     const purse2 = all.length < 2 ? "" : peacePurse(s, s.human, parleyEnds(s));
+    const allN = signers(v.cards.filter((c) => all.includes(c.nat))).length;
     const top = all.length < 2 ? [] : [{
-      label: parleyWords(A3.allButton, { n: all.length }),
+      label: parleyWords(A3.allButton, { n: allN }),
       act: "parley:ask:all",
       ok: up4,
       danger: true,
-      tip: `${parleyWords(A3.allTip, { n: all.length, truce: PARLEY.truce, terms: v.cards.filter((c) => all.includes(c.nat) && c.moves?.length).map((c) => `${c.name}: ${c.moves?.join(" ")} `).join("") })}${purse2 ? ` ${purse2}` : ""}`
+      tip: `${parleyWords(A3.allTip, { n: allN, truce: PARLEY.truce, terms: v.cards.filter((c) => all.includes(c.nat) && c.moves?.length).map((c) => `${c.name}: ${c.moves?.join(" ")} `).join("") })}${purse2 ? ` ${purse2}` : ""}`
     }];
     const price4 = cedeSet(s) ? ` ${parleyWords(CEDE.says.note, { young: CEDE.young, broke: CEDE.broke })}` : "";
     const pages = over ? !v.cards.length ? "" : `${parleyWords(broke2 ? A3.pageNoteBroke : A3.pageNote, { quiet: PARLEY.after.quiet, truce: PARLEY.truce, date: broke2 })}${v.cards.some((c) => c.cede) ? price4 : ""}` : `${parleyWords(P2.pageNote, { months: parleyNeed(s), truce: PARLEY.truce })}${noScript(s) ? ` ${parleyWords(P2.pageNoteClaim, { tired: PARLEY.sand.tired, stand: PARLEY.sand.stand })}` : ""}${rivalOn(s) ? ` ${parleyWords(P2.pageNoteRival, { tired: SANDBOX.rival.tired })}` : ""}${price4}`;
@@ -176401,8 +176473,8 @@ ${pages}` : pages;
         out.push({
           k: "page:peace",
           ...afterOn(s) ? {
-            t: offers2.length === 1 ? parleyWords(PARLEY.after.says.chip, { NAME: offers2[0].name.toUpperCase() }) : parleyWords(PARLEY.after.says.chipMany, { n: offers2.length }),
-            tip: parleyWords(PARLEY.after.says.chipTip, { Names: listOf14(offers2.length > 6 ? [...offers2.slice(0, 5).map((c) => c.name), `${offers2.length - 5} more`] : offers2.map((c) => c.name)) })
+            t: offers2.length === 1 ? parleyWords(PARLEY.after.says.chip, { NAME: offers2[0].name.toUpperCase() }) : parleyWords(PARLEY.after.says.chipMany, { n: signers(offers2).length }),
+            tip: parleyWords(PARLEY.after.says.chipTip, { Names: listOf14(signers(offers2).length > 6 ? [...signers(offers2).slice(0, 5), `${signers(offers2).length - 5} more`] : signers(offers2)) })
           } : {
             t: offers2.length === 1 ? parleyWords(PARLEY.says.chip, { NAME: offers2[0].name.toUpperCase() }) : parleyWords(PARLEY.says.chipMany, { n: offers2.length }),
             tip: offers2[0].tips ? offers2[0].tips.chip : parleyWords(PARLEY.says.chipTip, { Name: offers2[0].name })

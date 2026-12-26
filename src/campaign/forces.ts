@@ -143,15 +143,17 @@ function forget(g: Game, f: Force): void {
 /**
  * He has taken back an order his staff placed for a unit he asked for, by whichever press: he no longer wants that unit, or it
  * would be ordered again next month. Works he takes back are taken back for every unit still to be ordered that would have the
- * same begun again (`again`). A force he has taken the last unit of back is forgotten with it, and not told of as given up.
+ * same begun again (`again`). A force is over once nothing more of it is to come: `whole` are those with nothing left, `rest`
+ * those that go on, `here` those whose other units all came before. None of them is told of as given up, nor as complete.
  */
-export function takenBack(g: Game, nat: string, w: Wish, again: (w: Wish) => boolean): { units: Wish[]; whole: Force[]; rest: Force[] } {
+export function takenBack(g: Game, nat: string, w: Wish, again: (w: Wish) => boolean): { units: Wish[]; whole: Force[]; rest: Force[]; here: Force[] } {
   const units = [w, ...(w.order === undefined ? wishesOf(g, nat).filter((x) => x !== w && x.order === undefined && x.came === undefined && again(x)) : [])];
   const of = forcesOf(g).filter((f) => units.some((x) => x.force === f.id));
   for (const x of units) dropWish(g, nat, x);
-  const whole = of.filter((f) => !unitsOf(g, f).length);
-  for (const f of whole) forget(g, f);
-  return { units, whole, rest: of.filter((f) => !whole.includes(f) && !forceDone(g, f)) };
+  const whole = of.filter((f) => !unitsOf(g, f).length), here = of.filter((f) => !whole.includes(f) && forceDone(g, f));
+  for (const f of here) for (const x of unitsOf(g, f)) { delete x.force; delete x.group; }
+  for (const f of [...whole, ...here]) forget(g, f);
+  return { units, whole, here, rest: of.filter((f) => !whole.includes(f) && !here.includes(f)) };
 }
 
 /** The forces whose last unit came as this month opened. */

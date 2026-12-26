@@ -173,6 +173,14 @@ namespace
 		TEXT("1 (default): an order's answer is laid on the table a step a frame: the ground and the armies, then the rest of the table, then the army in hand's orders and the province's card. 0: all in one frame, as before."),
 		ECVF_Default);
 
+	/** (Waste, 26 December 2026: see ACampaignPlayerController::ShowRestStep.) */
+	TAutoConsoleVariable<int32> CVarRestSpread(
+		TEXT("tc.Speed.RestSpread"), 0,
+		TEXT("0 (default): after a month's end or an order, everything on the table but the ground and the armies (works, ruins, the front line, supply, the haze, the mud) is laid in one frame. 1: its parts are laid in the same order, as many in a frame as fit in about 8 ms, and the rivers' paints, which a new season and a moved haze each did over, are done once. The same table either way, a fraction of a second later."),
+		ECVF_Default);
+	/** (tc.Speed.RestSpread.) How long a frame goes on taking up parts: one is always laid, and none is begun after this many seconds. */
+	constexpr double RestFrame = 0.008;
+
 	/** (Release 2; the speed work of 25 December 2026: see ACampaignPlayerController::AfterPress.) */
 	TAutoConsoleVariable<int32> CVarPressAside(
 		TEXT("tc.Speed.PressAside"), 0,
@@ -11024,6 +11032,7 @@ void ACampaignPlayerController::PlayerTick(float DeltaTime)
 		TheaterSpeed::TrimHighMap(TableEye->GetDistance(), bScene, bScene && TActorIterator<ALandBattle>(GetWorld()));
 	}
 	TheaterSpeed::NoteFrame(DeltaTime, GetWorld()); // ("-TheaterSpeedLog": what the frame costs)
+	TellMonthLaid(); // (tc.Speed.RestSpread: a month's end, frame by frame, in one line of the log)
 	{
 		// (release 2, tc.Speed.Tell) The Mac's own reasons for a slow game: on the start screen the title band says them
 		// while they stand (SlowedMac::Words), on the map the news line once, when it has nothing else to say.
@@ -17496,8 +17505,10 @@ void ACampaignPlayerController::ShowWar(const FCampaignView& View, const TArray<
 {
 	StormFavourKey.Reset(); // (something was ordered: the staff's forecast of a storm is asked afresh for the army in hand)
 	THEATER_SPEED_SCOPE(ShowWar);
+	const double ShowBegan = FPlatformTime::Seconds();
 	if (Map.IsValid())
 	{
+		Map->LayInParts(bPictureFirst && SpreadsRest()); // (tc.Speed.RestSpread: what one part would do and a later one do over waits for the later one)
 		if (!Map->HasLand())
 		{
 			// The rivers and railways the rules know, laid on the table the first time the war is shown.
@@ -17555,7 +17566,9 @@ void ACampaignPlayerController::ShowWar(const FCampaignView& View, const TArray<
 				const FCampaignSession* Now = GetSession();
 				if (Now && Map.IsValid())
 				{
+					const double Began = FPlatformTime::Seconds();
 					Map->SetSeason(Now->GetView().Turn);
+					NoteMonthPart(TEXT("the season"), Began);
 				}
 			});
 		}
@@ -17573,43 +17586,109 @@ void ACampaignPlayerController::ShowWar(const FCampaignView& View, const TArray<
 	// (Speed, b414 mark 1; the speed detective's "change the picture first".) After an order, the ground's new holders
 	// and the armies where they now stand are the press's own picture; the works, the scars, the front line, the haze
 	// and the rest follow a frame later.
+	NoteMonthPart(TEXT("the ground and the armies"), ShowBegan);
 	if (bPictureFirst)
 	{
-		Later([this]()
-		{
-			if (const FCampaignSession* Now = GetSession())
-			{
-				ShowWarRest(Now->GetView());
-			}
-		});
+		RestNext = 0; // (tc.Speed.RestSpread: what an older picture still owed is owed by this one now, from its first part)
+		Later([this]() { ShowRestStep(); });
 	}
 	else
 	{
 		ShowWarRest(View);
+		RestNext = RestParts; // (tc.Speed.RestSpread: and a step still owed by an older picture finds nothing left to lay)
 	}
 }
 
 void ACampaignPlayerController::ShowWarRest(const FCampaignView& View)
 {
 	THEATER_SPEED_SCOPE(ShowWarRest);
-	// ---- (release 2, tc.Map.TownStanding; Brian, 16 December 2026: "its hard to see the size or value of a city")
-	if (WantsTownRows()) // (release 2, tc.Map.FactorySign and tc.Map.BigWorks count the factories from the same rows)
+	for (int32 Part = 0; Part < RestParts; ++Part)
 	{
-		NoteTownStanding(View); // (the rules' list of towns once a month; the standings again from it and the view's damage)
+		ShowRestPart(View, Part);
 	}
-	// ---- (end release 2)
-	if (Map.IsValid())
+}
+
+bool ACampaignPlayerController::SpreadsRest() const
+{
+	return CVarRestSpread.GetValueOnGameThread() != 0 && !bScripted && CVarPictureFirst.GetValueOnGameThread() != 0;
+}
+
+void ACampaignPlayerController::ShowRestStep()
+{
+	const FCampaignSession* Now = GetSession();
+	if (!Now)
 	{
+		return;
+	}
+	if (!SpreadsRest())
+	{
+		// (all of it in this frame, whatever has been laid of it: as before the switch)
+		ShowWarRest(Now->GetView());
+		RestNext = RestParts;
+		return;
+	}
+	THEATER_SPEED_SCOPE(ShowWarRest);
+	const double Began = FPlatformTime::Seconds();
+	while (RestNext < RestParts)
+	{
+		const int32 Part = RestNext++;
+		ShowRestPart(Now->GetView(), Part);
+		if (RestNext < RestParts && FPlatformTime::Seconds() - Began >= RestFrame)
+		{
+			// (what is left goes on in the next frame, before anything that was to come after it)
+			Afterwards.Insert(TFunction<void()>([this]() { ShowRestStep(); }), 0);
+			return;
+		}
+	}
+}
+
+void ACampaignPlayerController::ShowRestPart(const FCampaignView& View, int32 Part)
+{
+	const double Began = FPlatformTime::Seconds();
+	const TCHAR* Name = TEXT("");
+	if (Part > 0 && !Map.IsValid())
+	{
+		return;
+	}
+	switch (Part)
+	{
+	case 0:
+		Name = TEXT("the towns' standing");
+		// ---- (release 2, tc.Map.TownStanding; Brian, 16 December 2026: "its hard to see the size or value of a city")
+		if (WantsTownRows()) // (release 2, tc.Map.FactorySign and tc.Map.BigWorks count the factories from the same rows)
+		{
+			NoteTownStanding(View); // (the rules' list of towns once a month; the standings again from it and the view's damage)
+		}
+		// ---- (end release 2)
+		break;
+	case 1:
+		Name = TEXT("the bridges");
 		Map->ShowWorks(View.BridgesDown, View.RailsCut);
+		break;
+	case 2:
+		Name = TEXT("the scars");
 		Map->ShowCuts(View.Cuts);
 		Map->ShowCivic(View.Civic);
 		Map->ShowScars(View.Scars);
 		Map->ShowSieges(View.Sieges);
 		Map->ShowBombed(View.Bombed);
 		Map->ShowWorksLeft(View.WorksLeft);
+		break;
+	case 3:
+		Name = TEXT("the ruins");
 		Map->ShowWrecked(View.Wrecked);
+		break;
+	case 4:
+		Name = TEXT("the lights");
 		Map->SetWarAtNight(View.Blackout, View.Fronts);
+		break;
+	case 5:
+		Name = TEXT("the front line");
 		Map->ShowFrontLine(View.Wars, View.Human);
+		break;
+	case 6:
+	{
+		Name = TEXT("the works");
 		Map->ShowWrecks(View.Wrecks, View.Turn);
 		Map->ShowIdle(View.Cold);
 		Map->ShowPrizes(View.Prizes);
@@ -17624,18 +17703,95 @@ void ACampaignPlayerController::ShowWarRest(const FCampaignView& View)
 		}
 		Map->ShowBuildings(View.RegionWorks);
 		Map->ShowAirfieldSigns(View.Airfields);
+		break;
+	}
+	case 7:
+		Name = TEXT("the supply");
 		Map->ShowLanes(View.Lanes);
 		Map->ShowColumns(View.Columns, View.Dumps); // (release 2, columns.ts and logistics.ts: none while the columns are off)
+		break;
+	case 8:
+		Name = TEXT("the bargains");
 		BargainLayer::ShowOnMap(this); // R2 bargains hook: a neutral's bargains and the legions, read once for each new picture (nothing while both rules are off)
 		Map->ShowFreeCapitals(View.FreeCapitals);
+		break;
+	case 9:
+		Name = TEXT("the haze");
 		Map->ShowShroud(View.Unseen, View.Glimpsed);
+		break;
+	case 10:
+		Name = TEXT("the rivers");
+		Map->LayRiverInksOwed(); // (tc.Speed.RestSpread: once, for the season's ice and the haze together; nothing with it off)
+		break;
+	case 11:
+		Name = TEXT("the mud");
 		Map->ShowMud(View.bMud ? View.WeatherGround : TArray<int32>());
+		break;
+	case 12:
+		Name = TEXT("the sky");
 		Map->ShowSkies(View.Skies); // (release 2, weather.ts: none with the weather off)
 		if (Map->AreSidesShown())
 		{
 			Map->ShowSides(true, View.RegionStanding); // ground that has changed sides changes colour
 		}
+		break;
+	default:
+		return;
 	}
+	NoteMonthPart(Name, Began, true);
+}
+
+void ACampaignPlayerController::NoteMonthPart(const TCHAR* Name, double Began, bool bRest)
+{
+	if (!MonthLaid.bOn)
+	{
+		return;
+	}
+	const double Took = (FPlatformTime::Seconds() - Began) * 1000.0;
+	FMonthFrame& Frame = MonthLaid.Frame;
+	Frame.bRest |= bRest;
+	if (Frame.Part == nullptr || Took > Frame.PartTook)
+	{
+		Frame.Part = Name;
+		Frame.PartTook = Took;
+	}
+}
+
+void ACampaignPlayerController::TellMonthLaid()
+{
+	const double Now = FPlatformTime::Seconds();
+	if (MonthLaid.bOn)
+	{
+		// (the frame just over, from its PlayerTick to this one: what it was held for, whichever thread held it)
+		MonthLaid.Frame.Took = (Now - FrameBegan) * 1000.0;
+		MonthLaid.Frames.Add(MonthLaid.Frame);
+		MonthLaid.Frame = FMonthFrame();
+		if (Afterwards.Num() == 0)
+		{
+			MonthLaid.bOn = false;
+			double All = 0.0;
+			int32 Rest = 0, Longest = INDEX_NONE;
+			FString Each;
+			for (int32 Index = 0; Index < MonthLaid.Frames.Num(); ++Index)
+			{
+				const FMonthFrame& Frame = MonthLaid.Frames[Index];
+				All += Frame.Took;
+				if (Frame.bRest)
+				{
+					++Rest;
+					if (Longest == INDEX_NONE || Frame.Took > MonthLaid.Frames[Longest].Took)
+					{
+						Longest = Index;
+					}
+				}
+				Each += FString::Printf(TEXT("%s%.0f (%s %.0f)"), Index > 0 ? TEXT(", ") : TEXT(""), Frame.Took, Frame.Part ? Frame.Part : TEXT("the save"), Frame.PartTook);
+			}
+			const FMonthFrame Worst = Longest == INDEX_NONE ? FMonthFrame() : MonthLaid.Frames[Longest];
+			UE_LOG(LogTheater, Log, TEXT("A month laid on the table, tc.Speed.RestSpread %d: the rest of the table in %d frames, the longest %.0f ms (%s %.0f); all of it %d frames, %.0f ms: %s"),
+				SpreadsRest() ? 1 : 0, Rest, Worst.Took, Worst.Part ? Worst.Part : TEXT("nothing"), Worst.PartTook, MonthLaid.Frames.Num(), All, *Each);
+		}
+	}
+	FrameBegan = Now;
 }
 
 namespace
@@ -20685,6 +20841,8 @@ void ACampaignPlayerController::FinishMonth()
 	ToDoSeen.Reset(); // (release 2, tc.UI.NextAll: and its round of the month's list)
 	// (Release 2, map run 7: tc.Speed.MonthSpread. The new holders and the armies in the month's frame; the rest of the
 	// table a frame after, as an order's answer has it.)
+	MonthLaid = FMonthLaid();
+	MonthLaid.bOn = !bScripted;
 	ShowWar(View, TArray<FCorpsMove>(), nullptr, TheaterSpeed::MonthSpread());
 	if (Month.Steps.Num() > 0)
 	{

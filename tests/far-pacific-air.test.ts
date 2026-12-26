@@ -894,6 +894,30 @@ describe('the director\'s corrections (ruling 234\'s rider b518)', () => {
       airUpkeep(w, 'SOV');
       expect(Math.abs(kept(far(w)) - 2574)).toBeLessThanOrEqual(3);
     }
+    // Where a person leads the Soviet Union the record takes nothing: the Far East is kept at the most the record has
+    // given it so far, kind by kind, at peace with Japan and at every stop, and not one aircraft leaves by the date.
+    // (The thread that tries to break the game, 26 December 2026: 10,438 aircraft in November 1941, 8,374 in December,
+    // nothing shot down and no word of it.) What the record adds beyond that most arrives as dated.
+    const most = (turn: number): number => ROWS.filter((r) => r.nat === 'SOV').reduce((n, r) => { const rows = r.est.filter((x) => x[0] <= turn); return n + Math.max(...rows.map((x) => x[1])) + Math.max(...rows.map((x) => x[2])); }, 0);
+    expect([most(27), most(28)]).toEqual([4640, 4640]);
+    expect(most(71)).toBeGreaterThan(most(28));
+    for (const stop of [1, 3]) {
+      const w = war(stop, 27, 'SOV');
+      airUpkeep(w, 'SOV');
+      const before = kept(far(w)), flying = total(far(w));
+      expect(Math.abs(before - 4640), `stop ${stop}`).toBeLessThanOrEqual(3);
+      const news = w.headlines.length;
+      w.turn = 28;
+      airUpkeep(w, 'SOV');
+      expect(kept(far(w)), `stop ${stop}, December 1941`).toBe(before);
+      expect(total(far(w)), `stop ${stop}, December 1941`).toBeGreaterThanOrEqual(flying);
+      expect(w.headlines.slice(news).map((h) => h.text).join(' ')).not.toMatch(/lowered|stood down/);
+      for (const t of [29, 41, 71]) {
+        w.turn = t;
+        airUpkeep(w, 'SOV');
+        expect(Math.abs(kept(far(w)) - most(t)), `stop ${stop}, month ${t}`).toBeLessThanOrEqual(5);
+      }
+    }
     // At war in the west and at peace with Japan the staff leaves it on the Far East's fields, at a stop with no book too.
     for (const stop of [1, 3]) {
       const h = war(stop, 22);
