@@ -5658,7 +5658,7 @@ void ACampaignPlayerController::OpenPage(const FString& Id)
 	FinishPress(); // (tc.Speed.PressAside)
 	EndNewsreel(); // (a screen is never opened over a newsreel: the reel gives way to it)
 	FCampaignSession* Session = GetSession();
-	if (!Session || IsPageBarred() || Session->GetView().Human.IsEmpty())
+	if (!Session || IsPageBarred() || (Session->GetView().Human.IsEmpty() && Id != TEXT("reports"))) // (the month's report is a watcher's page too)
 	{
 		return;
 	}
@@ -10624,7 +10624,9 @@ void ACampaignPlayerController::OpenGoals()
 	OpenPage(TEXT("goals"));
 	if (!bPageOpen && !IsPageBarred())
 	{
-		Notify(TEXT("This country has no set objectives: the war is yours to make of what you will."), 5.0);
+		const FCampaignSession* Session = GetSession();
+		Notify(Session && Session->GetView().Human.IsEmpty() ? TEXT("You lead no country in this war: you watch it. MENU begins a new one.")
+			: TEXT("This country has no set objectives: the war is yours to make of what you will."), 5.0);
 	}
 }
 

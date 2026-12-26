@@ -756,7 +756,7 @@ function listOffers(g: Game, nat: string, sel: number): Omit<Offer, 'poor'>[] {
   const poor = (cost: number): string | null => (n.pp < cost ? POOR : null);
   // Every new corps is filled from the reserve of men (the grand campaign).
   // (A nation with a scale of its own says it in divisions' worth, the class at its own scale: manpower.ts noMenWords.)
-  const noMen = (divs: number): string | null => (raisable(g, nat, divs) < 1 ? noMenWords(nat, divs, menLeft(g, nat), classNow(g, nat, govMul(g, nat, 'men'))) ?? `${NO_MEN}: this takes ${menWords(divs * MEN_PER_DIV)} and ${menWords(menLeft(g, nat) * MEN_PER_DIV)} are left. ${menWords(classNow(g, nat, govMul(g, nat, 'men')) * MEN_PER_DIV)} come of age each month.` : null);
+  const noMen = (divs: number): string | null => (raisable(g, nat, divs) < 1 ? noMenWords(nat, divs, menLeft(g, nat), classNow(g, nat, govMul(g, nat, 'men'))) ?? `${NO_MEN}: this takes ${menWords(divs * MEN_PER_DIV)} and ${menLeft(g, nat) * MEN_PER_DIV >= 1 ? menWords(menLeft(g, nat) * MEN_PER_DIV) : 'none'} are left. ${menWords(classNow(g, nat, govMul(g, nat, 'men')) * MEN_PER_DIV)} come of age each month.` : null);
   const menFor = (divs: number): { men?: number } => (menRules(g) ? { men: divs * MEN_PER_DIV } : {});
   // And armed from the store of rifles, where the nation keeps one (rifles.ts): a store too short refuses the order.
   // (The refusal names the order by its kind: "this brigade" for a support team, "this corps" for the rest; rifles.ts.)
@@ -932,7 +932,7 @@ function listOffers(g: Game, nat: string, sel: number): Omit<Offer, 'poor'>[] {
     const why = ceiling ?? (!r ? pick : (quick(g) ? abroad(g, nat, r) : r.overseas) ? 'Factories are built in the home country.' : whyNotWorksHere(g, nat, r, 'Factories are built in the home country.', !isCity(r) ? notCity : null) ?? (!isCity(r) ? notCity : have >= most ? `${r.name} has room for no more new factories.` : poor(cost)));
     const carry = factoryCeiling(g, nat);
     const said = carry !== null && carry > 0 && !ceiling ? ` ${g.nations[nat].name} has ${factoriesHeld(g, nat).held + factoriesHeld(g, nat).building} of the ${plural(carry, 'factory', 'factories')} its industry can carry in this war.` : '';
-    out.push({ key: 'work:factory', group: 'works', label: W.factory.label, blurb: W.factory.blurb, size: 'one factory', cost, months: quickTurns(g, 'factory', W.factory.months), upkeep: 0, at: r ? r.id : -1, note: r ? `${r.name} has ${plural(r.fac, 'factory', 'factories')}${have ? `, ${have} of ${most} new ones built or building` : ''}.${said}` : '', why });
+    out.push({ key: 'work:factory', group: 'works', label: W.factory.label, blurb: W.factory.blurb, size: 'one factory', cost, months: quickTurns(g, 'factory', W.factory.months), upkeep: 0, at: r ? r.id : -1, note: r ? `${r.name} has ${r.fac ? plural(r.fac, 'factory', 'factories') : 'no factory yet'}${have ? `, ${have} of ${most} new ones built or building` : ''}.${said}` : '', why });
   }
   const FULL = { yard: 'The shipyard at % is as large as a yard can be.', aa: 'The guns at % are as heavy as they can be.', field: 'The airfields at % are as large as they can be.', lights: 'The searchlights at % are as many as they can be.' };
   const NONE = { yard: 'no shipyard', field: 'only rough landing grounds', lights: 'no searchlights' };

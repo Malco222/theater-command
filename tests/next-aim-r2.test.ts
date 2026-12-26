@@ -129,13 +129,13 @@ describe('the next aim of a small country at peace, from its first day', () => {
     expect(sections.length).toBe(4);
     const aim = sections[3];
     expect(aim.heading).toBe('NEXT AIM  \u00B7  NEW RESEARCH');
-    expect(aim.text).toBe('Your research teams finish one more project by the end of August 1940: 2 in all.\nAn offer, never a duty: nothing is lost by leaving it, and another follows.\nIt runs to the end of August 1940 (12 months left).');
+    expect(aim.text).toBe('Your research teams finish one more project by the end of August 1940: 2 in all.\nAn offer, never a duty: nothing is lost by leaving it, and another follows.\n12 months are left.');
     expect(aim.rows.map((r) => r.title)).toEqual(['\u25CB  2 research projects finished']);
-    expect(aim.rows[0].lines).toEqual(['1 finished today: one more to come. 2 of your research teams stand idle: open RESEARCH and give them work.']);
+    expect(aim.rows[0].lines).toEqual(['1 finished so far. 2 of your research teams stand idle: open RESEARCH and give them work.']);
     const cards = (TC().briefing() as { cards: Card[] }).cards;
     const stop = cards.find((c) => c.title.startsWith('NEXT AIM'))!;
     expect(stop.title).toBe('NEXT AIM  \u00B7  NEW RESEARCH');
-    expect(stop.text).toMatch(/^Your research teams finish one more project by the end of August 1940: 2 in all\. .* It runs to the end of August 1940 \(12 months left\)\. An offer, never a duty: when it is won or its time is up, another follows\.$/);
+    expect(stop.text).toMatch(/^Your research teams finish one more project by the end of August 1940: 2 in all\. .* 12 months are left\. An offer, never a duty: when it is won or its time is up, another follows\.$/);
     // (his goal row has a step he can take, a league to found: it keeps its place at the head, and the aim stands at
     // the foot of a list that has room for it)
     const list = view().todo.map((t) => t.t);
@@ -150,7 +150,7 @@ describe('the next aim of a small country at peace, from its first day', () => {
     for (let i = 0; i < 11; i++) cards.push(...endMonth().announce.map((c) => c.title));
     // The twelfth month, its last: the page says so, and nothing is decided yet.
     expect(view().date).toBe('August 1940');
-    expect(entry()!.text).toMatch(/It runs to the end of August 1940 \(this is its last month\)\.$/);
+    expect(entry()!.text).toMatch(/This is its last month\.$/);
     expect(aimNews(game())).toEqual(["Greece's next aim is set: New research."]);
     TC().quietBegin();
     const out = endMonth();
@@ -265,7 +265,7 @@ describe('the next aim beside the campaigns', () => {
     const sections = page().sections;
     expect(sections[0].text).toMatch(/Won/);
     expect(sections[sections.length - 1].heading).toMatch(/^NEXT AIM {2}\u00B7 {2}/);
-    expect(sections[sections.length - 1].text).toMatch(/It runs to the end of \w+ 194\d \(\d+ months left\)\.$/);
+    expect(sections[sections.length - 1].text).toMatch(/\d+ months are left\.$/);
     // (never the same aim twice running)
     const laid = aimNews(game()).filter((t) => t.includes('is set')).map((t) => t.split(': ')[1]);
     for (let i = 1; i < laid.length; i++) expect(laid[i]).not.toBe(laid[i - 1]);
@@ -288,7 +288,7 @@ describe('the next aim beside the campaigns', () => {
     expect(a.line).toMatch(/You are at peace with Greece: a war there brings /);
     const rows = view().todo.filter((t) => t.k === 'page:goals');
     expect(rows.map((t) => t.t)).toEqual([`NEXT AIM: ${a.title.toUpperCase()}`]);
-    expect(rows[0].tip).toBe(`Your next aim, ${a.title}: ${a.text} ${a.line} It runs to the end of August 1940 (12 months left). An offer, never a duty: nothing is lost by leaving it, and another follows.`);
+    expect(rows[0].tip).toBe(`Your next aim, ${a.title}: ${a.text} ${a.line} 12 months are left. An offer, never a duty: nothing is lost by leaving it, and another follows.`);
     // (a standing row of the list: the run never stops for the row itself)
     expect(quietRowClass(rows[0]).id).toBe('aim');
     expect(quietRowClass(rows[0]).key).toBeNull();
@@ -319,7 +319,7 @@ describe('the next aim beside the campaigns', () => {
     const now = row(SHIP)!;
     const w = game(), a = aimView(w, 'GER');
     expect(now.t).toBe('NEXT AIM: TAKE KATOWICE');
-    expect(now.tip).toBe(`Your next aim, ${a.title}: ${a.text} ${a.line} It runs to the end of August 1940 (12 months left). An offer, never a duty: nothing is lost by leaving it, and another follows.`);
+    expect(now.tip).toBe(`Your next aim, ${a.title}: ${a.text} ${a.line} 12 months are left. An offer, never a duty: nothing is lost by leaving it, and another follows.`);
     expect(now.tip).not.toMatch(/at peace with it|war is yours/);
     // (and his campaign is where it was: the objectives page still names the Soviet Union)
     expect(page().sections.some((x) => /Soviet Union/.test(x.text))).toBe(true);

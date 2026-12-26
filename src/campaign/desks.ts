@@ -531,7 +531,7 @@ function air(g: Game, nat: string): string | null {
   const flown = g.airReports.slice(from).filter((r) => r.attNat === nat);
   if (!flown.length) return null;
   const L = lossesOf(flown);
-  return `flew ${plural(flown.length, 'raid')}: ${some(flown.map((r) => raidWords(g, r)), 4)}. It cost ${plural(Math.round(L.ours), 'aircraft', 'aircraft')}${L.theirs >= 0.5 ? ` and shot down ${Math.round(L.theirs)}` : ''}.`;
+  return `flew ${plural(flown.length, 'raid')}: ${some(flown.map((r) => raidWords(g, r)), 4)}. It cost ${L.ours >= 0.5 ? plural(Math.round(L.ours), 'aircraft', 'aircraft') : 'no aircraft'}${L.theirs >= 0.5 ? ` and shot down ${Math.round(L.theirs)}` : ''}.`;
 }
 
 // ---- The navy -----------------------------------------------------------------------------------------
@@ -559,7 +559,8 @@ function navy(g: Game, nat: string): string | null {
   if (shelled.length) did.push(`shelled ${some([...new Set(shelled)])}`);
   const flown = g.airReports.slice(strikes).filter((r) => r.attNat === nat);
   if (flown.length) did.push(`flew ${plural(flown.length, 'carrier strike')} at ${some(flown.map((r) => raidWords(g, r)))}`);
-  return did.length ? `${listAnd(did)}.` : null;
+  // (A comma before the last deed: "sent the Battle Fleet into the Channel and ... to raid and shelled Somme" ran together.)
+  return did.length ? `${did.length > 1 ? `${did.slice(0, -1).join(', ')}, and ${did[did.length - 1]}` : did[0]}.` : null;
 }
 
 // ---- The staff's month --------------------------------------------------------------------------------
@@ -739,14 +740,14 @@ function stateOf(g: Game, nat: string, desk: DeskId): string {
     }
     case 'spies': {
       const all = agentsOf(g, nat), out = all.filter((a) => abroad(g, a)).length;
-      return all.length ? `${all.length} of ${mostAgents(nat, g)} agents: ${out} abroad, ${all.length - out} at home.` : `No agents yet. The service can run ${mostAgents(nat, g)}.`;
+      return all.length ? `${all.length} agent${all.length === 1 ? '' : 's'}, of the ${mostAgents(nat, g)} the service can keep: ${out} abroad, ${all.length - out} at home.` : `No agents yet. The service can run ${mostAgents(nat, g)}.`;
     }
     case 'air': {
       // Carrier wings are counted apart: they are aboard their fleets, at no airfield (ruling 176(b)).
       const all = airFleetsOf(g, nat), flew = all.filter((f) => f.flew === g.turn).length;
       const wings = all.filter((f) => f.ship !== undefined).length, land = all.length - wings;
       const count = [land ? `${land} air group${land === 1 ? '' : 's'} on airfields` : '', wings ? `${wings} carrier wing${wings === 1 ? '' : 's'} aboard ${wings === 1 ? 'its fleet' : 'their fleets'}` : ''].filter(Boolean).join(' and ');
-      return all.length ? `${count}: ${flew} flew this month.` : 'No air groups.';
+      return all.length ? `${count}: ${flew || 'none'} flew this month.` : 'No air groups.';
     }
     case 'navy': {
       const all = fleetsOf(g, nat), sea = all.filter((f) => atSea(f)).length;
