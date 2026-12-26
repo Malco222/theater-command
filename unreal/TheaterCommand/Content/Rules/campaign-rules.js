@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 97e650ec6 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of bb52381dd 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -78117,6 +78117,7 @@
     for (const v of g2.council?.pledges ?? []) if (v.by === me && v.kind !== "favor" && v.end === "kept" && (v.ended ?? -99) > t) t = v.ended;
     return Math.max(t, g2.goodname?.blow ?? -99);
   }
+  var homeInvaded = (g2, me) => g2.regions.some((r) => r.owner === me && !r.overseas && (r.nb.length > 0 || r.vp > 1) && (atWar(g2, me, r.ctrl) || r.units.some((u) => !u.dead && u.kind !== "fort" && atWar(g2, me, u.nat))));
   function partsOf(g2) {
     const me = g2.human;
     if (!nameOn(g2) || !me || !g2.nations[me]?.alive) return null;
@@ -78129,7 +78130,7 @@
     const mine6 = row2[0], its = work2 - mine6.work, theirs = army2 - mine6.army > 0 ? its / (army2 - mine6.army) : 0;
     const even = theirs > P2.floor ? mine6.work / mine6.army / theirs : 1;
     const since = Math.min(...foes.map((e) => Math.max(g2.flags[`war:${me}:${e}`] ?? -99, g2.flags[`war:${e}:${me}`] ?? -99)));
-    const home2 = g2.regions.some((r) => r.owner === me && !r.overseas && (r.nb.length > 0 || r.vp > 1) && (atWar(g2, me, r.ctrl) || r.units.some((u) => !u.dead && u.kind !== "fort" && atWar(g2, me, u.nat))));
+    const home2 = homeInvaded(g2, me);
     const led = allies.every((a) => patronOf(a) === me);
     const excuse = home2 ? "The enemy stands in your own country, and nobody asks more of you." : g2.turn - Math.max(1, since) < P2.young ? "This war is young, and nobody counts yet." : mine6.army < P2.least ? "Your army is small, and nobody asks more of you." : led ? "Your allies follow where you lead, and nobody counts your part." : null;
     const blow3 = foes.length ? lastBlow(g2, me, foes) : -99;
@@ -79530,6 +79531,9 @@
     }) ?? null;
   }
   function askGone(g2, l) {
+    return placeGone(g2, l) ?? (l.call && nameOn(g2) && homeInvaded(g2, g2.human) ? "The enemy stands in your own country now. Forget what I asked." : null);
+  }
+  function placeGone(g2, l) {
     const a = l.asks[0], me = g2.human;
     if (a.at === void 0 || a.kind !== "strike" && a.kind !== "lend") return null;
     const own2 = fieldCtrl(g2, g2.regions[a.at]), still = l.due ? " You still owe me the favor." : "";
