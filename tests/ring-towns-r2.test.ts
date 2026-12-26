@@ -158,6 +158,18 @@ describe('a town that only its own guard holds, and that would not open its gate
     expect(ring(g, HELSINKI)!.door).toBeUndefined();
   }, 60000);
 
+  it('is offered to the only army beside it where the other enemy ground next door is a town his own army stands round', () => {
+    // (Sweden, September 1940: Trondheim, for fourteen months, for fear of Oslo, with all of Norway's army shut up in it.)
+    const g = guarded(1, 6, true), next = at(g, 'Karelia'), others = next.nb.filter((k) => k !== at(g, HELSINKI).id && atWar(g, 'SOV', g.regions[k].ctrl));
+    expect(others.length).toBeGreaterThan(0);
+    expect(ring(g, HELSINKI)).toBeUndefined(); // (it is all that keeps the line there)
+    const h = loadGame(saveGame(g))!;
+    for (const k of others) { drawnBack(h, h.regions[k].name, 1); addCorps(h, 'SOV', 'Besiegers', 'inf', 6, k, {}); }
+    computeSupply(h);
+    for (const k of others) expect(h.regions[k].ctrl).not.toBe('SOV');
+    expect(ring(h, HELSINKI)).toMatchObject({ from: [next.id], inside: 0 });
+  }, 60000);
+
   it('is left alone, and the page says why, where those beside it are too few', () => {
     const g = guarded(1, 1, true);
     expect(ring(g, HELSINKI)).toBeUndefined();

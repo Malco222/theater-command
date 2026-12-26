@@ -251,7 +251,7 @@ import { screenBound, screenBoundLine, screenComing, screenNeed } from '../../..
 import { orderScreen, screensFor, whyNotSendScreen } from '../../../src/campaign/turn';
 import { DRY, dryAlert, dryRow, dryState, fleetsAtSea, monthsLeft, type DryState } from '../../../src/campaign/runningdry';
 import { storesPage } from './stores-page';
-import { foesIn, frontNow, lulled, settleLulls, type Front } from '../../../src/campaign/openground';
+import { foesBeside, foesIn, frontNow, lulled, settleLulls, type Front } from '../../../src/campaign/openground';
 import { breakOutNow, breakWords, helpHalf, ringWords, sendHelp, type HelpTown } from './moves-help';
 import { behindIt, everyMonthHold, holdMonth, holdTheIdle, idleButton, layRing, openGroundRow, openHalf, ringsRow, walkIn } from './moves-open';
 import { STILL, aroundHalf, boldest, stillRow, stillTold, stoodStill, waysRound, type Way } from './moves-around';
@@ -9169,6 +9169,13 @@ function openRoadRow(s: Game, me: Nation): TodoRow | null {
   // after three months the offer is old news: it goes to the foot of the list with the standing jobs.
   let page = '';
   try { const kept = pictureFront(s).left.find((y) => y.to === x.to.id && y.go !== undefined); if (kept) page = ` Your staff leaves it alone: ${behindIt(s, kept)} MOVE THE ARMY has the march at one press all the same.`; } catch { /* the row stands without it */ }
+  // (The second night of whole campaigns, 26 December 2026: ONLY A TOWN GUARD HOLDS TRONDHEIM stood for fourteen months of
+  // Sweden's war while the page had nothing worth doing for the army beside it.) That army held its line, as it was all that
+  // stood between the enemy in Oslo and its own ground, and the page has no word on armies that hold: the row says it.
+  if (!page && offer) try {
+    const here = x.from.units.filter((u) => !u.dead && u.kind !== 'fort' && u !== x.army && allied(s, u.nat, me.id));
+    if (!here.some(fights) && foesBeside(s, me.id, x.from.id, pictureSight(s), false, x.to.id).n) page = ` Your staff would not send it: ${behindIt(s, { to: x.to.id, from: x.from.id, why: 'guard', stay: here.length })}`;
+  } catch { /* the row stands without it */ }
   // (The playtest of whole campaigns, 26 December 2026: Fez, his own and in enemy hands, stood as a row of its own for nine
   // months, though the row itself said that his staff leaves it alone.) So does his own ground, where the page leaves it.
   const kind = `road:${x.to.id}`, waits = offer || (!!page && !(s.flags['aim:open'] === 1 && s.flags['aim:at'] === x.to.id));
