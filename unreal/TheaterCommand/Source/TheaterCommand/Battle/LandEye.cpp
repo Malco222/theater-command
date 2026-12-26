@@ -366,6 +366,8 @@ namespace LandEye
 		ScreenedSince = -1.0;
 		BadSince = -1.0;
 		bClosed = false;
+		bClosePlaced = bCloseNow = false;
+		ThereLog.clear();
 		bMassNow = bMassDone = false;
 		MassCutAt = -1.0;
 		bStretch = false;
@@ -1972,6 +1974,7 @@ namespace LandEye
 		Shot = K;
 		Subject = TrackIndex;
 		bGrandNow = false;
+		ShotThere = Awaited::None;
 		ShotHouse = K == Kind::Watch ? TryHouse : -1;
 		bShotSalvo = K == Kind::Watch && bTrySalvo;
 		ShotAim = TryAim;
@@ -1983,6 +1986,7 @@ namespace LandEye
 		HoldUntil = -1.0;
 		bFallEye = false;
 		bMassNow = false;
+		bCloseNow = false;
 		// (the whole mass: its own place, over the own side's rear)
 		if (K == Kind::Wide && TrackIndex == MassSubject)
 		{
@@ -1995,6 +1999,7 @@ namespace LandEye
 		if (K == Kind::Open || K == Kind::Wide)
 		{
 			// Behind a side's line, across the field toward the other.
+			if (Set.bThere && K == Kind::Wide && CutCount > 0 && TherePlaceClose(Battle)) return true;
 			const int Whose = K == Kind::Open ? 0 : (Roll() < 0.75 ? Set.Own : 1 - Set.Own);
 			double Sx = 0.0, Sy = 0.0, Ex = 0.0, Ey = 0.0;
 			int Ns = 0, Ne = 0;
@@ -2083,6 +2088,8 @@ namespace LandEye
 		}
 		case Kind::Watch:
 		{
+			// (a gun about to fire, a shell about to burst: Settings::bThere)
+			if (TryThere >= 0) return TherePlace(TrackIndex, Battle, SideSign, Further);
 			// The village still: the house behind him or beside him, the eye off the far side of him from it, 22 to 46 m,
 			// a lens wide enough for both (the look turned HouseLook of the way toward the house). The barrage's cut the
 			// same, the salvo's middle for the house, 15 m across.
@@ -2305,6 +2312,7 @@ namespace LandEye
 				// (and not a speck: the salvo's 15 m a twentieth of the picture's height at the least)
 				if (15.0 / (2.0 * std::max(1.0, (ShotAim - E).Length()) * std::tan(0.5 * Now.Fov * Pi / 180.0)) < 0.05) return false;
 			}
+			if (TryThere >= 0 && !ThereFits(E, L, Battle)) return false;
 			return !BadPicture(E, L, Now.Fov, bScreenLoose ? Set.ScreenLeave : Set.ScreenMost);
 		}
 		// (and a shot that follows its subject still a fit picture where the eye will be in a moment: not about to drive
@@ -2429,6 +2437,7 @@ namespace LandEye
 		K.Shift = ShotShift;
 		K.HoldUntil = HoldUntil;
 		K.bGrand = bGrandNow;
+		K.Of = ShotThere;
 		return K;
 	}
 
@@ -2461,6 +2470,7 @@ namespace LandEye
 		ShotShift = K.Shift;
 		HoldUntil = K.HoldUntil;
 		bGrandNow = K.bGrand;
+		ShotThere = K.Of;
 	}
 
 	void Director::BeginChoice(double Battle, double Real)
@@ -2500,13 +2510,17 @@ namespace LandEye
 			}
 		}
 		TryHouse = -1;
+		TryThere = TakenThere = -1;
+		Theres.clear();
+		GunsNow.clear();
 		AskTries.clear();
 		// (radio call, then the barrage: the cut to the caller asked, or his guns' salvo near enough to be gone to now; a
 		// tank's end or a fall coming, an asked still and the closing aerial first)
+		const bool bClosing = Battle > Rec->End + 1.0 && (!bClosed || Set.bThere);
 		bRadioChoice = false;
 		bTrySalvo = false;
 		int RadioWho[4] = { -1, -1, -1, -1 }, RadioMany = 0;
-		if (!bAsked && Coming < 0 && RadioStage > 0 && RadioNow >= 0 && !(Battle > Rec->End + 1.0 && !bClosed))
+		if (!bAsked && Coming < 0 && RadioStage > 0 && RadioNow >= 0 && !bClosing)
 		{
 			const Radio& Rd = Radios[static_cast<size_t>(RadioNow)];
 			if (RadioStage == 1)
@@ -2522,7 +2536,7 @@ namespace LandEye
 		const bool bOpenNow = bOpenNext && !bAsked;
 		bOpenNext = false;
 		Special Due = Special::None;
-		if (!bOpenNow && AnySpecial() && !bAsked && !(Battle > Rec->End + 1.0 && !bClosed) && RadioMany == 0 && RadioStage == 0)
+		if (!bOpenNow && AnySpecial() && !bAsked && !bClosing && RadioMany == 0 && RadioStage == 0)
 		{
 			Due = SpecialDue(Battle, Real);
 			if (Due != Special::None && Coming >= 0 && Rec->Tracks[static_cast<size_t>(Coming)].IsVehicle() && !(Due == Special::Nick && SpTarget == Coming) && !(Due == Special::Whistle && CutCount == 0)) Due = Special::None;
@@ -2543,9 +2557,9 @@ namespace LandEye
 			Options.push_back({ AskedKind, AskTries.empty() ? AskedSubject : AskTries.front().Track, false });
 			Coming = -1;
 		}
-		else if (Battle > Rec->End + 1.0 && !bClosed)
+		else if (bClosing)
 		{
-			// The closing aerial, once.
+			// The closing aerial, once (with bThere the crowds still standing, one after another, to the film's end).
 			Options.push_back({ Kind::Wide, -1, false });
 			Coming = -1;
 		}
@@ -2692,6 +2706,8 @@ namespace LandEye
 				LeanBlock = -1;
 				LeanUntil = -1.0;
 			}
+			// What is about to happen: a gun, a shell among men, before the field is weighed (Settings::bThere).
+			if (Set.bThere && Coming < 0 && LeanNow < 0 && RideBlock < 0) ThereOptions(Battle, Real, bTankTurn, bFighting);
 			// The rest: the men and tanks still up, by what is about to happen round them, most of all in the next
 			// two seconds (cut on action: to what fires, bursts or falls next).
 			Gather(Battle + Soon(0.5), Battle + Soon(8.0));
@@ -2832,7 +2848,8 @@ namespace LandEye
 				// (in their turn the fight round a tank counts only so far: one on the move before one standing,
 				// and one not shown lately before the one that was, so the film goes round the tanks of both sides)
 				if (bScanTanksOnly) Score = std::min(Score, 40.0) + (S.V > 0.5 ? 25.0 : 0.0) - (Real - ShownAt[I] < 45.0 ? 30.0 : 0.0) + Roll() * 15.0
-					+ (B->Side != LastTankSide ? 15.0 : 0.0); // (the other side's tanks than last time: the Shermans and the Germans in turn)
+					+ (B->Side != LastTankSide ? 15.0 : 0.0) // (the other side's tanks than last time: the Shermans and the Germans in turn)
+					+ (!GunsNow.empty() && std::binary_search(GunsNow.begin(), GunsNow.end(), static_cast<int>(I)) ? 30.0 : 0.0);
 				// (the tanks get a shot in turn with the men: never two running on tanks unless one is about to die)
 				else if (!Recent.empty() && (Recent.back() == Kind::Tank || Recent.back() == Kind::Track)) Score *= 0.4;
 			}
@@ -3039,6 +3056,14 @@ namespace LandEye
 			{
 				const Option& Op = Options[ChoiceO];
 				const int Variants = (Op.K == Kind::Wide || Op.K == Kind::Open) ? 1 : 4;
+				// (a moment gone by while the cut was being chosen: let go, a try under way too)
+				if (Op.There >= 0 && Theres[static_cast<size_t>(Op.There)].T < Battle + Soon(0.35))
+				{
+					bTrying = false;
+					continue;
+				}
+				TryThere = Op.There;
+				TryStyle = Op.Style;
 				const bool bAskedOp = bChoiceAsked && ChoiceO == 0;
 				for (; ChoiceV < Variants && ChoiceTries < TriesACut; ++ChoiceV)
 				{
@@ -3048,8 +3073,15 @@ namespace LandEye
 					if (bAskedOp && !AskTries.empty()) { TryHouse = AskTries.front().House; TryAim = AskTries.front().Aim; }
 					const int Fit = TryPlace(Op.K, Op.Who, Battle, ChoiceV, Start, Budget);
 					if (Fit < 0) return false;
-					if (Fit > 0) return true;
-					++ChoiceTries;
+					if (Fit > 0)
+					{
+						TakenThere = Op.There;
+						TakenStyle = Op.Style;
+						TryThere = -1;
+						return true;
+					}
+					// (a moment's tries are over and above the cut's own)
+					if (Op.There < 0) ++ChoiceTries;
 				}
 				if (bAskedOp)
 				{
@@ -3089,6 +3121,7 @@ namespace LandEye
 			ChoiceO = 0;
 			ChoiceV = 0;
 			ChoiceTries = 0;
+			TryThere = -1;
 		}
 		// (Settings::bFindMen: men elsewhere before a looser look at these, who mostly lie in the growth)
 		if (ChoiceStage == 1 && ChoiceO == 0 && ChoiceV == 0 && ChoiceTries == 0 && !bTrying && Set.bFindMen && bMiddle && (bScanRide ? WeighRide(Battle) : WeighElsewhere(Battle))) return false;
@@ -3102,7 +3135,7 @@ namespace LandEye
 				for (; ChoiceO < Options.size() && ChoiceTries < TriesACut / 3; ++ChoiceO, ChoiceV = 0)
 				{
 					const Option& Op = Options[ChoiceO];
-					if (Op.K == Kind::Wide || Op.K == Kind::Open) continue;
+					if (Op.K == Kind::Wide || Op.K == Kind::Open || Op.There >= 0) continue;
 					for (; ChoiceV < 2 && ChoiceTries < TriesACut / 3; ++ChoiceV)
 					{
 						if (!bTrying && Spent()) return false;
@@ -3193,9 +3226,12 @@ namespace LandEye
 		bLoose = false;
 		TryHouse = -1;
 		bTrySalvo = false;
+		TryThere = -1;
+		ThereStays = 0;
 		bShotAsked = bChoiceAsked;
 		if (Shot == Kind::Wide && Battle > Rec->End) bClosed = true;
-		Recent.push_back(Shot);
+		// (a tank watched as she fires is the tanks' turn taken)
+		Recent.push_back(ShotThere == Awaited::Gun ? Kind::Track : Shot);
 		if (Recent.size() > 4) Recent.erase(Recent.begin());
 		SinceSquad = InSquad(Subject) ? 0 : SinceSquad + 1;
 		if (Shot == Kind::Shoulder || Shot == Kind::Low)
@@ -3225,6 +3261,7 @@ namespace LandEye
 		DarkSince = LightSince = -1.0;
 		ShotLength = Set.ShotMin + Roll() * (Set.ShotMax - Set.ShotMin);
 		if (Shot == Kind::Wide) ShotLength *= 0.7;
+		if (Set.bThere && Shot == Kind::Wide && Battle > Rec->End) ShotLength = Set.ThereClose;
 		// (under shelling the holds are short and nervous: heavy rounds landing round its man in its time)
 		if (Subject >= 0 && Shot != Kind::Wide && Shot != Kind::Open)
 		{
@@ -3241,6 +3278,16 @@ namespace LandEye
 			WaitFor = Tc.Fell;
 			ShotLength = std::max(ShotLength, OnScreen(Tc.Fell - Battle) + Set.FallHold);
 			if (!Tc.IsVehicle()) LastFallCut = Real;
+		}
+		// (gone to before it happens: held until it has, and a moment more to see what it did)
+		if (TakenThere >= 0 && static_cast<size_t>(TakenThere) < Theres.size())
+		{
+			const Moment& M = Theres[static_cast<size_t>(TakenThere)];
+			ShotThere = M.Of;
+			WaitFor = M.Land;
+			ShotLength = std::max(Set.ShotLeast, OnScreen(std::max(0.0, M.Land - Battle)) + (M.bKill ? Set.ThereKill : Set.ThereAfter));
+			if (M.Of != Awaited::Gun && M.bKill) LastFallCut = Real;
+			ThereLog.push_back({ M.Of, M.Who, Battle, M.T, M.Land, M.Aim, M.bAim && (M.Of != Awaited::Gun || TakenStyle == 0) });
 		}
 		if (ShotSp == Special::Bail) ++BailWatchCount;
 		// (a special moment placed on its men: held firm to HoldUntil, no cut but a rescue before it; placed on anyone else
@@ -4026,7 +4073,7 @@ namespace LandEye
 		// (a shot holding for a fall or a tank's end it shows is not left as dead or lost before it comes: a track shot
 		// on a tank that had stopped was left as dead 0.2 s before she was knocked out)
 		// (for a moment only: a shot waiting for a tank's end let its own man go lost from the picture for 5 s)
-		const bool bWaiting = WaitFor >= 0.0 && Battle < WaitFor + 0.2 && WaitFor - Battle < Soon(2.5);
+		const bool bWaiting = WaitFor >= 0.0 && Battle < WaitFor + 0.2 && WaitFor - Battle < Soon(ShotThere != Awaited::None ? Set.ThereTo + 1.0 : 2.5);
 		// (a special moment's firm hold, the whistle's, a nickname's or a last stand's: no cut before it but a rescue)
 		const bool bFirm = HoldUntil >= 0.0 && Real < HoldUntil;
 		// (a grand shot runs its GrandShort before an order's men or a tank's end out of its picture take the film from it)
@@ -4075,6 +4122,19 @@ namespace LandEye
 					bCut = true;
 					Reason = Why::Dead;
 				}
+			}
+		}
+		// (about to be left, and something about to happen in it: stayed for, Settings::ThereStay)
+		if (Set.bThere && bCut && (Reason == Why::Length || Reason == Why::Dead) && ThereStays < 2 && Shot != Kind::Wide && !bGrandNow && !bMassNow)
+		{
+			double When = 0.0;
+			if (ThereIn(Battle + Soon(0.1), Battle + Soon(Set.ThereStay), When))
+			{
+				++ThereStays;
+				bCut = false;
+				WaitFor = std::max(WaitFor, When);
+				ShotLength = std::max(ShotLength, Held + OnScreen(When - Battle) + 1.2);
+				LastAction = Real;
 			}
 		}
 		// His fall: kept in the picture to the ground and held where he lies, then cut (bodies stay; the film moves on).
@@ -4473,7 +4533,7 @@ namespace LandEye
 			// A slow drift across, as from a crane.
 			const Vec Way = (Target - Stand);
 			const Vec Across = Vec(Way.Y, -Way.X, 0.0).Unit();
-			WantEye = Stand + Across * (ShotHeld * WideDrift);
+			WantEye = Stand + Across * (ShotHeld * (bCloseNow ? CloseDrift : WideDrift));
 		}
 		else if (Subject >= 0)
 		{

@@ -151,6 +151,15 @@ namespace LandFilm
 			Name = std::filesystem::path(RecPath).stem().string();
 			// ---- the field
 			F = LandSight::FieldOf(Rec);
+			// (a live battle's field is laid before anybody has moved: read from the whole battle it had no house, hedge or tree on
+			// any way a vehicle or a section went later, and a city's blocks were bare squares. run.sh names the battle's header)
+			if (const char* Header = std::getenv("LAND_FILM_FIELD"); Header && *Header)
+			{
+				LandFeed::Recording First;
+				const std::string Head = ReadFile(Header);
+				if (Head.empty() || !LandFeed::ReadRecording(Head, First, Why)) { std::printf("no field in %s: %s\n", Header, Why.c_str()); return false; }
+				F = LandSight::FieldOf(First);
+			}
 			if (const char* V = std::getenv("LAND_FIELD_TRIAL")) F.Trial = V;
 			if (F.Steppe.bOn)
 				for (const char* One : { "Khata", "BurntChimney", "TelegraphPole", "WattleFence", "WellSweep", "Haystack", "Birch" })
@@ -1374,7 +1383,7 @@ namespace LandFilm
 				S.Deep = F.Depth();
 				S.WindX = Wind[0];
 				S.WindY = Wind[1];
-				S.Seed = 5u;
+				S.Seed = Rec.Seed; // (the game's own dice: they say which shell sets a field alight)
 				S.Grows = LandGrassFire::GrowsOn(*G, Low(Rec.WeatherWord) == "rain");
 				S.Ground = [G0 = G.get()](double X, double Y) { return G0->DrawnZ(X, Y); };
 				S.Top = [this](double X, double Y) {
@@ -1446,7 +1455,7 @@ namespace LandFilm
 			{
 				const LandKit::Vehicle& Vh = Kit.Vehicles()[K];
 				if (LitBy[K] || Vh.BurnFrom < 0.0 || Now < Vh.BurnFrom + LandGrassFire::Fires::WreckAfter(static_cast<int>(K))) continue;
-				LitBy[K] = Fires.FromWreck(Vh.Root.At.X, Vh.Root.At.Y, 6.0) || Now > Vh.BurnFrom + LandGrassFire::Fires::WreckTries;
+				LitBy[K] = Fires.FromWreck(Vh.Root.At.X, Vh.Root.At.Y, Vh.Look().Long) || Now > Vh.BurnFrom + LandGrassFire::Fires::WreckTries;
 			}
 			for (const LandPlay::Effect& E : Fx)
 				if ((E.Kind == LandPlay::FxKind::Shell || E.Kind == LandPlay::FxKind::Size) && !E.bArmour) Fires.FromShell(E.At.X, E.At.Y, E.CalibreMm, false);

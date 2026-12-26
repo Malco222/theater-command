@@ -2896,6 +2896,7 @@ bool ALandBattle::Open()
 		// (the film's big shots, release 2, the trial word "grandshots"; LandEyeGrand.cpp: a crane up from the men, a long
 		// lens down an advancing line, a drive behind the tanks, a rise over a burning field. Off, the same film)
 		Set.bGrand = LandParts::OnTrial("grandshots");
+		Set.bThere = Set.bGrand; // (and there before a gun fires or a shell lands among men)
 		Set.bWhistle = FParse::Param(FCommandLine::Get(), TEXT("TheaterLandWhistle"));
 		Set.bLastStand = FParse::Param(FCommandLine::Get(), TEXT("TheaterLandLastStand"));
 		// (its shots among the men only where somebody can be seen, not on the grass a man lies in: LandEye.h, Settings::bFindMen)

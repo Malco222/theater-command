@@ -17,6 +17,7 @@
 #     key N T ex ey ez lx ly lz fov [roll [haze]]
 # and "cut" between two shots. T is the battle's time: real speed is 1/48 of it a frame at 24 a second.
 #
+# LAND_FILM_FIELD=<header.json>: the field as laid before the battle (found by itself beside a live battle's whole.json; empty: off).
 # CLOSE=0: smoke and bursts close to the lens without the row nearsmoke's fine wisps (the game has it on).
 # HOOKS=my.cpp: one's own see-through cards and haze (film_cards.h). LAND_FIELD_HOUR=19 another hour of the day.
 # WORDS="..." other looks on trial (LAND_FIELD_TRIAL). LAND_FILM_OUT: where it builds and unpacks (/tmp/land_film; 200 MB).
@@ -57,4 +58,6 @@ export LAND_FIELD_LAMPS=1 LAND_FIELD_SURFACE=1 LAND_FIELD_GAME=1 LAND_FIELD_HOLE
 export LAND_FIELD_TRIAL="${WORDS:-$LAND_FILM_WORDS}"
 REC="$1"; shift
 [ -f "$REC" ] || REC="$ROOT/Content/Data/LandBattles/$REC.json"
+# (a live battle's folder, as Tools/land_live writes it: its field is laid from its header, as the game lays it)
+if [ -z "${LAND_FILM_FIELD+set}" ] && [ "$(basename "$REC")" = whole.json ] && [ -f "$(dirname "$REC")/header.json" ]; then export LAND_FILM_FIELD="$(dirname "$REC")/header.json"; fi
 exec "$EXE" "$REC" "$@"

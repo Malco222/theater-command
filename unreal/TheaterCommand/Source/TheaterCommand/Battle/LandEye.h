@@ -439,6 +439,23 @@ namespace LandEye
 		 * from his near model), and no more than GrandNearTanks vehicles in it nearer than GrandTankNear metres. */
 		double GrandTall = 45.0 / 1080.0, GrandTankNear = 140.0;
 		int GrandTallMen = 8, GrandNearTanks = 3;
+		/** The camera is there first (release 2, with the trial word "grandshots"; off: every pose is to the bit what it was).
+		 * The testers counted six films on 26 December: of 208 shots of a tank she fired in 15, three men in four fell out of
+		 * the picture, and 3 of 142 heavy shells burst in it. The recording is a few seconds ahead of the picture, so a cut
+		 * that has nothing dearer to go to (a tank's end, a man's fall, a call for fire) goes to what is about to happen,
+		 * ThereFrom to ThereTo real seconds ahead: in the tanks' turn to a tank whose gun is about to fire, in ThereShare of
+		 * the others to a shell about to burst among men or men about to be mown down, framed so that it happens in the
+		 * picture; held until it has, ThereAfter more, ThereKill more where it kills. Bursts looked at closely in one cut:
+		 * at most ThereMost of each kind. */
+		bool bThere = false;
+		double ThereFrom = 1.1, ThereTo = 4.4, ThereShare = 0.6, ThereAfter = 1.7, ThereKill = 2.6;
+		int ThereMost = 6;
+		/** A shot whose length has run is held up to ThereStay real seconds more, twice at most, where its own tank fires, a
+		 * heavy shell bursts or a man falls in it within that. */
+		double ThereStay = 1.8;
+		/** The view over the field, where nothing else fits and at the film's end, is of the thickest of the men still up; once
+		 * the fight is over one such picture follows another, ThereClose real seconds each. */
+		double ThereClose = 9.0;
 	};
 
 	class Director
@@ -498,6 +515,20 @@ namespace LandEye
 		/** How many times a grand shot was looked for, and how many places were flown for them in all. */
 		int GrandLooks() const { return GrandLookCount; }
 		int GrandFlown() const { return GrandFlownCount; }
+		/** What the shot on the screen was gone to before it happened (Settings::bThere). */
+		enum class Awaited : unsigned char { None, Gun, Burst, Mown };
+		Awaited ThereNow() const { return ShotThere; }
+		/** For the test: each such shot, whose it is, the battle time of the cut, when it happens and is over, and where; and
+		 * whether that place was to be in the picture too. */
+		struct ThereBeat
+		{
+			Awaited Of = Awaited::None;
+			int Who = -1;
+			double Cut = 0.0, T = 0.0, Land = 0.0;
+			Vec Aim;
+			bool bAim = false;
+		};
+		const std::vector<ThereBeat>& ThereBeats() const { return ThereLog; }
 		/** Radio call, then the barrage (Settings::RadioEvery), for the test: each call the film went to, its stamp, the
 		 * first salvo's landing and its middle, the caller; whether the cut to the men under the fire came (or the shot on
 		 * the screen already showed the spot and held for it). */
@@ -927,6 +958,8 @@ namespace LandEye
 			int Who = -1;
 			bool bNear = false;
 			Special Sp = Special::None;
+			/** A moment about to happen (Theres, -1 none) and how it is framed (Settings::bThere). */
+			int There = -1, Style = 0;
 		};
 		std::vector<Option> Options;
 		bool bChoosing = false, bChoiceAsked = false;
@@ -1023,6 +1056,7 @@ namespace LandEye
 			double Hold = 4.0, HoldUntil = -1.0;
 			Vec Shift;
 			bool bGrand = false;
+			Awaited Of = Awaited::None;
 		};
 		ShotKept KeepShot() const;
 		void PutShot(const ShotKept& K);
@@ -1231,5 +1265,42 @@ namespace LandEye
 		 * them in the picture (0 to 1) and the depth they stand over (the farthest by the nearest). */
 		void GrandHolds(const GrandPlan& P, double Real, double Battle, int& OutIn, int& OutTall, double& OutSpread, double& OutDeep) const;
 		void GrandPose(const GrandPlan& P, double Real, double Battle, Vec& OutEye, Vec& OutLook) const;
+
+		// The camera there first (Settings::bThere; LandEyeGrand.cpp). With the switch off none of this is asked or changed.
+		/** A moment a few seconds ahead: who the shot is of, when it happens (a gun fires, a shell bursts, men fall), when it
+		 * is over (the gun's shell has landed), where, whether it kills, and whether that place must be in the picture. */
+		struct Moment
+		{
+			Awaited Of = Awaited::None;
+			int Who = -1;
+			double T = 0.0, Land = 0.0, Score = 0.0;
+			Vec Aim;
+			bool bKill = false, bAim = false;
+		};
+		std::vector<Moment> Theres;
+		/** The moment of the place being tried and its framing, and of the one taken by the choice in hand (-1 none). */
+		int TryThere = -1, TryStyle = 0, TakenThere = -1;
+		Awaited ShotThere = Awaited::None;
+		// (the crowd the last picture of the thickest men was of)
+		Vec LastClose;
+		bool bClosePlaced = false, bCloseNow = false; // (the shot on the screen is one)
+		static constexpr double CloseDrift = 0.9;       // metres a second it moves across
+		int ThereStays = 0, TakenStyle = 0;
+		std::vector<ThereBeat> ThereLog;
+		/** The tanks that have fired of late or are about to (tracks, sorted), for the tanks' turn. */
+		std::vector<int> GunsNow;
+		void ThereGuns(double Battle, double Real);
+		void ThereBursts(double Battle, double Real);
+		/** The men each of Theres from First on is shot by: the nearest up on foot who sees it through; those without, let go. */
+		void ThereMen(double Battle, size_t First);
+		void ThereOptions(double Battle, double Real, bool bTanksTurn, bool bFighting);
+		/** Places the shot of the moment being tried (a Watch), and whether its place is in the picture and seen. */
+		bool TherePlace(int Track, double Battle, double SideSign, double Further);
+		bool ThereFits(const Vec& Eye, const Vec& Look, double Battle) const;
+		/** Whether something happens in the shot on the screen between two battle times (a heavy burst, a fall, its own tank's
+		 * gun), and when. */
+		bool ThereIn(double From, double To, double& OutWhen) const;
+		/** A picture of the thickest of the men still up. False: nobody to be seen, the field's middle as ever. */
+		bool TherePlaceClose(double Battle);
 	};
 }
