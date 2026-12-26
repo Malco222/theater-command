@@ -103,7 +103,7 @@ private:
 	FSheet Sheets[SheetsMost];
 	HullWash::Sheet Laid;
 	TArray<FVector> V;
-	TArray<FVector2D> Flow, Light, Plate;
+	TArray<FVector2D> Flow, Shine, Plate;
 	TArray<FColor> C;
 	FVector2D Eye = FVector2D::ZeroVector;
 	bool bOn = false;
