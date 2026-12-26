@@ -38,6 +38,10 @@ pieces at once at the most), `TheaterFx::Battle::SideSpray` lays it: five narrow
 - The material: `M_SeaFilm`'s texture `Fling` (`Tools/build_content.py`, `build_sea_film`): **made again with TC_REBUILD=M_SeaFilm**. An older one
   says in the log "no sheet of flung water in this material" and the columns stand as before.
 - The falls aboard: `SeaDeluge.h` (which ship, where and when; engine-free), `FHeavyWeather::Deluge` (lays them on the deck that stands there).
+- A column a few metres off a ship: its picture turns to the eye, so to an eye that looks along her half of it stood inside her, cut by her
+  plates at a ruled line. `SeaDeluge::Beside` says off which side it stands and how far; `FHeavyWeather::Beside` tells the kit right before the
+  column is laid (`StandsBeside`), and `LayColumn` moves it out as it widens, as far as its water would reach in and no further. An eye
+  square to her side sees it where it struck. No row: a repair (test: `Tools/sea_splash`, "beside a ship").
 
 ## A colour for each ship (row `seadye`, `-TheaterSeaDye=1`, needs `-TheaterSeaSplashes=1`; ON for the update after 26 December's)
 

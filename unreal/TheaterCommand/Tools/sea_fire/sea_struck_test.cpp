@@ -545,6 +545,33 @@ namespace
 		Check(Top(Great, &Seen::Smoke) > 1.3 * Big, "its cloud higher", Say("%.0f m, %.0f across", Top(Great, &Seen::Smoke), Top(Great, &Seen::Wide)));
 		Check(Great[600].Smoke > Big && Great[600].Count > 5 && Great[1500].Count == 0, "which stands a minute after and is gone in two and a half", Say("%.0f pieces after 60 s, %.0f after 100, %.0f after 150", Great[600].Count, Great[1000].Count, Great[1500].Count));
 		Check(Running[30].Middle > Great[30].Middle + 5.0 && Running[30].Middle < Great[30].Middle + 27.0, "from a ship under way it has some of her way on it, and never outruns her", Say("%.0f m on after 3 s of 9 metres a second", Running[30].Middle - Great[30].Middle));
+		// (her fire a second after: the widest it is anywhere in its upper third, against the stem under it)
+		{
+			Battle Kit;
+			Begin(Kit, Sea, Vec());
+			const Battle::View Eye = Looking(Vec(0.0, 2200.0, 120.0), Vec(0.0, 0.0, 120.0));
+			Kit.Draw(0.0, Eye);
+			Kit.Magazine(0.0, Vec(0.0, 0.0, 10.0), Ship(Big, Vec()));
+			const std::vector<Piece> All = Pieces(Kit, 0.9, Eye);
+			double Up = 0.0;
+			for (const Piece& One : All) { Up = One.Film == 2 && One.Glow > 0.35 ? std::max(Up, One.At.Z + 0.7 * One.Tall) : Up; }
+			const auto Across = [&](double Z)
+			{
+				double From = 1.0e9, To = -1.0e9;
+				for (const Piece& One : All)
+				{
+					if (One.Film != 2 || One.Glow < 0.35 || One.Alpha < 0.15 || std::fabs(One.At.Z - Z) > 0.7 * One.Tall) { continue; }
+					const double Half = 0.7 * One.Half * std::sqrt(1.0 - std::pow((One.At.Z - Z) / (0.7 * One.Tall), 2.0));
+					From = std::min(From, One.At.X - Half);
+					To = std::max(To, One.At.X + Half);
+				}
+				return std::max(0.0, To - From);
+			};
+			double Head = 0.0, Stem = 1.0e9;
+			for (double K = 0.66; K < 0.96; K += 0.02) { Head = std::max(Head, Across(K * Up)); }
+			for (double K = 0.40; K < 0.66; K += 0.02) { Stem = std::min(Stem, Across(K * Up)); }
+			Check(Head > 1.6 * Stem && Stem > 0.0, "and it rolls out into a head over a narrower stem, no chimney", Say("%.0f m across over %.0f, %.0f m up", Head, Stem, Up));
+		}
 		int Most = 0;
 		for (const Seen& S : Great) { Most = std::max(Most, S.Count); }
 		Check(Most < 450, "a share of the kit's room", Say("%.0f pieces at most", Most));
@@ -585,6 +612,41 @@ namespace
 		Check(Columns == 0 && Ring >= Low + 12, "and is the low ring it was where the columns are not filmed", Say("%.0f low pieces against %.0f, %.0f columns", Ring, Low, Columns));
 		const int Torn = Boils(Sea, true, Big, 400.0), Entire = Boils(Sea, false, Big, 400.0);
 		Check(Torn > Entire && Torn < 700, "and the white water round her two halves takes less than a quarter of the kit's room", Say("%.0f pieces at most, %.0f round a whole ship as she sinks", Torn, Entire));
+	}
+
+	// ---- smoke that drifts past the camera ----
+	void PastTheLens(const FxLamps::JsonRecipe& Sea, const FxLamps::JsonRecipe& Without)
+	{
+		std::printf("smoke that drifts close past the camera (game.film_smoke_near)\n");
+		// (a hole that smokes, and an eye that stands in the way of its smoke, 45 m down the wind)
+		struct Told { int Looms = 0, All = 0, Far = 0; double Jump = 0.0; };
+		auto Watch = [](const FxLamps::JsonRecipe& Recipe)
+		{
+			Battle Kit;
+			Begin(Kit, Recipe, Vec(0.0, 8.0, 0.0));
+			Kit.Wound(0.0, 7, Vec(0.0, 0.0, 9.0), "bomb500");
+			const Vec Stands(4.0, 45.0, 14.0);
+			const Battle::View Eye = Looking(Stands, Vec(0.0, 0.0, 12.0));
+			Told Out;
+			for (int I = 1; I <= 30 * 25; ++I)
+			{
+				const double Now = I / 30.0;
+				Kit.WoundMove(Now, 7, Vec(0.0, 0.0, 9.0), Vec());
+				for (const Piece& One : Pieces(Kit, Now, Eye))
+				{
+					const double Off = (One.At - Stands).Length();
+					if (One.Film != 2) { continue; }
+					Out.Looms += Off < 50.0 && 2.0 * One.Half > 1.15 * Off && One.Alpha > 0.1 ? 1 : 0; // (its card is half as wide again as the smoke on it)
+					++Out.All;
+				}
+				Out.Far += static_cast<int>(Pieces(Kit, Now, Looking(Vec(0.0, 300.0, 14.0), Vec(0.0, 0.0, 12.0))).size());
+			}
+			return Out;
+		};
+		const Told New = Watch(Sea), Was = Watch(Without);
+		Check(New.Looms == 0 && Was.Looms > 100, "no billow stands as wide as the picture before the lens", Say("%.0f of them in 25 s, %.0f without the row", New.Looms, Was.Looms));
+		Check(New.All > 0.2 * Was.All, "and the smoke behind it is there as before", Say("%.0f pieces against %.0f", New.All, Was.All));
+		Check(New.Far == Was.Far, "seen from 300 m nothing of it changes", Say("%.0f pieces against %.0f", New.Far, Was.Far));
 	}
 
 	// ---- and what is left of her ----
@@ -852,6 +914,16 @@ int main(int Argc, char** Argv)
 	InTheWind(Sea);
 	SmokesOn(Base, Sea);
 	Magazine(Base, Struck, Sea);
+	{
+		// (the same recipe with that one row under a name nobody reads)
+		std::string Text = ReadAll(Effects + "battle-fx-sea-struck.json"), Error;
+		const size_t At = Text.find("\"film_smoke_near\"");
+		LandJson::Json Plain;
+		FxLamps::JsonRecipe Without;
+		Without.Walk(Whole, "");
+		if (At != std::string::npos && LandJson::Parse(Text.replace(At, 17, "\"film_smoke_none\""), Plain, Error)) { Without.Walk(Plain, ""); }
+		PastTheLens(Sea, Without);
+	}
 	TornInTwo();
 	AsItWas(Base, Sea);
 	Scene(Root);
