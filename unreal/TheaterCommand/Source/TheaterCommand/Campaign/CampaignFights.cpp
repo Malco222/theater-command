@@ -27,8 +27,10 @@
  *
  *   StageFight    an attack of the player's: his own army goes at theirs. The controller keeps the result back until it is
  *                 decided (IsFightDecided), or until he presses anything at all.
- *   StageBarrage  a fight nobody is seen to go forward in (another country's, in the month's replay; a place under the
- *                 guns): shells on the place, dust and fires, where the old puff of smoke stood.
+ *   StageAttackOn another country's attack on the player's troops, in the watch of the others' month: their army goes at
+ *                 his, seen before the step's outcome is laid on the table.
+ *   StageBarrage  a fight nobody is seen to go forward in (another country's elsewhere, in the month's replay; a place
+ *                 under the guns): shells on the place, dust and fires, where the old puff of smoke stood.
  *   TellFights    as the map is shown the result (ShowArmies): those who took the ground march on from where the fight
  *                 has them, and everyone else goes on with what he is doing.
  *
@@ -40,7 +42,7 @@ namespace
 {
 	TAutoConsoleVariable<int32> CVarTrueFight(
 		TEXT("tc.Map.TrueFight"), 0,
-		TEXT("1: an attack sent in from the campaign map is seen: the army goes at the enemy, shells burst, tanks burn, and the result follows after four and a half seconds or at any key. 0: a puff of smoke, and the result at once. Needs tc.Map.TrueArmies and tc.Map.TrueSmoke. Also -TheaterTrueFight, -TheaterTrueFight=0."));
+		TEXT("1: an attack sent in from the campaign map is seen: the army goes at the enemy, shells burst, tanks burn, and the result follows after four and a half seconds or at any key; so is the worst attack on the player in the others' month (tc.Map.TrueFightMonth). 0: a puff of smoke, and the result at once. Needs tc.Map.TrueArmies and tc.Map.TrueSmoke. Also -TheaterTrueFight, -TheaterTrueFight=0."));
 
 	namespace Fight = TheaterMapFight;
 	namespace Shape = TheaterMapRaid;
@@ -213,17 +215,46 @@ bool ACampaignMapActor::StageFight(const FMapFightAsk& Ask)
 		Going.Insert(Piece, Place);
 		Sent.Insert(Many, Place);
 	}
-	if (Going.Num() == 0)
+	// (An enemy who was not seen there, or only as a flag, comes out of the ground he held all the same: those the attack
+	// was made with set out from where an army of that province stands.)
+	const bool bUnseen = Going.Num() == 0;
+	const AArmyPiece* Like = bUnseen ? nullptr : Going[0]; // (whose size and snow those have who are of no piece)
+	FVector2D First;
+	if (!bUnseen)
 	{
-		return false;
+		First = WorldToMap(Going[0]->GetRestLocation());
+	}
+	else
+	{
+		if (!Data.Regions.IsValidIndex(Ask.From) || Ask.Attackers.Num() == 0)
+		{
+			return false;
+		}
+		First = WorldToMap(ArmySpot(Ask.From, 0));
+		for (const AArmyPiece* Piece : Pieces)
+		{
+			if (!Piece || !Piece->IsArmy())
+			{
+				continue;
+			}
+			if (Piece->GetRegionId() == Ask.From && Piece->GetNationTag() == Ask.Attackers[0].Nation)
+			{
+				First = WorldToMap(Piece->GetRestLocation());
+			}
+			Like = Piece->StandsInField() && (!Like || Piece->GetRegionId() == Ask.Region) ? Piece : Like;
+		}
+		if (!Like)
+		{
+			return false;
+		}
 	}
 	TSharedPtr<FTheaterFight> Made = MakeShared<FTheaterFight>();
 	FTheaterFight& Now = *Made;
 	Now.Region = Ask.Region;
 	Now.Asked = World->GetTimeSeconds();
+	Now.Skips = Ask.Skips;
 	Now.Seed = static_cast<uint32>(Ask.Region * 131 + (FightsStaged++) * 7919 + 17);
 	const FCampaignRegion& Region = Data.Regions[Ask.Region];
-	const FVector2D First = WorldToMap(Going[0]->GetRestLocation());
 
 	// ---- Those they go at: an army that is seen there, else one of what the result says was there. ----
 	Fight::FAsk Plan;
@@ -247,8 +278,8 @@ bool ACampaignMapActor::StageFight(const FMapFightAsk& Ask)
 	}
 	else
 	{
-		MusterTroops(Ask.Defenders, Going[0]->GetBaseRadius() / 7.0, Now.Seed, Theirs);
-		Theirs.bOnSnow = Going[0]->IsOnSnow();
+		MusterTroops(Ask.Defenders, Like->GetBaseRadius() / 7.0, Now.Seed, Theirs);
+		Theirs.bOnSnow = Like->IsOnSnow();
 		if (Ask.bTown)
 		{
 			// (before the houses, on the side they come from)
@@ -272,6 +303,10 @@ bool ACampaignMapActor::StageFight(const FMapFightAsk& Ask)
 
 	// ---- The ways: over land all of it, round the towns. ----
 	double Nearest = 0.0;
+	if (bUnseen)
+	{
+		Going.Add(nullptr);
+	}
 	for (AArmyPiece* Piece : Going)
 	{
 		if (Now.Columns.Num() >= Fight::MostColumns)
@@ -280,7 +315,13 @@ bool ACampaignMapActor::StageFight(const FMapFightAsk& Ask)
 		}
 		FTroopsLent Ours;
 		FTheaterFight::FColumn Column;
-		if (!LendTroops(Piece, Ask.Corps, Ours) || FightWay(WorldToMap(Piece->GetRestLocation()), StandOn, Column.Road) > 0.55
+		if (!Piece)
+		{
+			MusterTroops(Ask.Attackers, Like->GetBaseRadius() / 7.0, Now.Seed + 3u, Ours);
+			Ours.bOnSnow = Like->IsOnSnow();
+			Ours.bWhole = false; // (told off in front of whoever else is there, as some corps of an army are)
+		}
+		if ((Piece && !LendTroops(Piece, Ask.Corps, Ours)) || FightWay(Piece ? WorldToMap(Piece->GetRestLocation()) : First, StandOn, Column.Road) > 0.55
 			|| std::any_of(Column.Road.Wet.begin(), Column.Road.Wet.end(), [](uint8_t bWet) { return bWet != 0; }))
 		{
 			continue;
@@ -294,13 +335,21 @@ bool ACampaignMapActor::StageFight(const FMapFightAsk& Ask)
 		Column.Bearing = Ours.Bearing;
 		Column.Foot = FVector(Column.Road.At[0][0], Column.Road.At[0][1], Column.Road.At[0][2]);
 		bool bMoves = true;
-		for (const FViewCorps& Unit : Piece->GetCorps())
+		if (Piece)
 		{
-			if (Ask.Corps.Contains(Unit.Id))
+			for (const FViewCorps& Unit : Piece->GetCorps())
 			{
-				Column.Corps.Add(Unit.Id);
-				bMoves &= Ask.Onward.Contains(Unit.Id);
+				if (Ask.Corps.Contains(Unit.Id))
+				{
+					Column.Corps.Add(Unit.Id);
+					bMoves &= Ask.Onward.Contains(Unit.Id);
+				}
 			}
+		}
+		else
+		{
+			Column.Corps = Ask.Corps;
+			bMoves = Ask.Onward.Num() > 0;
 		}
 		Column.bLies = bMoves && !Ask.bWon;
 		Now.Joint = FMath::Min(Now.Joint, Ours.Most);
@@ -373,6 +422,115 @@ bool ACampaignMapActor::StageFight(const FMapFightAsk& Ask)
 			static_cast<int32>(Now.Plan.Figures.size()) - Now.Plan.Attackers, Nearest / Now.Columns[0].Metre, static_cast<int32>(Now.Plan.Shells.size()), static_cast<int32>(Now.Plan.Shots.size()));
 	}
 	return true;
+}
+
+bool ACampaignMapActor::StageAttackOn(const FString& Human, const FStepArrow& Attack, const FCampaignView& After, double Skips)
+{
+	if (!Data.Regions.IsValidIndex(Attack.From) || !Data.Regions.IsValidIndex(Attack.To) || Attack.From == Attack.To)
+	{
+		return false;
+	}
+	FMapFightAsk Ask;
+	Ask.Region = Attack.To;
+	Ask.From = Attack.From;
+	Ask.Skips = Skips;
+	Ask.bYielded = Attack.bYielded;
+	Ask.bWon = Attack.bTaken || Attack.bSiege || Attack.bYielded;
+	auto UnitOf = [](const FViewCorps& Corps)
+	{
+		FBattleUnit Unit;
+		Unit.Nation = Corps.Nation;
+		Unit.Kind = Corps.Kind.IsEmpty() ? FString(TEXT("inf")) : Corps.Kind;
+		Unit.Men = Corps.Men;
+		return Unit;
+	};
+	// Who stood where, as the table still has it. Those of them who are in the ground they attacked by now went in, and then as
+	// many of the others as the attack was made with; a corps only seen from afar is shown for what it is once it has come out.
+	TArray<const FViewCorps*> Stayed;
+	double Men = 0.0, TheirMen = 0.0;
+	auto Send = [&](const FViewCorps& Corps)
+	{
+		const FViewCorps* Now = After.FindCorps(Corps.Id);
+		FBattleUnit Unit = UnitOf(Now && !Now->bDim ? *Now : Corps);
+		Unit.Nation = Attack.Nation;
+		Men += Unit.Men;
+		Ask.Attackers.Add(Unit);
+		Ask.Corps.Add(Corps.Id);
+	};
+	for (const AArmyPiece* Piece : Pieces)
+	{
+		if (!Piece || !Piece->IsArmy())
+		{
+			continue;
+		}
+		for (const FViewCorps& Corps : Piece->GetCorps())
+		{
+			if (Corps.Region == Attack.From && Corps.Nation == Attack.Nation && !Corps.bReported)
+			{
+				const FViewCorps* Now = After.FindCorps(Corps.Id);
+				if (Now && Now->Region != Attack.From)
+				{
+					Send(Corps);
+					Ask.Onward.Add(Corps.Id);
+				}
+				else
+				{
+					Stayed.Add(&Corps);
+				}
+			}
+			else if (Corps.Region == Attack.To && Corps.Nation == Human)
+			{
+				Ask.Defenders.Add(UnitOf(Corps));
+				TheirMen += Corps.Men;
+			}
+		}
+	}
+	for (const FViewCorps& Corps : After.Corps)
+	{
+		// (and those who stand there now, and had not been seen before)
+		if (Corps.Region == Attack.To && Corps.Nation == Attack.Nation && !Corps.bReported && Ask.Corps.Num() < Attack.Corps && !Ask.Corps.Contains(Corps.Id)
+			&& !Stayed.ContainsByPredicate([&Corps](const FViewCorps* Other) { return Other->Id == Corps.Id; }))
+		{
+			Send(Corps);
+			Ask.Onward.Add(Corps.Id);
+		}
+	}
+	for (int32 K = 0; K < Stayed.Num() && Ask.Corps.Num() < Attack.Corps; ++K)
+	{
+		Send(*Stayed[K]);
+	}
+	if (Ask.Attackers.Num() == 0)
+	{
+		FBattleUnit Unit;
+		Unit.Nation = Attack.Nation;
+		Unit.Kind = TEXT("inf");
+		Ask.Attackers.Add(Unit);
+	}
+	// (his army in the field is what they go at, where one is; else the town and its guard)
+	const bool bField = Ask.Defenders.Num() > 0 && Pieces.ContainsByPredicate([&](const TObjectPtr<AArmyPiece>& Piece) { return Piece && Piece->GetRegionId() == Attack.To && Piece->GetNationTag() == Human && Piece->StandsInField(); });
+	Ask.bTown = !bField;
+	if (Ask.Defenders.Num() == 0)
+	{
+		FBattleUnit Guard;
+		Guard.Nation = Human;
+		Guard.Kind = TEXT("inf");
+		Ask.Defenders.Add(Guard);
+	}
+	Ask.Loss = Men > 0.0 ? FMath::Clamp(Attack.Lost / Men, 0.0, 0.6) : 0.1;
+	Ask.TheirLoss = TheirMen > 0.0 ? FMath::Clamp(Attack.TheirLost / TheirMen, 0.0, 0.6) : 0.3;
+	return StageFight(Ask);
+}
+
+void ACampaignMapActor::CallOffFight()
+{
+	for (int32 Index = Fights.Num() - 1; Index >= 0; --Index)
+	{
+		if (Fights[Index]->Plan.HasTroops() && !Fights[Index]->bTold)
+		{
+			DropFight(*Fights[Index]);
+			Fights.RemoveAt(Index);
+		}
+	}
 }
 
 bool ACampaignMapActor::StageBarrage(int32 RegionId, const FVector& Where)
@@ -518,6 +676,11 @@ void ACampaignMapActor::TellFights(TMap<int32, FVector>& Before, TMap<int32, dou
 			const std::array<double, 2> Heads = Column.Road.Way(Along, 30.0);
 			for (const int32 Id : Column.Corps)
 			{
+				if (!Before.Contains(Id) && Way.bOnward)
+				{
+					Told.Fresh.Add(Id); // (nobody had seen it on the table: it is seen to march in from here all the same)
+					Before.Add(Id, FVector::ZeroVector);
+				}
 				if (Before.Contains(Id))
 				{
 					Before.Add(Id, FVector(At[0], At[1], At[2]));
@@ -553,6 +716,15 @@ void ACampaignMapActor::RetreatFromFights(const FCampaignView& View, TArray<FCor
 	// (The rules say where a beaten army is afterwards, and not how it came there: it was found standing in the next province,
 	// while those who had just fought ran off into the smoke. Those who are left of it go there now from where they fought.)
 	const double Clock = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
+	auto Send = [&Marches](int32 Id, int32 RegionId)
+	{
+		if (!Marches.ContainsByPredicate([Id](const FCorpsMove& March) { return March.CorpsId == Id; }))
+		{
+			FCorpsMove& Goes = Marches.AddDefaulted_GetRef();
+			Goes.CorpsId = Id;
+			Goes.Path.Add(RegionId);
+		}
+	};
 	for (const TSharedPtr<FTheaterFight>& Kept : Fights)
 	{
 		for (const int32 Id : Kept->TheirCorps)
@@ -563,15 +735,19 @@ void ACampaignMapActor::RetreatFromFights(const FCampaignView& View, TArray<FCor
 				continue;
 			}
 			Kept->TheyLeftAt = FMath::Min(Kept->TheyLeftAt, Clock - Kept->Began);
-			if (!Marches.ContainsByPredicate([Id](const FCorpsMove& March) { return March.CorpsId == Id; }))
-			{
-				FCorpsMove Back;
-				Back.CorpsId = Id;
-				Back.Path.Add(Unit->Region);
-				Marches.Add(Back);
-			}
+			Send(Id, Unit->Region);
 		}
 		Kept->TheirCorps.Reset();
+		// (and attackers who were not on the table before march into the ground they took from where the fight has them)
+		for (const int32 Id : Kept->Fresh)
+		{
+			const FViewCorps* Unit = View.FindCorps(Id);
+			if (Unit && Unit->Region == Kept->Region)
+			{
+				Send(Id, Unit->Region);
+			}
+		}
+		Kept->Fresh.Reset();
 	}
 }
 
@@ -915,7 +1091,7 @@ void ACampaignMapActor::UpdateFights()
 				continue;
 			}
 			Now.bReady = true;
-			Now.Began = Clock;
+			Now.Began = Clock - Now.Skips;
 		}
 		if (AreFightsStopped() && Clock - Now.Began > StoppedAt())
 		{

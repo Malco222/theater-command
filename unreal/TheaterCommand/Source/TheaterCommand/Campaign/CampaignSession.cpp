@@ -3796,6 +3796,12 @@ FMonthResult FCampaignSession::ReadMonth(const TSharedPtr<FJsonObject>& Object, 
 					(*Arrow)->TryGetBoolField(TEXT("ours"), Drawn.bOurs);
 					Drawn.Corps = (*Arrow)->TryGetNumberField(TEXT("corps"), Number) ? FMath::RoundToInt32(Number) : 1;
 					Drawn.Divs = (*Arrow)->TryGetNumberField(TEXT("divs"), Number) ? FMath::RoundToInt32(Number) : -1; // (null: only glimpsed)
+					const TArray<TSharedPtr<FJsonValue>>* Price = nullptr;
+					if ((*Arrow)->TryGetArrayField(TEXT("lost"), Price) && Price->Num() > 1)
+					{
+						Drawn.Lost = FMath::RoundToInt32((*Price)[0]->AsNumber());
+						Drawn.TheirLost = FMath::RoundToInt32((*Price)[1]->AsNumber());
+					}
 					if (Drawn.To >= 0) // (an arrow to nowhere is not drawn)
 					{
 						Step.Arrows.Add(MoveTemp(Drawn));
