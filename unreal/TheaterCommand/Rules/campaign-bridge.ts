@@ -327,7 +327,7 @@ import { quick, quickTurns } from '../../../src/campaign/quickbuild';
 import { BOARD as RAISE_WORDS, FAR, callPrice, linesBusy, raiseBoard, readyBy, unitOfBuild, type RaiseBoard, type Smaller } from '../../../src/campaign/raiseboard';
 import { WISH_MONTH, addWish, askedNames, dropWish, manyOf, noteLate, saidName, setWish, whyNoWish, wishBought, wishFor, wishMen, wishMoney, wishOfOrder, wishOn, wishStep, wishWork, wishesCame, wishesOf, type Wish, type WishHands } from '../../../src/campaign/wish';
 import { wishBook, wishCard, wishHere, wishOrders, wishWaits } from './wish-page';
-import { dropForce, forceMonth, forcesCame, forcesOf, forcesOn, forcesSet, setForces } from '../../../src/campaign/forces';
+import { dropForce, forceMonth, forcesCame, forcesOf, forcesOn, forcesSet, setForces, takenBack } from '../../../src/campaign/forces';
 import { buildForce, clearCounts, forceCard, forceDays, forceHere, forceOrders, setCount, swapUnit } from './force-page';
 import { busyLines, corpsTurns, kindSlot, lineFree, nextSite } from '../../../src/campaign/lines';
 import { SURPLUS, orderSurplus, setSurplus, surplusBuyer, surplusCount, surplusMonths, surplusOffers, surplusOn, surplusOrders, type SurplusKind } from '../../../src/campaign/surplus';
@@ -7510,9 +7510,30 @@ function fortify(region: number) {
 
 function cancel(id: number) {
   const s = game();
-  const ok = orderCancelBuild(s, id);
-  if (ok) forgetOwnOrder(id);
-  return { ok, view: view() };
+  return { ...takeBack(s, id), view: view() };
+}
+/**
+ * An order taken back, from whichever screen: the money comes back, what was queued behind it comes off with it, and his staff
+ * no longer works toward the unit it was placed for. (The playtest of 26 December 2026: only HOME's own press ended that, so
+ * ships taken back in a town's panel were ordered again next month without a word, and fighters were told of as here.)
+ */
+function takeBack(s: Game, id: number): { ok: boolean; note: string } {
+  const me = s.human, was = me ? queueOf(s, me).slice() : [], wished = wishOfOrder(s, me, id), b = me ? s.nations[me].queue.find((x) => x.id === id) : undefined;
+  if (!orderCancelBuild(s, id)) return { ok: false, note: 'An order can only be taken back in the month it was placed.' };
+  forgetOwnOrder(id);
+  // (Release 2, townqueue.ts: what was queued behind a building taken back, and needs it, comes off with it.)
+  const off = me ? was.filter((q) => !queueOf(s, me).includes(q)).map((q) => queuedName(s, q)) : [];
+  return {
+    ok: true,
+    note: `The order is taken back and the money returned.${off.length ? ` ${upFirst(listOf(off))}, queued behind it, ${off.length === 1 ? 'comes' : 'come'} off the queue too: nothing had been paid.` : ''}${wished && me ? ` ${wishBack(s, me, wished, b)}` : ''}`,
+  };
+}
+/** The units his staff no longer works toward once an order placed for one of them is taken back (forces.ts takenBack), in a sentence. */
+function wishBack(s: Game, me: string, w: Wish, b: Build | undefined): string {
+  const what = b?.item === 'factory' ? 'factory' : 'yard', cards = w.order === undefined ? wishHands(s).board()?.units ?? [] : [];
+  const { units, whole, rest } = takenBack(s, me, w, (x) => !!cards.find((u) => u.key.split('@')[0] === x.key)?.needs.some((y) => !y.ok && y.fix?.do === what));
+  const names = [...whole.map((f) => `your ${f.name.toLowerCase()}`), ...new Set(units.filter((x) => !whole.some((f) => f.id === x.force)).map((x) => wishWords(s, x)))];
+  return `Your staff no longer works toward ${listOf(names)}.${rest.map((f) => ` The rest of your ${f.name.toLowerCase()} still comes.`).join('')}`;
 }
 
 /**
@@ -13620,15 +13641,7 @@ function act(action: string, region = -1, fought?: FoughtAir) {
       if (b) savedBought(s, `corps:${kind}`, b);
       note = b ? `${b.name} ordered. Due ${turnToDate(b.eta).label}.` : why ?? 'That cannot be ordered now.';
     } else if (part[1] === 'cancel') {
-      // (Release 2, townqueue.ts: what was queued behind a building taken back, and needs it, comes off with it.)
-      const was = s.human ? queueOf(s, s.human).slice() : [], wished = wishOfOrder(s, s.human, Number(part[2]));
-      ok = orderCancelBuild(s, Number(part[2]));
-      if (ok) forgetOwnOrder(Number(part[2]));
-      // (wish.ts: an order his staff placed toward a unit he asked for, taken back, or it would be placed again next month.)
-      if (ok && wished) dropWish(s, s.human!, wished);
-      const off = s.human ? was.filter((q) => !queueOf(s, s.human!).includes(q)).map((q) => queuedName(s, q)) : [];
-      const offWords = off.length > 1 ? `${off.slice(0, -1).join(', ')} and ${off[off.length - 1]}` : off[0] ?? '';
-      note = ok ? `The order is taken back and the money returned.${off.length ? ` ${offWords.charAt(0).toUpperCase()}${offWords.slice(1)}, queued behind it, ${off.length === 1 ? 'comes' : 'come'} off the queue too: nothing had been paid.` : ''}${wished ? ` Your staff no longer works toward ${wishWords(s, wished)}.` : ''}` : 'An order can only be taken back in the month it was placed.';
+      ({ ok, note } = takeBack(s, Number(part[2])));
     } else if (part[1] === 'factory') {
       // ('home:factory:<region>': the factory the board offers where it is worth its price, worthBoard; the arsenal's own order.)
       const at = Number(part[2]), offer = arsenalOffers(s, at).find((o) => o.key === 'work:factory');

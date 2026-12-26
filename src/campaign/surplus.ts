@@ -24,6 +24,7 @@ import { drawMen, raisable, returnMen } from './manpower';
 import { fighterTypesOn, olderSellerType } from './fighters';
 import { turnToDate } from '../core/ticket';
 import { QUICK, quick } from './quickbuild';
+import { orderLost } from './wish';
 import type { Build, Game } from './types';
 
 export const SURPLUS = (data as unknown as { surplus: { price: number; months: Record<SurplusKind, number>; worn: number } }).surplus;
@@ -148,6 +149,7 @@ export function surplusDue(g: Game, nat: string): void {
     if (!S?.alive || S.atWar.length) {
       n.queue.splice(n.queue.indexOf(b), 1);
       n.pp += b.cost;
+      orderLost(g, nat, b.id); // (wish.ts: not here, though this was its day)
       // (The corps' number is not given back: others may have been raised since.)
       if (b.what === 'corps') returnMen(g, nat, b.divs ?? 0);
       if (nat === g.human) headline(g, 'info', `${S ? theName(S, true) : 'The seller'} is at war and keeps its old ${b.what === 'air' ? 'fighters' : 'tanks'} for itself: the order is cancelled, and the money comes back.`, nat, b.region);

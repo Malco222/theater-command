@@ -5411,7 +5411,13 @@ void ACampaignPlayerController::CancelOrder(int32 OrderId)
 	{
 		return;
 	}
-	Notify(Session->CancelOrder(OrderId) ? TEXT("The order is taken back and the money returned.") : TEXT("An order can only be taken back in the month it was placed."), 4.0);
+	FString Said;
+	const bool bTaken = Session->CancelOrder(OrderId, &Said);
+	if (Said.IsEmpty())
+	{
+		Said = bTaken ? TEXT("The order is taken back and the money returned.") : TEXT("An order can only be taken back in the month it was placed.");
+	}
+	Notify(Said, Said.Len() > 70 ? 7.0 : 4.0);
 	RefreshRegionPanel(Map->GetSelectedRegion());
 }
 
