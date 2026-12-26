@@ -199,6 +199,31 @@ namespace
 		S[1].Job = "home";
 		Check(CalmFor(S, Nobody, At) == CalmMost, "all on their way home: nothing to come");
 
+		// (by night: a quarter of its circle flown, then round; and the green flares, a minute of battle after the red)
+		S[1].Job.clear();
+		S[1].X = 5000.0;
+		S[1].Dark.bGreen = true;
+		S[1].Dark.Round = 0.25;
+		Check(Near(CalmFor(S, Nobody, At), 0.75 * CircleM / 170.0), "it circles for the green flares: until it is round: " + std::to_string(CalmFor(S, Nobody, At)));
+		S[1].Dark.Round = -1.0;
+		S[1].X = 11000.0;
+		Check(Near(CalmFor(S, Nobody, At), (5000.0 + CircleM) / 170.0), "it is to circle at the ring: until it has been there and round: " + std::to_string(CalmFor(S, Nobody, At)));
+		Check(GreenNext(S, 50.0) && !GreenNext(S, -1.0), "the green flares come before the target");
+		S[1].Dark.bGreen = false;
+		Check(!GreenNext(S, 50.0), "but not to one that bombs on the red");
+		Check(Near(CalmFor(S, Nobody, At), 5000.0 / 170.0), "it bombs on the red: as far as the ring");
+		S[1].Dark.bGreen = true;
+		S[1].X = 5000.0;
+		S[1].Dark.bBeen = true;
+		Check(CalmFor(S, Nobody, At) == 0.0, "it has been round, within the target's ring: none");
+		S[1].X = 40000.0;
+		Check(FlaresIn(-1.0, -1.0, 340.0, 2.0) < 0.0 && FlaresIn(336.0, 396.0, 400.0, 2.0) < 0.0, "no green flares to come before the red fell, nor after the green did");
+		Field Dark = At;
+		Dark.Flares = FlaresIn(336.0, -1.0, 350.0, 2.0);
+		Check(Near(Dark.Flares, 46.0) && Near(CalmFor(S, Nobody, Dark), 46.0), "the green flares come first: until they fall: " + std::to_string(Dark.Flares));
+		Check(FlaresIn(336.0, -1.0, 397.0, 2.0) == 0.0, "a step late: at once");
+		Check(Near(FlaresIn(336.0, 395.4, 394.9, 2.0), 0.5), "told of by a view that runs ahead of the picture: not fallen before it shows them");
+
 		Book B;
 		B.Read({}, 10.0, -1);
 		B.Rest(50.0, false, 10.0);
@@ -218,6 +243,15 @@ namespace
 		B.Rest(CalmWorth - 0.1, false, 64.0);
 		B.Rest(CalmWorth - 0.1, false, 65.0);
 		Check(!B.Quiet(), "nor does it come back for that");
+		Book N;
+		N.Read({}, 340.0, -1);
+		N.Rest(40.0, true, 340.0, true);
+		N.Rest(40.0, true, 341.0, true);
+		Check(N.Quiet() && std::string(N.QuietSays()) == "SEARCHLIGHTS AND FLAK UNTIL THE TARGET", "by night the lights are told of too");
+		N.Rest(54.0, true, 342.0, true, true);
+		Check(std::string(N.QuietSays()) == "SEARCHLIGHTS AND FLAK UNTIL THE GREEN FLARES", "and the green flares, where they come first");
+		N.Rest(53.0, false, 343.0, true, true);
+		Check(std::string(N.QuietSays()) == "ALL QUIET UNTIL THE GREEN FLARES", "with no guns at them as well");
 	}
 
 	/** One recording flown; what the plate would say to one who never presses N, and to one who always does. */
@@ -250,7 +284,9 @@ namespace
 		double UpAt = 0.0, Told = 0.0, First = -1.0, Short = 1.0e9;
 		int Watch = -1, Times = 0, Presses = 0;
 		std::set<int> Kinds;
-		const Field At{ R.Board.TargetX, R.Board.TargetY, R.Board.TargetR, R.Board.FlakR, R.Board.Scale };
+		Field At{ R.Board.TargetX, R.Board.TargetY, R.Board.TargetR, R.Board.FlakR, R.Board.Scale };
+		AirFeed::NightNow Dark; // (a raid by night: its flares, and from when on the raid is at the target's lights)
+		double Lit = -1.0, GreenAt = -1.0;
 		Book Skips;
 		bool bPassing = false;
 		double Met = -1.0, Home = -1.0, Idle = 0.0, Passed = 0.0, CalmAt = -1.0e9;
@@ -265,6 +301,9 @@ namespace
 				Show.Take(View.Head.T, View.Groups, View.Events, View.Ships, &View.Marks);
 				if (Met < 0.0 && View.Head.Contact >= 0.0) Met = View.Head.T;
 				if (Home < 0.0 && View.Head.bWinding) Home = View.Head.T;
+				Dark = View.Head.Night;
+				if (Lit < 0.0 && !Dark.Fallen.empty()) Lit = View.Head.T;
+				if (GreenAt < 0.0 && Dark.Of(true)) GreenAt = Dark.Of(true)->At;
 			}
 			Show.Advance(T);
 			Show.Effects.clear();
@@ -279,15 +318,18 @@ namespace
 			}
 			// (and one who passes every quiet stretch over, as the scene does: AAirBattle::CalmNow, PassGoesOn. It looks a step
 			// of TimeCut::HurryStep, 0.8 battle seconds, ahead: no fight and no bomb run may begin within it)
-			const bool bFlown = Met >= 0.0 && T >= Met && (Home < 0.0 || T < Home) && !Show.StrikeOn();
+			// (by night from the target's lights on: AirDesk::Desk::AtTheLights)
+			const bool bFlown = ((Met >= 0.0 && T >= Met) || (Lit >= 0.0 && T >= Lit)) && (Home < 0.0 || T < Home) && !Show.StrikeOn();
+			At.Flares = FlaresIn(Dark.Of(false) ? Dark.Of(false)->At : -1.0, GreenAt, T, At.Scale);
 			const double Calm = bFlown ? CalmFor(Show.Groups(), Show.Planes(), At) : 0.0;
 			bool bBusy = false;
 			for (const auto& [Id, G] : Show.Groups()) bBusy = bBusy || G.Doing == AirShow::Act::Fight || G.Run > 0.0;
 			if (bBusy) Check(T - CalmAt > 0.8, Path + ": a fight begins where a quiet stretch would be passed over, at " + std::to_string(T));
+			if (GreenAt >= 0.0 && T >= GreenAt && T < GreenAt + Step) Check(T - CalmAt > 0.8, Path + ": the green flares fall where a quiet stretch would be passed over, at " + std::to_string(T));
 			if (Calm >= CalmLeft) CalmAt = T;
 			bPassing = bPassing && Calm >= CalmLeft;
 			Skips.Read(There, T, -1);
-			Skips.Rest(bPassing ? 0.0 : Calm, UnderFlak(Show.Groups()), T);
+			Skips.Rest(bPassing ? 0.0 : Calm, UnderFlak(Show.Groups()), T, R.Board.Dark.bGiven, GreenNext(Show.Groups(), At.Flares));
 			if (Skips.Quiet())
 			{
 				bPassing = true;
@@ -318,7 +360,7 @@ namespace
 			}
 		}
 		if (bVerbose && !Up.empty()) std::printf("  %6.1f to %6.1f  %s\n", UpAt, T, Up.c_str());
-		std::printf("%s (%s): %.0f battle s, first told at %.0f, up for %.0f s in %d tellings of %d kinds, the shortest %.1f s; one who always presses N does so %d times; between the meeting and the way home %.0f s with nobody fighting, %.0f of them passed over in %d presses\n", Path.substr(Path.find_last_of('/') + 1).c_str(), Side.c_str(), End - R.Views.front().Head.T, First, Told, Times, static_cast<int>(Kinds.size()), Times ? Short : 0.0, Presses, Idle, Passed, Skipped);
+		std::printf("%s (%s): %.0f battle s, first told at %.0f, up for %.0f s in %d tellings of %d kinds, the shortest %.1f s; one who always presses N does so %d times; between the meeting (by night the first flares) and the way home %.0f s with nobody fighting, %.0f of them passed over in %d presses\n", Path.substr(Path.find_last_of('/') + 1).c_str(), Side.c_str(), End - R.Views.front().Head.T, First, Told, Times, static_cast<int>(Kinds.size()), Times ? Short : 0.0, Presses, Idle, Passed, Skipped);
 	}
 }
 

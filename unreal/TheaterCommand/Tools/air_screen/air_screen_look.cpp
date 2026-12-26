@@ -194,6 +194,7 @@ int main(int Argc, char** Argv)
 	const double Real = 1.0 / 30.0;
 	while (S.BattleT < At - 1e-9)
 	{
+		S.Clock.bLights = S.Desk.AtTheLights();
 		const double Run = S.Clock.Step(Real, S.Desk.Head(), S.Board.Scale, S.ClockTag);
 		S.BattleT = std::min(At, S.BattleT + std::max(Run, 1e-4));
 		while (S.NextView < S.Recording.Views.size() && S.Recording.Views[S.NextView].Head.T <= S.BattleT + 1.0 + 1e-9)
@@ -220,9 +221,11 @@ int main(int Argc, char** Argv)
 			S.Moments.Read(AirMoments::Now(S.Show.Groups(), S.Show.Planes(), S.Desk.MySideIndex()), S.Show.Shown(), S.Watch);
 			// (AAirBattle::CalmNow, for a battle that runs)
 			const AirFeed::Top& Head = S.Desk.Head();
-			const bool bFlown = FLandLive::RuleNow(TEXT("flyStraightIn")) && Head.Contact >= 0.0 && !Head.bWinding && !Head.bOver && !S.Show.StrikeOn();
-			const AirMoments::Field Over{ S.Board.TargetX, S.Board.TargetY, S.Board.TargetR, S.Board.FlakR, S.Board.Scale };
-			S.Moments.Rest(bFlown ? AirMoments::CalmFor(S.Show.Groups(), S.Show.Planes(), Over) : 0.0, AirMoments::UnderFlak(S.Show.Groups()), S.Show.Shown());
+			const bool bFlown = FLandLive::RuleNow(TEXT("flyStraightIn")) && (Head.Contact >= 0.0 || S.Desk.AtTheLights()) && !Head.bWinding && !Head.bOver && !S.Show.StrikeOn();
+			const AirFeed::NightNow::Flares *Red = Head.Night.Of(false), *Green = Head.Night.Of(true);
+			const double Flares = AirMoments::FlaresIn(Red ? Red->At : -1.0, Green ? Green->At : -1.0, S.Show.Shown(), S.Board.Scale);
+			const AirMoments::Field Over{ S.Board.TargetX, S.Board.TargetY, S.Board.TargetR, S.Board.FlakR, S.Board.Scale, Flares };
+			S.Moments.Rest(bFlown ? AirMoments::CalmFor(S.Show.Groups(), S.Show.Planes(), Over) : 0.0, AirMoments::UnderFlak(S.Show.Groups()), S.Show.Shown(), S.Board.Dark.bGiven, AirMoments::GreenNext(S.Show.Groups(), Flares));
 		}
 	}
 	S.bOver = S.Desk.Head().bOver && S.Show.Shown() >= S.Desk.Head().T - 1e-6; // (AAirBattle::Tick; its card four seconds on)
