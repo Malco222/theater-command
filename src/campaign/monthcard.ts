@@ -2262,7 +2262,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     if (o.what === 'corps' ? !c : g.regions[o.region]?.ctrl !== me) continue;
     // Guns, airfields and works are not counted: one order is a level of them at a place (ruling 133(g): never
     // '1 anti-aircraft guns finished'). The line says what is ready, and the place and its level stand under it.
-    const item = o.what === 'work' ? (o.sign === 'aa' || o.label === 'anti-aircraft guns' ? 'aa' : o.sign === 'field' ? 'field' : o.sign === 'lights' ? 'lights' : null) : null;
+    const item = o.what === 'work' ? (o.sign === 'aa' || o.label === 'anti-aircraft guns' ? 'aa' : o.sign === 'field' ? 'field' : o.sign === 'lights' ? 'lights' : o.sign === 'rifles' ? 'rifles' : null) : null;
     if (!o.unit && (item || o.what === 'fort')) {
       const level = item ? workLevel(g, item, o.region) : 0;
       const town = g.regions[o.region] ? townName(g.regions[o.region]) : '';

@@ -902,6 +902,16 @@ namespace AirShow
 		double TrailWholeM = 600.0;
 		/** Torpedo planes: wave-top over the sea (metres), the height they break away at, and that past a ship's masts. */
 		double TorpedoLowM = 18.0, TorpedoAwayM = 30.0, TorpedoHopM = 55.0;
+		/** (AIR-SCENE.md item 216, a strike on a harbour) How high what stands in the harbour beside its ships goes at a board
+		 * place, metres over the sea, 0 where nothing does: its breakwaters, piers, cranes and sheds. Given one, a torpedo
+		 * plane flies on after the battle has called the drop, over the breakwater or the quay, and lets hers go in the
+		 * harbour's own water: HarbourInsideM short of the middle of the ships, or later, where the water ahead is open for
+		 * HarbourOpenM; her group's hits come as much later. And she clears whatever stands ahead of her. None: the drop at
+		 * the battle's call, as over the open sea. */
+		std::function<double(double, double)> Works;
+		double HarbourInsideM = 850.0, HarbourOpenM = 300.0, HarbourLastM = 250.0, HarbourClearM = 14.0;
+		/** The metres from the target at which the battle calls a strike's drop. */
+		double CalledAtM = 2200.0;
 		/** A fall begun lower than this over the ground or the sea strikes as soon as it can (the loss is the battle's;
 		 * only its time down is shorter than the battle's figure for a fall from the band). */
 		double LowFallM = 400.0;
@@ -1156,6 +1166,8 @@ namespace AirShow
 			double At = 0.0;
 		};
 		std::vector<ShipBlow> BlowsToCome() const;
+		/** Air seconds a torpedo group flies on from the battle's call to its drop: 0 but over a harbour's works (Works). */
+		double RunOnOf(int GroupId) const;
 		/** Air seconds from a torpedo group's drop to its hits being shown. */
 		static constexpr double TorpedoWait = 14.0;
 		/** The dive bombers on their way down with their bombs still in them (SetShipStruck): the ship each is after, whether
@@ -1871,6 +1883,8 @@ namespace AirShow
 			bool bRunHeld = false;    // (her doors full open on her run: her heading held from then, as her bombardier flew her)
 			double DropDue = -1.0;    // (the air time she lets her stick go on her lead's: -1, none due)
 			bool bRunDone = false;    // (a torpedo plane: her run in, her drop and her break-away flown; back in her place)
+			double LetGoIn = -1.0;    // (Works: the metres a torpedo plane has still to fly to her drop; -1, not called yet)
+			double LetGoBy = -1.0;    // (and the air time she lets go at the latest)
 			Vec LastP;
 			bool bHasLast = false;
 			// The gunnery (AirShow.cpp, "The gunnery"):
@@ -1971,6 +1985,7 @@ namespace AirShow
 		struct Band
 		{
 			std::map<int, Wave> Waves;         // a fighter group: the beat of its passes on each box
+			double RunOn = -1.0;               // (Works) a torpedo group: air seconds from its call to its drop (-1: not called yet)
 			double FightAt = -1.0;             // a fighter group: the air time its fight began (-1: in none)
 			double ShareAt = -1e9;             // a fighter group: the air time its pairs may next be shared out again
 			std::set<int> Soon;                // (SetPressOn) boxes a fighter group is among and has not yet been given to fire on: half its leaders' (ShareOut)
@@ -2347,6 +2362,7 @@ namespace AirShow
 		void NightDrop(const Group& G, const std::vector<int>& Keys);
 		bool NightHome(Craft& C, const Group& G, Band& B, double Dt);
 		void DriftToFlares(Thing& Bomb, const Craft& C) const;
+		double NightRun(const Group& G) const;
 		std::vector<Marker> FlaresDown;
 		/** The tight combat box (SetTightBox) keeps this group's bombers each in her own place (Reconcile); and the first
 		 * place none of its flying holds (Asking's own not counted). */
@@ -2890,6 +2906,10 @@ namespace AirShow
 		double Lifted(const Craft& C) const;
 		Vec Velocity(const Craft& C) const;
 		double GroundAt(double X, double Y) const;
+		/** The highest of a harbour's works within Far metres ahead of a place (Works). */
+		double WorksAhead(const Vec& From, double Hdg, double Far) const;
+		/** The metres a torpedo plane flies on from a place to her drop in the harbour's water. */
+		double RunOnFrom(const Vec& From, double Hdg) const;
 		Fx& Emit(FxKind Kind, const Vec& At, const std::string& What = std::string(), int Key = 0);
 		/** Whether something coming out at a point may pass into the deck (1) or is under it for good, under the
 		 * deck's laid base (0; none: 0). */

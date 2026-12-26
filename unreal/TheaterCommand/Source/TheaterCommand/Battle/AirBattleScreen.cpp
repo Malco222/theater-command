@@ -1658,7 +1658,9 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 		const int32 TallyRows = !bTally ? 0 : (C.Fighters[0].Flew + C.Fighters[1].Flew > 0 ? 1 : 0) + (C.Bombers[0].Flew + C.Bombers[1].Flew > 0 ? 1 : 0);
 		const int32 HitShips = TallyRows > 0 ? S.Desk.ShipsHit() : 0;
 		const double TallyH = TallyRows > 0 ? 6.0 + 22.0 + 24.0 * (TallyRows + (HitShips > 0 ? 1 : 0)) + 10.0 : 0.0;
-		const double Fixed = 18.0 + 16.0 + 28.0 * TitleLines.Num() + 12.0 + 18.0 + 18.0 * ReckonLines.Num() + TipH + 58.0 + TallyH;
+		// (the plainer screen: a breath above and below the groups' lines, which ran on from the day's as one text)
+		const double Breath = bClear && Rows.Num() > 0 ? 8.0 : 0.0;
+		const double Fixed = 18.0 + 16.0 + 28.0 * TitleLines.Num() + 12.0 + 18.0 + 18.0 * ReckonLines.Num() + TipH + 58.0 + TallyH + 2.0 * Breath;
 		// The squadrons' own lines, one under the other. The card has to stand in the window with its CONTINUE button,
 		// however many flew (a raid of 2,450 aircraft ran 300 off the foot of it): too tall so, his stand at the left and
 		// the enemy's at the right; too tall still, those that lost the most stand, with the number of the others; and the
@@ -1774,6 +1776,8 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 				{
 					continue;
 				}
+				// (the bar clear of the figures before it, also of a thousand-bomber raid's: "172 of 2,510")
+				const double BarAt = FMath::Max(C.Bombers[0].Flew, C.Bombers[1].Flew) >= 1000 || FMath::Max(C.Fighters[0].Flew, C.Fighters[1].Flew) >= 1000 ? 124.0 : 100.0;
 				Write(Kind == 0 ? TEXT("FIGHTERS LOST") : TEXT("BOMBERS LOST"), CX + 26.0, CY2 + 1.0, SmallCaps(), InkSoft, 22);
 				for (int32 Side = 0; Side < 2; ++Side)
 				{
@@ -1783,10 +1787,10 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 						Write(Of[Side].Lost > 0 ? FString::Printf(TEXT("%d on the ground"), Of[Side].Lost) : FString(TEXT("none here")), Cols[Side], CY2, LineFace, InkSoft, 22);
 						continue;
 					}
-					const FString Figure = FString::FromInt(Of[Side].Lost);
+					const FString Figure = FString::FormatAsNumber(Of[Side].Lost);
 					Write(Figure, Cols[Side], CY2 - 1.0, FigureFace, DeskInk, 22);
-					Write(FString::Printf(TEXT("of %d"), Of[Side].Flew), Cols[Side] + FMath::Max(34.0, WideOf(Figure, FigureFace) + 8.0), CY2, LineFace, InkSoft, 22);
-					const double BarX = Cols[Side] + 100.0, BarW = FMath::Max(0.0, ColW - 100.0), Share = FMath::Clamp(static_cast<double>(Of[Side].Lost) / Of[Side].Flew, 0.0, 1.0);
+					Write(TEXT("of ") + FString::FormatAsNumber(Of[Side].Flew), Cols[Side] + FMath::Max(34.0, WideOf(Figure, FigureFace) + 8.0), CY2, LineFace, InkSoft, 22);
+					const double BarX = Cols[Side] + BarAt, BarW = FMath::Max(0.0, ColW - BarAt), Share = FMath::Clamp(static_cast<double>(Of[Side].Lost) / Of[Side].Flew, 0.0, 1.0);
 					Fill(BarX, CY2 + 4.0, BarW, 9.0, Gone, 22);
 					// (filled as far as the loss goes, as the land battle's card has it: the row says LOST)
 					Fill(BarX, CY2 + 4.0, BarW * Share, 9.0, Side == 0 ? Brass : BarSlate, 23);
@@ -1823,6 +1827,7 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 			Write(Each.Words, CX + 26.0, CY2, *Each.Face, Each.Ink, 22);
 			CY2 += 18.0;
 		}
+		CY2 += Breath;
 		for (int32 Whose = 0; Whose < 2; ++Whose)
 		{
 			const double At = CX + 26.0 + (Whose == 1 ? (Room + 24.0) * 0.5 : 0.0);
@@ -1831,7 +1836,7 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 				Write(Rolls[Whose][K].Words, At, CY2 + 18.0 * K, *Rolls[Whose][K].Face, Rolls[Whose][K].Ink, 22);
 			}
 		}
-		CY2 += 18.0 * RowsHigh();
+		CY2 += 18.0 * RowsHigh() + Breath;
 		for (const FString& Piece : ReckonLines)
 		{
 			Write(Piece, CX + 26.0, CY2, ReckonFace, InkSoft, 22);
@@ -3152,7 +3157,10 @@ void SAirBattleScreen::PaintHint(const FGeometry& Geometry, FSlateWindowElementL
 	}
 	else if (Over)
 	{
-		Says = Wide(AirHudWords::HintOf(std::string(TCHAR_TO_UTF8(*Over->Action))));
+		// (bombs spread with the height only over a place on land: AirDesk's place, not on ships and not on troops)
+		const std::string& Kind = S.Desk.Board().PlaceKind;
+		const bool bLandAim = Kind != "fleet" && Kind != "harbour" && Kind != "ground";
+		Says = Wide(AirHudWords::HintOf(std::string(TCHAR_TO_UTF8(*Over->Action)), S.Desk.ByNight(), bLandAim && S.HandHas(false)));
 		const FString Order = S.HandHas(true) ? OrderSays(S, Over->Action) : FString();
 		Says = Order.IsEmpty() ? Says : Order;
 	}

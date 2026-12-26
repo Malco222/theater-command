@@ -7,6 +7,7 @@
 #include "Campaign/CampaignMapData.h"
 #include "Campaign/CampaignGround.h"
 #include "Campaign/CampaignTerrain.h"
+#include "Campaign/PaintPatches.h" // (speed, only the provinces that changed: tc.Speed.PaintPatches)
 #include "Campaign/CampaignView.h"
 #include "Campaign/CampaignMiniatures.h"
 #include "Campaign/CampaignTextures.h"
@@ -877,7 +878,7 @@ private:
 		TMap<FName, CampaignTextures::FLevels> Ahead; // (speed) its pictures with their smaller copies, made on the thread that modelled it
 		TSet<int32> FogFor; // (speed) the haze its fog picture among them was made for
 		int32 DressStage = 0; // (speed: tc.Speed.DressSteps) how far DressFineSheet has gone with it
-		FBox2D HoldersChanged = FBox2D(ForceInit); // (speed: tc.Speed.HoldersLock) ground that changed hands while it was being modelled, painted again before it is dressed
+		PaintPatches::FGround HoldersChanged; // (speed: tc.Speed.HoldersLock) ground that changed hands while it was being modelled, painted again before it is dressed
 		// (Speed: tc.Speed.SheetShelf.) Stood down, and kept: its tiles and its water are taken off the table and the
 		// coarse sheet lies there again, as when a sheet is dropped, but its heights, its paint, its pictures and its
 		// place among the sheets are kept (so the haze, the seasons and ground changing hands still reach it), and it
@@ -990,7 +991,14 @@ private:
 	/** How much of the ground at a place is land, anywhere in the world: 0 open sea, 0.5 the shoreline, 1 well inland. */
 	float CoverAt(double X, double Y) const;
 	/** Ground beyond the map's own box that has changed hands is painted again on the world's sheets (or on Only, alone). */
-	void RepaintBeyond(const FBox2D& Changed, FFineSheet* Only = nullptr);
+	void RepaintBeyond(const PaintPatches::FGround& Changed, FFineSheet* Only = nullptr);
+	/**
+	 * (Speed, tc.Speed.PaintPatches.) The boxes of the map's own sheet in which this ground is painted again, Reach map units
+	 * round it: one box round all of it, as before; or with the switch at 1 its provinces' own (Campaign/PaintPatches.h).
+	 */
+	TArray<FIntRect> PaintBoxes(const PaintPatches::FGround& Ground, double Reach) const;
+	/** (tc.Speed.PaintPatches.) The same ground with the provinces whose siege is laid otherwise now than it was in Were. */
+	void AddSiegesMoved(const TArray<FCampaignGround::FSiege>& Were, PaintPatches::FGround& Ground) const;
 	/** The staff's paper over ground beyond the map's own box that nobody of the player's can see. */
 	void FogBeyond();
 	// A setting of the land's or the sea's paint goes to every sheet's copy of it.
@@ -2167,6 +2175,8 @@ private:
 	};
 	TMap<int32, FSiegeShown> SiegesShown;
 	bool bSiegesMoving = false;
+	/** (Speed, tc.Speed.PaintPatches.) Ground painted while sieges moved, whose wash and smaller copies are still to be sent: sieges that move together do not all come to rest together. */
+	PaintPatches::FGround SiegesOwed;
 	void LaySieges();
 	/** Ink that spreads: a province that has just changed hands, the sides its new colour comes in by, and how far a siege's colour had come already. */
 	struct FInkRun
@@ -2243,7 +2253,7 @@ private:
 	double InkHeldRun = 0.0; // (how far into its second the ink stood when the card came up: see HoldInk)
 	// ---- (end release 2, the front you can read) ----
 	bool bInkBorders = false; // the frontier's lines are still to be drawn in their new place
-	FIntRect InkBox = FIntRect(0, 0, 0, 0);
+	TArray<FIntRect> InkBoxes; // (the ink runs in the boxes its ground was painted in: one, or with tc.Speed.PaintPatches one a patch)
 	TArray<FColor> TintBefore, OccupiedBefore, TintShown, OccupiedShown;
 	void StepInk(double Second);
 	void EndInk();

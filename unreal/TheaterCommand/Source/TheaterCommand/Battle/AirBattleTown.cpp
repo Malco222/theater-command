@@ -15,6 +15,7 @@
 #include "Battle/AirBattleLand.h"
 #include "Battle/AirBattleState.h"
 #include "Battle/AirGround.h"
+#include "Battle/AirShore.h"
 #include "Battle/AirStage.h"
 #include "Campaign/CampaignTextures.h"
 #include "Engine/Texture2D.h"
@@ -78,13 +79,19 @@ void AAirBattle::TownStep()
 	if (!TownMade.IsValid())
 	{
 		if (LandPainting.IsValid() || !LandMade.IsValid() || !LandMade->Painter || LandMade->Frames.empty() || LandPictures.Num() == 0
-			|| (Stage && Stage->IsRaised()) || (!bPictures && !bHomeDone && (!HomeMade.IsValid() || HomeMaking())))
+			|| (Stage && Stage->HasGround()) || (!bPictures && !bHomeDone && (!HomeMade.IsValid() || HomeMaking())))
 		{
 			return;
 		}
 		AirLand::Place P;
 		P.AimX = S.Board.TargetX;
 		P.AimY = S.Board.TargetY;
+		if (OnHarbour())
+		{
+			// (item 216: round the quay, half town and half shore, not round the middle of the anchorage, all water)
+			P.AimX = (S.Board.Port.Quay[0].first + S.Board.Port.Quay[1].first) * 0.5;
+			P.AimY = (S.Board.Port.Quay[0].second + S.Board.Port.Quay[1].second) * 0.5;
+		}
 		const FVector Sun = TowardSun();
 		TownMade = MakeShared<FAirTownMade, ESPMode::ThreadSafe>();
 		TownMade->Frame = AirLand::TownFrame(P);
@@ -149,7 +156,14 @@ void AAirBattle::TownStep()
 	TArray<FColor> Colours;
 	TArray<int32> Triangles;
 	const FVector Faces = LandNormal(); // (lit as the country it lies on)
-	for (int32 J = 0; J <= NY; ++J)
+	const bool bCut = OnHarbour(); // (its water is the stage's: the sheet ends at the shore, AirBattleHarbour.cpp)
+	if (bCut)
+	{
+		CutToCoast({ F.X0, F.Y0, F.X1(), F.Y1() }, nullptr, Cell, AirGround::BoardLand::LandHigh + TownOver, Points, Triangles, Uv);
+		Normals.Init(Faces, Points.Num());
+		Colours.Init(FColor::White, Points.Num());
+	}
+	for (int32 J = 0; !bCut && J <= NY; ++J)
 	{
 		for (int32 I = 0; I <= NX; ++I)
 		{
@@ -165,7 +179,7 @@ void AAirBattle::TownStep()
 		const FVector Facing = (Points[B] - Points[C]) ^ (Points[A] - Points[C]);
 		Triangles.Append(Facing.Z >= 0.0 ? TArray<int32>{ A, B, C } : TArray<int32>{ A, C, B });
 	};
-	for (int32 J = 0; J < NY; ++J)
+	for (int32 J = 0; !bCut && J < NY; ++J)
 	{
 		for (int32 I = 0; I < NX; ++I)
 		{

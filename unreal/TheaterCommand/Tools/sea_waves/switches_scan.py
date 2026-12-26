@@ -86,6 +86,7 @@ TABLE = [
     ("TheaterSeaFoam=", "0, 1 (the flat sea's wakes, bow waves and near whitecaps as torn foam with holes; needs M_SeaFoam)", "0", "own", "foam", True),
     ("TheaterSeaOil=", "0, 1 (oil trails behind holed ships, and slicks drawn out down the wind; needs M_SeaOil)", "0", "own", "oil", True),
     ("TheaterSeaHull=", "0, 1 (the ships ride the waves, which climb their sides; needs M_HullWash)", "0", "own", "hull sea", True),
+    ("TheaterSeaSinkFoam=", "0, 1 (torn white water where the sea closes over a ship going down; with TheaterSeaFoam= or TheaterSeaRealWater=)", "0", "own", "sinking", True),
     # (the dramatic splashes: the shells', bombs', near misses' and hits' naval columns; and a torpedo's, the air scene's too)
     ("TheaterSeaSplashes=", "0, 1 (naval columns of water by the shell's calibre)", "0", "own", "splashes", True),
     ("TheaterSeaTorpedoColumn=", "0, 1 (a torpedo's column against a ship's side; Pearl Harbor and Midway too)", "0", "own", "splashes", True),

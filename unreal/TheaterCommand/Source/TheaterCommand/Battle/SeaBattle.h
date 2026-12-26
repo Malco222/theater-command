@@ -615,6 +615,9 @@ private:
 	/** OpenOn, once the sea is chosen (OpenRealSea); and its end, before the real water's. */
 	void OpenHullSea(uint64 Seed, const FVector& SunWay);
 	void CloseHullSea();
+	/** -TheaterSeaSinkFoam=1 (row "sinkfoam"; Battle/HULL-SEA.md, "Ships that go down"): torn white water where the sea closes over a
+	 * ship going down, on either sea (AAirStage::SetClosing). By default none: the water cuts her in a clean line, as before. */
+	bool bSinkFoam = false;
 	/** OpenOn, once the stage is raised: the real water begun with the battle's wind, sky and sun, and the flat one put away. */
 	void OpenRealSea(uint64 Seed, const FVector& SunWay);
 	/** Each frame, once the eye is aimed: the real water's waves, wakes and fires, and the eye held clear of its crests. */
@@ -787,6 +790,8 @@ private:
 	/** The fires' under the same lens: those burn a few metres off the steel, so less of them is left (at 0.4 a burning bridge
 	 * was a white patch; at 0.2 its paint and windows stand). A gun's flash keeps all of its light: it should fill the deck. */
 	static constexpr float NightFires = 0.2f;
+	// (how much brown a night's gun smoke keeps: the rest is moonlight on grey, FBattleEffects::SetSmokePaint)
+	static constexpr float NightSmokePaint = 0.25f;
 	/** The sky's cover as it reads (SeaSky's chosen day, as FSeaWeather lays it), 0 to 1: the light core's sky and the
 	 * stars' (the cover is counted once, here, never through StarField::Visible as well). */
 	double DayCover = 0.0;

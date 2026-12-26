@@ -197,7 +197,7 @@
     "keep": 8,
     "lay": 15,
     "shock": 35,
-    "caught": [4, 1.5],
+    "caught": [8, 3],
     "best": 2000,
     "far": 0.55,
     "flashes": 0.6,

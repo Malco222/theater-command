@@ -112,6 +112,11 @@ const same = (a: PledgeTerm, b: PledgeTerm): boolean => a.kind === b.kind && a.a
 /** What the player adds, in a few words for a chip. */
 const chipWords = (g: Game, x: PledgeTerm): string => (x.kind === 'goods' ? `${cap(M.goodsWords(x.good!, x.amt!))} a month`
   : x.kind === 'ground' ? `It keeps ${at(g, x.at!)}` : x.kind === 'strike' ? `Your word: ${at(g, x.at!)} is next` : 'You owe it a favor');
+/** A price on a button: goods of several kinds as one phrase ("2 oil and 8 supplies a month"), then the rest. */
+function priceChips(g: Game, price: PledgeTerm[]): string[] {
+  const goods = price.filter((x) => x.kind === 'goods');
+  return goods.length < 2 ? price.map((x) => chipWords(g, x)) : [cap(M.goodsAMonth(goods)), ...price.filter((x) => x.kind !== 'goods').map((x) => chipWords(g, x))];
+}
 
 /** What can be laid on the scale for an ally as chips: what lies there already first, then one step of each kind more. */
 function sweetChips(g: Game, nat: string, asks: PledgeTerm[], offers: PledgeTerm[], act: string): TableButton[] {
@@ -270,7 +275,7 @@ function parts(g: Game, v: TableView): void {
       v.pay = [btn('Up front', `table:pay:${nat}:0`, 'You send it from this month on.', true, !later), btn('Once it has done its part', `table:pay:${nat}:1`, 'You send nothing until it has kept its word.', true, later)];
       v.payNote = later ? `Safer for you, but ${nm(g, nat)} likes it less.` : `${nm(g, nat, true)} has it before it moves.`;
     }
-    if (a?.price) v.side.push(btn('GIVE IT WHAT IT ASKS', `table:price:${nat}`, `${cap(listed(a.price.map((x) => chipWords(g, x).replace(/^./, (c) => c.toLowerCase()))))}.`));
+    if (a?.price) v.side.push(btn('GIVE IT WHAT IT ASKS', `table:price:${nat}`, `${cap(listed(priceChips(g, a.price).map((x) => x.replace(/^./, (c) => c.toLowerCase()))))}.`));
     if (!a?.yes && !(plan.hold && g.regions[plan.at].ctrl === nat)) v.side.push(btn(`GO WITHOUT ${nm(g, nat).toUpperCase()}`, `table:job:${nat}:none`, 'It stays out of it, and fights its own war.'));
   }
   const R = T.ready(g), open = others.filter((n) => !R.includes(n)), wait = T.whyNoHands(g);
@@ -387,7 +392,7 @@ function message(g: Game, v: TableView): void {
   v.wire = { from: `TELEGRAM FROM ${from.toUpperCase()}`, when: 'THE SAME DAY', text: `${a.words}${a.by !== undefined ? ` ${M.monthName(a.by)} would suit me better.` : ''}` };
   if (a.yes || a.price) { v.badge = FOES[a.trust.word]; v.tone = TONE[a.trust.word]; v.badgeWhy = a.trust.why; } else { const [k, b] = M.wordOf(g, nat); v.badgeWhy = k || b ? `${nm(g, nat, true)} ${M.recordWords(k, b)}.` : ''; }
   if (a.yes) v.main = btn('SHAKE HANDS ON IT', 'table:agree', 'The promise goes into the book. It weighs it again each month, and may go back on it.');
-  else if (a.price) v.main = btn(`AGREE: ${listed(a.price.map((y) => chipWords(g, y))).toUpperCase()}`, 'table:agree', 'You shake hands on its price.');
+  else if (a.price) v.main = btn(`AGREE: ${listed(priceChips(g, a.price)).toUpperCase()}`, 'table:agree', 'You shake hands on its price.');
   if (!a.yes && a.by !== undefined) v.side.push(btn(`ASK FOR ${M.monthName(a.by).toUpperCase()}`, `table:by:${a.by}`, 'The month it named.'));
   // (A war is worth haggling over where it names no price itself: what he adds can still move it.)
   if (a.price || D.offers.length || D.more || (x.kind === 'war' && !a.yes && !a.weighed.stop)) v.side.push(btn(D.more ? 'ONLY WHAT IT ASKS' : 'OFFER SOMETHING ELSE', 'table:more', 'Shows what you could lay on the scale.'));

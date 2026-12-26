@@ -11,8 +11,8 @@
 //          a tank that turned on the spot: -1 to 1 from its one end to its other
 //   Code   the mesh's alpha: (8 x what + 4) / 255, what = the ground (0 grass, 1 corn or stubble, 2 earth, 3 snow) + 4 x the
 //          print (0 a plate with one bar, 1 a waffle, 2 chevrons, 3 a tyre's lugs, 4 none: the stalks laid flat between her
-//          tracks, 5 none: earth churned where she turned); 24 + the print: sand, gravel or bare stone. 1: no mark, the paint
-//          as it is
+//          tracks, 5 none: earth churned where she turned); 24 + the print: sand, gravel or bare stone; 28 + the print: a
+//          street's setts under snow. 1: no mark, the paint as it is
 // This text says what paint lies there (Paint, in the vertex colours' own numbers), how the ground leans (Lean, added to the
 // mesh's own facing: the field's east and north), and whether there is a mark at all (Keep: below KeepLeast the strip is cut
 // away, so that the ground, or an older track, shows). The ground's own grain and lie are laid over it afterwards, as over
@@ -45,14 +45,18 @@ struct LandTrackFns
 	}
 
 	// At: the place in metres, east and north; Gx, Gy, Ax, Ay: how Uv and At change over the picture's pixel. How: how strong
-	// the relief is, how much soil shows, how dark the damp earth is, 0.
+	// the relief is, how much soil shows, how dark the damp earth is, how dry the country's earth lies (LandScape::DryEarth; 1: a
+	// southern summer's, baked pale; 0: a green country's, damp under its skin).
 	LandTrackLook Look(float2 Uv, float2 Gx, float2 Gy, float2 At, float2 Ax, float2 Ay, float Code, float3 Ground, float4 How, LT_TEXTURE(Prints), LT_TEXTURE(Torn))
 	{
-		float What = floor(Code * 31.875f), Sand = What > 23.5f ? 1.0f : 0.0f;
-		float Print = Sand > 0.5f ? What - 24.0f : floor(What * 0.25f), On = Sand > 0.5f ? 2.0f : What - 4.0f * Print;
+		float What = floor(Code * 31.875f), Setts = What > 27.5f ? 1.0f : 0.0f, Sand = What > 23.5f ? 1.0f - Setts : 0.0f;
+		float Print = What > 23.5f ? What - 24.0f - 4.0f * Setts : floor(What * 0.25f), On = What > 23.5f ? 2.0f + Setts : What - 4.0f * Print;
 		// (snow lies thick where the ground's own paint is white; where it is thin or gone her tracks go through it into the
 		// grass and the earth, the one running into the other. Told strip by strip, a mark went brown, white, brown)
 		float Lying = On > 2.5f ? 1.0f : 0.0f, Snow = Lying * Ease(0.49f, 0.69f, (Ground.x + Ground.y + Ground.z) * 0.3333f);
+		// (on a street only the snow takes her mark, as thick as hides the setts: LandRowsChip's Paved. Bare stones keep none)
+		float Thick = saturate(5.0f * (0.30f * Ground.x + 0.59f * Ground.y + 0.11f * Ground.z - 0.62f));
+		Snow = max(Snow, Setts);
 		float Grass = On < 0.5f ? 1.0f : 0.5f * Lying, Corn = abs(On - 1.0f) < 0.5f ? 1.0f : 0.0f;
 		float Wheel = abs(Print - 3.0f) < 0.5f ? 1.0f : 0.0f, Mat = abs(Print - 4.0f) < 0.5f ? 1.0f : 0.0f, Churned = Print > 4.5f ? 1.0f : 0.0f, Printed = 1.0f - max(Mat, Churned);
 
@@ -85,6 +89,10 @@ struct LandTrackFns
 		// and stone hold no damp: torn, they are the same pale ground a little deeper in tone, their print half run in.
 		float3 Loam = Mixed(Ground, float3(0.350f, 0.290f, 0.215f), 0.78f - 0.16f * (1.0f - Grass));
 		float3 Soil = Loam * ((1.0f - 0.10f * How.z) * (0.96f + 0.40f * Fine));
+		// (and where no rain has fallen for weeks the earth is as pale under the skin as on it: her tracks grind its crust to dust,
+		// a little deeper in tone where they pressed. A damp field's loam lay over a Roman summer as black-brown bands)
+		float Dry = saturate(How.w) * (1.0f - Lying) * (1.0f - Sand);
+		Soil = Mixed(Soil, Mixed(Ground, float3(0.60f, 0.51f, 0.39f), 0.10f + 0.40f * Grass) * (0.93f + 0.32f * Fine), Dry);
 		Soil = Mixed(Soil, Ground * (0.88f + 0.30f * Fine), Sand);
 		// (grass laid flat shows its pale undersides in streaks; straw its shine)
 		float Streak = L.w - 0.5f;
@@ -102,7 +110,7 @@ struct LandTrackFns
 		Under = Mixed(Under, Mixed(Packed, float3(0.36f, 0.31f, 0.26f), 0.85f * Through), Snow);
 		// (the print itself: squeezed ridges drier, slots wet and out of the sky's light)
 		float Open = lerp(1.0f, (0.64f + 0.40f * M.w) * (0.88f + 0.18f * M.z), Printed);
-		Under = Under * lerp(1.0f, Open, How.x * (1.0f - 0.5f * Sand));
+		Under = Under * lerp(1.0f, Open, How.x * (1.0f - 0.5f * max(Sand, 0.8f * Dry)));
 		// (between the tracks the stalks lie flat and the earth shows between them)
 		Under = Mixed(Under, Mixed(Soil * 0.95f, Straw, saturate(0.62f + 1.9f * Streak - 0.6f * Broad)), Mat * Corn);
 
@@ -115,7 +123,7 @@ struct LandTrackFns
 		LandTrackLook Out;
 		float None = Code > 0.99f ? 1.0f : 0.0f;
 		Out.Paint = Mixed(Mixed(Mixed(Ground, Heap, Beside), Under, Floor), Ground, None);
-		Out.Keep = max(max(Floor, Beside), None);
+		Out.Keep = max(max(Floor, Beside) * (1.0f - Setts * (1.0f - Ease(0.30f, 0.46f, Thick + 0.45f * Fine + 0.35f * Broad))), None);
 
 		// The relief: the print's own lean, the clods' round it, and the lip's two sides, up from the floor and down to the grass.
 		float2 Went = Way(Gx, Gy, Ax, Ay);

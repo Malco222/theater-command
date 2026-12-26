@@ -58,6 +58,11 @@ int main(int Count, char** Words)
 		Same(AimAt(Over("city", "Bremen"), 1, false, "").Line(), "STOP THE RAID ON BREMEN", "a city defended");
 		Same(AimAt(Over("harbour", "Pearl Harbor"), 0, false, "").Line(), "HIT THE SHIPS AT PEARL HARBOR AND GET HOME", "a raid on a harbour");
 		Same(AimAt(Over("fleet", "Midway", "Mobile Force"), 0, false, "").Line(), "HIT THE MOBILE FORCE AND GET HOME", "a raid on a fleet");
+		AirFeed::Sky Ruhr = Over("city", "Ruhr");
+		Ruhr.Title = "The air battle over the Ruhr";
+		Same(AimAt(Ruhr, 0, false, "").Line(), "HIT THE RUHR AND BRING THE BOMBERS HOME", "a place whose name takes the article, as the title has it");
+		Same(AimAt(Ruhr, 1, false, "").Line(), "STOP THE RAID ON THE RUHR", "and for its defender");
+		Same(AimAt(Over("fleet", "the Tyrrhenian Sea", "Force H"), 0, false, "").Line(), "HIT FORCE H AND GET HOME", "a force has no THE");
 		Same(AimAt(Over("fleet", "Midway", "Mobile Force"), 1, false, "").Line(), "KEEP THE BOMBERS OFF THE SHIPS", "a fleet defended");
 		Same(AimAt(Over("ground", "Caen"), 1, false, "").Line(), "KEEP THE BOMBERS OFF YOUR TROOPS", "troops defended");
 		Same(AimAt(Over("superiority", "Kent"), 0, false, "").Line(), "WIN THE SKY OVER KENT", "a fight for the sky");
@@ -222,6 +227,10 @@ int main(int Count, char** Words)
 		Check(Seen.size() > 16, "the screen names its buttons: " + std::to_string(Seen.size()));
 		for (const std::string& One : Seen) Check(!AirHudWords::HintOf(One).empty(), "no sentence for " + One);
 		Check(AirHudWords::HintOf("group:3").empty(), "a card has none");
+		Check(AirHudWords::HintOf("high", true).find("bombs fall wider") != std::string::npos && AirHudWords::HintOf("low", true).find("bombs fall closer") != std::string::npos
+			&& AirHudWords::HintOf("high").find("bombs") == std::string::npos && AirHudWords::HintOf("middle", true) == AirHudWords::HintOf("middle"), "by night a height says what it does to the bombs");
+		Check(AirHudWords::HintOf("high", false, true).find("bombs fall wider") != std::string::npos && AirHudWords::HintOf("low", false, true).find("bombs fall closer") != std::string::npos
+			&& AirHudWords::HintOf("middle", false, true) == AirHudWords::HintOf("middle") && AirHudWords::HintOf("hold", false, true) == AirHudWords::HintOf("hold"), "with bombers in hand by day as well");
 		// (what an order does, the row flyOrderWords: only orders of the screen's own, short enough for the line over them, and
 		// a defender, who has no bombers of his own, is told of none)
 		for (const char* One : { "close", "ahead", "hunt", "hold", "low" })
@@ -286,6 +295,8 @@ int main(int Count, char** Words)
 		Check(Within("Groupement de Chasse 3 (4 of 10)", 14) == "GC 3 (4 of 10)", "the whole of it where there is room: " + Within("Groupement de Chasse 3 (4 of 10)", 14));
 		Check(Within("Fighting Three and Fighting Six", 30) == "Fighting Three & Fighting Six", "a name without a number has its words shortened");
 		Check(Within("Akagi fighter patrol", 9) == "Akagi ...", "and tells most at its start: " + Within("Akagi fighter patrol", 9));
+		Check(Within("Home Fleet carrier fighters", 13) == "Home Fleet" && Within("Home Fleet strike wing", 13) == "Home Fleet", "a carrier wing by its fleet: " + Within("Home Fleet carrier fighters", 13));
+		Check(Within("Home Fleet strike wing", 22) == "Home Fleet strike wing", "and in full where there is room");
 		// (the divisions of one great raid, wings of the same number among them: the air tester's Berlin, 26 December 2026)
 		{
 			std::set<std::string> Cards;

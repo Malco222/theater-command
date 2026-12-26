@@ -136,6 +136,7 @@ namespace
 		case AirShow::FxKind::FallStop: return "fallstop";
 		case AirShow::FxKind::Splash: return "splash";
 		case AirShow::FxKind::Crash: return "crash";
+		case AirShow::FxKind::Tear: return "tear";
 		case AirShow::FxKind::BombHit: return "bombhit";
 		case AirShow::FxKind::Sound: return "sound";
 		case AirShow::FxKind::Dispatch: return "dispatch";
@@ -145,7 +146,6 @@ namespace
 		case AirShow::FxKind::MarkHit: return "markhit";
 		case AirShow::FxKind::MarkGun: return "markgun";
 		case AirShow::FxKind::Smoke: return "smoke";
-		case AirShow::FxKind::Tear: return "tear";
 		}
 		return "?";
 	}

@@ -628,6 +628,14 @@ namespace
 		const size_t Ticks = At(Stage, "void AAirStage::Advance("), Moves = Stage.find("MoveShip(Pair.Value, Now);", Ticks), Fine = Stage.find("ShowFine();", Ticks), Draws = Stage.find("DrawHull();", Ticks);
 		Check("the water on her plating is laid once she is", Ticks != std::string::npos && Moves < Fine && Fine < Draws && Draws != std::string::npos, "AirStage.cpp, Advance");
 		const size_t Swims = At(Air, "Stage->SetRocking(bRocks);"), Wakes = At(Air, "Stage->SetWakes(true)"), Hulls = At(Air, "Stage->SetHullSea(true, ");
+		// (the sea closing over a ship going down: the row "sinkfoam", and in the air battles flyHullSea)
+		const std::string Closing = Read("Battle/AirStageClosing.cpp"), Looks = Read("Battle/SeaLookSwitches.h"), Shelves = Read("Campaign/CampaignOptionShelves.h");
+		const size_t Moved = Stage.find("MoveShip(Pair.Value, Now);", Ticks), Closes2 = Stage.find("StepClosing(Now);", Ticks), Adds = Stage.find("TellClosing(W.Scene);", Lays);
+		Check("the water over a ship going down is worked out once she lies where she does", Moved < Closes2 && Closes2 < Draws, "AirStage.cpp, Advance");
+		Check("and told before the foam is laid, on both seas and under an air battle", Tells < Adds && Adds < Foams && At(Sea, "Stage->TellClosing(Into);") != std::string::npos && At(Air, "Stage->SetClosing(true);") != std::string::npos, "AirStage.cpp, LayWakes; SeaBattle.cpp, GatherWakes; AirBattle.cpp");
+		const size_t SinkRow = At(Ship, "TEXT(\"sinkfoam\")");
+		Check("its row starts the game with its word, stands on the Options screen, and switches it on", SinkRow != std::string::npos && Ship.substr(SinkRow, Ship.find('\n', SinkRow) - SinkRow).find("TEXT(\"-TheaterSeaSinkFoam=1\"), true") != std::string::npos && At(Looks, "{ \"TheaterSeaSinkFoam=\", \"0\"") != std::string::npos && At(Shelves, "TEXT(\"r2:sinkfoam\")") != std::string::npos && At(Sea, "bSinkFoam = SeaLookSwitches::TakeOnOff(SeaLook, \"TheaterSeaSinkFoam=\");") != std::string::npos && At(Sea, "Stage->SetClosing(true);") != std::string::npos, "Release2Ship.cpp, SeaLookSwitches.h, CampaignOptionShelves.h, SeaBattle.cpp");
+		Check("the bow is the model's -X and the cut is told from there", At(Closing, "Task.Lies.Cut = -Ship.Cut * Ship.Long;") != std::string::npos && At(Closing, "Turn.RotateVector(-FVector::ForwardVector), Is.Ahead") != std::string::npos && At(Closing, "Turn.RotateVector(-FVector::RightVector), Is.Right") != std::string::npos && Stage.find("(X < Ship.Cut * Ship.Long * UnitsPerMetre ? Bow : Stern)") != std::string::npos, "AirStageClosing.cpp; AirStage.cpp, PartHull");
 		Check("it is switched on after what it stands on, by its own row", Swims < Wakes && Wakes < Hulls && Hulls != std::string::npos && At(Air, "RuleNow(TEXT(\"flyHullSea\"))") < Hulls && At(Rules, "TEXT(\"flyHullSea\")") != std::string::npos && At(Ship, "TEXT(\"flyHullSea\")") != std::string::npos, "AirBattle.cpp, LandLive.cpp, Release2Ship.cpp");
 	}
 }

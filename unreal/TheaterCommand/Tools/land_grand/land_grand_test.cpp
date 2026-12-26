@@ -293,7 +293,7 @@ namespace
 
 	/** The whole film of a battle with the grand shots on. Pace 0: a recording's film (twice life's clock up to ten seconds
 	 * before the armies meet); else battle seconds a real second throughout, as his own battle plays. bFind: the row
-	 * "findmen" with it, as the game has it. */
+	 * "findmen" with it and the camera there before a gun fires or a shell lands (Settings::bThere), as the game has it. */
 	void CheckFilm(const std::string& Path, int Side, double Pace, bool bHide, bool bFind = true)
 	{
 		Ground G;
@@ -304,6 +304,7 @@ namespace
 		Set.ChooseMs = 0.0;
 		Set.bGrand = true;
 		Set.bFindMen = bFind;
+		Set.bThere = bFind;
 		// (two of the other side's units on foot hidden from the player all battle long, as ones he has not found)
 		std::vector<int> Hidden;
 		if (bHide)
@@ -319,6 +320,10 @@ namespace
 		double Battle = 0.0, Real = 0.0, Ms = 0.0, MsMost = 0.0, Focus = 0.0;
 		long Frames = 0, StepsMost = 0;
 		int Shown = 0, Wrong = 0, Named = 0;
+		// (the shots gone to before something happens: whether the camera is still there as it does, and has it in the picture)
+		size_t Asked = 0;
+		int CutThen = 0, Still = 0, Seen = 0, Aims = 0, AimSeen = 0, OfHidden = 0;
+		LandEye::Pose Last;
 		while (!G.Over(Battle - 5.0) && Real < 900.0)
 		{
 			Battle += Dt * (Pace > 0.0 ? Pace : G.Rec.Contact >= 0.0 && Battle < G.Rec.Contact - 10.0 ? 2.0 : 0.5);
@@ -333,6 +338,24 @@ namespace
 			MsMost = std::max(MsMost, Took);
 			StepsMost = std::max(StepsMost, Eye.Steps() - Steps);
 			++Frames;
+			Last = P;
+			const auto& There = Eye.ThereBeats();
+			if (P.bCut) CutThen = Eye.Cuts();
+			if (Asked < There.size() && Battle >= There.back().Land)
+			{
+				const LandEye::Director::ThereBeat& M = There.back();
+				const LandFeed::Track& Tr = G.Rec.Tracks[static_cast<size_t>(M.Who)];
+				const LandFeed::Spot S = LandFeed::SpotAt(Tr, Battle);
+				if (P.Subject == M.Who && Eye.ThereNow() == M.Of && CutThen == Eye.Cuts())
+				{
+					++Still;
+					if (LandEye::InPicture(P, Vec(S.X, S.Y, G.World.Height(S.X, S.Y) + 1.0), 1.0)) ++Seen;
+					Aims += M.bAim ? 1 : 0;
+					if (M.bAim && LandEye::InPicture(P, M.Aim + Vec(0.0, 0.0, 3.0), 1.0)) ++AimSeen;
+				}
+				if (std::find(Hidden.begin(), Hidden.end(), Tr.Block) != Hidden.end()) ++OfHidden;
+				Asked = There.size();
+			}
 			if (Eye.GrandBeats().size() > Shots.size())
 			{
 				Shots.emplace_back();
@@ -386,6 +409,31 @@ namespace
 			Check(A.Of != B.Of, Which + " is of the same kind as the one before");
 			Check(B.CutReal - A.CutReal >= Set.GrandSoonest - 0.05, Which + Say(" comes %.1f s after the one before", B.CutReal - A.CutReal));
 		}
+		const int There = static_cast<int>(Eye.ThereBeats().size());
+		if (bFind)
+		{
+			int Up = 0, Shot = 0;
+			for (const LandFeed::Track& Tr : G.Rec.Tracks)
+			{
+				if (Tr.bTwin || Tr.IsVehicle() || Tr.At.empty() || Tr.Start() > Battle || (Tr.Fell >= 0.0 && Tr.Fell <= Battle) || (Tr.Out >= 0.0 && Tr.Out <= Battle)) continue;
+				const LandFeed::Spot S = LandFeed::SpotAt(Tr, Battle);
+				const Vec At(S.X, S.Y, G.World.Height(S.X, S.Y) + 1.0);
+				++Up;
+				if ((At - Last.Eye).Length() < 200.0 && LandEye::InPicture(Last, At, 1.0)) ++Shot;
+			}
+			std::printf("  there first: %d shots, on the screen as it happened %d (%d in the picture; of %d places %d); the last picture: %d men of %d\n", There, Still, Seen, Aims, AimSeen, Shot, Up);
+			// (a recording's film goes from twice life's clock to half of it, and what is seconds ahead with it: his own battle
+			// has one clock throughout, and is held to it)
+			if (Pace > 0.0)
+			{
+				Check(There >= Real / 40.0, Where + Say(": gone to hardly any moment before it happened (%d)", There));
+				Check(Still * 10 >= There * 8, Where + Say(": left before it happened, %d of %d moments", There - Still, There));
+				Check(Seen * 20 >= Still * 19 && AimSeen * 10 >= Aims * 9, Where + Say(": the moment out of the picture (%d of %d; its place %d of %d)", Still - Seen, Still, Aims - AimSeen, Aims));
+			}
+			Check(OfHidden == 0, Where + Say(": %d moments of units the player has not found", OfHidden));
+			Check(Up < 60 || Shot >= 3, Where + Say(": the film ends on an empty field (%d men in it)", Shot));
+		}
+		else Check(There == 0, Where + ": moments gone to with the switch off");
 		Check(Wrong == 0, Where + Say(": %d grand shots left early for nothing", Wrong));
 		Check(Named == 0, Where + Say(": %d frames whose pose does not say what they are", Named));
 		Check(Focus == 0.0, Where + ": a grand shot in shallow focus");
@@ -449,7 +497,7 @@ namespace
 		LandEye::Settings Set;
 		Set.Own = Side;
 		Set.ChooseMs = 0.0;
-		Set.bGrand = Set.bFindMen = true;
+		Set.bGrand = Set.bFindMen = Set.bThere = true;
 		Set.GrandFirst = 1e9;
 		LandEye::Director Eye;
 		double Battle = std::max(0.0, From - 6.0), Real = 0.0;

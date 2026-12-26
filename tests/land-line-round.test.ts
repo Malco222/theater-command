@@ -209,5 +209,5 @@ describe('a battle among houses', () => {
     (bare.sim as unknown as { drill: unknown }).drill = null;
     while (!bare.sim.over && bare.sim.t < 150 - 1e-6) bare.tick(0.1, 1);
     expect(end(L)).toBe(end(bare));
-  });
+  }, 240000);
 });

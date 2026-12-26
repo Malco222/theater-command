@@ -551,6 +551,13 @@ void ASeaBattle::LiveAim(const SeaShow::Show& Show, double BattleT, FVector& Fro
 	Lens = L.Seen.Lens;
 	// (and the desk sees the same picture: its tags, its pointing, its own clock; the screen says its size itself)
 	SeaLive::StandsOf(Show, Long, L.Stands);
+	if (!bShellDye)
+	{
+		for (SeaAdmiral::Stand& Each : L.Stands)
+		{
+			Each.Dyes.clear(); // (the show knows them always; the water is white all the same)
+		}
+	}
 	if (L.Drive.On())
 	{
 		SeaLive::SidesOf(Show, L.Stands, L.Sides);

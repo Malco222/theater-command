@@ -11,6 +11,7 @@ import data from '../../data/campaign/history.json';
 import wholeMap from '../generated/world-whole.json';
 import { hashString, Rng } from '../core/rng';
 import { turnToDate } from '../core/ticket';
+import { noScript, noteScript } from './noscript';
 import type { Game, Region } from './types';
 import { unitsDecide } from './units';
 
@@ -125,9 +126,10 @@ export function whyNotStop(g: Game, n: number): string | null {
  */
 export function setStop(g: Game, n: number, fresh = false): boolean {
   if (whyNotStop(g, n)) return false;
-  const most = fresh ? n : Math.max(loosest(g), n);
+  const most = fresh ? n : Math.max(loosest(g), n), none = noScript(g);
   if (n === FREE) delete g.flags.hist; else g.flags.hist = n;
   if (most === FREE && g.flags.hist === undefined) delete g.flags.histMax; else g.flags.histMax = most;
+  noteScript(g, none);
   return true;
 }
 

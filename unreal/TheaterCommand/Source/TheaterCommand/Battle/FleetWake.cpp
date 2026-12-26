@@ -637,6 +637,10 @@ namespace FleetWake
 		{
 			LayScar(One, Of.Now, In);
 		}
+		for (const Closing& One : Of.Closings)
+		{
+			LayClosing(One, In);
+		}
 		LayOil(Of.Oil, In);
 		for (const Patch& One : Of.Patches)
 		{
@@ -1394,6 +1398,84 @@ namespace FleetWake
 				Fresh[I] = std::max(Fresh[I], White * In * (0.22f + 0.66f * Curds));
 				Old[I] = std::max(Old[I], Lies * In * (0.26f + Holds * (0.18f + 0.30f * Curds)));
 				Smooth[I] = std::max(Smooth[I], Calm * In);
+			}
+		}
+	}
+
+	void Window::LayClosing(const Closing& Of, Strip& Into)
+	{
+		const size_t Many = static_cast<size_t>(std::max(Of.Down, 0)) * static_cast<size_t>(std::max(Of.Over, 0));
+		if (Of.Down < 2 || Of.Over < 2 || !(Of.Cell > 0.0) || Of.Fresh.size() != Many || Of.Old.size() != Many || Of.Up.size() != Many)
+		{
+			return;
+		}
+		// (its net lies slantwise in this picture: each point of the picture between its corners reads it, and in a coarse picture the
+		// mean of all it covers)
+		const double West = Mx - 0.5 * Across, South = My - 0.5 * Across, Long = (Of.Down - 1) * Of.Cell, Wide = (Of.Over - 1) * Of.Cell;
+		const double Ex = Of.WayX * Long, Ey = Of.WayY * Long, Sx = Of.WayY * Wide, Sy = -Of.WayX * Wide;
+		const double X0m = Of.X + std::min(Ex, 0.0) + std::min(Sx, 0.0), X1m = Of.X + std::max(Ex, 0.0) + std::max(Sx, 0.0), Y0m = Of.Y + std::min(Ey, 0.0) + std::min(Sy, 0.0), Y1m = Of.Y + std::max(Ey, 0.0) + std::max(Sy, 0.0);
+		if (X1m < West || X0m > West + Across || Y1m < South || Y0m > South + Across)
+		{
+			return;
+		}
+		const int Y0 = std::max(Into.From, static_cast<int>(std::ceil(std::max((Y0m - South) / Cell - 0.5, 0.0)))), Y1 = std::min(Into.To - 1, static_cast<int>(std::floor(std::min((Y1m - South) / Cell - 0.5, static_cast<double>(Points)))));
+		const int Reads = std::clamp(static_cast<int>(std::lround(Cell / Of.Cell)), 1, 8);
+		const float Share = 1.0f / static_cast<float>(Reads * Reads), Per = static_cast<float>(1.0 / Of.Cell);
+		const float DownX = static_cast<float>(Of.WayX) * Per, DownY = static_cast<float>(Of.WayY) * Per, LastR = static_cast<float>(Of.Down - 1), LastC = static_cast<float>(Of.Over - 1);
+		for (int Iy = Y0; Iy <= Y1; ++Iy)
+		{
+			// (the stretch of this row that lies on the net)
+			const double Py = South + (Iy + 0.5) * Cell - Of.Y;
+			double From = X0m, To = X1m;
+			auto Within = [&From, &To, &Of](double Slope, double Rest, double Most)
+			{
+				// 0 <= Slope * (x - Of.X) + Rest <= Most
+				if (std::fabs(Slope) < 1.0e-9)
+				{
+					To = Rest < 0.0 || Rest > Most ? -1.0e9 : To;
+					return;
+				}
+				const double A = Of.X - Rest / Slope, B = Of.X + (Most - Rest) / Slope;
+				From = std::max(From, std::min(A, B));
+				To = std::min(To, std::max(A, B));
+			};
+			Within(Of.WayX, Py * Of.WayY, Long);
+			Within(Of.WayY, -Py * Of.WayX, Wide);
+			const int X0 = static_cast<int>(std::ceil(std::clamp((From - West) / Cell - 0.5, 0.0, static_cast<double>(Points)))), X1 = static_cast<int>(std::floor(std::clamp((To - West) / Cell - 0.5, -1.0, static_cast<double>(Points - 1))));
+			int First = Points, Last = -1;
+			for (int Ix = X0; Ix <= X1; ++Ix)
+			{
+				float New = 0.0f, Lain = 0.0f, Heaved = 0.0f;
+				for (int K = 0; K < Reads * Reads; ++K)
+				{
+					const double Px = West + (Ix + (K % Reads + 0.5) / Reads) * Cell - Of.X, Qy = Py + ((K / Reads + 0.5) / Reads - 0.5) * Cell;
+					const float R = static_cast<float>(Px) * DownX + static_cast<float>(Qy) * DownY, C = static_cast<float>(Px) * DownY - static_cast<float>(Qy) * DownX;
+					if (R < 0.0f || C < 0.0f || R >= LastR || C >= LastC)
+					{
+						continue;
+					}
+					const int Ri = static_cast<int>(R), Ci = static_cast<int>(C);
+					const float A = R - static_cast<float>(Ri), B = C - static_cast<float>(Ci), Of0 = (1.0f - A) * (1.0f - B), Of1 = (1.0f - A) * B, Of2 = A * (1.0f - B), Of3 = A * B;
+					const size_t I = static_cast<size_t>(Ri) * static_cast<size_t>(Of.Over) + static_cast<size_t>(Ci), J = I + static_cast<size_t>(Of.Over);
+					New += Of0 * Of.Fresh[I] + Of1 * Of.Fresh[I + 1] + Of2 * Of.Fresh[J] + Of3 * Of.Fresh[J + 1];
+					Lain += Of0 * Of.Old[I] + Of1 * Of.Old[I + 1] + Of2 * Of.Old[J] + Of3 * Of.Old[J + 1];
+					Heaved += Of0 * Of.Up[I] + Of1 * Of.Up[I + 1] + Of2 * Of.Up[J] + Of3 * Of.Up[J + 1];
+				}
+				if (New + Lain < 0.004f / Share)
+				{
+					continue;
+				}
+				First = std::min(First, Ix);
+				Last = Ix;
+				const size_t At = static_cast<size_t>(Iy) * static_cast<size_t>(Points) + static_cast<size_t>(Ix);
+				Fresh[At] = std::max(Fresh[At], New * Share);
+				Old[At] = std::max(Old[At], Lain * Share);
+				Smooth[At] = std::max(Smooth[At], 0.5f * Lain * Share);
+				Up[At] += Heaved * Share;
+			}
+			if (First <= Last)
+			{
+				Into.Touch(First, Iy, Last, Iy);
 			}
 		}
 	}

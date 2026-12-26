@@ -22,7 +22,7 @@ import { roomForDivision } from './islands';
 import { openGoals } from './goals';
 import { claimOnPlayer, dealClaims } from './sandclaims';
 import { pinQuarrel } from './sandgoals';
-import { SANDBOX, borders, dealtClaims, homeWorks, levelArmy, mapStrength, noScript, noscriptSet, noteDealt, noteLeader, scriptDraw, shoresNear } from './noscript';
+import { SANDBOX, borders, dealtClaims, homeWorks, levelArmy, mapStrength, noScript, noscriptSet, noteDealt, noteLeader, noteScript, scriptDraw, shoresNear } from './noscript';
 
 const DEALT = 'ns:dealt';
 
@@ -31,7 +31,9 @@ const DEALT = 'ns:dealt';
  * it deals the level strengths; `deal` false leaves them as they stand (a saved war read in again is never dealt anew).
  */
 export function setNoscript(g: Game, on: boolean, deal = true): boolean {
+  const none = noScript(g);
   if (on) { g.flags.noscript = 1; if (deal) dealLevel(g); } else delete g.flags.noscript;
+  noteScript(g, none);
   return noscriptSet(g);
 }
 /** What the switch says when it is turned. */

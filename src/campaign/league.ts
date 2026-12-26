@@ -177,7 +177,7 @@ export function leagueMonth(g: Game): void {
     if (!w.ok || dice(g, `join:${n.id}`) >= (w.friend ? LEAGUE.join.friend : LEAGUE.join.threat) * leagueMul(g)) continue;
     enrol(g, n);
     members.push(n.id);
-    headline(g, 'event', `${n.name} joins ${LEAGUE.name}: ${listOf(leagueMembers(g).filter((m) => m.id !== n.id).map((m) => m.name))} now stand with it against any attack.`, n.id);
+    headline(g, 'event', `${n.name} joins ${LEAGUE.name}: ${stoodBy(g, n.id)} with it against any attack.`, n.id);
   }
 }
 
@@ -285,6 +285,12 @@ export function invite(g: Game, by: string, target: string): boolean {
   return true;
 }
 
+/** The members a newcomer now has beside it, as the headline says it. (One member where the player has left it: ownroad.ts.) */
+function stoodBy(g: Game, joiner: string): string {
+  const others = leagueMembers(g).filter((m) => m.id !== joiner).map((m) => m.name);
+  return `${listOf(others)} now ${others.length === 1 ? 'stands' : 'stand'}`;
+}
+
 /** Takes a path. For founding the League, 'partner' is the country that founds it with the player. */
 export function takePath(g: Game, nat: string, id: PathId, partner?: string): boolean {
   const n = chooser(g, nat);
@@ -318,7 +324,7 @@ export function takePath(g: Game, nat: string, id: PathId, partner?: string): bo
     return true;
   }
   enrol(g, n);
-  headline(g, 'event', `${n.name} joins ${LEAGUE.name}: ${listOf(leagueMembers(g).filter((m) => m.id !== n.id).map((m) => m.name))} now stand with it against any attack.`, n.id);
+  headline(g, 'event', `${n.name} joins ${LEAGUE.name}: ${stoodBy(g, n.id)} with it against any attack.`, n.id);
   joinedSide(g);
   return true;
 }
