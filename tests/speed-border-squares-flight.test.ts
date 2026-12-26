@@ -13,7 +13,8 @@ import { describe, expect, it } from 'vitest';
  * the campaign map's borders laid by squares of country, so that a province that falls turns over the lines near it and
  * not every line of the world; its own proof is tests/waste-border-squares.test.ts there). The flight is speed-borders,
  * the reader bordersquares.py: the stop of the frame in which borders are laid, and what the squares' many draws cost
- * the draw thread while the map only stands there.
+ * the draw thread while the map only stands there. In the same launch, since its f1b5447a6, that thread's tc.Speed.RestSpread:
+ * the rest of the table after a month's end in one frame or in parts (its own proof: tests/waste-rest-spread.test.ts there).
  *
  * Nothing here runs Unreal: the reader is tried on made-up launches of the step file, written in the game's own words
  * (those of the Mac's log of 24 December, noon-anything, and of the switch's own lines).
@@ -29,15 +30,22 @@ const night = readFileSync(`${tools}/night-speed.sh`, 'utf8');
 const reader = readFileSync(`${tools}/bordersquares.py`, 'utf8');
 const steps: string[] = readFileSync(`${tools}/month_wait/borders-squares.steps.txt`, 'utf8').split('\n').filter((l: string) => l && !l.startsWith('#'));
 
+/** The steps as the piece lays them down in a game without tc.Speed.RestSpread: by its own sed. */
+function without(): string[] {
+  const cut = night.match(/\|\| \{ (sed '[^']+') "\$MONTHS\/borders-squares\.steps\.txt" > "\$O\/months\/borders-squares\.steps\.txt"/)![1];
+  const ran = spawnSync('bash', ['-c', `${cut} ${tools}/month_wait/borders-squares.steps.txt`], { encoding: 'utf8' });
+  return String(ran.stdout).split('\n').filter((l: string) => l && !l.startsWith('#'));
+}
+
 const war = 'load\tger-1943-09-late-war.json\tdoes';
 const look = 'look-at\tBerlin far';
 
-type How = { set?: boolean; reached?: boolean; falls?: boolean; hides?: boolean; draws?: number; stillStops?: boolean; lost?: boolean };
+type How = { set?: boolean; reached?: boolean; falls?: boolean; hides?: boolean; draws?: number; stillStops?: boolean; lost?: boolean; rest?: 'none' | 'deaf' | 'half' };
 
 /** A made-up launch of the step file: the borders laid once in the watched month's tour and once as each month is shown. */
 function flown(how: How = {}): string {
   const out: string[] = [];
-  let at = Date.UTC(2026, 11, 29, 4, 10, 0), frame = 990, window = at, way = 0, loads = 0, runs = 0, hidden = false, month = 0;
+  let at = Date.UTC(2026, 11, 29, 4, 10, 0), frame = 990, window = at, way = 0, rest = 0, loads = 0, runs = 0, hidden = false, month = 0;
   const stamp = (): string => `[${new Date(at).toISOString().replace(/-/g, '.').replace('T', '-').replace(/:/g, '.').replace(/\.(\d{3})Z$/, ':$1')}][${String(frame % 1000).padStart(3)}]`;
   const say = (text: string, ms = 0): void => { at += ms; out.push(`${stamp()}LogTheater: Display: ${text}`); };
   const pass = (ms: number): void => {
@@ -66,7 +74,8 @@ function flown(how: How = {}): string {
   };
   out.push('LogInit: Command Line: -TheaterWorld -TheaterFar -TheaterSet=tc.Speed.BordersSquares=0,tc.Speed.SteadyGlide=0');
   say('Speed: tc.Speed.BordersSquares set to 0 (-TheaterSet)');
-  steps.forEach((step, k) => {
+  const flying = how.rest === 'none' ? without() : steps;
+  flying.forEach((step, k) => {
     const [verb, target = ''] = step.split('\t');
     if (verb === 'set') {
       const [name, value] = target.split('=');
@@ -74,6 +83,9 @@ function flown(how: How = {}): string {
         if (!(how.set ?? true)) { say(`Steps: ${k + 1} (line ${20 + k}) set ${target}: MISSING`, 1000); return; }
         say(`Speed: ${name} set to ${value}, was ${way} (a step of the step player)`, 1000);
         way = Number(value);
+      } else if (name === 'tc.Speed.RestSpread') {
+        say(`Speed: ${name} set to ${value}, was ${rest} (a step of the step player)`, 1000);
+        rest = how.rest === 'deaf' ? 0 : Number(value);
       } else if (name === 'tc.Speed.MapRuns') {
         say(`Speed: ${name} set to ${value}, was ${runs} (a step of the step player)`, 1000);
         runs = Number(value);
@@ -96,6 +108,11 @@ function flown(how: How = {}): string {
         frame += 1;
         say('Speed: a long frame, 81 ms (game 87.8, draw 43.1, graphics chip 20.9 ms); its jobs in ms (inner jobs counted in their outer ones too): PlayerTick 60.7, AnswerStep 45.4, ShowWarRest 45.3, ShowWorks 22.1');
         if ((how.falls ?? true) && !(how.lost && loads === 3 && month > 0)) laid(target === 'watched' ? 101 : 105, 9);
+        // (the game's line of a month's end, whichever way the rest was laid; a second bad month where "half" is asked)
+        const slow = month === 6 && how.rest === 'half' ? 160 : 49;
+        out.push(`${stamp()}LogTheater: A month laid on the table, tc.Speed.RestSpread ${rest}: ` + (rest
+          ? `the rest of the table in 8 frames, the longest ${slow + loads} ms (the haze 43); all of it 11 frames, ${401 + loads} ms: 88 (the ground and the armies 61), 64 (the season 60), ${slow + loads} (the haze 43)`
+          : `the rest of the table in 1 frames, the longest ${152 + loads} ms (the haze 43); all of it 4 frames, ${330 + loads} ms: 88 (the ground and the armies 61), 64 (the season 60), ${152 + loads} (the haze 43), 26 (the save 0)`));
         while (window + 5000 <= at) window += 5000;
       }
       month += 1;
@@ -120,19 +137,24 @@ describe('the borders in squares of country: the Mac flight (speed-borders)', ()
     for (const step of steps) expect(known.has(step.split('\t')[0]), step).toBe(true);
     const block = [war, ...Array(5).fill(look), 'set\ttc.Speed.ProbeHide=Borders', ...Array(5).fill(look), 'set\ttc.Speed.MapRuns=1', ...Array(5).fill(look), 'set\ttc.Speed.ProbeHide=', ...Array(5).fill(look), 'set\ttc.Speed.MapRuns=0',
       'end-month\twatched', 'end-month\twatched', 'close', 'end-month', 'end-month', 'close'];
-    const blocks = steps.join('\n').split(/\nset\ttc\.Speed\.BordersSquares=[^\n]*\n/).map((b) => b.split('\n'));
-    expect(blocks).toEqual([block, block, block, block]);
+    const cut = (some: string[]): string[][] => some.join('\n').split(/\nset\ttc\.Speed\.BordersSquares=[^\n]*\n/).map((b) => b.split('\n'));
+    expect(cut(without())).toEqual([block, block, block, block]);
+    // (and two months more, the rest of the table in one frame in one and in parts in the other, turned round in every second opening: each
+    // month twice each way, once with either kind of borders)
+    const tail = (way: number): string[] => [`set\ttc.Speed.RestSpread=${way}`, 'end-month', 'end-month', 'close', `set\ttc.Speed.RestSpread=${1 - way}`, 'end-month', 'end-month', 'close', 'set\ttc.Speed.RestSpread=0'];
+    expect(cut(steps)).toEqual([[...block, ...tail(0)], [...block, ...tail(1)], [...block, ...tail(0)], [...block, ...tail(1)]]);
     expect(steps.filter((l) => l.startsWith('set\ttc.Speed.BordersSquares')).map((l) => l.split('=')[1])).toEqual(['1', '1', '0']);
     // (the borders' own part, by the name the probe asks for: its start, without the owner's)
     expect(map).toMatch(/BorderMesh = [^\n]*TEXT\("Borders"\)/);
   });
 
   it('flies it in one launch, by its name only, and only in a game that has all it needs', () => {
-    expect(night).toMatch(/^#   speed-borders     11 min BY NAME ONLY \(26 Dec\)/m);
+    expect(night).toMatch(/^#   speed-borders     14 min BY NAME ONLY \(26 Dec\)/m);
     expect(night.match(/^\[ \$# -gt 0 \] \|\| set -- .*$/m)![0]).not.toContain('speed-borders');
     const fn = night.slice(night.indexOf('\nborders() {'), night.indexOf('\npiece() { local n='));
     expect(fn.match(/\bfly /g)).toHaveLength(1);
     expect(fn).toContain('-TheaterR2RowsAsShipped -TheaterWorld -TheaterFar "-TheaterSet=tc.Speed.BordersSquares=0,tc.Speed.SteadyGlide=0${BQMORE:+,$BQMORE}"');
+    expect(fn).toContain('has "tc.Speed.RestSpread" Campaign/CampaignPlayerController.cpp && m=16 || {');
     expect(fn).toMatch(/NO READING"\*\) echo "[^"]*not marked[^"]*"; c=1;; esac/);
     const piece = night.slice(night.indexOf('  speed-borders) if'), night.indexOf('  speed-leanpieces) if'));
     expect(piece).toContain('if ! has "tc.Speed.BordersSquares" Campaign/CampaignMapActor.cpp; then out "$n"');
@@ -170,6 +192,10 @@ describe('the borders in squares of country: the Mac flight (speed-borders)', ()
     expect(out).toContain("THE SQUARES' DRAWS SHOW (0.50 ms a frame, 0.3 is the bar): larger squares, one number in SquareBorderEdges");
     expect(out).toContain('tc.Speed.MapRuns 1: the borders cost the draw thread 0.05 ms a frame at 0, 0.15 at 1: COSTS 0.10 ms MORE WITH THE SWITCH');
     expect(out).not.toContain('1400');
+    // (the rest of the table: each month beside itself, and nothing of those two months in the borders' figures)
+    expect(out).toContain('   month 1 at 0: 1 frames, the longest 153 ms (the haze), all of the month\'s picture 331 ms');
+    expect(out).toContain('   month 1, the longest frame: 153 and 155 ms at 0, 51 and 53 at 1: SPARES 102 ms; the whole picture 331 and 333 at 0, 403 and 405 at 1');
+    expect(out).toContain("== THE STOP AFTER A MONTH'S END: SHORTER IN EVERY MONTH (the longest frame of any month 156 ms at 0, 53 at 1)");
     expect(out).not.toContain('NO READING');
   });
 
@@ -180,6 +206,18 @@ describe('the borders in squares of country: the Mac flight (speed-borders)', ()
     expect(told({ stillStops: true })).toContain('3 at 0, 3 at 1: NO FEWER: look at what else those frames did');
     expect(told({ lost: true })).toContain('the borders were laid another number of times from block to block, 3, 3, 2, 3');
     expect(told({ hides: false })).toContain('== WHILE THE MAP STANDS STILL: NO PRICE, the probe hid no part in block 1, 2, 3, 4');
+  });
+
+  it('leaves the rest of the table out in a game without that switch, and says where it did not hold or did not help', () => {
+    const bare = told({ rest: 'none' });
+    expect(bare).not.toContain('THE REST OF THE TABLE');
+    expect(bare).toContain('== STOPS OF 50 ms OR MORE AS THE BORDERS ARE LAID, two months: 3 at 0, 0 at 1: THEY ARE GONE');
+    expect(told({ rest: 'deaf' })).toContain('(tc.Speed.RestSpread): NO READING: the switch did not hold both ways');
+    expect(told({ rest: 'half' })).toContain("== THE STOP AFTER A MONTH'S END: SHORTER IN 1 OF 2 MONTHS: look at the parts named above");
+    const pages = read('Campaign/CampaignPlayerController.cpp');
+    if (pages.includes('tc.Speed.RestSpread')) {
+      expect(pages).toContain('TEXT("A month laid on the table, tc.Speed.RestSpread %d: the rest of the table in %d frames, the longest %.0f ms (%s %.0f); all of it %d frames, %.0f ms: %s")');
+    }
   });
 
   it('gives no reading where the switch was not set, did not reach the borders, or no province fell', () => {

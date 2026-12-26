@@ -22,6 +22,12 @@ The view held still (several looks at one place in a row) is taken from the five
 stretch, with the borders and without them (tc.Speed.ProbeHide=Borders), at tc.Speed.MapRuns 0 and at 1: what the
 borders cost the draw thread and the chip, each block by itself, so the Mac's heat is left out.
 
+After those two months each block may end two more, November and December 1943, one with the whole-game thread's other
+switch, tc.Speed.RestSpread (0 as it comes), and one without, the other way round in every second block:
+    A month laid on the table, tc.Speed.RestSpread V: the rest of the table in N frames, the longest M ms (the haze 43); all of it F frames, T ms: 88 (...), ...
+What stands after the first step of that switch is in no figure of the borders'. Each month is set beside itself: the
+longest frame in which any of the rest was laid, whatever else that frame did, and how long all of it took.
+
     python3 -I bordersquares.py <the launch's log, .gz or not>
 
 SPARES where every twin with the switch is under every twin without it; NOT TO BE TOLD where they overlap. NO READING
@@ -39,6 +45,8 @@ SQUARES = re.compile(r'Borders in squares: (\d+) provinces changed hands or shad
 KINDS = re.compile(r'Speed: still models of that frame by kind, the most points first: (.*)$')
 KIND = re.compile(r'(\w+) (\d+) \((\d+) points\)')
 RUNSET = re.compile(r'Speed: tc\.Speed\.MapRuns set to (\S+), was (\S+) \(a step of the step player\)')
+RESTSET = re.compile(r'Speed: tc\.Speed\.RestSpread set to (\S+), was (\S+) \(a step of the step player\)')
+MONTH = re.compile(r'A month laid on the table, tc\.Speed\.RestSpread (\d+): the rest of the table in (\d+) frames, the longest (\d+) ms \((.*?) (\d+)\); all of it (\d+) frames, (\d+) ms')
 OWN_JOBS = ('BuildBorders', 'StillModelHandOver')    # (the laying and the hand-over; the second also has the month's trees and towns)
 STOP_MS = 50.0    # (a frame that is seen as a stop: three pictures' time)
 SHOWS = 0.3       # (ms a frame of the draw thread from which the squares' draws are worth larger squares)
@@ -68,7 +76,7 @@ def lines(path):
 
 
 def new_block(way):
-    return dict(way=way, open=False, layings=[], rest=[], still={}, hid=0, months=0)
+    return dict(way=way, open=False, layings=[], rest=[], still={}, hid=0, months=0, turned=False, tail=[])
 
 
 def read(path):
@@ -107,18 +115,27 @@ def read(path):
             else:
                 look = dict(place=m[3], since=t, pending=[]) if m[2] == 'look-at' else None
             continue
+        m = RESTSET.search(text)
+        if m:
+            b['turned'], laid_long = True, None
+            continue
+        m = MONTH.search(text)
+        if m:
+            if b['turned']:
+                b['tail'].append(dict(way=int(m[1]), frames=int(m[2]), longest=float(m[3]), part=m[4], all_ms=float(m[7])))
+            continue
         m = P.FRAMES.search(text)
         if m:
             if look is not None:
                 look['pending'].append(dict(t=t, secs=float(m[1]), draw=float(m[5]), chip=float(m[6]), game=float(m[4])))
             continue
         if P.ENDED.search(text):
-            b['months'] += 1
+            b['months'] += not b['turned']
             continue
         m = LAID.search(text)
         if m:
             laid_long = None
-            if b['open']:
+            if b['open'] and not b['turned']:
                 b['layings'].append(dict(t=t, number=number, squares=None, frame=None, points=None))
             continue
         m = SQUARES.search(text)
@@ -134,7 +151,7 @@ def read(path):
             if last and last['frame'] is None and (number - last['number']) % 1000 == 1 and t - last['t'] < 2.0:
                 last['frame'] = dict(ms=max(float(m[1]), float(m[2])), jobs=jobs)
                 laid_long = last
-            if b['open'] and jobs.get('ShowWarRest', 0.0) >= 1.0:
+            if b['open'] and not b['turned'] and jobs.get('ShowWarRest', 0.0) >= 1.0:
                 b['rest'].append((jobs['ShowWarRest'], float(m[2])))
             continue
         m = KINDS.search(text)
@@ -202,6 +219,34 @@ def standing(off, on):
                                     'under the bar of %g ms a frame%s' % (SHOWS, '' if apart or more < SHOWS else ' in no way that can be told: the blocks overlap, though their means are %.2f apart' % more)))
 
 
+def parts(blocks):
+    """The rest of the table after a month's end, in one frame or in parts: the same month each way, block beside block."""
+    if not any(b['turned'] for b in blocks):
+        return
+    head = '== THE REST OF THE TABLE AFTER A MONTH\'S END, IN ONE FRAME OR IN PARTS (tc.Speed.RestSpread)'
+    laid = [m for b in blocks for m in b['tail']]
+    if not any(m['way'] for m in laid) or all(m['way'] for m in laid):
+        print(head + ': NO READING: %s' % ('no month was laid after the switch was set' if not laid else 'the switch did not hold both ways'))
+        return
+    print(head)
+    better, all_told = 0, 0
+    for k in range(max(len(b['tail']) for b in blocks)):
+        both = [[b['tail'][k] for b in blocks if len(b['tail']) > k and (b['tail'][k]['way'] > 0) == bool(way)] for way in (0, 1)]
+        for way, some in enumerate(both):
+            for m in some:
+                print('   month %d at %d: %d frames, the longest %.0f ms (%s), all of the month\'s picture %.0f ms' % (k + 1, way, m['frames'], m['longest'], m['part'], m['all_ms']))
+        if both[0] and both[1]:
+            long, whole = [[m['longest'] for m in some] for some in both], [[m['all_ms'] for m in some] for some in both]
+            print('   month %d, the longest frame: %s ms at 0, %s at 1: %s; the whole picture %s at 0, %s at 1' % (
+                k + 1, P.both(long[0]), P.both(long[1]), P.told(long[0], long[1]), P.both(whole[0]), P.both(whole[1])))
+            all_told += 1
+            better += max(long[1]) < min(long[0])
+    longest = [max(m['longest'] for m in laid if (m['way'] > 0) == bool(way)) for way in (0, 1)]
+    print('== THE STOP AFTER A MONTH\'S END: %s (the longest frame of any month %.0f ms at 0, %.0f at 1)' % (
+        'NOT TO BE TOLD, no month was laid both ways' if not all_told else 'SHORTER IN EVERY MONTH, AND NONE OF %g ms IS LEFT' % STOP_MS if better == all_told and longest[1] < STOP_MS
+        else 'SHORTER IN EVERY MONTH' if better == all_told else 'SHORTER IN %d OF %d MONTHS: look at the parts named above' % (better, all_told), longest[0], longest[1]))
+
+
 def main(argv):
     if len(argv) != 1:
         print(__doc__)
@@ -225,6 +270,7 @@ def main(argv):
     print(head + ' (%s)' % ', '.join('block %d at %g' % (b['n'], b['way']) for b in blocks))
     for b in blocks:
         say_block(b)
+    parts(blocks)
     laid = [[b for b in some if b['layings']] for some in (off, on)]
     if not laid[0] or not laid[1]:
         print('== NO READING: no borders were laid after the war had opened at %s (no province fell, or the months did not end)' % ('0' if not laid[0] else '1'))
