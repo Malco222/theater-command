@@ -331,7 +331,7 @@ namespace
 	void Lying()
 	{
 		std::printf("A ship that lies still\n");
-		Rule Stands{ "water stands at her side all along her, over what shows of her red bottom" }, Foot{ "its foot lies on the sea, and no farther out than ten metres" }, Still{ "it rises and falls smoothly" }, Goes{ "a ship that goes has no skirt of it: the sea's own dark water lies on her plates, and no higher than she meets it" }, Red{ "and it stands over what shows of her red bottom as the level sea leaves her" };
+		Rule Stands{ "water stands at her side all along her, over what shows of her red bottom" }, Foot{ "its foot lies on the sea, and no farther out than ten metres" }, Clear{ "and is clear there, whatever it is on her plates: any share of it out on the sea has an edge like a cut" }, Still{ "it rises and falls smoothly" }, Goes{ "a ship that goes has no skirt of it: the sea's own dark water lies on her plates, and no higher than she meets it" }, Red{ "and it stands over what shows of her red bottom as the level sea leaves her" };
 		double Least = 100.0;
 		for (const Kind& Of : Kinds)
 		{
@@ -385,6 +385,7 @@ namespace
 							const double Top = Over(Rows[2]);
 							Stands.Ask(Rows[1].Film > 0.98f && Rows[2].Film > 0.98f && Over(Rows[1]) < 0.75 && Top > 0.0 && Rows[2].Up > -0.45f, [&]() { return Where() + Said(": column %d, from %.2f to %.2f m over the sea, %.2f on her side", C, Over(Rows[1]), Top, Rows[2].Up); });
 							Foot.Ask(Over(Rows[0]) < 0.16 && Over(Rows[0]) > -0.65 && std::fabs(Rows[0].Right) - std::fabs(Rows[1].Right) < 10.5 && (std::fabs(Rows[0].Right) - std::fabs(Rows[1].Right) < 2.4 || Over(Rows[0]) > -0.12), [&]() { return Where() + Said(": column %d, %.2f m over the sea, %.2f m out", C, Over(Rows[0]), std::fabs(Rows[0].Right) - std::fabs(Rows[1].Right)); });
+							if (std::hypot(Rows[0].Right - Rows[1].Right, Rows[0].Ahead - Rows[1].Ahead) > 0.8f) Clear.Ask(Rows[0].White < 0.03f && Rows[0].Runs < 0.03f && Rows[0].Film < 0.03f, [&]() { return Where() + Said(": column %d, %.2f m out, white %.2f, runs %.2f, film %.2f", C, std::hypot(Rows[0].Right - Rows[1].Right, Rows[0].Ahead - Rows[1].Ahead), Rows[0].White, Rows[0].Runs, Rows[0].Film); });
 							Low = std::min(Low, Top);
 							High = std::max(High, Top);
 							const HullWash::Point* Before = Was.Points.empty() ? nullptr : &Was.Points[static_cast<size_t>((Hand * HullWash::Columns + C) * HullWash::Rows)];
@@ -396,7 +397,7 @@ namespace
 				}
 			}
 		}
-		for (const Rule* R : { &Stands, &Foot, &Still, &Goes, &Red }) R->Tell();
+		for (const Rule* R : { &Stands, &Foot, &Clear, &Still, &Goes, &Red }) R->Tell();
 		Check("its top is never level along her", Least > 0.12, Said("%.2f m between its highest and its lowest, at the least", Least));
 	}
 

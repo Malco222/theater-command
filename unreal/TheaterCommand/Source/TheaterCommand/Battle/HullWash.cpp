@@ -329,7 +329,7 @@ namespace HullWash
 				// (the higher it is thrown the thinner it is up there: a veil with holes in it, not a white wall)
 				const float Thins = 1.0f - 0.42f * Ease(0.8f, 4.5f, Tall);
 				const float Whitest = std::max({ std::min(Line, 1.0f), Thrown, 0.9f * Frets }); // (whitest where it leaves the sea: bare there, it hung over a dark strip of her side)
-				const float Whites[Rows] = { (0.50f - 0.30f * Level) * Whitest * (1.0f - Level * Tosses) * (1.0f - 0.6f * Churns), Whitest, std::max({ 0.75f * Line, 0.76f * Thrown, 0.55f * Frets }), std::max(0.62f * Thins * Thrown, 0.28f * Frets), 0.42f * Thins * Thrown, 0.0f, 0.0f, 0.0f };
+				const float Whites[Rows] = { (0.50f - 0.30f * Level) * Whitest * (1.0f - Level * Tosses) * (1.0f - 0.6f * Churns) * (1.0f - Afloat), Whitest, std::max({ 0.75f * Line, 0.76f * Thrown, 0.55f * Frets }), std::max(0.62f * Thins * Thrown, 0.28f * Frets), 0.42f * Thins * Thrown, 0.0f, 0.0f, 0.0f };
 				// (what runs off lies on her plates: where the sheet stands off them, thrown, a run of it would show a bend)
 				const float Lies = 1.0f - 0.9f * Thrown * Ease(0.4f, 1.6f, Tall);
 				const float Runs[Rows] = { 0.0f, 0.5f * Drips, 0.75f * Drips * Lies, 0.85f * Drips * Lies, 0.85f * Drips * Lies, 0.75f * Drips * Lies, 0.35f * Drips, 0.0f };
@@ -338,7 +338,9 @@ namespace HullWash
 				// wave she makes herself: the sheet is drawn over the foam that lies on it, and would end there in a line; but where
 				// she rides so high that her red begins at the water, half of it stays)
 				const float Lain = Ease(0.45f, 1.05f, Own), Foots = Level * (1.0f - Lain * (1.0f - 0.55f * Ease(0.22f, 0.0f, Low) * (1.0f - Tosses))), Shins = Level * (1.0f - 0.35f * Lain * (1.0f - Tosses)), Reds = Level * Ease(-0.40f, -0.75f, Low);
-				const float Films[Rows] = { std::max(0.35f * (1.0f - Level), Foots * (1.0f - 0.8f * Churns)), std::max({ 0.30f * (1.0f - Level), Calm, Shins }), std::max({ 0.12f + 0.45f * Thrown, Calm, Reds }), 0.55f * Thrown * (1.0f - Calm), 0.30f * Thrown * (1.0f - Calm), 0.0f, 0.0f, 0.0f };
+				// (and where the foot runs out over the sea by a still ship it is clear out there: dark to its edge it lay beside her in
+				// flat gray patches with corners)
+				const float Films[Rows] = { std::max(0.35f * (1.0f - Level), Foots * (1.0f - 0.8f * Churns) * (1.0f - Afloat)), std::max({ 0.30f * (1.0f - Level), Calm, Shins }), std::max({ 0.12f + 0.45f * Thrown, Calm, Reds }), 0.55f * Thrown * (1.0f - Calm), 0.30f * Thrown * (1.0f - Calm), 0.0f, 0.0f, 0.0f };
 				for (int R = 0; R < Rows; ++R)
 				{
 					Point& P = Out.Points[static_cast<size_t>((Hand * Columns + C) * Rows + R)];
@@ -374,7 +376,7 @@ namespace HullWash
 					Veil[C][R] = Whites[R];
 					Held[C][R] = Holds;
 					// (and off what the sea has just let go of, under her waterline, it streams in sheets)
-					P.Runs = std::max(Runs[R], 0.95f * Ease(0.10f, 0.75f, -Low) * Ease(0.5f, -0.1f, Up)) * Holds;
+					P.Runs = std::max(Runs[R], 0.95f * Ease(0.10f, 0.75f, -Low) * Ease(0.5f, -0.1f, Up) * (R == 0 ? 1.0f - Afloat : 1.0f)) * Holds;
 					P.Film = Films[R] * Holds;
 					Out.bAny = Out.bAny || P.White > 0.05f || P.Runs > 0.05f;
 				}
