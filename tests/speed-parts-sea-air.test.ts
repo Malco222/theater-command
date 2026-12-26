@@ -98,7 +98,7 @@ describe('speed-parts-oahu and speed-parts-samar: a raid\'s and a fleet\'s parts
     expect(label).toContain('if ! has "TheaterLookTimeFrom=" Look/WholeLook.cpp; then out "$n"');
     expect(label).toContain('elif ! has "tc.Speed.ProbeHide" Campaign/TheaterSpeed.cpp; then out "$n"');
     expect(label).toContain('elif [ ! -e "$P/Content/Data/AirBattles/oahu.json" ]; then out "$n" "this game has no Content/Data/AirBattles/oahu.json"');
-    expect(label).toContain('once "$NOW$n" partsbill "$n" 11000 1 1.5 -TheaterSeaBattle=samar "-TheaterSeaBattleShots={OUT}" "$SAMARPARTS$(tight)"');
+    expect(label).toContain('once "$NOW$n" partsbill "$n" 11000 1 1.5 -TheaterSeaBattle=samar "-TheaterSeaBattleShots={OUT}" "$SAMARPARTS$(tight)$(plain)"');
     expect(label).toContain('once "$NOW$n" partsbill "$n" 16000 1.5 2 -TheaterAirBattle=oahu "-TheaterAirBattleShots={OUT}" -TheaterAceTest=att:6:USA=6 -TheaterAirRideType=D3A "$OAHUPARTS$(tight)"; fi;;');
     // (one more turn where the game has the sea battles' tc.Speed.TightFilm, 26 December: nothing at all where it has not)
     const said = (game: boolean): string => spawnSync('bash', ['-c', `has() { [ "$1 $2" = "tc.Speed.TightFilm Campaign/TheaterSpeed.cpp" ] && ${game}; }\n${line('tight() {')}\nprintf '%s' "base|x$(tight)"`], { encoding: 'utf8' }).stdout;
