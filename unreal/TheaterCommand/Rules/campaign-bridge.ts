@@ -11138,8 +11138,8 @@ function aimsTend(s: Game): void {
   try { layAim(s, me); } catch { /* none is laid this month: the next month tries again */ }
 }
 
-/** How long an aim has, in words: "to the end of August 1940 (12 months left)", this month counted. */
-const aimWhen = (a: { by: number; left: number }): string => `to the end of ${turnToDate(a.by).label} (${a.left <= 1 ? 'this is its last month' : `${a.left} months left`})`;
+/** How long an aim still has, in words, this month counted: "12 months are left." (Its own sentence names the month it ends with: said twice on one card until 26 December 2026.) */
+const aimLeft = (a: { left: number }): string => (a.left <= 1 ? 'This is its last month.' : `${a.left} months are left.`);
 
 /**
  * The row of the chief's list for what he plays for: the goal row where it names a step he can take (a league, a
@@ -11159,7 +11159,7 @@ function aimRow(s: Game, me: Nation, row: TodoRow | null): TodoRow | null {
   return {
     k: 'page:goals', t: t.length <= 34 ? t : 'YOUR NEXT AIM', chore: 1, spare: true, offer: true, ...(s.regions[a.place] && a.title.includes(placeName(s.regions[a.place].name)) ? { place: a.place } : {}), // (an aim of eleven provinces names one of them only for the map)
     said: `your next aim is "${a.title}" (the O key)`,
-    tip: `Your next aim, ${a.title}: ${a.text} ${a.line} It runs ${aimWhen(a)}. An offer, never a duty: nothing is lost by leaving it, and another follows.`,
+    tip: `Your next aim, ${a.title}: ${a.text} ${a.line} ${aimLeft(a)} An offer, never a duty: nothing is lost by leaving it, and another follows.`,
   };
 }
 
@@ -11217,7 +11217,7 @@ function aimSection(s: Game, me: string): Page['sections'][number] | null {
   if (a.state === 'none') return null;
   const won = a.won > 0 ? ` ${a.won === 1 ? 'One aim' : `${upFirst(inWords(a.won))} aims`} won so far.` : '';
   const r = a.place >= 0 ? s.regions[a.place] : undefined;
-  const standing = a.state === 'open' ? `It runs ${aimWhen(a)}.${won}`
+  const standing = a.state === 'open' ? `${aimLeft(a)}${won}`
     : `${a.state === 'won' ? 'Won.' : 'Not taken up: its time ran out, and nothing is lost.'} Another aim follows as your next month opens.${won}`;
   return {
     heading: `NEXT AIM  \u00B7  ${a.title.toUpperCase()}`,
@@ -11233,7 +11233,7 @@ function aimSection(s: Game, me: string): Page['sections'][number] | null {
 function aimCard(s: Game, me: Nation, cap: number): { region: number; zoom: number; turn: number; title: string; text: string } | null {
   const a = aimView(s, me.id);
   if (a.state !== 'open') return null;
-  return { region: a.place >= 0 ? a.place : cap, zoom: 0.4, turn: -6, title: `NEXT AIM  \u00B7  ${a.title.toUpperCase()}`, text: `${a.text} ${a.line} It runs ${aimWhen(a)}. An offer, never a duty: when it is won or its time is up, another follows.` };
+  return { region: a.place >= 0 ? a.place : cap, zoom: 0.4, turn: -6, title: `NEXT AIM  \u00B7  ${a.title.toUpperCase()}`, text: `${a.text} ${a.line} ${aimLeft(a)} An offer, never a duty: when it is won or its time is up, another follows.` };
 }
 
 /** OPTIONS' press and TC.nextAim: the switch is set, an aim is laid at once where it came on, and the note says what stands. */

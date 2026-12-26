@@ -1270,7 +1270,7 @@ export function aimView(g: Game, nat: string): AimView {
   else if (id === 'research') {
     const idle = open && !done ? idleTeams(g, nat) : 0;
     label = `${a.need} research project${a.need === 1 ? '' : 's'} finished`;
-    line = done ? `${n(have)} finished.` : `${n(have)} finished today: one more to come.${idle > 0 ? ` ${idle === 1 ? 'A research team of yours stands' : `${idle} of your research teams stand`} idle: open RESEARCH and give ${idle === 1 ? 'it' : 'them'} work.` : ''}`;
+    line = done ? `${n(have)} finished.` : `${n(have)} finished so far.${idle > 0 ? ` ${idle === 1 ? 'A research team of yours stands' : `${idle} of your research teams stand`} idle: open RESEARCH and give ${idle === 1 ? 'it' : 'them'} work.` : ''}`;
   } else if (id === 'build') {
     const site = open && !done ? buildingWorth(g, nat, clockOf(g, a.row)) : null;
     label = `${a.need} building${a.need === 1 ? '' : 's'} standing in your towns`;
@@ -1292,7 +1292,7 @@ export function aimView(g: Game, nat: string): AimView {
   } else if (id === 'trade') {
     const partner = open && !done ? partnerToday(g, nat) : undefined;
     label = `${a.need} trade agreement${a.need === 1 ? '' : 's'} signed`;
-    line = done ? `${n(have)} signed.` : `${n(have)} signed today: one more to sign.${partner ? ` ${theName(partner, true)} would sign one today: open TRADE AGREEMENTS.` : ''}`;
+    line = done ? `${n(have)} signed.` : `${n(have)} signed so far.${partner ? ` ${theName(partner, true)} would sign one today: open TRADE AGREEMENTS.` : ''}`;
   }
   return {
     state: open ? 'open' : end === 1 ? 'won' : 'left', id, title: w.title, text: w.text, label, done, line, place, laid: a.laid, by: a.by,

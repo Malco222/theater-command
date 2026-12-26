@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 5c8d1aa10 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of a304cb8d4 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -124281,7 +124281,7 @@
     } else if (id === "research") {
       const idle = open5 && !done ? idleTeams(g2, nat) : 0;
       label2 = `${a.need} research project${a.need === 1 ? "" : "s"} finished`;
-      line = done ? `${n(have)} finished.` : `${n(have)} finished today: one more to come.${idle > 0 ? ` ${idle === 1 ? "A research team of yours stands" : `${idle} of your research teams stand`} idle: open RESEARCH and give ${idle === 1 ? "it" : "them"} work.` : ""}`;
+      line = done ? `${n(have)} finished.` : `${n(have)} finished so far.${idle > 0 ? ` ${idle === 1 ? "A research team of yours stands" : `${idle} of your research teams stand`} idle: open RESEARCH and give ${idle === 1 ? "it" : "them"} work.` : ""}`;
     } else if (id === "build") {
       const site = open5 && !done ? buildingWorth(g2, nat, clockOf(g2, a.row)) : null;
       label2 = `${a.need} building${a.need === 1 ? "" : "s"} standing in your towns`;
@@ -124299,7 +124299,7 @@
     } else if (id === "trade") {
       const partner = open5 && !done ? partnerToday(g2, nat) : void 0;
       label2 = `${a.need} trade agreement${a.need === 1 ? "" : "s"} signed`;
-      line = done ? `${n(have)} signed.` : `${n(have)} signed today: one more to sign.${partner ? ` ${theName(partner, true)} would sign one today: open TRADE AGREEMENTS.` : ""}`;
+      line = done ? `${n(have)} signed.` : `${n(have)} signed so far.${partner ? ` ${theName(partner, true)} would sign one today: open TRADE AGREEMENTS.` : ""}`;
     }
     return {
       state: open5 ? "open" : end2 === 1 ? "won" : "left",
@@ -183373,7 +183373,7 @@ ${note5}`;
     } catch {
     }
   }
-  var aimWhen = (a) => `to the end of ${turnToDate(a.by).label} (${a.left <= 1 ? "this is its last month" : `${a.left} months left`})`;
+  var aimLeft = (a) => a.left <= 1 ? "This is its last month." : `${a.left} months are left.`;
   function aimRow(s, me, row5) {
     if (row5 && !/That war is yours to start/.test(row5.tip) || nothingLeftToFight(s, me.id)) return row5;
     const a = aimView(s, me.id);
@@ -183388,7 +183388,7 @@ ${note5}`;
       ...s.regions[a.place] && a.title.includes(placeName(s.regions[a.place].name)) ? { place: a.place } : {},
       // (an aim of eleven provinces names one of them only for the map)
       said: `your next aim is "${a.title}" (the O key)`,
-      tip: `Your next aim, ${a.title}: ${a.text} ${a.line} It runs ${aimWhen(a)}. An offer, never a duty: nothing is lost by leaving it, and another follows.`
+      tip: `Your next aim, ${a.title}: ${a.text} ${a.line} ${aimLeft(a)} An offer, never a duty: nothing is lost by leaving it, and another follows.`
     };
   }
   function todoRoom(rows, fold) {
@@ -183431,7 +183431,7 @@ ${note5}`;
     if (a.state === "none") return null;
     const won = a.won > 0 ? ` ${a.won === 1 ? "One aim" : `${upFirst14(inWords5(a.won))} aims`} won so far.` : "";
     const r = a.place >= 0 ? s.regions[a.place] : void 0;
-    const standing12 = a.state === "open" ? `It runs ${aimWhen(a)}.${won}` : `${a.state === "won" ? "Won." : "Not taken up: its time ran out, and nothing is lost."} Another aim follows as your next month opens.${won}`;
+    const standing12 = a.state === "open" ? `${aimLeft(a)}${won}` : `${a.state === "won" ? "Won." : "Not taken up: its time ran out, and nothing is lost."} Another aim follows as your next month opens.${won}`;
     return {
       heading: `NEXT AIM  ·  ${a.title.toUpperCase()}`,
       text: `${a.text}${a.state === "open" ? "\nAn offer, never a duty: nothing is lost by leaving it, and another follows." : ""}
@@ -183447,7 +183447,7 @@ ${standing12}`,
   function aimCard(s, me, cap27) {
     const a = aimView(s, me.id);
     if (a.state !== "open") return null;
-    return { region: a.place >= 0 ? a.place : cap27, zoom: 0.4, turn: -6, title: `NEXT AIM  ·  ${a.title.toUpperCase()}`, text: `${a.text} ${a.line} It runs ${aimWhen(a)}. An offer, never a duty: when it is won or its time is up, another follows.` };
+    return { region: a.place >= 0 ? a.place : cap27, zoom: 0.4, turn: -6, title: `NEXT AIM  ·  ${a.title.toUpperCase()}`, text: `${a.text} ${a.line} ${aimLeft(a)} An offer, never a duty: when it is won or its time is up, another follows.` };
   }
   function nextAimRule(s, on2) {
     const ok4 = setNextAim(s, on2);
