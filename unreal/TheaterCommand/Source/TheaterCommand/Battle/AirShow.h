@@ -284,6 +284,9 @@ namespace AirShow
 		            //   (MarkGunBase plus the piece's id), At (its muzzle), Aim (where it is laid: short of the lead), Vel
 		            //   (none: it stands), What (the kit's air_guns row, cannon20), Rate (rounds a minute), Mv; a GunStop with
 		            //   its Key when the burst ends
+		Tear,       // (Show::SetCrashes) two aircraft tearing at one another, some times a second while they do: Key (the one
+		            //   struck), At (where they touch), Normal (off her, toward the one that struck her), Vel (the two of them
+		            //   in the mean), Size (metres across, what is torn there), Text "wing" or "body" (what of hers it is)
 	};
 	/** The column's light flak streams' keys (MarkGun): above every aircraft's guns' (a craft's key times 64) and below
 	 * the ships' streams (ShipGuns::StreamBase, 1 << 27), so a MarkGun key is never a ship's (ShipGuns::IsStream). */
@@ -1874,6 +1877,7 @@ namespace AirShow
 			Vec Blow, NearWhere, First; // (First: where, about her middle, her own axes)
 			double Hard = 0.0, Has = 0.0; // (as they touched: how fast, m/s, and with how much, joules)
 			double Nearest = 1e9, NearAt = 0.25;
+			double Told = -1e9; // (how long touching when its tearing was last told, FxKind::Tear)
 			int NearZone = 4;
 			// (a piece: how far it has been moved over from the way it was laid on, and how fast it goes over)
 			Vec Over, OverVel;

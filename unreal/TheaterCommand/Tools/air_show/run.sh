@@ -1217,6 +1217,28 @@ for C in "$CXX" clang++; do
     STATUS=1
   fi
 done
+# ---- Rough air (AIR-SCENE.md item 204, release 2, 26 December 2026; the row flyRoughAir; Brian's "make it more realistic, and
+# dramatic battles"). air_rough_test: the law (the gusts stand in the air, a burst brings up the wing over it, she is fought back
+# level, never more of it than there is room for, what is hers stays on her); over every recorded raid, the bombers ride by what
+# can be seen, no two are brought nearer than there is room for and nobody jumps; and the scene's side, read from its source. Four
+# raids at a time, half a minute with each compiler (clang++ too where it is). ----
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+    "$HERE/air_rough_test.cpp" "$SRC/Battle/AirRough.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Battle/AirLand.cpp" "$SRC/Battle/AirLandClimate.cpp" "$SRC/Battle/LandJson.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+    -o "$OUT/air_rough_test" -pthread; then echo "FAIL: air_rough_test does not build with $C"; STATUS=1; continue; fi
+  rm -f "$OUT"/air_rough_test*.txt
+  if "$OUT/air_rough_test" --source "$SRC" > "$OUT/air_rough_test-source.txt" && "$OUT/air_rough_test" > "$OUT/air_rough_test-law.txt" \
+    && for R in "$ROOT"/Content/Data/AirBattles/{bremen-b17,oahu,midway-fleet}.json "$HERE"/data/{collide/bremen,grand/bremen-48,bremen-b17-1944,bremen-b17-typical,he111-1940,lancaster-1944,lancaster-day,leo-1940,raid-busy}.json; do
+         printf '%s\0%s\0' "$R" "$OUT/air_rough_test-$(basename "$R" .json).txt"
+       done | xargs -0 -n 2 -P 4 bash -c '"$0" "$1" > "$2"' "$OUT/air_rough_test"; then
+    echo "pass: rough air ($C)"
+  else
+    echo "FAIL: rough air ($C; $OUT/air_rough_test*.txt):"
+    grep -h "FAIL" "$OUT"/air_rough_test*.txt || true
+    STATUS=1
+  fi
+done
 # ---- Ships are struck as the bombs land (AIR-SCENE.md item 148, release 2, 24 December 2026; the row flyShipStruck,
 # AirShow::Show::SetShipStruck). air_ship_struck_test, over every recorded battle played as the scene plays it with the row
 # off and on: each hit of a dive strike in the frame its bomb comes down on that ship, the misses in the sea clear of every
@@ -1520,8 +1542,9 @@ done
 # ---- One going down that hits another (AIR-SCENE.md item 199, release 2, 25 December 2026; the row flyCrashes; Brian: "if a
 # plane is spiring out of of formation and going down it can hit and take down another plane", "have the other planes aware and
 # try to avoid if possible"). air_collide_test, over a raid whose rules had the switch on: every bomber struck is seen to be, the
-# others get out of the way as heavy bombers can, and with the row off none of it; the scene's side, read from its source; and
-# air_box_apart_test with the row on: nobody else comes near. About 40 seconds. Built and run with clang++ too where it is. ----
+# others get out of the way as heavy bombers can, two bombers are thrown well clear of each other and their tearing is told, and
+# with the row off none of it; the scene's side, read from its source; and air_box_apart_test with the row on: nobody else comes
+# near. About 50 seconds. Built and run with clang++ too where it is. ----
 for C in "$CXX" clang++; do
   command -v "$C" > /dev/null 2>&1 || continue
   OK=1
@@ -1531,7 +1554,9 @@ for C in "$CXX" clang++; do
       -o "$OUT/$T.collide" -pthread || { echo "FAIL: $T does not build with $C"; OK=0; }
   done
   if [ "$OK" = 0 ]; then STATUS=1; continue; fi
+  # (by other dice too, 15: there a bomber comes down on a wing and a fighter goes into the middle of one)
   if "$OUT/air_collide_test.collide" "$HERE/data/collide/bremen.json" > "$OUT/air_collide_test.txt" && "$OUT/air_collide_test.collide" --source "$SRC" >> "$OUT/air_collide_test.txt" \
+    && AIR_COLLIDE_SEED=15 AIR_COLLIDE_ONLY=1 "$OUT/air_collide_test.collide" "$HERE/data/collide/bremen.json" >> "$OUT/air_collide_test.txt" \
     && AIR_APART_CRASH=1 AIR_APART_MODELS="$ROOT/Content/Models" "$OUT/air_box_apart_test.collide" "$HERE/data/collide/bremen.json" mac >> "$OUT/air_collide_test.txt"; then
     echo "pass: one going down that hits another ($C)"
   else
