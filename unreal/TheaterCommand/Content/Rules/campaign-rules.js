@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 83545d171 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 1d690919c 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -79578,14 +79578,14 @@
   function lettersArrive(g2) {
     const B3 = g2.council, me = g2.human;
     if (!meetingOn(g2) || !me || !B3?.letters?.length) return;
-    const news3 = (l, text, head) => {
+    const news3 = (l, text, head, place4 = false) => {
       const was = theWords(`A letter from ${The2(g2, l.nat)}`);
       for (let i = g2.headlines.length - 1; i >= 0 && g2.headlines[i].turn >= g2.turn - 1; i--) {
         const h = g2.headlines[i];
         if (h.nat !== l.nat || h.head !== was) continue;
         h.text = theWords(text);
         if (head) h.head = theWords(head);
-        delete h.region;
+        if (!place4) delete h.region;
         break;
       }
     };
@@ -79600,7 +79600,10 @@
         continue;
       }
       const gone = askGone(g2, l);
-      if (!gone) continue;
+      if (!gone) {
+        news3(l, `${Name2(g2, l.nat)} writes to you: "${letterWords(g2, l)}" Answer it under DIPLOMACY.`, void 0, true);
+        continue;
+      }
       let ask = null;
       if (l.call && placeGone(g2, l)) ask = callAnew(g2, l);
       else if (l.due && placeGone(g2, l)) {
