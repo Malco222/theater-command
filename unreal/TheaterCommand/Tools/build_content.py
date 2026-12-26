@@ -3250,9 +3250,11 @@ float LrWay = Lr.Way(LrNear);
 float LrSharp = exp2(View.MaterialTextureMipBias);
 float2 LrStepX = ddx(LrWhere);
 float2 LrStepY = ddy(LrWhere);
+// (a picture only where something is read of it: the long grass its blades, a worked field its rows)
+LgRead = float4(0.5f, 0.5f, 0.5f, 0.5f);
 if (Lr.Grown(LrNear) > 0.5f)
 	LgRead = LrSward.SampleGrad(LrSwardSampler, LrWhere.yx / 32.0f, LrStepX.yx * (LrSharp / 32.0f), LrStepY.yx * (LrSharp / 32.0f));
-else
+else if (Lr.Rowed(LrNear) > 0.5f)
 	LgRead = LrRows.SampleGrad(LrRowsSampler, Lr.Turned(LrWay, LrWhere.y, LrWhere.x),
 		Lr.Turned(LrWay, LrStepX.y, LrStepX.x) * LrSharp, Lr.Turned(LrWay, LrStepY.y, LrStepY.x) * LrSharp);
 // (the fields' plain tones there; and how far inside the map it is, metres: LandField::Ground's RimFrom and RimOver)

@@ -1,8 +1,9 @@
-// The paint of houses, garden walls and ruins in a land battle (Battle/LandWallInk.inl) and the sea's light on the ships' steel
-// (Battle/ShipSeaInk.inl) work out at a point only what shows there: no slates on a wall of plaster, no wet up at a mast's head. It is
-// stepped over behind an "if" that asks for the very case in which it comes to nothing, so the picture is the same;
-// Tools/land_field/same_wall.sh and Tools/ship_plate/same_sea.sh lay an older text beside the one in the tree and say so. Held here is
-// what a point costs: whoever adds to a look adds it behind its own "if", or raises the figure knowingly.
+// The two paints that a land battle's picture is mostly made of, the ground's (Battle/LandRowsChip.inl) and that of houses, garden
+// walls and ruins (Battle/LandWallInk.inl), and the sea's light on the ships' steel (Battle/ShipSeaInk.inl) work out at a point only
+// what shows there: no rows where no crop stands, no drops' rings too far off to be seen, no slates on a wall of plaster, no wet up at
+// a mast's head. It is stepped over behind an "if" that asks for the very case in which it comes to nothing, so the picture is the
+// same; Tools/land_field/same_ground.sh, same_wall.sh and Tools/ship_plate/same_sea.sh lay an older text beside the one in the tree and
+// say so. Held here is what a point costs: whoever adds to a look adds it behind its own "if", or raises the figure knowingly.
 // @ts-ignore (node's own module: the test runs a tool of the 3D game's from the tree)
 import { spawnSync } from 'node:child_process';
 // @ts-ignore (node's own module: the test reads the 3D game's sources from the tree)
@@ -11,8 +12,9 @@ import { describe, expect, it } from 'vitest';
 
 const project = 'unreal/TheaterCommand';
 const battle = `${project}/Source/TheaterCommand/Battle`;
+const rows = readFileSync(`${battle}/LandRowsChip.inl`, 'utf8');
 const walls = readFileSync(`${battle}/LandWallInk.inl`, 'utf8');
-const ship = readFileSync(`${battle}/ShipSeaInk.inl`, 'utf8');
+const content = readFileSync(`${project}/Tools/build_content.py`, 'utf8');
 const compiler = spawnSync('g++', ['--version']).status === 0;
 /** The tool's table with the tree's own text on both sides: what a point costs, by what lies there. */
 const table = (tool: string, ink: string, numbers: RegExp): Map<string, number[]> => {
@@ -27,6 +29,18 @@ const table = (tool: string, ink: string, numbers: RegExp): Map<string, number[]
 };
 
 describe('the paint of a battle works out what shows', () => {
+  it.runIf(compiler)('on the ground: rows only where rows are, rain only where it can be seen', () => {
+    // (the ground, its rows, the rain on it, each on the whole over near and far; and all three at 2 cm a pixel)
+    const cost = table('land_field/same_ground.sh', 'LandRowsChip.inl', />\s*(\d+)/g);
+    expect(cost.size).toBeGreaterThan(15);
+    for (const bare of ['short grass', 'a street', 'a lane', 'desert']) expect(cost.get(bare)?.[1], bare).toBeLessThan(120);
+    for (const [ground, [, , rain]] of cost) expect(rain, ground).toBeLessThan(1000);
+    expect(cost.get('short grass')?.[3]).toBeLessThan(950);
+    // (clods, and a street's grit, only where a point of the screen can hold one)
+    expect(cost.get('ploughed land')?.[0]).toBeLessThan(340);
+    for (const [ground, [, , , all]] of cost) expect(all, ground).toBeLessThan(1700);
+  }, 60000);
+
   it.runIf(compiler)("on a wall: what it is made of, and not the other kinds'", () => {
     const sums = table('land_field/same_wall.sh', 'LandWallInk.inl', />\s*(\d+), [\d.]+/g);
     const pictures = table('land_field/same_wall.sh', 'LandWallInk.inl', />\s*\d+, ([\d.]+)/g);
@@ -47,8 +61,11 @@ describe('the paint of a battle works out what shows', () => {
     expect(cost.size).toBe(3);
   }, 60000);
 
-  it('and a picture read behind an "if" is told its own slopes', () => {
-    // (the chip cannot take them there from the points beside it)
-    for (const text of [walls, ship]) expect(text.replace(/\/\/[^\n]*/g, '')).not.toMatch(/\.Sample\(/);
+  it('and the ground reads the picture of rows only where the text asks for it', () => {
+    expect(rows).toMatch(/float Rowed\(float4 Near\)/);
+    const glue = content.slice(content.indexOf('def _land_ground_text'), content.indexOf('\ndef ', content.indexOf('def _land_ground_text') + 10));
+    expect(glue).toMatch(/else if \(Lr\.Rowed\(LrNear\) > 0\.5f\)/);
+    // (a picture read behind an "if" is told its own slopes: the chip cannot take them there from the points beside it)
+    for (const text of [rows, walls, glue]) expect(text.replace(/\/\/[^\n]*/g, '')).not.toMatch(/\.Sample\(/);
   });
 });
