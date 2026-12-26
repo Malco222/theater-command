@@ -8,7 +8,8 @@
 // Both are read, not reckoned: the price is paid in a copy of the game, and the books and the other enemies' prices
 // are asked of the copy. Nothing in the game in hand is changed. PEACE TALKS asks it for each price as the page opens.
 import { CEDE } from './cedepeace';
-import { parleyPay, parleyPrices, type ParleyNames } from './parley';
+import { lookAt, looking } from './look';
+import { parleyPaid, parleyPrices, type ParleyNames } from './parley';
 import { stores } from './resources';
 import { Rng } from '../core/rng';
 import type { Game } from './types';
@@ -16,51 +17,61 @@ import type { Game } from './types';
 /** Parts of the game that a peace adds to or replaces and never changes in place: the copy has its own list of the same things. */
 const SAME = new Set<string>(['rng', 'capDist', 'supply', 'reach', 'land', 'reports', 'stories', 'intel', 'airReports', 'generals', 'shoreReports', 'seaReports', 'headlines', 'scars', 'wrecks']);
 
-/** A copy of the game to try something in: its corps, provinces, countries, fleets, air groups and marks are its own, with the same ties between them; the map's outlines and the old reports are the game's own. */
-export function tryOut(g: Game): Game {
-  const seen = new Map<object, object>();
-  for (const r of g.regions) for (const o of [r.nb, r.polys, r.seas]) if (o) seen.set(o, o);
-  const copy = (o: unknown): unknown => {
-    if (o === null || typeof o !== 'object') return o;
-    const was = seen.get(o);
-    if (was) return was;
-    if (Array.isArray(o)) {
-      const a: unknown[] = [];
-      seen.set(o, a);
-      for (const x of o) a.push(copy(x));
-      return a;
-    }
-    if (ArrayBuffer.isView(o)) return o;
-    const out: Record<string, unknown> = {};
-    seen.set(o, out);
-    for (const k of Object.keys(o)) out[k] = copy((o as Record<string, unknown>)[k]);
-    return out;
+/**
+ * Copies of the game to try something in, one for each asking: its corps, provinces, countries, fleets, air groups and
+ * marks are the copy's own, with the same ties between them; the map's outlines and the old reports are the game's own.
+ * (Speed, 26 December 2026: seven enemies that each name a price are seven copies as one page opens. What there is to
+ * copy, and what lies in what, is looked up once, as the first is asked for; so they are asked for while nothing in the
+ * game moves.)
+ */
+export function copiesOf(g: Game): () => Game {
+  type Bag = Record<string | number, unknown>;
+  // Every thing the copy has of its own, the game itself first, and for each that lies in another: in which, where, and which it is.
+  const things: object[] = [], into: number[] = [], at: (string | number)[] = [], which: number[] = [];
+  const met = new Map<object, number>();
+  for (const r of g.regions) for (const o of [r.nb, r.polys, r.seas]) if (o) met.set(o, -1);
+  const meet = (o: object): number => {
+    const was = met.get(o);
+    if (was !== undefined) return was;
+    if (ArrayBuffer.isView(o)) return -1;
+    const n = things.push(o) - 1;
+    met.set(o, n);
+    const tie = (k: string | number, v: unknown): void => {
+      if (v === null || typeof v !== 'object') return;
+      const i = meet(v);
+      if (i >= 0) { into.push(n); at.push(k); which.push(i); }
+    };
+    if (Array.isArray(o)) for (let i = 0; i < o.length; i++) tie(i, o[i]);
+    else for (const k of Object.keys(o)) if (o !== g || !SAME.has(k)) tie(k, (o as Bag)[k]);
+    return n;
   };
-  const twin: Record<string, unknown> = {};
-  seen.set(g, twin);
-  for (const [k, v] of Object.entries(g)) twin[k] = !SAME.has(k) ? copy(v) : Array.isArray(v) ? [...v] : v && typeof v === 'object' ? { ...v } : v;
-  twin.rng = new Rng(g.rng.state);
-  return twin as unknown as Game;
+  meet(g);
+  return () => {
+    const own = things.map((o): Bag => (Array.isArray(o) ? [...o] as unknown as Bag : { ...o } as Bag));
+    for (let i = 0; i < into.length; i++) own[into[i]][at[i]] = own[which[i]];
+    const twin = own[0];
+    for (const k of SAME) { const v = twin[k]; if (v !== null && typeof v === 'object') twin[k] = Array.isArray(v) ? [...v] : { ...v }; }
+    twin.rng = new Rng(g.rng.state);
+    return twin as unknown as Game;
+  };
 }
+/** One such copy. */
+export const tryOut = (g: Game): Game => copiesOf(g)();
 
 /** What one price paid leaves him with: a sentence on his oil and one on his supplies where they change, and one on who still names a price. `less`: of the first two, those that leave his forces or his people a good deal shorter. */
 export interface AfterPaying { oil: string; sup: string; less: string[]; others: string }
 
 const fill = (t: string, v: Record<string, string | number>): string => t.replace(/\{(\w+)\}/g, (_, k: string) => String(v[k] ?? ''));
 
-/** The game with y's price of today paid: null where it names none. */
-function paid(g: Game, y: string): Game | null {
-  const h = tryOut(g);
-  return parleyPay(h, y, true, false).ok ? h : null;
-}
-
 /** `now`: what each enemy asks today (parleyPrices). `listed`: how a list of countries is written, "Britain and America" (`start`: at a sentence's opening). Null where y names no price today, and where its peace moves no ground (nothing of his changes by it). */
 export function afterPaying(g: Game, y: string, now: ParleyNames[], listed: (nats: string[], start: boolean) => string): AfterPaying | null {
   const me = g.human, mine = now.find((p) => p.nat === y);
   if (!me || !mine?.moves) return null;
-  const h = paid(g, y);
+  const L = lookAt(g), h = parleyPaid(g, y, L ? L.once('copies', () => copiesOf(g)) : copiesOf(g));
   if (!h) return null;
-  const T = CEDE.says, was = stores(g, me), is = stores(h, me);
+  const T = CEDE.says, was = stores(g, me);
+  // (Nothing in the copy moves any more: what its books and its prices are read from is worked out once.)
+  const { is, then } = looking(h, () => ({ is: stores(h, me), then: parleyPrices(h, now.filter((p) => p.moves || !p.named).map((p) => p.nat)) }));
   const less: string[] = [];
   const book = (good: 'oil' | 'sup'): string => {
     if (!was || !is) return '';
@@ -77,7 +88,7 @@ export function afterPaying(g: Game, y: string, now: ParleyNames[], listed: (nat
   };
   const oil = book('oil'), sup = book('sup');
   // (Who names a price today, or could be paid after it: the ones that sign with y, and the peaces that cost him no ground, are left out.)
-  const then = parleyPrices(h, now.filter((p) => p.moves || !p.named).map((p) => p.nat)), after = new Map(then.map((p) => [p.nat, p]));
+  const after = new Map(then.map((p) => [p.nat, p]));
   const rest = now.filter((p) => p.nat !== y && p.named && p.moves && after.has(p.nat));
   const lost = rest.filter((p) => !after.get(p.nat)!.named).map((p) => p.nat);
   const other = rest.filter((p) => after.get(p.nat)!.named && after.get(p.nat)!.gives !== p.gives).map((p) => p.nat);

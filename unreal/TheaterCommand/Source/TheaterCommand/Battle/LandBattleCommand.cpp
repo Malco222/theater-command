@@ -1262,7 +1262,7 @@ void ALandBattle::GeneralRelease(const FVector2D& Pixel, int32 Button, bool bShi
 		if (!bFire)
 		{
 			// (for the after card, row `nexttime`: what stood by his pointer as he sent them)
-			G.Attacks.Took(Hand, Foe, G.OddsFoe == Foe ? G.Odds.Now() : nullptr);
+			G.Attacks.Took(Hand, Foe, G.OddsFoe == Foe ? G.Odds.Now() : nullptr, S.Battle);
 		}
 		GiveGeneral(WideOf(Command), bFire ? TEXT("fire") : TEXT("attack"), Foe, TArray<FVector2D>(), Target ? Target->X : X, Target ? Target->Y : Y);
 		G.Armed.clear();

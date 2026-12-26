@@ -6,6 +6,7 @@
 // hands the answers over (LandBattleCommand.cpp, LandBattleLive.cpp), SLandBattleScreen draws it, on the enemy's own card
 // where that is up, Tools/land_live/odds.sh holds it.
 
+#include <functional>
 #include <map>
 #include <string>
 #include <utility>
@@ -79,14 +80,17 @@ namespace LandOdds
 	class Ledger
 	{
 	public:
-		/** He sends Hand at Foe; Said is what stood by his pointer then, null where nothing did (the answer still out, or more
-		 * units than the rules speak of). */
-		void Took(const std::vector<int>& Hand, int Foe, const Read* Said);
+		/** He sends Hand at Foe at a battle time; Said is what stood by his pointer then, null where nothing did (the answer
+		 * still out, or more units than the rules speak of). */
+		void Took(const std::vector<int>& Hand, int Foe, const Read* Said, double Battle = 0.0);
 		/** The rules' word on that pair: it fills in an attack sent before the answer was there, and changes no other. */
 		void Heard(const std::vector<int>& Hand, int Foe, const Read& Said);
+		/** Whether one of Hand met Foe after a battle time (LandHudWords::Met). An order he changed a second later, or that was
+		 * still on the march when the day ended, is no attack that went in; none given, every order counts. */
+		using Went = std::function<bool(const std::vector<int>& Hand, int Foe, double Since)>;
 		/** How many attacks he sent in, and how many of them where the pointer said COSTLY or A BAD TRADE. */
-		int Sent() const { return static_cast<int>(Attacks.size()); }
-		int Bad() const;
+		int Sent(const Went& Met = nullptr) const;
+		int Bad(const Went& Met = nullptr) const;
 
 	private:
 		using Pair = std::pair<std::vector<int>, int>;
@@ -94,6 +98,7 @@ namespace LandOdds
 		{
 			bool bTold = false;
 			Word Said = Word::Even;
+			double At = 0.0;
 		};
 		static Pair PairOf(std::vector<int> Hand, int Foe);
 		std::map<Pair, Attack> Attacks;

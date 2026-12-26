@@ -639,6 +639,16 @@ namespace SeaSailors
 		return R && RoundAlong(*R, Long(K, A), Time, Out);
 	}
 
+	double JumpHeight(double High, double Since)
+	{
+		return High + 0.8 * Since - 4.905 * Since * Since;
+	}
+
+	double JumpLasts(double High)
+	{
+		return (0.8 + std::sqrt(0.64 + 19.62 * std::max(0.0, High))) / 9.81;
+	}
+
 	Placed Crew::Place(int K, const SeaShow::ManOut& M, const Aboard& Where, double Now, double LandedAt) const
 	{
 		using SeaShow::Swim;
@@ -658,10 +668,26 @@ namespace SeaSailors
 		switch (M.Doing)
 		{
 		case Swim::Jump:
-			// (falling feet first, the root under his feet as the show drops him)
-			Loop(Act::Fall, M.Since);
+		{
+			// (the root under his feet as he drops. Off the rail in a stride and then feet first, as men were drilled; or his legs
+			// still going all the way down; or straight down from the first. No two are at the same moment of it, face quite the
+			// same way or lean alike, and a man leans more the farther he has fallen: a row of men all in one pose reads as dolls)
+			const double How = Phase01(M.Look, 11);
+			if (Has(K, Act::Run) && (How < 0.4 || (How < 0.8 && M.Since < 0.3)))
+			{
+				Loop(Act::Run, Own * Long(K, Act::Run) + 0.8 * M.Since);
+			}
+			else
+			{
+				Loop(Act::Fall, Own * Long(K, Act::Fall) + M.Since);
+			}
+			const double Fallen = std::clamp(M.Since / std::max(0.5, JumpLasts(M.Drop)), 0.0, 1.0);
+			P.Lean = (Phase01(M.Look, 12) * 2.0 - 0.9) * 0.27 * Fallen;
+			P.Tilt = (Phase01(M.Look, 13) * 2.0 - 1.0) * 0.2 * Fallen;
+			P.Heading += (Phase01(M.Look, 14) - 0.5) * 0.9;
 			P.Z = M.At.Z;
 			break;
+		}
 		case Swim::Climb:
 			// (up the net, his hands and feet keeping time with how far up her side he is)
 			Loop(Act::Climb, M.At.Z / 0.45 * Long(K, Act::Climb));

@@ -139,16 +139,19 @@ namespace LandOdds
 		return { std::move(Hand), Foe };
 	}
 
-	void Ledger::Took(const std::vector<int>& Hand, int Foe, const Read* Said)
+	void Ledger::Took(const std::vector<int>& Hand, int Foe, const Read* Said, double Battle)
 	{
 		if (Hand.empty() || Foe < 0)
 		{
 			return;
 		}
-		Attack& One = Attacks[PairOf(Hand, Foe)];
+		const auto [It, bNew] = Attacks.try_emplace(PairOf(Hand, Foe));
+		Attack& One = It->second;
+		if (bNew) One.At = Battle;
 		if (Said && !One.bTold)
 		{
-			One = { true, Said->Says };
+			One.bTold = true;
+			One.Said = Said->Says;
 		}
 	}
 
@@ -157,14 +160,22 @@ namespace LandOdds
 		const auto It = Attacks.find(PairOf(Hand, Foe));
 		if (It != Attacks.end() && !It->second.bTold)
 		{
-			It->second = { true, Said.Says };
+			It->second.bTold = true;
+			It->second.Said = Said.Says;
 		}
 	}
 
-	int Ledger::Bad() const
+	int Ledger::Sent(const Went& Met) const
 	{
-		return static_cast<int>(std::count_if(Attacks.begin(), Attacks.end(), [](const auto& One) {
-			return One.second.bTold && (One.second.Said == Word::Costly || One.second.Said == Word::Dear);
+		return static_cast<int>(std::count_if(Attacks.begin(), Attacks.end(), [&Met](const auto& One) {
+			return !Met || Met(One.first.first, One.first.second, One.second.At);
+		}));
+	}
+
+	int Ledger::Bad(const Went& Met) const
+	{
+		return static_cast<int>(std::count_if(Attacks.begin(), Attacks.end(), [&Met](const auto& One) {
+			return One.second.bTold && (One.second.Said == Word::Costly || One.second.Said == Word::Dear) && (!Met || Met(One.first.first, One.first.second, One.second.At));
 		}));
 	}
 }

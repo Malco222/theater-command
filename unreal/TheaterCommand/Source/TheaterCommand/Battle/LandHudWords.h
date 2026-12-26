@@ -25,10 +25,14 @@ namespace LandHudWords
 		bool bLast = false;
 		/** His own army is near breaking: amber as well, and it stays until it is mended or over. */
 		bool bNear = false;
+		/** The enemy's army is near breaking (both may be). */
+		bool bTheirsNear = false;
 		/** The battle over: 1 he holds the field, -1 the enemy does, and the two words above say how it ended; 0 before. */
 		int Won = 0;
 		/** The task and the time as the screen writes them, with the kit's dot between. */
 		std::string Line() const;
+		/** It must be seen: an army near breaking, or the last minute. */
+		bool IsUrgent() const { return Won == 0 && (bLast || bNear || bTheirsNear); }
 	};
 
 	/**
@@ -37,7 +41,8 @@ namespace LandHudWords
 	 * bFallingBack: ALL FALL BACK has been given. Once the battle shown has reached its end the line says how it was
 	 * decided, for the seconds before the result's card; the rules know the end sooner, and nothing tells it early.
 	 * BreakOwn, BreakEnemy: how full the two bars over it stand (0 to 1). From NearAt on the line says which army is near
-	 * breaking for as long as it is: the dispatch that says so is gone after nine seconds, and the last eleven before an
+	 * breaking for as long as it is, and of his own why, as the rules' warning has it (HEAVY LOSSES, UNITS RUNNING: at Voronezh
+	 * every card said WINNING, and his army quit of the losses nobody had spoken of): the dispatch that says so is gone after nine seconds, and the last eleven before an
 	 * army broke read BREAK THEIR ARMY (the land testers, 26 December 2026).
 	 */
 	Aim AimAt(const LandFeed::Recording& Rec, double Battle, bool bFallingBack, double BreakOwn = 0.0, double BreakEnemy = 0.0);
@@ -93,6 +98,9 @@ namespace LandHudWords
 		std::string Word;
 		/** It ended the day badly or took no part: the screen writes its word in the darker ink. */
 		bool bMarked = false;
+		/** A line of its own in an army too big for all: it fled, wavered or was hit hard. Nineteen NEVER FIRED of 22 lines
+		 * told nothing (Brabant); they are counted under the list. */
+		bool bStory = false;
 		bool bBest = false;
 	};
 
@@ -113,7 +121,8 @@ namespace LandHudWords
 	 * The day of a battle that is over, for the side Me commanded. A unit's harm is its share of the men and tanks that fell
 	 * in each block it fired on (the rounds the recording stamps), weighed by what that block lost; the losses are the
 	 * rules' own. Nothing is guessed: a tip names only what the recording shows, or what he ordered: Attacks he sent in,
-	 * Against of them where his pointer said COSTLY or A BAD TRADE (0 and 0 without the row `nexttime`).
+	 * Against of them where his pointer said COSTLY or A BAD TRADE (0 and 0 without the row `nexttime`). And it blames him
+	 * for no unit he never led: a day his staff fought alone gets a word on how to lead one.
 	 */
 	Day DayOf(const LandFeed::Recording& Rec, int Attacks = 0, int Against = 0);
 
@@ -135,10 +144,14 @@ namespace LandHudWords
 
 	/**
 	 * The list for a card with room for so many of his units: all of them where they fit; else those with something to tell
-	 * (the one that did the most, those that ended the day badly or took no part, the worst off first), and one line for the
-	 * others. An army of 68 had no list at all, for all of it would not go in.
+	 * (the one that did the most, those that fled, wavered or were hit hard, the worst off first), and one line for the
+	 * others, counted ("19 never fired. 46 were steady to the end."). An army of 68 had no list at all, for all of it would
+	 * not go in.
 	 */
 	Roll RollOf(const Day& Of, size_t Room);
+
+	/** Whether one of his units Hand was in a fight with the enemy unit Foe after a battle time (for LandOdds::Ledger). */
+	bool Met(const LandFeed::Recording& Rec, const std::vector<int>& Hand, int Foe, double Since);
 
 	/** Whether an after line only tells both sides' losses, which the day's numbers say already. */
 	bool TellsLossesOnly(const std::string& Line);

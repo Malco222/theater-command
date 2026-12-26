@@ -77,6 +77,8 @@ export class Counsel {
   /** The copy the look under way is thought through on, and when it was taken. */
   private at: LandBattle | null = null;
   private lookAt = -Infinity;
+  /** When an opening on offer was last held against his pointer's word. */
+  private askedAt = -Infinity;
   private tries: Try[] = [];
   /** Left alone, by set of dice; and the copies as they stand at the moment the order goes, for up to there nothing differs. */
   private base: number[] = [];
@@ -111,10 +113,22 @@ export class Counsel {
 
   private drop(): void { this.at = null; this.run = null; this.jobs = []; this.tries = []; this.base = []; this.alone = []; this.again = false; }
 
-  /** An opening is offered while it is one: in time, both blocks standing, the enemy in sight, his block still free. */
+  /**
+   * An opening is offered while it is one: in time, both blocks standing, the enemy in sight, his block still free, and
+   * (asked once a battle second) his own pointer not calling it a bad trade by now: 5 of 34 offers turned so before their
+   * fifteen seconds were up (the land testers, 26 December 2026).
+   */
   private keep(b: LandBattle): void {
     const o = this.opening;
-    if (o && (b.t > o.until || !this.holds(b, o.unit, o.target))) this.opening = null;
+    if (!o) return;
+    const asks = b.t - this.askedAt >= 1;
+    if (asks) this.askedAt = b.t;
+    if (b.t > o.until || !this.holds(b, o.unit, o.target) || (asks && !this.said(b, o.unit, o.target))) this.opening = null;
+  }
+  /** His pointer's word on that attack now, where it is one the staff may point out. */
+  private said(b: LandBattle, unit: number, target: number): OutlookWord | undefined {
+    const word = outlook(b, [unit], target, this.me)?.word;
+    return word && COUNSEL.words.includes(word) ? word : undefined;
   }
   private holds(b: LandBattle, unit: number, target: number): boolean {
     return free(b, this.me).some((u) => u.id === unit) && foesOf(b, this.me).some((e) => e.id === target);
@@ -130,8 +144,7 @@ export class Counsel {
       for (const { e, d } of by) {
         // (what it is doing already is no news)
         if (u.order?.kind === 'attack' && u.order.target === e.id && u.engaged === e.id) continue;
-        const word = outlook(b, [u.id], e.id, this.me)?.word;
-        if (!word || !COUNSEL.words.includes(word)) continue;
+        if (!this.said(b, u.id, e.id)) continue;
         likely.push({ unit: u.id, target: e.id, far: d - (e.engaged !== undefined && e.engaged !== u.id ? COUNSEL.shared : 0) });
       }
     }
@@ -186,10 +199,14 @@ export class Counsel {
     const best = this.tries.map((t) => ({ ...t, gain: t.sum / t.n })).sort((x, y) => y.gain - x.gain)[0];
     this.drop();
     if (!best || best.gain <= COUNSEL.least || !this.holds(b, best.unit, best.target)) return;
+    // (the thinking took its seconds: what looked good then may be COSTLY by his own pointer now)
+    const word = this.said(b, best.unit, best.target);
+    if (!word) return;
+    this.askedAt = b.t;
     const u = b.unit(best.unit)!, e = b.unit(best.target)!, other = b.units.find((x) => x.side === this.me && x !== u && stands(x) && x.kind !== 'art' && !x.team && (e.engaged === x.id || x.engaged === e.id));
     const from = (x: LandUnit): string => aspectOf(e.face, e.x, e.y, x.x, x.y), side = !!other && from(other) === 'front' && from(u) !== 'front';
     const apart = !b.units.some((x) => x !== e && x.side === e.side && stands(x) && b.known(x) && !x.hid && x.kind !== 'art' && dist(x.x, x.y, e.x, e.y) < COUNSEL.near);
-    const why: OpeningWhy = e.state === 'wavering' ? 'wavering' : side ? 'flank' : other ? 'held' : apart ? 'apart' : 'near', word = outlook(b, [u.id], e.id, this.me)?.word;
-    this.opening = { n: ++this.told, t: b.t, until: b.t + COUNSEL.offered, unit: u.id, target: e.id, ...(other ? { by: other.id } : {}), why, ...(word ? { word } : {}) };
+    const why: OpeningWhy = e.state === 'wavering' ? 'wavering' : side ? 'flank' : other ? 'held' : apart ? 'apart' : 'near';
+    this.opening = { n: ++this.told, t: b.t, until: b.t + COUNSEL.offered, unit: u.id, target: e.id, ...(other ? { by: other.id } : {}), why, word };
   }
 }

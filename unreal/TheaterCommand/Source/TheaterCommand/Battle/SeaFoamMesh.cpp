@@ -26,6 +26,16 @@ namespace
 		return (Wanted + Wanted / 4 + Step - 1) / Step * Step;
 	}
 
+	/** The asides told, for so many points: a list of another length the procedural mesh would leave out. */
+	TArray<FVector2D>& AsMany(TArray<FVector2D>& Asides, int32 Points)
+	{
+		if (Asides.Num() > 0)
+		{
+			Asides.SetNumZeroed(Points);
+		}
+		return Asides;
+	}
+
 	/**
 	 * The foam on the drawing thread, fed the lean way: one set of buffers in the same formats and through the same vertex
 	 * factory as the procedural mesh's own proxy, drawn as far as the last frame goes.
@@ -283,7 +293,8 @@ void USeaFoamMesh::Plain()
 void USeaFoamMesh::CreateMeshSection(int32 Section, const TArray<FVector>& Points, const TArray<int32>& Triangles, const TArray<FVector>& Normals, const TArray<FVector2D>& Spots, const TArray<FColor>& Colours, const TArray<FProcMeshTangent>& Tangents, bool bCollision)
 {
 	Plain();
-	Super::CreateMeshSection(Section, Points, Triangles, Normals, Spots, Colours, Tangents, bCollision);
+	Super::CreateMeshSection(Section, Points, Triangles, Normals, Spots, AsMany(Asides, Points.Num()), TArray<FVector2D>(), TArray<FVector2D>(), Colours, Tangents, bCollision);
+	Asides.Reset();
 }
 
 void USeaFoamMesh::ClearMeshSection(int32 Section)

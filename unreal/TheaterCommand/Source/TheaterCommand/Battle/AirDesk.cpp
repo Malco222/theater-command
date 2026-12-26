@@ -245,6 +245,7 @@ namespace AirDesk
 		EngagedOnce.clear();
 		Ahead.clear();
 		Raid.Begin(Board, MyIndex);
+		Against.Begin(Board, 1 - MyIndex, true);
 		ShownNow = 0.0;
 	}
 
@@ -380,7 +381,11 @@ namespace AirDesk
 			const std::string News = Turned.Read(HeadNow.Ratio, HeadNow.Worth, HeadNow.LostAtt + HeadNow.LostDef, MyIndex);
 			Heard.Say("swing", News, MyIndex, -1, Turned.Way() > 0);
 		}
-		if (bRaidClock) Raid.Read(View);
+		if (bRaidClock)
+		{
+			Raid.Read(View);
+			if (MyIndex == 1) Against.Read(View);
+		}
 		if (Sky.Dark.bGiven && !bLightsNear)
 		{
 			bLightsNear = !View.Head.Night.Fallen.empty();
@@ -489,6 +494,7 @@ namespace AirDesk
 		const double Since = SecondS == 1.0 || H.bOver ? 0.0 : std::clamp(ShownNow - H.T, 0.0, 1.0);
 		Out.Clock = Elapsed((H.T + Since) * SecondS);
 		if (bRaidClock) Out.RunLine = Raid.Line(SecondS, Since);
+		if (bRaidClock && MyIndex == 1 && !H.bOver) Out.TheirLine = Against.TheirLine(SecondS, Since);
 		Out.bOver = H.bOver;
 
 		// The aim slip (b397): what the raid is for, how it stands, the aircraft lost.
@@ -1881,8 +1887,9 @@ namespace AirDesk
 	// ---------------------------------------------------------------------------------------------------------------
 	// The raid's countdown (release 2, row flyRaidClock).
 
-	void RaidClock::Begin(const AirFeed::Sky& Board, int MyIndex)
+	void RaidClock::Begin(const AirFeed::Sky& Board, int MyIndex, bool bSeen)
 	{
+		bSeenOnly = bSeen;
 		TargetX = Board.TargetX;
 		TargetY = Board.TargetY;
 		TargetR = Board.TargetR > 0.0 ? Board.TargetR : 6000.0;
@@ -1945,6 +1952,7 @@ namespace AirDesk
 			B.Speed = G.Speed;
 			B.Run = G.Run;
 			B.bTorpedo = G.Strike == "torpedo";
+			B.SeenT = T;
 			B.bAlive = G.Figures > 0 && G.Doing != AirShow::Act::Down;
 			// (on its way and inside the ring after this step's move, as the rules add dt to u.run, or standing at its
 			// lane's end beside the ring, a stream's edge box; turned for home without bombing, it is out of the raid's
@@ -1998,7 +2006,7 @@ namespace AirDesk
 				}
 				continue;
 			}
-			if (!B.bAlive || B.bOut) continue;
+			if (!B.bAlive || B.bOut || (bSeenOnly && B.SeenT < T)) continue;
 			const double Left = ToDrop(B);
 			if (Left < Soonest) { Soonest = Left; First = &B; }
 		}
@@ -2058,6 +2066,20 @@ namespace AirDesk
 		case Part::BombsAway: return bTorpedoes ? "TORPEDOES AWAY" : "BOMBS AWAY";
 		case Part::Leaving: return std::string("LEAVING THE TARGET AREA IN ") + Clock;
 		case Part::Clear: return "CLEAR OF THE TARGET AREA";
+		default: return std::string();
+		}
+	}
+
+	std::string RaidClock::TheirLine(double Second, double Since) const
+	{
+		const int S = static_cast<int>(std::ceil(std::max(0.0, LeftS - Since) * Second - 1e-9));
+		char Clock[32];
+		std::snprintf(Clock, sizeof Clock, "%d:%02d", S / 60, S % 60);
+		switch (What)
+		{
+		case Part::ToTarget: return std::string(bNext ? "THE NEXT BOMBERS ARRIVE IN " : "BOMBERS ARRIVE IN ") + Clock;
+		case Part::OnRun: return std::string(bTorpedoes ? "TORPEDOES IN THE WATER IN " : "BOMBS FALL IN ") + Clock;
+		case Part::BombsAway: return bTorpedoes ? "TORPEDOES IN THE WATER" : "THE BOMBS ARE FALLING";
 		default: return std::string();
 		}
 	}

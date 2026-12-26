@@ -104,12 +104,12 @@ export function cloudWords(place: string, month: number, d: DayCloud, raid: bool
   const then = d.eighths === 8 && d.find >= 1.1 ? '.'
     : d.find >= 1.1
       ? raid
-        ? thick ? ': there are gaps enough for the defense to find the bombers, and for the bomb aimers to see their aiming point.' : ': the defense will find the bombers easily, and the bomb aimers will see their aiming point.'
-        : thick ? ': there are gaps enough for the fighters to find each other.' : ': the fighters will find each other easily.'
+        ? thick ? ': gaps enough to find the bombers, and for the bombers to see the target.' : ': the bombers are easily found, and so is the target.'
+        : thick ? ': gaps enough for the fighters to find each other.' : ': the fighters will find each other easily.'
       : d.find <= 0.9
         ? raid
-          ? thin ? ': enough of it to hide bombers from some of the fighters, and the target from some of the bomb aimers.' : ': the controllers will struggle to bring their fighters onto the bombers, and the bomb aimers to see the target.'
-          : thin ? ': enough of it for fighters to lose each other.' : ': the fighters will struggle to find each other.'
+          ? thin ? ': enough to hide some of the bombers, and the target from some of them.' : ': fighters will struggle to find the bombers, and the bombers to see the target.'
+          : thin ? ': enough for fighters to lose each other.' : ': the fighters will struggle to find each other.'
         : '.';
   return `${sky} over ${place}${usual}${then}`;
 }

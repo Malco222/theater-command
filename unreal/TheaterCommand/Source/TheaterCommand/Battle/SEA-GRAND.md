@@ -193,7 +193,9 @@ the whole time: about 90 to 350 m.
 
 **Steam and boiling water.** Seen from there, the kit's painted steam and boil read as balls of cotton wool. `battle-fx-sea-end.json`
 is laid over the kit's recipe with this row only: `steam.vent` out of the filmed smoke (`Battle::SteamFilm`), `sizes.churn` out of
-the filmed water (`Battle::FilmBoil`, `FilmVeil`), and `sizes.churn_last`, her last breath, which `AAirStage::Breathe` sets off.
+the filmed water (`Battle::FilmBoil`), and `sizes.churn_last`, her last breath, which `AAirStage::Breathe` sets off. The boil's mist
+is filmed water too, thin, slow and leaning down the wind: out of the filmed smoke, pressed flat and seen through, each piece was a pale
+plate with an edge from low on the water, and three over each other a stack of them (seen 26 December 2026, 110 m off and 7 m up).
 They need the film's sheets (rows `seafire` and `splashfilm`); without those the painted ones stay.
 
 **Her burning oil.** The stage sets the oil of a ship that goes down burning as she comes to rest: a slick 0.6 of her length long and

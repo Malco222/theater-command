@@ -26,7 +26,7 @@ import { KIND, STACK, type AllyLetter, type Corps, type CouncilBook, type Game, 
 import { allied, assess, atWar, chanceOn, fieldArmy, headline, newsName, placed, placeName, theName } from './game';
 import { fits } from './islands';
 import { fieldCtrl } from './siege';
-import { blowsOf, effortAsks, effortsOf, monthly, opsOf, type Blow } from './staff';
+import { blowNear, blowsOf, effortAsks, effortsOf, monthly, opsOf, type Blow } from './staff';
 import { lentOut, staffsOf } from './ai';
 import { friendNeed, tasteOf, tiedRead } from './opening';
 import { armiesSeen } from './intel';
@@ -265,6 +265,18 @@ export function placesFor(g: Game, nat: string, kind: AskKind, most = 6): number
       .sort((a, b) => Number(b.front) - Number(a.front) || b.n - a.n || a.id - b.id).slice(0, most).map((x) => x.id);
   }
   return [];
+}
+/**
+ * Of a few places, those an ally's staff could strike at within a month: the ones `placesFor` 'strike' names among all of
+ * its own. (Speed, 26 December 2026: the MOVES page asks it of three allies for the attacks on its list, and read every
+ * front of each to learn that none of its troops stood anywhere near. Its fronts are read only where a corps of its could
+ * be there, and the odds only at the places asked about.)
+ */
+export function strikesAt(g: Game, nat: string, at: number[]): Set<number> {
+  const foes = foesWith(g, nat), near = new Set(at.filter((id) => foes.includes(fieldCtrl(g, g.regions[id])) && blowNear(g, nat, g.regions[id])));
+  if (!near.size) return near;
+  const blows = bookOf(g).of.get(nat)?.blows ?? blowsOf(g, nat, staffsOf(g, nat), near);
+  return new Set(blows.map((b) => b.target.id).filter((id) => near.has(id)));
 }
 /** Ground of a country's own that an enemy it shares with the player could take from it: more of him beside it than of its own side there. As that country sees the front. */
 export interface Threat { at: number; enemy: string; ratio: number }
@@ -544,11 +556,22 @@ export const blowAt = (g: Game, nat: string, id: number): Blow | null =>
 const blowOn = (g: Game, nat: string, e: string): Blow | null =>
   readingOf(g, nat).blows.filter((b) => b.front.enemies.includes(e)).sort((a, b) => Number(b.on && gainAt(g, nat, b) > 0) - Number(a.on && gainAt(g, nat, a) > 0) || gainAt(g, nat, b) - gainAt(g, nat, a) || b.odds - a.odds)[0] ?? null;
 
+/**
+ * Why an ally will not go for a place whose holder it is not at war with, by who holds it now. (The dealer's wars of 26
+ * December 2026: America wrote that it would land at Paramushiro, the Soviet Union took the island that month, and the
+ * answer to his yes read "I am not at war with whoever holds Paramushiro".)
+ */
+const noWarAt = (g: Game, nat: string, foe: string, where: string): string =>
+  (foe === nat ? `I hold ${where} already.`
+    : foe === g.human ? `You hold ${where} yourself.`
+      : g.nations[foe]?.alive && allied(g, nat, foe) ? `${The(g, foe, true)} holds ${where} now, and it is my ally.`
+        : `I am not at war with whoever holds ${where}.`);
+
 function askedAttack(g: Game, nat: string, x: PledgeTerm, out: Weighed, running: boolean): void {
   const R = readingOf(g, nat), C = M.cost, busy = x.kind === 'busy';
   const foe = x.enemy ?? (x.at !== undefined ? fieldCtrl(g, g.regions[x.at]) : '');
   const where = x.at !== undefined ? at(g, x.at) : '';
-  if (!g.nations[foe]?.alive || !atWar(g, nat, foe)) { out.stop = where ? `I am not at war with whoever holds ${where}.` : 'I am not at war with that country.'; return; }
+  if (!g.nations[foe]?.alive || !atWar(g, nat, foe)) { out.stop = where ? noWarAt(g, nat, foe, where) : 'I am not at war with that country.'; return; }
   const b = busy ? blowOn(g, nat, foe) : blowAt(g, nat, x.at!);
   if (!b) { out.stop = busy ? `None of my armies stands against ${The(g, foe)}.` : `${where[0].toUpperCase()}${where.slice(1)} is out of my army's reach.`; return; }
   const A = asksAt(g, nat, b), ch = chanceOf(g, nat, b), place = at(g, b.target.id);
@@ -579,7 +602,7 @@ function askedAttack(g: Game, nat: string, x: PledgeTerm, out: Weighed, running:
 /** A landing at one shore of the Pacific. */
 function askedShore(g: Game, nat: string, x: PledgeTerm, out: Weighed, running: boolean): void {
   const R = readingOf(g, nat), S = M.shore, r = g.regions[x.at!], where = at(g, r.id), foe = fieldCtrl(g, r), s = shoreNow(g, nat, r.id);
-  if (!g.nations[foe]?.alive || !atWar(g, nat, foe)) { out.stop = `I am not at war with whoever holds ${where}.`; return; }
+  if (!g.nations[foe]?.alive || !atWar(g, nat, foe)) { out.stop = noWarAt(g, nat, foe, where); return; }
   if (!running && !s) { out.stop = !r.seas.length ? `${where[0].toUpperCase()}${where.slice(1)} has no shore to land on.` : blowAt(g, nat, r.id) ? 'My army can march there. Ask me to attack it.' : `I have no force within reach of ${where} that could take it.`; return; }
   if (s) out.shore = s;
   const v = worthTo(g, nat, r) * S.worth, push = facing(g, nat, foe);
@@ -957,7 +980,9 @@ const spoken = (g: Game, v: Pledge): string => (v.kind === 'strike' ? `an attack
 
 function broke(g: Game, v: Pledge, why: string): void {
   close(g, v, 'broken', why);
-  headline(g, 'event', `${Name(g, v.by)} broke its word to you: it promised ${spoken(g, v)}, and ${v.kind !== 'land' ? 'nothing will come of it' : g.turn >= v.last ? 'none came' : 'it takes that back'}. ${why}`, v.by, v.at, { head: `${Name(g, v.by)} broke its word to you` });
+  // (What he still owed for it is off, and he is told so: a favor owed for an attack that never came dropped off his page without a word.)
+  const freed = council(g).pledges.some((x) => x.deal === v.deal && !x.end && x.by === g.human);
+  headline(g, 'event', `${Name(g, v.by)} broke its word to you: it promised ${spoken(g, v)}, and ${v.kind !== 'land' ? 'nothing will come of it' : g.turn >= v.last ? 'none came' : 'it takes that back'}. ${why}${freed ? ' What you promised it in return falls away.' : ''}`, v.by, v.at, { head: `${Name(g, v.by)} broke its word to you` });
   release(g, v.deal);
 }
 
@@ -1294,7 +1319,11 @@ function allyWrites(g: Game): void {
   if (callMonth(g)) return;
   const B = council(g), L = M.letters, me = g.human!;
   if (B.letters?.length) return;
-  const owed = B.pledges.find((v) => !v.end && v.kind === 'favor' && v.by === me && g.turn > v.made + 1);
+  // (A favor is called in once the ally has done what it promised for it. The dealer's wars of 26 December 2026: Japan owed
+  // Germany a favor for an attack on Frankfurt, Germany called it in the month its attack was due, was promised money,
+  // and its attack then fell away: the favor was paid for nothing, since it was no longer in the book to fall away with it.)
+  const done = (v: Pledge): boolean => B.pledges.every((x) => x.deal !== v.deal || x.by !== v.to || x.end === 'kept' || !!x.met);
+  const owed = B.pledges.find((v) => !v.end && v.kind === 'favor' && v.by === me && g.turn > v.made + 1 && done(v));
   B.wrote ??= g.turn - L.gap + 2;
   if (!owed && (g.turn - B.wrote < L.gap || monthly(g, me, g.turn, 'letter') >= L.chance)) return;
   const turn = g.turn + 1;

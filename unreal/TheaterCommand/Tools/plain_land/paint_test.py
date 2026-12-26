@@ -153,6 +153,7 @@ def main():
     fake = pin.load_fake("land")
     sys.modules["unreal"] = fake
     os.environ["TC_REBUILD"] = "all"
+    os.environ["TC_SKY_NODES"] = "1"  # (the weather as nodes, which can be worked out here; that its text gives the same is Tools/map_sky's to say)
     built = runpy.run_path(pin.BUILD, run_name="__main__")
     made = {a._asset[0]: pin.canonical(fake, a) for a in fake.ASSETS}
     whole = Land(made[WHOLE])

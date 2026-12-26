@@ -193,6 +193,9 @@ namespace AirDesk
 		/** (Release 2, the raid's countdown: RaidClock, the row flyRaidClock) "OVER THE TARGET IN 4:12", "BOMBS AWAY",
 		 * "LEAVING THE TARGET AREA IN 1:05"; empty with the row off, or with no bombers of his on a raid. */
 		std::string RunLine;
+		/** (The plainer screen) The same count for the defender, of the raiders he can see: "BOMBERS ARRIVE IN 4:12", "BOMBS FALL
+		 * IN 0:19", "THE BOMBS ARE FALLING". */
+		std::string TheirLine;
 		std::string AimTarget, AimState, AimLost; // the aim slip under THE AIM
 		std::string NearLine;                // "Your raid is near breaking off" (amber, stays; none once it is over or all are going home)
 		bool bAllHome = false;               // every squadron of his is out of the fight and on its way home
@@ -249,13 +252,16 @@ namespace AirDesk
 		/** Battle seconds "BOMBS AWAY" stays after a box's drop, and "CLEAR OF THE TARGET AREA" after the last is out. */
 		static constexpr double AwayHoldS = 8.0, ClearHoldS = 10.0;
 		enum class Part { None, ToTarget, OnRun, BombsAway, Leaving, Clear };
-		void Begin(const AirFeed::Sky& Board, int MyIndex);
+		/** bSeen: the enemy's bombers, of whom only those in the view count (one out of his sight holds no clock). */
+		void Begin(const AirFeed::Sky& Board, int MyIndex, bool bSeen = false);
 		/** A view, as the battle shown reaches it. */
 		void Read(const AirFeed::Frame& View);
 		/** The line now: "" for none. Second: the real seconds a battle second lasts, in which it is told; Since: the battle
 		 * seconds shown since the last view, so that it runs down between two views too. (1 and 0: battle seconds, a step a
 		 * view.) */
 		std::string Line(double Second = 1.0, double Since = 0.0) const;
+		/** The defender's words for a clock begun on the raiders' side (Begin with bSeen): "" once their bombs are gone. */
+		std::string TheirLine(double Second = 1.0, double Since = 0.0) const;
 		Part Now() const { return What; }
 		/** Battle seconds the line counts down (0 where it counts none), and whether it is a later box's (one of his has
 		 * bombed already). */
@@ -265,7 +271,7 @@ namespace AirDesk
 	private:
 		struct Box
 		{
-			double X = 0.0, Y = 0.0, Face = 0.0, Speed = 0.0, Run = 0.0, InRing = 0.0, DroppedT = -1.0;
+			double X = 0.0, Y = 0.0, Face = 0.0, Speed = 0.0, Run = 0.0, InRing = 0.0, DroppedT = -1.0, SeenT = -1.0;
 			bool bAlive = true, bDropped = false, bOut = false, bIn = false, bHold = false, bTorpedo = false;
 		};
 		double TargetX = 50000.0, TargetY = 70000.0, TargetR = 6000.0, FlakR = 12000.0, Scale = 2.0;
@@ -276,7 +282,7 @@ namespace AirDesk
 		double LastT = -1.0, LastInFlak = -1.0;
 		Part What = Part::None;
 		double LeftS = 0.0;
-		bool bNext = false, bTorpedoes = false;
+		bool bNext = false, bTorpedoes = false, bSeenOnly = false;
 		/** Battle seconds to its drop, and to the ring (0 inside it), for a box still to bomb. */
 		double ToRing(const Box& B) const;
 		double ToDrop(const Box& B) const;
@@ -374,7 +380,7 @@ namespace AirDesk
 		 * both run as much faster as the battle does. Never set (1): battle seconds, as they were.
 		 */
 		void SetSecond(double RealS) { SecondS = RealS > 0.0 ? RealS : 1.0; }
-		const RaidClock& Countdown() const { return Raid; }
+		const RaidClock& Countdown() const { return MyIndex == 0 ? Raid : Against; }
 		bool DefendRead() const { return bDefendRead && MyIndex == 1; }
 		/**
 		 * (The pilots, 11 December 2026; Brian: "After a certain amount of fighters head home, there should be a
@@ -443,6 +449,7 @@ namespace AirDesk
 		bool bDefendRead = false;              // (release 2, the scramble offer) read for the defender (SetDefendRead)
 		bool bRaidClock = false;               // (release 2) the raid's countdown (SetRaidClock)
 		RaidClock Raid;
+		RaidClock Against;                     // (the raiders' count, for the side they come for)
 		double SecondS = 1.0;                  // (release 2) the real seconds a battle second lasts at x1 (SetSecond)
 		double ShownNow = 0.0;                 // the battle second shown (Reach)
 		bool bHomeWords = false;               // (the pilots: the turn for home in plain words, SetHomeWords)
