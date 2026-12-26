@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 96d1dc12a 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 1224cf175 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -41412,6 +41412,7 @@
       ledgerHaveAgainst: "{n} against you",
       ledgerHaveNone: "nothing either way",
       ledgerSum: "{lost} for you less {taken} against you{base} leaves {have}. It takes {lead} for you.",
+      ledgerSumNone: "Nothing counts for you or against you. It takes {lead} for you.",
       fallDue: "{Name} is about to give up without a treaty.{why} It has no will to fight left, and gives up within the month unless its side wins ground back first. That needs no peace talks.",
       fallStands: "{Name} has no will to fight left.{why} But a country whose capital is neither taken nor under siege gives up only once an enemy holds {stand}% of its homeland.",
       fallNear: "{Name} gives up without a treaty once its will to fight is spent: about {pct}% is left.{why} {weighs}",
@@ -60762,7 +60763,9 @@
     return [
       `${q.lost ? fill7(S6.ledgerFor, { n: q.lost, places: said(held5) }) : S6.ledgerForNone}${nil(held5)}`,
       `${q.taken ? fill7(S6.ledgerAgainst, { n: q.taken, places: said(gone) }) : S6.ledgerAgainstNone}${nil(gone)}`,
-      fill7(S6.ledgerSum, { lost: q.lost, taken: q.taken, base, have: have > 0 ? fill7(S6.ledgerHaveFor, { n: have }) : have < 0 ? fill7(S6.ledgerHaveAgainst, { n: -have }) : S6.ledgerHaveNone, lead: lead3 })
+      // (Nothing on either side and nothing from the first day: said in a plain line, not as a sum of noughts. Found by the
+      // screen check of 26 December 2026.)
+      !q.lost && !q.taken && !q.before ? fill7(S6.ledgerSumNone, { lead: lead3 }) : fill7(S6.ledgerSum, { lost: q.lost, taken: q.taken, base, have: have > 0 ? fill7(S6.ledgerHaveFor, { n: have }) : have < 0 ? fill7(S6.ledgerHaveAgainst, { n: -have }) : S6.ledgerHaveNone, lead: lead3 })
     ];
   }
   function howFar(g2, x, y, read6) {
@@ -95719,7 +95722,7 @@
     }
     const e = byRecord(g2, r, turn2);
     if (!e || !r.byBook || r.to && g2.flags[`air:over:${r.name}`]) return e;
-    const book4 = !!stopDef(g2).book, from3 = book4 ? bookFrom(g2) : void 0;
+    const book4 = !!stopDef(g2).book && r.nat !== g2.human, from3 = book4 ? bookFrom(g2) : void 0;
     if (book4 && from3 === void 0) return e;
     const left2 = (at14, did) => {
       let ftr = 0, bmr = 0;
@@ -113939,6 +113942,10 @@
     if (!ANY || !farOn(g2)) return [];
     return Object.entries(CLIENTS).filter(([c, row5]) => into2.has(row5.patron) && !into2.has(c) && row5.wars.includes(e) && !g2.nations[c]?.atWar.includes(e) && tieHolds(g2, c, row5.patron) && !sameSide(g2, c, e)).map(([c, row5]) => ({ nat: c, of: row5.patron }));
   }
+  function heldFromThere(g2, client2, e) {
+    const row5 = CLIENTS[e];
+    return !!row5 && row5.wars.includes(client2) && tieHolds(g2, e, row5.patron) && !!g2.nations[row5.patron]?.atWar.includes(client2);
+  }
   function clientMonth(g2, quiet2 = false) {
     if (!ANY || !farOn(g2)) return;
     for (let round6 = 0, moved2 = true; moved2 && round6 < 6; round6++) {
@@ -113965,7 +113972,7 @@
             g2.supplyDirty = true;
             moved2 = true;
             if (!quiet2) headline(g2, "war", `${theName(C5, true)} is at war with ${theName(E)}, beside ${theName(P2)}.`, client2);
-          } else if (!patronIn && clientIn && (g2.flags[tieFlag(client2, e)] !== void 0 || g2.flags[tieFlag(e, client2)] !== void 0)) {
+          } else if (!patronIn && clientIn && (g2.flags[tieFlag(client2, e)] !== void 0 || g2.flags[tieFlag(e, client2)] !== void 0) && !heldFromThere(g2, client2, e)) {
             signPeace(g2, client2, e);
             delete g2.flags[tieFlag(client2, e)];
             delete g2.flags[tieFlag(e, client2)];
@@ -124606,6 +124613,8 @@
     };
     let picture;
     const eyeAt = (b) => sight2[b.id] > 0 ? picture === void 0 ? picture = playersEye(g2, me, b, told4) : picture : playersEye(g2, me, b, told4);
+    let sure3 = null;
+    const byLand = (b) => (sure3 ?? (sure3 = new Set(attacksNow(g2, sight2).filter((x) => x.what === "attack" && x.sure).map((x) => x.at)))).has(b.id);
     const out = [];
     for (const foe of foes) {
       if (out.length >= 2 && foe !== his3) continue;
@@ -124618,6 +124627,7 @@
       const rowsFor2 = (kind, beaches) => {
         const rows2 = [];
         for (const q of quays.values()) for (const { b, hops: hops2 } of beaches) {
+          if (beside3(b) && byLand(b) && !(plan2?.from.id === q.q.id && plan2.to.id === b.id)) continue;
           const heavy2 = Math.min(1, q.force.reduce((n, w) => n + strength4(w.c), 0) / (2 * WAYOVER.force));
           const look = lookAcross(g2, me, q.q, b, null);
           if (!look) continue;
@@ -125288,6 +125298,19 @@
     }
     return null;
   }
+  function foeWanted(g2, nat) {
+    if (!AIMS.goal.first) return null;
+    for (const key11 of ["short", "long"]) {
+      const goal = goalOf(g2, nat, key11);
+      if (!goal || goalState(g2, key11) !== "open" || goalBarred(g2, nat, goal)) continue;
+      const left2 = goalEndsIn(g2, nat, goal) - g2.turn + 1;
+      if (left2 < 2 || left2 > AIMS.goal.last) continue;
+      const foes = goalChecks(g2, nat, goal).filter((c) => c.kind === "beaten" && !c.done && c.who && atWar(g2, nat, c.who)).map((c) => c.who);
+      const front = foes.length ? greatFronts(g2, nat).find((f) => foes.includes(f.foe)) : void 0;
+      if (front) return front;
+    }
+    return null;
+  }
   var listed18 = (xs) => xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
   function betweenWords(g2, nat, r, w, most = AIMS.goal.marches) {
     const foe = g2.nations[r.ctrl];
@@ -125759,6 +125782,8 @@
       return map?.at === at14 && (map.row.id === "capital" || map.row.id === "road") ? map : laid(goalRow4, at14, 0);
     };
     a = a ?? first2(true);
+    const beat = !a && beside3 && !peril ? foeWanted(g2, nat) : null;
+    if (beat) a = frontAim(g2, nat, beat, pressed3, notAt, laid);
     if (!a && last && end2 === 1 && THREADED.includes(last.row.id)) {
       const on2 = spot === "defence" && !pressed3 ? "attack" : spot;
       for (const id of AIMS.thread) if (a = make(row5(id), last.at, on2)) break;
