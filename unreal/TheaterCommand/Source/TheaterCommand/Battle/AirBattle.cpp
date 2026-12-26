@@ -2351,6 +2351,7 @@ bool AAirBattle::Open(const FString& Why)
 			}
 		}
 		AirParts::UseAirDistance(Effects.Get());
+		Effects->SetGroundShared(true); // (tc.Speed.PuffsCores: AAirStage::GroundZ only reads)
 		// (the owner, 24 December 2026: the sea's filmed fire on burning engines and falling aircraft too. tc.Battle.AirFire,
 		// the row "airfire". The ground's own kit below has the sea's own, by the row "flyGroundFire")
 		Effects->OfferFilmFires(FBattleEffects::EFilmFires::Air);
@@ -2422,6 +2423,7 @@ bool AAirBattle::Open(const FString& Why)
 			}))
 		{
 			AirParts::UseAirDistance(GroundFx.Get());
+			GroundFx->SetGroundShared(true); // (as the air's kit above)
 			// (AIR-SCENE.md item 151; the Mac's Bremen of 24 December 2026: seen from the bombers the burning city's drawn
 			// flames read as orange confetti. Asked for here, before the kit's first frame; off, or without the sheet, the
 			// fires are laid as before, to the byte)

@@ -1,6 +1,7 @@
 #include "Battle/LandBattle.h"
 #include "AudioDevice.h"
 #include "AudioMixerBlueprintLibrary.h"
+#include "Async/Async.h"
 #include "Async/ParallelFor.h"
 
 #include "Battle/AirSky.h"
@@ -932,6 +933,14 @@ namespace LandParts
 		return Straight;
 	}
 
+	/** (tc.Speed.FarHolesBare) The same of a mesh and its far level (GroundMeshFar's), the nearer first. On any thread. */
+	static TArray<StraightMesh::FLevel> GroundLevelsFar(const LandField::Mesh* const Each[2], const LandField::ThinPaint* const Paint[2], double U)
+	{
+		TArray<StraightMesh::FLevel> Straight = GroundLevels(*Each[0], U, Paint[0]);
+		Straight.Append(GroundLevels(*Each[1], U, Paint[1]));
+		return Straight;
+	}
+
 	/** A ground tile's level (GS8: LandField's Tile Near, Far, Built, or a tile of the far ring) as a static mesh of its
 	 * own, so the engine draws it from its cached draw commands: as a procedural mesh it was gathered again on the draw
 	 * thread every frame, in every pass, shadows too. Points and normals as FromField makes them; colours as sRGB bytes
@@ -1009,10 +1018,11 @@ namespace LandParts
 	 * whole and Each[1] its far level, with Paint their two paints (GroundMesh's Thin; either none), the far one drawn from
 	 * where the mesh's nearest point is FarFrom metres off at the usual 50 deg lens. Made as GroundMesh makes its one
 	 * level, point for point (GroundPoint), straight or through the editing format; asked for only with the switch on, so
-	 * GroundMesh itself is as it was. Nothing where a level is empty.
+	 * GroundMesh itself is as it was. Nothing where a level is empty. Filled: GroundMeshOf's, its two levels' buffers
+	 * (tc.Speed.SettleAhead), else nothing.
 	 */
 	static UStaticMesh* GroundMeshFar(UObject* Owner, const FName& Name, const LandField::Mesh* const Each[2], const LandField::ThinPaint* const Paint[2], UMaterialInterface* Ink, double U,
-		double FarFrom)
+		double FarFrom, StraightMesh::FFilled* Filled)
 	{
 		if (!Ink || !Each[0] || !Each[1] || Each[0]->Empty() || Each[1]->Empty())
 		{
@@ -1020,26 +1030,7 @@ namespace LandParts
 		}
 		UStaticMesh* Made = NewObject<UStaticMesh>(Owner, Name);
 		Made->GetStaticMaterials().Add(FStaticMaterial(Ink, TEXT("Ground")));
-		bool bStraight = false;
-		if (TheaterSpeed::StraightMesh())
-		{
-			TArray<StraightMesh::FLevel> Straight;
-			Straight.SetNum(2);
-			for (int32 L = 0; L < 2; ++L)
-			{
-				const LandField::Mesh& Level = *Each[L];
-				StraightMesh::FLevel& To = Straight[L];
-				To.Points.Reserve(static_cast<int32>(Level.Points()));
-				To.Corners.Reserve(static_cast<int32>(3 * Level.Tris()));
-				To.Begin(0);
-				for (size_t K = 0; K < Level.Points(); ++K)
-				{
-					To.Points.Add(GroundPoint(Level, K, U, Paint[L]));
-				}
-				CornersOf(Level, 0, To.Corners);
-			}
-			bStraight = StraightMesh::Build(*Made, Straight);
-		}
+		const bool bStraight = (Filled && StraightMesh::Finish(*Made, MoveTemp(*Filled))) || (TheaterSpeed::StraightMesh() && StraightMesh::Build(*Made, GroundLevelsFar(Each, Paint, U)));
 		if (!bStraight)
 		{
 			TArray<FMeshDescription> Descriptions;
@@ -3265,6 +3256,7 @@ bool ALandBattle::Open()
 	}();
 	if (Effects)
 	{
+		Effects->SetGroundShared(true); // (tc.Speed.PuffsCores: the field's HeightAt only reads, and the men ask it from every core)
 		// (the camera stands among the bursts: smoke and dust fade as they come within a few metres in front of the
 		// lens, and nothing is laid at or behind it; the kit's flat painted craters give way to the torn earth below)
 		Effects->SetLensFade(1.0f, 5.0f, 0.3f);
@@ -10891,6 +10883,13 @@ void ALandBattle::Tick(float DeltaSeconds)
 			static_cast<double>(MenRebuilt) / LogFrames, static_cast<double>(RebuildsPut) / LogFrames, Vat.IsValid() ? TEXT("on") : TEXT("off"),
 			static_cast<double>(VatMid) / LogFrames, static_cast<double>(VatFar) / LogFrames, MassMinPx, static_cast<double>(MassGrown) / LogFrames, MostGrow, ClutterPlaces, ClutterLaid,
 			TornSent, TornBakedCount, TornHot.Num(), TornBakeMostMs, PuffsMost, PuffsMostAsked);
+		if (TornAheadCount > 0)
+		{
+			UE_LOG(LogTheater, Display, TEXT("Land battle: torn ground settled ahead (tc.Speed.SettleAhead): %d of %d pieces made ready on another core, %.2f ms each there (the longest %.1f); the game's own thread at most %.2f ms a frame on laying pieces"),
+				TornAheadCount, TornBakedCount, TornAheadMs / TornAheadCount, TornAheadMostMs, TornBakeMostMs);
+			TornAheadCount = 0;
+			TornAheadMs = TornAheadMostMs = 0.0;
+		}
 		if (FarHolesAsked != 0)
 		{
 			// (Speed, tc.Speed.FarHolesBare: with 0 no line; else what the pieces baked since the last line hold, whole and bare)
@@ -13841,6 +13840,59 @@ void ALandBattle::TornChanged(int32 Kind, int32 A, int32 B)
 	}
 }
 
+TSharedPtr<FLandTornAhead, ESPMode::ThreadSafe> ALandBattle::TornMadeAhead(const FTornPiece& Piece, int64 PieceKey, const LandField::Mesh& M)
+{
+	FLandBattleState& S = *State;
+	const int32 At = S.TornAhead.IndexOfByPredicate([PieceKey](const TSharedPtr<FLandTornAhead, ESPMode::ThreadSafe>& Asked) { return Asked->PieceKey == PieceKey; });
+	if (At != INDEX_NONE)
+	{
+		if (!S.TornAhead[At]->Done.IsReady())
+		{
+			return nullptr;
+		}
+		const TSharedPtr<FLandTornAhead, ESPMode::ThreadSafe> Made = S.TornAhead[At];
+		S.TornAhead.RemoveAtSwap(At);
+		++TornAheadCount;
+		TornAheadMs += Made->Took;
+		TornAheadMostMs = FMath::Max(TornAheadMostMs, Made->Took);
+		return Made;
+	}
+	constexpr int32 AtOnce = 2; // (a spare core or two; a barrage's other pieces wait their turn, drawn as they are)
+	if (S.TornAhead.Num() >= AtOnce)
+	{
+		return nullptr;
+	}
+	const TSharedPtr<FLandTornAhead, ESPMode::ThreadSafe> Asked = MakeShared<FLandTornAhead, ESPMode::ThreadSafe>();
+	Asked->PieceKey = PieceKey;
+	Asked->Of = Piece.ChangedAt;
+	Asked->Whole = M;
+	// (its paint as SettleTorn asks it: every point of it known since the piece was sent, and only compared here)
+	const bool bOwnInk = Piece.Kind == 1 && S.Ruts.bPrints && TracksInk;
+	if (const LandField::ThinPaint* const Thin = bOwnInk ? nullptr : ThinOf(Piece.Kind, Piece.A, Piece.B, M))
+	{
+		Asked->bThin = true;
+		Asked->WholePaint.Colours = Thin->Colours;
+		Asked->WholePaint.Whole = Thin->Whole;
+		Asked->WholePaint.Lit = Thin->Lit;
+	}
+	if (Piece.Kind == 0 && FarHolesAsked != 0)
+	{
+		S.Holes.LooseFaces({ Piece.A, Piece.B }, Asked->Loose); // (here: it keeps what it finds of each hole)
+	}
+	Asked->Done = Async(EAsyncExecution::ThreadPool, [Of = Asked, U = UnitsPerMetre]()
+	{
+		const double Began = FPlatformTime::Seconds();
+		const LandField::ThinPaint* const Thin = Of->bThin ? &Of->WholePaint : nullptr;
+		Of->bBare = !Of->Loose.empty() && LandCraterFar::Bare(Of->Whole, Of->Loose, Thin, Of->Bare, Of->BarePaint);
+		const LandField::Mesh* const Both[2] = { &Of->Whole, &Of->Bare };
+		const LandField::ThinPaint* const Paints[2] = { Thin, Thin ? &Of->BarePaint : nullptr };
+		Of->Filled = StraightMesh::Prepare(Of->bBare ? LandParts::GroundLevelsFar(Both, Paints, U) : LandParts::GroundLevels(Of->Whole, U, Thin), false);
+		Of->Took = (FPlatformTime::Seconds() - Began) * 1000.0;
+	});
+	S.TornAhead.Add(Asked);
+	return nullptr;
+}
+
 void ALandBattle::SettleTorn()
 {
 	LAND_SCOPE(SettleTorn);
@@ -13874,6 +13926,14 @@ void ALandBattle::SettleTorn()
 		return;
 	}
 	FLandBattleState& S = *State;
+	// (Speed, tc.Speed.SettleAhead, 0 as it comes and then none of this: what was asked of the other cores for a piece torn
+	// again since is let go, all of it where the switch has been turned back)
+	const bool bAhead = TheaterSpeed::SettleAhead();
+	S.TornAhead.RemoveAllSwap([this, bAhead](const TSharedPtr<FLandTornAhead, ESPMode::ThreadSafe>& Asked)
+	{
+		const FTornPiece* Of = TornPieces.Find(Asked->PieceKey);
+		return !bAhead || !Of || !Of->bHot || Of->ChangedAt != Asked->Of;
+	});
 	// Each piece unchanged TornSettleAfter seconds baked into a static mesh of its own, drawn from cached draw commands,
 	// and its procedural section emptied; within TornBakeMs a frame (the production lead's guard: a hitch is worse than
 	// a few more procedural pieces), the rest left for the frames after.
@@ -13918,6 +13978,16 @@ void ALandBattle::SettleTorn()
 			M = &S.Fires->Skin(Piece->A);
 			Proc = BurntMeshes[Piece->A];
 		}
+		TSharedPtr<FLandTornAhead, ESPMode::ThreadSafe> Ahead;
+		if (bAhead && M && Proc && !M->Empty())
+		{
+			Ahead = TornMadeAhead(*Piece, PieceKey, *M);
+			if (!Ahead.IsValid())
+			{
+				++I;
+				continue; // (procedural until its buffers are there, a frame or two)
+			}
+		}
 		Piece->bHot = false;
 		TornHot.RemoveAtSwap(I);
 		if (!M || !Proc)
@@ -13928,22 +13998,24 @@ void ALandBattle::SettleTorn()
 		{
 			const FString Name = FString::Printf(TEXT("LandTorn%d_%d_%d"), Piece->Kind, Piece->A, Piece->B);
 			UMaterialInstanceDynamic* const Ink = Piece->Kind == 1 && S.Ruts.bPrints && TracksInk ? TracksInk.Get() : GroundInk.Get();
-			const LandField::ThinPaint* const Thin = Ink == GroundInk ? ThinOf(Piece->Kind, Piece->A, Piece->B, *M) : nullptr;
+			const LandField::ThinPaint* const Thin = Ahead.IsValid() ? (Ahead->bThin ? &Ahead->WholePaint : nullptr) : Ink == GroundInk ? ThinOf(Piece->Kind, Piece->A, Piece->B, *M) : nullptr;
 			// (Speed, tc.Speed.FarHolesBare, Battle/LandCraterFar.h: a piece of the holes gets a far level without its clods,
 			// spray and lumps, painted as its whole one; with 0 nothing is asked and the mesh is made as before)
 			LandField::Mesh BareHoles;
 			LandField::ThinPaint BarePaint;
-			bool bBareMade = false;
-			if (Piece->Kind == 0 && FarHolesAsked != 0)
+			bool bBareMade = Ahead.IsValid() && Ahead->bBare;
+			if (!Ahead.IsValid() && Piece->Kind == 0 && FarHolesAsked != 0)
 			{
 				std::vector<uint8_t> LooseTris;
 				bBareMade = S.Holes.LooseFaces({ Piece->A, Piece->B }, LooseTris) > 0 && LandCraterFar::Bare(*M, LooseTris, Thin, BareHoles, BarePaint);
 			}
 			const FName ShapeName = MakeUniqueObjectName(this, UStaticMesh::StaticClass(), FName(*(Name + TEXT("_Mesh"))));
-			const LandField::Mesh* const BothLevels[2] = { M, &BareHoles };
-			const LandField::ThinPaint* const BothPaints[2] = { Thin, Thin ? &BarePaint : nullptr };
-			UStaticMesh* Shape = bBareMade ? LandParts::GroundMeshFar(this, ShapeName, BothLevels, BothPaints, Ink, UnitsPerMetre, LandCraterFar::From)
-				: LandParts::GroundMesh(this, ShapeName, *M, Ink, UnitsPerMetre, Thin);
+			// (made ahead: what the worker read, which is what its buffers hold)
+			StraightMesh::FFilled* const Filled = Ahead.IsValid() ? &Ahead->Filled : nullptr;
+			const LandField::Mesh* const BothLevels[2] = { Ahead.IsValid() ? &Ahead->Whole : M, Ahead.IsValid() ? &Ahead->Bare : &BareHoles };
+			const LandField::ThinPaint* const BothPaints[2] = { Thin, !Thin ? nullptr : Ahead.IsValid() ? &Ahead->BarePaint : &BarePaint };
+			UStaticMesh* Shape = bBareMade ? LandParts::GroundMeshFar(this, ShapeName, BothLevels, BothPaints, Ink, UnitsPerMetre, LandCraterFar::From, Filled)
+				: LandParts::GroundMeshOf(this, ShapeName, *BothLevels[0], Ink, UnitsPerMetre, BothPaints[0], Filled);
 			if (!Shape)
 			{
 				continue; // (left procedural)
@@ -13972,8 +14044,8 @@ void ALandBattle::SettleTorn()
 					Baked->SetForcedLodModel(1);
 				}
 				++FarHolesMade;
-				FarHolesWholeTris += static_cast<int64>(M->Tris());
-				FarHolesBareTris += static_cast<int64>(BareHoles.Tris());
+				FarHolesWholeTris += static_cast<int64>(BothLevels[0]->Tris());
+				FarHolesBareTris += static_cast<int64>(BothLevels[1]->Tris());
 			}
 			Baked->SetVisibility(bShown);
 			Baked->RegisterComponent();

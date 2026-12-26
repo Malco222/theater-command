@@ -721,14 +721,21 @@
 #                            both. Looks wrong: row picturesize back to false in Release2Ship.cpp, and Brian is told
 #   speed-size-tula   5 min  WHAT IT DOES where Brian's card could not say: Tula, the slowest battle, with the switch as it ships (2 = in any
 #                            run, 50 a second asked), beside the turns of the next piece. The log says each change of size and why
-#   speed-straight-nor 7 min  DOES IT CURE THE HITCHES: Normandy's live battle launched with tc.Speed.StraightMesh=1 (its ground, trees, hedges and
+#   speed-straight-nor 11 min DOES IT CURE THE HITCHES: Normandy's live battle launched with tc.Speed.StraightMesh=1 (its ground, trees, hedges and
 #                            houses handed straight to the drawing buffers, not through Unreal's editing format), then turns of 10 s through
 #                            the battle: "base" is this launch's own, so the switch ON; "old" is the switch off, as the game is built. Printed
 #                            (settle.py beside this script): the seconds the field takes to lay, against 1.54, 2.29 and 3.92 as built on the
 #                            night of 24 December, and the frames held up by a settled patch of shell holes under each setting (27 a minute
 #                            on a warm Mac, 21 ms each, as built). And three held views (straightpairs/held-<n>-base.png) at the same seconds
 #                            as speed-trim-stills' (trimpairs/held-<n>-base.png, the game as built): the ground, the holes, the trees, hedges
-#                            and houses must look the same. A game without the switch leaves this piece out, unmarked
+#                            and houses must look the same. A game without the switch leaves this piece out, unmarked. A game that has
+#                            tc.Speed.SettleAhead takes a third turn, "ahead": base, with each settled patch worked out on another core
+#                            and only laid by the game's thread. A patch settling holds up seven in ten of all the hitches in the
+#                            Mac's land battles (24 December), so the reader also says what it cost a frame in each setting, whole
+#                            and at worst: ahead against base is what the other core takes off, base against old what the straight
+#                            way does. The three stills held under "ahead" must show the same ground. A fourth, "news", is base with
+#                            the battle's news read by its three readers at once (tc.Speed.NewsCores): the next commonest hitch, 10 to
+#                            18 ms at a time (LandPumpLive, printed beside the settling)
 #   speed-hidden-nor  7 min  WHAT IS HIDDEN BEHIND OTHER THINGS IS STILL DRAWN: by the art thread's count 39 to 87 hundredths of Normandy's triangles
 #                            are copies of trees, hedges and houses wholly behind others. A land battle switches the chip's hidden-thing questions
 #                            off as it opens (r.AllowOcclusionQueries 0), so nothing is left out but what is outside the picture. Normandy's live
@@ -862,6 +869,12 @@
 #                            The same picture either way (Tools/fx_brisk holds every place and byte), so no stills. How far to trust it:
 #                            the reader over 24 December's own Bremen flight, turns made up over a game that changed nothing, says 0.01
 #                            to 0.05 ms saved. Only in a game that has the switch
+#                            (26 Dec) Three ways in turns now where the game has tc.Speed.PuffsCores, today's between every two: brisk (as
+#                            above), cores (brisk and the puffs shared over the spare cores), all (both and tc.Speed.LeanPuffs). A closer
+#                            look at the noon's three Bremen flights of 24 Dec: from about 80 s after the launch to 280 s, over the target,
+#                            the kit took 5 to 11.7 ms and the game thread 10 to 21, and the picture fell to 41 to 54 a second; before and
+#                            after, 1 to 3 ms and 59 to 60. Those minutes are read on their own (the reports beside which today's way took
+#                            4 ms or more). WORTH ASKING BRIAN if all takes 2 ms or more off the game line there
 #   speed-seaturns      8 min BY NAME ONLY (26 Dec)  WHAT FOUR SWITCHES TAKE OFF THE GAME THREAD IN A SEA BATTLE'S FIGHT, unbilled (asked for by the
 #                            graphics thread: in the Mac's sea logs of 24 Dec the game thread held the picture back, 15 to 18 ms, in 53 windows
 #                            of 7 of 12 launches): the two battle lines from ten seconds before the first salvo to the end (about six and a
@@ -1127,7 +1140,7 @@ airskywhole() { local n="$1" c s r=""; s="$(dirname "$0")/airsky.py"; [ -e "$s" 
 jobturns() { local n="$1" limit="$2" set="$3" c b; shift 3; b="$(dirname "$0")/jobturns.py"; [ -e "$b" ] || b="$D/tool/jobturns.py"; mkdir -p "$O/jobs"
   fly "$D/tool/timed.sh" "$n" "$limit" take "$@" -TheaterFightEveryLook -TheaterLookTimeSettle=2.5 -TheaterLookTimeMeasure=7.5 "-TheaterLookTime=base|$set"; c=$?; [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/jobs/"
   grep -a -E "Whole look timing: (no such setting|[0-9]+ settings read)" "$O/jobs/$n.log" | clean | cut -c1-230
-  if [ -e "$b" ]; then python3 -I "$b" "$O/jobs/$n.log" ${JOBSOF:-} | sed 's/^/    /' | cut -c1-120; else echo "    $n: no jobturns.py beside this script or in $D/tool: read $O/jobs/$n.log with it"; fi
+  if [ -e "$b" ]; then python3 -I "$b" "$O/jobs/$n.log" ${JOBSOF:-} ${THICK:-} | sed 's/^/    /' | cut -c1-120; else echo "    $n: no jobturns.py beside this script or in $D/tool: read $O/jobs/$n.log with it"; fi
   echo "    $n: heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
 # (26 Dec, asked for by the graphics thread) the same through a sea battle's guns, where a hot Mac's game thread holds the picture back: the two battle lines
 # from ten seconds before the first salvo to the end, played as Brian would watch it (no pictures, no skips; the scene's own bench word closes the game), the
@@ -1387,9 +1400,9 @@ ownfilm() { local n="$1" c; mkdir -p "$O/ownpairs"
   grep -a -E "Whole look timing: (THE WHOLE BATTLE|no such setting|[0-9]+ settings read|view [0-9]+ held)|names no console variable" "$O/$n.log" | clean | cut -c1-330 | head -12
   grep -a "dressed men a frame" "$O/$n.log" | clean | sed -E 's/.*near to far: ([0-9, ]+);.*/\1/' | awk -F', ' '{ if ($1 + $2 > m) m = $1 + $2; a += $1; b += $2; n++ } END { if (n) printf "    the dressed men at the two finer sizes: %.1f and %.1f a frame over %d lines, the most in one line %d%s\n", a / n, b / n, n, m, (m > 0 ? "" : ": NONE AT ALL, so the turns say nothing of the men") }'
   echo "    $n: $(grep -a -c 'Whole look timing: window' "$O/$n.log") windows timed, $(grep -a -c 'the film cuts' "$O/$n.log") cuts of the film, $(ls "$O/ownpairs" 2>/dev/null | grep -c '^held-.*\.png$') stills of 6 in ownpairs, heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
-# tc.Speed.StraightMesh: the opening made with it, then the holes settled with it and without it in turns
-straight() { local n=speed-straight-nor c b; mkdir -p "$O/straightpairs"; b="$(dirname "$0")/settle.py"; [ -e "$b" ] || b="$D/tool/settle.py"
-  fly "$D/tool/timed.sh" "$n" 660 take -TheaterLandLive=normandy-1944 "-TheaterLandScript={OUT}" -TheaterSet=tc.Speed.StraightMesh=1 "-TheaterLookTime=base|old:tc.Speed.StraightMesh=0" -TheaterLookTimeSettle=1 -TheaterLookTimeMeasure=9 -TheaterLookTimeHold=125,305,330 "-TheaterLookTimeStills=$O/straightpairs"; c=$?
+# tc.Speed.StraightMesh: the opening made with it, then the holes settled with it and without it in turns, and with it on another core (tc.Speed.SettleAhead) and the battle's news shared over the cores (tc.Speed.NewsCores) where the game has those
+straight() { local n=speed-straight-nor c b turns="base|old:tc.Speed.StraightMesh=0"; has "tc.Speed.SettleAhead" Campaign/TheaterSpeed.cpp && turns="$turns|ahead:tc.Speed.SettleAhead=1"; has "tc.Speed.NewsCores" Campaign/TheaterSpeed.cpp && turns="$turns|news:tc.Speed.NewsCores=1"; mkdir -p "$O/straightpairs"; b="$(dirname "$0")/settle.py"; [ -e "$b" ] || b="$D/tool/settle.py"
+  fly "$D/tool/timed.sh" "$n" 660 take -TheaterLandLive=normandy-1944 "-TheaterLandScript={OUT}" -TheaterSet=tc.Speed.StraightMesh=1 "-TheaterLookTime=$turns" -TheaterLookTimeSettle=1 -TheaterLookTimeMeasure=9 -TheaterLookTimeHold=125,305,330 "-TheaterLookTimeStills=$O/straightpairs"; c=$?
   [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/"; grep -E "names no console variable|Whole look timing: (no such setting|view [0-9]+ held)" "$D/logs/$n.log" | clean | cut -c1-230
   if [ -e "$b" ]; then python3 -I "$b" "$O/$n.log" | cut -c1-300; else echo "    no settle.py beside this script or in $D/tool: read the log in the speed thread"; fi
   echo "    $n: $(ls "$O/straightpairs" 2>/dev/null | grep -c '^held-.*-base\.png$') stills of 3 with the switch on, heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
@@ -2321,7 +2334,8 @@ piece() { local n="$1"; case "$n" in
     elif [ "$n" = speed-brisk-vin ]; then once "$NOW$n" jobturns "$n" 660 brisk:tc.Speed.BriskPuffs=1 "-TheaterSteps=$S/vinnitsa.steps.txt"
     elif ! has "TheaterLookTimeFrom=" Look/WholeLook.cpp; then out "$n" "this game's timing turns begin only on a land battle's field (no -TheaterLookTimeFrom= in Look/WholeLook.cpp)"
     elif [ ! -e "$P/Content/Data/AirBattles/bremen-b17.json" ]; then out "$n" "this game has no Content/Data/AirBattles/bremen-b17.json"
-    else once "$NOW$n" jobturns "$n" 470 brisk:tc.Speed.BriskPuffs=1 -TheaterAirBattle=bremen-b17 -TheaterLookTimeFrom=25; fi;;
+    else set="brisk:tc.Speed.BriskPuffs=1"; if has "tc.Speed.PuffsCores" Campaign/TheaterSpeed.cpp; then set="$set|cores:tc.Speed.BriskPuffs=1,tc.Speed.PuffsCores=1|all:tc.Speed.BriskPuffs=1,tc.Speed.PuffsCores=1,tc.Speed.LeanPuffs=1"; fi
+      THICK=--over=EffectsKitOnWorker:4 once "$NOW$n" jobturns "$n" 470 "$set" -TheaterAirBattle=bremen-b17 -TheaterLookTimeFrom=25; fi;;
   speed-parts-tula) once "$NOW$n" turns "$n" 2.5 "-TheaterSteps=$S/tula.steps.txt" "$PARTS";;
   speed-trims-vin) once "$NOW$n" turns "$n" 1 "-TheaterSteps=$S/vinnitsa.steps.txt" "$TRIMS";;
   speed-prints-vin|speed-marks-vin) if [ ! -e "$TICKET" ]; then out "$n" "no ticket at $TICKET"

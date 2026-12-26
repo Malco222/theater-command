@@ -70,7 +70,7 @@ describe('the pieces that time it on the Mac', () => {
     expect(night).toMatch(/^#   speed-brisk-bremen +8 min +BY NAME ONLY/m);
     expect(night).toMatch(/^#   speed-brisk-vin +7 min +BY NAME ONLY/m);
     expect(night).toContain('speed-brisk-bremen|speed-brisk-vin) if ! has "tc.Speed.BriskPuffs" Campaign/TheaterSpeed.cpp; then out');
-    expect(night).toContain('brisk:tc.Speed.BriskPuffs=1 -TheaterAirBattle=bremen-b17 -TheaterLookTimeFrom=25');
+    expect(night).toContain('jobturns "$n" 470 "$set" -TheaterAirBattle=bremen-b17 -TheaterLookTimeFrom=25'); // (its settings: tests/speed-puffs-cores.test.ts)
     expect(night).toContain('-TheaterLookTimeSettle=2.5 -TheaterLookTimeMeasure=7.5 "-TheaterLookTime=base|$set"');
   });
 
