@@ -308,6 +308,18 @@ public:
 	void ShowMud(const TArray<int32>& Regions);
 	/** The fog of war: ground the player has no eyes on lies under a shadow, on the table and on the small map. */
 	void ShowShroud(const TArray<int32>& Unseen, const TArray<int32>& Glimpsed = TArray<int32>());
+	/**
+	 * (Waste, 26 December 2026: tc.Speed.RestSpread.) The rest of the table comes in parts, a few a frame, and what one
+	 * part changes and a later one lays is left to the later one. The rivers: a month's end painted all of the world's
+	 * twice, 23 to 39 ms each on the Mac, for the season's ice and again where the haze moved; now both only note it, and
+	 * LayRiverInksOwed, the part after the haze, paints them once, for the ice, the haze and the hour as they then are.
+	 * The factories beside the towns: a count or a wreck that changed had them stood again in the next frame, with every
+	 * province's works; in one frame ShowBuildings came first, and between two parts they wait for it.
+	 */
+	void LayInParts(bool bParts);
+	void LayRiverInksOwed();
+	/** (tc.Speed.RestSpread) Whether the borders put off by SetHolders are drawn as this frame's UpdateForCamera comes. */
+	bool DrawsBordersNow() const;
 	/** Rings in gold the capitals of fallen countries that the player would set free by taking them. */
 	void ShowFreeCapitals(const TArray<int32>& Capitals);
 	/** Rings the seas a fleet in hand can sail to, the one the pointer is over more brightly, and the fleet itself. None clears them. */
@@ -2285,6 +2297,10 @@ private:
 	bool TurnRivers();
 	/** (tc.Speed.LandOnce) Whether the rivers may stay as they lie for another war on the same land: their ice and their haze are, or are put, as a laying would have them now. */
 	bool KeepRivers();
+	/** (tc.Speed.RestSpread) RecolourRivers, or, while a month's end is laid in parts, a note that it is owed (LayRiverInksOwed). */
+	bool RecolourRiversOrOwe();
+	uint64 InPartsUntil = 0; // (LayInParts) the last frame in which a part may still come
+	bool bRiverInksOwed = false;
 	/**
 	 * How deep the snow lies at a place on the map (0 to 1) when the winter is this hard. (The front door's mends: on
 	 * the whole world east of the Urals, SouthHard is how hard the winter is south of the equator, which lays the

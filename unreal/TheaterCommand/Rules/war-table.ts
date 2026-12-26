@@ -6,7 +6,7 @@
 // A message being written is kept here and not in the save: until hands are shaken nothing has happened.
 
 import { armiesSeen } from '../../../src/campaign/intel';
-import { allied, atWar, placeName, sameSide, theName } from '../../../src/campaign/game';
+import { allied, atWar, placeName, sameSide, theName, theWords } from '../../../src/campaign/game';
 import { fieldCtrl } from '../../../src/campaign/siege';
 import * as M from '../../../src/campaign/meeting';
 import * as T from '../../../src/campaign/meetingtable';
@@ -472,7 +472,8 @@ export function tableView(g: Game, note = '', dirty = false, look = -1, up = tru
   const m = T.meetingNow(g);
   if (D.open === 'meeting' && !m) D.open = '';
   const v: TableView = {
-    open: D.open, note, dirty, look, kicker: `WAR MEETING  \u00B7  ${year(g.turn).toUpperCase()}`, title: '', step: m && D.open === 'meeting' ? m.step : 0, steps: [], leave: btn('LEAVE THE TABLE', 'table:leave', 'You can come back to it until the month ends: press BACK TO THE MEETING under DIPLOMACY.'),
+    // (What is said at the table reads as the news does: "The Soviet Union counts on you.", not "Soviet Union counts on you.")
+    open: D.open, note: theWords(note), dirty, look, kicker: `WAR MEETING  \u00B7  ${year(g.turn).toUpperCase()}`, title: '', step: m && D.open === 'meeting' ? m.step : 0, steps: [], leave: btn('LEAVE THE TABLE', 'table:leave', 'You can come back to it until the month ends: press BACK TO THE MEETING under DIPLOMACY.'),
     cards: [], plans: [], caseHead: '', caseNote: '', cases: [], columns: [], when: [], sweetHead: '', sweetNote: '', sweet: [], pay: [], payNote: '', sheetHead: '', sheet: [], flags: [], trust: [], foot: '',
     main: null, side: [], allies: [], asks: [], whereHead: '', where: [], whereNote: '', much: [], wire: null, badge: '', tone: 'dim', badgeWhy: '', letters: [], promises: [], name: null,
   };

@@ -122,6 +122,7 @@ TABLE = [
     ("TheaterSeaEpic=", "0, 1 (the film camera stays with a ship until the sea has closed over her, shows a magazine whole and sees the enemy past a ship's own guns, Battle/SEA-GRAND.md; only with -TheaterSeaGrand=1)", "0", "with Grand", "grand", True),
     ("TheaterSeaOpening=", "0, 1 (in a battle the player commands BEGIN rings the alarm and the film camera shows his flagship's men run to their guns, Battle/SeaOpening.h; only with -TheaterSeaAboard=1 and -TheaterSeaCrewStations=1)", "0", "with Aboard", "grand", True),
     ("TheaterSeaDrench=", "0, 1 (the film camera low off a bow as it goes into a sea, and on a deck as the water of a near miss comes down on its men, Battle/SeaPlunge.h and Battle/SeaSoak.h; only with -TheaterSeaGrand=1)", "0", "with Grand", "grand", True),
+    ("TheaterSeaDye=", "0, 1 (the shells of battleships and heavy cruisers whose navy put dye in them throw up water of their ship's own colour, Battle/SeaDye.h; only with -TheaterSeaSplashes=1)", "0", "with Splashes", "splashes", True),
     # (the ship detail plan, round 1: the ships at sea, review pictures until the art director's Mac check, and the reel's two)
     ("TheaterSeaShipLight=", "0 or off; 1 or on (the file's shade on each point, the ships' top light 0.10); or a top light from 0.0 to 0.30 to at most four places (0.08, 0.12, the map's 0.26); anything else refused, off", "0", "review", "R1.3", True),
     ("TheaterSeaShipSkin=", "0, 1 (the rust ramp and the ruled salt, M_MapSurface's own wear on the sea's steel ink)", "0", "review", "R1.4", True),

@@ -442,6 +442,7 @@ namespace TheaterFx
 		uint8_t Film = 0;
 		bool FilmFlip = false;
 		bool bAfloat = false; // (standing flames of burning oil: their foot rides the sea, Battle::SetSeaUp)
+		bool bDyed = false;   // (Film 5 and 9, of a shell with dye in it: Col2 its water's colour, Col that of its crown and of its last mist)
 		double FilmFrom = 0.0, FilmRate = 24.0, FilmTall = 1.0;
 		double FilmFoot = 0.0; // (LayFlames: how far its foot comes round to an eye above it, a share of half its width)
 		double FilmWhole = 1.0, FilmGone = 1.0; // (LayFlames: whole up to there, a share of the picture's height, and gone from there on; 1: all of it shows)
@@ -580,8 +581,10 @@ namespace TheaterFx
 		 * a size whose spout row has inboard throws its crown and spray that way, over her deck. None (zero, the
 		 * default): as ever, the same dice. Goes: on a ship's steel, the velocity of the ship it struck, metres a second: a
 		 * filmed burst (sizes.<size>.deck) is born with it and loses it to the air, so its smoke is drawn out astern of her.
-		 * None: she lies still. */
-		void Shell(double Now, const Vec& At, const char* Size, const char* Ground, bool bOnArmour = false, const Vec& Inboard = Vec(), const Vec& Goes = Vec());
+		 * None: she lies still. Dye: on water, for a size whose column stands (hang_s), the dye its ship loaded, a name of the
+		 * recipe's sea_splash.dyes as SeaSplash's: the water it throws is that colour, paler toward its crown and as it falls. None
+		 * or unknown: white. */
+		void Shell(double Now, const Vec& At, const char* Size, const char* Ground, bool bOnArmour = false, const Vec& Inboard = Vec(), const Vec& Goes = Vec(), const char* Dye = "");
 		/** An armour-piercing round that misses: a low spurt of earth and a skip, no crown and no crater. */
 		void Skip(double Now, const Vec& At, const Vec& Heading, const char* Ground, const char* Nation = nullptr);
 		/** A sheet of spray off one side of a ship's bow as she drives into a sea (Battle/FleetSpray says when, how high and
@@ -2555,6 +2558,8 @@ namespace TheaterFx
 		// (a size whose own spout row has hang_s, the sea scene's naval rows: its column stands and falls as SeaSplash's
 		// does, from its own row's numbers. False, and Stands and the dice untouched, for any size without it)
 		bool StandOf(const std::string& Size, double CrownH, const Vec& At, Dice& D, SplashLook& Stands) const;
+		// (the dye of the shell's ship, a name of sea_splash.dyes, laid into a column's look; none or unknown, nothing)
+		void DyeOf(const char* Dye, const Vec& At, SplashLook& Look) const;
 		void Spout(double T0, const Vec& At, double CrownH, const std::string& Size, Dice& D, const SplashLook* Look = nullptr, const Vec& Inboard = Vec()); // a hit in the sea: white water thrown up and falling back
 		void Scar(double T0, const Vec& At, double Across, const Paint& P, bool bSnow, Dice& D);
 		void Armour(double T0, const Vec& At, double Scale, Dice& D);

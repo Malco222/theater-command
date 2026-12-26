@@ -133,7 +133,7 @@ describe("the sea's speed switches in turns: the Mac flight (speed-seaturns)", (
     }
     expect(look).toContain('return Slot % 2 == 0 ? 0 : 1 + (Slot / 2) % (LookTimeSets.Num() - 1);');
     // (the graphics thread's switch for the foam, once the built game has it)
-    expect(rehearsed(flown({ foam: true }), ' TEXT("tc.Speed.LeanFoam")').words).toContain('|foam:tc.Speed.LeanFoam=1|all:tc.Speed.SeaAside=1,tc.Speed.LeanPuffs=1,tc.Speed.BriskPuffs=1,tc.Speed.HoldAway=1,tc.Speed.LeanFoam=1');
+    expect(rehearsed(flown({ foam: true }), ' TEXT("tc.Speed.LeanFoam")').words).toContain('|foam:tc.Speed.LeanFoam=2|all:tc.Speed.SeaAside=1,tc.Speed.LeanPuffs=1,tc.Speed.BriskPuffs=1,tc.Speed.HoldAway=1,tc.Speed.LeanFoam=2');
   });
 
   it('reads what each setting takes off the game thread, and by which job', () => {

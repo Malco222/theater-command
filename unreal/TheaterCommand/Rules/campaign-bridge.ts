@@ -142,6 +142,7 @@ import { foreseenHelp, foreseenLine, foreseenOn, setForeseen } from '../../../sr
 import { coastHeldHelp, coastHeldOn, setCoastHeld } from '../../../src/campaign/coastheld';
 import { alliesOf as meetingAllies, meetingHelp, meetingOn, setMeeting } from '../../../src/campaign/meeting';
 import { goodNameHelp, nameOn, setGoodName, warName } from '../../../src/campaign/goodname';
+import { peaceName } from '../../../src/campaign/ownroad';
 import { joinHelp, joinersOf, setJoin } from '../../../src/campaign/joinwar';
 import { meetingNow } from '../../../src/campaign/meetingtable';
 import { brokenWords, tableAct, tableRow } from './war-table';
@@ -7624,9 +7625,9 @@ function takeBack(s: Game, id: number): { ok: boolean; note: string } {
 /** The units his staff no longer works toward once an order placed for one of them is taken back (forces.ts takenBack), in a sentence. */
 function wishBack(s: Game, me: string, w: Wish, b: Build | undefined): string {
   const what = b?.item === 'factory' ? 'factory' : 'yard', cards = w.order === undefined ? wishHands(s).board()?.units ?? [] : [];
-  const { units, whole, rest } = takenBack(s, me, w, (x) => !!cards.find((u) => u.key.split('@')[0] === x.key)?.needs.some((y) => !y.ok && y.fix?.do === what));
+  const { units, whole, rest, here } = takenBack(s, me, w, (x) => !!cards.find((u) => u.key.split('@')[0] === x.key)?.needs.some((y) => !y.ok && y.fix?.do === what));
   const names = [...whole.map((f) => `your ${f.name.toLowerCase()}`), ...new Set(units.filter((x) => !whole.some((f) => f.id === x.force)).map((x) => wishWords(s, x)))];
-  return `Your staff no longer works toward ${listOf(names)}.${rest.map((f) => ` The rest of your ${f.name.toLowerCase()} still comes.`).join('')}`;
+  return `Your staff no longer works toward ${listOf(names)}.${rest.map((f) => ` The rest of your ${f.name.toLowerCase()} still comes.`).join('')}${here.map((f) => ` The rest of your ${f.name.toLowerCase()} is already here.`).join('')}`;
 }
 
 /**
@@ -8005,6 +8006,16 @@ function peacePage(s: Game): Page | null {
     // (The bar under the words: the months counted of the months wanted, full only where it will sign today.)
     return { nat: c.nat, title: c.name, lines, tones, buttons: [button, ...pay], meter: c.signs ? 1 : Math.min(c.n, c.of - 1) / c.of };
   });
+  // (Your word follows you, ownroad.ts: what a peace of his own does to his name with the allies it leaves fighting that
+  // enemy, on every row where a peace can be signed today: its last line in amber, and the last sentence of each button
+  // that signs. Null with the switch off, and where nobody is left fighting.)
+  for (const row of rows) {
+    const name = row.buttons.some((b) => b.danger) ? peaceName(s, row.nat) : null;
+    if (!name) continue;
+    row.lines.push(name);
+    row.tones?.push('amber');
+    for (const b of row.buttons) if (b.danger) b.tip = `${b.tip} ${name}`;
+  }
   // (watchnow.ts) A truce in its last months: the shores of his that country could land on the day it is over, and a way to look at the first.
   const truces: PageRow[] = v.truces.map((t) => {
     const at = truceShores(s, [t.nat]);

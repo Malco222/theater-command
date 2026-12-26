@@ -169,6 +169,9 @@ public:
 	void Orbit(const FVector2D& DeltaPixels);
 	/** The wheel: nearer or farther. */
 	void Zoom(float Steps);
+	/** His hand has moved the mouse, or pressed one of its buttons or a key: the row "flyRoam" gives him his own camera back
+	 * and waits (AirBattleRoam.cpp). Nothing else reads it. */
+	void HandMoved();
 	/** A nation's flag of the period as the table paints it (the release 1 card's own), for the ends of the tug-of-war
 	 * bar; null with no table in the world or no tag. */
 	UTexture2D* FlagPicture(const FString& Tag);
@@ -1908,6 +1911,16 @@ private:
 	void CrashFilmRead();
 	void CrashLook(double Real, bool bRunning);
 	const char* CrashFilmTag() const;
+	/** (Release 2, the row "flyRoam", AirBattleRoam.cpp) The camera goes about the battle while his hands are off: the row
+	 * read as the battle opens; watched each frame after the others (bRunning: the clock ran in it) and laid by BombEyeAim. */
+	void RoamRead();
+	void RoamLook(double Real, bool bRunning);
+	/** (Release 2, the row "flyLastShot", AirBattleLast.cpp) The battle over, those who are left fly on home and the camera has one
+	 * last shot of them: the row read as the battle opens; the battle time to draw this frame at (the one it was given until the
+	 * battle is over); and the shot watched, each frame after the others, laid by BombEyeAim. */
+	void LastRead();
+	double LastFlown(double Real, double Till);
+	void LastLook(double Real);
 	/** (Release 2, the row "flyHoldFight", AirBattleHold.cpp) What the strategy camera holds when nothing is chosen, or of
 	 * the squadron followed: the row read as the battle opens; each frame of the strategy camera, where to look (the show's
 	 * metres), the span of what is held, and how far off to stand at the player's own zoom. False: AimEye's own pick, as it

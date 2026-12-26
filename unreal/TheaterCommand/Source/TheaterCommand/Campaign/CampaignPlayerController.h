@@ -2316,6 +2316,45 @@ private:
 	void ShowWar(const FCampaignView& View, const TArray<FCorpsMove>& Marches, const FVector* CarriedFrom = nullptr, bool bPictureFirst = false);
 	void ShowWarRest(const FCampaignView& View);
 	/**
+	 * (Waste, 26 December 2026: tc.Speed.RestSpread, 0 as it comes.) On the map of the whole world the rest of the table
+	 * was one frame of 153 ms at the middle after a month's end and 721 at worst (the Mac's 143 logs of 24 December), and
+	 * its largest single part about 46. It is now laid in parts, in the order it always was, and what belongs together
+	 * stays in one part (what is being built, the airfields in use, the works themselves and the aircraft parked on them).
+	 * ShowWarRest lays every part at once. ShowRestStep is the step an order's answer or a month's end owes: every part, or,
+	 * with the switch on, as many as fit in RestFrame, and then itself again at the head of Afterwards, so that everything
+	 * that waits for that list (an order, the next month's end, the save, a step file, a picture) waits for the last part,
+	 * and FinishAnswer lays what is left at once. Each step reads the war as it stands when it runs (GetRestView: at a stop
+	 * of the month's tour, with the switch at 2, the war as it stood at that stop), and a new picture begins at the first
+	 * part again, by a step of its own, so an older picture's parts are never laid over a newer one's. The borders, which
+	 * the map draws three frames after the ground changed hands, have that frame to themselves.
+	 */
+	static constexpr int32 RestParts = 13;
+	void ShowRestPart(const FCampaignView& View, int32 Part);
+	void ShowRestStep(uint32 Laying);
+	bool SpreadsRest() const;
+	const FCampaignView* GetRestView() const;
+	int32 RestNext = 0; // the first part not laid yet
+	uint32 RestLaying = 0; // the picture whose parts they are: each new one counts one up
+	uint64 RestWaited = 0; // the frame (GFrameCounter) that was left to the borders
+	int32 RestStop = INDEX_NONE; // the stop of the tour (Month.Steps) that picture is of, or none: the war as it stands
+	/** A month's end, or a stop of its tour, as it is laid, for one line in the log, with the switch off as with it on: each frame's length and its longest part. */
+	struct FMonthFrame
+	{
+		double Took = 0.0, PartTook = 0.0;
+		const TCHAR* Part = nullptr;
+		bool bRest = false;
+	};
+	struct FMonthLaid
+	{
+		bool bOn = false, bStop = false;
+		FMonthFrame Frame;
+		TArray<FMonthFrame> Frames;
+	};
+	FMonthLaid MonthLaid;
+	double FrameBegan = 0.0;
+	void NoteMonthPart(const TCHAR* Name, double Began, bool bRest = false);
+	void TellMonthLaid();
+	/**
 	 * (Speed, b414 mark 1.) What follows an order's answer, a step a frame (tc.Speed.PictureFirst): the ground and the
 	 * armies, then the rest of the table, then the army in hand's orders and the province's card. At once where pictures
 	 * are being taken, or with the switch off.

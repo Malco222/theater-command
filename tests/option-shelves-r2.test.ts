@@ -61,7 +61,7 @@ describe('the shelves', () => {
   });
 
   it('no bar reads as another button of the screen does, so a picture step can press it', () => {
-    const others = ['BUILD', 'FORCES', 'MONEY', 'RESEARCH', 'DIPLOMACY', 'MENU', 'GENERALS', 'SPIES', 'HONOURS', 'GUIDE', 'OPTIONS', 'DISPATCHES', 'THE GRAND CAMPAIGN', 'HISTORICAL SCENARIOS', 'SAVED WARS', 'ONE BATTLE', 'BACK TO THE WAR', 'MORE', 'CONTINUE', 'ON', 'OFF'];
+    const others = ['BUILD', 'FORCES', 'MONEY', 'RESEARCH', 'DIPLOMACY', 'MENU', 'GENERALS', 'SPIES', 'HONOURS', 'HONORS', 'GUIDE', 'OPTIONS', 'DISPATCHES', 'THE GRAND CAMPAIGN', 'HISTORICAL SCENARIOS', 'SAVED WARS', 'ONE BATTLE', 'BACK TO THE WAR', 'MORE', 'CONTINUE', 'ON', 'OFF'];
     for (const s of shelves) expect(others, s.name).not.toContain(s.name);
     // ...and none is the beginning of another, which a press that finds no exact button would take for it.
     for (const a of shelves) for (const b of shelves) if (a !== b) expect(b.name.includes(a.name), `${a.name} in ${b.name}`).toBe(false);
