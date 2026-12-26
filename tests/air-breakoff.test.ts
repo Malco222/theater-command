@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { planRaid, raidTargets, type RaidKind } from '../src/campaign/airwar';
 import { loadGame } from '../src/campaign/save';
+import { assessAir } from '../src/campaign/air';
 import type { Game } from '../src/campaign/types';
 import { airBattle } from '../src/battle/air/sim';
 import { airTicket } from '../src/battle/air/ticket';
@@ -105,6 +106,37 @@ describe('breaking off before contact does not win (release 1.5 FLY IT YOURSELF)
     }
     expect(refused).toBeGreaterThan(0);
     expect(met).toBeGreaterThanOrEqual(0);
+  });
+
+  it('nor is one whose defence comes to no whole fighter', () => {
+    // (Hsuchow, July 1943, in the tester's second round: one Chinese fighter far off, 0.44 of one on the card, and an
+    // empty battle flown.)
+    const { target, ids } = raid1942('superiority');
+    const g = copy(), up = airTicket(g, 'superiority', target, ids, HUMAN).ticket!.def.forces.map((x) => x.corps);
+    for (const f of g.airFleets) if (f.nat !== HUMAN) f.ftr = f.id === up[0] ? 0.44 : 0;
+    const a = assessAir(g, g.airFleets.filter((f) => ids.includes(f.id)), 'superiority', target);
+    expect(a.D).toBeGreaterThan(0);
+    expect(a.D).toBeLessThan(0.5);
+    expect(airTicket(g, 'superiority', target, ids, HUMAN)).toEqual({ ticket: null, why: 'No enemy fighter is in reach to meet yours, so there is no battle to fly: the staff flies it.' });
+  });
+
+  it('five to one against, the raiders do not win the sky by going home after the first groups (the air battle tester, 26 December 2026)', () => {
+    // 120 German fighters over Kent, May 1942, met by some 600: the card gives them 1 in 100, and before the
+    // groups in the fight dealt for those still on their way (drawIn) they won all eight of these.
+    TC.start({ view: 'grand', human: HUMAN, from: 33, seed: 11 });
+    const g = copy(), kent = g.regions.find((r) => r.name === 'Kent')!.id;
+    const ids = planRaid(g, 'superiority', kent, undefined, HUMAN).picked;
+    ids.forEach((id, i) => { g.airFleets.find((f) => f.id === id)!.ftr = i ? 0 : 120; });
+    expect(planRaid(g, 'superiority', kent, ids, HUMAN).success).toBeLessThan(0.05);
+    const tk = airTicket(g, 'superiority', kent, ids, HUMAN).ticket!;
+    expect(airBattle(tk).units.reduce((n, u) => n + (u.side === 'def' ? u.n0 : 0), 0)).toBeGreaterThan(500);
+    let won = 0;
+    for (let k = 0; k < 8; k++) {
+      const s = airBattle({ ...tk, seed: 1000 + k * 7919 });
+      while (!s.over) s.step();
+      if (s.over.level.includes('victory')) won++;
+    }
+    expect(won).toBeLessThanOrEqual(2);
   });
 
   it("the raid card's check (airLook) answers without the ground's outlines; the battle's board keeps them", () => {

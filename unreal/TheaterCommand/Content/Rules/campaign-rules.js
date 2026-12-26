@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 1a007fdf6 2026-12-25. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of ec33b324f 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -37618,6 +37618,11 @@
     /** A group in contact spends its fight by e every this many air seconds; it breaks off with 'spent' of it left. */
     tire: 120,
     spent: 0.12,
+    /**
+     * In a fight for the sky: how far, as a share of its whole fight, the defence may lag behind the raiders' at the start
+     * while its groups are on their way (drawIn); measured on the design director's two checks of the field against the card.
+     */
+    lag: 1,
     /** Bomber boxes fly as one stream, side by side this many metres apart. */
     stream: 1500,
     /**
@@ -87997,7 +88002,8 @@
     const lines2 = rep.result ? [rep.result.replace(/ in ruins: its factories and its pay are down by as much until it is repaired\./, " in ruins.")] : [];
     const well = me === "att" && !rep.won && w.bombers > 0 && w.dropped >= LITTLE.bombed * w.bombers && w.lost <= LITTLE.lost * w.flew;
     if (!well) return { lines: lines2 };
-    if (w.lost > 0) lines2.push(`There was little there to hit: the staff counts the damage as worth less than the ${w.lost === 1 ? "one aircraft" : `${w.lost} aircraft`} it cost you.`);
+    const cost = w.lost === 1 ? "one aircraft" : `${w.lost} aircraft`, hurt2 = / more damage\b/.test(rep.result);
+    lines2.push(w.lost <= 0 ? "There was little there to hit, so it counts for little." : hurt2 ? `The staff counts that damage as worth less than the ${cost} it cost you.` : `There was little there to hit: the staff counts the damage as worth less than the ${cost} it cost you.`);
     return { lines: lines2, stamp: LITTLE.stamp };
   }
   function afterCard2(g2, rep, fought2) {
@@ -146356,6 +146362,8 @@
       __publicField(this, "risen", /* @__PURE__ */ new Set());
       /** A split defence's pool (arm): each group's weight, by which it shares what the defence still in the fight has left. */
       __publicField(this, "pool", null);
+      /** In a fight for the sky, the losses each side can deal over the battle (arm), by which the defence keeps up (drawIn). */
+      __publicField(this, "sky", null);
       /** The escorts that have fought the defence, each with the box it was escorting: one fought out still counts over it (tied). */
       __publicField(this, "foughtFor", /* @__PURE__ */ new Map());
       /**
@@ -147851,6 +147859,7 @@
         u.kit = { ftr: onFighters * k * full3, bmr: onBombers * k * full3 };
       }
       this.pool = def.some((u) => u.def === "escort") && D5 > 0 ? new Map(def.map((u) => [u.id, this.weight(u, u.n0)])) : null;
+      this.sky = !boxes.length && A3 > 0 && D5 > 0 ? { att: toEscort * full3, def: onFighters * full3 } : null;
       for (const u of this.units) u.kit0 = u.kit.ftr + u.kit.bmr;
       const escort2 = P2.law.escort ?? 1, own3 = P2.law.guns ?? P2.bomberDefence;
       const met2 = D5 / Math.max(1e-9, D5 + A3 * escort2 + B3 * own3);
@@ -147919,6 +147928,36 @@
         this.say("air:spent", u, told(this.called(u), "{N} [has|have] fought [itself|themselves] out and [breaks|break] off for home."));
       }
     }
+    /**
+     * In a fight for the sky the raid card weighs every defender in reach, but a sweep meets the first groups up, spends its
+     * fight on them and goes home before the rest arrive, whose shares of the card's losses were never dealt: over 138
+     * sweeps from saved wars the raiders lost three quarters of what the card said, and 266 Germans won over 822 defenders
+     * of London each time (the air battle tester, 26 December 2026). So the defence keeps up with the raiders: where it has
+     * dealt less of its fight than they of theirs, the groups in contact deal the difference out of the shares of those not
+     * in it yet. The groups on their way have their time first: early on the defence may lag by SKY.lag, and by nothing once
+     * the raiders are fought out. Where every defender meets them, nothing changes. Gives what each group in contact deals
+     * more this tick.
+     */
+    drawIn(live7, meets) {
+      const more = /* @__PURE__ */ new Map(), sky = this.sky;
+      if (!sky) return more;
+      const F2 = this.units.filter((u) => u.air === "ftr");
+      const spent = (side6) => 1 - F2.reduce((s, u) => s + (u.side === side6 ? u.kit.ftr : 0), 0) / Math.max(1e-9, sky[side6]);
+      const raid2 = spent("att"), wait = SKY.lag * Math.max(0, 1 - raid2 / (1 - SKY.spent));
+      const behind5 = (raid2 - spent("def") - wait) * sky.def;
+      if (behind5 <= 0) return more;
+      const busy = live7.filter((u) => u.side === "def" && u.air === "ftr" && !away(u) && meets(u));
+      const idle = F2.filter((u) => u.side === "def" && !off2(u) && !away(u) && !u.contacts.length && u.kit.ftr > 0);
+      const W3 = busy.reduce((s, u) => s + this.weight(u), 0), have = idle.reduce((s, u) => s + u.kit.ftr, 0);
+      if (W3 <= 0 || have <= 0) return more;
+      const deal3 = Math.min(behind5, have), kept11 = 1 - deal3 / have;
+      for (const u of idle) {
+        u.kit.ftr *= kept11;
+        u.kit0 *= kept11;
+      }
+      for (const u of busy) more.set(u.id, deal3 * this.weight(u) / W3);
+      return more;
+    }
     /** The wear: what contact and the guns cost each group this tick, owed until a whole aircraft is lost. */
     wear(dt) {
       const P2 = this.place;
@@ -147948,6 +147987,7 @@
         m.set(by2, (m.get(by2) ?? 0) + k);
         this.owedBy.set(v.id, m);
       };
+      const more = this.drawIn(live7, (u) => foes(u, "ftr").length > 0);
       for (const u of live7) {
         if (u.air !== "ftr" || !u.contacts.length || u.kit0 <= 0 || away(u) || u.job.do === "strafe" && u.vig < SKY.spent) continue;
         const F2 = foes(u, "ftr"), Bs = foes(u, "bmr");
@@ -147956,7 +147996,7 @@
           u.kit.ftr -= spend;
           const nF = sum5(F2);
           for (const v of F2) {
-            const k = spend * (v.n / Math.max(1, nF)) * Math.min(2, this.edge(u) / this.place_(v));
+            const k = (spend * Math.min(2, this.edge(u) / this.place_(v)) + (more.get(u.id) ?? 0)) * (v.n / Math.max(1, nF));
             owe(v, u.id, k);
             u.fire.push({ on: v.id, rate: k / dt });
           }
@@ -149717,6 +149757,7 @@
       starts2[x.f.id] = H ? { x: bx, y: by2, band: defBand, fuel: SKY.fuel.home, wait: false } : { x: bx, y: by2, band: a.radar ? 1 : 0, fuel: SKY.fuel.home, wait: !a.radar };
       def.push(force2(g2, x.f, "ftr", n, share2(n * (a.D > 0 ? a.Dpow / a.D : 1), Dtot), defNat));
     }
+    if (m === "superiority" && !def.length) return { ticket: null, why: "No enemy fighter is in reach to meet yours, so there is no battle to fly: the staff flies it." };
     if (sweep && H.W >= 0.5 && raidAt.length) {
       const ex = SKY.target.x + rax, ey = SKY.target.y + ray;
       const at10 = [...new Set(def.map((f) => starts2[f.corps]))].filter((p) => p && !p.over);
@@ -174556,21 +174597,32 @@ ${[...groups].map(([why, names8]) => `${why}: ${some4(names8)}.`).join("\n")}`, 
     if (p.why || (sky ? p.fighters : p.bombers) < 1 || k === "night" || k === "recon") return null;
     const more = p.seats.filter((x) => x.kind === "ftr" && !x.why && !x.picked && x.aircraft >= 1);
     if (!more.length) return null;
-    const q = previewRaid(s, k, target, [...carry, ...more.map((x) => x.id)]);
-    if (q.why) return null;
+    const weigh8 = (n) => previewRaid(s, k, target, [...carry, ...more.slice(0, n).map((x) => x.id)]);
+    const all = weigh8(more.length);
+    if (all.why) return null;
+    const points = (x) => Math.round(x.success * 100), few2 = Math.max(2, Math.ceil(p.bombers * 0.02));
+    const does = (x) => !x.why && points(all) - points(x) <= 2 && Math.round(x.bomberLossN) - Math.round(all.bomberLossN) < few2 && (!!all.tooFew || !x.tooFew);
+    let q = all, send3 = more.length;
+    for (let lo = 1; lo < send3; ) {
+      const mid = lo + send3 >> 1, x = weigh8(mid);
+      if (does(x)) {
+        q = x;
+        send3 = mid;
+      } else lo = mid + 1;
+    }
     const share2 = (n) => `${Math.round(n * 100)}%`, count6 = (n) => Math.round(n).toLocaleString("en-US");
     const saved = Math.round(p.bomberLossN) - Math.round(q.bomberLossN), better2 = Math.round(q.success * 100) - Math.round(p.success * 100);
     const holds4 = sky && !!p.tooFew && !q.tooFew;
-    if (better2 < 0 || better2 < 1 && saved < 1 && !holds4) return null;
-    const ftr = count6(q.fighters - p.fighters), alone = p.fighters < 1;
+    if (better2 < 0 || better2 < 3 && saved < few2 && !holds4) return null;
+    const ftr = count6(q.fighters - p.fighters), alone = p.fighters < 1, rest = more.length - send3;
     const chance3 = better2 >= 1 ? `the chance goes from ${share2(p.success)} to ${share2(q.success)}` : "";
     const lost = saved >= 1 ? `about ${count6(q.bomberLossN)} bombers are lost, not ${count6(p.bomberLossN)}` : "";
     return {
       label: alone ? "SEND FIGHTERS TOO" : "SEND MORE FIGHTERS",
       head: alone ? "Your bombers fly without fighters." : `${ftr} more fighters could go with your ${sky ? "fighters" : "bombers"}.`,
-      words: `${alone ? `With your ${ftr} fighters in reach` : "With them"} ${[holds4 ? "there are enough to hold this sky" : "", chance3, lost].filter(Boolean).join(", and ")}.`,
-      tip: `${more.length === 1 ? `The ${more[0].name} goes` : `${more.length} fighter groups go`} with the ${sky ? "others" : "bombers"} and ${more.length === 1 ? "leaves its patrol" : "leave their patrols"} at home for the rest of the month.`,
-      act: link(target, [...carry, ...more.map((x) => x.id)])
+      words: `${!alone ? "With them" : rest ? `With ${ftr} of your fighters` : `With your ${ftr} fighters in reach`} ${[holds4 ? "there are enough to hold this sky" : "", chance3, lost].filter(Boolean).join(", and ")}.`,
+      tip: `${send3 === 1 ? `The ${more[0].name} goes` : `${send3} fighter groups go`} with the ${sky ? "others" : "bombers"} and ${send3 === 1 ? "leaves its patrol" : "leave their patrols"} at home for the rest of the month.${rest ? ` The other ${rest === 1 ? "one" : count6(rest)} in reach would add nothing, so ${rest === 1 ? "it stays" : "they stay"}.` : ""}`,
+      act: link(target, [...carry, ...more.slice(0, send3).map((x) => x.id)])
     };
   }
   function raidCardOf(s, kind, target, picked) {

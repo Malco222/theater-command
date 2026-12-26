@@ -383,7 +383,11 @@ export function bombsDid(rep: AirReport, me: 'att' | 'def', w: { bombers: number
   const lines = rep.result ? [rep.result.replace(/ in ruins: its factories and its pay are down by as much until it is repaired\./, ' in ruins.')] : [];
   const well = me === 'att' && !rep.won && w.bombers > 0 && w.dropped >= LITTLE.bombed * w.bombers && w.lost <= LITTLE.lost * w.flew;
   if (!well) return { lines };
-  if (w.lost > 0) lines.push(`There was little there to hit: the staff counts the damage as worth less than the ${w.lost === 1 ? 'one aircraft' : `${w.lost} aircraft`} it cost you.`);
+  // (A town hit hard is no place with little to hit: there the staff only weighs the damage against the cost.)
+  const cost = w.lost === 1 ? 'one aircraft' : `${w.lost} aircraft`, hurt = / more damage\b/.test(rep.result);
+  lines.push(w.lost <= 0 ? 'There was little there to hit, so it counts for little.'
+    : hurt ? `The staff counts that damage as worth less than the ${cost} it cost you.`
+    : `There was little there to hit: the staff counts the damage as worth less than the ${cost} it cost you.`);
   return { lines, stamp: LITTLE.stamp };
 }
 

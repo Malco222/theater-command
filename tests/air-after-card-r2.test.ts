@@ -41,6 +41,9 @@ describe('what the bombs did, on the after card', () => {
       bombsDid(rep(over), me, { bombers: 700, dropped: 688, flew: 700, lost: 12, ...w });
     expect(did({}, { lost: 80, dropped: 640 })).toEqual({ lines: [RESULT] });
     expect(did({ result: `${RESULT} Vitebsk took 7% more damage and is now 9% in ruins: its factories and its pay are down by as much until it is repaired.` }, { lost: 80 }).lines).toEqual([`${RESULT} Vitebsk took 7% more damage and is now 9% in ruins.`]);
+    // (a town hit hard and few lost: no word of little to hit; and one that cost nobody says why it counts for little)
+    expect(did({ result: `${RESULT} Vitebsk took 12% more damage and is now 14% in ruins: its factories and its pay are down by as much until it is repaired.` }).lines[1]).toBe('The staff counts that damage as worth less than the 12 aircraft it cost you.');
+    expect(did({}, { lost: 0 })).toEqual({ lines: [RESULT, 'There was little there to hit, so it counts for little.'], stamp: LITTLE.stamp });
     expect(did({}, { dropped: 300 })).toEqual({ lines: [RESULT] });
     expect(did({ won: true })).toEqual({ lines: [RESULT] });
     expect(did({}, {}, 'def')).toEqual({ lines: [RESULT] });
