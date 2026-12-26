@@ -6,7 +6,7 @@ import { vi } from 'vitest';
 vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
 import { describe, expect, it } from 'vitest';
 import '../src/campaign/far-rows';
-import { addCorps, capture, createGame, declareWar, refuge, relocate as place, removeCorps } from '../src/campaign/game';
+import { addCorps, allied, capitulate, capture, createGame, declareWar, placed, refuge, relocate as place, removeCorps, sendHome } from '../src/campaign/game';
 import { menLeft } from '../src/campaign/manpower';
 import { rearMonth, startOpen } from '../src/campaign/staff';
 import type { Corps, Game } from '../src/campaign/types';
@@ -91,5 +91,39 @@ describe('an army lifted off and taken home', () => {
     // With every harbour of its own full it is the capital still.
     for (const r of g.regions) if (r.owner === 'JAP' && r.port && r !== tokyo) while (r.units.filter((u) => u.kind !== 'eng').length < 5) addCorps(g, 'JAP', 'Filler', 'inf', 1, r.id, {});
     expect(refuge(g, c, from).name).toBe('Tokyo');
+  });
+});
+
+// (Find 29 of the same playtest: a player's Germany took Warsaw from its last defenders in March 1941. Poland fell, and the
+// eight German corps on ground that was no longer theirs to stand on walked into Warsaw beside the five that had stormed it.)
+describe('armies on the ground of a country that falls', () => {
+  const count = (g: Game, at: string, nat: string): number => placed(g, g.byName[at], nat).filter((u) => u.kind !== 'eng').length;
+  it('go to the nearest ground of their side with room for them, and into a full place only where none has any', () => {
+    const g = startOpen(createGame(3, 'GER')), from = g.byName.Lodz;
+    for (const c of [...from.units]) removeCorps(g, c);
+    const there = new Map(g.regions.map((r) => [r.id, count(g, r.name, 'GER')]));
+    const out = Array.from({ length: 12 }, (_, i) => addCorps(g, 'GER', `Lodz ${i}`, 'inf', 1, 'Lodz', {}));
+    for (const c of out) sendHome(g, c);
+    expect(out.every((c) => !c.dead && g.regions[c.reg].ctrl === 'GER')).toBe(true);
+    for (const r of g.regions) expect([r.name, count(g, r.name, 'GER') <= Math.max(5, there.get(r.id)!)]).toEqual([r.name, true]);
+    // The first of them still goes next door.
+    expect(from.nb).toContain(out[0].reg);
+    // With every place of its own full it is the nearest, as before.
+    for (const r of g.regions) if (allied(g, 'GER', r.ctrl) && r.id !== from.id) while (count(g, r.name, 'GER') < 5) addCorps(g, 'GER', 'Filler', 'inf', 1, r.id, {});
+    const last = addCorps(g, 'GER', 'Lodz last', 'inf', 1, 'Lodz', {});
+    sendHome(g, last);
+    expect(from.nb).toContain(last.reg);
+  });
+
+  it('and those the navy takes home land at another harbour when the capital is full', () => {
+    const g = startOpen(createGame(3, null));
+    const had = count(g, 'London', 'UK');
+    const men = Array.from({ length: 7 }, (_, i) => addCorps(g, 'UK', `Field army ${i}`, 'inf', 1, 'Bordeaux', {}));
+    // (The ground they stand on is a neutral's once France is gone.)
+    g.byName.Bordeaux.ctrl = g.byName.Bordeaux.owner = 'SWE';
+    capitulate(g, 'FRA', 'GER');
+    const home = men.filter((c) => !c.dead && g.corps.includes(c) && g.regions[c.reg].owner === 'UK');
+    expect(home.length).toBeGreaterThan(5 - had);
+    expect(count(g, 'London', 'UK')).toBeLessThanOrEqual(Math.max(5, had));
   });
 });
