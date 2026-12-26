@@ -1247,12 +1247,12 @@ export interface BeachField { at: number; km: number; holds: number; state: 'ope
 /**
  * What a sky over a beach is won from (the way to an enemy overseas, wayover.ts; the late wars' playtest of 26 December
  * 2026: 17,432 Soviet fighters and not one in reach of Cornwall, since the one airfield near it lay cratered and the
- * ground beside it had none; 4,861 American ones and not one in reach of Japan). Nearest first.
+ * ground beside it had none; 4,861 American ones and not one in reach of Japan). Nearest first. (`ours`: his side's
+ * ground, `allied`, for whoever asks of many beaches and has it already.)
  */
-export function beachFields(g: Game, nat: string, beach: number): BeachField[] {
+export function beachFields(g: Game, nat: string, beach: number, ours: Region[] = g.regions.filter((r) => allied(g, nat, r.ctrl))): BeachField[] {
   const out: BeachField[] = [];
-  for (const r of g.regions) {
-    if (!allied(g, nat, r.ctrl)) continue;
+  for (const r of ours) {
     const d = km(g, r.id, beach);
     if (d > longestReach() || d > fighterReach(g, nat, r.id)) continue;
     const holds = airfieldsHold(g, r.id);
@@ -1859,11 +1859,12 @@ export function shipAir(g: Game, f: AirFleet, r: Region): boolean {
   return true;
 }
 
-/** The fields a staff moves its groups between (the far islands of the wider world left out: farIsle). */
-export const airBases = (g: Game, f: AirFleet): Region[] => g.regions.filter((r) => !farIsle(g, f, r) && whyNotMoveAir(g, f, r) === null);
+/** The fields a staff moves its groups between (the far islands of the wider world left out: farIsle). A province with no airfield is passed by before the longer question: whyNotBase is never null there. */
+export const airBases = (g: Game, f: AirFleet): Region[] => g.regions.filter((r) => takesGroup(g, f, r));
+const takesGroup = (g: Game, f: AirFleet, r: Region): boolean => hasAirfield(g, r.id) && !farIsle(g, f, r) && whyNotMoveAir(g, f, r) === null;
 
 /** Every field a player can send a group to now, by air or by sea. */
-export const moveTargets = (g: Game, f: AirFleet): Region[] => g.regions.filter((r) => whyNotMoveAir(g, f, r) === null);
+export const moveTargets = (g: Game, f: AirFleet): Region[] => g.regions.filter((r) => hasAirfield(g, r.id) && whyNotMoveAir(g, f, r) === null);
 
 /**
  * Whether a nation's fighters could fight for the sky over a region: from the airfields they are on now ('now'), or
@@ -1872,27 +1873,32 @@ export const moveTargets = (g: Game, f: AirFleet): Region[] => g.regions.filter(
  */
 export function skyReach(g: Game, nat: string): (region: number) => { how: 'now' | 'forward'; base: number } | null {
   const fighters = airFleetsOf(g, nat).filter((f) => f.kind === 'ftr' && f.ftr > 0 && !afloat(f));
-  let fields: { base: number; range: number }[] | null = null;
+  let fields: Region[] = [], groups: { f: AirFleet; range: number; can: Int8Array }[] | null = null;
   const known = new Map<number, { how: 'now' | 'forward'; base: number } | null>();
   return (region: number) => {
     if (known.has(region)) return known.get(region)!;
     let out: { how: 'now' | 'forward'; base: number } | null = null;
     for (const f of fighters) if (km(g, f.base, region) <= rangesOf(f, g).ftrRange) { out = { how: 'now', base: f.base }; break; }
     if (!out) {
-      // Every airfield a fighter group could move to, with the longest reach of any group that could use it.
-      if (!fields) {
-        const far = new Map<number, number>();
-        const seen = new Set<string>();
-        for (const f of fighters) {
-          const range = rangesOf(f, g).ftrRange, k = `${range}`;
-          if (seen.has(k)) continue;
-          seen.add(k);
-          for (const r of airBases(g, f)) far.set(r.id, Math.max(far.get(r.id) ?? 0, range));
-        }
-        fields = [...far.entries()].map(([base, range]) => ({ base, range }));
+      // The nearest of the airfields a fighter group could move to and reach it from: the first group of each reach stands
+      // for the others. (Speed, 26 December 2026: whether a field takes the group is asked only of one nearer than the
+      // nearest so far, and once. Every field in the world used to be asked first, for one beach.)
+      if (!groups) {
+        const seen = new Map<number, AirFleet>();
+        for (const f of fighters) { const range = rangesOf(f, g).ftrRange; if (!seen.has(range)) seen.set(range, f); }
+        groups = [...seen].map(([range, f]) => ({ f, range, can: new Int8Array(g.regions.length).fill(-1) }));
+        if (groups.length) fields = g.regions.filter((r) => hasAirfield(g, r.id) && landsAt(g, fighters[0], r) === null);
       }
       let d = Infinity;
-      for (const x of fields) { const k = km(g, x.base, region); if (k <= x.range && k < d) { d = k; out = { how: 'forward', base: x.base }; } }
+      for (const x of groups) {
+        for (const r of fields) {
+          if (x.can[r.id] === 0) continue;
+          const k = km(g, r.id, region);
+          if (!(k <= x.range && k < d)) continue;
+          if (x.can[r.id] < 0) x.can[r.id] = takesGroup(g, x.f, r) ? 1 : 0;
+          if (x.can[r.id]) { d = k; out = { how: 'forward', base: r.id }; }
+        }
+      }
     }
     known.set(region, out);
     return out;

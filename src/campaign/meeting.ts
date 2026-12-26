@@ -26,7 +26,7 @@ import { KIND, STACK, type AllyLetter, type Corps, type CouncilBook, type Game, 
 import { allied, assess, atWar, chanceOn, fieldArmy, headline, newsName, placed, placeName, theName } from './game';
 import { fits } from './islands';
 import { fieldCtrl } from './siege';
-import { blowsOf, effortAsks, effortsOf, monthly, opsOf, type Blow } from './staff';
+import { blowNear, blowsOf, effortAsks, effortsOf, monthly, opsOf, type Blow } from './staff';
 import { lentOut, staffsOf } from './ai';
 import { friendNeed, tasteOf, tiedRead } from './opening';
 import { armiesSeen } from './intel';
@@ -265,6 +265,18 @@ export function placesFor(g: Game, nat: string, kind: AskKind, most = 6): number
       .sort((a, b) => Number(b.front) - Number(a.front) || b.n - a.n || a.id - b.id).slice(0, most).map((x) => x.id);
   }
   return [];
+}
+/**
+ * Of a few places, those an ally's staff could strike at within a month: the ones `placesFor` 'strike' names among all of
+ * its own. (Speed, 26 December 2026: the MOVES page asks it of three allies for the attacks on its list, and read every
+ * front of each to learn that none of its troops stood anywhere near. Its fronts are read only where a corps of its could
+ * be there, and the odds only at the places asked about.)
+ */
+export function strikesAt(g: Game, nat: string, at: number[]): Set<number> {
+  const foes = foesWith(g, nat), near = new Set(at.filter((id) => foes.includes(fieldCtrl(g, g.regions[id])) && blowNear(g, nat, g.regions[id])));
+  if (!near.size) return near;
+  const blows = bookOf(g).of.get(nat)?.blows ?? blowsOf(g, nat, staffsOf(g, nat), near);
+  return new Set(blows.map((b) => b.target.id).filter((id) => near.has(id)));
 }
 /** Ground of a country's own that an enemy it shares with the player could take from it: more of him beside it than of its own side there. As that country sees the front. */
 export interface Threat { at: number; enemy: string; ratio: number }
