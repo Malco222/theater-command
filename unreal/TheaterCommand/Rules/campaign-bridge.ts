@@ -111,7 +111,7 @@ import { flagNames, looking, whatIf } from '../../../src/campaign/look';
 import { FULL_RESERVE, MANPOWER, men1000, menLeft, menScale, menWords } from '../../../src/campaign/manpower';
 import { foldCardLines, foldCardWords } from '../../../src/campaign/fold';
 import { NO_RIFLES, arsenalTop, noRifles, riflesStand } from '../../../src/campaign/rifles';
-import { fieldDivisions, GOALS, GOAL_KEYS, GOAL_NAME, adoptGoals, goalBarred, goalChecks, goalEnds, goalEndsIn, goalOf, goalState, goalWhen, judgeGoals, openGoals, type Goal, type GoalCheck, type GoalKey, type GoalState } from '../../../src/campaign/goals';
+import { fieldDivisions, GOALS, GOAL_KEYS, GOAL_NAME, adoptGoals, goalBarred, goalChecks, goalEndsIn, goalOf, goalState, goalWhen, judgeGoals, openGoals, type Goal, type GoalCheck, type GoalKey, type GoalState } from '../../../src/campaign/goals';
 import { annexAsksOn, annexQuestions, setAnnexAsks, type AnnexQuestion } from '../../../src/campaign/annexasks';
 import { answerAnnex } from '../../../src/campaign/diplomacy';
 import { AIM_NEWS, aimOnlyLeft, aimView, judgeAims, layAim, nextAimOn, setNextAim, type AimEnd } from '../../../src/campaign/aims';
@@ -6366,7 +6366,7 @@ function endMonth() {
       const goal = goalOf(s, me.id, key);
       if (!goal || goalState(s, key) !== 'open' || goalBarred(s, me.id, goal)) continue;
       const checks = goalChecks(s, me.id, goal);
-      lines.push(`The ${GOAL_NAME[key]}: ${checks.filter((c) => c.done).length} of ${checks.length} done, ${goalWhen(goal, (t: number) => turnToDate(t).label)}.`);
+      lines.push(`The ${GOAL_NAME[key]}: ${checks.filter((c) => c.done).length} of ${checks.length} done, ${goalDue(s, me.id, goal)}.`);
       break;
     }
     const months = s.turn - 1;
@@ -11444,6 +11444,26 @@ function nextAimRule(s: Game, on: boolean): { ok: boolean; note: string } {
   };
 }
 
+/**
+ * How long a campaign gives in this war, in words. One whose clock is a war (the Soviet Union's short one: Goal.war) is
+ * decided later where that war came late, and after so many months of it where it has not come. (26 December 2026: the
+ * page, New Year's review and the staff's note on goals gave history's month, and the chief's list the true one.)
+ */
+const goalDue = (s: Game, me: string, goal: Goal): string =>
+  goalWhen(goal, (turn) => turnToDate(turn).label, goalEndsIn(s, me, goal), goal.war ? theName(s, goal.war.with) : '');
+
+/**
+ * Why a campaign is lost, for the page. (26 December 2026: a Germany that held Berlin, Warsaw and Paris in 1944 read three
+ * ticks under "Lost: its time ran out, or the country fell.", and which of the two it was the game knows.)
+ */
+function goalLostWhy(s: Game, me: string, goal: Goal, key: GoalKey, done: boolean): string {
+  const n = s.nations[me], end = goalEndsIn(s, me, goal);
+  if (key === 'bold' && n?.alive) return 'Not taken up: its time ran out.';
+  if (!n?.alive && !(goal.outlast === undefined && (n?.fellOn?.turn ?? s.turn) > end)) return 'Lost: the country fell first.';
+  if (goal.outlast !== undefined || !Number.isFinite(end) || s.turn <= end) return 'Lost: its time ran out.';
+  return `Lost: its time ran out ${goal.until !== undefined ? `when ${turnToDate(end + 1).label} opened` : `at the end of ${turnToDate(end).label}`}${done ? '. All of it is yours today, but too late' : ''}.`;
+}
+
 /** What winning means: the player's short campaign and his long one, each thing they ask for ticked or not, and how long is left. */
 function goalsPage(s: Game): Page | null {
   // (The playtest of 22 December 2026: after the fall the page answered nothing, so what had been won could not be read.)
@@ -11451,7 +11471,6 @@ function goalsPage(s: Game): Page | null {
   const me = s.human ?? playerLost(s) ?? fallenNation;
   if (!me || !s.nations[me]) return null;
   const gone = !s.human;
-  const date = (turn: number): string => turnToDate(turn).label;
   const sections: Page['sections'] = [];
   let open = 0, wonAny = 0;
   for (const key of GOAL_KEYS) {
@@ -11462,12 +11481,12 @@ function goalsPage(s: Game): Page | null {
     const checks = goalChecks(s, me, goal);
     const done = checks.filter((c) => c.done).length;
     // (This month is still his to play, so it counts, as it does for the next aim beside it.)
-    const left = goalEnds(goal) - s.turn + 1;
+    const left = goalEndsIn(s, me, goal) - s.turn + 1;
     if (state === 'open') open++;
     if (state === 'won') wonAny++;
-    const standing = state === 'won' ? 'Won.' : state === 'lost' ? (key === 'bold' && s.nations[me]?.alive ? 'Not taken up: its time ran out.' : 'Lost: its time ran out, or the country fell.')
+    const standing = state === 'won' ? 'Won.' : state === 'lost' ? goalLostWhy(s, me, goal, key, done === checks.length)
       : state === 'out' ? (barred && goal.trade?.length ? 'Not in play while trade contracts are switched off: the switch is Neutral war sales, in OPTIONS.' : 'Not in play in this campaign.')
-      : `${done} of ${checks.length} done, ${goalWhen(goal, date)}${goal.outlast === undefined && left > 0 ? ` (${left} month${left === 1 ? '' : 's'} left)` : ''}.`;
+      : `${done} of ${checks.length} done, ${goalDue(s, me, goal)}${goal.outlast === undefined && left > 0 && Number.isFinite(left) ? ` (${left} month${left === 1 ? '' : 's'} left)` : ''}.`;
     sections.push({
       heading: `THE ${GOAL_NAME[key].toUpperCase()}  \u00B7  ${goal.title.toUpperCase()}`,
       text: `${goal.text}${key === 'bold' && state === 'open' ? '\nAn offer, never a duty: nothing is lost by leaving it.' : ''}\n${standing}`,
@@ -13625,11 +13644,16 @@ function cabinetPage(s: Game): Page | null {
     : secure ? `With no news the cabinet's trust drifts back toward ${Math.round(v.rest)}. Your office is secure: the cabinet cannot fall.`
       : falling ? `The cabinet's trust is at ${v.fallsAt} or under: if it stays there for ${months(v.crisisMonths)} running the cabinet falls (it has been there for ${months(v.low)}).`
         : `With no news the cabinet's trust drifts back toward ${Math.round(v.rest)}. At ${v.fallsAt} or under for ${months(v.crisisMonths)} running, the cabinet falls.`;
+  const office = `${v.form.name}${((v as { since?: number }).since ?? 0) > 1 ? `, in office since ${turnToDate((v as { since?: number }).since!).label}` : ''}. `;
+  const purse = `Political capital ${Math.floor(v.capital)} of ${v.capitalMost}, ${v.capitalMonth < 0 ? '\u2212' : '+'}${Math.abs(Math.round(v.capitalMonth * 10) / 10)} a month. `;
+  const pressing = `${falling ? `${standing} ` : ''}${(v as { doubts?: boolean }).doubts && !(secure && falling) ? `THE CABINET DOUBTS YOU. ${(v as { withheld?: string | null }).withheld ?? ''} ` : ''}`;
   return {
     id: 'cabinet', title: 'THE CABINET',
     // (the headline is one short line: the screen cuts a long one off. Trust is shown rounded down, as the cabinet reckons it.)
     headline: `Trust ${Math.floor(v.trust)} of 100  \u00B7  ${v.trustWord}`,
-    note: `${v.form.name}${((v as { since?: number }).since ?? 0) > 1 ? `, in office since ${turnToDate((v as { since?: number }).since!).label}` : ''}. Political capital ${Math.floor(v.capital)} of ${v.capitalMost}, ${v.capitalMonth < 0 ? '\u2212' : '+'}${Math.abs(Math.round(v.capitalMonth * 10) / 10)} a month. ${(v as { doubts?: boolean }).doubts && !(secure && falling) ? `THE CABINET DOUBTS YOU. ${(v as { withheld?: string | null }).withheld ?? ''} ` : ''}${cabinetTab === 'now' ? `${v.form.blurb} ` : ''}${standing} Directives carried out: ${v.done}. Missed or set aside: ${v.missed}.`,
+    // (What presses comes first: a short page shows the first words of this, and it put away that the cabinet is about to fall, and what
+    // its doubts cost him. The screens' check, 26 December 2026.)
+    note: `${pressing}${pressing ? `${purse}${office}` : `${office}${purse}`}${cabinetTab === 'now' ? `${v.form.blurb} ` : ''}${falling ? '' : `${standing} `}Directives carried out: ${v.done}. Missed or set aside: ${v.missed}.`,
     top: [
       ...tabs.map((t) => ({ label: t.label, act: `cabinet:tab:${t.id}`, ok: t.id !== cabinetTab, tip: t.id === cabinetTab ? 'This page is open.' : t.tip })),
       secure
@@ -17216,7 +17240,8 @@ try {
  */
 function lessonShown(s: Game, l: Lesson, open = false, of = LESSONS.length, names?: Record<string, string>) {
   const w = lessonWords(s, l, LESSON_GAME, '', open, names);
-  return { kind: 'lesson', id: l.id, n: l.n, of, head: w.head, text: w.text, deed: w.deed, does: l.does, due: l.due };
+  // (Its places as English says them, "the army in Bohemia", as on every page: towns.ts placesSaid.)
+  return { kind: 'lesson', id: l.id, n: l.n, of, head: w.head, text: placesSaid(s, w.text), deed: w.deed, does: l.does, due: l.due };
 }
 
 /** The name of a province in running text. */
@@ -17252,7 +17277,7 @@ function lessonGoal(s: Game): Record<string, string> | undefined {
   for (const key of ['short', 'long'] as const) {
     const goal = goalState(s, key) === 'open' ? goalOf(s, me, key) : undefined;
     if (!goal || goalBarred(s, me, goal)) continue;
-    const when = goalWhen(goal, (turn) => turnToDate(turn).label);
+    const when = goalDue(s, me, goal);
     return { goal: GOAL_NAME[key], when: goal.until === undefined && goal.outlast === undefined ? `must be won ${when}` : `is ${when}` };
   }
   return undefined;
@@ -17407,12 +17432,14 @@ function lessonGuide(moment: LessonMoment = {}) {
   const all = [...LESSONS, ...MORE];
   const waiting = all.filter((l) => !isDone(lessonBook, l.id) && (lessonBook.later.includes(l.id) || l.id === cur || lessonStood(l.id)));
   const done = all.filter((l) => isDone(lessonBook, l.id)).length;
-  const state = `${done ? `${WORD_COUNT[done]} done.` : 'None done yet.'}${waiting.length ? ` ${waiting.length === 1 ? 'One is' : `${WORD_COUNT[waiting.length]} are`} waiting for you.` : ''}`;
+  const state = `${done ? `${WORD_COUNT[done]} done.` : 'None done yet.'}${waiting.length ? ` ${waiting.length === 1 ? 'One is' : `${WORD_COUNT[waiting.length]} are`} waiting for you.` : ''}${done + waiting.length < all.length ? ' Press a line to read it.' : ''}`;
   let lit = false;
+  // (A line can be read in the Guide at any time: he may look up how to attack before a note has told him.)
+  const said = (l: Lesson): { text?: string } => (s ? { text: placesSaid(s, lessonWords(s, l, LESSON_GAME).text) } : {});
   const row = (l: Lesson) => {
-    if (isDone(lessonBook, l.id)) return { id: l.id, n: l.n, head: l.head, state: 'done', lit: false };
+    if (isDone(lessonBook, l.id)) return { id: l.id, n: l.n, head: l.head, state: 'done', lit: false, ...said(l) };
     if (waiting.includes(l)) { const glow = !lit; lit = true; return { id: l.id, n: l.n, head: l.head, state: 'now', lit: glow }; }
-    return { id: l.id, n: l.n, head: l.head, state: 'later', lit: false };
+    return { id: l.id, n: l.n, head: l.head, state: 'later', lit: false, ...said(l) };
   };
   const groups = [
     ...LESSON_GROUPS.map((gr, k) => ({ label: first ? gr.label : gr.plain, rows: LESSONS.slice(gr.from, LESSON_GROUPS[k + 1]?.from ?? LESSONS.length).map(row) })),

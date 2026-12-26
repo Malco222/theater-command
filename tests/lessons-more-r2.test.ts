@@ -154,6 +154,12 @@ describe('through the 3D game\'s doorway, in FIRST COMMAND', () => {
     expect(rows().label).toBe(MORE_LABEL);
     expect(rows().rows.map((r: any) => r.state)).toEqual(['now', 'later', 'later', 'later']);
     expect(TC().guide({}).waiting).toBe(1);
+    // A line still to come can be read where it stands in the Guide (the screens' check, 26 December 2026: with the notes
+    // off, or before their moment, how to attack could be read nowhere). The one that waits brings its note instead.
+    const all = TC().guide({}).groups.flatMap((x: any) => x.rows);
+    for (const r of all) expect(typeof r.text, r.id).toBe(r.state === 'now' ? 'undefined' : 'string');
+    expect(all.filter((r: any) => r.text && r.text.length < 40)).toEqual([]);
+    expect(TC().guide({}).state).toMatch(/Press a line to read it\.$/);
     TC().lessonAct('back:goals');
     expect(note()?.id).toBe('goals');
     TC().page('goals', -1);
@@ -244,10 +250,13 @@ describe('the 3D game\'s lines', () => {
   });
   it('How to play has goals, spies and towns on their own, and keeps the switched sentences beside their sections', () => {
     const page = pc.slice(pc.indexOf('::OpenHowToPlay()'), pc.indexOf('::CloseDocument()'));
-    const order = ['WHAT WINNING MEANS', 'MOVING AND ATTACKING', 'WAR AND PEACE', 'YOUR SPIES', 'THE FOG OF WAR AND THE LAST ACT', 'YOUR TOWNS', 'OIL AND SUPPLIES', 'FINDING YOUR WAY ABOUT'].map((h) => page.indexOf(`TEXT("${h}")`));
+    const order = ['WHAT WINNING MEANS', 'MOVING AN ARMY', 'ATTACKING', 'WAR AND PEACE', 'YOUR SPIES', 'THE FOG OF WAR AND THE LAST ACT', 'YOUR TOWNS', 'OIL AND SUPPLIES', 'FINDING YOUR WAY ABOUT'].map((h) => page.indexOf(`TEXT("${h}")`));
     expect(order.every((x) => x > 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(page.slice(order[1], order[2])).toContain('IsHoldOrderStyle()');
+    // (Read by its headings since 26 December 2026: twenty sections stood under one another, 2,400 words of typed text.)
+    expect(page).toContain('Guide.bByHeading = true;');
+    expect(hud).toContain('PageHeading == Nth');
     expect(page).not.toContain('DIPLOMACY has a door to THE SECRET SERVICE');
   });
 });
