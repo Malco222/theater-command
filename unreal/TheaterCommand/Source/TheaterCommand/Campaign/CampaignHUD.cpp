@@ -19902,14 +19902,16 @@ namespace
 						return SNew(SBox).WidthOverride(1.0f).HeightOverride(20.0f)[SNew(SBorder).BorderImage(&BarBrush).BorderBackgroundColor(Faint.CopyWithNewOpacity(0.5f))];
 					};
 					TSharedRef<SHorizontalBox> Fighters = SNew(SHorizontalBox).ToolTipText(FText::FromString(Card.Meets.Num() == 0 ? FString(TEXT("No enemy fighters are in reach of the target.")) : Who));
-					if (Card.Meets.Num() > 0 && !Card.Meets[0].Tag.IsEmpty())
+					const bool bTheirFlag = Card.Meets.Num() > 0 && !Card.Meets[0].Tag.IsEmpty();
+					if (bTheirFlag)
 					{
 						Fighters->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 8.0f, 0.0f)
 						[
 							SNew(SBox).WidthOverride(21.0f).HeightOverride(14.0f)[SNew(SImage).Image(FlagBrush(Card.Meets[0].Tag))]
 						];
 					}
-					Fighters->AddSlot().AutoWidth().VAlign(VAlign_Center)[Count(Card.WaysFoes, Card.WaysFoesWords.Replace(TEXT("enemy fighters"), TEXT("fighters")))];
+					// (Beside their flag "fighters" is enough; without it "No fighters in reach" read as if his bombers had no escort.)
+					Fighters->AddSlot().AutoWidth().VAlign(VAlign_Center)[Count(Card.WaysFoes, bTheirFlag ? Card.WaysFoesWords.Replace(TEXT("enemy fighters"), TEXT("fighters")) : Card.WaysFoesWords)];
 					TSharedRef<SHorizontalBox> Guns = SNew(SHorizontalBox).ToolTipText(FText::FromString(Card.WaysGunsTip));
 					if (const FSlateBrush* Sign = OrderSignBrush(TEXT("aa")))
 					{
