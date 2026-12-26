@@ -152,7 +152,8 @@ export interface Aim {
 /** A team taken off its work for a unit's research: which work, for which technology and unit, and the turn it leaves. */
 export interface Lent { of: string; tech: string; by: number; t: number }
 
-const worksText = (g: Game, w: NonNullable<BoardRoad['works']>): string => {
+/** The works a unit waits for, as the road names them: "Factory in Riga", "Harbour at Helsinki". */
+export const worksText = (g: Game, w: NonNullable<BoardRoad['works']>): string => {
   const r = g.regions[w.region], at = townName(r);
   return w.what === 'factory' ? (w.costs.length > 1 ? `${w.costs.length} factories in ${at}` : `Factory in ${at}`) : harbourSite(g, g.human ?? '', r) && yardLevel(g, r) < 1 ? `Harbour at ${at}` : `Shipyard at ${at}`;
 };

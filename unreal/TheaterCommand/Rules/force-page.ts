@@ -10,7 +10,7 @@ import { BUDGET } from '../../../src/campaign/economy';
 import { FORCES, addForce, forceDone, forceFor, forcesOf, mostOf, unitsOf, whyNoForce, type Force, type Pick } from '../../../src/campaign/forces';
 import { FAR, type BoardUnit, type RaiseBoard } from '../../../src/campaign/raiseboard';
 import { townName } from '../../../src/campaign/towns';
-import { firstWords, saidName, untilWords, wholeName, type Wish } from '../../../src/campaign/wish';
+import { firstWords, saidName, untilWords, wholeName, worksText, type Wish } from '../../../src/campaign/wish';
 import { techById } from '../../../src/campaign/tech';
 import type { Game } from '../../../src/campaign/types';
 import { turnToDate } from '../../../src/core/ticket';
@@ -24,7 +24,7 @@ const N = ['no', 'one', 'two', 'three', 'four', 'five', 'six'];
 
 /** One line of a force's card: a unit, what it does for the others, how many of it, their price together, and when the last of them is here. */
 export interface ForceRow {
-  part: string; id: string; own: boolean; name: string; why: string; n: number; cost: number; ready: string; turns: number;
+  part: string; id: string; own: boolean; /** Its card's key, for the page to open it. */ key: string; name: string; why: string; n: number; cost: number; ready: string; turns: number;
   /** 'now' all of it can be ordered this turn, 'later' some of it waits, 'never' no date, 'out' none is asked for; of a force under way 'here', 'built' and 'step'. */
   state: 'now' | 'later' | 'never' | 'out' | 'here' | 'built' | 'step';
   /** The presses that take one away and add one, '' where there is none to take or no room for more. */
@@ -75,8 +75,12 @@ function drafted(s: Game, plan: string, units: BoardUnit[], money: number, gain:
   return { picks, say: f.say, list, mine: Object.keys(set).length + Object.keys(unit).length > 0 };
 }
 
-/** Nov 1939, or "Nov 1939 to Mar 1940" where the first and the last of a kind are months apart. */
-const span = (days: number[]): string => { const a = Math.min(...days), b = Math.max(...days); return a === b ? when(b) : `${when(a)} to ${when(b)}`; };
+/** "Nov 1939", "Nov to Dec 1939" or "Dec 1939 to Mar 1940": short, for a narrow line. */
+const span = (days: number[]): string => {
+  const month = (turn: number): [string, string] => { const [m, y] = when(turn).split(' '); return [m.length > 4 ? m.slice(0, 3) : m, y]; };
+  const [a, y] = month(Math.min(...days)), [b, z] = month(Math.max(...days));
+  return a === b && y === z ? `${a} ${y}` : `${a}${y === z ? '' : ` ${y}`} to ${b} ${z}`;
+};
 
 /** The card of a force: the one his staff is building, or the one he could have. Null for a way of fighting his country has no unit for. */
 export function forceCard(s: Game, plan: string, board: RaiseBoard, book: WishBook, money: number, gain: number, up: boolean, notYet: string): ForceCard | null {
@@ -91,8 +95,8 @@ export function forceCard(s: Game, plan: string, board: RaiseBoard, book: WishBo
     const mineAt = list.flatMap((y, k) => (y.x === x ? [k] : [])), days = mineAt.map(day), last = days.length ? Math.max(...days) : x.u.state === 'ready' ? x.u.turns : book.offer(x.u).ready, lost = last >= FAR;
     const room = x.n < mostOf(x.u) && list.length < FORCES.all, swap = up ? nextOf(x) : null;
     return {
-      part: x.part.id, id: x.u.id, own: x.u.own, name: wholeName(x.u), why: x.part.why, n: x.n, cost: x.n * shown(x.u.cost), turns: Math.min(FAR, last),
-      ready: lost ? '' : days.length ? span(days.map((d) => s.turn + d)) : when(s.turn + last), state: lost ? 'never' : !x.n ? 'out' : mineAt.every((k) => p.at[G + k] === 0 && x.u.state === 'ready') ? 'now' : 'later',
+      part: x.part.id, id: x.u.id, own: x.u.own, key: x.u.key, name: wholeName(x.u), why: x.part.why, n: x.n, cost: x.n * shown(x.u.cost), turns: Math.min(FAR, last),
+      ready: lost ? '' : days.length ? span(days.map((d) => s.turn + d)) : span([s.turn + last]), state: lost ? 'never' : !x.n ? 'out' : mineAt.every((k) => p.at[G + k] === 0 && x.u.state === 'ready') ? 'now' : 'later',
       less: up && x.n > 0 ? `force:set:${plan}:${x.part.id}:${x.n - 1}` : '', more: up && room ? `force:set:${plan}:${x.part.id}:${x.n + 1}` : '', here: 0, step: '',
       swap: swap ? wholeName(swap) : '', swapAct: swap ? `force:swap:${plan}:${x.part.id}` : '',
     };
@@ -117,7 +121,7 @@ export function forceCard(s: Game, plan: string, board: RaiseBoard, book: WishBo
 function works(s: Game, units: BoardUnit[]): { name: string; cost: number }[] {
   const most = new Map<string, NonNullable<BoardUnit['road']['works']>>();
   for (const u of units) { const W = u.road.works, k = W ? `${W.what}:${W.region}` : ''; if (W && W.costs.length > (most.get(k)?.costs.length ?? 0)) most.set(k, W); }
-  return [...most.values()].map((W) => ({ name: `${W.costs.length > 1 ? `${N[W.costs.length] ? cap(N[W.costs.length]) : W.costs.length} ${W.what === 'yard' ? 'shipyards' : 'factories'}` : W.what === 'yard' ? 'Shipyard' : 'Factory'} in ${townName(s.regions[W.region])}`, cost: W.costs.reduce((x, y) => x + shown(y), 0) }));
+  return [...most.values()].map((W) => ({ name: W.costs.length > 1 ? `${N[W.costs.length] ? cap(N[W.costs.length]) : W.costs.length} ${W.what === 'yard' ? 'shipyards' : 'factories'} in ${townName(s.regions[W.region])}` : worksText(s, W), cost: W.costs.reduce((x, y) => x + shown(y), 0) }));
 }
 
 /** The units of a force under way, those of a kind on one line. */
@@ -129,7 +133,7 @@ function rowsUnder(s: Game, f: Force, board: RaiseBoard | null, book: WishBook, 
     const part = FORCES.forces[f.plan]?.parts.find((x) => u && x.any.includes(u.id)), days = open.map((w) => book.dueOf(w)), last = days.length ? Math.max(...days) : s.turn, next = open.find((w) => w.order === undefined);
     const c = u && next ? wishCard(s, u, { ...book, on: [{ ...next, force: undefined }], roadOf: () => book.roadOf(next), dueOf: () => book.dueOf(next), before: () => book.before(next), behind: () => 0 }, gain, true, '') : null;
     return {
-      part: part?.id ?? key, id: u?.id ?? '', own: u?.own ?? false, name: list[0].name, why: part?.why ?? '', n: list.length, cost: 0, turns: Math.min(FAR, last - s.turn), ready: !open.length ? '' : last - s.turn >= FAR ? '' : span(days),
+      part: part?.id ?? key, id: u?.id ?? '', own: u?.own ?? false, key: u?.key ?? '', name: list[0].name, why: part?.why ?? '', n: list.length, cost: 0, turns: Math.min(FAR, last - s.turn), ready: !open.length ? '' : last - s.turn >= FAR ? '' : span(days),
       state: !open.length ? 'here' : next ? (last - s.turn >= FAR ? 'never' : 'step') : 'built', less: '', more: '', swap: '', swapAct: '', here, step: !open.length ? 'Here' : next ? c?.step ?? '' : `Being built${s.regions[open[0].city ?? -1] ? ` in ${listed([...new Set(open.map((w) => townName(s.regions[w.city!])))])}` : ''}`,
     };
   });

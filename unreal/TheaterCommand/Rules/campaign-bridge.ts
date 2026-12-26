@@ -13154,7 +13154,7 @@ function act(action: string, region = -1, fought?: FoughtAir) {
   if (part[0] === 'force') {
     // (Release 2, forces.ts: a whole force at one press, on the same screen.)
     ({ ok, note } = forcePress(s, part));
-    return { ok, note, fly, flies, open, view: view() };
+    return part[1] === 'build' || part[1] === 'stop' ? { ok, note, fly, flies, open, view: view() } : { ok, note, fly, flies, open }; // (he only looks: nothing on the map is another)
   }
   if (part[0] === 'raise') {
     // (Release 2, the BUILD screen: raiseScreen.)
