@@ -219,7 +219,7 @@ namespace
 	void Plating()
 	{
 		std::printf("The water on her plating\n");
-		Rule Shares{ "its shares, light and places are numbers within their bounds" }, On{ "it lies on her side, port on the port side, a hand clear of her plates" }, Under{ "none stands over her deck's edge" }, Still{ "it goes smoothly from one picture to the next" },
+		Rule Shares{ "its shares, light and places are numbers within their bounds" }, On{ "it lies on her side, port on the port side, a hand clear of her plates; at its foot no more than a step" }, Climbs{ "it climbs as she runs on past it: close behind her stem none is thrown up high, or it stands there as a spire" }, Under{ "none stands over her deck's edge" }, Still{ "it goes smoothly from one picture to the next" },
 			Parts{ "where her stem cuts the level sea the water parts white right at it, and covers what shows of her red bottom" },
 			Closes{ "it comes round her stern too, white behind her, and her two sides' water is one there" };
 		long long Shown = 0, Pictures = 0;
@@ -274,7 +274,9 @@ namespace
 						// (her side at that place, as the plain hull has it)
 						const double Along = (0.5 * Of.Long - P.Ahead) / Of.Long, Wide = 0.5 * Of.Beam * std::min(1.0, 0.04 + std::pow(std::max(Along, 0.0) / 0.28, 0.8)) * (1.0 + 0.2 * (P.Up - Freeboard) / (Freeboard + 4.0));
 						const bool bBehind = static_cast<int>(I / HullWash::Rows) % HullWash::Columns == HullWash::Columns - 1; // (the last column stands behind her)
-						On.Ask((bPort ? P.Right < 0.0f || bBehind : P.Right > 0.0f || bBehind) && std::fabs(P.Right) < Wide + 1.6 && (std::fabs(P.Right) > Wide - 1.6 || bBehind) && std::fabs(P.Ahead) < 0.56 * Of.Long, [&]() { return Where() + Said(": point %zu, %.2f m ahead, %.2f m to starboard, her side at %.2f", I, P.Ahead, P.Right, Wide); });
+						On.Ask((bPort ? P.Right < 0.0f || bBehind : P.Right > 0.0f || bBehind) && std::fabs(P.Right) < Wide + (I % HullWash::Rows == 0 ? 2.2 : 1.6) && (std::fabs(P.Right) > Wide - 1.6 || bBehind) && std::fabs(P.Ahead) < 0.56 * Of.Long, [&]() { return Where() + Said(": point %zu, %.2f m ahead, %.2f m to starboard, her side at %.2f", I, P.Ahead, P.Right, Wide); });
+						// (the fourth row stands at a good half of what is thrown up over the second)
+						if (I % HullWash::Rows == 4 && P.Aft >= 0.0f && P.Aft < 6.0f) Climbs.Ask(P.Up - Sheet.Points[I - 2].Up < 0.45 + 0.36 * P.Aft, [&]() { return Where() + Said(": point %zu, %.2f m behind her stem, %.2f m", I, P.Aft, P.Up - Sheet.Points[I - 2].Up); });
 						Under.Ask(P.Up < Freeboard + 1.1 && P.Up > HullWash::Lowest - 0.6f, [&]() { return Where() + Said(": point %zu, %.2f m up, her deck at %.2f", I, P.Up, Freeboard); });
 						// (square metres of white, about, a metre and more over the wave she makes herself, which is as high in any weather)
 						const size_t At = std::min<size_t>((I / HullWash::Rows) % HullWash::Columns / 2, HullSea::Places - 1);
@@ -298,11 +300,13 @@ namespace
 						Closes.Ask(std::fabs(Ends[0][R].Right - Ends[1][R].Right) < 0.02f && std::fabs(Ends[0][R].Up - Ends[1][R].Up) < 0.02f && std::fabs(Ends[0][R].Ahead - Ends[1][R].Ahead) < 0.02f && std::fabs(Ends[0][R].White - Ends[1][R].White) < 0.02f && Ends[0][R].Ahead < -0.46 * Of.Long, [&]() { return Where() + Said(": row %d, %.2f and %.2f m to starboard, %.2f and %.2f up, white %.2f and %.2f", R, Ends[0][R].Right, Ends[1][R].Right, Ends[0][R].Up, Ends[1][R].Up, Ends[0][R].White, Ends[1][R].White); });
 					}
 					Closes.Ask(Ends[0][1].White > 0.45f && Ends[0][2].Up > std::max(Meets + 0.15f, -0.35f), [&]() { return Where() + Said(": the sea at %.2f, water to %.2f, white %.2f", Meets, Ends[0][2].Up, Ends[0][1].White); });
+					// (and no dark water along its rim: that stood round a fast ship's stern like a bowl of glass)
+					if (Of.Speed > 11.0 && Meets > -0.15f) Closes.Ask(Ends[0][0].Film < 0.05f && Ends[1][0].Film < 0.05f, [&]() { return Where() + Said(": the sea at %.2f, dark water at the rim %.2f and %.2f", Meets, Ends[0][0].Film, Ends[1][0].Film); });
 					Was = Sheet;
 				}
 			}
 		}
-		for (const Rule* R : { &Shares, &On, &Under, &Still, &Parts, &Closes }) R->Tell();
+		for (const Rule* R : { &Shares, &On, &Climbs, &Under, &Still, &Parts, &Closes }) R->Tell();
 		Check("more of it high up her side in a rough sea than in a light air", RoughShown > 1.5 * CalmShown, Said("%.0f against %.0f square metres", RoughShown, CalmShown));
 		// (its triangles: every corner a point, none without a face, the outside turned the same way on both sides)
 		const std::vector<int32_t>& Order = HullWash::Order();
@@ -331,7 +335,7 @@ namespace
 	void Lying()
 	{
 		std::printf("A ship that lies still\n");
-		Rule Stands{ "water stands at her side all along her, over what shows of her red bottom" }, Foot{ "its foot lies on the sea, and no farther out than ten metres" }, Clear{ "and is clear there, whatever it is on her plates: any share of it out on the sea has an edge like a cut" }, Still{ "it rises and falls smoothly" }, Goes{ "a ship that goes has no skirt of it: the sea's own dark water lies on her plates, and no higher than she meets it" }, Red{ "and it stands over what shows of her red bottom as the level sea leaves her" };
+		Rule Stands{ "water stands at her side all along her, over what shows of her red bottom" }, Foot{ "its foot lies on the sea, and no farther out than ten metres" }, Clear{ "and is clear there, whatever it is on her plates: any share of it out on the sea has an edge like a cut" }, Still{ "it rises and falls smoothly" }, Goes{ "a ship that goes has none but a step of it by her quarters, white and torn, with no dark water in it: the sea's own dark water lies on her plates, and no higher than she meets it" }, Red{ "and it stands over what shows of her red bottom as the level sea leaves her" };
 		double Least = 100.0;
 		for (const Kind& Of : Kinds)
 		{
@@ -377,7 +381,7 @@ namespace
 							auto Over = [&](const HullWash::Point& P) { return P.Up + Is.Lies.Heave + P.Ahead * Pitch - P.Right * Heel; }; // (metres over the level sea)
 							if (Speed > 5.5)
 							{
-								Goes.Ask(Rows[0].Film <= 1.0f && Rows[1].Film <= 1.0f && Rows[2].Film <= 1.0f && Rows[3].Film < 0.56f && Rows[4].Film < 0.31f && Rows[5].Film == 0.0f && std::fabs(Rows[0].Right) < std::fabs(Rows[2].Right) + 1.5f, Where);
+								Goes.Ask(Rows[0].Film <= 1.0f && Rows[1].Film <= 1.0f && Rows[2].Film <= 1.0f && Rows[3].Film < 0.56f && Rows[4].Film < 0.31f && Rows[5].Film == 0.0f && std::fabs(Rows[0].Right) < std::fabs(Rows[2].Right) + 1.5f && (std::hypot(Rows[0].Right - Rows[1].Right, Rows[0].Ahead - Rows[1].Ahead) < 0.8f || Rows[0].Film < 0.35f || C < 3), [&]() { return Where() + Said(": column %d, the foot %.2f m out, film %.2f", C, std::hypot(Rows[0].Right - Rows[1].Right, Rows[0].Ahead - Rows[1].Ahead), Rows[0].Film); });
 								const double Meets = Rows[2].Up - Over(Rows[2]); // (where the level sea stands on her side)
 								if (Meets < -0.85) Red.Ask(Rows[1].Film > 0.64f && Rows[2].Film > 0.75f && Over(Rows[0]) < 0.0, [&]() { return Where() + Said(": column %d, the sea %.2f m down her side, %.2f and %.2f", C, Meets, Rows[1].Film, Rows[2].Film); });
 								continue;
