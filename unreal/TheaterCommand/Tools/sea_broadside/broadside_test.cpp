@@ -449,6 +449,37 @@ namespace
 				Out.LongFor = std::sqrt(std::max(Xx / Weight - X * X / (Weight * Weight), 0.0) / std::max(Zz / Weight - Z * Z / (Weight * Weight), 1.0e-9));
 				return Out;
 			};
+			// Its fire goes out through deep orange and rust: what glows as it cools, neither white hot nor dark yet, is
+			// short of blue, where red light over the pale smoke it turns into read as salmon pink until 26 December
+			// (without "soot", as it was, beside it).
+			const auto Blue = [&](bool bSoot)
+			{
+				FxLamps::JsonRecipe Rows3 = Over;
+				if (!bSoot) { Rows3.Numbers["muzzle.blast.soot"] = 0.0; }
+				Battle One;
+				Begin(One, Rows3, true);
+				Look(One, 0.9, Near);
+				Fire(One, 1.0, R, Vec());
+				double Sum = 0.0;
+				int Seen = 0;
+				for (int K = 1; K <= 60; ++K)
+				{
+					const int Laid = One.Draw(1.0 + K / 60.0, Near);
+					for (size_t I = 0; I < static_cast<size_t>(Laid); ++I)
+					{
+						const float Glow = One.Films()[I * 6 + 5];
+						const uint8_t* Mid = &One.Colours()[I * static_cast<size_t>(One.PerPuff()) * 4];
+						if (One.Films()[I * 6] > 1.5f && Glow > 1.0f && Glow < 2.4f && Mid[0] > 0)
+						{
+							Sum += static_cast<double>(Mid[2]) / Mid[0];
+							++Seen;
+						}
+					}
+				}
+				return Seen > 0 ? Sum / Seen : -1.0;
+			};
+			const double Rust = Blue(true), Salmon = Blue(false);
+			Check(Rust >= 0.0 && Rust < 0.42 && Rust < 0.85 * Salmon, "and it goes out through deep orange and rust, never salmon pink", Say("%.2f times as blue as red (%.2f as it was)", Rust, Salmon));
 			const double Lasts = Over.Numbers[Mine + "smoke_s.0"];
 			const Cloud WasOld = Shape(false, 0.6 * Lasts), Old2 = Shape(true, 0.6 * Lasts), WasYoung = Shape(false, 0.22 * Lasts), Young = Shape(true, 0.22 * Lasts);
 			Check(Old2.LongFor > 2.0 && Old2.LongFor > 1.4 * WasOld.LongFor && Old2.Thick < 0.8 && Old2.Thick < 0.8 * WasOld.Thick, "its old smoke is drawn out down the wind and thin, no round ball", Say("%.1f times as long as high (%.1f as it was)", Old2.LongFor, WasOld.LongFor) + Say(", at its thickest %.2f (%.2f)", Old2.Thick, WasOld.Thick));

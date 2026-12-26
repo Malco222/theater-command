@@ -12,6 +12,7 @@
 //   - it takes no more places of the kit's room than the cones and discs did;
 //   - seen from 5 km off, a burning ship's smoke is one trail that hangs together, never a row of dark balls (the Mac's first
 //     pictures from far off, 24 December): of the places it darkens, how many are joined to its biggest part;
+//   - a ship on fire at both ends that turns takes her smoke with her: over her keel, its foot on her deck;
 //   - the picture's places on a puff: its corners on the rim, its foot the rim's lower edge, inside it everywhere else.
 //
 //     Tools/sea_fire/run.sh [out folder]
@@ -510,6 +511,68 @@ namespace
 		}
 	}
 
+	/** A big ship with a fire at each end comes about by a quarter circle, in still air, so her smoke lies along the way she came:
+	 * the column off the two of them turns with her. What stands over her stands over her keel, off both her fires and never off
+	 * the water beside her (the film of 26 December: 40 m abeam of a cruiser that had turned); and when her flames are down and she
+	 * only smokes, the foot of it stays on her deck and does not hang down her side to the sea. */
+	void CheckTurns(const FxLamps::JsonRecipe& Recipe)
+	{
+		constexpr double Speed = 15.0, Turns = 30.0, Over = 40.0, Flames = 130.0, Ends = 145.0, High = 9.0, Apart = 25.0;
+		Battle Kit;
+		Begin(Kit, Recipe);
+		Kit.SetFilm(true, true);
+		Kit.SetWind(Vec());
+		Vec Middle;
+		double Heading = 0.0, Abeam = 0.0, Lowest = 1.0e9;
+		int OffHer[2] = { 0, 0 }, Looks = 0;
+		const auto Bow = [&Heading]() { return Vec(std::cos(Heading), std::sin(Heading), 0.0); };
+		for (int Frame = 0; Frame <= static_cast<int>(Ends * 30.0); ++Frame)
+		{
+			const double Now = Frame / 30.0;
+			Middle = Middle + Bow() * (Speed / 30.0);
+			Heading = 0.5 * 3.14159265358979 * std::clamp((Now - Turns) / Over, 0.0, 1.0);
+			const Vec Ahead = Bow(), Aside(-Ahead.Y, Ahead.X, 0.0);
+			for (int End = 0; End < 2; ++End)
+			{
+				const Vec At = Middle + Ahead * (End == 0 ? Apart : -Apart) + Vec(0.0, 0.0, High);
+				if (Frame == 0)
+				{
+					Kit.Burn(0.0, At, 12.0, Flames, 1 + End, true);
+				}
+				Kit.BurnMove(Now, 1 + End, At, Ahead * Speed);
+			}
+			const int Puffs = Kit.Draw(Now, Looking(Middle + Aside * 400.0 + Vec(0.0, 0.0, 25.0), Middle + Vec(0.0, 0.0, 25.0)));
+			if (Now < Turns + Over + 12.0)
+			{
+				continue; // (steady on her new course, her old smoke well astern)
+			}
+			++Looks;
+			for (const Piece& P : Pieces(Kit, Puffs))
+			{
+				const Vec Off = P.Points[0] - Middle;
+				const double Along = Off.Dot(Ahead);
+				if (P.Film[0] != 2.0f || P.Colours[3] < 25 || Along < -Apart - 10.0)
+				{
+					continue;
+				}
+				Abeam = std::max(Abeam, std::fabs(Off.Dot(Aside)));
+				double Half = 1.0e9;
+				for (int I = 0; I < Kit.Ring(); ++I)
+				{
+					Half = std::min(Half, (P.Points[1 + Kit.Ring() + I] - P.Points[0]).Length());
+				}
+				Lowest = Now > Flames + 2.0 ? std::min(Lowest, P.Points[0].Z - Half) : Lowest;
+				for (int End = 0; End < 2; ++End)
+				{
+					OffHer[End] += std::fabs(Along - (End == 0 ? Apart : -Apart)) < 15.0 ? 1 : 0;
+				}
+			}
+		}
+		Check("a ship that turns: her smoke stands over her", Abeam < 14.0, std::to_string(Abeam) + " m abeam at the most");
+		Check("  off the fire at each end of her", OffHer[0] > Looks && OffHer[1] > Looks, std::to_string(OffHer[0]) + " and " + std::to_string(OffHer[1]) + " pieces in " + std::to_string(Looks) + " looks");
+		Check("  its foot on her deck when her flames are down, not down her side to the sea", Lowest > 0.0, std::to_string(Lowest) + " m over the sea, her deck at " + std::to_string(High));
+	}
+
 	/** Burning oil with an end of its own (OilFire's Until) burns down over its last wane_s seconds: when the last of its smoke has
 	 * left the water the column ends below in a thin wisp, and not in thick smoke cut off at a stroke, as that of the same fire put
 	 * out at that moment (OilStop) does. Until its last seconds it burns as any other. */
@@ -745,6 +808,7 @@ int main(int Count, char** Words)
 	CheckRides(Recipe);
 	CheckHolds(Recipe);
 	CheckLies(Recipe);
+	CheckTurns(Recipe);
 	CheckWanes(Recipe);
 	CheckDrowned(Recipe);
 	CheckDrownedSmoke(Recipe);

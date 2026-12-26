@@ -140,6 +140,17 @@ namespace TheaterFx
 			return std::fabs(P.X) <= 1e9 && std::fabs(P.Y) <= 1e9 && std::fabs(P.Z) <= 1e9;
 		}
 
+		/** The middle of some places, one at least. */
+		Vec MiddleOf(const std::vector<Vec>& Places)
+		{
+			Vec Sum;
+			for (const Vec& P : Places)
+			{
+				Sum = Sum + P;
+			}
+			return Sum * (1.0 / static_cast<double>(Places.size()));
+		}
+
 		/** A number from the recipe or a caller, held between Least and Most; not a number at all, the Usual one. */
 		double SafeNum(double Is, double Least, double Most, double Usual)
 		{
@@ -6218,6 +6229,7 @@ namespace TheaterFx
 		const double Thins = Of("thins", 0.0, 0.0, 0.95), Spreads = Of("spreads", 1.6, 0.0, 8.0);
 		const Span Drawn = Range(P + "drawn", 1.4, 2.2);
 		const Rgb Aged = Picture(P + "old", Smoke);
+		const float Soot = static_cast<float>(SafeNum(Num("muzzle.blast.soot", 0.0), 0.0, 1.0, 0.0)); // (Bit::FilmSoot)
 		const Vec Down = Vec(Wind.X, Wind.Y, 0.0).Unit(Level), Cross(-Down.Y, Down.X, 0.0);
 		const double Foot = Height(At.X + Level.X * 1.5 * Long, At.Y + Level.Y * 1.5 * Long); // (the sea's face out there, not her deck)
 		auto Filmed = [&](Bit& B)
@@ -6257,6 +6269,7 @@ namespace TheaterFx
 			B.FilmHot = 0.74 + 0.26 * Heart; // (orange without, yellow-white within)
 			B.FilmHotS = SafeNum(Hot.A + (Hot.B - Hot.A) * Heart * D.U(0.8, 1.0), 0.02, 3.0, 0.2);
 			B.FilmPaint = Brown * D.U(0.78, 1.0); // (some of it greyer)
+			B.FilmSoot = Soot;
 			B.FilmRollS = 1.6;
 			if (Thins > 0.0)
 			{
@@ -14731,13 +14744,46 @@ namespace TheaterFx
 						{
 							Head = Head + Delta;
 						}
-						MoveSource(C, Now, C.At + Delta, S.Vel);
+						MoveSource(C, Now, TurnColumn(C, Now, Delta) ? MiddleOf(C.Heads) : C.At + Delta, S.Vel);
 					}
 					break;
 				}
 			}
 			return;
 		}
+	}
+
+	bool Battle::TurnColumn(Source& Column, double Now, const Vec& Delta)
+	{
+		// A big fire's own column goes along with the first of her fires that is moved in a frame, all its heads by the way
+		// that one went. That is right while she steers straight; when she turned, her fires turned with her and the heads
+		// kept their old bearing: a cruiser that had come about by a quarter circle had her smoke rise from the open water
+		// 40 m off her side (the sea film of 26 December). So a head that has come off the fire it stands on (Footing) is put
+		// back over it. One that is right to a hand's width stays as it is: on a straight course nothing is changed. A
+		// fire that is no longer moved (out, or its number given to another) says nothing: its head goes on with the others.
+		constexpr double Off = 0.1, Lately = 0.5; // (metres; seconds)
+		bool bTurned = false;
+		for (size_t I = 0; I < Column.Heads.size() && I < Column.Footings.size(); ++I)
+		{
+			const Source::Footing& On = Column.Footings[I];
+			const auto Fire = std::find_if(Sources.begin(), Sources.end(), [&On](const Source& F) { return F.Kind == 0 && F.Seed == On.Fire; });
+			if (Fire == Sources.end() || !Fire->bMoves || Now - Fire->MovedAt > Lately)
+			{
+				continue;
+			}
+			// (the ship's other fires are told their places after this one: until then each stands a frame behind)
+			Vec Seat = Fire->MovedAt == Now ? Fire->At : Fire->At + Delta;
+			if (On.From >= 0 && static_cast<size_t>(On.From) < I)
+			{
+				Seat = (Column.Heads[static_cast<size_t>(On.From)] + Seat) * 0.5;
+			}
+			if ((Seat - Column.Heads[I]).Length() > Off)
+			{
+				Column.Heads[I] = Seat;
+				bTurned = true;
+			}
+		}
+		return bTurned;
 	}
 
 	void Battle::BurnOut(double Now, int Id, double OverIn, const char* How)
@@ -16650,18 +16696,18 @@ namespace TheaterFx
 			if (S.Heads.size() < 7)
 			{
 				S.Heads.push_back((S.Heads[HerHead] + Fire.At) * 0.5);
+				S.Footings.push_back({ Fire.Seed, static_cast<int>(HerHead) });
 			}
 			if (S.Heads.size() < 8)
 			{
 				S.Heads.push_back(Fire.At);
+				S.Footings.push_back({ Fire.Seed, -1 });
 			}
 			// (and it is as broad as the fires lie apart: join_wide of her burning length, so its lumps close over the
 			// gaps between her fires; never broader than a fire join_m across would send up. It stands on their middle)
 			double Length = 0.0;
-			Vec Middle;
 			for (size_t I = 0; I < S.Heads.size(); ++I)
 			{
-				Middle = Middle + S.Heads[I];
 				for (size_t K = I + 1; K < S.Heads.size(); ++K)
 				{
 					Length = std::max(Length, std::hypot(S.Heads[I].X - S.Heads[K].X, S.Heads[I].Y - S.Heads[K].Y));
@@ -16670,7 +16716,7 @@ namespace TheaterFx
 			const double FireWide = bLand ? std::max(Fire.Across, Fire.AcrossTo) : Fire.Across;
 			const double Broad = Safe(Num(P + "join_wide", 0.5), 0.0, 4.0, 0.5) * (Length + FireWide);
 			S.Across = std::max(std::max(S.Across, FireWide), std::min(Broad, std::max(Join, FireWide)));
-			S.At = Middle * (1.0 / static_cast<double>(S.Heads.size()));
+			S.At = MiddleOf(S.Heads);
 			S.Flames = std::max(S.Flames, Fire.Flames);
 			S.End = std::max(S.End, Fire.End);
 			return S.Id;
@@ -16715,6 +16761,8 @@ namespace TheaterFx
 		OwnColumns = (OwnColumns + 1) % 100000;
 		C.UnderOil = Safe(Num(P + "under_oil", 0.75), 0.0, 10.0, 0.75);
 		C.Heads.push_back(Fire.At);
+		C.Footings.push_back({ Fire.Seed, -1 });
+		C.bOnShip = Fire.bOnShip;
 		// (lit under burning oil: the oil's column is hers from the first, and she takes no place among the most)
 		if (UnderOil(C, Now))
 		{
@@ -20158,7 +20206,9 @@ namespace TheaterFx
 		// (the burning gas: white in its first instant, then yellow in its folds' light and orange down in them, a dull red as
 		// it goes out. As bright all over as the picture goes, it was one flat yellow ball on the MacBook Air, 24 December)
 		const double White = B.FilmHot > 0.0 ? B.FilmWhite * Heat * std::exp(-(Age / 0.04) * (Age / 0.04)) : 0.0;
-		const double Burns[3] = { 4.0 * std::pow(Heat, 1.9), 1.9 * std::pow(Heat, 2.7) + 1.4 * White, 0.45 * std::pow(Heat, 4.6) + 0.8 * White };
+		// (with FilmSoot its smoke is black while it burns and pales as it cools, so the fire goes out through deep orange and rust)
+		const double Soot = B.FilmSoot, Shows = Soot > 0.0 ? std::pow(Cold, 1.0 + 2.5 * Soot) : Cold;
+		const double Burns[3] = { 4.0 * std::pow(Heat, 1.9), 1.9 * std::pow(Heat, 2.7 - 0.35 * Soot) + 1.4 * White, 0.45 * std::pow(Heat, 4.6) + 0.8 * White };
 		const double Glow = B.FilmHot > 0.0 ? 3.4 * std::pow(Heat, 1.1) : B.FilmGlow * std::exp(-Age / B.FilmHotS);
 		// (water is torn from the first: lace where it lies, and rags of spray)
 		const double Torn = B.bFilmLies ? std::max(Eaten, 0.34 + 0.5 * Old) : B.bAfloat ? std::max(Eaten, 0.36 + 0.5 * Old) : Eaten;
@@ -20169,7 +20219,7 @@ namespace TheaterFx
 		const float Shares[3] = { Col.R, Col.G, Col.B };
 		for (int K = 0; K < 3; ++K)
 		{
-			const double Share = Clamp01((static_cast<double>(Shares[K]) * Cold + Burns[K]) / LitGain);
+			const double Share = Clamp01((static_cast<double>(Shares[K]) * Shows + Burns[K]) / LitGain);
 			Ink[K] = bSrgbBytes ? ByteGamma(Share) : Byte(Share);
 		}
 		for (int I = 0; I < PointsPerPuff; ++I)
@@ -20275,7 +20325,22 @@ namespace TheaterFx
 		// leaves holes in a wall of smoke)
 		const double Turns = S.bLine || !S.Houses.empty() ? std::floor((T - S.Start) / R.ColumnEvery + 0.5) : 0.0;
 		auto InTurn = [&](double By) { return Turns * By - std::floor(Turns * By); };
-		const Vec& Seat = S.Heads[S.bLine ? std::min(static_cast<size_t>(InTurn(0.7548776662) * static_cast<double>(S.Heads.size())), S.Heads.size() - 1) : Drawn];
+		// (and a burning ship's own column, off each of her fires in turn, every other piece off the one the wind over her deck
+		// comes to first, whose smoke covers the rest: by chance it went two or three seconds without, and the smoke over it hung
+		// in the air with clear sky beneath)
+		const bool bByTurns = bFilmSmoke && S.Kind == 3 && S.bOnShip && !bPall;
+		size_t Turn = 0;
+		if (bByTurns)
+		{
+			const Vec Over = Vec(Wind.X - S.Vel.X, Wind.Y - S.Vel.Y, 0.0);
+			const bool bFirst = S.HeadNext % 2 == 0 && Over.Length() > 1.0;
+			Turn = S.HeadNext++ / 2 % S.Heads.size();
+			for (size_t I = 0; bFirst && I < S.Heads.size(); ++I)
+			{
+				Turn = (S.Heads[I] - S.Heads[Turn]).Dot(Over) < 0.0 ? I : Turn;
+			}
+		}
+		const Vec& Seat = S.Heads[S.bLine ? std::min(static_cast<size_t>(InTurn(0.7548776662) * static_cast<double>(S.Heads.size())), S.Heads.size() - 1) : bByTurns ? Turn : Drawn];
 		const double Along = S.bRuns ? (Seat - S.At).Dot(S.SlickA) / S.SlickA.Dot(S.SlickA) : 0.0, Grown = RunShare(S, T - 0.4, Along);
 		if (Grown <= 0.0)
 		{
@@ -20600,7 +20665,17 @@ namespace TheaterFx
 							LongStep = std::clamp(0.5 * Across / Blow, 0.25, Step);
 							if (bPall)
 							{
+								// (seen from the first, its long pieces stood over the ship as strokes of a dry brush: they come up
+								// inside the column and show where it leaves them)
 								Long.FilmDrawn = 2.5;
+								Long.FadeIn = 9.0;
+							}
+							if (S.bOnShip)
+							{
+								// (its foot stands on her deck: a piece as broad as the way between her fires, born at the height of the
+								// deck, hung down her side to the sea)
+								Long.R0 *= 0.6;
+								Long.From.Z = std::max(Long.From.Z, S.At.Z + 1.1 * Long.R0);
 							}
 						}
 						else if (bRolls)

@@ -469,6 +469,9 @@ namespace TheaterFx
 		double FilmDrawn = 1.0;
 		Vec FilmAstern;
 		bool bFilmTrail = false;
+		// (a big gun's blast, muzzle.blast.soot: how dark its smoke is for as long as the fire is in it. At 0 the pale smoke shows
+		// as soon as the fire wanes, and red gas over it was salmon pink for a quarter of a second at every salvo)
+		float FilmSoot = 0.0f;
 		// (how pale a smoke it is: 0 burning oil's, black at its seat and mostly its own grey; 1 a smoke round's, white from its
 		// first second, which keeps the colour it was given and takes light into its shaded folds)
 		double FilmPale = 0.0;
@@ -1874,7 +1877,7 @@ namespace TheaterFx
 			Vec Vel;
 			double MovedAt = 0.0;
 			bool bMoves = false;
-			bool bOnShip = false; // (a burning thing: lit on a ship's deck, Burn's bOnShip; never the land look, never joined)
+			bool bOnShip = false; // (a burning thing: lit on a ship's deck, Burn's bOnShip; never the land look, never joined; and a big fire's own column over one)
 			uint32_t Ride = 0;
 			double UnderOil = 0.0; // (a big fire's own column: none of it is laid while oil burns within this share of that oil's reach of a fire it stands on)
 			bool bStoodDown = false; // (a big fire's own column: burning oil has stood over her once, so this column never stands again; see fire.smoke_column's most)
@@ -1883,6 +1886,15 @@ namespace TheaterFx
 			OilRow Oil; // (an oil fire: its row)
 			BankRow Bank; // (a burning thing: its smoke as a bank of lumps, when the recipe asks and it is big enough)
 			std::vector<Vec> Heads; // (an oil fire: where on the slick it burns hardest, fixed when it starts; a smoke screen: the seats its wall is laid from)
+			// (a big fire's own column: what each of its Heads stands on, in their order, so it turns with a ship that turns,
+			// BurnMove: the fire with that Seed, or, From 0 or more, halfway between the head of that number and that fire)
+			struct Footing
+			{
+				uint64_t Fire = 0;
+				int From = -1;
+			};
+			std::vector<Footing> Footings;
+			size_t HeadNext = 0; // (on a ship, filmed: whose turn it is among her heads, OilColumn)
 			// (a burning thing others have joined, fire.join: its width grows from AcrossFrom to AcrossTo over AcrossBy
 			// seconds from AcrossAt; AlsoIds are the joined fires' numbers, each AlsoOffsets from this one's seat, so
 			// BurnMove and BurnOut by any of them find it; the first number that moves it is the one it moves by, Mover)
@@ -2958,6 +2970,7 @@ namespace TheaterFx
 		Vec WhereOwn(const Bit& B, double Age) const; // (where its own flight has it, before what a moving ship gave it)
 		void Rides(const Source& S, size_t FromBit); // (the pieces laid since FromBit are a moving fire's, vent's or cook-off's: born at its seat as it moves, with the ship's way on them)
 		bool MoveSource(Source& S, double Now, const Vec& At, const Vec& Velocity); // (that source is there now, going so: its lying pieces go with it. False: no place)
+		bool TurnColumn(Source& Column, double Now, const Vec& Delta); // (a big fire's own column whose ship has turned: its heads back over her fires. True: one had come off)
 		Vec Going(const Bit& B, double Age) const;
 		Vec GoingOwn(const Bit& B, double Age) const;
 		void Lay(int Slot, const Vec& Middle, const Vec& AxisA, const Vec& AxisB, const Rgb& Col, double Alpha, double HeartAlpha, double RimAlpha, double Inner, double Point, double Tail, double Shade, const View& Eye, double Rough = 0.0, uint32_t LumpSeed = 0, double Turn = 0.0, const Rgb& Floor = Rgb(), const Rgb& Through = Rgb(), const Vec& Outward = Vec(), const Rgb& Lift = Rgb(), const Vec& TaperB = Vec());
