@@ -63,9 +63,10 @@ namespace FlakPits
 	inline double Level(const FVector& Foot, double S, TFunctionRef<double(const FVector&)> Ground)
 	{
 		double Floor = Foot.Z;
-		for (int32 K = 0; K < 22; ++K)
+		// (every 11 degrees round its edge: with half as many a ridge ran in between two of them, 40 cm up through the floor)
+		for (int32 K = 0; K < 38; ++K)
 		{
-			Floor = FMath::Max(Floor, Ground(Foot + Out(K < 16 ? K * 22.5 : K * 60.0, K < 16 ? 3.2 : 1.6) * S));
+			Floor = FMath::Max(Floor, Ground(Foot + Out(K < 32 ? K * 11.25 : K * 60.0, K < 32 ? 3.1 : 1.6) * S));
 		}
 		return Floor;
 	}
