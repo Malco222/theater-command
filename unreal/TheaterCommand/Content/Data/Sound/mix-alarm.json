@@ -10,14 +10,14 @@
  "shipAlarm": {
   "family": "sea_alarm",
   "voices": "sea_voices",
-  "stations": { "on": true, "after": 1.0, "by": 45, "within": 900, "rings": 9, "_note": "once, from the warship nearest the ear, within `by` seconds of the battle's opening and before the first hit; on: false leaves only the alarm after a hit" },
-  "hit": { "after": 1.7, "within": 1200, "rings": 6, "again": 90, "apart": 35, "_note": "after a torpedo or a blow heavy for her class; the same ship not again within `again` seconds, no two ships within `apart`" },
+  "stations": { "on": false, "after": 1.0, "by": 45, "within": 900, "rings": 9, "_note": "OFF: the player dropped the gong on the listening page (26 December, 00:44Z: the American cruiser's clip \"Drop it\", the gong \"doesnt sound as realistic as a real world war 2 general quarters\"); a real general quarters alarm takes its place once he has heard one: its takes go in each navy's \"stations\", shouts in \"stationsShouts\". once, from the warship nearest the ear, within `by` seconds of the battle's opening and before the first hit; on: false leaves only the alarm after a hit" },
+  "hit": { "after": 1.7, "within": 0, "rings": 6, "again": 90, "apart": 35, "_note": "within 0 and no takes: OFF, he dropped the siren (\"Drop it\", 26 December, 00:44Z); it was within 1200, each navy's \"hit\" its takes, \"hitShouts\" the shouts. after a torpedo or a blow heavy for her class; the same ship not again within `again` seconds, no two ships within `apart`" },
   "alerts": {
    "_note": "a sound of its own for each danger, the first the most urgent; on: false, or no take, leaves one out. within: metres from the ear; rings: seconds; again: the same ship not again within these seconds; apart: no ship within these; quiet: seconds of quiet after another alarm; after: seconds the danger has lasted; cuts: it cuts any other alarm short; shouts as the navies'",
    "torpedo": { "takes": ["alert_torpedo"], "db": 0, "within": 1200, "rings": 4.7, "again": 60, "apart": 25, "cuts": true, "seconds": 25, "faint": 8, "without": ["ss"], "_note": "one of the enemy's running at her, seconds from her; faint: one that leaves next to no track (Japanese oxygen, electric) is seen this late" },
    "abandon": { "takes": ["alert_abandon"], "db": -1, "within": 900, "rings": 12.6, "again": 1000000, "apart": 40, "quiet": 1.5, "after": 3, "without": ["ss"], "_note": "she is going down; never one that blew up or broke in two" },
    "planes": { "takes": ["alert_planes"], "db": -1, "within": 1200, "rings": 13.8, "again": 300, "apart": 120, "quiet": 6, "near": 3500, "without": ["ss"], "_note": "near: metres from her to the nearest enemy aircraft. Over an air battle's ships it is the call to battle stations" },
-   "submarine": { "takes": ["alert_submarine"], "db": -4, "within": 700, "rings": 15.7, "again": 90, "apart": 60, "quiet": 5, "waits": 12, "without": ["ss", "mv"], "_note": "her sonar has found a boat; waits: how long the find waits for another alarm to end" },
+   "submarine": { "on": false, "takes": ["alert_submarine"], "db": -4, "within": 700, "rings": 15.7, "again": 90, "apart": 60, "quiet": 5, "waits": 12, "without": ["ss", "mv"], "_note": "OFF till he has heard a better one (his mark of 26 December: \"doesnt sound like sonar pings\"). her sonar has found a boat; waits: how long the find waits for another alarm to end" },
    "fire": { "takes": ["alert_fire"], "db": -2, "within": 600, "rings": 10.5, "again": 1000000, "apart": 60, "quiet": 8, "after": 9, "without": ["ss"], "_note": "once a ship, when it has had hold of her this long" },
    "hull": { "takes": ["hull_groan_01", "hull_groan_02"], "db": 2, "family": "sea_hull", "within": 900, "rings": 10, "again": 75, "apart": 20, "down": 0.4, "after": 45, "without": ["ss"], "_note": "no alarm, it lies under whatever sounds: her steel, once she is this far down (0 to 1) or this many seconds going" }
   },
@@ -25,29 +25,10 @@
   "others": "other",
   "of": { "USA": "us", "US": "us", "UK": "gb", "GBR": "gb", "GB": "gb", "ENG": "gb", "AUS": "gb", "NZL": "gb", "CAN": "gb", "GER": "de", "DE": "de" },
   "navies": {
-   "us": {
-    "stations": { "takes": ["ship_alarm_gong"], "db": -4 },
-    "hit": { "takes": ["ship_alarm_siren"], "db": 0 },
-    "stationsShouts": [ { "at": 3.2, "along": -30, "takes": ["order_english_11"], "db": 1 }, { "at": 6.4, "along": 45, "takes": ["order_english_11"], "db": -3 } ],
-    "hitShouts": [ { "at": 1.9, "along": 30, "takes": ["crew_us_stop_01", "crew_us_stop_02"], "db": 4 }, { "at": 2.9, "along": -60, "takes": ["charge_cry"], "db": -7 }, { "at": 4.3, "along": -20, "takes": ["crew_us_hose_01"], "db": 7 }, { "at": 6.2, "along": 40, "takes": ["order_english_03", "order_english_04", "order_english_09"], "db": 3 }, { "at": 7.5, "along": 10, "takes": ["crew_us_hose_02"], "db": 7 } ]
-   },
-   "gb": {
-    "stations": { "takes": ["ship_alarm_gong"], "db": -4 },
-    "hit": { "takes": ["ship_alarm_siren"], "db": 0 },
-    "stationsShouts": [ { "at": 2.6, "along": 40, "takes": ["order_go", "order_move"], "db": 0 } ],
-    "hitShouts": [ { "at": 2.9, "along": -60, "takes": ["charge_cry"], "db": -7 }, { "at": 3.5, "along": -20, "takes": ["order_go", "order_move"], "db": 6 }, { "at": 5.2, "along": 30, "takes": ["order_go", "order_move"], "db": 6 }, { "at": 7.6, "along": 50, "takes": ["order_go", "order_move"], "db": 3 } ]
-   },
-   "de": {
-    "stations": { "takes": ["ship_alarm_gong"], "db": -4 },
-    "hit": { "takes": ["ship_alarm_siren"], "db": 0 },
-    "stationsShouts": [ { "at": 2.8, "along": 40, "takes": ["german_schnell", "german_los"], "db": 0 } ],
-    "hitShouts": [ { "at": 2.9, "along": -60, "takes": ["charge_cry"], "db": -7 }, { "at": 3.6, "along": -20, "takes": ["german_schnell", "german_los"], "db": 6 }, { "at": 5.5, "along": 30, "takes": ["german_schnell", "german_los"], "db": 6 }, { "at": 7.9, "along": 50, "takes": ["german_schnell", "german_los"], "db": 3 } ]
-   },
-   "other": {
-    "stations": { "takes": ["ship_alarm_gong"], "db": -4 },
-    "hit": { "takes": ["ship_alarm_siren"], "db": 0 },
-    "hitShouts": [ { "at": 2.9, "along": -60, "takes": ["charge_cry"], "db": -5 } ]
-   }
+   "us": {},
+   "gb": {},
+   "de": {},
+   "other": {}
   }
  }
 }
