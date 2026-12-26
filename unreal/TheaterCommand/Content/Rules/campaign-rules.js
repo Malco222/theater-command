@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 49bd712f2 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 090bffbc1 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -47037,8 +47037,8 @@
     const short = heads - men4 * MEN_PER_DIV, ok4 = short <= 1e-6;
     const need = { k: "men", ok: ok4, text: `${people(heads)} men`, tail: `you have ${people(men4 * MEN_PER_DIV)}`, n: 0, fix: null };
     if (ok4) return { need, turns: 0, age: 0 };
-    const month3 = classNow(g2, nat) * MEN_PER_DIV;
-    const age = Math.min(FAR, month3 > 0 ? Math.ceil(short / month3 - 1e-9) : FAR);
+    const mul2 = govMul(g2, nat, "men"), month3 = classNow(g2, nat, mul2) * MEN_PER_DIV;
+    const age = Math.min(FAR, month3 > 0 ? Math.ceil(short / month3 - 1e-9) + classGapLeft(g2, nat) : FAR);
     let turns5 = age;
     const v = nat === g2.human ? widerView(g2) : null;
     if (v && v.men > 0 && (!v.why || v.wants)) {
@@ -47047,18 +47047,25 @@
       need.fix = {
         do: "callup",
         label: `Call up ${people(v.men)} more men`,
+        men: v.men,
         capital: v.cost,
         turns: 0,
         why: v.why,
         ...v.wants === "months" ? { under: `The next call can go out in ${turnToDate(g2.turn + first2).label}.` } : {}
       };
     }
+    const early2 = nat === g2.human && (!need.fix || need.fix.why !== null) ? earlyCall(g2, nat, mul2) : null;
+    if (early2 && short <= early2.divs * MEN_PER_DIV + 1e-6) {
+      need.fix = { do: "early", label: `Call up ${people(early2.divs * MEN_PER_DIV)} men early`, men: early2.divs * MEN_PER_DIV, gap: early2.gap, turns: 0, why: null };
+      turns5 = 0;
+    }
     return { need, turns: Math.min(turns5, FAR), age };
   }
   function callUpFor(g2, nat, divs3) {
     const m = menNeed(g2, nat, divs3 * MEN_PER_DIV, menLeft(g2, nat)), f = m.need.fix;
-    return f?.do === "callup" ? { label: f.label, capital: f.capital, why: f.why, turns: m.turns } : null;
+    return f?.do === "callup" || f?.do === "early" ? { early: f.do === "early", label: f.label, price: callPrice(f), why: f.why, turns: m.turns, divs: Math.floor(f.men / MEN_PER_DIV + 1e-6) } : null;
   }
+  var callPrice = (f) => f.do === "early" ? `no more men for ${plural(f.gap, "turn")}` : `${f.capital} political capital`;
   var people = (n) => n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)} million` : Math.round(n / 100) * 100 >= 1e3 ? (Math.round(n / 100) * 100).toLocaleString("en-US") : String(Math.max(0, Math.round(n)));
   function unitOf(g2, nat, key10, kind) {
     const [group, item = ""] = key10.split(":");
@@ -47420,12 +47427,13 @@
     const r = g2.regions[w.region], at10 = townName(r);
     return w.what === "factory" ? w.costs.length > 1 ? `${w.costs.length} factories in ${at10}` : `Factory in ${at10}` : harbourSite(g2, g2.human ?? "", r) && yardLevel(g2, r) < 1 ? `Harbour at ${at10}` : `Shipyard at ${at10}`;
   };
-  function menPool(g2, nat) {
+  function menPool(g2, nat, early2 = false) {
     if (!menRules(g2)) return null;
-    const have = Math.max(0, menLeft(g2, nat)), store = riflesStand(g2, nat, 1);
+    const have = Math.max(0, menLeft(g2, nat)), store = riflesStand(g2, nat, 1), mul2 = govMul(g2, nat, "men"), call2 = early2 ? earlyCall(g2, nat, mul2) : null;
     return {
-      have,
-      month: classNow(g2, nat),
+      have: have + (call2?.divs ?? 0),
+      month: classNow(g2, nat, mul2),
+      gap: call2 ? call2.gap : classGapLeft(g2, nat),
       short: Math.max(0, have - menSpare(g2, nat)),
       rate: PRODUCTION.manpower * draftsPace(g2, nat) * Math.max(g2.nations[nat].armyPeak, armySize(g2, nat)),
       paid: PRODUCTION.replacementCost,
@@ -47507,9 +47515,9 @@
         back.set(w.id, t);
       }
     }
-    const aside2 = Math.max(0, gain), spare2 = SPARE * aside2, drawn = (t) => pool ? Math.min(pool.short, pool.rate * t) : 0;
+    const aside2 = Math.max(0, gain), spare2 = SPARE * aside2, come = (t) => pool ? pool.have + pool.month * Math.max(0, t - (pool.gap ?? 0)) : 0, drawn = (t) => pool ? Math.min(pool.short, pool.rate * t, come(t)) : 0;
     const purse2 = new Store(turns5.map((t) => money10 + gain * t - (pool?.paid ?? 0) * drawn(t)), spare2);
-    const reserve2 = pool && new Store(turns5.map((t) => Math.max(0, pool.have + pool.month * t - drawn(t))));
+    const reserve2 = pool && new Store(turns5.map((t) => come(t) - drawn(t)));
     const arms = pool?.rifles && new Store(turns5.map((t) => pool.rifles.have + pool.rifles.month * t));
     const free2 = /* @__PURE__ */ new Map(), taken3 = /* @__PURE__ */ new Map();
     for (const a of aims) for (const l of a.road.lines) free2.set(l.id, l.free);
@@ -47766,9 +47774,9 @@
           at10 = b.line ?? b.region;
           break;
         }
-        const x = u.needs.find((y) => !y.ok && y.fix && y.fix.why === null && y.fix.do !== "callup" && !("cost" in y.fix && Math.min(n.pp, room2) < y.fix.cost - 1e-6));
+        const x = u.needs.find((y) => !y.ok && y.fix && y.fix.why === null && y.fix.do !== "callup" && y.fix.do !== "early" && !("cost" in y.fix && Math.min(n.pp, room2) < y.fix.cost - 1e-6));
         const f = x?.fix;
-        if (!f || f.do === "callup") break;
+        if (!f || f.do === "callup" || f.do === "early") break;
         if (f.do === "research") {
           if (!hands.research(f.id)) break;
           const t = techById(f.id);
@@ -100554,6 +100562,11 @@
     if (!menRules(g2)) return 0;
     return Math.max(0, Math.min(classNow(g2, nat, callUp2) * MANPOWER.early.months, poolAtStart(g2, nat) * MANPOWER.most - menLeft(g2, nat)));
   }
+  var classGapLeft = (g2, nat) => Math.max(0, classGapUntil(g2, nat) - g2.turn);
+  function earlyCall(g2, nat, callUp2 = 1) {
+    const divs3 = whyNotEarly(g2, nat) === null ? earlyClass(g2, nat, callUp2) : 0;
+    return divs3 * MEN_PER_DIV >= 1e3 ? { divs: divs3, gap: earlyGap(g2, nat, divs3, callUp2) } : null;
+  }
   function callEarly(g2, nat, callUp2 = 1) {
     if (whyNotEarly(g2, nat) !== null) return 0;
     ensure(g2, nat);
@@ -100648,7 +100661,7 @@
     const divs3 = menLeft(g2, nat), start2 = poolAtStart(g2, nat), cls = classNow(g2, nat, callUp2), home2 = homeShare(g2, nat);
     const level = menLevel(g2, nat);
     const months7 = cls > 0 ? Math.ceil(3 / cls) : 0;
-    const gap = Math.max(0, classGapUntil(g2, nat) - g2.turn), drawnDivs = g2.flags[kx(nat)] ?? 0;
+    const gap = classGapLeft(g2, nat), drawnDivs = g2.flags[kx(nat)] ?? 0;
     const oneIn = divs3 >= 1 ? 0 : cls > 0 ? Math.max(1, Math.ceil((1 - divs3) / cls)) + gap : -1;
     const per = menPer(nat);
     const line = reserveLevelWords(nat, level, divs3, start2, cls) ?? (level === 3 && cls > 0 && cls < 1 && oneIn > 0 ? `The reserve is spent. Only the ${menWords(cls * per)} men who come of age each month reach the armies: the men for one new division are about ${oneIn === 1 ? "a month" : `${oneIn} months`} away.` : level === 3 ? `The reserve is spent. Only the ${menWords(cls * per)} men who come of age each month reach the armies, and no new corps can be raised${months7 ? `: a new infantry corps is about ${months7 === 1 ? "a month" : `${months7} months`} of them` : ""}.` : level === 2 ? `The reserve is running short: ${menWords(divs3 * per)} men are left. Every loss made good and every new corps is taken from it.` : level === 1 ? `The reserve is thinning: ${menWords(divs3 * per)} men are left of ${menWords(start2 * per)}.` : reserveWords(nat, divs3) ?? `${menWords(divs3 * per)} men stand in reserve.`);
@@ -165753,6 +165766,8 @@
     far: 12,
     _long: "The force opens smaller where the treasury and so many turns' gain do not pay for it: the largest counts come down first, none under one.",
     long: 8,
+    _dry: "Late in a war the armies at the front draw every man who comes of age, and a division then waits for years. A part that would wait for men longer than so many turns opens at 0, and where the force has bombers they come in its place. 'few' and 'none' are said over it; 'help' and 'alone' with the bombers.",
+    dry: { turns: 24, few: "Few men are left for new divisions", none: "No men are left for new divisions", help: ", so bombers help.", alone: ", so bombers do the work.", under: "Every man who comes of age goes to your armies in the field." },
     _most: "No more of one unit, and no more units in all, than this.",
     most: 3,
     _own: "Of a special formation there are few: no more of one than this in a force.",
@@ -165981,7 +165996,9 @@
       const u = w.order === void 0 ? card(w) : void 0;
       return u ? [{ w, aim: aimHere(s, u, w) }] : [];
     });
-    const lay4 = (aims) => plan(s, nat, aims, money10, gain, pool), begun3 = going2.map((x) => ({ ...x.aim, first: 1 }));
+    let early2 = null;
+    const lay4 = (aims, men4 = pool) => plan(s, nat, aims, money10, gain, men4), begun3 = going2.map((x) => ({ ...x.aim, first: 1 }));
+    const withClass = () => early2 ?? (early2 = pool && { ...menPool(s, nat, true), paid: pool.paid });
     const list10 = going2.length ? lay4(begun3) : null;
     if (list10) for (const x of [...begun3, ...going2.map((y) => y.aim)]) x.lend = false;
     if (list10) for (const x of list10.lent) begun3[x.by].lend = going2[x.by].aim.lend = true;
@@ -165998,10 +166015,11 @@
     const puts = (u) => offered2(u).gives.filter((x) => x.ahead === going2.length).map((x) => ({ w: going2[x.behind].w, turns: x.turns, men: x.men }));
     const sooner = (u, w) => {
       const i = at10(u, w), k = i >= 0 ? i : going2.length, now2 = i >= 0 ? list10 : offered2(u);
-      if (!u.needs.some((x) => x.k === "men" && x.fix) || u.road.called >= now2.men[k]) return 0;
-      const aims = begun3.slice(), called2 = { ...i >= 0 ? begun3[i] : aimHere(s, u), call: true, lend: void 0 };
+      const fix = u.needs.find((x) => x.k === "men")?.fix;
+      if (!fix || u.road.called >= now2.men[k]) return 0;
+      const aims = begun3.slice(), called2 = { ...i >= 0 ? begun3[i] : aimHere(s, u), call: fix.do !== "early", lend: void 0 };
       aims.splice(k, 1, called2);
-      const than = lay4(aims).roads[k].ready;
+      const than = lay4(aims, fix.do === "early" ? withClass() : pool).roads[k].ready;
       return than >= FAR ? 0 : Math.max(0, now2.roads[k].ready - than);
     };
     const behind5 = (u, w) => {
@@ -166016,9 +166034,9 @@
     const aside2 = () => (s.nations[nat].tech?.aside ?? []).flatMap((w) => list10?.back.has(w.id) ? [{ name: techById(w.id).name, until: untilWords(s, list10.back.get(w.id)) }] : []);
     const before = (w) => list10 ? list10.order.slice(0, Math.max(0, list10.order.indexOf(going2.findIndex((x) => x.w === w)))).map((i) => going2[i].w) : [];
     const together2 = (us) => lay4([...going2.map((x) => x.aim), ...us.map((u) => aimHere(s, u))]);
-    const called = (us) => {
-      const aims = us.map((u) => aimHere(s, u)), call2 = pool ? callUpFor(s, nat, [...going2.map((x) => x.aim), ...aims].reduce((t, a) => t + a.men, 0)) : null;
-      return call2 && { plan: lay4([...going2.map((x) => x.aim), ...aims.map((a) => ({ ...a, call: true, road: { ...a.road, called: call2.turns } }))]), call: call2 };
+    const called = (us, some4 = false) => {
+      const aims = us.map((u) => aimHere(s, u)), call2 = pool ? callUpFor(s, nat, some4 ? menLeft(s, nat) + Math.min(...aims.flatMap((a) => a.men > 0 ? [a.men] : [])) : [...going2.map((x) => x.aim), ...aims].reduce((t, a) => t + a.men, 0)) : null;
+      return call2 && { plan: call2.early ? lay4([...going2.map((x) => x.aim), ...aims], withClass()) : lay4([...going2.map((x) => x.aim), ...aims.map((a) => ({ ...a, call: true, road: { ...a.road, called: call2.turns } }))]), call: call2 };
     };
     return { on: on2, card, together: together2, called, roadOf, dueOf: dueOf2, offer, puts, lent, aside: aside2, sooner, behind: behind5, before, division, going: going2.map((x) => x.w) };
   }
@@ -166040,9 +166058,10 @@
     if (!now2.length) return road && road.ready >= FAR ? "Waiting" : next;
     return `${now2[0].text}, ${now2[0].k === "build" ? "here" : "ready"} ${now2[0].when}${now2.length > 1 ? ` (${now2.length} steps at once)` : ""}`;
   }
+  var callWords = (u) => u.needs.find((x) => x.k === "men")?.fix?.do === "early" ? "call up the next class early" : "call up more of your people";
   function heldWords2(s, u, gain) {
     if (u.road.stuck) return u.why ? cap24(u.why) : "Nothing your staff can do brings it now.";
-    if (u.road.men >= FAR) return u.needs.some((x) => x.k === "men" && x.fix) ? "There are no men for it: call up more of your people." : "There are no men for it.";
+    if (u.road.men >= FAR || gain > 0 && u.needs.some((x) => x.k === "men" && !x.ok)) return u.needs.some((x) => x.k === "men" && x.fix) ? `There are no men for it: ${callWords(u)}.` : "There are no men for it.";
     return gain <= 0 ? "Your treasury is not growing, so there is no date yet." : "";
   }
   var comeFirst = (list10) => {
@@ -166138,15 +166157,15 @@
       if (u.road.stuck) {
         if (!told1(held5, w)) held5.push({ w, why: heldWords2(s, u, gain), was: "" });
       } else if (told3 && day - s.turn >= FAR) held5.push({ w, why: heldWords2(s, u, gain), was: when2(w.due) });
-      else if (told3) late.push({ w, why: lateWords(s, u, book4, w), call: need ? book4.sooner(u, w) : 0, due: w.due });
+      else if (told3) late.push({ w, why: lateWords(s, u, book4, w), call: need ? book4.sooner(u, w) : 0, how: callWords(u), due: w.due });
       else if (need && !menSaid && !u.needs.some((x) => !x.ok && x.k !== "men" && x.k !== "money")) {
         const soon = told1(men4, w) ? 0 : book4.sooner(u, w);
-        if (soon > 0) men4.push({ w, text: need.text, tail: need.tail, soon });
+        if (soon > 0) men4.push({ w, text: need.text, tail: need.tail, soon, how: callWords(u) });
       }
     }
     for (const f of forcesOf(s)) if (f.late === s.turn) {
       const last = unitsOf(s, f).filter((w) => w.order === void 0 && w.came === void 0).reduce((x, y) => x && book4.dueOf(x) >= book4.dueOf(y) ? x : y, null), u = last && book4.card(last);
-      if (last && u && !u.road.stuck && book4.dueOf(last) - s.turn < FAR) late.push({ w: last, why: lateWords(s, u, book4, last), call: 0, due: f.due });
+      if (last && u && !u.road.stuck && book4.dueOf(last) - s.turn < FAR) late.push({ w: last, why: lateWords(s, u, book4, last), call: 0, how: "", due: f.due });
     }
     const name4 = (w) => called(w).toUpperCase(), is = (w, many2, one2) => manyOf(called(w)) ? many2 : one2;
     const same7 = (whys) => whys.every((x) => x === whys[0]), names8 = (list10) => joined4(list10.map(({ w }) => saidName(called(w))));
@@ -166155,15 +166174,15 @@
       rows.push({ title: `YOUR ${name4(w)} ${is(w, "ARE", "IS")} HELD UP`, tip: was ? `Your ${said} ${is(w, "were", "was")} promised for ${was}, and now there is no date. ${why}` : `Your ${said} ${is(w, "are", "is")} held up. ${why} Your staff goes on when that has changed.` });
     } else if (held5.length) rows.push({ title: `${held5.length} UNITS ARE HELD UP`, tip: `${COUNT6[held5.length] ?? held5.length} units you asked for are held up: ${names8(held5)}. ${same7(held5.map((x) => x.why)) ? held5[0].why : held5.map((x) => `${cap24(saidName(called(x.w)))}: ${x.why.charAt(0).toLowerCase()}${x.why.slice(1)}`).join(" ")} Your staff goes on when that has changed.` });
     if (men4.length === 1) {
-      const { w, text, tail, soon } = men4[0];
-      rows.push({ title: `YOUR ${name4(w)} ${is(w, "WAIT", "WAITS")} FOR MEN`, men: true, said: `your ${saidName(called(w))} ${is(w, "wait", "waits")} for men`, tip: `Your staff has done what it can: ${is(w, "they take", "it takes")} ${text}, and ${tail}. If you call up more of your people, ${is(w, "they are", "it is")} here ${turns3(soon)} sooner. That is yours to decide.` });
-    } else if (men4.length) rows.push({ title: `${men4.length} UNITS WAIT FOR MEN`, men: true, said: `${men4.length} units you asked for wait for men`, tip: `Your staff has done what it can for your ${joined4(men4.map(({ w }) => saidName(called(w))))}: they take ${joined4(men4.map((x) => x.text))}, and ${men4[0].tail}. If you call up more of your people, they come sooner. That is yours to decide.` });
+      const { w, text, tail, soon, how } = men4[0];
+      rows.push({ title: `YOUR ${name4(w)} ${is(w, "WAIT", "WAITS")} FOR MEN`, men: true, said: `your ${saidName(called(w))} ${is(w, "wait", "waits")} for men`, tip: `Your staff has done what it can: ${is(w, "they take", "it takes")} ${text}, and ${tail}. If you ${how}, ${is(w, "they are", "it is")} here ${turns3(soon)} sooner. That is yours to decide.` });
+    } else if (men4.length) rows.push({ title: `${men4.length} UNITS WAIT FOR MEN`, men: true, said: `${men4.length} units you asked for wait for men`, tip: `Your staff has done what it can for your ${joined4(men4.map(({ w }) => saidName(called(w))))}: they take ${joined4(men4.map((x) => x.text))}, and ${men4[0].tail}. If you ${men4[0].how}, they come sooner. That is yours to decide.` });
     if (late.length === 1) {
-      const { w, why, call: call2, due } = late[0];
-      rows.unshift({ title: `YOUR ${name4(w)} ${is(w, "COME", "COMES")} LATER`, news: true, men: call2 > 0, tip: `Your ${saidName(called(w))} ${is(w, "were", "was")} promised for ${when2(due)} and now ${is(w, "come", "comes")} in ${when2(book4.dueOf(w))}: ${why}.${call2 > 0 ? ` If you call up more of your people, ${is(w, "they are", "it is")} here ${turns3(call2)} sooner.` : ""}` });
+      const { w, why, call: call2, how, due } = late[0];
+      rows.unshift({ title: `YOUR ${name4(w)} ${is(w, "COME", "COMES")} LATER`, news: true, men: call2 > 0, tip: `Your ${saidName(called(w))} ${is(w, "were", "was")} promised for ${when2(due)} and now ${is(w, "come", "comes")} in ${when2(book4.dueOf(w))}: ${why}.${call2 > 0 ? ` If you ${how}, ${is(w, "they are", "it is")} here ${turns3(call2)} sooner.` : ""}` });
     } else if (late.length) {
       const one2 = same7(late.map((x) => x.why));
-      rows.unshift({ title: `${late.length} UNITS COME LATER`, news: true, men: late.some((x) => x.call > 0), tip: `${COUNT6[late.length] ?? late.length} units come later than promised${one2 ? `, because ${late[0].why}` : ""}: ${joined4(late.map(({ w, why, due }) => `${saidName(called(w))} in ${when2(book4.dueOf(w))} (promised for ${when2(due)}${one2 ? "" : `; ${why}`})`))}.${late.some((x) => x.call > 0) ? " If you call up more of your people, they come sooner." : ""}` });
+      rows.unshift({ title: `${late.length} UNITS COME LATER`, news: true, men: late.some((x) => x.call > 0), tip: `${COUNT6[late.length] ?? late.length} units come later than promised${one2 ? `, because ${late[0].why}` : ""}: ${joined4(late.map(({ w, why, due }) => `${saidName(called(w))} in ${when2(book4.dueOf(w))} (promised for ${when2(due)}${one2 ? "" : `; ${why}`})`))}.${late.some((x) => x.call > 0) ? ` If you ${late.find((x) => x.call > 0).how}, they come sooner.` : ""}` });
     }
     return rows;
   }
@@ -166216,17 +166235,47 @@
     DRAFTS.set(s, all);
   }
   function swapUnit(s, plan2, part2, units2, money10, gain) {
-    const x = drafted2(s, plan2, units2, money10, gain).picks.find((y) => y.part.id === part2), u = x && nextOf2(x), d = draftOf(s, plan2);
+    const x = drafted2(s, plan2, units2, money10, gain, null).picks.find((y) => y.part.id === part2), u = x && nextOf2(x), d = draftOf(s, plan2);
     if (!x || !u) return null;
     keep5(s, plan2, { n: { ...d.n, [part2]: Math.max(1, Math.min(mostOf3(u), x.n)) }, unit: { ...d.unit, [part2]: u.key } });
     return u;
   }
   var nextOf2 = (x) => x.may.length > 1 ? x.may[(x.may.indexOf(x.u) + 1) % x.may.length] : null;
-  function drafted2(s, plan2, units2, money10, gain) {
+  function drafted2(s, plan2, units2, money10, gain, book4) {
     const { n: set2, unit } = draftOf(s, plan2), f = forceFor(s, s.human, plan2, units2, money10 / BUDGET.scale, gain / BUDGET.scale, unit);
     const picks = f.picks.map((x) => ({ ...x, n: Math.min(mostOf3(x.u), set2[x.part.id] ?? x.n) }));
-    const list10 = picks.flatMap((x) => Array.from({ length: x.n }, () => ({ x, u: x.u }))).sort((a, b) => a.u.wait - b.u.wait || a.u.cost - b.u.cost).slice(0, FORCES.all);
-    return { picks, say: f.say, list: list10, mine: Object.keys(set2).length + Object.keys(unit).length > 0 };
+    const dry = [];
+    let short = false;
+    const foot = (x) => short && !["men", "peaks"].includes(x.part.id) ? 1 : 0;
+    const ordered2 = () => picks.flatMap((x) => Array.from({ length: x.n }, () => ({ x, u: x.u }))).sort((a, b) => a.u.wait - b.u.wait || foot(a.x) - foot(b.x) || a.u.cost - b.u.cost).slice(0, FORCES.all);
+    const own3 = (x) => set2[x.part.id] !== void 0;
+    let list10 = ordered2(), say3 = f.say;
+    for (; book4 && list10.length; ) {
+      const all = list10.map((x) => x.u), men4 = book4.together(all).men, G5 = book4.going.length;
+      let late = list10.map((_, k) => k).filter((k) => !own3(list10[k].x) && list10[k].u.men > 0 && men4[G5 + k] > FORCES.dry.turns);
+      const c = late.length ? book4.called(all) : null, than = c && !c.call.early ? c.plan.men : null;
+      if (than) late = late.filter((k) => than[G5 + k] > FORCES.dry.turns);
+      if (!late.length) break;
+      if (!short) {
+        short = true;
+        list10 = ordered2();
+        continue;
+      }
+      const last = late.sort((a, b) => men4[G5 + b] - men4[G5 + a] || b - a)[0];
+      dry.push(list10[last].u);
+      list10[last].x.n--;
+      list10 = ordered2();
+    }
+    if (dry.length) {
+      const left = picks.some((x) => x.n > 0 && x.u.men > 0), air2 = plan2 === "break" ? picks.find((x) => x.part.id === "bmr" && !own3(x) && near2(x.u)) : void 0, D5 = FORCES.dry;
+      if (air2) air2.n = Math.min(mostOf3(air2.u), 2, air2.n + dry.length);
+      if (!left && !air2) {
+        for (const x of picks) if (!own3(x)) x.n = 0;
+      }
+      list10 = ordered2();
+      say3 = `${left ? D5.few : D5.none}${!air2 ? "." : left ? D5.help : D5.alone}`;
+    }
+    return { picks, say: say3, list: list10, dry, mine: Object.keys(set2).length + Object.keys(unit).length > 0 };
   }
   var span2 = (days) => {
     const month3 = (turn2) => {
@@ -166241,7 +166290,7 @@
     if (!words3 || !s.human) return null;
     const going2 = forcesOf(s).find((f) => f.plan === plan2 && unitsOf(s, f).some((w) => w.order === void 0 && w.came === void 0));
     if (going2) return underWay(s, going2, board, book4, gain, up4, notYet);
-    const { picks, say: say3, list: list10, mine: mine6 } = drafted2(s, plan2, board.units, money10, gain);
+    const { picks, say: say3, list: list10, mine: mine6, dry } = drafted2(s, plan2, board.units, money10, gain, book4);
     if (!picks.length) return null;
     const p = book4.together(list10.map((x) => x.u)), G5 = book4.going.length, day = (k) => p.roads[G5 + k].ready;
     const rows = picks.map((x) => {
@@ -166270,8 +166319,9 @@
     const n = list10.length, days = list10.map((_, k) => day(k)), far2 = Math.max(0, ...days), now2 = list10.filter((x, k) => p.at[G5 + k] === 0 && x.u.state === "ready").length;
     const first2 = works2(s, list10.map((x) => x.u)), total2 = list10.reduce((t, x) => t + shown3(x.u.cost), 0) + first2.reduce((t, x) => t + x.cost, 0);
     const other5 = forcesOf(s).find((f) => f.plan === plan2 && !forceDone(s, f)), late = other5 ? dueNow(s, other5, book4) : 0, before = !other5 ? "" : late - s.turn >= FAR ? "One like it is on order already. " : `One like it is on its way already, all of it here in ${when3(late)}. `;
-    const held5 = far2 >= FAR ? list10.find((_, k) => day(k) >= FAR).u : null, why = !up4 ? notYet : whyNoForce(s, s.human) ?? (n ? "" : "Add a unit first.");
-    const more = up4 && n && !why ? book4.called(list10.map((x) => x.u)) : null, than = more ? Math.max(...list10.map((_, k) => more.plan.roads[G5 + k].ready)) : far2;
+    const held5 = far2 >= FAR ? list10.find((_, k) => day(k) >= FAR).u : null, why = !up4 ? notYet : whyNoForce(s, s.human) ?? (n ? "" : dry.length ? FORCES.dry.under : "Add a unit first.");
+    const more = up4 && (dry.length ? whyNoForce(s, s.human) === null : n && !why) ? book4.called([...list10.map((x) => x.u), ...dry], dry.length > 0) : null, than = more && !dry.length ? Math.max(...list10.map((_, k) => more.plan.roads[G5 + k].ready)) : far2;
+    const some4 = !!more && list10.some((_, k) => more.plan.roads[G5 + k].ready < day(k));
     const after2 = /* @__PURE__ */ new Map();
     for (const x of p.gives) if (x.ahead >= G5 && x.behind < G5 && (after2.get(x.behind)?.turns ?? 0) < x.turns) after2.set(x.behind, x);
     const puts = [...after2.values()].map((x) => ({ w: book4.going[x.behind], turns: x.turns, men: x.men })), off3 = [...new Set(p.lent.filter((x) => x.by >= G5).map((x) => x.of))].map((id) => ({ name: techById(id).name, until: untilWords(s, p.back.get(id)) }));
@@ -166293,8 +166343,8 @@
       here: 0,
       share: 0,
       reset: mine6 && up4 ? `force:reset:${plan2}` : "",
-      call: more && than < far2 ? { label: more.call.label, terms: `${far2 >= FAR ? `all here in ${when3(s.turn + than)}` : `all here ${turns4(far2 - than)} sooner`} · ${more.call.capital} political capital`, act: "men:wider", can: more.call.why === null, why: more.call.why ?? "" } : null,
-      under: why || (held5 ? `${cap24(saidName(wholeName(held5)))}: ${heldWords2(s, held5, gain).replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}` : `${before}${now2 === n ? n === 1 ? "It is ordered at once." : "All of it is ordered at once." : `${now2 ? `${cap24(N[now2])} of the ${N[n]} ${now2 === 1 ? "is" : "are"} ordered at once. ` : ""}Your staff orders ${now2 ? "the rest" : "each"} as soon as the money and the factories are there.`}${lentWords(off3, "it")}${puts.length ? ` It goes before ${firstWords(puts)}.` : ""}`)
+      call: more && (dry.length || than < far2 || some4) ? { label: more.call.label, terms: `${dry.length || than >= far2 ? `men for ${N[more.call.divs] ?? more.call.divs} new division${more.call.divs === 1 ? "" : "s"}` : far2 >= FAR ? `all here in ${when3(s.turn + than)}` : `all here ${turns4(far2 - than)} sooner`} · ${more.call.price}`, act: more.call.early ? "men:early" : "men:wider", can: more.call.why === null, why: more.call.why ?? "" } : null,
+      under: why || (held5 ? `${cap24(saidName(wholeName(held5)))}: ${(heldWords2(s, held5, gain) || "There is no date for it yet.").replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}` : `${before}${now2 === n ? n === 1 ? "It is ordered at once." : "All of it is ordered at once." : `${now2 ? `${cap24(N[now2])} of the ${N[n]} ${now2 === 1 ? "is" : "are"} ordered at once. ` : ""}Your staff orders ${now2 ? "the rest" : "each"} as soon as the money and the factories are there.`}${dry.length ? ` ${FORCES.dry.under}` : ""}${lentWords(off3, "it")}${puts.length ? ` It goes before ${firstWords(puts)}.` : ""}`)
     };
   }
   function works2(s, units2) {
@@ -166387,7 +166437,7 @@
   }
   var forceDays = (s, book4) => forcesOf(s).filter((f) => !forceDone(s, f)).map((f) => ({ f, day: dueNow(s, f, book4) }));
   function buildForce(s, plan2, board, book4, money10, gain, step4) {
-    const why = whyNoForce(s, s.human), d = board && FORCES.forces[plan2] ? drafted2(s, plan2, board.units, money10, gain) : null;
+    const why = whyNoForce(s, s.human), d = board && FORCES.forces[plan2] ? drafted2(s, plan2, board.units, money10, gain, book4) : null;
     if (why || !d || !d.list.length) return { ok: false, note: why ?? (d?.picks.length ? "Add a unit first." : "Your country cannot raise that force.") };
     const p = book4.together(d.list.map((x) => x.u)), G5 = book4.going.length, days = d.list.map((_, k) => p.roads[G5 + k].ready), far2 = Math.max(...days);
     const f = addForce(s, s.human, plan2, d.list.map((x, k) => ({ u: x.u, due: s.turn + days[k] })));
@@ -177095,8 +177145,8 @@ ${standing11}`,
           tail: x.k === "money" ? x.ok ? `you have ${n(money10)}` : saving(u.cost) : x.tail,
           // (One press does something about it: its words, what it costs and takes, and why it cannot be pressed now.)
           fix: f ? f.label : "",
-          terms: f ? f.do === "callup" ? `${f.capital} political capital` : `${price4 ? `${n(price4)}, ` : ""}${turnsWord2(f.turns)}` : "",
-          act: f ? f.do === "research" ? `raise:research:${f.id}` : f.do === "callup" ? "men:wider" : `raise:${f.do}:${f.region}` : "",
+          terms: f ? f.do === "callup" || f.do === "early" ? callPrice(f) : `${price4 ? `${n(price4)}, ` : ""}${turnsWord2(f.turns)}` : "",
+          act: f ? f.do === "research" ? `raise:research:${f.id}` : f.do === "callup" ? "men:wider" : f.do === "early" ? "men:early" : `raise:${f.do}:${f.region}` : "",
           can: !!f && up4 && f.why === null,
           whyNot: f ? !up4 ? notYet : f.why ?? "" : "",
           under: f ? !up4 ? notYet : ("under" in f ? f.under : void 0) ?? f.why ?? "" : ""
