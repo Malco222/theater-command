@@ -5762,6 +5762,7 @@ namespace
 					(*RowEntry)->TryGetStringField(TEXT("more"), Row.More);
 					(*RowEntry)->TryGetStringField(TEXT("swap"), Row.Swap);
 					(*RowEntry)->TryGetStringField(TEXT("swapAct"), Row.SwapAct);
+					(*RowEntry)->TryGetStringField(TEXT("swapWhen"), Row.SwapWhen);
 					(*RowEntry)->TryGetNumberField(TEXT("n"), Row.Count);
 					(*RowEntry)->TryGetNumberField(TEXT("cost"), Row.Cost);
 					(*RowEntry)->TryGetNumberField(TEXT("turns"), Row.Turns);

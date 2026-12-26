@@ -9828,7 +9828,17 @@ namespace
 											+ SVerticalBox::Slot().AutoHeight()
 											[
 												SNew(STextBlock).Font(Font(TEXT("Bold"), 11, 240)).ColorAndOpacity(Brass)
-												.Text_Lambda([this]() { return Controller.IsValid() ? FText::FromString(Controller->GetPage().Title) : FText::GetEmpty(); })
+												.Text_Lambda([this]()
+												{
+													if (!Controller.IsValid())
+													{
+														return FText::GetEmpty();
+													}
+													// (BUILD counts its units in turns and says at its head that a turn is a month. Its CITIES count
+													// in months alone, so there that is one word more to explain.)
+													const FString& Title = Controller->GetPage().Title;
+													return FText::FromString(IsHomeBoard() && Controller->GetRaiseDesk().Tab == 1 ? Title.Replace(TEXT("  \u00B7  A TURN IS A MONTH"), TEXT("")) : Title);
+												})
 											]
 											+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 2.0f, 0.0f, 0.0f)
 											[
@@ -20800,7 +20810,7 @@ namespace
 				];
 
 			TSharedRef<SVerticalBox> Whole = SNew(SVerticalBox) + SVerticalBox::Slot().AutoHeight()[Row];
-			if (bUnfolded)
+			if (bUnfolded && (Region >= 0 || Town.More.Num() > 0)) // (a plan of one size has nothing to unfold: a line with nothing under it stood there)
 			{
 				Whole->AddSlot().AutoHeight().Padding(0.0f, 8.0f, 0.0f, 7.0f)[SNew(SBox).HeightOverride(1.0f)[SNew(SImage).Image(&Home.Hair)]];
 				for (const FHomeBuild& Offer : Town.More)
@@ -21213,9 +21223,11 @@ namespace
 			}
 
 			// The towns: the list asked for, the one whose best building pays back soonest first (townworth.ts), no more of them than the board is told to list.
-			auto Chip = [this, &Look, OnBrass](const TCHAR* Label, int32 Count, int32 Which, const TCHAR* Tip) -> TSharedRef<SWidget>
+			// (While every town can build, CAN BUILD and ALL are one list: ALL stands alone then, and is the one lit.)
+			const bool bAllCan = Board.Ready == Board.All && Board.Ready > 0;
+			auto Chip = [this, &Look, OnBrass, bAllCan](const TCHAR* Label, int32 Count, int32 Which, const TCHAR* Tip) -> TSharedRef<SWidget>
 			{
-				const bool bOn = Controller->GetHomeFilter() == Which;
+				const bool bOn = Controller->GetHomeFilter() == Which || (bAllCan && Which == 2 && Controller->GetHomeFilter() == 0);
 				return SNew(SButton).ButtonStyle(bOn ? &Look.SegOn : &Look.Seg).ContentPadding(FMargin(12.0f, 5.0f)).IsFocusable(false)
 					.ToolTipText(FText::FromString(Tip))
 					.OnClicked_Lambda([this, Which]() { if (Controller.IsValid()) { Controller->SetHomeFilter(Which); } return FReply::Handled(); })
@@ -21272,7 +21284,7 @@ namespace
 					[
 						SNew(STextBlock).Text(FText::FromString(bDoor ? TEXT("Build in your towns, best value first") : TEXT("Your towns, best value first"))).Font(Serif(TEXT("Regular"), 18.0f)).ColorAndOpacity(Cream) // (release 2, tc.UI.BuildDoor: the board says BUILD)
 					]
-					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Chip(TEXT("CAN BUILD"), Board.Ready, 0, TEXT("Every town with a plot that can take a building now. Those worth its price stand first."))]
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[bAllCan ? SNullWidget::NullWidget : Chip(TEXT("CAN BUILD"), Board.Ready, 0, TEXT("Every town with a plot that can take a building now. Those worth its price stand first."))]
 					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(6.0f, 0.0f, 0.0f, 0.0f)[Chip(TEXT("BUILDING"), Board.Going, 1, TEXT("The towns where something is going up. A town puts up one building at a time."))]
 					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(6.0f, 0.0f, 0.0f, 0.0f)[Chip(TEXT("ALL"), Board.All, 2, TEXT("Every town you hold that has plots."))]
 				]
