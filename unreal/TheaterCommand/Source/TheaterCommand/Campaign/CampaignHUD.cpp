@@ -12231,7 +12231,8 @@ namespace
 							.ToolTipText(FText::FromString(TEXT("Everything this fleet could be told to do: every sea in reach with the enemy known there, shipping lanes to escort, coasts to shell, and splitting ships off or joining another fleet.")))
 							.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->OpenFleetOrders(); } return FReply::Handled(); })
 							[
-								SNew(STextBlock).Text(FText::FromString(TEXT("ORDERS: ESCORT, SHELL, SPLIT"))).Font(SmallCaps()).ColorAndOpacity(BrightBrass)
+								// (it read "ORDERS: ESCORT, SHELL, SPLIT", bright as a chosen order is: as if the fleet had been told to do all three)
+								SNew(STextBlock).Text(FText::FromString(TEXT("MORE ORDERS"))).Font(SmallCaps()).ColorAndOpacity(BrightBrass)
 							]
 						];
 					}
@@ -12324,7 +12325,9 @@ namespace
 									// What the class is for, in three words; or that it stays behind.
 									SNew(SBox).WidthOverride(82.0f)
 									[
-										SNew(STextBlock).Text(Ship.bStaying ? FText::FromString(TEXT("STAYING")) : Ship.Brief).Font(Ship.bStaying ? SmallCaps() : Font(TEXT("Regular"), 8))
+										// (the class's work with commas between: the dots the rules set there began lines of their own in so narrow a
+										// column, and made the destroyers' cards a line taller than their neighbors)
+										SNew(STextBlock).Text(FText::FromString(Ship.bStaying ? FString(TEXT("STAYING")) : Ship.Brief.ToString().Replace(TEXT(" \u00B7 "), TEXT(", ")))).Font(Ship.bStaying ? SmallCaps() : Font(TEXT("Regular"), 8))
 										.ColorAndOpacity(Ship.bStaying ? Brass : Muted).AutoWrapText(true)
 									]
 								]
