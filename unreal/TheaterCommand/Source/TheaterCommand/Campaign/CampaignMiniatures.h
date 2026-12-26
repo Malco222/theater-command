@@ -163,6 +163,13 @@ struct FMiniatureMesh
 	 * "loads", torpedo and bombs: the Kate, the Devastator, the Nell, the Betty) is drawn with its torpedo and without its
 	 * bombs. Otherwise such a model is drawn with its bombs, as every aircraft on the campaign map is. */
 	static bool bTorpedoLoad;
+	/**
+	 * (Speed, 26 December 2026.) Set while the campaign map builds the ships of a fleet, or one that is lost, with
+	 * tc.Speed.DeckPlanes on: the aircraft on their decks are built in the form of the map's own formations and not in the
+	 * cards' fine one. Never set for a card, a parade or a battle. DecksWanted is the switch, on the game's thread.
+	 */
+	static bool bDecksPlain;
+	static bool DecksWanted();
 	/** Set by the air battle while it builds its aircraft with the Battle rules card's "Wing marks lie on the skin" on (row
 	 * flyMarkFit, Battle/AirLooks.h): each of an aircraft's flat national marks is laid onto the curve of its skin
 	 * (AirLooks::Drape), and the model so painted is kept apart. Otherwise the marks are flat discs, as before. */

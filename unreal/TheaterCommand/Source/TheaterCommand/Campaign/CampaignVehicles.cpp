@@ -1782,6 +1782,11 @@ bool FMiniatureMesh::Vehicle(const FString& Name, const FVector& Where, double M
 		{
 			BuiltKey += TEXT("|one");
 		}
+		// (and by which form of the aircraft stands on a ship's deck: tc.Speed.DeckPlanes)
+		if (bDecksPlain)
+		{
+			BuiltKey += TEXT("|decks");
+		}
 	}
 	FMiniatureMesh* Model = Built.Find(BuiltKey);
 	if (!Model)
