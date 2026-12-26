@@ -1055,7 +1055,8 @@ describe("the UI director's final read (15:42Z)", () => {
     foe.home = port; foe.base = port; sail(g, foe, port, 'port');
     home.ships.cv = 6; home.zone = g.seas.find((z) => z.name === 'Baltic Sea')!.id; home.stance = 'patrol'; delete home.lane; syncWings(g);
     const strike = wingsOf(g, home.id).find((w) => w.kind === 'bmr')!;
-    expect(planRaid(g, 'harbour', port, [strike.id], 'UK').title).toBe('Harbour raid: the harbour of the Danzig Corridor');
+    // (The title's own kind says that it is the harbour: the words tester, 26 December 2026, find 84.)
+    expect(planRaid(g, 'harbour', port, [strike.id], 'UK').title).toBe('Harbour raid: the Danzig Corridor');
     expect(airTicket(g, 'harbour', port, [strike.id], 'UK', { ships: true }).ticket!.title).toBe('The raid on the harbour of the Danzig Corridor');
     // A harbour wrecked (built by hand: Britain's own harbour in the Highlands blown up, a corps at London to ship there).
     const w = startOpen(createGame(3, 'UK'));
@@ -1071,7 +1072,7 @@ describe("the UI director's final read (15:42Z)", () => {
     for (const [place, town] of [['Ohio Valley', 'the Ohio Valley'], ['Dakotas', 'the Dakotas'], ['Azores', 'the Azores'], ['Canary Islands', 'the Canary Islands'], ['Pampas', 'the Pampas'], ['Valdai', 'the Valdai'], ['Mosquitia', 'the Mosquitia']]) {
       expect(order(place)).toBe(`Ordered against the defences of ${town}: flies when the month ends`);
     }
-    expect(planRaid(g, 'town', regionOf(g, 'Ohio Valley'), undefined, 'GER').title).toBe('Raid on a town: the defences of the Ohio Valley');
+    expect(planRaid(g, 'town', regionOf(g, 'Ohio Valley'), undefined, 'GER').title).toBe('Raid on a town: the Ohio Valley');
     // A province on the list whose town has its own name, and one off the list: as before.
     expect(order('Highlands')).toBe('Ordered against the defences of Inverness: flies when the month ends');
     expect(order('London')).toBe('Ordered against the defences of London: flies when the month ends');
