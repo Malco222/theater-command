@@ -143,7 +143,7 @@ describe('what a live sea battle opens and closes with', () => {
     expect(all(a.mine)).toBe(sunk(me));
     expect(all(a.theirs)).toBe(sunk(me === 'att' ? 'def' : 'att'));
     expect(a.lines.length).toBeGreaterThan(0);
-    expect(a.expected).toMatch(/staff (expected|feared): they/);
+    expect(a.expected).toMatch(/staff (expected|feared): they|^It could have gone either way: the staff gave you about \d+%\.$/);
   }, 60_000);
 
   it('handed to the staff before a shot, the card says so and no more', () => {
@@ -154,7 +154,7 @@ describe('what a live sea battle opens and closes with', () => {
     const r = v.over as never, lines = afterLines(t, r, 'att');
     expect(lines[0]).toMatch(/^The staff settled.*no shot had been fired\.$/);
     expect(lines.some((l) => l.startsWith('Before you handed it'))).toBe(false);
-    expect(seaAfter(t, r, 'att', { told: { att: { bb: 0, cv: 0, ca: 1, dd: 2 }, def: { bb: 0, cv: 0, ca: 0, dd: 0 } } }).lines.at(-1)).toBe('In all you lost 1 cruiser and 2 destroyers and the GERs none.');
+    expect(seaAfter(t, r, 'att', { told: { att: { bb: 0, cv: 0, ca: 1, dd: 2 }, def: { bb: 0, cv: 0, ca: 0, dd: 0 } } }).lines.at(-1)).toBe('In all you lost 1 cruiser and 2 destroyers, the GERs no ship.');
   });
 });
 

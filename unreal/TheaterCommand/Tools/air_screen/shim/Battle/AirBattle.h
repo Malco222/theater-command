@@ -41,6 +41,7 @@ public:
 	static bool NextMomentOn();
 	void NextMoment();
 	void LetGoOfHand() { Done.push_back("let go of the hand"); }
+	void HandMoved() {} // (the row flyRoam: a hand on the view, which this tool has no camera for)
 	void RideSquadron(int32 Id) { Done.push_back("ride " + std::to_string(Id)); }
 	void LockSquadron() { Done.push_back("lock"); }
 	void OrderOnBoard(double X, double Y, int32 Target) { Done.push_back("order on the board " + std::to_string(static_cast<int>(X)) + " " + std::to_string(static_cast<int>(Y)) + " " + std::to_string(Target)); }

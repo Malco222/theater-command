@@ -720,3 +720,10 @@ TConstArrayView<MiniatureParts::FModel> MiniatureParts::ShipModels()
 {
 	return ShipParts::Models;
 }
+
+void FMiniatureMesh::NavyGreys(const FString& Tag, FLinearColor& OutHull, FLinearColor& OutUpper)
+{
+	const ShipParts::FLivery Hers = ShipParts::LiveryOf(Tag, 0);
+	OutHull = Hers.Hull;
+	OutUpper = Hers.Upper;
+}

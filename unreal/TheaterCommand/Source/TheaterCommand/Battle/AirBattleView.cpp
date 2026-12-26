@@ -43,6 +43,8 @@ void AAirBattle::FightViewLook(double Real, const AirShow::Vec& Focus, double Aw
 	AirView::Told Told;
 	Told.Real = Real;
 	Told.Plane = S.HeldPlane;
+	Told.bBox = S.bHeldBox; // (row flyRoam: a formation, begun on from the side with the most of the fight about it)
+	Told.Side = S.Desk.MySideIndex();
 	Told.bCut = !bLookSet;
 	Told.bHand = S.bViewHand;
 	S.bViewHand = false;

@@ -1217,6 +1217,31 @@ for C in "$CXX" clang++; do
     STATUS=1
   fi
 done
+# ---- The camera goes about the battle while nobody has a hand on it (AIR-SCENE.md item 212, release 2, 26 December 2026; the row
+# flyRoam; Brian's "more realistic, and dramatic battles"). air_roam_test, over every recorded raid at its real height, each played
+# three times (without the row, with it, and with his hand on the mouse now and then), and over two at the rules' height: it gives way
+# to every other film, somebody is always in its picture, the eye never turns fast nor comes near another aircraft, his own picture
+# never stands long, his hand ends it at once; the law of his own picture's beginning over a formation; and the scene's side, read from
+# its source. Four raids at a time, some four minutes with each compiler (clang++ too where it is). ----
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+    "$HERE/air_roam_test.cpp" "$SRC/Battle/AirRoam.cpp" "$SRC/Battle/AirView.cpp" "$SRC/Battle/AirBailFilm.cpp" "$SRC/Battle/AirClashFilm.cpp" "$SRC/Battle/AirCrashFilm.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirHudWords.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Battle/LandJson.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+    -o "$OUT/air_roam_test" -pthread; then echo "FAIL: air_roam_test does not build with $C"; STATUS=1; continue; fi
+  rm -f "$OUT"/air_roam_test*.txt
+  if "$OUT/air_roam_test" > "$OUT/air_roam_test-law.txt" && "$OUT/air_roam_test" --source "$SRC" > "$OUT/air_roam_test-source.txt" \
+    && { for R in "$ROOT"/Content/Data/AirBattles/{bremen-b17,oahu,midway-fleet}.json "$HERE"/data/{collide/bremen,grand/bremen-48,bremen-b17-1944,bremen-b17-typical,he111-1940,lancaster-1944,lancaster-day,leo-1940,raid-busy}.json; do
+           printf '%s\0%s\0%s\0' --high "$R" "$OUT/air_roam_test--high-$(basename "$R" .json).txt"
+         done
+         for R in "$ROOT"/Content/Data/AirBattles/{bremen-b17,oahu}.json; do printf '%s\0%s\0%s\0' "" "$R" "$OUT/air_roam_test-$(basename "$R" .json).txt"; done
+       } | xargs -0 -n 3 -P 4 bash -c '"$0" $1 "$2" > "$3"' "$OUT/air_roam_test"; then
+    echo "pass: the camera goes about the battle ($C)"
+  else
+    echo "FAIL: the camera goes about the battle ($C; $OUT/air_roam_test*.txt):"
+    grep -h "FAIL" "$OUT"/air_roam_test*.txt || true
+    STATUS=1
+  fi
+done
 # ---- Rough air (AIR-SCENE.md item 211, release 2, 26 December 2026; the row flyRoughAir; Brian's "make it more realistic, and
 # dramatic battles"). air_rough_test: the law (the gusts stand in the air, a burst brings up the wing over it, she is fought back
 # level, never more of it than there is room for, what is hers stays on her); over every recorded raid, the bombers ride by what
@@ -1282,7 +1307,7 @@ for C in "$CXX" clang++; do
   if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
     "$HERE/air_ship_film_test.cpp" "$SRC/Battle/AirShipFilm.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirHudWords.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Battle/LandJson.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
     -o "$OUT/air_ship_film_test"; then echo "FAIL: air_ship_film_test does not build with $C"; STATUS=1; continue; fi
-  if "$OUT/air_ship_film_test" "$ROOT/Content/Effects/battle-fx.json" "$ROOT"/Content/Data/AirBattles/{midway-fleet,oahu,bremen-b17}.json "$HERE"/data/fleet-*.json > "$OUT/air_ship_film_test.txt" \
+  if "$OUT/air_ship_film_test" "$ROOT/Content/Effects/battle-fx.json" "$ROOT"/Content/Data/AirBattles/{midway-fleet,oahu,bremen-b17}.json "$HERE"/data/fleet-*.json "$HERE/data/strikes/atlantic.json" > "$OUT/air_ship_film_test.txt" \
     && "$OUT/air_ship_film_test" --source "$SRC" >> "$OUT/air_ship_film_test.txt"; then
     echo "pass: the attacks on ships, filmed, and the torpedoes' tracks ($C)"
   else

@@ -76,6 +76,9 @@ public:
 	 * Tools/fleet_sea/scene_test.cpp plays it) */
 	bool bTornFoam = false;
 	void LayFoam(TArray<FVector>&, TArray<FVector>&, TArray<FVector2D>&, TArray<FColor>&, TArray<int32>&) {}
+	/** (that foam sent the lean way, tc.Speed.LeanFoam: LayFoam alone turns it on, so never here; Tools/lean_foam plays it) */
+	bool bFoamLean = false;
+	void SendFoam(const TArray<FVector>&, const TArray<FVector2D>&, const TArray<FColor>&, const TArray<int32>&) {}
 	/** (ships' oil as a sheet of its own, row "seaoil", in place of DrawMarks' dark discs: off here, and so never laid;
 	 * Tools/fleet_sea/scene_test.cpp plays it) */
 	bool bSeaOil = false;
@@ -147,7 +150,9 @@ namespace
 	const Pin Pins[] = {
 		{ "Battle/SeaBattle.h", "TSharedPtr<FSeaBattleState> State;" },
 		{ "Battle/SeaBattle.h", "TObjectPtr<UProceduralMeshComponent> Marks;" },
-		{ "Battle/SeaBattle.h", "TObjectPtr<UProceduralMeshComponent> Foam;" },
+		{ "Battle/SeaBattle.h", "TObjectPtr<USeaFoamMesh> Foam;" }, // (a procedural mesh, until it is fed the lean way)
+		{ "Battle/SeaBattle.h", "bool bFoamLean = false;" },
+		{ "Battle/SeaBattle.h", "void SendFoam(const TArray<FVector>& V, const TArray<FVector2D>& U, const TArray<FColor>& C, const TArray<int32>& T);" },
 		{ "Battle/SeaBattle.h", "TObjectPtr<UMaterialInstanceDynamic> MarkInk;" },
 		{ "Battle/SeaBattle.h", "TObjectPtr<UMaterialInstanceDynamic> FoamInk;" },
 		{ "Battle/SeaBattle.h", "double UnitsPerMetre = 100.0;" },
@@ -184,8 +189,10 @@ namespace
 								"\t * words' gate, read once; off, they show nothing. */\n\tbool bFriendlyTorpedoes = false;\n"
 								"\tdouble BattleT = 0.0;   // the battle's clock now (seconds)" },
 		// (the frame's order: the show stepped, its wakes laid and its effects played, then the breaks, then the marks)
-		{ "Battle/SeaBattle.cpp", "\tS.Show.Eye = SeaShow::Vec(Seen.X, Seen.Y, FMath::Max(Seen.Z, 2.0));\n\tS.Show.Advance(T);\n\tS.BattleT = T;\n\tLayAndSteer();\n\tLayWakes();\n\tPlayEffects(bSkip);" },
-		{ "Battle/SeaBattle.cpp", "\tStage->Advance(S.BattleT);\n\tDrawPlanes();\n\tRunTrails();\n\tDrawMarks();\n\tAimEye();" },
+		{ "Battle/SeaBattle.cpp", "\tS.Show.Eye = SeaShow::Vec(Seen.X, Seen.Y, FMath::Max(Seen.Z, 2.0));" }, // (between it and the next the light guns learn whom to follow: no mark of DrawMarks')
+		{ "Battle/SeaBattle.cpp", "\tS.Show.Advance(T);\n\tS.BattleT = T;\n\tLayAndSteer();\n\tLayWakes();\n\tPlayEffects(bSkip);" },
+		{ "Battle/SeaBattle.cpp", "\t\tStage->Advance(S.BattleT);\n" }, // (the side guns are told before and played after: they lay no marks)
+		{ "Battle/SeaBattle.cpp", "\t\tDrawPlanes();\n\t\tRunTrails();\n\t}\n\tif (bMarksMeanwhile)\n\t{\n\t\tSeeMenLand();\n\t}\n\telse\n\t{\n\t\tTHEATER_SPEED_SCOPE(SeaMarks);\n\t\tDrawMarks();\n\t}\n\tAimEye();" }, // (with tc.Speed.SeaAside they are laid after the eye is set)
 		{ "Battle/SeaBattle.cpp", "S.Show.SetMine(FParse::Param(FCommandLine::Get(), TEXT(\"TheaterSeaShowAll\")) ? -1 : SeaFeed::SideOf(S.Rec.Views.front().Head.Me));" },
 		// (the torpedo tracks, PlayEffects)
 		{ "Battle/SeaBattle.cpp", "case SeaShow::FxKind::TrackStart:" },

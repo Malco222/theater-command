@@ -174,9 +174,32 @@ describe('Join my war: what comes of it', () => {
     agreed(g);
     const v = openPledges(g, 'ITA')[0], me = g.nations.GER;
     for (const e of ['FRA', 'UK']) { me.atWar = me.atWar.filter((x) => x !== e); g.nations[e].atWar = g.nations[e].atWar.filter((x) => x !== 'GER'); }
+    // (What he promised for it falls away with it: the break-it playtest of 26 December 2026 found the favor he owed for a war
+    // that never came still open, called in months later, and counted as his broken word.)
+    expect(g.council!.pledges.filter((x) => x.by === 'GER').map((x) => x.kind).sort()).toEqual(['favor', 'goods']);
+    const news = g.headlines.length;
     M.judge(g);
     expect(v.end).toBe('off');
     expect(M.wordOf(g, 'ITA')).toEqual([0, 0]);
+    expect(g.council!.pledges.map((x) => x.end)).toEqual(['off', 'off', 'off']);
+    expect(M.mineTo(g, 'ITA')).toEqual([0, 0]);
+    expect(g.headlines.slice(news).map((h) => [h.head, h.text])).toEqual([['Your deal with Italy is off', "Italy's promise to you fell away, and what you promised it in return falls away with it."]]);
+  });
+  it('has kept its word once it is at war, whatever he does afterwards, and he still owes what he promised', () => {
+    // (The same playtest: Britain asked the Soviet Union into its war with Japan and bought its own peace the month Moscow
+    // declared. Moscow's promise ended as "off".)
+    const g = war(true, true);
+    agreed(g);
+    const v = openPledges(g, 'ITA')[0], me = g.nations.GER;
+    expect(J.goesToWar(g, v)).toBe(true);
+    for (const e of ['FRA', 'UK']) { me.atWar = me.atWar.filter((x) => x !== e); g.nations[e].atWar = g.nations[e].atWar.filter((x) => x !== 'GER'); }
+    M.judge(g);
+    expect(v.end).toBe('kept');
+    expect(M.wordOf(g, 'ITA')).toEqual([1, 0]);
+    expect(g.headlines.some((h) => h.head === 'Italy kept its word to you')).toBe(true);
+    expect(g.council!.pledges.filter((x) => x.by === 'GER' && !x.end).map((x) => x.kind).sort()).toEqual(['favor', 'goods']);
+    // (Without "Your word follows you" nothing is noted of whom he brought in.)
+    expect(saveGame(g)).not.toContain('goodname');
   });
 });
 

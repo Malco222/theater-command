@@ -2027,14 +2027,27 @@ void ACampaignMapActor::AddSinking(int32 Zone, const FString& Nation, const FStr
 	{
 		return;
 	}
-	const TCHAR* Kind = Class == TEXT("bb") ? TEXT("Battleship:") : Class == TEXT("cv") ? TEXT("Carrier:") : Class == TEXT("ca") ? TEXT("Cruiser:") : Class == TEXT("dd") ? TEXT("Destroyer:") : TEXT("Submarine:");
+	const FString Kind = Class == TEXT("bb") ? TEXT("Battleship") : Class == TEXT("cv") ? TEXT("Carrier") : Class == TEXT("ca") ? TEXT("Cruiser") : Class == TEXT("dd") ? TEXT("Destroyer") : TEXT("Submarine");
 	// (to the scale of the fleets' own ships, a little over it so that she reads as the thing to look at)
 	const double Metre = 0.066 * UnitScale * 1.4 * 1.5;
 	FMiniatureMesh Model;
 	{
 		TGuardValue<uint8> Painted(Model.Finish, 128); // (ships are painted metal)
 		TGuardValue<bool> Decks(FMiniatureMesh::bDecksPlain, FMiniatureMesh::DecksWanted()); // (as the fleets' own ships)
-		if (!Model.Vehicle(FString(Kind) + Nation, FVector::ZeroVector, Metre, 0.0) || Model.Vertices.Num() == 0)
+		// (release 2, tc.Map.TrueShips: and so here; the plain ship if her file is not read yet)
+		TArray<FString> Files;
+		FMiniatureMesh::TrueShipFiles(Kind, Nation, Files);
+		const FMiniatureMesh::FTrueShip* Hers = FMiniatureMesh::TrueShipsWanted() && FMiniatureMesh::TrueShipsRead(Files) ? FMiniatureMesh::TrueShip(Kind, Nation) : nullptr;
+		if (Hers)
+		{
+			Model.Finish = 255; // (she says of each point what its paint lies on)
+			Model.Stamp(Hers->Model, FVector::ZeroVector, Metre, 0.0);
+		}
+		else if (!Model.Vehicle(Kind + TEXT(":") + Nation, FVector::ZeroVector, Metre, 0.0))
+		{
+			return;
+		}
+		if (Model.Vertices.Num() == 0)
 		{
 			return;
 		}
@@ -3460,6 +3473,8 @@ void ACampaignMapActor::LoadMaterials()
 		}
 	}
 	FMiniatureMesh::bWindSea = bTrueSea && AArmyPiece::ShipsRide(); // (and the wakes of the fleets made from here on are laid for it)
+	LaceWakeInk = nullptr;
+	ChooseWakes();
 	SeaMaterial = UMaterialInstanceDynamic::Create(SeaParent, this);
 	{
 		// "-TheaterNightSea=grey,surf,r,g,b,liftr,liftg,liftb" and "-TheaterNightRiver=r,g,b" try another grading of
@@ -7839,12 +7854,44 @@ bool ACampaignMapActor::TurnRivers()
 	});
 	// (laid again whole, they took the hour's haze too: SetNight and ShowShroud keep that, so only the night is looked at)
 	const bool bHour = HazeSet.Num() > 0 && (NightNow > 0.5f) != bRiversNightFor;
-	if ((bTurned.load() || bHour) && !RecolourRivers())
+	if ((bTurned.load() || bHour) && !RecolourRiversOrOwe())
 	{
 		return false;
 	}
 	RiversDrawnFor = WinterHard;
 	return true;
+}
+
+bool ACampaignMapActor::RecolourRiversOrOwe()
+{
+	if (GFrameCounter <= InPartsUntil)
+	{
+		bRiverInksOwed = true;
+		return true;
+	}
+	return RecolourRivers();
+}
+
+void ACampaignMapActor::LayInParts(bool bParts)
+{
+	// (The parts take some ten to fifteen frames. Were they dropped on the way, for the door or another war, what waits
+	// for them is done two seconds after all the same: UpdateForCamera.)
+	InPartsUntil = bParts ? GFrameCounter + 120 : 0;
+}
+
+void ACampaignMapActor::LayRiverInksOwed()
+{
+	InPartsUntil = 0;
+	if (bRiverInksOwed && !RecolourRivers())
+	{
+		BuildWaterways();
+	}
+	bRiverInksOwed = false;
+}
+
+bool ACampaignMapActor::DrawsBordersNow() const
+{
+	return BordersDue != 0 && GFrameCounter >= BordersDue;
 }
 
 bool ACampaignMapActor::KeepRivers()
@@ -7899,6 +7946,7 @@ void ACampaignMapActor::BuildWaterways()
 	// (48, 74, 96), by night to about (40, 58, 84).)
 	RiversHazedFor = HazeSet;
 	bRiversNightFor = NightNow > 0.5f;
+	bRiverInksOwed = false;
 	const FVector RiverHaze = HazeOnRivers(bRiversNightFor);
 	const double Lift = 0.1;
 	// The course of each river as it is laid, before any is drawn: so that one that runs into another can be ended
@@ -8676,6 +8724,7 @@ bool ACampaignMapActor::RecolourRivers()
 		RiverMesh->UpdateMeshSection(Section, Positions, TArray<FVector>(), TArray<FVector2D>(), Inks, TArray<FProcMeshTangent>());
 	}
 	RiversHazedFor = HazeSet;
+	bRiverInksOwed = false;
 	if (OverSeam())
 	{
 		LayOverSeam(RiverMesh); // (seam-2: the rivers' twin over the seam takes the new inks; its keeper looks at a few points only)
@@ -11746,7 +11795,12 @@ void ACampaignMapActor::SetNight(float Night, bool bLamplight)
 			// (a wake dims with the sea: the ribbon about 0.25 at its whitest by night)
 			// (and it goes to the moon's side: left grey, foam a tenth as bright as by day was a brown smear on blue water)
 			const float Dim = static_cast<float>(WakeLook.Y);
-			WakeInk->SetVectorParameterValue(TEXT("Tint"), FMath::Lerp(FLinearColor::White, FLinearColor(Dim * 0.83f, Dim, Dim * 1.47f), Moon));
+			const FLinearColor ByNight = FMath::Lerp(FLinearColor::White, FLinearColor(Dim * 0.83f, Dim, Dim * 1.47f), Moon);
+			WakeInk->SetVectorParameterValue(TEXT("Tint"), ByNight);
+			if (LaceWakeInk)
+			{
+				LaceWakeInk->SetVectorParameterValue(TEXT("Tint"), ByNight);
+			}
 		}
 		if (SeaReachInk)
 		{
@@ -12605,7 +12659,7 @@ void ACampaignMapActor::BuildLabels()
 			}
 			if (Region.bPort)
 			{
-				Worth.Add(TEXT("harbour"));
+				Worth.Add(TEXT("harbor"));
 			}
 			FPlateSpot& Spot = PlateSpots.AddDefaulted_GetRef();
 			Spot.Region = Region.Id;
@@ -13429,6 +13483,7 @@ void ACampaignMapActor::WarmModels(const FCampaignView& View)
 	}
 	// (the year as ShowArmies counts it)
 	FMiniatureMesh::WarmModels(Nations, 1939 + (FMath::Max(View.Turn, 1) + 7) / 12, View.DesignYears);
+	AskTrueShips(View); // (tc.Map.TrueShips)
 }
 
 void ACampaignMapActor::ReadPieces(const FCampaignView& View)
@@ -16865,12 +16920,12 @@ void ACampaignMapActor::ShowShroud(const TArray<int32>& Unseen, const TArray<int
 		// (a river is darker under the haze: where the haze has moved, the rivers are drawn again. Speed, 18 November
 		// 2026, tc.Speed.RiverInks: their inks are changed in place, the same inks, 0.12 s on the wider chart before.)
 		const double Began = FPlatformTime::Seconds();
-		const bool bInPlace = TheaterSpeed::RiverInks() && RecolourRivers();
+		const bool bInPlace = TheaterSpeed::RiverInks() && RecolourRiversOrOwe();
 		if (!bInPlace)
 		{
 			BuildWaterways();
 		}
-		UE_LOG(LogTheater, Log, TEXT("The rivers %s under the haze in %.3f s"), bInPlace ? TEXT("inked again") : TEXT("drawn again"), FPlatformTime::Seconds() - Began);
+		UE_LOG(LogTheater, Log, TEXT("The rivers %s under the haze in %.3f s"), bRiverInksOwed ? TEXT("to be inked again") : bInPlace ? TEXT("inked again") : TEXT("drawn again"), FPlatformTime::Seconds() - Began);
 	}
 	OrdersMesh->ClearMeshSection(6);
 	// Ground nobody of the player's can see is the staff's own paper map (art fix 11): the land's material draws
@@ -21445,6 +21500,10 @@ void ACampaignMapActor::UpdateForCamera(float CameraDistance, float CameraYaw, c
 		BordersDue = 0;
 		BuildBorders();
 	}
+	if (bRiverInksOwed && GFrameCounter > InPartsUntil)
+	{
+		LayRiverInksOwed(); // (tc.Speed.RestSpread: the part that was to lay them never came)
+	}
 	if (bVictorsMoving)
 	{
 		DrawVictorFlags(); // (a flag on its way up or down a captured capital's pole)
@@ -21550,6 +21609,7 @@ void ACampaignMapActor::UpdateForCamera(float CameraDistance, float CameraYaw, c
 	UpdateFogFade(GetWorld() ? GetWorld()->GetDeltaSeconds() : 0.016f);
 	UpdateFogAside(); // (speed: the haze beyond the map, laid on another thread)
 	FMiniatureMesh::PumpWarm(GetWorld() ? GetWorld()->GetDeltaSeconds() : 0.016f); // (speed: model files read on another thread, put in one a frame)
+	DressFleets(); // (release 2, tc.Map.TrueShips: nothing while it is off and nothing was turned; CampaignTrueShipsMap.cpp)
 	SortieSeenFrom = CameraDistance;
 	UpdateSorties();
 	TendFlakGuns(CameraDistance, CameraFocus); // (release 2, tc.Look.FlakRing: nothing while it is off; CampaignFlak.cpp)
@@ -21905,8 +21965,8 @@ void ACampaignMapActor::UpdateForCamera(float CameraDistance, float CameraYaw, c
 			SetNight(NightNow, bLamplightNow);
 		}
 		// ---- (release 2, tc.Map.BigWorks turned, or a raid, a sabotage or an evacuation told: the yards are tended once,
-		// after the province's works were first shown)
-		if (LastWorks.Num() > 0 && (BigWorksWanted() != (BigWorksShown == 1) || (bBigWorksStale && BigWorksShown == 1)) && TendBigWorks())
+		// after the province's works were first shown; tc.Speed.RestSpread: not between two parts of the table, the works' among them)
+		if (GFrameCounter > InPartsUntil && LastWorks.Num() > 0 && (BigWorksWanted() != (BigWorksShown == 1) || (bBigWorksStale && BigWorksShown == 1)) && TendBigWorks())
 		{
 			const TArray<FIntVector4> Again = LastWorks;
 			ShownBuildings.Reset();

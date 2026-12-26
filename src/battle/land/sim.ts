@@ -233,16 +233,21 @@ const motionOf = (u: LandUnit): Motion => (u.team === 'snp' ? 'foot' : MOTION[u.
 /**
  * Why an army breaks, in the UI director's words (/mnt/project-files/ui-director/field-battles/land-slice-3-review.md,
  * "Why an army breaks", 14:44Z): the dispatch at the break, and in the past (past) the after card's line. 'who' is
- * "Your army" or "The Greek army". The losses form gives the share worn along the whole line, and says the army was
- * still steady where every part or most of it was (no clause where less was); the running form gives no figure.
+ * "Your army" or "The Greek army". The losses form says the army's units had not run where all or most of them had not
+ * (no clause where less was); neither form gives a figure (the land testers, 26 December 2026: "13% of its men ... more
+ * than it could stand" stood beside a table that said 31,200 of 172,800, and read as a sum gone wrong).
  */
 export function breakLine(why: BreakCause, who: string, past = false): string {
   if (why.by === 'running') return past ? `${who} broke: half of it was running or gone, and the rest would not stand alone.` : `${who} breaks: half of it is running or gone, and the rest will not stand alone.`;
   // (Luck like real battles: every army has its own point, so the words are of this one, on this day.)
-  const pays = why.drawn && past ? 'more than it could stand that day' : 'more than it could stand';
-  const still = why.stillSteady === 'all' ? ', though every part of it was still steady' : why.stillSteady === 'most' ? ', though most of it was still steady' : '';
   // (Worn out, it is spent, not routed (the land playtest's ODDS-10): nobody need be running.)
-  return `${who} ${past ? 'was spent when it had lost' : 'is spent: it has lost'} about ${Math.round(why.worn * 100)}% of its men along the whole line, ${pays}${still}.`;
+  return past ? `${who} could take no more: it had lost ${bore(why, true)}.` : `${who} can take no more: it has lost ${bore(why, false)}.`;
+}
+
+/** What a worn out army lost, and whether its units ran: "more men than it could stand, though none of its units had run". */
+function bore(why: BreakCause, past: boolean): string {
+  const still = why.stillSteady === 'all' ? `, though none of its units ${past ? 'had' : 'have'} run` : why.stillSteady === 'most' ? `, though most of its units still ${past ? 'stood' : 'stand'} firm` : '';
+  return past ? `more men than it could stand${why.drawn ? ' that day' : ''}${still}` : `more men than it can stand${why.drawn ? ' today' : ''}${still}`;
 }
 
 /**
@@ -250,8 +255,9 @@ export function breakLine(why: BreakCause, who: string, past = false): string {
  * whole line, pulling back the worn does not help, so it is not offered.
  */
 export function warnLine(why: BreakCause): string {
-  return why.nearer === 'running' ? 'Your army is near breaking: nearly half of it is running or gone. Pull back the worn, or hand it to the staff.'
-    : `Your army is near breaking: its losses along the whole line are near what it can stand${why.drawn ? ' today' : ''}. Withdraw, or hand it to the staff.`;
+  // (By the names of the buttons that do it: FALL BACK takes the units in hand out of the battle, ALL FALL BACK the army.)
+  return why.nearer === 'running' ? 'Your army is near breaking: nearly half of it is running or gone. FALL BACK saves the worst hit, ALL FALL BACK saves everyone.'
+    : `Your army is near breaking: it has lost almost as many men as it can stand${why.drawn ? ' today' : ''}. Win it soon, or give ALL FALL BACK.`;
 }
 
 /**
@@ -1104,7 +1110,7 @@ export class LandBattle implements BattleSim<LandUnit> {
     const on = this.riders.filter((r) => this.ticket[r.side].human && still.has(r.corps) && r.there <= r.comes);
     if (!on.length) return {};
     const r3 = (v: number): number => Math.round(v * 1000) / 1000, r1 = (v: number): number => Math.round(v * 10) / 10;
-    const KIND: Record<string, string> = { inf: 'infantry', mtn: 'mountain', cav: 'cavalry', eng: 'engineer', mot: 'motorized', arm: 'armoured', art: 'artillery', fort: 'fortress' };
+    const KIND: Record<string, string> = { inf: 'infantry', mtn: 'mountain', cav: 'cavalry', eng: 'engineer', mot: 'motorized', arm: 'armored', art: 'artillery', fort: 'fortress' };
     const mmss = (t: number): string => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
     return {
       riders: on.map((r) => {
@@ -5062,7 +5068,7 @@ export class LandBattle implements BattleSim<LandUnit> {
       // (with its bearers out: they are all away with the first few hit, long before it has lost that many)
       if (!l.told && l.trips.length && fighting(u) && u.str <= u.str0 * (1 - B.tell)) {
         l.told = true;
-        if (this.ticket[u.side].human) this.say({ what: 'land:bearers', unit: u.id, side: u.side, text: `${this.named(u)}'s stretcher bearers are carrying the wounded back.`, x: u.x, y: u.y });
+        if (this.ticket[u.side].human) this.say({ what: 'land:bearers', unit: u.id, side: u.side, text: `The stretcher bearers of ${this.named(u)} are carrying the wounded back.`, x: u.x, y: u.y });
       }
       if (!fighting(u) || l.waiting <= 1e-12) continue;
       const home = l.all - l.out;
@@ -5780,8 +5786,8 @@ export class LandBattle implements BattleSim<LandUnit> {
         : tookMen < 1 ? `${head} and cost it ${pct(took)} more of its strength.`
           : `${head} and cost it ${aboutMen(tookMen)} more men, ${pct(took)} of its strength.`);
     }
-    if (how !== 'objective') lines.push(lost.att < 1e-4 && lost.def < 1e-4 ? 'Neither side lost any of its strength.' : (told ? `By the day's end, ${how === 'rout' ? `counting the rout${A ? ' and the chase' : ''}, ` : A ? 'counting the chase, ' : ''}${this.sideOf('att', 'attack')} had lost ${pct(lost.att)} of its strength in all, ${this.sideOf('def', 'defence')} ${pct(lost.def)}.` : `${cap(this.sideOf('att', 'attack'))} lost ${pct(lost.att)} of its strength, ${this.sideOf('def', 'defence')} ${pct(lost.def)}.`));
-    else if (this.contactAt !== null) lines.push(`Before you handed the battle to the staff, ${this.sideOf('att', 'attack')} had lost ${pct(lost.att)} of its strength on the field, and ${this.sideOf('def', 'defence')} ${pct(lost.def)}.`);
+    if (how !== 'objective') lines.push(lost.att < 1e-4 && lost.def < 1e-4 ? 'Neither side lost any of its strength.' : (told ? `By the day's end, ${how === 'rout' ? `counting the rout${A ? ' and the chase' : ''}, ` : A ? 'counting the chase, ' : ''}${this.sideOf('att', 'attack')} had lost ${pct(lost.att)} of its strength in all, ${this.sideOf('def', 'defense')} ${pct(lost.def)}.` : `${cap(this.sideOf('att', 'attack'))} lost ${pct(lost.att)} of its strength, ${this.sideOf('def', 'defense')} ${pct(lost.def)}.`));
+    else if (this.contactAt !== null) lines.push(`Before you handed the battle to the staff, ${this.sideOf('att', 'attack')} had lost ${pct(lost.att)} of its strength on the field, and ${this.sideOf('def', 'defense')} ${pct(lost.def)}.`);
     // The battle is over: nothing marches on (the blocks' cards and the 3D models alike), and none is left standing in the
     // river: one still wading it is set on the nearer bank (b464(5)). The figures above are already counted.
     for (const u of this.units) if (live(u) && u.state !== 'routing') { u.act = 'idle'; u.speed = 0; u.engaged = undefined; }
@@ -5854,15 +5860,14 @@ export class LandBattle implements BattleSim<LandUnit> {
    * is called off, a defence gives up the ground, after the field's own time from the first contact, as brokeAfter.
    */
   private spentAfter(s: Side, why?: BreakCause): string {
-    const at = this.brokeAt(), sec = at - (this.contactAt ?? at), side = this.namedSide(s, s === 'att' ? 'attack' : 'defence');
+    const at = this.brokeAt(), sec = at - (this.contactAt ?? at), side = this.namedSide(s, s === 'att' ? 'attack' : 'defense');
     const halves = Math.round(sec / 30), m = Math.floor(halves / 2), half = halves % 2 === 1;
     const n = ['', 'a', 'two', 'three', 'four', 'five', 'six'][m] ?? `${m}`;
     const span = halves === 0 ? 'within half a minute' : `after ${m === 0 ? 'half a minute' : m === 1 ? (half ? 'a minute and a half' : 'a minute') : `${n}${half ? ' and a half' : ''} minutes`}`;
     // ("The German attack was called off after three minutes of fighting", "Your defence gave up the ground ...")
     const ended = `${side[0].toUpperCase()}${side.slice(1)} ${s === 'att' ? 'was called off' : 'gave up the ground'} ${span} of fighting`;
     if (!why || why.by === 'none') return `${ended}.`;
-    const still = why.stillSteady === 'all' ? ', though every part of it was still steady' : why.stillSteady === 'most' ? ', though most of it was still steady' : '';
-    return `${ended}: it had lost about ${Math.round(why.worn * 100)}% of its men along the whole line, ${why.drawn ? 'more than it could stand that day' : 'more than it could stand'}${still}.`;
+    return `${ended}: it had lost ${bore(why, true)}.`;
   }
 
   private brokeAfter(s: Side, why?: BreakCause): string {

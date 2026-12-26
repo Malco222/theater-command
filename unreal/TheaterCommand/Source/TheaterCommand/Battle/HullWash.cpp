@@ -33,6 +33,15 @@ namespace HullWash
 	static constexpr float Shoulder = 0.62f, Fades = 0.13f;
 	/** [EST] What hangs higher was thrown up earlier, and she has gone on since: it lies this much farther aft (metres a metre up). */
 	static constexpr float Trails = 1.2f;
+	/** [EST] How the pattern of her thrown water runs up her side: metres of it for a height over the sea there. By the sea her
+	 * way drags the water aft, so its strands lie along her; thrown higher it goes up slanting. Drawn alike at every height it stood
+	 * along her in upright tufts, like a fringe of fur, from 70 m as from 200. (Told by the height alone, never by how high it is
+	 * thrown at that place: told so, the strands folded in zigzags wherever its top rose or fell.) */
+	static float Streams(float Over)
+	{
+		constexpr float Along = 8.0f, High = 2.0f, Goes = 0.8f; // (by the sea, and well above it; how soon the one turns to the other, metres)
+		return Over > 0.0f ? High * Over + (Along - High) * Goes * (1.0f - std::exp(-Over / Goes)) : Along * Over;
+	}
 
 	void Take(const ShipDecks::Grid& Of, double Stem, double Waterline, Shape& Out)
 	{
@@ -206,7 +215,8 @@ namespace HullWash
 				const float Frets = std::min(10.0f * Laps * (0.30f + 0.55f * Rag) * (0.40f + 0.95f * Stray(Flow / (1.6f * Rags) + 0.10f * Aged, static_cast<uint32_t>(57 + Hand))) + 0.55f * Ease(0.05f, 0.7f, Own) * (0.55f + 0.6f * Rag), 1.0f);
 				// (the higher it is thrown the thinner it is up there: a veil with holes in it, not a white wall)
 				const float Thins = 1.0f - 0.42f * Ease(0.8f, 4.5f, Tall);
-				const float Whites[Rows] = { std::max(0.6f * Line, 0.50f * Frets) * (1.0f - Level), std::max({ std::min(Line, 1.0f), 0.80f * Thrown, 0.62f * Frets }), std::max({ 0.75f * Line, 0.76f * Thrown, 0.55f * Frets }), std::max(0.62f * Thins * Thrown, 0.28f * Frets), 0.42f * Thins * Thrown, 0.0f, 0.0f, 0.0f };
+				const float Foot = std::max({ std::min(Line, 1.0f), Thrown, 0.9f * Frets }); // (whitest where it leaves the sea: bare there, it hung over a dark strip of her side)
+				const float Whites[Rows] = { (0.50f - 0.30f * Level) * Foot, Foot, std::max({ 0.75f * Line, 0.76f * Thrown, 0.55f * Frets }), std::max(0.62f * Thins * Thrown, 0.28f * Frets), 0.42f * Thins * Thrown, 0.0f, 0.0f, 0.0f };
 				// (what runs off lies on her plates: where the sheet stands off them, thrown, a run of it would show a bend)
 				const float Lies = 1.0f - 0.9f * Thrown * Ease(0.4f, 1.6f, Tall);
 				const float Runs[Rows] = { 0.0f, 0.5f * Drips, 0.75f * Drips * Lies, 0.85f * Drips * Lies, 0.85f * Drips * Lies, 0.75f * Drips * Lies, 0.35f * Drips, 0.0f };
@@ -224,7 +234,7 @@ namespace HullWash
 					P.Right = (Hand ? 1.0f : -1.0f) * (Side + Off);
 					P.Up = Up;
 					P.Aft = Along;
-					P.FlowV = Up - (Sea + Tall);
+					P.FlowV = Streams(Up - Low);
 					P.HullV = Up;
 					// (nothing of it over her deck's edge)
 					const float Holds = Ease(Edge + 0.25f, Edge - 0.35f, Up) * Ease(0.0f, 1.8f, Along); // (nor ahead of her stem)

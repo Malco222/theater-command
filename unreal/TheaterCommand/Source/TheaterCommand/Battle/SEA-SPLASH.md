@@ -39,6 +39,24 @@ pieces at once at the most), `TheaterFx::Battle::SideSpray` lays it: five narrow
   says in the log "no sheet of flung water in this material" and the columns stand as before.
 - The falls aboard: `SeaDeluge.h` (which ship, where and when; engine-free), `FHeavyWeather::Deluge` (lays them on the deck that stands there).
 
+## A colour for each ship (row `seadye`, `-TheaterSeaDye=1`, needs `-TheaterSeaSplashes=1`; OFF, 26 December)
+
+The big guns' shells of the American, British, French and Japanese navies carried a little dye, another for each ship, so that a gunner could
+tell his own columns from those of the ship beside him. `SeaDye.h` gives every battleship and heavy cruiser of those four navies (200 mm and
+over, but not the 46 cm) a colour that no other ship of the battle has, in the order in which they open fire: six at the most, the rest white, and
+white for German, Italian and Soviet ships. The show writes it on the splash (`SeaShow`, `E.Text`), the scene hands it to
+`FBattleEffects::ShellOfSize`, and the kit colours the column with it (`TheaterFx::Battle::DyeOf`, shared with `SeaSplash`; the colours stand in
+`battle-fx.json`, `sea_splash.dyes`, and `dye_film` is their share where the column is a film).
+
+- The body takes the colour, the crown and the falling mist are paler, the white water it leaves is stained. What comes down on a deck, and
+  the water beside a hit, stay white.
+- At full strength a filmed column looks like paint, at less than half red reads as dirty pink. Green and yellow run together unless the
+  yellow is golden.
+- It costs nothing: the same pieces, other colours. No new material.
+- Still to do if it goes on: say on a ship's card which colour is hers, or nobody knows whose shells fall short.
+- Tests: `Tools/sea_show/sea_guns_test.cpp` (who has which colour, and that a recorded battle keeps to it). Pictures:
+  `Tools/fleet_sea/look shells=ROW:AWAY:ASIDE:AGE::DYE`.
+
 ## Traps
 
 - A string of drops that flies at the eye is seen end on and hangs there as white balls: the more a jet comes at the eye, the wider the
@@ -50,5 +68,12 @@ pieces at once at the most), `TheaterFx::Battle::SideSpray` lays it: five narrow
 ## What it costs, and the tests
 
 It adds one piece to a small shell's column and two to a big one's, and takes away its first four low splashes, so a miss asks for one piece more of the
-kit's room at the most (33 for 32); a fall aboard is one piece for 2 to 3 s. `Tools/sea_splash/run.sh` holds all of this over every row and every recorded battle. Not
-seen on the Mac yet: to look at there are a salvo beside a cruiser from 200 m, a near miss from her deck, and Samar's frames a second.
+kit's room at the most (33 for 32); a fall aboard is one piece for 2 to 3 s. `Tools/sea_splash/run.sh` holds all of this over every row and every recorded battle.
+
+Its price is the picture it paints, not the pieces: about four times as much of the screen as the columns alone. Measured over two
+recorded battles with a lens that stands 200 m from every shell that falls, the water covers half a screen on average (the columns alone
+a tenth) and five screens, one over the other, at the worst moment (the columns one and a half, the old strips up to 2.7); from 860 m a thirtieth of a
+screen, and 0.6 at the worst. If Samar is too slow with it, the second burst behind the big shells' columns is the first to go
+(`FilmColumn`).
+
+Not seen on the Mac yet: to look at there are a salvo beside a cruiser from 200 m, a near miss from her deck, and Samar's frames a second.

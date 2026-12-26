@@ -1239,7 +1239,7 @@ namespace TheaterFx
 		return Has(Switch) && !(Num(Switch, 1.0) >= 0.5) ? "earth" : Ground;
 	}
 
-	void Battle::Shell(double Now, const Vec& AtIn, const char* SizeIn, const char* GroundIn, bool bOnArmour, const Vec& Inboard, const Vec& Goes)
+	void Battle::Shell(double Now, const Vec& AtIn, const char* SizeIn, const char* GroundIn, bool bOnArmour, const Vec& Inboard, const Vec& Goes, const char* Dye)
 	{
 		GroundIn = GroundOn(GroundIn); // (a ground whose own switch is off is drawn as earth)
 		// (a hit whose place or moment is no number, or lies beyond any field or battle, is no hit: every point of it
@@ -1363,6 +1363,7 @@ namespace TheaterFx
 				if (StandOf(Size, CrownH, At, D, Stands))
 				{
 					const size_t Mine = Bits.size();
+					DyeOf(Dye, At, Stands);
 					Spout(Now + 0.005, At, CrownH, Size, D, &Stands, Inboard);
 					for (size_t I = Mine; Stands.BeyondM > 0.0 && I < Bits.size(); ++I)
 					{
@@ -3607,8 +3608,19 @@ namespace TheaterFx
 		{
 			// (SetFilmWater: all that stands and falls over that foam is one filmed piece. One thrown up against a ship's side
 			// brings her oil and smoke with it: its foot is the row's base_colour, for as long as it goes up)
-			const Rgb Own = WaterCol.Mix(Tinted(WaterCol, Look->Tint, 1.0), Look->DyeK);
-			FilmColumn(T0, At, H, RiseS + Look->HangS + Look->FallS, Own, InK > 0.0 ? WetCol : Own, Look->FarOver, InWay * InK, D, H >= SkirtFromM, true);
+			// (dyed: the thick of it the shell's colour, its crown and its last mist that much paler, LayColumn; the white water
+			// it leaves stained)
+			const bool bDyed = Look->DyeK > 0.0;
+			const Rgb Crowned = bDyed ? Tinted(WaterCol, Look->Tint, Look->DyeK * Look->DyeTop) : WaterCol, Through = Tinted(WaterCol, Look->Tint, Look->DyeK);
+			const size_t Mine = Bits.size();
+			FilmColumn(T0, At, H, RiseS + Look->HangS + Look->FallS, Crowned, InK > 0.0 ? WetCol : Crowned, Look->FarOver, InWay * InK, D, H >= SkirtFromM, true);
+			for (size_t I = Mine; bDyed && I < Bits.size(); ++I)
+			{
+				Bit& B = Bits[I];
+				B.bDyed = B.Film == 5 || B.Film == 9;
+				B.Col = B.bDyed ? B.Col : B.Col.Mix(Look->Stain, Look->StainK);
+				B.Col2 = B.bDyed ? Through : B.Col2.Mix(Look->Stain, Look->StainK);
+			}
 			// (lean: how much of the wind it goes with. A man's splash, two metres of it, is down again before the wind has it)
 			Bits.back().FilmLean = Bits.back().FilmLean * NumOf("lean", 1.0, 0.0, 1.0);
 			return;
@@ -17645,6 +17657,45 @@ namespace TheaterFx
 	// The sea battle's own: a shell's column by its calibre and its ship's dye, and a smoke screen laid by a ship
 	// under way (release 2, the sea scene's asks of 22 November)
 
+	void Battle::DyeOf(const char* Dye, const Vec& At, SplashLook& Look) const
+	{
+		// (its dye: a name of the row's dyes, its colour in sunlight on the water, its shade side, and the colour it
+		// shifts toward against the sun or with the sun low; the patch it leaves. No such dye, or none: white water)
+		const std::string P = "sea_splash.", DyeName = Dye ? Dye : "";
+		const std::string Dp = P + "dyes." + DyeName + ".";
+		if (!DyeName.empty() && Has(Dp + "colour.0"))
+		{
+			const Rgb Water = Picture("grounds.water.spout.colour", Rgb::FromPicture(240, 244, 246));
+			const Rgb Shadow = Picture("grounds.water.spout.shadow", Rgb::FromPicture(150, 166, 180));
+			const auto Over = [](const Rgb& C, const Rgb& Of)
+			{
+				const auto One = [](float A, float B) { return static_cast<float>(SafeNum(A / std::max(B, 1e-4f), 0.0, 1.2, 1.0)); };
+				return Rgb(One(C.R, Of.R), One(C.G, Of.G), One(C.B, Of.B));
+			};
+			const Rgb Lit = Picture(Dp + "colour", Water);
+			const Rgb Shade = Picture(Dp + "shade", Lit * 0.7);
+			double Shift = 0.0;
+			if (bEyeKnown && Has(Dp + "shift.0"))
+			{
+				// (against the sun, or with the sun low, it shifts: Kongo's red toward purple)
+				const Vec Seen = (At - LastEye).Unit(Vec(0.0, 1.0, 0.0));
+				const Vec Sun = LastSun.Unit(ZUp);
+				Shift = SafeNum(Num(Dp + "shift_k", 1.0), 0.0, 1.0, 1.0) * std::max(Clamp01(2.0 * Seen.Dot(Sun)), Clamp01(1.0 - Sun.Z / 0.35));
+			}
+			const Rgb LitIs = Lit.Mix(Picture(Dp + "shift", Lit), Shift);
+			Look.Tint = Over(LitIs, Water);
+			Look.ShadeTint = Over(Shade.Mix(Picture(Dp + "shift", Shade) * 0.7, Shift), Shadow);
+			Look.DyeK = SafeNum(Num(P + "dye_k", 0.85), 0.0, 1.0, 0.85) * SafeNum(Num(Dp + "strength", 1.0), 0.0, 1.0, 1.0);
+			Look.DyeK *= bFilmWater ? SafeNum(Num(P + "dye_film", 1.0), 0.0, 1.0, 1.0) : 1.0;
+			Look.DyeTop = SafeNum(Num(P + "dye_top", 0.35), 0.0, 1.0, 0.35);
+			Look.DyeFoot = SafeNum(Num(P + "dye_foot", 0.5), 0.0, 1.0, 0.5);
+			Look.DyePale = SafeNum(Num(P + "dye_pale", 0.45), 0.0, 1.0, 0.45);
+			Look.MistDye = SafeNum(Num(P + "mist_dye", 0.4), 0.0, 1.0, 0.4);
+			Look.StainK = SafeNum(Num(P + "stain", 0.35), 0.0, 1.0, 0.35) * SafeNum(Num(Dp + "strength", 1.0), 0.0, 1.0, 1.0);
+			Look.Stain = Picture(Dp + "stain", Picture("grounds.water.spout.foam_colour", Rgb::FromPicture(206, 222, 220)).Mix(LitIs, 0.6));
+		}
+	}
+
 	void Battle::SeaSplash(double Now, const Vec& AtIn, double CalibreMm, const char* DyeIn)
 	{
 		// A shell falling in the sea, by its calibre: the art director's columns by calibre (sea-guns-ruling.md, 06:12Z
@@ -17711,40 +17762,7 @@ namespace TheaterFx
 		Look.CrownWide = Has(P + "crown_wide.0") ? Table("crown_wide", 0.17, 0.02, 1.0) : 0.0;
 		Look.MistS = SafeNum(Num(P + "mist_s", 0.0), 0.0, 60.0, 0.0) * std::clamp(std::sqrt(H / 60.0), 0.5, 1.2);
 		Look.FootWhite = SafeNum(Num(P + "foot_white", 0.0), 0.0, 1.0, 0.0);
-		// (its dye: a name of the row's dyes, its colour in sunlight on the water, its shade side, and the colour it
-		// shifts toward against the sun or with the sun low; the patch it leaves. No such dye, or none: white water)
-		const std::string DyeName = DyeIn ? DyeIn : "";
-		const std::string Dp = P + "dyes." + DyeName + ".";
-		if (!DyeName.empty() && Has(Dp + "colour.0"))
-		{
-			const Rgb Water = Picture("grounds.water.spout.colour", Rgb::FromPicture(240, 244, 246));
-			const Rgb Shadow = Picture("grounds.water.spout.shadow", Rgb::FromPicture(150, 166, 180));
-			const auto Over = [](const Rgb& C, const Rgb& Of)
-			{
-				const auto One = [](float A, float B) { return static_cast<float>(SafeNum(A / std::max(B, 1e-4f), 0.0, 1.2, 1.0)); };
-				return Rgb(One(C.R, Of.R), One(C.G, Of.G), One(C.B, Of.B));
-			};
-			const Rgb Lit = Picture(Dp + "colour", Water);
-			const Rgb Shade = Picture(Dp + "shade", Lit * 0.7);
-			double Shift = 0.0;
-			if (bEyeKnown && Has(Dp + "shift.0"))
-			{
-				// (against the sun, or with the sun low, it shifts: Kongo's red toward purple)
-				const Vec Seen = (AtIn - LastEye).Unit(Vec(0.0, 1.0, 0.0));
-				const Vec Sun = LastSun.Unit(ZUp);
-				Shift = SafeNum(Num(Dp + "shift_k", 1.0), 0.0, 1.0, 1.0) * std::max(Clamp01(2.0 * Seen.Dot(Sun)), Clamp01(1.0 - Sun.Z / 0.35));
-			}
-			const Rgb LitIs = Lit.Mix(Picture(Dp + "shift", Lit), Shift);
-			Look.Tint = Over(LitIs, Water);
-			Look.ShadeTint = Over(Shade.Mix(Picture(Dp + "shift", Shade) * 0.7, Shift), Shadow);
-			Look.DyeK = SafeNum(Num(P + "dye_k", 0.85), 0.0, 1.0, 0.85) * SafeNum(Num(Dp + "strength", 1.0), 0.0, 1.0, 1.0);
-			Look.DyeTop = SafeNum(Num(P + "dye_top", 0.35), 0.0, 1.0, 0.35);
-			Look.DyeFoot = SafeNum(Num(P + "dye_foot", 0.5), 0.0, 1.0, 0.5);
-			Look.DyePale = SafeNum(Num(P + "dye_pale", 0.45), 0.0, 1.0, 0.45);
-			Look.MistDye = SafeNum(Num(P + "mist_dye", 0.4), 0.0, 1.0, 0.4);
-			Look.StainK = SafeNum(Num(P + "stain", 0.35), 0.0, 1.0, 0.35) * SafeNum(Num(Dp + "strength", 1.0), 0.0, 1.0, 1.0);
-			Look.Stain = Picture(Dp + "stain", Picture("grounds.water.spout.foam_colour", Rgb::FromPicture(206, 222, 220)).Mix(LitIs, 0.6));
-		}
+		DyeOf(DyeIn, AtIn, Look);
 		// (far off its white is held over the sky and its dark foot is no dark puff: where the whole column stands under
 		// far_px tall in the last frame's picture, in full from half that down)
 		if (bEyeKnown)
@@ -18773,6 +18791,8 @@ namespace TheaterFx
 		const double Gain = std::clamp(B.LitOver, 1.0, LitGain) / LitGain * Lights;
 		// (how much of its foot has the foot's own colour: up to a third of the height, white again as the column comes to stand)
 		const double Dark = 1.0 - Eased((Age / B.Life - 0.15) / 0.4);
+		// (dyed: its whole body, half gone out of it as it falls)
+		const double Dyed = 1.0 - 0.5 * Eased((Age / B.Life - 0.35) / 0.5);
 		const size_t First = static_cast<size_t>(Slot) * PointsPerPuff;
 		for (int I = 0; I < PointsPerPuff; ++I)
 		{
@@ -18781,7 +18801,7 @@ namespace TheaterFx
 			const double High = 1.0 - V, Off = 2.0 * U - 1.0; // (0 at the foot, 1 at the top)
 			const size_t O = First + static_cast<size_t>(I);
 			Out[O] = Foot + Side * (Off * (HalfW + (TopW - HalfW) * High)) + Lifted * (High * Tall) + Goes * (High * (0.35 + 0.65 * High)) + Toward * ((1.0 - High) * (1.0 - Off * Off));
-			const Rgb C = B.Col.Mix(B.Col2, Dark * (1.0 - Eased(High / 0.38)));
+			const Rgb C = B.Col.Mix(B.Col2, B.bDyed ? Dyed * (1.0 - Eased((High - 0.3) / 0.7)) : Dark * (1.0 - Eased(High / 0.38)));
 			const double Shares[3] = { C.R * Eye.SmokeLight.R * Gain, C.G * Eye.SmokeLight.G * Gain, C.B * Eye.SmokeLight.B * Gain };
 			for (size_t K = 0; K < 3; ++K)
 			{
@@ -25246,8 +25266,14 @@ namespace TheaterFx
 			}
 		}
 		LastDrawn = Slot;
+		if (bTightFilm && HasFilm())
+		{
+			Tighten(Slot, Eye);
+		}
 		return Slot;
 	}
+
+#include "Effects/TheaterFxTight.inl"
 
 	bool Battle::Smoky(const Bit& B) const
 	{

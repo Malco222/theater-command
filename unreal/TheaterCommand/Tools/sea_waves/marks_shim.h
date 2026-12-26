@@ -103,6 +103,7 @@ struct FVector
 	FVector operator-(const FVector& V) const { return FVector(X - V.X, Y - V.Y, Z - V.Z); }
 	FVector operator*(double S) const { return FVector(X * S, Y * S, Z * S); }
 	FVector operator/(double S) const { return FVector(X / S, Y / S, Z / S); }
+	FVector& operator*=(double S) { return *this = *this * S; }
 	/** The cross product, as the engine's ^. */
 	FVector operator^(const FVector& V) const { return FVector(Y * V.Z - Z * V.Y, Z * V.X - X * V.Z, X * V.Y - Y * V.X); }
 	bool operator==(const FVector& V) const { return X == V.X && Y == V.Y && Z == V.Z; }
@@ -162,6 +163,7 @@ struct TPair
 	TPair(const K& InKey, const V& InValue) : Key(InKey), Value(InValue) {}
 };
 
+enum class EAllowShrinking { No, Yes };
 template <class T>
 class TArray
 {
@@ -191,6 +193,11 @@ public:
 	{
 		D.push_back(std::move(X));
 		return Num() - 1;
+	}
+	T& Add_GetRef(T X)
+	{
+		D.push_back(std::move(X));
+		return D.back();
 	}
 	T& AddDefaulted_GetRef()
 	{
@@ -222,7 +229,10 @@ public:
 	void Empty() { D.clear(); }
 	void Reserve(int32 N) { D.reserve(static_cast<size_t>(N)); }
 	void SetNum(int32 N) { D.resize(static_cast<size_t>(N)); }
-	void SetNumUninitialized(int32 N) { D.resize(static_cast<size_t>(N)); }
+	void SetNumUninitialized(int32 N, EAllowShrinking = EAllowShrinking::Yes) { D.resize(static_cast<size_t>(N)); }
+	void Init(const T& X, int32 N) { D.assign(static_cast<size_t>(N), X); }
+	bool operator==(const TArray& Other) const { return D == Other.D; }
+	bool operator!=(const TArray& Other) const { return !(D == Other.D); }
 	template <class P>
 	void Sort(const P& Pred) { std::sort(D.begin(), D.end(), Pred); }
 	T* GetData() { return D.data(); }
@@ -456,8 +466,11 @@ struct FProcMeshSection
 	}
 };
 
+struct FMaterialRenderProxy;
 class UMaterialInterface
 {
+public:
+	const FMaterialRenderProxy* GetRenderProxy() const; // (Tools/lean_foam's to say: nothing here asks)
 };
 class UMaterialInstanceDynamic : public UMaterialInterface
 {

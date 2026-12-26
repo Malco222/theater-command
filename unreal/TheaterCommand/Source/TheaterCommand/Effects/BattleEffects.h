@@ -99,8 +99,9 @@ public:
 	 * With bOnArmour a hit draws its sparks on the plate and no column, on water too. Inboard: on water, the way from the
 	 * column to the ship it stands beside, for a row that leans over her (spout.inboard: sea_torpedo); zero, or a row
 	 * without it, as before. Goes: on a ship under way, her velocity (world units a second), which the filmed burst on her
-	 * steel (sizes.<size>.deck) is born with. */
-	void ShellOfSize(const FVector& WorldAt, const FString& Size, const FString& Ground, bool bOnArmour = false, const FVector& Inboard = FVector::ZeroVector, const FVector& Goes = FVector::ZeroVector);
+	 * steel (sizes.<size>.deck) is born with. Dye: on water, the dye its ship loaded (sea_splash.dyes, as SeaSplash's): the
+	 * water it throws up is that colour; empty, white. */
+	void ShellOfSize(const FVector& WorldAt, const FString& Size, const FString& Ground, bool bOnArmour = false, const FVector& Inboard = FVector::ZeroVector, const FVector& Goes = FVector::ZeroVector, const FString& Dye = FString());
 	/** An armour-piercing round that misses and skips along Heading: a low spurt of earth, no crown, no crater. Nation:
 	 * whose gun it is, as the land rules name an army ("USA", "GER", "SOV"); with the land battles' sparks laid over the
 	 * recipe (battle-fx-land-tracers.json) its tracer skips on in that army's colour. */
@@ -642,6 +643,11 @@ private:
 	TArray<bool> FilmedSections; // (which sections last held a puff that shows a picture: only they are sent the longer way)
 	bool FillFilm(int32 FirstPuff, int32 Puffs); // (those of a section's first Puffs puffs, none for the rest; true if any shows a picture)
 	void SendSection(int32 Section, bool bFilmed); // (Points and Colours, and the pictures where it has or had any)
+	// (tc.Speed.TightFilm, the kit's SetTightFilm: its pieces are cut to what their pictures show, so each point's place in
+	// the picture is told anew each frame; and which sections last held such places, to be given FilmSpots' again after)
+	TArray<FVector2D> CutSpots;
+	TArray<bool> CutSections;
+	bool FillSpots(int32 Section); // (true: CutSpots holds this section's places, to be sent. After Points are filled)
 	// (-TheaterFxRoomLog: the most drawn in the 10 s of the kit's clock, when, and the room asked then)
 	int32 LogMost = -1, LogAsked = 0;
 	double LogMostAt = 0.0, LogFrom = -1.0;
