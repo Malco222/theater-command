@@ -1,4 +1,5 @@
 #include "Battle/LandScape.h"
+#include "Battle/LandRange.h"
 
 #include <algorithm>
 #include <cmath>
@@ -117,6 +118,8 @@ namespace LandScape
 				// Thuringia; the hills of Swabia, Bohemia, Hungary or the Carpathians are red tile, as their plains)
 				SlateRoofs = (F.Lat >= 49.3 && F.Lon < 7.6) || (F.Lat >= 50.0 && F.Lat < 52.0 && F.Lon < 11.9) ? (bSlate ? 0.88 : 0.25) : bSlate ? 0.12 : 0.25;
 				SnowLying = SnowOf(F, Look::Farmland);
+				// (a mountain province has its mountains: Tyrol, the Carpathians, Norway stood on a champaign's skyline)
+				if (F.Tried("farhills")) Peaks.Lay(Range::KindOf(F), F.Width(), F.Depth(), Seed);
 				// (the trial "sprucedepth" takes in "spruce": its far crowns as that word's, the wood itself deep and ragged)
 				bDepthTrial = F.Tried("sprucedepth");
 				bSpruceTrial = F.Tried("spruce") || bDepthTrial;
@@ -173,7 +176,10 @@ namespace LandScape
 
 			// ------------------------------------------------------------------ the land
 
-			// (no relief of its own: the frame's undulation of 0.2 to 0.6 m is the field's, and every Land call pays for one)
+			// (no relief of its own but a mountain province's ranges, far beyond the field: the frame's undulation of 0.2 to 0.6 m
+			// is the field's, and every Land call pays for one)
+			double Relief(double X, double Y, double Z) const override { return Peaks.Any() ? Z + Peaks.At(X, Y) : Z; }
+			double WoodsLean(double X, double Y) const override { return Peaks.Any() ? Peaks.Woods(X, Y) : 0.0; }
 			double Rolling(double X, double Y, double MeanZ) const override
 			{
 				// (the Ardennes' plateau cut by deep valleys: hills on every horizon; the champaign's long low swells; the
@@ -509,6 +515,7 @@ namespace LandScape
 				if (bRows && !FilmTone(C, S.N1, Unit(Hash(S.Key, 0xF1E1D)), T)) T = Varied(T, 0.92 + 0.16 * Unit(Hash(S.Key, 0xF1E1D)), 0.0);
 				// (a grass baulk or a farm track between the fields: a faint line)
 				T = Mixed(T, Mixed(GrassT, Soil, 0.4), 0.3 * Smooth(6.0, 1.0, Gap));
+				if (Peaks.Any()) T = Peaks.Paint(T, S.X, S.Y, S.N1, S.Broad);
 				double Lt = 0.0, Wm = 0.0;
 				ReadBreakup(S.X, S.Y, Lt, Wm);
 				return Varied(T, 1.0 + 0.04 * S.Broad + 0.07 * Lt, 0.02 * S.Broad + 0.035 * Wm);
@@ -2048,6 +2055,7 @@ namespace LandScape
 			 * already are under "spruce" (KitLook).
 			 */
 			bool bDepthTrial = false;
+			Range Peaks; // (the ranges round a mountain province's field, on trial "farhills": LandRange.h)
 			double SnowLying = 0.0, Conifers = 0.3, Ca = 1.0, Sa = 0.0;
 			Tone Soil = Rgb(126, 102, 78), GrassT = Rgb(92, 134, 54);
 			/** The breakup's grid (2 a point: Lt, Wm), 10 m. */

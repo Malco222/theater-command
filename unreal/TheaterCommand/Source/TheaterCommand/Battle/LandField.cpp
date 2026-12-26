@@ -1502,9 +1502,10 @@ namespace LandField
 	/** A hill's crest is the last of it to be cleared and ploughed: the far woods gather there and leave the hollows. */
 	double Ground::Impl::WoodsLean(double X, double Y) const
 	{
-		if (FarHigh <= 0.0 || Sp) return 0.0; // (the steppe's few woods stand in the heads of its gullies)
+		const double Own = Rg ? Rg->WoodsLean(X, Y) : 0.0; // (a mountain's: its slopes wooded, its tops bare)
+		if (FarHigh <= 0.0 || Sp) return Own; // (the steppe's few woods stand in the heads of its gullies)
 		const double Much = Smooth(300.0, 1000.0, Outside(X, Y));
-		return Much > 0.0 ? 0.22 * Much * (FarLie(X, Y) - 0.5) : 0.0;
+		return Much > 0.0 ? 0.22 * Much * (FarLie(X, Y) - 0.5) + Own : Own;
 	}
 
 	/** What each cell takes of the rises, read from the rules' own grounds once (ReadCells). */
@@ -14014,6 +14015,7 @@ namespace LandField
 		const Look Round = In->LookIs == Look::City && In->Rg ? In->Rg->Country() : In->LookIs;
 		return LandScape::NameOf(Round == Look::Desert || Round == Look::Dry ? Round : In->LookIs);
 	}
+	double Ground::HazeShare() const { return In->Fd.Terrain == "mountain" && In->Fd.Tried("farhills") ? 0.5 : 1.0; }
 	double Ground::SnowLying() const { return In->SnowIs; }
 	const char* Ground::EarthWord() const
 	{

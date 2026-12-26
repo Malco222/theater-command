@@ -1,4 +1,5 @@
 #include "Battle/LandScape.h"
+#include "Battle/LandRange.h"
 
 #include <algorithm>
 #include <cmath>
@@ -227,6 +228,7 @@ namespace LandScape
 				bTracks = F.Tried("trigh");
 				// (the field's own wadi with its line of scrub, and a low ridge beyond the field, on trial: "desertland")
 				bLand = F.Tried("desertland");
+				if (F.Tried("farhills")) Peaks.Lay(Range::KindOf(F), F.Width(), F.Depth(), Seed);
 				// The wadis read once onto a 4 m grid over the field and 320 m round it (the paint and the track marks ask
 				// them many times a frame: two noises each is too dear), straight from the noise beyond it.
 				GX0 = -320.0;
@@ -414,7 +416,7 @@ namespace LandScape
 				// (low swells a few hundred metres across, enough to hide a hull at a kilometre; the wadis cut under a
 				// metre inside the field, where the fight reads its own heights, and two or three beyond it)
 				const double Deep = 0.9 + 1.1 * Smooth(0.0, 250.0, Outside(X, Y));
-				return Z + 0.4 * Fbm(X, Y, 300.0, 2, Seed ^ 0xD1) - Deep * Wadi(X, Y) + Ridge(X, Y);
+				return Z + 0.4 * Fbm(X, Y, 300.0, 2, Seed ^ 0xD1) - Deep * Wadi(X, Y) + Ridge(X, Y) + (Peaks.Any() ? Peaks.At(X, Y) : 0.0);
 			}
 			/** The escarpment north of the field: metres north of its foot (negative south of it). */
 			double Scarp(double X, double Y) const
@@ -426,8 +428,9 @@ namespace LandScape
 			{
 				// (the plain undulating a metre or two, the deirs' shallow bowls, and the escarpment stepping up some 70 m
 				// on the northern horizon, its top ragged: a limestone band over its scree)
+				// (none under the Atlas: Marrakech's horizon is the range's own)
 				const double S = Scarp(X, Y);
-				const double Up = (85.0 + 15.0 * Noise(X / 700.0, 2.5, Seed ^ 0xE3)) * (0.65 * Smooth(-110.0, 10.0, S) + 0.35 * Smooth(10.0, 45.0, S));
+				const double Up = Peaks.Any() ? 0.0 : (85.0 + 15.0 * Noise(X / 700.0, 2.5, Seed ^ 0xE3)) * (0.65 * Smooth(-110.0, 10.0, S) + 0.35 * Smooth(10.0, 45.0, S));
 				return MeanZ + 6.0 * Fbm(X, Y, 3800.0, 3, Seed ^ 0xB1) + 1.5 * Fbm(X, Y, 900.0, 2, Seed ^ 0xB2) + Up;
 			}
 			double LaneDepth(double /*X*/, double /*Y*/) const override { return 0.0; } // (a track worn into the crust, no sunken lane)
@@ -552,6 +555,7 @@ namespace LandScape
 				Tone T = Laid(S, S.Kind, S.N2, W);
 				if (bSpring) T = Mixed(T, Rgb(150, 150, 104), 0.22 * W + 0.08 * Smooth(0.3, 0.8, S.N1) * (1.0 - W));
 				if (bLand) T = RidgePaint(WadiPaint(T, S.X, S.Y, S.N1), S.X, S.Y);
+				if (Peaks.Any()) return Peaks.Paint(T, S.X, S.Y, S.N1, S.Broad, 0.7);
 				// (beside a track: the older wheels' spread, the broken crust a little paler than the plain, fading out)
 				if (S.Lane < 30.0) T = Mixed(T, Dust, 0.08 * Smooth(30.0, 3.0, S.Lane) * (0.7 + 0.3 * S.N1));
 				return bTracks ? Braided(T, S, false) : T;
@@ -1759,6 +1763,7 @@ namespace LandScape
 			const char* Earth() const override { return "sand"; }
 
 		private:
+			Range Peaks; // (the ranges round a mountain province's field, on trial "farhills": LandRange.h)
 			bool bSpring = false, bPalms = false, bTracks = false, bLand = false;
 			// (the braided tracks, on trial: their strands' points, each with its way, half width, wear, its ruts' gauge and
 			// width, the metres along it, the ground under its two ruts (left, right; NaN unread), and whether the next
