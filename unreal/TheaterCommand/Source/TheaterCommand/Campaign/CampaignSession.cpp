@@ -5775,6 +5775,8 @@ namespace
 		Told->TryGetNumberField(TEXT("orders"), Out.Orders);
 		Told->TryGetNumberField(TEXT("picked"), Out.Picked);
 		Told->TryGetStringField(TEXT("road"), Out.Road);
+		Out.RoadWays.Reset();
+		Told->TryGetStringArrayField(TEXT("roadWays"), Out.RoadWays);
 		ReadRaiseChoices(Told, TEXT("groups"), Out.Groups);
 		ReadRaiseChoices(Told, TEXT("plans"), Out.Plans);
 		ReadRaiseForces(Told, TEXT("forces"), Out.Forces);

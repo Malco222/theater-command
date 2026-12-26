@@ -18112,7 +18112,7 @@ namespace
 		static const TCHAR* OnOrderTip()
 		{
 			return ACampaignPlayerController::IsBuildDoorStyle()
-				? TEXT("Corps, aircraft, ships and works on order, being raised or built. A click opens BUILD, where more is ordered. (1)")
+				? TEXT("Units and buildings on order. A click shows what is being built and when each is ready.")
 				: TEXT("Corps, aircraft, ships and works on order, being raised or built. A click opens the ARSENAL, where more is ordered. (1)");
 		}
 
@@ -18124,7 +18124,7 @@ namespace
 			}
 			if (ACampaignPlayerController::IsBuildDoorStyle())
 			{
-				Controller->OpenBuildDoor();
+				Controller->OpenOnOrder();
 			}
 			else
 			{
@@ -20614,7 +20614,11 @@ namespace
 			auto Go = [this](const FString& Act) -> TFunction<void()> { return [this, Act]() { if (Controller.IsValid()) { Controller->PressPage(Act); } }; };
 			auto Build = [this, Region](const FHomeBuild& Offer, const FString& Where, bool bSmall) -> TSharedRef<SWidget>
 			{
-				// (The staff's plan stands in no town; its last offer is an order for every month, and says so on its button.)
+				// (The staff's plan stands in no town; its last offer is an order for every month, and says so on its button. Where that order stands already, the line is how it is stopped.)
+				if (Offer.Act == TEXT("home:plan:stop"))
+				{
+					return OfficeButton(TEXT("STOP"), Cream, true, TEXT("Your staff stops building in your towns by itself. What it has begun goes on."), [this, Region, Act = Offer.Act]() { if (Controller.IsValid()) { Controller->BuildFromHome(Region, Act); } });
+				}
 				return HomeOrderButton(Offer.Act == TEXT("home:plan:every") ? TEXT("EVERY MONTH") : TEXT("BUILD"), Offer.bOk,
 					!Offer.bOk ? Offer.Why : Region < 0 ? FString::Printf(TEXT("%s. %s"), *Offer.Label, *Offer.Effect) : FString::Printf(TEXT("%s at %s. %s"), *Offer.Label, *Where, *Offer.Effect),
 					[this, Region, Act = Offer.Act]() { if (Controller.IsValid()) { Controller->BuildFromHome(Region, Act); } }, bSmall);
@@ -20753,9 +20757,14 @@ namespace
 				]
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8.0f, 0.0f, 0.0f, 0.0f)
 				[
-					SNew(SBox).WidthOverride(150.0f).HAlign(HAlign_Left)[Plots]
+					// (The staff's plan has no plots: its first offer stands in line with the others under it. A great city's five marks
+					// are wider than the column, and lay over the name of what goes up beside them: they are drawn smaller there.)
+					SNew(SBox).WidthOverride(Region < 0 ? 0.0f : 150.0f)
+					[
+						SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly).HAlign(HAlign_Left).VAlign(VAlign_Center)[Plots]
+					]
 				]
-				+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center).Padding(8.0f, 0.0f, 10.0f, 0.0f)[Middle]
+				+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center).Padding(Region < 0 ? 0.0f : 8.0f, 0.0f, 10.0f, 0.0f)[Middle]
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Order]
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8.0f, 0.0f, 0.0f, 0.0f)
 				[
@@ -20789,7 +20798,7 @@ namespace
 						+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
 						[
 							SNew(SVerticalBox)
-							+ SVerticalBox::Slot().AutoHeight()[HomeName(TEXT("civic-") + Offer.Line, Offer.Label, FString::Printf(TEXT("%s  \u00B7  %s"), *Cash(Offer.Cost), *HomeMonths(Offer.Months)), Cream)]
+							+ SVerticalBox::Slot().AutoHeight()[HomeName(TEXT("civic-") + Offer.Line, Offer.Label, Offer.Months > 0 ? FString::Printf(TEXT("%s  \u00B7  %s"), *Cash(Offer.Cost), *HomeMonths(Offer.Months)) : FString(), Cream)]
 							+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 1.0f, 0.0f, 0.0f)[HomeWords(Offer.bOk || Offer.Why.IsEmpty() ? Offer.Effect : Offer.Why)]
 						]
 						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(10.0f, 0.0f, 0.0f, 0.0f)[Build(Offer, Town.Town, true)]
@@ -21399,7 +21408,7 @@ namespace
 			}
 			if (Board.Orders.Num() == 0)
 			{
-				Orders->AddSlot().AutoHeight()[HomeWords(TEXT("Nothing is being raised."), Faint)];
+				Orders->AddSlot().AutoHeight()[HomeWords(bUnits ? TEXT("No unit or factory is on order.") : TEXT("Nothing is being raised."), Faint)];
 			}
 
 			// ---- (release 2, Quick building) On the CITIES side the units have gone to their own side: here stand the way to them,
@@ -21431,7 +21440,7 @@ namespace
 				}
 				Doors->AddSlot().AutoHeight().Padding(0.0f, 12.0f, 0.0f, 7.0f)
 				[
-					SNew(STextBlock).Text(FText::FromString(TEXT("On order"))).Font(Serif(TEXT("Regular"), 18.0f)).ColorAndOpacity(Cream)
+					SNew(STextBlock).Text(FText::FromString(TEXT("Units and works on order"))).Font(Serif(TEXT("Regular"), 18.0f)).ColorAndOpacity(Cream)
 				];
 				Doors->AddSlot().FillHeight(1.0f)
 				[
