@@ -1477,7 +1477,8 @@ void LayOutRaise(const FOfficePage& Page)
 	Top->SlatePrepass(1.0f);
 	float Above = static_cast<float>(Top->GetDesiredSize().Y) + 9.0f; // (what stands over the units and the panel)
 	const FRaiseChoice* Now = Screen.Plans.FindByPredicate([&Desk](const FRaiseChoice& Each) { return Each.Id == Desk.Plan; });
-	const FString Hint = Now ? Now->Hint : Screen.Forces.Num() > 0 ? FString(TEXT("Press one, and a whole force for it stands ready: the units that belong together, built at one press.")) : FString();
+	// (Where the country has a line of its own to read, that one stands alone: the two together were shrunk to fit the page.)
+	const FString Hint = Now ? Now->Hint : Screen.Forces.Num() > 0 && Screen.Road.IsEmpty() ? FString(TEXT("Press one, and a whole force for it stands ready: the units that belong together, built at one press.")) : FString();
 	if (!Hint.IsEmpty() || !Screen.Road.IsEmpty())
 	{
 		// (What the way of fighting comes to, in a line, and after it how far off the first tanks are, for a country that has none in reach.)
