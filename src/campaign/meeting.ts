@@ -1024,9 +1024,13 @@ export function judge(g: Game): void {
     if (v.end) continue;
     const mine: boolean = v.by === me, ally: string = mine ? v.to : v.by, who = Name(g, ally);
     // A promise dies with the alliance, with either country, and with the war it was made for.
-    if (!g.nations[me].alive || !g.nations[ally]?.alive || !allied(g, me, ally) || (v.enemy && (!g.nations[v.enemy]?.alive || !atWar(g, v.kind === 'war' ? me : v.by, v.enemy)))) { close(g, v, 'off'); continue; }
+    const gone = !g.nations[me].alive || !g.nations[ally]?.alive || !allied(g, me, ally);
+    // (An ally that went to war as it promised has kept its word, whatever he did afterwards: Britain asked the Soviet Union into
+    // its war with Japan and bought its own peace the month Moscow declared, and Moscow's promise ended as "off".)
+    const came = !gone && v.kind === 'war' && !!g.nations[v.enemy!]?.alive && atWar(g, v.by, v.enemy!);
+    if (!came && (gone || (v.enemy && (!g.nations[v.enemy]?.alive || !atWar(g, v.kind === 'war' ? me : v.by, v.enemy))))) { close(g, v, 'off'); continue; }
     if (v.kind === 'war') {
-      if (atWar(g, v.by, v.enemy!)) {
+      if (came) {
         close(g, v, 'kept');
         headline(g, 'info', `${who} kept its word to you: it is at war with ${The(g, v.enemy!)}.`, ally, undefined, { head: `${who} kept its word to you` });
       } else if (g.turn >= v.last) broke(g, v, whyNever(g, v));
@@ -1074,7 +1078,12 @@ export function judge(g: Game): void {
       const r: Region = g.regions[v.at!], n: number = standing(g, v);
       if (!allied(g, me, fieldCtrl(g, r))) {
         if (n || v.met) close(g, v, 'kept');
-        else { close(g, v, 'off'); if (!mine) headline(g, 'info', `${at(g, r.id)[0].toUpperCase()}${at(g, r.id).slice(1)} fell before the troops of ${The(g, ally)} could stand there. Its promise falls away.`, ally, r.id); }
+        else {
+          close(g, v, 'off');
+          if (!mine) headline(g, 'info', `${at(g, r.id)[0].toUpperCase()}${at(g, r.id).slice(1)} fell before the troops of ${The(g, ally)} could stand there. Its promise falls away.`, ally, r.id);
+          // (His answer to a call, goodname: he gave his word and the place was lost first. Nobody holds it against him, and he is told.)
+          else if (v.call) headline(g, 'info', `${at(g, r.id)[0].toUpperCase()}${at(g, r.id).slice(1)} fell before your troops could stand there. ${who} does not hold it against you, and your promise falls away.`, ally, r.id, { head: `${at(g, r.id)[0].toUpperCase()}${at(g, r.id).slice(1)} fell before you came` });
+        }
         continue;
       }
       // (A place to be held is held to the end: an ally whose troops have marched off has not kept its word by standing there once.
@@ -1124,6 +1133,20 @@ export function judge(g: Game): void {
       } else if (g.turn >= v.last) { if (v.met && r.ctrl === me) { close(g, v, 'broken'); headline(g, 'event', `You kept ${at(g, r.id)} for yourself. ${who} will ask for more next time.`, ally, r.id, { head: `You broke your word to ${The(g, ally)}` }); } else close(g, v, 'off'); }
     } else if (g.turn >= v.last) close(g, v, 'off');
   }
+  // What he owes for a promise that fell away by nobody's fault falls away with it. (The break-it playtest of 26 December
+  // 2026: he made his peace before the Soviet Union had declared the war it promised him. Its promise was off, the favor he
+  // owed for it stayed, was called in months later, and counted as his broken word when he did not pay.)
+  const void_ = new Set<string>();
+  for (const v of B.pledges) {
+    if (v.end || v.by !== me) continue;
+    const its = B.pledges.filter((x) => x.deal === v.deal && x.by === v.to && x.to === me);
+    if (!its.length || its.some((x) => x.end !== 'off')) continue;
+    close(g, v, 'off');
+    if (!void_.has(v.to)) headline(g, 'info', `${Name(g, v.to)}'s promise to you fell away, and what you promised it in return falls away with it.`, v.to, undefined, { head: `Your deal with ${The(g, v.to)} is off` });
+    void_.add(v.to);
+  }
+  // (And a letter that calls in a favor he no longer owes.)
+  if (void_.size && B.letters) B.letters = B.letters.filter((l) => !(l.due && void_.has(l.nat) && !B.pledges.some((x) => !x.end && x.kind === 'favor' && x.by === me && x.to === l.nat)));
   B.pledges = B.pledges.filter((v) => !v.end || g.turn - (v.ended ?? 0) < M.memory);
   B.letters = (B.letters ?? []).filter((l) => {
     if (g.turn < l.until) return true;

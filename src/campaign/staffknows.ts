@@ -79,14 +79,15 @@ export function staffIdentified(g: Game, corps: Corps[], by: string | null): voi
 function booksOf(g: Game, nat: string): Record<number, number>[] {
   const K = g.intel.staffKnown, mine = g.intel.known;
   // (Asked once a month for each country, and again when a new book is opened or an alliance could have changed.)
-  const stamp = `${g.turn}:${K ? Object.keys(K).length : 0}:${mine ? 1 : 0}:${g.nations[nat]?.atWar.length ?? 0}`;
+  // (The player may walk out of his alliance, or join one, between two orders: whose friend he is stands in it too.)
+  const me = g.human;
+  const stamp = `${g.turn}:${K ? Object.keys(K).length : 0}:${mine ? 1 : 0}:${g.nations[nat]?.atWar.length ?? 0}:${me && me !== nat && allied(g, me, nat) ? 1 : 0}`;
   let per = BOOKS.get(g);
   if (!per) BOOKS.set(g, (per = new Map()));
   const had = per.get(nat);
   if (had && had.stamp === stamp) return had.books;
   const out: Record<number, number>[] = [];
   if (K) for (const by of Object.keys(K)) if (by === nat || allied(g, by, nat)) out.push(K[by]);
-  const me = g.human;
   if (me && me !== nat && allied(g, me, nat) && mine) out.push(mine);
   per.set(nat, { stamp, books: out });
   return out;
