@@ -214,6 +214,35 @@ int main(int Argc, char** Argv)
 		Scene B(Folder, From, Back);
 		B.Run(60.0, Quiet);
 		Check(B.Battle.Passed == 0 && B.S->QuietPass.Says() == "SKIP AHEAD", "without the row it waits for the key");
+		// (a new player's first battle: a staff note is up all the while)
+		const auto NoteUp = [](FLandBattleState& S, const char* Id)
+		{
+			FieldNotes::Words Words;
+			FieldNotes::Note One;
+			One.Id = Id;
+			One.When = "any";
+			Words.Notes.push_back(One);
+			S.FieldDesk.Begin(Words, FieldNotes::Book(), true);
+			FieldNotes::Facts Facts;
+			Facts.bGeneral = true;
+			for (int K = 0; K < 8; ++K)
+			{
+				Facts.Real = 100.0 + 0.5 * K;
+				S.FieldDesk.Tick(Facts);
+			}
+		};
+		Scene C(Folder, From, { L"quietpass" });
+		NoteUp(*C.S, "quiet");
+		C.Run(19.0, Quiet);
+		const bool bReads = C.S->FieldDesk.Current() && C.Battle.Passed == 0;
+		C.Run(2.0, Quiet);
+		Check(bReads && C.Battle.Passed == 1, "under the note that says it skips itself, it does");
+		Scene D(Folder, From, { L"quietpass" });
+		NoteUp(*D.S, "pick");
+		D.Run(39.0, Quiet);
+		const bool bHeld = D.S->FieldDesk.Current() && D.Battle.Passed == 0;
+		D.Run(2.0, Quiet);
+		Check(bHeld && D.Battle.Passed == 1, "under any other after forty seconds: he has read it by then");
 	}
 
 	std::printf("his view keeps up\n");
