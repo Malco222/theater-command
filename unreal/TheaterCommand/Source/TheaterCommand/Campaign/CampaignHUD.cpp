@@ -6062,29 +6062,35 @@ namespace
 			FVector2D StampAt, StampSize;
 		};
 
+		/** (A new line in the words begins one here: the note on tanks and planes has a line to a kind.) */
 		static void Wrap(const FString& Words, const FSlateFontInfo& Face, double Room, TArray<FString>& Out)
 		{
 			Out.Reset();
 			const TSharedRef<FSlateFontMeasure> Measure = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
-			TArray<FString> Each;
-			Words.ParseIntoArrayWS(Each);
-			FString Line;
-			for (const FString& Word : Each)
+			TArray<FString> Said;
+			Words.ParseIntoArrayLines(Said);
+			for (const FString& One : Said)
 			{
-				const FString Tried = Line.IsEmpty() ? Word : Line + TEXT(" ") + Word;
-				if (!Line.IsEmpty() && Measure->Measure(Tried, Face).X > Room)
+				TArray<FString> Each;
+				One.ParseIntoArrayWS(Each);
+				FString Line;
+				for (const FString& Word : Each)
+				{
+					const FString Tried = Line.IsEmpty() ? Word : Line + TEXT(" ") + Word;
+					if (!Line.IsEmpty() && Measure->Measure(Tried, Face).X > Room)
+					{
+						Out.Add(Line);
+						Line = Word;
+					}
+					else
+					{
+						Line = Tried;
+					}
+				}
+				if (!Line.IsEmpty())
 				{
 					Out.Add(Line);
-					Line = Word;
 				}
-				else
-				{
-					Line = Tried;
-				}
-			}
-			if (!Line.IsEmpty())
-			{
-				Out.Add(Line);
 			}
 		}
 
@@ -6602,8 +6608,9 @@ namespace
 	 * Guide's first page: a kit panel 640 wide, THE GUIDE · FIRST COMMAND over "The ten lessons" and one line of state,
 	 * then the ten in rows 38 high under a small label for each month. Done: a brass-700 edge, a brass-500 disc with a
 	 * tick, and SHOW ME AGAIN at the right. Waiting: a brass-300 edge, its number in a ring, WAITING FOR YOU; a click
-	 * brings its note back, and only the first waiting row carries the lamp's glow. To come: a dashed edge, faint, "when
-	 * its moment comes". At the foot the setting with the kit's joined ON and OFF, and the way on to the typed page of
+	 * brings its note back, and only the first waiting row carries the lamp's glow. To come: a dashed edge, faint, and READ;
+	 * a press opens what its note says under its name (until 26 December 2026 they said "when its moment comes" fourteen
+	 * times over, and a player who looked up how to attack could read nothing). At the foot the setting with the kit's joined ON and OFF, and the way on to the typed page of
 	 * rules, the Guide's second (ruling 147). The kit's round stud closes it, as Esc and H do. The brief's measures are
 	 * pixels of the 1600 by 1000 frame: 0.9 of them on the table's frame of 900 high.
 	 */
@@ -6707,9 +6714,10 @@ namespace
 			const double RowX = P(Pad), RowW = L.W - 2.0 * P(Pad);
 			for (const FRowLaid& Each : L.Rows)
 			{
-				const double RowH = P(Each.High);
+				const double RowH = P(Each.HeadHigh); // (its name's band: what it says, where he reads it, stands under that)
 				const FLessonRow& Row = Each.Row;
-				const FVector2D At(RowX, P(Each.Y)), Size(RowW, RowH);
+				const FVector2D At(RowX, P(Each.Y)), Size(RowW, P(Each.High));
+				const bool bOpen = Each.Said.Num() > 0;
 				const bool bDone = Row.State == TEXT("done"), bNow = Row.State == TEXT("now");
 				const bool bHot = Hovered(Each.Spot);
 				if (bNow && Row.bLit)
@@ -6723,6 +6731,10 @@ namespace
 				else if (bNow)
 				{
 					Plate(Layer + 1, At, Size, P(4.0), Desk700, bHot ? Brass100 : Brass300, 1.0);
+				}
+				else if (bOpen || Hovered(Each.ReadSpot))
+				{
+					Plate(Layer + 1, At, Size, P(4.0), Desk800, bOpen ? Brass700 : Line, 1.0);
 				}
 				else
 				{
@@ -6776,8 +6788,13 @@ namespace
 				}
 				else
 				{
-					WriteIn(Layer + 2, L.Later, RightX, At.Y, RowH, L.LaterFace, TextFaint, true);
-					WriteName(L.LaterNameFace, TextMuted);
+					const bool bReadHot = Hovered(Each.ReadSpot);
+					WriteIn(Layer + 2, bOpen ? L.Fold : L.Later, RightX, At.Y, RowH, L.QuietFace, bReadHot ? Brass100 : TextFaint, true);
+					WriteName(L.LaterNameFace, bOpen || bReadHot ? Paper200 : TextMuted);
+				}
+				for (int32 Nth = 0; Nth < Each.Said.Num(); ++Nth)
+				{
+					WriteIn(Layer + 2, Each.Said[Nth], NameX, At.Y + RowH + Nth * P(SaidStep), P(SaidStep), L.SaidFace, Paper100, false);
 				}
 			}
 
@@ -6847,6 +6864,12 @@ namespace
 			{
 				C->CloseLessonGuide();
 			}
+			else if (Act.StartsWith(TEXT("read:")))
+			{
+				// (one line at a time: a press on the open one folds it again)
+				const FString Id = Act.RightChop(5);
+				OpenRow = OpenRow == Id ? FString() : Id;
+			}
 			else if (Act == TEXT("rules"))
 			{
 				C->OpenHowToPlay();
@@ -6871,6 +6894,7 @@ namespace
 	private:
 		static constexpr double K = 0.9;
 		static constexpr double Pad = 28.0;
+		static constexpr double SaidStep = 19.0; // (a line of what a row says)
 
 		/** A thing on the page that takes a click (in the widget's own measure), and what it does. */
 		struct FSpot
@@ -6883,8 +6907,10 @@ namespace
 			FLessonRow Row;
 			TArray<FString> Names; // (its name, on as many lines as it takes: never cut short)
 			double Y = 0.0;
-			double High = 38.0; // (38, and a line more for each further line of its name)
-			int32 Spot = INDEX_NONE;
+			double High = 38.0; // (38, and a line more for each further line of its name; and what it says, where he reads it)
+			double HeadHigh = 38.0; // (without what it says)
+			TArray<FString> Said; // (what its note says, while the row is open)
+			int32 Spot = INDEX_NONE, ReadSpot = INDEX_NONE;
 		};
 		struct FLabelLaid
 		{
@@ -6897,9 +6923,10 @@ namespace
 			bool bValid = false;
 			int32 Revision = INDEX_NONE;
 			double Scale = 1.0; // (the scale its names were folded at)
+			FString Open; // (the row he reads)
 			double W = 0.0, H = 0.0, NameStep = 0.0;
 			FString Label, Head, State, Setting;
-			FString Again = TEXT("SHOW ME AGAIN"), Waiting = TEXT("WAITING FOR YOU"), Later = TEXT("when its moment comes");
+			FString Again = TEXT("SHOW ME AGAIN"), Waiting = TEXT("WAITING FOR YOU"), Later = TEXT("READ"), Fold = TEXT("CLOSE");
 			FString OnWord = TEXT("ON"), OffWord = TEXT("OFF"), RulesWord = TEXT("HOW A MONTH WORKS ›");
 			bool bOn = true;
 			double LabelY = 0.0, HeadY = 0.0, StateY = 0.0, RuleY = 0.0, SettingY = 0.0, RulesY = 0.0;
@@ -6907,7 +6934,7 @@ namespace
 			TArray<FRowLaid> Rows;
 			TArray<FSpot> Spots;
 			int32 CloseSpot = INDEX_NONE, OnSpot = INDEX_NONE, OffSpot = INDEX_NONE, RulesSpot = INDEX_NONE;
-			FSlateFontInfo LabelFace, HeadFace, StateFace, NameFace, LaterNameFace, NumberFace, QuietFace, WaitFace, LaterFace, SettingFace, SegFace;
+			FSlateFontInfo LabelFace, HeadFace, StateFace, NameFace, LaterNameFace, SaidFace, NumberFace, QuietFace, WaitFace, SettingFace, SegFace;
 		};
 
 		/**
@@ -6923,9 +6950,9 @@ namespace
 			const int32 Revision = Controller->GetLessonGuideRevision();
 			const double At = Scale > 0.01 ? Scale : Kept.bValid ? Kept.Scale : 1.0;
 			const bool bChanged = !Kept.bValid || Kept.Revision != Revision;
-			if (bChanged || !FMath::IsNearlyEqual(Kept.Scale, At, 0.001))
+			if (bChanged || Kept.Open != OpenRow || !FMath::IsNearlyEqual(Kept.Scale, At, 0.001))
 			{
-				Kept = Lay(Controller->GetLessonGuide(), At);
+				Kept = Lay(Controller->GetLessonGuide(), At, OpenRow);
 				Kept.Revision = Revision;
 				Kept.Scale = At;
 				if (bChanged)
@@ -6936,9 +6963,10 @@ namespace
 			return Kept;
 		}
 
-		static FLaid Lay(const FLessonGuide& Guide, double Scale)
+		static FLaid Lay(const FLessonGuide& Guide, double Scale, const FString& Open)
 		{
 			FLaid L;
+			L.Open = Open;
 			if (!Guide.bValid)
 			{
 				return L;
@@ -6962,7 +6990,7 @@ namespace
 			L.NumberFace = Typed(Pt(11.0), true);
 			L.QuietFace = Typed(Pt(11.0), true, 60);
 			L.WaitFace = Typed(Pt(11.0), true, 100);
-			L.LaterFace = Typed(Pt(12.0));
+			L.SaidFace = Serif(TEXT("Regular"), Pt(14.0));
 			L.SettingFace = Typed(Pt(13.0));
 			L.SegFace = Typed(Pt(13.0), true, 80);
 			// (a name's further line: the step of its face, in the brief's pixels)
@@ -7010,7 +7038,7 @@ namespace
 					Each.Y = Y;
 					const bool bDone = Each.Row.State == TEXT("done"), bNow = Each.Row.State == TEXT("now");
 					const FString& Right = bDone ? L.Again : bNow ? L.Waiting : L.Later;
-					const FSlateFontInfo& RightFace = bDone ? L.QuietFace : bNow ? L.WaitFace : L.LaterFace;
+					const FSlateFontInfo& RightFace = bNow ? L.WaitFace : L.QuietFace;
 					const FSlateFontInfo& NameFace = bDone || bNow ? L.NameFace : L.LaterNameFace;
 					// (the name keeps clear of what stands at the right; where it is longer it goes on to a second line
 					// and the row grows, never cut short with three dots: the UI director, 08:57 on the review of build
@@ -7021,8 +7049,15 @@ namespace
 					{
 						Each.Names.Add(FString());
 					}
-					Each.High = RowHigh + (Each.Names.Num() - 1) * L.NameStep;
-					const double Middle = Y + Each.High * 0.5;
+					Each.HeadHigh = RowHigh + (Each.Names.Num() - 1) * L.NameStep;
+					Each.High = Each.HeadHigh;
+					const double Middle = Y + Each.HeadHigh * 0.5;
+					const bool bReads = !bNow && !Each.Row.Text.IsEmpty();
+					if (bReads && Each.Row.Id == Open)
+					{
+						FoldWords(Each.Row.Text, L.SaidFace, P(RowW - 8.0 - 22.0 - 12.0 - 16.0), Each.Said, false, Scale);
+						Each.High += Each.Said.Num() * SaidStep + 10.0;
+					}
 					if (bDone)
 					{
 						// SHOW ME AGAIN, a quiet word at the right: only the word takes the click.
@@ -7039,6 +7074,15 @@ namespace
 						Back.Box = FBox2D(FVector2D(P(Pad), P(Y)), FVector2D(P(Pad + RowW), P(Y + Each.High)));
 						Back.Act = TEXT("back:") + Each.Row.Id;
 						Each.Spot = L.Spots.Num() - 1;
+					}
+					if (bReads)
+					{
+						// Any other can be read where it stands: how to attack is looked up before a note has told him. (After
+						// SHOW ME AGAIN, which lies on a done row and takes its own press first.)
+						FSpot& Read = L.Spots.AddDefaulted_GetRef();
+						Read.Box = FBox2D(FVector2D(P(Pad), P(Y)), FVector2D(P(Pad + RowW), P(Y + Each.High)));
+						Read.Act = TEXT("read:") + Each.Row.Id;
+						Each.ReadSpot = L.Spots.Num() - 1;
 					}
 					Y += Each.High;
 				}
@@ -7087,6 +7131,7 @@ namespace
 		}
 
 		TWeakObjectPtr<ACampaignPlayerController> Controller;
+		FString OpenRow; // (the line he reads now, by its id)
 		mutable FLaid Kept;
 		mutable int32 HoverSpot = INDEX_NONE;
 	};
@@ -7323,6 +7368,7 @@ namespace
 			ClearBrush = FSlateRoundedBoxBrush(FLinearColor(0.0f, 0.0f, 0.0f, 0.0f), 0.0f);
 			PlainButton = MakeButtonStyle(CardFill, CardHover, Faint, 1.0f);
 			PlateButton = MakeButtonStyle(FLinearColor(0.0f, 0.0f, 0.0f, 0.0f), FLinearColor(0.35f, 0.22f, 0.08f, 0.16f), FLinearColor(0.0f, 0.0f, 0.0f, 0.0f), 1.0f);
+			HeadingBrush = FSlateRoundedBoxBrush(FLinearColor(0.35f, 0.22f, 0.08f, 0.16f), 5.0f, Brass.CopyWithNewOpacity(0.55f), 1.0f);
 			// (Rules 84.3.3; ruling 141) The title band's buttons (MakeDoorButton): the kit's dark button, its brass-300 rim lit by
 			// the lamp on the one most players come for, a plain brass-700 one on the other.
 			FirstDoorLit = FSlateRoundedBoxBrush(FLinearColor(FColor::FromHex(TEXT("2D241A"))), 5.0f, FLinearColor(FColor::FromHex(TEXT("E0B872"))), 1.5f);
@@ -9499,7 +9545,10 @@ namespace
 						.Visibility_Lambda([this]() { return Controller.IsValid() && Controller->GetDocument().bValid ? EVisibility::Visible : EVisibility::Collapsed; })
 						.OnMouseButtonDown_Lambda([](const FGeometry&, const FPointerEvent&) { return FReply::Handled(); })
 						[
-							SNew(SBox).WidthOverride(820.0f).MaxDesiredHeight(780.0f)
+							SNew(SBox)
+							.MaxDesiredHeight_Lambda([this]() { return FOptionalSize(IsByHeading() ? 800.0f : 780.0f); })
+							.WidthOverride_Lambda([this]() { return FOptionalSize(IsByHeading() ? 1040.0f : 820.0f); })
+							.MinDesiredHeight_Lambda([this]() { return FOptionalSize(IsByHeading() ? 800.0f : 0.0f); }) // (it keeps its size from one heading to the next)
 							[
 								SNew(SBorder).BorderImage(&PanelBrush).Padding(FMargin(34.0f, 24.0f, 22.0f, 24.0f))
 								[
@@ -9532,10 +9581,19 @@ namespace
 									]
 									+ SVerticalBox::Slot().FillHeight(1.0f).Padding(0.0f, 14.0f, 0.0f, 0.0f)
 									[
-										SNew(SScrollBox)
-										+ SScrollBox::Slot().Padding(0.0f, 0.0f, 14.0f, 0.0f)
+										SNew(SHorizontalBox)
+										// (A page read by its headings: they stand in a list at the left.)
+										+ SHorizontalBox::Slot().AutoWidth()
 										[
-											SAssignNew(PageSections, SVerticalBox)
+											SAssignNew(PageHeadings, SVerticalBox)
+										]
+										+ SHorizontalBox::Slot().FillWidth(1.0f)
+										[
+											SAssignNew(PageScroll, SScrollBox)
+											+ SScrollBox::Slot().Padding(0.0f, 0.0f, 14.0f, 0.0f)
+											[
+												SAssignNew(PageSections, SVerticalBox)
+											]
 										]
 									]
 									+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.0f, 18.0f, 12.0f, 0.0f)
@@ -12021,15 +12079,58 @@ namespace
 				const FDocumentPage& Page = Controller->GetDocument();
 				PageRibbons->SetContent(MakeRibbons(Page.Ribbons, 12));
 				PageSections->ClearChildren();
-				for (const FDocumentSection& Section : Page.Sections)
+				PageHeadings->ClearChildren();
+				PageScroll->SetScrollOffset(0.0f);
+				PageHeading = 0;
+				for (int32 Nth = 0; Nth < Page.Sections.Num(); ++Nth)
 				{
+					const FDocumentSection& Section = Page.Sections[Nth];
+					// (read by its headings, only the one picked in the list at the left stands here)
+					const bool bAll = !Page.bByHeading;
+					auto Read = [this, bAll, Nth]() { return bAll || PageHeading == Nth ? EVisibility::Visible : EVisibility::Collapsed; };
 					PageSections->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 6.0f)
 					[
-						SNew(STextBlock).Text(FText::FromString(Section.Heading.ToUpper())).Font(Font(TEXT("Bold"), 10, 220)).ColorAndOpacity(Brass)
+						SNew(STextBlock).Visibility_Lambda(Read)
+						.Text(FText::FromString(Section.Heading.ToUpper())).Font(Font(TEXT("Bold"), 10, 220)).ColorAndOpacity(Brass)
 					];
-					PageSections->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 18.0f)
+					if (bAll)
+					{
+						PageSections->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 18.0f)
+						[
+							SNew(STextBlock).Text(FText::FromString(Section.Body)).Font(Font(TEXT("Regular"), 12)).ColorAndOpacity(Cream).AutoWrapText(true).LineHeightPercentage(1.25f)
+						];
+						continue;
+					}
+					TArray<FString> Parts;
+					Section.Body.ParseIntoArrayLines(Parts);
+					for (const FString& Part : Parts)
+					{
+						PageSections->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 10.0f)
+						[
+							SNew(STextBlock).Visibility_Lambda(Read)
+							.Text(FText::FromString(Part)).Font(Font(TEXT("Regular"), 12)).ColorAndOpacity(Cream).AutoWrapText(true).LineHeightPercentage(1.25f)
+						];
+					}
+					PageHeadings->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 26.0f, 4.0f)
 					[
-						SNew(STextBlock).Text(FText::FromString(Section.Body)).Font(Font(TEXT("Regular"), 12)).ColorAndOpacity(Cream).AutoWrapText(true).LineHeightPercentage(1.25f)
+						SNew(SBox).WidthOverride(296.0f)
+						[
+							SNew(SBorder).Padding(FMargin(0.0f))
+							.BorderImage_Lambda([this, Nth]() -> const FSlateBrush* { return PageHeading == Nth ? &HeadingBrush : &ClearBrush; })
+							[
+								SNew(SButton).ButtonStyle(&PlateButton).ContentPadding(FMargin(12.0f, 7.0f)).HAlign(HAlign_Left).IsFocusable(false)
+								.OnClicked_Lambda([this, Nth]()
+								{
+									PageHeading = Nth;
+									PageScroll->SetScrollOffset(0.0f);
+									return FReply::Handled();
+								})
+								[
+									SNew(STextBlock).Text(FText::FromString(Section.Heading.ToUpper())).Font(Font(TEXT("Bold"), 10, 120))
+									.ColorAndOpacity_Lambda([this, Nth]() { return FSlateColor(PageHeading == Nth ? BrightBrass : Muted); })
+								]
+							]
+						]
 					];
 				}
 			}
@@ -15750,6 +15851,13 @@ namespace
 			{
 				return;
 			}
+			if (bNote && Controller->GetLessonNote().Id == TEXT("game:arms") && (Controller->IsArsenalStrip() || Controller->IsLessonBesideCard()))
+			{
+				// (The note on tanks and planes points at nothing on a card: it stood beside every page as a strip of three
+				// words to the line. It waits unseen, and is back at its home the moment the page closes. 26 December 2026.)
+				Controller->SetLessonNoteHidden(true);
+				return;
+			}
 			const double K = 0.9;
 			const FVector2D Screen = ScreenRoot->GetTickSpaceGeometry().GetLocalSize();
 			if (Controller->IsArsenalStrip() && !Controller->IsPageOpen() && !Controller->GetDocument().bValid)
@@ -18788,6 +18896,8 @@ namespace
 		float PageRoomHeight() const { return IsRaidCard() ? 934.0f : IsHomeBoard() ? 888.0f : 780.0f; }
 		/** A plain page whose panel ends where its words end. */
 		bool IsShortPanel() const { return !IsMonthCard() && !IsRaidCard() && !IsHomeBoard() && FCampaignSession::ArePagesShort(); }
+		/** The page over the table is read by its headings, one section at a time ("How to play"). */
+		bool IsByHeading() const { return Controller.IsValid() && Controller->GetDocument().bByHeading; }
 		bool IsMonthCard() const { return Controller.IsValid() && (Controller->IsPageOpen() || EaseFading(EasePage)) && Controller->GetPage().Month.bValid; } // (release 2, tc.UI.Ease: and while it fades out)
 
 		/**
@@ -21885,9 +21995,10 @@ namespace
 					TSharedRef<SHorizontalBox> Pips = SNew(SHorizontalBox);
 					for (int32 Pip = 0; Pip < Skill.Max; ++Pip)
 					{
+						// (Five of them, the word before and the + after have to fit half a card, or the + stands on the next skill's word.)
 						Pips->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 2.0f, 0.0f)
 						[
-							SNew(SBox).WidthOverride(9.0f).HeightOverride(9.0f)[SNew(SBorder).BorderImage(&DotBrush).BorderBackgroundColor(Pip < Skill.Value ? BrightBrass : FLinearColor(1.0f, 1.0f, 1.0f, 0.12f))]
+							SNew(SBox).WidthOverride(8.0f).HeightOverride(8.0f)[SNew(SBorder).BorderImage(&DotBrush).BorderBackgroundColor(Pip < Skill.Value ? BrightBrass : FLinearColor(1.0f, 1.0f, 1.0f, 0.12f))]
 						];
 					}
 					TSharedRef<SHorizontalBox> Cell = SNew(SHorizontalBox)
@@ -21901,7 +22012,7 @@ namespace
 						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Pips];
 					if (Skill.bMore)
 					{
-						Cell->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(4.0f, 0.0f, 0.0f, 0.0f)
+						Cell->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(2.0f, 0.0f, 0.0f, 0.0f)
 						[
 							// (Drawn on 26 December 2026: the page's ordinary button is wider than the room beside five pips, and it lay over
 							// the name of the skill next to it.)
@@ -28425,7 +28536,10 @@ namespace
 		FBox2D PointerFrame = FBox2D(ForceInit); // what it frames this frame, in the frame's own measure
 		TArray<FString> WatchShown;
 		int32 WatchNow = INDEX_NONE;
-		TSharedPtr<SVerticalBox> PageSections;
+		TSharedPtr<SVerticalBox> PageSections, PageHeadings;
+		TSharedPtr<SScrollBox> PageScroll;
+		FSlateBrush HeadingBrush; // (the ground of the heading he reads)
+		int32 PageHeading = 0; // (the heading he reads, on a page read by its headings)
 		TSharedPtr<SBox> PageRibbons;
 		int32 ShownPage = -1;
 	};

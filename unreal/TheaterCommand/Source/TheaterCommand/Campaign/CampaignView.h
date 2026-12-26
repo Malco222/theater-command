@@ -916,6 +916,8 @@ struct FLessonRow
 	FString State;
 	/** The first waiting row carries the kit's lit glow. */
 	bool bLit = false;
+	/** What its note says, for a row still to come: a press on it reads it here. */
+	FString Text;
 };
 
 /** (Rules 84.3.3) The Guide's first page: the ten lessons under their months, and the setting. */
@@ -2325,6 +2327,8 @@ struct FDocumentPage
 	TArray<FHonourRibbon> Ribbons;
 	TArray<FDocumentSection> Sections;
 	FString Door, DoorLabel; // a room that leads on from this page, and what its button says
+	/** Its headings stand in a list at the left and one section is read at a time ("How to play", which was one long wall of text). */
+	bool bByHeading = false;
 };
 
 /** Something the player can order in a territory: a kind of corps to raise, or works to build. */

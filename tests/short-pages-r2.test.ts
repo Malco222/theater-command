@@ -79,6 +79,15 @@ describe.each(WARS)('%s', (_, save) => {
     expect(short * 2).toBeLessThan(whole);
   }, 60_000);
 
+  // (The screens' check, 26 December 2026: "2 of 3 done, decided at the end of December 1945 (24 months left)" is the last
+  // line of a campaign's text, and it waited behind HOW IT WORKS.)
+  it('GOALS says how far each campaign is as it opens', () => {
+    const at = (p: Page): string[] => p.sections.filter((s) => /CAMPAIGN/.test(s.heading)).map((s) => s.text);
+    const whole = at(page('goals', false));
+    expect(whole.length).toBeGreaterThan(1);
+    expect(at(page('goals', true))).toEqual(whole);
+  }, 60_000);
+
   it('what presses stays: every warning in red under a row that shows, every line in a color, and the page\'s own buttons', () => {
     for (const id of ids.filter((x) => !DRAWN.includes(x))) {
       const a = page(id, true), b = page(id, false);

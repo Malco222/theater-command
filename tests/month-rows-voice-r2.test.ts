@@ -256,6 +256,14 @@ describe('one row a place and kind in the air and at sea', () => {
       line: `Your bombers hit factories in ${name(rest[1])}, ${name(rest[2])}, ${name(rest[0])} and ${name(rest[3])} by night. They were beaten off over ${name(rest[4])}.` });
     expect(rows[0].facts.map((f) => `${f.n} ${f.label}`)).toEqual(['1,000 aircraft flew', '47 lost', '0 of theirs shot down']);
     expect(rows[0].report).toEqual({ type: 'air', id: g.airReports.find((r) => r.region === rest[1].id)!.id });
+    expect(rows[0].theirs).toBe('POL');
+    // Where one of them struck another country, the one row flies nobody's flag ("Lyon, Krakow and Warsaw" stood under
+    // "against France" alone; the screens' check of 26 December 2026).
+    air(g, fields(g)[6], { attNat: ME, defNat: 'FRA', mission: 'night', attLost: 1 });
+    const both = mine();
+    expect(both).toHaveLength(1);
+    expect(both[0]).toMatchObject({ place: 'Six provinces', theirs: null });
+    expect(both[0].join).toBeUndefined();
   });
   // (Three German wars of 43 months: 27 cards were headed by one raid that had stopped 0.1% of the country's production.)
   it('a small raid heads the card the first time, and leaves the head to other news while such raids go on (25 December 2026)', () => {

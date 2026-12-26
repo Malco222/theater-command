@@ -158,10 +158,12 @@ describe('a battle\'s result on the map', () => {
   it('says so in the Guide, where SEND THEM IN is said', () => {
     const guide = body('void ACampaignPlayerController::OpenHowToPlay()');
     const at = guide.indexOf('if (IsResultRibbonStyle() && IsMomentBannerStyle())');
-    expect(at).toBeGreaterThan(guide.indexOf('Add(TEXT("MOVING AND ATTACKING"),'));
+    expect(at).toBeGreaterThan(guide.indexOf('Add(TEXT("ATTACKING"),'));
     expect(at).toBeLessThan(guide.indexOf('Add(TEXT("WAR AND PEACE"),'));
-    expect(guide).toContain('SEND THEM IN fights it, CALL IT OFF does not. "'.slice(0, -2)); // (the sentence it follows is still there to be found)
-    expect(guide).toContain('Once it is fought the card puts itself down: the smoke rises where they fought, and a ribbon at the top of the map says who won and what it cost. K opens the battle\'s whole card again, and Enter puts the ribbon away.');
+    // (the sentence it follows is still there to be found: once where it is written, twice where it is replaced)
+    expect(guide).toContain('SEND THEM IN fights it, CALL IT OFF does not.');
+    expect(guide.split('then order them as the battle runs.\\n').length - 1).toBe(3);
+    expect(guide).toContain('Once it is fought, the smoke rises where they fought and a ribbon at the top of the map says who won and what it cost. K opens the battle\'s whole card again, and Enter puts the ribbon away.');
   });
 
   it('has steps for the Mac\'s pictures: a win, the card again, a loss, Enter that ends no month, one ribbon at a time, DISPATCHES', () => {

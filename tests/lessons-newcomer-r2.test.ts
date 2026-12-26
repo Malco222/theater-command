@@ -11,6 +11,7 @@ import {
 import { GOALS } from '../src/campaign/goals';
 import { cutThroughGuns } from '../src/campaign/rails';
 import { loadGame, saveGame } from '../src/campaign/save';
+import { placesSaid } from '../src/campaign/towns';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 
 // (The BUILD door's words are lent to the notes as the rules load.)
@@ -112,7 +113,8 @@ describe('lesson 8, the railway', () => {
     expect(k).toBeTruthy();
     const n = note();
     expect(n).toBeTruthy();
-    expect(n.text).toContain(`The army at ${name(n.region)} is far from the front.`);
+    // (As English says the place, "The army in Bohemia", like every page: towns.ts placesSaid.)
+    expect(n.text).toContain(placesSaid(game(), `The army at ${name(n.region)} is far from the front.`));
     expect(n.region).not.toBe(game().nations.GER.capital);
     const hand = at(n.region);
     // (With it in hand the note reads as before: the lit railway is where a train can take this army.)

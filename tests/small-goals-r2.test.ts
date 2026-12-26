@@ -401,10 +401,48 @@ describe('what the player is shown', () => {
       const bold = page().sections[2];
       expect(bold.text).toContain('Not taken up: its time ran out.');
       // (Sweden stands: what was lost was lost to the calendar alone.)
-      expect(page().sections[0].text.split('\n').at(-1)).toBe('Lost: its time ran out.');
+      expect(page().sections[0].text.split('\n').at(-1)).toMatch(/^Lost: its time ran out when [A-Z][a-z]+ 19\d\d opened\.$/);
       expect(bold.text).not.toContain('An offer, never a duty');
     }
     finally { swe.short!.until = kept.short; swe.bold!.until = kept.bold; }
+  }, 120000);
+});
+
+// (The screens' check, 26 December 2026: the chief's list counted the Soviet short campaign from the day Germany came, and
+// the page, New Year's review and the staff's note gave history's month. A lost campaign said "its time ran out, or the
+// country fell" under three ticks.)
+describe('the page says when a campaign is decided in this war, and why one is lost', () => {
+  const page0 = (g: Game): string => { TC().load(saveGame(g)); return page().sections[0].text.split('\n').at(-1)!; };
+
+  it('the Soviet short campaign waits for its war, and moves with it', () => {
+    start('SOV');
+    const g = game();
+    expect(page0(g)).toMatch(/^\d of \d done, decided after 19 months of war with Germany\.$/);
+    g.nations.SOV.atWar.push('GER'); g.nations.GER.atWar.push('SOV'); g.flags['war:GER:SOV'] = 46; g.turn = 47;
+    // (month 46 is June 1943: nineteen months from there)
+    expect(page0(g)).toMatch(/^\d of \d done, decided when January 1945 opens \(18 months left\)\.$/);
+  }, 120000);
+
+  it('a campaign lost to the calendar names the month, and says so where all of it is done today', () => {
+    start('GER');
+    const g = game(), end = goalEnds(GOALS.GER.short!);
+    g.flags['goal:short'] = 2; g.turn = end + 6;
+    expect(page0(g)).toBe('Lost: its time ran out at the end of December 1941.');
+    for (const r of g.regions) if (['Warsaw', 'Paris'].includes(r.name)) r.ctrl = 'GER';
+    const now = page0(g);
+    expect(page().sections[0].rows.every((r) => r.title.startsWith('\u2713'))).toBe(true);
+    expect(now).toBe('Lost: its time ran out at the end of December 1941. All of it is yours today, but too late.');
+  }, 120000);
+
+  it('one that asked for an army ashore was lost the day the enemy fell without it', () => {
+    const [nat, key] = Object.keys(GOALS).flatMap((n) => (['short', 'long', 'bold'] as const).filter((k) => k !== 'bold' && GOALS[n][k]?.ashore && GOALS[n][k]?.beaten?.length).map((k) => [n, k] as const))[0];
+    start(nat);
+    const g = game();
+    g.flags[`goal:${key}`] = 2;
+    for (const id of GOALS[nat][key]!.beaten!) { g.nations[id].alive = false; g.nations[id].dormant = false; }
+    TC().load(saveGame(g));
+    const at = page().sections.find((x) => x.text.startsWith(GOALS[nat][key]!.text))!;
+    expect(at.text.split('\n').at(-1)).toBe('Lost: the enemy fell before your army was ashore.');
   }, 120000);
 });
 
@@ -495,7 +533,7 @@ describe('after the playtest\'s wars on the built goals (22 December 2026)', () 
     const p = page();
     expect(p.headline).toBe('1 campaign won');
     expect(p.note).toBe('What Poland played for, and how each campaign ended. The country has fallen. The world goes on without you.');
-    expect(p.sections.map((s) => s.text.split('\n').at(-1))).toEqual(['Won.', 'Lost: its time ran out, or the country fell.']);
+    expect(p.sections.map((s) => s.text.split('\n').at(-1))).toEqual(['Won.', 'Lost: the country fell first.']);
   }, 240000);
 
   // (22 December 2026: a fall with nothing won was told only by a strip under the map that leaves in twelve seconds.)
