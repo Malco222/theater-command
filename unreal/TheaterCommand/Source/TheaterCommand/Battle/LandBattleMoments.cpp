@@ -7,6 +7,7 @@
 #include "Battle/LandBattleState.h"
 #include "Battle/LandField.h"
 #include "Battle/LandLive.h"
+#include "Battle/ScreenRestRule.h"
 #include "TheaterCommand.h"
 
 #include <algorithm>
