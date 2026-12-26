@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 5a68340f1 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of d6ef2c485 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -68875,6 +68875,20 @@
     return `With the war in ${from3} won, the ${g2.nations[nat].adj} armies there are boarding ship for ${to}: ${divs4 >= 5 ? `about ${divs4} divisions in all` : "a few divisions in all"}. The first can land in ${months10}, and more will follow each month as troopships come free.`;
   }
 
+  // ../../src/campaign/quietfronts.ts
+  var quietFrontsOn = (g2) => g2.flags.open === 1 && g2.flags.quietfronts === 1 && farOn(g2) && !stopDef(g2).book;
+  var quietFrontsSet = (g2) => g2.flags.quietfronts === 1;
+  function setQuietFronts(g2, on2) {
+    if (g2.flags.open !== 1) return false;
+    if (on2) g2.flags.quietfronts = 1;
+    else delete g2.flags.quietfronts;
+    return g2.flags.quietfronts === 1 === on2;
+  }
+  function quietFrontsHelp(g2) {
+    return g2.flags.quietfronts === 1 ? "Quiet fronts keep fighting: while a computer country presses an offensive on one front in Asia or the Pacific, its army inside another enemy's own country still strikes at weak points there. Japan's army in China goes on attacking after Japan strikes south." : "A computer country in Asia or the Pacific attacks only where its offensive is. While Japan presses south, its army in China attacks nothing.";
+  }
+  var quietFrontsWatch = { tell: null };
+
   // ../../src/campaign/fold.ts
   var foldRules = (g2) => g2.flags.open === 1 && !!MANPOWER.fold;
   function whyNotFold(g2, keep7, gone) {
@@ -70126,6 +70140,16 @@
     if (!ph?.massing) {
       softenLine(g2, nat, enemies, halt, only, ph?.minOdds ?? 1.3, ph?.oddsFor);
       offensive(g2, nat, objectivesFor(g2, nat), enemies, ph?.minOdds ?? 1.3, ph?.axis ?? [], g2.turn > (ph?.from ?? 0), follow3, halt, only, ph?.oddsFor);
+      if (only && !scope && n.alive && quietFrontsOn(g2)) {
+        const pressed3 = /* @__PURE__ */ new Set();
+        for (const name5 of only) {
+          const r = g2.byName[name5];
+          if (r) pressed3.add(ctl(g2, r));
+        }
+        const fights3 = g2.reports.length, walked2 = [];
+        localAttacks(g2, nat, pressed3, walked2);
+        quietFrontsWatch.tell?.({ turn: g2.turn, nat, pressed: [...pressed3], fights: g2.reports.length - fights3, struck: g2.reports.slice(fights3).map((b) => b.regionName), walked: walked2 });
+      }
     }
     if (!n.alive) return;
     if (posture === "redeploy") redeploy(g2, nat, ph, enemies);
@@ -72508,7 +72532,7 @@
       }
     }
   }
-  function localAttacks(g2, nat) {
+  function localAttacks(g2, nat, pressed3, walked2) {
     const P2 = probing(g2, nat) ?? (sideRun && OPEN.impatience?.local ? { enemies: /* @__PURE__ */ new Set(), odds: OPEN.impatience.local[0], most: OPEN.impatience.locals, step: 1 } : null);
     if (!P2) return;
     if (sideRun && scope) {
@@ -72525,6 +72549,7 @@
           const r = g2.regions[j];
           const lord = ctl(g2, r);
           if (failed.has(j) || !P2.enemies.has(lord) || !atWar(g2, nat, lord) || (sideRun ? !within2(r) : aside(g2, r, nat)) || blocked2(g2, c, r) || shutTo(g2, nat, r)) continue;
+          if (pressed3 && (pressed3.has(lord) || shoreOf(r) !== 2 || r.overseas || r.owner !== lord)) continue;
           let list11 = cand.get(j);
           if (!list11) cand.set(j, list11 = []);
           list11.push(c);
@@ -72571,6 +72596,7 @@
       const foe = ctl(g2, best.target);
       const taken4 = best.battle ? resolveBattle(g2, best.corps, best.target).taken : moveCorps2(g2, best.corps[0], best.target);
       if (!taken4) failed.add(best.target.id);
+      else if (!best.battle) walked2?.push(best.target.name);
       probed(g2, nat, foe, P2.step);
       if (P2.hit?.has(foe)) hitBackWatch.tell?.({ turn: g2.turn, nat, what: "local", enemy: foe });
       if (P2.seen?.has(foe)) openingTold(g2, nat, P2.seen.get(foe), best.target.id);
@@ -176772,6 +176798,8 @@
       // (release 2, colonyhelp.ts: help for threatened colonies)
       sidewar: sideWarOn(s),
       // (release 2, sidewar.ts: every front has a commander)
+      quietFronts: quietFrontsSet(s),
+      // (release 2, quietfronts.ts: quiet fronts keep fighting)
       shipsout: shipsOutOn(s),
       // (release 2, shipsout.ts: armies overseas set out)
       farquay: farQuayOn(s),
@@ -189715,6 +189743,12 @@ ${[...groups].map(([why, names8]) => `${why}: ${some6(names8)}.`).join("\n")}`, 
       note5 = farQuayHelp(s);
       return { ok: ok4, note: note5, fly: fly2, flies, open: open5, view: view2() };
     }
+    if (part2[0] === "quietfrontsrule") {
+      const on2 = part2[1] === "on";
+      ok4 = setQuietFronts(s, on2);
+      note5 = quietFrontsHelp(s);
+      return { ok: ok4, note: note5, fly: fly2, flies, open: open5, view: view2() };
+    }
     if (part2[0] === "sidewarrule") {
       const on2 = part2[1] === "on";
       ok4 = setSideWar(s, on2);
@@ -191793,6 +191827,8 @@ ${[...groups].map(([why, names8]) => `${why}: ${some6(names8)}.`).join("\n")}`, 
     openfrontrule: (s) => setOpenFront(s, true),
     // (Release 2, sidewar.ts: every front has a commander; switched in any month.)
     sidewarrule: (s) => setSideWar(s, true),
+    // (Release 2, quietfronts.ts: Quiet fronts keep fighting, 26 December 2026. The rule itself is off until this or the options row turns it on.)
+    quietfrontsrule: (s) => setQuietFronts(s, true),
     // (Release 2, twooceans.ts: an army for two oceans; switched in any month.)
     twooceansrule: (s) => setTwoOceans(s, true),
     // (Release 2, isleguard.ts: island countries guard their home; switched in any month.)
