@@ -16,6 +16,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <map>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -171,6 +172,8 @@ namespace Bench
 		Json Last;
 		double Pw = 1440.0, Ph = 900.0, Scale = 0.833, Owed = 0.0, T = 0.0;
 		std::vector<SeaAdmiral::Stand> Ships;
+		/** The dyes in the shells of a piece's ships (Stand::Dyes), by the piece; none said: none. */
+		std::map<int, std::vector<std::string>> Dyes;
 		int Orders = 0, Refused = 0;
 		std::vector<std::string> Log;
 		std::string LastRefused;
@@ -202,6 +205,7 @@ namespace Bench
 				S.Long = C == "bb" || C == "cv" ? 240.0 : C == "ca" ? 180.0 : 110.0;
 				// (by night the scene draws no enemy his side has not made out)
 				S.bShown = P["state"].Str("") != "gone" && P["state"].Str("") != "withdrawn" && !(P["side"].Str("") != Last["me"].Str("") && P["extra"]["unseen"].Truth());
+				if (const auto Hers = Dyes.find(S.Piece); Hers != Dyes.end()) S.Dyes = Hers->second;
 				Ships.push_back(S);
 			}
 		}

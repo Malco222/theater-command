@@ -39,7 +39,7 @@ pieces at once at the most), `TheaterFx::Battle::SideSpray` lays it: five narrow
   says in the log "no sheet of flung water in this material" and the columns stand as before.
 - The falls aboard: `SeaDeluge.h` (which ship, where and when; engine-free), `FHeavyWeather::Deluge` (lays them on the deck that stands there).
 
-## A colour for each ship (row `seadye`, `-TheaterSeaDye=1`, needs `-TheaterSeaSplashes=1`; OFF, 26 December)
+## A colour for each ship (row `seadye`, `-TheaterSeaDye=1`, needs `-TheaterSeaSplashes=1`; ON for the update after 26 December's)
 
 The big guns' shells of the American, British, French and Japanese navies carried a little dye, another for each ship, so that a gunner could
 tell his own columns from those of the ship beside him. `SeaDye.h` gives every battleship and heavy cruiser of those four navies (200 mm and
@@ -53,7 +53,8 @@ white for German, Italian and Soviet ships. The show writes it on the splash (`S
 - At full strength a filmed column looks like paint, at less than half red reads as dirty pink. Green and yellow run together unless the
   yellow is golden.
 - It costs nothing: the same pieces, other colours. No new material.
-- Still to do if it goes on: say on a ship's card which colour is hers, or nobody knows whose shells fall short.
+- With one ship in hand the line of her orders says "HER MISSES SPLASH RED", with a dot of that colour, from her first salvo on (`Stand::Dyes`,
+  `SeaAdmiralPaint`): without it nobody knows whose shells fall short.
 - Tests: `Tools/sea_show/sea_guns_test.cpp` (who has which colour, and that a recorded battle keeps to it). Pictures:
   `Tools/fleet_sea/look shells=ROW:AWAY:ASIDE:AGE::DYE`.
 

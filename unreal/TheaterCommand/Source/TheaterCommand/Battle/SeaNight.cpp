@@ -46,9 +46,21 @@ namespace SeaNightParts
 	/** [EST] The same light spread over a wider shaft is thinner: from this half width on (metres) it falls with the square
 	 * root of it (in truth with the width itself, which would leave nothing to see at the ship). */
 	static constexpr double FullTo = 4.0;
-	/** [EST] The eye inside the beam, or near it (shares of the spread): the lamp dazzles, its halo that much larger. And the
-	 * least a lamp's halo is across, as the eye sees it (radians): far off it is still a point of light. */
-	static constexpr double DazzleFrom = 2.0, DazzleTo = 12.0, Dazzle = 14.0, LeastHalo = 0.0022;
+	/** [EST] The eye inside the beam, or near it (shares of the spread): the lamp dazzles. Its halo grows (Dazzle), but is
+	 * never larger to the eye than MostHalo (radians from the middle to the rim), and two wide, faint glows lie round it: a
+	 * small burning middle that thins out quickly, as a lens takes it, never a white disc like a moon. And the least a
+	 * lamp's halo is across, as the eye sees it (radians): far off it is still a point of light. */
+	static constexpr double DazzleFrom = 2.0, DazzleTo = 12.0, Dazzle = 3.0, MostHalo = 0.014, LeastHalo = 0.0022;
+	/** One glow round a lamp that dazzles: metres from the middle to the rim, no larger to the eye than this (radians), and
+	 * its share of the heart's light. */
+	struct FGlare
+	{
+		double Wide = 0.0, Most = 0.0, Share = 0.0;
+	};
+	static constexpr FGlare Glares[] = { { 20.0, 0.055, 0.07 }, { 45.0, 0.22, 0.020 } };
+	/** [EST] That light is in the eye, not on her deck: it lies in front of the ship that carries the lamp (metres: half the
+	 * longest hull), and never nearer the eye than half the way, or her masts and guns stand black in the middle of it. */
+	static constexpr double BeforeHer = 140.0;
 	/** [EST] A lamp's heart and its halo (metres from the middle to the rim) with the halo's share of the heart's light, and
 	 * the pool laid on the water where a beam's axis ends on the sea (a sweep, or a target lost): the beam's own width there,
 	 * a little over. */
@@ -336,9 +348,24 @@ void FSeaNight::LayBeams(const FVector& EyeAt)
 		const FVector Right = FVector::CrossProduct(Toward, FVector::UpVector).GetSafeNormal(), Up = FVector::CrossProduct(Right, Toward).GetSafeNormal();
 		const double Burns = B.Light * Night;
 		// (off the axis by its sine: behind the lamp there is no beam to look into)
-		const double Into = (Way | Toward) > 0.0 ? 1.0 - Smooth(FVector::CrossProduct(Way, Toward).Size(), DazzleFrom * B.Spread, DazzleTo * B.Spread) : 0.0;
-		const double HaloWide = FMath::Max(Halo * (1.0 + Dazzle * Into) * U, LeastHalo * Away);
-		Parts[GlowSection].Disc(From, Right * HaloWide, Up * HaloWide, Ink(BeamInk, HaloShare * Burns * FMath::Lerp(LensShare, 1.0, Into)));
+		double Into = (Way | Toward) > 0.0 ? 1.0 - Smooth(FVector::CrossProduct(Way, Toward).Size(), DazzleFrom * B.Spread, DazzleTo * B.Spread) : 0.0;
+		if (Into > 0.0)
+		{
+			Into *= Reckoned.InSight(B, SeaNight::P3(EyeAt.Y / U, EyeAt.X / U, EyeAt.Z / U)); // (a ship in between: no glare)
+		}
+		const double Nearer = Into * FMath::Min(BeforeHer * U, 0.5 * Away); // (as large to the eye as at the lamp)
+		const double AsLarge = 1.0 - Nearer / FMath::Max(Away, 1.0);
+		const double HaloWide = FMath::Max(FMath::Min(Halo * (1.0 + Dazzle * Into) * U, FMath::Max(Halo * (1.0 - Into) * U, MostHalo * Away)), LeastHalo * Away) * AsLarge;
+		Parts[GlowSection].Disc(From + Toward * Nearer, Right * HaloWide, Up * HaloWide, Ink(BeamInk, HaloShare * Burns * FMath::Lerp(LensShare, 1.0, Into)));
+		if (Into > 0.0)
+		{
+			for (const FGlare& G : Glares)
+			{
+				// (so faint that part of it is said in the ink: an alpha of 5 in 255 would step as it comes and goes)
+				const double GlowWide = FMath::Min(G.Wide * U, G.Most * Away) * AsLarge;
+				Parts[GlowSection].Disc(From + Toward * Nearer, Right * GlowWide, Up * GlowWide, Ink(BeamInk * 0.1f, 10.0 * G.Share * Burns * Into));
+			}
+		}
 		Parts[GlowSection].Disc(From, Right * (Heart * U), Up * (Heart * U), Ink(HeartInk, Burns * LensShare));
 		// Where its axis ends on the sea (a sweep, or a target lost): a pool on the water, the beam's own width there.
 		if (B.Target < 0 && To.Z < 2.0 * U)

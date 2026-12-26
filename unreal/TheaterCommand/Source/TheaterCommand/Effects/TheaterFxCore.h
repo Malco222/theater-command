@@ -1210,6 +1210,9 @@ namespace TheaterFx
 		/** Held: Most 0..MostLamps, MergeM 0..2,000 m, MergeS 0..2 s, MergeMost 1..16, Yield 1..10^6; a knob that is not a
 		 *  number takes its default. Survives Clear; Setup puts it back to the default. */
 		void SetLampRule(const LampRule& Rule);
+		/** How much of its own colour the filmed smoke keeps, 0 to 1 (1 as made): the rest is the hour's own light on grey. For a
+		 *  night's battle, where nobody sees brown. What burns in it keeps its fire. Survives Clear. */
+		void SetSmokePaint(double Share);
 		const LampRule& LampRuleNow() const { return Rules; }
 		/** The lamps a scene should make: the rule's Most, else game.max_lamps (2), never over MostLamps. */
 		int LampsWanted() const;
@@ -1904,6 +1907,8 @@ namespace TheaterFx
 			Dice D = Dice(1);
 		};
 		std::vector<SmokeMouth> Mouths;
+		// (how much wider the puffs of a thinned-out string of smoke are drawn, and how far apart they may come)
+		static double StringOf(double& Apart, double Least, double Leaves, double Wide, double Away);
 		static constexpr size_t MostMouths = 160;
 		uint64_t MouthSeeds = 0; // (its own count, as WreckSeeds)
 		uint32_t RideNo = 0; // (the last number given to a moving fire for the pieces that lie on its ship)
@@ -2129,6 +2134,7 @@ namespace TheaterFx
 		// (SetLampRule: the scene's rule, and whether it differs from the default at all)
 		LampRule Rules;
 		bool bLampRuled = false;
+		double SmokePaint = 1.0; // (SetSmokePaint)
 		/** A flash's lamp share at Now: 1 on its first frame drawn, half the next (nothing for a one-frame flash), then
 		 *  out; a naval gun's (LampS) down from its first frame to nothing by LampS. Under 0: not lit. */
 		double FlashShare(const Flash& F, double Now) const;

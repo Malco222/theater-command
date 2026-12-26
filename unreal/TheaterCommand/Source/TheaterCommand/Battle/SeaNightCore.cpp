@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 
 namespace SeaNight
 {
@@ -242,6 +243,7 @@ namespace SeaNight
 			In.Beam = S.Beam;
 			In.bShown = S.bShown;
 			In.bAfloat = S.Doing == SeaShow::Fate::Line || S.Doing == SeaShow::Fate::Limping || (S.Doing == SeaShow::Fate::Sinking && S.Down < 0.33);
+			In.bPower = !(S.Doing == SeaShow::Fate::Sinking && (S.How == "break" || S.How == "explode"));
 			In.bSurfaced = S.Class != "ss" || ((S.Dive.empty() || S.Dive == "surfaced") && S.Dived < 0.5);
 			In.bStruck = S.Doing == SeaShow::Fate::Sinking || S.Doing == SeaShow::Fate::Limping || S.bBurning;
 			In.Aim = S.Aim;
@@ -312,6 +314,7 @@ namespace SeaNight
 		AllStars.clear();
 		OutBeams.clear();
 		OutStars.clear();
+		Hulls.clear();
 		NextStar = 1;
 		Count = Tally();
 	}
@@ -338,6 +341,60 @@ namespace SeaNight
 		LastT = -1e9;
 	}
 
+	double Night::InSight(const Beam& B, const P3& Eye) const
+	{
+		// (a hull and, amidships, her upper works, as two boxes on her own axes: shares of her length and beam)
+		struct Box { double Ends, Sides, Top; };
+		constexpr Box Boxes[] = { { 0.50, 0.50, 0.035 }, { 0.20, 0.35, 0.120 } };
+		// (the edge is soft: the boxes a little smaller and a little larger, metres, each a fifth of the light)
+		constexpr double Grown[] = { -2.0, -1.0, 0.0, 1.0, 2.0 };
+		double Least = 1.0;
+		for (const ShipIn& S : Hulls)
+		{
+			if (S.Key == B.Lighter) continue;
+			const P3 Ahead = WayOf(S.Heading * Deg);
+			// (along her, abeam of her and up, of the lamp and of the eye)
+			const auto Hers = [&S, &Ahead](const P3& P, double (&Out)[3])
+			{
+				const double X = P.X - S.At.X, Y = P.Y - S.At.Y;
+				Out[0] = X * Ahead.X + Y * Ahead.Y;
+				Out[1] = X * Ahead.Y - Y * Ahead.X;
+				Out[2] = P.Z - S.At.Z;
+			};
+			double From[3], To[3];
+			Hers(B.From, From);
+			Hers(Eye, To);
+			// (the eye aboard her: a man on her deck has the lamp in sight between her houses)
+			if (std::abs(To[0]) < 0.5 * S.Long + 2.0 && std::abs(To[1]) < 0.5 * S.Beam + 2.0) continue;
+			int Hidden = 0;
+			for (const double Grow : Grown)
+			{
+				bool bHides = false;
+				for (const Box& Part : Boxes)
+				{
+					const double Lo[3] = { -Part.Ends * S.Long - Grow, -Part.Sides * S.Beam - Grow, -50.0 }, Hi[3] = { Part.Ends * S.Long + Grow, Part.Sides * S.Beam + Grow, Part.Top * S.Long + Grow };
+					double In = 0.0, Out = 1.0;
+					for (int A = 0; A < 3; ++A)
+					{
+						const double Way = To[A] - From[A];
+						if (std::abs(Way) < 1e-9)
+						{
+							if (From[A] < Lo[A] || From[A] > Hi[A]) Out = -1.0;
+							continue;
+						}
+						const double One = (Lo[A] - From[A]) / Way, Two = (Hi[A] - From[A]) / Way;
+						In = std::max(In, std::min(One, Two));
+						Out = std::min(Out, std::max(One, Two));
+					}
+					bHides = bHides || In < Out;
+				}
+				Hidden += bHides ? 1 : 0;
+			}
+			Least = std::min(Least, 1.0 - Hidden / 5.0);
+		}
+		return Least;
+	}
+
 	void Night::Step(const Frame& F)
 	{
 		// (the clock gone back, or a jump: a picture run's skip; the beams out, the stars kept where they still fly)
@@ -348,8 +405,11 @@ namespace SeaNight
 			for (auto& Pair : Lighters) Pair.second.bLit = false;
 			OutBeams.clear();
 			OutStars.clear();
+			Hulls.clear();
 			return;
 		}
+		Hulls.clear();
+		std::copy_if(F.Ships.begin(), F.Ships.end(), std::back_inserter(Hulls), [](const ShipIn& S) { return S.bShown && S.bAfloat; });
 		bool bConvoy = false;
 		for (const ShipIn& S : F.Ships) bConvoy = bConvoy || S.Class == "ss" || S.Class == "mv";
 		StepBeams(F, bConvoy);
@@ -481,7 +541,7 @@ namespace SeaNight
 			}
 			Lighter& Me = Found->second;
 			const Lamp& Row = LampOf(L.Class, L.Nation);
-			if (!L.bAfloat || !L.bShown)
+			if (!L.bAfloat || !L.bShown || !L.bPower)
 			{
 				Me.bLit = false;
 				continue;

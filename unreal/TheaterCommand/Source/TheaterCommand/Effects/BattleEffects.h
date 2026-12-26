@@ -543,6 +543,8 @@ public:
 	 * kept until End); a shot's flash keeps all of its own. For a scene whose lens stands open, a film's night at sea, where
 	 * a burning ship's fires bleached her side to a white patch and a gun's flash alone was right. */
 	void SetFireLampShare(float Share);
+	/** How much of its own colour the filmed smoke keeps, 0 to 1 (1 as made; kept until End): by night it is grey. */
+	void SetSmokePaint(float Share) { Core.SetSmokePaint(Share); }
 	/** Everything gone: a new battle. */
 	void Clear();
 

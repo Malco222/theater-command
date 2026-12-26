@@ -230,6 +230,7 @@ void FBattleEffects::End()
 	AskedRule = TheaterFx::Battle::LampRule(); // (a kit begun again for another scene hands its lamps out as ever until that one asks)
 	LampShine = UsualLampShine;
 	FireLampShare = 1.0f;
+	Core.SetSmokePaint(1.0);
 	Core.Clear();
 	TestShots.Reset();
 	TestStart = -1.0;
