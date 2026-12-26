@@ -258,6 +258,13 @@ shape (a camera actor keeps 16:9 and bars the rest; both have `bConstrainAspectR
   close defeat), 0.91 at Midway and 0.90 at Pearl Harbor. Until the flight core counts the losses the picture has
   shown (the air thread, after the gunnery), it can move up to a fall or two before the fall is seen. The cloud test
   checks it level before the first loss, eased, the other side's the exact mirror, and on the winner's side at the end.
+  While the bombs are still to come it shows his chance (26 December 2026, the air battle tester; `KnotToCome`, with
+  the plainer screen, row flyClearHud): the count holds only aircraft lost then, and a raid loses aircraft on its way in
+  whatever its bombs go on to do. Over Istanbul it lay at a fifth for twelve real minutes under "Your chance now: about
+  84%", and the raid was won. Of 751 raids 92 had bar and chance on different sides for 20 real seconds or more, and
+  five times out of six the chance was right; now 3. It starts level and eases as ever, as the attack card's bar leans to
+  the side the forecast favours; from the first bomb that counts it is the running result. In a fight for the sky
+  without bombers nothing else is ever counted, so there it is the chance to the end.
 
 **The aircraft.** A sculpted model (`Content/Models`) has two shapes: its far one (a few thousand points) for every
 aircraft, and its near one (tens of thousands) made only for an aircraft within 300 m of the eye, or the one ridden,
@@ -1313,7 +1320,8 @@ Stage `Content/Data` (AirBattles, Stages and Sound) with the game, as `Content/E
    if that fails too, the month in hand is shown and logged. While the card or its battle is up: no order, no key, no
    END THE MONTH. At most three cards a month (then the rest are left with `rest: true`); at most eight stops at all.
    SCRAMBLE with a battle already up (a set piece's, a land battle's) leaves the raid to the staff, as FlyLive refuses.
-   - **The switch:** the Battle rules card's **Scramble your fighters** (`flyDefend`, `AAirBattle::DefendOn`), OFF;
+   - **The switch:** the Battle rules card's **Scramble your fighters** (`flyDefend`, `AAirBattle::DefendOn`), ON for the
+     update after 26 December 2026's by Brian's pick (Release2Ship.cpp), OFF in the code;
      `-TheaterAirRuleDefend` on for a run, `-TheaterAirNoRuleDefend` off. FLandLive::Start skips every `fly` key. With
      it on, before every TC.endMonth the rules are told `TC.scrambleMode('every'|'big'|'never')`: OPTIONS' **Scramble
      offers** (EVERY RAID / BIG RAIDS ONLY / NEVER, shown with the switch on, kept with the options once changed). With

@@ -1,4 +1,4 @@
-// The month that stops for an enemy raid (release 2, the 3D game's row `flyDefend`, OFF until Brian's word): where the
+// The month that stops for an enemy raid (release 2, the 3D game's row `flyDefend`, on by Brian's pick of 26 December 2026): where the
 // enemy comes for the player's ground by day and his fighters go up to meet the raid, the month waits while he takes them
 // himself or leaves the raid to his staff. The card is the 3D game's SCRAMBLE card (CampaignPlayerController.cpp
 // OfferScramble; the contract, /mnt/project-files/air-battles/every-kind/CONTRACT.md section 7).
