@@ -462,7 +462,12 @@ namespace LandScape
 			A.HazeDensity = 0.0072; // (some 3,300 m: the smoke and the brick dust take the far blocks down to shapes, the landmark still read)
 			A.SkyDust = 0.9;
 			Grade(0.50, 0.55, 1.35, -0.55, 0.55, 1.02, 0.97);
-			A.SkyLift = 2.6; // (as the farmland's and a little less: the smoke of a city's fires; Malta's and Panama's noon stood under a night sky)
+			// (as the farmland's and a little less: the smoke of a city's fires; Malta's and Panama's noon stood under a night sky,
+			// and Holland's autumn under navy grey, so half as blue again as the open country's tint)
+			A.SkyLift = 3.0;
+			A.SkyTint[0] = 0.90;
+			A.SkyTint[1] = 0.99;
+			A.SkyTint[2] = 1.12;
 			break;
 		case Look::Dry:
 			// (the high continental air of Mongolia in summer: clear and dry, a pale blue-grey haze and a little dust, the
