@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of fd7333e07 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 3a37cb2a8 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -1110,10 +1110,11 @@
      *   last: from the first block that gives way to the army's break, at the longest.
      *   waver: a block wavers this long before it runs.
      *   shy: how far below 'nerve.waver' a wavering block's nerve is taken.
+     *   told: units that have run, from here on, are what the result tells; near: the winner's bar from which the result says it was close too.
      * This game's judgment: long enough to see an end coming and short enough that it is no second battle, and set so that
      * who wins and what the beaten lose stay as the card prices them (tools/land-luck, words 'cracks' and 'nocracks').
      */
-    cracks: { fray: [0.7, 0.8, 0.9], at: 0.92, apiece: 12, clash: 60, last: 36, waver: 5, shy: 0.04 },
+    cracks: { fray: [0.7, 0.8, 0.9], at: 0.92, apiece: 12, clash: 60, last: 36, waver: 5, shy: 0.04, told: 2, near: 0.8 },
     /**
      * Blocks a side: one a division. A side with fewer than 'least' has divisions split into their three regiments until
      * it has enough to handle (ruling 217(c)). No division is ever folded into another (ruling 226(10)).
@@ -131846,7 +131847,9 @@
        * The vehicles that go with a block (its cars, its AA and its light ones together), when each shot is one gun's
        * (clearline): how many there are, how many still stand, and from when the next may fall. They fall in the block's
        * share as before, but one at a time and no quicker than a gun loads: three squads of one each all came to their half
-       * in the same tick, and three vehicles 85 m apart blew up at once (the land testers' FILMS2-5, 26 December 2026).
+       * in the same tick, and three vehicles 85 m apart blew up at once (the land testers' FILMS2-5, 26 December 2026). Nor
+       * in the tick in which one of the block's own tanks blows up, the loss that made them owe one: two kills at once,
+       * 150 m apart, by one gun with one round each (ODD6-1, the same day).
        */
       __publicField(this, "companies", /* @__PURE__ */ new Map());
       /** The way what goes with a block trails it (TRAIL), by the block's id. */
@@ -132128,7 +132131,7 @@
      * at half its figures), each to a round from the enemy owed most for its harm.
      */
     addEscorts(u) {
-      const C5 = this.clearline ? { u, first: [], left: Infinity, next: 0 } : void 0;
+      const C5 = this.clearline ? { u, first: [], left: Infinity, next: 0, figs: u.figures } : void 0;
       this.companies.delete(u.id);
       for (const what of ["cars", "aa", "light"]) {
         const key10 = -(u.id + 1) - (what === "cars" ? 1e6 : what === "aa" ? 2e6 : 3e6);
@@ -132238,6 +132241,8 @@
       const t = this.b.t;
       for (const C5 of this.companies.values()) {
         const u = C5.u, n = C5.first.length, stand3 = u.figures <= 0 ? 0 : Math.min(n, Math.round(n * u.figures / Math.max(1, u.figures0)));
+        if (u.kind === "arm" && u.figures < C5.figs) C5.next = Math.max(C5.next, t + OWN_LINE.reload * (1 + roll(this.seed, u.id, u.figures, 242)));
+        C5.figs = u.figures;
         if (C5.left <= stand3 || t < C5.next) continue;
         C5.left--;
         C5.next = t + OWN_LINE.reload * (1 + roll(this.seed, u.id, C5.left, 241));
@@ -146809,7 +146814,9 @@
         u.keepFace = null;
         u.engaged = void 0;
       }
-      this.say({ what: "broken", side: s, text: breakLine(why, this.whose(s)), brokeBy: { ...why } });
+      if (this.crack?.side === s) this.crack.other = this.brink(other3(s)).bar;
+      const ran = this.cameApart(s, why);
+      this.say({ what: "broken", side: s, text: ran ? `${this.whose(s)} has come apart: ${ran} of its ${why.blocks} units have run.` : breakLine(why, this.whose(s)), brokeBy: { ...why } });
       const how = why.by === "running" ? "rout" : "spent";
       if (this.pursue && this.breakOpens(s, how, why)) return;
       this.finish(other3(s), how, void 0, why);
@@ -146820,6 +146827,21 @@
       if (this.crack?.side === s && this.brokenShare(s) >= LAND.breaks) why.by = why.nearer = "running";
       else if (this.crack?.side === s && why.by === "none") why.by = why.nearer;
       return why;
+    }
+    /**
+     * (cracks) How many of its units ran, where an army came apart before the player's eyes but broke short of half of it
+     * running; 0 otherwise. Twenty-three units of 38 had run, and the result said no more than that it had lost more men
+     * than it could stand (the screens' tester, SCREENS7-3, 26 December 2026).
+     */
+    cameApart(s, why) {
+      if (!why || why.by === "running" || !this.comingApart(s)) return 0;
+      const ran = why.routing + why.fled;
+      return ran >= LAND.cracks.told ? ran : 0;
+    }
+    /** (cracks) How near the winner's own army was, said once the battle is over; '' where it was not, or nobody plays. */
+    nearly(loser) {
+      if (this.mine === null || (this.crack?.other ?? 0) < LAND.cracks.near) return "";
+      return this.mine === loser ? `Nobody knew how close ${lower2(this.army(other3(loser)))} was to breaking.` : "Your own army was close to breaking too.";
     }
     /** (cracks) Whether this army is coming apart. */
     comingApart(s) {
@@ -146973,6 +146995,8 @@
       }
       if (how !== "objective") lines2.push(lost.att < 1e-4 && lost.def < 1e-4 ? "Neither side lost any of its strength." : told4 ? `By the day's end, ${how === "rout" ? `counting the rout${A3 ? " and the chase" : ""}, ` : A3 ? "counting the chase, " : ""}${this.sideOf("att", "attack")} had lost ${bill2("att", true)} in all, ${this.sideOf("def", "defense")} ${bill2("def")}.` : `${cap27(this.sideOf("att", "attack"))} lost ${bill2("att", true)}, ${this.sideOf("def", "defense")} ${bill2("def")}.`);
       else if (this.contactAt !== null) lines2.push(`Before you handed the battle to the staff, ${this.sideOf("att", "attack")} had lost ${bill2("att", true)} on the field, and ${this.sideOf("def", "defense")} ${bill2("def")}.`);
+      const near4 = how === "rout" || how === "spent" ? this.nearly(loser) : "";
+      if (near4) lines2.push(near4);
       for (const u of this.units) if (live5(u) && u.state !== "routing") {
         u.act = "idle";
         u.speed = 0;
@@ -147058,6 +147082,8 @@
       const n = ["", "a", "two", "three", "four", "five", "six"][m] ?? `${m}`;
       const span3 = halves === 0 ? "within half a minute" : `after ${m === 0 ? "half a minute" : m === 1 ? half ? "a minute and a half" : "a minute" : `${n}${half ? " and a half" : ""} minutes`}`;
       const ended = `${side6[0].toUpperCase()}${side6.slice(1)} ${s === "att" ? "was called off" : "gave up the ground"} ${span3} of fighting`;
+      const ran = this.cameApart(s, why);
+      if (ran) return `${this.mine === s ? this.whose(s) : this.army(s)} came apart ${span3} of fighting: ${ran} of its ${why.blocks} units ran, and ${s === "att" ? "the attack was called off" : "it gave up the ground"}.`;
       if (!why || why.by === "none") return `${ended}.`;
       return `${ended}: it had lost ${bore(why, true)}.`;
     }
@@ -161377,6 +161403,7 @@
         if (wrecks) ticket.oldWrecks = wrecks;
         const wx = groundWeather(g2, g2.regions[to]);
         if (wx && !ticket.weather) ticket.weather = wx;
+        if ((ticket.weather === "snow" || ticket.weather === "mud") && weatherOn(g2)) ticket.sky = skyAt(g2, to);
         if (islandOf(g2, g2.regions[to])) {
           const [lat, lon] = latLonOf(g2.regions[to].x, g2.regions[to].y);
           ticket.latLon = [Math.round(lat * 100) / 100 + 0, Math.round(lon * 100) / 100 + 0];

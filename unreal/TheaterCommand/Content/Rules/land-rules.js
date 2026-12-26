@@ -1,4 +1,4 @@
-// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of 124f42ff0 2026-12-26. Do not edit: run Tools/build_land_rules.sh.
+// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of 3a37cb2a8 2026-12-26. Do not edit: run Tools/build_land_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -898,10 +898,11 @@
      *   last: from the first block that gives way to the army's break, at the longest.
      *   waver: a block wavers this long before it runs.
      *   shy: how far below 'nerve.waver' a wavering block's nerve is taken.
+     *   told: units that have run, from here on, are what the result tells; near: the winner's bar from which the result says it was close too.
      * This game's judgment: long enough to see an end coming and short enough that it is no second battle, and set so that
      * who wins and what the beaten lose stay as the card prices them (tools/land-luck, words 'cracks' and 'nocracks').
      */
-    cracks: { fray: [0.7, 0.8, 0.9], at: 0.92, apiece: 12, clash: 60, last: 36, waver: 5, shy: 0.04 },
+    cracks: { fray: [0.7, 0.8, 0.9], at: 0.92, apiece: 12, clash: 60, last: 36, waver: 5, shy: 0.04, told: 2, near: 0.8 },
     /**
      * Blocks a side: one a division. A side with fewer than 'least' has divisions split into their three regiments until
      * it has enough to handle (ruling 217(c)). No division is ever folded into another (ruling 226(10)).
@@ -21267,7 +21268,9 @@
         u.keepFace = null;
         u.engaged = void 0;
       }
-      this.say({ what: "broken", side: s, text: breakLine(why, this.whose(s)), brokeBy: { ...why } });
+      if (this.crack?.side === s) this.crack.other = this.brink(other(s)).bar;
+      const ran = this.cameApart(s, why);
+      this.say({ what: "broken", side: s, text: ran ? `${this.whose(s)} has come apart: ${ran} of its ${why.blocks} units have run.` : breakLine(why, this.whose(s)), brokeBy: { ...why } });
       const how = why.by === "running" ? "rout" : "spent";
       if (this.pursue && this.breakOpens(s, how, why)) return;
       this.finish(other(s), how, void 0, why);
@@ -21278,6 +21281,21 @@
       if (this.crack?.side === s && this.brokenShare(s) >= LAND.breaks) why.by = why.nearer = "running";
       else if (this.crack?.side === s && why.by === "none") why.by = why.nearer;
       return why;
+    }
+    /**
+     * (cracks) How many of its units ran, where an army came apart before the player's eyes but broke short of half of it
+     * running; 0 otherwise. Twenty-three units of 38 had run, and the result said no more than that it had lost more men
+     * than it could stand (the screens' tester, SCREENS7-3, 26 December 2026).
+     */
+    cameApart(s, why) {
+      if (!why || why.by === "running" || !this.comingApart(s)) return 0;
+      const ran = why.routing + why.fled;
+      return ran >= LAND.cracks.told ? ran : 0;
+    }
+    /** (cracks) How near the winner's own army was, said once the battle is over; '' where it was not, or nobody plays. */
+    nearly(loser) {
+      if (this.mine === null || (this.crack?.other ?? 0) < LAND.cracks.near) return "";
+      return this.mine === loser ? `Nobody knew how close ${lower(this.army(other(loser)))} was to breaking.` : "Your own army was close to breaking too.";
     }
     /** (cracks) Whether this army is coming apart. */
     comingApart(s) {
@@ -21431,6 +21449,8 @@
       }
       if (how !== "objective") lines.push(lost.att < 1e-4 && lost.def < 1e-4 ? "Neither side lost any of its strength." : told ? `By the day's end, ${how === "rout" ? `counting the rout${A ? " and the chase" : ""}, ` : A ? "counting the chase, " : ""}${this.sideOf("att", "attack")} had lost ${bill("att", true)} in all, ${this.sideOf("def", "defense")} ${bill("def")}.` : `${cap(this.sideOf("att", "attack"))} lost ${bill("att", true)}, ${this.sideOf("def", "defense")} ${bill("def")}.`);
       else if (this.contactAt !== null) lines.push(`Before you handed the battle to the staff, ${this.sideOf("att", "attack")} had lost ${bill("att", true)} on the field, and ${this.sideOf("def", "defense")} ${bill("def")}.`);
+      const near = how === "rout" || how === "spent" ? this.nearly(loser) : "";
+      if (near) lines.push(near);
       for (const u of this.units) if (live2(u) && u.state !== "routing") {
         u.act = "idle";
         u.speed = 0;
@@ -21516,6 +21536,8 @@
       const n = ["", "a", "two", "three", "four", "five", "six"][m] ?? `${m}`;
       const span2 = halves === 0 ? "within half a minute" : `after ${m === 0 ? "half a minute" : m === 1 ? half ? "a minute and a half" : "a minute" : `${n}${half ? " and a half" : ""} minutes`}`;
       const ended = `${side[0].toUpperCase()}${side.slice(1)} ${s === "att" ? "was called off" : "gave up the ground"} ${span2} of fighting`;
+      const ran = this.cameApart(s, why);
+      if (ran) return `${this.mine === s ? this.whose(s) : this.army(s)} came apart ${span2} of fighting: ${ran} of its ${why.blocks} units ran, and ${s === "att" ? "the attack was called off" : "it gave up the ground"}.`;
       if (!why || why.by === "none") return `${ended}.`;
       return `${ended}: it had lost ${bore(why, true)}.`;
     }
@@ -23640,6 +23662,11 @@
     const lean = (t.seed % 21 - 10) / 100;
     const c = (x) => Math.round(Math.min(1, Math.max(0, x + lean)) * 100) / 100;
     if (w === "rain") return { cover: c(0.85), base: 600, kind: "deck", hour: 11 };
+    if (w === "snow" || w === "mud") {
+      const roll3 = (Math.imul((t.seed ^ 1554098974) >>> 0, 2654435761) >>> 16) % 10, sky = t.sky ?? (roll3 < 3 ? "clear" : roll3 < 7 ? "cloud" : "closed");
+      if (sky === "clear") return { cover: c(0.2), base: 1400, kind: "cumulus", hour: 10 };
+      if (sky === "cloud") return { cover: c(0.65), base: 900, kind: "cumulus", hour: 10 };
+    }
     if (w === "snow") return { cover: c(0.9), base: 500, kind: "deck", hour: 11 };
     if (w === "mud") return { cover: c(0.7), base: 800, kind: "deck", hour: 11 };
     if (w === "clear") return { cover: c(0.2), base: 1400, kind: "cumulus", hour: 10 };
