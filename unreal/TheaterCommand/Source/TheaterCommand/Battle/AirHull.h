@@ -67,14 +67,17 @@ namespace AirHull
 	 * slant (AirHullOwn::Across; hers, unless another aircraft's is given). */
 	UStaticMesh* MeshOf(UObject* Owner, const TArray<const AirHullPack::Group*>& Groups, const FFrame& Frame, const TArray<UMaterialInterface*>& Inks, const UStaticMesh* Body = nullptr, double Half = 24.0);
 
-	/** Paint, or groups of her, filled into the engine's own points and triangles, a level each (AirHull.cpp's). */
+	/** (tc.Speed.QuickPlanes) An air battle's aircraft handed straight to the drawing buffers (Battle/StraightMesh.h). On any thread. */
+	bool Straight();
+
+	/** Paint, or groups of her, filled into the engine's own points and triangles, a level each (AirHull.cpp's), to be made a mesh once. */
 	struct FInkFilled;
 
 	/** MeshOf in its two halves: her groups filled, on any thread, and the mesh made of what was filled, on the game's. bCut:
 	 * they are cut from her, triangle by triangle, and points that are the same are shared again (the same to see: her torn
 	 * parts and ends have 1.1 million points so for 2.9). bAlone: on the calling thread and no other. */
 	TSharedPtr<FInkFilled, ESPMode::ThreadSafe> FillOf(const TArray<const AirHullPack::Group*>& Groups, const FFrame& Frame, double Half = 24.0, bool bCut = false, bool bAlone = false);
-	UStaticMesh* FilledMeshOf(UObject* Owner, const FInkFilled& Filled, const TArray<UMaterialInterface*>& Inks, const UStaticMesh* Body = nullptr);
+	UStaticMesh* FilledMeshOf(UObject* Owner, FInkFilled& Filled, const TArray<UMaterialInterface*>& Inks, const UStaticMesh* Body = nullptr);
 
 	/** (the row "flyTornOff") Paint cut for some of her parts together (CutAside), and the mesh of it once that is made; read
 	 * Filled only once Done is ready. */
@@ -171,5 +174,5 @@ namespace AirHull
 	UStaticMesh* FarMeshOf(UObject* Owner, const FFarLaying& Laid, int32 Level, const TArray<UMaterialInterface*>& Inks);
 
 	/** And as a mesh over her body's, measured as her body is, so that both change level together (null: none was laid). On the game's thread. */
-	UStaticMesh* InkMeshOf(UObject* Owner, const FInkFilled* Filled, const TArray<UMaterialInterface*>& Inks, const UStaticMesh* Body);
+	UStaticMesh* InkMeshOf(UObject* Owner, FInkFilled* Filled, const TArray<UMaterialInterface*>& Inks, const UStaticMesh* Body);
 }
