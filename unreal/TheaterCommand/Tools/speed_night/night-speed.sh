@@ -675,6 +675,18 @@
 #                            Unmarked where the trees were not laid or either switch did not act
 #   speed-fartrees-vin 7 min BY NAME ONLY (26 Dec)  the same in June, when the woods are in full leaf
 #   speed-fartrees-nor 5 min BY NAME ONLY (26 Dec)  the same over Normandy from the hill of speed-crowns-nor, twelve pairs for each
+#   speed-woodshade-snow 9 min BY NAME ONLY (26 Dec)  WHAT THE WOODS' SHADOWS FROM THE GENERAL'S HEIGHT COST (the graphics thread's row woodshade,
+#                            db6309bf3, OFF until Brian has seen it and the Mac has priced it): past the distance where a tree stops throwing a
+#                            shadow, an unseen stand-in of four triangles throws it, out to 800 m. By count that is next to nothing; what the
+#                            wider area costs that the shadow map now fills and keeps, only the Mac can say, and it is filled anew for each strip of
+#                            ground that comes into view. So ONE launch with the row on by its trial word: Vinnitsa's ticket moved to January (54,000
+#                            trees, a low sun, long shadows), nobody in command, an eye that stands 200 m up over the thickest woods by the
+#                            fight (the highest a placed eye goes) for 76 battle seconds, then rides a kilometer sideways over them and back,
+#                            then down to 110 m and up again, 30 each; tc.Battle.WoodShade to 0 and back all the while. Read woodshade.py's two
+#                            lines SO against the bar (the speed thread's: at most 0.4 ms a frame standing and 0.6 moving, of the chip and of each
+#                            thread). Its last line says which stills show the shadows and which don't: the same view both ways from the Mac itself.
+#                            Unmarked where the row was not laid, the switch did not act or one half of the price is missing
+#   speed-woodshade-nor 9 min BY NAME ONLY (26 Dec)  the same over Normandy's hedgerows and orchards in July (49,000 trees)
 #   speed-far1-nor, speed-far0-nor, speed-far2-nor  2 min each  the same question where the game has no live switch: three launches straight
 #                            after one another under the same eye for 75 s, the row on by its trial word, off by it, and on again, each
 #                            with two settings that change nothing ("base" and "same") in turns, so every launch has windows of 2 s to
@@ -1611,6 +1623,22 @@ fartrio() { local n="$1" live="$2" eye="$3" word="$4" one="$5" two="$6" three="$
   elif [ -e "$b" ]; then python3 -I "$b" "$O/eyes/$one.log" "$O/eyes/$two.log" "$O/eyes/$three.log" | cut -c1-260 | head -16
   else echo "    $n: no eyetrio.py beside this script or in $D/tool: read in the speed thread"; fi
   echo "    $n: $(grep -c 'Whole look timing: window' "$D/logs/$n.log") windows timed in the whole run, $(ls "$D/shots/$n" 2>/dev/null | grep -c -- '-eye[0-9]') stills of the eye, heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
+# the woods' shadows from the general's height (the graphics thread's row woodshade, db6309bf3), inside one launch: its name, the eyes (one that stands, two that ride
+# sideways, two that come down and go up: the shadow map keeps what stands still, so a view that moves pays more than one held still), then the battle's own words.
+# The eyes look where the cloud's count of both fields found the most trees past their own shadows from 200 m up: 1,700 to 2,300 in Vinnitsa's picture, 1,400 to 2,600
+# in Normandy's. A window is measured for 4 s, not 2: the price looked for is small beside a fight's swing
+WOODSVIN="4/76/1500/570/200/1500/800/2/50,83/30/1000/570/200/1500/800/2/50/2000/570/200,116/30/2000/570/200/1500/800/2/50/1000/570/200,149/30/1500/570/200/1500/800/2/50/1500/675/110,182/30/1500/675/110/1500/800/2/50/1500/570/200"
+WOODSNOR="4/76/1837/1337/200/2000/1500/2/50,83/30/1483/1691/200/2000/1500/2/50/2191/983/200,116/30/2191/983/200/2000/1500/2/50/1483/1691/200,149/30/1837/1337/200/2000/1500/2/50/1912/1412/110,182/30/1912/1412/110/2000/1500/2/50/1837/1337/200"
+woodshade() { local n="$1" eyes="$2" c b r stills; shift 2; b="$(dirname "$0")/woodshade.py"; [ -e "$b" ] || b="$D/tool/woodshade.py"; mkdir -p "$O/eyes"
+  stills=$(echo "$eyes" | tr ',' '\n' | awk -F/ '{ s += int((2 * $2 - 0.5) / 24) + 1 } END { print s + 0 }')
+  fly "$D/tool/timed.sh" "$n" 660 take "$@" -TheaterLandSide=none "-TheaterLandEyes=$eyes" -TheaterLandEyesEvery=24 -TheaterR2With=woodshade "-TheaterLookTime=base|bare:tc.Battle.WoodShade=0" -TheaterLookTimeSettle=3 -TheaterLookTimeMeasure=4; c=$?
+  [ -e "$D/logs/$n.log" ] || { echo "    $n: the launch left no log"; return 1; }; cp "$D/logs/$n.log" "$O/eyes/"; "$D/tool/jpg.sh" "$n" 2>/dev/null
+  grep -E "names no console variable|Whole look timing: (no such setting|[0-9]+ settings read)|Land battle: (placed eye [0-9]+ (from|rides|done)|[0-9]+ trees of [0-9]+ kinds throw)" "$D/logs/$n.log" | grep -v "ship list\|ommand line\|commandline" | clean | cut -c1-230 | head -16
+  if [ ! -e "$b" ] || [ ! -e "$(dirname "$b")/eyeturns.py" ] || [ ! -e "$(dirname "$b")/plainmen.py" ]; then echo "    $n: no woodshade.py with eyeturns.py and plainmen.py beside this script or in $D/tool: read the log in the speed thread"; return 1; fi
+  r="$(python3 -I "$b" "$O/eyes/$n.log" | cut -c1-900 | head -20)"; echo "$r"; [ -n "$r" ] || { echo "    $n: woodshade.py said nothing: not marked"; c=1; }
+  case "$r" in *"NO READING"*) c=1;; esac # (a launch that priced nothing is not marked as flown)
+  case "$r" in *"== standing: NOT TOLD"*|*"== moving: NOT TOLD"*) echo "    $n: ONE HALF OF THE PRICE IS MISSING (it is asked standing and moving): not marked"; c=1;; esac
+  echo "    $n: $(grep -c 'Whole look timing: window' "$D/logs/$n.log") windows timed in the whole run, $(ls "$D/shots/$n" 2>/dev/null | grep -c -- '-eye[0-9]') stills of the eyes ($stills), heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
 # what a city's far blocks cost with their windows (the land thread's row cityfar, ON as a repair; the bar as the far crowns': at most 2 frames a second lost), on that
 # thread's own ticket of Kharkov and from its own hill (its PICTURES-NEXT.md, 20b), held for 75 s. The row is laid with the field and has no live switch, so three launches
 # as fartrio's: its name first, the row's trial word second, then the three launches' names in their order (eyetrio.py reads them once the last has flown)
@@ -2276,6 +2304,12 @@ piece() { local n="$1"; case "$n" in
     elif ! has "TheaterLandEyesEvery=" Battle/LandBattleLive.cpp; then out "$n" "this game's placed eyes take a still every second (no -TheaterLandEyesEvery: f63e2859d not built in)"
     elif ! has "$CROWNVAR" "$CROWNFILE"; then out "$n" "this game has no live switch $CROWNVAR for the far crowns: no price of them inside one launch"
     elif [ -e "$TICKET" ]; then once "$NOW$n" crownsvin "$n"; else out "$n" "no ticket at $TICKET"; fi;;
+  speed-woodshade-snow|speed-woodshade-nor) if ! has '"woodshade"' Release2Ship.cpp || ! has "tc.Battle.WoodShade" Battle/LandBattle.cpp; then out "$n" "this game has no row woodshade yet (the graphics thread's db6309bf3 not built in)"
+    elif [ "$n" = speed-woodshade-nor ]; then once "$NOW$n" woodshade "$n" "$WOODSNOR" -TheaterLandLive=normandy-1944 -TheaterLandSeed=11
+    elif [ ! -e "$TICKET" ]; then out "$n" "no ticket at $TICKET"
+    else mkdir -p "$O/eyes"; sed 's/"June 1944"/"January 1944"/' "$TICKET" > "$O/eyes/vinnitsa-january.json"
+      if grep -q '"January 1944"' "$O/eyes/vinnitsa-january.json"; then once "$NOW$n" woodshade "$n" "$WOODSVIN" "-TheaterLandTicket=$O/eyes/vinnitsa-january.json"
+      else out "$n" "the ticket at $TICKET names no \"June 1944\" to make January of"; fi; fi;;
   speed-fartrees-snow|speed-fartrees-vin|speed-fartrees-nor) if ! has "TheaterLandFarSolids" "$CROWNFILE"; then out "$n" "this game's far trees come in one kind (no -TheaterLandFarSolids: the graphics thread's 576f442dc not built in)"
     elif [ "$n" = speed-fartrees-nor ]; then once "$NOW$n" fartrees "$n" "$CROWNSNOR" -TheaterLandLive=normandy-1944 "-TheaterLandScript={OUT}"
     elif [ ! -e "$TICKET" ]; then out "$n" "no ticket at $TICKET"
