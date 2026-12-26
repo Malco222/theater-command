@@ -3741,6 +3741,7 @@ namespace SeaShow
 					S.ToldAt = ToldAt;
 					S.OnKey = ToldAt >= 0.0 ? On->Key : -1;
 					S.bLaidAfloat = bAnyAfloat;
+					S.Dye = Dyes.For(H->Key, H->Class, NavyKin::ShipsOf(H->Nation), Cal);
 					Flying.push_back(S);
 					const ClassSize& Sz = SizeOf(H->Class);
 					// (a boat's gun on her casing, forward of her tower or aft of it; a merchant's on her forecastle or her poop)
@@ -4114,6 +4115,7 @@ namespace SeaShow
 				if (!bOneGun && !Columns.Take(ShownT, Flat(Fall - Eye))) continue;
 				Fx& E = Emit(FxKind::Splash, Fall, Splash);
 				E.Size = Fell.Calibre;
+				E.Text = Fell.Dye;
 				++Check.Splashes;
 				// (close aboard her: it shakes her, her gun's crew ducking)
 				if (Flat(Fall - On->P) < Sz.Long * 0.5 + 30.0) On->ShakenAt = ShownT;
