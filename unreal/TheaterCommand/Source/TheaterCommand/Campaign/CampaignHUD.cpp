@@ -8104,8 +8104,9 @@ namespace
 							// (Release 2, screen pieces; Brian, 16 December 2026: "can we hide the world map if we want?") The small map and
 							// its five buttons, or folded, the slim tab in its place: SmallMapPiece is whichever stands, so that every board,
 							// tray and note that keeps short of the small map gets the room back when it is folded.
+							// (Not while MONEY stands: that board fills the foot from edge to edge, and cut the small map in two.)
 							Edge(SmallMapPiece, SNew(SVerticalBox)
-							.Visibility_Lambda([this]() { return Controller.IsValid() && Controller->IsMapShown() ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed; })
+							.Visibility_Lambda([this]() { return Controller.IsValid() && Controller->IsMapShown() && !Controller->IsLedgerOpen() ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed; })
 							+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right)
 							[
 							SNew(SBorder).BorderImage(&PanelBrush).Padding(FMargin(6.0f))
@@ -9720,11 +9721,11 @@ namespace
 										SNew(SHorizontalBox)
 										+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0.0f, 0.0f, 22.0f, 0.0f)
 										[
-											SNew(SScrollBox) + SScrollBox::Slot()[SAssignNew(LedgerIn, SVerticalBox)]
+											SNew(SScrollBox) + SScrollBox::Slot().Padding(0.0f, 0.0f, 12.0f, 0.0f)[SAssignNew(LedgerIn, SVerticalBox)]
 										]
 										+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0.0f, 0.0f, 22.0f, 0.0f)
 										[
-											SNew(SScrollBox) + SScrollBox::Slot()[SAssignNew(LedgerOut, SVerticalBox)]
+											SNew(SScrollBox) + SScrollBox::Slot().Padding(0.0f, 0.0f, 12.0f, 0.0f)[SAssignNew(LedgerOut, SVerticalBox)]
 										]
 										+ SHorizontalBox::Slot().FillWidth(1.15f)
 										[
@@ -16381,7 +16382,7 @@ namespace
 				return FText::FromString(FString::Printf(TEXT("%s comes in each month. In the historical scenarios the forces cost nothing to keep; in the grand campaign they are paid for every month."), *Cash(Books.Gross)));
 			}
 			FString Line = FString::Printf(TEXT("Each month %s comes in and %s goes to keep the forces, which leaves %s for new orders and replacements."),
-				*Cash(Books.Gross), *Cash(Books.UpkeepTotal), *Cash(Books.Net, true));
+				*Cash(Books.Gross), *Cash(Books.UpkeepTotal), *Cash(Books.Net));
 			if (Books.Money < 0)
 			{
 				Line += FString::Printf(TEXT(" The country is in debt (%d%% of the %s it may owe). At the limit unpaid corps rest badly and men drift away, so cut costs or take richer ground."),
@@ -22771,7 +22772,7 @@ namespace
 				]
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8.0f, 0.0f, 0.0f, 0.0f)
 				[
-					SNew(STextBlock).Text(FText::FromString(Count)).Font(Font(TEXT("Regular"), 10)).ColorAndOpacity(Faint)
+					SNew(STextBlock).Text(FText::FromString(Count.IsEmpty() ? Count : TEXT("\u00D7 ") + Count)).Font(Font(TEXT("Regular"), 10)).ColorAndOpacity(Muted)
 				]
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 				[
@@ -22873,7 +22874,7 @@ namespace
 					]
 					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(12.0f, 0.0f, 5.0f, 0.0f)
 					[
-						SNew(SBox).WidthOverride(14.0f).HeightOverride(10.0f).Visibility(Sign ? EVisibility::HitTestInvisible : EVisibility::Collapsed)
+						SNew(SBox).WidthOverride(14.0f).HeightOverride(10.0f).Visibility(Sign ? EVisibility::HitTestInvisible : EVisibility::Hidden)
 						[
 							SNew(SImage).Image(Sign).ColorAndOpacity(Brass)
 						]
