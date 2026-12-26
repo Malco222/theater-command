@@ -5575,7 +5575,7 @@ namespace SeaShow
 			if (W.Ship == Ship) W.Lee = Side < 0.0 ? -1.0 : 1.0;
 	}
 
-	void Show::HullUnder(int Ship, double Seconds, double First)
+	void Show::HullUnder(int Ship, double Seconds, double First, double Stands)
 	{
 		for (Wreck& W : Wrecked)
 		{
@@ -5585,9 +5585,9 @@ namespace SeaShow
 			W.UnderAt = std::min(ShownT + Seconds, std::max(W.T0 + W.For, ShownT + 1.0));
 			W.First = std::isfinite(First) ? Clamp(First, -1.0, 1.0) : 0.0;
 			// (the first of them as soon as she is seen to be going, the last a moment before the sea closes over her)
-			const double Last = W.GoesAt + 0.92 * (W.UnderAt - W.GoesAt);
+			const double Leaves = std::min(0.92 * (W.UnderAt - W.GoesAt), std::isfinite(Stands) ? std::max(Stands, 1.0) : 1.0e9), Last = W.GoesAt + Leaves;
 			if (W.End <= Last) continue;
-			W.Start = std::min(W.Start, W.GoesAt + 0.12 * (W.UnderAt - W.GoesAt));
+			W.Start = std::min(W.Start, W.GoesAt + 0.13 * Leaves);
 			W.End = Last;
 		}
 	}

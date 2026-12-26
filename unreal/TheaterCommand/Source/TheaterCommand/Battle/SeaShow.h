@@ -1055,8 +1055,9 @@ namespace SeaShow
 		/** Ship Ship begins to go down now, and as the scene draws her her hull is under the sea in so many Seconds: it lays
 		 * her by an end of its own (Battle/ShipEnd), quicker than this show's count of her sinking. Her men are over the side
 		 * before that, from the part of her that still stands over it, and what floats up of her comes then. First: which end
-		 * goes first (1 her bow, -1 her stern, about 0 neither). Unsaid, they go over for as long as this show has her sinking. */
-		void HullUnder(int Ship, double Seconds, double First);
+		 * goes first (1 her bow, -1 her stern, about 0 neither). Stands: a ship that rolls over, how many seconds her deck can be
+		 * stood on, and they are off her by then. Unsaid, they go over for as long as this show has her sinking. */
+		void HullUnder(int Ship, double Seconds, double First, double Stands = 1.0e9);
 		/** The share of the men in the water the show keeps (1: every man; less where there were more than the room). */
 		double MenShare() const { return Check.MenReal > 0 ? static_cast<double>(Check.MenKept) / Check.MenReal : 1.0; }
 		/** What has happened since it was last emptied: the caller plays it and clears it. */

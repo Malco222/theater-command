@@ -3,10 +3,12 @@
 // lost ship told, once, which side her crew gather at. Holds that she is told of before her first man goes, that most go
 // over the side she was told, that no more go than she said, and that the show is the same where nobody tells it anything.
 // And played once more with the show told when each hull is under as the scene draws it (Show::HullUnder): nobody jumps from a
-// ship that is no longer there, the late ones go from the end of her that still stands, and as many go over as before.
+// ship that is no longer there, the late ones go from the end of her that still stands, and as many go over as before; and all
+// of them before her deck is a wall, where she rolls over (ShipEnd::Stands).
 //
 // Usage: crew_show_test recording.json ...
 #include "Battle/SeaFeed.h"
+#include "Battle/ShipEnd.h"
 #include "Battle/SeaShow.h"
 
 #include <algorithm>
@@ -28,10 +30,12 @@ namespace
 		std::map<int, int> Over; // (his key: the side he went over)
 		double Sinks = -1.0, First = 0.0;
 		int Gone = 0, Late = 0, High = 0; // (over after her hull was under; in the last part before it; of those, from her high end)
+		int Fell = 0;                     // (over once her deck could not be stood on)
 	};
 
-	/** Hull: the seconds in which each ship that sinks is under as the scene draws her (0: the show is not told). */
-	std::map<int, Told> Play(const SeaFeed::Recording& Rec, int Turn, int& Early, double Hull0 = 0.0)
+	/** Hull0: the seconds in which each ship that sinks is under as the scene draws her (0: the show is not told); Feet0: for how
+	 * many of them her deck can be stood on. */
+	std::map<int, Told> Play(const SeaFeed::Recording& Rec, int Turn, int& Early, double Hull0 = 0.0, double Feet0 = 1.0e9)
 	{
 		std::map<int, Told> Ships;
 		std::set<int> Seen;
@@ -56,7 +60,7 @@ namespace
 				Told& Ship = Ships[E.Key];
 				Ship.Sinks = T;
 				Ship.First = E.Key % 2 ? 1.0 : -1.0;
-				Show.HullUnder(E.Key, Hull0, Ship.First);
+				Show.HullUnder(E.Key, Hull0, Ship.First, Feet0);
 			}
 			Show.Effects.clear();
 			Show.Leavers(Going);
@@ -88,6 +92,7 @@ namespace
 				if (Ship->second.Sinks < 0.0) continue;
 				const double Since = T - Ship->second.Sinks, Ahead = (Man.At.X - Hull->At.X) * -Right[1] + (Man.At.Y - Hull->At.Y) * Right[0];
 				Ship->second.Gone += Since > Hull0 ? 1 : 0;
+				Ship->second.Fell += Since > Feet0 + 0.1 ? 1 : 0;
 				if (Since > 0.75 * Hull0 && Since <= Hull0)
 				{
 					++Ship->second.Late;
@@ -155,6 +160,25 @@ int main(int Argc, char** Argv)
 			Hold(High >= Late * 0.95, Name + ": " + std::to_string(High) + " of the last " + std::to_string(Late) + " from the end that still stands");
 			std::printf("%-24s hulls under in 40 s: %d ships, %d men after, %d of the last %d from the high end\n", Name.c_str(), Told0, Gone, High, Late);
 		}
+		{
+			int Early = 0;
+			for (const auto& [Id, Ship] : Play(Rec, 1, Early, 40.0, 11.0))
+			{
+				Hold(Ship.Fell == 0, Name + ", ship " + std::to_string(Id) + ": " + std::to_string(Ship.Fell) + " men jumped from a deck that was a wall by then");
+				if (Ship.Sinks + 40.0 > Rec.Views.back().Head.T) continue;
+				Hold(Ship.Sinks < 0.0 || Ship.Men <= 0 || Ship.Most == Ship.Men, Name + ", ship " + std::to_string(Id) + ": " + std::to_string(Ship.Most) + " of " + std::to_string(Ship.Men) + " over, rolled over in 11 s");
+			}
+		}
+	}
+	for (const double Side : { 1.0, -1.0 })
+	{
+		ShipEnd::Hers Rolls;
+		Rolls.How = "capsize";
+		Rolls.Side = Side;
+		const double Stands = ShipEnd::Stands(Rolls);
+		Hold(Stands > 8.0 && Stands < 18.0 && Stands < ShipEnd::Under(Rolls, 110.0), "a ship that rolls over can be stood on for " + std::to_string(Stands) + " s");
+		Rolls.How = "sink";
+		Hold(ShipEnd::Stands(Rolls) > 1.0e8, "a ship that goes down upright cannot be stood on");
 	}
 	std::printf("%d of %d held\n", Asked - Wrong, Asked);
 	return Wrong ? 1 : 0;

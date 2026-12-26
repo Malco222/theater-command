@@ -4104,7 +4104,7 @@ void ASeaBattle::PlayEffects(bool bSkip)
 			{
 				if (const double HullFor = ShipEnd::Under(Ends, Sunk->Long); HullFor < 1.0e8)
 				{
-					S.Show.HullUnder(E.Key, HullFor * EndPace, Ends.Down);
+					S.Show.HullUnder(E.Key, HullFor * EndPace, Ends.Down, ShipEnd::Stands(Ends) * EndPace);
 				}
 			}
 			if (!bSkip && Sunk && Sunk->bShown)
@@ -6198,6 +6198,8 @@ void ASeaBattle::FromTheRail(const std::vector<SeaShow::ManOut>& ShowMen, std::v
 {
 	constexpr double Eases = 0.6;
 	const double Now = State->BattleT;
+	// (he swims back what he went over farther along her at less than a metre a second)
+	auto Swims = [](const FOverRail& From) { return 4.0 + 1.6 * From.Along.Size(); };
 	bool bAnyOnTheWay = false;
 	for (const SeaShow::ManOut& Man : ShowMen)
 	{
@@ -6207,11 +6209,16 @@ void ASeaBattle::FromTheRail(const std::vector<SeaShow::ManOut>& ShowMen, std::v
 			if (Known && !Known->bIn)
 			{
 				Known->bIn = true;
-				const FVector WentIn = World(Man.At.X, Man.At.Y, 0.0);
-				if (bFilmedColumns && Effects.IsValid() && Now < Known->At + 6.0 && Stage->ShowsCrewSplash(WentIn))
+				Known->In = Now;
+				const FVector WentIn = World(Man.At.X + Known->Along.X, Man.At.Y + Known->Along.Y, 0.0);
+				if (!Known->bUnseen && bFilmedColumns && Effects.IsValid() && Now < Known->At + 6.0 && Stage->ShowsCrewSplash(WentIn))
 				{
 					Effects->ShellOfSize(WentIn, TEXT("man_over"), TEXT("water"));
 				}
+			}
+			if (Known && Known->Holds < 0.0 && Man.Doing != SeaShow::Swim::Swim && Man.Doing != SeaShow::Swim::Tread && Man.Doing != SeaShow::Swim::Dead)
+			{
+				Known->Holds = Now; // (a raft, a boat, wreckage: he has to be at it)
 			}
 			continue;
 		}
@@ -6222,20 +6229,39 @@ void ASeaBattle::FromTheRail(const std::vector<SeaShow::ManOut>& ShowMen, std::v
 		FOverRail& From = OverRail.Add(Man.Key);
 		From.At = Now;
 		FVector Stood = FVector::ZeroVector;
-		if (Man.Since < 0.35 && Stage->CrewGoesOver(Man.Ship, World(Man.At.X, Man.At.Y, Man.At.Z), Stood))
+		if (Man.Since >= 0.35)
+		{
+			continue;
+		}
+		const FVector Goes = World(Man.At.X, Man.At.Y, Man.At.Z);
+		if (Stage->CrewGoesOver(Man.Ship, Goes, Stood))
 		{
 			From.Off = BoardOf(Stood) - FVector(Man.At.X, Man.At.Y, Man.At.Z);
+			if (const SeaShow::ShipOut* Hers = State->Show.Ship(Man.Ship))
+			{
+				const double Heads = FMath::DegreesToRadians(Hers->Heading);
+				const FVector Ahead(FMath::Sin(Heads), FMath::Cos(Heads), 0.0);
+				From.Along = Ahead * FVector::DotProduct(From.Off, Ahead);
+				From.Off -= From.Along;
+			}
+		}
+		else
+		{
+			// (out of nothing at an empty rail, close enough to be noticed: he comes up in the water instead)
+			From.bUnseen = CrewsLeaving.Contains(Man.Ship) && Stage->ShowsCrewSplash(Goes);
 		}
 	}
 	for (auto It = OverRail.CreateIterator(); It; ++It)
 	{
-		// (kept while he may still be in the air, so that he is not taken for another)
-		if (Now > It.Value().At + 20.0 || Now < It.Value().At - 0.5)
+		// (kept while he may still be in the air, so that he is not taken for another, and until he has swum it back)
+		const FOverRail& From = It.Value();
+		const bool bSwims = !From.Along.IsZero() && (From.In < 0.0 || Now < From.In + Swims(From));
+		if ((Now > From.At + 20.0 && !(bSwims && From.In >= 0.0)) || Now < From.At - 0.5)
 		{
 			It.RemoveCurrent();
 			continue;
 		}
-		bAnyOnTheWay = bAnyOnTheWay || (Now < It.Value().At + Eases && !It.Value().Off.IsZero());
+		bAnyOnTheWay = bAnyOnTheWay || bSwims || From.bUnseen || (Now < From.At + Eases && !From.Off.IsZero());
 	}
 	if (!bAnyOnTheWay)
 	{
@@ -6247,13 +6273,25 @@ void ASeaBattle::FromTheRail(const std::vector<SeaShow::ManOut>& ShowMen, std::v
 	}
 	for (SeaShow::ManOut& Man : MenJoined)
 	{
-		const FOverRail* From = Man.Doing == SeaShow::Swim::Jump ? OverRail.Find(Man.Key) : nullptr;
-		const double Left = From ? 1.0 - FMath::SmoothStep(0.0, 1.0, (Now - From->At) / Eases) : 0.0;
-		if (Left > 0.0)
+		const FOverRail* From = OverRail.Find(Man.Key);
+		if (!From)
 		{
-			Man.At.X += From->Off.X * Left;
-			Man.At.Y += From->Off.Y * Left;
-			Man.At.Z += From->Off.Z * Left;
+			continue;
+		}
+		const bool bFalls = Man.Doing == SeaShow::Swim::Jump;
+		const double Left = bFalls ? 1.0 - FMath::SmoothStep(0.0, 1.0, (Now - From->At) / Eases) : 0.0;
+		double Kept = bFalls || From->In < 0.0 ? 1.0 : 1.0 - FMath::Clamp((Now - From->In) / Swims(*From), 0.0, 1.0);
+		if (From->Holds >= 0.0)
+		{
+			Kept *= 1.0 - FMath::Clamp((Now - From->Holds) / 1.5, 0.0, 1.0);
+		}
+		Man.At.X += From->Off.X * Left + From->Along.X * Kept;
+		Man.At.Y += From->Off.Y * Left + From->Along.Y * Kept;
+		Man.At.Z += From->Off.Z * Left;
+		if (From->bUnseen)
+		{
+			// (under the sea until he would have been in it, and up out of it in a second)
+			Man.At.Z = bFalls ? -8.0 : FMath::Min(Man.At.Z, -1.6 * (1.0 - FMath::Clamp(Now - From->In, 0.0, 1.0)));
 		}
 	}
 }
