@@ -186,7 +186,7 @@ describe('at war', () => {
     // For him: a friend's offensive to take the weight off the player.
     const help: Opening = { ask: 0.85, enemy: 'GER', why: 'help', tied: 0.1, with: 'FRA', friend: 'FRA' };
     openingTold(fra, 'UK', help);
-    expect(said(fra).some((t) => /The United Kingdom opens an offensive against Germany to take the weight off you/.test(t))).toBe(true);
+    expect(said(fra).some((t) => /Britain opens an offensive against Germany to take the weight off you/.test(t))).toBe(true);
     // Nobody else's wars: a neutral seat hears nothing.
     const swe = opened('SWE');
     const m = swe.headlines.length;
@@ -825,7 +825,7 @@ describe('standing by a friend', () => {
     const n = g.headlines.length;
     helpTold(g, 'UK', 'I Corps', at);
     expect(g.headlines.length).toBe(n + 1);
-    expect(g.headlines[n].text).toBe(`The United Kingdom stands by you: its I Corps is coming up to help hold ${at.name}. It stays its own to command, and goes home when its own line needs it.`);
+    expect(g.headlines[n].text).toBe(`Britain stands by you: its I Corps is coming up to help hold ${at.name}. It stays its own to command, and goes home when its own line needs it.`);
     helpTold(g, 'UK', 'II Corps', at);
     expect(g.headlines.length).toBe(n + 1);
     g.turn += OPENINGS.help!.again;
@@ -1129,17 +1129,17 @@ describe('a chance at sea', () => {
     let n = ita.headlines.length;
     openingLanded(ita, 'UK', O, at);
     expect(ita.headlines.length).toBe(n + 1);
-    expect(ita.headlines[n].text).toBe('The United Kingdom takes its chance by sea: its staff reckons your army is taken up against France, and lands at Sardinia.');
+    expect(ita.headlines[n].text).toBe('Britain takes its chance by sea: its staff reckons your army is taken up against France, and lands at Sardinia.');
     expect(ita.headlines[n].kind).toBe('event');
     openingLanded(ita, 'UK', { ...O, with: 'UK' }, at);
-    expect(ita.headlines[n + 1].text).toBe('The United Kingdom takes its chance by sea: its staff reckons your army is taken up elsewhere, and lands at Sardinia.');
+    expect(ita.headlines[n + 1].text).toBe('Britain takes its chance by sea: its staff reckons your army is taken up elsewhere, and lands at Sardinia.');
     const fra = opened('FRA');
     n = fra.headlines.length;
     openingLanded(fra, 'UK', O, at);
-    expect(fra.headlines[n].text).toBe('The United Kingdom takes its chance by sea: its staff reckons Italy\'s army is taken up against you, and lands at Sardinia.');
+    expect(fra.headlines[n].text).toBe('Britain takes its chance by sea: its staff reckons Italy\'s army is taken up against you, and lands at Sardinia.');
     expect(fra.headlines[n].kind).toBe('info');
     openingLanded(fra, 'UK', { ...O, why: 'help', friend: 'FRA' }, at);
-    expect(fra.headlines[n + 1].text).toBe('The United Kingdom lands at Sardinia to take the weight off you.');
+    expect(fra.headlines[n + 1].text).toBe('Britain lands at Sardinia to take the weight off you.');
     const swe = opened('SWE');
     n = swe.headlines.length;
     openingLanded(swe, 'UK', O, at);
@@ -1155,11 +1155,11 @@ describe('the moments that concern the player, on the month\'s card', () => {
     const at = fra.regions.find((r) => r.owner === 'FRA' && r.ctrl === 'FRA')!;
     const last = (g: Game) => g.headlines[g.headlines.length - 1];
     helpTold(fra, 'UK', 'I Corps', at);
-    expect(last(fra).head).toBe(`The United Kingdom stands by you at ${at.name}`);
+    expect(last(fra).head).toBe(`Britain stands by you at ${at.name}`);
     // The card: a brass NEWS band, or the NEWS item above the first battle row where two bands stand already.
     const card = monthCard(fra, mark, 'FRA');
     const face = [...card.bands.map((b) => `${b.word}: ${b.head}`), ...card.rows.slice(0, card.show).map((r) => `${r.tag}: ${r.head}`)];
-    expect(face).toContain(`NEWS: The United Kingdom stands by you at ${at.name}`);
+    expect(face).toContain(`NEWS: Britain stands by you at ${at.name}`);
     // A chance taken against him, on land and by sea; a friend's attack and landing for him.
     const O: Opening = { ask: 0.8, enemy: 'FRA', why: 'tied', tied: 0.6, with: 'GER', friend: null };
     openingTold(fra, 'ITA', O);
@@ -1169,9 +1169,9 @@ describe('the moments that concern the player, on the month\'s card', () => {
     expect(last(fra).head).toBe('Italy takes its chance by sea at Corsica');
     const help: Opening = { ask: 0.85, enemy: 'GER', why: 'help', tied: 0.1, with: 'FRA', friend: 'FRA' };
     openingTold(fra, 'UK', help);
-    expect(last(fra).head).toBe('The United Kingdom attacks to take the weight off you');
+    expect(last(fra).head).toBe('Britain attacks to take the weight off you');
     openingLanded(fra, 'UK', { ...help, enemy: 'ITA' }, fra.byName.Sardinia.id);
-    expect(last(fra).head).toBe('The United Kingdom lands at Sardinia');
+    expect(last(fra).head).toBe('Britain lands at Sardinia');
     // An enemy's attack on him to help a friend of its own.
     openingTold(fra, 'ITA', { ...O, why: 'help', friend: 'GER' });
     expect(last(fra).head).toBe('Italy attacks you to take the weight off Germany');
