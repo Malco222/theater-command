@@ -2746,7 +2746,7 @@ function stepOne(s: Game, steps: unknown[] | null): void {
     const air0 = lastAirReport(s), sea0 = lastSeaReport(s), shore0 = lastShoreReport(s);
     const foes0 = new Set(steps && s.human && s.nations[s.human] ? s.nations[s.human].atWar : []); // (release 2, the enemy's month near you)
     const nat = stepAI(s);
-    if (s.human && s.turn !== month) judgeGoals(s, s.human);
+    if (s.human && s.turn !== month) judgeGoals(s, s.human, true);
     if (!steps) return;
     // The raids it flew, or that were flown as its month closed: shown over the map with the rest of what it did.
     const air = raidsSince(s, air0, [month, s.turn]);
@@ -6254,7 +6254,8 @@ function endMonth() {
         text: now === 'won' ? `${goal.text} It is done.${gone.length ? ` ${goneSince(gone)}` : ''} The ${GOAL_NAME[key]} is won.` : `${goal.text} It was not to be: the ${GOAL_NAME[key]} is lost.`,
         more: now === 'won' ? (longOpen ? 'The war goes on, and the long campaign is still to win. You can play on as long as you like.' : 'You can play on as long as you like.') : 'The war goes on, and you can play on as long as you like.',
         kicker: `The ${GOAL_NAME[key]} \u00B7 ${turnToDate(month0).label}`,
-        facts: goalChecks(s, me0, goal).slice(0, 3).map((c) => ({ label: c.label, value: c.done ? 'done' : now === 'won' ? 'done, lost since' : 'not done' })),
+        // (What was missing first: a campaign with four things to do was lost over "done, done, done".)
+        facts: goalChecks(s, me0, goal).sort((a, b) => (now === 'lost' ? Number(a.done) - Number(b.done) : 0)).slice(0, 3).map((c) => ({ label: c.label, value: c.done ? 'done' : now === 'won' ? 'done, lost since' : 'not done' })),
         region: capitalOfNat(me0), good: now === 'won', ending: true,
       });
     });

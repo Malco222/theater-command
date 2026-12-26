@@ -8892,7 +8892,7 @@ function runOthers(): void {
 function stepOther(): string {
   const month = g.turn;
   const nat = stepAI(g);
-  if (g.human && g.turn !== month) judgeGoals(g, g.human);
+  if (g.human && g.turn !== month) judgeGoals(g, g.human, true);
   return nat;
 }
 
