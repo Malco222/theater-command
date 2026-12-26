@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of a5fd36b88 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 5ff6de18d 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -190808,6 +190808,7 @@ ${[...groups].map(([why, names8]) => `${why}: ${some6(names8)}.`).join("\n")}`, 
         if (fresh6 !== void 0) lessonTipDue(s, "cut", fresh6);
         lessonCuts = now2;
       }
+      if (m.card && lessonStood("card") && !lessonBook.later.includes("card")) lessonDid(s, "line", m);
       const l = currentLesson(s, lessonBook, m, lessonStood);
       const next = l?.due === "card" ? null : currentMore(s, lessonBook, (due) => moreStands(s, due), moreLast, lessonStood);
       const before = (id) => lessonSince[id] !== void 0 || lessonStood((id === "goals" ? currentLesson(s, lessonBook, m) : l).id);
