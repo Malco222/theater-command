@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 60c2e5e93 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of a9581c787 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -53768,6 +53768,7 @@
   };
   var moraleWord = (m) => named2(MORALE.words, m);
   var restWord = (org) => named2(MORALE.restWords, org);
+  var RESTED = MORALE.restWords.find(([, word3]) => word3 === "Rested")?.[0] ?? 0.75;
   function openMorale(g2) {
     if (!moraleRules(g2)) return;
     for (const c of g2.corps) if (c.mor === void 0) c.mor = fresh(c);
@@ -84770,12 +84771,13 @@
         const ours2 = l.value.split(", defenders")[0];
         return { ...l, value: /^Attackers/.test(ours2) ? `${ours2}; the defenders' spirit is not known` : "The defenders' spirit is not known", effect: l.effect ? l.effect.split(", defense")[0].replace(/^(?:Defence|Defense).*$/, "") || void 0 : void 0 };
       }
-      if (l.label === "Troops") return { label: l.label, value: "How good the defenders are is not known", effect: "Training and experience count for as much as numbers: identify them first" };
+      if (l.label === "Rest") return { ...l, value: l.value.split(", defenders")[0], effect: l.effect?.replace(/, defen[cs]e down \d+%/, "") };
       if (l.label === "Armor" && /without armor/.test(l.value) && k.none.length) return { ...l, value: "No tanks have been seen among the defenders", effect: "Tank attack up 25% if there are none" };
       if (l.label === "Armor" && /^Tank attack up/.test(l.value) && k.none.length) return { label: l.label, value: "Tank attack up by as much as 25%: their guns are not known" };
       if (isFlakLine(l) && k.none.length) return flakFog();
       return l;
-    }).filter((l) => !k.none.length || !(l.label === "Machine guns" || l.label === "Tanks alone" || l.label === "Guns alone" || l.label === "Who pays" || l.label === TANKS_LINE || l.label === STAND_LINE || l.label === "Minefields" && !minesKnown(g2, target, g2.human)));
+    }).filter((l) => l.label !== "Troops" && !(l.label === "Rest" && !/^Attackers/.test(l.value)) && (!k.none.length || !(l.label === "Machine guns" || l.label === "Tanks alone" || l.label === "Guns alone" || l.label === "Who pays" || l.label === TANKS_LINE || l.label === STAND_LINE || l.label === "Minefields" && !minesKnown(g2, target, g2.human))));
+    if (a.blooded) lines2.splice(lines2.findIndex((l) => l.label === "Forces") + 1, 0, { label: "Troops", value: `${a.blooded}; how good the defenders are is not known`, effect: "Training and experience count for as much as numbers: identify them first" });
     const loneMost = k.none.length && a.faced?.antiTank && a.faced.shock !== null ? SUPPORT.antiTank.alone.cut * (1 - a.faced.antiTank.cover) : 0;
     if (loneMost >= 5e-3) {
       const at14 = lines2.findIndex((l) => l.label === "Armor");
@@ -118946,9 +118948,10 @@
     return clamp(Math.ceil((c.apMax - c.ap + cost) / Math.max(1, c.apMax) * 4), 1, 4);
   }
   var armyQuality = (g2, c) => raisedQuality(g2, c) ?? g2.nations[c.nat].quality;
+  var restMul = (c) => Math.sqrt(0.15 + 0.85 * c.org);
   function corpsBase(g2, c) {
     const kit = techMul(g2, c.nat, c.kind === "arm" || c.kind === "mot" ? "armour" : "infantry");
-    return c.divs * c.str * Math.sqrt(0.15 + 0.85 * c.org) * armyQuality(g2, c) * (0.85 + 0.4 * c.xp) * (c.supplied || fortRow(g2, c) ? 1 : cmdCutOff(g2, c)) * kit;
+    return c.divs * c.str * restMul(c) * armyQuality(g2, c) * (0.85 + 0.4 * c.xp) * (c.supplied || fortRow(g2, c) ? 1 : cmdCutOff(g2, c)) * kit;
   }
   var HELD_LOSS = 0.6;
   var attackLoss = (R3) => clamp(0.14 / R3, 0.02, 0.2);
@@ -119566,6 +119569,7 @@
         effect: driveOut(g2) && garrisonOf(target).length ? "Winning here wins the country round it. The garrison holds the town after: it must then be stormed or starved out" : "Winning here wins the country round it. The town must then be stormed or starved out, unless it opens its gates"
       });
     }
+    let blooded = "";
     if (wide4 && defenders.length) {
       const grade2 = (cs) => {
         let w = 0, worth11 = 0, army2 = 0, xp = 0;
@@ -119581,6 +119585,7 @@
       const ours2 = grade2(attackers2), theirs = grade2(defenders);
       const ratio = theirs.worth / Math.max(0.01, ours2.worth);
       const word3 = (xp) => xp < 0.2 ? "new to battle" : xp < 0.45 ? "with some battles behind them" : xp < 0.7 ? "seasoned" : "veterans";
+      blooded = `Attackers ${word3(ours2.xp)}`;
       if (ratio >= 1.1 || ratio <= 1 / 1.1) {
         const better2 = ratio > 1 ? "defending" : "attacking", worse = ratio > 1 ? "attacking" : "defending";
         const k = ratio > 1 ? ratio : 1 / ratio;
@@ -119588,7 +119593,7 @@
         const why = [armyK >= 1.04 ? "the better trained and led army" : "", xpK >= 1.04 ? "the more experienced troops" : ""].filter(Boolean);
         lines2.push({
           label: "Troops",
-          value: `Attackers ${word3(ours2.xp)}, defenders ${word3(theirs.xp)}`,
+          value: `${blooded}, defenders ${word3(theirs.xp)}`,
           effect: `Division for division the ${better2} side is the stronger${why.length ? `, as ${listAnd9(why)}` : ""}: each ${better2} division counts for about ${k.toFixed(1)} ${worse} ones`
         });
       }
@@ -119829,6 +119834,24 @@
       const effect = [fx(heartA, "Attack"), fx(heartD, "defense")].filter(Boolean).join(", ");
       lines2.push({ label: "Morale", value, effect: effect ? effect[0].toUpperCase() + effect.slice(1) : void 0 });
     }
+    if (wide4) {
+      const rest = (cs) => {
+        let w = 0, org = 0, left2 = 0;
+        for (const c of cs) {
+          const k = c.divs * c.str;
+          w += k;
+          org += k * c.org;
+          left2 += k * restMul(c);
+        }
+        return w > 0 && org / w < RESTED ? { word: restWord(org / w).toLowerCase(), cut: Math.round((1 - left2 / w) * 100) } : null;
+      };
+      const ra = rest(attackers2), rd = rest(defenders);
+      if (ra || rd) lines2.push({
+        label: "Rest",
+        value: [ra ? `Attackers ${ra.word}` : "", rd ? `${ra ? "defenders" : "Defenders"} ${rd.word}` : ""].filter(Boolean).join(", "),
+        effect: `${[ra ? `Attack down ${ra.cut}%` : "", rd ? `${ra ? "defense" : "Defense"} down ${rd.cut}%` : ""].filter(Boolean).join(", ")}${ra ? ". A month without fighting rests an army" : ""}`
+      });
+    }
     if (spentA > 0 || spentD > 0) {
       const pct23 = (x) => Math.round(x * 100);
       lines2.push({
@@ -119905,7 +119928,7 @@
     const overrun2 = gunsRule(g2) && !town2 && !guarded2 && defenders.some((c) => c.kind === "art" || isTeam(c)) && defenders.every((c) => c.kind === "art" || c.kind === "eng" || isTeam(c));
     if (overrun2) lines2.push(GUNS_OVERRUN);
     if (overrun2) dice2 = today;
-    return { A: A3, D: D6, odds: overrun2 ? Math.max(A3 / D6, OVERRUN_ODDS / dice2[0]) : A3 / D6, lines: lines2, defenders, dice: dice2, ...dice2 !== today ? { luck: today } : {}, prepared, works: works3, wear: wear3, weight: weight10, tired, faced, ...overrun2 ? { overrun: overrun2 } : {}, ...guarded2 > 0 ? { guard: guarded2 } : {}, ...close4 ? { air: close4 } : {}, ...teamFx ? { teamFire: teamFx } : {}, ...stand3 !== 1 ? { stand: stand3 } : {}, ...tanksFx ? { tanks: tanksFx } : {} };
+    return { A: A3, D: D6, odds: overrun2 ? Math.max(A3 / D6, OVERRUN_ODDS / dice2[0]) : A3 / D6, lines: lines2, defenders, dice: dice2, ...dice2 !== today ? { luck: today } : {}, prepared, works: works3, wear: wear3, weight: weight10, tired, faced, ...overrun2 ? { overrun: overrun2 } : {}, ...blooded ? { blooded } : {}, ...guarded2 > 0 ? { guard: guarded2 } : {}, ...close4 ? { air: close4 } : {}, ...teamFx ? { teamFire: teamFx } : {}, ...stand3 !== 1 ? { stand: stand3 } : {}, ...tanksFx ? { tanks: tanksFx } : {} };
   }
   function reportUnit(c) {
     return { name: c.name, nat: c.nat, kind: c.kind, divs: c.divs, men: men(c), lost: 0, fate: "" };
