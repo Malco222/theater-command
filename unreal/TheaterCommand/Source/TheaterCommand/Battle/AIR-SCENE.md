@@ -5537,6 +5537,10 @@ with what they send (nothing of it is in any recording today, so every golden st
    three times as many bursts over a long raid (London 2,602 for 930), inside the most tracers drawn at once.
    Looks only. Off: -TheaterAirNoPassFire; for a run: -TheaterAirPassFire. Off, the show is as before to the byte. TC_REBUILD: nothing.
    The log: "Air battle: "Fighters fire on every pass" (flyPassFire) on: ...".
+   With the row, what all that fire looks like is finer too (Content/Effects/battle-fx-air-fine.json, laid last on both kits; the film critic's sheet of 26 December, A8, A10, A15): a far bullet is a thin streak and not a pale dot (one_fan_px 2.4 for 4, half as
+   long again); a hit or dead engine's smoke streams off in one torn trail, where seen from below its billows did not meet and it hung as a string of beads (film_long); a burning one's is thick and thin by turns, where it was a plait (smoke_heave); a holed
+   radiator's white vapour begins from nothing at the engine, where it began in a square end across the cowling (young_s). As many pieces are drawn as before. Off, the file is not laid and the kits draw to the byte as before (a raid of 436 pictures compared).
+   Tests: air_engine_smoke_test, part I. Look for: a bomber with a dead engine seen from below or abeam. Wrong: a burning engine's billows smeared into long streaks close up.
    Tests: air_pass_fire_test (raids flown with it on and off: silent passes, falls, hits seen, nobody through a bomber, off to the byte), and the scene's side from its source. Look for, on the Mac: a long raid's second half, riding with a bomber: fighters that come
    in firing and gunners that answer. Wrong: tracers through a bomber that take no effect, a fighter flown through one, a slower picture than a run with -TheaterAirNoPassFire.
 

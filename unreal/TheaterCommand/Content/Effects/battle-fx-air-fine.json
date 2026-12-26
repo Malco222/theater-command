@@ -1,0 +1,23 @@
+{
+	"what": "Finer smoke and finer bullets in the air battle's sky (AIR-SCENE.md item 220, the row flyPassFire; the film critic's sheet of 26 December 2026, finds A8, A10 and A15). Laid last over the air battle's kits (FBattleEffects::LayOver) while the row is on; not laid at all while it is off. A far bullet (one_fan_px, beyond one_fan_beyond_m, 1,200 m) was a pale oval 4 pixels thick and hardly longer, a dot beside a far bomber: it is thinner, a little fainter and half as long again, so it reads as a streak. The white vapour of a holed radiator (glycol) was at its full density from the first inch, and its strip began in a blunt end square across the cowling: young_s, from nothing at the engine to its own density that many seconds on, about nine metres behind her. A hit or dead engine's filmed smoke is thin, thin smoke is eaten in from its edges, and its billows no longer met: a string of beads. Each is longer along the trail (film_long), by no more than closes the gaps: longer still, or a fire's too, and close up the billows were smeared into streaks. smoke_heave: a burning or smoking aircraft's billows come in heaves, thick and thin by turns; all of one size, the trail was a plait from half a kilometre off.",
+	"game": {
+		"smoke_heave": 0.5
+	},
+	"air_guns": {
+		"tracers": {
+			"one_fan_px": 2.4,
+			"one_fan_alpha": 0.75,
+			"one_fan_long": 1.5
+		}
+	},
+	"air_trails": {
+		"glycol": {
+			"young_s": 0.08
+		},
+		"smoke": { "film_long": 1.45 },
+		"oil": { "film_long": 1.35 },
+		"streak": { "film_long": 1.9 },
+		"spent": { "film_long": 1.9 },
+		"doused": { "film_long": 1.45 }
+	}
+}
