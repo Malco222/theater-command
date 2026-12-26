@@ -71,7 +71,9 @@ describe("Japan's pages, the playtest of 24 December 2026", () => {
     expect(after.some((l) => /not called/.test(l))).toBe(false);
     const open = seatView(game())!.groups.flatMap((x) => x.rows).filter((r) => r.state === 'open');
     expect(open.length).toBeGreaterThan(10);
-    for (const r of open) expect(after.some((l) => l.startsWith(placesSaid(game(), `${r.name}: waiting its turn. It gathers at ${r.place}.`).slice(0, -1)))).toBe(true);
+    // (Asked once: a war read from its save for every line of the page took this test a minute.)
+    const g = game();
+    for (const r of open) expect(after.some((l) => l.startsWith(placesSaid(g, `${r.name}: waiting its turn. It gathers at ${r.place}.`).slice(0, -1)))).toBe(true);
     // (A force whose ground is not his still says what it waits for.)
     expect(after.some((l) => / waits until .+ is yours\./.test(l))).toBe(true);
   });

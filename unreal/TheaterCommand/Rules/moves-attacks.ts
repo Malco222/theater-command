@@ -248,14 +248,22 @@ const asRead = (s: Game, all: GoodAttack[]): NonNullable<typeof opened> => ({ s,
 /** The switches of a war just opened are set after its first picture was drawn, and some change the odds: the front is read again. */
 export const forgetOpened = (): void => { opened = null; };
 
-/** The attacks worth making as his month opened that can still be ordered as they were: their corps are where they were, with their month before them, and the place is still the enemy's. */
-function stillOpen(s: Game): GoodAttack[] {
+/** The attacks worth making as his month opened that can still be ordered as they were: their corps are where they were, with their month before them, and the place is still the enemy's. `own`: those on armies round towns of his own instead. */
+function stillOpen(s: Game, own = false): GoodAttack[] {
   // (A war begun or ended this month is another front: read again. The playtest of 24 December 2026: the month he declared war had no row.)
   if (!opened || opened.s !== s || opened.turn !== s.turn || opened.wars !== warsOf(s)) opened = asRead(s, attacksNow(s));
   if (!opened.list.length) return [];
   const all = new Map(s.corps.map((c) => [c.id, c]));
-  return opened.list.filter((x) => s.regions[x.at].ctrl !== s.human && x.corps.every((id) => { const c = all.get(id); return !!c && !c.dead && x.from.includes(c.reg) && (x.what === 'storm' || c.ap > 0); }) && (x.what === 'attack' || !whyNotStormTown(s, x.at)));
+  return opened.list.filter((x) => (s.regions[x.at].ctrl === s.human) === own && x.corps.every((id) => { const c = all.get(id); return !!c && !c.dead && x.from.includes(c.reg) && (x.what === 'storm' || c.ap > 0); }) && (x.what === 'attack' || !whyNotStormTown(s, x.at)));
 }
+
+/**
+ * The attack on the army round a besieged town of his that stood on the page as his month opened, while it can still be ordered as
+ * it was: the row of that siege names it. (The newcomer's night of 26 December 2026, Romania in August 1942: "PLOIESTI IS
+ * BESIEGED ... Nearest help: the army in Transylvania ... a chance of about 57%", and nowhere on the list that MOVE THE ARMY had six
+ * corps for it, at 85%: ground that is his in name was left out of what his armies could take.)
+ */
+export const reliefOf = (s: Game, up: boolean, region: number): GoodAttack | null => (!up || s.flags.open !== 1 || !s.human ? null : stillOpen(s, true).find((x) => x.at === region && x.what === 'attack') ?? null);
 
 /** The besieged towns that row names, each with a safe storm to order this month: YOU BESIEGE leaves them to it (Germany in December 1941: the same three towns in both rows). */
 export const stormsNamed = (s: Game, up: boolean): Set<number> => new Set(!up || s.flags.open !== 1 || !s.human ? [] : stillOpen(s).filter((x) => x.sure && x.what === 'storm').map((x) => x.at));

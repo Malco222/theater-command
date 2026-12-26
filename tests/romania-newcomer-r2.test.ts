@@ -9,7 +9,9 @@
 //     speaks of all his goods;
 //   - the question of war says what his armies could take at once, or that they go up to the border first;
 //   - help for a threatened province says who comes, and of an army that besieges a town only what the siege can spare
-//     (July 1942, Belgrade besieged by Romania, the Yugoslavs before Ploiesti).
+//     (July 1942, Belgrade besieged by Romania, the Yugoslavs before Ploiesti);
+//   - the row of a besieged town of his names the attack that MOVE THE ARMY has ready against the army round it;
+//   - one march ends no war where a town guard shuts the gates, and the siege that would says so.
 // @ts-ignore the same
 import { gunzipSync } from 'node:zlib';
 // @ts-ignore node's own module: the tree's type check loads three's types only
@@ -24,7 +26,7 @@ import { helpTo } from '../src/campaign/danger';
 import { fights } from '../src/campaign/game';
 import { guardFor, leftEmpty } from '../src/campaign/leftempty';
 import { frontNow } from '../src/campaign/openground';
-import { loadGame } from '../src/campaign/save';
+import { loadGame, saveGame } from '../src/campaign/save';
 import { seatKeepers, seatLeftOpen } from '../src/campaign/seat';
 import type { Corps, Game } from '../src/campaign/types';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
@@ -140,5 +142,30 @@ describe('help for a threatened province', () => {
     expect(row.lines[1]).toMatch(/^3rd Army from the siege of Belgrade can come\. With it there the enemy would have a chance of about \d+%\.$/);
     const act = TC().act('moves:help:' + at(war('1942-07-round-belgrade'), 'Bessarabia')) as { note: string };
     expect(act.note).toBe('3rd Army from the siege of Belgrade is on the road to Bessarabia, there in about 2 months.');
+  });
+});
+
+describe('what the list says of towns', () => {
+  type Row = { k: string; t: string; tip: string };
+  const list = (): Row[] => (TC().view() as { todo: Row[] }).todo;
+  const rows = (head: RegExp): { title: string; lines: string[] }[] => (TC().page('moves') as { sections: { heading: string; rows: { title: string; lines: string[] }[] }[] }).sections.find((s) => head.test(s.heading))?.rows ?? [];
+  it('names the attack ready against the army round a besieged town of his, while it can be ordered', () => {
+    TC().load(text('1942-07-round-belgrade'));
+    TC().r2Ship(SHIP);
+    const row = list().find((r) => /^PLOIESTI/.test(r.t))!, chance = / {2}\u00B7 {2}about (\d+)%/.exec(rows(/^ATTACKS/).find((r) => /^Ploiesti/.test(r.title))!.title)![1];
+    expect(row.tip).toContain(`Three corps of yours have a chance of about ${chance}% to drive off the army round it this month: ATTACK stands on MOVE THE ARMY.`);
+    expect(row.tip).not.toMatch(/Nearest|Best help|Attack the army round it/);
+    // (Its corps on the road elsewhere, the row speaks of the nearest help again.)
+    const g = war('1942-07-round-belgrade');
+    for (const c of g.corps) if (c.nat === 'ROM' && [at(g, 'Moldavia'), at(g, 'Bessarabia')].includes(c.reg)) c.ap = 0;
+    TC().load(saveGame(g));
+    TC().r2Ship(SHIP);
+    expect(list().find((r) => /^PLOIESTI/.test(r.t))!.tip).toContain('Attack the army round it to raise the siege.');
+  });
+  it('promises no end of a war by one march where a town guard would shut the gates', () => {
+    TC().load(text('1942-12-before-zagreb'));
+    TC().r2Ship(SHIP);
+    expect(list().filter((r) => / ENDS (THE|A) WAR/.test(r.t))).toEqual([]);
+    expect(rows(/^TOWNS TO SURROUND/).find((r) => /^Zagreb/.test(r.title))!.lines[0]).toBe('Yugoslavia gives up the moment the town falls, and your war with Yugoslavia is over.');
   });
 });
