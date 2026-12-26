@@ -7,6 +7,7 @@
 #include "Campaign/CampaignMapActor.h"
 #include "Campaign/CampaignMiniatures.h"
 #include "Campaign/CampaignRaids.h"
+#include "Campaign/CampaignSeaFights.h"
 #include "Campaign/CampaignSounds.h"
 #include "Campaign/MapRaidNight.h"
 #include "Campaign/TheaterSpeed.h"
@@ -79,6 +80,9 @@ namespace
 	constexpr double ShotAges = 1.6; // and how much faster than a big shell's its small burst is gone
 	constexpr double SweepLasts = 0.9; // seconds until what is cleared away is gone
 	constexpr double SmokeDrifts = 4.0; // and until the smoke that hung over it has drifted off
+	// (A wreck is not let down into the ground: its smoke wells up once more, and when that has drifted off it is gone.)
+	bool Smokes(EWhat What) { return Fight::IsVehicle(What) || What == EWhat::Gun; }
+
 	double StillThere(double Time, double SweptAt) // (how much there is still of it)
 	{
 		return 1.0 - Fight::Smooth(SweptAt, SweptAt + SweepLasts, Time);
@@ -541,6 +545,10 @@ bool ACampaignMapActor::StageAttackOn(const FString& Human, const FStepArrow& At
 
 void ACampaignMapActor::CallOffFight()
 {
+	if (SeaFight.IsValid() && !SeaFight->bTold)
+	{
+		DropSeaFight();
+	}
 	for (int32 Index = Fights.Num() - 1; Index >= 0; --Index)
 	{
 		if (Fights[Index]->Plan.HasTroops() && !Fights[Index]->bTold)
@@ -609,8 +617,11 @@ void ACampaignMapActor::DropFight(FTheaterFight& Gone)
 		if (UProceduralMeshComponent* Ramp = Craft.Ramp.Get()) { Ramp->DestroyComponent(); }
 	}
 	Gone.Boats.Reset();
-	if (UProceduralMeshComponent* Mesh = Gone.Ship.Mesh.Get()) { Mesh->DestroyComponent(); }
-	Gone.Ship.Mesh.Reset();
+	for (TWeakObjectPtr<UProceduralMeshComponent>* Part : { &Gone.Ship.Mesh, &Gone.Ship.Wake })
+	{
+		if (UProceduralMeshComponent* Mesh = Part->Get()) { Mesh->DestroyComponent(); }
+		Part->Reset();
+	}
 	if (!Gone.bHomeAgain)
 	{
 		Gone.bHomeAgain = true;
@@ -624,24 +635,35 @@ void ACampaignMapActor::DropFight(FTheaterFight& Gone)
 
 void ACampaignMapActor::EndFights()
 {
+	DropSeaFight();
 	for (const TSharedPtr<FTheaterFight>& Kept : Fights)
 	{
 		DropFight(*Kept);
 	}
 	Fights.Reset();
+	TroopsFallen.Reset();
 }
 
 bool ACampaignMapActor::IsFightDecided() const
 {
 	const FTheaterFight* Held = HeldFight();
 	const double Clock = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
+	if (!Held && SeaFight.IsValid() && !SeaFight->bTold)
+	{
+		return SeaFight->bReady ? Clock - SeaFight->Began >= TheaterMapSeaFight::ToldAt(SeaFight->Plan) && !AreFightsStopped() : Clock - SeaFight->Asked > 3.0;
+	}
 	return !Held || (Held->bReady ? Clock - Held->Began >= Held->Plan.HandsAt && !AreFightsStopped() : Clock - Held->Asked > 3.0);
 }
 
 bool ACampaignMapActor::IsFightBegun() const
 {
 	const FTheaterFight* Held = HeldFight();
-	return Held && Held->bReady;
+	return Held ? Held->bReady : SeaFight.IsValid() && !SeaFight->bTold && SeaFight->bReady;
+}
+
+double ACampaignMapActor::FightStopsAt()
+{
+	return StoppedAt();
 }
 
 bool ACampaignMapActor::AreFightsStopped()
@@ -652,6 +674,12 @@ bool ACampaignMapActor::AreFightsStopped()
 bool ACampaignMapActor::FightSeen(FVector& OutMiddle, double& OutWide) const
 {
 	const FTheaterFight* Held = HeldFight();
+	if (!Held && SeaFight.IsValid() && !SeaFight->bTold)
+	{
+		OutMiddle = BesideEye(SeaFight->Middle);
+		OutWide = SeaFight->Wide;
+		return true;
+	}
 	if (!Held)
 	{
 		return false;
@@ -671,6 +699,24 @@ double ACampaignMapActor::FightSeconds(bool& bOutLanding) const
 void ACampaignMapActor::TellFights(TMap<int32, FVector>& Before, TMap<int32, double>& FacedBefore, TSet<int32>& OutFromFight)
 {
 	const double Clock = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
+	// (What was seen to be hit is missing from its army for the rest of the month: a tank that burns on the field does not
+	// drive on with the others.)
+	auto Miss = [this](const FTheaterFight& From, int32 Column, const TArray<int32>& Corps, double Time)
+	{
+		FTroopsFallen Fell;
+		Fell.Corps = Corps;
+		for (const Fight::FFigure& One : From.Plan.Figures)
+		{
+			if (One.Column == Column && One.HitAt >= 0.0 && One.HitAt <= Time)
+			{
+				Fell.Things.Add(FVector(One.X, One.Y, static_cast<double>(One.What)));
+			}
+		}
+		if (Corps.Num() > 0 && Fell.Things.Num() > 0)
+		{
+			TroopsFallen.Add(MoveTemp(Fell));
+		}
+	};
 	for (const TSharedPtr<FTheaterFight>& Kept : Fights)
 	{
 		FTheaterFight& Told = *Kept;
@@ -735,15 +781,28 @@ void ACampaignMapActor::TellFights(TMap<int32, FVector>& Before, TMap<int32, dou
 			{
 				if (AArmyPiece* Piece = Beaten.Get())
 				{
+					TArray<int32> Its;
 					for (const FViewCorps& Unit : Piece->GetCorps())
 					{
 						Told.TheirCorps.Add(Unit.Id);
+						Its.Add(Unit.Id);
 					}
+					if (Beaten == Told.Theirs) { Miss(Told, INDEX_NONE, Its, Clock - Told.Began); }
 					Piece->TroopsToFight(false);
 				}
 			}
 			Told.Theirs.Reset();
 			Told.Inland.Reset();
+		}
+		else if (const AArmyPiece* Held = Told.Theirs.Get())
+		{
+			TArray<int32> Its;
+			for (const FViewCorps& Unit : Held->GetCorps()) { Its.Add(Unit.Id); }
+			Miss(Told, INDEX_NONE, Its, 1e6);
+		}
+		for (int32 C = 0; C < Told.Columns.Num(); ++C)
+		{
+			Miss(Told, C, Told.Columns[C].Corps, Told.Plan.bWon ? Clock - Told.Began : 1e6);
 		}
 		Told.bHomeAgain = bAllOn && Told.Plan.bWon;
 	}
@@ -887,6 +946,21 @@ void ACampaignMapActor::MakeFight(FTheaterFight& Now)
 		if ((C < 0 || Now.Columns[C].bWhole) && LendCamp(C < 0 ? Now.Theirs.Get() : Now.Columns[C].Piece.Get(), bFine, Camp, Stays.Foot, Stays.Most))
 		{
 			Stays.Mesh = StandHidden(Camp);
+			const double Apart = 6.0 * (C < 0 ? Now.TheirMetre : Now.Columns[C].Metre);
+			for (const FVector& Point : Camp.Vertices)
+			{
+				const int32 Near = Stays.Heaps.IndexOfByPredicate([&Point, Apart](const FTheaterFight::FLeft::FHeap& Heap) { return FVector::Dist2D(Heap.At, Point) < Apart; });
+				if (Near != INDEX_NONE)
+				{
+					Stays.Heaps[Near].Wide = FMath::Max(Stays.Heaps[Near].Wide, FVector::Dist2D(Stays.Heaps[Near].At, Point));
+				}
+				else if (Stays.Heaps.Num() < 4)
+				{
+					FTheaterFight::FLeft::FHeap& Heap = Stays.Heaps.AddDefaulted_GetRef();
+					Heap.At = Point;
+					Heap.Wide = 0.2 * Apart;
+				}
+			}
 			Now.LeftBehind.Add(Stays);
 		}
 	}
@@ -909,7 +983,7 @@ void ACampaignMapActor::MoveFight(FTheaterFight& Now, double Time)
 		const bool bTheirsHome = One.Column < 0 && !Now.Plan.bWon && Now.bHomeAgain;
 		const double LeftAt = One.Column >= 0 ? Now.Columns[One.Column].LeftAt : bTheirsHome ? 0.0 : Now.TheyLeftAt;
 		UProceduralMeshComponent* Mesh = Body.Mesh.Get();
-		Body.bShown = bPiecesShown && Pose.bShown && (Pose.bHit ? (bTheirsHome || One.HitAt <= LeftAt) && Time < Body.SweptAt + SweepLasts : Time < LeftAt);
+		Body.bShown = bPiecesShown && Pose.bShown && (Pose.bHit ? (bTheirsHome || One.HitAt <= LeftAt) && Time < Body.SweptAt + (Smokes(One.What) ? Fight::VeilGathers : SweepLasts) : Time < LeftAt);
 		if (Mesh && Mesh->IsVisible() != Body.bShown)
 		{
 			Mesh->SetVisibility(Body.bShown);
@@ -927,7 +1001,7 @@ void ACampaignMapActor::MoveFight(FTheaterFight& Now, double Time)
 			// (in his boat and beside it as large as it is drawn, and nearer together or farther apart with that)
 			const Fight::FBoat& Boat = Now.Plan.Boats[static_cast<size_t>(One.Boat)];
 			const double Bow = Pose.bAboard ? Now.Boats[One.Boat].X : Boat.Ground, Before = Pose.X - Bow, By = 1.0 - FMath::Clamp(Before / 8.0, 0.0, 1.0);
-			const double Size = Both * (Pose.bAboard ? Now.Boats[One.Boat].Small : 1.0), Wide = FMath::Lerp(1.0, Size, By);
+			const double Size = Both, Wide = FMath::Lerp(1.0, Size, By);
 			const double Along = Bow + Before * Wide, Aside = Boat.Y + (Pose.Y - Boat.Y) * Wide;
 			Body.Metre = Column.Metre * Size;
 			const std::array<double, 3> Mid = Column.Road.Spot(Along * Column.Metre);
@@ -1026,7 +1100,13 @@ void ACampaignMapActor::MoveFight(FTheaterFight& Now, double Time)
 			Body.Struck = At;
 			Body.bStruck = true;
 			// (what is left of it goes into the ground at the end, a little at a time)
-			At.Z -= 2.6 * Body.Metre * FMath::Max(Fight::Smooth(Fight::WreckLasts - 6.0, Fight::WreckLasts, Time - One.HitAt), 1.0 - StillThere(Time, Body.SweptAt));
+			At.Z -= 2.6 * Body.Metre * FMath::Max(Fight::Smooth(Fight::WreckLasts - 6.0, Fight::WreckLasts, Time - One.HitAt), Smokes(One.What) ? 0.0 : 1.0 - StillThere(Time, Body.SweptAt));
+			if (One.Boat >= 0 && !Pose.bAboard && !Smokes(One.What))
+			{
+				// (a man who falls in the water goes under)
+				const FVector2D On = WorldToMap(At);
+				At.Z -= GroundAt(On.X, On.Y) <= 0.0f ? 1.1 * Body.Metre * Fight::Smooth(0.35, 1.7, Time - One.HitAt) : 0.0;
+			}
 			if (!Body.bBurnt && Time > One.HitAt + 0.10 && (Fight::IsVehicle(One.What) || One.What == EWhat::Gun))
 			{
 				Body.bBurnt = true;
@@ -1042,10 +1122,12 @@ void ACampaignMapActor::MoveFight(FTheaterFight& Now, double Time)
 	}
 	FollowShots(Now, Time);
 	// The flags of the armies that go, carried forward with them; and their troops, put away as long as they fight.
-	for (const FTheaterFight::FLeft& Stays : Now.LeftBehind)
+	for (FTheaterFight::FLeft& Stays : Now.LeftBehind)
 	{
-		// (until those who left it are there again themselves, or have gone from there for good)
-		const bool bThere = bPiecesShown && !Now.bHomeAgain && Time < Ends && (Stays.Column >= 0 ? Time < Now.Columns[Stays.Column].LeftAt : !Now.bTold || !Now.Plan.bWon);
+		// (until those who left it are there again themselves; or have gone from there for good, and then it goes in the smoke of what they burn)
+		const bool bGivenUp = Stays.Column >= 0 ? Now.Plan.Columns[static_cast<size_t>(Stays.Column)].bOnward && Time >= Now.Columns[Stays.Column].LeftAt : Now.bTold && Now.Plan.bWon;
+		Stays.GoneAt = bGivenUp ? FMath::Min(Stays.GoneAt, Time) : Stays.GoneAt;
+		const bool bThere = bPiecesShown && (bGivenUp ? Time < Stays.GoneAt + Fight::VeilGathers : !Now.bHomeAgain && Time < Ends && (Stays.Column < 0 || Time < Now.Columns[Stays.Column].LeftAt));
 		if (UProceduralMeshComponent* Mesh = Stays.Mesh.Get())
 		{
 			if (Mesh->IsVisible() != bThere)
@@ -1240,6 +1322,7 @@ void ACampaignMapActor::CharFigure(FTheaterFight& Now, int32 Which)
 
 void ACampaignMapActor::UpdateFights()
 {
+	UpdateSeaFight();
 	if (Fights.Num() == 0)
 	{
 		return;
@@ -1281,6 +1364,7 @@ void ACampaignMapActor::UpdateFights()
 
 void ACampaignMapActor::DrawFights(const FRaidBrush& Brush)
 {
+	DrawSeaFight(Brush);
 	THEATER_SPEED_SCOPE(DrawFights);
 	const double U = UnitScale;
 	const bool bClose = Brush.Distance < 5200.0, bTop = Brush.Distance > 9000.0;
@@ -1340,6 +1424,24 @@ void ACampaignMapActor::DrawFights(const FRaidBrush& Brush)
 		}
 		Brush.Fume(At + FVector(0.0, 0.0, 0.75 * Flames), static_cast<int32>(Own % 9973u), Smokes, Smoke, Hangs, 1.3 * U * Age, 0.55f * Brush.Moon * Strong * Still * static_cast<float>(Shape::Flickers(Brush.Now, Own % 97u)));
 	};
+	// Smoke that wells up over a thing, hides it, and drifts off when it is no longer there.
+	auto Shroud = [&](const FVector& Over, double Metre, double Large, double Since, uint32 Own, const FLinearColor& Ink)
+	{
+		const double Thick = Since > 0.0 && Since < Fight::VeilLasts ? Fight::Veil(Since) : 0.0;
+		if (Thick < 0.01)
+		{
+			return;
+		}
+		const FVector Eyeward = (Brush.Eye - Over).GetSafeNormal(), Aside(-Brush.Downwind.Y, Brush.Downwind.X, 0.0);
+		const double Drifts = FMath::Max(Since - 0.6 * Fight::VeilGathers, 0.0);
+		Brush.NewHeap(Over + Eyeward * Metre);
+		for (uint32 J = 0; J < 6u; ++J)
+		{
+			const double A = TheaterMapArmies::Throw(Own, 700u + J * 3u) - 0.5, B = TheaterMapArmies::Throw(Own, 701u + J * 3u) - 0.5, C = TheaterMapArmies::Throw(Own, 702u + J * 3u);
+			Brush.Lump(Over + (Brush.Downwind * (Large * 3.4 * A + (1.6 + 1.8 * C) * Drifts) + Aside * (Large * 3.0 * B) + FVector(0.0, 0.0, (0.4 + 0.9 * C) * (0.6 + Drifts)) + Eyeward * 2.6) * Metre,
+				Large * (2.1 + 0.9 * C + 0.7 * Drifts) * Metre, Ink, static_cast<float>(FMath::Min(1.1 * Thick, 0.95)), 0.25 + 0.55 * FMath::Min(Drifts / 1.6, 1.0), Own * 3u + 700u + J);
+		}
+	};
 	for (const TSharedPtr<FTheaterFight>& Kept : Fights)
 	{
 		const FTheaterFight& Now = *Kept;
@@ -1388,6 +1490,7 @@ void ACampaignMapActor::DrawFights(const FRaidBrush& Brush)
 		{
 			DrawEscort(Now, Brush, Time, Turned);
 			DrawBoats(Now, Brush, Time, Turned);
+			DrawVeils(Now, Brush, Time, Turned);
 			for (int32 K = 0; K < Now.Boats.Num(); ++K)
 			{
 				const Fight::FBoat& Boat = Plan.Boats[static_cast<size_t>(K)];
@@ -1412,18 +1515,29 @@ void ACampaignMapActor::DrawFights(const FRaidBrush& Brush)
 			{
 				continue;
 			}
-			const bool bBurns = Fight::IsVehicle(One.What) || One.What == EWhat::Gun;
+			const bool bBurns = Smokes(One.What);
 			if (bBurns && Body.bStruck)
 			{
 				// (what it threw up hangs there, and the smoke of its fire, also when the wreck itself is cleared away)
 				Burst(Body.Struck + Turned + FVector(0.0, 0.0, 0.8 * Body.Metre), Age, One.Own, 1.9 * Body.Metre);
 				Burn(Body.Struck + Turned + FVector(0.0, 0.0, 1.2 * Body.Metre), Age, One.Own, 0.75 * Body.Metre, 1.35 * Body.Metre, Now.Began + Body.SweptAt);
+				Shroud(Body.Struck + Turned, Body.Metre, One.What == EWhat::Gun ? 0.75 : 1.0, Time - Body.SweptAt, One.Own, FLinearColor(0.115f, 0.106f, 0.097f));
 			}
 			else if (Body.bShown && !bBurns && Age < 1.4 && bClose)
 			{
 				const FVector At = Body.At + Turned;
 				Brush.NewHeap(At);
 				Brush.Lump(At + FVector(0.0, 0.0, (0.4 + 0.7 * Age) * Body.Metre), (0.5 + 0.9 * Age) * Body.Metre, FLinearColor(0.30f, 0.25f, 0.19f), 0.55f * static_cast<float>(FMath::Square(1.0 - Age / 1.4)), 0.3 + 0.5 * Age, One.Own);
+			}
+		}
+		// ---- What they leave behind for good: they set fire to it. ----
+		for (const FTheaterFight::FLeft& Stays : Now.LeftBehind)
+		{
+			const double Metre = Stays.Column >= 0 ? Now.Columns[Stays.Column].Metre : Now.TheirMetre, Grown = TheaterMapArmies::Grown(LastAskedDistance, Stays.Most);
+			for (int32 K = 0; K < Stays.Heaps.Num(); ++K)
+			{
+				const FTheaterFight::FLeft::FHeap& Heap = Stays.Heaps[K];
+				Shroud(BesideEye(Stays.Foot) + Heap.At * Grown, Metre * Grown, FMath::Clamp(Heap.Wide / (3.2 * Metre), 0.6, 1.4), Time - Stays.GoneAt, Now.Seed + 9973u * static_cast<uint32>(K + 5 * Stays.Column + 7), FLinearColor(0.21f, 0.19f, 0.165f));
 			}
 		}
 		// ---- The dust behind what drives. ----

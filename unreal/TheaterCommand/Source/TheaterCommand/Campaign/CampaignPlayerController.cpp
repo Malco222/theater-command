@@ -5,6 +5,7 @@
 #include "Campaign/CampaignMiniatures.h"
 #include "Campaign/CampaignSounds.h"
 #include "Campaign/CampaignFights.h"
+#include "Campaign/CampaignSeaFights.h"
 
 #include "Campaign/ArmyPiece.h"
 #include "Campaign/BargainLayer.h" // R2 bargains hook
@@ -5886,6 +5887,11 @@ void ACampaignPlayerController::ShowSeaFight(const FActExtras& Extras, bool bGun
 	{
 		return;
 	}
+	if (bSawSeaFight)
+	{
+		Remember(Extras.Sinkings);
+		return; // (release 2, tc.Map.TrueFightSea: he has seen the battle itself, and has the eye where it was fought)
+	}
 	if (Extras.Outcome == TEXT("fought"))
 	{
 		Map->AddSeaBattle(Extras.SeaFight);
@@ -6178,7 +6184,14 @@ void ACampaignPlayerController::AfterPress(const FString& Action, bool bOk, cons
 	{
 		FleetInHand = Extras.Joined; // the fleet in hand is part of another now: that one is in hand
 	}
-	CampaignSounds::Play(this, bOk ? TEXT("stamp") : TEXT("click"), 0.6f);
+	if (!bTellsSeaFight)
+	{
+		CampaignSounds::Play(this, bOk ? TEXT("stamp") : TEXT("click"), 0.6f);
+		if (bOk && HoldSeaFight(Action, Note, Next, Sorties, Extras)) // (release 2, tc.Map.TrueFightSea)
+		{
+			return;
+		}
+	}
 	// (row shipanswers: a ship ordered on the BUILD screen, "raise:order:1:-1:ship:dd", answers after the stamp, as one
 	// ordered in the arsenal does after the coins)
 	const int32 ShipOrdered = bOk && Action.StartsWith(TEXT("raise:order:")) ? Action.Find(TEXT(":ship:")) : INDEX_NONE;
@@ -19762,6 +19775,42 @@ bool ACampaignPlayerController::HoldLanding(int32 RegionId, const FLandingResult
 	return true;
 }
 
+bool ACampaignPlayerController::HoldSeaFight(const FString& Action, const FString& Note, const FString& Next, const TArray<FSortie>& Sorties, const FActExtras& Extras)
+{
+	// (one he has commanded himself comes back by AttackHandBack, and has been seen)
+	if (Extras.SeaFight == INDEX_NONE || Extras.Outcome != TEXT("fought") || !ACampaignMapActor::TrueSeaFightsAsked() || bNoHolding || FightHeld.bOn || !Map.IsValid() || (bScripted && !RunHasFights()))
+	{
+		return false;
+	}
+	TArray<FString> Parts; // "fleetattack:5:12", or that with ":staff"
+	Action.ParseIntoArray(Parts, TEXT(":"));
+	if (Parts.Num() < 3 || Parts[0] != TEXT("fleetattack"))
+	{
+		return false;
+	}
+	FMapSeaAsk Ask;
+	Ask.Own = FCString::Atoi(*Parts[1]);
+	Ask.Target = FCString::Atoi(*Parts[2]);
+	Ask.Zone = Extras.SeaFight;
+	Ask.Sinkings = Extras.Sinkings;
+	if (!Map->StageSeaFight(Ask))
+	{
+		return false; // (no room between the shores, or nobody there whose ships are seen)
+	}
+	FightHeld.bOn = true;
+	FightHeld.bSea = true;
+	FightHeld.Since = FPlatformTime::Seconds();
+	FightHeld.Pressed = Action;
+	FightHeld.Note = Note;
+	FightHeld.Next = Next;
+	FightHeld.Sorties = Sorties;
+	FightHeld.Extras = Extras;
+	ClosePage();
+	BattleMusicUntil = FPlatformTime::Seconds() + 13.0;
+	EyeToFight();
+	return true;
+}
+
 void ACampaignPlayerController::TickFightHeld()
 {
 	if (!FightHeld.bOn)
@@ -19831,7 +19880,7 @@ void ACampaignPlayerController::TellHeldFight(bool bAtOnce)
 	}
 	const FFightHeld Told = FightHeld;
 	FightHeld = FFightHeld();
-	if (!Told.bLanding)
+	if (!Told.bLanding && !Told.bSea)
 	{
 		FaceOff = Told.Card;
 		FaceOff.bVisible = true;
@@ -19840,9 +19889,24 @@ void ACampaignPlayerController::TellHeldFight(bool bAtOnce)
 	{
 		// (the eye stays a moment longer, to see them go on into the ground they have won; not where he would have it over)
 		RaidLook.Stage = 3;
-		RaidLook.Since = (GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0) + (bAtOnce ? 0.1 : 1.6);
+		RaidLook.Since = (GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0) + (bAtOnce ? 0.1 : Told.bSea ? 5.2 : 1.6); // (those who go down take their time over it)
 	}
 	const bool bSeen = Map.IsValid() && Map->IsFightBegun();
+	if (Told.bSea)
+	{
+		// (what was struck burns and goes down on the map while he does as he likes; one that never began is off it, and it is as it was before there were any)
+		if (bSeen)
+		{
+			Map->TellSeaFight();
+		}
+		else if (Map.IsValid())
+		{
+			Map->CallOffFight();
+		}
+		TGuardValue<bool> Telling(bTellsSeaFight, true), Saw(bSawSeaFight, bSeen);
+		AfterPress(Told.Pressed, true, Told.Note, Told.Next, Told.Sorties, Told.Extras);
+		return;
+	}
 	if (Told.bLanding)
 	{
 		TellLanding(Told.Region, Told.Landing, bSeen);

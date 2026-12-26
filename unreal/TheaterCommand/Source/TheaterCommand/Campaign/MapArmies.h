@@ -125,15 +125,16 @@ namespace TheaterMapArmies
 		// (the armour in front, then what rolls and what rides, then the men on foot: the order the kinds are written in)
 		std::stable_sort(Corps.begin(), Corps.end(), [](ECorps A, ECorps B) { return A < B; });
 		const int Groups = std::min(static_cast<int>(Corps.size()), MostGroups);
+		// (so that no vehicle stands in another, nobody in a vehicle and nothing on the flag's pole, whatever each group is)
 		static const double Slots[8][MostGroups][2] = {
 			{},
 			{ { 0.0, 0.0 } },
-			{ { 0.4, -4.0 }, { -0.4, 4.0 } },
+			{ { -0.1, -4.5 }, { -4.5, 0.9 } },
 			{ { 4.6, 0.3 }, { -1.9, -4.3 }, { -2.3, 4.3 } },
-			{ { 3.9, -3.5 }, { 3.5, 3.6 }, { -3.7, -3.7 }, { -3.9, 3.5 } },
-			{ { 5.2, 0.2 }, { 1.0, -5.0 }, { 0.8, 5.0 }, { -4.9, -2.9 }, { -5.1, 2.9 } },
-			{ { 5.1, -2.9 }, { 4.8, 3.0 }, { 0.2, -5.9 }, { -0.1, 5.9 }, { -5.0, -2.9 }, { -5.3, 2.9 } },
-			{ { 6.2, 0.1 }, { 3.6, -5.0 }, { 3.3, 5.0 }, { -1.6, -6.0 }, { -1.9, 6.0 }, { -6.0, -2.8 }, { -6.2, 2.8 } } };
+			{ { 4.7, -2.2 }, { 4.0, 3.4 }, { -4.3, -2.5 }, { -4.7, 2.7 } },
+			{ { 5.0, -0.7 }, { 0.8, -5.8 }, { 3.1, 4.6 }, { -4.3, -0.9 }, { -5.5, 3.8 } },
+			{ { 5.5, -0.9 }, { 4.9, 4.6 }, { 3.7, -6.2 }, { -3.8, 4.4 }, { -5.1, -5.7 }, { -5.7, -0.5 } },
+			{ { 6.5, 0.3 }, { 5.6, -5.2 }, { -4.2, 3.5 }, { -3.1, -6.3 }, { 4.5, 6.0 }, { -6.8, -1.4 }, { -4.4, 8.3 } } };
 		FArmy Army;
 		uint32_t Drawn = 0;
 		auto Luck = [&](double Most) { return (Throw(Seed, ++Drawn) * 2.0 - 1.0) * Most; };
@@ -179,7 +180,7 @@ namespace TheaterMapArmies
 		};
 		// (one corps fills the whole ground, two a half each, more a group each)
 		const int Share = Groups == 1 ? 3 : Groups == 2 ? 2 : 1;
-		static const double Wedge[4][3][2] = { {}, { { 0.0, 0.0 } }, { { 2.0, -2.4 }, { -2.0, 2.5 } }, { { 4.9, 0.2 }, { -0.7, -4.6 }, { -1.3, 4.5 } } };
+		static const double Wedge[4][3][2] = { {}, { { 0.0, 0.0 } }, { { 0.2, -0.3 }, { 4.9, 5.6 } }, { { 4.9, 0.2 }, { -0.7, -4.6 }, { -1.3, 4.5 } } };
 		for (int G = 0; G < Groups; ++G)
 		{
 			const double CX = Slots[Groups][G][0], CY = Slots[Groups][G][1];
@@ -199,7 +200,7 @@ namespace TheaterMapArmies
 				const int Men = Corps[G] == ECorps::Motor ? (Share == 3 ? 8 : Share == 2 ? 4 : 3) : (Share == 3 ? 5 : Share == 2 ? 3 : 2);
 				if (Share == 3)
 				{
-					Files(EWhat::Rifleman, Men, CX - 4.6, CY + 0.2, 1.75, 1.9, ManSize);
+					Files(EWhat::Rifleman, Men, CX - 4.7, CY + 0.2, 1.55, 1.9, ManSize);
 				}
 				else if (Share == 2)
 				{
@@ -363,21 +364,115 @@ namespace TheaterMapArmies
 		}
 	};
 
+	/** A town that a road goes round and not over: its middle, and how near to it the road may come. */
+	struct FTownRing
+	{
+		double X = 0.0, Y = 0.0, Near = 0.0;
+	};
+	/**
+	 * The way from A to B past these towns: straight, and round each town that lies in it by the shorter side, or by the
+	 * other where the shorter goes into the water; straight over it where both do. An end that lies nearer to a town than
+	 * its road may come (an army stands close to its walls) is left and reached in a bow. B and all between go into Out,
+	 * and A does not. Wet says whether a place is water.
+	 */
+	template <class TWet>
+	void PastTowns(const std::array<double, 2>& A, const std::array<double, 2>& B, std::vector<FTownRing> Towns, TWet&& Wet, std::vector<std::array<double, 2>>& Out, int Most = 5)
+	{
+		const double DX = B[0] - A[0], DY = B[1] - A[1], Long = std::hypot(DX, DY);
+		size_t Worst = Towns.size();
+		double Deepest = 0.03;
+		for (size_t K = 0; K < Towns.size() && Most > 0 && Long > 1e-6; ++K)
+		{
+			const FTownRing& Town = Towns[K];
+			const double Along = std::min(std::max(((Town.X - A[0]) * DX + (Town.Y - A[1]) * DY) / (Long * Long), 0.0), 1.0);
+			const double Closest = std::hypot(A[0] + DX * Along - Town.X, A[1] + DY * Along - Town.Y);
+			const double Ends = std::min(std::hypot(A[0] - Town.X, A[1] - Town.Y), std::hypot(B[0] - Town.X, B[1] - Town.Y));
+			const double Deep = (std::min(Town.Near, Ends) - Closest) / std::max(Town.Near, 1e-6);
+			if (Deep > Deepest)
+			{
+				Deepest = Deep;
+				Worst = K;
+			}
+		}
+		if (Worst == Towns.size())
+		{
+			Out.push_back(B);
+			return;
+		}
+		const FTownRing Town = Towns[Worst];
+		Towns.erase(Towns.begin() + static_cast<std::ptrdiff_t>(Worst));
+		// What a way costs: its length, and much more of it where it is water or the town itself.
+		auto Price = [&](const std::vector<std::array<double, 2>>& Way)
+		{
+			double Sum = 0.0;
+			for (size_t K = 1; K < Way.size(); ++K)
+			{
+				const double Leg = std::hypot(Way[K][0] - Way[K - 1][0], Way[K][1] - Way[K - 1][1]);
+				const int Steps = std::max(1, static_cast<int>(std::ceil(8.0 * Leg / Town.Near)));
+				for (int S = 0; S < Steps; ++S)
+				{
+					const double T = (S + 0.5) / Steps, X = Way[K - 1][0] + (Way[K][0] - Way[K - 1][0]) * T, Y = Way[K - 1][1] + (Way[K][1] - Way[K - 1][1]) * T;
+					Sum += Leg / Steps * (Wet(X, Y) ? 5.0 : std::hypot(X - Town.X, Y - Town.Y) < 0.8 * Town.Near ? 3.0 : 1.0);
+				}
+			}
+			return Sum;
+		};
+		std::vector<std::array<double, 2>> Best = { A, B };
+		double Least = Price(Best);
+		const double FarA = std::hypot(A[0] - Town.X, A[1] - Town.Y), FarB = std::hypot(B[0] - Town.X, B[1] - Town.Y);
+		const double AtA = std::atan2(A[1] - Town.Y, A[0] - Town.X), AtB = std::atan2(B[1] - Town.Y, B[0] - Town.X);
+		const double OffA = FarA > Town.Near ? std::acos(Town.Near / FarA) : 0.0, OffB = FarB > Town.Near ? std::acos(Town.Near / FarB) : 0.0;
+		constexpr double Whole = 6.283185307179586;
+		for (const double Hand : { 1.0, -1.0 })
+		{
+			// (from where the road touches the ring to where it leaves it, that way about)
+			const double First = AtA + Hand * OffA;
+			double Sweep = std::fmod(Hand * (AtB - Hand * OffB - First), Whole);
+			Sweep += Sweep < 0.0 ? Whole : 0.0;
+			std::vector<std::array<double, 2>> Way = { A };
+			const int Steps = std::max(1, static_cast<int>(std::ceil(Sweep / 0.21)));
+			for (int S = 0; S <= Steps; ++S)
+			{
+				const double T = static_cast<double>(S) / Steps, Turn = First + Hand * Sweep * T;
+				const double Off = Town.Near + std::min(FarA - Town.Near, 0.0) * (1.0 - Ease(0.0, 0.4, T)) + std::min(FarB - Town.Near, 0.0) * Ease(0.6, 1.0, T);
+				Way.push_back({ Town.X + std::cos(Turn) * Off, Town.Y + std::sin(Turn) * Off });
+			}
+			Way.push_back(B);
+			const double Now = Price(Way);
+			if (Now < Least)
+			{
+				Least = Now;
+				Best = Way;
+			}
+		}
+		if (Best.size() < 4)
+		{
+			PastTowns(A, B, Towns, Wet, Out, Most - 1); // (over it; and past the others)
+			return;
+		}
+		PastTowns(A, Best[1], Towns, Wet, Out, Most - 1);
+		Out.insert(Out.end(), Best.begin() + 2, Best.end() - 1);
+		PastTowns(Best[Best.size() - 2], B, Towns, Wet, Out, Most - 1);
+	}
+
 	/** Where a thing goes in the column: how far back from its head and how far to the right of the road's middle, in metres. */
 	struct FFile
 	{
 		double Back = 0.0, Aside = 0.0;
 		bool bGoes = true; // (a bunker, a rock and a stack of planks stay where they are)
 	};
-	/** The column an army falls into: what rolls in front, then the guns, the horsemen two abreast, the men three abreast. */
-	inline std::vector<FFile> Column(const FArmy& Army, double* OutLong = nullptr)
+	/**
+	 * The column an army falls into: what rolls in front, then the guns, the horsemen two abreast, the men three abreast.
+	 * Ahead and Right are the way its road sets out, in the army's own measure (1 and 0: the way it faces).
+	 */
+	inline std::vector<FFile> Column(const FArmy& Army, double* OutLong = nullptr, double Ahead = 1.0, double Right = 0.0)
 	{
 		std::vector<FFile> Files(Army.Things.size());
 		double Back = 0.0;
 		auto Rank = [](EWhat What) { return Rolls(What) ? 0 : What == EWhat::Gun || What == EWhat::Pontoon ? 1 : What == EWhat::Rider ? 2 : What == EWhat::Rifleman || What == EWhat::Pioneer ? 3 : 4; };
 		for (int Which = 0; Which < 4; ++Which)
 		{
-			// (those nearest the enemy set out first, so that nobody drives through the man in front of him)
+			// (those who stand nearest to where they go set out first, so that nobody drives through the man in front of him)
 			std::vector<size_t> Mine;
 			for (size_t K = 0; K < Army.Things.size(); ++K)
 			{
@@ -386,7 +481,8 @@ namespace TheaterMapArmies
 					Mine.push_back(K);
 				}
 			}
-			std::stable_sort(Mine.begin(), Mine.end(), [&Army](size_t A, size_t B) { return Army.Things[A].X > Army.Things[B].X; });
+			auto Nearness = [&Army, Ahead, Right](size_t K) { return Army.Things[K].X * Ahead + Army.Things[K].Y * Right; };
+			std::stable_sort(Mine.begin(), Mine.end(), [&Nearness](size_t A, size_t B) { return Nearness(A) > Nearness(B); });
 			const int Abreast = Which == 3 ? 3 : Which == 2 ? 2 : 1;
 			const double Step = Which == 0 ? 8.4 : Which == 1 ? 6.0 : Which == 2 ? 3.4 : 1.9, Wide = Which == 3 ? 1.15 : 1.7;
 			for (size_t K = 0; K < Mine.size(); ++K)
@@ -418,6 +514,7 @@ namespace TheaterMapArmies
 	 * the column takes to pass, 0 for its head and 1 for its tail). All of them gather way, go and draw up alike, one after
 	 * another; the first has halted before the last is in.
 	 */
+	constexpr double FallsInOver = 1.9; // see FallsIn
 	constexpr double Straggle = 0.34; // of the march's time, from the first to halt to the last
 	inline double GoneBy(double Time, double Late)
 	{
@@ -425,6 +522,51 @@ namespace TheaterMapArmies
 		// (off in the first fifth, steady, and drawn up over the last fifth)
 		constexpr double Ends = 0.2, Fast = 1.0 / (1.0 - Ends);
 		return Own < Ends ? 0.5 * Fast * Own * Own / Ends : Own > 1.0 - Ends ? 1.0 - 0.5 * Fast * (1.0 - Own) * (1.0 - Own) / Ends : Fast * (Own - 0.5 * Ends);
+	}
+	/**
+	 * Whether an army falls into a column on a road: one of this many paces has its vehicles clear of each other only on a
+	 * road about twice as long as itself. On a shorter one they go as they stand, all at once and wheeling round their flag,
+	 * or each would drive through the next. (Both in the world's measure.)
+	 */
+	inline bool FallsIn(double Road, double Paces) { return Road > FallsInOver * Paces; }
+	/**
+	 * Whose place each of them takes beside the new flag, by its number: the first to come in drives on to the farthest place
+	 * of its kind, so that those behind it have none to pass. Ahead and Right are the way the road comes in, in the measure
+	 * of the army as it will stand.
+	 */
+	inline std::vector<size_t> Berths(const FArmy& Army, const std::vector<FFile>& Files, double Ahead, double Right)
+	{
+		std::vector<size_t> Takes(Army.Things.size());
+		std::vector<bool> Done(Takes.size(), false);
+		for (size_t K = 0; K < Takes.size(); ++K)
+		{
+			Takes[K] = K;
+		}
+		for (size_t K = 0; K < Takes.size(); ++K)
+		{
+			if (Done[K] || !Files[K].bGoes)
+			{
+				continue;
+			}
+			std::vector<size_t> Goers;
+			for (size_t J = K; J < Takes.size(); ++J)
+			{
+				if (Army.Things[J].What == Army.Things[K].What)
+				{
+					Goers.push_back(J);
+					Done[J] = true;
+				}
+			}
+			std::vector<size_t> Places = Goers;
+			std::stable_sort(Goers.begin(), Goers.end(), [&Files](size_t A, size_t B) { return Files[A].Back < Files[B].Back; });
+			auto Depth = [&Army, Ahead, Right](size_t J) { return Army.Things[J].X * Ahead + Army.Things[J].Y * Right; };
+			std::stable_sort(Places.begin(), Places.end(), [&Depth](size_t A, size_t B) { return Depth(A) > Depth(B); });
+			for (size_t J = 0; J < Goers.size(); ++J)
+			{
+				Takes[Goers[J]] = Places[J];
+			}
+		}
+		return Takes;
 	}
 	/** The flag goes with the head of the column, behind the first of it. */
 	constexpr double FlagLate = 0.18;
@@ -435,6 +577,8 @@ namespace TheaterMapArmies
 		double From[3] = { 0.0, 0.0, 0.0 }, To[3] = { 0.0, 0.0, 0.0 }; // from the foot of each flag
 		double FromTurn = 0.0, ToTurn = 0.0; // the way it faced and will face (radians from the world's X toward its Y)
 		double Late = 0.0, Aside = 0.0;
+		bool bFile = true; // it goes in the column (FallsIn); else beside its flag all the way
+		double Wheel = 0.0; // and then so far the whole army turns between the two flags (radians)
 	};
 	struct FStride
 	{
@@ -462,13 +606,23 @@ namespace TheaterMapArmies
 			const std::array<double, 3> Spot = Road.Spot(Along, bOutWet);
 			const std::array<double, 2> Way = Road.Way(Along, 30.0);
 			const double In = 1.0 - Ease(0.0, FallIn, Along), Out = Ease(Long - FallOut, Long, Along), File = (1.0 - In) * (1.0 - Out) * One.Aside * Grown;
+			if (!One.bFile)
+			{
+				const double Wheels = Ease(0.0, 1.0, Share), C = std::cos(One.Wheel * Wheels), S = std::sin(One.Wheel * Wheels);
+				if (OutZ)
+				{
+					*OutZ = Spot[2] + Grown * (One.From[2] + (One.To[2] - One.From[2]) * Wheels);
+				}
+				return std::array<double, 2>{ Spot[0] + Grown * (C * One.From[0] - S * One.From[1]), Spot[1] + Grown * (S * One.From[0] + C * One.From[1]) };
+			}
 			if (OutZ)
 			{
 				*OutZ = Spot[2] + Grown * (In * One.From[2] + Out * One.To[2]);
 			}
 			return std::array<double, 2>{ Spot[0] + Grown * (In * One.From[0] + Out * One.To[0]) - Way[1] * File, Spot[1] + Grown * (In * One.From[1] + Out * One.To[1]) + Way[0] * File };
 		};
-		const double Share = GoneBy(Time, One.Late);
+		const double Late = One.bFile ? One.Late : 0.02 * One.Late;
+		const double Share = GoneBy(Time, Late);
 		FStride Now;
 		bool bWet = false;
 		const std::array<double, 2> Here = Place(Share, &Now.At[2], &bWet);
@@ -482,11 +636,11 @@ namespace TheaterMapArmies
 		const double GX = Ahead[0] - Behind[0], GY = Ahead[1] - Behind[1], Going = std::hypot(GX, GY);
 		const double Heading = Going > 1e-6 ? std::atan2(GY, GX) : One.ToTurn;
 		// (by the clock and not by the road: it sets off and draws up slowly, and turns while it does)
-		const double Own = std::min(std::max((Time - Straggle * std::min(std::max(One.Late, 0.0), 1.0)) / (1.0 - Straggle), 0.0), 1.0);
+		const double Own = std::min(std::max((Time - Straggle * std::min(std::max(Late, 0.0), 1.0)) / (1.0 - Straggle), 0.0), 1.0);
 		const double Leave = Ease(0.0, 0.24, Own), Halt = Ease(0.78, 1.0, Own);
-		Now.Turn = TurnTo(TurnTo(One.FromTurn, Heading, Leave), One.ToTurn, Halt);
+		Now.Turn = One.bFile ? TurnTo(TurnTo(One.FromTurn, Heading, Leave), One.ToTurn, Halt) : One.FromTurn + One.Wheel * Ease(0.0, 1.0, Share) + std::remainder(One.ToTurn - One.FromTurn - One.Wheel, 6.283185307179586) * Halt;
 		Now.Climb = Going > 1e-6 ? (ZAhead - ZBehind) / Going * Leave * (1.0 - Halt) : 0.0;
-		Now.Pace = std::min(std::max((GoneBy(Time + 0.01, One.Late) - GoneBy(Time - 0.01, One.Late)) / 0.02 * (1.0 - Straggle) * 0.8, 0.0), 1.0);
+		Now.Pace = std::min(std::max((GoneBy(Time + 0.01, Late) - GoneBy(Time - 0.01, Late)) / 0.02 * (1.0 - Straggle) * 0.8, 0.0), 1.0);
 		return Now;
 	}
 

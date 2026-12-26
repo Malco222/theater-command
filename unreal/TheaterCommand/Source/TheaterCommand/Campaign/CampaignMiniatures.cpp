@@ -106,6 +106,11 @@ namespace
 		TArray<int32> Salt;
 		TArray<bool> ShipMetal, ShipPainted; // (by the file's paint_names: which paints are steel, and which painted steel that rusts and salts)
 		TArray<bool> ShipPlanks; // (and which is a wooden deck's planks, for Battle/ShipPaintCore's deck under the sea battle's skin)
+		// (The campaign map's ships, tc.Map.TrueFightSea: which of her parts each point of her plain form belongs to, and what the
+		// file calls each part and where it is hung, so that her turrets can be turned. Not in RawHash.)
+		TArray<uint8> ShipPart;
+		TArray<FString> ShipPartNames;
+		TArray<FVector> ShipPartPivots;
 		TArray<uint8> ShipCoats; // (and which are the grey of her hull, 1, of her upper works, 2, her planks, 3, and her steel decks, 4: see FMiniatureMesh::bShipCoat)
 		FLinearColor Rust = FLinearColor(FColor::FromHex(TEXT("8A4E28")));
 		// (A piece of the table that is nobody's vehicle and nobody's soldier, such as the agent: the file gives the
@@ -500,6 +505,25 @@ namespace
 				Numbers(TEXT("wear"), Raw->Wear);
 				Numbers(TEXT("soot"), Raw->Soot);
 				Numbers(TEXT("salt"), Raw->Salt);
+				const TArray<TSharedPtr<FJsonValue>>* HungList = nullptr;
+				FNumberList OfPart;
+				if (bFar && File->TryGetArrayField(TEXT("parts"), HungList) && HungList->Num() < 256 && NumbersOf(*Part, Lifted, TEXT("part"), OfPart) && OfPart.Num() == PaintList.Num())
+				{
+					for (const TSharedPtr<FJsonValue>& Value : *HungList)
+					{
+						const TSharedPtr<FJsonObject> Hung = Value.IsValid() ? Value->AsObject() : nullptr;
+						const TArray<TSharedPtr<FJsonValue>>* Pivot = nullptr;
+						const bool bHung = Hung.IsValid() && Hung->TryGetArrayField(TEXT("pivot"), Pivot) && Pivot->Num() >= 3;
+						Raw->ShipPartNames.AddDefaulted();
+						if (Hung.IsValid()) { Hung->TryGetStringField(TEXT("name"), Raw->ShipPartNames.Last()); }
+						Raw->ShipPartPivots.Add(bHung ? FVector(-(*Pivot)[0]->AsNumber(), -(*Pivot)[1]->AsNumber(), (*Pivot)[2]->AsNumber()) : FVector::ZeroVector);
+					}
+					Raw->ShipPart.Reserve(OfPart.Num());
+					for (int32 At = 0; At < OfPart.Num(); ++At)
+					{
+						Raw->ShipPart.Add(static_cast<uint8>(FMath::Clamp(static_cast<int32>(OfPart[At]), 0, 255)));
+					}
+				}
 				// (each file names its own paints: a sub's 24 and 25 are upper.on and hull.on, a merchant's tarp and crate;
 				// the pre-check's list, 23 November)
 				static const TSet<FString> Metal = { TEXT("hull"), TEXT("upper"), TEXT("deck"), TEXT("flight"), TEXT("boot"), TEXT("antifoul"), TEXT("steel"),
@@ -1801,6 +1825,19 @@ FLinearColor FMiniatureMesh::OwnTint(const FString& Name, const FString& Tag)
 		}
 	}
 	return FLinearColor::White;
+}
+
+bool FMiniatureMesh::ShipParts(const FString& Name, TArray<uint8>& OutOf, TArray<FString>& OutNames, TArray<FVector>& OutPivots)
+{
+	const TSharedPtr<FRaw>* Held = Read.Find(Name + TEXT("|far"));
+	if (!Held || !Held->IsValid() || (*Held)->ShipPart.Num() != (*Held)->Points.Num() || (*Held)->ShipPart.Num() == 0)
+	{
+		return false;
+	}
+	OutOf = (*Held)->ShipPart;
+	OutNames = (*Held)->ShipPartNames;
+	OutPivots = (*Held)->ShipPartPivots;
+	return true;
 }
 
 bool FMiniatureMesh::Sculpted(const FString& Name, const FString& Tag, const FVector& Where, double Metre, double Turn, bool bFar, const TArray<FLinearColor>* Kit)
@@ -3667,7 +3704,7 @@ void FMiniatureMesh::LayWake(FWakeMesh& Out, const FVector& Sea, const FVector& 
 	{
 		const double Open = FMath::DegreesToRadians(20.0), Lie = FMath::DegreesToRadians(36.0);
 		const FVector Bow = Sea + Ahead * (Long * 0.47);
-		const double Length = (Reach > 1.0 ? 3.0 : 2.0) * Long / FMath::Cos(Open);
+		const double Length = (Reach > 1.0 ? 3.0 : 2.0) * (bWindSea ? 0.62 * FMath::Min(1.0, 1.2 * Reach) : 1.0) * Long / FMath::Cos(Open); // (a wind sea breaks them up sooner: drawn out to their end they were two straight beams)
 		const double Strength = Reach > 1.0 ? 0.3 : 0.23;
 		for (const double Side : { 1.0, -1.0 })
 		{
@@ -3695,7 +3732,7 @@ void FMiniatureMesh::LayWake(FWakeMesh& Out, const FVector& Sea, const FVector& 
 				const FVector At = Bow + Line * Out_;
 				const double Half = Beam * (0.45 + 1.5 * Share) * (0.7 + 0.66 * Chance);
 				// (on the sea of tc.Map.TrueSea, with tc.Map.ShipRide, three times as broad and broken like its own whitecaps: so thin and whole, they lay on dark water like scratches)
-				const double Fat = Beam * (bWindSea ? 0.26 + 0.24 * Share : 0.09 + 0.07 * Share);
+				const double Fat = Beam * (bWindSea ? 0.20 + 0.26 * Share : 0.09 + 0.07 * Share);
 				// (a crest is brightest along its middle and fades to nothing at both ends and both sides)
 				static const double Along[5] = { -1.0, -0.45, 0.0, 0.45, 1.0 };
 				static const double Peak[5] = { 0.0, 0.75, 1.0, 0.75, 0.0 };
@@ -3708,7 +3745,7 @@ void FMiniatureMesh::LayWake(FWakeMesh& Out, const FVector& Sea, const FVector& 
 					{
 						const FVector Point = On + Thick * (Fat * (Row - 1));
 						Now[Row] = Out.Add(Point, FVector2D(FVector::DotProduct(Sea - Point, Ahead) / Beam, FVector::DotProduct(Point - Sea, Abeam) / Beam),
-							0.92, bWindSea ? 0.72 : 1.0, Row == 1 ? (bWindSea ? 2.2 : 1.0) * Strength * Fade * Peak[Column] : 0.0);
+							0.92, bWindSea ? 0.34 + 0.22 * Chance2 : 1.0, Row == 1 ? (bWindSea ? 2.4 - 0.9 * Chance : 1.0) * Strength * Fade * Peak[Column] : 0.0);
 					}
 					if (Column > 0)
 					{
