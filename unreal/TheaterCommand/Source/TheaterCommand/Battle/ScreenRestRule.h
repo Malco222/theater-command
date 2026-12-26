@@ -17,7 +17,8 @@ namespace ScreenRest
 		{
 			FString Value;
 			for (const TCHAR* Flag : { TEXT("TheaterShots="), TEXT("TheaterSteps="), TEXT("TheaterStageShots="), TEXT("TheaterClip="), TEXT("TheaterFilm="), TEXT("TheaterLandBattleShots="),
-				TEXT("TheaterLandScript="), TEXT("TheaterAirBattleShots="), TEXT("TheaterAirFilm="), TEXT("TheaterSeaBattleShots=") })
+				TEXT("TheaterLandScript="), TEXT("TheaterAirBattleShots="), TEXT("TheaterAirFilm="), TEXT("TheaterSeaBattleShots="),
+				TEXT("TheaterSeaLivePictures="), TEXT("TheaterSeaLiveDrive="), TEXT("TheaterSeaBench=") })
 			{
 				if (FParse::Value(FCommandLine::Get(), Flag, Value, false))
 				{
