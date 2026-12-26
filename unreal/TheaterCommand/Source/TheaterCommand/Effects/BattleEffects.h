@@ -313,8 +313,10 @@ public:
 	/** A ship's funnel smoke ("funnel") made whole after a cut or a leap of the clock, in TrailMove's place: what she let go
 	 * meanwhile, or, on a trail just started, all that would hang behind her, seen from Eye. bAtOnce: behind a cut; else it
 	 * comes into sight over some seconds. PlumeGone ends such a trail and takes its smoke away the same way, for a ship who
-	 * steams on. */
-	void PlumePast(double Now, int32 Id, const FVector& At, const FVector& Velocity, float Power, const FVector& Eye, bool bAtOnce);
+	 * steams on. Way: where the funnel was before, the oldest first, and how hard she steamed there, so that the smoke of one
+	 * that has turned hangs round her turn; empty, she came straight on. */
+	struct FBeen { double T = 0.0; FVector At = FVector::ZeroVector; double Power = 0.0; };
+	void PlumePast(double Now, int32 Id, const FVector& At, const FVector& Velocity, float Power, const FVector& Eye, bool bAtOnce, const TArray<FBeen>& Way = TArray<FBeen>());
 	void PlumeGone(double Now, int32 Id, bool bAtOnce);
 	/** Ammunition cooking off at WorldAt (a tank's hatch, a ship's gun mount, aircraft parked on a deck), Up the way
 	 * out of it, the opening AcrossMetres wide: Pops small pops over OverSeconds, each a small flash, a grey-black

@@ -12811,7 +12811,7 @@ namespace TheaterFx
 		return static_cast<uint32_t>(Mix64(static_cast<uint64_t>(static_cast<int64_t>(Id)) * 0xA24BAED4963EE407ull ^ 0x1F3Dull) >> 32);
 	}
 
-	void Battle::PlumePast(double Now, int Id, const Vec& At, const Vec& Carry, double Power, const Vec& Eye, bool bAtOnce)
+	void Battle::PlumePast(double Now, int Id, const Vec& At, const Vec& Carry, double Power, const Vec& Eye, bool bAtOnce, const std::vector<Been>& Way)
 	{
 		if (!RealPlace(At) || !RealPlace(Carry) || !RealPlace(Eye) || !(std::fabs(Now) <= 1.0e12))
 		{
@@ -12828,12 +12828,21 @@ namespace TheaterFx
 		constexpr double Step = 0.4; // (PlumeMove takes over half a second between two calls for a silence)
 		const bool bSmoking = Tr.PlumeOwed < 1.0e8;
 		double Since = Now - Tr.Last;
+		// (her way before now, as far as it is told and runs forward in time)
+		std::vector<Been> Told;
 		if (!bSmoking || Since < 0.0 || Since > CatchesUp)
 		{
+			for (const Been& Each : Way)
+			{
+				if (RealPlace(Each.At) && Each.T < Now - 1.0e-3 && (Told.empty() || Each.T > Told.back().T + 1.0e-3))
+				{
+					Told.push_back(Each);
+				}
+			}
+			Told.push_back({ Now, At, Power });
 			PlumeLift(Now, Id, bSmoking || bAtOnce);
 			Since = std::max({ Row.Plume.Cruise.AgeS, Row.Plume.Full.AgeS, Row.Plume.Surge.AgeS });
 			Tr.Last = Now - Since;
-			Tr.At = At - Carry * Since;
 			Tr.Carry = Carry;
 			Tr.PlumeOwed = 1.0e9;
 			Tr.PowerLate = -1.0;
@@ -12841,6 +12850,24 @@ namespace TheaterFx
 		}
 		const size_t Before = Bits.size();
 		const double Began = Now - Since;
+		const auto Then = [&](double T)
+		{
+			size_t Next = 0;
+			while (Next + 1 < Told.size() && Told[Next].T < T) { ++Next; }
+			const Been& To = Told[Next];
+			if (Next == 0)
+			{
+				const Vec Came = Told.size() > 1 ? (Told[1].At - To.At) * (1.0 / (Told[1].T - To.T)) : Carry;
+				return Been{ T, To.At - Came * (To.T - T), To.Power };
+			}
+			const Been& Of = Told[Next - 1];
+			const double Share = Clamp01((T - Of.T) / (To.T - Of.T));
+			return Been{ T, Of.At + (To.At - Of.At) * Share, Of.Power + (To.Power - Of.Power) * Share };
+		};
+		if (!Told.empty())
+		{
+			Tr.At = Then(Began).At;
+		}
 		const Vec From = Tr.At;
 		const int Steps = std::max(1, static_cast<int>(std::ceil(Since / Step)));
 		const Vec Looked = LastEye;
@@ -12848,8 +12875,15 @@ namespace TheaterFx
 		Tr.PlumeKeeps = Now;
 		for (int I = 1; I <= Steps; ++I)
 		{
-			const double Share = static_cast<double>(I) / Steps;
-			PlumeMove(I == Steps ? Now : Began + Since * Share, Tr, Row, I == Steps ? At : From + (At - From) * Share, Carry, Power);
+			const double Share = static_cast<double>(I) / Steps, T = I == Steps ? Now : Began + Since * Share;
+			if (Told.size() > 1)
+			{
+				// (the wind she felt there is of the way she made then)
+				const Been Is = Then(T);
+				PlumeMove(T, Tr, Row, I == Steps ? At : Is.At, I == Steps ? Carry : (Is.At - Tr.At) * (1.0 / std::max(T - Tr.Last, 1.0e-3)), Is.Power);
+				continue;
+			}
+			PlumeMove(T, Tr, Row, I == Steps ? At : From + (At - From) * Share, Carry, Power);
 		}
 		Tr.PlumeKeeps = -1.0e18;
 		LastEye = Looked;

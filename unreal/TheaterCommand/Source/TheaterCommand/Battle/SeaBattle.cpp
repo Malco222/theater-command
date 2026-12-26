@@ -7652,6 +7652,7 @@ void ASeaBattle::RunTrails()
 				Tops.Add(FVector4(After.X, After.Y, After.Z, FMath::Min(Span, 14.0)));
 			}
 			const float Power = static_cast<float>(FMath::Clamp(Ship.Wake, 0.0, 1.0));
+			const FVector2D Stern = At - Bow * (Long * 0.48); // (as LayWakes has it)
 			for (int32 K = 0; K < Tops.Num() && K < 3; ++K)
 			{
 				const int32 Id = SeaParts::FunnelIds + Ship.Key * 4 + (bOne ? 3 : K);
@@ -7663,7 +7664,29 @@ void ASeaBattle::RunTrails()
 				else
 				{
 					Kit->TrailStart(Now, Id, Spot, Velocity, TEXT("funnel"), static_cast<float>(Tops[K].W)); // (nothing, on one that runs)
-					Kit->PlumePast(Now, Id, Spot, Velocity, Power, EyeAt, bFunnelsAtOnce);
+					// (round the turn she has made: her middle goes where her bow points, so when her stern was at a point of her wake
+					// she lay from there toward the place her middle went to next)
+					TArray<FBattleEffects::FBeen> Way;
+					if (const TArray<FWakePoint>* Wake = Wakes.Find(Ship.Key))
+					{
+						const FVector Stack = BoardOf(Spot);
+						const double Along = FVector2D::DotProduct(FVector2D(Stack.X, Stack.Y) - Stern, Bow);
+						FVector2D Middle = At, Lay = Bow;
+						for (int32 N = Wake->Num() - 1; N >= 0 && Now - (*Wake)[N].T < 45.0; --N)
+						{
+							const FWakePoint& Then = (*Wake)[N];
+							if (FVector2D::Distance(Middle, Then.P) > 4.0)
+							{
+								Lay = (Middle - Then.P).GetSafeNormal();
+							}
+							Middle = Then.P + Lay * (Long * 0.48);
+							const FVector2D Was = Then.P + Lay * Along;
+							FVector Place = World(Was.X, Was.Y, 0.0);
+							Place.Z = Spot.Z;
+							Way.Insert(FBattleEffects::FBeen{ Then.T, Place, FMath::Clamp(Then.Strength, 0.0, 1.0) }, 0);
+						}
+					}
+					Kit->PlumePast(Now, Id, Spot, Velocity, Power, EyeAt, bFunnelsAtOnce, Way);
 					FunnelTrails.Add(Id);
 				}
 				Funnels.Add(Id);

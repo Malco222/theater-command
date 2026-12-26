@@ -817,8 +817,11 @@ namespace TheaterFx
 		 * leap of a few seconds the smoke she let go meanwhile is laid; after a longer one, or on a funnel just started, all
 		 * that hangs behind a ship who has steamed so for as long as it lasts, and what the funnel had in the air goes.
 		 * Eye: where she is seen from now (a far ship's puffs are laid fewer and bigger). bAtOnce: there in the next picture
-		 * (behind a cut), else come into sight as PlumeGone's goes out of it. */
-		void PlumePast(double Now, int Id, const Vec& At, const Vec& Carry, double Power, const Vec& Eye, bool bAtOnce);
+		 * (behind a cut), else come into sight as PlumeGone's goes out of it. Way: where the funnel was before, the oldest first,
+		 * and how hard she steamed there: the smoke hangs along it, round the turn she made. Without it, and before its first,
+		 * she came straight on. */
+		struct Been { double T = 0.0; Vec At; double Power = 0.0; };
+		void PlumePast(double Now, int Id, const Vec& At, const Vec& Carry, double Power, const Vec& Eye, bool bAtOnce, const std::vector<Been>& Way = {});
 		/** A funnel's trail stopped and its smoke taken away, at once or over a few seconds. TrailStop leaves it to drift, as
 		 * it should where her fires are out; where she steams on, the end it leaves hangs by itself in the empty air. */
 		void PlumeGone(double Now, int Id, bool bAtOnce);
