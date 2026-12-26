@@ -803,7 +803,8 @@ namespace TheaterFx
 		/** That fire's crew puts it out (the recipe's fire.put_out; no such row, or no fire burning under that number:
 		 * nothing). Over Over seconds (0 or less: the row's own) its flames are eaten back from the edges to its seat,
 		 * lower and sputtering, never thinner. How "water" (a ship's hoses): a surge of white steam at the seat for the
-		 * first seconds; "extinguisher" (a tank's crew): a brief pale puff. Its smoke turns from black through grey to
+		 * first seconds; "extinguisher" (a tank's crew): a brief pale puff; "sea" (the sea came over it with her deck): the
+		 * steam, and then nothing: no embers, its smoke cut off in some seconds. Its smoke turns from black through grey to
 		 * grey-white, thins to a wisp and is gone in about a minute; red embers glow where it burned for some seconds
 		 * after the last flame. A big fire's own column burns on only while another of its fires does. */
 		void BurnOut(double Now, int Id, double Over = 0.0, const char* How = "water");

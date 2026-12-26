@@ -14810,6 +14810,8 @@ namespace TheaterFx
 		// ship, as the water hits, a short surge of white steam at the seat; on a tank the crew's extinguisher gives a
 		// brief pale puff. The smoke goes from black through grey to grey-white over 10 to 30 s, a thin wisp hangs on
 		// to about a minute, and red embers glow for 10 to 20 s after the last flame. Its own dice, by the fire's seed)
+		// ("sea": the sea itself came over it as the ship went down. Steam bursts from it, and that is all: nothing glows on
+		// under water, and its smoke is cut off within sea_gone_s. As "water" it left a red glow afloat where the deck had been)
 		const std::string P = "fire.put_out.";
 		if (Id < 0 || !Has(P + "gone_s"))
 		{
@@ -14824,7 +14826,7 @@ namespace TheaterFx
 			}
 			Dice D(S.Seed * 0x9E3779B97F4A7C15ull ^ 0x0D7ull);
 			const size_t LaidFrom = Bits.size(); // (on a moving ship, BurnMove: its puff is born at the seat as it moves, its embers lie on her)
-			const bool bWater = !(How && std::string(How) == "extinguisher");
+			const bool bWater = !(How && std::string(How) == "extinguisher"), bSea = How && std::string(How) == "sea";
 			const double Over = OverIn > 0.0 ? Safe(OverIn, 0.5, 300.0, 8.0) : Safe(Range(P + "over_s", 6.0, 12.0).Pick(D), 0.5, 300.0, 8.0);
 			S.OutAt = Now;
 			S.OutOver = Over;
@@ -14832,6 +14834,11 @@ namespace TheaterFx
 			S.OutPale = Safe(Range(P + "pale_s", 10.0, 30.0).Pick(D), 1.0, 600.0, 20.0);
 			S.End = std::max(S.Flames + 1.0, Now + std::max(S.OutPale + 1.0, Safe(Num(P + "gone_s", 60.0), 2.0, 3600.0, 60.0)));
 			S.OutSurge = bWater ? Safe(Range(P + "surge_s", 2.0, 5.0).Pick(D), 0.0, 60.0, 3.0) : 0.0;
+			if (bSea)
+			{
+				S.OutPale = Over;
+				S.End = std::max(S.Flames + 1.0, Now + Safe(Num(P + "sea_gone_s", 6.0), 2.0, 60.0, 6.0));
+			}
 			S.NextSteam = Now;
 			S.Vent = SteamRowOf("surge");
 			const double Across = std::min(S.Across, 2000.0);
@@ -14876,7 +14883,7 @@ namespace TheaterFx
 			const Rgb EmberCol = Picture(P + "ember", Rgb::FromPicture(255, 150, 62)), EmberOld = Picture(P + "ember_old", Rgb::FromPicture(176, 52, 20));
 			const Rgb GlowCol = Picture(P + "glow", Rgb::FromPicture(168, 62, 24));
 			const double GlowAlpha = Safe(Num(P + "glow_alpha", 0.4), 0.0, 1.0, 0.4);
-			const double EmbersFrom = Now + 0.3 * Over, EmbersTo = S.Flames + EmbersFor;
+			const double EmbersFrom = Now + 0.3 * Over, EmbersTo = bSea ? EmbersFrom : S.Flames + EmbersFor;
 			if (EmbersTo > EmbersFrom + 0.5 && GlowAlpha > 0.0)
 			{
 				for (int I = 0; I < 2; ++I)
