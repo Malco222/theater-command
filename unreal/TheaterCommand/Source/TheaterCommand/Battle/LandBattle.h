@@ -601,6 +601,12 @@ private:
 	 * field was made, or where the field has no corn. */
 	TArray<int32> BladesCornCopies, BladesCornWhole, BladesCornLean;
 	int32 CornWholeTris = 0, CornLeanTris = 0;
+	/** (Speed, tc.Speed.LeavesNear, Battle/LandLeavesNear.h) The same for the clutter kinds that are folded leaves and
+	 * stalks and nothing else (the beet's row): the kinds, the switch as last acted on, a row's triangles whole and lean,
+	 * when it last told the log. Empty and 0 with that switch off as the field was made. */
+	TArray<int32> LeavesNearKinds;
+	int32 LeavesNearAsked = 0, LeavesWholeTris = 0, LeavesLeanTris = 0;
+	double LeavesNearSaidAt = -1.0e9;
 	TSharedPtr<LandCarpet::Squares> Carpet;
 	/** The corn drawn stalk by stalk round the lens (the art director's cut 4, fix 4): whether the stalks' meshes were
 	 * made (StalkInk), and whether the eye is low enough for them now (they are shown, and the bundles cleared within
