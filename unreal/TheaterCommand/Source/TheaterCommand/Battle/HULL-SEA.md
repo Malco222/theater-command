@@ -152,6 +152,11 @@ wherever it comes over her, whiter the faster she goes, heaves there, and leaves
   over the sea and some way off: one that looks down on the foam, or stands within some 10 to 30 m of it, would see each as what it is, a
   gray square with a ruled foot, so there they fade out, and near by the foot of each fades into the foam it stands in. The new sea has
   only the heaves of the net.
+- Most run on for a while, at 15 to 20 knots at first, and many go round as they do. The bow wave of a ship's wake (`FleetWake`) is an
+  upright ship's, so `SeaShow` lets it fall away as she leans or breaks (`ShipOut::Wake`), and she cut through bare water. In its place
+  what of her skin faces ahead (`Skin::FacesAhead`, `FacesUp`: her bows, a wall, a deck that goes under, the open end where she broke)
+  pushes white water before it wherever it now meets the sea, by the square of her way (`Pushes`) and as much as that bow wave is gone
+  (`Bares`). The net turns with her in steps of about six degrees (`Swing`), and what lies on it stays where it is on the sea.
 - The air battles have it with `flyHullSea`.
 - In the cloud 0.15 to 0.25 ms a step for a cruiser or a battleship, on whatever cores are free where there is more than one. Not
   measured on the Mac. The log: `Sea battle: the sea closes in torn white water over a ship that goes down`.
@@ -160,9 +165,10 @@ wherever it comes over her, whiter the faster she goes, heaves there, and leaves
   begun to sink; foam that jumps from place to place; a square edge to it; tongues that stand still, or gray ones.
 
 Traps: the net has to follow a ship that still has way on by whole points, with its edge left bare, or the edge shows as a line of foam
-(`Follow`). Seen for the first time she gets the foam that the last five seconds would have made, but never more than she has been
-going down, or a white band pops up at the moment she is lost (`Been`). Without the slow and the quick unevenness (`Surge`, `Finer`) the
-white is a chalk line drawn round her.
+(`Follow`), and foam she leaves behind has to thin out before that edge, or it ends in a line (`Hem`). A net laid along her heading once
+and for all loses her bow and her stern as she turns: at 36 degrees both stood in bare water. Seen for the first time she gets the foam
+that the last five seconds would have made, but never more than she has been going down, or a white band pops up at the moment she is lost
+(`Been`). Without the slow and the quick unevenness (`Surge`, `Finer`) the white is a chalk line drawn round her.
 
 ## Ships under an air battle
 

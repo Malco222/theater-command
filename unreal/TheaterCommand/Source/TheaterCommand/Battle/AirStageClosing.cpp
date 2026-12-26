@@ -89,7 +89,7 @@ void AAirStage::StepClosing(double Now)
 	{
 		FStageClosing::FHers* Hers = nullptr;
 		SeaClosing::Pose Lies;
-		double Been = 0.0;
+		double Been = 0.0, Bare = 0.0;
 	};
 	TArray<FTask, TInlineAllocator<8>> Tasks;
 	for (int32 K = 0; K < Near.Num() && Tasks.Num() < Most; ++K)
@@ -135,6 +135,7 @@ void AAirStage::StepClosing(double Now)
 		FTask& Task = Tasks.AddDefaulted_GetRef();
 		Task.Hers = Hers.Get();
 		Task.Been = Now - Ship.SunkAt;
+		Task.Bare = SeaClosing::Bares(TCHAR_TO_UTF8(*Ship.How), Task.Been);
 		Task.Lies.Rest = Lie(*Ship.Hull);
 		Task.Lies.Fore = Ship.Fore ? Lie(*Ship.Fore) : Task.Lies.Rest;
 		Task.Lies.bBroken = Ship.Fore != nullptr;
@@ -154,7 +155,7 @@ void AAirStage::StepClosing(double Now)
 	ParallelFor(Tasks.Num(), [&Tasks, Now](int32 K)
 	{
 		const FTask& Task = Tasks[K];
-		Task.Hers->Water.Step(Now, Task.Hers->Skin, Task.Lies, Task.Been);
+		Task.Hers->Water.Step(Now, Task.Hers->Skin, Task.Lies, Task.Been, Task.Bare);
 	}, Tasks.Num() > 1 ? EParallelForFlags::Unbalanced : EParallelForFlags::ForceSingleThread);
 }
 
