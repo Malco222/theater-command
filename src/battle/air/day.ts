@@ -100,7 +100,7 @@ export function cloudWords(place: string, month: number, d: DayCloud, raid: bool
   const then = d.eighths === 8 && d.find >= 1.1 ? '.'
     : d.find >= 1.1
       ? raid
-        ? thick ? ': there are gaps enough for the defence to find the bombers, and for the bomb aimers to see their aiming point.' : ': the defence will find the bombers easily, and the bomb aimers will see their aiming point.'
+        ? thick ? ': there are gaps enough for the defense to find the bombers, and for the bomb aimers to see their aiming point.' : ': the defense will find the bombers easily, and the bomb aimers will see their aiming point.'
         : thick ? ': there are gaps enough for the fighters to find each other.' : ': the fighters will find each other easily.'
       : d.find <= 0.9
         ? raid

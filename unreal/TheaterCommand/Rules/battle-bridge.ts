@@ -138,7 +138,8 @@
 //                                   battle in the air (row flyFullRaid).
 //   TC.airKinds([kinds])         -> { kinds }: release 2's further kinds of air battle, each behind its own switch, all
 //                                   off until switched on here (src/battle/air/ticket.ts MORE_KINDS; today 'ground', a
-//                                   raid on troops, and 'night', a night raid: its own words below). With a list, those kinds are offered from then on (an empty list
+//                                   raid on troops, 'night', a night raid (its own words below), and 'fleet' and
+//                                   'harbour', strikes on ships: a fleet's place.lat and lon say where its sea lies). With a list, those kinds are offered from then on (an empty list
 //                                   switches them all off); with none, it only answers which are on. A raid on troops
 //                                   carries its troops on the ticket (place.marks) and each view (marks: { fire, cut,
 //                                   pieces }, the pieces changed since the view before); its events 'air:mark-hit' and
@@ -463,8 +464,7 @@
 // Why an army broke (b496(2)): a large army breaks worn across its whole line, 13 in 100 of its power lost attacking,
 // 18 defending, while every block's card may still read Steady, so the field gives the numbers for the words that say
 // why. The words are the UI director's, and the field speaks them already: the 'broken' event's text is the break line
-// ("Your army is spent: it has lost about 13% of its men along the whole line, more than it could stand, though
-// every part of it was still steady."; worn out, the battle ends how 'spent', half of it running,
+// ("Your army can take no more: it has lost more men than it can stand, though none of its units have run."; worn out, the battle ends how 'spent', half of it running,
 // 'rout': the land playtest's ODDS-10, billed alike), the player's own 'nearBreak' text is the warning by what
 // drives his bar, and after a rout over.lines[1] is the break line in the past, so the strength line is lines[2] and
 // pursuit goes after it. The bar's hover: "When a bar fills, that army breaks and leaves the field. It fills with the

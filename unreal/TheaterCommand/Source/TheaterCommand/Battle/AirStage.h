@@ -109,7 +109,7 @@ public:
 	AAirStage();
 
 	/**
-	 * Builds the stage. Key: "oahu" or "midway". Aim: the raid's aim in stage metres (stages.ts aim). Turn: the
+	 * Builds the stage. Key: "oahu" or "midway", or "sea" (SetOpenSun). Aim: the raid's aim in stage metres (stages.ts aim). Turn: the
 	 * ticket's turn, radians counter-clockwise. Target: the board's target in board metres. Effects: the scene's
 	 * battle effects, for the hits and the fires (not owned; null for none). False, with a warning, if the stage's
 	 * file is missing or unreadable. Raised again (another battle), it first takes down the stage and ships it put up.
@@ -117,6 +117,12 @@ public:
 	 */
 	bool Raise(const FString& Key, const FVector2D& Aim, double Turn, const FVector2D& Target, double InUnitsPerMetre, FBattleEffects* InEffects);
 
+	/**
+	 * (AIR-SCENE.md item 215) The sun over the open sea that Raise puts up for the key "sea": an air battle's strike on a
+	 * fleet wherever the campaign has it, Midway's sea with no island and no stage file. Before Raise; in degrees, its
+	 * bearing clockwise from the board's north and its height.
+	 */
+	void SetOpenSun(double Bearing, double Height);
 	/**
 	 * The open sea alone, for a fleet action (ASeaBattle): no stage file and no land, the sea's grid round Middle (board
 	 * metres), the sun where the scene puts it (degrees: its bearing clockwise from north, and its height). The board

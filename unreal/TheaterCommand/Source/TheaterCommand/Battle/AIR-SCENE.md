@@ -5356,3 +5356,17 @@ with what they send (nothing of it is in any recording today, so every golden st
    Tests: air_roam_test (every raid three times: without it, with it, and with his hand on the mouse now and then; every other film begins when and with whom it does without it), and the scene's side from its source. Look for, on the Mac: Bremen
    from the first fight on, the mouse left alone for two minutes, then moved: the cuts, the fighters going through the bombers, his own camera back at once. Wrong: a hitch at a cut, a far shape seen close up, an aircraft through the lens, a shot
    that goes on with an empty sky, a cut while he has the mouse in his hand.
+215. **Strikes on ships, flown by the player anywhere at sea** (release 2, 26 December 2026; the owner, 24 November: "i want every air battle playable"; the row "flyShips", "Fly strikes on ships yourself", on in release 2's list by the
+   battle thread's own choice that night on the coordinator's word, not the owner's own pick; only if it looks right and battles stay smooth on the MacBook Air).
+   The rules for a strike on ships are ruling 238's and drove the set pieces only: from the campaign neither a fleet at sea nor a harbor was offered, and the scene had ships over Pearl Harbor's and Midway's stages alone (with no stage no ship is
+   drawn at all). With the row on, FLY IT YOURSELF stands on the raid card of a strike on a fleet:
+   - **the open sea** (AAirStage, key "sea"): the board's reader names it where a fleet's strike has ships and no stage (AirFeed). It is Midway's sea as the strike on the carriers has it, with no island and no file (ReadStage), so the ships, their
+     crews, guns, wakes, fires and flags are all as there. The sun stands where it does at that latitude in that month at half past noon (place.lat, SetOpenSun), kept between 18 and 68 degrees up, the two suns this water was painted under;
+   - **harbors** only where there is a stage to moor the ships at, Pearl Harbor and Midway; over any other the card says that the staff flies it;
+   - a "fleet" of over a hundred escorts strung out over an ocean (the Western Approaches: 255 to 344) stays with the staff, and the card says why (ticket.ts STRIKE_MOST);
+   - land fighters that wait on a far shore's fields are not drawn until they are up, and there is no take-off shot: no land is drawn there.
+   The ships he sees go down are gone from the enemy's fleet, to the ship. Off: -TheaterAirNoRuleShips; for a run: -TheaterAirRuleShips. Off, every strike goes to the staff as before. TC_REBUILD: nothing; a new rules bundle.
+   The log: "Air battle: a strike on a fleet at sea ("Fly strikes on ships yourself", flyShips): the open sea, latitude ..., the sun ... degrees up." and "Stage: sea raised, ...".
+   Replays: -TheaterAirBattle=../../../Tools/air_show/data/strikes/atlantic (32 ships; torpedo planes and dive bombers off carriers) and .../strikes/black-sea (64 ships, 450 bombers from land: **the one to time**, Midway has 20 ships).
+   Tests: tests/air-strikes-flown.test.ts, air-strikes-flown-pacific.test.ts; air_ship_film_test over the Atlantic's (a torpedo run and a dive filmed). Look for: the fleet in its ring on open water, wakes, its guns opening as the raid comes in, a sea
+   lit from one side. Wrong: an empty sea, a ship on dry land, aircraft standing on the water far off, a dark sea or one white with glare.

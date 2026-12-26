@@ -473,7 +473,7 @@ namespace AirDesk
 		// a raid cuts 4% of an army's organisation at most)
 		if (OnTroops())
 		{
-			Out.Chance += std::string(" \xC2\xB7 ") + (ColumnTheirs() ? "their" : "your") + " column's organisation cut by " + Tenths(MarksCutNow) + " so far";
+			Out.Chance += std::string(" \xC2\xB7 ") + (ColumnTheirs() ? "their" : "your") + " column's organization cut by " + Tenths(MarksCutNow) + " so far";
 		}
 		// The tug-of-war bar (it took the place of the strength fill and its start mark: the UI director, 14:47Z).
 		KnotShown = KnotEase(KnotShown, KnotOf(H, MyIndex, Winner()), Real);
@@ -2828,6 +2828,8 @@ namespace AirDesk
 		// facing: toward the target), no more aircraft than they are; or, the view holding none of the defence (the
 		// raider's), from the board's waiting start nearest the target, toward the target, a whole squadron. Never with one
 		// of the defence's fighters seen in the air.
+		// (Over the open sea there is no such shot: the field is a far shore's, and no land is drawn there.)
+		if (Board.StageKey == "sea") return false;
 		double FieldX = 0.0, FieldY = 0.0;
 		int Count = 0;
 		if (Waits && !bDefenceUp)

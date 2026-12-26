@@ -285,6 +285,20 @@ namespace LandMoments
 		}
 	}
 
+	bool Book::OnlyGuns(const LandFeed::Recording& Rec, double Battle)
+	{
+		// (over the last seconds, not this very one: between two salvos the word would come and go)
+		for (size_t K = Rec.Views.size(); K-- > 0 && Rec.Views[K].T > Battle - Lull;)
+		{
+			if (Rec.Views[K].T > Battle) continue;
+			for (const LandFeed::Unit& U : Rec.Views[K].Units)
+			{
+				if (U.bKnown && U.Engaged >= 0 && FiresFromFar(Rec, U.Id)) return true;
+			}
+		}
+		return false;
+	}
+
 	bool Book::IsQuiet(const LandFeed::Recording& Rec, double Battle) const
 	{
 		if (!Rec.bLive || Rec.Me < 0 || Rec.bSetup || Rec.After > 0 || (Rec.bOver && Battle >= Rec.End - Soon)) return false;
