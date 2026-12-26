@@ -17,7 +17,8 @@
 // order to an army. With the switch off, or without war meetings and messages, nothing is read or written.
 
 import type { AllyLetter, Game, PledgeTerm } from './types';
-import { atWar, fieldArmy, headline, newsName } from './game';
+import { allied, atWar, fieldArmy, headline, newsName } from './game';
+import { fieldCtrl } from './siege';
 import { patronOf } from './world';
 import { atOnce, friendNeed, tiedRead } from './opening';
 import { KEEP_REPORTS } from './save';
@@ -166,14 +167,20 @@ function inReach(g: Game, me: string, id: number, most: number): number {
 }
 
 /** What an ally in need would have him do: his troops beside its own where it is weakest, an attack that takes weight off it, or goods. */
-function askOf(g: Game, nat: string, need: number): PledgeTerm | null {
-  const out: { x: PledgeTerm; v: number }[] = [], me = g.human!;
-  for (const x of wantsOfYou(g, nat)) out.push({ x, v: offerWorth(g, nat, x) + (x.kind === 'strike' ? 1.5 : 0) });
+function askOf(g: Game, nat: string, need: number, sure = false): PledgeTerm | null {
+  const out: { x: PledgeTerm; v: number }[] = [], me = g.human!, wants = wantsOfYou(g, nat);
+  // (`sure`: after a call the war overtook, what no month's fighting can overtake.)
+  const goods = sure ? wants.find((x) => x.kind === 'goods') : undefined;
+  if (goods) return goods;
+  for (const x of wants) out.push({ x, v: offerWorth(g, nat, x) + (x.kind === 'strike' ? 1.5 : 0) });
   for (const T of threatsTo(g, nat).slice(0, 3)) {
     // (Only troops the roads bring there in the time: a call that named a place over the sea asked Britain for two corps at
     // Kanchow in two months, ten months' march from the nearest. An ally out of his army's reach asks for an attack or for goods.)
     const n = inReach(g, me, T.at, 2);
     if (n < 1) continue;
+    // (Nor where the enemy already stands on the ground: Germany called Hungary to Leningrad with the Soviets inside it, and
+    // the letter was overtaken on the day it came.)
+    if (!allied(g, nat, fieldCtrl(g, g.regions[T.at]))) continue;
     // (Two months from the day the letter lies on his table: his corps have a way to go.)
     const x: PledgeTerm = { kind: 'lend', at: T.at, n, by: g.turn + 3 };
     out.push({ x, v: offerWorth(g, nat, x) + need * 2 });
@@ -208,10 +215,11 @@ export function callMonth(g: Game): boolean {
   }
   for (const { nat, need } of minded) {
     if (need < C.calm) break;
-    const ask = askOf(g, nat, need);
+    const ask = askOf(g, nat, need, !!B.back);
     if (!ask) continue;
     const turn = g.turn + 1;
     B.called = g.turn;
+    delete B.back;
     put(g, { id: council(g).next++, nat, turn, until: turn + C.wait, asks: [ask], gives: [], call: Math.max(1, Math.round(need * 100)) });
     return true;
   }
@@ -254,6 +262,18 @@ export function answerCall(g: Game, l: AllyLetter, yes: boolean): string {
   const x = l.asks[0];
   B.pledges.push({ ...write(g, me, l.nat, B.next++, x), call: 1 });
   return `You give your word. ${who} counts on you.`;
+}
+/**
+ * A call the war overtook, and the ally took back (meeting.ts askGone): it is no call made. The ally writes again as soon
+ * as it needs him, without the months that lie between two calls, and what was shrugged off before it counts no more.
+ */
+export function callBack(g: Game): void {
+  const B = nameBook(g);
+  if (B.called !== undefined) B.called = g.turn - NAME.calls.gap;
+  delete B.shrugged;
+  // (And its next call asks for goods where he has any to send: a pretend Hungary's second call, for troops at Leningrad, was
+  // overtaken like its first before Hungary had read it.)
+  B.back = 1;
 }
 /** A call he left unanswered. */
 export function callLapsed(g: Game, l: AllyLetter): void {

@@ -13,7 +13,7 @@ import { DIPLOMACY, majorsOf } from '../../../src/campaign/diplomacy';
 import { allied, atWar, bloc, fieldArmy } from '../../../src/campaign/game';
 import * as N from '../../../src/campaign/goodname';
 import { LEAGUE, pathOptions } from '../../../src/campaign/league';
-import { faithIn, foesWith, monthName } from '../../../src/campaign/meeting';
+import { askGone, faithIn, foesWith, monthName } from '../../../src/campaign/meeting';
 import { leaderOf } from '../../../src/campaign/noscript';
 import * as R from '../../../src/campaign/ownroad';
 import { orderPath } from '../../../src/campaign/turn';
@@ -133,7 +133,7 @@ function partOf(g: Game): NamePart | null {
   const idle = B?.idle ?? 0, steady = B?.steady ?? 0;
   // (A call that waits for his answer, and a word he gave to one, come before the staff's reckoning: the page read "your
   // allies do not mind" beside the letter of one that did. A shrug counts only while it is the last thing an ally said.)
-  const waits = [...new Set((g.council?.letters ?? []).filter((l) => l.call).map((l) => bare(g, l.nat)))];
+  const waits = [...new Set((g.council?.letters ?? []).filter((l) => l.call && !askGone(g, l)).map((l) => bare(g, l.nat)))];
   const given = [...new Set((g.council?.pledges ?? []).filter((v) => v.call && v.by === g.human && !v.end).map((v) => bare(g, v.to)))];
   const shrug = B?.shrugged !== undefined && (B.called === undefined || B.shrugged > B.called);
   const note = waits.length ? `${listed(waits)} ${waits.length === 1 ? 'has' : 'have'} called on you. The letter lies under LETTERS AND PROMISES. No answer at all is the worst answer.`

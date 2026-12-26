@@ -403,6 +403,8 @@ function letters(g: Game): TableLetter[] {
   return (g.council?.letters ?? []).map((l) => {
     // (What his own staff makes of the attack or landing it asks for, on the button that gives his word: meeting.ts staffOn.)
     const staff = M.staffOn(g, l), yes = (words: string): string => (staff ? `${words} ${staff}` : words);
+    // (A letter the war has overtaken, meeting.ts askGone: it says so itself, and can only be put away.)
+    if (M.askGone(g, l)) return { id: l.id, nat: l.nat, name: bare(g, l.nat), text: M.letterWords(g, l), buttons: [btn('PUT IT AWAY', `table:letter:${l.id}:0`, 'It takes the letter back. Nothing is held against you.')] };
     return {
       id: l.id, nat: l.nat, name: bare(g, l.nat), text: M.letterWords(g, l),
       // (An ally that calls on a player who has gone quiet: a yes is a promise like any other; a no is remembered, and so is no answer at all. allycalls.ts.)
@@ -624,7 +626,7 @@ export function tableRow(g: Game): { k: string; t: string; tip: string } | null 
   if (!M.meetingOn(g) || g.human === null) return null;
   const l = g.council?.letters?.[0], m = T.meetingNow(g);
   if (m) return { k: 'page:table:meet', t: 'YOUR ALLIES ARE AT THE TABLE', tip: 'You left the meeting before anybody shook hands. They wait until the month ends.' };
-  if (l?.call) return { k: 'page:table:book', t: `${bare(g, l.nat).toUpperCase()} CALLS ON YOU`, tip: `"${M.letterWords(g, l)}" A press opens the letter. No answer at all is the worst answer.` };
+  if (l?.call && !M.askGone(g, l)) return { k: 'page:table:book', t: `${bare(g, l.nat).toUpperCase()} CALLS ON YOU`, tip: `"${M.letterWords(g, l)}" A press opens the letter. No answer at all is the worst answer.` };
   if (l) return { k: 'page:table:book', t: `${bare(g, l.nat).toUpperCase()} WRITES TO YOU`, tip: `"${M.letterWords(g, l)}" A press opens the letter.` };
   const v = M.openPledges(g, g.human).find((x) => x.kind === 'ground' && g.regions[x.at!].ctrl === g.human);
   return v ? { k: 'page:table:book', t: `YOU OWE ${bare(g, v.to).toUpperCase()} ${at(g, v.at!).toUpperCase()}`, tip: `You promised it. Hand it over by ${M.monthName(v.last)}, or your word is broken.` } : null;
