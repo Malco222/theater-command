@@ -346,10 +346,11 @@ function hungryAt(g: Game, me: string, r: Region, x: GoodAttack | null): GoodAtt
  * The attacks worth making as the front stands, the sure ones first and the best chance first; nothing when it is not his
  * month, and outside the grand campaign. An enemy province stands here once, a town he besieges once.
  *
- * `on`: only what the list says of this country's ground is wanted (moves-around.ts asks it of each neighbour in turn). Its
- * rows are the ones the whole list has; attacks elsewhere are read only where they would take a corps from one of them.
+ * `on`: only what the list says of this ground is wanted, one neighbour's (moves-around.ts asks it of each in turn) or the one
+ * place whose button was pressed. Its rows are the ones the whole list has; attacks elsewhere are read only where they would
+ * take a corps from one of them.
  */
-export function attacksNow(g: Game, seen: Uint8Array = sightOf(g, g.human), on: string | null = null): GoodAttack[] {
+export function attacksNow(g: Game, seen: Uint8Array = sightOf(g, g.human), on: ((r: Region) => boolean) | null = null): GoodAttack[] {
   const me = g.human;
   if (g.flags.open !== 1 || !me || !g.nations[me]?.atWar.length) return [];
   ensureSupply(g);
@@ -396,9 +397,9 @@ export function attacksNow(g: Game, seen: Uint8Array = sightOf(g, g.human), on: 
   return out.some((x) => x.vow) ? out.sort((p, q) => rank(p) - rank(q)) : out;
 }
 
-/** Of these places to attack, those on the ground of `on` and those that could take a corps from one of them, however long the chain of armies between. */
-function sharing<T extends { r: Region; with: Corps[] }>(goals: T[], on: string): T[] {
-  const kin = new Set(goals.filter((x) => x.r.ctrl === on)), corps = new Set<Corps>();
+/** Of these places to attack, those on the ground `on` names and those that could take a corps from one of them, however long the chain of armies between. */
+function sharing<T extends { r: Region; with: Corps[] }>(goals: T[], on: (r: Region) => boolean): T[] {
+  const kin = new Set(goals.filter((x) => on(x.r))), corps = new Set<Corps>();
   for (const x of kin) {
     for (const c of x.with) corps.add(c);
     for (const y of goals) if (!kin.has(y) && y.with.some((c) => corps.has(c))) kin.add(y);

@@ -145,16 +145,18 @@ describe('a front that has stood still for months', () => {
 
   // (Speed, 26 December 2026: each neighbour is asked about by itself, on a copy of the war, and the rest of a long front was
   // read each time. An army that could go either way still chooses as it does on the whole list.)
-  it('reads of one country what the whole list says of it', () => {
+  // The button of one attack reads its own place the same way.
+  it('reads of one country, or of one place, what the whole list says of it', () => {
     const save = (name: string): Game => loadGame(readFileSync(new URL(`../unreal/TheaterCommand/Tools/map_feel/${name}.save.json`, import.meta.url), 'utf8') as string)!;
     let rows = 0, spared = 0;
     for (const g of [save('feel4-ger-dec1941'), save('feel7-ger-sep1940'), save('feel3-sov-dec1941')]) {
       const whole = attacksNow(g), of = (l: GoodAttack[], nat: string): GoodAttack[] => l.filter((x) => g.regions[x.at].ctrl === nat);
       for (const nat of g.nations[g.human!].atWar) {
-        const some = looking(g, () => attacksNow(g, undefined, nat));
+        const some = looking(g, () => attacksNow(g, undefined, (r) => r.ctrl === nat));
         expect(of(some, nat)).toEqual(of(whole, nat));
         rows += of(some, nat).length; spared += whole.length - some.length;
       }
+      for (const x of whole) expect(looking(g, () => attacksNow(g, undefined, (r) => r.id === x.at)).filter((y) => y.at === x.at)).toEqual(whole.filter((y) => y.at === x.at));
     }
     expect(rows).toBeGreaterThan(8);
     expect(spared).toBeGreaterThan(0);

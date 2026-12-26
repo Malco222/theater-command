@@ -79,7 +79,7 @@ export function waysRound(s: Game, ifWar: (on: string, of: Game) => Game | null)
     if (!own.some((r) => r.nb.some((j) => mine.has(j))) || !own.some((r) => r.nb.some((j) => faced.has(s.regions[j].ctrl) && !before.has(j)))) continue;
     const war = ifWar(nat, today), free = war && unheld(war);
     // (One look at that war, as the page has one at his own: look.ts.)
-    const best = free && looking(free, () => attacksNow(free, undefined, nat)).find((x) => x.what === 'attack' && x.sure && s.regions[x.at].ctrl === nat);
+    const best = free && looking(free, () => attacksNow(free, undefined, (r) => r.ctrl === nat)).find((x) => x.what === 'attack' && x.sure && s.regions[x.at].ctrl === nat);
     if (!best) continue;
     // (By land from the place it takes, over that country's own ground: the Dutch in Guiana are beside France, those in Brabant are not.)
     const over = new Set([best.at]), beyond = new Set<number>();
