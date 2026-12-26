@@ -1415,6 +1415,12 @@ private:
 	bool MakeBoats(FTheaterFight& Now, double Until); // (true once all of them are there)
 	void MoveBoats(FTheaterFight& Now, double Time, double Grown);
 	void DrawBoats(const FTheaterFight& Now, const FRaidBrush& Brush, double Time, const FVector& Turned) const;
+	void FindEscort(FTheaterFight& Now, double Edge, double Middle, double Wide, bool bTheirs) const; // (tc.Map.TrueFightShip: the destroyer that fires over the boats)
+	bool MakeEscort(FTheaterFight& Now); // (true once she is there, or there is none)
+	/** She as she lies at a moment: her middle, and the way her bows, her right hand and her masts point. How large she still is, 0 to 1. */
+	double EscortLies(const FTheaterFight& Now, double Time, bool bRides, FVector& OutAt, FVector& OutFront, FVector& OutSide, FVector& OutUp) const;
+	void MoveEscort(FTheaterFight& Now, double Time, double Grown);
+	void DrawEscort(const FTheaterFight& Now, const FRaidBrush& Brush, double Time, const FVector& Turned) const;
 	/** Shells on a place where nobody is seen to go forward. */
 	bool StageBarrage(int32 RegionId, const FVector& Where);
 	/** The map is being shown the result: those who took the ground march on from where the fight has them. */

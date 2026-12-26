@@ -52,7 +52,7 @@ struct FTheaterFight
 	double Asked = 0.0;    // the world's seconds as it was staged
 	double Began = 0.0;    // and as its first gun fires
 	double Skips = 0.0;    // so far on it is as it is first seen
-	double Heard = -1.0, LastBang = -9.0, LastShot = -9.0; // how far it has been heard, and when the last shell and the last gun were
+	double Heard = -1.0, LastBang = -9.0, LastShot = -9.0, LastSalvo = -9.0; // how far it has been heard, and when the last shell, the last gun and the destroyer's last salvo were
 	double Joint = 1.0;    // how much larger than life both sides are ever drawn while they fight
 	bool bReady = false;   // every figure is made, and the clock runs
 	bool bTold = false;    // the map has been shown its result
@@ -108,6 +108,20 @@ struct FTheaterFight
 	};
 	TArray<FCraft> Boats; // one for each of the plan's boats
 	int32 BoatsMade = 0;
+
+	/** The destroyer off the beach (the plan's Escort), her guns turned to it. Of her own model: her bows toward -X, her right hand at -Y, metres. */
+	struct FShip
+	{
+		TWeakObjectPtr<UProceduralMeshComponent> Mesh;
+		FString Nation;
+		TArray<FVector> Funnels, Muzzles;
+		TArray<double> Lags;   // each muzzle's turret fires so long after the first of its salvo
+		TArray<bool> Astern;   // and is one of those abaft her bridge: these and the others fire by turns
+		double Scale = 0.3, Long = 115.0, Beam = 11.0; // (Scale: a metre of hers in the army's)
+		double Metre = 0.0, Sea = 0.0; // the army's metre as she is drawn now; and how high the water stands there
+		bool bMade = false, bShown = false;
+	};
+	FShip Ship;
 	bool bAshoreHeard = false;
 
 	/** One of the tanks' shots, once it is fired: smoke stands where it was made, whoever made it drives on or is the map's own again. */

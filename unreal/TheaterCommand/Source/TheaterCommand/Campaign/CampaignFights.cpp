@@ -609,6 +609,8 @@ void ACampaignMapActor::DropFight(FTheaterFight& Gone)
 		if (UProceduralMeshComponent* Ramp = Craft.Ramp.Get()) { Ramp->DestroyComponent(); }
 	}
 	Gone.Boats.Reset();
+	if (UProceduralMeshComponent* Mesh = Gone.Ship.Mesh.Get()) { Mesh->DestroyComponent(); }
+	Gone.Ship.Mesh.Reset();
 	if (!Gone.bHomeAgain)
 	{
 		Gone.bHomeAgain = true;
@@ -872,7 +874,7 @@ void ACampaignMapActor::MakeFight(FTheaterFight& Now)
 		}
 		Now.Bodies[Now.Made].Mesh = StandHidden(Alone);
 	}
-	if (Now.Made < Now.Bodies.Num() || !MakeBoats(Now, Until))
+	if (Now.Made < Now.Bodies.Num() || !MakeBoats(Now, Until) || !MakeEscort(Now))
 	{
 		return;
 	}
@@ -895,6 +897,7 @@ void ACampaignMapActor::MoveFight(FTheaterFight& Now, double Time)
 	const double Eye = LastAskedDistance;
 	const double Both = TheaterMapArmies::Grown(Eye, Now.Joint), Ends = Now.Plan.Lead + Fight::Home;
 	MoveBoats(Now, Time, Both);
+	MoveEscort(Now, Time, Both);
 	for (int32 K = 0; K < Now.Bodies.Num(); ++K)
 	{
 		FTheaterFight::FBody& Body = Now.Bodies[K];
@@ -1174,6 +1177,15 @@ void ACampaignMapActor::SoundFight(FTheaterFight& Now, double Time)
 		}
 	}
 	auto IsNow = [Since, Time](double At) { return At > Since && At <= Time; };
+	// (the destroyer's own guns, deep; not every salvo, and the shells that fall with one are drowned by it)
+	for (size_t K = 0; Now.Ship.bShown && K < Plan.Escort.Fires.size(); ++K)
+	{
+		if (IsNow(Plan.Escort.Fires[K]) && Time - Now.LastSalvo > 1.9)
+		{
+			CampaignSounds::Play(this, TEXT("field_gun"), 0.40f, 0.74f + 0.05f * static_cast<float>(TheaterMapArmies::Throw(Now.Seed, static_cast<uint32>(K) + 930u)));
+			Now.LastSalvo = Now.LastBang = Time;
+		}
+	}
 	for (const Fight::FFigure& One : Plan.Figures)
 	{
 		if (One.HitAt >= 0.0 && IsNow(One.HitAt) && (Fight::IsVehicle(One.What) || One.What == EWhat::Gun) && Time < Now.Columns[0].LeftAt)
@@ -1240,7 +1252,7 @@ void ACampaignMapActor::UpdateFights()
 		if (!Now.bReady)
 		{
 			MakeFight(Now);
-			if (Now.Made < Now.Bodies.Num() || Now.BoatsMade < Now.Boats.Num())
+			if (Now.Made < Now.Bodies.Num() || Now.BoatsMade < Now.Boats.Num() || (Now.Plan.Escort.bThere && !Now.Ship.bMade))
 			{
 				continue;
 			}
@@ -1374,6 +1386,7 @@ void ACampaignMapActor::DrawFights(const FRaidBrush& Brush)
 		// ---- (over the sea) The boats: foam, what falls into the water round them, and the one that is struck. ----
 		if (Plan.Boats.size() > 0)
 		{
+			DrawEscort(Now, Brush, Time, Turned);
 			DrawBoats(Now, Brush, Time, Turned);
 			for (int32 K = 0; K < Now.Boats.Num(); ++K)
 			{
