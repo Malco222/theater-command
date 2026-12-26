@@ -33,6 +33,8 @@ public:
 	 * without the switch tells them, in the same order. The game's own thread.
 	 */
 	static void BeginRulesAhead();
+	/** Whether the campaign's pages open short, the rest behind MORE (tc.UI.ShortPages): the page's panel is then as tall as what stands on it. */
+	static bool ArePagesShort();
 	/** What BeginRulesAhead began, where no Prepare came for it (no table stood): its helper is ended. */
 	static void DropRulesAhead();
 
@@ -352,6 +354,8 @@ public:
 	/** The generals of the player's nation, and the corps that have none. */
 	FGeneralStaff Generals();
 	bool AssignGeneral(int32 GeneralId, int32 CorpsId);
+	/** Every general who waits gets the corps that suits him best; the note says who took which. */
+	bool FillPosts(FString& OutNote);
 	bool PromoteOfficer(int32 CorpsId, FString& OutName);
 	bool RelieveGeneral(int32 GeneralId);
 	bool SpendSkill(int32 GeneralId, const FString& Skill);

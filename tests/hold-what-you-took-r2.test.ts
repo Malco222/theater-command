@@ -14,7 +14,7 @@ import '../unreal/TheaterCommand/Rules/campaign-bridge';
 import { heldMonth, heldPlan } from '../unreal/TheaterCommand/Rules/moves-held';
 import { ensureSupply, fights } from '../src/campaign/game';
 import { loadGame } from '../src/campaign/save';
-import { mustHold, heldNow, takenView } from '../src/campaign/takenheld';
+import { gateOf, mustHold, heldNow, takenRow, takenView } from '../src/campaign/takenheld';
 import type { Game } from '../src/campaign/types';
 
 interface Btn { label: string; act: string; ok: boolean; tip: string }
@@ -68,5 +68,31 @@ describe('ground about to go back for want of one corps', () => {
     ensureSupply(g);
     expect(heldMonth(g)).toMatchObject({ region: SHANGHAI });
     expect([takenView(g), heldPlan(g), heldMonth(g)]).toEqual([null, [], null]);
+  });
+});
+
+// Nanking, March 1940, in another war played by hand: Shanghai and Wuhu beside it had gone back to China. The row was answered
+// with a corps next door, as it said, and a month later a Chinese corps walked into the empty city.
+describe('a town he took that lies beside enemy ground', () => {
+  /** Nanking a month from going back to its people, nobody of his in it or next door, with Shanghai beside it his or China's. */
+  function nanking(shanghai: 'JAP' | 'CHN'): Game {
+    const g = loadGame(text)!, r = g.byName['Nanking'], far = g.byName['Tientsin'];
+    for (const j of [r.id, ...r.nb]) for (const c of [...g.regions[j].units]) if (c.nat !== 'CHN') { g.regions[j].units = g.regions[j].units.filter((u) => u !== c); c.reg = far.id; far.units.push(c); }
+    g.regions[SHANGHAI].ctrl = shanghai;
+    for (const k of Object.keys(g.flags)) if (k.startsWith('th:')) delete g.flags[k];
+    g.flags[`th:${r.id}`] = 1;
+    ensureSupply(g);
+    return g;
+  }
+  it('is held from inside, and from next door where all beside it is his', () => {
+    for (const [who, gate] of [['JAP', false], ['CHN', true]] as const) {
+      const g = nanking(who), r = g.byName['Nanking'], x = takenView(g)!.bare.map((b) => b.r.id);
+      expect(x, who).toContain(r.id);
+      expect(gateOf(g, r), who).toBe(gate);
+      expect(takenRow(g)!.tip.includes('only a corps in the town itself keeps an army out'), takenRow(g)!.tip).toBe(gate);
+      const to = heldPlan(g).filter((w) => w.holds.includes(r)).map((w) => w.to);
+      expect(to.length, who).toBe(1);
+      if (gate) expect(to).toEqual([r.id]);
+    }
   });
 });

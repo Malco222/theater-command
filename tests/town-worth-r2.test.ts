@@ -259,13 +259,13 @@ describe("the staff's plan for a small purse", () => {
     expect([best.town, best.label, best.cost <= has / 100, months > 0 && months <= 3]).toEqual(['Rome', 'Market hall', true, true]);
     const plan = page().home.towns[0];
     expect(plan).toMatchObject({ region: -1, town: "The staff's plan", size: 'save for the best', best: null, more: [] });
-    expect(plan.note).toBe(`Save ${months === 1 ? 'one more month' : `${['', '', 'two', 'three'][months]} more months`} for the market hall at Rome: it pays back in ${best.back} months. The plan keeps ${Math.round(keeps * 100).toLocaleString('en-US')} in hand, about two months of upkeep and orders; BUILD on its own row orders it today out of that.`);
+    expect(plan.note).toBe(`Save ${months === 1 ? 'one more month' : `${['', '', 'two', 'three'][months]} more months`} for the market hall at Rome: price back in ${best.back} months, and ${Math.round(keeps * 100).toLocaleString('en-US')} still in hand.`);
     expect(page().sections[0]).toMatchObject({ heading: "THE STAFF'S BUILDING PLAN", rows: [{ title: 'Save for the best', lines: [plan.note], buttons: [] }] });
     expect(TC().act('home:plan:100')).toMatchObject({ ok: false, note: 'The staff has nothing to order for that now.' });
     expect((TC().save() as { text: string }).text).toBe(was);
     // Short of the price itself, the months still count what the plan keeps, and it says so beside the row's own months.
     start('ITA', price - 40);
-    expect(page().home.towns[0].note).toMatch(/^Save (one|two|three) more months? for the market hall at Rome: it pays back in \d+ months\. That leaves [\d,]+ in hand, about two months of upkeep and orders\.$/);
+    expect(page().home.towns[0].note).toMatch(/^Save (one|two|three) more months? for the market hall at Rome: price back in \d+ months, and [\d,]+ still in hand\.$/);
   });
 
   it('leaves a dearer building four months off for one he can have, and orders nothing in a town he has queued for himself', () => {

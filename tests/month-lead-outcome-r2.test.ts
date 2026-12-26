@@ -16,7 +16,7 @@
 import { describe, expect, it } from 'vitest';
 import { atWar, createGame, declareWar } from '../src/campaign/game';
 import { DIARY, diaryEntry } from '../src/campaign/diary';
-import { monthCard, monthMark, type CardRow, type MonthCard } from '../src/campaign/monthcard';
+import { monthCard, monthMark, toSentence, type CardRow, type MonthCard } from '../src/campaign/monthcard';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
 import { townSize } from '../src/campaign/towns';
@@ -166,6 +166,18 @@ describe('one lead for a whole front (find 2b and 2c)', () => {
     expect(at(card, town).map((r) => r.tag)).toEqual(['LOST']);
     expect(at(card, lost[0]).map((r) => r.tag)).toEqual(['LOST']);
     expect(order(card).filter((r) => /^(Taken|Lost) without a battle/.test(r.line))).toHaveLength(0);
+  });
+
+  it('is dated in its own month where the ground was given up with an older date on it (late wars, 26 December 2026)', () => {
+    // (Japan out of the war in August 1944: twenty-one provinces were Britain's, "THE FRONT, AS FEBRUARY OPENS".)
+    const g = game();
+    g.turn = 30;
+    const mark = monthMark(g), ground = fields(g).slice(0, 6);
+    for (const r of ground) r.since = 24;
+    hold(ME, ...ground);
+    const front = order(monthCard(g, mark, ME)).find((r) => r.kind === 'THE FRONT')!;
+    expect(front).toMatchObject({ tag: 'WON' });
+    expect([front.month, front.when]).toEqual([undefined, `week ${front.week}`]);
   });
 
   it('three provinces lost are not a front: the heaviest row leads as before', () => {
@@ -473,5 +485,14 @@ describe('September 1939, played through the bridge', () => {
     const card = TC.endMonth().month;
     expect(card.lead).toMatchObject({ stamp: 'WON' });
     expect(card.lead!.headline).toMatch(/^The front moves forward from .+ to .+: \w+ provinces taken/);
+  });
+});
+
+describe('a text cut for the newsreel', () => {
+  it('ends with a sentence, and never at the point of a figure', () => {
+    const told = "Soviet forces took Frankfurt and St. Vith. The bombing stopped 2% of Paris's output for a month: 0.4% of German production.";
+    expect(toSentence(told, told.length)).toBe(told);
+    for (let most = 45; most < told.length; most++) expect(toSentence(told, most)).toBe('Soviet forces took Frankfurt and St. Vith.');
+    expect(toSentence('One long line without an end', 8)).toBe('One long...');
   });
 });

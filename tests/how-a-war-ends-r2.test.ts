@@ -97,6 +97,24 @@ describe('where nothing is scripted', () => {
   }, 60000);
 });
 
+describe('who stands and who has fallen, on the page of the end', () => {
+  it('has the countries with next to nothing in one row, and says how each fallen one left the war', () => {
+    const g = war();
+    capitulate(g, 'GER', 'UK');
+    for (const n of Object.values(g.nations)) for (const e of [...n.atWar]) if (n.id < e) signPeace(g, n.id, e);
+    for (const [id, to, how] of [['ITA', 'GER', 'terms'], ['LIT', 'SOV', 'annexed']] as const) { g.nations[id].alive = false; g.nations[id].fellOn = { turn: g.turn, week: 1, to, how }; }
+    load(g);
+    const rows = (h: string): { title: string; lines: string[] }[] => page().sections.find((s) => s.heading === h)!.rows, stand = rows('STILL STANDING');
+    expect(stand.at(-1)!.title).toMatch(/^\d+ small countries$/);
+    expect(stand.at(-1)!.lines[0]).toMatch(/^Each holds less than 1% of the world, and together they hold \d+%: .*Luxembourg.* and .+\.$/);
+    expect(stand.slice(0, -1).filter((r) => / 0% of the world/.test(r.lines[0]))).toEqual([]);
+    const fell = Object.fromEntries(rows('FALLEN').map((r) => [r.title, r.lines[0]]));
+    expect(fell.Germany).toMatch(/^Fell in .+ 1939 to the United Kingdom\.$/);
+    expect(fell.Italy).toMatch(/^Left the war by treaty in .+ 1939\. Germany took over what was left of it\.$/);
+    expect(fell.Lithuania).toMatch(/^Annexed by the Soviet Union in .+ 1939\.$/);
+  }, 60000);
+});
+
 describe('the race for the world, and the world won', () => {
   const g = war();
   capitulate(g, 'GER', 'UK');
@@ -183,6 +201,9 @@ describe('the close of a war goes by what it was for his own country', () => {
     const { page: p, keep } = read(closed('UK'));
     expect(keep.label).toBe('TAKE THE VICTORY AND KEEP THE PEACE');
     expect(p.note).toMatch(/^The war between the alliances is decided\. You can take the victory and leave the world as it is, or choose World Domination/);
+    expect(TC().act('dom:peace')).toMatchObject({ ok: true });
+    expect(page().headline).toBe('The victory is yours');
+    expect(page().note).toMatch(/^The war between the alliances is decided\. You have taken the victory; the last act stays open to you\. World Domination: every alliance is dissolved, /);
   }, 60000);
 
   it('his side lost and he still stands: no word of a victory, on the page, its button, its answer or the count of his war', () => {

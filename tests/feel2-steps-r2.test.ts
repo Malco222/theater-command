@@ -49,10 +49,10 @@ describe('the second round\'s picture steps say what the rules give', () => {
     says('YOUR GOAL NEEDS A LEAGUE, 2 RESEARCH TEAMS ARE IDLE, NOTHING IS ON ORDER, YOU CAN PAY FOR 2 BUILDINGS, NEXT AIM: NEW RESEARCH');
     const entry = TC().page('goals').sections.find((s: { heading: string }) => s.heading.startsWith('NEXT AIM'));
     expect(entry.heading).toBe('NEXT AIM  \u00B7  NEW RESEARCH');
-    expect(entry.text.split('\n')).toEqual(['Your research teams finish one more project by the end of August 1940: 2 in all.', 'An offer, never a duty: nothing is lost by leaving it, and another follows.', 'It runs to the end of August 1940 (12 months left).']);
+    expect(entry.text.split('\n')).toEqual(['Your research teams finish one more project by the end of August 1940: 2 in all.', 'An offer, never a duty: nothing is lost by leaving it, and another follows.', '12 months are left.']);
     for (const line of entry.text.split('\n')) says(line);
     expect(entry.rows[0].title).toBe('\u25CB  2 research projects finished');
-    expect(entry.rows[0].lines).toEqual(['1 finished today: one more to come. 2 of your research teams stand idle: open RESEARCH and give them work.']);
+    expect(entry.rows[0].lines).toEqual(['1 finished so far. 2 of your research teams stand idle: open RESEARCH and give them work.']);
     says(entry.rows[0].lines[0]);
     // (the screen the aim speaks of is one press away)
     expect(entry.rows[0].buttons.map((b: { label: string; act: string }) => [b.label, b.act])).toEqual([['OPEN RESEARCH', 'open:research']]);

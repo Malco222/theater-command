@@ -3,7 +3,7 @@
 // find E and its second round: a fallen Germany sat through fifty-four months told by "XX Bomber Command is no more".)
 import { beforeAll, describe, expect, it } from 'vitest';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
-import { eachOnce, groundLine, nobodyFrees, watchersMonth } from '../unreal/TheaterCommand/Rules/world-news';
+import { eachOnce, groundLine, nobodyFrees, onceInAMonth, watchersMonth } from '../unreal/TheaterCommand/Rules/world-news';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { playerFell, playerLost } from '../src/campaign/turn';
 import type { Game } from '../src/campaign/types';
@@ -73,5 +73,13 @@ describe("the month's report", () => {
     expect(eachOnce(`1 destroyer sunk. ${cost} ${cost} The raids wore down III Corps at Lwow by 6%. ${rest} The raids wore down V Corps at Minsk by 3%. ${rest}`))
       .toBe(`1 destroyer sunk. ${cost} The raids wore down III Corps at Lwow by 6%. ${rest} The raids wore down V Corps at Minsk by 3%.`);
     expect(eachOnce('Berlin holds. Berlin holds.')).toBe('Berlin holds. Berlin holds.');
+  });
+  it('does not say again, while the others move, what an earlier step has said word for word', () => {
+    const hungry = 'Two of your corps at Tobruk had no supplies this month.', steps: Record<string, unknown>[] = [
+      { note: `Italy moves. ${hungry}` }, { note: `${hungry} Britain landed at Tripoli.` }, { note: hungry }, { note: '' }, {}, { note: 'They held. They held.' },
+    ];
+    onceInAMonth(steps, 'note');
+    // (A step that has nothing else to say keeps its sentence; a short one is no news and may come again.)
+    expect(steps.map((x) => x.note)).toEqual([`Italy moves. ${hungry}`, 'Britain landed at Tripoli.', hungry, '', undefined, 'They held. They held.']);
   });
 });

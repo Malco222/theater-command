@@ -43,7 +43,7 @@ interface Row { k: string; t: string; tip: string; tone?: number }
 interface Band { kind: string; title?: string; text: string; tip?: string; region?: number }
 interface Ended { month?: { lead?: { headline?: string }; bands?: Band[] } }
 const list = (): Row[] => TC().view().todo as Row[];
-const red = (): Row | undefined => list().find((r) => / CAN SAIL FOR /.test(r.t));
+const red = (): Row | undefined => list().find((r) => / CAN LAND (AT|ON) /.test(r.t));
 const nudge = (): string => String(TC().view().round.question ?? '');
 const watch = (e: Ended): Band[] => (e.month?.bands ?? []).filter((b) => b.kind === 'WARNING' && b.title === 'Coast watch');
 // (the band's line is the sentence's first part, its tip the sentence whole)
@@ -104,12 +104,12 @@ describe('the picture steps of The coast watch reports real sailings say what th
     says(`"${first}"`);
     let row = red()!;
     expect(list()[0]).toEqual(row);
-    expect([row.t, row.tone, row.k.startsWith('goto:'), goes(row)]).toEqual(['A LANDING CAN SAIL FOR PALAWAN', 2, true, 'Palawan']);
-    says('First in the chief\'s list, in red: A LANDING CAN SAIL FOR PALAWAN');
+    expect([row.t, row.tone, row.k.startsWith('goto:'), goes(row)]).toEqual(['THE ENEMY CAN LAND AT PALAWAN', 2, true, 'Palawan']);
+    says('First in the chief\'s list, in red: THE ENEMY CAN LAND AT PALAWAN');
     const tip = 'Japanese troops at Kuantan can land on Palawan. Nothing bars the way as things stand. Close the crossing with a fleet, hold the sky over the shore, or strengthen its garrison, and it leaves this list. Click to go to Palawan.';
     expect(plain(row.tip)).toBe(tip);
     says(`"${tip}"`);
-    expect(orders).toContain('press\tA LANDING CAN SAIL FOR PALAWAN');
+    expect(orders).toContain('press\tTHE ENEMY CAN LAND AT PALAWAN');
     says('the map goes to Palawan');
     expect(['Palawan', 'Adak', 'Kiska', 'Attu', 'Dutch Harbor'].map(holder)).toEqual(['USA', 'USA', 'USA', 'USA', 'USA']);
     // ---- November ends: December 1942 ----

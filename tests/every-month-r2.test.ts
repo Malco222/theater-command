@@ -85,6 +85,10 @@ describe('the building plan, said once', () => {
     expect(`${n} buildings, and so every month`).toBe(card.label);
     expect(row(/^YOU CAN PAY FOR/)).toBeUndefined();
     expect(planOf()!.more.some((b) => b.act === 'home:plan:every')).toBe(false);
+    // (The order that stands has a line of its own with its STOP, and the banner over the towns names it.)
+    expect(planOf()!.more.filter((b) => b.act === 'home:plan:stop').map((b) => [b.label, b.effect])).toEqual([['Every month, by your staff', 'With up to half of what you can spare, as each month opens.']]);
+    expect(planOf()!.best?.effect ?? '').not.toMatch(/orders it by itself/);
+    expect((TC().homeFront() as { staff: { line: string } }).staff.line).toMatch(/Your staff also builds in your towns each month, as you told it\.$/);
     TC().endMonth();
     const g2 = game();
     expect(built(g2).length).toBeGreaterThan(0);

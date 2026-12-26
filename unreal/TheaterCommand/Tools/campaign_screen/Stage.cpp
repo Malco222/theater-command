@@ -257,6 +257,9 @@ UTexture2D* ACampaignMapActor::GetMinimap()
 FVector ACampaignMapActor::SurfacePoint(double X, double Y, double Lift) const { return MapToWorld(X, Y, Lift); }
 FVector ACampaignMapActor::SurfacePointOver(double X, double Y, double Lift) const { return MapToWorld(X, Y, Lift); }
 FVector ACampaignMapActor::SurfacePointKept(double X, double Y, double Lift) const { return MapToWorld(X, Y, Lift); }
+// (The province he picked is kept, as on the real table: without it every order given in a province, on TROOPS and BUILD, went nowhere here.)
+void ACampaignMapActor::SetSelectedRegion(int32 RegionId) { SelectedRegion = RegionId; }
+void ACampaignMapActor::SetHoveredRegion(int32 RegionId) { HoveredRegion = RegionId; }
 int32 ACampaignMapActor::RegionAtWorld(const FVector& World) const
 {
 	if (!Data.IsLoaded()) return INDEX_NONE;

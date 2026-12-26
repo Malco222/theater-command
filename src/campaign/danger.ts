@@ -43,7 +43,7 @@ import { PARLEY, claimShut } from './parley';
 import { vowKey } from './promised';
 import { postedByHim } from './round';
 import { yieldBand } from './yield';
-import { oddsWords, threatOdds } from './government';
+import { chanceWords, threatOdds } from './government';
 import { attackOutlook, current, openingForce, reach, verdictOf, type Outlook, type Reach } from './turn';
 import type { Corps, Game, Region } from './types';
 
@@ -179,7 +179,7 @@ export interface Reading {
   by: string | null;
   from: number | null;
   /** With an enemy army beside a free capital: the best odds any of them could attack it at next month (threatOdds), and whose; else null. */
-  threat: { odds: number; by: string } | null;
+  threat: { odds: number; chance: number; by: string } | null;
   /** Where that army is too weak alone: the mass of the enemy behind it that makes it a danger all the same, and all his side has in the capital, in divisions (massBefore); else null. */
   mass: { foe: number; own: number; by: string } | null;
   /** The same of an army that stands on the country's own home ground: the enemy within reach. */
@@ -289,7 +289,7 @@ export function reading(g: Game, viewer: string | null = g.human, seen?: Uint8Ar
   }
   return {
     nat: viewer, region: seat.id, score: now.score, limit, near: limit > 0 ? now.score / limit : 0, parts: now,
-    seat: state, by: gates?.by ?? null, from: gates?.from ?? null, threat: threat && { odds: threat.odds, by: threat.by }, mass, reachBy: invader?.by ?? null, reachFrom: invader?.from ?? null, lost, of, capital, home, army: armyWords(now.army),
+    seat: state, by: gates?.by ?? null, from: gates?.from ?? null, threat: threat && { odds: threat.odds, chance: threat.chance, by: threat.by }, mass, reachBy: invader?.by ?? null, reachFrom: invader?.from ?? null, lost, of, capital, home, army: armyWords(now.army),
     canFall: how !== null, how, sure, lastMonth: shut && now.score >= limit,
     within: !!invader || !!road || !!sea, twoThirds: limit > 0 && now.score >= REACH_AT * limit, open: road, sea,
   };
@@ -393,7 +393,7 @@ export function fallWarning(g: Game, viewer: string | null = g.human, told = fal
       : `With a little more lost, ${mid} gives in and your campaign ends.`;
     if (r.sea?.open) return make('fall', `${name} can fall next month`, `${landingWords(g, r.sea, city)}, and ${seatHeld(r.sea)}. ${seatEnds(r.sea, city)}.`, `${r.home[0].toUpperCase()}${r.home.slice(1)} and ${r.army}.`, stop);
     // (Weighed, the warning says how near the danger is and what puts it out: the player's own troops in the city.)
-    const weighed = r.how === 'taken' && r.mass ? `Bring more troops there: ${massWords(r.mass, g.nations[r.mass.by]?.adj ?? 'enemy', city)}.` : r.how === 'taken' && r.threat ? `Bring more troops to ${city}: the enemy could attack it at ${oddsWords(r.threat.odds)}.` : '';
+    const weighed = r.how === 'taken' && r.mass ? `Bring more troops there: ${massWords(r.mass, g.nations[r.mass.by]?.adj ?? 'enemy', city)}.` : r.how === 'taken' && r.threat && r.threat.chance >= 0.005 ? `Bring more troops to ${city}: the enemy would have ${chanceWords(r.threat.chance)} against it.` : '';
     const note = r.how === 'reached' ? `Keep the enemy from ${city}, and win back home ground.` : r.how === 'now' ? 'Win back home ground this month.' : weighed || stop;
     return make('fall', `${name} can fall next month`, `${parts}. ${ends}`, note, note);
   }

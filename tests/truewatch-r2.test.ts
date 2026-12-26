@@ -59,7 +59,7 @@ const put = (g: Game, nat: string, at: string, kind: Corps['kind'] = 'inf'): Cor
 const names = (g: Game): string[] => openShores(g, 'USA').map((o) => `${o.quay.name}>${o.shore.name}`);
 const cards = (g: Game): Headline[] => g.headlines.filter((h) => h.warn === 'Coast watch');
 const marks = (g: Game): string[] => Object.keys(g.flags).filter((k) => k === 'truewatch' || k.startsWith('tw:') || k.startsWith('twc:'));
-const watchRows = (rows: Row[]): Row[] => rows.filter((r) => / CAN SAIL FOR /.test(r.t));
+const watchRows = (rows: Row[]): Row[] => rows.filter((r) => / CAN LAND (AT|ON) /.test(r.t));
 
 /** A force brought up to that harbour and kept for that shore alone: one open shore. */
 const only = (g: Game, at: string, shore: string): Corps => {
@@ -309,7 +309,7 @@ describe('the card and the red row', () => {
     guamOnly(g);
     watchOpens(g);
     const one = watchRow(g, 'USA')!;
-    expect([one.t, one.tone, one.k]).toEqual(['A LANDING CAN SAIL FOR GUAM', 2, `goto:${g.byName.Guam.id}`]);
+    expect([one.t, one.tone, one.k]).toEqual(['THE ENEMY CAN LAND AT GUAM', 2, `goto:${g.byName.Guam.id}`]);
     expect(one.tip).toBe(watchFill(S.rowTip, { list: 'Japanese troops at Kwajalein can land on Guam.', more: '', first: 'Guam' }));
     const h = war();
     put(h, 'JAP', 'Paramushiro');
@@ -373,7 +373,7 @@ describe('the card and the red row', () => {
     expect(cards(g).length).toBe(n + 1);
     expect(cards(g)[n].region).toBe(g.byName.Guam.id);
     TC.load(saveGame(g));
-    expect(watchRows(TC.view().todo).map((r) => [r.t, r.tone, r.k])).toEqual([['A LANDING CAN SAIL FOR GUAM', 2, `goto:${g.byName.Guam.id}`]]);
+    expect(watchRows(TC.view().todo).map((r) => [r.t, r.tone, r.k])).toEqual([['THE ENEMY CAN LAND AT GUAM', 2, `goto:${g.byName.Guam.id}`]]);
     expect(TC.act('truewatchrule:off').ok).toBe(true);
     expect(watchRows(TC.view().todo)).toEqual([]);
     expect(marks(loadGame(TC.save().text)!)).toEqual([]);
@@ -386,7 +386,7 @@ describe('the card and the red row', () => {
     expect(watchRows(TC.view().todo)).toEqual([]);
     const on = TC.act('truewatchrule:on');
     expect([on.ok, on.note]).toEqual([true, S.on]);
-    expect(watchRows(TC.view().todo).map((r) => r.t)).toEqual(['A LANDING CAN SAIL FOR GUAM']);
+    expect(watchRows(TC.view().todo).map((r) => r.t)).toEqual(['THE ENEMY CAN LAND AT GUAM']);
     const now = loadGame(TC.save().text)!;
     expect(cards(now).filter((h) => h.turn === now.turn && h.region === now.byName.Guam.id).length).toBe(1);
   });
@@ -437,7 +437,7 @@ describe('a shore that lies open month after month', () => {
     for (const k of ['hopFor', 'hopUp']) if (g.flags[`st:${k}:${first.id}`] !== undefined) g.flags[`st:${k}:${second.id}`] = g.flags[`st:${k}:${first.id}`];
     months(g);
     expect(g.flags[`twc:f:${g.byName.Guam.id}`]).toBeGreaterThan(1);
-    expect(watchRow(g, 'USA')?.t).toBe('A LANDING CAN SAIL FOR GUAM');
+    expect(watchRow(g, 'USA')?.t).toBe('THE ENEMY CAN LAND AT GUAM');
     months(g, 2);
     expect(watchRow(g, 'USA')).toBeNull();
     // It sails off again, and comes back: he was told of two.
@@ -487,7 +487,7 @@ describe('a shore that lies open month after month', () => {
     expect(watchRow(h, 'USA')).toBeNull();
     guamOnly(h);
     months(h);
-    expect(watchRow(h, 'USA')!.t).toBe('A LANDING CAN SAIL FOR GUAM');
+    expect(watchRow(h, 'USA')!.t).toBe('THE ENEMY CAN LAND AT GUAM');
     expect(watchRow(h, 'USA')!.tip).toContain(S.rowOldOne.trim());
     expect(standsRow(h, 'USA')!.t).toBe('ATTU STILL LIES OPEN');
     expect(north.dead).toBeFalsy();

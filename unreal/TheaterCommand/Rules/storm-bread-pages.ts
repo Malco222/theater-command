@@ -131,7 +131,7 @@ export function breadRoom(s: Game): boolean {
 
 const HUNGER = (h: number): string => (h >= 0.4 ? 'STARVING' : h >= 0.2 ? 'HUNGRY' : h >= BREAD.hungry ? 'SHORT OF FOOD' : 'FED AGAIN');
 /** The unit he pays in: supplies from his own depots, or money where his country keeps no stores. */
-const bill = (s: Game, sup: number): string => (keepsStores(s, s.human!) ? `${tenth(sup)} ${tenth(sup) === '1' ? 'supply' : 'supplies'}` : money(sup * BREAD.price));
+const bill = (s: Game, sup: number): string => (!keepsStores(s, s.human!) ? money(sup * BREAD.price) : sup > 0 && tenth(sup) === '0' ? 'less than 0.1 supplies' : `${tenth(sup)} ${tenth(sup) === '1' ? 'supply' : 'supplies'}`);
 const mine = (s: Game): 'allies' | 'axis' | null => { const b = bloc(s.nations[s.human!]); return b === 'allies' || b === 'axis' ? b : null; };
 
 /** Where a neutral's people stand, seen from his own side: 'Its people lean to the Allies: 24 points of the 70 at which it joins.' */

@@ -14,7 +14,8 @@
 # 001: the war loaded, led from the Congo. Must show, first in the chief's list and in amber, A STRONGER ENEMY BESIDE BUTA. Its
 # card: "Italian troops have come up to Juba, beside Buta, and can attack it next month. The enemy has about three
 # divisions beside it, against nobody of yours there. No army of yours can come by road or rail. Raise troops near it
-# (BUILD), or be ready to lose it. The same goes for Paulis and Watsa."
+# (BUILD), or be ready to lose it. Behind it lies Stanleyville, and no army of yours stands there. The same goes for Paulis
+# and Watsa."
 load	feel7-far-bel-aug1940.save.json
 # 002: END THE MONTH, one press (no army waits)
 end-month

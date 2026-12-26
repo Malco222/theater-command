@@ -59,7 +59,7 @@ export const BARGAINS = data as unknown as {
   term: number; round: number; cutMonths: number; asMoney: number;
   generic: { share: number; sign: string; never: string[]; names: Record<string, string>; oil: string[]; inLane: Record<string, string[]>; record: Record<string, [number, number, string | null][]> };
   judge: { lean: number; winning: number; fear: number };
-  bid: { unit: number; deny: number; share: number; floor: number; most: number; step: number };
+  bid: { unit: number; deny: number; share: number; floor: number; most: number; all: number; step: number };
   pull: number;
   patience: { fall: number; heal: number; half: number };
   rows: BargainRow[];
@@ -295,14 +295,42 @@ export function worthTo(g: Game, row: BargainRow, buyer: string, by?: string): n
 /** The most a country bids a month: a share of its income. */
 export const bidMost = (g: Game, buyer: string): number => r2(BARGAINS.bid.most * Math.max(0, income(g, buyer)));
 
-/** A computer-run country's sealed bid for a round, or 0 for none: what the goods are worth to it and to an enemy that also bids. */
+/** What a country pays a month for its other goods: the terms that run. */
+function boundTo(g: Game, buyer: string, but: string): number {
+  let s = 0;
+  for (const row of rowsOf(g)) {
+    const h = row.id === but || !sells(g, row.seller) ? undefined : book(g).rows[row.id];
+    const t = h ? takersOf(h).find((x) => x.nat === buyer) : undefined;
+    if (t) s += t.price * t.part;
+  }
+  return s;
+}
+
+/**
+ * The bids a computer's seller can take, less those that would bind a computer power to more than `all` of its income for
+ * all its goods together. It bids for many at once and wins few of them, so what counts is what it has signed when a round closes.
+ */
+function withinMeans(g: Game, row: BargainRow, bids: Record<string, number>): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [b, p] of Object.entries(bids)) if (b === g.human || !keepsStores(g, b) || boundTo(g, b, row.id) + p <= BARGAINS.bid.all * Math.max(0, income(g, b))) out[b] = p;
+  return out;
+}
+
+/**
+ * A computer-run country's sealed bid for a round, or 0 for none: what the goods are worth to it and to an enemy that also bids.
+ * (Trying to break the game, 26 December 2026: a tenth of its income was the most for one sale, and nothing was the most for
+ * all of them. In two wars out of two Italy, with some fifty sellers in the whole world, signed for 22 and 25 a month out of 16,
+ * from December 1940 on, owed three months' income for a year, and its unpaid army melted. A power that pays out of its
+ * treasury binds itself to `all` of its income at most; one that keeps no stocks gets its money back in the goods.)
+ */
 export function computerBid(g: Game, row: BargainRow, buyer: string, rivals: string[]): number {
   const B = BARGAINS.bid;
   let w = worthTo(g, row, buyer), deny = 0;
   for (const r of rivals) if (r !== buyer && atWar(g, r, buyer)) deny = Math.max(deny, worthTo(g, row, r, buyer));
   w += B.deny * deny;
   if (w < B.floor) return 0;
-  const most = bidMost(g, buyer);
+  let most = bidMost(g, buyer);
+  if (keepsStores(g, buyer)) most = Math.min(most, most / B.most * B.all - boundTo(g, buyer, row.id));
   if (most < B.floor) return 0;
   return r2(Math.min(Math.max(B.share * w, B.floor), most));
 }
@@ -604,7 +632,7 @@ export function bargainsMonth(g: Game): void {
       }
       // (A computer's seller takes only the bids that can still be taken. The player's bids stand while he waits, and
       // his card shows those that can be taken: bargainsView.)
-      st.round.bids = standing(g, row, st.round.bids, ctx);
+      st.round.bids = withinMeans(g, row, standing(g, row, st.round.bids, ctx));
       // (Split the sale: a computer's seller with the armies of both sides at its door sells half to each.)
       const halves = computerSplits(g, row, st.round.bids);
       if (halves) { setSplit(g, row, halves[0], halves[1], st.round.bids, ctx); continue; }

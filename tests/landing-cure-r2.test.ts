@@ -127,7 +127,7 @@ describe('the landing card says under its headline what keeps a force ashore fed
     const bridge = read('../unreal/TheaterCommand/Rules/campaign-bridge.ts');
     expect(bridge).toContain('also: `And a force that did get ashore could be cut off: the enemy can close the ${seaBehind} behind it, and it would hold out for about ${lasts}.`');
     // (the cure is said once, with the headline it belongs to)
-    expect(bridge.match(/\$\{fed\}/g)).toHaveLength(2);
+    expect(bridge.match(/\$\{months\}\.\$\{fed\}/g)).toHaveLength(2);
   });
 });
 

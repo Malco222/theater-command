@@ -5083,16 +5083,23 @@ export function victorOf(g: Game, nat: string): string | null {
   return best;
 }
 
+/**
+ * The ground of its own side nearest to a corps that can stand where it is no longer.
+ * (The grand campaign on the whole world: the nearest with room for it, and only where none has any the nearest of all.
+ * As Poland fell to him in March 1941, eight German corps that stood on its last ground walked into Warsaw beside the five
+ * that had just stormed it, 13 where five fit, and all of them could attack from there together.)
+ */
 function nearestFriendly(g: Game, c: Corps): Region | null {
-  const seen = new Uint8Array(g.regions.length);
+  const seen = new Uint8Array(g.regions.length), roomy = farOn(g) && g.flags.open === 1;
   const q = [c.reg];
+  let first: Region | null = null;
   seen[c.reg] = 1;
   for (let i = 0; i < q.length; i++) {
     const r = g.regions[q[i]];
-    if (allied(g, c.nat, fieldCtrl(g, r)) && q[i] !== c.reg) return r;
+    if (allied(g, c.nat, fieldCtrl(g, r)) && q[i] !== c.reg) { if (!roomy || hasRoom(g, r, c)) return r; first ??= r; }
     for (const j of r.nb) if (!seen[j]) { seen[j] = 1; q.push(j); }
   }
-  return null;
+  return first;
 }
 
 /** `said`: the news of the fall in other words than "capitulates to" (a country that asks for terms, ruling 196). */
@@ -5199,7 +5206,7 @@ export function capitulate(g: Game, nat: string, by: string, said?: string): voi
     // (The far side: home only while its own side holds the capital: `refugeHeld`. With the capital the enemy's the
     // corps goes to the nearest ground its side holds, or with none lays down its arms where it stands.)
     if (N.seaSupply && N.capital >= 0 && (!r.seas.length || seaOpenAt(g, c.nat, r)) && !(farOn(g) && !allied(g, c.nat, g.regions[N.capital].ctrl))) {
-      place(g, c, g.regions[N.capital]);
+      place(g, c, homeQuay(g, c));
       c.str *= 0.7; c.org = 0.3; c.ap = 0;
       if (evacNews(g, c.nat)) { headline(g, 'event', `${N.adj} troops are evacuated from the Continent, leaving their heavy equipment behind.`, c.nat, undefined, { arm: 'land', lost: c.nat }); }
     } else {
@@ -8150,8 +8157,8 @@ export function startPhase(g: Game, nat: string): void {
   armDrafts(g, nat, army, want, share, arm);
   if (menRules(g) && nat === g.human) {
     const level = menWarning(g, nat), left = menWords(menLeft(g, nat) * MEN_PER_DIV), start = menWords(poolAtStart(g, nat) * MEN_PER_DIV);
-    // What he can do about it is said with the warning: the say he has over the call-up is in the ledger.
-    const say = `In the ledger you can call the next class up early${standingCallUp(g, nat) ? ', or hold the standing call-up so that the men go to the corps in the field' : ''}.`;
+    // What he can do about it is said with the warning: the say he has over the call-up is on the page of the reserve.
+    const say = `On the page THE RESERVE OF MEN you can call the next class up early${standingCallUp(g, nat) ? ', or hold the standing call-up so that the men go to the corps in the field' : ''}.`;
     if (level === 1) headline(g, 'info', `The reserve of men is thinning: ${left} are left of the ${start} the war began with. Every loss made good and every new corps is taken from it. ${say}`, nat);
     else if (level === 2) headline(g, 'info', `The reserve of men is running short: ${left} are left, under ${Math.round(MANPOWER.warn[1] * 100)}% of what the war began with. Spare the armies, or the day comes when losses cannot be made good. ${say}`, nat);
     else if (level === 3) headline(g, 'info', 'The reserve of men is spent. From now on only the class that comes of age each month reaches the armies, and no new corps can be raised.', nat);
@@ -8183,7 +8190,7 @@ export function startPhase(g: Game, nat: string): void {
     const key = `debt:${nat}`;
     if (n.pp < 0 && g.flags[key] === undefined) {
       g.flags[key] = g.turn;
-      if (nat === g.human) headline(g, 'info', `The treasury is empty. Until the books balance again no replacements go out to the armies, nothing new can be ordered, and unpaid troops rest badly and begin to drift away. Open the ledger to see where the money goes.`, nat);
+      if (nat === g.human) headline(g, 'info', `The treasury is empty. Until the books balance again no replacements go out to the armies, nothing new can be ordered, and unpaid troops rest badly and begin to drift away. The MONEY page shows where the money goes.`, nat);
     } else if (n.pp >= 0 && g.flags[key] !== undefined) {
       delete g.flags[key];
       if (nat === g.human) headline(g, 'info', `The books balance again: the treasury is out of debt.`, nat);

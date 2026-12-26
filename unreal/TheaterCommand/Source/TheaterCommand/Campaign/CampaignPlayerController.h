@@ -265,6 +265,9 @@ struct FMomentBanner
 	FAnnouncement Told;
 	FYearCard Year; // valid for a new year
 	bool bResult = false; // (release 2, tc.UI.ResultRibbon) the result of a battle he sent in: K opens its card again
+
+	/** His own cabinet asks him something (ANNEX_CARD in Rules/campaign-bridge.ts): K opens the page with his answers. */
+	bool IsCabinetsQuestion() const { return bTold && Told.Title == TEXT("YOUR CABINET ASKS"); }
 };
 
 /**
@@ -466,6 +469,7 @@ struct FCustomState
 	int32 Works[2] = { 0, 0 };
 	bool bTheyPick = true;
 	bool bPicked = false; // his own army has been made at least once
+	bool bOwnHand = false; // he has changed that army himself since it was made: it stays as he left it when the battle around it changes
 	FText Last;
 	bool bOpen = false; // a battle of his own is being fought
 
@@ -1225,6 +1229,14 @@ public:
 	void OpenGenerals();
 	void CloseGenerals();
 	void AssignGeneral(int32 GeneralId, int32 CorpsId);
+	/** One press: every general who waits gets the corps that suits him best. */
+	void FillPosts();
+	/** A waiting general in hand: the corps on the right are then offered to him alone. A second press lets him go. */
+	void PickGeneral(int32 GeneralId);
+	int32 GetPickedGeneral() const { return PickedGeneral; }
+	/** The corps without a general: the first few, or all of them. */
+	void ShowAllVacant();
+	bool IsAllVacant() const { return bAllVacant; }
 	void PromoteOfficer(int32 CorpsId);
 	void RelieveGeneral(int32 GeneralId);
 	/** Dismisses a general for good: asked twice, since it cannot be undone. Says which general is being asked about. */
@@ -1552,6 +1564,8 @@ public:
 	static bool IsBuildDoorStyle();
 	/** (tc.UI.BuildDoor) The door's press: the board, or the arsenal where the rules give no board (with a warning in the log), so there is always a way to build. */
 	void OpenBuildDoor();
+	/** (Release 2, Quick building) The board on its side ON ORDER, where the map's tile of that name leads; on its units while nothing is on order. */
+	void OpenOnOrder();
 	/** (tc.UI.BuildDoor) The door and the key 1: open what is shut, shut what the door opened. */
 	void ToggleBuildDoor();
 	/** (tc.UI.BuildDoor, with tc.UI.CardWhy) A RAISE card's line and its fix on the board: the arsenal's own reasoning for that key, raised where the rules raise it. */
@@ -2954,6 +2968,8 @@ private:
 	const void* HoveredButton = nullptr; // the button the pointer is on, to tick once as it crosses onto one
 	double BattleMusicUntil = 0.0; // the march plays until then
 	int32 SackAsked = INDEX_NONE; // the general whose dismissal has been asked once
+	int32 PickedGeneral = INDEX_NONE; // the waiting general in hand on the GENERALS page
+	bool bAllVacant = false; // every corps without a general is shown there
 	// (Rules 84.3.3) FIRST COMMAND. The rules' last answer; the note on screen and when it came; the stamp on it; the
 	// note just gone; lesson 1 laid on the month card now open; and what is owed to the rules once no order is being
 	// answered (the code checker's note on T1: every lesson call waits out an order in flight, so none is made then).

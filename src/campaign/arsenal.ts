@@ -29,7 +29,7 @@ import { TECH, hasTech, locked, paraCount, whyNoPara } from './tech';
 import { eliteCount, eliteGate, eliteOf, eliteRule, priceOf, specialsOf, whyNoElite, type Elite } from './traits';
 import { abroad } from './exile';
 import { besieged } from './siege';
-import { townName } from './towns';
+import { inOrAt, townName } from './towns';
 import { allied, atWar, headline, theName } from './game';
 import { majorsOf } from './diplomacy';
 import { stopOf } from './history';
@@ -666,6 +666,8 @@ export function airJoinsPlan(g: Game, nat: string): Map<number, { name: string; 
 }
 
 const liftBought = (g: Game, nat: string): number => (g.flags[`wk:tp:${nat}`] ?? 0) + g.nations[nat].queue.filter((b) => b.what === 'ship' && b.item === 'tp').length;
+/** Has the nation all the troopships its ports can handle? */
+export const liftFull = (g: Game, nat: string): boolean => liftBought(g, nat) >= ARSENAL.lift.most;
 
 /**
  * A nation's shipping for armies: how many corps it carries across the sea in a month, how many more this month,
@@ -727,7 +729,10 @@ const POOR = 'The treasury cannot cover it.';
  */
 export function offers(g: Game, nat: string, sel = -1): Offer[] {
   // (Release 2, wider.ts: a refusal for want of men says where more can be called up. As it was with that switch off.)
-  return listOffers(g, nat, sel).map((o) => ({ ...o, why: widerHint(g, nat, o.why), poor: o.why === POOR }));
+  const list = (): Offer[] => listOffers(g, nat, sel).map((o) => ({ ...o, why: widerHint(g, nat, o.why), poor: o.why === POOR }));
+  // (Speed, 26 December 2026: a province's card asked for this list four times over, the BUILD screen five. Once a look, look.ts.)
+  const L = lookAt(g);
+  return L ? L.once(`offers ${nat} ${sel}`, list) : list();
 }
 
 /** How the refusal of a corps the reserve of men cannot fill begins. */
@@ -751,7 +756,7 @@ function listOffers(g: Game, nat: string, sel: number): Omit<Offer, 'poor'>[] {
   const poor = (cost: number): string | null => (n.pp < cost ? POOR : null);
   // Every new corps is filled from the reserve of men (the grand campaign).
   // (A nation with a scale of its own says it in divisions' worth, the class at its own scale: manpower.ts noMenWords.)
-  const noMen = (divs: number): string | null => (raisable(g, nat, divs) < 1 ? noMenWords(nat, divs, menLeft(g, nat), classNow(g, nat, govMul(g, nat, 'men'))) ?? `${NO_MEN}: this takes ${menWords(divs * MEN_PER_DIV)} and ${menWords(menLeft(g, nat) * MEN_PER_DIV)} are left. ${menWords(classNow(g, nat, govMul(g, nat, 'men')) * MEN_PER_DIV)} come of age each month.` : null);
+  const noMen = (divs: number): string | null => (raisable(g, nat, divs) < 1 ? noMenWords(nat, divs, menLeft(g, nat), classNow(g, nat, govMul(g, nat, 'men'))) ?? `${NO_MEN}: this takes ${menWords(divs * MEN_PER_DIV)} and ${menLeft(g, nat) * MEN_PER_DIV >= 1 ? menWords(menLeft(g, nat) * MEN_PER_DIV) : 'none'} are left. ${menWords(classNow(g, nat, govMul(g, nat, 'men')) * MEN_PER_DIV)} come of age each month.` : null);
   const menFor = (divs: number): { men?: number } => (menRules(g) ? { men: divs * MEN_PER_DIV } : {});
   // And armed from the store of rifles, where the nation keeps one (rifles.ts): a store too short refuses the order.
   // (The refusal names the order by its kind: "this brigade" for a support team, "this corps" for the rest; rifles.ts.)
@@ -874,7 +879,7 @@ function listOffers(g: Game, nat: string, sel: number): Omit<Offer, 'poor'>[] {
     const joins = at >= 0 ? fleetAt(g, nat, at, wing) : null;
     const home = priceOf(g, nat, `air:${wing}`, spec.cost);
     const cost = seller ? Math.round(home * ABROAD()!.price) : home;
-    const where = at < 0 ? '' : joins ? `Joins ${joins.name} at ${g.regions[at].name}.` : airWar(g) ? `Forms a new air group on the airfield at ${g.regions[at].name}.` : `Founds a new air fleet on the airfields of ${g.regions[at].name}.`;
+    const where = at < 0 ? '' : joins ? `Joins ${joins.name} ${inOrAt(g.regions[at])}.` : airWar(g) ? `Forms a new air group on the airfield ${inOrAt(g.regions[at])}.` : `Founds a new air fleet on the airfields of ${g.regions[at].name}.`;
     out.push({
       key: `air:${wing}`, group: 'air', label: spec.label, blurb: spec.blurb, size: `${spec.count} ${wing === 'ftr' ? 'fighters' : 'bombers'}`, cost, months: seller ? abroadMonths(g, nat, wing) : line >= 0 ? cityTurns(g.regions[line], quickTurns(g, wing, spec.months)) : small && built ? worksMonths(g, nat, wing) : quickTurns(g, wing, spec.months),
       upkeep: spec.count * BUDGET.upkeep.air[wing], at,
@@ -891,7 +896,7 @@ function listOffers(g: Game, nat: string, sel: number): Omit<Offer, 'poor'>[] {
     const spec = ARSENAL.ships[hull];
     const at = slipSite(g, nat, spec.yard, sel);
     const fleet = at >= 0 && hull !== 'tp' ? joinsFleet(g, nat, hull, at) : null;
-    const full = hull === 'tp' && liftBought(g, nat) >= ARSENAL.lift.most;
+    const full = hull === 'tp' && liftFull(g, nat);
     const cost = priceOf(g, nat, `ship:${hull}`, spec.cost);
     const one = hull === 'tp' ? '' : NAVY.classes[hull].one, many = hull === 'tp' ? '' : NAVY.classes[hull].many;
     // (Brian, 18 November: the smaller nations lay down battleships and carriers only on a great power's plans, plans.ts.)
@@ -903,7 +908,7 @@ function listOffers(g: Game, nat: string, sel: number): Omit<Offer, 'poor'>[] {
       upkeep: hull === 'tp' ? 0 : spec.count * BUDGET.upkeep.ships[hull], at,
       // (The campaign playtest, 22 December 2026: the card said only where the troopships are built. A player who did not
       // know that his lift bounds his war ended 1945 with 83 corps at home, so the card says what his ships carry today.)
-      note: at < 0 ? '' : hull === 'tp' ? `Built at ${g.regions[at].name}. ${g.nations[nat].sealift > 0 ? `Your ships carry ${g.nations[nat].sealift} corps a month now` : 'You have no troopships yet'}.` : fleet ? `Laid down at ${g.regions[at].name}. Joins the ${fleet.name}.` : `Laid down at ${g.regions[at].name}. Forms a new fleet there.`,
+      note: at < 0 ? '' : hull === 'tp' ? `Built ${inOrAt(g.regions[at])}. ${g.nations[nat].sealift > 0 ? `Your ships carry ${g.nations[nat].sealift} corps a month now` : 'You have no troopships yet'}.` : fleet ? `Laid down ${inOrAt(g.regions[at])}. Joins the ${fleet.name}.` : `Laid down ${inOrAt(g.regions[at])}. Forms a new fleet there.`,
       why: noPlans ?? held?.why ?? (at < 0 ? busyWords(g, nat, 'slip', (x) => canLay(g, nat, x, spec.yard)) ?? `Needs a shipyard of level ${spec.yard} in one of your home ports.` : full ? 'The nation has all the troopships its ports can handle.' : poor(cost)),
     });
   }
@@ -927,7 +932,7 @@ function listOffers(g: Game, nat: string, sel: number): Omit<Offer, 'poor'>[] {
     const why = ceiling ?? (!r ? pick : (quick(g) ? abroad(g, nat, r) : r.overseas) ? 'Factories are built in the home country.' : whyNotWorksHere(g, nat, r, 'Factories are built in the home country.', !isCity(r) ? notCity : null) ?? (!isCity(r) ? notCity : have >= most ? `${r.name} has room for no more new factories.` : poor(cost)));
     const carry = factoryCeiling(g, nat);
     const said = carry !== null && carry > 0 && !ceiling ? ` ${g.nations[nat].name} has ${factoriesHeld(g, nat).held + factoriesHeld(g, nat).building} of the ${plural(carry, 'factory', 'factories')} its industry can carry in this war.` : '';
-    out.push({ key: 'work:factory', group: 'works', label: W.factory.label, blurb: W.factory.blurb, size: 'one factory', cost, months: quickTurns(g, 'factory', W.factory.months), upkeep: 0, at: r ? r.id : -1, note: r ? `${r.name} has ${plural(r.fac, 'factory', 'factories')}${have ? `, ${have} of ${most} new ones built or building` : ''}.${said}` : '', why });
+    out.push({ key: 'work:factory', group: 'works', label: W.factory.label, blurb: W.factory.blurb, size: 'one factory', cost, months: quickTurns(g, 'factory', W.factory.months), upkeep: 0, at: r ? r.id : -1, note: r ? `${r.name} has ${r.fac ? plural(r.fac, 'factory', 'factories') : 'no factory yet'}${have ? `, ${have} of ${most} new ones built or building` : ''}.${said}` : '', why });
   }
   const FULL = { yard: 'The shipyard at % is as large as a yard can be.', aa: 'The guns at % are as heavy as they can be.', field: 'The airfields at % are as large as they can be.', lights: 'The searchlights at % are as many as they can be.' };
   const NONE = { yard: 'no shipyard', field: 'only rough landing grounds', lights: 'no searchlights' };

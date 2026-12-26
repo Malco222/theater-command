@@ -120,7 +120,7 @@ describe('the cabinet heeds the alarm', () => {
       expect(r.title).toBe('Take Belomorsk  \u00B7  set aside');
       expect(r.lines).toContain('Set aside while Helsinki is in danger: its clock does not run, and it cannot be held against you.');
       expect(r.lines).toContain('Set by the war cabinet. Once the danger has passed you have 3 months to do it.');
-      expect(r.lines.join(' ')).not.toMatch(/by the end of|Ignored:|attack card reads/);
+      expect(r.lines.join(' ')).not.toMatch(/by the end of|Ignored:|attack card (?:reads|gives)/);
       expect(r.buttons.map((b) => b.label)).toContain('GIVE IT UP');
       expect(view().seal).toBeNull();
       // Told once, the month it begins.

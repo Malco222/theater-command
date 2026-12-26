@@ -169,14 +169,19 @@ namespace
 	/** A room's page asked for: as PageArgs, and short where he has it so. (Also asked from the rules' own thread: tc.Speed.PressAside.) */
 	FString RoomArgs(const FString& Id, int32 RegionId)
 	{
-		static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterShortPages"));
-		return bAsked || CVarShortPages.GetValueOnAnyThread() != 0 ? FString::Printf(TEXT("[%s,%d,true]"), *JsonQuote(Id), RegionId) : PageArgs(Id, RegionId);
+		return FCampaignSession::ArePagesShort() ? FString::Printf(TEXT("[%s,%d,true]"), *JsonQuote(Id), RegionId) : PageArgs(Id, RegionId);
 	}
 	// ---- (end release 2)
 	FString RailShowArgs(const TArray<int32>& CorpsIds, const TArray<int32>& March, const FString& Army, const TArray<int32>& ArmyIds)
 	{
 		return FString::Printf(TEXT("[[%s],[%s]%s]"), *IdList(CorpsIds), *IdList(March), *ArmyArgs(Army, ArmyIds));
 	}
+}
+
+bool FCampaignSession::ArePagesShort()
+{
+	static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterShortPages"));
+	return bAsked || CVarShortPages.GetValueOnAnyThread() != 0;
 }
 
 void FCampaignSession::BeginRulesAhead()
@@ -4314,7 +4319,7 @@ FDocumentPage FCampaignSession::Roll()
 			Awards.Add(FString::Printf(TEXT("%s%s, %s\n%s"), *Who, *Title, *Date, *Citation));
 		}
 	}
-	Page.Subtitle = FString::Printf(TEXT("%d honor%s won so far. The newest come first."), Awards.Num(), Awards.Num() == 1 ? TEXT("") : TEXT("s"));
+	Page.Subtitle = FString::Printf(TEXT("Your units have won %d honor%s. The newest come first."), Awards.Num(), Awards.Num() == 1 ? TEXT("") : TEXT("s"));
 	Page.Sections.Add({ TEXT("Honors"), Awards.Num() > 0 ? FString::Join(Awards, TEXT("\n\n")) : FString(TEXT("No unit has been honored yet. Take a capital, break a line, hold out under siege.")) });
 
 	TArray<FString> Fallen;
@@ -5785,6 +5790,8 @@ namespace
 		Told->TryGetNumberField(TEXT("orders"), Out.Orders);
 		Told->TryGetNumberField(TEXT("picked"), Out.Picked);
 		Told->TryGetStringField(TEXT("road"), Out.Road);
+		Out.RoadWays.Reset();
+		Told->TryGetStringArrayField(TEXT("roadWays"), Out.RoadWays);
 		ReadRaiseChoices(Told, TEXT("groups"), Out.Groups);
 		ReadRaiseChoices(Told, TEXT("plans"), Out.Plans);
 		ReadRaiseForces(Told, TEXT("forces"), Out.Forces);
@@ -6870,6 +6877,9 @@ FGeneralStaff FCampaignSession::Generals()
 	Object->TryGetNumberField(TEXT("promoteCost"), Out.PromoteCost);
 	Object->TryGetNumberField(TEXT("commanding"), Out.Commanding);
 	Object->TryGetNumberField(TEXT("waiting"), Out.Waiting);
+	Object->TryGetNumberField(TEXT("fill"), Out.Fill);
+	Object->TryGetStringField(TEXT("fillTip"), Out.FillTip);
+	Object->TryGetStringField(TEXT("poor"), Out.Poor);
 	const TArray<TSharedPtr<FJsonValue>>* List = nullptr;
 	if (Object->TryGetArrayField(TEXT("generals"), List))
 	{
@@ -6892,6 +6902,8 @@ FGeneralStaff FCampaignSession::Generals()
 			Entry->TryGetBoolField(TEXT("relieve"), General.bRelieve);
 			Entry->TryGetBoolField(TEXT("sack"), General.bSack);
 			Entry->TryGetBoolField(TEXT("popular"), General.bPopular);
+			Entry->TryGetBoolField(TEXT("may"), General.bMay);
+			Entry->TryGetNumberField(TEXT("suits"), General.Suits);
 			const TArray<TSharedPtr<FJsonValue>>* Skills = nullptr;
 			if (Entry->TryGetArrayField(TEXT("skills"), Skills))
 			{
@@ -6939,13 +6951,8 @@ FGeneralStaff FCampaignSession::Generals()
 			const TSharedPtr<FJsonObject>* Best = nullptr;
 			if (Entry->TryGetObjectField(TEXT("best"), Best))
 			{
-				FString Rank, Name;
-				int32 Level = 0;
 				(*Best)->TryGetNumberField(TEXT("id"), Corps.BestId);
-				(*Best)->TryGetStringField(TEXT("rank"), Rank);
-				(*Best)->TryGetStringField(TEXT("name"), Name);
-				(*Best)->TryGetNumberField(TEXT("level"), Level);
-				Corps.BestName = FString::Printf(TEXT("%s, level %d"), *Name, Level);
+				(*Best)->TryGetStringField(TEXT("name"), Corps.BestName);
 			}
 		}
 	}
@@ -6959,6 +6966,19 @@ bool FCampaignSession::AssignGeneral(int32 GeneralId, int32 CorpsId)
 	if (CallRules(TEXT("assign"), FString::Printf(TEXT("[%d,%d]"), GeneralId, CorpsId), Object))
 	{
 		Object->TryGetBoolField(TEXT("ok"), bOk);
+		TakeView(Object);
+	}
+	return bOk;
+}
+
+bool FCampaignSession::FillPosts(FString& OutNote)
+{
+	TSharedPtr<FJsonObject> Object;
+	bool bOk = false;
+	if (CallRules(TEXT("fillPosts"), TEXT("[]"), Object) && Object.IsValid())
+	{
+		Object->TryGetBoolField(TEXT("ok"), bOk);
+		Object->TryGetStringField(TEXT("note"), OutNote);
 		TakeView(Object);
 	}
 	return bOk;
