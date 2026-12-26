@@ -197,6 +197,9 @@ export function airTicket(g: Game, kind: RaidKind, target: number, ids?: number[
     def.push(force(g, x.f, 'ftr', n, share(n * (a.D > 0 ? a.Dpow / a.D : 1), Dtot), defNat));
   }
 
+  // (And where the few the assessment has rising come to no whole aircraft, nobody would come up either: the same answer.)
+  if (m === 'superiority' && !def.length) return { ticket: null, why: 'No enemy fighter is in reach to meet yours, so there is no battle to fly: the staff flies it.' };
+
   // Warned defenders meet a sweep together, as the card counts every warned fighter up in time (Units decide): each
   // starts as far from the raid's way in as the farthest of them, along its own line from there. Otherwise a group
   // whose field lies between the raid and the target meets the sweep alone, the sweep spends its whole fight on it and

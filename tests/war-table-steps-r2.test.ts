@@ -59,8 +59,9 @@ describe('the war table\'s picture steps say what the rules give', () => {
       else if (verb === 'close' && n > 9) v = TC().warTable('table:leave');
       else if (verb === 'end-month') TC().endMonth();
       seen[n] = v && JSON.parse(JSON.stringify({ ...v, view: 0 }));
-      if (n === 8) expect(Object.keys(diplomacy())).toEqual(['HOST A MEETING', 'SEND WORD TO AN ALLY']);
-      if (n === 22) expect(Object.keys(diplomacy())).toEqual(['HOST A MEETING', 'SEND WORD TO AN ALLY', 'LETTERS AND PROMISES']);
+      // (WHERE YOU STAND stands beside them since the row goodname is on, 26 December 2026)
+      if (n === 8) expect(Object.keys(diplomacy())).toEqual(['HOST A MEETING', 'SEND WORD TO AN ALLY', 'WHERE YOU STAND']);
+      if (n === 22) expect(Object.keys(diplomacy())).toEqual(['HOST A MEETING', 'SEND WORD TO AN ALLY', 'LETTERS AND PROMISES', 'WHERE YOU STAND']);
     });
     const says = (n: number, ...parts: string[]): void => { const t = plain(JSON.stringify(seen[n]).replace(/\\"/g, '"')); for (const p of parts) { expect([n, p, t.includes(p)]).toEqual([n, p, true]); expect([p, notes.includes(p)]).toEqual([p, true]); } };
     says(9, 'Call your allies to the table?', 'It takes 10 political capital, and you have 30. Your allies come again in October at the earliest.');

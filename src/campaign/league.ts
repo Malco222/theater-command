@@ -19,6 +19,8 @@ import { leagueMul } from './history';
 import { shoreOf } from './world';
 import { guaranteeDeters } from './guarantees';
 import { leaderOf } from './noscript';
+import { nameDeters, nameOn, regardOf } from './goodname';
+import { joinedSide, shutOut } from './ownroad';
 
 export const LEAGUE = data as unknown as {
   name: string; full: string; color: string; never: string[];
@@ -64,8 +66,11 @@ export const playersOwn = (g: Game, id: string): boolean => g.flags.open === 1 &
 export const spared = (g: Game, id: string, stake: number[] = []): boolean =>
   id === g.human && (g.flags.open === 1 || (g.flags.seat !== undefined && !stake.includes(g.flags.seat)));
 
-/** The nation whose place among the powers only its player decides: a small country in the player's hands, in the grand campaign. */
-export const ownPath = (g: Game, id: string): boolean => playersOwn(g, id) && small(id);
+/**
+ * The nation whose place among the powers only its player decides: a small country in the player's hands, in the grand
+ * campaign, and a great power whose player has left his alliance to go his own way (ownroad.ts; release 2).
+ */
+export const ownPath = (g: Game, id: string): boolean => playersOwn(g, id) && (small(id) || g.flags.ownroad === 1);
 
 /** The League's members still standing. */
 export const leagueMembers = (g: Game): Nation[] => Object.values(g.nations).filter((n) => n.league && n.alive);
@@ -133,12 +138,16 @@ export function willing(g: Game, id: string, members: string[]): { ok: boolean; 
   if (far) return no(`A pact of neighbours: ${g.nations[far]?.name ?? 'its founder'} lies in ${partName(far)}, another part of the world.`);
   const b = bloc(n);
   if (b) return no(`Already belongs to ${b === 'axis' ? 'the Axis' : 'the Allies'}.`);
+  // (Where countries remember what the player did, one that sees an enemy in him stands beside him in nothing: goodname.ts.)
+  const seen = nameOn(g) && members.includes(g.human ?? '') ? regardOf(g, id) : 'neutral';
+  if (seen === 'enemy') return no('Sees you as an enemy.');
   if (n.atWar.length) return no('At war: the League takes in no country that is already fighting.');
   if (step(n) !== 0) return no(`Leans toward ${step(n) > 0 ? 'the Axis' : 'the Allies'} and trades with ${step(n) > 0 ? 'it' : 'them'}.`);
   if (members.length >= LEAGUE.join.most) return no('The League is as large as it can hold together.');
   const tie = friendsOf(id).find((f) => members.includes(f.nat));
   if (tie) return { ok: true, why: `A friend of ${g.nations[tie.nat].name}: ${tie.why}.`, friend: true };
   if (threatened(g, id)) return { ok: true, why: 'Has a nation at war on its border and wants friends.', friend: false };
+  if (seen === 'friend') return { ok: true, why: 'Counts you as a friend.', friend: true };
   return no('Sees no danger yet and would rather stand alone.');
 }
 
@@ -188,7 +197,8 @@ export interface PathOption {
 
 /** The player's country, if its path is its own to choose. */
 // In the last act of the grand campaign there are no alliances left to choose between.
-const chooser = (g: Game, nat: string): Nation | null => (ownPath(g, nat) && g.nations[nat]?.alive && !g.flags.dom ? g.nations[nat] : null);
+// (Where countries remember what the player did, a great power in his hands chooses its path as well: goodname.ts.)
+const chooser = (g: Game, nat: string): Nation | null => ((ownPath(g, nat) || (nameOn(g) && playersOwn(g, nat))) && g.nations[nat]?.alive && !g.flags.dom ? g.nations[nat] : null);
 
 /**
  * The paths open to a small country in the player's hands: join the Axis, join the Allies, stand alone, found the
@@ -207,9 +217,12 @@ export function pathOptions(g: Game, nat: string): PathOption[] {
     else if (mine) why = `You have given your word to ${mine === 'league' ? LEAGUE.name : mine === 'axis' ? 'the Axis' : 'the Allies'}.`;
     else if (!leader?.alive || bloc(leader) !== b) why = `${name[0].toUpperCase()}${name.slice(1)} ${b === 'axis' ? 'has' : 'have'} no leader left to join.`;
     else if (n.atWar.some((x) => bloc(g.nations[x]) === b)) why = `You are at war with ${name}.`;
+    else why = shutOut(g, leader.id) ?? '';
     out.push({ id: b, ok: why === '', why, now: mine === b });
   }
-  out.push({ id: 'alone', ok: mine === null && step(n) !== 0, why: mine ? 'An alliance, once joined, is not left.' : step(n) === 0 ? 'You answer to nobody.' : '', now: mine === null && step(n) === 0 });
+  // (A great power that says it stands alone is moved by none of history's events: ownroad.ts, release 2.)
+  const says = nameOn(g) && !small(nat) && g.flags.ownroad !== 1;
+  out.push({ id: 'alone', ok: mine === null && (step(n) !== 0 || says), why: mine ? (nameOn(g) ? 'You leave your alliance on the page WHERE YOU STAND.' : 'An alliance, once joined, is not left.') : step(n) === 0 && !says ? 'You answer to nobody.' : '', now: mine === null && step(n) === 0 && !says });
   if (!leagueFounded(g)) {
     const partner = !mine && !n.atWar.length && founders(g, nat).some((x) => x.ok);
     if (client(nat)) out.push({ id: 'found', ok: false, why: CLIENT_NO, now: false });
@@ -284,6 +297,7 @@ export function takePath(g: Game, nat: string, id: PathId, partner?: string): bo
     g.flags[`step:${n.id}`] = g.turn;
     g.supplyDirty = true;
     headline(g, 'war', `${n.name} joins ${id === 'axis' ? 'the Axis' : 'the Allies'}.`, n.id);
+    joinedSide(g);
     return true;
   }
   if (id === 'alone') {
@@ -292,17 +306,20 @@ export function takePath(g: Game, nat: string, id: PathId, partner?: string): bo
     n.opinion = n.home = 0;
     g.flags[`step:${n.id}`] = g.turn;
     g.supplyDirty = true;
-    headline(g, 'event', `${n.name} steps back from ${was > 0 ? 'the Axis' : 'the Allies'} to strict neutrality.`, n.id);
+    if (nameOn(g)) g.flags.ownroad = 1;
+    headline(g, 'event', was ? `${n.name} steps back from ${was > 0 ? 'the Axis' : 'the Allies'} to strict neutrality.` : `${n.name} declares that it stands alone, and joins nobody's war.`, n.id);
     return true;
   }
   if (id === 'found') {
     const p = partner ? g.nations[partner] : undefined;
     if (!p || !founders(g, nat).some((x) => x.nat === partner && x.ok)) return false;
     found(g, [n, p], '');
+    joinedSide(g);
     return true;
   }
   enrol(g, n);
   headline(g, 'event', `${n.name} joins ${LEAGUE.name}: ${listOf(leagueMembers(g).filter((m) => m.id !== n.id).map((m) => m.name))} now stand with it against any attack.`, n.id);
+  joinedSide(g);
   return true;
 }
 
@@ -315,7 +332,7 @@ export function takePath(g: Game, nat: string, id: PathId, partner?: string): bo
 export function deterred(g: Game, nat: string, targets: string[]): number {
   if (g.flags.open !== 1) return 1;
   const league = !g.nations[nat]?.league && targets.some((id) => g.nations[id]?.league && standsWith(g, nat, id).length > 0) ? LEAGUE.deter : 1;
-  return league * guaranteeDeters(g, nat, targets);
+  return league * guaranteeDeters(g, nat, targets) * nameDeters(g, nat, targets);
 }
 
 /**

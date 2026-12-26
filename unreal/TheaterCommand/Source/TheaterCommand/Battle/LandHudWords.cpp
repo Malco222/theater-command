@@ -4,6 +4,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <set>
 #include <unordered_map>
 
 namespace LandHudWords
@@ -29,7 +30,7 @@ namespace LandHudWords
 		constexpr Kind Kinds[] = {
 			{ "contact", "are in action", false },
 			{ "flanked", "are hit from the side or from behind", false },
-			{ "wavering", "are wavering", false },
+			{ "wavering", "are shaken", false },
 			{ "routing", "break and run", false },
 			{ "rallied", "have rallied", false },
 			{ "gone", "have fled the field", false },
@@ -72,7 +73,7 @@ namespace LandHudWords
 			Out.Time = bMine ? "THE FIELD IS YOURS" : "THE FIELD IS THEIRS";
 			if (How == "time") Out.Task = "THE DAY IS OVER";
 			else if (How == "withdrew") Out.Task = bMine ? "THEIR ARMY HAS WITHDRAWN" : "YOUR ARMY HAS WITHDRAWN";
-			else if (How == "spent" && bAttackLost) Out.Task = bMine ? "THEIR ATTACK IS CALLED OFF" : "YOUR ATTACK IS CALLED OFF";
+			else if (How == "spent" && bAttackLost) Out.Task = bMine ? "THEIR ATTACK IS CALLED OFF" : "YOUR ATTACK CAN'T GO ON";
 			else if (How == "spent") Out.Task = bMine ? "THEIR ARMY GIVES UP THE GROUND" : "YOUR ARMY GIVES UP THE GROUND";
 			else if (How == "rout" || How == "destroyed") Out.Task = bMine ? "THEIR ARMY HAS BROKEN" : "YOUR ARMY HAS BROKEN";
 			else Out.Task = "THE BATTLE IS DECIDED"; // (a day the staff fought out: "objective")
@@ -82,7 +83,7 @@ namespace LandHudWords
 		{
 			const bool bTheirs = Rec.AfterWinner == Rec.Me;
 			if (!WasSpent(Rec)) Out.Task = bTheirs ? "THEIR ARMY HAS BROKEN" : "YOUR ARMY HAS BROKEN";
-			else if (Rec.AfterBroke == 0) Out.Task = bTheirs ? "THEIR ATTACK IS CALLED OFF" : "YOUR ATTACK IS CALLED OFF";
+			else if (Rec.AfterBroke == 0) Out.Task = bTheirs ? "THEIR ATTACK IS CALLED OFF" : "YOUR ATTACK CAN'T GO ON"; // (he called nothing off)
 			else Out.Task = bTheirs ? "THEIR ARMY GIVES UP THE GROUND" : "YOUR ARMY GIVES UP THE GROUND";
 			return Out;
 		}
@@ -116,7 +117,7 @@ namespace LandHudWords
 		return Who + (!WasSpent(Rec) ? " has broken." : Rec.AfterBroke == 0 ? " calls off its attack." : " gives up the ground.");
 	}
 
-	std::vector<LandDesk::Line> Gather(const LandFeed::Recording& Rec, double Battle, size_t Most)
+	std::vector<LandDesk::Line> Gather(const LandFeed::Recording& Rec, double Battle, size_t Most, const std::string& Told)
 	{
 		struct Group
 		{
@@ -129,11 +130,23 @@ namespace LandHudWords
 			std::vector<std::string> Said;
 		};
 		std::vector<Group> Groups;
+		std::unordered_map<int, double> SideAt;
 		// (every group from the battle's start, so that one never changes its members as the clock moves on)
 		for (const LandFeed::Event& E : Rec.Events)
 		{
 			if (E.T > Battle) break;
 			if (E.Text.empty() || E.What == "shell" || E.What == "end") continue;
+			// (a line mended, or one of two cut, asks nothing of him)
+			if (E.What == "land:mend" || (E.What == "land:wire" && E.Text.rfind("One of the ", 0) == 0)) continue;
+			if (E.What == "flanked")
+			{
+				// (once an army has broken everybody's back is to somebody; before that a unit so hit is told of once a while:
+				// half of all messages were this one, the screens' tester, 26 December 2026)
+				if (Rec.After > 0 && E.T >= Rec.AfterAt) continue;
+				const auto Was = SideAt.find(E.Unit);
+				if (Was != SideAt.end() && E.T - Was->second < SideAgain) continue;
+				SideAt[E.Unit] = E.T;
+			}
 			const Kind* Is = KindOf(E.What);
 			const int Side = LandFeed::SideOf(E.Side);
 			Group* Into = nullptr;
@@ -181,6 +194,8 @@ namespace LandHudWords
 			}
 			if (Had > 0 && G.Units.empty()) continue;
 			if (G.Units.size() < Had && G.Units.size() == 1) G.Text = G.Said.front();
+			// (the plate with the key N says it)
+			if (!Told.empty() && G.Units.size() <= 1 && G.Text == Told) continue;
 			// (the same words are up already, a unit through two hedges one after the other: once, and new again)
 			std::erase_if(Up, [&G](const Group& Each) { return Each.Units.size() <= 1 && G.Units.size() <= 1 && Each.Text == G.Text; });
 			Up.push_back(std::move(G));
@@ -210,6 +225,27 @@ namespace LandHudWords
 	bool TellsLossesOnly(const std::string& Line)
 	{
 		return Line.rfind("By the day's end, ", 0) == 0 || Line.rfind("In all, ", 0) == 0;
+	}
+
+	std::string Verdict(const std::string& Level, const Day& Of)
+	{
+		if (Level.empty()) return std::string();
+		std::string Out = Level;
+		if (Out.rfind("Close ", 0) == 0)
+		{
+			// (the campaign's middle band, below two to one: 3,300 men lost against 24,500 was "a narrow victory" too)
+			const bool bWon = Out == "Close victory";
+			const double Winners = Of.MenLost[bWon ? 0 : 1], Losers = Of.MenLost[bWon ? 1 : 0];
+			const bool bClear = Of.bShow && Losers >= 2.0 * Winners && Losers > 0.0;
+			Out = std::string(bClear ? "a " : "a narrow ") + Out.substr(6);
+		}
+		else
+		{
+			const char First = static_cast<char>(std::tolower(static_cast<unsigned char>(Out[0])));
+			Out = std::string(std::string("aeiou").find(First) != std::string::npos ? "an " : "a ") + Out;
+		}
+		for (char& C : Out) C = static_cast<char>(std::toupper(static_cast<unsigned char>(C)));
+		return Out;
 	}
 
 	Day DayOf(const LandFeed::Recording& Rec, int Attacks, int Against)
@@ -272,9 +308,10 @@ namespace LandHudWords
 		}
 
 		// ---- His units, in his cards' order. ----
-		int Idle = 0, Flanked = 0;
+		int Idle = 0;
 		std::string FirstIdle;
 		const DayUnit* Best = nullptr;
+		const bool bLost = LandFeed::SideOf(Rec.Result.Winner) == 1 - Me && Rec.Result.How != "objective";
 		double BestHarm = 0.0;
 		size_t Worst = 0;
 		double WorstLeft = 1.0;
@@ -296,7 +333,7 @@ namespace LandHudWords
 			const std::string& State = It->second->State;
 			Unit.Left = std::clamp(It->second->Str, 0.0, 1.0);
 			Unit.bMarked = true;
-			if (State == "routing" || State == "gone") Unit.Word = "BROKE";
+			if (State == "routing" || State == "gone") Unit.Word = "FLED";
 			else if (State == "withdrawn") Unit.Word = "FELL BACK";
 			else if (State == "wavering") Unit.Word = "SHAKEN";
 			else if (Fired.find(B.Id) == Fired.end() && B.bJoins) Unit.Word = "CAME TOO LATE";
@@ -307,8 +344,10 @@ namespace LandHudWords
 			}
 			else
 			{
-				Unit.Word = "STEADY";
-				Unit.bMarked = false;
+				// (its nerve held; the word is of its strength too: eight units with a fifth of their men left read STEADY. On a
+				// field given up nobody stayed: it got away in good order)
+				Unit.Word = Unit.Left < 0.25 ? "ALMOST GONE" : Unit.Left < 0.5 ? "HARD HIT" : bLost ? "FELL BACK" : "STEADY";
+				Unit.bMarked = Unit.Left < 0.5;
 			}
 			if (Unit.Left < WorstLeft)
 			{
@@ -318,7 +357,7 @@ namespace LandHudWords
 			Out.Units.push_back(Unit);
 		}
 		if (Out.Units.empty()) return Out;
-		if (WorstLeft < 0.75 && Out.Units[Worst].Word == "STEADY")
+		if (WorstLeft >= 0.5 && WorstLeft < 0.75 && (Out.Units[Worst].Word == "STEADY" || Out.Units[Worst].Word == "FELL BACK"))
 		{
 			Out.Units[Worst].Word = "HARDEST HIT";
 			Out.Units[Worst].bMarked = true;
@@ -343,10 +382,14 @@ namespace LandHudWords
 		Out.bShow = true;
 
 		// ---- One thing to do better, on a day lost or narrowly won. ----
+		// (his units hit so while both armies still fought, each once: after the break everybody's back is to the enemy, and
+		// "96 times" was half of it that)
+		std::set<int> Flanked;
 		for (const LandFeed::Event& E : Rec.Events)
 		{
-			if (E.What == "flanked" && LandFeed::SideOf(E.Side) == Me) ++Flanked;
+			if (E.What == "flanked" && LandFeed::SideOf(E.Side) == Me && E.Unit >= 0 && (Rec.After <= 0 || E.T < Rec.AfterAt)) Flanked.insert(E.Unit);
 		}
+		const int Of = static_cast<int>(Out.Units.size()), Hit = static_cast<int>(Flanked.size());
 		const bool bWon = LandFeed::SideOf(Rec.Result.Winner) == Me;
 		if (Rec.Result.How == "withdrew" || (bWon && Rec.Result.Level.rfind("Close", 0) != 0)) return Out;
 		if (Against >= 2 && Against * 3 >= Attacks)
@@ -366,9 +409,10 @@ namespace LandHudWords
 			Out.Tip = Idle == 1 ? FirstIdle + " never fired a shot. Bring every unit near enough to fight."
 				: std::to_string(Idle) + " of your units never fired a shot. Bring every unit near enough to fight.";
 		}
-		else if (Flanked >= 3)
+		else if (Hit >= 2 && Hit * 3 >= Of)
 		{
-			Out.Tip = "Your units were hit from the side or from behind " + std::to_string(Flanked) + " times, where a hit does up to twice the harm. Keep them side by side, facing the enemy.";
+			Out.Tip = (Hit >= Of ? std::string(Of == 2 ? "Both your units" : "All your units") : std::to_string(Hit) + " of your " + std::to_string(Of) + " units")
+				+ " were hit from the side or from behind, where a hit does up to twice the harm. Keep them side by side, facing the enemy.";
 		}
 		return Out;
 	}
@@ -397,6 +441,8 @@ namespace LandHudWords
 			{ "speed:1", "The battle at its own pace." },
 			{ "speed:2", "Twice as fast." },
 			{ "speed:4", "Four times as fast." },
+			{ "pace:slower", "One step slower. The minus key does the same." },
+			{ "pace:faster", "One step faster. The plus key does the same." },
 			{ "general:allback", "Break off the whole battle. You are asked once more before it is done." },
 			{ "general:begin", "Start the clock. Your staff fights every unit you give no order." },
 			{ "general:endbattle", "End the battle now. What is left of the beaten army gets away." },

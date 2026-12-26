@@ -105,6 +105,35 @@ int main(int Count, char** Words)
 		Check(At.Word == "YOU WON" && At.Way == 1, "the defence won");
 		Same(AirHudWords::ChanceLine(0.56, 0.274), "Your chance now: about 27% (56% at the start)", "the chance");
 		Same(AirHudWords::ChanceLine(-1.0, 0.274), "Your chance now: about 27%", "the chance without a card");
+		// (a figure never claims to be sure, and the start is left out where nothing has changed: the screens' tester, 26 December 2026)
+		Same(AirHudWords::ChanceLine(0.0, 0.0), "Your chance now: almost none", "no chance, then as now");
+		Same(AirHudWords::ChanceLine(0.56, 0.004), "Your chance now: almost none (56% at the start)", "a chance gone");
+		Same(AirHudWords::ChanceLine(0.41, 0.997), "Your chance now: almost certain (41% at the start)", "as good as won");
+		Same(AirHudWords::ChanceLine(1.0, 0.8), "Your chance now: about 80% (almost certain at the start)", "a sure thing no more");
+		Same(AirHudWords::ChanceLine(0.274, 0.271), "Your chance now: about 27%", "the same as at the start");
+		// ---- A defender has no countdown: no verdict until a bomb has counted or the raid has turned for home; and never
+		// against the forecast over it (Midway as the Japanese: AHEAD SO FAR in green beside "about 0%") ----
+		At = StandingOf(Fleet, Lost(25, 6, 0.0, 0.46), 1, "American", false, 0, 0, -1);
+		Same(At.Word + ": " + At.Why, "SO FAR: Aircraft lost: yours 6, American 25", "defending, the raid on its way");
+		AirFeed::Top Home = Lost(25, 6, 0.0, 0.46);
+		Home.bWinding = true;
+		At = StandingOf(Fleet, Home, 1, "American", false, 0, 0, -1);
+		Check(At.Word == "AHEAD SO FAR" && At.Way == 1, "defending, the raid turned for home with nothing done");
+		At = StandingOf(City, Lost(16, 1, 0.5, 0.42), 1, "American", false, 0, 0, -1, false, 0, 0.02);
+		Check(At.Word == "SO FAR" && At.Way == 0, "never ahead beside almost no chance");
+		At = StandingOf(City, Lost(16, 1, 0.5, 0.42), 0, "German", false, 0, 0, -1, false, 0, 0.98);
+		Check(At.Word == "SO FAR" && At.Way == 0, "never behind beside an almost certain win");
+		At = StandingOf(City, Lost(16, 1, 0.5, 0.42), 0, "German", false, 0, 0, -1, false, 0, 0.45);
+		Check(At.Word == "BEHIND SO FAR" && At.Way == -1, "behind beside an even chance");
+		// ---- The clock's fast run as a notice; the verdict in the land battle's words ----
+		Same(AirHudWords::FastSays("\xC3\x97" "10 UNTIL THE FORMATIONS MEET"), "Running fast until the fighters meet", "the clock runs on by itself");
+		Same(AirHudWords::FastSays("\xC3\x97" "10 UNTIL THE LAST ARE HOME"), "Running fast until the last are home", "and on the way home");
+		Same(AirHudWords::FastSays("PAUSED"), "PAUSED", "any other tag as it is");
+		Same(AirHudWords::Verdict("CLOSE VICTORY", 1.3), "A NARROW VICTORY", "a narrow one");
+		Same(AirHudWords::Verdict("CLOSE VICTORY", 1.8), "A VICTORY", "a clear one");
+		Same(AirHudWords::Verdict("CLOSE VICTORY", 0.4), "A VICTORY", "a clear one, defending");
+		Same(AirHudWords::Verdict("CLOSE DEFEAT", 0.9), "A NARROW DEFEAT", "a narrow defeat");
+		Same(AirHudWords::Verdict("DECISIVE DEFEAT", 0.3), "A DECISIVE DEFEAT", "a heavy one");
 	}
 	// ---- The bar turning, told once ----
 	{

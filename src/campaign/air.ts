@@ -44,7 +44,7 @@ import { townName } from './towns';
 import { beyondEurope, farOn } from './world';
 import { hopAims, hopsBind, skiesOn } from './pacific';
 import { stopDef } from './history';
-import { settleFought, type BombLaw, type FoughtAir, type TroopLaw } from './airfought';
+import { settleFought, sweptSky, type BombLaw, type FoughtAir, type TroopLaw } from './airfought';
 import { strafeOn, strafeWatch, type WhyNone } from './strafers';
 import { cityForecast, cityHit, cityWorthOf, type CityHit } from './repairs';
 import { cloudAim, cloudGuns, cloudMet, grounded, skyAt, skyAtSea, weatherOn, whyNotSky, zoneOfRegion, zoneOfSea, type Sky } from './weather';
@@ -3960,8 +3960,10 @@ export function fly(g: Game, nat: string, m: AirMission, target: number, fleets:
   // field's way, never the opposite.
   const rolled = sky || ratio >= 1;
   const seen = (rows: { f: AirFleet }[]): number => rows.reduce((t, x) => t + (battle!.lost[x.f.id]?.ftr ?? 0) + (battle!.lost[x.f.id]?.bmr ?? 0), 0);
-  // A tie with nothing lost on either side and nothing hit is not a win.
-  const fieldWon = battle && !staff ? (quit ? quit === 'def' : sky || ((seen(a.def) + value + 10) / (seen(a.att) + 10) >= 1 && seen(a.def) + value + seen(a.att) > 0)) : null;
+  // A tie with nothing lost on either side and nothing hit is not a win, but for a sky the raider's fighters have swept.
+  const flown = (rows: { f: AirFleet }[]): number => rows.reduce((t, x) => t + (battle!.flew?.[x.f.id]?.ftr ?? 0), 0);
+  const fieldWon = battle && !staff ? (quit ? quit === 'def' : sky || ((seen(a.def) + value + 10) / (seen(a.att) + 10) >= 1
+    && (seen(a.def) + value + seen(a.att) > 0 || (m === 'superiority' && sweptSky(flown(a.att), flown(a.def)))))) : null;
   const won = fieldWon ?? rolled;
   for (const x of a.att) { x.f.ready = Math.max(AIR.ready.floor, x.f.ready - (night ? AIR.ready.nightSortie : AIR.ready.sortie)); gainXp(g, x.f, won); }
   for (const x of a.def) { x.f.ready = Math.max(AIR.ready.floor, x.f.ready - AIR.ready.defend * I * (night ? 0.2 : 1)); gainXp(g, x.f, !won); }

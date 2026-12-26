@@ -115,7 +115,7 @@ namespace
 		// (he holds the clock, or a question stands: the black lifts, and comes down again after)
 		Clock.Speed = 0.0;
 		for (int F = 0; F < 120; ++F) Tick();
-		const bool bHeldOpen = Cut.Cover() == 0.0 && Tag == "HELD";
+		const bool bHeldOpen = Cut.Cover() == 0.0 && Tag == "PAUSED";
 		Clock.Speed = 1.0;
 		Clock.bQuestion = true;
 		for (int F = 0; F < 60; ++F) Tick();

@@ -76,7 +76,7 @@ import { deskRuns } from '../../../src/campaign/desks';
 import { staffSells } from '../../../src/campaign/staffsells';
 import { NO_ROOM, joinsWords, whyNoPlace } from '../../../src/campaign/billets';
 import { savesFor, savingWords, setSavesFor, setStaffSpends, shareNote, shareTip, spendsNow, spentOf, staffSpendsOn, unitWords } from '../../../src/campaign/staffspends';
-import { LEAGUE, LEAGUE_SIGNS, leagueFounded, leagueMembers, type PathId } from '../../../src/campaign/league';
+import { LEAGUE, LEAGUE_SIGNS, leagueFounded, leagueMembers, small, type PathId } from '../../../src/campaign/league';
 import { causeLine, causeRow, commonCause } from '../../../src/campaign/commoncause';
 import { DIPLOMACY, TRACK, TRACK_LABEL, TRACK_PHRASE, canCourt, courtable, friendsOf, majorsOf, momentum, pcIncome, receptive, step, tradePartners } from '../../../src/campaign/diplomacy';
 import { startGunsOnLoad } from '../../../src/campaign/airversion';
@@ -140,6 +140,7 @@ import { capturedHelp, capturedOn, ordersView, ordersWonLine, setCaptured } from
 import { foreseenHelp, foreseenLine, foreseenOn, setForeseen } from '../../../src/campaign/foreseen';
 import { coastHeldHelp, coastHeldOn, setCoastHeld } from '../../../src/campaign/coastheld';
 import { alliesOf as meetingAllies, meetingHelp, meetingOn, setMeeting } from '../../../src/campaign/meeting';
+import { goodNameHelp, nameOn, setGoodName, warName } from '../../../src/campaign/goodname';
 import { joinHelp, joinersOf, setJoin } from '../../../src/campaign/joinwar';
 import { meetingNow } from '../../../src/campaign/meetingtable';
 import { brokenWords, tableAct, tableRow } from './war-table';
@@ -1632,6 +1633,7 @@ function drawView(step = false) {
     posts: frontierOn(s), // (release 2, frontier.ts: frontier posts)
     warmeeting: meetingOn(s), // (release 2, meeting.ts: war meetings and messages to allies)
     joinwar: s.flags.joinwar === 1, // (release 2, joinwar.ts: an ally can be asked into a war it stands aside from)
+    goodname: s.flags.goodname === 1, // (release 2, goodname.ts: countries remember what he did, and he can leave his alliance)
     coastheld: coastHeldOn(s), // (release 2, coastheld.ts: the conquered coast is watched)
     secondfront: secondFrontOn(s), // (release 2, secondfront.ts: the second front comes when the map says so)
     ownarmy: ownArmyOn(s), // (release 2, ownarmy.ts: an offensive needs an army of its own)
@@ -7680,6 +7682,8 @@ function warPlan(on: string, target = -1) {
   { const pat = rousedWarLine(s, s.human, on); if (pat) lines.push(pat); }
   // (Release 2, parley.ts: war on a country he stands in a truce with ends the truce. Nothing with that switch off.)
   if (truce && !word.length) lines.push(truce);
+  // (Release 2, goodname.ts: what this war does to his name, with those he attacks and with their friends. Nothing with that switch off.)
+  { const name = s.human ? warName(s, on) : null; if (name) lines.push(name); }
   if (f.trade) lines.push(`Its trade ends. ${The} trades with you today, worth ${trade} a month to your treasury.`);
   // (The same find: silent on the oil sales a first war ends, and on the industry it sets to work.)
   if (s.human) try { lines.push(...warPurse(s, s.human, on)); } catch { /* the rest of the question stands */ }
@@ -8320,6 +8324,8 @@ function pagesOf(s: Game): { id: string; label: string }[] {
     out.push({ id: 'table:word', label: 'SEND WORD TO AN ALLY' });
     if (s.council?.letters?.length || s.council?.pledges.length) out.push({ id: 'table:book', label: 'LETTERS AND PROMISES' });
   }
+  // (Release 2, goodname.ts) How every country sees him, his part in his alliance's war, and the way out of it: in any month, to read.
+  if (nameOn(s) && s.nations[s.human]?.alive) out.push({ id: 'table:name', label: 'WHERE YOU STAND' });
   if (pictureSpies(s)) out.push({ id: 'spies', label: 'THE SECRET SERVICE' });
   // The government and its war cabinet (Version 57, the grand campaign).
   try { if (pictureGov(s)?.mine) out.push({ id: 'cabinet', label: 'THE CABINET' }); } catch { /* no government in this game */ }
@@ -13019,22 +13025,33 @@ function raidEscortOf(s: Game, k: RaidKind, target: number, p: RaidPlan, carry: 
   if (p.why || (sky ? p.fighters : p.bombers) < 1 || k === 'night' || k === 'recon') return null;
   const more = p.seats.filter((x) => x.kind === 'ftr' && !x.why && !x.picked && x.aircraft >= 1);
   if (!more.length) return null;
-  const q = weighRaid(s, k, target, [...carry, ...more.map((x) => x.id)]);
-  if (q.why) return null;
+  const weigh = (n: number): RaidPlan => weighRaid(s, k, target, [...carry, ...more.slice(0, n).map((x) => x.id)]);
+  const all = weigh(more.length);
+  if (all.why) return null;
+  // As few as do it (the air battle tester, 26 December 2026: 23 groups sent over Sicily where the first 3 gave the same
+  // chance, and every one leaves its patrol at home): the shortest run of them, nearest first, that comes within two
+  // points of what all of them bring and loses hardly a bomber more. So the press leaves nothing worth another.
+  const points = (x: RaidPlan): number => Math.round(x.success * 100), few = Math.max(2, Math.ceil(p.bombers * 0.02));
+  const does = (x: RaidPlan): boolean => !x.why && points(all) - points(x) <= 2 && Math.round(x.bomberLossN) - Math.round(all.bomberLossN) < few && (!!all.tooFew || !x.tooFew);
+  let q = all, send = more.length;
+  for (let lo = 1; lo < send;) {
+    const mid = (lo + send) >> 1, x = weigh(mid);
+    if (does(x)) { q = x; send = mid; } else lo = mid + 1;
+  }
   const share = (n: number): string => `${Math.round(n * 100)}%`, count = (n: number): string => Math.round(n).toLocaleString('en-US');
   const saved = Math.round(p.bomberLossN) - Math.round(q.bomberLossN), better = Math.round(q.success * 100) - Math.round(p.success * 100);
   // (Too few to hold a sky, and enough with the rest: the reason to send them, whatever the chance.)
   const holds = sky && !!p.tooFew && !q.tooFew;
-  if (better < 0 || (better < 1 && saved < 1 && !holds)) return null;
-  const ftr = count(q.fighters - p.fighters), alone = p.fighters < 1;
+  if (better < 0 || (better < 3 && saved < few && !holds)) return null;
+  const ftr = count(q.fighters - p.fighters), alone = p.fighters < 1, rest = more.length - send;
   const chance = better >= 1 ? `the chance goes from ${share(p.success)} to ${share(q.success)}` : '';
   const lost = saved >= 1 ? `about ${count(q.bomberLossN)} bombers are lost, not ${count(p.bomberLossN)}` : '';
   return {
     label: alone ? 'SEND FIGHTERS TOO' : 'SEND MORE FIGHTERS',
     head: alone ? 'Your bombers fly without fighters.' : `${ftr} more fighters could go with your ${sky ? 'fighters' : 'bombers'}.`,
-    words: `${alone ? `With your ${ftr} fighters in reach` : 'With them'} ${[holds ? 'there are enough to hold this sky' : '', chance, lost].filter(Boolean).join(', and ')}.`,
-    tip: `${more.length === 1 ? `The ${more[0].name} goes` : `${more.length} fighter groups go`} with the ${sky ? 'others' : 'bombers'} and ${more.length === 1 ? 'leaves its patrol' : 'leave their patrols'} at home for the rest of the month.`,
-    act: link(target, [...carry, ...more.map((x) => x.id)]),
+    words: `${!alone ? 'With them' : rest ? `With ${ftr} of your fighters` : `With your ${ftr} fighters in reach`} ${[holds ? 'there are enough to hold this sky' : '', chance, lost].filter(Boolean).join(', and ')}.`,
+    tip: `${send === 1 ? `The ${more[0].name} goes` : `${send} fighter groups go`} with the ${sky ? 'others' : 'bombers'} and ${send === 1 ? 'leaves its patrol' : 'leave their patrols'} at home for the rest of the month.${rest ? ` The other ${rest === 1 ? 'one' : count(rest)} in reach would add nothing, so ${rest === 1 ? 'it stays' : 'they stay'}.` : ''}`,
+    act: link(target, [...carry, ...more.slice(0, send).map((x) => x.id)]),
   };
 }
 
@@ -15079,6 +15096,13 @@ function act(action: string, region = -1, fought?: FoughtAir) {
       : 'Countries take their chance is off: every computer-led staff decides as it did before, and an army brought up for a chance is stood down.';
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'goodnamerule') {
+    // (Release 2, goodname.ts: every country remembers what he did, allies call on a fading partner, and he can leave his alliance.
+    // Brian, 26 December 2026: "how your actions inpacts how others treat you if you keep your word".) In any month.
+    ok = setGoodName(s, part[1] === 'on');
+    note = goodNameHelp(s);
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'joinwarrule') {
     // (Release 2, joinwar.ts: an ally that stands aside can be asked into a war of his. It works with war meetings on.) In any month.
     ok = setJoin(s, part[1] === 'on');
@@ -15613,7 +15637,7 @@ function diplomacy() {
   const shared = commonCause(s); // (a bloc that fights his enemy, commoncause.ts)
   const path = {
     open: opts.length > 0,
-    lead: opts.length ? `${upFirst(theName(s, me.id))} is ${where}. ${foes.length ? `You are at war with ${listOf(foes.map((x) => theName(s, x)))}.` : 'You are at peace.'}${shared ? ` ${causeLine(s, shared)}` : ''} A small country chooses its own path, and nobody chooses it for you: no treaty signs your land away, and no courting moves you.` : '',
+    lead: opts.length ? `${upFirst(theName(s, me.id))} is ${where}. ${foes.length ? `You are at war with ${listOf(foes.map((x) => theName(s, x)))}.` : 'You are at peace.'}${shared ? ` ${causeLine(s, shared)}` : ''} ${small(me.id) ? 'A small country chooses its own path, and nobody chooses it for you: no treaty signs your land away, and no courting moves you.' : 'You go your own way, and nobody chooses for you. WHERE YOU STAND shows how each country sees you.'}` : '',
     options: opts.map((o) => {
       const T = PATH_TEXT[o.id];
       let text = T.text;
@@ -16932,6 +16956,8 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   warmeetingrule: (s) => setMeeting(s, true),
   // (Release 2, joinwar.ts: an ally can be asked into a war it stands aside from; switched in any month, with the row above.)
   joinwarrule: (s) => setJoin(s, true),
+  // (Release 2, goodname.ts: countries remember what he did; switched in any month, and nothing is remembered from before.)
+  goodnamerule: (s) => setGoodName(s, true),
   // (Release 2, coastheld.ts: the conquered coast is watched; switched in any month.)
   coastheldrule: (s) => setCoastHeld(s, true),
   // (Release 2, secondfront.ts: the second front comes when the map says so; switched in any month.)

@@ -630,7 +630,8 @@ export function wouldStandWithAllies(g: Game, nat: string, on: string): boolean 
  */
 export function standWithAllies(g: Game, nat: string, was: string | null = null): boolean {
   const n = g.nations[nat];
-  if (!worldOn(g) || !WORLD.overseas[nat] || !n?.alive) return false;
+  // (A player who goes his own way stands with nobody until he says so: ownroad.ts, release 2.)
+  if (!worldOn(g) || !WORLD.overseas[nat] || !n?.alive || (g.flags.ownroad === 1 && nat === g.human)) return false;
   const say = (): void => headline(g, 'event', `${theName(n, true)} stands with the Allies: their ports and their supply lines are open to its armies.`, nat);
   // The declaration itself may have done it (a country leaning to the Allies that attacks their enemy): it is told all the same.
   if (bloc(n) === 'allies' && was === 'none') { say(); return true; }
