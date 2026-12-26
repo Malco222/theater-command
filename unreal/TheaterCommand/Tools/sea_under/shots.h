@@ -45,7 +45,7 @@ namespace
 			const Laid Her{ &Get(Boat), P3(0.0, 0.0, -Deep), 90.0, Of("pitch", 0.0), 0.0, 0.5f };
 			S.Things.push_back(Her);
 			Lengthwise(S, Her, 0.0);
-			SeaUnderFilm::LayScrews(Her.Place(P3(-33.0, 0.0, -2.6)), 90.0, 1.5, 0.12, 0.3, S.Clouds);
+			SeaUnderFilm::LayScrews(Her.Place(P3(-33.0, 0.0, -2.6)), 90.0, 1.5, 0.12, 1.6, 0.3, S.Clouds);
 			if (Name == "stalk")
 			{
 				S.Eye = Told("eye", P3(50.0, -24.0, -17.0));
@@ -76,7 +76,7 @@ namespace
 			Laid Ship{ &Get(Prey), P3(0.0, 0.0, 0.0), 0.0, 0.0, 0.0, 0.5f };
 			S.Things.push_back(Ship);
 			Lengthwise(S, Ship, 0.9);
-			SeaUnderFilm::LayScrews(Ship.Place(P3(-60.0, 0.0, -4.6)), 0.0, 6.0, 0.9, 0.2, S.Clouds);
+			SeaUnderFilm::LayScrews(Ship.Place(P3(-60.0, 0.0, -4.6)), 0.0, 6.0, 0.9, 0.0, 0.2, S.Clouds);
 			const double Side = -0.5 * Ship.What->Beam;
 			const P3 At(Side, Of("at", 8.0), -3.6);
 			if (Name == "run")
@@ -104,11 +104,11 @@ namespace
 			const Laid Her{ &Get(Boat), P3(0.0, 0.0, -Deep), 90.0, Of("pitch", -6.0), Of("roll", 9.0), 0.5f };
 			S.Things.push_back(Her);
 			Lengthwise(S, Her, 0.0);
-			SeaUnderFilm::LayScrews(Her.Place(P3(-33.0, 0.0, -2.6)), 90.0, 3.5, 0.35, 0.3, S.Clouds);
+			SeaUnderFilm::LayScrews(Her.Place(P3(-33.0, 0.0, -2.6)), 90.0, 3.5, 0.35, 1.6, 0.3, S.Clouds);
 			const Laid Hunter{ &Get("Destroyer_UK"), P3(46.0, 34.0, 0.0), 70.0, 0.0, 0.0, 0.5f };
 			S.Things.push_back(Hunter);
 			Lengthwise(S, Hunter, 1.0);
-			SeaUnderFilm::LayScrews(Hunter.Place(P3(-54.0, 0.0, -2.8)), 70.0, 9.0, 1.0, 0.2, S.Clouds);
+			SeaUnderFilm::LayScrews(Hunter.Place(P3(-54.0, 0.0, -2.8)), 70.0, 9.0, 1.0, 2.2, 0.2, S.Clouds);
 			// (one going off off her port quarter, one just before it, the rest still on their way down)
 			SeaUnderFilm::LayBurst(Told("at", P3(-15.0, -13.0, -Deep + 2.0)), Of("since", 0.16) + T, 136.0, 0.33, 7, S.Clouds, S.Blows);
 			SeaUnderFilm::LayBurst(P3(-4.0, 24.0, -Deep + 6.0), Of("since", 0.16) + 2.1 + T, 136.0, 0.83, 7, S.Clouds, S.Blows);

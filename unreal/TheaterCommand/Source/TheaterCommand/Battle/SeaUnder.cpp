@@ -326,7 +326,17 @@ const std::vector<SeaUnder::Hull>& FSeaUnder::HullsOf(const SeaShow::Show& Show)
 	{
 		if (Ship.Doing != SeaShow::Fate::Gone)
 		{
-			HullsNow.push_back(SeaUnder::HullOf(Ship));
+			SeaUnder::Hull Hull = SeaUnder::HullOf(Ship);
+			double Drawn = 0.0;
+			FVector Bow = FVector::ZeroVector;
+			bool bHarbour = false;
+			if (Film && Room.Stage && Room.Stage->ShipLie(Ship.Key, Drawn, Bow, bHarbour) && Drawn > 1.0)
+			{
+				// (as long as the stage draws her: the eye keeps out of the hull that is seen, and her wake begins at its stern)
+				Stirs.Drawn(Ship.Key, Drawn);
+				Hull.Long = Drawn;
+			}
+			HullsNow.push_back(Hull);
 		}
 	}
 	return HullsNow;
@@ -363,7 +373,8 @@ bool FSeaUnder::EyeFor(int32 Index, const SeaShow::Show& Show, double Now, FVect
 		{
 			// (a window holds several pictures: from one to the next is a cut)
 			int Which = 0;
-			if (!SeaUnderFilm::EyeOfFilm(W, Show, Stirs, HullsOf(Show), SunFrom, Now, Pose, Which))
+			Sea.Charges(Now, Sinking);
+			if (!SeaUnderFilm::EyeOfFilm(W, Show, Stirs, Sinking, HullsOf(Show), SunFrom, Now, Pose, Which))
 			{
 				return false;
 			}
@@ -625,6 +636,7 @@ void FSeaUnder::Tick(const SeaShow::Show& Show, double Now, const FVector& EyeAt
 		Sea.Remember(Now, Down, BoatsMoving);
 		if (Film)
 		{
+			HullsOf(Show); // (each ship's length as she is drawn: Tale::Drawn)
 			Stirs.Remember(Now, Show);
 			// (each burst as it goes off: a pattern's one after another)
 			Stirs.WentOff(WentTo, Now, Going);

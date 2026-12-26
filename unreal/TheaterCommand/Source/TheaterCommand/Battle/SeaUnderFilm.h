@@ -27,7 +27,7 @@ namespace SeaUnderFilm
 	 * SeeDay and SeeNight are November's): what the pictures shown to the owner on 26 December were drawn with. */
 	inline constexpr double SeeDay = 100.0, SeeNight = 78.0, Ripples = 2.0;
 	/** The light that a filmed night has under the water, against a clear day's. */
-	inline constexpr double MoonLight = 0.85;
+	inline constexpr double MoonLight = 0.85, DuskLight = 0.72;
 
 	/**
 	 * The net of light that the sun throws through a rippled face, four numbers a point (Side by Side, it repeats): red the
@@ -80,8 +80,8 @@ namespace SeaUnderFilm
 	void LayTubeAir(const P3& Muzzle, double Heading, double Since, double Luck, std::vector<Cloud>& Out);
 	/** A running torpedo's own wake: its burnt gas, thin at the screws, widening and climbing as it is left. Ran: metres run. */
 	void LayTrail(const P3& Tail, double Heading, double Ran, double Speed, double Luck, std::vector<Cloud>& Out);
-	/** The water a hull's screws beat white behind her: Hard 0 to 1. */
-	void LayScrews(const P3& Stern, double Heading, double Speed, double Hard, double Luck, std::vector<Cloud>& Out);
+	/** The water a hull's screws beat white behind her: Hard 0 to 1, Aside metres from her middle to each of two (0: she has one). */
+	void LayScrews(const P3& Stern, double Heading, double Speed, double Hard, double Aside, double Luck, std::vector<Cloud>& Out);
 	/** A charge that goes off below: the flash, the globe of gas that swells, falls in and swells again (as big and as fast as
 	 * the depth and the weight make it), and the torn cloud that climbs from it. Charge: kilograms.
 	 * Heads: how many torn heads of cloud stand out of its middle (up to 7: less far off, where nobody sees them). */

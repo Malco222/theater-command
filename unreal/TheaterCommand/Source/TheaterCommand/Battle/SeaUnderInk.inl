@@ -159,7 +159,10 @@ struct SeaUnderFns
 		float3 P = float3(A.x + Ab.x * U, A.y + Ab.y * U, A.z + Ab.z * U);
 		float Mid = Dot(P, Way), S = clamp(Mid, 0.15f, Far);
 		float3 Off = float3(Way.x * S - P.x, Way.y * S - P.y, Way.z * S - P.z);
-		float R = max(lerp(A.w, B.w, U), 0.02f), D = Long(Off) / R;
+		// (a long one swells and draws in along its way, so that it is no pipe)
+		float Way1 = (Wd * Mid - Da) / max(A.w + B.w, 0.05f), Pipe = saturate(L2 / max((A.w + B.w) * (A.w + B.w) * 9.0f, 1e-4f));
+		float Swells = 1.0f + Pipe * (0.17f * sin(Way1 * 0.71f / sqrt(L2) + C.y * 43.0f) + 0.12f * sin(Way1 * 1.63f / sqrt(L2) + C.y * 19.0f));
+		float R = max(lerp(A.w, B.w, U), 0.02f) * Swells, D = Long(Off) / R;
 		FS_BRANCH if (D > 1.7f) { return float3(0.0f, 0.0f, 1e6f); }
 		// (its tatters: noise laid along it and across it, finer and finer)
 		// (the pattern lies across the eye's way: along the cloud, and aside from it)
@@ -168,7 +171,7 @@ struct SeaUnderFns
 		// (past an end the pattern goes on, so that a round end is torn as its middle is)
 		float Along = (Wd * Mid - Da) / Len;
 		// (of one size from end to end: a pattern that shrank with the width would lie in rings round a tapering one)
-		float Grain = (A.w + B.w) * 1.6f + 0.6f;
+		float Grain = (A.w + B.w) * (1.6f - 0.5f * Pipe) + 0.6f;
 		float2 At = Two(Along / Grain + C.y, Side / Grain + C.y * 3.7f);
 		float Lod = Level(S * Fine / Grain, 256.0f);
 		float4 N1 = FS_READ_AT(Fuzz, Two(At.x, At.y - Eye.y * 0.03f), Lod);
@@ -177,7 +180,7 @@ struct SeaUnderFns
 		float Body = exp(-1.6f * D * D);
 		float Much = saturate((Body * 1.55f - (1.0f - Rag) * 1.0f) * 2.6f) * saturate(C.x);
 		// (single bubbles at its edge and through it, while they are wider than a point)
-		float4 N3 = FS_READ_AT(Fuzz, Two(At.x * 2.3f + 0.17f, At.y * 2.3f - Eye.y * 0.06f), Lod + 1.2f);
+		float4 N3 = FS_READ_AT(Fuzz, Two(At.x * 4.1f + 0.17f, At.y * 4.1f - Eye.y * 0.06f), Lod + 2.04f);
 		float Dots = Ease(0.62f, 0.8f, N3.y) * saturate(Body * 2.6f) * C.w * saturate(C.x * 1.4f);
 		Much = saturate(Much + Dots * (1.0f - Much) * 0.8f);
 		// (lit from over it, and its folds in their own shade)

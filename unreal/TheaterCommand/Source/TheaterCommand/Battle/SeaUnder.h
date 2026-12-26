@@ -249,6 +249,7 @@ private:
 	/** The window and which of its two pictures EyeFor gave last (a window's own number twice, and one more for the second). */
 	std::vector<SeaUnderFilm::Tale::Blast> Going; // (kept for its room)
 	double WentTo = -1.0e9;
+	std::vector<SeaUnder::Drum> Sinking; // every charge going down now (EyeFor's, its room kept)
 	int32 PictureShown = INDEX_NONE;
 	bool bPictureCut = false;
 };

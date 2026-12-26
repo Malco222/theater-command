@@ -529,6 +529,13 @@ namespace
 		const double From = Given.count("at") ? Begins + Of("at", 0.0) : Given.count("from") ? Begins + Of("from", 0.0) : W->From, To = Given.count("at") ? From : Given.count("to") ? Begins + Of("to", 0.0) : W->Until;
 		const std::string Path = Word("out", "/tmp/under.ppm");
 		Night.Begin();
+		auto Named = [&Night](const SeaShow::ShipOut& Ship)
+		{
+			const std::string Of1 = Ship.Side == 0 ? Night.Rec.Board.AttNat : Night.Rec.Board.DefNat;
+				return Ship.Class == "ss" ? "Submarine_" + (Of1 == "GER" || Of1 == "ITA" || Of1 == "JAP" || Of1 == "UK" || Of1 == "USA" || Of1 == "SOV" ? Of1 : std::string("GER")) : Ship.Class == "dd" ? "Destroyer_UK" : Ship.Class == "mv" ? "Freighter" : "Cruiser_UK";
+		};
+		// (each ship as long as her model is, as the stage tells the game)
+		for (const SeaShow::ShipOut& Ship : Night.Live.Ships()) { Night.Stirs.Drawn(Ship.Key, Get(Named(Ship)).Long); }
 		SeaUnderFilm::Stirred Stir;
 		int Shown = 0;
 		// (the game's frames, thirty a second; the pictures are taken from them)
@@ -555,8 +562,7 @@ namespace
 			for (const SeaShow::ShipOut& Ship : Night.Live.Ships())
 			{
 				if (Ship.Doing == SeaShow::Fate::Gone || !Ship.bShown || std::hypot(Ship.At.X - S.Eye.X, Ship.At.Y - S.Eye.Y) > 320.0) { continue; }
-				const std::string Of1 = Ship.Side == 0 ? Night.Rec.Board.AttNat : Night.Rec.Board.DefNat;
-				const std::string Name = Ship.Class == "ss" ? "Submarine_" + (Of1 == "GER" || Of1 == "ITA" || Of1 == "JAP" || Of1 == "UK" || Of1 == "USA" || Of1 == "SOV" ? Of1 : std::string("GER")) : Ship.Class == "dd" ? "Destroyer_UK" : Ship.Class == "mv" ? "Freighter" : "Cruiser_UK";
+				const std::string Name = Named(Ship);
 				Laid One{ &Get(Name), P3(Ship.At.X, Ship.At.Y, Ship.Class == "ss" ? -std::max(0.0, Ship.Dived) : -Ship.Under * 0.3 * Ship.Long), Ship.Heading, Ship.Pitch, Ship.Heel, 0.5f };
 				S.Things.push_back(One);
 			}

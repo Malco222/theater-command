@@ -138,8 +138,13 @@ struct UnderNight
 		for (const SeaUnderFilm::Tale::Blast& B : Going) { Sea.Burst(B.T, B.At, B.What); }
 		return Told;
 	}
-	mutable int Picture = 0;
-	bool Eye(const SeaUnder::Window& W, SeaUnder::EyePose& Out) const { return SeaUnderFilm::EyeOfFilm(W, Live, Stirs, Others, SunFrom, Now, Out, Picture); }
+	int Picture = 0;
+	std::vector<SeaUnder::Drum> Sinking;
+	bool Eye(const SeaUnder::Window& W, SeaUnder::EyePose& Out)
+	{
+		Sea.Charges(Now, Sinking);
+		return SeaUnderFilm::EyeOfFilm(W, Live, Stirs, Sinking, Others, SunFrom, Now, Out, Picture);
+	}
 	SeaUnderFilm::Water Day() const
 	{
 		SeaUnderFilm::Water Out;

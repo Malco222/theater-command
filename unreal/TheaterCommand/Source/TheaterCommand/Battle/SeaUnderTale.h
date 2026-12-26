@@ -57,6 +57,10 @@ namespace SeaUnderFilm
 		void Begin();
 		/** Every frame while the view is on, above the water too: where each torpedo is now. */
 		void Remember(double T, const SeaShow::Show& Show);
+		/** A ship's length as she is drawn, where that is not the show's (a model keeps its own true length): her screws and her
+		 * wake are at the stern that is seen. */
+		void Drawn(int Key, double Long) { Lengths[Key] = Long; }
+		double LongOf(const SeaShow::ShipOut& Ship) const { const auto Told = Lengths.find(Ship.Key); return Told != Lengths.end() && Told->second > 1.0 ? Told->second : Ship.Long; }
 		/** The bursts that go off after From and up to Until, for the shake and the sound (call it after Remember, whose Ripple sets
 		 * when the charges of a pattern go off). */
 		void WentOff(double From, double Until, std::vector<Blast>& Out) const;
@@ -67,6 +71,14 @@ namespace SeaUnderFilm
 		void Lay(double T, const P3& Eye, double See, const SeaShow::Show& Show, const std::vector<SeaUnder::Drum>& Drums, const SeaUnder::Window* In, Stirred& Out) const;
 		/** Where a torpedo is drawn at T; false: not running (nor kept). */
 		bool FishAt(int Key, double T, Fish& Out) const;
+		/** An escort as she let her pattern go: her middle, the way she pointed, her metres a second and her length. */
+		struct Dropped { double T = 0.0; P3 At; double Heading = 0.0, Speed = 0.0, Long = 95.0; };
+		/** Her drop at T (null: none the view saw). */
+		const Dropped* DropOf(int Escort, double T) const;
+		/** The charge that the eye goes down with in a window, chosen once, about Beside metres to one side of the boat: which of
+		 * Down it is now (null: none, or it is gone), and OutAside, the level way that the eye keeps off it (length 1). */
+		const SeaUnder::Drum* Ridden(const SeaUnder::Window& W, const std::vector<SeaUnder::Drum>& Down, const P3& BoatAt, P3& OutAside);
+		static constexpr double Beside = 13.0;
 
 	private:
 		struct Run
@@ -91,6 +103,10 @@ namespace SeaUnderFilm
 		std::map<int, bool> Wakeless;
 		std::vector<Blast> Blasts;
 		std::map<int, double> Ends;
+		std::map<int, double> Lengths;
+		std::map<int, std::vector<Dropped>> Drops;               // by the escort's ship key
+		struct Ride { uint64_t Key = 0; P3 Aside; };
+		std::map<std::pair<int, double>, Ride> Rides;            // by the window's boat and its start
 	};
 
 	class Attacks
@@ -129,15 +145,28 @@ namespace SeaUnderFilm
 
 	/**
 	 * November's windows (a pattern, an ahead salvo, a dive, a rise) as the film cuts them, now that this water lets the eye
-	 * stand far enough off to have the whole of her in the picture: the boat under the hunters, the charges tumbling down on
-	 * her deck, the bursts behind her from her beam, and what is left of the water after. When it goes under and comes up, and
-	 * beside whom, is November's director's; the eye never stands farther than HuntOff from her, so what he kept out of the
-	 * murk's reach stays out of the picture. The surface after a window is SeaUnder::EyeOf's.
+	 * stand far enough off to have the whole of her in the picture. A pattern's: the escort running over the eye as her charges
+	 * splash in, the hunted boat below, her deck with the charges coming down past it, down with one of them until she shows
+	 * under it, the bursts from her beam, and what is left of the water after. When it goes under and comes up, and beside
+	 * whom, is November's director's; the eye never stands farther than HuntOff from her, so what he kept out of the murk's
+	 * reach stays out of the picture. The surface after a window is SeaUnder::EyeOf's.
 	 */
 	inline constexpr double HuntOff = 64.0;
-	bool EyeOfHunt(const SeaUnder::Window& W, const SeaUnder::BoatPose& Boat, const std::vector<SeaUnder::Hull>& Others, double T, SeaUnder::EyePose& Out, int& OutPicture);
-	/** Either kind. OutPicture: which of the window's pictures it is (another number is a cut). */
-	bool EyeOfFilm(const SeaUnder::Window& W, const SeaShow::Show& Show, const Tale& Water, const std::vector<SeaUnder::Hull>& Others, double SunFrom, double T, SeaUnder::EyePose& Out, int& OutPicture);
+	struct Hunters
+	{
+		const SeaShow::ShipOut* Escort = nullptr; // (with Drop: she runs over the eye as the window opens)
+		const Tale::Dropped* Drop = nullptr;
+		const SeaUnder::Drum* Down = nullptr;     // the charge the eye goes down with (Tale::Ridden)
+		P3 Aside;
+		double SunFrom = 235.0;
+	};
+	/** When a pattern's or an ahead salvo's pictures change (battle seconds). Rides: past Breaks where the eye rides no charge. */
+	struct Cuts { double Opens = 0.0, Falls = 0.0, Rides = 0.0, Breaks = 0.0, Ebbs = 0.0; };
+	Cuts CutsOf(const SeaUnder::Window& W, bool bDrop);
+	bool EyeOfHunt(const SeaUnder::Window& W, const SeaUnder::BoatPose& Boat, const Hunters& By, const std::vector<SeaUnder::Hull>& Others, double T, SeaUnder::EyePose& Out, int& OutPicture);
+	/** Either kind. Down: every charge sinking now (SeaUnder::Water::Charges). OutPicture: which of the window's pictures it is
+	 * (another number is a cut). */
+	bool EyeOfFilm(const SeaUnder::Window& W, const SeaShow::Show& Show, Tale& Water, const std::vector<SeaUnder::Drum>& Down, const std::vector<SeaUnder::Hull>& Others, double SunFrom, double T, SeaUnder::EyePose& Out, int& OutPicture);
 	/** The player's own dive (U): slowly round her from off her bow, the whole of her in the picture. */
 	SeaUnder::EyePose EyeRound(const SeaUnder::BoatPose& Boat, const std::vector<SeaUnder::Hull>& Others, double Since, int Hand);
 }

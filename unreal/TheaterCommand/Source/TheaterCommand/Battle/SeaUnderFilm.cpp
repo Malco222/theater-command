@@ -234,7 +234,8 @@ namespace SeaUnderFilm
 		auto F = [](double V) { return static_cast<float>(V); };
 		Out.Eye = { F(Depth), F(std::fmod(T, 4096.0)), F(Day.See), F(Day.Daylight) };
 		// (a night at sea is filmed by the moon: high, blue and a third of the day, or nothing at all would be seen of an attack by night)
-		const double Moon = 1.0 - Ease(0.05, 0.40, Day.Daylight), Lit = Day.Daylight + (MoonLight - Day.Daylight) * Moon, High = Day.SunUp + (std::max(Day.SunUp, 52.0) - Day.SunUp) * Moon;
+		// (and an evening with the lens as wide open as it goes)
+		const double Moon = 1.0 - Ease(0.05, 0.40, Day.Daylight), Lit = std::max(Day.Daylight + (MoonLight - Day.Daylight) * Moon, DuskLight), High = Day.SunUp + (std::max(Day.SunUp, 52.0) - Day.SunUp) * Moon;
 		// The sun under the water: bent toward the upright, so it never stands lower than some 41 degrees up down here.
 		const double Up = std::clamp(High, 6.0, 89.0) * Pi / 180.0, Level = std::cos(Up) / 1.333, From = Day.SunFrom * Pi / 180.0;
 		Out.Sun = { F(std::sin(From) * Level), F(std::cos(From) * Level), F(std::sqrt(std::max(1.0 - Level * Level, 0.0))), F(Lit * Ease(-2.0, 14.0, High)) };
@@ -371,22 +372,30 @@ namespace SeaUnderFilm
 		}
 	}
 
-	void LayScrews(const P3& Stern, double Heading, double Speed, double Hard, double Luck, std::vector<Cloud>& Out)
+	void LayScrews(const P3& Stern, double Heading, double Speed, double Hard, double Aside, double Luck, std::vector<Cloud>& Out)
 	{
 		if (Hard <= 0.02) { return; }
-		const P3 Way = Fore(Heading);
+		// (a rope of torn water off each screw, begun round its blades, whose own turning nothing else shows: soon one broad
+		// cloud that lies on the way she came and thins out)
+		const P3 Way = Fore(Heading), Right(Way.Y, -Way.X, 0.0);
 		const double Long = std::clamp(Speed * 5.0, 6.0, 70.0);
-		Cloud C;
-		C.A = Stern;
-		C.B = Under(By(Stern, Way, -0.4 * Long, 0.05 * Long), 1.6);
-		C.Ra = 0.55 + 0.6 * Hard; C.Rb = 1.0 + 1.0 * Hard;
-		C.Thick = 0.55 + 0.75 * Hard; C.Luck = Luck; C.Beads = 0.7;
-		Out.push_back(C);
-		Cloud D = C;
-		D.A = C.B; D.Ra = C.Rb;
+		const P3 Joins = Under(By(Stern, Way, -0.30 * Long, 0.05 * Long), 1.6);
+		const int Screws = Aside > 0.1 ? 2 : 1;
+		for (int K = 0; K < Screws; ++K)
+		{
+			const double Off = Screws == 1 ? 0.0 : K == 0 ? Aside : -Aside;
+			Cloud C;
+			C.A = P3(Stern.X + Right.X * Off, Stern.Y + Right.Y * Off, Stern.Z);
+			C.B = P3(Joins.X + Right.X * Off * 0.8, Joins.Y + Right.Y * Off * 0.8, Joins.Z);
+			C.Ra = 0.45 + (Screws == 2 ? 0.75 : 0.45) * Hard; C.Rb = 0.95 + 0.95 * Hard;
+			C.Thick = 0.50 + 0.70 * Hard; C.Luck = Luck + 0.29 * K; C.Beads = 0.7;
+			Out.push_back(C);
+		}
+		Cloud D;
+		D.A = Joins; D.Ra = 1.0 + 1.3 * Hard;
 		D.B = Under(By(Stern, Way, -Long, 0.14 * Long), 2.2);
-		D.Rb = 1.6 + 1.9 * Hard;
-		D.Thick = 0.35 + 0.5 * Hard; D.Luck = Luck + 0.43;
+		D.Rb = 1.9 + 2.3 * Hard;
+		D.Thick = 0.26 + 0.42 * Hard; D.Luck = Luck + 0.43; D.Beads = 0.7;
 		Out.push_back(D);
 	}
 
@@ -632,11 +641,15 @@ namespace SeaUnderFilm
 	{
 		Out.clear();
 		Shape S{ Out };
+		// (dark gray steel: a welded can with a rolled rim at each end and two hoops, its ends dished, the pistol's brass in one
+		// and the primer's cap in the other)
 		const double H = 0.355, Rad = 0.23;
-		S.Ink(0.150, 0.160, 0.150);
-		S.Turned({ { -H, 0.0 }, { -H + 0.001, 0.200 }, { -H + 0.002, Rad + 0.012 }, { -H + 0.035, Rad + 0.012 }, { -H + 0.037, Rad }, { -0.012, Rad }, { -0.010, Rad + 0.010 }, { 0.010, Rad + 0.010 }, { 0.012, Rad }, { H - 0.037, Rad }, { H - 0.035, Rad + 0.012 }, { H - 0.002, Rad + 0.012 }, { H - 0.001, 0.200 } }, 24);
-		S.Turned({ { H - 0.001, 0.200 }, { H, 0.0 } }, 24);
-		S.Ink(0.30, 0.21, 0.08);
-		S.Turned({ { H, 0.075 }, { H + 0.03, 0.070 }, { H + 0.031, 0.0 } }, 16);
+		S.Ink(0.060, 0.065, 0.062);
+		S.Turned({ { -H - 0.004, 0.0 }, { -H - 0.003, 0.050 }, { -H + 0.016, 0.054 }, { -H + 0.022, 0.185 }, { -H + 0.002, 0.205 }, { -H + 0.002, Rad + 0.012 }, { -H + 0.035, Rad + 0.012 }, { -H + 0.037, Rad },
+			{ -0.130, Rad }, { -0.126, Rad + 0.009 }, { -0.104, Rad + 0.009 }, { -0.100, Rad }, { 0.100, Rad }, { 0.104, Rad + 0.009 }, { 0.126, Rad + 0.009 }, { 0.130, Rad },
+			{ H - 0.037, Rad }, { H - 0.035, Rad + 0.012 }, { H - 0.002, Rad + 0.012 }, { H - 0.002, 0.205 }, { H - 0.022, 0.185 } }, 32);
+		S.Turned({ { H - 0.022, 0.185 }, { H - 0.018, 0.095 }, { H - 0.017, 0.0 } }, 32);
+		S.Ink(0.20, 0.13, 0.045);
+		S.Turned({ { H - 0.018, 0.078 }, { H + 0.012, 0.074 }, { H + 0.013, 0.045 }, { H + 0.004, 0.042 }, { H + 0.003, 0.0 } }, 20);
 	}
 }

@@ -141,6 +141,12 @@ namespace SeaUnderFilm
 			Wakeless[E.Key] = E.What == "wakeless";
 			if (const auto Had = Runs.find(E.Key); Had != Runs.end()) { Had->second.bGas = E.What != "wakeless"; }
 			break;
+		case SeaShow::FxKind::ChargeDrop:
+			if (const SeaShow::ShipOut* Escort = E.What == "ahead" ? nullptr : Show.Ship(E.Key))
+			{
+				Drops[E.Key].push_back({ T, P3(Escort->At.X, Escort->At.Y, 0.0), Escort->Heading, Escort->Speed, LongOf(*Escort) });
+			}
+			break;
 		case SeaShow::FxKind::ChargeBurst:
 			Blasts.push_back({ T, P3(E.At.X, E.At.Y, std::min(E.At.Z, -1.0)), ConvoyLook::ChargeKg(E.What), LuckOf(static_cast<int>(E.At.X * 8.0), static_cast<int>(E.At.Y * 8.0)), E.What, false, P3(), P3(), T, true });
 			break;
@@ -162,6 +168,38 @@ namespace SeaUnderFilm
 		default:
 			break;
 		}
+	}
+
+	const Tale::Dropped* Tale::DropOf(int Escort, double T) const
+	{
+		const auto Hers = Drops.find(Escort);
+		if (Hers == Drops.end()) { return nullptr; }
+		for (const Dropped& D : Hers->second) { if (std::fabs(D.T - T) < 0.6) { return &D; } }
+		return nullptr;
+	}
+
+	const SeaUnder::Drum* Tale::Ridden(const SeaUnder::Window& W, const std::vector<SeaUnder::Drum>& Down, const P3& BoatAt, P3& OutAside)
+	{
+		const std::pair<int, double> Which(W.Boat, W.From);
+		auto Had = Rides.find(Which);
+		if (Had == Rides.end())
+		{
+			const SeaUnder::Drum* Best = nullptr;
+			double BestOff = 26.0;
+			for (const SeaUnder::Drum& D : Down)
+			{
+				const double Off = std::fabs(Length(P3(D.At.X - BoatAt.X, D.At.Y - BoatAt.Y, 0.0)) - Beside);
+				if (!D.bBomb && D.Escort == W.Escort && D.At.Z < -4.0 && D.At.Z > BoatAt.Z + 4.0 && Off < BestOff) { Best = &D; BestOff = Off; }
+			}
+			if (!Best) { return nullptr; }
+			const P3 To(BoatAt.X - Best->At.X, BoatAt.Y - Best->At.Y, 0.0);
+			const double Far = Length(To);
+			const P3 Way = Far > 0.5 ? To * (1.0 / Far) : AheadOf(W.Heading);
+			Had = Rides.emplace(Which, Ride{ Best->Key, P3(-Way.Y, Way.X, 0.0) }).first;
+		}
+		OutAside = Had->second.Aside;
+		for (const SeaUnder::Drum& D : Down) { if (D.Key == Had->second.Key) { return &D; } }
+		return nullptr;
 	}
 
 	double Tale::Lags(const Run& R) { return R.Nth * Lerp(Apart * R.Speed, 5.0, Smooth(170.0, 600.0, R.Ran)); }
@@ -211,14 +249,15 @@ namespace SeaUnderFilm
 		{
 			if (Ship.Doing == SeaShow::Fate::Gone || !Ship.bShown) { continue; }
 			const P3 At(Ship.At.X, Ship.At.Y, 0.0);
-			if (Near(At) - 0.5 * Ship.Long > Reach) { continue; }
+			const double ItsLong = LongOf(Ship);
+			if (Near(At) - 0.5 * ItsLong > Reach) { continue; }
 			const bool bBoat = Ship.Class == "ss";
 			const double Down = bBoat ? DownBy(Ship) : 0.0, Draught = bBoat ? SeaUnder::BoatDraught : SeaUnder::DraughtOf(Ship.Class, Ship.Long);
 			const bool bGoing = Ship.Doing == SeaShow::Fate::Sinking;
 			Hull H;
 			H.Mid = P3(At.X, At.Y, bBoat ? -SeaUnder::MiddleOf(std::max(0.0, Ship.Keel)) : -0.5 * Draught - (bGoing ? Ship.Under * 0.25 * Ship.Long : 0.0));
 			H.Heading = Ship.Heading;
-			H.Long = Ship.Long;
+			H.Long = ItsLong;
 			H.Beam = Ship.Beam;
 			const double Fast = std::clamp(std::fabs(Ship.Speed) / (bBoat ? 9.0 : 13.0), 0.0, 1.0);
 			H.Foam = Down > 3.0 ? 0.0 : std::clamp(std::fabs(Ship.Speed) / 8.0, 0.0, 1.0) * (1.0 - std::clamp(Ship.Under * 1.5, 0.0, 1.0));
@@ -226,8 +265,8 @@ namespace SeaUnderFilm
 			if (Fast > 0.05 && !(bGoing && Ship.Under > 0.4))
 			{
 				const double Hard = bBoat && Down > 3.0 ? 0.08 + 0.42 * Fast * Fast : 0.25 + 0.75 * Fast;
-				const P3 Stern = At - AheadOf(Ship.Heading) * (0.47 * Ship.Long) + Up(-Down - 0.62 * Draught);
-				LayScrews(Stern, Ship.Heading, std::fabs(Ship.Speed), Hard, LuckOf(Ship.Key, 2), Out.Clouds);
+				const P3 Stern = At - AheadOf(Ship.Heading) * ((bBoat ? 0.47 : 0.449) * ItsLong) + Up(-Down - (bBoat ? 0.62 : 0.80) * Draught);
+				LayScrews(Stern, Ship.Heading, std::fabs(Ship.Speed), Hard, bBoat ? 1.6 : Ship.Class == "mv" ? 0.0 : 0.21 * Ship.Beam, LuckOf(Ship.Key, 2), Out.Clouds);
 			}
 			const auto Ended = Ends.find(Ship.Key);
 			if (Ended != Ends.end() && T >= Ended->second)
@@ -631,7 +670,22 @@ namespace SeaUnderFilm
 		return true;
 	}
 
-	bool EyeOfHunt(const SeaUnder::Window& W, const SeaUnder::BoatPose& Boat, const std::vector<SeaUnder::Hull>& Others, double T, SeaUnder::EyePose& Out, int& OutPicture)
+	Cuts CutsOf(const SeaUnder::Window& W, bool bDrop)
+	{
+		Cuts C;
+		const bool bBursts = W.FirstBurst > W.From + 2.0;
+		const double First = bBursts ? W.FirstBurst : W.Until, Last = bBursts ? std::max(W.LastBurst, First) : W.Until;
+		const double Whole = std::min(First, W.Until) - W.From;
+		C.Opens = W.From + (bDrop && Whole > 14.0 ? std::min(6.2, 0.26 * Whole) : 0.0);
+		C.Breaks = bBursts ? std::max(First - 2.2, W.From + 5.5) : W.Until + 1.0;
+		C.Rides = W.What == SeaUnder::Kind::Pattern && bBursts && Whole > 14.0 ? C.Breaks - std::clamp(0.27 * Whole, 4.0, 7.5) : C.Breaks + 1.0;
+		C.Falls = C.Opens + std::clamp(0.45 * (std::min(C.Rides, std::min(C.Breaks, W.Until)) - C.Opens), 3.0, 9.0);
+		const double Rings = Last + Tale::RippleMost + 0.9;
+		C.Ebbs = bBursts && W.Until - Rings > 2.2 ? Rings : W.Until + 1.0;
+		return C;
+	}
+
+	bool EyeOfHunt(const SeaUnder::Window& W, const SeaUnder::BoatPose& Boat, const Hunters& By, const std::vector<SeaUnder::Hull>& Others, double T, SeaUnder::EyePose& Out, int& OutPicture)
 	{
 		OutPicture = 9;
 		if (T < W.From) { return false; }
@@ -663,36 +717,63 @@ namespace SeaUnderFilm
 			Out.bUnder = true;
 			return true;
 		}
-		// The three cuts: from the hunted boat to the charges coming down, to the bursts, to what they leave.
-		const bool bBursts = W.FirstBurst > W.From + 2.0;
-		const double First = bBursts ? W.FirstBurst : W.Until, Last = bBursts ? std::max(W.LastBurst, First) : W.Until;
-		const double Whole = std::min(First, W.Until) - W.From;
-		const double Falls = W.From + std::clamp(0.45 * Whole, 3.0, 12.0), Breaks = bBursts ? std::max(First - 2.2, Falls + 2.5) : W.Until + 1.0, Rings = Last + Tale::RippleMost + 0.9, Ebbs = bBursts && W.Until - Rings > 2.2 ? Rings : W.Until + 1.0;
+		// Where the eye would stand as the escort lets them go: under her way, her stern coming at it. (Never farther from the boat
+		// than the pictures beside her: HuntOff.)
+		P3 Under, Stern;
+		if (By.Drop && By.Escort)
+		{
+			const P3 Fore = AheadOf(By.Drop->Heading), Aside = RightOf(By.Drop->Heading);
+			Stern = By.Drop->At - Fore * (0.5 * By.Drop->Long);
+			// (off her side away from the sun, so that she is dark against the light)
+			Under = Stern + Fore * std::clamp(4.4 * By.Drop->Speed, 18.0, 50.0) + Aside * (Dot(Aside, AheadOf(By.SunFrom)) > 0.0 ? -14.0 : 14.0);
+		}
+		const bool bDrop = By.Drop && By.Escort && Length(P3(Under.X - W.HerAt.X, Under.Y - W.HerAt.Y, 0.0)) < HuntOff;
+		const Cuts C = CutsOf(W, bDrop);
 		// (the side the most of them come down on: the eye stands on the other, so she is dark before the flashes)
 		// (as she lay when it went under: she turns, and the eye must not jump across her)
 		const P3 To = Length(W.Near) > 0.5 ? W.Near : P3(W.Aim.X - W.HerAt.X, W.Aim.Y - W.HerAt.Y, 0.0);
 		const double Side = Dot(To, RightOf(W.Heading));
 		if (std::fabs(Side) > 0.1) { Hand = Side > 0.0 ? -1.0 : 1.0; }
-		if (T < Falls)
+		if (T < C.Opens)
 		{
-			const double Goes = (T - W.From) / std::max(1.0, Falls - W.From);
+			// Her hull runs over the eye, her screws turning, and her charges splash in behind her and come down past it.
+			const double Goes = (T - W.From) / std::max(1.0, C.Opens - W.From);
+			OutPicture = 4;
+			const P3 Now = P3(By.Escort->At.X, By.Escort->At.Y, 0.0) - AheadOf(By.Escort->Heading) * (0.5 * By.Drop->Long);
+			const double Turns = Smooth(0.30, 1.0, Goes);
+			Out.Eye = Under + Up(-12.5 - 1.5 * Goes);
+			Out.Look = (Now + Up(-1.5)) * (1.0 - Turns) + (Stern + (Under - Stern) * 0.35 + Up(-7.5)) * Turns;
+			Out.Lens = 74.0;
+		}
+		else if (T < C.Falls)
+		{
+			const double Goes = (T - C.Opens) / std::max(1.0, C.Falls - C.Opens);
 			OutPicture = 0;
 			Out.Eye = Place(47.0 - 5.0 * Goes, Hand * (29.0 - 3.0 * Goes), -10.0);
 			Out.Look = Place(6.0, 0.0, 7.0);
 			Out.Lens = 62.0;
 		}
-		else if (T < Breaks)
+		else if (T >= C.Rides && T < C.Breaks && By.Down)
+		{
+			// Down with one of them, tumbling before the eye, until she shows under it.
+			const P3 On = Middle - By.Down->At, Way = On * (1.0 / std::max(Length(On), 1.0));
+			OutPicture = 5;
+			Out.Eye = By.Down->At - Way * 2.3 + By.Aside * 0.75 + Up(0.35);
+			Out.Look = By.Down->At + Way * 9.0 - By.Aside * 0.5;
+			Out.Lens = 64.0;
+		}
+		else if (T < C.Breaks)
 		{
 			// On her casing before the tower, looking up past it: they come tumbling down on both sides of her.
-			const double Goes = (T - Falls) / std::max(1.0, Breaks - Falls);
+			const double Goes = (T - C.Falls) / std::max(1.0, std::min(C.Rides, C.Breaks) - C.Falls);
 			OutPicture = 1;
 			Out.Eye = Place(27.0 - 3.0 * Goes, Hand * 10.5, -1.0);
 			Out.Look = Place(5.0, -Hand * 3.0, 11.0 - 4.0 * Goes);
 			Out.Lens = 72.0;
 		}
-		else if (T < Ebbs)
+		else if (T < C.Ebbs)
 		{
-			const double Goes = std::min(1.0, (T - Breaks) / std::max(1.0, std::min(Ebbs, W.Until) - Breaks));
+			const double Goes = std::min(1.0, (T - C.Breaks) / std::max(1.0, std::min(C.Ebbs, W.Until) - C.Breaks));
 			OutPicture = 2;
 			Out.Eye = Place(17.0 - 6.0 * Goes, Hand * 50.0, -5.0);
 			Out.Look = Place(1.0, 0.0, 3.5);
@@ -700,7 +781,7 @@ namespace SeaUnderFilm
 		}
 		else
 		{
-			const double Goes = std::clamp((T - Ebbs) / 8.0, 0.0, 1.0);
+			const double Goes = std::clamp((T - C.Ebbs) / 8.0, 0.0, 1.0);
 			OutPicture = 3;
 			Out.Eye = Place(57.0 - 5.0 * Goes, Hand * -27.0, 1.0);
 			Out.Look = Place(12.0, 0.0, 3.5);
@@ -711,7 +792,7 @@ namespace SeaUnderFilm
 		return true;
 	}
 
-	bool EyeOfFilm(const SeaUnder::Window& W, const SeaShow::Show& Show, const Tale& Water, const std::vector<SeaUnder::Hull>& Others, double SunFrom, double T, SeaUnder::EyePose& Out, int& OutPicture)
+	bool EyeOfFilm(const SeaUnder::Window& W, const SeaShow::Show& Show, Tale& Water, const std::vector<SeaUnder::Drum>& Down, const std::vector<SeaUnder::Hull>& Others, double SunFrom, double T, SeaUnder::EyePose& Out, int& OutPicture)
 	{
 		if (W.What == SeaUnder::Kind::Fire || W.What == SeaUnder::Kind::Strike)
 		{
@@ -723,7 +804,15 @@ namespace SeaUnderFilm
 		// planned it from the same show)
 		SeaUnder::BoatPose Her = Boat ? SeaUnder::PoseOf(*Boat) : SeaUnder::BoatPose();
 		Her.bThere = Her.bThere && Boat != nullptr && !SeaUnder::CrewUp(*Boat, T);
-		return EyeOfHunt(W, Her, Others, T, Out, OutPicture);
+		Hunters By;
+		By.SunFrom = SunFrom;
+		if (W.What == SeaUnder::Kind::Pattern)
+		{
+			By.Escort = Show.Ship(W.Escort);
+			By.Drop = Water.DropOf(W.Escort, W.Drop);
+			if (Her.bThere && T >= CutsOf(W, true).Rides && T < W.FirstBurst) { By.Down = Water.Ridden(W, Down, P3(Her.At.X, Her.At.Y, -SeaUnder::MiddleOf(Her.Keel)), By.Aside); }
+		}
+		return EyeOfHunt(W, Her, By, Others, T, Out, OutPicture);
 	}
 
 	SeaUnder::EyePose EyeRound(const SeaUnder::BoatPose& Boat, const std::vector<SeaUnder::Hull>& Others, double Since, int Hand)
