@@ -15234,7 +15234,9 @@ function act(action: string, region = -1, fought?: FoughtAir) {
       const x = patrolLoss(s, f, t);
       return f.bmr >= 1 ? (x.op + x.fighters) / f.bmr : 0;
     };
-    const meets = before && !before.why ? { aa: before.aa, meet: before.def.find((x) => x.f.ftr * x.w >= 1)?.f.nat ?? '', loss: lossOf(before) } : { aa: 0, meet: '', loss: 0 };
+    // (Brian, 26 December 2026: "Have the defense fighters come from the airfield around the city not the city center": the map is told their base.)
+    const riser = before?.def.find((x) => x.f.ftr * x.w >= 1)?.f;
+    const meets = before && !before.why ? { aa: before.aa, meet: riser?.nat ?? '', meetFrom: riser?.base ?? -1, loss: lossOf(before) } : { aa: 0, meet: '', loss: 0 };
     ok = orderAir(s, Number(part[1]), m, t);
     note = ok ? (t >= 0 ? `${f?.name ?? 'The group'} will fly against ${placeName(airPlace(s, m, t))} when the month ends.` : `${f?.name ?? 'The group'}: ${MISSION[m].label.toLowerCase()}.`) : 'That order cannot be given now.';
     if (ok && f && t >= 0) { const p = sea ? s.seas[t] : s.regions[t]; fly = { from: f.base, x: p.x, y: p.y, nat: f.nat, bombers: m !== 'superiority' && f.bmr >= 1, escort: m !== 'night' && f.ftr >= 1, region: sea ? -1 : t, meetFrom: -1, night: m === 'night', ...meets }; }

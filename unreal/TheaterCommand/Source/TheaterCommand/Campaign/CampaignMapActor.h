@@ -1318,6 +1318,12 @@ private:
 	static bool TrueRaidAsked();
 	/** The two ends of a raid as it is flown: its airfield in the turn of the world nearest the eye, and its target in the turn nearest the airfield. */
 	void RaidEnds(const FSortie& Sortie, FVector2D& OutField, FVector2D& OutAimed) const;
+	/**
+	 * (Brian, 26 December 2026: "Have the defense fighters come from the airfield around the city not the city center", "And return to
+	 * the air field too".) Where on the map the fighters that meet a raid take off and land: the airfield the rules name; where they
+	 * name none, the town's own, else the nearest their country holds, else the open ground where the town's would lie. False over the sea.
+	 */
+	bool MeetersField(const FSortie& Sortie, const FVector2D& Aimed, FVector2D& OutField) const;
 	void BeginTrueRaid(FFlight& Flight);
 	/** Moves every machine to where it is at this share of the raid, and says for the rest of the map where the leader is. */
 	void FlyTrueRaid(FFlight& Flight, double Share, const FVector& Field0, const FVector& Aim);
@@ -1332,6 +1338,8 @@ private:
 	/** One of its seven guns (0 to 3 the fighters', 4 to 6 the bombers' gunners): where it is and what it fires at. */
 	bool RaidGunfire(const FFlight& Flight, int32 Gun, FVector& OutMuzzle, FVector& OutMark) const;
 	void DrawTrueRaids(const FRaidBrush& Brush);
+	/** The fire of the guns round the towns under a raid, by day and by night: flash, blast, dust and the shell going up (CampaignFlak.cpp; tc.Look.FlakRing). */
+	void DrawFlakFire(const FRaidBrush& Brush);
 	/** What a raid lights by night (CampaignRaidNight.cpp): real lamps in its fires, its bombs' flashes and its flares, the flares themselves and the light guns' tracer. Nothing by day. */
 	void LightTrueRaids(const FRaidBrush& Brush);
 	void PutOutRaidLamps();
@@ -1975,8 +1983,17 @@ private:
 		FVector Pivot = FVector::ZeroVector;    // (what it turns about: its trunnion)
 		double Rest = 0.0;                      // (the bearing it lies at when nobody comes, degrees)
 		double Turned = 0.0, Raised = 70.0;     // (its bearing and its height now)
+		bool bLaid = true;                      // (it points at what it is to fire at, near enough: a gun still turning holds its fire)
+		// (its last shots, the newest first, each where the barrel's mouth was as it fired: the smoke stays there when the gun turns on)
+		struct FShot
+		{
+			double At = -1.0e9;
+			FVector Mouth = FVector::ZeroVector, Bore = FVector::UpVector;
+		};
+		FShot Shots[3];
 	};
 	TMap<int32, TArray<FFlakGun>> FlakGuns;
+	double FlakLooked = -1.0e9; // (when the guns' fire was last drawn: DrawFlakFire)
 	/**
 	 * (CampaignFlak.cpp.) The guns of a town with their crews, laid when the eye is near enough to know a man from a
 	 * post. While bombers come over, the guns turn after the leader: they are then one model of their own that is laid
