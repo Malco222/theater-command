@@ -51,18 +51,19 @@ const until = (c: Corps, cost: number): number => (cost <= Math.max(0, c.ap) ? 0
  * month by month. Null where any of those months has no port to put in at. (Broken on purpose, 26 December 2026: only the
  * first month was looked at. Japan of April 1943 was told to land in Scotland from Oslo, "by ship from Tokyo to Oosthaven
  * and on to Oslo: about 2 months"; five corps sailed for Sumatra, no port lay within a month of it, and there they stood.)
+ * `steps`: the seas counted from the port it is bound for, so that one search by sea answers for every port on the way.
+ * `via`: the port they put in at first, -1 where that is the one they are bound for. The answer is the same for every port
+ * on the same seas that takes the corps: from wherever one of them can be reached in a month, all of them can.
  */
-function longVoyage(g: Game, c: Corps, from: Region, to: Region, directFrom: (q: Region) => readonly Region[]): { months: number; via: number; risk: number } | null {
-  // (Asked of the port it is bound for, so that one search by sea answers for every port on the way.)
-  const reach = sailReach(g, c.nat), steps = convoySteps(g, c.nat, to).steps;
+function longVoyage(g: Game, c: Corps, from: Region, to: Region, steps: Int16Array, directFrom: (q: Region) => readonly Region[]): { months: number; via: number; risk: number } | null {
   let least = off(steps, from), at = from, via = -1, months = 0, safe = 1;
-  if (!reach || !least) return null;
+  if (!least) return null;
   while (at !== to) {
     let on: Region | null = null;
     for (const p of directFrom(at)) { const d = p === to ? 0 : off(steps, p); if ((d > 0 || p === to) && d < least) { least = d; on = p; } }
     const risk = on ? sailRisks(g, c.nat, at)(on) : -1;
     if (!on || risk < 0) return null;
-    if (via < 0) via = on.id;
+    if (!months && on !== to) via = on.id;
     safe *= 1 - risk; months++; at = on;
   }
   return { months: Math.max(2, months), via, risk: 1 - safe };
@@ -181,8 +182,10 @@ function portsOver(g: Game, c: Corps, ground: Ground, only?: Set<number>, keep =
     if (!d) { const sails = sailsFrom(g, c.nat, q); directs.set(q.id, (d = harbours.filter((p) => p !== q && sails(p) && takes(p)))); }
     return d;
   };
-  for (const p of harbours) {
-    if (ground.has(p.id) || (only && !only.has(p.id)) || !takes(p)) continue;
+  // (Speed, 26 December 2026: what the sea says of a port it says of every port on the same seas, so it is asked once for all of them.)
+  type Way = { by: From | null; risk: number; far: { best: From; steps: Int16Array } | null; over?: ReturnType<typeof longVoyage> };
+  const ways = new Map<string, Way>();
+  const wayTo = (p: Region): Way => {
     let by: From | null = null, risk = 0;
     for (const q of from) {
       const r = q.risk(p);
@@ -190,10 +193,9 @@ function portsOver(g: Game, c: Corps, ground: Ground, only?: Set<number>, keep =
       const bad = r >= SEA_DANGER, had = risk >= SEA_DANGER;
       if (!by || (bad === had ? q.sails < by.sails : had)) { by = q; risk = r; }
     }
-    if (by) put(p, by, { months: 1, via: p.id, risk });
     // (The newcomer's playtest of 26 December 2026: with Germany beaten a corps in Paris was to go to Honolulu by twelve months of road
     // to Nikolayevsk on the Pacific, for from there it is one month's sailing, and from Rouen two.)
-    if ((by && by.sails <= 1) || !reach) continue;
+    if ((by && by.sails <= 1) || !reach) return { by, risk, far: null };
     // (Too far for a month's sailing from every harbour of his, or from all but one far down the road: from the one that is there soonest, by a port on the way.)
     let best: From | null = null, soon = Infinity;
     const steps = convoySteps(g, c.nat, p).steps;
@@ -201,8 +203,18 @@ function portsOver(g: Game, c: Corps, ground: Ground, only?: Set<number>, keep =
       const seas = off(steps, q.r), at = seas ? (q.r.id === c.reg ? 0 : q.there + 1) + Math.ceil(seas / reach) : Infinity;
       if (at < soon) { soon = at; best = q; }
     }
-    const v = best ? longVoyage(g, c, best.r, p, directFrom) : null;
-    if (best && v) put(p, best, v);
+    return { by, risk, far: best && { best, steps } };
+  };
+  for (const p of harbours) {
+    if (ground.has(p.id) || (only && !only.has(p.id))) continue;
+    const sea = p.seas.join();
+    let w = ways.get(sea);
+    if (!w) ways.set(sea, (w = wayTo(p)));
+    if ((!w.by && !w.far) || !takes(p)) continue;
+    if (w.by) put(p, w.by, { months: 1, via: p.id, risk: w.risk });
+    if (!w.far) continue;
+    if (w.over === undefined) w.over = longVoyage(g, c, w.far.best.r, p, w.far.steps, directFrom);
+    if (w.over) put(p, w.far.best, w.over.via < 0 ? { ...w.over, via: p.id } : w.over);
   }
   return out;
 }
