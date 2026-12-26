@@ -549,8 +549,10 @@ namespace SeaFoam
 
 			// The arms of her wave: its crests stand one behind another on a line some 19 degrees out from her way, each at 55
 			// degrees to it (Kelvin's), and the first of them break along their tops.
-			const double V = Of.Speed, Apart = 0.67 * 2.0 * Pi * V * V / G, Rise = FleetWake::BowRise(V, Of.Made);
-			if (!Of.bUnderWay || Size > 1 || Rise < 0.5 || Apart < 20.0)
+			// They lie where she made them, along the way she came: laid out straight behind her as she heads now, they stuck out of
+			// a turn like needles. And from high up, where a thin crest is a line and no more, there are none.
+			const double V = Of.Speed, Apart = 0.67 * 2.0 * Pi * V * V / G, Rise = FleetWake::BowRise(V, Of.Made), Seen = Ease(620.0, 300.0, Near);
+			if (!Of.bUnderWay || Seen <= 0.0 || Rise < 0.5 || Apart < 20.0)
 			{
 				return;
 			}
@@ -564,13 +566,27 @@ namespace SeaFoam
 				}
 				static constexpr int Stations = 7, Sides = 4;
 				const double Reach = std::min(0.24 * Apart, 0.6 * Yc) * (0.8 + 0.4 * Stray(K + 3.7 * Arm, Of.Key & 63));
+				// (each crest stands whole on her way as it was there, so none folds over itself in a hard turn)
+				double MidX = Of.X + Of.AheadX * (Fore - X), MidY = Of.Y + Of.AheadY * (Fore - X), Wx = Of.AheadX, Wy = Of.AheadY;
+				if (bAstern && X > Stern)
+				{
+					const double Back = std::min(X - Stern, Line.End), Hers = Ease(0.45 * L, 0.0, Back);
+					const Way::At Is = Line.Read(Back);
+					MidX = Is.X;
+					MidY = Is.Y;
+					Wx = Mix(Is.Wx, Wx, Hers);
+					Wy = Mix(Is.Wy, Wy, Hers);
+					const double Len = std::max(std::hypot(Wx, Wy), 1.0e-3);
+					Wx /= Len;
+					Wy /= Len;
+				}
 				const size_t FirstArm = Out.Points.size();
 				for (int S = 0; S < Stations; ++S)
 				{
 					const double T = 2.0 * S / (Stations - 1) - 1.0, Full = 1.0 - T * T, Bow = 0.10 * Reach * T * T;
 					// (outward along the crest is aft too; it bows a little)
 					const double Xs = X + 0.57 * Reach * T + Bow, Ys = Yc + 0.82 * Reach * T;
-					const double High = 0.16 * Rise * Fades * Full, Wide = 0.7 + 0.9 * Full;
+					const double High = 0.16 * Rise * Fades * Full, Wide = 0.7 + 0.9 * Full, Broken = Seen * Ease(0.30, 0.75, Stray(1.7 * S + 11.0 * Arm + 0.9 * Now, Of.Key & 63)); // (it breaks here and there along its top)
 					const double Tops[Sides] = { -2.6, -0.7, 0.0, 1.5 };
 					for (int C = 0; C < Sides; ++C)
 					{
@@ -578,11 +594,11 @@ namespace SeaFoam
 						const int Side = Hand > 0.0 ? C : Sides - 1 - C; // (either arm's triangles turned the same way)
 						const double Px = Xs - 0.82 * Tops[Side] * Wide, Py = Ys + 0.57 * Tops[Side] * Wide;
 						Point& Made = Out.Points.emplace_back();
-						Made.X = Of.X + Of.AheadX * (Fore - Px) + Rx * Hand * Py;
-						Made.Y = Of.Y + Of.AheadY * (Fore - Px) + Ry * Hand * Py;
+						Made.X = MidX - Wx * (Px - X) + Wy * Hand * Py;
+						Made.Y = MidY - Wy * (Px - X) - Wx * Hand * Py;
 						Made.Z = static_cast<float>(Level + High * (Side == 2 ? 1.0 : Side == 1 ? 0.65 : 0.0));
-						Made.Fresh = static_cast<float>(std::clamp(0.50 * Of.Made * Fades * Full * (Side == 2 ? 1.0 : Side == 1 ? 0.45 : 0.0), 0.0, 1.0));
-						Made.Old = static_cast<float>(std::clamp(0.62 * Of.Made * Fades * Full * (Side == 1 ? 1.0 : Side == 2 ? 0.9 : 0.0), 0.0, 1.0));
+						Made.Fresh = static_cast<float>(std::clamp(0.75 * Broken * Of.Made * Fades * Full * (Side == 2 ? 1.0 : Side == 1 ? 0.45 : 0.0), 0.0, 1.0));
+						Made.Old = static_cast<float>(std::clamp(0.80 * Broken * Of.Made * Fades * Full * (Side == 1 ? 1.0 : Side == 2 ? 0.9 : 0.0), 0.0, 1.0));
 					}
 				}
 				Shade(Out, FirstArm, Stations, Sides, By);
