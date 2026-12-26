@@ -4357,6 +4357,7 @@ void AAirStage::RoughCaps()
 	const double WorldPerMetre = UnitsPerMetre * FMath::Max(GetActorScale3D().X, 0.0001);
 	SeaInk->SetTextureParameterValue(TEXT("Foam"), SeaRough);
 	SeaInk->SetScalarParameterValue(TEXT("CapLace"), static_cast<float>(SeaCaps::Lace));
+	SeaInk->SetScalarParameterValue(TEXT("CapCrisp"), static_cast<float>(SeaCaps::Crisp)); // (a sea made before this has none: as they were)
 	SeaInk->SetScalarParameterValue(TEXT("FoamNear"), static_cast<float>(SeaCaps::Near * WorldPerMetre));
 	SeaInk->SetScalarParameterValue(TEXT("FoamSpan"), static_cast<float>(SeaCaps::Span * WorldPerMetre));
 	SeaInk->SetScalarParameterValue(TEXT("FarCount"), static_cast<float>(SeaCaps::Left));
