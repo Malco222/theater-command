@@ -1,4 +1,4 @@
-// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of 9296c09ca 2026-12-26. Do not edit: run Tools/build_land_rules.sh.
+// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of ac688bdcb 2026-12-26. Do not edit: run Tools/build_land_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -15474,9 +15474,9 @@
     _hold: "No army quits before it has lost this share of its strength, nor fights on past the second.",
     hold: [0.02, 0.45],
     _middle: "The middle of the two breaking points. 'level' is the size they share, set so that a beaten army's average loss stays where it was (17 in 100 for an attack, 21 for a defence). 'attack' is the attack's part of the difference that carries the card's chance (the defence has the rest). So an army attacking against the odds, or holding against them, stands for more than one with everything on its side: a strong army called off at the first check has lost a small share, as in the record and as the staff's own bill has it (0.14 over the odds). 'held' keeps a middle inside sense, 'chance' the card's chances it is read for.",
-    middle: { level: 0.131, attack: 0.512, held: [0.025, 0.42], chance: [0.03, 0.97] },
-    _exchange: "Measured on the field, not chosen: how much faster the attack is worn than the defence. Its logarithm is 'even' less 'odds' times the logarithm of the card's odds (1.95: about Lanchester's square, twice the strength wears the enemy nearly four times as fast), and 'ground' what each ground adds that the card does not price. tools/land-luck/run.sh fit prints them; these are from 1,007 battles with line of sight on and the tanks counted on the card, as the game ships, each judged over its whole day (450 seconds with line of sight on, LAND.los.day; the first numbers, of the same date, had judged them at 360, so attacks won more often than the card said). A swamp costs an attack more than the card prices: its tanks crawl.",
-    exchange: { even: 0.154, odds: 1.953, ground: { plains: 0.019, forest: 0.05, hills: 0.073, desert: 0.076, marsh: 0.503, mountain: -7e-3, urban: 0.061 } },
+    middle: { level: 0.127, attack: 0.516, held: [0.025, 0.42], chance: [0.03, 0.97] },
+    _exchange: "Measured on the field, not chosen: how much faster the attack is worn than the defence. Its logarithm is 'even' less 'odds' times the logarithm of the card's odds (2.2: a little over Lanchester's square, twice the strength wears the enemy over four times as fast), and then what the card does not price. 'ground': a desert costs an attack a little more, a swamp an attack on foot less. 'size': times the logarithm of the divisions a side (the two sides' mean) over 'from'; the attack is worn the faster the bigger the two armies are, for the guns behind a long line reach more of it. 'numbers': times the logarithm of the attack's divisions over the defence's; at the same odds many weak divisions melt faster than few strong ones. 'dug': the share of the defence in works. 'mired': in a swamp, the share of the attack that is tanks (they crawl). Without these four, small armies' attacks won 61 in 100 where the card said 52 (the land playtest's ODD3-2, 26 December 2026). tools/land-luck/run.sh fit prints them; these are from 541 battles with every fight rule the game ships: 219 of the usual kind, 216 of one to three divisions a side (measure.ts small), 106 on rare ground (measure.ts rare). Each number lies between what the fit and a plain regression of the wear at a tenth lost said, and the fields' share won stands within 1 in 100 of the card's, small and big.",
+    exchange: { even: 0, odds: 2.21, ground: { plains: -0.03, forest: 0.05, hills: -0.01, desert: 0.2, marsh: -0.24, mountain: 0.02, urban: -0.1 }, size: { from: 5, by: 0.17 }, numbers: 0.22, dug: 0.3, mired: 0.4 },
     _staff: "HAND IT TO THE STAFF in the middle of a fight. They settle it from the same two breaking points: what each army has left against how fast each is being worn, so a battle all but lost cannot be thrown again on fresh luck. 'noise' is what the rest of the day can still change (the spread of the logarithm), 'seen' how much of its breaking point the two armies must have lost between them before the staff go by the fight itself and not the card.",
     staff: { noise: 0.35, seen: 1 },
     _town: "Storming a town itself, which the staff always settle. The middle road, by cause: the walls and the guard are already in the odds, and the men inside have nowhere to go, so an attack is not handed the town by a garrison that quits early, as a field army may; but the stormers themselves may be stopped at any odds. So the low end is the record's (nothing is sure) and the high end is halfway from the old run's 1.15 to the record's 2.74. 1 to 1 wins 38%, 1.5 to 1 59%, 2 to 1 69%, 3 to 1 79%; nothing under 0.62 wins. Before: nothing under 1.04, sure from 1.85.",
@@ -15511,7 +15511,16 @@
     return z >= 0 ? 1 - q : q;
   }
   var cardChance = (odds, dice) => held((dice[1] - 1.2 / Math.max(1e-6, odds)) / (dice[1] - dice[0]), [0, 1]);
-  var exchangeAt = (odds, terrain) => REALLUCK.exchange.even - REALLUCK.exchange.odds * Math.log(held(odds, [0.1, 8])) + (REALLUCK.exchange.ground[terrain] ?? 0);
+  function meetingOf(t) {
+    const divs = (F, of = () => true) => F.reduce((a2, f) => a2 + (of(f) ? Math.max(0.1, f.divs) : 0), 0);
+    const a = Math.max(0.1, divs(t.att.forces)), d = Math.max(0.1, divs(t.def.forces));
+    return { terrain: t.place.terrain, size: (a + d) / 2, numbers: a / d, dug: divs(t.def.forces, (f) => f.dug === true) / d, tanks: divs(t.att.forces, (f) => f.kind === "arm") / a };
+  }
+  function exchangeAt(odds, at) {
+    const X = REALLUCK.exchange, usual = X.even - X.odds * Math.log(held(odds, [0.1, 8])), ground = (t) => X.ground[t] ?? 0;
+    if (typeof at === "string") return usual + ground(at);
+    return usual + ground(at.terrain) + X.size.by * Math.log(held(at.size, [0.5, 24]) / X.size.from) + X.numbers * Math.log(held(at.numbers, [0.125, 8])) + X.dug * at.dug + (at.terrain === "marsh" ? X.mired * at.tanks : 0);
+  }
   var pointAt = (u, middle) => held(middle * Math.exp(REALLUCK.sigma * zOf(held(u, [1e-9, 1 - 1e-9]))), REALLUCK.hold);
   var leftOf = (s, point) => Math.max(2e-3, point * (1 - Math.min(1, Math.max(s.running, s.worn / point))));
   function wearing(att, def, before) {
@@ -21522,13 +21531,13 @@
     staffReads(card) {
       const h = { att: !!this.ticket.att.human, def: !!this.ticket.def.human };
       const att = this.asItStands("att", h.att && !h.def), def = this.asItStands("def", h.def && !h.att);
-      return att && def ? chanceFrom(att, def, exchangeAt(card, this.ticket.place.terrain)) : null;
+      return att && def ? chanceFrom(att, def, exchangeAt(card, this.ticket.reckoning.seen === void 0 ? meetingOf(this.ticket) : this.ticket.place.terrain)) : null;
     }
     /** Where the staff take the battle from here under luck like real battles: whoever would quit first, on the two breaking points the battle was drawn with, never a fresh throw. Null without it, or before the armies met. */
     staffSettles() {
       const k = this.ticket.reckoning, att = this.asItStands("att", true), def = this.asItStands("def", true);
       if (!att || !def) return null;
-      const day = outlast(att, def, exchangeAt(k.odds, this.ticket.place.terrain), zOf(this.rng.next()));
+      const day = outlast(att, def, exchangeAt(k.odds, meetingOf(this.ticket)), zOf(this.rng.next()));
       return verdictR(k, day < 0, this.rng.next());
     }
     /** Hand it to the staff (ruling 217(4), the button named in b348): the rest is rolled on the dice, at the ratio then standing. */
@@ -23145,7 +23154,7 @@
       for (let k = 0; k < f.ground.length; k++) if (f.grounds[f.ground[k]] === "water") water++;
       return f.ground.length > 0 && water * 12 > f.ground.length ? "island" : "jungle";
     }
-    if (c === "steppe" && !(lon > 38 && lon < 47 && lat > 43)) return "drysteppe";
+    if (c === "steppe" && (!(lon > 38 && lon < 47 && lat > 43) || lon > 43.2 && lat > 44.4 && lat < 47.4)) return "drysteppe";
     if (c === "temperate" && lon < 0.6 && lon > -5.5 && lat > 46.5 && lat < 49.9) return "bocage";
     if (c === "temperate" && lon < 1.8 && lon > -6 && lat >= 49.9 && lat < 55.5) return "bocage";
     return "farmland";
