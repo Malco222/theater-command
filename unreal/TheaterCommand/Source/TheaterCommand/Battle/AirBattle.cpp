@@ -2444,7 +2444,7 @@ bool AAirBattle::Open(const FString& Why)
 			S.Show.Ground = [Land](double X, double Y) { return Land->At(X, Y); };
 			if (OnHarbour())
 			{
-				// (item 216: its breakwaters and cranes, for the torpedo planes that come in over them)
+				// (item 219: its breakwaters and cranes, for the torpedo planes that come in over them)
 				const std::shared_ptr<const AirShore::Standing> Stands = std::make_shared<const AirShore::Standing>(S.Board.Port.Yard, S.Board.Port.Tanks);
 				S.Show.Works = [Stands](double X, double Y) { return Stands->At(X, Y); };
 			}
@@ -2453,6 +2453,7 @@ bool AAirBattle::Open(const FString& Why)
 	}
 	LaySky();
 	TrailsRead(); // (the row "flyGrandTrails", once its day's sky is laid; off, nothing of it runs)
+	TipsRead(); // (the row "flyTipVapor", after the trails whose mesh it shares; off, nothing)
 	LayZenith();
 	LayHazeBand();
 	KeyWarmth = S.Board.Painted() ? 6500.0f : 4900.0f;
@@ -2618,7 +2619,7 @@ void AAirBattle::Raise()
 		}
 		if (Stage && (S.Board.StageKey == "sea" || S.Board.StageKey == "harbour"))
 		{
-			// (AIR-SCENE.md item 215: a fleet anywhere at sea, and item 216, one in any harbour, under the sun of its own latitude and month at half past noon, as
+			// (AIR-SCENE.md item 215: a fleet anywhere at sea, and item 219, one in any harbour, under the sun of its own latitude and month at half past noon, as
 			// over a raid with no stage; never lower than Pearl Harbor's, 18 degrees, nor higher than Midway's, 68: the two
 			// suns this water has been painted under)
 			double X = 0.0, Y = 0.0, Z = 0.0;
@@ -2747,7 +2748,7 @@ void AAirBattle::Raise()
 			}
 			if (S.Board.Painted())
 			{
-				LayGround(); // (item 216: a harbour's country round the stage's water)
+				LayGround(); // (item 219: a harbour's country round the stage's water)
 			}
 			return;
 		}
@@ -2893,7 +2894,7 @@ void AAirBattle::LayGround()
 		GroundPlaceOf(GetWorld(), S, Lat, Lon);
 		Climate = AirLandClimate::Choose(Lat, Lon, S.Board.Month + 1).L;
 	}
-	const bool bHarbour = OnHarbour(); // (item 216: the sea is the stage's, and the land is cut along its shore)
+	const bool bHarbour = OnHarbour(); // (item 219: the sea is the stage's, and the land is cut along its shore)
 	if (bHarbour)
 	{
 		auto Paint = [](const AirLandClimate::Colour& C) { return FColor(static_cast<uint8>(C.R), static_cast<uint8>(C.G), static_cast<uint8>(C.B)); };
@@ -3040,7 +3041,7 @@ void AAirBattle::PaintLand()
 	P.bCraters = !FParse::Param(FCommandLine::Get(), TEXT("TheaterAirOldCraters"));
 	if (OnHarbour())
 	{
-		// (item 216: its shore followed closely, its town behind the quay. No plan of the book's is laid on a bay that is
+		// (item 219: its shore followed closely, its town behind the quay. No plan of the book's is laid on a bay that is
 		// made up: the town goes by the port's name)
 		P.Bay = 6000.0;
 		P.Quay[0] = S.Board.Port.Quay[0];
@@ -3183,7 +3184,7 @@ void AAirBattle::LayLand()
 		TArray<int32> T;
 		if (bHarbour)
 		{
-			// (item 216: the land alone, its edge the shore's own line)
+			// (item 219: the land alone, its edge the shore's own line)
 			const AirShore::Box Hole = Finer ? AirShore::Box{ Finer->X0, Finer->Y0, Finer->X1(), Finer->Y1() } : AirShore::Box();
 			CutToCoast({ F.X0, F.Y0, F.X1(), F.Y1() }, Finer ? &Hole : nullptr, Cell, AirGround::BoardLand::LandHigh, V, T, Uv);
 			Colours.Init(FColor::White, V.Num());
@@ -5851,6 +5852,7 @@ void AAirBattle::Tick(float DeltaSeconds)
 	TrailsFly(); // (the row "flyGrandTrails": where each trailing aircraft is now, AirBattleVapour.cpp; off, nothing)
 	FirstWordStep(); // (the row "flyFirstOrders": his word in the opening film, carried out; off, nothing)
 	NightStep(); // (a raid by night: its searchlights, flares and guns, AirBattleNight.cpp; by day, nothing)
+	TipsFly(); // (the row "flyTipVapor": who pulls hard enough for vapor off his wingtips, AirBattleTips.cpp; off, nothing)
 	if (!S.bFlyTried && !S.Show.Groups().empty())
 	{
 		// The flyover before the battle, once its first groups stand ("-TheaterNoFlyover" goes straight to the battle).
@@ -9727,6 +9729,40 @@ bool AAirBattle::ShapeFrameOf(const FString& Shape, FString& Kind, FVector& Midd
 	Kind = Found->Kind;
 	Middle = Found->Middle;
 	Fit = Found->Fit;
+	return true;
+}
+
+bool AAirBattle::WingTipsOf(const FString& Shape, FVector& Port, FVector& Starboard) const
+{
+	const AirParts::FShape* Found = AirParts::Shapes().Find(Shape);
+	if (!Found || Found->Points.IsEmpty())
+	{
+		return false;
+	}
+	double Least = 0.0, Most = 0.0;
+	for (const FVector& Point : Found->Points)
+	{
+		Least = FMath::Min(Least, Point.Y);
+		Most = FMath::Max(Most, Point.Y);
+	}
+	// (the middle of what lies in the last fiftieth of each wing: its tip's cap)
+	FVector Sum[2] = { FVector::ZeroVector, FVector::ZeroVector };
+	int32 Many[2] = { 0, 0 };
+	for (const FVector& Point : Found->Points)
+	{
+		const int32 Side = Point.Y < 0.0 ? 0 : 1;
+		if (Side == 0 ? Point.Y <= 0.98 * Least : Point.Y >= 0.98 * Most)
+		{
+			Sum[Side] += Point;
+			++Many[Side];
+		}
+	}
+	if (Many[0] == 0 || Many[1] == 0 || Most <= 0.0 || Least >= 0.0)
+	{
+		return false;
+	}
+	Port = Sum[0] / Many[0];
+	Starboard = Sum[1] / Many[1];
 	return true;
 }
 

@@ -88,7 +88,7 @@ void AAirBattle::TownStep()
 		P.AimY = S.Board.TargetY;
 		if (OnHarbour())
 		{
-			// (item 216: round the quay, half town and half shore, not round the middle of the anchorage, all water)
+			// (item 219: round the quay, half town and half shore, not round the middle of the anchorage, all water)
 			P.AimX = (S.Board.Port.Quay[0].first + S.Board.Port.Quay[1].first) * 0.5;
 			P.AimY = (S.Board.Port.Quay[0].second + S.Board.Port.Quay[1].second) * 0.5;
 		}

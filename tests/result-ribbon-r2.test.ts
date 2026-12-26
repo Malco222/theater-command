@@ -43,7 +43,9 @@ describe('a battle\'s result on the map', () => {
   });
 
   it('is told once the battle is fought and shown: sent in, not fought by hand, on the banner\'s strip, and in a picture run only when asked', () => {
-    const fight = body('void ACampaignPlayerController::AfterFight(int32 RegionId, bool bMarch, bool bStorm, bool bSally, const FAttackResult& Result)');
+    // (told by TellFight: at once, or where tc.Map.TrueFight shows the battle on the map, when that is decided)
+    const after = body('void ACampaignPlayerController::AfterFight(int32 RegionId, bool bMarch, bool bStorm, bool bSally, const FAttackResult& Result)');
+    const fight = body('void ACampaignPlayerController::TellFight(int32 RegionId, bool bMarch, bool bStorm, bool bSally, const FAttackResult& Result, bool bSeen)');
     const told = fight.indexOf('ShowResultRibbon(');
     expect(told).toBeGreaterThan(0);
     // (after the card has its result, the table has been repainted and the corps that followed up are in hand)
@@ -56,7 +58,9 @@ describe('a battle\'s result on the map', () => {
     expect(fight).toContain('ShowResultRibbon(Result.bTaken || Result.bSiege || Result.bFell);');
     expect(count(pc, 'ShowResultRibbon(')).toBe(2); // (the one call, and the function)
     // An attack refused, or a march that met no fight, tells no result: those leave the function before it.
-    expect(fight.indexOf('if (!Result.bFought)')).toBeLessThan(told);
+    expect(after.indexOf('if (!Result.bFought)')).toBeGreaterThan(0);
+    expect(after.indexOf('if (!Result.bFought)')).toBeLessThan(after.indexOf('TellFight(RegionId, bMarch, bStorm, bSally, Result, false);'));
+    expect(after).not.toContain('ShowResultRibbon(');
   });
 
   it('a battle he fought himself keeps its card', () => {

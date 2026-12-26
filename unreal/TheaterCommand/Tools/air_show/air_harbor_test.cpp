@@ -1,4 +1,4 @@
-// A strike on a harbour that is no set piece (AIR-SCENE.md item 216, 26 December 2026; Brian, 24 November: "i want every air
+// A strike on a harbour that is no set piece (AIR-SCENE.md item 219, 26 December 2026; Brian, 24 November: "i want every air
 // battle playable"). The rules lay a bay on the province's own coast (src/battle/air/harbours.ts); the scene lays the board's
 // painted country round it, cut along the shore, over water that moves and has ships on it.
 //

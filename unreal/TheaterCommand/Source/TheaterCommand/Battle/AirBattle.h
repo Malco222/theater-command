@@ -1864,7 +1864,7 @@ private:
 	UMaterialInstanceDynamic* TownInkOf(UTexture2D* Picture);
 	/** The points of it that changed, sent with their smaller copies. */
 	void TownSend(const int Box[4]);
-	/** (AIR-SCENE.md item 216, AirBattleHarbour.cpp) Whether the raid is on a harbour on the board's own coast: the stage's
+	/** (AIR-SCENE.md item 219, AirBattleHarbour.cpp) Whether the raid is on a harbour on the board's own coast: the stage's
 	 * water, and round it the board's painted country, cut along the shore. */
 	bool OnHarbour() const;
 	/** That country's plain land, and the shore round the bay, dry at the top and wet at the foot (LayGround). */
@@ -1929,6 +1929,12 @@ private:
 	void LastRead();
 	double LastFlown(double Real, double Till);
 	void LastLook(double Real);
+	/** (Release 2, the row "flyTipVapor", AirBattleTips.cpp) Vapor off the wingtips of an aircraft that pulls hard: the row read as the
+	 * battle opens, after the trails' (TrailsRead: it is laid in their mesh); each frame, how each aircraft flies as drawn; and where
+	 * the wings of a shape end, in its own frame (false for a shape not made). */
+	void TipsRead();
+	void TipsFly();
+	bool WingTipsOf(const FString& Shape, FVector& Port, FVector& Starboard) const;
 	/** (Release 2, the row "flyHoldFight", AirBattleHold.cpp) What the strategy camera holds when nothing is chosen, or of
 	 * the squadron followed: the row read as the battle opens; each frame of the strategy camera, where to look (the show's
 	 * metres), the span of what is held, and how far off to stand at the player's own zoom. False: AimEye's own pick, as it

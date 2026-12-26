@@ -9,7 +9,7 @@ import { airRules, airRulesOff } from '../src/battle/air/rules';
 import { cloudDay, cloudMean, cloudWords, DAY, dayLines, drawRow, drawRows, placedAndLed, type DayCloud } from '../src/battle/air/day';
 import { cloudOf } from '../src/battle/air/sky';
 import { told } from '../src/battle/air/names';
-import { namesInOne } from '../src/battle/air/squadrons';
+import { groupOf, namesInOne } from '../src/battle/air/squadrons';
 import { airHandBack, foughtAir } from '../src/battle/air/ticket';
 import { afterCard } from '../src/campaign/airfought';
 import type { AirPlace } from '../src/battle/air/types';
@@ -80,14 +80,33 @@ describe("the day's draws are the average day on average", () => {
     ]);
   });
 
+  it('a great raid counts its squadrons instead of naming a dozen', () => {
+    const w = (k: number): string => `No. 11 Group, ${k}th Wing`;
+    const o = { place: 'Ruhr', month: 1, raid: true, adj: 'German', cloud: null, control: [[w(4), 'well'], [w(5), 'well'], [w(6), 'late'], [w(7), 'late'], [w(8), 'astray']] as [string, string][],
+      meet: [[w(4), 'late'], [w(5), 'late'], [w(6), 'late'], [w(7), 'missed']] as [string, string][], well: [w(4)], ragged: [w(5), w(6), w(7)] };
+    expect(dayLines(o)).toEqual([
+      'The German controllers brought 2 squadrons in well, held 2 back too long and sent one after a feint.',
+      'The escort: 3 squadrons came late to the rendezvous and one missed it.',
+      'On the day, well led: one squadron; ragged: 3.',
+    ]);
+  });
+
   it("the parts of one group stand under one name, and a group's day is told in one breath", () => {
     const g = (k: number): string => `the Groupement de Chasse 3 (${k} of 7)`;
+    // (an ace stands under his group's own name, as the card's rows have it)
+    expect([g(1), 'the III. Gruppe, 8. Jagddivision', 'No. 11 Group, 3rd Wing', 'II./JG 1', 'the 1st Air Division'].map(groupOf))
+      .toEqual(['Groupement de Chasse 3', '8. Jagddivision', 'No. 11 Group', 'II./JG 1', '1st Air Division']);
     expect(namesInOne([g(1), g(2), g(7)])).toBe('the Groupement de Chasse 3 (1, 2 and 7 of 7)');
     expect(namesInOne(['II./JG 1', 'III./JG 1', 'I./JG 26'])).toBe('II. and III./JG 1 and I./JG 26');
     expect(namesInOne(['No. 11 Group, 1st Wing', 'No. 11 Group, 3rd Wing'])).toBe('No. 11 Group, 1st and 3rd Wing');
     expect(namesInOne(['II. Gruppe, Jagdfliegerführer 2', 'III. Gruppe, Jagdfliegerführer 2'])).toBe('II. and III. Gruppe, Jagdfliegerführer 2');
+    expect(namesInOne(['the II. Gruppe, 8. Jagddivision', 'the VI. Gruppe, 2. Jagddivision', 'the IV. Gruppe, 8. Jagddivision'])).toBe('the II. and IV. Gruppe, 8. Jagddivision and the VI. Gruppe, 2. Jagddivision');
     expect(namesInOne(['the 56th Fighter Group', 'the 4th Fighter Group'])).toBe('the 56th Fighter Group and the 4th Fighter Group');
     expect(namesInOne([])).toBe('');
+    // (One wing of a group is one, comma or not.)
+    expect(told('No. 12 Group, 1st Wing', '{N} [has|have] broken away.')).toBe('No. 12 Group, 1st Wing has broken away.');
+    expect(told('II. Gruppe, 8. Jagddivision', '{N} [has|have] broken away.')).toBe('The II. Gruppe, 8. Jagddivision has broken away.');
+    expect(told('Torpedo Three, Six and Eight', '{N} [has|have] broken away.')).toBe('Torpedo Three, Six and Eight have broken away.');
     expect(told('Groupement de Chasse 3 (5 of 7)', placedAndLed(0.6))).toBe('The Groupement de Chasse 3 (5 of 7) is well placed by its controller but goes in piecemeal: its leader cannot hold it together.');
     expect(told('No. 1 Wing', placedAndLed(1.4))).toBe('No. 1 Wing, well placed by its controller and well led, comes in hard and together.');
   });

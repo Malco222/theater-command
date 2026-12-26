@@ -359,7 +359,7 @@ public:
 	 */
 	std::function<double(double, double)> GroundAside() const;
 	/**
-	 * (AIR-SCENE.md item 216) What the stage "harbour" is raised from, before Raise: a harbour anywhere, whose land is the
+	 * (AIR-SCENE.md item 219) What the stage "harbour" is raised from, before Raise: a harbour anywhere, whose land is the
 	 * board's painted country, laid by the scene. The stage's metres are the board's. Land: the board's rings, for the
 	 * calm water behind the shore and for what lies on dry ground. Yard and Tanks: a stage file's own rows.
 	 */

@@ -631,7 +631,7 @@ namespace StageParts
 	static const FLinearColor ConcretePaint = FLinearColor(FColor::FromHex(TEXT("8A8D90")));
 	static const FLinearColor DockFloorPaint = FLinearColor(FColor::FromHex(TEXT("4A4844")));
 	static const FLinearColor DockSteelPaint = FLinearColor(FColor::FromHex(TEXT("5C6062")));
-	// (item 216: what a harbour's yard has beside a stage file's five kinds; src/battle/air/harbours.ts KIND)
+	// (item 219: what a harbour's yard has beside a stage file's five kinds; src/battle/air/harbours.ts KIND)
 	constexpr int32 Mole = 5, Crane = 6, Light = 7;
 	static const FLinearColor RockPaint = FLinearColor(FColor::FromHex(TEXT("6E6A62")));
 	static const FLinearColor CranePaint = FLinearColor(FColor::FromHex(TEXT("4A5350")));
@@ -1231,7 +1231,7 @@ void AAirStage::SetHarbour(const std::vector<std::vector<std::pair<double, doubl
 
 void AAirStage::ReadHarbour()
 {
-	// (item 216: no file. The land is there for what is read of a stage's: the picture of the shore, which stills the water
+	// (item 219: no file. The land is there for what is read of a stage's: the picture of the shore, which stills the water
 	// behind it (MovingSea), and the heights, by which a bomb falls on land or in the water and a ship settles on the
 	// bottom. The scene lays the ground itself, so BuildGround has nothing to do here)
 	constexpr double Round = 14000.0, Fields = 6500.0, Square = 25.0, High = AirGround::BoardLand::LandHigh;
@@ -2370,7 +2370,7 @@ void AAirStage::BuildWorks()
 		case 4: // a mooring quay standing in the water, its top the height above the sea
 			Slab(0.0, 0.0, Long, Wide, -0.5, FMath::Max(High, 0.5), Concrete);
 			break;
-		case StageParts::Mole: // (5 to 7, item 216: a harbour's own.) A breakwater: tipped rock either side and round its ends, a paved way along the top
+		case StageParts::Mole: // (5 to 7, item 219: a harbour's own.) A breakwater: tipped rock either side and round its ends, a paved way along the top
 		{
 			const double Top = FMath::Max(High, 1.0), Slope = Top * 1.7;
 			auto At = [&Foot, &Along, &Across, U](double Ahead, double Aside, double Up) { return Foot + (Along * Ahead + Across * Aside + FVector(0.0, 0.0, Up)) * U; };

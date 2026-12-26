@@ -5,7 +5,7 @@
 #include <vector>
 
 /**
- * The land round a harbour as sheets that end at its shore, in plain C++ (AIR-SCENE.md item 216). The painted country
+ * The land round a harbour as sheets that end at its shore, in plain C++ (AIR-SCENE.md item 219). The painted country
  * (Battle/AirLand) is laid as pictures on flat sheets, its sea painted with it. Under a strike on a harbour the water is
  * AAirStage's own, moving and with ships on it, so the sheets are cut along the coast: a sheet's triangles are the land
  * inside its picture, less where a finer picture lies, and between the land's edge and the water stands a shore, a quay's

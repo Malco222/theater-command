@@ -10,6 +10,7 @@
 #include "Campaign/CampaignView.h"
 #include "Campaign/CampaignMiniatures.h"
 #include "Campaign/CampaignTextures.h"
+#include "Campaign/PlainLand.h"
 #include "Campaign/PortLife.h"
 #include "Campaign/StreetLife.h"
 #include "Effects/BattleEffects.h"
@@ -40,6 +41,10 @@ struct FTrueSquare; // (release 2, the land as it lies: Campaign/CampaignTrueWoo
 struct FTheaterTroopPlan; // (release 2, armies in the field: Campaign/CampaignTrueArmies.cpp)
 struct FTrueRaid; // (release 2, raids as a war film shows them: Campaign/CampaignRaids.h)
 struct FRaidBrush;
+struct FTheaterFight; // (release 2, attacks seen on the map: Campaign/CampaignFights.h)
+struct FMapFightAsk;
+struct FTroopsLent;
+namespace TheaterMapArmies { enum class EWhat : uint8_t; struct FRoad; } // (Campaign/MapArmies.h)
 struct FMiniatureMesh;
 namespace CardGround { struct Sheet; } // (release 2, what a machine on a unit's card stands before: Battle/CardGround.h)
 
@@ -467,6 +472,20 @@ public:
 	 */
 	static bool TrueRaidAsked();
 	/**
+	 * (Release 2, tc.Map.TrueFight; Campaign/MapFight.h, CampaignFights.h, CampaignFights.cpp.) An attack sent in from the
+	 * map, as a war film shows it: his army goes at theirs, shells burst, tanks burn. StageFight sets one out where its
+	 * result is known, and says false where there is nothing to be seen (the old smoke, then); the result is told when
+	 * IsFightDecided says so, or sooner. FightSeen: the ground of the one not yet told, for the eye, and how wide it is.
+	 */
+	static bool TrueFightAsked();
+	bool StageFight(const FMapFightAsk& Ask);
+	bool IsFightDecided() const;
+	bool IsFightBegun() const; // its figures are there and it is being fought
+	static bool AreFightsStopped(); // ("-TheaterFightHeld=2.6": for a picture or a timing every fight stands still at that second, and is never decided)
+	bool FightSeen(FVector& OutMiddle, double& OutWide) const;
+	/** Every fight and barrage is off the table at once: another war is laid out. */
+	void EndFights();
+	/**
 	 * A province crowded with the flags of one side (two armies or more) shows one flag, the player's own if it is there, with a count
 	 * of the others beside it; pointed at or picked, it fans them all out. This gives, for each province that is
 	 * folded up, the piece that is shown and how many are put away behind it.
@@ -647,6 +666,10 @@ public:
 			return;
 		}
 		bAwayForBattle = bAway;
+		if (bAway)
+		{
+			EndFights(); // (release 2, tc.Map.TrueFight)
+		}
 		if (!bAway)
 		{
 			const bool bWere = bPiecesShown;
@@ -1356,6 +1379,29 @@ private:
 	/** What a raid lights by night (CampaignRaidNight.cpp): real lamps in its fires, its bombs' flashes and its flares, the flares themselves and the light guns' tracer. Nothing by day. */
 	void LightTrueRaids(const FRaidBrush& Brush);
 	void PutOutRaidLamps();
+	// ---- (Release 2, tc.Map.TrueFight: Campaign/CampaignFights.cpp.) The attacks that are being seen, and the places under shells.
+	TArray<TSharedPtr<FTheaterFight>> Fights;
+	int32 FightsStaged = 0;
+	FTheaterFight* HeldFight() const; // the one whose result has not been told yet
+	/** The way over land from one flag to another, round the towns; and how bad the worst of it is (0 open ground). */
+	double FightWay(const FVector2D& From, const FVector2D& To, TheaterMapArmies::FRoad& OutRoad) const;
+	/** Shells on a place where nobody is seen to go forward. */
+	bool StageBarrage(int32 RegionId, const FVector& Where);
+	/** The map is being shown the result: those who took the ground march on from where the fight has them. */
+	void TellFights(TMap<int32, FVector>& Before, TMap<int32, double>& FacedBefore, TSet<int32>& OutFromFight);
+	/** Those who have been seen to be beaten, and stand elsewhere in this war, are sent there from where they fought. */
+	void RetreatFromFights(const FCampaignView& View, TArray<FCorpsMove>& Marches);
+	void MakeFight(FTheaterFight& Now);
+	void MoveFight(FTheaterFight& Now, double Time);
+	/** What was wrecked just where an army comes to stand afterwards is cleared away, and the fires there are put out. */
+	void SweepFight(FTheaterFight& Now, double Time);
+	void CharFigure(FTheaterFight& Now, int32 Which);
+	/** Each frame, before the smoke: the figures of every fight are made and moved. */
+	void UpdateFights();
+	/** And in the smoke: shells, fires, guns, tracer and dust. */
+	void DrawFights(const FRaidBrush& Brush);
+	void DropFight(FTheaterFight& Gone);
+	void SoundFight(FTheaterFight& Now, double Time);
 	TArray<TWeakObjectPtr<UPointLightComponent>> RaidLamps;
 	TMap<int32, float> TownsLamped; // how much of a town's firelight its raid's real lamps give, 0 to 1: the painted pool of light gives the rest
 	int32 RaidsFlown = 0, RaidModelsLeft = 0; // (how many more of their models may be made in this frame)
@@ -1439,6 +1485,13 @@ private:
 	 */
 	bool MarchTroops(AArmyPiece* Piece, const TArray<FVector>& Corners, double FromBearing, bool bFlagToo, bool bThenGone);
 	TArray<TWeakObjectPtr<AArmyPiece>> TroopsSent; // the pieces sent to join an army, while they are on the road
+	// (Lent to the fights seen on the map: an army's troops as they stand, or those of some of its corps; troops for units that
+	// are nowhere to be seen; and one of them by himself, his foot at nothing, his front toward -X, in metres.)
+	bool LendTroops(const AArmyPiece* Piece, const TArray<int32>& Corps, FTroopsLent& Out) const;
+	/** What stands round their flag that does not go forward with them (tents, crates, their lorry), at life size; false where there is none of it. */
+	bool LendCamp(const AArmyPiece* Piece, bool bFine, FMiniatureMesh& Into, FVector& OutFoot, double& OutMost) const;
+	void MusterTroops(const TArray<FBattleUnit>& Units, double Metre, uint32 Seed, FTroopsLent& Out) const;
+	void StampTrooper(TheaterMapArmies::EWhat What, const FString& Tag, bool bOnSnow, bool bFine, double Size, uint32 Seed, FMiniatureMesh& Into) const;
 	bool bTroopsComing = false; // armies in reach are still owed their troops: a picture waits
 	/**
 	 * (Speed, 25 December 2026: tc.Speed.PiecesSpread, Campaign/CampaignPiecesSpread.cpp.) Whether a piece standing at a
@@ -2211,6 +2264,26 @@ private:
 	void BuildSheetMargin();
 	/** The settings of the land's paint that belong to the land beyond Europe's own sheet alone (the world's coarse sheet and each fine one). */
 	void DressBeyond(UMaterialInstanceDynamic* Sheet) const;
+	/**
+	 * (Speed, tc.Speed.PlainLand: Campaign/CampaignPlainLand.cpp.) Lays every sheet of the land in the leanest form of its paint that
+	 * fits it, or all of them in M_Land again, when the switch says otherwise than it did; and one fine sheet, just dressed.
+	 */
+	void LayPlainLand();
+	void LayPlainLand(FFineSheet& Sheet);
+	/** The paint made again on another form with all it was told, and worn by the sheet's tiles; the same paint where it is on it already. */
+	UMaterialInstanceDynamic* LaidIn(FLandSheet& Laid, UMaterialInstanceDynamic* Worn, PlainLand::EForm Form);
+	/** The form that fits a sheet with these pictures; and Europe's own sheet, with a word of why where it is not the leanest. */
+	PlainLand::EForm PlainLandFit(const FCampaignGround& Painted) const;
+	PlainLand::EForm PlainLandFitHome(FString& Why) const;
+	UMaterialInterface* PlainLandForm(PlainLand::EForm Form);
+	/** M_Land itself, whatever Europe's sheet wears: what the paint of a sheet beyond it is made of. */
+	UMaterialInterface* WholeLand() const;
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInterface> WholeLandPaint;
+	UPROPERTY(Transient)
+	TMap<FName, TObjectPtr<UMaterialInterface>> PlainLandForms;
+	int32 PlainLandShown = 0; // what the switch said when the sheets were last laid
+	bool bPlainLandMissingSaid = false;
 	UPROPERTY(Transient)
 	TObjectPtr<UProceduralMeshComponent> MarginMesh;
 	UPROPERTY(Transient)

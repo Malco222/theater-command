@@ -74,9 +74,16 @@ export function partName(parent: string, nat: string, k: number, K: number): str
 
 /** A tactical group's name cut round its number: what stands before it, the number, what stands after; null for a name with none. */
 const cutAt = (name: string): [string, string, string] | null => {
-  const m = /^(.* \()(\d+)( of \d+\))$/.exec(name) ?? /^()([IVX]+\.)(\/.+| Gruppe, .+)$/.exec(name) ?? /^(.+, )(\d+(?:st|nd|rd|th))( .+)$/.exec(name);
+  const m = /^(.* \()(\d+)( of \d+\))$/.exec(name) ?? /^((?:the )?)([IVX]+\.)(\/.+| Gruppe, .+)$/.exec(name) ?? /^(.+, )(\d+(?:st|nd|rd|th))( .+)$/.exec(name);
   return m ? [m[1], m[2], m[3]] : null;
 };
+
+/**
+ * The campaign group a formation belongs to, by the name the result card's rows have: '8. Jagddivision' of 'the
+ * III. Gruppe, 8. Jagddivision', 'No. 11 Group' of 'No. 11 Group, 3rd Wing'. A Geschwader's Gruppe keeps its own.
+ */
+export const groupOf = (whom: string): string =>
+  whom.replace(/^the /, '').replace(/ \(\d+ of \d+\)$/, '').replace(/^[IVX]+\. Gruppe, /, '').replace(/, \d+(?:st|nd|rd|th) [\p{L}]+$/u, '');
 
 /**
  * Names in one list, the parts of one campaign group under one name: 'the Groupement de Chasse 3 (1, 2 and 7 of 7)',

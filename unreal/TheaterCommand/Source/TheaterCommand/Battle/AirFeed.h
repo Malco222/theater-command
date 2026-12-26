@@ -71,9 +71,15 @@ namespace AirFeed
 		bool bFields = false, bFieldsAlone = false;
 		/** The fleet the raid is after (place.ships.law.fleets[0].name: "Pacific Fleet", "Mobile Force"), or empty. */
 		std::string FleetName;
+		/** The place's name as it reads in a sentence: "the Ruhr", "Bremen". The rules know which names take the article
+		 * and write the battle's title so; the title is asked. */
+		std::string PlaceSaid() const
+		{
+			return !PlaceName.empty() && Title.find(" the " + PlaceName) != std::string::npos ? "the " + PlaceName : PlaceName;
+		}
 		/** The set piece's stage, turned onto the board (place.ships.stage: its aim in stage metres, its turn). */
 		double StageAimX = 0.0, StageAimY = 0.0, StageTurn = 0.0;
-		/** (AIR-SCENE.md item 216) A harbour with no stage of its own (place.harbour: src/battle/air/harbours.ts), laid on the
+		/** (AIR-SCENE.md item 219) A harbour with no stage of its own (place.harbour: src/battle/air/harbours.ts), laid on the
 		 * province's own coast, which place.ground.land holds with its bay cut in. Its StageKey is "harbour", and its rows
 		 * are a stage file's: the quay's front, x y ground length width height heading kind; x y ground radius height. */
 		struct Harbour

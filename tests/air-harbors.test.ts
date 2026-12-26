@@ -1,4 +1,4 @@
-// A strike on ships in a harbor flown by the player (release 2, the row flyShips; AIR-SCENE.md item 216). Brian, 24
+// A strike on ships in a harbor flown by the player (release 2, the row flyShips; AIR-SCENE.md item 219). Brian, 24
 // November 2026: "i want every air battle playable". Pearl Harbor and Midway have stages of their own; every other harbor
 // of the world is laid on its province's own coast (src/battle/air/harbours.ts). And the raid card's chance under the fog
 // on raids, which its worst end alone used to stand for (airwar.ts chanceRange): the air battle tester found "0%" on

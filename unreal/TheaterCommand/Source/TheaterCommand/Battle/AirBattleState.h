@@ -30,6 +30,7 @@
 #include "Battle/ArmsSound.h"
 #include "Battle/DeepSound.h"
 #include "Battle/ShipAlarm.h"
+#include "Battle/AirTips.h"
 #include "Battle/AirVapour.h"
 #include "Battle/SeaNightDome.h"
 #include "Battle/ShipGunSound.h"
@@ -427,6 +428,11 @@ struct FAirBattleState
 	std::vector<int> RibbonKeys;
 	std::set<int> RibbonSeen;
 	double RibbonAt = -1.0;
+	/** (Release 2, the row "flyTipVapor", AirBattleTips.cpp; AIR-SCENE.md item 216) The wisps off the wingtips, laid after those
+	 * ribbons in the same mesh, and where the wings of each shape drawn end (port, starboard; metres in its own frame). */
+	bool bTipVapor = false;
+	AirTips::Wisps Wisps;
+	std::map<std::string, std::pair<AirShow::Vec, AirShow::Vec>> WingTips;
 
 	/** The aircraft's looks of 11 December 2026 (Brian's raid of 10 December; Battle/AirLooks.h), each behind its row on
 	 * the Battle rules card: -1 not yet read, 0 off (as before, to the byte), 1 on. Looks only: nothing the rules count

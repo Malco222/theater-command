@@ -23,7 +23,7 @@ import { bomberGuns, fighterGuns, type GunKind } from './guns';
 import { airDrawn } from './drawn';
 import { airRules, type AirRule } from './rules';
 import { crashThrough, type CrashBox } from './crash';
-import { partsOf, splitUnits, squadOf } from './squadrons';
+import { groupOf, partsOf, splitUnits, squadOf } from './squadrons';
 import { ACES, aceFellWords, aceLines, aceScoredWords, vetFellWords, vetScoredWords, type AceBack, type AirAce } from './aces';
 import { tourOf } from '../../campaign/bombers';
 import { cloudDay, controlWords, dayLines, DAY, drawRows, leadWords, meetWords, placedAndLed, cloudWords, type DayCloud, type DayDraw } from './day';
@@ -827,7 +827,7 @@ export class AirSim implements BattleSim<AirUnit> {
     const seen: (AceBack & { group: string; kills: number })[] = [];
     for (const [id, list] of this.aces) {
       const u = this.unit(id)!;
-      for (const a of list) seen.push({ corps: a.corps, slot: a.slot, name: a.name, scored: a.scored, fell: a.fell, back: a.back, group: subjectOf(u.name).whom, kills: a.kills + a.scored });
+      for (const a of list) seen.push({ corps: a.corps, slot: a.slot, name: a.name, scored: a.scored, fell: a.fell, back: a.back, group: groupOf(subjectOf(u.name).whom), kills: a.kills + a.scored });
     }
     let flew = 0, shot = 0;
     const fell: { crew: number; told: string }[] = [];

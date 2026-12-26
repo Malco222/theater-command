@@ -902,7 +902,7 @@ namespace AirShow
 		double TrailWholeM = 600.0;
 		/** Torpedo planes: wave-top over the sea (metres), the height they break away at, and that past a ship's masts. */
 		double TorpedoLowM = 18.0, TorpedoAwayM = 30.0, TorpedoHopM = 55.0;
-		/** (AIR-SCENE.md item 216, a strike on a harbour) How high what stands in the harbour beside its ships goes at a board
+		/** (AIR-SCENE.md item 219, a strike on a harbour) How high what stands in the harbour beside its ships goes at a board
 		 * place, metres over the sea, 0 where nothing does: its breakwaters, piers, cranes and sheds. Given one, a torpedo
 		 * plane flies on after the battle has called the drop, over the breakwater or the quay, and lets hers go in the
 		 * harbour's own water: HarbourInsideM short of the middle of the ships, or later, where the water ahead is open for

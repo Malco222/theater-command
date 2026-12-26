@@ -1,4 +1,4 @@
-// A strike on a harbour that is no set piece (release 2, the row "flyShips"; AIR-SCENE.md item 216): the country round its
+// A strike on a harbour that is no set piece (release 2, the row "flyShips"; AIR-SCENE.md item 219): the country round its
 // water. Its water and ships are AAirStage's ("harbour"), its bay and what stands round it the rules' own
 // (src/battle/air/harbours.ts), its country the board's, painted as under any raid (Battle/AirLand) and cut along the shore
 // here (Battle/AirShore), since the painted sea has no waves and no ships on it.

@@ -1267,6 +1267,28 @@ for C in "$CXX" clang++; do
     STATUS=1
   fi
 done
+# ---- Vapor off the wingtips (AIR-SCENE.md item 214, release 2, 26 December 2026; the row flyTipVapor; Brian's "make it more
+# realistic, and dramatic battles"). air_tips_test: the law (nothing in an ordinary turn; in a hard one two lines from the very
+# tips, gone within a second of it; sooner by the clouds; the pull read alike at every frame rate; nothing joined over a cut of the
+# clock; never more than there is room for); over every recorded raid, a sight now and then, never off a heavy bomber; and the
+# scene's side, read from its source. Four raids at a time, a minute with each compiler (clang++ too where it is). ----
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+    "$HERE/air_tips_test.cpp" "$SRC/Battle/AirTips.cpp" "$SRC/Battle/AirVapour.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirHudWords.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Battle/AirLand.cpp" "$SRC/Battle/AirLandClimate.cpp" "$SRC/Battle/LandJson.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+    -o "$OUT/air_tips_test" -pthread; then echo "FAIL: air_tips_test does not build with $C"; STATUS=1; continue; fi
+  rm -f "$OUT"/air_tips_test*.txt
+  if "$OUT/air_tips_test" --source "$SRC" > "$OUT/air_tips_test-source.txt" && "$OUT/air_tips_test" > "$OUT/air_tips_test-law.txt" \
+    && for R in "$ROOT"/Content/Data/AirBattles/{bremen-b17,oahu,midway-fleet}.json "$HERE"/data/{collide/bremen,grand/bremen-48,bremen-b17-1944,bremen-b17-typical,he111-1940,lancaster-1944,lancaster-day,leo-1940,raid-busy}.json; do
+         printf '%s\0%s\0' "$R" "$OUT/air_tips_test-$(basename "$R" .json).txt"
+       done | xargs -0 -n 2 -P 4 bash -c '"$0" "$1" > "$2"' "$OUT/air_tips_test"; then
+    echo "pass: vapor off the wingtips ($C)"
+  else
+    echo "FAIL: vapor off the wingtips ($C; $OUT/air_tips_test*.txt):"
+    grep -h "FAIL" "$OUT"/air_tips_test*.txt || true
+    STATUS=1
+  fi
+done
 # ---- Rough air (AIR-SCENE.md item 211, release 2, 26 December 2026; the row flyRoughAir; Brian's "make it more realistic, and
 # dramatic battles"). air_rough_test: the law (the gusts stand in the air, a burst brings up the wing over it, she is fought back
 # level, never more of it than there is room for, what is hers stays on her); over every recorded raid, the bombers ride by what
@@ -1634,7 +1656,7 @@ for C in "$CXX" clang++; do
     STATUS=1
   fi
 done
-# ---- A strike on ships in a harbour that has no stage (AIR-SCENE.md item 216, release 2, 26 December 2026; the row flyShips;
+# ---- A strike on ships in a harbour that has no stage (AIR-SCENE.md item 219, release 2, 26 December 2026; the row flyShips;
 # Brian: "i want every air battle playable"). air_harbor_test, over a recorded raid on Taranto: the country cut along its shore,
 # the quay a wall and the rest a beach, every ship afloat and clear of the works, the painted town behind the quay, rails, wagons
 # and goods on it, and the torpedo planes in over the breakwater to let go in the harbour's own water; and the scene's side, read

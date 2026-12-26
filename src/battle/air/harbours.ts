@@ -1,4 +1,4 @@
-// The harbour under a raid on a harbour (AIR-SCENE.md item 216; Brian, 24 November 2026: "i want every air battle
+// The harbour under a raid on a harbour (AIR-SCENE.md item 219; Brian, 24 November 2026: "i want every air battle
 // playable"). Pearl Harbor and Midway have stages of their own (stages.ts). Every other harbour of the world is laid
 // here, on the province's own coast as the campaign map draws it: the coast nearest the real naval port (the book,
 // data/battle/air-harbours.json), a bay bitten into it with a headland either side, breakwaters across its mouth, a

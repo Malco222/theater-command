@@ -145,7 +145,7 @@ namespace
 			Place.Ground = Show.Ground;
 			Place.GroundTop = AirGround::BoardLand::LandHigh;
 		}
-		// (a harbour's works, as the scene tells the show of them: AIR-SCENE.md item 216)
+		// (a harbour's works, as the scene tells the show of them: AIR-SCENE.md item 219)
 		const AirShore::Standing Works(Rec.Board.Port.Yard, Rec.Board.Port.Tanks);
 		if (!Rec.Board.Port.Yard.empty())
 		{
