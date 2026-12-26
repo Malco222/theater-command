@@ -119171,7 +119171,7 @@
   }
 
   // Rules/war-table.ts
-  var blank3 = () => ({ seed: 0, turn: -1, open: "", nat: "", ask: "", at: -1, foe: "", by: 0, n: 2, good: "sup", amt: 10, offers: [], more: false, who: "", seats: [] });
+  var blank3 = () => ({ seed: 0, me: "", turn: -1, open: "", nat: "", ask: "", at: -1, foe: "", by: 0, n: 2, good: "sup", amt: 10, offers: [], more: false, who: "", seats: [] });
   var D4 = blank3();
   var nm2 = (g2, nat, start2 = false) => nat === "UK" ? "Britain" : theName(g2.nations[nat], start2);
   var bare2 = (g2, nat) => nat === "UK" ? "Britain" : g2.nations[nat].name;
@@ -119717,7 +119717,8 @@
   var tableAct = (g2, act2, up3) => steady(g2, () => pressed(g2, act2, up3));
   function pressed(g2, act2, up3) {
     const p = act2.split(":"), me = g2.human;
-    if (D4.seed !== g2.seed || D4.turn !== g2.turn) D4 = { ...blank3(), seed: g2.seed, turn: g2.turn, open: D4.seed === g2.seed ? D4.open : "" };
+    const seat5 = me ?? "";
+    if (D4.seed !== g2.seed || D4.turn !== g2.turn || D4.me !== seat5) D4 = { ...blank3(), seed: g2.seed, me: seat5, turn: g2.turn, open: D4.seed === g2.seed && D4.me === seat5 && g2.turn > D4.turn ? D4.open : "" };
     const say3 = (note5, dirty = false, look = -1) => tableView(g2, note5, dirty, look, up3);
     if (p[1] === "name") {
       if (!nameOn(g2) || me === null) {
