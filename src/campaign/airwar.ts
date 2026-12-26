@@ -1008,7 +1008,8 @@ const cityLine = (g: Game, target: number, pts: number): string =>
  */
 function shownChance(kind: RaidKind, fc: ReturnType<typeof forecastAir>): number {
   if ((kind !== 'bomb' && kind !== 'night') || fc.rail === undefined || fc.ruin || fc.worth - 300 * fc.rail > 1e-9) return fc.success;
-  return Math.min(fc.success, fc.rail + (1 - fc.rail) * Math.min(1, fc.foeLoss));
+  const cut = Math.max(0, fc.rail); // (guns that stop all of the bombing leave less than none)
+  return Math.min(fc.success, cut + (1 - cut) * Math.min(1, fc.foeLoss));
 }
 
 function effectsOf(g: Game, kind: RaidKind, target: number, fc: ReturnType<typeof forecastAir>, nat: string, sky?: { escort: number; up: number }): string[] {
