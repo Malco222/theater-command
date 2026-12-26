@@ -41,7 +41,9 @@ struct SeaFoamFns
 		float New = lerp(Ease(0.0f, 0.42f, Thick * 1.34f - 0.76f * Net - 0.14f * Fine.y - 0.16f * Raft.w + 0.04f), Thick * (0.55f + 0.42f * Thick) * lerp(Patchy, 1.0f, 0.5f * Thick), Far);
 		float Cover = 1.0f - (1.0f - Thin) * (1.0f - New);
 		// (how white: bubbles in heaps, the heaps' own shade, broad patches lighter and duller; old foam greyer than new)
-		float Heaps = lerp(0.20f + 0.26f * Fine.y + 0.56f * Raft.y * (1.0f - 0.45f * Raft.x) + 0.40f * Raft.w, 0.78f, 0.8f * Far);
+		// (what stands in it is the threads it is torn along, and bubbles of a hand's width. The bubbles of the 9 m picture are half
+		// a metre wide, each with its own dark rim: more than a breath of them is cobblestones beside a bow)
+		float Heaps = lerp(0.08f + 0.36f * Fine.y + 0.16f * Raft.y * (1.0f - 0.45f * Raft.x) + 0.44f * (1.0f - Raft.x) + 0.40f * Raft.w, 0.78f, 0.8f * Far);
 		// (thick and new it is no net of threads yet but one tumbled heap: its bubbles too small to see, its humps in light and its hollows in shade)
 		Heaps = lerp(Heaps, 0.36f + 0.06f * Raft.y + 0.10f * (1.0f - Fine.x) + 0.24f * Fine.w + 0.42f * Raft.w, 0.75f * Thick * Thick * (1.0f - Far));
 		float White = Heaps * (0.62f + 0.28f * lerp(Wide.y, Raft.w, 0.75f * Thick * Thick * (1.0f - Far)) + 0.34f * Wide.w) * lerp(0.62f, 1.0f, saturate(New * 1.15f));

@@ -76,6 +76,11 @@ namespace LandScape
 	 * "desert", "drysouth", "jungle", "monsoon", "steppe", "prairie", "savanna", "dryplain", "taiga", "tundra", "alpine",
 	 * "ice". */
 	const char* ClimateAt(double Lat, double Lon);
+	/** The same as a field has it: on trial "climate" with the table's gaps mended (Delhi, the inland Balkans, the
+	 * Caucasus' north foot). */
+	const char* ClimateOf(const LandField::Field& F);
+	/** Bosnia, Serbia, Skopje, Bulgaria: the Balkans behind the Dinaric Alps, from the Sava to Thrace. */
+	bool InlandBalkans(double Lat, double Lon);
 
 	/** The look of a field: its own word where the recording names one, the steppe where it lays one, else the place's. */
 	Look Pick(const LandField::Field& F);
@@ -137,6 +142,8 @@ namespace LandScape
 	 * pale, ground to dust): the south's summer, the dry steppe's, the loess plains' outside their rains. A desert's sand, a
 	 * city's grit and stone are told by the ground itself (LandCrater, Ruts::KindOn). For the vehicles' marks (LandTrackInk.inl). */
 	double DryEarth(Look L, double Snow, int Month);
+	/** How far a look's dust is gold by itself: sand all of it, dry earth as far as it is dry (LandDay::SmokeOf's Tan). */
+	inline double GoldAlready(Look L, double Snow, int Month) { return L == Look::Desert ? 1.0 : DryEarth(L, Snow, Month); }
 
 	// ------------------------------------------------------------------ numbers (a region's own noise; LandField keeps its own)
 
@@ -337,7 +344,7 @@ namespace LandScape
 	class Region
 	{
 	public:
-		Region(const LandField::Field& F, uint64_t InSeed) : Fd(F), Seed(InSeed) {}
+		Region(const LandField::Field& F, uint64_t InSeed) : Fd(F), Seed(InSeed), bFieldRows(F.FieldRows()), bThickGrass(F.ThickGrass()) {}
 		virtual ~Region() = default;
 		virtual Look Which() const = 0;
 		/** The look of its open land: its own; for a city on trial ("outskirts") that of the country it stands in, whose fields
@@ -355,6 +362,9 @@ namespace LandScape
 		/** How high the long low hills on its skyline stand at first, metres (on trial, "farhills"): 0 none, its country flat to
 		 * the sky or with hills of its own. Twice this at the ring's end. */
 		virtual double FarHills() const { return 0.0; }
+		/** How much readier a place beyond the field is for a wood than the open country (added to the noise WoodsEdge is
+		 * held against): a mountain's slopes wooded, nothing over its tree line (LandRange.h). */
+		virtual double WoodsLean(double /*X*/, double /*Y*/) const { return 0.0; }
 		/** The land beyond the field (kilometres out under the haze), about MeanZ. */
 		virtual double Rolling(double X, double Y, double MeanZ) const;
 		/** How deep a road's floor runs below the land, and its half width (a village's wider). */
@@ -595,6 +605,9 @@ namespace LandScape
 	protected:
 		const LandField::Field& Fd;
 		uint64_t Seed = 1;
+		/** The field's FieldRows and ThickGrass, asked once: they look their word up in the list of the trials, and a region is
+		 * asked of every plant and every bit of ground. */
+		const bool bFieldRows, bThickGrass;
 	};
 
 	/** Whether a bush of a land's picture stands where so much of the second ground shows (Region::OverAt), First its place in

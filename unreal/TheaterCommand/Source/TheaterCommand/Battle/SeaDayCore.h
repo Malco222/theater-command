@@ -58,6 +58,21 @@ namespace SeaDay
 
 	/** LightTheBattle: the key and each fill (intensity), the key's warmth (K), the sky light. */
 	inline constexpr double KeyDay = 7.0, FillDay = 0.75, KelvinDay = 6500.0, SkyDay = 0.72;
+	/**
+	 * What a ship's shadow side has the open sea to see her by (TakeTheRoom, with -TheaterSeaGrand=1, by day): the sky's lamp
+	 * was the campaign map's, whose lower half is a dark ground, so a ship before the sun stood at 20 of 255 on the Mac and had
+	 * neither guns nor men. The sea under her is bright: it mirrors the sky over the horizon. SeaBelow: how much of that sky's
+	 * light, three times what water gives, as a film's light man would lift it (at the land battles' snow 0.6 of white from below
+	 * brought a tank's shadow side from 20 to 38 on the Mac, 1.1 to 52). The lower half of the sky lights nothing that faces up,
+	 * so the sea and its foam stay as they are. Fill: what the sky's lamp is raised by under a low sun
+	 * (SeaGrand::FillOf), which this light is not.
+	 */
+	inline constexpr double SeaBelow = 1.1;
+	inline Rgb OffTheSea(const Rgb& Horizon, double Share, double Fill)
+	{
+		const double By = Share / (Fill > 1.0 ? Fill : 1.0);
+		return { Horizon.R * By, Horizon.G * By, Horizon.B * By };
+	}
 	/** OpenOn: the hour from the seed, 8 in the morning plus up to 7 hours; "-TheaterSeaHour=" taken from 5 to 19; the
 	 * stage's sun kept 12 to 70 degrees up. */
 	inline constexpr double SeedHourFrom = 8.0, AskedHourLeast = 5.0, AskedHourMost = 19.0, ClampLow = 12.0, ClampHigh = 70.0;

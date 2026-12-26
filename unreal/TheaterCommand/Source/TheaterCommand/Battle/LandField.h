@@ -1,7 +1,10 @@
 #pragma once
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <functional>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <string>
@@ -591,7 +594,19 @@ namespace LandField
 		float X = 0.0f, Y = 0.0f, Z = 0.0f;
 		float Yaw = 0.0f, Scale = 1.0f, ScaleZ = 1.0f;
 		Rgb8 Tint;
+		/** How the thing leans with the ground under it (Ground::Clutter): the fall it takes on, metres a metre toward east
+		 * and north. 0, 0: upright, as everything but the small growth on a slope. */
+		float LeanX = 0.0f, LeanY = 0.0f;
 	};
+
+	/** The turn that lays a thing's own up along the ground's normal where the ground climbs LeanX and LeanY metres a metre
+	 * (after its yaw): row by row, for the tools that draw without the engine; the game asks FQuat for the same. */
+	inline void LeanTurn(double LeanX, double LeanY, double (&R)[9])
+	{
+		const double Len = std::sqrt(1.0 + LeanX * LeanX + LeanY * LeanY), Nx = -LeanX / Len, Ny = -LeanY / Len, Nz = 1.0 / Len, K = 1.0 / (1.0 + Nz);
+		const double Of[9] = { 1.0 - K * Nx * Nx, -K * Nx * Ny, Nx, -K * Nx * Ny, 1.0 - K * Ny * Ny, Ny, -Nx, -Ny, Nz };
+		std::copy(std::begin(Of), std::end(Of), std::begin(R));
+	}
 
 	/** A region's kit house's footing (Ground::Footings): the stone under its walls from the lowest ground beneath its
 	 * footprint up to its floor, so a house on a slope stands on the ground all round; its middle, its turn (as its
@@ -784,6 +799,10 @@ namespace LandField
 		 * the eye (some 40 to 80 m): about one thing a square metre in grass, two in standing corn.
 		 */
 		void Clutter(double X0, double Y0, double X1, double Y1, std::vector<Placed>& Out) const;
+		/** What Clutter laid from From on in the 8 m square at X0, Y0 leans with the ground under it (Placed::LeanX, LeanY):
+		 * set level on a hillside, a tuft half a metre wide had its uphill half in the earth and its other half in the air,
+		 * and the slope showed rows of dark strips. */
+		void LeanWithGround(double X0, double Y0, size_t From, std::vector<Placed>& Out) const;
 		/** How high what grows at a place stands over the ground, metres: the tallest of the corn, the tall grass, the
 		 * bracken, the reeds and a region's own maize, millet, rice and kunai within Half metres, from the same clutter
 		 * the picture lays; 0 where nothing does. (The film camera: whether a man lying there can be seen.) */
@@ -920,6 +939,12 @@ namespace LandField
 		const Tally& Laid() const;
 		/** The look laid (LandScape::NameOf: "bocage", "steppe", "desert", ...) and the snow lying on it (0 to 1). */
 		const char* LookWord() const;
+		/** The look whose air, sky and dust lie over the field: the look laid, but a city's on the sand or the dry steppe is its
+		 * country's (Cairo stood under a northern city's grey: the land testers' LOOKS6-4, 26 December 2026). */
+		const char* AirWord() const;
+		/** How thick the haze lies here against its country's: a mountain province's air is clear, so its ranges read behind the
+		 * field (Battle/LandRange.h, on trial "farhills"). 1 anywhere else. */
+		double HazeShare() const;
 		double SnowLying() const;
 		/** The shell holes' earth for this ground (LandCrater::SetEarth), empty for the bocage's own. */
 		const char* EarthWord() const;

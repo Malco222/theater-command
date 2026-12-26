@@ -501,7 +501,7 @@ namespace LandParts
 	 * recording's own), let go toward the low sun's as KeepColour does it. For what is painted before the day is laid. */
 	static double ColourKept(const LandFeed::Recording& Rec, const LandField::Ground& Field)
 	{
-		const LandScape::Air Look = LandScape::AirOf(LandScape::LookOf(Field.LookWord()), Field.SnowLying(), Rec.Weather.Lat, Rec.Weather.Lon, MonthOf(Rec.Date), TrialWords());
+		const LandScape::Air Look = LandScape::AirOf(LandScape::LookOf(Field.AirWord()), Field.SnowLying(), Rec.Weather.Lat, Rec.Weather.Lon, MonthOf(Rec.Date), TrialWords());
 		const double Middles = Rec.Weather.bGrade ? Rec.Weather.Grade[1] : Look.bSet ? Look.Grade[1] : 0.48;
 		if (!OnTrial("lowsun") && !OnTrial("hours"))
 		{
@@ -1360,8 +1360,13 @@ namespace LandParts
 	 * east toward y north) is the opposite way round in the swapped frame. */
 	static FTransform PlacedAt(const LandField::Placed& One, double U)
 	{
-		return FTransform(FRotator(0.0, -FMath::RadiansToDegrees(static_cast<double>(One.Yaw)), 0.0), FVector(One.Y * U, One.X * U, One.Z * U),
-			FVector(One.Scale, One.Scale, One.ScaleZ));
+		FQuat Turn = FRotator(0.0, -FMath::RadiansToDegrees(static_cast<double>(One.Yaw)), 0.0).Quaternion();
+		if (One.LeanX != 0.0f || One.LeanY != 0.0f)
+		{
+			// (the small growth on a slope, its foot along the ground: the ground's normal, x and y swapped as all places are)
+			Turn = FQuat::FindBetweenVectors(FVector::UpVector, FVector(-One.LeanY, -One.LeanX, 1.0)) * Turn;
+		}
+		return FTransform(Turn, FVector(One.Y * U, One.X * U, One.Z * U), FVector(One.Scale, One.Scale, One.ScaleZ));
 	}
 
 	/** Whether a base is clutter (laid round the eye, not across the field). */
@@ -3213,12 +3218,12 @@ bool ALandBattle::Open()
 		Effects->LayOver(TEXT("battle-fx-land-screen.json"));
 		UE_LOG(LogTheater, Log, TEXT("Land battle: smoke screens that roll and trail away down the wind (screenfilm, release 2)"));
 	}
-	// (release 2, on trial "filmdust": the dust behind moving vehicles boils up in billows, bright in the sun and brown in their
-	// folds; it is made of the filmed column too, so only with landfire)
+	// (release 2, on trial "filmdust": the dust behind moving vehicles and at the foot of shell bursts boils up in billows, bright
+	// in the sun and brown in their folds; it is made of the filmed column too, so only with landfire)
 	if (LandParts::OnTrial("filmdust") && LandParts::FilmedFires())
 	{
 		Effects->LayOver(TEXT("battle-fx-land-dust.json"));
-		UE_LOG(LogTheater, Log, TEXT("Land battle: vehicles' dust in billows (filmdust, release 2)"));
+		UE_LOG(LogTheater, Log, TEXT("Land battle: vehicles' and shells' dust in billows (filmdust, release 2)"));
 	}
 	// (release 2, on trial "hotscraps": what flies off a hit: sparks as thin lines, splinters of wood, dark lumps of earth, and
 	// a hit vehicle's first smoke out of the filmed column, where landfire draws that)
@@ -3411,7 +3416,7 @@ bool ALandBattle::Open()
 		Lens->PostProcessSettings.bOverride_MotionBlurAmount = true;
 		Lens->PostProcessSettings.MotionBlurAmount = 0.0f;
 		// (the recording's grade where it gives one, over the look's own where its ground is not the bocage's: LandScape)
-		const LandScape::Air LookAir = LandScape::AirOf(LandScape::LookOf(FieldPtr->LookWord()), FieldPtr->SnowLying(), Rec.Weather.Lat, Rec.Weather.Lon, LandParts::MonthOf(Rec.Date), LandParts::TrialWords());
+		const LandScape::Air LookAir = LandScape::AirOf(LandScape::LookOf(FieldPtr->AirWord()), FieldPtr->SnowLying(), Rec.Weather.Lat, Rec.Weather.Lon, LandParts::MonthOf(Rec.Date), LandParts::TrialWords());
 		LandParts::Grade(Lens->PostProcessSettings, &Rec.Weather, &LookAir);
 		LandParts::KeepColour(Lens->PostProcessSettings, SunLate, SunLateColour);
 		// The footprint shade lighter where snow lies (LandShade::SnowStrength; the art director's Mac pass 1, B4: a
@@ -3807,7 +3812,7 @@ bool ALandBattle::MakeTracksInk()
 	// (a dry country's earth is as pale under its skin as on it: her tracks there are dust, not dark loam. A dry field's 1 is less
 	// after rain. -TheaterLandTrackDry=0 for before)
 	const FLandBattleState& S = *State;
-	double Dry = !S.Field ? 0.0 : LandScape::DryEarth(LandScape::LookOf(S.Field->LookWord()), S.Field->SnowLying(), LandParts::MonthOf(S.Rec.Date)) * (1.0 - FMath::Clamp(GroundWet, 0.0, 1.0));
+	double Dry = !S.Field ? 0.0 : LandScape::DryEarth(LandScape::LookOf(S.Field->AirWord()), S.Field->SnowLying(), LandParts::MonthOf(S.Rec.Date)) * (1.0 - FMath::Clamp(GroundWet, 0.0, 1.0));
 	LandLook::Asked(TEXT("TheaterLandTrackDry="), { &Dry });
 	TracksInk->SetVectorParameterValue(TEXT("TrackHow"), FLinearColor(1.0f, 1.0f, 1.0f, static_cast<float>(FMath::Clamp(Dry, 0.0, 1.0))));
 	UE_LOG(LogTheater, Display, TEXT("Land battle: the vehicles' marks as real prints (\"trackprints\") on %s, the earth %.2f dry"), *Tracked->GetName(), Dry);
@@ -5241,11 +5246,23 @@ void ALandBattle::LayClutter(const FVector2D& EyeAt, const FVector2D& LookAt, bo
 		}
 	}
 	const int32 Copies = ClutterCopies.Num();
-	// The squares brought up to date: within 20 m of the eye or what it looks at made now (32 m on a cut), four more a
-	// frame, nearest first (the old way made the whole 90 m box again every 12 m: 2.1 to 2.9 ms on the Mac each time).
+	// The squares brought up to date: within 20 m of the eye or what it looks at made now, four more a frame (eight after
+	// a cut), nearest first (the old way made the whole 90 m box again every 12 m: 2.1 to 2.9 ms on the Mac each time).
+	// (tc.Speed.NewsCores: a cut's 30 squares or so made over the cores, a square each, and laid here as before)
+	Carpet->Share = nullptr;
+	if (TheaterSpeed::NewsCores())
+	{
+		Carpet->Share = [](int Count, const std::function<void(int)>& Job)
+		{
+			ParallelFor(Count, [&Job](int32 K) { Job(K); }, EParallelForFlags::Unbalanced);
+		};
+	}
 	std::vector<LandCarpet::Op> Ops;
 	LandFell::Phase("ground: the carpet's squares");
-	Carpet->Update(*State->Field, EyeAt.X, EyeAt.Y, LookAt.X, LookAt.Y, bCut, 4, RealT, Ops);
+	{
+		LAND_SCOPE(ClutterMade);
+		Carpet->Update(*State->Field, EyeAt.X, EyeAt.Y, LookAt.X, LookAt.Y, bCut, 4, RealT, Ops);
+	}
 	if (Ops.empty())
 	{
 		return;
@@ -5492,7 +5509,7 @@ namespace
 		const bool bSnow = Word == TEXT("snow") && Lying > 0.0;
 		On.Wet = Word == TEXT("rain") ? 1.0 : Word == TEXT("mud") ? 0.7 : bSnow ? 0.15 : Word == TEXT("snow") ? 0.5 : 0.0;
 		On.Snow = FMath::Max(bSnow ? FMath::Clamp(Lying, 0.5, 1.0) : 0.0, 0.35 * Lying);
-		On.bDesert = S.Field && LandScape::LookOf(S.Field->LookWord()) == LandScape::Look::Desert;
+		On.bDesert = S.Field && LandScape::LookOf(S.Field->AirWord()) == LandScape::Look::Desert;
 		// (the row "whitewash": by the snow on the ground, never by the year or the army)
 		if (LandParts::OnTrial("whitewash") && !FParse::Param(FCommandLine::Get(), TEXT("TheaterLandNoWhitewash")))
 		{
@@ -8726,7 +8743,7 @@ void ALandBattle::HideTheTable()
 		if (State.IsValid() && State->Field)
 		{
 			// (straw and sand are gold by themselves: a dry land keeps less of its colour in the last light, LandScape's Air)
-			const LandScape::Air Own = LandScape::AirOf(LandScape::LookOf(State->Field->LookWord()), State->Field->SnowLying(), State->Rec.Weather.Lat, State->Rec.Weather.Lon, LandParts::MonthOf(State->Rec.Date), LandParts::TrialWords());
+			const LandScape::Air Own = LandScape::AirOf(LandScape::LookOf(State->Field->AirWord()), State->Field->SnowLying(), State->Rec.Weather.Lat, State->Rec.Weather.Lon, LandParts::MonthOf(State->Rec.Date), LandParts::TrialWords());
 			if (Own.bSet) Day.ColourLate = Own.GradeLate;
 		}
 		LandLook::Asked(TEXT("TheaterLandLowSun="), { &Asks.Open, &Asks.ShadeLow, &Asks.KelvinLow, &Day.ColourLate });
@@ -8756,7 +8773,9 @@ void ALandBattle::HideTheTable()
 		// (release 2, on trial "daysmoke": smoke, dust and flung earth, which no lamp lights, take the day's own light)
 		if (Effects && LandParts::OnTrial("daysmoke"))
 		{
-			LandDay::Drift Smoke = LandDay::SmokeOf(Lit, TowardSun.Z, Day.Overcast);
+			const bool bField = State.IsValid() && State->Field;
+			LandDay::Drift Smoke = LandDay::SmokeOf(Lit, TowardSun.Z, Day.Overcast,
+				bField ? LandScape::GoldAlready(LandScape::LookOf(State->Field->AirWord()), State->Field->SnowLying(), LandParts::MonthOf(State->Rec.Date)) : 0.0);
 			const double Falls = bFalling && State.IsValid() ? State->Weather.LightTimes : 1.0; // (and under rain, as the lamps do below)
 			Effects->SetDayLight(FLinearColor(static_cast<float>(Smoke.Light[0] * Falls), static_cast<float>(Smoke.Light[1] * Falls), static_cast<float>(Smoke.Light[2] * Falls)), static_cast<float>(Smoke.Sun));
 			UE_LOG(LogTheater, Display, TEXT("Land battle look: smoke in the day's own light (daysmoke, release 2): %.2f %.2f %.2f of a fair day's, %.2f of the sun's own"), Smoke.Light[0] * Falls, Smoke.Light[1] * Falls, Smoke.Light[2] * Falls, Smoke.Sun);
@@ -8789,11 +8808,13 @@ void ALandBattle::HideTheTable()
 	LandScape::Air LookAir;
 	if (State.IsValid() && State->Field)
 	{
-		LookAir = LandScape::AirOf(LandScape::LookOf(State->Field->LookWord()), State->Field->SnowLying(), State->Rec.Weather.Lat, State->Rec.Weather.Lon, LandParts::MonthOf(State->Rec.Date), LandParts::TrialWords());
+		LookAir = LandScape::AirOf(LandScape::LookOf(State->Field->AirWord()), State->Field->SnowLying(), State->Rec.Weather.Lat, State->Rec.Weather.Lon, LandParts::MonthOf(State->Rec.Date), LandParts::TrialWords());
 	}
 	// (Release 2, the whole picture: the far shade is lighter under a closed canopy, the jungle; Look/WholeLook.h)
 	WholeLook::FieldLaid(State.IsValid() && State->Field && LandScape::LookOf(State->Field->LookWord()) == LandScape::Look::Jungle);
 	double HazeStart = 0.0, HazeDensity = LookAir.bSet ? LookAir.HazeDensity : 0.0069, HazeFalloff = 0.1, HazeMost = 0.98;
+	// (a mountain province's air is clear: its ranges stand behind the field, Battle/LandRange.h)
+	if (State.IsValid() && State->Field) HazeDensity *= State->Field->HazeShare();
 	LandLook::Asked(TEXT("TheaterLandHaze="), { &HazeStart, &HazeDensity, &HazeFalloff, &HazeMost });
 	HazeFalloff = FMath::Max(0.0, HazeFalloff);
 	// (a warm grey-blue on a fair day, the summer haze over the bocage, not the sea's blue; greyer under overcast)
@@ -9759,7 +9780,7 @@ bool ALandBattle::LayFilmSky()
 	// degree a minute); "-TheaterLandFilmSkyPicture=Fair" (Towers, Low, Deck, Dry) another picture.
 	FLandSky& Day = *SkyDay;
 	const double SunUp = FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(TowardSun.Z, -1.0, 1.0)));
-	const bool bDry = State.IsValid() && State->Field && LandScape::DrySky(LandScape::LookOf(State->Field->LookWord()), State->Field->SnowLying());
+	const bool bDry = State.IsValid() && State->Field && LandScape::DrySky(LandScape::LookOf(State->Field->AirWord()), State->Field->SnowLying());
 	LandDome::Kind Which = LandDome::KindOf(Day.bDeck, Day.Cover, SunUp, bDry);
 	FString Asked;
 	if (FParse::Value(FCommandLine::Get(), TEXT("TheaterLandFilmSkyPicture="), Asked))

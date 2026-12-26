@@ -222,7 +222,7 @@ void AAirBattle::PassQuiet()
 	S.PassFrom = S.Show.Shown();
 }
 
-void AAirBattle::Watches(double Real, bool bIdle)
+void AAirBattle::Watches(double Real, bool bIdle, bool bTouched)
 {
 	FAirBattleState& S = *State;
 	// (not while he rides with a crew or flies locked on: that is the view he chose)
@@ -234,7 +234,7 @@ void AAirBattle::Watches(double Real, bool bIdle)
 	const AirFeed::Top& Head = S.Desk.Head();
 	const bool bCounts = S.ByItself.Counts(Head.LostAtt + Head.LostDef, S.Moments.OnlyFlak(), S.Board.Dark.bGiven);
 	const double Wait = S.Moments.OnlyFlak() ? ScreenRest::QuietPass::UnderFlak : ScreenRest::QuietPass::InTheAir;
-	if (S.QuietPass.Step(Real, bQuiet && bCounts, Wait))
+	if (S.QuietPass.Step(Real, bQuiet && bCounts, Wait, bTouched, !S.Moments.Quiet()))
 	{
 		UE_LOG(LogTheater, Display, TEXT("Air battle: all quiet at battle second %.1f and nothing touched for %.0f s"), S.Show.Shown(), Wait);
 		PassQuiet();

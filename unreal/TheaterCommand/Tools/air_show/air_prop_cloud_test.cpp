@@ -553,7 +553,7 @@ int main(int Argc, char** Argv)
 		const bool bRead = ReadText(Source + "/Battle/LandLive.cpp", Live) && ReadText(Source + "/Release2Ship.cpp", Ship) && ReadText(Source + "/Battle/AirBattleState.h", State)
 			&& ReadText(Source + "/Battle/AirBattle.cpp", Battle) && ReadText(Source + "/Battle/AirBattle.h", Head);
 		Check(bRead, "the source read");
-		Check(Count(Live, "{ TEXT(\"flyPropOverCloud\"), TEXT(\"Running airscrews seen over bright cloud\"),") == 1 && Count(Live, "TEXT(\"TheaterAirNoPropOverCloud\"), false, TEXT(\"TheaterAirPropOverCloud\") },") == 1
+		Check(Count(Live, "{ TEXT(\"flyPropOverCloud\"), TEXT(\"Running propellers seen over bright cloud\"),") == 1 && Count(Live, "TEXT(\"TheaterAirNoPropOverCloud\"), false, TEXT(\"TheaterAirPropOverCloud\") },") == 1
 				&& Count(Live, "RuleKey.StartsWith(TEXT(\"fly\")") == 1,
 			"its row on the Battle rules card, off unless shipped, its two launch words; never sent to the land rules (its key begins \"fly\")");
 		Check(Count(Ship, "{ TEXT(\"flyPropOverCloud\"), EKind::LandRule, TEXT(\"\"), TEXT(\"\"), TEXT(\"flyPropOverCloud\"), true,") == 1, "shipped ON (Release2Ship.cpp)");

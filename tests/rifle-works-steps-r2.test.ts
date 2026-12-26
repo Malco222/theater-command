@@ -124,8 +124,8 @@ describe('the picture steps of Build your own rifle works say what the rules giv
     expect(board('Chungking').going).toEqual([]);
     says('among what stands, "Rifle works · level 3"');
     const why = infantry().why;
-    expect(why.startsWith('Not enough rifles: this corps takes 21,300 and 13,700 are in store. 10,500 come in each turn, so it can be ordered in one turn.')).toBe(true);
-    says('the card Infantry now reads "Not enough rifles: this corps takes 21,300 and 13,700 are in store. 10,500 come in each turn, so it can be ordered in one turn."');
+    expect(why.startsWith('Not enough rifles: this corps takes 21,300 and 12,800 are in store. 10,500 come in each turn, so it can be ordered in one turn.')).toBe(true);
+    says('the card Infantry now reads "Not enough rifles: this corps takes 21,300 and 12,800 are in store. 10,500 come in each turn, so it can be ordered in one turn."');
   }, 600000);
 
   it('the Options steps open the shelf the switch stands on', () => {

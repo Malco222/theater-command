@@ -51,4 +51,18 @@ namespace AirHand
 		if (Took.size() == Free && Free < All) return Free == 1 ? "The one squadron not in a fight." : "The squadrons not in a fight.";
 		return std::string();
 	}
+
+	bool Spent(const AirShow::Group& G) { return G.bFighter && G.Job == "home" && G.Ammo <= 0.0; }
+
+	std::string SpentSays(const std::map<int, AirShow::Group>& Groups, int Side, const std::vector<int>& Hand, bool bZero)
+	{
+		if (Hand.empty()) return std::string();
+		for (const int Id : Hand)
+		{
+			const auto At = Groups.find(Id);
+			if (At == Groups.end() || !Spent(At->second)) return std::string();
+		}
+		const std::string Why = Hand.size() == 1 ? "Out of ammunition: it flies home to rearm." : "Out of ammunition: they fly home to rearm.";
+		return bZero && !Fighters(Groups, Side, false).empty() ? Why + " Press 0 for those who can still fight." : Why;
+	}
 }

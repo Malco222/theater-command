@@ -137,6 +137,11 @@ export const hillWorks = (g: Game, nat: string, kind: string): boolean =>
 
 /** Where a new corps of this kind would form: the region asked for if it will do, else the capital, else the home province with the most industry. -1 if nowhere. */
 export function raiseSite(g: Game, nat: string, kind: string, want = -1, need = needsOf(g, kind)): number {
+  // (Speed: every corps' card asks for each arm it could be retrained as where the country could raise it.)
+  const L = want < 0 ? lookAt(g) : null;
+  return L ? L.once(`raise:site:${nat}:${kind}:${need}`, () => siteNow(g, nat, kind, want, need)) : siteNow(g, nat, kind, want, need);
+}
+function siteNow(g: Game, nat: string, kind: string, want: number, need: number): number {
   // (Release 2, lines.ts, behind its switch: a city builds one thing in each factory, so an order goes where a line is free.)
   if (quick(g)) return pickSite(g, nat, kindSlot(g, kind), (r) => canRaiseKind(g, nat, r, kind, need), want);
   if (canRaiseKind(g, nat, g.regions[want], kind)) return want;

@@ -144,7 +144,7 @@ import { foughtOn, lostWar, orderLayDown } from '../../../src/campaign/laydown';
 import { capturedHelp, capturedOn, ordersView, ordersWonLine, setCaptured } from '../../../src/campaign/captured';
 import { foreseenHelp, foreseenLine, foreseenOn, setForeseen } from '../../../src/campaign/foreseen';
 import { coastHeldHelp, coastHeldOn, setCoastHeld } from '../../../src/campaign/coastheld';
-import { alliesOf as meetingAllies, meetingHelp, meetingOn, setMeeting } from '../../../src/campaign/meeting';
+import { alliesOf as meetingAllies, lettersNow, meetingHelp, meetingOn, setMeeting } from '../../../src/campaign/meeting';
 import { goodNameHelp, nameOn, setGoodName, warName } from '../../../src/campaign/goodname';
 import { peaceName } from '../../../src/campaign/ownroad';
 import { joinHelp, joinersOf, setJoin } from '../../../src/campaign/joinwar';
@@ -158,6 +158,7 @@ import { setSideWar, sideWarHelp, sideWarOn } from '../../../src/campaign/sidewa
 import { quietFrontsHelp, quietFrontsSet, setQuietFronts } from '../../../src/campaign/quietfronts';
 import { setShipsOut, shipsOutHelp, shipsOutOn } from '../../../src/campaign/shipsout';
 import { farQuayHelp, farQuayOn, farRailHelp, farRailSet, farSailHelp, farSailSet, setFarQuay, setFarRail, setFarSail } from '../../../src/campaign/farquay';
+import { escortsJoinHelp, escortsJoinSet, setEscortsJoin } from '../../../src/campaign/escorts';
 import { openFrontHelp, openFrontOn, setOpenFront } from '../../../src/campaign/openfront';
 import { setTwoOceans, twoOceansHelp, twoOceansOn } from '../../../src/campaign/twooceans';
 import { isleGuardHelp, isleGuardOn, setIsleGuard } from '../../../src/campaign/isleguard';
@@ -1694,6 +1695,7 @@ function drawView(step = false) {
     farquay: farQuayOn(s), // (release 2, farquay.ts: conquerors take to the sea)
     farsail: farSailSet(s), // (release 2, farquay.ts, its second switch: conquerors keep sailing)
     farrail: farRailSet(s), // (release 2, farquay.ts, its third switch: conquerors bring up their armies)
+    escortsjoin: escortsJoinSet(s), // (release 2, escorts.ts: fighters join the bombers from other airfields)
     openfront: openFrontOn(s), // (release 2, openfront.ts: fronts that can move)
     twooceans: twoOceansOn(s), // (release 2, twooceans.ts: an army for two oceans)
     isleguard: isleGuardOn(s), // (release 2, isleguard.ts: island countries guard their home)
@@ -5712,7 +5714,10 @@ function quietFights(s: Game, mark: QuietMark, me: string): { fights: QuietFight
     const ruin = quietHurt(s, true).find((t) => raids.includes(t.region) && !mark.ruined.includes(t.region));
     const hurt = quietHurt(s, false).find((t) => raids.includes(t.region) && !mark.hurt.includes(t.region));
     if (ruin) why.push(`Enemy aircraft have left ${ruin.town} in ruins.`);
-    else if (hurt) why.push(`Enemy aircraft have damaged ${hurt.town}: it pays less until it is repaired.`);
+    // (With REPAIR THEM EVERY MONTH given there is nothing for him to do about it: the staff mends the town as soon as it is
+    // worth its price, and the chief's list says no more of it either. A Germany that had handed everything over was stopped
+    // for a town hit a little in 24 of its 50 runs. Ruins still stop it.)
+    else if (hurt && !townsKept(s, 'repairs')) why.push(`Enemy aircraft have damaged ${hurt.town}: it pays less until it is repaired.`);
   }
   for (const r of s.seaReports.slice(mark.s)) {
     const att = r.attNat === me || r.att.some((u) => u.nat === me);
@@ -8687,7 +8692,7 @@ function pagesOf(s: Game): { id: string; label: string }[] {
   if (meetingOn(s) && humanUp(s) && (meetingAllies(s).length || joinersOf(s).length)) {
     if (meetingAllies(s).length) out.push({ id: 'table:meet', label: meetingNow(s) ? 'BACK TO THE MEETING' : 'HOST A MEETING' });
     out.push({ id: 'table:word', label: 'SEND WORD TO AN ALLY' });
-    if (s.council?.letters?.length || s.council?.pledges.length) out.push({ id: 'table:book', label: 'LETTERS AND PROMISES' });
+    if (lettersNow(s).length || s.council?.pledges.length) out.push({ id: 'table:book', label: 'LETTERS AND PROMISES' });
   }
   // (Release 2, goodname.ts) How every country sees him, his part in his alliance's war, and the way out of it: in any month, to read.
   if (nameOn(s) && s.nations[s.human]?.alive) out.push({ id: 'table:name', label: 'WHERE YOU STAND' });
@@ -11923,7 +11928,10 @@ function repairsPage(s: Game): Page | null {
   const lost = plan.towns.reduce((t, x) => t + x.lost, 0);
   // (repairs.ts REPAIR_BACK: towns that pay next to nothing cost the least price all the same, so the one press leaves them.)
   const idle = plan.idle?.n ? ` It leaves ${plan.idle.n === 1 ? 'one town' : `${plan.idle.n} towns`} whose damage costs next to nothing: ${plan.idle.n === 1 ? 'that repair' : 'those repairs'} would cost ${moneyWords(plan.idle.cost)}.` : '';
-  const rows: PageRow[] = plan.towns.map((t) => ({
+  // (Pages read on 26 December 2026: America of November 1943 had two towns that cost it money and six rows after them that
+  // each said "The damage costs you nothing a month yet." Two or more such towns share one line by name.)
+  const free = plan.towns.filter((t) => shown(t.lost) <= 0 && !inRuins(t)), light = free.length > 1 ? free : [];
+  const rows: PageRow[] = plan.towns.filter((t) => !light.includes(t)).map((t) => ({
     nat: '', title: `${t.town}  \u00B7  ${t.pct < 1 ? 'UNDER 1' : t.pct}% ${inRuins(t) ? 'IN RUINS' : 'DAMAGED'}${t.hit ? '  \u00B7  HIT THIS MONTH' : ''}`,
     // (The same playtest: "Pays for itself in 3197.1 months" for a town losing 0 a month.) Damage that costs nothing
     // shown is said so, with no month count.
@@ -11940,8 +11948,11 @@ function repairsPage(s: Game): Page | null {
     headline: plan.towns.length ? `${plan.towns.length} town${plan.towns.length === 1 ? '' : 's'} ${plan.towns.some(inRuins) ? 'in ruins' : 'damaged'}, costing ${moneyWords(lost)} a month` : 'Every one of your towns stands whole',
     note: 'Bombs, shells and the fighting leave a town partly in ruins, and it pays that much less until it is repaired: its factories, land, harbour and buildings. A repair costs a few months of what the damage costs, is paid and done at once, and can be taken back in the month it was ordered.'
       + (townsKept(s, 'repairs') && !staffRunsDesk(s, 'towns') ? ' As each month opens your staff repairs every town whose damage is worth it, as you told it.' : ''),
-    top: [{ label: !plan.pick.length ? (!rows.length ? 'NOTHING TO REPAIR' : plan.short ? 'NO MONEY FOR REPAIRS NOW' : 'NOTHING WORTH REPAIRING NOW') : `${plan.idle?.n ? 'REPAIR ALL WORTH ITS PRICE' : 'REPAIR ALL YOU CAN AFFORD'} \u00B7 ${moneyWords(plan.cost)}`, act: 'repair:all', ok: up && plan.pick.length > 0, tip: plan.pick.length ? `Repairs ${plan.pick.length} town${plan.pick.length === 1 ? '' : 's'}, the ones whose damage costs you most first: ${moneyWords(plan.gain)} a month more.${plan.short ? ` ${plan.short} more must wait for money.` : ''}${idle}` : plan.short ? 'The treasury cannot cover a repair now.' : `Nothing here is worth its price now.${idle}` }, ...(staffRunsDesk(s, 'towns') ? [] : [repairButton(s, up)])],
-    sections: [{ heading: 'THE TOWNS, THE ONES THAT COST YOU MOST FIRST', text: rows.length ? '' : 'Nothing to repair.', rows }],
+    top: [{ label: !plan.pick.length ? (!plan.towns.length ? 'NOTHING TO REPAIR' : plan.short ? 'NO MONEY FOR REPAIRS NOW' : 'NOTHING WORTH REPAIRING NOW') : `${plan.idle?.n ? 'REPAIR ALL WORTH ITS PRICE' : 'REPAIR ALL YOU CAN AFFORD'} \u00B7 ${moneyWords(plan.cost)}`, act: 'repair:all', ok: up && plan.pick.length > 0, tip: plan.pick.length ? `Repairs ${plan.pick.length} town${plan.pick.length === 1 ? '' : 's'}, the ones whose damage costs you most first: ${moneyWords(plan.gain)} a month more.${plan.short ? ` ${plan.short} more must wait for money.` : ''}${idle}` : plan.short ? 'The treasury cannot cover a repair now.' : `Nothing here is worth its price now.${idle}` }, ...(staffRunsDesk(s, 'towns') ? [] : [repairButton(s, up)])],
+    sections: [
+      ...(rows.length || !light.length ? [{ heading: 'THE TOWNS, THE ONES THAT COST YOU MOST FIRST', text: rows.length ? '' : 'Nothing to repair.', rows }] : []),
+      ...(light.length ? [{ heading: 'HIT A LITTLE', rows: [], text: `${listNames(light.map((t) => t.town))}: the damage there costs you nothing a month, so a repair can wait.${townsKept(s, 'repairs') || staffRunsDesk(s, 'towns') ? ' Your staff sees to it once it costs you something.' : ''} Click a town on the map to repair it all the same.` }] : []),
+    ],
   };
 }
 
@@ -13592,11 +13603,13 @@ function cabinetPage(s: Game): Page | null {
     agent: { label: 'OPEN SPIES', act: 'open:spies', tip: 'Your agents, and recruiting more.' },
     trade: { label: 'OPEN TRADE AGREEMENTS', act: 'open:trade', tip: 'Your trade agreements, and who would sign another.' },
   };
+  // (Pages read on 26 December 2026: "The war cabinet wants Oslo taken ... by the end of December 1943." and under it "Set by the war cabinet, to be done by the end of December 1943.")
+  const said = !!d && d.text.toLowerCase().startsWith(d.by.toLowerCase()) && d.text.includes(`by the end of ${turnToDate(d.due).label}`);
   const directive: PageRow[] = d ? [{
     nat: s.nations[d.from] ? d.from : v.nat, title: `${d.title}  \u00B7  ${d.waits ? 'set aside' : d.left <= 1 ? 'due this month' : `${months(d.left)} left`}`,
     lines: [d.text,
       // (Release 2: set aside while his country is in danger, it has no last month until the danger has passed; `progress` says why.)
-      d.waits ? `Set by ${d.by.replace(/^The /, 'the ')}. Once the danger has passed you have ${months(d.left)} to do it.` : `Set by ${d.by.replace(/^The /, 'the ')}, to be done by the end of ${turnToDate(d.due).label}.`, d.progress, d.waits ? '' : (d as { oddsLine?: string }).oddsLine ?? '', `Reward: ${d.reward}.`.replace(/\.\.$/, '.'),
+      d.waits ? `Set by ${d.by.replace(/^The /, 'the ')}. Once the danger has passed you have ${months(d.left)} to do it.` : said ? '' : `Set by ${d.by.replace(/^The /, 'the ')}, to be done by the end of ${turnToDate(d.due).label}.`, d.progress, d.waits ? '' : (d as { oddsLine?: string }).oddsLine ?? '', `Reward: ${d.reward}.`.replace(/\.\.$/, '.'),
       // (Version 63) What ignoring it costs: a building or an agent is a small matter, with a flat price that is not counted with the directives ignored.
       d.waits ? '' : (d as { small?: boolean }).small ? `Ignored: a small matter. The cabinet's trust falls by ${d.price} and no further, and it is not counted with the directives you have ignored.`
         : `Ignored: the cabinet's trust falls by ${d.price}, and settles lower until a directive is carried out.`,
@@ -13658,7 +13671,9 @@ function cabinetPage(s: Game): Page | null {
         ],
       }] };
     } else if (x.promiseWhy !== undefined) {
-      const targets = x.promiseWhy === null ? promiseTargetsOf(s, 6) : [];
+      // (Those with a chance first, in their own order: Japan of January 1944 read four towns with no chance yet before Bhamo at 99%.)
+      const near = x.promiseWhy === null ? promiseTargetsOf(s, 6) : [], hopeless = (t: { chance: number }): boolean => t.chance < 0.005;
+      const targets = [...near.filter((t) => !hopeless(t)), ...near.filter(hopeless)];
       word = { heading: 'PROMISE A TOWN', text: x.promiseWhy ?? (targets.length ? `Give the cabinet your word that a town will be in your side's hands by a day you name. Keep it and its trust rises; break it and it remembers. Promises kept: ${x.kept ?? 0}. Broken: ${x.broken ?? 0}. Any other enemy town within reach can be promised from its own province panel.` : 'No enemy town is within reach of your ground or your troops to promise.'),
         rows: targets.map((t) => ({
           nat: t.holder, title: `${t.town}  \u00B7  ${s.nations[t.holder]?.name ?? t.holder}  \u00B7  ${t.chance < 0.005 ? 'no chance yet' : `chance ${Math.min(99, Math.round(t.chance * 100))}%`}`,
@@ -16077,6 +16092,15 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     note = farRailHelp(s);
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'escortsjoinrule') {
+    // (Release 2, escorts.ts: a computer country's day raids take fighters from its other airfields in reach as their
+    // escort, as a player's can; never against the player's own ground, troops or aircraft. The computer opponent
+    // thread's find of 26 December 2026.) In any month.
+    const on = part[1] === 'on';
+    ok = setEscortsJoin(s, on);
+    note = escortsJoinHelp(s);
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'farsailrule') {
     // (Release 2, farquay.ts, its second switch: a computer country that has conquered its continent builds troopships
     // two at a time, brings its idle corps to its harbours and lands on a new shore each month. The computer opponent
@@ -17981,6 +18005,8 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   // (Release 2, farquay.ts, its second switch: conquerors keep sailing; switched in any month.)
   farsailrule: (s) => setFarSail(s, true),
   farrailrule: (s) => setFarRail(s, true),
+  // (Release 2, escorts.ts: fighters join the bombers from other airfields; switched in any month.)
+  escortsjoinrule: (s) => setEscortsJoin(s, true),
   // (Release 2, openfront.ts: fronts that can move; switched in any month.)
   openfrontrule: (s) => setOpenFront(s, true),
   // (Release 2, sidewar.ts: every front has a commander; switched in any month.)

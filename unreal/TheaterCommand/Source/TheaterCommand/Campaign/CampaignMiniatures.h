@@ -512,4 +512,18 @@ struct FMiniatureMesh::FTrueShip
 	FMiniatureMesh Model; // (with the aircraft on her deck, and her funnels' tops)
 	double Long = 0.0, Beam = 0.0; // at the waterline
 	int32 Faces = 0; // how many of the model's faces are her own: her aircraft's come after them
+	/** A gun's muzzle as she is built: its turret by the name her file has for it, and whether it points astern. */
+	struct FMuzzle
+	{
+		FVector At = FVector::ZeroVector;
+		FString Turret;
+		bool bAft = false;
+	};
+	TArray<FMuzzle> Muzzles;
+	/**
+	 * (tc.Map.TrueFight: the destroyer off a beach, Campaign/CampaignLandings.cpp.) She with her guns turned so many degrees to the
+	 * right of her bows, and where their muzzles are then, one for each barrel. Her file's plain form is one shape without its parts, so
+	 * a turret is told from what stands round it by where it is: right for a destroyer's guns, too small for a battleship's.
+	 */
+	void Train(double Bears, FMiniatureMesh& Out, TArray<FVector>& OutMuzzles) const;
 };

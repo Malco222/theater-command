@@ -1,4 +1,5 @@
 #include "Battle/LandScape.h"
+#include "Battle/LandRange.h"
 
 #include <algorithm>
 #include <array>
@@ -240,6 +241,10 @@ namespace LandScape
 				bPears = F.Lat < 40.9;
 				// (the far ridges white in the winter months: Monte Cairo over Cassino)
 				bSnowCaps = (M <= 2 || M == 11) && F.Lat > 39.5;
+				// (a mountain province: ridges with their spurs and gullies, bare limestone over the scrub, in place of the far
+				// swells, which stood against the light as one flat pale strip: LandRange.h)
+				if (F.Tried("farhills")) Peaks.Lay(Range::KindOf(F), F.Width(), F.Depth(), Seed);
+				if (Peaks.Any()) bSnowCaps = false; // (its snow line is its own)
 				Dim = bSouth ? 1.0 : 1.0 - 0.3 * Wet;
 
 				// The ground's broad mottle and the soil's red patches read once onto an 8 m grid over the field and 400 m
@@ -313,8 +318,8 @@ namespace LandScape
 					const double Mount = 120.0 + 130.0 * F + 110.0 * Ridge * Ridge;
 					// (on the mainland the Apennines stand behind, their ridges some 800 m and more four kilometres out:
 					// Monte Cairo's over Cassino)
-					const double Range = bSouth ? 1.0 : 1.0 + 1.5 * Smooth(2000.0, 4600.0, D) * (0.55 + 0.45 * Ridge);
-					E += std::max(40.0, Mount) * Range * Smooth(300.0, 2700.0, D);
+					const double Behind = Peaks.Any() ? 0.55 : bSouth ? 1.0 : 1.0 + 1.5 * Smooth(2000.0, 4600.0, D) * (0.55 + 0.45 * Ridge);
+					E += std::max(40.0, Mount) * Behind * Smooth(300.0, 2700.0, D) + (Peaks.Any() ? Peaks.At(X, Y) : 0.0);
 				}
 				return E;
 			}
@@ -400,6 +405,7 @@ namespace LandScape
 			double PlotMax() const override { return 17000.0; }
 			double FarTilled() const override { return 0.55; }
 			double WoodsEdge() const override { return 0.32; }
+			double WoodsLean(double X, double Y) const override { return Peaks.Any() ? Peaks.Woods(X, Y) : 0.0; }
 			int CropOf(int Kind, double U) const override
 			{
 				if (Kind == KRough) return Maquis;
@@ -496,7 +502,7 @@ namespace LandScape
 				const double U2 = 0.8 * X - 0.6 * Y, V2 = 0.6 * X + 0.8 * Y;
 				Out.Fine = Noise((U2 - 6.0 * N1 + 5.0 * Out.Mid) / 14.0, (V2 + 7.0 * N1) / 14.0, Seed ^ 0x9A3);
 				// (on trial, "fieldrows": what the points can only blur the ground's surface draws itself, so here a breath of it)
-				if (Fd.FieldRows()) Out = Mottle{ Calm * Out.M, Calm * Out.Mid, Calm * Out.Fine, Calm * Out.Warm };
+				if (bFieldRows) Out = Mottle{ Calm * Out.M, Calm * Out.Mid, Calm * Out.Fine, Calm * Out.Warm };
 				return Out;
 			}
 			/** A ground's colour textured by its mottle (a field's lightness spread near some 30 to 40 per cent from its
@@ -511,7 +517,7 @@ namespace LandScape
 			/** The earth: a pale limestone soil, or the red-brown terra rossa in broad patches; wet in the winter. */
 			Tone Soil(double X, double Y, double N1, uint64_t Key = 0) const
 			{
-				if (Fd.FieldRows() && Key != 0)
+				if (bFieldRows && Key != 0)
 				{
 					// (a field is ploughed as one and is one soil: redder or paler than its neighbour, and only a little across it)
 					const double Red = Smooth(-0.45, 0.5, MotRead(X, Y, 3) + 0.7 * (Unit(Mix(Key ^ 0x5011)) - 0.5) + (bSouth ? -0.14 : 0.0));
@@ -756,7 +762,7 @@ namespace LandScape
 				const int C = CropAt(S);
 				const Mottle Mo = MottleAt(S.X, S.Y, S.N1);
 				const double M = Mo.M;
-				T = Ground(C, S.X, S.Y, Fd.FieldRows() ? Calm * S.N1 : S.N1, M, S.Key);
+				T = Ground(C, S.X, S.Y, bFieldRows ? Calm * S.N1 : S.N1, M, S.Key);
 				// (the roads' dust laid on the ground beside them)
 				if (S.Lane < 3.5) T = Mixed(T, Dust(), 0.45 * Dry * Smooth(3.5, 0.0, S.Lane));
 				// (the winter's mud on the valley floor: the roads' verges and the field gateways churned, the low wet
@@ -801,7 +807,7 @@ namespace LandScape
 				// (the mainland's oak woods grey-brown in the winter, bare among their holm oaks)
 				const Tone Canopy = Mixed(Mixed(Rgb(58, 72, 44), Rgb(70, 78, 54), 0.5 + 0.5 * S.N1), Rgb(92, 84, 74), bSouth ? 0.0 : 0.55 * (1.0 - Leaf));
 				Tone T;
-				if (bWoods && bSouth) T = Mixed(Mixed(Rgb(108, 116, 84), Soil(S.X, S.Y, S.N1), 0.35), Canopy, 0.25); // (old olive groves)
+				if (bWoods && bSouth && !(Peaks.Any() && Peaks.At(S.X, S.Y) > 90.0)) T = Mixed(Mixed(Rgb(108, 116, 84), Soil(S.X, S.Y, S.N1), 0.35), Canopy, 0.25); // (old olive groves)
 				else if (bWoods) T = Canopy;
 				else
 				{
@@ -817,6 +823,7 @@ namespace LandScape
 					T = Mixed(T, Scrub, Steep);
 					const double High = Smooth(30.0, 120.0, E) * Smooth(-0.15, 0.25, Noise(S.X / 650.0, S.Y / 650.0, Seed ^ 0x3D1) + 0.3 * S.N1);
 					T = Mixed(T, Canopy, 0.85 * High);
+					if (Peaks.Any()) T = Peaks.Paint(T, S.X, S.Y, S.N1, S.Broad, 0.55);
 				}
 				// (the snow on the high ground: the Apennines' ridges behind white, the hill town's crest (some 200 m over the
 				// valley) dusted in patches, thinner on the steep)
@@ -1336,7 +1343,7 @@ namespace LandScape
 						DryStoneRing(M, 0x5A27, Rgb(196, 188, 166), Rgb(150, 142, 122)); // (grey hill limestone)
 						break;
 					}
-					if (K == KSangar && Fd.FieldRows()) Without(M, Rgb(0xD6, 0xBC, 0x8A));
+					if (K == KSangar && bFieldRows) Without(M, Rgb(0xD6, 0xBC, 0x8A));
 					break;
 				case KPole: M.FarFrom = 220.0f; break;
 				case KWall:
@@ -1387,9 +1394,27 @@ namespace LandScape
 						}
 						if (bLid) Face({ { X0, -Top, Z1 }, { X1, -Top, Z1 }, { X1, Top, Z1 }, { X0, Top, Z1 } }, 0.0, 0.0, 1.0, { High, High, High, High });
 					};
-					const Tone Lower = Rgb(118, 107, 86), Upper = Rgb(152, 139, 114);
-					Course(-3.03, 3.03, 0.0, 0.4, 0.46, 0.411, Varied(Lower, 0.9, 0.0), Lower, false);
-					Course(-3.03, 3.03, 0.4, 0.98, 0.411, 0.34, Varied(Upper, 0.94, 0.0), Upper, false);
+					// (each course laid stone beside stone, no two of one color or one length, the gaps' dark in what they say: one
+					// smooth face there read as a band of orange paint for the twenty metres behind the last real stones)
+					const Tone Lower = Rgb(110, 100, 82), Upper = Rgb(138, 127, 106);
+					static const double Heads[4] = { 0.0, 0.4, 0.7, 0.98 }, Half[4] = { 0.46, 0.411, 0.375, 0.34 };
+					for (int C = 0; C < 3; ++C)
+					{
+						const uint64_t Row = Hash(0x3D11, static_cast<uint64_t>(C));
+						double X = -3.03;
+						for (int P = 0; X < 3.02; ++P)
+						{
+							const uint64_t H = Hash(Row, static_cast<uint64_t>(P));
+							double To = X + (C == 0 ? 0.62 : 0.46) * (0.7 + 0.7 * Unit(H));
+							if (To > 2.75) To = 3.03;
+							const Tone Own = Wearing(Varied(C == 0 ? Lower : Upper, 0.74 + 0.5 * Unit(Hash(H, 1)), 0.1 * (Unit(Hash(H, 2)) - 0.62)), Fd.Tried("wallwork") ? LandField::OfFieldstone : LandField::OfNone);
+							const double Out = 0.022 * (Unit(Hash(H, 3)) - 0.5);
+							for (int S = -1; S <= 1; S += 2)
+								Face({ { X, S * (Half[C] + Out), Heads[C] }, { To, S * (Half[C] + Out), Heads[C] }, { To, S * (Half[C + 1] + Out), Heads[C + 1] }, { X, S * (Half[C + 1] + Out), Heads[C + 1] } }, 0.0, S * 0.993, 0.118, { Varied(Own, 0.72, 0.0), Varied(Own, 0.72, 0.0), Own, Own });
+							X = To;
+						}
+						for (int E = -1; E <= 1; E += 2) Face({ { E * 3.03, -Half[C], Heads[C] }, { E * 3.03, Half[C], Heads[C] }, { E * 3.03, Half[C + 1], Heads[C + 1] }, { E * 3.03, -Half[C + 1], Heads[C + 1] } }, E, 0.0, 0.0, { Lower, Lower, Upper, Upper });
+					}
 					static const double Ends[5] = { -3.03, -1.58, -0.12, 1.41, 3.03 }, Caps[4] = { 1.12, 1.21, 1.06, 1.17 }, Lits[4] = { 1.0, 0.93, 1.04, 0.96 };
 					for (int P = 0; P < 4; ++P) Course(Ends[P], Ends[P + 1], 0.98, Caps[P], 0.34, 0.29, Varied(Cap, 0.9 * Lits[P], 0.0), Varied(Cap, Lits[P], 0.0), true);
 					// (near, each stone's faces that look up lifted toward the cap's pale, the more the more they look up, so
@@ -2214,9 +2239,11 @@ namespace LandScape
 			}
 
 			/** On trial ("medwall"): beside a wall, on one side, the scrub that grows where the plough cannot reach: a
-			 * thicket of macchia some 6 to 8 m across and 2 to 4 m high at the stone's foot, and in the south now and
-			 * then a prickly pear 2 to 4 m high, one every 11 to 16 m, a gap now and then; 4,000 in all at most. Along a
-			 * Share of the lines asked, on the Side asked (-1 or 1; 0 either, by the line's own draw). One thicket a place,
+			 * cushion of macchia some 3 to 4.5 m across at the stone's foot, and in the south now and then a young prickly
+			 * pear, one every 11 to 16 m, a gap now and then; 4,000 in all at most. None stands higher than a man's waist:
+			 * at 2 to 4 m, as first laid, four of them hid most of seventy running men, and the rules, which know the wall
+			 * alone, let them see and be shot through the leaves (the land testers' LOOKS8-4, 26 December 2026). Along a
+			 * Share of the lines asked, on the Side asked (-1 or 1; 0 either, by the line's own draw). One cushion a place,
 			 * not a clump of small bushes: each is a draw for the soldier's eye, and from the general's height and from
 			 * above a bush is a dot where a thicket is a dark mark beside the pale wall (a third of the fields' walls in
 			 * bushes 2 m across darkened some twenty pixels of the general's picture). Each wholly off the men's and the
@@ -2240,7 +2267,7 @@ namespace LandScape
 						Next += Rf.Range(11.0, 16.0);
 						if (Pick < 0.12) continue;
 						const bool bPear = bPears && Pick > 0.88;
-						const double Yaw = Rf.Range(0.0, 2.0 * Pi), Size = bPear ? Rf.Range(1.4, 2.0) : Rf.Range(3.5, 4.8), Tall = Rf.Next(), Shade = Rf.Range(0.85, 1.0);
+						const double Yaw = Rf.Range(0.0, 2.0 * Pi), Size = bPear ? Rf.Range(0.55, 0.7) : Rf.Range(1.8, 2.6), Tall = Rf.Next(), Shade = Rf.Range(0.85, 1.0);
 						// (its reach: the macchia's mound 0.85 m round as made, the pear's 0.9; its edge at the wall's foot, so
 						// the stone stays seen over it and the line of cover reads; nearer, it swallowed the wall)
 						const double Reach = (bPear ? 0.9 : 0.85) * Size, Off = 0.35 + 0.9 * Reach + Rf.Range(0.0, 0.5);
@@ -2251,7 +2278,7 @@ namespace LandScape
 							const Spot Sp = H.At(X, Y);
 							if (!Sp.bLaid || Sp.Drawn == 9 || Sp.Drawn == 11 || Sp.Drawn == 7 || Sp.Kind == KWater || Sp.Kind == KMarsh || Sp.Kind == KLane || Sp.Kind == KVillage || Sp.Kind == KYard || !H.Free(X, Y, Reach)) continue;
 							if (bPear) H.Plant(KitOf(KPear), X, Y, Yaw, Size, Size * Lerp(0.9, 1.1, Tall), Tint(Shade, Shade, Shade));
-							else H.Plant(KitOf(KMacchia), X, Y, Yaw, Size, Size * Lerp(0.65, 0.95, Tall), Tint(0.8 * Shade, 0.8 * Shade, 0.8 * Shade));
+							else H.Plant(KitOf(KMacchia), X, Y, Yaw, Size, Lerp(0.9, 1.2, Tall), Tint(0.8 * Shade, 0.8 * Shade, 0.8 * Shade));
 							++Fringed;
 							break;
 						}
@@ -2984,6 +3011,7 @@ namespace LandScape
 			double FW = 0.0, FH = 0.0;
 			double Dry = 1.0, Wet = 0.0, Green = 0.0, Leaf = 1.0, Turn = 0.0;
 			int Stage = 2;
+			Range Peaks; // (the ranges round a mountain province's field, on trial "farhills": LandRange.h)
 			bool bSouth = false, bPears = false, bSnowCaps = false;
 			double Dim = 1.0; // (the olives' silver crowns a little darker under the mainland's winter light, wet)
 			double HillX = 0.0, HillY = 0.0, HillTop = 0.0;

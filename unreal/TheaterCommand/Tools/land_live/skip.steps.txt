@@ -81,7 +81,7 @@ land-wait	5s
 land-wait	30s
 # 026: N in the pursuit: one of his units in the fight. Wrong: the map, or the pursuit's line gone
 land-key	n
-# 027: the pursuit ended by its button
-land-click	END THE BATTLE
+# 027: past the rest of the pursuit, by its button
+land-click	SKIP TO THE RESULT
 # 028: KEY: the after card, whole
 land-wait	card	card

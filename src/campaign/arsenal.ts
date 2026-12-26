@@ -254,7 +254,7 @@ export function worksRate(g: Game, nat: string, wing: Wing): number {
 export function whyNoWorks(g: Game, nat: string, wing: Wing): string | null {
   const name = g.nations[nat].name;
   // (Release 2, quickbuild.ts, behind its switch: a country builds aircraft where it has the factories, whatever its record.)
-  if (worksAreFactories(g)) return buildsWing(g, nat, wing) ? null : `Needs a city with ${plural(quickNeeds(g, wing, ARSENAL.air[wing].factories), 'factory', 'factories')}.`;
+  if (worksAreFactories(g)) return buildsWing(g, nat, wing) ? null : `Needs a town with ${plural(quickNeeds(g, wing, ARSENAL.air[wing].factories), 'factory', 'factories')}.`;
   const w = SMALL().works[nat];
   if (!w || (w.ftr === null && w.bmr === null)) return `${name} has no aircraft industry: more aircraft come only from abroad.`;
   const from = w[wing], other: Wing = wing === 'ftr' ? 'bmr' : 'ftr';

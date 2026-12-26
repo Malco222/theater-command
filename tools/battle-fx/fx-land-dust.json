@@ -1,14 +1,15 @@
 {
-  "what": "The dust behind moving vehicles as a film shows it (release 2, behind the land battle's row filmdust). Laid over battle-fx.json for that battle alone (FBattleEffects::LayOver). Before it each puff was a soft blot of one tone: a trail stood as a smooth glowing ball, and over sand the pass that keeps fire orange (M_FireSpread) turned the ball's thick middle yellow. The keys are read by Battle::ReadDust and used by Battle::RollDust; how much dust, how far and how long stays with dust.vehicles. It needs the filmed fires (landfire).",
+  "what": "The dust behind moving vehicles, and the low dust and snow a shell's burst drives out over the ground, as a film shows them (release 2, behind the land battle's row filmdust). Laid over battle-fx.json for that battle alone (FBattleEffects::LayOver). Before it each puff was a soft blot of one tone: a trail stood as a smooth glowing ball, and over sand the pass that keeps fire orange (M_FireSpread) turned the ball's thick middle yellow. At the foot of a shell burst the same soft blots lay as smooth pale discs, plainest on snow. The keys are read by Battle::ReadDust and used by Battle::RollDust; how much dust, how far and how long stays with dust.vehicles and burst.shock_ring.skirt. It needs the filmed fires (landfire).",
   "dust": {
     "vehicles": {
       "film": {
-        "_how": "Of every puff of dust.vehicles, the share haze stays a soft blot, haze_thick times as dense: the haze between the billows. The others are pieces of the filmed smoke, laid as the dust of a big gun's shot is (LayBlast). wide, low_wide: how wide a filmed piece is against the soft puff it takes the place of, the billows and the low skirts along the ground (a filmed piece is dense to its edge, a soft one only in its middle). flat, low_flat: how high it is against its width. dark, bright: a ground's own two colours, the folds and the sunny side, written for its grade; the sand's land at about 156,140,118 and 203,188,163 in the desert's (tools/battle-fx/land_grade.py), too dull for the pass that keeps fire orange to take them for fire (M_FireSpread). A ground with none takes its dust's colour: shade, shade_grey for its folds, a share of the dust's own brightness and how far toward its own grey; lit, lit_grey for its sunny side. ink, lit_ink: all of them, times this (the pictures' own shading takes some of it away again). sun_side: how much of the sun it takes. alpha: how whole a piece is before it is torn to rags; sheer: how much of what is behind it a whole one hides. turn: how far a piece may lean (radians). from: where in the smoke's film a piece starts, a share of it, past its first pictures, which are one smooth ball; roll_s: how soon it rolls through half of it. drawn: how long an old piece is drawn out down the wind. fade_in_s, fade_in_slow_s: how soon a piece has swollen out of the ground, behind a vehicle at full speed and one just moving. lean: this and the ground's own share of dust (by_ground), 1 at the most, is how much of a piece there is, in how whole it is and in how much it hides. most_thin: a far trail thinned further than this keeps the soft puffs. Every key has a default in TheaterFxCore.h (DustLook).",
+        "_how": "Of every puff of dust.vehicles, the share haze stays a soft blot, haze_thick times as dense: the haze between the billows. The others are pieces of the filmed smoke, laid as the dust of a big gun's shot is (LayBlast). wide, low_wide: how wide a filmed piece is against the soft puff it takes the place of, the billows and the low skirts along the ground (a filmed piece is dense to its edge, a soft one only in its middle). wide_fast: this much wider still behind a vehicle at full speed, so that a charge raises more than a column on the march. flat, low_flat: how high it is against its width. dark, bright: a ground's own two colours, the folds and the sunny side, written for its grade; the sand's land at about 129,111,87 and 203,188,163 in the desert's (tools/battle-fx/land_grade.py), too dull for the pass that keeps fire orange to take them for fire (M_FireSpread). A ground with none takes its dust's colour: shade, shade_grey for its folds, a share of the dust's own brightness and how far toward its own grey; lit, lit_grey for its sunny side. ink, lit_ink: all of them, times this (the pictures' own shading takes some of it away again). sun_side: how much of the sun it takes. alpha: how whole a piece is before it is torn to rags; sheer: how much of what is behind it a whole one hides. turn: how far a piece may lean (radians). from: where in the smoke's film a piece starts, a share of it, past its first pictures, which are one smooth ball; roll_s: how soon it rolls through half of it. drawn: how long an old piece is drawn out down the wind. fade_in_s, fade_in_slow_s: how soon a piece, and the haze, has swollen out of the ground, behind a vehicle at full speed and one just moving. lean: this and the ground's own share of dust (by_ground), 1 at the most, is how much of a piece there is, in how whole it is and in how much it hides. most_thin: a far trail thinned further than this keeps the soft puffs. Every key has a default in TheaterFxCore.h (DustLook).",
         "on": 1,
         "wide": 0.75,
-        "low_wide": 0.7,
+        "low_wide": 0.6,
+        "wide_fast": 1.2,
         "flat": 0.7,
-        "low_flat": 0.4,
+        "low_flat": 0.6,
         "shade": 0.62,
         "shade_grey": 0.25,
         "lit": 1.0,
@@ -42,9 +43,9 @@
         "most_thin": 1.6,
         "dark": {
           "sand": [
-            176,
-            157,
-            133
+            156,
+            136,
+            112
           ]
         },
         "bright": {
@@ -53,6 +54,65 @@
             202,
             162
           ]
+        }
+      }
+    }
+  },
+  "burst": {
+    "shock_ring": {
+      "skirt": {
+        "film": {
+          "_how": "The low dust and snow a shell's or a bomb's blast drives out over the ground, by the same rule and keys as dust.vehicles.film (Battle::RollDust, called by Battle::Skirt): a front of billows that rolls out, with haze lying inside it (low_haze: the share of the inner pieces that stays soft, all of them; without the key haze's). from is late in the film, where its smoke is worn soft: its earlier pictures have hard rims, and low and flat they lay on the snow like boulders. Its colours are the skirt's own, but on sand. A piece that hangs on with the burst's cloud stays soft, and so does all of it on wet ground, which sprays and does not dust.",
+          "on": 1,
+          "wide": 0.64,
+          "low_wide": 0.75,
+          "flat": 0.72,
+          "low_flat": 0.3,
+          "shade": 0.9,
+          "shade_grey": 0.1,
+          "lit": 1.35,
+          "lit_grey": 0.0,
+          "ink": 1.0,
+          "lit_ink": 1.1,
+          "sun_side": 1.0,
+          "turn": 0.9,
+          "fade_in_s": 0.05,
+          "lean": 1.0,
+          "roll_s": 3,
+          "haze": 0.25,
+          "haze_thick": 0.7,
+          "drawn": [
+            1.0,
+            1.3
+          ],
+          "from": [
+            0.55,
+            0.88
+          ],
+          "alpha": [
+            0.35,
+            0.6
+          ],
+          "sheer": [
+            0.48,
+            0.68
+          ],
+          "most_thin": 3.0,
+          "dark": {
+            "sand": [
+              156,
+              136,
+              112
+            ]
+          },
+          "bright": {
+            "sand": [
+              206,
+              178,
+              142
+            ]
+          },
+          "low_haze": 1
         }
       }
     }

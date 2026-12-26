@@ -18,6 +18,8 @@ FLAGS="-std=c++20 -O2 -ffp-contract=off -Wall -Wextra -Wshadow -Wconversion -Wno
 
 One() {
   local CXX="$1" NAME="$2" CORE
+  # (nothing of the run before: a test that no longer compiles must fail, not run its old binary)
+  rm -f "$OUT/core_$NAME.o" "$OUT/json_$NAME.o" "$OUT/test_$NAME.o" "$OUT/land_launchers_$NAME" "$OUT/land_rise_$NAME"
   nice -n 10 $CXX $FLAGS -I"$SRC" -c "$SRC/Effects/TheaterFxCore.cpp" -o "$OUT/core_$NAME.o" &
   CORE=$!
   nice -n 10 $CXX $FLAGS -I"$SRC" -c "$SRC/Battle/LandJson.cpp" -o "$OUT/json_$NAME.o"

@@ -77,11 +77,11 @@ bool AAirBattle::NextMomentOn()
 	return ClearHudOn() && FLandLive::RuleNow(TEXT("flyNextMoment"));
 }
 
-void AAirBattle::Watches(double Real, bool bIdle)
+void AAirBattle::Watches(double Real, bool bIdle, bool bTouched)
 {
 	FAirBattleState& S = *State;
 	const bool bQuiet = bIdle && FLandLive::RuleNow(TEXT("quietpass")) && S.bNextMoment && !S.bPassing && !S.bClose && S.LockKey < 0 && S.Moments.Quiet();
-	if (S.QuietPass.Step(Real, bQuiet, S.Moments.OnlyFlak() ? ScreenRest::QuietPass::UnderFlak : ScreenRest::QuietPass::InTheAir)) std::printf("the quiet passes by itself\n");
+	if (S.QuietPass.Step(Real, bQuiet, S.Moments.OnlyFlak() ? ScreenRest::QuietPass::UnderFlak : ScreenRest::QuietPass::InTheAir, bTouched, !S.Moments.Quiet())) std::printf("the quiet passes by itself\n");
 }
 
 void AAirBattle::NextMoment()
@@ -183,6 +183,7 @@ int main(int Argc, char** Argv)
 	S.Clock.SetRealPace(FLandLive::RuleNow(TEXT("airRealPace")));
 	S.Desk.SetSecond(S.Clock.SecondS(S.Board.Scale));
 	S.Desk.SetHomeWords(true);
+	S.Desk.SetChanceBar(true);
 	const std::string Me = Asked.count("me") ? Asked["me"] : S.Recording.Views.front().Head.Me;
 	S.Desk.SetDefendRead(Me == "def");
 	S.Desk.Begin(S.Board, Me);

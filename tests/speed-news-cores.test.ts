@@ -94,6 +94,22 @@ describe('a live land battle\'s news shared over the cores', () => {
     expect(cores).toMatch(/LandSight::Man M;\s*if \(Placed\(Man, M\)\)\s*\{\s*S\.Sight\.Add\(M\);/);
   });
 
+  it('makes a cut\'s squares of grass over the cores, and lays them on the game thread nearest first', () => {
+    const clutter = body(land, 'void ALandBattle::LayClutter(');
+    const hands = clutter.slice(clutter.indexOf('Carpet->Share = nullptr;'), clutter.indexOf('Carpet->Update('));
+    expect(hands).toMatch(/if \(TheaterSpeed::NewsCores\(\)\)\s*\{\s*Carpet->Share = /);
+    expect(hands).toContain('LAND_SCOPE(ClutterMade);');
+    // (the workers only fill squares of their own: what the squares hold together changes before them and after them)
+    const carpet = read('Battle/LandCarpet.h');
+    const make = body(carpet, 'const auto MakeOne = ', '};');
+    expect(make).toContain('G.Clutter(');
+    expect(make).toContain('Sq.Things);');
+    expect(make).not.toMatch(/Held|Lay\(|Out/);
+    const update = carpet.slice(carpet.indexOf('const auto MakeOne = '));
+    expect(update.indexOf('Share(Makes, MakeOne);')).toBeGreaterThan(-1);
+    expect(update.indexOf('Share(Makes, MakeOne);')).toBeLessThan(update.indexOf('for (Square* const Ready : Making)'));
+  });
+
   it('makes new vehicles one at a time and joins the vehicles\' events in their own order', () => {
     const extend = body(kit, 'bool Battle::Extend(', '\n\t}\n');
     expect(extend).toContain('Due');

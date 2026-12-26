@@ -98,6 +98,8 @@ puts it into one.
   texture place (`USeaFoamMesh::Spread`, `SendFoam`, `AAirStage::LayWakes`), and `M_SeaFoam` made before 26 December 2026 does not read it.
 - Thick white must not be shaded by the lace picture's bubbles: those are dark at each cell's edge, and drawn over a whole white face
   they are lizard skin, or cracked glaze. There its slow patches (`w`) shade it.
+  The same bubbles read at 9 m a picture, half a metre wide, were cobblestones in the foam beside a bow, by night most of all. What
+  shades it now is the lace's own threads (`1 - x`) and bubbles of a hand's width (`Heaps` in `SeaFoamInk.inl`), as bright as before.
 - Through the holes in the thrown water her black band showed, and where she lifts a red thread of her bottom. The sea's own dark water
   stands in them now (`Foots`, `Shins` in `HullWash::Lay`). By her own bow wave it must not go down so far (`Lain`): the sheet is drawn
   over the foam there and ended on it in a dark line.
@@ -113,11 +115,15 @@ puts it into one.
   or beside it is not lit (`Shade`). Astern, where her bow wave is gone (`bWave`), the outer half of a row is folded up at the wake's edge:
   spread out clear, it was up to half of all that the graphics chip painted of the foam, for nothing. Samar in the cloud: 3.2 to 1.8 ms.
 - White water that ends on bare sea ends in a ruled line. Its hem lies in the sea's own foam (`Hem` in `SeaFoam.cpp`, only with the row on).
+  The hem pushes the net's columns out, and each has to have the foam of where it then lies: two that were given her side's white first
+  and pushed out after it began the sea's foam anew, in a thin hard line some metres beside every fast ship. Seen best from her quarter.
 - A ship at rest and a ship in a turn both need the wash to fade past her stem and her stern, or it ends in a step in the sea.
 - A ship that lies still or limps throws nothing up, and the level sea met her in a ruled line, with her red bottom bare where she lifts.
   Under 5.5 m/s (`Calm` in `HullWash::Lay`) the wave that stands at her side is drawn on her plates as water, as high as it stands
   (`Lap`), and always over the end of her black band. Its foot runs out over the sea for a few metres (`Skirts`) and thins out: her dark
   side in the water, and no line where the two meet. Seen from 7 m up that strip is a hand high, so less than 2 m of it does nothing.
+  Out at its rim there may be nothing of it, neither white nor water nor what runs off her (`Afloat`): any share left there lies beside a
+  stopped ship as flat gray patches with corners.
 - At 39 knots the wave she makes herself stood 4 m high beside her stem in the net, a smooth white wedge like folded paper, and what was
   thrown up her side ended on it in a ruled line. Where that is drawn on her plating (`FleetWake::Ship::bLow`) the net's own wave lies low
   (`LowRise` in `SeaFoam.cpp`), white right through under the thrown water (`Whole`; a gap there was a dark hole), and the sheet begins in
@@ -129,6 +135,25 @@ puts it into one.
   blows up, and sooner as she leans over (`Shows` in `Riders::Ride`), and no heap comes back (`bLost`).
 - That foot must not lie over the foam beside her (`Foot`): the sheet is drawn after the foam, and turned white water to gray.
 - Her plating is read a metre about, so at her stem it is a metre too wide: drawn whole there, the water stood off her as a flag.
+- So on a ship under way the water began some metres behind her stem, and from low down off her bow, as the film opens a battle, a corner
+  of her black band and her red bottom stood bare. Where her stem cuts the level sea it is heaped a little now and parts white (`Parts`,
+  `Heaped`), from the model's own first cell there (`Tip`, `Blunt` in `Take`), and only by the sea (`Cut`): brought forward too, what is
+  thrown up high ended on her plates in a clean curve. Look at eight ships from under the bow, and at a destroyer at full speed.
+- Every ship's stern is round, and the sheet's columns stand 3 to 4 m apart: its two sides ended there as two cut-off flaps, with the sea
+  meeting her black band in a ruled line between them, in all that is filmed from behind. The last five columns (`Tails`) go round her now,
+  as far out as the model itself is at each height (`Round`, `End` in `Take`; under her counter straight down), churn white (`Churns`,
+  `Boils`), and the two sides run together on her middle line (`Mixes`). Their pattern is read by the metres along her plates (`Girth`) and
+  leans (`Slants`), or it stood there mirrored, like a kaleidoscope. Only on today's sea, and only under way. Look from right astern at
+  a destroyer at full speed, and from low on a battleship's quarter.
+- That sheet hung straight down round her quarters with dark water along its foot (`Foots`): a clear rim like a glass bowl round her stern,
+  and a dark ruled line between the white on her plates and the foam beside her. By her quarters, where foam lies at her side, the foot
+  steps out up to a metre now and is torn white with no dark water in it (`Flares`). Farther forward the sea beside her is mostly bare:
+  there the dark water has to stay, or the black end of her band shows as a line under the white.
+- By her bows the sheet stands in the foam of her own wave, so its foot has nothing on it there (`Beds`): at half speed, by night most of
+  all, it ended on that foam in a ruled gray line. Only as far aft as that wave lies at her side; beyond it her red bottom came through.
+- Close behind her stem nothing may stand high (`Climbed`): what is thrown up climbs as she runs on past it. Else it stood there as a
+  lone spire with a straight crease for its forward edge. Its top is white and torn, with hardly any dark water in it, or it hangs over
+  her bow as smoke; and the dark water leans aft with the white, or a wet patch ends on her plates in a straight upright edge.
 - On ships under way the same water did little and showed as a pane on dark hulls, so they have none of it.
 
 ## Ships that go down (row `sinkfoam`)

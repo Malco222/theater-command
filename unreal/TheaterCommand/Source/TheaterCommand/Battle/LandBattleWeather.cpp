@@ -148,7 +148,7 @@ void ALandBattle::PickWeather()
 	if (S.Field)
 	{
 		A.SnowLying = S.Field->SnowLying();
-		A.Look = S.Field->LookWord();
+		A.Look = S.Field->AirWord();
 	}
 	ForcedOf(A);
 	A.bSnowFalls = SnowFallingAsked();

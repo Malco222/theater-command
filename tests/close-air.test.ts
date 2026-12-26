@@ -250,7 +250,10 @@ describe('the player picks, the staffs do not yet (Brian\'s ask of 2026-11-21; a
     expect(groupRow(g, f).doing).not.toMatch(/patrol/i);
     // (The words as the UI director ruled them, 21 November 06:11Z: ui-director/words-wing-duty.md.)
     expect(groupRow(g, f).doing).toBe("On ground support: on call over its own side's battles within its reach, and meets no raid");
-    expect(airPage(g, 'airfield', f.base)!.note).toContain('A fighter group patrols its sky, sticks with a bomber group as escort, flies ground support for the armies, or rests; any group can fly one raid a month, planned from its target.');
+    // (The check of every screen, 26 December 2026: the airfield's head says what it holds, and each group's ORDERS button leads to what it can be told to do.)
+    const field = airPage(g, 'airfield', f.base)!;
+    expect(field.note).toMatch(/^Air ?(base|field|strip).*: it has room for [\d,]+ aircraft, and [\d,]+ are based here/);
+    expect(field.sections[0].rows.flatMap((r) => r.buttons ?? []).map((b) => b.act)).toContain(`open:group:${f.id}`);
     expect(groupJobs(g, f.id).find((j) => j.key === 'close')!.forecast).toMatch(/one battle a week, and only while its readiness is 50% or more\. Each battle costs it 10% readiness and some of its aircraft, twice as many where the enemy holds the sky\. While it does this it is off air defence: it meets no raid and escorts no bomber\.$/);
     expect(airPage(g, `group:${f.id}`)!.sections[0].rows.map((r) => r.title)).toContain('Ground support');
     expect(airAct(g, `job:${f.id}:patrol`)?.ok).toBe(true);

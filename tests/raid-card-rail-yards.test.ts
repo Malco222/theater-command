@@ -3,10 +3,10 @@
 import { describe, expect, it } from 'vitest';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 import { assessAir, forecastAir } from '../src/campaign/air';
-import { planRaid, raidTargets, shownChance, type RaidKind } from '../src/campaign/airwar';
+import { launchRaid, planRaid, raidTargets, shownChance, type RaidKind } from '../src/campaign/airwar';
 import { airTicket } from '../src/battle/air/ticket';
 import { airBattle } from '../src/battle/air/sim';
-import { loadGame } from '../src/campaign/save';
+import { loadGame, saveGame } from '../src/campaign/save';
 
 const TC = (globalThis as unknown as { TC: any }).TC;
 
@@ -55,5 +55,26 @@ describe('the raid card over an undefended rail yard', () => {
     const works = cards.filter((x) => x!.works && !(x!.p.fog && !x!.p.fog.live));
     expect(works.length).toBeGreaterThan(20);
     for (const x of works) expect(x!.p.success).toBe(x!.fc.success);
+  });
+
+  it('and a raid the staff settle that hit nothing and cost nobody an aircraft is no victory', () => {
+    const text = saveGame(g), low = cards.filter((x) => !x!.works && x!.fc.foeLoss < 0.1).sort((a, b) => a!.fc.bmrLoss - b!.fc.bmrLoss).slice(0, 40);
+    let empty = 0;
+    for (const x of low) {
+      const played = loadGame(text)!, r = launchRaid(played, x!.kind, x!.id, x!.p.picked, 'UK');
+      if (!r) continue;
+      const cost = [...r.att, ...r.def].reduce((t, s) => t + s.lostFtr + s.lostBmr, 0);
+      if (cost > 0 || (r.worth ?? 0) > 0) continue;
+      empty++;
+      expect(r.won, r.place).toBe(false);
+      expect(r.level).toBe('Close defeat');
+      expect(r.result).toContain('the line still runs');
+      // The computer's own wars are judged as they always were.
+      const watched = loadGame(text)!;
+      watched.human = null;
+      const w = launchRaid(watched, x!.kind, x!.id, x!.p.picked, 'UK');
+      if (w) expect(w.level).toBe('Close victory');
+    }
+    expect(empty).toBeGreaterThan(3);
   });
 });

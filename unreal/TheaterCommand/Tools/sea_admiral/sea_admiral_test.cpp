@@ -1470,6 +1470,40 @@ namespace
 			A.Give();
 			A.Rest(4.0);
 			Check(!A.S.D.AsksChase(0.0), "his own fleet broken: nothing to ask");
+			Check(A.S.D.Pace() == 8.0 && A.S.D.Chases() && !A.S.D.Hurries(), "the way home is run through (the film strolls there too, and makes it good)");
+			Check(Says(A.Frame(), "YOUR FLEET IS BREAKING OFF") && Says(A.Frame(), "Press N to go there now") && A.ClickOn("nextmoment"), "or passed over: the line under the bar says so, and is its button");
+			A.Rest(0.4);
+			Check(A.S.D.Pace() == 120.0 && Says(A.Frame(), "To the end of the battle"), "N: straight to its end, under the dark");
+			for (auto& One : A.S.Ships) One.bRaided = true;
+			A.M.Events = "[]";
+			A.Clear();
+			A.Give();
+			A.Rest(0.4);
+			Check(A.S.D.Pace() == 120.0, "aircraft do not stop it any more, nor the guns");
+			A.Key("N");
+			Check(A.S.D.Pace() == 8.0, "N again does");
+			A.Key("N");
+			A.Rest(0.4);
+			A.M.Over = "{\"winner\":\"def\"}";
+			A.Give();
+			Check(A.S.D.Pace() == 0.0 && !A.S.D.Chases(), "over: it stands");
+		}
+		{
+			Table A;
+			Break(A);
+			A.Key("N");
+			Check(A.S.D.Pace() == 1.0, "N does nothing before he is asked");
+			A.Rest(3.2);
+			A.Key("N");
+			Check(A.S.D.Pace() == 0.0 && A.S.D.AsksChase(0.0), "nor while he is");
+			A.Key("P");
+			A.Rest(0.5);
+			Check(A.S.D.Pace() == 2.0 && !A.S.D.Chases() && Says(A.Frame(), "Press N to go to the end"), "the chase is his, at twice the pace");
+			A.Key("N");
+			A.Rest(0.4);
+			Check(A.S.D.Pace() == 120.0, "and N passes over the rest of it");
+			A.Key("Esc");
+			Check(A.S.D.Pace() == 2.0, "Esc goes back to it, at the pace it had");
 		}
 		{
 			Table A;
@@ -1798,6 +1832,12 @@ namespace
 		A.Give();
 		Check(A.Key("B") && A.Got.size() == 1 && A.Do() == "sea:broadside" && A.UnitsOf() == Ids({ 1, 2, 3, 5 }) && Says(A.Frame(), "Your fleet turns side-on"), "B with nobody in hand turns his whole fleet but the carrier, destroyers too, and says so");
 		for (const int Id : { 1, 2, 3, 5 }) A.M.Of(Id).Order.clear();
+		A.Clear();
+		A.Give();
+		A.ClickCard(1);
+		Check(A.S.D.InHand() == Ids({ 1 }) && A.Key("0") && A.S.D.InHand().empty() && A.Got.empty() && Says(A.Frame(), "The whole fleet at once: F fires every big gun on one enemy"), "0 lets go of the ship in hand, sends nothing, and says which orders the whole fleet takes");
+		Check(A.Key("B") && A.UnitsOf() == Ids({ 1, 2, 3 }), "and B then turns the whole fleet");
+		for (const int Id : { 1, 2, 3 }) A.M.Of(Id).Order.clear();
 		A.Clear();
 		A.Give();
 		A.ClickCard(1);

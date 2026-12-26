@@ -7,7 +7,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { AirSim } from '../src/battle/air/sim';
 import { airRules, airRulesOff } from '../src/battle/air/rules';
-import { ACES, aceLines, aceName, aceRate, acesOf, bookAces } from '../src/battle/air/aces';
+import { ACES, aceLeft, aceLines, aceName, aceRate, acesOf, bookAces } from '../src/battle/air/aces';
 import { foughtAir } from '../src/battle/air/ticket';
 import type { AirPlace } from '../src/battle/air/types';
 import type { FieldTicket } from '../src/battle/core/types';
@@ -158,6 +158,24 @@ describe('the Bremen raid with the switch', () => {
     // The sides' losses within a tenth of the battle without aces.
     expect(Math.abs(lost.on.b - lost.off.b) / lost.off.b).toBeLessThan(0.1);
     expect(Math.abs(lost.on.d - lost.off.d) / lost.off.d).toBeLessThan(0.15);
+  }, 300_000);
+
+  it("on: no pilot brings down more than his guns can, even in a slaughter; his group's other pilots get the rest", async () => {
+    const { bremen } = await spread();
+    airRules({ aces: true });
+    // (bombers alone, and every group's record long: the raid on which one ace was credited with 26)
+    const { t } = bremen(false, 1, seasoned);
+    let best = 0, scored = 0, lost = 0;
+    for (let k = 0; k < 8; k++) {
+      const o = fly(t, (t.seed + k * 7919) >>> 0).outcome();
+      for (const a of o.aces!.seen) { best = Math.max(best, a.scored); scored += a.scored; }
+      lost += o.groups.filter((x) => x.side === 'att').reduce((x, r) => x + r.lostBmr, 0);
+    }
+    expect(best).toBeGreaterThan(1);
+    expect(best).toBeLessThanOrEqual(ACES.most);
+    expect(scored).toBeLessThan(lost);
+    expect(aceLeft({ r: 12, scored: 0 })).toBe(12);
+    expect(aceLeft({ r: 12, scored: ACES.most })).toBe(0);
   }, 300_000);
 
   it("on: a veteran crew's gunners are credited at one and a half times a green crew's, the share by which they make the box shoot harder", async () => {

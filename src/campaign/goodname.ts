@@ -53,7 +53,14 @@ export const nameOn = (g: Game): boolean => g.flags.goodname === 1 && g.flags.op
 export function setGoodName(g: Game, on: boolean): boolean {
   if (g.flags.open !== 1) return false;
   if (on) g.flags.goodname = 1;
-  else { delete g.flags.goodname; delete g.flags.ownroad; delete g.goodname; }
+  else {
+    delete g.flags.goodname; delete g.flags.ownroad; delete g.goodname;
+    // (A call that waits for his answer goes with the book. Switched off in the middle of a pretend Britain's war, China's
+    // letter stayed on the table and lapsed two months on into "China called on you for help, and you never answered. Other
+    // countries have heard of it." A word he gave to a call stays: it is a promise like any other.)
+    const B = g.council;
+    if (B?.letters) { B.letters = B.letters.filter((l) => !l.call); if (!B.letters.length) delete B.letters; }
+  }
   return (g.flags.goodname === 1) === on;
 }
 export const goodNameHelp = (g: Game): string => (g.flags.goodname === 1

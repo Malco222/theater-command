@@ -207,6 +207,9 @@ describe('the UI director\'s rule of 14:48Z: a name takes "the" unless written a
   it('the enemy\'s fleet wing by its aircraft and fleet; the player\'s own as "one of"', () => {
     expect(aCraftOf('Home Fleet carrier fighters', 'aircraft', 'British')).toBe('a British carrier fighter of the Home Fleet');
     expect(aCraftOf('Force H carrier fighters', 'aircraft', 'British')).toBe('a British carrier fighter of Force H');
+    // (The air battle tester, 26 December 2026: "the Chinese Chinese-American Composite Wing".)
+    expect(aCraftOf('Chinese-American Composite Wing', 'bomber', 'Chinese')).toBe('a bomber of the Chinese-American Composite Wing');
+    expect(adjFor('Chinese-American Composite Wing', 'Chinese')).toBe('');
     expect(aCraftOf('Home Fleet carrier fighters', 'aircraft')).toBe("one of the Home Fleet's carrier fighters");
     expect(aCraftOf('Force H carrier fighters', 'aircraft')).toBe("one of Force H's carrier fighters");
     // The strike wing keeps its passed form, the nation word on the aircraft.

@@ -13,7 +13,7 @@ import { DIPLOMACY, majorsOf } from '../../../src/campaign/diplomacy';
 import { allied, atWar, bloc, fieldArmy } from '../../../src/campaign/game';
 import * as N from '../../../src/campaign/goodname';
 import { LEAGUE, pathOptions } from '../../../src/campaign/league';
-import { askGone, faithIn, foesWith, monthName } from '../../../src/campaign/meeting';
+import { askGone, faithIn, foesWith, lettersNow, monthName, promiseStands } from '../../../src/campaign/meeting';
 import { leaderOf } from '../../../src/campaign/noscript';
 import * as R from '../../../src/campaign/ownroad';
 import { orderPath } from '../../../src/campaign/turn';
@@ -48,10 +48,17 @@ export interface NamePage {
   place: NamePlace;
 }
 
-interface Draft { seed: number; tab: string; pick: string; ask: string }
-let D: Draft = { seed: 0, tab: 'main', pick: '', ask: '' };
+interface Draft { seed: number; me: string; turn: number; tab: string; pick: string; ask: string }
+const blank = (seed = 0, me = '', turn = 0): Draft => ({ seed, me, turn, tab: 'main', pick: '', ask: '' });
+let D: Draft = blank();
 /** Forgets what was picked on the page (a new war; a test). */
-export const nameReset = (): void => { D = { seed: 0, tab: 'main', pick: '', ask: '' }; };
+export const nameReset = (): void => { D = blank(); };
+/** The page's picks belong to one war and one seat. (Every campaign started from the menu has the same seed: a list, a country
+ *  or an open question from the last war would have stood on the page of a new one. An older month loaded is a new sitting too.) */
+function sameWar(g: Game): void {
+  if (D.seed !== g.seed || D.me !== (g.human ?? '') || g.turn < D.turn) D = blank(g.seed, g.human ?? '', g.turn);
+  D.turn = g.turn;
+}
 
 const nm = (g: Game, nat: string, start = false): string => N.called(g, nat, start);
 const bare = (g: Game, nat: string): string => (nat === 'UK' ? 'Britain' : g.nations[nat].name);
@@ -136,8 +143,10 @@ function partOf(g: Game): NamePart | null {
   const idle = B?.idle ?? 0, steady = B?.steady ?? 0;
   // (A call that waits for his answer, and a word he gave to one, come before the staff's reckoning: the page read "your
   // allies do not mind" beside the letter of one that did. A shrug counts only while it is the last thing an ally said.)
-  const waits = [...new Set((g.council?.letters ?? []).filter((l) => l.call && !askGone(g, l)).map((l) => bare(g, l.nat)))];
-  const givenTo = [...new Set((g.council?.pledges ?? []).filter((v) => v.call && v.by === g.human && !v.end).map((v) => v.to))], given = givenTo.map((x) => bare(g, x));
+  // (Only from allies that are still there, meeting.ts stillAlly: a pretend Japan's page read "Germany counts on your word" in
+  // the month Germany was beaten.)
+  const waits = [...new Set(lettersNow(g).filter((l) => l.call && !askGone(g, l)).map((l) => bare(g, l.nat)))];
+  const givenTo = [...new Set((g.council?.pledges ?? []).filter((v) => v.call && v.by === g.human && promiseStands(g, v)).map((v) => v.to))], given = givenTo.map((x) => bare(g, x));
   // (An ally he let down before, allycalls.ts letDown, does not "count on" a second word: it waits to see.)
   const again = givenTo.length > 0 && givenTo.every((x) => letDown(g, x));
   const shrug = B?.shrugged !== undefined && (B.called === undefined || B.shrugged > B.called);
@@ -145,14 +154,20 @@ function partOf(g: Game): NamePart | null {
   // PART IN THE WAR OF THE ALLIANCE" and "94% of your alliance's army" above "You go your own way". Its partner is named,
   // in the notes too, which read "Your allies carry more of the war than you do" and "an enemy of your alliance".)
   const mate = P.all.length === 2 ? nm(g, P.all[1].nat) : 'your allies', one = !a && P.all.length === 2 ? nm(g, P.all[1].nat, true) : null;
+  // (A front without a blow of his own is about to count against him, allycalls.ts `soon`: the page says so before it turns,
+  // and promises no thanks that would not come. A pretend Britain led by its staff read "PULLING YOUR WEIGHT" one month and
+  // "FADING" the next, and had China's letter the month after.)
+  const warn = P.soon ? ` But your army has struck no blow of its own for ${N.NAME.part.quiet - P.soon} months. After ${N.NAME.part.quiet}, ${one ? `${mate} may call on you when it is hard pressed` : 'an ally that is hard pressed may call on you'}.` : '';
   const note = waits.length ? `${listed(waits)} ${waits.length === 1 ? 'has' : 'have'} called on you. The letter lies under LETTERS AND PROMISES. No answer at all is the worst answer.`
     : given.length ? `${listed(given)} ${again ? `${given.length === 1 ? 'waits' : 'wait'} to see whether your word holds this time` : `${given.length === 1 ? 'counts' : 'count'} on your word`}. Keep it, and ${a ? 'the whole alliance' : 'every country'} hears of it.`
     : P.excuse ?? (P.light ? `${P.quiet ? `Your army has struck no blow at an enemy ${a ? 'of your alliance' : `you share with ${mate}`} for ${P.quiet} months.` : `Your part has been light for ${idle <= 1 ? 'a month' : `${idle} months`}.`} ${idle < N.NAME.calls.idle && !P.quiet ? (one ? `${one} notices after three.` : 'Allies notice after three.') : shrug ? (one ? `${one} does not mind for now: its own war goes well. That changes when it turns.` : 'Your allies do not mind for now: their own war goes well. That changes when it turns.') : one ? `${one} may call on you when it is hard pressed. While its own war goes well, it will not mind.` : 'An ally that is hard pressed may call on you. One whose war goes well will not mind.'}`
-    : P.full ? (steady ? `Carry your share for ${N.NAME.part.after - steady === 1 ? 'one more month' : `${N.NAME.part.after - steady} more months`} and ${one ? mate : 'your allies'} will remember it.` : one ? `${one} sees that you carry your share.` : 'Your allies see that you carry your share.')
+    : P.full ? (steady && !P.soon ? `Carry your share for ${N.NAME.part.after - steady === 1 ? 'one more month' : `${N.NAME.part.after - steady} more months`} and ${one ? mate : 'your allies'} will remember it.` : one ? `${one} sees that you carry your share.` : 'Your allies see that you carry your share.') + warn
     : word ? `You carry your share, though your army has struck no blow of its own for ${P.held} months. While your word to an ally stands open, nobody blames you for that, and nobody thanks you for it either.`
     : P.held ? `Your army carries its share by holding its ground, and has struck no blow of its own for ${P.held} months. Nobody blames you for that, and nobody thanks you for it either.`
     : P.still ? (a ? 'Your alliance fights little these months, and nobody counts who does more.' : `You and ${mate} fight little these months, and nobody counts who does more.`)
-    : one ? `${one} carries more of the war than you do, for its size. It has said nothing yet.` : 'Your allies carry more of the war than you do, for their size. Nobody has said anything yet.');
+    // ("Yet" is for a war in which no ally has called on him: a pretend Japan read "Nobody has said anything yet" the month
+    // after Germany's call.)
+    : (one ? `${one} carries more of the war than you do, for its size. ${B?.called === undefined ? 'It has said nothing yet.' : 'It is not calling on you now.'}` : `Your allies carry more of the war than you do, for their size. ${B?.called === undefined ? 'Nobody has said anything yet.' : 'No ally is calling on you now.'}`) + warn);
   // (Members of his alliance that are at war with no enemy of his are in none of these figures. Where they are a large part
   // of it, the page says so: the same Japan, having joined the Axis at war with China alone, read "You field 94% of your
   // alliance's army" over two bars, its own and Manchukuo's, with Germany nowhere.)
@@ -204,7 +219,7 @@ function askOf(g: Game, up: boolean): NameAsk | null {
     if (F.back) lines.push(`${F.back === 1 ? 'One place' : `${F.back} places`} you hold for an ally ${F.back === 1 ? 'goes' : 'go'} back to it.`);
     if (F.promises) lines.push(walk ? `${F.promises === 1 ? 'Your open promise is' : `Your ${F.promises} open promises are`} broken, and counted against your word.` : `${F.promises === 1 ? 'Your open promise falls' : `Your ${F.promises} open promises fall`} away, and nobody blames you.`);
     if (F.with.length) lines.push(`${some(g, F.with, 4, true)} ${F.with.length === 1 ? 'goes' : 'go'} with you. Together you found ${LEAGUE.full}, and you lead it.`);
-    lines.push(F.wars.length ? `Your ${F.wars.length === 1 ? 'war' : 'wars'} with ${some(g, F.wars, 3, false, 'others')} ${F.wars.length === 1 ? 'goes' : 'go'} on. Alone, you can ask an enemy to let you out.` : 'You are at peace, and nobody\'s war is yours any more.');
+    lines.push(F.wars.length ? `Your ${F.wars.length === 1 ? 'war' : 'wars'} with ${some(g, F.wars, 3, false, 'others')} ${F.wars.length === 1 ? 'goes' : 'go'} on. ${F.with.length ? `Outside ${F.from}` : 'Alone'}, you can ask an enemy to let you out.` : 'You are at peace, and nobody\'s war is yours any more.');
     lines.push(walk ? 'Every ally you leave remembers it for the rest of the war, and the whole world hears that you walk out on your friends.' : 'Your old allies think a little less of you for about two years. Nobody else holds it against you.');
     return { title: walk ? `Walk out of ${F.from} tonight?` : `Leave ${F.from} in ${monthName(F.due)}?`, lines, yes: yes(walk ? 'WALK OUT TONIGHT' : 'GIVE NOTICE'), no };
   }
@@ -232,7 +247,7 @@ function placeOf(g: Game, up: boolean): NamePlace {
   if (!ask) D.ask = '';
   const not = up ? '' : 'Not in your month.';
   if (a && !R.ownWay(g)) {
-    const lead = a.id === 'league' ? '' : leaderOf(g, a.id, DIPLOMACY.leaders), led = lead && lead !== me && g.nations[lead]?.alive ? `, which ${nm(g, lead)} leads` : lead === me ? ', and you lead it' : '';
+    const lead = a.id === 'league' ? '' : leaderOf(g, a.id, DIPLOMACY.leaders), led = lead && lead !== me && g.nations[lead]?.alive ? `, which ${nm(g, lead)} leads` : lead === me ? `, and you lead ${a.id === 'allies' ? 'them' : 'it'}` : '';
     const notice = B?.notice;
     return {
       head: 'YOUR PLACE', ask,
@@ -274,7 +289,7 @@ function firstPick(g: Game, shown: N.View[]): string {
 
 /** The page as it stands. `up`: it is his month, and he can act. */
 export function namePage(g: Game, up: boolean): NamePage {
-  if (D.seed !== g.seed) D = { seed: g.seed, tab: 'main', pick: '', ask: '' };
+  sameWar(g);
   const views = N.viewers(g).map((n) => N.viewOf(g, n.id));
   const counts = { friend: 0, neutral: 0, enemy: 0 };
   for (const V of views) counts[V.regard]++;
@@ -301,7 +316,7 @@ export function namePage(g: Game, up: boolean): NamePage {
 /** A press on the page: what came of it in a line, and whether the war itself changed. Null where the press is not the page's. */
 export function namePress(g: Game, p: string[], up: boolean): { note: string; dirty: boolean } | null {
   if (p[1] !== 'name') return null;
-  if (D.seed !== g.seed) D = { seed: g.seed, tab: 'main', pick: '', ask: '' };
+  sameWar(g);
   const done = (note = '', dirty = false): { note: string; dirty: boolean } => ({ note, dirty });
   switch (p[2]) {
     case undefined: return done();

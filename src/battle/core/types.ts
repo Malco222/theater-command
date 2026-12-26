@@ -310,6 +310,11 @@ export interface FieldTicket<P = unknown> {
   /** The campaign's weather over the place, in its own words ('clear', 'rain', 'snow', 'mud'), where it keeps any. */
   weather?: string;
   /**
+   * The campaign's sky over the place that month, beside a 'weather' of 'snow' or 'mud' (the ground's own word, which
+   * says nothing of the sky): a snowy month may be a clear one. Absent where the campaign keeps no skies. Looks only.
+   */
+  sky?: 'clear' | 'cloud' | 'closed';
+  /**
    * Scarred ground (release 2): the land battles fought on this place before this one, and the months since the last;
    * absent where none has been. Looks only: the field lays old craters from it, and nothing in the fight reads it.
    */

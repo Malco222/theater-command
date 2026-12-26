@@ -187,7 +187,7 @@ int main(int Argc, char** Argv)
 		A.Run(14.9, Quiet);
 		const bool bEarly = A.Battle.Passed == 0 && A.S->QuietPass.Counts() == 0 && A.S->QuietPass.Says() == "SKIP AHEAD";
 		A.Run(1.0, Quiet);
-		Check(bEarly && A.S->QuietPass.Counts() == 5 && A.S->QuietPass.Says() == "SKIPPING AHEAD IN 5", "nothing for fifteen seconds, then the plate counts from five");
+		Check(bEarly && A.S->QuietPass.Counts() == 5 && A.S->QuietPass.Says() == "SKIPPING AHEAD IN 5. MOVE THE MOUSE TO STAY", "nothing for fifteen seconds, then the plate counts from five");
 		A.Run(3.5, Quiet);
 		const bool bLast = A.Battle.Passed == 0 && A.S->QuietPass.Counts() == 1;
 		A.Run(1.0, Quiet);
@@ -196,6 +196,12 @@ int main(int Argc, char** Argv)
 		A.S->bRestTouched = true;
 		A.Run(18.0, Quiet);
 		Check(A.Battle.Passed == 1, "he touches something: the wait begins anew");
+		// (he has just stopped a count: it stays stopped however long it is quiet, until something has happened)
+		A.Run(60.0, Quiet);
+		Check(A.Battle.Passed == 1 && A.S->QuietPass.Says() == "SKIP AHEAD", "a count he stopped does not begin again in the same quiet");
+		A.Run(1.0, [](FLandBattleState& S) { S.QuietFor = 0.0; });
+		A.Run(16.0, Quiet);
+		Check(A.S->QuietPass.Counts() > 0, "after a fight the next quiet counts again");
 		A.Run(40.0, [](FLandBattleState& S) { S.QuietFor = 0.0; });
 		Check(A.Battle.Passed == 1, "and never while something happens");
 		const int Was = A.Battle.Passed;

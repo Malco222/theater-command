@@ -61,11 +61,14 @@ namespace SeaLive
 		 * steam on with their guns silent, so the picture stays alive behind the card. */
 		double Step(double RealSeconds, std::vector<SeaFeed::Frame>& Views);
 
-		/** Above 0, and while the film is on (the row "seagrand"): where the desk hurries through the quiet minutes the picture
-		 * runs at this pace instead, a ship as heavy as she is, and what it falls behind is kept (Behind). RunOn makes it good
-		 * between two shots: the rules run on by as much at once, no further than the first contact, and the battle time to go
-		 * on from is given back. So the first shot falls as soon as it did. */
+		/** Above 0, and while the film is on (the row "seagrand"): where the desk hurries, through the quiet minutes and again
+		 * through the chase, the picture runs at this pace instead, a ship as heavy as she is, and what it falls behind is kept
+		 * (Behind). RunOn makes it good between two shots: the rules run on by as much at once, no further than the first
+		 * contact, and the battle time to go on from is given back. So the first shot falls as soon as it did. */
 		double Stroll = 0.0;
+		/** The battle time of what the film wants to show next (Director::Awaits), -1 none: no run goes past it. In the chase
+		 * none goes past the loss of a ship either. */
+		double Awaits = -1.0;
 		double Behind() const { return Owing; }
 		double RunOn(std::vector<SeaFeed::Frame>& Views);
 		/** RunOn never makes good more than this at once, battle seconds: the rest is left for the next time. */
@@ -76,11 +79,11 @@ namespace SeaLive
 		double Now() const { return T; }
 		/** Above 0: the picture runs no faster than this for now, whatever the desk says, and nothing of it is made good: the film
 		 * shows a ship's last moments, or her magazine, at the pace such things have (the row "seaepic"; the pursuit after a won
-		 * fight runs at twice the pace). */
+		 * fight runs at twice the pace). Only where the picture strolls is it made good like the rest (Stroll). */
 		double Holds = 0.0;
 		/** The pace the picture runs at now: the desk's, 1 after the end; and without Holds. */
 		double Pace() const { return Holds > 0.0 ? std::min(Asked(), Holds) : Asked(); }
-		double Asked() const { return bOver || bFailed ? 1.0 : Stroll > 0.0 && His.Hurries() ? Stroll : His.Pace(); }
+		double Asked() const { return bOver || bFailed ? 1.0 : Strolls() ? Stroll : His.Pace(); }
 		bool Over() const { return bOver || bFailed; }
 		/** He has pressed CONTINUE: hand back Answer(). */
 		bool Closed() const { return His.Closed(); }
@@ -95,6 +98,8 @@ namespace SeaLive
 		bool Ask(const char* Function, const std::string& Arguments, std::string& Reply);
 		bool Read(const std::string& Reply, SeaFeed::Frame& Out);
 		void Fail(const std::string& Why);
+		/** The desk hurries, and the picture does not. */
+		bool Strolls() const { return Stroll > 0.0 && (His.Hurries() || His.Chases()); }
 		/** The rules' next Seconds as a view after Views; false where there is none to be had this frame. */
 		bool Fetch(double Seconds, std::vector<SeaFeed::Frame>& Views);
 

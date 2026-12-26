@@ -29,6 +29,7 @@
 #include <ctime>
 #include <fstream>
 #include <sstream>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -629,6 +630,60 @@ namespace
 		Check("a column is never a sheet across the lens that comes into it", Closest <= 0.0 && Jump < 0.12, Said("%.2f of it there, %.3f a frame at most", Closest, Jump));
 	}
 
+	/** How much of its lowest and of its middle water a column, or what it flings out, still has (sea.column.foot_goes). */
+	void CheckFoot(const FxLamps::JsonRecipe& Recipe)
+	{
+		FxLamps::JsonRecipe Whole = Recipe;
+		LandJson::Json Zero;
+		std::string Error;
+		const bool bRead = LandJson::Parse("{\"sea\":{\"column\":{\"foot_goes\":0}}}", Zero, Error);
+		Whole.Walk(Zero, "");
+		const Battle::View Eye = Looking(Vec(0.0, -420.0, 12.0), Vec(0.0, 0.0, 20.0));
+		bool bPlaces = bRead, bYoung = true;
+		double Kept[2] = { 0.0, 0.0 }, Middle = 1.0, Jump = 0.0;
+		for (const float Film : { 5.0f, 9.0f })
+		{
+			Battle Was, Is;
+			for (Battle* Kit : { &Was, &Is })
+			{
+				Begin(*Kit, Kit == &Was ? Whole : Recipe, true);
+				Kit->SetFilmFling(true);
+				Kit->Shell(0.0, Vec(), "sea_heavy", "water");
+			}
+			std::map<long, double> Last; // (each told by its width, which does not change: two bursts are a moment apart)
+			for (int Frame = 0; Frame < 500; ++Frame)
+			{
+				const double Now = Frame * Step;
+				const int A = Was.Draw(Now, Eye), B = Is.Draw(Now, Eye);
+				const std::vector<Column> Old = Columns(Was, A, Film), New = Columns(Is, B, Film);
+				bPlaces = bPlaces && A == B && Old.size() == New.size();
+				for (size_t I = 0; bPlaces && I < Old.size(); ++I)
+				{
+					const int Low = 4 * (1 + Old[I].Ring + Old[I].Ring / 8), Points = Is.PerPuff();
+					for (int P = 0; P < Points; ++P)
+					{
+						bPlaces = bPlaces && (Old[I].Points[P] - New[I].Points[P]).Length() < 1.0e-9;
+						bYoung = bYoung && (Now > 0.6 || Old[I].Colours[4 * P + 3] == New[I].Colours[4 * P + 3]);
+					}
+					// (told by the tallest: the low splashes round its foot are gone before it is)
+					if (Old[I].Head().Z - Old[I].Foot().Z < 40.0 || Old[I].Colours[3] < 60)
+					{
+						continue;
+					}
+					const double Share = static_cast<double>(New[I].Colours[Low + 3]) / Old[I].Colours[Low + 3];
+					double& Before = Last.try_emplace(std::lround(New[I].Wide() * 100.0), 1.0).first->second;
+					Jump = std::max(Jump, std::fabs(Share - Before));
+					Before = Share;
+					Kept[Film > 5.0f ? 1 : 0] = Share;
+					Middle = std::min(Middle, static_cast<double>(New[I].Colours[3]) / Old[I].Colours[3]);
+				}
+			}
+		}
+		Check("the foot of fallen water: laid where it was, and whole as it goes up", bPlaces && bYoung);
+		Check("the foot of fallen water: most of it gone under the last mist, the column's and what it flung out", Kept[0] < 0.25 && Kept[1] < 0.25 && Kept[0] > 0.05, Said("%.2f and %.2f of it left", Kept[0], Kept[1]));
+		Check("the foot of fallen water: its middle stays, and nothing goes at a stroke", Middle > 0.98 && Jump < 0.06, Said("%.2f, %.3f a frame at most", Middle, Jump));
+	}
+
 	void CheckOthers(const FxLamps::JsonRecipe& Recipe)
 	{
 		// (a row that does not stand: the land battle's howitzer in a river, and a bigger one)
@@ -768,6 +823,7 @@ int main(int Count, char** Words)
 	CheckBow(Recipe);
 	CheckBeside(Recipe);
 	CheckLens(Recipe);
+	CheckFoot(Recipe);
 	CheckOthers(Recipe);
 	for (int I = 4; I < Count; ++I)
 	{

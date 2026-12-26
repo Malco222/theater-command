@@ -35,8 +35,10 @@
 // Japan still outlasted its war without the rule (66 against 58; 71 against 56; standing at 80 against 61): the
 // months come from the fighting, not from staffs that read "Japan fought lately". No one cause was found; each pair
 // tells its own story (in seed 3 the Soviet Union came ten months later and Japan's oil lasted
-// eight months longer). So the ship list keeps the row off until the player picks it: it shifts when a great power
-// falls. (An extra battle shifts the dice of the whole world, so one pair proves nothing; read the spread.)
+// eight months longer). It shifts when a great power falls, so the choice was put to the player on a card; the
+// coordinator took the recommended option for him on 26 December 2026 (not his own pick), and the ship list has the
+// row on with its Options switch. (An extra battle shifts the dice of the whole world, so one pair proves nothing;
+// read the spread.)
 //
 // What it leaves alone: the player's own country; the old chart and the Americas; a general offensive (one that names
 // no ground: every enemy is its business already); an army with a staff of its own; the stops that keep the book,

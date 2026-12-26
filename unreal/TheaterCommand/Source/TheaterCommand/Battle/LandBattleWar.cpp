@@ -267,7 +267,7 @@ void ALandBattle::MakeWar()
 		// (fires and flashes light the haze as the sun goes: none of it from 7 degrees up, all from 10 under)
 		F.Dark = FMath::Clamp((0.12 - W.View.SunZ) / 0.30, 0.0, 1.0);
 		F.Wet = S.Weather.Kind == WeatherFall::Kind::None ? 0.0 : FMath::Clamp(S.Weather.Strength, 0.0, 1.0);
-		F.Dust = LandScape::LookOf(Lies->LookWord()) == LandScape::Look::Desert ? 1.0 : 0.3;
+		F.Dust = LandScape::LookOf(Lies->AirWord()) == LandScape::Look::Desert ? 1.0 : 0.3;
 		F.Seed = static_cast<uint32_t>(S.Rec.Seed);
 		F.Ground = [Lies](double X, double Y) { return Lies->HeightAt(X, Y); };
 		W.Front = LandFront::Make(F);

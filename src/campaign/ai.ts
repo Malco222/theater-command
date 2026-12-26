@@ -23,7 +23,7 @@ import { groundRules, isFoot } from './ground';
 import { SUPPORT } from './support';
 import { aiBridges, aiEngineers } from './engineers';
 import { byHand } from './depth';
-import { fleetName, NAVY, canSailTo, canShip, closedTo, crossingRisk, fleetsOf, holdTo, keptByHand, landCorps, landingOpts, landingTargets, liftLeft, navalAI, onOwnShipping, planLanding, rebase, seaKept, seaPath, seaReading, seaReadingKept, shipCount, shipsFor, useLift, whyNotLand, seaRisk } from './navy';
+import { fleetName, NAVY, canSailTo, canShip, closedTo, crossingRisk, fleetsOf, holdTo, keptByHand, landCorps, landingOpts, landingTargets, liftLeft, navalAI, onOwnShipping, planLanding, rebase, sailWay, seaKept, seaPath, seaReading, seaReadingKept, shipCount, shipsFor, useLift, whyNotLand, seaRisk } from './navy';
 import { harbourShut } from './neutralports';
 import { WAVE, beachOpen, waveOn } from './secondwave';
 import { planShores } from './cityshore';
@@ -906,9 +906,15 @@ function comeHome(g: Game, nat: string, a: SideArmy): Corps[] {
     const here = g.regions[c.reg];
     if (here.port) {
       if (liftLeft(g, nat) < 1) { going.push(c); spare -= d; continue; }
+      // (Home is a harbour a month's sailing reaches, by the way the convoy would take: `sailWay`, which on Europe's
+      // chart alone is `seaPath` as before. As first built the nearest home harbour by any way at all counted, and
+      // `shipMove` carries a corps the first leg of a way too long for one month: with Gibraltar shut and the canal
+      // the Axis's, one whole war sent a German mountain corps "home" from Crete to New Caledonia on its way round
+      // the world to Hamburg, where the island staff landed it on Guadalcanal, and another from Malta to Medan.
+      // 26 December 2026.)
       const way = havens
         .filter((p) => fits(g, p, nat, [c], { rows: placed(g, p, nat).length }))
-        .map((p) => { const path = seaPath(g, nat, here, p); return { p, far: path && crossingRisk(g, nat, path) <= S.risk ? path.length : Infinity }; })
+        .map((p) => { const path = sailWay(g, nat, here, p); return { p, far: path && crossingRisk(g, nat, path) <= S.risk ? path.length : Infinity }; })
         .filter((x) => x.far < Infinity)
         .sort((x, y) => x.far - y.far || x.p.id - y.p.id);
       if (!way.length) continue;

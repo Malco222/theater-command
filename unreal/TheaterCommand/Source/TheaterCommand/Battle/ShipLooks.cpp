@@ -238,13 +238,13 @@ namespace ShipLookParts
 	}
 
 	template <typename TKit>
-	static void BurnOut(TKit* Kit, int32 Id, float Over)
+	static void BurnOut(TKit* Kit, int32 Id, float Over, const TCHAR* How = TEXT("water"))
 	{
 		if constexpr (HasBurnOut<TKit>)
 		{
 			if (Kit)
 			{
-				Kit->BurnOut(Id, Over);
+				Kit->BurnOut(Id, Over, How);
 			}
 		}
 	}
@@ -820,8 +820,9 @@ void FShipLooks::Drown(const FRider& Rider, FBattleEffects* Effects)
 	}
 	if (Rider.What == 0)
 	{
-		// (a burst of steam as the water comes over it: the kit's)
-		ShipLookParts::BurnOut(Effects, Rider.Id, 1.5f);
+		// (a burst of steam as the water comes over it: the kit's. "sea": put out as by her crew, its embers glowed on for a
+		// quarter of a minute, a red patch afloat where her deck had been)
+		ShipLookParts::BurnOut(Effects, Rider.Id, 1.5f, TEXT("sea"));
 		if (TArray<double>* Until = Fires.Find(Rider.Ship))
 		{
 			Until->RemoveSingle(Rider.Stops);

@@ -290,8 +290,12 @@ export function watchRow(g: Game, nat: string, still = stillOpen(g, nat)): { k: 
     tip: watchFill(S.rowTip, { list: linesOf(g, shown), more, first: placeName(news[0].shore.name) }),
   };
 }
-/** "Japanese troops at Mindoro can land on Cebu. Japanese troops at Mindoro can land on Yap." */
-const linesOf = (g: Game, list: WatchStill[]): string => list.map((x) => watchFill(TRUEWATCH.says.rowLine, { Adj: g.nations[x.by].adj, quay: harbourName(x.quay), shore: placeName(x.shore.name) })).join(' ');
+/** "Japanese troops at Mindoro can land on Cebu and Yap. Japanese troops at Takao can land on Jesselton.": one sentence for each harbor they wait in, the worthiest shore first. */
+const linesOf = (g: Game, list: WatchStill[]): string => {
+  const from = new Map<string, WatchStill[]>();
+  for (const x of list) { const k = `${x.by}:${harbourName(x.quay)}`; from.set(k, [...(from.get(k) ?? []), x]); }
+  return [...from.values()].map((xs) => watchFill(TRUEWATCH.says.rowLine, { Adj: g.nations[xs[0].by].adj, quay: harbourName(xs[0].quay), shore: allOf(xs.map((x) => placeName(x.shore.name))) })).join(' ');
+};
 
 /**
  * The plain row for the shores that have lain open for longer than they are news: it waits among his standing jobs,

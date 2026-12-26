@@ -7476,6 +7476,9 @@ namespace LandMen
 		}
 		Lon = std::remainder(Lon, 360.0);
 		if (Lat < 36.0 && Lon > -18.0 && Lon < 40.0) return "desert";
+		// (Mesopotamia and Arabia on to the Zagros's foot and the Gulf: Baghdad, Deir ez-Zor and Rutbah stood in the Russian
+		// front's gray wool: the land testers' LOOKS6-1, 26 December)
+		if (Lat < 36.0 && Lat >= 12.0 && Lon >= 40.0 && Lon < (Lat < 31.0 ? 60.0 : 46.0)) return "desert";
 		// (Burma and Assam: the monsoon's forests, where every army fought in jungle dress. Its north was the China coast's,
 		// Kohima and Imphal the Russian front's)
 		if (Lat < 28.0 && Lat > 5.0 && Lon >= 90.0 && Lon < 98.5) return "pacific";

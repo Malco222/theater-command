@@ -829,6 +829,9 @@ private:
 		TArray<TArray<float>> Heights; // the heights at each level: level 1 has every second point of level 0, and so on
 		TArray<TArray<float>> Cover; // the most land anywhere near each of those points, for telling which tiles are all sea
 		TArray<FIntPoint> Sizes; // how many points each level has, across and down
+		// (Speed, 26 December 2026.) Which tiles have any land in them, a level at a time, as LandTileHasLand found it the first
+		// time each was asked for: 0 not asked yet, 1 all sea, 2 land. It hangs on Cover alone and is let go of with it (LevelLand).
+		mutable TArray<TArray<uint8>> Lands;
 		int32 TopLevel = 0;
 		TArray<FBox2D> Holes; // ground that a finer sheet draws is left out of this one: these boxes of it, in map units
 		double Sink = 0.0; // how far it lies below its true height round those boxes, in map units, so that it never fights the finer sheet where they meet
@@ -1412,6 +1415,12 @@ private:
 	bool MakeBoats(FTheaterFight& Now, double Until); // (true once all of them are there)
 	void MoveBoats(FTheaterFight& Now, double Time, double Grown);
 	void DrawBoats(const FTheaterFight& Now, const FRaidBrush& Brush, double Time, const FVector& Turned) const;
+	void FindEscort(FTheaterFight& Now, double Edge, double Middle, double Wide, bool bTheirs) const; // (tc.Map.TrueFightShip: the destroyer that fires over the boats)
+	bool MakeEscort(FTheaterFight& Now); // (true once she is there, or there is none)
+	/** She as she lies at a moment: her middle, and the way her bows, her right hand and her masts point. How large she still is, 0 to 1. */
+	double EscortLies(const FTheaterFight& Now, double Time, bool bRides, FVector& OutAt, FVector& OutFront, FVector& OutSide, FVector& OutUp) const;
+	void MoveEscort(FTheaterFight& Now, double Time, double Grown);
+	void DrawEscort(const FTheaterFight& Now, const FRaidBrush& Brush, double Time, const FVector& Turned) const;
 	/** Shells on a place where nobody is seen to go forward. */
 	bool StageBarrage(int32 RegionId, const FVector& Where);
 	/** The map is being shown the result: those who took the ground march on from where the fight has them. */

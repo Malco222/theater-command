@@ -1,8 +1,8 @@
 // Landings on every coast of the game's own maps, staged, moved, drawn and told by the game's own code
 // (Campaign/CampaignLandings.cpp, CampaignFights.cpp), compiled against the stand-ins of Tools/true_armies: won, lost and
 // unopposed, on armies that are seen, on troops nobody has seen and on empty shores, by armies of every kind and by those
-// nobody had on the table. In every frame each boat lies in the water, whole; everybody is in his boat, on its ramp or on dry
-// land, and nobody jumps; who is told off marches on from where he stands; and at the end nothing is left behind.
+// nobody had on the table. In every frame each boat lies in the water, whole; the destroyer off the beach too, clear of the boats,
+// in the picture, her guns on those who hold it; everybody is in his boat, on its ramp or on dry land, and nobody jumps; who is told off marches on from where he stands; and at the end nothing is left behind.
 // Usage: land_test [-Seed=1] [-TheaterWorld] [-Eye=1300] [-Every=1] [-Only=name of a province]
 #include "fight_scene.h"
 #include "Campaign/CampaignMiniatures.h"
@@ -19,7 +19,7 @@ void CampaignSounds::PlayLater(const UObject*, const TCHAR*, float, float) { ++H
 int main(int Words, char** Word)
 {
 	for (int K = 1; K < Words; ++K) { GCommandLine += std::string(Word[K]) + " "; }
-	GCommandLine += "-TheaterTrueArmies -TheaterTrueFight ";
+	GCommandLine += "-TheaterTrueArmies -TheaterTrueFight -TheaterTrueShips ";
 	GProjectDir = PROJECT;
 	GContentDir = PROJECT "Content/";
 	const double Eye = Asked("Eye=", 1300.0);
@@ -44,6 +44,9 @@ int main(int Words, char** Word)
 	std::string Without;
 	double MostLumps = 0.0, Farthest = 0.0;
 	int64 InWater = 0;
+	int32 Escorts = 0;
+	std::string Unescorted;
+	std::vector<double> Bearings, Offshore, Shots, Edges;
 	World->Now = 100.0;
 	for (int32 F = 0; F < Data.Regions.Num(); ++F)
 	{
@@ -102,6 +105,22 @@ int main(int Words, char** Word)
 		Wides.push_back(Now.Wide);
 		Check(!Map->IsFightDecided(), "a landing is decided as it begins", Here);
 		Check(Plan.Boats.size() >= 3, "fewer than three boats", Here);
+		const auto& Her = Plan.Escort;
+		if (Her.bThere)
+		{
+			++Escorts;
+			Bearings.push_back(std::fabs(Her.Bears));
+			Offshore.push_back(Plan.Shore - Her.X);
+			Shots.push_back(static_cast<double>(Her.Fires.size()));
+			// (that her guns point at those who hold it, in the world)
+			FVector At, Front, Side, Up;
+			Map->EscortLies(Now, 0.0, false, At, Front, Side, Up);
+			const double Points = std::atan2(Front.Y, Front.X) * 57.29578 + Her.Bears, Lies = std::atan2(Now.Stand.Y - At.Y, Now.Stand.X - At.X) * 57.29578;
+			Check(std::fabs(std::remainder(Points - Lies, 360.0)) < 1.0, "her guns do not point at those who hold the beach", Here + ": " + std::to_string(Points) + " for " + std::to_string(Lies));
+		}
+		else { Unescorted += (Unescorted.empty() ? "" : ", ") + std::string(*To.Name); }
+		double MostEdge = 0.0;
+		bool bHerSeen = false;
 		std::vector<FVector> Last(static_cast<size_t>(Now.Bodies.Num())), LastBoat(Plan.Boats.size());
 		std::vector<bool> Was(static_cast<size_t>(Now.Bodies.Num()), false), WasBoat(Plan.Boats.size(), false);
 		const double Began = World->Now, TellAt = F % 11 == 7 ? 1.2 : F % 11 == 8 ? 3.4 : 99.0;
@@ -176,6 +195,53 @@ int main(int Words, char** Word)
 				LastBoat[static_cast<size_t>(K)] = Craft.At;
 				WasBoat[static_cast<size_t>(K)] = true;
 			}
+			// The destroyer: on open water, whole, clear of the boats and in the picture while it is told.
+			if (Her.bThere)
+			{
+				UProceduralMeshComponent* Mesh = Now.Ship.Mesh.Get();
+				Check(Mesh && Mesh->IsVisible() == Now.Ship.bShown && Now.Ship.Muzzles.Num() > 0, "the destroyer is not seen as she should be", Here);
+				Check(Now.Ship.bShown == (Time < Her.Until), "the destroyer goes too early or stays", Here + " at " + std::to_string(Time));
+				if (Now.Ship.bShown)
+				{
+					bHerSeen = true;
+					FVector At, Front, Side, Up;
+					Map->EscortLies(Now, Time, true, At, Front, Side, Up);
+					const FVector Ahead = FVector(Front.X, Front.Y, 0.0).GetSafeNormal(), Right(-Ahead.Y, Ahead.X, 0.0);
+					const double Metre = Now.Ship.Metre, Long = 0.5 * TheaterMapFight::EscortLong, Beam = 0.5 * TheaterMapFight::EscortBeam;
+					Check(FVector::DotProduct(Side, Right) > 0.99 && Up.Z > 0.99, "the destroyer lies on her side", Here);
+					for (double Along = -1.0; Along <= 1.0; Along += 0.125)
+					{
+						for (const double Hand : { -1.0, 1.0 })
+						{
+							const FVector2D On = Map->WorldToMap(At + Ahead * (Along * Long * Metre) + Right * (Hand * Beam * Metre));
+							Check(Map->GroundAt(On.X, On.Y) <= 0.0f, "the destroyer is aground", Here + " at " + std::to_string(Time));
+						}
+					}
+					for (int32 K = 0; K < Now.Boats.Num(); ++K)
+					{
+						const FTheaterFight::FCraft& Craft = Now.Boats[K];
+						if (!Craft.bShown) { continue; }
+						const FVector Way = FVector(Craft.Front.X, Craft.Front.Y, 0.0).GetSafeNormal();
+						for (const double Back : { 0.0, 0.5, 1.0 })
+						{
+							const FVector Off = Craft.At - Way * (Back * Plan.Boats[static_cast<size_t>(K)].Long() * Craft.Metre) - At;
+							Check(std::fabs(FVector::DotProduct(Off, Ahead)) > (Long + 1.0) * Metre || std::fabs(FVector::DotProduct(Off, Right)) > (Beam + 1.2) * Metre, "a boat runs into the destroyer", Here + " at " + std::to_string(Time));
+						}
+					}
+					if (Time < Plan.HandsAt)
+					{
+						// (the eye as ACampaignPlayerController::EyeToFight sets it: 42 degrees across, wide screen)
+						const double Zoom = FMath::Clamp(std::log(std::max(Now.Wide * 1.25 / 0.592, 800.0) / 750.0) / std::log(40.0), 0.12, 0.36), Far = 750.0 * std::pow(40.0, Zoom), Down = (40.0 + 34.0 * std::pow(Zoom, 0.85)) / 57.29578;
+						for (const double Along : { -1.0, 1.0 })
+						{
+							const FVector Off = At + Ahead * (Along * Long * Metre) - Now.Middle;
+							const double Deep = Far + Off.X * std::cos(Down), Across = std::fabs(Off.Y) / (0.3839 * Deep), Rises = Off.X * std::sin(Down) / (0.2159 * Deep);
+							MostEdge = std::max(MostEdge, std::max(Across, std::fabs(Rises)));
+							Check(Across < 1.0 && Rises < 0.95 && Rises > -0.86, "the destroyer is not in the picture", Here + " at " + std::to_string(Time) + ": " + std::to_string(Across) + " across, " + std::to_string(Rises) + " up");
+						}
+					}
+				}
+			}
 			// Everybody: aboard, on the ramp, or on land.
 			for (int32 K = 0; K < Now.Bodies.Num(); ++K)
 			{
@@ -232,6 +298,7 @@ int main(int Words, char** Word)
 			MostLumps = std::max(MostLumps, Lumps);
 		}
 		Fastest.push_back(Fast);
+		if (Her.bThere) { Edges.push_back(MostEdge); Check(bHerSeen, "the destroyer is never seen", Here); }
 		Check(bTold, "a landing is never told", Here);
 		Check(Map->Fights.Num() == 0, "a landing that is over is kept", Here);
 		Map->EndFights();
@@ -243,6 +310,8 @@ int main(int Words, char** Word)
 	std::printf("%d provinces with a coast; a landing seen on %d of them, %d at the flag of those who hold it, %d beside an army that only stands by; none on: %s\n", Coasts, Seen, AtFlag, StandsBy, Without.substr(0, 700).c_str());
 	std::printf("%.1f boats and %.1f men and tanks each, %d boats struck; from the water to those who hold it %.0f, %.0f, %.0f metres (a tenth, half, nine tenths); ground %.0f to %.0f units wide\n", double(Boats) / std::max(Seen, 1), double(Men) / std::max(Seen, 1), Struck,
 		Middle(Stands, 0.1), Middle(Stands, 0.5), Middle(Stands, 0.9), Middle(Wides, 0.0) / U, Middle(Wides, 1.0) / U);
+	std::printf("a destroyer off %d of them, %.0f to %.0f metres off the beach (half under %.0f), her guns %.0f to %.0f degrees off her bows, %.0f shots (half of them), %.2f of the way to the picture's edge; none off: %s\n", Escorts, Middle(Offshore, 0.0),
+		Middle(Offshore, 1.0), Middle(Offshore, 0.5), Middle(Bearings, 0.0), Middle(Bearings, 1.0), Middle(Shots, 0.5), Middle(Edges, 1.0), Unescorted.substr(0, 1200).c_str());
 	std::printf("the fastest %.1f m a second (half the landings under %.1f); handed on to the march %.1f m from the middle of them, at most %.1f\n", Middle(Fastest, 1.0), Middle(Fastest, 0.5), Middle(HandOver, 0.5), Middle(HandOver, 1.0));
 	std::printf("men and tanks were seen in the water %lld times, at most %.1f m from their boats\n", static_cast<long long>(InWater), Farthest);
 	std::printf("set out in %.1f ms, at most %.1f; moved in %.2f ms; drawn with at most %.0f puffs; at most %d sounds\n", Middle(StageMs, 0.5), Middle(StageMs, 1.0), Middle(MoveMs, 0.5), MostLumps, MostHeard);
