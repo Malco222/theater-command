@@ -242,6 +242,12 @@ namespace
 		// raids", so release 2's list turns it on (Release2Ship.cpp); -TheaterAirNoRuleNight turns it off for a run.
 		// The campaign reads it (AAirBattle::CampaignLiveOn(TEXT("night"))); it is never sent to the land rules.)
 		{ TEXT("flyNight"), TEXT("Fly night raids yourself"), TEXT("On a bombing raid by night, FLY IT YOURSELF takes you into the dark over the city: searchlights sweep for your bombers, colored flares fall on the target, and you choose which flares to bomb on and when to corkscrew. Off: your crews fly every night raid."), TEXT("TheaterAirNoRuleNight"), false, TEXT("TheaterAirRuleNight") },
+		// (release 2, strikes on ships: Brian, 24 November 2026, "i want every air battle playable". FLY IT YOURSELF on the raid
+		// card of a strike on a fleet at sea, anywhere: until 26 December 2026 the 3D had the enemy's ships over Pearl Harbor's
+		// and Midway's stages only, and the rules offered neither from the campaign. The open sea is AAirStage's "sea"
+		// (AIR-SCENE.md item 215); a raid on a harbour only where there is a stage to moor its ships at. The rules are told of
+		// it by TC.airKinds. The campaign reads it (AAirBattle::CampaignLiveOn(TEXT("fleet"))); it is never sent to the land rules.)
+		{ TEXT("flyShips"), TEXT("Fly strikes on ships yourself"), TEXT("On a strike on an enemy fleet at sea, or on Pearl Harbor or Midway, FLY IT YOURSELF takes you over the ships: your dive bombers and torpedo planes go in through their guns, and every ship you see go down is gone from the enemy's fleet. Off: your crews fly every strike on ships."), TEXT("TheaterAirNoRuleShips"), false, TEXT("TheaterAirRuleShips") },
 		// (Bomber nose art, release 2: the modeller's 200 paintings on the American bombers in the air battles, Brian, 25
 		// November 2026 01:30Z, "american only". Looks only: nothing in the battle reads it. Off until the Mac holds 45 fps
 		// with it and the art director has passed it, then this row flips to on in one line; -TheaterAirNoseArt turns it
@@ -1115,7 +1121,7 @@ bool FLandLive::Start(const FString& InKey, int32 InSeed, const FString& InMe, b
 		if (RuleKey.StartsWith(TEXT("fly"), ESearchCase::CaseSensitive) || RuleKey.Equals(TEXT("noseArt"), ESearchCase::CaseSensitive) || RuleKey.Equals(TEXT("unitColours"), ESearchCase::CaseSensitive)
 			|| RuleKey.Equals(TEXT("b17Fine"), ESearchCase::CaseSensitive) || RuleKey.Equals(TEXT("airRealPace"), ESearchCase::CaseSensitive))
 		{
-			continue; // (the air battles' own switches, on the same card: flyLive, flyFightView, flyRoughAir, flyRoam, flyTroops, flyNight, flyDefend, flySteadyEye, flyBoxKeep, flyTightBox, flyBoxClose, flyStragFall, flyEscortOver, flyBombRun, flyBombEye, flyBombBreak, flyRaidClock, flyCityBurns, flyGroundFire, flySharpTown, flyFineShips, flyDeckCrew, flyCrewStations, flyHoldFight, flyShipStruck, flyShipFilm, flyGrandTrails, flyHighRaid, flyGrandOpen, flyFullRaid, flyBailFilm, flyFarPaint, flyShipGuns, flyClashFilm, flyCrashFilm, flyShipGunsTurn, flyShipSideGuns, flyShipGunsOut, flyHullSea, noseArt, unitColours, b17Fine, airRealPace and those to come; the campaign and the air battle read them, the land rules never do)
+			continue; // (the air battles' own switches, on the same card: flyLive, flyFightView, flyRoughAir, flyRoam, flyTroops, flyNight, flyShips, flyDefend, flySteadyEye, flyBoxKeep, flyTightBox, flyBoxClose, flyStragFall, flyEscortOver, flyBombRun, flyBombEye, flyBombBreak, flyRaidClock, flyCityBurns, flyGroundFire, flySharpTown, flyFineShips, flyDeckCrew, flyCrewStations, flyHoldFight, flyShipStruck, flyShipFilm, flyGrandTrails, flyHighRaid, flyGrandOpen, flyFullRaid, flyBailFilm, flyFarPaint, flyShipGuns, flyClashFilm, flyCrashFilm, flyShipGunsTurn, flyShipSideGuns, flyShipGunsOut, flyHullSea, noseArt, unitColours, b17Fine, airRealPace and those to come; the campaign and the air battle read them, the land rules never do)
 		}
 		bool bOn = RuleDrawn(R) && RuleNow(LandRuleTable[R].Key); // (a row not drawn on the card is off: RuleDrawn)
 		if (bOn && RuleKey.Equals(TEXT("crossing"), ESearchCase::CaseSensitive) && !KnocksDown())

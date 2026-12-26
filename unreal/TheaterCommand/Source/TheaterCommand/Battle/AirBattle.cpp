@@ -2601,6 +2601,18 @@ void AAirBattle::Raise()
 	if (!S.Board.StageKey.empty())
 	{
 		Stage = GetWorld()->SpawnActor<AAirStage>(FVector::ZeroVector, FRotator::ZeroRotator);
+		if (Stage && S.Board.StageKey == "sea")
+		{
+			// (AIR-SCENE.md item 215: a fleet anywhere at sea, under the sun of its own latitude and month at half past noon, as
+			// over a raid with no stage; never lower than Pearl Harbor's, 18 degrees, nor higher than Midway's, 68: the two
+			// suns this water has been painted under)
+			double X = 0.0, Y = 0.0, Z = 0.0;
+			AirLand::SunAt(std::isfinite(S.Board.Latitude) ? S.Board.Latitude : 45.0, S.Board.Month + 1, 12.5, S.Board.NorthX, S.Board.NorthY, X, Y, Z);
+			const double Bearing = FMath::RadiansToDegrees(FMath::Atan2(X, Y)), Height = FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(Z, -1.0, 1.0)));
+			Stage->SetOpenSun(Bearing, FMath::Clamp(Height, 18.0, 68.0));
+			UE_LOG(LogTheater, Display, TEXT("Air battle: a strike on a fleet at sea (\"Fly strikes on ships yourself\", flyShips): the open sea, latitude %.1f, the sun %.0f degrees up."),
+				S.Board.Latitude, FMath::Clamp(Height, 18.0, 68.0));
+		}
 		if (Stage && Stage->Raise(AirParts::Wide(S.Board.StageKey), FVector2D(S.Board.StageAimX, S.Board.StageAimY), S.Board.StageTurn,
 			FVector2D(S.Board.TargetX, S.Board.TargetY), UnitsPerMetre, GroundFx ? GroundFx.Get() : Effects.Get()))
 		{
@@ -10328,6 +10340,7 @@ void AAirBattle::Draw(double Real)
 	HomeDrawn(WithClimb); // (the row "flyHomeField": the field's other fighters, while it is shown; else nothing)
 	const std::vector<AirShow::PlaneOut>& Drawn = WithClimb.empty() ? S.Show.Planes() : WithClimb;
 	NearRoomFor(Drawn, EyeAt);
+	const bool bNoField = S.Board.StageKey == "sea"; // (item 215: land fighters wait on a far shore that is not drawn, so nor are they)
 	for (const AirShow::PlaneOut& P : Drawn)
 	{
 		Seen.Add(P.Key);
@@ -10372,7 +10385,7 @@ void AAirBattle::Draw(double Real)
 			S.VapourKeys.push_back(P.Key);
 		}
 		TObjectPtr<UProceduralMeshComponent>* Have = Planes.Find(P.Key);
-		if (!P.bShown)
+		if (!P.bShown || (bNoField && P.bOnGround))
 		{
 			if (Have && *Have)
 			{

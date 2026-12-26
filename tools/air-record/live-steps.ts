@@ -20,13 +20,15 @@ const from = Number(process.argv[4] ?? 0), to = Number(process.argv[5] ?? 1e9);
 const START = { view: 'grand', human: process.argv[6] ?? 'GER', from: Number(process.argv[7] ?? 33), seed: Number(process.argv[8] ?? 11) };
 
 TC.start(START);
+// (the kinds behind their own switches: raids on troops, by night, on ships)
+if (kind !== 'bomb' && kind !== 'superiority') TC.airKinds([kind]);
 const g = loadGame(TC.save().text)!;
 let pick: { target: number; ids: number[]; name: string } | null = null;
 for (const t of raidTargets(g, kind, START.human)) {
   const p = planRaid(g, kind, t.id, undefined, START.human);
   if (!p.picked?.length) continue;
   const look = TC.airLook(kind, t.id, p.picked);
-  if (look.ticket && look.ticket.def.forces.length > 0) { pick = { target: t.id, ids: p.picked, name: g.regions[t.id].name }; break; }
+  if (look.ticket && look.ticket.def.forces.length > 0) { pick = { target: t.id, ids: p.picked, name: p.place }; break; }
 }
 if (!pick) throw new Error(`no ${kind} raid the field takes`);
 

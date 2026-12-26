@@ -1290,6 +1290,8 @@ private:
 	/** Hedge cutters: the point on a hedge (a hedgerow, a lane's bank, a garden's) within Reach of (X, Y) where a gap would
 	 * be cut; false none so near. */
 	bool HedgeNear(double X, double Y, double Reach, double& OutX, double& OutY) const;
+	/** Cover an enemy could lie in, near enough to a point for FIRE ON's search of it: a wood, houses or a hedge. */
+	bool CoverNear(double X, double Y) const;
 	/** Smoke on call: those in hand with smoke lay it from (X0, Y0) to (X1, Y1). */
 	void GiveSmoke(double X0, double Y0, double X1, double Y1);
 

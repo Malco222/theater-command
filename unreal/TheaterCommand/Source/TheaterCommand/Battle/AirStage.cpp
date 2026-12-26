@@ -1198,8 +1198,36 @@ void AAirStage::SmokeFeet(int32 Id, double Near, TArray<FVector>& Out) const
 // ---------------------------------------------------------------------------------------------------------------
 // The stage's file.
 
+void AAirStage::SetOpenSun(double Bearing, double Height)
+{
+	SunAzimuth = Bearing;
+	SunElevation = FMath::Clamp(Height, 2.0, 89.0);
+}
+
 bool AAirStage::ReadStage(const FString& Key)
 {
+	if (Key == TEXT("sea"))
+	{
+		// (AIR-SCENE.md item 215: the open sea, no file. Its one mesh is a point a thousand kilometres off, so Raise leaves
+		// its land out as past LandReach, just as it does Midway's for the strike on the carriers; the sun is SetOpenSun's)
+		Palette.Reset();
+		PaletteNames.Reset();
+		Parts.Reset();
+		FMeshPart& Shore = Parts.AddDefaulted_GetRef();
+		Shore.Name = TEXT("the nearest shore");
+		Shore.Points.Add(FVector(1.0e6, 0.0, 0.0));
+		Shore.Paints.Add(0);
+		Tanks.Reset();
+		Hangars.Reset();
+		Palms.Reset();
+		Yard.Reset();
+		Land.reset();
+		Runways.Reset();
+		GridCols = GridRows = 0;
+		GridZ.Reset();
+		TestBook.Reset();
+		return true;
+	}
 	const FString Path = FPaths::ProjectContentDir() / TEXT("Data") / TEXT("Stages") / (Key + TEXT(".json"));
 	FString Text;
 	TSharedPtr<FJsonObject> File;

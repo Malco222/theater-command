@@ -425,9 +425,25 @@ namespace
 	}
 }
 
+/** ALL QUIET is no word while the guns fire (the land testers, 26 December 2026). */
+void Guns()
+{
+	LandFeed::Recording Rec = Field();
+	View(Rec, 10.0, { Unit(1, 0), Unit(3, 0), Unit(11, 1), Unit(12, 1) });
+	Check(!LandMoments::Book::OnlyGuns(Rec, 10.5), "nobody fires");
+	View(Rec, 11.0, { Unit(1, 0, "steady", 11), Unit(3, 0), Unit(11, 1), Unit(12, 1) });
+	Check(!LandMoments::Book::OnlyGuns(Rec, 11.5), "the infantry alone");
+	View(Rec, 12.0, { Unit(1, 0), Unit(3, 0, "steady", 11), Unit(11, 1), Unit(12, 1) });
+	Check(!LandMoments::Book::OnlyGuns(Rec, 11.5) && LandMoments::Book::OnlyGuns(Rec, 12.5), "his artillery, from when it fires on");
+	View(Rec, 13.0, { Unit(1, 0), Unit(3, 0), Unit(11, 1), Unit(12, 1) });
+	Check(LandMoments::Book::OnlyGuns(Rec, 13.5), "between two salvos as well");
+	Check(!LandMoments::Book::OnlyGuns(Rec, 60.0), "not long after");
+}
+
 int main(int Argc, char** Argv)
 {
 	ByHand();
+	Guns();
 	Stopped();
 	Quick();
 	for (int K = 1; K < Argc; ++K)
