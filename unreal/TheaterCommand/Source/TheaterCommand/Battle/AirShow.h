@@ -2469,6 +2469,7 @@ namespace AirShow
 		 * that speed (a second); Across and AcrossPull the same across; up, SlotCloseMost and SlotPull. */
 		Vec PlaceWant(Craft& C, const Vec& Mid, double Face, const Vec& Want, bool bStrag, double Ahead, double AheadPull, double Across, double AcrossPull, double Dt, Vec& ToVel);
 		Vec GroupVelocity(int GroupId) const;
+		Vec PathVelocity(int GroupId) const; // (as the views have it, the battle's own height with it)
 		Cmd Steer(const Craft& C, const Vec& To, const Vec& ToVel, double Gain, double SpeedLow, double SpeedHigh) const;
 		Cmd Toward(const Craft& C, const Vec& To, double Speed) const;
 		double ClimbMost(const Craft& C) const;
@@ -2602,6 +2603,7 @@ namespace AirShow
 		 * reaches that high, so her band is kept until the design director rules (NOTES.md). */
 		static void TrueBand(const Group& G, double& In, double& From);
 		std::map<int, double> DrawnOver; // a torpedo group's height drawn over the ground or the sea
+		std::map<int, double> DrawnRate; // and how fast it is changing, metres an air second (GroupVelocity)
 		std::set<int> Fought;          // torpedo groups whose fight has begun
 		std::map<int, double> DroppedAt; // the air time a torpedo group's drop began
 		double DrawnAt = -1.0;

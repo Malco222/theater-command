@@ -408,6 +408,60 @@ namespace AirField
 					Crown({ A + Out2 * std::cos(Way), R + Out2 * std::sin(Way), High * (0.34 + 0.26 * Unit(K0, K, Seed ^ 0x53)) }, 0.40 * High, 0.50 * Wide, Leaf, false, std::max(3, Sides - 2), Key * 31u + static_cast<uint64_t>(K));
 				}
 			}
+			/** A far tree, cheap: its crown's mass down to the ground, no underside and no lumps: a ring at the ground, one at
+			 * its shoulder and its top, three faces a side (a fir a cone, one a side). For woods seen only from afar and from
+			 * over them (Build: deep forest past 1,200 m). */
+			void Tuft(double A, double R, double High, double Wide, const Ink& Leaf, Growth Kind, int Sides, uint64_t Key)
+			{
+				struct Ring { double Up, Out; };
+				const Ring Leafy[3] = { { 0.0, 0.78 }, { 0.60, 0.94 }, { 1.0, 0.0 } };
+				const Ring Fir[2] = { { 0.0, 1.0 }, { 1.0, 0.0 } };
+				const bool bPointed = Kind == Growth::Fir, bBare = Kind == Growth::Bare;
+				const Ring* Shape = bPointed ? Fir : Leafy;
+				const int Rings = bPointed ? 2 : 3;
+				const Ink Paint = bBare ? Bright(Leaf, 0.8) : Leaf;
+				const double Tall = High * (bBare ? 0.84 : bPointed ? 1.0 : 0.94), Broad = Wide * (bBare ? 0.8 : 1.0);
+				const int64_t K0 = static_cast<int64_t>(Key);
+				const double Turn = 2.0 * Pi * Unit(K0, 1, Seed), Tone = 0.80 + 0.36 * Unit(K0, 2, Seed);
+				int Last[12] = {};
+				V3 LastAt[12];
+				Sides = std::clamp(Sides, 3, 12);
+				const V3 Foot{ A, R, 0.0 }, Heart = Foot + V3{ 0.0, 0.0, Tall * (bPointed ? 0.2 : 0.35) };
+				for (int J = 0; J < Rings; ++J)
+				{
+					const bool bTop = J == Rings - 1;
+					int Here[12] = {};
+					V3 At[12];
+					for (int K = 0; K < (bTop ? 1 : Sides); ++K)
+					{
+						const double Lump = 0.62 + 0.76 * Unit(K0 * 16 + K, J, Seed ^ 0x7E);
+						const double Way = Turn + 2.0 * Pi * (K + 0.5 * (J % 2)) / Sides, Out2 = Shape[J].Out * Broad * Lump;
+						At[K] = Foot + V3{ Out2 * std::cos(Way), Out2 * std::sin(Way), Tall * (Shape[J].Up + (J > 0 && !bTop ? 0.16 * (Lump - 1.0) : 0.0)) };
+						Here[K] = Point(At[K], ((At[K] - Heart).Unit() + V3{ 0.0, 0.0, 0.7 }).Unit(), Bright(Paint, Tone * (0.46 + 0.60 * Shape[J].Up) * (0.82 + 0.36 * Lump)));
+					}
+					if (J > 0)
+					{
+						for (int K = 0; K < Sides; ++K)
+						{
+							const int N = (K + 1) % Sides;
+							if (bTop)
+							{
+								Wind(Last[K], Last[N], Here[0], LastAt[K], LastAt[N], At[0], (LastAt[K] + LastAt[N]) * 0.5 - Heart);
+								continue;
+							}
+							// (the rings are turned half a side from each other)
+							const int M = J % 2 ? K : N, O = J % 2 ? (K + Sides - 1) % Sides : K;
+							Wind(Last[K], Last[N], Here[M], LastAt[K], LastAt[N], At[M], (LastAt[K] + LastAt[N]) * 0.5 - Heart);
+							Wind(Last[K], Here[O], Here[M], LastAt[K], At[O], At[M], (At[O] + At[M]) * 0.5 - Heart);
+						}
+					}
+					for (int K = 0; K < Sides; ++K)
+					{
+						Last[K] = Here[K];
+						LastAt[K] = At[K];
+					}
+				}
+			}
 			/** A coconut palm: a thin leaning stem, and its fronds arching out and down. */
 			void Palm(double A, double R, double High, uint64_t Key)
 			{
@@ -1116,9 +1170,21 @@ namespace AirField
 				++Out.Houses;
 			}
 		}
-		// Trees: one to a cell, near its middle, tall in a wood and low in a hedge.
+		// Trees: one to a cell, near its middle, tall in a wood and low in a hedge. Every cell's tree first (Saplings), then
+		// as many of them as a field may stand (Steps).
 		const double Far = 2100.0;
 		const int CellsHalf = static_cast<int>(Far / Cell);
+		struct Sapling
+		{
+			int64_t GI = 0, GJ = 0;
+			double X = 0.0, Y = 0.0, A = 0.0, R = 0.0, Off = 0.0, High = 0.0;
+			Ink Leaf;
+			Builder::Growth Kind = Builder::Growth::Leafy;
+			bool bEdge = false;
+		};
+		std::vector<Sapling> Saplings;
+		const size_t CellsWide = static_cast<size_t>(2 * CellsHalf + 1);
+		std::vector<uint8_t> Wooded(CellsWide * CellsWide, 0);
 		for (int J = -CellsHalf; J <= CellsHalf; ++J)
 		{
 			for (int I = -CellsHalf; I <= CellsHalf; ++I)
@@ -1127,9 +1193,6 @@ namespace AirField
 				double Off = 0.0;
 				const double CX = (static_cast<double>(GI) + 0.5) * Cell, CY = (static_cast<double>(GJ) + 0.5) * Cell;
 				if (!Seen(CX, CY, Off) || Off > Far) continue;
-				// (far off, one tree in two, each wider)
-				const bool bSparse = Off > 1200.0;
-				if (bSparse && ((GI ^ GJ) & 1)) continue;
 				const double X = CX + (Unit(GI, GJ, B.Seed ^ 60) - 0.5) * 0.7 * Cell, Y = CY + (Unit(GI, GJ, B.Seed ^ 61) - 0.5) * 0.7 * Cell;
 				int TI = 0, TJ = 0;
 				if (!TexelOf(X, Y, TI, TJ)) continue;
@@ -1159,15 +1222,114 @@ namespace AirField
 				ToField(S, X, Y, A, R);
 				if (Bounds(S, A, R) < 4.0) continue;
 				const uint8_t* C = Rgba + Best * 4;
-				const Ink Leaf{ static_cast<double>(C[0]), static_cast<double>(C[1]), static_cast<double>(C[2]) };
-				const bool bFir = Leaf.G > Leaf.R + 6.0 && Leaf.G < 78.0;
-				const Builder::Growth Kind = bFir ? Builder::Growth::Fir : Leaf.G > Leaf.R + 3.0 ? Builder::Growth::Leafy : Builder::Growth::Bare;
+				Sapling T;
+				T.GI = GI;
+				T.GJ = GJ;
+				T.X = CX;
+				T.Y = CY;
+				T.A = A;
+				T.R = R;
+				T.Off = Off;
+				T.Leaf = Ink{ static_cast<double>(C[0]), static_cast<double>(C[1]), static_cast<double>(C[2]) };
+				const bool bFir = T.Leaf.G > T.Leaf.R + 6.0 && T.Leaf.G < 78.0;
+				T.Kind = bFir ? Builder::Growth::Fir : T.Leaf.G > T.Leaf.R + 3.0 ? Builder::Growth::Leafy : Builder::Growth::Bare;
 				const double Wood = static_cast<double>(Leafy) / std::max(1, Asked), Any = Unit(GI, GJ, B.Seed ^ 62);
-				const double High = Wood > 0.55 ? 10.5 + 8.5 * Any + (bFir ? 2.5 : 0.0) : 4.5 + 7.5 * Any * Any;
-				const double Broad = (bFir ? 0.21 : 0.36) * High * (bSparse ? 1.45 : 1.0) + 0.6;
-				B.Tree(A, R, High, Broad, Leaf, Kind, Off < 700.0 ? 7 : Off < 1200.0 ? 5 : 4, static_cast<uint64_t>(GI) * 73856093ull ^ static_cast<uint64_t>(GJ) * 19349663ull);
-				++Out.Trees;
+				T.High = Wood > 0.55 ? 10.5 + 8.5 * Any + (bFir ? 2.5 : 0.0) : 4.5 + 7.5 * Any * Any;
+				Saplings.push_back(T);
+				Wooded[static_cast<size_t>(J + CellsHalf) * CellsWide + static_cast<size_t>(I + CellsHalf)] = 1;
 			}
+		}
+		// How they stand, by how far off the eye: every cell's tree to 1,200 m, seven-sided to 700 m and five-sided beyond;
+		// past that one cell in two, four-sided, its crown wider. So every field had them, and has them still wherever its
+		// trees are no more than a field may stand (TreeFacesMost). In deep forest they are more: under the fighters'
+		// sweep over Luxembourg the woods stood 21,216 trees in 881,107 faces, twice air_field_test's 420,000;
+		// 33,580 of the 38,006 cells lay past 1,200 m, and the 4,451 trees nearer were 262,624 faces of it.
+		// There the trees inside a wood are made cheaper, the first step of Steps that fits, and those at its edge toward
+		// the eye (bEdge: bare ground within EdgeCells cells that way) stand as ever: from the take-off's height a wood
+		// 1 km off is its front rows and, over them, the tops of the rest. Inside, past 1,200 m, each is its crown's mass
+		// alone (Builder::Tuft, 12 faces for 50, a fir 4 for 20); then from 700 to 1,200 m (bMid) they stand as the far
+		// ones always did, one cell in two and four-sided; then the far ones one cell in four, in eight, in sixteen, each
+		// crown as much wider as closes the wood over the cells left bare. By lot besides (Kept under 1) only if the
+		// last step is still over. (That field: the second step, 294,351 faces of trees.)
+		constexpr int EdgeCells = 4;
+		for (Sapling& T : Saplings)
+		{
+			if (T.Off < 700.0) continue;
+			const double TowardX = (S.EyeX - T.X) / T.Off, TowardY = (S.EyeY - T.Y) / T.Off;
+			for (int K = 1; K <= EdgeCells && !T.bEdge; ++K)
+			{
+				const int64_t CI = static_cast<int64_t>(std::floor((T.X + TowardX * Cell * K) / Cell)) - static_cast<int64_t>(std::floor(S.EyeX / Cell)) + CellsHalf;
+				const int64_t CJ = static_cast<int64_t>(std::floor((T.Y + TowardY * Cell * K) / Cell)) - static_cast<int64_t>(std::floor(S.EyeY / Cell)) + CellsHalf;
+				T.bEdge = CI < 0 || CJ < 0 || CI >= static_cast<int64_t>(CellsWide) || CJ >= static_cast<int64_t>(CellsWide)
+					|| !Wooded[static_cast<size_t>(CJ) * CellsWide + static_cast<size_t>(CI)];
+			}
+		}
+		struct Thinning
+		{
+			/** Inside a far wood: 0 as ever, else Tufts, one cell in two (1), four (2), eight (3), sixteen (4). */
+			int Far;
+			bool bMid;
+		};
+		static constexpr Thinning Steps[] = { { 0, false }, { 1, false }, { 1, true }, { 2, true }, { 3, true }, { 4, true } };
+		static constexpr double Wider[] = { 1.0, 1.45, 2.0, 2.7, 3.7 };
+		struct Standing
+		{
+			int Thinned, Sides;
+			bool bPlain;
+		};
+		auto How = [](const Sapling& T, const Thinning& By)
+		{
+			if (T.Off < 700.0) return Standing{ 0, 7, false };
+			if (T.Off < 1200.0) return By.bMid && !T.bEdge ? Standing{ 1, 4, false } : Standing{ 0, 5, false };
+			if (!(T.Off > 1200.0)) return Standing{ 0, 4, false };
+			return By.Far > 0 && !T.bEdge ? Standing{ By.Far, 4, true } : Standing{ 1, 4, false };
+		};
+		auto Stands = [](const Sapling& T, int Thinned)
+		{
+			const bool bBothEven = !((T.GI | T.GJ) & 1);
+			return Thinned == 0 || (Thinned == 1 ? !((T.GI ^ T.GJ) & 1) : Thinned == 2 ? bBothEven : Thinned == 3 ? bBothEven && !(((T.GI >> 1) ^ (T.GJ >> 1)) & 1) : !((T.GI | T.GJ) & 3));
+		};
+		auto FacesOf = [](Builder::Growth Kind, const Standing& As)
+		{
+			// (Builder::Tree: a crown is five faces a side, a lump's crown two sides fewer, a spray of twigs three faces;
+			// Builder::Tuft: three faces a side, a fir one)
+			if (As.bPlain) return Kind == Builder::Growth::Fir ? As.Sides : 3 * As.Sides;
+			const int Lumps = As.Sides >= 6 ? 4 : As.Sides >= 5 ? 3 : 2, Small = std::max(3, As.Sides - 2);
+			return Kind == Builder::Growth::Fir ? 5 * As.Sides : Kind == Builder::Growth::Bare ? 5 * Small + 3 * (Lumps + 2) : 5 * As.Sides + Lumps * 5 * Small;
+		};
+		auto FacesBy = [&](const Thinning& By, bool bPlainOnly)
+		{
+			size_t Sum = 0;
+			for (const Sapling& T : Saplings)
+			{
+				const Standing As = How(T, By);
+				if (Stands(T, As.Thinned) && (!bPlainOnly || As.bPlain)) Sum += static_cast<size_t>(FacesOf(T.Kind, As));
+			}
+			return Sum;
+		};
+		Thinning By = Steps[0];
+		for (const Thinning& Try : Steps)
+		{
+			By = Try;
+			if (FacesBy(Try, false) <= TreeFacesMost) break;
+		}
+		double Kept = 1.0;
+		if (const size_t All = FacesBy(By, false); All > TreeFacesMost)
+		{
+			const size_t Plain = FacesBy(By, true), Rest = All - Plain;
+			Kept = Plain > 0 && TreeFacesMost > Rest ? static_cast<double>(TreeFacesMost - Rest) / static_cast<double>(Plain) : 0.0;
+		}
+		for (const Sapling& T : Saplings)
+		{
+			const Standing As = How(T, By);
+			if (!Stands(T, As.Thinned)) continue;
+			if (Kept < 1.0 && As.bPlain && Unit(T.GI, T.GJ, B.Seed ^ 64) >= Kept) continue;
+			const bool bFir = T.Kind == Builder::Growth::Fir;
+			const double Broad = (bFir ? 0.21 : 0.36) * T.High * Wider[As.Thinned] + 0.6;
+			const uint64_t Key = static_cast<uint64_t>(T.GI) * 73856093ull ^ static_cast<uint64_t>(T.GJ) * 19349663ull;
+			if (As.bPlain) B.Tuft(T.A, T.R, T.High, Broad, T.Leaf, T.Kind, As.Sides, Key);
+			else B.Tree(T.A, T.R, T.High, Broad, T.Leaf, T.Kind, As.Sides, Key);
+			++Out.Trees;
 		}
 		// (a few on the field itself: round the huts and the watch office)
 		for (int K = 0; K < 54; ++K)

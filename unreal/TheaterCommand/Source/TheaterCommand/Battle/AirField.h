@@ -102,6 +102,9 @@ namespace AirField
 	/** Its hard ground's share of a point (0 grass, 1 hard) as it is painted at a picture's step T, for the test. */
 	double Hard(const Site& S, double Ahead, double Aside, double T);
 
+	/** The most faces the country's trees round a field may have: past it Build thins its far woods (deep forest). */
+	inline constexpr size_t TreeFacesMost = 340000;
+
 	/** The runway: from Ahead RunwayFrom to RunwayTo, RunwayWide across, its middle RunwayAside to the right. */
 	inline constexpr double RunwayFrom = -500.0, RunwayTo = 1500.0, RunwayWide = 60.0, RunwayAside = 12.0;
 }
