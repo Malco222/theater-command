@@ -198,7 +198,7 @@ import { setWingByDate, wingByDateOn } from '../../../src/campaign/carriers';
 import { orderCarrierStrikeFleet } from '../../../src/campaign/turn';
 import { galeLine, galeSeas, heavySeasOn, setHeavySeas } from '../../../src/campaign/heavyseas';
 import { setVoyageLog, voyageLines, voyageOn } from '../../../src/campaign/voyage';
-import { ownWaterOn, sailorsOn, seaNightsOn, seaOrdersOn, setOwnWater, setSailors, setSeaNights, setSeaOrders } from '../../../src/battle/sea/ticket';
+import { ownWaterOn, sailorsOn, seaGunsOn, seaNightsOn, seaOrdersOn, setOwnWater, setSailors, setSeaGuns, setSeaNights, setSeaOrders } from '../../../src/battle/sea/ticket';
 import { bomberOf, fighterOf } from '../../../src/battle/air/doctrine';
 import { PLANS, whyNoTechPlans } from '../../../src/campaign/plans';
 import { oddsWord } from '../../../src/campaign/seaplan';
@@ -1367,6 +1367,8 @@ function drawView(step = false) {
     seaOrders: seaOrdersOn(s),
     // (Release 2, night actions: battle/sea/ticket.ts) Whether some fleet actions are fought in the dark.
     seaNights: seaNightsOn(s),
+    // (Release 2, guns that are hit stay silent: battle/sea/ticket.ts) Whether a gun turret that is hit is out for good.
+    seaGuns: seaGunsOn(s),
     // (Release 2, mines.ts) Whether fleets can lay mines at sea, and the fields the player knows of: his side's and the enemy's he has found.
     seaMines: seaMinesOn(s),
     mines: minesSeen(s),
@@ -13098,6 +13100,16 @@ function act(action: string, region = -1, fought?: FoughtAir) {
       : on ? 'Night battles at sea work in the grand campaign only.' : 'Night battles at sea are off: every fleet action is fought by day.';
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'seagunsrule') {
+    // (Release 2, guns that are hit stay silent: battle/sea/ticket.ts) Switched in any month.
+    const on = part[1] === 'on';
+    setSeaGuns(s, on);
+    ok = true;
+    note = seaGunsOn(s)
+      ? 'Guns can be knocked out at sea: in fleet actions fought live, a gun turret that is hit never fires again in that battle, and a ship shoots only with the guns that still work and can turn far enough.'
+      : on ? 'Knocked-out guns work in the grand campaign only.' : 'Guns are no longer knocked out at sea: a ship that is hit shoots weaker, with all its guns.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'fleetshadow') {
     // (Release 2, shadow.ts) 'fleetshadow:<fleet>:<enemy fleet>' sets it to shadow that fleet; 'fleetshadow:<fleet>:off' ends it.
     const id = Number(part[1]);
@@ -15345,6 +15357,7 @@ Object.assign((globalThis as Record<string, unknown>).TC as object, offerCalls(g
 // act('ownwaterrule:on' / ':off').
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).seaOrders = (on: boolean) => { const s = game(); setSeaOrders(s, !!on); return { on: seaOrdersOn(s) }; };
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).seaNights = (on: boolean) => { const s = game(); setSeaNights(s, !!on); return { on: seaNightsOn(s) }; };
+((globalThis as Record<string, unknown>).TC as Record<string, unknown>).seaGuns = (on: boolean) => { const s = game(); setSeaGuns(s, !!on); return { on: seaGunsOn(s) }; };
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).ownWater = (on: boolean) => { const s = game(); setOwnWater(s, !!on); return { on: ownWaterOn(s) }; };
 // (Release 2: mines.ts, heavyseas.ts, shadow.ts) TC.seaMines(on), TC.heavySeas(on), TC.shadowRelay(on) at any time; the
 // options page uses act('seaminesrule:on' / 'heavyseasrule:on' / 'shadowrelayrule:on', or ':off').
@@ -15457,6 +15470,8 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   seaordersrule: (s) => { setSeaOrders(s, true); return seaOrdersOn(s); },
   // (Release 2, battle/sea/ticket.ts seaNightsOn: as the line above; the 3D's row is seanights.)
   seanightsrule: (s) => { setSeaNights(s, true); return seaNightsOn(s); },
+  // (Release 2, battle/sea/ticket.ts seaGunsOn: as the lines above; the 3D's row is seagunsout.)
+  seagunsrule: (s) => { setSeaGuns(s, true); return seaGunsOn(s); },
   // (Release 2, buildings.ts; Brian 9 December 2026: three ideas for a town's buildings, switched in any month, so an older war takes them too.)
   secondyardrule: (s) => { setYards(s, true); return yardsOn(s); },
   towntitlesrule: (s) => { setTitles(s, true); return titlesOn(s); },

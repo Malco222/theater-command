@@ -808,7 +808,7 @@ export function battleCalls(h: BattleHooks) {
     return {
       // (ownWater: on only where the ticket has it on, as the recorder writes it; off, the field is as before. By night the
       // desk hears of it here: the moon, whose radar finds the range, and how far star shell reaches)
-      field: { size: SEA.field.size, edge: SEA.field.edge, zoneName: ticket.place.zoneName, ...(ticket.place.ownWater ? { ownWater: true as const } : {}), ...(ticket.place.admiral ? { admiral: true as const } : {}), ...(look.night ? { night: look.night } : {}) },
+      field: { size: SEA.field.size, edge: SEA.field.edge, zoneName: ticket.place.zoneName, ...(ticket.place.ownWater ? { ownWater: true as const } : {}), ...(ticket.place.admiral ? { admiral: true as const } : {}), ...(ticket.place.gunsOut ? { gunsOut: true as const } : {}), ...(look.night ? { night: look.night } : {}) },
       head: seaHead(ticket, ses.me), look, view: viewOut(ses, sim.view(ses.me)),
     };
   }

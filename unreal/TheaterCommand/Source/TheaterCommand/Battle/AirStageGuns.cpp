@@ -1,7 +1,8 @@
 #include "Battle/AirStage.h"
 
+#include "Battle/AirStageGunsTurn.h"
 #include "Battle/ShipFineMesh.h"
-#include "Battle/ShipGunMounts.h"
+#include "Battle/ShipGunReach.h"
 
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/World.h"
@@ -12,7 +13,9 @@
 // ---------------------------------------------------------------------------------------------------------------------
 // The light guns on the finer ships' models that turn after the aircraft they fire at (rows seagunsturn and
 // flyShipGunsTurn; Battle/ShipGunMounts has how each is laid, Battle/ShipGunPlaces which gun fires which stream). The owner,
-// 25 December 2026: "how about the machine gun fire from the ships".
+// 25 December 2026: "how about the machine gun fire from the ships". And the guns of her second battery, along her sides (rows
+// seasideguns and flyShipSideGuns; the owner, 26 December 2026: "make sure all cannons can move around and shoot in a realistic
+// range of motion"): Battle/ShipSideGuns has what each fires at, and the same pieces draw them.
 //
 // A ship's near form keeps the pieces of every such gun last among her hull's triangles (FShipFineStore::GunsApart), and her
 // hull is drawn whole until one of them moves. Then that gun's pieces, what turns and what lifts besides, are drawn as two of
@@ -26,25 +29,19 @@ namespace AirStageGuns
 	constexpr double Reach = 300.0;
 	/** The most drawn as pieces of their own, those on their way home with them. */
 	constexpr int32 MostOut = 32;
+	/** The same three of the guns along her sides, which are a good deal bigger and seen from farther off. */
+	constexpr int32 SidesMost = 14, SidesOut = 16;
+	constexpr double SidesReach = 1500.0;
 	/** Which may is looked at again so often (seconds, on the wall's clock: a hull's drawing is made anew when they change). */
 	constexpr double ChooseEvery = 0.25;
 	/** A step of the battle's clock longer than this is a leap: the guns are swung on that far and no farther. */
 	constexpr double LongestStep = 3.0;
 }
 
-struct AAirStage::FGunsTurn
+bool AAirStage::FGunsTurn::AnyMay(bool bSides) const
 {
-	struct FGun
-	{
-		ShipGunMounts::Lay Lay;
-		int32 Place = -1;    // its place among her light guns (ShipGunPlaces), or -1: her model has no such socket
-		bool bMay = false;   // it may turn (TurnGuns' choice)
-		TObjectPtr<UShipFineComponent> Base = nullptr, Barrels = nullptr; // what it is drawn with; none: part of her hull
-	};
-	TSharedPtr<ShipGunMounts::File, ESPMode::ThreadSafe> File;
-	TArray<FGun> Guns; // as File's mounts
-	int32 Out = 0;     // how many have pieces of their own
-};
+	return Guns.ContainsByPredicate([bSides](const FGun& Gun) { return Gun.bMay && Gun.bSide == bSides; });
+}
 
 void AAirStage::SetGunsTurn(bool bOn)
 {
@@ -54,6 +51,8 @@ void AAirStage::SetGunsTurn(bool bOn)
 		Pair.Value.GunsTurn.Reset();
 	}
 	bGunsTurn = bOn && FineShips.IsValid();
+	bSideGuns = false;
+	SideShots.Reset();
 	GunsTurnedAt = GunsChosenAt = -1.0;
 }
 
@@ -62,7 +61,7 @@ void AAirStage::GunsMayTurnOn(std::vector<int>& Out) const
 	Out.clear();
 	for (const TPair<int32, FShip>& Pair : Ships)
 	{
-		if (Pair.Value.GunsTurn.IsValid() && Pair.Value.GunsTurn->Guns.ContainsByPredicate([](const FGunsTurn::FGun& Gun) { return Gun.bMay; }))
+		if (Pair.Value.GunsTurn.IsValid() && Pair.Value.GunsTurn->AnyMay(false))
 		{
 			Out.push_back(Pair.Key);
 		}
@@ -79,13 +78,14 @@ void AAirStage::LayTurningGuns(FShip& Ship)
 	}
 	const TSharedPtr<FGunsTurn> Hers = MakeShared<FGunsTurn>();
 	Hers->File = File;
-	Hers->Guns.SetNum(static_cast<int32>(File->Mounts.size()));
+	Hers->Guns.SetNum(static_cast<int32>(File->Many()));
 	const std::vector<ShipGunPlaces::Place>& Places = LightGunsOf(Ship).Places();
 	for (int32 K = 0; K < Hers->Guns.Num(); ++K)
 	{
-		for (size_t G = 0; G < Places.size(); ++G)
+		Hers->Guns[K].bSide = !Hers->Of(K).Gun.empty();
+		for (size_t G = 0; !Hers->Guns[K].bSide && G < Places.size(); ++G)
 		{
-			if (Places[G].N == File->Mounts[static_cast<size_t>(K)].N)
+			if (Places[G].N == Hers->Of(K).N)
 			{
 				Hers->Guns[K].Place = static_cast<int32>(G);
 			}
@@ -116,14 +116,18 @@ void AAirStage::FoldGuns(FShip& Ship)
 		{
 			LightGunsOf(Ship).SetTurns(static_cast<size_t>(Gun.Place), nullptr);
 		}
-		Gun.Lay = ShipGunMounts::Lay();
+		if (!Gun.Lay.bOut) // (one that was hit stands as it came to rest whenever she is seen near again)
+		{
+			Gun.Lay = ShipGunMounts::Lay();
+		}
+		Gun.Side = ShipSideGuns::Gun();
 		Gun.bMay = false;
 	}
-	if (Ship.GunsTurn->Out > 0 && Ship.FineHull)
+	if (Ship.GunsTurn->Out + Ship.GunsTurn->SidesOut > 0 && Ship.FineHull)
 	{
 		Ship.FineHull->LeavePieces(TArray<int32>());
 	}
-	Ship.GunsTurn->Out = 0;
+	Ship.GunsTurn->Out = Ship.GunsTurn->SidesOut = 0;
 }
 
 void AAirStage::DropGunPieces()
@@ -156,7 +160,7 @@ void AAirStage::TurnGuns(double Now)
 	const double U = UnitsPerMetre, Wall = FPlatformTime::Seconds();
 
 	// Which may turn: those near the eye, on a ship whole and in her near form. A ship that leaves it gives up her pieces at once.
-	int32 Out = 0;
+	int32 Out = 0, SidesOut = 0;
 	for (TPair<int32, FShip>& Pair : Ships)
 	{
 		FShip& Ship = Pair.Value;
@@ -166,17 +170,18 @@ void AAirStage::TurnGuns(double Now)
 		}
 		const bool bNear = Ship.FineHull && Ship.Hull && !Ship.bGone && !Ship.bHidden && Ship.FineForm == ShipFineCore::Form::Near
 			&& UShipFineComponent::PiecesOf(Ship.FineHull->Shape()) == 2 * Ship.GunsTurn->Guns.Num();
-		if (!bNear && (Ship.GunsTurn->Out > 0 || Ship.GunsTurn->Guns.ContainsByPredicate([](const FGunsTurn::FGun& Gun) { return Gun.bMay; })))
+		if (!bNear && (Ship.GunsTurn->Out + Ship.GunsTurn->SidesOut > 0 || Ship.GunsTurn->AnyMay(false) || Ship.GunsTurn->AnyMay(true)))
 		{
 			FoldGuns(Ship);
 		}
 		Out += Ship.GunsTurn->Out;
+		SidesOut += Ship.GunsTurn->SidesOut;
 	}
 	const bool bChoose = GunsChosenAt < 0.0 || Wall < GunsChosenAt || Wall - GunsChosenAt >= AirStageGuns::ChooseEvery || bFineAtOnce;
 	if (bChoose)
 	{
 		GunsChosenAt = Wall;
-		std::vector<ShipGunMounts::Near> Around;
+		std::vector<ShipGunMounts::Near> Around, Beside; // (her light guns, and those along her sides)
 		TArray<TPair<FShip*, int32>> Whose;
 		for (TPair<int32, FShip>& Pair : Ships)
 		{
@@ -187,16 +192,17 @@ void AAirStage::TurnGuns(double Now)
 				continue;
 			}
 			const FTransform Frame = Ship.Hull->GetComponentTransform();
-			if (FVector::Dist(Frame.GetLocation(), Eye) > (AirStageGuns::Reach * 1.2 + Ship.Long * 0.6) * U)
+			if (FVector::Dist(Frame.GetLocation(), Eye) > ((bSideGuns ? AirStageGuns::SidesReach : AirStageGuns::Reach) * 1.2 + Ship.Long * 0.6) * U)
 			{
 				continue; // (none of hers is near)
 			}
 			for (int32 K = 0; K < Ship.GunsTurn->Guns.Num(); ++K)
 			{
-				const ShipGunMounts::Mount& Of = Ship.GunsTurn->File->Mounts[static_cast<size_t>(K)];
-				if (Ship.GunsTurn->Guns[K].Place >= 0)
+				const ShipGunMounts::Mount& Of = Ship.GunsTurn->Of(K);
+				const bool bSide = Ship.GunsTurn->Guns[K].bSide;
+				if (bSide ? bSideGuns : Ship.GunsTurn->Guns[K].Place >= 0)
 				{
-					ShipGunMounts::Near& One = Around.emplace_back();
+					ShipGunMounts::Near& One = (bSide ? Beside : Around).emplace_back();
 					One.Key = Whose.Emplace(&Ship, K);
 					One.Away = FVector::Dist(Frame.TransformPosition(FVector(-Of.Fore, -Of.Right, Of.Up) * U), Eye) / U;
 					One.bNow = Ship.GunsTurn->Guns[K].bMay;
@@ -204,10 +210,14 @@ void AAirStage::TurnGuns(double Now)
 			}
 		}
 		ShipGunMounts::Choose(Around, AirStageGuns::Most, AirStageGuns::Reach);
+		ShipGunMounts::Choose(Beside, AirStageGuns::SidesMost, AirStageGuns::SidesReach);
 		TSet<int32> May;
-		for (const ShipGunMounts::Near& One : Around)
+		for (const std::vector<ShipGunMounts::Near>* Chosen : { &Around, &Beside })
 		{
-			May.Add(One.Key);
+			for (const ShipGunMounts::Near& One : *Chosen)
+			{
+				May.Add(One.Key);
+			}
 		}
 		for (int32 Key = 0; Key < Whose.Num(); ++Key)
 		{
@@ -216,7 +226,10 @@ void AAirStage::TurnGuns(double Now)
 			if (Gun.bMay != May.Contains(Key))
 			{
 				Gun.bMay = !Gun.bMay;
-				LightGunsOf(Ship).SetTurns(static_cast<size_t>(Gun.Place), Gun.bMay ? &Ship.GunsTurn->File->Mounts[static_cast<size_t>(Whose[Key].Value)] : nullptr);
+				if (!Gun.bSide)
+				{
+					LightGunsOf(Ship).SetTurns(static_cast<size_t>(Gun.Place), Gun.bMay ? &Ship.GunsTurn->Of(Whose[Key].Value) : nullptr);
+				}
 			}
 		}
 	}
@@ -233,11 +246,16 @@ void AAirStage::TurnGuns(double Now)
 		for (int32 K = 0; K < Hers.Guns.Num(); ++K)
 		{
 			FGunsTurn::FGun& Gun = Hers.Guns[K];
-			const ShipGunMounts::Mount& Of = Hers.File->Mounts[static_cast<size_t>(K)];
-			if (Gun.Lay.bAway && !Gun.Base && bChoose && Gun.bMay && Out < AirStageGuns::MostOut)
+			const ShipGunMounts::Mount& Of = Hers.Of(K);
+			const bool bFires = Gun.bSide && Gun.bMay && ServeSideGun(Ship, K, Now);
+			if (Gun.Lay.bAway && !Gun.Base && bChoose && Gun.bMay && (Gun.bSide ? SidesOut < AirStageGuns::SidesOut : Out < AirStageGuns::MostOut))
 			{
+				if (Gun.bSide)
+				{
+					ShipGunMounts::Settle(Gun.Lay, Of); // (it has been laid on her all along, while she was too far off for it to be seen)
+				}
 				PartGun(Ship, K);
-				++Out;
+				++(Gun.bSide ? SidesOut : Out);
 				bOther = true;
 			}
 			if (!Gun.Base)
@@ -249,7 +267,8 @@ void AAirStage::TurnGuns(double Now)
 				Gun.Lay.ToldAt = FMath::Min(Gun.Lay.ToldAt, Now - ShipGunMounts::IdleS - 1.0); // (nobody follows with it any more: it is swung home)
 			}
 			ShipGunMounts::Move(Gun.Lay, Of, Took, Now);
-			if (!Gun.Lay.bAway && bChoose)
+			// (one that was hit is not swung home: too far off to be told from the others, she is drawn whole again)
+			if ((!Gun.Lay.bAway || (Gun.Lay.bOut && !Gun.bMay)) && bChoose)
 			{
 				for (TObjectPtr<UShipFineComponent>* Piece : { &Gun.Base, &Gun.Barrels })
 				{
@@ -258,12 +277,16 @@ void AAirStage::TurnGuns(double Now)
 					GunPiecesFree.Add(Piece->Get());
 					*Piece = nullptr;
 				}
-				--Hers.Out;
-				--Out;
+				--(Gun.bSide ? Hers.SidesOut : Hers.Out);
+				--(Gun.bSide ? SidesOut : Out);
 				bOther = true;
 				continue;
 			}
 			LayGun(Ship, K);
+			if (bFires)
+			{
+				SideGunFires(Ship, K);
+			}
 		}
 		if (bOther)
 		{
@@ -294,7 +317,7 @@ void AAirStage::PartGun(FShip& Ship, int32 K)
 		Taken->SetVisibility(true);
 		*Piece = Taken;
 	}
-	++Ship.GunsTurn->Out;
+	++(Gun.bSide ? Ship.GunsTurn->SidesOut : Ship.GunsTurn->Out);
 }
 
 void AAirStage::LayGun(FShip& Ship, int32 K)
@@ -302,7 +325,7 @@ void AAirStage::LayGun(FShip& Ship, int32 K)
 	FGunsTurn::FGun& Gun = Ship.GunsTurn->Guns[K];
 	for (const bool bGuns : { false, true })
 	{
-		const ShipGunMounts::Stance Stands = ShipGunMounts::Stands(Gun.Lay, Ship.GunsTurn->File->Mounts[static_cast<size_t>(K)], bGuns);
+		const ShipGunMounts::Stance Stands = ShipGunMounts::Stands(Gun.Lay, Ship.GunsTurn->Of(K), bGuns);
 		(bGuns ? Gun.Barrels : Gun.Base)->SetRelativeLocationAndRotation(FVector(Stands.X, Stands.Y, Stands.Z) * UnitsPerMetre, FQuat(Stands.QX, Stands.QY, Stands.QZ, Stands.QW));
 	}
 }
@@ -319,6 +342,19 @@ void AAirStage::LeaveGuns(FShip& Ship)
 		}
 	}
 	Ship.FineHull->LeavePieces(Left);
+}
+
+void AAirStage::LightGunStands(FShip& Ship, int32 Place)
+{
+	// (it is drawn knocked aside where she is near enough for her guns to turn; farther off it only fires no more)
+	for (int32 K = 0; K < Ship.GunsTurn->Guns.Num(); ++K)
+	{
+		FGunsTurn::FGun& Gun = Ship.GunsTurn->Guns[K];
+		if (Gun.Place == Place)
+		{
+			ShipGunMounts::PutOut(Gun.Lay, Ship.GunsTurn->Of(K), ShipGunReach::Chance(Ship.Given.Id, Place, 3));
+		}
+	}
 }
 
 bool AAirStage::GunsCanTurn(const FShip& Ship) const
@@ -359,9 +395,9 @@ void AAirStage::GunsAreOn(int32 Id, const TArray<TPair<int32, FVector>>& Aims, d
 		for (int32 K = 0; K < Hers.Guns.Num(); ++K)
 		{
 			FGunsTurn::FGun& Gun = Hers.Guns[K];
-			const ShipGunMounts::Mount& Of = Hers.File->Mounts[static_cast<size_t>(K)];
+			const ShipGunMounts::Mount& Of = Hers.Of(K);
 			// (the first is the one the camera goes to: it turns whatever else is out)
-			if (Of.N != Aims[I].Key || Gun.Place < 0 || Gun.Base || (Out >= AirStageGuns::MostOut && I > 0))
+			if (Of.N != Aims[I].Key || Gun.Place < 0 || Gun.Base || Gun.Lay.bOut || (Out >= AirStageGuns::MostOut && I > 0))
 			{
 				continue;
 			}
@@ -404,6 +440,7 @@ int32 AAirStage::PickLightGun(int32 Id, FShip& Ship, int32 Stream, double Now, b
 	const int32 Gun = Guns.Of(Stream / 2, -Row.X / Fit.X, -Row.Y / Fit.Y, -Way.X, -Way.Y, Now, Way.Z, bFires);
 	if (Gun < 0)
 	{
+		OutHolds = Gun == ShipGunPlaces::Ship::Silent; // (SetGunsOut: the gun it had is out)
 		return 0;
 	}
 	const ShipGunPlaces::Place& At = Guns.Places()[static_cast<size_t>(Gun)];
@@ -454,8 +491,8 @@ bool AAirStage::LightGunPose(int32 Id, int32 N, double& OutTurn, double& OutRais
 	}
 	for (int32 K = 0; K < Ship->GunsTurn->Guns.Num(); ++K)
 	{
-		const ShipGunMounts::Mount& Of = Ship->GunsTurn->File->Mounts[static_cast<size_t>(K)];
-		if (Of.N == N && Ship->GunsTurn->Guns[K].Base)
+		const ShipGunMounts::Mount& Of = Ship->GunsTurn->Of(K);
+		if (Of.N == N && !Ship->GunsTurn->Guns[K].bSide && Ship->GunsTurn->Guns[K].Base)
 		{
 			OutTurn = Ship->GunsTurn->Guns[K].Lay.Turn;
 			OutRaise = Ship->GunsTurn->Guns[K].Lay.Raise;

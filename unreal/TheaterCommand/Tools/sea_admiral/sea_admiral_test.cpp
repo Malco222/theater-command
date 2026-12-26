@@ -152,6 +152,8 @@ namespace
 		bool bEvading = false;
 		/** (by night: nobody of the other side makes her out; she holds her fire) */
 		bool bUnseen = false, bSilent = false;
+		/** (guns that stay out once hit: how many turrets she has, and how many are out; 0 not said) */
+		int Turrets = 0, Out = 0;
 	};
 
 	struct Made
@@ -167,6 +169,14 @@ namespace
 		bool bNight = false, bSighted = false, bHidden = true, bMet = false, bInReach = false;
 		int StarIn = 0;
 
+		static std::string Silenced(const Ship& S)
+		{
+			if (!S.Turrets) return std::string();
+			std::string Which;
+			for (int K = 0; K < S.Out; ++K) Which += (K ? "," : "") + std::to_string(K);
+			return ",\"turrets\":{\"of\":" + std::to_string(S.Turrets) + ",\"fore\":" + std::to_string(S.Turrets / 2) + ",\"out\":[" + Which + "]}";
+		}
+
 		std::string Text() const
 		{
 			const std::string Them = Me == "att" ? "def" : "att";
@@ -178,8 +188,8 @@ namespace
 				char B[640];
 				std::snprintf(B, sizeof B,
 					"%s{\"id\":%d,\"side\":\"%s\",\"kind\":\"%s\",\"name\":\"%s\",\"x\":%.1f,\"y\":%.1f,\"face\":%.3f,\"str\":%.3f,\"mor\":1,\"state\":\"%s\",\"figures0\":%d,\"figures\":%d,\"speed\":11,\"engaged\":%d,"
-					"\"extra\":{\"cls\":\"%s\",\"ships0\":%d,\"ships\":%d,\"speed\":\"%s\"%s%s}}",
-					U.empty() ? "" : ",", S.Id, S.bHis ? Me.c_str() : Them.c_str(), S.Cls, S.Name.c_str(), S.X, S.Y, S.bHis ? 0.0 : 3.1416, S.Str, S.State.c_str(), S.Ships0, S.Ships, S.Foe, S.Cls, S.Ships0, S.Ships, S.Gait.c_str(), S.bUnseen ? ",\"unseen\":true" : "", S.bSilent ? ",\"holdsFire\":true" : "");
+					"\"extra\":{\"cls\":\"%s\",\"ships0\":%d,\"ships\":%d,\"speed\":\"%s\"%s%s%s}}",
+					U.empty() ? "" : ",", S.Id, S.bHis ? Me.c_str() : Them.c_str(), S.Cls, S.Name.c_str(), S.X, S.Y, S.bHis ? 0.0 : 3.1416, S.Str, S.State.c_str(), S.Ships0, S.Ships, S.Foe, S.Cls, S.Ships0, S.Ships, S.Gait.c_str(), S.bUnseen ? ",\"unseen\":true" : "", S.bSilent ? ",\"holdsFire\":true" : "", Silenced(S).c_str());
 				U += B;
 				Add(C, "\"" + S.Name + (S.Ships < S.Ships0 ? " \xC2\xB7 " + std::to_string(S.Ships) + " of " + std::to_string(S.Ships0) : std::string()) + "\"");
 				if (!S.Order.empty()) Add(O, S.Order);
@@ -1462,6 +1472,34 @@ namespace
 	}
 
 	/** BROADSIDE (B) and the dodge (T), against a stand-in for the rules' answers (Made::Obey). */
+	/** Guns that stay out once hit: her card says how many of her turrets are left, and the pointer says it in words. */
+	void SilencedTurrets()
+	{
+		std::printf("Turrets that are out\n");
+		double X = 0.0, Y = 0.0;
+		Table A(true, "att", true);
+		A.Key("Space");
+		A.M.bQuiet = false;
+		A.Give();
+		const std::string Whole = Written(A.Frame());
+		A.M.Of(1).Turrets = 4;
+		A.Give(0.0);
+		Check(Written(A.Frame()) == Whole, "a ship with all her turrets says nothing of them");
+		const auto Point = [&](int Out) {
+			A.M.Of(1).Out = Out;
+			A.Give(0.1);
+			CardOf(A.S.D, A.S.Wide(), A.S.High(), A.M.Of(1).Name, X, Y);
+			A.Frame();
+			return Written(A.Frame());
+		};
+		const std::string One = Point(1), Three = Point(3), All = Point(4);
+		Check(One.find("3 of 4 gun turrets left") != std::string::npos, "one of four out: three of four are left, at the pointer");
+		Check(Three.find("1 of 4 gun turrets left") != std::string::npos, "three out: one is left");
+		Check(All.find("no gun turret left") != std::string::npos && All.find("guns can fire") == std::string::npos, "all out: none is left, and nothing is said of guns that could fire");
+		A.M.Of(1).State = "gone";
+		Check(Point(4).find("gun turret") == std::string::npos, "nor of a ship that is lost");
+	}
+
 	void AdmiralsOrders()
 	{
 		std::printf("Broadside and the dodge\n");
@@ -2555,6 +2593,7 @@ int main(int N, char** V)
 			FirstMinute();
 			WhoseShip();
 			AdmiralsOrders();
+			SilencedTurrets();
 			InTheDark();
 			TrueAdvice();
 			Tips();

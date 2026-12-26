@@ -33,14 +33,14 @@ const BIG: Practice[] = [
 ];
 const ALL = [...PRACTICE, ...BIG];
 
-/** 'admiral': with the admiral's orders on (the ticket's place.admiral, sea.json orders), as his war has them. 'night': in the dark
+/** 'admiral': with the admiral's orders on (the ticket's place.admiral, sea.json orders) and guns that stay out once hit (place.gunsOut), as his war has them. 'night': in the dark
  *  (place.night) besides: an odd seed has no moon and radar for the attacker, an even one half a moon and none. */
 export function open(which: number, seed: number, me: Side, admiral = false, night = false): { sim: SeaSim; t: SeaTicket } {
   const p = ALL[which];
   if (!p) throw new Error(`no practice ${which}`);
   const t = practiceTicket(p, seed, me);
   for (const s of ['att', 'def'] as Side[]) t[s].adj = ADJ[t[s].nat] ?? t[s].nat;
-  if (admiral || night) t.place.admiral = true;
+  if (admiral || night) { t.place.admiral = true; t.place.gunsOut = true; }
   if (night) t.place.night = seed % 2 ? { moon: { lit: 0.5, up: -10, from: 90 }, radar: { att: true } } : { moon: { lit: 0.5, up: 35, from: 90 } };
   return { sim: new SeaSim(t), t };
 }

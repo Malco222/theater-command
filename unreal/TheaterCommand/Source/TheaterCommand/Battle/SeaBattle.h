@@ -519,6 +519,16 @@ private:
 	/** And those guns turn and lift after the aircraft they fire at (the same words; -TheaterSeaGunsTurn=1, only with bLightGuns and
 	 * the finer ships: AAirStage::SetGunsTurn, Battle/ShipGunMounts.h). Off: they lie as the model was built. */
 	bool bGunsTurn = false;
+	/** And every other gun of hers (26 December: "make sure all cannons can move around and shoot in a realistic range of motion";
+	 * -TheaterSeaSideGuns=1, only with bGunsTurn: AAirStage::SetSideGuns, Battle/ShipSideGuns.h): those along her sides turn to the
+	 * enemy ships on their own side and fire, and her heavy rounds at aircraft leave guns that are laid on them, a destroyer's her
+	 * main turrets. Off: they stand as the model was built, and those rounds leave her deck. */
+	bool bSideGuns = false;
+	/** (bSideGuns.) Tells the stage, before it moves the ships, whom each ship's side guns may fire at; and, after, flashes and
+	 * sounds the rounds they have fired and sends them on their way (SeaShow's SideRound). */
+	void TellSideGuns();
+	void PlaySideGuns();
+	double SideGunHeardAt = -100.0;
 	/** And her men (25 December: "What about soldiers on deck", "Should they be jumping off if going down?"; -TheaterSeaDeckCrew=1,
 	 * only with the finer ships: AAirStage::SetCrews, Battle/DECK-CREW.md): a living crew on every deck in place of the model's
 	 * still figures. Off: those figures, on the two nearest ships, and empty decks past them. */
@@ -632,6 +642,8 @@ private:
 	bool bTurrets = false;
 	void TrainTurrets(const SeaShow::ShipOut& Ship);
 	void FlashTurrets();
+	/** Whether ship Key is drawn with turrets of her own, which TrainTurrets lays. */
+	bool HasTurrets(int32 Key) const;
 	/** -TheaterSeaBroadside=1 (row "seabroadside"; the owner, 24 December 2026: "should they rock back a little bit"), only
 	 * with the filmed fire, whose smoke it is made of: a big gun's fireball turns into its own rolling smoke and beats the sea
 	 * under it white (battle-fx-sea-broadside.json), her turrets fire a few hundredths of a second apart and run back in their

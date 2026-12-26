@@ -1016,6 +1016,17 @@ namespace SeaAdmiral
 			B.Say(OnDesk + 4, Cx + 5.5, Y + 0.5, Key, 8, true, Dark, 0.5);
 		}
 
+		/** The gun turrets of a ship that has lost one or more, as a row of small squares: a full one still fires, an empty one is out. */
+		void Turrets(Brush& B, int L, double X, double Y, const Piece& P, double A)
+		{
+			const double Step = std::min(7.0, 34.0 / P.Turrets), One = Step - 2.0;
+			for (int K = 0; K < P.Turrets; ++K)
+			{
+				const bool bOut = K >= P.Turrets - P.TurretsOut;
+				B.Round(L, X + K * Step, Y, One, 4.0, 1.0, bOut ? Dark.At(0.7 * A) : Pale.At(A), bOut ? Alarm.At(0.9 * A) : Pale.At(0.0), bOut ? 1.0 : 0.0);
+			}
+		}
+
 		/** One piece's card in the tray. */
 		void ShipCard(Desk::Inner& I, Brush& B, const Piece& P, double Cx, double Y, double W, double H)
 		{
@@ -1026,7 +1037,8 @@ namespace SeaAdmiral
 			const Ink Hull0 = (bHand ? Gold : Cream).At(0.9 * A);
 			if (W >= 96.0)
 			{
-				Outline(B, OnDesk + 2, Cx + 7.0, Y + 19.0, 34.0, P.What, Hull0);
+				Outline(B, OnDesk + 2, Cx + 7.0, Y + (P.SaysTurrets() ? 17.5 : 19.0), 34.0, P.What, Hull0);
+				if (P.SaysTurrets()) Turrets(B, OnDesk + 2, Cx + 7.0, Y + H - 17.5, P, A);
 				bool bBad = false;
 				const char* State = Plight(P, I, bBad);
 				const bool bWideCard = W >= 118.0;

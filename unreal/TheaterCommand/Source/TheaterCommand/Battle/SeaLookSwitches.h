@@ -148,6 +148,9 @@ namespace SeaLookSwitches
 		{ "TheaterSeaGuns=", "0", "with Fire", "light guns", true },
 		// (and those guns turn to the aircraft they fire at, Battle/ShipGunMounts.h)
 		{ "TheaterSeaGunsTurn=", "0", "with Guns", "light guns", true },
+		// (and "make sure all cannons can move around and shoot in a realistic range of motion": the bigger guns along her sides turn
+		// and fire at the ships and the aircraft on their own side, Battle/ShipSideGuns.h)
+		{ "TheaterSeaSideGuns=", "0", "with GunsTurn", "light guns", true },
 		// (and "What about soldiers on deck", "Should they be jumping off if going down?": a living crew on her, Battle/ShipCrew)
 		{ "TheaterSeaDeckCrew=", "0", "with FineShips", "struck ships", true },
 		// (and "lets make the sailors look more detailed when up close": the film camera among those men, at a light gun that fires

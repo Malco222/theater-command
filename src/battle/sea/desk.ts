@@ -173,6 +173,8 @@ export function sceneField(t: SeaTicket, s: Pick<SeaSim, 'wind' | 'windSpeed'>, 
     ...(t.place.ownWater ? { ownWater: true as const } : {}),
     // And the admiral's orders (place.admiral), for the desk's buttons, tips and warnings.
     ...(t.place.admiral ? { admiral: true as const } : {}),
+    // And guns that are hit stay silent (place.gunsOut): the scene then goes by each ship's own turrets (view, extra.turrets).
+    ...(t.place.gunsOut ? { gunsOut: true as const } : {}),
     ...(t.place.night ? { night: nightField(t.place.night), light: nightLight(t.place.night) } : {}),
   };
 }

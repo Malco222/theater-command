@@ -195,6 +195,8 @@ namespace SeaAdmiral
 		P->CombUntil = X["combUntil"].Num(-1.0);
 		P->bSmoke = X["smoke"].Truth();
 		P->bSilent = X["holdsFire"].Truth();
+		P->Turrets = std::clamp(X["turrets"]["of"].Int(0), 0, 12);
+		P->TurretsOut = std::min(P->Turrets, X["turrets"]["out"].IsArray() ? static_cast<int>(X["turrets"]["out"].Count()) : 0);
 		if (!P->bMine && P->Live() && X["unseen"].Truth()) P->bSeen = false;
 	}
 
@@ -1892,7 +1894,8 @@ namespace SeaAdmiral
 		{
 			std::string S = "Our " + P->Called + Dot + Doing(*P);
 			if (!Hull0.empty()) S += Dot + Hull0;
-			if (const int Guns = GunsOf(*P); Guns > 0) S += Dot + std::string(Guns == 3 ? "all guns can fire" : Guns == 2 ? "most guns can fire" : "few guns can fire");
+			if (P->SaysTurrets()) S += Dot + (P->TurretsOut < P->Turrets ? std::to_string(P->Turrets - P->TurretsOut) + " of " + std::to_string(P->Turrets) + " gun turrets left" : std::string("no gun turret left"));
+			if (const int Guns = GunsOf(*P); Guns > 0 && !(P->SaysTurrets() && P->TurretsOut == P->Turrets)) S += Dot + std::string(Guns == 3 ? "all guns can fire" : Guns == 2 ? "most guns can fire" : "few guns can fire");
 			if (P->bStrike && P->Heeds())
 			{
 				const int In0 = static_cast<int>(std::ceil(P->StrikeIn / 60.0));
