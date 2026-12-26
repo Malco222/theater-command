@@ -128,4 +128,16 @@ describe('a landing his staff would not take', () => {
     w.lift = 5;
     expect(landingRow(g, true)!.tip).toContain('What would change that: more corps at Wales or stronger ones, or an enemy busy elsewhere. ');
   }, 60000);
+
+  it('keeps the press for troopships on the page while his purse holds less than one costs', () => {
+    const buy = (pp: number): Btn | undefined => {
+      const g = loadGame(TEXT)!;
+      g.nations.USA.pp = pp;
+      TC.load(saveGame(g));
+      return way().buttons.find((b) => b.label.startsWith('ORDER TROOPSHIPS'));
+    };
+    expect(buy(40)).toMatchObject({ label: 'ORDER TROOPSHIPS FOR 2 MORE CORPS', ok: true });
+    expect(buy(5)).toMatchObject({ label: 'ORDER TROOPSHIPS FOR 1 MORE CORPS', ok: false });
+    expect(buy(5)!.tip).toMatch(/^Troopships for one more corps a month cost [\d,]+, and your treasury holds [\d,]+ today\. Your ships carry three corps a month\.$/);
+  }, 60000);
 });

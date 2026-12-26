@@ -196,6 +196,17 @@ function wants(s: Game, w: WayOver): { key: string; act: string; label: string; 
   return out;
 }
 
+/**
+ * The troopships his plan is short of where his purse holds less than one costs: the press stands on the page and says
+ * so. (The second night of whole campaigns, 26 December 2026: America, June 1943, 40 corps at home, ships for three a
+ * month, all its money in new corps, and not a word on troopships on the page of its landing.)
+ */
+function tooDear(s: Game, w: WayOver): string {
+  const v = liftView(s, s.human!), short = Math.min(v.room, WAYOVER.force * (w.second ? 2 : 1) - v.lift - v.building.length), pp = s.nations[s.human!].pp;
+  const o = short > 0 ? arsenalOffers(s, -1).find((x) => x.key === 'ship:tp') : undefined;
+  return o?.poor ? `Troopships for one more corps a month cost ${money(o.cost)}, and your treasury holds ${money(Math.max(0, pp))} today. Your ships carry ${v.lift > 0 ? `${corpsN(v.lift)} a month` : 'nobody'}.` : '';
+}
+
 /** What a named crossing could use of his money, in a sentence; '' for nothing he can pay for now. */
 function couldUse(s: Game, w: WayOver): string {
   const all = wants(s, w);
@@ -243,6 +254,8 @@ function wayRow(s: Game, up: boolean, w: WayOver): PageRow {
     const more = w.second && !n ? unsent(s, w.second).length : 0;
     if (w.second && more) buttons.push({ label: 'GATHER A SECOND WAVE', act: 'moves:way:second', ok: up, tip: up ? `Orders ${corpsN(more)} to ${at(s, w.second.quay)}, to land at ${at(s, w.second.beach)} the month after the first wave.` : NOT_UP });
     for (const x of wants(s, w)) buttons.push({ label: x.label, act: x.act, ok: up, tip: up ? x.tip : NOT_UP });
+    const dear = tooDear(s, w);
+    if (dear) buttons.push({ label: 'ORDER TROOPSHIPS FOR 1 MORE CORPS', act: 'moves:way:ships:1', ok: false, tip: up ? dear : NOT_UP });
     buttons.push({ label: 'DROP THE PLAN', act: 'moves:way:drop', ok: up, tip: up ? 'Nothing more is prepared for this crossing. Corps on their way to the quay march on.' : NOT_UP });
   }
   if (there.length) buttons.push({ label: 'PICK UP THE ARMY', act: `goto:army:${w.quay}`, ok: true, tip: `Takes the army at ${q} in hand. Hold the pointer over ${at(s, w.beach)} for the landing's own card, and choose who goes.` });
