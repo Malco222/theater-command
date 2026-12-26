@@ -7,8 +7,8 @@
 # land_plan_test.cpp), and one on every coast of Europe and every second of the world's (Campaign/CampaignLandings.cpp, land_test.cpp).
 # Then whole wars, played by the game's own rules with the player idle (months.ts), whose months are watched as he would watch
 # them: the worst attack on him in each is seen being fought (tc.Map.TrueFightMonth, month_test.cpp). -Blind: by those he has
-# not seen coming; -Dim: by a flag seen from afar.
-# Under a minute once built; the wars are written once and again only when the rules change (most of a minute).
+# not seen coming; -Dim: by a flag seen from afar. Norway, Denmark and America see those come who land on them from the sea.
+# Under a minute once built; the wars are written once and again only when the rules change (about two minutes).
 # Usage: Tools/map_fight/run.sh
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -19,7 +19,7 @@ SRC="$ROOT/Source/TheaterCommand"
 
 mkdir -p "$OUT/now/cut" "$OUT/wars"
 # <nation>-<months>, with -far for the whole world
-WARS=(FRA-10 POL-3 SOV-34 GER-66 UK-24 CHN-16-far)
+WARS=(FRA-10 POL-3 SOV-34 GER-66 UK-24 CHN-16-far NOR-14 DEN-9 USA-36-far)
 "$ROOT/../../node_modules/.bin/esbuild" "$HERE/months.ts" --bundle --platform=node --format=esm --outfile="$OUT/wars/months.mjs" --log-level=warning
 RULES="$(cksum < "$OUT/wars/months.mjs" | tr ' ' '-')"
 WRITERS=()

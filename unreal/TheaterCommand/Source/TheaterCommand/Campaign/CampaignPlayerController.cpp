@@ -3352,6 +3352,8 @@ namespace
 	constexpr int32 FightTourStops = 2;
 	/** So much of the battle is over before the eye is there; so long it is seen; and so long its outcome stands to be read, the first of it still from close by. */
 	constexpr double FightSkips = 0.8, FightShows = 3.8, FightReads = 2.2, FightStays = 0.8;
+	/** An enemy's landing is seen for so much longer, its boats coming in (TheaterMapFight::LandLead); such a month has no other stop. */
+	constexpr double FightLands = 2.0;
 }
 
 bool ACampaignPlayerController::IsSmoothMonthStyle()
@@ -20984,9 +20986,10 @@ bool ACampaignPlayerController::WatchesFights() const
 		&& (!bScripted || RunHasFights());
 }
 
-bool ACampaignPlayerController::IsSeenAttack(const FStepArrow& Arrow)
+bool ACampaignPlayerController::IsSeenAttack(const FStepArrow& Arrow, const FCampaignView& After) const
 {
-	return Arrow.Kind == 1 && !Arrow.bAlly && Arrow.From != INDEX_NONE && Arrow.To != INDEX_NONE && Arrow.From != Arrow.To;
+	// (From nowhere that is known: a landing where the ground beside it says so, else troops that came out of nothing he can be shown.)
+	return Arrow.Kind == 1 && !Arrow.bAlly && Arrow.To != INDEX_NONE && Arrow.From != Arrow.To && (Arrow.From != INDEX_NONE || (Map.IsValid() && Map->ComesOverSea(Arrow, After)));
 }
 
 double ACampaignPlayerController::WeightOfAttack(const FStepArrow& Arrow)
@@ -21003,9 +21006,9 @@ bool ACampaignPlayerController::HoldWatchedFight(int32 StepIndex)
 		return false;
 	}
 	const FMonthStep& Step = Month.Steps[StepIndex];
-	TArray<FStepArrow> Attacks = Step.Arrows.FilterByPredicate([](const FStepArrow& Arrow) { return IsSeenAttack(Arrow); });
+	TArray<FStepArrow> Attacks = Step.Arrows.FilterByPredicate([this, &Step](const FStepArrow& Arrow) { return IsSeenAttack(Arrow, Step.View); });
 	Attacks.StableSort([](const FStepArrow& A, const FStepArrow& B) { return WeightOfAttack(A) > WeightOfAttack(B); });
-	// (one that nobody can be seen to make, over the sea or out of a fort, gives way to the next)
+	// (one that nobody can be seen to make, out of a fort or on a coast without a beach, gives way to the next)
 	int32 Seen = INDEX_NONE;
 	for (int32 K = 0; K < Attacks.Num() && K < 4 && Seen == INDEX_NONE; ++K)
 	{
@@ -21027,7 +21030,10 @@ bool ACampaignPlayerController::HoldWatchedFight(int32 StepIndex)
 	PlayWatchedAirAndSea(Step); // (what was flown and sailed meanwhile)
 	BattleMusicUntil = FPlatformTime::Seconds() + 9.0;
 	const FCampaignNation* Nation = Map->GetData().FindNation(Attacks[Seen].Nation);
-	Notify(FString::Printf(TEXT("%s attacks %s."), Nation ? *HeadThe(Nation->Name) : *Attacks[Seen].Nation, *Map->GetData().Regions[WatchFight.Region].Name), FightShows + 0.6);
+	bool bLands = false;
+	const double Shows = Map->FightSeconds(bLands);
+	const FString Who = Nation ? HeadThe(Nation->Name) : Attacks[Seen].Nation, Where = Map->GetData().Regions[WatchFight.Region].Name;
+	Notify(bLands ? FString::Printf(TEXT("%s lands at %s."), *Who, *Where) : FString::Printf(TEXT("%s attacks %s."), *Who, *Where), Shows + 0.6);
 	WatchNext = FPlatformTime::Seconds() + 30.0; // (the watch goes on once it is decided: TickWatchedFight)
 	return true;
 }
@@ -21149,6 +21155,7 @@ void ACampaignPlayerController::PickNearStops()
 		return;
 	}
 	// ---- (release 2, tc.Map.TrueFight) The worst attack on him in the month is seen being fought, and its stop is one of them.
+	bool bLands = false; // (an enemy's landing is a month's one stop: it takes its time)
 	if (WatchesFights())
 	{
 		double Worst = 0.0;
@@ -21156,15 +21163,16 @@ void ACampaignPlayerController::PickNearStops()
 		{
 			for (const FStepArrow& Arrow : Month.Steps[StepIndex].Arrows)
 			{
-				if (IsSeenAttack(Arrow) && WeightOfAttack(Arrow) > Worst)
+				if (IsSeenAttack(Arrow, Month.Steps[StepIndex].View) && WeightOfAttack(Arrow) > Worst)
 				{
 					Worst = WeightOfAttack(Arrow);
 					WatchFightDue = StepIndex;
+					bLands = Map->ComesOverSea(Arrow, Month.Steps[StepIndex].View);
 				}
 			}
 		}
 	}
-	const int32 Stops = WatchFightDue != INDEX_NONE ? FightTourStops : SmoothTourStops;
+	const int32 Stops = bLands ? 1 : WatchFightDue != INDEX_NONE ? FightTourStops : SmoothTourStops;
 	if (WatchFightDue != INDEX_NONE)
 	{
 		NearPicked.Add(WatchFightDue);
@@ -21217,7 +21225,7 @@ void ACampaignPlayerController::PickNearStops()
 	{
 		const FMonthStep& Step = Month.Steps[StepIndex];
 		const bool bOwnSky = (Step.bMine && Step.Raids.Num() > 0) || StepIndex == WatchFightDue; // (and a battle that is seen being fought keeps its seconds)
-		const double Seconds = StepIndex == WatchFightDue ? FightShows + FightReads : FMath::Max(NearStopPause(Step), SmoothStopLeast);
+		const double Seconds = StepIndex == WatchFightDue ? FightShows + (bLands ? FightLands : 0.0) + FightReads : FMath::Max(NearStopPause(Step), SmoothStopLeast);
 		Raw.Add(Seconds);
 		Kept.Add(bOwnSky);
 		if (bOwnSky)

@@ -442,11 +442,13 @@ bool ACampaignMapActor::StageFight(const FMapFightAsk& Ask)
 
 bool ACampaignMapActor::StageAttackOn(const FString& Human, const FStepArrow& Attack, const FCampaignView& After, double Skips)
 {
-	if (!Data.Regions.IsValidIndex(Attack.From) || !Data.Regions.IsValidIndex(Attack.To) || Attack.From == Attack.To)
+	const bool bOverSea = ComesOverSea(Attack, After);
+	if ((!Data.Regions.IsValidIndex(Attack.From) && !bOverSea) || !Data.Regions.IsValidIndex(Attack.To) || Attack.From == Attack.To)
 	{
 		return false;
 	}
 	FMapFightAsk Ask;
+	Ask.bLanding = bOverSea;
 	Ask.Region = Attack.To;
 	Ask.From = Attack.From;
 	Ask.Skips = Skips;
@@ -481,7 +483,7 @@ bool ACampaignMapActor::StageAttackOn(const FString& Human, const FStepArrow& At
 		}
 		for (const FViewCorps& Corps : Piece->GetCorps())
 		{
-			if (Corps.Region == Attack.From && Corps.Nation == Attack.Nation && !Corps.bReported)
+			if (!bOverSea && Corps.Region == Attack.From && Corps.Nation == Attack.Nation && !Corps.bReported)
 			{
 				const FViewCorps* Now = After.FindCorps(Corps.Id);
 				if (Now && Now->Region != Attack.From)
@@ -655,6 +657,13 @@ bool ACampaignMapActor::FightSeen(FVector& OutMiddle, double& OutWide) const
 	OutMiddle = BesideEye(Held->Middle);
 	OutWide = Held->Wide;
 	return true;
+}
+
+double ACampaignMapActor::FightSeconds(bool& bOutLanding) const
+{
+	const FTheaterFight* Held = HeldFight();
+	bOutLanding = Held && Held->Plan.Boats.size() > 0;
+	return Held ? FMath::Max(Held->Plan.HandsAt - Held->Skips, 0.0) : 0.0;
 }
 
 void ACampaignMapActor::TellFights(TMap<int32, FVector>& Before, TMap<int32, double>& FacedBefore, TSet<int32>& OutFromFight)

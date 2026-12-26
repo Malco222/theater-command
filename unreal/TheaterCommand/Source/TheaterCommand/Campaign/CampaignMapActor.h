@@ -486,6 +486,12 @@ public:
 	 * the war before it, After is the war as that country left it. CallOffFight takes the one not yet told off the table.
 	 */
 	bool StageAttackOn(const FString& Human, const FStepArrow& Attack, const FCampaignView& After, double Skips);
+	/** Whether such an attack can only have come from the sea: neither they nor anyone else at war with him held ground beside it, before or after, and none of them stood in it. */
+	bool ComesOverSea(const FStepArrow& Attack, const FCampaignView& After) const;
+	/** Whether two provinces that are neighbours lie on either side of a strait: Jutland and Zealand, Calabria and Sicily. */
+	bool AreAcrossWater(int32 One, int32 Other) const;
+	/** The one not yet told: how many seconds it is seen for, and whether it is a landing. */
+	double FightSeconds(bool& bOutLanding) const;
 	void CallOffFight();
 	bool IsFightDecided() const;
 	bool IsFightBegun() const; // its figures are there and it is being fought

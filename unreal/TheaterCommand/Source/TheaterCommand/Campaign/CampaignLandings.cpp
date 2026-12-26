@@ -93,6 +93,91 @@ bool ACampaignMapActor::TrueLandingsAsked()
 	return TrueFightAsked() && CVarTrueFightLanding.GetValueOnGameThread() != 0;
 }
 
+bool ACampaignMapActor::AreAcrossWater(int32 One, int32 Other) const
+{
+	if (!Data.Regions.IsValidIndex(One) || !Data.Regions.IsValidIndex(Other))
+	{
+		return false;
+	}
+	// (where their outlines come nearest to each other: they touch, or there is water between)
+	const TArray<TArray<FVector2D>>& Ours = Data.Regions[One].Polygons;
+	const TArray<TArray<FVector2D>>& Theirs = Data.Regions[Other].Polygons;
+	double Nearest = 1e30;
+	FVector2D Here(0.0, 0.0), There(0.0, 0.0);
+	for (const TArray<FVector2D>& Ring : Ours)
+	{
+		for (const FVector2D& Point : Ring)
+		{
+			for (const TArray<FVector2D>& Across : Theirs)
+			{
+				for (const FVector2D& Next : Across)
+				{
+					const double Off = FVector2D::DistSquared(Point, Next);
+					if (Off < Nearest)
+					{
+						Nearest = Off;
+						Here = Point;
+						There = Next;
+					}
+				}
+			}
+			if (Nearest < 1.0)
+			{
+				return false;
+			}
+		}
+	}
+	const FVector2D Mid = 0.5 * (Here + There);
+	if (GroundAt(Mid.X, Mid.Y) > 0.0f || Data.FindRegionAt(Mid.X, Mid.Y) != INDEX_NONE)
+	{
+		return false;
+	}
+	// (and no way round it: Holstein and Mecklenburg have a bay between them, and a road behind it)
+	TheaterMapArmies::FRoad Road;
+	FightWay(WorldToMap(ArmySpot(One, 0)), WorldToMap(ArmySpot(Other, 0)), Road);
+	return std::any_of(Road.Wet.begin(), Road.Wet.end(), [](uint8_t bWet) { return bWet != 0; });
+}
+
+bool ACampaignMapActor::ComesOverSea(const FStepArrow& Attack, const FCampaignView& After) const
+{
+	if (!TrueLandingsAsked() || !Data.Regions.IsValidIndex(Attack.To))
+	{
+		return false;
+	}
+	// (The rules name the province an attack came from, and for one that came from far away the one of its neighbours nearest to
+	// there, whoever holds it; for troops nobody had seen before, none. So the ground beside it says how they came.)
+	auto IsTheirs = [&](const FString& Holder)
+	{
+		if (Holder == Attack.Nation)
+		{
+			return true;
+		}
+		for (int32 K = 0; K + 1 < After.Wars.Num(); K += 2)
+		{
+			if ((After.Wars[K] == After.Human && After.Wars[K + 1] == Holder) || (After.Wars[K + 1] == After.Human && After.Wars[K] == Holder))
+			{
+				return true;
+			}
+		}
+		return false;
+	};
+	for (const int32 Beside : Data.Regions[Attack.To].Neighbors)
+	{
+		if (((CampHolders.IsValidIndex(Beside) && IsTheirs(CampHolders[Beside])) || (After.RegionHolder.IsValidIndex(Beside) && IsTheirs(After.RegionHolder[Beside]))) && !AreAcrossWater(Beside, Attack.To))
+		{
+			return false;
+		}
+	}
+	for (const AArmyPiece* Piece : Pieces)
+	{
+		if (Piece && Piece->IsArmy() && Piece->GetRegionId() == Attack.To && Piece->GetNationTag() == Attack.Nation)
+		{
+			return false; // (out of a town that was besieged)
+		}
+	}
+	return true;
+}
+
 bool ACampaignMapActor::StageLanding(const FMapFightAsk& Ask)
 {
 	THEATER_SPEED_SCOPE(StageLanding);
