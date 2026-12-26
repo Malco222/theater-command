@@ -88,7 +88,7 @@ public:
 	FRaidLook RaidLook;
 	FFightHeld FightHeld;
 	FFaceOff FaceOff;
-	TArray<int32> SentIn;
+	TArray<int32> SentIn, PickedCorps;
 	bool bNoHolding = false, bOwnFight = false, bScripted = false, bWatching = false, bMomentOn = false, bSmoothGlide = false, bPage = false;
 	bool bLeftHeld = false, bRightHeld = false, bDragging = false, bTurning = false;
 	double MomentGlideUntil = 0.0, BattleMusicUntil = 0.0, KeyShutAt = -1000.0;
@@ -102,6 +102,11 @@ public:
 	void EndRaidLook();
 	void EyeOnRaid();
 	bool HoldFight(int32 RegionId, bool bMarch, bool bStorm, bool bSally, const FAttackResult& Result);
+	void EyeToFight();
+	bool HoldsLandings() const;
+	static double ShareLost(const FString& Note, const TCHAR* After, double Unsaid);
+	bool HoldLanding(int32 RegionId, const FLandingResult& Result);
+	void TellLanding(int32 RegionId, const FLandingResult& Result, bool bSeen); // (hold_test.cpp's too)
 	void TickFightHeld();
 	void TellHeldFight(bool bAtOnce);
 	void TellFight(int32 RegionId, bool bMarch, bool bStorm, bool bSally, const FAttackResult& Result, bool bSeen); // (hold_test.cpp's: what it was told, and when)

@@ -29,6 +29,7 @@ struct FMapFightAsk
 	// ---- (another country's attack on the player, in the watch of the others' month: StageAttackOn)
 	int32 From = INDEX_NONE;               // they set out from this province even where no army of theirs was seen in it
 	double Skips = 0.0;                    // so many seconds of it are over as it is first seen, the eye on its way to it
+	bool bLanding = false;                 // they come from over the sea (StageLanding)
 };
 
 /** The troops of an army as they stand round their flag, lent by CampaignTrueArmies.cpp. */
@@ -77,6 +78,7 @@ struct FTheaterFight
 	TArray<int32> Fresh;       // corps of theirs nobody had seen before they came at him, until the map has been asked where they went
 	// Those who are attacked: where they stand, the way they look, and the piece they belong to where one is seen.
 	TWeakObjectPtr<AArmyPiece> Theirs;
+	TWeakObjectPtr<AArmyPiece> Inland; // (a landing) their army where it stands too far from the beach for its own men to be those who hold it
 	TArray<int32> TheirCorps;   // the corps of that piece, once they are beaten and until the map has been asked where they went
 	double TheyLeftAt = 1e9;    // when those of them who are left became the map's own again, on their way back
 	FString TheirTag;
@@ -95,6 +97,18 @@ struct FTheaterFight
 		bool bStruck = false;  // it was seen being hit: the smoke of that stands there when it is gone itself
 	};
 	TArray<FBody> Bodies; // one for each of the plan's figures
+
+	/** A landing craft: its hull, with its bow at the water's edge of its own model, and its ramp, hinged there. */
+	struct FCraft
+	{
+		TWeakObjectPtr<UProceduralMeshComponent> Hull, Ramp;
+		FVector At = FVector::ZeroVector, Front = FVector::ForwardVector; // its bow on the water, and the way it points
+		double Metre = 9.0, Pace = 0.0, Sea = 0.0, X = 0.0, Small = 1.0; // (Sea: how high the water stands there; X: how far along the way its bow is)
+		bool bShown = false;
+	};
+	TArray<FCraft> Boats; // one for each of the plan's boats
+	int32 BoatsMade = 0;
+	bool bAshoreHeard = false;
 
 	/** One of the tanks' shots, once it is fired: smoke stands where it was made, whoever made it drives on or is the map's own again. */
 	struct FFired
