@@ -355,6 +355,19 @@ export function roadTo(g: Game, nat: string, to: Region): { marches: number; nex
   return null;
 }
 
+/** So many provinces lost to an enemy, more than were won from it, in so many months: his is no front to march on a capital from. */
+const GIVING_WAY = { net: 4, months: 3 };
+/**
+ * (The newcomer's night of 26 December 2026: "The road to Moscow" was laid for Germany in the month after five provinces fell to
+ * the Soviet Union, Kiev among them, and 26 corps with them.) Whether his front against the holder of `r` is giving way: what
+ * changed hands between the two lately and stands so today.
+ */
+function givingWay(g: Game, nat: string, r: Region): boolean {
+  const lately = g.regions.filter((x) => x.since > g.turn - GIVING_WAY.months && x.prev);
+  const lost = lately.filter((x) => x.ctrl === r.ctrl && x.prev === nat).length, won = lately.filter((x) => x.ctrl === nat && x.prev === r.ctrl).length;
+  return lost - won >= GIVING_WAY.net;
+}
+
 /**
  * The capital to march on: a seat of government in the hands of a country he is at war with, `road.marches` marches
  * from his front or nearer, by a road whose first province lies on a stretch where he has a front already (as for a
@@ -374,7 +387,7 @@ function capitalFor(g: Game, nat: string, not: number, lean: number): number | n
       if (dist[j] >= 0 || !atWar(g, nat, x.ctrl)) continue;
       dist[j] = d;
       next.push(j);
-      if (seatOf(g, x) && (x.first ?? x.owner) !== nat && j !== not) found.push(x);
+      if (seatOf(g, x) && (x.first ?? x.owner) !== nat && j !== not && !givingWay(g, nat, x)) found.push(x);
     }
     ring = next;
   }
@@ -783,7 +796,7 @@ const countryAt = (g: Game, at: number): Nation | undefined => Object.values(g.n
  * beside: `front.length` provinces of his front or more lie beside theirs, or `front.share` of his field army stands
  * there. The largest front first.
  */
-function greatFronts(g: Game, nat: string): { foe: string; step: number }[] {
+function greatFronts(g: Game, nat: string): { foe: string; step: number; divs: number; len: number }[] {
   const foes = majorsOf(g).filter((m) => m !== nat && atWar(g, nat, m));
   if (!foes.length) return [];
   const all = Math.max(1, fieldDivisions(g, nat)), out: { foe: string; step: number; divs: number; len: number }[] = [];
@@ -810,8 +823,17 @@ function greatFronts(g: Game, nat: string): { foe: string; step: number }[] {
   return out.sort((a, b) => b.divs - a.divs || b.len - a.len || (a.foe < b.foe ? -1 : 1));
 }
 
-/** The first of those fronts that has opened since an aim was last laid: a war with a great power is told of once. */
-const newFront = (g: Game, nat: string): { foe: string; step: number } | undefined => greatFronts(g, nat).find((f) => g.flags[`aim:vs:${f.foe}`] !== 1);
+/**
+ * The first of those fronts that has opened since an aim was last laid: a war with a great power is told of once.
+ * (The newcomer's playtest, 26 December 2026: Germany, all its army on the Soviet border, and "Clear Poland", then "Clear
+ * Latvia" were set aside a month apart, "the war with the United Kingdom comes first": six divisions
+ * beside Gibraltar and in Libya.) One with a third of his divisions beside it, or fewer, that another front of his
+ * has, a longer one, is a side show until it grows.
+ */
+const newFront = (g: Game, nat: string): { foe: string; step: number } | undefined => {
+  const all = greatFronts(g, nat);
+  return all.find((f) => g.flags[`aim:vs:${f.foe}`] !== 1 && !all.some((x) => x.divs >= 3 * f.divs && x.len > f.len));
+};
 
 /**
  * Where the player stands today, and why a defence is one: `pressed` where home ground of his is in enemy hands or his

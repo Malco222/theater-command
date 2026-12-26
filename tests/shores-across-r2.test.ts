@@ -149,7 +149,7 @@ describe('an army with the enemy\'s shore across the water', () => {
     const g = britain(empty), x = shoresNow(g)!.shores.find((y) => g.regions[y.to].name === 'Nantes')!;
     expect(act(`strike:l${x.from}.${x.to}`).ok).toBe(true);
     const lead = (TC().endMonth() as { month: { lead: { headline: string; line: string } } }).month.lead;
-    expect([lead.headline, lead.line]).toEqual(['British troops land at Nantes from the sea', 'Your troops took the Loire bridges intact. Its factory now works for you.']);
+    expect([lead.headline, lead.line]).toEqual(['British troops land at Nantes from the sea', 'Your troops took the Loire bridges intact. Its factory now works for you. It opens a new front.']);
   }, 60000);
 
   // (The same night, America in August 1944: she had landed in Gascony with nobody there, and the month's card led with "The ring closes in Gascony".)

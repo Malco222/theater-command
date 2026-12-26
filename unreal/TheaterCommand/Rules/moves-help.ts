@@ -91,11 +91,13 @@ function helpFor(g: Game, me: string, x: HelpTown, seen: Uint8Array, idle: Reado
   if (!stays && h.region === g.nations[me].capital) return null;
   // (Nor with nobody in another town of the same list: Lingayen's corps for Manila, and Manila's for Lingayen. Nor in a goal town
   // with the enemy next door, though the corps that came to it made it safe enough to be off that list.)
-  if (!stays && x.near && (towns.some((t) => t.region === h.region) || x.leave?.includes(h.region))) return null;
+  // (The newcomer's night of 26 December 2026: nor some of the troops of a place on that list. The Somme was sent a corps, and
+  // the next button took one of its own to Limousin.)
+  if (x.near && (towns.some((t) => t.region === h.region) || (!stays && x.leave?.includes(h.region)))) return null;
   // (Find 45: help that could not break the ring, or that left its own place to the enemy, did a besieged town no good.)
   const ring = x.shut ? attackOutlook(g, [...go, ...others(g, me, to, go)], g.regions[x.region]) : null;
   if (x.shut && ((open && !stays) || (ring && chanceOf(ring) < FAIR))) return null;
-  const name = !keep ? h.name : go.length === 1 ? `${go[0].name} at ${r.name}` : `${inWords(go.length)} corps of ${h.name}`;
+  const name = !keep ? h.name : go.length === 1 ? `${go[0].name} at ${r.name}` : `${inWords(go.length)} corps of ${h.name.replace(/^.+ corps of /, '')}`;
   return { x, go, to, from: h.region, name, months: h.months, bare: stays ? '' : open ? 'open' : 'empty', past: !!h.past, keep, late: go.some((c) => !planMarch(g, c, to).now), ring };
 }
 

@@ -36,8 +36,11 @@ import { seaThreat, type SeaThreat } from './lastseat';
 import { standsFreed } from './liberation';
 import { farGround, planMarch, type GroundOf } from './marches';
 import { RES, willLost } from './resources';
+import { inWords } from './rifles';
+import { openRoadTo as roadTo } from './seat';
+import { GOAL_KEYS, goalOf, goalState } from './goals';
 import { SIEGE, besieged, besiegerOf, investedOn, ringClosed, siegeRules, siegeView, whyNotStorm } from './siege';
-import { townName } from './towns';
+import { townName, townSize } from './towns';
 import { noScript } from './noscript';
 import { PARLEY, claimShut } from './parley';
 import { vowKey } from './promised';
@@ -506,7 +509,7 @@ export function enemyWords(g: Game, region: number, by: string, viewer: string, 
 }
 
 /** An army of his that might come: his corps in the field of one province that can march (no forts, none inside a town, none on leave). */
-interface Helper { region: number; corps: Corps[]; fighters: Corps[]; hops: number }
+interface Helper { region: number; corps: Corps[]; fighters: Corps[]; hops: number; /** Some of the army there, for the rest stays (spared). */ part?: true }
 
 function helpers(g: Game, nat: string): Helper[] {
   const by = new Map<number, Corps[]>();
@@ -529,7 +532,7 @@ function helpers(g: Game, nat: string): Helper[] {
 function helperName(g: Game, nat: string, h: Helper): string {
   const r = g.regions[h.region];
   if (!allied(g, nat, r.ctrl)) return `the army round ${townName(r)}`;
-  return h.corps.length === 1 ? (h.corps[0].name.includes(r.name) ? h.corps[0].name : `${h.corps[0].name} at ${r.name}`) : `the army at ${r.name}`;
+  return h.corps.length === 1 ? (h.corps[0].name.includes(r.name) ? h.corps[0].name : `${h.corps[0].name} at ${r.name}`) : `${h.part ? `${inWords(h.corps.length)} corps of ` : ''}the army at ${r.name}`;
 }
 
 /**
@@ -673,6 +676,33 @@ export function openRoadTo(g: Game, nat: string, region: number, gone: ReadonlyS
   return 0;
 }
 
+/** What a place is worth to him, for the help it may give and get: his capital, a town his open goals name, a city, a town, open country. */
+const TOWN_RANK = { seat: 4, goal: 3, capital: 2, city: 2, town: 1, village: 0 };
+function rankOf(g: Game, nat: string, r: Region): number {
+  if (r.id === g.nations[nat]?.capital) return TOWN_RANK.seat;
+  const named = GOAL_KEYS.some((k) => { const goal = goalState(g, k) === 'open' ? goalOf(g, nat, k) : undefined; return !!goal && [...(goal.hold ?? []), ...(goal.own ?? [])].includes(r.name); });
+  return named ? TOWN_RANK.goal : TOWN_RANK[townSize(g, r)];
+}
+/**
+ * (The newcomer's night of 26 December 2026, a player's Germany with the British ashore in Brittany.) SEND THIS ONE beside
+ * "Rouen is threatened" took II Corps from Paris; now Paris stood on the list, and its button sent the corps back from Rouen.
+ * The next month the same with the Somme: two presses a month that did nothing. An army in a place worth as much as the town
+ * in danger, or more, sends only what its own can spare: the lightest corps stay, as many as weigh what the enemy next
+ * door does, or the strongest two marches off from his capital and the towns of his goals. Null where it can spare none. So help goes
+ * whole only up the ranks (with the capital goes the country), and never back.
+ */
+function spared(g: Game, nat: string, h: Helper, seen: Uint8Array, worth: number): Helper | null {
+  const r = g.regions[h.region], rank = rankOf(g, nat, r);
+  if (rank < worth) return h;
+  const weight = (cs: readonly Corps[]): number => cs.reduce((sum, u) => sum + u.divs * u.str, 0), gone = new Set(h.corps);
+  const next = weight(r.nb.flatMap((j) => (seen[j] ? g.regions[j].units.filter((u) => !u.dead && u.kind !== 'fort' && atWar(g, u.nat, nat)) : [])));
+  const held = (): boolean => weight([...r.units, ...(r.garr ?? [])].filter((u) => !u.dead && allied(g, u.nat, nat) && !gone.has(u))) >= next && !(rank >= TOWN_RANK.goal && roadTo(g, nat, r, seen, { gone }));
+  for (const c of [...h.corps].sort((a, b) => weight([a]) - weight([b]) || a.id - b.id)) { if (held()) break; gone.delete(c); }
+  if (gone.size === h.corps.length) return h;
+  const corps = h.corps.filter((c) => gone.has(c)), fighters = h.fighters.filter((c) => gone.has(c));
+  return fighters.length ? { ...h, corps, fighters, part: true } : null;
+}
+
 /** Fewer divisions than this are no help to a town while more can come: Changsha in April 1941 was named a tenth of one at Yochow, with five corps next door at Nanchang. */
 const HELP_LEAST = 0.5;
 
@@ -680,12 +710,14 @@ const HELP_LEAST = 0.5;
  * (troubleabroad.ts; the campaign playtest of 24 December 2026, find 7.) The nearest army of his that can come to a town of his
  * side's, his goal, as a row names it: the armies at `not` are left out, those in the town already. Of those that can come as
  * soon, one that lays no place of its own open goes before the nearest, and where all would, the one whose enemy is furthest off
- * (openRoadTo).
+ * (openRoadTo). What a place worth as much needs itself is none (spared), and an army that can send
+ * a part goes after one that can come whole.
  */
 export function helpTo(g: Game, nat: string, target: number, not: number[], seen?: Uint8Array): TownHelp | null {
   const kept = keptNow(g, nat, seen);
-  const all = helpers(g, nat).filter((h) => !not.includes(h.region)), real = all.filter((h) => h.corps.reduce((sum, c) => sum + c.divs * c.str, 0) >= HELP_LEAST);
-  const pick = (from: typeof all): TownHelp | null => (from.length ? nearestHelp(g, nat, target, from, new Map(), true, kept, (h) => openRoadTo(g, nat, h.region, new Set(h.corps), target, kept.sight(nat))) : null);
+  const sight = kept.sight(nat), worth = rankOf(g, nat, g.regions[target]);
+  const all = helpers(g, nat).filter((h) => !not.includes(h.region)).map((h) => spared(g, nat, h, sight, worth)).filter((h): h is Helper => !!h), real = all.filter((h) => h.corps.reduce((sum, c) => sum + c.divs * c.str, 0) >= HELP_LEAST);
+  const pick = (from: typeof all): TownHelp | null => (from.length ? nearestHelp(g, nat, target, from, new Map(), true, kept, (h) => (h.part ? OPEN_ROAD + 1 : openRoadTo(g, nat, h.region, new Set(h.corps), target, sight))) : null);
   return pick(real) ?? (real.length < all.length ? pick(all) : null);
 }
 
