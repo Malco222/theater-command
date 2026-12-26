@@ -20,10 +20,12 @@ load	ita-1944-07-italy-alone.json	does
 # 002: the room PEACE TALKS, headed "Nobody you are fighting signs as things stand, but 3 of them would for a
 # price." Four entries under AT WAR WITH YOU: The Soviet Union, Britain, America, France, and none for a lesser
 # country. The Soviet Union's last line reads "It names no price yet: this war is young, and it wants to see how it
-# goes until January 1945." and it has one button, ASK FOR PEACE. Britain's last two lines read, the first in amber,
+# goes until January 1945." and it has one button, ASK FOR PEACE. Britain's last three lines read, the first in amber,
 # "It would sign today at a price: you hand back Khartoum, Asyut, Kampala and 38 more; you give up Addis Ababa,
 # Asmara, Benghazi and 2 more; it keeps Tripoli, Bir Hakeim, Hon and 2 more, which it holds." and "Australia,
-# Canada, South Africa, New Zealand and Nepal sign when Britain does." Beside it two buttons: ASK FOR PEACE, and in
+# Canada, South Africa, New Zealand and Nepal sign when Britain does." and, in amber again (the rule Your word
+# follows you), "Your name: Japan and Thailand fight on against Britain, and will remember that you made your own
+# peace." Beside it two buttons: ASK FOR PEACE, and in
 # red PAY THE PRICE. America's line: "It would sign today at a price: you give up Asmara, Benghazi, Mogadishu and 1
 # more." France's last two: "It would sign today at a price: you hand back Fort-Lamy, Abeche, Ati and 13 more; you
 # give up Piedmont." and "Belgium, Luxembourg and the Netherlands sign when France does." The page must open without
@@ -53,9 +55,11 @@ close
 # 010: the saved game opens: the Soviet Union, January 1944
 load	sov-1944-01-war-in-the-west.json	does
 # 011: PEACE TALKS, headed "Nobody you are fighting signs as things stand, but 2 of them would for a price." Two
-# entries: Germany and Italy, none for Slovakia, Hungary or Romania. Germany's last two lines read "It would sign
+# entries: Germany and Italy, none for Slovakia, Hungary or Romania. Germany's last three lines read "It would sign
 # today at a price: you hand back Bessarabia and Dobruja; it keeps Vinnitsa, which it holds." and "Romania, Hungary
-# and Slovakia sign when Germany does." Italy's reads "It would sign today for no ground: each side gives back what
+# and Slovakia sign when Germany does." and, in amber, "Your name: Britain, the United States, Australia and 19 more
+# fight on against Germany, and will remember that you made your own peace." Italy's reads "It would sign today for
+# no ground: each side gives back what
 # it has taken.", and its second button is MAKE PEACE.
 open-page	peace
 # 012: Germany's price paid. The note says "The Soviet Union buys peace from Germany: it gives up Vinnitsa and hands

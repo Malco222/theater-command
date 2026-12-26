@@ -43,6 +43,8 @@ interface Page { title: string; headline: string; sections: { heading: string; r
 const page = (): Page => TC().page('peace') as Page;
 const block = (heading: string): Entry[] => page().sections.find((s) => s.heading === heading)?.rows ?? [];
 const row = (title: string): Entry => block('AT WAR WITH YOU').find((r) => r.title === title)!;
+/** An entry's lines from the price it names on: the price, who signs beside it, and what the rule Your word follows you says of his name (goodname, on in the ship list). */
+const fromPrice = (e: Entry): string[] => e.lines.slice(e.lines.findIndex((l) => l.startsWith('It would sign today')));
 
 describe('the picture steps of Peace talks in every war say what the rules give', () => {
   it('loads its two saved games as written, with the switch on in each', () => {
@@ -78,14 +80,14 @@ describe('the picture steps of Peace talks in every war say what the rules give'
     expect(sov.lines.at(-1)).toBe('It names no price yet: this war is young, and it wants to see how it goes until January 1945.');
     expect(sov.buttons.map((b) => b.label)).toEqual(['ASK FOR PEACE']);
     says(`The Soviet Union's last line reads "${sov.lines.at(-1)}" and it has one button, ASK FOR PEACE`);
-    expect(uk.lines.slice(-2)).toEqual(['It would sign today at a price: you hand back Khartoum, Asyut, Kampala and 38 more; you give up Addis Ababa, Asmara, Benghazi and 2 more; it keeps Tripoli, Bir Hakeim, Hon and 2 more, which it holds.', 'Australia, Canada, South Africa, New Zealand and Nepal sign when Britain does.']);
-    expect(uk.tones.at(-2)).toBe('amber');
-    says(`Britain's last two lines read, the first in amber, "${uk.lines.at(-2)}" and "${uk.lines.at(-1)}"`);
+    expect(fromPrice(uk)).toEqual(['It would sign today at a price: you hand back Khartoum, Asyut, Kampala and 38 more; you give up Addis Ababa, Asmara, Benghazi and 2 more; it keeps Tripoli, Bir Hakeim, Hon and 2 more, which it holds.', 'Australia, Canada, South Africa, New Zealand and Nepal sign when Britain does.', 'Your name: Japan and Thailand fight on against Britain, and will remember that you made your own peace.']);
+    expect(uk.tones.slice(-3)).toEqual(['amber', 'muted', 'amber']);
+    says(`Britain's last three lines read, the first in amber, "${uk.lines.at(-3)}" and "${uk.lines.at(-2)}" and, in amber again (the rule Your word follows you), "${uk.lines.at(-1)}"`);
     expect(uk.buttons.map((b) => [b.label, !!b.danger])).toEqual([['ASK FOR PEACE', false], ['PAY THE PRICE', true]]);
     says('two buttons: ASK FOR PEACE, and in red PAY THE PRICE');
-    expect(usa.lines.at(-1)).toBe('It would sign today at a price: you give up Asmara, Benghazi, Mogadishu and 1 more.');
-    says(`America's line: "${usa.lines.at(-1)}"`);
-    expect(fra.lines.slice(-2)).toEqual(['It would sign today at a price: you hand back Fort-Lamy, Abeche, Ati and 13 more; you give up Piedmont.', 'Belgium, Luxembourg and the Netherlands sign when France does.']);
+    expect(fromPrice(usa)).toEqual(['It would sign today at a price: you give up Asmara, Benghazi, Mogadishu and 1 more.', 'Your name: Japan fights on against the United States, and will remember that you made your own peace.']);
+    says(`America's line: "${fromPrice(usa)[0]}"`);
+    expect(fromPrice(fra)).toEqual(['It would sign today at a price: you hand back Fort-Lamy, Abeche, Ati and 13 more; you give up Piedmont.', 'Belgium, Luxembourg and the Netherlands sign when France does.']);
     says(`France's last two: "${fra.lines.at(-2)}" and "${fra.lines.at(-1)}"`);
     // (the picture steps press the first button of a name: it must be Britain's)
     expect(rows.flatMap((r) => r.buttons).find((b) => b.label === 'PAY THE PRICE')!.act).toBe('parley:price:UK');
@@ -129,11 +131,11 @@ describe('the picture steps of Peace talks in every war say what the rules give'
     expect(block('AT WAR WITH YOU').map((r) => r.title)).toEqual(['Germany', 'Italy']);
     says('Two entries: Germany and Italy, none for Slovakia, Hungary or Romania');
     const ger = row('Germany'), ita = row('Italy');
-    expect(ger.lines.slice(-2)).toEqual(['It would sign today at a price: you hand back Bessarabia and Dobruja; it keeps Vinnitsa, which it holds.', 'Romania, Hungary and Slovakia sign when Germany does.']);
-    says(`Germany's last two lines read "${ger.lines.at(-2)}" and "${ger.lines.at(-1)}"`);
-    expect(ita.lines.at(-1)).toBe('It would sign today for no ground: each side gives back what it has taken.');
+    expect(fromPrice(ger)).toEqual(['It would sign today at a price: you hand back Bessarabia and Dobruja; it keeps Vinnitsa, which it holds.', 'Romania, Hungary and Slovakia sign when Germany does.', 'Your name: Britain, the United States, Australia and 19 more fight on against Germany, and will remember that you made your own peace.']);
+    says(`Germany's last three lines read "${ger.lines.at(-3)}" and "${ger.lines.at(-2)}" and, in amber, "${ger.lines.at(-1)}"`);
+    expect(fromPrice(ita)[0]).toBe('It would sign today for no ground: each side gives back what it has taken.');
     expect(ita.buttons.map((b) => b.label)).toEqual(['ASK FOR PEACE', 'MAKE PEACE']);
-    says(`Italy's reads "${ita.lines.at(-1)}", and its second button is MAKE PEACE`);
+    says(`Italy's reads "${fromPrice(ita)[0]}", and its second button is MAKE PEACE`);
     expect(block('AT WAR WITH YOU').flatMap((r) => r.buttons).find((b) => b.label === 'PAY THE PRICE')!.act).toBe('parley:price:GER');
     const did = TC().act('parley:price:GER') as { ok: boolean; note: string };
     expect(did).toMatchObject({ ok: true, note: 'The Soviet Union buys peace from Germany: it gives up Vinnitsa and hands back Bessarabia and Dobruja.' });
