@@ -67,8 +67,10 @@ describe('peace after the great war: the picture steps say what the rules give',
     says(`one red button ${all.label} (its hover ends "${all.tip!.split('It cannot be undone. ')[1]}")`);
     expect(orders).toContain(`press\t${all.label}`);
     const britain = talks.sections[0].rows.find((r) => r.nat === 'UK')!;
-    expect(talks.sections[0].rows).toHaveLength(7);
-    for (const line of britain.lines.slice(-3)) says(`"${line}"`);
+    // (since the price of peace the dominions stand in Britain's row and sign with it: three rows for seven enemies)
+    expect(talks.sections[0].rows).toHaveLength(3);
+    expect(britain.lines).toContain('Australia, Canada, South Africa and New Zealand sign when Britain does.');
+    for (const line of britain.lines.slice(-4)) says(`"${line}"`);
     says(`with a button ${britain.buttons[0].label}`);
     expect(['Sinai', 'Damascus'].map(holder)).toEqual(['TUR', 'TUR']);
     const done = TC().act(all.act, -1);
@@ -77,7 +79,7 @@ describe('peace after the great war: the picture steps say what the rules give',
     const after: Page = TC().page('peace');
     says(`"${after.headline}"`);
     expect(after.sections.map((s) => s.heading)).toEqual(['TRUCES']);
-    expect(after.sections[0].rows).toHaveLength(7);
+    expect(after.sections[0].rows).toHaveLength(3);
     says(`"${after.sections[0].rows[0].lines[0].split('. ')[0]}."`);
     expect(todo().some((t) => t.k === 'page:peace' || /TOR/.test(t.t))).toBe(false);
   }, 240000);
