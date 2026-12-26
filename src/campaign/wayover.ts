@@ -18,6 +18,7 @@ import { STRENGTH, ashoreSays, playersEye, reckon, type PlayersEye, type Told } 
 import { byHand } from './depth';
 import { majorsOf } from './diplomacy';
 import { allied, assess, atWar, fights, hostileUnits, placeName, roomForAll } from './game';
+import { attacksNow } from './goodattacks';
 import { sightOf } from './intel';
 import { islandOf } from './islands';
 import { whatIf } from './look';
@@ -275,6 +276,12 @@ function read(g: Game, me: string, told: Told[]): WayOver[] {
   // (What his staff knows of the enemy is one picture for every beach he can see, so it is drawn once for all that are weighed.)
   let picture: PlayersEye | null | undefined;
   const eyeAt = (b: Region): PlayersEye | null => (sight[b.id] > 0 ? (picture === undefined ? (picture = playersEye(g, me, b, told)) : picture) : playersEye(g, me, b, told));
+  // (The places his armies can take this month by land with an attack his staff calls sure, goodattacks.ts: read once,
+  // and only where a shore lies beside his own troops. The newcomer's playtest of 26 December 2026: America of February
+  // 1946 was shown "Aomori to Sendai" with five corps to bring up, while four of its corps at Akita, next door to Sendai,
+  // had the town at 99 in 100 on the same page under ATTACKS WORTH MAKING. The player waited for ships he did not need.)
+  let sure: Set<number> | null = null;
+  const byLand = (b: Region): boolean => (sure ??= new Set(attacksNow(g, sight).filter((x) => x.what === 'attack' && x.sure).map((x) => x.at))).has(b.id);
   const out: WayOver[] = [];
   for (const foe of foes) {
     if (out.length >= 2) break;
@@ -288,6 +295,8 @@ function read(g: Game, me: string, told: Told[]): WayOver[] {
     const rowsFor = (kind: 'home' | 'step', beaches: { b: Region; hops: number }[]): Row[] => {
       const rows: Row[] = [];
       for (const q of quays.values()) for (const { b, hops } of beaches) {
+        // (A shore his army next door can take by land this month is no beach to wait for ships at; his own named plan stays.)
+        if (beside(b) && byLand(b) && !(plan?.from.id === q.q.id && plan.to.id === b.id)) continue;
         const look = lookAcross(g, me, q.q, b, null);
         if (!look) continue;
         const seen = sight[b.id] > 0, weight = seen ? hostileUnits(g, b, me).reduce((n, u) => n + (fights(u) || u.kind === 'fort' ? strength(u) : 0.2), 0) : 1.5;
