@@ -5,6 +5,7 @@
     "least": "The staff puts its name to a raid only from this chance up, at the low end where the target is out of sight and the card gives a band. Held against the truth behind the fog in those wars: of 195 such raids none had less than a 40 % chance, and they were 88 to 99 % on average, as their cards said.",
     "more": "Fighters from other airfields go along only where they make the raid worth this much more, as every one of them leaves its patrol.",
     "idle": "A raid on troops or on their fieldworks readies them for an attack in the same month. Where no army of his side stands beside them it counts for this much of itself. So does a bombing raid on a place without industry whose chance of cutting the railway is under 'rail'.",
+    "trade": "A strike at shipping has the staff's word where it should sink one in a hundred of the warships caught, or cost the enemy this share of a month's production in merchant ships. In 67 saved wars half of all such strikes (121 of 238) do neither, and 13 of the staff's 37 were among them.",
     "look": "So many targets of a list, those with most to win, are also weighed with every fighter in reach going along. 'glance' is the page PLAN A RAID, which weighs every kind at once: the 'near' nearest targets of each, and 'look' of them with fighters. In those 60 wars 12 found every raid that 30 did but one of 194, and the page's three best were worth 98 % of the three best there are, for a tenth of a second at most."
   },
   "least": 0.6,
@@ -13,6 +14,7 @@
   "glance": { "near": 25, "look": 5 },
   "idle": 0.25,
   "rail": 0.25,
+  "trade": 0.001,
   "kinds": 3,
   "says": {
     "on": "Your staff suggests a raid: the page PLAN A RAID and every list of targets start with the raid worth flying, and with the groups it needs.",

@@ -26,9 +26,10 @@
 # ORDERS): that order stands until you change it."
 load	usa-1943-06-carriers-wait.json	does
 # 002: that row pressed: the strike's own card opens at once, FLEET STRIKE: THE 4TH FLEET, "Very likely to succeed",
-# against "3 cruisers, 5 destroyers and 7 submarines". It reads "About 3.7 bombs and torpedoes should hit. That should
-# sink 1 cruiser and 1 destroyer, with a chance of 75% for another destroyer. Carriers and battleships are aimed at
-# first, and every ship hit leaves the fleet less fit for sea." Its button FLY THE RAID is left alone this month
+# against "3 cruisers, 5 destroyers and 7 submarines". It reads "About 11 bombs and torpedoes should hit. That should
+# sink 2 cruisers and 1 destroyer, with a chance of 40% for another cruiser and 75% for another destroyer. Carriers
+# and battleships are aimed at first, and every ship hit leaves the fleet less fit for sea." Its button FLY THE RAID
+# is left alone this month
 press	YOUR CARRIERS CAN STRIKE A FLEET
 # 003: Esc puts the card away
 close
@@ -49,11 +50,11 @@ close
 # 008: 1 army at the front still has moves left: the first press shows the nudge
 end-month
 # 009: the second ends the month with no strike planned. July 1943, and the month's card says who flew it: among your
-# staff's lines "Navy: flew the Pacific Carrier Fleet's aircraft at ships off Wake Island, as you had planned no strike
-# for them this month", and in the news the entry "The 4th Fleet", marked HIT: "235 bombers struck the fleet at sea."
-# with "3 ships sunk". The card leads with a British landing at Zamboanga, stamped WON. (Which story leads has moved
-# with the ship list: the landing until 25 December, the strike while only the island rows were on, and the landing
-# again since "Grounded aircraft burn less" is on with them, 26 December.)
+# staff's lines "Navy: flew the Pacific Carrier Fleet's aircraft at ships off Wake Island, as you had planned no
+# strike for them this month", and in the news the entry "The 4th Fleet", marked HIT: "235 bombers struck the fleet
+# at sea." with "4 ships sunk". The card leads with a British landing at Zamboanga, stamped WON. (Which story leads
+# has moved with the ship list: the landing until 25 December, the strike while only the island rows were on, and the
+# landing again since "Grounded aircraft burn less" is on with them, 26 December.)
 end-month		does
 # 010: Esc: the map. The 4th Fleet is still off Wake Island, so the list again shows, in amber, YOUR CARRIERS CAN
 # STRIKE A FLEET
@@ -62,13 +63,13 @@ close
 # ---- July 1943: he plans the strike himself, from the fleet's own page ----
 # 011: the fleet's page again
 open-page	fleet:40
-# 012: under ENEMY FLEETS TO ATTACK the entry "4th Fleet" now reads "Very likely to win: 5.6 to 1.", with ATTACK and
+# 012: under ENEMY FLEETS TO ATTACK the entry "4th Fleet" now reads "Very likely to win: 7.6 to 1.", with ATTACK and
 # STRIKE FROM THE AIR beside it
 scroll-to	STRIKE FROM THE AIR
 # 013: STRIKE FROM THE AIR pressed: the same card as the row opens, FLEET STRIKE: THE 4TH FLEET, "Very likely to
-# succeed", against "2 cruisers, 3 destroyers and 7 submarines". It reads "About 4.4 bombs and torpedoes should hit.
-# That should sink 1 destroyer, with a chance of 70% for a cruiser. Carriers and battleships are aimed at first, and
-# every ship hit leaves the fleet less fit for sea." The button FLY THE RAID
+# succeed", against "1 cruiser, 3 destroyers and 7 submarines". It reads "About 13 bombs and torpedoes should hit.
+# That should sink 1 cruiser and 1 destroyer. Carriers and battleships are aimed at first, and every ship hit leaves
+# the fleet less fit for sea." The button FLY THE RAID
 press	STRIKE FROM THE AIR
 # 014: FLY THE RAID: flown at once, and the report opens: THE RAID REPORT · WATERS OFF WAKE ISLAND, headed "Air strike
 # on the 4th Fleet: unopposed". It reads "July 1943. One cruiser and 1 destroyer of the 4th Fleet are sunk. The raid

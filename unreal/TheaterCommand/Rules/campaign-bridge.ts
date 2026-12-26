@@ -204,7 +204,7 @@ import { TAKEN, setTaken, takenCard, takenRow, takenSet } from '../../../src/cam
 import { PACIFIC as PACIFIC_RULES, setShoreFree, shoreFreeSet } from '../../../src/campaign/pacific';
 import { BERTHS, berthsSet, setBerths } from '../../../src/campaign/berths';
 import { EVERYHIT, everyHitSet, setEveryHit } from '../../../src/campaign/everyhit';
-import { STAFFPICK, fewestFighters, setStaffPick, staffPickSet } from '../../../src/campaign/staffpick';
+import { STAFFPICK, fewestFighters, setStaffPick, staffPickOn, staffPickSet } from '../../../src/campaign/staffpick';
 import { neutralSays, neutralSet, setNeutral, shutLine } from '../../../src/campaign/neutralports';
 import { postroomSays, postroomSet, postsSay, setPostroom } from '../../../src/campaign/postroom';
 import { cratedSays, cratedSet, cratesTip, setCrated } from '../../../src/campaign/cratedair';
@@ -11043,6 +11043,8 @@ function forcesPage(s: Game): Page | null {
     top: [
       ...(seaCalls.crossings && s.flags.open === 1 ? [{ label: 'SEA CROSSINGS', act: 'open:crossings', ok: true, tip: 'Each enemy shore your army cannot march to: the safest way over, what bars it, and what would make it safer. Name one as your plan.' }] : []),
       ...(s.flags.open === 1 ? [{ label: 'MOVE THE ARMY', act: 'open:moves', ok: true, tip: 'The corps that wait in the rear, where each would go, and one press that sends them all up to the front. It also says where new corps go.' }] : []),
+      // (Release 2, staffpick.ts, find 70 of 26 December 2026: the way to a raid led past every army and fleet of the page to its last heading.)
+      ...(staffPickOn(s) && fields.length && s.nations[me].atWar.length ? [{ label: 'PLAN A RAID', act: 'open:raids', ok: up, tip: 'The raids your staff would fly this month, then every kind of raid and its targets.' }] : []),
       ...holdTop(s, offer, up),
     ],
     sections: [
@@ -13202,20 +13204,30 @@ function raidCardOf(s: Game, kind: string, target: number, picked: number[]) {
           const m = all.match(re);
           if (m && out.length < 3) out.push({ n: n(m), words: typeof words === 'string' ? words : words(m) });
         };
-        take(/stop about (\d+(?:\.\d+)?)% of [^.]*output/, (m) => `\u2212${m[1]}%`, 'output, for a month');
+        take(/stop about (\d+(?:\.\d+)?)% of [^.]*output/, (m) => (Number(m[1]) > 0 ? `\u2212${m[1]}%` : 'under 1%'), 'output, for a month');
         take(/(\d+)% chance of cutting the railway/, (m) => `${m[1]}%`, 'chance the railway is cut');
         take(/(\d+)% chance of wrecking a factory/, (m) => `${m[1]}%`, 'chance a factory is wrecked');
         take(/lose about (\d+)% of their organisation/, (m) => `\u2212${m[1]}%`, 'of the troops\' organisation');
         take(/lose less than 1% of their organisation/, () => 'under 1%', 'of the troops\' organisation');
         take(/break down about (\d+)% of the works/, (m) => `\u2212${m[1]}%`, 'of the town\'s works');
         take(/(\d+)% of the town guard/, (m) => `\u2212${m[1]}%`, 'of the town guard');
-        take(/Fighter odds (\d+(?:\.\d+)?) to 1/, (m) => `${m[1]} to 1`, 'fighter odds going in');
+        // (An airfield's card had a box for the fighters and none for the field.)
+        take(/about ([\d,]+) aircraft grounded/, (m) => m[1], 'aircraft grounded until the field is mended');
+        take(/Should shut the field until its owner repairs it\./, () => 'Shut', 'until its owner repairs the field');
+        take(/About ([\d,]+) aircraft destroyed on the ground/, (m) => m[1], 'aircraft destroyed on the ground');
+        take(/Fighter odds (\d+(?:\.\d+)?) to 1 going in( at the worst)?/, (m) => `${m[1]} to 1`, (m) => (m[2] ? 'fighter odds going in, at the worst' : 'fighter odds going in'));
         // (1.5.2, the UI director 04:55Z and 05:38Z: the box says what winning a sky takes, both figures, never a bare
         // multiple; figure and words read on as one sentence, and "of yours" keeps the 50 from reading as the defenders'.)
         take(/with (\d+(?:\.\d+)?) times what the defender/, (m) => `${m[1]} to 1`, `against the defenders' fighters wins the sky, with ${AIR.sky.least} of yours still over the target at the end`);
         take(/lose up to (\d+)% of their number/, (m) => `${m[1]}%`, 'of warships caught, at most');
-        take(/About (\d+(?:\.\d+)?) bombs and torpedoes should hit/, (m) => m[1], 'bombs and torpedoes should hit');
-        take(/chance of (\d+)% for (an? [a-z ]+?)[.,]/, (m) => `${m[1]}%`, (m) => `chance ${m[2]} goes down`);
+        take(/should cost ([^.%]+?) (less than 0\.1|\d+\.\d)% of a month's production/, (m) => `${m[2].replace('less than', 'under')}%`, (m) => `of a month's production, lost by ${m[1]}`);
+        // (Find 72 of 26 December 2026: a strike that should sink four of six carriers had boxes for its twelve hits and for one
+        // chance in four at a battleship, and the carriers were on the pointer alone.) The ships that should go down come first.
+        const sure = (/That should sink ([^.]+?)(?:, with a chance|\.)/.exec(all)?.[1] ?? '').split(/, | and /).map((x) => /^(\d+) (.+)$/.exec(x)).filter((x): x is RegExpExecArray => !!x);
+        const chance = /chance of (\d+)% for (an?|another) ([a-z ]+?)(?:[.,]| and )/.exec(all);
+        for (const x of sure.slice(0, chance ? 2 : 3)) out.push({ n: x[1], words: `${x[2]} should go down` });
+        if (chance) out.push({ n: `${chance[1]}%`, words: `chance ${chance[2]} ${chance[3]} goes down` });
+        take(/About (\d+(?:\.\d+)?) bombs and torpedoes should hit/, (m) => (Number(m[1]) > 0 ? m[1] : 'Hardly any'), 'bombs and torpedoes should hit');
         take(/takes? about (\d+(?:\.\d+)?) months? off/, (m) => `\u2212${m[1]}`, 'months of fieldworks');
         return out;
       })(p.effects.join(' ')),
@@ -13299,6 +13311,16 @@ function raidCardOf(s: Game, kind: string, target: number, picked: number[]) {
       success: p.success, verdict: p.verdict, bombers: Math.round(p.bombers), bomberLoss: Math.round(p.bomberLossN), bomberShare: p.bomberLoss,
       fighters: Math.round(p.fighters), fighterLoss: Math.round(p.fighterLossN), foeLoss: Math.round(p.foeLossN),
       meets: p.meets.map((m) => ({ nat: m.nat, name: m.name, base: m.baseName, ftr: Math.round(m.ftr), able: Math.round(m.able) })),
+      // (Find 71 of 26 December 2026: over a field nobody had scouted the card said "No fighters in reach", beside odds of
+      // 0.4 to 1 and losses of one in seven.) Out of sight it says what is known of the enemy's fighters, as the card by day
+      // and by night does, and that the losses are the most to allow for.
+      ...(p.fog && !p.fog.live && !p.why ? {
+        ...((seen, when) => ({
+          foes: seen < 0 ? 'Unknown' : seen >= 1 ? `About ${Math.round(seen).toLocaleString('en-US')}` : 'No', foesWords: seen < 0 ? 'enemy fighters: not scouted' : `enemy fighters ${when}`,
+          foesTip: `${p.fog!.fighters}. ${seen < 0 ? 'Scout the place from the air to see what may come up.' : 'More may have come since.'}`,
+        }))(p.fog.fightersSeen, seenAgo(p.fog.ago)),
+        bombersUpTo: p.fog.bomberLossN[0] < p.fog.bomberLossN[1], fightersUpTo: p.fog.fighterLossN[0] < p.fog.fighterLossN[1],
+      } : {}),
       massed: p.massed, offPatrol: p.offPatrol,
       // (Fog on raids: the ticket opens with what the side knows of the target and the forecast's band.)
       ticket: [...(p.fog && !p.why ? [p.fog.fighters, p.fog.guns, p.fog.damage, p.fog.band].filter(Boolean) : []), ...p.lines.map((l) => `${l.label}: ${l.value}${l.effect ? ` (${l.effect})` : ''}`)].join('\n'),

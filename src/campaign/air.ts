@@ -2707,6 +2707,8 @@ export interface KnownDefence {
   ago?: number;
   /** The share of the town in ruins as this side last saw it (0 to 1). */
   ruined: number;
+  /** The aircraft this side allows for on a field nobody of its has seen (airwar.ts planRaid, for the player's card alone). */
+  parked?: number;
 }
 
 export interface AirAssess {
@@ -3462,7 +3464,7 @@ function fieldBlow(g: Game, a: AirAssess, nat: string, target: number, through: 
   const up = new Map<number, number>();
   for (const x of a.def) if (x.f.base === target && x.f.ship === undefined) up.set(x.f.id, Math.min(1, x.w));
   const holder = g.regions[target]?.ctrl ?? '';
-  return { through, strafe, radar: a.radar ? a.radar.ground : 1, surprise: warOpens(g, nat, holder), foe: (n) => atWar(g, nat, n), up };
+  return { through, strafe, radar: a.radar ? a.radar.ground : 1, surprise: warOpens(g, nat, holder), foe: (n) => atWar(g, nat, n), up, ...(a.known?.parked !== undefined ? { parked: a.known.parked } : {}) };
 }
 
 /**
@@ -5257,6 +5259,8 @@ export interface AirForecast {
   /** A strike on ships: the ships of each class it should sink, and the hits it should score. */
   ships?: Ships;
   hits?: number;
+  /** A strike at shipping: the enemy whose trade it should hurt most, and the share of a month's production that costs him. */
+  trade?: { nat: string; share: number };
   /** A raid on a town: what it should do to the works and to the troops inside. */
   town?: TownHit;
   /** Damaged cities (the grand campaign with its switch): the percent of the town the bombs should leave in ruins. */
@@ -5541,13 +5545,14 @@ export function forecastAir(g: Game, a: AirAssess, m: AirMission, target: number
   let atomReach: number | null = null;
   let rail: number | undefined, ruin: number | undefined;
   let ships: Ships | undefined, hits: number | undefined;
+  let trade: AirForecast['trade'];
   let lumps: [number, number][] | undefined, expected = 0;
   let town: TownHit | undefined;
   let city: number | undefined;
   let field: FieldHit | null = null;
   let fire: number | undefined, strafers: number[] | undefined;
   if (m === 'superiority') {
-    const based = g.airFleets.filter((f) => f.base === target && f.ship === undefined && atWar(g, f.nat, nat)).length;
+    const based = a.known?.parked !== undefined ? Math.sign(a.known.parked) : g.airFleets.filter((f) => f.base === target && f.ship === undefined && atWar(g, f.nat, nat)).length;
     cut = based ? Math.min(AIR.damage.airfields.max, through / AIR.damage.airfields.scale) : 0;
     value = cut * 300 * based;
     // Airfields as targets: the bombers' hit on the field, at the one rate the field raid is weighed at (answer 5).
@@ -5582,7 +5587,9 @@ export function forecastAir(g: Game, a: AirAssess, m: AirMission, target: number
   } else if (m === 'strike') {
     cut = Math.min(AIR.damage.shipping.maxSink, AIR.damage.shipping.sink * (through / (through + AIR.damage.shipping.scale)));
     const afloat = g.fleets.reduce((s, f) => s + (f.zone === target && atSea(f) && atWar(g, nat, f.nat) ? surfaceShips(f) : 0), 0);
-    const worst = Math.max(0, ...Object.values(tradeHurt(g, nat, target, through)));
+    const hurt = Object.entries(tradeHurt(g, nat, target, through)).sort((x, y) => y[1] - x[1])[0];
+    const worst = hurt ? hurt[1] : 0;
+    if (worst > 0) trade = { nat: hurt[0], share: worst };
     // Ruling 240 (C3), rider 4 (the design director, 22 November 11:12Z; item (d) of 03:57Z before it): the fight sinks
     // each class of each fleet at the strike's share times navy.ts toughOf, navy.json's `tough` for the class over the
     // fleet's own damage control (sinkShips through dueAt). With the dc switch on the forecast counts each struck fleet's
@@ -5658,6 +5665,7 @@ export function forecastAir(g: Game, a: AirAssess, m: AirMission, target: number
   if (atomReach !== null) success = atomReach;
   const fc: AirForecast = { odds, bomberLoss: a.bomberLoss, cut, nation, rail, ruin, ftrLoss, bmrLoss, foeLoss, foeGuns, success, worth: value + 300 * (pr + pf), ships, hits, town };
   if (city !== undefined) fc.city = city;
+  if (trade) fc.trade = trade;
   if (fire !== undefined) { fc.fire = fire; fc.strafers = strafers; }
   if (field) fc.field = { shut: field.closed, levels: field.levels, ground: field.ground, grounded: field.grounded, room: field.room, built: field.built };
   return fc;

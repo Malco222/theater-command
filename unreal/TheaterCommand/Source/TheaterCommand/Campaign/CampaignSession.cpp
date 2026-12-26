@@ -6356,6 +6356,11 @@ FOfficePage FCampaignSession::Page(const FString& Id, int32 RegionId)
 		Told->TryGetStringField(TEXT("verdict"), Card.Verdict);
 		Told->TryGetStringField(TEXT("massed"), Card.Massed);
 		Told->TryGetStringField(TEXT("offPatrol"), Card.OffPatrol);
+		Told->TryGetStringField(TEXT("foes"), Card.Foes);
+		Told->TryGetStringField(TEXT("foesWords"), Card.FoesWords);
+		Told->TryGetStringField(TEXT("foesTip"), Card.FoesTip);
+		Told->TryGetBoolField(TEXT("bombersUpTo"), Card.bBombersUpTo);
+		Told->TryGetBoolField(TEXT("fightersUpTo"), Card.bFightersUpTo);
 		Told->TryGetStringField(TEXT("ticket"), Card.Ticket);
 		Told->TryGetNumberField(TEXT("success"), Card.Success);
 		// (Fog on raids: the chance low to high, where nobody has seen what stands there: airwar.ts chanceRange.)

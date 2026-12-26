@@ -19627,7 +19627,7 @@ namespace
 							SNew(SBox).WidthOverride(21.0f).HeightOverride(14.0f)[SNew(SImage).Image(FlagBrush(Card.Meets[0].Tag))]
 						];
 					}
-					Fighters->AddSlot().AutoWidth().VAlign(VAlign_Center)[Count(Card.WaysFoes, Card.WaysFoesWords.Replace(TEXT("enemy fighters"), TEXT("fighters")))];
+					Fighters->AddSlot().AutoWidth().VAlign(VAlign_Center)[Count(Card.WaysFoes, Card.Meets.Num() > 0 ? Card.WaysFoesWords.Replace(TEXT("enemy fighters"), TEXT("fighters")) : Card.WaysFoesWords)];
 					TSharedRef<SHorizontalBox> Guns = SNew(SHorizontalBox).ToolTipText(FText::FromString(Card.WaysGunsTip));
 					if (const FSlateBrush* Sign = OrderSignBrush(TEXT("aa")))
 					{
@@ -19932,17 +19932,26 @@ namespace
 							SNew(SBox).WidthOverride(27.0f).HeightOverride(18.0f)[SNew(SImage).Image(FlagBrush(Card.Meets[0].Tag))]
 						];
 					}
-					Going->AddSlot().AutoWidth().VAlign(VAlign_Center)[Count(Card.Meets.Num() == 0 ? FString(TEXT("No")) : Number(Able), Card.Meets.Num() == 0 ? TEXT("fighters in reach") : TEXT("fighters rise"))];
+					// (With no flag beside it to say whose they are, "No fighters in reach" stood over his own that could join: the word says it.)
+					if (!Card.Foes.IsEmpty())
+					{
+						// (Out of sight: "Unknown enemy fighters: not scouted", "About 230 enemy fighters seen two months ago".)
+						Going->AddSlot().AutoWidth().VAlign(VAlign_Center)[Count(Card.Foes, Card.FoesWords)];
+					}
+					else
+					{
+						Going->AddSlot().AutoWidth().VAlign(VAlign_Center)[Count(Card.Meets.Num() == 0 ? FString(TEXT("No")) : Number(Able), Card.Meets.Num() == 0 ? TEXT("enemy fighters in reach") : TEXT("fighters rise"))];
+					}
 					Forecast->AddSlot().AutoHeight().Padding(0.0f, 12.0f, 0.0f, 0.0f)
 					[
 						SNew(SBorder).BorderImage(&CardBrush).Padding(FMargin(14.0f, 9.0f, 14.0f, 9.0f))
-						.ToolTipText(FText::FromString(Card.Meets.Num() == 0 ? FString(TEXT("No enemy fighters are in reach of the target.")) : Who + (Card.FoeLoss > 0 ? FString::Printf(TEXT("\nThey are likely to lose about %s."), *Number(Card.FoeLoss)) : FString())))
+						.ToolTipText(FText::FromString(!Card.Foes.IsEmpty() ? Card.FoesTip : Card.Meets.Num() == 0 ? FString(TEXT("No enemy fighters are in reach of the target.")) : Who + (Card.FoeLoss > 0 ? FString::Printf(TEXT("\nThey are likely to lose about %s."), *Number(Card.FoeLoss)) : FString())))
 						[
 							WithTypes(Going)
 						]
 					];
 				}
-				auto Lost = [&](const TCHAR* Name, float Share, int32 Aircraft, const FString& Tip) -> TSharedRef<SWidget>
+				auto Lost = [&](const TCHAR* Name, float Share, int32 Aircraft, bool bUpTo, const FString& Tip) -> TSharedRef<SWidget>
 				{
 					return SNew(SHorizontalBox).ToolTipText(FText::FromString(Tip))
 						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
@@ -19952,15 +19961,15 @@ namespace
 						+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)[RaidMeter(Share, Red, 9.0f)]
 						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 						[
-							SNew(SBox).WidthOverride(150.0f).HAlign(HAlign_Right)
+							SNew(SBox).WidthOverride(166.0f).HAlign(HAlign_Right)
 							[
-								SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("%d%%  ·  about %s"), FMath::RoundToInt32(Share * 100.0f), *Number(Aircraft)))).Font(Font(TEXT("Bold"), 12)).ColorAndOpacity(Cream)
+								SNew(STextBlock).Text(FText::FromString(bUpTo ? FString::Printf(TEXT("up to %d%%  ·  %s"), FMath::RoundToInt32(Share * 100.0f), *Number(Aircraft)) : FString::Printf(TEXT("%d%%  ·  about %s"), FMath::RoundToInt32(Share * 100.0f), *Number(Aircraft)))).Font(Font(TEXT("Bold"), 12)).ColorAndOpacity(Cream)
 							]
 						];
 				};
 				if (Card.Bombers > 0)
 				{
-					Forecast->AddSlot().AutoHeight().Padding(0.0f, 12.0f, 0.0f, 0.0f)[Lost(TEXT("BOMBERS LOST"), Card.BomberShare, Card.BomberLoss, Card.Massed)];
+					Forecast->AddSlot().AutoHeight().Padding(0.0f, 12.0f, 0.0f, 0.0f)[Lost(TEXT("BOMBERS LOST"), Card.BomberShare, Card.BomberLoss, Card.bBombersUpTo, Card.Massed)];
 					if (!Card.GunsWords.IsEmpty())
 					{
 						Forecast->AddSlot().AutoHeight().Padding(130.0f, 3.0f, 0.0f, 0.0f)
@@ -19973,7 +19982,7 @@ namespace
 				}
 				if (Card.Fighters > 0)
 				{
-					Forecast->AddSlot().AutoHeight().Padding(0.0f, 8.0f, 0.0f, 0.0f)[Lost(TEXT("FIGHTERS LOST"), static_cast<float>(Card.FighterLoss) / FMath::Max(Card.Fighters, 1), Card.FighterLoss, Card.OffPatrol)];
+					Forecast->AddSlot().AutoHeight().Padding(0.0f, 8.0f, 0.0f, 0.0f)[Lost(TEXT("FIGHTERS LOST"), static_cast<float>(Card.FighterLoss) / FMath::Max(Card.Fighters, 1), Card.FighterLoss, Card.bFightersUpTo, Card.OffPatrol)];
 				}
 				if (Card.Hits.Num() > 0)
 				{

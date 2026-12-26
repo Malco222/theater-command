@@ -30,7 +30,7 @@ import {
 } from './air';
 import { damageRules } from './citydamage';
 import { PRICE_ASHORE, decksFor, fleetKnown, shoresOf, whyNoDeck, whyNoShore, whyNotAshore, type DeckOption } from './carriers';
-import { DEFENCE, allied, atWar, headline, placeName, placeOwns, theWords, worksOf } from './game';
+import { DEFENCE, allied, atWar, headline, placeName, placeOwns, theName, theWords, worksOf } from './game';
 import { raidCardLines } from './fighters';
 import { SIGHT, corpsKnown, sightOf } from './intel';
 import { CLASSES, NAVY, aswKit, atSea, fleetName, shipList, surfaceShips } from './navy';
@@ -48,7 +48,7 @@ import { whyNotField, wrecked } from './airversion';
 import { wayWords } from './ferry';
 import { strafeSection, type StrafeSection } from './strafers';
 import { cityDefences, lightsAt } from './citydefences';
-import { fieldKnown, fieldRules, fieldView } from './fieldstate';
+import { fieldKnown, fieldRules, fieldView, roomBuilt } from './fieldstate';
 import { band, bandNote, fogBits, fogged, knownDefence, knownLines, raidFogOn, rememberSkies, skyKnown } from './airfog';
 import { staffPhotographed } from './staffchecks';
 import { GROUNDED, groundedOn } from './grounded';
@@ -77,6 +77,18 @@ export function shippingWords(g: Game, cut: number, waters: 'those' | 'these' = 
 export function shipsLose(g: Game, cut: number): string {
   const n = Math.round(cut * 100);
   return shipRule(g, 'dc') ? `should lose ${n > 0 ? `about ${n}%` : 'almost none'}` : `could lose up to ${n}%`;
+}
+/**
+ * (Release 2, with the rule staffpick, found by drawing the page of 26 December 2026: "Warships caught at sea there could
+ * lose up to 0% of their number" said nothing, and what the merchant ships are worth was never said.) The same strike on
+ * the raid's card and in the staff's word: the warships where the share comes to one in a hundred, and what the merchant
+ * ships sunk should cost the enemy who depends on those waters, as the raid's own report gives it (air.ts tradeHurt).
+ */
+export function seaStrikeWords(g: Game, fc: { cut: number; trade?: { nat: string; share: number } }): string {
+  const war = Math.round(fc.cut * 100) > 0 ? `Warships caught at sea there ${shipsLose(g, fc.cut)} of their number` : '';
+  const trade = fc.trade ? `erchant ships sunk in those waters should cost ${theName(g.nations[fc.trade.nat])} ${tenthPct(fc.trade.share)} of a month's production.` : '';
+  if (war) return trade ? `${war}, and m${trade}` : `${war}. Few merchant ships sail there for the enemy.`;
+  return trade ? `M${trade}` : 'Little sails there for the enemy: hardly a ship should be sunk.';
 }
 /**
  * What a raid goes for, in words. A fleet is named only to someone who has it identified.
@@ -967,6 +979,8 @@ export interface RaidFigures {
   /** Airfields as targets: what the bombs should do to the field. */
   field?: { shut: boolean; levels: number; ground: number; grounded: number; room: number; built: number };
   ships?: number; hits?: number; sunk?: Record<string, number>;
+  /** A strike at shipping: the enemy whose trade it should hurt most, and the share of a month's production that costs him. */
+  trade?: { nat: string; share: number };
   works?: number; worksLeft?: number;
   organisation?: number;
   town?: TownHit;
@@ -1014,8 +1028,10 @@ export function shownChance(kind: RaidKind, fc: ReturnType<typeof forecastAir>):
   return Math.min(fc.success, cut + (1 - cut) * Math.min(1, fc.foeLoss));
 }
 
-function effectsOf(g: Game, kind: RaidKind, target: number, fc: ReturnType<typeof forecastAir>, nat: string, sky?: { escort: number; up: number }): string[] {
+function effectsOf(g: Game, kind: RaidKind, target: number, fc: ReturnType<typeof forecastAir>, nat: string, sky?: { escort: number; up: number; hid?: boolean; unseen?: boolean }): string[] {
   const out: string[] = [];
+  // (Fog on raids: out of sight the forecast allows for the most that may come up, and the odds are given as that.)
+  const odds = `Fighter odds ${fc.odds >= 9 ? 'overwhelming' : `${fc.odds.toFixed(1)} to 1`} going in${sky?.hid && fc.odds < 9 ? ' at the worst' : ''}`;
   const place = placeOf(g, kind, target);
   // The atomic project (release 2, atom.ts): a raid on the armed city carries the bomb, and does nothing else there.
   if ((kind === 'bomb' || kind === 'night') && armedAt(g, nat) === target) {
@@ -1036,19 +1052,19 @@ function effectsOf(g: Game, kind: RaidKind, target: number, fc: ReturnType<typeo
     if (fc.ruin) out.push(`About ${aAn(pct(fc.ruin))} ${pct(fc.ruin)} chance of wrecking a factory outright.`);
     if (fc.city) out.push(cityLine(g, target, fc.city));
   } else if (kind === 'superiority') {
-    out.push(`Fighter odds ${fc.odds >= 9 ? 'overwhelming' : `${fc.odds.toFixed(1)} to 1`} going in. The sky is won when your fighters end the month with ${AIR.sky.win} times what the defender can still put up.`);
+    out.push(`${odds}. The sky is won when your fighters end the month with ${AIR.sky.win} times what the defender can still put up.`);
     if (fc.cut > 0) out.push(`The air groups based ${where()} should lose about ${pct(fc.cut)} of their readiness, and aircraft on the ground.`);
-    if (fc.field) out.push(...fieldLines(fc.field));
+    if (fc.field) out.push(...fieldLines(fc.field, sky?.unseen));
   } else if (kind === 'airfield') {
-    if (fc.field) out.push(...fieldLines(fc.field));
+    if (fc.field) out.push(...fieldLines(fc.field, sky?.unseen));
     if (!fc.field || (!fc.field.shut && !fc.field.levels && !fc.field.ground)) out.push(`Too few bombers would get through to do ${place} lasting harm: craters are filled in within the day.`);
     // (Who meets it, in the card's own counts: with nobody to come up there are no odds to give, and with no escort
     // "0.0 to 1" said nothing a player could read.)
-    out.push(sky && sky.up < 1 ? 'No fighters will come up to meet it.'
+    out.push(sky && sky.up < 1 ? (sky.hid ? 'No fighters are known there, but some may still come up.' : 'No fighters will come up to meet it.')
       : sky && sky.escort < 1 ? 'No fighters go with the bombers: the fighters based there go up to meet them first.'
-      : `Fighter odds ${fc.odds >= 9 ? 'overwhelming' : `${fc.odds.toFixed(1)} to 1`} going in: the fighters based there go up to meet you first.`);
+      : `${odds}: the fighters based there go up to meet you first.`);
   } else if (kind === 'strike') {
-    out.push(shippingWords(g, fc.cut));
+    out.push(g.flags.staffpick === 1 && g.flags.open === 1 ? seaStrikeWords(g, fc) : shippingWords(g, fc.cut));
   } else if (kind === 'fleet' || kind === 'harbour') {
     const sunk = fc.ships, hits = fc.hits ?? 0;
     const word = (c: (typeof CLASSES)[number], n: number): string => (n === 1 ? NAVY.classes[c].one : NAVY.classes[c].many);
@@ -1078,10 +1094,11 @@ function effectsOf(g: Game, kind: RaidKind, target: number, fc: ReturnType<typeo
 }
 
 /** Airfields as targets: the field lines of a raid card. */
-function fieldLines(x: NonNullable<ReturnType<typeof forecastAir>['field']>): string[] {
+function fieldLines(x: NonNullable<ReturnType<typeof forecastAir>['field']>, unseen = false): string[] {
   const out: string[] = [];
   if (x.shut) out.push(`Should shut the field until its owner repairs it${x.grounded ? `: about ${num(x.grounded)} aircraft grounded` : ''}.`);
   if (x.ground >= 1) out.push(`About ${num(x.ground)} aircraft destroyed on the ground.`);
+  if (unseen) out.push('Nobody has seen what is based there: aircraft on the ground would be lost too.');
   if (x.levels) out.push(`Should burn ${plural(x.levels, 'level')}: it would serve ${num(x.room)} of its ${num(x.built)} aircraft until rebuilt.`);
   return out;
 }
@@ -1101,6 +1118,7 @@ function figuresOf(g: Game, kind: RaidKind, target: number, fc: ReturnType<typeo
     if (fc.cut > 0) f.readiness = fc.cut;
   } else if (kind === 'strike') {
     f.ships = fc.cut;
+    if (fc.trade) f.trade = { ...fc.trade };
   } else if (kind === 'fleet' || kind === 'harbour') {
     f.hits = fc.hits ?? 0;
     if (fc.ships) f.sunk = { ...fc.ships };
@@ -1226,13 +1244,17 @@ export function planRaid(g: Game, kind: RaidKind, target: number, ids?: number[]
   const fogOn_ = !truth && raidFogOn(g) && !!g.regions[target] && kind !== 'strike' && kind !== 'fleet';
   const sight = fogOn_ ? sightOf(g, nat) : undefined;
   const hid = fogOn_ && fogged(g, nat, m, target, sight);
-  const known = hid ? knownDefence(g, nat, target, 'high', sight) : undefined;
+  // (What stands on an airfield nobody has seen is not known either, as its line on the list says. The card told it: "about
+  // 1,168 aircraft grounded" at Hankow, and a chance of 100 % or of none by whether anything was there. It is weighed on an
+  // empty field at one end of the band and on one as full as it can be at the other.)
+  const unseen = hid && (kind === 'airfield' || kind === 'superiority') && sight![target] === SIGHT.none && !fieldKnown(g, nat, target, sight);
+  const known = hid ? { ...knownDefence(g, nat, target, 'high', sight), ...(unseen ? { parked: 0 } : {}) } : undefined;
   const a = assessAir(g, going, m, target, known);
   if (a.why) { plan.why = a.why; return plan; }
   const fc = forecastAir(g, a, m, target);
   if (fogOn_) {
     const k = skyKnown(g, nat, target, sight);
-    const al = hid ? assessAir(g, going, m, target, knownDefence(g, nat, target, 'low', sight)) : a;
+    const al = hid ? assessAir(g, going, m, target, { ...knownDefence(g, nat, target, 'low', sight), ...(unseen ? { parked: roomBuilt(g, target) } : {}) }) : a;
     const lo = hid && !al.why ? forecastAir(g, al, m, target) : fc;
     const share = (x: AirForecast): number => (a.B > 0 ? x.bomberLoss : plan.fighters > 0 ? x.ftrLoss / plan.fighters : 0);
     const pair = (x: number, y: number): [number, number] => [Math.min(x, y), Math.max(x, y)];
@@ -1261,7 +1283,7 @@ export function planRaid(g: Game, kind: RaidKind, target: number, ids?: number[]
   plan.fighterLossN = Math.round(fc.ftrLoss);
   plan.foeLossN = Math.round(fc.foeLoss);
   plan.worth = fc.worth;
-  plan.effects = effectsOf(g, kind, target, fc, nat, { escort: a.E, up: a.D });
+  plan.effects = effectsOf(g, kind, target, fc, nat, { escort: a.E, up: a.D, ...(hid ? { hid, unseen } : {}) });
   // (Release 1.5.2: a fight for the sky sent with fewer fighters over the target than hold a sky, air.json sky.least,
   // cannot win it whatever the odds. The card says so in a line of its own, and words its chance for the fight alone.)
   // (With no fighters going it is a raid on the airfields and no fight for the sky at all: the card stands as it was.

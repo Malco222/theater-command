@@ -37,6 +37,7 @@ import { shipList } from './navy';
 import { townName } from './towns';
 import { BOMBERS, bomberCard, bomberMark, carriesNames, countWord, flownWord, headStart, keptByName, tourOf } from './bombers';
 import { BUDGET } from './economy';
+import { subjectOf } from '../battle/air/names';
 import { STAFFPICK, gains, staffPick, staffPickOn, staffPicks, sureChance, topChance, type StaffPick } from './staffpick';
 import type { CrewOrder } from './types';
 
@@ -142,20 +143,22 @@ function groupPage(g: Game, id: number): Page | null {
   };
 }
 
-function raidsPage(g: Game): Page | null {
+function raidsPage(g: Game, region: number): Page | null {
   const menu = raidMenu(g);
   if (!menu.length) return null;
   const up = humanUp(g);
+  // (The page opens from a raid's report and from YOUR FORCES too, with no airfield picked on the map to go back to.)
+  const back = airfieldAt(g, region)?.field ? BACK : { label: 'BACK TO YOUR FORCES', act: 'open:forces', ok: true, tip: '' };
   return {
     id: 'raids', title: 'PLAN A RAID', headline: 'Pick the kind of raid, then its target',
     note: 'You pick the target and see the chance of success and the losses to expect. Then you choose which groups fly it, from one airfield or several: bombers that meet up lose fewer of their number, and fighters in range go with them.',
-    top: [BACK, reportsDoor(g)],
+    top: [back, reportsDoor(g)],
     sections: [...(staffPickOn(g) && menu.some((k) => k.targets > 0 && k.key !== 'recon') ? [staffSection(g, staffPicks(g), up)] : []), { heading: 'KINDS OF RAID', text: '', rows: menu.map((k) => ({ nat: '', title: k.label, lines: [k.blurb, k.why ?? `${k.targets} target${k.targets === 1 ? '' : 's'} in reach this month.`], buttons: [{ label: 'PICK A TARGET', act: `open:raid:${k.key}`, ok: up && !k.why, tip: k.why ?? '' }] })) }],
   };
 }
 
 // (A card with its own name for its chance, airwar.ts FIELD_VERDICT, says the name and the figure: the name is the verdict's meaning.)
-const lossLine = (p: RaidPlan): string => (p.fog && !p.fog.live ? fogLossLine(p, p.fog) : `${p.measure ? `${p.measure}: ${pct(p.success)}` : `Chance of success ${pct(p.success)}: ${p.verdict.toLowerCase()}`}. Likely losses: ${[p.bombers ? `${num(p.bomberLossN)} of ${num(p.bombers)} bombers (${pct(p.bomberLoss)})` : '', p.fighters ? `${num(p.fighterLossN)} of ${num(p.fighters)} fighters` : ''].filter(Boolean).join(', ') || 'none'}${p.foeLossN ? `, for about ${num(p.foeLossN)} enemy fighters` : ''}.`);
+const lossLine = (p: RaidPlan): string => (p.fog && !p.fog.live ? fogLossLine(p, p.fog) : `${p.measure ? `${p.measure}: ${pct(p.success)}` : `Chance of success ${pct(p.success)}: ${p.verdict.toLowerCase()}`}. Likely losses: ${[p.bombers ? `${num(p.bomberLossN)} of ${num(p.bombers)} bombers (${pct(p.bomberLoss)})` : '', p.fighters ? `${num(p.fighterLossN)} of ${num(p.fighters)} fighters` : ''].filter(Boolean).join(', ') || 'none'}${p.foeLossN ? `, for about ${num(p.foeLossN)} enemy fighter${num(p.foeLossN) === '1' ? '' : 's'}` : ''}.`);
 
 /** Fog on raids (airfog.ts, its switch on): out of sight the same line gives each figure as a band, low end to high. */
 const fogLossLine = (p: RaidPlan, f: NonNullable<RaidPlan['fog']>): string =>
@@ -164,7 +167,7 @@ const fogLossLine = (p: RaidPlan, f: NonNullable<RaidPlan['fog']>): string =>
 const STAFF_SAYS = 'YOUR STAFF SUGGESTS';
 /** "The 352nd Fighter Group", "A, B and C", "A, B, C and 9 more groups": who flies a raid the staff suggests. */
 const whoGoes = (p: RaidPlan): string => {
-  const names = p.seats.filter((s) => s.picked).map((s) => s.name), more = names.length - 3;
+  const names = p.seats.filter((s) => s.picked).map((s) => subjectOf(s.name).whom), more = names.length - 3;
   const said = more > 1 ? [...names.slice(0, 3), `${more} more groups`] : names;
   return said.length < 2 ? said.join('') : `${said.slice(0, -1).join(', ')} and ${said[said.length - 1]}`;
 };
@@ -340,7 +343,7 @@ function targetsPage(g: Game, kind: RaidKind, group: number): Page | null {
     const lines = [`${t.far[0].toUpperCase()}${t.far.slice(1)}. ${t.what ? `${t.what[0].toUpperCase()}${t.what.slice(1)}.` : ''} ${t.groups} of your groups could fly it.`];
     if (p.why) lines.push(p.why);
     else if (kind === 'recon') lines.push(`${p.verdict}. ${p.effects[0]}`);
-    else lines.push(`With ${p.seats.filter((s) => s.picked).map((s) => s.name).join(', ')}: ${lossLine(p)}`, ...p.effects.slice(0, 1));
+    else lines.push(`With ${staffPickOn(g) ? whoGoes(p) : p.seats.filter((s) => s.picked).map((s) => s.name).join(', ')}: ${lossLine(p)}`, ...p.effects.slice(0, 1));
     const act = kind === 'recon' ? `scout:${p.picked[0]}:${t.id}` : `open:plan:${kind}:${t.id}:${p.picked.join('.')}`;
     return { nat: t.holder, title: t.name, lines, buttons: [{ label: kind === 'recon' ? 'SEND THE FLIGHT' : 'PLAN THIS RAID', act, ok: up && !p.why, tip: p.why ?? (kind === 'recon' ? '' : 'Choose which groups fly it, and see what meeting up is worth, before you give the order.') }] };
   };
@@ -793,7 +796,7 @@ export function airPage(g: Game, id: string, region = -1): Page | null {
   if (!airWar(g) || !g.human) return null;
   const part = id.split(':');
   if (id === 'airfield') return airfieldPage(g, region);
-  if (id === 'raids') return raidsPage(g);
+  if (id === 'raids') return raidsPage(g, region);
   if (part[0] === 'group') return groupPage(g, Number(part[1]));
   if (part[0] === 'raid' && isKind(part[1])) return targetsPage(g, part[1], part[2] === undefined ? -1 : Number(part[2]));
   if (part[0] === 'plan' && isKind(part[1])) return planPage(g, part[1], Number(part[2]), ids(part[3]));

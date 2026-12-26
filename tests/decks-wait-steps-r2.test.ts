@@ -83,7 +83,7 @@ describe('the picture steps of Your own carriers wait for you say what the rules
     const p = TC().page(row.k.slice(5)) as Page, c = p.card!;
     expect([p.title, c.verdict, c.what, c.fly.label, c.fly.ok]).toEqual(['FLEET STRIKE: THE 4TH FLEET', 'Very likely to succeed', '3 cruisers, 5 destroyers and 7 submarines', 'FLY THE RAID', true]);
     says('the strike\'s own card opens at once, FLEET STRIKE: THE 4TH FLEET, "Very likely to succeed", against "3 cruisers, 5 destroyers and 7 submarines"');
-    expect(c.effects).toBe('About 3.7 bombs and torpedoes should hit. That should sink 1 cruiser and 1 destroyer, with a chance of 75% for another destroyer. Carriers and battleships are aimed at first, and every ship hit leaves the fleet less fit for sea.');
+    expect(c.effects).toBe('About 11 bombs and torpedoes should hit. That should sink 2 cruisers and 1 destroyer, with a chance of 40% for another cruiser and 75% for another destroyer. Carriers and battleships are aimed at first, and every ship hit leaves the fleet less fit for sea.');
     says(`It reads "${c.effects}" Its button FLY THE RAID is left alone this month`);
     // The fleet's own page: what its note says of the rule, and the two buttons beside the enemy fleet.
     expect(orders.filter((l) => l === `open-page\tfleet:${f.id}`)).toHaveLength(2);
@@ -120,8 +120,8 @@ describe('the picture steps of Your own carriers wait for you say what the rules
     const lead = e.month.lead!;
     expect([lead.stamp, lead.headline]).toEqual(['WON', 'British troops land at Zamboanga from the sea']);
     const hit = e.month.rows.find((r) => r.place === 'The 4th Fleet')!;
-    expect([hit.tag, hit.text, hit.figures.map((x) => `${x.value} ${x.label}`)]).toEqual(['HIT', '235 bombers struck the fleet at sea.', ['3 ships sunk']]);
-    says('in the news the entry "The 4th Fleet", marked HIT: "235 bombers struck the fleet at sea." with "3 ships sunk"');
+    expect([hit.tag, hit.text, hit.figures.map((x) => `${x.value} ${x.label}`)]).toEqual(['HIT', '235 bombers struck the fleet at sea.', ['4 ships sunk']]);
+    says('in the news the entry "The 4th Fleet", marked HIT: "235 bombers struck the fleet at sea." with "4 ships sunk"');
     says('The card leads with a British landing at Zamboanga, stamped WON');
     says('the landing again since "Grounded aircraft burn less" is on with them');
     // July: the enemy fleet is still there, and the row is back.
@@ -131,13 +131,13 @@ describe('the picture steps of Your own carriers wait for you say what the rules
     const id = `plan:fleet:${foe.id}:${wing.id}`;
     const foes = (): Entry[] => (TC().page(`fleet:${f.id}`) as Page).sections.find((s) => s.heading === 'ENEMY FLEETS TO ATTACK')?.rows ?? [];
     const entry = foes().find((r) => r.title === '4th Fleet')!;
-    expect([entry.lines[1], entry.buttons.map((b) => [b.label, b.act])]).toEqual(['Very likely to win: 5.6 to 1.', [['ATTACK', `open:fleetattack:${f.id}:${foe.id}`], ['STRIKE FROM THE AIR', `open:${id}`]]]);
-    says('the entry "4th Fleet" now reads "Very likely to win: 5.6 to 1.", with ATTACK and STRIKE FROM THE AIR beside it');
+    expect([entry.lines[1], entry.buttons.map((b) => [b.label, b.act])]).toEqual(['Very likely to win: 7.6 to 1.', [['ATTACK', `open:fleetattack:${f.id}:${foe.id}`], ['STRIKE FROM THE AIR', `open:${id}`]]]);
+    says('the entry "4th Fleet" now reads "Very likely to win: 7.6 to 1.", with ATTACK and STRIKE FROM THE AIR beside it');
     expect(orders).toContain('press\tSTRIKE FROM THE AIR');
     const p = TC().page(id) as Page, c = p.card!;
-    expect([p.title, c.verdict, c.what, c.fly.label, c.fly.ok, c.fly.act]).toEqual(['FLEET STRIKE: THE 4TH FLEET', 'Very likely to succeed', '2 cruisers, 3 destroyers and 7 submarines', 'FLY THE RAID', true, `raid:fleet:${foe.id}:${wing.id}`]);
-    says('the same card as the row opens, FLEET STRIKE: THE 4TH FLEET, "Very likely to succeed", against "2 cruisers, 3 destroyers and 7 submarines"');
-    expect(c.effects).toBe('About 4.4 bombs and torpedoes should hit. That should sink 1 destroyer, with a chance of 70% for a cruiser. Carriers and battleships are aimed at first, and every ship hit leaves the fleet less fit for sea.');
+    expect([p.title, c.verdict, c.what, c.fly.label, c.fly.ok, c.fly.act]).toEqual(['FLEET STRIKE: THE 4TH FLEET', 'Very likely to succeed', '1 cruiser, 3 destroyers and 7 submarines', 'FLY THE RAID', true, `raid:fleet:${foe.id}:${wing.id}`]);
+    says('the same card as the row opens, FLEET STRIKE: THE 4TH FLEET, "Very likely to succeed", against "1 cruiser, 3 destroyers and 7 submarines"');
+    expect(c.effects).toBe('About 13 bombs and torpedoes should hit. That should sink 1 cruiser and 1 destroyer. Carriers and battleships are aimed at first, and every ship hit leaves the fleet less fit for sea.');
     says(`It reads "${c.effects}" The button FLY THE RAID`);
     expect(orders).toContain('press\tFLY THE RAID\tdoes');
     const did = TC().act(c.fly.act) as { ok: boolean; note: string; open: string };

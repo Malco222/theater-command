@@ -710,6 +710,8 @@ struct FRaidCard
 	FString Verdict;
 	int32 Bombers = 0, BomberLoss = 0, Fighters = 0, FighterLoss = 0, FoeLoss = 0;
 	float BomberShare = 0.0f;
+	FString Foes, FoesWords, FoesTip; // the target out of sight: what is known of the enemy's fighters, in place of those that rise ('' in sight)
+	bool bBombersUpTo = false, bFightersUpTo = false; // out of sight the losses are the most to allow for
 	FString Massed, OffPatrol, Ticket; // for the pointer: what meeting up is worth, what it costs at home, the battle ticket
 	FPageButton Fly;
 	// (Release 2, atom.ts; the UI director under ruling 134(f).) A raid that carries the atomic bomb: BACK, the safe

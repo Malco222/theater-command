@@ -10,7 +10,7 @@ import type { Game } from './types';
 import { allied } from './game';
 import { previewRaid, raidTargetsFor } from './turn';
 
-interface Rules { least: number; more: number; look: number; glance: { near: number; look: number }; idle: number; rail: number; kinds: number; says: { on: string; off: string } }
+interface Rules { least: number; more: number; look: number; glance: { near: number; look: number }; idle: number; rail: number; trade: number; kinds: number; says: { on: string; off: string } }
 export const STAFFPICK = data as unknown as Rules;
 
 /** The switch as set (the options row). */
@@ -42,6 +42,7 @@ function doesIt(p: RaidPlan): boolean {
   if (p.kind === 'ground') return Math.round((f.organisation ?? 0) * 100) > 0;
   if (p.kind === 'line') return (f.works ?? 0) >= 0.05;
   if (p.kind === 'airfield') return !!f.field && (f.field.shut || f.field.levels > 0 || f.field.ground > 0);
+  if (p.kind === 'strike') return Math.round((f.ships ?? 0) * 100) > 0 || (f.trade?.share ?? 0) >= STAFFPICK.trade;
   if (p.kind === 'fleet' || p.kind === 'harbour') return !!f.sunk && Object.values(f.sunk).some((n) => n >= 0.15);
   return true;
 }

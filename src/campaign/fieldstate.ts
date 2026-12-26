@@ -99,6 +99,11 @@ export interface FieldBlow {
   foe: (nat: string) => boolean;
   /** Each defending group's share that went up to meet the raid (by group id): the rest of its fighters were parked. */
   up?: Map<number, number>;
+  /**
+   * For a card alone (fog on raids): the aircraft its side allows for on a field it has not seen. What stands there in
+   * truth is then left out of the reckoning, so that the card tells nothing the side does not know.
+   */
+  parked?: number;
 }
 
 export interface FieldHit {
@@ -164,11 +169,12 @@ export function planFieldHit(g: Game, region: number, how: FieldHow, blow?: Fiel
     // The aircraft on the ground: every bomber based there, and the fighters that did not go up.
     const on = groupsOn(g, region, b.foe);
     const parked = on.map((f) => ({ f, ftr: f.ftr * (1 - Math.min(1, Math.max(0, b.up?.get(f.id) ?? 0))), bmr: f.bmr }));
-    const all = parked.reduce((s, p) => s + p.ftr + p.bmr, 0);
+    const all = b.parked ?? parked.reduce((s, p) => s + p.ftr + p.bmr, 0);
     const weight = parked.reduce((s, p) => s + p.ftr + p.bmr * FIELD.bomber, 0);
     const blows = (through + FIELD.strafe * Math.max(0, b.strafe ?? 0)) * FIELD.ground * (b.radar ?? 1) * (b.surprise ? FIELD.surprise : 1);
     const lost = Math.min(FIELD.mostGround * all, blows);
-    if (weight > 0 && lost > 0) {
+    if (b.parked !== undefined) ground = Math.floor(lost);
+    else if (weight > 0 && lost > 0) {
       for (const p of parked) {
         const ftr = Math.min(Math.floor(p.ftr), Math.round((lost * p.ftr) / weight));
         const bmr = Math.min(p.bmr, Math.round((lost * p.bmr * FIELD.bomber) / weight));
@@ -177,7 +183,7 @@ export function planFieldHit(g: Game, region: number, how: FieldHow, blow?: Fiel
     }
   }
   const shut = wasShut || closed;
-  const left = groupsOn(g, region, blow?.foe ?? (() => true)).reduce((s, f) => s + f.ftr + f.bmr, 0) - ground;
+  const left = (blow?.parked ?? groupsOn(g, region, blow?.foe ?? (() => true)).reduce((s, f) => s + f.ftr + f.bmr, 0)) - ground;
   const grounded = closed ? Math.max(0, left) : 0;
   const after = room - levels * FIELD.room;
   const worth = ground + FIELD.worth.shut * grounded + FIELD.worth.level * levels;

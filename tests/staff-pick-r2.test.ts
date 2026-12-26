@@ -49,7 +49,10 @@ describe('your staff suggests a raid', () => {
       const a = airPage(off, id)!, b = airPage(on, id)!;
       expect(head(a), id).toBeNull();
       if (head(b)) { heads++; b.sections.shift(); }
-      expect(b, id).toEqual(a);
+      // (Its rows name who flies as the head does, and say what a strike at shipping costs: the figures are the same.)
+      const bare = (p: Page): Page => ({ ...p, sections: p.sections.map((s) => ({ ...s, rows: s.rows.map((r) => ({ ...r, lines: r.lines.filter((l) => !/ships? .*(waters|there for the enemy)/.test(l)).map((l) => l.replace(/^With .+?: /, '')) })) })) });
+      if (!a) { expect(b, id).toBeNull(); continue; }
+      expect(bare(b), id).toEqual(bare(a));
     }
     expect(heads).toBeGreaterThan(3);
     delete on.flags.staffpick;
@@ -89,6 +92,49 @@ describe('your staff suggests a raid', () => {
       seen++;
     }
     expect(seen).toBeGreaterThan(3);
+  });
+
+  it('who flies is named as a sentence names a group, three of them at the most', () => {
+    const g = war();
+    const lines = ['raids', ...LISTED.map((k) => `raid:${k}`)].flatMap((id) => (airPage(g, id)?.sections ?? []).flatMap((s) => s.rows.flatMap((r) => r.lines))).filter((l) => l.startsWith('With '));
+    expect(lines.length).toBeGreaterThan(20);
+    for (const l of lines) {
+      expect(l).not.toMatch(/^With [^:]*(?:^With|, | and )(?:\d+(?:st|nd|rd|th) |[A-Z][a-z]+ Fleet)/);
+      expect(l.slice(0, l.indexOf(': ')).split(/, | and /).length).toBeLessThanOrEqual(4);
+    }
+  });
+
+  it('a strike at shipping says what it costs in ships and in trade, never "0%", and the staff names none that does neither', () => {
+    const g = war();
+    let trade = 0, small = 0;
+    for (const f of [1, 0.3, 0.05]) {
+      const h = loadGame(saveGame(g))!;
+      for (const a of h.airFleets) if (a.nat === 'GER') a.bmr = Math.round(a.bmr * f);
+      const all = raidTargetsFor(h, 'strike');
+      for (const t of all) {
+        const p = previewRaid(h, 'strike', t.id), words = p.effects[0];
+        if (p.why) continue;
+        expect(words).not.toMatch(/(?<![\d.])0%|undefined|NaN/);
+        expect(/Warships caught/.test(words)).toBe(Math.round(p.figures.ships! * 100) > 0);
+        const m = /erchant ships sunk in those waters should cost (.+) (less than 0\.1|\d+\.\d)% of a month's production\.$/.exec(words);
+        expect(!!m).toBe(!!p.figures.trade);
+        if (m) { trade++; if (m[2] !== 'less than 0.1') expect(Number(m[2])).toBeCloseTo(p.figures.trade!.share * 100, 0); }
+      }
+      const x = staffPick(h, 'strike', all);
+      if (!x.pick) { small++; continue; }
+      expect(Math.round(x.pick.plan.figures.ships! * 100) > 0 || x.pick.plan.figures.trade!.share >= STAFFPICK.trade).toBe(true);
+    }
+    expect(trade).toBeGreaterThan(3);
+    expect(small).toBeGreaterThan(0);
+  });
+
+  it('the way there: a button at the head of YOUR FORCES, and back to where he came from', () => {
+    const doors = (on: boolean): string[] => { const g = war(on); TC.load(saveGame(g)); return TC.page('forces').top.map((b: { label: string }) => b.label); };
+    expect(doors(true)).toContain('PLAN A RAID');
+    expect(doors(false)).not.toContain('PLAN A RAID');
+    const g = war(), field = g.airFleets.find((f) => f.nat === 'GER')!.base;
+    expect(airPage(g, 'raids', -1)!.top[0]).toMatchObject({ label: 'BACK TO YOUR FORCES', act: 'open:forces' });
+    expect(airPage(g, 'raids', field)!.top[0]).toMatchObject({ label: 'BACK TO THE AIRFIELD', act: 'open:airfield' });
   });
 
   it('the page PLAN A RAID has at most three, of different kinds, the greatest gain first', () => {
