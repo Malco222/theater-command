@@ -19,7 +19,8 @@ import { FORCES, landAhead, setForces } from '../src/campaign/forces';
 import { assess, limitAttackers } from '../src/campaign/game';
 import { riverBetween } from '../src/campaign/rivers';
 import { loadGame, saveGame } from '../src/campaign/save';
-import type { Corps, Game } from '../src/campaign/types';
+import type { Build, Corps, Game } from '../src/campaign/types';
+import type { Wish } from '../src/campaign/wish';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 
 type Call = (...a: unknown[]) => unknown;
@@ -253,6 +254,28 @@ describe('one press', () => {
     expect([game().wishes, game().forces]).toEqual([undefined, undefined]);
     month();
     expect(orders('SWE')).toEqual([]);
+  }, 60_000);
+
+  it('the last unit still to come taken back, the force is over: it is neither given up nor complete, and another can be begun', () => {
+    start('GRE');
+    expect(act('force:build:hold').ok).toBe(true);
+    // (One of its units is here, and one is ordered this month; the others are taken off the list.)
+    const g = game(), list = g.wishes!.GRE.filter((w) => w.force !== undefined);
+    month();
+    const h = JSON.parse(text()) as { turn: number; wishes: Record<string, Wish[]>; nations: Record<string, { queue: Build[]; pp: number }> };
+    expect(list.length).toBeGreaterThan(1);
+    const [first, last] = [h.wishes.GRE.find((w) => w.came !== undefined)!, h.wishes.GRE.find((w) => w.came === undefined && w.key.startsWith('corps:'))!];
+    h.wishes.GRE = [first, last];
+    if (last.order === undefined) {
+      h.nations.GRE.queue.push({ id: 9001, what: 'corps', kind: 'inf', divs: 1, name: 'XX Corps', region: first.city!, ordered: h.turn, eta: h.turn + 1, cost: 1 } as Build);
+      Object.assign(last, { order: 9001, placed: h.turn });
+    }
+    TC().load(JSON.stringify(h)); TC().r2Ship(WITH);
+    expect((TC().cancel(last.order!) as { note: string }).note).toMatch(/ The rest of your defense force is already here\.$/);
+    expect(game().forces).toBeUndefined();
+    expect(force('hold').can).toBe(true);
+    for (const a of month()) expect(a.title).not.toMatch(/DEFENSE FORCE/);
+    expect(game().headlines.some((x) => /given up your/.test(x.text))).toBe(false);
   }, 60_000);
 
   it('with MAKE IT HAPPEN switched off and on again nothing is left of it', () => {
