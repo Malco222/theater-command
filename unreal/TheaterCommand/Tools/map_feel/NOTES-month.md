@@ -55,6 +55,9 @@ PC = Source/TheaterCommand/Campaign/CampaignPlayerController.cpp, PCH = its .h, 
     each still at least 2.6 s, so a month with such a raid can run 6 + 2 x 2.6 = 11.2 s.
 - `WatchNextStep`, PC:15717-15718: the skip loop uses `IsShownNearStep(WatchIndex)`; the steps passed over happened all
   the same (armies are seen where they were left when the next stop is shown; FinishMonth lays the table).
+  (Since 26 December 2026, with `tc.Map.TrueFight` and `tc.Map.TrueFightMonth`: a month with an attack on him over land has at
+  most two stops, the worst attack's first in rank, seen being fought for 3.8 s and then read for 2.2 s, and no raid on his
+  own sky beside it: `NOTES-truefight.md`.)
   PC:15904-15909: the stop's pause is the picked stop's share (`NearPauses[NearShown - 1]`).
 - `GetWatchHeading`, PC:16250-16255: with stops left out, "MOVES NEAR YOU · GERMANY · 2 OF 3 · 4 MORE ON THE MONTH'S
   CARD". HUD:7118-7133: the heading's text block folds at the notice gap less the plate's margins (52) and the flag (29),
