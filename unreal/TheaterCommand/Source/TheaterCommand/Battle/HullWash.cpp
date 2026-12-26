@@ -218,8 +218,8 @@ namespace HullWash
 				// a straight line before it. A sea with waves of its own hides that foot)
 				// (by a ship that lies still the sheet's foot runs out over the sea instead: her dark side in the water, never a line where
 				// the two meet. But where foam lies there it stays on her plates and behind it: the sheet is drawn over the foam)
-				const float Foot = Calm * Ease(0.30f, 0.05f, std::max(Fresh, Read(From.Old))), Skirts = Foot * (2.5f + 5.0f * Ripple), Afloat = Ease(0.0f, 0.25f, Foot);
-				const float High[Rows] = { Low - 0.8f + 0.45f * Level, 0.5f * (Low + Sea) - 0.05f + 0.10f * Level + Calm * (0.5f * (Low - Sea) - 0.01f), Sea + 0.12f + 0.30f * Tall, Sea + 0.22f + 0.62f * Tall + Calm * (0.06f - 0.28f * Tall), Sea + 0.30f + 0.92f * Tall, Sea + 0.42f + 1.16f * Tall, std::max(Wet, Sea + 0.6f + 1.2f * Tall), std::max(Wet, Sea + 0.6f + 1.2f * Tall) + 0.5f };
+				const float Foot = Calm * Ease(0.30f, 0.05f, std::max(Fresh, Read(From.Old))), Skirts = 0.6f * Calm + Foot * (1.9f + 5.0f * Ripple), Afloat = Ease(0.0f, 0.25f, Calm);
+				const float High[Rows] = { Low - 0.8f + 0.45f * Level, 0.5f * (Low + Sea) - 0.05f + 0.10f * Level + Calm * (0.5f * (Low - Sea) - 0.01f) - 0.06f * (Calm - Foot), Sea + 0.12f + 0.30f * Tall, Sea + 0.22f + 0.62f * Tall + Calm * (0.06f - 0.28f * Tall), Sea + 0.30f + 0.92f * Tall, Sea + 0.42f + 1.16f * Tall, std::max(Wet, Sea + 0.6f + 1.2f * Tall), std::max(Wet, Sea + 0.6f + 1.2f * Tall) + 0.5f };
 				// (and where nothing is thrown there is lace all along her as she goes, never clear water like a pane of glass before her plates)
 				const float Frets = std::min(10.0f * Laps * (0.30f + 0.55f * Rag) * (0.40f + 0.95f * Stray(Flow / (1.6f * Rags) + 0.10f * Aged, static_cast<uint32_t>(57 + Hand))) + 0.55f * Ease(0.05f, 0.7f, Own) * (0.55f + 0.6f * Rag), 1.0f);
 				// (the higher it is thrown the thinner it is up there: a veil with holes in it, not a white wall)
