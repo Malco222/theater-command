@@ -1,0 +1,118 @@
+// Release 2: A SMALL COUNTRY'S WAR (the newcomer's playtest of 26 December 2026, Romania by hand from September 1939 to
+// January 1942). What is pinned here:
+//   - as many of the capital's army as the city needs stay in it, and the rest may walk into empty ground next door: with
+//     seven divisions in Bucharest against three across the river nobody might, and the page said "nothing worth doing"
+//     beside two open provinces;
+//   - the troops shut in a town count when an attack thins the ring round it: four corps of five were sent on from Budapest,
+//     and the five divisions inside broke out and cut off ten;
+//   - the contract that was Italy's is a second share of the same oil to the player who sells it, and one notice a month
+//     speaks of all his goods;
+//   - the question of war says what his armies could take at once, or that they go up to the border first.
+// @ts-ignore the same
+import { gunzipSync } from 'node:zlib';
+// @ts-ignore node's own module: the tree's type check loads three's types only
+import { readFileSync } from 'node:fs';
+import { describe, expect, it, vi } from 'vitest';
+
+vi.hoisted(() => { (globalThis as { TC_FAR?: number }).TC_FAR = 1; });
+
+import { rowsOf, titleOf, yourGoods, yours, bargainsMonth } from '../src/campaign/bargains';
+import { attacksNow } from '../src/campaign/goodattacks';
+import { fights } from '../src/campaign/game';
+import { guardFor, leftEmpty } from '../src/campaign/leftempty';
+import { frontNow } from '../src/campaign/openground';
+import { loadGame } from '../src/campaign/save';
+import { seatKeepers, seatLeftOpen } from '../src/campaign/seat';
+import type { Corps, Game } from '../src/campaign/types';
+import '../unreal/TheaterCommand/Rules/campaign-bridge';
+
+type Call = (...a: unknown[]) => unknown;
+const TC = (): Record<string, Call> => (globalThis as unknown as { TC: Record<string, Call> }).TC;
+const SHIP: string[] = [];
+const cpp = readFileSync(new URL('../unreal/TheaterCommand/Source/TheaterCommand/Release2Ship.cpp', import.meta.url), 'utf8') as string;
+for (const m of cpp.matchAll(/\{ TEXT\("(\w+)"\), EKind::CampaignRule, TEXT\("[^"]*"\), TEXT\("(?:[^"\\]|\\.)*"\), TEXT\("([\w:]+)"\), (true|false)/g)) if (m[3] === 'true') SHIP.push(m[2]);
+const text = (name: string): string => gunzipSync(readFileSync(new URL(`./romania/${name}.save.gz`, import.meta.url))).toString() as string;
+const war = (name: string): Game => loadGame(text(name))! as Game;
+const at = (g: Game, name: string): number => g.regions.find((r) => r.name === name)!.id;
+const his = (g: Game, name: string): Corps[] => g.corps.filter((c) => !c.dead && c.nat === 'ROM' && c.reg === at(g, name));
+const divs = (cs: Corps[]): number => cs.reduce((n, c) => n + c.divs, 0);
+
+describe("the capital's army, and empty ground next door", () => {
+  it('lets the corps the city can spare walk in, and keeps the strongest at home', () => {
+    const g = war('1941-03-war-on-bulgaria'), army = his(g, 'Bucharest'), front = frontNow(g);
+    expect(divs(army)).toBe(7);
+    // (Still true of all of them together: the city would lie open.)
+    expect(seatLeftOpen(g, 'ROM', army, g.regions[at(g, 'Varna')])).not.toBeNull();
+    const stay = seatKeepers(g, 'ROM', army);
+    expect(stay.map((c) => c.divs)).toEqual([3]);
+    expect(front.goals.map((x) => g.regions[x.to].name).sort()).toEqual(['Plovdiv', 'Varna']);
+    const go = front.goals.flatMap((x) => x.go);
+    expect(go.length).toBeGreaterThan(1);
+    expect(go).not.toContain(stay[0].id);
+  });
+  it('keeps more of them the more stands near the city, and everyone where all are too few', () => {
+    const g = war('1941-03-war-on-bulgaria'), army = his(g, 'Bucharest'), foe = g.corps.find((c) => !c.dead && c.nat === 'BUL' && c.reg === at(g, 'Sofia'))!;
+    foe.divs = 10;
+    expect(divs(seatKeepers(g, 'ROM', army))).toBeGreaterThanOrEqual(5);
+    foe.divs = 40;
+    expect(seatKeepers(g, 'ROM', army).length).toBe(army.filter(fights).length);
+    expect(frontNow(g, undefined, true).goals.filter((x) => x.from === at(g, 'Bucharest'))).toEqual([]);
+  });
+});
+
+describe('the ring round a besieged town', () => {
+  it('is not left to one corps where more are shut in than that', () => {
+    const g = war('1941-11-round-budapest'), ring = his(g, 'Budapest'), to = g.regions[at(g, 'Transdanubia')];
+    const inside = divs((g.regions[at(g, 'Budapest')].garr ?? []).filter((c) => !c.dead));
+    expect(inside).toBe(5);
+    const four = ring.filter((c) => c.divs === 3).concat(ring.filter((c) => c.divs === 1).slice(0, 1)), left = leftEmpty(g, 'ROM', four, to).places[0];
+    expect(left).toMatchObject({ region: at(g, 'Budapest'), siege: true, inside: 5 });
+    expect(left.stay.length).toBe(1);
+    const plan = guardFor(g, 'ROM', ring, to, undefined)!;
+    expect(plan.go.length).toBeGreaterThan(0);
+    const row = attacksNow(g).find((x) => x.at === to.id)!, stays = ring.filter((c) => !row.corps.includes(c.id));
+    expect(divs(stays) * 1.2).toBeGreaterThanOrEqual(inside);
+  });
+  it('is said on the attack\'s card, with a guard to leave', () => {
+    TC().load(text('1941-11-round-budapest'));
+    TC().r2Ship(SHIP);
+    const g = war('1941-11-round-budapest'), ring = his(g, 'Budapest');
+    const card = TC().previewAttack(ring.slice(1).map((c) => c.id), at(g, 'Transdanubia')) as { empties: { red: boolean; text: string; label: string; guard: string } };
+    expect(card.empties.text).toMatch(/leaves the lines round Budapest to .+ alone: the troops shut in there outweigh it and can break out\./);
+    expect(card.empties.label).toBe('LEAVE A GUARD AT BUDAPEST');
+    expect(card.empties.guard).toMatch(/would stay at Budapest to keep the siege\./);
+  });
+  it('raises no word where those who stay are enough', () => {
+    const g = war('1941-11-round-budapest'), ring = his(g, 'Budapest'), to = g.regions[at(g, 'Transdanubia')];
+    for (const c of g.regions[at(g, 'Budapest')].garr ?? []) c.divs = 0.4;
+    expect(leftEmpty(g, 'ROM', ring.slice(0, 4), to).places.filter((p) => p.stay.length)).toEqual([]);
+  });
+});
+
+describe('oil sold in two contracts', () => {
+  it('is one good and its second share to the player who sells it', () => {
+    const g = war('1941-06-before-hungary'), [first, second] = rowsOf(g).filter((r) => r.seller === 'ROM' && /oil/.test(r.name));
+    expect([yours(first), yours(second)]).toEqual(['your Romanian oil', 'the second share of your Romanian oil']);
+    expect([yourGoods(first), yourGoods(second)]).toEqual(['your Romanian oil', 'your Romanian oil']);
+    expect(titleOf(second)).toBe('Romanian oil, second share');
+  });
+  it('waits for his answer in one notice, not two', () => {
+    TC().start({ human: 'ROM', view: 'grand', seed: 321, world: true, quick: true, ship: SHIP });
+    TC().r2Ship(SHIP);
+    const g = loadGame((TC().save() as { text: string }).text)! as Game, rows = rowsOf(g).filter((r) => r.seller === 'ROM');
+    for (const n of [1, 2]) { g.turn += n; for (const r of rows) { const h = (g.bargains!.rows as Record<string, { buyer: string | null; until: number; round?: unknown }>)[r.id]; if (n === 1 && h) { h.buyer = null; h.until = g.turn - 1; } } bargainsMonth(g); }
+    const said = g.headlines.filter((h) => h.warn === 'Bids are waiting');
+    expect(said.length).toBe(1);
+    expect(said[0].text).toMatch(/for your Romanian oil, and .+ for the second share of your Romanian oil\. Nothing is sold until you choose a buyer, or nobody, for each\./);
+  });
+});
+
+describe('the question of war', () => {
+  const surprise = (on: string): string => (TC().warPlan(on) as { lines: string[] }).lines.find((l) => /urprise/.test(l)) ?? '';
+  it('says what his armies could take at once, or that they go up first', () => {
+    TC().load(text('1941-06-before-hungary'));
+    TC().r2Ship(SHIP);
+    expect(surprise('HUN')).toMatch(/Next month the bonus is gone\. From where your armies stand today no attack on it looks fair: send them up to its border first/);
+    expect(surprise('YUG')).toMatch(/Your armies could attack at once at Belgrade, about \d+%\. Serbia lies open to your armies\.$/);
+  });
+});
