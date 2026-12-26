@@ -87,12 +87,23 @@ export function askedIn(g: Game, id: string, b: 'axis' | 'allies'): void {
   headline(g, 'event', `${cap(sideName(b))} ${b === 'axis' ? 'asks' : 'ask'} ${theName(g.nations[id])} to join. ${theirWar(g, b)}${theirWar(g, b) ? ' ' : ''}The choice is yours: open DIPLOMACY, YOUR COUNTRY'S PATH.`, id);
 }
 
+/** The bloc that has asked his small country in these last months, while the way to it is open to him. */
+const asksNow = (g: Game): 'axis' | 'allies' | undefined => {
+  const me = g.human;
+  return me && small(me) ? (['axis', 'allies'] as const).find((x) => { const on = g.flags[asked(me, x)]; return on !== undefined && g.turn - on < SHOWN && mayJoin(g, me, x); }) : undefined;
+};
+/** The same said over YOUR COUNTRY'S PATH, where the row's press brings him: '' where nobody asks. */
+export function asksLine(g: Game): string {
+  const b = asksNow(g);
+  return b ? `${cap(sideName(b))} ${b === 'axis' ? 'asks' : 'ask'} you to join.` : '';
+}
+
 /** The to-do list's row, while the news is fresh: its words and its hover. Null once it is old or the choice is made. */
 export function causeRow(g: Game): { t: string; tip: string } | null {
   const c = commonCause(g);
   const at = c ? g.flags[told(g, c.bloc)] : undefined;
   if (!c || at === undefined || g.turn - at >= SHOWN) {
-    const me = g.human, b = me && small(me) ? (['axis', 'allies'] as const).find((x) => { const on = g.flags[asked(me, x)]; return on !== undefined && g.turn - on < SHOWN && mayJoin(g, me, x); }) : undefined;
+    const b = asksNow(g);
     return b ? { t: `${sideName(b).toUpperCase()} ${b === 'axis' ? 'ASKS' : 'ASK'} YOU TO JOIN`, tip: `${theirWar(g, b)}${theirWar(g, b) ? ' ' : ''}In ${sideName(b)} you share supply lines, and your armies may cross each other's land. An alliance, once joined, is not left. Open DIPLOMACY to choose, or stay out of it.` } : null;
   }
   return {

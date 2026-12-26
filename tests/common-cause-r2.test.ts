@@ -1,7 +1,7 @@
 // Release 2: a common enemy (src/campaign/commoncause.ts). A small country in the player's hands chooses its own
 // path; from the month a great power of a bloc fights the same enemy, he is told that the bloc is open to him.
 import { describe, expect, it } from 'vitest';
-import { causeLine, causeRow, commonCause, commonCauseMonth } from '../src/campaign/commoncause';
+import { asksLine, causeLine, causeRow, commonCause, commonCauseMonth } from '../src/campaign/commoncause';
 import { DIPLOMACY, monthlyDiplomacy } from '../src/campaign/diplomacy';
 import { bloc, createGame, declareWar } from '../src/campaign/game';
 import { takePath } from '../src/campaign/league';
@@ -79,12 +79,13 @@ describe('a common enemy', () => {
     const row = causeRow(g)!;
     expect(row.t).toBe('THE AXIS ASKS YOU TO JOIN');
     expect(row.tip).toContain('An alliance, once joined, is not left. Open DIPLOMACY to choose, or stay out of it.');
+    expect(asksLine(g)).toBe('The Axis asks you to join.');
     g.turn++;
     monthlyDiplomacy(g);
     expect(told()).toHaveLength(1);
     expect(causeRow(g)).not.toBeNull();
     expect(takePath(g, 'HUN', 'axis')).toBe(true);
-    expect(causeRow(g)).toBeNull();
+    expect([causeRow(g), asksLine(g)]).toEqual([null, '']);
     // (a computer's Hungary is moved as before, and nobody is asked)
     const c = mine('SWE'); c.turn = pact.from; monthlyDiplomacy(c);
     expect(Object.keys(c.flags).some((k) => k.startsWith('asked:'))).toBe(false);
