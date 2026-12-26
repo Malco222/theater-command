@@ -90,9 +90,10 @@ function staysRow(g: Game, me: string, all: StayPut[], plan: ReservePlan, sea: {
   const poised = stays.filter((x) => x.why === 'sea' || x.why === 'cut').flatMap((x) => x.corps).filter((c) => sea.poised.has(c));
   if (poised.length) lines.push(`${corpsN(poised.length)} ${poised.length === 1 ? 'has' : 'have'} the enemy's shore across the water, and ${poised.length === 1 ? 'waits' : 'wait'} for a landing of yours: ${regs(poised)}.${sea.none ? ` ${sea.none}` : ''}`);
   for (const w of WHY) { const cs = stays.filter((x) => x.why === w.why).flatMap((x) => x.corps).filter((c) => !sea.poised.has(c)); if (cs.length) lines.push(`${w.says(g, cs.length, regs(cs))}${w.why === 'sea' && sea.none && !poised.length ? ` ${sea.none}` : ''}`); }
-  if (plan.far.length) lines.push(`${corpsN(plan.far.length)} ${plan.far.length === 1 ? 'is' : 'are'} more than ${RESERVE_FAR} months' march from a place that wants ${plan.far.length === 1 ? 'it' : 'them'}: ${regs(plan.far)}.`);
+  const far = plan.far.filter((c) => !sea.going.has(c));
+  if (far.length) lines.push(`${corpsN(far.length)} ${far.length === 1 ? 'is' : 'are'} more than ${RESERVE_FAR} months' march from a place that wants ${far.length === 1 ? 'it' : 'them'}: ${regs(far)}.`);
   if (plan.lone.length) lines.push(`${plan.lone.length === 1 ? '1 corps would be' : `${corpsN(plan.lone.length)} would each be`} more than ${LONE_FAR} months on the road to an ally's front, and stand there without another of yours: ${regs(plan.lone)}.`);
-  const n = stays.reduce((k, x) => k + x.corps.length, 0) + plan.far.length + plan.lone.length;
+  const n = stays.reduce((k, x) => k + x.corps.length, 0) + far.length + plan.lone.length;
   return lines.length ? { nat: me, title: `${corpsN(n)} ${n === 1 ? 'stays' : 'stay'} where ${n === 1 ? 'it is' : 'they are'}`, lines, buttons: [] } : null;
 }
 
@@ -208,6 +209,10 @@ function headOf(p: ReservePlan | null, sea = '', poised: ReadonlySet<Corps> = ne
     if (!back) return `The front is full, and ${stand}`;
     return `${corpsN(back)} ${back === 1 ? 'waits' : 'wait'} in the rear. The front ${send ? `has a place for ${send}` : 'is full'}, and ${close ? `there is room for ${close} just behind it` : stand}`;
   }
+  // (America with Germany beaten: 28 corps in Europe, and the only front a road led to was on the Amur, with room to spare.)
+  const far = p.far.length;
+  if (!send && far === n) return `${corpsN(n)} ${n === 1 ? 'stands' : 'stand'} more than ${RESERVE_FAR} months' march from the front`;
+  if (!send && far) return `${corpsN(n)} wait in the rear. The front is more than ${RESERVE_FAR} months' march from ${far} of them, and has no room for the ${n - far === 1 ? 'other' : 'others'}`;
   return !send ? `${corpsN(n)} ${n === 1 ? 'waits' : 'wait'} in the rear, and no place at the front has room` : `${corpsN(n)} ${n === 1 ? 'waits' : 'wait'} in the rear${send < n ? `, and there is a place for ${send}` : ''}`;
 }
 

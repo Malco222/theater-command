@@ -163,8 +163,10 @@ function portsOver(g: Game, c: Corps, ground: Ground, only?: Set<number>, keep =
   for (const p of harbours) {
     if (ground.has(p.id) || (only && !only.has(p.id)) || !takes(p)) continue;
     for (const q of quays) { const v = voyage(g, c, q.r, p); if (v) put(p, q, v); }
-    if (out.has(p.id) || !reach) continue;
-    // (Too far for a month's sailing from every harbour of his: from the one that is there soonest, by a port on the way.)
+    // (The newcomer's playtest of 26 December 2026: with Germany beaten a corps in Paris was to go to Honolulu by twelve months of road
+    // to Nikolayevsk on the Pacific, for from there it is one month's sailing, and from Rouen two.)
+    if ((out.get(p.id)?.arrives ?? Infinity) <= 1 || !reach) continue;
+    // (Too far for a month's sailing from every harbour of his, or from all but one far down the road: from the one that is there soonest, by a port on the way.)
     let best: { r: Region; cost: number } | null = null, soon = Infinity;
     const steps = convoySteps(g, c.nat, p).steps;
     for (const q of quays) {

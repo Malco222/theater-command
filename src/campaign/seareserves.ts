@@ -73,7 +73,7 @@ export interface SeaGoal {
 }
 export interface SeaReserves {
   goals: SeaGoal[];
-  /** The corps that only ships can move, and those of them no place is found for. */
+  /** The corps that only ships can move, those with too long a road among them, and those of them no place is found for. */
   all: Corps[]; left: Corps[];
   /** The corps no road leads from to a front, those inland among them, with no enemy across the water from them (`apart`). */
   idle: Corps[];
@@ -90,7 +90,7 @@ const keyOf = (g: Game, ships: number): string => `${ships}|${g.flags.neutralpor
 
 /** Who would go over the sea, and where, before anything is ordered; null where nobody waits for ships. `plan`: the page's plan by road, whose corps count as there. */
 export function planSea(g: Game, plan: ReservePlan | null): SeaReserves | null {
-  const me = g.human, all = plan?.now.stays.filter((x) => x.why === 'sea').flatMap((x) => x.corps) ?? [];
+  const me = g.human, all = plan ? [...plan.now.stays.filter((x) => x.why === 'sea').flatMap((x) => x.corps), ...plan.far] : [];
   // (America at war with Germany alone, January 1941: no enemy stood beside its side's ground, so the page looked at the border of a
   // country that may be next, Japan's at Hong Kong, and ten corps were told that they need ships, not where to. In a war of his the
   // harbours to land from are read all the same; a border at peace is still no place to ship an army to.)
@@ -208,8 +208,12 @@ function shareSea(g: Game, me: string, plan: ReservePlan, all: Corps[], ships: n
   return { goals, all, left: all.filter((c) => !gone.has(c)), idle, poised, ships, lift };
 }
 
-/** The corps no road leads from to any front, on a coast or inland. */
-const farOf = (plan: ReservePlan): Corps[] => plan.now.stays.filter((x) => x.why === 'sea' || x.why === 'cut').flatMap((x) => x.corps).filter(fights);
+/**
+ * The corps no road leads from to any front, on a coast or inland, and those with a road too long to be sent on. (The
+ * newcomer's playtest of 26 December 2026: Germany gave in, and of America's army in Europe 28 corps had a road to a front
+ * of the Soviet Union's on the Amur, more than six months away. So they "waited in the rear" for good, with ships in every harbour.)
+ */
+const farOf = (plan: ReservePlan): Corps[] => [...plan.now.stays.filter((x) => x.why === 'sea' || x.why === 'cut').flatMap((x) => x.corps), ...plan.far].filter(fights);
 /** His side's harbours by the seas they stand on, his own before an ally's: those on the same seas reach the same shores, so one search answers for all of them. */
 function harbours(g: Game, me: string): Region[][] {
   const by = new Map<string, Region[]>();

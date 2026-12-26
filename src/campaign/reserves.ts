@@ -17,7 +17,7 @@
 // what his side can see is counted (his sightOf, and what his map reports): an enemy the fog hides is not told of. No
 // date and nothing of history is read: the front is where the enemy stands beside his side's ground today.
 import { threatTo } from './alarms';
-import { YIELD_ODDS, allied, atWar, fights, headline, hostileUnits, manyName, placeName, roomForAll, roomless } from './game';
+import { YIELD_ODDS, allied, atWar, ensureSupply, fights, headline, hostileUnits, manyName, placeName, roomForAll, roomless } from './game';
 import { GOAL_KEYS, goalChecks, goalOf, goalState } from './goals';
 import { sightOf } from './intel';
 import { islandOf, roomForDivision } from './islands';
@@ -172,7 +172,19 @@ function frontsOf(g: Game, me: string, seen: Uint8Array, bound: Map<number, Corp
   if (!book) keptBeside.set(g, (book = new Map()));
   let list = book.get(mark);
   if (!list) { if (book.size > 3) book.clear(); book.set(mark, (list = besideOf(g, me, seen, eve))); }
-  return list.map((x) => { const r = g.regions[x.region]; return { ...x, war: !eve, held: r.units.filter((u) => !u.dead && allied(g, u.nat, me)), coming: (bound.get(r.id) ?? []).filter((c) => c.reg !== r.id) }; });
+  return list.filter((x) => reaches(g, me, x.region)).map((x) => { const r = g.regions[x.region]; return { ...x, war: !eve, held: r.units.filter((u) => !u.dead && allied(g, u.nat, me)), coming: (bound.get(r.id) ?? []).filter((c) => c.reg !== r.id) }; });
+}
+
+/**
+ * Whether his own supplies come to a place at an ally's front, or to ground beside it. (The newcomer's playtest of 26
+ * December 2026: America, August 1944. Two corps at the Volga were sent through Siberia to Chuchow and Shihkiachwang, China's
+ * front, where nothing from America came: both laid down their arms, and MOVE THE ARMY offered the next one the same road.)
+ * An ally's troops live on their own country there; his would starve in three months, so it is no front of his. His own
+ * ground is his to hold, fed or not.
+ */
+function reaches(g: Game, me: string, id: number): boolean {
+  const fed = g.supply[me], r = g.regions[id];
+  return r.ctrl === me || !fed || fed[id] > 0 || r.nb.some((j) => fed[j] > 0 && allied(g, me, g.regions[j].ctrl));
 }
 
 function besideOf(g: Game, me: string, seen: Uint8Array, eve: Set<string> | null): Beside[] {
@@ -281,6 +293,7 @@ function markOf(g: Game, me: string): string {
 export function reservesOf(g: Game, seen?: Uint8Array, named: readonly number[] = []): Reserves | null {
   const me = g.human;
   if (!me || g.flags.open !== 1 || !g.nations[me]?.alive || !humanUp(g) || onEve(g)) return null;
+  ensureSupply(g);
   const mark = `${markOf(g, me)}|${named.join(',')}`, had = keptNow.get(g);
   if (had && had.mark === mark) return had.now;
   const now = reservesNow(g, me, seen ?? sightOf(g, me), named);
