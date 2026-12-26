@@ -40,10 +40,15 @@ function undropped<T>(g: Game, me: string, f: () => T): T {
 const take = <G extends { send: { c: Corps }[] }>(goals: readonly G[], quay: ReadonlySet<Corps>): G[] =>
   goals.map((x) => ({ ...x, send: x.send.filter((s) => quay.has(s.c)) })).filter((x) => x.send.length > 0);
 
-/** The page's own plans with those corps free, cut down to them. An ally's front takes them only where no fight of his own does; a harbour to gather at is no place to fight. */
+/**
+ * The page's own plans with those corps free, cut down to them. Over the sea only a front where his own army fights
+ * counts: an ally's is no reason to give up a landing (the same night, America in October 1942: five corps in the Highlands
+ * wanted only the ships to carry them at once, and four of them were to go to Pskov and Kalinin, beside the row
+ * OBJECTIVE: AN ARMY ASHORE). A harbour to gather at is no place to fight.
+ */
 function plans(g: Game, quay: ReadonlySet<Corps>): { land: ReservePlan | null; sea: SeaReserves | null } {
-  const land = planReserves(g), sea = planSea(g, land), at = take((sea?.goals ?? []).filter((x) => !x.gather), quay), own = at.filter((x) => x.own);
-  return { land: land && !land.now.eve ? { ...land, goals: take(land.goals, quay), close: [] } : null, sea: sea ? { ...sea, goals: own.length ? own : at } : null };
+  const land = planReserves(g), sea = planSea(g, land), own = take((sea?.goals ?? []).filter((x) => x.own && !x.gather), quay);
+  return { land: land && !land.now.eve ? { ...land, goals: take(land.goals, quay), close: [] } : null, sea: sea ? { ...sea, goals: own } : null };
 }
 
 /** Where the corps that wait on the quay are wanted now; null for a landing that can sail, or with nobody to want them. */
@@ -70,7 +75,6 @@ export function sendFreed(g: Game, w: WayOver): { ok: boolean; n: number; to: nu
   const p = plans(g, quay), went: { months: number }[] = [], to: number[] = [], stayed: { why: string }[] = [];
   const add = (did: { went: { months: number }[]; goals: { front: { region: number } }[]; stayed: { why: string }[] }): void => { went.push(...did.went); to.push(...did.goals.map((x) => x.front.region)); stayed.push(...did.stayed); };
   if (p.land?.goals.length) add(sendReserves(g, p.land));
-  // (An ally's front has a press of its own on the page, one for each place: here the press is his word for all of them.)
   for (const x of p.sea?.goals ?? []) add(sendSea(g, p.sea!, x.front.region));
   return { ok: true, n: went.length, to, months: Math.max(0, ...went.map((x) => x.months)), why: stayed[0]?.why ?? '' };
 }

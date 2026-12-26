@@ -10,9 +10,12 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { beforeEach, describe, expect, it } from 'vitest';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
+import { atWar } from '../src/campaign/game';
 import { marchOf } from '../src/campaign/marches';
 import { plannedCrossing } from '../src/campaign/navy';
 import { loadGame, saveGame } from '../src/campaign/save';
+import { planReserves } from '../src/campaign/reserves';
+import { planSea } from '../src/campaign/seareserves';
 import type { Game } from '../src/campaign/types';
 import { WAYOVER } from '../src/campaign/wayoverrule';
 
@@ -63,6 +66,25 @@ describe('a landing that cannot sail', () => {
     expect(keeps()).toBeUndefined();
     expect(rows().map((r) => r.t)).toContain('YOUR LANDING IS TOO WEAK');
     expect(free()?.ok).toBe(true);
+  }, 60_000);
+
+  it('is not given up for a front where only an ally fights', () => {
+    // (America in October 1942: five corps in the Highlands were to go to Pskov and Kalinin, beside OBJECTIVE: AN ARMY
+    // ASHORE. Here France holds every front, and Britain has only its five corps in Kent.)
+    load((g) => {
+      const kent = plannedCrossing(g, 'UK')!.from.id;
+      for (const r of g.regions) {
+        if (r.id !== kent) for (const c of [...r.units]) if (c.nat === 'UK') { r.units.splice(r.units.indexOf(c), 1); c.dead = true; }
+        if (r.ctrl === 'UK' && r.nb.some((j) => atWar(g, 'UK', g.regions[j].ctrl))) r.ctrl = 'FRA';
+      }
+    });
+    // (With no plan, MOVE THE ARMY would offer to ship them to France's fronts.)
+    const g = game(), kent = plannedCrossing(g, 'UK')!.from.id;
+    delete g.flags['st:aim:UK']; delete g.flags['st:quay:UK'];
+    const goals = planSea(g, planReserves(g))!.goals.filter((x) => x.send.some((w) => w.c.reg === kent));
+    expect(goals.some((x) => !x.own)).toBe(true);
+    expect(free()).toBeUndefined();
+    expect(keeps()).toBeUndefined();
   }, 60_000);
 
   it('counts its months on behind the row of its idle corps', () => {
