@@ -81,7 +81,7 @@ describe('corps cut off where only a ship can reach them', () => {
     expect(x.tip).toContain('on Wake are cut off from supply. Their stores run out next month, and then they wither to a quarter of their strength: they hold on but cannot attack.');
     // What ends it: the sea to open, or the lift, or that there is none.
     expect(x.tip).toMatch(/The enemy's ships and aircraft hold .+ against your supply ships: a fleet of yours there, strong enough to drive them off, brings the stores in\./);
-    expect(x.tip).toMatch(/(take .+ off to .+ this month: BY SEA on the army's tray\.|No ship of yours can take them off this month\.) A press takes them in hand\.$/);
+    expect(x.tip).toMatch(/(take .+ off to .+ this month: BY SEA on the army's tray\.|No ship of yours can take them off this month\.) Click to select them\.$/);
     expect(quietRowClass(x).id).toBe('cut-off');
 
     month(g, 'USA');

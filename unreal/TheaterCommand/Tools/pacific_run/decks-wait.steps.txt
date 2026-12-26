@@ -1,0 +1,121 @@
+# Your own carriers wait for you (row deckswait; ON in the ship list since 26 December 2026 by the coordinator's choice while the owner's card stood
+# unanswered, and the one saved game below carries the switch ON in itself as well: a rule a saved game has on stays on
+# when it is loaded). ONE launch, 30 steps,
+# about five minutes.
+# Launch words: -TheaterWorld -TheaterFar -TheaterScreenSize=medium -TheaterR2RowsAsShipped, window 1441 by 878,
+# -TheaterShots=<folder>, -TheaterSteps=<this file>, both absolute.
+# The saved game it loads lies gzipped in saves/ beside this file: unzip it INTO THE FOLDER OF THE STEP FILE first:
+#   gunzip -kc saves/usa-1943-06-carriers-wait.json.gz > "<folder of the step file>/usa-1943-06-carriers-wait.json"
+# It is the playtester's own game of America (history stop 3, played by hand from September 1939), taken up in the
+# cloud in April 1943 and saved in June 1943 with the switch turned on by its own act: his admirals run the navy, he
+# keeps the Pacific Carrier Fleet (5 carriers, off Wake Island) under his own orders, and the Japanese 4th Fleet lies
+# in the same sea. Without the rule his admirals flew that fleet's strike as each month
+# opened, before he saw the map. Every sentence quoted below is what the rules gave there on the version this file
+# came with (tests/decks-wait-steps-r2 pins them). How any of it LOOKS, and whether a line is cut off, is only known
+# from the Mac.
+# (Rewritten after the rule was played by hand on 25 December 2026: the row now opens the strike's own card, the
+# fleet's page has STRIKE FROM THE AIR beside ATTACK, shipping alone has no row, and the order to rest and refit lasts.)
+# Right: no ERROR in the log, no blank page, no sentence cut off, and each button named below where it is said to be.
+
+# ---- June 1943: the aircraft wait, and he plans nothing ----
+# 001: the saved game opens: America, June 1943. Nothing was flown from the Pacific Carrier Fleet as the month opened.
+# In the chief's list, in amber: YOUR CARRIERS CAN STRIKE A FLEET. Its tip: "The 4th Fleet is off Wake Island, in
+# reach of the Pacific Carrier Fleet. You keep that fleet under your own orders, so its aircraft wait for you: click
+# to open the strike's card, with the chance and the losses before you give the order. End the month without one and
+# your admirals fly it for you. To hold the aircraft back, order the strike wing to rest and refit (CARRIER AIRCRAFT,
+# ORDERS): that order stands until you change it."
+load	usa-1943-06-carriers-wait.json	does
+# 002: that row pressed: the strike's own card opens at once, FLEET STRIKE: THE 4TH FLEET, "Very likely to succeed",
+# against "3 cruisers, 5 destroyers and 7 submarines". It reads "About 3.7 bombs and torpedoes should hit. That should
+# sink 1 cruiser and 1 destroyer, with a chance of 75% for another destroyer. Carriers and battleships are aimed at
+# first, and every ship hit leaves the fleet less fit for sea." Its button FLY THE RAID is left alone this month
+press	YOUR CARRIERS CAN STRIKE A FLEET
+# 003: Esc puts the card away
+close
+# 004: the fleet's own page, PACIFIC CARRIER FLEET, headed "Patrolling the waters off Wake Island". Its note ends:
+# "Under your own orders: your admirals leave it where you send it, and its aircraft wait for you. End a month with no
+# strike planned for them and your admirals fly them at ships in reach. Aircraft you order to rest and refit stay on
+# deck until you change that order."
+open-page	fleet:40
+# 005: the page moved down to ENEMY FLEETS TO ATTACK: the entry "4th Fleet" reads "At sea, off Wake Island." and "Very
+# likely to win: 3.0 to 1.", with two buttons beside it, ATTACK and STRIKE FROM THE AIR
+scroll-to	STRIKE FROM THE AIR
+# 006: ATTACK pressed: the card ATTACK THE 4TH FLEET?, headed "Very likely to win: 3.0 to 1, about 100% to win". Under
+# WORTH KNOWING it begins: "The 4th Fleet is a fast scouting force: left to your admiral at the month's end, it would
+# most likely keep its distance. This order brings it to battle now." Its button SEND THEM IN is left alone
+press	ATTACK
+# 007: Esc puts the card away
+close
+# 008: 1 army at the front still has moves left: the first press shows the nudge
+end-month
+# 009: the second ends the month with no strike planned. July 1943, and the month's card says who flew it: among your
+# staff's lines "Navy: flew the Pacific Carrier Fleet's aircraft at ships off Wake Island, as you had planned no strike
+# for them this month", and in the news the entry "The 4th Fleet", marked HIT: "235 bombers struck the fleet at sea."
+# with "3 ships sunk". The card leads with a British landing at Zamboanga, stamped WON. (Which story leads has moved
+# with the ship list: the landing until 25 December, the strike while only the island rows were on, and the landing
+# again since "Grounded aircraft burn less" is on with them, 26 December.)
+end-month		does
+# 010: Esc: the map. The 4th Fleet is still off Wake Island, so the list again shows, in amber, YOUR CARRIERS CAN
+# STRIKE A FLEET
+close
+
+# ---- July 1943: he plans the strike himself, from the fleet's own page ----
+# 011: the fleet's page again
+open-page	fleet:40
+# 012: under ENEMY FLEETS TO ATTACK the entry "4th Fleet" now reads "Very likely to win: 5.6 to 1.", with ATTACK and
+# STRIKE FROM THE AIR beside it
+scroll-to	STRIKE FROM THE AIR
+# 013: STRIKE FROM THE AIR pressed: the same card as the row opens, FLEET STRIKE: THE 4TH FLEET, "Very likely to
+# succeed", against "2 cruisers, 3 destroyers and 7 submarines". It reads "About 4.4 bombs and torpedoes should hit.
+# That should sink 1 destroyer, with a chance of 70% for a cruiser. Carriers and battleships are aimed at first, and
+# every ship hit leaves the fleet less fit for sea." The button FLY THE RAID
+press	STRIKE FROM THE AIR
+# 014: FLY THE RAID: flown at once, and the report opens: THE RAID REPORT · WATERS OFF WAKE ISLAND, headed "Air strike
+# on the 4th Fleet: unopposed". It reads "July 1943. One cruiser and 1 destroyer of the 4th Fleet are sunk. The raid
+# lost 5 aircraft. No fighters came up."
+press	FLY THE RAID	does
+# 015: Esc: the map. The row of the carriers is gone from the chief's list: the strike is planned and flown
+close
+# 016: 2 armies at the front still have moves left: the first press shows the nudge
+end-month
+# 017: the second ends the month. August 1943, and no line of your staff says the admirals flew the Pacific Carrier
+# Fleet's aircraft: the strike was his own
+end-month		does
+# 018: Esc: the map. No row of the list speaks of the carriers now: no enemy fleet is in their reach, and shipping
+# has no row (with "Grounded aircraft burn less" on, his admirals would not fly at the shipping in the Marshalls this
+# month either: Japan's fighters there are stood down, and a strike that meets none weighs under the admirals' bar)
+close
+
+# ---- August 1943: he holds them back ----
+# 019: the strike wing's own page, PACIFIC CARRIER FLEET STRIKE WING, headed "368 bombers aboard the Pacific Carrier
+# Fleet". Under STANDING ORDERS the entry "Rest and refit" reads "Stands down: it regains 35% readiness a month in
+# place of 15%. It does not fly, and does not meet raids. New aircraft come aboard only while the fleet lies in
+# harbour. Stood down it is not counted over a battle, and from the month after the order it burns a quarter of its
+# oil." with the button GIVE THIS ORDER
+open-page	group:113
+# 020: the order given. The note says: "Pacific Carrier Fleet strike wing has its new orders." The page is read
+# again: "Rest and refit" is now marked ITS ORDERS NOW, and the line under the headline ends "Resting and refitting."
+press	GIVE THIS ORDER	does
+# 021: Esc puts the page away
+close
+# 022: 2 armies at the front still have moves left: the first press shows the nudge
+end-month
+# 023: the second ends the month. September 1943, and no line of your staff says the admirals flew the Pacific
+# Carrier Fleet's aircraft: they were held back
+end-month		does
+# 024: Esc: the map, with no row for the carriers
+close
+# 025: the fleet's aircraft, a month on: THE AIRCRAFT OF THE PACIFIC CARRIER FLEET, headed "8 carriers: 608 of 624
+# aircraft aboard". Its strike wing reads "368 of 384 strike aircraft. Reaches 450 km. Readiness 100%." and, under it,
+# begins "Stood down to rest and refit.": the order has stood through his staff's month
+open-page	wings:40
+# 026: Esc puts the page away
+close
+
+# ---- the switch ----
+# 027 to 030: MENU, OPTIONS, the shelf THE SEA: the switch "Your own carriers wait for you" reads ON (the saved game
+# carries it), then BACK TO THE WAR
+press	MENU
+press	OPTIONS
+press	THE SEA
+press	BACK TO THE WAR

@@ -99,8 +99,9 @@ public:
 	 * With bOnArmour a hit draws its sparks on the plate and no column, on water too. Inboard: on water, the way from the
 	 * column to the ship it stands beside, for a row that leans over her (spout.inboard: sea_torpedo); zero, or a row
 	 * without it, as before. Goes: on a ship under way, her velocity (world units a second), which the filmed burst on her
-	 * steel (sizes.<size>.deck) is born with. */
-	void ShellOfSize(const FVector& WorldAt, const FString& Size, const FString& Ground, bool bOnArmour = false, const FVector& Inboard = FVector::ZeroVector, const FVector& Goes = FVector::ZeroVector);
+	 * steel (sizes.<size>.deck) is born with. Dye: on water, the dye its ship loaded (sea_splash.dyes, as SeaSplash's): the
+	 * water it throws up is that colour; empty, white. */
+	void ShellOfSize(const FVector& WorldAt, const FString& Size, const FString& Ground, bool bOnArmour = false, const FVector& Inboard = FVector::ZeroVector, const FVector& Goes = FVector::ZeroVector, const FString& Dye = FString());
 	/** An armour-piercing round that misses and skips along Heading: a low spurt of earth, no crown, no crater. Nation:
 	 * whose gun it is, as the land rules name an army ("USA", "GER", "SOV"); with the land battles' sparks laid over the
 	 * recipe (battle-fx-land-tracers.json) its tracer skips on in that army's colour. */
@@ -312,8 +313,10 @@ public:
 	/** A ship's funnel smoke ("funnel") made whole after a cut or a leap of the clock, in TrailMove's place: what she let go
 	 * meanwhile, or, on a trail just started, all that would hang behind her, seen from Eye. bAtOnce: behind a cut; else it
 	 * comes into sight over some seconds. PlumeGone ends such a trail and takes its smoke away the same way, for a ship who
-	 * steams on. */
-	void PlumePast(double Now, int32 Id, const FVector& At, const FVector& Velocity, float Power, const FVector& Eye, bool bAtOnce);
+	 * steams on. Way: where the funnel was before, the oldest first, and how hard she steamed there, so that the smoke of one
+	 * that has turned hangs round her turn; empty, she came straight on. */
+	struct FBeen { double T = 0.0; FVector At = FVector::ZeroVector; double Power = 0.0; };
+	void PlumePast(double Now, int32 Id, const FVector& At, const FVector& Velocity, float Power, const FVector& Eye, bool bAtOnce, const TArray<FBeen>& Way = TArray<FBeen>());
 	void PlumeGone(double Now, int32 Id, bool bAtOnce);
 	/** Ammunition cooking off at WorldAt (a tank's hatch, a ship's gun mount, aircraft parked on a deck), Up the way
 	 * out of it, the opening AcrossMetres wide: Pops small pops over OverSeconds, each a small flash, a grey-black
@@ -541,6 +544,12 @@ public:
 	 * On the sea's smooth face the point of so strong a lamp stood as a ruled, broken white line under every burning ship
 	 * (the Mac's pictures of 24 and 25 December); its light stays. The stage asks for it with its sea. Kept until End. */
 	void SetLampShine(float Share);
+	/** How much of its own light the lamp of whatever burns on gives (a fire, burning oil, a fireball), 0 to 1 (1 as made;
+	 * kept until End); a shot's flash keeps all of its own. For a scene whose lens stands open, a film's night at sea, where
+	 * a burning ship's fires bleached her side to a white patch and a gun's flash alone was right. */
+	void SetFireLampShare(float Share);
+	/** How much of its own colour the filmed smoke keeps, 0 to 1 (1 as made; kept until End): by night it is grey. */
+	void SetSmokePaint(float Share) { Core.SetSmokePaint(Share); }
 	/** Everything gone: a new battle. */
 	void Clear();
 
@@ -614,6 +623,7 @@ private:
 	TheaterFx::Battle::LampRule AskedRule; // (SetLampRule's, kept for Begin; the default until a scene asks)
 	static constexpr float UsualLampShine = 0.1f;
 	float LampShine = UsualLampShine; // (SetLampShine's)
+	float FireLampShare = 1.0f; // (SetFireLampShare's)
 	UPointLightComponent* MakeLamp(AActor* Owner, USceneComponent* Parent);
 	int32 LampsAsked() const; // (the rule's Most, else game.max_lamps; never over MostLamps)
 	void LampsByRule(); // (under a scene's rule, its lamps light directly only: no Lumen bounce, no fog)
@@ -640,6 +650,11 @@ private:
 	TArray<bool> FilmedSections; // (which sections last held a puff that shows a picture: only they are sent the longer way)
 	bool FillFilm(int32 FirstPuff, int32 Puffs); // (those of a section's first Puffs puffs, none for the rest; true if any shows a picture)
 	void SendSection(int32 Section, bool bFilmed); // (Points and Colours, and the pictures where it has or had any)
+	// (tc.Speed.TightFilm, the kit's SetTightFilm: its pieces are cut to what their pictures show, so each point's place in
+	// the picture is told anew each frame; and which sections last held such places, to be given FilmSpots' again after)
+	TArray<FVector2D> CutSpots;
+	TArray<bool> CutSections;
+	bool FillSpots(int32 Section); // (true: CutSpots holds this section's places, to be sent. After Points are filled)
 	// (-TheaterFxRoomLog: the most drawn in the 10 s of the kit's clock, when, and the room asked then)
 	int32 LogMost = -1, LogAsked = 0;
 	double LogMostAt = 0.0, LogFrom = -1.0;

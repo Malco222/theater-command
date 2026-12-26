@@ -52,7 +52,7 @@
 //                                   in woods when the clock starts is hidden from the other side until an enemy comes close, it
 //                                   opens fire, it is struck or it leaves the woods (LAND.hide). Units carry hid: 1 while hidden
 //                                   from the enemy (his: draw the woods mark; the enemy's: draw nothing), in the setup step too
-//                                   as he places them; a land:found event (extra.how: fired, seen, heard, out, struck, searched)
+//                                   as he places them; a land:found event (extra.how: fired, shown, seen, heard, out, struck, searched)
 //                                   says when one is found. An attack or fire order at a hidden block is refused. The
 //                                   historian's check (22 November): a block on a hedge line hides too (TC.battleHedges); one
 //                                   found by its own fire carries vague: 1 till it is located (25 s, or an enemy close: draw
@@ -121,14 +121,15 @@
 //   TC.airLook(kind, target, ids) -> { ticket } for the raid the raid card shows, or { ticket: null, why } where it
 //                                   cannot be fought out (src/battle/air FOUGHT_KINDS: 'bomb', 'superiority'; and the
 //                                   kinds TC.airKinds has switched on)
-//   TC.airRules({ units, day, aces }) -> { units, day, aces }: the air battle's own rule switches (src/battle/air/rules.ts;
+//   TC.airRules({ units, day, aces, rejoin }) -> the same four, as now set: the air battle's own rule switches (src/battle/air/rules.ts;
 //                                   the rules helper's items 19, 21 and 22 of Brian's list of 11 December 2026), each
 //                                   off until switched on here: 'units' the fighters in their air force's tactical units
 //                                   (each Gruppe its own group, extra.squad on a fighter group's view), 'day' the day of
 //                                   the battle (cloud, controllers, rendezvous; 'air:day' lines), 'aces' aces and veteran
 //                                   crews (extra.ace on a fighter group's view, extra.vets on a box's; 'air:ace' and
-//                                   'air:vet' lines). The game sets them from its Battle rules card before each battle in
-//                                   the air (AAirBattle::BeginLiveCall: rows flyRealUnits, flyDayLuck, flyAces); those
+//                                   'air:vet' lines), 'rejoin' the player's squadrons take up their next task ('air:back'
+//                                   and 'air:next' lines). The game sets them from its Battle rules card before each battle in
+//                                   the air (AAirBattle::BeginLiveCall: rows flyRealUnits, flyDayLuck, flyAces, flyRejoin); those
 //                                   given are set, the others kept; with none, it only answers which are on.
 //   TC.airDrawn([full])          -> { drawn }: how many aircraft the battles in the air opened from then on draw at most
 //                                   (src/battle/air/drawn.ts): with true 400, one model for each, with false the book's
@@ -137,13 +138,28 @@
 //                                   battle in the air (row flyFullRaid).
 //   TC.airKinds([kinds])         -> { kinds }: release 2's further kinds of air battle, each behind its own switch, all
 //                                   off until switched on here (src/battle/air/ticket.ts MORE_KINDS; today 'ground', a
-//                                   raid on troops). With a list, those kinds are offered from then on (an empty list
+//                                   raid on troops, 'night', a night raid (its own words below), and 'fleet' and
+//                                   'harbour', strikes on ships: a fleet's place.lat and lon say where its sea lies). With a list, those kinds are offered from then on (an empty list
 //                                   switches them all off); with none, it only answers which are on. A raid on troops
 //                                   carries its troops on the ticket (place.marks) and each view (marks: { fire, cut,
 //                                   pieces }, the pieces changed since the view before); its events 'air:mark-hit' and
 //                                   'air:strafe' (/mnt/project-files/air-battles/every-kind/CONTRACT.md sections 2 to 4).
 //                                   Its own order: TC.battleOrder({ do: 'air:strafe', units }) sends fighters down on
 //                                   the troops now, { do: 'air:strafe', units, hold: true } keeps them up with the bombers
+//                                   A NIGHT RAID (src/battle/air/night.ts; row flyNight) carries on the ticket and the
+//                                   board place.dark { lamps, moon }: the searchlights round the target, and the moon
+//                                   (0..1, shown, never counted). Each view carries night { lamps (0 when the cloud keeps
+//                                   the lights off the raid), moon, flares: [{ colour: 'red'|'green', x, y, off, how:
+//                                   'good'|'fair'|'poor', at }] }, the target flares that have fallen; and each of the
+//                                   raid's bomber groups in extra: flares 'red'|'green' (which it will bomb on), been
+//                                   (it has gone round), round 0..1 (how much of its circle is flown), screw and rest 0..1
+//                                   (what is left of the corkscrew, and of the wait for the next), lit (the number of the
+//                                   searchlight that holds it). Events: 'air:flares' { colour, off, aim, how, x, y } as they
+//                                   fall, 'air:lit' { id, left } and 'air:unlit' { id } (with words only the first time a
+//                                   light finds each group), 'air:round' { wait }, 'air:corkscrew' { for }, and
+//                                   'air:bombs' extra flares and aim. Its own orders: { do: 'air:flares', units, wait:
+//                                   true } sends bombers round once more for the green flares, wait: false has them bomb
+//                                   on the red (and turns one back in off its circle); { do: 'air:corkscrew', units }.
 //   TC.airStart(kind, target, ids) -> { sky, view }: the air battle opens paused; sky is the board, sent once
 //                                   ({ w, h, scale, target, flakR, bands, place, title, date, att, def }: att and def
 //                                   { nat, adj, human }). Each view of an air battle also carries sky: { chance, fired,
@@ -448,8 +464,7 @@
 // Why an army broke (b496(2)): a large army breaks worn across its whole line, 13 in 100 of its power lost attacking,
 // 18 defending, while every block's card may still read Steady, so the field gives the numbers for the words that say
 // why. The words are the UI director's, and the field speaks them already: the 'broken' event's text is the break line
-// ("Your army is spent: it has lost about 13% of its men along the whole line, as much as an attack will pay before it is
-// called off, though every part of it was still steady."; worn out, the battle ends how 'spent', half of it running,
+// ("Your army can take no more: it has lost more men than it can stand, though none of its units have run."; worn out, the battle ends how 'spent', half of it running,
 // 'rout': the land playtest's ODDS-10, billed alike), the player's own 'nearBreak' text is the warning by what
 // drives his bar, and after a rout over.lines[1] is the break line in the past, so the strength line is lines[2] and
 // pursuit goes after it. The bar's hover: "When a bar fills, that army breaks and leaves the field. It fills with the
@@ -504,9 +519,14 @@
 //                                   scene dresses it by, as a recording's field has it (SeaFeed.cpp ReadField). A
 //                                   view of a fleet action carries 'sea', what the admiral's desk reads (looks only;
 //                                   src/battle/sea/desk.ts). All of it in full: Battle/SEA-LIVE.md
+//   TC.seaAttack(id, target)     -> the same for his own ATTACK on an enemy fleet at sea (act 'fleetattack:id:target'),
+//                                   commanded by him; null where it comes to no battle the field can fight (the enemy
+//                                   is not found, makes for port or lies in harbour), and the order is then given as
+//                                   ever. The order is carried out as TC.battleEnd() is asked, with his result, and
+//                                   the act asked once more answers what came of it, for the table to show
 // then tick, speed, order, view as above (the sea's own orders: { do: 'sea:speed', units, speed: 'slow' | 'cruise' |
 // 'flank' }; the carrier strike is the core's ability command with key 'strike'), and TC.battleEnd() -> { key, R,
-// level, lines, sunk, burnt, after } once it is over (after: the after card, from his side). Nothing is booked yet: the played result waits until TC.endMonth()
+// level, lines, sunk, burnt, after } once it is over (after: the after card, from his side). A month's action is not booked yet: the played result waits until TC.endMonth()
 // reaches that action, and stands in for the dice there (navy.ts seaField). An action not fought, or one that comes
 // out of the month with other fleets in it, rolls the dice as before. Each sea unit's extra carries its class (cls),
 // its ships afloat and sunk, and its fleet; 'loop' comes from src/battle/sea/cues.ts.
@@ -540,16 +560,17 @@ import type { AirOutcome, AirUnit } from '../../../src/battle/air/types';
 import { afterLost, type AfterCard, type FoughtAir } from '../../../src/campaign/airfought';
 import type { RaidKind } from '../../../src/campaign/airwar';
 import { airAct } from '../../../src/campaign/airpages';
-import type { BattleReport, Game } from '../../../src/campaign/types';
+import type { BattleReport, Game, SeaSide } from '../../../src/campaign/types';
 import { groundWeather, wreckLook, type FieldBill } from '../../../src/campaign/game';
 import { seaField } from '../../../src/campaign/navy';
+import { skyAt, weatherOn } from '../../../src/campaign/weather';
 import { attackOutlook, endEve, endHuman, humanUp, onEve, stepAI } from '../../../src/campaign/turn';
 import { seaLoop } from '../../../src/battle/sea/cues';
 import { sceneField, seaAfter, seaDesk, seaHead, type FieldLook, type SeaDesk } from '../../../src/battle/sea/desk';
-import { foughtOf, playedHook, seaAhead, seaMaybe, type SeaAhead, type SeaPlayed } from '../../../src/battle/sea/handoff';
+import { attackAhead, foughtOf, playedHook, seaAhead, seaMaybe, type SeaAhead, type SeaPlayed } from '../../../src/battle/sea/handoff';
 import { SEA } from '../../../src/battle/sea/numbers';
 import { SeaSim, type SeaLosses } from '../../../src/battle/sea/sim';
-import type { SeaTicket, SeaUnit } from '../../../src/battle/sea/types';
+import { SEA_CLASSES, type SeaShips, type SeaTicket, type SeaUnit } from '../../../src/battle/sea/types';
 import { turnToDate } from '../../../src/core/ticket';
 import { kitLook, pressedOn } from '../../../src/campaign/pressed';
 
@@ -559,6 +580,8 @@ export interface BattleHooks {
   attack: (ids: number[], to: number, fought?: number, field?: FieldBill) => unknown;
   /** The campaign bridge's own raid order (act 'raid:kind:target:ids'); with 'fought', the air battle's losses stand in for the dice. */
   raid?: (kind: string, target: number, ids: number[], fought?: FoughtAir) => unknown;
+  /** The campaign bridge's own order to a fleet to attack an enemy fleet (act 'fleetattack:id:target'), given with his battle's result waiting for it. */
+  fleetAttack?: (id: number, target: number) => unknown;
 }
 
 interface Session {
@@ -705,6 +728,8 @@ function viewOut(s: Session, v: BattleView): Record<string, unknown> {
     // A raid on troops carries the troops under it (src/battle/air/troops.ts, release 2): the guns' fire, the cut so far
     // and the pieces changed since the view before. The air thread's; passed as it comes.
     ...((v as BattleView & { marks?: unknown }).marks ? { marks: (v as BattleView & { marks?: unknown }).marks } : {}),
+    // A night raid's flares, lights and moon (src/battle/air/night.ts; TC.airKinds 'night' above).
+    ...((v as BattleView & { night?: unknown }).night ? { night: (v as BattleView & { night?: unknown }).night } : {}),
   };
 }
 
@@ -804,16 +829,24 @@ export function battleCalls(h: BattleHooks) {
   function seaBegin(ticket: SeaTicket, P: FieldLook, settle: (r: FieldResult) => object) {
     const sim = new SeaSim(ticket);
     const ses = begin(sim, (r) => { const out = settle(r); return 'after' in out ? out : { ...out, after: seaAfter(ticket, r, ses.me) }; });
+    const look = sceneField(ticket, sim, P);
     return {
-      // (ownWater: on only where the ticket has it on, as the recorder writes it; off, the field is as before)
-      field: { size: SEA.field.size, edge: SEA.field.edge, zoneName: ticket.place.zoneName, ...(ticket.place.ownWater ? { ownWater: true as const } : {}), ...(ticket.place.admiral ? { admiral: true as const } : {}) },
-      head: seaHead(ticket, ses.me), look: sceneField(ticket, sim, P), view: viewOut(ses, sim.view(ses.me)),
+      // (ownWater: on only where the ticket has it on, as the recorder writes it; off, the field is as before. By night the
+      // desk hears of it here: the moon, whose radar finds the range, and how far star shell reaches)
+      field: { size: SEA.field.size, edge: SEA.field.edge, zoneName: ticket.place.zoneName, ...(ticket.place.ownWater ? { ownWater: true as const } : {}), ...(ticket.place.admiral ? { admiral: true as const } : {}), ...(ticket.place.gunsOut ? { gunsOut: true as const } : {}), ...(look.night ? { night: look.night } : {}) },
+      head: seaHead(ticket, ses.me), look, view: viewOut(ses, sim.view(ses.me)),
     };
   }
   /** What battleEnd answers of a fleet action beside its after card. */
   const seaBooked = (r: FieldResult) => {
     const x = r.extra as unknown as SeaLosses;
     return { R: r.R, level: r.level, lines: r.lines, sunk: x.sunk, burnt: x.burnt };
+  };
+  /** The ships of a side that a booked action sank, by class. */
+  const sunkOf = (sides: SeaSide[]): SeaShips => {
+    const n: SeaShips = { bb: 0, cv: 0, ca: 0, dd: 0 };
+    for (const s of sides) for (const c of SEA_CLASSES) n[c] += s.sunk[c] ?? 0;
+    return n;
   };
   /** Where and when a month's action is fought: its sea's place on the map, and its month. */
   const seaPlaceOf = (g: Game, zone: number, turn: number): FieldLook => {
@@ -861,6 +894,8 @@ export function battleCalls(h: BattleHooks) {
       // The ground's weather this month, in the 3D game's words (thaw mud, snow, rain, clear); looks only.
       const wx = groundWeather(g, g.regions[to]);
       if (wx && !ticket.weather) ticket.weather = wx;
+      // (and the month's sky beside it where that word is only the ground's: snow and mud lie under a clear sky too)
+      if ((ticket.weather === 'snow' || ticket.weather === 'mud') && weatherOn(g)) ticket.sky = skyAt(g, to);
       // The island's own dress (release 2; the design director, 25 November 2026, 12:39Z, B(3), and 13:00Z, D(2)): on
       // any island of the table (src/campaign/islands.ts, the whole-world chart alone) the place's own latitude and
       // longitude in degrees, to a hundredth, for the sun, the weather and the men's front; and the look its row names
@@ -1058,6 +1093,24 @@ export function battleCalls(h: BattleHooks) {
       return seaBegin(a.ticket, seaPlaceOf(h.game(), a.meeting.zone, a.meeting.turn), (r) => {
         seaPlayed.set(a.key, { meeting: a.meeting, fought: foughtOf(r) });
         return { key: a.key, ...seaBooked(r) };
+      });
+    },
+    seaAttack(id: number, target: number) {
+      const g = h.game(), a = h.fleetAttack ? attackAhead(g, Number(id), Number(target)) : null;
+      if (!a) return null;
+      return seaBegin(a.ticket, seaPlaceOf(g, a.meeting.zone, a.meeting.turn), (r) => {
+        // The order itself is given as the battle ends, his result standing in for the dice: a war saved from the
+        // result's card on has the battle in it. (Another war opened meanwhile is left alone.)
+        const was = g.seaReports[g.seaReports.length - 1]?.id;
+        if (h.game() === g) {
+          seaPlayed.set(a.key, { meeting: a.meeting, fought: foughtOf(r) });
+          try { h.fleetAttack!(Number(id), Number(target)); } finally { seaPlayed.delete(a.key); }
+        }
+        // Handed to the staff, what their settlement cost each side stands in the report already: the card tells it, as a
+        // battle of his own does (custom-bridge.ts customSeaSettle).
+        const rep = g.seaReports[g.seaReports.length - 1];
+        const told = (r.extra as { toDice?: boolean } | undefined)?.toDice && rep && rep.id !== was ? { att: sunkOf(rep.att), def: sunkOf(rep.def) } : undefined;
+        return { key: a.key, ...seaBooked(r), after: seaAfter(a.ticket, r, a.ticket.att.human ? 'att' : 'def', { told }) };
       });
     },
     seaMaybe: () => seaMaybe(h.game()),

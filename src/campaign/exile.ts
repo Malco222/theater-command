@@ -21,7 +21,7 @@
 import data from '../../data/campaign/exile.json';
 import NATIONS from '../../data/campaign/nations.json';
 import { handedOver, holdersNow } from './buildings';
-import { COLLAPSE, addCorps, allied, armySize, atWar, bloc, capitalDistances, goHome, headline, homeLost, homeOf, placeName, pluralName, removeCorps, theName } from './game';
+import { COLLAPSE, addCorps, allied, armySize, atWar, bloc, capitalDistances, goHome, headline, homeLost, homeOf, landApart, placeName, pluralName, removeCorps, theName } from './game';
 import { capitalThreat } from './liberation';
 import { besieged, garrisonOf } from './siege';
 import type { Corps, Game, Region } from './types';
@@ -61,9 +61,24 @@ export const newHomeWorth = (r: Region): number => 1 + r.vp;
  * ground alone: an army that goes over the border needs a port or a capital behind it like any other. Countries whose
  * armies go overseas in their own ships (Britain, America, Japan, Italy) are fed by those ships, or go hungry.
  */
-export function colonyLarder(g: Game, nat: string): number[] {
-  if (!exileSet(g) || !farOn(g) || g.nations[nat].seaSupply || ((NATIONS as Record<string, { sealift?: number }>)[nat]?.sealift ?? 0) > 0) return NONE;
-  return g.regions.filter((r) => r.id >= FAR_FIRST && r.owner === nat && r.ctrl === nat && r.overseas && !besieged(g, r)).map((r) => r.id);
+export const colonyLarder = (g: Game, nat: string): number[] => colonyLarders(g)(nat);
+/** colonyLarder for one country after another while nothing moves: the provinces are gone through once for them all. */
+export function colonyLarders(g: Game): (nat: string) => number[] {
+  if (!exileSet(g) || !farOn(g)) return () => NONE;
+  let by: Map<string, number[]> | null = null;
+  return (nat) => {
+    if (g.nations[nat].seaSupply || ((NATIONS as Record<string, { sealift?: number }>)[nat]?.sealift ?? 0) > 0) return NONE;
+    if (!by) {
+      by = new Map();
+      for (let id = FAR_FIRST; id < g.regions.length; id++) {
+        const r = g.regions[id];
+        if (!r.overseas || r.owner !== r.ctrl || besieged(g, r)) continue;
+        const l = by.get(r.owner);
+        if (l) l.push(id); else by.set(r.owner, [id]);
+      }
+    }
+    return by.get(nat) ?? NONE;
+  };
 }
 const NONE: number[] = [];
 
@@ -168,7 +183,7 @@ export function sailAway(g: Game, nat: string, by: string): boolean {
     headline(g, 'fall', `${fill(EXILE.lines.moves, { old: g.regions[old].name, adj: n.adj, seat: seat.name })}${lastWords(g, nat, seat)}`, nat, seat.id, { arm: 'land', won: by, lost: nat });
     return true;
   }
-  const atHome = (r: Region): boolean => r.owner === nat && !r.overseas;
+  const atHome = (r: Region): boolean => r.owner === nat && !r.overseas && !landApart(g, r);
   // What stood at home lays down its arms with it (as an army does that surrenders with its country: no memorial wall).
   for (const c of [...g.corps]) if (c.nat === nat && atHome(g.regions[c.reg])) removeCorps(g, c);
   g.airFleets = g.airFleets.filter((f) => f.nat !== nat || f.ship !== undefined || !atHome(g.regions[f.base]));

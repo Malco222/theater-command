@@ -86,13 +86,13 @@ describe('the picture steps of the neighbour\'s demand say what the rules give',
     says(`"${b[0].title}", and Argentina's entry now reads "${b[1].lines[0]}" and "${b[1].lines[1]}"`);
     r = row('ARGENTINA DEMANDS TARIJA');
     expect(r.k).toBe(`goto:${game().regions.find((x) => x.name === 'Tarija')!.id}`);
-    says(`("${r.tip.slice(r.tip.lastIndexOf('A press'))}")`);
+    says(`("${r.tip.slice(r.tip.lastIndexOf('Click'))}")`);
     month();
     expect([TC().view().date, game().nations.BOL.atWar]).toEqual(['December 1939', []]);
     says('December 1939, no ERROR, no war');
     r = row('ARGENTINA DEMANDS TARIJA');
     expect([todo()[0].t, r.tone]).toEqual(['ARGENTINA DEMANDS TARIJA', 2]);
-    says(`"${r.tip.slice(0, r.tip.lastIndexOf(' A press'))}"`);
+    says(`"${r.tip}"`);
   });
 
   it('the same month answered: a watch and seven divisions at Tarija hold Argentina off', () => {
@@ -128,7 +128,10 @@ describe('the picture steps of the neighbour\'s demand say what the rules give',
     expect(p.title).toBe('PEACE TALKS');
     says(`Headline "${p.headline}"`);
     const arg = p.sections.flatMap((s) => s.rows).find((x) => x.title === 'Argentina')!;
-    says(`Under Argentina: "${arg.lines[arg.lines.length - 2]}" and "${arg.lines[arg.lines.length - 1]}"`);
+    says(`Under Argentina: "${arg.lines[arg.lines.length - 3]}" and "${arg.lines[arg.lines.length - 2]}"`);
+    // (what the peace costs in money, said before he signs: warpurse.ts peacePurse)
+    expect(arg.lines[arg.lines.length - 1]).toMatch(/^It would end your last war: your industry goes back to half speed, about [\d,]+ a month less\.$/);
+    says(`then in amber "${arg.lines[arg.lines.length - 1]}"`);
     says(`"${press(p, 'ACCEPT')}"`);
     expect(orders.filter((l) => l === 'open-page\tpeace')).toHaveLength(1);
     p = TC().page('peace') as Page;

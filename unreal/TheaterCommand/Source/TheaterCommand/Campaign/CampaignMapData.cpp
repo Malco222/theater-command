@@ -186,6 +186,19 @@ const FChartChoice& FCampaignMapData::ChartChoice()
 	return TheChart();
 }
 
+FChartChoice FCampaignMapData::ChartForeseen()
+{
+	FChartChoice Seen = TheChart();
+	if (!Seen.bLaid)
+	{
+		// (As Load has it: the whole world brings the wider chart with it, and is laid only where its chart is there.)
+		Seen.bWholeLaid = Seen.bWholeWished && HasWholeChart();
+		Seen.bWideLaid = Seen.bWideAsked || Seen.bWholeWished;
+		Seen.bLaid = true;
+	}
+	return Seen;
+}
+
 bool FCampaignMapData::ChartKept()
 {
 	TheChart(); // (the wish is made first: making it reads what is kept)
@@ -242,7 +255,17 @@ bool FCampaignMapData::FarSwitch()
 	return TheChart().bWholeWished;
 }
 
-bool FCampaignMapData::Load(FString& OutError)
+void FCampaignMapData::TellChart() const
+{
+	// (The front door.) What the table laid, written down for everyone who asks after this: the session tells the rules,
+	// the saves take their names from it, and the OPTIONS row says it.
+	FChartChoice& Choice = TheChart();
+	Choice.bLaid = true;
+	Choice.bWideLaid = bWorld;
+	Choice.bWholeLaid = bFar;
+}
+
+bool FCampaignMapData::Load(FString& OutError, bool bAhead)
 {
 	bLoaded = false;
 	Land.Reset();
@@ -260,7 +283,7 @@ bool FCampaignMapData::Load(FString& OutError)
 	const FString SetupPath = ResolveDataFile(TEXT("setup-1939.json"), TEXT("data/campaign"));
 	SourceDescription = FPaths::GetPath(MapPath);
 
-	if (!LoadMap(MapPath, OutError) || !LoadNations(NationsPath, OutError) || !LoadSetup(SetupPath, OutError))
+	if (!LoadMap(MapPath, OutError, bAhead) || !LoadNations(NationsPath, OutError) || !LoadSetup(SetupPath, OutError))
 	{
 		return false;
 	}
@@ -314,7 +337,7 @@ bool FCampaignMapData::Load(FString& OutError)
 	return true;
 }
 
-bool FCampaignMapData::LoadMap(const FString& Path, FString& OutError)
+bool FCampaignMapData::LoadMap(const FString& Path, FString& OutError, bool bAhead)
 {
 	TSharedPtr<FJsonObject> Root;
 	if (!ReadJsonFile(Path, Root, OutError))
@@ -327,7 +350,7 @@ bool FCampaignMapData::LoadMap(const FString& Path, FString& OutError)
 	// The world the map lies in: itself, or (with -TheaterWorld) the frame of the whole-world map with Europe set in it.
 	// (The front door.) Which it is comes from the run's one answer, made once (ChartChoice). The whole world brings the
 	// wider chart with it, whether -TheaterWorld was given or not; without the whole world, bWorld is what it always was.
-	FChartChoice& Choice = TheChart();
+	const FChartChoice& Choice = TheChart();
 	bWorld = Choice.bWideAsked || Choice.bWholeWished;
 	bFar = Choice.bWholeWished;
 	WorldMinX = bWorld ? -500.0 : 0.0;
@@ -595,11 +618,10 @@ bool FCampaignMapData::LoadMap(const FString& Path, FString& OutError)
 			UE_LOG(LogTheater, Warning, TEXT("No wider chart at %s (%s): the world beyond Europe has no provinces."), *WidePath, *WideError);
 		}
 	}
-	// (The front door.) What the table laid, written down for everyone who asks after this: the session tells the rules,
-	// the saves take their names from it, and the OPTIONS row says it.
-	Choice.bLaid = true;
-	Choice.bWideLaid = bWorld;
-	Choice.bWholeLaid = bFar;
+	if (!bAhead)
+	{
+		TellChart(); // (what the table laid: written down here, or by the table itself where it was read ahead)
+	}
 	if (Choice.bWholeWished)
 	{
 		UE_LOG(LogTheater, Display, TEXT("The map: the whole world was wished for this run (%s), and the table laid %s."),
@@ -980,7 +1002,7 @@ FString FCampaignMapData::CorpsKindLabel(const FString& Kind)
 {
 	if (Kind == TEXT("inf")) return TEXT("infantry");
 	if (Kind == TEXT("mot")) return TEXT("motorized");
-	if (Kind == TEXT("arm")) return TEXT("armoured");
+	if (Kind == TEXT("arm")) return TEXT("armored");
 	if (Kind == TEXT("art")) return TEXT("artillery");
 	if (Kind == TEXT("cav")) return TEXT("cavalry");
 	if (Kind == TEXT("mtn")) return TEXT("mountain");

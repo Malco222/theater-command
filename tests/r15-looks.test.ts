@@ -7,6 +7,7 @@ import '../unreal/TheaterCommand/Rules/campaign-bridge';
 import { battleCalls } from '../unreal/TheaterCommand/Rules/battle-bridge';
 import { liveTicket, ticketSky } from '../src/battle/land/live';
 import { loadGame, saveGame } from '../src/campaign/save';
+import { setWeather, skyAt, weatherOn } from '../src/campaign/weather';
 import { orderAttack } from '../src/campaign/turn';
 import type { Game } from '../src/campaign/types';
 
@@ -57,6 +58,33 @@ describe("release 1.5: the battlefield looks from the campaign's memory", () => 
     TC.endMonth();
     const after = loadGame(TC.save().text)!;
     expect(after.corps.find((c) => c.id === 1)?.line).toBe(4);
+  });
+
+  it('snow and mud lie under every sky: the campaign\'s own beside the ground\'s word, else one drawn from the seed', () => {
+    const { g, look } = setUp();
+    setWeather(g, true);
+    const kinds = new Map<string, number>();
+    for (let k = 0; k < 24; k++) {
+      g.turn += 1;
+      const t = look().ticket!;
+      expect(t.sky).toBe((t.weather === 'snow' || t.weather === 'mud') && weatherOn(g) ? skyAt(g, 39) : undefined);
+      if (t.sky) kinds.set(t.sky, (kinds.get(t.sky) ?? 0) + 1);
+    }
+    expect(kinds.size).toBeGreaterThan(1);
+    const t = look().ticket!, sky = (weather: string, over?: string, seed = 7) => ticketSky({ ...t, weather, sky: over, seed } as never);
+    for (const word of ['snow', 'mud']) {
+      expect(sky(word, 'clear')).toMatchObject({ kind: 'cumulus', hour: 10 });
+      expect(sky(word, 'clear').cover).toBeLessThan(0.35);
+      expect(sky(word, 'cloud').kind).toBe('cumulus');
+      // (under 0.8: the low suns stay, and from 0.88 on it would snow)
+      for (let s = 0; s < 21; s++) expect(sky(word, 'cloud', s).cover).toBeLessThan(0.8);
+      expect(sky(word, 'closed').kind).toBe('deck');
+      const drawn = Array.from({ length: 300 }, (_, s) => sky(word, undefined, s * 977 + 5));
+      const clear = drawn.filter((d) => d.cover < 0.35).length, deck = drawn.filter((d) => d.kind === 'deck').length;
+      expect(clear).toBeGreaterThan(60); expect(clear).toBeLessThan(120);
+      expect(deck).toBeGreaterThan(60); expect(deck).toBeLessThan(120);
+    }
+    expect(sky('rain', 'clear').kind).toBe('deck');
   });
 
   it('the header carries each look only with its row on: wet mud, scars, old ruts, captured tanks, worn uniforms', () => {

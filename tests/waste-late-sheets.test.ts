@@ -78,7 +78,7 @@ describe('the campaign table does not wait for the trees\' and towns\' painted s
 
   it('the owed sheets are laid in the table\'s building, after the ground and just before the towns and the woods', () => {
     const build = part(map(), 'BuildMap');
-    const order = ['TrueLand::Begin();', '\tLoadMaterials();', '\tTerrain.Build(Data);', '\tPaintGround();', '\tPrepareLand();', '\tBuildSeaMesh();', '\tBuildWorld();', '\tBuildBorders();', '\tBuildTable();', '\tBuildSheetMargin();', '\tLayOwedSheets(bTrueWoods ? WoodsMaterial.Get() : nullptr, TownMaterial.Get(), StudioTownMaterial.Get());', '\tBuildTowns();', '\tBuildParade();', '\tBuildTrees();'];
+    const order = ['TrueLand::Begin();', '\tLoadMaterials();', '\tTerrain.Build(Data, CVarHeightsOnce.GetValueOnGameThread());', '\tPaintGround();', '\tPrepareLand();', '\tBuildSeaMesh();', '\tBuildWorld();', '\tBuildBorders();', '\tBuildTable();', '\tBuildSheetMargin();', '\tLayOwedSheets(bTrueWoods ? WoodsMaterial.Get() : nullptr, TownMaterial.Get(), StudioTownMaterial.Get());', '\tBuildTowns();', '\tBuildParade();', '\tBuildTrees();'];
     let at = -1;
     for (const step of order) {
       const next = build.indexOf(step, at + 1);

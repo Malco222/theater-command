@@ -346,6 +346,190 @@ export interface OccupiedGround {
   anger: number;
 }
 
+/**
+ * One promise between the player and an ally of his, either way (meeting.ts; release 2, with its switch on).
+ *   strike: attack a province; busy: attack one enemy, wherever it pays; land: come ashore from the sea on ground that
+ *   enemy holds, where its own staff finds a beach, or at one named shore of the Pacific; hold: keep so many corps at a place of its own;
+ *   lend: bring so many corps to a place where the player's army stands; goods: money, oil or supplies every month;
+ *   war: declare war on an enemy of the player's it is at peace with (joinwar.ts); ground: a province the giver takes is
+ *   handed over; favor: one later ask that is not refused.
+ */
+export interface Pledge {
+  id: number;
+  by: string;
+  to: string;
+  kind: 'strike' | 'busy' | 'land' | 'hold' | 'lend' | 'goods' | 'war' | 'ground' | 'favor';
+  /** The bargain it belongs to: every promise made with the same handshake has its number. */
+  deal: number;
+  made: number;
+  /** The month it is promised for, and the last month in which it still counts as kept. */
+  first: number;
+  last: number;
+  enemy?: string;
+  at?: number;
+  /** Corps promised (hold, lend). */
+  n?: number;
+  /** The player's own troops (hold, lend): the divisions a corps of his had on average at the handshake, in hundredths, and the divisions that stood there when his word was met. Corps he joins into bigger ones still count. */
+  size?: number;
+  base?: number;
+  good?: 'oil' | 'sup' | 'pp';
+  /** How much a month, how many months, and how many have been sent. */
+  amt?: number;
+  months?: number;
+  sent?: number;
+  /** Goods paid only once the other side has done its part. */
+  then?: 1;
+  /** What the ally's staff counted on when it agreed: the odds at the place, in hundredths, and how pressed it was at home, in hundredths. */
+  odds?: number;
+  fear?: number;
+  /** The attacks of that kind it had made already in the month of the handshake: they do not count. */
+  was?: number;
+  /** A landing its staff was planning already on the day of the handshake. */
+  own?: 1;
+  /** A landing promised at one shore, `at` (the Pacific's islands and coasts): only there does it count. */
+  named?: 1;
+  /** The corps are in place (hold, lend): from here on it is kept by staying. The landing has been made (land, busy), at `at`; `lost`: it was thrown back. */
+  met?: 1;
+  lost?: 1;
+  late?: 1;
+  /** Goods: the way was shut last month, so nothing went, by nobody's fault. Shut a second month running, the promise falls away. */
+  shut?: 1;
+  /** The player made the attack too early for it to count, and has been told. */
+  early?: 1;
+  /** The player has reminded the ally of it: it thinks twice before it goes back on it. */
+  nudge?: 1;
+  /** Promised in answer to an ally's call for help (allycalls.ts). */
+  call?: 1;
+  end?: 'kept' | 'broken' | 'off';
+  ended?: number;
+  why?: string;
+}
+
+/** A letter an ally wrote to the player: what it asks of him, and what it would do for it. */
+export interface AllyLetter {
+  id: number;
+  nat: string;
+  turn: number;
+  /** The last month it can be answered in. */
+  until: number;
+  asks: PledgeTerm[];
+  gives: PledgeTerm[];
+  /** It calls in a favor the player owes. */
+  due?: 1;
+  /** It calls on a player who has stopped pulling his weight (allycalls.ts): how pressed the ally is, in hundredths, and at least 1. */
+  call?: number;
+}
+
+/** What the player can do that other countries remember (goodname.ts; the weights are goodname.json's). */
+export type DeedKind = 'kept' | 'broke' | 'came' | 'stood' | 'answered' | 'silent' | 'refused' | 'declined' | 'struck' | 'truceKept' | 'truceBroke' | 'left' | 'walked' | 'ownPeace' | 'sidePeace' | 'leftIn' | 'turned' | 'freed';
+export interface Deed { kind: DeedKind; turn: number; /** The countries it was done to. */ to?: string[] }
+
+/** What the world remembers of the player, and how he stands in his alliance or outside it (goodname.ts, allycalls.ts, ownroad.ts; release 2, with its switch on). */
+export interface NameBook {
+  deeds: Deed[];
+  /** How each country saw him as last told: 1 a friend, 0 neither, -1 an enemy; and the month that changed, for a month or two. */
+  seen: Record<string, number>;
+  moved?: Record<string, number>;
+  /** The enemies he was at war with as the book was last gone over: a war that ended while his allies fight on is his own peace (ownroad.ts). */
+  foes?: string[];
+  /** The allies that went to war because he asked ("Join my war"), as `ally:enemy`, with the month each declared: one of them left to fight that war alone remembers it longest. */
+  brought?: Record<string, number>;
+  /** Where each country would stand without his deeds, as last gone over (1, 0, -1): one that changed sides there did not change its mind over what he did. */
+  based?: Record<string, number>;
+  /** The month it was last gone over; the truces he stood in then, by the month they were signed. */
+  at?: number;
+  truces?: Record<string, number>;
+  /** Months running his part of the war has been light, or has been full; and the months an ally last called on him, shrugged, and helped him. */
+  idle?: number;
+  steady?: number;
+  called?: number;
+  shrugged?: number;
+  helped?: number;
+  /** The month of his own last blow at an enemy of his alliance, as the months' closes saw it: a saved war keeps only its last fights, about a year of a busy one. */
+  blow?: number;
+  /** Notice given to his alliance: the month he goes, and which it is. */
+  notice?: { due: number; from: string };
+  /** The allies he had, by the month he left them. */
+  was?: Record<string, number>;
+  /** He goes his own way since that month. */
+  alone?: number;
+  /** The month he last asked each enemy to let him out of a war. */
+  asked?: Record<string, number>;
+}
+
+/** How a landing of an ally's stood when its staff last looked at it (ai.ts crossSea): what it answers the player from. */
+export interface SeaWord {
+  turn: number;
+  foe: string;
+  /** The harbour its force gathers in, the corps that stand ready there, and those a landing takes. */
+  quay: number;
+  have: number;
+  need: number;
+  /** What kept it ashore: too few ships, or the last test its best beach failed. */
+  no?: string;
+  /** It has men ashore already, there, and every ship goes to them. */
+  ashore?: number;
+  /** Its ships are back from a landing, and sail again in this month. */
+  rest?: number;
+}
+
+/** One side's part of a bargain before anyone has shaken on it. */
+export type PledgeTerm = Pick<Pledge, 'kind' | 'enemy' | 'at' | 'n' | 'good' | 'amt' | 'months' | 'then'> & { by?: number; /** A strike promised for later: "that place is next". */ next?: 1 };
+
+/** A place put forward at a war meeting, and by whom. */
+export interface MeetPlan {
+  by: string; at: number; enemy: string; month: number;
+  /** A place of the alliance's own, to be held against that enemy; without it, a place of the enemy's to be taken. */
+  hold?: 1;
+}
+
+/** A war meeting under way (meetingtable.ts). */
+export interface WarMeeting {
+  turn: number;
+  who: string[];
+  step: 1 | 2 | 3;
+  plans: MeetPlan[];
+  /** The plan the talk is about. */
+  on: number;
+  /** What the talk has moved each ally by, and the arguments it has heard. */
+  swayed: Record<string, number>;
+  heard: Record<string, string[]>;
+  /** The job of each country at the table, the player's among them, and what he has laid on the scale for each ally. */
+  jobs: Record<string, 'main' | 'help' | 'pin' | 'hold' | 'none'>;
+  offers: Record<string, PledgeTerm[]>;
+}
+
+/** Promises between the player and his allies: the record of them all (meeting.ts; release 2, with its switch on). */
+export interface CouncilBook {
+  next: number;
+  pledges: Pledge[];
+  /** Promises kept and broken: by each ally to the player, and by the player to each ally. */
+  word: Record<string, [number, number]>;
+  mine: Record<string, [number, number]>;
+  /** The month of the last war meeting, and the one under way. */
+  met?: number;
+  meet?: WarMeeting;
+  letters?: AllyLetter[];
+  /** The month an ally last wrote. */
+  wrote?: number;
+  /** How the landings of his allies stand, by country, and ':o' after it for its army overseas (only where second fronts go by the map: secondfront.ts). */
+  sea?: Record<string, SeaWord>;
+  /** The Pacific's shores that forces of his allies could sail for, by country and province, as their staffs saw them in the month `turn`. */
+  shores?: Record<string, { turn: number; at: Record<number, ShoreWord> }>;
+}
+
+/** How a shore of the Pacific stood when an ally's staff last looked at it (ai.ts hop), where a force of its could sail for it. */
+export interface ShoreWord {
+  /** The harbour the force stands in, and its corps. */
+  quay: number;
+  n: number;
+  /** What kept it in harbour: its ships are busy, the enemy's fleet shuts the way, his aircraft hold the sky over the beach, the crossing is too dangerous (the chance of being caught, in hundredths), he would cut the men off behind them, its men stay to guard an island they took (islekeep.ts; told of a promised shore alone), or something else. */
+  no?: 'lift' | 'sea' | 'air' | 'risk' | 'cut' | 'guard' | 'other';
+  risk?: number;
+  /** The sea that is shut, or the most dangerous one on the way (an index into the seas). */
+  zone?: number;
+}
+
 /** Bread a country sends every month, to a province it occupies or to a hungry neutral (bread.ts; release 2, with its switch on). */
 export interface BreadRun {
   by: string;
@@ -426,6 +610,10 @@ export interface TechState {
   done: string[];
   /** One entry for each research team at work: the technology, the months still to go and the months it was begun with. */
   work: { id: string; left: number; of: number; spy?: boolean }[];
+  /** Work a team was taken off for a unit the player asked for (release 2, wish.ts), as far as it had come: a team goes back to it when one is free. Absent for none. */
+  aside?: { id: string; left: number; of: number }[];
+  /** (Release 2, labgoals.ts) What the player's teams work toward by themselves, the first goal first. Only while there is one. */
+  goals?: string[];
 }
 
 /** The branches of research. */
@@ -1412,6 +1600,8 @@ export interface PlanPhase {
   watch?: string[];
   /** Harbours of the homeland the coast watch has stood down this month for a harbour it has taken (coastheld.ts, `lend`): a corps standing there goes to it. */
   lent?: string[];
+  /** Staging places promised to an ally (pledges.ts, `lend`): filled by road and by rail, also from places at home that no enemy is near. */
+  pledged?: string[];
   /**
    * The capitals of allies this staff guards while their leaving is in play, and the corps each is to have (ruling 233,
    * riders b612 and b627). A guard is named once and kept: it goes by rail as far as the trains run and marches on.
@@ -2059,6 +2249,10 @@ export interface Game {
   waits?: StormWait[];
   /** Bread trains: every order that stands (bread.ts; release 2, with its switch on). */
   bread?: BreadRun[];
+  /** Promises between the player and his allies, and his war meeting (meeting.ts; release 2, with its switch on). */
+  council?: CouncilBook;
+  /** What the world remembers of the player (goodname.ts; release 2, with its switch on). */
+  goodname?: NameBook;
   /** (Release 2, dumpfires.ts, behind its switch) Forward dumps set burning by enemy aircraft this month or last. Absent otherwise. */
   dumpFires?: DumpFire[];
   /** Release 2 (logistics.ts), moving the lorries on: the front each player nation sends its lorries to first, by nation. Absent otherwise. */
@@ -2143,6 +2337,13 @@ export interface Game {
    * 'townQueue', and only while something is queued.
    */
   townQueue?: Record<string, { region: number; line: string; level: number }[]>;
+  /**
+   * The units the player has told his staff to bring about (release 2, wish.ts): by nation, the first pressed first, each
+   * with the steps taken for it. Kept only under the switch 'wish:on', and only while something is wished for.
+   */
+  wishes?: Record<string, import('./wish').Wish[]>;
+  /** The whole forces his staff is building for him (release 2, forces.ts), each made of wishes that carry its number. Kept only under the switch 'forces:on', and only while one is on its way. */
+  forces?: import('./forces').Force[];
   /**
    * (Release 2, railtowns.ts; Brian 10 December 2026) Factories on the trains: each evacuated from a threatened town,
    * by nation, the province it left, the one it goes to and the month it arrives. Kept only while one is under way.

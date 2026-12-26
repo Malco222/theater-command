@@ -1,6 +1,7 @@
 #include "Campaign/CampaignCameraPawn.h"
 #include "Campaign/CampaignEnvironment.h"
 #include "Campaign/CampaignFilmLook.h"
+#include "Campaign/TheaterSpeed.h"
 
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -124,6 +125,7 @@ void ACampaignCameraPawn::Pan(const FVector2D& Input, float DeltaSeconds)
 	{
 		return;
 	}
+	++Moves;
 	const FRotator Heading(0.0f, TargetYaw, 0.0f);
 	const FVector Forward = Heading.Vector();
 	const FVector Right = FRotationMatrix(Heading).GetUnitAxis(EAxis::Y);
@@ -134,12 +136,14 @@ void ACampaignCameraPawn::Pan(const FVector2D& Input, float DeltaSeconds)
 
 void ACampaignCameraPawn::PanWorld(const FVector& Delta)
 {
+	Moves += Delta.IsNearlyZero() ? 0 : 1;
 	TargetFocus += FVector(Delta.X, Delta.Y, 0.0);
 	Focus += FVector(Delta.X, Delta.Y, 0.0);
 }
 
 void ACampaignCameraPawn::ZoomBy(float Steps)
 {
+	Moves += FMath::IsNearlyZero(Steps) ? 0 : 1;
 	// A trackpad sends scroll events in bursts of dozens. However many arrive, the zoom being asked for is
 	// never allowed to get more than a fifth of the whole range ahead of where the view has got to.
 	const float Asked = FMath::Clamp(TargetZoom + Steps * 0.045f, 0.0f, 1.0f);
@@ -148,11 +152,13 @@ void ACampaignCameraPawn::ZoomBy(float Steps)
 
 void ACampaignCameraPawn::RotateBy(float Degrees)
 {
+	Moves += FMath::IsNearlyZero(Degrees) ? 0 : 1;
 	TargetYaw += Degrees;
 }
 
 void ACampaignCameraPawn::TiltBy(float Degrees)
 {
+	Moves += FMath::IsNearlyZero(Degrees) ? 0 : 1;
 	TargetTilt = FMath::Clamp(TargetTilt + Degrees, -30.0f, 30.0f);
 }
 
@@ -164,6 +170,7 @@ void ACampaignCameraPawn::SetHeading(float YawDegrees, float TiltDegrees)
 
 void ACampaignCameraPawn::GoTo(const FVector& WorldFocus, float InZoom, bool bImmediately)
 {
+	++Moves;
 	TargetFocus = FVector(WorldFocus.X, WorldFocus.Y, 0.0);
 	if (bWraps)
 	{
@@ -231,8 +238,15 @@ void ACampaignCameraPawn::Tick(float DeltaSeconds)
 		TargetFocus.Y = FMath::Clamp(TargetFocus.Y, bBoxed ? BoundsMin.Y : -HalfExtent.Y, bBoxed ? BoundsMax.Y : HalfExtent.Y);
 	}
 
-	Focus = FMath::VInterpTo(Focus, TargetFocus, DeltaSeconds, Glide > 0.0f ? Glide : (bHurry ? 26.0f : 9.0f));
-	Zoom = FMath::FInterpTo(Zoom, TargetZoom, DeltaSeconds, Glide > 0.0f ? Glide : (bHurry ? 20.0f : 8.0f));
+	// (Speed: tc.Speed.SteadyGlide. A calm travel is not eaten by a frame that stood still: see TheaterSpeed::GlideStep.)
+	float Ease = DeltaSeconds;
+	if (Glide > 0.0f)
+	{
+		TheaterSpeed::NoteGlide(DeltaSeconds, FVector::Dist2D(Focus, TargetFocus), GetDistance(), Glide);
+		Ease = TheaterSpeed::GlideStep(DeltaSeconds);
+	}
+	Focus = FMath::VInterpTo(Focus, TargetFocus, Ease, Glide > 0.0f ? Glide : (bHurry ? 26.0f : 9.0f));
+	Zoom = FMath::FInterpTo(Zoom, TargetZoom, Ease, Glide > 0.0f ? Glide : (bHurry ? 20.0f : 8.0f));
 	Yaw = FMath::FInterpTo(Yaw, TargetYaw, DeltaSeconds, 9.0f);
 	Tilt = FMath::FInterpTo(Tilt, TargetTilt, DeltaSeconds, 9.0f);
 	ApplyView();

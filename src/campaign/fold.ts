@@ -52,7 +52,7 @@ export function whyNotFold(g: Game, keep: Corps, gone: Corps): string | null {
 const better = (a: General, b: General): boolean => a.level !== b.level ? a.level > b.level : a.xp !== b.xp ? a.xp > b.xp : a.rec.won > b.rec.won;
 
 /** Who commands the kept corps once the two are one, and who is left without a corps. */
-function command(g: Game, keep: Corps, gone: Corps): { lead: General | null; out: General | null } {
+export function command(g: Game, keep: Corps, gone: Corps): { lead: General | null; out: General | null } {
   const a = generalOf(g, keep), b = generalOf(g, gone);
   const lead = b && (!a || better(b, a)) ? b : a;
   return { lead, out: lead === b ? a : b };

@@ -59,6 +59,13 @@ namespace ShipFineCore
 	 * of a ship whose living crew is drawn (Battle/ShipCrew). Her points stay as they were. How many triangles went. */
 	uint32_t LeaveOut(Mesh& Of, const std::vector<std::pair<uint32_t, uint32_t>>& Runs);
 
+	/** Puts the triangles on the points of each of Pieces (runs of them, as LeaveOut's: a light gun's mounting, its guns;
+	 * Battle/ShipGunMounts) last among her hull's, piece after piece, and changes nothing else: her hull is drawn whole as
+	 * before, and any piece on its own. The run of each, as many as Pieces; an empty one where no triangle of hers is on it. */
+	std::vector<Range> SetApart(Mesh& Of, const std::vector<std::vector<std::pair<uint32_t, uint32_t>>>& Pieces);
+	/** Her hull without the pieces of Apart (SetApart's) whose places in it Out names: the runs that are left of it, in order. */
+	std::vector<Range> Without(const Range& Hull, const std::vector<Range>& Apart, const std::vector<int>& Out);
+
 	/**
 	 * Her corners' shade kept in the corners. The files give a shade a point (how much sky it sees), and a triangle carries it
 	 * from point to point: the rim of a porthole in the middle of a bare plate is dark, the next point of that plate stands

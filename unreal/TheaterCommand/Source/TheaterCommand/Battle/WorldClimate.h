@@ -142,6 +142,24 @@ namespace WorldClimate
 		return Out;
 	}
 
+	/**
+	 * Whether a land battle's ground at a place is the sand of the desert: the campaign's own word for the province, the
+	 * climate's, or Mesopotamia's plain (the climate's steppe). LandScape::CountryOf paints the ground by it and LandKit
+	 * dresses the vehicles by it, so that a tank in Cairo ("urban") or Benghazi ("plains") wears the coat of the sand she
+	 * stands on (the land testers' LOOKS6-2, 26 December 2026).
+	 */
+	inline bool Sand(double Lat, double Lon, bool bDesertWord, bool bHigh)
+	{
+		const auto Is = [](const char* P, const char* Q)
+		{
+			while (*P && *P == *Q) ++P, ++Q;
+			return *P == *Q;
+		};
+		const char* C = At(Lat, Lon);
+		if (bDesertWord || Is(C, "desert")) return true;
+		return Is(C, "steppe") && !bHigh && Lat > 0.0 && Lat < 34.5 && Lon >= 25.0 && Lon < 48.5;
+	}
+
 	/** Whether any box of this look holds the place, whether or not a later box paints over it there. */
 	inline bool Within(double Lat, double Lon, const char* Look)
 	{

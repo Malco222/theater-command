@@ -23,10 +23,13 @@ import { DT } from '../core/types';
 import { DROPS, LOOPS, TOWN } from '../core/cues';
 import { GROUNDS, groundAt, type LandPlace } from './field';
 import { LandBattle, type Gate, type Hedge } from './sim';
+import { aheadOf } from './ahead';
+import { Counsel, type Opening } from './counsel';
 import { drawnUp, type Formation } from './formation';
 import { outlook, type Outlook } from './outlook';
 import { LAND, MOTION, type Kind } from './rules';
 import { calFor, MODEL_CAL } from './shells';
+import { kitVehicleOf } from './armour';
 import { farther } from './nearer';
 import type { LandUnit } from './units';
 import type { Drill, Mark, MenBlock, MenOut, Round, Solid } from './drill';
@@ -95,6 +98,8 @@ export interface LiveDelta {
    * the game reads it off the delta's head and stops asking for more. Never with the switch off.
    */
   ask?: true;
+  /** A scout's word (LiveBattle.scout): he can see no further, for the battle ends there or asks the player something. */
+  halt?: true;
   /** The setup step: the men were placed again (the player moved a block): drop every track and take these. */
   reset?: true;
   men: TrackDelta[];
@@ -277,7 +282,7 @@ export class LiveKeeper {
     }
   }
 
-  /** Ends every track: its last point kept (the recorder's close, at the battle's end). */
+  /** Ends every track where its man stands: its last point kept (the recorder's close, at the battle's end; and as nobody watches for a while, LiveBattle.pass). */
   close(): void {
     for (const k of this.order) if (k.pend.length) { const q = k.pend[k.pend.length - 1]; k.last = q; k.newAt.push(q); k.pend.length = 0; }
   }
@@ -450,6 +455,25 @@ export interface LiveOpts {
    */
   tankmind?: boolean;
   /**
+   * Men and tanks fire at what they see (release 2, looks only; the land testers' FILMS2-1, 26 December 2026; Drill.clearline):
+   * whoever fires picks an enemy his own line is open to, past the hills, the 3D field's houses and the closed hedges; one
+   * who sees nobody holds his fire or strikes what hides them; a tank shifts to where she sees. Off unless true.
+   */
+  clearline?: boolean;
+  /**
+   * The infantry's own mortars (release 2, looks only; the land testers' REALISM2-1, 26 December 2026; Drill.ownmortars): of
+   * the men a block of foot takes from another beyond close range, a share fall to the bombs of its own mortars, two or three
+   * together, with a miss or two about them. Who is lost, and when, is the rules'. Needs `blast`. Off unless true.
+   */
+  ownmortars?: boolean;
+  /**
+   * The tank you see is the tank that fights (release 2, looks only, a campaign battle's; the land testers' REALISM2-3
+   * and FILMS2-6, 26 December 2026): each tank and gun block is drawn as what the rules weigh it as (drawnAs), a
+   * heavy tank corps in its heavy tanks, and at most one tank block in four as a captured one. Off unless true: the
+   * stand-ins by nation and year (standInModel).
+   */
+  asfought?: boolean;
+  /**
    * A tank's machine guns, seen firing (release 2, looks only; Brian, 25 November 15:55Z: "i never see the machine
    * guns on the tanks firing", 15:56Z: "i dont want it to be all the time as thats unrealistic with ammo";
    * Drill.tankmg): each tank fires short bursts at targets worth the rounds, at her own pace and moment, with pauses,
@@ -493,6 +517,19 @@ export interface LiveOpts {
    * does something only with Only anti-tank weapons stop tanks (pierce) on. Off unless turned on.
    */
   tankwise?: boolean;
+  /**
+   * Cracks first (release 2, a real rule; the land testers' round of 26 December 2026; the rules' sim.cracks,
+   * LAND.cracks): an army near its breaking point has blocks that waver, and at the point it comes apart block by block
+   * before it is beaten. Where it breaks, and so who wins, is as it was drawn. Off unless turned on.
+   */
+  cracks?: boolean;
+  /**
+   * Only a unit that lies in wait springs an ambush (release 2, a real rule; the land testers' SCREENS2-4; sim.trueambush).
+   * Absent: as before. Read only with hiding and line of sight on.
+   */
+  trueambush?: boolean;
+  /** A unit that can't get past a friend waits its turn (release 2, a real rule; sim.patient, LAND.stall). Absent: as before. */
+  patient?: boolean;
   /**
    * Sound ranging (release 2, a real rule; Brian, 28 November 2026; the rules' sim.ranging, rangedAt): a hidden battery
    * firing from far back is located by its own fire, a circle closing on it round by round, and one that falls silent
@@ -753,6 +790,27 @@ export function standInModel(kind: string, nat: string, year: number, n: number,
   return year >= 1942 ? ['Sherman', 'Sherman', 'LightTank'][n % 3] : 'LightTank';
 }
 
+/** What a nation's plain medium tank of 1942 (shells.ts GENERIC) is drawn as: its own tank where it has one, which weighs the same on the armour sheet; a light tank for the rest. */
+const PLAIN_MEDIUM: Record<string, string> = { ITA: 'M13', FRA: 'CharB1', VIC: 'CharB1', POL: '7TP' };
+
+/**
+ * A campaign battle's tank or gun block as the rules weigh it (LandBattle.vehicle), by a name the 3D game has a model for
+ * (release 2, looks only; LiveOpts.asfought; the land testers' REALISM2-3 and FILMS2-6, 26 December 2026: the tank on the
+ * screen was often not the tank that fights). A name with a gun of its own (PanzerIV:short, Type97:47) is that tank; the
+ * T-34-85 is drawn as the T-34, the British field gun as the American howitzer until they have models; the plain light
+ * tank as the 3D game's own-machines row draws that nation's. `heavy`: a heavy tank corps, drawn in its nation's heavy tanks
+ * ("HeavyTank", NationKit.h). Null where the rules weigh none.
+ */
+export function drawnAs(weighed: string | null, nat: string, heavy = false): string | null {
+  if (!weighed) return null;
+  const m = weighed.split(':')[0];
+  if (heavy && HEAVIES.includes(nat)) return 'Tiger';
+  if (m === 'MediumTank') return PLAIN_MEDIUM[nat] ?? 'LightTank';
+  return m === 'T34-85' ? 'T34' : m === '25pdr' ? 'Howitzer105' : m;
+}
+/** The nations whose heavy tank the 3D game's land battles have a model for (NationKit.h HeavyTankOf): the others' heavies are drawn as their line tank until theirs are made. */
+const HEAVIES = ['GER', 'HUN', 'ROM', 'BUL', 'SVK', 'FIN', 'ESP', 'AUT', 'ITA', 'JAP', 'MAN', 'THA'];
+
 /** The sky the header carries (the set piece's own shape): cloud cover 0..1 and its base, the place on the earth, the hour. */
 export interface LiveSky {
   cover: number;
@@ -772,6 +830,14 @@ export function ticketSky(t: FieldTicket<LandPlace>): LiveSky {
   const lean = ((t.seed % 21) - 10) / 100;
   const c = (x: number): number => Math.round(Math.min(1, Math.max(0, x + lean)) * 100) / 100;
   if (w === 'rain') return { cover: c(0.85), base: 600, kind: 'deck', hour: 11 };
+  // (Snow and mud lie under every sky: the campaign's own where it keeps one, else drawn from the seed, three battles in
+  // ten clear and four in ten under broken cloud. Every winter battle stood under one gray deck at eleven o'clock, also in
+  // the months the campaign called clear: the land testers' LOOKS8-1, 26 December 2026.)
+  if (w === 'snow' || w === 'mud') {
+    const roll = (Math.imul((t.seed ^ 0x5ca1ab1e) >>> 0, 0x9e3779b1) >>> 16) % 10, sky = t.sky ?? (roll < 3 ? 'clear' : roll < 7 ? 'cloud' : 'closed');
+    if (sky === 'clear') return { cover: c(0.2), base: 1400, kind: 'cumulus', hour: 10 };
+    if (sky === 'cloud') return { cover: c(0.65), base: 900, kind: 'cumulus', hour: 10 };
+  }
   if (w === 'snow') return { cover: c(0.9), base: 500, kind: 'deck', hour: 11 };
   if (w === 'mud') return { cover: c(0.7), base: 800, kind: 'deck', hour: 11 };
   if (w === 'clear') return { cover: c(0.2), base: 1400, kind: 'cumulus', hour: 10 };
@@ -842,6 +908,12 @@ export class LiveBattle {
   private lastPhase = '';
   private placed = false;
   private sentOver = false;
+  /** The copy of the fight sent ahead (scout), the last second and phase told of it; null while none is out. */
+  private scouting: { sim: LandBattle; second: number; phase: string } | null = null;
+  /** Nobody has watched the men since pass: they stand again before the next step that is watched (back). */
+  private unwatched = false;
+  /** The player's chief of staff, who thinks orders through on copies of the fight (counsel); null until he is first asked. */
+  private staff: Counsel | null = null;
 
   constructor(readonly ticket: FieldTicket<LandPlace>, readonly piece: SetPiece | null, opts: LiveOpts = {}) {
     this.me = opts.me ?? null;
@@ -870,7 +942,7 @@ export class LiveBattle {
     if (opts.cars === true && !piece) sim.cars = true;
     if (opts.aa === true && !piece) sim.aa = true;
     if (opts.light === true && !piece) sim.light = true;
-    this.drill = sim.drillOn({ sections: true, ...(opts.platoons === false ? {} : { platoons: true }), ...(opts.book !== undefined ? { book: opts.book } : {}), ...(opts.life === true ? { life: true } : {}), ...(opts.hatches === true ? { hatches: true } : {}), ...(opts.seasoned === true ? { seasoned: true } : {}), ...(opts.shellwise === true ? { shellwise: true } : {}), ...(opts.leaders === true ? { leaders: true } : {}), ...(opts.tankmind === true ? { tankmind: true } : {}), ...(opts.tankmg === true ? { tankmg: true } : {}), ...(opts.exits === true ? { exits: true } : {}), ...(opts.teamwork === true ? { teamwork: true } : {}), ...(opts.fallen === true ? { fallen: true } : {}), ...(opts.ownpace === true ? { ownpace: true } : {}) });
+    this.drill = sim.drillOn({ sections: true, ...(opts.platoons === false ? {} : { platoons: true }), ...(opts.book !== undefined ? { book: opts.book } : {}), ...(opts.life === true ? { life: true } : {}), ...(opts.hatches === true ? { hatches: true } : {}), ...(opts.seasoned === true ? { seasoned: true } : {}), ...(opts.shellwise === true ? { shellwise: true } : {}), ...(opts.leaders === true ? { leaders: true } : {}), ...(opts.tankmind === true ? { tankmind: true } : {}), ...(opts.tankmg === true ? { tankmg: true } : {}), ...(opts.clearline === true ? { clearline: true } : {}), ...(opts.ownmortars === true ? { ownmortars: true } : {}), ...(opts.exits === true ? { exits: true } : {}), ...(opts.teamwork === true ? { teamwork: true } : {}), ...(opts.fallen === true ? { fallen: true } : {}), ...(opts.ownpace === true ? { ownpace: true } : {}) });
     // Every block of his side placeable (the rules' setupOn all), not only his guns and teams.
     if (opts.setup && this.me) sim.setupOn(this.me, true);
     if (opts.hide !== false) sim.hideOn();
@@ -900,6 +972,10 @@ export class LiveBattle {
     if (opts.gunwise === true) sim.gunwise = true;
     // (the general plans around tanks: staff orders only, read each time a staff thinks)
     if (opts.tankwise === true) sim.tankwise = true;
+    // (cracks first: an army comes apart before it is beaten; read only as the battle is judged)
+    if (opts.cracks === true) sim.cracks = true;
+    if (opts.trueambush === true) sim.trueambush = true;
+    if (opts.patient === true) sim.patient = true;
     // (machine-gun teams go into the line where they see, before the field is told: LAND.teamLine)
     sim.siteTeams();
     if (opts.soundranging === true && opts.hide !== false) sim.ranging = true;
@@ -918,6 +994,9 @@ export class LiveBattle {
     // are drawn as the loser's model, marked with whose they were, in their captor's paint; looks only)
     const caught = !piece && opts.captured !== false && ticket.captured ? ticket.captured : null;
     const caughtLeft: Record<string, number> = { att: caught?.att?.n ?? 0, def: caught?.def?.n ?? 0 };
+    // (asfought: a few of an army's tanks are captured ones, never most of them: one tank block in four at the most)
+    if (opts.asfought === true) for (const s of ['att', 'def'] as const) caughtLeft[s] = Math.min(caughtLeft[s], Math.floor(armour.filter((u) => u.side === s).length / 4));
+    const heavies = new Set([ticket.att, ticket.def].flatMap((s) => [...s.forces, ...(s.joiners ?? [])]).filter((f) => f.heavy).map((f) => f.corps));
     // (a corps coming up from next door is in the header from the start, its words and model known, and walks on later:
     // 'joins' says so; the views carry it once it is on the field and, till then, in 'coming')
     this.blocks = sim.allBlocks().map((u) => {
@@ -931,11 +1010,13 @@ export class LiveBattle {
       if (model && !u.team) sim.vehicleIs(u.id, model);
       // A campaign battle (no piece): the nearest model the 3D game has for the nation and year, looks only, so the
       // battle stays the one the campaign priced (the fight never reads it).
-      else if (!piece && !u.team && (u.kind === 'arm' || u.kind === 'art')) model = standInModel(u.kind, u.nat, opts.designYears?.[u.nat] ?? yearOf(ticket), tanksSeen[u.side]++, opts.japan === true);
+      else if (!piece && !u.team && (u.kind === 'arm' || u.kind === 'art')) model = (opts.asfought === true ? drawnAs(sim.vehicle(u), u.nat, heavies.has(u.corps)) : null) ?? standInModel(u.kind, u.nat, opts.designYears?.[u.nat] ?? yearOf(ticket), tanksSeen[u.side]++, opts.japan === true);
       const took = caught && u.kind === 'arm' && caughtLeft[u.side] > 0 ? caught[u.side as 'att' | 'def'] : undefined;
       if (took) {
         caughtLeft[u.side]--;
-        model = standInModel('arm', took.from, opts.designYears?.[took.from] ?? yearOf(ticket), 0, opts.japan === true);
+        // (asfought: the tank its last owner had by then, never a Sherman out of Britain in April 1942)
+        const year = opts.kitYears?.[took.from] ?? opts.designYears?.[took.from] ?? yearOf(ticket);
+        model = (opts.asfought === true ? drawnAs(kitVehicleOf('arm', took.from, year), took.from) : null) ?? standInModel('arm', took.from, opts.designYears?.[took.from] ?? yearOf(ticket), 0, opts.japan === true);
       }
       return {
         id: u.id, side: u.side, nat: u.nat, kind: u.kind, name: u.name, short: u.short, parent: u.parent, corps: u.corps,
@@ -1024,6 +1105,11 @@ export class LiveBattle {
     this.keeper.gone(t);
     // The drill keeps its rounds a short while only (data/battle/drill.json rounds.keep): taken every step, as the recorder does.
     for (const r of this.drill.rounds() as (Round & { n: number })[]) if (!this.seen.has(r.n)) { this.seen.add(r.n); this.roundsNew.push(r); }
+    this.lookOn(t);
+  }
+
+  /** The step's events, and the view of its second where that is new. */
+  private lookOn(t: number): void {
     const v = this.sim.view();
     for (const e of v.events) this.events.push(e);
     // (after the break, pursue: a view the moment the winner is asked, and the moment the pursuit begins)
@@ -1036,12 +1122,12 @@ export class LiveBattle {
   }
 
   /** One view as the recording keeps it: the blocks as the player may know them, and what the release 2 rows add. */
-  private row(v: ReturnType<LandBattle['view']>, t: number): Record<string, unknown> {
+  private row(v: ReturnType<LandBattle['view']>, t: number, sim = this.sim): Record<string, unknown> {
     return {
-      t: r2(t), units: v.units.map((u) => landUnitOut(u as LandUnit, v.t, !this.me || this.sim.known(u as LandUnit), !!this.me && u.side === this.me, this.sim)), balance: v.balance, zones: v.zones,
+      t: r2(t), units: v.units.map((u) => landUnitOut(u as LandUnit, v.t, !this.me || sim.known(u as LandUnit), !!this.me && u.side === this.me, sim)), balance: v.balance, zones: v.zones,
       // (the bars as the player sees them: under the field spread the enemy's as his staff reads it, the mask; with
       // nobody playing, or no spread, the true ones, as the view above read them)
-      ...(v.breaking ? { breaking: { att: r3(this.sim.shownBar('att', this.me)), def: r3(this.sim.shownBar('def', this.me)) } } : {}),
+      ...(v.breaking ? { breaking: { att: r3(sim.shownBar('att', this.me)), def: r3(sim.shownBar('def', this.me)) } } : {}),
       ...(v.contact !== undefined ? { contact: v.contact } : {}),
       ...(v.plan ? { plan: Object.fromEntries(Object.entries(v.plan).filter(([, p]) => p?.phase).map(([s, p]) => [s, { phase: p!.phase, main: p!.main ?? [], startY: p!.startY ?? null }])) } : {}),
       ...(v.setup ? { setup: v.setup } : {}),
@@ -1051,12 +1137,12 @@ export class LiveBattle {
       ...(v.riders?.length ? { riders: v.riders } : {}),
       // (smoke on call: the screens standing now, the enemy's block named only where he knows it; the smoke rounds
       // carry how long each hangs, for the 3D field. The hedge cutters' gaps go once each, in the delta's cuts)
-      ...this.sim.screenView(this.me ?? undefined),
+      ...sim.screenView(this.me ?? undefined),
       // (field telephones: the wires he may see; stretcher bearers: the light cases back in the line, each shown once
       // by its t and unit; the night patrol: the attack's own route, and where it was caught)
-      ...this.sim.phonesView(this.me ?? undefined),
-      ...this.sim.bearerView(this.me ?? undefined),
-      ...this.sim.patrolView(this.me ?? undefined),
+      ...sim.phonesView(this.me ?? undefined),
+      ...sim.bearerView(this.me ?? undefined),
+      ...sim.patrolView(this.me ?? undefined),
       // (after the break, pursue: who broke, who chooses or pursues, and the phase)
       ...(v.after ? { after: v.after } : {}),
       ...(v.over ? { over: v.over } : {}),
@@ -1065,18 +1151,82 @@ export class LiveBattle {
 
   /**
    * Fights on for up to `seconds` of battle time (none while the setup step is open) and says what happened since the
-   * last delta. At most maxSteps steps a call, so the game hears back often.
+   * last delta. At most maxSteps steps a call, so the game hears back often. stride 2: the drawn men are moved on and
+   * looked at every other step only (Drill.wide); the fight is the same.
    */
-  tick(seconds: number, maxSteps = 50): LiveDelta {
+  tick(seconds: number, maxSteps = 50, stride = 1): LiveDelta {
     const steps = Math.min(maxSteps, Math.max(0, Math.round(seconds / DT)));
+    if (this.unwatched) this.back();
+    if (steps) this.scouting = null;
+    this.drill.wide(stride);
     // (after the break, pursue: no step while the player who won has not chosen)
-    for (let i = 0; i < steps && !this.sim.over && !this.sim.setup && this.sim.aftermath?.phase !== 'ask'; i++) { this.sim.step(); this.look(); }
+    for (let i = 0; i < steps && !this.sim.over && !this.sim.setup && this.sim.aftermath?.phase !== 'ask'; i++) {
+      this.sim.step();
+      if (this.drill.upToDate) this.look();
+    }
     return this.delta();
   }
 
+  /**
+   * What lies ahead, up to battle time `t` (release 2, row `quickpass`): a copy of the fight is fought on by itself, with
+   * no men drawn, and told in a delta's shapes, its events and views and nothing of the men; the battle itself has not
+   * moved. The next call goes on from there, at most maxSteps steps each. `halt` where the copy ends or would ask the
+   * player: he is taken no further unseen. An order, or the battle going on, calls the scout home: his word no longer holds.
+   */
+  scout(t: number, maxSteps = 100): LiveDelta {
+    const S = (this.scouting ??= { sim: aheadOf(this.sim), second: this.lastView, phase: this.lastPhase }), sim = S.sim;
+    const events: FieldEvent[] = [], views: Record<string, unknown>[] = [];
+    const halted = (): boolean => !!sim.over || !!sim.setup || sim.aftermath?.phase === 'ask';
+    for (let i = 0; i < maxSteps && sim.t < t - 1e-6 && !halted(); i++) {
+      sim.step();
+      if (sim.over) break;
+      const v = sim.view(), phase = v.after?.phase ?? '';
+      for (const e of v.events) events.push(e);
+      if (Math.floor(sim.t) !== S.second || phase !== S.phase) { S.second = Math.floor(sim.t); S.phase = phase; views.push(this.row(v, sim.t, sim)); }
+    }
+    return { t: r2(sim.t), ...(halted() ? { halt: true as const } : {}), men: [], tails: [], rounds: [], events, views, phases: [], contact: sim.contactAt };
+  }
+
+  /**
+   * The player's chief of staff goes on looking for an opening (release 2, row `opening`; counsel.ts), at most `steps`
+   * steps of a copy of the fight; the battle itself has not moved. `busy`: he has more to think about at once; else he
+   * waits for the battle to go on. The opening is the one he offers now, null while there is none.
+   */
+  counsel(steps = 100): { busy: boolean; opening: Opening | null } {
+    if (!this.me) return { busy: false, opening: null };
+    const staff = (this.staff ??= new Counsel(this.me)), busy = staff.work(this.sim, steps);
+    return { busy, opening: staff.opening };
+  }
+
+  /**
+   * Fights on until battle time `t` with nobody watching the men (release 2, row `quickpass`): the same fight, a fortieth
+   * of the work. They stay where they are, and stand again where their blocks have got to as soon as anything is watched
+   * (back). At most maxSteps steps; never past the battle's end, nor where the player is asked.
+   */
+  pass(t: number, maxSteps = 200): LiveDelta {
+    this.scouting = null;
+    const sim = this.sim;
+    if (!this.unwatched) { this.unwatched = true; this.keeper.close(); }
+    for (let i = 0; i < maxSteps && sim.t < t - 1e-6 && !sim.over && !sim.setup && sim.aftermath?.phase !== 'ask'; i++) {
+      sim.drill = null;
+      try { sim.step(); } finally { sim.drill = this.drill; }
+      this.drill.unseen();
+      if (sim.over) { this.unwatched = false; this.drill.back(); this.drill.step(); this.look(); break; }
+      this.lookOn(sim.t);
+    }
+    return this.delta();
+  }
+
+  /** The men stand again after a pass, where their blocks have got to. */
+  private back(): void {
+    this.unwatched = false;
+    this.drill.back();
+    if (!this.sim.over) this.look();
+  }
+
   /** Fights on until battle time `t` (or the end), at most maxSteps steps. */
-  to(t: number, maxSteps = 50): LiveDelta {
-    return this.tick(Math.max(0, t - this.sim.t + 1e-6), maxSteps);
+  to(t: number, maxSteps = 50, stride = 1): LiveDelta {
+    return this.tick(Math.max(0, t - this.sim.t + 1e-6), maxSteps, stride);
   }
 
   private delta(): LiveDelta {
@@ -1105,6 +1255,7 @@ export class LiveBattle {
   /** One of the player's orders, in the rules' own shapes. False where the rules refuse it. */
   order(c: Command): boolean {
     if (!this.me) return false;
+    this.scouting = null;
     const was = this.sim.aftermath?.phase, ok = this.sim.command(c, this.me);
     // After the break (pursue): END, or the pursuit called off, ends the battle between two steps, so its last words and
     // its result are looked at here, as a step's look would have.

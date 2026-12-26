@@ -159,7 +159,8 @@ export interface ForceTicket {
   /** Its divisions as the campaign's army tray shows them (land): the name and short name, strength, experience, men. */
   divisions?: { name: string; short: string; str: number; xp: number; men: number }[];
   /**
-   * Land, words only (release 2's replay map, whose key names every nation with a bar on it): its nation's adjective
+   * Land and air, words only (release 2's replay map, whose key names every nation with a bar on it; the air battle's
+   * dispatches, which name an enemy group with its country's word): its nation's adjective
    * ("British"), set only where it is not its side's lead nation, whose adjective the side carries. Nothing in the fight reads it.
    */
   adj?: string;
@@ -181,6 +182,8 @@ export interface ForceTicket {
   wear?: number;
   /** Land, looks only: its share of men who joined it this month, in new kit (Corps.fresh). Absent, none. */
   fresh?: number;
+  /** Land, looks only: a heavy tank corps (Corps.elite), whose worth the card's share has counted: drawn in its nation's heavy tanks. Absent, none. */
+  heavy?: boolean;
   /** Land (release 2, "Units decide"): what it carries, as its nation has built and researched it (ForceKit). Absent, the history start's mix. */
   kit?: ForceKit;
   /**
@@ -306,6 +309,11 @@ export interface FieldTicket<P = unknown> {
   limit: number;
   /** The campaign's weather over the place, in its own words ('clear', 'rain', 'snow', 'mud'), where it keeps any. */
   weather?: string;
+  /**
+   * The campaign's sky over the place that month, beside a 'weather' of 'snow' or 'mud' (the ground's own word, which
+   * says nothing of the sky): a snowy month may be a clear one. Absent where the campaign keeps no skies. Looks only.
+   */
+  sky?: 'clear' | 'cloud' | 'closed';
   /**
    * Scarred ground (release 2): the land battles fought on this place before this one, and the months since the last;
    * absent where none has been. Looks only: the field lays old craters from it, and nothing in the fight reads it.

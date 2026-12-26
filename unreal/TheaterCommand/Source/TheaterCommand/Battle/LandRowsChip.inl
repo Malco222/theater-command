@@ -63,6 +63,14 @@ struct FLandRows
 		return floor(floor(Near.y * 255.0f + 0.5f) / 32.0f);
 	}
 
+	// Whether something lies in rows there (T_LandRows is read then, and only then): not on a meadow or a lane (0), nor on a
+	// street (5).
+	float Rowed(float4 Near)
+	{
+		float K = Kind(Near);
+		return K > 0.5f && (K < 4.5f || K > 5.5f) ? 1.0f : 0.0f;
+	}
+
 	// Whether a meadow's rank grass is drawn here: past where it stands as clumps (LandGrass, 34 to 62 m round the eye),
 	// where grass grows and nothing lies in rows. Near.x says how much (FieldMap): then T_LandSward is read, not T_LandRows.
 	float Grown(float4 Near)
@@ -80,7 +88,16 @@ struct FLandRows
 	float LaneHalf(float4 Near)
 	{
 		float Whole = floor(Near.y * 255.0f + 0.5f);
-		return Whole > 159.5f && Whole < 191.5f ? 0.0f : (Whole - floor(Whole / 32.0f) * 32.0f) / 5.0f;
+		float Fifths = Whole - floor(Whole / 32.0f) * 32.0f;
+		return Fifths > 30.5f || (Whole > 159.5f && Whole < 191.5f) ? 0.0f : Fifths / 5.0f;
+	}
+
+	// Whether it is a garden's bed (LandField::BedMark): dug to its edge and with a trodden path round it, where a field ends in
+	// a strip of rank grass.
+	float Bedded(float4 Near)
+	{
+		float Whole = floor(Near.y * 255.0f + 0.5f);
+		return Whole - floor(Whole / 32.0f) * 32.0f > 30.5f && (Whole < 159.5f || Whole > 191.5f) ? 1.0f : 0.0f;
 	}
 
 	// A place (or a step) on the ground, metres east and north, on T_LandRows: x across the rows, y along them.
@@ -188,26 +205,34 @@ struct FLandRows
 		float X = floor(Place.x / Cell);
 		float Y = floor(Place.y / Cell);
 		float3 Out = float3(0.0f, 0.0f, 1.0f);
-		if (Dice(X + Salt, Y) < Share)
+		// (its fade has put it out from 2.43 times its own size a pixel, and the largest is 0.41 of a cell across: past that nothing is
+		// asked of it)
+		if (Pixel < Cell)
 		{
-			float A = Dice(X, Y + Salt + 11.0f);
-			float B = Dice(X + 31.0f, Y + Salt);
-			float C = Dice(X + 7.0f, Y + Salt + 3.0f);
-			float Size = Cell * (0.14f + 0.27f * A * A);
-			float East = Place.x - (X + 0.5f + (0.86f - 2.0f * Size / Cell) * (B - 0.5f)) * Cell;
-			float North = Place.y - (Y + 0.5f + (0.86f - 2.0f * Size / Cell) * (C - 0.5f)) * Cell;
-			float Cs = cos(3.14159265f * B);
-			float Sn = sin(3.14159265f * B);
-			float U = East * Cs + North * Sn;
-			float V = North * Cs - East * Sn;
-			float W1 = 0.5f * U + 0.87f * V;
-			float W2 = 0.5f * U - 0.87f * V;
-			float Off = max(max((0.8f + 0.5f * C) * U, (C - 1.35f) * U), max(max((0.8f + 0.6f * A) * W1, (B - 1.5f) * W1), max((0.75f + 0.6f * B) * W2, (0.7f * C - 1.4f) * W2))) / Size;
-			float Fade = Clamp01(1.7f - 0.7f * Pixel / Size);
-			float On = Clamp01((1.0f - Off) * Size / Pixel + 0.5f) * Fade;
-			float Flank = On * Clamp01((Off - 0.2f) / 0.6f) * 0.95f / Size;
-			float Foot = 1.0f - 0.24f * Fade * Clamp01(1.0f - (Off - 0.9f) / 0.8f);
-			Out = float3(East * Flank, North * Flank, Mix1(Foot, 0.86f + 0.24f * Dice(X + 3.0f, Y + Salt + 19.0f), On));
+			if (Dice(X + Salt, Y) < Share)
+			{
+				float A = Dice(X, Y + Salt + 11.0f);
+				float Size = Cell * (0.14f + 0.27f * A * A);
+				if (Pixel < 2.43f * Size)
+				{
+					float B = Dice(X + 31.0f, Y + Salt);
+					float C = Dice(X + 7.0f, Y + Salt + 3.0f);
+					float East = Place.x - (X + 0.5f + (0.86f - 2.0f * Size / Cell) * (B - 0.5f)) * Cell;
+					float North = Place.y - (Y + 0.5f + (0.86f - 2.0f * Size / Cell) * (C - 0.5f)) * Cell;
+					float Cs = cos(3.14159265f * B);
+					float Sn = sin(3.14159265f * B);
+					float U = East * Cs + North * Sn;
+					float V = North * Cs - East * Sn;
+					float W1 = 0.5f * U + 0.87f * V;
+					float W2 = 0.5f * U - 0.87f * V;
+					float Off = max(max((0.8f + 0.5f * C) * U, (C - 1.35f) * U), max(max((0.8f + 0.6f * A) * W1, (B - 1.5f) * W1), max((0.75f + 0.6f * B) * W2, (0.7f * C - 1.4f) * W2))) / Size;
+					float Fade = Clamp01(1.7f - 0.7f * Pixel / Size);
+					float On = Clamp01((1.0f - Off) * Size / Pixel + 0.5f) * Fade;
+					float Flank = On * Clamp01((Off - 0.2f) / 0.6f) * 0.95f / Size;
+					float Foot = 1.0f - 0.24f * Fade * Clamp01(1.0f - (Off - 0.9f) / 0.8f);
+					Out = float3(East * Flank, North * Flank, Mix1(Foot, 0.86f + 0.24f * Dice(X + 3.0f, Y + Salt + 19.0f), On));
+				}
+			}
 		}
 		return Out;
 	}
@@ -219,32 +244,39 @@ struct FLandRows
 		FLandLaid Out = Was;
 		float X = floor(Place.x / Cell);
 		float Y = floor(Place.y / Cell);
-		float Few = Dice(X + Salt, Y);
-		if (Few < Share)
+		// (as a clod's: put out from 2.43 times its own size a pixel, and the largest is 0.31 of a cell)
+		if (Pixel < 0.76f * Cell)
 		{
-			float A = Dice(X, Y + Salt + 11.0f);
-			float B = Dice(X + 31.0f, Y + Salt);
-			float What = Dice(X + 7.0f, Y + Salt + 3.0f);
-			float Size = Cell * (0.10f + 0.21f * A * A);
-			float East = Place.x - (X + 0.5f + 0.4f * (A - 0.5f)) * Cell;
-			float North = Place.y - (Y + 0.5f + 0.4f * (B - 0.5f)) * Cell;
-			float C = cos(6.2831853f * B);
-			float S = sin(6.2831853f * B);
-			float U = East * C + North * S;
-			float V = North * C - East * S;
-			// (four broken edges, no two as far from its middle)
-			float Ends = min((0.55f + 0.45f * What) * Size - U, (0.45f + 0.5f * A) * Size + 0.94f * U + 0.34f * V);
-			float Sides = min((0.35f + 0.45f * B) * Size - 0.42f * U - 0.91f * V, (0.40f + 0.35f * What) * Size + V);
-			float In = min(Ends, Sides);
-			float Fade = Clamp01(1.7f - 0.7f * Pixel / Size);
-			float On = Clamp01(In / Pixel + 0.5f) * Fade;
-			float Foot = 1.0f - 0.42f * Clamp01(1.0f + In / (0.45f * Size)) * Clamp01(0.5f + (0.6f * East - 0.8f * North) / Size) * Fade;
-			float Tone = (0.42f + 1.35f * Light) * (0.72f + 0.5f * Dice(X + 3.0f, Y + Salt + 19.0f));
-			float3 Bit = What < 0.4f ? float3(0.375f, 0.250f, 0.195f) : float3(0.470f, 0.435f, 0.370f);
-			if (What > 0.7f) Bit = float3(0.285f, 0.275f, 0.262f);
-			On = On * 0.85f;
-			Out.Paint = float3(Mix1(Was.Paint.x * Foot, Bit.x * Tone, On), Mix1(Was.Paint.y * Foot, Bit.y * Tone, On), Mix1(Was.Paint.z * Foot, Bit.z * Tone, On));
-			Out.Lean = float2(Mix1(Was.Lean.x, 0.9f * (A - 0.5f), On), Mix1(Was.Lean.y, 0.9f * (B - 0.5f), On));
+			float Few = Dice(X + Salt, Y);
+			if (Few < Share)
+			{
+				float A = Dice(X, Y + Salt + 11.0f);
+				float Size = Cell * (0.10f + 0.21f * A * A);
+				if (Pixel < 2.43f * Size)
+				{
+					float B = Dice(X + 31.0f, Y + Salt);
+					float What = Dice(X + 7.0f, Y + Salt + 3.0f);
+					float East = Place.x - (X + 0.5f + 0.4f * (A - 0.5f)) * Cell;
+					float North = Place.y - (Y + 0.5f + 0.4f * (B - 0.5f)) * Cell;
+					float C = cos(6.2831853f * B);
+					float S = sin(6.2831853f * B);
+					float U = East * C + North * S;
+					float V = North * C - East * S;
+					// (four broken edges, no two as far from its middle)
+					float Ends = min((0.55f + 0.45f * What) * Size - U, (0.45f + 0.5f * A) * Size + 0.94f * U + 0.34f * V);
+					float Sides = min((0.35f + 0.45f * B) * Size - 0.42f * U - 0.91f * V, (0.40f + 0.35f * What) * Size + V);
+					float In = min(Ends, Sides);
+					float Fade = Clamp01(1.7f - 0.7f * Pixel / Size);
+					float On = Clamp01(In / Pixel + 0.5f) * Fade;
+					float Foot = 1.0f - 0.42f * Clamp01(1.0f + In / (0.45f * Size)) * Clamp01(0.5f + (0.6f * East - 0.8f * North) / Size) * Fade;
+					float Tone = (0.42f + 1.35f * Light) * (0.72f + 0.5f * Dice(X + 3.0f, Y + Salt + 19.0f));
+					float3 Bit = What < 0.4f ? float3(0.375f, 0.250f, 0.195f) : float3(0.470f, 0.435f, 0.370f);
+					if (What > 0.7f) Bit = float3(0.285f, 0.275f, 0.262f);
+					On = On * 0.85f;
+					Out.Paint = float3(Mix1(Was.Paint.x * Foot, Bit.x * Tone, On), Mix1(Was.Paint.y * Foot, Bit.y * Tone, On), Mix1(Was.Paint.z * Foot, Bit.z * Tone, On));
+					Out.Lean = float2(Mix1(Was.Lean.x, 0.9f * (A - 0.5f), On), Mix1(Was.Lean.y, 0.9f * (B - 0.5f), On));
+				}
+			}
 		}
 		return Out;
 	}
@@ -259,10 +291,11 @@ struct FLandRows
 	{
 		FLandLaid Out = Was;
 		float Light = 0.30f * Was.Paint.x + 0.59f * Was.Paint.y + 0.11f * Was.Paint.z;
+		// (snow hides it: under a whole cover, or whole torn earth, the ground is as it was)
+		float Seen = Bare * (1.0f - Clamp01(5.0f * (Light - 0.62f)));
+		if (Seen <= 0.0f) return Out;
 		float Slow = Lump(Place.x * 0.45f, Place.y * 0.45f) - 0.5f;
 		float Broad = Lump(Place.x * 0.13f + 7.0f, Place.y * 0.13f) - 0.5f;
-		// (snow hides it)
-		float Seen = Bare * (1.0f - Clamp01(5.0f * (Light - 0.62f)));
 		float Shown = Seen * Clamp01((Rim + 1.6f + 0.6f * Slow) / 0.25f);
 		float Dusty = (floor(Near.y * 255.0f + 0.5f) - 160.0f) / 31.0f;
 		float Crumb = Crumbs(Place.x, Place.y);
@@ -367,7 +400,7 @@ struct FLandRows
 	{
 		FLandLaid Out;
 		float K = Kind(Near);
-		float On = K > 0.5f && (K < 4.5f || K > 5.5f) ? 1.0f : 0.0f;
+		float On = Rowed(Near);
 		Out.Paint = How.x > 0.5f && How.x < 1.5f ? float3(Mesh.x, Mesh.y, Mesh.z) : Painted(Mesh, Tone);
 		float Thrown = 1.0f - Natural;
 		if (Lit.x > 0.01f && Thrown > 0.004f && Thrown < 0.996f)
@@ -414,7 +447,10 @@ struct FLandRows
 			float Fine = Clamp01(1.4f - Pixel / 0.5f);
 			float Rags = Snow * Clamp01(8.0f * How.x - 8.5f);
 			float Well = Mix1(1.0f, Clamp01((Edge * 15.9375f - 0.9f) / 1.6f), Rags);
-			float Rows = 0.6f * Snow * On * Fine * Well;
+			// (from a height a furrow is a line of thinner snow, no edge of its own: rows that cut the snow as sharply there as at a
+			// man's feet made a checkerboard of the field)
+			float Aloft = Snow * Clamp01((Pixel - 0.014f) / 0.05f);
+			float Rows = (0.6f - 0.24f * Aloft) * Snow * On * Fine * Well;
 			float Mask = Mix1(High, Clamp01(0.5f - 1.5f * (Row - 0.5f)), Rows);
 			float Wet = 1.0f;
 			if (Rags * Fine > 0.0f && Share > 0.004f && Share < 0.996f)
@@ -426,12 +462,20 @@ struct FLandRows
 				float Grass = Grown(Near) * Fine;
 				Mask = Mix1(Mask, 1.0f - Clamp01(5.0f * abs(Blade)), 0.5f * Grass * Well);
 				Wet = 1.0f + Grass * (1.1f * Blade - 0.12f);
-				float Grains = Lump(Place.x * 31.0f + 5.0f, Place.y * 31.0f) - 0.5f;
+				float Grains = 0.0f;
+				if (Pixel < 0.032f) Grains = Lump(Place.x * 31.0f + 5.0f, Place.y * 31.0f) - 0.5f;
 				Mask = Clamp01(Mask + 0.36f * Fine * (Crumbs(Place.x, Place.y) - 0.5f) + 0.3f * Clamp01(1.6f - Pixel / 0.02f) * Grains);
 			}
 			// (at a man's feet that edge is a step in the snow, not a haze: sharpest where a track or a boot tore it down to the mud)
 			float Earthen = Rags * Clamp01(12.0f - 12.5f * Tone.y / max(Tone.x, 0.01f));
-			float Shown = Torn(Share, Mask, Pixel, How.z, 0.14f - (0.03f * Rags + 0.07f * Earthen) * Clamp01(1.3f - Pixel / 0.03f));
+			float Shown = Torn(Share, Mask, Pixel, How.z, 0.14f - (0.03f * Rags + 0.07f * Earthen) * Clamp01(1.3f - Pixel / 0.03f) + 0.34f * Aloft * (1.0f - Earthen));
+			// (and beside it, where nothing tore it, snow ends as a dusting that lets the ground through, thinner and thinner: a
+			// field that was either white or black, clod by clod, read as a checkerboard from a height)
+			if (Snow > 0.5f && Shown > 0.0f)
+			{
+				float Dusted = 0.5f * (1.0f - Earthen) * Clamp01(1.0f - (1.45f * Share - Mask) / 0.45f) * Clamp01(1.6f - 0.8f * Pixel / How.z);
+				Shown = Shown * (1.0f - Dusted);
+			}
 			Mud = Earthen * Shown;
 			// (close by, high grass and bushes stand there themselves, and their picture, lying flat, would be a mat of them:
 			// all but gone)
@@ -456,6 +500,8 @@ struct FLandRows
 			// (the desert's thorn bushes, the darkest of its picture, 0.04 to 0.24 by which of them come first where few grow:
 			// LandScape::BushAt. Grey-green, neither ground's)
 			float Bush = Thorny > 0.5f ? Here * Clamp01((0.34f - Over.w) / 0.08f) * Clamp01(6.0f * (1.05f - 5.0f * (Over.w - 0.04f) - Share)) : 0.0f;
+			// (close by the bush itself stands there, and its picture is no more than its shade on the ground: whole it was a pool)
+			Bush = Bush * (0.2f + 0.8f * Off);
 			Out.Paint = float3(Mix1(Out.Paint.x, Second.x, Shown) * Own, Mix1(Out.Paint.y, Second.y, Shown) * Own, Mix1(Out.Paint.z, Second.z, Shown) * Own);
 			Out.Paint = float3(Mix1(Out.Paint.x, 0.30f, Bush), Mix1(Out.Paint.y, 0.285f, Bush), Mix1(Out.Paint.z, 0.19f, Bush));
 			// (grass keeps the ground's own grain, sand and scrub smooth it)
@@ -472,7 +518,9 @@ struct FLandRows
 		}
 		// (the soil a shell threw lies in clods, great and small, on its bowl's sides as on its rim: painted smooth it was a lip
 		// of clay round a well)
-		float Clods = max(Lit.x > 0.01f ? 1.0f - Natural : 0.0f, 0.8f * Mud);
+		// (and so does what a plough turned over: without them its furrows, painted on flat ground, were the grain of a plank)
+		float Tilled = K > 2.5f && K < 3.5f && (How.x < 0.5f || How.x > 1.5f) ? 0.85f * Natural * Clamp01((Edge * 15.9375f - 0.7f) / 1.2f) : 0.0f;
+		float Clods = max(max(Lit.x > 0.01f ? 1.0f - Natural : 0.0f, 0.8f * Mud), Tilled);
 		if (Clods > 0.02f && Pixel < 0.12f)
 		{
 			float3 Big = Clod(Place, 0.31f, 3.0f, 0.24f, Pixel);
@@ -480,7 +528,8 @@ struct FLandRows
 			Mid = float3(0.8f * Mid.x + 0.6f * Mid.y, 0.8f * Mid.y - 0.6f * Mid.x, Mid.z);
 			float3 Few = Clod(Place, 0.058f, 89.0f, 0.62f, Pixel);
 			float Past = 1.0f - 0.75f * Clamp01(4.0f * (abs(Big.x) + abs(Big.y)));
-			float Light = Mix1(1.0f, Big.z * Mix1(1.0f, Mid.z, 0.8f) * Mix1(1.0f, Few.z, 0.55f) * 1.12f, Clods);
+			// (and gone before the pixel is too broad for them, or that breadth is a line across the field)
+			float Light = Mix1(1.0f, Big.z * Mix1(1.0f, Mid.z, 0.8f) * Mix1(1.0f, Few.z, 0.55f) * 1.12f, Clods * Clamp01((0.12f - Pixel) / 0.07f));
 			Out.Paint = float3(Out.Paint.x * Light, Out.Paint.y * Light, Out.Paint.z * Light);
 			Out.Lean = float2(Out.Lean.x + Clods * (Big.x + Past * (Mid.x + 0.6f * Few.x)), Out.Lean.y + Clods * (Big.y + Past * (Mid.y + 0.6f * Few.y)));
 		}
@@ -520,50 +569,70 @@ struct FLandRows
 	float3 Tint(float4 Near, float4 Said, float4 Read, float PatchA, float PatchB, float Up, float Rows, float Headland, float Lanes, float Green, float Across, float Pixel, float Longest, float Slant, float Deep, float Worn, float Fine, float Ours)
 	{
 		float K = Kind(Near);
-		float Beet = K > 6.5f ? 1.0f : 0.0f;
-		float Mown = K > 5.5f ? 1.0f - Beet : 0.0f;
-		float R = K < 1.5f ? Read.x : (K < 2.5f || Mown > 0.5f ? Read.y : (K < 3.5f ? Read.z : Read.w));
-		float On = K > 0.5f && (K < 4.5f || K > 5.5f) ? 1.0f : 0.0f;
-		// (corn and hay: each pass its own tone, and the first rounds along the field's edge; the patches of the lie fade
-		// the rows on a stubble or a ploughed field, and hardly on standing corn, whose lines run on unbroken)
-		float Corn = K > 0.5f && K < 1.5f ? 1.0f : 0.0f;
-		float Hay = K > 1.5f && K < 2.5f ? 1.0f : Mown;
-		float Breadth = Mix1(2.6667f, 1.6f, Hay);
-		float Rim = Said.w * 255.0f / 16.0f;
-		float In = Clamp01((Rim - 3.0f * Breadth) / 0.5f);
-		float Drilled = Corn + Hay;
-		float Passes = Mix1(Strip(Rim + 400.0f * Breadth, Breadth, Way(Near), Pixel), Strip(Across, Breadth, Way(Near), Pixel), In);
-		R = Mix1(R, Mix1(Rounds(Rim, Breadth, Pixel) + 0.3f * (R - 0.5f) + 0.35f * (PatchA - 0.5f), R, In), Drilled);
-		// (a point of the picture is as broad as a hand: at a man's feet its furrows would be a blur of dark bars. The ground's
-		// own grain breaks them there into lumps, light where one stands and dark between, and they are fainter: the clods,
-		// the stubble and the stalks stand there themselves)
-		float Close = Clamp01(1.4f - Longest / max(0.03f * Slant, 0.0001f));
-		float Lumps = Clamp01(0.5f + 1.2f * (R - 0.5f) + 2.2f * (Fine - 0.5f));
-		R = Mix1(R, 0.5f + 0.75f * (Lumps - 0.5f), Close);
-		// (a meadow is not stubble: the hay is off it and the grass comes up again through what the rake left, so of the
-		// swaths a breath is left, a little yellower where the wisps lie. As strong as stubble's they stood as rows of pale
-		// dashes on Normandy's green)
-		float Told = (R - 0.5f) * 2.0f * Rows * Mix1(0.5f + PatchB, 1.0f, 0.7f * Corn) * Up * On * (1.0f - 0.76f * Mown);
-		float Row = 1.0f + Told;
-		Row = Row * Mix1(1.0f, Passes, Drilled * Up * Rows);
-		// (the plough and the drill turn short of the edge: a metre or so of rank grass and weeds, frayed)
-		float Edge = Said.w * 255.0f / 16.0f + (PatchA - 0.5f) * 1.6f;
-		float Rough = Clamp01((1.5f - Edge) / 1.1f) * Headland * On;
-		float Wisp = 0.55f * Told * Mown;
-		float3 Told3 = float3(Row * (1.0f + Wisp), Row, Row * (1.0f - Wisp));
-		if (Beet > 0.5f)
+		float3 Out = float3(1.0f, 1.0f, 1.0f);
+		// (a meadow, a street and a lane have no rows: there all of this comes to one, and is not asked)
+		float On = Rowed(Near);
+		if (On > 0.5f)
 		{
-			// (beet: round the eye it stands there itself, and the ground is the hoed soil it stands in, darker under its
-			// leaves. Past that its leaves are drawn, soil between the rows; looked at flat, only leaves are seen)
-			float Leaf = Clamp01(0.5f + 2.4f * (R - 0.5f));
-			float Beyond = Clamp01((Deep - 34.0f) / 12.0f);
-			float Shut = Mix1(0.24f + 0.76f * Leaf, 1.0f, 0.78f * Clamp01((Slant - 4.0f) / 14.0f)) * Beyond;
-			float Under = 1.0f - 0.36f * Leaf * (1.0f - Beyond);
-			// (a leaf's green made into soil: on soil that a shell threw, brown already, it came out wine-red)
-			float How = Up * (1.0f - Worn) * Clamp01(Ours);
-			Told3 = float3(Mix1(1.0f, Mix1(1.11f * Under, 0.80f, Shut), How), Mix1(1.0f, Mix1(0.87f * Under, 1.10f, Shut), How), Mix1(1.0f, Mix1(1.02f * Under, 0.80f, Shut), How));
+			float Beet = K > 6.5f ? 1.0f : 0.0f;
+			float Mown = K > 5.5f ? 1.0f - Beet : 0.0f;
+			float R = K < 1.5f ? Read.x : (K < 2.5f || Mown > 0.5f ? Read.y : (K < 3.5f ? Read.z : Read.w));
+			// (corn and hay: each pass its own tone, and the first rounds along the field's edge; the patches of the lie fade
+			// the rows on a stubble or a ploughed field, and hardly on standing corn, whose lines run on unbroken)
+			float Corn = K > 0.5f && K < 1.5f ? 1.0f : 0.0f;
+			float Hay = K > 1.5f && K < 2.5f ? 1.0f : Mown;
+			float Breadth = Mix1(2.6667f, 1.6f, Hay);
+			float Rim = Said.w * 255.0f / 16.0f;
+			float In = Clamp01((Rim - 3.0f * Breadth) / 0.5f);
+			float Drilled = Corn + Hay;
+			float Passes = 1.0f;
+			if (Drilled > 0.5f)
+			{
+				Passes = Strip(Across, Breadth, Way(Near), Pixel);
+				if (In < 1.0f)
+				{
+					Passes = Mix1(Strip(Rim + 400.0f * Breadth, Breadth, Way(Near), Pixel), Passes, In);
+					R = Mix1(Rounds(Rim, Breadth, Pixel) + 0.3f * (R - 0.5f) + 0.35f * (PatchA - 0.5f), R, In);
+				}
+			}
+			// (a point of the picture is as broad as a hand: at a man's feet its furrows would be a blur of dark bars. The ground's
+			// own grain breaks them there into lumps, light where one stands and dark between, and they are fainter: the clods,
+			// the stubble and the stalks stand there themselves)
+			float Close = Clamp01(1.4f - Longest / max(0.03f * Slant, 0.0001f));
+			float Lumps = Clamp01(0.5f + 1.2f * (R - 0.5f) + 2.2f * (Fine - 0.5f));
+			R = Mix1(R, 0.5f + 0.75f * (Lumps - 0.5f), Close);
+			// (a meadow is not stubble: the hay is off it and the grass comes up again through what the rake left, so of the
+			// swaths a breath is left, a little yellower where the wisps lie. As strong as stubble's they stood as rows of pale
+			// dashes on Normandy's green)
+			float Told = (R - 0.5f) * 2.0f * Rows * Mix1(0.5f + PatchB, 1.0f, 0.7f * Corn) * Up * On * (1.0f - 0.76f * Mown);
+			// (looked at flat, over furrows that lie across the view, only their crests are seen, one behind the other, and never the
+			// dark between: at a man's eye level a ploughed field's rows were a plank's grain. Along them one sees to the ground)
+			float Tilled = K > 2.5f && K < 3.5f ? 1.0f : 0.0f;
+			Told = Told * (1.0f - 0.8f * Tilled * Clamp01((Slant - 1.3f) / 4.0f) * Clamp01(1.4f * Pixel / max(Longest, 0.0001f) - 0.2f));
+			// (and at the edge they run out: a garden's bed ends along its path, not in squares of the map's)
+			float Bed = Clamp01((Rim - 0.95f) / 0.6f);
+			Told = Told * Bed;
+			float Row = 1.0f + Told;
+			Row = Row * Mix1(1.0f, Passes, Drilled * Up * Rows);
+			// (the plough and the drill turn short of the edge: a metre or so of rank grass and weeds, frayed)
+			float Edge = Said.w * 255.0f / 16.0f + (PatchA - 0.5f) * 1.6f;
+			float Rough = Clamp01((1.5f - Edge) / 1.1f) * Headland * On * (1.0f - Bedded(Near));
+			float Wisp = 0.55f * Told * Mown;
+			float3 Told3 = float3(Row * (1.0f + Wisp), Row, Row * (1.0f - Wisp));
+			if (Beet > 0.5f)
+			{
+				// (beet: round the eye it stands there itself, and the ground is the hoed soil it stands in, darker under its
+				// leaves. Past that its leaves are drawn, soil between the rows; looked at flat, only leaves are seen)
+				float Leaf = Clamp01(0.5f + 2.4f * (R - 0.5f));
+				float Beyond = Clamp01((Deep - 34.0f) / 12.0f);
+				float Shut = Mix1(0.24f + 0.76f * Leaf, 1.0f, 0.78f * Clamp01((Slant - 4.0f) / 14.0f)) * Beyond;
+				float Under = 1.0f - 0.36f * Leaf * (1.0f - Beyond);
+				// (a leaf's green made into soil: on soil that a shell threw, brown already, it came out wine-red)
+				float How = Up * (1.0f - Worn) * Clamp01(Ours) * Bed;
+				Told3 = float3(Mix1(1.0f, Mix1(1.11f * Under, 0.80f, Shut), How), Mix1(1.0f, Mix1(0.87f * Under, 1.10f, Shut), How), Mix1(1.0f, Mix1(1.02f * Under, 0.80f, Shut), How));
+			}
+			Out = float3(Mix1(Told3.x, 0.62f, Rough), Mix1(Told3.y, 0.80f, Rough), Mix1(Told3.z, 0.55f, Rough));
 		}
-		float3 Out = float3(Mix1(Told3.x, 0.62f, Rough), Mix1(Told3.y, 0.80f, Rough), Mix1(Told3.z, 0.55f, Rough));
 
 		if (Grown(Near) > 0.5f)
 		{
@@ -582,7 +651,11 @@ struct FLandRows
 			float Track = Clamp01(1.0f - abs(Off - 0.78f) / 0.42f) * (0.55f + 0.9f * PatchB) * Lanes;
 			float Crown = Clamp01(1.4f - Off / 0.32f) * Mix1(1.0f, 0.45f, Wide) * 0.8f * Clamp01(PatchB * 2.2f - 0.35f);
 			float Verge = Clamp01((D - Half + 0.5f) / 0.35f) * Clamp01((Half + 1.6f - D) / 0.8f);
-			float Rank = max(Verge, Crown) * Lanes;
+			// (where streets meet the points say no width, as the two would be told apart wrongly: the tracks and the verge run
+			// out softly before the last point that says one, never in a square of the map's)
+			float Goes = Kind(Near) > 0.5f ? 1.0f : Clamp01(2.4f * (Said.y * 51.0f / Half - 0.55f));
+			Track = Track * Goes;
+			float Rank = max(Verge, Crown) * Lanes * Goes;
 			// (far off the verge is a faint darker line beside the dust, not two green ones)
 			Green = Green * Clamp01(1.6f - 0.5f * Longest);
 			Rank = Rank * Mix1(1.0f, 0.55f, Clamp01(0.5f * Longest - 0.6f));
@@ -661,11 +734,23 @@ struct FLandRows
 		float Wet = Clamp01(Rain.x);
 
 		// Where water stands: how low a place lies, 0 to 1, each about as often as the next, against how much of it is under.
-		float Lies = 0.40f * Lump(Place.x * 0.19f + 3.0f, Place.y * 0.19f) + 0.30f * Lump(Place.y * 0.57f, Place.x * 0.57f + 19.0f) + 0.19f * Lump(Place.x * 1.9f, Place.y * 1.9f + 41.0f) + 0.11f * Lump(Place.y * 5.3f + 7.0f, Place.x * 5.3f);
-		float High1 = Clamp01(0.5f + 2.8f * (Lies - 0.5f)) + 0.05f * (Fine - 0.5f) * Clamp01(1.5f - Pixel / 0.02f);
+		// (None stands in standing corn or on a slope: there it is not asked. And where the broad shapes alone lie too high for
+		// water and for its sodden rim, the fine ones, which only lift them, are not asked either.)
 		float Flat = Clamp01((Up - 0.982f) / 0.014f);
 		float Share = Standing(Near, Said, Read, Rim, Natural, Green, Worn, PatchA) * Flat * Bare * (0.35f + 0.95f * Wet);
 		float Edge = 0.010f + 0.9f * Pixel;
+		float High1 = 1.0f;
+		if (Share > 0.0f)
+		{
+			float Grain = 0.05f * (Fine - 0.5f) * Clamp01(1.5f - Pixel / 0.02f);
+			float Lies = 0.40f * Lump(Place.x * 0.19f + 3.0f, Place.y * 0.19f) + 0.30f * Lump(Place.y * 0.57f, Place.x * 0.57f + 19.0f);
+			High1 = Clamp01(0.5f + 2.8f * (Lies - 0.5f)) + Grain;
+			if (High1 < Share + max(0.10f, 0.5f * Edge))
+			{
+				Lies = Lies + 0.19f * Lump(Place.x * 1.9f, Place.y * 1.9f + 41.0f) + 0.11f * Lump(Place.y * 5.3f + 7.0f, Place.x * 5.3f);
+				High1 = Clamp01(0.5f + 2.8f * (Lies - 0.5f)) + Grain;
+			}
+		}
 		float Under = Share - High1;
 		float Pool = Clamp01(Under / Edge + 0.5f) * Clamp01(40.0f * Share);
 		Pool = Mix1(Pool, Share, Clamp01(0.8f * Pixel / 1.2f - 0.6f));
@@ -681,9 +766,15 @@ struct FLandRows
 
 		// Which way it faces: the wet stones and clods as they lie, their finest grain filled; the water level, but for the rings.
 		float Close = Clamp01(1.6f - Pixel / 0.009f);
-		float2 Ring = Rings(Place, 0.17f, 0.0f, Rain.z, Rain.y);
-		float2 More = Rings(float2(Place.y + 5.31f, Place.x + 1.77f), 0.23f, 29.0f, Rain.z, Rain.y);
+		// (the rings only on water, and only as near as they are seen: past that they are nought)
 		float RingsHow = 0.30f * Close * Clamp01(3.0f * Rain.y);
+		float2 Ring = float2(0.0f, 0.0f);
+		float2 More = float2(0.0f, 0.0f);
+		if (Pool * RingsHow > 0.0f)
+		{
+			Ring = Rings(Place, 0.17f, 0.0f, Rain.z, Rain.y);
+			More = Rings(float2(Place.y + 5.31f, Place.x + 1.77f), 0.23f, 29.0f, Rain.z, Rain.y);
+		}
 		float3 Film = float3(0.72f * Facing.x, 0.72f * Facing.y, Facing.z);
 		float3 N = float3(Mix1(Film.x, RingsHow * (Ring.x + More.y), Pool), Mix1(Film.y, RingsHow * (Ring.y + More.x), Pool), Mix1(Film.z, 1.0f, Pool));
 		float Size = max(sqrt(N.x * N.x + N.y * N.y + N.z * N.z), 0.0001f);
@@ -709,25 +800,34 @@ struct FLandRows
 		float Across = abs(Off.x * cos(Angle) + Off.y * sin(Angle)) / Level;
 		float Shade = Clamp01(1.5f - (0.3f * Paint.x + 0.59f * Paint.y + 0.11f * Paint.z) / 0.045f);
 		float Stands = Mix1(0.045f + 0.30f * Shade, 0.06f + 0.62f * Across * Across, Street);
-		float Ragged = Stands * (0.65f + 0.7f * Lump(Place.x * 0.7f + 11.0f * Off.x, Place.y * 0.7f + 11.0f * Off.y));
 		float Soft = Mix1(0.16f, 0.03f + 0.2f * Broken, Pool);
-		float Open = Clamp01((max(Off.z, 0.0f) + Mix1(0.11f, 0.0f, Pool) - Ragged) / Soft + 0.5f);
+		float Over = max(Off.z, 0.0f) + Mix1(0.11f, 0.0f, Pool);
+		// (its ragged top only where it is met: over the highest of it all is sky, under the lowest none)
+		float Open = Clamp01((Over - 1.35f * Stands) / Soft + 0.5f);
+		if (Open < 1.0f && (Over - 0.65f * Stands) / Soft > -0.5f)
+		{
+			float Ragged = Stands * (0.65f + 0.7f * Lump(Place.x * 0.7f + 11.0f * Off.x, Place.y * 0.7f + 11.0f * Off.y));
+			Open = Clamp01((Over - Ragged) / Soft + 0.5f);
+		}
 		float3 Sky = Heavens(max(Off.z, 0.0f) + 0.5f * Soft, Low, High);
 		float Given = Mirror * (0.20f + 0.80f * Open);
 		Out.Shine = float3(Sky.x * Given, Sky.y * Given, Sky.z * Given);
 		Out.Paint = float3(Out.Paint.x * (1.0f - Mirror), Out.Paint.y * (1.0f - Mirror), Out.Paint.z * (1.0f - Mirror));
 
-		// The drops that burst on hard ground, a spark each for a moment, close by.
-		float Cell = 0.09f;
-		float X = floor(Place.x / Cell);
-		float Y = floor(Place.y / Cell);
-		float Nth = floor(Rain.z * 11.0f + 13.0f * Dice(X, Y + 5.0f));
-		Nth = Nth - 64.0f * floor(Nth / 64.0f);
-		float Lands = Dice(X + 5.0f * Nth, Y + 3.0f * Nth + 17.0f) < 0.10f * Rain.y ? 1.0f : 0.0f;
-		float De = Place.x - (X + 0.25f + 0.5f * Dice(X + Nth, Y)) * Cell;
-		float Dn = Place.y - (Y + 0.25f + 0.5f * Dice(X, Y + Nth)) * Cell;
-		float Spark = Lands * Clamp01(1.4f - (De * De + Dn * Dn) / 0.00008f) * Clamp01(1.5f - Pixel / 0.008f) * (1.0f - Pool) * (1.0f - 0.7f * Green);
-		Out.Shine = float3(Out.Shine.x + 0.20f * Spark * Low.x, Out.Shine.y + 0.20f * Spark * Low.y, Out.Shine.z + 0.20f * Spark * Low.z);
+		// The drops that burst on hard ground, a spark each for a moment, close by (past that they are nought).
+		if (Pixel < 0.012f && Rain.y > 0.0f)
+		{
+			float Cell = 0.09f;
+			float X = floor(Place.x / Cell);
+			float Y = floor(Place.y / Cell);
+			float Nth = floor(Rain.z * 11.0f + 13.0f * Dice(X, Y + 5.0f));
+			Nth = Nth - 64.0f * floor(Nth / 64.0f);
+			float Lands = Dice(X + 5.0f * Nth, Y + 3.0f * Nth + 17.0f) < 0.10f * Rain.y ? 1.0f : 0.0f;
+			float De = Place.x - (X + 0.25f + 0.5f * Dice(X + Nth, Y)) * Cell;
+			float Dn = Place.y - (Y + 0.25f + 0.5f * Dice(X, Y + Nth)) * Cell;
+			float Spark = Lands * Clamp01(1.4f - (De * De + Dn * Dn) / 0.00008f) * Clamp01(1.5f - Pixel / 0.008f) * (1.0f - Pool) * (1.0f - 0.7f * Green);
+			Out.Shine = float3(Out.Shine.x + 0.20f * Spark * Low.x, Out.Shine.y + 0.20f * Spark * Low.y, Out.Shine.z + 0.20f * Spark * Low.z);
+		}
 		Out.Rough = Mix1(1.0f - 0.45f * Wet * min(Skin, 0.9f), 0.32f, Pool);
 		return Out;
 	}

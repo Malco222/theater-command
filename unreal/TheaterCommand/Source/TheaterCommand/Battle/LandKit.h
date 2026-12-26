@@ -8,6 +8,7 @@
 #include <tuple>
 #include <vector>
 
+#include "Battle/LandFarSkin.h"
 #include "Battle/NationKit.h"
 
 namespace Fates { class Table; class Director; }
@@ -263,9 +264,13 @@ namespace LandKit
 		std::vector<uint8_t> Burnt;
 		std::vector<uint32_t> Triangles;// three point numbers a triangle
 		/** Where each point lies on the model's own sheet (release 2, the row "armourskin"; Model::bSkin): across and down,
-		 * 0 to 1, two a point, and how sooty her exhaust has left it, 0 to 255. Empty without a sheet, and on the far mesh. */
+		 * 0 to 1, two a point, and how sooty her exhaust has left it, 0 to 255. Empty without a sheet. The far mesh's are on
+		 * its own small sheet (the row "farworn"; Model::Flat), and empty without that. */
 		std::vector<float> Spots;
 		std::vector<uint8_t> Smoke;
+		/** A far mesh that has a sheet: its Colours before they were dirtied (LandArmour::DirtFar), for what has no place on
+		 * the sheet: her marks. Empty otherwise. */
+		std::vector<uint8_t> Clean;
 		/** A track body's links (Near): the run of points of each, in the order of Model::Links(Side). */
 		std::vector<uint32_t> LinkFirst, LinkCount;
 		size_t Count() const { return Soot.size(); }
@@ -297,6 +302,9 @@ namespace LandKit
 		Quat Rot;
 		V3 Move;
 	};
+
+	/** How much of the middle tones' colour the picture kept that the Americans' olive drab was mixed for: the bocage's by day. */
+	constexpr double CoatMixedFor = 0.48;
 
 	/** The coat a model is painted in, by the nation that owns it, the month of the battle and the field's ground. */
 	struct Dress
@@ -342,12 +350,53 @@ namespace LandKit
 		 * mesh and a dark well below it, in place of the file's black disc, which dust covered: a lid stood open over closed
 		 * armour. Off: the disc, as before. */
 		bool bOpenHatches = false;
+		/** How much of the middle tones' colour this battle's picture keeps (LandDay::ColourKept). The Americans' olive drab
+		 * was mixed for a picture that keeps CoatMixedFor of it, with twice the colour wanted on the screen; where the
+		 * picture keeps more (a southern noon, a low sun) it read as rust, and under the worn skin's mud and dust it read as
+		 * rust by day too. It goes two thirds of the way back to the paint itself under any sun, and the rest by as much as
+		 * the picture keeps more (CalmCoat). 0: not told, the coat as it was mixed. */
+		double ColourKept = 0.0;
 		/** The country's own machines (release 2, the row "ownmachines"; Battle/NationKit.h): the paint and the mark of a
 		 * country that has no coat of the game's own (NationCoat) and no marking among MarkWorn's. The paint goes on a model
 		 * that several armies share, and where bOwnMachine says she was made for another army (Greece's in the file of
 		 * her maker's) on that one too; the mark at her file's mark places, with bMarks. Empty: as before. */
 		NationKit::Coat Own;
 		bool bOwnMachine = false;
+		/** Paint and marks the same in every year (release 2, on its own switch, the trial word "anyyear"; Brian, 26
+		 * November 2026: "have the paint be on it regardless of the year"; the art director's ruling of the same day): no
+		 * coat and no mark is chosen by the battle's month. A coat follows the field's ground where her file or her army
+		 * has one for it (the first of that ground's rows); else it is the first her file's rows name, and Germany's is
+		 * tank grey for the whole war on every model. Her mark is the first her army painted (the British flash, as the
+		 * campaign map's pieces wear it: red, white, red; Poland is never in it). The grey carries less road dust than
+		 * the files lay for the dark yellow, a dry earth about as bright as the grey, on a skirt in its lowest third only.
+		 * The month still chooses her parts (a long gun, skirts): those are not paint. Off: by the month, as before. */
+		bool bAnyYear = false;
+		/** Every nation's mark, and marks that read (release 2, on its own switch, the trial word "allmarks"; Brian, 26
+		 * November 2026: "i did a tank battle in the cairo and the british tank didn't have any" markings; the art
+		 * director's paper of 04:06Z the same day). Each of thirty-three more nations wears the mark the campaign map's
+		 * pieces already wear, as plain rings and discs. A mark takes at most half the dirt of the coat round it; on a
+		 * light coat its white may rise to 20 levels brighter than the coat beside it (never past 222, 216, 200), so the
+		 * British flash is not lost on sand; the flash is painted at its true size or up to 1.4 times it where one plate
+		 * takes the whole of it, and a ring mark at 0.22 m where one does. Her rulings of 06:17Z: the flash is the map's
+		 * own, red, white, red, on British and Canadian vehicles in every year; Australia, New Zealand, South Africa and
+		 * India wear their own roundels and Poland her chequer, so thirty-eight nations in all; no mark here goes by the
+		 * year. France's roundel takes the campaign map's order, red outside (the kit's first has the colours the
+		 * British way about). Off: as before, point for point. */
+		bool bAllMarks = false;
+		/** With bAllMarks, the three marks new to the game (Portugal's, China's, Venezuela's), which wait on the
+		 * historian's answer and go on by a word of their own (the trial word "newmarks"). Off: those three stay bare. */
+		bool bNewMarks = false;
+		/** Marks at their real size (release 2, on its own switch, the trial word "realmarks"; Brian, 26 November 2026:
+		 * "the tank markings are way to big"; the art director's rule of 17:24Z the same day: a mark's size comes from
+		 * the real mark, in metres, never from a share of the plate). Each kind of mark has one real size (LandKit.cpp's
+		 * MarkReal); a place in her file that is larger takes it, a place that is smaller keeps its own (a motorcycle's, a
+		 * door's), and no mark is made larger than its place but the British flash, which is 18 inches by 10 wherever one
+		 * plate takes the whole of it. With it the sizes "allmarks" tried (the flash at up to 1.4 times true, a ring mark
+		 * at 0.22 m) are not used: a ring mark is a quarter of a metre across and never over half the height of the
+		 * plate it lies on. A flake of chipped paint is at most a tenth of the mark. A captured vehicle's captor mark
+		 * stays large, as crews painted it so their own gunners would hold their fire (her ruling of 17:56Z): half as
+		 * big again as its real size, never over three quarters of its plate's height. Off: as before, point for point. */
+		bool bRealMarks = false;
 	};
 
 	class Model
@@ -357,8 +406,12 @@ namespace LandKit
 		 * bytes of her .skin file (release 2, the row "armourskin"; Tools/land_armour/unwrap.py), or none: with it her near points
 		 * know their places on her sheet (Mesh::Spots) and wear their paint clean, for the chip to dirty
 		 * (LandArmourSkin.inl), far and near: the far mesh is dirtied by whoever loads her (LandArmour::DirtFar). A file that
-		 * is not for this mesh is passed by (bSkin). */
-		bool Load(const std::string& Text, const Dress& D, std::string& OutError, const std::string* SkinBytes = nullptr);
+		 * is not for this mesh is passed by (bSkin).
+		 * FarBytes: the same for her far mesh (release 2, the row "farworn"; Tools/land_armour/far.py's <Name>.far, unpacked):
+		 * its points know their places on its own small sheet, and that sheet is painted in her coat (Flat). Read only
+		 * where her near mesh took its skin; one that is not for this mesh is passed by.
+		 */
+		bool Load(const std::string& Text, const Dress& D, std::string& OutError, const std::string* SkinBytes = nullptr, const std::string* FarBytes = nullptr);
 
 		std::string Name, Title, Kind, Nation, Coat; // Kind: tank, gun, carrier; Coat: the coat chosen ("yellow" ...)
 		double Long = 0.0, Wide = 0.0, High = 0.0;
@@ -382,6 +435,8 @@ namespace LandKit
 		bool bBurntCoat = false;
 		/** Her sheet's places were read and fit her mesh: draw her near bodies with the skin (Load's SkinBytes). */
 		bool bSkin = false;
+		/** Her far shape's own sheet, painted in her coat (Load's FarBytes); empty without one. */
+		LandFarSkin::Sheet Flat;
 		/** The model file she was read from (a stand-in's own, where she is drawn by one): her sheet goes by it. Set by a
 		 * Battle; empty for a model loaded by itself. */
 		std::string File;
@@ -603,6 +658,7 @@ namespace LandKit
 		std::string EngineCue;   // the loop playing now (tank_idle_loop, tank_loop ...), empty when dead
 		double RunLeft = 0.0, RunRight = 0.0; // metres each track (wheel side) has run
 		double TurretDeg = 0.0, GunDeg = 0.0, TraverseDeg = 0.0, SteerDeg = 0.0, HatchOpen = 0.0, Recoil = 0.0;
+		bool bShutLid = false;   // (the scene's word) nobody is there to stand up in her commander's hatch: its lid stays down however the rules have it
 		bool bDead = false, bBurning = false;
 		double Soot = 0.0;       // 0 to 1: how far the burning has blackened her (over 30 s)
 		double Fade = 1.0;       // 1 shown; to 0 over a second once she has left the field
@@ -845,7 +901,10 @@ namespace LandKit
 		/** (tc.Speed.NewsCores) Extend's working out again and Update's posing spread over the cores, a stretch of the
 		 * vehicles each: every vehicle has only her own words, and the ground is asked from several threads at once.
 		 * Every vehicle and every event the same to the bit, in the same order (Tools/land_news). Empty: one vehicle after
-		 * another on the caller's thread, as before. May be given or taken back between any two calls. */
+		 * another on the caller's thread, as before. May be given or taken back between any two calls.
+		 * (tc.Speed.QuickField) And Load's models read and painted over the cores, a model each, once all of them are known:
+		 * Read, Skins, OwnMachine and OwnCoat are still asked on the caller's thread, one after another; Skinned on any. The
+		 * same models to the bit, and the same first fault (Tools/quick_field). */
 		void SetRun(RunFn InRun) { Run = std::move(InRun); }
 
 		/** Poses every vehicle at battle time T; what happened since the last Update is added to Events. */
@@ -906,17 +965,34 @@ namespace LandKit
 		bool bBurntCoat = false;
 		/** Real openings under every vehicle's hatches (release 2, the row "openhatches"; Dress::bOpenHatches). Set before Load. */
 		bool bOpenHatches = false;
+		/** How much colour the picture keeps (Dress::ColourKept). 0: not told. Set before Load. */
+		double ColourKept = 0.0;
 		/** The vehicles' worn skin (release 2, the row "armourskin"): gives the bytes of a model file's .skin by its name,
 		 * and false for one drawn as before; and Skinned is called with each model that took hers, to dirty her far mesh
 		 * (LandArmour::DirtFar). Unset: every vehicle as before. Set before Load. */
 		std::function<bool(const std::string& ModelFile, std::string& OutBytes)> Skins;
 		std::function<void(Model& Look)> Skinned;
+		/** The same for their far shapes (release 2, the row "farworn"): the bytes of a model file's .far, unpacked. Asked for
+		 * a model whose .skin was given. Unset: every far shape as before. Set before Load. */
+		std::function<bool(const std::string& ModelFile, std::string& OutBytes)> FarSkins;
+		/** Look's far sheet is with the graphics chip: its three pictures are let go here (how wide it is stays). */
+		void LetGoFlat(const Model& Look);
 		/** The country's own machines (release 2, the row "ownmachines"): the file a nation's vehicle of the rules' name is drawn
 		 * from in place of the invented stand-in of that name ("LightTank" and "GRE": "T26"; empty: her own name's), and
 		 * the paint and mark of a country the game has no coat for (Dress::Own). The rules' name stays her name in
 		 * everything but looks. Unset: as before. Set before Load. */
 		std::function<std::string(const std::string& ModelName, const std::string& Nation)> OwnMachine;
 		std::function<NationKit::Coat(const std::string& Nation)> OwnCoat;
+		/** Paint and marks the same in every year (release 2, the trial word "anyyear"; Dress::bAnyYear): on, no vehicle's
+		 * coat or mark is chosen by the battle's month. Off unless set; set before Load. */
+		bool bAnyYear = false;
+		/** Every nation's mark, and marks that read on a light coat (release 2, the trial word "allmarks";
+		 * Dress::bAllMarks). Off: as before. */
+		bool bAllMarks = false;
+		/** With bAllMarks, the three marks that wait on the historian (the trial word "newmarks"; Dress::bNewMarks). */
+		bool bNewMarks = false;
+		/** Marks at their real size (release 2, the trial word "realmarks"; Dress::bRealMarks). Off: as before. */
+		bool bRealMarks = false;
 
 	private:
 		std::vector<Vehicle> All;
@@ -946,8 +1022,23 @@ namespace LandKit
 		std::vector<size_t> Due; // (Extend with it: the vehicles to work out again)
 		std::vector<std::vector<Event>> RunOut; // (Update with it: what each stretch's vehicles did)
 
+		/** (Load with Run) A model asked for and not read yet: what it is read from, and its place in Looks. */
+		struct AskedLook
+		{
+			std::string Key, Called, Text, Skin, Far, Why;
+			Dress Wants;
+			Model* Into = nullptr;
+			bool bSkin = false, bFar = false, bRead = false;
+		};
+		std::vector<AskedLook>* Asking = nullptr; // (while Load asks for its models: LoadLook only notes them here)
+		/** Reads them all over the cores. False: the first of them, in the order asked, that could not be read, and why; it and
+		 * those after it are out of Looks again. */
+		bool ReadAsked(std::vector<AskedLook>& Them, std::string& OutError);
+		/** Load's asking: every model its tracks need, and a live header's blocks name. */
+		bool AskLooks(const std::vector<TrackWords>& Tracks, std::string& OutError);
+
 		const Block* BlockOf(int Id) const;
-		/** The model for a vehicle of block B in Role, read and painted if it is not yet; its key into Looks. */
+		/** The model for a vehicle of block B in Role, read and painted if it is not yet (or noted in Asking); its key into Looks. */
 		bool LoadLook(const Block& B, const std::string& Role, std::string& OutKey, std::string& OutError, const std::string& Carrier = std::string(),
 			const std::map<std::string, std::string>& Choose = {});
 		/** How a kill looks (its fate key, and whether it brews up) from the picker, her end first drawn by her fire odds

@@ -42,6 +42,9 @@ namespace SeaAdmiral
 		bool bRaided = false;
 		/** Flames stand on her in the picture (her tag says ON FIRE); left out, her tag says only how badly she is hit. */
 		bool bAfire = false;
+		/** The colours in which the shells of the piece's ships that miss throw up the water (SeaDye), as far as those have
+		 * fired; empty: white. */
+		std::vector<std::string> Dyes;
 	};
 
 	/** The picture as drawn, for tags and pointing. Either may be left empty: then nothing is laid on the sea. The desk keeps
@@ -76,7 +79,7 @@ namespace SeaAdmiral
 		/** TC.battleEnd's answer: the card stands until CONTINUE. */
 		void Ended(const Json& End);
 		/** The rules failed: the card says so, and CONTINUE still hands back. */
-		void Failed(const std::string& Why);
+		void Failed();
 		/** The battle is over by the last view (its "over"): the scene asks TC.battleEnd and gives the answer to Ended. */
 		bool Over() const;
 		/** From then on, the end's card up or not yet. */
@@ -132,6 +135,9 @@ namespace SeaAdmiral
 		int Locked() const;
 		/** The scene could not hold it (she was lost to sight, or his hands moved the view off her): the desk lets go too. */
 		void LetGo();
+		/** His camera is close beside a ship's deck, among her men (or no more): the quiet runs at his own pace meanwhile, for
+		 * at eight times it her sea would race past them. */
+		void Beside(bool bIs);
 		/** Once: he asked to be taken to a place on the board. */
 		bool TakeLook(double& X, double& Y);
 		/** Once: the quiet water has been passed over (N), and his own view stands where it stood: the scene shows him his
@@ -146,6 +152,30 @@ namespace SeaAdmiral
 		std::vector<std::string> TakeSounds();
 		/** The opening card is up: he has not begun yet. */
 		bool Waiting() const;
+
+		// ---- The opening, filmed (the row "seaopening") ----------------------------------------------------------------------
+		/** Said after Begin: this battle opens on the film. BEGIN gives the picture to it, the desk gone but for one line at the
+		 * foot, and any key or click of his ends it: he has the command. So do the first gun, a ship made out in the dark,
+		 * aircraft over a fleet, and OpeningMost. N passes the quiet over as ever, and there is no film. */
+		void OpensOnFilm(bool bDoes);
+		/** That film has the picture. */
+		bool Opening() const;
+		// ---- He sits back and watches (the row "stepback") --------------------------------------------------------------------
+		/** Said after Begin: in his own view over the fleet too the desk fades once he has touched nothing for a while and the
+		 * battle runs, the names over the ships and the pointer with it (ScreenRest.h), and is back at once with whatever he
+		 * touches; a click then does nothing else. Torpedoes at his ships, the great words and the line N answers stay. */
+		void StepsAside(bool bDoes);
+		/** He has moved his camera with his own hands (its keys, the wheel and the trackpad are not the desk's). */
+		void Touched();
+		/** How far the desk is away because he only watches, 0 to 1. */
+		double Away() const;
+		/** It has come to its end by itself (or found nothing to show): the scene shows him his fleet as at any opening
+		 * (TakeArrival). */
+		void OpeningDone();
+		/** Once: he, or the battle, broke it off: he stands over his fleet at once, no camera on its way there. */
+		bool TakeCommand();
+		/** Real seconds after which it is over whatever it still shows. */
+		static constexpr double OpeningMost = 34.0;
 
 		// ---- First battles' tips -----------------------------------------------------------------------------------------------
 		/** The tips he has learnt in earlier battles (names as TakeLearnt gives them); all of them: none is shown. */

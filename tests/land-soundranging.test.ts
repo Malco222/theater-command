@@ -168,7 +168,7 @@ describe('what the player is told and shown', () => {
     b.step();
     const found = news(b).find((e) => e.what === 'land:found')!, c = b.ring(g)!;
     expect(found.text).toContain('Enemy guns hidden in the hedges open fire');
-    expect(found.text).toContain('Each round they fire tightens the circle round them.');
+    expect(found.text).toContain('Every round they fire shows better where they are.');
     expect(Math.hypot(found.x! - g.x, found.y! - g.y)).toBeGreaterThan(1);
     expect(Math.hypot(found.x! - c.x, found.y! - c.y)).toBeLessThan(20);
     expect(news(b).map((e) => e.text).join(' ')).not.toMatch(/spotter/i);

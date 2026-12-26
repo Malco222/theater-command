@@ -1,10 +1,12 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Battle/PlainSea.h" // (the sea's blocks, tc.Speed.PlainSea)
 #include "Battle/ShipDecks.h"
 #include "Battle/ShipLooks.h"
 #include "Battle/ShipIce.h" // S6 hook (ship ice)
 #include "Battle/SeaFlags.h"
+#include "Battle/ShipEnd.h"
 #include "Battle/ShipFineCore.h" // (the finer ships, 22 December)
 #include "Battle/ShipGunPlaces.h"
 #include "Battle/ShipPaintCore.h" // (the ship detail plan, round 1)
@@ -22,7 +24,10 @@ class FJsonObject;
 class FShipCrews;
 class FShipFineShape;
 class FShipFineStore;
+struct FStageClosing;
+struct FStageHull;
 struct FStageWakes;
+namespace FleetWake { struct Scene; }
 class UDirectionalLightComponent;
 class UMeshComponent;
 class UShipFineComponent;
@@ -31,9 +36,25 @@ class UMaterialInterface;
 class UTexture2D;
 class UProceduralMeshComponent;
 class UTheaterStillMesh;
+namespace ShipCrew
+{
+	struct DoorNow;
+	struct Foreseen;
+	struct GunHand;
+	struct Plan;
+	struct Runner;
+}
 namespace AirGround
 {
 	struct Drawn;
+}
+namespace SeaDeckEye
+{
+	struct Shape;
+}
+namespace ShipTurrets
+{
+	struct Battery;
 }
 
 /** One ship of a set piece, as the air battle's view gives it (view.ships.pieces, src/battle/air/ships.ts). */
@@ -48,12 +69,31 @@ struct FStageShip
 	bool bDock = false; // in a dry dock, on the stage's land
 };
 
+/** A ship that another's side guns may fire at (AAirStage::SideGunsOn): the show's number, and her waterline amidships (world). */
+struct FStageFoe
+{
+	int32 Key = 0;
+	FVector At = FVector::ZeroVector;
+	bool bSmall = false; // a destroyer
+};
+
+/** A round one of a ship's side guns has just fired (AAirStage::TakeSideShots): whose, at whom, its calibre and how far she is
+ * (metres), and the gun's muzzle and the way it points (world, of length 1). */
+struct FStageSideShot
+{
+	int32 Ship = 0, On = 0;
+	double Mm = 0.0, Range = 0.0;
+	FVector Muzzle = FVector::ZeroVector, Bore = FVector::ForwardVector;
+};
+
 /** One of a ship's turrets as her finer model has it (AAirStage::SetFineShips): the name TrainGun knows it by, where it lies
  * stowed (degrees off her bow, clockwise from above) and how far it turns either way from there. */
 struct FStageTurret
 {
 	FString Mount;
 	double Rest = 0.0, Least = -140.0, Most = 140.0;
+	double LiftLeast = -5.0; // how low its guns go, degrees
+	double Fore = 0.0, Right = 0.0, Up = 0.0; // where it stands, metres: toward her bow and her starboard from amidships, its roof over the water
 };
 
 /** One of a stage's runways, as its file gives it. */
@@ -96,7 +136,7 @@ public:
 	AAirStage();
 
 	/**
-	 * Builds the stage. Key: "oahu" or "midway". Aim: the raid's aim in stage metres (stages.ts aim). Turn: the
+	 * Builds the stage. Key: "oahu" or "midway", or "sea" (SetOpenSun). Aim: the raid's aim in stage metres (stages.ts aim). Turn: the
 	 * ticket's turn, radians counter-clockwise. Target: the board's target in board metres. Effects: the scene's
 	 * battle effects, for the hits and the fires (not owned; null for none). False, with a warning, if the stage's
 	 * file is missing or unreadable. Raised again (another battle), it first takes down the stage and ships it put up.
@@ -104,6 +144,12 @@ public:
 	 */
 	bool Raise(const FString& Key, const FVector2D& Aim, double Turn, const FVector2D& Target, double InUnitsPerMetre, FBattleEffects* InEffects);
 
+	/**
+	 * (AIR-SCENE.md item 215) The sun over the open sea that Raise puts up for the key "sea": an air battle's strike on a
+	 * fleet wherever the campaign has it, Midway's sea with no island and no stage file. Before Raise; in degrees, its
+	 * bearing clockwise from the board's north and its height.
+	 */
+	void SetOpenSun(double Bearing, double Height);
 	/**
 	 * The open sea alone, for a fleet action (ASeaBattle): no stage file and no land, the sea's grid round Middle (board
 	 * metres), the sun where the scene puts it (degrees: its bearing clockwise from north, and its height). The board
@@ -120,6 +166,10 @@ public:
 	 * the water's paint keeps its colour on the screen under another.
 	 */
 	void SetSeaWind(double Downwind, double Speed, const FLinearColor& SkyAtHorizon, const FVector2D& GradeRedBlue = FVector2D(1.08, 0.87));
+	/** (tc.Speed.PlainSea.) Where an air battle's eye stands in this very picture (world), its lens (degrees) and its window (wide over
+	 * high): the sea's blocks that lie past the whitecaps' fade from there take the paint without them. Told each frame, once
+	 * nothing moves the eye any more; never told, as by the sea battles and the stage's own test: no block does. */
+	void SeaSeenFrom(const FVector& Eye, double LensDegrees, double Aspect);
 	/** The open sea's sheet drawn or not: the sea battle draws its own water in its place (Battle/FleetSea, row "realsea"),
 	 * but for the eye under the water, which sees this one from below. */
 	void ShowSea(bool bShown);
@@ -221,6 +271,22 @@ public:
 	 * water goes by. False, and all as before, where that material has not been built.
 	 */
 	bool SetWakes(bool bOn);
+	/**
+	 * And the sea strikes them (the row flyHullSea; AIR-SCENE.md item 213; Battle/AirHullSea.h): near the eye the waves carry each
+	 * ship on the open sea in place of SetRocking's table, climb her sides and run off, and leave foam beside her. After
+	 * SetRocking and SetWakes, which it needs; false, and all as before, without them or where M_HullWash has not been built.
+	 * Breeze: the way the wind blows over the sea (the world's X and Y), as SetFlags takes it; how strong, the drawn sea says.
+	 */
+	bool SetHullSea(bool bOn, const FVector2D& Breeze = FVector2D::ZeroVector);
+	/**
+	 * Torn white water where the sea closes over a ship going down, along the line it cuts her in, whole or in two (the fleet
+	 * action's row "sinkfoam", and with SetHullSea the air battle's; Battle/SeaClosing.h): on the open sea, for the few such ships
+	 * near the eye. TellClosing: that water as it lies now, put with the ships' wakes by whoever draws them (LayWakes does); none
+	 * without SetClosing. ClosesOver: whether ship Id has it now.
+	 */
+	void SetClosing(bool bOn);
+	void TellClosing(FleetWake::Scene& Out) const;
+	bool ClosesOver(int32 Id) const;
 	/** The day's light on that water, as shares of a clear day's: the sun's and the sky's. */
 	void LightWakes(double Sun, double Sky);
 	/** A bomb of Kilos in the sea at WorldAt: a ship it falls close beside is shaken by it, and leans away (SetRocking). */
@@ -302,12 +368,20 @@ public:
 	 * engine sweeps). 0 everywhere while the stage is not raised.
 	 */
 	std::function<double(double, double)> GroundAside() const;
+	/**
+	 * (AIR-SCENE.md item 216) What the stage "harbour" is raised from, before Raise: a harbour anywhere, whose land is the
+	 * board's painted country, laid by the scene. The stage's metres are the board's. Land: the board's rings, for the
+	 * calm water behind the shore and for what lies on dry ground. Yard and Tanks: a stage file's own rows.
+	 */
+	void SetHarbour(const std::vector<std::vector<std::pair<double, double>>>& InLand, const std::vector<std::vector<double>>& InYard, const std::vector<std::vector<double>>& InTanks);
+	/** Whether the stage brings its own ground: the set pieces do; the open sea and a harbour have none to lay. */
+	bool HasGround() const { return bRaised && StageKey != TEXT("harbour"); }
 	/** The stage's runways on the board (metres; headings 0 up the board and clockwise): a squadron that takes off from one
 	 * of them runs along it (AirDesk::Flyover::SetStrips). */
 	TArray<FStageRunway> RunwaysOnBoard() const;
 	/** The stage's land as it is drawn, stage metres, never changed once made: for the painter of the take-off's field, on
 	 * any thread (AirStageLand; AIR-SCENE.md item 142). None where no land is drawn, as on the open sea (RaiseSea). */
-	std::shared_ptr<const AirGround::Drawn> LandDrawn() const { return StageKey == TEXT("sea") ? nullptr : Land; }
+	std::shared_ptr<const AirGround::Drawn> LandDrawn() const { return StageKey == TEXT("sea") || StageKey == TEXT("harbour") ? nullptr : Land; }
 	/** The stage's own runway by a board point, a bare strip, drawn or not: left out while the take-off's field, runway and
 	 * all, lies over it. */
 	void ShowRunwayBy(double X, double Y, bool bShown);
@@ -344,8 +418,81 @@ public:
 	 * Aim (world): InOutMuzzle, where ShipGuns' even rows have it, becomes the muzzle of a real gun on her model that looks that
 	 * way (its sockets "aa.1" and on; Battle/ShipGunPlaces says which, and it keeps it through the burst), where she lies this
 	 * frame, leaning, trimmed and on the swell. The gun's number there; 0, and the muzzle left as it was, for a ship drawn with
-	 * the code-built miniature, a model without light guns, or a ship going down, gone or out of sight. */
-	int32 LightGunAt(int32 Id, int32 Stream, double Now, const FVector& Aim, FVector& InOutMuzzle);
+	 * the code-built miniature, a model without light guns, or a ship going down, gone or out of sight. One of those that turn
+	 * (SetGunsTurn) follows Aim from here on: while its barrels are only coming onto it InOutAim becomes where they point, so
+	 * that the stream walks onto the plane, and OutHolds says true while they are too far off to fire at all. */
+	int32 LightGunAt(int32 Id, int32 Stream, double Now, FVector& InOutAim, FVector& InOutMuzzle, bool& OutHolds);
+
+	/**
+	 * Guns that are hit are out for the rest of the battle (rows seagunsout and flyShipGunsOut; the owner, 26 December 2026: "if a
+	 * gun is hit it is then out of commission and cant keep shooting"; Battle/AirStageGunsOut.cpp). On: a shell or a bomb that
+	 * bursts on a finer ship's deck puts out the light guns it reaches, whose streams end (LightGunAt: OutHolds) and which stand
+	 * knocked aside from then on, and one that strikes a main turret is told to the scene (TakeTurretsStruck). Off, as made:
+	 * nothing of it. Ask after SetFineShips.
+	 */
+	void SetGunsOut(bool bOn);
+	/** Ship Id's main turret Mount ("turret.A": FStageTurret) is put out now by a shell of Strike ("shell_heavy"; "burst": a burst the
+	 * stage has already drawn on her; empty: by nothing seen). Its burst, what that tears off, a hole's soot, and the smoke and
+	 * fire that come out of it; Side as Hit's. She has taken a hit by it, as by Hit. False: she has no such turret as she is
+	 * drawn, and nothing is done. The scene trains it no more. */
+	bool GunOut(int32 Id, const FString& Mount, const FString& Strike, double Now, double Side = 0.0);
+	/** Whether a gun of ship Id is out: "turret.A", "aa.7" for one of her light guns, or "sec.P1" for
+	 * one along her side. */
+	bool IsGunOut(int32 Id, const FString& Gun) const;
+	/** The main turrets the stage's own bursts have struck since this was last asked: the ship's id and the turret's place in
+	 * Turrets' list. Empty without SetGunsOut. */
+	TArray<TPair<int32, int32>> TakeTurretsStruck() { return MoveTemp(TurretsStruck); }
+	/** Its crew follows Aim without firing (the shows' GunLay; Muzzle where ShipGuns' rows have it): it is swung round and
+	 * lifted, where it is one of those that turn. */
+	void LightGunFollows(int32 Id, int32 Stream, double Now, const FVector& Aim, const FVector& Muzzle);
+	/**
+	 * "How about the machine gun fire from the ships" (the owner, 25 December 2026; Battle/ShipGunMounts, Battle/
+	 * AirStageGuns.cpp): the light guns nearest the eye on the finer ships' models turn and lift after the aircraft they fire
+	 * at, their shields and their crews' seats with them, and are swung home when there is nothing left to follow. Said after
+	 * SetFineShips and before the ships are laid; off, and on a ship without a measured file, they stand as built.
+	 */
+	void SetGunsTurn(bool bOn);
+	/** The ships whose guns may turn this frame (their numbers), for the show to tell whom those follow (SetGunLays). */
+	void GunsMayTurnOn(std::vector<int>& Out) const;
+	/**
+	 * "Make sure all cannons can move around and shoot in a realistic range of motion" (the owner, 26 December 2026; Battle/
+	 * AirStageSideGuns.cpp, Battle/ShipSideGuns): the 4- to 8-inch guns along the finer ships' sides turn, as far as each can on
+	 * her own model, and fire at the ships on their own side of her; and a heavy gun's round at an aircraft leaves a gun that is
+	 * laid on it. Said after SetGunsTurn, which it needs, and before the ships are laid; off, they stand as built.
+	 */
+	void SetSideGuns(bool bOn);
+	/** The ships near enough now for their side guns to be served (their numbers), for the scene to say at whom (SideGunsOn). */
+	void SideGunsMayFire(TArray<int32>& Out) const;
+	/** The enemy ships in reach of ship Id's side guns, said each frame before Advance; none: they are swung home. */
+	void SideGunsOn(int32 Id, const TArray<FStageFoe>& About);
+	/** The rounds they have fired since this was last asked. */
+	TArray<FStageSideShot> TakeSideShots() { return MoveTemp(SideShots); }
+	/**
+	 * A heavy gun of ship Id's, Mm its calibre, fires a round at an aircraft at Aim (world; the shows' ShipGun): the gun that
+	 * can be laid on it follows it from here on, InOutMuzzle becomes its muzzle and OutBore the way it points; one of her side
+	 * guns, or, a destroyer's or a battleship's main battery, a main turret. OutHolds: it is not laid on it yet, or none of
+	 * hers can point there: nothing leaves it. False (and nothing changed) where her guns are not told apart.
+	 */
+	bool HeavyRound(int32 Id, double Mm, const FVector& Aim, double Now, FVector& InOutMuzzle, FVector& OutBore, bool& OutHolds);
+	/** While ship Id's main guns fire at an aircraft (HeavyRound): where they should point, degrees off her bow and up. */
+	bool MainAimOf(int32 Id, double Now, double& OutBearing, double& OutLift) const;
+	/** Trains the main turrets that fire at aircraft, for a scene that trains none itself; each frame before Advance. */
+	void TrainOnPlanes(double Now);
+	/** What turns of ship Id's light guns, while they can (she is whole, in sight, and her nearest form is drawn or in hand); null:
+	 * they stand as built. Hers as long as she is laid. */
+	const ShipGunMounts::File* GunMountsOf(int32 Id) const;
+	/**
+	 * The camera has cut since Advance, which showed the ships as they are to be seen from where it was: the form of each, her crew
+	 * and the guns that turn, for Eye now (world; looking Ahead, Lens its width in degrees). Without it the first picture after a
+	 * cut to a ship from near is of her plain form, and nobody aboard. Aims: where it is guns of ship Id the camera goes to, their
+	 * numbers, the filmed one first, and what each is on (world): they have been on their planes all along, and lie so from this
+	 * picture on. One that turns already goes on as it does.
+	 */
+	void CutTo(const FVector& Eye, const FVector& Ahead, double Lens, double Now, int32 Id, const TArray<TPair<int32, FVector>>& Aims);
+	/** How ship Id's light gun N ("aa.N") stands this frame: Turn degrees round to her starboard from the way it was built and
+	 * Raise up from it, about Axis (metres fore of her middle and right of her keel) and its trunnions Trunnions (fore, right,
+	 * up). False for one that stands as built. For whoever serves it (Battle/ShipCrew). */
+	bool LightGunPose(int32 Id, int32 N, double& OutTurn, double& OutRaise, FVector2D& OutAxis, FVector& OutTrunnions) const;
 	/**
 	 * A gun of ship Id's model that trains (a boat's deck gun, a merchant's bow or stern gun: Mount, the model's
 	 * "turret.A" or "turret.Y"), laid as the show lays it: Bearing degrees off her bow (clockwise, 0 ahead, 180 astern),
@@ -378,6 +525,15 @@ public:
 	/** A ship that went down under way (Steer) lies still now, or near enough: her oil, which waited, is set burning on the
 	 * water where she lies (Sink lights a ship's that lay still at once). Nothing for any other ship, or a second time. */
 	void LightOil(int32 Id, double Now);
+	/** How a ship goes down (Battle/ShipEnd.h), for the film camera, which waits for the moment she rears up or rolls over: what the
+	 * stage lays her by, the seconds since her end began at her end's own pace, and that pace. False: she is afloat, or gone. */
+	bool GoesDown(int32 Id, double Now, ShipEnd::Hers& Out, double& OutT, double& OutPace) const;
+	/** Whether a ship that the sea closes over sends up her last air in one great boil (the recipe's churn_last, which
+	 * battle-fx-sea-end.json has: lay that over first). Off unless said. */
+	void LastBreath(bool bOn) { bLastBreath = bOn; }
+	/** With LastBreath a ship's burning oil lies beside her, down the wind (ShipEnd::OilSide), so that a camera close by sees her go and
+	 * not a wall of flames: the middle of ship Id's (world). False: hers burns where she lies, or there is none. */
+	bool OilBeside(int32 Id, FVector& Out) const;
 	/** Fires burning on a ship's deck now. */
 	int32 FiresOn(int32 Id, double Now) const { return Looks.FiresOn(Id, Now); }
 	/**
@@ -386,11 +542,49 @@ public:
 	 * figures, who duck when she is struck, fight her fires, and leave her over her high side when she is lost. Off as it comes.
 	 * Said once SetFineShips has been, before the ships are laid. bAir: an air battle's, where nobody else shows her men in the
 	 * water (they jump and swim of themselves) nor at a merchant's deck gun. bWhites: summer in warm water. bAtOnce: all made
-	 * in the frame that first asks for it (a picture run).
+	 * in the frame that first asks for it (a picture run). bStations: battle stations (the rows "crewstations" and
+	 * "flyCrewStations"; Battle/ShipCrewStations): only the watch is at its posts, the rest are off duty about her decks or below,
+	 * until CrewStations says the gong rings.
 	 */
-	void SetCrews(bool bOn, bool bAir, bool bWhites, bool bAtOnce);
+	void SetCrews(bool bOn, bool bAir, bool bWhites, bool bAtOnce, bool bStations = false);
+	/** The gong rings on ship Id: her men run to their posts. INDEX_NONE: on all of them, those laid later too. Said as often as
+	 * one likes, heard once. Without bStations nothing. */
+	void CrewStations(int32 Id, double Now);
+	/** A shell that missed went into the sea off ship Id, Off metres (east, north) from her middle as she lies, heading Heading
+	 * (radians clockwise from north) at Speed metres a second, and threw up a column High metres high: her men near it hunch until
+	 * its water is down (ShipCrew::Crew::Water). */
+	void CrewSplashed(int32 Id, const FVector2D& Off, double Heading, double Speed, double High, double Now);
+	/** Her men on their way to their posts now, in her own frame, with how far each still has to go: for a camera that would film
+	 * them. False: not known. */
+	bool CrewRuns(int32 Id, std::vector<ShipCrew::Runner>& Out) const;
+	/** Her steel doors that open for them, as they stand now, in her own frame: for whoever hears them. False: not known. */
+	bool CrewDoors(int32 Id, std::vector<ShipCrew::DoorNow>& Out) const;
+	/** Where her men on deck will be, now and every Every seconds from now on, Many times more; GongIn: the gong rings so many
+	 * seconds from now, if it has not yet (below 0: it does not). For a camera that has to choose now where to stand then
+	 * (ShipCrew::Fleet::Foresee). False: she has no living crew, or is lost. */
+	bool CrewForesees(int32 Id, double Every, int32 Many, double GongIn, std::vector<std::vector<ShipCrew::Foreseen>>& Out) const;
 	/** Whether ship Id has a living crew. */
 	bool HasCrew(int32 Id) const;
+	/** Ship Id's finest form is kept at hand, however small she is in the picture: a film is about to go aboard her (AboardOf).
+	 * INDEX_NONE: nobody's but those the picture asks for. */
+	void KeepAtHand(int32 Id) { AtHand = Id; }
+	/** What the film camera needs of a ship to stand among her men (Battle/SeaAboard.h): where her decks stand, her men's posts and
+	 * rails, her light guns (null until one has fired), the finer model she is drawn with, and how she lies as she is drawn now:
+	 * amidships at her waterline and a metre from there ahead, to starboard and up (world). Good till the stage next moves on. */
+	struct FAboard
+	{
+		const ShipDecks::Grid* Decks = nullptr;
+		const ShipCrew::Plan* Men = nullptr;
+		const std::vector<ShipGunPlaces::Place>* Guns = nullptr;
+		std::vector<double> Burns; // where she was struck hard, metres ahead of amidships
+		FString Model;
+		FVector At = FVector::ZeroVector, Ahead = FVector::ZeroVector, Starboard = FVector::ZeroVector, Up = FVector::ZeroVector;
+	};
+	/** False where her men cannot be filmed from near: she has no living crew, is not at hand in her finest form, is gone or out
+	 * of sight, or lies in two. */
+	bool AboardOf(int32 Id, FAboard& Out) const;
+	/** What a camera has to know of ship Id to go close beside her deck (Battle/SeaDeckEye). Null: she has no living crew. */
+	const SeaDeckEye::Shape* BesideShip(int32 Id) const;
 	/** Her light guns fire until then (the battle's clock): their crews serve them as in a fight. */
 	void CrewFires(int32 Id, double Until);
 	/** Her light gun Gun (N of her model's "aa.N") fires now (LightGunAt says so of each round): its own men serve it, those at
@@ -398,13 +592,17 @@ public:
 	void CrewGunFires(int32 Id, int32 Gun);
 	/** How many living men stand at it: 0 where they are hit, at a fire or leaving her. 1 on a ship without a living crew. */
 	int32 CrewAtGun(int32 Id, int32 Gun) const;
+	/** Where they stand and which way they face now, in her own frame: only those who are at that gun. False: not known. */
+	bool CrewStandsAtGun(int32 Id, int32 Gun, std::vector<ShipCrew::GunHand>& Out) const;
+	/** Where her men stand at her rail on Side (1 starboard, -1 port) now, metres ahead of amidships. False: not known. */
+	bool CrewAtRail(int32 Id, int32 Side, std::vector<double>& Out) const;
 	/** Her men leave her from now; bQuick: she has not a minute. Over: how many the scene will send over her side in all; those
 	 * who are more than stand on her deck come up from below. Returns the side they go over, her high one: 1 her starboard,
 	 * -1 her port; 0 where she has no crew. A ship that goes down says it of herself
 	 * (Sink) in an air battle at once, and at sea a second after, if nobody has. */
 	int32 CrewLeaves(int32 Id, double Now, bool bQuick, int32 Over);
 	/** The scene shows a man of hers going over the side at WorldAt: the one of her crew who stands nearest at that rail is his,
-	 * and goes from it. Where he stood (world); false where none stood within a few metres, or her men are not shown. */
+	 * and goes from it. Where he stood (world); false where none stood within some twelve metres, or her men are not shown. */
 	bool CrewGoesOver(int32 Id, const FVector& WorldAt, FVector& OutWorld);
 	/** Whether a man who goes into the sea at WorldAt is near enough to the eye, as of the last frame, for his splash to show. */
 	bool ShowsCrewSplash(const FVector& WorldAt) const;
@@ -439,6 +637,7 @@ private:
 		TArray<int32> Paints;
 		TArray<int32> Triangles;
 	};
+	struct FGunsTurn; // (SetGunsTurn; Battle/AirStageGuns.cpp) a ship's light guns as they are laid
 	struct FShip
 	{
 		FStageShip Given;
@@ -470,7 +669,11 @@ private:
 		FVector GoesFrom = FVector::ZeroVector;
 		double GoesAt = -1.0;
 		double NextChurn = -1.0; // when the sea next boils round her as she goes (MoveShip)
+		double BreathesAt = -1.0, BreathesOver = 0.0; // (LastBreath: ShipEnd::LastAir; below 0, not worked out yet)
+		bool bBreathed = false;
 		bool bOilOwed = false;   // her oil waits to burn until she lies still (LightOil)
+		bool bOilBeside = false; // it burns beside her (OilBeside), here (world)
+		FVector OilAt = FVector::ZeroVector;
 		int32 Booms = -1;        // (SetWholeFires) how many of the explosions along her have gone off; under 0: she has none
 		ShipRock::Rock Rocks;     // (SetRocking) the blows she still moves from
 		ShipRock::Lean Lay;       // (SetRocking) and how she was last laid for them
@@ -492,6 +695,12 @@ private:
 		bool bNearShown = true;
 		// Which of her model's light guns each of her mounts fires (LightGunAt), from her first round on.
 		TSharedPtr<ShipGunPlaces::Ship> LightGuns;
+		// (HeavyRound) What her main turrets fire at in the air (world) and since when; how they are laid (TrainOnPlanes).
+		FVector MainAim = FVector::ZeroVector;
+		double MainAimAt = -1.0, MainLift = 0.0;
+		int32 MainRounds = 0;
+		TSharedPtr<ShipTurrets::Battery> MainLay;
+		TSharedPtr<FGunsTurn> GunsTurn; // (SetGunsTurn) and those of them that turn; null: none is measured, or none may
 		bool bHidden = false; // out of the player's sight (SetShown)
 		// Her guns that train (TrainGun): each mount of her model (its "turret.A", a merchant's "turret.Y" too) and its
 		// barrel cut out of her hull's meshes and drawn on their own, the mount on her hull at its pivot and the barrel on the
@@ -508,6 +717,7 @@ private:
 			FVector Muzzle = FVector::ZeroVector, Bore = FVector::ForwardVector; // on the barrel (units), and the way it points
 			bool bMuzzle = false, bFar = false;
 			TArray<FVector> Muzzles; // a finer ship's: every barrel's (on the barrels, units; Muzzle the first of them)
+			double OutAt = -1.0;     // (GunOut) when it was hit and put out for good; under 0: it works
 		};
 		TArray<FGun> Guns;
 		// The finer model she is drawn with (SetFineShips; empty: none), the form shown, and her hull in it: Hull is then an
@@ -530,7 +740,7 @@ private:
 		// Where her decks stand (DecksOf), once asked: shared by every ship drawn with her model.
 		mutable TSharedPtr<ShipDecks::Grid, ESPMode::ThreadSafe> Decks;
 		// Her living crew (SetCrews): whether she has one, until when her light guns fire, and whether a fire burns on her.
-		bool bCrew = false, bCrewFire = false;
+		bool bCrew = false, bCrewFire = false, bCrewRung = false;
 		double CrewFiresUntil = -1.0;
 	};
 
@@ -538,6 +748,13 @@ private:
 	static constexpr double LandReach = 25000.0;
 
 	FString StageKey;
+	struct FHarbour
+	{
+		std::vector<std::vector<std::pair<double, double>>> Land;
+		TArray<TArray<double>> Yard, Tanks;
+	};
+	FHarbour Harbour; // (SetHarbour)
+	void ReadHarbour();
 	FVector2D StageAim = FVector2D::ZeroVector;
 	double StageTurn = 0.0;
 	FVector2D BoardTarget = FVector2D::ZeroVector;
@@ -616,9 +833,24 @@ private:
 	TArray<TObjectPtr<UShipFineComponent>> FineParts;
 	ShipFineCore::Limits FineLimits;
 	bool bFineAtOnce = false;
+	int32 AtHand = INDEX_NONE; // (KeepAtHand)
 	/** The living crews (SetCrews; Battle/AirStageCrew.cpp), and what they are drawn with. None by default. */
 	TSharedPtr<FShipCrews> Crews;
 	bool bCrewsOfAir = false;
+	/** (SetCrews with bStations.) When the gong rang on every ship, by the crews' own clock; none yet: below 0. */
+	bool bCrewStations = false;
+	double CrewsRungAt = -1.0;
+	/** The crews' own clock (CrewClock): how far it lies behind the battle's, whether it still falls back, and when it was last
+	 * read. */
+	double CrewsBehind = 0.0, CrewsReadAt = -1.0;
+	bool bCrewsEase = false;
+	uint64 CrewsFrame = 0;
+	/** What time it is for them. A battle's quiet minutes, before anyone has fired, run at many times their pace and leap at a
+	 * film's cuts; ships can be seen so, men running to their guns cannot. So until the first shot no more goes by for them than
+	 * for whoever watches; from then on as much as for the battle. Only with bStations. */
+	double CrewClock(double Now);
+	/** Somebody fires or is struck: the quiet is over. */
+	void CrewsFight() { bCrewsEase = false; }
 	UPROPERTY()
 	TArray<TObjectPtr<UObject>> CrewKept;
 	/** (LayFine.) A ship just laid gets her crew, and her model's still figures are left out. */
@@ -631,6 +863,47 @@ private:
 	/** The side of her that stands high as she goes, or is going to: 1 her starboard, -1 her port. */
 	int32 HighSideOf(const FShip& Ship) const;
 	void DropCrews();
+	/** (SetGunsTurn; Battle/AirStageGuns.cpp.) Whether they turn, and the pieces they are drawn with, which go from gun to gun
+	 * as the eye does. */
+	bool bGunsTurn = false;
+	double GunsTurnedAt = -1.0, GunsChosenAt = -1.0; // the battle's clock, and the wall's
+	UPROPERTY()
+	TArray<TObjectPtr<UShipFineComponent>> GunPieces;
+	TArray<UShipFineComponent*> GunPiecesFree;
+	/** (SetSideGuns; Battle/AirStageSideGuns.cpp.) */
+	bool bSideGuns = false;
+	TArray<FStageSideShot> SideShots;
+	/** (TurnGuns.) Gun K of hers, one along her side, looks for a ship to fire at and follows her. True: it fires now. */
+	bool ServeSideGun(FShip& Ship, int32 K, double Now);
+	/** (TurnGuns.) And has fired: told to the scene. */
+	void SideGunFires(FShip& Ship, int32 K);
+	void SideMuzzle(const FShip& Ship, int32 K, FVector& OutMuzzle, FVector& OutBore) const;
+	/** (HeavyRound.) The same of one of her main turrets. */
+	bool MainGunRound(FShip& Ship, const FVector& Aim, double Now, FVector& InOutMuzzle, FVector& OutBore, bool& OutHolds);
+	/** (GunsStruckBy.) Those along her side that a burst at Mine reaches are out: Reach, as far as it puts out a light gun. */
+	void SideGunsStruckBy(FShip& Ship, const FVector& Mine, double Reach);
+	/** (LayFine.) A ship just laid: her measured guns, before her near form is asked for. */
+	void LayTurningGuns(FShip& Ship);
+	/** Her light guns' places on her model, read once. */
+	ShipGunPlaces::Ship& LightGunsOf(FShip& Ship) const;
+	/** (Advance.) Which guns may turn, and all that do moved on and laid on their ships. */
+	void TurnGuns(double Now);
+	/** CutTo's, for the guns. */
+	void GunsAreOn(int32 Id, const TArray<TPair<int32, FVector>>& Aims, double Now);
+	/** Whether she lies so that her guns can turn. */
+	bool GunsCanTurn(const FShip& Ship) const;
+	/** Gun K of hers (GunsTurn's) drawn as two pieces of its own from now on; laid as it lies; and her hull drawn without those that
+	 * have pieces. */
+	void PartGun(FShip& Ship, int32 K);
+	void LayGun(FShip& Ship, int32 K);
+	void LeaveGuns(FShip& Ship);
+	/** Takes back the pieces a ship's guns are drawn with, and her hull is whole again. */
+	void FoldGuns(FShip& Ship);
+	/** Lets go of every piece there is. */
+	void DropGunPieces();
+	/** The gun of Ship's that Stream fires at Aim or (bFires false) follows it with: its muzzle in the world, where its rounds go,
+	 * and whether it holds its fire (LightGunAt). */
+	int32 PickLightGun(int32 Id, FShip& Ship, int32 Stream, double Now, bool bFires, FVector& InOutAim, FVector& InOutMuzzle, bool& OutHolds);
 	/** M_ShipSteel, where the finer ships' steel is worn, scarred, plated or lit by the sea (SetFineShips); none by default. */
 	UPROPERTY()
 	TObjectPtr<UMaterialInterface> WornInk = nullptr;
@@ -642,6 +915,14 @@ private:
 	/** (Advance.) The marks the hits' looks have left since the last frame laid on the ships they struck, and each ship's own
 	 * ink told of what is new on her, or of a fire's soot that has spread. */
 	void LayScars(double Now);
+	/** (LayScars, SetGunsOut.) What a burst of that size row at Mine on her (her own frame, metres) does to her guns: Turret, the
+	 * main one it fell on, or none. */
+	void GunsStruckBy(FShip& Ship, const FString& Row, const FVector& Mine, int32 Turret);
+	/** (GunsStruckBy.) Her light gun of that place (ShipGunPlaces) is out. */
+	void LightGunOut(FShip& Ship, int32 Place);
+	void LightGunStands(FShip& Ship, int32 Place);
+	bool bGunsOut = false;
+	TArray<TPair<int32, int32>> TurretsStruck;
 	/** (SetFineShips.) The ink a finer ship is drawn with: her own of the worn steel, or the stage's one steel. Name and Long:
 	 * her finer model's name and its length in metres, by which her plates are laid. */
 	UMaterialInterface* FineInk(int32 Id, const FString& Name, double Long);
@@ -665,7 +946,22 @@ private:
 	/** (SetWakes.) The ships' ways through the water, and the one sheet all of their foam is laid in, afresh as often as the
 	 * nearest of them wants it. */
 	void LayWakes(double Now);
+	/** A shell has struck ship Id: she loses some of her way, as her wake tells. */
+	void WakeStruck(int32 Id, const FString& Strike);
 	TSharedPtr<FStageWakes> Wakes;
+	/** (SetHullSea.) The waves gone on to Now, for that eye; how a ship lies on them, so far from it (Keeps: how much of the sea's
+	 * ride she still has; Speed and Came: AirWakes'; Table: how SetRocking has her lie); what they do at the ships' sides, for the
+	 * foam; and the water on their plating, once they are laid. */
+	void StepHull(double Now, const FVector& EyeWorld);
+	ShipRock::Lean RideWaves(const FShip& Ship, double Now, double Off, double Keeps, double Speed, double Came, const ShipRock::Lean& Table);
+	void TellHull(FleetWake::Scene& Out) const;
+	bool HullAtSides() const;
+	void DrawHull();
+	void LightHull(double Brightness, const FLinearColor& Sky);
+	TSharedPtr<FStageHull> HullWaves;
+	/** (SetClosing.) That water gone on to Now, the ships lying as MoveShip has just laid them. */
+	void StepClosing(double Now);
+	TSharedPtr<FStageClosing> Closing;
 	UPROPERTY()
 	TObjectPtr<UProceduralMeshComponent> WakeMesh;
 	UPROPERTY()
@@ -701,8 +997,42 @@ private:
 	 * ship's are kept with her mesh. */
 	mutable TMap<FString, TSharedPtr<ShipDecks::Grid, ESPMode::ThreadSafe>> OlderDecks;
 
-	/** The open sea's sheet (BuildSea), for ShowSea. */
-	TWeakObjectPtr<UTheaterStillMesh> OpenSea;
+	/** The open sea (BuildSea): the one sheet it is laid in, or the blocks an air battle's is with tc.Speed.PlainSea at 2
+	 * (Battle/PlainSea.h). For ShowSea, and for DressSea. */
+	struct FSeaSheet
+	{
+		TWeakObjectPtr<UTheaterStillMesh> Mesh;
+		PlainSea::Piece Lies; // (a block's; the one sheet's says nothing)
+		bool bFar = false;    // it has the paint without whitecaps
+	};
+	TArray<FSeaSheet> SeaSheets;
+	bool bSeaInBlocks = false;
+	FVector SeaMiddle = FVector::ZeroVector; // (the blocks' middle, in this actor's frame)
+	/** The painted shallows and reef over it, which have its paint. */
+	TArray<TWeakObjectPtr<UTheaterStillMesh>> SeaShallows;
+
+	/** (tc.Speed.PlainSea.) The sea without the paint that never shows in it. What the sheets are dressed for: the switch as
+	 * the last frame saw it, 0 with SeaInk on all of them as they were laid. */
+	int32 SeaPlainNow = 0;
+	bool bSeaInkTold = true; // SeaInk was told new numbers since the plainer inks were copied from it
+	double SeaFadeEnd = 0.0; // (PlainSea::FadeEnd, by the ink's numbers, in the world's units)
+	/** The plainer inks, copies of SeaInk's numbers on another form of its paint. Null: that form does not fit this sea, or
+	 * has not been made (Tools/build_content.sh). */
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> SeaPlainInk;
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> SeaPlainFarInk;
+	/** The eye SeaSeenFrom told of. */
+	bool bSeaEye = false;
+	FVector SeaEyeAt = FVector::ZeroVector;
+	double SeaEyeLens = 55.0, SeaEyeAspect = 1.6;
+	/** Each sheet given the ink that the switch, the sea and the eye ask for, where it has another. */
+	void DressSea();
+	/** The plainer inks made of SeaInk, on the forms that fit this sea, with every number it has now. */
+	void CopySeaInk();
+	/** Whether SeaInk is the moving sea's (M_StageSea), and mirrors no sky, as in every air battle. */
+	bool SeaMoves() const;
+	bool SeaMirrors() const;
 
 	/** Where ship's decks, roofs and sides stand, in metres in her own frame; null if they are not known (or with
 	 * "-TheaterShipFiresAsWere", every fire at the old set heights, to compare). */
@@ -724,9 +1054,24 @@ private:
 	FVector2D ShoreAt(double East, double North) const;
 	void LayShip(const FStageShip& Given);
 	void MoveShip(FShip& Ship, double Now);
+	/** The side she lists to as she goes down (1: her port side down), and all that lays her then. */
+	static double EndSideOf(const FShip& Ship);
+	static ShipEnd::Hers EndOf(const FShip& Ship);
+	bool bLastBreath = false;
+	void Breathe(FShip& Ship, const FVector& At, double T); // (LastBreath)
 	void BurnOil(FShip& Ship, double Now); // her oil set burning on the water where she is now
 	/** Each ship's near or far model by how far the camera is from her (Advance). */
 	void ShowNearOrFar();
+	/** Where the player sees from, for what is shown nearer or farther: the camera as the last frame left it, or CutTo's. False
+	 * while there is none. */
+	struct FEyeSeen
+	{
+		FVector At = FVector::ZeroVector, Ahead = FVector::ForwardVector; // world
+		double Lens = 60.0; // degrees across
+		int32 Wide = 0, Tall = 0; // the view, in pixels
+	};
+	bool EyeNow(FEyeSeen& Out) const;
+	const FEyeSeen* EyeCut = nullptr; // (only within CutTo)
 	/** (SetFineShips.) Lays a ship with her finer model, her Hull made and her turrets on it; false, with nothing made, where
 	 * the game has none for her, and she is laid as ever. */
 	bool LayFine(FShip& Ship);

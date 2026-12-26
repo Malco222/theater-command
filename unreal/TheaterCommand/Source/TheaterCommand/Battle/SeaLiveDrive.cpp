@@ -2,6 +2,9 @@
 
 #include "Battle/SeaLiveDrive.h"
 
+#include "Battle/SeaDirector.h"
+
+#include <algorithm>
 #include <sstream>
 
 namespace SeaLive
@@ -49,6 +52,17 @@ namespace SeaLive
 			{
 				Step.Clock = DriveStep::When::Over;
 				Seconds = When == "over" ? "0" : When[4] == '+' ? When.substr(5) : std::string();
+			}
+			else if (When.rfind("shot:", 0) == 0)
+			{
+				const size_t Plus = When.find('+');
+				Step.Clock = DriveStep::When::Shot;
+				Step.Shot = When.substr(5, Plus == std::string::npos ? Plus : Plus - 5);
+				std::replace(Step.Shot.begin(), Step.Shot.end(), '-', ' ');
+				Seconds = Plus == std::string::npos ? "0" : When.substr(Plus + 1);
+				bool bKnown = false;
+				for (int What = 0; What < static_cast<int>(SeaDirector::Kind::Count); ++What) bKnown |= Step.Shot == SeaDirector::NameOf(static_cast<SeaDirector::Kind>(What));
+				if (!bKnown || Step.Shot.empty()) return Bad("no such shot as \"" + Step.Shot + "\"");
 			}
 			char* End = nullptr;
 			Step.At = std::strtod(Seconds.c_str(), &End);

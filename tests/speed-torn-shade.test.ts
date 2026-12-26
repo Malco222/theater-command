@@ -52,7 +52,8 @@ describe('the tracks\' marks cast no shadow only where they lie flat', () => {
     expect(land.match(/TEXT\("LandRuts%d"\), RutMeshes\.Num\(\)\)\), bRutsShade\)/g)).toHaveLength(1);
     expect(land.match(/RutMeshes\.Add\(/g)).toHaveLength(1);
     const settle = between(land, 'void ALandBattle::SettleTorn()', 'void ALandBattle::PlayArmourEvents()');
-    expect(settle).toContain('Baked->SetCastShadow(Piece->Kind != 4 && (Piece->Kind != 1 || bRutsShade));'); // (kind 4, a burnt field's skin, casts none)
+    // (kind 4, a burnt field's skin, has none of its own at all)
+    expect(settle).toContain('Baked->SetCastShadow(Piece->Kind != 4 && (Piece->Kind != 1 || bRutsShade));');
     // (said before it enters the field: Unreal reads it as it is registered)
     expect(settle.indexOf('EShadowCacheInvalidationBehavior::Static')).toBeLessThan(settle.indexOf('Baked->RegisterComponent();'));
   });

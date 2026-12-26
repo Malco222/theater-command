@@ -57,12 +57,23 @@ namespace AirFirstOrders
 	 * and has yet to go up. */
 	bool Asks(const std::map<int, AirShow::Group>& Groups, int Side, double TargetX, double TargetY, double Scale);
 
-	/** The word he gives in the opening film: his fighters climb above the enemy first. */
+	/** The word he gives in the opening film: his fighters climb above the enemy first. It is the best order an air battle
+	 * has (a defender's raids won 55 of 72 with it, 36 without; once the fight is on it only harms; the air tester, 26
+	 * December 2026), and who skips the film never saw its button. So once given it stands for the battles after it: the film
+	 * says so, he can take it back while the film runs, and it is carried out as the film ends. */
 	class FirstWord
 	{
 	public:
-		void Give() { bGiven = true; }
+		void Give() { bGiven = true; bWaits = bUsual = false; }
+		/** Given as he gave it last time: carried out once the film is over (Go), unless he takes it back before. */
+		void AsLastTime() { bGiven = bWaits = bUsual = true; }
+		void TakeBack() { bGiven = bGiven && !bWaits; bWaits = bUsual = false; }
+		void Go() { bWaits = false; }
 		bool Given() const { return bGiven; }
+		/** It stands from last time and is not on its way yet. */
+		bool Waits() const { return bWaits; }
+		/** It was given by last time's word, not by a press today. */
+		bool Usual() const { return bUsual; }
 		/** The squadrons to send up now, each named once: as soon as it flies and while its climb is in time. None before he
 		 * has given his word, and none once the formations have met. */
 		std::vector<int> Next(const std::map<int, AirShow::Group>& Groups, int Side, double TargetX, double TargetY, double Scale, bool bMet);
@@ -73,12 +84,13 @@ namespace AirFirstOrders
 		int There() const { return static_cast<int>(Reached.size()); }
 
 	private:
-		bool bGiven = false, bOver = false;
+		bool bGiven = false, bOver = false, bWaits = false, bUsual = false;
 		std::set<int> Went, Reached;
 	};
 
-	/** The sentence under the film's button, before he has given his word and after. */
-	std::string FilmSays(bool bGiven);
+	/** The film's button and the sentence under it: before he has given his word, after, and where last time's stands. */
+	std::string FilmAsks(const FirstWord& Word);
+	std::string FilmSays(const FirstWord& Word);
 
 	/** What came of it, told as the formations meet. */
 	std::string MetSays(int Sent, int There);

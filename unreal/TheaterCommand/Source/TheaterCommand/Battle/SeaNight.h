@@ -76,6 +76,9 @@ public:
 	bool IsNight() const { return bOn && Reckoned.IsOn(); }
 	/** Step 11's night share (0 night to 1 day: the battle day's UnlitShare, field mode), in place of the recording's light. */
 	void SetShare(double Share);
+	/** The searchlights' and star shells' lamps as a share of what they are under the battle's own lens (a film night's lens is
+	 * open wider, and a hull in a beam made for the closed one would be a white hole). */
+	void SetLamps(double Share) { LensShare = Share; }
 	/** How strong the night's own added light is drawn: 1 at full night, less under a moon, 0 by day. */
 	double Glow() const { return bOn ? Reckoned.Glow() : 0.0; }
 	/** Every frame, after the scene's own show steps are drawn (ASeaBattle::Tick, after DrawWrecks): the show's frame
@@ -105,8 +108,9 @@ private:
 		void Reset();
 		bool IsEmpty() const { return Triangles.Num() == 0; }
 		int32 Add(const FVector& At, const FColor& Paint);
-		/** A flat piece of added light facing the eye (or the sky): its middle, half across, half along. */
-		void Flat(const FVector& Mid, const FVector& AcrossBy, const FVector& AlongBy, const FColor& Paint);
+		/** A round piece of added light facing the eye (or the sky): its middle, half across, half along; its paint at the
+		 * middle, falling away to nothing at its rim. */
+		void Disc(const FVector& Mid, const FVector& AcrossBy, const FVector& AlongBy, const FColor& Paint);
 	};
 
 	void LayBeams(const FVector& EyeAt);
@@ -124,7 +128,7 @@ private:
 	/** [EST] The share of a real searchlight's candelas the spot light is given, and of the shaft's strength: the real
 	 * lamps are hundreds of millions of candelas, which no scene is exposed for. "-TheaterSeaNightBeam=lamp,shaft" tries
 	 * others (the Mac check rules on both). */
-	double LampShare = 0.25, ShaftShare = 1.0;
+	double LampShare = 0.25, ShaftShare = 1.0, LensShare = 1.0;
 	TWeakObjectPtr<UProceduralMeshComponent> Laid;
 	TArray<TWeakObjectPtr<USpotLightComponent>> BeamLamps;
 	TArray<TWeakObjectPtr<UPointLightComponent>> StarLamps;

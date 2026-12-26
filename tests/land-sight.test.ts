@@ -87,16 +87,17 @@ describe('with the switch off, every battle is as before the rule', () => {
   // that moves these battles on purpose pins them again, knowingly: the failing line prints the new value. Pinned again
   // 15 Dec with the land fixes joined: ODDS-10 calls a worn-out army 'spent', not 'breaks', in its messages; results,
   // times and every block's last figures are as before (checked field by field against the sight branch alone).
+  // (Re-pinned 26 December 2026 for the result card's words; the ratios and the seconds as before.)
   const BEFORE: [string, string, () => Sim][] = [
-    ['bare plains 1.2', '1.1080 254 0739d4a6b6a6992b', () => fight(s('plains', 1.2, 1))],
-    ['the shipping switches, forest', '1.0280 344 8065f44f3fade186', () => fight(withTeams(s('forest', 1.2, 2)), ship)],
-    ['the shipping switches, hills', '1.0630 288 ecd7eb76681037e1', () => fight(withTeams(s('hills', 1.2, 1)), ship)],
-    ['the shipping switches, urban', '1.1900 376 c5ea8b7757003548', () => fight(withTeams(s('urban', 1.3, 1)), ship)],
-    ['a mountain river, shipping', '1.4400 323 f432c7ad1d3e0d5c', () => fight(s('mountain', 1.2, 5, { river: true }), ship)],
-    ['practice ground 8', '1.4900 272 b84bce8c95ad5117', () => fight(practiceTicket(PRACTICE_GROUNDS[8], { seed: seedOf(17) }), ship)],
-    ['normandy-1944 seed 11, his rows, hedges', '1.4400 286 dafd0e4e8e0beffd', () => piece('normandy-1944', 11, { sight: false })],
-    ['normandy-1944 seed 7, his rows, hedges, the stand kept', '1.0820 241 352551b9e3965d90', () => piece('normandy-1944', 7, { sight: false, stand: true })],
-    ['prokhorovka-1943 seed 5, his rows, no hedges', '1.0400 202 b9835d5faf24f702', () => piece('prokhorovka-1943', 5, { sight: false }, false)],
+    ['bare plains 1.2', '1.1080 254 eba0d5e238c93af1', () => fight(s('plains', 1.2, 1))],
+    ['the shipping switches, forest', '1.0280 344 1649cded6c62c0ba', () => fight(withTeams(s('forest', 1.2, 2)), ship)],
+    ['the shipping switches, hills', '1.0630 288 a2dac3502c00d69d', () => fight(withTeams(s('hills', 1.2, 1)), ship)],
+    ['the shipping switches, urban', '1.1900 376 8e4cd02f8975b000', () => fight(withTeams(s('urban', 1.3, 1)), ship)],
+    ['a mountain river, shipping', '1.4400 323 39721e4ef8bc04fd', () => fight(s('mountain', 1.2, 5, { river: true }), ship)],
+    ['practice ground 8', '1.4900 272 965581a53e1055f8', () => fight(practiceTicket(PRACTICE_GROUNDS[8], { seed: seedOf(17) }), ship)],
+    ['normandy-1944 seed 11, his rows, hedges', '1.4400 286 67b49625af4dc4cc', () => piece('normandy-1944', 11, { sight: false })],
+    ['normandy-1944 seed 7, his rows, hedges, the stand kept', '1.0820 241 63979eba337373ab', () => piece('normandy-1944', 7, { sight: false, stand: true })],
+    ['prokhorovka-1943 seed 5, his rows, no hedges', '1.0400 202 a9b2db514c93b48e', () => piece('prokhorovka-1943', 5, { sight: false }, false)],
   ];
 
   it('to the last figure, on sample tickets, a practice ground and set pieces with the game\'s hedges', () => {
@@ -421,6 +422,40 @@ describe('in the battle, with it on', () => {
     };
     expect(news(true)).toMatch(/is out of the enemy's sight in the woods\.$/);
     expect(news(false)).toMatch(/has gone to ground in the woods\.$/);
+  });
+
+  // (The land testers' SCREENS2-4, 26 December 2026: marching divisions "sprang their ambush" on nobody, again and again,
+  // and for 25 seconds the fire back at each counted half.)
+  it('only a block that lies in wait springs an ambush (trueambush): on the march through the woods it is never hidden, and shooting at empty cover is no ambush', () => {
+    const run = (rule: boolean, marching: boolean): { hid: number; sprung: number; soft: number } => {
+      const { b, a, d } = duel(120, true, []);
+      b.hideOn();
+      b.trueambush = rule;
+      b.ticket = { ...b.ticket, def: { ...b.ticket.def, human: true } };
+      for (const u of b.units as LandUnit[]) if (u.side === 'att') { u.y = 40; u.home = [u.x, u.y]; }
+      a.y = 40;
+      b.step();
+      const f = b.field as LandField;
+      for (let i = 0; i < f.ground.length; i++) if (Math.abs((Math.floor(i / f.cols) + 0.5) * f.cell - d.y) < 150) f.ground[i] = G('woods');
+      if (marching) b.send(d, { kind: 'move', x: 100, y: d.y });
+      const end = b.t + LAND.los.calm + 5;
+      let soft = 0;
+      while (!b.over && b.t < end - 1e-9) {
+        // (fire laid on the cover ahead of it, whoever is there)
+        if (d.hid) d.search = [d.x, d.y - 200] as never;
+        b.step();
+        if (d.unloc !== undefined) soft++;
+      }
+      const told = (what: string, is: string): number => b.log.filter((e: { what: string; unit?: number; text?: string }) => e.what === what && e.unit === d.id && (e.text ?? '').includes(is)).length;
+      return { hid: told('land:hidden', ''), sprung: told('land:found', 'springs its ambush'), soft };
+    };
+    const was = run(false, true), now = run(true, true), lying = run(true, false);
+    expect(was.sprung).toBeGreaterThan(0);
+    expect(was.soft).toBeGreaterThan(0);
+    expect(now).toEqual({ hid: 0, sprung: 0, soft: 0 });
+    // (standing still it hides as before, and shooting at nobody it is found, with no ambush told and no soft fire back)
+    expect(lying.hid).toBeGreaterThan(0);
+    expect([lying.sprung, lying.soft]).toEqual([0, 0]);
   });
 
   it('a set piece with the game\'s hedges and every row he plays with runs to its end; the drill, watching, changes nothing', () => {

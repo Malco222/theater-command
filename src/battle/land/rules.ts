@@ -606,6 +606,15 @@ export const LAND = {
    * apart, so a jam reads as one block behind another, each on its own ground. In the open, blocks are eased apart as before.
    */
   queue: { hard: 0.2, near: 75 },
+  /**
+   * A block that can't get past waits its turn (release 2, LandBattle.patient; found behind the land testers' FILMS2-7,
+   * 26 December 2026: one block in six marched into a friend, was eased back and marched again, up to 45 seconds to and
+   * fro on one spot, its tanks and men dragged along). Every 'over' seconds: where it has marched 'walked' metres or more
+   * and got no further than the share 'got' of them, it stands for the first of 'wait' seconds, for the next where it is
+   * stuck again, and starts over once it gets on. And one that has stood to fight its target closes again only once that
+   * is 'hold' metres further off than it would stand at (it stepped off and halted again at every nudge of a neighbour).
+   */
+  stall: { over: 5, walked: 5, got: 0.25, wait: [5, 10, 20], hold: 12 },
   /** Metres between two friends' boxes where an attack's block takes its own stretch beside a friend standing there (b439). */
   room: 10,
   /** Metres off either end of a bridge kept clear: no attack has a block stand there, so those coming over can (b439). */
@@ -686,6 +695,23 @@ export const LAND = {
     /** Experience and a general: experience takes this share off every loss of nerve at full; each level of the general 0.03. */
     xp: 0.35, general: 0.03,
   },
+  /**
+   * Cracks first (release 2, LandBattle.cracks; the land testers' NEWCOMER2-1 and 2-3, 26 December 2026: armies quit at
+   * two to five in a hundred lost with every block of theirs still steady, and nothing on the field had said so). Where
+   * an army breaks is as it was drawn, and who reaches his point first still loses; this is how an army comes to its end,
+   * in seconds of battle time:
+   *   fray: the shares of its point at which some of its blocks in the fight start to waver, one in every 'apiece'.
+   *   at: the share of its point at which it starts to come apart, a little before it, for what it loses while it does.
+   *   clash: the earliest an army comes apart after the first blow between the lines; one that has had enough sooner
+   *     fights on until then.
+   *   last: from the first block that gives way to the army's break, at the longest.
+   *   waver: a block wavers this long before it runs.
+   *   shy: how far below 'nerve.waver' a wavering block's nerve is taken.
+   *   told: units that have run, from here on, are what the result tells; near: the winner's bar from which the result says it was close too.
+   * This game's judgment: long enough to see an end coming and short enough that it is no second battle, and set so that
+   * who wins and what the beaten lose stay as the card prices them (tools/land-luck, words 'cracks' and 'nocracks').
+   */
+  cracks: { fray: [0.7, 0.8, 0.9], at: 0.92, apiece: 12, clash: 60, last: 36, waver: 5, shy: 0.04, told: 2, near: 0.8 },
   /**
    * Blocks a side: one a division. A side with fewer than 'least' has divisions split into their three regiments until
    * it has enough to handle (ruling 217(c)). No division is ever folded into another (ruling 226(10)).

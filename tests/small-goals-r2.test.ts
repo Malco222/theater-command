@@ -271,7 +271,14 @@ describe('what the player is shown', () => {
     start('SWE');
     const first = view().todo[0];
     expect(first).toMatchObject({ k: 'page:goals', t: '3 DIVISIONS SHORT OF YOUR GOAL' });
-    expect(first.tip).toBe(`The short campaign, Ore for whoever pays: An ore contract is running and 8 divisions are under arms when 1942 opens. You have 5 of the 8. Open ${orderDoor()} to raise more.`);
+    // (The playtest of the monthly orders, 25 December 2026, find 3: Spain stood "4 DIVISIONS SHORT" for 24 months beside the
+    // money his staff keeps back for the armies. So the row says when the treasury can spare the price of a corps.)
+    const lacks = 'The short campaign, Ore for whoever pays: An ore contract is running and 8 divisions are under arms when 1942 opens. You have 5 of the 8.';
+    expect(first.tip).toBe(`${lacks} The treasury can spare the price of an infantry corps of one division now: open ${orderDoor()} to raise it.`);
+    const purse = (pp: number): string => { const x = game(); x.nations.SWE.pp = pp; expect(TC().load(saveGame(x))).toBeTruthy(); return view().todo[0].tip; };
+    expect(purse(80)).toBe(`${lacks} The treasury can spare the price of an infantry corps now: open ${orderDoor()} to raise it.`);
+    expect(purse(2)).toBe(`${lacks} Open ${orderDoor()} to raise more.`);
+    start('SWE');
     const p = page();
     // (the fourth entry is the next aim, release 2: the playtest of 24 December 2026, finding 1)
     expect(p.sections.map((s) => s.heading)).toEqual(['THE SHORT CAMPAIGN  \u00B7  ORE FOR WHOEVER PAYS', 'THE LONG CAMPAIGN  \u00B7  THE NORTHERN FORTRESS', 'THE BOLD CAMPAIGN  \u00B7  A NORDIC HOUSE', 'NEXT AIM  \u00B7  NEW RESEARCH']);
@@ -478,14 +485,14 @@ describe('after the playtest\'s wars on the built goals (22 December 2026)', () 
     expect(card.title, out.announce.map((a) => a.title).join(' | ')).toBe('WON BEFORE THE FALL');
     expect(card.text).toMatch(/^Poland fell in [A-Z][a-z]+ 19\d\d, with one campaign won: Through September \(the short campaign\)\.$/);
     expect(card.kicker).toMatch(/^Your campaigns \u00B7 [A-Z][a-z]+ 19\d\d$/);
-    expect(card.more).toMatch(/^Poland can come back\. .+ and you are given it back to lead\.$|^Poland will not return\. |^The war goes on without you\.$/);
+    expect(card.more).toMatch(/^Poland can come back\. .+ and you are given it back to lead\.$|^Poland will not return\. |^The world goes on without you\.$/);
     expect(card.facts).toEqual([{ label: 'Through September', value: 'won' }, { label: 'Longer than five weeks', value: 'lost' }]);
     expect(card).toMatchObject({ good: true, ending: true });
     // (nobody else's card says Poland has fallen: the strip under the map does)
     expect(out.announce.filter((a) => /POLAND/.test(a.title))).toEqual([]);
     const p = page();
     expect(p.headline).toBe('1 campaign won');
-    expect(p.note).toBe('What Poland played for, and how each campaign ended. The country has fallen, and the war goes on without you.');
+    expect(p.note).toBe('What Poland played for, and how each campaign ended. The country has fallen. The world goes on without you.');
     expect(p.sections.map((s) => s.text.split('\n').at(-1))).toEqual(['Won.', 'Lost: its time ran out, or the country fell.']);
   }, 240000);
 
@@ -498,7 +505,7 @@ describe('after the playtest\'s wars on the built goals (22 December 2026)', () 
     expect(card.title, out.announce.map((a) => a.title).join(' | ')).toMatch(/^POLAND (HAS FALLEN|IS ANNEXED|IS OUT OF THE WAR)$/);
     expect(card.text).toMatch(/^Poland .+ None of your campaigns was won: Through September \(lost\) and Longer than five weeks \(lost\)\.$/);
     expect(card.kicker).toMatch(/^(Eliminated|Annexed|Out of the war) \u00B7 [A-Z][a-z]+ 19\d\d$/);
-    expect(card.more).toMatch(/^Poland can come back\. .+ and you are given it back to lead\.$|^Poland will not return\. |^The war goes on without you\.$/);
+    expect(card.more).toMatch(/^Poland can come back\. .+ and you are given it back to lead\.$|^Poland will not return\. |^The world goes on without you\.$/);
     expect(card.facts?.map((f) => f.label)).toEqual([expect.stringMatching(/^(Fell to|Annexed by)$/), 'Home provinces', 'Week of the war']);
     expect(card).toMatchObject({ nat: 'POL', good: false, ending: true });
     // (one card of the fall, and it is the player's own)

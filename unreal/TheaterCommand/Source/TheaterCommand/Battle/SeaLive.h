@@ -74,8 +74,13 @@ namespace SeaLive
 		SeaAdmiral::Desk& Desk() { return His; }
 		const SeaAdmiral::Desk& Desk() const { return His; }
 		double Now() const { return T; }
-		/** The pace the picture runs at now: the desk's, 1 after the end. */
-		double Pace() const { return bOver || bFailed ? 1.0 : Stroll > 0.0 && His.Hurries() ? Stroll : His.Pace(); }
+		/** Above 0: the picture runs no faster than this for now, whatever the desk says, and nothing of it is made good: the film
+		 * shows a ship's last moments, or her magazine, at the pace such things have (the row "seaepic"; the pursuit after a won
+		 * fight runs at twice the pace). */
+		double Holds = 0.0;
+		/** The pace the picture runs at now: the desk's, 1 after the end; and without Holds. */
+		double Pace() const { return Holds > 0.0 ? std::min(Asked(), Holds) : Asked(); }
+		double Asked() const { return bOver || bFailed ? 1.0 : Stroll > 0.0 && His.Hurries() ? Stroll : His.Pace(); }
 		bool Over() const { return bOver || bFailed; }
 		/** He has pressed CONTINUE: hand back Answer(). */
 		bool Closed() const { return His.Closed(); }

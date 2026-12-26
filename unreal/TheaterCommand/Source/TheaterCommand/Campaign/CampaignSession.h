@@ -6,6 +6,7 @@
 
 class FRulesHost;
 class FJsonObject;
+struct FChartChoice;
 
 /**
  * One campaign in progress. It owns the rules engine, asks it questions, gives
@@ -21,6 +22,19 @@ public:
 	/** Starts the rules engine and loads the rules. No campaign is under way yet. */
 	bool Prepare(FString& OutError);
 	bool IsReady() const { return bReady; }
+	/**
+	 * (Loading, 25 December 2026: tc.Speed.RulesAhead, 0 as it comes.) The rules read their book, 14 MB, in a quarter
+	 * of a second on the Mac, and the game stood and waited for it once the table was built. With the switch on the
+	 * game mode calls this before it builds the table: the rules' helper is started and told everything Prepare tells
+	 * it, the book among it, without waiting for an answer, and works through it beside the table's 3 s. Prepare then
+	 * tells it all again; only where that is, letter for letter, what was told here are those answers taken. Where it
+	 * is not (a console variable the table has laid since, another map than the one foreseen, a failure) that helper
+	 * goes and the rules are begun as they always were. Either way the rules have been told exactly what a start
+	 * without the switch tells them, in the same order. The game's own thread.
+	 */
+	static void BeginRulesAhead();
+	/** What BeginRulesAhead began, where no Prepare came for it (no table stood): its helper is ended. */
+	static void DropRulesAhead();
 
 	/** The points in the war a campaign can begin at. */
 	TArray<FStartGroup> Starts();
@@ -95,6 +109,35 @@ public:
 
 	/** Picks a saved campaign up where it was left. */
 	bool Load(const FString& SaveText);
+
+	/**
+	 * (Loading, 25 December 2026: tc.Speed.ContinueAhead, 0 as it comes.) CONTINUE stands still while the rules read
+	 * the saved war: its map asked (PeekChart), then the war itself (Load), a quarter to half a second on the whole
+	 * world in the Mac's logs of 24 December. The opening screen has that war in hand from the moment it shows, and
+	 * the rules have nothing to do while it is looked at. So they are told the same two things then, on their own
+	 * thread, and CONTINUE takes the answers.
+	 *
+	 * What is kept is kept strictly. PeekChart and Load take a kept answer only where it is the next one kept, the
+	 * saved war's text is letter for letter the text told then, the rules have been told nothing else since
+	 * (FRulesHost::Told) and their helper still runs: then the rules were told what a CONTINUE without this tells
+	 * them, in the same order, and no more. (What follows the reading, the ship list's switches set in the war among
+	 * it, follows OPTIONS as they stand at the press, and is told then as it always was.) Anything else, and what was
+	 * kept is thrown away and the question is asked as it always was. Each answer is taken once, and only an answer is
+	 * kept: where the rules could not be asked, CONTINUE asks them itself.
+	 * Nothing is begun while a war runs (the rules hold that war), while the rules answer something else, or a second
+	 * time in a session's life (Prepare, which begins the rules, is gone through once and before any of this).
+	 *
+	 * BeginSaveAhead tells the rules to say which map the war was saved on, and keeps the war's text. SaveAheadPeeked
+	 * gives that answer once it is in and still good, without taking it, so that the game mode can judge as CONTINUE
+	 * will whether the war may be laid on this table; only where it may, LoadSaveAhead tells the rules to read it.
+	 * SaveAheadText is the text kept, for that judging. HasSaveAhead: something is kept or being asked.
+	 */
+	static int32 ContinueAheadWish();
+	bool BeginSaveAhead(const FString& SaveText);
+	bool SaveAheadPeeked(FSaveChart& Out);
+	bool LoadSaveAhead();
+	const FString& SaveAheadText() const;
+	bool HasSaveAhead() const { return SaveAhead.IsValid(); }
 
 	bool IsRunning() const { return bRunning; }
 	const FCampaignView& GetView() const { return View; }
@@ -198,6 +241,8 @@ public:
 	FString WhyNotLead(const TArray<int32>& CorpsIds, int32 RegionId);
 	/** Why the chosen corps cannot go by sea to a place the by-sea offer leaves out: the rules' own sentence for the first test it fails, or nothing. */
 	FString WhyNotBySea(const TArray<int32>& CorpsIds, int32 RegionId);
+	/** (Release 2; the Pacific playtest of 24 December 2026, A25.) What the crossing to a harbour of the by-sea offer would cost the corps in hand, in the rules' sentence ("The crossing runs through the Western Approaches: about 2 in 100 of the men could be lost ..."); empty where the crossing is clear, and with a rules bundle before it. It changes nothing. */
+	FString CrossingWarn(const TArray<int32>& CorpsIds, int32 RegionId);
 	bool OrderGate(int32 GateId, bool bShut, FString& OutNote);
 	/** (Rules 84.2.) The warning where the corps in hand are the last to hold a gate's province: "If they go, the Panama Canal is left to its town guard: about 4,800 men, and no army." */
 	FString GateLeft(const TArray<int32>& CorpsIds);
@@ -242,7 +287,7 @@ public:
 	bool OrderInProvince(const FString& Action, int32 RegionId, FString& OutNote, TArray<FSortie>* OutSorties = nullptr);
 
 	/** Takes back an order placed this month. */
-	bool CancelOrder(int32 OrderId);
+	bool CancelOrder(int32 OrderId, FString* Said = nullptr);
 
 	/** Everything the player can order, with a province in mind (INDEX_NONE for none). */
 	FArsenal Arsenal(int32 RegionId);
@@ -415,6 +460,13 @@ public:
 		bool bPlain = true;
 		/** The nation's adjective as the tray's head names its army ("the German army"), where no general leads it. */
 		FString Adjective;
+		/**
+		 * (tc.Speed.PressAside) What a page's button asks once the hand has been laid out again: the fleet in hand
+		 * (FleetInHand), and the pages to be read, each with its province: the first, and the next only where that one does not
+		 * read. These two are asked as orders are, not as questions, so they are asked last and taken in that order (PressAhead).
+		 */
+		int32 Fleet = INDEX_NONE;
+		TArray<TPair<FString, int32>> Rooms;
 	};
 	/** The marches an order made, and the rules' sentence on it. */
 	struct FMoveAnswer
@@ -422,7 +474,19 @@ public:
 		TArray<FCorpsMove> Moved;
 		FString Note;
 	};
+	/** What came of a button on a page: Act's answer, all of it. */
+	struct FActAnswer
+	{
+		bool bOk = false;
+		FString Note;
+		/** The page the rules say comes next, or "close". */
+		FString Open;
+		TArray<FSortie> Sorties;
+		FActExtras Extras;
+	};
 	/** Each Guess is run on the rules' thread, on the answer as read there: it may use only what it was given. Then is run on the game thread. */
+	/** (tc.Speed.PressAside) Act, with what the page and the hand ask after it. */
+	void ActAside(const FString& Action, int32 RegionId, bool bAside, TFunction<FHandNext(const FActAnswer&)>&& Guess, TFunction<void(const FActAnswer&)>&& Then);
 	void MoveAside(const TArray<int32>& CorpsIds, int32 RegionId, const FString& Army, const TArray<int32>& ArmyIds, bool bAside,
 		TFunction<FHandNext(const FMoveAnswer&)>&& Guess, TFunction<void(const FMoveAnswer&)>&& Then);
 	void LandAside(const TArray<int32>& CorpsIds, int32 RegionId, bool bAside, TFunction<FHandNext(const FLandingResult&)>&& Guess, TFunction<void(const FLandingResult&)>&& Then);
@@ -461,6 +525,9 @@ public:
 	bool ScrambleDemo(FScrambleOffer& Out);
 	/** TC.scrambleLeave(Id, { rest }): his staff meets the raid; bRest (the card's tick) settles the rest of the month's raids too. OutJson: its answer as given. */
 	bool ScrambleLeave(const FString& Id, bool bRest, FString& OutJson);
+	/** The same where the month waits on it (Rules/scramble-offer.ts): the month as his staff fought it, or its next raid,
+	 * answered as SeaLeaveAside answers. InThen's first word is false where no month waited or the call failed: then TC.endMonth ends it. */
+	void ScrambleLeaveAside(const FString& Id, bool bRest, bool bAside, TFunction<void(bool, FMonthResult&&)>&& InThen);
 	/** TC.scrambleStart's arguments, ["Id"], for AAirBattle::BeginLiveCall. */
 	static FString ScrambleArgs(const FString& Id);
 	/**
@@ -547,6 +614,10 @@ public:
 	/** The player, as the seller, sells the bargain Id to Buyer ("" for nobody). */
 	bool BargainSell(const FString& Id, const FString& Buyer, FString& OutNote);
 
+	// War table hook: war meetings and messages to allies (Campaign/WarTableCalls.cpp; switched off until Brian says yes)
+	/** One press on the war table ("table:meet" ...): the whole table after it as JSON text, for Campaign/WarTableLook. Takes the new picture of the war where the press changed it. */
+	bool WarTable(const FString& Act, FString& OutJson);
+
 private:
 	bool CallRules(const FString& Function, const FString& ArgumentsJson, TSharedPtr<FJsonObject>& OutObject);
 	struct FAside;
@@ -593,6 +664,11 @@ private:
 	int32 WarsBegun = 0;
 
 	TUniquePtr<FRulesHost> Host;
+	/**
+	 * (tc.Speed.RulesAhead) Prepare itself, as it always was, on the host given (a new one where none is) and for the
+	 * map given: Prepare gives it the map the table laid, BeginRulesAhead the one it is about to lay.
+	 */
+	bool PrepareWith(TUniquePtr<FRulesHost>&& Begun, const FChartChoice& Chart, FString& OutError);
 	/** The order being answered on the rules' thread, and that thread's work; the Then of an answer taken and not yet run. */
 	TSharedPtr<FAside, ESPMode::ThreadSafe> Aside;
 	TFuture<void> AsideRun;
@@ -602,6 +678,19 @@ private:
 	TFuture<void> SceneAskRun;
 	/** Waits for the month's scene being asked for, where it is (the rules answer one thing at a time). */
 	void WaitSceneAsk();
+	/**
+	 * (tc.Speed.ContinueAhead) The saved war told to the rules while the opening screen is looked at (BeginSaveAhead),
+	 * and that thread's work. WaitSaveAhead waits for what is being asked, as WaitSceneAsk does; TakeSaveAhead gives
+	 * PeekChart or Load the answer kept for it, true where it did (only an answer is ever kept: an asking that failed
+	 * is thrown away and asked again); DropSaveAhead throws away what is kept, saying why.
+	 */
+	struct FSaveAhead;
+	TSharedPtr<FSaveAhead, ESPMode::ThreadSafe> SaveAhead;
+	TFuture<void> SaveAheadRun;
+	bool bSaveAheadSpent = false;
+	void WaitSaveAhead();
+	bool TakeSaveAhead(const TCHAR* Function, const FString& SaveText, FString& OutJson);
+	void DropSaveAhead(const TCHAR* Why);
 	/** (tc.Speed.HandAhead) A hand's questions being asked ahead on the rules' thread (HandAhead), and that thread's work. */
 	struct FHandAsk;
 	TSharedPtr<FHandAsk, ESPMode::ThreadSafe> HandAsk;
@@ -626,6 +715,19 @@ private:
 	 * table) one look at most is asked that it never reads.
 	 */
 	bool bLookSeen = false;
+	/**
+	 * (tc.Speed.PressAside) What the rules were asked on their own thread straight after a page's button, beyond the
+	 * questions that change nothing: the fleet in hand and the page, in the order the game thread asks them. CallRules
+	 * takes each where it is the very next thing asked, and lets them all go where anything else is. They last no longer
+	 * than the button's own Then (Deliver).
+	 */
+	struct FAskedAhead
+	{
+		FString Function, Arguments;
+		TSharedPtr<FJsonObject> Answer;
+		double Seconds = 0.0;
+	};
+	TArray<FAskedAhead> PressAhead;
 	FCampaignView View;
 	bool bReady = false;
 	bool bRunning = false;

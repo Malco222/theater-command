@@ -179,7 +179,7 @@ describe('the badge: a sign and its number always describe the same thing', () =
     expect(only.badge).toBeNull();
     expect(only.units).toBe(0);
     expect(only.works).toBe(2);
-    expect(only.summary).toBe('2 on order: 1 factory and 1 fortifications. Next ready in 1 month.');
+    expect(only.summary).toBe('2 on order: 1 factory and 1 fortification. Next ready in 1 month.');
     expect(only.lines.every((l) => !l.unit && l.mark === '')).toBe(true);
     // A unit ordered beside them leads, though it is ready later; the works do not bring the plus.
     put(g, 'GER', 'Berlin', corps('inf', 'IV Corps'), 3);
@@ -187,7 +187,7 @@ describe('the badge: a sign and its number always describe the same thing', () =
     expect(c.badge).toEqual({ mark: 'inf', starred: false, count: 1, plus: false, months: 3 });
     expect(c.lines.map((l) => l.unit)).toEqual([true, false, false]);
     expect(c.next.name).toBe('IV Corps');
-    expect(c.summary).toBe('3 on order: 1 infantry corps, 1 factory and 1 fortifications. Next ready in 3 months.');
+    expect(c.summary).toBe('3 on order: 1 infantry corps, 1 factory and 1 fortification. Next ready in 3 months.');
     // Places with a unit forming come before places with only works under way.
     put(g, 'GER', 'Bavaria', { what: 'work', item: 'aa', name: 'Anti-aircraft guns at Bavaria' }, 1);
     expect(ordersByCity(g).map((x) => x.province)).toEqual(['Berlin', 'Bavaria']);

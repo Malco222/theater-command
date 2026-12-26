@@ -10,7 +10,11 @@
 // a long wake runs on without steps; and the oil the ships leave (Scene::Oil) lies in it once and whole.
 //
 // And the sea's sheet (FleetSwell::FanFor) reaches past the picture's lower corners: the waves push its edges to and fro, and
-// from low over a rough sea a corner of the picture had no water in it. Built and run by run.sh.
+// from low over a rough sea a corner of the picture had no water in it.
+//
+// And the waves run (FleetSwell::Field::Make): with one sign wrong they swelled up and sank where they stood, and their crests broke
+// in straight rows to the horizon. Built and run by run.sh.
+#include "Battle/FleetSeaCore.h"
 #include "Battle/FleetSwell.h"
 #include "Battle/FleetWake.h"
 
@@ -254,6 +258,28 @@ namespace
 		}
 		return Worst;
 	}
+
+	/** How like the sea a second later is to this one pushed on by Along metres the way the wind blows (1: the very same). */
+	double Alike(const FleetSwell::Sheet& Now, const FleetSwell::Sheet& Next, double Cell, double Way, double Along)
+	{
+		using namespace FleetSwell;
+		const double Fx = std::cos(Way) * Along / Cell, Fy = std::sin(Way) * Along / Cell;
+		double Both = 0.0, One = 0.0, Two = 0.0;
+		for (int Y = 0; Y < N; ++Y)
+		{
+			for (int X = 0; X < N; ++X)
+			{
+				const double Px = X - Fx + 4.0 * N, Py = Y - Fy + 4.0 * N, U = Px - std::floor(Px), V = Py - std::floor(Py);
+				const int X0 = static_cast<int>(Px) & (N - 1), Y0 = static_cast<int>(Py) & (N - 1), X1 = (X0 + 1) & (N - 1), Y1 = (Y0 + 1) & (N - 1);
+				auto At = [&Now](int I, int J) { return static_cast<double>(Now.Up[static_cast<size_t>(J * N + I)]); };
+				const double A = (At(X0, Y0) * (1.0 - U) + At(X1, Y0) * U) * (1.0 - V) + (At(X0, Y1) * (1.0 - U) + At(X1, Y1) * U) * V, B = static_cast<double>(Next.Up[static_cast<size_t>(Y * N + X)]);
+				Both += A * B;
+				One += A * A;
+				Two += B * B;
+			}
+		}
+		return Both / std::sqrt(One * Two);
+	}
 }
 
 int main()
@@ -408,6 +434,33 @@ int main()
 			{
 				// (shells that fell round there in the last minute, one of them half over the picture's edge)
 				Of.Scars.push_back({ X + (S == 4 ? 0.5 * Size : 45.0 * S - 80.0), Y - 30.0 * S, Of.Now - 2.0 - 11.0 * S, 9.0 + 6.0 * S, 4.0 + S, 8.0 + 2.0 * S, S == 3, K + S });
+			}
+			if (Kind != 1 && Kind != 4)
+			{
+				// (and the sea closing over two ships going down, the second half over the picture's edge)
+				for (const double Off : { 0.1, 0.5 })
+				{
+					Closing Over;
+					Over.X = X + Off * Size;
+					Over.Y = Y - 0.3 * Off * Size;
+					Over.WayX = 0.6;
+					Over.WayY = 0.8;
+					Over.Cell = 1.3;
+					Over.Down = 150;
+					Over.Over = 40;
+					for (int R = 0; R < Over.Down; ++R)
+					{
+						for (int C = 0; C < Over.Over; ++C)
+						{
+							const bool bEdge = R == 0 || C == 0 || R + 1 == Over.Down || C + 1 == Over.Over;
+							const float Has = bEdge ? 0.0f : static_cast<float>(((R * 37 + C * 101 + K) % 97) / 97.0);
+							Over.Fresh.push_back(Has * Has);
+							Over.Old.push_back(0.7f * Has);
+							Over.Up.push_back(1.5f * Has * Has);
+						}
+					}
+					Of.Closings.push_back(Over);
+				}
 			}
 			Used.Draw(Of, X, Y, Size);
 			Window New(512), Shared(512);
@@ -724,6 +777,91 @@ int main()
 		++Checks;
 		Failed += bGood ? 0 : 1;
 		std::printf("  %s  the sea's sheet: its edges stand in %d of %d pictures (at the worst %.2f of the half width)\n", bGood ? "ok  " : "FAIL", Holed, Pictures, Worst);
+	}
+	// The waves run the way the wind blows, as tall as they were; and where the water is pressed together in one place it is drawn apart
+	// in another, by just as much at any moment (which holds only while the pushes and the heights are kept apart in the sums).
+	for (const double Wind : { 5.0, 9.0, 15.0 })
+	{
+		FleetSwell::Weather Told;
+		Told.Wind = Wind;
+		Told.Toward = 0.7;
+		Told.Seed = 11;
+		FleetSwell::Field Sea;
+		Sea.Begin(Told);
+		double Least = 9.0, Most = 0.0, Off = 0.0, With = 1.0, Against = -1.0;
+		for (const double T : { 0.0, 2.7, 61.3, 480.0 })
+		{
+			double Tall = 0.0;
+			for (int B = 0; B < FleetSwell::Bands; ++B)
+			{
+				FleetSwell::Sheet Now;
+				Sea.Make(B, T, nullptr, Now);
+				double Mean = 0.0, Up = 0.0;
+				for (size_t I = 0; I < Now.Up.size(); ++I)
+				{
+					Mean += static_cast<double>(Now.Squeeze[I]);
+					Up += static_cast<double>(Now.Up[I]) * static_cast<double>(Now.Up[I]);
+				}
+				Off = std::max(Off, std::fabs(Mean / static_cast<double>(Now.Up.size()) - 1.0));
+				Tall += Up / static_cast<double>(Now.Up.size());
+				if (B == 0)
+				{
+					FleetSwell::Sheet Next;
+					Sea.Make(B, T + 0.5, nullptr, Next);
+					const double Cell = Sea.Length(B) / FleetSwell::N, Runs = 0.5 * 0.9 * Wind, Way = Told.Toward - FleetSwell::Field::Lies(B);
+					With = std::min(With, Alike(Now, Next, Cell, Way, Runs));
+					Against = std::max(Against, Alike(Now, Next, Cell, Way, -Runs));
+				}
+			}
+			Least = std::min(Least, 4.0 * std::sqrt(Tall));
+			Most = std::max(Most, 4.0 * std::sqrt(Tall));
+		}
+		const bool bGood = Off < 0.002 && With > 0.85 && With > Against + 0.1 && Most < 1.25 * Least;
+		++Checks;
+		Failed += bGood ? 0 : 1;
+		std::printf("  %s  the waves run, wind %.0f m/s: half a second on they are %.2f like themselves pushed downwind, %.2f upwind; %.2f to %.2f m tall; the squeezes off by %.4f on the mean\n", bGood ? "ok  " : "FAIL", Wind, With, Against, Least, Most, Off);
+	}
+	// The ships that the water mirrors: a line of seven seen from an eye that flies along it. The four that look the largest are
+	// drawn, and none comes, goes or changes its place in the picture at a blow.
+	{
+		std::vector<FleetSea::Hull> Line;
+		for (int K = 0; K < 7; ++K)
+		{
+			const double Long = K % 3 == 0 ? 260.0 : 115.0;
+			Line.push_back({ 400.0 * K, 30.0 * K, 1.0, 0.0, Long, 0.1 * Long, FleetSea::StandsOf(Long) });
+		}
+		double Jump = 0.0, Lowest = 1.0e9;
+		bool bLargest = true;
+		std::vector<double> Before;
+		for (double X = -600.0; X < 3000.0; X += 2.0)
+		{
+			FleetSea::Numbers Out;
+			const double EyeY = -350.0;
+			FleetSea::NumbersHulls(Line.data(), static_cast<int>(Line.size()), X, EyeY, Out);
+			std::vector<double> Now(Line.size(), 0.0);
+			for (int K = 0; K < FleetSea::MostHulls; ++K)
+			{
+				const float* Ship = Out.V[static_cast<int>(FleetSea::Number::Ship0) + K];
+				for (size_t I = 0; I < Line.size(); ++I)
+				{
+					if (std::fabs(Line[I].X - X - static_cast<double>(Ship[0])) < 0.01 && std::fabs(Line[I].Y - EyeY - static_cast<double>(Ship[1])) < 0.01) { Now[I] = static_cast<double>(Out[FleetSea::Number::Tops][K]) / Line[I].High; }
+				}
+			}
+			for (size_t I = 0; I < Line.size() && !Before.empty(); ++I) { Jump = std::max(Jump, std::fabs(Now[I] - Before[I])); }
+			// (the nearest of them is always there whole)
+			size_t Near = 0;
+			for (size_t I = 1; I < Line.size(); ++I) { Near = std::hypot(Line[I].X - X, Line[I].Y - EyeY) < std::hypot(Line[Near].X - X, Line[Near].Y - EyeY) ? I : Near; }
+			bLargest = bLargest && Now[Near] > 0.0;
+			Lowest = std::min(Lowest, Now[Near]);
+			Before = Now;
+		}
+		FleetSea::Numbers None;
+		FleetSea::NumbersHulls(nullptr, 0, 0.0, 0.0, None);
+		const bool bNone = None[FleetSea::Number::Tops][0] <= 0.0f && None[FleetSea::Number::Tops][3] <= 0.0f;
+		const bool bGood = Jump < 0.12 && bLargest && Lowest > 0.99 && bNone;
+		++Checks;
+		Failed += bGood ? 0 : 1;
+		std::printf("  %s  the ships in the water's mirror: flying past seven of them, none grows or sinks by more than %.3f of herself in two metres, the nearest never under %.2f\n", bGood ? "ok  " : "FAIL", Jump, Lowest);
 	}
 	std::printf("%d checks, %d failed\n", Checks, Failed);
 	return Failed == 0 ? 0 : 1;

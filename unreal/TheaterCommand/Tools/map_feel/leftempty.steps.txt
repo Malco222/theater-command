@@ -37,8 +37,8 @@ close
 look-at	Ardennes near
 # 007: XXI Corps in hand, and with it every corps in the Ardennes (three)
 select-unit	XXI Corps
-# 008: a right-click on Sedan: the attack card, "about 50%". Must show, in bold amber, "If this attack wins, it empties
-# Ardennes: 3 enemy corps stand beside it, at Namur." and under it in cream two corps named, "... would stay at
+# 008: a right-click on Sedan: the attack card, "about 50%". Must show, in bold amber, "If this attack wins, it empties the
+# Ardennes: 3 enemy corps stand beside it, at Namur." and under it in cream two corps named, "... would stay in the
 # Ardennes, enough not to be outweighed by the enemy beside it. The card then shows the attack without them." and
 # the button LEAVE A GUARD AT ARDENNES
 order-province	Sedan

@@ -1,0 +1,19 @@
+# continue-ahead.steps.txt (speed thread, 26 December 2026): the saved war opened by CONTINUE from the first opening screen of a
+# launch, looked at, and one month ended. Flown four times by the piece speed-continueahead of night-speed.sh, without and with
+# the whole-game thread's tc.Speed.ContinueAhead (the rules read the saved war while the opening screen is looked at).
+# Launch words: -TheaterWorld -TheaterFar -TheaterR2RowsAsShipped; the switch is set to 2, since 1 is for the player's hand only.
+# There is no "load" step here on purpose: a war opened by its file is not the one read ahead. The war CONTINUE opens in a run
+# with pictures is Saved/Campaign/campaign-pictures-whole.json, never one of the player's; the piece puts a late war of the
+# thread "Shorten the wait between months" there before each launch and puts back whatever stood there.
+# The game stands on its opening screen for four seconds before the first step, and a second or so more under the first one: the
+# head start needs about half a second of it. Read with continuespan.py beside night-speed.sh.
+# 001: the opening screen as it stands, CONTINUE among its buttons (this step does nothing: it waits and takes the picture)
+open-page	region
+# 002: the saved war opened. TO LOOK AT: Germany, September 1943, the same month, money and armies in all four launches
+press	CONTINUE	does
+# 003: its armies and rivers from near by
+look-at	Kiev middle
+# 004, 005: September ends (where the first was enough, the second only puts the month's card away)
+end-month
+end-month
+close

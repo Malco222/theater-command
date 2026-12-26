@@ -317,6 +317,14 @@ bool AAirBattle::CampaignLiveOn(const FString& Kind)
 	{
 		return FLandLive::RuleNow(TEXT("flyTroops"));
 	}
+	if (Kind == TEXT("night"))
+	{
+		return FLandLive::RuleNow(TEXT("flyNight"));
+	}
+	if (Kind == TEXT("fleet") || Kind == TEXT("harbour"))
+	{
+		return FLandLive::RuleNow(TEXT("flyShips"));
+	}
 	return false;
 }
 

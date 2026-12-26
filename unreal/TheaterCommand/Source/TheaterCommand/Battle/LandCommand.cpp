@@ -868,6 +868,25 @@ namespace LandCommand
 		return true;
 	}
 
+	General::Whole General::TakeAll()
+	{
+		std::vector<int> Line, Guns;
+		for (const Tag& T : Shown)
+		{
+			if (T.bMine && T.bOrderable) (T.Kind == "art" || !T.Team.empty() ? Guns : Line).push_back(T.Block);
+		}
+		// (just his line in hand already, or no line to take: the guns with it)
+		const std::vector<int> Now = Chosen();
+		const bool bLineHeld = Now.size() == Line.size() && std::all_of(Line.begin(), Line.end(), [&Now](int Id) { return std::find(Now.begin(), Now.end(), Id) != Now.end(); });
+		Whole Out;
+		Out.bGuns = !Guns.empty() && (Line.empty() || bLineHeld);
+		if (Out.bGuns) Line.insert(Line.end(), Guns.begin(), Guns.end());
+		Out.Count = static_cast<int>(Line.size());
+		Out.Left = Out.bGuns ? 0 : static_cast<int>(Guns.size());
+		if (Out.Count > 0) Choose(Line, false);
+		return Out;
+	}
+
 	int General::GroupOf(int Block) const
 	{
 		for (const std::pair<int, int>& G : Groups)

@@ -5,16 +5,21 @@
 // game's. The last lines printed say where the screen's own buttons run over one another or off the screen.
 // Usage: land_screen_look <battle folder> <widths> <out.txt> key=value ...
 //   at=<battle seconds>, w=, h=, rules=<row,row>, hand=<how many units of his in hand>, x=, y= (the pointer), up=<metres>,
+//   ties=<key>:<block>.<block>/<key>:<block> (those blocks tied to that number key, his hand left as it was),
 //   press=<key,key: letters, or words as "enter">, speed=, words=<note>, woods (a wood on his ground in the setup;
 //   woods=late: known only from the second frame on), paints=<frames of a twentieth of a second, 40>, would=<the words at
 //   the pointer, laid at x, y>, tip=<0 to 6, 7 with the rule nextmoment: a new general's staff note of that number up; its
 //   own, 5, wants quiet=1 too>,
 //   film=1 (the film over his battle), replay=<real seconds> (the after card's replay map that far on),
-//   pass=<real seconds> (N pressed at the time shown, that far into the skip; the rules fight on ahead of it), quiet=1 (as if
-//   nothing had been happening for a while), odds="costly 1.8 3 1" (the rule odds: the rules' note on what an attack would
-//   cost, at x, y; on an enemy's tag there, on its card), away=<0 to 1> (the battle's first shot filmed, his screen so far
+//   pass=<real seconds> (N pressed at the time shown, that far into the skip; the rules fight on ahead of it),
+//   quick=<battle seconds> (with pass: the quick way, the rule quickpass; the scout back after 0.3 s, the next moment there),
+//   quiet=1 (as if nothing had been happening for a while), odds="costly 1.8 3 1" (the rule odds: the rules' note on what an attack would
+//   cost, at x, y; on an enemy's tag there, on its card), opening="1 60 75 3 9 4 flank even" (the rule opening: the rules' note on an opening, up at the time
+//   shown, and its way on the ground), attacks=<n> and against=<k> of them (the rule nexttime, with over: the attacks he sent in, and
+//   those where his pointer said COSTLY), away=<0 to 1> (the battle's first shot filmed, his screen so far
 //   away; taken: and he has pressed something), click=<x,y>, wheel=<notches> (after the keys; "does:" lines tell what each
-//   of them reached)
+//   of them reached), rest=<real seconds> (the rule stepback: he has touched nothing for so long; the keys, the click and
+//   the wheel come after it), keepup=1 (the rule keepup: his view keeps up with the fighting)
 
 #include "Battle/LandBattle.h"
 #include "Battle/LandBattleScreen.h"
@@ -31,10 +36,26 @@ double FPlatformTime::Now = 100.0;
 std::set<std::wstring> FLandLive::On;
 std::map<std::string, std::map<std::uint32_t, double>> FSlateFontMeasure::Advances;
 
+// (Where the battle's state can hold the soldiers' files read ahead, Battle/LandSoldiers.h of 25 December 2026: the
+// screen never asks for them, and here there are none; the state only has to be able to let go of what it does not hold.)
+#if __has_include("Battle/LandSoldiers.h")
+struct LandSoldiers::FAhead::FOne {};
+LandSoldiers::FAhead::~FAhead() = default;
+#endif
+
 void ALandBattle::GeneralDo(const FString& Word)
 {
 	Done.push_back(ShimNarrow(Word.S));
 	State->bScreenTaken = State->bScreenTaken || Done.back() == "takeview"; // (as the scene does)
+	// (a corps' plate clicked, the row corpsnames: all under it in hand, as the scene does)
+	const bool bMore = Done.back().rfind("takemore:", 0) == 0;
+	if (bMore || Done.back().rfind("take:", 0) == 0)
+	{
+		std::vector<int> Taken;
+		std::stringstream In(Done.back().substr(bMore ? 9 : 5));
+		for (std::string One; std::getline(In, One, ',');) { if (!One.empty()) Taken.push_back(std::atoi(One.c_str())); }
+		State->General.Clipboard.Choose(Taken, bMore);
+	}
 }
 
 bool FSlateFontMeasure::Load(const char* File)
@@ -124,6 +145,12 @@ int main(int Argc, char** Argv)
 	// (the moments, the row nextmoment: what the screen offers now, or the skip begun here and played on)
 	const bool bMoments = FLandLive::RuleNow(TEXT("nextmoment")) && !S.Rec.bSetup;
 	double Shown = At;
+	// (how each of his fights is going, the row fares: read as the scene reads it)
+	const bool bFares = FLandLive::RuleNow(TEXT("fares")) && !S.Rec.bSetup;
+	if (bFares)
+	{
+		S.Fares.Read(S.Rec);
+	}
 	if (bMoments)
 	{
 		S.Moments.Read(S.Rec);
@@ -134,9 +161,10 @@ int main(int Argc, char** Argv)
 			LandFeed::Grown Grown;
 			LandFeed::Recording Ahead;
 			LandFeed::ReadRecording(Header, Ahead, Error);
-			S.Pass.Start(At);
+			S.Pass.Start(At, Asked.count("quick") > 0);
 			for (double Real = 0.0; Real < Num("pass", 0.0) && S.Pass.IsOn(); Real += 1.0 / 30.0)
 			{
+				if (Real >= 0.3 && S.Pass.WantsScout()) S.Pass.Goal(Num("quick", 0.0));
 				while (Ahead.Fought < Shown + S.Pass.AheadOf(Shown) && std::getline(In, Line) && LandFeed::AppendDelta(Line, Ahead, Grown, Error)) {}
 				S.Moments.Read(Ahead);
 				Shown = S.Pass.Step(1.0 / 30.0, Shown, Ahead, S.Moments).Battle;
@@ -144,10 +172,14 @@ int main(int Argc, char** Argv)
 			S.Rec = Ahead;
 			std::string Why;
 			S.PassLaid = LandReplay::Build(S.Rec, S.PassMap, Why) ? 1 : -1;
-			std::printf("pass: from %.1f s to %.1f s, the cover %.2f, came to %d\n", At, Shown, S.Pass.Cover(), S.Pass.CameTo());
+			std::printf("pass: from %.1f s to %.1f s, the map at %.1f s, the cover %.2f, came to %d\n", At, Shown, S.Pass.MapAt(Shown), S.Pass.Cover(), S.Pass.CameTo());
 		}
 		else
 		{
+			if (bFares)
+			{
+				S.Fares.Tell(S.Moments, S.Rec, At);
+			}
 			S.MomentHere = S.Moments.Here(S.Rec, At);
 			S.QuietFor = Asked.count("quiet") || S.Moments.IsQuiet(S.Rec, At) ? 10.0 : 0.0;
 		}
@@ -175,6 +207,23 @@ int main(int Argc, char** Argv)
 	const size_t Hand = static_cast<size_t>(Num("hand", 0.0));
 	if (Hand > 0) Clip.Choose(std::vector<int>(Mine.begin(), Mine.begin() + static_cast<std::ptrdiff_t>(std::min(Hand, Mine.size()))), false);
 	if (Asked.count("tie")) Clip.Tie(1);
+	// (ties=<key>:<block>.<block>/<key>:<block>...: those blocks tied to that number key, his hand left as it was)
+	if (Asked.count("ties"))
+	{
+		const std::vector<int> Held = Clip.Chosen();
+		std::stringstream Each(Asked["ties"]);
+		for (std::string One; std::getline(Each, One, '/');)
+		{
+			const size_t Colon = One.find(':');
+			if (Colon == std::string::npos) continue;
+			std::vector<int> Blocks;
+			std::stringstream Ids(One.substr(Colon + 1));
+			for (std::string Id; std::getline(Ids, Id, '.');) if (!Id.empty()) Blocks.push_back(std::atoi(Id.c_str()));
+			Clip.Choose(Blocks, false);
+			Clip.Tie(std::atoi(One.substr(0, Colon).c_str()));
+		}
+		Clip.Choose(Held, false);
+	}
 	Clip.Update(S.Rec, At);
 	S.Desk.Begin(S.Rec, S.Rec.Me == 1 ? 1 : 0);
 	for (double T = std::max(0.0, At - 20.0); T < At; T += 0.25) S.Desk.Update(T, 0.25);
@@ -182,6 +231,9 @@ int main(int Argc, char** Argv)
 	S.Note = Asked["note"];
 	S.ScreenAway = Num("away", 0.0);
 	S.bScreenTaken = Asked.count("taken") > 0;
+	const bool bRests = Asked.count("rest") > 0 && FLandLive::RuleNow(TEXT("stepback"));
+	Scene.bKeepUp = FLandLive::RuleNow(TEXT("keepup"));
+	if (Asked.count("keepup") && Scene.bKeepUp) S.KeepUp.Begin(0.0, 0.0);
 
 	const FVector2D Size(Num("w", 1441.0), Num("h", 893.0));
 	const double Scale = 2.0;
@@ -249,6 +301,27 @@ int main(int Argc, char** Argv)
 		G.Odds.Ask({ 1 }, 2, 0.0, Question);
 		G.Odds.Take(Question, Asked["odds"]);
 	}
+	// (an opening his chief of staff points out: the rules' own note, and the way from the one unit to the other)
+	if (Asked.count("opening"))
+	{
+		Scene.bOpenings = FLandLive::RuleNow(TEXT("opening"));
+		S.Opening.Take(Asked["opening"]);
+		const LandOpening::Read* const Up = Scene.bOpenings ? S.Opening.Up(At) : nullptr;
+		const LandCommand::Tag* const Unit = Up ? Clip.TagOf(Up->Unit) : nullptr;
+		const LandCommand::Tag* const Foe = Up ? Clip.TagOf(Up->Target) : nullptr;
+		if (Unit && Foe)
+		{
+			FLandGeneralShown::Route R;
+			R.Block = Up->Unit;
+			R.bAttack = R.bOpening = true;
+			for (int K = 0; K <= 20; ++K)
+			{
+				double Px = 0.0, Py = 0.0;
+				if (Pixel(Unit->X + (Foe->X - Unit->X) * K / 20.0, Unit->Y + (Foe->Y - Unit->Y) * K / 20.0, 0.6, Px, Py)) R.Points.push_back({ Px, Py });
+			}
+			G.Routes.push_back(R);
+		}
+	}
 	if (FLandLive::RuleNow(TEXT("fieldmap")))
 	{
 		LandPlay::Vec Corner[4];
@@ -256,6 +329,11 @@ int main(int Argc, char** Argv)
 		{
 			for (const LandPlay::Vec& C : Corner) { G.MapView.push_back(C.X); G.MapView.push_back(C.Y); }
 		}
+	}
+	for (int K = 0; K < Num("attacks", 0.0); ++K)
+	{
+		const LandOdds::Read Said = { K < Num("against", 0.0) ? LandOdds::Word::Costly : LandOdds::Word::Good, 1.0, 0, 0 };
+		G.Attacks.Took({ K }, 1000, &Said);
 	}
 	if (Asked.count("over"))
 	{
@@ -308,6 +386,14 @@ int main(int Argc, char** Argv)
 	Geometry.Scale = static_cast<float>(Scale);
 	FSlateWindowElementList Drawn;
 	Screen.OnPaint(FPaintArgs(), Geometry, FSlateRect(), Drawn, 0, FWidgetStyle(), true);
+	// (what must not go with the rest, as the battle's own TickWatch asks it)
+	const bool bUrgent = LandHudWords::AimAt(S.Rec, At, S.General.bAllBack, S.Words.BreakOwn, S.Words.BreakEnemy).IsUrgent();
+	if (bRests)
+	{
+		for (double T = 0.0; T < Num("rest", 0.0); T += 0.02) S.Rest.Step(0.02, false, true, ScreenRest::Rest::After, bUrgent);
+		Drawn.All.clear();
+		Screen.OnPaint(FPaintArgs(), Geometry, FSlateRect(), Drawn, 0, FWidgetStyle(), true);
+	}
 	if (Asked.count("x"))
 	{
 		FPointerEvent Move;
@@ -319,7 +405,7 @@ int main(int Argc, char** Argv)
 	for (const std::string& Key : List("press"))
 	{
 		FKeyEvent Event;
-		static const std::map<std::string, FKey> Keys = { { "m", EKeys::M }, { "1", EKeys::One }, { "enter", EKeys::Enter }, { "space", EKeys::SpaceBar }, { "minus", EKeys::Hyphen }, { "plus", EKeys::Equals }, { "u", EKeys::U }, { "p", EKeys::P }, { "slash", EKeys::Slash }, { "n", EKeys::N }, { "o", EKeys::O }, { "w", EKeys::W }, { "esc", EKeys::Escape }, { "shift", EKeys::LeftShift } };
+		static const std::map<std::string, FKey> Keys = { { "m", EKeys::M }, { "1", EKeys::One }, { "enter", EKeys::Enter }, { "space", EKeys::SpaceBar }, { "minus", EKeys::Hyphen }, { "plus", EKeys::Equals }, { "u", EKeys::U }, { "p", EKeys::P }, { "slash", EKeys::Slash }, { "n", EKeys::N }, { "y", EKeys::Y }, { "o", EKeys::O }, { "w", EKeys::W }, { "esc", EKeys::Escape }, { "shift", EKeys::LeftShift } };
 		// ("held:" before a key: its repeat, as while it is held down)
 		Event.bRepeat = Key.rfind("held:", 0) == 0;
 		const auto It = Keys.find(Event.bRepeat ? Key.substr(5) : Key);
@@ -350,12 +436,15 @@ int main(int Argc, char** Argv)
 	{
 		FPlatformTime::Now += 0.05;
 		S.Real += 0.05;
+		if (bRests) { S.Rest.Step(0.05, S.bRestTouched, true, ScreenRest::Rest::After, bUrgent); S.bRestTouched = false; }
 		Drawn.All.clear();
 		Screen.OnPaint(FPaintArgs(), Geometry, FSlateRect(), Drawn, 0, FWidgetStyle(), true);
 	}
 	for (const std::string& Did : Scene.Done) std::printf("does: %s\n", Did.c_str());
 	std::printf("the shot taken: %s, the wheel's notches %.0f, his pan %.0f %.0f, at the edge %.0f %.0f\n", S.bScreenTaken ? "yes" : "no", S.GeneralIn.Zoom, S.GeneralIn.PanRight, S.GeneralIn.PanAhead,
 		S.GeneralIn.EdgeRight, S.GeneralIn.EdgeAhead);
+
+	if (bRests) std::printf("his screen has stepped aside: %.2f, the pointer %s\n", S.Rest.Away(), Screen.OnCursorQuery(Geometry, FPointerEvent()).bNone ? "gone" : "there");
 
 	std::ofstream Out(Argv[3]);
 	Out << "size " << Size.X << ' ' << Size.Y << '\n';

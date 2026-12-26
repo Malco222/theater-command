@@ -319,14 +319,23 @@ namespace LandScape
 				return E;
 			}
 			/** The hill town's crest's share of its height at a place (C its distance from the crest, east-west stretched;
-			 * D outside the field): a flat top, steep sides falling some 500 m round, nothing at the field's edge. */
-			static double HillPart(double C, double D) { return Smooth(600.0, 120.0, C) * Smooth(100.0, 300.0, D); }
+			 * D outside the field): a flat top, a crag under the houses, then slopes that lie down as they fall, some 500 m round,
+			 * nothing at the field's edge. (26 December: one smooth swell from foot to top stood on the skyline as a dome.) */
+			static double HillPart(double C, double D)
+			{
+				const double Down = std::clamp((C - 150.0) / 450.0, 0.0, 1.0), Left = 1.0 - Down;
+				return (0.30 * Smooth(300.0, 150.0, C) + 0.70 * Left * std::sqrt(Left)) * Smooth(100.0, 300.0, D);
+			}
 			/** The distance from the hill town's crest as HillPart takes it: stretched east-west, and the face toward the
 			 * field steep (its foot at the band's outer edge, so the band below it is terraced as the valley's sides are). */
 			double CrestC(double X, double Y) const
 			{
 				const double DY = Y - HillY;
-				return std::hypot((X - HillX) / 1.7, DY < 0.0 ? DY / 0.62 : DY);
+				const double C = std::hypot((X - HillX) / 1.7, DY < 0.0 ? DY / 0.62 : DY);
+				if (C <= 150.0 || C >= 900.0) return C;
+				// (spurs run down from it and gullies between them, wider toward the foot)
+				const double Spur = 0.62 * Noise(X / 210.0, Y / 260.0, Seed ^ 0x6B7) + 0.26 * Noise(X / 84.0, Y / 100.0, Seed ^ 0x6B8);
+				return C + (C - 150.0) * std::clamp(0.10 + Spur, -0.40, 0.75);
 			}
 			/** The same with the hill town's crest. */
 			double Lift(double X, double Y, double D, double Side) const
@@ -835,7 +844,10 @@ namespace LandScape
 			Grown Grow(const Spot& S, double Pick) const override
 			{
 				if (S.Drawn == 9 || S.Drawn == 11 || S.Kind == KWater) return Grown{};
-				const LandField::Base Grass_ = ClutOf(CGrass), Stalk = ClutOf(CStalk), Stone = ClutOf(CStone), Shrub = ClutOf(CShrub), Clod = ClutOf(CClod);
+				const LandField::Base Grass_ = ClutOf(CGrass), Stalk = ClutOf(CStalk), Stone = ClutOf(CStone), Shrub = ClutOf(CShrub);
+				// (the wet winter's clods are whole furrow ridges with the rain between them, for ploughed earth alone: strewn one by one
+				// among grass, vines and olives they lay there as planks. There a stone or a tuft takes their place)
+				const LandField::Base Furrow = ClutOf(CClod), Clod = Wet > 0.6 ? Stone : Furrow;
 				if (S.Kind == KLane || S.Drawn == 7)
 				{
 					if (S.Lane < -0.7) return Of(Pick, 0.06, { { 0.8, Stone }, { 0.2, Clod } }); // (the road: a few stones)
@@ -865,10 +877,10 @@ namespace LandScape
 					return Of(Pick, 0.3, { { 0.6, Clod }, { 0.3, Grass_ }, { 0.1, Stone } });
 				case Grain:
 					if (Stage == 2) return Of(Pick, 1.0, { { 0.78, LandField::Base::Stubble }, { 0.08, Clod }, { 0.06, Grass_ }, { 0.04, Stalk }, { 0.04, Stone } }); // (the earth through the stubble in clods)
-					if (Stage == 3) return Of(Pick, 0.5, { { 0.8, Clod }, { 0.15, Stone }, { 0.05, Grass_ } });
+					if (Stage == 3) return Of(Pick, 0.5, { { 0.8, Furrow }, { 0.15, Stone }, { 0.05, Grass_ } });
 					if (Stage == 1) return Of(Pick, 0.9, { { 0.8, Grass_ }, { 0.15, Clod }, { 0.05, Stone } });
 					return Of(Pick, 1.0, { { 0.95, Grass_ }, { 0.05, Stone } }); // (the sown corn's shoots; the earth between them in the ground's own colour)
-				case Plough: return Of(Pick, Wet > 0.6 ? 0.7 : 0.5, { { 0.8, Clod }, { 0.15, Stone }, { 0.05, Grass_ } });
+				case Plough: return Of(Pick, Wet > 0.6 ? 0.7 : 0.5, { { 0.8, Furrow }, { 0.15, Stone }, { 0.05, Grass_ } });
 				case Olive:
 				case Almond:
 					if (Unit(Mix(S.Key ^ 0x01E1)) < (C == Almond ? 0.8 : 0.55)) return Of(Pick, 0.45, { { 0.6, Clod }, { 0.15, Stone }, { 0.25, Grass_ } });
@@ -977,6 +989,49 @@ namespace LandScape
 					P.Tint = Tint(E.R * L, E.G * L, E.B * L);
 					return true;
 				}
+				}
+			}
+
+			/** A low cushion of garrigue, knee high: a few bare woody stems, and over them its leaves on cards of the leaves'
+			 * picture (T_LandLeaves' first quarter), leaning out all round and closed over the top, dark at their feet. */
+			static void Cushion(LandField::BaseMesh& M, uint64_t Key)
+			{
+				M.Cards = LandField::Mesh();
+				Writer W(M.Near), Cards(M.Cards);
+				const double Turn = 2.0 * Pi * Unit(Hash(Key, 1));
+				for (int K = 0; K < 6; ++K)
+				{
+					const uint64_t H = Hash(Key, 2, static_cast<uint64_t>(K));
+					const double A = Turn + 2.0 * Pi * K / 6.0 + 0.7 * (Unit(H) - 0.5), Out = 0.1 + 0.08 * Unit(Hash(H, 1));
+					W.Blade(0.03 * std::cos(A), 0.03 * std::sin(A), 0.0, Out * std::cos(A), Out * std::sin(A), 0.16 + 0.07 * Unit(Hash(H, 2)), 0.014, Rgb(92, 78, 62), Rgb(118, 102, 82));
+				}
+				constexpr int Outer = 8, Many = 14;
+				for (int K = 0; K < Many; ++K)
+				{
+					// (eight leaning far out, six closing the top; no two of a size)
+					const uint64_t H = Hash(Key, 3, static_cast<uint64_t>(K));
+					const bool bTop = K >= Outer;
+					const double A = Turn + 2.0 * Pi * (bTop ? (K - Outer) / 6.0 + 0.09 : K / 8.0) + 0.6 * (Unit(H) - 0.5), C = std::cos(A), S = std::sin(A);
+					const double Out = bTop ? 0.35 + 0.3 * Unit(Hash(H, 1)) : 0.85 + 0.35 * Unit(Hash(H, 1)); // (off the upright, radians)
+					const double High = (bTop ? 0.34 : 0.38) * (0.86 + 0.28 * Unit(Hash(H, 2))), Half = 0.5 * High, Foot = bTop ? 0.02 : 0.05;
+					const double UX = std::sin(Out) * C, UY = std::sin(Out) * S, UZ = std::cos(Out);
+					const double Roll = 0.6 * (Unit(Hash(H, 3)) - 0.5), RX = -S * std::cos(Roll), RY = C * std::cos(Roll), RZ = std::sin(Roll);
+					const double L = 0.9 + 0.2 * Unit(Hash(H, 4));
+					const Tone Low = Varied(Rgb(116, 120, 84), L, 0.0), Top = Varied(Mixed(Rgb(166, 170, 124), Rgb(188, 184, 140), Unit(Hash(H, 5))), L, 0.0);
+					constexpr double E = 0.004;
+					uint32_t At[4];
+					for (int Q = 0; Q < 4; ++Q)
+					{
+						const double Side = Q == 0 || Q == 3 ? -1.0 : 1.0, Tall = Q < 2 ? 0.0 : 1.0;
+						const double PX = Foot * C + UX * High * Tall + RX * Half * Side, PY = Foot * S + UY * High * Tall + RY * Half * Side, PZ = 0.01 + UZ * High * Tall + RZ * Half * Side * Tall;
+						// (lit as one cushion: up, and out from its heart)
+						const double NX = 1.3 * PX, NY = 1.3 * PY, NZ = 0.6 + PZ, NL = std::sqrt(NX * NX + NY * NY + NZ * NZ);
+						At[Q] = Cards.Vert(PX, PY, std::max(0.0, PZ), NX / NL, NY / NL, NZ / NL, Tall > 0.5 ? Top : Low);
+						M.Cards.Uvs.push_back(static_cast<float>(Side < 0.0 ? E : 0.5 - E));
+						M.Cards.Uvs.push_back(static_cast<float>(Tall > 0.5 ? E : 0.5 - E));
+					}
+					Cards.Tri(At[0], At[1], At[2]);
+					Cards.Tri(At[0], At[2], At[3]);
 				}
 			}
 
@@ -1134,15 +1189,10 @@ namespace LandScape
 				}
 				case CShrub:
 				{
-					// garrigue: a low mound of small dark leaves, grey-green on top
-					for (int L = 0; L < 70; ++L)
-					{
-						const double Th = R.Range(0.0, 2.0 * Pi), U = R.Next();
-						const double Rad = 0.34 * std::sqrt(U), Z = 0.3 * std::sqrt(std::max(0.0, 1.0 - U)) + R.Range(0.0, 0.05);
-						const double X = Rad * std::cos(Th), Y = Rad * std::sin(Th), Dir = R.Range(0.0, 2.0 * Pi), Lit = R.Range(0.3, 1.0);
-						const Tone Lf = Mixed(Rgb(70, 84, 48), Rgb(124, 128, 94), Smooth(0.08, 0.36, Z) * Lit);
-						W.Blade(X, Y, Z - 0.03, X + 0.06 * std::cos(Dir), Y + 0.06 * std::sin(Dir), Z + 0.04, 0.06, Varied(Lf, 0.8, 0.0), Lf);
-					}
+					// garrigue: thyme, cistus and lentisk, a low cushion of small leaves on woody stems, grey green where the sun
+					// has it. Its leaves are cards of the leaves' picture (T_LandLeaves' small close-set ones), lit as one soft
+					// cushion; as seventy leaves of its own, each lit alone, it read as a heap of black paper (26 December)
+					Cushion(M, Seed ^ 0x6A221ull);
 					M.FarFrom = 55.0f;
 					M.Paint = 1;
 					break;
@@ -1281,6 +1331,11 @@ namespace LandScape
 				case KBoulder:
 				case KSangar:
 					Stands(0.5f, 0.5f, 0.85f, 0.0f, 200.0f);
+					if (K == KSangar && Fd.Tried("wallwork"))
+					{
+						DryStoneRing(M, 0x5A27, Rgb(196, 188, 166), Rgb(150, 142, 122)); // (grey hill limestone)
+						break;
+					}
 					if (K == KSangar && Fd.FieldRows()) Without(M, Rgb(0xD6, 0xBC, 0x8A));
 					break;
 				case KPole: M.FarFrom = 220.0f; break;
@@ -1332,9 +1387,27 @@ namespace LandScape
 						}
 						if (bLid) Face({ { X0, -Top, Z1 }, { X1, -Top, Z1 }, { X1, Top, Z1 }, { X0, Top, Z1 } }, 0.0, 0.0, 1.0, { High, High, High, High });
 					};
-					const Tone Lower = Rgb(118, 107, 86), Upper = Rgb(152, 139, 114);
-					Course(-3.03, 3.03, 0.0, 0.4, 0.46, 0.411, Varied(Lower, 0.9, 0.0), Lower, false);
-					Course(-3.03, 3.03, 0.4, 0.98, 0.411, 0.34, Varied(Upper, 0.94, 0.0), Upper, false);
+					// (each course laid stone beside stone, no two of one color or one length, the gaps' dark in what they say: one
+					// smooth face there read as a band of orange paint for the twenty metres behind the last real stones)
+					const Tone Lower = Rgb(110, 100, 82), Upper = Rgb(138, 127, 106);
+					static const double Heads[4] = { 0.0, 0.4, 0.7, 0.98 }, Half[4] = { 0.46, 0.411, 0.375, 0.34 };
+					for (int C = 0; C < 3; ++C)
+					{
+						const uint64_t Row = Hash(0x3D11, static_cast<uint64_t>(C));
+						double X = -3.03;
+						for (int P = 0; X < 3.02; ++P)
+						{
+							const uint64_t H = Hash(Row, static_cast<uint64_t>(P));
+							double To = X + (C == 0 ? 0.62 : 0.46) * (0.7 + 0.7 * Unit(H));
+							if (To > 2.75) To = 3.03;
+							const Tone Own = Wearing(Varied(C == 0 ? Lower : Upper, 0.74 + 0.5 * Unit(Hash(H, 1)), 0.1 * (Unit(Hash(H, 2)) - 0.62)), Fd.Tried("wallwork") ? LandField::OfFieldstone : LandField::OfNone);
+							const double Out = 0.022 * (Unit(Hash(H, 3)) - 0.5);
+							for (int S = -1; S <= 1; S += 2)
+								Face({ { X, S * (Half[C] + Out), Heads[C] }, { To, S * (Half[C] + Out), Heads[C] }, { To, S * (Half[C + 1] + Out), Heads[C + 1] }, { X, S * (Half[C + 1] + Out), Heads[C + 1] } }, 0.0, S * 0.993, 0.118, { Varied(Own, 0.72, 0.0), Varied(Own, 0.72, 0.0), Own, Own });
+							X = To;
+						}
+						for (int E = -1; E <= 1; E += 2) Face({ { E * 3.03, -Half[C], Heads[C] }, { E * 3.03, Half[C], Heads[C] }, { E * 3.03, Half[C + 1], Heads[C + 1] }, { E * 3.03, -Half[C + 1], Heads[C + 1] } }, E, 0.0, 0.0, { Lower, Lower, Upper, Upper });
+					}
 					static const double Ends[5] = { -3.03, -1.58, -0.12, 1.41, 3.03 }, Caps[4] = { 1.12, 1.21, 1.06, 1.17 }, Lits[4] = { 1.0, 0.93, 1.04, 0.96 };
 					for (int P = 0; P < 4; ++P) Course(Ends[P], Ends[P + 1], 0.98, Caps[P], 0.34, 0.29, Varied(Cap, 0.9 * Lits[P], 0.0), Varied(Cap, Lits[P], 0.0), true);
 					// (near, each stone's faces that look up lifted toward the cap's pale, the more the more they look up, so

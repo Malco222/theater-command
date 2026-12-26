@@ -738,7 +738,7 @@ int main(int Argc, char** Argv)
 			Check(FieldNotes::CountWords(New.Notes[K].Text) <= 30, New.Notes[K].Id + " with the new controls: 30 words at most (" + std::to_string(FieldNotes::CountWords(New.Notes[K].Text)) + ")");
 			Changed += New.Notes[K].Text != W.Notes[K].Text ? 1 : 0;
 		}
-		Check(Changed == 3 && New.Closing.Text != W.Closing.Text && FieldNotes::CountWords(New.Closing.Text) <= 30, "the view's, the pace's, the bar's and the closing note have new words (" + std::to_string(Changed) + ")");
+		Check(Changed == 4 && New.Closing.Text != W.Closing.Text && FieldNotes::CountWords(New.Closing.Text) <= 30, "the view's, the pace's, the units in hand's, the bar's and the closing note have new words (" + std::to_string(Changed) + ")");
 		Check(New.Notes[2].Text.find("minus and plus") != std::string::npos && New.Notes[2].Text.find("1, 2 and 3") == std::string::npos, "the pace is taught on the keys it is on");
 		FieldNotes::Words One;
 		Check(FieldNotes::ReadWords(Text, One, Why, { "clearhud" }) && One.Notes[2].Text == W.Notes[2].Text && One.Notes[6].Text == New.Notes[6].Text, "one control on: only its own notes change");

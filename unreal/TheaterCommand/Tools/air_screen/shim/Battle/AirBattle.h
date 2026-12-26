@@ -23,6 +23,7 @@ public:
 		Cloth.Name = "flag:" + ShimNarrow(Tag.S);
 		return &Cloth;
 	}
+	void HandMoved() {} // (the row flyRoam: his hand is on it; nothing roams in a still picture)
 	void Orbit(const FVector2D& By) { Done.push_back("orbit " + std::to_string(By.X) + " " + std::to_string(By.Y)); }
 	void Zoom(float Steps) { Done.push_back("zoom " + std::to_string(Steps)); }
 	void PickAt(const FVector2D&, bool bAdd) { Done.push_back(bAdd ? "pick and add" : "pick"); }
@@ -33,7 +34,13 @@ public:
 	static bool ClearHudOn() { return ShimClearHud; }
 	bool FirstWordOffered() const; // (air_screen_look.cpp, as the game's)
 	void GiveFirstWord();
+	void TakeSquadrons(const std::vector<int>& Ids, bool bAdd);
+	static bool WingCardsOn();
 	void TakeSquadron(int32 Id, bool bAdd) { Done.push_back((bAdd ? "take and add " : "take ") + std::to_string(Id)); }
+	static bool AllFightersOn();
+	void TakeFighters(); // (air_screen_look.cpp, as the game's)
+	static bool NextMomentOn();
+	void NextMoment();
 	void LetGoOfHand() { Done.push_back("let go of the hand"); }
 	void RideSquadron(int32 Id) { Done.push_back("ride " + std::to_string(Id)); }
 	void LockSquadron() { Done.push_back("lock"); }

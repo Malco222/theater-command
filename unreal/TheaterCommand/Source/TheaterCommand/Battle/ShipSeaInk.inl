@@ -109,6 +109,11 @@ struct ShipSeaFns
 		// (the light comes in over her deck's edge as steeply as the sun stands, aslant where the sun is ahead or astern)
 		float Clears = High - Deck - Inboard * Up / max(abs(Sun.y), 0.30f);
 		float Open = bHull ? 1.0f : max(Ease(-0.6f, 1.6f, Clears), Ease(1.4f, 0.4f, Inboard));
+		// (none of it clears her deck's edge there)
+		if (Open <= 0.0f)
+		{
+			return 0.0f;
+		}
 		// (where on the water it came from: the web is the water's, so it climbs her side drawn out along the sun's own way)
 		float Way = High / Up;
 		float X = At.x + Sun.x * Way;
@@ -132,12 +137,21 @@ struct ShipSeaFns
 	{
 		bool bHull = Kind > 0.5f && (Kind < 1.5f || (Kind > 4.5f && Kind < 6.5f));
 		float Fore = saturate(At.x / max(HalfLong, 1.0f));
-		float Side = At.y > 0.0f ? 40.0f : 0.0f;
-		float Laps = 0.62f * Noise(At.x / 7.3f + 0.05f * Now, Side, 21.0f) + 0.50f * Noise(At.x / 1.9f - 0.10f * Now, Side, 22.0f) + 0.34f * Noise(At.x / 0.43f, Side + 0.12f * Now, 23.0f);
-		float Edge = (0.72f + 0.95f * Laps) * lerp(0.6f, 1.0f, saturate((HalfLong - 45.0f) / 60.0f)) + 2.2f * Fore * Fore * Fore * (0.5f + Laps);
+		float Low = lerp(0.6f, 1.0f, saturate((HalfLong - 45.0f) / 60.0f));
 		// (a wet film that thins out upward over two hands' breadth, not a line)
 		float Film = max(0.22f, 1.5f * Fine);
-		return bHull ? Ease(Edge + Film, Edge - 1.6f * Film, At.z) : 0.0f;
+		// (no wet stands over this: Laps below comes to 0.62 + 0.50 + 0.34 = 1.46 at the most, and Edge to this with it; a centimetre
+		// more, for the rounding. Whoever changes those three numbers, the 0.72, the 0.95, the 0.5 or the 2.2 changes them here too:
+		// Tools/ship_plate/same_sea.sh says if it was forgotten. Asked before the laps, since they are most of what this costs and
+		// all but the lowest part of a ship is dry)
+		if (!bHull || At.z >= (0.72f + 0.95f * 1.46f) * Low + 2.2f * Fore * Fore * Fore * (0.5f + 1.46f) + Film + 0.01f)
+		{
+			return 0.0f;
+		}
+		float Side = At.y > 0.0f ? 40.0f : 0.0f;
+		float Laps = 0.62f * Noise(At.x / 7.3f + 0.05f * Now, Side, 21.0f) + 0.50f * Noise(At.x / 1.9f - 0.10f * Now, Side, 22.0f) + 0.34f * Noise(At.x / 0.43f, Side + 0.12f * Now, 23.0f);
+		float Edge = (0.72f + 0.95f * Laps) * Low + 2.2f * Fore * Fore * Fore * (0.5f + Laps);
+		return Ease(Edge + Film, Edge - 1.6f * Film, At.z);
 	}
 
 	/** Her paint as the water leaves it. Finish: x roughness, y specular, changed with it. */

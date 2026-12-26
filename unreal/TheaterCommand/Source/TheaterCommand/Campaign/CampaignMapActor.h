@@ -7,16 +7,25 @@
 #include "Campaign/CampaignMapData.h"
 #include "Campaign/CampaignGround.h"
 #include "Campaign/CampaignTerrain.h"
+#include "Campaign/PaintPatches.h" // (speed, only the provinces that changed: tc.Speed.PaintPatches)
 #include "Campaign/CampaignView.h"
 #include "Campaign/CampaignMiniatures.h"
 #include "Campaign/CampaignTextures.h"
+#include "Campaign/PlainLand.h"
 #include "Campaign/PortLife.h"
 #include "Campaign/StreetLife.h"
 #include "Effects/BattleEffects.h"
 #include "CampaignMapActor.generated.h"
 
+class UPointLightComponent;
 class UProceduralMeshComponent;
+struct FMapEar;
 struct FStreamableHandle;
+namespace MapAir
+{
+	struct Around;
+	struct Rules;
+}
 class USceneCaptureComponent2D;
 class UTextureRenderTarget2D;
 class UTextRenderComponent;
@@ -30,6 +39,14 @@ struct FSeasonTurnTable; // (release 2, the season turns: Campaign/CampaignSeaso
 class UTexture2D;
 struct FCampaignMeshBuffers;
 struct FTrueSquare; // (release 2, the land as it lies: Campaign/CampaignTrueWoods.h)
+struct FTheaterTroopPlan; // (release 2, armies in the field: Campaign/CampaignTrueArmies.cpp)
+struct FTrueRaid; // (release 2, raids as a war film shows them: Campaign/CampaignRaids.h)
+struct FRaidBrush;
+struct FTheaterFight; // (release 2, attacks seen on the map: Campaign/CampaignFights.h)
+struct FMapFightAsk;
+struct FTroopsLent;
+namespace TheaterMapArmies { enum class EWhat : uint8_t; struct FRoad; } // (Campaign/MapArmies.h)
+struct FMiniatureMesh;
 namespace CardGround { struct Sheet; } // (release 2, what a machine on a unit's card stands before: Battle/CardGround.h)
 
 /**
@@ -137,7 +154,7 @@ public:
 	 * more frames than it did, and a picture is of the woods as they stand when it is done. And while airfields in
 	 * reach are still owed their parked aircraft, tc.Speed.ParkedSpread.)
 	 */
-	bool AreFineSheetsComing() const { return bFineSheetsComing || bLandTilesComing || bSquaresComing || FogAsideBuilding.IsValid() || SkyAsideBuilding.IsValid() || TreesDue.Num() > 0 || bParkedComing; }
+	bool AreFineSheetsComing() const { return bFineSheetsComing || bLandTilesComing || bSquaresComing || FogAsideBuilding.IsValid() || SkyAsideBuilding.IsValid() || TreesDue.Num() > 0 || bTroopsComing || bParkedComing; }
 	/** (Speed: tc.Speed.SkyAside.) Whether a changed sky is still being worked out on another thread, or waits to be laid: a step of a step run waits for it, as a picture does. */
 	bool IsSkyComing() const { return SkyAsideBuilding.IsValid(); }
 	/** (tc.Speed.SkyAside) Waits for a sky being worked out on another thread and lays it: the last of a war's laying, so
@@ -162,6 +179,11 @@ public:
 	void ShowArmies(const FCampaignView& View, const TArray<FCorpsMove>& Marches, const FVector* CarriedFrom = nullptr);
 	/** (tc.Speed.ModelWarm) Queues the model files this view's nations could ask for, to be read on a thread of their own. */
 	void WarmModels(const FCampaignView& View);
+	/**
+	 * (tc.Speed.PiecesTogether) As a war's laying begins: the model files its armies, fleets and agents are about to be built
+	 * from, read at once on a few threads while the land and the towns are laid. Nothing with the switch at 0.
+	 */
+	void ReadPieces(const FCampaignView& View);
 
 	/** The piece a line from Origin along Direction passes through, nearest first. */
 	AArmyPiece* PieceAtRay(const FVector& Origin, const FVector& Direction, double* OutDistance = nullptr, const AArmyPiece* PassOver = nullptr) const;
@@ -292,6 +314,18 @@ public:
 	void ShowMud(const TArray<int32>& Regions);
 	/** The fog of war: ground the player has no eyes on lies under a shadow, on the table and on the small map. */
 	void ShowShroud(const TArray<int32>& Unseen, const TArray<int32>& Glimpsed = TArray<int32>());
+	/**
+	 * (Waste, 26 December 2026: tc.Speed.RestSpread.) The rest of the table comes in parts, a few a frame, and what one
+	 * part changes and a later one lays is left to the later one. The rivers: a month's end painted all of the world's
+	 * twice, 23 to 39 ms each on the Mac, for the season's ice and again where the haze moved; now both only note it, and
+	 * LayRiverInksOwed, the part after the haze, paints them once, for the ice, the haze and the hour as they then are.
+	 * The factories beside the towns: a count or a wreck that changed had them stood again in the next frame, with every
+	 * province's works; in one frame ShowBuildings came first, and between two parts they wait for it.
+	 */
+	void LayInParts(bool bParts);
+	void LayRiverInksOwed();
+	/** (tc.Speed.RestSpread) Whether the borders put off by SetHolders are drawn as this frame's UpdateForCamera comes. */
+	bool DrawsBordersNow() const;
 	/** Rings in gold the capitals of fallen countries that the player would set free by taking them. */
 	void ShowFreeCapitals(const TArray<int32>& Capitals);
 	/** Rings the seas a fleet in hand can sail to, the one the pointer is over more brightly, and the fleet itself. None clears them. */
@@ -310,6 +344,9 @@ public:
 	/** Called as the camera moves: decides which lettering is worth showing and turns the standards to face the viewer. */
 	void UpdateForCamera(float CameraDistance, float CameraYaw, const FVector& CameraFocus);
 
+	/** (Release 2, row mapair: Campaign/CampaignMapAir.cpp.) What would be heard from where the camera looks: a little of the ground round it and one kind of thing on it are looked at each frame, and noted in Ear. */
+	void HearAround(const FVector& Focus, float CameraDistance, const MapAir::Rules& R, FMapEar& Ear, MapAir::Around& Out) const;
+
 	/** One shared material per colour, so a hundred pieces of one nation cost one material. */
 	UMaterialInstanceDynamic* GetSolidMaterial(const FLinearColor& Color, float Roughness, float Metallic, float Glow = 0.0f);
 
@@ -323,7 +360,8 @@ public:
 	/** The paint the pieces are moulded in: each point of a piece carries its own colour. */
 	UMaterialInterface* GetPieceMaterial() const { return PieceMaterial; }
 	/** The foam of a ship's wake: see-through, breaking into streaks that drift astern, and dimmed with the sea by night. */
-	UMaterialInterface* GetWakeMaterial() const { return WakeInk; }
+	/** The foam of ships' wakes: torn out of the true sea's own where that is asked for (tc.Map.TrueShips), else M_Wake's. */
+	UMaterialInterface* GetWakeMaterial() const { return bLaceWakes ? LaceWakeInk : WakeInk; }
 
 	/** Half the size of the map in world units, for keeping the camera over the table. */
 	FVector2D GetWorldHalfExtent() const;
@@ -430,6 +468,25 @@ private:
 
 public:
 	/**
+	 * (Release 2, tc.Map.TrueRaid; Campaign/MapRaid.h, CampaignRaids.h, CampaignRaids.cpp.) A raid as a war film shows
+	 * it: a formation of bombers, each on its own, whose bombs are seen to fall and burst.
+	 */
+	static bool TrueRaidAsked();
+	/**
+	 * (Release 2, tc.Map.TrueFight; Campaign/MapFight.h, CampaignFights.h, CampaignFights.cpp.) An attack sent in from the
+	 * map, as a war film shows it: his army goes at theirs, shells burst, tanks burn. StageFight sets one out where its
+	 * result is known, and says false where there is nothing to be seen (the old smoke, then); the result is told when
+	 * IsFightDecided says so, or sooner. FightSeen: the ground of the one not yet told, for the eye, and how wide it is.
+	 */
+	static bool TrueFightAsked();
+	bool StageFight(const FMapFightAsk& Ask);
+	bool IsFightDecided() const;
+	bool IsFightBegun() const; // its figures are there and it is being fought
+	static bool AreFightsStopped(); // ("-TheaterFightHeld=2.6": for a picture or a timing every fight stands still at that second, and is never decided)
+	bool FightSeen(FVector& OutMiddle, double& OutWide) const;
+	/** Every fight and barrage is off the table at once: another war is laid out. */
+	void EndFights();
+	/**
 	 * A province crowded with the flags of one side (two armies or more) shows one flag, the player's own if it is there, with a count
 	 * of the others beside it; pointed at or picked, it fans them all out. This gives, for each province that is
 	 * folded up, the piece that is shown and how many are put away behind it.
@@ -445,6 +502,15 @@ public:
 	 * bases and guns. A camp is laid again only when what it is laid from has changed (CampaignCamps.cpp).
 	 */
 	void BuildCamps();
+
+	/**
+	 * (Release 2, tc.Map.TrueArmies: Campaign/CampaignTrueArmies.cpp and Campaign/MapArmies.h.) What the troops of every
+	 * army are to be laid from as the armies stand now; those for which that has changed are laid again, some at once and
+	 * the rest a few milliseconds a frame, the nearest to the eye's point first. Nothing with the switch off.
+	 */
+	void BuildTroops();
+	/** How far round one of a province's kept places its trees are cut back, on the map: more round the first, where its army stands in the field. */
+	static double ArmyClearing(int32 Which);
 
 	/** The models set out for inspection ("-TheaterParade=Kiev"): whether there are any, and where one stands on the map (or the middle of them all). */
 	bool HasParade() const { return ParadeSpots.Num() > 0; }
@@ -601,6 +667,10 @@ public:
 			return;
 		}
 		bAwayForBattle = bAway;
+		if (bAway)
+		{
+			EndFights(); // (release 2, tc.Map.TrueFight)
+		}
 		if (!bAway)
 		{
 			const bool bWere = bPiecesShown;
@@ -735,6 +805,7 @@ public:
 
 private:
 	void LoadMaterials();
+	void MakeRiversTurn(); // (tc.Speed.MapRuns)
 	void PaintGround();
 	/** One sheet of land: a grid of heights with its own paint, drawn as tiles that are finer near the eye. */
 	struct FLandSheet
@@ -807,7 +878,7 @@ private:
 		TMap<FName, CampaignTextures::FLevels> Ahead; // (speed) its pictures with their smaller copies, made on the thread that modelled it
 		TSet<int32> FogFor; // (speed) the haze its fog picture among them was made for
 		int32 DressStage = 0; // (speed: tc.Speed.DressSteps) how far DressFineSheet has gone with it
-		FBox2D HoldersChanged = FBox2D(ForceInit); // (speed: tc.Speed.HoldersLock) ground that changed hands while it was being modelled, painted again before it is dressed
+		PaintPatches::FGround HoldersChanged; // (speed: tc.Speed.HoldersLock) ground that changed hands while it was being modelled, painted again before it is dressed
 		// (Speed: tc.Speed.SheetShelf.) Stood down, and kept: its tiles and its water are taken off the table and the
 		// coarse sheet lies there again, as when a sheet is dropped, but its heights, its paint, its pictures and its
 		// place among the sheets are kept (so the haze, the seasons and ground changing hands still reach it), and it
@@ -892,6 +963,9 @@ private:
 	/** How many turns of the world east (or, negative, west) of where it is kept a thing at X is drawn, to be nearest the eye. */
 	int32 TurnFor(double X, double EyeX) const;
 	float SurfNow = 0.45f; // how strong the line at the water's edge is at this hour
+	float SurfFromHere = 1.0f; // and how much of that is drawn from the eye's height (1 but for tc.Map.TrueSea)
+	bool bTrueSea = false; // (release 2, tc.Map.TrueSea: the sea is drawn with M_SeaTrue)
+	float TrueSeaMoon = -1.0f; // (and the moonlight its colours were last mixed for)
 	UPROPERTY(Transient)
 	TObjectPtr<UProceduralMeshComponent> WorldSeaTwin; // the same sea again, a turn of the world to the side the eye is on
 	void PrepareLand();
@@ -917,7 +991,14 @@ private:
 	/** How much of the ground at a place is land, anywhere in the world: 0 open sea, 0.5 the shoreline, 1 well inland. */
 	float CoverAt(double X, double Y) const;
 	/** Ground beyond the map's own box that has changed hands is painted again on the world's sheets (or on Only, alone). */
-	void RepaintBeyond(const FBox2D& Changed, FFineSheet* Only = nullptr);
+	void RepaintBeyond(const PaintPatches::FGround& Changed, FFineSheet* Only = nullptr);
+	/**
+	 * (Speed, tc.Speed.PaintPatches.) The boxes of the map's own sheet in which this ground is painted again, Reach map units
+	 * round it: one box round all of it, as before; or with the switch at 1 its provinces' own (Campaign/PaintPatches.h).
+	 */
+	TArray<FIntRect> PaintBoxes(const PaintPatches::FGround& Ground, double Reach) const;
+	/** (tc.Speed.PaintPatches.) The same ground with the provinces whose siege is laid otherwise now than it was in Were. */
+	void AddSiegesMoved(const TArray<FCampaignGround::FSiege>& Were, PaintPatches::FGround& Ground) const;
 	/** The staff's paper over ground beyond the map's own box that nobody of the player's can see. */
 	void FogBeyond();
 	// A setting of the land's or the sea's paint goes to every sheet's copy of it.
@@ -1113,8 +1194,8 @@ private:
 		FVector2D From = FVector2D::ZeroVector, To = FVector2D::ZeroVector; // its two ends, on the banks
 	};
 	TArray<FDrawnBridge> DrawnBridges;
-	/** Seats the rules' crossings on the rivers as they are laid, and finds where else a track runs over water. A track may be bent a little for it. */
-	void SeatBridges();
+	/** Seats the rules' crossings on the rivers as they are laid, and finds where else a track runs over water. A track may be bent a little for it. (tc.Speed.LandQuick, bNearOnly: each track held only against the rivers in its reach; the bridges are the same.) */
+	void SeatBridges(bool bNearOnly = false);
 	/** Builds those with a track; one that is blown has lost its middle. */
 	void StandBridges(FMiniatureMesh& Model) const;
 	// ---- (end release 2) ----
@@ -1276,8 +1357,73 @@ private:
 		int32 LitMachines = 0;
 		int32 LitShown = INDEX_NONE;
 		TObjectPtr<UMaterialInstanceDynamic> LitInk;
+		TSharedPtr<FTrueRaid> True; // (release 2, tc.Map.TrueRaid: it is flown machine by machine, by CampaignRaids.cpp, and the models above are not made)
 	};
 	TArray<FFlight> Flights;
+	/** The two ends of a raid as it is flown: its airfield in the turn of the world nearest the eye, and its target in the turn nearest the airfield. */
+	void RaidEnds(const FSortie& Sortie, FVector2D& OutField, FVector2D& OutAimed) const;
+	/**
+	 * (Brian, 26 December 2026: "Have the defense fighters come from the airfield around the city not the city center", "And return to
+	 * the air field too".) Where on the map the fighters that meet a raid take off and land: the airfield the rules name; where they
+	 * name none, the town's own, else the nearest their country holds, else the open ground where the town's would lie. False over the sea.
+	 */
+	bool MeetersField(const FSortie& Sortie, const FVector2D& Aimed, FVector2D& OutField) const;
+	void BeginTrueRaid(FFlight& Flight);
+	/** Moves every machine to where it is at this share of the raid, and says for the rest of the map where the leader is. */
+	void FlyTrueRaid(FFlight& Flight, double Share, const FVector& Field0, const FVector& Aim);
+	/** Takes its machines off the table, and leaves its fires burning (RaidHits). */
+	void EndTrueRaid(FFlight& Flight);
+	/** Where its bombers are now: those still flying; or, Steady, one place for each of all it set out with, the same bomber always at the same number. */
+	int32 RaidMachines(const FFlight& Flight, TArray<FVector>& Out, bool bSteady = false) const;
+	/** Lights the bomber nearest a place as a searchlight does; none at no light. */
+	void HoldInBeam(FFlight& Flight, const FVector& Held, float Light);
+	/** Where a burst of flak fired at it so many seconds ago went off, and of what size. One now throws the machine beside it over a little. */
+	void FireAtTrueRaid(FFlight& Flight, FRandomStream& Chance, double Ago, FVector& OutAt, double& OutWings);
+	/** One of its seven guns (0 to 3 the fighters', 4 to 6 the bombers' gunners): where it is and what it fires at. */
+	bool RaidGunfire(const FFlight& Flight, int32 Gun, FVector& OutMuzzle, FVector& OutMark) const;
+	void DrawTrueRaids(const FRaidBrush& Brush);
+	/** The fire of the guns round the towns under a raid, by day and by night: flash, blast, dust and the shell going up (CampaignFlak.cpp; tc.Look.FlakRing). */
+	void DrawFlakFire(const FRaidBrush& Brush);
+	/** What a raid lights by night (CampaignRaidNight.cpp): real lamps in its fires, its bombs' flashes and its flares, the flares themselves and the light guns' tracer. Nothing by day. */
+	void LightTrueRaids(const FRaidBrush& Brush);
+	void PutOutRaidLamps();
+	// ---- (Release 2, tc.Map.TrueFight: Campaign/CampaignFights.cpp.) The attacks that are being seen, and the places under shells.
+	TArray<TSharedPtr<FTheaterFight>> Fights;
+	int32 FightsStaged = 0;
+	FTheaterFight* HeldFight() const; // the one whose result has not been told yet
+	/** The way over land from one flag to another, round the towns; and how bad the worst of it is (0 open ground). */
+	double FightWay(const FVector2D& From, const FVector2D& To, TheaterMapArmies::FRoad& OutRoad) const;
+	/** Shells on a place where nobody is seen to go forward. */
+	bool StageBarrage(int32 RegionId, const FVector& Where);
+	/** The map is being shown the result: those who took the ground march on from where the fight has them. */
+	void TellFights(TMap<int32, FVector>& Before, TMap<int32, double>& FacedBefore, TSet<int32>& OutFromFight);
+	/** Those who have been seen to be beaten, and stand elsewhere in this war, are sent there from where they fought. */
+	void RetreatFromFights(const FCampaignView& View, TArray<FCorpsMove>& Marches);
+	void MakeFight(FTheaterFight& Now);
+	void MoveFight(FTheaterFight& Now, double Time);
+	/** What was wrecked just where an army comes to stand afterwards is cleared away, and the fires there are put out. */
+	void SweepFight(FTheaterFight& Now, double Time);
+	void CharFigure(FTheaterFight& Now, int32 Which);
+	/** Each frame, before the smoke: the figures of every fight are made and moved. */
+	void UpdateFights();
+	/** And in the smoke: shells, fires, guns, tracer and dust. */
+	void DrawFights(const FRaidBrush& Brush);
+	void DropFight(FTheaterFight& Gone);
+	void SoundFight(FTheaterFight& Now, double Time);
+	TArray<TWeakObjectPtr<UPointLightComponent>> RaidLamps;
+	TMap<int32, float> TownsLamped; // how much of a town's firelight its raid's real lamps give, 0 to 1: the painted pool of light gives the rest
+	int32 RaidsFlown = 0, RaidModelsLeft = 0; // (how many more of their models may be made in this frame)
+	double RaidHeardAt = -100.0;
+	/** Where the bombs of raids that have gone home struck: what they lit burns on, and thins away. */
+	struct FRaidHit
+	{
+		FVector At = FVector::ZeroVector;
+		double When = 0.0, Size = 1.0;
+		uint32 Own = 0;
+		int32 Town = INDEX_NONE;
+		bool bFire = false, bSea = false;
+	};
+	TArray<FRaidHit> RaidHits;
 	/**
 	 * (Brian, 18 November 2026: "i want tracer fire shown as well. 1 out of every 5 bullets with yellow".) A tracer
 	 * round in flight over a raid: where it left its gun and when, and how it flies. It flies straight and burns out.
@@ -1287,6 +1433,7 @@ private:
 		FVector From = FVector::ZeroVector;
 		FVector Velocity = FVector::ZeroVector;
 		double Born = 0.0;
+		bool bFine = false; // (tc.Map.TrueRaid: drawn thinner, for machines of a truer size)
 	};
 	TArray<FTracerRound> TracerRounds;
 	void UpdateSorties();
@@ -1318,6 +1465,67 @@ private:
 	TArray<FString> CampHolders; // who holds each province, as the armies were last laid out
 	TArray<FString> CampWars; // every pair of nations at war, two by two, as then
 	TArray<FBox2D> CampRiverBoxes; // the box each river runs in, so that a camp looks only at rivers near it
+	// ---- (Release 2, tc.Map.TrueArmies: Campaign/CampaignTrueArmies.cpp.) ----
+	/** Where the troops of an army stand and how large they may be drawn there, by who they are, their enemy and the ground. */
+	void PlanTroops(const AArmyPiece* Piece, FTheaterTroopPlan& Plan) const;
+	/** Whether a place on the map is land with no town on it, by the map's own provinces, which no finer ground changes: an army does not move because the eye comes near. FieldRoom: how much of the ground round a place is, out to so far on the map: 0 to 1. */
+	bool IsInField(const FVector2D& Place) const;
+	double FieldRoom(const FVector2D& Middle, double Out) const;
+	/** How the ground lies round a place where an army stands, as one number; nought on Europe's own map, whose ground never changes. */
+	double GroundOfTroops(const FVector2D& Middle) const;
+	/** Moves those of an army who would stand in a river to its nearer bank: they are clear of it near the eye and as large as they are ever drawn. */
+	void KeepTroopsDry(FTheaterTroopPlan& Plan) const;
+	mutable TArray<FBox2D> TroopRiverBoxes; // the box each river's ribbon runs in, found once: an army looks only at the rivers near it
+	/** Its things, and what tells of its supply and its rest, at so many times their size, counted from the flag's foot. DressTroops returns where its fire burns, at their life size. */
+	void StandThings(const FTheaterTroopPlan& Plan, double Growth, bool bFine, FMiniatureMesh& Into) const;
+	FVector DressTroops(const FTheaterTroopPlan& Plan, double Growth, bool bFine, FMiniatureMesh& Into) const;
+	/** A gun of this army's, in the world, with so many of its crew: for its gun line and the pits of its camp. Bearing in degrees from the world's X toward its Y; Metre as many of the world's units as one of its metres is drawn. And one of its lorries. */
+	void StandGun(const AArmyPiece* Piece, const FVector2D& Place, double Bearing, double Metre, int32 Crew, uint32 Seed, FMiniatureMesh& Into) const;
+	void StandLorry(const AArmyPiece* Piece, const FVector2D& Place, double Bearing, double Metre, uint32 Seed, FMiniatureMesh& Into) const;
+	void LayTroops(AArmyPiece* Piece, bool bFine);
+	/** Each frame: every army's troops as this eye sees them, and for so many seconds the laying of those that are due. */
+	void KeepTroops(double CameraDistance, const FVector& CameraFocus, double Seconds);
+	/**
+	 * An army marches: along the road through these corners (the first where its flag stood, the last where it goes), its
+	 * vehicles and men each a model of his own where the eye is by. FromBearing: the way it faced. bFlagToo: its flag
+	 * goes with it, else the flag is there already. bThenGone: the piece is taken off once they are in. False, and
+	 * nothing done, where there is nothing to see of it.
+	 */
+	bool MarchTroops(AArmyPiece* Piece, const TArray<FVector>& Corners, double FromBearing, bool bFlagToo, bool bThenGone);
+	TArray<TWeakObjectPtr<AArmyPiece>> TroopsSent; // the pieces sent to join an army, while they are on the road
+	// (Lent to the fights seen on the map: an army's troops as they stand, or those of some of its corps; troops for units that
+	// are nowhere to be seen; and one of them by himself, his foot at nothing, his front toward -X, in metres.)
+	bool LendTroops(const AArmyPiece* Piece, const TArray<int32>& Corps, FTroopsLent& Out) const;
+	/** What stands round their flag that does not go forward with them (tents, crates, their lorry), at life size; false where there is none of it. */
+	bool LendCamp(const AArmyPiece* Piece, bool bFine, FMiniatureMesh& Into, FVector& OutFoot, double& OutMost) const;
+	void MusterTroops(const TArray<FBattleUnit>& Units, double Metre, uint32 Seed, FTroopsLent& Out) const;
+	void StampTrooper(TheaterMapArmies::EWhat What, const FString& Tag, bool bOnSnow, bool bFine, double Size, uint32 Seed, FMiniatureMesh& Into) const;
+	bool bTroopsComing = false; // armies in reach are still owed their troops: a picture waits
+	/**
+	 * (Speed, 25 December 2026: tc.Speed.PiecesSpread, Campaign/CampaignPiecesSpread.cpp.) Whether a piece standing at a
+	 * place is in the picture, or as near its edge as a piece is large. True also where there is no camera to ask.
+	 */
+	bool IsPieceSeen(const FVector& Stands) const;
+	/** Before a piece is told what it stands for: it may wait with its new model where the switch is on and nobody can see it, neither where it stands nor where it goes. */
+	void LetPieceWait(AArmyPiece* Piece, const FVector& Goes);
+	/** (tc.Map.TrueShips: Campaign/CampaignTrueShipsMap.cpp.) The files of every ship of this war's fleets that are seen, begun to be
+	 * read as the war is laid; and each frame, once they are, the fleets that still show the plain ships made again, one a frame. */
+	void AskTrueShips(const FCampaignView& View);
+	/** (tc.Map.TrueShips.) Which foam the wakes made from here on are of: the torn one goes with the true ships, on the sea of tc.Map.TrueSea with tc.Map.ShipRide. */
+	void ChooseWakes();
+	void DressFleets();
+	TArray<FString> TrueShipsAsked;
+	bool bFleetsUndressed = false, bTrueShipsWere = false;
+	/** Every army, fleet and air fleet on the table, and those on their way to join one that still owe their model (false: they do not stay). */
+	void EachPiece(TFunctionRef<void(AArmyPiece*, bool)> Do) const;
+	/** Each frame, before the table reads its pieces: the models still owed, in sight at once and the others a few ms, the nearest first. */
+	void KeepPieces();
+	/** Last thing in a frame, when everything has moved and the camera stands where the picture is taken from: nothing in sight still owes its model. */
+	void MakePiecesSeen(UWorld* Ticked, ELevelTick Kind, float DeltaSeconds);
+	FDelegateHandle BeforePicture;
+	bool bPiecesOwed = false;
+	double PiecesCredit = 0.0; // the ms the frames so far have left for the pieces nobody sees
+	TArray<TWeakObjectPtr<AArmyPiece>> SentUnmade; // pieces sent to join an army that were out of sight as they set out
 	/**
 	 * (Brian, 16 November 2026: "if the air raid is at night have search lights shown from the cities"; ruling 107
 	 * (f); the art director's brief.) The searchlights of every place under raid by night: lamps on the ground round
@@ -1472,6 +1680,11 @@ private:
 	TArray<TPair<int32, bool>> CutLamps; // the province, and whether the sign is the hollow one
 	UPROPERTY()
 	TObjectPtr<UProceduralMeshComponent> BeamMesh;
+	/** (tc.Map.TrueRaid.) A night raid's flares and the light guns' tracer: light added over the scene, as the searchlights are, and stronger. */
+	UPROPERTY()
+	TObjectPtr<UProceduralMeshComponent> RaidLightMesh;
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> RaidLightInk;
 	UPROPERTY()
 	TObjectPtr<UMaterialInterface> BeamMaterial;
 	UPROPERTY()
@@ -1730,6 +1943,9 @@ private:
 	TObjectPtr<UMaterialInstanceDynamic> SeaReachInk; // the brass rings of the seas in a fleet's reach: let down by night, or they shone on the dark sea
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> WakeInk; // the foam of every ship's wake
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> LaceWakeInk; // (release 2, tc.Map.TrueShips) and torn foam in its place, from the first time it is wanted: see ChooseWakes
+	bool bLaceWakes = false;
 	FVector WakeLook = FVector(1.0, 0.13, 1.0); // its brightness by day, what it is multiplied by under the moon, and its strength ("-TheaterWake=" for a trial)
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> SeaFillInk; // the tinted water inside such a ring: one thin wash, with a night of its own
@@ -1832,6 +2048,7 @@ private:
 		int32 Seed = 0; // no two alike
 		double Wings = 0.0; // a wingspan of the bombers it was fired at: every size of it is in these
 		int32 Flashed = 0; // how many frames its flash has been drawn: one or two, and no more
+		bool bTorn = false; // (tc.Map.TrueRaid: its flash is a torn star of fire, in place of three smooth lumps)
 		bool bLight = false; // (release 2, the flak brief, 2c) light flak: pale, half the size, lower, and soon gone
 		// (The far side, seam-4, the mend of 25 November 2026.) The raid that fired it, by the province bombed and the
 		// province flown from: over the chart's seam a burst is brought round to ITS OWN raid's turn of the world, never
@@ -1848,8 +2065,34 @@ private:
 	{
 		FVector Muzzle = FVector::ZeroVector;
 		FVector Bore = FVector::UpVector;
+		FVector Pivot = FVector::ZeroVector;    // (what it turns about: its trunnion)
+		double Rest = 0.0;                      // (the bearing it lies at when nobody comes, degrees)
+		double Turned = 0.0, Raised = 70.0;     // (its bearing and its height now)
+		bool bLaid = true;                      // (it points at what it is to fire at, near enough: a gun still turning holds its fire)
+		// (its last shots, the newest first, each where the barrel's mouth was as it fired: the smoke stays there when the gun turns on)
+		struct FShot
+		{
+			double At = -1.0e9;
+			FVector Mouth = FVector::ZeroVector, Bore = FVector::UpVector;
+		};
+		FShot Shots[3];
 	};
 	TMap<int32, TArray<FFlakGun>> FlakGuns;
+	double FlakLooked = -1.0e9; // (when the guns' fire was last drawn: DrawFlakFire)
+	/**
+	 * (CampaignFlak.cpp.) The guns of a town with their crews, laid when the eye is near enough to know a man from a
+	 * post. While bombers come over, the guns turn after the leader: they are then one model of their own that is laid
+	 * again each frame, and the still one is hidden.
+	 */
+	struct FFlakStand
+	{
+		TObjectPtr<UProceduralMeshComponent> Crews, Guns, Turning;
+		FString Owner;
+		bool bStale = true, bAway = false; // (bAway: a gun of it does not lie at its rest)
+		double Aside = 0.0; // (whole worlds along the chart, to the turn nearest the eye)
+	};
+	TMap<int32, FFlakStand> FlakStands;
+	void TendFlakGuns(double CameraDistance, const FVector& CameraFocus);
 	bool bFlakRingShown = false; // (the buildings as they stand were laid with the ring on)
 	// (The art director's round 36: "the lobes are round".) The smoke of a burst is one or two of her own painted
 	// shapes, torn at the edge and never round: twelve on one sheet, four shapes at each of three ages. Each is a
@@ -1932,6 +2175,8 @@ private:
 	};
 	TMap<int32, FSiegeShown> SiegesShown;
 	bool bSiegesMoving = false;
+	/** (Speed, tc.Speed.PaintPatches.) Ground painted while sieges moved, whose wash and smaller copies are still to be sent: sieges that move together do not all come to rest together. */
+	PaintPatches::FGround SiegesOwed;
 	void LaySieges();
 	/** Ink that spreads: a province that has just changed hands, the sides its new colour comes in by, and how far a siege's colour had come already. */
 	struct FInkRun
@@ -1966,7 +2211,8 @@ private:
 		double Length = 0.0;
 		int32 Steps = 1;
 		FBox2D Bounds = FBox2D(ForceInit); // (where its ribbon's points lie, and a little more)
-		int32 Line = INDEX_NONE; // (the section it was last laid in: 0 the frontier, 1 the province line, 2 the pale one)
+		int32 Line = INDEX_NONE; // (the kind of line it was last laid as: 0 the frontier, 1 the province line, 2 the pale one)
+		int32 Square = 0; // (tc.Speed.BordersSquares: the square of country it lies in)
 		TArray<FVector> Laid[2]; // (its ribbon's points as laid, at a province line's width [0] and a frontier's [1]: made when first wanted, and again when the ground under them changes)
 	};
 	TArray<FBorderEdge> BorderEdges;
@@ -1977,6 +2223,27 @@ private:
 	void BuildBordersKept();
 	/** A fine sheet has stood up or been taken away over Box: the frontier lines over and around it are laid again next time. */
 	void ForgetBorderEdges(const FBox2D& Box);
+	/** Lays an edge's ribbon at a frontier's width or a province line's, if it is not kept from before, and puts it into Into. */
+	void AddBorderEdge(FBorderEdge& Edge, bool bNational, const FColor& Ink, FCampaignMeshBuffers& Into);
+	/** Every ribbon is laid again where the ground has been laid at another height since. */
+	void KeepBorderScale();
+	/**
+	 * (Speed, tc.Speed.BordersSquares.) The edges by squares of country, and the lines in a section for each kind and
+	 * square: the frontiers of every square first, then the province lines, then the pale ones, Line * squares + square,
+	 * so that the kinds lie over one another as they did in three sections. A province that changes hands then has only
+	 * the sections laid again that its own edges are in, or were.
+	 */
+	TArray<TArray<int32>> BorderSquareEdges; // (each square's edges, in the order they were learned; empty until the switch is first on)
+	TArray<TArray<int32>> BorderRegionEdges; // (and each province's, by where it stands in the map's: those it is on either side of)
+	TArray<FString> BorderHolders; // (who held each province as the squares were last laid, by the same count)
+	TArray<int8> BorderDark; // (and whether his is a dark country, whose province lines are pale)
+	TArray<bool> BorderSquareStale; // (a section to be laid again)
+	TArray<bool> BorderSeamLaid; // (whether the twin over the world's seam has the section as it is laid now: LayOverSeam)
+	int32 BorderFrontiers = 0; // (how many of the edges are frontiers now)
+	bool bBordersInSquares = false; // (the form that BorderMesh is laid in)
+	void SetBordersInSquares(bool bSquares);
+	void SquareBorderEdges();
+	void BuildBordersInSquares();
 	double InkBegan = 0.0, PaintStepped = 0.0;
 	// ---- (release 2, the front you can read) ----
 	float InkSeconds = 1.0f; // how long ink takes to cross a province: release 1's second, the art director's ruling of 22 November (run 3); "-TheaterInkSeconds=1.5" for the plan's second and a half
@@ -1986,7 +2253,7 @@ private:
 	double InkHeldRun = 0.0; // (how far into its second the ink stood when the card came up: see HoldInk)
 	// ---- (end release 2, the front you can read) ----
 	bool bInkBorders = false; // the frontier's lines are still to be drawn in their new place
-	FIntRect InkBox = FIntRect(0, 0, 0, 0);
+	TArray<FIntRect> InkBoxes; // (the ink runs in the boxes its ground was painted in: one, or with tc.Speed.PaintPatches one a patch)
 	TArray<FColor> TintBefore, OccupiedBefore, TintShown, OccupiedShown;
 	void StepInk(double Second);
 	void EndInk();
@@ -2007,6 +2274,26 @@ private:
 	void BuildSheetMargin();
 	/** The settings of the land's paint that belong to the land beyond Europe's own sheet alone (the world's coarse sheet and each fine one). */
 	void DressBeyond(UMaterialInstanceDynamic* Sheet) const;
+	/**
+	 * (Speed, tc.Speed.PlainLand: Campaign/CampaignPlainLand.cpp.) Lays every sheet of the land in the leanest form of its paint that
+	 * fits it, or all of them in M_Land again, when the switch says otherwise than it did; and one fine sheet, just dressed.
+	 */
+	void LayPlainLand();
+	void LayPlainLand(FFineSheet& Sheet);
+	/** The paint made again on another form with all it was told, and worn by the sheet's tiles; the same paint where it is on it already. */
+	UMaterialInstanceDynamic* LaidIn(FLandSheet& Laid, UMaterialInstanceDynamic* Worn, PlainLand::EForm Form);
+	/** The form that fits a sheet with these pictures; and Europe's own sheet, with a word of why where it is not the leanest. */
+	PlainLand::EForm PlainLandFit(const FCampaignGround& Painted) const;
+	PlainLand::EForm PlainLandFitHome(FString& Why) const;
+	UMaterialInterface* PlainLandForm(PlainLand::EForm Form);
+	/** M_Land itself, whatever Europe's sheet wears: what the paint of a sheet beyond it is made of. */
+	UMaterialInterface* WholeLand() const;
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInterface> WholeLandPaint;
+	UPROPERTY(Transient)
+	TMap<FName, TObjectPtr<UMaterialInterface>> PlainLandForms;
+	int32 PlainLandShown = 0; // what the switch said when the sheets were last laid
+	bool bPlainLandMissingSaid = false;
 	UPROPERTY(Transient)
 	TObjectPtr<UProceduralMeshComponent> MarginMesh;
 	UPROPERTY(Transient)
@@ -2091,6 +2378,12 @@ private:
 	/** The paints of a cross-section's five points before the haze: the margin on the left, the bank, the midstream, the bank, the margin on the right. */
 	static void RiverCutInks(const FRiverCut& Cut, FColor (&Inks)[5]);
 	bool TurnRivers();
+	/** (tc.Speed.LandOnce) Whether the rivers may stay as they lie for another war on the same land: their ice and their haze are, or are put, as a laying would have them now. */
+	bool KeepRivers();
+	/** (tc.Speed.RestSpread) RecolourRivers, or, while a month's end is laid in parts, a note that it is owed (LayRiverInksOwed). */
+	bool RecolourRiversOrOwe();
+	uint64 InPartsUntil = 0; // (LayInParts) the last frame in which a part may still come
+	bool bRiverInksOwed = false;
 	/**
 	 * How deep the snow lies at a place on the map (0 to 1) when the winter is this hard. (The front door's mends: on
 	 * the whole world east of the Urals, SouthHard is how hard the winter is south of the equator, which lays the
@@ -2127,6 +2420,7 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UProceduralMeshComponent> AirPennantMesh; // the player's pennants on fields other countries hold: never sunk with the box aircraft
 	FLandFeatures Land;
+	FLandFeatures LandGiven; // (tc.Speed.LandOnce) the same as the rules gave it, kept only with that switch on
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> WaterMaterial;
 	TArray<int32> ShownDown, ShownCut;
@@ -2232,6 +2526,13 @@ private:
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UProceduralMeshComponent>> TownFarSquares;
 	int32 TownsCut = -1; // 1 while the towns stand in squares, 0 in one piece, -1 not built yet
+	/**
+	 * (Smoother play, 25 December 2026; "tc.Speed.TownsChanged".) The sum of the lists each square's mesh above was last laid
+	 * from, and the two materials those layings wore: a square built again to the same sum is left standing (BuildTowns).
+	 * Shorter than the lists of meshes wherever no sum is to be believed.
+	 */
+	TArray<uint64> TownSquareSums, TownFarSquareSums;
+	TWeakObjectPtr<UMaterialInstanceDynamic> TownSumsTrim, TownSumsPlain;
 	int32 TownsGrand = -1; // (release 2, "tc.Map.GrandCities" and "tc.Map.GrandCitiesFar") 1 while the great cities stand in their grander form, plus 2 while the far side's do, 0 as they were, -1 not built yet
 	int32 TownShadowsCast = -1; // ("tc.Speed.TownShadows", for measuring only) 1 while the near towns throw shadows
 	/** Shows the near towns (and their windows' panes) or the far ones, in whichever pieces they stand. */

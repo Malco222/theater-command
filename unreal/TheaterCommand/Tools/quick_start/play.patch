@@ -1,0 +1,42 @@
+diff --git a/unreal/Play Theater Command.command b/unreal/Play Theater Command.command
+index 943c741a8..062f85c86 100755
+--- a/unreal/Play Theater Command.command	
++++ b/unreal/Play Theater Command.command	
+@@ -13,6 +13,14 @@ if [ ! -d "$ENGINE" ]; then
+   exit 1
+ fi
+ 
++# (Quick start, Tools/quick_start.) Where nothing the game is built from has changed since these four checks last ran
++# clean, they would end as they began: the game starts at once. Any doubt, and they run as they always have.
++# (Off: TC_FULL_START=1, or an empty file Saved/QuickStart/off. Why a start was a full one: /tmp/theater-command-fresh.log)
++if ./Tools/quick_start/fresh.sh check > /tmp/theater-command-fresh.log 2>&1; then
++  echo "Nothing has changed since the last start."
++else
++# (the four checks, as they were; not moved in, so that their lines stay as they are)
++
+ echo "Bringing the game up to date..."
+ if ! ./Tools/build.sh > /tmp/theater-command-build.log 2>&1; then
+   echo "The game's code did not build. The details are in /tmp/theater-command-build.log"
+@@ -22,7 +30,8 @@ if ! ./Tools/build.sh > /tmp/theater-command-build.log 2>&1; then
+ fi
+ 
+ # Bring the rules up to date with the browser version's, when the tools to do it are here.
+-./Tools/build_rules.sh > /tmp/theater-command-rules.log 2>&1 || true
++RULES_RAN=0
++./Tools/build_rules.sh > /tmp/theater-command-rules.log 2>&1 || RULES_RAN=$?
+ 
+ # Make the music the first time, and again whenever the piece has been rewritten (it is not kept in the
+ # repository). It takes about half a minute.
+@@ -41,6 +50,12 @@ if [ ! -d Content/Campaign/Sounds ] || [ "$(cat Saved/Sounds/made-from.txt 2> /d
+   ./Tools/build_sounds.sh > /tmp/theater-command-sounds.log 2>&1 || true
+ fi
+ 
++# (Quick start) All four ran: note what they ran on, so that the next start can leave them out while nothing changes.
++if [ "$RULES_RAN" = 0 ]; then
++  ./Tools/quick_start/fresh.sh mark "$PIECE" "$EFFECTS" >> /tmp/theater-command-fresh.log 2>&1 || true
++fi
++
++fi
+ echo "Starting Theater Command..."
+ # (-TheaterWorld: the whole-world map. The grand campaign is then played on the wider chart, with North America's
+ # provinces; the history scenarios keep to Europe, with the world beyond as their backdrop. Take the flag out to

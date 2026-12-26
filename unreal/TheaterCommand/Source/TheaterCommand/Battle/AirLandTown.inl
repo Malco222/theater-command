@@ -259,7 +259,7 @@
 					const Pt On = ToBoard(E + Off, N);
 					Near Nr;
 					L.Query(On.first, On.second, Nr);
-					bAlone = Shore.At(On.first, On.second) > 14.0;
+					bAlone = CoastAt(On.first, On.second) > 14.0;
 					for (size_t C = 0; C < std::size(Nr.S); ++C)
 					{
 						bAlone = bAlone && !(Nr.S[C] && Nr.D[C] < Nr.Half[C] + 14.0);

@@ -320,7 +320,7 @@ describe('through the doorway, as the 3D game asks', () => {
     expect(TC.hold(99999, true)).toMatchObject({ changed: 0, holds: '', note: '' });
   });
 
-  it('the chief\'s list names an army whose line the enemy has reached, and a press takes it in hand', () => {
+  it('the chief\'s list names an army whose line the enemy has reached, and click to select it', () => {
     const g = game();
     const a = deepRear(g);
     holdArmy(g, a.reg, true);
@@ -361,7 +361,7 @@ describe('through the doorway, as the 3D game asks', () => {
     expect(row.t).toBe(`THE ENEMY HAS REACHED ${woke.length} LINES`);
     expect(row.k).toBe(`siege:${woke[0]}`);
     expect(row.tip).toContain('to hold their lines while no enemy stood next door.');
-    expect(row.tip).toContain('A press takes the first in hand');
+    expect(row.tip).toContain('Click to select the first');
   });
 
   it('the 3D game has the button, the calls and the switch', () => {

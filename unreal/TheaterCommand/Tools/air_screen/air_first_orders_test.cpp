@@ -110,7 +110,13 @@ int main()
 	for (const Climb Each : { Climb::Ready, Climb::Close, Climb::Late, Climb::Fighting }) Check(!HighSays(Each).empty(), "HIGH says how a climb stands");
 	for (const Climb Each : { Climb::None, Climb::Up, Climb::Level }) Check(HighSays(Each).empty(), "else its own sentence stands");
 	Check(Offers(Climb::Ready) && Offers(Climb::Close) && !Offers(Climb::Late) && !Offers(Climb::Level) && !Offers(Climb::Fighting) && !Offers(Climb::Up) && !Offers(Climb::None), "a climb is asked for in time or as a risk, never too late");
-	Check(FilmSays(false) != FilmSays(true) && MetSays(0, 0) != MetSays(2, 0) && MetSays(2, 0) != MetSays(2, 1), "what he is asked, what is under way and what came of it are three things");
+	{
+		FirstWord None, Today, Last;
+		Today.Give();
+		Last.AsLastTime();
+		Check(FilmSays(None) != FilmSays(Today) && FilmSays(Today) != FilmSays(Last) && FilmAsks(None) == "SEND YOUR FIGHTERS HIGH" && FilmAsks(Today) == "YOUR FIGHTERS GO HIGH" && FilmAsks(Last) == "YOUR FIGHTERS GO HIGH, AS LAST TIME", "the film's button: asked, given, standing from last time");
+	}
+	Check(MetSays(0, 0) != MetSays(2, 0) && MetSays(2, 0) != MetSays(2, 1), "what he is asked, what is under way and what came of it are three things");
 
 	// ---- Whether the film asks. ----
 	auto Asked = [](const Sky& Groups, int Side) { return Asks(Groups, Side, TargetX, TargetY, Scale); };
@@ -166,6 +172,28 @@ int main()
 		Word.Give();
 		Next(Word, Now, 1, true);
 		Check(Word.Over() && Word.Sent() == 0, "met with nobody up: over, and there was no time");
+	}
+
+	{
+		// (last time's word: it stands while the film runs, may be taken back, and goes out as the film ends)
+		FirstWord Word;
+		Now = WayIn(2000.0);
+		Word.AsLastTime();
+		Check(Word.Given() && Word.Waits() && Word.Usual() && Next(Word, Now, 0).empty() && Word.Sent() == 0, "last time's word waits for the film's end");
+		Word.Go();
+		Check(!Word.Waits() && Word.Usual() && Next(Word, Now, 0) == Sent{ 1 }, "and goes out then");
+		Word.TakeBack();
+		Check(Word.Given(), "what is on its way is not taken back");
+		FirstWord Not;
+		Not.AsLastTime();
+		Not.TakeBack();
+		Check(!Not.Given() && !Not.Waits() && Next(Not, Now, 0).empty(), "taken back in the film: nobody is sent");
+		Not.Give();
+		Check(Not.Given() && !Not.Usual() && Next(Not, Now, 0) == Sent{ 1 }, "and given again after all");
+		FirstWord Met;
+		Met.AsLastTime();
+		Next(Met, Now, 0, true);
+		Check(Met.Over() && Met.Sent() == 0, "met before the film was over: nobody was sent");
 	}
 
 	if (Failures) std::printf("%d FAILED\n", Failures);

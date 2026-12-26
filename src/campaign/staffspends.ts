@@ -32,6 +32,8 @@ import { byHand, capOf, capPct, depthRules, DEPTH, staffRuns } from './depth';
 import { armySize, atWar } from './game';
 import { GOAL_KEYS, goalChecks, goalOf, goalState } from './goals';
 import { BUDGET, PRODUCTION, buildPick, canRaiseKind, corpsCost, corpsUpkeep, income, incomeBook, isHome, lineFactories, orderCorps, raiseSite, specOf, upkeepTotal } from './economy';
+import { sightOf } from './intel';
+import { whatIf } from './look';
 import { menLeft, menSpare, menWords } from './manpower';
 import { SIZES, ownCorpsOn, sizeTerms } from './unitcards';
 import { CIVIC, civicPlan, governorsOf, orderCivic, type CivicOrder } from './buildings';
@@ -39,8 +41,10 @@ import { isTeam } from './teams';
 import { armyIdle } from './world';
 import { staffSells } from './staffsells';
 import { coastsNamed } from './reserves';
+import { tooClose } from './townworth';
 import { fillsUp, meantFor, whyNoPlace } from './billets';
 import { offers } from './arsenal';
+import { wishMen, wishMoney } from './wish';
 import { MEN_PER_DIV, type Build, type Game } from './types';
 
 /** The figures of the rule (depth.json, 'spends'). */
@@ -108,13 +112,13 @@ export const armyFirst = (g: Game, nat: string): boolean => (g.nations[nat].atWa
 // enough and let a year of quiet months pass, and the staff's corps of one division each took the men the unit was to be
 // filled with.) So its men stay in the reserve as its price stays in the treasury: 'spend:men', in divisions' worth.
 const FOR = 'spend:for', FOR_UNIT = 'spend:for:', FOR_MEN = 'spend:men';
-/** The price the staff leaves in the treasury because the player saves for a unit of his own; 0 where he saves for none. */
-export const putBy = (g: Game, nat: string): number => (nat === g.human && staffSpendsOn(g) ? g.flags[FOR] ?? 0 : 0);
+/** The price the staff leaves in the treasury because the player saves for a unit of his own, and what it puts by itself for the units he has told it to bring about (wish.ts); 0 where there is neither. */
+export const putBy = (g: Game, nat: string): number => (nat === g.human && staffSpendsOn(g) ? g.flags[FOR] ?? 0 : 0) + wishMoney(g, nat);
 /** The men of that unit, in divisions' worth, which no desk of his staff puts into another. The armies in the field are made good before it all the same, and with an enemy on his own ground the staff takes every man there is. */
-export const menBy = (g: Game, nat: string): number => (putBy(g, nat) && !invaded(g, nat) ? g.flags[FOR_MEN] ?? 0 : 0);
+export const menBy = (g: Game, nat: string): number => (putBy(g, nat) && !invaded(g, nat) ? (staffSpendsOn(g) ? g.flags[FOR_MEN] ?? 0 : 0) + wishMen(g, nat) : 0);
 /** What he saves for, by the key of the BUILD screen's card, and its price as last read; null for nothing. */
 export function savesFor(g: Game): { key: string; cost: number } | null {
-  if (!g.human || !putBy(g, g.human)) return null;
+  if (!g.human || !staffSpendsOn(g) || !g.flags[FOR]) return null;
   const k = Object.keys(g.flags).find((f) => f.startsWith(FOR_UNIT));
   return k ? { key: k.slice(FOR_UNIT.length), cost: g.flags[FOR] } : null;
 }
@@ -205,7 +209,7 @@ function paysBack(g: Game, nat: string, o: CivicOrder, now: number): number {
   const k = `cv:${o.line}:${o.region}`, had = g.flags[k], any = g.flags['cv:any'];
   g.flags[k] = (had ?? 0) + 1; g.flags['cv:any'] = 1;
   let gain = 0;
-  try { gain = incomeBook(g, nat).now - now; } finally {
+  try { gain = whatIf(() => incomeBook(g, nat)).now - now; } finally {
     if (had === undefined) delete g.flags[k]; else g.flags[k] = had;
     if (any === undefined) delete g.flags['cv:any']; else g.flags['cv:any'] = any;
   }
@@ -217,6 +221,8 @@ function paysBack(g: Game, nat: string, o: CivicOrder, now: number): number {
  * the plan is asked for some buildings more than the money pays for, those that pay for themselves within three years
  * are ordered first, soonest first, and then the rest in the plan's own order. For one that pays for itself and is no
  * more than two months of money away it saves, and buys nothing of less use meanwhile. `all` is the whole treasury.
+ * Nothing is begun in a town the enemy is too close to (townworth.ts tooClose; the playtest of 25 December 2026: a merchant
+ * quarter for 1,000 at Paramushiro with an Australian corps round it, a month before it fell).
  */
 export function spendOnTowns(g: Game, nat: string, free: number, all: number, keeps: boolean): void {
   const n = g.nations[nat];
@@ -224,8 +230,9 @@ export function spendOnTowns(g: Game, nat: string, free: number, all: number, ke
   if (byHand(g, nat, 'towns') || n.capital < 0 || free < least) return;
   const pp = n.pp;
   let plan: CivicOrder[] = [];
+  const seen = n.atWar.length ? sightOf(g, nat) : null;
   n.pp = free + S.window;
-  try { plan = civicPlan(g, nat, 0, keeps); } finally { n.pp = pp; }
+  try { plan = civicPlan(g, nat, 0, keeps, seen ? (region) => tooClose(g, nat, region, seen) : undefined); } finally { n.pp = pp; }
   const now = incomeBook(g, nat).now, gain = gainOf(g, nat);
   const rows = plan.map((o, i) => ({ o, i, back: paysBack(g, nat, o, now) }));
   rows.sort((a, b) => (a.back <= S.pays || b.back <= S.pays ? Math.min(a.back, S.pays + 1) - Math.min(b.back, S.pays + 1) : 0) || a.i - b.i);
@@ -292,6 +299,7 @@ export function unitWords(g: Game, nat: string, key: string): string {
   const o = offers(g, nat, -1).find((x) => x.key === key.split('@')[0]);
   if (!o) return 'a unit of your own';
   if (o.key.startsWith('cadre:')) return o.label.replace(/, a cadre$/, '');
+  if (o.key.startsWith('abroad:')) return low(o.label); // ("tanks from Italy")
   return /s$/.test(o.label) && !/corps$/i.test(o.label) ? low(o.label) : an(low(o.label));
 }
 /** That his staff keeps its hands off what he saves for himself, money and men; '' where he saves for nothing. */

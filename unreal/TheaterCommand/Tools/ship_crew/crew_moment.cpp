@@ -8,8 +8,9 @@
 //     lose=SECOND:SIDE:QUICK          blow=SECOND:ALONG
 //     lean=SECOND:LIST:TRIM:SUNK      (keys; list starboard down, trim bow down, degrees; metres)
 //     roll=DEGREES:SECONDS            (she rolls in the swell, so far to each side in so long from side to side and back)
+//     gun=SECOND:N:TURN:RAISE         (keys; her light gun "aa.N", 0 all that turn: degrees to starboard and up from as built)
 //     over=SECOND:A_SECOND            (men go over the side from then on, so many a second)
-// Writes out/without, and for each moment out/men.NNNN, out/swim.NNNN and a line of out/moments: number, second, list, trim, sunk, and
+// Writes out/without, and for each moment out/men.NNNN, out/swim.NNNN, out/guns.NNNN (look: laid=) and a line of out/moments: number, second, list, trim, sunk, and
 // where men have just gone into the sea.
 #include "Battle/LandMen.h"
 #include "Battle/ShipCrewCore.h"
@@ -177,7 +178,7 @@ namespace
 int main(int Argc, char** Argv)
 {
 	std::map<std::string, std::string> Said;
-	std::vector<std::vector<double>> Strikes, Leans;
+	std::vector<std::vector<double>> Strikes, Leans, Turns;
 	for (int A = 1; A < Argc; ++A)
 	{
 		const std::string One = Argv[A];
@@ -186,6 +187,7 @@ int main(int Argc, char** Argv)
 		const std::string Name = One.substr(0, E), Value = One.substr(E + 1);
 		if (Name == "strike") Strikes.push_back(Numbers(Value));
 		else if (Name == "lean") Leans.push_back(Numbers(Value));
+		else if (Name == "gun") Turns.push_back(Numbers(Value));
 		else Said[Name] = Value;
 	}
 	auto Number = [&Said](const char* Name, double Else) { const auto It = Said.find(Name); return It == Said.end() ? Else : std::atof(It->second.c_str()); };
@@ -261,6 +263,24 @@ int main(int Argc, char** Argv)
 		}
 		return L;
 	};
+	auto GunsAt = [&Turns, &Hers](double T)
+	{
+		std::vector<Laid> Lies;
+		for (const Turner& Gun : Hers.Turning)
+		{
+			const std::vector<double>*Last = nullptr, *Next = nullptr;
+			for (const std::vector<double>& Key : Turns)
+			{
+				if (Key[1] != 0.0 && static_cast<int>(Key[1]) != Gun.N) continue;
+				if (Key[0] <= T) Last = &Key;
+				else if (!Next) Next = &Key;
+			}
+			if (!Last) continue;
+			const double W = Next ? (T - (*Last)[0]) / ((*Next)[0] - (*Last)[0]) : 0.0;
+			Lies.push_back({ Gun.N, (*Last)[2] + (Next ? ((*Next)[2] - (*Last)[2]) * W : 0.0), (*Last)[3] + (Next ? ((*Next)[3] - (*Last)[3]) * W : 0.0) });
+		}
+		return Lies;
+	};
 	std::vector<Swimmer> Water;
 	std::vector<std::pair<Place, double>> Plunges; // (where men went in, and when)
 	std::vector<Raft> Rafts;
@@ -294,6 +314,8 @@ int main(int Argc, char** Argv)
 			All.Lose(Side, Lose[2] > 0.5);
 			for (int K = 0; K < 5; ++K) Rafts.push_back({ { (-0.33 + 0.15 * K) * Hers.Long, Side * (0.5 * Hers.Beam + 4.0 + 6.0 * Roll()), 0.0 }, { 0.0, Side * 0.12, 0.0 }, 360.0 * Deg * Roll(), 0 });
 		}
+		const std::vector<Laid> Guns = GunsAt(T);
+		All.Lay(Guns);
 		All.Step(T, Number("fights", 1.0) > 0.5, Now.Up(), &SeaAt, &Now);
 		// Over the side, as SeaShow has them go.
 		if (T >= Over[0]) Owed += Over[1] * Dt;
@@ -385,6 +407,12 @@ int main(int Argc, char** Argv)
 		if (T + 1e-6 < Due) continue;
 		Due += Every;
 
+		{
+			char Name[32];
+			std::snprintf(Name, sizeof(Name), "/guns.%04d", Frame);
+			std::ofstream Lay(Out + Name);
+			for (const Laid& G : Guns) Lay << G.N << " " << G.Turn << " " << G.Raise << "\n";
+		}
 		// ---- Her men, and what they hold run out, in her own frame.
 		Drawn Hers2;
 		const Shape& Sh = Bodies.Of(How);

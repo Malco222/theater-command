@@ -63,19 +63,26 @@ namespace LandDay
 	/** How much of an evening it is: 0 with the sun at 32 degrees and over or a closed sky, 1 at 8 degrees. */
 	double Evening(double SunZ, double Overcast);
 
+	/** How much of the middle tones' colour the picture keeps in the end: Day the ground's own grade's, let go toward Low as
+	 * the evening comes on (Late), never less than by day. */
+	double ColourKept(double Day, double Low, double Late);
+
 	/**
 	 * What the day does to smoke, dust and flung earth, which no lamp of the engine lights (release 2, the row "daysmoke").
 	 * Every one of them was painted for a fair forenoon and stood so in every battle: under Italy's December cloud, where the
 	 * open ground has half that light, a white screen glowed over a dark field. Light: times a fair day's, by the light on
 	 * open ground; a little blue under a closed sky, gold with the sun at its lowest. Sun: the share of the sun's own light
 	 * from one side that is left (a cloud's light comes from everywhere, so smoke under it is flatter and duller).
+	 * Tan: how sandy the ground is (LandScape::GoldAlready). Sand's dust and smoke are gold by themselves and the evening's
+	 * grade brings that out; with the light's gold laid on top they crossed the line past which M_FireSpread takes a colour for
+	 * fire, and a shell's dust at Baghdad in the morning was egg yellow (the land testers' LOOKS6-9, 26 December 2026).
 	 */
 	struct Drift
 	{
 		double Light[3] = { 1.0, 1.0, 1.0 };
 		double Sun = 1.0;
 	};
-	Drift SmokeOf(const Lamps& L, double SunZ, double Overcast);
+	Drift SmokeOf(const Lamps& L, double SunZ, double Overcast, double Tan = 0.0);
 
 	/** The open sky overhead under a low sun, times what it was: the lens that opens for the field opens for the sky too. */
 	double SkyTimes(double SunZ, double Overcast);

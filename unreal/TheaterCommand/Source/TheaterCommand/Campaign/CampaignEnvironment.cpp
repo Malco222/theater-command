@@ -349,11 +349,17 @@ void ACampaignEnvironment::Tick(float DeltaSeconds)
 	}
 	// A held time is come to over a few seconds, not at a jump.
 	UpdateAir();
+	const bool bDims = RaidLeftNow != RaidLeft;
+	RaidLeftNow = FMath::FInterpConstantTo(RaidLeftNow, RaidLeft, DeltaSeconds, 0.2f);
 	const float Next = bRaidNight ? FMath::FInterpConstantTo(Night, Wanted, DeltaSeconds, 0.7f) : FMath::FInterpTo(Night, Wanted, DeltaSeconds, 0.9f);
 	if (FMath::Abs(Next - Night) > 0.0015f || (Next != Night && FMath::IsNearlyEqual(Next, Wanted, 0.002f)))
 	{
 		Night = FMath::IsNearlyEqual(Next, Wanted, 0.002f) ? Wanted : Next;
 		ApplyLight();
+	}
+	else if (bDims && !FParse::Param(FCommandLine::Get(), TEXT("TheaterOldLook")))
+	{
+		LightRoom();
 	}
 }
 
@@ -442,7 +448,7 @@ void ACampaignEnvironment::LightRoom()
 		// (The evening before it is a light of its own: the lamp's light amber and lower, the fill and the sky gone
 		// cool, so that the slopes the lamp lights go gold and the shade goes blue. The moon comes in after it.)
 		const FDuskLook& Look = DuskLook();
-		const float Dusk = DuskOf(Night), Moon = MoonOf(Night), Left = 1.0f - Look.Dim * Dusk;
+		const float Dusk = DuskOf(Night), Moon = MoonOf(Night), Left = (1.0f - Look.Dim * Dusk) * FMath::Lerp(1.0f, RaidLeftNow, Moon);
 		KeyLight->SetTemperature(FMath::Lerp(DayWarmth, 6500.0f, Moon));
 		// (the land carries moon colours of its own to go with this light: see the map's SetNight. The key is kept
 		// low and blue so that the yellow of autumn woods does not shine out of the dark like lamps.)

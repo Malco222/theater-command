@@ -550,8 +550,10 @@ namespace
 			"static_cast<float>(Day.HourLight.G), static_cast<float>(Day.HourLight.B), 1.0f) : FLinearColor(Clouded, Clouded, Clouded, 1.0f);";
 		// (and under a film sky, row "seaclouds", what its clouds leave: one without it)
 		const std::string CloudedLine = "const float Clouded = bFilmDay ? static_cast<float>(FilmDay.Unlit) : 1.0f;";
-		Check("pins: today's smoke hour is white (the kit's one Tick given HourShade: white in seed mode without a film sky, Day.HourLight in field mode)",
-			TickN == 1 && Shaded == 1 && CountOf(Sea, ShadeLine) == 1 && CountOf(Sea, CloudedLine) == 1 && CountOf(Sea, "HourShade") == 2,
+		// (and the kit begun on another core, tc.Speed.SeaAside, off as it comes: the same words as the Tick it stands for)
+		const std::string AsideLine = "Effects->TickBegin(S.BattleT, Eye->GetActorLocation(), Eye->GetActorRotation(), Eye->GetCameraComponent()->FieldOfView, ViewW, HourShade, ViewH);";
+		Check("pins: today's smoke hour is white (the kit's one Tick, and the TickBegin that may stand for it, given HourShade: white in seed mode without a film sky, Day.HourLight in field mode)",
+			TickN == 1 && Shaded == 1 && CountOf(Sea, "Effects->TickBegin(") == 1 && CountOf(Sea, AsideLine) == 1 && CountOf(Sea, ShadeLine) == 1 && CountOf(Sea, CloudedLine) == 1 && CountOf(Sea, "HourShade") == 3,
 			std::to_string(TickN) + " Tick line(s), " + std::to_string(CountOf(Sea, "HourShade")) + " HourShade");
 		// (step 11: the turrets' flash rows are today's, howitzer from 180 mm and tank_gun below, unless field mode is on
 		// and the kit has the sea's lamps, the effects head's naval rows; the kit's lamp rule asked in field mode only;

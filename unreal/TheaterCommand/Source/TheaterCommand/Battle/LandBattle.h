@@ -1,6 +1,8 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Battle/BattleOpening.h"
+#include "Battle/LandLivePace.h"
 #include "Effects/BattleEffects.h"
 #include "Effects/WeatherFall.h"
 #include "GameFramework/Actor.h"
@@ -17,6 +19,7 @@ class FLandArmourInk; // (release 2: the vehicles as the war leaves them)
 class FLandVat; // SO1
 class FLandLive;
 class FFrameGrabber;
+class SBattleCard;
 class SLandBattleScreen;
 class SWidget;
 class UAudioComponent;
@@ -194,6 +197,12 @@ public:
 	/** The key N goes to what is happening (release 2, the rule row `nextmoment`; LandBattleMoments.cpp): his own live battle
 	 * is being fought and the row is on. */
 	bool MomentsShown() const;
+	/** An opening may be pointed out to him (release 2, the rule row `opening`; LandBattleOpening.cpp): his own live battle is
+	 * being fought from his own view, with nothing asked of him. */
+	bool OpeningsShown() const;
+	/** His view can keep up with the fighting by itself (release 2, the rule row `keepup`; LandBattleWatch.cpp): J with no unit
+	 * in hand begins it and ends it. */
+	bool KeepUpOffered() const;
 
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
@@ -613,6 +622,25 @@ private:
 	/** GS9: a clutter mesh's shadowed twin (by ClutterCopies' number; -1 none): the corn's bundles cast their shadow
 	 * only within -TheaterLandCornShadowTo= (25 m) of the eye, laid there in the twin (LandCarpet's ShadowTo). */
 	TArray<int32> ClutterTwin;
+	/** (Speed, tc.Speed.BladesNear, Battle/LandBladesNear.h) The clutter kinds that are cards and many thin solid blades
+	 * (rice country's patch of rice), made with a lean mesh of their own and the whole one as its twin; the switch as it
+	 * was last acted on (0: nothing made, for the whole battle); the patches' triangles whole and lean; when it last
+	 * told the log. Empty and 0 with the switch off as the field was made. */
+	TArray<int32> BladesNearKinds;
+	int32 BladesNearAsked = 0, BladesWholeTris = 0, BladesLeanTris = 0;
+	double BladesNearSaidAt = -1.0e9;
+	/** (The same switch, the corn.) Its unshadowed clutter meshes (by ClutterCopies' number), each with its whole and
+	 * its lean mesh (by ThingMeshes' number): with 1 the lean one is theirs, with 2 the whole; the shadowed twins of the
+	 * squares near the eye are never touched. A bundle's triangles whole and lean. Empty with the switch off as the
+	 * field was made, or where the field has no corn. */
+	TArray<int32> BladesCornCopies, BladesCornWhole, BladesCornLean;
+	int32 CornWholeTris = 0, CornLeanTris = 0;
+	/** (Speed, tc.Speed.LeavesNear, Battle/LandLeavesNear.h) The same for the clutter kinds that are folded leaves and
+	 * stalks and nothing else (the beet's row): the kinds, the switch as last acted on, a row's triangles whole and lean,
+	 * when it last told the log. Empty and 0 with that switch off as the field was made. */
+	TArray<int32> LeavesNearKinds;
+	int32 LeavesNearAsked = 0, LeavesWholeTris = 0, LeavesLeanTris = 0;
+	double LeavesNearSaidAt = -1.0e9;
 	TSharedPtr<LandCarpet::Squares> Carpet;
 	/** The corn drawn stalk by stalk round the lens (the art director's cut 4, fix 4): whether the stalks' meshes were
 	 * made (StalkInk), and whether the eye is low enough for them now (they are shown, and the bundles cleared within
@@ -664,6 +692,10 @@ private:
 	/** For the 10 s log: sections sent, pieces baked, and the slowest frame's baking (ms). */
 	int32 TornSent = 0, TornBakedCount = 0;
 	double TornBakeMostMs = 0.0;
+	/** (Speed, tc.Speed.FarHolesBare, Battle/LandCraterFar.h) The switch as last asked, in SettleTorn; and for the 10 s
+	 * log the pieces of the holes baked with a far level since the last line, their triangles whole and at that level. */
+	int32 FarHolesAsked = 0, FarHolesMade = 0;
+	int64 FarHolesWholeTris = 0, FarHolesBareTris = 0;
 
 	// ---- The men (LandMen) ----
 	struct FManDrawn
@@ -1120,6 +1152,9 @@ private:
 	double LiveWaited = 0.0;
 	/** Real seconds the clock has waited on the rules this time; whether they have stopped (and it was said). */
 	double LiveHeld = 0.0;
+	/** (tc.Speed.EasePace) The clock slowed while what is decided runs short; and what it was asked for and gave, for the log. */
+	LandLivePace::Ease LiveEase;
+	LandLivePace::Tally LiveTally;
 	bool bLiveBroken = false;
 	/** (release 1.5) RealT when the rules stopped mid-fight: a few seconds on, the field closes with no result (LiveWayOut). */
 	double LiveBrokenAt = -1.0;
@@ -1157,6 +1192,23 @@ private:
 	int32 BodyRound = 0;
 	/** A live battle's opening, frame by frame: true while it has the frame (the scene not open yet). */
 	bool TickLiveOpening(float DeltaSeconds);
+	/**
+	 * tc.Speed.BattleCard (off as it comes; LandBattleCard.cpp, where the why stands): the title card a live battle opens
+	 * behind. RaiseCard, once its header is read (Readied, its State only when the field is laid): the card put up, true
+	 * while it is still to be drawn before the long frame that lays the field; false at once with the switch off. HoldCard,
+	 * each frame of the open field: the card stands, the battle's clock with it (FLandBattleState::bOpening), until what
+	 * the field opens with is drawn (BattleOpening::Hold), and clears. DropCard: gone, wherever it was.
+	 */
+	bool RaiseCard();
+	void HoldCard(float DeltaSeconds);
+	void DropCard();
+	TSharedPtr<FLandBattleState> Readied;
+	TSharedPtr<SBattleCard> Card;
+	TSharedPtr<SWidget> CardFrame;
+	BattleOpening::Hold CardHold;
+	int32 CardDrawn = 0;
+	/** Seconds of the machine's clock: when it went up, when the field was laid behind it, when it began to clear (-1 not yet). */
+	double CardUp = -1.0, CardLaid = -1.0, CardClears = -1.0;
 	/** Each frame before the clock: the rules' answers, then the pieces fought, laid into the recording and the cores. */
 	void PumpLive();
 	/** Each track's man and vehicle from TracksFrom on (all of them after a reset), and the new vehicles' meshes. */
@@ -1203,8 +1255,22 @@ private:
 	 * passed over. NextMoment, the key N: to what is happening, or the skip begun, or ended. GoToMoment: his view to a
 	 * moment's place, its unit in his hand if it is his. */
 	double MomentClock(double From, double To, double Real);
+	/** The quick way past a quiet stretch (release 2, the rule row `quickpass`): a scout sent when the skip wants one, his
+	 * report read as it comes, and called home. */
+	void ScoutTheQuiet();
 	void NextMoment();
 	void GoToMoment(int32 Which);
+	/** An opening his chief of staff points out (release 2, the rule row `opening`; LandBattleOpening.cpp). Each frame: the
+	 * staff told to think or not, and its newest word read. AnswerOpening, the key Y or a press on the sign: the order given,
+	 * or with bShow his view taken to the unit first. */
+	void TickOpening();
+	void AnswerOpening(bool bShow);
+	/** While he only watches (release 2, the rule rows `stepback` and `keepup`; LandBattleWatch.cpp). TickWatch, each frame
+	 * before his view: how long he has touched nothing, and how far his screen steps aside for it. KeepUp, from his view: the
+	 * place it keeps up with, handed to it as a point to follow. SwitchKeepUp: it begins, or lets go. */
+	void TickWatch(double Real);
+	void KeepUp(double Real);
+	bool SwitchKeepUp();
 	/** Each frame, after the film's pose: the general's own view takes the picture while his map is up (the film's
 	 * again on C), cutting where the two switch. */
 	void GeneralView(double Real);
@@ -1224,6 +1290,8 @@ private:
 	/** Hedge cutters: the point on a hedge (a hedgerow, a lane's bank, a garden's) within Reach of (X, Y) where a gap would
 	 * be cut; false none so near. */
 	bool HedgeNear(double X, double Y, double Reach, double& OutX, double& OutY) const;
+	/** Cover an enemy could lie in, near enough to a point for FIRE ON's search of it: a wood, houses or a hedge. */
+	bool CoverNear(double X, double Y) const;
 	/** Smoke on call: those in hand with smoke lay it from (X0, Y0) to (X1, Y1). */
 	void GiveSmoke(double X0, double Y0, double X1, double Y1);
 
@@ -1358,6 +1426,9 @@ private:
 	/** The tank commanders: a rider in the crowd for each American and German tank his crew file has a place on, with
 	 * her roof gun's bursts and his end read from the recording (after the replay has begun: its TankMg). */
 	void MakeRiders();
+	/** Tanks whose hatch nobody is there to stand up in go with its lid down (the land testers' FILMS2-8, 26 December
+	 * 2026: 60 of 106 tanks drove about with an open lid and an empty hole): the armies and models no crew file names. */
+	void ShutEmptyLids();
 	/** Each commander seated and posed for this frame (after the tanks are posed, before the men are updated). */
 	void RideTanks();
 	/** Men in lorries (the rules card's row): each lorried man near the eye seated on his lorry's bench, or on his way down

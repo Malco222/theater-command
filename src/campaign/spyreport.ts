@@ -212,6 +212,9 @@ export function creditSaw(g: Game, a: Agent): void {
   record(g, a, 'saw');
 }
 
+/** The title of the news that one of the enemy's dummy armies is found out, as foundOut words it. */
+export const SHAM_SEEN = /^The .+ dummy army ((?:in|at|on) .+) is seen through$/;
+
 /** Stamps a ghost false: found out by an air photograph, a second agent, a battle there, or by taking the ground. */
 export function foundOut(g: Game, x: Ghost, how: NonNullable<Ghost['out']>['how'], text: string): void {
   x.out = { turn: g.turn, how, text };

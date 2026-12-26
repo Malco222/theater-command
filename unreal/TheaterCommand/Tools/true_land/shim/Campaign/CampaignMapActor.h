@@ -79,6 +79,7 @@ struct FCampaignMeshBuffers
 struct FTrueSquare;
 struct ACampaignMapActor
 {
+	static double ArmyClearing(int32) { return 7.8; } // (tc.Map.TrueArmies off: the clearing of old)
 	static constexpr double UnitScale = 10.0;
 	FCampaignMapData Data;
 	FCampaignTerrain Terrain;

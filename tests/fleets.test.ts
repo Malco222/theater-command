@@ -254,6 +254,12 @@ describe('destroyers hunt submarines', () => {
     for (const x of [bare, screened]) for (let m = 0; m < 12; m++) { x.g.turn++; navalUpkeep(x.g, 'UK'); }
     expect(hit(bare)).toBeGreaterThan(0);
     expect(hit(screened)).toBe(0);
+    // Whoever plays the country whose boats they were reads it as their work (the wars of 25 December 2026); nobody else does.
+    const his = run(0), sunk = (g: Game): Game['headlines'] => g.headlines.filter((h) => /torpedoes and sinks/.test(h.text));
+    his.g.human = 'GER';
+    for (let m = 0; m < 12; m++) { his.g.turn++; navalUpkeep(his.g, 'UK'); }
+    expect(sunk(his.g).map((h) => [h.won, h.lost])).toEqual(sunk(bare.g).map(() => ['GER', 'UK']));
+    expect(sunk(bare.g).some((h) => h.won !== undefined)).toBe(false);
   });
 });
 

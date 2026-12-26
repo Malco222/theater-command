@@ -75,7 +75,7 @@ describe('mend 1: the sea behind the beach, in the fleet page\'s own terms and u
     expect(h.open).toBe(false);
     // The card: none known, as far as is known, in a sea it says is not searched.
     const now = line(h, 'Enemy strength in ')!;
-    expect(now.label.endsWith(' now, as far as is known')).toBe(true);
+    expect(now.label.endsWith(' now')).toBe(true);
     expect(now.value).toBe('none known');
     expect(line(h, 'Your search of ')!.value).toBe('not searched');
     // (His aircraft on the coasts are in the player's picture of a sea whole, as on the fleet page: they still count.)
@@ -110,11 +110,11 @@ describe('mend 1: the sea behind the beach, in the fleet page\'s own terms and u
     const card = TC.landingPlan(cs.map((c) => c.id), to.id);
     expect(card.ok).toBe(true);
     const text = card.lines.join('\n');
-    expect(text).toContain('now, as far as is known: none known');
+    expect(text).toContain('now: none known');
     expect(text).not.toMatch(/Enemy ships |Your ships and aircraft /);
     // A fleet nobody has found is not on the card at all; one only reported is there by its reported size, and said to be.
     if (k === 'none') expect(text).not.toContain('Enemy strength that could come');
-    else expect(text).toContain('Enemy strength that could come, as far as is known: ' + Math.round(rule.known!.foe - rule.air).toLocaleString('en-US') + '  (one force reported and not identified, reckoned by its reported size;');
+    else expect(text).toContain('Enemy strength that could come, as far as is known: ' + Math.round(rule.known!.foe - rule.air).toLocaleString('en-US') + ' (one force reported and not identified, reckoned by its reported size;');
     // The warning goes by the same count as the lines under it, and never by a fleet the fleet page has not found.
     const alone = `${card.verdict} ${card.under}`.includes('can close the ');
     expect(alone).toBe(!rule.known!.open);
@@ -123,7 +123,7 @@ describe('mend 1: the sea behind the beach, in the fleet page\'s own terms and u
     g.flags.nofog = 1;
     TC.load(saveGame(g));
     const lit = TC.landingPlan(cs.map((c) => c.id), to.id);
-    expect(lit.lines.join('\n')).toMatch(/Enemy strength that could come: \d+ {2}\(\d+ surface warships/);
+    expect(lit.lines.join('\n')).toMatch(/Enemy strength that could come: \d+ \(\d+ surface warships/);
     expect(`${lit.verdict} ${lit.under}`).toContain('can close the ');
     delete g.flags.nofog;
     expect(saveGame(g)).toBe(was);
@@ -175,9 +175,9 @@ describe('mend 2: a fought landing says its chance, what failure costs, and the 
       TC.load(saveGame(g));
       const card = TC.landingPlan(cs.map((c) => c.id), to.id);
       const text = card.lines.join('\n');
-      expect(text).toMatch(/about \d+ in 100 to take Malta|your staff is sure of it|your staff gives it no chance/);
-      expect(text).not.toMatch(/about (0|100) in 100 to take/);
-      expect(text).toMatch(/(If it is thrown back|Thrown back, as it will be): you lose about [\d,]+ men, and Malta is not taken\.|It should carry: you lose about [\d,]+ men in the fight for the beach\./);
+      expect(text).toMatch(/about \d+% to take Malta|your staff is sure of it|your staff gives it no chance/);
+      expect(text).not.toMatch(/about (0|100)% to take/);
+      expect(text).toMatch(/(If it is thrown back|Thrown back, as your staff expects): you lose about [\d,]+ men, and Malta is not taken\.|It should carry: you lose about [\d,]+ men in the fight for the beach\./);
     }
   });
 });
@@ -247,6 +247,26 @@ describe('mend 3: troops cut off overseas are told one count of months, and the 
     // And the row itself in the 3D game's list: the month by name, then that advice.
     const row = noSupplies();
     if (row) expect(row.tip).toBe(`${c.name} in ${far!.name} will lay down its arms when this month ends (${monthOf(g.turn)}). ${tip}`);
+  });
+
+  // (The second night of whole campaigns, 26 December 2026: two Japanese corps far up the country at Kiating were told to "keep a fleet on the South China Sea".)
+  it('corps past the end of the road are told the nearest ground their supplies reach, and how far it is', () => {
+    const g = startOpen(createGame(3, null));
+    g.human = 'SOV';
+    computeSupply(g);
+    const own = (r: Region): boolean => r.ctrl === 'SOV', inland = (r: Region): boolean => own(r) && !r.port && r.nb.length > 1;
+    const start = g.regions.find((r) => inland(r) && r.nb.every((k) => inland(g.regions[k])))!;
+    // Nothing is fed but one harbour of his far off: every step of the way to it is his own ground.
+    const from = new Map([[start.id, -1]]), q = [start.id];
+    for (let i = 0; i < q.length; i++) for (const k of g.regions[q[i]].nb) if (!from.has(k) && own(g.regions[k])) { from.set(k, q[i]); q.push(k); }
+    const port = g.regions[q.find((k) => g.regions[k].port && g.regions[k].seas.length > 0)!];
+    let steps = 0;
+    for (let k = port.id; k !== start.id; k = from.get(k)!) steps++;
+    expect(steps).toBeGreaterThan(1);
+    g.supply.SOV = new Uint8Array(g.regions.length); g.supply.SOV[port.id] = 1;
+    expect(unfedAdvice(g, 'SOV', [start.id], false)).toBe(`Supplies do not reach that far from your railways and harbours. March them back to ${port.name}, the nearest ground they reach, ${steps} provinces away.`);
+    g.supply.SOV[start.nb[0]] = 1;
+    expect(unfedAdvice(g, 'SOV', [start.id], true)).toBe(`Supplies do not reach that far from your railways and harbours. March it back to ${g.regions[start.nb[0]].name}, the nearest ground they reach, next door.`);
   });
 
   it('the landing card names the same month the list will name', () => {

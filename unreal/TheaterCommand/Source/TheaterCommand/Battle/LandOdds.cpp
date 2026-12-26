@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <utility>
 
 namespace LandOdds
 {
@@ -130,5 +131,51 @@ namespace LandOdds
 		{
 			bRead = Parse(Note, Last);
 		}
+	}
+
+	Ledger::Pair Ledger::PairOf(std::vector<int> Hand, int Foe)
+	{
+		std::sort(Hand.begin(), Hand.end());
+		return { std::move(Hand), Foe };
+	}
+
+	void Ledger::Took(const std::vector<int>& Hand, int Foe, const Read* Said, double Battle)
+	{
+		if (Hand.empty() || Foe < 0)
+		{
+			return;
+		}
+		const auto [It, bNew] = Attacks.try_emplace(PairOf(Hand, Foe));
+		Attack& One = It->second;
+		if (bNew) One.At = Battle;
+		if (Said && !One.bTold)
+		{
+			One.bTold = true;
+			One.Said = Said->Says;
+		}
+	}
+
+	void Ledger::Heard(const std::vector<int>& Hand, int Foe, const Read& Said)
+	{
+		const auto It = Attacks.find(PairOf(Hand, Foe));
+		if (It != Attacks.end() && !It->second.bTold)
+		{
+			It->second.bTold = true;
+			It->second.Said = Said.Says;
+		}
+	}
+
+	int Ledger::Sent(const Went& Met) const
+	{
+		return static_cast<int>(std::count_if(Attacks.begin(), Attacks.end(), [&Met](const auto& One) {
+			return !Met || Met(One.first.first, One.first.second, One.second.At);
+		}));
+	}
+
+	int Ledger::Bad(const Went& Met) const
+	{
+		return static_cast<int>(std::count_if(Attacks.begin(), Attacks.end(), [&Met](const auto& One) {
+			return One.second.bTold && (One.second.Said == Word::Costly || One.second.Said == Word::Dear) && (!Met || Met(One.first.first, One.first.second, One.second.At));
+		}));
 	}
 }

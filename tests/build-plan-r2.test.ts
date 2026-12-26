@@ -47,13 +47,14 @@ describe("the staff's building plan", () => {
   it('stands first on the board, in budgets that name what they order, and looking at it writes nothing', () => {
     const was = rich(12000);
     const all = cards();
-    expect(all.map((c) => c.act)).toEqual(['home:plan:25', 'home:plan:50', 'home:plan:100']);
+    expect(all.map((c) => c.act)).toEqual(['home:plan:25', 'home:plan:50', 'home:plan:100', 'home:plan:every']);
     expect(all[0].cost).toBeLessThanOrEqual(3000);
     expect(all[1].cost).toBeLessThanOrEqual(6000);
     // (Find 5 of the campaign playtest of 24 December 2026: it keeps two months of upkeep and orders, no longer a flat 3,000.)
     const keeps = Math.round(planKeeps(loadGame(was)!, 'GER') * 100);
     expect([keeps > 0, keeps <= 3000, all[2].cost <= 12000 - keeps]).toEqual([true, true, true]);
-    for (const c of all) { expect(c.ok).toBe(true); expect(c.label).toMatch(/^\d+ buildings$/); expect(c.effect).toMatch(/, in \d+ towns: .+ at .+, .+ at .+\./); }
+    // (The last card is the standing order: every-month-r2.test.ts.)
+    for (const c of all.slice(0, 3)) { expect(c.ok).toBe(true); expect(c.label).toMatch(/^\d+ buildings$/); expect(c.effect).toMatch(/, in \d+ towns: .+ at .+, .+ at .+\./); }
     expect(all[0].effect).toMatch(/^Up to a quarter of the treasury, in \d+ towns: .+ The best return comes first, in every town you hold, and only what earns its price back within three years or gives you what you are short of\.$/);
     expect(all[1].effect).toMatch(/^Up to half the treasury/);
     expect(all[2].effect).toContain(`All you can spare, with at least ${keeps.toLocaleString('en-US')} kept in hand, about two months of upkeep and orders, in `);
@@ -79,10 +80,12 @@ describe("the staff's building plan", () => {
       const queue = built(loadGame(text())!);
       expect(queue.map((b) => [b.region, b.item])).toEqual(named.map((o) => [o.region, o.line]));
       const can = (TC().view() as { todo: { k: string; t: string }[] }).todo.find((t) => t.k === 'page:home');
-      // (the row counts the towns the treasury can still pay for: find A2 of the playtest of 24 December 2026)
-      const g = loadGame(text())!;
-      const { pays, best, small } = townsWorth(g, 'GER', { farms: 0, men: false });
-      if (after.money >= 1000) expect([can!.t, best.length + small]).toEqual([pays === 1 ? 'A TOWN IS WORTH BUILDING IN' : `${pays} TOWNS ARE WORTH BUILDING IN`, after.counts.ready]);
+      // (Find 48 of the playtest of 25 December 2026: the row stood in 77 of 90 months after the plan's press. How much of his
+      // money goes into towns this month is settled by it, so the row rests, though more could be paid for; taken back, it is there.)
+      const { best, small } = townsWorth(loadGame(text())!, 'GER', { farms: 0, men: false });
+      expect([can, best.length + small]).toEqual([undefined, after.counts.ready]);
+      for (const t of board().towns) if (t.going) act(t.going.act);
+      expect((TC().view() as { todo: { t: string; tip: string }[] }).todo.some((t) => /WORTH BUILDING IN$/.test(t.t) || /towns are worth building in/.test(t.tip))).toBe(true);
     }
   });
 
@@ -111,8 +114,11 @@ describe("the staff's building plan", () => {
     expect(ai.map((b) => [b.region, b.item])).not.toEqual(planned(loadGame(was)!).slice(0, ai.length).map((o) => [o.region, o.line]));
   });
 
-  it('is not offered where it would save no more than a press or two', () => {
+  // (Find 48: the row of the list counts what the plan would order, so the plan is there from two buildings on.)
+  it('is offered from two buildings on, and not for one, whose own row has the same press', () => {
     rich(3500);
+    expect(cards().map((c) => [c.act, c.label])).toEqual([['home:plan:100', '2 buildings'], ['home:plan:every', '1 building, and so every month']]);
+    rich(2600);
     expect(cards()).toEqual([]);
     expect(act('home:plan:25')).toMatchObject({ ok: false, note: 'The staff has nothing to order for that now.' });
     expect(act('home:plan:7').ok).toBe(false);

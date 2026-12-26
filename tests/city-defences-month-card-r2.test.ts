@@ -67,6 +67,10 @@ const heads = (on: boolean, place: string, o: Partial<AirReport> = {}): string[]
 /** A row with its place and headline left out: what must not move with the switch. */
 const rest = (r: CardRow): string => JSON.stringify({ ...r, place: '', head: '', report: null });
 
+/** A raid on a railway, as the rules report one: a raid on the industry of a province that says what became of its line. (A
+ *  raid of the mission 'line' is one on fieldworks: its row said "rail yard" until 25 December 2026.) */
+const RAIL = { mission: 'bomb', result: 'The railway through the place is cut: no train runs until engineers relay it.' } as const;
+
 describe('city defences, the month card: a harbour raid', () => {
   it('names the harbour of the Cotentin in one form with the switch on, and as shipped with it off', () => {
     expect(row(false, 'Cotentin', { mission: 'harbour', won: false }).place).toBe('Cotentin harbour');
@@ -159,13 +163,14 @@ describe('city defences, the month card: bombing and the raid on the troops', ()
     }
   }, 240000);
 
-  it('names the place of a raid on an airfield as a bombing row does, for it is drawn as one: the Ruhr', () => {
-    // (The month card has no row of its own for a raid on an airfield, air.ts OFFENSIVE: it falls to the factories row.)
-    expect(row(false, 'Ruhr', { mission: 'airfield' }).picture).toBe('factories');
+  it('names the place of a raid on an airfield as a bombing row does, and the airfield in its headline: the Ruhr', () => {
+    // (Until 25 December 2026 it was drawn and told as a raid on factories; the headline takes the article either way.)
+    expect(row(false, 'Ruhr', { mission: 'airfield' }).picture).toBe('airfield');
     expect(row(true, 'Ruhr', { mission: 'airfield' }).place).toBe('The Ruhr');
-    expect(heads(true, 'Ruhr', { mission: 'airfield' })).toEqual(['The raid on the Ruhr fails', 'The Ruhr is bombed', 'The Ruhr beats off the raid', 'The Ruhr is bombed']);
-    expect(row(false, 'Ruhr', { mission: 'airfield' }).place).toBe('Ruhr');
-    expect(heads(false, 'Ruhr', { mission: 'airfield' })).toEqual(['The raid on Ruhr fails', 'Ruhr is bombed', 'Ruhr beats off the raid', 'Ruhr is bombed']);
+    const field = ['The raid on the airfield at the Ruhr fails', 'The airfield at the Ruhr is bombed', 'The raid on the airfield at the Ruhr is beaten off', 'The airfield at the Ruhr is bombed'];
+    expect(heads(true, 'Ruhr', { mission: 'airfield' })).toEqual(field);
+    expect(row(false, 'Ruhr', { mission: 'airfield' }).place).toBe('The Ruhr');
+    expect(heads(false, 'Ruhr', { mission: 'airfield' })).toEqual(field);
     FOUR.forEach((f) => expect(rest(row(true, 'Ruhr', { mission: 'airfield', ...f }))).toBe(rest(row(false, 'Ruhr', { mission: 'airfield', ...f }))));
   });
 
@@ -215,10 +220,17 @@ describe('city defences, the month card: what the switch does not move', () => {
     }
   });
 
+  // (The Pacific playtest of 24 December 2026, J54: "The strike on the Pacific Fleet fails" over "Two destroyers of the Pacific Fleet are sunk".)
+  it('a strike on a fleet that is beaten off and sinks ships all the same is not said to have failed', () => {
+    const none = { bb: 0, cv: 0, ca: 0, dd: 0, ss: 0 }, ships = (dd: number): Partial<AirReport> => ({ mission: 'fleet', region: -1, zone: 0, won: false, ships: [{ nat: 'UK', fleet: 'Home Fleet', admiral: null, ships: { ...none, dd: 8 }, sunk: { ...none, dd } }] } as unknown as Partial<AirReport>);
+    expect(row(true, 'the North Sea', ships(0)).head).toMatch(/^The strike on the Home Fleet (fails|is beaten off)$/);
+    expect(row(true, 'the North Sea', ships(2)).head).toMatch(/^The strike on the Home Fleet (falls short|is beaten off at a price)$/);
+  });
+
   it('leaves the rows the ruling does not name as shipped: a fleet, shipping; the sky, a town, a rail yard move only their place and headline', () => {
     const ruhr = loadGame(START)!.regions.find((r) => r.name === 'Ruhr')!;
     // (7j: the sky, a town and a rail yard take the article; nothing else of theirs moves.)
-    for (const [place, o] of [['Saar', { mission: 'superiority' }], ['Ruhr', { mission: 'town' }], ['Ruhr', { mission: 'line' }], ['Valdai', { mission: 'town' }], ['Azores', { mission: 'line' }]] as [string, Partial<AirReport>][]) {
+    for (const [place, o] of [['Saar', { mission: 'superiority' }], ['Ruhr', { mission: 'town' }], ['Ruhr', RAIL], ['Valdai', { mission: 'town' }], ['Azores', RAIL]] as [string, Partial<AirReport>][]) {
       FOUR.forEach((f) => expect(rest(row(true, place, { ...o, ...f }))).toBe(rest(row(false, place, { ...o, ...f }))));
     }
     const others: [string, Partial<AirReport>][] = [
@@ -240,7 +252,7 @@ describe('city defences, the month card: what the switch does not move', () => {
     expect(townName(ruhr)).toBe('Essen');
     for (const on of [false, true]) {
       expect(row(on, 'Ruhr', { mission: 'town', won: false }).head).toBe('The raid on Essen fails');
-      expect(row(on, 'Ruhr', { mission: 'line', won: false }).head).toBe('The raid on Essen rail yard fails');
+      expect(row(on, 'Ruhr', { ...RAIL, won: false }).head).toBe('The raid on Essen rail yard fails');
     }
   });
 });
@@ -254,10 +266,10 @@ describe('city defences, the month card: a town the news gives an article', () =
       expect(townName(loadGame(START)!.regions.find((r) => r.name === name)!)).toBe(name);
       expect(row(false, name, { mission: 'town' }).place).toBe(name);
       expect(heads(false, name, { mission: 'town' })).toEqual([`The raid on ${name} fails`, `${name} is bombed`, `${name} beats off the raid`, `${name} is bombed`]);
-      expect(row(false, name, { mission: 'line' }).place).toBe(`${name} rail yard`);
-      expect(heads(false, name, { mission: 'line' })).toEqual([`The raid on ${name} rail yard fails`, `${name} rail yard is bombed`, `${name} rail yard beats off the raid`, `${name} rail yard is bombed`]);
-      expect(row(true, name, { mission: 'line' }).place).toBe(`The ${name} rail yard`);
-      expect(heads(true, name, { mission: 'line' })).toEqual([`The raid on the ${name} rail yard fails`, `The ${name} rail yard is bombed`, `The ${name} rail yard beats off the raid`, `The ${name} rail yard is bombed`]);
+      expect(row(false, name, RAIL).place).toBe(`${name} rail yard`);
+      expect(heads(false, name, RAIL)).toEqual([`The raid on ${name} rail yard fails`, `${name} rail yard is bombed`, `${name} rail yard beats off the raid`, `${name} rail yard is bombed`]);
+      expect(row(true, name, RAIL).place).toBe(`The ${name} rail yard`);
+      expect(heads(true, name, RAIL)).toEqual([`The raid on the ${name} rail yard fails`, `The ${name} rail yard is bombed`, `The ${name} rail yard beats off the raid`, `The ${name} rail yard is bombed`]);
     }
     expect(row(true, 'Valdai', { mission: 'town' }).place).toBe('The Valdai');
     expect(heads(true, 'Valdai', { mission: 'town' })).toEqual(['The raid on the Valdai fails', 'The Valdai is bombed', 'The Valdai beats off the raid', 'The Valdai is bombed']);

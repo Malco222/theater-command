@@ -1,0 +1,58 @@
+# Destroyers sent from one fleet to screen another, in one order (no switch of its own: the player's own three orders,
+# split off, sail and join, in one press on the fleet's page; src/campaign/screenorder.ts). ONE launch, 11 steps,
+# about a minute and a half.
+# Launch words: -TheaterWorld -TheaterFar -TheaterScreenSize=medium -TheaterR2RowsAsShipped, window 1441 by 878,
+# -TheaterShots=<folder>, -TheaterSteps=<this file>, both absolute.
+# The saved game it loads lies gzipped in saves/ beside this file: unzip it INTO THE FOLDER OF THE STEP FILE first:
+#   gunzip -kc saves/usa-1943-11-carriers-bare.json.gz > "<folder of the step file>/usa-1943-11-carriers-bare.json"
+# It is the playtester's own game of America (history stop 3, played by hand from September 1939), saved in November
+# 1943: nine carriers and four cruisers of the Pacific Carrier Fleet patrol off the Carolines with seven destroyers,
+# while the Pacific Fleet has 149 and the Atlantic Fleet 152. Every sentence quoted below is what the rules gave there
+# on the version this file came with (tests/screen-order-steps-r2 pins them). How any of it LOOKS, and whether a line
+# is cut off, is only known from the Mac.
+# Right: no ERROR in the log, no blank page, no sentence cut off, and each button named below on its own entry.
+
+# ---- America, November 1943: the carriers sail almost bare ----
+# 001: the saved game opens: America, November 1943
+load	usa-1943-11-carriers-bare.json	does
+# 002: the fleet's own page, PACIFIC CARRIER FLEET, headed "Patrolling the waters off the Carolines". The note under
+# the heading says, among the rest: "20 ships, readiness 75%. Badly short of destroyers: it has 7 destroyers where its
+# heavy ships need 20. Another fleet can send them: DESTROYERS FOR ITS SCREEN, below." The second block on the page,
+# after ITS SHIPS, is headed DESTROYERS FOR ITS SCREEN and has three entries (perhaps under the fold: the page must
+# scroll there). "Pacific Fleet" reads "149 destroyers, 59 of them needed round its own heavy ships. Patrolling the
+# waters off the Aleutians." and "They sail for Wake, due in December 1943, and join it the month they are in.", with
+# the button SEND 13 DESTROYERS. "Asiatic Fleet" reads "3 destroyers, 2 of them needed round its own heavy ships.
+# Patrolling the Natuna Sea." and "It sails for Wake, due in January 1944, and joins it the month it is in.", with the
+# button SEND 1 DESTROYER. "Atlantic Fleet" reads "152 destroyers, 14 of them needed round its own heavy ships. In
+# harbour in Hampshire." and "They sail for Wake, due in February 1944, and join it the month they are in.", with a
+# second button SEND 13 DESTROYERS
+open-page	fleet:40
+# 003: the first of those buttons is brought into view if the list scrolls
+scroll-to	SEND 13 DESTROYERS
+# 004: it is pressed (the first so named: the Pacific Fleet's). The note says: "13 destroyers leave the Pacific Fleet
+# as the 1st Escort Fleet, due at Wake in December 1943. They join the Pacific Carrier Fleet the month they are in."
+# The page is read again: its note now says "Badly short of destroyers: it has 7 destroyers where its heavy ships need
+# 20. 13 more are on their way: DESTROYERS FOR ITS SCREEN, below.", and that block has no entry left, only the line
+# "13 destroyers of the 1st Escort Fleet are due at Wake in December 1943 and join it then."
+press	SEND 13 DESTROYERS	does
+# 005: the page of the destroyers on their way, 1ST ESCORT FLEET. Its note says, among the rest: "13 ships, readiness
+# 75%. Sent to screen the Pacific Carrier Fleet: it joins the month it is in, due in December 1943. Any other order of
+# yours ends that."
+open-page	fleet:52
+# 006: Esc puts the page away
+close
+# 007: 3 armies at the front still have moves left: the first press shows the nudge
+end-month
+# 008: the second ends the month. December 1943, and the month's card, which leads "Norway capitulates to Germany".
+# Among the month's news is the line "13 destroyers of the 1st Escort Fleet join the Pacific Carrier Fleet off the
+# Carolines: it has 20 of the 21 its heavy ships need." No row of the chief's list asks what the 1st Escort Fleet
+# should do: it is no more
+end-month		does
+# 009: Esc puts the card away
+close
+# 010: the carriers' page again. The note says, among the rest: "34 ships, readiness 85%. Thinly screened: it has 20
+# destroyers where its heavy ships need 21. Another fleet can send them: DESTROYERS FOR ITS SCREEN, below." (a new
+# carrier joined in the month.) Each of the three entries now carries the button SEND 1 DESTROYER
+open-page	fleet:40
+# 011: Esc puts the page away
+close

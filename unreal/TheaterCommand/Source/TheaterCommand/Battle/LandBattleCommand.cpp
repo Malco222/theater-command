@@ -270,6 +270,11 @@ void ALandBattle::ShowGeneral()
 	}
 	LandFell::Phase("general: the clipboard");
 	G.Clipboard.Update(S.Rec, S.Battle);
+	// (how each of his fights is going, release 2, `fares`: read from the same views, a word for the screen and no more)
+	if (FLandLive::RuleNow(TEXT("fares")))
+	{
+		S.Fares.Read(S.Rec);
+	}
 	// (the enemy's hidden from him: kept off the screen in the film too, so it never gives the ambush away)
 	G.FoeHidden.clear();
 	for (const LandCommand::Tag& T : G.Clipboard.Tags())
@@ -318,6 +323,11 @@ void ALandBattle::ShowGeneral()
 		if (G.Odds.Ask(G.Clipboard.Chosen(), !S.bOver && G.Would == "ATTACK" ? G.OddsFoe : -1, S.Real, Question))
 		{
 			Live->Outlook(WideOf(Question));
+		}
+		if (const LandOdds::Read* Said = G.Odds.Now())
+		{
+			// (sent in before the rules had answered: the answer that comes then is its)
+			G.Attacks.Heard(G.Clipboard.Chosen(), G.OddsFoe, *Said);
 		}
 	}
 	LandFell::Phase("general: the tags and routes");
@@ -586,6 +596,23 @@ void ALandBattle::ShowGeneral()
 		if (R.Points.size() >= 2 && RouteLong > 0.5)
 		{
 			G.Routes.push_back(std::move(R));
+		}
+	}
+	// The way his chief of staff means, while he points an opening out (release 2, `opening`; LandBattleOpening.cpp).
+	if (const LandOpening::Read* const Up = OpeningsShown() ? S.Opening.Up(S.Battle) : nullptr)
+	{
+		const LandCommand::Tag* const Unit = G.Clipboard.TagOf(Up->Unit);
+		const LandCommand::Tag* const Foe = G.Clipboard.TagOf(Up->Target);
+		if (Unit && Foe && FMath::Square(Foe->X - Unit->X) + FMath::Square(Foe->Y - Unit->Y) > 0.25)
+		{
+			FLandGeneralShown::Route R;
+			R.Block = Up->Unit;
+			R.bAttack = R.bOpening = true;
+			Along(R.Points, Unit->X, Unit->Y, Foe->X, Foe->Y, 0.6);
+			if (R.Points.size() >= 2)
+			{
+				G.Routes.push_back(std::move(R));
+			}
 		}
 	}
 	// His ground, while he stands his blocks on it; and the woods on and near it, where a block starts hidden.
@@ -857,7 +884,7 @@ void ALandBattle::GeneralMove(const FVector2D& Pixel, int32 OnTag)
 		}
 		else if (G.Armed.empty() && bGround && Clip.RiderAt(X, Y, FMath::Max(Reach * 0.6, 15.0)) >= 0)
 		{
-			G.Would = "READ HIS DESPATCH";
+			G.Would = "READ HIS DISPATCH";
 		}
 		else if (Hand.empty())
 		{
@@ -886,7 +913,7 @@ void ALandBattle::GeneralMove(const FVector2D& Pixel, int32 OnTag)
 		else
 		{
 			// (FIRE ON armed over the ground: reconnaissance by fire, into the wood or hedge there)
-			G.Would = !bGround ? "" : G.Armed == "fire" ? (WoodsAt(State->Rec.Ground, X, Y) ? "FIRE INTO THE WOODS" : "FIRE INTO THE COVER")
+			G.Would = !bGround ? "" : G.Armed == "fire" ? (WoodsAt(State->Rec.Ground, X, Y) ? "FIRE INTO THE WOODS" : CoverNear(X, Y) ? "FIRE INTO THE COVER" : "NOTHING TO FIRE AT HERE")
 				: G.Armed == "double" ? "GO AT THE DOUBLE" : "GO HERE";
 		}
 		return;
@@ -1232,6 +1259,11 @@ void ALandBattle::GeneralRelease(const FVector2D& Pixel, int32 Button, bool bShi
 			S.NoteAge = 0.0;
 			return;
 		}
+		if (!bFire)
+		{
+			// (for the after card, row `nexttime`: what stood by his pointer as he sent them)
+			G.Attacks.Took(Hand, Foe, G.OddsFoe == Foe ? G.Odds.Now() : nullptr, S.Battle);
+		}
 		GiveGeneral(WideOf(Command), bFire ? TEXT("fire") : TEXT("attack"), Foe, TArray<FVector2D>(), Target ? Target->X : X, Target ? Target->Y : Y);
 		G.Armed.clear();
 		return;
@@ -1244,6 +1276,13 @@ void ALandBattle::GeneralRelease(const FVector2D& Pixel, int32 Button, bool bShi
 	// historian's check, 22 November)
 	if (G.Armed == "fire")
 	{
+		if (!CoverNear(X, Y))
+		{
+			// (nobody hides on a bare field: they stood there and fired at nothing)
+			S.Note = "NOTHING TO FIRE AT THERE: CLICK AN ENEMY, A WOOD, A HEDGE OR A HOUSE";
+			S.NoteAge = 0.0;
+			return;
+		}
 		// (with the cover's own point, so the order on the air shows its way from each block to the cover. Given with no
 		// point the clipboard took each block's own place for it, a route from the block to itself: see the routes)
 		GiveGeneral(WideOf(Clip.FireInto(X, Y)), TEXT("fire"), -1, TArray<FVector2D>({ FVector2D(X, Y) }), X, Y);
@@ -1329,6 +1368,29 @@ bool ALandBattle::HedgeNear(double X, double Y, double Reach, double& OutX, doub
 		}
 	}
 	return LandCommand::NearestOnLines(Lines, X, Y, Reach, OutX, OutY);
+}
+
+bool ALandBattle::CoverNear(double X, double Y) const
+{
+	if (!State.IsValid())
+	{
+		return false;
+	}
+	// (a wood or houses under the point or within some 40 m of it, or a hedge as near: what fire into cover searches, the
+	// rules' LAND.hide.search.reach of 60 m from the point)
+	constexpr double Around = 40.0;
+	const LandFeed::Field& F = State->Rec.Ground;
+	for (int32 K = 0; K <= 8; ++K)
+	{
+		const double Turn = K * UE_DOUBLE_PI / 4.0, Off = K == 0 ? 0.0 : Around;
+		const double Px = X + Off * FMath::Cos(Turn), Py = Y + Off * FMath::Sin(Turn);
+		if (WoodsAt(F, Px, Py) || HousesAt(F, Px, Py))
+		{
+			return true;
+		}
+	}
+	double Hx = 0.0, Hy = 0.0;
+	return HedgeNear(X, Y, Around, Hx, Hy);
 }
 
 void ALandBattle::GiveSmoke(double X0, double Y0, double X1, double Y1)
@@ -1624,6 +1686,8 @@ void ALandBattle::GeneralView(double Real)
 			In.SlideRight *= Seen * View.X / View.Y * 9.0 / 16.0;
 			In.SlideAhead *= Seen;
 		}
+		// (and the view that keeps up with the fighting by itself, release 2, the rule row `keepup`)
+		KeepUp(Real);
 		S.Pose = S.GeneralEye.Update(In, Real, S.Battle);
 	}
 	RunReveal(Real);
@@ -2008,7 +2072,7 @@ void ALandBattle::GeneralDo(const FString& Word)
 				S.GeneralIn.bFollow = true;
 				Say("LOCKED ON: THE VIEW FOLLOWS THIS UNIT. MOVE THE VIEW ELSEWHERE, OR PRESS J AGAIN, TO LET GO");
 			}
-			else
+			else if (!SwitchKeepUp()) // (no unit in hand, release 2, the rule row `keepup`: the view keeps up with the fighting)
 			{
 				Say("TAKE A UNIT IN HAND FIRST: J THEN LOCKS THE VIEW ON IT");
 			}
@@ -2029,6 +2093,21 @@ void ALandBattle::GeneralDo(const FString& Word)
 			S.Note = bKeeps ? "VIEW " + Digit + " KEPT HERE: F" + Digit + ", OR OPTION AND " + Digit + ", FLIES BACK TO IT" : "VIEW " + Digit + ": SHIFT WITH IT KEEPS THE VIEW YOU HAVE NOW INSTEAD";
 			S.NoteAge = 0.0;
 		}
+	}
+	else if (Word.StartsWith(TEXT("take:")) || Word.StartsWith(TEXT("takemore:")))
+	{
+		// (a corps' plate clicked, release 2, the row "corpsnames": all that stand under it in hand, "takemore" beside
+		// those he holds; the units by their numbers, a comma after each)
+		const bool bMore = Word.StartsWith(TEXT("takemore:"));
+		TArray<FString> Numbers;
+		Word.Mid(bMore ? 9 : 5).ParseIntoArray(Numbers, TEXT(","), true);
+		std::vector<int> Taken;
+		for (const FString& Number : Numbers)
+		{
+			Taken.push_back(FCString::Atoi(*Number));
+		}
+		Clip.Choose(Taken, bMore);
+		GeneralPickBlock = -1;
 	}
 	else if (Word.StartsWith(TEXT("follow:")))
 	{
@@ -2066,6 +2145,11 @@ void ALandBattle::GeneralDo(const FString& Word)
 		// (N, release 2: to what is happening, or on to the next thing that does; LandBattleMoments.cpp)
 		NextMoment();
 	}
+	else if (Word == TEXT("opening") || Word == TEXT("opening:show"))
+	{
+		// (Y, release 2: the order his chief of staff points out, given; a press on his words: the view to the unit first)
+		AnswerOpening(Word == TEXT("opening:show"));
+	}
 	else if (Word == TEXT("next") || Word == TEXT("back"))
 	{
 		// (Tab: his next unit in hand, and the view glides to it)
@@ -2099,7 +2183,7 @@ void ALandBattle::GeneralDo(const FString& Word)
 	// 21:27Z, as the rules' own fallBackWhy has them)
 	else if (Word == TEXT("allback") && S.Rec.After == 2)
 	{
-		Say(S.Rec.AfterWinner == S.Rec.Me ? "YOUR ARMY IS PURSUING: TO STOP, CALL OFF THE PURSUIT" : "YOUR ARMY IS ALREADY FALLING BACK");
+		Say(S.Rec.AfterWinner == S.Rec.Me ? "YOUR ARMY IS CHASING THEM: TO STOP, END THE CHASE" : "YOUR ARMY IS ALREADY FALLING BACK");
 	}
 	// (ALL FALL BACK is for his whole army, so it is answered before "pick up a unit first": with nothing in hand it was
 	// refused, and the button for the whole army did nothing until a unit was picked up. The R2 Mac pass of 25 November 2026.)
@@ -2193,7 +2277,7 @@ void ALandBattle::GeneralDo(const FString& Word)
 			double Mx = 0.0, My = 0.0;
 			if (!Clip.Take(Num, bAdd))
 			{
-				S.Note = "NOTHING IS TIED TO " + std::to_string(Num) + ".";
+				S.Note = "NO UNITS ON " + std::to_string(Num) + " YET: TAKE SOME IN HAND, THEN " + (PLATFORM_MAC ? "CMD" : "CTRL") + " AND " + std::to_string(Num);
 				S.NoteAge = 0.0;
 			}
 			else if (GeneralGroupKey == Num && RealT - GeneralGroupAt < TwiceSeconds && !G.bFilm && Clip.GroupAt(Num, Mx, My))
@@ -2208,6 +2292,21 @@ void ALandBattle::GeneralDo(const FString& Word)
 				GeneralGroupKey = Num;
 				GeneralGroupAt = RealT;
 			}
+		}
+	}
+	else if (Word == TEXT("all"))
+	{
+		// (key 0: all that fight up front in hand; his guns and support teams go on by themselves, and a second press takes
+		// them as well)
+		const LandCommand::General::Whole Did = Clip.TakeAll();
+		if (Did.Count == 0)
+		{
+			Say("NONE OF YOUR UNITS TAKES ORDERS NOW");
+		}
+		else
+		{
+			S.Note = Did.bGuns || Did.Left == 0 ? "ALL " + std::to_string(Did.Count) + " OF YOUR UNITS ARE IN HAND" : "YOUR WHOLE LINE IS IN HAND: " + std::to_string(Did.Count) + (Did.Count == 1 ? " UNIT" : " UNITS") + ". 0 AGAIN TAKES THE GUNS TOO";
+			S.NoteAge = 0.0;
 		}
 	}
 	else if (!bHand)
@@ -2381,6 +2480,11 @@ void ALandBattle::TickScript()
 		return;
 	}
 	FLandBattleState& S = *State;
+	if (S.bOpening)
+	{
+		ScriptAt = RealT; // (tc.Speed.BattleCard: his steps begin when the title card has lifted, as his hand would)
+		return;
+	}
 	FLandGeneralShown& G = S.General;
 	LandCommand::General& Clip = G.Clipboard;
 	const double Since = RealT - ScriptAt;

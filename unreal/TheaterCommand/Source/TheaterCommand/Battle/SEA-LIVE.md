@@ -21,25 +21,31 @@ what he reads (`SeaAdmiral`), and the screen only draws the desk and passes on k
   ship followed, then of those in hand). Tab the next, Shift+Tab the one before.
 - Right click on an enemy: ENGAGE her. On the sea: steer there. A right drag: form a line along it.
 - H HOLD, R BREAK OFF (those in hand), L ALL BREAK OFF (asks first), G FULL SPEED and back to cruising (a second right click where the
-  order went is full speed too), F MAIN EFFORT (the whole fleet on the enemy picked or under the pointer), K a carrier's STRIKE.
+  order went is full speed too), F MAIN EFFORT (the whole fleet on the enemy picked or under the pointer; ALL FIRE ON where the field says `admiral`), K a carrier's STRIKE.
   (Carriers send their aircraft again by themselves as soon as they are ready; K says at whom.)
 - Torpedoes running at his ships are cried out: at whom, and from which side of her (ahead, behind, her left, her right). Every ship turns away from them by herself: the
   rules have no order for it, so the screen has no button. (So it is while the field does not say `admiral`.)
 - Where the opening's field says `admiral: true` he has two orders more; without it neither the keys nor a word of them are there
   (the cloud test holds the two pages against each other, thing for thing).
   B BROADSIDE: the ships in hand turn side-on to the enemy, so that every gun bears, till they are told otherwise (a carrier is
-  left out; not in the chase). With one ship picked the bar over the tray says how many of her guns can fire: ALL GUNS, MOST GUNS or FEW GUNS,
+  left out; not in the chase). With nobody in hand it is the fleet's: his battleships and cruisers turn. The lighter ships he has told
+  nothing keep company with the heavier ones that lie side-on, on their course, until they have a torpedo run to make (sim.ts company). With one ship picked the bar over the tray says how many of her guns can fire: ALL GUNS, MOST GUNS or FEW GUNS,
   and what to do about it.
   T TURN AWAY: the ships in hand with torpedoes at them turn away at full speed; where none of those in hand has any, every ship
   of his that has. The warning names the ship, offers the key, and says so once she is turning; its line shortens as they
   run. `sea.fish` alone is asked then who is in danger and who is turning (not `combUntil` or `sea:comb`).
   F is then the fire of every battleship and cruiser in reach on one ship, and HOLD keeps their place under way. LOCK ON has no button
   there (J, or a double click on her card), so that the bar is no wider.
-- What the screen advises is what whole battles played against the rules (24 December, some 200 of a kind) have shown to work, and no more. Even fights
-  are won 48 times in 100 with no order at all; 65 to 69 with the battleships and cruisers turned side-on (steered to one side) as the
-  guns come into range. Which ship F names before `admiral` (45 to 47), which one the bombers are sent at (45), and pulling hurt ships back
-  (46) change nothing in the result; a hurt ship pulled back is a little less often lost, so the red line says "R may save a badly hit ship".
+- What the screen advises is what whole battles played against the rules have shown to work, and no more. Even fights are won 50 times in
+  100 with no order at all; with `admiral`, B two minutes before the guns wins 55 to 63 (battleships alone, or with the cruisers; day and
+  night), and 70 to 83 where the destroyers are turned too and make no torpedo run (26 December, 40 of a kind). Until that day B on the big
+  ships alone LOST: their destroyers and cruisers steamed on by themselves into the whole of his line's fire, and the side that turned won
+  0 to 23 in 100. A tester found it; `Tools/sea_admiral` does not play whole battles both ways, tests/sea-orders-r2.test.ts does now.
+  Which ship F names before `admiral` (45 to 47), which one the bombers are sent at (45), and pulling hurt ships back (46) change nothing in
+  the result; a hurt ship pulled back is a little less often lost, so the red line says "R may save a badly hit ship".
   So the card's advice is the turn to one side, where the field does not say `admiral`.
+- Its words: your ships and theirs, never "our" or "we". Their fleet breaking off is said once by its headline and then asked (CHASE THEM, END THE
+  BATTLE); until he has answered nothing else speaks of a chase. What went wrong in the rules is for the log (Action::LastError), never his card.
 - Tips over the tray, one at a time, half a minute at most, never again once he has done the thing. Without `admiral` five, as they were: pick, engage,
   pace, plot, film. With it three, and only as each matters, for the card has said how a ship is picked and told: B in the last
   two minutes before the guns are in range; F when a battleship, cruiser or carrier of the enemy's in reach is under half her hull (the line names
@@ -63,6 +69,12 @@ what he reads (`SeaAdmiral`), and the screen only draws the desk and passes on k
 - W A S D and the arrows, Q E, Shift+W S, the wheel, a middle drag and the trackpad fly his view (the sea free eye). J LOCK ON
   (follow the ship in hand; a double click on her card too). I the look from her deck height. V RIDE WITH HER. O the plot, large (the TOP
   VIEW); M folds the small plot at the bottom right. C FILM; C or Esc back. The battle takes orders by the tray and the plot in every view.
+- The wheel stops 40 m from what he looks at. On a ship with a living crew (the row `deckcrew`) one more turn brings him ALONGSIDE
+  her (`SeaDeckEye`): 20 m off her side by the men nearest to where he looked, down to 7 m. There the same hands go along her (A D and
+  the middle drag), up her works (W S), round (Q E) and up and down; he can never come aboard or into her. Turned back past 27 m, or
+  sent elsewhere (a glide, the film, a ride), he is off her again. He swings over where the way is open, else it is a cut. Beside a
+  ship the quiet runs at the battle's own pace, not at eight times it (`Desk::Beside`), and N leaves her. Over the open sea, and with the
+  row off, nothing of this is there.
 - The view keeps above the ships it passes. The wheel can bring it in or out past several of them in a second, so it looks two
   seconds along its own way and climbs before the first of them stands under it (SeaLiveEye `ClimbBy`); Tools/sea_live plays a
   whole battle of nothing else (manner "throw").
@@ -78,7 +90,7 @@ what he reads (`SeaAdmiral`), and the screen only draws the desk and passes on k
   say the side there. The cloud test holds every page to it.
 - While the opening card stands, the fleets already steam: the picture behind it is up to 45 seconds of their approach, and
   the battle's own clock starts with Space.
-- When the enemy breaks off, the battle holds and asks him: PURSUE (P) goes after them at x2, END THE BATTLE (L) lets them go
+- When the enemy breaks off, the battle holds and asks him: CHASE THEM (P) goes after them at x2, END THE BATTLE (L) lets them go
   with the sea his. It asks once. A battle that plays itself pursues after 3 seconds.
 - C, the film, finds its own ships and cuts by itself; back from it he stands over his own fleet, wherever it has sailed. At the
   end the picture stands over ships too, his own first, and the card comes over them.
@@ -102,6 +114,15 @@ Every order works from every place he can see a ship: her hull, her tag, her car
   later action. LEAVE IT TO THE STAFF, or a battle that failed: `TC.seaLeave(key[, { rest: true }])` answers the month (or
   its next action) at once; null, and `TC.endMonth()` ends it. `rest`: don't ask again in this war (`again` false in
   `seaMode` says the same where he commanded the battle on the card he ticked it on, true forgets it).
+- His own ATTACK on an enemy fleet (the campaign's card `fleetattack:fleet:target`): with the mode at `ask` the card has
+  COMMAND THE FLEET (`fleetcommand:fleet:target`, which the C++ keeps to itself: `CommandAttack` in CampaignSeaOffer.cpp)
+  beside SEND THEM IN, where the enemy is at sea and his side has a gun ship. `TC.seaAttack(fleet, target)` opens the
+  battle that order would come to, found on a copy on the same dice; null where it comes to none (the enemy is not found,
+  or makes for port), and the order is given as ever, its act with `:staff` at the end so that its words can say who
+  commanded. The rules give the order themselves as `TC.battleEnd()` is asked, with his result in it; the card's act asked
+  once more answers what came of it, for the map.
+- A save made between a month's battle and its month's end carries the result (`flags.seaFought`, there only in the
+  text): the game can be closed on the result's card.
 - `TC.seaMaybe()` -> bool: cheap; whether his fleets could meet an enemy this month at all (never false where they do).
   `TC.endMonth()` asks it by itself. `TC.seaLook()` is the older way, a look ahead on a copy; `TC.seaStart(key)` opens
   either's actions. `TC.customSeaStart(spec)`: a battle of his own; null, and `TC.customWhy()` says why.
@@ -231,9 +252,12 @@ command my ships"), and off again with a note if the Mac's run shows it wrong or
 that has it off. `-TheaterSeaLive=<file>` opens a battle of his own straight from the
 command line (the file: `TC.customSeaStart`'s spec as JSON), `-TheaterSeaLiveDrive=<file>` plays it by itself, step by step
 (`Battle/SeaLiveDrive.h`), and `-TheaterSeaLivePictures=<folder>` says where its pictures go (`Saved/SeaLive`). Paths are the
-project folder's or whole ones. Five such battles, already played against the rules by `Tools/sea_live/run.sh`, are in
-`Tools/sea_live/mac/`: line (a battleship a side, every screen of it), big (the battle fleets), carriers, skip (the key N) and
-orders (the row `seaorders`: BROADSIDE, every big gun on one ship, a place held under way).
+project folder's or whole ones. Eight such battles, already played against the rules by `Tools/sea_live/run.sh`, are in
+`Tools/sea_live/mac/`: line (a battleship a side, every screen of it), big (the battle fleets), carriers, skip (the key N),
+orders (the row `seaorders`: BROADSIDE, every big gun on one ship, a place held under way) and aboard (the row `seaaboard`: the film camera
+among the sailors, watched without an order), end (the row `seaepic`: ships filmed to their very end) and opening (the row
+`seaopening`: his flagship's men run to their guns as he presses BEGIN).
+Battles by night (row `seanights`), and their own drive for the Mac: SEA-NIGHT.md.
 
 Where every ship fires at once (with the row `seaorders` more often), light shells far from the eye leave six of the fourteen
 standing columns of water free (`SeaShow::ColumnRoom::BigKept`): before, a cruiser's or a battleship's salvo could fall beside

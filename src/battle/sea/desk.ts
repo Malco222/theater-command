@@ -7,7 +7,7 @@ import { diceChance } from '../core/parity';
 import type { FieldResult, Side } from '../core/types';
 import { SEA } from './numbers';
 import type { SeaLosses, SeaSim } from './sim';
-import { SEA_CLASSES, type SeaClass, type SeaShips, type SeaSpeed, type SeaTicket, type SeaUnit } from './types';
+import { SEA_CLASSES, type SeaClass, type SeaNight, type SeaNightState, type SeaShips, type SeaSpeed, type SeaTicket, type SeaUnit } from './types';
 import { andList, kindsOf, repairLines } from './words';
 
 export const live = (u: SeaUnit): boolean => u.state !== 'gone' && u.state !== 'withdrawn';
@@ -72,7 +72,8 @@ export function minutesToRange(sim: SeaSim, me: Side): number {
   for (const a of us) for (const b of us) {
     if (a.side !== me || b.side === a.side) continue;
     const A = SEA.classes[a.extra.cls as SeaClass], B = SEA.classes[b.extra.cls as SeaClass];
-    const reach = Math.max(a.extra.cls === 'cv' ? 0 : A.reach, b.extra.cls === 'cv' ? 0 : B.reach);
+    // (By night no gun fires before somebody has made somebody out.)
+    const reach = Math.min(sim.ticket.place.night ? SEA.night.see.bb : Infinity, Math.max(a.extra.cls === 'cv' ? 0 : A.reach, b.extra.cls === 'cv' ? 0 : B.reach));
     const close = way.get(a.id)! + way.get(b.id)!;
     if (close > 0) best = Math.min(best, (Math.hypot(a.x - b.x, a.y - b.y) - reach) / close);
   }
@@ -94,6 +95,8 @@ export function reckoned(carried: boolean, chance: number): string {
   if (chance >= 0.995) return carried ? 'As the staff expected: they were sure of it.' : 'Worse than the staff expected: they were sure of it.';
   if (chance <= 0.005) return carried ? 'Better than the staff expected: they gave it no chance.' : 'As the staff expected: they gave it no chance.';
   const p = `they gave you about ${Math.round(chance * 100)}% to win it.`;
+  // (about even is a toss-up before the first shot, so neither end of it surprises anybody)
+  if (chance >= 0.4 && chance <= 0.6) return `It could have gone either way: the staff gave you about ${Math.round(chance * 100)}%.`;
   if (carried) return chance < 0.5 ? `You did better than the staff expected: ${p}` : `As the staff expected: ${p}`;
   return chance >= 0.5 ? `You did worse than the staff expected: ${p}` : `As the staff feared: ${p}`;
 }
@@ -117,15 +120,15 @@ export function afterLines(t: SeaTicket, r: FieldResult, me: Side, headline = fa
   const x = r.extra as unknown as SeaLosses, them = other(me);
   const count = (n: SeaShips): number => n.bb + n.cv + n.ca + n.dd;
   const mine = lostOn(t, x, me, 'sunk'), theirs = lostOn(t, x, them, 'sunk');
-  const said = (n: SeaShips): string => andList(kindsOf(n)) || 'none';
+  const said = (n: SeaShips): string => andList(kindsOf(n)) || 'no ship';
   const staffLine = r.lines.find((l) => l.startsWith('The staff settled'));
   const noShot = !!staffLine && staffLine.endsWith('no shot had been fired.');
   const noneSunk = count(mine) + count(theirs) === 0;
   // Fought to the end, the campaign's headline is the one bill of losses (the UI director, round 2): the line says them
   // only where there is no headline, as in practice. Handed to the staff, it says what went down before, which differs.
   const lossLine = x.toDice
-    ? noShot ? '' : noneSunk ? 'Before you handed it to the staff, no ship had gone down on either side.' : `Before you handed it to the staff, you had lost ${said(mine)} and ${people(t[them].adj)} ${said(theirs)}.`
-    : headline ? '' : noneSunk ? 'No ship went down on either side.' : `You lost ${said(mine)} and ${people(t[them].adj)} ${said(theirs)}.`;
+    ? noShot ? '' : noneSunk ? 'Before you handed it to the staff, no ship had gone down on either side.' : `Before you handed it to the staff, you had lost ${said(mine)}, ${people(t[them].adj)} ${said(theirs)}.`
+    : headline ? '' : noneSunk ? 'No ship went down on either side.' : `You lost ${said(mine)}, ${people(t[them].adj)} ${said(theirs)}.`;
   // The ships each side took home badly hurt, every one named by its kind (b458, 3): out of the fight burning, or
   // afloat at half its hull or less, so a close victory reads as one. Handed to the staff, only those burning: the
   // staff's settlement may yet sink a ship that was afloat when it took over.
@@ -139,6 +142,17 @@ export function afterLines(t: SeaTicket, r: FieldResult, me: Side, headline = fa
 
 /** Where and when an action is dressed for: its month (0 = January) and its latitude and longitude. Looks only. */
 export interface FieldLook { when: { year: number; month: number }; latLon: [number, number] }
+
+/** A night action's moon and whose radar finds the range, with how far a star shell reaches, how long it flies and burns and how far
+ *  it lights, and the range at which silent ships open fire by themselves: for the scene's dark and the desk's words (place.night). */
+export const nightField = (night: SeaNight) => {
+  const { reach, flight, burn, r } = SEA.night.star;
+  return { ...night, star: { reach, flight, burn, r }, point: SEA.night.point };
+};
+
+/** The same night as the scene's light reads it (SeaFeed.cpp, the form a convoy's night has: degrees, bearings from north): the sun
+ *  well under the horizon and the moon where the rules have her. No 'vis': how far a ship is seen stays the rules' own. */
+const nightLight = ({ moon }: SeaNight) => ({ sun: { up: -18 }, moon: { lit: moon.lit, up: moon.up, from: Math.round((((moon.from * 180) / Math.PI) % 360 + 360) % 360) } });
 
 /**
  * The whole field as the 3D scene reads it (SeaFeed.cpp ReadField): TC.seaStart's field, and what that leaves to the
@@ -161,6 +175,9 @@ export function sceneField(t: SeaTicket, s: Pick<SeaSim, 'wind' | 'windSpeed'>, 
     ...(t.place.ownWater ? { ownWater: true as const } : {}),
     // And the admiral's orders (place.admiral), for the desk's buttons, tips and warnings.
     ...(t.place.admiral ? { admiral: true as const } : {}),
+    // And guns that are hit stay silent (place.gunsOut): the scene then goes by each ship's own turrets (view, extra.turrets).
+    ...(t.place.gunsOut ? { gunsOut: true as const } : {}),
+    ...(t.place.night ? { night: nightField(t.place.night), light: nightLight(t.place.night) } : {}),
   };
 }
 
@@ -183,6 +200,8 @@ export interface SeaDesk {
    *  one's guns bear on her target. */
   fish?: Record<string, { in: number; evading: boolean }>;
   bears?: Record<string, number>;
+  /** By night only: what his side knows of the enemy, who holds his fire, and when a star shell can be fired (sim.ts nightOf). */
+  night?: SeaNightState;
 }
 
 /** Why a carrier cannot strike now, or null where it can. */
@@ -218,13 +237,13 @@ export function seaDesk(sim: SeaSim, me: Side, last?: SeaDesk | null): SeaDesk {
       : o.kind === 'attack' ? { kind: 'attack', target: o.target, ...(o.fleet ? { fleet: true } : {}) }
         : o.kind === 'rescue' ? { kind: 'rescue', target: o.unit, ship: o.ship } : { kind: o.kind };
   }
-  const held = sim.over && last ? last : null;
+  const held = sim.over && last ? last : null, night = sim.nightOf(me);
   return {
     quiet: sim.quiet && !sim.over, broken: sim.brokenSide,
     near: held ? held.near : { att: round(sim.nearBreak('att'), 1000), def: round(sim.nearBreak('def'), 1000) },
     odds: held ? held.odds : round(oddsNow(sim), 1000), chance: held ? held.chance : round(handFor(sim, me), 1000),
     minutes: sim.quiet && !sim.over ? minutesToRange(sim, me) : 0,
-    orders, called, strike, ...(sim.ticket.place.admiral ? { fish: sim.fishOf(me), bears: sim.bearsOf(me) } : {}),
+    orders, called, strike, ...(sim.ticket.place.admiral ? { fish: sim.fishOf(me), bears: sim.bearsOf(me) } : {}), ...(night ? { night } : {}),
   };
 }
 
@@ -254,8 +273,8 @@ export function seaAfter(t: SeaTicket, r: FieldResult, me: Side, o: { kicker?: s
   const x = r.extra as unknown as SeaLosses, them = other(me), won = r.winner === me;
   const lines = afterLines(t, r, me);
   if (o.told && x.toDice) {
-    const said = (n: SeaShips): string => andList(kindsOf(n)) || 'none';
-    lines.push(`In all you lost ${said(o.told[me])} and ${people(t[them].adj)} ${said(o.told[them])}.`);
+    const said = (n: SeaShips): string => andList(kindsOf(n)) || 'no ship';
+    lines.push(`In all you lost ${said(o.told[me])}, ${people(t[them].adj)} ${said(o.told[them])}.`);
   }
   return {
     won, level: levelFor(r.level, me), title: t.title, kicker: o.kicker ?? `Fleet action · ${t.date}`, lines,

@@ -21,6 +21,8 @@ FLAGS="-std=c++20 -O2 -ffp-contract=off -Wall -Wextra -Wshadow -Wconversion -Wno
 Build() {
   local CC="$1" FROM="$2" NAME="$3"
   shift 3
+  # (nothing of the run before: a test that no longer compiles must fail, not run its old binary)
+  rm -f "$OUT/core_$NAME.o" "$OUT/json_$NAME.o" "$OUT/test_$NAME.o" "$OUT/battle_fire_$NAME"
   # (each file by itself, at once: the kit is the long one)
   nice -n 10 $CC $FLAGS "$@" -I"$FROM" -c "$FROM/Effects/TheaterFxCore.cpp" -o "$OUT/core_$NAME.o" &
   local CORE=$!

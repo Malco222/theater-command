@@ -51,6 +51,7 @@
  */
 import { atWar } from './game';
 import { sightOf } from './intel';
+import { lookAt } from './look';
 import { marchOf } from './marches';
 import { fieldCtrl } from './siege';
 import { waitsForStorm } from './stormwait';
@@ -74,6 +75,23 @@ export const holdsLine = (g: Game, c: Corps): boolean => {
   return v !== undefined && v >> 1 === c.reg + 1 && !c.job && marchOf(g, c) < 0;
 };
 
+/** The same, where the order is his own: not one that was given only because nothing was worth doing there (lullKey). */
+export const postedByHim = (g: Game, c: Corps): boolean => holdsLine(g, c) && g.flags[lullKey(c.id)] >> 1 !== c.reg + 1;
+
+/**
+ * The war as it would stand with every order to hold taken back; the war itself where none stands. For readings alone: a
+ * front his armies hold for want of anything better is a front that stands still, and no army has left it. (The campaign
+ * playtest of 25 December 2026: one press on HOLD, and the list no longer named the way round a front that had stood
+ * still for months, for the armies it told to hold no longer waited for orders.)
+ */
+export function unheld(g: Game): Game {
+  const held = g.corps.filter((c) => !c.dead && c.nat === g.human && holdsLine(g, c));
+  if (!held.length) return g;
+  const flags = { ...g.flags };
+  for (const c of held) { delete flags[heldKey(c.id)]; delete flags[lullKey(c.id)]; }
+  return { ...g, flags };
+}
+
 /** A corps the player could tell to hold its line: his to order, in the field, with no standing order of another kind. A spent month is no bar: he marches it to its post and tells it to hold there. */
 const couldHold = (g: Game, c: Corps): boolean => canOrder(g, c) && c.kind !== 'fort' && c.town === undefined && !c.job && marchOf(g, c) < 0;
 
@@ -82,6 +100,10 @@ const fresh = (c: Corps): boolean => c.ap >= c.apMax && !c.fought;
 
 /** A corps the player could still tell to stand: his to order, in the field, with a move left, and no standing order of another kind. */
 function couldStand(g: Game, c: Corps): boolean {
+  const L = lookAt(g);
+  return L ? L.onceOf(c, 'stand', () => standNow(g, c)) : standNow(g, c);
+}
+function standNow(g: Game, c: Corps): boolean {
   if (!canOrder(g, c) || c.kind === 'fort' || c.town !== undefined || c.ap <= 0) return false;
   if (c.digs || c.job || marchOf(g, c) >= 0) return false;
   // A corps that has marched part of its month is in the round only while there is somewhere it can still go.
@@ -133,17 +155,22 @@ const rank = (a: RoundArmy): number => (a.bright ? 0 : 4) + (a.untouched ? 0 : 2
  * army at the front that is not among them is not bright: Tab goes to it after those that are, and it holds no light.
  */
 export function armyRound(g: Game, worth?: ReadonlySet<number>): RoundArmy[] {
+  const L = lookAt(g), all = L ? L.once('round', () => armiesWaiting(g)) : armiesWaiting(g);
+  return all.map((a) => ({ ...a, bright: (a.front && a.untouched && (!worth || worth.has(a.reg))) || a.raised })).sort((a, b) => rank(a) - rank(b) || a.reg - b.reg);
+}
+/** Those armies, in the map's order, each still to be told whether it is bright. */
+function armiesWaiting(g: Game): Omit<RoundArmy, 'bright'>[] {
   if (!g.human || !humanUp(g) || onEve(g)) return [];
-  const out: RoundArmy[] = [];
+  const out: Omit<RoundArmy, 'bright'>[] = [];
   // (The month a campaign opens every corps is new: none of them is "raised this month".)
   const opening = g.corps.every((c) => c.nat !== g.human || c.dead || c.born === g.turn);
   for (const r of g.regions) {
     const cs = r.units.filter((c) => wantsOrder(g, c));
     if (!cs.length) continue;
     const untouched = cs.some(fresh), front = atFront(g, r.id), raised = !opening && cs.some((c) => c.born === g.turn && fresh(c));
-    out.push({ reg: r.id, corps: cs.map((c) => c.id), untouched, front, raised, bright: (front && untouched && (!worth || worth.has(r.id))) || raised });
+    out.push({ reg: r.id, corps: cs.map((c) => c.id), untouched, front, raised });
   }
-  return out.sort((a, b) => rank(a) - rank(b) || a.reg - b.reg);
+  return out;
 }
 
 /** The two numbers beside NEXT ARMY. */

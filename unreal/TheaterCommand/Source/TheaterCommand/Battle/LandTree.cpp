@@ -332,8 +332,10 @@ namespace LandTree
 		 * A tree's roots, for the film's trees near the eye: low ridges running out of its foot on every side, winding, and
 		 * diving into the ground a step or two off. Without them a trunk met the grass in one clean ring, as a post does that
 		 * was sawn off and stood there. Trunk: how thick it is a little over its foot. They go deep, for ground that falls away.
+		 * bSnow: half drowned in the snow, and turned aside, so that no snow is painted along their backs: gray from end to
+		 * end, a winter oak's stood round its foot as smooth cones.
 		 */
-		void Roots(Mesh& M, double Trunk, const Paint& Bark, Rind Of, uint64_t Seed)
+		void Roots(Mesh& M, double Trunk, const Paint& Bark, Rind Of, uint64_t Seed, bool bSnow)
 		{
 			Dice R(Seed ^ 0x5007);
 			const int Count = Trunk > 0.2 ? 6 : 5;
@@ -342,7 +344,7 @@ namespace LandTree
 			const double First = R.Range(0.0, 2.0 * TreePi), Wide = RindMetres(Of);
 			for (int K = 0; K < Count; ++K)
 			{
-				const double A = First + 2.0 * TreePi * (K + R.Range(-0.27, 0.27)) / Count, High = Trunk * R.Range(1.3, 2.4) * (1.0 - 0.2 * Slight), Long = Trunk * R.Range(2.5, 3.8) * (1.0 + 0.25 * Slight), Winds = R.Range(-0.5, 0.5), Broad = Trunk * R.Range(0.4, 0.56) * (1.0 + 0.45 * Slight);
+				const double A = First + 2.0 * TreePi * (K + R.Range(-0.27, 0.27)) / Count, High = Trunk * R.Range(1.3, 2.4) * (1.0 - 0.2 * Slight) * (bSnow ? 0.5 : 1.0), Long = Trunk * R.Range(2.5, 3.8) * (1.0 + 0.25 * Slight) * (bSnow ? 0.62 : 1.0), Winds = R.Range(-0.5, 0.5), Broad = Trunk * R.Range(0.4, 0.56) * (1.0 + 0.45 * Slight);
 				const Vec Side{ std::cos(A), std::sin(A), 0.0 }, Over{ -Side.Y, Side.X, 0.0 };
 				constexpr int Steps = 5, Across = 5;
 				constexpr double At[Across] = { -1.3, -0.62, 0.0, 0.62, 1.3 }, Falls[Across] = { 1.0, 0.24, 0.0, 0.24, 1.0 };
@@ -359,10 +361,12 @@ namespace LandTree
 					{
 						const bool bGround = C == 0 || C == Across - 1;
 						const Vec P = On + Over * (W * At[C]) + Vec{ 0, 0, bGround ? std::min(-0.35, Crest - 0.3) * std::min(1.0, 0.4 + 2.0 * (1.0 - F)) : Crest - 0.9 * W * Falls[C] };
-						// (where it leaves the trunk it takes the light as the trunk there does)
-						const Vec N = Way(Way(Over * At[C] + Vec{ 0, 0, 0.9 - 0.65 * Falls[C] } + Side * 0.4) * std::min(1.0, 0.35 + 1.6 * F) + Side * std::max(0.0, 0.65 - 1.6 * F));
+						// (where it leaves the trunk it takes the light as the trunk there does, and it is as dark as the trunk's own foot:
+						// paler and turned to the sky, a winter wood's roots stood round black trunks as grey fins)
+						const Vec N = Way(Way(Over * At[C] + Vec{ 0, 0, 0.6 - 0.4 * Falls[C] } + Side * 0.4) * std::min(1.0, 0.35 + 1.6 * F) + Side * std::max(0.0, 0.65 - 1.6 * F));
+						const Vec Turned = bSnow ? Way(Vec{ N.X, N.Y, 0.35 * N.Z }) : N;
 						const double Low = bGround ? 0.5 : 1.0 - 0.8 * Falls[C];
-						Now[C] = Put(M, P, N, Times(Blend(Bark, Moss, 0.4 + 0.45 * F), Low * (0.84 + 0.16 * Rough(P.X * 5.0, P.Y * 5.0, P.Z * 2.0, 0xBA4C)) * (Of == Rind::Birch ? 0.6 : 0.9)));
+						Now[C] = Put(M, P, Turned, Times(Blend(Bark, Moss, 0.25 + 0.45 * F), Low * (0.84 + 0.16 * Rough(P.X * 5.0, P.Y * 5.0, P.Z * 2.0, 0xBA4C)) * (Of == Rind::Birch ? 0.5 : 0.72)));
 						OnRind(M, Of, Shift + 0.2 * C, Off / Wide);
 					}
 					if (B > 0)
@@ -1241,7 +1245,7 @@ namespace LandTree
 				}
 				const Rind Wears = Worn(Out, Out.Near, T.Skin);
 				Tube(Out.Near, P, Rr, T.Bark, T.High, 0.2, 9, Seed, true, 1.0, Wears);
-				Roots(Out.Near, T.Trunk, T.Bark, T.Skin, Seed);
+				Roots(Out.Near, T.Trunk, T.Bark, T.Skin, Seed, bSnow);
 				uint64_t Which = Seed + 100;
 				for (const Limb& One : L)
 				{
@@ -1587,7 +1591,7 @@ namespace LandTree
 			Gather(Out.Cards, Boughs, Whole, 0.0, 0.1);
 			const Rind Wears = Worn(Out, Out.Near, T.Skin);
 			Timber(Out.Near, Whole, Bark, T.High, T.Gnarl, 0.0, 10, 1, Seed, 1.0, Wears);
-			if (T.Trunk <= 0.6) Roots(Out.Near, T.Trunk, Bark, T.Skin, Seed); // (a giant stands on its buttresses)
+			if (T.Trunk <= 0.6) Roots(Out.Near, T.Trunk, Bark, T.Skin, Seed, bSnow); // (a giant stands on its buttresses)
 			// (and as many twigs as the tree has triangles left for: NearMost)
 			const size_t Has = Out.Near.Tris() + Out.Cards.Tris() + 60, Limbed = Whole.K.size();
 			Dice RT(Seed ^ 0x7316);
@@ -1993,7 +1997,7 @@ namespace LandTree
 				return Lo * (1.0 + 0.1 * Rough(U.X * 3.0, U.Y * 3.0, U.Z * 5.0, Seed)); }, Sides, Bands, Twigs_ == Rind::None ? Dark : Paint{ 74, 70, 58 }, Twigs_);
 		};
 		Trunk(Out.Near, 7, 6);
-		if (bFilm) Roots(Out.Near, T.Trunk, T.Bark, Rind::Scales, Seed);
+		if (bFilm) Roots(Out.Near, T.Trunk, T.Bark, Rind::Scales, Seed, bSnow);
 		// (the film's boughs are finer and see-through, and leave a fifth of a card's holes less to look through: more of them,
 		// each smaller, and less of the dark behind them)
 		Within(Out.Near, bFilm ? 0.3 : 0.4, 7, 9);

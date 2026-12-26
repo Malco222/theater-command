@@ -24,6 +24,8 @@ FLAGS="-std=c++20 -O2 -ffp-contract=off -Wall -Wextra -Wshadow -Wconversion -Wno
 Build() {
   local CC="$1" FROM="$2" NAME="$3"
   shift 3
+  # (nothing of the run before: a test that no longer compiles must fail, not run its old binary)
+  rm -f "$OUT/core_$NAME.o" "$OUT/json_$NAME.o" "$OUT/test_$NAME.o" "$OUT/sea_fire_$NAME"
   # (each file by itself, at once: the kit is the long one)
   nice -n 10 $CC $FLAGS "$@" -I"$FROM" -c "$FROM/Effects/TheaterFxCore.cpp" -o "$OUT/core_$NAME.o" &
   local CORE=$!
@@ -37,7 +39,7 @@ Build() {
 More() {
   local TEST="$1" CC="$2" NAME="$3"
   shift 3
-  rm -f "$OUT/${TEST}_$NAME.txt" "$OUT/${TEST}_$NAME.ok"
+  rm -f "$OUT/${TEST}_$NAME.txt" "$OUT/${TEST}_$NAME.ok" "$OUT/${TEST}_$NAME.o" "$OUT/sea_${TEST}_$NAME"
   nice -n 10 $CC $FLAGS "$@" -I"$SRC" -c "$HERE/sea_${TEST}_test.cpp" -o "$OUT/${TEST}_$NAME.o"
   $CC "$OUT/core_$NAME.o" "$OUT/json_$NAME.o" "$OUT/${TEST}_$NAME.o" -o "$OUT/sea_${TEST}_$NAME"
   if nice -n 10 "$OUT/sea_${TEST}_$NAME" "$ROOT" > "$OUT/${TEST}_$NAME.txt"; then touch "$OUT/${TEST}_$NAME.ok"; fi

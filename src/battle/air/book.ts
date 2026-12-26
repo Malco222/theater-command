@@ -63,6 +63,11 @@ export const SKY = {
   /** A group in contact spends its fight by e every this many air seconds; it breaks off with 'spent' of it left. */
   tire: 120,
   spent: 0.12,
+  /**
+   * In a fight for the sky: how far, as a share of its whole fight, the defence may lag behind the raiders' at the start
+   * while its groups are on their way (drawIn); measured on the design director's two checks of the field against the card.
+   */
+  lag: 1,
   /** Bomber boxes fly as one stream, side by side this many metres apart. */
   stream: 1_500,
   /**

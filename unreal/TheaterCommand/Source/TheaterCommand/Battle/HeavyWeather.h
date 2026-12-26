@@ -10,6 +10,10 @@
 class AAirStage;
 class FBattleEffects;
 class FHullSeaScene;
+namespace SeaDeluge
+{
+	struct Fall;
+}
 namespace SeaShow
 {
 	struct Field;
@@ -49,15 +53,21 @@ public:
 	static void Ship(TUniquePtr<FHeavyWeather>& Held, FBattleEffects* Kit, const SeaShow::Show& Show, const SeaShow::ShipOut& Ship, double UnitsPerMetre, double Now,
 	                 bool bSkip, bool& bOnWater, const TMap<int32, double>& DrawnLong, FHullSeaScene* Waves);
 
+	/** The waves that struck the ships' sides in the step of Now, for whoever hears them (the row "seaclose"): each step's
+	 * given out once. None without the spray made, or on a step it was not laid. */
+	static void HitsOf(TUniquePtr<FHeavyWeather>& Held, double Now, std::vector<HullSea::Hit>& Out);
+
 	/** OpenOn's hook for ice: the frost of the battle's field (its latitude, longitude and month), its wind and where it
 	 * blows from (radians), from the battle's opening (BeginT) set on the stage, and said. */
 	static void Ice(AAirStage* Stage, const SeaShow::Field& Board, double WindU, double WindFrom, double BeginT);
 
 	/** ApplyEvents' hook for a shell or a bomb that went into the sea at (X, Y) on the show's ground, its column thrown by Row
 	 * (SeaSplashRows): the water of it that comes down on the ships close beside it (Battle/SeaDeluge), each fall on the
-	 * deck or roof that stands there. Nothing without the kit's fling (FBattleEffects::HasFilmFling). */
+	 * deck or roof that stands there. Nothing without the kit's fling (FBattleEffects::HasFilmFling), nor for one far from the
+	 * eye, except where bFilmed says that the film camera may cut to that deck while its water is in the air (row "seadrench").
+	 * Told: those that strike a deck are added to it, for whoever hears them (the row "seaclose"); null, nobody does. */
 	static void Deluge(FBattleEffects* Kit, const AAirStage* Stage, const SeaShow::Show& Show, const char* Row, double X, double Y, double UnitsPerMetre,
-	                   const TMap<int32, double>& DrawnLong);
+	                   const TMap<int32, double>& DrawnLong, bool bFilmed = false, std::vector<SeaDeluge::Fall>* Told = nullptr);
 
 	/** The spray's line once a battle (SayThreadsAndLook): sheets, green seas, spindrift and the most puffs alive. */
 	static void Say(const TUniquePtr<FHeavyWeather>& Held);
@@ -69,5 +79,6 @@ private:
 	std::vector<HullSea::Hit> Hits;
 	std::vector<FleetSpray::Blow> Struck;
 	double SteppedAt = -1.0e9;
+	bool bHitsGiven = true; // (this step's Hits have been given out, HitsOf)
 	void Step(FBattleEffects* Kit, const SeaShow::Show& Show, double UnitsPerMetre, double Now, bool bSkip, bool& bOnWater, const TMap<int32, double>& DrawnLong, FHullSeaScene* Waves);
 };

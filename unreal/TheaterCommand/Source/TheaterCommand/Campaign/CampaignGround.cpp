@@ -95,27 +95,30 @@ namespace
 	 * little bluer than it is meant to look, by these shares of red, green and blue.
 	 * ("-TheaterTone=0.6,0.64,0.7" tries others without a rebuild.)
 	 */
+	// (These numbers of the launch's words, and the kept tables of the world below them, are each a function's own static made
+	// whole in one go, 25 December 2026: the map's own sheet and the world's may be painted at once on two threads
+	// (GroundAhead.h), and the second to ask must never read a number the first is still reading. The same numbers.)
 	/** How strongly a slope is leaned for the shading of the relief. ("-TheaterRelief=0.08" tries another.) */
 	float ReliefStrength()
 	{
-		static float Kept = -1.0f;
-		if (Kept < 0.0f)
+		static const float Kept = []()
 		{
-			Kept = 0.22f;
-			FParse::Value(FCommandLine::Get(), TEXT("TheaterRelief="), Kept);
-		}
+			float Read = 0.22f;
+			FParse::Value(FCommandLine::Get(), TEXT("TheaterRelief="), Read);
+			return Read;
+		}();
 		return Kept;
 	}
 
 	/** How thick the noise must be before a wood stands: lower, and there are more woods. ("-TheaterWoods=0.58" tries another.) */
 	float WoodsFrom()
 	{
-		static float Kept = -1.0f;
-		if (Kept < 0.0f)
+		static const float Kept = []()
 		{
-			Kept = 0.575f;
-			FParse::Value(FCommandLine::Get(), TEXT("TheaterWoods="), Kept);
-		}
+			float Read = 0.575f;
+			FParse::Value(FCommandLine::Get(), TEXT("TheaterWoods="), Read);
+			return Read;
+		}();
 		return Kept;
 	}
 
@@ -126,24 +129,23 @@ namespace
 	 */
 	float SmallFolds()
 	{
-		static float Kept = -1.0f;
-		if (Kept < 0.0f)
+		static const float Kept = []()
 		{
-			Kept = 0.33f;
-			FParse::Value(FCommandLine::Get(), TEXT("TheaterFolds="), Kept);
-			Kept = FMath::Clamp(Kept, 0.0f, 1.0f);
-		}
+			float Read = 0.33f;
+			FParse::Value(FCommandLine::Get(), TEXT("TheaterFolds="), Read);
+			return FMath::Clamp(Read, 0.0f, 1.0f);
+		}();
 		return Kept;
 	}
 
 	float LowlandCalm()
 	{
-		static float Kept = -1.0f;
-		if (Kept < 0.0f)
+		static const float Kept = []()
 		{
-			Kept = 1.0f;
-			FParse::Value(FCommandLine::Get(), TEXT("TheaterLowland="), Kept);
-		}
+			float Read = 1.0f;
+			FParse::Value(FCommandLine::Get(), TEXT("TheaterLowland="), Read);
+			return Read;
+		}();
 		return Kept;
 	}
 
@@ -245,25 +247,24 @@ namespace
 	};
 	const FMountainLook& MountainLook()
 	{
-		static FMountainLook Kept;
-		static bool bRead = false;
-		if (!bRead)
+		static const FMountainLook Kept = []()
 		{
-			bRead = true;
+			FMountainLook Read;
 			FString Asked;
 			TArray<FString> Parts;
 			if (FParse::Value(FCommandLine::Get(), TEXT("TheaterMountains="), Asked, false))
 			{
 				Asked.ParseIntoArray(Parts, TEXT(","));
-				Kept.bOn = !(Parts.Num() == 1 && FCString::Atof(*Parts[0]) <= 0.0f);
-				float* const Numbers[] = { &Kept.From, &Kept.Folds, &Kept.Deep, &Kept.SnowOver, &Kept.SnowBand };
+				Read.bOn = !(Parts.Num() == 1 && FCString::Atof(*Parts[0]) <= 0.0f);
+				float* const Numbers[] = { &Read.From, &Read.Folds, &Read.Deep, &Read.SnowOver, &Read.SnowBand };
 				for (int32 K = 0; K < Parts.Num() && K < 5; ++K)
 				{
 					*Numbers[K] = FCString::Atof(*Parts[K]);
 				}
-				Kept.SnowBand = FMath::Max(Kept.SnowBand, 50.0f);
+				Read.SnowBand = FMath::Max(Read.SnowBand, 50.0f);
 			}
-		}
+			return Read;
+		}();
 		return Kept;
 	}
 
@@ -319,34 +320,34 @@ namespace
 	 */
 	FVector2f ClearingFrom()
 	{
-		static FVector2f Kept(-1.0f, -1.0f);
-		if (Kept.X < 0.0f)
+		static const FVector2f Kept = []()
 		{
-			Kept = FVector2f(0.76f, 0.16f);
+			FVector2f Read(0.76f, 0.16f);
 			FString Asked;
 			TArray<FString> Parts;
 			if (FParse::Value(FCommandLine::Get(), TEXT("TheaterClearings="), Asked, false) && Asked.ParseIntoArray(Parts, TEXT(",")) == 2)
 			{
-				Kept = FVector2f(FCString::Atof(*Parts[0]), FCString::Atof(*Parts[1]));
+				Read = FVector2f(FCString::Atof(*Parts[0]), FCString::Atof(*Parts[1]));
 			}
-		}
+			return Read;
+		}();
 		return Kept;
 	}
 
 	/** How thickly the lakes of the northern forest lie, and the pools of the tundra, against what the rulings give: 1 is as ruled. ("-TheaterLakes=1.2,0.8" tries others.) */
 	FVector2f LakesFrom()
 	{
-		static FVector2f Kept(-1.0f, -1.0f);
-		if (Kept.X < 0.0f)
+		static const FVector2f Kept = []()
 		{
-			Kept = FVector2f(1.0f, 1.0f);
+			FVector2f Read(1.0f, 1.0f);
 			FString Asked;
 			TArray<FString> Parts;
 			if (FParse::Value(FCommandLine::Get(), TEXT("TheaterLakes="), Asked, false) && Asked.ParseIntoArray(Parts, TEXT(",")) == 2)
 			{
-				Kept = FVector2f(FCString::Atof(*Parts[0]), FCString::Atof(*Parts[1]));
+				Read = FVector2f(FCString::Atof(*Parts[0]), FCString::Atof(*Parts[1]));
 			}
-		}
+			return Read;
+		}();
 		return Kept;
 	}
 
@@ -394,17 +395,17 @@ namespace
 
 	FVector3f Tone()
 	{
-		static FVector3f Kept(0.0f);
-		if (Kept.X <= 0.0f)
+		static const FVector3f Kept = []()
 		{
-			Kept = FVector3f(0.74f, 0.79f, 0.83f); // (a tenth lighter than it first was: the far view by day now sits at the brightness of the art director's target)
+			FVector3f Read(0.74f, 0.79f, 0.83f); // (a tenth lighter than it first was: the far view by day now sits at the brightness of the art director's target)
 			FString Asked;
 			TArray<FString> Parts;
 			if (FParse::Value(FCommandLine::Get(), TEXT("TheaterTone="), Asked, false) && Asked.ParseIntoArray(Parts, TEXT(",")) == 3)
 			{
-				Kept = FVector3f(FCString::Atof(*Parts[0]), FCString::Atof(*Parts[1]), FCString::Atof(*Parts[2]));
+				Read = FVector3f(FCString::Atof(*Parts[0]), FCString::Atof(*Parts[1]), FCString::Atof(*Parts[2]));
 			}
-		}
+			return Read;
+		}();
 		return Kept;
 	}
 }
@@ -436,6 +437,11 @@ static FSeen GlazeAt(const FColor& Colour, bool bBeyond)
 	}
 	const FilmLook::FNumbers& Film = FilmLook::Numbers();
 	return FSeen(Glaze.R * Film.SlateRed, Glaze.G * Film.SlateGreen, Glaze.B * Film.SlateBlue);
+}
+
+bool FCampaignGround::MarksCool()
+{
+	return !IsSlated();
 }
 
 float FCampaignGround::WashBoost(const FColor& NationColour)
@@ -2514,6 +2520,15 @@ int32 FCampaignGround::PaintedRegion(int32 Index, const FCampaignTerrain& Terrai
 
 void FCampaignGround::PaintTint(const FCampaignMapData& Data, const FCampaignTerrain& Terrain, int32 I0, int32 J0, int32 I1, int32 J1)
 {
+	PaintTint(Data, Terrain, TArray<FIntRect>({ FIntRect(I0, J0, I1, J1) }));
+}
+
+void FCampaignGround::PaintTint(const FCampaignMapData& Data, const FCampaignTerrain& Terrain, const TArray<FIntRect>& Boxes)
+{
+	if (Boxes.Num() == 0)
+	{
+		return;
+	}
 	// (Speed: a fine sheet's thread reads whose each province is here while ground may change hands: held until the
 	// two tables of it below are made, and no longer.)
 	TheaterSpeed::FHoldersRead Reading;
@@ -2623,57 +2638,60 @@ void FCampaignGround::PaintTint(const FCampaignMapData& Data, const FCampaignTer
 	// country's own colour and never a brighter one.
 	const FVector3f Toned = Tone();
 	const bool bFilm = FilmLook::On();
-	for (int32 J = J0; J <= J1; ++J)
+	for (const FIntRect& Box : Boxes)
 	{
-		for (int32 I = I0; I <= I1; ++I)
+		for (int32 J = Box.Min.Y; J <= Box.Max.Y; ++J)
 		{
-			const int32 Idx = Terrain.Index(I, J);
-			const FSeen Bare(GroundR[Idx], GroundG[Idx], GroundB[Idx]);
-			const int16 Id = ShoreRegion.IsValidIndex(Idx) ? ShoreRegion[Idx] : Terrain.Region[Idx];
-			FSeen C = Bare;
-			float Band = 0.0f, Boost = 0.0f;
-			if (Id >= 0)
+			for (int32 I = Box.Min.X; I <= Box.Max.X; ++I)
 			{
-				// (under the film look the earth's own light and dark comes up through the glaze much more strongly)
-				const float Shade = bFilm ? FMath::Lerp(0.42f + 1.05f * Bare.Light(), 2.3f * Bare.Light(), FilmLook::Numbers().Through) : 0.42f + 1.05f * Bare.Light();
-				C = RegionStain[Id] * Shade;
-				const double Far = Terrain.BorderDistance[Idx] * Terrain.Cell;
-				Band = Terrain.Region[Idx] >= 0 ? FMath::Pow(FMath::Clamp(1.0f - static_cast<float>(Far / BandReach), 0.0f, 1.0f), 1.7f) : 0.0f;
-				C = C * (1.0f - 0.2f * Band);
-				Boost = RegionBoost[Id] - 1.0f;
-				// (A siege: the besieger's plain stain over the field, from the sides his side holds, as deep as the
-				// siege has gone. The town keeps an island of its holder's colour to the end. Soft-edged, and no line.)
-				float Besieged = 0.0f;
-				if (SiegeOf[Id] != INDEX_NONE && Terrain.Region[Idx] == Id)
+				const int32 Idx = Terrain.Index(I, J);
+				const FSeen Bare(GroundR[Idx], GroundG[Idx], GroundB[Idx]);
+				const int16 Id = ShoreRegion.IsValidIndex(Idx) ? ShoreRegion[Idx] : Terrain.Region[Idx];
+				FSeen C = Bare;
+				float Band = 0.0f, Boost = 0.0f;
+				if (Id >= 0)
 				{
-					const FSiege& Siege = Sieges[SiegeOf[Id]];
-					const float Out = static_cast<float>(FVector2D::Distance(Terrain.PointAt(I, J), Siege.Town));
-					Besieged = FrontCover(*SiegeFront[SiegeOf[Id]], Terrain, I, J, Siege.Depth) * FMath::SmoothStep(Siege.Island - 1.4f, Siege.Island + 1.4f, Out + 0.6f * Wander(Terrain.PointAt(I, J)));
-					C = Mix(C, SiegeStain[SiegeOf[Id]] * Shade * (1.0f - 0.2f * Band), Besieged);
-					Boost = FMath::Lerp(Boost, WashBoost(FColor(ToByte(SiegeStain[SiegeOf[Id]].R), ToByte(SiegeStain[SiegeOf[Id]].G), ToByte(SiegeStain[SiegeOf[Id]].B))) - 1.0f, Besieged);
-				}
-				// (Occupied ground: the stripe's colour, made as the stain is; none within about three map units of a
-				// national frontier, eleven pixels at working height, so that the frontier's band stays clean; and none
-				// under a besieger's colour, which is plain.)
-				if (RegionOccupied[Id])
-				{
-					const FSeen Stripe = RegionStripe[Id] * Shade * (1.0f - 0.2f * Band);
-					const float Clear = Terrain.Region[Idx] >= 0 ? FMath::SmoothStep(0.4f, 3.5f, static_cast<float>(Far)) : 0.0f;
-					Occupied[Idx] = FColor(ToByte(Stripe.R * Toned.X), ToByte(Stripe.G * Toned.Y), ToByte(Stripe.B * Toned.Z), ToByte(Clear * (1.0f - Besieged)));
+					// (under the film look the earth's own light and dark comes up through the glaze much more strongly)
+					const float Shade = bFilm ? FMath::Lerp(0.42f + 1.05f * Bare.Light(), 2.3f * Bare.Light(), FilmLook::Numbers().Through) : 0.42f + 1.05f * Bare.Light();
+					C = RegionStain[Id] * Shade;
+					const double Far = Terrain.BorderDistance[Idx] * Terrain.Cell;
+					Band = Terrain.Region[Idx] >= 0 ? FMath::Pow(FMath::Clamp(1.0f - static_cast<float>(Far / BandReach), 0.0f, 1.0f), 1.7f) : 0.0f;
+					C = C * (1.0f - 0.2f * Band);
+					Boost = RegionBoost[Id] - 1.0f;
+					// (A siege: the besieger's plain stain over the field, from the sides his side holds, as deep as the
+					// siege has gone. The town keeps an island of its holder's colour to the end. Soft-edged, and no line.)
+					float Besieged = 0.0f;
+					if (SiegeOf[Id] != INDEX_NONE && Terrain.Region[Idx] == Id)
+					{
+						const FSiege& Siege = Sieges[SiegeOf[Id]];
+						const float Out = static_cast<float>(FVector2D::Distance(Terrain.PointAt(I, J), Siege.Town));
+						Besieged = FrontCover(*SiegeFront[SiegeOf[Id]], Terrain, I, J, Siege.Depth) * FMath::SmoothStep(Siege.Island - 1.4f, Siege.Island + 1.4f, Out + 0.6f * Wander(Terrain.PointAt(I, J)));
+						C = Mix(C, SiegeStain[SiegeOf[Id]] * Shade * (1.0f - 0.2f * Band), Besieged);
+						Boost = FMath::Lerp(Boost, WashBoost(FColor(ToByte(SiegeStain[SiegeOf[Id]].R), ToByte(SiegeStain[SiegeOf[Id]].G), ToByte(SiegeStain[SiegeOf[Id]].B))) - 1.0f, Besieged);
+					}
+					// (Occupied ground: the stripe's colour, made as the stain is; none within about three map units of a
+					// national frontier, eleven pixels at working height, so that the frontier's band stays clean; and none
+					// under a besieger's colour, which is plain.)
+					if (RegionOccupied[Id])
+					{
+						const FSeen Stripe = RegionStripe[Id] * Shade * (1.0f - 0.2f * Band);
+						const float Clear = Terrain.Region[Idx] >= 0 ? FMath::SmoothStep(0.4f, 3.5f, static_cast<float>(Far)) : 0.0f;
+						Occupied[Idx] = FColor(ToByte(Stripe.R * Toned.X), ToByte(Stripe.G * Toned.Y), ToByte(Stripe.B * Toned.Z), ToByte(Clear * (1.0f - Besieged)));
+					}
+					else
+					{
+						Occupied[Idx] = FColor(ToByte(C.R * Toned.X), ToByte(C.G * Toned.Y), ToByte(C.B * Toned.Z), 0);
+					}
 				}
 				else
 				{
-					Occupied[Idx] = FColor(ToByte(C.R * Toned.X), ToByte(C.G * Toned.Y), ToByte(C.B * Toned.Z), 0);
+					Occupied[Idx] = FColor(0, 0, 0, 0);
 				}
-			}
-			else
-			{
-				Occupied[Idx] = FColor(0, 0, 0, 0);
-			}
-			Tint[Idx] = FColor(ToByte(C.R * Toned.X), ToByte(C.G * Toned.Y), ToByte(C.B * Toned.Z), ToByte(Band));
-			if (Relief.IsValidIndex(Idx))
-			{
-				Relief[Idx].A = ToByte(Boost);
+				Tint[Idx] = FColor(ToByte(C.R * Toned.X), ToByte(C.G * Toned.Y), ToByte(C.B * Toned.Z), ToByte(Band));
+				if (Relief.IsValidIndex(Idx))
+				{
+					Relief[Idx].A = ToByte(Boost);
+				}
 			}
 		}
 	}

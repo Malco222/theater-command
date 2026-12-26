@@ -437,7 +437,7 @@ struct FCustomPage
 	TArray<FCustomChip> Places; // the battlefields of the kind chosen, only those that passed the art director and the Mac
 	TArray<FCustomChip> Sizes; // the treasury
 	TArray<FCustomChip> Roles; // attack, defend
-	TArray<FCustomChip> Kinds; // in the air: a bombing raid or a fight for the sky
+	TArray<FCustomChip> Kinds; // in the air: a bombing raid or a fight for the sky; at sea, where it is offered: by day or by night
 	FText PlaceBlurb;
 	FCustomSideView Mine;
 	FCustomSideView Theirs;
@@ -452,11 +452,13 @@ struct FCustomState
 {
 	TSharedPtr<FJsonObject> Offer; // TC.customOffer, read once
 	bool bOfferSea = false; // it was asked for with the sea (read again when the row seacommand is turned on or off)
+	bool bOfferNight = false; // and with battles at sea by night (the row seanights)
 	FString Domain = TEXT("land");
 	FString Place, AirPlace, SeaPlace;
 	FString Size = TEXT("battle");
 	FString Role = TEXT("att");
-	FString Kind = TEXT("bomb");
+	FString Kind = TEXT("bomb"); // in the air
+	FString SeaKind = TEXT("day"); // at sea, where a night battle is offered
 	int32 Nat[2] = { 0, 1 }; // his and the computer's, as places in the offer's list of nations
 	int32 Kit[2] = { 3, 3 };
 	int32 Train[2] = { 2, 2 }; // 1 raw to 4 veteran
@@ -466,6 +468,9 @@ struct FCustomState
 	bool bPicked = false; // his own army has been made at least once
 	FText Last;
 	bool bOpen = false; // a battle of his own is being fought
+
+	/** A battle at sea by night is on the page. */
+	bool IsSeaNight() const { return bOfferNight && Domain == TEXT("sea") && SeaKind == TEXT("night"); }
 };
 
 /** The opening screen: where a campaign can begin and as whom, and the campaign saved on this computer if there is one. */
@@ -996,7 +1001,7 @@ public:
 	 * each in turn and puts a new army in his hand. The plate is said once nothing else holds the screen.
 	 */
 	void ShowReady();
-	bool CanShowReady() const { return bReadyNotice && !bWatching && !IsFightingLive() && ReadyUnits.Num() > 0 && ReadySaid >= 0 && ReadySaid == NoticesSaid && FPlatformTime::Seconds() < NoticeUntil; }
+	bool CanShowReady() const { return bReadyNotice && !bWatching && !IsFightingLive() && ReadyUnits.Num() > 0 && ReadySaid >= 0 && ReadySaid == NoticesSaid && FPlatformTime::Seconds() < NoticeUntil && !IsMonthNoticeHeld(); }
 	const TArray<FReadyUnit>& GetReadyUnits() const { return ReadyUnits; }
 	/**
 	 * (Release 2, tc.UI.SeaWaits; Brian's card, 25 November 2026: "waits behind a button".) In a month whose enemy's moves
@@ -1023,6 +1028,10 @@ public:
 	 * not a card, and the month opens with one plate (the date, READY FOR ORDERS, the units).
 	 */
 	static bool IsSmoothMonthStyle();
+	/** (Release 2, tc.UI.WorldMoves; -TheaterWorldMoves.) END THE MONTH counts the other countries while they play their month. */
+	static bool IsWorldMovesStyle();
+	/** How many of the other countries have had their month, of how many, and how much of the wait that is, 0 to 1: true only while he waits for it, with the switch on and rules that tell. */
+	bool GetWorldMoved(int32& OutMoved, int32& OutOf, float& OutShare) const;
 	/** The month opens with one plate: the date and READY FOR ORDERS over any stock warning and the units handed over. */
 	void SayMonthReady(const FString& Date, const FString& Warning);
 	/** The nudge on END THE MONTH stands ("3 ARMIES WITHOUT ORDERS", Enter again ends the month, Tab shows them); it takes no key and holds nothing. */
@@ -1042,6 +1051,8 @@ public:
 	FText GetRulesNote() const;
 	/** A line of news for the player, shown for a few seconds. Empty when there is none. */
 	FText GetNotice() const;
+	/** The month's own first words wait while its report lies open: they had covered the report's last rows. */
+	bool IsMonthNoticeHeld() const;
 	/** (Brian's memorial card) The plate for the capital ships just lost, and how far it is shown (0 none, 1 whole: it fades in and out). */
 	const FMemorialShow& GetMemorial() const { return Memorial; }
 	float GetMemorialShown() const;
@@ -1185,6 +1196,8 @@ public:
 	/** A way of fighting picked, or put away by a second press. */
 	void PickRaisePlan(const FString& Plan);
 	void PickRaiseUnit(const FString& Key);
+	/** (Release 2, forces.ts) One more, one fewer or another unit in the force he is looking at: "force:set:break:tanks:2". */
+	void DraftForce(const FString& Action);
 	/** The city that builds what is ordered next, or none by a second press on it. */
 	void PickRaiseCity(int32 Region);
 	/** This many of a unit ordered with one press, in the city picked or wherever the rules find room. */
@@ -1662,6 +1675,9 @@ public:
 	bool PickUpFleet(int32 FleetId);
 	/** A fleet as the war has it now: null when there is no war, or no fleet of that number is known. (Good until the next order.) */
 	const struct FViewFleet* FleetNow(int32 FleetId) const;
+	FString MyCountry() const; // the player's own country, for what its units sound like
+	const TCHAR* WingAnswer(int32 WingId) const; // what an air group on the map answers a click with
+	const TCHAR* FieldAnswer(int32 RegionId); // what the aircraft on an airfield answer: null where none are known, or armies and aircraft are switched to answer as before
 	void PutDownFleet();
 	bool HasFleetInHand() const { return FleetInHand != INDEX_NONE; }
 	/** What the fleet in hand does where it is sent: "patrol" or "raid". Changes what it is doing now if it is at sea. */
@@ -1907,6 +1923,8 @@ public:
 	/** SCRAMBLE (bFly) or LEAVE IT TO THE STAFF. */
 	void AnswerScramble(bool bFly);
 	void ToggleScrambleRest();
+	/** Whether the card has its tick: only where the month can stop on another raid after this one (Scramble offers: EVERY RAID), and in the demonstration. */
+	bool HasScrambleRest() const { return ScrambleMode == TEXT("every") || Scramble.Offer.bDemo; }
 	/** The card's title ("A German raid on Kent") and its words: who is coming, about how many, what he has to meet them. */
 	FString ScrambleTitle() const;
 	FString ScrambleBody() const;
@@ -1924,6 +1942,12 @@ public:
 		double Since = 0.0; // (it takes no press in its first half second, as the SCRAMBLE card)
 	};
 	const FSeaCard& GetSeaCard() const { return SeaCard; }
+	/**
+	 * A battle or a question has the screen, the SCRAMBLE card and his fleet's among them: no page or screen opens until it
+	 * is over or answered. (The Mac's flights of the night of 24 to 25 December 2026: R opened the month's report behind
+	 * "The action in the North Sea", one over the other.)
+	 */
+	bool IsPageBarred() const { return bWatching || FaceOff.bVisible || WarPrompt.bVisible || Opening.bVisible || Scramble.bVisible || SeaCard.bVisible; }
 	/** COMMAND THE FLEET, or LEAVE IT TO THE STAFF. */
 	void AnswerSea(bool bCommand);
 	void ToggleSeaRest();
@@ -1950,6 +1974,12 @@ public:
 	void SayWhy(const FString& Why);
 	/** R2 bargains hook: says a note in the notice line with no sound of its own (the caller has played the order's one). */
 	void SayNote(const FString& Note) { Notify(Note, 6.0); }
+	/** War table hook: a screen, a card or a paper lies over the map (IsTableBusy without the war table itself). */
+	bool IsPaperUp() const;
+	/** War table hook: the place on the map under the pointer. */
+	bool PlaceUnderPointer(FVector& OutWorld) const { return PointerOnTable(OutWorld); }
+	/** War table hook: a handshake or a place handed over changed the war: the map and the orders are laid out again. */
+	void ShowWarAfterTable();
 	/** The weather in the east this month, for the date plate; empty in clear weather. */
 	FText GetWeatherText() const;
 	// ---- (Rules 84.3.3) FIRST COMMAND: the staff's notes ------------------------------------------------------
@@ -2100,6 +2130,10 @@ public:
 	 * False, and nothing done, where that fleet has no figure or a card lies over the table.
 	 */
 	bool ClickOnFleetFigure(int32 FleetId);
+	/** (Release 2, for the step player.) A left click on the flag of his army there: it is in hand. False where he has none to give orders to, or a card lies over the table. */
+	bool ClickOnArmyFigure(int32 RegionId);
+	/** (Release 2, for the step player.) A left click on a province's airfield, nothing in hand: its page opens. False where there is no airfield, an army is in hand, or a card lies over the table. */
+	bool ClickOnAirfield(int32 RegionId);
 	/** On the approach order's card: another way up is picked. */
 	void PickApproach(int32 Index);
 	/** True while a card, a page or a screen lies over the table and its clicks do not reach the map. */
@@ -2113,7 +2147,7 @@ public:
 	/** True while the game plays something through by itself: the other countries' month, a newsreel, an announcement. */
 	bool IsBusyForSteps() const;
 	/** Answers what a month's end puts in the way, as a player in a hurry would: the question, the newsreel, the announcements, the replay. */
-	void StepThroughMonth();
+	void StepThroughMonth(bool bLetTourPlay = false); // (bLetTourPlay, "end-month	watched": the screens are answered, the tour of the month is not skipped)
 	bool RestoreCampaign(const FString& SaveText);
 	/**
 	 * Begins a grand campaign as this country from this month, with these dice, this level and this depth, as the opening
@@ -2284,6 +2318,45 @@ private:
 	void ShowWar(const FCampaignView& View, const TArray<FCorpsMove>& Marches, const FVector* CarriedFrom = nullptr, bool bPictureFirst = false);
 	void ShowWarRest(const FCampaignView& View);
 	/**
+	 * (Waste, 26 December 2026: tc.Speed.RestSpread, 0 as it comes.) On the map of the whole world the rest of the table
+	 * was one frame of 153 ms at the middle after a month's end and 721 at worst (the Mac's 143 logs of 24 December), and
+	 * its largest single part about 46. It is now laid in parts, in the order it always was, and what belongs together
+	 * stays in one part (what is being built, the airfields in use, the works themselves and the aircraft parked on them).
+	 * ShowWarRest lays every part at once. ShowRestStep is the step an order's answer or a month's end owes: every part, or,
+	 * with the switch on, as many as fit in RestFrame, and then itself again at the head of Afterwards, so that everything
+	 * that waits for that list (an order, the next month's end, the save, a step file, a picture) waits for the last part,
+	 * and FinishAnswer lays what is left at once. Each step reads the war as it stands when it runs (GetRestView: at a stop
+	 * of the month's tour, with the switch at 2, the war as it stood at that stop), and a new picture begins at the first
+	 * part again, by a step of its own, so an older picture's parts are never laid over a newer one's. The borders, which
+	 * the map draws three frames after the ground changed hands, have that frame to themselves.
+	 */
+	static constexpr int32 RestParts = 13;
+	void ShowRestPart(const FCampaignView& View, int32 Part);
+	void ShowRestStep(uint32 Laying);
+	bool SpreadsRest() const;
+	const FCampaignView* GetRestView() const;
+	int32 RestNext = 0; // the first part not laid yet
+	uint32 RestLaying = 0; // the picture whose parts they are: each new one counts one up
+	uint64 RestWaited = 0; // the frame (GFrameCounter) that was left to the borders
+	int32 RestStop = INDEX_NONE; // the stop of the tour (Month.Steps) that picture is of, or none: the war as it stands
+	/** A month's end, or a stop of its tour, as it is laid, for one line in the log, with the switch off as with it on: each frame's length and its longest part. */
+	struct FMonthFrame
+	{
+		double Took = 0.0, PartTook = 0.0;
+		const TCHAR* Part = nullptr;
+		bool bRest = false;
+	};
+	struct FMonthLaid
+	{
+		bool bOn = false, bStop = false;
+		FMonthFrame Frame;
+		TArray<FMonthFrame> Frames;
+	};
+	FMonthLaid MonthLaid;
+	double FrameBegan = 0.0;
+	void NoteMonthPart(const TCHAR* Name, double Began, bool bRest = false);
+	void TellMonthLaid();
+	/**
 	 * (Speed, b414 mark 1.) What follows an order's answer, a step a frame (tc.Speed.PictureFirst): the ground and the
 	 * armies, then the rest of the table, then the army in hand's orders and the province's card. At once where pictures
 	 * are being taken, or with the switch off.
@@ -2304,12 +2377,27 @@ private:
 	void FinishAnswer();
 	/** The nation's adjective as the army in hand's tray names it, for the rules' thread, which reads no map. */
 	FString HandAdjective() const;
+	/**
+	 * (tc.Speed.PressAside) What follows a page's button once the rules have answered it: PressPage's second half, run at
+	 * once with the switch off. bPressOut: from such a press until its answer is laid. FinishPress: that answer, now, and
+	 * waited for: called before anything else opens, closes or presses a page, so that everything keeps the order it had.
+	 */
+	void AfterPress(const FString& Action, bool bOk, const FString& Note, const FString& Next, const TArray<FSortie>& Sorties, const FActExtras& Extras);
+	void FinishPress();
+	bool bPressOut = false;
 	/** What follows an order's answer, on the game thread: what OrderTo, ConfirmWar, ConfirmMarch and ResolveAttack did once the rules had answered. */
 	void AfterMarch(int32 RegionId, const TArray<FCorpsMove>& Marches, FString Said, const FString& MarchSays, const FString& MarchMeets, const TOptional<FVector>& Carried);
 	void AfterFarMarch(const TArray<FCorpsMove>& Marches, const FString& Said, bool bWasSpent, const TOptional<FVector>& Carried);
 	void AfterLanding(int32 RegionId, const FLandingResult& Result);
 	void AfterSiege(int32 RegionId, const FAttackResult& Result);
 	void AfterFight(int32 RegionId, bool bMarch, bool bStorm, bool bSally, const FAttackResult& Result);
+	/** (Release 2, tc.Map.TrueFight) Whether the battle is now being fought before his eyes and its result waits for it: then nothing is told yet. */
+	bool HoldFight(int32 RegionId, bool bMarch, bool bStorm, bool bSally, const FAttackResult& Result);
+	/** Each frame while it is: the result is told once it is decided on the map, or at once when he presses a key or clicks. */
+	void TickFightHeld();
+	void TellHeldFight(bool bAtOnce);
+	/** What the fight came to, on the card (or its ribbon) and on the table. bSeen: he has just watched it. */
+	void TellFight(int32 RegionId, bool bMarch, bool bStorm, bool bSally, const FAttackResult& Result, bool bSeen);
 	/** His own battle handed back (FightLive): its result booked by the campaign, then shown on the attack card. */
 	void LiveHandBack(int32 RegionId, const TArray<int32>& CorpsIds, double TicketSeed, const FString& ResultJson);
 	/** The same battle told to the rules as it ends, before its after card is read, so a game closed on that card keeps it. */
@@ -2505,6 +2593,20 @@ private:
 	bool bFleetWasInHand = false;
 
 	FFaceOff FaceOff;
+	// (Release 2, tc.Map.TrueFight; Campaign/CampaignFights.h) A battle whose result the rules have given while the map still
+	// shows it being fought. The table takes no order meanwhile (IsAnswering), as while any order is being answered.
+	struct FFightHeld
+	{
+		bool bOn = false;
+		int32 Region = INDEX_NONE;
+		bool bMarch = false, bStorm = false, bSally = false;
+		double Since = 0.0;
+		FAttackResult Result;
+		FFaceOff Card; // the attack's card, put away until then
+	};
+	FFightHeld FightHeld;
+	TArray<int32> SentIn; // the corps the attack being answered went in with
+	bool bNoHolding = false; // (everything that is owed is being finished now)
 	/** Works out FaceOff.FieldOffer, once a card and pick (CanFightLive). */
 	void WeighFieldOffer();
 	FWarPrompt WarPrompt;
@@ -2581,6 +2683,8 @@ private:
 
 	FString NoticeText;
 	double NoticeUntil = 0.0;
+	int32 MonthSaid = -1; // the notice that said the month's own first words (IsMonthNoticeHeld), and how long it still has to stand
+	double MonthNoticeLeft = 0.0;
 	// (release 2, tc.UI.DispatchLog) what the notice line has said lately, oldest first, each with the month it was said in
 	struct FKeptNotice
 	{
@@ -2680,6 +2784,23 @@ private:
 	FString RaidCardDue;
 	double RaidCardAt = 0.0;
 	int32 RaidCardTurn = 0;
+	// (Release 2, tc.Map.TrueRaid.) The eye on the raid his crews have just been sent on: first the whole way, then, slowly,
+	// down to the town before the first bombs strike. It is let go at once when he moves the map himself.
+	struct FRaidLook
+	{
+		int32 Stage = 0; // 1 the whole way is looked at, 2 on the way down, 3 (a battle) back to where it was, 0 none of it
+		double Since = 0.0; // when the eye sets out for the town
+		FVector Place = FVector::ZeroVector;
+		float Zoom = 0.33f;
+		uint32 Moves = 0; // the camera's own count when this last sent it
+		// (release 2, tc.Map.TrueFight) a battle on the ground: there quickly, and back again when its result has been told
+		bool bFight = false;
+		FVector Home = FVector::ZeroVector;
+		float HomeZoom = 0.33f;
+	};
+	FRaidLook RaidLook;
+	void EyeOnRaid();
+	void EndRaidLook();
 	bool bRewatching = false; // the month is being watched again from its card
 	bool bHandStands = false; // (ruling 88) the army in hand has been told to stand this month: the rules keep the order, with the saved game
 	bool bHandHolds = false; // (release 2, tc.UI.HoldOrder) the army in hand has been told to hold its line: the rules keep that order too
@@ -2714,14 +2835,15 @@ private:
 	void MonthAnswered();
 	/** The scramble in Month offered on its card, or left to the staff at once (the switch off, a run that takes pictures,
 	 * Scramble offers NEVER, the card's tick, enough cards this month) and the month's next answer taken: true either way. False only where the
-	 * month has stopped too many times: its scramble is dropped, and the month in hand runs on. */
+	 * month has stopped too many times and still does after the rules were told not to: its scramble is dropped, and the month in hand runs on. */
 	bool OfferScramble();
-	/** TC.scrambleLeave(Id, { rest }), its answer taken as the month's next. */
+	/** TC.scrambleLeave(Id, { rest }), its answer taken as the month's next; where the rules have no month waiting, it is ended again. */
 	void LeaveScramble(const FString& Id, bool bRest);
 	/** The scramble's battle handed back at CONTINUE: TC.battleEnd's answer, or empty from the way out (then left to the staff). */
 	void ScrambleHandBack(const FString& EndJson);
-	/** The month's next answer after a scramble taken through the same handler as TC.endMonth's (MonthAnswered); where it
-	 * is not a month's (or is empty: the call failed), the month in hand is shown, and the log says so. */
+	/** The month's next answer after a scramble taken through the same handler as TC.endMonth's (MonthAnswered). Where it is
+	 * not a month's: the raid he fought is kept by the rules, and the month is ended again with it; or, in the
+	 * demonstration, the month in hand is shown, and the log says so. */
 	void TakeScrambleAnswer(const FString& Json);
 	// ---- (Release 2, the row seacommand; Campaign/CampaignSeaOffer.cpp) The card up; how often this month has stopped at
 	// sea; the action being fought, by its key; and the tick as it stood when he took that fleet.
@@ -2742,8 +2864,20 @@ private:
 	void SeaHandBack(const FString& EndJson);
 	/** TC.endMonth once more: the month played from the same moment, with his battles in it. */
 	void EndMonthAgain();
-	/** The month's next answer after a stop at sea, in Month: on through MonthAnswered, as after a scramble. */
+	/** The month's next answer after a stop at sea or at a raid, in Month: on through MonthAnswered. */
 	void SeaAnswered();
+	/** His own ATTACK on an enemy fleet while he commands it: "fleet:target", as its card has them. */
+	FString SeaAttacking;
+	/**
+	 * COMMAND THE FLEET on the card of an attack at sea (the act "fleetcommand:fleet:target"): the battle that order comes
+	 * to, opened for him (TC.seaAttack). Where it comes to none (the enemy is not found, or makes for port), or it will not
+	 * open, the order is given as SEND THEM IN gives it.
+	 */
+	void CommandAttack(const FString& Fleets);
+	/** That battle handed back: the rules gave the order as it ended, and the map shows what came of it. */
+	void AttackHandBack(const FString& EndJson);
+	/** What came of a fleet sent straight at the enemy, on the map: where it was fought, the ships that went down and, where his staff fought it (bGuns), the guns seen and heard over the water. */
+	void ShowSeaFight(const struct FActExtras& Extras, bool bGuns);
 	// ---- (end release 2, the row seacommand)
 	int32 WatchIndex = 0;
 	double WatchNext = 0.0;
@@ -2895,6 +3029,8 @@ private:
 	void GatherMoments();
 	void TickMoments(float DeltaTime);
 	void ForgetMoments();
+	/** An answer given to his cabinet: its banner goes once none of its questions is open. */
+	void DropAnsweredBanner();
 	// ---- (release 2, tc.UI.ResultRibbon)
 	FFaceOff ResultCard; // the card of the result on the ribbon, as it stood when the battle had been fought: K opens it again
 	FString ResultWhen; // the month it was fought in: a result not read before the month's end is not told in the next
@@ -2959,6 +3095,7 @@ private:
 	void LayOutFleet();
 	int32 SeaNear(const FVector2D& MapPoint) const;
 	int32 PointedField = INDEX_NONE; // the province whose airfield the pointer is over
+	bool bBombersAnswered = false; // (row armyanswers) the last airfield clicked: its bombers were heard, or its fighters
 	/**
 	 * (Brian, 24 November 2026: "its hard to click on an airfield"; the art director's spec, item 1.) The airfield whose
 	 * ring, 28 of the screen's units across round the middle of its runway, the pointer is in, at any height of the eye;
@@ -3087,8 +3224,14 @@ private:
 	{
 		// (Release 2, Quick building: the BUILD screen is read for the city picked on it, and not for the province picked on
 		// the map. Its board asks for no province with that switch off.)
-		return Id == TEXT("home") ? RaiseDesk.City : SelectedRegion == INDEX_NONE && Id == TEXT("spies") ? ArmyRegion : SelectedRegion;
+		return RegionOfPage(Id, RaiseDesk.City, SelectedRegion, ArmyRegion);
 	}
+	/** PageRegion's own rule, given what it reads (tc.Speed.PressAside asks it on the rules' thread). */
+	static int32 RegionOfPage(const FString& Id, int32 City, int32 Selected, int32 Army)
+	{
+		return Id == TEXT("home") ? City : Selected == INDEX_NONE && Id == TEXT("spies") ? Army : Selected;
+	}
+	TSharedPtr<class FCampaignMapAir> MapHeard; // (Release 2, row mapair: Campaign/CampaignMapAir.h) the campaign map's background
 	int32 SizedForWidth = 0;
 	int32 SizedForHeight = 0;
 	FVector2D PressPosition = FVector2D::ZeroVector;

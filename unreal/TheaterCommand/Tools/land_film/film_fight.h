@@ -161,13 +161,15 @@ namespace LandFilm
 				F = LandSight::FieldOf(First);
 			}
 			if (const char* V = std::getenv("LAND_FIELD_TRIAL")) F.Trial = V;
+			// (LAND_FILM_NO_WAYS=1: the field knows no ways its men took, as a live fight's doesn't: a town keeps every house)
+			if (std::getenv("LAND_FILM_NO_WAYS")) F.Ways.clear();
 			if (F.Steppe.bOn)
 				for (const char* One : { "Khata", "BurntChimney", "TelegraphPole", "WattleFence", "WellSweep", "Haystack", "Birch" })
 					if (std::string Is = ReadFile(Content + "/Models/East/" + One + ".json"); !Is.empty()) F.Steppe.Kit[One] = std::move(Is);
 			{
 				std::string Folder;
 				std::vector<std::string> Names;
-				if (LandScape::KitWanted(F, Folder, Names))
+				for (int Part = 0; LandScape::KitWanted(F, Folder, Names, Part); ++Part) // (a region's things may lie in several folders)
 					for (const std::string& One : Names)
 						for (const std::string& Dir : { Content + "/Models/" + Folder, "/mnt/project-files/battle-models/" + Low(Folder) + "/models" })
 							if (std::string Is = ReadFile(Dir + "/" + One + ".json"); !Is.empty())
@@ -332,7 +334,7 @@ namespace LandFilm
 			Sk.Lat = Rec.Weather.Lat;
 			Sk.Lon = Rec.Weather.Lon;
 			Sk.Day = 15 + static_cast<int>((F.Month - 1) * 30.44);
-			const LandScape::Air Air = LandScape::AirOf(LandScape::LookOf(G->LookWord()), G->SnowLying(), F.Lat, F.Lon, F.Month, F.Trial);
+			const LandScape::Air Air = LandScape::AirOf(LandScape::LookOf(G->AirWord()), G->SnowLying(), F.Lat, F.Lon, F.Month, F.Trial);
 			const double Bocage[3] = { 0.62, 0.66, 0.70 };
 			for (int C = 0; C < 3; ++C) HazeInk[C] = Bocage[C];
 			if (Air.bSet)
@@ -350,6 +352,7 @@ namespace LandFilm
 			Lamp = Morning(Sk);
 			GameDay(Lamp, *G, F, Sk);
 			const double MidX = 0.5 * F.Width(), MidY = 0.5 * F.Depth(), MidZ = G->At(MidX, MidY).Z;
+			Lamp.Floor = MidZ;
 			const double Climb = (Lamp.Base - MidZ) / std::max(Lamp.Sun.Z, 0.15);
 			const double UX = MidX + Lamp.Sun.X * Climb, UY = MidY + Lamp.Sun.Y * Climb;
 			Lamp.AnchorU = 0.5 - (UY / 4000.0 - std::floor(UY / 4000.0));
@@ -397,7 +400,8 @@ namespace LandFilm
 			Dirt.Snow = bSnow ? static_cast<float>(std::clamp(Lying, 0.5, 1.0)) : 0.0f;
 			Dirt.Armour.Wet = Wet;
 			Dirt.Armour.Snow = std::max(static_cast<double>(Dirt.Snow), 0.35 * Lying);
-			Dirt.Armour.bDesert = LandScape::LookOf(G->LookWord()) == LandScape::Look::Desert;
+			Dirt.Armour.bDesert = LandScape::LookOf(G->AirWord()) == LandScape::Look::Desert;
+			if (F.Tried("whitewash")) Dirt.Armour.White = LandArmour::WhiteOf(Lying);
 			if (N > 0.0 && Lying < 0.25)
 			{
 				for (double& S : Sum) S /= N;
@@ -433,7 +437,16 @@ namespace LandFilm
 			Kit.BrewWaitLeast = 5.5;
 			Kit.BrewWaitMost = 10.0;
 			Kit.bMarks = true;
-			if (const char* V = std::getenv("LAND_FIELD_TRIAL")) Kit.bOpenHatches = ("," + std::string(V) + ",").find(",openhatches,") != std::string::npos;
+			if (const char* V = std::getenv("LAND_FIELD_TRIAL"))
+			{
+				const std::string Words = "," + std::string(V) + ",";
+				const auto Has = [&Words](const char* Word) { return Words.find("," + std::string(Word) + ",") != std::string::npos; };
+				Kit.bOpenHatches = Has("openhatches");
+				Kit.bAnyYear = Has("anyyear");
+				Kit.bAllMarks = Has("allmarks");
+				Kit.bRealMarks = Has("realmarks");
+			}
+			Kit.ColourKept = Lamp.Colour;
 			if (!LandKit::ReadFireOdds(ReadFile(Content + "/Data/Battle/performance-land.json"), Kit.Fires, Said)) std::fprintf(stderr, "land film: performance-land.json: %s\n", Said.c_str());
 			Kit.Skins = [this](const std::string& File, std::string& Out) {
 				Out = ReadFile(Content + "/Models/Battle/Skin/" + StemOf(File) + ".skin");
@@ -679,6 +692,7 @@ namespace LandFilm
 			Men->SetRunStyles(true);
 			std::string Said;
 			if (!Men->ReadArmies(ReadFile(Content + "/Data/LandBattles/armies.json"), Said)) std::fprintf(stderr, "land film: armies.json: %s\n", Said.c_str());
+			if (Lamp.Colour > 0.0) Men->SetSkinColour(LandKit::CoatMixedFor / Lamp.Colour);
 			const std::string Folder = Content + "/Models/Soldiers/";
 			std::set<std::string> Armies;
 			for (const LandFeed::SideInfo& Side : Rec.Sides)
@@ -1405,6 +1419,7 @@ namespace LandFilm
 			Core.SetLandGrade(true);
 			Core.SetFromAbove(true);
 			Core.SetSoftContact(0.1);
+			Core.SetWholeHaze(true); // (smoke and dust whole from the general's height)
 			Core.SetFilmFires(true, false);
 			Core.SetFilmBursts(true);
 			Core.SetFilmShots(bGunFilm);

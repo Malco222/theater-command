@@ -390,7 +390,7 @@ namespace Bargains
 		if (Sign == "ore") return "Ore";
 		if (Sign == "oil") return "Oil";
 		if (Sign == "chrome") return "Chrome";
-		if (Sign == "wolfram") return "Wolfram";
+		if (Sign == "wolfram") return "Tungsten";
 		if (Sign == "beef") return "Food";
 		if (Sign == "base") return "Bases";
 		return "Goods";

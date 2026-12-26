@@ -253,7 +253,8 @@ namespace LandFilm
 							{
 								const double LX = W.X * D.Scale, LY = W.Y * D.Scale;
 								const double High = W.Z;
-								W = { D.X + LX * D.C - LY * D.S, D.Y + LX * D.S + LY * D.C, D.Z + W.Z * D.ScaleZ };
+								const V3 Off = Leant(D, { LX * D.C - LY * D.S, LX * D.S + LY * D.C, W.Z * D.ScaleZ });
+								W = { D.X + Off.X, D.Y + Off.Y, D.Z + Off.Z };
 								if (Sway.bOn) Sway(W, High);
 							}
 							At[K] = V.ToView(W);
@@ -281,7 +282,7 @@ namespace LandFilm
 							if (D.bPlaced)
 							{
 								const double NX = Nm.X / D.Scale, NY = Nm.Y / D.Scale;
-								Nm = Unit({ NX * D.C - NY * D.S, NX * D.S + NY * D.C, Nm.Z / D.ScaleZ });
+								Nm = Leant(D, Unit({ NX * D.C - NY * D.S, NX * D.S + NY * D.C, Nm.Z / D.ScaleZ }));
 							}
 							const LandField::Rgb8 Cl = D.Thin ? D.Thin->Colours[K] : M.Colours[K];
 							O.Whole = D.Thin ? static_cast<float>(D.Thin->Whole[K]) / 255.0f : 1.0f;

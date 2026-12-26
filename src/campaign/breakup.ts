@@ -154,6 +154,12 @@ export function whyNotRejoin(g: Game, part: Corps | undefined, into: Corps | und
  */
 export function rejoin(g: Game, part: Corps, into: Corps): boolean {
   if (whyNotRejoin(g, part, into) !== null) return false;
+  putTogether(g, part, into);
+  return true;
+}
+
+/** The deed itself, for a part that rejoins its corps and for two small corps made one (smallcorps.ts): whether it may be done is the caller's to ask. */
+export function putTogether(g: Game, part: Corps, into: Corps): void {
   const a = divisionsOf(g, into), b = divisionsOf(g, part);
   const all = [...a, ...b];
   const men = into.str * into.divs + part.str * part.divs;
@@ -190,7 +196,6 @@ export function rejoin(g: Game, part: Corps, into: Corps): boolean {
   }
   removeCorps(g, part);
   g.supplyDirty = true;
-  return true;
 }
 
 /** (For the men a card counts: what the two parts add up to.) */

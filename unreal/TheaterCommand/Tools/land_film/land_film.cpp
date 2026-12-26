@@ -180,6 +180,12 @@ int main(int Argc, char** Argv)
 		std::fprintf(stderr, "land film: %s\n", Why.c_str());
 		return 1;
 	}
+	// (the game puts a commander's figure in the open hatch of the tanks that have one and shuts all other lids, LandBattle.cpp
+	// ShutEmptyLids; this film draws none of the figures, so here every lid is shut)
+	for (LandKit::Vehicle& Vh : B.Kit.Vehicles())
+	{
+		Vh.bShutLid = true;
+	}
 	if (bWhat)
 	{
 		std::vector<std::pair<double, std::string>> Told;

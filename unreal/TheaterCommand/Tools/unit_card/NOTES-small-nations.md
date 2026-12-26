@@ -48,6 +48,18 @@ in it or stands in front of nothing; if the mud, sky or sea flickers as she turn
 **The detailed ships alone go off** (`tc.UI.CardSeaShips`, its default to 0 in `CampaignCardShips.cpp`) if a ship is grey, black, turned inside out or has a piece missing, if a carrier's fighters hang over her deck or stand in it, if
 the plain ship still stands after ten seconds on an open screen (the log then says why: `Card ships:` or `Speed: model Ships/...`), or if the BUILD screen stops for more than a quarter of a second as a ship comes in.
 
+## New for the update after Saturday 26 December: three heavy tanks (part of `ownmachines`)
+America (from 1942), Britain, Canada, New Zealand, South Africa and India (from 1943) and France (the whole war) had no heavy tank modelled, so on the BUILD screen their Heavy tanks card showed the very tank of the Tanks card beside it.
+Now America has the M26 Pershing, Britain and the dominions the Churchill Mark IV, and France (Vichy and the Free French too) the ARL 44. The table is `HeavyTankOf` in `Battle/NationKit.h`; no country is left without.
+The campaign map's heavy corps stands as the same tank. A 3D battle still draws a heavy corps as its country's line tank, as before: that hangs on the rules' battle ticket and is not touched.
+
+New files: `Content/Models/{Pershing,Churchill,ARL44}.json`, `Content/Models/Battle/{the same}.json`, `Content/Models/Battle/Skin/{the same}.skin` and `T_Armour_{the same}.png`. **They need `TC_REBUILD=M_LandArmour`** (new worn
+sheets); without it the three stand in clean paint. No new row, no change in the rules.
+
+Look at, on the BUILD screen: America, Britain and France, Tanks and Heavy tanks side by side: two different tanks, the heavy one worn and muddy, whole on her card, with her country's mark (the American star, the British flash, the French
+roundel). On the campaign map: one heavy corps of any of the three, close. The Churchill stands low between her tracks, which run right round her sides; that is right.
+**They alone go off** by giving their rows in `HeavyTankOf` their old values back (America "Sherman" until 1942, Britain and the dominions "Sherman" until 1943, Australia "Sherman", France "") if one is grey, black, inside out, floats, or lacks a piece.
+
 ## `ownmachines` goes off if
 1. A tank or plane is grey, black, see-through, lilac or pink, turned inside out, floating, sunk, or has a piece missing (a wing, a track, an airscrew).
 2. A small country's machine carries another country's mark (a German cross on a Greek plane), or none where the old plain one had one.
