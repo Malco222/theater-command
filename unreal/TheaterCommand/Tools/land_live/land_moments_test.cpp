@@ -148,6 +148,16 @@ namespace
 			Check(Shaken >= 0 && Runs >= 0, "his unit wavering and an enemy running are moments; an enemy wavering is not");
 			Check(Book.Here(Rec, 103.0) == Shaken, "of the two his own unit in trouble comes first");
 			Check(LandMoments::Plate(Book.All()[static_cast<size_t>(Shaken)]) == "1ST INFANTRY IS WAVERING", "the plate's words in capitals, with no stop");
+			{
+				LandFeed::Recording Named;
+				Named.Blocks.emplace_back();
+				Named.Blocks.back().Name = "Panzer-Regiment 36, 12th Panzer";
+				Named.Blocks.back().Short = "Panzer-Regiment 36";
+				LandMoments::Moment Flees;
+				Flees.Words = "German Panzer-Regiment 36, 12th Panzer breaks and runs.";
+				Check(LandMoments::Plate(Flees, &Named) == "GERMAN PANZER-REGIMENT 36 BREAKS AND RUNS", "a regiment by its sign's name, without its division");
+				Check(LandMoments::Plate(Flees) == "GERMAN PANZER-REGIMENT 36, 12TH PANZER BREAKS AND RUNS", "with no battle at hand, as told");
+			}
 			double X = 0.0, Y = 0.0;
 			Check(Book.PlaceOf(Rec, Shaken, 103.0, X, Y) && X == 100.0 && Y == 50.0, "it is gone to where its unit stands");
 			Check(Book.Here(Rec, 120.5) == Shaken && Book.Here(Rec, 121.5) != Shaken, "it stands as long as the unit wavers, and no longer");

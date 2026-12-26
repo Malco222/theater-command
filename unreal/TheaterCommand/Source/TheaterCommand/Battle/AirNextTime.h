@@ -68,13 +68,16 @@ namespace AirNextTime
 		bool bLittle = false;
 		/** By night: how far from the aiming point the red flares lay, metres, where the rules call them poor (0: they were not). */
 		double RedWide = 0.0;
+		/** How far apart the two sides ended, as the card's stamp reads it (AirHudWords::Verdict). */
+		double Ratio = 1.0;
 	};
 
 	/** The day from the card, and from the tags the screen keeps of every squadron. */
-	Day DayOf(const AirDesk::Card& Card, const std::vector<AirDesk::Tag>& Tags, int Side, bool bOffer, bool bNight, bool bMet, const AirFeed::NightNow& Night = AirFeed::NightNow());
+	Day DayOf(const AirDesk::Card& Card, const std::vector<AirDesk::Tag>& Tags, int Side, bool bOffer, bool bNight, bool bMet, const AirFeed::NightNow& Night = AirFeed::NightNow(), double Ratio = 1.0);
 
 	/**
-	 * The line, or "" where the day went well or nothing he did or left undone is known to have cost him. Won in 100,
+	 * The line, or "" where the day went well (as on land, a win stamped A VICTORY has no lesson, only A NARROW VICTORY
+	 * has) or nothing he did or left undone is known to have cost him. Won in 100,
 	 * 392 test raids or more for each: a raid left alone 66, without fighters 19, its fighters low 37 to 49, sent away from
 	 * the bombers 52 to 62 (and a quarter more bombers lost), high with the fight on 58, high before it 76; a defence
 	 * left alone 33, high with the fight on 16, sent at the enemy's fighters 41, high before it 50. Those lessons are of
