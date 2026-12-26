@@ -574,7 +574,7 @@ import { SEA_CLASSES, type SeaShips, type SeaTicket, type SeaUnit } from '../../
 import { turnToDate } from '../../../src/core/ticket';
 import { kitLook, pressedOn } from '../../../src/campaign/pressed';
 // (A convoy's night, Rules/convoy-bridge.ts: the wolf pack and convoy field on this clock, at the night's own pace.)
-import { NIGHT_FIELD, nightCommand, nightField, nightHead, nightOpen, nightOver, nightPace, nightTick, nightView, type NightDesk } from '../../../src/battle/convoy/desk';
+import { NIGHT_FIELD, nightCommand, nightCount, nightField, nightHead, nightOpen, nightOver, nightPace, nightTick, nightView, type NightDesk } from '../../../src/battle/convoy/desk';
 import { ConvoySim } from '../../../src/battle/convoy/sim';
 import type { ConvoyCommand, ConvoyTempo, ConvoyTicket, ConvoyView } from '../../../src/battle/convoy/types';
 
@@ -1155,6 +1155,11 @@ export function battleCalls(h: BattleHooks) {
     /** An order to the night that is open (TC.convoyOrder): false where none is. */
     convoyOrder(c: ConvoyCommand) {
       return { ok: !!s && !!s.night && nightCommand(s.night, s.sim as ConvoySim, s.me, c) };
+    },
+    /** The open night's staff count worked for up to 'ms' milliseconds, nothing moved (TC.convoyCount): { share, done };
+     *  null where no night is open. Never throws: a scene may call it on any picture. */
+    convoyCount(ms?: number) {
+      return s && s.night ? nightCount(s.night, ms) : null;
     },
     /** The open night's pace, changed where 'to' says (TC.convoyPace): null where none is open. */
     convoyPace(to?: Partial<Record<ConvoyTempo, number>>) {

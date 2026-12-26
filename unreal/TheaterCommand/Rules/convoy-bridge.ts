@@ -26,11 +26,18 @@
 //                                  (battle-bridge.ts; TC.battleOrder takes the same order the same way.)
 //   TC.convoyPace(to?)          -> the night's clock: battle seconds to a real one for each tempo
 //                                  ({ quiet, tense, run, scene }); 'to' changes them for this night. (battle-bridge.ts)
+//   TC.convoyCount(ms?)         -> the staff's own nights worked for up to 'ms' milliseconds (2 where none is said,
+//                                  12 at the most) and nothing of the night moved: { share, done }; null where no
+//                                  night is open. For a scene that does not ask battleTick every picture (a view of
+//                                  sixty pieces is dear to read): it calls this on the others. (battle-bridge.ts)
 //   TC.battleTick(seconds), TC.battleSpeed(speed), TC.battleView(), TC.battleEnd() -> the shared clock's own, as for
-//                                  every battle. battleEnd answers { after, counts, level, lines, booked }.
-//                                  The view's 'over' comes once the after card can be made: at the night's end and
-//                                  the staff's own nights counted (view.convoy.end says 'count' meanwhile, and
-//                                  battleEnd answers null). Keep calling battleTick: the count is worked there.
+//                                  every battle. battleEnd answers { after, counts, level, lines, booked }, and closes
+//                                  the night: the clock's calls throw after it.
+//                                  One battleTick stands for up to a real second and steps for 5 ms at the most
+//                                  (desk.ts, nightTick). The view's 'over' comes once the after card can be made: at
+//                                  the night's end and the staff's own nights counted (view.convoy.end says 'count'
+//                                  meanwhile, and battleEnd answers null). Keep calling battleTick or convoyCount:
+//                                  the count is worked there.
 //   { do: 'dice' } as an order  -> the rest of the night handed to his staff (look.desk.hand is its button): taken at
 //                                  once, over when the staff's count is whole (view.convoy.end 'hand' meanwhile).
 //
