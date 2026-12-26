@@ -1904,14 +1904,28 @@ export class AirSim implements BattleSim<AirUnit> {
    * (law.most). While any bomber is still on its way in, a defender keeps what it has for that one.
    */
   private follows(u: AirUnit): boolean {
-    if (u.side !== 'def' || !this.onBoxes || !u.contacts.length) return false;
-    const homeward = (b: AirUnit): boolean => b.dropped > 0 || !!b.jettisoned || b.job.do === 'home' || b.state === 'routing';
-    if (this.units.some((b) => b.side === 'att' && b.air === 'bmr' && !off(b) && !homeward(b))) return false;
+    if (u.side !== 'def' || !this.onBoxes || !u.contacts.length || !this.allHomeward()) return false;
     const out = u.kit.bmr <= SKY.spent * u.kit0 * this.onBoxes, most = this.place.law.most;
     return u.contacts.every((id) => {
       const b = this.unit(id);
       return !b || (b.air === 'bmr' && (out || most * b.n0 <= b.n0 - b.n));
     });
+  }
+
+  /** Every bomber still up has bombed or turned back. */
+  private allHomeward(): boolean {
+    return this.units.every((b) => b.side !== 'att' || b.air !== 'bmr' || off(b) || b.dropped > 0 || !!b.jettisoned || b.job.do === 'home' || b.state === 'routing');
+  }
+
+  /**
+   * The last pass. With the last bombers on their way home, all the defence in the air has left for them may not be half an
+   * aircraft: a lone night fighter behind 900 bombers held a raid open for two minutes on the rules' clock, over eight of
+   * the player's, with nothing falling (the air battle tester, 26 December 2026). Then what it would still have dealt is
+   * dealt in one pass (SKY.last of it), and it breaks off by follows: the bill stays the same on the whole.
+   */
+  private lastPass(): boolean {
+    if (!this.onBoxes || !this.allHomeward()) return false;
+    return this.units.reduce((t, f) => t + (f.side === 'def' && f.air === 'ftr' && !off(f) && !away(f) ? f.kit.bmr : 0), 0) < 0.5;
   }
 
   /**
@@ -1978,6 +1992,7 @@ export class AirSim implements BattleSim<AirUnit> {
       this.owedBy.set(v.id, m);
     };
     const more = this.drawIn(live, (u) => foes(u, 'ftr').length > 0);
+    const last = this.lastPass();
     for (const u of live) {
       // (A raid on troops: a group fought out against the fighters that has gone down on the troops has no fight left to give.)
       if (u.air !== 'ftr' || !u.contacts.length || u.kit0 <= 0 || away(u) || (u.job.do === 'strafe' && u.vig < SKY.spent)) continue;
@@ -1995,8 +2010,9 @@ export class AirSim implements BattleSim<AirUnit> {
       }
       // On bombers: the same, and harder on a box with less than its share of the escort by it.
       if (Bs.length && u.kit.bmr > 0) {
-        const spend = u.kit.bmr * burn * pace(u, 'bmr');
-        u.kit.bmr -= spend;
+        const slow = u.kit.bmr * burn * pace(u, 'bmr'), quick = last && u.side === 'def' && !F.length;
+        const spend = quick ? u.kit.bmr * SKY.last : slow;
+        u.kit.bmr -= quick ? u.kit.bmr * (1 - SKY.spent) : slow;
         const nB = sum(Bs);
         for (const b of Bs) {
           const most = P.law.most * b.n0 - (b.n0 - b.n) - b.owed;
@@ -2005,7 +2021,7 @@ export class AirSim implements BattleSim<AirUnit> {
           covers.set(b.id, cover);
           const k = Math.min(most, spend * (b.n / Math.max(1, nB)) * cover * Math.min(2, this.edge(u)) * (this.vetHold.get(b.id) ?? 1) * (this.night ? this.night.fighters(this.night.of(b.id)) : 1));
           owe(b, u.id, k);
-          u.fire.push({ on: b.id, rate: k / dt, ...(this.passes.has(`${u.id}:${b.id}`) ? { pass: this.passes.get(`${u.id}:${b.id}`) } : {}) });
+          u.fire.push({ on: b.id, rate: (quick ? (k * slow) / spend : k) / dt, ...(this.passes.has(`${u.id}:${b.id}`) ? { pass: this.passes.get(`${u.id}:${b.id}`) } : {}) });
           if (cover > 1.2) b.mor = clamp01(b.mor - SKY.morale.alone * dt);
         }
       }
@@ -2947,23 +2963,24 @@ export class AirSim implements BattleSim<AirUnit> {
     const bombers = att.filter((u) => u.air === 'bmr');
     // (A raid on troops is not over while its fighters are still going down on them.)
     if (this.troops && att.some((u) => !off(u) && u.job.do === 'strafe')) return false;
-    return !fighting && (bombers.length ? bombers.every(done) : att.every(done));
+    // A fight for the sky is over once nobody is left to fight for it: every defender down, gone or on its way home, none
+    // still to take off. Until 26 December 2026 the sweep then circled an empty sky until its fuel ran out, up to 25
+    // minutes of the player's time (the air battle tester); the verdict goes by the losses, so it is the same.
+    const swept = !bombers.length && this.place.mission === 'superiority' && this.units.every((u) => u.side !== 'def' || done(u));
+    return !fighting && (bombers.length ? bombers.every(done) : swept || att.every(done));
   }
 
   /**
-   * A fight for the sky is won where every one of the defence's groups is down or has landed: the raid's fighters have
-   * what they came for and turn for home. Until 26 December 2026 they circled there until their fuel ran out: in one of
-   * sixteen such fights from saved wars, and longest where 500 met one, for ten battle minutes with nothing left to meet.
-   * Nobody can meet anybody any more, so the result stays what it was. (Bombers on the airfields end it their own way.)
+   * The sweep that has cleared the sky (winding) turns for home where everybody can see it, and says so: it circled on
+   * among its own while the battle wound up. Nobody can meet anybody any more, so the result stays what it was.
    */
-  private sweptClean(): void {
+  private sweptHome(): void {
     if (this.place.mission !== 'superiority' || this.units.some((u) => u.side === 'att' && u.air === 'bmr')) return;
-    if (!this.units.some((u) => u.side === 'def') || this.units.some((u) => u.side === 'def' && !off(u))) return;
     const us = this.units.filter((u) => u.side === 'att' && !off(u) && u.job.do !== 'home' && u.state !== 'routing');
     if (!us.length) return;
     for (const u of us) this.goHome(u);
     const { att, def } = this.ticket;
-    this.say('air:swept', null, `${def.human ? 'None of your fighters' : `No ${att.human ? 'enemy' : def.adj} fighter`} is left over ${placeName(this.place.name)}: ${att.human ? 'your' : `the ${att.adj}`} fighters turn for home.`, { side: 'att' });
+    this.say('air:swept', null, `${def.human ? 'None of your fighters' : `No ${att.human ? 'enemy' : def.adj} fighter`} is left to fight over ${placeName(this.place.name)}: ${att.human ? 'your' : `the ${att.adj}`} fighters turn for home.`, { side: 'att' });
   }
 
   private end(dt: number): void {
@@ -2971,8 +2988,9 @@ export class AirSim implements BattleSim<AirUnit> {
     if (att.every(off)) return this.finish('rout');
     if (this.gaveUp || this.quitter() === 'att') return this.finish('withdrew');
     if (this.t >= this.ticket.limit) return this.finish('time');
-    this.sweptClean();
-    this.quietFor = this.winding() ? this.quietFor + dt : 0;
+    const over = this.winding();
+    if (over) this.sweptHome();
+    this.quietFor = over ? this.quietFor + dt : 0;
     if (this.quietFor >= SKY.quiet) this.finish('objective');
   }
 

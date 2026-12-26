@@ -158,6 +158,8 @@ namespace AirMoments
 		bool Quiet() const { return bQuiet && Offer < 0; }
 		/** The plate's words then. */
 		const char* QuietSays() const;
+		/** Quiet but for the target's guns. */
+		bool OnlyFlak() const { return bGuns; }
 		void Clear() { *this = Book(); }
 
 		/** One he has been to is told again after this many battle seconds, if it still stands; one told of stays told for at

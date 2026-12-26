@@ -1344,6 +1344,15 @@ Stage `Content/Data` (AirBattles, Stages and Sound) with the game, as `Content/E
      battle, and the clock's hurry on the way home, waited for it. At x1, SCRAMBLE to the end: Kent July 1940 34 minutes,
      now 15; Alsace April 1940 31, now 20; Leningrad June 1943 28, now 19; the other six of nine at most 3 minutes less.
      263 raids of the player's from saved wars, same dice: the same winner in 262, bombers lost 20,681 and 20,659.
+   - **Nobody left to fight** (26 December 2026, the air testers' sixth round; two rules in `src/battle/air/sim.ts`, no
+     row, tests/air-swept-r2.test.ts). 905 battles from saved wars were searched for stretches with nobody shot down.
+     (1) `winding()`: a fight for the sky is over once every defender is down, gone or on its way home and none is still
+     to take off. Before, the sweep circled an empty sky until its fuel ran out: Loyang, January 1941, 48 minutes at x1,
+     now 2; 320 fights with the same dice: the same losses and winner in every one. (2) `lastPass()`: with the last
+     bombers homeward and less than half an aircraft's worth of fight left in the whole defense, it is dealt in one last
+     pass (`SKY.last` of it) and the fighters go home. Before, one lone night fighter held a raid open for two minutes on
+     the rules' clock, over eight at x1. 420 night raids: the same winner in 417, bombers lost 4,982 before and 4,977
+     now; 263 raids by day 261, 239 strikes on fleets 239.
    - **The month stops for good** (26 December 2026; `Rules/scramble-offer.ts`, `src/campaign/dayraid.ts`). What the
      contract left to the rules is built, the way the month stops at sea (CampaignSeaOffer.cpp): the month is played once
      with the staff's dice and put by, the war goes back to END THE MONTH, and the card comes in the month's place. LEAVE
@@ -5325,6 +5334,8 @@ with what they send (nothing of it is in any recording today, so every golden st
    Never while another shot has the camera, nor with a box 4.6 km or less from the target on its way in. Picking a group, a drag or the wheel ends it for the battle. The clock keeps the player's pace meanwhile ("THE FIGHTERS ATTACK").
    Nor is it begun while the crew of a bomber going down is about to jump and theirs is still to be filmed (item 185; AirBailFilm::Waits, Show::CrewsToLeave): fighters go in again, those men jump once. (Over Bremen it began as such a bomber fell
    and had the camera as her crew left, and the battle had no other: found with the three films on together, 26 December.)
+   Behind him the look leans from him toward her, so that both are in it: 17 degrees off him at the most, and 12 up or down (HimOff, HimUnder: the picture is wider than high). By the first alone one who came up at her from below slid out at
+   the bottom of it for three seconds (the Lancasters by day, 26 December).
    It reads Show::Planes() and changes nothing in the show. Off: -TheaterAirNoClashFilm; for a run: -TheaterAirClashFilm. TC_REBUILD: nothing.
    The log: "Air battle: the first attack, filmed: begins at air ... s, behind fighter ... as he goes in at bomber ...", "... beside bomber ...", "... in with fighter ...", "... along the bombers, off bomber ...", "... over at air ... s".
    Tests: air_clash_film_test, over twelve recorded raids at both heights, and the scene's side from its source; air_films_together_test, with items 185 and 202 on beside it. Look for: the near shapes of the fighter and the bomber (no far shape close up), his tracers going past the lens toward
@@ -5484,3 +5495,21 @@ with what they send (nothing of it is in any recording today, so every golden st
    Replay: -TheaterAirBattle=../../../Tools/air_show/data/strikes/taranto (30 ships; torpedo planes and dive bombers off carriers). **The one to time against Bremen by day**: it is that raid's country, with a sea and ships besides.
    Tests: air_harbor_test, air_ship_film_test over Taranto's (the torpedo run filmed in over the breakwater), tests/air-harbors.test.ts (every port: nobody aground, on a pier or in another), air-strikes-flown and air-strikes-flown-pacific. Look for: ships inside the breakwaters, a shore that meets the water with no gap or
    floating edge, the town behind the quay. Wrong: a white or empty quay, water painted on dry land, a square edge of country on the sea, a torpedo plane that drops outside the breakwater, a crane hanging or in the water off the quay.
+220. **Fighters fire on every pass** (release 2, 26 December 2026; the owner: "make it more realistic, and dramatic battles", "the fighters fly around aimlessly"; the row "flyPassFire"; AirShow::Show::SetPassFire).
+   A raid on London watched hands off to its end: rich for four minutes, then dull for eight, with fighters all about the bombers. They flew their passes to a hundred metres of her, their sights on her, and turned away without a round: 48 close passes of 83.
+   Three causes, the first by far the greatest. (1) An aircraft whose fall is a moment off is marked (Craft::FallDue), so that nobody's rounds are drawn about it as it goes and its own guns stop. A loss that waits a frame for that (Release) and then takes
+   another aircraft, or that no model stands for at all (one model stands for several aircraft), left the mark where it was, for good: the room kept about her grew to 80 m, no gun fired into it, a tight box lost half its fighters' fire to one such bomber, and
+   her own gunners never fired again. Over London 12 bombers were so marked by the end. Now the mark comes off with the loss (Spared). (2) The battle deals a raid's losses by its forecast and, those dealt, holds its squadrons in the fight with nobody named in
+   their fire: their pilots had no leave to shoot. With rounds left they fire, and go by, as every burst does that scores nothing. (3) One who began his run two kilometres off was called away at 18 s, half a kilometre short: closing on her he has 34 s; and one
+   whose group is given another box in the middle of his pass flies it out first (FliesOut). The battle over (FlyOn), nobody opens fire by this any more.
+   Who is hit, who is lost and when are the battle's as before: as many fall in every recorded raid; of the hits the battle counts more are seen struck by a burst (London 50 for 32 of 254), where the rest show with nobody firing. The bombers' gunners fire two to
+   three times as many bursts over a long raid (London 2,602 for 930), inside the most tracers drawn at once.
+   Looks only. Off: -TheaterAirNoPassFire; for a run: -TheaterAirPassFire. Off, the show is as before to the byte. TC_REBUILD: nothing.
+   The log: "Air battle: "Fighters fire on every pass" (flyPassFire) on: ...".
+   Tests: air_pass_fire_test (raids flown with it on and off: silent passes, falls, hits seen, nobody through a bomber, off to the byte), and the scene's side from its source. Look for, on the Mac: a long raid's second half, riding with a bomber: fighters that come
+   in firing and gunners that answer. Wrong: tracers through a bomber that take no effect, a fighter flown through one, a slower picture than a run with -TheaterAirNoPassFire.
+
+221. **A fight for the sky ends, and quiet stretches pass by themselves** (release 2, 26 December 2026; the owner on waits: "it is just a waste of time").
+   - The end: once no defender is left to fight, the sweep turns for home where it can be seen (sim.ts `winding`, `sweptHome`) and says so ("No enemy fighter is left to fight over Belfort: your fighters turn for home."). The goal reads THE FIGHT IS OVER: YOUR FIGHTERS ARE GOING HOME, the line under the title The fighting is over, and WHO BREAKS OFF FIRST goes with its two bars (`Head().bWinding`). Nobody can meet anybody any more, so the result stays what it was.
+   - The quiet: the row "quietpass" ("Quiet stretches skip themselves while you watch", on land and in the air; ON by this thread's choice overnight, the owner may drop it; needs the key N, rows nextmoment and flyNextMoment). ScreenRest::QuietPass counts the real seconds in which nothing happens and nothing is touched: 8 in the air, 20 where there is still flak to look at, 20 on land. The last five are counted on N's own plate (ALL QUIET, SKIPPING AHEAD IN 3), then N is pressed for him. A touch of the mouse or a key begins the count again; it never runs while the game stands paused, while he rides close or is locked on to an aircraft, in the opening film, or while his whole army falls back (that asks him).
+   - Held by Tools/air_screen/moments.sh and Tools/land_live/moments.sh (recorded battles played by one who touches nothing: nothing he should have seen goes by) and Tools/land_screen/stepback.sh (the land scene's own code).

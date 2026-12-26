@@ -689,6 +689,10 @@ namespace
 		// feeling", "more realistic, and dramatic battles": AIR-SCENE.md item 214, AirLastShot, AirBattleLast.cpp, looks only,
 		// off = the picture stands as the battle ends, as it did)
 		{ TEXT("flyLastShot"), TEXT("The survivors fly home"), TEXT("When the battle in the air is over, the planes that are left fly on home, and the camera starts close beside one of the last of your bombers, or of your fighters, and slowly falls back until you see them all, before the result comes up and behind it. The result comes as soon as ever. Drag or zoom and you have your own camera back. Off: the planes hang still in the air once the battle is over."), TEXT("TheaterAirNoLastShot"), false, TEXT("TheaterAirLastShot") },
+		// (Fighters that open fire, release 2: Brian, 26 December 2026, "make it more realistic, and dramatic battles"; 11 December,
+		// "the fighters fly around aimlessly": AIR-SCENE.md item 220, AirShow::Show::SetPassFire, looks only: who is lost and when
+		// stay the battle's. Read once as a battle opens)
+		{ TEXT("flyPassFire"), TEXT("Fighters fire on every pass"), TEXT("In the battle in the air, a fighter that dives in on a bomber with her in his sights opens fire, for as long as his rounds last, and finishes the attack he began. The bombers' gunners fire back all through the battle. Who is hit and who is lost is still the battle's. Off: many fighters dive right in on a bomber and turn away without a shot, and some bombers' gunners fall silent halfway through."), TEXT("TheaterAirNoPassFire"), false, TEXT("TheaterAirPassFire") },
 		// (How hard he turns, to be seen, release 2: Brian, 26 December 2026, "make it more realistic, and dramatic battles":
 		// AIR-SCENE.md item 216, AirTips, AirBattleTips.cpp, looks only; laid in flyGrandTrails' mesh, nothing without it)
 		{ TEXT("flyTipVapor"), TEXT("Vapor off the wingtips"), TEXT("In the battle in the air, a plane that pulls a very hard turn close to the camera draws two thin white lines of vapor off its wingtips, as real fighters do in damp air. They are gone within a second, and easier to get near the clouds than high above them. Nothing shows in an ordinary turn. Needs \"Vapor trails from every engine\" on. Off: hard turns leave no mark."), TEXT("TheaterAirNoTipVapor"), false, TEXT("TheaterAirTipVapor") },
@@ -946,6 +950,15 @@ namespace
 		// his own takes the view back, and the key J (LOCK ON with no unit in hand) lets go of it or begins it again. The view
 		// only: no rule of the battle. Off here; -TheaterLandRuleKeepUp turns it on for a run, -TheaterLandNoKeepUp off.)
 		{ TEXT("keepup"), TEXT("Your view keeps up with the battle"), TEXT("In a land battle the view follows your men by itself while you touch nothing: slowly, from the height you left it, to the fight that matters most. Move the view yourself and it is yours again; the key J, or LOCK ON with no unit in hand, sends it back to the fighting. LOCK ON is lit while the view keeps up. Off: the view stays where you left it, and the armies walk out of it. The view only: no result changes."), TEXT("TheaterLandNoKeepUp"), false, TEXT("TheaterLandRuleKeepUp") },
+		// (release 2, 26 December 2026, for Brian's words of 25 December 03:47Z on a wait before a battle: "it is just a waste
+		// of time": the key N of `nextmoment` and `flyNextMoment` skips a quiet stretch, but who only watches never pressed it.
+		// In 12 land battles nobody of his fought for the first 37 to 139 battle seconds, up to four and a half real minutes at
+		// x1, and strikes on fleets had 3 quiet minutes in 17. Now the key presses itself once he has touched nothing for 20
+		// seconds of quiet on land, 8 in the air (20 under flak); the last five are counted on the plate, and a touch begins the
+		// wait anew (ScreenRest.h QuietPass). Not while his chief of staff points out an order, while he rides with a crew, or in
+		// the film view. Needs those rows. The clock only: the same battle to the last shot. Off here; -TheaterLandRuleQuietPass
+		// turns it on for a run, -TheaterLandNoQuietPass off.)
+		{ TEXT("quietpass"), TEXT("Quiet stretches skip themselves while you watch"), TEXT("In a battle on land or in the air, when nothing is happening and you have touched nothing for a while (20 seconds on land, 8 in the air), the game skips ahead to the next thing that happens, as if you had pressed N. The line at the top counts down the last five seconds. Move the mouse or press a key and it waits. Off: only the N key skips ahead. The clock only: no result changes."), TEXT("TheaterLandNoQuietPass"), false, TEXT("TheaterLandRuleQuietPass") },
 		// (release 2, 24 December 2026: the same for the battles in the air, for the same words of Brian's. What wins the raid
 		// and how it stands under the bar at the top, the orders of the squadron in hand in one row with their keys, a card for
 		// each of the player's squadrons, a small map of the sky, the dispatches gathered, a sentence for the button under the

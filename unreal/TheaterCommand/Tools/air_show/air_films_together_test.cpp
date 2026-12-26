@@ -123,6 +123,7 @@ namespace
 		Show.SetFlakHits(true);
 		Show.SetFallLooks(true);
 		Show.SetPressOn(true);
+		Show.SetPassFire(true);
 		Show.SetEngineOut(true);
 		Show.SetEngineSpent(true);
 		Show.SetBail(true);
@@ -197,7 +198,11 @@ namespace
 		for (size_t K = 1; K < 4; ++K) std::printf("  alone: %s\n", Sets[K].Told.empty() ? "no film" : Sets[K].Told.c_str());
 		Check(All.Two == 0, "never two at once, nor one with the bomb run's eye", Said("%.0f frames", All.Two, 0.0));
 		Check(All.Crew.All.size() <= 1 && All.Clash.All.size() <= 1 && All.Crash.All.size() <= 1, "each once a battle at the most", "");
-		Check(All.Crew.All.size() >= Sets[1].Crew.All.size(), "a crew's film is not lost to the others", "");
+		// (one who jumps in the middle of the attack's or the collision's film has it broken off for him no more than it is begun
+		// as he is about to: AirBailFilm::Waits)
+		const double Jumps = Sets[1].Crew.All.empty() ? -1.0 : Sets[1].Crew.All.front().From;
+		const auto During = [Jumps](const auto& Film) { return std::any_of(Film.All.begin(), Film.All.end(), [Jumps](const auto& Take) { return Take.From <= Jumps && Jumps <= Take.Till; }); };
+		Check(All.Crew.All.size() >= Sets[1].Crew.All.size() || During(All.Clash) || During(All.Crash), "a crew's film is not lost to the others, but one in the middle of theirs", "");
 		Check(All.Clash.All.size() >= Sets[2].Clash.All.size(), "nor the first attack's", "");
 		Check(All.Crash.All.size() >= Sets[3].Crash.All.size(), "nor a collision's", "");
 	}

@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of ae1254800 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 400cb9c36 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -37704,6 +37704,8 @@
     /** A group in contact spends its fight by e every this many air seconds; it breaks off with 'spent' of it left. */
     tire: 120,
     spent: 0.12,
+    /** Of what is left for homeward bombers when it is not half an aircraft any more, the share dealt in one last pass. */
+    last: 0.65,
     /**
      * In a fight for the sky: how far, as a share of its whole fight, the defence may lag behind the raiders' at the start
      * while its groups are on their way (drawIn); measured on the design director's two checks of the field against the card.
@@ -153320,14 +153322,26 @@
      * (law.most). While any bomber is still on its way in, a defender keeps what it has for that one.
      */
     follows(u) {
-      if (u.side !== "def" || !this.onBoxes || !u.contacts.length) return false;
-      const homeward = (b) => b.dropped > 0 || !!b.jettisoned || b.job.do === "home" || b.state === "routing";
-      if (this.units.some((b) => b.side === "att" && b.air === "bmr" && !off2(b) && !homeward(b))) return false;
+      if (u.side !== "def" || !this.onBoxes || !u.contacts.length || !this.allHomeward()) return false;
       const out = u.kit.bmr <= SKY.spent * u.kit0 * this.onBoxes, most = this.place.law.most;
       return u.contacts.every((id) => {
         const b = this.unit(id);
         return !b || b.air === "bmr" && (out || most * b.n0 <= b.n0 - b.n);
       });
+    }
+    /** Every bomber still up has bombed or turned back. */
+    allHomeward() {
+      return this.units.every((b) => b.side !== "att" || b.air !== "bmr" || off2(b) || b.dropped > 0 || !!b.jettisoned || b.job.do === "home" || b.state === "routing");
+    }
+    /**
+     * The last pass. With the last bombers on their way home, all the defence in the air has left for them may not be half an
+     * aircraft: a lone night fighter behind 900 bombers held a raid open for two minutes on the rules' clock, over eight of
+     * the player's, with nothing falling (the air battle tester, 26 December 2026). Then what it would still have dealt is
+     * dealt in one pass (SKY.last of it), and it breaks off by follows: the bill stays the same on the whole.
+     */
+    lastPass() {
+      if (!this.onBoxes || !this.allHomeward()) return false;
+      return this.units.reduce((t, f) => t + (f.side === "def" && f.air === "ftr" && !off2(f) && !away(f) ? f.kit.bmr : 0), 0) < 0.5;
     }
     /**
      * In a fight for the sky the raid card weighs every defender in reach, but a sweep meets the first groups up, spends its
@@ -153389,6 +153403,7 @@
         this.owedBy.set(v.id, m);
       };
       const more = this.drawIn(live7, (u) => foes(u, "ftr").length > 0);
+      const last = this.lastPass();
       for (const u of live7) {
         if (u.air !== "ftr" || !u.contacts.length || u.kit0 <= 0 || away(u) || u.job.do === "strafe" && u.vig < SKY.spent) continue;
         const F2 = foes(u, "ftr"), Bs = foes(u, "bmr");
@@ -153403,8 +153418,9 @@
           }
         }
         if (Bs.length && u.kit.bmr > 0) {
-          const spend = u.kit.bmr * burn * pace2(u, "bmr");
-          u.kit.bmr -= spend;
+          const slow = u.kit.bmr * burn * pace2(u, "bmr"), quick2 = last && u.side === "def" && !F2.length;
+          const spend = quick2 ? u.kit.bmr * SKY.last : slow;
+          u.kit.bmr -= quick2 ? u.kit.bmr * (1 - SKY.spent) : slow;
           const nB = sum5(Bs);
           for (const b of Bs) {
             const most = P2.law.most * b.n0 - (b.n0 - b.n) - b.owed;
@@ -153413,7 +153429,7 @@
             covers2.set(b.id, cover4);
             const k = Math.min(most, spend * (b.n / Math.max(1, nB)) * cover4 * Math.min(2, this.edge(u)) * (this.vetHold.get(b.id) ?? 1) * (this.night ? this.night.fighters(this.night.of(b.id)) : 1));
             owe(b, u.id, k);
-            u.fire.push({ on: b.id, rate: k / dt, ...this.passes.has(`${u.id}:${b.id}`) ? { pass: this.passes.get(`${u.id}:${b.id}`) } : {} });
+            u.fire.push({ on: b.id, rate: (quick2 ? k * slow / spend : k) / dt, ...this.passes.has(`${u.id}:${b.id}`) ? { pass: this.passes.get(`${u.id}:${b.id}`) } : {} });
             if (cover4 > 1.2) b.mor = clamp013(b.mor - SKY.morale.alone * dt);
           }
         }
@@ -154361,30 +154377,29 @@
       const done = (u) => off2(u) || u.job.do === "home" || u.state === "routing" || u.air === "bmr" && (u.dropped > 0 || u.jettisoned);
       const bombers = att.filter((u) => u.air === "bmr");
       if (this.troops && att.some((u) => !off2(u) && u.job.do === "strafe")) return false;
-      return !fighting3 && (bombers.length ? bombers.every(done) : att.every(done));
+      const swept = !bombers.length && this.place.mission === "superiority" && this.units.every((u) => u.side !== "def" || done(u));
+      return !fighting3 && (bombers.length ? bombers.every(done) : swept || att.every(done));
     }
     /**
-     * A fight for the sky is won where every one of the defence's groups is down or has landed: the raid's fighters have
-     * what they came for and turn for home. Until 26 December 2026 they circled there until their fuel ran out: in one of
-     * sixteen such fights from saved wars, and longest where 500 met one, for ten battle minutes with nothing left to meet.
-     * Nobody can meet anybody any more, so the result stays what it was. (Bombers on the airfields end it their own way.)
+     * The sweep that has cleared the sky (winding) turns for home where everybody can see it, and says so: it circled on
+     * among its own while the battle wound up. Nobody can meet anybody any more, so the result stays what it was.
      */
-    sweptClean() {
+    sweptHome() {
       if (this.place.mission !== "superiority" || this.units.some((u) => u.side === "att" && u.air === "bmr")) return;
-      if (!this.units.some((u) => u.side === "def") || this.units.some((u) => u.side === "def" && !off2(u))) return;
       const us = this.units.filter((u) => u.side === "att" && !off2(u) && u.job.do !== "home" && u.state !== "routing");
       if (!us.length) return;
       for (const u of us) this.goHome(u);
       const { att, def } = this.ticket;
-      this.say("air:swept", null, `${def.human ? "None of your fighters" : `No ${att.human ? "enemy" : def.adj} fighter`} is left over ${placeName(this.place.name)}: ${att.human ? "your" : `the ${att.adj}`} fighters turn for home.`, { side: "att" });
+      this.say("air:swept", null, `${def.human ? "None of your fighters" : `No ${att.human ? "enemy" : def.adj} fighter`} is left to fight over ${placeName(this.place.name)}: ${att.human ? "your" : `the ${att.adj}`} fighters turn for home.`, { side: "att" });
     }
     end(dt) {
       const att = this.units.filter((u) => u.side === "att");
       if (att.every(off2)) return this.finish("rout");
       if (this.gaveUp || this.quitter() === "att") return this.finish("withdrew");
       if (this.t >= this.ticket.limit) return this.finish("time");
-      this.sweptClean();
-      this.quietFor = this.winding() ? this.quietFor + dt : 0;
+      const over = this.winding();
+      if (over) this.sweptHome();
+      this.quietFor = over ? this.quietFor + dt : 0;
       if (this.quietFor >= SKY.quiet) this.finish("objective");
     }
     // ---------------------------------------------------------------------------------------------------------------

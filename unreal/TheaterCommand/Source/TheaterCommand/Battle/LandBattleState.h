@@ -365,6 +365,8 @@ struct FLandBattleState
 	 * says so). */
 	ScreenRest::Rest Rest;
 	bool bRestTouched = false;
+	/** A quiet stretch passed over for him while he touches nothing (the rule row `quietpass`). */
+	ScreenRest::QuietPass QuietPass;
 	/** The place his view keeps up with by itself (the rule row `keepup`), that it is to begin once the opening shot is down,
 	 * and that he has been told how to have it back. */
 	LandKeepUp::Keeper KeepUp;
