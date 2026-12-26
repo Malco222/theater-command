@@ -188824,7 +188824,7 @@ ${standing12}`,
       if (!up4) return out;
       if (key11 === "corps:arm" && u.needs.some((x) => x.k === "men" && !x.ok)) {
         const set2 = tanksFrom(s, me), t = set2.length ? setMonths(set2) : 0;
-        if (set2.length) out.push({ text: `${inWords5(set2.length).replace(/^./, (x) => x.toUpperCase())} of your infantry corps can become tanks`, tail: `no new men, and they keep most of what they learned. They stand far from the front`, fix: `Turn ${set2.length === 1 ? "it" : "them"} into tanks`, terms: `${n(shown4(setPrice(set2)))}, ${turnsWord2(t)}`, act: setAct(set2) });
+        if (set2.length) out.push({ text: `${inWords5(set2.length).replace(/^./, (x) => x.toUpperCase())} of your infantry corps can become tanks`, tail: set2.length === 1 ? "it stands far from the front" : "they stand far from the front", fix: `Turn ${set2.length === 1 ? "it" : "them"} into tanks`, terms: `${n(shown4(setPrice(set2)))}, ${turnsWord2(t)}`, act: setAct(set2) });
       }
       const forming2 = rushOn(s) && u.group !== "air" && u.group !== "sea" ? me.queue.filter((q) => q.what === "corps" && unitOfBuild(q) === u.id && whyNoRush(s, me.id, q) === null).sort((x, y) => x.eta - y.eta)[0] : void 0;
       if (forming2) {
