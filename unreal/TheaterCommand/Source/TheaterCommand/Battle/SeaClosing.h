@@ -36,7 +36,7 @@ namespace SeaClosing
 	struct Skin
 	{
 		std::vector<float> Ahead, Right, Up;
-		std::vector<float> FacesAhead, FacesUp; // how far each faces ahead and up (1: straight there)
+		std::vector<float> FacesAhead, FacesRight, FacesUp; // which way each faces (its length 1)
 		double Long = 0.0, Out = 0.0; // how long she is, and how far her sides stand out from her middle line
 		bool Good() const { return !Ahead.empty(); }
 	};
@@ -79,11 +79,12 @@ namespace SeaClosing
 		void Begin(const Skin& Hers, const Pose& Is);
 		void Swing(const Pose& Is);
 		void Follow(const Pose& Is);
-		void Touch(const Skin& Hers, const Pose& Was, const Pose& Is, double Passed, double Way);
+		void Touch(const Skin& Hers, const Pose& Was, const Pose& Is, double Passed, double Bare);
 		void Go(double Passed);
 		void Throw(double From);
 		FleetWake::Closing Lies;
 		std::vector<float> Meets, Comes;  // where the sea meets her now, and how fast it comes up her there (metres a second)
+		std::vector<float> Rams;          // how hard she pushes the sea before her there (0 to 1)
 		std::vector<float> Spare, Before; // (room to work in)
 		/** Water thrown up at her edge: where and when, how high it gets and how wide it is (metres). */
 		struct Thrown

@@ -154,9 +154,11 @@ wherever it comes over her, whiter the faster she goes, heaves there, and leaves
   only the heaves of the net.
 - Most run on for a while, at 15 to 20 knots at first, and many go round as they do. The bow wave of a ship's wake (`FleetWake`) is an
   upright ship's, so `SeaShow` lets it fall away as she leans or breaks (`ShipOut::Wake`), and she cut through bare water. In its place
-  what of her skin faces ahead (`Skin::FacesAhead`, `FacesUp`: her bows, a wall, a deck that goes under, the open end where she broke)
-  pushes white water before it wherever it now meets the sea, by the square of her way (`Pushes`) and as much as that bow wave is gone
-  (`Bares`). The net turns with her in steps of about six degrees (`Swing`), and what lies on it stays where it is on the sea.
+  what of her skin faces the way it goes (`Skin::FacesAhead`, `FacesRight`, `FacesUp`: her bows, a wall, a deck that goes under, the open
+  end where she broke, her side as she turns) pushes white water before it wherever it now meets the sea, by the square of its speed
+  (`Pushes`) and as much as that bow wave is gone (`Bares`). That wave runs a few metres ahead of her (`Rams`, `RunsOut`): a ship that
+  turns hard goes over her own foam on the side to which she turns, and from a low eye only what stands up shows. It is white to its
+  foot, wider than it is high, or her side shows dark between the foam and the sea. The net turns with her in steps of about six degrees (`Swing`), and what lies on it stays where it is on the sea.
 - The air battles have it with `flyHullSea`.
 - In the cloud 0.15 to 0.25 ms a step for a cruiser or a battleship, on whatever cores are free where there is more than one. Not
   measured on the Mac. The log: `Sea battle: the sea closes in torn white water over a ship that goes down`.
