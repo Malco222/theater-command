@@ -53,8 +53,9 @@ namespace SeaDirector
 		/** The camera stands on her, at her bridge. */
 		bool Carried(Kind What) { return What == Kind::Bridge || What == Kind::Watch; }
 		/** Shots among her men. */
-		/** The longest seconds a depth charge sinks before it bursts whose water still stands up over the sea (about 70 m). */
-		constexpr double Shallow = 24.0;
+		/** The longest seconds a depth charge sinks before it bursts whose water still stands up over the sea (about 110 m: ConvoyLook's PlumeHigh, 10 m, and
+		 * 21 m at 54). */
+		constexpr double Shallow = 38.0;
 		bool OnDeck(Kind What) { return What == Kind::GunCrew || What == Kind::OverSide || What == Kind::Drench; }
 
 		/** Seconds of film between two pictures of a bow in the sea, and between two of a deck drenched: seen too often neither is
@@ -233,12 +234,12 @@ namespace SeaDirector
 			}
 			else if (E.Kind == FxKind::ChargeDrop && E.What != "ahead" && E.Sinking <= Shallow)
 			{
-				// (set shallow enough for the sea to stand up over them; the deep ones are the view's under the water)
+				// (the deeper they are set, the less the sea stands up over them: the deepest are the view's under the water alone)
 				B.What = Kind::Charges;
 				B.Due = BattleT + std::max(E.Sinking, 0.0);
 				B.Lead = 2.6;
 				B.Late = 0.4;
-				B.Worth = 60.0;
+				B.Worth = 60.0 - 14.0 * std::clamp((B.Due - BattleT - 18.0) / 20.0, 0.0, 1.0);
 				B.WetX = E.Aim.X;
 				B.WetY = E.Aim.Y;
 			}

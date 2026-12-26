@@ -55,6 +55,9 @@ namespace SeaUnderFilm
 	private:
 		/** Whether a window of this kind may open now, From being its start. */
 		bool Room(const SeaUnder::Window& W, int Hand, const std::vector<SeaUnder::Window>& Plan) const;
+		/** Whether a torpedo that runs now comes to a ship's side within so many seconds: a hunt is not gone under for then, or her
+		 * being struck would be missed for it. */
+		static bool Comes(const SeaShow::Show& Show, double Within);
 		/** Whether she may be gone under beside now. */
 		bool May(const SeaShow::ShipOut& Boat, double T) const;
 		/** Whether a boat that nobody has found lies near a place. */

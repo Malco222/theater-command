@@ -206,6 +206,16 @@ namespace SeaUnderFilm
 		return bAny;
 	}
 
+	bool Living::Comes(const SeaShow::Show& Show, double Within)
+	{
+		Meets M;
+		for (const SeaShow::TorpOut& O : Show.Torpedoes())
+		{
+			if (Meeting(O, Show, Within, M)) { return true; }
+		}
+		return false;
+	}
+
 	bool Living::Room(const Window& W, int Hand, const std::vector<Window>& Plan) const
 	{
 		const Window* Last = Plan.empty() ? nullptr : &Plan.back();
@@ -337,6 +347,7 @@ namespace SeaUnderFilm
 			{
 				const SeaShow::ShipOut* Boat = Show.Ship(W.Boat);
 				if (!Boat || !May(*Boat, T)) { continue; }
+				if (W.What != Kind::Fire && W.Boat != Hand && Comes(Show, W.Until - T + Follows)) { continue; }
 			}
 			Plan.push_back(W);
 			auto& [Last, Many] = Kinds[static_cast<int>(W.What)];

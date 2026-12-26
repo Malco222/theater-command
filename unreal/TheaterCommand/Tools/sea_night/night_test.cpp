@@ -208,6 +208,7 @@ namespace
 		size_t Watched = 0;
 		struct Moment { double T; std::string What; bool bScene; };
 		std::vector<Moment> Moments;
+		const bool bWords = std::getenv("SEA_NIGHT_WORDS") != nullptr;
 		S.OnEffects = [&](const std::vector<SeaShow::Fx>& All)
 		{
 			for (const SeaShow::Fx& E : All)
@@ -216,10 +217,11 @@ namespace
 				Below.Effect(S.T, E, *S.Show);
 				const char* What = E.Kind == SeaShow::FxKind::TorpedoHit ? "hit" : E.Kind == SeaShow::FxKind::ChargeDrop ? "pattern" : E.Kind == SeaShow::FxKind::Sink ? "sinking" : nullptr;
 				if (What) News.push_back({ S.T, E.Key, E.At, What, false });
+				if (bWords && E.Kind == SeaShow::FxKind::TorpedoHit) std::printf("    %7.1f s  battle %.1f  a torpedo hits ship %d%s\n", Real, S.T, E.Key, bBelow ? ", from under the water" : "");
+				if (E.Kind == SeaShow::FxKind::ChargeDrop && bWords) std::printf("    %7.1f s  battle %.1f  charges of ship %d go in: %.0f of them, %.0f s to sink%s\n", Real, S.T, E.Key, E.Size, E.Sinking, bBelow ? ", from under the water" : "");
 				Is(std::isfinite(E.At.X + E.At.Y + E.At.Z), "an effect stands somewhere");
 			}
 		};
-		const bool bWords = std::getenv("SEA_NIGHT_WORDS") != nullptr;
 		while (!S.Live.Closed() && Real < 5400.0)
 		{
 			const double Dt = 1.0 / Rate;
@@ -407,6 +409,7 @@ namespace
 			for (const auto& [What, Secs] : Shown) std::printf(" %s %.0f,", What.c_str(), Secs);
 			std::map<std::string, std::pair<int, int>> Has;
 			for (const Caught& N : News) { Has[N.What].first += N.bSeen ? 1 : 0; Has[N.What].second += 1; }
+			if (bWords) for (const Caught& N : News) if (!N.bSeen && !std::strcmp(N.What, "hit")) std::printf("\n    unseen: the hit on ship %d at battle %.1f", N.Key, N.At);
 			std::printf("\n    seen as it happens:");
 			for (const auto& [What, N] : Has) std::printf(" %s %d of %d,", What.c_str(), N.first, N.second);
 			// (a torpedo's hit is what the night is about: hardly one goes unseen)

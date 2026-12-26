@@ -2175,6 +2175,8 @@ namespace SeaShow
 			const Piece* Her = PieceNow(H.Piece);
 			return Her ? !Her->bUnseen : !bOnlyKnown;
 		}
+		// (word of her can come a view before her place does, and last longer: she is drawn only where the battle says she is)
+		if (bOnlyKnown && !PieceNow(H.Piece)) return false;
 		const auto It = Hunts.find(H.Key);
 		if (It == Hunts.end()) return false;
 		const Hunted& W = It->second;
