@@ -128,7 +128,9 @@ describe('the 3D game: a war read in from a save shows what a month\'s picture s
     expect(enter.indexOf('ShowOnMap(Player);')).toBeGreaterThan(enter.indexOf('S.Open = Bargains::FOpenCard();'));
   });
   it('and every other piece of the month\'s picture has its place in the laying out', () => {
-    const month = body(table, 'void ACampaignPlayerController::ShowWarRest(const FCampaignView& View)');
+    // (since tc.Speed.RestSpread ShowWarRest lays its parts one after another, and the parts are ShowRestPart's)
+    expect(body(table, 'void ACampaignPlayerController::ShowWarRest(const FCampaignView& View)')).toContain('ShowRestPart(View, Part);');
+    const month = body(table, 'void ACampaignPlayerController::ShowRestPart(const FCampaignView& View, int32 Part)');
     const laid = body(src('CampaignGameMode.cpp'), 'void ACampaignGameMode::LayOutWar()');
     const pieces = [...new Set([...month.matchAll(/Map->((?:Show|Set)\w+)\(/g)].map((m) => m[1]))];
     expect(pieces.length).toBeGreaterThan(15);

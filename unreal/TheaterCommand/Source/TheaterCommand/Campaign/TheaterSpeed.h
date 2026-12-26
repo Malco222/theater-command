@@ -326,6 +326,16 @@ class APlayerController;
  *                         and not two or three times (ShowBuildings). The mud's wash is made over the cores (ShowMud, 42
  *                         to 110 ms). And the season has a frame of its own after the armies'. 0: as before. The same
  *                         picture either way, but for a river near a shore beyond Europe (see SetSeason).
+ *   tc.Speed.RestSpread   0 (default, 26 December 2026, from the Mac's 143 logs of 24 December, where the rest of the table
+ *                         after a month's end was one frame of 153 ms at the middle on the map of the whole world and 721
+ *                         at worst, its largest single part about 46). 1: the rest of the table (tc.Speed.MonthSpread's
+ *                         second frame, and an order's: tc.Speed.PictureFirst) is laid in thirteen parts in the same order,
+ *                         as many a frame as fit in about 8 ms, one at least. The rivers, painted once for the season's ice
+ *                         and once more where the haze moved, are painted once. Orders, the next END MONTH, the save, a
+ *                         step file and a picture wait for the last part, as they waited for the one frame. An order that
+ *                         changes little takes no frame more. The same table either way, about a sixth of a second later.
+ *                         Read each time, so it can be turned within a launch. With either value the log has one line a
+ *                         month's end, "A month laid on the table": its frames, the longest and the part that made it.
  *   tc.Speed.SkyAside     1 (default, 23 December 2026, from the campaign logs of the Mac's run of that day, where a
  *                         month's end on the map of the whole world stood 70 to 163 ms in ACampaignMapActor::ShowSky,
  *                         a job the speed log did not name): when a sky changes, the weather's picture of the whole

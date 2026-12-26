@@ -7739,12 +7739,39 @@ bool ACampaignMapActor::TurnRivers()
 	});
 	// (laid again whole, they took the hour's haze too: SetNight and ShowShroud keep that, so only the night is looked at)
 	const bool bHour = HazeSet.Num() > 0 && (NightNow > 0.5f) != bRiversNightFor;
-	if ((bTurned.load() || bHour) && !RecolourRivers())
+	if ((bTurned.load() || bHour) && !RecolourRiversOrOwe())
 	{
 		return false;
 	}
 	RiversDrawnFor = WinterHard;
 	return true;
+}
+
+bool ACampaignMapActor::RecolourRiversOrOwe()
+{
+	if (GFrameCounter <= InPartsUntil)
+	{
+		bRiverInksOwed = true;
+		return true;
+	}
+	return RecolourRivers();
+}
+
+void ACampaignMapActor::LayInParts(bool bParts)
+{
+	// (The parts take some ten to fifteen frames. Were they dropped on the way, for the door or another war, what waits
+	// for them is done two seconds after all the same: UpdateForCamera.)
+	InPartsUntil = bParts ? GFrameCounter + 120 : 0;
+}
+
+void ACampaignMapActor::LayRiverInksOwed()
+{
+	InPartsUntil = 0;
+	if (bRiverInksOwed && !RecolourRivers())
+	{
+		BuildWaterways();
+	}
+	bRiverInksOwed = false;
 }
 
 bool ACampaignMapActor::KeepRivers()
@@ -7798,6 +7825,7 @@ void ACampaignMapActor::BuildWaterways()
 	// (48, 74, 96), by night to about (40, 58, 84).)
 	RiversHazedFor = HazeSet;
 	bRiversNightFor = NightNow > 0.5f;
+	bRiverInksOwed = false;
 	const FVector RiverHaze = HazeOnRivers(bRiversNightFor);
 	const double Lift = 0.1;
 	// The course of each river as it is laid, before any is drawn: so that one that runs into another can be ended
@@ -8575,6 +8603,7 @@ bool ACampaignMapActor::RecolourRivers()
 		RiverMesh->UpdateMeshSection(Section, Positions, TArray<FVector>(), TArray<FVector2D>(), Inks, TArray<FProcMeshTangent>());
 	}
 	RiversHazedFor = HazeSet;
+	bRiverInksOwed = false;
 	if (OverSeam())
 	{
 		LayOverSeam(RiverMesh); // (seam-2: the rivers' twin over the seam takes the new inks; its keeper looks at a few points only)
@@ -16632,12 +16661,12 @@ void ACampaignMapActor::ShowShroud(const TArray<int32>& Unseen, const TArray<int
 		// (a river is darker under the haze: where the haze has moved, the rivers are drawn again. Speed, 18 November
 		// 2026, tc.Speed.RiverInks: their inks are changed in place, the same inks, 0.12 s on the wider chart before.)
 		const double Began = FPlatformTime::Seconds();
-		const bool bInPlace = TheaterSpeed::RiverInks() && RecolourRivers();
+		const bool bInPlace = TheaterSpeed::RiverInks() && RecolourRiversOrOwe();
 		if (!bInPlace)
 		{
 			BuildWaterways();
 		}
-		UE_LOG(LogTheater, Log, TEXT("The rivers %s under the haze in %.3f s"), bInPlace ? TEXT("inked again") : TEXT("drawn again"), FPlatformTime::Seconds() - Began);
+		UE_LOG(LogTheater, Log, TEXT("The rivers %s under the haze in %.3f s"), bRiverInksOwed ? TEXT("to be inked again") : bInPlace ? TEXT("inked again") : TEXT("drawn again"), FPlatformTime::Seconds() - Began);
 	}
 	OrdersMesh->ClearMeshSection(6);
 	// Ground nobody of the player's can see is the staff's own paper map (art fix 11): the land's material draws
@@ -21033,6 +21062,10 @@ void ACampaignMapActor::UpdateForCamera(float CameraDistance, float CameraYaw, c
 		BordersDue = 0;
 		BuildBorders();
 	}
+	if (bRiverInksOwed && GFrameCounter > InPartsUntil)
+	{
+		LayRiverInksOwed(); // (tc.Speed.RestSpread: the part that was to lay them never came)
+	}
 	if (bVictorsMoving)
 	{
 		DrawVictorFlags(); // (a flag on its way up or down a captured capital's pole)
@@ -21491,8 +21524,8 @@ void ACampaignMapActor::UpdateForCamera(float CameraDistance, float CameraYaw, c
 			SetNight(NightNow, bLamplightNow);
 		}
 		// ---- (release 2, tc.Map.BigWorks turned, or a raid, a sabotage or an evacuation told: the yards are tended once,
-		// after the province's works were first shown)
-		if (LastWorks.Num() > 0 && (BigWorksWanted() != (BigWorksShown == 1) || (bBigWorksStale && BigWorksShown == 1)) && TendBigWorks())
+		// after the province's works were first shown; tc.Speed.RestSpread: not between two parts of the table, the works' among them)
+		if (GFrameCounter > InPartsUntil && LastWorks.Num() > 0 && (BigWorksWanted() != (BigWorksShown == 1) || (bBigWorksStale && BigWorksShown == 1)) && TendBigWorks())
 		{
 			const TArray<FIntVector4> Again = LastWorks;
 			ShownBuildings.Reset();
