@@ -1370,7 +1370,7 @@ bool ACampaignMapActor::MarchTroops(AArmyPiece* Piece, const TArray<FVector>& Co
 			if (bInSight)
 			{
 				// (nobody drives over the roofs of a town: its road goes round it, half a lorry clear of its walls)
-				std::vector<FTownRing> Towns;
+				std::vector<FTownRing> Rings;
 				const FVector2D A(Last.X, Last.Y), B(Corner.X, Along);
 				for (const FCampaignRegion& Region : Data.Regions)
 				{
@@ -1382,11 +1382,11 @@ bool ACampaignMapActor::MarchTroops(AArmyPiece* Piece, const TArray<FVector>& Co
 					const double Off = FVector2D::Distance(A + Way * Share, Town);
 					if (Off < 40.0 * UnitScale && Off < TownRadius(Region.Id) * UnitScale + 1.8 * Plan.Metre * Grown)
 					{
-						Towns.push_back(FTownRing{ Town.X, Town.Y, TownRadius(Region.Id) * UnitScale + 1.8 * Plan.Metre * Grown });
+						Rings.push_back(FTownRing{ Town.X, Town.Y, TownRadius(Region.Id) * UnitScale + 1.8 * Plan.Metre * Grown });
 					}
 				}
 				std::vector<std::array<double, 2>> Past;
-				PastTowns({ A.X, A.Y }, { B.X, B.Y }, Towns, [this](double X, double Y)
+				PastTowns({ A.X, A.Y }, { B.X, B.Y }, Rings, [this](double X, double Y)
 				{
 					const FVector2D Place = WorldToMap(FVector(X, Y, 0.0));
 					return GroundAt(Place.X, Place.Y) <= 0.0f;

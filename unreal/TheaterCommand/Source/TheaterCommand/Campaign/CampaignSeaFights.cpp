@@ -104,10 +104,10 @@ bool FTheaterSeaFight::Bears(int32 Which, int32 Turret, double Time, double& Out
 {
 	const FHull& Hull = Hulls[Which];
 	const double Rest = Hull.Parts->Turrets[Turret].bAft ? 180.0 : 0.0, OutAt = Hull.Turrets[Turret].OutAt;
-	const double Asked = ShortTurn(Room.Hand * Sea::GunsAt(Plan, Which, FMath::Min(Time, OutAt)) - Rest);
+	const double Wants = ShortTurn(Room.Hand * Sea::GunsAt(Plan, Which, FMath::Min(Time, OutAt)) - Rest);
 	const double Swings = FMiniatureMesh::FTrueShip::Swings;
-	OutBears = Rest + FMath::Clamp(Asked, -Swings, Swings);
-	return Time < OutAt && FMath::Abs(Asked) < Swings + 3.0;
+	OutBears = Rest + FMath::Clamp(Wants, -Swings, Swings);
+	return Time < OutAt && FMath::Abs(Wants) < Swings + 3.0;
 }
 
 // ---------------------------------------------------------------- setting one out ----

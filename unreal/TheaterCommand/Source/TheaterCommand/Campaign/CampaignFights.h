@@ -112,7 +112,8 @@ struct FTheaterFight
 	/** The destroyer off the beach (the plan's Escort), her guns turned to it. Of her own model: her bows toward -X, her right hand at -Y, metres. */
 	struct FShip
 	{
-		TWeakObjectPtr<UProceduralMeshComponent> Mesh;
+		TWeakObjectPtr<UProceduralMeshComponent> Mesh, Wake;
+		TArray<FVector2D> Foam; // how her wake reads the foam's picture as it was laid (torn foam only)
 		FString Nation;
 		TArray<FVector> Funnels, Muzzles;
 		TArray<double> Lags;   // each muzzle's turret fires so long after the first of its salvo

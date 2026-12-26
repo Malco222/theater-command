@@ -3704,7 +3704,7 @@ void FMiniatureMesh::LayWake(FWakeMesh& Out, const FVector& Sea, const FVector& 
 	{
 		const double Open = FMath::DegreesToRadians(20.0), Lie = FMath::DegreesToRadians(36.0);
 		const FVector Bow = Sea + Ahead * (Long * 0.47);
-		const double Length = (Reach > 1.0 ? 3.0 : 2.0) * Long / FMath::Cos(Open);
+		const double Length = (Reach > 1.0 ? 3.0 : 2.0) * (bWindSea ? 0.62 * FMath::Min(1.0, 1.2 * Reach) : 1.0) * Long / FMath::Cos(Open); // (a wind sea breaks them up sooner: drawn out to their end they were two straight beams)
 		const double Strength = Reach > 1.0 ? 0.3 : 0.23;
 		for (const double Side : { 1.0, -1.0 })
 		{
@@ -3732,7 +3732,7 @@ void FMiniatureMesh::LayWake(FWakeMesh& Out, const FVector& Sea, const FVector& 
 				const FVector At = Bow + Line * Out_;
 				const double Half = Beam * (0.45 + 1.5 * Share) * (0.7 + 0.66 * Chance);
 				// (on the sea of tc.Map.TrueSea, with tc.Map.ShipRide, three times as broad and broken like its own whitecaps: so thin and whole, they lay on dark water like scratches)
-				const double Fat = Beam * (bWindSea ? 0.26 + 0.24 * Share : 0.09 + 0.07 * Share);
+				const double Fat = Beam * (bWindSea ? 0.20 + 0.26 * Share : 0.09 + 0.07 * Share);
 				// (a crest is brightest along its middle and fades to nothing at both ends and both sides)
 				static const double Along[5] = { -1.0, -0.45, 0.0, 0.45, 1.0 };
 				static const double Peak[5] = { 0.0, 0.75, 1.0, 0.75, 0.0 };
@@ -3745,7 +3745,7 @@ void FMiniatureMesh::LayWake(FWakeMesh& Out, const FVector& Sea, const FVector& 
 					{
 						const FVector Point = On + Thick * (Fat * (Row - 1));
 						Now[Row] = Out.Add(Point, FVector2D(FVector::DotProduct(Sea - Point, Ahead) / Beam, FVector::DotProduct(Point - Sea, Abeam) / Beam),
-							0.92, bWindSea ? 0.72 : 1.0, Row == 1 ? (bWindSea ? 2.2 : 1.0) * Strength * Fade * Peak[Column] : 0.0);
+							0.92, bWindSea ? 0.34 + 0.22 * Chance2 : 1.0, Row == 1 ? (bWindSea ? 2.4 - 0.9 * Chance : 1.0) * Strength * Fade * Peak[Column] : 0.0);
 					}
 					if (Column > 0)
 					{

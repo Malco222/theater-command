@@ -177,7 +177,7 @@ namespace TheaterMapRaid
 		// It takes its place as it climbs away and leaves it as it lets down; a formation closes up in a turn.
 		auto InPlace = [&](double S) { return Smooth(0.15 * P.FormsIn, 1.3 * P.FormsIn, S) * (1.0 - Smooth(P.Total - 1.3 * P.FormsIn, P.Total - 0.1 * P.FormsIn, S)); };
 		const double Place = InPlace(At);
-		const double Tight = std::min(1.0, 0.6 * P.Round / std::max(P.Broad, 0.01));
+		const double Tight = std::min(1.0, 0.85 * P.Round / std::max(P.Broad, 0.01));
 		auto Abreast = [&](double S) { return InPlace(S) * Seat.Side * Mix(1.0, Tight, Turns(P, S)); };
 		const double Now = Share * Lasts, A = 6.2832 * Dice(Seat.Own, 11u), B = 6.2832 * Dice(Seat.Own, 12u);
 		// (none is still in the air: it slides, sinks and rises by a tenth of its wings, each in its own time)

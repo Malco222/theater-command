@@ -617,8 +617,11 @@ void ACampaignMapActor::DropFight(FTheaterFight& Gone)
 		if (UProceduralMeshComponent* Ramp = Craft.Ramp.Get()) { Ramp->DestroyComponent(); }
 	}
 	Gone.Boats.Reset();
-	if (UProceduralMeshComponent* Mesh = Gone.Ship.Mesh.Get()) { Mesh->DestroyComponent(); }
-	Gone.Ship.Mesh.Reset();
+	for (TWeakObjectPtr<UProceduralMeshComponent>* Part : { &Gone.Ship.Mesh, &Gone.Ship.Wake })
+	{
+		if (UProceduralMeshComponent* Mesh = Part->Get()) { Mesh->DestroyComponent(); }
+		Part->Reset();
+	}
 	if (!Gone.bHomeAgain)
 	{
 		Gone.bHomeAgain = true;
@@ -1098,6 +1101,12 @@ void ACampaignMapActor::MoveFight(FTheaterFight& Now, double Time)
 			Body.bStruck = true;
 			// (what is left of it goes into the ground at the end, a little at a time)
 			At.Z -= 2.6 * Body.Metre * FMath::Max(Fight::Smooth(Fight::WreckLasts - 6.0, Fight::WreckLasts, Time - One.HitAt), Smokes(One.What) ? 0.0 : 1.0 - StillThere(Time, Body.SweptAt));
+			if (One.Boat >= 0 && !Pose.bAboard && !Smokes(One.What))
+			{
+				// (a man who falls in the water goes under)
+				const FVector2D On = WorldToMap(At);
+				At.Z -= GroundAt(On.X, On.Y) <= 0.0f ? 1.1 * Body.Metre * Fight::Smooth(0.35, 1.7, Time - One.HitAt) : 0.0;
+			}
 			if (!Body.bBurnt && Time > One.HitAt + 0.10 && (Fight::IsVehicle(One.What) || One.What == EWhat::Gun))
 			{
 				Body.bBurnt = true;

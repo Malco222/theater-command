@@ -930,6 +930,27 @@ bool ACampaignMapActor::MakeEscort(FTheaterFight& Now)
 	Mesh->SetVisibility(false);
 	Mesh->RegisterComponent();
 	Ship.Mesh = Mesh;
+	if (GetWakeMaterial())
+	{
+		// (she only creeps along the coast: less than her own length of wake, and thinner foam than at sea)
+		FMiniatureMesh::FWakeMesh Foam;
+		FMiniatureMesh::LayWake(Foam, FVector::ZeroVector, FVector(-1.0, 0.0, 0.0), FVector(0.0, -1.0, 0.0), Ship.Long, Ship.Beam, 0.24, -1.0, -1.0);
+		for (FColor& Ink : Foam.Colors)
+		{
+			Ink.A = static_cast<uint8>(FMath::RoundToInt32(Ink.A * 0.6));
+			Ink.G = static_cast<uint8>(FMath::RoundToInt32(Ink.G * 0.7));
+		}
+		UProceduralMeshComponent* Wake = NewObject<UProceduralMeshComponent>(this);
+		Wake->SetupAttachment(Root);
+		Wake->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Wake->SetCastShadow(false);
+		Wake->CreateMeshSection(0, Foam.Vertices, Foam.Triangles, Foam.Normals, Foam.UVs, Foam.Colors, TArray<FProcMeshTangent>(), false);
+		Wake->SetMaterial(0, GetWakeMaterial());
+		Wake->SetVisibility(false);
+		Wake->RegisterComponent();
+		Ship.Wake = Wake;
+		if (Foam.Beams.Num() > 0) { Ship.Foam = MoveTemp(Foam.UVs); }
+	}
 	return true;
 }
 
@@ -972,9 +993,13 @@ void ACampaignMapActor::MoveEscort(FTheaterFight& Now, double Time, double Grown
 	}
 	FVector At, Front, Side, Up;
 	Ship.bShown = EscortLies(Now, Time, true, At, Front, Side, Up) && bPiecesShown;
-	if (Mesh->IsVisible() != Ship.bShown)
+	UProceduralMeshComponent* Wake = Ship.Wake.Get();
+	for (UProceduralMeshComponent* Part : { Mesh, Wake })
 	{
-		Mesh->SetVisibility(Ship.bShown);
+		if (Part && Part->IsVisible() != Ship.bShown)
+		{
+			Part->SetVisibility(Ship.bShown);
+		}
 	}
 	if (!Ship.bShown)
 	{
@@ -985,6 +1010,19 @@ void ACampaignMapActor::MoveEscort(FTheaterFight& Now, double Time, double Grown
 	Ship.Metre = Now.Columns[0].Metre * Grown;
 	At.Z = Ship.Sea + 0.05 * Ship.Metre * FMath::Sin(1.1 * Time);
 	Mesh->SetWorldTransform(FTransform(FMatrix(-Front, -Side, Up, FVector::ZeroVector).ToQuat(), BesideEye(At), FVector(Ship.Metre * Ship.Scale)));
+	if (Wake)
+	{
+		// (flat on the water; the foam's picture stays where it is as she goes on)
+		const FVector Heads = FVector(Front.X, Front.Y, 0.0).GetSafeNormal(), Right(-Heads.Y, Heads.X, 0.0);
+		Wake->SetWorldTransform(FTransform(FMatrix(-Heads, -Right, FVector::UpVector, FVector::ZeroVector).ToQuat(), BesideEye(FVector(At.X, At.Y, Ship.Sea + 0.025 * UnitScale)), FVector(Ship.Metre * Ship.Scale)));
+		if (Ship.Foam.Num() > 0)
+		{
+			const double Ran = FMath::Fmod(Fight::EscortPace * FMath::Max(Time, 0.0) / FMath::Max(Ship.Beam * Ship.Scale, 0.1), 12.0);
+			TArray<FVector2D> Foam = Ship.Foam;
+			for (FVector2D& Each : Foam) { Each.X -= Ran; }
+			Wake->UpdateMeshSection(0, TArray<FVector>(), TArray<FVector>(), Foam, TArray<FColor>(), TArray<FProcMeshTangent>());
+		}
+	}
 }
 
 void ACampaignMapActor::DrawEscort(const FTheaterFight& Now, const FRaidBrush& Brush, double Time, const FVector& Turned) const
@@ -1001,16 +1039,6 @@ void ACampaignMapActor::DrawEscort(const FTheaterFight& Now, const FRaidBrush& B
 	EscortLies(Now, Time, true, At, Front, Side, Up);
 	At.Z = Ship.Sea;
 	auto Spot = [&](const FVector& Mid, const FVector& Of) { return Mid + Turned + (-Front * Of.X - Side * Of.Y + Up * Of.Z) * Own; };
-	// ---- Broken water along her sides and behind her, low as she goes slowly. ----
-	const FLinearColor Foam(0.95f, 0.99f, 1.0f);
-	Brush.NewHeap(At + Turned);
-	for (int32 K = 0; K < (bClose ? 14 : 6); ++K)
-	{
-		const double Many = bClose ? 7.0 : 3.0, Old = (K / 2 + FMath::Frac(0.55 * Brush.Now + (K % 2) * 0.43)) / Many, Hand = K % 2 == 0 ? -1.0 : 1.0;
-		const float Fresh = static_cast<float>(FMath::Min(1.0, 7.0 * Old) * (1.0 - Old));
-		Brush.Lump(Spot(At, FVector((-0.49 + 0.34 * Old) * Ship.Long, -Hand * (0.08 + 0.52 * FMath::Sqrt(Old)) * Ship.Beam, 0.0)), (0.42 + 0.40 * Old) * Metre, Foam, 0.95f * Fresh, 0.1 + 0.6 * Old, Now.Seed * 3u + 500u + static_cast<uint32>(K));
-		Brush.Lump(Spot(At, FVector((0.47 + 0.28 * Old) * Ship.Long, Hand * (0.12 + 0.30 * Old) * Ship.Beam, 0.0)), (0.50 + 0.45 * Old) * Metre, Foam, 0.85f * Fresh, 0.1 + 0.6 * Old, Now.Seed * 3u + 540u + static_cast<uint32>(K));
-	}
 	// ---- What her funnels give off. ----
 	for (int32 F = 0; F < Ship.Funnels.Num(); ++F)
 	{

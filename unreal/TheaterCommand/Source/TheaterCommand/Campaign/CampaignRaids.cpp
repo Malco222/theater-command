@@ -812,9 +812,19 @@ void ACampaignMapActor::DrawTrueRaids(const FRaidBrush& Brush)
 					if (Seen > 0.01f)
 					{
 						const FVector At = Raid.Spot(Hangs, U) + Brush.Downwind * (0.45 * U * Aged);
-						const double Wide = FMath::Max(0.30 * U, 0.0010 * Brush.Distance);
-						Brush.Streak(At - FVector(0.0, 0.0, 1.5 * Wide), FVector::UpVector, 0.55 * Wide, 0.24 * Wide, FLinearColor(0.03f, 0.03f, 0.03f), 0.85f * Seen);
-						Brush.Streak(At, Across, Wide, 0.72 * Wide, FLinearColor(0.74f, 0.73f, 0.69f), 0.95f * Seen);
+						const double Wide = FMath::Max(0.115 * Raid.Wings, 0.0012 * Brush.Distance), Swings = 0.30 * FMath::Sin(1.9 * Brush.Now + 2.1 * J + Lost);
+						// (the man on his lines, swinging; and over him the cloth, lit on top and dark where one looks up into it)
+						const FVector Hung = (Across * Swings - FVector::UpVector).GetSafeNormal(), Side = FVector::CrossProduct(Hung, FVector::CrossProduct(Across, Hung)).GetSafeNormal();
+						const FVector Man = At + Hung * (2.3 * Wide);
+						for (const double Hand : { -0.8, 0.0, 0.8 })
+						{
+							const FVector Rim = At + Side * (Hand * Wide) + Hung * (0.25 * Wide);
+							Brush.Streak((Rim + Man) * 0.5, (Man - Rim).GetSafeNormal(), 0.5 * FVector::Dist(Rim, Man), 0.05 * Wide, FLinearColor(0.10f, 0.10f, 0.09f), 0.55f * Seen);
+						}
+						Brush.Streak(Man, Hung, 0.42 * Wide, 0.17 * Wide, FLinearColor(0.03f, 0.03f, 0.03f), 0.9f * Seen);
+						Brush.Streak(At, Side, Wide, 0.72 * Wide, FLinearColor(0.60f, 0.59f, 0.54f), 0.95f * Seen);
+						Brush.Streak(At + Hung * (0.42 * Wide), Side, 0.80 * Wide, 0.20 * Wide, FLinearColor(0.20f, 0.20f, 0.18f), 0.6f * Seen);
+						Brush.Streak(At - Hung * (0.18 * Wide) - Side * (0.22 * Wide), Side, 0.50 * Wide, 0.24 * Wide, FLinearColor(0.86f, 0.85f, 0.79f), 0.8f * Seen);
 					}
 				}
 			}
