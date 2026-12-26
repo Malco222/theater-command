@@ -143,7 +143,8 @@ describe('the price of a row\'s parts inside one launch (speed-prints-vin, speed
     expect(battle).toContain('TEXT("LandTorn%d_%d_%d"), Piece->Kind, Piece->A, Piece->B');
     // (kind 1 is the tracks' marks: their sections are told as such, and only they take the marks' own shadow word)
     expect(battle).toContain('TornChanged(1, Where.Patch, Where.Section);');
-    expect(battle).toContain('Baked->SetCastShadow(Piece->Kind != 1 || bRutsShade);');
+    // (a burnt field's skin, kind 4, has no shadow of its own at all)
+    expect(battle).toContain('Baked->SetCastShadow(Piece->Kind != 4 && (Piece->Kind != 1 || bRutsShade));');
     // (the probe takes a kind by the start of a part's name, several joined by a plus)
     expect(speed).toContain('HideAsked.ParseIntoArray(HideKinds, TEXT("+"), true);');
     expect(speed).toContain('PartKind.StartsWith(Start, ESearchCase::CaseSensitive)');

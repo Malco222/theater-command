@@ -152,6 +152,8 @@ namespace LandFilm
 			// ---- the field
 			F = LandSight::FieldOf(Rec);
 			if (const char* V = std::getenv("LAND_FIELD_TRIAL")) F.Trial = V;
+			// (LAND_FILM_NO_WAYS=1: the field knows no ways its men took, as a live fight's doesn't: a town keeps every house)
+			if (std::getenv("LAND_FILM_NO_WAYS")) F.Ways.clear();
 			if (F.Steppe.bOn)
 				for (const char* One : { "Khata", "BurntChimney", "TelegraphPole", "WattleFence", "WellSweep", "Haystack", "Birch" })
 					if (std::string Is = ReadFile(Content + "/Models/East/" + One + ".json"); !Is.empty()) F.Steppe.Kit[One] = std::move(Is);
@@ -336,6 +338,7 @@ namespace LandFilm
 			Lamp = Morning(Sk);
 			GameDay(Lamp, *G, F, Sk);
 			const double MidX = 0.5 * F.Width(), MidY = 0.5 * F.Depth(), MidZ = G->At(MidX, MidY).Z;
+			Lamp.Floor = MidZ;
 			const double Climb = (Lamp.Base - MidZ) / std::max(Lamp.Sun.Z, 0.15);
 			const double UX = MidX + Lamp.Sun.X * Climb, UY = MidY + Lamp.Sun.Y * Climb;
 			Lamp.AnchorU = 0.5 - (UY / 4000.0 - std::floor(UY / 4000.0));
@@ -420,6 +423,7 @@ namespace LandFilm
 			Kit.BrewWaitMost = 10.0;
 			Kit.bMarks = true;
 			if (const char* V = std::getenv("LAND_FIELD_TRIAL")) Kit.bOpenHatches = ("," + std::string(V) + ",").find(",openhatches,") != std::string::npos;
+			Kit.ColourKept = Lamp.Colour;
 			if (!LandKit::ReadFireOdds(ReadFile(Content + "/Data/Battle/performance-land.json"), Kit.Fires, Said)) std::fprintf(stderr, "land film: performance-land.json: %s\n", Said.c_str());
 			Kit.Skins = [this](const std::string& File, std::string& Out) {
 				Out = ReadFile(Content + "/Models/Battle/Skin/" + StemOf(File) + ".skin");
@@ -1388,6 +1392,7 @@ namespace LandFilm
 			Core.SetLandGrade(true);
 			Core.SetFromAbove(true);
 			Core.SetSoftContact(0.1);
+			Core.SetWholeHaze(true); // (smoke and dust whole from the general's height)
 			Core.SetFilmFires(true, false);
 			Core.SetFilmBursts(true);
 			Core.SetFilmShots(bGunFilm);

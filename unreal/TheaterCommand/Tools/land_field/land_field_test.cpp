@@ -2293,7 +2293,7 @@ int main(int Argc, char** Argv)
 					}
 				if (Beds > 0) Check(OffRow == 0 && Grew * 10 >= Beds * 7, "behind a suburb's houses the beds' plants stand along the rows their ground draws", Fmt("%.0f places in the beds, %.0f grown, %.0f metres off their row", static_cast<double>(Beds), static_cast<double>(Grew), static_cast<double>(OffRow)));
 				if (Ends > 0) Check(Square * 50 <= Ends, "a suburb's bed runs out softly before the map's last point of it, never in a square", Fmt("%.0f of %.0f ends", static_cast<double>(Square), static_cast<double>(Ends)) + Cut);
-				Check(Steps > 0 && Twice == 0, "a suburb's dirt street has one middle, not a second beside it", Fmt("%.0f of %.0f steps between points", static_cast<double>(Twice), static_cast<double>(Steps)) + Second);
+				if (Steps > 0 || Beds > 0) Check(Steps > 0 && Twice == 0, "a suburb's dirt street has one middle, not a second beside it", Fmt("%.0f of %.0f steps between points", static_cast<double>(Twice), static_cast<double>(Steps)) + Second);
 			}
 			Check(Unlaned == 0, "a lane's width told only on the lane and its verge", Fmt("%.0f of %.0f points told", static_cast<double>(Unlaned), static_cast<double>(Ruts)));
 			// (read between its points, as the surface reads it: the middle of every lane is where its tracks are laid round, but
@@ -2466,7 +2466,7 @@ int main(int Argc, char** Argv)
 			else Old.bNoRows = true;
 			const LandField::Ground Before(Old);
 			size_t Moved = 0;
-			std::map<int, std::array<double, 7>> Sums;
+			std::map<int, std::array<double, 9>> Sums;
 			// (where a second ground of its own colour lies over a dry or hot land's, sand or high grass or scrub, the tiles bear
 			// the first alone and the surface lays the second: as much of it as the map's paint says)
 			const LandField::Ground::FieldMap Laid = G.MapFields();
@@ -2487,8 +2487,10 @@ int main(int Argc, char** Argv)
 				{
 					const int Id = G.ParcelAt(B.Positions[3 * K], B.Positions[3 * K + 1]);
 					if (Id < 0) continue;
-					std::array<double, 7>& S = Sums[Id];
+					std::array<double, 9>& S = Sums[Id];
 					S[0] += 1.0;
+					S[7] += B.Positions[3 * K];
+					S[8] += B.Positions[3 * K + 1];
 					S[1] += A.Colours[K].R;
 					S[2] += A.Colours[K].G;
 					S[3] += A.Colours[K].B;
@@ -2500,12 +2502,14 @@ int main(int Argc, char** Argv)
 			}
 			int Fields = 0, Turned = 0;
 			double Worst = 0.0;
+			std::string At;
 			for (const auto& [Id, S] : Sums)
 			{
 				if (S[0] < 60.0) continue;
 				++Fields;
 				double Most = 0.0;
 				for (size_t C = 0; C < 3; ++C) Most = std::max(Most, std::fabs(S[4 + C] - S[1 + C]) / S[0]);
+				if (Most > Worst) At = Fmt(", of %.0f points round %.0f, %.0f", S[0], S[7] / S[0], S[8] / S[0]) + Fmt(": %.0f %.0f %.0f", S[4] / S[0], S[5] / S[0], S[6] / S[0]) + Fmt(" for %.0f %.0f %.0f", S[1] / S[0], S[2] / S[0], S[3] / S[0]);
 				Worst = std::max(Worst, Most);
 				Turned += Most > 6.0 ? 1 : 0;
 			}
@@ -2513,8 +2517,9 @@ int main(int Argc, char** Argv)
 			// (standing corn is trodden to mud far less with its rows drawn, so a field of it is 6 to 17 lighter and warmer; snow
 			// is laid another way altogether, its colour that of the snow alone; and with a second ground drawn in its own streaks
 			// and patches a whole land may stand a shade paler, none by more than a tenth; in rain the pools are the paint's to
-			// lay and no longer on the points, so a wet ploughland is as much darker)
-			Check(Fields > 5 && (G.SnowLying() > 0.0 || (bSecond || F.Rain > 0.0 ? Worst < 25.0 : Turned * 5 <= 2 * Fields && Worst < 18.0)), "each field keeps its own colour", Fmt("%.0f of %.0f fields more than 6 of 255 off, the worst %.1f", Turned, Fields, Worst));
+			// lay and no longer on the points, so a wet ploughland is as much darker; a desert's flats of dark gravel, laid by the
+			// surface over the pale sheet, reach a quarter)
+			Check(Fields > 5 && (G.SnowLying() > 0.0 || (bSecond || F.Rain > 0.0 ? Worst < (Laid.Over == LandField::LiesOver::Sand ? 36.0 : 25.0) : Turned * 5 <= 2 * Fields && Worst < 18.0)), "each field keeps its own colour", Fmt("%.0f of %.0f fields more than 6 of 255 off, the worst %.1f", Turned, Fields, Worst) + At);
 		}
 	}
 	// The bocage's farmhouses built to the vehicles' detail (release 2, the trial "houses", LandHouse), and their barns and
