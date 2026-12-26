@@ -83,9 +83,9 @@ public:
 		double Base = 0.0;     // the cloud deck's underside (metres; its top is the show's CloudTop, 0 no deck)
 	};
 
-	/** Whether the bomb run's eye is about to begin (SoonM): a level box of his own, or of the other side's where he has
+	/** Whether the bomb run's eye is about to begin (within so many metres of its target): a level box of his own, or of the other side's where he has
 	 * none, as that eye picks its own. Asked only until that eye has begun. */
-	static bool RunSoon(const AirShow::Show& Show, int MySide, double TargetX, double TargetY);
+	static bool RunSoon(const AirShow::Show& Show, int MySide, double TargetX, double TargetY, double Within = SoonM);
 
 	/** Whether it is about to begin: none is taken yet, and a bomber is going down whose crew, enough of them, goes over the
 	 * side within so many air seconds. A film that can wait (AirClashFilm) is not begun then: it would have the camera as they

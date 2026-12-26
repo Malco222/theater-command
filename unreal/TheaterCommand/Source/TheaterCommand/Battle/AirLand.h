@@ -74,6 +74,11 @@ namespace AirLand
 		/** Craters as they are torn, no two alike (Painter::Scar; AIR-SCENE.md item 195). Off: as before, every bomb one round
 		 * dark spot in a ring. */
 		bool bCraters = false;
+		/** A harbour on the board's own coast (AIR-SCENE.md item 219): how far round the aim, in metres, its shore is followed
+		 * closely (0: no harbour, all as before), and the quay's front from end to end. The made-up town then lies behind the
+		 * quay, not round the aim, which is out in the bay; works and a goods yard stand along it. */
+		double Bay = 0.0;
+		Pt Quay[2] = {};
 	};
 
 	/** One picture: W by H texels Step metres apart over x from X0 and y from Y0. Row 0 is the north edge (y = Y0 + H * Step). */

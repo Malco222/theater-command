@@ -588,7 +588,7 @@ namespace
 		const size_t From = Main.find("FVector AAirBattle::LandNormal() const"), To = Main.find("\n}\n", From);
 		const std::string Asks = From == std::string::npos ? "" : Main.substr(From, To - From);
 		Check(Has(Asks, "AirGroundLight::Facing(") && Has(Asks, "TowardSun()"), "the scene asks AirGroundLight for the way its ground faces, by the battle's own sun");
-		Check(Has(Asks, "Board.bNight") && Has(Asks, "IsRaised()") && Has(Asks, "TheaterAirOldGroundLight"), "not by night, not on a stage's own land, not with -TheaterAirOldGroundLight");
+		Check(Has(Asks, "Board.bNight") && Has(Asks, "HasGround()") && Has(Asks, "TheaterAirOldGroundLight"), "not by night, not on a stage's own land, not with -TheaterAirOldGroundLight");
 		Check(Has(Main, "const FVector Faces = LandNormal();") && Has(Main, "Normals.Init(Faces, Points.Num());"), "the country's sheets and its rim face that way");
 		Check(Has(Town, "Normals.Add(Faces);") && !Has(Town, "Normals.Add(FVector::UpVector)"), "the target seen close with them, so that no square shows");
 		Check(Has(Home, "Normals.Init(LandNormal(), V.Num());"), "and the take-off's field");

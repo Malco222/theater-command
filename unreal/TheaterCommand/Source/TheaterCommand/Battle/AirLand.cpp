@@ -358,6 +358,18 @@ namespace AirLand
 				return G;
 			}
 
+			/** (Item 216) How far At may be asked round here: within the squares, and never past their edge for a nearer coast. */
+			bool Knows(double X, double Y, double& Is) const
+			{
+				const double In = std::min(std::min(X - X0, X0 + (NX - 1) * Cell - X), std::min(Y - Y0, Y0 + (NY - 1) * Cell - Y));
+				if (NX == 0 || bAllLand || In <= 0.0)
+				{
+					return false;
+				}
+				Is = At(X, Y);
+				return std::fabs(Is) <= In;
+			}
+
 			void Build(const std::vector<std::vector<Pt>>& Rings, double BX0, double BY0, double BX1, double BY1)
 			{
 				bAllLand = Rings.empty();
@@ -969,6 +981,7 @@ namespace AirLand
 		Season Sea4;
 		AirLandClimate::Lay Ly; // the climate's lie and steady paints (northern Europe's: AirLand's own of before)
 		Coast Shore;
+		Coast BayShore; // (a harbour's own round its aim, in finer squares; empty elsewhere: CoastAt)
 		Lines L;
 		std::vector<Village> Villages;
 		double VillageCell = 2600.0;
@@ -988,13 +1001,38 @@ namespace AirLand
 
 		// ---- Frames of reference
 
-		void ToCompass(double X, double Y, double& E, double& N) const
+		// The middle of the target's town: the aim, but at a harbour, whose aim is out in the bay, a way behind the quay.
+		double MidX = 0.0, MidY = 0.0;
+		/** The way inland from the quay. */
+		double InX = 0.0, InY = 0.0;
+
+		/** How far the coast is, metres, the sea's side less than nothing: by a harbour's own fine squares where it has them. */
+		double CoastAt(double X, double Y) const
 		{
-			const double DX = X - P.AimX, DY = Y - P.AimY;
+			double Close = 0.0;
+			return BayShore.Knows(X, Y, Close) ? Close : Shore.At(X, Y);
+		}
+
+/** Within 200 m of a harbour's quay, on the town's side. */
+		bool ByQuay(double X, double Y) const
+		{
+			if (InX == 0.0 && InY == 0.0)
+			{
+				return false;
+			}
+			const double DX = X - P.Quay[0].first, DY = Y - P.Quay[0].second, Long = std::hypot(P.Quay[1].first - P.Quay[0].first, P.Quay[1].second - P.Quay[0].second);
+			const double Off = DX * InX + DY * InY, On = std::fabs(DX * InY - DY * InX);
+			const bool bOnward = DX * (P.Quay[1].first - P.Quay[0].first) + DY * (P.Quay[1].second - P.Quay[0].second) >= 0.0;
+			return Off > -20.0 && Off < 200.0 && bOnward && On <= Long;
+		}
+
+				void ToCompass(double X, double Y, double& E, double& N) const
+		{
+			const double DX = X - MidX, DY = Y - MidY;
 			E = DX * EX + DY * EY;
 			N = DX * NX + DY * NY;
 		}
-		Pt ToBoard(double E, double N) const { return { P.AimX + E * EX + N * NX, P.AimY + E * EY + N * NY }; }
+		Pt ToBoard(double E, double N) const { return { MidX + E * EX + N * NX, MidY + E * EY + N * NY }; }
 		std::vector<Pt> ToBoard(const std::vector<Pt>& Pts) const
 		{
 			std::vector<Pt> Out;
@@ -1226,6 +1264,19 @@ namespace AirLand
 			Strip(Ground::Yard, CA * R1, SA * R1, CA * R2, SA * R2, 220.0);
 			Strip(Ground::Works, CA * R1 - SA * 500.0, SA * R1 + CA * 500.0, CA * R2 - SA * 650.0, SA * R2 + CA * 650.0, 600.0);
 			T.Gasometers = { { CA * R1 + SA * 380.0, SA * R1 - CA * 380.0 } };
+			if (P.Bay > 0.0 && (InX != 0.0 || InY != 0.0))
+			{
+				// (item 219: along the quay the goods yard, and behind it the works)
+				auto Along = [&](Ground Kind, double Behind, double Wide)
+				{
+					double E0 = 0.0, N0 = 0.0, E1 = 0.0, N1 = 0.0;
+					ToCompass(P.Quay[0].first + InX * Behind, P.Quay[0].second + InY * Behind, E0, N0);
+					ToCompass(P.Quay[1].first + InX * Behind, P.Quay[1].second + InY * Behind, E1, N1);
+					Strip(Kind, E0, N0, E1, N1, Wide);
+				};
+				Along(Ground::Yard, 95.0, 190.0);
+				Along(Ground::Works, 320.0, 240.0);
+			}
 			Towns.push_back(T);
 			// two railways through the middle, out to well past the board
 			for (int K = 0; K < 2; ++K)
@@ -1234,7 +1285,7 @@ namespace AirLand
 				std::vector<Pt> Compass = { { -std::cos(B) * 120000.0, -std::sin(B) * 120000.0 }, { -std::cos(B) * 1500.0, -std::sin(B) * 1500.0 }, { 0.0, 0.0 },
 					{ std::cos(B) * 1500.0, std::sin(B) * 1500.0 }, { std::cos(B) * 120000.0, std::sin(B) * 120000.0 } };
 				Calm InTown;
-				InTown.Add(P.AimX, P.AimY, Size * 0.6);
+				InTown.Add(MidX, MidY, Size * 0.6);
 				L.Add(Meander(ToBoard(Compass), 80.0, 650.0, 14000.0, Mix(Seed ^ (90 + K)), InTown, 2), LineKind::Rail, 7.0, 7.0, Bridged);
 			}
 			// the old town's churches
@@ -1255,7 +1306,7 @@ namespace AirLand
 				return;
 			}
 			const Pt End = Course.back();
-			if (Shore.At(End.first, End.second) < 0.0)
+			if (CoastAt(End.first, End.second) < 0.0)
 			{
 				return;
 			}
@@ -1267,7 +1318,7 @@ namespace AirLand
 				for (int A = 0; A < 72; ++A)
 				{
 					const double X = End.first + R * std::cos(A * Pi / 36.0), Y = End.second + R * std::sin(A * Pi / 36.0);
-					if (Shore.At(X, Y) < -600.0 && R < Best)
+					if (CoastAt(X, Y) < -600.0 && R < Best)
 					{
 						Best = R;
 						To = { X, Y };
@@ -1288,7 +1339,7 @@ namespace AirLand
 
 		bool OnWater(double X, double Y, double Margin) const
 		{
-			if (Shore.At(X, Y) < Margin)
+			if (CoastAt(X, Y) < Margin)
 			{
 				return true;
 			}
@@ -1544,6 +1595,28 @@ namespace AirLand
 			BX1 += 2000.0;
 			BY1 += 2000.0;
 			Shore.Build(P.Land, BX0, BY0, BX1, BY1);
+			MidX = P.AimX;
+			MidY = P.AimY;
+			if (P.Bay > 0.0)
+			{
+				BayShore.Cell = 12.0;
+				BayShore.Build(P.Land, P.AimX - P.Bay, P.AimY - P.Bay, P.AimX + P.Bay, P.AimY + P.Bay);
+				const double QX = P.Quay[1].first - P.Quay[0].first, QY = P.Quay[1].second - P.Quay[0].second, Long = std::hypot(QX, QY);
+				if (Long > 0.0)
+				{
+					MidX = (P.Quay[0].first + P.Quay[1].first) * 0.5;
+					MidY = (P.Quay[0].second + P.Quay[1].second) * 0.5;
+					InX = -QY / Long;
+					InY = QX / Long;
+					if (CoastAt(MidX + InX * 60.0, MidY + InY * 60.0) < 0.0)
+					{
+						InX = -InX;
+						InY = -InY;
+					}
+					MidX += InX * 900.0;
+					MidY += InY * 900.0;
+				}
+			}
 			Count.bCoast = !Shore.bAllLand;
 
 			if (!LoadPlan(PlansJson))
@@ -2876,7 +2949,7 @@ namespace AirLand
 
 		int What(double X, double Y) const
 		{
-			if (Shore.At(X, Y) < 0.0)
+			if (CoastAt(X, Y) < 0.0)
 			{
 				return 0;
 			}
@@ -2927,7 +3000,7 @@ namespace AirLand
 		{
 			Near Nr;
 			L.Query(X, Y, Nr);
-			const double Coast = Shore.At(X, Y);
+			const double Coast = CoastAt(X, Y);
 			Ink Out;
 			if (Coast < 0.0)
 			{
@@ -2978,9 +3051,11 @@ namespace AirLand
 				}
 			}
 			// The coast's edge: a pale strip of sand or salt marsh.
-			if (Coast < 80.0)
+			// (a harbour's is seen close: narrow, and none along the quay)
+			const double Strand = P.Bay > 0.0 ? 34.0 : 80.0;
+			if (Coast < Strand && !ByQuay(X, Y))
 			{
-				Out = Over(Out, InkOf(Ly.Shore), SmoothStep(80.0, 10.0, Coast) * 0.7);
+				Out = Over(Out, InkOf(Ly.Shore), SmoothStep(Strand, Strand * 0.125, Coast) * 0.7);
 			}
 			// The river: its water, its banks, quays in the town, groynes outside it.
 			// (its banks reach 11 m past its water: farther off there is nothing to lay)

@@ -247,7 +247,7 @@ namespace
 		// and Midway's stages only, and the rules offered neither from the campaign. The open sea is AAirStage's "sea"
 		// (AIR-SCENE.md item 215); a raid on a harbour only where there is a stage to moor its ships at. The rules are told of
 		// it by TC.airKinds. The campaign reads it (AAirBattle::CampaignLiveOn(TEXT("fleet"))); it is never sent to the land rules.)
-		{ TEXT("flyShips"), TEXT("Fly strikes on ships yourself"), TEXT("On a strike on an enemy fleet at sea, or on Pearl Harbor or Midway, FLY IT YOURSELF takes you over the ships: your dive bombers and torpedo planes go in through their guns, and every ship you see go down is gone from the enemy's fleet. Off: your crews fly every strike on ships."), TEXT("TheaterAirNoRuleShips"), false, TEXT("TheaterAirRuleShips") },
+		{ TEXT("flyShips"), TEXT("Fly strikes on ships yourself"), TEXT("On a strike on enemy ships, at sea or in a harbor, FLY IT YOURSELF takes you over them: your dive bombers and torpedo planes go in through their guns, and every ship you see go down is gone from the enemy's fleet. Off: your crews fly every strike on ships."), TEXT("TheaterAirNoRuleShips"), false, TEXT("TheaterAirRuleShips") },
 		// (Bomber nose art, release 2: the modeller's 200 paintings on the American bombers in the air battles, Brian, 25
 		// November 2026 01:30Z, "american only". Looks only: nothing in the battle reads it. Off until the Mac holds 45 fps
 		// with it and the art director has passed it, then this row flips to on in one line; -TheaterAirNoseArt turns it
@@ -535,7 +535,7 @@ namespace
 		// -TheaterAirScrambleDemo has the bridge's stand-in offer one raid after the month, booking nothing. Off until that
 		// stop lands, the Mac holds 45 fps, the art director and a playtest pass it (ruling 217); -TheaterAirRuleDefend turns
 		// it on for a run. The campaign reads it (AAirBattle::DefendOn), as flyLive; it is never sent to the land rules.)
-		{ TEXT("flyDefend"), TEXT("Scramble your fighters"), TEXT("When an enemy raid on your ground meets your fighters, the month stops on a SCRAMBLE card: take it and you fly your fighters against the raid in the battle in the air. Off: your staff meets every enemy raid."), TEXT("TheaterAirNoRuleDefend"), false, TEXT("TheaterAirRuleDefend") },
+		{ TEXT("flyDefend"), TEXT("Scramble your fighters"), TEXT("Every few months at most, an enemy air force in reach gathers for a great raid on you by day. The month stops on a SCRAMBLE card: take it and you fly your fighters against the raid in the battle in the air. Off: no such raid comes, and your staff meets all others."), TEXT("TheaterAirNoRuleDefend"), false, TEXT("TheaterAirRuleDefend") },
 		// (The raid camera holds steady, release 2: Brian, 26 November 2026 04:11Z, watching a raid, "the bombing video
 		// camera is super choppy", "the german planes kept hopping forward like it was buffering". The strategy camera
 		// goes with the aircraft it is on (AirDesk::Overview) instead of taking its crowd's middle whole, which jumped the

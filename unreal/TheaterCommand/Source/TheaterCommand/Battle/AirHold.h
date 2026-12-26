@@ -65,6 +65,9 @@ public:
 	 * outside it. Fewer homeward, their bombs gone: the wounded fall behind there, and the picture drew out after them
 	 * until all of them were specks (24 December 2026, the Mac over Bremen: seven bombers, two or three of them trailing). */
 	static constexpr double Fits = 0.75, FitsHomeward = 0.6;
+	/** (bPart) One flies with another that is within so many of its spans of it, never less than so many metres; those looked at
+	 * together so far are so many times as slow to part; and another part has to have so many times as many aircraft. */
+	static constexpr double PartSpans = 5.5, PartM = 110.0, PartLoose = 1.3, PartMore = 1.5;
 
 	struct Told
 	{
@@ -79,6 +82,10 @@ public:
 		/** (The row "flyFightView", AirView) Of the squadron he follows, the aircraft with the most of the battle about it
 		 * is worth more, not only the one with the most others at arm's length. False: as it was. */
 		bool bDeep = false;
+		/** (The row "flyRoam") A formation that flies in two parts, one high over the other, is looked at by its larger part: with
+		 * both in the picture it was nothing but clouds, a handful of specks at the top and at the bottom of it (26 December
+		 * 2026, Bremen after the bombs). False: as it was. */
+		bool bPart = false;
 	};
 	struct Aim
 	{
@@ -110,6 +117,8 @@ private:
 	/** (bDeep) What there is to see behind each of the squadron he follows, by its key, and how long till it is looked at again. */
 	std::map<int, double> Behind;
 	double DeepIn = 0.0;
+	std::set<int> Kept; // (bPart) those looked at in the last frame
+	void Part(std::vector<const AirShow::PlaneOut*>& In);
 	void Look(const std::vector<const AirShow::PlaneOut*>& Up, const Told& Now);
 	Find Best(const std::vector<const AirShow::PlaneOut*>& Up, const std::map<int, AirShow::Group>& Groups, const Told& Now, Find& OutHeld) const;
 	double Fit(const std::vector<const AirShow::PlaneOut*>& In, const Told& Now) const;

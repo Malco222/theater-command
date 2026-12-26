@@ -38,6 +38,7 @@ namespace AirShow { struct Fx; struct Shape; struct Group; struct PlaneOut; stru
 namespace AirSheen { struct Sheen; struct OwnFinish; struct FillTune; } // (Battle/AirSheen.h: the rows flyB17Sheen, flyMustangMetal, flySkyFill)
 namespace AirHull { struct FLaying; struct FSooting; struct FTearing; struct FLook; struct FPack; } // (Battle/AirHull.h: the rows flyB17New and flyTornOff)
 namespace AirSky { struct DeckShade; } // (Battle/AirSky.h)
+namespace AirShore { struct Box; } // (Battle/AirShore.h)
 namespace DeepSound { struct Choice; struct Blaze; struct Fire; } // (Battle/DeepSound.h: the row "deepsound")
 namespace AirHullOwn { struct Dirt; } // (Battle/AirHullOwn.h: how worn one of her raid is)
 class USceneComponent;
@@ -1863,6 +1864,13 @@ private:
 	UMaterialInstanceDynamic* TownInkOf(UTexture2D* Picture);
 	/** The points of it that changed, sent with their smaller copies. */
 	void TownSend(const int Box[4]);
+	/** (AIR-SCENE.md item 219, AirBattleHarbour.cpp) Whether the raid is on a harbour on the board's own coast: the stage's
+	 * water, and round it the board's painted country, cut along the shore. */
+	bool OnHarbour() const;
+	/** That country's plain land, and the shore round the bay, dry at the top and wet at the foot (LayGround). */
+	void LayHarbour(const FColor& Plain, const FColor& Dry, const FColor& Wet);
+	/** A picture's sheet of it, High metres up: the land inside Whole and outside Hole, in squares of about Cell metres. */
+	void CutToCoast(const AirShore::Box& Whole, const AirShore::Box* Hole, double Cell, double High, TArray<FVector>& Points, TArray<int32>& Triangles, TArray<FVector2D>& Uv) const;
 	/** ScarLand's crater on it. */
 	void TownScar(double X, double Y, double Kilograms);
 	/** (Release 2, the row "flyGrandTrails", AirBattleVapour.cpp) The high bombers' trails: the row read as the battle opens,
@@ -1921,6 +1929,9 @@ private:
 	void LastRead();
 	double LastFlown(double Real, double Till);
 	void LastLook(double Real);
+	/** (Of the same row) The smoke behind one that burned through a hurried stretch, laid as she flew it, before this move of its
+	 * trail (Key; in Kit; burning so since Lit). */
+	void SmokeWhole(FBattleEffects& Kit, int32 Key, double Now, double Lit, const FVector& At, const FVector& Velocity);
 	/** (Release 2, the row "flyTipVapor", AirBattleTips.cpp) Vapor off the wingtips of an aircraft that pulls hard: the row read as the
 	 * battle opens, after the trails' (TrailsRead: it is laid in their mesh); each frame, how each aircraft flies as drawn; and where
 	 * the wings of a shape end, in its own frame (false for a shape not made). */

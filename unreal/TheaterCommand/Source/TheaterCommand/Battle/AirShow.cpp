@@ -5650,7 +5650,7 @@ namespace AirShow
 			Told.push_back(B);
 		};
 		for (const Held& H : Later) Take_(H.E, H.At);
-		for (const Event& E : Queue) Take_(E, AirT + std::max(0.0, E.T - ShownT) * Scale + TorpedoWait);
+		for (const Event& E : Queue) Take_(E, AirT + std::max(0.0, E.T - ShownT) * Scale + TorpedoWait + (E.Strike == "torpedo" ? RunOnOf(E.Unit) : 0.0));
 		return Told;
 	}
 
@@ -5717,6 +5717,44 @@ namespace AirShow
 		}
 	}
 
+	double Show::WorksAhead(const Vec& From, double Hdg, double Far) const
+	{
+		if (!Works) return 0.0;
+		const Vec F = Ahead(Hdg);
+		double Most = 0.0;
+		for (double D = 0.0; D <= Far; D += 20.0) Most = std::max(Most, Works(From.X + F.X * D, From.Y + F.Y * D));
+		return Most;
+	}
+
+	double Show::RunOnFrom(const Vec& From, double Hdg) const
+	{
+		if (!Works) return 0.0;
+		const Vec F = Ahead(Hdg);
+		const double Abeam = (TargetX - From.X) * F.X + (TargetY - From.Y) * F.Y, Last = Abeam - HarbourLastM;
+		// (the first place, from HarbourInsideM short of the ships' middle on, with nothing but water for HarbourOpenM ahead)
+		double Open = 0.0;
+		for (double D = std::max(0.0, Abeam - HarbourInsideM); D <= Last + HarbourOpenM; D += 20.0)
+		{
+			const double X = From.X + F.X * D, Y = From.Y + F.Y * D;
+			Open = GroundAt(X, Y) > 0.5 || Works(X, Y) > 0.0 ? 0.0 : Open + 20.0;
+			if (Open >= HarbourOpenM) return std::max(0.0, D - Open + 20.0);
+		}
+		return std::max(0.0, Last);
+	}
+
+	double Show::RunOnOf(int GroupId) const
+	{
+		if (!Works) return 0.0;
+		const auto B = Bands.find(GroupId);
+		if (B != Bands.end() && B->second.RunOn >= 0.0) return B->second.RunOn;
+		const auto G = Now.find(GroupId);
+		if (G == Now.end() || G->second.Strike != "torpedo") return 0.0;
+		// (still to be called: from where the battle calls it, on the group's own way in)
+		const double Hdg = std::atan2(TargetX - G->second.X, TargetY - G->second.Y);
+		const Vec F = Ahead(Hdg);
+		return RunOnFrom(Vec(TargetX - F.X * CalledAtM, TargetY - F.Y * CalledAtM, 0.0), Hdg) / TorpedoSpeed(G->second.Model);
+	}
+
 	void Show::PilotTorpedo(Craft& C, const Group& G, double Dt)
 	{
 		const double Floor = std::max(0.0, GroundAt(C.P.X, C.P.Y));
@@ -5729,7 +5767,7 @@ namespace AirShow
 		}
 		// (her group's torpedoes gone without hers, one made late: no run of her own; round for home with the rest)
 		const auto TB = Bands.find(G.Id);
-		if (!C.bDropped && C.Step == Phase::Run && TB != Bands.end() && TB->second.bDropped)
+		if (!C.bDropped && C.LetGoIn < 0.0 && C.Step == Phase::Run && TB != Bands.end() && TB->second.bDropped)
 		{
 			C.Step = Phase::Egress;
 			C.StepT = 0.0;
@@ -5738,6 +5776,22 @@ namespace AirShow
 		{
 		case Phase::Run:
 		{
+			if (C.LetGoIn >= 0.0)
+			{
+				// (Works: the drop called, and still the breakwater or the quay to pass: straight on over it at her own speed,
+				// down to wave-top past it, and hers goes in the harbour)
+				Cmd K;
+				K.Hdg = C.RunHdg;
+				K.Spd = TorpedoSpeed(C.Model);
+				const double Over1 = WorksAhead(C.P, C.RunHdg, 420.0);
+				const double Want = std::max({ Floor, GroundAt(C.P.X + Ahead(C.RunHdg).X * 400.0, C.P.Y + Ahead(C.RunHdg).Y * 400.0), 0.0 }) + TorpedoLowM;
+				K.Gam = Clamp((std::max(Want, Over1 > 0.0 ? Over1 + HarbourClearM : 0.0) - C.P.Z) / 130.0, -0.14, 0.14);
+				const Vec Was = C.P;
+				Fly(C, K, Dt, true);
+				C.LetGoIn = std::max(0.0, C.LetGoIn - Flat(C.P - Was));
+				if (C.LetGoIn <= 0.0 || AirT >= C.LetGoBy) Drop(C, true);
+				break;
+			}
 			// Turned in: her place abreast at the height drawn (wave-top from 3 km out, Heights), slowing over the second
 			// half of the run to her type's own speed for the drop; never under three quarters of wave-top.
 			Vec To = SlotPlace(G, C.Slot);
@@ -5761,6 +5815,7 @@ namespace AirShow
 			double Least = TorpedoAwayM;
 			for (const Ship& S : ShipsNow)
 				if (std::hypot(S.At.X - C.P.X, S.At.Y - C.P.Y) < 350.0) Least = TorpedoHopM;
+			if (Works) Least = std::max(Least, WorksAhead(C.P, C.Hdg, 450.0) + HarbourClearM);
 			Cmd K;
 			K.Hdg = C.RunHdg;
 			K.Gam = Clamp((Floor + Least - C.P.Z) / 150.0, -0.08, 0.08);
@@ -5785,6 +5840,7 @@ namespace AirShow
 				K.Hdg = Wrap(C.Hdg + TB->second.HomeWay * 120.0 * Deg);
 			Ease(C, K, 30.0 * Deg);
 			K.Gam = Clamp((Floor + std::max(TorpedoAwayM, To.Z - Floor) - C.P.Z) / 200.0, -0.08, 0.05);
+			if (Works) K.Gam = std::max(K.Gam, Clamp((WorksAhead(C.P, C.Hdg, 450.0) + HarbourClearM - C.P.Z) / 130.0, -0.08, 0.14));
 			Fly(C, K, Dt, true);
 			if (C.StepT > 90.0 || Flat(To - C.P) < 1500.0)
 			{
@@ -7725,7 +7781,7 @@ namespace AirShow
 		if (bShips)
 		{
 			// Held until the bombs or the torpedoes could have reached her: the stage shows the hit as the bombs land.
-			const double Wait = E.Strike == "level" ? 26.0 : E.Strike == "dive" ? 30.0 : E.Strike == "torpedo" ? TorpedoWait : 20.0;
+			const double Wait = E.Strike == "level" ? 26.0 : E.Strike == "dive" ? 30.0 : E.Strike == "torpedo" ? TorpedoWait + RunOnOf(E.Unit) : 20.0;
 			Later.push_back(Held{ E, AirT + Wait, false });
 			// (a dive bomber's: until her own bomb lands, SetShipStruck)
 			if (bShipStruck && E.Strike == "dive" && !bEnded)
@@ -8166,10 +8222,20 @@ namespace AirShow
 				}
 				return;
 			}
+			if (Works && !bJettison && Strike == "torpedo") Bands[E.Unit].RunOn = RunOnOf(E.Unit);
 			for (int Key : Keys)
 			{
 				Craft& C = *Find(Key);
 				if (C.Doing == Role::Ground) continue;
+				if (Works && !bJettison && Strike == "torpedo" && C.Doing == Role::Dive && C.Step == Phase::Run && !C.bDropped)
+				{
+					// (over the breakwater first: PilotTorpedo lets hers go; one far behind the others lets it go with them)
+					C.RunHdg = C.Hdg;
+					C.bRunHeld = true;
+					C.LetGoIn = RunOnFrom(C.P, C.RunHdg);
+					C.LetGoBy = AirT + Bands[E.Unit].RunOn + 12.0;
+					continue;
+				}
 				Drop(C, !bJettison && Strike == "torpedo");
 			}
 			return;

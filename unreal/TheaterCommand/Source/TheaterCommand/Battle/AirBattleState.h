@@ -22,6 +22,7 @@
 #include "Battle/AirNoseArt.h"
 #include "Battle/AirRadio.h"
 #include "Battle/AirShipFilm.h"
+#include "Battle/AirShore.h"
 #include "Battle/AirShow.h"
 #include "Battle/AirUnitColours.h"
 #include "Battle/AirRough.h"
@@ -170,6 +171,8 @@ struct FAirBattleState
 	bool bSharpTown = false, bCityHouses = false, bTownGone = false;
 	AirCityFire::Houses CityHouses;
 	TArray<FVector> TownStruck; // (x, y, kilograms)
+	/** A harbour's land, for its sheets to be cut along (AirBattleHarbour.cpp); none in any other battle. */
+	std::shared_ptr<const AirShore::Land> Coast;
 	AirLookBack LookBack;
 	double LookQuiet = 0.0; // (real seconds since his hand was last on the camera, by what it was a frame ago)
 	FVector LookAsked = FVector::ZeroVector;
@@ -222,6 +225,8 @@ struct FAirBattleState
 	bool bLastShot = false;
 	AirLastShot LastShot;
 	double FlownT = -1.0, FlownFor = 0.0;
+	/** And the smoke of those that burn, by the trail's key: laid whole behind them once a hurried stretch is flown (SmokeWhole). */
+	std::map<int, AirLastShot::Smoke> Smokes;
 	/** Whether one point is seen from another past the day's deck: by where the line crosses the deck's middle (the board's
 	 * metres). */
 	bool SeenPast(const AirShow::Vec& From, const AirShow::Vec& To) const

@@ -37,11 +37,14 @@ public:
 	/** Shots one after another before it goes back to his picture; and how often he takes it back before it lets him be. */
 	static constexpr int RoundMost = 2, TakenMost = 3;
 	/** Real seconds each lasts at the most, and none is cut from sooner than LeastS unless what it is with is gone. */
-	static constexpr double BesideS = 8.0, PastS = 9.0, WideS = 9.5, ChaseS = 7.5, PairS = 7.5, DownS = 9.0, LeastS = 2.5;
+	static constexpr double BesideS = 8.0, PastS = 9.0, WideS = 9.5, ChaseS = 7.5, PairS = 7.5, DownS = 9.0, LeastS = 3.2;
 	/** No two of a kind last quite as long: so much more or less (a share). */
 	static constexpr double LongMore = 0.16;
 	/** At more air seconds to a real one than this it stays away: he is in a hurry. */
 	static constexpr double PaceMost = 1.15;
+	/** With his bombers so near the target, and their bomb doors still shut, none is begun: the bomb run's eye takes the picture at
+	 * some 3,000 m, and a shot would be cut off after a moment (metres). */
+	static constexpr double BombsM = 3350.0;
 	/** With nowhere to go to it looks again after so long (real seconds). */
 	static constexpr double AgainS = 1.0;
 	/** A formation: so many within so far of one of them (metres). */
@@ -53,12 +56,15 @@ public:
 	static constexpr double StruckS = 0.8;
 	/** A chase: how far apart (metres), and how far off his nose the other is at the most (degrees). */
 	static constexpr double ChaseNearM = 70.0, ChaseFarM = 520.0, ChaseOff = 24.0;
-	/** The eye behind him: metres back, up and to a side. It stays so long after he has broken away or the other is hit (air seconds). */
-	static constexpr double BackM = 27.0, UpM = 6.5, SideM = 7.5, BrokeS = 0.5, HitS = 1.6;
+	/** The eye behind him: metres back, up and to a side. It stays so long after he has broken away, after the two seen from the
+	 * side have parted, or after the other is hit (air seconds); so near he is past the other (metres). */
+	static constexpr double BackM = 27.0, UpM = 6.5, SideM = 7.5, BreakS = 1.8, BrokeS = 0.7, HitS = 1.6, ByM = 45.0;
 	/** What it is with stays in the picture: he no farther off its middle than so much to a side and up or down (degrees). */
 	static constexpr double ChaseAcross = 16.0, ChaseUp = 8.5;
 	/** The two of them from the side: how far apart at the most, the eye so far off that both are within so much of its middle (metres, degrees). */
 	static constexpr double PairFarM = 230.0, PairAcross = 16.0, PairM = 24.0;
+	/** Nor so far that he is smaller than this in the picture as it begins (1920 wide, pixels). */
+	static constexpr double PairPx = 90.0;
 	/** No other aircraft nearer the eye than this many of its spans, nor than so many metres. */
 	static constexpr double ClearSpans = 1.05, ClearM = 26.0;
 	/** (A share of that) So near one may come once a shot is on; and in its first LeastS, when to cut away again would be a flicker. */
@@ -74,9 +80,13 @@ public:
 	static constexpr double SmallPx = 80.0, SmallFighterPx = 42.0, SteepDeg = 56.0;
 	/** A picture with less than so much left to see in it (Worth) for so many air seconds ends. */
 	static constexpr double DullWorth = 0.6, DullS = 0.4;
-	/** Those about the middle of a fight that is seen from afar (metres); of a fight between fighters alone, which are half
-	 * their size and strewn wider, only the knot about one of them, for a shorter while (real seconds). */
-	static constexpr double FightM = 420.0, KnotM = 260.0, KnotS = 6.0;
+	/** Nobody in it as large as this (1920 wide) is a picture of specks (pixels). */
+	static constexpr double SpeckPx = 60.0;
+	/** Those about the middle of a fight that is seen from afar (metres). Fighters are half as large as bombers and strewn
+	 * wider: from afar a fight between them alone is specks in an empty sky (the tester's word, 26 December 2026). So it is
+	 * seen from beside one in the thick of it, some spans off him, those within so many metres of him beyond him (real seconds,
+	 * degrees across). Of a fight about bombers, the bombers within LevelM of one another in height are its middle. */
+	static constexpr double FightM = 420.0, LevelM = 170.0, KnotM = 700.0, KnotS = 8.0, KnotLens = 50.0;
 	/** The lenses, degrees across. */
 	static constexpr double BesideLens = 46.0, PastLens = 54.0, WideLens = 38.0, ChaseLens = 52.0, PairLens = 48.0, DownLens = 44.0;
 	/** How stiff the spring is that turns the eye (an air second), and the most it turns (degrees an air second). */
@@ -85,9 +95,9 @@ public:
 	static constexpr double LeadS = 0.42, PastLeadS = 0.2;
 	/** Round what it is beside, degrees an air second. */
 	static constexpr double RoundDeg = 1.6, WideRoundDeg = 0.9;
-	/** A picture is worth going to from so much on (Worth); one the way his own camera looks counts for less, and so does one as
-	 * near, or from as high, as the last of its kind. */
-	static constexpr double WorthLeast = 2.2, SameWay = 0.45, SameFar = 0.72, SameHigh = 0.88;
+	/** A picture is worth going to from so much on (Worth), or from so little once his own has stood twice as long as it should;
+	 * one the way his own camera looks counts for less, and so does one as near, or from as high, as the last of its kind. */
+	static constexpr double WorthLeast = 2.2, AnyWorth = 0.8, SameWay = 0.45, SameFar = 0.72, SameHigh = 0.88;
 	/** A fighter in it counts for so many bombers: it is half as large, and where it is the fight is. */
 	static constexpr double FighterCounts = 2.2;
 
@@ -115,9 +125,20 @@ public:
 	void GiveUp();
 	bool Over() const { return Took >= TakenMost; }
 
+	/** One in the air, as the search for a place reads her: hundreds of places are tried over hundreds of aircraft in the frame of a
+	 * cut, so the way each goes (metres an air second) is worked out once. */
+	struct Flier
+	{
+		AirShow::Vec At, Goes;
+		double Span = 12.0;
+		int Key = 0, Side = 0;
+		bool bFighter = false, bFalling = false, bFiring = false;
+	};
+	static void Fliers(const AirShow::Show& Show, std::vector<Flier>& Out);
+
 	/** What there is to see from a place, looking a way through a lens (degrees across), so many air seconds on, the eye going at
 	 * Goes and all of them flying on as they do: the sum over the aircraft in the picture of how large each is in it. Many: how many of them are there to see. */
-	static double Worth(const AirShow::Show& Show, const AirShow::Vec& Eye, const AirShow::Vec& Goes, const AirShow::Vec& Way, double Lens, double After, int* Many = nullptr);
+	static double Worth(const std::vector<Flier>& Up, const AirShow::Vec& Eye, const AirShow::Vec& Goes, const AirShow::Vec& Way, double Lens, double After, int* Many = nullptr, double* Largest = nullptr);
 
 	/** For the log and the tests: each shot, the air seconds it began and ended (-1 not yet), whom it was with and after, and the real seconds of it. */
 	struct Taken
@@ -146,17 +167,19 @@ private:
 	double LastAir = -1.0, Shown = 0.0, HomeFor = 0.0, Wait = 0.0, Shift = 0.0, Hand = 1.0;
 	bool bStruck = false;      // the one it was beside went down before it: the next is hers, whatever the round
 	double EndsAt = -1.0;      // the air second it is to end (-1: when its time is up)
-	double Reach = FightM;     // (Wide) how far round the middle those are that it goes with (metres)
-	double DullFor = 0.0;      // air seconds there has been next to nothing to see
+	bool bKnot = false;        // (Wide) a fight between fighters: from beside one of them
+	double DullFor = 0.0, SpeckFor = 0.0; // air seconds there has been next to nothing to see, or nobody larger than a speck
 	Vec At, Going, Stand, EyeAt, EyeGoing, Way, Turning, Nose;
+	std::vector<Flier> Lot;    // those in the air this frame
 	std::set<int> Seen;        // the falls it has been with: none twice
 	std::map<int, double> Fell; // since when each is falling (air seconds; those that fell before it looked: long ago)
 
 	bool Begin(const AirShow::Show& Show, const Told& Now, double Air, bool bFallOnly);
-	Find Best(const AirShow::Show& Show, const Told& Now, double Air, Take Of) const;
-	Find Besides(const AirShow::Show& Show, const Told& Now) const;
+	Find Best(const AirShow::Show& Show, const Told& Now, double Air, Take Of, bool bAny) const;
+	Find Besides(const AirShow::Show& Show, const Told& Now, bool bAny) const;
 	Find Passes(const AirShow::Show& Show, const Told& Now) const;
 	Find Wides(const AirShow::Show& Show, const Told& Now) const;
+	Find Knots(const AirShow::Show& Show, const Told& Now) const;
 	Find Chases(const AirShow::Show& Show, const Told& Now) const;
 	Find Pairs(const AirShow::Show& Show, const Told& Now) const;
 	Find Falls(const AirShow::Show& Show, const Told& Now, double Air) const;

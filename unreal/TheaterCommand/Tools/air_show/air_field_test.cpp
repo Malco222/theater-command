@@ -622,7 +622,7 @@ int main(int Argc, char** Argv)
 			"every bomb on land asks the painted country what it strikes, and leaves no crater in a river");
 		const std::string StageCode = Read(Source + "/Battle/AirStage.cpp");
 		const size_t Given = Battle.find("S.Fly.SetStrips(Strips);"), Begun = Battle.find("if (S.bClimbShot && S.Fly.BeginClimb(");
-		Check(Count(Battle, "S.Fly.SetStrips(Strips);") == 1 && Given < Begun && Battle.find("if (S.bHomeField && Stage && Stage->IsRaised())") < Given, "a raised stage's runways given before the take-off is staged, with the row on");
+		Check(Count(Battle, "S.Fly.SetStrips(Strips);") == 1 && Given < Begun && Battle.find("if (S.bHomeField && Stage && Stage->HasGround())") < Given, "a raised stage's runways given before the take-off is staged, with the row on");
 		Check(Count(HomeCode, "AirStageLand::Drape(") == 2 && Count(HomeCode, "Site.Y, false);") == 1 && Count(HomeCode, "Site.Y, true);") == 1 && Count(HomeCode, "Stage->ShowRunwayBy(") == 2, "on a stage the field's works and wheels on its slopes, and the stage's own strip left out while it shows, no longer");
 		Check(Count(StageCode, "AirGround::TakePaint(Part, ") == 1 && Count(StageCode, "Land = std::make_shared<const AirGround::Drawn>(Part);") == 1, "a stage's runways in meshes of their own, and its land kept as drawn");
 		Check(Count(HomeCode, "if (!S.bHomeField || ") == 1 && Count(HomeCode, "!State->bHomeField || ") == 1, "off, nothing is painted and no gap opened");
