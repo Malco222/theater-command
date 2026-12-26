@@ -3459,7 +3459,9 @@ tank: what they show is what the battle has.
   second of life at 3 m a second of wind), slowly against it, in tongues by the field's own dice. Five a battle at the most,
   three of them from shells, each up to 2,200 squares. It does not catch within 5 m of a man and dies down before one who
   comes near; no rule of the battle knows of it.
-  - *The flames* are cards with the film of `T_SeaFire`'s upper half, up to 200. Beyond 170 m each fire's share grows smaller
+  - *The flames* are cards with the film of `T_SeaFire`'s upper half, up to 200. That film is of burning oil: the thick dark soot
+    round its flames is taken off here (`FlameSoot`, `FlameWhole`, `SootLeft`), and a card goes out toward its sides (`FlameSides`),
+    or each shows its square corners in dull red. Beyond 170 m each fire's share grows smaller
     with its distance and its cards wider, so the line stays a line and not a string of beads; along it the fire stands high in
     places and creeps in others (`High`), which moves with it. Every burning square gives off two billows of smoke that roll off with
     the wind: the late pictures of the shell burst's film (`T_LandBurst`, 20 to 61; round puffs read as balls however they were

@@ -6724,7 +6724,9 @@ if (Shows.x > 0.5)
 		float4 Film = lerp(Is, Next, frac(Shows.y));
 		Lit = pow(max(Film.rgb, 0.0), 2.2) * FlameGain;
 		float Tip = saturate((Spot.y - 0.7) / (0.285 * 0.55));
-		Shown = Film.a * Tip * Tip * (3.0 - 2.0 * Tip);
+		float Rims = saturate(min(Spot.x, 1.0 - Spot.x) / 0.14);
+		float Burns = saturate((Film.r - 0.20) / 0.22);
+		Shown = Film.a * Tip * Tip * (3.0 - 2.0 * Tip) * Rims * Rims * (3.0 - 2.0 * Rims) * (0.12 + 0.88 * Burns);
 		Air = float3(1.0, 1.0, 1.0);
 		Quick = 30.0;
 	}
