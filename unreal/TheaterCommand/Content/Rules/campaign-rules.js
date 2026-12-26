@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 779809811 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of e2e1bd35e 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -78309,6 +78309,7 @@
     if (g2.flags.open !== 1) return false;
     if (on2) g2.flags.warmeeting = 1;
     else {
+      for (const v of g2.council?.pledges ?? []) if (v.aside) g2.nations[v.by].pp += v.aside;
       delete g2.flags.warmeeting;
       delete g2.council;
     }
@@ -79136,6 +79137,10 @@
   function close2(g2, v, end2, why = "") {
     v.end = end2;
     v.ended = g2.turn;
+    if (v.aside) {
+      g2.nations[v.by].pp += v.aside;
+      delete v.aside;
+    }
     if (why) v.why = why;
     if (end2 === "off") return;
     const B3 = council(g2), book4 = v.by === g2.human ? B3.mine : B3.word, who = v.by === g2.human ? v.to : v.by;
@@ -79210,6 +79215,11 @@
   }
   function reweigh(g2, nat) {
     if (!meetingOn(g2) || g2.human === null || nat === g2.human) return;
+    const n = g2.nations[nat];
+    for (const v of openPledges(g2, nat)) if (v.aside) {
+      n.pp += v.aside;
+      delete v.aside;
+    }
     for (const v of openPledges(g2, nat)) {
       if (v.met || g2.turn === v.made) continue;
       if (v.enemy && v.kind !== "war" && !atWar(g2, nat, v.enemy)) continue;
@@ -79217,6 +79227,10 @@
       const why = secondThoughts(g2, v);
       if (why) broke(g2, v, why);
       else if (v.kind === "war" && g2.turn >= v.first) goesToWar(g2, v);
+    }
+    for (const v of openPledges(g2, nat)) if (v.kind === "goods" && v.good === "pp" && n.pp >= v.amt) {
+      n.pp -= v.amt;
+      v.aside = v.amt;
     }
     keepsPlan(g2, nat);
   }
@@ -79237,9 +79251,11 @@
     const a = g2.nations[v.by], good = v.good, amt = v.amt, way = tradeRoute(g2, v.by, v.to);
     if (way.way === "none") return NO_WAY;
     if (good === "pp") {
-      if (a.pp < amt) return "the treasury did not have it";
-      a.pp -= amt;
+      const aside2 = v.aside ?? 0;
+      if (a.pp + aside2 < amt) return "the treasury did not have it";
+      a.pp -= amt - aside2;
       g2.nations[v.to].pp += amt;
+      delete v.aside;
     } else {
       const from2 = storesOf2(g2, v.by);
       if (!from2 || from2[good] < amt) return "the depots did not have it";
