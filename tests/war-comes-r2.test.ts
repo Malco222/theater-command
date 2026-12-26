@@ -8,6 +8,7 @@ import { declareWar, setWar } from '../src/campaign/game';
 import { enrol } from '../src/campaign/league';
 import { loadGame, saveGame } from '../src/campaign/save';
 import type { Game } from '../src/campaign/types';
+import { setGoodName } from '../src/campaign/goodname';
 import { leagueCards, warBefore, warComesCard } from '../unreal/TheaterCommand/Rules/war-comes';
 
 type Bridge = Record<string, (...args: unknown[]) => unknown>;
@@ -92,6 +93,15 @@ describe('a country that joins his League', () => {
     expect(joined[0]).toMatchObject({ nat: 'DEN', title: 'DENMARK JOINS YOUR LEAGUE', facts: [{ label: 'Members now', value: '3' }, { label: 'Their divisions together' }] });
     expect(joined[0].text).toMatch(/From today an attack on Denmark is an attack on you/);
     expect(joined[0].text).toMatch(/Germany stands beside it with \d+ divisions in all, and is at war already\./);
+    expect(joined[0].more).toMatch(/^Denmark brings .+\. The League stands under YOUR COUNTRY'S PATH in DIPLOMACY\.$/);
+  });
+  it('names the way out where there is one (the row "Your word follows you")', () => {
+    const g = war(ESP);
+    g.human = 'ESP';
+    for (const id of ['ESP', 'POR']) enrol(g, g.nations[id]);
+    expect(setGoodName(g, true)).toBe(true);
+    const { joined } = after(g, 'ESP', (x) => enrol(x, x.nations.DEN));
+    expect(joined[0].more).toMatch(/ The way out of it is there too, under WHERE YOU STAND: 3 months' notice\.$/);
   });
   it('has none while he is in no League, nor for those that stood in it before', () => {
     const g = war(ESP);
