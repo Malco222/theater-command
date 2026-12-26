@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { damageKey } from '../src/campaign/citydamage';
 import { loadGame, saveGame } from '../src/campaign/save';
-import { addCorps } from '../src/campaign/game';
+import { addCorps, capture, removeCorps } from '../src/campaign/game';
 import { sightOf } from '../src/campaign/intel';
 import { besieged } from '../src/campaign/siege';
 import { setSavesFor, spendOnTowns, spentOf } from '../src/campaign/staffspends';
@@ -134,6 +134,58 @@ describe('the building plan, said once', () => {
     expect(planPart(g, of(8, 8))).toHaveLength(2);
     expect(planPart(g, [])).toEqual([]);
   }, 120000);
+
+  // (The newcomer's playtest of 26 December 2026: America saved for a tank force from December to May, and April's card said
+  // "Your towns have every building that pays for itself" with 60 towns on BUILD waiting for one.)
+  it('says that the money is put by, and not that every building stands, while it saves for the units he asked for', () => {
+    open(rich);
+    const g = game(), worth = townsWorth(g, 'SOV', { farms: 0, men: false }).all;
+    keepTowns(g, 'plan', true);
+    g.flags['spend:on'] = 1;
+    setSavesFor(g, 'corps:arm', 4000);
+    const said = (): string[] => g.headlines.filter((h) => h.desk === 'towns' && h.nat === 'SOV' && h.turn === g.turn).map((h) => h.text);
+    const plan = (keep: number) => worthPlan(g, 'SOV', worth, planKeeps(g, 'SOV') + keep, 40);
+    expect(plan(0).list.length).toBeGreaterThan(0);
+    expect(plan(4000)).toMatchObject({ list: [], save: null, held: true });
+    g.nations.SOV.queue = g.nations.SOV.queue.filter((b) => b.what !== 'civic');
+    expect(townsMonth(g, plan, () => { throw new Error('nothing is to be ordered'); }, () => false)).toBeNull();
+    expect(said()).toContain('Your towns wait: your money is put by for the units you asked for. Building goes on by itself once they are ordered.');
+    expect(said().join(' ')).not.toMatch(/every building/);
+    expect(nothingNow(plan(4000), worth)).toBe('There is nothing to spare for it this month.');
+  }, 120000);
+});
+
+// (A war as Poland, November 1939: Warsaw held out alone in a ring of ten corps, the list said that its money "would pay for
+// ... a market hall at Warsaw", and BUILD that "There is no home ground left to raise troops on".)
+describe('Warsaw alone, under siege', () => {
+  const nothing = (): string => row(/^NOTHING IS ON ORDER$/)?.tip ?? '';
+  const refusal = (): string => (TC().homeFront() as { raise: { key: string; why: string }[] }).raise.find((x) => x.key === 'corps:inf')!.why;
+  /** The first month of the war over: all of Poland lost but Warsaw, its army gone, and a German one round the town if so asked. */
+  function warsaw(ring: boolean): void {
+    TC().start({ human: 'POL', seed: 21, view: 'grand' }); TC().r2Ship(SHIP); TC().endMonth();
+    const g = game(), seat = g.regions[g.nations.POL.capital];
+    for (const r of g.regions) if (r.ctrl === 'POL' && r !== seat) capture(g, r, 'GER');
+    for (const u of [...seat.units]) removeCorps(g, u);
+    addCorps(g, 'GER', 'Ring', 'inf', 12, ring ? seat.id : seat.nb.find((j) => g.regions[j].ctrl === 'GER')!, {});
+    g.nations.POL.pp = 60; g.nations.POL.queue = [];
+    TC().load(saveGame(g)); TC().r2Ship(SHIP);
+  }
+
+  it('the list names no building there, and BUILD says why no troops can be raised', () => {
+    warsaw(true);
+    const g = game();
+    expect(besieged(g, g.regions[g.nations.POL.capital])).toBe(true);
+    expect(nothing()).toMatch(/^Nothing is being raised or built/);
+    expect(nothing()).not.toMatch(/ at Warsaw/);
+    expect(refusal()).toBe('Warsaw is under siege: no troops can be raised there until the ring is broken.');
+  }, 120000);
+
+  it('with a stronger enemy a march away it names no building either, and troops can be raised', () => {
+    warsaw(false);
+    expect(nothing()).toMatch(/^Nothing is being raised or built/);
+    expect(nothing()).not.toMatch(/ at Warsaw/);
+    expect(refusal()).not.toMatch(/siege|no home ground/);
+  }, 120000);
 });
 
 // (The playtest of the monthly orders, 25 December 2026, finds 1, 2 and 4: a market hall at Petsamo in the month it was shut in,
@@ -241,6 +293,11 @@ describe('a chore he gives month after month', () => {
     expect(says([20, 21], 'postidle', 'ITA').concat(says([22], 'home:plan:50', 'ITA'))).toEqual([]);
     expect(says([23, 24, 25, 26], 'moves:send:0', 'ITA')).toEqual([]);
     expect(says([1, 2], 'repair:all', 'JAP').concat(says([3], 'repair:all', 'USA'))).toEqual([]);
+    // Nothing is said of an order that stands: what he presses then is for those that came free since.
+    for (const [key, press] of [['sendk', 'moves:send'], ['holdk', 'postidle'], ['repk', 'repair:all'], ['plank', 'home:plan:50']]) {
+      const with_ = (on: number): number[] => [1, 2, 3].filter((turn) => sayOnce({ human: 'SWE', turn, flags: { [`${key}:SWE`]: on } } as unknown as Game, press) !== '');
+      expect([with_(1), with_(0)]).toEqual([[], [3]]);
+    }
   });
 
   it('is told of in the notice of the press itself', () => {

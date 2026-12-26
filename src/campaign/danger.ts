@@ -27,7 +27,7 @@ import { clamp } from '../core/math';
 import { turnToDate } from '../core/ticket';
 import { armyCard } from './armies';
 import { specOf } from './economy';
-import { COLLAPSE, allied, armySize, atWar, capitalLost, exhausted, fights, gunsRule, homeLost, homeTaken, limitAttackers, railReachFor, termsOf, theName, victorOf } from './game';
+import { COLLAPSE, allied, armySize, atWar, capitalLost, exhausted, fights, gunsRule, hasRoom, homeLost, homeTaken, limitAttackers, railReachFor, termsOf, theName, victorOf } from './game';
 import { armyOf } from './joint';
 import { sightOf } from './intel';
 import { openRoad, type OpenRoad } from './seat';
@@ -578,7 +578,10 @@ function nearestHelp(g: Game, nat: string, target: number, all: Helper[], rails:
   for (const h of bares ? near.filter((x, i) => i < 3 || (i < 12 && !lays(x))).slice(0, 5) : near.slice(0, 3)) {
     if (h.hops >= 99 || best?.months === 0) break;
     let months = Infinity, to = -1, steps = Infinity;
-    for (const goal of goals) {
+    // (The newcomer's night of 26 December 2026: "Nearest help: the army at Lublin ... Right-click Warsaw to send it", and Warsaw was full.
+    // Where the town has no room for one more it goes to the ground beside it, as long as that has some.)
+    const roomy = goals.filter((id) => id === h.region || hasRoom(g, g.regions[id], h.corps[0]));
+    for (const goal of roomy.length ? roomy : goals) {
       if (h.region === goal) { months = 1; to = goal; break; }
       let worst = 0, road = 0;
       for (const c of h.corps) {
@@ -639,6 +642,9 @@ export function openRoadTo(g: Game, nat: string, region: number, gone: ReadonlyS
   return 0;
 }
 
+/** Fewer divisions than this are no help to a town while more can come: Changsha in April 1941 was named a tenth of one at Yochow, with five corps next door at Nanchang. */
+const HELP_LEAST = 0.5;
+
 /**
  * (troubleabroad.ts; the campaign playtest of 24 December 2026, find 7.) The nearest army of his that can come to a town of his
  * side's, his goal, as a row names it: the armies at `not` are left out, those in the town already. Of those that can come as
@@ -647,7 +653,9 @@ export function openRoadTo(g: Game, nat: string, region: number, gone: ReadonlyS
  */
 export function helpTo(g: Game, nat: string, target: number, not: number[], seen?: Uint8Array): TownHelp | null {
   const kept = keptNow(g, nat, seen);
-  return nearestHelp(g, nat, target, helpers(g, nat).filter((h) => !not.includes(h.region)), new Map(), true, kept, (h) => openRoadTo(g, nat, h.region, new Set(h.corps), target, kept.sight(nat)));
+  const all = helpers(g, nat).filter((h) => !not.includes(h.region)), real = all.filter((h) => h.corps.reduce((sum, c) => sum + c.divs * c.str, 0) >= HELP_LEAST);
+  const pick = (from: typeof all): TownHelp | null => (from.length ? nearestHelp(g, nat, target, from, new Map(), true, kept, (h) => openRoadTo(g, nat, h.region, new Set(h.corps), target, kept.sight(nat))) : null);
+  return pick(real) ?? (real.length < all.length ? pick(all) : null);
 }
 
 /**
@@ -770,7 +778,11 @@ export function homeAlarms(g: Game, nat: string | null = g.human, seen?: Uint8Ar
   // Holland and Rotterdam every month of the war, and not one quiet month could be skipped. Its first province freed
   // brings them back.
   // (Its seat keeps its row: an army with an open road to it, or a landing that could take it.)
-  const homeless = inExile(g, nat) && !g.regions.some((r) => r.owner === nat && !r.overseas && allied(g, nat, r.ctrl));
+  const exiled = inExile(g, nat), homeless = exiled && !g.regions.some((r) => r.owner === nat && !r.overseas && allied(g, nat, r.ctrl));
+  // (A war as France, August 1940 to September 1941: Corsica never fell, so Paris, Lyon, Lille and "33 more places" stood
+  // red for the whole of the exile, and no quiet month could be skipped.) Lost ground of an exile's is an alarm again only
+  // where his side holds ground beside it: there an army can go in, or the enemy come out.
+  const farGone = (r: Region): boolean => exiled && !allied(g, nat, r.ctrl) && !r.nb.some((j) => allied(g, nat, g.regions[j].ctrl));
   const raise = specOf(g, 'inf')?.months ?? 5;
   const myIndex = g.order.indexOf(nat);
   const cap = n.capital;
@@ -785,7 +797,7 @@ export function homeAlarms(g: Game, nat: string | null = g.human, seen?: Uint8Ar
   let roadKnown: boolean | null = null;
   const roadOpen = (): boolean => { if (roadKnown === null) { try { roadKnown = !!openRoad(g, nat, kept.sight(nat)); } catch { roadKnown = false; } } return roadKnown; };
   for (const r of g.regions) {
-    if (homeless || r.owner !== nat || r.overseas) continue;
+    if (homeless || r.owner !== nat || r.overseas || farGone(r)) continue;
     const held = allied(g, nat, r.ctrl);
     let foes = r.units.filter(foe), inTown = false;
     if (!foes.length && !held) { foes = (r.garr ?? []).filter(foe); inTown = foes.length > 0; }

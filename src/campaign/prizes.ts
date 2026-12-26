@@ -266,6 +266,12 @@ export function willBurn(g: Game, nat: string, r: Region): boolean {
   if (!prizeRules(g)) return false;
   const order = burnOrder(g, nat, r);
   if (order) return order > 0;
+  return burnsThere(g, nat, r);
+}
+
+/** The same by the nation's standing policy alone, which every enemy of its has seen at work: no order for this one place. */
+export function burnsThere(g: Game, nat: string, r: Region): boolean {
+  if (!prizeRules(g)) return false;
   const p = scorchPolicy(g, nat);
   return p === 'everywhere' || (p === 'conquered' && r.owner !== nat && !allied(g, nat, r.owner));
 }

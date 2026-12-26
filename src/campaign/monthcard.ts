@@ -39,7 +39,7 @@ import { CAPITAL_BESIEGED, fallWarning, withinReach } from './danger';
 import { NO_LAST_MONTH, ROME_HOLDS, majorsOf, stakeDue, stakeWarning } from './diplomacy';
 import { ARSENAL, workLevel, yardLevel } from './arsenal';
 import { BUDGET, PRODUCTION, ledger } from './economy';
-import { EVACUATED, DEFENCE, allied, atWar, isPluralPlace, men, placeName, theName } from './game';
+import { EVACUATED, DEFENCE, allied, atWar, isPluralPlace, men, monthsUnfed, placeName, theName } from './game';
 import { AIRWAR, loweredOf, loweredShort, loweredSum } from './air';
 import { CLASSES, NAVY, shipCount, shipList } from './navy';
 import { cityOrders, worksWord } from './orders';
@@ -60,7 +60,8 @@ import { berthsNews } from './berthsea';
 import { seaSaid, seaWhere } from './sea-words';
 import { rowsWaitingOnRows, struckOnCard } from './arrivalwaits';
 import { inExile } from './exile';
-import { foldFloods, type ReadLine } from './newsfold';
+import { ordinal } from './armies';
+import { CROSSED, foldFloods, type ReadLine } from './newsfold';
 import { turnedLine } from './warpurse';
 import { cededNotLost } from './parley';
 import { wentHome } from './liberation';
@@ -309,7 +310,7 @@ const brief = (text: string, max: number): string => {
  * came about, which the line under the head has; it is cut only where that is still too long.
  */
 const headOf = (text: string, max: number): string => {
-  const steps = [(t: string): string => t.replace(/ \([^()]*\)/g, ''), (t: string): string => cap(t.replace(/^(?:Cut off|Starved out|With nowhere|With [^,]+? (?:lost|knocked out))[^,]*, /, ''))];
+  const steps = [(t: string): string => t.replace(/ \([^()]*\)/g, '').replace(/ men to enemy ships and aircraft on the crossing to /, ' men on the crossing to '), (t: string): string => cap(t.replace(/^(?:Cut off|Starved out|With nowhere|With [^,]+? (?:lost|knocked out))[^,]*, /, ''))];
   return brief(steps.reduce((t, step) => (t.length <= max ? t : step(t)), text), max);
 };
 /** A row's one sentence, kept to the room the row has: whole where it fits, else cut at a clause or a word. */
@@ -727,7 +728,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
   const side = (nat?: string | null): boolean => !!nat && !!g.nations[nat] && (nat === me || allied(g, nat, me));
   const foe = (nat?: string | null): boolean => !!nat && !!g.nations[nat] && atWar(g, nat, me);
   // (The playtest of 24 December 2026, find 6: news of one kind from three countries or more is one line, newsfold.ts.)
-  const hs: ReadLine[] = foldFloods(g, g.headlines.slice(mark.h));
+  const hs: ReadLine[] = foldFloods(g, g.headlines.slice(mark.h), true);
   const used = new Set<Headline>();
   // (The telling's struck lines, arrivalwaits.ts `struckOnCard`: the card's own from the start, first among the home
   // lines with the waiting lines (section 6), so that no other part of the card takes one and none is counted in
@@ -1195,8 +1196,13 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     const out: string[] = [], hb = besideOf.get(i) ?? [];
     const rivers = (re: RegExp, at: number): string[] => [...new Set(hb.map((h) => re.exec(h.text)?.[at]).filter((x): x is string => !!x))];
     const taken = rivers(BRIDGES_TAKEN, 2), blown = rivers(BRIDGES_BLOWN, 1), captor = hb.find((h) => BRIDGES_TAKEN.test(h.text))?.won;
-    if (taken.length) out.push(`${mine(captor) ? 'Your' : captor && g.nations[captor] ? g.nations[captor].adj : 'Enemy'} troops took the ${listOf(taken)} bridges intact.`);
-    if (blown.length) out.push(`The ${listOf(blown)} bridges were blown first.`);
+    const whose = `${mine(captor) ? 'your' : captor && g.nations[captor] ? g.nations[captor].adj : 'enemy'} troops`, open = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1);
+    // (The night playtest of 26 December 2026: "British troops took the Awash bridges intact. The Blue Nile and Awash bridges were
+    // blown first.": two crossings of one river, one taken and one blown, read as a contradiction.)
+    const both = taken.filter((x) => blown.includes(x)), whole = taken.filter((x) => !both.includes(x)), gone = blown.filter((x) => !both.includes(x));
+    if (whole.length) out.push(`${open(whose)} took the ${listOf(whole)} bridges intact.`);
+    if (gone.length) out.push(`The ${listOf(gone)} bridges were blown first.`);
+    if (both.length) out.push(`Some of the ${listOf(both)} bridges were blown first; ${whose} took the others intact.`);
     if (hb.some((h) => RAILS_TORN.test(h.text))) out.push('The railway there was torn up first.');
     return out.join(' ');
   };
@@ -1582,6 +1588,9 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     // His side's fleet that would not fight and made for port (navy.ts, fleetattack.ts) lost no ship and no battle: the
     // row says so with no stamp and in no colour. (The campaign playtest, 24 December 2026: it was stamped LOST, in red.)
     const slipped = bad && h.arm === 'sea' && / declines? battle /.test(h.text);
+    // Corps hit on their way over the sea came through, and the harbour they went to is no less his. (The newcomer's night of
+    // 26 December 2026, America: "San Francisco LOST", in red, over 1,504 men lost on the crossing there.)
+    const crossed = h.arm === 'sea' && h.region !== undefined && CROSSED.test(h.text);
     const row = blank();
     row.cls = h.arm === 'land' ? 3 : 4; row.arm = h.arm;
     row.week = h.week;
@@ -1594,7 +1603,8 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     row.place = h.region !== undefined ? g.regions[h.region].name : seaAt ? g.seas[seaAt.i].name : where ? cap(where[1].replace(/^the /, '')) : h.arm === 'sea' ? 'At sea' : 'In the air';
     // (A province, or a place the news names "in the X": with the switch on it keeps the news's article, "The Ardennes".
     // A sea, "At sea" and "In the air" are as they were.)
-    const bare = row.place, land = h.region !== undefined || (!seaAt && !!where);
+    if (crossed) row.place = 'At sea';
+    const bare = row.place, land = !crossed && (h.region !== undefined || (!seaAt && !!where));
     if (land) label(row, bare, theAt(bare));
     // (A sea has a place on the chart: the row's pin goes there.)
     const zone = seaAt ? seaAt.i : where ? g.seas.findIndex((z) => z.name.replace(/^the /i, '') === where[1].replace(/^the /i, '')) : -1;
@@ -1604,12 +1614,14 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     const sinking = h.arm !== 'land' && /\b(sinks?|sunk|torpedoes|scuttled)\b/.test(h.text);
     // Bridges blown in his path block him; blown by his own men they are his doing.
     const blocked = bridges && /\bblow\b/.test(h.text) && !mine(h.nat);
-    row.tag = blocked ? 'BLOCKED' : sinking && (good || bad) ? 'SUNK' : good ? 'WON' : bad && !slipped ? 'LOST' : '';
+    row.tag = blocked ? 'BLOCKED' : crossed && bad ? 'HIT' : sinking && (good || bad) ? 'SUNK' : good ? 'WON' : bad && !slipped ? 'LOST' : '';
     row.tone = blocked ? 'warn' : good ? 'good' : bad && !slipped ? 'bad' : 'plain';
     // (The Pacific playtest's America war: "Australian troops land at Palawan from the sea", "United States against Australia". A friend is not the other side.)
     const other = [h.won, h.lost, h.nat].find((x) => x !== undefined && !side(x) && !!g.nations[x]);
     row.ours = me; row.theirs = other ?? null;
-    const said = first(seaAt ? h.text.replace(seaAt.said, '') : where ? h.text.replace(where[0], '') : h.text);
+    // (An ally's corps says whose it is: "British XI Armoured Corps loses 1,484 men ...".)
+    const text = crossed && h.nat && !mine(h.nat) ? `${g.nations[h.nat]?.adj ?? ''} ${/^[A-Z][a-z-]+ corps lose /.test(h.text) ? h.text[0].toLowerCase() + h.text.slice(1) : h.text}`.trim() : h.text;
+    const said = first(seaAt ? text.replace(seaAt.said, '') : where ? text.replace(where[0], '') : text);
     const river = bridges ? /bridges over (the [A-Z][A-Za-z' -]*?)(?= at | between | as | before |[.,]|$)/.exec(h.text) : null;
     const ships = sinking ? CLASS_WORD.exec(h.text) : null;
     // A heavy ship torpedoed out of its fleet: one ship, named by its class.
@@ -1637,6 +1649,18 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
       row.head = named && h.region !== undefined ? `The ring closes ${inOrAt(g.regions[h.region])}` : `The ring closes at ${land ? theIn(bare) : row.place}`;
       row.follows = `${cap(ring[1])} ${/^(1|one|a|an) /i.test(ring[1]) ? 'is' : 'are'} cut off from all supply.`;
       row.facts = row.figures;
+      // (The newcomer's night of 26 December 2026: America landed in Gascony with nobody there, as her staff advised, and the card led
+      // with "The ring closes in Gascony". Nobody had closed one: the shore has no harbour, and Bordeaux next door has.)
+      const r = h.region !== undefined ? g.regions[h.region] : undefined, came = r ? landings.get(r.id) : undefined;
+      if (r && mine(h.lost) && !r.port && came?.ashore && mine(came.nat)) {
+        const docks = r.nb.map((j) => g.regions[j]).filter((x) => x.port && atWar(g, me, x.ctrl)).slice(0, 3).map((x) => x.name), one = /^(1|one|a|an) /i.test(ring[1]);
+        const till = turnToDate(g.turn + monthsUnfed(Math.min(1, ...r.units.filter((c) => mine(c.nat) && !c.dead && !c.supplied && c.kind !== 'fort').map((c) => c.org))) - 1).label.split(' ')[0];
+        row.tag = 'ASHORE'; row.tone = 'warn';
+        row.line = `${cap(who)} ${one ? 'stands' : 'stand'} ashore with no harbour: no supplies come in.`;
+        row.figures = row.facts = [{ n: ring[2], label: 'men ashore' }];
+        row.head = `Ashore ${named ? inOrAt(r) : `at ${row.place}`}, with no harbour`;
+        row.follows = `What the men carry lasts until about the end of ${till}.${docks.length ? ` ${docks.length > 1 ? `${docks.slice(0, -1).join(', ')} or ${docks[docks.length - 1]}` : docks[0]} beside them has the harbour they need.` : ''}`;
+      }
     }
     // (And in its sentence, what came before: the siege it ended, the landing that began it, the siege a landing laid.)
     // (The Pacific playtest, J45: one unopposed landing at Davao was four rows, the last step first. The rules write its
@@ -1754,7 +1778,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
 
   // ---- 1 and 2. The red bands -------------------------------------------------------------------------------
   const majors = new Set(majorsOf(g));
-  const banded: { band: CardBand; rank: number; h: Headline; onHim?: boolean; good?: boolean }[] = [];
+  const banded: { band: CardBand; rank: number; h: Headline; onHim?: boolean; good?: boolean; place?: string }[] = [];
   /** Whether a line names a country, by its name or by another the news gives it; and the countries a line names, in its order. */
   const nameAt = (id: string, text: string): number => {
     const n = g.nations[id];
@@ -1909,6 +1933,28 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     const full = said(` ${verb} at war with ${m[3]} too`);
     b.band.head = full.length <= BAND_ROOM ? full : said(` ${verb} at war too`);
   }
+  // The dominions follow their mother country into each of her wars in the same month (world.ts worldMonth), and so do
+  // the far side's friends of a great power (far.ts, and the Pacific's line, which names several at once): one line for
+  // each enemy, as the far declarations below are one. (The newcomer's playtest of 26 December 2026, Italy by hand:
+  // "Canada is at war with Thailand, beside the United Kingdom." and the same for South Africa, Nepal, Australia and New
+  // Zealand filled five of the card's rows in November 1940, under a sixth that was cut before it named Japan.)
+  const FOLLOWS = /^(.+) (?:is|are) at war with (.+), beside (.+)$/;
+  const follow = new Map<string, typeof banded>();
+  for (const b of banded) {
+    const m = b.h.kind === 'war' ? FOLLOWS.exec(b.band.head) : null;
+    if (m) follow.set(`${m[2]}|${m[3]}`, [...(follow.get(`${m[2]}|${m[3]}`) ?? []), b]);
+  }
+  follow.forEach((bs) => {
+    const [keep, ...rest] = bs, [, , enemy, lead] = FOLLOWS.exec(keep.band.head)!;
+    const who = [...new Set(bs.flatMap((b) => FOLLOWS.exec(b.band.head)![1].split(/, | and /)))].map((x, i) => (i ? midName(x) : x));
+    if (who.length < 2) return;
+    const tail = ` are at war with ${enemy}, beside ${lead}`;
+    keep.band.head = `${listIn(who, BAND_ROOM - tail.length)}${tail}`;
+    keep.band.text = `${listOf(who)}${tail}.`;
+    keep.rank = Math.min(...bs.map((b) => b.rank));
+    keep.place = `${who.length} countries`;
+    for (const b of rest) banded.splice(banded.indexOf(b), 1);
+  });
   for (const b of banded) {
     b.band.head = brief(b.band.head, BAND_ROOM);
     // A declaration or a fall has a place to show too: the capital of the first country it names that is not his
@@ -1991,7 +2037,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     const out: Story[] = [], powers = majorsOf(g), names = (ids: string[]): string => listOf(ids.map((x) => theName(g.nations[x])));
     /** The great powers at war with him as he reads the card, but `not` one the sentence before has told. */
     const against = (not?: string): string[] => powers.filter((x) => x !== not && !mine(x) && !!g.nations[x]?.alive && foe(x));
-    const still = (not?: string): string => { const xs = against(not); return !xs.length ? 'No great power is at war with you now.' : xs.length === 1 ? `${cap(theName(g.nations[xs[0]]))} is the one great power still at war with you.` : `Still at war with you: ${names(xs)}.`; };
+    const still = (not?: string): string => { const xs = against(not); return !xs.length ? (N.atWar.length ? 'No great power is at war with you now.' : 'You are at war with nobody.') : xs.length === 1 ? `${cap(theName(g.nations[xs[0]]))} is the one great power still at war with you.` : `Still at war with you: ${names(xs)}.`; };
     const lead = (b: (typeof banded)[number] | null, men: number, x: Partial<CardRow>, goal?: Ranked): void => {
       const row: CardRow = { ...blank(), cls: 2, ours: me, ...(b ? { week: b.band.week, head: b.band.head, line: `${b.band.head}.`, ...(b.band.month ? { month: b.band.month } : {}), ...(b.band.region !== undefined ? { region: b.band.region } : {}) } : {}), ...x };
       out.push({ men, row, ...(b ? { band: b } : {}), ...(goal ? { goal } : {}) });
@@ -2018,7 +2064,9 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
         if (!by) continue;
         const M = g.nations[by], them = theName(M);
         const near = g.regions.filter((r) => r.ctrl === me && r.nb.some((n) => g.regions[n]?.ctrl === by)).sort((p, q) => q.vp - p.vp || p.id - q.id), rest = against(by);
-        const border = near.length ? `Its ground borders ${near.length === 1 ? theIn(near[0].name) : `${count(near.length).toLowerCase()} of your provinces: ${near.length > 4 ? `${near.slice(0, 3).map((r) => theIn(r.name)).join(', ')} and ${near.length - 3} more` : listOf(near.map((r) => theIn(r.name)))}`}.` : 'Its ground borders none of yours: it can come at you only by sea, by air or across another country.';
+        // ("Britain and France stand by Greece. Its ground borders 23 of your provinces": whose? The name, where the headline has more countries than one beside his.)
+        const its = namedIn(b.band.head).filter((x) => x !== me && x !== by).length ? `The ground of ${them}` : 'Its ground';
+        const border = near.length ? `${its} borders ${near.length === 1 ? theIn(near[0].name) : `${count(near.length).toLowerCase()} of your provinces: ${near.length > 4 ? `${near.slice(0, 3).map((r) => theIn(r.name)).join(', ')} and ${near.length - 3} more` : listOf(near.map((r) => theIn(r.name)))}`}.` : `${its} borders none of yours: it can come at you only by sea, by air or across another country.`;
         if (on) {
           lead(b, STORY_MEN.great, { tag: 'WAR', tone: 'bad', place: M.name, theirs: by, kind: 'DECLARATION OF WAR', picture: 'troops', join: { word: 'against', name: them },
             follows: `${border}${rest.length ? ` You are at war with ${names(rest)} too.` : ''}`,
@@ -2039,7 +2087,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
         const F = g.nations[nat], idle = g.corps.filter((c) => c.nat === me && !c.dead && g.regions[c.reg]?.owner === nat).length;
         const friends = powers.filter((x) => !mine(x) && x !== nat && side(x) && !!g.nations[x]?.alive);
         lead(b, majors.has(nat) ? STORY_MEN.great : STORY_MEN.small, { tag: 'FALLEN', tone: enemy ? 'good' : 'bad', place: F.name, ours: nat, kind: 'CAPITULATION', picture: 'town',
-          follows: enemy ? `${still(nat)}${idle ? ` ${plural(idle, 'corps', 'corps')} of yours ${idle === 1 ? 'stands' : 'stand'} on its ground, free for another front.` : ''}`
+          follows: enemy ? `${still(nat)}${idle ? ` ${plural(idle, 'corps', 'corps')} of yours ${idle === 1 ? 'stands' : 'stand'} on ${F.adj} ground, free for another front.` : ''}`
             : `${cap(theName(F))} fights beside you no more. ${friends.length ? `Of the great powers, ${names(friends)} ${friends.length === 1 ? 'is' : 'are'} still on your side.` : 'No great power is on your side now.'}`,
           facts: [...(p.provinces > 0 ? [{ n: String(p.provinces), label: p.provinces === 1 ? 'home province given up' : 'home provinces given up' }] : []), { n: String(against(nat).length), label: against(nat).length === 1 ? 'great power at war with you' : 'great powers at war with you' }] });
       } else if (b.band.word === 'NEWS' && PEACE_HEAD.test(b.band.head) && b.h.nat && (mine(b.h.nat) || side(b.h.nat))) {
@@ -2179,7 +2227,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     const row = blank();
     row.cls = 2;
     row.week = b.band.week;
-    row.place = b.band.word === 'WARNING' ? b.band.title ?? 'Warning' : g.nations[b.band.nats[0] ?? '']?.name ?? cap(b.band.word.toLowerCase());
+    row.place = b.place ? b.place : b.band.word === 'WARNING' ? b.band.title ?? 'Warning' : g.nations[b.band.nats[0] ?? '']?.name ?? cap(b.band.word.toLowerCase());
     row.tag = b.band.word;
     row.tone = b.good ? 'good' : b.band.word === 'NEWS' ? 'plain' : 'bad';
     if (b.band.month) row.month = b.band.month;

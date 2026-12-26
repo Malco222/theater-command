@@ -139,6 +139,16 @@ describe('checks', () => {
     expect(x.out?.how).toBe('battle');
     expect(x.out?.text).toMatch(/battle/i);
   });
+  it('says what the plant had put beside the real corps, where as many stood there as it claimed', () => {
+    // (The newcomer's playtest of 26 December 2026: "met 2 corps, 2 divisions, not the 2 corps, about 2 divisions Agent Gimlet reported there".)
+    for (const how of ['battle', 'air'] as const) {
+      const g = free(); setLiesRule(g, true);
+      const a = plant(g, germanArmy(g)), x = fooled(g, a), n = field(g, 'GER', x.reg).length;
+      x.corps = Math.max(1, Math.min(x.corps, n)); x.divs = x.corps * 3;
+      if (how === 'battle') noteFought(g, field(g, 'GER', x.reg)); else checkLies(g, new Set([x.reg]));
+      expect(x.out?.text).toMatch(/ and no more: the further (?:\d+ )?(?:armoured )?corps, about \d+ divisions Agent [\w ]+ reported (?:there )?w(?:as|ere) .*a German plant\.$/);
+    }
+  });
   it('a second agent standing there finds it out, or agrees with it and lifts its grade', () => {
     const g = free(); setLiesRule(g, true);
     const a = plant(g, germanArmy(g));

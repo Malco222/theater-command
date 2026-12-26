@@ -196,12 +196,12 @@ export function cutOffPlaces(g: Game, nat: string, shut: Set<number>): CutOff[] 
  * months a wrecked one is out of use, or the seas on the shortest way there that the enemy holds. '' where the lanes
  * are open, and the ships come with the next month.
  */
-function shipWords(g: Game, nat: string, r: Region): string {
+export function shipWords(g: Game, nat: string, r: Region): string {
   if (!g.nations[nat].seaSupply && g.nations[nat].sealift <= 0) return 'Your country has no ships to bring them stores.';
   // (By the ground, not the town: ships land the stores of an army round a town it has not taken as well, game.ts computeSupply.)
   const ports = friendlyRound(g, nat, r.id).filter((x) => x.port && x.seas.length > 0);
   if (!ports.length) {
-    const beside = [...new Set(friendlyRound(g, nat, r.id).flatMap((x) => x.nb))].map((j) => g.regions[j]).filter((x) => x.port && !allied(g, nat, x.ctrl));
+    const beside = [...new Set(friendlyRound(g, nat, r.id).flatMap((x) => x.nb))].map((j) => g.regions[j]).filter((x) => x.port && atWar(g, nat, x.ctrl));
     return `There is no harbour there for a supply ship: take one${beside.length ? `, as ${listed(beside.slice(0, 2).map((x) => townName(x)))} beside it` : ' near by'}, and the ships can come.`;
   }
   const wrecked = ports.filter((x) => prizeOut(g, x, 'harbour') > 0);
@@ -223,6 +223,15 @@ function shipWords(g: Game, nat: string, r: Region): string {
     for (let z: number | undefined = end; z !== undefined; z = from.get(z)) if (closedTo(g, z, nat)) held.push(seaWhat(g.seas[z].name));
     if (!held.length) return '';
     return `The enemy's ships and aircraft hold ${listed(held.slice(0, 3))} against your supply ships: a fleet of yours there, strong enough to drive them off, brings the stores in.`;
+  });
+}
+
+/** The seas his supply ships could come to if no enemy held one: from those they reach today, over every sea between, and through no strait that is shut to them. */
+export function seasUnbarred(g: Game, nat: string): Uint8Array {
+  return seaReading(g, () => {
+    const out = Uint8Array.from(openSeas(g, nat)), q = [...out.keys()].filter((z) => out[z]);
+    for (let i = 0; i < q.length; i++) for (const j of g.seas[q[i]].adj) if (!out[j] && canPass(g, q[i], j, nat)) { out[j] = 1; q.push(j); }
+    return out;
   });
 }
 

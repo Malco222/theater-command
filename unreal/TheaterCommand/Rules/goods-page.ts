@@ -33,7 +33,9 @@ export function bidsFor(g: Game): GoodsBids[] {
     const h = row.seller === me ? heldOf(g, row.id) : undefined;
     if (!h?.round) continue;
     const bids = Object.entries(standing(g, row, h.round.bids, ctx)).map(([nat, pp]) => { const r = bidWay(g, row, nat, ctx); return { nat, pp, comes: r.lost < RAIDED ? pp : pp * (1 - r.lost), ...r }; })
-      .sort((a, b) => b.comes - a.comes || b.pp - a.pp || (a.nat < b.nat ? -1 : 1));
+      // (The newcomer's night of 26 December 2026: Finland was named Germany's bid as the best and Japan's as the second, for the same money,
+      // and Germany's costs it the patience of Britain and France. Of two that pay the same, the one that angers nobody comes first.)
+      .sort((a, b) => b.comes - a.comes || b.pp - a.pp || angers(g, a.nat).length - angers(g, b.nat).length || (a.nat < b.nat ? -1 : 1));
     if (bids.length) out.push({ row, bids, runs: !!h.buyer, since: Math.max(0, g.turn - h.round.opened) });
   }
   return out;

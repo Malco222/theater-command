@@ -222,14 +222,16 @@ describe('the outbreak of war', () => {
 describe('a landing that leads somewhere', () => {
   it('Britain: a war already fought keeps its aim when an enemy joins; North Africa, then a named shore, then the country behind it', () => {
     start('UK');
-    // On the first day German fighters bar every crossing: no shore can be named, and the aim is the one it was.
-    expect(listed()).toBe('NEXT AIM: A FOOTHOLD OVER THE SEA');
+    // On the first day German fighters bar every crossing: no shore can be named, and the aim is one he can carry out at
+    // home. (The newcomer's night playtest of 26 December 2026: it was "A foothold over the sea" for twelve months, while
+    // MOVE THE ARMY said that every landing "would be thrown back into the sea".)
+    expect(listed()).toBe('NEXT AIM: NEW RESEARCH');
     let g = game();
     expect(aimFlags(g)).toEqual(['aim:by', 'aim:laid', 'aim:need', 'aim:on', 'aim:open', 'aim:row']);
     setWar(g, 'UK', 'ITA');
     through(g);
     g = game();
-    expect(aimNews(g)).toEqual(["The United Kingdom's next aim is set: A foothold over the sea."]);
+    expect(aimNews(g)).toEqual(["The United Kingdom's next aim is set: New research."]);
     // He leaves it: with Italy beside Egypt, the stretch of ground they stand on is the aim.
     delete g.flags['aim:open'];
     g.flags['aim:end'] = 2;

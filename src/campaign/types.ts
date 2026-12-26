@@ -2443,6 +2443,11 @@ export interface Agent {
   armed?: number;
   /** (Escape lines, release 2: escapelines.ts.) The province the agent opened an escape line in: it runs while the agent works there. */
   line?: number;
+  /**
+   * (Release 2, the night playtest of 26 December 2026.) The month until which the staff's desk leaves the agent where
+   * the player's own order sent it and at the work he gave it (turn.ts orderSendAgent, desks.ts spies).
+   */
+  own?: number;
 }
 
 /**

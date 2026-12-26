@@ -89,12 +89,12 @@ describe('the campaign first', () => {
     setWar(g, 'ITA', 'GRE');
     through(g);
     g = game(); a = aimView(g, 'ITA');
-    expect([a.state, a.title]).toEqual(['open', 'Athens']);
+    expect([a.state, a.title]).toEqual(['open', 'Take Athens']);
     expect(a.line).toMatch(/^In the hands of Greece, and you are at war\. /);
     expect(aimNews(g)).toEqual(["Italy's next aim is set: Athens."]);
     hand(g, 'ITA', g.byName.Athens);
     through(g);
-    expect(aimNews(game()).slice(0, 2)).toEqual(["Italy's next aim is set: Athens.", "Italy's next aim is won: Athens."]);
+    expect(aimNews(game()).slice(0, 2)).toEqual(["Italy's next aim is set: Athens.", "Italy's next aim is won: Take Athens."]);
   }, 120000);
 
   it('a place he let pass is not offered again; the next one of his campaign is, and never one aim twice running', () => {
@@ -106,6 +106,25 @@ describe('the campaign first', () => {
     expect(told.filter((t) => t === 'Cairo').length).toBeLessThanOrEqual(1);
     for (let i = 1; i < told.length; i++) expect(told[i]).not.toBe(told[i - 1]);
     expect(aimNews(g)).toContain(`Italy's next aim ${AIM_LEFT}: Athens.`);
+  }, 120000);
+
+  // (The newcomer's playtest of 26 December 2026: the clock ran out on "Athens" with four Italian corps next door to it.)
+  it('but one his army stands beside when its months run out is no offer let pass: it can come round again', () => {
+    for (const beside of [true, false]) {
+      start('ITA');
+      const g = game(), A = g.byName.Athens, next = A.nb.map((j) => g.regions[j]).find((r) => r.owner === 'GRE')!, c = g.corps.find((x) => x.nat === 'ITA' && x.kind === 'inf' && !x.dead)!;
+      setWar(g, 'ITA', 'GRE');
+      for (const id of g.nations.ITA.atWar) g.flags[`aim:vs:${id}`] = 1;
+      if (beside) {
+        hand(g, 'ITA', next);
+        g.regions[c.reg].units = g.regions[c.reg].units.filter((x) => x !== c);
+        c.reg = next.id; next.units.push(c);
+      }
+      g.turn = g.flags['aim:laid'] + 30;
+      judgeAims(g, 'ITA');
+      expect(aimNews(g), String(beside)).toContain(`Italy's next aim ${AIM_LEFT}: Take Athens.`);
+      expect(g.flags[`aim:no:${A.id}`], String(beside)).toBe(beside ? undefined : 1);
+    }
   }, 120000);
 
   it('neutral America is not told of Paris, and a small country first gets a quiet aim, its bold campaign after', () => {
@@ -126,7 +145,7 @@ describe('the campaign first', () => {
     for (let i = 0; i < 10; i++) { lapse(g, 'ROM'); seen.push(aimView(g, 'ROM').id); }
     expect(g.flags['aim:no:bold']).toBe(1);
     expect(seen).not.toContain('goal');
-    expect(AIMS.goal).toEqual({ marches: 4, most: 2 });
+    expect(AIMS.goal).toEqual({ marches: 4, most: 2, first: true, last: 12 });
   }, 180000);
 });
 

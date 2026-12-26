@@ -23,6 +23,8 @@
  * It is book-keeping as STAND THIS MONTH is, with its own flag for each corps and its own flag for the month it woke:
  *   held:ID             where it was told to hold, and whether the enemy was next door: (the region's id + 1) * 2 + 1 or 0
  *   woke:ID             the month the enemy came next door and where, as MONTH * 100000 + the region's id + 1
+ * And the order to gather at a harbour for a landing (seareserves.ts), which keeps the staff from sending the corps on:
+ *   camp:ID             the month it is there and where, as MONTH * 100000 + the region's id + 1
  *
  * An army that hides and waits for a storm (release 2, stormwait.ts) has its order too, and is left out of the round.
  *
@@ -53,6 +55,7 @@ import { atWar } from './game';
 import { sightOf } from './intel';
 import { lookAt } from './look';
 import { marchOf } from './marches';
+import { seatHook } from './musterhooks';
 import { fieldCtrl } from './siege';
 import { waitsForStorm } from './stormwait';
 import { canOrder, humanUp, onEve } from './turn';
@@ -333,6 +336,23 @@ export function wokenArmies(g: Game): number[] {
   return out;
 }
 
+/** For so many months after it came a corps gathered at a harbour for a landing (seareserves.ts) waits there, and is not sent up to a front. */
+export const CAMP_WAITS = 6;
+const campKey = (id: number): string => `camp:${id}`;
+/** Marks a corps sent to a harbour to gather for a landing, there in so many months: kept with the war in one flag, MONTH * 100000 + the region's id + 1, and forgotten CAMP_WAITS months after (settleStands). */
+export function gatherHere(g: Game, c: Corps, region: number, months: number): void { g.flags[campKey(c.id)] = (g.turn + months) * 100000 + region + 1; }
+/**
+ * Whether it stands where it was sent to gather for a landing. (The newcomer's playtest of 26 December 2026, America against Japan:
+ * SHIP 9 CORPS OUT brought them to Petropavlovsk to land on Japan, and the month they came SEND 10 CORPS UP marched them off
+ * through Manchuria to China's front, five months away.)
+ */
+export const gathers = (g: Game, c: Corps): boolean => { const v = g.flags[campKey(c.id)]; return v !== undefined && v % 100000 === c.reg + 1 && g.turn <= Math.floor(v / 100000) + CAMP_WAITS; };
+/**
+ * Whether it stands on a quay to sail: gathered there for a landing, or a landing force of the southern army of a player's Japan (roads.ts).
+ * A press that orders many corps at once leaves it there: SEND n CORPS UP, ATTACK AT n PLACES and TAKE n OPEN PROVINCES.
+ */
+export const waitsToSail = (g: Game, c: Corps): boolean => gathers(g, c) || !!seatHook.waits?.(g, c);
+
 /**
  * As the player's month opens: the marks of earlier months are forgotten. An order to hold is forgotten where its
  * corps is gone, has left the province or has been given work or a march; one given where no enemy stood next door
@@ -344,6 +364,8 @@ export function settleStands(g: Game): number[] {
   let byId: Map<number, Corps> | null = null;
   for (const k of Object.keys(g.flags)) {
     if (k.startsWith('stood:') || k.startsWith('woke:')) { if (Math.floor(g.flags[k] / 100000) !== g.turn) delete g.flags[k]; continue; }
+    // (The corps he gathered at a harbour for a landing, for CAMP_WAITS months.)
+    if (k.startsWith('camp:')) { if (g.turn > Math.floor(g.flags[k] / 100000) + CAMP_WAITS) delete g.flags[k]; continue; }
     if (!k.startsWith('held:')) continue;
     byId ??= new Map(g.corps.map((c) => [c.id, c]));
     const c = byId.get(Number(k.slice(5))), v = g.flags[k];

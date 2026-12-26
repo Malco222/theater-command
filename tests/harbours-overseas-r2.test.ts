@@ -74,7 +74,7 @@ describe('a beach without a harbour', () => {
     const card = (to: string): { verdict: string; [k: string]: unknown } => { TC.load(saveGame(g)); return TC.landingPlan(g.corps.filter((c) => c.name.endsWith('in Britain')).map((c) => c.id), g.byName[to].id); };
     const c = card('Normandy');
     expect(c.verdict).toBe('Ashore, with no harbour');
-    expect(c.under).toContain('There is no harbour in Normandy, and an army is fed only through one. The force lives on what it carries for about three months, unless it takes one next door by then: Rouen or the Cotentin.');
+    expect(c.under).toMatch(/There is no harbour there for your supply ships\. What the men carry lasts until about the end of [A-Z][a-z]+: before that they must take one of (Rouen and the Cotentin|the Cotentin and Rouen|Cotentin and Rouen|Rouen and Cotentin) beside it\./);
     expect(card('Cotentin').verdict).not.toBe('Ashore, with no harbour');
   }, 60000);
 

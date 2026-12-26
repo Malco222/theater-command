@@ -21,8 +21,8 @@ import { ENOUGH, dropWay, sendSecond, shipsKept, standing, starves, takeWay, way
 import { WAYOVER, wayOverOn } from '../../../src/campaign/wayoverrule';
 import { NOT_UP, listed, type PageButton, type PageRow, type RoomPage } from './page-words';
 
-export interface WayHalf { top: PageButton[]; sections: RoomPage['sections']; head: string }
-const NONE: WayHalf = { top: [], sections: [], head: '' };
+export interface WayHalf { top: PageButton[]; sections: RoomPage['sections']; head: string; /** The beaches off which his admirals will keep a fleet for its crossings; none where he runs the navy himself. */ beaches: number[] }
+const NONE: WayHalf = { top: [], sections: [], head: '', beaches: [] };
 
 /** Shares of the men caught at sea under this are "safe" in words; from DEAR on the line is a warning. */
 const SAFE = 0.01, DEAR = 0.1;
@@ -296,7 +296,7 @@ export function wayHalf(s: Game, up: boolean): WayHalf {
       rows: [wayRow(s, up, w)],
     });
   }
-  return { top: [], sections, head };
+  return { top: [], sections, head, beaches: byHand(s, s.human, 'navy') ? [] : ways.filter((w) => w.fair || w.planned).map((w) => w.beach) };
 }
 
 export interface LandingRow { k: string; t: string; tip: string; cls: string; first?: true; said: string }

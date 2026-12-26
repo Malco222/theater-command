@@ -209,7 +209,7 @@ function read(g: Game, me: string, told: Told[]): WayOver[] {
   // Who could go: the corps no road leads from to a front, those that stand on the quay of his plan, and, where no enemy
   // stands beside any ground his corps could march to, every corps that waits in the rear.
   const sworn = boundBy(g), spare = new Set<Corps>(), res = reservesOf(g, sight);
-  for (const s of res?.stays ?? []) if (s.why === 'sea' || s.why === 'cut' || s.why === 'plan') for (const c of s.corps) spare.add(c);
+  for (const s of res?.stays ?? []) if (s.why === 'sea' || s.why === 'cut' || s.why === 'plan' || s.why === 'camp') for (const c of s.corps) spare.add(c);
   if (res?.eve) for (const c of res.waiting) spare.add(c);
   // (A guard post or the leftovers of a beaten corps are no landing force: WAYOVER.corps.)
   const fit = (c: Corps): boolean => !c.dead && c.nat === me && fights(c) && c.kind !== 'fort' && c.town === undefined && c.joint === undefined && !c.airborne && !sworn.has(c.id) && strength(c) >= WAYOVER.corps;
