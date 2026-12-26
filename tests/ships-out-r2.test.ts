@@ -54,9 +54,9 @@ describe('Armies overseas set out: the switch', () => {
     if (old.flags.open !== 1) expect(setShipsOut(old, true)).toBe(false);
   });
 
-  it('is in the ship list switched off, on the Options shelf of the rivals, and answers its act', () => {
+  it('is in the ship list switched on by Brian\'s pick of 26 December, on the Options shelf of the rivals, and answers its act', () => {
     const src = (f: string): string => readFileSync(`unreal/TheaterCommand/Source/TheaterCommand/${f}`, 'utf8') as string;
-    expect(src('Release2Ship.cpp')).toMatch(/\{ TEXT\("shipsout"\), EKind::CampaignRule, TEXT\(""\), TEXT\(""\), TEXT\("shipsoutrule"\), false,/);
+    expect(src('Release2Ship.cpp')).toMatch(/\{ TEXT\("shipsout"\), EKind::CampaignRule, TEXT\(""\), TEXT\(""\), TEXT\("shipsoutrule"\), true,/);
     expect(src('Campaign/CampaignOptionShelves.h')).toContain('{ TEXT("shipsoutrule"), TEXT("rivals") }');
     expect(src('Campaign/CampaignPlayerController.cpp').split('shipsoutrule').length - 1).toBe(2);
     expect(src('Campaign/CampaignSession.cpp')).toContain('TryGetBoolField(TEXT("shipsout"), Out.bShipsOut)');

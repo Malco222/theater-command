@@ -1,4 +1,4 @@
-// The army that waits for a ship sets out (release 2, behind g.flags.shipsout, off as shipped).
+// The army that waits for a ship sets out (release 2, behind g.flags.shipsout; on in the ship list since Brian's pick of 26 December 2026).
 //
 // The find (the computer opponent thread, 26 December 2026, from a list of every shipload of whole computer wars):
 // from the spring of 1942 on computer America keeps 15 to 32 divisions at home while its troopships cross half empty
