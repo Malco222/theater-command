@@ -1330,6 +1330,13 @@ Stage `Content/Data` (AirBattles, Stages and Sound) with the game, as `Content/E
      it books nothing, and when it ends the month's real answer (kept aside) is shown. Step file:
      air-battles/every-kind/scramble/mac-steps/scramble-demo.steps.txt; the switch off, scramble-off.steps.txt beside it
      (launched with `-TheaterAirNoRuleDefend`).
+   - **Its opening film** (26 December 2026, the air testers' fifth round; `AirDesk::Flyover::BeginHome`, no row: only a
+     battle he defends can meet it). His side sees the raid only once it is near: in 7 of 9 recorded raids the first view
+     holds his own squadrons on their fields and no raider, so the film found no raid and did not run, and SCRAMBLE went
+     straight to the first shots, without the squadron taking off and without SEND YOUR FIGHTERS HIGH (which is asked in
+     the film alone). Now, where no raider is in sight: what he defends (4.5 s, the target's shot, its look lifting toward
+     the field), then the first squadron off its field (3.5 s, `BeginClimb`), or his fighters that are up already (the
+     guard's shot); the button stands on it as on every film. With a raider in sight nothing is changed.
    - **The month stops for good** (26 December 2026; `Rules/scramble-offer.ts`, `src/campaign/dayraid.ts`). What the
      contract left to the rules is built, the way the month stops at sea (CampaignSeaOffer.cpp): the month is played once
      with the staff's dice and put by, the war goes back to END THE MONTH, and the card comes in the month's place. LEAVE

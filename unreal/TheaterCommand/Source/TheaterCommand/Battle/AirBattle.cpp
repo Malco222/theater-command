@@ -5857,7 +5857,9 @@ void AAirBattle::Tick(float DeltaSeconds)
 	{
 		// The flyover before the battle, once its first groups stand ("-TheaterNoFlyover" goes straight to the battle).
 		S.bFlyTried = true;
-		if (!FParse::Param(FCommandLine::Get(), TEXT("TheaterNoFlyover")) && S.Fly.Begin(S.Show.Groups(), S.Board.TargetX, S.Board.TargetY, S.Board.PlaceKind == "harbour"))
+		if (!FParse::Param(FCommandLine::Get(), TEXT("TheaterNoFlyover"))
+			&& (S.Fly.Begin(S.Show.Groups(), S.Board.TargetX, S.Board.TargetY, S.Board.PlaceKind == "harbour")
+				|| S.Fly.BeginHome(S.Show.Groups()))) // (an enemy raid he defends against, not in sight yet: what he defends, and his fighters going up)
 		{
 			// (a squadron that takes off from one of a stage's own runways runs along it: AIR-SCENE.md item 142)
 			if (S.bHomeField && Stage && Stage->HasGround())
@@ -5892,7 +5894,8 @@ void AAirBattle::Tick(float DeltaSeconds)
 			S.FlyWide = 0.0;
 			S.GlideT = -1.0;
 			S.FlyBars = 1.0;
-			UE_LOG(LogTheater, Display, TEXT("Air battle: the flyover, %.1f s: the raid (group %d), the target, %s"), S.Fly.Length(), S.Fly.RaidGroup(),
+			UE_LOG(LogTheater, Display, TEXT("Air battle: the flyover, %.1f s: %s (group %d), the target, %s"), S.Fly.Length(),
+				S.Fly.RaidUnseen() ? TEXT("no raid in sight yet") : TEXT("the raid"), S.Fly.RaidGroup(),
 				S.Fly.GuardGroup() >= 0 ? TEXT("the guard") : TEXT("no guard up"));
 		}
 	}
