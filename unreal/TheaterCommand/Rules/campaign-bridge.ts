@@ -11234,7 +11234,7 @@ function clockRow(s: Game, me: Nation): TodoRow | null {
       if (r && s.nations[r.ctrl]?.alive && !atWar(s, me.id, r.ctrl) && !allied(s, me.id, r.ctrl)) by.set(r.ctrl, [...(by.get(r.ctrl) ?? []), r.name]);
     }
     const foes = [...by.keys()], may = new Set(declarable(s));
-    if (!foes.some((id) => may.has(id) && by.get(id)!.some((nm) => rivals(s, me.id, s.byName[nm])))) return null;
+    if (!foes.some((id) => may.has(id) && by.get(id)!.some((nm) => rivals(s, me.id, s.byName[nm])))) return lastMonths(s, me, key, goal, left);
     const old = (todoStood.clock ?? 0) > TODO_STALE && left > CLOCK_LAST, months = left === 1 ? '1 MONTH' : `${left} MONTHS`;
     const held = listOf(foes.map((id) => `${listOf(by.get(id)!)} (${theName(s, id)})`)), v = seatView(s), south = ROADS.seat.says;
     const army = !v ? '' : ` ${parleyWords(v.state === 'idle' ? south.clockIdle : v.state === 'gathering' ? south.clockGathering : south.clockGathered, { title: south.title })}`;
@@ -11245,6 +11245,25 @@ function clockRow(s: Game, me: Nation): TodoRow | null {
     };
   }
   return null;
+}
+
+/**
+ * The clock of a campaign whose war is in hand, in its last CLOCK_NEAR months. (The late wars of 26 December 2026: a Germany
+ * with Berlin, Warsaw, Paris and Moscow in its hands lost its long campaign as December 1945 was played out, 76 months in,
+ * and nothing had said that its time was running out.) It stands where at least as much is done as is still open; a
+ * campaign that only waits for its day, or that asks to hold out, has none. Amber for its last CLOCK_LAST months.
+ */
+const CLOCK_NEAR = 6;
+function lastMonths(s: Game, me: Nation, key: GoalKey, goal: Goal, left: number): TodoRow | null {
+  const checks = goalChecks(s, me.id, goal), open = checks.filter((c) => !c.done);
+  if (left > CLOCK_NEAR || goal.outlast !== undefined || !open.length || open.length * 2 > checks.length) return null;
+  const said = open.slice(0, 3).map((c) => (c.kind === 'hold' || c.kind === 'own' ? `${c.label} in your hands` : c.label));
+  const foe = open.find((c) => c.kind === 'beaten' && c.who && me.atWar.includes(c.who));
+  return {
+    k: 'page:goals', t: `${key.toUpperCase()} CAMPAIGN: ${left === 1 ? '1 MONTH' : `${left} MONTHS`} LEFT`, cls: 'clock', ...(left <= CLOCK_LAST ? { tone: 1 } : { stays: true }),
+    tip: `The ${GOAL_NAME[key]}, ${goal.title}, is decided when ${turnToDate(s.turn + left - 1).label} has been played: ${left === 1 ? 'this is its last month' : `${inWords(left)} months, this one counted`}. Still open: ${listOf(said)}${open.length > 3 ? ` and ${inWords(open.length - 3)} more` : ''}.${foe ? ` ${fallGoal(s, me.id, foe.who!)}` : ''} Click to open GOALS.`,
+    said: `your ${GOAL_NAME[key]} has ${left === 1 ? 'one month' : `${left} months`} left (GOALS)`,
+  };
 }
 
 /**
