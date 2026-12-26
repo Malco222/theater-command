@@ -27,6 +27,7 @@ import { researchTick, setupResearch, techMul, techNotes } from './research';
 import { locked, techTick, winterReady } from './tech';
 import { liftDates } from './lift';
 import { RES, fuelAir, fuelMet, fuelSlows, hungerLost, resourcesTick, shortAttack, shortDefence, supDrafts, suppliesMet, willLost } from './resources';
+import { restRipens } from './grounded';
 import { armDrafts, armShares, armWants, riflesMonth } from './rifles';
 import { crown, warGoesOn } from './domination';
 import { colonyLarders, exileMonth, inExile, newHome, newHomeWorth, sailAway } from './exile';
@@ -7924,6 +7925,7 @@ export function startPhase(g: Game, nat: string): void {
   techTick(g, nat);
   // Oil and supplies come in and go out before the month's money is counted: idle factories earn less (the grand campaign).
   resourcesTick(g, nat);
+  restRipens(g, nat); // (release 2, grounded.ts: a player's groups stood down last month burn less from now on)
   riflesMonth(g, nat);
   // The secret war: the player's agents report, strike or are caught, and the other side's saboteurs come calling (the grand campaign).
   intelTick(g, nat);
