@@ -3408,11 +3408,12 @@ the whole battle plays again in 20 real seconds on a map seen from straight abov
   card still and takes `12-replay-start`, `13-replay-half-way` and `14-replay-end`, then CLOSE.
 - Switch: the ship list's row `replaymap` (`-TheaterReplayMap`). Off: nothing laid, nothing drawn.
 
-## Grand land battles (release 2, off until Brian has picked them)
+## Grand land battles (release 2, on for the update after 26 December 2026)
 
 Brian, 25 December 2026: "i want the air battles to be grand and epic feeling", "do the same for land battles and sea
 battles", "make it realistic and cinimatic feeling"; 26 December: "make it more realistic, and dramatic battles" (the
-last of them). Five rows, each a trial word of its own; with all of them off the scene
+last of them). On since 26 December by the coordinator's choice, not his pick, and only where the Mac shows them right and smooth.
+Five rows, each a trial word of its own; with all of them off the scene
 and the film are the ones they were (the film to the bit: `Tools/land_grand/digest-*.txt`). None adds a man, a gun or a
 tank: what they show is what the battle has.
 
