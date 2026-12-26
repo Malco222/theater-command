@@ -298,10 +298,10 @@ describe('the bridge and the C++ rows', () => {
     const on = TC.act('cityshorerule:on');
     expect([on.ok, on.note]).toEqual([true, cityShoreSays(true)]);
   });
-  it('ships off until it is chosen, with its row in Options', () => {
+  it('ships on by the coordinator\'s choice of 26 December 2026, with its row in Options', () => {
     const at = (p: string): string => readFileSync(`unreal/TheaterCommand/Source/TheaterCommand/${p}`, 'utf8');
     const row = at('Release2Ship.cpp').split('\n').find((l) => l.includes('TEXT("cityshore")'))!;
-    expect(row).toContain('TEXT("cityshorerule"), false,');
+    expect(row).toContain('TEXT("cityshorerule"), true, TEXT("ON for the update after 26 December by the coordinator\'s choice of 26 December 2026, which is not the owner\'s own pick');
     expect(at('Campaign/CampaignPlayerController.cpp')).toContain('Add(TEXT("cityshorerule"), TEXT("Cities are not stormed from the sea")');
     expect(at('Campaign/CampaignPlayerController.cpp')).toContain('Id == TEXT("cityshorerule") ? Now.bCityShore');
     expect(at('Campaign/CampaignSession.cpp')).toContain('TEXT("cityShore"), Out.bCityShore');
