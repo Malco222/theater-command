@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of ec33b324f 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of daa097256 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -118448,6 +118448,49 @@
     };
   }
 
+  // ../../src/battle/core/result.ts
+  var RATIO = {
+    /** The campaign's line between taking the ground and being thrown back. */
+    carry: 1.2,
+    /** The furthest a played battle can go either way. */
+    most: 4,
+    least: 0.3,
+    /** Added to both sides' losses before they are compared, so a fight with almost no losses reads as even. */
+    floor: 0.05,
+    /** How hard the exchange pushes R from the line: R = carry * exchange ^ power. */
+    power: 0.5
+  };
+  function fieldRatio(winner, lost) {
+    const ex = (lost.def + RATIO.floor) / (lost.att + RATIO.floor);
+    const r = RATIO.carry * Math.pow(ex, RATIO.power);
+    return winner === "att" ? Math.min(RATIO.most, Math.max(RATIO.carry, r)) : Math.max(RATIO.least, Math.min(RATIO.carry - 0.01, r));
+  }
+  var BANDS = [0.8, RATIO.carry, 2, 3];
+  function handedR(r) {
+    const R3 = Math.round(r * 1e3) / 1e3;
+    for (const line of BANDS) if (r < line && R3 >= line) return Math.round((line - 1e-3) * 1e3) / 1e3;
+    return R3;
+  }
+  function levelOf6(R3, attLostMore) {
+    return R3 >= 3 ? "Heroic victory" : R3 >= 2 ? "Decisive victory" : R3 >= RATIO.carry ? attLostMore ? "Pyrrhic victory" : "Close victory" : R3 >= 0.8 ? "Close defeat" : "Decisive defeat";
+  }
+  var CLAMP = { mode: "across" };
+  function clampToDice(R3, odds2, dice2, winner) {
+    const lo = odds2 * dice2[0], hi = odds2 * dice2[1];
+    let r = Math.min(hi, Math.max(lo, R3));
+    if (CLAMP.mode === "across") {
+      if (winner === "att" && r < RATIO.carry) r = RATIO.carry;
+      if (winner === "def" && r >= RATIO.carry) r = RATIO.carry - 0.01;
+    }
+    return r;
+  }
+  function diceNow(odds2, dice2, standing11, roll4) {
+    const now2 = odds2 * (Math.max(1e-6, standing11.att) / Math.max(1e-6, standing11.def));
+    const R3 = now2 * (dice2[0] + (dice2[1] - dice2[0]) * roll4);
+    return Math.min(odds2 * dice2[1], Math.max(odds2 * dice2[0], R3));
+  }
+  var aboutMen = (n) => n < 1e3 ? `${Math.round(n)}` : `about ${(Math.round(n / 100) * 100).toLocaleString("en-GB")}`;
+
   // ../../data/battle/city-rivers.json
   var city_rivers_default = {
     _doc: [
@@ -118807,9 +118850,9 @@
     const more = lost - onField;
     if (more <= Math.max(10, onField * 0.01)) return null;
     const army2 = t[s].human ? "your army" : `the ${t[s].adj} army`;
-    if (result.pursued) return `Beyond the field, ${army2} lost ${more.toLocaleString("en-GB")} more men on the way back and as prisoners.`;
-    if (!result.broke) return `As ${army2} withdrew under fire, it lost ${more.toLocaleString("en-GB")} more men in the rearguard and as stragglers.`;
-    return `After ${army2} broke, it lost ${more.toLocaleString("en-GB")} more men in the pursuit and as prisoners.`;
+    if (result.pursued) return `Beyond the field, ${army2} lost ${aboutMen(more)} more men on the way back and as prisoners.`;
+    if (!result.broke) return `As ${army2} withdrew under fire, it lost ${aboutMen(more)} more men on the way out.`;
+    return `After ${army2} broke, it lost ${aboutMen(more)} more men in the chase and as prisoners.`;
   }
   function cardKnows(g2, t) {
     const them = t.att.human ? t.def : t.att;
@@ -122508,48 +122551,6 @@
   }
   var ahead = (face) => [Math.sin(face), Math.cos(face)];
   var clamp14 = (v, lo, hi) => v < lo ? lo : v > hi ? hi : v;
-
-  // ../../src/battle/core/result.ts
-  var RATIO = {
-    /** The campaign's line between taking the ground and being thrown back. */
-    carry: 1.2,
-    /** The furthest a played battle can go either way. */
-    most: 4,
-    least: 0.3,
-    /** Added to both sides' losses before they are compared, so a fight with almost no losses reads as even. */
-    floor: 0.05,
-    /** How hard the exchange pushes R from the line: R = carry * exchange ^ power. */
-    power: 0.5
-  };
-  function fieldRatio(winner, lost) {
-    const ex = (lost.def + RATIO.floor) / (lost.att + RATIO.floor);
-    const r = RATIO.carry * Math.pow(ex, RATIO.power);
-    return winner === "att" ? Math.min(RATIO.most, Math.max(RATIO.carry, r)) : Math.max(RATIO.least, Math.min(RATIO.carry - 0.01, r));
-  }
-  var BANDS = [0.8, RATIO.carry, 2, 3];
-  function handedR(r) {
-    const R3 = Math.round(r * 1e3) / 1e3;
-    for (const line of BANDS) if (r < line && R3 >= line) return Math.round((line - 1e-3) * 1e3) / 1e3;
-    return R3;
-  }
-  function levelOf6(R3, attLostMore) {
-    return R3 >= 3 ? "Heroic victory" : R3 >= 2 ? "Decisive victory" : R3 >= RATIO.carry ? attLostMore ? "Pyrrhic victory" : "Close victory" : R3 >= 0.8 ? "Close defeat" : "Decisive defeat";
-  }
-  var CLAMP = { mode: "across" };
-  function clampToDice(R3, odds2, dice2, winner) {
-    const lo = odds2 * dice2[0], hi = odds2 * dice2[1];
-    let r = Math.min(hi, Math.max(lo, R3));
-    if (CLAMP.mode === "across") {
-      if (winner === "att" && r < RATIO.carry) r = RATIO.carry;
-      if (winner === "def" && r >= RATIO.carry) r = RATIO.carry - 0.01;
-    }
-    return r;
-  }
-  function diceNow(odds2, dice2, standing11, roll4) {
-    const now2 = odds2 * (Math.max(1e-6, standing11.att) / Math.max(1e-6, standing11.def));
-    const R3 = now2 * (dice2[0] + (dice2[1] - dice2[0]) * roll4);
-    return Math.min(odds2 * dice2[1], Math.max(odds2 * dice2[0], R3));
-  }
 
   // ../../src/battle/core/select.ts
   function lineUp(units2, side6, x0, y0, x1, y1, gap = 120) {
@@ -134929,12 +134930,12 @@
   var motionOf = (u) => u.team === "snp" ? "foot" : MOTION[u.kind];
   function breakLine(why, who, past = false) {
     if (why.by === "running") return past ? `${who} broke: half of it was running or gone, and the rest would not stand alone.` : `${who} breaks: half of it is running or gone, and the rest will not stand alone.`;
-    const pays = why.drawn ? why.side === "att" ? "all it would pay that day before the attack was called off" : "all it would pay that day before it gave up the ground" : why.side === "att" ? "as much as an attack will pay before it is called off" : "as much as a defence will pay before it gives up the ground";
+    const pays = why.drawn && past ? "more than it could stand that day" : "more than it could stand";
     const still = why.stillSteady === "all" ? ", though every part of it was still steady" : why.stillSteady === "most" ? ", though most of it was still steady" : "";
     return `${who} ${past ? "was spent when it had lost" : "is spent: it has lost"} about ${Math.round(why.worn * 100)}% of its men along the whole line, ${pays}${still}.`;
   }
   function warnLine(why) {
-    return why.nearer === "running" ? "Your army is near breaking: nearly half of it is running or gone. Pull back the worn, or hand it to the staff." : `Your army is near breaking: its losses along the whole line are near what ${why.drawn ? "it" : why.side === "att" ? "an attack" : "a defence"} will ${why.drawn ? "stand today" : "pay"}. Withdraw, or hand it to the staff.`;
+    return why.nearer === "running" ? "Your army is near breaking: nearly half of it is running or gone. Pull back the worn, or hand it to the staff." : `Your army is near breaking: its losses along the whole line are near what it can stand${why.drawn ? " today" : ""}. Withdraw, or hand it to the staff.`;
   }
   var LandBattle = class {
     constructor(ticket) {
@@ -138062,7 +138063,7 @@
       const mineFound = this.ticket[u.side].human, theirs = this.ticket[other3(u.side)].human;
       if (theirs) u.found = true;
       const where2 = this.inWoods(u) ? "the woods" : u.team === "snp" || u.team === "atg" ? this.sniperWhere(u) : "the hedges", who = u.team === "atg" ? "anti-tank guns" : "troops";
-      const text = u.ranged ? mineFound ? `${this.named(u)} opens fire from ${where2}. Each round it fires helps the enemy find it.` : theirs ? `Enemy ${u.team === "mor" ? "mortars" : "guns"} hidden in ${where2} open fire${by2 ? ` on your ${by2.name}` : ""}. Each round they fire tightens the circle round them.` : "" : u.team === "snp" && how === "fired" ? mineFound ? `${this.named(u)} has been spotted by its fire in ${where2}.` : theirs ? `${by2 ? `Your ${by2.name} has` : "We have"} spotted an enemy sniper in ${where2}.` : "" : mineFound ? how === "fired" ? `${this.named(u)} springs its ambush from ${where2}.` : how === "seen" ? `${this.named(u)} has been seen in ${where2}.` : how === "heard" ? `${this.named(u)} has been heard moving in ${where2}.` : how === "out" ? `${this.named(u)} has left cover and can be seen.` : how === "searched" ? `${this.named(u)} is flushed out of ${where2} by fire.` : how === "patrol" ? `An enemy patrol found ${this.named(u)} in ${where2} in the night.` : `${this.named(u)} is struck in ${where2}: the enemy knows it is there.` : theirs ? how === "fired" && by2 ? `Enemy ${who} hidden in ${where2} open fire on your ${by2.name}.` : (how === "seen" || how === "heard") && by2 ? `Your ${by2.name} has found enemy ${who} in ${where2}.` : how === "searched" && by2 ? `Your ${by2.name} has flushed enemy troops out of ${where2}.` : how === "patrol" ? "Our night patrol found a hidden post." : how === "out" ? "Enemy troops come out of cover." : `Enemy troops found in ${where2}.` : "";
+      const text = u.ranged ? mineFound ? `${this.named(u)} opens fire from ${where2}. Each round it fires helps the enemy find it.` : theirs ? `Enemy ${u.team === "mor" ? "mortars" : "guns"} hidden in ${where2} open fire${by2 ? ` on your ${by2.name}` : ""}. Every round they fire shows better where they are.` : "" : u.team === "snp" && how === "fired" ? mineFound ? `${this.named(u)} has been spotted by its fire in ${where2}.` : theirs ? `${by2 ? `Your ${by2.name} has` : "We have"} spotted an enemy sniper in ${where2}.` : "" : mineFound ? how === "fired" ? `${this.named(u)} springs its ambush from ${where2}.` : how === "seen" ? `${this.named(u)} has been seen in ${where2}.` : how === "heard" ? `${this.named(u)} has been heard moving in ${where2}.` : how === "out" ? `${this.named(u)} has left cover and can be seen.` : how === "searched" ? `${this.named(u)} is flushed out of ${where2} by fire.` : how === "patrol" ? `An enemy patrol found ${this.named(u)} in ${where2} in the night.` : `${this.named(u)} is struck in ${where2}: the enemy knows it is there.` : theirs ? how === "fired" && by2 ? `Enemy ${who} hidden in ${where2} open fire on your ${by2.name}.` : (how === "seen" || how === "heard") && by2 ? `Your ${by2.name} has found enemy ${who} in ${where2}.` : how === "searched" && by2 ? `Your ${by2.name} has flushed enemy troops out of ${where2}.` : how === "patrol" ? "Our night patrol found a hidden post." : how === "out" ? "Enemy troops come out of cover." : `Enemy troops found in ${where2}.` : "";
       const at10 = this.ring(u) ?? u;
       this.say({ what: "land:found", unit: u.id, side: u.side, text, x: at10.x, y: at10.y, extra: { how, ...by2 ? { by: by2.id } : {} } });
     }
@@ -138329,7 +138330,7 @@
         if (!blind) this.shelled(u, t);
         if (blow3.aspect !== "front" && this.t - t.flankedAt > 20) {
           t.flankedAt = this.t;
-          if (t.side === "att" ? this.ticket.att.human : this.ticket.def.human) this.say({ what: "flanked", unit: t.id, side: t.side, text: `${this.named(t)} is hit from the ${blow3.aspect === "rear" ? "rear" : "flank"}.`, x: t.x, y: t.y });
+          if (t.side === "att" ? this.ticket.att.human : this.ticket.def.human) this.say({ what: "flanked", unit: t.id, side: t.side, text: `${this.named(t)} is hit from ${blow3.aspect === "rear" ? "behind" : "the side"}.`, x: t.x, y: t.y });
         }
         if (blow3.rest) this.splitFire(u, blow3.rest, hurt2, kept11, unseen);
       }
@@ -139210,7 +139211,7 @@
       }
       const was = u.state;
       u.state = u.mor < N.waver ? "wavering" : "steady";
-      if (was === "steady" && u.state === "wavering") this.say({ what: "wavering", unit: u.id, side: u.side, text: `${this.named(u)} is wavering.`, x: u.x, y: u.y });
+      if (was === "steady" && u.state === "wavering") this.say({ what: "wavering", unit: u.id, side: u.side, text: `${this.named(u)} is shaken.`, x: u.x, y: u.y });
     }
     rout(u) {
       if (u.state === "routing") return;
@@ -139985,7 +139986,7 @@
       }
       if (!this.units.some((u) => this.quarry(u))) {
         this.aftermath = null;
-        this.say({ what: "land:pursuit", side: winner, text: `${this.army(winner)} does not pursue, and the battle ends.` });
+        this.say({ what: "land:pursuit", side: winner, text: `${this.army(winner)} does not give chase, and the battle ends.` });
         return false;
       }
       tell8();
@@ -140011,7 +140012,7 @@
         else if (u.waits) this.endWait(u, "gives");
       }
       this.nextThink = this.t;
-      this.say({ what: "land:pursuit", side: A3.winner, text: this.ticket[A3.winner].human ? "Your army takes up the pursuit." : `${this.army(A3.winner)} takes up the pursuit.${this.ticket[A3.side].human ? " Get your men back to your own edge of the field." : ""}` });
+      this.say({ what: "land:pursuit", side: A3.winner, text: this.ticket[A3.winner].human ? "Your army goes after them." : `${this.army(A3.winner)} goes after ${this.ticket[A3.side].human ? "yours" : lower2(this.army(A3.side))}.${this.ticket[A3.side].human ? " Get your men back to your own edge of the field." : ""}` });
     }
     /**
      * The block of the broken army this one of the winner's can still catch, as its staff judges by sight: the nearest in
@@ -140096,7 +140097,7 @@
     afterWhy(by2) {
       const A3 = this.aftermath;
       if (!A3) return null;
-      if (A3.phase === "ask") return by2 === A3.winner ? `Choose first: pursue ${lower2(this.army(A3.side))}, or end the battle.` : null;
+      if (A3.phase === "ask") return by2 === A3.winner ? `Choose first: chase ${lower2(this.army(A3.side))}, or end the battle.` : null;
       return by2 === A3.side ? "Your army has broken: it can only fall back. Choose its way back, or hurry it." : null;
     }
     /** After the break, each tick of the pursuit: it ends by one of its ways. (A fort of the broken army's cannot leave: the pursuit does not wait for it.) */
@@ -140122,7 +140123,7 @@
       if (A3.phase === "ask") this.aftermath = null;
       else {
         A3.ended = ended;
-        const text = ended === "off" ? `${this.whose(A3.winner)} calls off the pursuit.` : ended === "left" ? `The last of ${lower2(this.whose(A3.side))} has left the field.` : ended === "time" ? "The pursuit has run its course." : `${this.whose(A3.winner)} can pursue no further, and the pursuit ends.`;
+        const text = ended === "off" ? `${this.whose(A3.winner)} ends the chase.` : ended === "left" ? `The last of ${lower2(this.whose(A3.side))} has left the field.` : ended === "time" ? "The chase has run its course." : `${this.whose(A3.winner)} can go no further, and the chase ends.`;
         this.say({ what: "land:pursuit", side: A3.winner, text });
       }
       this.finish(A3.winner, A3.how, void 0, A3.why);
@@ -140158,7 +140159,8 @@
         const left = this.units.filter((u) => u.side === s && fighting2(u) && !(fall2 && u.kind === "fort"));
         if (!left.length) {
           const out = this.units.some((u) => u.side === s && u.state === "withdrawn");
-          const how = out && (fall2 || !this.units.some((u) => u.side === s && u.state === "routing")) ? "withdrew" : "destroyed";
+          const power = (states) => this.units.reduce((n, u) => n + (u.side === s && states.includes(u.state) ? u.power0 : 0), 0);
+          const how = out && (fall2 || !this.units.some((u) => u.side === s && u.state === "routing") || this.ticket[s].human && power(["withdrawn"]) > power(["routing", "gone"])) ? "withdrew" : "destroyed";
           if (this.pursue && how === "destroyed" && this.breakOpens(s, "destroyed", this.breakCause(s), `${this.whose(s)} is driven from the field.`)) return;
           this.finish(other3(s), how, void 0, how === "destroyed" ? this.breakCause(s) : void 0);
           return;
@@ -140205,7 +140207,7 @@
       if (this.over) return "The battle is over.";
       if (this.setup !== null) return "The battle has not begun.";
       const A3 = this.aftermath;
-      if (A3) return s === A3.side ? "Your army has broken and is already falling back." : A3.phase === "ask" ? `${this.army(A3.side)} has broken: pursue it, or end the battle.` : "Your army is pursuing: to stop, call off the pursuit.";
+      if (A3) return s === A3.side ? "Your army has broken and is already falling back." : A3.phase === "ask" ? `${this.army(A3.side)} has broken: chase it, or end the battle.` : "Your army is chasing them: to stop, end the chase.";
       if (this.falling[s] !== null) return "Your army is already falling back.";
       if (!this.units.some((u) => u.side === s && fighting2(u) && u.kind !== "fort")) return "No unit of yours can fall back.";
       return null;
@@ -140278,19 +140280,20 @@
       if (A3) took /= this.power[A3.side];
       const pct19 = (p) => p < 1e-4 ? "none" : p < 5e-3 ? "less than 1%" : `about ${Math.round(p * 100)}%`;
       const cap26 = (t) => t[0].toUpperCase() + t.slice(1);
-      const line = this.practice && this.ticket.def.human ? "Your line" : this.practice ? "Their line" : `The ${this.ticket.def.adj} line`;
+      const line = this.practice && this.ticket.def.human || this.mine === "def" ? "Your line" : this.practice ? "Their line" : `The ${this.ticket.def.adj} line`;
       const told3 = (how === "rout" || how === "spent") && why && why.by !== "none";
+      const his = (s) => this.mine === s ? this.whose(s) : this.army(s);
       const lines2 = [
-        how === "rout" ? this.brokeAfter(loser, told3 ? why : void 0) : how === "spent" ? this.spentAfter(loser, why) : how === "withdrew" && this.falling[loser] !== null ? `${this.army(loser)} fell back behind the ground it started from, to fight another day.` : how === "withdrew" ? `${this.army(loser)} withdrew from the field.` : how === "time" && winner === "att" ? `${line} was close to breaking when the day was done, and gave up its ground in the night.` : how === "time" ? `${line} held until the day was done.` : how === "destroyed" ? `${this.army(loser)} was driven from the field.` : this.staffLine()
+        how === "rout" ? this.brokeAfter(loser, told3 ? why : void 0) : how === "spent" ? this.spentAfter(loser, why) : how === "withdrew" && this.falling[loser] !== null ? `${his(loser)} fell back behind the ground it started from, to fight another day.` : how === "withdrew" ? `${his(loser)} withdrew from the field.` : how === "time" && winner === "att" ? `${line} was close to breaking when the day was done, and gave up its ground in the night.` : how === "time" ? `${line} held until the day was done.` : how === "destroyed" ? `${his(loser)} was driven from the field.` : this.staffLine()
       ];
       if (A3) {
         const halves = Math.max(1, Math.round((this.t - A3.t) / 30)), m = Math.floor(halves / 2), half = halves % 2 === 1;
         const n = ["", "a", "two", "three", "four", "five", "six"][m] ?? `${m}`;
         const span2 = m === 0 ? "half a minute" : m === 1 ? half ? "a minute and a half" : "a minute" : `${n}${half ? " and a half" : ""} minutes`;
-        const head = this.ticket[loser].human ? `${this.army(winner)} pursued yours for ${span2}` : `${this.whose(winner)} pursued ${lower2(this.army(loser))} for ${span2}`;
-        lines2.push(took < 1e-4 ? `${head} but did it no more harm.` : tookMen < 1 ? `${head} and cost it ${pct19(took)} more of its strength.` : `${head} and cost it ${tookMen.toLocaleString("en-GB")} more men, ${pct19(took)} of its strength.`);
+        const head = this.ticket[loser].human ? `${this.army(winner)} chased yours for ${span2}` : `${this.whose(winner)} chased ${lower2(this.army(loser))} for ${span2}`;
+        lines2.push(took < 1e-4 ? `${head} but did it no more harm.` : tookMen < 1 ? `${head} and cost it ${pct19(took)} more of its strength.` : `${head} and cost it ${aboutMen(tookMen)} more men, ${pct19(took)} of its strength.`);
       }
-      if (how !== "objective") lines2.push(lost.att < 1e-4 && lost.def < 1e-4 ? "Neither side lost any of its strength." : told3 ? `By the day's end, ${how === "rout" ? `counting the rout${A3 ? " and the pursuit" : ""}, ` : A3 ? "counting the pursuit, " : ""}${this.sideOf("att", "attack")} had lost ${pct19(lost.att)} of its strength in all, ${this.sideOf("def", "defence")} ${pct19(lost.def)}.` : `${cap26(this.sideOf("att", "attack"))} lost ${pct19(lost.att)} of its strength, ${this.sideOf("def", "defence")} ${pct19(lost.def)}.`);
+      if (how !== "objective") lines2.push(lost.att < 1e-4 && lost.def < 1e-4 ? "Neither side lost any of its strength." : told3 ? `By the day's end, ${how === "rout" ? `counting the rout${A3 ? " and the chase" : ""}, ` : A3 ? "counting the chase, " : ""}${this.sideOf("att", "attack")} had lost ${pct19(lost.att)} of its strength in all, ${this.sideOf("def", "defence")} ${pct19(lost.def)}.` : `${cap26(this.sideOf("att", "attack"))} lost ${pct19(lost.att)} of its strength, ${this.sideOf("def", "defence")} ${pct19(lost.def)}.`);
       else if (this.contactAt !== null) lines2.push(`Before you handed the battle to the staff, ${this.sideOf("att", "attack")} had lost ${pct19(lost.att)} of its strength on the field, and ${this.sideOf("def", "defence")} ${pct19(lost.def)}.`);
       for (const u of this.units) if (live5(u) && u.state !== "routing") {
         u.act = "idle";
@@ -140324,8 +140327,26 @@
         ...A3 ? { pursued: { at: Math.round(A3.t * 10) / 10, seconds: Math.round(this.t - A3.t), took: Math.round(took * 1e3) / 1e3, men: tookMen, ended: A3.ended ?? "off" } } : {}
       };
       this.strikes = [];
-      if (verdict !== winner) this.over.lines.push("The day went their way, but the campaign counts it as close as the odds allowed.");
+      if (verdict !== winner) this.over.lines.push(this.otherWay(winner));
       this.say({ what: "end", text: lines2[0] });
+    }
+    /** The one player's side, where one plays; null where nobody does or both do. */
+    get mine() {
+      return !!this.ticket.att.human === !!this.ticket.def.human ? null : this.ticket.att.human ? "att" : "def";
+    }
+    /**
+     * What stands under a day the field gave one side and the campaign's dice book the other way, by who reads it: it said
+     * "The day went their way", whoever they were, and never what became of the ground (the screens' tester, 26 December 2026).
+     */
+    otherWay(winner) {
+      const me = this.mine, won = me === winner;
+      if (me === null) return "The fight went one way and the odds the other: the campaign counts it by the odds.";
+      if (me === "att") return won ? "You won the fight, but the ground stays theirs: their army was too strong to drive out." : "You lost the fight, but the ground is yours: their army was too weak to hold it.";
+      return won ? "You won the fight, but the ground is lost: their army was too strong to keep out." : "You lost the fight, but the ground stays yours: their army was too weak to take it.";
+    }
+    /** "your defence" to the one player, else as sideOf() names it: the after card's words. */
+    namedSide(s, noun) {
+      return this.mine === s ? `your ${noun}` : this.sideOf(s, noun);
     }
     /**
      * The staff's line, in its three forms (the UI director's words for ruling 226(5)): before any contact, the whole
@@ -140354,17 +140375,17 @@
      * is called off, a defence gives up the ground, after the field's own time from the first contact, as brokeAfter.
      */
     spentAfter(s, why) {
-      const at10 = this.brokeAt(), sec = at10 - (this.contactAt ?? at10), side6 = this.sideOf(s, s === "att" ? "attack" : "defence");
+      const at10 = this.brokeAt(), sec = at10 - (this.contactAt ?? at10), side6 = this.namedSide(s, s === "att" ? "attack" : "defence");
       const halves = Math.round(sec / 30), m = Math.floor(halves / 2), half = halves % 2 === 1;
       const n = ["", "a", "two", "three", "four", "five", "six"][m] ?? `${m}`;
       const span2 = halves === 0 ? "within half a minute" : `after ${m === 0 ? "half a minute" : m === 1 ? half ? "a minute and a half" : "a minute" : `${n}${half ? " and a half" : ""} minutes`}`;
       const ended = `${side6[0].toUpperCase()}${side6.slice(1)} ${s === "att" ? "was called off" : "gave up the ground"} ${span2} of fighting`;
       if (!why || why.by === "none") return `${ended}.`;
       const still = why.stillSteady === "all" ? ", though every part of it was still steady" : why.stillSteady === "most" ? ", though most of it was still steady" : "";
-      return `${ended}: it had lost about ${Math.round(why.worn * 100)}% of its men along the whole line, ${why.drawn ? "all it would pay that day" : `as much as ${s === "att" ? "an attack" : "a defence"} will pay`}${still}.`;
+      return `${ended}: it had lost about ${Math.round(why.worn * 100)}% of its men along the whole line, ${why.drawn ? "more than it could stand that day" : "more than it could stand"}${still}.`;
     }
     brokeAfter(s, why) {
-      const at10 = this.brokeAt(), sec = at10 - (this.contactAt ?? at10), who = this.army(s);
+      const at10 = this.brokeAt(), sec = at10 - (this.contactAt ?? at10), who = this.mine === s ? this.whose(s) : this.army(s);
       const halves = Math.round(sec / 30), m = Math.floor(halves / 2), half = halves % 2 === 1;
       const n = ["", "a", "two", "three", "four", "five", "six"][m] ?? `${m}`;
       const span2 = halves === 0 ? "within half a minute" : `after ${m === 0 ? "half a minute" : m === 1 ? half ? "a minute and a half" : "a minute" : `${n}${half ? " and a half" : ""} minutes`}`;
