@@ -256,7 +256,7 @@ describe('the table left alone while it is put away under an air or a sea battle
   });
 
   it('is off as it comes: the accessor is the switch and nothing else', () => {
-    expect(between(speed, '\tbool HoldAway()\n\t{', '\tdouble PictureShare()').replace(/\s+/g, ' ').trim()).toBe('bool HoldAway() { return CVarHoldAway.GetValueOnGameThread() != 0; }');
+    expect(between(speed, '\tbool HoldAway()\n\t{', '\tbool SeaAside()').replace(/\s+/g, ' ').trim()).toBe('bool HoldAway() { return CVarHoldAway.GetValueOnGameThread() != 0; }');
     expect(head).toContain('bool HoldAway();');
   });
 });

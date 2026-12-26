@@ -1558,11 +1558,18 @@ FBattleJolt FBattleEffects::Tick(double Now, const FVector& Eye, const FRotator&
 	if (Ahead(Now, Eye, Facing, FieldOfViewDegrees, ViewWidth, HourLight, ViewHeight, Jolt, Sight, Day))
 	{
 		const FPuffFrameRef Frame = LeanFrame();
-		const int32 Drawn = Core.Draw(Now, Sight);
-		if (Frame.IsValid())
+		int32 Drawn = 0;
 		{
-			FillFrame(*Frame, Drawn, IsPictured());
+			// (timed under a name of its own: until 26 December 2026 the speed log had no word for the kit where the game
+			// thread draws it itself, so a sea battle's largest job stood in no line)
+			THEATER_SPEED_SCOPE(EffectsKitHere);
+			Drawn = Core.Draw(Now, Sight);
+			if (Frame.IsValid())
+			{
+				FillFrame(*Frame, Drawn, IsPictured());
+			}
 		}
+		THEATER_SPEED_SCOPE(EffectsSend);
 		Lay(Now, Eye, Drawn, Day, Frame);
 	}
 	return Jolt;

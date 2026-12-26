@@ -1,0 +1,121 @@
+# lean-pieces.steps.txt (speed thread, 26 December 2026; asked by the whole-game thread): the hitch as the eye goes down over the armies
+# and up again, and what tc.Speed.LeanStill 2 (0c9abdac7 on claude/project-thread-an58ml) takes off it. One war opened FOUR times in
+# one launch, the switch 1, 2, 2, 1. Flown by the piece speed-leanpieces of night-speed.sh, which unpacks the two saved wars beside a
+# copy of this file.
+# Launch words: -TheaterWorld -TheaterFar -TheaterR2RowsAsShipped -TheaterSet=tc.Speed.LeanStill=1,...
+# What it is: the pieces' shadows are switched for all of them by the eye's height, in one frame, and each switched model is handed to
+# the draw thread again with every point turned over. The Mac's log of 24 December has 106 of them in one frame, 850,087 points, 33 ms
+# in frames of 39 and 42, on the way down and again on the way up. At 2 their points stay in the chip's form: nothing to turn over.
+# Why 1 and not 0 beside 2: at 1 the ground, the towns and the woods are lean already and the pieces are as at 0. Those three stand
+# through all four wars as they were first made, so a launch that began at 0 would carry a mixture; this way only the pieces differ.
+# Why one launch: the switch is read as a model is made, so it cannot be turned in the middle of a war; but a war opened again makes
+# its pieces again, and two launches differ by the Mac's heat. A piece whose country and army are the same as before is NOT made again:
+# so between two blocks Switzerland's war of March 1944 is opened for a moment, which leaves none of Germany's standing.
+# The war: Germany's of September 1943, 278 army pieces and 35 fleets on the whole world. Vienna: 101 armies and 11 fleets stand within
+# the reach of the shadows at 7,000 units, about the most of any place.
+# The ride: the wheel, as a hand turns it. From 19,990 units down to 9,560 (past 18,000, where the troops of the armies in the field come
+# into the picture, and 12,500, the camps), to 4,570 (past 7,000, the shadows), to 2,190 (the aircraft on the airfields) and up again
+# the same way, twice. Two looks before it and two turns of the wheel after it, so that the log's five seconds' lines that hold the
+# ride hold nothing of a war being opened.
+# Read with zoomride.py beside night-speed.sh. To look at: the pictures of the ride, a block at 2 beside a block at 1: the same picture.
+# block 1: the switch at 1 from the launch. Germany's war of September 1943 opens
+load	ger-1943-09-late-war.json	does
+# the eye high over Vienna, and still
+look-at	Vienna far
+look-at	Vienna far
+wheel	out 2	view
+# down to the ground and up again, the first time
+wheel	in 5	view
+wheel	in 5	view
+wheel	in 5	view
+wheel	out 5	view
+wheel	out 5	view
+wheel	out 5	view
+# and the second time
+wheel	in 5	view
+wheel	in 5	view
+wheel	in 5	view
+wheel	out 5	view
+wheel	out 5	view
+wheel	out 5	view
+# a little higher, away from any change
+wheel	out 1	view
+wheel	out 1	view
+# another war for a moment, so that every piece is made again
+load	sui-1944-03-late-war.json	does
+# block 2: the switch at 2, then the German war again
+set	tc.Speed.LeanStill=2
+load	ger-1943-09-late-war.json	does
+# the eye high over Vienna, and still
+look-at	Vienna far
+look-at	Vienna far
+wheel	out 2	view
+# down to the ground and up again, the first time
+wheel	in 5	view
+wheel	in 5	view
+wheel	in 5	view
+wheel	out 5	view
+wheel	out 5	view
+wheel	out 5	view
+# and the second time
+wheel	in 5	view
+wheel	in 5	view
+wheel	in 5	view
+wheel	out 5	view
+wheel	out 5	view
+wheel	out 5	view
+# a little higher, away from any change
+wheel	out 1	view
+wheel	out 1	view
+# another war for a moment, so that every piece is made again
+load	sui-1944-03-late-war.json	does
+# block 3: the switch at 2, then the German war again
+set	tc.Speed.LeanStill=2
+load	ger-1943-09-late-war.json	does
+# the eye high over Vienna, and still
+look-at	Vienna far
+look-at	Vienna far
+wheel	out 2	view
+# down to the ground and up again, the first time
+wheel	in 5	view
+wheel	in 5	view
+wheel	in 5	view
+wheel	out 5	view
+wheel	out 5	view
+wheel	out 5	view
+# and the second time
+wheel	in 5	view
+wheel	in 5	view
+wheel	in 5	view
+wheel	out 5	view
+wheel	out 5	view
+wheel	out 5	view
+# a little higher, away from any change
+wheel	out 1	view
+wheel	out 1	view
+# another war for a moment, so that every piece is made again
+load	sui-1944-03-late-war.json	does
+# block 4: the switch at 1, then the German war again
+set	tc.Speed.LeanStill=1
+load	ger-1943-09-late-war.json	does
+# the eye high over Vienna, and still
+look-at	Vienna far
+look-at	Vienna far
+wheel	out 2	view
+# down to the ground and up again, the first time
+wheel	in 5	view
+wheel	in 5	view
+wheel	in 5	view
+wheel	out 5	view
+wheel	out 5	view
+wheel	out 5	view
+# and the second time
+wheel	in 5	view
+wheel	in 5	view
+wheel	in 5	view
+wheel	out 5	view
+wheel	out 5	view
+wheel	out 5	view
+# a little higher, away from any change
+wheel	out 1	view
+wheel	out 1	view
