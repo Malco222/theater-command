@@ -979,11 +979,25 @@ namespace LandKit
 		}
 
 		/** The Americans' olive drab and its two darker tones, as the vehicles' files and NationCoat have them, brought back
-		 * toward the paint they stand for (the army's No. 9, as light as they are) where the picture keeps more colour than
-		 * they were mixed for (Dress::ColourKept): the whole way with the sun at its lowest. The desert's pale coats are
+		 * toward the paint they stand for (the army's No. 9, as light as they are): two thirds of the way by day, more where
+		 * the picture keeps more colour than they were mixed for (Dress::ColourKept), all of it with the sun at its lowest. The desert's pale coats are
 		 * brought down to its sand there. Any other paint is let be. */
 		void CalmCoat(Lin& Paint, double Kept)
 		{
+			if (Kept <= 0.0) return;
+			// (the olive drab a good half of the way under any sun: its brown was laid on for the clean tanks of November. With the
+			// mud, the dust and the rain's runs of the worn skin over it, the Americans' tanks came out red brown)
+			const double Late = Clamp((Kept - CoatMixedFor) / (LandDay::ColourLow - CoatMixedFor), 0.0, 1.0);
+			const double Drabber = Late + (1.0 - Late) * 0.65;
+			for (const char* Hex : { "625024", "4D3F1C", "3B3015" })
+			{
+				const Lin Is = FromHex(Hex);
+				if (std::fabs(Paint.R - Is.R) + std::fabs(Paint.G - Is.G) + std::fabs(Paint.B - Is.B) > 1e-9) continue;
+				const auto Light = [](const Lin& Of) { return 0.2126 * Of.R + 0.7152 * Of.G + 0.0722 * Of.B; };
+				const Lin Drab = FromHex("4B4732");
+				Paint = Mix(Is, Drab * (Light(Is) / Light(Drab)), Drabber);
+				return;
+			}
 			if (Kept <= CoatMixedFor) return;
 			// (and the desert's two pale coats, the British light stone and the Germans' light brown of 1942: more than twice
 			// as light as the sand they stand on they came out as white cars. A third lighter than the sand, their own hue; and the
@@ -994,15 +1008,6 @@ namespace LandKit
 				const Lin Is = FromHex(Each[0]);
 				if (std::fabs(Paint.R - Is.R) + std::fabs(Paint.G - Is.G) + std::fabs(Paint.B - Is.B) > 1e-9) continue;
 				Paint = FromHex(Each[1]);
-				return;
-			}
-			for (const char* Hex : { "625024", "4D3F1C", "3B3015" })
-			{
-				const Lin Is = FromHex(Hex);
-				if (std::fabs(Paint.R - Is.R) + std::fabs(Paint.G - Is.G) + std::fabs(Paint.B - Is.B) > 1e-9) continue;
-				const auto Light = [](const Lin& Of) { return 0.2126 * Of.R + 0.7152 * Of.G + 0.0722 * Of.B; };
-				const Lin Drab = FromHex("4B4732");
-				Paint = Mix(Is, Drab * (Light(Is) / Light(Drab)), Clamp((Kept - CoatMixedFor) / (LandDay::ColourLow - CoatMixedFor), 0.0, 1.0));
 				return;
 			}
 		}

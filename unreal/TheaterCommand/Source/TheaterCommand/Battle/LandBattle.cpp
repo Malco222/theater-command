@@ -512,7 +512,7 @@ namespace LandParts
 		float Hour = static_cast<float>(Rec.Weather.Hour);
 		FParse::Value(FCommandLine::Get(), TEXT("TheaterLandHour="), Hour);
 		const double SunZ = SunWay(Rec.Weather.Lat, MonthOf(Rec.Date), FMath::Clamp(static_cast<double>(Hour), 5.0, 20.0)).GetSafeNormal().Z;
-		return LandDay::ColourKept(Middles, LandDay::ColourLow, LandDay::Evening(SunZ, bClosed ? 1.0 : FMath::SmoothStep(0.55, 0.85, Cover)));
+		return LandDay::ColourKept(Middles, Look.bSet ? Look.GradeLate : LandDay::ColourLow, LandDay::Evening(SunZ, bClosed ? 1.0 : FMath::SmoothStep(0.55, 0.85, Cover)));
 	}
 
 	/** A point's colour as M_LandFields takes it ("fieldrows": LandField's ThinPaint), how much of it is its own in the alpha. */
@@ -8681,6 +8681,12 @@ void ALandBattle::HideTheTable()
 		Asks.SkyShare = SkyShare;
 		const LandDay::Lamps Plain = LandDay::LampsOf(Asks);
 		Asks.bLow = LandParts::OnTrial("lowsun") || LandParts::OnTrial("hours");
+		if (State.IsValid() && State->Field)
+		{
+			// (straw and sand are gold by themselves: a dry land keeps less of its colour in the last light, LandScape's Air)
+			const LandScape::Air Own = LandScape::AirOf(LandScape::LookOf(State->Field->LookWord()), State->Field->SnowLying(), State->Rec.Weather.Lat, State->Rec.Weather.Lon, LandParts::MonthOf(State->Rec.Date), LandParts::TrialWords());
+			if (Own.bSet) Day.ColourLate = Own.GradeLate;
+		}
 		LandLook::Asked(TEXT("TheaterLandLowSun="), { &Asks.Open, &Asks.ShadeLow, &Asks.KelvinLow, &Day.ColourLate });
 		const LandDay::Lamps Lit = LandDay::LampsOf(Asks);
 		Day.Shade = Lit.Shade;

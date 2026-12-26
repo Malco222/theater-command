@@ -315,6 +315,7 @@ namespace LandScape
 			A.HazeDensity = 0.0055; // (pushed out from the set's 3,400 m to some 4,400 m on a clear day, so the escarpment's face reads at two kilometres: the art director's read, 18:30Z)
 			A.SkyDust = 1.15;
 			Grade(0.55, 0.66, 1.25, -0.6, 0.55, 1.02, 0.96);
+			A.GradeLate = 0.70;
 			// (as the dry steppe's, and from a low sun on: over bright sand the sky as the engine draws it was a slate grey lid,
 			// darker than the ground, at any hour)
 			A.SkyLift = 3.4;
@@ -424,6 +425,7 @@ namespace LandScape
 			A.HazeDensity = 0.0028;
 			A.SkyDust = 0.8;
 			Grade(0.50, 0.55, 1.35, -0.5, 0.55, 1.01, 0.99);
+			A.GradeLate = 0.62;
 			A.SkyLift = 3.2; // (the art director on 849c1bc1: Baghdad's zenith 50,59,74 under a sun 61 degrees up)
 			// (as the desert's, and from a low sun on: over straw at evening the gaps between the clouds were near black)
 			A.LiftFrom = 4.0;

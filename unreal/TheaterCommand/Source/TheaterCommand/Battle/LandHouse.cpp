@@ -1307,7 +1307,7 @@ namespace LandHouse
 				K.Dressed = Varied(Rgb(198, 190, 170), 0.97 + 0.06 * Unit(Mix(P.Key ^ 0x0D5)), 0.0);
 			}
 			K.Plaster = Rgb(170, 162, 146);
-			K.Roof = S.Roof == 1 ? Varied(Rgb(146, 84, 62), R.Range(0.92, 1.06), 0.0) : Varied(Rgb(80, 84, 94), R.Range(0.94, 1.06), 0.0);
+			K.Roof = S.Roof == 1 ? Varied(Rgb(134, 90, 70), R.Range(0.92, 1.06), 0.0) : Varied(Rgb(80, 84, 94), R.Range(0.94, 1.06), 0.0);
 			K.Deck = S.Roof == 1 ? Rgb(60, 42, 34) : Rgb(36, 38, 42);
 			K.Boards = Rgb(96, 80, 62);
 			static const Col Paints[5] = { Rgb(96, 110, 118), Rgb(92, 106, 88), Rgb(110, 72, 60), Rgb(166, 156, 134), Rgb(104, 114, 104) };

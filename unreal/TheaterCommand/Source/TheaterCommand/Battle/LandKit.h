@@ -352,8 +352,9 @@ namespace LandKit
 		bool bOpenHatches = false;
 		/** How much of the middle tones' colour this battle's picture keeps (LandDay::ColourKept). The Americans' olive drab
 		 * was mixed for a picture that keeps CoatMixedFor of it, with twice the colour wanted on the screen; where the
-		 * picture keeps more (a southern noon, a low sun) it read as rust. It goes back toward the paint itself by as much
-		 * as the picture keeps more. 0: not told, the coat as it was mixed. */
+		 * picture keeps more (a southern noon, a low sun) it read as rust, and under the worn skin's mud and dust it read as
+		 * rust by day too. It goes two thirds of the way back to the paint itself under any sun, and the rest by as much as
+		 * the picture keeps more (CalmCoat). 0: not told, the coat as it was mixed. */
 		double ColourKept = 0.0;
 		/** The country's own machines (release 2, the row "ownmachines"; Battle/NationKit.h): the paint and the mark of a
 		 * country that has no coat of the game's own (NationCoat) and no marking among MarkWorn's. The paint goes on a model
