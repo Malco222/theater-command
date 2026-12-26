@@ -443,6 +443,55 @@ namespace
 			for (const SeaNight::Beam& B : N.Beams()) bOnHidden = bOnHidden || B.Laying >= 1000 || B.Target >= 1000;
 			Check("a line the show does not draw: no beam laid on it at the end either", !bOnHidden, "none");
 		}
+		// Her own searchlights (Battle/ShipLamps, which the scene says as she is drawn): the beam stands on the lamp of the side
+		// she looks to, while every ship steams round in a circle; whom she lights is the same as from the place by her class.
+		{
+			Fleet Close;
+			Close.Gap = 3000.0;
+			SeaNight::Night Own, Old;
+			Own.Begin(239, NightLight());
+			Old.Begin(239, NightLight());
+			SeaNight::Frame F;
+			std::map<int, int> Hand;
+			int Beams = 0, OffLamp = 0, WrongSide = 0, OverBow = 0, Other = 0, OffHer = 0;
+			for (double T = 0.0; T <= 600.0; T += 1.0 / 30.0)
+			{
+				Close.Make(T, F);
+				for (SeaNight::ShipIn& S : F.Ships) S.Heading = std::fmod(90.0 + 3.0 * T, 360.0);
+				Old.Step(F);
+				for (SeaNight::ShipIn& S : F.Ships)
+				{
+					if (!Own.Burns(S.Key)) continue;
+					const double H = S.Heading * 3.14159265358979 / 180.0;
+					S.bOwnLamps = true;
+					for (int Side = 0; Side < 2; ++Side) S.OwnLamps[Side] = P3(S.At.X + 20.0 * std::sin(H) + (Side ? 4.0 : -4.0) * std::cos(H), S.At.Y + 20.0 * std::cos(H) - (Side ? 4.0 : -4.0) * std::sin(H), 21.0);
+				}
+				Own.Step(F);
+				Other += Own.Beams().size() == Old.Beams().size() ? 0 : 1;
+				for (size_t K = 0; K < Own.Beams().size() && K < Old.Beams().size(); ++K)
+				{
+					const SeaNight::Beam& B = Own.Beams()[K];
+					Other += B.Lighter == Old.Beams()[K].Lighter && B.Laying == Old.Beams()[K].Laying && B.What == Old.Beams()[K].What ? 0 : 1;
+					const SeaNight::ShipIn* Her = nullptr;
+					for (const SeaNight::ShipIn& S : F.Ships) Her = S.Key == B.Lighter ? &S : Her;
+					const double Off[2] = { Flat(B.From, Her->OwnLamps[0]), Flat(B.From, Her->OwnLamps[1]) };
+					const int Side = Off[0] < Off[1] ? 0 : 1;
+					++Beams;
+					OffLamp += Off[Side] < 1e-6 && B.From.Z == 21.0 ? 0 : 1;
+					const double Abeam = std::sin(std::atan2(B.To.X - B.From.X, B.To.Y - B.From.Y) - Her->Heading * 3.14159265358979 / 180.0);
+					WrongSide += std::fabs(Abeam) > 0.4 && (Abeam > 0.0) != (Side == 1) ? 1 : 0;
+					OffHer += B.What == SeaNight::Doing::Holding && B.Target >= 0 && B.To.Z <= 0.0 ? 1 : 0;
+					const auto Was = Hand.find(B.Lighter);
+					OverBow += Was != Hand.end() && Was->second != Side ? 1 : 0;
+					Hand[B.Lighter] = Side;
+				}
+			}
+			Check("her own searchlights: every beam stands on one, that of the side she looks to", Beams > 0 && OffLamp == 0 && WrongSide == 0 && OffHer == 0,
+				std::to_string(Beams) + " beam-frames, " + std::to_string(OffLamp) + " off her lamps, " + std::to_string(WrongSide) + " on her far side");
+			Check("her own searchlights: the beam goes over to her other side as she steams round, and never flickers between the two", OverBow > 0 && OverBow <= 20 * 10,
+				std::to_string(OverBow) + " times in ten rounds of twenty ships");
+			Check("her own searchlights: whom she lights, and when, is as before", Other == 0, std::to_string(Other) + " frames differ");
+		}
 		// Broken in two: her own lights are out with her dynamos, and the enemy's may stay on her as she goes down.
 		{
 			Fleet Torn;

@@ -23,6 +23,7 @@ namespace SeaNight
 		 * bearing (radians, 3 to 8 degrees, either way), onto her over SwingS seconds. [EST: lights were trained by their
 		 * director before the shutter opened, so the search is short.] */
 		constexpr double ShutterS = 0.4, DouseS = 0.6, SwingS = 2.5;
+		constexpr double HandOver = 0.17; // (her beam goes over to her other side's lamp once it is 10 degrees past her middle line)
 		constexpr double SwingLeast = 3.0 * Deg, SwingMost = 8.0 * Deg;
 		/** Fleet: held 25 to 60 s, then doused; not lit again for 90 to 180 s (period practice: lights were unmasked
 		 * briefly, because a lit ship drew the enemy's fire: Cape Esperance, 11 October 1942, [P] Boise's searchlights
@@ -249,6 +250,7 @@ namespace SeaNight
 			In.bStruck = S.Doing == SeaShow::Fate::Sinking || S.Doing == SeaShow::Fate::Limping || S.bBurning;
 			In.Aim = S.Aim;
 			In.FiredAt = S.FiredAt;
+			In.bOwnLamps = false;
 		}
 		const std::map<int, SeaShow::Piece>& Pieces = Show.Pieces();
 		Out.Pieces.resize(Pieces.size());
@@ -325,6 +327,12 @@ namespace SeaNight
 		bShareGiven = true;
 		DayShare = Clamp(InShare, 0.0, 1.0);
 		bNight = IsNight(Sky, DayShare);
+	}
+
+	bool Night::Burns(int Key) const
+	{
+		const auto Found = Lighters.find(Key);
+		return Found != Lighters.end() && Found->second.bLit;
 	}
 
 	void Night::Reset()
@@ -721,6 +729,15 @@ namespace SeaNight
 			B.What = Me.What;
 			B.bSweep = Me.bSweep;
 			B.From = LampAt(L, Row);
+			if (L.bOwnLamps)
+			{
+				// (the lamp on the side she looks to, which changes only once the beam is well over her bow or her stern)
+				const ShipIn* Lit = Me.What == Doing::Searching || Me.What == Doing::Holding ? Ix.Find(Me.Target) : nullptr;
+				const double Way = Me.bSweep ? Me.SwingFrom : Lit ? BearingOf(L.At, Lit->At) : Me.LostBearing;
+				const double Abeam = std::sin(Way - L.Heading * Deg);
+				if (Me.Hand < 0 || std::fabs(Abeam) > HandOver) Me.Hand = Abeam < 0.0 ? 0 : 1;
+				B.From = L.OwnLamps[Me.Hand];
+			}
 			B.MirrorM = Row.MirrorM;
 			B.Spread = Row.Spread;
 			B.Candela = Row.Candela;
