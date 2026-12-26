@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 8ae8f193a 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 1928a5498 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -55888,8 +55888,8 @@
     groundAsk: 2,
     most: 2,
     memory: 12,
-    _letters: "Allies write too: none sooner than 'gap' months after the last letter, 'chance' a month after that, and a letter waits 'wait' months for its answer. A favor he owes is called in for something worth 1 to the ally; in its last 'settle' months for anything worth 'least'.",
-    letters: { gap: 4, chance: 0.35, wait: 1, least: 0.25, settle: 3 },
+    _letters: "Allies write too: none sooner than 'gap' months after the last letter, 'chance' a month after that, and a letter waits 'wait' months for its answer. A favor he owes is called in for something worth 1 to the ally; in its last 'settle' months for anything worth 'least'; and for no more of a good than is worth 'fair' to it (a favor itself weighs 'favor' on its scale; with 2 an amount one step smaller is still worth 1), nor for more a month than it sent him for the favor where it sent goods.",
+    letters: { gap: 4, chance: 0.35, wait: 1, least: 0.25, settle: 3, fair: 2 },
     _meeting: "A war meeting costs political capital and is held once in 'every' months at the most; 'seats' allies sit at it; each can be pressed 'press' times.",
     meeting: { pc: 10, every: 6, seats: 2, press: 2 },
     _table: "At the table: how an ally judges a plan ('relief' and 'home' of what it does for it, 'rival' of the plan it came with, 'own' for its own), what an argument moves ('force': nothing, a little, a lot), and what the talk then counts for in the bargain.",
@@ -79420,7 +79420,8 @@
     const turn2 = g2.turn + 1;
     for (const nat of owed ? [owed.to] : alliesOf(g2).slice(0, 3).sort((a, b) => monthly(g2, a, g2.turn, "pen") - monthly(g2, b, g2.turn, "pen"))) {
       if (!allied(g2, me, nat) || !owed && openPledges(g2, nat).length) continue;
-      const asks2 = wantsOfYou(g2, nat, !!owed && owed.last - g2.turn <= L3.settle);
+      const sent = owed ? Math.max(0, ...B3.pledges.filter((x) => x.deal === owed.deal && x.by === owed.to && x.kind === "goods").map((x) => x.amt ?? 0)) : 0;
+      const asks2 = wantsOfYou(g2, nat, !!owed && owed.last - g2.turn <= L3.settle, owed ? { fair: L3.fair, amt: sent || void 0 } : void 0);
       for (const ask of asks2) {
         if (owed) {
           put3(g2, { id: B3.next++, nat, turn: turn2, until: turn2 + L3.wait, asks: [ask], gives: [], due: 1 });
@@ -79439,10 +79440,11 @@
     B3.wrote = g2.turn;
     headline(g2, "info", `${Name2(g2, l.nat)} writes to you: "${letterWords(g2, l)}" Answer it under DIPLOMACY.`, l.nat, l.asks[0].at, { head: `A letter from ${The2(g2, l.nat)}` });
   }
-  function wantsOfYou(g2, nat, least = false) {
+  function wantsOfYou(g2, nat, least = false, favor) {
     const me = g2.human, out = [];
     for (const good of ["pp", "oil", "sup"]) {
-      const most = canSend2(g2, me, good), amt = [10, 5, 3, 2, 1].find((a) => a <= most);
+      const most = canSend2(g2, me, good), sizes = [10, 5, 3, 2, 1].filter((a) => a <= most && a <= (favor?.amt ?? a));
+      const amt = !favor ? sizes[0] : sizes.find((a) => goodsWorth(g2, nat, good, a, M2.goods.months) <= favor.fair) ?? sizes[sizes.length - 1];
       if (!amt || !wayOpen(g2, me, nat)) continue;
       const x = { kind: "goods", good, amt, months: M2.goods.months };
       out.push({ x, v: offered(g2, nat, x).v });
@@ -79529,7 +79531,7 @@
       return `You agree. ${Name2(g2, l.nat)} counts on you.`;
     }
     const w = weigh3(g2, l.nat, l.gives, l.asks);
-    if (w.stop || w.sum < -1) return `${Name2(g2, l.nat)} has thought better of it. ${w.stop ?? ""}`.trim();
+    if (w.stop || w.sum < -1) return `${Name2(g2, l.nat)} has thought better of it. ${w.stop ? `It says: "${w.stop}"` : "Too much has changed since it wrote."}`;
     const deal3 = B3.next++, R3 = readingOf(g2, l.nat);
     for (const x of l.gives) {
       const v = write(g2, l.nat, me, deal3, x);
@@ -119508,7 +119510,8 @@
         name: bare2(g2, l.nat),
         text: letterWords(g2, l),
         // (An ally that calls on a player who has gone quiet: a yes is a promise like any other; a no is remembered, and so is no answer at all. allycalls.ts.)
-        buttons: l.call ? [btn2("COUNT ON ME", `table:letter:${l.id}:1`, yes("You give your word. Keep it, and the whole alliance hears of it.")), btn2("NOT NOW", `table:letter:${l.id}:0`, l.call >= NAME2.calls.danger * 100 ? "It is in danger, and will remember that you said no. Saying nothing at all is worse." : "It will manage. Saying nothing at all is worse.")] : [btn2("AGREE", `table:letter:${l.id}:1`, yes(l.due ? "You pay back the favor." : "You shake hands on it.")), btn2("TURN DOWN", `table:letter:${l.id}:0`, l.due ? "You owe it this. Turning it down breaks your word." : "It bears no grudge.")]
+        // (A favor called in: the yes is a promise too, and his word is kept when he has done it. The button read "You pay back the favor.")
+        buttons: l.call ? [btn2("COUNT ON ME", `table:letter:${l.id}:1`, yes("You give your word. Keep it, and the whole alliance hears of it.")), btn2("NOT NOW", `table:letter:${l.id}:0`, l.call >= NAME2.calls.danger * 100 ? "It is in danger, and will remember that you said no. Saying nothing at all is worse." : "It will manage. Saying nothing at all is worse.")] : [btn2("AGREE", `table:letter:${l.id}:1`, yes(l.due ? "You give your word for it. The favor is paid when you have done it." : "You shake hands on it.")), btn2("TURN DOWN", `table:letter:${l.id}:0`, l.due ? "You owe it this. Turning it down breaks your word." : "It bears no grudge.")]
       };
     });
   }
