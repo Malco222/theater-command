@@ -1533,7 +1533,7 @@ namespace LandFieldPicture
 				for (int C = 0; C < 3; ++C) L.SkyTint[C] = Own.SkyTint[C];
 			}
 			if (Day.bLow) L.Colour = LandDay::ColourKept(L.Colour, Own.bSet ? std::min(Colour, Own.GradeLate) : Colour, LandDay::Evening(Day.SunZ, Day.Overcast));
-			L.FogTimes = std::max(1.0, Sk.HazeTimes) * (Own.bSet ? Own.HazeDensity / 0.0069 : 1.0);
+			L.FogTimes = std::max(1.0, Sk.HazeTimes) * (Own.bSet ? Own.HazeDensity / 0.0069 : 1.0) * G.HazeShare();
 			L.Exposure = 0.82; // (the haze's strengths are told against this: they stand as they are)
 			L.Soft = Day.Overcast;
 			L.Cover = Sk.Cover;

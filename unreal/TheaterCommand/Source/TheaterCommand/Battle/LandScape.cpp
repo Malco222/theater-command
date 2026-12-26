@@ -483,6 +483,14 @@ namespace LandScape
 			A.Contrast = Lerp(A.Contrast, 1.30, K);
 			A.Stops = Lerp(A.Stops, -0.7, K);
 			A.Toe = Lerp(A.Toe, 0.55, K);
+			// (and its sky from a low sun on, as the desert's: snow is as bright a ground as sand, a winter sun hardly climbs over
+			// 25 degrees where it lies, and winter has clear days since 26 December)
+			A.SkyLift = Lerp(A.SkyLift, 3.0, K);
+			A.LiftFrom = Lerp(A.LiftFrom, 4.0, K);
+			A.LiftWhole = Lerp(A.LiftWhole, 34.0, K);
+			A.SkyTint[0] = Lerp(A.SkyTint[0], 0.84, K);
+			A.SkyTint[1] = Lerp(A.SkyTint[1], 0.98, K);
+			A.SkyTint[2] = Lerp(A.SkyTint[2], 1.20, K);
 		}
 		// (the farm belt's winter air dry and clear: the windbreaks and the elevator carry over the snow)
 		if (L == Look::America) A.HazeDensity = std::min(A.HazeDensity, 0.0072);

@@ -362,6 +362,9 @@ namespace LandScape
 		/** How high the long low hills on its skyline stand at first, metres (on trial, "farhills"): 0 none, its country flat to
 		 * the sky or with hills of its own. Twice this at the ring's end. */
 		virtual double FarHills() const { return 0.0; }
+		/** How much readier a place beyond the field is for a wood than the open country (added to the noise WoodsEdge is
+		 * held against): a mountain's slopes wooded, nothing over its tree line (LandRange.h). */
+		virtual double WoodsLean(double /*X*/, double /*Y*/) const { return 0.0; }
 		/** The land beyond the field (kilometres out under the haze), about MeanZ. */
 		virtual double Rolling(double X, double Y, double MeanZ) const;
 		/** How deep a road's floor runs below the land, and its half width (a village's wider). */
