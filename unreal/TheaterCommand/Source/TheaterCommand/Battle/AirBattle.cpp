@@ -1500,7 +1500,7 @@ bool AAirBattle::BeginReplay(const FString& Key)
 	S.Desk.Begin(S.Board, S.Recording.Views.front().Head.Me);
 	PilotRows(S); // (the fighter pilots' rows, read once as the battle begins)
 	RadioRead(S, S.Recording.Seed ? S.Recording.Seed : 238); // (the crew radio's row, read once as the battle begins; off, nothing)
-	S.Card = S.Desk.CardOf(S.Recording.Card);
+	S.Card = S.Desk.CardOf(S.Recording.Card, &S.Recording.Views.front());
 	S.BattleT = S.Recording.Views.front().Head.T;
 	return Open(Key);
 }

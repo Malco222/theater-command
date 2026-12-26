@@ -123,7 +123,7 @@ int main(int Argc, char** Argv)
 	const std::string Me = Asked.count("me") ? Asked["me"] : S.Recording.Views.front().Head.Me;
 	S.Desk.SetDefendRead(Me == "def");
 	S.Desk.Begin(S.Board, Me);
-	S.Card = S.Desk.CardOf(S.Recording.Card);
+	S.Card = S.Desk.CardOf(S.Recording.Card, &S.Recording.Views.front());
 	S.bFollowKeep = S.bLockOn = true;
 	S.bFirstOrders = FLandLive::RuleNow(TEXT("flyFirstOrders"));
 

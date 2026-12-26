@@ -195,15 +195,20 @@ namespace HullWash
 				const float Line = std::clamp(0.14f * std::fabs(Rises) + 0.70f * Fresh + 0.22f * Own + Laps, 0.0f, 0.85f) * (0.12f + 1.15f * Ease(0.22f, 0.80f, Stray(Flow / Patch, static_cast<uint32_t>(27 + Hand)))) * (0.55f + 0.5f * Rag);
 				// (the wave she makes herself tumbles along her: its top is never a clean line on her plates, but tongues that leap and fall)
 				const float Leaps = Ease(0.35f, 1.8f, Own) * std::max(Tongues - 0.30f, 0.0f) * (0.5f + 0.5f * Rag);
-				const float Sea = std::min(Low + Own, Edge), Threw = (Read(Climbs) + 0.55f * Line) * Rag + 1.1f * Leaps, Top = std::min(Sea + Threw, Edge), Wet = std::min(std::max(Read(From.Wet) - 0.3f * Rag, Top), Edge);
+				const float Sea = std::min(Low + Own * (0.45f + 0.65f * Rag), Edge), Threw = (Read(Climbs) + 0.55f * Line) * Rag + 1.1f * Leaps, Top = std::min(Sea + Threw, Edge), Wet = std::min(std::max(Read(From.Wet) - 0.3f * Rag, Top), Edge);
 				const float Tall = Top - Sea, Thrown = Ease(0.04f, 0.45f, Tall) * std::min(std::max({ White * 1.15f, 1.05f * Line, Ease(0.02f, 0.35f, Leaps) }), 1.0f);
 				const float Drips = std::clamp((Wet - Sea) * 0.55f, 0.0f, 1.0f);
-				const float High[Rows] = { Low - 0.8f, 0.5f * (Low + Sea) - 0.05f, Sea + 0.12f + 0.30f * Tall, Sea + 0.22f + 0.62f * Tall, Sea + 0.30f + 0.92f * Tall, Sea + 0.42f + 1.16f * Tall, std::max(Wet, Sea + 0.6f + 1.2f * Tall), std::max(Wet, Sea + 0.6f + 1.2f * Tall) + 0.5f };
+				// (by the level sea its foot is torn too, and falls into the foam that lies there: drawn on down through that, it ended in
+				// a straight line before it. A sea with waves of its own hides that foot)
+				const float Level = Of.bLevel ? 1.0f : 0.0f;
+				const float High[Rows] = { Low - 0.8f + 0.45f * Level, 0.5f * (Low + Sea) - 0.05f + 0.10f * Level, Sea + 0.12f + 0.30f * Tall, Sea + 0.22f + 0.62f * Tall, Sea + 0.30f + 0.92f * Tall, Sea + 0.42f + 1.16f * Tall, std::max(Wet, Sea + 0.6f + 1.2f * Tall), std::max(Wet, Sea + 0.6f + 1.2f * Tall) + 0.5f };
+				// (and where nothing is thrown there is lace all along her as she goes, never clear water like a pane of glass before her plates)
+				const float Frets = std::min(10.0f * Laps * (0.30f + 0.55f * Rag) * (0.40f + 0.95f * Stray(Flow / (1.6f * Rags) + 0.10f * Aged, static_cast<uint32_t>(57 + Hand))) + 0.55f * Ease(0.05f, 0.7f, Own) * (0.55f + 0.6f * Rag), 1.0f);
 				// (the higher it is thrown the thinner it is up there: a veil with holes in it, not a white wall)
 				const float Thins = 1.0f - 0.42f * Ease(0.8f, 4.5f, Tall);
-				const float Whites[Rows] = { 0.6f * Line, std::max(std::min(Line, 1.0f), 0.72f * Thrown), std::max(0.75f * Line, 0.78f * Thrown), 0.82f * Thins * Thrown, 0.70f * Thins * Thins * Thrown, 0.0f, 0.0f, 0.0f };
+				const float Whites[Rows] = { std::max(0.6f * Line, 0.50f * Frets) * (1.0f - Level), std::max({ std::min(Line, 1.0f), 0.80f * Thrown, 0.62f * Frets }), std::max({ 0.75f * Line, 0.76f * Thrown, 0.55f * Frets }), std::max(0.62f * Thins * Thrown, 0.28f * Frets), 0.42f * Thins * Thrown, 0.0f, 0.0f, 0.0f };
 				const float Runs[Rows] = { 0.0f, 0.5f * Drips, 0.75f * Drips, 0.85f * Drips, 0.85f * Drips, 0.75f * Drips, 0.35f * Drips, 0.0f };
-				const float Films[Rows] = { 0.6f, 0.6f, 0.30f + 0.35f * Thrown, 0.55f * Thrown, 0.30f * Thrown, 0.0f, 0.0f, 0.0f };
+				const float Films[Rows] = { 0.35f * (1.0f - Level), 0.30f * (1.0f - Level), 0.12f + 0.45f * Thrown, 0.55f * Thrown, 0.30f * Thrown, 0.0f, 0.0f, 0.0f };
 				for (int R = 0; R < Rows; ++R)
 				{
 					Point& P = Out.Points[static_cast<size_t>((Hand * Columns + C) * Rows + R)];

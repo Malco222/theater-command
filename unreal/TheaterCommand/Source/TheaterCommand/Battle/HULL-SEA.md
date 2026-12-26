@@ -67,6 +67,11 @@ puts it into one.
   reaches no deeper, on a battleship as on a destroyer, and under it she is red.
 - Her own bow wave must not end in a clean line on her plates (`Leaps` in `HullWash::Lay`).
 - On the level sea the sheet starts at the sea that is drawn, not at the wave she rides, or it hangs in the air.
+- Judge the sheet on a dark ship's shaded side, not on a pale one in the sun. There a smooth edge of mist or of clear water shows as a
+  pane of frosted glass, the foam's cells as cracked ice, and the sky's mirror as gray fog. So all of it ends in rags, what is thrown up
+  is drawn in upright threads (the lace picture's streaks, turned), and water seen this steeply mirrors little.
+- On the level sea the sheet's foot has to end before the drawn sea (`Level`): it shows through the foam that lies there, which hides
+  nothing, and would end in a straight line. On the new sea the waves hide the foot, and it has to go on down behind them.
 - A ship at rest and a ship in a turn both need the wash to fade past her stem and her stern, or it ends in a step in the sea.
 
 ## Checks
