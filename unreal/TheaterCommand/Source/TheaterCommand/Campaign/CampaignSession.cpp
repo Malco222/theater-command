@@ -1843,6 +1843,7 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetBoolField(TEXT("coastheld"), Out.bCoastHeld); // (release 2, coastheld.ts: the conquered coast is watched)
 	Object->TryGetBoolField(TEXT("warmeeting"), Out.bWarMeeting); // (release 2, meeting.ts: war meetings and messages to allies)
 	Object->TryGetBoolField(TEXT("joinwar"), Out.bJoinWar); // (release 2, joinwar.ts: asking an ally to join a war)
+	Object->TryGetBoolField(TEXT("goodname"), Out.bGoodName); // (release 2, goodname.ts: countries remember what the player did)
 	Object->TryGetBoolField(TEXT("secondfront"), Out.bSecondFront); // (release 2, secondfront.ts: the second front comes when the map says so)
 	Object->TryGetBoolField(TEXT("ownarmy"), Out.bOwnArmy); // (release 2, ownarmy.ts: an offensive needs an army of its own)
 	Object->TryGetBoolField(TEXT("hitback"), Out.bHitBack); // (release 2, hitback.ts: armies under attack hit back)
@@ -1853,6 +1854,7 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetBoolField(TEXT("isleguard"), Out.bIsleGuard); // (release 2, isleguard.ts: island countries guard their home)
 	Object->TryGetBoolField(TEXT("nextwar"), Out.bNextWar); // (release 2, nextwar.ts: armies sail on to the next war)
 	Object->TryGetBoolField(TEXT("fleetfront"), Out.bFleetFront); // (release 2, fleetfront.ts: fleets go back to the front)
+	Object->TryGetBoolField(TEXT("wayover"), Out.bWayOver); // (release 2, wayover.ts: the way to an enemy overseas)
 	Object->TryGetBoolField(TEXT("islekeep"), Out.bIsleKeep); // (release 2, islekeep.ts: taken islands keep a guard)
 	Out.OrdersArrows.Reset();
 	Out.OrdersStamp = 0;
@@ -7273,7 +7275,7 @@ bool FCampaignSession::Declare(const FString& Nation, FString* Said)
 	return bOk;
 }
 
-bool FCampaignSession::CancelOrder(int32 OrderId)
+bool FCampaignSession::CancelOrder(int32 OrderId, FString* Said)
 {
 	TSharedPtr<FJsonObject> Object;
 	if (!CallRules(TEXT("cancel"), FString::Printf(TEXT("[%d]"), OrderId), Object))
@@ -7282,6 +7284,10 @@ bool FCampaignSession::CancelOrder(int32 OrderId)
 	}
 	bool bOk = false;
 	Object->TryGetBoolField(TEXT("ok"), bOk);
+	if (Said)
+	{
+		Object->TryGetStringField(TEXT("note"), *Said); // (release 2, wish.ts) what comes off with it, and what his staff no longer works toward
+	}
 	TakeView(Object);
 	return bOk;
 }

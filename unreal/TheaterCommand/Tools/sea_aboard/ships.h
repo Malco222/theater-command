@@ -7,6 +7,7 @@
 #include "Battle/LandJson.h"
 #include "Battle/SeaAboard.h"
 #include "Battle/ShipFineCore.h"
+#include "Battle/ShipTurrets.h"
 
 #include <zlib.h>
 
@@ -23,6 +24,14 @@
 
 namespace AboardBench
 {
+	/** One of her turrets: where it turns, how far, and its muzzles as it lies stowed (her own frame, metres). */
+	struct BigGun
+	{
+		FreeEye::Vec Pivot;
+		ShipTurrets::Mount Turns;
+		std::vector<FreeEye::Vec> Muzzles;
+	};
+
 	struct Hull
 	{
 		std::string Name;
@@ -31,6 +40,7 @@ namespace AboardBench
 		ShipCrew::Plan Men;
 		std::vector<ShipGunPlaces::Place> Guns;
 		ShipGunMounts::File Mounts; // those of them that turn; empty for a ship without a measured file
+		std::vector<BigGun> Turrets;
 	};
 
 	inline std::string Text(const std::string& Path)
@@ -76,8 +86,33 @@ namespace AboardBench
 			P.N = std::atoi(Called.Text.c_str() + 3);
 			Out.Guns.push_back(P);
 		}
+		const auto Place = [](const LandJson::Json& At) { return FreeEye::Vec{ At.Items.at(0).Num(), At.Items.at(1).Num(), At.Items.at(2).Num() }; };
+		for (const LandJson::Json& One : Told["turrets"].Items)
+		{
+			BigGun Gun;
+			Gun.Pivot = Place(One["pivot"]);
+			Gun.Turns = { One["rest"].Num(), One["limits"].Items.at(0).Num(), One["limits"].Items.at(1).Num() };
+			for (const LandJson::Json& Muzzle : One["muzzles"].Items) Gun.Muzzles.push_back(Place(Muzzle));
+			Out.Turrets.push_back(Gun);
+		}
 		ShipGunMounts::Read(Text(Ships + "/Mounts/" + Name + ".json"), Out.Mounts);
 		return ShipCrew::ReadPlan(Text(Ships + "/Crew/" + Name + ".json"), Out.Decks, Out.Men, Why);
+	}
+
+	/** The barrels of her turrets, all laid on what lies at Bearing off her bow (degrees, clockwise), as far as each can turn;
+	 * bAim: whether her guns are laid on anything (else they lie stowed). */
+	inline void Barrels(const Hull& Her, double Bearing, bool bAim, std::vector<SeaSoak::Barrel>& Out)
+	{
+		for (const BigGun& Gun : Her.Turrets)
+		{
+			bool bBears = false;
+			const double Off = (bAim ? ShipTurrets::WantOf(Gun.Turns, Bearing, 0.0, bBears) : 0.0) * 3.14159265 / 180.0, Way = Off + Gun.Turns.Rest * 3.14159265 / 180.0;
+			for (const FreeEye::Vec& Muzzle : Gun.Muzzles)
+			{
+				const FreeEye::Vec Is = Muzzle - Gun.Pivot;
+				Out.push_back({ Gun.Pivot + FreeEye::Vec{ Is.X * std::cos(Off) - Is.Y * std::sin(Off), Is.X * std::sin(Off) + Is.Y * std::cos(Off), Is.Z }, { std::cos(Way), std::sin(Way), 0.0 }, std::clamp(0.055 * Her.Long, 4.0, 16.0) });
+			}
+		}
 	}
 
 	/** The hull a ship of a battle is drawn with, read once. Null: none of the finer ones. */

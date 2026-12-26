@@ -110,10 +110,10 @@ namespace
 		// The film's button passed by.
 		Ledger Asked;
 		Asked.FilmAsked();
-		Says(Tip(Raid(3), Asked), "None of your 3 fighter squadrons struck from above, where a dive hits half as hard again. Press U in the opening film, and they climb first.", "the film's button, no dive");
+		Says(Tip(Raid(3), Asked), "None of your 3 fighter squadrons struck from above, where a dive hits 50% harder. Press U in the opening film, and they climb first.", "the film's button, no dive");
 		Asked.Told("air:bounce", 0, 2);
 		Asked.Told("air:bounce", 0, 2);
-		Says(Tip(Raid(3), Asked), "Only 1 of your 3 fighter squadrons struck from above, where a dive hits half as hard again. Press U in the opening film, and they climb first.", "one squadron's dives");
+		Says(Tip(Raid(3), Asked), "Only 1 of your 3 fighter squadrons struck from above, where a dive hits 50% harder. Press U in the opening film, and they climb first.", "one squadron's dives");
 		Ledger Under;
 		Under.FilmAsked();
 		Under.Told("air:bounce", 0, 11);

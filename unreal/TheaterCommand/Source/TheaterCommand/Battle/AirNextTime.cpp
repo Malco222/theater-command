@@ -202,7 +202,7 @@ namespace AirNextTime
 			if (const int Divers = Book.Divers(Of.Side); Divers < All)
 			{
 				return (Divers == 0 ? "None" : "Only " + std::to_string(Divers)) + std::string(" of your ") + (All == 1 ? "fighters" : std::to_string(All) + " fighter squadrons")
-					+ " struck from above, where a dive hits half as hard again. Press U in the opening film, and they climb first.";
+					+ " struck from above, where a dive hits 50% harder. Press U in the opening film, and they climb first.";
 			}
 		}
 		if (Of.Side == 1 && Of.TheirBombers > 0 && Book.SentAt(Of.Fighters) == 0)

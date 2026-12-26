@@ -541,6 +541,11 @@ private:
 	double BeganAt = -1.0;
 	/** Whether the gong that calls the crews to their stations is due. */
 	bool GongDue() const { return bSeaOpening ? BeganAt >= 0.0 && RealT >= BeganAt + 1.0 : RealT >= 1.0; }
+	/** And the sea itself filmed (25 December: "Make the water missed shots dramatic", "Make the waves dynamic hitting the hull";
+	 * -TheaterSeaDrench=1, only with GrandBody; Battle/SEA-GRAND.md, "Water over the bow"): low off a bow as it goes into a sea
+	 * (with -TheaterSeaSpray=1), and on a deck as the water of a near miss comes down on it (with -TheaterSeaFling=1 and
+	 * FilmMen). Off: neither shot. */
+	bool bSeaDrench = false;
 	/** (bDeckCrew.) The ships whose crews have been told to leave them, and when that was last looked at. */
 	TSet<int32> CrewsLeaving;
 	double CrewsToldAt = -1.0;
@@ -846,6 +851,9 @@ private:
 	void PlayEffects(bool bSkip);
 	/** (bDeckCrew.) Each ship whose men leave her has her crew told, once, and the show which side they gather at. */
 	void TellCrews();
+	/** (bSeaDrench and bDeckCrew.) The column of a shell that missed goes up on the board at (X, Y), a row of SeaSplashRows: the men
+	 * of the ships its water comes down on hunch under it. */
+	void SplashCrews(const char* Row, double X, double Y);
 	/** (bDeckCrew.) The show's men who go over the side now begin where one of her crew stood: MenJoined is filled with them
 	 * all, and those moved, only while there are any on their way (as DrawWrecks joins a struck boat's hands to them). And each
 	 * who goes into the water throws up a splash (with the filmed columns: the row man_over of battle-fx-crew.json). */

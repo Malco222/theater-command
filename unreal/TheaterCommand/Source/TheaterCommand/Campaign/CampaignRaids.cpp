@@ -66,6 +66,33 @@ bool ACampaignMapActor::TrueRaidAsked()
 	return Said >= 0 ? Said != 0 : CVarTrueRaid.GetValueOnGameThread() != 0;
 }
 
+bool ACampaignMapActor::MeetersField(const FSortie& Sortie, const FVector2D& Aimed, FVector2D& OutField) const
+{
+	int32 From = Data.Regions.IsValidIndex(Sortie.MeetFrom) ? Sortie.MeetFrom : INDEX_NONE;
+	if (From == INDEX_NONE && !Data.Regions.IsValidIndex(Sortie.Region))
+	{
+		return false;
+	}
+	if (From == INDEX_NONE && !AirfieldSpots.Contains(Sortie.Region))
+	{
+		// (no farther than a fighter would come from in the time the raid gives it: a short hop on the map)
+		double Best = FMath::Square(150.0);
+		for (const TPair<int32, FVector2D>& Field : AirfieldSpots)
+		{
+			const double Off = FVector2D::DistSquared(FVector2D(OverSeam() ? NearX(Field.Value.X, Aimed.X) : Field.Value.X, Field.Value.Y), Aimed);
+			if (Off < Best && (!CampHolders.IsValidIndex(Field.Key) || CampHolders[Field.Key] == Sortie.Meet))
+			{
+				Best = Off;
+				From = Field.Key;
+			}
+		}
+	}
+	// (AirfieldSpot of a town that has none: the open ground beside it where one would be laid)
+	OutField = AirfieldSpot(From == INDEX_NONE ? Sortie.Region : From);
+	OutField.X = OverSeam() ? NearX(OutField.X, Aimed.X) : OutField.X;
+	return true;
+}
+
 void ACampaignMapActor::BeginTrueRaid(FFlight& Flight)
 {
 	const FSortie& Sortie = Flight.Sortie;
@@ -134,14 +161,13 @@ void ACampaignMapActor::BeginTrueRaid(FFlight& Flight)
 		Raid.Course = FVector::ForwardVector;
 	}
 	Raid.Abeam = FVector(-Raid.Course.Y, Raid.Course.X, 0.0);
-	// The fighters that meet them rise from their own field where that is known, and from under the raid where it is not.
+	// The fighters that meet them take off from an airfield and land on it again; from under the raid only over the open sea.
 	Ask.Rise = RaidShape::FSpot{ Ask.Leg, 0.0, 1.0 };
-	if (Data.Regions.IsValidIndex(Sortie.MeetFrom))
+	FVector2D Theirs;
+	if (MeetersField(Sortie, AimedOn, Theirs))
 	{
-		const FVector2D Theirs = AirfieldSpot(Sortie.MeetFrom);
-		const FVector2D Under = WorldToMap(Aim);
-		const FVector Off = SurfacePoint(OverSeam() ? NearX(Theirs.X, Under.X) : Theirs.X, Theirs.Y, 0.3) - Field0;
-		Ask.Rise = RaidShape::FSpot{ FVector::DotProduct(Off, Raid.Course) / U, FVector::DotProduct(Off, Raid.Abeam) / U, 1.0 };
+		const FVector Off = SurfacePoint(Theirs.X, Theirs.Y, 0.3) - Field0;
+		Ask.Rise = RaidShape::FSpot{ FVector::DotProduct(Off, Raid.Course) / U, FVector::DotProduct(Off, Raid.Abeam) / U, 0.25 };
 		Ask.bRiseFar = true;
 	}
 	Raid.Plan = RaidShape::Plan(Ask);

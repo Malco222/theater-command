@@ -5298,7 +5298,7 @@ with what they send (nothing of it is in any recording today, so every golden st
    Tests: air_crash_film_test, and the scene's side from its source. Look for: her near shape before they meet and her torn one after, the torn part drifting off in the picture. Wrong: the eye swinging fast, the one who falls shown only as he
    hits her, a wing across the lens, the camera staying with an empty sky.
 210. **The camera looks into the fight** (release 2, 26 December 2026; the owner: "i want the air battles to be grand and epic feeling", "make it more realistic, and dramatic battles"; the row "flyFightView", "The camera looks into the
-   fight", OFF until his card).
+   fight", on for the update after 26 December's, switched on for him overnight on his "Don't wait on me for a yes"; he may drop it).
    Picking a fighter squadron holds the camera close behind one of its aircraft, looking wherever she is flying: on the Mac's own pictures of 25 December two fighters and empty cloud, with hundreds of aircraft in the air. With the row on
    the camera goes round her to the side with the most of the battle behind her (Battle/AirView, AirBattleView.cpp): every aircraft and ship in the picture counts by how large it would be there, the sun in the picture takes a little off, and
    going far round costs a little. It starts there at a cut, then drifts with what it looks at (3 degrees a second at the most) and goes round (9 at the most) only where another side has shown 1.6 times as much for 4 seconds, not again for
@@ -5309,7 +5309,7 @@ with what they send (nothing of it is in any recording today, so every golden st
    Measured over thirteen recorded raids, a fighter squadron followed from start to end: the middle count of aircraft twelve pixels or larger in the picture went from 2 to 10 over Bremen, 4 to 25 in a raid of a hundred, 8 to 42 over London; the share
    of the time with two or fewer from 70 % to 20 % and mostly under 11 %. Strikes on ships as before (the ships fill the picture already). Nought to five times round a battle.
    Tests: air_view_test. Look for: bombers and other fighters behind her within a second of picking her. Wrong: the camera swinging fast or back and forth, coming round after he has moved it himself, the sun straight in the lens.
-211. **Rough air** (release 2, 26 December 2026; the owner: "make it more realistic, and dramatic battles"; the row "flyRoughAir", "Rough air and close bursts rock the planes", OFF until his card).
+211. **Rough air** (release 2, 26 December 2026; the owner: "make it more realistic, and dramatic battles"; the row "flyRoughAir", "Rough air and close bursts rock the planes", on for the update after 26 December's, switched on for him overnight on his "Don't wait on me for a yes"; he may drop it).
    The core flies each aircraft along a clean line, and a heavy shell bursting thirty metres off a wing left her as level as on rails. With the row on something is laid over her where she is DRAWN (Battle/AirRough, AirBattleRough.cpp):
    - **the gusts**: swells of rising and sinking air, 78 to 940 m from crest to crest, that stand in the sky while the aircraft fly through them. So one lifts, and the one 240 m behind her lifts where she did, a second or two later: it runs back
      through a formation as a gust does through corn. A bomber is lifted or sunk half a metre in the middle and a metre now and then, and rolled up to two or three degrees; a fighter half of it; a little more about the clouds' tops than high over them;

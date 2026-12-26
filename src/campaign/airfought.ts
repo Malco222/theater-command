@@ -367,8 +367,16 @@ export function keptLines(rows: SeaSide[], owner: string | null): string[] {
 }
 const andNames = (xs: string[]): string => (xs.length === 1 ? xs[0] : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 
-/** The stamp of a raid that came through and gained little, and how well it must have come through: the share of its bombers that bombed, and of its aircraft it lost. */
-export const LITTLE = { stamp: 'Little gained', bombed: 0.75, lost: 0.05 };
+/** The stamp of a raid that came through and gained little, and how well it must have come through: the share of its bombers that bombed, and of its aircraft it lost; from how many % more damage on the town is hurt. */
+export const LITTLE = { stamp: 'Little gained', bombed: 0.75, lost: 0.05, hurt: 3 };
+
+/**
+ * A fight for the sky in which nobody was shot down on either side and nobody gave up: the sky is the raider's where his
+ * fighters stand at two or more to each of the defenders'. The tie went to the defender, so 408 fighters whose three
+ * enemies kept out of their way read as a close defeat, though the raid card gave them 96% (the air tester, 26 December
+ * 2026). The dice and the staff always counted such a tie as won.
+ */
+export const sweptSky = (att: number, def: number): boolean => att > 0 && att >= 2 * def;
 
 /**
  * What the bombs of a raid on a province did, for the after card, in the campaign's own words (AirReport.result), and,
@@ -383,7 +391,11 @@ export function bombsDid(rep: AirReport, me: 'att' | 'def', w: { bombers: number
   const lines = rep.result ? [rep.result.replace(/ in ruins: its factories and its pay are down by as much until it is repaired\./, ' in ruins.')] : [];
   const well = me === 'att' && !rep.won && w.bombers > 0 && w.dropped >= LITTLE.bombed * w.bombers && w.lost <= LITTLE.lost * w.flew;
   if (!well) return { lines };
-  if (w.lost > 0) lines.push(`There was little there to hit: the staff counts the damage as worth less than the ${w.lost === 1 ? 'one aircraft' : `${w.lost} aircraft`} it cost you.`);
+  // (A town hit hard is no place with little to hit: there the staff only weighs the damage against the cost.)
+  const cost = w.lost === 1 ? 'one aircraft' : `${w.lost} aircraft`, hurt = Number(/ took (\d+)% more damage\b/.exec(rep.result)?.[1] ?? 0) >= LITTLE.hurt;
+  lines.push(w.lost <= 0 ? 'There was little there to hit, so it counts for little.'
+    : hurt ? `The staff counts that damage as worth less than the ${cost} it cost you.`
+    : `There was little there to hit: the staff counts the damage as worth less than the ${cost} it cost you.`);
   return { lines, stamp: LITTLE.stamp };
 }
 

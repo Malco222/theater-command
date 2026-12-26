@@ -79,6 +79,12 @@ puts it into one.
   once, it stood across her bow as a stiff, pointed white flap. The net's rim lies on the sea; lifted with the rest it showed as a dark
   edge. And only the places outside her own wave's crest are drawn out for it: pushed out with their height they stood beside her in
   rough water as pointed humps of dark glass (found and mended by the thread "Make sea battles grand and epic").
+- The foam on today's sea is a net that lies 0.2 m over the drawn sea (`Level`). Far off nobody sees it; from three metres up beside
+  a bow, that is a strip of bare hull, red where she lifts, under the white. So by the bows its foot goes down to the sea and a
+  little under it (`Down`), and `Falls` must not draw the face, foot and tongues there outward again (`Stands`).
+- Clear dark water where the stem parts it stands up as a dark fin ahead of her from low down. There all of it is white (`Glass`).
+- From a low eye any line on a level sea looks straight, however far it wanders in and out. What makes the foot of the white water
+  ragged is the white itself: dips in it (`Frays`) with the wave's dark face showing through, not the shape of the net.
 - What runs down her plating is drawn with the lace picture's long streaks turned upright. Its net of cells, bent by the slow patches,
   gave pale curls like oil paint on dark steel. Where the sheet stands off her plates (`Lies` in `HullWash.cpp`) nothing runs, or each
   run shows the bend.

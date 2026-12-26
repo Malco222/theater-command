@@ -44,7 +44,7 @@ describe("the campaign map's whole-map models are sent only as far as they are i
     expect(making).toMatch(/if \(CVarMapRuns\.GetValueOnGameThread\(\) == 0\)\s*\{\s*return nullptr;/);
     expect(still.match(/bTurns = true;/g)).toHaveLength(1);
     // (a list is cut only for a model it is for)
-    expect(still).toMatch(/if \(bByRuns\)\s*\{\s*Drawn\.Runs = MapRuns::Cut\(/);
+    expect(still).toMatch(/if \(bByRuns\)\s*\{\s*Made->Runs = MapRuns::Cut\(/);
     expect(still.match(/MapRuns::Cut\(/g)).toHaveLength(1);
     // No row, and not on the ship list: Brian is shown nothing new by it.
     expect(at('Release2Ship.cpp')).not.toContain('MapRuns');
@@ -87,7 +87,7 @@ describe("the campaign map's whole-map models are sent only as far as they are i
     const paint = between(still, 'bool UTheaterStillMesh::PaintAgain(', '\n}\n');
     expect(paint).toMatch(/if \(!Turns\(Mesh\)\)\s*\{\s*return false;/);
     // (and it always has our proxy, whatever tc.Speed.StillMeshes says)
-    expect(still).toMatch(/if \(!TheaterSpeed::StillMeshes\(\) && !Keeps && !bTurns\)\s*\{\s*return Super::CreateSceneProxy\(\);/);
+    expect(still).toMatch(/if \(!TheaterSpeed::StillMeshes\(\) && \(!Keeps \|\| Keeps->bBeside\) && !bTurns\)\s*\{\s*return Super::CreateSceneProxy\(\);/);
     // The map: the rivers and their twin go by ShowSection, and by UpdateMeshSection only where PaintAgain said no.
     for (const name of ['RiverMesh', 'Twin', 'Turning']) {
       expect(map).not.toMatch(new RegExp(`\\b${name}(?:\\.Get\\(\\))?->SetMeshSectionVisible\\(`));

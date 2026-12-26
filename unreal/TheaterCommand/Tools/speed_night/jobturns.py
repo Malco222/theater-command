@@ -11,7 +11,8 @@ Each report of a setting is set against the reports of "base" nearest before and
 as a battle goes on. Printed for each setting: how many reports, the jobs' ms under it and under base beside it, and
 what is saved, with the middle of the report-by-report savings, which one odd window cannot carry.
 
-Usage: jobturns.py <log> [<job> ...]     (default: the effects kit's jobs)
+Usage: jobturns.py <log> [--with=<job>] [<job> ...]     (default: the effects kit's jobs)
+       --with=SeaTick: only the reports in which that job ran (a sea battle's own, not the launch's before it)
 """
 import re
 import statistics
@@ -71,8 +72,10 @@ def main(argv):
     if len(argv) < 2:
         print(__doc__)
         return 2
-    jobs = argv[2:] or JOBS
+    needed = [a.split("=", 1)[1] for a in argv[2:] if a.startswith("--with=")]
+    jobs = [a for a in argv[2:] if not a.startswith("--with=")] or JOBS
     windows, reports = read(argv[1])
+    reports = [r for r in reports if all(j in r[2] for j in needed)]
     if not windows:
         print("no timing windows in this log")
         return 1

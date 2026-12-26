@@ -1430,7 +1430,7 @@ namespace
 	 * VentFor seconds once, and nothing thrown out of the player's sight.
 	 */
 	/**
-	 * The stage's sinking (AirStage::MoveShip's way "sink", its end "stern") as the looks reproduce it (StageSinking): its
+	 * The stage's sinking (AirStage::MoveShip's way "sink", its end "stern", ShipEnd.h) as the looks reproduce it (StageSinking): its
 	 * own lines read from its source, and the curve at a few moments: down by the stern, her trim 14 degrees at 35 s, her
 	 * waterline her top and 40 m under at 70 s.
 	 */
@@ -1438,21 +1438,24 @@ namespace
 	{
 		if (!Root.empty())
 		{
-			const std::string Stage = TextOf(Root + "/Battle/AirStage.cpp");
-			for (const char* Said : {
-			         "const double Under = Ship.High + 40.0;",
-			         "Pitch = 14.0 * Down * StageParts::Ease(T / 35.0);",
-			         "Depth = Under * StageParts::EaseIn(T / 70.0);",
-			         "const double Down = Ship.End == TEXT(\"bow\") ? 1.0 : Ship.End == TEXT(\"stern\") ? -1.0",
-			         "return X * X * (3.0 - 2.0 * X);",
-			         "// (a positive pitch lifts the model's +X, her stern: the bow goes down)",
-			         "Ship->End = End;",
-			     })
+			// (how she goes down is in ShipEnd.h, which the stage lays her by; what the stage tells it, and its easing, are its own)
+			const std::string Stage = TextOf(Root + "/Battle/AirStage.cpp"), End = TextOf(Root + "/Battle/ShipEnd.h"), Torn = TextOf(Root + "/Battle/ShipTorn.h");
+			const std::pair<const std::string*, const char*> Lines[] = {
+				{ &End, "Under = Is.High + 40.0;" },
+				{ &End, "P.Pitch = 14.0 * Is.Down * Ease(T / 35.0);" },
+				{ &End, "P.Depth = Under * EaseIn(T / 70.0);" },
+				{ &End, "using ShipTorn::Ease;" },
+				{ &Torn, "return X * X * (3.0 - 2.0 * X);" },
+				{ &Stage, "Is.Down = Ship.End == TEXT(\"bow\") ? 1.0 : Ship.End == TEXT(\"stern\") ? -1.0" },
+				{ &Stage, "// (a positive pitch lifts the model's +X, her stern: the bow goes down)" },
+				{ &Stage, "Ship->End = End;" },
+			};
+			for (const auto& [Of, Said] : Lines)
 			{
-				Check(Stage.find(Said) != std::string::npos, std::string("the stage's sinking still has: ") + Said);
+				Check(Of->find(Said) != std::string::npos, std::string("the stage's sinking still has: ") + Said);
 			}
-			const size_t In = Stage.find("static double EaseIn(double X)");
-			Check(In != std::string::npos && Stage.find("return X * X;", In) != std::string::npos && Stage.find("return X * X;", In) < In + 120, "the stage's EaseIn is still X squared");
+			const size_t In = End.find("double EaseIn(double X)");
+			Check(In != std::string::npos && End.find("return X * X;", In) != std::string::npos && End.find("return X * X;", In) < In + 120, "the stage's EaseIn is still X squared");
 		}
 		double Depth = 0.0, Pitch = 0.0;
 		StageSinking(0.0, 10.0, true, Depth, Pitch);

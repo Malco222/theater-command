@@ -357,6 +357,14 @@ void AAirStage::CrewStruck(const FShip& Ship, const FString& Strike, double Side
 	Crews->Men().Tell(Ship.Given.Id, Blow);
 }
 
+void AAirStage::CrewSplashed(int32 Id, const FVector2D& Off, double Heading, double Speed, double High, double Now)
+{
+	if (Crews.IsValid() && High > 0.0)
+	{
+		Crews->Men().Tell(Id, ShipCrew::Splashed(Now - CrewsBehind, Off.X, Off.Y, Heading, Speed, High));
+	}
+}
+
 void AAirStage::CrewSinks(const FShip& Ship, double Now)
 {
 	if (!Crews.IsValid())

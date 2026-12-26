@@ -1595,7 +1595,7 @@ int main(int Argc, char** Argv)
 	};
 	// The stage's whitecaps (M_StageSea's sums, build_content.py's build_stage_sea, near the eye): their picture read twice, each
 	// cap breaking in its turn. "caps=1" as the battle has them without the row "seafoam" (faded within 90 m), "caps=2" with it as
-	// it was until 25 December, "caps=3" with it as it is (Battle/SeaCaps.h; capnear=, capspan=, capleft=, capeat=, capgives= try others).
+	// it was until 25 December, "caps=3" with it as it is (Battle/SeaCaps.h; capnear=, capspan=, capleft=, capeat=, capgives=, capcrisp= try others).
 	const int Caps = bStage ? static_cast<int>(Ask.Of("caps", 3.0)) : 0;
 	Chip::Picture CapsPicture;
 	const double Blows = Told.Wind, Now = bMoment ? Told0.Marks.Now : T;
@@ -1614,7 +1614,7 @@ int main(int Argc, char** Argv)
 		const int CapsSide = Caps > 2 ? SeaCaps::Side : 512;
 		LoadBytes(Caps > 2 ? SeaCaps::Make(CapsSide, 160.0) : SeaFace::MakeFoam(CapsSide, 160.0), CapsSide, true, CapsPicture);
 	}
-	const float CapNear = static_cast<float>(Ask.Of("capnear", Caps > 2 ? SeaCaps::Near : 400.0)), CapSpan = static_cast<float>(Ask.Of("capspan", Caps > 2 ? SeaCaps::Span : 1100.0)), CapLeft = static_cast<float>(Ask.Of("capleft", Caps > 2 ? SeaCaps::Left : 0.12)), CapEat = static_cast<float>(Ask.Of("capeat", Caps > 2 ? SeaCaps::Lace : 1.0)), CapGives = static_cast<float>(Ask.Of("capgives", Caps > 2 ? SeaCaps::Speck : 0.75));
+	const float CapNear = static_cast<float>(Ask.Of("capnear", Caps > 2 ? SeaCaps::Near : 400.0)), CapSpan = static_cast<float>(Ask.Of("capspan", Caps > 2 ? SeaCaps::Span : 1100.0)), CapLeft = static_cast<float>(Ask.Of("capleft", Caps > 2 ? SeaCaps::Left : 0.12)), CapEat = static_cast<float>(Ask.Of("capeat", Caps > 2 ? SeaCaps::Lace : 1.0)), CapGives = static_cast<float>(Ask.Of("capgives", Caps > 2 ? SeaCaps::Speck : 0.75)), CapCrisp = static_cast<float>(Ask.Of("capcrisp", Caps > 2 ? SeaCaps::Crisp : 0.0));
 	auto CapsAt = [&](const float2& At, const float2& Gx, const float2& Gy, float Off)
 	{
 		Chip::SeaFoamFns Ink;
@@ -1638,7 +1638,7 @@ int main(int Argc, char** Argv)
 			Tail = 1.0f - (1.0f - Tail) * (1.0f - Foam * Sat(1.0f - Age / Life) * Sat((Age - 0.1f) * 3.3f) * Mottle * 0.5f);
 		}
 		const float Keep = Caps >= 2 ? 1.0f : 0.3f + 0.7f * Sat((Off - 30.0f) / 60.0f);
-		return Ink.Capped(At, Gx, Gy, Head * Keep, Tail * Keep, Caps >= 2 ? Close * CapEat : 0.0f, Lace);
+		return Ink.Capped(At, Gx, Gy, Head * Keep, Tail * Keep, Caps >= 2 ? Close * CapEat : 0.0f, Close * CapCrisp, Lace);
 	};
 	const float Gleams = static_cast<float>(Ask.Of("gleams", 0.38));
 	const StageSea::Set Made = StageSea::Given(Told.Wind, Told.Toward, float3(Sky.x * Gleams, Sky.y * Gleams, Sky.z * Gleams), std::asin(std::clamp(static_cast<double>(Sun.z), -1.0, 1.0)));

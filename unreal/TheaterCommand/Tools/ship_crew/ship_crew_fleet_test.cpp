@@ -2,7 +2,7 @@
 // eye that comes from far off, looks away and comes back, while she rolls, is struck, trains her turrets, breaks in two and goes
 // down. Holds that who is drawn is drawn where he stands and moves no faster than a man on a ship does, that the drawing keeps its
 // limits, that a ship first seen long after she was lost shows the men of that hour, that a clock run back or leapt ahead does
-// no harm, that men who go over the side reach the water and swim; and says what a frame costs.
+// no harm, that men who go over the side reach the water and swim, and that men hunch under the water of a miss; and says what a frame costs.
 //
 // Usage: ship_crew_fleet_test Content/Models/Ships/Fine [NAME ...]
 #include "Battle/LandJson.h"
@@ -158,6 +158,59 @@ namespace
 		F.Tell(3, { Happening::Is::Lose, 53.0, 0.0, 1, 1.0, false, 0 });
 		Hold(F.AtGun(3, P->Turning[0].N, Hands) && Hands.empty(), Name, "men at a gun as she is left");
 	}
+
+	// A shell that misses close beside her: the men its water comes down on hunch and nobody else, none is hurt, and once it is down
+	// they are where they were. One far off nobody minds.
+	void Splash(const std::string& Name, const std::shared_ptr<const Plan>& P)
+	{
+		Fleet F;
+		F.bOwnWater = true;
+		F.Lay(2, P, F.KindOf("USA", P->bCarrier, false), 41u);
+		constexpr double Heading = 0.7, Speed = 9.0, High = 36.0;
+		const double East = std::sin(Heading), North = std::cos(Heading);
+		Picture Out;
+		std::vector<std::vector<Foreseen>> Now;
+		std::map<int, Place> Stood;
+		int Ducked = 0, Down = 0;
+		const auto Aboard = [&]() { return F.Foresee(2, 0.5, 0, -1.0, Now) && Now.size() == 1 ? static_cast<int>(Now[0].size()) : 0; };
+		int Before = 0;
+		for (int K = 0; K <= 420; ++K)
+		{
+			const double T = 20.0 + K / 30.0;
+			Lying L;
+			L.Rest = L.Fore = FrameOf({}, 0.0, 0.0, 0.0);
+			if (K == 60)
+			{
+				// (over her middle's starboard side, 14 m off her; and one a hundred metres off, which is out of reach)
+				Before = Aboard();
+				for (const Foreseen& M : Now[0]) Stood[M.Whose] = M.Feet;
+				const double Off = 0.5 * P->Beam + 14.0;
+				F.Tell(2, Splashed(T, Off * North, -Off * East, Heading, Speed, High));
+				F.Tell(2, Splashed(T, -(Off + 100.0) * North, (Off + 100.0) * East, Heading, Speed, High));
+			}
+			F.Begin(T, EyeOf({ 0.0, -0.5 * P->Long - 25.0, 18.0 }, {}, 1250.0));
+			if (F.Sees(2, {})) F.Lies(2, L);
+			F.End(Out);
+			Check(Name, Out, F, 1.0 / 30.0);
+			if (K < 60 || K % 15 != 0) continue;
+			const int Here = Aboard();
+			Down = 0;
+			for (const Foreseen& M : Now[0])
+			{
+				if (!M.bDucks) continue;
+				++Down;
+				Hold(std::hypot(std::max(std::fabs(M.Feet.X) - 0.6 * Speed * 3.4 - 1.0, 0.0), M.Feet.Y - (0.5 * P->Beam + 14.0)) < 1.5 * High + 1.0, Name, "a man hunches far from any water");
+			}
+			Ducked = std::max(Ducked, Down);
+			Hold(Here == Before, Name, std::to_string(Before) + " men aboard before a miss, " + std::to_string(Here) + " after it");
+		}
+		Hold(Down == 0, Name, std::to_string(Down) + " still hunch ten seconds later");
+		int Near = 0, Away = 0;
+		for (const Post& M : P->Posts) Near += std::hypot(M.At.X, M.At.Y - 0.5 * P->Beam - 14.0) < 0.35 * High ? 1 : 0;
+		Hold(Ducked * 3 >= Near, Name, "only " + std::to_string(Ducked) + " of " + std::to_string(Near) + " near it hunch");
+		for (const Foreseen& M : Now[0]) Away += M.bThere && Stood.count(M.Whose) && Apart(Stood[M.Whose], M.Feet) > 1.0 ? 1 : 0;
+		Hold(Away <= 1 + static_cast<int>(P->Posts.size()) / 20, Name, std::to_string(Away) + " at their posts are not where they were before a miss");
+	}
 }
 
 int main(int Argc, char** Argv)
@@ -299,6 +352,7 @@ int main(int Argc, char** Argv)
 		if (!bBoat) Hold(Splashed >= 4 && Splashed <= static_cast<int>(P->Posts.size()) + 60, Name, std::to_string(Splashed) + " splashes");
 
 		if (!P->Turning.empty()) AtACut(Name, P);
+		Splash(Name, P);
 
 		// First seen three minutes after she was lost, against one watched all the way: about as many still aboard.
 		if (!bBoat)

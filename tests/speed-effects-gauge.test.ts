@@ -31,7 +31,8 @@ describe('the effects\' end of a frame is timed in its parts', () => {
     expect(end).toMatch(/THEATER_SPEED_SCOPE\(EffectsAsked\);\s*for \(TUniqueFunction<void\(\)>& Work : Asked\)\s*\{\s*Work\(\);\s*\}\s*\}\s*$/);
     // (the names are their own: a scope's name is its line in the log)
     for (const name of ['EffectsWait', 'EffectsSend', 'EffectsAsked']) {
-      expect(cpp.match(new RegExp(`THEATER_SPEED_SCOPE\\(${name}\\)`, 'g'))).toHaveLength(1);
+      // (the sending has a second place: Tick's own, where a scene draws the kit on its own thread)
+      expect(cpp.match(new RegExp(`THEATER_SPEED_SCOPE\\(${name}\\)`, 'g'))).toHaveLength(name === 'EffectsSend' ? 2 : 1);
     }
     expect(cpp).toContain('#include "Campaign/TheaterSpeed.h"');
   });
@@ -69,9 +70,10 @@ describe('the effects\' end of a frame is timed in its parts', () => {
 
   it('leaves the scenes that draw the kit on their own thread as they were', () => {
     const tick = cpp.slice(cpp.indexOf('FBattleJolt FBattleEffects::Tick('), cpp.indexOf('FBattleJolt FBattleEffects::TickBegin('));
-    expect(tick).not.toContain('THEATER_SPEED_SCOPE');
+    // (under names of their own since 26 December 2026, tc.Speed.SeaAside: a sea battle's log had no word for the kit)
+    expect(tick.match(/THEATER_SPEED_SCOPE\((\w+)\)/g)).toEqual(['THEATER_SPEED_SCOPE(EffectsKitHere)', 'THEATER_SPEED_SCOPE(EffectsSend)']);
     expect(tick).not.toContain('DrawCycles');
-    expect(tick).toMatch(/TickEnd\(\);[\s\S]*const int32 Drawn = Core\.Draw\(Now, Sight\);[\s\S]*Lay\(Now, Eye, Drawn, Day, Frame\);/);
+    expect(tick).toMatch(/TickEnd\(\);[\s\S]*THEATER_SPEED_SCOPE\(EffectsKitHere\);\s*Drawn = Core\.Draw\(Now, Sight\);[\s\S]*THEATER_SPEED_SCOPE\(EffectsSend\);\s*Lay\(Now, Eye, Drawn, Day, Frame\);/);
   });
 
   it('has a reader that lays the parts out five seconds at a time', () => {

@@ -1,0 +1,56 @@
+#pragma once
+
+#include "Battle/SeaDirector.h"
+#include "Battle/SeaRush.h"
+
+#include <vector>
+
+/**
+ * Where the film camera stands aboard a ship as the water of a shell that missed comes down on her (release 2, the row
+ * "seadrench" over "seaaboard"; Battle/SEA-GRAND.md, "Water over the bow"; the owner, 25 December 2026: "Make the water missed
+ * shots dramatic", "With water splashing out everywhere"). The shell goes in close beside her, and the cut is to her deck in that
+ * very moment: past her men the column shoots up, higher than her masts, hangs, and its water breaks on her planks two to four
+ * seconds later. Where it will fall is known by then (Battle/SeaDeluge).
+ *
+ * The places are those that were tried on her finest model for the men's run to their guns (SeaRush::Stand, each with how far off
+ * her steel is every way it can look), so nothing is baked for this. Here is the choice among them: the column in the open, the
+ * water coming down before the glass and not on it, and men between.
+ *
+ * Her own frame, as the crews have it: x ahead of amidships, y to starboard, z up from her waterline, metres. Plain C++, no engine.
+ */
+namespace SeaSoak
+{
+	using FreeEye::Vec;
+	using Water = SeaDirector::Aboard::Water;
+
+	/** The picture's width, degrees; the seconds it stands, how long it looks at the column before it turns to where the water comes
+	 * down, and how long it takes to turn. */
+	inline constexpr double Lens = 62.0, Stands = 7.0, Holds = 0.7, Turns = 3.0;
+	/** 0 to 1: how far it has turned, so many seconds after the cut. */
+	double Turned(double Seconds);
+	/** Her men every so many seconds, so often after now (ShipCrew::Fleet::Foresee). */
+	inline constexpr double Every = 0.5;
+	inline constexpr int Many = 10;
+	/** Nearer than this no water may come down: it would be the whole picture. Metres. */
+	inline constexpr double Dry = 4.0;
+	/** A picture worth less is not cut to. */
+	inline constexpr double Least = 0.45;
+
+	/** One of her great guns as it lies now: its muzzle, the way it points (of length 1) and how much of it stands out of its
+	 * house. Nobody has a camera beside it, nor before it while she fights. */
+	struct Barrel
+	{
+		Vec Muzzle, Way;
+		double Long = 10.0;
+	};
+
+	struct Shot
+	{
+		Vec Eye;
+		double Yaw0 = 0.0, Yaw1 = 0.0, Up0 = 0.0, Up1 = 0.0; // degrees, as SeaRush::Shot
+		double Worth = 0.0;                                  // 0 to 1; 0: none
+		double Column = 0.0, Falls = 0.0, Men = 0.0;         // how much of the column is seen, how many falls, how many men at a time
+	};
+	/** The best picture from that stand. W: the falls' Z is the deck there. Sun as SeaRush::Judge has it. */
+	Shot Judge(const SeaRush::Stand& From, const SeaRush::Crew& Then, const Water& W, const std::vector<Barrel>& Guns, const Vec& Sun);
+}
