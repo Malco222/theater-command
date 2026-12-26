@@ -306,7 +306,7 @@ describe('the bridge and the C++ rows', () => {
     expect(at('Campaign/CampaignPlayerController.cpp')).toContain('Id == TEXT("cityshorerule") ? Now.bCityShore');
     expect(at('Campaign/CampaignSession.cpp')).toContain('TEXT("cityShore"), Out.bCityShore');
     expect(at('Campaign/CampaignView.h')).toContain('bool bCityShore = false;');
-    expect(at('Campaign/CampaignOptionShelves.h')).toContain('{ TEXT("cityshorerule"), TEXT("sea") }');
+    expect(at('Campaign/CampaignOptionShelves.h')).toContain('{ TEXT("cityshorerule"), TEXT("armies") }');
     expect(cityShoreSet(war(false).g)).toBe(false);
   });
 });

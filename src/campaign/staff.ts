@@ -47,7 +47,7 @@ import { interceptEffort } from './intercepts';
 import { foreseenStaging } from './foreseen';
 import { startEngineers } from './engineers';
 import { openMorale } from './morale';
-import { numberDivisions } from './armies';
+import { growCorps, numberDivisions } from './armies';
 import { STRENGTH, reckon, stands, type Reckoning } from './ashore';
 import { NAVY, canPass, closedTo, crossingRisk, seaPath, seaPathTo, seaReading, seaRisk, seaSearch } from './navy';
 import { harbourShut } from './neutralports';
@@ -59,13 +59,14 @@ import { openWeather } from './weather';
 import { openAirVersion } from './airversion';
 import { cityStartLay } from './citydefences';
 import { openSecretWar } from './secretwar';
-import { drawMen, menLeft, menRules, openManpower } from './manpower';
+import { drawMen, menLeft, menRules, openManpower, returnMen } from './manpower';
+import { postSized } from './postroom';
 import { armOrder, canArm, openRifles } from './rifles';
 import { WORLD_FIRST, WORLD_MAP, acrossOcean, attachWorld, beyondEurope, farOn, neighbourByLand, oceanShares, overseasOf, shoreOf } from './world';
 import { patronOfClient, stationed, tieWar } from './far';
 import { inTheWay, pacificGround, runQuays } from './pacific';
 import { fits, islandOf, roomLeft, roomForDivision } from './islands';
-import { EASTERN, addCorps, allied, assess, atWar, bloc, carriedRows, collapseScore, computeSupply, corpsBase, fights, friendlyUnits, frozen, headline, hostileUnits, joinedSide, limitAttackers, lineOwners, pastStores, theName, weather, worksAgainst, worksFor, placed, roomless } from './game';
+import { EASTERN, addCorps, allied, assess, atWar, bloc, carriedRows, collapseScore, computeSupply, corpsBase, fights, friendlyUnits, frozen, headline, hostileUnits, joinedSide, limitAttackers, lineOwners, pastStores, theName, weather, worksAgainst, worksFor, placed, roomless, removeCorps } from './game';
 import { openWinter, winterOver } from './winter';
 import { ATOM_STAGE, BREAKUP_STAGE, CARRIERSTRIKE_STAGE, COLUMNS_STAGE, CONVOY_STAGE, DUMPS_STAGE, FLEETATTACK_STAGE, FLEETWHY_STAGE, HEAVYSEAS_STAGE, LORRYSHIFT_STAGE, MARKED_STAGE, NICKNAMES_STAGE, REARBRIDGES_STAGE, REARGUARD_STAGE, SEAMINES_STAGE, SEEKONCE_STAGE, SETTLEDTOWNS_STAGE, SHADOWRELAY_STAGE, SHADOW_STAGE, TASKFORCE_STAGE, TOWNQUEUE_STAGE, TRUEREACH_STAGE, UNITS_STAGE, VOYAGELOG_STAGE, WAGONS_STAGE, WINCHANCE_STAGE, WINGBYDATE_STAGE, AIRNAMES_STAGE, FERRY_STAGE, CITYDEFENCES_STAGE, FLAKGROUND_STAGE, OFFERS_STAGE } from './stage';
 import { FORT_MUL, KIND, MEN_PER_DIV, STACK, TERRAIN_DEF, type Corps, type Game, type PlanPhase, type Region } from './types';
@@ -173,7 +174,7 @@ export const OPEN = openData as unknown as {
    * towns, each [divisions' worth, the row's name]. Far-side rows alone give it, and a country with no table of its
    * own gets nothing.
    */
-  rear?: { stops: number[]; xp?: number; again?: { share: number; name: string; says?: string }; says?: [one: string, several: string]; by: Record<string, { each: number; name: string; says?: [one: string, several: string]; of: string[]; towns: Record<string, [worth: number, name?: string]> }> };
+  rear?: { stops: number[]; xp?: number; again?: { share: number; name: string; says?: string }; home?: [one: string, several: string]; says?: [one: string, several: string]; by: Record<string, { each: number; name: string; says?: [one: string, several: string]; of: string[]; towns: Record<string, [worth: number, name?: string]> }> };
 };
 
 /** The organisation a corps needs before a staff counts it fit to send into battle (the staffs' own fit line; the yield form reads it too). */
@@ -989,6 +990,29 @@ export function againGuard(g: Game, r: Region): number {
 }
 
 /**
+ * A guard post whose place is lost, once the ships have brought it home. (The playtest of 26 December 2026: ten of them
+ * stood in Tokyo in June 1945, the guards of Leyte, Panay, Davao, Jolo and more, some 600 men each. A post never grows
+ * past its own size, takes no march from a staff and joins no other corps, so they stood there for the rest of the war
+ * and more came with every island lost.) Its men go back into the reserve they were drawn from, and its name is struck
+ * off. Only a post by its size (postroom.ts), on its own country's ground, that was raised abroad or at a home place
+ * since lost: the posts of the home islands stand where they were put, and one taken to another island guards that.
+ */
+function guardsHome(g: Game, nat: string): void {
+  const lost = (c: Corps): boolean => c.home === undefined || (c.home !== c.reg && !allied(g, nat, g.regions[c.home].ctrl));
+  const back = g.corps.filter((c) => c.nat === nat && !c.dead && c.stay === true && c.full !== undefined && c.kind === 'inf' && postSized(c) && c.town === undefined
+    && !c.rowed && !c.raised && !c.lent && c.garr === undefined && c.joint === undefined && g.regions[c.reg].owner === nat && g.regions[c.reg].ctrl === nat && lost(c));
+  if (!back.length) return;
+  const worth = back.reduce((n, c) => n + c.divs * c.str, 0), at = g.regions[back[0].reg], says = OPEN.rear?.home;
+  for (const c of back) removeCorps(g, c);
+  returnMen(g, nat, worth);
+  g.supplyDirty = true;
+  if (nat === g.human && says) headline(g, 'info', says[back.length > 1 ? 1 : 0].replace('{name}', back[0].name).replace('{n}', String(back.length)).replace('{men}', roundMen(worth)), nat, at.id);
+}
+
+/** The divisions a guard of this many divisions' men comes as: none above its full strength (a hair over a whole number is that number). */
+const guardDivs = (worth: number): number => Math.max(1, Math.ceil(worth - 1e-6));
+
+/**
  * The rear garrison of a taken port (the design director's ruling of 16:36Z of 21 November 2026, with 16:44Z and
  * 16:46Z, on the trace of "offensives against nothing": pacific-r2/membership/READ-STOOD-12.md).
  *
@@ -1029,6 +1053,15 @@ export function rearMonth(g: Game, nat: string): void {
   // leaves one like everybody, under the common name: New Zealand's division sailed from Kwajalein and left nobody.)
   const T = own ?? (C?.again ? { each: 0, name: C.again.name, of: [], towns: {} } as { each: number; name: string; says?: [one: string, several: string]; of: string[]; towns: Record<string, [worth: number, name?: string]> } : undefined);
   if (!C || !T || !isOpen(g) || !farOn(g) || !C.stops.includes(stopOf(g)) || !n?.alive) return;
+  // (A guard of an older save that came as one division far over its strength: the same men in as many divisions as they fill.)
+  for (const c of g.corps) {
+    if (c.nat !== nat || c.dead || !c.stay || c.kind !== 'inf' || c.divs !== 1 || guardDivs(c.str) === 1) continue;
+    const men = c.str, divs = guardDivs(men);
+    growCorps(g, c, divs - 1, 'inf');
+    c.str = men / divs;
+    if (c.str < 1) c.full = c.str;
+  }
+  guardsHome(g, nat);
   const told: Region[] = [];
   for (const r of g.regions) {
     // (A place the last guard could bind, a port or a city (ai.ts `cityBound`), that the country holds on the
@@ -1059,8 +1092,11 @@ export function rearMonth(g: Game, nat: string): void {
     if (!more && !given(usual)) continue;
     drawMen(g, nat, worth);
     armOrder(g, nat, worth);
-    const c = addCorps(g, nat, row?.[1] ?? T.name.replace('{place}', r.name), 'inf', 1, r.id, { xp: C.xp ?? 0.1, est: worth, hold: 1, stay: 1 });
-    c.str = worth;
+    // (The playtest of 26 December 2026: Kauai base command, "1 division", held 47,250 men at 315 in 100 of its strength.
+    // A guard of more than a division's men is as many divisions as they fill, each short of full by the same share.)
+    const divs = guardDivs(worth);
+    const c = addCorps(g, nat, row?.[1] ?? T.name.replace('{place}', r.name), 'inf', divs, r.id, { xp: C.xp ?? 0.1, est: worth / divs, hold: 1, stay: 1 });
+    c.str = worth / divs;
     g.flags[`rear:${r.id}`] = since;
     g.supplyDirty = true;
     if (nat === g.human) { told.push(r); if (more && C.again?.says) headline(g, 'info', C.again.says.replace('{men}', roundMen(worth)).replace('{place}', r.name), nat, r.id); }
