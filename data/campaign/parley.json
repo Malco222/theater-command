@@ -52,6 +52,7 @@
     "ledgerHaveAgainst": "{n} against you",
     "ledgerHaveNone": "nothing either way",
     "ledgerSum": "{lost} for you less {taken} against you{base} leaves {have}. It takes {lead} for you.",
+    "ledgerSumNone": "Nothing counts for you or against you. It takes {lead} for you.",
     "fallDue": "{Name} is about to give up without a treaty.{why} It has no will to fight left, and gives up within the month unless its side wins ground back first. That needs no peace talks.",
     "fallStands": "{Name} has no will to fight left.{why} But a country whose capital is neither taken nor under siege gives up only once an enemy holds {stand}% of its homeland.",
     "fallNear": "{Name} gives up without a treaty once its will to fight is spent: about {pct}% is left.{why} {weighs}",
