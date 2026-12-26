@@ -114,6 +114,8 @@ export function saveGame(g: Game): string {
     bread: g.flags.open === 1 && g.flags.bread === 1 && g.bread?.length ? g.bread : undefined,
     // Promises between allies and the war meeting (release 2, meeting.ts): kept only with that switch on.
     council: g.flags.open === 1 && g.flags.warmeeting === 1 ? g.council : undefined,
+    // What the world remembers of the player (release 2, goodname.ts): kept only with that switch on.
+    goodname: g.flags.open === 1 && g.flags.goodname === 1 ? g.goodname : undefined,
     // A neutral's bargains (release 2): absent while the switch is off, so such a save is written as it always was.
     bargains: g.bargains,
     // The volunteer legions (release 2): absent while the switch is off, so such a save is written as it always was.
@@ -346,6 +348,7 @@ function readSave(text: string, promote: boolean): Game | null {
   if (Array.isArray(d.waits) && d.waits.length) g.waits = d.waits;
   if (Array.isArray(d.bread) && d.bread.length) g.bread = d.bread;
   if (d.council && Array.isArray(d.council.pledges)) g.council = d.council;
+  if (d.goodname && Array.isArray(d.goodname.deeds)) g.goodname = { ...d.goodname, seen: d.goodname.seen ?? {} };
   if (d.occ && typeof d.occ === 'object' && Object.keys(d.occ).length) g.occ = d.occ;
   if (Array.isArray(d.dumpFires) && d.dumpFires.length) g.dumpFires = d.dumpFires;
   if (d.lorryFirst && typeof d.lorryFirst === 'object') g.lorryFirst = d.lorryFirst;

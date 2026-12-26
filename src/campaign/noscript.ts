@@ -56,9 +56,13 @@ export const noteLeader = (g: Game, b: 'axis' | 'allies', nat: string): void => 
  * scripted it is whoever headed it on the first day, and once that one has fallen or left it, its strongest member.
  */
 export function leaderOf(g: Game, b: 'axis' | 'allies', book: Record<string, string>): string {
-  if (!noScript(g)) return book[b];
-  const first = Object.keys(g.nations)[(g.flags[LEAD(b)] ?? 0) - 1], full = (id: string): boolean => { const n = g.nations[id]; return !!n?.alive && !n.dormant && (n.align === b || n.align === `${b}_cobelligerent`); };
+  // (And where the player has led his country out of it, release 2, ownroad.ts: a leader that has left leads no more.)
+  const script = !noScript(g);
+  if (script && g.flags.goodname !== 1) return book[b];
+  const first = script ? book[b] : Object.keys(g.nations)[(g.flags[LEAD(b)] ?? 0) - 1], full = (id: string): boolean => { const n = g.nations[id]; return !!n?.alive && !n.dormant && (n.align === b || n.align === `${b}_cobelligerent`); };
   if (first && full(first)) return first;
+  // (By the book a leader that has fallen is still the one the rules ask after: only one that left makes room.)
+  if (script && !(first === g.human && g.nations[first]?.alive)) return first;
   return Object.keys(g.nations).filter(full).sort((x, y) => mapStrength(g, y) - mapStrength(g, x) || (x < y ? -1 : 1))[0] ?? first ?? book[b];
 }
 

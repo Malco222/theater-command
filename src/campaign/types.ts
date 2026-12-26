@@ -396,6 +396,8 @@ export interface Pledge {
   early?: 1;
   /** The player has reminded the ally of it: it thinks twice before it goes back on it. */
   nudge?: 1;
+  /** Promised in answer to an ally's call for help (allycalls.ts). */
+  call?: 1;
   end?: 'kept' | 'broken' | 'off';
   ended?: number;
   why?: string;
@@ -412,6 +414,37 @@ export interface AllyLetter {
   gives: PledgeTerm[];
   /** It calls in a favor the player owes. */
   due?: 1;
+  /** It calls on a player who has stopped pulling his weight (allycalls.ts): how pressed the ally is, in hundredths, and at least 1. */
+  call?: number;
+}
+
+/** What the player can do that other countries remember (goodname.ts; the weights are goodname.json's). */
+export type DeedKind = 'kept' | 'broke' | 'came' | 'stood' | 'answered' | 'silent' | 'refused' | 'declined' | 'struck' | 'truceKept' | 'truceBroke' | 'left' | 'walked' | 'ownPeace' | 'turned' | 'freed';
+export interface Deed { kind: DeedKind; turn: number; /** The countries it was done to. */ to?: string[] }
+
+/** What the world remembers of the player, and how he stands in his alliance or outside it (goodname.ts, allycalls.ts, ownroad.ts; release 2, with its switch on). */
+export interface NameBook {
+  deeds: Deed[];
+  /** How each country saw him as last told: 1 a friend, 0 neither, -1 an enemy; and the month that changed, for a month or two. */
+  seen: Record<string, number>;
+  moved?: Record<string, number>;
+  /** The month it was last gone over; the truces he stood in then, by the month they were signed. */
+  at?: number;
+  truces?: Record<string, number>;
+  /** Months running his part of the war has been light, or has been full; and the months an ally last called on him, shrugged, and helped him. */
+  idle?: number;
+  steady?: number;
+  called?: number;
+  shrugged?: number;
+  helped?: number;
+  /** Notice given to his alliance: the month he goes, and which it is. */
+  notice?: { due: number; from: string };
+  /** The allies he had, by the month he left them. */
+  was?: Record<string, number>;
+  /** He goes his own way since that month. */
+  alone?: number;
+  /** The month he last asked each enemy to let him out of a war. */
+  asked?: Record<string, number>;
 }
 
 /** How a landing of an ally's stood when its staff last looked at it (ai.ts crossSea): what it answers the player from. */
@@ -2204,6 +2237,8 @@ export interface Game {
   bread?: BreadRun[];
   /** Promises between the player and his allies, and his war meeting (meeting.ts; release 2, with its switch on). */
   council?: CouncilBook;
+  /** What the world remembers of the player (goodname.ts; release 2, with its switch on). */
+  goodname?: NameBook;
   /** (Release 2, dumpfires.ts, behind its switch) Forward dumps set burning by enemy aircraft this month or last. Absent otherwise. */
   dumpFires?: DumpFire[];
   /** Release 2 (logistics.ts), moving the lorries on: the front each player nation sends its lorries to first, by nation. Absent otherwise. */

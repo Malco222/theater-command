@@ -33,9 +33,46 @@ namespace WarTableLook
 	struct FPromise { int Id = 0; std::string Nat, Head, Badge, Tone, Text, Why; bool bMine = false; std::vector<FBtn> Buttons; };
 	struct FWire { std::string From, When, Text; };
 
+	// (Release 2, row goodname: WHERE YOU STAND, Rules/war-name.ts. Brian, 26 December 2026: "how your actions impact how
+	// other nations see you as a friend, enemy, or neutral country", "feel like you're a part of an alliance if you want to
+	// be, or go it alone".)
+	/** One country on the ladder: how it sees the player from -100 to 100, and whether that warmed (1) or cooled (-1) lately. */
+	struct FNameRow { std::string Nat, Name, Regard, Tag, Act; int V = 0, Moved = 0; bool bOn = false; };
+	struct FNameWhy { std::string Text; int V = 0; };
+	/** One thing he did that countries still remember: how much of it is left (1 fresh, 0 forgotten). */
+	struct FNameDeed { std::string When, Text, Fades; bool bGood = false; double Left = 0; };
+	struct FNameBar { std::string Nat, Name; double Army = 0, Work = 0; bool bMe = false; };
+	struct FNamePage
+	{
+		std::string Lead, RowsHead;
+		int Friends = 0, Neutrals = 0, Enemies = 0;
+		std::vector<FBtn> Tabs;
+		std::vector<FNameRow> Rows;
+		/** The country picked: why it sees him so, and what that changes. */
+		bool bPick = false;
+		std::string PickNat, PickName, PickRegard, PickBadge, PickTone, MeansHead;
+		int PickV = 0;
+		std::vector<FNameWhy> Why;
+		std::vector<std::string> Means;
+		/** What he did, the newest first. */
+		std::string RecordHead;
+		std::vector<FNameDeed> Record;
+		/** His part of his alliance's war: each member's share of its army and of its fighting. */
+		bool bPart = false;
+		std::string PartHead, PartText, PartBadge, PartTone, PartNote;
+		std::vector<FNameBar> Bars;
+		/** His place among the alliances; and the question asked before a step that cannot be taken back. */
+		std::string PlaceHead, PlaceText;
+		std::vector<FBtn> PlaceButtons;
+		bool bAsk = false;
+		std::string AskTitle;
+		std::vector<std::string> AskLines;
+		FBtn AskYes, AskNo;
+	};
+
 	struct FView
 	{
-		/** "" closed; "call" (before the meeting), "meeting", "word" (a message), "book" (letters and promises). */
+		/** "" closed; "call" (before the meeting), "meeting", "word" (a message), "book" (letters and promises), "name" (where he stands). */
 		std::string Open;
 		std::string Note, Kicker, Title, CaseHead, CaseNote, SweetHead, SweetNote, PayNote, SheetHead, Foot, WhereHead, WhereNote, Badge, Tone, BadgeWhy;
 		bool bDirty = false;
@@ -53,6 +90,8 @@ namespace WarTableLook
 		std::vector<FTrust> Trust;
 		std::vector<FLetter> Letters;
 		std::vector<FPromise> Promises;
+		bool bName = false;
+		FNamePage Name;
 		bool IsOpen() const { return !Open.empty(); }
 	};
 

@@ -41,6 +41,8 @@ import { planAge } from './secondfront';
 import { hopAims } from './pacific';
 import { seaWhat, seaWhere } from './sea-words';
 import { askedWar, goesToWar, joinersOf, names, warOn } from './joinwar';
+import { iouStop, nameFaith, nameLoyal, note, paysAhead } from './goodname';
+import { answerCall, callLapsed, callMonth, callWords } from './allycalls';
 
 export { landingsOn, meetingOn, openPledges } from './pledges';
 export const MEETING = data;
@@ -483,7 +485,8 @@ export interface Weighed {
 /** How far the player's word is good with an ally: 1 with no history. */
 export function faithIn(g: Game, nat: string): number {
   const [k, b] = mineTo(g, nat), F = M.faith;
-  return clamp(1 + F.kept * k - F.broken * b, F.least, F.most);
+  // (What he did to others counts too, where countries remember it: goodname.ts. 1 with that switch off.)
+  return clamp((1 + F.kept * k - F.broken * b) * nameFaith(g, nat), F.least, F.most);
 }
 
 /** The attack an ally would make on a place, by its best front for it. */
@@ -704,6 +707,12 @@ export interface Answer {
   trust: ReturnType<typeof trustIn>;
 }
 
+/** Why an ally takes no promise of a favor from the player now (goodname.ts: his credit with his allies), or null. Null with that switch off. */
+export const favorStop = (g: Game, nat: string): string | null => iouStop(g, nat, g.human ? openPledges(g, g.human).filter((v) => v.kind === 'favor').map((v) => v.to) : []);
+
+/** True where an ally would send what it gives for this bargain only once it has seen the player do his part (goodname.ts: his word is not yet proven with it). Never with that switch off. */
+export const paysLater = (g: Game, nat: string, asks: PledgeTerm[], offers: PledgeTerm[]): boolean => !paysAhead(g, nat) && asks.some((x) => x.kind === 'goods') && offers.some((x) => x.kind !== 'favor' && x.kind !== 'goods');
+
 /** What the player could lay on the scale for an ally besides his own attack, each with what it is worth to that ally. With `every`, in every round amount he could send. */
 export function sweeteners(g: Game, nat: string, asks: PledgeTerm[], offers: PledgeTerm[], every = false): { term: PledgeTerm; worth: number; cost: number }[] {
   const me = g.human!, out: { term: PledgeTerm; worth: number; cost: number }[] = [];
@@ -732,7 +741,7 @@ export function sweeteners(g: Game, nat: string, asks: PledgeTerm[], offers: Ple
     }
     if (next) add(next.term, 2.2);
   }
-  if (!openPledges(g, me).some((v) => v.kind === 'favor' && v.to === nat)) add({ kind: 'favor' }, 1.6);
+  if (!openPledges(g, me).some((v) => v.kind === 'favor' && v.to === nat) && !favorStop(g, nat)) add({ kind: 'favor' }, 1.6);
   return out;
 }
 
@@ -763,7 +772,7 @@ export function termWords(g: Game, x: PledgeTerm, its = true, nat?: string): str
     case 'war': return `Declare${s} war on ${names(g, warOn(g, its ? nat ?? '' : g.human!, x.enemy!))}${by}`;
     case 'hold': return `Keep${s} ${x.n} corps at ${where}`;
     case 'lend': return `Bring${s} ${x.n} corps to ${where}`;
-    case 'goods': return `Send${s} ${goodsWords(x.good!, x.amt!)} a month for ${x.months ?? M.goods.months} months${x.then ? ', once it has done its part' : ''}`;
+    case 'goods': return `Send${s} ${goodsWords(x.good!, x.amt!)} a month for ${x.months ?? M.goods.months} months${x.then ? (its ? ', once you have done your part' : ', once it has done its part') : ''}`;
     case 'ground': return `${its ? 'Hands' : 'Hand'} over ${where} once taken`;
     default: return its ? 'Owes a favor' : 'You owe it a favor';
   }
@@ -783,10 +792,14 @@ export function answer(g: Game, nat: string, asks: PledgeTerm[], offers: PledgeT
   if (same && same.kind === 'war' && same.enemy !== ask.enemy) return say(`One war at a time. I have promised you one against ${The(g, same.enemy!)}.`, {});
   if (same) return say(`You have my word on that already.`, {});
   if (open.length >= M.most) return say(`I have made you ${open.length} promises. Let me keep those first.`, {});
+  const iou = offers.some((x) => x.kind === 'favor') ? favorStop(g, nat) : null;
+  if (iou) return say(iou, {});
   if (w.stop) return say(`${w.later ? 'Not yet.' : 'No.'} ${w.stop}`, w.by !== undefined && w.by <= soonest(g, nat) + M.ahead ? { by: w.by } : {});
   if (w.sum >= 0) {
     const up = heaviest(w.gets.filter((x) => x.say)), first = up?.say ?? '';
-    return say(`Agreed. ${first}${ask?.kind === 'land' ? ` Look for my ships by ${monthName(ask.by!)}.` : ask?.kind === 'war' ? ` I go to war with ${names(g, warOn(g, nat, ask.enemy!))} in ${monthName(ask.by!)}.` : ''}`.trim(), { yes: true });
+    // (Where his word is not yet proven with it, it pays when it sees him do his part: goodname.ts.)
+    const later = paysLater(g, nat, asks, offers) ? ' I send it once I see you do your part.' : '';
+    return say(`Agreed. ${first}${ask?.kind === 'land' ? ` Look for my ships by ${monthName(ask.by!)}.` : ask?.kind === 'war' ? ` I go to war with ${names(g, warOn(g, nat, ask.enemy!))} in ${monthName(ask.by!)}.` : ''}${later}`.trim(), { yes: true });
   }
   const down = heaviest(w.gives)?.say ?? '', price = priceOf(g, nat, asks, offers, sway);
   // (A war is judged as it would stand with that price paid. The words for the other asks were measured without it.)
@@ -803,7 +816,7 @@ function corpsSize(g: Game, nat: string): number {
   return own.length ? Math.max(100, Math.round((own.reduce((s, c) => s + c.divs, 0) * 100) / own.length)) : 300;
 }
 
-function write(g: Game, by: string, to: string, deal: number, x: PledgeTerm): Pledge {
+export function write(g: Game, by: string, to: string, deal: number, x: PledgeTerm): Pledge {
   const B = council(g), now = g.turn, v: Pledge = { id: B.next++, by, to, kind: x.kind, deal, made: now, first: now, last: now };
   if (x.at !== undefined) v.at = x.at;
   if (x.kind === 'strike' || x.kind === 'busy') {
@@ -834,9 +847,9 @@ export function shake(g: Game, nat: string, asks: PledgeTerm[], offers: PledgeTe
   if (me === null || !(alliesOf(g).includes(nat) || (asks.every((x) => x.kind === 'war') && joinersOf(g).includes(nat)))) return null;
   const a = answer(g, nat, asks, offers, sway);
   if (!a.yes) return null;
-  const B = council(g), deal = B.next++, R = readingOf(g, nat);
+  const B = council(g), deal = B.next++, R = readingOf(g, nat), later = paysLater(g, nat, asks, offers);
   for (const x of asks) {
-    const v = write(g, nat, me, deal, x);
+    const v = write(g, nat, me, deal, later && x.kind === 'goods' ? { ...x, then: 1 } : x);
     if (a.weighed.odds !== undefined && (x.kind === 'strike' || x.kind === 'busy' || x.kind === 'war')) v.odds = Math.round(a.weighed.odds * 100);
     v.fear = Math.round(R.fear * 100);
     B.pledges.push(v);
@@ -863,11 +876,21 @@ function close(g: Game, v: Pledge, end: 'kept' | 'broken' | 'off', why = ''): vo
   const B = council(g), book = v.by === g.human ? B.mine : B.word, who = v.by === g.human ? v.to : v.by;
   const w = (book[who] ??= [0, 0]);
   w[end === 'kept' ? 0 : 1]++;
+  // (The world hears of the player's own promises: goodname.ts. Nothing with that switch off.)
+  if (v.by === g.human) note(g, end === 'broken' ? 'broke' : v.call ? 'answered' : 'kept', [who]);
 }
 
 /** What is left of a bargain once an ally has gone back on it: the player owes nothing more for it. */
 function release(g: Game, deal: number): void {
   for (const v of council(g).pledges) if (v.deal === deal && !v.end && v.by === g.human) close(g, v, 'off');
+}
+
+/** The player leaves his alliance (ownroad.ts): every promise between him and his allies is off, or with 'broken', his own word to them is. */
+export function dropPromises(g: Game, end: 'broken' | 'off'): void {
+  const B = g.council;
+  if (!B) return;
+  for (const v of B.pledges) if (!v.end) { if (v.by === g.human && end === 'broken') { v.end = 'broken'; v.ended = g.turn; (B.mine[v.to] ??= [0, 0])[1]++; } else close(g, v, 'off'); }
+  delete B.letters; delete B.meet;
 }
 
 const spoken = (g: Game, v: Pledge): string => (v.kind === 'strike' ? `an attack on ${at(g, v.at!)}` : v.kind === 'busy' ? `an attack on ${The(g, v.enemy!)}` : v.kind === 'land' ? (v.named ? `a landing at ${at(g, v.at!)}` : `a landing by sea against ${The(g, v.enemy!)}`) : v.kind === 'war' ? `war on ${The(g, v.enemy!)}` : v.kind === 'goods' ? `${goodsWords(v.good!, v.amt!)} a month` : `${v.n} corps at ${at(g, v.at!)}`);
@@ -895,7 +918,7 @@ export function secondThoughts(g: Game, v: Pledge): string | null {
   if (v.named && allied(g, v.by, fieldCtrl(g, g.regions[v.at!]))) return null;
   const w = weigh(g, v.by, [termOf(v)], mine.filter((x) => !x.end).map(termOf), { running: true });
   const done = mine.some((x) => x.end === 'kept') ? K.grateful : 0;
-  const tol = K.tol + (v.nudge ? K.nudge : 0) + R.loyal * K.loyal + (monthly(g, v.by, v.deal, 'grit') - 0.5) * K.grit;
+  const tol = K.tol + (v.nudge ? K.nudge : 0) + R.loyal * K.loyal + nameLoyal(g, v.by) + (monthly(g, v.by, v.deal, 'grit') - 0.5) * K.grit;
   const attack = v.kind === 'strike' || v.kind === 'busy' || v.kind === 'land';
   // (A landing its staff was planning before it promised costs it nothing to stand by: that one it never takes back for want of a gain.)
   // (Nor a war its own staff is about to go into in any case.)
@@ -1080,7 +1103,8 @@ export function judge(g: Game): void {
     } else if (v.kind === 'goods') {
       if (v.then) {
         // (Paid on delivery: it starts once every promise the ally made in the same bargain is kept, or its troops are in place.)
-        const its = B.pledges.filter((x) => x.deal === v.deal && x.by === v.to);
+        // (What an ally sends the player on delivery waits for what he does, not for a favor he owes it: that is called in later.)
+        const its = B.pledges.filter((x) => x.deal === v.deal && x.by === v.to && (mine || x.kind !== 'favor'));
         if (!its.length || !its.every((x) => x.end === 'kept' || x.met)) continue;
         delete v.then; v.first = g.turn;
       }
@@ -1104,6 +1128,7 @@ export function judge(g: Game): void {
   B.letters = (B.letters ?? []).filter((l) => {
     if (g.turn < l.until) return true;
     if (l.due) turnedDown(g, l);
+    else if (l.call) callLapsed(g, l);
     return false;
   });
   if (!B.letters.length) delete B.letters;
@@ -1152,6 +1177,8 @@ export function stopGoods(g: Game, id: number): string | null {
 
 /** The month's letter, where an ally has something to ask that is worth the player's while. */
 function allyWrites(g: Game): void {
+  // (An ally that has carried the war without him may call on him, in place of a letter of any other kind: allycalls.ts.)
+  if (callMonth(g)) return;
   const B = council(g), L = M.letters, me = g.human!;
   if (B.letters?.length) return;
   const owed = B.pledges.find((v) => !v.end && v.kind === 'favor' && v.by === me && g.turn > v.made + 1);
@@ -1170,7 +1197,7 @@ function allyWrites(g: Game): void {
     }
   }
 }
-function put(g: Game, l: AllyLetter): void {
+export function put(g: Game, l: AllyLetter): void {
   const B = council(g);
   (B.letters ??= []).push(l);
   B.wrote = g.turn;
@@ -1178,7 +1205,7 @@ function put(g: Game, l: AllyLetter): void {
 }
 
 /** What an ally would ask of the player: an attack that takes weight off it, or goods it is short of and he has. */
-function wantsOfYou(g: Game, nat: string): PledgeTerm[] {
+export function wantsOfYou(g: Game, nat: string): PledgeTerm[] {
   const me = g.human!, out: { x: PledgeTerm; v: number }[] = [];
   for (const good of ['pp', 'oil', 'sup'] as Good[]) {
     const most = canSend(g, me, good), amt = [10, 5, 3, 2, 1].find((a) => a <= most);
@@ -1219,6 +1246,7 @@ function wouldGive(g: Game, nat: string, ask: PledgeTerm): PledgeTerm | null {
 
 /** A letter in the ally's words. */
 export function letterWords(g: Game, l: AllyLetter): string {
+  if (l.call) return callWords(g, l);
   const a = l.asks[0], G = l.gives[0];
   const ask = a.kind === 'goods' ? `Send me ${goodsWords(a.good!, a.amt!)} a month for ${a.months} months` : `${blowAt(g, g.human!, a.at!) || !landingsOn(g) ? 'Attack' : 'Open a second front: land at'} ${at(g, a.at!)} in ${monthName(a.by!)}`;
   if (l.due) return `You owe me a favor. ${ask}.`;
@@ -1239,6 +1267,7 @@ export function answerLetter(g: Game, id: number, yes: boolean): string {
   if (!l) return 'That letter has been answered.';
   B.letters = B.letters!.filter((x) => x !== l);
   if (!B.letters.length) delete B.letters;
+  if (l.call) return answerCall(g, l, yes);
   if (!yes) { turnedDown(g, l); return l.due ? `You turn ${The(g, l.nat)} down. It counts as a broken word.` : `You turn ${The(g, l.nat)} down. It bears no grudge.`; }
   if (l.due) {
     const owed = B.pledges.find((x) => !x.end && x.kind === 'favor' && x.by === me && x.to === l.nat);
