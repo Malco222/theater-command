@@ -159,10 +159,12 @@ namespace LandCrater
 	 * ground with a broken edge, laid on Thin where given (the ground as drawn, its flat triangles), on Height where not,
 	 * its thin edge 2 mm over it. Avoid (read only with Size::Vary): where an older hole's bowl is (Field::InCut) or a
 	 * hedge bank falls away behind its top (Field::Bank); the thrown soil is drawn back to stop there, never laid across.
+	 * OutLoose (Speed, tc.Speed.FarHolesBare), four numbers where given: the hole's loose soil's own points in Out, as
+	 * Field::Hole::Loose keeps them; nothing laid differs.
 	 */
 	void Lay(double X, double Y, const Size& S, const Soil& Paint, uint64_t Seed, const HeightFn& Height, double Lift, LandField::Mesh& Out,
 		const ColourFn& Under = ColourFn(), std::vector<double>* OutCut = nullptr, const UpFn& Lit = UpFn(), const HeightFn& Thin = HeightFn(),
-		const std::function<bool(double X, double Y)>& Avoid = std::function<bool(double X, double Y)>());
+		const std::function<bool(double X, double Y)>& Avoid = std::function<bool(double X, double Y)>(), uint32_t* OutLoose = nullptr);
 
 	/**
 	 * Cuts out of a mesh what lies inside a convex outline seen from above (x, y pairs, counter-clockwise): every
@@ -380,6 +382,24 @@ namespace LandCrater
 		 * feathered edge in the field's white lying over an older one's grey thrown soil).
 		 */
 		bool SoilAt(double X, double Y, double& OutZ, Rgb8& OutColour, double& OutUpX, double& OutUpY, double& OutUpZ) const;
+		/**
+		 * (Speed, tc.Speed.FarHolesBare, Battle/LandCraterFar.h) Which of a section's triangles are loose soil that a far
+		 * level can leave out, a byte a triangle (1: left out): a clod's, a speck of spray's or a lump's faces, and what a
+		 * later hole's cut left of one: every triangle with a corner among a hole's own loose points (Hole::Loose). Only
+		 * loose soil's faces have such a corner, so nothing else is ever taken: a bowl, thrown soil, a flooded hole's
+		 * water, a breach, scorched ground.
+		 *
+		 * And only loose soil that does not stand out. A hole's clods and spray are one lot and its lumps another; each
+		 * lot's points are held against the tone of the hole's own bowl or thrown soil nearest them (0.299 R + 0.587 G +
+		 * 0.114 B of the 8-bit colours), and a lot whose mean difference is over LooseShowsOver stays in the far level
+		 * whole. Brown soil on brown soil is under it in every land (a recording's holes: clods and spray 9 to 56, lumps
+		 * 8 to 28); dark clods and sooty spray on snow or on a city's pale dust are over it (57 to 137 for nine holes in
+		 * ten), and drawn both ways those did show from 250 m. Worked out once for each hole, as it is first asked
+		 * (Hole::LooseShows), so nothing is worked out while nobody asks. Returns how many triangles are left out. Nothing
+		 * else of the holes is changed.
+		 */
+		size_t LooseFaces(const Place& Where, std::vector<uint8_t>& Out);
+		static constexpr float LooseShowsOver = 40.0f;
 
 		struct Hole
 		{
@@ -416,6 +436,14 @@ namespace LandCrater
 			/** The point after its last in that section (a scorch's: BurntPoints). */
 			uint32_t Beyond = 0;
 			double BurntX = 0.0, BurntY = 0.0;
+			/** (Speed, tc.Speed.FarHolesBare, Battle/LandCraterFar.h) Its loose soil's own points in that section: its clods
+			 * and spray from Loose[0] up to Loose[1], its lumps from Loose[2] up to Loose[3] (a flooded hole's water lies
+			 * between the two); all 0 where it has none (a breach, scorched ground). Kept as Lay lays them; LooseFaces
+			 * reads them, and nothing else does. */
+			uint32_t Loose[4] = { 0, 0, 0, 0 };
+			/** How its clods and spray, and its lumps, stand out from the soil they lie on (LooseFaces; under 0: not yet
+			 * worked out). */
+			float LooseShows[2] = { -1.0f, -1.0f };
 		};
 		const std::vector<Hole>& All() const { return Holes; }
 

@@ -1,10 +1,14 @@
 #include "Battle/LandCloth.h"
 
+#include "Battle/LandClothPlain.h"
 #include "Battle/LandMen.h"
+#include "Battle/StraightMesh.h"
+#include "Campaign/TheaterSpeed.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SceneComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
+#include "Async/ParallelFor.h"
 #include "GameFramework/Actor.h"
 #include "HAL/PlatformTime.h"
 #include "Materials/MaterialInstance.h"
@@ -51,6 +55,8 @@ namespace
 	{
 		double Describe = 0.0, Build = 0.0, Part = 0.0, Ink = 0.0;
 		int32 Meshes = 0, Points = 0, Triangles = 0;
+		/** (tc.Speed.StraightCloth) of the meshes, those filled over the cores beforehand */
+		int32 Straight = 0;
 	};
 	FDressClock DressClock;
 
@@ -63,9 +69,86 @@ namespace
 		~FDressLap() { To += FPlatformTime::Seconds() - From; }
 	};
 
+	/** One point of a shape as a mesh takes it, whichever way that is made: its place, its facing, the way along it. (The
+	 * relief is laid by the ink from the picture's own lie: any tangent across the facing will do.) */
+	StraightMesh::FPoint ShapePoint(const FShape& S, int32 I, double U)
+	{
+		const float* At = S.At + static_cast<size_t>(I) * 3;
+		const float* F = S.Facing + static_cast<size_t>(I) * 3;
+		StraightMesh::FPoint P;
+		P.At = FVector3f(static_cast<float>(At[0] * U), static_cast<float>(At[1] * U), static_cast<float>(At[2] * U));
+		P.Normal = FVector3f(F[0], F[1], F[2]).GetSafeNormal(1e-6f, FVector3f::UpVector);
+		const FVector3f Across = FMath::Abs(P.Normal.Z) < 0.9f ? FVector3f::UpVector : FVector3f::ForwardVector;
+		P.Along = FVector3f::CrossProduct(Across, P.Normal).GetSafeNormal(1e-6f, FVector3f::ForwardVector);
+		P.Colour = S.Colours[I];
+		return P;
+	}
+
+	bool Whole(const FShape& S)
+	{
+		return S.Points > 0 && S.At && S.Facing && S.Triangles && !S.Triangles->empty() && S.Colours.Num() == S.Points;
+	}
+
+	/** (tc.Speed.StraightCloth) A shape's drawing buffers filled, on any thread, and the triangles in them: the points and
+	 * the triangles that MeshOf describes, in the same order. Not valid where MeshOf would make nothing of it. */
+	StraightMesh::FFilled FilledOf(const FShape& S, double U, int32& OutTriangles)
+	{
+		OutTriangles = 0;
+		if (!Whole(S))
+		{
+			return StraightMesh::FFilled();
+		}
+		TArray<StraightMesh::FLevel> Levels;
+		StraightMesh::FLevel& To = Levels.AddDefaulted_GetRef();
+		To.bFine = S.bFine;
+		To.Points.SetNumUninitialized(S.Points);
+		// (its pairs, the first a point's own, and a nought one after them: an ink that asks for a pair past the last is
+		// given the last, and the engine's build has noughts there)
+		To.MoreUvs.SetNum(S.Uvs);
+		for (int32 C = 0; C < S.Uvs; ++C)
+		{
+			To.MoreUvs[C].SetNumZeroed(S.Points);
+		}
+		const auto Pair = [&S](int32 C, int32 I) { return S.Uv[C].IsValidIndex(I) ? S.Uv[C][I] : FVector2f::ZeroVector; };
+		for (int32 I = 0; I < S.Points; ++I)
+		{
+			To.Points[I] = ShapePoint(S, I, U);
+			To.Points[I].Uv = Pair(0, I);
+			for (int32 C = 1; C < S.Uvs; ++C)
+			{
+				To.MoreUvs[C - 1][I] = Pair(C, I);
+			}
+		}
+		To.Begin(0);
+		To.Corners.Reserve(static_cast<int32>(S.Triangles->size()));
+		const uint32_t Count = static_cast<uint32_t>(S.Points);
+		for (size_t K = 0; K + 2 < S.Triangles->size(); K += 3)
+		{
+			const uint32_t A = (*S.Triangles)[K], B = (*S.Triangles)[K + 1], C = (*S.Triangles)[K + 2];
+			if (A >= Count || B >= Count || C >= Count)
+			{
+				return StraightMesh::FFilled();
+			}
+			if (A != B && B != C && A != C)
+			{
+				To.Corners.Append({ static_cast<uint32>(A), static_cast<uint32>(B), static_cast<uint32>(C) });
+			}
+		}
+		OutTriangles = To.Corners.Num() / 3;
+		return StraightMesh::Prepare(Levels, false);
+	}
+
+	/** A mesh of the men's, with its one ink and nothing in it yet. */
+	UStaticMesh* EmptyMesh(UObject* Owner, UMaterialInterface* Ink)
+	{
+		UStaticMesh* Made = NewObject<UStaticMesh>(Owner, MakeUniqueObjectName(Owner, UStaticMesh::StaticClass(), FName(TEXT("LandClothMesh"))));
+		Made->GetStaticMaterials().Add(FStaticMaterial(Ink, TEXT("Ink")));
+		return Made;
+	}
+
 	UStaticMesh* MeshOf(UObject* Owner, const FShape& S, UMaterialInterface* Ink, double U)
 	{
-		if (!Owner || !Ink || S.Points <= 0 || !S.At || !S.Facing || !S.Triangles || S.Triangles->empty() || S.Colours.Num() != S.Points)
+		if (!Owner || !Ink || !Whole(S))
 		{
 			return nullptr;
 		}
@@ -89,18 +172,14 @@ namespace
 		Corners.SetNum(S.Points);
 		for (int32 I = 0; I < S.Points; ++I)
 		{
-			const float* P = S.At + static_cast<size_t>(I) * 3;
-			const float* F = S.Facing + static_cast<size_t>(I) * 3;
+			const StraightMesh::FPoint P = ShapePoint(S, I, U);
 			const FVertexID Vertex = D.CreateVertex();
-			Positions[Vertex] = FVector3f(static_cast<float>(P[0] * U), static_cast<float>(P[1] * U), static_cast<float>(P[2] * U));
+			Positions[Vertex] = P.At;
 			const FVertexInstanceID Corner = D.CreateVertexInstance(Vertex);
-			const FVector3f Normal = FVector3f(F[0], F[1], F[2]).GetSafeNormal(1e-6f, FVector3f::UpVector);
-			Normals[Corner] = Normal;
-			// (the relief is laid by the ink from the picture's own lie: any tangent across the facing will do)
-			const FVector3f Across = FMath::Abs(Normal.Z) < 0.9f ? FVector3f::UpVector : FVector3f::ForwardVector;
-			Tangents[Corner] = FVector3f::CrossProduct(Across, Normal).GetSafeNormal(1e-6f, FVector3f::ForwardVector);
+			Normals[Corner] = P.Normal;
+			Tangents[Corner] = P.Along;
 			Signs[Corner] = 1.0f;
-			Colours[Corner] = FVector4f(FLinearColor(S.Colours[I]));
+			Colours[Corner] = FVector4f(FLinearColor(P.Colour));
 			for (int32 C = 0; C < S.Uvs; ++C)
 			{
 				Uvs.Set(Corner, C, S.Uv[C].IsValidIndex(I) ? S.Uv[C][I] : FVector2f::ZeroVector);
@@ -129,8 +208,7 @@ namespace
 			return nullptr;
 		}
 		const double BuildFrom = FPlatformTime::Seconds();
-		UStaticMesh* Made = NewObject<UStaticMesh>(Owner, MakeUniqueObjectName(Owner, UStaticMesh::StaticClass(), FName(TEXT("LandClothMesh"))));
-		Made->GetStaticMaterials().Add(FStaticMaterial(Ink, TEXT("Ink")));
+		UStaticMesh* Made = EmptyMesh(Owner, Ink);
 		TArray<const FMeshDescription*> Levels;
 		Levels.Add(&D);
 		TArray<UStaticMesh::FBuildMeshDescriptionsLODParams> Fine;
@@ -152,15 +230,14 @@ namespace
 		return Made;
 	}
 
-	/** A dressed level as a mesh, in the set's army's colours. */
-	UStaticMesh* ClothMesh(UObject* Owner, const LandMen::Crowd& Men, int32 Set, const LandMen::ClothLevel& From, bool bFar, bool bThrown, UMaterialInterface* Ink, double U)
+	/** A dressed level's shape, in the set's army's colours. On any thread: the crowd is only read. */
+	bool ClothShape(const LandMen::Crowd& Men, int32 Set, const LandMen::ClothLevel& From, bool bFar, FShape& S)
 	{
 		const size_t Count = static_cast<size_t>(FMath::Max(0, From.Points));
 		if (Count == 0 || From.At.size() != Count * 3 || From.Facing.size() != Count * 3)
 		{
-			return nullptr;
+			return false;
 		}
-		FShape S;
 		S.Points = From.Points;
 		S.At = From.At.data();
 		S.Facing = From.Facing.data();
@@ -196,7 +273,84 @@ namespace
 				S.Uv[3][I] = Mul ? FVector2f(Mul[2], Mul[3]) : FVector2f(0.0f, 0.9f);
 			}
 		}
-		UStaticMesh* Mesh = MeshOf(Owner, S, Ink, U);
+		return true;
+	}
+
+	/** A helmet of another finish at a level, and the points it is made of. */
+	struct FHatShape
+	{
+		std::vector<float> At, Facing;
+		LandMen::Look Paint;
+		FVector Middle = FVector::ZeroVector;
+	};
+
+	/** Its shape: S reads out of From, which outlives it. On any thread, as ClothShape. */
+	bool HatShape(const LandMen::Crowd& Men, int32 Set, int32 Finish, int32 Level, FHatShape& From, FShape& S)
+	{
+		const LandMen::Lod L = Level < 2 ? LandMen::Near : Level < Farthest ? LandMen::Mid : LandMen::Far;
+		const LandMen::Look& Paint = From.Paint;
+		if (!Men.HatMesh(Set, Finish, L, From.At, From.Facing, From.Paint) || Paint.Points <= 0 || From.At.size() != static_cast<size_t>(Paint.Points) * 3 || From.Facing.size() != From.At.size())
+		{
+			return false;
+		}
+		S.Points = Paint.Points;
+		S.At = From.At.data();
+		S.Facing = From.Facing.data();
+		S.Triangles = &Paint.Triangles;
+		S.Colours.SetNumUninitialized(S.Points);
+		From.Middle = FVector::ZeroVector;
+		for (int32 I = 0; I < S.Points; ++I)
+		{
+			const size_t K = static_cast<size_t>(I) * 3;
+			S.Colours[I] = K + 2 < Paint.Rgb.size() ? FColor(Paint.Rgb[K], Paint.Rgb[K + 1], Paint.Rgb[K + 2], Paint.Alpha(static_cast<size_t>(I))) : FColor(90, 90, 80, 255);
+			From.Middle += FVector(From.At[K], From.At[K + 1], From.At[K + 2]);
+		}
+		From.Middle /= static_cast<double>(S.Points);
+		return true;
+	}
+
+	/** (tc.Speed.StraightCloth) A mesh worked out and filled ahead, for the game thread to finish. */
+	struct FAhead
+	{
+		StraightMesh::FFilled Filled;
+		int32 Points = 0, Triangles = 0;
+		FVector Middle = FVector::ZeroVector; // (a helmet's)
+	};
+
+	/** The mesh of what was filled ahead; none where nothing was. */
+	UStaticMesh* AheadMesh(UObject* Owner, FAhead* Of, UMaterialInterface* Ink)
+	{
+		if (!Owner || !Ink || !Of || !Of->Filled.IsValid())
+		{
+			return nullptr;
+		}
+		const double BuildFrom = FPlatformTime::Seconds();
+		UStaticMesh* Made = EmptyMesh(Owner, Ink);
+		if (!StraightMesh::Finish(*Made, MoveTemp(Of->Filled)))
+		{
+			return nullptr;
+		}
+		DressClock.Build += FPlatformTime::Seconds() - BuildFrom;
+		++DressClock.Meshes;
+		++DressClock.Straight;
+		DressClock.Points += Of->Points;
+		DressClock.Triangles += Of->Triangles;
+		return Made;
+	}
+
+	/** A dressed level as a mesh, in the set's army's colours: finished where it was filled ahead, made whole here where not. */
+	UStaticMesh* ClothMesh(UObject* Owner, const LandMen::Crowd& Men, int32 Set, const LandMen::ClothLevel& From, bool bFar, bool bThrown, UMaterialInterface* Ink, double U, FAhead* Ready = nullptr)
+	{
+		UStaticMesh* Mesh = AheadMesh(Owner, Ready, Ink);
+		if (!Mesh)
+		{
+			FShape S;
+			if (!ClothShape(Men, Set, From, bFar, S))
+			{
+				return nullptr;
+			}
+			Mesh = MeshOf(Owner, S, Ink, U);
+		}
 		if (Mesh)
 		{
 			// (the card culls an instance by the mesh's bounds, which are his at rest: grown to hold him lying and reaching,
@@ -209,6 +363,13 @@ namespace
 		return Mesh;
 	}
 }
+
+struct FLandCloth::FReady
+{
+	/** By PartId, bShade true. */
+	TMap<int64, FAhead> Meshes;
+	FAhead* Of(int64 Id) { return Meshes.Find(Id); }
+};
 
 FLandCloth::FLandCloth(AActor* InOwner, USceneComponent* InParent, UMaterialInterface* InNear, UMaterialInterface* InFar, UMaterialInterface* InInk,
 	double InUnitsPerMetre, TArray<TObjectPtr<UObject>>& InKeep)
@@ -364,6 +525,13 @@ bool FLandCloth::Grow(const LandMen::Crowd& Men, bool bAgain)
 		return false;
 	}
 	const int32 PartsBefore = Parts.Num();
+	// (Speed, tc.Speed.PlainMen: asked here, where the sets are made, and once a frame in Send; never for a man)
+	PlainNow = LandClothPlain::Asked();
+	const int32 PlainBefore = PlainSets, SetsBefore = SetsMade;
+	if (TheaterSpeed::StraightCloth())
+	{
+		MakeReady(Men);
+	}
 	for (; SetsMade < Men.ClothSets(); ++SetsMade)
 	{
 		if (!MakeSet(Men, SetsMade))
@@ -371,6 +539,12 @@ bool FLandCloth::Grow(const LandMen::Crowd& Men, bool bAgain)
 			SetsLost.Add(SetsMade);
 			UE_LOG(LogTheater, Warning, TEXT("Land battle: the dressed men's set %d could not be made: its men are drawn as before"), SetsMade);
 		}
+	}
+	if (PlainNow > 0 && SetsMade > SetsBefore)
+	{
+		UE_LOG(LogTheater, Display, TEXT("Land battle: the far dressed men's plainer body (tc.Speed.PlainMen %d): made for %d of the %d sets dressed now, %d of %d in all; %s"),
+			PlainNow, PlainSets - PlainBefore, SetsMade - SetsBefore, PlainSets, SetsMade,
+			PlainNow == 1 ? TEXT("worn under 26 of the window's lines tall") : TEXT("made, worn by no one (2)"));
 	}
 	for (int32 Man = FMath::Clamp(GrownTo, 0, Men.Count()); Man < Men.Count(); ++Man)
 	{
@@ -381,6 +555,7 @@ bool FLandCloth::Grow(const LandMen::Crowd& Men, bool bAgain)
 		}
 	}
 	GrownTo = Men.Count();
+	Ready.Reset();
 	if (Parts.Num() > PartsBefore)
 	{
 		UE_LOG(LogTheater, Display, TEXT("Land battle: the men dressed in cloth: %d sets, %d parts made now, %d in all, bones for %d men; %.0f ms"),
@@ -390,8 +565,83 @@ bool FLandCloth::Grow(const LandMen::Crowd& Men, bool bAgain)
 		const double DescribeMs = DressClock.Describe * 1000.0, BuildMs = DressClock.Build * 1000.0, PartMs = DressClock.Part * 1000.0, InkMs = DressClock.Ink * 1000.0;
 		UE_LOG(LogTheater, Display, TEXT("Land battle: the dressed men's %d meshes (%d points, %d triangles) took %.0f ms laid into the engine's description and %.0f in the engine's build; the parts' components %.0f, the inks and their pictures %.0f, the rest %.0f"),
 			DressClock.Meshes, DressClock.Points, DressClock.Triangles, DescribeMs, BuildMs, PartMs, InkMs, FMath::Max(0.0, AllMs - DescribeMs - BuildMs - PartMs - InkMs));
+		if (DressClock.Straight > 0)
+		{
+			UE_LOG(LogTheater, Display, TEXT("Land battle: %d of those %d meshes were worked out and filled over the cores first (the first of those counts) and only finished on the game thread (the second): tc.Speed.StraightCloth"),
+				DressClock.Straight, DressClock.Meshes);
+		}
 	}
 	return SetsLost.Num() == 0;
+}
+
+void FLandCloth::MakeReady(const LandMen::Crowd& Men)
+{
+	// What MakeSet and MakeHat below will ask for, in their order.
+	struct FAsked
+	{
+		int64 Id = 0;
+		int32 Set = 0, Level = 0, Finish = -1;
+		const LandMen::ClothLevel* Cloth = nullptr; // (none: a helmet)
+	};
+	TArray<FAsked> Asked;
+	for (int32 Set = SetsMade; Set < Men.ClothSets(); ++Set)
+	{
+		const LandMen::Soldier* File = Men.ClothSetFile(Set);
+		const LandMen::Cloth* Cloth = File ? File->Dressed.get() : nullptr;
+		for (int32 Level = 0; Cloth && Level < Sizes; ++Level)
+		{
+			Asked.Add({ PartId(Set, Body, 0, Level, true), Set, Level, -1, &Cloth->Body[Level] });
+			for (size_t Face = 0; Face < Cloth->Heads[Level].size(); ++Face)
+			{
+				Asked.Add({ PartId(Set, Head, static_cast<int32>(Face), Level, true), Set, Level, -1, &Cloth->Heads[Level][Face] });
+			}
+		}
+	}
+	TSet<int64> Hats;
+	for (int32 Man = FMath::Clamp(GrownTo, 0, Men.Count()); Man < Men.Count(); ++Man)
+	{
+		const int32 Finish = Men.Dressed(Man) ? Men.ClothOf(Man).Finish : -1;
+		const int32 Set = Finish >= 0 ? Men.ClothHeadSet(Men.ClothSet(Man)) : -1;
+		bool bKnown = Finish < 0 || HatsTried.Contains(PartId(Set, Hat, Finish, 0, true));
+		if (!bKnown)
+		{
+			Hats.Add(PartId(Set, Hat, Finish, 0, true), &bKnown);
+		}
+		for (int32 Level = 0; !bKnown && Level < Sizes; ++Level)
+		{
+			Asked.Add({ PartId(Set, Hat, Finish, Level, true), Set, Level, Finish, nullptr });
+		}
+	}
+	if (Asked.Num() == 0)
+	{
+		return;
+	}
+	const FDressLap Lap(DressClock.Describe);
+	TArray<FAhead> Made;
+	Made.SetNum(Asked.Num());
+	// (the crowd's files are read by all of them and written by none while the game thread waits here)
+	ParallelFor(Asked.Num(), [&Asked, &Made, &Men, Metre = U](int32 Nth)
+	{
+		const FAsked& Of = Asked[Nth];
+		FAhead& To = Made[Nth];
+		FShape S;
+		FHatShape Helmet;
+		if (Of.Cloth ? ClothShape(Men, Of.Set, *Of.Cloth, Of.Level == Farthest, S) : HatShape(Men, Of.Set, Of.Finish, Of.Level, Helmet, S))
+		{
+			To.Filled = FilledOf(S, Metre, To.Triangles);
+			To.Points = S.Points;
+			To.Middle = Helmet.Middle;
+		}
+	}, EParallelForFlags::Unbalanced);
+	Ready = MakeShared<FReady>();
+	Ready->Meshes.Reserve(Asked.Num());
+	for (int32 Nth = 0; Nth < Asked.Num(); ++Nth)
+	{
+		if (Made[Nth].Filled.IsValid())
+		{
+			Ready->Meshes.Add(Asked[Nth].Id, MoveTemp(Made[Nth]));
+		}
+	}
 }
 
 bool FLandCloth::MakeSet(const LandMen::Crowd& Men, int32 Set)
@@ -407,7 +657,7 @@ bool FLandCloth::MakeSet(const LandMen::Crowd& Men, int32 Set)
 	{
 		const bool bFar = Level == Farthest;
 		UMaterialInstanceDynamic* PartInk = InkFor(*Cloth, Level);
-		UStaticMesh* Mesh = PartInk ? ClothMesh(Owner.Get(), Men, Set, Cloth->Body[Level], bFar, bThrown, PartInk, U) : nullptr;
+		UStaticMesh* Mesh = PartInk ? ClothMesh(Owner.Get(), Men, Set, Cloth->Body[Level], bFar, bThrown, PartInk, U, Ready ? Ready->Of(PartId(Set, Body, 0, Level, true)) : nullptr) : nullptr;
 		if (!Mesh)
 		{
 			return false;
@@ -420,13 +670,40 @@ bool FLandCloth::MakeSet(const LandMen::Crowd& Men, int32 Set)
 		}
 		for (size_t Face = 0; Face < Cloth->Heads[Level].size(); ++Face)
 		{
-			UStaticMesh* HeadMesh = ClothMesh(Owner.Get(), Men, Set, Cloth->Heads[Level][Face], bFar, bThrown, PartInk, U);
+			UStaticMesh* HeadMesh = ClothMesh(Owner.Get(), Men, Set, Cloth->Heads[Level][Face], bFar, bThrown, PartInk, U,
+				Ready ? Ready->Of(PartId(Set, Head, static_cast<int32>(Face), Level, true)) : nullptr);
 			if (!HeadMesh)
 			{
 				return false;
 			}
 			Keep->Add(HeadMesh);
 			PartOf.Add(PartId(Set, Head, static_cast<int32>(Face), Level, true), AddPart(HeadMesh, PartInk, true, true));
+		}
+	}
+	// (Speed, tc.Speed.PlainMen, 0 as it comes and then none of this: the farthest size's plainer body, Battle/LandClothPlain.h,
+	// made from the level just laid and kept as a size past the last, with and without a shadow as the farthest is. A set
+	// that gets none, a gore twin's or one with too little to gain, has no such part and its men wear the farthest size.)
+	if (PlainNow > 0)
+	{
+		LandMen::ClothLevel Plainer;
+		LandClothPlain::Tally Made;
+		UMaterialInstanceDynamic* FarPartInk = InkFor(*Cloth, Farthest);
+		UStaticMesh* PlainMesh = FarPartInk && LandClothPlain::Make(*Cloth, Cloth->Body[Farthest], Plainer, &Made)
+			? ClothMesh(Owner.Get(), Men, Set, Plainer, true, bThrown, FarPartInk, U) : nullptr;
+		if (PlainMesh)
+		{
+			Keep->Add(PlainMesh);
+			PartOf.Add(PartId(Set, Body, 0, Sizes, true), AddPart(PlainMesh, FarPartInk, true, true));
+			PartOf.Add(PartId(Set, Body, 0, Sizes, false), AddPart(PlainMesh, FarPartInk, false, true));
+			++PlainSets;
+			UE_LOG(LogTheater, Display, TEXT("Land battle: the dressed men's set %d (%s): a plainer far body of %d points for %d, %d triangles for %d (%d pieces, %d in the finer cells, %d left as they were)"),
+				Set, UTF8_TO_TCHAR(File->Name.c_str()), Made.Points, Made.FromPoints, Made.Triangles, Made.FromTriangles, Made.Regions, Made.Halved, Made.Left);
+		}
+		else
+		{
+			UE_LOG(LogTheater, Display, TEXT("Land battle: the dressed men's set %d (%s): no plainer far body (%s), its far men as before: %d points, %d triangles"),
+				Set, UTF8_TO_TCHAR(File->Name.c_str()), bThrown ? TEXT("men torn by a shell keep theirs") : TEXT("too little to gain, or it could not be made"),
+				Cloth->Body[Farthest].Points, static_cast<int32>(Cloth->Body[Farthest].Triangles.size() / 3));
 		}
 	}
 	return true;
@@ -443,28 +720,21 @@ bool FLandCloth::MakeHat(const LandMen::Crowd& Men, int32 Set, int32 Finish)
 	bool bAll = true;
 	for (int32 Level = 0; Level < Sizes; ++Level)
 	{
-		const LandMen::Lod L = Level < 2 ? LandMen::Near : Level < Farthest ? LandMen::Mid : LandMen::Far;
-		std::vector<float> At, Facing;
-		LandMen::Look Paint;
-		if (!Men.HatMesh(Set, Finish, L, At, Facing, Paint) || Paint.Points <= 0 || At.size() != static_cast<size_t>(Paint.Points) * 3 || Facing.size() != At.size())
+		FAhead* Filled = Ready ? Ready->Of(PartId(Set, Hat, Finish, Level, true)) : nullptr;
+		UStaticMesh* Mesh = AheadMesh(Owner.Get(), Filled, Ink.Get());
+		FVector Middle = Filled ? Filled->Middle : FVector::ZeroVector;
+		if (!Mesh)
 		{
-			bAll = false;
-			continue;
+			FHatShape From;
+			FShape S;
+			if (!HatShape(Men, Set, Finish, Level, From, S))
+			{
+				bAll = false;
+				continue;
+			}
+			Mesh = MeshOf(Owner.Get(), S, Ink.Get(), U);
+			Middle = From.Middle;
 		}
-		FShape S;
-		S.Points = Paint.Points;
-		S.At = At.data();
-		S.Facing = Facing.data();
-		S.Triangles = &Paint.Triangles;
-		S.Colours.SetNumUninitialized(S.Points);
-		FVector Middle = FVector::ZeroVector;
-		for (int32 I = 0; I < S.Points; ++I)
-		{
-			const size_t K = static_cast<size_t>(I) * 3;
-			S.Colours[I] = K + 2 < Paint.Rgb.size() ? FColor(Paint.Rgb[K], Paint.Rgb[K + 1], Paint.Rgb[K + 2], Paint.Alpha(static_cast<size_t>(I))) : FColor(90, 90, 80, 255);
-			Middle += FVector(At[K], At[K + 1], At[K + 2]);
-		}
-		UStaticMesh* Mesh = MeshOf(Owner.Get(), S, Ink.Get(), U);
 		if (!Mesh)
 		{
 			bAll = false;
@@ -480,7 +750,7 @@ bool FLandCloth::MakeHat(const LandMen::Crowd& Men, int32 Set, int32 Finish)
 			const int32 Part = AddPart(Mesh, Ink.Get(), bShade, false);
 			if (Part >= 0)
 			{
-				Parts[Part].Middle = Middle / static_cast<double>(S.Points);
+				Parts[Part].Middle = Middle;
 			}
 			PartOf.Add(PartId(Set, Hat, Finish, Level, bShade), Part);
 		}
@@ -542,7 +812,20 @@ bool FLandCloth::Place(const LandMen::Crowd& Men, int32 Man, const FTransform& A
 	FMan& M = Drawn[Man];
 	const int32 Level = LandClothPack::LevelOf(Pixels, M.Level, DrawnShare);
 	const bool bDark = Level < Farthest || bShade;
-	const int32* Part = PartOf.Find(PartId(Set, Body, 0, Level, bDark));
+	// (Speed, tc.Speed.PlainMen 1: a man of the farthest size and small enough wears the set's plainer body where it has
+	// one, the size past the last. One look into the parts for him as before; a second only where bodies were made and his
+	// set has none, a gore twin's.)
+	M.bPlain = PlainNow == 1 && PlainSets > 0 && Level == Farthest && LandClothPlain::Past(Pixels, M.bPlain);
+	const int32* Part = M.bPlain ? PartOf.Find(PartId(Set, Body, 0, Sizes, bDark)) : nullptr;
+	if (Part && *Part >= 0)
+	{
+		++ToldPlain;
+	}
+	else
+	{
+		M.bPlain = false;
+		Part = PartOf.Find(PartId(Set, Body, 0, Level, bDark));
+	}
 	if (!Part || *Part < 0)
 	{
 		return false;
@@ -813,13 +1096,21 @@ void FLandCloth::Send()
 	{
 		Frame = 2;
 	}
+	// (Speed, tc.Speed.PlainMen: asked once a frame, here after the men are placed, for the next frame's)
+	PlainNow = LandClothPlain::Asked();
 }
 
 FString FLandCloth::Told()
 {
 	const double Frames = static_cast<double>(FMath::Max<int64>(1, ToldFrames));
-	const FString Said = FString::Printf(TEXT("dressed men a frame, near to far: %.0f, %.0f, %.0f, %.0f; bones sent for %.0f lines in %.0f runs"),
+	FString Said = FString::Printf(TEXT("dressed men a frame, near to far: %.0f, %.0f, %.0f, %.0f; bones sent for %.0f lines in %.0f runs"),
 		ToldAt[0] / Frames, ToldAt[1] / Frames, ToldAt[2] / Frames, ToldAt[3] / Frames, ToldLines / Frames, ToldRuns / Frames);
+	// (Speed, tc.Speed.PlainMen: with 0 the line is as it was to the letter; else how many of the farthest wore the plainer body)
+	if (PlainNow > 0 || ToldPlain > 0)
+	{
+		Said += FString::Printf(TEXT("; of the farthest %.0f a frame in the plainer body (tc.Speed.PlainMen %d)"), ToldPlain / Frames, PlainNow);
+	}
+	ToldPlain = 0;
 	ToldFrames = ToldLines = ToldRuns = 0;
 	for (int64& Each : ToldAt)
 	{

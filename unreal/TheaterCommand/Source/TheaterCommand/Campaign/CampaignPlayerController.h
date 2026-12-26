@@ -1023,6 +1023,10 @@ public:
 	 * not a card, and the month opens with one plate (the date, READY FOR ORDERS, the units).
 	 */
 	static bool IsSmoothMonthStyle();
+	/** (Release 2, tc.UI.WorldMoves; -TheaterWorldMoves.) END THE MONTH counts the other countries while they play their month. */
+	static bool IsWorldMovesStyle();
+	/** How many of the other countries have had their month, of how many, and how much of the wait that is, 0 to 1: true only while he waits for it, with the switch on and rules that tell. */
+	bool GetWorldMoved(int32& OutMoved, int32& OutOf, float& OutShare) const;
 	/** The month opens with one plate: the date and READY FOR ORDERS over any stock warning and the units handed over. */
 	void SayMonthReady(const FString& Date, const FString& Warning);
 	/** The nudge on END THE MONTH stands ("3 ARMIES WITHOUT ORDERS", Enter again ends the month, Tab shows them); it takes no key and holds nothing. */
@@ -2113,7 +2117,7 @@ public:
 	/** True while the game plays something through by itself: the other countries' month, a newsreel, an announcement. */
 	bool IsBusyForSteps() const;
 	/** Answers what a month's end puts in the way, as a player in a hurry would: the question, the newsreel, the announcements, the replay. */
-	void StepThroughMonth();
+	void StepThroughMonth(bool bLetTourPlay = false); // (bLetTourPlay, "end-month	watched": the screens are answered, the tour of the month is not skipped)
 	bool RestoreCampaign(const FString& SaveText);
 	/**
 	 * Begins a grand campaign as this country from this month, with these dice, this level and this depth, as the opening

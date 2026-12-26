@@ -24,6 +24,7 @@
 #include "Battle/LandMoments.h"
 #include "Battle/LandReplay.h"
 #include "Battle/LandSight.h"
+#include "Battle/LandSoldiers.h"
 #include "Battle/LandSound.h"
 #include "Battle/LandTeamGun.h"
 #include "Battle/LandTopple.h"
@@ -58,6 +59,8 @@ struct FLandBattleState
 	LandWalkPan::Plan Pan;
 	LandDesk::Desk Desk;
 	std::unique_ptr<LandField::Ground> Field;
+	/** (tc.Speed.QuickField 1) The men's files as the other cores read them, from Open until MakeMen takes them. */
+	std::unique_ptr<LandSoldiers::FAhead> SoldiersAhead;
 	/** What stands where, for the camera (LandSight): the field's trees, shrubs and houses laid once, the men and the
 	 * vehicles placed again each frame before the camera asks. */
 	LandSight::Room Sight;
@@ -373,6 +376,9 @@ struct FLandBattleState
 	 * battle's clock waits at its start; Dark and Black the night's light and the dip to black, over the dawn too). */
 	LandNight::Prelude Night;
 	LandNight::Frame NightNow;
+
+	/** (tc.Speed.BattleCard) The field is laid and stands behind the opening's title card: its clock and the screen's wait. */
+	bool bOpening = false;
 
 	/** The battle's end: the last line shown, then the after card a few seconds on. */
 	bool bOver = false, bCard = false;

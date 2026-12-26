@@ -51,6 +51,7 @@ namespace
 		F.bNoteUp = S.FieldDesk.Showing() && S.FieldDesk.Now().bShown;
 		F.bDeploying = G.Clipboard.Deploying();
 		F.Real = S.Real;
+		F.bBusy = F.bBusy || S.bOpening; // (tc.Speed.BattleCard: nobody reads behind the title card)
 		const std::vector<int> Hand = G.Clipboard.Chosen();
 		if (!Hand.empty())
 		{
@@ -145,6 +146,7 @@ void ALandBattle::TickFieldNotes()
 	F.bOwnSpeed = S.bOwnSpeed;
 	F.Battle = S.Battle;
 	F.Real = S.Real;
+	F.bBusy = F.bBusy || S.bOpening; // (as above)
 	const FieldNotes::Up Before = S.FieldDesk.Now();
 	if (S.FieldDesk.Tick(F))
 	{

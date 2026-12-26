@@ -269,6 +269,7 @@ describe('the Mac\'s list asks for the names, and for the still once', () => {
     expect(night).toContain('pipes "$n" "-TheaterSet=tc.Speed.WarmField=0$TELL"');
     expect(night).toContain('pipes "$n" "-TheaterSet=tc.Speed.WarmField=1$TELL"');
     expect(night).toContain('pipes "$n" "-TheaterSet=tc.Speed.WarmField=1$TELLSTILL,$LEANALL"');
+    // (and once more by speed-landopen, flown by its name only: the title card as Slate draws it, tc.Speed.BattleCard)
     expect(night.match(/\$TELLSTILL/g)).toHaveLength(2);
     expect(night).toContain('tc.Speed.BattleCard=1$TELLSTILL"');
     // (and no longer for the engine's own account, which the editor's binary does not have)

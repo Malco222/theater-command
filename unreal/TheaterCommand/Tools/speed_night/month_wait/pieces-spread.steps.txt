@@ -1,0 +1,55 @@
+# pieces-spread.steps.txt (speed thread, 25 December 2026): the same two months of one war played FOUR times in one launch, the
+# campaign map's armies and fleets made all in the frame that lays the war (tc.Speed.PiecesSpread 0, as before) or only those
+# in sight, the others a few ms a frame (3): 0, 3, 3, 0. Flown by the piece speed-piecesspread of night-speed.sh, which unpacks
+# the saved war beside a copy of this file. The switch is the map graphics thread's (cb2666cd7 on claude/project-thread-e1kzau).
+# Launch words: -TheaterWorld -TheaterFar -TheaterR2RowsAsShipped -TheaterSet=tc.Speed.PiecesSpread=0,tc.Speed.SteadyGlide=0.
+# Why one launch: two launches differ by the Mac's heat and by what its disk holds ready; the same war opened again in one
+# launch plays the same months, so each frame has its twin. "set	tc.NAME=VALUE" sets one of the game's own switches between
+# two steps (TheaterSpeed::SetByStep). It stands BEFORE the war is opened, since the switch also acts as a war opens.
+# "end-month	watched" leaves the tour of the others' month to play (see calm-tour.steps.txt): each stop lays the war in a
+# frame of its own, and the month's last picture is laid in the frame with FinishMonth. A month has two end-months: where the
+# first was enough, the second only puts the month's card away.
+# Read with piecesspread.py beside night-speed.sh. To look at: the pictures after each month, the switch at 3 beside 0.
+# block 1: the switch at 0 from the launch. The German war opens
+load	ger-1943-09-late-war.json	does
+# September 1943 ends, its tour watched
+end-month	watched
+end-month	watched
+close
+# October 1943 ends, its tour watched
+end-month	watched
+end-month	watched
+close
+# block 2: the switch at 3, then the same war again
+set	tc.Speed.PiecesSpread=3
+load	ger-1943-09-late-war.json	does
+# September 1943 ends, its tour watched
+end-month	watched
+end-month	watched
+close
+# October 1943 ends, its tour watched
+end-month	watched
+end-month	watched
+close
+# block 3: the switch at 3, then the same war again
+set	tc.Speed.PiecesSpread=3
+load	ger-1943-09-late-war.json	does
+# September 1943 ends, its tour watched
+end-month	watched
+end-month	watched
+close
+# October 1943 ends, its tour watched
+end-month	watched
+end-month	watched
+close
+# block 4: the switch at 0, then the same war again
+set	tc.Speed.PiecesSpread=0
+load	ger-1943-09-late-war.json	does
+# September 1943 ends, its tour watched
+end-month	watched
+end-month	watched
+close
+# October 1943 ends, its tour watched
+end-month	watched
+end-month	watched
+close

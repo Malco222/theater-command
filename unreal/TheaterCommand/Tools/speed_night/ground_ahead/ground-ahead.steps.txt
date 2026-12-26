@@ -1,0 +1,11 @@
+# ground-ahead.steps.txt (speed thread, 25 December 2026): the shortest sitting on the whole world, flown four times by the
+# piece speed-groundahead of night-speed.sh, as built and with the whole-game thread's tc.Speed.GroundAhead in turns. The
+# switch is read once, as the game's module starts, so everything it changes lies BEFORE the first step: startspan.py beside
+# the script reads it from the log (the module's first line to "Campaign table built"). The steps are here for the eye:
+# the same ground with the switch as without. Launch words: -TheaterWorld -TheaterFar -TheaterR2RowsAsShipped.
+# 001: a campaign begun in Germany: Europe's ground and its paint
+start	GER 1939-09 seed 1	does
+# 002: a river, fields and woods from the middle height
+look-at	Kiev middle
+# 003: the far side of the world: its coarse ground, then a fine sheet
+look-at	Kansas City middle

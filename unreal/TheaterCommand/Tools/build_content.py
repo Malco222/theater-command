@@ -4523,6 +4523,17 @@ def hull_texture(name, sheet, kind):
     return texture
 
 
+def hull_sheet_or_keep(name, sheet, kind):
+    """hull_texture, or nothing with TC_AIR_SHEETS=keep where that sheet is in the project already: M_AirHull alone is then
+    made again in seconds (its graph, and the small stand-ins it names in its sheets' place), where bringing every
+    aircraft's sheets in again takes minutes and working room on the disk. Only where no sheet's picture file has changed:
+    one that has is not brought in by it. Without it, as before."""
+    import os
+    if os.environ.get("TC_AIR_SHEETS", "") == "keep" and eal.does_asset_exist(f"{AIR_TEXTURES}/T_{name}_{sheet}_{kind}"):
+        return
+    hull_texture(name, sheet, kind)
+
+
 def other_hulls_or_tell():
     """The sheets of every other painted aircraft, brought in with M_AirHull, which wears them all. One type whose sheets
     cannot be is told, and flies in its plain paint; the others, and the new B-17, are made as before."""
@@ -4531,7 +4542,7 @@ def other_hulls_or_tell():
     for kind, sheets in sorted(painted_sheets(os.listdir(hull_folder())).items()):
         try:
             for each in sheets:
-                hull_texture(*each)
+                hull_sheet_or_keep(*each)
         except Exception:
             unreal.log_error(f"Theater Command: the painted sheets of {kind} were not brought in (it flies in its plain paint):\n" + traceback.format_exc())
 
@@ -4722,7 +4733,7 @@ def build_air_hull_or_tell(name, ink, far=False):
                 hull_texture(*each)
         if not ink and not far:
             for each in HULL_SHEETS:
-                hull_texture(*each)
+                hull_sheet_or_keep(*each)
             other_hulls_or_tell()
         build_air_hull(name, ink, far)
     except Exception:
@@ -5495,7 +5506,51 @@ def armour_textures():
     return found[0], found[-2], found[-1]
 
 
-def build_land_armour(name="M_LandArmour"):
+# What M_LandFarArmour does otherwise than M_LandArmour in the glue of build_land_armour: who she is, what lies at the pixel,
+# and what comes out. (Tools/land_armour/armour_picture.cpp has the same in C++, its "worn" cars.)
+LAND_FAR_ARMOUR_WHO = """// (who she is: her line of the table)
+int LaLine = int(LaNumber + 0.5f) % 512;
+float4 LaMine = LaWho.Load(int3(0, LaLine, 0));
+float4 LaAlso = LaWho.Load(int3(1, LaLine, 0));
+float4 LaShift = LaWho.Load(int3(2, LaLine, 0));
+"""
+LAND_FAR_ARMOUR_OWN = """// (what her far shape has flattened, off her own three pictures, or, with no place on them, the point's own paint; the
+// stuff is read whole, never blended, from the copy the engine would read)
+float4 LaCoat = float4(LaMesh.xyz, LaSoot.x);
+float4 LaOwn = float4(0.0f, min(LaKept * 2.0f, 1.0f), 0.0f, 0.0f);
+float LaKind = floor(LaUp.y + 0.5f);
+float3 LaStands = LaN;
+float2 LaAt = LaSpot * 0.5f + 0.5f;
+float2 LaAtX = ddx(LaAt);
+float2 LaAtY = ddy(LaAt);
+float3 LaWhereX = ddx(LaWhere);
+float3 LaWhereY = ddy(LaWhere);
+if (LaKept > 0.75f)
+{
+	float LaGrade = exp2(LaBias);
+	LaCoat = LaPaint.SampleGrad(LaPaintSampler, LaAt, LaAtX * LaGrade, LaAtY * LaGrade);
+	LaOwn = LaDirt.SampleGrad(LaDirtSampler, LaAt, LaAtX * LaGrade, LaAtY * LaGrade);
+	float3 LaBent = (LaTurned.SampleGrad(LaTurnedSampler, LaAt, LaAtX * LaGrade, LaAtY * LaGrade).xyz - 0.5f) * 5.0f;
+	float LaStep = max(length(LaAtX), length(LaAtY)) * LaWide * LaGrade;
+	int LaCopy = int(clamp(log2(max(LaStep, 0.000001f)) + 0.5f, 0.0f, floor(log2(LaWide) + 0.001f)));
+	int LaSpots = max(int(LaWide + 0.5f) >> LaCopy, 1);
+	int2 LaCell = clamp(int2(floor(LaAt * float(LaSpots))), int2(0, 0), int2(LaSpots - 1, LaSpots - 1));
+	LaKind = floor(LaTurned.Load(int3(LaCell, LaCopy)).w * 255.0f + 0.5f);
+	LaStands = Armour.Facing(LaN, LaWhereX, LaWhereY, LaRestX * LaUnits, LaRestY * LaUnits, LaBent);
+}
+float LaBurn = saturate(LaBurns.x * LaBurnt);
+float3 LaTo = lerp(LaBurntAll.xyz, float3(LaBurns.y, LaBurnsTo.x, LaBurnsTo.y), LaByPoint);
+"""
+LAND_FAR_ARMOUR_OUT = """FLandArmourSpot LaOut = Armour.Skin(pow(max(lerp(LaCoat.xyz, LaTo, LaBurn), 0.0f), 2.2f), LaKind, LaSoot.y, LaStands.z, LaOwn,
+	LaSteelA * LaOne + LaSteelB * LaTwo, LaSteelLean, LaMudA * LaOne + LaMudB * LaTwo, LaMudLean, LaStreak, LaScrape, LaBroad,
+	LaMine, LaAlso, LaSoil.xyz, saturate(LaCoat.w), LaRain * 0.8f, LaSnow, LaBurn, Armour.AwayOf(length(LaWhere) / LaUnits));
+ArmourNormal = Armour.Facing(LaStands, LaWhereX, LaWhereY, LaRestX * LaUnits, LaRestY * LaUnits, LaOut.Slope);
+ArmourFinish = float4(max(LaOut.Rough, LaRoughLeast), LaOut.Metal, min(LaOut.Shine, LaShineMost), LaOut.Shade);
+return LaOut.Colour * LaTint.xyz * (1.0f + saturate(ArmourNormal.z) * LaTop);
+"""
+
+
+def build_land_armour(name="M_LandArmour", far=False):
     """THE TANKS, LORRIES AND GUNS AS THE WAR LEAVES THEM (release 2, the row "armourskin"; Brian, 23 December 2026: "can we
     make the tanks and vechicles upleveled in graphics now too?"; Battle/LandArmourSkin.h, Battle/LandArmourInk.h).
 
@@ -5506,26 +5561,54 @@ def build_land_armour(name="M_LandArmour"):
     ("ArmourSteel", "ArmourMud"), laid on her from the two sides a plate faces most, nine readings in all. "ArmourMine",
     "ArmourAlso" and "ArmourShift" are who she is, no two alike; "Soil", "Rain" and "Snow" the field's. C++ makes one
     instance a vehicle. The cloud's painter (Tools/land_armour/armour_picture.cpp, SkinAt) has this glue in C++: keep the
-    two alike."""
+    two alike.
+
+    With far, M_LandFarArmour (the row "farworn", 25 December 2026; Battle/LandCrowd, LandArmourInk::FarInkFor), the same
+    paint on her plain far shape past the hand-over, one instance a model, drawn as instances. What is flattened on that
+    shape comes off three pictures of her own, "FarWide" spots wide: "FarPaint", her clean paint in her camouflage and
+    her soot; "FarDirt", what the near sheet says there; "FarLean", how her near shape leans there (five times what is over
+    a half) and, in the last number, never blended, what stuff it is. A point whose alpha is not over three quarters has no
+    place on them: its paint is its own and its alpha, doubled, how open it lies. Who she is stands in "ArmourWho", a line a
+    vehicle, her line her instance's custom number 1; how far she has burnt is custom number 0, as in M_LandSteel, whose
+    first two texture coordinates it has too. "Specular", "Roughness" and "Tint" are the general's view's: the most she may
+    shine, the least she is rough, and a tint."""
     O = unreal.CustomMaterialOutputType
-    sheet, steel, mud = armour_textures()
+    if far:
+        # (M_LandArmour's pictures as they lie in the game: not one of them brought in again for this)
+        kept = [unreal.load_asset(f"{ARMOUR_TEXTURES}/{tile}") for tile in ("T_ArmourSteel", "T_ArmourMud")]
+        sheet, steel, mud = (kept[0], *kept) if None not in kept else armour_textures()
+    else:
+        sheet, steel, mud = armour_textures()
     m = new_material(name)
     m.set_editor_property("tangent_space_normal", False)  # (her facing is given in the world)
+    if far:
+        m.set_editor_property("used_with_instanced_static_meshes", True)
     colour = node(m, unreal.MaterialExpressionVertexColor, -2400, 0)
     pins = {"LaMesh": colour, "LaKept": (colour, "A"), "LaFacing": node(m, unreal.MaterialExpressionVertexNormalWS, -2400, 200)}
     where = node(m, unreal.MaterialExpressionWorldPosition, -2400, 300)
     where.set_editor_property("world_position_shader_offset", unreal.WorldPositionIncludedOffsets.WPT_CAMERA_RELATIVE)
     pins["LaWhere"] = where
     for k, pin in enumerate(("LaSpot", "LaAhead", "LaUp", "LaSoot")):
-        pins[pin] = node(m, unreal.MaterialExpressionTextureCoordinate, -2400, 400 + 100 * k, coordinate_index=k)
-    for k, (pin, parameter, texture) in enumerate((("LaSheet", "ArmourSheet", sheet), ("LaSteel", "ArmourSteel", steel), ("LaMud", "ArmourMud", mud))):
+        pins[pin] = node(m, unreal.MaterialExpressionTextureCoordinate, -2400, 400 + 100 * k, coordinate_index=k + (2 if far else 0))
+    hers = (("LaPaint", "FarPaint", sheet), ("LaDirt", "FarDirt", sheet), ("LaTurned", "FarLean", sheet), ("LaWho", "ArmourWho", sheet)) if far else (("LaSheet", "ArmourSheet", sheet),)
+    for k, (pin, parameter, texture) in enumerate(hers + (("LaSteel", "ArmourSteel", steel), ("LaMud", "ArmourMud", mud))):
         pins[pin] = node(m, unreal.MaterialExpressionTextureObjectParameter, -2400, 850 + 250 * k, parameter_name=parameter, texture=texture, sampler_type=sampler_for(texture))
-    for k, (pin, parameter, value) in enumerate((("LaMine", "ArmourMine", (0.8, 0.6, 0.4, 0.5)), ("LaAlso", "ArmourAlso", (0.4, 0.5, 0.4, 1.0)),
-                                                 ("LaShift", "ArmourShift", (0.0, 0.0, 0.0, 0.0)), ("LaSoil", "Soil", (0.105, 0.080, 0.050, 1.0)))):
+    who = (("LaMine", "ArmourMine", (0.8, 0.6, 0.4, 0.5)), ("LaAlso", "ArmourAlso", (0.4, 0.5, 0.4, 1.0)), ("LaShift", "ArmourShift", (0.0, 0.0, 0.0, 0.0)))
+    if far:
+        who = (("LaBurntAll", "BurntColour", (38.0 / 255.0, 33.0 / 255.0, 29.0 / 255.0, 1.0)), ("LaTint", "Tint", (1.0, 1.0, 1.0, 1.0)))
+    for k, (pin, parameter, value) in enumerate(who + (("LaSoil", "Soil", (0.105, 0.080, 0.050, 1.0)),)):
         pins[pin] = vector(m, parameter, value, -2000, 400 + 150 * k)
-    # (a vector parameter's own pin gives three of its four numbers: the fourth by its alpha)
-    pins["LaMine4"], pins["LaAlso4"] = (pins["LaMine"], "A"), (pins["LaAlso"], "A")
-    for k, (pin, parameter, value) in enumerate((("LaRain", "Rain", 0.0), ("LaSnow", "Snow", 0.0), ("LaTop", "TopLight", 0.08), ("LaUnits", "UnitsPerMetre", 100.0))):
+    numbers = (("LaRain", "Rain", 0.0), ("LaSnow", "Snow", 0.0), ("LaTop", "TopLight", 0.08), ("LaUnits", "UnitsPerMetre", 100.0))
+    if far:
+        for k, pin in enumerate(("LaBurns", "LaBurnsTo")):
+            pins[pin] = node(m, unreal.MaterialExpressionTextureCoordinate, -2400, 2400 + 100 * k, coordinate_index=k)
+        for k, pin in enumerate(("LaBurnt", "LaNumber")):
+            pins[pin] = node(m, unreal.MaterialExpressionPerInstanceCustomData, -2400, 2600 + 100 * k, data_index=k)
+        numbers += (("LaWide", "FarWide", 8.0), ("LaByPoint", "BurntByPoint", 0.0), ("LaShineMost", "Specular", 1.0), ("LaRoughLeast", "Roughness", 0.0))
+    else:
+        # (a vector parameter's own pin gives three of its four numbers: the fourth by its alpha)
+        pins["LaMine4"], pins["LaAlso4"] = (pins["LaMine"], "A"), (pins["LaAlso"], "A")
+    for k, (pin, parameter, value) in enumerate(numbers):
         pins[pin] = scalar(m, parameter, value, -2000, 1050 + 100 * k)
     text = _battle_text("LandArmourSkin.inl") + """
 // (the glue: one pixel of one vehicle)
@@ -5552,7 +5635,7 @@ float3 LaOver = LaAbove ? float3(0.0f, 1.0f, 0.0f) : float3(0.0f, 0.0f, 1.0f);
 float LaTs = 1.0f / 0.62f;
 float LaTm = 1.0f / 1.35f;
 float LaTb = 1.0f / 5.3f;
-float4 LaSteelA = Texture2DSampleBias(LaSteel, LaSteelSampler, LaA * LaTs + LaShift.xy, LaBias);
+""" + (LAND_FAR_ARMOUR_WHO if far else "") + """float4 LaSteelA = Texture2DSampleBias(LaSteel, LaSteelSampler, LaA * LaTs + LaShift.xy, LaBias);
 float4 LaSteelB = Texture2DSampleBias(LaSteel, LaSteelSampler, LaB * LaTs + LaShift.xy, LaBias);
 float4 LaMudA = Texture2DSampleBias(LaMud, LaMudSampler, LaA * LaTm + LaShift.yz, LaBias);
 float4 LaMudB = Texture2DSampleBias(LaMud, LaMudSampler, LaB * LaTm + LaShift.yz, LaBias);
@@ -5561,16 +5644,16 @@ float LaBroad = Texture2DSampleBias(LaSteel, LaSteelSampler, LaA * LaTb + LaShif
 float LaAlong = LaSides.x > LaSides.y ? LaRest.y : LaRest.x;
 float LaStreak = Texture2DSampleBias(LaMud, LaMudSampler, float2(LaAlong / 1.15f + LaShift.z, LaRest.z / 2.7f + LaShift.x), LaBias).w;
 float LaScrape = Texture2DSampleBias(LaSteel, LaSteelSampler, float2(LaAlong * 0.42f + LaShift.x, LaRest.z * 5.1f + LaShift.y), LaBias).z;
-float4 LaOwn = Texture2DSampleBias(LaSheet, LaSheetSampler, LaSpot * 0.5f + 0.5f, LaBias);
-float3 LaSteelLean = Armour.Lean(LaSteelA, LaAcross, float3(0.0f, 0.0f, 1.0f)) * LaOne + Armour.Lean(LaSteelB, float3(1.0f, 0.0f, 0.0f), LaOver) * LaTwo;
+""" + (LAND_FAR_ARMOUR_OWN if far else """float4 LaOwn = Texture2DSampleBias(LaSheet, LaSheetSampler, LaSpot * 0.5f + 0.5f, LaBias);
+""") + """float3 LaSteelLean = Armour.Lean(LaSteelA, LaAcross, float3(0.0f, 0.0f, 1.0f)) * LaOne + Armour.Lean(LaSteelB, float3(1.0f, 0.0f, 0.0f), LaOver) * LaTwo;
 float3 LaMudLean = Armour.Lean(LaMudA, LaAcross, float3(0.0f, 0.0f, 1.0f)) * LaOne + Armour.Lean(LaMudB, float3(1.0f, 0.0f, 0.0f), LaOver) * LaTwo;
-FLandArmourSpot LaOut = Armour.Skin(pow(max(LaMesh.xyz, 0.0f), 2.2f), floor(LaUp.y + 0.5f), LaSoot.y, LaN.z, LaOwn,
+""" + (LAND_FAR_ARMOUR_OUT if far else """FLandArmourSpot LaOut = Armour.Skin(pow(max(LaMesh.xyz, 0.0f), 2.2f), floor(LaUp.y + 0.5f), LaSoot.y, LaN.z, LaOwn,
 	LaSteelA * LaOne + LaSteelB * LaTwo, LaSteelLean, LaMudA * LaOne + LaMudB * LaTwo, LaMudLean, LaStreak, LaScrape, LaBroad,
 	float4(LaMine.xyz, LaMine4), float4(LaAlso.xyz, LaAlso4), LaSoil.xyz, saturate(LaSoot.x), LaRain * 0.8f, LaSnow, 1.0f - LaKept, Armour.AwayOf(length(LaWhere) / LaUnits));
 ArmourNormal = Armour.Facing(LaN, ddx(LaWhere), ddy(LaWhere), LaRestX * LaUnits, LaRestY * LaUnits, LaOut.Slope);
 ArmourFinish = float4(LaOut.Rough, LaOut.Metal, LaOut.Shine, LaOut.Shade);
 return LaOut.Colour * (1.0f + saturate(ArmourNormal.z) * LaTop);
-"""
+""")
     pixels = custom(m, -1300, 500, "LandArmourPixels", text, pins, (("ArmourNormal", O.CMOT_FLOAT3), ("ArmourFinish", O.CMOT_FLOAT4)))
     to_property(pixels, "", unreal.MaterialProperty.MP_BASE_COLOR)
     to_property(pixels, "ArmourNormal", unreal.MaterialProperty.MP_NORMAL)
@@ -5595,6 +5678,22 @@ def build_land_armour_or_tell():
                 eal.delete_asset(f"{MATERIALS}/M_LandArmour")
         except Exception:
             unreal.log_error("Theater Command: and the half-built M_LandArmour could not be removed:\n" + traceback.format_exc())
+
+
+def build_land_far_armour_or_tell():
+    """M_LandFarArmour is the far tanks', lorries' and guns' alone (the row "farworn"), and without it they are drawn plain
+    past the hand-over, as before (Battle/LandArmourInk.h, FarReady): whatever goes wrong in it is told, and the rest of the
+    content is built as before."""
+    import traceback
+    try:
+        build_land_armour("M_LandFarArmour", far=True)
+    except Exception:
+        unreal.log_error("Theater Command: M_LandFarArmour was not built (far tanks are drawn plain, as before):\n" + traceback.format_exc())
+        try:
+            if eal.does_asset_exist(f"{MATERIALS}/M_LandFarArmour"):
+                eal.delete_asset(f"{MATERIALS}/M_LandFarArmour")
+        except Exception:
+            unreal.log_error("Theater Command: and the half-built M_LandFarArmour could not be removed:\n" + traceback.format_exc())
 
 
 def build_land_leaves_or_tell():
@@ -6008,6 +6107,9 @@ REBUILD = os.environ.get("TC_REBUILD", "")
 # (Release 2, 23 December: M_LandArmour, the tanks, lorries and guns in worn paint and mud, the same: built once when
 # missing; TC_REBUILD=M_LandArmour after a change to Battle/LandArmourSkin.inl, whose text its Custom node holds, or to
 # the pictures in Content/Models/Battle/Skin and Tools/land_armour, which its build brings in again.)
+# (Release 2, 25 December: M_LandFarArmour, the same paint on their plain far shapes (the row "farworn"), the same: built once
+# when missing; TC_REBUILD=M_LandFarArmour with every change to LandArmourSkin.inl or to build_land_armour. It brings no
+# picture in; the .far files in Content/Models/Battle/Skin are read by the game itself.)
 # (Release 2, 22 December: M_LandCloth and M_LandClothFar, the men dressed in cloth, the same; TC_REBUILD=M_LandCloth,
 # M_LandClothFar after a change to Battle/LandClothChip.inl, whose text their Custom nodes hold, and M_LandCloth also
 # after Tools/battle_units/cloth_men has made a new army's pictures, which it brings in.)
@@ -6022,7 +6124,10 @@ REBUILD = os.environ.get("TC_REBUILD", "")
 # after a change to build_air_glass.)
 # (M_AirHull and M_AirHullInk, an aircraft's painted skin close to and the paint laid over it (row flyB17New), the same:
 # built once when missing; TC_REBUILD=M_AirHull,M_AirHullInk after a change to build_air_hull or to her sheets in
-# Content/Models/Hull, which M_AirHull's build brings in again.)
+# Content/Models/Hull, which M_AirHull's build brings in again. With TC_AIR_SHEETS=keep beside it the sheets that are in the
+# project already are left alone and only the two materials are made again: for a change to build_air_hull alone, as the
+# small stand-ins the materials name since 25 December in her sheets' place, without which her first sheets stay in the
+# chip's memory with any painted aircraft.)
 # (The wind and the clouds' shadows, release 2, 23 November: M_LandBlades, the grass, corn and trees the wind bends, and
 # M_LandCloudShade, the clouds' shadows on the field, the same; they and M_LandSurface, M_LandLeaves and M_LandStalks read
 # Tools/land_look/T_LandCloudWind.png: TC_REBUILD=M_LandBlades,M_LandCloudShade,M_LandSurface,M_LandLeaves,M_LandStalks
@@ -6073,7 +6178,7 @@ REBUILD = os.environ.get("TC_REBUILD", "")
 # once when missing; TC_REBUILD=M_AirTown after a change to build_air_town.)
 # (Release 2, 25 December: M_AirVapour, the high bombers' trails (the row "flyGrandTrails"), the same: TC_REBUILD=M_AirVapour after a
 # change to build_air_vapour or to Battle/AirVapourChip.inl.)
-for name, build in (("M_MapSurface", build_map_surface), ("M_MapShroud", build_map_shroud_or_tell), ("M_MapWoods", build_map_woods_or_tell), ("M_MapShade", build_map_shade_or_tell), ("M_MapTown", build_map_town_or_tell), ("M_LandSteel", build_land_steel_or_tell), ("M_FieldSurface", lambda: build_field_paint_or_tell("M_FieldSurface", wears=False)), ("M_FieldSteel", lambda: build_field_paint_or_tell("M_FieldSteel", grained=False)), ("M_AirPaint", build_air_paint_or_tell), ("M_AirGlass", build_air_glass_or_tell), ("M_AirTown", build_air_town_or_tell), ("M_AirVapour", build_air_vapour_or_tell), ("M_AirHull", lambda: build_air_hull_or_tell("M_AirHull", False)), ("M_AirHullInk", lambda: build_air_hull_or_tell("M_AirHullInk", True)), ("M_AirHullFar", lambda: build_air_hull_or_tell("M_AirHullFar", False, True)), ("M_AirHullFarInk", lambda: build_air_hull_or_tell("M_AirHullFarInk", True, True)), ("M_LandWorn", build_land_worn_or_tell), ("M_LandCrowd", build_land_crowd_or_tell), ("M_LandManWorn", lambda: build_land_men_worn_or_tell("M_LandManWorn", False)), ("M_LandCrowdWorn", lambda: build_land_men_worn_or_tell("M_LandCrowdWorn", True)), ("M_LandArmour", build_land_armour_or_tell), ("M_LandCloth", lambda: build_land_cloth_or_tell("M_LandCloth", False)), ("M_LandClothFar", lambda: build_land_cloth_or_tell("M_LandClothFar", True)), ("M_LandSurface", build_land_surface_or_tell), ("M_LandFields", lambda: build_land_surface_or_tell(rows=True)), ("M_LandTracks", lambda: build_land_surface_or_tell(tracks=True)), ("M_LandFieldTracks", lambda: build_land_surface_or_tell(rows=True, tracks=True)), ("M_LandFieldsWet", lambda: build_land_surface_or_tell(rows=True, wet=True)), ("M_LandFieldTracksWet", lambda: build_land_surface_or_tell(rows=True, tracks=True, wet=True)), ("M_LandWall", build_land_wall_or_tell), ("M_LandLeaves", build_land_leaves_or_tell), ("M_LandBoughs", build_land_boughs_or_tell), ("M_LandBoughsFilm", lambda: build_land_film_trees_or_tell("M_LandBoughsFilm", lambda: build_land_leaves("M_LandBoughsFilm", "T_LandBoughsFilm", edges=True, film=True))), ("M_LandBark", lambda: build_land_film_trees_or_tell("M_LandBark", build_land_bark)), ("M_LandShade", build_land_shade_or_tell), ("M_LandStalks", build_land_stalks_or_tell), ("M_LandFilmSky", build_land_film_sky_or_tell), ("M_LandRiver", build_land_river_or_tell), ("M_LandGrass", build_land_grass_or_tell), ("M_LandBlades", build_land_blades_or_tell), ("M_LandCloudShade", build_land_cloud_shade_or_tell), ("M_Solid", build_solid), ("M_Highlight", build_highlight), ("M_ScrewHaze", build_screw_haze_or_tell), ("M_CloudTurned", build_cloud_turned_or_tell), ("M_LandFall", build_land_fall_or_tell), ("M_Flag", build_flag), ("M_Land", build_land), ("M_Sea", build_sea), ("M_Wake", build_wake), ("M_FlakSmoke", build_flak_smoke), ("M_Beam", build_beam), ("M_FlakLit", build_flak_lit), ("M_Glow", build_glow), ("M_Cloud", build_cloud), ("M_DeckShade", build_deck_shade), ("M_StageSea", build_stage_sea), ("M_FleetSea", build_fleet_sea_or_tell), ("M_SeaFoam", build_sea_foam), ("M_SeaOil", build_sea_oil), ("M_HullWash", build_hull_wash), ("M_ShipSteel", build_ship_steel_or_tell), ("M_HitMark", build_hit_mark), ("M_UnderSea", build_under_sea), ("M_SkyDome", build_sky_dome), ("M_NightSky", build_night_sky)):
+for name, build in (("M_MapSurface", build_map_surface), ("M_MapShroud", build_map_shroud_or_tell), ("M_MapWoods", build_map_woods_or_tell), ("M_MapShade", build_map_shade_or_tell), ("M_MapTown", build_map_town_or_tell), ("M_LandSteel", build_land_steel_or_tell), ("M_FieldSurface", lambda: build_field_paint_or_tell("M_FieldSurface", wears=False)), ("M_FieldSteel", lambda: build_field_paint_or_tell("M_FieldSteel", grained=False)), ("M_AirPaint", build_air_paint_or_tell), ("M_AirGlass", build_air_glass_or_tell), ("M_AirTown", build_air_town_or_tell), ("M_AirVapour", build_air_vapour_or_tell), ("M_AirHull", lambda: build_air_hull_or_tell("M_AirHull", False)), ("M_AirHullInk", lambda: build_air_hull_or_tell("M_AirHullInk", True)), ("M_AirHullFar", lambda: build_air_hull_or_tell("M_AirHullFar", False, True)), ("M_AirHullFarInk", lambda: build_air_hull_or_tell("M_AirHullFarInk", True, True)), ("M_LandWorn", build_land_worn_or_tell), ("M_LandCrowd", build_land_crowd_or_tell), ("M_LandManWorn", lambda: build_land_men_worn_or_tell("M_LandManWorn", False)), ("M_LandCrowdWorn", lambda: build_land_men_worn_or_tell("M_LandCrowdWorn", True)), ("M_LandArmour", build_land_armour_or_tell), ("M_LandFarArmour", build_land_far_armour_or_tell), ("M_LandCloth", lambda: build_land_cloth_or_tell("M_LandCloth", False)), ("M_LandClothFar", lambda: build_land_cloth_or_tell("M_LandClothFar", True)), ("M_LandSurface", build_land_surface_or_tell), ("M_LandFields", lambda: build_land_surface_or_tell(rows=True)), ("M_LandTracks", lambda: build_land_surface_or_tell(tracks=True)), ("M_LandFieldTracks", lambda: build_land_surface_or_tell(rows=True, tracks=True)), ("M_LandFieldsWet", lambda: build_land_surface_or_tell(rows=True, wet=True)), ("M_LandFieldTracksWet", lambda: build_land_surface_or_tell(rows=True, tracks=True, wet=True)), ("M_LandWall", build_land_wall_or_tell), ("M_LandLeaves", build_land_leaves_or_tell), ("M_LandBoughs", build_land_boughs_or_tell), ("M_LandBoughsFilm", lambda: build_land_film_trees_or_tell("M_LandBoughsFilm", lambda: build_land_leaves("M_LandBoughsFilm", "T_LandBoughsFilm", edges=True, film=True))), ("M_LandBark", lambda: build_land_film_trees_or_tell("M_LandBark", build_land_bark)), ("M_LandShade", build_land_shade_or_tell), ("M_LandStalks", build_land_stalks_or_tell), ("M_LandFilmSky", build_land_film_sky_or_tell), ("M_LandRiver", build_land_river_or_tell), ("M_LandGrass", build_land_grass_or_tell), ("M_LandBlades", build_land_blades_or_tell), ("M_LandCloudShade", build_land_cloud_shade_or_tell), ("M_Solid", build_solid), ("M_Highlight", build_highlight), ("M_ScrewHaze", build_screw_haze_or_tell), ("M_CloudTurned", build_cloud_turned_or_tell), ("M_LandFall", build_land_fall_or_tell), ("M_Flag", build_flag), ("M_Land", build_land), ("M_Sea", build_sea), ("M_Wake", build_wake), ("M_FlakSmoke", build_flak_smoke), ("M_Beam", build_beam), ("M_FlakLit", build_flak_lit), ("M_Glow", build_glow), ("M_Cloud", build_cloud), ("M_DeckShade", build_deck_shade), ("M_StageSea", build_stage_sea), ("M_FleetSea", build_fleet_sea_or_tell), ("M_SeaFoam", build_sea_foam), ("M_SeaOil", build_sea_oil), ("M_HullWash", build_hull_wash), ("M_ShipSteel", build_ship_steel_or_tell), ("M_HitMark", build_hit_mark), ("M_UnderSea", build_under_sea), ("M_SkyDome", build_sky_dome), ("M_NightSky", build_night_sky)):
     if REBUILD == "all" or name in REBUILD.split(",") or not eal.does_asset_exist(f"{MATERIALS}/{name}"):
         # (a material after the 15 pinned ones is built in a try of its own: a fault in a new one never stops the
         # pinned materials, which the run before it has already written. The release 2 ocean plan, step 13)

@@ -58,6 +58,7 @@ public:
 		PicturesAhead::Stop();
 		LayoutWatch::Stop();
 		WholeLook::Stop();
+		PicturesAhead::Stop();
 	}
 };
 

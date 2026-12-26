@@ -499,7 +499,7 @@ namespace
 
 	/** How many drops show in a picture and how many pixels they cover: an eye 1.7 m up looking level, the lens 70
 	 * degrees across, 1920 by 1080. */
-	void Picture(const WeatherFall::Recipe& R, WeatherFall::Kind K, double Strength, int& OutShown, double& OutPixels, double& OutBright, std::string* OutLayers = nullptr)
+	void Picture(const WeatherFall::Recipe& R, WeatherFall::Kind K, double Strength, int& OutShown, double& OutPixels, double& OutBright, std::string* OutLayers = nullptr, double UpTo = 1.0)
 	{
 		OutShown = 0;
 		OutPixels = 0.0;
@@ -509,7 +509,7 @@ namespace
 		const C::float3 Eye(0.0f, 0.0f, 1.7f);
 		for (const WeatherFall::Layer& L : R.Of(K))
 		{
-			const WeatherFall::Mesh M = WeatherFall::Make(L, R.StepOf(K), R.MostDrops, 77);
+			const WeatherFall::Mesh M = WeatherFall::Make(L, R.StepOf(K), R.MostDrops, 77, UpTo);
 			const WeatherFall::Params P = WeatherFall::Now(R, L, K, Strength, 2.6, 1.2, 100.0, PixelAngle);
 			const int ShownBefore = OutShown;
 			const double PixelsBefore = OutPixels;
@@ -565,6 +565,95 @@ namespace
 	}
 }
 
+namespace
+{
+	/** A number as a half float holds it, 11 bits of it: rounded to the nearest (ties to even), or cut off, the other way
+	 * a pack may go. (Under 2^-14 a half float thins out to steps of 2^-24, finer than any turn's slack.) */
+	float AsHalf(float V, bool bCut)
+	{
+		if (!(V > 0.0f)) return 0.0f;
+		int E = 0;
+		const double Scaled = std::ldexp(std::frexp(static_cast<double>(V), &E), 11);
+		return static_cast<float>(std::ldexp(bCut ? std::floor(Scaled) : std::nearbyint(Scaled), E - 11));
+	}
+
+	/** Waste, 25 December 2026: a layer's mesh made for a strength (WeatherFall::Make's UpTo) is the whole mesh's first
+	 * drops to the bit, and every drop left out is one the chip hides at that strength, however its turn reaches it. */
+	void TestUpTo(const WeatherFall::Recipe& R, WeatherFall::Kind K, const WeatherFall::Layer& L, int& OutHeld, int& OutWhole, double At)
+	{
+		const double Step = R.StepOf(K);
+		const uint64_t Seed = 0xD20Bull + static_cast<uint64_t>(L.Order + 3);
+		const WeatherFall::Mesh Whole = WeatherFall::Make(L, Step, R.MostDrops, Seed);
+		const int N = Whole.DropCount;
+		const std::string Name = std::string(WeatherFall::NameOf(K)) + " " + L.Name;
+		Check(Whole.Whole == N && N == WeatherFall::DropsIn(L, R.MostDrops), Name + ": a mesh made with no strength named is the whole layer, as before");
+		bool bRise = true;
+		for (int I = 1; I < N; ++I) bRise = bRise && Whole.Drops[static_cast<size_t>(I) * 16 + 3] >= Whole.Drops[static_cast<size_t>(I - 1) * 16 + 3];
+		Check(bRise, Name + ": the drops' turns never fall through the mesh (so what a strength shows is its first drops)");
+		bool bSizes = true, bFirst = true, bBounds = true, bHidden = true, bFew = true, bAllShown = true;
+		for (const double S : { 0.0, 0.01, 0.25, 0.3, 0.35, 0.4, 0.45, 0.6, 0.7, 0.85, 0.999, 1.0, 1.5 })
+		{
+			const WeatherFall::Mesh Cut = WeatherFall::Make(L, Step, R.MostDrops, Seed, S);
+			const size_t H = static_cast<size_t>(Cut.DropCount);
+			bSizes = bSizes && Cut.Whole == N && Cut.DropCount <= N && Cut.Points.size() == H * 12 + 6 && Cut.Corners.size() == H * 8 + 4 && Cut.Drops.size() == H * 16 + 8 && Cut.Triangles.size() == H * 6;
+			if (!bSizes) break;
+			// (its drops: the whole mesh's first, to the bit, in the same order)
+			bFirst = bFirst && std::equal(Cut.Points.begin(), Cut.Points.begin() + static_cast<std::ptrdiff_t>(H * 12), Whole.Points.begin())
+				&& std::equal(Cut.Corners.begin(), Cut.Corners.begin() + static_cast<std::ptrdiff_t>(H * 8), Whole.Corners.begin())
+				&& std::equal(Cut.Drops.begin(), Cut.Drops.begin() + static_cast<std::ptrdiff_t>(H * 16), Whole.Drops.begin())
+				&& std::equal(Cut.Triangles.begin(), Cut.Triangles.end(), Whole.Triangles.begin());
+			// (and the same two bounds points after them: the mesh is as big in the engine's eyes)
+			bBounds = bBounds && std::equal(Cut.Points.end() - 6, Cut.Points.end(), Whole.Points.end() - 6) && std::equal(Cut.Corners.end() - 4, Cut.Corners.end(), Whole.Corners.end() - 4)
+				&& std::equal(Cut.Drops.end() - 8, Cut.Drops.end(), Whole.Drops.end() - 8);
+			// (every drop left out: hidden by the chip's own test, "Drop.w >= Box.w", at this strength and any under it,
+			// whether its turn reaches the chip whole, as a half float, or as one cut off)
+			const float Box = WeatherFall::Now(R, L, K, S, 0.0, 0.0, 0.0, 0.001).Box[3];
+			for (size_t I = H; I < static_cast<size_t>(N); ++I)
+			{
+				const float Turn = Whole.Drops[I * 16 + 3];
+				bHidden = bHidden && Turn >= Box && AsHalf(Turn, false) >= Box && AsHalf(Turn, true) >= Box;
+			}
+			// (and every drop the strength shows is held)
+			int Shown = 0;
+			for (int I = 0; I < N; ++I) Shown += Whole.Drops[static_cast<size_t>(I) * 16 + 3] < Box ? 1 : 0;
+			bAllShown = bAllShown && Shown <= Cut.DropCount;
+			// (no more made than the strength's share and the slack)
+			bFew = bFew && (S >= 1.0 ? Cut.DropCount == N : static_cast<double>(Cut.DropCount) <= (S + WeatherFall::TurnSlack) * N + 1.0);
+			if (S == At)
+			{
+				OutHeld += Cut.DropCount;
+				OutWhole += N;
+			}
+		}
+		Check(bSizes, Name + ": a mesh made for a strength has four points and two triangles for each drop it holds, and the two bounds points");
+		Check(bFirst, Name + ": its drops are the whole mesh's first, the same to the bit and in the same order (13 strengths)");
+		Check(bBounds, Name + ": its two bounds points are the whole mesh's");
+		Check(bAllShown, Name + ": it holds every drop its strength shows");
+		Check(bHidden, Name + ": every drop it leaves out the chip hides at that strength, its turn whole, as a half float or cut off");
+		Check(bFew, Name + ": it holds no more than its strength's share and the slack; from 1 on, all");
+	}
+
+	void TestUpToAll(const WeatherFall::Recipe& R)
+	{
+		std::printf("Only the drops a strength can show (waste, 25 December 2026):\n");
+		struct Case { WeatherFall::Kind K; double S; const char* Name; };
+		for (const Case& Each : { Case{ WeatherFall::Kind::Rain, 0.25, "drizzle in the mud season, at its least" }, Case{ WeatherFall::Kind::Rain, 0.45, "rain at its least" }, Case{ WeatherFall::Kind::Rain, 0.7, "rain" },
+				 Case{ WeatherFall::Kind::Rain, 1.0, "a downpour" }, Case{ WeatherFall::Kind::Snow, 0.35, "snow at its least" }, Case{ WeatherFall::Kind::Snow, 0.7, "snow" }, Case{ WeatherFall::Kind::Snow, 1.0, "heavy snow" } })
+		{
+			int Held = 0, Whole = 0;
+			for (const WeatherFall::Layer& L : R.Of(Each.K)) TestUpTo(R, Each.K, L, Held, Whole, Each.S);
+			std::printf("  %-40s %.2f: the meshes hold %6d of %6d drops (%7d points fewer for the chip a frame)\n", Each.Name, Each.S, Held, Whole, 4 * (Whole - Held));
+			// (the picture: the same drops seen, the same pixels covered, the same light, to the last bit)
+			int Count = 0, CountCut = 0;
+			double Pixels = 0.0, Bright = 0.0, PixelsCut = 0.0, BrightCut = 0.0;
+			Picture(R, Each.K, Each.S, Count, Pixels, Bright);
+			Picture(R, Each.K, Each.S, CountCut, PixelsCut, BrightCut, nullptr, Each.S);
+			Check(Count == CountCut && Pixels == PixelsCut && Bright == BrightCut && Count > 0,
+				std::string(Each.Name) + Said(": the picture is the same from the meshes made for it (%.0f drops seen)", Count));
+		}
+	}
+}
+
 int main(int Argc, char** Argv)
 {
 	TestPick();
@@ -575,6 +664,7 @@ int main(int Argc, char** Argv)
 		for (const WeatherFall::Layer& L : R.Of(K)) TestLayer(R, K, L);
 	TestShape();
 	TestPictures(R);
+	TestUpToAll(R);
 	std::printf("%d checks, %d failed\n", Checks, Fails);
 	return Fails == 0 ? 0 : 1;
 }

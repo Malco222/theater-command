@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
@@ -136,6 +137,11 @@ namespace LandField
 		 * every ground as passed.
 		 */
 		std::string Trial;
+		/** The hands that make the ground (tc.Speed.QuickField, set by LandBattle): given a number of pieces that have nothing
+		 * to do with one another and what makes one of them, it makes them all, on any cores and in any order, and comes back
+		 * when the last is done. None: one after another. The ground is the same either way, to the bit (the cloud test's
+		 * LAND_FIELD_HANDS). */
+		std::function<void(int Count, const std::function<void(int)>& Make)> Share;
 		/** The rivers' water drawn at the rules' own level, sea level less 2 m, as before release 1.5's mend (a deep cut
 		 * through hills); else 2 m under its lowest bank near by ("-TheaterLandOldRiverBed"). */
 		bool bOldRiverBed = false;

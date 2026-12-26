@@ -687,7 +687,8 @@ void FStepPlayer::Act(ACampaignPlayerController& Player, const FStep& Step)
 {
 	FCampaignSession* Session = Player.GetSession();
 	const ACampaignMapActor* Map = Player.GetMap();
-	bMissing = bMute = bError = bSaidWhy = bMonth = bPan = bLook = bFilm = false;
+	bMissing = bMute = bError = bSaidWhy = bMonth = bPan = bLook = bFilm = bWaitSeen = false;
+	bMonthWatched = false;
 	bAir = bAirDid = bAirHandBack = false;
 	AirWait.Reset();
 	bLand = bLandDid = bLandHandBack = false;
@@ -1304,7 +1305,19 @@ void FStepPlayer::Act(ACampaignPlayerController& Player, const FStep& Step)
 	{
 		bMonth = true;
 		Player.EndMonth();
+		// (Speed, 25 December 2026: "end-month	watched". The month's tour is left to play, as it does for a player who
+		// watches it: a hurried month skips the watch a second in, so the stops of the tour near him, the frames that lay
+		// the war at each and the eye's travel between them were in no flight. Its questions and screens are answered as ever.)
+		bMonthWatched = Step.Target.Equals(TEXT("watched"), ESearchCase::IgnoreCase);
 		Context.Reset();
+	}
+	else if (Verb == TEXT("set"))
+	{
+		// (Speed, 25 December 2026: "set	tc.Speed.PiecesSpread=3". One of the game's own switches is set between two steps,
+		// so that one sitting plays the same months with it and without: TheaterSpeed::SetByStep. A switch set is the
+		// step's doing, as an option pressed is.)
+		bOptionDid = TheaterSpeed::SetByStep(Step.Target, Note);
+		bMissing = !bOptionDid;
 	}
 	else if (Verb == TEXT("air-key") || Verb == TEXT("air-wait"))
 	{
@@ -1920,6 +1933,10 @@ bool FStepPlayer::LandWaiting() const
 	{
 		return false; // (handed back, or nothing asked: nothing left to wait for)
 	}
+	if (S->bOpening)
+	{
+		return true; // (tc.Speed.BattleCard: the field still behind the opening's title card)
+	}
 	if (LandWait == TEXT("card"))
 	{
 		return !S->bCard;
@@ -2428,9 +2445,17 @@ bool FStepPlayer::Tick(ACampaignPlayerController& Player, float DeltaSeconds)
 			|| (!AirWait.IsEmpty() && Clock < AirWaitMost() && AirWaiting())
 			|| (!LandWait.IsEmpty() && Clock < 900.0f && LandWaiting()))
 		{
+			// (release 2, tc.UI.WorldMoves) The wait itself is seen once, about half way: step-NNN-waiting.png.
+			int32 Moved = 0, Of = 0;
+			float Share = 0.0f;
+			if (bMonth && !bWaitSeen && Player.GetWorldMoved(Moved, Of, Share) && Share >= 0.5f)
+			{
+				bWaitSeen = true;
+				FScreenshotRequest::RequestScreenshot(FPaths::Combine(Folder, FString::Printf(TEXT("step-%03d-waiting.png"), Logged + 1)), true, false);
+			}
 			if (bMonth && Clock > 1.0f)
 			{
-				Player.StepThroughMonth(); // (the questions and the screens a month's end brings are answered as a player in a hurry would)
+				Player.StepThroughMonth(bMonthWatched); // (the questions and the screens a month's end brings are answered as a player in a hurry would)
 			}
 			return true;
 		}
