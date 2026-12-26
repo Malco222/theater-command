@@ -10633,11 +10633,12 @@ namespace
 					[
 						SNew(SBorder).BorderImage(&ClearBrush).HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(FMargin(0.0f, 0.0f, 0.0f, 120.0f))
 						.Visibility_Lambda([this]() { return Controller.IsValid() && Controller->GetScramble().bVisible ? EVisibility::Visible : EVisibility::Collapsed; })
-						.OnMouseButtonDown_Lambda([](const FGeometry&, const FPointerEvent&) { return FReply::Handled(); })
+						.OnMouseButtonDown_Lambda([this](const FGeometry&, const FPointerEvent&) { if (Controller.IsValid()) { Controller->SayMonthWaits(); } return FReply::Handled(); })
 						[
 							SNew(SBox).WidthOverride(620.0f)
 							[
 								SNew(SBorder).BorderImage(&PanelBrush).Padding(FMargin(30.0f, 24.0f, 30.0f, 22.0f))
+								.OnMouseButtonDown_Lambda([](const FGeometry&, const FPointerEvent&) { return FReply::Handled(); }) // (a press on the card itself asks for nothing behind it)
 								[
 									SNew(SVerticalBox)
 									+ SVerticalBox::Slot().AutoHeight()
@@ -10723,11 +10724,12 @@ namespace
 					[
 						SNew(SBorder).BorderImage(&ClearBrush).HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(FMargin(0.0f, 0.0f, 0.0f, 120.0f))
 						.Visibility_Lambda([this]() { return Controller.IsValid() && Controller->GetSeaCard().bVisible ? EVisibility::Visible : EVisibility::Collapsed; })
-						.OnMouseButtonDown_Lambda([](const FGeometry&, const FPointerEvent&) { return FReply::Handled(); })
+						.OnMouseButtonDown_Lambda([this](const FGeometry&, const FPointerEvent&) { if (Controller.IsValid()) { Controller->SayMonthWaits(); } return FReply::Handled(); })
 						[
 							SNew(SBox).WidthOverride(620.0f)
 							[
 								SNew(SBorder).BorderImage(&PanelBrush).Padding(FMargin(30.0f, 24.0f, 30.0f, 22.0f))
+								.OnMouseButtonDown_Lambda([](const FGeometry&, const FPointerEvent&) { return FReply::Handled(); }) // (a press on the card itself asks for nothing behind it)
 								[
 									SNew(SVerticalBox)
 									+ SVerticalBox::Slot().AutoHeight()

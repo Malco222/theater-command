@@ -8684,6 +8684,10 @@ FString ACampaignPlayerController::SafeAnswerOnPage() const
 
 void ACampaignPlayerController::EnterKey()
 {
+	if (SayMonthWaits())
+	{
+		return; // (release 2: Enter is neither button of a card the month stands on; he is told what it waits for)
+	}
 	FinishPress(); // (tc.Speed.PressAside: a key pressed after a page's button finds that button answered)
 	if (IsAnswering())
 	{
@@ -20864,6 +20868,21 @@ void ACampaignPlayerController::TakeScrambleAnswer(const FString& Json)
 	bAlwaysWatch = bScrambleWatch;
 	MonthAnswered();
 	bAlwaysWatch = bWasWatching;
+}
+
+bool ACampaignPlayerController::SayMonthWaits()
+{
+	if (!Scramble.bVisible && !SeaCard.bVisible)
+	{
+		return false;
+	}
+	// (Not in the card's first half second: that press was meant for what stood there before it.)
+	if (FPlatformTime::Seconds() - (Scramble.bVisible ? Scramble.Since : SeaCard.Since) >= 0.5)
+	{
+		Notify(Scramble.bVisible ? TEXT("The month waits for your answer: SCRAMBLE, or LEAVE IT TO THE STAFF.")
+			: TEXT("The month waits for your answer: COMMAND THE FLEET, or LEAVE IT TO THE STAFF."), 5.0);
+	}
+	return true;
 }
 
 FString ACampaignPlayerController::ScrambleTitle() const

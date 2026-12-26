@@ -1969,6 +1969,11 @@ public:
 	FString ScrambleTitle() const;
 	FString ScrambleBody() const;
 	/**
+	 * Whether the month stands on a card (SCRAMBLE, or his fleet's), and says so: any other button pressed while it
+	 * stands, and Enter, used to do nothing without a word.
+	 */
+	bool SayMonthWaits();
+	/**
 	 * (Release 2, the row seacommand; Battle/SEA-LIVE.md; Campaign/CampaignSeaOffer.cpp.) The month stopped where a fleet of
 	 * his meets the enemy: the card that offers COMMAND THE FLEET (he fights the action himself, ASeaBattle) or LEAVE IT TO
 	 * THE STAFF (Esc too), with the tick "Don't ask again in this war". Behind ASeaBattle::CommandOn. While it or its battle
