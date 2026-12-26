@@ -907,6 +907,7 @@ namespace DeckCrew
 		Told T;
 		T.bBoat = Ship.Class == "ss";
 		T.bLaid = Ship.bGunLaid;
+		T.Manned = T.bBoat ? Ship.GunManned : -1;
 		T.bInLine = Ship.Doing == SeaShow::Fate::Line;
 		T.bStruck = Ship.Struck >= 0.0;
 		T.bAft = Ship.Class == "mv" && Ship.bAftGun;
@@ -1056,8 +1057,8 @@ namespace DeckCrew
 		}
 		const double Bears = MountTrain(M, In.Train);
 		const int Loader = static_cast<int>(Role::Loader), Passer = static_cast<int>(Role::Passer);
-		const bool bAlarm = G.bBoat && (In.Dive != "surfaced" || In.Dived > 1.0);
-		if (!W.bManned && In.bLaid && (!G.bBoat || !bAlarm))
+		const bool bAlarm = G.bBoat && (In.Dive != "surfaced" || In.Dived > 1.0 || (In.Manned == 0 && !In.bLaid));
+		if (!W.bManned && (In.bLaid || In.Manned == 1) && (!G.bBoat || !bAlarm))
 		{
 			// Called to the gun: a merchant's at it at once; a boat's up her hatch one after another (the layer, the
 			// trainer, the loader; the passer last, where he can hand the rounds up to the loader at all), the first at once.

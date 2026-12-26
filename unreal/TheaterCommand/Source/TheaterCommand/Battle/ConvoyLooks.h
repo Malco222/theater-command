@@ -89,6 +89,20 @@ public:
 	 * and a deep one throws a plume where its gas breaks out. */
 	void SetFilm(bool bOn) { bFilm = bOn; }
 
+	/** A boat whose periscope alone cuts the sea now: where, and how white the water is at it (0 to 1, by her speed). The foam it
+	 * leaves behind it is the scene's to lay, with the ships' wakes. */
+	bool ScopeAt(int32 Key, FVector2D& OutAt, double& OutFeather) const
+	{
+		const FBoatKept* Boat = Boats.Find(Key);
+		if (!Boat || !Boat->Out.bScopeShown)
+		{
+			return false;
+		}
+		OutAt = FVector2D(Boat->Out.ScopeHead.X, Boat->Out.ScopeHead.Y);
+		OutFeather = Boat->Out.Feather;
+		return true;
+	}
+
 private:
 	double LampShare = 1.0;
 	bool bFilm = false;

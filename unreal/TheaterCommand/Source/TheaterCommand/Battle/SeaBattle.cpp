@@ -4694,11 +4694,12 @@ void ASeaBattle::LayWakes()
 
 void ASeaBattle::LayWakesAnew()
 {
-	// (after a cut in a convoy's night: what each ship has left behind her in the four minutes a wake lasts, dead astern on the
-	// course she steers now, as a convoy steams and as the show has laid her there)
+	// (after a cut in a convoy's night: what each ship has left behind her in the four minutes a wake lasts, along the way she has
+	// come: it bends where she turned)
 	FSeaBattleState& S = *State;
 	const double Now = S.BattleT;
 	Wakes.Reset();
+	std::vector<SeaShow::Show::Trod> Way;
 	for (const SeaShow::ShipOut& Ship : S.Show.Ships())
 	{
 		if (Ship.Doing == SeaShow::Fate::Sinking || Ship.Speed < 0.5 || !Ship.bShown)
@@ -4706,22 +4707,30 @@ void ASeaBattle::LayWakesAnew()
 			continue;
 		}
 		const double Long = DrawnLong.Contains(Ship.Key) ? DrawnLong[Ship.Key] : Ship.Long;
-		const FVector2D Bow = SeaParts::Ahead(Ship.Heading), Stern = FVector2D(Ship.At.X, Ship.At.Y) - Bow * (Long * 0.48);
-		const double Whole = SeaParts::WakeLife * Ship.Speed;
-		const int32 Points = FMath::FloorToInt32(Whole / SeaParts::WakeEvery);
-		TArray<FWakePoint>& Path = Wakes.Add(Ship.Key);
-		Path.Reserve(Points + 1);
-		for (int32 K = Points; K >= 0; --K)
+		const FVector2D Stern = FVector2D(Ship.At.X, Ship.At.Y) - SeaParts::Ahead(Ship.Heading) * (Long * 0.48);
+		S.Show.Trail(Ship, SeaParts::WakeLife + Long / Ship.Speed, SeaParts::WakeEvery, Way);
+		// (the first of them lies under her: her wake begins at her stern, where her middle was as long ago as that takes her)
+		int32 First = 0;
+		while (First < static_cast<int32>(Way.size()) && FVector2D::Distance(FVector2D(Way[First].P.X, Way[First].P.Y), FVector2D(Ship.At.X, Ship.At.Y)) < Long * 0.48 + 0.5 * SeaParts::WakeEvery)
 		{
-			const double Back = K * SeaParts::WakeEvery;
+			++First;
+		}
+		const double Clears = Long * 0.48 / Ship.Speed;
+		TArray<FWakePoint>& Path = Wakes.Add(Ship.Key);
+		Path.Reserve(static_cast<int32>(Way.size()) - First + 1);
+		for (int32 K = static_cast<int32>(Way.size()) - 1; K >= First - 1; --K)
+		{
+			const bool bStern = K < First;
+			const FVector2D At = bStern ? Stern : FVector2D(Way[K].P.X, Way[K].P.Y);
+			const double Along = Path.Num() == 0 ? 0.0 : Path.Last().S + FVector2D::Distance(Path.Last().P, At);
 			FWakePoint& Made = Path.AddDefaulted_GetRef();
-			Made.P = Stern - Bow * Back;
-			Made.T = Now - Back / Ship.Speed;
+			Made.P = At;
+			Made.T = bStern ? Now : FMath::Min(Now, Way[K].T + Clears);
 			Made.Strength = Ship.Wake;
 			Made.Beam = Ship.Beam;
 			Made.Long = Long;
 			Made.Speed = Ship.Speed;
-			Made.S = (Points - K) * SeaParts::WakeEvery;
+			Made.S = Along;
 		}
 	}
 }
@@ -5720,6 +5729,27 @@ void ASeaBattle::GatherWakes(FleetWake::Scene& Into)
 		Track.Run = FMath::Min(TrackStreak, Run);
 		Track.Strong = FMath::Clamp(Left * WakeStrength * (Line.bOxygen ? 1.0 / 3.0 : 1.0), 0.0, 1.0);
 		Track.Along = Run;
+	}
+
+	// A raised periscope's: the thread of foam it draws over the boat's own back, whiter and longer the faster she goes.
+	for (const SeaShow::ShipOut& Ship : S.Show.Ships())
+	{
+		FVector2D Scope;
+		double Feather = 0.0;
+		if (!SubLooks || Ship.Class != "ss" || !Ship.bShown || !Ship.bScope || !SubLooks->ScopeAt(Ship.Key, Scope, Feather) || Feather < 0.05)
+		{
+			continue;
+		}
+		const FVector2D Bow = Ahead(Ship.Heading);
+		const TArray<FWakePoint>* Path = Wakes.Find(Ship.Key);
+		FleetWake::Track& Track = Into.Tracks.emplace_back();
+		Track.HeadX = Scope.X;
+		Track.HeadY = Scope.Y;
+		Track.WayX = Bow.X;
+		Track.WayY = Bow.Y;
+		Track.Run = FMath::Clamp(14.0 * Ship.Speed, 12.0, 45.0);
+		Track.Strong = FMath::Clamp((0.35 + 0.65 * Feather) * WakeStrength, 0.0, 1.0);
+		Track.Along = Path && Path->Num() > 0 ? Path->Last().S + FVector2D::Distance(Path->Last().P, Scope) : 0.0;
 	}
 }
 

@@ -450,6 +450,18 @@ namespace SeaShow
 			}
 			Debts(Views.back(), V, InEvents);
 		}
+		if (bOnlyKnown)
+		{
+			for (const Piece& P : InPieces)
+			{
+				std::vector<Been>& Way = Past[P.Id];
+				if (!Way.empty() && T <= Way.back().T) continue;
+				Way.push_back({ T, P.X, P.Y, P.Face, P.Speed });
+				size_t Old = 0;
+				while (Old + 2 < Way.size() && Way[Old + 1].T < T - PastFor) ++Old;
+				Way.erase(Way.begin(), Way.begin() + static_cast<std::ptrdiff_t>(Old));
+			}
+		}
 		if (!Views.empty() && T <= Views.back().T) Views.back() = V; // (the same moment again: the newer word stands)
 		else Views.push_back(V);
 		while (Views.size() > 12 && Views[1].T <= ShownT) Views.pop_front();
@@ -7338,6 +7350,75 @@ namespace SeaShow
 		}
 	}
 
+	void Show::Trail(const ShipOut& Ship, double Seconds, double Every, std::vector<Trod>& Out) const
+	{
+		Out.clear();
+		const double Speed = std::max(Ship.Speed, 0.5), Course = Ship.Heading * Deg;
+		const auto Known = Past.find(Ship.Piece);
+		// (each place the views have her piece at up to now, and the lead now)
+		std::vector<Been> Nodes;
+		if (Known != Past.end())
+			for (const Been& One : Known->second)
+				if (One.T < DrawT - 0.5) Nodes.push_back(One);
+		const Piece* P = PieceNow(Ship.Piece);
+		if (P) Nodes.push_back({ DrawT, P->X, P->Y, P->Face, P->Speed });
+		// Where the lead was at a moment: along a curve that leaves each place on the course and at the speed she had there. None:
+		// before the first of them, or across a stretch she cannot have steamed so (lost from sight in between).
+		const auto LeadAt = [&Nodes](double T, Vec& At, double& Fast)
+		{
+			for (size_t K = Nodes.size(); K-- > 1;)
+			{
+				const Been& A = Nodes[K - 1];
+				const Been& B = Nodes[K];
+				if (T < A.T) continue;
+				const double Dt = B.T - A.T, Chord = std::hypot(B.X - A.X, B.Y - A.Y);
+				if (Dt > 200.0 || Chord > 1.4 * std::max(A.Speed, B.Speed) * Dt + 30.0 || Chord < 0.25 * std::min(A.Speed, B.Speed) * Dt) return false;
+				const double U = Clamp((T - A.T) / Dt, 0.0, 1.0), U2 = U * U, U3 = U2 * U;
+				const double H0 = 2.0 * U3 - 3.0 * U2 + 1.0, H1 = U3 - 2.0 * U2 + U, H2 = 3.0 * U2 - 2.0 * U3, H3 = U3 - U2;
+				// (the courses at both ends carry no farther than the way between them, or the curve would loop)
+				const double Reach = std::min(1.3 * Chord, 0.5 * (A.Speed + B.Speed) * Dt);
+				At.X = H0 * A.X + H1 * Reach * std::sin(A.Face) + H2 * B.X + H3 * Reach * std::sin(B.Face);
+				At.Y = H0 * A.Y + H1 * Reach * std::cos(A.Face) + H2 * B.Y + H3 * Reach * std::cos(B.Face);
+				Fast = Lerp(A.Speed, B.Speed, U);
+				return true;
+			}
+			return false;
+		};
+		// (one astern of the lead follows in the lead's water: she lay where the lead was, so much earlier; what is between that
+		// way and where she is drawn is gone after Dies metres)
+		constexpr double Dies = 200.0, Turns = 7.0 * Deg, Sees = 3.0;
+		Vec Lead;
+		double Fast = Speed;
+		const double Behind = P ? std::hypot(Ship.At.X - P->X, Ship.At.Y - P->Y) / Speed : 0.0;
+		const bool bOn = P && LeadAt(DrawT - Behind, Lead, Fast);
+		const Vec Off = bOn ? Ship.At - Lead : Vec();
+		bool bKnown = bOn && Flat(Off) < 150.0;
+		// Back along that way as a ship steers, for the place Sees points on, turning no more than Turns a point (a circle of
+		// 120 metres), so that the wake bends and never breaks, also where the views are a minute apart and she went about.
+		Vec At = Ship.At;
+		double Way = Course + Pi, Run = 0.0;
+		for (double T = 0.0; T <= Seconds;)
+		{
+			Out.push_back({ At, DrawT - T, Speed });
+			double Step = Every;
+			if (bKnown)
+			{
+				const double On = Sees * Every / std::max(Fast, 0.5);
+				bKnown = LeadAt(DrawT - Behind - T - On, Lead, Fast);
+				if (bKnown)
+				{
+					const Vec To = Lead + Off * std::max(0.0, 1.0 - (Run + Sees * Every) / Dies) - At;
+					const double Far = Flat(To);
+					if (Far > 1.0) Way += Clamp(std::remainder(std::atan2(To.X, To.Y) - Way, 2.0 * Pi), -Turns, Turns);
+					Step = Clamp(Far / Sees, 0.6 * Every, 1.5 * Every);
+				}
+			}
+			T += Every / std::max(bKnown ? Fast : Speed, 0.5);
+			Run += Every;
+			At = At + Ahead(Way) * Step;
+		}
+	}
+
 	void Show::LayFound()
 	{
 		for (auto& Pair : Lines)
@@ -7474,6 +7555,13 @@ namespace SeaShow
 			S.NextSalvo = H.Doing == Fate::Line && H.AimKey >= 0 && H.bLaid ? H.NextSalvo : -1.0;
 			S.bAftGun = H.bAftGun;
 			S.bGunLaid = H.bGunLaid && H.Doing == Fate::Line;
+			if (const Piece* P = H.Class == "ss" && H.Doing == Fate::Line ? PieceNow(H.Piece) : nullptr)
+			{
+				// (a night's rules say whom her gun is on, not whether it is manned: a boat that has come up from below has her crew at
+				// it for as long as she stays up; one that has run on the surface since dusk only once it has a mark)
+				H.bWasUnder = H.bWasUnder || (!P->Dive.empty() && P->Dive != "surfaced");
+				S.GunManned = P->GunManned >= 0 ? P->GunManned : bOnlyKnown && H.bWasUnder && P->Dive == "surfaced" ? 1 : -1;
+			}
 			S.ShakenAt = H.ShakenAt;
 			S.FiredAt = H.FiredAt;
 			S.GunsOut = H.GunsOut;

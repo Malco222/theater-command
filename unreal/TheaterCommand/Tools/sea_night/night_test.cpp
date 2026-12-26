@@ -198,6 +198,9 @@ namespace
 
 		double Real = 0.0, InStep = 0.0, LeapMs = 0.0, LeapWorst = 0.0, FrameWorst = 0.0, FrameMs = 0.0, OverAt = -1.0, DoneAt = -1.0, HeldAt = -1.0;
 		int Frames = 0, Cuts = 0, Seen = 0, Skipped = 0, Overlaps = 0;
+		int Trails = 0, Bent = 0, Scopes = 0;
+		double Sharpest = 0.0, Longest = 0.0;
+		std::vector<SeaShow::Show::Trod> Trod;
 		double Was = S.T, WasReal = 0.0, ShotFrom = 0.0;
 		std::vector<double> Shots;
 		SeaLiveEye::Vec EyeWas;
@@ -287,7 +290,23 @@ namespace
 			const SeaDirector::Kind Now = S.Reel.Showing();
 			const bool bQuiet = !bRolls || Now == SeaDirector::Kind::Alongside || Now == SeaDirector::Kind::Column || Now == SeaDirector::Kind::Passing || Now == SeaDirector::Kind::Bow || Now == SeaDirector::Kind::Rise;
 			Is(!bQuiet || EyeOff < 33000.0, "the view goes with the convoy", Words("%.0f s: %.0f m from its middle", Real, EyeOff));
-			if (const SeaShow::ShipOut* On = bRolls ? S.Show->Ship(S.Reel.On()) : nullptr) Is(On->Class != "ss" || On->Keel < 12.0, "no picture of the empty sea over a boat gone deep", Words("%.0f s: her keel at %.0f m", Real, On->Keel));
+			if (const SeaShow::ShipOut* On = bRolls && Now == SeaDirector::Kind::Scope ? S.Show->Ship(S.Reel.On()) : nullptr)
+			{
+				// (the shot past her periscope: its head, 1.8 m over the sea a metre before her middle, and the ship she stalks are both in it)
+				const SeaShow::ShipOut* Prey = S.Show->Ship(S.Reel.With());
+				const double Hers = On->Heading * 0.0174533;
+				const SeaLiveEye::Vec Way = S.Seen.Look - S.Seen.Eye;
+				const auto In = [&](double X, double Y, double Z, double Wide, double Tall)
+				{
+					const double Dx = X - S.Seen.Eye.X, Dy = Y - S.Seen.Eye.Y, Off = std::hypot(Dx, Dy);
+					const double Aside = std::remainder(std::atan2(Dx, Dy) - std::atan2(Way.X, Way.Y), 6.283185307), Over = std::atan2(Z - S.Seen.Eye.Z, Off) - std::atan2(Way.Z, std::hypot(Way.X, Way.Y));
+					return std::fabs(Aside) < Wide * 0.5 * S.Seen.Lens * 0.0174533 && std::fabs(Over) < Tall * 0.5 * S.Seen.Lens * 0.0174533 / 1.78;
+				};
+				++Scopes;
+				Is(On->Class == "ss" && On->Keel < 20.0 && In(On->At.X + 1.2 * std::sin(Hers), On->At.Y + 1.2 * std::cos(Hers), 1.5, 0.8, 0.9), "her periscope stands in the picture", Words("%.0f s: keel %.1f, eye %.1f up, lens %.0f", Real, On->Keel, S.Seen.Eye.Z, S.Seen.Lens));
+				Is(Prey && In(Prey->At.X, Prey->At.Y, 8.0, 1.0, 1.0), "and the ship she stalks beyond it", Words("%.0f s", Real));
+			}
+			else if (On = bRolls ? S.Show->Ship(S.Reel.On()) : nullptr; On) Is(On->Class != "ss" || On->Keel < 12.0, "no picture of the empty sea over a boat gone deep", Words("%.0f s: her keel at %.0f m", Real, On->Keel));
 			if (bLeapt) Is(S.Seen.bCut, "a leap is a cut in the picture");
 			else if (Frames > 1 && !S.Seen.bCut) Is(EyeMoved < 2000.0 * Dt + 40.0 * (S.T - Was), "the view jumps nowhere but at a cut", Words("%.0f s: by %.1f m in %.2f battle s", Real, EyeMoved, S.T - Was));
 			EyeWas = S.Seen.Eye;
@@ -338,6 +357,30 @@ namespace
 					if (bLeapt) ++Skipped;
 					else ++Seen;
 					if (bLeapt && bWords) std::printf("    %.0f s: %s at %.1f was skipped (%.1f to %.1f)\n", Real, M.What.c_str(), M.T, Was, S.T);
+				}
+
+			// The wakes laid anew at a cut lie along the way each ship has come: unbroken from her on, bent where she turned.
+			if (bLeapt)
+				for (const SeaShow::ShipOut& Ship : S.Show->Ships())
+				{
+					if (!Ship.bShown || Ship.Doing != SeaShow::Fate::Line || Ship.Speed < 0.5) continue;
+					S.Show->Trail(Ship, 240.0, 15.0, Trod);
+					Is(Trod.size() > 2 && std::hypot(Trod[0].P.X - Ship.At.X, Trod[0].P.Y - Ship.At.Y) < 0.1, "a wake begins at its ship");
+					double Turned = 0.0, Most = 0.0, Sharp = 0.0;
+					for (size_t K = 1; K < Trod.size(); ++K)
+					{
+						const double X = Trod[K].P.X - Trod[K - 1].P.X, Y = Trod[K].P.Y - Trod[K - 1].P.Y;
+						Most = std::max(Most, std::hypot(X, Y));
+						if (K < 2) continue;
+						const double Bend = std::remainder(std::atan2(X, Y) - std::atan2(Trod[K - 1].P.X - Trod[K - 2].P.X, Trod[K - 1].P.Y - Trod[K - 2].P.Y), 6.283185307);
+						Turned += std::fabs(Bend) * 57.29578;
+						Sharp = std::max(Sharp, std::fabs(Bend) * 57.29578);
+					}
+					++Trails;
+					if (Turned > 15.0) ++Bent;
+					Sharpest = std::max(Sharpest, Sharp);
+					Longest = std::max(Longest, Most);
+					Is(Most < 25.0 && Sharp < 10.0, "a wake has no gap and no corner", Words("%.0f s: ship %.0f, %.1f m, %.0f degrees", Real, Ship.Key, Most, Sharp) + " " + Ship.Class);
 				}
 
 			// The ships: none jumps but at a cut, and they lie where the battle has them.
@@ -400,6 +443,7 @@ namespace
 		Is(S.Live.Failures == 0, "no call fails", S.Live.LastError);
 		Is(Skipped == 0, "nothing worth seeing is cut over", Words("%.0f of %.0f", Skipped, Skipped + Seen));
 		std::sort(Shots.begin(), Shots.end());
+		if (Trails) std::printf("    wakes laid at the cuts: %d, %d of them bent; the longest step %.0f m, the sharpest corner %.0f degrees\n", Trails, Bent, Longest, Sharpest);
 		std::printf("  %s %s %s x%d: %.0f min, %.1f h of the night, %d cuts (shots %.1f to %.0f s, half under %.1f), in step %.0f of 100, seen %d, cut over %d, overlaps %d; dawn to card %.0f s\n", Role.c_str(), Night.c_str(), Seed.c_str(), Speed, Real / 60.0, S.T / 3600.0, Cuts,
 			Shots.empty() ? 0.0 : Shots.front(), Shots.empty() ? 0.0 : Shots.back(), Shots.empty() ? 0.0 : Shots[Shots.size() / 2], 100.0 * InStep / Real, Seen, Skipped, Overlaps, OverAt - DoneAt);
 		std::printf("    a frame %.2f ms (worst %.1f), a cut %.1f ms (worst %.1f), %d ticks of %.2f ms (worst %.1f), %d views; told:", FrameMs / Frames, FrameWorst, Cuts ? LeapMs / Cuts : 0.0, LeapWorst, Rules.Ticks, Rules.TickMs / std::max(1, Rules.Ticks), Rules.WorstMs, S.Live.Views);

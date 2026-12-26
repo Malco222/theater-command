@@ -41,7 +41,7 @@ namespace SeaDirector
 		/** Shots with a moment of their own, which the picture waits for. */
 		bool Timed(Kind What) { return Fires(What) || Falls(What) || What == Kind::Torpedo || What == Kind::Strike || What == Kind::Plunge || What == Kind::Charges; }
 		/** Shots from a boat down on the water. */
-		bool Low(Kind What) { return What == Kind::Bow || What == Kind::LowSide || What == Kind::NearMiss || What == Kind::LastOf || What == Kind::Blast || What == Kind::Plunge; }
+		bool Low(Kind What) { return What == Kind::Bow || What == Kind::LowSide || What == Kind::NearMiss || What == Kind::LastOf || What == Kind::Blast || What == Kind::Plunge || What == Kind::Scope; }
 		/** From a boat that lies still. */
 		bool Lying(Kind What) { return What == Kind::Passing || What == Kind::Bow || What == Kind::LastOf || What == Kind::Blast; }
 		/** A ship for her own sake, while nothing is about to happen. */
@@ -104,9 +104,9 @@ namespace SeaDirector
 		 * is seen for what it is. */
 		constexpr double NearWater = 25.0;
 		/** Radians a camera Up metres over the water has to look up at least, for that. */
-		double LeastTilt(double Up, double LensDegrees, double Aspect)
+		double LeastTilt(double Up, double LensDegrees, double Aspect, double Nearest = NearWater)
 		{
-			return std::atan(std::tan(0.5 * LensDegrees * Rad) / std::max(Aspect, 1.0)) - std::atan(Up / NearWater);
+			return std::atan(std::tan(0.5 * LensDegrees * Rad) / std::max(Aspect, 1.0)) - std::atan(Up / Nearest);
 		}
 	}
 
@@ -139,6 +139,7 @@ namespace SeaDirector
 		case Kind::Plunge: return "into a sea";
 		case Kind::Drench: return "drenched";
 		case Kind::Charges: return "her charges burst";
+		case Kind::Scope: return "past her periscope";
 		default: return "";
 		}
 	}
@@ -166,6 +167,20 @@ namespace SeaDirector
 	{
 		constexpr double Awash = 8.0; // (her keel's depth, metres: her casing is under, only the tower stands out)
 		return Ship.Class == "ss" && Ship.Keel > Awash;
+	}
+
+	bool Director::Peers(const ShipOut& Ship)
+	{
+		constexpr double Settled = 12.0; // (her keel's depth: her tower's top is well under)
+		return Ship.Keel > Settled && Ship.Class == "ss" && Ship.bShown && Ship.bScope && Ship.Dive == "periscope" && Ship.Doing == Fate::Line;
+	}
+
+	const ShipOut* Director::Filmed(const Seen& In, int Key, Kind What)
+	{
+		if (What != Kind::Scope) return Afloat(In, Key);
+		// (also as she takes it in and goes down: the picture stands a moment longer)
+		const ShipOut* Ship = In.Show && Key >= 0 ? In.Show->Ship(Key) : nullptr;
+		return Ship && Ship->bShown && Dived(*Ship) && Ship->Doing == Fate::Line ? Ship : nullptr;
 	}
 
 	double Director::Among(const Seen& In, const ShipOut& Ship)
@@ -729,6 +744,25 @@ namespace SeaDirector
 		for (const ShipOut& Ship : Ships)
 		{
 			const double Here = Among(In, Ship);
+			if (In.bConvoy && Here > 0.0 && Film - PeeredAt >= 40.0 * std::min(Peered, 4) && Peers(Ship))
+			{
+				// (the ship she stalks lies beyond it; a merchant ship rather than the escort that looks for her)
+				Beat B;
+				B.What = Kind::Scope;
+				B.On = Ship.Key;
+				double Nearest = 7000.0;
+				for (const ShipOut& Foe : Ships)
+				{
+					if (!Foe.bShown || Foe.Side == Ship.Side || Foe.Doing != Fate::Line || Dived(Foe)) continue;
+					const double D = std::hypot(Foe.At.X - Ship.At.X, Foe.At.Y - Ship.At.Y) + (Foe.Class == "mv" ? 0.0 : 1500.0);
+					if (D < Nearest) { Nearest = D; B.With = Foe.Key; }
+				}
+				if (B.With >= 0)
+				{
+					B.Worth = (40.0 - 12.0 * Nearest / 7000.0) * Here;
+					Out.push_back(B);
+				}
+			}
 			if (!Ship.bShown || Ship.Doing != Fate::Line || Dived(Ship) || Here <= 0.0) continue;
 			// (a convoy's night is the merchant ships' as much as the boats')
 			const double Mine = Here * (Ship.Side == In.MySide ? 1.0 : In.bConvoy ? 0.9 : 0.72);
@@ -948,6 +982,26 @@ namespace SeaDirector
 			// (the columns beside her in the picture and not behind her: from the bow of the side they are not on)
 			Good += 1.6 * Near(std::fabs(Bow), 30.0 * Rad, 0.35) + 0.6 * Near(Bow, (Beside > 0.0 ? -1.0 : 1.0) * 30.0 * Rad, 0.5) - (std::fabs(Bow) > 60.0 * Rad ? 3.0 : 0.0);
 			break;
+		}
+		case Kind::Scope:
+		{
+			// (a boat's length astern of it as the ship she stalks lies, down on the water, and slowly in: the rod and its feather
+			// stand in the foreground, and the ship steams along the horizon beside it, who knows nothing)
+			if (!Other || EnemyFar < 300.0) return 0.0;
+			const double Beside = Turned(Bear - Enemy - Pi) / Pi * 12.0 * Rad;
+			Out.For = 6.5;
+			Out.Least = 4.5;
+			Out.Most = 8.5;
+			Out.Bear = Enemy + Pi + Beside;
+			Out.Off0 = 21.0;
+			Out.Off1 = 16.0;
+			Out.Up0 = Out.Up1 = 2.2;
+			Out.Ahead = 1.2;
+			Out.Toward = std::min(24.0 / EnemyFar, 0.5);
+			Out.LookUp0 = Out.LookUp1 = 1.7;
+			Out.Lens0 = 28.0;
+			Out.Lens1 = 24.0;
+			return 1.0 + 1.0 * Near(std::fabs(Beside), 7.0 * Rad, 4.0 * Rad) + 0.3 * (Beside > 0.0 ? 1.0 : -1.0) * std::sin(static_cast<double>(Turn));
 		}
 		case Kind::Passing:
 		{
@@ -1631,6 +1685,7 @@ namespace SeaDirector
 			Lay(Of, U, At, H, Other ? Vec{ Other->At.X, Other->At.Y, 0.0 } : At, Eye, To);
 			for (const Mark& M : Marks)
 			{
+				if (Of.What == Kind::Scope && M.Key == Ship.Key) continue; // (she lies under it all)
 				const double Mx = M.X + M.Vx * T * Slower, My = M.Y + M.Vy * T * Slower;
 				auto Clear = [&](double X, double Y)
 				{
@@ -1739,7 +1794,7 @@ namespace SeaDirector
 
 	bool Director::Begin(const Seen& In, const Beat& From)
 	{
-		const ShipOut* Ship = Afloat(In, From.On);
+		const ShipOut* Ship = Filmed(In, From.On, From.What);
 		if (!Ship) return false;
 		Take Best;
 		double Good = 0.0;
@@ -1852,6 +1907,11 @@ namespace SeaDirector
 		Portraits.push_back({ Now.What, Ship->Side, Ship->Class, LongOf(In, *Ship), OffBow(Now, *Ship) });
 		if (Portraits.size() > 40) Portraits.erase(Portraits.begin());
 		if (Now.What == Kind::Rise || Now.What == Kind::Sweep) RoseAt = Film;
+		if (Now.What == Kind::Scope)
+		{
+			PeeredAt = Film;
+			++Peered;
+		}
 		if (Now.What == Kind::LastOf) Acted.push_back(Now.On * 2 + From.Act);
 		if (Now.What == Kind::Plunge) PlungeAt = Film;
 		if (GoingDown(Now.What)) Ended.push_back(Now.On);
@@ -1882,7 +1942,7 @@ namespace SeaDirector
 		Out.Eye.Z = Least + 0.4 * std::log1p(std::exp(std::min((Out.Eye.Z - Least) / 0.4, 60.0)));
 		Out.Roll = 0.8 * std::sin(Film * 0.61 + 0.4) + 0.35 * std::sin(Film * 1.37);
 		const double Far = std::max(std::hypot(Out.Look.X - Out.Eye.X, Out.Look.Y - Out.Eye.Y), 1.0), Is = std::atan2(Out.Look.Z - Out.Eye.Z, Far);
-		const double Wants = LeastTilt(Out.Eye.Z, Out.Lens, In.Aspect), Soft1 = 0.6 * Rad;
+		const double Wants = LeastTilt(Out.Eye.Z, Out.Lens, In.Aspect, Now.What == Kind::Scope ? 12.0 : NearWater), Soft1 = 0.6 * Rad;
 		const double Tilt = Wants + Soft1 * std::log1p(std::exp(std::min((Is - Wants) / Soft1, 60.0)));
 		Out.Look.Z = Out.Eye.Z + Far * std::tan(std::min(Tilt, 1.2));
 	}
@@ -1943,7 +2003,7 @@ namespace SeaDirector
 
 	Shot Director::Picture(const Seen& In, double Dt)
 	{
-		const ShipOut* Ship = Afloat(In, Now.On);
+		const ShipOut* Ship = Filmed(In, Now.On, Now.What);
 		const ShipOut* Other = Afloat(In, Now.With);
 		const double U = std::min(Now.T / Now.For, 1.7);
 		Shot Out;
@@ -2029,9 +2089,17 @@ namespace SeaDirector
 
 	bool Director::Lost(const Seen& In, double Dt)
 	{
-		const ShipOut* Ship = Afloat(In, Now.On);
+		const ShipOut* Ship = Filmed(In, Now.On, Now.What);
 		if (!Ship && !GoingDown(Now.What)) return true;
 		int Key = -1;
+		if (Now.What == Kind::Scope && !Peers(*Ship))
+		{
+			// (she comes up: her tower and her casing are about to rise where he is)
+			if (Ship->Dive == "surfaced" || Ship->Keel < 11.8) return true;
+			// (she has taken it in: the water closes over the place, and then he goes)
+			HiddenFor += Dt;
+			return HiddenFor > 1.8;
+		}
 		if (OnDeck(Now.What))
 		{
 			// (she is in two, she is gone from under them, or the sea has come to the rail)
@@ -2191,7 +2259,7 @@ namespace SeaDirector
 				// (a shot begun too late to see it coming)
 				if (Timed(B.What) && B.Late <= 0.5 && Wait < -B.Lead + 0.6) continue;
 			}
-			const ShipOut* Ship = Afloat(In, B.On);
+			const ShipOut* Ship = Filmed(In, B.On, B.What);
 			if (!Ship) continue;
 			double Score = B.Worth * (Ship->Side == In.MySide ? 1.08 : 1.0);
 			// (a destroyer's going is seen once, and her last: rather another ship's then than hers from one more side)

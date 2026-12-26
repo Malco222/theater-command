@@ -217,6 +217,9 @@ namespace SeaShow
 		std::vector<int> Heard;
 		bool bHeard = false;
 		int GunOn = -1;
+		/** A boat: whether her crew are to be at her deck gun (1; 0 below), where the views say so; -1: they do not, and her crew come
+		 * up when her gun is first told on a ship, as in the recorded nights. */
+		int GunManned = -1;
 		int EchoOn = -1;
 		std::string EchoKind;
 		/** A boat's deck gun or an armed merchant's gun (the convoy battle's "gun", above): its rounds are fired only while a
@@ -348,6 +351,8 @@ namespace SeaShow
 		 * its crew at it), when a shell last struck her or fell close aboard her, and when her guns last fired (battle time;
 		 * below 0, never: the scene runs a gun back as it fires). */
 		bool bAftGun = false, bGunLaid = false;
+		/** A boat on the surface: whether her crew are to be at her gun, whatever it is laid on (Piece::GunManned; -1 not said). */
+		int GunManned = -1;
 		double ShakenAt = -1.0, FiredAt = -1.0;
 		/** Her main turrets that are out for good: bit K, the K'th as SetTurrets told them (Field::bGunsOut). */
 		unsigned GunsOut = 0;
@@ -1035,6 +1040,11 @@ namespace SeaShow
 		 * skipped); shells, charges and torpedoes that were done by then are done.
 		 */
 		void Leap(double T);
+		/** The way a ship has come, as the battle's views have it (bOnlyKnown: they are kept for it), from where she lies back, a
+		 * point every Every metres for so many seconds: her wake after a leap, which bends where she has turned. Dead astern
+		 * where nothing is known of it. */
+		struct Trod { Vec P; double T = 0.0, Speed = 0.0; };
+		void Trail(const ShipOut& Ship, double Seconds, double Every, std::vector<Trod>& Out) const;
 
 		double Shown() const { return DrawT; }
 		double Latest() const { return Views.empty() ? 0.0 : Views.back().T; }
@@ -1222,6 +1232,7 @@ namespace SeaShow
 			bool bAstern = false;
 			double HeldAt = -1.0;
 			bool bRounding = false;
+			bool bWasUnder = false; // (a boat: she has dived at least once: ShipOut::GunManned)
 			bool bCatching = false;
 			bool bScope = false;
 			// Struck (sea:surrender): her flag up and her crew coming out on her casing once she is up (UpAt); how the battle
@@ -1709,6 +1720,10 @@ namespace SeaShow
 		bool bBigBlast = false;
 		/** (bOnlyKnown) The pieces as last told of, and when. */
 		std::map<int, std::pair<Piece, double>> LastKnown;
+		/** (bOnlyKnown) Where each piece was at the views of the last PastFor seconds, oldest first (Trail). */
+		struct Been { double T = 0.0, X = 0.0, Y = 0.0, Face = 0.0, Speed = 0.0; };
+		static constexpr double PastFor = 420.0;
+		std::map<int, std::vector<Been>> Past;
 		int NextKey = 1;
 		Vec WindV;
 		double Beaufort = 3.0;

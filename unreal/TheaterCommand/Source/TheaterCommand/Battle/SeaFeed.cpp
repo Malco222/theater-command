@@ -207,6 +207,7 @@ namespace SeaFeed
 				}
 			}
 			P.GunOn = X["gun"].IsNumber() ? X["gun"].Int() : -1;
+			P.GunManned = X["manned"].IsNull() ? -1 : X["manned"].Truth(false) ? 1 : 0;
 			P.bUnseen = X["unseen"].Truth(false);
 			// (her gun's bore where the battle names it, as last told: a boat's gun is the same gun all night; a bore past any
 			// ship's deck gun is not read)

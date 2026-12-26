@@ -28,7 +28,7 @@ namespace SeaNight
 		/** What he would watch, of what the rules tell (their own list, sim.ts SCENE_FOR: the clock's slowing starts with it). */
 		bool Watched(const SeaShow::Event& E)
 		{
-			static const char* const Kinds[] = { "sea:torpedo", "sea:torpedoHit", "sea:sunk", "sea:depthChargeHit", "sea:gun", "sea:surrender", "sea:starshell" };
+			static const char* const Kinds[] = { "sea:torpedo", "sea:torpedoHit", "sea:sunk", "sea:depthChargeHit", "sea:gun", "sea:surrender", "sea:starshell", "sea:scopeSeen" };
 			for (const char* K : Kinds)
 				if (E.What == K) return true;
 			return E.What == "sea:depthCharge" || (E.What == "sea:dive" && E.Why == "forced");

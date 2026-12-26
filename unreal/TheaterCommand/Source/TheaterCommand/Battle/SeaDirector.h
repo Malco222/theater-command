@@ -76,6 +76,7 @@ namespace SeaDirector
 		Drench,    // on her deck as a shell goes in beside her, and its water comes down on her
 		// Only on a convoy's night:
 		Charges,   // off an escort's bow, looking past her as her depth charges throw up the sea astern of her
+		Scope,     // from down on the water, past a boat's periscope at the ship she stalks
 		Count
 	};
 	const char* NameOf(Kind What);
@@ -292,6 +293,10 @@ namespace SeaDirector
 		};
 
 		static const SeaShow::ShipOut* Afloat(const SeaLiveEye::Seen& In, int Key);
+		/** The ship a shot of that kind is of: one afloat, or a boat at periscope depth for the shot past her periscope. */
+		static const SeaShow::ShipOut* Filmed(const SeaLiveEye::Seen& In, int Key, Kind What);
+		/** Her periscope is up and nothing else of her is out of the water. */
+		static bool Peers(const SeaShow::ShipOut& Ship);
 		/** A boat under water: a picture from above it would show the open sea (FSeaUnder has her). */
 		static bool Dived(const SeaShow::ShipOut& Ship);
 		/** How much a ship is worth a look on a convoy's night: all of it by the convoy, nothing where the hunt left her behind. */
@@ -389,6 +394,9 @@ namespace SeaDirector
 		static double OffBow(const Take& Of, const SeaShow::ShipOut& Ship);
 		int Opens = -1; // (which opening this film has)
 		double Film = 0.0, RoseAt = -1.0e9;
+		/** When the film last looked past a periscope, and how often: seldomer each time. */
+		double PeeredAt = -1.0e9;
+		int Peered = 0;
 		/** The guns that fire now, when a gun's crew was last shown (seconds of film), the ships whose men have been
 		 * shown leaving them, and how the ship they are on lay last. */
 		std::vector<std::pair<int, int>> Guns;

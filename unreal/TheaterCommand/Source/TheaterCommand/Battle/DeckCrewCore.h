@@ -197,6 +197,9 @@ namespace DeckCrew
 	struct Told
 	{
 		bool bBoat = false, bLaid = false, bInLine = false, bStruck = false, bAft = false;
+		/** A boat's: her crew are to be at the gun though it is on nobody yet (1), or are called below though she is still up (0: she is
+		 * about to dive); -1 not said (ShipOut's GunManned). */
+		int Manned = -1;
 		std::string Dive;
 		double Dived = 0.0, Train = 0.0, Elevation = 0.0, FiredAt = -1.0, ShakenAt = -1.0;
 		int Key = 0;
