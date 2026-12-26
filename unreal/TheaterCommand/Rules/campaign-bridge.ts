@@ -9454,7 +9454,10 @@ function todoRows(s: Game): TodoRow[] {
     const over = cutOffPlaces(s, me.id, shut);
     out.push(...cutOffRows(s, me.id, over), ...harbourRows(s, me.id, new Set(over.filter((x) => x.left <= STORES_TOLD).map((x) => x.region))));
     for (const x of over) shut.add(x.region);
-    const starving = s.corps.filter((c) => !c.dead && c.nat === me.id && !shut.has(c.reg)).map((c) => ({ c, left: handsUpIn(s, c) }))
+    // (The newcomer's playtest of 26 December 2026: two American corps on their way by road through Burma "will lay down their arms", though
+    // the ground they had reached was fed.) They went without last month, where they stood then; where they stand now a month's end feeds them.
+    const eats = (c: Corps): boolean => !!s.supply[me.id]?.[c.reg] && !storesEnd(s, me.id, s.regions[c.reg], true);
+    const starving = s.corps.filter((c) => !c.dead && c.nat === me.id && !shut.has(c.reg) && !eats(c)).map((c) => ({ c, left: handsUpIn(s, c) }))
       .filter((x): x is { c: Corps; left: number } => x.left !== null && x.left <= 2).sort((a, b) => a.left - b.left || b.c.divs * b.c.str - a.c.divs * a.c.str);
     const now = starving.filter((x) => x.left <= 1), named = (now.length ? now : starving), n = starving.length;
     if (n) {
