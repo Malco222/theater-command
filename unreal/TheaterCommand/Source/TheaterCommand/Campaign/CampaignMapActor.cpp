@@ -12986,6 +12986,9 @@ void ACampaignMapActor::ShowArmies(const FCampaignView& View, const TArray<FCorp
 			}
 		}
 	}
+	// (Release 2, tc.Map.TrueFight.) Those who have just been seen to win their ground march on from where they fought.
+	TSet<int32> FromFight;
+	TellFights(Before, FacedBefore, FromFight);
 	TSet<FString> KeysBefore;
 	PieceByKey.GetKeys(KeysBefore);
 
@@ -13102,7 +13105,12 @@ void ACampaignMapActor::ShowArmies(const FCampaignView& View, const TArray<FCorp
 
 	// Carry the corps that have just moved along the road they took. Corps that arrive together travel as one piece.
 	TMap<AArmyPiece*, TArray<const FCorpsMove*>> Arrivals;
-	for (const FCorpsMove& March : Marches)
+	TArray<FCorpsMove> AllMarches = Marches;
+	if (!CarriedFrom)
+	{
+		RetreatFromFights(View, AllMarches); // (release 2, tc.Map.TrueFight: and those they have just been seen to beat, on their way back)
+	}
+	for (const FCorpsMove& March : AllMarches)
 	{
 		if (AArmyPiece* Piece = FindPieceOfCorps(March.CorpsId))
 		{
@@ -13118,6 +13126,7 @@ void ACampaignMapActor::ShowArmies(const FCampaignView& View, const TArray<FCorp
 		{
 			continue; // (ruling 154: a flag at a glimpse does not march: it is simply found where it now is)
 		}
+		const bool bOnTheField = FromFight.Contains(Lead.CorpsId); // (it is on the ground it has taken: no corner of its road is left)
 		TArray<FVector> Road;
 		if (CarriedFrom)
 		{
@@ -13127,7 +13136,7 @@ void ACampaignMapActor::ShowArmies(const FCampaignView& View, const TArray<FCorp
 		else
 		{
 			Road.Add(*From);
-			for (int32 i = 0; i + 1 < Lead.Path.Num(); ++i)
+			for (int32 i = bOnTheField ? Lead.Path.Num() : 0; i + 1 < Lead.Path.Num(); ++i)
 			{
 				if (Data.Regions.IsValidIndex(Lead.Path[i]))
 				{
@@ -13143,7 +13152,7 @@ void ACampaignMapActor::ShowArmies(const FCampaignView& View, const TArray<FCorp
 		if (bInTheField)
 		{
 			Afoot.Add(*From);
-			for (int32 Leg = 0; Leg + 1 < Lead.Path.Num(); ++Leg)
+			for (int32 Leg = bOnTheField ? Lead.Path.Num() : 0; Leg + 1 < Lead.Path.Num(); ++Leg)
 			{
 				if (Data.Regions.IsValidIndex(Lead.Path[Leg]))
 				{
@@ -18156,6 +18165,10 @@ void ACampaignMapActor::AddBattleSmoke(int32 RegionId)
 	}
 	// Between the town and where the armies stand, so that it rises clear of both.
 	const FVector2D Spot = Data.Regions[RegionId].Center + FVector2D(3.5, -3.0) * TownSpread(RegionId);
+	if (StageBarrage(RegionId, SurfacePoint(Spot.X, Spot.Y, 0.05)))
+	{
+		return; // (release 2, tc.Map.TrueFight: shells are seen to fall there; CampaignFights.cpp)
+	}
 	FBattleSmoke& Battle = Battles.AddDefaulted_GetRef();
 	Battle.Where = SurfacePoint(Spot.X, Spot.Y, 0.05);
 	Battle.Began = GetWorld()->GetTimeSeconds();
@@ -19898,7 +19911,8 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 	// (Release 2, tc.Map.TrueRaid; Campaign/CampaignRaids.cpp.) What the bombs of a raid do where they strike, its
 	// machines' shadows, and those that burn; and the fire of the guns under it (tc.Look.FlakRing; Campaign/CampaignFlak.cpp).
 	const bool bRaidsDrawn = bBillows && (Flights.Num() > 0 || RaidHits.Num() > 0);
-	if (bRaidsDrawn || (bFlakRing && Flights.Num() > 0))
+	const bool bFightsDrawn = bBillows && Fights.Num() > 0 && bPiecesShown; // (release 2, tc.Map.TrueFight; Campaign/CampaignFights.cpp)
+	if (bRaidsDrawn || bFightsDrawn || (bFlakRing && Flights.Num() > 0))
 	{
 		const FLinearColor TongueInk = FMath::Lerp(FLinearColor(1.0f, 0.80f, 0.60f), FLinearColor(1.0f, 0.64f, 0.38f), GetMoonlight());
 		auto RaidLump = [&](const FVector& At, double Radius, const FLinearColor& Colour, float Alpha, double Worn, uint32 Own)
@@ -19944,6 +19958,10 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 		if (bRaidsDrawn)
 		{
 			DrawTrueRaids(Brush);
+		}
+		if (bFightsDrawn)
+		{
+			DrawFights(Brush);
 		}
 		if (bFlakRing)
 		{
@@ -20950,6 +20968,7 @@ void ACampaignMapActor::UpdateForCamera(float CameraDistance, float CameraYaw, c
 	}
 	ShowParkedPlanes(CameraDistance, CameraFocus);
 	UpdateSinkings(); // (before the smoke, which reads how far each has gone)
+	UpdateFights(); // (release 2, tc.Map.TrueFight, the same: where its figures are; nothing while none is seen)
 	UpdateSmoke(CameraDistance, CameraFocus);
 	UpdateSeaMotion(CameraDistance, CameraFocus);
 	UpdateSkyAside(); // (speed: a changed sky, worked out on another thread; before UpdateSky, which dresses the table in it)

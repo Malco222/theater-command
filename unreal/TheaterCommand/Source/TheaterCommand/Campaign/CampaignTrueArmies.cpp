@@ -3,6 +3,7 @@
 #include <vector>
 
 #include "Campaign/ArmyCarry.h"
+#include "Campaign/CampaignFights.h"
 #include "Campaign/CampaignMapActor.h"
 #include "Campaign/CampaignMiniatures.h"
 #include "Campaign/CampaignUnitTable.h"
@@ -405,13 +406,14 @@ void AArmyPiece::StandTroops(double EyeDistance, bool bInSight)
 			Laid->SetVisibility(bOn);
 		}
 	};
-	// (On the road: what stands at its end is shown once they are in.)
-	const bool bHere = !TroopWalk.IsValid();
+	// (On the road: what stands at its end is shown once they are in. Off fighting, tc.Map.TrueFight: once they are back;
+	// the ground they have trodden stays where it is.)
+	const bool bThere = !TroopWalk.IsValid(), bHere = bThere && !bFighting;
 	const bool bFine = FineTroops && EyeDistance < TheaterMapArmies::FineUnder;
 	Show(Troops, bHere && !bFine && EyeDistance < 18000.0);
 	Show(FineTroops, bHere && bFine);
-	Show(TroopGround, bHere && EyeDistance < 12500.0);
-	Show(TroopRing, (bSelected || bHovered) && EyeDistance < 18000.0);
+	Show(TroopGround, bThere && EyeDistance < 12500.0);
+	Show(TroopRing, (bSelected || bHovered) && !bFighting && EyeDistance < 18000.0);
 	if (!bInSight || TroopsMade.IsEmpty())
 	{
 		return;
@@ -469,6 +471,7 @@ void AArmyPiece::WalkTroops(const TSharedPtr<FTheaterTroopWalk>& Walk, TArray<TO
 	{
 		return;
 	}
+	bFighting = false;
 	TroopWalk = Walk;
 	Walkers = MoveTemp(InWalkers);
 	bFlagOnFoot = Walk->bFlagToo;
@@ -518,6 +521,23 @@ void AArmyPiece::CutWalk()
 	}
 	Walkers.Reset();
 	StandTroops(TroopsEye, true); // (and what stands at the end of the road is there)
+}
+
+void AArmyPiece::TroopsToFight(bool bAway, const FVector* Flag)
+{
+	if (bFighting != bAway)
+	{
+		bFighting = bAway;
+		StandTroops(TroopsEye, true);
+		if (!bAway && !bMarching && !bInHand)
+		{
+			SetActorLocation(Shown(HomeLocation()));
+		}
+	}
+	if (bAway && Flag && !bMarching && !bInHand)
+	{
+		SetActorLocation(Shown(*Flag));
+	}
 }
 
 bool AArmyPiece::StepWalk(double Seconds)
@@ -1404,4 +1424,67 @@ bool ACampaignMapActor::MarchTroops(AArmyPiece* Piece, const TArray<FVector>& Co
 	}
 	Piece->WalkTroops(Walk, MoveTemp(Walkers));
 	return true;
+}
+
+// ---- What the fights seen on the map (tc.Map.TrueFight; Campaign/CampaignFights.cpp) are lent of all this.
+
+bool ACampaignMapActor::LendTroops(const AArmyPiece* Piece, const TArray<int32>& Corps, FTroopsLent& Out) const
+{
+	if (!Piece || !Piece->StandsInField() || !Data.Regions.IsValidIndex(Piece->GetRegionId()))
+	{
+		return false;
+	}
+	FTheaterTroopPlan Plan;
+	PlanTroops(Piece, Plan);
+	Out.Tag = Plan.Tag;
+	Out.bOnSnow = Plan.bOnSnow;
+	Out.Metre = Plan.Metre;
+	Out.Most = Plan.Most;
+	Out.Bearing = Plan.Bearing;
+	Out.Seed = Plan.Seed;
+	Out.bWhole = true;
+	std::vector<TheaterMapArmies::ECorps> Kinds;
+	for (const FViewCorps& Unit : Piece->GetCorps())
+	{
+		if (Corps.Num() == 0 || Corps.Contains(Unit.Id))
+		{
+			Kinds.push_back(CorpsOf(Unit));
+		}
+		else
+		{
+			Out.bWhole = false;
+		}
+	}
+	// (all of them: as they stand. Some of them: those are told off in front of the rest.)
+	Out.Army = Out.bWhole ? Plan.Army : TheaterMapArmies::Muster(Kinds, Plan.Seed + 5u);
+	return !Kinds.empty();
+}
+
+void ACampaignMapActor::MusterTroops(const TArray<FBattleUnit>& Units, double Metre, uint32 Seed, FTroopsLent& Out) const
+{
+	std::vector<TheaterMapArmies::ECorps> Kinds;
+	for (const FBattleUnit& Unit : Units)
+	{
+		if (Kinds.size() < 6)
+		{
+			FViewCorps Like;
+			Like.Kind = Unit.Kind;
+			Kinds.push_back(CorpsOf(Like));
+		}
+	}
+	if (Kinds.empty())
+	{
+		Kinds.push_back(TheaterMapArmies::ECorps::Foot); // (a town's own guard)
+	}
+	Out.Tag = Units.Num() > 0 ? Units[0].Nation : FString(TEXT("ger"));
+	Out.Army = TheaterMapArmies::Muster(Kinds, Seed);
+	Out.Metre = TheaterMapArmies::MetreFor(Out.Army, Metre, 72.0);
+	Out.Most = 1.25;
+	Out.Seed = Seed;
+	Out.bWhole = true;
+}
+
+void ACampaignMapActor::StampTrooper(TheaterMapArmies::EWhat What, const FString& Tag, bool bOnSnow, bool bFine, double Size, uint32 Seed, FMiniatureMesh& Into) const
+{
+	Stamp(Into, TroopModel(static_cast<int32>(What), Tag, bOnSnow, bFine), FVector::ZeroVector, -FVector::ForwardVector, FVector::UpVector, Size, What, Seed);
 }
