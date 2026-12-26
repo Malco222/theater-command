@@ -4,6 +4,7 @@
 #include "Battle/AirHullSea.h"
 #include "Battle/HullSeaScene.h"
 #include "Battle/StageHull.h"
+#include "ProceduralMeshComponent.h"
 #include "Materials/MaterialInterface.h"
 #include "TheaterCommand.h"
 
