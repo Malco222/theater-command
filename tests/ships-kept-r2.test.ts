@@ -11,12 +11,14 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { beforeAll, describe, expect, it } from 'vitest';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
+import { offers } from '../src/campaign/arsenal';
 import { marchOf } from '../src/campaign/marches';
 import { liftLeft, planCrossing } from '../src/campaign/navy';
 import { loadGame, saveGame } from '../src/campaign/save';
-import { shipsHold, shipsNext } from '../src/campaign/shipsnext';
+import { shipsHold, shipsMonth, shipsNext } from '../src/campaign/shipsnext';
 import { ghostsOf } from '../src/campaign/spyreport';
 import { putBy } from '../src/campaign/staffspends';
+import { orderArsenal } from '../src/campaign/turn';
 import type { Corps, Game } from '../src/campaign/types';
 import { secondStands, shipsKept, wayReady, waysOver } from '../src/campaign/wayover';
 import { landingRow } from '../unreal/TheaterCommand/Rules/moves-way';
@@ -161,6 +163,25 @@ describe('a landing his staff would not take', () => {
     const after = game();
     expect([slips() - had, shipsNext(after), shipsHold(after, 'USA')]).toEqual([4, 0, 0]);
     expect(after.headlines.some((h) => /^Your staff has ordered troopships for four more corps a month, for your landing at .+: ready [A-Z][a-z]+ 1943\.$/.test(h.text))).toBe(true);
+  }, 120000);
+
+  // (Found by breaking the game on purpose, 26 December 2026: the order was gone the same month, without a word.)
+  it('waits for a slip where every one is busy', () => {
+    const [b] = poor(5), had = slips();
+    TC.act(b.act);
+    const g = game();
+    g.nations.USA.pp = 900;
+    for (const hull of ['ship:ca', 'ship:dd']) while (orderArsenal(g, hull)) { /* as many as the yards take */ }
+    expect(offers(g, 'USA').find((o) => o.key === 'ship:tp')!.why).toMatch(/^Every slip big enough is taken/);
+    TC.load(saveGame(g));
+    TC.endMonth();
+    expect([slips() - had, shipsNext(game()), way().buttons.some((x) => x.label === 'NO MORE TROOPSHIPS')]).toEqual([0, 4, true]);
+    // Two warships leave the yards, and two of the four are laid down there.
+    const next = game(), queue = next.nations.USA.queue;
+    for (let i = 0; i < 2; i++) queue.splice(queue.findIndex((x) => x.what === 'ship'), 1);
+    shipsMonth(next, () => orderArsenal(next, 'ship:tp'));
+    expect([queue.filter((x) => x.item === 'tp').length, shipsNext(next)]).toEqual([2, 2]);
+    expect(next.headlines.at(-1)!.text).toMatch(/^Your staff has ordered troopships for two more corps a month, .+ Ships for two more are still to come\.$/);
   }, 120000);
 
   it('is called off by its own press, and with the plan', () => {
