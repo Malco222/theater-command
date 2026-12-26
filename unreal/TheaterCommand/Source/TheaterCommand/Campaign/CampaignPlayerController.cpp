@@ -3309,6 +3309,9 @@ namespace
 	constexpr double SmoothStopLeast = 2.6;
 	/** What the stops share between them; the longer ones are cut down to fit. */
 	constexpr double SmoothTourSeconds = 8.0;
+	/** And no tour is longer than this, whatever was flown over him: what does not fit is on the month's card. (Every raid on
+	 * his own sky keeps six seconds; three of them made it eighteen, month after month, in a long war: 26 December 2026.) */
+	constexpr double SmoothTourMost = 9.0;
 	// (Release 2, tc.Map.TrueFight; Brian, 24 November 2026: "show movements around my territories or if my units are attacked so
 	// i know whats going on".) The worst attack on him in the month is seen being fought, at the stop it belongs to.
 	TAutoConsoleVariable<int32> CVarTrueFightMonth(
@@ -21028,21 +21031,38 @@ void ACampaignPlayerController::PickNearStops()
 		NearPicked.Add(WatchFightDue);
 	}
 	// ---- (end release 2)
-	// The three that matter most, the worst first; among the same, the earlier. Then back in the month's own order.
-	for (int32 Rank = 0; Rank <= 3 && NearPicked.Num() < Stops; ++Rank)
+	// The three that matter most, the worst first; among the same, the earlier, and among raids and sinkings the one with the
+	// most of them. A stop that would make the tour longer than nine seconds is left to the month's card, so of the raids on
+	// his own sky one is watched, the heaviest, and never one beside a battle. Then back in the month's own order.
+	double Least = WatchFightDue != INDEX_NONE ? FightShows + FightReads : 0.0;
+	TArray<int32> TooLong;
+	for (int32 Rank = 0; Rank <= 3 && NearPicked.Num() < Stops;)
 	{
+		int32 Next = INDEX_NONE, NextFlown = -1;
 		for (const int32 StepIndex : Near)
 		{
 			const FMonthStep& Step = Month.Steps[StepIndex];
-			if (WatchFightDue != INDEX_NONE && Step.bMine && Step.Raids.Num() > 0)
+			const int32 Flown = Rank == 2 ? Step.Raids.Num() + Step.Sinkings.Num() : 0;
+			if (Flown > NextFlown && NearStopRank(Step) == Rank && !NearPicked.Contains(StepIndex) && !TooLong.Contains(StepIndex))
 			{
-				continue; // (a raid on his own sky takes six seconds more: beside a battle it is on the month's card)
-			}
-			if (NearPicked.Num() < Stops && NearStopRank(Step) == Rank)
-			{
-				NearPicked.AddUnique(StepIndex);
+				Next = StepIndex;
+				NextFlown = Flown;
 			}
 		}
+		if (Next == INDEX_NONE)
+		{
+			++Rank;
+			continue;
+		}
+		const FMonthStep& Step = Month.Steps[Next];
+		const double Takes = Step.bMine && Step.Raids.Num() > 0 ? FMath::Max(NearStopPause(Step), SmoothStopLeast) : SmoothStopLeast;
+		if (Least > 0.0 && Least + Takes > SmoothTourMost)
+		{
+			TooLong.Add(Next);
+			continue;
+		}
+		Least += Takes;
+		NearPicked.Add(Next);
 	}
 	NearPicked.Sort();
 	NearLeftOut = Near.Num() - NearPicked.Num();

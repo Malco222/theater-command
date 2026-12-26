@@ -162,3 +162,11 @@ waits for any watch to end before its picture.
 - The watch heading had no fold or clip guard (HUD:7120); `GetWatchHeading` was already near the gap's width for long
   names ("MOVES NEAR YOU · SOVIET UNION · 10 OF 12").
 - `CanShowReady` depends on no other Notify coming: any later line takes away SHOW ME and the plate.
+
+## 26 December 2026: never longer than nine seconds
+
+Every raid on his own sky keeps its six seconds, so three of them made the tour eighteen, month after month, in Germany's
+and the Soviet Union's long wars (found by the campaign map thread with Tools/map_fight). `PickNearStops` leaves a stop that
+would bring the sum over `SmoothTourMost` (9.0) to the month's card, so one such raid is watched a month, the heaviest.
+Tools/map_fight/run.sh, six whole wars, Germany's of 66 months the longest: 8.6 seconds at most (18.1 before), 6.0 in the
+middle; its check "the watch is longer than nine seconds" stands for it.

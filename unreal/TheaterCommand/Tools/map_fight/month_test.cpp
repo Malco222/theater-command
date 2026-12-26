@@ -238,6 +238,8 @@ int main(int Many, char** Word)
 		Check(DueStep == INDEX_NONE || Hands->NearPicked.Contains(DueStep), "the stop of the battle is not one of them", Here);
 		const double Planned = SecondsOf(Hands->NearPauses);
 		Check(Planned <= std::max(Without, 8.7), "the watch is longer for its battle", Here + ": " + std::to_string(Planned) + " for " + std::to_string(Without));
+		// (Three raids on his own sky, six seconds each, made it eighteen, month after month, in a long war.)
+		Check(Planned <= 9.0 && Without <= 9.0, "the watch is longer than nine seconds", Here + ": " + std::to_string(Planned) + ", without a battle " + std::to_string(Without));
 		if (DueStep != INDEX_NONE) { WasLong.push_back(Without); }
 		// (from where he played: over his own country, at the height he plays at)
 		FVector Home = FVector::ZeroVector;
