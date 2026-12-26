@@ -1708,7 +1708,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
 
   // ---- 1 and 2. The red bands -------------------------------------------------------------------------------
   const majors = new Set(majorsOf(g));
-  const banded: { band: CardBand; rank: number; h: Headline; onHim?: boolean; good?: boolean }[] = [];
+  const banded: { band: CardBand; rank: number; h: Headline; onHim?: boolean; good?: boolean; place?: string }[] = [];
   /** Whether a line names a country, by its name or by another the news gives it; and the countries a line names, in its order. */
   const nameAt = (id: string, text: string): number => {
     const n = g.nations[id];
@@ -1863,6 +1863,28 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     const full = said(` ${verb} at war with ${m[3]} too`);
     b.band.head = full.length <= BAND_ROOM ? full : said(` ${verb} at war too`);
   }
+  // The dominions follow their mother country into each of her wars in the same month (world.ts worldMonth), and so do
+  // the far side's friends of a great power (far.ts, and the Pacific's line, which names several at once): one line for
+  // each enemy, as the far declarations below are one. (The newcomer's playtest of 26 December 2026, Italy by hand:
+  // "Canada is at war with Thailand, beside the United Kingdom." and the same for South Africa, Nepal, Australia and New
+  // Zealand filled five of the card's rows in November 1940, under a sixth that was cut before it named Japan.)
+  const FOLLOWS = /^(.+) (?:is|are) at war with (.+), beside (.+)$/;
+  const follow = new Map<string, typeof banded>();
+  for (const b of banded) {
+    const m = b.h.kind === 'war' ? FOLLOWS.exec(b.band.head) : null;
+    if (m) follow.set(`${m[2]}|${m[3]}`, [...(follow.get(`${m[2]}|${m[3]}`) ?? []), b]);
+  }
+  follow.forEach((bs) => {
+    const [keep, ...rest] = bs, [, , enemy, lead] = FOLLOWS.exec(keep.band.head)!;
+    const who = [...new Set(bs.flatMap((b) => FOLLOWS.exec(b.band.head)![1].split(/, | and /)))].map((x, i) => (i ? midName(x) : x));
+    if (who.length < 2) return;
+    const tail = ` are at war with ${enemy}, beside ${lead}`;
+    keep.band.head = `${listIn(who, BAND_ROOM - tail.length)}${tail}`;
+    keep.band.text = `${listOf(who)}${tail}.`;
+    keep.rank = Math.min(...bs.map((b) => b.rank));
+    keep.place = `${who.length} countries`;
+    for (const b of rest) banded.splice(banded.indexOf(b), 1);
+  });
   for (const b of banded) {
     b.band.head = brief(b.band.head, BAND_ROOM);
     // A declaration or a fall has a place to show too: the capital of the first country it names that is not his
@@ -2128,7 +2150,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     const row = blank();
     row.cls = 2;
     row.week = b.band.week;
-    row.place = b.band.word === 'WARNING' ? b.band.title ?? 'Warning' : g.nations[b.band.nats[0] ?? '']?.name ?? cap(b.band.word.toLowerCase());
+    row.place = b.place ? b.place : b.band.word === 'WARNING' ? b.band.title ?? 'Warning' : g.nations[b.band.nats[0] ?? '']?.name ?? cap(b.band.word.toLowerCase());
     row.tag = b.band.word;
     row.tone = b.good ? 'good' : b.band.word === 'NEWS' ? 'plain' : 'bad';
     if (b.band.month) row.month = b.band.month;
