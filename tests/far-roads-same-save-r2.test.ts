@@ -100,6 +100,7 @@
 // (on which this test passed whole) and on that head, the one nobody plays to month thirty-four, every month's save laid
 // beside its fellow, field by field: they differ in the reports' lines, seated Japan's order and the headlines that carry it.
 // And once more on the join of that batch with the round named above (101ff9b83), whose words and one figure are the whole difference.
+// Retaken on the join of 26 Dec 09:15Z (8161d553a): only the words of small raids in reports and headlines changed ("by less than 1%: too few aircraft got through"), held field by field.
 import { vi } from 'vitest';
 vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
 // @ts-ignore node's own module: the tree's type check loads three's types only
