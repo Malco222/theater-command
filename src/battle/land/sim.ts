@@ -24,7 +24,7 @@ import { Drill, wreckOffset } from './drill';
 import { phoneFallback, phoneLines, type PhoneFallback } from './rules';
 import { NERVE_PARTS, REF_NERVE, SPREAD, ledgerK, nerveSplit, noTrace, weighsOf, type BlowWeights, type LedgerTrace, type NerveParts } from './spread';
 import { isOwnTeam, ownTeamParents } from './own-teams';
-import { chanceFrom, exchangeAt, outlast, verdictR, zOf, type Standing } from './realluck';
+import { chanceFrom, exchangeAt, meetingOf, outlast, verdictR, zOf, type Standing } from './realluck';
 import { Sightlines } from './sight';
 import { farther } from './nearer';
 
@@ -5993,13 +5993,13 @@ export class LandBattle implements BattleSim<LandUnit> {
   private staffReads(card: number): number | null {
     const h = { att: !!this.ticket.att.human, def: !!this.ticket.def.human };
     const att = this.asItStands('att', h.att && !h.def), def = this.asItStands('def', h.def && !h.att);
-    return att && def ? chanceFrom(att, def, exchangeAt(card, this.ticket.place.terrain)) : null;
+    return att && def ? chanceFrom(att, def, exchangeAt(card, this.ticket.reckoning.seen === undefined ? meetingOf(this.ticket) : this.ticket.place.terrain)) : null;
   }
   /** Where the staff take the battle from here under luck like real battles: whoever would quit first, on the two breaking points the battle was drawn with, never a fresh throw. Null without it, or before the armies met. */
   private staffSettles(): number | null {
     const k = this.ticket.reckoning, att = this.asItStands('att', true), def = this.asItStands('def', true);
     if (!att || !def) return null;
-    const day = outlast(att as Standing & { point: number }, def as Standing & { point: number }, exchangeAt(k.odds, this.ticket.place.terrain), zOf(this.rng.next()));
+    const day = outlast(att as Standing & { point: number }, def as Standing & { point: number }, exchangeAt(k.odds, meetingOf(this.ticket)), zOf(this.rng.next()));
     return verdictR(k, day < 0, this.rng.next());
   }
 
