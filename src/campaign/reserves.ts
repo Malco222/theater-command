@@ -343,6 +343,8 @@ function reservesNow(g: Game, me: string, seen: Uint8Array, named: readonly numb
   let short = calls ? asked - weigh(seat!.held) - weigh(seat!.coming) : 0;
   if (calls) room = [seat!, ...room.filter((f) => f.region !== cap)];
   const leaving = new Set<Corps>(), waiting: Corps[] = [];
+  let quays: Uint8Array | null = null;
+  const quayByRoad = (reg: number): boolean => !!(quays ??= joined(g, me, g.regions.filter((p) => p.port && p.seas.length && allied(g, me, p.ctrl)).map((p) => p.id)))[reg];
   // (Who is asked to stay first: the lightest, and tanks and motorized troops last.)
   const quick = (c: Corps): number => (c.kind === 'arm' || c.kind === 'mot' ? 1 : 0);
   const light = (a: Corps, b: Corps): number => Number(realUnit(b)) - Number(realUnit(a)) || quick(a) - quick(b) || a.divs * a.str - b.divs * b.str || a.id - b.id;
@@ -468,7 +470,10 @@ function reservesNow(g: Game, me: string, seen: Uint8Array, named: readonly numb
       // (Of these as many as the seat is short of may go there, the strongest first.)
       const called: Corps[] = [];
       if (short > 0 && seatRoad?.[reg]) for (const c of go.filter(fights).reverse()) { if (short <= 0) break; called.push(c); short -= c.divs * c.str; }
-      keep(r.seas.length ? 'sea' : 'cut', go.filter((c) => !called.includes(c)));
+      // (The newcomer's playtest of 26 December 2026, Italy after the fall of France: ten corps in Lyon, Savoy, Piedmont and
+      // Lombardy, Greece the only front, and the page said "6 corps have no friendly road to the front" and offered no ship,
+      // for they stood inland. Genoa was a march away.) A harbour their road leads to is as good as one they stand at.
+      keep(r.seas.length || quayByRoad(reg) ? 'sea' : 'cut', go.filter((c) => !called.includes(c)));
     }
     for (const c of go) { leaving.add(c); waiting.push(c); if (beside.includes(c) && road[reg]) short -= c.divs * c.str; }
   }

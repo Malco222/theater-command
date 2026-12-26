@@ -66,11 +66,11 @@ end-month
 # CORPS WAIT FOR SHIPS in it, and nothing of the German report or its page (before: the old war's report stayed on top)
 load	feel7-usa-sep1943.save.json
 # 015: that row pressed. Must show MOVE THE ARMY from its top (not scrolled down, as the German page was left), its headline "7 corps
-# at Washington and Norfolk could go by sea", the button SHIP 2 CORPS OUT, and under SEND THEM BY SEA three rows, the first "Bergen · 2
+# at Washington, Norfolk and North Texas could go by sea", the button SHIP 2 CORPS OUT, and under SEND THEM BY SEA three rows, the first "Bergen · 2
 # corps" with "2 corps from Norfolk by ship: there this month." and "The crossing is safe today."
 press	7 CORPS WAIT FOR SHIPS
 # 016: SHIP 2 CORPS OUT. Must show the notice "2 corps go by sea to Bergen. They sail this month. Any other order ends it.", and the
-# headline "5 corps at Washington and Norfolk could go by sea"
+# headline "5 corps at Washington, Norfolk and North Texas could go by sea"
 press	SHIP 2 CORPS OUT
 # 017: Esc. The map, with the crossing drawn on it
 close
