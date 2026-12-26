@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 19ed42d46 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 8ae8f193a 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -40325,7 +40325,7 @@
       kept: ["You kept your word to it", "You kept your word to {N}"],
       broke: ["You broke your word to it", "You broke your word to {N}"],
       came: ["You went to war beside it", "You went to war for {N}"],
-      stood: ["You carry your part of the war", "You carry your part of the war", "You have carried your part of the war for {M} months"],
+      stood: ["You carried your part of the war", "You carried your part of the war", "You carried your part of the war for {M} months"],
       answered: ["It called for help, and you came", "{N} called for help, and you came"],
       silent: ["It called for help, and you said nothing", "{N} called for help, and you said nothing"],
       refused: ["It was in danger, and you said no", "{N} was in danger, and you said no"],
@@ -79135,7 +79135,7 @@
     if (R3.fear * 100 > (v.fear ?? 0) + 15) return "The enemy has broken into its own country, and it needs its army there.";
     if (w.stop) return attack2 && now2 > 0 && w.need && now2 < w.need ? `Its staff now gives the attack ${odds1(now2)} to 1, and wants ${odds1(w.need)}.` : `It says: "${w.stop}"`;
     const top = heaviest(w.gives);
-    if (never && !top?.t.startsWith("Gives up")) return "There was never much in it for it, and it has kept its army for itself.";
+    if (never && !top?.t.startsWith("Gives up")) return "It never stood to gain much by it, and has kept its army for itself.";
     if (top?.t.startsWith("Gives up") && R3.wish) return `It saw a better chance at ${at(g2, R3.wish.target.id)}, and went for that instead.`;
     return `It says: "${top?.say ?? "I see too little in it for me."}"`;
   }
