@@ -250,8 +250,10 @@ class APlayerController;
  *                         the game thread has the vehicles, those worked out over the spare cores, and all three are done
  *                         before the frame goes on; the vehicles' posing each frame, and the working out of where every man
  *                         stands for the camera's questions (LandParts::PlaceMovers, 1.1 ms a frame there), are spread the
- *                         same way. Read each frame, so it may be turned while a battle stands. Every man, vehicle and
- *                         event the same to the bit (Tools/land_news). STILL FOR MEASURING.
+ *                         same way. So are the grass and the stones round a new spot, as the camera cuts to it: some 30
+ *                         squares of 16 m made in that one frame (LandClutterMade in the speed log), 9 to 16 ms on the Mac's
+ *                         logs of 24 December. Read each frame, so it may be turned while a battle stands. Every man, vehicle,
+ *                         event and blade the same to the bit (Tools/land_news, Tools/land_field). STILL FOR MEASURING.
  *   tc.Speed.SpareLight   1 (default, 23 December 2026): the light Unreal works out every frame for lit see-through things
  *                         in the air round the eye is left out (r.TranslucencyLightingVolume 0): every see-through
  *                         material of the game's is unlit, so nothing reads it. Read once, as the table is laid. 0: it is

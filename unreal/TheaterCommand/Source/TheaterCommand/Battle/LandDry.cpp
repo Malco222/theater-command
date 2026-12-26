@@ -390,7 +390,7 @@ namespace LandScape
 			/** The grass at a place, or, where the ground's surface lays it itself, its one tone. */
 			Tone Grass(const Spot& S, double Meadow_, double Rough) const
 			{
-				if (S.Ours <= 0.0) return Fd.FieldRows() ? Mixed(Grass(S.X, S.Y, S.Broad, Meadow_, Rough), Mixed(Turf(S), OverTone(), OverAt(S)), 0.8) : Grass(S.X, S.Y, S.Broad, Meadow_, Rough); // (beyond the laid field, what its picture comes to)
+				if (S.Ours <= 0.0) return bFieldRows ? Mixed(Grass(S.X, S.Y, S.Broad, Meadow_, Rough), Mixed(Turf(S), OverTone(), OverAt(S)), 0.8) : Grass(S.X, S.Y, S.Broad, Meadow_, Rough); // (beyond the laid field, what its picture comes to)
 				const Tone Laid = Mixed(Turf(S), GrassGreen, (0.1 + 0.4 * Green) * Meadow_);
 				return S.Ours >= 1.0 ? Laid : Mixed(Mixed(Turf(S), OverTone(), OverAt(S)), Laid, S.Ours);
 			}
@@ -543,7 +543,7 @@ namespace LandScape
 			/** (on trial, "fieldrows": the low bushes of T_LandSand, wormwood and pea-shrub here) */
 			bool OwnClutter(LandField::Base B, LandField::BaseMesh& M) const override
 			{
-				if (B != LandField::Base::Fern || !Fd.FieldRows()) return false;
+				if (B != LandField::Base::Fern || !bFieldRows) return false;
 				ThornBush(M, 0x7406, Rgb(86, 84, 60), bSouth ? Rgb(140, 138, 104) : Rgb(136, 142, 114));
 				return true;
 			}

@@ -496,7 +496,7 @@ namespace LandScape
 				const double U2 = 0.8 * X - 0.6 * Y, V2 = 0.6 * X + 0.8 * Y;
 				Out.Fine = Noise((U2 - 6.0 * N1 + 5.0 * Out.Mid) / 14.0, (V2 + 7.0 * N1) / 14.0, Seed ^ 0x9A3);
 				// (on trial, "fieldrows": what the points can only blur the ground's surface draws itself, so here a breath of it)
-				if (Fd.FieldRows()) Out = Mottle{ Calm * Out.M, Calm * Out.Mid, Calm * Out.Fine, Calm * Out.Warm };
+				if (bFieldRows) Out = Mottle{ Calm * Out.M, Calm * Out.Mid, Calm * Out.Fine, Calm * Out.Warm };
 				return Out;
 			}
 			/** A ground's colour textured by its mottle (a field's lightness spread near some 30 to 40 per cent from its
@@ -511,7 +511,7 @@ namespace LandScape
 			/** The earth: a pale limestone soil, or the red-brown terra rossa in broad patches; wet in the winter. */
 			Tone Soil(double X, double Y, double N1, uint64_t Key = 0) const
 			{
-				if (Fd.FieldRows() && Key != 0)
+				if (bFieldRows && Key != 0)
 				{
 					// (a field is ploughed as one and is one soil: redder or paler than its neighbour, and only a little across it)
 					const double Red = Smooth(-0.45, 0.5, MotRead(X, Y, 3) + 0.7 * (Unit(Mix(Key ^ 0x5011)) - 0.5) + (bSouth ? -0.14 : 0.0));
@@ -756,7 +756,7 @@ namespace LandScape
 				const int C = CropAt(S);
 				const Mottle Mo = MottleAt(S.X, S.Y, S.N1);
 				const double M = Mo.M;
-				T = Ground(C, S.X, S.Y, Fd.FieldRows() ? Calm * S.N1 : S.N1, M, S.Key);
+				T = Ground(C, S.X, S.Y, bFieldRows ? Calm * S.N1 : S.N1, M, S.Key);
 				// (the roads' dust laid on the ground beside them)
 				if (S.Lane < 3.5) T = Mixed(T, Dust(), 0.45 * Dry * Smooth(3.5, 0.0, S.Lane));
 				// (the winter's mud on the valley floor: the roads' verges and the field gateways churned, the low wet
@@ -1336,7 +1336,7 @@ namespace LandScape
 						DryStoneRing(M, 0x5A27, Rgb(196, 188, 166), Rgb(150, 142, 122)); // (grey hill limestone)
 						break;
 					}
-					if (K == KSangar && Fd.FieldRows()) Without(M, Rgb(0xD6, 0xBC, 0x8A));
+					if (K == KSangar && bFieldRows) Without(M, Rgb(0xD6, 0xBC, 0x8A));
 					break;
 				case KPole: M.FarFrom = 220.0f; break;
 				case KWall:

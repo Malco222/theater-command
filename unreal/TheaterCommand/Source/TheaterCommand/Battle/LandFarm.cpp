@@ -121,6 +121,7 @@ namespace LandScape
 				bDepthTrial = F.Tried("sprucedepth");
 				bSpruceTrial = F.Tried("spruce") || bDepthTrial;
 				bBeetTrial = !F.Trial.empty() && F.Tried("beetrows");
+				bFullCorn = F.Tried("fullcorn");
 				bGrassTrial = F.Tried("farmgrass") || F.ThickGrass(); // (the slabs of grass, on trial "thickgrass", want a meadow to stand in)
 				bRows = F.FieldRows();
 				bGold = EastGold(Look::Farmland, SnowLying, F.Lat, F.Lon, F.Month, F.Trial);
@@ -547,7 +548,7 @@ namespace LandScape
 				case Corn:
 				{
 					const bool bStanding = (C != Corn && (Month == 6 || Month == 7)) || (C == Corn && Month == 7);
-					if (bStanding && F().Tried("fullcorn"))
+					if (bStanding && bFullCorn)
 					{
 						// (on trial, "fullcorn": as thick as the bocage's and the steppe's. At a fifth of it the corn stood in
 						// clumps with bare ground between them; on the headland thinner, with poppies and weeds)
@@ -564,14 +565,14 @@ namespace LandScape
 					if (Month >= 6 && Month <= 9) return Grown{ CGrass, 0.55 }; // (the beet's leaves, dressed broad and dark)
 					return Grown{ CClods, 0.45 };
 				case Meadow:
-					if (bGrassTrial && (!bBare || F().ThickGrass()) && SnowLying <= 0.15) return FieldGrass(S, Pick, C);
+					if (bGrassTrial && (!bBare || bThickGrass) && SnowLying <= 0.15) return FieldGrass(S, Pick, C);
 					if ((Month == 5 || Month == 6) && Pick < 0.12) return Grown{ LandField::Base::Flowers, 0.3 };
 					return Pick < 0.94 ? Grown{ CGrass, 0.62 } : Grown{ CStalks, 0.2 };
 				case Fallow:
-					if (bGrassTrial && (!bBare || F().ThickGrass()) && SnowLying <= 0.15) return FieldGrass(S, Pick, C);
+					if (bGrassTrial && (!bBare || bThickGrass) && SnowLying <= 0.15) return FieldGrass(S, Pick, C);
 					return Pick < 0.6 ? Grown{ CGrass, 0.45 } : Grown{ CStalks, 0.35 };
 				case Pasture:
-					if (bGrassTrial && (!bBare || F().ThickGrass()) && SnowLying <= 0.15) return FieldGrass(S, Pick, C);
+					if (bGrassTrial && (!bBare || bThickGrass) && SnowLying <= 0.15) return FieldGrass(S, Pick, C);
 					return Pick < 0.95 ? Grown{ CGrass, 0.5 } : Grown{ CStalks, 0.25 };
 				default: return Pick < 0.95 ? Grown{ CGrass, 0.5 } : Grown{ CStalks, 0.25 };
 				}
@@ -595,7 +596,7 @@ namespace LandScape
 				B Weed = B::Rosette;
 				if (C == Meadow) { Sw = 0.22; Tu = 0.18; Ta = 0.45; Fl = 0.12; Total = 1.45; Weed = CStalks; }
 				else if (C == Fallow) { Sw = 0.25; Tu = 0.3; Ta = 0.2; Fl = 0.07; Total = 1.2; Weed = CStalks; }
-				if (F().ThickGrass())
+				if (bThickGrass)
 				{
 					// (on trial, "thickgrass": a clump is a few cards, so the turf closes over the floor between the tall ones)
 					Total = 1.9;
@@ -637,7 +638,7 @@ namespace LandScape
 						B = 0.78;
 					}
 					// (a slab stands up to a low winter sun that hardly lights the ground: dead grass is built a shade under)
-					const double Shade = (0.92 + 0.14 * U6) * (bBare && F().ThickGrass() ? 0.78 : 1.0);
+					const double Shade = (0.92 + 0.14 * U6) * (bBare && bThickGrass ? 0.78 : 1.0);
 					P.Tint = Tint(R * Shade, G * Shade, B * Shade);
 					return true;
 				}
@@ -2030,6 +2031,8 @@ namespace LandScape
 			bool bGrassTrial = false;
 			/** The beet stands there itself, on hoed soil (Field::Tried("beetrows")): the field as much soil as leaf. */
 			bool bBeetTrial = false;
+			/** The standing corn as thick as the bocage's on trial "fullcorn" (Grow). */
+			bool bFullCorn = false;
 			/** The east's summer on trial "eastgold" (LandScape::EastGold): its ripe corn and stubble a step darker
 			 * (CropTone), for its own grade. */
 			bool bGold = false;

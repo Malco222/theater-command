@@ -5246,11 +5246,23 @@ void ALandBattle::LayClutter(const FVector2D& EyeAt, const FVector2D& LookAt, bo
 		}
 	}
 	const int32 Copies = ClutterCopies.Num();
-	// The squares brought up to date: within 20 m of the eye or what it looks at made now (32 m on a cut), four more a
-	// frame, nearest first (the old way made the whole 90 m box again every 12 m: 2.1 to 2.9 ms on the Mac each time).
+	// The squares brought up to date: within 20 m of the eye or what it looks at made now, four more a frame (eight after
+	// a cut), nearest first (the old way made the whole 90 m box again every 12 m: 2.1 to 2.9 ms on the Mac each time).
+	// (tc.Speed.NewsCores: a cut's 30 squares or so made over the cores, a square each, and laid here as before)
+	Carpet->Share = nullptr;
+	if (TheaterSpeed::NewsCores())
+	{
+		Carpet->Share = [](int Count, const std::function<void(int)>& Job)
+		{
+			ParallelFor(Count, [&Job](int32 K) { Job(K); }, EParallelForFlags::Unbalanced);
+		};
+	}
 	std::vector<LandCarpet::Op> Ops;
 	LandFell::Phase("ground: the carpet's squares");
-	Carpet->Update(*State->Field, EyeAt.X, EyeAt.Y, LookAt.X, LookAt.Y, bCut, 4, RealT, Ops);
+	{
+		LAND_SCOPE(ClutterMade);
+		Carpet->Update(*State->Field, EyeAt.X, EyeAt.Y, LookAt.X, LookAt.Y, bCut, 4, RealT, Ops);
+	}
 	if (Ops.empty())
 	{
 		return;
