@@ -11884,6 +11884,7 @@ namespace AirShow
 			P.bOnGround = C.Doing == Role::Ground;
 			P.bFalling = C.Doing == Role::Fall;
 			P.bBurning = C.TrailKey != 0 && C.TrailKind == "fire";
+			P.Burns = P.bBurning ? C.TrailAt : Vec();
 			P.bFiring = C.bFiring || (C.bLaneGuns && C.bLaneRun && C.Doing == Role::Dive);
 			P.Target = C.bFighter && C.Doing == Role::Fight ? C.Target : -1;
 			P.Task = C.bFighter ? C.Task : "";

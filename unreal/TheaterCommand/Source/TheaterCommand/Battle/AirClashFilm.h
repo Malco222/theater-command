@@ -37,6 +37,11 @@ public:
 	/** Where he has brought her down she is watched as she goes, for so long (air seconds), or until this long after the first
 	 * of her crew has left her: AirBailFilm's shot begins there (its FirstS), and has what is about her men in hand. */
 	static constexpr double FellS = 2.6, LeftS = 0.2;
+	/** Set on fire on the wing away from the eye, she hides it behind her body: once he who came at her is past, the eye goes over
+	 * her back, or under her, to this high round her (degrees), in so long, and stays so long from when it sets off, FireMostS
+	 * beside her in all at the most (air seconds). A fire nearer her middle than FireOffM (metres) hides from no side; and over her back is gone where that is no
+	 * more than FireOver degrees farther. She who burns is kept so far (her spans) before the middle, her smoke behind it. */
+	static constexpr double FireHigh = 30.0, FireS = 2.2, FireStayS = 3.8, FireMostS = 8.0, FireOffM = 1.5, FireOver = 12.0, FireBack = 0.25;
 	/** No take is cut from sooner than this, nor is one flown behind for longer (air seconds). */
 	static constexpr double TakeLeastS = 1.4, BehindMostS = 6.0;
 	/** The next is one with this many others within NearM of his bomber, to end with (metres). */
@@ -130,6 +135,8 @@ private:
 	double Since = 0.0;       // the air seconds the take began
 	double FellAt = -1.0;     // and she went down, beside her (-1: she flies)
 	double Sinks = 0.0;       // the eye after her, metres an air second (down is less than none)
+	double FireAt = -1.0;     // the air second the eye set off to see the fire on her (-1: none, or he still comes)
+	double HighFrom = 0.0, HighTo = 0.0; // and how high round her the eye was then, and goes to (radians)
 	Vec At, Going;           // the bomber the eye is beside, or where she would be had she flown on
 	Vec Stand;               // from her to the eye
 	Vec Way, Turning;        // the way the eye looks, and how that turns (an air second)
@@ -144,6 +151,7 @@ private:
 	bool StandBy(const AirShow::Show& Show, const Told& Now, double Air);
 	bool Behind(const AirShow::Show& Show, const Told& Now, double Air, double Step);
 	bool Beside(const AirShow::Show& Show, const Told& Now, double Air, double Step);
+	void SeeFire(const AirShow::Show& Show, const Told& Now, const AirShow::PlaneOut& Her, double Air);
 	bool GoAlong(const AirShow::Show& Show, const Told& Now, double Air);
 	bool Along(const AirShow::Show& Show, const Told& Now, double Air, double Step);
 	Vec LookAlong(const AirShow::Show& Show, const Vec& EyeAt, const Vec& Hers) const;

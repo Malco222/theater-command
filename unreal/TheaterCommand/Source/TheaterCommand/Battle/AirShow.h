@@ -435,6 +435,8 @@ namespace AirShow
 		double Soot = 0.0;
 		/** She flies on with an engine burning. For the battle's last picture (Battle/AirLastShot): the show never reads it. */
 		bool bBurning = false;
+		/** And where on her, in her own frame (metres: X forward, Y right, Z up). For the first attack's film (Battle/AirClashFilm). */
+		Vec Burns;
 		/** (SetEngineOut) Each dead engine's airscrew as it runs down to its stop, one for each of DeadEngines in its
 		 * order: under 0 while it still turns too fast for its blades to be seen (the scene draws its disc as a live
 		 * one's); from 0 up, the degrees its blades have turned since they first showed, slowing, and the same number

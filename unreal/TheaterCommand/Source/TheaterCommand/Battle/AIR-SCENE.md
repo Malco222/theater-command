@@ -5370,6 +5370,10 @@ with what they send (nothing of it is in any recording today, so every golden st
    first with the sun behind it, no cloud between and no other aircraft near.
    Nor is a place taken in the smoke of a bomber who burns, hers among them (Battle/AirLee.h, 26 December 2026: item 212 has the measure): over Alsace the eye was put 62 m behind a burning Heinkel, 13 m off her path, and there was nothing but black smoke
    in the middle of the picture for four and a half seconds, she inside it. Now it stands abreast of her, and the same smoke streams off behind her across the picture.
+   Where he sets one of her engines on fire and she flies on, it is mostly the one on his side, and the eye is off the other: her own body hid the fire in four of the five recorded raids where it happened (26 December 2026). So once he is past
+   the eye goes over her back, or under her where that is nearer or the only way that is clear, to 30 degrees round her in 2.2 air seconds (FireHigh, FireS): the burning engine comes up from behind her body, its smoke streaming off across the
+   country far below. It stays until 3.8 air seconds after it set off (FireStayS), eight beside her in all at the most (FireMostS), and she is held a little before the middle of the picture, her smoke behind it (SeeFire; where on her she burns is
+   Show::PlaneOut::Burns).
    Never while another shot has the camera, nor with a box 4.6 km or less from the target on its way in. Picking a group, a drag or the wheel ends it for the battle. The clock keeps the player's pace meanwhile ("THE FIGHTERS ATTACK").
    Nor is it begun while the crew of a bomber going down is about to jump and theirs is still to be filmed (item 185; AirBailFilm::Waits, Show::CrewsToLeave): fighters go in again, those men jump once. (Over Bremen it began as such a bomber fell
    and had the camera as her crew left, and the battle had no other: found with the three films on together, 26 December.)
@@ -5377,7 +5381,7 @@ with what they send (nothing of it is in any recording today, so every golden st
    the bottom of it for three seconds (the Lancasters by day, 26 December).
    It reads Show::Planes() and changes nothing in the show. Off: -TheaterAirNoClashFilm; for a run: -TheaterAirClashFilm. TC_REBUILD: nothing.
    The log: "Air battle: the first attack, filmed: begins at air ... s, behind fighter ... as he goes in at bomber ...", "... beside bomber ...", "... in with fighter ...", "... along the bombers, off bomber ...", "... over at air ... s".
-   Tests: air_clash_film_test, over twelve recorded raids at both heights, and the scene's side from its source; air_films_together_test, with items 185 and 202 on beside it. Look for: the near shapes of the fighter and the bomber (no far shape close up), his tracers going past the lens toward
+   Tests: air_clash_film_test, over thirteen recorded raids at both heights, and the scene's side from its source; air_films_together_test, with items 185 and 202 on beside it. Look for: the near shapes of the fighter and the bomber (no far shape close up), his tracers going past the lens toward
    her, a wall of bombers against the sky as it ends. Wrong: a wing across the lens, the camera swinging fast, the eye inside a cloud, a fighter who only flies past.
 202. **A collision, filmed** (release 2, 25 December 2026; the owner: "if a plane is spiring out of of formation and going down it can hit and take down another plane", "use the physics to make it realistic"; the row "flyCrashFilm",
    "A collision, filmed", on since his card of 25 December, "Add both close-ups", for the update after 26 December's).
@@ -5524,6 +5528,9 @@ with what they send (nothing of it is in any recording today, so every golden st
    - **harbors**: Pearl Harbor and Midway on their own stages, every other one on a bay laid on its province's coast (item 219);
    - a "fleet" of over a hundred escorts strung out over an ocean (the Western Approaches: 255 to 344) stays with the staff, and the card says why (ticket.ts STRIKE_MOST);
    - land fighters that wait on a far shore's fields are not drawn until they are up, and there is no take-off shot: no land is drawn there.
+   - **every bomber counts** (the row "everyhit", "Every bomber counts against ships", ON by the air tester's own choice, not the owner's pick; an Options switch, bridge act everyhitrule): a strike sank at most 35 % of the ships it found, all classes cut
+     down together, so a ship alone got away two times in three from any number of bombers, and 190 bombers sank a carrier among four destroyers less often than 60 did. Now each class has its own limit (data/campaign/everyhit.json, src/campaign/everyhit.ts);
+     one bomber more never sinks less. Held against eleven strikes of 1941 to 1945; 398 strikes from saved wars fought both ways: won 123, cards 125 (without it 113 and 117). tests/every-hit-r2. The scene draws what the rules sink and needs nothing new.
    The ships he sees go down are gone from the enemy's fleet, to the ship. On for a run: -TheaterAirRuleShips. Off, every strike goes to the staff as before. TC_REBUILD: nothing; a new rules bundle.
    The log: "Air battle: a strike on a fleet at sea ("Fly strikes on ships yourself", flyShips): the open sea, latitude ..., the sun ... degrees up." and "Stage: sea raised, ...".
    Replays: -TheaterAirBattle=../../../Tools/air_show/data/strikes/atlantic (32 ships; torpedo planes and dive bombers off carriers) and .../strikes/black-sea (64 ships, 450 bombers from land: **the one to time**, Midway has 20 ships).
