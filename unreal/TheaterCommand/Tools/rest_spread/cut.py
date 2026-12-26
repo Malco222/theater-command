@@ -6,7 +6,7 @@ game's text and no copy of it:
 
 Out of Campaign/CampaignPlayerController.cpp: the switch, ShowWar and everything from ShowWarRest to TellMonthLaid whole,
 Later and FinishAnswer whole, the lines of PlayerTick that run a step of the list and those that see to the map, the lines
-of WatchNextStep that lay a stop of the tour, and the lines of FinishMonth that lay the month. Out of its header: what the
+of LayWatchedStep that lay a stop of the tour, and the lines of FinishMonth that lay the month. Out of its header: what the
 controller declares for them. Out of Campaign/CampaignMapActor.cpp: RecolourRiversOrOwe, LayInParts, LayRiverInksOwed
 and DrawsBordersNow whole, the two places of UpdateForCamera that wait for the parts, and the one that draws the borders.
 It stops, saying which, where a piece is not found exactly once: the sources have changed and the proof with them."""
@@ -42,7 +42,7 @@ def main():
         'finish.inc': once(controller, of + 'FinishAnswer()', '\n}\n', 'FinishAnswer'),
         'tell.inc': once(controller, '\tTellMonthLaid(); //', '\n', 'PlayerTick telling the month'),
         'step.inc': once(controller, '\tif (Afterwards.Num() > 0)\n\t{\n\t\tTHEATER_SPEED_SCOPE(AnswerStep);', '\n\t}\n', 'PlayerTick running a step'),
-        'stop.inc': once(controller, '\tconst bool bRestLater = SpreadsRest()', '\tRestStop = bRestLater ? WatchIndex - 1 : INDEX_NONE;\n', 'WatchNextStep laying a stop'),
+        'stop.inc': once(controller, '\tconst bool bRestLater = SpreadsRest()', '\tRestStop = bRestLater ? WatchIndex - 1 : INDEX_NONE;\n', 'LayWatchedStep laying a stop'),
         'camera.inc': once(controller, '\tconst bool bBordersNow = ', '\n\t}\n', 'PlayerTick drawing the borders'),
         'tick_borders.inc': once(table, '\tif (BordersDue != 0 && GFrameCounter >= BordersDue)\n', '\n\t}\n', 'UpdateForCamera drawing the borders'),
         'month.inc': once(controller, '\tMonthLaid = FMonthLaid();\n\tMonthLaid.bOn = !bScripted;\n\tShowWar(', 'TheaterSpeed::MonthSpread());\n', 'FinishMonth laying the month'),

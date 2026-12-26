@@ -17,7 +17,7 @@ import heldData from '../../data/campaign/heldline.json';
 import data from '../../data/campaign/morale.json';
 import { clamp } from '../core/math';
 import type { Corps, Game, Region } from './types';
-import { allied, atWar, enemyAshore, fortRow, monthsUnfed, onPortStores } from './game';
+import { allied, atWar, backInReach, enemyAshore, fortRow, monthsUnfed, onPortStores } from './game';
 import { crewStores, storesLeft } from './fortrows';
 import { cmdRally } from './commanders';
 import { floorWords, witherAt, witherStores, withered } from './wither';
@@ -222,6 +222,7 @@ export function corpsMood(g: Game, c: Corps): Mood {
   const restLine = isle && kept === 0 ? `Cut off and out of stores. It has withered to ${floorWords(isle)} of its strength and holds on there. It gets no rest and no drafts, and cannot attack, until stores reach it by sea.`
     : stores ? `${restWord(rest)}: living on its works' own stores, ${stores.left === 1 ? 'one month' : `${stores.left} months`} of them left. It holds its rest while they last, but gets no more; when they run out it ${isle ? `withers to ${floorWords(isle)} of its strength and holds on` : 'is starved into surrender'}.`
     : isle ? `Cut off from supply. It gets no rest, and its stores ${last === 1 ? 'run out this month. Then' : `last ${months(last)} more. After that`} it withers to ${floorWords(isle)} of its strength: it holds on but cannot attack.`
+    : backInReach(g, c) ? 'Back on ground its supplies reach: they come up to it as this month ends. Until then it still fights hungry.'
     // (It says how long: a corps that marches past its supplies was lost with no word of it on its own card.)
     : !c.supplied ? `Cut off from supply: it gets no rest and loses men, and it lays down its arms ${last === 1 ? 'when this month ends' : `within ${months(last)}`} unless supplies reach it or it marches back to them.`
     : c.fought ? `${restWord(rest)}: it has fought this month, and will get back less of its rest for it.`

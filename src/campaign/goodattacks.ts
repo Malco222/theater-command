@@ -29,7 +29,7 @@
 // It reads the map as his side sees it (the attack card's own forecast) and orders nothing itself. No rule of the war reads
 // this file and no computer country asks it: only the bridge does, when the page opens.
 import { armyOf } from './joint';
-import { allied, atWar, ensureSupply, fights, gunsRule, hostileUnits, limitAttackers } from './game';
+import { allied, atWar, ensureSupply, fights, gunsRule, hostileUnits, limitAttackers, storesEnd } from './game';
 import { armyBand, sightOf } from './intel';
 import { followers, guardFor, leftEmpty } from './leftempty';
 import { marchOf, staffMarch } from './marches';
@@ -87,6 +87,8 @@ export interface GoodAttack {
   trap?: { behind: number[] };
   /** The enemy's capital, taken with everyone beside it: a sure attack all the same, though it leaves what `bare` names open for a month (capitalBy). */
   prize?: true;
+  /** His supplies would not follow them there (game.ts storesEnd): they would win the place and starve in it (hungryAt). */
+  hungry?: true;
   /** A win is likely to cost DEAR men or more. */
   dear: boolean;
   /** The odds turn on a report nobody has checked. */
@@ -300,6 +302,18 @@ function stormBy(g: Game, me: string, all: Corps[], r: Region): GoodAttack | nul
 }
 
 /**
+ * The attack on a province his supplies would not reach once it is taken, beyond the last railway or port: said on its row,
+ * and no sure attack, so the press for all of them leaves it to him, as it leaves out open ground of that kind (openground.ts
+ * `supplies`) and as a computer's staff does (game.ts pastStores). An enemy capital is worth the hunger. (The second night of
+ * whole campaigns, 26 December 2026, two wars each as Japan and Italy, 24 months: of 84 corps that went hungry 37 had been sent
+ * by this list to such ground, 18 of them by the press for all, and no word on it said so. The Sudan and Szechwan took whole
+ * armies, 43,758 men in one month.) Call ensureSupply first.
+ */
+function hungryAt(g: Game, me: string, r: Region, x: GoodAttack | null): GoodAttack | null {
+  return x && storesEnd(g, me, r) ? { ...x, hungry: true, sure: x.sure && seatOf(g, r) } : x;
+}
+
+/**
  * The attacks worth making as the front stands, the sure ones first and the best chance first; nothing when it is not his
  * month, and outside the grand campaign. An enemy province stands here once, a town he besieges once.
  */
@@ -325,7 +339,7 @@ export function attacksNow(g: Game, seen: Uint8Array = sightOf(g, g.human)): Goo
     const r = g.regions[j];
     if (!hostileUnits(g, r, me).length || whyNotAttack(g, r)) continue;
     const can = candidates(g, r).filter((c) => (unbidden(g, c) || atTheGate(g, c, j)) && !sworn.has(c.id) && !ringed.has(c.id) && !blocked(g, c, r));
-    if (can.some(fights)) goals.push({ key: `a${j}`, r, with: can, by: (cs) => { const safe = attackBy(g, me, cs, r, seen); return seatOf(g, r) && !safe?.sure ? capitalBy(g, me, cs, r, seen) ?? safe : safe; } });
+    if (can.some(fights)) goals.push({ key: `a${j}`, r, with: can, by: (cs) => { const safe = attackBy(g, me, cs, r, seen); return hungryAt(g, me, r, seatOf(g, r) && !safe?.sure ? capitalBy(g, me, cs, r, seen) ?? safe : safe); } });
   }
   for (const j of rings) goals.push({ key: `s${j}`, r: g.regions[j], with: stormCandidates(g, j).filter((c) => unbidden(g, c)), by: (cs) => stormBy(g, me, cs, g.regions[j]) });
   // Each by itself first; then the best chooses its corps, and the next is asked again wherever it has lost some.
@@ -361,5 +375,6 @@ export function readAgain(g: Game, x: GoodAttack, seen: Uint8Array = sightOf(g, 
   if (x.what === 'storm') return stormBy(g, me, stormCandidates(g, x.at).filter((c) => was.has(c.id)), r);
   if (!hostileUnits(g, r, me).length || whyNotAttack(g, r)) return null;
   const cs = candidates(g, r).filter((c) => was.has(c.id) && !blocked(g, c, r)), now = attackBy(g, me, cs, r, seen, x.sure);
-  return x.prize && !now?.sure ? capitalBy(g, me, cs, r, seen) ?? now : now;
+  ensureSupply(g);
+  return hungryAt(g, me, r, x.prize && !now?.sure ? capitalBy(g, me, cs, r, seen) ?? now : now);
 }

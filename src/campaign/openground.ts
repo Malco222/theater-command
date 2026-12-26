@@ -32,6 +32,7 @@ import { blocked } from './rivers';
 import { armyRound, atFront, holdArmy, holdsLine, lullKey, wantsOrder } from './round';
 import { seatLeftOpen } from './seat';
 import { ghostAt, ghostsOf } from './spyreport';
+import { fieldCtrl } from './siege';
 import { heldNow, mustHold, takenOn } from './takenheld';
 import { attackOutlook, candidates, gatesAfter, marchOutlook, openingForce, reach, seatHeldBack, stormOutlook, toldToStay, townSiege, whyNotAttack } from './turn';
 
@@ -319,7 +320,10 @@ function readFront(g: Game, me: string, list: { reg: number; corps: Corps[]; unt
   // fighting corps all that while, whoever stands beside it today.
   const lineKept = (a: { reg: number; corps: Corps[] }, to: number, go: Corps[]): Corps[] => {
     const r = g.regions[a.reg];
-    if (!r.nb.some((k) => k !== to && atWar(g, me, g.regions[k].ctrl)) || r.units.some((u) => !u.dead && fights(u) && allied(g, u.nat, me) && !go.includes(u))) return go;
+    // (The second night of whole campaigns, 26 December 2026: Sweden's army beside Trondheim stood idle for fourteen months for
+    // fear of Oslo next door, with the whole army of Norway shut up in it by two Swedish corps.) A town his side stands round is no
+    // such land: who is in it must first break out.
+    if (!r.nb.some((k) => k !== to && atWar(g, me, fieldCtrl(g, g.regions[k]))) || r.units.some((u) => !u.dead && fights(u) && allied(g, u.nat, me) && !go.includes(u))) return go;
     const least = go.filter(fights).sort((p, q) => p.divs * p.str - q.divs * q.str || p.id - q.id)[0];
     return go.filter((c) => c !== least);
   };

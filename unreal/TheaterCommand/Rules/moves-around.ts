@@ -54,7 +54,7 @@ export function stoodStill(s: Game): boolean {
 export function boldest(s: Game): GoodAttack | null {
   const all = attacksNow(s);
   if (all.some((x) => x.sure)) return null;
-  const why = reasons(s), good = all.filter((x) => Math.round(x.chance * 100) >= STILL.bold * 100 && !x.seat && !x.vow?.early && !x.report);
+  const why = reasons(s), good = all.filter((x) => Math.round(x.chance * 100) >= STILL.bold * 100 && !x.seat && !x.vow?.early && !x.report && !x.hungry);
   return good.sort((a, b) => Number(why.has(b.at)) - Number(why.has(a.at)) || b.chance - a.chance || a.at - b.at)[0] ?? null;
 }
 
