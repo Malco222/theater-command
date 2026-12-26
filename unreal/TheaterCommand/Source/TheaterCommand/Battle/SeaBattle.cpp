@@ -6405,8 +6405,8 @@ void ASeaBattle::FromTheRail(const std::vector<SeaShow::ManOut>& ShowMen, std::v
 		}
 		if (From->bUnseen || From->bSlides)
 		{
-			// (under the sea until he would have been in it, and up out of it in a second)
-			Man.At.Z = bFalls ? -8.0 : FMath::Min(Man.At.Z, -1.6 * (1.0 - FMath::Clamp(Now - From->In, 0.0, 1.0)));
+			// (under the sea until he would have been in it, and then up out of it)
+			Man.At.Z = bFalls ? -8.0 : FMath::Min(Man.At.Z, -SeaSailors::StillUnder(Now - From->In));
 		}
 	}
 }
@@ -7000,7 +7000,10 @@ void ASeaBattle::DrawWrecks()
 		if (File >= 0)
 		{
 			const double* Landed = MenLanded.Find(Man.Key);
-			SeaSailors::Placed P = S.Crew.Place(File, Man, Where, Now, Landed ? *Landed : -1.0);
+			// (off her side, or at a rail where nobody stood: under already, he comes up out of it)
+			const FOverRail* Went = OverRail.Find(Man.Key);
+			Where.bFromBelow = Went && Went->In >= 0.0 && (Went->bSlides || Went->bUnseen);
+			SeaSailors::Placed P = S.Crew.Place(File, Man, Where, Now, Where.bFromBelow ? Went->In : Landed ? *Landed : -1.0);
 			if (P.What == SeaSailors::Act::Row && bOarsman)
 			{
 				// (across her so his rowlock is on her gunwale)

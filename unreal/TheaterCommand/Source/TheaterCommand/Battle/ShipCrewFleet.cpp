@@ -10,6 +10,8 @@ namespace ShipCrew
 		constexpr double Pi = 3.14159265358979, Gravity = 9.81;
 		/** How far back a crew is played on from (seconds), and in what steps. */
 		constexpr double Longest = 240.0, Slice = 0.2;
+		/** Whoever goes into the sea sitting, or on his feet, is out of sight with his seat or his soles so deep (metres). */
+		constexpr double SatUnder = 1.0, StoodUnder = 1.85;
 		/** So long after the gong everyone has been at his post for a while. */
 		constexpr double Settled = 50.0;
 		/** A man's height in the picture is reckoned from this (metres). */
@@ -34,6 +36,15 @@ namespace ShipCrew
 		{
 			const double L = std::hypot(W.X, W.Y);
 			return L > 1e-3 ? Place { W.X / L, W.Y / L, 0.0 } : Else;
+		}
+
+		/** A place on main turret House as she lies, with that turret at rest (MineOf's other way). */
+		Place AtRest(const Place& At, int House, const Lying& L)
+		{
+			if (House < 0 || static_cast<size_t>(House) >= L.Houses.size()) return At;
+			const ShipCrew::House& H = L.Houses[static_cast<size_t>(House)];
+			const double C = std::cos(H.Turn), S = std::sin(H.Turn), X = At.X - H.Pivot.X, Y = At.Y - H.Pivot.Y;
+			return { H.Pivot.X + X * C + Y * S, H.Pivot.Y + Y * C - X * S, At.Z };
 		}
 
 		/** How high the sea stands on her at a place of hers, in her own frame. */
@@ -467,7 +478,10 @@ namespace ShipCrew
 				const Happening& H = Her.Told[Her.Played];
 				switch (H.What)
 				{
-				case Happening::Is::Strike: Her.Men.Strike(H.Along, H.Side, H.Hard); break;
+				case Happening::Is::Strike:
+					if (H.Roof >= 0) Her.Men.StrikeRoof(H.Roof, H.Foot, AtRest(H.Foot, H.Roof, Her.How), H.Hard);
+					else Her.Men.Strike(H.Along, H.Side, H.Hard);
+					break;
 				case Happening::Is::BlowUp: Her.Men.BlowUp(H.Along); break;
 				case Happening::Is::FiresOut: Her.Men.FiresOut(); break;
 				case Happening::Is::Stations: Her.Men.Call(); break;
@@ -523,12 +537,12 @@ namespace ShipCrew
 			}
 			while (Left > 1e-9)
 			{
-				const double Step = std::min(Left, L.Does == Move::Drop ? 0.05 : 0.25);
+				const double Step = std::min(Left, L.Does == Move::Drop || L.bGoes ? 0.05 : 0.25);
 				Left -= Step;
 				L.Since += Step;
 				L.DidSince += Step;
 				if (L.Over < 1.0) L.Over = std::min(1.0, L.Over + Step / 0.3);
-				L.Rights = std::max(0.0, L.Rights - Step / 0.45);
+				if (L.Does != Move::Slip) L.Rights = std::max(0.0, L.Rights - Step / 0.45);
 				auto Do = [&L](Move What)
 				{
 					L.Did = L.Does;
@@ -537,20 +551,51 @@ namespace ShipCrew
 					L.Since = 0.0;
 					L.Over = 0.0;
 				};
-				if (L.Does == Move::Drop)
+				if (L.bGoes)
+				{
+					// (the sea takes the way off him, and his own weight and clothes take him down till his head is under)
+					const double Kept = std::exp(-3.0 * Step);
+					L.Goes = { L.Goes.X * Kept, L.Goes.Y * Kept, -1.9 + (L.Goes.Z + 1.9) * Kept };
+					L.At = Plus(L.At, L.Goes, Step);
+					if (L.At.Z > L.SeaZ - (L.Does == Move::Slip ? SatUnder : StoodUnder)) continue;
+					if (L.bScenes || !bOwnWater)
+					{
+						L.Until = -1.0; // (the scene's own man comes up for him)
+						break;
+					}
+					L.bGoes = false;
+					L.bUnder = true;
+					L.Rights = 0.0;
+					Do(Move::Tread);
+					L.Over = 1.0;
+					L.Until = 72.0 + 120.0 * Own(L.Seed, 23);
+				}
+				else if (L.Does == Move::Drop)
 				{
 					L.At = Plus(L.At, L.Goes, Step);
 					L.Goes.Z -= Gravity * Step;
 					if (L.At.Z > L.SeaZ) continue;
 					L.At.Z = L.SeaZ;
+					// (straight off her side, still as he sat on it or nearly, he goes under so: he does not stand up on the water
+					// first. So does whoever goes on as the scene's man, who comes up out of it)
+					const bool bSits = L.Rights > 0.55;
+					L.bGoes = bSits || L.Scene >= 0;
 					if (L.Scene >= 0)
 					{
 						const auto Hers = Ships.find(L.Scene);
 						if (Hers != Ships.end()) Hers->second.InSea.push_back({ L.Seed, L.At });
-						L.Until = -1.0;
-						break;
+						L.Scene = -1;
+						L.bScenes = true;
 					}
-					if (Left < 0.5 && ShowsSplash(L.At)) Splashes.push_back(L.At); // (not one the clock has jumped past)
+					else if (Left < 0.5 && ShowsSplash(L.At)) Splashes.push_back(L.At); // (not one the clock has jumped past)
+					if (bSits)
+					{
+						const double Sat = L.DidSince, Rose = L.Over;
+						Do(Move::Slip);
+						L.Since = Sat;
+						L.Over = 1.0 - Rose;
+					}
+					if (L.bGoes) continue;
 					Do(Move::Plunge);
 					L.Over = 0.6;
 				}
@@ -581,6 +626,11 @@ namespace ShipCrew
 				else
 				{
 					L.Facing += 0.10 * std::sin(0.3 * L.Since + 6.0 * Own(L.Seed, 26)) * Step;
+					if (L.bUnder)
+					{
+						L.At.Z = L.SeaZ - SeaSailors::StillUnder(L.Since);
+						L.bUnder = L.Since < 5.0;
+					}
 					if (L.Since > L.Until) L.At.Z -= 0.3 * Step;
 					if (L.Since > L.Until + 6.0)
 					{

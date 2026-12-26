@@ -142,6 +142,17 @@ namespace SeaSailors
 	double JumpHeight(double High, double Since);
 	double JumpLasts(double High);
 
+	/** A man who went under before he was seen in the water, off the end of a slide down a ship's side or at an empty rail, comes up
+	 * from below: how far under his swimming height he still is, Since seconds after he went in. Out of sight for the first
+	 * UpAfter seconds, then up, a hand's breadth too high, and down again. (Standing on the water and then sinking, as one who
+	 * drops into it feet first begins, he looked like a toy.) */
+	constexpr double UpAfter = 0.6, UpFrom = 1.6;
+	inline double StillUnder(double Since)
+	{
+		const double Up = std::max(0.0, Since - UpAfter);
+		return Up > 4.0 ? 0.0 : UpFrom * std::exp(-3.2 * Up) * std::cos(2.6 * Up);
+	}
+
 	/** Where he is on what he is on, for Place: the float's ride on the swell (metres up) and, in a boat, whether he is
 	 * one of her oarsmen, how far into his stroke (seconds of the row clip) and whether he sits on her starboard side. */
 	struct Aboard
@@ -151,6 +162,7 @@ namespace SeaSailors
 		bool bRowing = false;
 		float Stroke = 0.f;
 		bool bStarboard = false;
+		bool bFromBelow = false; // (he was under when he came into the picture: StillUnder, no splash of his own)
 	};
 
 	/** The heights of the things the men sit on (metres over the float's own waterline): a boat's thwart top, her bottom

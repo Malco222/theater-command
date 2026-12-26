@@ -108,7 +108,8 @@ namespace ShipCrew
 		double Hard = 1.0;
 		bool bQuick = false;
 		int Below = 0;       // (Lose) so many men still come up
-		Place Foot {};       // (Water) as Crew::Water's
+		Place Foot {};       // (Water) as Crew::Water's; (Strike, with Roof) as Crew::StrikeRoof's
+		int Roof = -1;       // (Strike) it burst on the roof of that main turret, and not where Along has it
 		double High = 0.0, Falls = 0.0, Speed = 0.0;
 	};
 	/** A shell that missed, for a ship's men: its column High metres high went up Dx metres east and Dy north of her middle at At,
@@ -290,6 +291,9 @@ namespace ShipCrew
 			Place Lay, Feet;
 			double Rights = 0.0;
 			int Scene = -1;
+			// (he is in the sea and going under as he went in; that man was the scene's, whose own comes up; he comes up himself,
+			// SeaSailors::StillUnder)
+			bool bGoes = false, bScenes = false, bUnder = false;
 		};
 		struct Tally
 		{

@@ -760,7 +760,12 @@ namespace SeaSailors
 			P.Z = M.At.Z;
 			break;
 		case Swim::Swim:
-			if (LandedAt >= 0.0 && Now - LandedAt < Long(K, Act::Enter))
+			if (Where.bFromBelow && LandedAt >= 0.0)
+			{
+				Loop(Now - LandedAt < 3.0 ? Act::Tread : Act::Swim, Now + Own * 4.0);
+				P.Z = -StillUnder(Now - LandedAt);
+			}
+			else if (LandedAt >= 0.0 && Now - LandedAt < Long(K, Act::Enter))
 			{
 				// (just come down: under, and up)
 				P.What = Act::Enter;
@@ -773,7 +778,12 @@ namespace SeaSailors
 			break;
 		case Swim::Tread:
 		default:
-			if (LandedAt >= 0.0 && Now - LandedAt < Long(K, Act::Enter))
+			if (Where.bFromBelow && LandedAt >= 0.0)
+			{
+				Loop(M.bWave && Now - LandedAt > 3.0 ? Act::Wave : Act::Tread, Now + Own * 4.0);
+				P.Z = -StillUnder(Now - LandedAt);
+			}
+			else if (LandedAt >= 0.0 && Now - LandedAt < Long(K, Act::Enter))
 			{
 				P.What = Act::Enter;
 				P.Time = static_cast<float>(std::max(0.0, Now - LandedAt));

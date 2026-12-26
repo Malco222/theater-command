@@ -863,7 +863,7 @@ private:
 	/** (LayFine.) A ship just laid gets her crew, and her model's still figures are left out. */
 	void LayCrew(FShip& Ship);
 	/** (Hit, Sink.) What befell her, told to her crew. Strike as Hit's; Side as Hit's (plus her port side). */
-	void CrewStruck(const FShip& Ship, const FString& Strike, double Side, double Now);
+	void CrewStruck(const FShip& Ship, const FString& Strike, double Side, double Now, int32 Roof = INDEX_NONE, const FVector& Mine = FVector::ZeroVector);
 	void CrewSinks(const FShip& Ship, double Now);
 	/** (Advance.) Every crew in sight, as its ship lies now. */
 	void ShowCrews(double Now);
