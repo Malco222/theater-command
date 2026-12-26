@@ -790,6 +790,12 @@ namespace
 		// heavy tanks (NationKit.h), and at most one tank unit in four as captured ones. Looks only. The ship list
 		// (Release2Ship.cpp) turns it on; -TheaterLandRuleAsFought turns it on for a run, -TheaterLandNoAsFought off.)
 		{ TEXT("asfought"), TEXT("The tank you see is the tank that fights"), TEXT("Each tank unit in a campaign battle is drawn as the tank its army really has by then: what your research and your factories gave it. Tigers come with a heavy tank corps. Off: a mix of tanks from that army's history, whatever they fight as. It changes what you see, not who wins. A change takes effect from the next battle."), TEXT("TheaterLandNoAsFought"), false, TEXT("TheaterLandRuleAsFought") },
+		// Only units that lie in wait spring an ambush (release 2, a real rule; the land testers' SCREENS2-4 of 26 December
+		// 2026: divisions on the march "sprang their ambush" on nobody, 42 of 43 told in three attacks). LandBattle.trueambush.
+		{ TEXT("trueambush"), TEXT("Only units in wait spring an ambush"), TEXT("A unit has to stand still in cover for a while before it is hidden. One that marches through the woods, or shoots at empty bushes on its way, springs no ambush, and the enemy's fire finds it at once. Off: divisions on the march hide and spring ambushes on nobody. A change takes effect from the next battle."), TEXT("TheaterLandNoTrueAmbush"), false, TEXT("TheaterLandRuleTrueAmbush") },
+		// A unit that can't get past waits its turn (release 2, a real rule; found behind the land testers' FILMS2-7 of
+		// 26 December 2026: tanks that drove the same small square). LandBattle.patient, LAND.stall.
+		{ TEXT("patient"), TEXT("Blocked units wait their turn"), TEXT("A unit with a friend in its way stops for a few seconds and tries again, and one that has stood to fight stays put when it is nudged. Off: it marches on the spot, to and fro, and its tanks drive in small circles. A change takes effect from the next battle."), TEXT("TheaterLandNoPatient"), false, TEXT("TheaterLandRulePatient") },
 		// (Drawing up while he places his army, release 2: Brian, 26 November 2026 03:45Z, "i should be able to move my
 		// units in a formation before the battle begins during the deployed phase". A control of the setup step and no
 		// battle rule (the design director, 03:50Z): several units dragged as one, a line drawn on his ground, and LINE,

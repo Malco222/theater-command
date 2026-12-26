@@ -660,6 +660,16 @@ export class LandBattle implements BattleSim<LandUnit> {
    * rule (the last half minute is fought), so off unless turned on, and with it off every battle ends as it did.
    */
   cracks = false;
+  /**
+   * Only a block that lies in wait springs an ambush (release 2; the land testers' SCREENS2-4, 26 December 2026: 42 of 43
+   * ambushes told in three attacks were divisions on the march that had "gone to ground" a tenth of a second before and
+   * fired at empty cover, and for LAND.hide.locate.secs the fire back at each counted half). On, a block is hidden again
+   * only once it has stood still in cover for LAND.los.calm seconds; and one found by firing at cover where nobody is, or
+   * as it walks into the enemy, is simply found: no ambush's first fire, and the fire back finds it at once.
+   */
+  trueambush = false;
+  /** A block that can't get past waits its turn (release 2; LAND.stall): it stands a while and tries again, and no longer sways to and fro behind a friend. */
+  patient = false;
   /** (cracks) The army that came to its breaking point first: from when it comes apart, whether that has begun, and the blocks that have started to go. Null before. */
   private crack: { side: Side; from: number; begun: boolean; every: number; next: number; going: { id: number; at: number }[] } | null = null;
   /** (cracks) How many of LAND.cracks.fray each army has passed. */
@@ -3360,10 +3370,10 @@ export class LandBattle implements BattleSim<LandUnit> {
   /**
    * Found (release 2): no longer hidden from the other side, and known to the player if it is the enemy's (b464(2)).
    * 'fired': it opened fire on 'by'; 'seen': 'by' came close enough to see it; 'out': it left the woods; 'struck': hit
-   * from the air; 'patrol': the night before, by the patrol 'by' sent out (night patrol, release 2), before any shot.
+   * from the air; 'shown' (trueambush): it fired, but lay in no ambush; 'patrol': the night before, by the patrol 'by' sent out (night patrol, release 2), before any shot.
    * Told to the player as his blocks would report it.
    */
-  private reveal(u: LandUnit, how: 'fired' | 'seen' | 'heard' | 'out' | 'struck' | 'searched' | 'patrol', by?: LandUnit): void {
+  private reveal(u: LandUnit, how: 'fired' | 'shown' | 'seen' | 'heard' | 'out' | 'struck' | 'searched' | 'patrol', by?: LandUnit): void {
     if (!u.hid) return;
     delete u.hid;
     delete u.lostAt;
@@ -3380,9 +3390,9 @@ export class LandBattle implements BattleSim<LandUnit> {
       : u.team === 'snp' && how === 'fired'
       ? mineFound ? `${this.named(u)} has been spotted by its fire in ${where}.` : theirs ? `${by ? `Your ${by.name} has` : 'We have'} spotted an enemy sniper in ${where}.` : ''
       : mineFound
-      ? how === 'fired' ? `${this.named(u)} springs its ambush from ${where}.` : how === 'seen' ? `${this.named(u)} has been seen in ${where}.` : how === 'heard' ? `${this.named(u)} has been heard moving in ${where}.` : how === 'out' ? `${this.named(u)} has left cover and can be seen.` : how === 'searched' ? `${this.named(u)} is flushed out of ${where} by fire.` : how === 'patrol' ? `An enemy patrol found ${this.named(u)} in ${where} in the night.` : `${this.named(u)} is struck in ${where}: the enemy knows it is there.`
+      ? how === 'fired' ? `${this.named(u)} springs its ambush from ${where}.` : how === 'shown' ? (by ? `${this.named(u)} opens fire from ${where}.` : '') : how === 'seen' ? `${this.named(u)} has been seen in ${where}.` : how === 'heard' ? `${this.named(u)} has been heard moving in ${where}.` : how === 'out' ? `${this.named(u)} has left cover and can be seen.` : how === 'searched' ? `${this.named(u)} is flushed out of ${where} by fire.` : how === 'patrol' ? `An enemy patrol found ${this.named(u)} in ${where} in the night.` : `${this.named(u)} is struck in ${where}: the enemy knows it is there.`
       : theirs
-        ? how === 'fired' && by ? `Enemy ${who} hidden in ${where} open fire on your ${by.name}.` : (how === 'seen' || how === 'heard') && by ? `Your ${by.name} has found enemy ${who} in ${where}.` : how === 'searched' && by ? `Your ${by.name} has flushed enemy troops out of ${where}.` : how === 'patrol' ? 'Our night patrol found a hidden post.' : how === 'out' ? 'Enemy troops come out of cover.' : `Enemy troops found in ${where}.`
+        ? (how === 'fired' || how === 'shown') && by ? `Enemy ${who} hidden in ${where} open fire on your ${by.name}.` : (how === 'seen' || how === 'heard') && by ? `Your ${by.name} has found enemy ${who} in ${where}.` : how === 'searched' && by ? `Your ${by.name} has flushed enemy troops out of ${where}.` : how === 'patrol' ? 'Our night patrol found a hidden post.' : how === 'out' ? 'Enemy troops come out of cover.' : `Enemy troops found in ${where}.`
         : '';
     // (sound ranging: the news stands at the circle's middle, never at the battery's own place)
     const at = this.ring(u) ?? u;
@@ -3610,7 +3620,7 @@ export class LandBattle implements BattleSim<LandUnit> {
       u.engaged = t?.id;
       if (!t) {
         // Firing on cover where nobody is (reconnaissance by fire) still gives a hidden shooter away.
-        if (u.hid && u.search && this.hide) this.reveal(u, 'fired');
+        if (u.hid && u.search && this.hide) this.reveal(u, this.trueambush ? 'shown' : 'fired');
         continue;
       }
       // Only fire on cover strikes a block still hidden (targetOf): it lands blind (LAND.hide.search).
@@ -3619,6 +3629,7 @@ export class LandBattle implements BattleSim<LandUnit> {
       if (this.contactAt === null && u.kind !== 'art') this.contactAt = this.t;
       // A hidden block that opens fire gives itself away, and its first fire is the ambush's (release 2, LAND.hide).
       if (u.hid && u.team === 'snp') this.snipeFromHiding(u, t);
+      else if (u.hid && this.trueambush && u.speed > 0.5) this.reveal(u, 'shown', t);
       else if (u.hid) { u.sprung = this.t; this.reveal(u, 'fired', t); }
       // An ambushed side shoots at the cover ahead from then on (the historian: "shooting constantly at the hedgerows").
       if (u.sprung === this.t) this.ambushed.add(t.side);
@@ -4011,7 +4022,7 @@ export class LandBattle implements BattleSim<LandUnit> {
     const O = LAND.los;
     for (const u of this.units) {
       if (u.hid || !fighting(u) || u.kind === 'fort' || u.team === 'snp') { delete u.calm; continue; }
-      const quiet = u.engaged === undefined && u.still > DT / 2 && u.unloc === undefined && u.order?.kind !== 'withdraw' && this.inCover(u)
+      const quiet = u.engaged === undefined && !(this.trueambush && u.speed > 0.5) && u.still > DT / 2 && u.unloc === undefined && u.order?.kind !== 'withdraw' && this.inCover(u)
         && !this.units.some((e) => e.side !== u.side && fighting(e) && this.gap(u, e) <= O.clear);
       if (!quiet) { delete u.calm; continue; }
       u.calm = Math.round(((u.calm ?? 0) + DT) * 1000) / 1000;
@@ -4695,15 +4706,15 @@ export class LandBattle implements BattleSim<LandUnit> {
         const want = this.closeTo(u, t);
         // A stand is kept (standRule): once it has stood to fight this target it stands while the target is within its
         // hold, the stand's own (lanePoint), and closes again only when the target is further off than that.
-        const far = this.standRule && u.stoodFor === t.id ? want + (this.reachAt(u, t) - want) / 2 : want;
+        const far = u.stoodFor !== t.id ? want : this.standRule ? want + (this.reachAt(u, t) - want) / 2 : this.patient ? want + Math.min(LAND.stall.hold, (this.reachAt(u, t) - want) / 2) : want;
         // Line of sight on (LAND.los): a block that cannot see its target where it would stand walks on at it until it
         // can (guns and support teams stand: they fire from far back, or not at all).
         const blind = this.sight && u.kind !== 'art' && this.gap(u, t) <= far && !this.wet(u, u.x, u.y) && !this.canSee(u, t) && !this.standsTo(u, t);
         // (nor, among trees, houses and hedges, does it walk on past one on top of it, as no block on the march does)
         const held = this.sight && this.standsTo(u, t, LAND.los.pass) && this.closeGround(u, this.unit(u.engaged!)!);
         const at = held ? null : blind ? [t.x, t.y] as [number, number] : this.gap(u, t) > far || this.wet(u, u.x, u.y) ? this.lanePoint(u, t, want) : null;
-        if (at) { u.path = this.route(u, at[0], at[1]); to = u.path[0]; if (this.standRule) u.stoodFor = undefined; }
-        else { u.path = []; to = null; if (this.standRule) u.stoodFor = held ? undefined : t.id; }
+        if (at) { u.path = this.route(u, at[0], at[1]); to = u.path[0]; if (this.standRule || this.patient) u.stoodFor = undefined; }
+        else { u.path = []; to = null; if (this.standRule || this.patient) u.stoodFor = held ? undefined : t.id; }
       }
     } else if (u.order && u.path.length) {
       // A block on the march stops when an enemy is on top of it, unless it is running or pulling out. One that can no
@@ -4711,6 +4722,8 @@ export class LandBattle implements BattleSim<LandUnit> {
       to = u.path[0];
       if (u.order.kind === 'move' && !this.dry(this.going(u), u.x, u.y, to[0], to[1])) { u.path = this.route(u, u.order.x, u.order.y); to = u.path[0]; }
     }
+    // (patient: marching on the spot behind a friend, it waits its turn)
+    if (this.patient && to && !run && u.order && u.order.kind !== 'withdraw' && !this.wet(u, u.x, u.y) && this.stalled(u)) to = null;
     // Already at a turning point of its way: on to the next, from the point itself. At the end of its way (as near as
     // it can get): nothing to walk, so it stands, and faces as it stands.
     if (to && dist(u.x, u.y, to[0], to[1]) < 0.5 && !run) {
@@ -4821,6 +4834,20 @@ export class LandBattle implements BattleSim<LandUnit> {
       u.state = 'withdrawn'; u.act = 'down';
       this.say({ what: 'withdrawn', unit: u.id, side: u.side, text: `${this.named(u)} has fallen back out of the battle.` });
     }
+  }
+
+  /** (patient) Whether a block on its way waits this tick: it marched and got nowhere, or is waiting still (LAND.stall). */
+  private stalled(u: LandUnit): boolean {
+    const S = LAND.stall, on = `${u.order!.kind} ${Math.round(u.order!.x)} ${Math.round(u.order!.y)}`, w = u.stall?.on === on ? u.stall : undefined;
+    const fresh = (n: number): void => { u.stall = { on, x: u.x, y: u.y, t: this.t, walked: 0, n }; };
+    if (!w) { fresh(0); return false; }
+    if (w.until !== undefined) { if (this.t < w.until) return true; fresh(w.n); return false; }
+    w.walked += u.speed * DT;
+    if (this.t - w.t < S.over) return false;
+    const got = dist(w.x, w.y, u.x, u.y);
+    if (w.walked >= S.walked && got < S.got * w.walked) { w.until = Math.round((this.t + S.wait[Math.min(w.n, S.wait.length - 1)]) * 1000) / 1000; w.n++; return true; }
+    fresh(w.walked >= S.walked && got > 0.6 * w.walked ? 0 : w.n);
+    return false;
   }
 
   /** Within LAND.queue.near metres of ground this block can hardly cross or not at all: at a bridge, a pass, a gap. */

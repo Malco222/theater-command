@@ -3577,6 +3577,12 @@ and in Normandy nine in ten through a closed hedge bank. Now each shooter has a 
 - **Tanks** that see nobody for 4 s drive to a place near by where they would (`lookout`), clear of houses and mates.
 - **Who falls** is a man somebody is firing at, where there is one (`firedAt`), and is shot by the nearest who sees him.
   Where nobody of that block does, the round has no shooter (`k` left out): it comes from an enemy who is not seen.
+- **One gun, one kill** (`took`, `OWN_LINE.reload`): a tank, a gun or a launcher whose shell has just taken somebody is
+  loading for 5 s, and a kill in that time is a mate's, or nobody's who is seen. (Before, three of nine killing shells in
+  Calabria and six of fifty in Kharkov came from a gun that had fired another at the same moment.)
+- **Tanks shift** (`shift`, `hide`, `next`): one that has fired her few rounds backs out of sight behind a crest, a house or
+  a bank where there is one near, waits 2 to 6 s, and comes up at a place she has not used. In the open she stays and
+  fights, and now and then backs off or comes on 7 to 13 m. (Before, she drove the same small square again and again.)
 
 Counted by `tools/land-lines/run.sh`, which looks along the lines by its own geometry (rounds through something, of 100):
 
@@ -3601,6 +3607,31 @@ Char B1, the 7TP) or its light tank, which the armour sheet weighs the same. A h
 drawn as Tigers where the nation's heavy tank is one; the Soviet KV and the others wait for models of their own. Captured
 tanks are what their last owner had by then, in one tank unit of four at the most. A set piece keeps the historian's tanks.
 Looks only. Test: `tests/land-asfought-r2.test.ts`.
+
+## Lids stay shut over nobody (release 2, a repair without a row)
+
+A tank whose commander has no figure (all but the Sherman, the Panzer IV and the Tiger of the Americans and the Germans, and
+every tank that arrives after the battle has begun) drew her hatch open over an empty hole. `LandScene::ShutEmptyLids` marks
+her `Vehicle::bShutLid` once the commanders are seated, and `LandKit` draws the lid down.
+
+## Only a unit that lies in wait springs an ambush (release 2, a real rule: row `trueambush`)
+
+With line of sight a block in cover that nobody looked at was hidden again after a while, on the march too. So divisions
+walking through a wood "sprang an ambush" as they opened fire, 42 of 43 told in three attacks, many of them on empty
+bushes, and for `LAND.hide.locate.secs` the fire back at each counted half. Now a block is hidden again only once it has
+stood still in cover for `LAND.los.calm` seconds. One that opens fire on the march, or fires at cover where nobody is, is
+found (`land:found`, how: `shown`), has no ambush's first fire, and is fired back at in full. 219 battles with line of
+sight: the same winner in 98 of 100, attackers win 55.3 v 54.8 in 100. Test: `tests/land-sight.test.ts`.
+
+## A blocked unit waits its turn (release 2, a real rule: row `patient`)
+
+Behind the tanks that drove in circles stood whole blocks that swayed: one marched into a friend standing in its way, was
+eased back, marched again, up to 45 s to and fro on one spot, and one that stood to fight stepped off and halted again at
+every nudge of a neighbour. Now (`LAND.stall`) a block that has marched 5 m or more in 5 s and got no further than a quarter
+of that stands for 5 s and tries again, then for 10, then for 20; and one that has stood to fight its target closes again
+only when the target is 12 m further off than it would stand at. Blocks that sway for more than 2 s in 37 battles: 18 of 100
+before, 9 now, the longest 45 s before and 15 now. 219 battles with line of sight: attackers win 54.8 v 55.3 in 100 (the
+card says 57.7), no battle takes longer. Test: `tests/land-patient-r2.test.ts`.
 
 ## Packaging
 

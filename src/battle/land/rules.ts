@@ -606,6 +606,15 @@ export const LAND = {
    * apart, so a jam reads as one block behind another, each on its own ground. In the open, blocks are eased apart as before.
    */
   queue: { hard: 0.2, near: 75 },
+  /**
+   * A block that can't get past waits its turn (release 2, LandBattle.patient; found behind the land testers' FILMS2-7,
+   * 26 December 2026: one block in six marched into a friend, was eased back and marched again, up to 45 seconds to and
+   * fro on one spot, its tanks and men dragged along). Every 'over' seconds: where it has marched 'walked' metres or more
+   * and got no further than the share 'got' of them, it stands for the first of 'wait' seconds, for the next where it is
+   * stuck again, and starts over once it gets on. And one that has stood to fight its target closes again only once that
+   * is 'hold' metres further off than it would stand at (it stepped off and halted again at every nudge of a neighbour).
+   */
+  stall: { over: 5, walked: 5, got: 0.25, wait: [5, 10, 20], hold: 12 },
   /** Metres between two friends' boxes where an attack's block takes its own stretch beside a friend standing there (b439). */
   room: 10,
   /** Metres off either end of a bridge kept clear: no attack has a block stand there, so those coming over can (b439). */

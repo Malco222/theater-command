@@ -514,6 +514,13 @@ export interface LiveOpts {
    */
   cracks?: boolean;
   /**
+   * Only a unit that lies in wait springs an ambush (release 2, a real rule; the land testers' SCREENS2-4; sim.trueambush).
+   * Absent: as before. Read only with hiding and line of sight on.
+   */
+  trueambush?: boolean;
+  /** A unit that can't get past a friend waits its turn (release 2, a real rule; sim.patient, LAND.stall). Absent: as before. */
+  patient?: boolean;
+  /**
    * Sound ranging (release 2, a real rule; Brian, 28 November 2026; the rules' sim.ranging, rangedAt): a hidden battery
    * firing from far back is located by its own fire, a circle closing on it round by round, and one that falls silent
    * keeps what is left of it. Works only with hiding on. Off unless true.
@@ -943,6 +950,8 @@ export class LiveBattle {
     if (opts.tankwise === true) sim.tankwise = true;
     // (cracks first: an army comes apart before it is beaten; read only as the battle is judged)
     if (opts.cracks === true) sim.cracks = true;
+    if (opts.trueambush === true) sim.trueambush = true;
+    if (opts.patient === true) sim.patient = true;
     // (machine-gun teams go into the line where they see, before the field is told: LAND.teamLine)
     sim.siteTeams();
     if (opts.soundranging === true && opts.hide !== false) sim.ranging = true;
