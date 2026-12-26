@@ -298,11 +298,10 @@ twice), and that no gun swings round in the first moments of a shot.
 `Tools/sea_live/mac/aboard` is a battle for it, with a picture wherever such a shot came in the cloud.
 For `seaepic`: frames a second while a great ship goes under close by (filmed steam, boil and smoke at once, 90 to 350 m off),
 the light on a hull seen from the water against a low sun, and whether the last breath meets the sea without a seam.
-`Tools/sea_live/mac/end` is a battle for it (add `-TheaterSeaEpic=1` while the row is off).
+`Tools/sea_live/mac/end` is a battle for it.
 For `seadrench`: the sheet and the water from the shell seen from this near (do they look like water, or like cloth?), whether the
 men and the ship's finest form are there in the picture of the cut itself, whether the men crouch before the water is down, and
-frames a second while it comes down. `Tools/sea_live/mac/water` is a battle for it (add `-TheaterSeaDrench=1` while the row is
-off); its pictures wait for the shots by their names (`shot:`, `Battle/SeaLiveDrive.h`).
+frames a second while it comes down. `Tools/sea_live/mac/water` is a battle for it; its pictures wait for the shots by their names (`shot:`, `Battle/SeaLiveDrive.h`).
 For `seaopening`: the cut at BEGIN from the view over the fleet to three metres from a face (is the finest form there, are the
 men dressed, does the picture stand still?), and whether gong and men start together. `Tools/sea_live/mac/opening` is a battle
 for it.
