@@ -35,6 +35,8 @@ pieces at once at the most), `TheaterFx::Battle::SideSpray` lays it: five narrow
   single strings, a low crown), `sheet.py` packs two films of 32 pictures, 512 by 256 each, into `T_SeaFling.png` (`make_sheet.sh fling`, a
   minute on four cores).
 - The kit: `TheaterFx::Battle::SetFilmFling`, `FilmColumn` (the pieces, film 9 of `LayColumn`), `WaterAboard`; `FBattleEffects::SetFilm` reads the switch.
+- The foot: the last water hangs as mist over the sea it fell on, and whole to the end the roots of a salvo's columns and bursts stood under it as a row
+  of bright knobs along a ruled line. `sea.column.foot_goes` (`battle-fx-sea-splashes.json`, 0.85) is how much of the foot is gone by then.
 - The material: `M_SeaFilm`'s texture `Fling` (`Tools/build_content.py`, `build_sea_film`): **made again with TC_REBUILD=M_SeaFilm**. An older one
   says in the log "no sheet of flung water in this material" and the columns stand as before.
 - The falls aboard: `SeaDeluge.h` (which ship, where and when; engine-free), `FHeavyWeather::Deluge` (lays them on the deck that stands there).

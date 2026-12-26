@@ -556,6 +556,8 @@ public:
 	void SetFireLampShare(float Share);
 	/** How much of its own colour the filmed smoke keeps, 0 to 1 (1 as made; kept until End): by night it is grey. */
 	void SetSmokePaint(float Share) { Core.SetSmokePaint(Share); }
+	/** How much of the night's light the filmed smoke gives back once it has drifted off its fire, 0 to 1 (0 as made; kept until End). */
+	void SetSmokeNight(float Share) { Core.SetSmokeNight(Share); }
 	/** Everything gone: a new battle. */
 	void Clear();
 

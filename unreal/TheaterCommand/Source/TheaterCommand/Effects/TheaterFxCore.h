@@ -1240,6 +1240,10 @@ namespace TheaterFx
 		/** How much of its own colour the filmed smoke keeps, 0 to 1 (1 as made): the rest is the hour's own light on grey. For a
 		 *  night's battle, where nobody sees brown. What burns in it keeps its fire. Survives Clear. */
 		void SetSmokePaint(double Share);
+		/** How much of the hour's light the filmed smoke gives back by night once it has drifted off its fire, 0 to 1 (0 as made).
+		 *  Burning oil's smoke has next to no light of its own and stood before the moonlit clouds as a black hole with an edge.
+		 *  Young smoke over the flames keeps its black, and by day nothing changes. Survives Clear. */
+		void SetSmokeNight(double Share);
 		const LampRule& LampRuleNow() const { return Rules; }
 		/** The lamps a scene should make: the rule's Most, else game.max_lamps (2), never over MostLamps. */
 		int LampsWanted() const;
@@ -1948,6 +1952,8 @@ namespace TheaterFx
 			HullMouth Is;
 			Vec At, Way; // where it was at Last, and the way it faced
 			double Born = 0.0, Ends = 0.0, Next = 0.0, NextFlame = 0.0, Last = 0.0;
+			double FlamesTill = -1.0e18; // when the last flame that has licked out of it so far is gone
+			uint32_t Ride = 0;           // its flames' own number (Bit::Ride): they stay in it, however she slows or turns
 			Dice D = Dice(1);
 		};
 		std::vector<SmokeMouth> Mouths;
@@ -2182,6 +2188,7 @@ namespace TheaterFx
 		LampRule Rules;
 		bool bLampRuled = false;
 		double SmokePaint = 1.0; // (SetSmokePaint)
+		double SmokeNight = 0.0; // (SetSmokeNight)
 		/** A flash's lamp share at Now: 1 on its first frame drawn, half the next (nothing for a one-frame flash), then
 		 *  out; a naval gun's (LampS) down from its first frame to nothing by LampS. Under 0: not lit. */
 		double FlashShare(const Flash& F, double Now) const;
@@ -2940,7 +2947,7 @@ namespace TheaterFx
 		bool bLandGoneDirt = false;
 		size_t LandHits = 0, LandHitsFew = 0; // (since Setup: land hits, and those laid with fewer pieces)
 		double LandFewSum = 0.0; // (and the shares they kept, summed)
-		double SeaFlashPx = 0.0, SeaFlashKeep = 0.0, SeaGlowPx = 0.0, SeaGlowAlpha = 0.0, SeaGlowS = 0.0, SeaColumnPx = 0.0, SeaColumnKeep = 0.0;
+		double SeaFlashPx = 0.0, SeaFlashKeep = 0.0, SeaGlowPx = 0.0, SeaGlowAlpha = 0.0, SeaGlowS = 0.0, SeaColumnPx = 0.0, SeaColumnKeep = 0.0, SeaFootGoes = 0.0;
 		double SeaFlashHot = 0.0, SeaFlashOver = 1.0, SeaGonePx = 0.0, SeaGoneBeyond = 0.0, SeaHitFullPx = 0.0, SeaHitLeast = 1.0, SeaHitOver = 2000.0;
 		Rgb SeaFlashCol;
 		void SeaFlash(double Now, size_t FromBit); // (the flash a call has just laid, Bits[FromBit] on, held far off, and its glow)

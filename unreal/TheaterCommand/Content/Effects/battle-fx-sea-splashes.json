@@ -1185,5 +1185,11 @@
     "busy_full_past": 2000
    }
   }
+ },
+ "_sea": "The last water of a column hangs as mist over the sea it fell on: foot_goes is how much of its foot, and of the foot of what it flung out, is gone by then (26 December, a whole night battle watched: whole to the end, the roots of a salvo's water stood under it as a row of bright knobs along a ruled line). 0 or left out: the foot stays.",
+ "sea": {
+  "column": {
+   "foot_goes": 0.85
+  }
  }
 }

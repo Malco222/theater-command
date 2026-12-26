@@ -2842,6 +2842,7 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 		{
 			Effects->SetFireLampShare(NightFires);
 			Effects->SetSmokePaint(NightSmokePaint);
+			Effects->SetSmokeNight(NightSmokeLight);
 		}
 		// (step 11(f): the moon and the stars on their unfogged dome, at night only, laid at the first cut; the cover is
 		// counted here once, and the moon once, by the core's StarShare)

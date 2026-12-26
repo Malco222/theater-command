@@ -117,7 +117,7 @@ private:
 		void Disc(const FVector& Mid, const FVector& AcrossBy, const FVector& AlongBy, const FColor& Paint);
 	};
 
-	void LayBeams(const FVector& EyeAt, double EyeLens);
+	void LayBeams(double Now, const FVector& EyeAt, double EyeLens);
 	void LightStars(double Now);
 	void Dark();
 	UProceduralMeshComponent* Mesh();
