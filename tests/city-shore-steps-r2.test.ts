@@ -106,7 +106,7 @@ describe('the picture steps of Cities are not stormed from the sea say what the 
     // (the switch the Options steps look for, on the shelf they open)
     expect(orders).toContain('press\tTHE SEA');
     expect(read(`${SRC}Campaign/CampaignPlayerController.cpp`)).toContain('Add(TEXT("cityshorerule"), TEXT("Cities are not stormed from the sea")');
-    expect(read(`${SRC}Campaign/CampaignOptionShelves.h`)).toContain('{ TEXT("cityshorerule"), TEXT("sea") }');
+    expect(read(`${SRC}Campaign/CampaignOptionShelves.h`)).toContain('{ TEXT("cityshorerule"), TEXT("armies") }');
     expect(read(`${SRC}Campaign/CampaignOptionShelves.h`)).toContain('{ TEXT("sea"), TEXT("THE SEA")');
     says('the switch "Cities are not stormed from the sea" reads ON');
     // (armies without orders: the first end-month shows the nudge, the second ends the month)

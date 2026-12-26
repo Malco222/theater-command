@@ -132,7 +132,7 @@ import {
   FORT_MUL, KIND, MEN_PER_DIV, STACK, TERRAIN_DEF,
   type BattleReport, type Corps, type Field, type Game, type Headline, type Kind, type Nation, type Region, type ReportUnit, type Voyage,
 } from './types';
-import { truceBars, truceEnds } from './parley';
+import { truceBars, truceEnds, wordBroken, wordHolds } from './parley';
 import { noScript } from './noscript';
 
 const ORDER = ['GER', 'ITA', 'SVK', 'HUN', 'SOV', 'POL', 'FRA', 'UK', 'USA', 'BEL', 'NED', 'LUX', 'DEN', 'NOR'];
@@ -524,6 +524,8 @@ export function declareWar(g: Game, a: string, b: string): void {
   if (!A.alive || !B.alive || atWar(g, a, b) || sameSide(g, a, b)) return;
   // Peace by asking (release 2, parley.ts): while a truce stands between the two no staff declares this war, by its
   // own plan or by any road that ends here; the player's own declaration ends the truce and goes on. Nothing with its switch off.
+  // (Peace at a price: whom else he gave ground to for peace, where he gave it for this one too. Read before the truce is struck; they are at war with him again once this war is declared, at the end.)
+  const word = wordHolds(g, a, b);
   if (truceBars(g, a, b) && !truceEnds(g, a, b)) return;
   // The far side (ruling 199(e)): Japan's declaration on Vichy France while it holds Saigon is answered by the handing-over of Indochina, and there is no war.
   if (demandInstead(g, a, b)) return;
@@ -597,6 +599,7 @@ export function declareWar(g: Game, a: string, b: string): void {
   g.supplyDirty = true;
   reactionMoves(g, a, b);
   alarm(g, shock, b);
+  if (word.length) wordBroken(g, a, b, word, (y) => declareWar(g, y, a));
 }
 
 /** The short name news gives a country: Britain for the United Kingdom. */
@@ -5426,7 +5429,21 @@ export function refuge(g: Game, c: Corps, from: Region): Region {
     const near = nearHarbour(g, c.nat, from);
     if (near) return near;
   }
-  return g.regions[g.nations[c.nat].capital];
+  return homeQuay(g, c);
+}
+
+/**
+ * Where a corps lifted off is taken when it is taken home: the capital, and on the far side, where that is full, its
+ * own country's harbour nearest to it with room and the sea open. (The playtest of 26 December 2026: twenty-two corps
+ * stood in Tokyo in June 1945, all but a few lifted there from the islands, and no division could march in to defend
+ * it.) With no such harbour it is the capital still: nobody is left on a beach for want of a billet.
+ */
+function homeQuay(g: Game, c: Corps): Region {
+  const home = g.regions[g.nations[c.nat].capital];
+  if (!farOn(g) || g.flags.open !== 1 || fits(g, home, c.nat, [c], { rows: placed(g, home, c.nat).length })) return home;
+  return g.regions
+    .filter((r) => r.port && r.id !== home.id && r.owner === c.nat && r.ctrl === c.nat && !r.overseas && !hostileUnits(g, r, c.nat).length && fits(g, r, c.nat, [c], { rows: placed(g, r, c.nat).length }) && seaOpenAt(g, c.nat, r))
+    .sort((a, b) => chartDist(g, a, home) - chartDist(g, b, home) || a.id - b.id)[0] ?? home;
 }
 
 /**

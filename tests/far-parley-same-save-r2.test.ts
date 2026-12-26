@@ -56,6 +56,11 @@
 // played on fbd087cf1 (on which this test passed whole) and on that head with those words, every month's save laid beside
 // its fellow, field by field: they differ in the texts of air reports and headlines alone. So all the fingerprints were
 // taken again but the one of the war nobody plays on its first day.
+// Retaken on 3310ead0e (26 December 2026). One of its mends has no switch: a corps the ships bring home lands at a harbour
+// with room for it (game.ts homeQuay), where it stood sixth in a full London. Both wars were played on bb211919c (on which
+// this test passed whole) and on that head, every month's save laid beside its fellow, field by field: III Corps (BEF)
+// lies in Kent, not London, from June 1940 on (seated Japan's war; July in the one nobody plays), one more corps finds its
+// place in London for it the month after, and in nothing else do they part. So only the fingerprints from then on differ.
 import { vi } from 'vitest';
 vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
 // @ts-ignore node's own module: the tree's type check loads three's types only

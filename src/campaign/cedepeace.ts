@@ -9,7 +9,9 @@
 // Where this rule reads, three things change, all of them in parley.ts:
 //   an enemy that will not sign as things stand names the price it would sign for today, in ground;
 //   the dominions the computer runs sign when Britain does, and are counted with Britain until then;
-//   a player who breaks a truce finds no enemy that signs with him for a year.
+//   a player who breaks a truce finds no enemy that signs with him for a year; and where he had given ground for that
+//   peace, everyone else he gave ground to for theirs is at war with him again the same day (Brian's pick of 26 December
+//   2026, "End all your peace deals"; `word` in the data, 0 for a year without peace alone).
 //
 // This file is a leaf: the switch, the numbers and the words.
 import data from '../../data/campaign/cedepeace.json';
@@ -17,7 +19,7 @@ import type { Game } from './types';
 
 export const CEDE = data as unknown as {
   rise: number; most: number; began: number; share: number; front: number; works: number; weak: number; enough: number;
-  young: number; finish: number; broke: number; named: number; shift: number;
+  young: number; finish: number; broke: number; word: number; named: number; shift: number;
   says: Record<string, string>;
 };
 
