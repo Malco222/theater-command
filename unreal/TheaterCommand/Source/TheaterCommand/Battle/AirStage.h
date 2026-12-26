@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Battle/PlainSea.h" // (the sea's blocks, tc.Speed.PlainSea)
 #include "Battle/ShipDecks.h"
 #include "Battle/ShipLooks.h"
 #include "Battle/ShipIce.h" // S6 hook (ship ice)
@@ -133,6 +134,10 @@ public:
 	 * the water's paint keeps its colour on the screen under another.
 	 */
 	void SetSeaWind(double Downwind, double Speed, const FLinearColor& SkyAtHorizon, const FVector2D& GradeRedBlue = FVector2D(1.08, 0.87));
+	/** (tc.Speed.PlainSea.) Where an air battle's eye stands in this very picture (world), its lens (degrees) and its window (wide over
+	 * high): the sea's blocks that lie past the whitecaps' fade from there take the paint without them. Told each frame, once
+	 * nothing moves the eye any more; never told, as by the sea battles and the stage's own test: no block does. */
+	void SeaSeenFrom(const FVector& Eye, double LensDegrees, double Aspect);
 	/** The open sea's sheet drawn or not: the sea battle draws its own water in its place (Battle/FleetSea, row "realsea"),
 	 * but for the eye under the water, which sees this one from below. */
 	void ShowSea(bool bShown);
@@ -844,8 +849,42 @@ private:
 	 * ship's are kept with her mesh. */
 	mutable TMap<FString, TSharedPtr<ShipDecks::Grid, ESPMode::ThreadSafe>> OlderDecks;
 
-	/** The open sea's sheet (BuildSea), for ShowSea. */
-	TWeakObjectPtr<UTheaterStillMesh> OpenSea;
+	/** The open sea (BuildSea): the one sheet it is laid in, or the blocks an air battle's is with tc.Speed.PlainSea at 2
+	 * (Battle/PlainSea.h). For ShowSea, and for DressSea. */
+	struct FSeaSheet
+	{
+		TWeakObjectPtr<UTheaterStillMesh> Mesh;
+		PlainSea::Piece Lies; // (a block's; the one sheet's says nothing)
+		bool bFar = false;    // it has the paint without whitecaps
+	};
+	TArray<FSeaSheet> SeaSheets;
+	bool bSeaInBlocks = false;
+	FVector SeaMiddle = FVector::ZeroVector; // (the blocks' middle, in this actor's frame)
+	/** The painted shallows and reef over it, which have its paint. */
+	TArray<TWeakObjectPtr<UTheaterStillMesh>> SeaShallows;
+
+	/** (tc.Speed.PlainSea.) The sea without the paint that never shows in it. What the sheets are dressed for: the switch as
+	 * the last frame saw it, 0 with SeaInk on all of them as they were laid. */
+	int32 SeaPlainNow = 0;
+	bool bSeaInkTold = true; // SeaInk was told new numbers since the plainer inks were copied from it
+	double SeaFadeEnd = 0.0; // (PlainSea::FadeEnd, by the ink's numbers, in the world's units)
+	/** The plainer inks, copies of SeaInk's numbers on another form of its paint. Null: that form does not fit this sea, or
+	 * has not been made (Tools/build_content.sh). */
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> SeaPlainInk;
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> SeaPlainFarInk;
+	/** The eye SeaSeenFrom told of. */
+	bool bSeaEye = false;
+	FVector SeaEyeAt = FVector::ZeroVector;
+	double SeaEyeLens = 55.0, SeaEyeAspect = 1.6;
+	/** Each sheet given the ink that the switch, the sea and the eye ask for, where it has another. */
+	void DressSea();
+	/** The plainer inks made of SeaInk, on the forms that fit this sea, with every number it has now. */
+	void CopySeaInk();
+	/** Whether SeaInk is the moving sea's (M_StageSea), and mirrors no sky, as in every air battle. */
+	bool SeaMoves() const;
+	bool SeaMirrors() const;
 
 	/** Where ship's decks, roofs and sides stand, in metres in her own frame; null if they are not known (or with
 	 * "-TheaterShipFiresAsWere", every fire at the old set heights, to compare). */

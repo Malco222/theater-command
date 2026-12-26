@@ -202,6 +202,18 @@ class APlayerController;
  *                         moved a centimetre had all the copies of his pose leave the scene and come into it again: every
  *                         pose, every picture, while the eye was within 350 m of them, as in the films of sinking ships.
  *                         Read each frame. The same men in the same places, so the same picture. STILL FOR MEASURING.
+ *   tc.Speed.PlainSea     0 (default). M_StageSea is one paint for every battle's water, and the graphics chip works out all of it at
+ *                         every point: the mirrored sky, which an air battle tells to do nothing; the surf, the reef and the
+ *                         harbour, where there is no land; the breaking waves, where their own fade leaves none, past 10 km. 1:
+ *                         a battle's sea takes one of five plainer forms of the paint, without the parts that come to nothing in
+ *                         it (Battle/PlainSea.h). 2: an air battle's sea is also laid in 196 blocks, and a block all of which
+ *                         lies past the fade takes the form without the breaking waves. On the Mac's logs of 24 December 2026
+ *                         Pearl Harbor is the least smooth air battle, 16 ms on the chip against 13 to 14.9 over land; of 459
+ *                         sums a point 409 are left there near and 204 far, over open sea 321 and 124, a fleet action's 371.
+ *                         Read each frame, so it may be turned while a battle stands, but for the blocks, which are laid as the
+ *                         battle opens: launch with 2 and turn between 2, 1 and 0. The same picture (Tools/plain_sea). Needs the
+ *                         five made once on the Mac (Tools/build_content.sh); without them the whole paint stands, and the game
+ *                         says so in its log. STILL FOR MEASURING.
  *   tc.Speed.NewsCores    0 (default). 1: a live land battle's news is shared over the Mac's cores. The rules send it in
  *                         pieces, up to half a battle second of every man and vehicle at a time, and the game thread read
  *                         each three times over, one after another: for the recording, for the men (LandMen) and for the
@@ -809,6 +821,7 @@ namespace TheaterSpeed
 	bool LeanTracks(); // (tc.Speed.LeanTracks) a near track's links sent as places alone, straight to the chip's buffer: false the whole track, as before
 	int32 LeanFoam(); // (tc.Speed.LeanFoam) a sea battle's foam: 0 through the procedural mesh, as before; 1 straight to the chip's buffers; 2 and worked out over the cores
 	bool SwimmersMoved(); // (tc.Speed.SwimmersMoved) of the men in the water only their places sent: false every copy of a pose made again, as before
+	int32 PlainSea(); // (tc.Speed.PlainSea) a battle's sea: 0 the whole paint everywhere, as before; 1 without the parts that never show; 2 and an air battle's in blocks, the far ones without breaking waves
 	bool StraightMesh(); // (tc.Speed.StraightMesh) a land battle's still meshes handed straight to the drawing buffers: false through the editing format, as before
 	bool StraightCloth(); // (tc.Speed.StraightCloth) the dressed men's meshes worked out over the cores and handed straight to the drawing buffers: false one after another through the editing format, as before
 	bool BareParts(); // (tc.Speed.BareParts) a far vehicle's own empty parts passed over: false as before

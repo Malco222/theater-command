@@ -161,6 +161,9 @@ namespace
 	TAutoConsoleVariable<int32> CVarSwimmersMoved(
 		TEXT("tc.Speed.SwimmersMoved"), 0,
 		TEXT("(for measuring first) 1 sends of the men in the water at sea only where they are now; 0 makes all the copies of a pose again for every picture in which one of them moved, as before. The same picture either way."));
+	TAutoConsoleVariable<int32> CVarPlainSea(
+		TEXT("tc.Speed.PlainSea"), 0,
+		TEXT("(for measuring first) 1 paints a battle's sea without the parts that never show there: in the air the mirrored sky, which is told to do nothing, and over open sea the surf, the reef and the harbour; 2 also lays an air battle's sea in blocks, and leaves the breaking waves out where all of a block lies too far off for any to show (the blocks are laid as the battle opens); 0 works all of it out at every point of the water, as before. The same picture each way."));
 	TAutoConsoleVariable<int32> CVarNewsCores(
 		TEXT("tc.Speed.NewsCores"), 0,
 		TEXT("(for measuring first) 1 shares a live land battle's news of its men and vehicles over the spare cores as each piece of it comes in, and the vehicles' posing and the men's places for the camera each frame; 0 has the game thread do all of it, one after another, as before. The same battle and the same picture either way."));
@@ -934,6 +937,11 @@ namespace TheaterSpeed
 	bool SwimmersMoved()
 	{
 		return CVarSwimmersMoved.GetValueOnGameThread() != 0;
+	}
+
+	int32 PlainSea()
+	{
+		return CVarPlainSea.GetValueOnGameThread();
 	}
 
 	bool StraightMesh()

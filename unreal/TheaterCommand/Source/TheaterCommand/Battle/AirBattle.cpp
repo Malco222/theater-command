@@ -6042,6 +6042,16 @@ void AAirBattle::Tick(float DeltaSeconds)
 		}
 	}
 	TakeShots(Real);
+	if (Stage && Eye)
+	{
+		// (tc.Speed.PlainSea: which of the sea lies too far off for a whitecap, for the eye as this picture has it)
+		FVector2D Window = FVector2D::ZeroVector;
+		if (GEngine && GEngine->GameViewport)
+		{
+			GEngine->GameViewport->GetViewportSize(Window);
+		}
+		Stage->SeaSeenFrom(Eye->GetActorLocation(), Eye->GetCameraComponent()->FieldOfView, Window.X > 0.0 && Window.Y > 0.0 ? Window.X / Window.Y : 1.6);
+	}
 }
 
 void AAirBattle::Feed()
