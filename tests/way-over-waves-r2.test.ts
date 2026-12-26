@@ -96,8 +96,6 @@ describe('a landing his staff expects to be thrown back', () => {
 
 /** The same July on other dice: the sky over Shizuoka is not closed, and its fighters are up. */
 const openSky = (g: Game): void => { const d = g as unknown as { seed: number; rng: number }; d.seed += 1000; d.rng = (d.rng + 0x9e3779b9) >>> 0; };
-const todo = (): { k: string; t: string; tip: string }[] => (TC().view() as { todo: { k: string; t: string; tip: string }[] }).todo;
-const SAIL = /^YOUR LANDING AT /;
 
 describe('the sky over the beach', () => {
   it('is what opens the crossing in a month when it is closed, and the page says so', () => {
@@ -116,17 +114,6 @@ describe('the sky over the beach', () => {
     expect(row.tones[k + 1]).toBe('');
     // (no fighter wing can reach that beach: none is offered)
     expect(row.buttons.map((b) => b.label)).toEqual(['DROP THE PLAN', 'PICK UP THE ARMY', 'GO THERE']);
-  });
-
-  it('is put on the list in the month the landing can sail, and only then', () => {
-    load(TOKYO);
-    const row = todo().find((r) => SAIL.test(r.t))!;
-    expect([row.k, row.t]).toEqual(['page:moves', 'YOUR LANDING AT SHIZUOKA CAN SAIL']);
-    expect(row.tip).toMatch(/^Five corps can sail from Dutch Harbor and the crossing is open this month, for the sky over Shizuoka is closed and Japanese fighters stay down\. Your staff gives it about \d+ chances in a hundred of getting ashore, /);
-    TC().act('moves:way:drop');
-    expect(todo().some((r) => SAIL.test(r.t))).toBe(false);
-    load(TOKYO, openSky);
-    expect(todo().some((r) => SAIL.test(r.t))).toBe(false);
   });
 
   /** The landing at Kushiro named, and Etorofu, the island beside it, his: `level` of airfield there, `shut` for a cratered runway. */

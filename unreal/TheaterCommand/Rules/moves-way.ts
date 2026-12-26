@@ -209,25 +209,6 @@ function wayRow(s: Game, up: boolean, w: WayOver): PageRow {
   };
 }
 
-/** Corps on the quay that make a landing worth a row of the chief's list. */
-const READY = 3;
-/**
- * The chief's row while the landing he has named can sail and his staff would sail it (the same playtest: the way to Tokyo
- * lay open for one month of closed sky, with five corps on the quay, and only the page he had no reason to open said so).
- */
-export function landingRow(s: Game, up: boolean): { k: string; t: string; tip: string; offer: boolean; said: string } | null {
-  if (!up || !s.human || !wayOverOn(s) || s.flags.open !== 1) return null;
-  const w = waysOver(s, ghostsOf(s, s.human)).find((x) => x.planned);
-  if (!w || w.barred || w.risk >= WAYOVER.risk || (w.chance ?? 0) < WAYOVER.win || (w.after === 'lost' && !w.second)) return null;
-  // (The force and the odds are the ones on LAND NOW.)
-  const go = standing(s, w).there.length ? landReady(s, w.quay, w.beach, ghostsOf(s, s.human)) : null, n = go?.corps.length ?? 0, b = at(s, w.beach);
-  if (!go || n < Math.min(READY, w.force.length) || (w.seen && go.foes > 0 && go.chance < WAYOVER.win)) return null;
-  return {
-    k: 'page:moves', t: `YOUR LANDING AT ${s.regions[w.beach].name.toUpperCase()} CAN SAIL`, offer: true, said: `your landing at ${b} can sail (MOVE THE ARMY)`,
-    tip: `${upFirst(corpsN(n))} can sail from ${at(s, w.quay)} and the crossing is open${w.sky?.closed ? ` this month, for the sky over ${b} is closed and ${s.nations[s.regions[w.beach].ctrl].adj} fighters stay down` : ''}. ${w.seen && go.foes ? `Your staff gives it about ${pct(go.chance)} chances in a hundred of getting ashore` : 'You can see nobody on the beach'}${w.after === 'holds' ? ', and expects it to hold what it takes' : w.after === 'even' ? ', and what comes after could go either way' : w.second ? ', and it needs a second wave the month after' : ''}. A press opens MOVE THE ARMY, where one button sends it.`,
-  };
-}
-
 /** What a great enemy overseas puts on MOVE THE ARMY: nothing with the switch off, at peace, or where his army can march to every enemy. */
 export function wayHalf(s: Game, up: boolean): WayHalf {
   if (!up || !s.human || !wayOverOn(s)) return NONE;
