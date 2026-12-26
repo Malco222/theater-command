@@ -31,9 +31,9 @@ public:
 	/** A heavy shell's burst rocks an aircraft whose middle is so near, metres; an aircraft blowing apart, so near. */
 	static constexpr double BurstReach = 75.0, BlastReach = 160.0;
 	/** The most one of them throws her (metres, degrees of roll), and how soon she is at the farthest of it (air seconds). */
-	static constexpr double ThrowMost = 2.2, TipMost = 13.0, ThrowS = 0.55;
+	static constexpr double ThrowMost = 2.2, TipMost = 20.0, ThrowS = 0.55;
 	/** And all of it together: never farther off her place than this, metres, nor more off her level, degrees. */
-	static constexpr double OffMost = 2.6, BankMost = 15.0;
+	static constexpr double OffMost = 2.6, BankMost = 18.0;
 	/** Under this height over the ground there is none of it, over the other all (metres). */
 	static constexpr double LowNone = 80.0, LowAll = 300.0;
 

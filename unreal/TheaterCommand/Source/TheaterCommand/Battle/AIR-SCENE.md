@@ -5261,9 +5261,9 @@ with what they send (nothing of it is in any recording today, so every golden st
    - **the gusts**: swells of rising and sinking air, 78 to 940 m from crest to crest, that stand in the sky while the aircraft fly through them. So one lifts, and the one 240 m behind her lifts where she did, a second or two later: it runs back
      through a formation as a gust does through corn. A bomber is lifted or sunk half a metre in the middle and a metre now and then, and rolled up to two or three degrees; a fighter half of it; a little more about the clouds' tops than high over them;
    - **her pilot's hands**: a slow swing about her place, each her own;
-   - **bursts**: a heavy shell within 75 m, or an aircraft blowing apart within 160, shoves her away from it (2.2 m at the most) and brings up the wing on its side (one 35 m off by some nine degrees, 13 at the most); she is fought back level in some six seconds. (The first draft tipped
-     her by six: drawn, it was not to be seen.) A light shell is a puff to her.
-   All of it together never takes her more than 2.6 m off her place or 15 degrees off her level, so that nobody in close order comes near another; half of it on the bomb run, a third where she is hauled round hard, none falling, on the ground or
+   - **bursts**: a heavy shell within 75 m, or an aircraft blowing apart within 160, shoves her away from it (2.2 m at the most) and brings up the wing on its side (one 25 m off by some thirteen degrees, one 40 m off by eight); she is fought back level in some six seconds. (The first drafts
+     tipped her by six and nine: drawn, neither was much to be seen.) A light shell is a puff to her.
+   All of it together never takes her more than 2.6 m off her place or 18 degrees off her level, so that nobody in close order comes near another; half of it on the bomb run, a third where she is hauled round hard, none falling, on the ground or
    under 80 m. Her guns' flashes, her smoke and what strikes her are played on her as she is drawn (Carry); what is out in the air stays there. The flight core, the rules and who is hit know nothing of it.
    Off: -TheaterAirNoRoughAir; for a run: -TheaterAirRoughAir. Off, each is where the show has it, and nothing of it runs. TC_REBUILD: nothing.
    The log: "Air battle: "Rough air and close bursts rock the planes" (flyRoughAir) on."; at Verbose each burst that throws somebody.

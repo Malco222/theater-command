@@ -85,7 +85,7 @@ void AirRough::Throw(const Vec& At, double Reach, double Most, const std::vector
 		// (the wing toward it: up where it burst below, down where above; one level with her tips her away from it, one
 		// right under her whichever way she was leaning)
 		const double Side = -Way.Dot(Rode.R), Below = Way.Dot(Rode.U), Lean = Own(P.Key, static_cast<int>(AirT * 3.0)) < 0.5 ? -1.0 : 1.0;
-		K.Bank = -TipMost * Hard * std::clamp(1.6 * Side * Below + 0.5 * Side + 0.35 * Lean * Below * Below, -1.0, 1.0);
+		K.Bank = -TipMost * Hard * std::clamp(1.6 * Side * Below + 0.5 * Side + 0.7 * Lean * Below * Below, -1.0, 1.0);
 		K.Pitch = 0.35 * TipMost * Hard * std::clamp(-Way.Dot(Rode.F) * Below * 1.6, -1.0, 1.0);
 		std::vector<Kick>& Kicks = Its->second.Kicks;
 		if (Kicks.size() >= 6) Kicks.erase(Kicks.begin());
