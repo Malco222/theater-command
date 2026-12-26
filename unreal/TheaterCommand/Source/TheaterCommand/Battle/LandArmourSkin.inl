@@ -176,26 +176,30 @@ struct FLandArmour
 		// of the corners and off in flakes by the wet, soon gone low on her flanks, where her tracks throw the mud.
 		// (most of all off her roofs and decks, and more so for an eye high over the field: her dark back is what the general
 		// finds her by on the snow)
+		float White = 0.0f;
 		if (Limed > 0.5f)
 		{
 			float Over = Limed / 7.0f;
-			float Strokes = Mix1(0.6f * Steel.w + 0.4f * Scrape, Streak, Upright);
+			// (a broad brush's: as fine as the rain's lines, on every upright plate, they were the grain of boards)
+			float Strokes = Mix1(0.6f * Steel.w + 0.4f * Scrape, 0.30f * Streak + 0.40f * Broad + 0.30f * Steel.w, Upright);
 			float Rubbed = (1.0f - Over) + 0.62f * Worn * Worn + 0.22f * Runs + 0.25f * Clamp01(1.0f - Height / 0.9f) + (0.26f + 0.34f * Clamp01(Away)) * Top + 0.08f * Clamp01(Away);
 			float Flakes = 0.50f * Uneven + 0.30f * Steel.z + 0.20f * (1.0f - Strokes);
 			float Left = 1.0f - Soft(-0.13f, 0.13f, Flakes - (1.0f - Clamp01(Rubbed)) * 0.86f - 0.07f);
 			float Thin = (0.60f + 0.34f * Soft(0.15f, 0.7f, Strokes)) * (1.0f - 0.22f * Holds);
 			float3 Chalk = float3(0.52f, 0.515f, 0.475f) * (0.72f + 0.40f * Broad) * (1.0f - 0.16f * Wash);
-			float White = Is(Kind, 0.0f) * (1.0f - Burnt) * Left * Thin;
+			White = Is(Kind, 0.0f) * (1.0f - Burnt) * Left * Thin;
 			C = Mix3(C, Chalk, White);
 			Rough = Mix1(Rough, 0.97f, White);
 		}
 
 		// What the rain has carried down: under ledges, bolts and hinges, and thinner from every plate's top.
 		float Patch = Soft(0.30f, 0.75f, Broad);
+		// (over whitewash only what comes from a ledge or a bolt, and thinner: chalk takes the water, and lines from edge to
+		// edge made a white turret one of raw timber)
 		float Lines = Soft(0.42f, 0.86f, Streak);
-		float Down = Upright * Clamp01(Runs * (0.40f + 1.0f * Lines) + 0.85f * Soft(0.58f, 0.95f, Streak) * (0.35f + 0.65f * Patch)) * Also.y;
-		C = Mix3(C, C * 0.32f + Oily * 0.4f, 0.86f * Down * (Coat + 0.5f * Cloth));
-		float Bleeds = Down * Also.x * Soft(0.35f, 0.85f, Steel.w) * Coat;
+		float Down = Upright * Clamp01(Runs * (0.40f + 1.0f * Lines) + 0.85f * (1.0f - 0.9f * White) * Soft(0.58f, 0.95f, Streak) * (0.35f + 0.65f * Patch)) * Also.y;
+		C = Mix3(C, C * 0.32f + Oily * 0.4f, 0.86f * Down * (1.0f - 0.45f * White) * (Coat + 0.5f * Cloth));
+		float Bleeds = Down * Also.x * Soft(0.35f, 0.85f, Steel.w) * (1.0f - 0.6f * White) * Coat;
 		C = Mix3(C, Mix3(RustMid, RustPale, 0.35f), 0.72f * Bleeds);
 
 		// Chips: the paint gone on the proud edges, where boots go, and here and there on the flat; dark steel inside, a

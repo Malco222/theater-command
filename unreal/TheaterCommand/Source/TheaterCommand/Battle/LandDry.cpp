@@ -20,7 +20,9 @@
  *     stones with a pole and blue cloth) on the highest rise; tracks of several wheel ruts side by side across the grass.
  *
  * Its kit is the Asia thread's battle models (Content/Models/Asia, from battle-models/asia): DryBoulder, DryOutcrop,
- * Willow and Reeds; the yurt, the ovoo and the hut it builds itself (Region::KitBuilt).
+ * Willow and Reeds; the western steppe's villages the east's wattle, well, haystack, telegraph pole and burnt chimney
+ * (Content/Models/East) and LandHouse's khata; the south's its house of bare mud; the yurt and the ovoo it builds itself
+ * (Region::KitBuilt).
  */
 namespace LandScape
 {
@@ -45,8 +47,14 @@ namespace LandScape
 			KReeds = 3,
 			KYurt = 4, // (built: no file)
 			KOvoo = 5, // (built)
-			KHut = 6,  // (built)
-			KShrub = 7 // pea-shrub, low, open and grey-green (built)
+			KHut = 6,  // the steppe village's house: a whitewashed khata of clay under a thatch of reeds
+			KShrub = 7, // pea-shrub, low, open and grey-green (built)
+			KMud = 8,   // a flat-roofed house of bare mud round its yard
+			KRuin = 9,  // a khata burnt out
+			KWattle = 10,
+			KWell = 11,  // a well with its sweep
+			KStack = 12, // a haystack
+			KPole = 13   // a telegraph pole
 		};
 
 		enum Clut : int
@@ -69,7 +77,7 @@ namespace LandScape
 		const Tone Buff = Rgb(156, 144, 100);
 		const Tone Wormwood = Rgb(140, 146, 128);
 		const Tone GreySand = Rgb(140, 134, 108);
-		const Tone Awn = Rgb(192, 190, 172);
+		const Tone Awn = Rgb(168, 160, 126); // (silver against the light; painted as silver they stood in the straw as scraps of paper)
 		const Tone Plume = Rgb(170, 166, 132);
 		const Tone Sand = Rgb(196, 176, 132);
 		const Tone SandDark = Rgb(166, 146, 106);
@@ -175,6 +183,14 @@ namespace LandScape
 				// villages, which the rules' town draws as huts)
 				bYurts = F.Lon > 85.0 && F.Lon < 125.0;
 				bSandy = bYurts;
+				// (the western steppe, from the Kalmyks' to the Kazakhs': its rain falls in spring, so it stands green in April
+				// and May, turns in June and is straw by July, when Mongolia's is at its greenest)
+				bWest = !bSouth && F.Lon <= 85.0;
+				if (bWest)
+				{
+					constexpr double Year[12] = { 0.0, 0.0, 0.25, 0.8, 0.9, 0.4, 0.12, 0.05, 0.08, 0.12, 0.05, 0.0 };
+					Green = Year[std::clamp(M, 1, 12) - 1];
+				}
 				// The sand and the wormwood read once onto a 12 m grid over the field and 1.2 km round it.
 				CX0 = -1200.0;
 				CY0 = -1200.0;
@@ -281,7 +297,9 @@ namespace LandScape
 			double FarHills() const override { return bKhalkha ? 0.0 : 18.0; } // (the Khalkha has its bluffs)
 			double LaneDepth(double /*X*/, double /*Y*/) const override { return 0.0; }
 			double LaneHalf(bool bVillage, double U) const override { return (bVillage ? 3.2 : 2.6) + 1.6 * U; }
-			double LaneGreen() const override { return 0.25; }
+			bool RoadsRunStraight() const override { return true; }
+			double Trodden() const override { return bWinter ? 0.8 : 0.96; }
+			double LaneGreen() const override { return 0.25 * Green; } // (a track's verge is no greener than the steppe)
 			double PlotMin() const override { return 90000.0; }
 			double PlotMax() const override { return 220000.0; }
 			double FarTilled() const override { return 0.0; }
@@ -551,7 +569,7 @@ namespace LandScape
 					{
 						const double A = 0.6 * (Unit(Hash(0x7F03, B)) - 0.5), Reach = 0.18 + 0.16 * Unit(Hash(0x7F04, B));
 						const double High = 0.3 + 0.2 * Unit(Hash(0x7F05, B)), Side = 0.06 * (Unit(Hash(0x7F06, B)) - 0.5);
-						W.Blade(0.0, Side, 0.02, Reach * std::cos(A), Side + Reach * std::sin(A), High, 0.008, Rgb(156, 154, 124), Awn);
+						W.Blade(0.0, Side, 0.02, Reach * std::cos(A), Side + Reach * std::sin(A), High, 0.008, Rgb(156, 150, 114), Awn);
 					}
 					LitUp(M.Near, 0);
 					M.Paint = 2;
@@ -610,12 +628,33 @@ namespace LandScape
 				case KWillow: return nullptr; // (the Asia set's willow reads as a savanna tree on the open steppe: the scrub is shrubs)
 				case KYurt: return bYurts ? "Yurt" : nullptr;
 				case KOvoo: return bYurts ? "Ovoo" : nullptr;
-				case KHut: return "SteppeHut";
+				case KHut: return bWest ? "Khata" : nullptr;
 				case KShrub: return "PeaShrub";
+				case KMud: return bWest ? nullptr : "MudHouse";
+				case KRuin: return bWest ? "BurntChimney" : nullptr;
+				case KWattle: return bWest ? "WattleFence" : nullptr;
+				case KWell: return bWest ? "WellSweep" : nullptr;
+				case KStack: return bWest ? "Haystack" : nullptr;
+				case KPole: return bWest ? "TelegraphPole" : nullptr;
 				default: return nullptr;
 				}
 			}
-			bool KitBuilt(int K) const override { return K == KYurt || K == KOvoo || K == KHut || K == KShrub; }
+			const char* KitFolder(int K) const override { return K == KHut || K >= KRuin ? "East" : Folder(); }
+			bool KitBuilt(int K) const override { return K == KYurt || K == KOvoo || K == KShrub || K == KMud; }
+			/** The villages' houses at the vehicles' detail (the trials "houses" and "deserthouses"): the western steppe's clay
+			 * khata under its hipped thatch and its burnt shell, the south's and Mongolia's flat-roofed house of bare mud. */
+			bool KitHouse(int K, LandHouse::Spec& Out) const override
+			{
+				if (K != KHut && K != KRuin && K != KMud) return false;
+				Out.Kind = K == KHut ? 8 : K == KRuin ? 9 : 10;
+				Out.Roof = 1;
+				if (K == KRuin)
+				{
+					Out.Long = KhataLong;
+					Out.Deep = KhataDeep;
+				}
+				return true;
+			}
 			void KitLook(int K, LandField::BaseMesh& M) const override
 			{
 				auto Stands = [&M](float Mid, float Half, float Across, float Trunk, float Far) {
@@ -637,7 +676,12 @@ namespace LandScape
 					break;
 				case KReeds: M.FarFrom = 60.0f; break;
 				case KYurt:
-				case KHut: Stands(0.5f, 0.5f, 0.85f, 0.0f, 400.0f); break;
+				case KMud: Stands(0.5f, 0.5f, 0.85f, 0.0f, 400.0f); break;
+				case KHut:
+				case KRuin:
+				case KStack: Stands(0.5f, 0.5f, 0.9f, 0.0f, 300.0f); break;
+				case KWattle: M.FarFrom = 80.0f; break;
+				case KPole: M.FarFrom = 160.0f; break;
 				case KShrub:
 					M.Paint = 1;
 					M.FarFrom = 120.0f;
@@ -699,12 +743,16 @@ namespace LandScape
 					break;
 				}
 				case KHut:
-					// a low hut of turf and logs, its walls mud-plastered, its flat roof of earth a hand over them, a dark door
-					W.Box(0.0, 0.0, 1.1, 3.0, 2.2, 1.1, 0.0, Rgb(178, 160, 126));
-					W.Box(0.0, 0.0, 2.3, 3.25, 2.45, 0.12, 0.0, Rgb(132, 120, 92), true);
-					W.Box(0.0, -2.22, 0.85, 0.5, 0.04, 0.85, 0.0, Rgb(70, 58, 46));
+				case KMud:
+				{
+					// a low house of clay, its roof of earth or reeds a hand over the walls, a dark door
+					const double HX = K == KHut ? 0.5 * KhataLong : 3.0, HY = K == KHut ? 0.5 * KhataDeep : 2.2;
+					W.Box(0.0, 0.0, 1.1, HX, HY, 1.1, 0.0, Wearing(K == KHut ? Rgb(222, 216, 202) : Rgb(178, 160, 126), LandField::OfDaub));
+					W.Box(0.0, 0.0, 2.3, HX + 0.25, HY + 0.25, 0.12, 0.0, K == KHut ? Wearing(Rgb(150, 136, 104), LandField::OfThatch) : Wearing(Rgb(132, 120, 92), LandField::OfDaub), true);
+					W.Box(0.0, -HY - 0.02, 0.85, 0.5, 0.04, 0.85, 0.0, Wearing(Rgb(70, 58, 46), LandField::OfBoards));
 					M.Far = M.Near;
 					break;
+				}
 				case KShrub:
 					// pea-shrub: a loose spread of small grey-green leaf clumps on thin stems, wider than tall (about 2 m by
 					// 1), light and sky between them
@@ -737,14 +785,36 @@ namespace LandScape
 			{
 				double TX = 0.0, TY = 0.0, TR = 0.0;
 				if (!H.Town(TX, TY, TR)) return;
+				if (bWest)
+				{
+					Village(H, TX, TY, TR);
+					return;
+				}
 				Rng R(H.Seed() ^ 0xD5E5);
 				int Built = 0;
-				// A few low huts at the town's middle (a post, a store, a herders' winter quarters), facing south.
-				const int Huts = bYurts ? 4 : 14;
-				for (int K = 0; K < Huts * 4 && Built < Huts; ++K)
+				// A few low houses at the town's middle (a post, a store, a herders' winter quarters), facing south; in the south
+				// a village of them, wall by wall along a grid turned to its own axis, thinning toward its edge.
+				if (bYurts)
 				{
-					const double A = R.Range(0.0, 2.0 * Pi), D = R.Range(0.0, 0.6 * TR), Turn = R.Range(-0.15, 0.15);
-					if (H.House(KitOf(KHut), TX + D * std::cos(A), TY + D * std::sin(A), Turn, 6.5, 5.0)) ++Built;
+					for (int K = 0; K < 16 && Built < 4; ++K)
+					{
+						const double A = R.Range(0.0, 2.0 * Pi), D = R.Range(0.0, 0.6 * TR), Turn = R.Range(-0.15, 0.15);
+						if (H.House(KitOf(KMud), TX + D * std::cos(A), TY + D * std::sin(A), Turn, 11.0, 11.0)) ++Built;
+					}
+				}
+				else
+				{
+					const double Axis = R.Range(0.0, 0.5 * Pi), Ca = std::cos(Axis), Sa = std::sin(Axis), Step = 13.0, Reach = 0.8 * TR;
+					const int N = static_cast<int>(Reach / Step) + 1;
+					for (int J = -N; J <= N; ++J)
+						for (int I = -N; I <= N; ++I)
+						{
+							if (((I % 4) + 4) % 4 == 3 || ((J % 3) + 3) % 3 == 2) continue; // (the alleys)
+							const double U = I * Step, V = J * Step, D = std::hypot(U, V) / Reach;
+							const double Skip = R.Next(), Jx = R.Range(-1.3, 1.3), Jy = R.Range(-1.3, 1.3), Turn = R.Range(-0.08, 0.08), Flip = R.Next();
+							if (D > 1.0 || Skip < 0.2 + 0.55 * D * D) continue;
+							if (H.House(KitOf(KMud), TX + U * Ca - V * Sa + Jx, TY + U * Sa + V * Ca + Jy, Axis + Turn + (Flip < 0.3 ? Pi : 0.0), 11.0, 11.0)) ++Built;
+						}
 				}
 				// The herders' camps round it: two to five tents each, their doors to the south, the camps a few hundred
 				// metres apart.
@@ -781,8 +851,114 @@ namespace LandScape
 				H.Tally(Built, 0, 0);
 			}
 
+			/** The western steppe's village: khatas along its tracks, far apart and each its own way round, a wattle fence before
+			 * some, a haystack behind, a well with its sweep at one house in five; some burnt out. No orchards, no hedges. */
+			void Village(Host& H, double TX, double TY, double TR)
+			{
+				Rng R(H.Seed() ^ 0xD5E7);
+				int Houses = 0, Burnt = 0;
+				constexpr double Panel = 4.11;
+				auto Fence = [&](double AX, double AY, double BX, double BY, double Gate) {
+					const double L = std::hypot(BX - AX, BY - AY);
+					const int N = std::max(1, static_cast<int>(std::lround(L / Panel)));
+					const double DX = (BX - AX) / L, DY = (BY - AY) / L, Each = L / N, Yaw = std::atan2(DY, DX);
+					for (int K = 0; K < N; ++K)
+					{
+						const double Mid = (K + 0.5) * Each, Down = R.Next(), Lean = R.Range(-0.04, 0.04), High = R.Range(0.8, 1.05);
+						if (std::fabs(Mid - Gate) < 0.6 * Each || Down < 0.16) continue; // (a gate; a panel fallen or burnt for wood)
+						H.Plant(KitOf(KWattle), AX + DX * Mid, AY + DY * Mid, Yaw + Lean, Each / Panel, High, Tint(1.0, 1.0, 1.0));
+					}
+				};
+				for (size_t L = 0; L < H.Lanes(); ++L)
+				{
+					const auto& P = H.LaneLine(L);
+					const double Half = H.LaneHalf(L);
+					for (int Side = -1; Side <= 1; Side += 2)
+					{
+						size_t K = 0;
+						while (K + 2 < P.size() && Houses + Burnt < 60)
+						{
+							const double AX = P[K].first, AY = P[K].second;
+							const double Front = R.Range(24.0, 40.0);
+							size_t KE = K + 1;
+							while (KE + 1 < P.size() && std::hypot(P[KE].first - AX, P[KE].second - AY) < Front) ++KE;
+							K = KE;
+							const double Off = std::hypot(AX - TX, AY - TY) / (1.2 * TR), Skip = R.Next();
+							if (Off > 1.0 || Skip < 0.45 * Off * Off) continue;
+							double DX = P[KE].first - AX, DY = P[KE].second - AY;
+							const double DL = std::max(1e-6, std::hypot(DX, DY));
+							DX /= DL;
+							DY /= DL;
+							const double NX = -DY * Side, NY = DX * Side;
+							const double UGable = R.Next(), Back = R.Range(6.0, 15.0), Turn = R.Range(-0.09, 0.09), URuin = R.Next(), UFlip = R.Next();
+							const double Along = UGable < 0.3 ? KhataDeep : KhataLong, Across = UGable < 0.3 ? KhataLong : KhataDeep;
+							const double Line = Half + 2.6, CX = AX + DX * 0.5 * Front + NX * (Line + Back + 0.5 * Across), CY = AY + DY * 0.5 * Front + NY * (Line + Back + 0.5 * Across);
+							const double Yaw = std::atan2(DY, DX) + (UGable < 0.3 ? 0.5 * Pi : 0.0) + (UFlip < 0.5 ? Pi : 0.0) + Turn;
+							const double UFence = R.Next(), Gate = R.Range(0.3, 0.7), UWell = R.Next(), WellX = R.Range(0.2, 0.8), UStack = R.Next(), StackOut = R.Range(5.0, 11.0), StackX = R.Range(-6.0, 6.0), StackYaw = R.Range(0.0, 2.0 * Pi), StackSize = R.Range(0.8, 1.2);
+							if (URuin < 0.2)
+							{
+								if (!H.Free(CX, CY, 5.0)) continue;
+								H.Plant(KitOf(KRuin), CX, CY, Yaw, 0.7, 1.0, Tint(1.0, 1.0, 1.0));
+								H.Clear(CX, CY, 6.0);
+								++Burnt;
+							}
+							else if (H.House(KitOf(KHut), CX, CY, Yaw, KhataLong, KhataDeep)) ++Houses;
+							else continue;
+							if (UFence < 0.45) Fence(AX + NX * Line, AY + NY * Line, AX + NX * Line + DX * Front, AY + NY * Line + DY * Front, Gate * Front);
+							if (UWell < 0.2)
+							{
+								const double WX = AX + DX * WellX * Front + NX * (Line + 2.6), WY = AY + DY * WellX * Front + NY * (Line + 2.6);
+								if (H.Free(WX, WY, 1.2) && std::hypot(WX - CX, WY - CY) > 0.5 * Along + 3.0) H.Plant(KitOf(KWell), WX, WY, StackYaw, 1.0, 1.0, Tint(1.0, 1.0, 1.0));
+							}
+							if (UStack < 0.45)
+							{
+								const double SX = CX + NX * (0.5 * Across + StackOut) + DX * StackX, SY = CY + NY * (0.5 * Across + StackOut) + DY * StackX;
+								if (H.Free(SX, SY, 2.4))
+								{
+									H.Plant(KitOf(KStack), SX, SY, StackYaw, StackSize, StackSize, Tint(1.0, 1.0, 1.0));
+									H.Clear(SX, SY, 2.6);
+								}
+							}
+						}
+					}
+				}
+				H.Tally(Houses + Burnt, Burnt, 0);
+			}
+
+			/** The telegraph along the western steppe's longest track: the one line that stands up out of the grass. */
+			void Telegraph(Host& H)
+			{
+				size_t Which = 0;
+				double Longest = 0.0;
+				for (size_t L = 0; L < H.Lanes(); ++L)
+				{
+					const auto& P = H.LaneLine(L);
+					double Run = 0.0;
+					for (size_t K = 1; K < P.size(); ++K) Run += std::hypot(P[K].first - P[K - 1].first, P[K].second - P[K - 1].second);
+					if (Run > Longest)
+					{
+						Longest = Run;
+						Which = L;
+					}
+				}
+				if (Longest < 300.0) return;
+				Rng R(H.Seed() ^ 0xD5E9);
+				const auto& P = H.LaneLine(Which);
+				double Since = 40.0;
+				for (size_t K = 1; K < P.size(); ++K)
+				{
+					const double DX = P[K].first - P[K - 1].first, DY = P[K].second - P[K - 1].second, D = std::hypot(DX, DY);
+					Since += D;
+					if (Since < 48.0 || D < 1e-6) continue;
+					Since = 0.0;
+					const double Off = H.LaneHalf(Which) + 3.4, X = P[K].first - DY / D * Off, Y = P[K].second + DX / D * Off, Lean = R.Range(-0.05, 0.05), Gone = R.Next();
+					if (Gone > 0.1 && H.Free(X, Y, 0.6)) H.Plant(KitOf(KPole), X, Y, std::atan2(DY, DX) + 0.5 * Pi + Lean, 1.0, 1.0, Tint(1.0, 1.0, 1.0));
+				}
+			}
+
 			void Plants(Host& H) override
 			{
+				if (bWest) Telegraph(H);
 				Rng R(H.Seed() ^ 0xD9A7);
 				const double B = H.Band(), W = H.Width() + 2.0 * B, D = H.Depth() + 2.0 * B;
 				// Boulders and outcrops: few on the sandy steppe, more on the rules' rough ground.
@@ -825,7 +1001,8 @@ namespace LandScape
 
 		private:
 			double Green = 0.0;
-			bool bWinter = false, bKhalkha = false, bYurts = false, bSandy = false, bSouth = false;
+			bool bWinter = false, bKhalkha = false, bYurts = false, bSandy = false, bSouth = false, bWest = false;
+			static constexpr double KhataLong = 9.18, KhataDeep = 6.46;
 			static constexpr double CoarseStep = 12.0;
 			double CX0 = 0.0, CY0 = 0.0;
 			int CNX = 0, CNY = 0;

@@ -398,7 +398,7 @@ describe('the raid report: too little fight left to do any harm (A5)', () => {
       heard = [];
       const rep = launchRaid(c.g, 'ground', c.target, c.ids, 'FRA')!;
       const cut = heard.find((x) => x.route === 'settled')!.cut!;
-      if (Math.round(cut * 100) > 0) expect(rep.result.startsWith('The raids cut the organisation of')).toBe(true);
+      if (Math.round(cut * 100) > 0) expect(rep.result.startsWith('The raids wore down ')).toBe(true);
       else expect(rep.result).toBe(cut > 0 ? HARM_LITTLE : HARM_NONE);
     }
     AIR.combat.fighters = WAS;
@@ -494,12 +494,12 @@ describe('the line where the harm rounds to nothing (the UI director, 21:22Z, i)
     // As built (200 German fighters): the cut prints, as before.
     const c = saar(0, 'three');
     const r3 = launchRaid(c.g, 'ground', c.target, c.ids, 'FRA')!;
-    expect(r3.result.startsWith('The raids cut the organisation of')).toBe(true);
+    expect(r3.result.startsWith('The raids wore down ')).toBe(true);
   });
   // (Rewritten at the join of the release 2 rules line and the Play line, 15 December 2026. When this test was written
   // the shipped line for a raid that cut nothing was "The aircraft found little to hit." whatever had happened.
   // Release 1.5.2 on the Play line since says which: where aircraft reached troops and cut nothing, "The raids did not
-  // cut the organisation of XII Corps at the Saar."; "The aircraft found little to hit." is kept for a raid that
+  // cut the organisation of XII Corps at the Saar." (since 26 December 2026 "did not wear down XII Corps"); "The aircraft found little to hit." is kept for a raid that
   // reached no troops. With the strafers' rule off the game prints as the Play line ships it, so the test now holds
   // that line.)
   it('off: as shipped where nothing was cut, the Play line\'s words of release 1.5.2', () => {
@@ -508,7 +508,7 @@ describe('the line where the harm rounds to nothing (the UI director, 21:22Z, i)
     const b = saar(0, 'far');
     for (const c of b.g.regions[b.target].units) if (c.nat === 'GER') c.divs = 0;
     const r2 = launchRaid(b.g, 'ground', b.target, [GC1], 'FRA')!;
-    expect(r2.result).toBe('The raids did not cut the organisation of XII Corps at the Saar.');
+    expect(r2.result).toBe('The raids did not wear down XII Corps at the Saar.');
     expect(r2.result).not.toBe(FOUND_LITTLE);
   });
 });

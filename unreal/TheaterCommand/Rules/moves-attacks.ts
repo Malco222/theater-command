@@ -88,11 +88,14 @@ const price = (x: GoodAttack): string => {
 const whoseName = (s: Game, nat: string): string => (nat === 'UK' ? 'Britain' : theName(s.nations[nat]));
 /** The attack he promised, once its month has come; '' for any other. */
 const promised = (s: Game, x: GoodAttack): string => (x.vow && !x.vow.early ? `You promised ${listed(x.vow.owed.to.map((n) => whoseName(s, n)))} this attack for ${monthName(x.vow.owed.first)}.` : '');
+/** A win would put them where his supplies do not follow (goodattacks.ts, hungryAt). */
+const starves = (s: Game, x: GoodAttack): string => `No supplies would reach your army at ${s.regions[x.at].name}`;
 /** Why the press for all of them leaves this one to him; '' where it takes it. */
 function yours(s: Game, x: GoodAttack): string {
   if (x.sure) return '';
   if (x.seat) return `It takes troops out of ${s.regions[s.nations[s.human!].capital].name}, where your government sits and the enemy can land, so it is yours to call.`;
   if (x.vow?.early) return `You promised ${listed(x.vow.owed.to.map((n) => whoseName(s, n)))} this attack for ${monthName(x.vow.owed.first)}. Take the place now, and your word is kept. Be thrown back now, and you still owe it, so it is yours to call.`;
+  if (x.hungry) return `${starves(s, x)}, so it is yours to call.`;
   if (x.report) return 'It turns on a report nobody has checked, so it is yours to call.';
   if (x.bare.length) return `It would leave ${names(s, x.bare)} open to the enemy behind ${x.bare.length === 1 ? 'it' : 'them'}, so it is yours to call.`;
   if (x.round.length) return `A win would leave ${names(s, x.round)} empty, and the army you beat can fall back beside ${x.round.length === 1 ? 'it' : 'them'} and walk in this month, so it is yours to call.`;
@@ -144,7 +147,7 @@ function askAlong(s: Game, all: GoodAttack[]): { x: GoodAttack; nat: string } | 
 }
 
 function attackRow(s: Game, up: boolean, x: GoodAttack, big: 'first' | 'next' | null, gain: string, ally: string | null = null): PageRow {
-  const why = yours(s, x), word = promised(s, x), cost = price(x), next = x.prize && x.bare.length ? `It leaves ${names(s, x.bare)} open to the enemy for a month. Your staff takes that risk for ${whoseIs(s.nations[s.regions[x.at].ctrl])} capital.` : x.trap && !x.trap.behind.length ? `${outweighed(s, x)}.` : '', storm = x.what === 'storm', from = x.from[0] ?? x.at, one = x.corps.length === 1;
+  const why = yours(s, x), word = promised(s, x), cost = price(x), next = x.prize && x.bare.length ? `It leaves ${names(s, x.bare)} open to the enemy for a month. Your staff takes that risk for ${whoseIs(s.nations[s.regions[x.at].ctrl])} capital.` : x.hungry && x.sure ? `${starves(s, x)}.` : x.trap && !x.trap.behind.length ? `${outweighed(s, x)}.` : '', storm = x.what === 'storm', from = x.from[0] ?? x.at, one = x.corps.length === 1;
   return {
     nat: s.regions[x.at].ctrl, title: `${storm ? 'Storm ' : ''}${place(s, x)}  \u00B7  ${chance(x)}`,
     lines: [...(word ? [word] : []), ...(gain ? [gain] : []), whoGoes(s, x), ...(cost ? [cost] : []), ...(big ? [`${big === 'first' ? 'The biggest' : 'A big'} battle here that could go either way. To command it yourself, open its card${x.sure ? ' before you order them all' : ''}.`] : []), ...(next ? [next] : []), ...(why ? [why] : [])],

@@ -27,13 +27,15 @@ namespace LandDome
 		case Kind::Fair: return "Fair";
 		case Kind::Towers: return "Towers";
 		case Kind::Low: return "Low";
+		case Kind::Dry: return "Dry";
 		default: return "Deck";
 		}
 	}
 
-	Kind KindOf(bool bDeck, double Cover, double SunUp)
+	Kind KindOf(bool bDeck, double Cover, double SunUp, bool bDry)
 	{
 		if (bDeck) return Kind::Deck;
+		if (bDry && Cover < 0.3) return Kind::Dry;
 		if (SunUp < LowSun) return Kind::Low;
 		return Cover < 0.3 ? Kind::Fair : Kind::Towers;
 	}

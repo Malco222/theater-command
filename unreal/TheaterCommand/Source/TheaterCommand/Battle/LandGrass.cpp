@@ -1,5 +1,7 @@
 #include "Battle/LandGrass.h"
 
+#include "Battle/LandGrassCuts.h"
+
 #include <algorithm>
 #include <cmath>
 #include <vector>
@@ -588,6 +590,66 @@ namespace LandGrass
 					Facing(M, A, A + 1, A + 4, Out);
 					Facing(M, A, A + 4, A + 3, Out);
 				}
+		}
+	}
+
+	void DrawIn(Mesh& Cards)
+	{
+		const size_t Points = Cards.Points();
+		if (Points == 0 || Cards.Uvs.size() != 2 * Points || Cards.Normals.size() != 3 * Points) return;
+		const Mesh Was = Cards;
+		const auto Same = [](float A, float B) { return std::abs(A - B) < 0.25 / PictureSide; };
+		const auto U = [&Was](size_t P) { return Was.Uvs[2 * P]; };
+		const auto V = [&Was](size_t P) { return Was.Uvs[2 * P + 1]; };
+		for (size_t First = 0; First < Points;)
+		{
+			// (one side of a card, as Card lays it: a row of two or three points along its foot, and a row or two over it)
+			size_t Row = 1, Rows = 1;
+			while (First + Row < Points && Same(V(First + Row), V(First))) ++Row;
+			const float Step = First + Row < Points ? V(First) - V(First + Row) : 0.0f;
+			while (Step > 0.0f && First + (Rows + 1) * Row <= Points && Same(V(First + (Rows - 1) * Row) - V(First + Rows * Row), Step)) ++Rows;
+			const size_t Last = First + Row * Rows - 1;
+			const Cut* Its = nullptr;
+			const bool bTurned = U(First) > U(Last);
+			for (const Cut& One : Cuts)
+				if (static_cast<size_t>(One.Folds) + 1 == Row && static_cast<size_t>(One.Bends) + 1 == Rows && Same(std::min(U(First), U(Last)), static_cast<float>((One.Left + 1.5) / PictureSide)) &&
+					Same(V(Last), static_cast<float>((One.Top + 1.5) / PictureSide)))
+					Its = &One;
+			if (Its != nullptr)
+				for (size_t K = 0; K < Rows; ++K)
+					for (size_t End = 0; End < Row; ++End)
+					{
+						// (a card turned round has its cell's left side on its right)
+						const float* At = Its->At[Row * K + (bTurned ? Row - 1 - End : End)];
+						const double Along = (bTurned ? 1.0 - At[0] : At[0]) * (Row - 1), Up = At[1] * (Rows - 1);
+						const size_t E = std::min(static_cast<size_t>(Along), Row - 2), B = std::min(static_cast<size_t>(Up), Rows - 2);
+						const double X = Along - static_cast<double>(E), Y = Up - static_cast<double>(B);
+						const size_t Four[4] = { First + Row * B + E, First + Row * B + E + 1, First + Row * (B + 1) + E, First + Row * (B + 1) + E + 1 };
+						const double Of[4] = { (1.0 - X) * (1.0 - Y), X * (1.0 - Y), (1.0 - X) * Y, X * Y };
+						const auto Between = [&Four, &Of](const std::vector<float>& From, size_t Wide, size_t Axis) {
+							double Sum = 0.0;
+							for (size_t Q = 0; Q < 4; ++Q) Sum += Of[Q] * From[Wide * Four[Q] + Axis];
+							return Sum;
+						};
+						const size_t P = First + Row * K + End;
+						for (size_t Axis = 0; Axis < 3; ++Axis) Cards.Positions[3 * P + Axis] = static_cast<float>(Between(Was.Positions, 3, Axis));
+						for (size_t Axis = 0; Axis < 2; ++Axis) Cards.Uvs[2 * P + Axis] = static_cast<float>(Between(Was.Uvs, 2, Axis));
+						const Vec N = Way({ Between(Was.Normals, 3, 0), Between(Was.Normals, 3, 1), Between(Was.Normals, 3, 2) }, { 0, 0, 1 });
+						Cards.Normals[3 * P] = static_cast<float>(N.X);
+						Cards.Normals[3 * P + 1] = static_cast<float>(N.Y);
+						Cards.Normals[3 * P + 2] = static_cast<float>(N.Z);
+						if (Was.Colours.size() == Points)
+						{
+							Paint Mean;
+							for (size_t Q = 0; Q < 4; ++Q)
+							{
+								const Rgb8& C = Was.Colours[Four[Q]];
+								Mean = { Mean.R + Of[Q] * C.R, Mean.G + Of[Q] * C.G, Mean.B + Of[Q] * C.B };
+							}
+							Cards.Colours[P] = Bytes(Mean);
+						}
+					}
+			First += Row * Rows;
 		}
 	}
 }

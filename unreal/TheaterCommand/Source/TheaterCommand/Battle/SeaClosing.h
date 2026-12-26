@@ -71,9 +71,19 @@ namespace SeaClosing
 		void Follow(const Pose& Is);
 		void Touch(const Skin& Hers, const Pose& Was, const Pose& Is, double Passed);
 		void Go(double Passed);
+		void Throw(double From);
 		FleetWake::Closing Lies;
 		std::vector<float> Meets, Comes;  // where the sea meets her now, and how fast it comes up her there (metres a second)
 		std::vector<float> Spare, Before; // (room to work in)
+		/** Water thrown up at her edge: where and when, how high it gets and how wide it is (metres). */
+		struct Thrown
+		{
+			double X = 0.0, Y = 0.0, Born = 0.0;
+			float Tall = 0.0f, Wide = 0.0f;
+			uint32_t Seed = 0;
+		};
+		std::vector<Thrown> Flies;
+		int GoneOn = 0, GoneOver = 0; // how many points the net has gone with her
 		Pose Last;
 		double T = 0.0;
 		bool bBegun = false, bAny = false;

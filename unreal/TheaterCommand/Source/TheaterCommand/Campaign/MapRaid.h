@@ -478,41 +478,48 @@ namespace TheaterMapRaid
 	 * A bomb's burst at an age in seconds: the flash, a ball of fire that is smoke in half a second, earth thrown up and
 	 * falling, and dust that spreads along the ground and goes off with the wind. Seven seconds and it is gone; it thins
 	 * all that while and never stops at once. `Puff(kind, along the wind, across it, up, radius, red, green, blue, alpha,
-	 * worn, own)`, in the burst's own measure (a bomb's is about one map unit).
+	 * worn, own)`, in the burst's own measure (a bomb's is about one map unit). Whole: how much of its finer half is drawn,
+	 * 1 near by, 0 from high up.
 	 */
 	constexpr double BurstLasts = 7.0;
 	template <class TPuff>
-	void Burst(double Age, uint32_t Own, bool bClose, TPuff&& Puff)
+	void Burst(double Age, uint32_t Own, double Whole, TPuff&& Puff)
 	{
 		if (Age < 0.0 || Age >= BurstLasts) { return; }
 		const double Big = 0.8 + 0.5 * Dice(Own, 1u);
 		// Earth and brick, thrown up in a crown and hanging: brown and dark, paler as it thins.
 		const double Gone = 1.0 - Smooth(2.2, BurstLasts, Age), Drift = 0.42 * std::pow(Age, 1.15);
 		const double Pale = Smooth(0.3, 4.0, Age);
-		const int Skirts = bClose ? 3 : 1;
+		const int Skirts = Whole > 0.0 ? 3 : 1;
 		for (int K = 0; K < Skirts; ++K)
 		{
 			// (the dust along the ground first: the rest stands on it)
 			const double A = 6.2832 * (static_cast<double>(K) / 3.0 + 0.2 * Dice(Own, 20u + K)), Out = Big * (0.35 + 0.95 * (1.0 - std::exp(-2.2 * Age)));
-			const double Alpha = 0.62 * Smooth(0.03, 0.22, Age) * Gone * Gone;
+			const double Alpha = 0.62 * Smooth(0.03, 0.22, Age) * Gone * Gone * (K > 0 ? Whole : 1.0);
 			Puff(Billow, Out * std::cos(A) + 0.8 * Drift, Out * std::sin(A), 0.30 * Big + 0.05 * Age, Big * (0.75 + 1.15 * (1.0 - std::exp(-1.4 * Age))), Mix(0.36, 0.46, Pale), Mix(0.31, 0.41, Pale), Mix(0.25, 0.35, Pale), Alpha, std::min(1.0, 0.25 + Age / 6.0), Own * 7u + 200u + K);
 		}
-		const int Crown = bClose ? 4 : 2;
+		const int Crown = Whole > 0.0 ? 4 : 2;
 		for (int K = 0; K < Crown; ++K)
 		{
 			const double A = 6.2832 * Dice(Own, 30u + K), Tall = Big * (0.9 + 0.62 * K) * (0.8 + 0.4 * Dice(Own, 40u + K));
 			const double Up = Tall * (1.0 - std::exp(-4.2 * Age)) - 0.10 * Tall * std::min(Age, 3.0) * 0.6, Aside = 0.28 * Big * (1.0 - std::exp(-3.0 * Age));
 			const double Radius = Big * (0.40 + 0.62 * (1.0 - std::exp(-1.7 * Age)) + 0.06 * Age) * (1.0 - 0.10 * K);
-			const double Alpha = 0.95 * Smooth(0.0, 0.08, Age) * Gone;
+			const double Alpha = 0.95 * Smooth(0.0, 0.08, Age) * Gone * (K > 1 ? Whole : 1.0);
 			Puff(Billow, Aside * std::cos(A) + Drift * (0.7 + 0.25 * K), Aside * std::sin(A), std::max(Up, 0.2 * Big), Radius, Mix(0.15, 0.40, Pale), Mix(0.125, 0.36, Pale), Mix(0.10, 0.315, Pale), Alpha, std::min(1.0, 0.05 + Age / 5.5), Own * 7u + 300u + K);
 		}
-		// The fire in it, smoke within half a second.
+		// The fire in it, smoke within half a second. Each part of it cools by its own clock, through orange to brown: one
+		// colour going from orange to red all over read as a painted ball, and red as no fire is. And soot rolls out over it.
 		if (Age < 0.6)
 		{
-			const double Hot = 1.0 - Smooth(0.10, 0.60, Age);
 			for (int K = 0; K < 2; ++K)
 			{
-				Puff(Billow, 0.22 * Big * (K == 0 ? -1.0 : 1.0), 0.1 * Big, Big * (0.35 + 1.5 * Age + 0.25 * K), Big * (0.42 + 0.85 * Age), Mix(0.26, 1.9, Hot), Mix(0.085, 0.85, Hot * Hot), Mix(0.035, 0.30, Hot * Hot), 0.95 * Smooth(0.0, 0.03, Age) * (1.0 - Smooth(0.28, 0.60, Age)), 0.1, Own * 7u + 400u + K);
+				const double Hot = 1.0 - Smooth(0.06, 0.50, Age * (K == 0 ? 1.0 : 1.45)), Glare = Hot * std::sqrt(Hot);
+				Puff(Billow, 0.22 * Big * (K == 0 ? -1.0 : 1.0), 0.1 * Big, Big * (0.35 + 1.5 * Age + 0.25 * K), Big * (0.42 + 0.85 * Age), Mix(0.12, 2.0, Glare), Mix(0.10, 1.0, Glare * Hot), Mix(0.08, 0.32, Glare * Glare), 0.95 * Smooth(0.0, 0.03, Age) * (1.0 - Smooth(0.28, 0.60, Age)), 0.12 + 0.5 * Age, Own * 7u + 400u + K);
+			}
+			for (int K = 0; Whole > 0.0 && K < 2; ++K)
+			{
+				const double A = 6.2832 * Dice(Own, 50u + K);
+				Puff(Billow, Big * (0.30 * std::cos(A) + 0.1), Big * 0.30 * std::sin(A), Big * (0.30 + 1.7 * Age + 0.45 * K), Big * (0.20 + 0.95 * Age), 0.10, 0.085, 0.07, 0.85 * Whole * Smooth(0.08, 0.26, Age) * (1.0 - Smooth(0.40, 0.60, Age)), 0.1 + 0.6 * Age, Own * 7u + 600u + K);
 			}
 		}
 		// The flash: a ragged white-hot heart in a short glow. (A round disc of light read as a cotton ball.)
@@ -523,6 +530,12 @@ namespace TheaterMapRaid
 			for (int K = 0; K < 2; ++K) { Puff(Billow, 0.16 * Big * (K == 0 ? -1.0 : 1.0), 0.08 * Big, Big * (0.38 + 0.8 * Age), Big * (0.50 + 1.6 * Age) * (K == 0 ? 1.0 : 0.72), 2.6, Mix(1.0, 2.1, Left), Mix(0.25, 1.15, Left), std::sqrt(Left), 0.0, Own * 7u + 500u + K); }
 		}
 	}
+	/**
+	 * So many bursts are drawn whole, the youngest; those before them lose their finer half little by little as new ones come,
+	 * and never at once.
+	 */
+	constexpr int MostWhole = 48;
+	inline double WholeOf(int Younger) { return 1.0 - Smooth(0.5 * MostWhole, 1.25 * MostWhole, static_cast<double>(Younger)); }
 	/** The same in the sea: a white column that stands up and falls back, and the patch of broken water it leaves. */
 	constexpr double SplashLasts = 5.0;
 	template <class TPuff>

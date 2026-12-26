@@ -228,6 +228,15 @@
 #                            vehicles' marks hidden, the holes without their shadows and, in a game with tc.Speed.FarHolesBare, that switch at 1
 #                            against 2. Stopped by its own .stop file once the engine's table is written. Flies on any game with the probe
 #   speed-tornbill-nor 6 min BY NAME ONLY (26 Dec)  THE SAME IN NORMANDY, seed 11, from battle second 201 on
+#   speed-onedepthmake-nor  30 to 50 min  BY NAME ONLY (26 Dec)  MAKES SHADERS, MEASURES NOTHING: every paint of the game once more for the next piece,
+#                            into the engine's store beside today's (nothing of the game changes, nothing is compiled of ours). Wants 8 GB
+#                            free on the disk (a guess). Warms the Mac on every core: fly it at a night's end, or pieces that are not timed after it
+#   speed-onedepth-nor 14 min BY NAME ONLY (26 Dec)  DOES THE GAME DRAW EVERY SOLID SHAPE TWICE FOR NOTHING (asked by the graphics thread; the
+#                            first drawing takes 2.3 to 3.7 ms of the chip, forced by a part of the engine the game does not use). Normandy's
+#                            live battle, seed 11, four launches, as built, drawn once, drawn once, as built, the engine's bill running,
+#                            three held eyes: the general's height, on foot, on foot in tall grass. onedepth.py sets the passes side by
+#                            side eye by eye and says IT PAYS, MIXED or DEARER. It may lose where leaves lie over leaves. AFTER speed-onedepthmake-nor,
+#                            on that night or a later one with the same build; nothing goes into the game by it: that would be asked of Brian
 #   speed-beet-nor    4 min  BY NAME ONLY (26 Dec)  WHAT A FIELD OF BEET COSTS (the land thread's row beetrows, in Saturday 26 December's update:
 #                            off if it costs more than 2 frames a second; asked by the graphics thread, which counted it the heaviest clutter
 #                            of all, 4.6 million triangles round an eye). Normandy's live battle, seed 11, one launch, the beet hidden in turns
@@ -1827,6 +1836,44 @@ tornbill() { local n="$1" eyes="$2" c b e r="" h="" wp turns="$TORNTURNS" two=()
   echo "    $n: how to read it: Basepass and Prepass are the holes' and marks' own drawing, ShadowDepths their shadow pages (the marks throw none but on snow). Where a hole is dug the ground has a gap, so a hidden hole takes a little of the ground's own paint with it: noholes is the most the holes cost"
   debugpass "$n"
   echo "    $n: $(grep -a -c 'Whole look timing: window' "$O/gpu/$n.log") windows timed in the whole run, $(ls "$D/shots/$n" 2>/dev/null | grep -c -- '-eye[0-9]') stills of the eye, heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
+# (26 Dec, asked by the graphics thread) EVERY SOLID SHAPE DRAWN ONCE. As built the engine draws the field for depth and movement first ("PrePass DDM_AllOpaqueNoVelocity
+# (Forced by Nanite)" in the Mac's lists of 24 December, 2.3 to 3.7 ms of the chip) and again to paint it (2.9 to 4.6). Apple's chips find the hidden points of solid
+# shapes themselves (WWDC 2020, session 10632), so the first drawing buys nothing there; under cut-out leaves and grass it does, for without it every layer may run its
+# whole paint. The game has no Nanite mesh, no decal and no virtual texture, the three that force it. The words are the engine's project settings, given to the launch
+# alone (-ini:); nothing of the game is changed, and run.sh puts Saved/Config back after every launch. They make EVERY shader anew, so a first launch only makes them
+# (they stay in the engine's store beside today's): speed-onedepthmake-nor, by itself, for it warms the Mac on every core. Then speed-onedepth-nor: as built, once,
+# once, as built, so that a Mac that cools or warms evenly favors neither. One battle, Normandy's, for the hedgerows are where it could lose: the graphics thread counted
+# the layers of leaves and grass the chip would have to paint and set the three eyes by them (art-waste/reports/depth-pass.md and depth-pass-eyes.jpg): 2.1 pictures from
+# the general's height, 3.3 on foot at an ordinary spot, 7.0 on foot in a meadow before a hedgerow, the worst of 60 spots, against 0.07 over open fields. The third eye is held until the engine's table is written, and tornstop then ends the launch
+ONEDEPTHWORDS="-ini:Engine:$(for w in Nanite=0 DBuffer=0 VirtualTextures=0 VelocityOutputPass=1 EarlyZPass=0; do printf '[/Script/Engine.RendererSettings]:r.%s,' "$w"; done | sed 's/,$//')"
+ONEDEPTHEYES="4/36/500/200/45/500/368/0/31.7,44/36/787/390/1.7/819.4/390/0/38.8,84/150/382/1071/1.7/382/1103.4/0/38.8"
+onedepthfree() { local f; f=$(df -k "$HOME" 2>/dev/null | awk 'NR==2{print int($4/1024)}'); f=${ONEDEPTHFREE:-${f:-99999}}; [ "$f" -ge "$2" ] && return 0
+  echo "    $1: not begun: $f MB free on the disk, and every shader made anew wants room ($2 MB and more, a guess): the engine's store refuses to write on a full disk, and the next launch would make them all again"; return 1; }
+onedepthmake() { local n="$1" q c L i jobs; onedepthfree "$n" 8000 || return 1; mkdir -p "$O/onedepth"; q="$(levels)"
+  for i in 1 2; do [ $i -gt 1 ] && [ "$(date +%s)" -ge "$END" ] && { echo "    $n-$i: not begun, too late"; return 1; }
+    fly "$D/tool/run.sh" "$n-$i" "${COLDLIMIT:-3000}" take -TheaterLandLive=normandy-1944 -TheaterLandSeed=11 -TheaterLandSide=none "-TheaterLandEyes=$ONEDEPTHEYES" -TheaterLandEyesEvery=60 ${q:+"-TheaterSet=$q"} "$ONEDEPTHWORDS"; c=$?
+    L="$D/logs/$n-$i.log"; [ -e "$L" ] || return 1; cp "$L" "$O/onedepth/"
+    jobs="$(grep -a -o 'Speed: shader jobs done: at most [0-9]* under way over [0-9.]* s' "$L" | awk '{ s += $(NF-1); k++ } END { printf "%d spells of making shaders, %d s in all", k, s }')"
+    echo "    $n-$i: $jobs; the battle's $(grep -a -o 'materials ready after [0-9.]* s' "$L" | head -1 | grep . || echo 'materials were never told ready'); the store refused $(grep -a -c 'Insufficient Storage (507)' "$L") writes; heat at the end $("$TC/heat/heat" 2>/dev/null)"
+    # (a second launch is wanted only where the first was still at it as it ended, or its battle began without its paints: it finds the first one's work and makes the rest)
+    [ $c = 0 ] || return $c; case "$(grep -a 'Speed: shader jobs' "$L" | tail -1)" in *"shader jobs under way"*) continue;; esac; grep -a -q 'materials ready after' "$L" && break; done
+  echo "    $n: the shaders are made. Give the Mac its rest or fly pieces that are not timed before speed-onedepth-nor"; return $c; }
+onedepth() { local n="$1" b i=0 way c=0 r wp G two=() told=(); onedepthfree "$n" 4000 || return 1; mkdir -p "$O/gpu"
+  b="$(dirname "$0")/onedepth.py"; [ -e "$b" ] || b="$D/tool/onedepth.py"; [ -e "$b" ] || { echo "    $n: no onedepth.py beside this script or in the night's tools"; return 1; }
+  [ -e "$O/onedepth/speed-onedepthmake-nor-1.log" ] || echo "    $n: speed-onedepthmake-nor has not flown in this night's folder: unless it did on another night, the launches drawn once make their shaders under the eyes and do not count"
+  G=(-csvGpuStats -csvCompression=0 -csvCaptureFrames=8500 "-csvExecCmds=2590:r.Nanite,2591:r.DBuffer,2592:r.VirtualTextures,2593:r.VelocityOutputPass,2594:r.EarlyZPass,2600:ProfileGPU" "-TheaterSet=rhi.Metal.SampleComputeEncoderTimings=1,rhi.Metal.SampleBlitEncoderTimings=1,r.ProfileGPU.ShowUI=0")
+  for way in built once once built; do i=$((i + 1)); [ $i -gt 1 ] && [ "$(date +%s)" -ge "$END" ] && { echo "    $n-$i: not begun, too late"; c=1; break; }
+    two=(); [ $way = once ] && two=("$ONEDEPTHWORDS"); tornstop "$n-$i" & wp=$!
+    price "$n-$i" -TheaterLandLive=normandy-1944 -TheaterLandSeed=11 -TheaterLandSide=none "-TheaterLandEyes=$ONEDEPTHEYES" -TheaterLandEyesEvery=60 ${two[@]+"${two[@]}"}; r=$?; [ $r = 0 ] || c=$r
+    kill "$wp" 2>/dev/null; wait "$wp" 2>/dev/null; rm -f "$O/gpu/$n-$i.log-began"; "$D/tool/jpg.sh" "$n-$i" 2>/dev/null; told+=("$n-$i=$way")
+    grep -a -E 'r\.(Nanite|DBuffer|VirtualTextures|VelocityOutputPass|EarlyZPass) = "' "$O/gpu/$n-$i.log" 2>/dev/null | clean | tr -s ' \t' ' ' | cut -c1-70 | sort -u | paste -s -d ';' - | sed "s/^/    $n-$i: /"
+    echo "    $n-$i: heat at the end $("$TC/heat/heat" 2>/dev/null)"; done
+  r="$(python3 -I "$b" "$O/gpu" "${told[@]}" | cut -c1-330)"; echo "$r"
+  case "$r" in *"NO READING"*) echo "    $n: not marked, to be flown again once the cause is known"; c=1;; *"== eye "*) ;; *) c=1;; esac
+  echo "    $n: eye 0 the general's height, eye 1 on foot at an ordinary spot, eye 2 on foot in a meadow before a hedgerow (the most layers of grass of 60 spots counted)"
+  echo "    $n: to look at side by side: the stills of shots/$n-1 (as built) and shots/$n-2 (drawn once), the same eyes at the same battle seconds: leaves, grass, men, holes in tanks, shadows, what trembles or smears as the wind moves it"
+  return $c; }
+
 # what a field of beet costs (26 Dec, asked by the graphics thread; the land thread's row beetrows, ON since Saturday 26 December's update as a repair, to go off if it
 # costs more than 2 frames a second): a metre of a beet row is 471 triangles with no simpler form until it stops at 46 m, 4.6 million of them all round an eye in the
 # middle of a field, the heaviest clutter counted. It has a name of its own, LandThing_Beet, so it is hidden in turns inside ONE launch, the launch's own picture
@@ -2128,6 +2175,8 @@ piece() { local n="$1"; case "$n" in
   speed-tornbill-pro|speed-tornbill-nor) if ! has "tc.Speed.ProbeHide" Campaign/TheaterSpeed.cpp || ! has "TheaterLandEyesEvery=" Battle/LandBattleLive.cpp; then out "$n" "this game has not the probe and the thinned stills together yet"
     elif [ "$n" = speed-tornbill-nor ]; then once "$NOW$n" tornbill "$n" "$TORNNOR" -TheaterLandLive=normandy-1944 -TheaterLandSeed=11
     else once "$NOW$n" tornbill "$n" "$TORNPRO" -TheaterLandLive=prokhorovka-1943 -TheaterLandSeed=17; fi;;
+  speed-onedepthmake-nor|speed-onedepth-nor) if ! has "TheaterLandEyesEvery=" Battle/LandBattleLive.cpp; then out "$n" "this game has not the placed eyes' thinned stills yet"
+    elif [ "$n" = speed-onedepthmake-nor ]; then once "$NOW$n" onedepthmake "$n"; else once "$NOW$n" onedepth "$n"; fi;;
   speed-beet-nor|speed-beet-vin) if ! has '"beetrows"' Release2Ship.cpp; then out "$n" "this game has no row beetrows yet (the land thread's, in the update of Saturday 26 December)"
     elif ! has "tc.Speed.ProbeHide" Campaign/TheaterSpeed.cpp || ! has "TheaterLandEyesEvery=" Battle/LandBattleLive.cpp; then out "$n" "this game has not the probe and the thinned stills together yet"
     elif [ "$n" = speed-beet-nor ]; then once "$NOW$n" beetturns "$n" "$BEETNOR" -TheaterLandLive=normandy-1944 -TheaterLandSeed=11

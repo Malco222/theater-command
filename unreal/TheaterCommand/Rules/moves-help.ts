@@ -9,7 +9,7 @@
 // for good in four games of four; with the help the page offered instead it stayed besieged in four of four. And help goes to a
 // besieged town only where its attack on the ring looks fair, and where its own place is not left to the enemy.
 
-import { allied, placeName } from '../../../src/campaign/game';
+import { allied, ensureSupply, placeName } from '../../../src/campaign/game';
 import { helpTo, laysOpen } from '../../../src/campaign/danger';
 import { SURE } from '../../../src/campaign/goodattacks';
 import { aboutMonths, marchOf, orderMarch, planMarch } from '../../../src/campaign/marches';
@@ -98,9 +98,12 @@ function helpRow(g: Game, h: Help, up: boolean): PageRow {
   // (The troops round his capital stay there by the staff's own press, SEND n CORPS UP: this one says what it takes away.)
   const seat = g.human ? g.nations[g.human].capital : -1, gate = seat >= 0 && g.regions[seat].nb.includes(h.from) ? `, on the way to ${placeName(g.regions[seat].name)}, your capital` : '';
   const bare = h.bare ? `That leaves nobody at ${from}${gate}${h.bare === 'open' ? ', with the enemy near it' : ''}.` : '', stay = h.keep ? `${h.keep.name} stays at ${from}, with the enemy near it.` : '';
+  // (The second night of whole campaigns, 26 December 2026: Nairobi's corps starved, and help was offered it out of Mogadishu.)
+  ensureSupply(g);
+  const hungry = g.human && !g.supply[g.human]?.[h.to] ? `No supplies would reach ${one ? 'it' : 'them'} at ${to}.` : '';
   return {
     nat: g.regions[h.x.region].ctrl, title: `${h.x.town}  \u00B7  ${h.x.shut ? 'besieged' : 'threatened'}`,
-    lines: [h.x.words, beside, late, stay, bare].filter(Boolean), tones: ['', ...(beside ? [''] : []), ...(late ? [''] : []), ...(stay ? [''] : []), ...(bare ? ['amber'] : [])],
+    lines: [h.x.words, beside, late, stay, hungry, bare].filter(Boolean), tones: ['', ...(beside ? [''] : []), ...(late ? [''] : []), ...(stay ? [''] : []), ...(hungry ? ['amber'] : []), ...(bare ? ['amber'] : [])],
     buttons: [
       { label: one ? 'SEND THIS ONE' : `SEND THESE ${n}`, act: `moves:help:${h.x.region}`, ok: up, tip: up ? `Orders ${h.name} to march to ${to}, as a click on the map would. ${one ? 'It goes on by itself' : 'They go on by themselves'} as each month opens. Any other order ends the march.` : NOT_UP },
       { label: 'GO THERE', act: `goto:region:${h.x.region}`, ok: true, tip: 'Looks at the place on the map.' },

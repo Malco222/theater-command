@@ -6,7 +6,7 @@
 // The draw is keyed on the field ticket's own seed and attempt (spreadDraw), never on g.rng, so laying it moves no other
 // battle's luck. It is the same draw whether he fights the battle, hands it over half way or lets the staff have it.
 import { spreadDraw } from './spread';
-import { REALLUCK, middles, pointAt } from '../battle/land/realluck';
+import { REALLUCK, meetingOf, middles, pointAt } from '../battle/land/realluck';
 import type { FieldTicket, Side, SpreadReckoning } from '../battle/core/types';
 import type { LandPlace } from '../battle/land/field';
 import type { Game } from './types';
@@ -30,7 +30,7 @@ export const townLuck = (): [number, number] => [REALLUCK.town.dice[0], REALLUCK
  */
 export function realLuckFor(t: FieldTicket<LandPlace>): SpreadReckoning {
   const k = t.reckoning, { u } = spreadDraw(t.seed, t.attempt);
-  const mid = middles(k.odds, k.dice, t.place.terrain);
+  const mid = middles(k.odds, k.dice, meetingOf(t));
   return {
     W: { att: pointAt(u.att, mid.att), def: pointAt(u.def, mid.def) },
     shown: k.seen === undefined ? { ...mid } : middles(k.seen, k.dice, t.place.terrain),

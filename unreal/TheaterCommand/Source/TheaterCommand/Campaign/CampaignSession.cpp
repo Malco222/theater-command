@@ -1869,6 +1869,7 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetBoolField(TEXT("sidewar"), Out.bSideWar); // (release 2, sidewar.ts: every front has a commander)
 	Object->TryGetBoolField(TEXT("shipsout"), Out.bShipsOut); // (release 2, shipsout.ts: armies overseas set out)
 	Object->TryGetBoolField(TEXT("farquay"), Out.bFarQuay); // (release 2, farquay.ts: conquerors take to the sea)
+	Object->TryGetBoolField(TEXT("farsail"), Out.bFarSail); // (release 2, farquay.ts, its second switch: conquerors keep sailing)
 	Object->TryGetBoolField(TEXT("openfront"), Out.bOpenFront); // (release 2, openfront.ts: fronts that can move)
 	Object->TryGetBoolField(TEXT("twooceans"), Out.bTwoOceans); // (release 2, twooceans.ts: an army for two oceans)
 	Object->TryGetBoolField(TEXT("isleguard"), Out.bIsleGuard); // (release 2, isleguard.ts: island countries guard their home)
@@ -3816,6 +3817,12 @@ FMonthResult FCampaignSession::ReadMonth(const TSharedPtr<FJsonObject>& Object, 
 					(*Arrow)->TryGetBoolField(TEXT("ours"), Drawn.bOurs);
 					Drawn.Corps = (*Arrow)->TryGetNumberField(TEXT("corps"), Number) ? FMath::RoundToInt32(Number) : 1;
 					Drawn.Divs = (*Arrow)->TryGetNumberField(TEXT("divs"), Number) ? FMath::RoundToInt32(Number) : -1; // (null: only glimpsed)
+					const TArray<TSharedPtr<FJsonValue>>* Price = nullptr;
+					if ((*Arrow)->TryGetArrayField(TEXT("lost"), Price) && Price->Num() > 1)
+					{
+						Drawn.Lost = FMath::RoundToInt32((*Price)[0]->AsNumber());
+						Drawn.TheirLost = FMath::RoundToInt32((*Price)[1]->AsNumber());
+					}
 					if (Drawn.To >= 0) // (an arrow to nowhere is not drawn)
 					{
 						Step.Arrows.Add(MoveTemp(Drawn));

@@ -187,7 +187,8 @@ describe('the ministries that stand empty', () => {
     open('feel2-ger-may1941');
     expect(row(/MINISTR/)).toBeUndefined();
     expect(row(/STRONGER ENEMY/)).toMatchObject({ t: 'A STRONGER ENEMY BESIDE OSLO' });
-    const calm = (g: Game): void => { for (const c of [...g.byName.Oppland.units]) removeCorps(g, c); };
+    // (And British bombers came three times to Prague, which has a row of its own since 26 December 2026.)
+    const calm = (g: Game): void => { for (const c of [...g.byName.Oppland.units]) removeCorps(g, c); g.airReports = []; };
     open('feel2-ger-may1941', calm);
     expect(row(/STRONGER ENEMY/)).toBeUndefined();
     const said = row(/MINISTR/)!;

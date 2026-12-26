@@ -18,8 +18,8 @@ while read -r NAME TO; do
   [ -f "$OUT/include/$NAME" ] || echo "$TEXT" > "$OUT/include/$NAME"
 done < "$ARMIES/shim/forwards.txt"
 
-fresh() { # <object>: whether nothing it was made from is newer
-  [ -f "$1" ] && [ -f "$1.d" ] || return 1
+fresh() { # <object>: whether it was made from this copy of the game, and nothing it was made from is newer
+  [ -f "$1" ] && [ -f "$1.d" ] && grep -qF "$ROOT/" "$1.d" || return 1
   local FROM
   for FROM in $(sed -e 's/^[^ ]*://' -e 's/\\$//' "$1.d"); do [ "$1" -nt "$FROM" ] || return 1; done
 }

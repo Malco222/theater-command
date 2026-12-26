@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Checks the four film skies that Tools/film_sky/make.sh keeps in Tools/land_look: there, of the right size, going on
+"""Checks the five film skies that Tools/film_sky/make.sh keeps in Tools/land_look: there, of the right size, going on
 round the horizon without a seam, with the sun's own place clear, as much cloud as such a day has and no small hole low
 down in closed cloud, which looks like a balloon. make.sh check."""
 import os
@@ -12,7 +12,7 @@ import pack
 
 LOOK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "land_look")
 # (wide, the sun's height, the least and the most cloud over the whole picture)
-SKIES = {"Fair": (8192, 40, 0.10, 0.75), "Towers": (8192, 40, 0.25, 0.85), "Low": (8192, 15, 0.25, 0.85), "Deck": (4096, None, 0.93, 1.0)}
+SKIES = {"Fair": (8192, 40, 0.10, 0.75), "Towers": (8192, 40, 0.25, 0.85), "Low": (8192, 15, 0.25, 0.85), "Deck": (4096, None, 0.93, 1.0), "Dry": (8192, 30, 0.05, 0.45)}
 faults = 0
 
 

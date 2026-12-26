@@ -7,6 +7,7 @@
 #include "Battle/LandEye.h"
 #include "Battle/LandFeed.h"
 #include "Battle/LandField.h"
+#include "Battle/LandGrassFire.h"
 #include "Battle/LandJson.h"
 #include "Battle/LandSight.h"
 
@@ -100,7 +101,57 @@ namespace Grand
 			};
 			World.Growth = [this](double X, double Y) { return Field->GrowthAt(X, Y); };
 			World.Solid = [this](const Vec& At, int Except) { return static_cast<int>(Sight.At(At, Except)); };
+			if (("," + F.Trial + ",").find(",fieldfires,") != std::string::npos)
+			{
+				LandGrassFire::Settings S;
+				S.Wide = Rec.Ground.W;
+				S.Deep = Rec.Ground.H;
+				S.WindX = Rec.Weather.bWind ? Rec.Weather.WindX : 2.6;
+				S.WindY = Rec.Weather.bWind ? Rec.Weather.WindY : 1.2;
+				S.Seed = static_cast<uint32_t>(Rec.Seed);
+				S.Grows = LandGrassFire::GrowsOn(*Field, Rec.WeatherWord == "rain");
+				S.Ground = [this](double X, double Y) { return Field->DrawnZ(X, Y); };
+				S.Shown = [this](double X, double Y) { return Field->ShownAt(X, Y); };
+				Fires = std::make_unique<LandGrassFire::Fires>();
+				Fires->Begin(S);
+				World.Blazes = [this](std::vector<LandEye::World::Blaze>& Out)
+				{
+					Out.clear();
+					std::vector<LandGrassFire::Fires::Foot> Feet;
+					Fires->Smokes(Feet);
+					for (const LandGrassFire::Fires::Foot& At : Feet) Out.push_back({ At.X, At.Y, At.Wide, std::min(At.Strong, At.Flames) });
+				};
+			}
 			return true;
+		}
+
+		/** The corn and grass that burn (the row "fieldfires", where the words on trial hold it), about as the game lights
+		 * them: by the shells the recording has, and by three tanks in five of those knocked out, the game's own burning
+		 * tanks being its kit's to say. Life, the seconds of life since the last call. */
+		std::unique_ptr<LandGrassFire::Fires> Fires;
+		std::vector<uint8_t> LitBy;
+		size_t Burst = 0;
+		void Burn(double T, double Life)
+		{
+			if (!Fires) return;
+			std::vector<LandGrassFire::Spot> Men;
+			LitBy.resize(Rec.Tracks.size(), 0);
+			for (size_t K = 0; K < Rec.Tracks.size(); ++K)
+			{
+				const LandFeed::Track& Tr = Rec.Tracks[K];
+				if (Tr.bTwin || Tr.At.empty() || Tr.Start() > T || (Tr.Out >= 0.0 && T > Tr.Out)) continue;
+				const LandFeed::Spot S = LandFeed::SpotAt(Tr, T);
+				if (!Tr.IsVehicle()) Men.push_back({ S.X, S.Y });
+				else if (!LitBy[K] && Tr.Role == "tank" && K % 5 < 3 && Tr.Fell >= 0.0 && T > Tr.Fell + LandGrassFire::Fires::WreckAfter(static_cast<int>(K)))
+					LitBy[K] = Fires->FromWreck(S.X, S.Y, 6.4) || T > Tr.Fell + LandGrassFire::Fires::WreckTries;
+			}
+			Fires->Keep(Men);
+			for (; Burst < Rec.Rounds.size() && Rec.Rounds[Burst].T <= T; ++Burst)
+			{
+				const LandFeed::Round& Rd = Rec.Rounds[Burst];
+				if (!Rd.bMate && (Rd.W == "gun" || Rd.W == "mortar")) Fires->FromShell(Rd.X, Rd.Y, Rd.W == "gun" ? 105.0 : 81.0, false);
+			}
+			Fires->Step(Life);
 		}
 
 		/** A live battle's pieces, and how many are read: the rules fought Lead battle seconds ahead of the picture, as the
