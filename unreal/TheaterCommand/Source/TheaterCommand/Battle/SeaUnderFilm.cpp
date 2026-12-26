@@ -233,13 +233,17 @@ namespace SeaUnderFilm
 		const double Depth = std::max(-Eye.Z, 0.05);
 		auto F = [](double V) { return static_cast<float>(V); };
 		Out.Eye = { F(Depth), F(std::fmod(T, 4096.0)), F(Day.See), F(Day.Daylight) };
+		// (a night at sea is filmed by the moon: high, blue and a third of the day, or nothing at all would be seen of an attack by night)
+		const double Moon = 1.0 - Ease(0.05, 0.40, Day.Daylight), Lit = Day.Daylight + (MoonLight - Day.Daylight) * Moon, High = Day.SunUp + (std::max(Day.SunUp, 52.0) - Day.SunUp) * Moon;
 		// The sun under the water: bent toward the upright, so it never stands lower than some 41 degrees up down here.
-		const double Up = std::clamp(Day.SunUp, 6.0, 89.0) * Pi / 180.0, Level = std::cos(Up) / 1.333, From = Day.SunFrom * Pi / 180.0;
-		Out.Sun = { F(std::sin(From) * Level), F(std::cos(From) * Level), F(std::sqrt(std::max(1.0 - Level * Level, 0.0))), F(Day.Daylight * Ease(-2.0, 14.0, Day.SunUp)) };
+		const double Up = std::clamp(High, 6.0, 89.0) * Pi / 180.0, Level = std::cos(Up) / 1.333, From = Day.SunFrom * Pi / 180.0;
+		Out.Sun = { F(std::sin(From) * Level), F(std::cos(From) * Level), F(std::sqrt(std::max(1.0 - Level * Level, 0.0))), F(Lit * Ease(-2.0, 14.0, High)) };
 		// The North Atlantic is green, not blue: by day the light it gives back, by night a cold gray hint of it.
-		const double D = std::clamp(Day.Daylight, 0.0, 1.0);
-		Out.Murk = { F(0.008 + 0.062 * D), F(0.018 + 0.150 * D), F(0.024 + 0.142 * D), F(0.10 + 1.05 * D) };
-		Out.Takes = { F(0.060), F(0.021), F(0.024), F(0.80 * Ease(0.15, 0.6, D) * (1.0 - 0.65 * Ease(12.0, 60.0, Depth))) };
+		const double D = std::clamp(Lit, 0.0, 1.0);
+		Out.Murk = { F((0.008 + 0.062 * D) * (1.0 - 0.45 * Moon)), F((0.018 + 0.150 * D) * (1.0 - 0.20 * Moon)), F((0.024 + 0.142 * D) * (1.0 + 0.18 * Moon)), F(0.10 + 1.05 * D) };
+		// (the film is set brighter the deeper it goes, as a lens is opened: a boat at 100 m is seen by a third of the light, not a twelfth)
+		const double Opens = Depth > 1.0 ? 40.0 * (1.0 - std::exp(-Depth / 40.0)) / Depth : 1.0;
+		Out.Takes = { F(0.060 * Opens), F(0.021 * Opens), F(0.024 * Opens), F(0.80 * Ease(0.15, 0.6, D) * (1.0 - 0.65 * Ease(12.0, 60.0, Depth))) };
 		const double Tile = 9009.0; // (a place where both pictures' tiles begin again, near enough: far from the eye's own)
 		Out.Lain = { F(std::fmod(Eye.X, Tile)), F(std::fmod(Eye.Y, Tile)), F(0.42 * Day.Ripples), 0.0f };
 
@@ -389,38 +393,123 @@ namespace SeaUnderFilm
 	double GlobeOf(double Charge, double Depth) { return 3.36 * std::cbrt(Charge / (std::max(Depth, 1.0) + 10.0)); }
 	double BeatOf(double Charge, double Depth) { return 2.11 * std::cbrt(Charge) / std::pow(std::max(Depth, 1.0) + 10.0, 5.0 / 6.0); }
 
-	void LayBurst(const P3& At, double Since, double Charge, double Luck, std::vector<Cloud>& Out, std::vector<Blow>& OutBlows)
+	namespace
+	{
+		double Luck01(double Luck, int Which) { return ConvoyLook::Hash01(static_cast<uint64_t>(std::fabs(Luck) * 1e6) * 7919ull + static_cast<uint64_t>(Which) * 104729ull); }
+		/** Evenly spread ways out of a middle, turned by its luck (K of Of). */
+		P3 WayOut(double Luck, int K, int Of)
+		{
+			const double Z = 1.0 - 2.0 * (K + 0.5) / Of, Flat = std::sqrt(std::max(1.0 - Z * Z, 0.0)), Turn1 = 2.39996323 * K + 6.2831853 * Luck01(Luck, 11);
+			return P3(Flat * std::cos(Turn1), Flat * std::sin(Turn1), Z);
+		}
+		Cloud Roll(const P3& A, const P3& B, double Ra, double Rb, double Thick, double Luck, double Beads)
+		{
+			Ra = std::max(Ra, 0.02); Rb = std::max(Rb, 0.02);
+			Cloud C;
+			C.A = Under(A, Ra); C.B = Under(B, Rb);
+			C.Ra = Ra; C.Rb = Rb; C.Thick = Thick; C.Luck = Luck - std::floor(Luck); C.Beads = Beads;
+			return C;
+		}
+	}
+
+	void LayBurst(const P3& At, double Since, double Charge, double Luck, int Heads, std::vector<Cloud>& Out, std::vector<Blow>& OutBlows)
 	{
 		if (Since < 0.0 || Since > 26.0) { return; }
-		const double Depth = std::max(-At.Z, 1.0), Most = GlobeOf(Charge, Depth), Beat = BeatOf(Charge, Depth);
+		// (drawn a third larger and half as long again as the sums have it: at the true size and speed it is over before the eye has found it)
+		const double Depth = std::max(-At.Z, 1.0), Most = 1.35 * GlobeOf(Charge, Depth), Beat = 1.5 * BeatOf(Charge, Depth);
 		// The light: a white flash gone in a tenth of a second, the burning gas through the first swelling, a spark as it falls in.
-		const double Flash = std::exp(-Since / 0.055), Burns = std::exp(-Since / (0.95 * Beat)), Falls = std::exp(-std::pow((Since - Beat) / (0.07 * Beat + 0.01), 2.0));
-		const double Light = std::cbrt(Charge / 136.0) * (62.0 * Flash + 15.0 * Burns + 8.0 * Falls);
+		const double Flash = std::exp(-Since / 0.05), Burns = std::exp(-Since / (0.42 * Beat)), Falls = std::exp(-std::pow((Since - Beat) / (0.07 * Beat + 0.01), 2.0));
+		const double Light = std::cbrt(Charge / 136.0) * (70.0 * Flash + 9.0 * Burns + 7.0 * Falls);
 		// (it climbs: hardly at all while it is large, fast as it falls in, then as a cloud does)
 		const double Climbs = (Since < Beat ? 0.5 * Most * std::pow(Since / Beat, 3.0) : 0.5 * Most + 2.6 * std::pow(Since - Beat, 0.82));
 		const P3 Mid(At.X, At.Y, At.Z + Climbs);
 		if (Light > 0.05) { OutBlows.push_back({ P3(Mid.X, Mid.Y, std::min(Mid.Z, -0.5)), Light }); }
 		// The globe: swells and falls in, half as large the second time, and then is a cloud.
 		double Round = 0.0, Solid = 1.0;
-		if (Since < Beat) { Round = Most * std::pow(std::max(std::sin(Pi * std::clamp(Since / Beat, 0.0, 1.0)), 0.0), 0.42); Round = std::max(Round, (Since > 0.5 * Beat ? 0.38 : 0.05) * Most); }
-		else if (Since < 1.8 * Beat) { Round = Most * (0.38 + 0.34 * std::sin(Pi * (Since - Beat) / (0.8 * Beat))); }
-		else { const double S = Since - 1.8 * Beat; Round = Most * (0.38 + 0.42 * (1.0 - std::exp(-S * 0.9)) + 0.045 * S); Solid = 1.0 - 0.55 * Ease(0.5, 6.0, S); }
+		if (Since < Beat) { Round = Most * std::pow(std::max(std::sin(Pi * std::clamp(Since / Beat, 0.0, 1.0)), 0.0), 0.42); Round = std::max(Round, (Since > 0.5 * Beat ? 0.52 : 0.05) * Most); }
+		else if (Since < 1.8 * Beat) { Round = Most * (0.52 + 0.34 * std::sin(Pi * (Since - Beat) / (0.8 * Beat))); }
+		else { const double S = Since - 1.8 * Beat; Round = Most * (0.52 + 0.50 * (1.0 - std::exp(-S * 0.9)) + 0.05 * S); Solid = 1.0 - 0.55 * Ease(0.5, 6.0, S); }
 		const double Gone = 1.0 - Ease(11.0, 26.0, Since);
-		Cloud C;
-		C.A = Under(P3(Mid.X, Mid.Y, Mid.Z - 0.18 * Round), Round);
-		C.B = Under(P3(Mid.X, Mid.Y, Mid.Z + 0.32 * Round), Round);
-		C.Ra = Round * 0.92; C.Rb = Round;
-		C.Thick = 1.9 * Solid * Gone; C.Luck = Luck; C.Beads = Since < Beat ? 0.15 : 0.8;
-		Out.push_back(C);
+		const bool bHeads = Heads > 0;
+		Out.push_back(Roll(P3(Mid.X, Mid.Y, Mid.Z - 0.18 * Round), P3(Mid.X, Mid.Y, Mid.Z + 0.32 * Round), Round * (bHeads ? 0.74 : 0.92), Round * (bHeads ? 0.80 : 1.0), 1.9 * Solid * Gone, Luck, Since < Beat ? 0.15 : 0.8));
+		// Its heads: the globe is never smooth, it is thrown out unevenly, and falls in and tears unevenly.
+		for (int K = 0; K < Heads; ++K)
+		{
+			const P3 Way = WayOut(Luck, K, Heads);
+			const double Goes = 0.72 + 0.62 * Luck01(Luck, 20 + K), Fat = 0.40 + 0.22 * Luck01(Luck, 40 + K);
+			// (those that point up run on ahead once it is a cloud)
+			const double Ahead = 1.0 + 0.35 * std::max(Way.Z, 0.0) * Ease(Beat, Beat + 2.0, Since);
+			Out.push_back(Roll(By(Mid, Way, 0.42 * Round), By(Mid, Way, Goes * Ahead * Round), Fat * Round, 0.62 * Fat * Round, 1.55 * Solid * Gone, Luck + 0.137 * (K + 1), Since < Beat ? 0.35 : 0.9));
+		}
+		// The fingers: hot gas shot out ahead of the globe and stopped by the water.
+		for (int K = 0; K < Heads && Since < 1.6; ++K)
+		{
+			if (K % 2 == 1) { continue; }
+			const P3 Way = WayOut(Luck + 0.5, K, Heads);
+			const double Far = Most * (1.05 + 0.5 * Luck01(Luck, 60 + K)) * (1.0 - std::exp(-Since / 0.09));
+			Out.push_back(Roll(By(At, Way, 0.45 * Far), By(At, Way, Far, 0.3 * Since), 0.17 * Most, 0.09 * Most, 1.0 * (1.0 - Ease(0.12, 0.85, Since)), Luck + 0.29 * (K + 1), 1.0));
+		}
 		// What it leaves under it: a torn stalk of bubbles from the place of the burst up to the cloud.
 		if (Since > Beat)
 		{
 			const double S = Since - Beat;
-			Cloud D;
-			D.A = P3(At.X, At.Y, At.Z + 0.35 * std::max(S - 1.5, 0.0));
-			D.B = C.A;
-			D.Ra = Most * (0.16 + 0.10 * Ease(0.0, 4.0, S)); D.Rb = Round * 0.62;
-			D.Thick = 1.0 * Ease(0.0, 0.8, S) * (1.0 - 0.6 * Ease(3.0, 12.0, S)) * Gone; D.Luck = Luck + 0.61; D.Beads = 1.0;
+			Out.push_back(Roll(P3(At.X, At.Y, At.Z + 0.35 * std::max(S - 1.5, 0.0)), P3(Mid.X, Mid.Y, Mid.Z - 0.18 * Round), Most * (0.16 + 0.10 * Ease(0.0, 4.0, S)), Round * 0.62, 1.0 * Ease(0.0, 0.8, S) * (1.0 - 0.6 * Ease(3.0, 12.0, S)) * Gone, Luck + 0.61, 1.0));
+		}
+	}
+
+	void LayStrike(const P3& At, const P3& Off, const P3& Fore1, double Since, double Charge, double Luck, std::vector<Cloud>& Out, std::vector<Blow>& OutBlows)
+	{
+		if (Since < 0.0 || Since > 60.0) { return; }
+		const double Most = 0.92 * GlobeOf(Charge, std::max(-At.Z, 1.0));
+		// The light: the flash, then the fire in the hole, dimmer and redder as the sea comes in on it.
+		const double Light = std::cbrt(Charge / 136.0) * (78.0 * std::exp(-Since / 0.055) + 13.0 * std::exp(-Since / 0.42));
+		if (Light > 0.05) { OutBlows.push_back({ By(At, Off, 0.8 + 0.22 * Most * Ease(0.0, 0.3, Since)), Light }); }
+		// The gas: out from her side in a third of a second, up through the face, then a torn white mass that hangs and thins there.
+		const double Swells = 1.0 - std::exp(-Since / 0.12), Round = Most * (Swells - 0.22 * Ease(0.7, 2.2, Since) + 0.012 * Since);
+		const double Gone = 1.0 - Ease(8.0, 24.0, Since), Rises = 2.2 * Ease(0.4, 3.0, Since);
+		if (Gone > 0.01)
+		{
+			const P3 Mid = By(At, Off, 0.42 * Round, Rises);
+			Out.push_back(Roll(P3(Mid.X, Mid.Y, Mid.Z - 0.2 * Round), P3(Mid.X, Mid.Y, Mid.Z + 0.2 * Round), 0.66 * Round, 0.72 * Round, 1.8 * Gone, Luck, 0.4));
+			for (int K = 0; K < 7; ++K)
+			{
+				P3 Way = WayOut(Luck, K, 7);
+				// (her side stands in the way of half of them: those are thrown back out along it)
+				const double In = Way.X * Off.X + Way.Y * Off.Y;
+				if (In < 0.15) { Way.X += Off.X * (0.3 - In); Way.Y += Off.Y * (0.3 - In); }
+				const double Goes = 0.78 + 0.62 * Luck01(Luck, 20 + K), Fat = 0.36 + 0.22 * Luck01(Luck, 40 + K);
+				Out.push_back(Roll(By(Mid, Way, 0.40 * Round), By(Mid, Way, Goes * Round), Fat * Round, 0.60 * Fat * Round, 1.5 * Gone, Luck + 0.137 * (K + 1), 0.6));
+			}
+			// (white on the face, driven out over it both ways along her)
+			const double Wide = 5.0 + 15.0 * (1.0 - std::exp(-Since * 1.1));
+			Out.push_back(Roll(By(P3(At.X, At.Y, -0.5), Fore1, Wide, 0.0), By(P3(At.X + Off.X * 3.0, At.Y + Off.Y * 3.0, -0.5), Fore1, -Wide, 0.0), 2.2 + 0.12 * Wide, 2.2 + 0.12 * Wide, 1.3 * Ease(0.05, 0.5, Since) * Gone, Luck + 0.71, 0.8));
+		}
+		// The fingers.
+		for (int K = 0; K < 5 && Since < 1.7; ++K)
+		{
+			P3 Way = WayOut(Luck + 0.5, K, 5);
+			const double In = Way.X * Off.X + Way.Y * Off.Y;
+			if (In < 0.1) { Way.X += Off.X * (0.3 - In); Way.Y += Off.Y * (0.3 - In); }
+			Way.Z = -std::fabs(Way.Z) * 0.8 - 0.1;
+			const double Far = Most * (1.15 + 0.6 * Luck01(Luck, 60 + K)) * (1.0 - std::exp(-Since / 0.10));
+			Out.push_back(Roll(By(At, Way, 0.4 * Far), By(At, Way, Far, 0.4 * Since), 0.17 * Most, 0.09 * Most, 1.0 * (1.0 - Ease(0.12, 0.9, Since)), Luck + 0.29 * (K + 1), 1.0));
+		}
+		// The thrown water comes back: white plunges driven down through the face, each stopped and climbing again.
+		for (int K = 0; K < 5; ++K)
+		{
+			const double S = Since - (1.5 + 0.55 * K + 0.5 * Luck01(Luck, 80 + K));
+			if (S <= 0.0 || S > 9.0) { continue; }
+			const double Down = (5.0 + 5.0 * Luck01(Luck, 90 + K)) * (1.0 - std::exp(-S * 1.5)) * (1.0 - 0.5 * Ease(2.5, 9.0, S));
+			const P3 Top = By(By(P3(At.X, At.Y, -0.6), Off, 2.0 + 11.0 * Luck01(Luck, 100 + K)), Fore1, 26.0 * (Luck01(Luck, 110 + K) - 0.5));
+			Out.push_back(Roll(Top, P3(Top.X, Top.Y, -0.6 - Down), 1.5 + 0.18 * S, 0.8 + 0.12 * S, 1.35 * (1.0 - Ease(3.0, 9.0, S)), Luck + 0.173 * (K + 2), 1.0));
+		}
+		// Out of the hole: air in a torn curtain up her side, and her oil and coal dust, black, hanging and sinking.
+		if (Since > 0.6)
+		{
+			const double S = Since - 0.6, Much = Ease(0.0, 1.4, S) * (1.0 - Ease(34.0, 59.0, S));
+			Out.push_back(Roll(By(At, Off, 0.6), By(P3(At.X, At.Y, -0.6), Off, 1.6), 1.1, 2.0, 1.1 * Much, Luck + 0.43, 1.0));
+			Cloud D = Roll(By(At, Off, 1.0, -0.6), By(By(At, Off, 2.0 + 1.1 * std::min(S, 9.0), -0.5 - 0.42 * std::min(S, 14.0)), Fore1, -0.5 * std::min(S, 12.0)), 1.1 + 0.05 * std::min(S, 20.0), 1.6 + 0.26 * std::min(S, 14.0), 1.05 * Much * (1.0 - 0.6 * Ease(12.0, 40.0, S)), Luck + 0.87, 0.0);
+			D.Dark = 0.9;
 			Out.push_back(D);
 		}
 	}
@@ -501,6 +590,41 @@ namespace SeaUnderFilm
 				auto P = [&](double Rad2, double Off, double Fore) { return P3(X + Fore * Way, Rad2 * std::cos(A + Off), Rad2 * std::sin(A + Off)); };
 				S.Plate(P(0.05, -Wide, -0.05), P(0.235, -Wide * 0.75, -0.06), P(0.235, Wide * 0.75, 0.06), P(0.05, Wide, 0.05));
 			}
+		}
+	}
+
+	void MakeScrap(int Which, std::vector<Corner>& Out)
+	{
+		Out.clear();
+		Shape S{ Out };
+		if (Which == 0)
+		{
+			// A shell plate, its lower half still in red lead, bent across, an edge torn, a frame's stump on its back.
+			const P3 Edge[4][2] = { { P3(-0.62, -0.40, 0.10), P3(-0.55, 0.46, 0.12) }, { P3(-0.20, -0.50, -0.02), P3(-0.14, 0.38, 0.0) }, { P3(0.24, -0.44, 0.02), P3(0.30, 0.50, 0.04) }, { P3(0.66, -0.30, 0.24), P3(0.52, 0.24, 0.20) } };
+			for (int K = 0; K < 3; ++K)
+			{
+				if (K == 0) { S.Ink(0.20, 0.045, 0.030); } else { S.Ink(0.15, 0.16, 0.16); }
+				S.Plate(Edge[K][0], Edge[K + 1][0], Edge[K + 1][1], Edge[K][1]);
+			}
+			S.Ink(0.07, 0.06, 0.055);
+			S.Plate(P3(-0.05, -0.46, 0.0), P3(-0.02, 0.40, 0.02), P3(-0.02, 0.40, 0.17), P3(-0.05, -0.10, 0.19));
+		}
+		else if (Which == 1)
+		{
+			S.Ink(0.10, 0.09, 0.08);
+			S.Turned({ { -0.80, 0.0 }, { -0.80, 0.055 }, { 0.10, 0.055 }, { 0.10, 0.085 }, { 0.16, 0.085 }, { 0.16, 0.055 }, { 0.72, 0.050 }, { 0.78, 0.0 } }, 8);
+		}
+		else
+		{
+			// A hatch board: three planks and their irons.
+			for (int K = 0; K < 3; ++K)
+			{
+				const double Y = -0.36 + 0.25 * K, Tone = 0.8 + 0.2 * K;
+				S.Ink(0.24 * Tone, 0.17 * Tone, 0.10 * Tone);
+				S.Plate(P3(-0.72, Y, 0.0), P3(0.70 - 0.13 * (K % 2), Y, 0.0), P3(0.70 - 0.05 * K, Y + 0.23, 0.0), P3(-0.72, Y + 0.23, 0.0));
+			}
+			S.Ink(0.06, 0.06, 0.06);
+			S.Plate(P3(-0.50, -0.38, 0.02), P3(-0.42, -0.38, 0.02), P3(-0.42, 0.40, 0.02), P3(-0.50, 0.40, 0.02));
 		}
 	}
 

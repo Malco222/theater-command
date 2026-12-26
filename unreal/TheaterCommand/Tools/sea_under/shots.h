@@ -90,7 +90,7 @@ namespace
 				S.Lens = Of("lens", 70.0);
 				return true;
 			}
-			SeaUnderFilm::LayBurst(At, Of("since", 0.22) + T, 280.0, 0.33, S.Clouds, S.Blows);
+			SeaUnderFilm::LayStrike(At, P3(0.0, -1.0, 0.0), P3(1.0, 0.0, 0.0), Of("since", 0.22) + T, 280.0, 0.33, S.Clouds, S.Blows);
 			SeaUnderFilm::LayTrail(P3(At.X - 1.0, At.Y, At.Z), 90.0, 400.0, 15.4, 0.7, S.Clouds);
 			S.Eye = Told("eye", P3(-46.0, -26.0, -19.0));
 			S.Look = Told("look", P3(-4.0, 8.0, -4.0));
@@ -110,8 +110,8 @@ namespace
 			Lengthwise(S, Hunter, 1.0);
 			SeaUnderFilm::LayScrews(Hunter.Place(P3(-54.0, 0.0, -2.8)), 70.0, 9.0, 1.0, 0.2, S.Clouds);
 			// (one going off off her port quarter, one just before it, the rest still on their way down)
-			SeaUnderFilm::LayBurst(Told("at", P3(-15.0, -13.0, -Deep + 2.0)), Of("since", 0.16) + T, 136.0, 0.33, S.Clouds, S.Blows);
-			SeaUnderFilm::LayBurst(P3(-4.0, 24.0, -Deep + 6.0), Of("since", 0.16) + 2.1 + T, 136.0, 0.83, S.Clouds, S.Blows);
+			SeaUnderFilm::LayBurst(Told("at", P3(-15.0, -13.0, -Deep + 2.0)), Of("since", 0.16) + T, 136.0, 0.33, 7, S.Clouds, S.Blows);
+			SeaUnderFilm::LayBurst(P3(-4.0, 24.0, -Deep + 6.0), Of("since", 0.16) + 2.1 + T, 136.0, 0.83, 7, S.Clouds, S.Blows);
 			const double Falls[][5] = { { 6.0, 9.0, -25.0, 20.0, 35.0 }, { 18.0, -5.0, -17.0, 110.0, -20.0 }, { 25.0, 15.0, -9.0, 60.0, 60.0 }, { 31.5, -21.5, -Deep + 3.4, 25.0, 62.0 } };
 			for (const auto& F2 : Falls)
 			{

@@ -112,13 +112,15 @@ struct SeaUnderFns
 		float Rs = (1.333f * C - Co) / (1.333f * C + Co), Rp = (C - 1.333f * Co) / (C + 1.333f * Co);
 		float Turned = Out2 <= 0.0f ? 1.0f : saturate(0.5f * (Rs * Rs + Rp * Rp));
 		// (what is finer than a point of the picture blurs the window's edge)
-		Turned = lerp(Turned, 1.0f - Ease(0.58f, 0.84f, C), 0.45f + 0.4f * saturate(Points * 0.8f));
+		Turned = lerp(Turned, 1.0f - Ease(0.50f, 0.93f, C), 0.72f + 0.2f * saturate(Points * 0.8f));
 		float3 Gone = float3(1.333f * Way.x + (Co - 1.333f * C) * N.x, 1.333f * Way.y + (Co - 1.333f * C) * N.y, 1.333f * Way.z + (Co - 1.333f * C) * N.z);
 		// (the sun over the sea, from its way under it)
 		float3 High = float3(Sun.x * 1.333f, Sun.y * 1.333f, sqrt(max(1.0f - 1.7769f * (1.0f - Sun.z * Sun.z), 0.0025f)));
 		float Near = saturate(Dot(Gone, High));
 		float Blaze = pow(Near, 5.0f) * 0.8f + pow(Near, 60.0f) * 4.0f + pow(Near, 700.0f) * 30.0f;
-		float Sky = Murk.w * (0.46f + 0.54f * Co);
+		// (every swell is a lens: the window is bright where one gathers the light, dull where one spreads it)
+		float Gathers = 0.50f + 1.5f * (A.y + B.y) + 1.1f * min(A.x, 0.6f);
+		float Sky = Murk.w * (0.40f + 0.60f * Co) * Gathers;
 		float3 Through = float3(Sky * (0.80f + 1.05f * Blaze * Sun.w), Sky * (1.0f + Blaze * Sun.w), Sky * (1.0f + 0.86f * Blaze * Sun.w));
 		// (the mirror: the water's own light from below, a little of the net's brightness in it)
 		float Shine = 0.62f + 0.5f * saturate(A.x * 2.0f) + 0.35f * (B.z - 0.5f);
@@ -165,19 +167,21 @@ struct SeaUnderFns
 		float Len = sqrt(L2), Side = Dot(Off, Aim) / Long(Aim);
 		// (past an end the pattern goes on, so that a round end is torn as its middle is)
 		float Along = (Wd * Mid - Da) / Len;
-		float2 At = Two(Along / (R * 3.2f + 0.6f) + C.y, Side / (R * 3.2f + 0.6f) + C.y * 3.7f);
-		float Lod = Level(S * Fine / (R * 3.2f + 0.6f), 256.0f);
+		// (of one size from end to end: a pattern that shrank with the width would lie in rings round a tapering one)
+		float Grain = (A.w + B.w) * 1.6f + 0.6f;
+		float2 At = Two(Along / Grain + C.y, Side / Grain + C.y * 3.7f);
+		float Lod = Level(S * Fine / Grain, 256.0f);
 		float4 N1 = FS_READ_AT(Fuzz, Two(At.x, At.y - Eye.y * 0.03f), Lod);
 		float4 N2 = FS_READ_AT(Fuzz, Two(At.y * 3.1f + 0.5f, At.x * 3.1f - Eye.y * 0.05f), Lod + 1.6f);
 		float Rag = 0.62f * N1.x + 0.38f * N2.x;
 		float Body = exp(-1.6f * D * D);
-		float Much = saturate((Body * 1.55f - (1.0f - Rag) * 1.0f) * 1.9f) * saturate(C.x);
+		float Much = saturate((Body * 1.55f - (1.0f - Rag) * 1.0f) * 2.6f) * saturate(C.x);
 		// (single bubbles at its edge and through it, while they are wider than a point)
 		float4 N3 = FS_READ_AT(Fuzz, Two(At.x * 2.3f + 0.17f, At.y * 2.3f - Eye.y * 0.06f), Lod + 1.2f);
 		float Dots = Ease(0.62f, 0.8f, N3.y) * saturate(Body * 2.6f) * C.w * saturate(C.x * 1.4f);
 		Much = saturate(Much + Dots * (1.0f - Much) * 0.8f);
 		// (lit from over it, and its folds in their own shade)
-		float Lit = clamp(0.62f + 0.42f * Off.z / R + 1.25f * (Rag - 0.55f) + 0.3f * Dots, 0.10f, 1.6f);
+		float Lit = clamp(0.58f + 0.46f * Off.z / R + 1.9f * (Rag - 0.55f) + 0.3f * Dots, 0.08f, 1.6f);
 		return float3(Much, Lit, S);
 	}
 

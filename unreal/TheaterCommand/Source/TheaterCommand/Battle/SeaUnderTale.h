@@ -4,6 +4,7 @@
 #include "Battle/SeaUnderFilm.h"
 
 #include <map>
+#include <string>
 #include <vector>
 
 /**
@@ -26,6 +27,9 @@ namespace SeaUnderFilm
 	/** A torpedo as it is drawn: its middle, the way it heads, bow up, its screws' turn. */
 	struct Fish { int Key = -1; P3 At; double Heading = 0.0, Pitch = 0.0, Turn = 0.0; };
 
+	/** A piece of a ship on its way down: which shape (MakeScrap's), its place, the way it lies, metres across. */
+	struct Scrap { int Which = 0; P3 At; double Heading = 0.0, Pitch = 0.0, Size = 1.0; };
+
 	/** What a frame of the water holds. */
 	struct Stirred
 	{
@@ -33,18 +37,29 @@ namespace SeaUnderFilm
 		std::vector<Blow> Blows;
 		std::vector<Cloud> Clouds;
 		std::vector<Fish> Fishes;
-		void Clear() { Hulls.clear(); Blows.clear(); Clouds.clear(); Fishes.clear(); }
+		std::vector<Scrap> Scraps;
+		std::vector<SeaUnder::Drum> Late; // charges the show has done with and the film has not (Tale::Ripple)
+		void Clear() { Hulls.clear(); Blows.clear(); Clouds.clear(); Fishes.clear(); Scraps.clear(); Late.clear(); }
 	};
 
+	/** The seconds between the torpedoes of a salvo as they are drawn. */
+	inline constexpr double Apart = 1.15;
 	/** Kilograms of a torpedo's warhead, and how deep it runs. */
 	inline constexpr double Warhead = 280.0, RunsAt = 3.6;
 
 	class Tale
 	{
 	public:
+		/** A burst as the film has it: when and where it goes off, its kilograms and what it was; a ship's: her side there. */
+		struct Blast { double T = 0.0; P3 At; double Charge = 0.0, Luck = 0.0; std::string What; bool bShip = false; P3 Off, Fore; double Told = 0.0; bool bNew = true; };
+		/** The most seconds the last charge of a pattern goes off after the show's own moment. */
+		static constexpr double RippleMost = 3.6;
 		void Begin();
 		/** Every frame while the view is on, above the water too: where each torpedo is now. */
 		void Remember(double T, const SeaShow::Show& Show);
+		/** The bursts that go off after From and up to Until, for the shake and the sound (call it after Remember, whose Ripple sets
+		 * when the charges of a pattern go off). */
+		void WentOff(double From, double Until, std::vector<Blast>& Out) const;
 		/** The show's own happenings: a torpedo's start, a hit, a charge's burst, a ship's end. */
 		void Effect(double T, const SeaShow::Fx& E, const SeaShow::Show& Show);
 		/** The water about the eye. Drums: the charges sinking, as SeaUnder::Water has them. In: the window shown (none: null), whose
@@ -61,10 +76,17 @@ namespace SeaUnderFilm
 			P3 Muzzle, At, Way;                         // (At level: the show's; Way of length 1)
 			double Out = 0.0;                           // the way its tube points (degrees)
 			double Speed = 15.0, Ran = 0.0, Luck = 0.0;
+			double Aside = 0.0;                         // metres off the show's own line, once it is well out
+			int Nth = 0;                                // which of its salvo (the show lets all go at once)
 			bool bBoat = false, bGas = true;
 		};
-		static P3 PlaceOf(const Run& R, double T, double* OutHeading, double* OutPitch, double* OutRan);
-		struct Blast { double T = 0.0; P3 At; double Charge = 0.0, Luck = 0.0; };
+		/** Metres it is drawn behind the show's own place: a salvo leaves one by one, and has closed up long before it arrives. */
+		static double Lags(const Run& R);
+		static P3 PlaceOf(const Run& R, double* OutHeading, double* OutPitch, double* OutRan);
+		void LayWreckage(double T, const P3& Eye, double See, Stirred& Out) const;
+		/** The rules let a pattern's charges all burst in one step; a crew lets them go one after another. The film lets them go off
+		 * so: the farthest from the boat first, coming nearer, the nearest last, each sinking a little farther meanwhile. */
+		void Ripple(double T, const SeaShow::Show& Show);
 		std::map<int, Run> Runs;
 		std::map<int, bool> Wakeless;
 		std::vector<Blast> Blasts;
@@ -104,4 +126,18 @@ namespace SeaUnderFilm
 	/** Where the eye is for one of these windows at T; false: over, or nothing left to look at. SunFrom: the sun's bearing (the
 	 * eye below a ship stands so that she is dark against the light). */
 	bool EyeOfAttack(const SeaUnder::Window& W, const SeaShow::Show& Show, const Tale& Water, const std::vector<SeaUnder::Hull>& Others, double SunFrom, double T, SeaUnder::EyePose& Out);
+
+	/**
+	 * November's windows (a pattern, an ahead salvo, a dive, a rise) as the film cuts them, now that this water lets the eye
+	 * stand far enough off to have the whole of her in the picture: the boat under the hunters, the charges tumbling down on
+	 * her deck, the bursts behind her from her beam, and what is left of the water after. When it goes under and comes up, and
+	 * beside whom, is November's director's; the eye never stands farther than HuntOff from her, so what he kept out of the
+	 * murk's reach stays out of the picture. The surface after a window is SeaUnder::EyeOf's.
+	 */
+	inline constexpr double HuntOff = 64.0;
+	bool EyeOfHunt(const SeaUnder::Window& W, const SeaUnder::BoatPose& Boat, const std::vector<SeaUnder::Hull>& Others, double T, SeaUnder::EyePose& Out, int& OutPicture);
+	/** Either kind. OutPicture: which of the window's pictures it is (another number is a cut). */
+	bool EyeOfFilm(const SeaUnder::Window& W, const SeaShow::Show& Show, const Tale& Water, const std::vector<SeaUnder::Hull>& Others, double SunFrom, double T, SeaUnder::EyePose& Out, int& OutPicture);
+	/** The player's own dive (U): slowly round her from off her bow, the whole of her in the picture. */
+	SeaUnder::EyePose EyeRound(const SeaUnder::BoatPose& Boat, const std::vector<SeaUnder::Hull>& Others, double Since, int Hand);
 }
