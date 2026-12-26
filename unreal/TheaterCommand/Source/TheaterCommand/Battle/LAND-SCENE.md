@@ -1479,7 +1479,11 @@ Now the puffs are pieces of the filmed smoke in the ground's own color, with a s
 `Content/Effects/battle-fx-land-dust.json` (its twin: `tools/battle-fx/fx-land-dust.json`), laid over `battle-fx.json` for this
 battle alone; `Battle::RollDust` turns a puff into such a piece and `ReadDust` reads the numbers.
 
-- **No more pieces, and no wider.** As many as before within 3 in 100, over 0.67 to 0.97 of the area they covered.
+- **It lies, whichever way the wind blows.** Its long side goes with the wind over the ground, so in the picture that side only
+  climbs a little where it runs away from the eye (`LayBlast`, the pieces that hug the ground). Turned the wind's way as a
+  fire's smoke is, a low piece was stood on its end by a wind that blew away from the eye and cut off flat where it met the
+  ground: white tongues at a slow truck's wheels, flat fingers behind her.
+- **No more pieces, and no wider.** As many as before within 3 in 100, over 0.68 to 0.98 of the area they covered.
 - **A charge raises more than a column on the march** (`wide_fast`): at full speed each piece is a fifth wider. The sand's folds
   are darker than the sand itself, or a far tank's trail over pale sand is no more than a veil (the tester's Baghdad).
 - **It comes up slowly.** A filmed piece shows its edge from its first frame, where a puff was a haze; so it swells over 0.2 s
@@ -1488,6 +1492,12 @@ battle alone; `Battle::RollDust` turns a puff into such a piece and `ReadDust` r
   met her side (every piece fades only over its last 10 cm before something solid).
 - **Dry ground gives it body, wet ground and woods a veil** (`lean`): with the full body everywhere it hung in a wood like smoke.
 - It thins out by being eaten from its edge, as all filmed smoke does, and lies on the ground it was thrown from.
+- **The low dust a shell's blast drives out** (`Battle::Skirt`; `burst.shock_ring.skirt.film` in the same recipe) is made the same
+  way. It lay as smooth pale discs before the burst's dark column, plainest on snow under a low sun. Its front is billows
+  out of the film's last third, where the smoke is worn soft (`from`), and the dust inside it stays haze (`low_haze` 1): the
+  film's earlier pictures have hard rims and lay on the snow like boulders, or like clam shells when flattened. No piece more and
+  no wider; what hangs on with the burst's cloud stays soft, and ground that sprays (`grounds.*.wet`) keeps its spray. On
+  sand all of it takes the recipe's two duller colors: as it was painted it lay as a yellow line along a barrage's foot in a low sun.
 - In a low sun its sunny side is still over that step's line, as every pale dust is; that is the step's to mend.
 - `Tools/land_dust/run.sh` checks it with both compilers, and that without the recipe every piece is as it was, to the byte. It
   needs the filmed fires (`landfire`), and no new material.
@@ -3974,7 +3984,8 @@ fences, apple trees, a church, under a northern gray sky. `LandCity.cpp` now ask
 * **Dust in a low sun.** M_FireSpread deepens any effects pixel of fire's hue past a saturation of 0.30 to 0.45, and a
   warm low sun lifted tan dust over that line: egg yellow. The line can't go up (a deep flame lands at 0.41 before the
   step). `LandDay::SmokeOf` takes the evening's gold off smoke and dust by how tan the land's own dust is (`Tan`, from
-  `LandScape::GoldAlready`): sand is gold by itself.
+  `LandScape::GoldAlready`): sand is gold by itself. A rosy third of it is left on sand (`Rosy`), or a tank's dust read as gray
+  smoke before the glowing ground (LOOKS8-3).
 * **Snow on coats** lay as one gray satin sheet. `LandClothChip.inl` tears it by the cloth's own mottle: flakes and patches
   on shoulders and backs, wool between them. M_LandCloth and M_LandClothFar are to be made again.
 * **Pink ground** where gray rubble met red clay: `Ground::Unpaint` stores a place's color as a share of its own field's

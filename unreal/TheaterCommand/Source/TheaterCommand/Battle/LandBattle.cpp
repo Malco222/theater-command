@@ -3218,12 +3218,12 @@ bool ALandBattle::Open()
 		Effects->LayOver(TEXT("battle-fx-land-screen.json"));
 		UE_LOG(LogTheater, Log, TEXT("Land battle: smoke screens that roll and trail away down the wind (screenfilm, release 2)"));
 	}
-	// (release 2, on trial "filmdust": the dust behind moving vehicles boils up in billows, bright in the sun and brown in their
-	// folds; it is made of the filmed column too, so only with landfire)
+	// (release 2, on trial "filmdust": the dust behind moving vehicles and at the foot of shell bursts boils up in billows, bright
+	// in the sun and brown in their folds; it is made of the filmed column too, so only with landfire)
 	if (LandParts::OnTrial("filmdust") && LandParts::FilmedFires())
 	{
 		Effects->LayOver(TEXT("battle-fx-land-dust.json"));
-		UE_LOG(LogTheater, Log, TEXT("Land battle: vehicles' dust in billows (filmdust, release 2)"));
+		UE_LOG(LogTheater, Log, TEXT("Land battle: vehicles' and shells' dust in billows (filmdust, release 2)"));
 	}
 	// (release 2, on trial "hotscraps": what flies off a hit: sparks as thin lines, splinters of wood, dark lumps of earth, and
 	// a hit vehicle's first smoke out of the filmed column, where landfire draws that)

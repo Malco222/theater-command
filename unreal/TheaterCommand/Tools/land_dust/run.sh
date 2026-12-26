@@ -1,5 +1,5 @@
 #!/bin/bash
-# The dust behind vehicles in a land battle (release 2, the row filmdust): the cloud test, land_dust_test.cpp says what it
+# The dust behind vehicles and at the foot of shell bursts in a land battle (release 2, the row filmdust): the cloud test, land_dust_test.cpp says what it
 # holds. The effects kit's own code (Effects/TheaterFxCore), no engine, built with g++ and clang++ under the strict flags and
 # -ffp-contract=off (the Mac's Unreal toolchain passes it), run with the game's recipe.
 #

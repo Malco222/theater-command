@@ -100,7 +100,7 @@ namespace
 		return Text;
 	}
 
-	LandDay::Drift DriftOf(double SunUp, double Cover, double Overcast, double Snow = 0.0)
+	LandDay::Drift DriftOf(double SunUp, double Cover, double Overcast, double Snow = 0.0, double Tan = 0.0)
 	{
 		LandDay::Ask A;
 		A.Cover = Cover;
@@ -108,7 +108,7 @@ namespace
 		A.SunZ = std::sin(SunUp * 3.14159265358979323846 / 180.0);
 		A.Snow = Snow;
 		A.bLow = true;
-		return LandDay::SmokeOf(LandDay::LampsOf(A), A.SunZ, Overcast);
+		return LandDay::SmokeOf(LandDay::LampsOf(A), A.SunZ, Overcast, Tan);
 	}
 
 	void CheckDays()
@@ -145,6 +145,11 @@ namespace
 			Said("a winter's %.2f, an autumn rain's %.2f, a summer deck's %.2f of a fair day's", Winter.Light[1], Rain.Light[1], Noon.Light[1]));
 		Check("the last sun turns it gold, over snow half as much", Late.Light[0] > 1.1 * Late.Light[1] && Late.Light[2] < 0.85 * Late.Light[1] && LateSnow.Light[2] / LateSnow.Light[1] > Late.Light[2] / Late.Light[1] && Late.Sun == 1.0,
 			Said("%.2f %.2f %.2f", Late.Light[0], Late.Light[1], Late.Light[2]));
+		// (the desert's dust: with all of the gold it is taken for fire and turned yellow, with none it is gray before the sand)
+		const LandDay::Drift Sand = DriftOf(8.0, 0.15, 0.0, 0.0, 1.0), SandNoon = DriftOf(45.0, 0.15, 0.0, 0.0, 1.0);
+		const double Redder = Sand.Light[0] / Sand.Light[1], Yellower = Sand.Light[1] / Sand.Light[2];
+		Check("over sand it is redder and hardly less blue, and at noon as painted", Redder > 1.05 && Redder < 1.12 && Yellower > 1.0 && Yellower < 1.05 && SandNoon.Light[0] == 1.0 && SandNoon.Light[2] == 1.0,
+			Said("%.2f %.2f %.2f", Sand.Light[0], Sand.Light[1], Sand.Light[2]));
 	}
 
 	struct Shot
