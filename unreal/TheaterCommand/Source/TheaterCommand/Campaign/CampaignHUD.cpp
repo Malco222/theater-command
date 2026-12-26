@@ -16908,7 +16908,10 @@ namespace
 						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8.0f, 0.0f, 0.0f, 0.0f)[KeyCap(TEXT("ENTER"), LitInk)]
 					]);
 			}
-			return Aimed(FName(*(TEXT("act:") + Button.Act)), OfficeButton(*Button.Label, Button.bDanger ? Alarm : BrightBrass, Button.bOk, Button.Tip, [this, Act = Button.Act]() { if (Controller.IsValid()) { Controller->PressPage(Act); } }));
+			// (26 December 2026, the tester who breaks things on purpose.) A doubled click does what one click does: the page is
+			// laid anew under the hand, and the second click ended the next country's trade agreement, sent the next agent home,
+			// or said YES, LAY THEM DOWN where LAY DOWN YOUR ARMS had just stood.
+			return Aimed(FName(*(TEXT("act:") + Button.Act)), OfficeButton(*Button.Label, Button.bDanger ? Alarm : BrightBrass, Button.bOk, Button.Tip, [this, Act = Button.Act, bRed = Button.bDanger]() { if (Controller.IsValid() && !Controller->IsDoubledPress(Act, bRed)) { Controller->PressPage(Act); } }));
 		}
 
 		/** A row of buttons that wraps onto the next line when there are many. */

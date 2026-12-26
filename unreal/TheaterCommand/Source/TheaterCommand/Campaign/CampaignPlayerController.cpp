@@ -5243,9 +5243,17 @@ void ACampaignPlayerController::OrderOnBuildBoard(const FString& Act)
 	{
 		return;
 	}
+	// (26 December 2026, the tester who breaks things on purpose.) The card he orders leaves the board and the next one slides
+	// under his hand: a doubled click on TOWN HALL paid for a field strip as well, and the note named only the strip.
+	if (IsDoubledPress(Act, true))
+	{
+		return;
+	}
+	PressedLast = Act;
 	if (!Act.StartsWith(TEXT("civic:")))
 	{
 		OrderHere(Act); // (the arsenal's works, in the town picked: the arsenal's own press)
+		PressedAt = FPlatformTime::Seconds();
 		return;
 	}
 	FString Note;
@@ -5259,6 +5267,12 @@ void ACampaignPlayerController::OrderOnBuildBoard(const FString& Act)
 	}
 	RefreshRegionPanel(Where);
 	Notify(Note.IsEmpty() ? FString(TEXT("That cannot be built now.")) : Note, 5.0);
+	PressedAt = FPlatformTime::Seconds();
+}
+
+bool ACampaignPlayerController::IsDoubledPress(const FString& Act, bool bRed) const
+{
+	return !bScripted && Act != PressedLast && FPlatformTime::Seconds() - PressedAt < (bRed ? 0.5 : 0.3);
 }
 
 namespace
@@ -5713,6 +5727,8 @@ void ACampaignPlayerController::OpenPage(const FString& Id)
 	Page.Revision = Revision;
 	Page.Place = EPagePlace::Top; // (the same page opened again in the same month stands where it was: KeepPagePlace)
 	bPageOpen = Page.bValid;
+	PressedLast = Id;
+	PressedAt = FPlatformTime::Seconds(); // (IsDoubledPress: a doubled click on a row of the list or a door on the map presses nothing on the page it opens)
 	PageTrail.Reset(); // (release 2, tc.UI.Ease: a page opened from outside its rooms begins a new way back)
 	TownFromHomeRegion = INDEX_NONE;
 	if (Id == TEXT("home"))
@@ -5887,6 +5903,8 @@ void ACampaignPlayerController::PressPage(const FString& Action)
 	{
 		return;
 	}
+	PressedLast = Action;
+	PressedAt = FPlatformTime::Seconds();
 	if (Action.StartsWith(TEXT("table:")))
 	{
 		OpenPage(Action); // (war table hook: ASK AN ALLY TO JOIN on a row of the attacks worth making)
@@ -6099,6 +6117,7 @@ void ACampaignPlayerController::PressPage(const FString& Action)
 
 void ACampaignPlayerController::AfterPress(const FString& Action, bool bOk, const FString& Note, const FString& Next, const TArray<FSortie>& Sorties, const FActExtras& Extras)
 {
+	PressedAt = FPlatformTime::Seconds(); // (counted from the answer: a slow one holds the second click back until it is in)
 	FCampaignSession* Session = GetSession();
 	if (!Session)
 	{
