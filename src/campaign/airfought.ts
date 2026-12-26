@@ -229,7 +229,8 @@ export function staffHow(me: 'att' | 'def', staff: { chance?: number; fired?: bo
 /**
  * The air battle's after card, in the UI director's words (2026-11-17 18:45Z and 18:50Z): the staff's line when he
  * handed it over, whose bombers dropped, one bill (the one the campaign books, his own side first), and, handed over
- * partway, the part of it that came before the press. A kind at 0 is left out; a side that lost nothing lost none.
+ * partway, the part of it that came before the press. A kind at 0 is left out; a side that lost nothing lost "no
+ * aircraft": under "One destroyer of the 2nd Fleet is sunk at anchor" the Italians "lost none" (26 December 2026).
  * 'bill' null leaves the bill out (the battle itself does not know it when the staff settle the rest).
  */
 export function afterWords(w: {
@@ -257,7 +258,7 @@ export function afterWords(w: {
     ...(w.staff ? [staffLine({ place: w.place, sky: w.sky, how: w.how ?? 'rest' })] : []),
     ...(w.bombers > 0 ? [bombersLine(w)] : []),
     ...(w.kept ?? []),
-    ...(w.bill ? [`The ${w.sky ? `fight for the sky over ${placeName(w.place)}` : 'raid'} cost you ${what(w.bill, w.me) || 'nothing'}, and the ${them} lost ${what(w.bill, foe) || 'none'}.`] : []),
+    ...(w.bill ? [`The ${w.sky ? `fight for the sky over ${placeName(w.place)}` : 'raid'} cost you ${what(w.bill, w.me) || 'no aircraft'}, and the ${them} lost ${what(w.bill, foe) || (what(w.bill, w.me) ? 'no aircraft' : 'none')}.`] : []),
     // Two kinds of his own already carry an 'and', so a comma sets the enemy's part apart.
     // Nothing down on either side yet: the sea card's form (the UI director, air review 2).
     ...(w.before ? [mine0 === 'none' && !theirs0 ? 'Before you handed it to the staff, no aircraft had fallen on either side.'

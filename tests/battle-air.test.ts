@@ -395,7 +395,7 @@ describe('handed to the staff (the design director, log b368): the rules\' own d
         const bill = card.lines.find((l) => / cost you /.test(l))!;
         expect(bill).toBeTruthy();
         const myPart = bill.split(', and the ')[0], f = rep.att.reduce((t, x) => t + x.lostFtr, 0), k = rep.att.reduce((t, x) => t + x.lostBmr, 0);
-        if (mine === 0) expect(myPart).toContain('cost you nothing');
+        if (mine === 0) expect(myPart).toContain('cost you no aircraft');
         if (f) expect(myPart).toContain(`${f} fighter`);
         if (k) expect(myPart).toContain(`${k} bomber`);
         expect(card.lines[card.lines.length - 1]).toMatch(/^Before you handed it to the staff, you had lost /);

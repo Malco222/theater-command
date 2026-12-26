@@ -4338,6 +4338,9 @@ with what they send (nothing of it is in any recording today, so every golden st
    Off (-TheaterAirNoShipStruck): the show as it was, to the byte. On for a run: -TheaterAirShipStruck. The log: "Ships are struck as
    the bombs land" as the battle opens.
    Not in it: along the deck the stage's burst stands where its own draw puts it (`AAirStage::Hit`), up to 100 m from the bomb.
+   (26 December 2026, a repair without a row: a crew sent to dive flies out of it like a dive bomber whatever she is built as,
+   Show::Fit: five g, 300 m, 90 degrees. British carrier dive bombers of 1941 on, Swordfish and Barracuda, kept a level
+   bomber's two g and went 1,400 to 1,900 m under the sea before they came up; now they level off at about 335 m.)
    Tests: air_ship_struck_test, over the recorded sea battles as the scene plays them, the row off and on, with more hits than
    bombers and with none.
    Look for: at Midway, bombs falling, the first a tall splash beside Kaga, then a burst on her deck as the next comes down; Tone and Haruna the
