@@ -37,7 +37,7 @@ import { OPEN, RIVALS, afterDeclaring, opsOf, characterOf, coastRules, coastWatc
 import { SECONDFRONT, planOn, secondFrontOn } from './secondfront';
 import { hitBackWatch } from './hitback';
 import { COLONYHELP, colonyHelpOn, colonyHelpWatch, forgetSent, frontsOf, groundAbout, keptCorps, markSent, spareFor, type Plea } from './colonyhelp';
-import { SIDEWAR, SIDE_FIRST, sideArmies, sideWarWatch, spareIn, type SideArmy } from './sidewar';
+import { SIDEWAR, SIDE_FIRST, homeFaces, sideArmies, sideWarWatch, spareIn, type SideArmy } from './sidewar';
 import { STRENGTH, followUp } from './ashore';
 import { OWN, choosesOwn, stagesFor } from './ownwars';
 import { HOP_AIMS, firstOnRun, hopAims, hopShores, laneOn, pacificGround } from './pacific';
@@ -861,7 +861,11 @@ function sideMonth(g: Game, nat: string, a: SideArmy): void {
  */
 function comeHome(g: Game, nat: string, a: SideArmy): Corps[] {
   const S = SIDEWAR;
-  if (!fronts(g, nat, { skip: (r) => aside(g, r, nat) }).some((f) => f.ratio < S.need && f.enemies.some((e) => g.nations[e]?.alive))) return [];
+  // (A front the army at home stands on by land: against an enemy whose ground touches the capital's piece. As first built
+  // America's front in the Philippines fetched six tank corps from Cornwall to Norfolk within four months of one war,
+  // while its ships carried others from Philadelphia to Cornwall. 26 December 2026.)
+  const home = homeFaces(g, nat);
+  if (!home.size || !fronts(g, nat, { skip: (r) => aside(g, r, nat) }).some((f) => f.ratio < S.need && f.enemies.some((e) => home.has(e) && g.nations[e]?.alive))) return [];
   let spare = spareIn(g, nat, eyeOf(g, nat), new Set([...a.ground].filter((id) => allied(g, nat, ctl(g, g.regions[id])))));
   const havens = g.regions.filter((r) => r.owner === nat && !r.overseas && r.port && r.ctrl === nat && !a.ground.has(r.id));
   if (spare <= 0 || !havens.length) return [];
