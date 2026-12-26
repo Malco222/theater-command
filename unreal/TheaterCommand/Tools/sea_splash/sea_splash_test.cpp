@@ -450,6 +450,48 @@ namespace
 		Check("water aboard: its foot is lost in its own white, never a line ruled over her deck", bSoft && Frames > 0);
 	}
 
+	/** The spray round the stream of a hose that plays on a fire (HoseWater), told every frame as the scene tells it: the kit's own
+	 * clock is a frame behind. */
+	void CheckHose(const FxLamps::JsonRecipe& Recipe)
+	{
+		Battle On;
+		Begin(On, Recipe, true);
+		On.SetFilmFling(true);
+		// (off her starboard side as she runs along X at 14 metres a second)
+		const Vec Goes(0.0, 14.0, 4.0), Down(0.0, 0.0, -9.81);
+		constexpr double Lasts = 2.0 * 4.0 / 9.81, High = 9.0, Shut = 4.0;
+		const Battle::View Eye = Looking(Vec(30.0, -20.0, 14.0), Vec(30.0, 8.0, 9.0));
+		int Most = 0, Stray = 0, Bare = 0, Seen = 0, Early = 0;
+		for (int Frame = 0; Frame * Step < 9.0; ++Frame)
+		{
+			const double Now = Frame * Step;
+			if (Now < Shut) On.HoseWater(Now - Step, 7, Now, Vec(14.0 * Now, 0.0, High), Goes, Down, Lasts, 1.0, 20.0);
+			const int Puffs = On.Draw(Now, Eye);
+			Most = std::max(Most, Puffs);
+			Early += Frame == 0 ? Puffs : 0;
+			bool Has[8] = {};
+			const size_t Each = static_cast<size_t>(On.PerPuff());
+			for (size_t I = 0; I < static_cast<size_t>(Puffs); ++I)
+			{
+				Vec Middle;
+				for (size_t K = 0; K < Each; ++K)
+				{
+					const auto& P = On.Points()[I * Each + K];
+					Middle = Middle + Vec(P.X, P.Y, P.Z) * (1.0 / static_cast<double>(Each));
+				}
+				if (Middle.Y < 0.5 || Middle.Y >= 8.5 || Now > Shut) continue;
+				// (as those on her deck see it, on its way: over the place where it is by now)
+				const double T = Middle.Y / Goes.Y, Off = std::hypot(Middle.X - 14.0 * Now, Middle.Z - (High + Goes.Z * T + 0.5 * Down.Z * T * T));
+				++Seen;
+				Stray += Off > 0.25 + 0.10 * Middle.Y ? 1 : 0;
+				Has[static_cast<int>(Middle.Y - 0.5)] = true;
+			}
+			for (const bool bHas : Has) Bare += Frame > 1 && Now < Shut && !bHas ? 1 : 0;
+		}
+		Check("a hose: its spray keeps to the stream as she carries it along, and to the whole of it", Seen > 1000 && Stray == 0 && Bare == 0, Said("%.0f astray, %.0f bare", Stray, Bare));
+		Check("a hose: nothing of it before it is known how fast she goes, few pieces, and gone when it is shut", Early == 0 && Most > 40 && Most < 260 && On.Draw(9.0, Eye) == 0, Said("at the most %.0f pieces, %.0f at first", Most, Early));
+	}
+
 	/** The sheet off one side of a ship's bow (BowSpray, the row seaspray): when each piece of it is born and how high it gets. */
 	void CheckBow(const FxLamps::JsonRecipe& Recipe)
 	{
@@ -821,6 +863,7 @@ int main(int Count, char** Words)
 	}
 	CheckSalvo(Recipe);
 	CheckAboard(Recipe);
+	CheckHose(Recipe);
 	CheckSide(Recipe);
 	CheckBow(Recipe);
 	CheckBeside(Recipe);

@@ -217,11 +217,17 @@ namespace ShipCrew
 		bool bScenes = false; // (Man::bScenes)
 	};
 
+	/** Where the mouth of a nozzle is on a man who plays a hose (Move::Hose), of the middle size: metres ahead of him, to his right
+	 * and over the deck; and how steeply it points up, a metre along for each. */
+	constexpr double NozzleAhead = 0.90, NozzleRight = 0.13, NozzleOver = 1.24, NozzleRise = 0.27;
 	/** A hose run out: from where it is screwed on, by the men who hold it, to its nozzle, and the water from there. */
 	struct Hose
 	{
 		std::vector<Place> Line;
+		std::vector<double> Held; // how high over the deck under his feet a man holds each, 0 where it lies on her: as she leans he
+		                          // still stands nearly upright, and it goes with him (Upright)
 		Place Nozzle, Onto;
+		double NozzleHeld = 0.0;
 		double Water = 0.0;  // 0 to 1
 	};
 	/** A rope over the side: from the rail down to the water (Hangs). */
@@ -424,6 +430,8 @@ namespace ShipCrew
 	/** The way up a man's body stands, in her own frame, when the world's vertical there is Up: he keeps his feet on the deck
 	 * and his head over them as she leans, as far as his ankles go. A man lying down lies on the deck. */
 	Place Upright(const Man& Of, const Place& Up);
+	/** What a man on his feet holds so high over the deck at P, in her frame: there it is as she leans (Upright). */
+	Place Carried(const Place& P, double Over, const Place& Up);
 
 	/** A piece of water in the air: a thread of a stream, a lump it has broken into, a drop. */
 	struct Jet
@@ -432,7 +440,18 @@ namespace ShipCrew
 		double Thick = 0.01; // from its middle
 		Place Goes;          // metres a second
 	};
+	/** How a hose's water flies, in her own frame: out of the nozzle by Goes, metres a second, falling by Falls, metres a second
+	 * each second, and down after Lasts seconds. */
+	struct Flight
+	{
+		Place From, Goes;
+		double Falls = 9.81, Lasts = 1.0;
+		Place At(double T) const { return { From.X + Goes.X * T, From.Y + Goes.Y * T, From.Z + (Goes.Z - 0.5 * Falls * T) * T }; }
+		Place Way(double T) const { return { Goes.X, Goes.Y, Goes.Z - Falls * T }; }
+	};
+	Flight FlightOf(const Hose& From);
 	/** The water from a hose's nozzle at a moment, in her own frame: whole for a third of its way, then threads that part, then
-	 * lumps, and what is thrown up where it lands. No piece thinner than Least. Adds to Out. */
-	void Stream(const Hose& From, double Clock, double Least, std::vector<Jet>& Out);
+	 * lumps, and what is thrown up where it lands. No piece thinner than Least. bFilmed: the scene's effects kit lays the spray
+	 * about it and what it does where it lands (TheaterFx::Battle::HoseWater), and only its bright heart is here. Adds to Out. */
+	void Stream(const Hose& From, double Clock, double Least, std::vector<Jet>& Out, bool bFilmed = false);
 }

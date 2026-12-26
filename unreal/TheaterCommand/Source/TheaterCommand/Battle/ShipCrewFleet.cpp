@@ -388,9 +388,10 @@ namespace ShipCrew
 				if (One.State == Man::Is::Dead || One.State == Man::Is::Away || One.State == Man::Is::OnRope || One.State == Man::Is::OnSide) continue;
 				Foreseen F;
 				F.Feet = MineOf(One, Her.How, F.Facing);
-				const bool bLow = One.Now == Move::SitDeck, bSits = One.Now == Move::Sit;
+				F.Feet = Tucked(One, F.Feet, F.Facing);
+				const bool bLow = One.Now == Move::SitDeck, bSits = One.Now == Move::Sit, bHunches = One.Now == Move::Hunch;
 				F.bDucks = One.State == Man::Is::Down;
-				F.High = static_cast<float>(One.Tall * (bLow ? 0.80f : bSits || F.bDucks ? 1.16f : 1.64f));
+				F.High = static_cast<float>(One.Tall * (bLow ? 0.80f : bHunches ? 1.46f : bSits || F.bDucks ? 1.16f : 1.64f));
 				F.Whose = static_cast<int>(M);
 				F.Gun = One.Post >= 0 ? Her.Her->Posts[static_cast<size_t>(One.Post)].Gun : 0;
 				F.bLadder = One.bLadder;
@@ -732,11 +733,33 @@ namespace ShipCrew
 			R.Thick = Thick;
 			Into.push_back(R);
 		};
-		for (const Hose& H : Her.Men.Hoses())
+		const Place Up = Her.How.Rest.Vertical();
+		int Which = 0;
+		for (const Hose& Laid : Her.Men.Hoses())
 		{
+			// (as she leans the men stand nearly upright, and what they hold is where their hands are)
+			Hose H = Laid;
+			for (size_t K = 0; K < H.Line.size() && K < H.Held.size(); ++K) H.Line[K] = Carried(H.Line[K], H.Held[K], Up);
+			H.Nozzle = Carried(H.Nozzle, H.NozzleHeld, Up);
 			for (size_t K = 0; K + 1 < H.Line.size(); ++K) Lay(Out.Hoses, H.Line[K], H.Line[K + 1], 0.04);
+			const bool bFilmed = bFilmWater && Her.Off < SpoutsTo;
+			if (bFilmed && H.Water > 0.02)
+			{
+				const Flight F = FlightOf(H);
+				const Frame& On = Her.How.Under(F.From.X);
+				Spout S;
+				S.Id = Her.Id * 8 + Which;
+				S.At = On.Point(F.From);
+				S.Goes = On.Way(F.Goes);
+				S.Falls = On.Way({ 0.0, 0.0, -F.Falls });
+				S.Lasts = F.Lasts;
+				S.Flow = H.Water;
+				S.Off = Her.Off;
+				Out.Spouts.push_back(S);
+			}
+			++Which;
 			Wet.clear();
-			Stream(H, Clock, Least, Wet);
+			Stream(H, Clock, Least, Wet, bFilmed);
 			for (const Jet& J : Wet)
 			{
 				Lay(Out.Water, J.From, J.To, J.Thick);
@@ -747,7 +770,6 @@ namespace ShipCrew
 				R.WasTo = Her.Was.Under(J.From.X).Point(Plus(J.To, J.Goes, Before - Clock));
 			}
 		}
-		const Place Up = Her.How.Rest.Vertical();
 		for (const Rope& R : Her.Men.Ropes())
 		{
 			const Place D = Hangs(Up, R.Side);
@@ -828,6 +850,7 @@ namespace ShipCrew
 		for (Picture::Row& Row : Out.Rows) Row.Men.clear();
 		Out.Rows.clear();
 		Out.Hoses.clear();
+		Out.Spouts.clear();
 		Out.Ropes.clear();
 		Out.Water.clear();
 		Out.Ladders.clear();

@@ -620,6 +620,14 @@ namespace TheaterFx
 		 * seconds from now it breaks at At, a point on her deck, and splashes up Top metres, going on with her by Goes (metres
 		 * a second). False, and nothing drawn, without the fling's film (SetFilmFling). */
 		bool WaterAboard(double Now, const Vec& At, const Vec& Goes, double After, double Top);
+		/** The water of a hose that plays on a fire (Battle/ShipCrewFleet, Spout), every frame while it runs: its mouth at Mouth at
+		 * the time When by this kit's clock (a frame off Now, or none), the water leaving it by Goes, as those who hold it see it,
+		 * and falling by Down (metres a second, and a second each second), landing after Lasts seconds; Flow 0 to 1, how far it is
+		 * open; Off, metres from the eye. The scene draws the stream's bright heart itself; this is the rest of it: the spray that
+		 * widens round it, drops that part from it, the splash where it lands and the steam that boils up there. Id: any number that
+		 * stays the same for that hose. After a cut it is in the air whole from the second frame on, once it is known how fast the
+		 * ship carries it along. */
+		void HoseWater(double Now, int Id, double When, const Vec& Mouth, const Vec& Goes, const Vec& Down, double Lasts, double Flow, double Off);
 		/** A gun firing, its muzzle at At, pointing along Facing. Gun is a muzzle row ("tank_gun", "mg", "howitzer").
 		 * Ground (a grounds row) is what its blast throws up: on sand a tank or field gun's shot raises a veil of dust
 		 * in front of it that hides the gun and its line of sight for a second or two, then lingers. */
@@ -2742,6 +2750,15 @@ namespace TheaterFx
 		bool JoinBurn(double Now, const Vec& At, double Across, double Seconds, int Id); // (fire.join: a fire lit by one already burning joins it; true when it did)
 		void Burning(double Now, const Vec& At, double Across, double Seconds, int Id, bool bOnShip, bool bVent); // (Burn and Vent: a burning thing, joined or not)
 		int OwnColumn(double Now, const Source& Fire, bool bLand = false); // (a big fire's own column: started, or this fire joined to one standing near; that column's Id, or -1 for none)
+		/** A hose that plays (HoseWater): where its mouth was last told to be and when, and when its next pieces are due. */
+		struct Playing
+		{
+			Vec Mouth;
+			double When = -1e9, Veil = 0.0, Drop = 0.0, Splash = 0.0, Steam = 0.0;
+			uint64_t Count = 0;
+			bool bLaid = false;
+		};
+		std::map<int, Playing> Hoses;
 		SteamRow SteamRowOf(const std::string& Kind) const; // (the row, every dial held to a sane span)
 		CookRow CookRowOf() const;
 		void SteamRag(double T, const Vec& At, const Vec& Way, double Reach, double Across, double Push, const SteamRow& R, Dice& D); // (one rag of steam, born at T: Push 1 at full pressure, down to the row's least)

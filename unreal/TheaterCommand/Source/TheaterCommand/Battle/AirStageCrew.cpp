@@ -2,6 +2,7 @@
 
 #include "Battle/ShipCrew.h"
 #include "Battle/ShipFineMesh.h"
+#include "Effects/BattleEffects.h"
 
 #include "Camera/PlayerCameraManager.h"
 #include "Components/ActorComponent.h"
@@ -453,6 +454,7 @@ void AAirStage::ShowCrews(double Now)
 	Eye.Wide = FMath::Atan(Half * FMath::Sqrt(1.0 + FMath::Square(High / Across))) + 0.05;
 	ShipCrew::Fleet& Men = Crews->Men();
 	const double CrewTime = CrewClock(Now);
+	Men.bFilmWater = Effects && Effects->IsReady() && Effects->HasFilmFling();
 	Men.Begin(CrewTime, Eye);
 	for (TPair<int32, FShip>& Pair : Ships)
 	{
@@ -532,4 +534,15 @@ void AAirStage::ShowCrews(double Now)
 		Men.Lies(Id, How);
 	}
 	Crews->Draw();
+	if (!Men.bFilmWater)
+	{
+		return;
+	}
+	// (the hoses' spray and steam are the kit's, on its own clock, which is the scene's; what the men draw is the stream's heart)
+	for (const ShipCrew::Spout& Hose : Crews->Spouts())
+	{
+		const auto World = [&Stage, U](const ShipCrew::Place& Way) { return Stage.TransformVectorNoScale(FVector(Way.X, Way.Y, Way.Z) * U); };
+		Effects->HoseWater(Hose.Id, Now, Stage.TransformPosition(FVector(Hose.At.X, Hose.At.Y, Hose.At.Z) * U), World(Hose.Goes), World(Hose.Falls),
+			static_cast<float>(Hose.Lasts), static_cast<float>(Hose.Flow), static_cast<float>(Hose.Off));
+	}
 }

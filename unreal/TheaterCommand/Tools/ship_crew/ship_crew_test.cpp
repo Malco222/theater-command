@@ -381,6 +381,57 @@ namespace
 	}
 }
 
+namespace
+{
+	/** The brass a man at a hose holds is where Hose has its nozzle (ShipCrewCore's Nozzle numbers), on every navy's man in every
+	 * pose of his: the water starts at its mouth and leaves it the way it points. */
+	void Nozzles(const std::string& Men)
+	{
+		for (const char* Navy : { "USA", "UK", "JAP", "GER", "ITA", "SOV" })
+		{
+			LandMen::Soldier Man;
+			Body His;
+			std::string Error;
+			const bool bMade = Man.Load(Text(Men + "soldier_" + Navy + "_sailor.json"), Error) && His.Make(Man, Text(Men + "sailor_helmets.json"), HelmetOf(Navy), Error);
+			Hold(bMade, Navy, "no body: " + Error);
+			if (!bMade) continue;
+			const Shape& Of = His.Of(Size::Near);
+			for (int K = 0; K < PosesOf(Move::Hose); ++K)
+			{
+				const float* At = &His.At(Size::Near)[static_cast<size_t>((FirstPose(Move::Hose) + K) * Of.Points * 3)];
+				double Least = 9.0, Most = -9.0;
+				for (int I = 0; I < Of.Points; ++I)
+				{
+					if (Of.Of[I] != Part::Held || Of.Paint[I] != HeldPaint) continue;
+					Least = std::min(Least, static_cast<double>(At[I * 3]));
+					Most = std::max(Most, static_cast<double>(At[I * 3]));
+				}
+				// (the middle of its points within three centimetres of an end)
+				auto End = [&](double X)
+				{
+					Place Sum;
+					int Many = 0;
+					for (int I = 0; I < Of.Points; ++I)
+					{
+						if (Of.Of[I] != Part::Held || Of.Paint[I] != HeldPaint || std::fabs(At[I * 3] - X) > 0.03) continue;
+						Sum.X += At[I * 3];
+						Sum.Y += At[I * 3 + 1];
+						Sum.Z += At[I * 3 + 2];
+						++Many;
+					}
+					const double By = 1.0 / std::max(1, Many);
+					return Place { Sum.X * By, Sum.Y * By, Sum.Z * By };
+				};
+				const Place Tip = End(Most), Foot = End(Least);
+				const std::string Where = "the nozzle in pose " + std::to_string(K);
+				Hold(std::fabs(Tip.X - NozzleAhead) < 0.03 && std::fabs(Tip.Y - NozzleRight) < 0.03 && std::fabs(Tip.Z - NozzleOver) < 0.03, Navy,
+					Where + " ends at " + std::to_string(Tip.X) + " " + std::to_string(Tip.Y) + " " + std::to_string(Tip.Z));
+				Hold(std::fabs((Tip.Z - Foot.Z) / (Tip.X - Foot.X) - NozzleRise) < 0.08, Navy, Where + " rises by " + std::to_string((Tip.Z - Foot.Z) / (Tip.X - Foot.X)));
+			}
+		}
+	}
+}
+
 int main(int Argc, char** Argv)
 {
 	if (Argc < 2) return 2;
@@ -400,6 +451,7 @@ int main(int Argc, char** Argv)
 		std::string Error;
 		const std::string Men = Folder + "/../../Soldiers/";
 		Hold(Ducker.Make(Text(Men + "soldier_USA_sailor.json"), Text(Men + "sailor_helmets.json"), Error), "a sailor", "no body: " + Error);
+		Nozzles(Men);
 	}
 	double Worst = 0.0, All = 0.0;
 	long Steps = 0;

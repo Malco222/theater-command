@@ -730,6 +730,7 @@ namespace TheaterFx
 
 	void Battle::Clear()
 	{
+		Hoses.clear();
 		FoamLeft.clear();
 		Bits.clear();
 		Marks.clear();
@@ -18887,6 +18888,125 @@ namespace TheaterFx
 		B.Alpha = D.U(0.8, 1.0);
 		Bits.push_back(B);
 		return true;
+	}
+
+	void Battle::HoseWater(double Now, int Id, double When, const Vec& Mouth, const Vec& Goes, const Vec& Down, double Lasts, double Flow, double Off)
+	{
+		if (!IsAPlace(Mouth) || !IsAPlace(Goes) || !IsAPlace(Down) || !(Lasts > 0.05) || !(Flow > 0.02) || !(Now == Now) || !(When == When)) return;
+		const double Long = std::min(Lasts, 3.0), Open = Clamp01(Flow), Speed = Goes.Length();
+		Playing& P = Hoses[Id];
+		const double Since = When - P.When;
+		const Vec Was = P.Mouth;
+		P.Mouth = Mouth;
+		P.When = When;
+		// (not told for a while, or the clock was set back: a cut, or a hose just opened. What carries the men who hold it is known
+		// a frame later)
+		if (Since < 0.0 || Since > 0.3)
+		{
+			P.bLaid = false;
+			return;
+		}
+		if (Since < 1e-4) return;
+		const Vec Carry = (Mouth - Was) * (1.0 / Since);
+		const Vec AtIn = Mouth - Carry * std::clamp(When - Now, -0.3, 0.3); // (where it is at this kit's own clock, a frame off the scene's)
+		if (!P.bLaid || Now < P.Veil - 0.5 || Now > P.Veil + 1.0)
+		{
+			P.Veil = P.Drop = Now - Long;
+			P.Splash = Now - 0.8;
+			P.Steam = Now - 1.7;
+			P.bLaid = true;
+		}
+		const Rgb White = Rgb::FromPicture(232, 238, 242);
+		const Vec Side = Goes.Cross(ZUp).Unit(Vec(1.0, 0.0, 0.0)), Over = Side.Cross(Goes).Unit(ZUp);
+		// (farther from the eye fewer and larger pieces do)
+		const double Thin = std::clamp(Off / 45.0, 1.0, 4.0), Wider = std::sqrt(Thin);
+		const Vec Lands = AtIn + Goes * Long + Down * (0.5 * Long * Long);
+		auto Flies = [&](double Born, double Spread, Dice& D)
+		{
+			// Thrown out of the mouth where that was then, a little beside the stream's own way.
+			Bit B;
+			const double Turn = D.U(0.0, 2.0 * Pi), Apart = Spread * std::sqrt(D.U()) * Speed;
+			B.Born = Born;
+			B.From = AtIn - Carry * (Now - Born);
+			B.Vel = Goes * D.U(0.96, 1.02) + Side * (Apart * std::cos(Turn)) + Over * (Apart * std::sin(Turn)) + Carry;
+			B.Gravity = -Down.Z;
+			B.Col = B.Col2 = White * D.U(0.94, 1.0);
+			B.LitOver = 1.0;
+			return B;
+		};
+		// Long torn shreds of white water that widen the farther they have come. Each is seen for a part of the way only and
+		// lies along the stream there; one flight long it would stand across the arc at both its ends.
+		constexpr double PartOf = 0.34;
+		for (; P.Veil <= Now; P.Veil += 0.0055 * Thin)
+		{
+			Dice D(++P.Count * 104729ull ^ static_cast<uint64_t>(static_cast<uint32_t>(Id)) * 2654435761ull);
+			Bit B = Flies(P.Veil, 0.018, D);
+			const double Part = PartOf * Long * D.U(0.8, 1.2), Flown = Long * D.U(0.0, 1.0 - 0.7 * PartOf), Seen = Flown + 0.5 * Part, Share = Seen / Long;
+			// (it left the mouth Flown seconds before it is first seen)
+			B.From = B.From + (B.Vel - Carry) * Flown + Down * (0.5 * Flown * Flown);
+			B.Vel = B.Vel + Down * Flown;
+			B.Along = (Goes + Down * Seen).Unit(Goes);
+			B.Stretch = D.U(2.6, 4.4) - 2.0 * Share;
+			B.Life = Part;
+			const double Big = (0.034 + 0.19 * std::pow(Share, 1.1)) * D.U(0.6, 1.4) * Wider * (0.5 + 0.5 * Open);
+			B.R0 = 0.8 * Big;
+			B.R1 = 1.25 * Big;
+			B.Grow = 1.0;
+			B.FadeIn = 0.22;
+			B.Hold = 0.6;
+			B.Alpha = Open * D.U(0.6, 0.95) * (1.0 - 0.3 * Share);
+			B.Rough = D.U(0.75, 1.0);
+			B.Point = 0.35;
+			B.Tail = 0.35;
+			B.Nearer = 4.0 * Share; // (it goes into the flames from this side: seen in front of the nearest of them)
+			Bits.push_back(B);
+		}
+		for (; P.Drop <= Now; P.Drop += 0.010 * Thin)
+		{
+			Dice D(++P.Count * 104729ull ^ static_cast<uint64_t>(static_cast<uint32_t>(Id)) * 2654435761ull);
+			Bit B = Flies(P.Drop, 0.06, D);
+			B.Form = Bit::Shape::Streak;
+			B.Life = Long * D.U(0.95, 1.15);
+			B.R0 = B.R1 = D.U(0.005, 0.013) * Wider;
+			B.HalfLength = D.U(0.03, 0.09);
+			B.LeastPx = 0.8;
+			B.LeastKeep = 0.3;
+			B.FadeIn = 0.15;
+			B.Hold = 0.8;
+			B.Alpha = Open * D.U(0.7, 1.0);
+			B.Nearer = 3.0;
+			Bits.push_back(B);
+		}
+		if (Open < 0.6) return;
+		for (; P.Splash <= Now; P.Splash += 0.30 * Thin)
+		{
+			WaterAboard(P.Splash, Lands - Carry * (Now - P.Splash), Carry, 0.0, 1.1);
+		}
+		for (; P.Steam <= Now; P.Steam += 0.07 * Thin)
+		{
+			// Steam boiling up where it lands: low and close about the place, thin enough for the fire to show through it.
+			Dice D(++P.Count * 104729ull ^ static_cast<uint64_t>(static_cast<uint32_t>(Id)) * 2654435761ull);
+			Bit B;
+			B.Born = P.Steam;
+			B.Life = D.U(0.9, 1.7);
+			B.From = Lands - Carry * (Now - P.Steam) + Side * D.U(-0.8, 0.8) + Goes.Unit(Side) * D.U(-0.6, 0.6);
+			B.Vel = Carry * 0.8 + ZUp * D.U(1.4, 2.8) + Side * D.U(-0.5, 0.5);
+			B.Drag = 0.25;
+			B.Windage = 0.35;
+			B.R0 = 0.25 * Wider;
+			B.R1 = D.U(0.8, 1.4) * Wider;
+			B.Grow = 0.7;
+			B.FadeIn = 0.15;
+			B.Hold = 0.25;
+			B.Alpha = Open * D.U(0.20, 0.36);
+			B.Nearer = 1.2;
+			B.Rough = D.U(0.5, 0.8);
+			B.Col = White * D.U(0.92, 1.0);
+			B.Col2 = Rgb::FromPicture(206, 210, 216);
+			B.LitOver = 1.0;
+			B.Turn = D.U(-Pi, Pi);
+			Bits.push_back(B);
+		}
 	}
 
 	double Battle::WaterPicture(double Share)

@@ -298,8 +298,9 @@ namespace ShipCrew
 			}
 			case Move::Hose:
 				D.bHands = true;
-				D.Do.Left = { { 0.29f, 0.06f, 0.99f + 0.01f * std::sin(Round) }, { 0.f, 1.f, 0.3f }, 1.f, Work::Body };
-				D.Do.Right = { { 0.52f, 0.10f, 1.13f + 0.02f * std::sin(Round) }, { 0.f, -1.f, 0.3f }, 1.f, Work::Body };
+				// (his hands along one line, as the water leaves it: ShipCrewCore.h, NozzleAhead)
+				D.Do.Left = { { 0.26f, 0.05f, 1.06f + 0.005f * std::sin(Round) }, { 0.f, 1.f, 0.3f }, 1.f, Work::Body };
+				D.Do.Right = { { 0.52f, 0.09f, 1.13f + 0.01f * std::sin(Round) }, { 0.f, -1.f, 0.3f }, 1.f, Work::Body };
 				D.Do.Bow = 0.24f;
 				D.Shown[Nozzle] = true;
 				LookAt(0.f, 0.05f);

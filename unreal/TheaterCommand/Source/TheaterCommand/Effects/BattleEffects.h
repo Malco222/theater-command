@@ -117,6 +117,10 @@ public:
 	 * TopMetres there (TheaterFx::Battle::WaterAboard; Battle/SeaDeluge). Goes: her velocity, world units a second. Nothing
 	 * is drawn without the fling's film (-TheaterSeaFling=1). */
 	void WaterAboard(const FVector& WorldAt, const FVector& Goes, float AfterSeconds, float TopMetres);
+	/** The spray, the splash and the steam of a hose that plays on a fire (TheaterFx::Battle::HoseWater), told every frame while it
+	 * runs. When: the scene's time as its mouth was at WorldMouth, on the clock Tick is given. Goes and Falls: how the water leaves
+	 * it and falls, world units a second, and a second each second. Metres: how far it is from the eye. */
+	void HoseWater(int32 Id, double When, const FVector& WorldMouth, const FVector& Goes, const FVector& Falls, float Lasts, float Flow, float Metres);
 	/** A gun firing: its muzzle at WorldAt, pointing along Facing. Gun is "rifle", "mg", "tank_gun", "at_gun",
 	 * "howitzer" or "mortar". Ground is what its blast throws up: on "sand" a tank or field gun's shot (a towed gun's
 	 * `muzzle` socket too) raises a veil of dust that hides the gun and its line of sight for a second or two. */

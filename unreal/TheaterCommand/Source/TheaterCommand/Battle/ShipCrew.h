@@ -81,6 +81,8 @@ public:
 	void Draw();
 	/** Where men of hers have gone into the sea since this was last asked, in the frame of the component it hangs on (bOwnWater). */
 	void TakeSplashes(std::vector<ShipCrew::Place>& Out);
+	/** The hoses that play in the frame Draw drew last, near enough for their spray to be filmed (ShipCrew::Fleet::bFilmWater). */
+	const std::vector<ShipCrew::Spout>& Spouts() const { return Shown.Spouts; }
 	/** Every ship's crew gone, and nothing of theirs drawn. */
 	void Clear();
 

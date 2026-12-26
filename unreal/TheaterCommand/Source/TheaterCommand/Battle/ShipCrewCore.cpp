@@ -2624,26 +2624,43 @@ namespace ShipCrew
 			if (!bRun && !bStands) continue;
 			if (bRun && Flat(First.At, P.Stand.front()) > Flat(P.Tap, P.Stand.front()) + 1.0) continue;
 			Hose H;
-			H.Line.push_back({ P.Tap.X, P.Tap.Y, P.Tap.Z + 0.5 });
-			H.Line.push_back({ P.Tap.X + 0.3 * std::cos(First.Facing + 0.9), P.Tap.Y + 0.3 * std::sin(First.Facing + 0.9), P.Tap.Z + 0.05 });
+			auto Add = [&H](double X, double Y, double Deck, double Above, bool bHeld)
+			{
+				H.Line.push_back({ X, Y, Deck + Above });
+				H.Held.push_back(bHeld ? Above : 0.0);
+			};
+			// (what a man holds, by where he stands and how he faces: metres ahead of him, to his right and over the deck, on a man of the
+			// middle size)
+			auto By = [](const Man& M, double Ahead, double Right) { return Place { M.At.X + M.Tall * (Ahead * std::cos(M.Facing) - Right * std::sin(M.Facing)), M.At.Y + M.Tall * (Ahead * std::sin(M.Facing) + Right * std::cos(M.Facing)), M.At.Z }; };
+			auto Hands = [&](const Man& M, double Ahead, double Right, double Above)
+			{
+				const Place At = By(M, Ahead, Right);
+				Add(At.X, At.Y, At.Z, M.Tall * Above, true);
+			};
+			Add(P.Tap.X, P.Tap.Y, P.Tap.Z, 0.5, false);
+			Add(P.Tap.X + 0.3 * std::cos(First.Facing + 0.9), P.Tap.Y + 0.3 * std::sin(First.Facing + 0.9), P.Tap.Z, 0.05, false);
 			const Place& End = P.Stand[std::min(P.Stand.size(), P.Members.size()) - 1];
 			// (slack, lying in bends on the deck)
 			for (int K = 1; K <= 6 && bStands; ++K)
 			{
 				const double W = K / 7.0, Bend = 0.55 * std::sin(W * 3.0 * Pi) * (1.0 - W);
 				const double A = std::atan2(End.Y - P.Tap.Y, End.X - P.Tap.X);
-				H.Line.push_back({ P.Tap.X + (End.X - P.Tap.X) * W - Bend * std::sin(A), P.Tap.Y + (End.Y - P.Tap.Y) * W + Bend * std::cos(A), P.Tap.Z + 0.05 });
+				Add(P.Tap.X + (End.X - P.Tap.X) * W - Bend * std::sin(A), P.Tap.Y + (End.Y - P.Tap.Y) * W + Bend * std::cos(A), P.Tap.Z, 0.05, false);
 			}
 			for (size_t K = P.Members.size(); K-- > 1;)
 			{
 				const Man& M = All[static_cast<size_t>(P.Members[K])];
 				if (M.State != Man::Is::AtFire || M.InTeam >= 3) continue;
-				H.Line.push_back({ M.At.X + 0.12 * std::cos(M.Facing) - 0.11 * std::sin(M.Facing), M.At.Y + 0.12 * std::sin(M.Facing) + 0.11 * std::cos(M.Facing), M.At.Z + 0.93 });
-				H.Line.push_back({ M.At.X + 0.42 * std::cos(M.Facing) - 0.12 * std::sin(M.Facing), M.At.Y + 0.42 * std::sin(M.Facing) + 0.12 * std::cos(M.Facing), M.At.Z + 0.97 });
+				Hands(M, 0.12, 0.11, 0.93);
+				Hands(M, 0.42, 0.12, 0.97);
 			}
+			if (bRun) Hands(First, -0.10, 0.04, 1.30);
+			else Hands(First, -0.10, 0.04, 0.90);
+			// (the mouth of the nozzle as he holds it: Move::Hose, ship_crew_test holds the two together)
+			H.Nozzle = By(First, NozzleAhead, NozzleRight);
+			H.NozzleHeld = First.Tall * NozzleOver;
+			H.Nozzle.Z += H.NozzleHeld;
 			const double C = std::cos(First.Facing), S = std::sin(First.Facing);
-			H.Line.push_back({ First.At.X - 0.10 * C - 0.04 * S, First.At.Y - 0.10 * S + 0.04 * C, First.At.Z + (bRun ? 1.30 : 0.86) });
-			H.Nozzle = { First.At.X + 0.90 * C - 0.13 * S, First.At.Y + 0.90 * S + 0.13 * C, First.At.Z + 1.32 };
 			H.Onto = { P.Fire.X + 1.2 * std::sin(Clock * 0.8 + P.Since) * -S, P.Fire.Y + 1.2 * std::sin(Clock * 0.8 + P.Since) * C, P.Fire.Z + 0.6 };
 			H.Water = bStands ? std::clamp((First.Time - 0.8) / 1.2, 0.0, 1.0) * std::clamp((P.Until - Clock) / 1.5, 0.0, 1.0) : 0.0;
 			Lines.push_back(std::move(H));
@@ -2679,6 +2696,13 @@ namespace ShipCrew
 		return { Along / L, Out * Side / L, -Up.Z / L };
 	}
 
+	Place Carried(const Place& P, double Over, const Place& Up)
+	{
+		if (Over <= 0.0) return P;
+		const Place His = Upright(Man(), Up);
+		return { P.X + Over * His.X, P.Y + Over * His.Y, P.Z + Over * (His.Z - 1.0) };
+	}
+
 	Place Upright(const Man& Of, const Place& Up)
 	{
 		if (Of.State == Man::Is::Dead) return { 0.0, 0.0, 1.0 };
@@ -2696,16 +2720,30 @@ namespace ShipCrew
 		return L > 1e-6 ? Place { U.X / L, U.Y / L, U.Z / L } : Place { 0.0, 0.0, 1.0 };
 	}
 
-	void Stream(const Hose& From, double Clock, double Least, std::vector<Jet>& Out)
+	Flight FlightOf(const Hose& From)
+	{
+		const double X = From.Onto.X - From.Nozzle.X, Y = From.Onto.Y - From.Nozzle.Y, Reach = std::max(0.1, std::hypot(X, Y)), Far = std::max(0.5, Reach * From.Water);
+		const double Falls = (From.Onto.Z - From.Nozzle.Z) * From.Water;
+		// Out along the nozzle, or as much more steeply as it takes to come over what is higher; and no faster than a hose throws
+		// it: how high the arc goes over the straight way there says how long it is in the air.
+		const double Bows = std::clamp(NozzleRise * Far - Falls, 0.10 * Far, 5.0);
+		Flight F;
+		F.From = From.Nozzle;
+		F.Lasts = std::max(std::sqrt(2.0 * Bows / 9.81), Far / 16.0);
+		F.Falls = 2.0 * Bows / (F.Lasts * F.Lasts);
+		F.Goes = { X / Reach * Far / F.Lasts, Y / Reach * Far / F.Lasts, (Bows + Falls) / F.Lasts };
+		return F;
+	}
+
+	void Stream(const Hose& From, double Clock, double Least, std::vector<Jet>& Out, bool bFilmed)
 	{
 		if (From.Water <= 0.02) return;
-		const double Reach = std::hypot(From.Onto.X - From.Nozzle.X, From.Onto.Y - From.Nozzle.Y), Far = std::max(0.5, Reach * From.Water);
-		const double Bearing = std::atan2(From.Onto.Y - From.Nozzle.Y, From.Onto.X - From.Nozzle.X), C = std::cos(Bearing), S = std::sin(Bearing);
-		const double Rises = std::min(2.6, 0.30 * Reach), Falls = (From.Onto.Z - From.Nozzle.Z) * From.Water;
-		const double Rate = 12.5 / Far; // (a share of the way a second: some 12 m a second along)
-		auto On = [&](double W) { return Place { From.Nozzle.X + C * Far * W, From.Nozzle.Y + S * Far * W, From.Nozzle.Z + Rises * W * (1.0 - W) + Falls * W }; };
-		auto Goes = [&](double W) { return Place { C * Far * Rate, S * Far * Rate, (Rises * (1.0 - 2.0 * W) + Falls) * Rate }; };
-		auto Add = [&](const Place& A, const Place& B, double Thick, const Place& Flies) { Out.push_back({ A, B, std::max(Least, Thick), Flies }); };
+		const Flight Flies = FlightOf(From);
+		const double Far = std::hypot(Flies.Goes.X, Flies.Goes.Y) * Flies.Lasts, C = Flies.Goes.X * Flies.Lasts / Far, S = Flies.Goes.Y * Flies.Lasts / Far;
+		const double Rate = 1.0 / Flies.Lasts; // (a share of the way a second)
+		auto On = [&](double W) { return Flies.At(W * Flies.Lasts); };
+		auto Goes = [&](double W) { return Flies.Way(W * Flies.Lasts); };
+		auto Add = [&](const Place& A, const Place& B, double Thick, const Place& Runs) { Out.push_back({ A, B, std::max(Least, Thick), Runs }); };
 		// It wavers as the men are pushed about.
 		auto Middle = [&](double W)
 		{
@@ -2718,24 +2756,28 @@ namespace ShipCrew
 		for (int K = 0; K < Whole; ++K) Add(Middle(0.28 * K / Whole), Middle(0.28 * (K + 1) / Whole), 0.016 - 0.0016 * K, {});
 		// Threads that part and break up: each goes its own way out from the middle, most of them near it, and what runs along
 		// it is shorter and thinner the farther it has come. (Seen from far off a few stand for them all.)
-		const uint32_t Threads = Least < 0.006 ? 22 : Least < 0.012 ? 11 : 6, Lumps = Least < 0.012 ? 13 : 8;
+		// (each goes round every Round seconds, longer than any flight, and is in the air for the first of them: so nothing in it
+		// jumps as the stream swings and its way gets longer)
+		constexpr double Round = 1.3;
+		const uint32_t Threads = bFilmed ? 7 : Least < 0.006 ? 22 : Least < 0.012 ? 11 : 6, Lumps = Least < 0.012 ? 22 : 13;
 		for (uint32_t T = 0; T < Threads; ++T)
 		{
 			const double A = 2.399 * T + 0.8 * Own(T, 51), Share = 0.08 + 0.92 * std::pow(Own(T, 52), 1.5);
 			for (uint32_t K = 0; K < Lumps; ++K)
 			{
 				const uint32_t One = T * 37 + K;
-				const double W = std::fmod((K + 0.95 * Own(One, 53)) / Lumps + Rate * Clock * (0.94 + 0.12 * Own(T, 50)), 1.0);
-				if (W < 0.08) continue;
+				const double W = Rate * std::fmod(Round * (K + 0.95 * Own(One, 53)) / Lumps + Clock * (0.94 + 0.12 * Own(T, 50)), Round);
+				// (filmed, it is spray and no solid lumps from the top of its way on: against the light those are black needles)
+				if (W < 0.08 || W >= (bFilmed ? 0.45 : 1.0)) continue;
 				const double Wide = Share * (0.010 + 0.36 * std::pow(W, 1.6)), Sinks = (0.10 + 0.25 * Own(One, 49)) * Share * W * W;
 				const double To = std::min(1.0, W + (0.62 - 0.52 * W) * (0.35 + 0.9 * Own(One, 54)) / Far), Turns = A + 0.9 * (Own(One, 48) - 0.5);
 				const Place M = Middle(W), N = Middle(To);
 				const double R = std::cos(Turns) * Wide, U = std::sin(Turns) * Wide - Sinks, Opens = 1.0 + 0.10 * W;
-				Add({ M.X - S * R, M.Y + C * R, M.Z + U }, { N.X - S * R * Opens, N.Y + C * R * Opens, N.Z + U * Opens - 0.02 * W }, (0.0105 - 0.0065 * W) * (0.45 + 0.9 * Own(One, 55)), Goes(W));
+				Add({ M.X - S * R, M.Y + C * R, M.Z + U }, { N.X - S * R * Opens, N.Y + C * R * Opens, N.Z + U * Opens - 0.02 * W }, (0.0105 - 0.0065 * W) * (0.45 + 0.9 * Own(One, 55)) * (bFilmed ? 1.1 - 2.0 * W : 1.0), Goes(W));
 			}
 		}
 		// Where it lands: drops that leap up and out, each again and again on its own beat.
-		if (From.Water < 0.9) return;
+		if (From.Water < 0.9 || bFilmed) return;
 		const Place Lands = On(1.0);
 		for (uint32_t K = 0; K < 2 * Threads; ++K)
 		{
@@ -2744,9 +2786,9 @@ namespace ShipCrew
 			const double Age = (Beat - std::floor(Beat)) * Lasts, A = 2.0 * Pi * Own(Turn, 58), Outward = 0.4 + 1.5 * Own(Turn, 59), Upward = 1.0 + 1.9 * Own(Turn, 60);
 			const double Z = Upward * Age - 4.9 * Age * Age;
 			if (Z < 0.0) continue;
-			const Place Flies { Outward * std::cos(A) + 0.9 * C, Outward * std::sin(A) + 0.9 * S, Upward - 9.81 * Age };
-			const Place P { Lands.X + Flies.X * Age + 0.24 * (Own(Turn, 61) - 0.5), Lands.Y + Flies.Y * Age + 0.24 * (Own(Turn, 62) - 0.5), Lands.Z + Z };
-			Add(P, { P.X + 0.018 * Flies.X, P.Y + 0.018 * Flies.Y, P.Z + 0.018 * Flies.Z }, 0.004 + 0.004 * Own(Turn, 63), Flies);
+			const Place Leaps { Outward * std::cos(A) + 0.9 * C, Outward * std::sin(A) + 0.9 * S, Upward - 9.81 * Age };
+			const Place P { Lands.X + Leaps.X * Age + 0.24 * (Own(Turn, 61) - 0.5), Lands.Y + Leaps.Y * Age + 0.24 * (Own(Turn, 62) - 0.5), Lands.Z + Z };
+			Add(P, { P.X + 0.018 * Leaps.X, P.Y + 0.018 * Leaps.Y, P.Z + 0.018 * Leaps.Z }, 0.004 + 0.004 * Own(Turn, 63), Leaps);
 		}
 	}
 }

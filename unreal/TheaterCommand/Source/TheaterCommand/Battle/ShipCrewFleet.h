@@ -164,6 +164,15 @@ namespace ShipCrew
 		Place From, To, WasFrom, WasTo;
 		double Thick = 0.02;
 	};
+	/** The water of a hose that is near enough for its spray to be filmed (Fleet::bFilmWater), in the scene: a number that stays the
+	 * same for that hose, the nozzle's mouth, how fast the water leaves it as the men see it, how fast it falls, how long it flies
+	 * (all as FlightOf has it), and how far it is open, 0 to 1. */
+	struct Spout
+	{
+		int Id = 0;
+		Place At, Goes, Falls;
+		double Lasts = 1.0, Flow = 0.0, Off = 0.0; // (Off: metres from the eye)
+	};
 	/** A door that opens for those who come up from below, or the dark behind it: a flat piece about its middle, the way it faces
 	 * and its own up, now and a frame ago; how deep, wide and high it is. */
 	struct Panel
@@ -183,6 +192,7 @@ namespace ShipCrew
 		};
 		std::vector<Row> Rows;  // only those with men
 		std::vector<Rod> Hoses, Ropes, Water, Ladders;
+		std::vector<Spout> Spouts; // for the scene's effects kit, which lays the spray about the water and where it lands
 		std::vector<Panel> Doors;
 		std::vector<Place> Splashes; // where men of its own (Fleet::bOwnWater) have gone into the sea since the frame before, those
 		                             // near enough for it to show (Fleet::ShowsSplash): the scene's effects kit throws the water up
@@ -200,6 +210,9 @@ namespace ShipCrew
 		double SplashFrom = 7.0;
 		/** Her men jump of themselves and swim, where the scene has nobody else to say who does (the air battles). */
 		bool bOwnWater = false;
+		/** The scene's effects kit can film the hoses' water (TheaterFx::Battle::HoseWater), and does for those within SpoutsTo metres. */
+		bool bFilmWater = false;
+		double SpoutsTo = 260.0;
 		/** Battle stations (Battle/ShipCrewStations): the ships laid from here on have only the watch at its posts until the gong
 		 * rings (Happening::Is::Stations), where their stations are known. */
 		bool bStations = false;

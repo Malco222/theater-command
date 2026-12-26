@@ -552,6 +552,14 @@ void FBattleEffects::WaterAboard(const FVector& WorldAt, const FVector& Goes, fl
 	});
 }
 
+void FBattleEffects::HoseWater(int32 Id, double When, const FVector& WorldMouth, const FVector& Goes, const FVector& Falls, float Lasts, float Flow, float Metres)
+{
+	Do([=, this]()
+	{
+		Core.HoseWater(Time(), Id, When, ToFx(WorldMouth), ToFx(Goes), ToFx(Falls), Lasts, Flow, Metres);
+	});
+}
+
 void FBattleEffects::Muzzle(const FVector& WorldAt, const FVector& Facing, const FString& Gun, const FString& Ground, float CalibreMm)
 {
 	Do([=, this]()
