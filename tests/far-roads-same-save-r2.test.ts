@@ -82,6 +82,11 @@
 // Corridor Group", not "cut the organisation of Corridor Group"; "Attacking fighters up 8%", not "Attacker up 8%"; no
 // line for commanders where neither side has one), and in nothing else. So every fingerprint but the first of the war
 // nobody plays was taken again.
+// Retaken on the join of 26 December 2026 with the update's b16999400. One change in it has no switch and changes sentences a
+// save keeps, and nothing else in it: the lines of a land battle's report name green and trained men and the losses in
+// plainer words (f03629e10: "Attackers with some battles behind them, defenders new to battle"). Both wars were played on
+// a84a3cd39 (on which this test passed whole) and on the joined tree 3c90ef917, every month's save laid beside its fellow,
+// field by field: they differ in the reports' lines alone (the first save of the war nobody plays, which has none, is the same).
 import { vi } from 'vitest';
 vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
 // @ts-ignore node's own module: the tree's type check loads three's types only
