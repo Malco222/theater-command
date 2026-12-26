@@ -262,7 +262,7 @@ int main(int Argc, char** Argv)
 		Check(Has(Open, "const SeaReel::Taken Reel = SeaReel::Take(SeaLook, !ShotFolder.IsEmpty() && !bMonthScene);") &&
 				  Open.find("SeaReel::Take(") > Open.find("SeaLook = SeaLookSwitches::Read(") && Open.find("SeaReel::Take(") < Open.find("PlanShots();"),
 			"H1: both read once, from the look, in a picture run only and never in the month's scene", "OpenOn");
-		Check(Has(Open, "PlanShots();\n\tif (bReel || bRideStrip)\n\t{\n\t\tReelPlan();"), "H2: the shots kept, or the ride strip's one, right after PlanShots, under the switches",
+		Check(Has(Open, "\tif (!bLiveBattle) // (nobody knows yet what there will be to see)\n\t{\n\t\tPlanShots();\n\t}\n\tif (bReel || bRideStrip)\n\t{\n\t\tReelPlan();"), "H2: the shots kept, or the ride strip's one, right after PlanShots, under the switches",
 			"OpenOn");
 		const std::string Lay = BodyOf(Cpp, "void ASeaBattle::LayAndSteer()");
 		Check(Has(Lay, "const uint64 LaidFrom = bReel || bRideStrip ? FPlatformTime::Cycles64() : 0;") &&
