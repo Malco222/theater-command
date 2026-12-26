@@ -1626,6 +1626,8 @@ export class Drill {
    * at half its figures), each to a round from the enemy owed most for its harm.
    */
   private addEscorts(u: LandUnit): void {
+    const C = this.clearline ? { u, first: [] as number[], left: Infinity, next: 0 } : undefined;
+    this.companies.delete(u.id);
     for (const what of ['cars', 'aa', 'light'] as const) {
       const key = -(u.id + 1) - (what === 'cars' ? 1e6 : what === 'aa' ? 2e6 : 3e6);
       this.squads.delete(key);
@@ -1635,13 +1637,15 @@ export class Drill {
       this.trails.set(u.id, { u, h: u.face, x: u.x, y: u.y, off: 0 });
       const c = models.length, base = DR.mech.base + (what === 'cars' ? 100 : what === 'aa' ? 200 : 300), L = DR.light;
       const reach = what === 'cars' ? DR.cars.ahead + DR.cars.side + 40 : what === 'aa' ? DR.aa.back + DR.aa.battery + 40 : Math.max(L.ahead + L.side, L.back + L.run) + 40;
-      const v = Object.create(u) as LandUnit;
+      const v = Object.create(u) as LandUnit, from = C?.first.length ?? 0;
+      for (let i = 0; C && i < c; i++) C.first.push(roll(this.seed, u.id, base + i, 240));
       Object.defineProperties(v, {
         // (no foot's drill nor a tank block's reads them: a battery's kind, with no guns)
         kind: { value: 'art', enumerable: true },
         team: { value: undefined, enumerable: true },
         figures0: { value: base + c, enumerable: true },
-        figures: { get: () => (u.figures <= 0 ? 0 : base + Math.min(c, Math.round((c * u.figures) / Math.max(1, u.figures0)))), enumerable: true },
+        // (one after another, whichever squad they are of: company)
+        figures: { get: () => (C ? base + this.upOf(C, from, c) : u.figures <= 0 ? 0 : base + Math.min(c, Math.round((c * u.figures) / Math.max(1, u.figures0)))), enumerable: true },
         tray: { value: c, enumerable: true },
         w: { get: () => u.w + 2 * reach, enumerable: true },
         d: { get: () => u.d + 2 * reach, enumerable: true },
@@ -1659,6 +1663,38 @@ export class Drill {
       const ahead = what !== 'aa' && this.screening(sq, u);
       men.forEach((m, i) => { const s = this.escortSpot(sq, i, u, ahead); m.x = s[0]; m.y = s[1]; m.spot = s; m.slotAt = s; });
       this.squads.set(key, sq);
+    }
+    // (each vehicle's turn, drawn by lot: who of them stands longest)
+    if (!C?.first.length) return;
+    const lots = [...C.first].sort((p, q) => p - q);
+    C.first = C.first.map((q) => lots.indexOf(q));
+    C.left = C.first.length;
+    this.companies.set(u.id, C);
+  }
+
+  /**
+   * The vehicles that go with a block (its cars, its AA and its light ones together), when each shot is one gun's
+   * (clearline): how many there are, how many still stand, and from when the next may fall. They fall in the block's
+   * share as before, but one at a time and no quicker than a gun loads: three squads of one each all came to their half
+   * in the same tick, and three vehicles 85 m apart blew up at once (the land testers' FILMS2-5, 26 December 2026).
+   */
+  private readonly companies = new Map<number, { u: LandUnit; first: number[]; left: number; next: number }>();
+
+  /** How many of the c vehicles from the one on still stand. */
+  private upOf(C: { first: readonly number[]; left: number }, from: number, c: number): number {
+    let up = 0;
+    for (let i = from; i < from + c; i++) if (C.first[i] < C.left) up++;
+    return up;
+  }
+
+  /** Each step, before the blocks' drill: the next of a block's vehicles owed to its losses may fall. */
+  private company(): void {
+    const t = this.b.t;
+    for (const C of this.companies.values()) {
+      const u = C.u, n = C.first.length, stand = u.figures <= 0 ? 0 : Math.min(n, Math.round((n * u.figures) / Math.max(1, u.figures0)));
+      if (C.left <= stand || t < C.next) continue;
+      C.left--;
+      C.next = t + OWN_LINE.reload * (1 + roll(this.seed, u.id, C.left, 241));
     }
   }
 
@@ -1878,6 +1914,7 @@ export class Drill {
     let old = 0;
     while (old < this.shots.length && this.shots[old].t < t - DR.rounds.keep) old++;
     if (old) this.shots.splice(0, old);
+    if (this.companies.size) this.company();
     this.hullGrid = this.hullsNow();
     if (this.houses && this.hullGrid) this.houses.hulks(this.hulksNow(this.hullGrid));
     if (this.ford) this.deckBook();
@@ -2461,7 +2498,7 @@ export class Drill {
     const own = sq.of !== undefined ? (Object.getPrototypeOf(u) as LandUnit) : u;
     for (const m of sq.men) {
       if (m.j !== undefined || m.fell !== undefined || m.doom !== undefined || m.k < u.figures) continue; // (the rest of a section: thin)
-      if (u.state === 'withdrawn' || (u.state === 'gone' && u.figures > 0)) continue;
+      if (u.state === 'withdrawn' || (u.state === 'gone' && (sq.esc ? own : u).figures > 0)) continue;
       // Men of a block that ran off the field did not fall: they went with it (no round, no body). Armoured infantry
       // riding behind their tanks are still inside the edge as their block passes it: they went with it too (HITS-3).
       if (u.state === 'gone' && (own.y < 0 || own.y > this.b.field.h)) continue;
