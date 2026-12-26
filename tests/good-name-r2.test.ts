@@ -1369,6 +1369,16 @@ describe('Your word follows you: the page WHERE YOU STAND', () => {
     // (Canada goes with him, so he is not alone: the card says what frees him to ask for peace.)
     expect(ask.lines.filter((x) => x.includes('let you out'))).toEqual(['Your war with Germany goes on. Outside the Allies, you can ask an enemy to let you out.']);
     expect(ask.lines[0]).toBe('You are gone today. France wakes up to the news.');
+    // (Four wars are four names: a pretend Australia read "Your wars with Germany, Japan, Italy and 1 others go on.")
+    const wars = (n: number): string => {
+      const h = clone(g);
+      for (const e of ['ITA', 'HUN', 'SVK', 'ROM'].slice(0, n - 1)) { if (!h.nations.UK.atWar.includes(e)) h.nations.UK.atWar.push(e); if (!h.nations[e].atWar.includes('UK')) h.nations[e].atWar.push('UK'); }
+      press(h, 'table:name');
+      return press(h, 'table:name:ask:walk').name!.place.ask!.lines.find((x) => x.includes('let you out'))!;
+    };
+    expect(wars(3)).toMatch(/^Your wars with \w+, \w+ and \w+ go on\. /);
+    expect(wars(4)).toMatch(/^Your wars with \w+, \w+, \w+ and [A-Z]\w+ go on\. /);
+    expect(wars(5)).toMatch(/^Your wars with \w+, \w+, \w+ and 2 others go on\. /);
     expect(ask.lines).toContain('Canada goes with you. Together you found the League of the Unaligned, and you lead it.'.replace('the League of the Unaligned', ask.lines.find((x) => x.startsWith('Canada goes'))!.slice('Canada goes with you. Together you found '.length, -', and you lead it.'.length)));
     expect(ask.lines.at(-1)).toBe('Every ally you leave remembers it for the rest of the war, and the whole world hears that you walk out on your friends.');
     expect([ask.yes.label, ask.no.label]).toEqual(['WALK OUT TONIGHT', 'NO, STAY AS YOU ARE']);
