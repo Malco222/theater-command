@@ -1,4 +1,4 @@
-// The last picture of a battle in the air: those who are left, flying home (AIR-SCENE.md item 213, the row flyLastShot;
+// The last picture of a battle in the air: those who are left, flying home (AIR-SCENE.md item 214, the row flyLastShot;
 // Battle/AirLastShot says how the camera goes, and why). 26 December 2026, whole raids played through to the end: with the
 // rules' last word the clock stops, and the aircraft hung still in the air for the four seconds before the result's card, and
 // behind it for as long as he read.
@@ -9,6 +9,8 @@
 //    strategy camera's (riding or locked on an aircraft he flies on home with that one), and any other shot still on is ended.
 //    With the row flyStraightIn that is under the black of the run home, which lifts on it. It is laid by BombEyeAim, as the
 //    others are; a drag, a zoom or a pick gives him his own camera back, over the same flying picture.
+//  - SmokeWhole, at every move of a trail of smoke or fire: over a hurried stretch the smoke is laid behind her as she flew it,
+//    so that the shot does not open on one that seems to have caught fire that moment.
 // Looks only: nothing the rules count reads any of it. Off (-TheaterAirNoLastShot), nothing here runs, and nothing flies past the
 // last view.
 
@@ -31,6 +33,7 @@ void AAirBattle::LastRead()
 	S.LastShot = AirLastShot();
 	S.FlownT = -1.0;
 	S.FlownFor = 0.0;
+	S.Smokes.clear();
 	if (S.bLastShot)
 	{
 		UE_LOG(LogTheater, Display, TEXT("Air battle: \"The survivors fly home\" (flyLastShot) on: the battle over, they fly on, and the camera falls back from beside one of them."));
@@ -55,6 +58,20 @@ double AAirBattle::LastFlown(double Real, double Till)
 		S.Show.FlyOn(S.FlownT + 1.0); // (always the next view in hand, as in the battle: Feed)
 	}
 	return S.FlownT;
+}
+
+void AAirBattle::SmokeWhole(FBattleEffects& Kit, int32 Key, double Now, double Lit, const FVector& At, const FVector& Velocity)
+{
+	FAirBattleState& S = *State;
+	if (!S.bLastShot)
+	{
+		return;
+	}
+	// (the oldest first, each step within the kit's own silence, so that it lays them as one trail)
+	for (double Back = S.Smokes[Key].Moved(Now, Lit); Back > 0.0; Back -= AirLastShot::Smoke::StepS)
+	{
+		Kit.TrailMove(Now - Back, Key, At - Velocity * Back, Velocity);
+	}
 }
 
 void AAirBattle::LastLook(double Real)

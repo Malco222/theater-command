@@ -14,7 +14,7 @@
 //   other side's fighters behind the bombers; as it was with the row off, over a fighter, or once he has turned the camera;
 // - with --source <Source/TheaterCommand>: the row and the scene's hooks, read from its source (it cannot be built here).
 //
-// Usage: air_roam_test [--high] [--seed N] [--list] <recording.json> ...
+// Usage: air_roam_test [--high | --mixed] [--seed N] [--list] <recording.json> ...
 //        air_roam_test
 //        air_roam_test --source <Source/TheaterCommand>
 // Exit 1 on a failure.
@@ -82,6 +82,8 @@ namespace
 		AirRoam::Take Of = AirRoam::Take::None;
 		int Plane = -1;
 		double At = 0.0, Real = 0.0, Empty = 0.0, EmptyLong = 0.0, Out = 0.0, Large = 0.0, Small = 1e9, Turned = 0.0, Near = 1e9, Many = 0.0, Off = 0.0;
+		double Speck = 0.0, SpeckLong = 0.0, Biggest = 0.0; // (real seconds with nobody in it as large as SpeckPx, the longest on end; how large the largest in it was on the average)
+		double Home = 0.0;   // (how long his own picture had stood before it, real seconds)
 		bool bTaken = false; // (another shot, or the end, took the camera from it)
 	};
 
@@ -153,7 +155,7 @@ namespace
 		Show.Advance(T);
 		Show.Effects.clear();
 		const Vec Sun = Vec(0.5, -0.6, 0.62).Unit();
-		double Quiet = 100.0, HomeOn = 0.0, EmptyOn = 0.0, OnFor = 0.0;
+		double Quiet = 100.0, HomeOn = 0.0, EmptyOn = 0.0, SpeckOn = 0.0, OnFor = 0.0;
 		Vec Was;
 		bool bWasOn = false;
 		while (T < End - 1e-9)
@@ -202,7 +204,7 @@ namespace
 			Out.Takes += bMoved ? 1 : 0;
 			Quiet = bMoved ? 0.0 : Quiet + Dt;
 			AirRoam::Told Now;
-			Tell(Now, Crew.On() || Clash.On() || Crash.On(), Crew.Waits(Show));
+			Tell(Now, Crew.On() || Clash.On() || Crash.On(), (!Bombs.Over() && Bombs.RunFrom < 0.0 && AirBailFilm::RunSoon(Show, Desk.MySideIndex(), Rec.Board.TargetX, Rec.Board.TargetY, AirRoam::BombsM)) || Crew.Waits(Show));
 			Now.QuietFor = Quiet;
 			Now.Heading = 200.0;
 			if (bMoved) Roam.GiveUp();
@@ -215,6 +217,7 @@ namespace
 			const bool bOn = Roam.On(), bCut = bOn && Roam.Now().bCut;
 			Out.After += bMoved && bOn ? 1 : 0;
 			Out.Both += bOn && bOthers ? 1 : 0;
+			const double HomeWas = HomeOn;
 			if (Now.bFree)
 			{
 				Out.Free += Dt;
@@ -231,8 +234,9 @@ namespace
 				New.Of = Roam.Of();
 				New.Plane = Roam.All.back().Plane;
 				New.At = Show.AirNow();
+				New.Home = HomeWas;
 				Out.Shots.push_back(New);
-				EmptyOn = OnFor = 0.0;
+				EmptyOn = SpeckOn = OnFor = 0.0;
 			}
 			if (bOn)
 			{
@@ -271,6 +275,11 @@ namespace
 				// (one that blew apart in the middle of the picture: her fireball is in it for the second that is left of the shot)
 				const bool bBurst = It.Of == AirRoam::Take::Down && !bThere && It.Large >= 80.0 && It.Off < 0.6;
 				EmptyOn = Many == 0 && !bBurst ? EmptyOn + Dt : 0.0;
+				const bool bSpeck = Largest < AirRoam::SpeckPx && !bBurst;
+				SpeckOn = bSpeck ? SpeckOn + Dt : 0.0;
+				It.Speck += bSpeck ? Dt : 0.0;
+				It.SpeckLong = std::max(It.SpeckLong, SpeckOn);
+				It.Biggest += Largest * Dt;
 				It.Empty += Many == 0 && !bBurst ? Dt : 0.0;
 				It.EmptyLong = std::max(It.EmptyLong, EmptyOn);
 				It.Out += bHer || (!bFlies && It.Of != AirRoam::Take::Down) ? 0.0 : Dt;
@@ -285,7 +294,7 @@ namespace
 		}
 	}
 
-	void Battle(const std::string& Path, bool bHigh)
+	void Battle(const std::string& Path, bool bHigh, bool bMixed)
 	{
 		std::string Text, Error;
 		AirFeed::Recording Rec;
@@ -294,9 +303,9 @@ namespace
 			Check(false, "read " + Path, Error);
 			return;
 		}
-		if (bHigh)
+		if (bHigh || bMixed)
 		{
-			AirFeed::RaiseTo(Rec.Board, true, AirHeights::Level::High);
+			AirFeed::RaiseTo(Rec.Board, true, bMixed ? AirHeights::Level::Mixed : AirHeights::Level::High);
 			AirFeed::RaiseViews(Rec.Board, Rec.Views);
 		}
 		Seen Off, On, Hand;
@@ -304,14 +313,16 @@ namespace
 		Play(Rec, On, true, false);
 		Play(Rec, Hand, true, true);
 		int Kinds[AirRoam::Kinds] = {}, Twice = 0, Short = 0;
-		double Shown = 0.0, Empty = 0.0, EmptyLong = 0.0, Lost = 0.0, Turned = 0.0, Near = 1e9;
+		double Specks = 0.0, Shown = 0.0, Empty = 0.0, EmptyLong = 0.0, Lost = 0.0, Turned = 0.0, Near = 1e9;
 		std::string Worst;
 		for (size_t K = 0; K < On.Shots.size(); ++K)
 		{
 			const Looked& It = On.Shots[K];
 			++Kinds[static_cast<int>(It.Of)];
-			Twice += K > 0 && It.Of == On.Shots[K - 1].Of && It.Of != AirRoam::Take::Down ? 1 : 0;
+			// (but where his own picture has stood long, with nothing else to go to)
+			Twice += K > 0 && It.Of == On.Shots[K - 1].Of && It.Of != AirRoam::Take::Down && It.Home < 2.0 * AirRoam::HomeS - 0.1 ? 1 : 0;
 			Short += It.Real < 1.0 && !It.bTaken ? 1 : 0;
+			Specks = std::max(Specks, It.Of == AirRoam::Take::Down ? 0.0 : It.SpeckLong);
 			Shown += It.Real;
 			Empty += It.Empty;
 			if (It.EmptyLong > EmptyLong) Worst = Said(" at air %.1f s", It.At) + ", " + AirRoam::Name(It.Of);
@@ -321,15 +332,16 @@ namespace
 			Near = std::min(Near, It.Near);
 			if (bList)
 			{
-				std::printf("    air %7.1f  %-22s of %3d  %4.1f s, she %4.0f to %4.0f px, off %.2f, out %.1f s, empty %.1f s, most %2.0f in it, turned %3.0f a s, near %3.0f m%s\n", It.At, AirRoam::Name(It.Of), It.Plane, It.Real, It.Small > 1e8 ? 0.0 : It.Small,
-					It.Large, It.Off, It.Out, It.Empty, It.Many, It.Turned, It.Near, It.bTaken ? ", taken" : "");
+				std::printf("    air %7.1f  %-22s of %3d  %4.1f s, she %4.0f to %4.0f px, off %.2f, out %.1f s, empty %.1f s, specks %.1f s, the largest %3.0f px, most %2.0f in it, turned %3.0f a s, near %3.0f m%s\n", It.At, AirRoam::Name(It.Of), It.Plane, It.Real, It.Small > 1e8 ? 0.0 : It.Small,
+					It.Large, It.Off, It.Out, It.Empty, It.Speck, It.Biggest / std::max(0.01, It.Real), It.Many, It.Turned, It.Near, It.bTaken ? ", taken" : "");
 			}
 		}
-		std::printf("%s%s: %.0f real s his, %d shots (%d beside, %d past, %d wide, %d chase, %d pair, %d down), %.0f s of them, his own picture %.0f s, %.0f on end at the most; its longest look %.1f ms\n", Path.substr(Path.find_last_of('/') + 1).c_str(), bHigh ? ", at its real height" : "",
+		std::printf("%s%s: %.0f real s his, %d shots (%d beside, %d past, %d wide, %d chase, %d pair, %d down), %.0f s of them, his own picture %.0f s, %.0f on end at the most; its longest look %.1f ms\n", Path.substr(Path.find_last_of('/') + 1).c_str(), bMixed ? ", some of them high over the others" : bHigh ? ", at its real height" : "",
 			On.Free, static_cast<int>(On.Shots.size()), Kinds[1], Kinds[2], Kinds[3], Kinds[4], Kinds[5], Kinds[6], Shown, On.Home, On.HomeLong, On.Longest);
 		Check(On.Both == 0, "never with another shot", Said("%.0f frames", On.Both));
 		Check(On.Films == Off.Films && Hand.Films == Off.Films, "every other film as it is without", On.Films == Off.Films ? "" : Off.Films + " / " + On.Films);
-		Check(Twice == 0, "never the same twice running, but for a fall", "");
+		Check(Twice == 0, "never the same twice running, but for a fall, or where there was nothing else for long", "");
+		Check(Specks <= 2.0 * AirRoam::DullS + 0.7, "never a picture of specks", Said("nobody of 60 px for %.1f real s at the most", Specks));
 		Check(EmptyLong <= 1.0, "never a second without an aircraft in the picture", Said("%.1f s at the most", EmptyLong) + Worst + Said("; %.1f of %.0f s in all", Empty, Shown));
 		Check(Lost <= 0.7, "she whom it is beside, behind or abreast of in the picture", Said("out of it %.1f s at the most", Lost));
 		Check(Turned <= 0.5 * AirRoam::TurnMost + 1.0, "no fast turn", Said("%.0f degrees a second at the most", Turned));
@@ -451,6 +463,8 @@ namespace
 		Check(Count(Aim, "const bool bRoams = !bLookBack && !bShips && !bCrew && !bClash && !bCrash && S.Roam.On() && S.BombEye.Now().What == AirDesk::BombEye::Part::None;") == 1 && Count(Aim, ": bRoams ? S.Roam.Now() : S.BombEye.Now()") == 1
 			&& Count(Aim, "S.Roam.GiveUp();") == 1, "laid as the bomb run's eye is, after every other", "");
 		for (const char* Of : { "SAirBattleScreen::OnMouseButtonDown(", "SAirBattleScreen::OnMouseMove(", "SAirBattleScreen::OnMouseWheel(", "SAirBattleScreen::OnKeyDown(" }) Check(Count(Body(Hand, Of), "->HandMoved();") == 1, "his hand is told of", Of);
+		Check(Count(Look, "AirBailFilm::RunSoon(S.Show, S.Desk.MySideIndex(), S.Board.TargetX, S.Board.TargetY, AirRoam::BombsM);") == 1 && Count(Look, "S.BailFilm.Waits(S.Show)") == 1, "none begun just before the bombs or a crew's film", "");
+		Check(Count(Hold, "Told.bPart = S.bRoam;") == 1, "of a formation in two parts the larger is held, with the row on alone", "");
 		Check(Count(View, "Told.bBox = S.bHeldBox;") == 1 && Count(View, "Told.Side = S.Desk.MySideIndex();") == 1, "a formation is begun on from the side with the fight", "");
 	}
 }
@@ -464,14 +478,15 @@ int main(int Argc, char** Argv)
 		return Failed ? 1 : 0;
 	}
 	if (Argc == 1) Law();
-	bool bHigh = false;
+	bool bHigh = false, bMixed = false;
 	for (int A = 1; A < Argc; ++A)
 	{
 		const std::string Arg = Argv[A];
 		if (Arg == "--high") bHigh = true;
+		else if (Arg == "--mixed") bMixed = true;
 		else if (Arg == "--list") bList = true;
 		else if (Arg == "--seed" && A + 1 < Argc) Seed = static_cast<unsigned>(std::atoi(Argv[++A]));
-		else Battle(Arg, bHigh);
+		else Battle(Arg, bHigh, bMixed);
 	}
 	std::printf("%s\n", Failed ? "SOME CHECKS FAILED" : "ALL CHECKS PASSED");
 	return Failed ? 1 : 0;

@@ -153,6 +153,45 @@ double AirHold::Fit(const std::vector<const AirShow::PlaneOut*>& In, const Told&
 	return std::clamp(Asked[Nth], std::min(Old, Span * 1920.0 / (MostPixels * 2.0 * std::tan(27.5 * Pi / 180.0))), Old);
 }
 
+void AirHold::Part(std::vector<const AirShow::PlaneOut*>& In)
+{
+	// (those within reach of one another by way of others between them are one part)
+	std::vector<size_t> Of(In.size());
+	for (size_t I = 0; I < In.size(); ++I) Of[I] = I;
+	for (size_t I = 0; I < In.size(); ++I)
+	{
+		const bool bWas = Kept.count(In[I]->Key) != 0;
+		for (size_t J = 0; J < I; ++J)
+		{
+			const double Near = std::max(PartM, PartSpans * std::max(SpanOf(*In[I]), SpanOf(*In[J]))) * (bWas && Kept.count(In[J]->Key) != 0 ? PartLoose : 1.0);
+			const size_t Mine = Of[I], Its = Of[J];
+			if (Mine != Its && Far2(*In[I], *In[J]) <= Near * Near) std::replace(Of.begin(), Of.end(), Mine, Its);
+		}
+	}
+	std::map<size_t, std::pair<double, int>> Parts; // (what each is worth, how many are in it)
+	for (size_t I = 0; I < In.size(); ++I)
+	{
+		auto& One = Parts[Of[I]];
+		One.first += Kept.count(In[I]->Key) != 0 ? PartMore : 1.0;
+		++One.second;
+	}
+	size_t Top = 0;
+	double Most = 0.0;
+	for (const auto& [Which, One] : Parts)
+	{
+		if (One.first > Most && One.second >= BoxLeast) { Most = One.first; Top = Which; }
+	}
+	if (Most > 0.0)
+	{
+		size_t N = 0;
+		for (size_t I = 0; I < In.size(); ++I)
+		{
+			if (Of[I] == Top) In[N++] = In[I];
+		}
+		In.resize(N);
+	}
+}
+
 const AirHold::Aim& AirHold::Step(const std::vector<AirShow::PlaneOut>& Planes, const std::map<int, AirShow::Group>& Groups, const Told& Now)
 {
 	std::vector<const AirShow::PlaneOut*> Up;
@@ -201,6 +240,15 @@ const AirHold::Aim& AirHold::Step(const std::vector<AirShow::PlaneOut>& Planes, 
 		Out.Keys.insert(P->Key);
 		In.push_back(P);
 	}
+	if (Now.bPart && Held.Plane < 0 && !In.empty())
+	{
+		if (Now.bCut || Out.bCut) Kept.clear();
+		Part(In);
+		Out.Keys.clear();
+		for (const AirShow::PlaneOut* P : In) Out.Keys.insert(P->Key);
+		Kept = Out.Keys;
+	}
+	else Kept.clear();
 	if (!In.empty()) Out.Away = Fit(In, Now);
 	return Out;
 }

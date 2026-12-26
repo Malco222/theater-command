@@ -215,6 +215,8 @@ struct FAirBattleState
 	bool bLastShot = false;
 	AirLastShot LastShot;
 	double FlownT = -1.0, FlownFor = 0.0;
+	/** And the smoke of those that burn, by the trail's key: laid whole behind them once a hurried stretch is flown (SmokeWhole). */
+	std::map<int, AirLastShot::Smoke> Smokes;
 	/** Whether one point is seen from another past the day's deck: by where the line crosses the deck's middle (the board's
 	 * metres). */
 	bool SeenPast(const AirShow::Vec& From, const AirShow::Vec& To) const
@@ -405,7 +407,7 @@ struct FAirBattleState
 	std::vector<int> RibbonKeys;
 	std::set<int> RibbonSeen;
 	double RibbonAt = -1.0;
-	/** (Release 2, the row "flyTipVapor", AirBattleTips.cpp; AIR-SCENE.md item 214) The wisps off the wingtips, laid after those
+	/** (Release 2, the row "flyTipVapor", AirBattleTips.cpp; AIR-SCENE.md item 219) The wisps off the wingtips, laid after those
 	 * ribbons in the same mesh, and where the wings of each shape drawn end (port, starboard; metres in its own frame). */
 	bool bTipVapor = false;
 	AirTips::Wisps Wisps;

@@ -1,6 +1,6 @@
 #pragma once
 
-// Vapor off the wingtips (AIR-SCENE.md item 214; the row "flyTipVapor"): two thin white lines behind an aircraft that pulls hard.
+// Vapor off the wingtips (AIR-SCENE.md item 219; the row "flyTipVapor"): two thin white lines behind an aircraft that pulls hard.
 // Engine-free, as Battle/AirVapour is: the scene, the cloud's drawings and the test run this same code.
 //
 // The air that spills round a wing's tip spins, and the harder she pulls the faster: in its core the pressure falls, the air

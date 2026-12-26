@@ -1544,7 +1544,7 @@ namespace AirShow
 		void Take(double T, const std::vector<Group>& InGroups, const std::vector<Event>& InEvents, const std::vector<Ship>& InShips,
 			const AirMarks::View* InMarks = nullptr);
 		/**
-		 * (The row "flyLastShot", AIR-SCENE.md item 213) The battle is over and no view comes any more: views of its own up to this
+		 * (The row "flyLastShot", AIR-SCENE.md item 214) The battle is over and no view comes any more: views of its own up to this
 		 * battle time, a battle second apart, in which every formation still up flies straight on as it last flew, and nobody fights
 		 * or fires. Drawn only: what the rules booked is booked. Never called with the row off: nothing is flown past the last view.
 		 */

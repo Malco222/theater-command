@@ -1,5 +1,5 @@
 // The last picture of a battle in the air: those who are left, flying home (release 2, the Battle rules card's row
-// "flyLastShot"; AIR-SCENE.md item 213; Brian, 25 and 26 December 2026: "i want the air battles to be grand and epic feeling",
+// "flyLastShot"; AIR-SCENE.md item 214; Brian, 25 and 26 December 2026: "i want the air battles to be grand and epic feeling",
 // "more realistic, and dramatic battles"; played through to the end, 26 December 2026).
 //
 // Every battle ended on a picture that stood still: the clock stops with the rules' last word, and for the four seconds before
@@ -45,6 +45,8 @@ public:
 	/** One that comes nearer all the same (catching up with its formation, say) the eye makes way for, to so many times that
 	 * distance: seen coming so many air seconds before, and within about so many real seconds. */
 	static constexpr double RoomTimes = 2.0, RoomAheadS = 2.5, RoomInS = 0.7;
+	/** It turns by so many degrees a second at the most (looked at beforehand, every so many seconds of its way). */
+	static constexpr double TurnMost = 10.0, TryS = 0.5;
 	/** One with an engine out, or hit, is worth so much more to begin beside; one alone, with nobody nearer than LoneM though there
 	 * are others, and one that burns so much less (it is a picture of those who come home); the side of her in the sun so much more. */
 	static constexpr double HurtWorth = 1.7, StruckWorth = 1.2, LoneWorth = 0.1, LoneM = 450.0, BurningWorth = 0.05, SunWorth = 1.25;
@@ -77,6 +79,29 @@ public:
 	/** For the log and the tests: whom it began beside, and the real seconds of it. */
 	int Plane = -1;
 	double Shown = 0.0;
+
+	/**
+	 * The smoke behind one that burns or smokes, kept whole over a stretch that is hurried through (the run home under the black,
+	 * in steps of ten air seconds and more). The effects kit takes up a trail that was silent for more than half an air second
+	 * where the aircraft is now, with nothing behind it: the last shot opened beside a burning bomber with a stump of smoke at
+	 * her engines, growing as he watched, as if she had caught fire that moment (its film, 26 December 2026). Told of every move
+	 * of the trail, it says soon after such a silence, once, how many air seconds of it are to be laid behind her,
+	 * the way she flies: what she flew unseen, and no more than a trail lives.
+	 */
+	struct Smoke
+	{
+		/** The kit's own silence; the longest that is laid; and the steps it is laid in, shorter than that silence (air seconds). */
+		static constexpr double SilentS = 0.5, WholeS = 30.0, StepS = 0.4;
+		/** It is laid at the so many-th move after the silence: the kit lays a trail far from the eye in a leaner form, by where the
+		 * eye stood at its last picture, and for the first picture after a cut that is still the old place, often kilometres off. */
+		static constexpr int SettleMoves = 3;
+		/** Its aircraft is moved at this air time; Lit: since when it burns so. */
+		double Moved(double Air, double Lit);
+
+	private:
+		double Last = -1.0, Quiet = -1.0;
+		int Settled = 0;
+	};
 
 private:
 	using Vec = AirShow::Vec;

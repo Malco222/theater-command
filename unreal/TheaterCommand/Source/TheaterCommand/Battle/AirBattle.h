@@ -1835,6 +1835,9 @@ private:
 	void LastRead();
 	double LastFlown(double Real, double Till);
 	void LastLook(double Real);
+	/** (Of the same row) The smoke behind one that burned through a hurried stretch, laid as she flew it, before this move of its
+	 * trail (Key; in Kit; burning so since Lit). */
+	void SmokeWhole(FBattleEffects& Kit, int32 Key, double Now, double Lit, const FVector& At, const FVector& Velocity);
 	/** (Release 2, the row "flyTipVapor", AirBattleTips.cpp) Vapor off the wingtips of an aircraft that pulls hard: the row read as the
 	 * battle opens, after the trails' (TrailsRead: it is laid in their mesh); each frame, how each aircraft flies as drawn; and where
 	 * the wings of a shape end, in its own frame (false for a shape not made). */
