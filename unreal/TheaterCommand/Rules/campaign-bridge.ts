@@ -203,6 +203,7 @@ import { PARLEY, afterOn, afterSet, parleyAccept, parleyAll, parleyAsk, parleyAs
 import { TAKEN, setTaken, takenCard, takenRow, takenSet } from '../../../src/campaign/takenheld';
 import { PACIFIC as PACIFIC_RULES, setShoreFree, shoreFreeSet } from '../../../src/campaign/pacific';
 import { BERTHS, berthsSet, setBerths } from '../../../src/campaign/berths';
+import { EVERYHIT, everyHitSet, setEveryHit } from '../../../src/campaign/everyhit';
 import { neutralSays, neutralSet, setNeutral, shutLine } from '../../../src/campaign/neutralports';
 import { postroomSays, postroomSet, postsSay, setPostroom } from '../../../src/campaign/postroom';
 import { cratedSays, cratedSet, cratesTip, setCrated } from '../../../src/campaign/cratedair';
@@ -1486,6 +1487,7 @@ function drawView(step = false) {
     takenHeld: takenSet(s),
     // (Release 2, berths.ts) Whether a raid on a harbour goes for the big ships and a computer's fleet in a tense peace spends some months at sea (the switch as set: it reads in the grand campaign).
     berths: berthsSet(s),
+    everyhit: everyHitSet(s), // (release 2, everyhit.ts: every bomber counts against ships; the switch as set)
     // (Release 2, neutralports.ts) Whether a friend's harbour is shut to warships and troopships fighting an enemy it is at peace with (the switch as set: it reads in free play on the whole-world map).
     neutralports: neutralSet(s),
     // (Release 2, postroom.ts) Whether a guard post of a few hundred men takes none of a province's five corps places and none of an island's room (the switch as set: it reads on the whole-world chart, at the stops that keep no book).
@@ -14064,6 +14066,13 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     note = berthsSet(s) ? BERTHS.says.on : BERTHS.says.off;
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'everyhitrule') {
+    // (Release 2, everyhit.ts: every bomber counts against ships; the air battle tester's find of 26 December 2026.) In any month.
+    setEveryHit(s, part[1] === 'on');
+    ok = true;
+    note = everyHitSet(s) ? EVERYHIT.says.on : EVERYHIT.says.off;
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'neutralportsrule') {
     // (Release 2, neutralports.ts) Neutral harbours are closed, switched in any month.
     setNeutral(s, part[1] === 'on');
@@ -17152,6 +17161,8 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   // (Release 2, berths.ts: Ships in harbour, 22 December 2026. Built switched off: its ship list row ships OFF until
   // Brian has chosen, so this is reached only when that row is turned on or a run asks by name.)
   berthsrule: (s) => setBerths(s, true),
+  // (Release 2, everyhit.ts: every bomber counts against ships; switched in any month.)
+  everyhitrule: (s) => setEveryHit(s, true),
   // (Release 2, neutralports.ts, postroom.ts and armclock.ts: Neutral harbours are closed, Guard posts take no room and
   // America arms as the war comes closer, 24 December 2026. Their ship list rows ship ON since Brian chose them that
   // day; the rules themselves are off until these or the options rows turn them on.)
