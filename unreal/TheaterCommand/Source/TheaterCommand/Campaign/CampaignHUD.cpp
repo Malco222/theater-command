@@ -8163,8 +8163,20 @@ namespace
 							.ToolTipText(FText::FromString(TEXT("This month at sea, as film: about half a minute. A click or any key brings you back to the map.")))
 							.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->AskMonthSea(); } return FReply::Handled(); })
 							[
-								SNew(STextBlock).Font(Typed(9.0f, true)).ColorAndOpacity(Cream)
-								.Text(FText::FromString(TEXT("THE MONTH AT SEA  \u00B7  WATCH")))
+								SNew(SVerticalBox)
+								+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+								[
+									SNew(STextBlock).Font(Typed(9.0f, true)).ColorAndOpacity(Cream)
+									// (Brian, 26 December 2026: "I feel like we have totally skipped the submarine aspect". It had been here since
+									// November behind words that never said so: with the row "seaunder" on, the chip says what it is.)
+									.Text_Lambda([this]() { return FText::FromString(Controller.IsValid() && !Controller->GetMonthSeaName().IsEmpty() ? TEXT("SUBMARINE BATTLE  \u00B7  WATCH") : TEXT("THE MONTH AT SEA  \u00B7  WATCH")); })
+								]
+								+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.0f, 2.0f, 0.0f, 0.0f)
+								[
+									SNew(STextBlock).Font(Typed(7.5f, false)).ColorAndOpacity(Cream)
+									.Visibility_Lambda([this]() { return Controller.IsValid() && !Controller->GetMonthSeaName().IsEmpty() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+									.Text_Lambda([this]() { return FText::FromString(Controller.IsValid() ? Controller->GetMonthSeaName() : FString()); })
+								]
 							])
 						]
 						// (Rules 84.2.6; sheet 35.) The alarm that names the cure, first in the tray, above every other row.

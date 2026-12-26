@@ -40,6 +40,21 @@ bool AMonthSeaScene::IsWanted()
 	return true;
 }
 
+FString AMonthSeaScene::NameOf(const FString& Recording)
+{
+	int32 bOn = 0;
+	if (!FParse::Value(FCommandLine::Get(), TEXT("TheaterSeaUnderFilm="), bOn) || bOn == 0)
+	{
+		return FString();
+	}
+	// (the recording's own title, read from its head without taking the whole of it apart: rules text, no quotation marks in it)
+	static const FString Key = TEXT("\"title\":\"");
+	const int32 At = Recording.Find(Key, ESearchCase::CaseSensitive);
+	const int32 From = At + Key.Len();
+	const int32 End = At == INDEX_NONE ? INDEX_NONE : Recording.Find(TEXT("\""), ESearchCase::CaseSensitive, ESearchDir::FromStart, From);
+	return End == INDEX_NONE || End - From > 90 ? FString() : Recording.Mid(From, End - From);
+}
+
 void AMonthSeaScene::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
@@ -110,6 +125,7 @@ void AMonthSeaScene::Tick(float DeltaSeconds)
 				if (!Recording.IsEmpty())
 				{
 					Hook->Waiting = Recording;
+					Hook->WaitingAs = NameOf(Recording);
 					Hook->WaitingTurn = AskedFor;
 				}
 			});
@@ -125,6 +141,10 @@ void AMonthSeaScene::Tick(float DeltaSeconds)
 	if (bHeldBack)
 	{
 		Player->OfferMonthSea(true);
+		if (Player->GetMonthSeaName() != WaitingAs)
+		{
+			Player->NameMonthSea(WaitingAs);
+		}
 	}
 	const bool bAskedFor = bHeldBack && bFree && Player->TakeMonthSeaAsk();
 	if (!Waiting.IsEmpty() && ((!bHeldBack && bFreeAWhile) || bAskedFor))

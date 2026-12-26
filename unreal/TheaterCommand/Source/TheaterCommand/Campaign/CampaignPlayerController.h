@@ -1021,7 +1021,11 @@ public:
 	/** (release 2, tc.UI.SmoothMonth) With the smooth month's end on, the scene waits behind THE MONTH AT SEA in every month that has one, tour or no tour. */
 	bool HoldsMonthSea() const { return (IsSeaWaitsStyle() && bNearShownThisMonth) || IsSmoothMonthStyle(); }
 	/** The scene at sea is held and waiting (set by AMonthSeaScene; false once it has played or its month has gone). */
-	void OfferMonthSea(bool bOffer) { bSeaOffered = bOffer; if (!bOffer) { bSeaAsked = false; } }
+	void OfferMonthSea(bool bOffer) { bSeaOffered = bOffer; if (!bOffer) { bSeaAsked = false; SeaOfferedAs.Reset(); } }
+	/** What the held scene shows, in its own words ("The hunt in the Bay of Biscay"), for the chip to say; empty: the chip says the
+	 * month at sea and no more (the row "seaunder" off). Set by AMonthSeaScene with the offer. */
+	void NameMonthSea(const FString& What) { SeaOfferedAs = What; }
+	const FString& GetMonthSeaName() const { return SeaOfferedAs; }
 	/** (release 2, tc.UI.SmoothMonth: and not while the world plays its next month, the chip of the month ending gone with it) */
 	bool IsMonthSeaOffered() const { return bSeaOffered && !bWatching && !(bMonthTurning && IsSmoothMonthStyle()); }
 	/** THE MONTH AT SEA pressed: the held scene plays once the table is free. */
@@ -2832,6 +2836,7 @@ private:
 	int32 NearCount = 0, NearShown = 0;
 	bool bNearShownThisMonth = false; // (release 2, tc.UI.SeaWaits) this month opened with the enemy's moves near him shown
 	bool bSeaOffered = false, bSeaAsked = false; // (release 2, tc.UI.SeaWaits) the month's scene at sea held, and asked for
+	FString SeaOfferedAs; // (release 2, the row "seaunder") what that scene shows, on its chip
 	FString WatchNation;
 	TArray<FStepArrow> ArrowsShown;
 	double ArrowsSince = 0.0;

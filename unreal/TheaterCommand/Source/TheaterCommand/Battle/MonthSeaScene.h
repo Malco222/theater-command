@@ -31,6 +31,10 @@ public:
 
 	virtual void Tick(float DeltaSeconds) override;
 
+	/** What a staged recording shows, in its own title's words, for the chip that offers it ("The hunt in the Bay of Biscay"); empty
+	 * with the row "seaunder" off, whose chip says THE MONTH AT SEA alone. */
+	static FString NameOf(const FString& Recording);
+
 private:
 	/** The war asked of (FCampaignSession::GetWarsBegun), the month last asked of in it, and the stager's mark to count
 	 * the next month's news from (-1: from the month's own). */
@@ -40,7 +44,7 @@ private:
 	/** The rules are working on the month's question now (its answer comes back through the session's Deliver). */
 	bool bAsking = false;
 	/** The staged recording waiting for the table to come free, and its month; when the table was first seen free. */
-	FString Waiting;
+	FString Waiting, WaitingAs;
 	int32 WaitingTurn = INDEX_NONE;
 	double FreeSince = -1.0;
 	/** The scene on the screen. */
