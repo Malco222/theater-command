@@ -260,6 +260,7 @@ import { landNow, shoreHalf } from './moves-shores';
 import { armourHalf, armourWords } from './moves-armour';
 import { bombedRow } from './bombed-row';
 import { fedHalf, fedPlan, savedAlready } from './moves-fed';
+import { heldAct, heldHalf, heldMonth, heldTip } from './moves-held';
 import { looseWords, openRings, ringHalf, ringMonth, shutRing, storesWords, type OpenRing } from './moves-ring';
 import { eachOnce, nobodyFrees, watchersMonth } from './world-news';
 import { landingRow, wayAct, wayHalf, wayMoney } from './moves-way';
@@ -6004,6 +6005,8 @@ function endMonth() {
       try { const fresh = sendNewCorps(s); if (fresh) out.told.push(fresh); } catch { /* they wait where they formed */ }
       // (moves-page.ts) The corps that wait in the rear go up, where he has said so once for every month.
       try { const up = sendMonth(s, goalTownsNear(s)); if (up) out.told.push(up); } catch { /* they wait for his press */ }
+      // (moves-held.ts) One goes to ground he took that nobody holds, before its people take it back.
+      try { const hold = sendKept(s) ? heldMonth(s) : null; if (hold) out.told.push(hold); } catch { /* the page has the press */ }
       // (moves-ring.ts) And those the front has no place for close the ring round a town his army is too weak to shut in.
       try { const shut = sendKept(s) ? ringMonth(s, (ids, to) => takeDone(s, ids, to, false)) : null; if (shut) out.told.push(shut); } catch { /* the page has the press */ }
       // (moves-open.ts) The armies left at the front with nothing to do hold their lines, where he has said that once for every month.
@@ -9483,7 +9486,8 @@ function todoRows(s: Game): TodoRow[] {
   } catch { /* the list stands without the row */ }
   // (Release 2, takenheld.ts) Ground of his that nobody holds goes back to its people: a press goes where one corps would hold the most of it.
   const thin = takenRow(s);
-  if (thin) out.push({ k: `goto:${thin.reg}`, tone: thin.tone, t: thin.t, tip: thin.tip });
+  // (moves-held.ts; the night of 26 December 2026, Shanghai lost to nobody.) Where a corps can still be there in time, a press on MOVE THE ARMY sends it.
+  if (thin) { const cure = humanUp(s) && !onEve(s) ? heldTip(s) : ''; out.push({ k: cure ? 'page:moves' : `goto:${thin.reg}`, tone: thin.tone, t: thin.t, tip: thin.tip + cure }); }
   // (Release 2, war-table.ts) An ally's letter waits for an answer, or ground he promised is his to hand over.
   try { const row = tableRow(s); if (row) out.push(row); } catch { /* the list stands without the row */ }
   // (Release 2; the campaign playtest of 24 December 2026) Many of his corps idle far behind a front that is fighting.
@@ -13720,11 +13724,13 @@ function frontHalves(s: Game, up: boolean): [PageHalf, PageHalf] {
   const hungry = fedHalf(s, up);
   // (The sieges that never bite, and who can close the ring.)
   const ring = ringHalf(s, up);
+  // (Ground he took that goes back to its people for want of one corps.)
+  const held = heldHalf(s, up);
   // (With the reserve spent: what money can still do for the army.)
   const armour = up && s.human ? armourHalf(s, up, !!menGone(s, s.nations[s.human])) : [];
   const idle = (x: { heading: string }): boolean => x.heading.startsWith('NOTHING WORTH DOING');
   return [
-    { top: [...hungry.top, ...hits.top, ...open.top.filter((b) => b.act !== 'postidle')], sections: [...help.sections, ...hungry.sections, ...ring.sections, ...hits.sections, ...open.sections.filter((x) => !idle(x)), ...way.sections, ...shores.sections, ...around, ...armour], head: [help.head, hungry.head, ring.head, hits.head, open.head, way.head, shores.head].filter(Boolean).join('. ') },
+    { top: [...hungry.top, ...held.top, ...hits.top, ...open.top.filter((b) => b.act !== 'postidle')], sections: [...help.sections, ...hungry.sections, ...held.sections, ...ring.sections, ...hits.sections, ...open.sections.filter((x) => !idle(x)), ...way.sections, ...shores.sections, ...around, ...armour], head: [help.head, hungry.head, held.head, ring.head, hits.head, open.head, way.head, shores.head].filter(Boolean).join('. ') },
     { top: open.top.filter((b) => b.act === 'postidle'), sections: open.sections.filter(idle) },
   ];
 }
@@ -14240,11 +14246,11 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     const did = !(humanUp(s) && !onEve(s)) ? { ok: false, note: 'It is not your month.' } : part[1]?.startsWith('l') ? landNow(s, part[1], landOn) : strike(s, part[1], (x) => struckAt(s, x));
     return { ...did, fly, flies, open, view: view() };
   }
-  if (part[0] === 'walkin' || part[0] === 'ring' || part[0] === 'postidle') {
+  if (part[0] === 'walkin' || part[0] === 'ring' || part[0] === 'held' || part[0] === 'postidle') {
     // (Release 2, MOVE THE ARMY, moves-open.ts.) Every open province walked into at one press, or one of them; and the
     // armies at the front with nothing worth doing told to hold.
     const up = humanUp(s) && !onEve(s);
-    const did = !up ? { ok: false, note: 'It is not your month.' } : part[0] === 'walkin' ? walkIn(s, part[1], (ids, to) => takeDone(s, ids, to)) : part[0] === 'ring' && part[1] === 'shut' ? shutTown(s, Number(part[2])) : part[0] === 'ring' ? layRing(s, part[1], (ids, to) => takeDone(s, ids, to, false)) : holdOrderOn() ? holdTheIdle(s) : { ok: false, note: 'That order cannot be given now.' };
+    const did = !up ? { ok: false, note: 'It is not your month.' } : part[0] === 'walkin' ? walkIn(s, part[1], (ids, to) => takeDone(s, ids, to)) : part[0] === 'held' ? heldAct(s, part) : part[0] === 'ring' && part[1] === 'shut' ? shutTown(s, Number(part[2])) : part[0] === 'ring' ? layRing(s, part[1], (ids, to) => takeDone(s, ids, to, false)) : holdOrderOn() ? holdTheIdle(s) : { ok: false, note: 'That order cannot be given now.' };
     return { ...did, fly, flies, open, view: view() };
   }
   if (part[0] === 'goods') {
