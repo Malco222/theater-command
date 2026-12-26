@@ -43,7 +43,7 @@ import { airfieldOpenTo, prizeOut, prizeHolder } from './prizes';
 import { townName } from './towns';
 import { beyondEurope, farOn } from './world';
 import { hopAims, hopsBind, skiesOn } from './pacific';
-import { stopDef } from './history';
+import { bookFrom, stopDef } from './history';
 import { settleFought, sweptSky, type BombLaw, type FoughtAir, type TroopLaw } from './airfought';
 import { strafeOn, strafeWatch, type WhyNone } from './strafers';
 import { cityForecast, cityHit, cityWorthOf, type CityHit } from './repairs';
@@ -333,6 +333,32 @@ function kept(g: Game, r: FleetRow, turn = g.turn): [number, number, number] | n
     if (ended === undefined) { const e = row(r.est, 1) ?? r.est[0], k = airShare(g, r.nat); return e ? [e[0], Math.round(e[1] * k), Math.round(e[2] * k)] : null; }
     turn = Math.min(turn, ended);
   }
+  const e = byRecord(g, r, turn);
+  // (A command the record renamed is gone once it has handed over, at every stop.)
+  if (!e || !r.byBook || (r.to && g.flags[`air:over:${r.name}`])) return e;
+  const book = !!stopDef(g).book, from = book ? bookFrom(g) : undefined;
+  if (book && from === undefined) return e;
+  // (What left for a reason outside the game is no part of "the most": it is counted back in step by step, and what did leave taken off.)
+  const left = (at: number, did: boolean): [number, number] => {
+    let ftr = 0, bmr = 0;
+    for (const L of r.leaves ?? []) if (L[0] <= at && !(did && g.flags[`air:stay:${r.name}:${L[0]}`])) { ftr += L[1]; bmr += L[2]; }
+    return [ftr, bmr];
+  };
+  const most = (at: number): [number, number] => {
+    let ftr = 0, bmr = 0;
+    for (const x of r.est) { if (x[0] > at) break; const back = left(x[0], false); ftr = Math.max(ftr, x[1] + back[0]); bmr = Math.max(bmr, x[2] + back[1]); }
+    const gone = left(at, true);
+    return [Math.max(0, ftr - gone[0]), Math.max(0, bmr - gone[1])];
+  };
+  if (from === undefined || turn < from) { const m = most(turn); return [e[0], m[0], m[1]]; }
+  // (The book taken up in the middle of a campaign, history.ts bookFrom: what the command stood at over the record's
+  // figure in that month stays with it, for a staff as for a person, and the record's rows count from that month on. A
+  // dial turned toward history late in a war strikes nobody's aircraft off for dates that passed while no book was kept.)
+  const had = most(from), was = byRecord(g, r, from);
+  return [e[0], e[1] + Math.max(0, had[0] - (was?.[1] ?? 0)), e[2] + Math.max(0, had[1] - (was?.[2] ?? 0))];
+}
+/** What the record itself has a command at in a month: its row by date, a watch command's own reading, and a renamed command not stood down before it has handed over. */
+function byRecord(g: Game, r: FleetRow, turn: number): [number, number, number] | null {
   let e = row(r.est, turn);
   if (!e) return e;
   if (r.watch && r.nat === g.human) {
@@ -361,17 +387,7 @@ function kept(g: Game, r: FleetRow, turn = g.turn): [number, number, number] | n
     if (g.flags[`air:over:${r.name}`]) return [e[0], 0, 0];
     if (e[1] + e[2] <= 0) for (const x of r.est) { if (x[0] > turn) break; if (x[1] + x[2] > 0) e = [e[0], x[1], x[2]]; }
   }
-  if (!r.byBook || stopDef(g).book) return e;
-  // (What left for a reason outside the game is no part of "the most": it is counted back in step by step, and what did leave taken off.)
-  const left = (at: number, did: boolean): [number, number] => {
-    let ftr = 0, bmr = 0;
-    for (const L of r.leaves ?? []) if (L[0] <= at && !(did && g.flags[`air:stay:${r.name}:${L[0]}`])) { ftr += L[1]; bmr += L[2]; }
-    return [ftr, bmr];
-  };
-  let ftr = 0, bmr = 0;
-  for (const x of r.est) { if (x[0] > turn) break; const back = left(x[0], false); ftr = Math.max(ftr, x[1] + back[0]); bmr = Math.max(bmr, x[2] + back[1]); }
-  const gone = left(turn, true);
-  return [e[0], Math.max(0, ftr - gone[0]), Math.max(0, bmr - gone[1])];
+  return e;
 }
 /** The month the record ends a command it renamed: its last row, where that reads nothing. */
 const endOf = (r: FleetRow): number | undefined => { const x = r.est[r.est.length - 1]; return x[1] + x[2] <= 0 ? x[0] : undefined; };
