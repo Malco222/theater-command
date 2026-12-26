@@ -179,6 +179,9 @@ namespace LandScape
 			// is the field's, and every Land call pays for one)
 			double Relief(double X, double Y, double Z) const override { return Peaks.Any() ? Z + Peaks.At(X, Y) : Z; }
 			double WoodsLean(double X, double Y) const override { return Peaks.Any() ? Peaks.Woods(X, Y) : 0.0; }
+			double RangeHigh() const override { return Peaks.What().High; }
+			void HillGrowth(const Spot& S, double& Share, double& High) const override { if (Peaks.Any()) Peaks.Growth(S.X, S.Y, Share, High); }
+			double FirsBeyond(double X, double Y) const override { return Conifer(X, Y) || Peaks.Firs(X, Y) ? 0.92 : 0.15; }
 			double Rolling(double X, double Y, double MeanZ) const override
 			{
 				// (the Ardennes' plateau cut by deep valleys: hills on every horizon; the champaign's long low swells; the
@@ -506,7 +509,7 @@ namespace LandScape
 					// the woods far off: spruce near black-green; the broadleaf green in summer, a grey-brown haze of bare
 					// twigs from November to April
 					const Tone Broad = bBare ? Rgb(116, 102, 92) : Month == 4 ? Rgb(108, 112, 80) : Rgb(68, 94, 48);
-					const Tone T = Conifer(S.X, S.Y) ? Rgb(44, 62, 46) : Broad;
+					const Tone T = Conifer(S.X, S.Y) || Peaks.Firs(S.X, S.Y) ? Rgb(44, 62, 46) : Broad;
 					return Varied(T, 1.0 + 0.1 * S.N1, 0.02 * S.Broad);
 				}
 				const int C = CropAt(S);

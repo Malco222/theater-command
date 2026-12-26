@@ -522,7 +522,7 @@ hangs a painted sky behind its set; so does this.
   battle has it mirrored. The wind turns it half a degree a minute, 12 at the most (`TurnAt`).
 - The puffs are still laid out (not drawn): the clouds' shade on the field drifts by their wind.
 - Without `M_LandFilmSky` or the day's picture the puffs are drawn, with a warning. `TC_REBUILD=M_LandFilmSky`.
-- `-TheaterLandFilmSky=sun,sky,haze,depth,turn` tries other lights (1, 1, 0.4, 1.5, 1): too white, `0.8`; flat and
+- `-TheaterLandFilmSky=sun,sky,haze,depth,turn` tries other lights (1, 1, 0.8, 1.5, 1): too white, `0.8`; flat and
   grey, a depth of 1.8; `-TheaterLandFilmSkyPicture=Fair` (Towers, Low, Deck) another picture; `-TheaterLandWeather=`
   another day.
 
@@ -3998,9 +3998,48 @@ stood 60 to 120 m high, or, round the Mediterranean, before smooth swells. A sol
   are halved under it, and its painted snow caps are off.
 - **The air.** A mountain province's haze is half as thick as its country's (`Ground::HazeShare`), else the
   ranges are pale gray shapes. It asks nothing of the chip.
-- **The price.** None expected: the far ring's own points carry the ranges. No triangle, draw or material more. Woods beyond the
-  field may stand elsewhere, not in greater number.
+- **Gullies, cliffs and trees** (the land testers' LOOKS9-1, 9-2, 9-5: the Alps were smooth as whipped cream, a wood on a slope
+  was a rim of trees round flat paint). `At` is the broad shape less its gullies, some 75 m apart, with cliffs and ledges
+  where it is steep; `Paint` keeps the ledges' snow and turf in patches. The ring's points lie 12.5, 16.7, 20 and 40 m apart
+  there. `Ground::StandRangeWoods` stands a tree every 12 to 27 m on the slopes that lean to the field, firs or round crowns
+  by `Region::FirsBeyond`, and within 1,300 m what the country has of scrub (`Region::HillGrowth`). The lines of trees along
+  a wood's edge (`LineFarWoods`) are left out on a range, and a wood's lid is low there and dark between its trees.
+  LandCity hands the questions on to its country: a province with a city had no range at all (Narvik).
+- **The sky** is lifted from its darkest over such a field (`LandScape`'s Air: LiftFrom 6, LiftWhole 38): the Carpathians stood
+  before a near-black noon.
+- **The price.** The far ring has 1.0 to 1.9 million triangles over a mountain province in place of 0.5, about a third of
+  them in view at a time; no draw and no material more. Not on the Mac yet: Tyrol and Crete are the ones to time.
 - **Switching off**: with `farhills` the ranges go too.
+
+## Small mends after the film critic's sheet (26 December)
+
+No rows; each is part of the look it mends.
+
+- **A city's houses stand on their plots** (`Country::KitOnPlot`). `SeatKitHouses` centers a region's house on its plot by what
+  stands within 0.3 m of its foot. In a city that was the walls and the rubble spilled from a hole in them, so half the houses
+  stood up to 2.3 m beside the place the rules, the men and the camera know: men lay in walls, and two film shots were black
+  (the land testers' LOOKS10-7b). A country that builds its models about their plots' middles says so now, and its footings
+  take the plot's size. `land_field_test`: "a city's house stands on the plot the field kept for it".
+- **A tank stands on her tracks** (`LandKit::Model::Stand`). In the Panzers', the T-34's and the Soviet guns' files z 0 is the
+  road wheels' lowest point and the belt hangs 4 to 5 cm under it: she stood in the ground to her wheels, and no belt was
+  seen between them. She is raised by what the belt hangs, less 1.2 cm. The other files hang 2 cm or less and stay.
+- **A track's marks over a crest** (`Ruts::CrestOver`). A mark is laid straight from point to point; where the drawn ground
+  rises between them by 0.6 cm or more it went under. Its middle and ends are raised by that much (8 cm at the most).
+- **Rice banks** stand whole until a track has gone over them. They were left out by lengths along every vehicle's way to come,
+  and the plain ridge that stands for them far off lay bare across the water.
+- **Cabbages** (`Cabbage`) are balls of leaves that lap over one another, a firm big one and a loose small one to a metre of row,
+  not a flower of flat cards.
+- **Clay walls** (`MudWall`) are level along their tops, their corners worn round, with bricks fallen out in steps and a heap
+  at the foot; a top that ran up and down from point to point read as a hanging cloth.
+- **Torn trees** along a street come in three shapes (`TornMore`), each with its own turn, height, breadth and shade
+  (`PlantTorn`): the avenue stood in exact twins.
+- **Men lying at their rifles** (`LandMen`, `Sprawl`) lie each their own way, by the man's own number: the body up to 25 degrees
+  to either side of the aim, the hips and knees at angles of their own, two in five with a knee drawn up, one in six with the
+  heels together, and the head lifted now and then between shots. The aim stays; a man killed lying keeps his way of lying.
+- **Far clouds toward a low sun.** With a long lens they read as gray paving stones with glowing joints (LOOKS9-6). The sky's
+  pictures hold a cloud's lit rim to 2.2 times the ink up to 4 degrees over the horizon, free from 16 degrees up
+  (`Tools/film_sky/pack.py`, `hold_rims`), and far clouds take the haze by their distance to the power 0.8
+  (`LandDome::HazePower`), as the hills before them do. Needs `TC_REBUILD=M_LandFilmSky`.
 
 ## Packaging
 

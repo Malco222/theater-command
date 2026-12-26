@@ -4340,7 +4340,7 @@ def build_land_film_sky():
     shade = times(m, squared("G", -100), vector(m, "SkyInk", (0.166, 0.191, 0.23, 1.0), -1150, 50), -750, -100)
     clear = node(m, unreal.MaterialExpressionPower, -900, 250)
     connect(sky, "B", clear, "Base")
-    connect(scalar(m, "Haze", 0.4, -1150, 300), "", clear, "Exp")
+    connect(scalar(m, "Haze", 0.8, -1150, 300), "", clear, "Exp")  # (LandDome::HazePower, which the game hands in)
     lit = lerp(m, vector(m, "HazeInk", (0.62, 0.66, 0.70, 1.0), -750, 100), plus(m, sun, shade, -550, -200), clear, -350, 0)
     to_property(times(m, lit, scalar(m, "Brightness", 1.0, -350, 200), -150, 0), "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     melt = node(m, unreal.MaterialExpressionVertexColor, -900, 500)

@@ -3832,63 +3832,76 @@ namespace LandScape
 			}
 		}
 
-		/** A yard's wall of mud brick, 4.1 m of it along x and a foot and more thick: its head worn round and uneven by the
-		 * winters' rain, its mud plaster gone in patches from the bricks, its foot eaten in and damp. */
+		/** A yard's wall of mud brick, 4.1 m of it along x and a foot and more thick: its head rounded with mud and level but
+		 * for the courses fallen out of it brick by brick, its mud plaster gone in patches from the bricks, its foot eaten in
+		 * and damp. (A head that ran up and down from point to point read as the hem of a cloth.) */
 		void MudWall(Writer& W, const Paints& P, uint64_t Key, int Lod)
 		{
-			constexpr double Half = 2.06;
-			const int N = Lod >= 1 ? 5 : 26;
+			constexpr double Half = 2.06, Course = 0.105;
+			constexpr int Most = 13;
+			const int N = Lod >= 1 ? 6 : Most;
 			const Tone Mud = Wearing(Varied(P.Face[0], 0.94, 0.02), P.bWorked ? LandField::OfRender : LandField::OfNone), Brick = P.Core, Damp = Varied(P.Core, 0.72, 0.0);
-			struct Rib
-			{
-				double X = 0.0, Head = 1.0, Bare = 0.0;
-			};
-			std::vector<Rib> Ribs;
-			for (int K = 0; K <= N; ++K)
-			{
-				Rib R;
-				R.X = -Half + 2.0 * Half * K / N;
-				// (the two ends of one height, or a run of them would show its joints; between them level but rough, a course
-				// or two fallen out here and there with broken edges, never a wave: that read as cloth)
-				const double Own = Smooth(0.0, 0.5, Half - std::fabs(R.X));
-				const double Gone = Noise(R.X / 0.62, 4.5, Key) > 0.24 ? 0.17 : 0.0;
-				R.Head = 1.2 + Own * (0.05 * (2.0 * Unit(Hash(Key, 0x3E1, static_cast<uint64_t>(K))) - 1.0) + 0.03 * Noise(R.X / 1.4, 0.5, Key) - Gone - (Noise(R.X / 0.9, 9.5, Key) > 0.42 ? 0.26 : 0.0));
-				R.Bare = Smooth(-0.1, 0.4, Noise(R.X / 0.8, 7.5, Key));
-				Ribs.push_back(R);
-			}
-			// (across it, from one foot over its head to the other: half the thickness, the share of the height, the lean)
-			const double Cut[8][2] = { { 0.2, -0.3 }, { 0.17, 0.12 }, { 0.215, 0.3 }, { 0.16, 0.93 }, { -0.16, 0.93 }, { -0.215, 0.3 }, { -0.17, 0.12 }, { -0.2, -0.3 } };
+			const auto Along = [N](int K) { return -Half + 2.0 * Half * K / N; };
+			// (how many courses are gone over each brick's length: none at the two ends, or a run of walls would show its joints)
+			int Gone[Most] = {};
 			for (int K = 0; K < N; ++K)
-				for (int J = 0; J < 7; ++J)
+			{
+				const double X = 0.5 * (Along(K) + Along(K + 1)), Hole = Noise(X / 0.95, 9.5, Key);
+				if (std::fabs(X) < Half - 0.5 && Hole > 0.2) Gone[K] = Hole > 0.5 ? 3 : Hole > 0.34 ? 2 : 1;
+			}
+			const auto HeadAt = [&](int K, double X) { return 1.2 + 0.016 * Noise(X / 1.3, 0.5, Key) * Smooth(0.0, 0.5, Half - std::fabs(X)) - Course * Gone[K]; };
+			const auto BareAt = [&](double X) { return Smooth(-0.1, 0.4, Noise(X / 0.8, 7.5, Key)); };
+			// (across it, from one foot over its head to the other: half the thickness, the share of the height)
+			constexpr int Cuts = 10;
+			constexpr double Cut[Cuts][2] = { { 0.2, -0.3 }, { 0.17, 0.12 }, { 0.215, 0.3 }, { 0.185, 0.86 }, { 0.12, 0.985 }, { -0.12, 0.985 }, { -0.185, 0.86 }, { -0.215, 0.3 }, { -0.17, 0.12 }, { -0.2, -0.3 } };
+			const auto PointAt = [&](int K, double X, int J) {
+				const double Head = HeadAt(K, X), Share = Cut[J][1];
+				// (a brick's own square shoulder where the head has fallen)
+				const double Wide = Gone[K] > 0 && (J == 4 || J == 5) ? (J == 4 ? 0.17 : -0.17) : Cut[J][0];
+				return V3d{ X, -Wide, Share < 0.0 ? Share : Head * (Gone[K] > 0 && (J == 3 || J == 6) ? 0.93 : Share) };
+			};
+			for (int K = 0; K < N; ++K)
+			{
+				const double X0 = Along(K), X1 = Along(K + 1);
+				for (int J = 0; J + 1 < Cuts; ++J)
 				{
-					uint32_t Id[4];
-					V3d Q[4];
-					const Rib* const Of[4] = { &Ribs[static_cast<size_t>(K)], &Ribs[static_cast<size_t>(K) + 1], &Ribs[static_cast<size_t>(K) + 1], &Ribs[static_cast<size_t>(K)] };
+					const V3d Q[4] = { PointAt(K, X0, J), PointAt(K, X1, J), PointAt(K, X1, J + 1), PointAt(K, X0, J + 1) };
 					const int Row[4] = { J, J, J + 1, J + 1 };
-					for (int C = 0; C < 4; ++C)
-					{
-						const double Share = Cut[Row[C]][1], Z = Share < 0.0 ? Share : Share > 0.9 ? Of[C]->Head * (J == 3 ? 1.0 : 0.97) : Of[C]->Head * Share;
-						Q[C] = V3d{ Of[C]->X, -Cut[Row[C]][0], Z };
-					}
 					const V3d Face = Norm3(Cross3(Q[1] - Q[0], Q[2] - Q[0]));
+					const double Side = J < 4 ? 1.0 : -1.0;
+					uint32_t Id[4];
 					for (int C = 0; C < 4; ++C)
 					{
-						const V3d Nn = J == 3 ? V3d{ 0, 0, 1 } : Norm3(Face + V3d{ 0.0, 0.0, Row[C] == 3 || Row[C] == 4 ? 0.7 : 0.0 });
-						const double Side = J < 3 ? 1.0 : -1.0;
+						// (round over the shoulders where the mud is whole)
+						const bool bShoulder = Gone[K] == 0 && Row[C] >= 3 && Row[C] <= 6;
+						const V3d Nn = bShoulder ? Norm3(V3d{ 0.0, Row[C] == 3 ? -0.8 : Row[C] == 4 ? -0.35 : Row[C] == 5 ? 0.35 : 0.8, Row[C] == 3 || Row[C] == 6 ? 0.45 : 1.0 }) : Face;
 						Tone Ink = Varied(Mud, 0.94 + 0.12 * Noise(Q[C].X / 0.7, Q[C].Z / 0.35 + 3.0 * Side, Key), 0.0);
-						Ink = Mixed(Ink, Brick, 0.7 * Of[C]->Bare * Smooth(0.95, 0.35, Q[C].Z));
+						Ink = Mixed(Ink, Brick, 0.7 * BareAt(Q[C].X) * Smooth(0.95, 0.35, Q[C].Z));
+						if (Gone[K] > 0) Ink = Mixed(Ink, Brick, Row[C] >= 3 && Row[C] <= 6 ? 0.95 : 0.35);
 						Ink = Mixed(Ink, Damp, 0.75 * Smooth(0.3, 0.0, Q[C].Z));
-						Id[C] = W.Vert(Q[C].X, Q[C].Y, Q[C].Z, Nn.X, Nn.Y, Nn.Z, J == 3 ? Varied(Mud, 1.03, 0.0) : Ink);
+						Id[C] = W.Vert(Q[C].X, Q[C].Y, Q[C].Z, Nn.X, Nn.Y, Nn.Z, J == 4 ? Varied(Ink, 0.9, 0.0) : Ink);
 					}
 					W.Tri(Id[0], Id[1], Id[2]);
 					W.Tri(Id[0], Id[2], Id[3]);
 				}
-			// (its two ends, where the next length is gone)
-			for (const double Sd : { -1.0, 1.0 })
+			}
+			// (the broken ends: each brick's over the next one's head where that lies lower, and the wall's own two, where the
+			// next length is gone)
+			for (int K = 0; K <= N; ++K)
 			{
-				const Rib& R = Sd < 0.0 ? Ribs.front() : Ribs.back();
+				const double X = Along(K);
+				const double Left = K > 0 ? HeadAt(K - 1, X) : -0.3, Right = K < N ? HeadAt(K, X) : -0.3;
+				if (std::fabs(Left - Right) < 1e-6) continue;
+				const bool bRight = Right > Left; // (the higher one's end looks left)
+				const int Of = bRight ? K : K - 1;
+				const double Foot = std::min(Left, Right), Sd = bRight ? -1.0 : 1.0;
 				std::vector<uint32_t> Id;
-				for (int J = 0; J < 8; ++J) Id.push_back(W.Vert(R.X, -Cut[J][0], Cut[J][1] < 0.0 ? Cut[J][1] : R.Head * (Cut[J][1] > 0.9 ? 1.0 : Cut[J][1]), Sd, 0.0, 0.0, Mixed(Brick, Damp, Cut[J][1] < 0.2 ? 0.6 : 0.0)));
+				for (int J = 0; J < Cuts; ++J)
+				{
+					V3d Q = PointAt(Of, X, J);
+					Q.Z = std::max(Q.Z, Foot - 0.02);
+					Id.push_back(W.Vert(Q.X, Q.Y, Q.Z, Sd, 0.0, 0.0, Mixed(Varied(Brick, 0.9, 0.0), Damp, Q.Z < 0.2 ? 0.6 : 0.0)));
+				}
 				for (size_t J = 1; J + 1 < Id.size(); ++J) Sd > 0.0 ? W.Tri(Id[0], Id[J], Id[J + 1]) : W.Tri(Id[0], Id[J + 1], Id[J]);
 			}
 		}
@@ -4561,6 +4574,27 @@ namespace LandScape
 				const int First = KSlots + static_cast<int>(LandKit.size()), Which = K - First;
 				return Land && First + 2 <= LandField::KitSlots && (Which == 0 || Which == 1) ? Which : -1;
 			}
+			/** Two more shapes of the torn tree (1, 2) in the slots after those, where any are left; 0 for any other slot. */
+			int TornMore(int K) const
+			{
+				const int First = KSlots + static_cast<int>(LandKit.size()) + 2;
+				return Land && Pt.bWorked && !bSand && K < LandField::KitSlots && (K == First || K == First + 1) ? K - First + 1 : 0;
+			}
+			/** A torn tree or a stump at a place: which of its shapes, turned its own way and grown its own height. (An avenue's
+			 * all had one shape and one turn, hanging bough and all.) */
+			void PlantTorn(Host& H, bool bStump, double X, double Y, double Yaw, double Size) const
+			{
+				if (!Pt.bWorked || bSand)
+				{
+					H.Plant(KitOf(bStump ? KStump : KShellTree), X, Y, Yaw, Size, Size, Tint(1.0, 1.0, 1.0));
+					return;
+				}
+				const uint64_t Here = Hash(Hash(Seed ^ 0x7043ull, static_cast<uint64_t>(std::llround(X * 4.0))), static_cast<uint64_t>(std::llround(Y * 4.0)));
+				const int Shape = std::min(2, static_cast<int>(3.0 * Unit(Hash(Here, 1)))), More = KSlots + static_cast<int>(LandKit.size()) + 1 + Shape;
+				const double Shade = 0.86 + 0.24 * Unit(Hash(Here, 4));
+				H.Plant(KitOf(bStump ? KStump : Shape > 0 && TornMore(More) == Shape ? More : KShellTree), X, Y, Yaw + 2.0 * Pi * Unit(Hash(Here, 2)), Size * (0.85 + 0.35 * Unit(Hash(Here, 5))),
+					Size * (bStump ? 0.75 + 0.5 * Unit(Hash(Here, 3)) : 0.72 + 0.5 * Unit(Hash(Here, 3))), Tint(Shade, Shade, Shade));
+			}
 			/** The country's date palm among the city's slots (the sand's towns), or Count. */
 			LandField::Base Palm() const
 			{
@@ -4940,7 +4974,8 @@ namespace LandScape
 				if (!Land) return Own;
 				// (its hills no steeper toward the city than a long slope, or a town that reaches the field's end has a cliff
 				// behind its last houses and its streets climb it as ramps)
-				const double Off = Gap(X, Y), Rise = Land->Relief(X, Y, Z) - Own, Most = 0.5 + 0.09 * Off;
+				// (but the mountains round a town stand as high as round a village: from a quarter of a mile behind its last house)
+				const double Off = Gap(X, Y), Rise = Land->Relief(X, Y, Z) - Own, Most = 0.5 + 0.09 * Off + (Land->RangeHigh() > 0.0 ? std::max(0.0, Off - 400.0) : 0.0);
 				return Own + Most * std::tanh(Rise / Most) * Smooth(0.0, 60.0, Off);
 			}
 			// (streets and squares laid level: LandField lays no rise under a city's squares, whatever the country takes)
@@ -4958,6 +4993,13 @@ namespace LandScape
 			double PlotMax() const override { return Land ? 0.6 * Land->PlotMax() : 40000.0; }
 			double FarTilled() const override { return Land ? Land->FarTilled() : 0.3; }
 			double WoodsEdge() const override { return Land ? Land->WoodsEdge() : 0.4; }
+			double WoodsLean(double X, double Y) const override { return Land ? Land->WoodsLean(X, Y) : 0.0; }
+			double RangeHigh() const override { return Land ? Land->RangeHigh() : 0.0; }
+			double FirsBeyond(double X, double Y) const override { return Land ? Land->FirsBeyond(X, Y) : 0.2; }
+			void HillGrowth(const Spot& S, double& Share, double& High) const override
+			{
+				if (Land) Land->HillGrowth(S, Share, High);
+			}
 			bool Surveyed() const override { return Land && Land->Surveyed(); }
 			bool FarRows() const override { return Land && Land->FarRows(); }
 			bool IsCorn(int C) const override { return Land && C != Gardens ? Land->IsCorn(C) : Region::IsCorn(C); }
@@ -5484,39 +5526,103 @@ namespace LandScape
 				}
 			}
 
-			/** A cabbage: its head of leaves closed over each other, a hand and more across, and round it the great outer ones
-			 * lying open, blue green and pale at their ribs. */
-			static void Cabbage(Writer& W, double X, double Y, double Big, uint64_t Key)
+			/** A cabbage: a firm round head a hand and more across, light where its leaves close over each other, two leaves half
+			 * open about it, and round it the great outer ones, as broad as they are long, hollow as a dish, their margins up and
+			 * wavy, blue green with a pale rib, the lowest on the earth. Loose 0 to 1: how far the head has yet to close. */
+			static void Cabbage(Writer& W, double X, double Y, double Big, double Loose, uint64_t Key)
 			{
-				const double Turn = 2.0 * Pi * Unit(Hash(Key, 1));
-				for (int K = 0; K < 10; ++K)
+				const double Turn = 2.0 * Pi * Unit(Hash(Key, 1)), R = Big * (0.118 - 0.036 * Loose), Mid = 0.105 * Big;
+				const Tone Pale = Mixed(Rgb(136, 152, 100), Rgb(110, 130, 86), Loose), Deep = Rgb(92, 114, 86), Rib = Rgb(152, 164, 126);
+				// the head: a ball a little flat, each of its sides a leaf's back with the next one's edge over it
+				constexpr int Round = 7;
+				uint32_t Was[Round + 1] = {};
+				const uint32_t Crown = W.Vert(X, Y, Mid + 0.92 * R, 0.0, 0.0, 1.0, Pale);
+				for (int J = 1; J <= 3; ++J)
+				{
+					uint32_t Now[Round + 1] = {};
+					const double Fall = 0.62 * J;
+					for (int K = 0; K <= Round; ++K)
+					{
+						const double A = Turn + 2.0 * Pi * K / Round, C = std::cos(A), S = std::sin(A), Own = 1.0 + 0.1 * (Unit(Hash(Key, 5, static_cast<uint64_t>(K % Round * 4 + J))) - 0.5);
+						const double L = (0.98 - 0.13 * J) * (K % 2 ? 1.06 : 0.92);
+						Now[K] = W.Vert(X + Own * R * std::sin(Fall) * C, Y + Own * R * std::sin(Fall) * S, Mid + 0.92 * Own * R * std::cos(Fall), std::sin(Fall) * C, std::sin(Fall) * S, std::cos(Fall), Varied(Mixed(Pale, Deep, 0.22 * J), L, 0.0));
+					}
+					for (int K = 0; K < Round; ++K)
+					{
+						if (J == 1) W.Tri(Crown, Now[K], Now[K + 1]);
+						else
+						{
+							W.Tri(Was[K], Now[K], Now[K + 1]);
+							W.Tri(Was[K], Now[K + 1], Was[K + 1]);
+						}
+					}
+					std::copy(std::begin(Now), std::end(Now), std::begin(Was));
+				}
+				// the leaves: two that stand half open against the head, then the outer ones, no two lying alike
+				constexpr double Side[6] = { -1.0, -0.55, -0.07, 0.07, 0.55, 1.0 };
+				for (int K = 0; K < 7; ++K)
 				{
 					const uint64_t H = Hash(Key, 2, static_cast<uint64_t>(K));
-					const bool bHead = K >= 6;
-					const double A = Turn + 2.0 * Pi * (bHead ? (K - 6) / 4.0 + 0.09 : K / 6.0) + 0.35 * (Unit(H) - 0.5), C = std::cos(A), S = std::sin(A);
-					const double L = 0.9 + 0.18 * Unit(Hash(H, 1)), Wide = Big * (bHead ? 0.105 : 0.115 + 0.025 * Unit(Hash(H, 2)));
-					if (bHead)
+					const bool bNear = K < 2;
+					const double A = Turn + (bNear ? 0.6 + Pi * K : 2.0 * Pi * (K - 2) / 5.0) + 0.6 * (Unit(H) - 0.5), C = std::cos(A), S = std::sin(A);
+					const double Long = Big * (bNear ? 0.19 : 0.25 + 0.075 * Unit(Hash(H, 1))), Half = Long * (bNear ? 0.62 : 0.5 + 0.1 * Unit(Hash(H, 2)));
+					// (how it stands off the head, and how it bends down again)
+					double Up = bNear ? 1.35 - 0.3 * Loose : 0.62 + 0.5 * Unit(Hash(H, 3)) + 0.25 * Loose;
+					const double Bend = bNear ? 0.42 : 0.4 + 0.24 * Unit(Hash(H, 4)), Wave = 4.0 + 3.0 * Unit(Hash(H, 5)), Dish = bNear ? 0.5 : 0.2 + 0.25 * Unit(Hash(H, 6)), Light = 0.9 + 0.2 * Unit(Hash(H, 7));
+					constexpr double Wide[5] = { 0.34, 0.86, 1.04, 0.92, 0.46 }, Step[5] = { 0.0, 0.3, 0.3, 0.24, 0.13 };
+					V3d P[5][6];
+					double Out = bNear ? 0.55 * R : 0.4 * R, High = 0.03;
+					for (int J = 0; J < 5; ++J)
 					{
-						// (up the ball's side and over its crown)
-						const double R = 0.115 * Big, Z = 0.13 * Big;
-						const double P[4][3] = { { X + 0.55 * R * C, Y + 0.55 * R * S, 0.03 }, { X + R * C, Y + R * S, Z }, { X + 0.6 * R * C, Y + 0.6 * R * S, Z + 0.09 * Big }, { X - 0.35 * R * C, Y - 0.35 * R * S, Z + 0.115 * Big } };
-						const double Half[4] = { 0.6 * Wide, Wide, 0.8 * Wide, 0.0 };
-						Leaf(W, P, Half, 4, -0.35, Varied(Rgb(98, 118, 78), L, 0.0), Varied(Rgb(118, 137, 90), L, 0.0), Rgb(142, 154, 112), Varied(Rgb(100, 117, 80), L, 0.0));
-						continue;
+						if (J > 0)
+						{
+							Out += Step[J] * Long * std::cos(Up);
+							High += Step[J] * Long * std::sin(Up);
+							Up -= J == 4 ? 0.3 * Bend : 0.75 * Bend;
+						}
+						for (int I = 0; I < 6; ++I)
+						{
+							const double U = Side[I], At = Half * Wide[J] * U, Lap = U * U;
+							// (the margin wavy and up, the tip round: its corners drawn back)
+							const double Edge = Lap * (J == 4 ? 0.5 : 1.0) * (Dish * Half * Wide[J] + 0.014 * Big * std::sin(0.8 * Wave * J + 2.4 * U + 6.0 * Unit(H)));
+							const double Reach = Out - (J == 4 ? 0.14 : J == 3 ? 0.05 : 0.0) * Long * Lap - (bNear ? 0.75 * At * At / std::max(0.02, R) : 0.0);
+							P[J][I] = V3d{ X + Reach * C - At * S, Y + Reach * S + At * C, std::max(0.012 + 0.01 * std::fabs(U), High + Edge) };
+						}
 					}
-					const double Long = Big * (0.24 + 0.06 * Unit(Hash(H, 3)));
-					double Up = 0.75 + 0.35 * Unit(Hash(H, 4));
-					double P[4][3] = { { X + 0.04 * C, Y + 0.04 * S, 0.02 }, {}, {}, {} };
-					const double Step[4] = { 0.0, 0.36, 0.4, 0.24 };
-					for (int J = 1; J < 4; ++J, Up -= 0.5)
+					const Tone Blade = Varied(bNear ? Mixed(Deep, Pale, 0.45) : Deep, Light, 0.0), Back = Varied(Mixed(Blade, Rgb(128, 144, 118), 0.45), 0.86, 0.0);
+					for (const bool bUnder : { false, true })
 					{
-						P[J][0] = P[J - 1][0] + Step[J] * Long * std::cos(Up) * C;
-						P[J][1] = P[J - 1][1] + Step[J] * Long * std::cos(Up) * S;
-						P[J][2] = std::max(0.015, P[J - 1][2] + Step[J] * Long * std::sin(Up));
+						uint32_t Id[5][6];
+						for (int J = 0; J < 5; ++J)
+							for (int I = 0; I < 6; ++I)
+							{
+								const V3d Run = P[std::min(J + 1, 4)][I] - P[std::max(J - 1, 0)][I], Over = P[J][std::min(I + 1, 5)] - P[J][std::max(I - 1, 0)];
+								V3d Nn = Norm3(Cross3(Run, Over));
+								// (a leaf lets the light through: neither side as dark as a board's)
+								Nn = Norm3((bUnder ? V3d{ -Nn.X, -Nn.Y, -Nn.Z } : Nn) + V3d{ 0.0, 0.0, bUnder ? 0.9 : 0.6 });
+								const bool bRib = I == 2 || I == 3;
+								Tone Ink = bUnder ? Back : bRib ? Mixed(Blade, Rib, 0.75 - 0.12 * J) : Varied(Blade, (std::fabs(Side[I]) > 0.9 ? 1.12 : 0.94) * (J == 0 ? 0.74 : 1.0), 0.0);
+								if (bUnder && bRib) Ink = Mixed(Back, Rib, 0.5);
+								Id[J][I] = W.Vert(P[J][I].X, P[J][I].Y, P[J][I].Z, Nn.X, Nn.Y, Nn.Z, Ink);
+							}
+						for (int J = 0; J < 4; ++J)
+							for (int I = 0; I < 5; ++I)
+							{
+								// (the underside in three strips: it shows as an edge turned up, no more)
+								if (bUnder && I % 2 == 1) continue;
+								const int N = bUnder ? std::min(I + (I == 4 ? 1 : 2), 5) : I + 1;
+								if (bUnder)
+								{
+									W.Tri(Id[J][I], Id[J + 1][N], Id[J + 1][I]);
+									W.Tri(Id[J][I], Id[J][N], Id[J + 1][N]);
+								}
+								else
+								{
+									W.Tri(Id[J][I], Id[J + 1][I], Id[J + 1][N]);
+									W.Tri(Id[J][I], Id[J + 1][N], Id[J][N]);
+								}
+							}
 					}
-					// (the tip is blunt: a cabbage leaf is as broad as it is long)
-					const double Half[4] = { 0.4 * Wide, Wide, 0.98 * Wide, 0.42 * Wide };
-					Leaf(W, P, Half, 4, 0.26, Varied(Rgb(68, 90, 64), L, 0.0), Varied(Rgb(86, 107, 82), L, 0.0), Rgb(130, 146, 110), Varied(Rgb(96, 114, 90), L, 0.0));
 				}
 			}
 
@@ -5626,7 +5732,7 @@ namespace LandScape
 					// (a potato from May to August, a cabbage the rest of the year: LandCity's beds are asked by the month)
 					const bool bSpud = Fd.Month >= 5 && Fd.Month <= 8;
 					if (bSpud) Potato(M, 0.0, 0.0, 1.0, 0x1EAF);
-					else Cabbage(W, 0.0, 0.0, 1.0, 0x1EB0);
+					else Cabbage(W, 0.0, 0.0, 1.0, 0.2, 0x1EB0);
 					M.Paint = bSpud ? 2 : 0; // (a cabbage doesn't lean in the wind as grass does)
 					M.FarFrom = 26.0f;
 					break;
@@ -5647,7 +5753,7 @@ namespace LandScape
 					for (int B = 0; B < 2; ++B)
 					{
 						const uint64_t H = Hash(0xCAB6, static_cast<uint64_t>(B));
-						Cabbage(W, (B - 0.5) * 0.5 + 0.06 * (Unit(H) - 0.5), 0.06 * (Unit(Hash(H, 1)) - 0.5), 0.9 + 0.22 * Unit(Hash(H, 2)), H);
+						Cabbage(W, (B - 0.5) * 0.5 + 0.08 * (Unit(H) - 0.5), 0.08 * (Unit(Hash(H, 1)) - 0.5), B == 0 ? 1.08 : 0.86, B == 0 ? 0.05 : 0.75, H);
 					}
 					M.Paint = 0; // (they don't lean in the wind as grass does)
 					M.FarFrom = 38.0f;
@@ -5722,6 +5828,7 @@ namespace LandScape
 			{
 				if (const int Own = LandSlot(K); Own >= 0) return Land->KitName(Own);
 				if (const int Thing = PlotThing(K); Thing >= 0) return Thing == 0 ? "GardenFence" : "GardenHut";
+				if (const int Torn = TornMore(K); Torn > 0) return Torn == 1 ? "CityShellTreeB" : "CityShellTreeC";
 				static const char* const RowNames[16] = { "CityRow2Holed", "CityRow2Gutted", "CityRow2Half", "CityRow2Stump", "CityRow3Holed", "CityRow3Gutted",
 				                                          "CityRow3Half", "CityRow3Stump", "CityRow4Holed", "CityRow4Gutted", "CityRow4Half", "CityRow4Stump",
 				                                          "CityRow5Holed", "CityRow5Gutted", "CityRow5Half", "CityRow5Stump" };
@@ -5767,7 +5874,8 @@ namespace LandScape
 				default: return nullptr;
 				}
 			}
-			bool KitBuilt(int K) const override { return LandSlot(K) >= 0 ? Land->KitBuilt(LandSlot(K)) : (K >= 0 && K < KSlots && !(bWrecks && IsWreck(K))) || PlotThing(K) >= 0; }
+			bool KitBuilt(int K) const override { return LandSlot(K) >= 0 ? Land->KitBuilt(LandSlot(K)) : (K >= 0 && K < KSlots && !(bWrecks && IsWreck(K))) || PlotThing(K) >= 0 || TornMore(K) > 0; }
+			bool KitOnPlot(int K) const override { return LandSlot(K) >= 0 ? Land->KitOnPlot(LandSlot(K)) : K < KSlots; }
 			bool KitLow(int K) const override { return LandSlot(K) >= 0 ? Land->KitLow(LandSlot(K)) : K == KScatter || K == KStrike; }
 
 			/** Whether a slot is a building (three levels, drawn as a house). */
@@ -5821,6 +5929,11 @@ namespace LandScape
 					else if (bSand) Shade(W, Ours, V3d{}, 2.6, 2.3, 2.0, Key, Lod >= 2 ? 1 : 0);
 					else if (Thing == 0) GardenFence(W, Key, Lod >= 2 ? 1 : 0);
 					else GardenHut(W, Key, Lod >= 2 ? 1 : 0);
+					return;
+				}
+				if (TornMore(K) > 0)
+				{
+					TornTree(W, Key, Lod, false, TornLeaves(), TornLeaf());
 					return;
 				}
 				if (K >= KRow0 && K < KRow0 + 16)
@@ -5920,13 +6033,13 @@ namespace LandScape
 					// (the heaps, trees, lamps, wrecks and the street's defences: near, then plain)
 					Make(K, 2, M.Far);
 					// (a heap's hundred bricks are for the street one stands in)
-					if (Pt.bWorked && (K == KHeap || K == KScatter || K == KBarricade || K == KShellTree || K == KStump))
+					if (Pt.bWorked && (K == KHeap || K == KScatter || K == KBarricade || K == KShellTree || K == KStump || TornMore(K) > 0))
 					{
 						Make(K, 1, M.Mid);
 						M.MidFrom = K == KScatter ? 35.0f : 45.0f;
 					}
 					M.FarFrom = PlotThing(K) == 0 ? 60.0f : PlotThing(K) == 1 ? 80.0f : K == KHeap ? 160.0f : K == KScatter ? 70.0f : K == KStrike ? 90.0f : K == KWire ? 60.0f : K == KBarricade || K == KTram ? 140.0f : 110.0f;
-					M.Class = (K == KHeap || K == KShellTree || K == KBarricade || K == KTram || K == KPole || K == KPoleLean) ? LandField::BaseMesh::Draw::Big : LandField::BaseMesh::Draw::Shrub;
+					M.Class = (K == KHeap || K == KShellTree || TornMore(K) > 0 || K == KBarricade || K == KTram || K == KPole || K == KPoleLean) ? LandField::BaseMesh::Draw::Big : LandField::BaseMesh::Draw::Shrub;
 				}
 			}
 
@@ -5943,7 +6056,7 @@ namespace LandScape
 				if (IsBuilding(K)) Stands(0.5f, 0.5f, 0.7f, 0.0f);
 				else if (K == KHeap || K == KBarricade) Stands(0.4f, 0.4f, 0.6f, 0.0f);
 				else if (K == KLorry || K == KTram) Stands(0.5f, 0.5f, 0.6f, 0.0f);
-				else if (K == KShellTree || K == KStump) Stands(0.5f, 0.5f, 0.1f, 0.3f);
+				else if (K == KShellTree || K == KStump || TornMore(K) > 0) Stands(0.5f, 0.5f, 0.1f, 0.3f);
 				else if (K == KWreck || K == KWreckOver) Stands(0.5f, 0.5f, 0.55f, 0.0f);
 				else if (PlotThing(K) == 1) Stands(0.5f, 0.5f, 0.6f, 0.0f);
 				// (a wreck read from its file: its middle level, and its few plain blocks only where they are a dozen pixels high)
@@ -6245,7 +6358,7 @@ namespace LandScape
 					}
 					if (Kind < 0.35) H.Plant(LandField::Base::Apple, X, Y, Yaw, Size * 0.5, Size, Tint(1.0, 1.0, 1.0));
 					else if (Kind < 0.75) H.Plant(Kind < 0.55 ? LandField::Base::ShrubB : LandField::Base::ShrubA, X, Y, Yaw, Size * 0.6, Size * 0.8, Tint(0.95, 1.0, 0.95));
-					else H.Plant(KitOf(Kind < 0.9 ? KShellTree : KStump), X, Y, Yaw, Size, Size, Tint(1.0, 1.0, 1.0));
+					else PlantTorn(H, Kind >= 0.9, X, Y, Yaw, Size);
 				}
 				// The parks and squares: their trees torn by the shells, stumps, a few whole.
 				const int Park = static_cast<int>(W * D / 10000.0 * 60.0);
@@ -6254,8 +6367,7 @@ namespace LandScape
 					const double X = R.Range(-B, W - B), Y = R.Range(-B, D - B);
 					const double Kind = R.Next(), Yaw = R.Range(0.0, 2.0 * Pi), Size = R.Range(0.8, 1.2);
 					if (Quarter(X, Y) != 4 || !H.Free(X, Y, 2.0)) continue;
-					if (Kind < 0.5) H.Plant(KitOf(KShellTree), X, Y, Yaw, Size, Size, Tint(1.0, 1.0, 1.0));
-					else if (Kind < 0.8) H.Plant(KitOf(KStump), X, Y, Yaw, Size, Size, Tint(1.0, 1.0, 1.0));
+					if (Kind < 0.8) PlantTorn(H, Kind >= 0.5, X, Y, Yaw, Size);
 					else if (bSand)
 					{
 						if (Palm() != LandField::Base::Count) H.Plant(Palm(), X, Y, Yaw, Size, Size, Tint(1.0, 1.0, 1.0));
@@ -6286,7 +6398,7 @@ namespace LandScape
 							if (!H.Free(X, Y, 0.8)) continue;
 							if (U < 0.26) H.Plant(KitOf(KLamp), X, Y, Yaw, 1.0, Size, Tint(1.0, 1.0, 1.0));
 							else if (U < 0.36) H.Plant(KitOf(KLampBent), X, Y, Yaw + R.Range(-0.6, 0.6), 1.0, 1.0, Tint(1.0, 1.0, 1.0));
-							else if (U < 0.56 && Q != 3) H.Plant(KitOf(U < 0.46 ? KShellTree : KStump), X, Y, Yaw, Size, Size, Tint(1.0, 1.0, 1.0));
+							else if (U < 0.56 && Q != 3) PlantTorn(H, U >= 0.46, X, Y, Yaw, Size);
 							else if (U < 0.64 && Half > 5.0) H.Plant(KitOf(KPole), X, Y, Yaw, 1.0, 1.0, Tint(1.0, 1.0, 1.0));
 							else if (U < 0.66 && Half > 5.0) H.Plant(KitOf(KPoleLean), X, Y, Yaw, 1.0, 1.0, Tint(1.0, 1.0, 1.0));
 						}

@@ -406,6 +406,7 @@ namespace LandScape
 			double FarTilled() const override { return 0.55; }
 			double WoodsEdge() const override { return 0.32; }
 			double WoodsLean(double X, double Y) const override { return Peaks.Any() ? Peaks.Woods(X, Y) : 0.0; }
+			double RangeHigh() const override { return Peaks.What().High; }
 			int CropOf(int Kind, double U) const override
 			{
 				if (Kind == KRough) return Maquis;
@@ -829,6 +830,20 @@ namespace LandScape
 				// valley) dusted in patches, thinner on the steep)
 				if (bSnowCaps) T = Mixed(T, Rgb(228, 230, 236), Smooth(120.0, 200.0, E + 40.0 * S.N1) * (0.7 + 0.3 * Smooth(200.0, 400.0, E)) * (1.0 - 0.45 * Smooth(0.3, 0.6, Slope)));
 				return Varied(T, 1.0 + 0.05 * S.Broad, 0.01 * S.Broad);
+			}
+
+			void HillGrowth(const Spot& S, double& Share, double& High) const override
+			{
+				// (the olives on the terraced middle slopes, the scrub on the steep ones where the rock leaves it room, the oaks on
+				// the high ground: where Far paints them)
+				double E = 0.0, Slope = 0.0;
+				LiftAt(S.X, S.Y, E, Slope);
+				const double Steep = Smooth(0.12, 0.3, Slope + 0.05 * S.N1), Mid = Smooth(0.045, 0.11, Slope) * (1.0 - Steep) * Smooth(-0.5, 0.0, S.N1);
+				const double Oaks = Smooth(30.0, 120.0, E) * Smooth(-0.15, 0.25, Noise(S.X / 650.0, S.Y / 650.0, Seed ^ 0x3D1) + 0.3 * S.N1);
+				const double Scrub = Steep * (1.0 - 0.75 * Smooth(0.2, 0.7, S.N1));
+				Share = std::max({ 0.06, 0.5 * Mid, 0.75 * Oaks, 0.7 * Scrub });
+				High = Oaks > 0.5 ? 6.5 : Mid > Scrub ? 4.5 : 2.6;
+				if (Peaks.Any()) Peaks.Growth(S.X, S.Y, Share, High);
 			}
 
 			// ------------------------------------------------------------------ the clutter round the eye

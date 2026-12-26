@@ -1623,7 +1623,7 @@ namespace LandFieldPicture
 				DomeOf(L.Dome).At((L.bDomeTurned ? -Round : Round) / (2.0 * Pi), 1.0 - LandDome::UpAt(High * 180.0 / Pi), Of);
 				const double Fog = std::min(0.98, 1.0 - std::pow(2.0, -0.055 * L.FogTimes / std::max(Ray.Z, 0.004)));
 				const double Blue[3] = { 0.050, 0.060, 0.080 }, Glow[3] = { 1.0, 0.93, 0.8 };
-				const double There = Of[3] * std::clamp((High * 180.0 / Pi - 0.35) / 1.65, 0.0, 1.0), Clear = std::pow(Of[2], 0.4);
+				const double There = Of[3] * std::clamp((High * 180.0 / Pi - 0.35) / 1.65, 0.0, 1.0), Clear = std::pow(Of[2], LandDome::HazePower);
 				for (int C = 0; C < 3; ++C)
 				{
 					const double Sheer = L.Overhead * L.SkyTint[C] * Blue[C] + 0.01 * std::exp(-4.0 * Ray.Z) + Fair * (0.12 * std::pow(Cos, 12.0) + 0.5 * std::pow(Cos, 200.0) + (Cos > 0.99996 ? 20.0 : 0.0)) * Glow[C];

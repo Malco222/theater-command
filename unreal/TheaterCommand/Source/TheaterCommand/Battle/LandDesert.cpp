@@ -433,6 +433,8 @@ namespace LandScape
 				const double Up = Peaks.Any() ? 0.0 : (85.0 + 15.0 * Noise(X / 700.0, 2.5, Seed ^ 0xE3)) * (0.65 * Smooth(-110.0, 10.0, S) + 0.35 * Smooth(10.0, 45.0, S));
 				return MeanZ + 6.0 * Fbm(X, Y, 3800.0, 3, Seed ^ 0xB1) + 1.5 * Fbm(X, Y, 900.0, 2, Seed ^ 0xB2) + Up;
 			}
+			double RangeHigh() const override { return Peaks.What().High; }
+			void HillGrowth(const Spot& S, double& Share, double& High) const override { if (Peaks.Any()) Peaks.Growth(S.X, S.Y, Share, High); }
 			double LaneDepth(double /*X*/, double /*Y*/) const override { return 0.0; } // (a track worn into the crust, no sunken lane)
 			double LaneHalf(bool bVillage, double U) const override { return (bVillage ? 3.5 : 3.2) + 2.0 * U; } // (a desert track braids wide)
 			bool RoadsRunStraight() const override { return true; }

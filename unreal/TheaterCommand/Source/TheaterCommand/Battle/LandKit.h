@@ -465,6 +465,9 @@ namespace LandKit
 		/** Where she stands on the ground (model frame, z 0): the four corners of her tracks' or wheels' footprint (a
 		 * tank's front and rear road wheels' contact, a gun's two wheels and her spades, a lorry's four wheels). */
 		V3 Foot[4];
+		/** How far over the ground her model's z 0 stands, metres: where that is her road wheels' lowest point and her track
+		 * belt hangs 4 to 5 cm below it, so that she stands on her belt and not in the ground to her wheels. 0 for the rest. */
+		double Stand = 0.0;
 		/** The box her faces are cast into for a scar (the hull with its running gear, and the turret alone). */
 		V3 HullLo, HullHi, TurretLo, TurretHi;
 

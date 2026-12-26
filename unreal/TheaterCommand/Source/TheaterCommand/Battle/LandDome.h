@@ -64,5 +64,9 @@ namespace LandDome
 	/** How far the wind has turned the dome, degrees, Seconds into the battle: about half a degree a minute, so that the
 	 * clouds are seen to move over a battle and their lit sides still face the sun; never past MostTurn. */
 	constexpr double MostTurn = 12.0;
+
+	/** How much of the day's haze lies over the clouds, by how far off they are (the power of the picture's clear air). At
+	 * 0.4 the clouds over a skyline stood out sharper than the hills before them, a wall of grey slabs behind a pale ridge. */
+	constexpr double HazePower = 0.8;
 	double TurnAt(double Seconds, bool bTurned);
 }

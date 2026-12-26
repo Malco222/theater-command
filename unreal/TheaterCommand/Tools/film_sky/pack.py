@@ -8,8 +8,10 @@ Where there is no cloud the first three are filled in from the clouds about, so 
 dots, never takes the colour of nothing.
 A small hole low down in a closed wall of cloud shows the dark sky behind it as a dark lump that hangs in the air like a
 balloon: such holes are closed with the cloud beside them.
+Low over the horizon a cloud's rim against the sun is held back: there clouds lie one behind the other, thin as slabs, and
+rims eight times as bright as the clouds joined up into the glowing joints of a paved wall.
 Usage: pack.py <sky.raw> <wide> <high> <out.png> (needs numpy and Pillow)
-       pack.py --holes <sky.png>...   closes the holes in pictures already packed"""
+       pack.py --holes <sky.png>...   closes the holes in pictures already packed, and holds their low rims"""
 import sys
 
 import numpy as np
@@ -96,6 +98,27 @@ def close_holes(picture):
     return out, closed
 
 
+LOW_RIM, HIGH_RIM = (4.0, 2.2), (16.0, 8.0)  # (degrees over the horizon, and the brightest a rim is there: 1 a lit side)
+KNEE = 0.6  # (from this share of that on it is pressed together, not cut off)
+
+
+def hold_rims(picture):
+    """The picture with the sun's share held to what it may be at each row's height, in what M_LandFilmSky makes of it (its
+    "Depth": the power 1.5 of the share). Once held it stays as it is."""
+    high = picture.shape[0]
+    up = 1.0 - (np.arange(high) + 0.5) / high
+    height = 45.0 / 4.0 * ((2.0 * up + 1.0) ** 2 - 1.0)
+    most = np.interp(height, (LOW_RIM[0], HIGH_RIM[0]), (LOW_RIM[1], HIGH_RIM[1]))[:, None]
+    ink = (4.0 * picture[..., 0] ** 2) ** 1.5
+    if (ink <= most + 0.02).all():
+        return picture
+    knee, room = KNEE * most, (1.0 - KNEE) * most
+    held = np.where(ink > knee, knee + room * (1.0 - np.exp(-np.maximum(ink - knee, 0.0) / room)), ink)
+    out = picture.copy()
+    out[..., 0] = np.sqrt(held ** (2.0 / 3.0) / 4.0)
+    return out
+
+
 def keep(picture, name):
     closed = 0
     while True:  # (again, for a hole beside one that has just been closed)
@@ -103,6 +126,7 @@ def keep(picture, name):
         closed += more
         if not more:
             break
+    picture = hold_rims(picture)
     Image.fromarray((np.clip(picture, 0.0, 1.0) * 255.0 + 0.5).astype(np.uint8)).save(name)
     high, wide = picture.shape[:2]
     print(f"{name}: {wide} x {high}, {picture[..., 3].mean() * 100:.0f}% of it cloud, {closed} small holes closed")

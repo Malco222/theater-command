@@ -9135,8 +9135,8 @@ void ALandBattle::HideTheTable()
 	// 120,145,185, near white at the horizon). The field's light grows with the sun's height (Whole, in Day's lamps) while
 	// the sky the engine draws from the key does not, so under a high sun the field outshone its own sky. The sky's own
 	// pixels only (SkyLuminanceFactor: not the haze over the far ground, and not the sky light, which is the table's
-	// cubemap): as it was to a sun 25 degrees up, rising to SkyLift times at 60 and over (the desert's from a low sun
-	// on: Air::LiftAt). Only the looks that ask it (the dry steppe's, the farmland's and the desert's, LandScape's Air); the others' skies keep 1, as they were. "-TheaterLandSkyLift=1"
+	// cubemap): as it was to a sun a hand's breadth up, rising to SkyLift times where it stands 38 degrees high and over
+	// (Air::LiftAt). Only the looks that ask it (the dry steppe's, the farmland's and the desert's, LandScape's Air); the others' skies keep 1, as they were. "-TheaterLandSkyLift=1"
 	// leaves the sky as it was.
 	LandScape::Air Lifts = LookAir;
 	LandLook::Asked(TEXT("TheaterLandSkyLift="), { &Lifts.SkyLift });
@@ -9774,7 +9774,7 @@ bool ALandBattle::LayFilmSky()
 		UE_LOG(LogTheater, Warning, TEXT("Land battle look: %s is missing (run Tools/build_content.sh with TC_REBUILD=M_LandFilmSky): the clouds are the puffs, as before."), Paint ? *Name : TEXT("M_LandFilmSky"));
 		return false;
 	}
-	double SunTimes = 1.0, SkyTimes = 1.0, Haze = 0.4, Depth = 1.5;
+	double SunTimes = 1.0, SkyTimes = 1.0, Haze = LandDome::HazePower, Depth = 1.5;
 	LandLook::Asked(TEXT("TheaterLandFilmSky="), { &SunTimes, &SkyTimes, &Haze, &Depth, &Day.DomePace });
 	// (under rain a darker lid still, as the old deck is, and under falling snow a paler one: the weather's DomeTimes)
 	if (bFalling && State.IsValid() && State->Weather.Kind != WeatherFall::Kind::None)

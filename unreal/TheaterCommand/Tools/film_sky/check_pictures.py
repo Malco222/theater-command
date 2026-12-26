@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Checks the five film skies that Tools/film_sky/make.sh keeps in Tools/land_look: there, of the right size, going on
 round the horizon without a seam, with the sun's own place clear, as much cloud as such a day has and no small hole low
-down in closed cloud, which looks like a balloon. make.sh check."""
+down in closed cloud, which looks like a balloon, and no rim against a low sun that outshines its cloud many times over.
+make.sh check."""
 import os
 import sys
 
@@ -39,6 +40,9 @@ for name, (wide, sun, least, most) in SKIES.items():
     check(sky[..., 0][cover > 0.5].max() > 0.7 or name == "Deck", f"{name}: the sun lights some of it")
     holes = pack.close_holes(sky.astype(np.float64))[1]
     check(holes == 0, f"{name}: no small holes low in closed cloud ({holes}; pack.py --holes closes them)")
+    row = int((1.0 - 0.5 * (np.sqrt(1 + 4 * 4 / 45) - 1)) * high)
+    rim = ((4 * sky[row:, :, 0] ** 2) ** 1.5)[cover[row:] > 0.3].max(initial=0.0)
+    check(rim < pack.LOW_RIM[1] + 0.1, f"{name}: under 4 degrees no rim is brighter than {rim:.1f} times a lit side")
     if sun is not None:
         for up in (sun, sun + 10, sun + 20):
             row = int((1.0 - 0.5 * (np.sqrt(1 + 4 * up / 45) - 1)) * high)

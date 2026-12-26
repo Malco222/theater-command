@@ -6228,7 +6228,7 @@ namespace LandKit
 		const int TrackPart[2] = { PartIndex("track_l"), PartIndex("track_r") };
 		if (TrackBody[0] >= 0 && TrackBody[1] >= 0)
 		{
-			double Front[2] = { -1e9, -1e9 }, Rear[2] = { 1e9, 1e9 }, Y[2] = { 0.0, 0.0 };
+			double Front[2] = { -1e9, -1e9 }, Rear[2] = { 1e9, 1e9 }, Y[2] = { 0.0, 0.0 }, Hangs = 0.0;
 			for (size_t K = 0; K < Near.Count(); ++K)
 			{
 				const Part& P = Parts[static_cast<size_t>(Near.Parts[K])];
@@ -6236,6 +6236,7 @@ namespace LandKit
 				{
 					continue;
 				}
+				Hangs = std::max(Hangs, -static_cast<double>(Near.Points[K * 3 + 2]));
 				const int S = P.Side < 0 ? 0 : 1;
 				Front[S] = std::max(Front[S], static_cast<double>(Near.Points[K * 3]));
 				Rear[S] = std::min(Rear[S], static_cast<double>(Near.Points[K * 3]));
@@ -6254,6 +6255,9 @@ namespace LandKit
 			Foot[2] = V3(Rear[0], Y[0], 0.0);
 			Foot[3] = V3(Rear[1], Y[1], 0.0);
 			TrackHalf = 0.5 * std::fabs(Y[1] - Y[0]);
+			// (a belt sunk a centimetre or two is a tank's weight; the Panzers', the T-34's and the Soviet guns' sank whole, and
+			// their wheels stood on bare earth)
+			Stand = Hangs > 0.025 ? Hangs - 0.012 : 0.0;
 		}
 		else
 		{
@@ -6874,7 +6878,7 @@ namespace LandKit
 		}
 		Xf Out;
 		Out.Q = (Quat::Axis(V3(0.0, 0.0, 1.0), F) * Quat::Axis(V3(0.0, 1.0, 0.0), -NoseUp) * Quat::Axis(V3(1.0, 0.0, 0.0), RightUp)).Unit();
-		Out.T = V3(Y, X, Fit[0]);
+		Out.T = V3(Y, X, Fit[0] + M.Stand);
 		return Out;
 	}
 

@@ -1465,6 +1465,11 @@ namespace LandMen
 			OutError = "his skeleton has no spine_01, neck or head";
 			return false;
 		}
+		const int Hips = BoneIndex("pelvis");
+		D->Thigh[0] = BoneIndex("thigh_l");
+		D->Thigh[1] = BoneIndex("thigh_r");
+		D->Calf[0] = BoneIndex("calf_l");
+		D->Calf[1] = BoneIndex("calf_r");
 		for (size_t B = 0; B < Bones.size(); ++B)
 		{
 			const uint64_t Bit = 1ull << B;
@@ -1474,8 +1479,15 @@ namespace LandMen
 				if (P == D->Spine) D->UnderSpine |= Bit;
 				if (P == D->Neck) D->UnderNeck |= Bit;
 				if (P == D->Head) D->UnderHead |= Bit;
+				if (P == Hips) D->UnderHips |= Bit;
+				for (int L = 0; L < 2; ++L)
+				{
+					if (P == D->Thigh[L]) D->UnderThigh[L] |= Bit;
+					if (P == D->Calf[L]) D->UnderCalf[L] |= Bit;
+				}
 			}
 		}
+		D->UnderHips &= ~D->UnderSpine;
 		// (all of it reads: from here the soldier himself changes)
 		const J& Cs = Root["clips"];
 		for (size_t K = 0; Cs.K == J::Obj && K < Cs.Vals.size(); ++K)
@@ -2052,6 +2064,7 @@ namespace LandMen
 			bool bRifleDown = false;
 			bool bFiring = false;
 			bool bCapped = false;
+			bool bSprawl = false;           // lying at his rifle or gun: each man his own way (Sprawl)
 			Class EndClass = Up;
 			int Loops = 0;
 			float LastT = -1.f;             // the clip's time last frame, for its events
@@ -2724,6 +2737,7 @@ namespace LandMen
 			// second), how long he has run (life seconds) and what his gait has not suited it for.
 			float Lean = 0.f, Tilt = 0.f, HeadHang = 0.f;
 			float BearW = 0.f, Going = 0.f, Breath = 0.f, OffPace = 0.f;
+			float SprawlW = 0.f;            // how far his own way of lying is on him now (Sprawl)
 			bool bTiredGait = false;
 			uint32_t PoseNo = 0;
 			int Held = 1;
@@ -4066,6 +4080,53 @@ namespace LandMen
 		}
 
 		/**
+		 * How a man lies at his rifle: every man of a firing line played the one clip, held at the one moment, so a section
+		 * lay like one man printed six times (the film critic, 26 December, L11). Only his legs differ, turned about the
+		 * upright at hip and knee, so they stay on the ground and his aim stays his clip's: his body swung to one side of
+		 * his line of fire, his legs wider or closer; two men in five with a knee drawn up beside them, one in six with
+		 * his heels together. Between shots he lifts his head off the stock now and then to look.
+		 */
+		void Sprawl(Man& M, double Now) const
+		{
+			const Soldier& S = *M.S;
+			const Cloth& C = *S.Dressed;
+			if (C.Thigh[0] < 0 || C.Thigh[1] < 0 || C.Calf[0] < 0 || C.Calf[1] < 0) return;
+			const float W = Smooth(M.SprawlW);
+			const auto Own = [&M](uint64_t K) { return static_cast<float>(Unit01(M.Who ^ (K * 0x9FB21C651E98DF25ull))); };
+			const float Pick = Own(11), Swing = 0.9f * (Own(12) - 0.45f);
+			const int Drawn = Pick < 0.4f ? (Own(13) < 0.6f ? 1 : 0) : -1;
+			float R[9];
+			// (the most of the swing in his waist, the rest at his hips)
+			AxisTurn({ 0.f, 0.f, 1.f }, 0.6f * Swing * W, R);
+			TurnUnder(S, M.Model, C.Spine, C.UnderHips, R);
+			for (int L = 0; L < 2; ++L)
+			{
+				const float Out = L == 0 ? 1.f : -1.f;
+				float Hip = 0.44f * (Own(14 + static_cast<uint64_t>(L)) - 0.65f), Knee = 0.36f * (Own(16 + static_cast<uint64_t>(L)) - 0.6f);
+				if (L == Drawn)
+				{
+					Hip = 0.5f + 0.5f * Own(18);
+					Knee = -(0.8f + 0.8f * Own(19));
+				}
+				else if (Pick > 0.82f) Hip = -0.30f, Knee = 0.f;
+				AxisTurn({ 0.f, 0.f, 1.f }, (Out * Hip + 0.4f * Swing) * W, R);
+				TurnUnder(S, M.Model, C.Thigh[L], C.UnderThigh[L], R);
+				AxisTurn({ 0.f, 0.f, 1.f }, Out * Knee * W, R);
+				TurnUnder(S, M.Model, C.Calf[L], C.UnderCalf[L], R);
+			}
+			const float Free = W * (1.f - M.ShotW);
+			if (M.State != Man::Alive || Free < 0.01f) return;
+			const double T = Now * Life;
+			const auto Wave = [&Own, T](uint64_t K, double Rate) { return static_cast<float>(std::sin(T * Rate * (0.8 + 0.4 * Own(K)) + 6.2832 * Own(K + 1))); };
+			const float Looks = Smooth(2.5f * Wave(20, 0.42) - 0.6f) * Free;
+			float Rx[9], Ry[9];
+			AxisTurn({ 0.f, 0.f, 1.f }, 0.30f * Wave(22, 0.9) * Looks, Rx);
+			AxisTurn({ 0.f, 1.f, 0.f }, -0.13f * Looks, Ry);
+			M3Mul(Rx, Ry, R);
+			TurnUnder(S, M.Model, C.Head, C.UnderHead, R);
+		}
+
+		/**
 		 * A dressed man's bearing and build laid on his posed bones: on his feet and not aiming he leans and tilts as he
 		 * does, his gun with him, and looks about as he goes, never two men alike or together; then his height and
 		 * breadth, about the ground under him.
@@ -4101,6 +4162,7 @@ namespace LandMen
 				Head(C.Neck, C.UnderNeck, 0.4f);
 				Head(C.Head, C.UnderHead, 0.6f);
 			}
+			if (M.bDressed && M.SprawlW > 0.001f) Sprawl(M, Now);
 			if (M.bShaped)
 			{
 				for (size_t B = 0; B < S.Bones.size(); ++B)
@@ -4126,6 +4188,11 @@ namespace LandMen
 			G.bRifleDown = St.bRifleDown;
 			G.bFiring = St.bFiring;
 			G.EndClass = St.Cl;
+			if (St.Cl == Prone && G.How != Segment::Gait && St.Clip >= 0 && M.bDressed)
+			{
+				const std::string& Name = M.S->Clips[static_cast<size_t>(St.Clip)].Name;
+				G.bSprawl = Name == "fire_prone" || Name == "lmg_burst" || Name == "cower_flat";
+			}
 			G.LieA = G.LieB = St.Cl == Prone ? 1.f : 0.f;
 			G.Rate = G.How == Segment::Loop ? M.Info.Jitter * static_cast<float>(Life) : 1.f;
 			G.Phase = M.PhaseSeed;
@@ -5645,6 +5712,12 @@ namespace LandMen
 				const float Want = !bUp ? 0.f : M.Cur.How == Segment::Gait ? 1.f : M.Cur.How == Segment::Loop ? 0.55f : 0.f;
 				const float By = static_cast<float>(Dt * Life / 0.35);
 				M.BearW += std::clamp(Want - M.BearW, -By, By);
+				// (his own way of lying the same, a little slower; a man killed as he lies goes limp the way he lay)
+				if (M.State == Man::Alive || M.State == Man::Falling)
+				{
+					const float Lies = M.State == Man::Alive && M.Cur.Clip >= 0 && M.Cur.bSprawl ? 1.f : 0.f;
+					M.SprawlW += std::clamp(Lies - M.SprawlW, -By * 0.7f, By * 0.7f);
+				}
 			}
 			// (dressed, a thrifty frame: his bones as they were, but he is placed all the same; the chip carries his pose on)
 			const bool bHeld = !bPose && M.bDressed;
@@ -5825,7 +5898,7 @@ namespace LandMen
 			M.bVisible = true;
 			M.bLeaving = false;
 			M.LeaveHold = 0.f;
-			M.BearW = M.Going = M.Breath = M.OffPace = M.ShotW = 0.f;
+			M.BearW = M.Going = M.Breath = M.OffPace = M.ShotW = M.SprawlW = 0.f;
 			M.bTiredGait = false;
 			M.Last = -1.0;
 			M.FallClip = -1;

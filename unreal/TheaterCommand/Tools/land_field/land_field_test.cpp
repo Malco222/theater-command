@@ -2035,7 +2035,10 @@ int main(int Argc, char** Argv)
 		if (Tops.size() > 500)
 		{
 			const double Low = Tops[Tops.size() / 10], High = Tops[Tops.size() * 9 / 10];
-			Check(High - Low > 4.0 && Tallest < 23.0, "the woods beyond the tiles stand as ragged lines of trees, not as slabs with a level lid",
+			// (on a range the trees stand on its drawn face, whose points lie 12 to 40 m apart: over a gully that is well over the
+			// ground asked for here)
+			const double Slack = F.Terrain == "mountain" ? 24.0 : 0.0;
+			Check(High - Low > 4.0 && Tallest < 23.0 + Slack, "the woods beyond the tiles stand as ragged lines of trees, not as slabs with a level lid",
 			      Fmt("%.0f points over 8 m, 80 in 100 of them between %.1f and %.1f m, the tallest %.1f m", static_cast<double>(Tops.size()), Low, High, Tallest));
 		}
 	}
@@ -4756,6 +4759,55 @@ int main(int Argc, char** Argv)
 		char Said[240];
 		std::snprintf(Said, sizeof(Said), "%d of %d off the ground (most %.2f m, at %.0f, %.0f); %zu footings, the field's tallest %.2f m at %.0f, %.0f", Floating, Houses, Worst, WorstX, WorstY, Fo.size(), Tallest, TallX, TallY);
 		if (Houses > 0) Check(Floating == 0, "a region's kit house stands on the ground drawn all round, or on its footing", Said);
+	}
+	// And a city's on its plot: the walls drawn (what stands upright between 0.8 and 2.2 m, no rubble) lie where the field knows the
+	// house to be (Drawn::Floor), so nobody lies or walks inside them. In every city about half of the houses stood up to
+	// 2.3 m beside their plots until 26 December, centred on their walls and their spilt rubble together.
+	{
+		int Houses = 0, Beside = 0;
+		double Worst = 0.0;
+		std::string Whose;
+		for (int B = static_cast<int>(LandField::Base::Kit0); B <= static_cast<int>(LandField::Base::Kit15); ++B)
+		{
+			const LandField::BaseMesh& Bm = G.BaseOf(static_cast<LandField::Base>(B));
+			// (a city's own; a farmstead's veranda and courtyard wall may stand past the plot kept for its house)
+			if (Bm.Class != LandField::BaseMesh::Draw::House || Bm.Near.Empty() || Bm.Name.rfind("City", 0) != 0) continue;
+			const LandField::Mesh& M = Bm.Near;
+			std::vector<std::pair<float, float>> Walls;
+			for (size_t I = 0; I < M.Points(); ++I)
+			{
+				const int Of = M.Marks.empty() ? 255 : M.Marks[I];
+				if (M.Positions[I * 3 + 2] < 0.8f || M.Positions[I * 3 + 2] > 2.2f || std::fabs(M.Normals[I * 3 + 2]) > 0.2f) continue;
+				if ((Of >= LandField::OfRubble && Of < LandField::OfRubble + 8) || (Of >= LandField::OfLoose && Of < LandField::OfLoose + 8)) continue;
+				Walls.emplace_back(M.Positions[I * 3], M.Positions[I * 3 + 1]);
+			}
+			if (Walls.size() < 8) continue;
+			for (const LandField::Placed& P : G.Instances(static_cast<LandField::Base>(B)))
+			{
+				if (P.X < 0.0f || P.Y < 0.0f || P.X > F.Width() || P.Y > F.Depth()) continue;
+				const double C = std::cos(P.Yaw), S = std::sin(P.Yaw);
+				++Houses;
+				// (how much of its walls reaches more than a stride out of the plot: a hanging shutter and a fallen beam may)
+				int Asked = 0, Out = 0;
+				const size_t Step = std::max<size_t>(1, Walls.size() / 80);
+				for (size_t I = 0; I < Walls.size(); I += Step)
+				{
+					const double LX = Walls[I].first * P.Scale, LY = Walls[I].second * P.Scale, K = 1.0 - 1.0 / std::max(1.01, std::hypot(LX, LY));
+					LandField::Drawn What = LandField::Drawn::Pasture;
+					G.HeightAt(P.X + (LX * C - LY * S) * K, P.Y + (LX * S + LY * C) * K, &What);
+					++Asked;
+					Out += What != LandField::Drawn::Floor;
+				}
+				const double Most = 100.0 * Out / Asked;
+				if (Most > 20.0) ++Beside;
+				if (Most > Worst)
+				{
+					Worst = Most;
+					Whose = Bm.Name;
+				}
+			}
+		}
+		if (Houses > 0) Check(Beside == 0, "a city's house stands on the plot the field kept for it, its walls where the men find them", Fmt("%.0f of ", Beside) + Fmt("%.0f beside it", Houses) + Fmt(" (most %.0f%% of its walls out of the plot, ", Worst) + Whose + ")");
 	}
 	// Nothing standing in a house, and each thing standing on the ground drawn; no tree trunk on a vehicle's way.
 	{

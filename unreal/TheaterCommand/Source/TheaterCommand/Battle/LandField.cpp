@@ -964,6 +964,10 @@ namespace LandField
 		Col FarWoodSide(double X, double Y) const;
 		Col FarHedgeSide(const Col& C, bool bTop) const;
 		void LineFarWoods(const std::function<Mesh*(double, double)>& RingOf, double IX0, double IY0, double IX1, double IY1);
+		void StandRangeWoods();
+		bool RangeStands() const { return Rg && Rg->RangeHigh() > 0.0; }
+		/** How far a wood beyond the field is one of a mountain's, 0 to 1 (StandRangeWoods): from the tiles on. */
+		double OnRange(double X, double Y) const { return RangeStands() ? Smooth(Band - 30.0, Band + 30.0, Outside(X, Y)) : 0.0; }
 
 		// building
 		void ReadCells();
@@ -3514,7 +3518,9 @@ namespace LandField
 	/**
 	 * The region's kit houses on their plots, once their models are read: each model's footprint (its points within 0.3 m
 	 * of its foot) centred on the plot the field kept for it, where the model's middle is off its origin (the Med and
-	 * desert houses by up to 3 m, over ground nobody had looked at); and under every house of a kit house slot, the plot's
+	 * desert houses by up to 3 m, over ground nobody had looked at), but not where the country builds its models about their
+	 * plots' own middles and lets rubble spill past the walls (a city's, KitOnPlot: centred on walls and rubble together, a
+	 * holed house stood 2.3 m off its plot, and men lay in its walls); and under every house of a kit house slot, the plot's
 	 * and a planted one's alike, a footing from the lowest ground beneath its footprint up to its floor, in its walls'
 	 * own colour there, so a house on a slope stands on the ground all round (Brian, 24 November: the Algiers battle's
 	 * houses stood off the ground, men walking under them).
@@ -3526,12 +3532,22 @@ namespace LandField
 		{
 			double X0 = 1e9, X1 = -1e9, Y0 = 1e9, Y1 = -1e9, R = 0.0, G = 0.0, B = 0.0;
 			double Under = 0.0; // how far its walls go down past its foot (LandHouse's go down into the ground)
+			double Long = 0.0, Deep = 0.0; // its plot
 			int N = 0;
 			bool bHouse = false;
+			bool bOnPlot = false; // built about its plot's own middle (LandScape::Country::KitOnPlot)
 		};
 		Print Prints[16];
 		for (const House& H : Houses)
-			if (H.bKit && static_cast<int>(H.KitB) >= Kit0 && static_cast<int>(H.KitB) <= Kit15) Prints[static_cast<int>(H.KitB) - Kit0].bHouse = true;
+			if (H.bKit && static_cast<int>(H.KitB) >= Kit0 && static_cast<int>(H.KitB) <= Kit15)
+			{
+				Print& P = Prints[static_cast<int>(H.KitB) - Kit0];
+				if (P.bHouse) continue;
+				P.bHouse = true;
+				P.bOnPlot = Rg && Rg->KitOnPlot(static_cast<int>(H.KitB) - Kit0);
+				P.Long = H.Long;
+				P.Deep = H.Deep;
+			}
 		for (int K = 0; K < 16; ++K)
 		{
 			Print& P = Prints[K];
@@ -3557,13 +3573,14 @@ namespace LandField
 			const Print& P = Prints[K];
 			if (!P.bHouse || P.N == 0) continue;
 			const Base B = static_cast<Base>(Kit0 + K);
-			const double MidX = 0.5 * (P.X0 + P.X1), MidY = 0.5 * (P.Y0 + P.Y1), HalfL = 0.5 * (P.X1 - P.X0), HalfD = 0.5 * (P.Y1 - P.Y0);
+			const double MidX = P.bOnPlot ? 0.0 : 0.5 * (P.X0 + P.X1), MidY = P.bOnPlot ? 0.0 : 0.5 * (P.Y0 + P.Y1);
+			const double HalfL = 0.5 * (P.bOnPlot ? P.Long : P.X1 - P.X0), HalfD = 0.5 * (P.bOnPlot ? P.Deep : P.Y1 - P.Y0);
 			const Col Paint = Scaled(Rgb(P.R / P.N, P.G / P.N, P.B / P.N), 0.86);
 			for (Placed& Pl : Inst[static_cast<size_t>(B)])
 			{
 				const double C = std::cos(Pl.Yaw), S = std::sin(Pl.Yaw), Sc = Pl.Scale;
 				// (a house the field laid on a floor: its model's middle on the plot's)
-				for (const House& H : Houses)
+				if (!P.bOnPlot) for (const House& H : Houses)
 					if (H.bKit && H.KitB == B && std::fabs(H.C.X - Pl.X) < 0.01 && std::fabs(H.C.Y - Pl.Y) < 0.01)
 					{
 						Pl.X = static_cast<float>(H.C.X - (MidX * C - MidY * S) * Sc);
@@ -10049,7 +10066,9 @@ namespace LandField
 		for (const V2 D : { V2{ Apart, 0.0 }, V2{ -Apart, 0.0 }, V2{ 0.0, Apart }, V2{ 0.0, -Apart } })
 			if (!WoodsBeyond(X + D.X, Y + D.Y)) return 0.0;
 		const double Lumps = 2.6 * Noise(X / 14.0, Y / 14.0, Seed ^ 0xDD) + 1.8 * Noise(X / 41.0, Y / 41.0, Seed ^ 0xDE);
-		const double Top = Old * 0.74 + Lumps * Smooth(0.0, 12.0, Old);
+		// (a mountain's wood is the trees that stand on it, StandRangeWoods: under them no more than the dusk between them)
+		const double Trees = OnRange(X, Y);
+		const double Top = Old * (0.74 - 0.44 * Trees) + Lumps * (1.0 - 0.5 * Trees) * Smooth(0.0, 12.0, Old);
 		return Top > 14.0 ? 14.0 + 0.25 * (Top - 14.0) : Top; // (never over the trees that stand out of it)
 	}
 
@@ -10081,6 +10100,9 @@ namespace LandField
 	 */
 	void Ground::Impl::LineFarWoods(const std::function<Mesh*(double, double)>& RingOf, double IX0, double IY0, double IX1, double IY1)
 	{
+		// (a mountain's woods are looked at from below: there their trees stand each for itself, StandRangeWoods, and strips
+		// between them read as walls)
+		if (RangeStands()) return;
 		constexpr double Px = 16.0, FarLine = 3000.0, RowsTo = 1600.0, Step = 4.0;
 		const double WX0 = IX0 - FarLine, WY0 = IY0 - FarLine;
 		const int Across = static_cast<int>(std::ceil((IX1 - IX0 + 2.0 * FarLine) / Px)), Along = static_cast<int>(std::ceil((IY1 - IY0 + 2.0 * FarLine) / Px));
@@ -10232,6 +10254,92 @@ namespace LandField
 	}
 
 	/**
+	 * The trees of a mountain's woods (LandRange.h): from the valley one looks at the woods on its slopes as at a wall, and a
+	 * wood drawn by the line of trees along its edge was a rim round flat paint, like a map's contour. A tree or a clump of
+	 * them every 12 m near the tiles and every 27 m far out, on the slopes that lean toward the field, fewer past a wood's
+	 * edge, so that it thins out into the turf; and the scrub and lone trees of the open slopes, out to 1,300 m. Four
+	 * triangles each in the ring's own meshes, fifteen for a crown near enough to show its belly, dark at their feet.
+	 */
+	void Ground::Impl::StandRangeWoods()
+	{
+		// (a crown on a slope: a fir, a bush or any tree far out as four faces to a point; a tree near enough to show it with a
+		// belly, light over it and dark under it)
+		auto Stand = [](Builder& B, Rng& R, double X, double Y, double Z, double East, double North, double High, double Wide, bool bRound, double Foot, const Col& Leaves) {
+			const int Sides = bRound ? 5 : 4;
+			const double Turn = R.Range(0.0, 2.0 * Pi / Sides);
+			const uint32_t Top = B.Vert({ X + 0.1 * Wide * East, Y + 0.1 * Wide * North, Z + High }, { 0.0, 0.0, 1.0 }, Varied(Leaves, bRound ? 1.1 : 1.2, 0.0));
+			uint32_t Belly[5], Under[5];
+			for (int K = 0; K < Sides; ++K)
+			{
+				const double C = std::cos(Turn + 2.0 * Pi * K / Sides), S = std::sin(Turn + 2.0 * Pi * K / Sides), Own = bRound ? R.Range(0.84, 1.14) : 1.0;
+				if (bRound) Belly[K] = B.Vert({ X + Own * Wide * C, Y + Own * Wide * S, Z + High * R.Range(0.5, 0.68) }, Unit3({ C, S, 0.7 }), Varied(Leaves, 0.92, 0.0));
+				const double At = bRound ? 0.62 * Wide : Wide;
+				Under[K] = B.Vert({ X + At * C, Y + At * S, Z + At * (East * C + North * S) + Foot }, Unit3({ C, S, bRound ? 0.2 : 0.7 }), Varied(Leaves, 0.52, 0.0));
+			}
+			for (int K = 0; K < Sides; ++K)
+			{
+				const int L = (K + 1) % Sides;
+				if (!bRound)
+				{
+					B.Tri(Top, Under[K], Under[L]);
+					continue;
+				}
+				B.Tri(Top, Belly[K], Belly[L]);
+				B.Tri(Belly[K], Under[K], Under[L]);
+				B.Tri(Belly[K], Under[L], Belly[L]);
+			}
+		};
+		constexpr double FarTree = 4300.0, FarBush = 1300.0, BushStep = 11.0;
+		const double Edge = Rg->WoodsEdge(), MX = 0.5 * Fd.Width(), MY = 0.5 * Fd.Depth();
+		Shared(static_cast<int>(RingList.size()), [&](int Nth) {
+			Tile& T = RingList[static_cast<size_t>(Nth)];
+			const double Near = Outside(std::clamp(MX, T.X0, T.X1), std::clamp(MY, T.Y0, T.Y1));
+			if (Near > FarTree) return;
+			const double Step = Near < 500.0 ? 12.0 : Near < 1400.0 ? 19.0 : 27.0;
+			Builder B(T.Near);
+			const int I1 = static_cast<int>(std::floor(T.X1 / Step)), J1 = static_cast<int>(std::floor(T.Y1 / Step));
+			for (int J = static_cast<int>(std::floor(T.Y0 / Step)); J <= J1; ++J)
+				for (int I = static_cast<int>(std::floor(T.X0 / Step)); I <= I1; ++I)
+				{
+					Rng R(Hash(Seed ^ 0x7EE5, static_cast<uint64_t>(static_cast<int64_t>(I) + 1000000), static_cast<uint64_t>(static_cast<int64_t>(J) + 1000000)));
+					const double X = (I + R.Range(0.05, 0.95)) * Step, Y = (J + R.Range(0.05, 0.95)) * Step;
+					if (X < T.X0 || X >= T.X1 || Y < T.Y0 || Y >= T.Y1) continue;
+					const double Here = OnRange(X, Y);
+					if (Here <= 0.0) continue;
+					const double Inside = Fbm(X, Y, 520.0, 3, Seed ^ 0xD5) + WoodsLean(X, Y) - Edge;
+					if (Inside < -0.07 || R.Range(0.0, 1.0) > Here * Smooth(-0.07, 0.025, Inside)) continue;
+					if (!River.Empty() && River.Off(X, Y) < 16.0) continue;
+					// (none on a slope that turns its back to the field)
+					const double Z = Land(X, Y), East = (Land(X + 14.0, Y) - Z) / 14.0, North = (Land(X, Y + 14.0) - Z) / 14.0;
+					const V2 Away = Unit2({ X - MX, Y - MY });
+					if (East * Away.X + North * Away.Y < -0.04) continue;
+					const bool bFir = R.Range(0.0, 1.0) < Rg->FirsBeyond(X, Y);
+					const double High = bFir ? R.Range(17.0, 27.0) : R.Range(12.0, 18.0), Wide = bFir ? R.Range(4.0, 6.0) : R.Range(5.5, 8.5);
+					Stand(B, R, X, Y, Z, East, North, High, Wide, !bFir && Near < 1400.0, 1.5, Varied(FarWoodSide(X, Y), R.Range(0.68, 0.98) * (bFir ? 0.88 : 1.0), 0.0));
+				}
+			if (Near > FarBush) return;
+			// (and on its open slopes what the country has there of scrub and scattered trees, HillGrowth: the ground's colour
+			// alone read as a smooth cloth with stains on it)
+			const int I3 = static_cast<int>(std::floor(T.X1 / BushStep)), J3 = static_cast<int>(std::floor(T.Y1 / BushStep));
+			for (int J = static_cast<int>(std::floor(T.Y0 / BushStep)); J <= J3; ++J)
+				for (int I = static_cast<int>(std::floor(T.X0 / BushStep)); I <= I3; ++I)
+				{
+					Rng R(Hash(Seed ^ 0xB054, static_cast<uint64_t>(static_cast<int64_t>(I) + 1000000), static_cast<uint64_t>(static_cast<int64_t>(J) + 1000000)));
+					const double X = (I + R.Range(0.0, 1.0)) * BushStep, Y = (J + R.Range(0.0, 1.0)) * BushStep, Odds = R.Range(0.0, 1.0);
+					if (X < T.X0 || X >= T.X1 || Y < T.Y0 || Y >= T.Y1) continue;
+					const double Here = OnRange(X, Y) * (1.0 - Smooth(FarBush - 300.0, FarBush, Outside(X, Y)));
+					if (Odds >= Here || (!River.Empty() && River.Off(X, Y) < 12.0) || WoodsBeyond(X, Y)) continue;
+					double Share = 0.0, Tall = 0.0;
+					Rg->HillGrowth(SpotAt(X, Y, true), Share, Tall);
+					if (Odds >= Here * Share) continue;
+					const double High = Tall * R.Range(0.6, 1.25), Wide = High * R.Range(0.5, 0.8);
+					const double Z = Land(X, Y), East = (Land(X + 8.0, Y) - Z) / 8.0, North = (Land(X, Y + 8.0) - Z) / 8.0;
+					Stand(B, R, X, Y, Z, East, North, High, Wide, Near < 500.0, -0.3, Varied(FarColour(X, Y), R.Range(0.56, 0.8), 0.0));
+				}
+		});
+	}
+
+	/**
 	 * The ring: the country beyond the tiles out to RingOut past the field's edges, in tiles of about a kilometre whose
 	 * ground is 12.5 m apart near the field and 25, 50 and 100 m farther out (the haze has it all by then); its parcels
 	 * coloured by the same seeds as the band's, its woods raised to their canopy; and for the first kilometre its
@@ -10259,13 +10367,15 @@ namespace LandField
 		Finer Shore; // (a river running on out there: its banks 4 m a point while the ring's own points are not too far apart)
 		Shore.Is = [this](double X0, double Y0, double Across) { return Across < 30.0 && OnShore(X0, Y0, Across); };
 		Shore.Shift = [](V2 P) { return P; };
-		const bool bTwigs = SnowLay || LandScape::LeaflessOf(Fd, LookIs);
-		auto RingCol = [this, bFilm, bTwigs](double X, double Y) {
+		const bool bTwigs = SnowLay || LandScape::LeaflessOf(Fd, LookIs), bRange = bFilm && RangeStands();
+		auto RingCol = [this, bFilm, bTwigs, bRange](double X, double Y) {
 			const Col C = FarColour(X, Y);
 			if (!bFilm || !WoodsBeyond(X, Y)) return C;
 			// (with the leaves down a wood's top is a coat of twigs, darker where it is thick: twice as mottled as leaves)
 			const double Coat = bTwigs ? 0.92 + 0.62 * Noise(X / 10.0, Y / 10.0, Seed ^ 0xDF) : 0.94 + 0.3 * Noise(X / 14.0, Y / 14.0, Seed ^ 0xDD);
-			return Varied(Mixed(C, FarWoodSide(X, Y), bTwigs ? 0.92 : 0.75), Coat, 0.0);
+			// (between a mountain's trees it is dusk)
+			const double Trees = bRange ? OnRange(X, Y) : 0.0;
+			return Varied(Mixed(C, FarWoodSide(X, Y), std::max(bTwigs ? 0.92 : 0.75, Trees)), Coat * (1.0 - 0.36 * Trees), 0.0);
 		};
 		for (int J = 0; J < NYT; ++J)
 			for (int I = 0; I < NXT; ++I)
@@ -10274,7 +10384,8 @@ namespace LandField
 				const double MX = 0.5 * (X0 + X1), MY = 0.5 * (Y0 + Y1);
 				if (MX > IX0 && MX < IX1 && MY > IY0 && MY < IY1) continue;
 				const double D = std::hypot(std::max({ 0.0, IX0 - X1, X0 - IX1 }), std::max({ 0.0, IY0 - Y1, Y0 - IY1 }));
-				const double Spacing = D < 900.0 ? 12.5 : D < 1900.0 ? 25.0 : D < 3400.0 ? 50.0 : 100.0;
+				// (a mountain's gullies lie some 75 m apart: its points close enough to hold them)
+				const double Spacing = bRange ? (D < 900.0 ? 12.5 : D < 1900.0 ? 1000.0 / 60.0 : D < 3400.0 ? 20.0 : 40.0) : D < 900.0 ? 12.5 : D < 1900.0 ? 25.0 : D < 3400.0 ? 50.0 : 100.0;
 				Tile T;
 				T.X0 = X0;
 				T.Y0 = Y0;
@@ -10294,7 +10405,7 @@ namespace LandField
 			G.SY = T.Y1 - T.Y0;
 			G.NX = std::max(1, static_cast<int>(std::lround(G.SX / Spacing)));
 			G.NY = std::max(1, static_cast<int>(std::lround(G.SY / Spacing)));
-			G.Skirt = 2.0 + Spacing / 25.0;
+			G.Skirt = 2.0 + Spacing / (bRange ? 5.0 : 25.0);
 			Finer Own = Shore; // (each tile its own: many are made at once)
 			Own.By = Spacing < 20.0 ? 3 : 5;
 			const Finer* const Banks = River.Empty() ? nullptr : &Own;
@@ -10310,6 +10421,7 @@ namespace LandField
 			return K >= 0 ? &RingList[static_cast<size_t>(K)].Near : nullptr;
 		};
 		if (bFilm) LineFarWoods(RingOf, IX0, IY0, IX1, IY1);
+		if (bRange) StandRangeWoods();
 		if (Sp)
 		{
 			// The steppe has no hedgerows to the horizon. Its railway runs on: in full a kilometre past the tiles each way,
@@ -14096,7 +14208,9 @@ namespace LandField
 					if (L.X < SX || L.X >= SX + Wide || L.Y < SY || L.Y >= SY + Wide || L.X < Box[0] || L.X >= Box[2] || L.Y < Box[1] || L.Y >= Box[3] || !InRaster(L.X, L.Y)) continue;
 					const size_t P = Pix(L.X, L.Y);
 					const uint8_t Occ = OccR[P];
-					if (Pid[P] != Id || (Occ & (OcHouse | OcNear)) || ((Occ & OcVehicle) && Unit(Hash(L.Key, 0x3E1)) > 0.35)) continue;
+					// (on a vehicle's way ahead most of what grows is left out; a bank is earth, and stands until a track has gone
+					// over it: left out by lengths, the plain ridge that stands for it far off lay bare across the water)
+					if (Pid[P] != Id || (Occ & (OcHouse | OcNear)) || ((Occ & OcVehicle) && !L.bBound && Unit(Hash(L.Key, 0x3E1)) > 0.35)) continue;
 					if ((!Trench.Empty() && Trench.Off(L.X, L.Y) < 1.6) || (!River.Empty() && River.Off(L.X, L.Y) < 4.0)) continue;
 					Drawn What = Drawn::Beyond;
 					const double Z = Top(L.X, L.Y, &What);
@@ -14641,6 +14755,8 @@ namespace LandField
 						const double Well = Noise(X / 17.0, Y / 17.0, G.Seed ^ 0xBEE2), Warm = Unit(Hash(H, 7));
 						P.Yaw = static_cast<float>(Beet->Way + (U6 < 0.5 ? 0.0 : Pi) + 0.05 * (U4 - 0.5));
 						Scale = (G.Fd.Month == (G.Fd.Lat < 0.0 ? 12 : 6) ? 0.88 : 1.02) * (1.0 + 0.12 * Well) * (0.94 + 0.12 * U4);
+						// (a kitchen garden's plants are no field of one sowing: some stayed small)
+						if (Gr.Kind != Base::Beet) Scale *= 0.84 + 0.3 * Warm;
 						ScaleZ = Scale * (0.92 + 0.16 * U5);
 						TR = 0.95 + 0.1 * Warm - 0.05 * Well;
 						TB = 1.02 - 0.08 * Warm;

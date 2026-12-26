@@ -753,6 +753,8 @@ namespace LandCrater
 			bool bRan[3] = { false, false, false }, bAstern = false;
 			/** With bPrints: her last piece's own height (Drive's Own), and what each track ran on there. */
 			double Own = 0.0;
+			/** How far each of her strips was raised there over a crest (CrestOver). */
+			double Rose[3] = { 0.0, 0.0, 0.0 };
 			Under Ran[2] = { Under::None, Under::None };
 			std::vector<LipEnd> Lips;
 			/** Her last piece while it may still be drawn out: where it lies, its strips, what it lies on, its start, and the
@@ -806,6 +808,11 @@ namespace LandCrater
 		static double SnowOn(const Rgb8& Paint);
 		/** How far the drawn ground lies over the smooth height here (Drawn). */
 		double HollowAt(double X, double Y) const;
+		/** How far a strip from A to B must be raised so that the drawn ground nowhere crests over it: 0 where it lies clear.
+		 * What stands less than CrestLeast over the straight line is under the strip's own height, and no strip is raised
+		 * more than CrestMost. */
+		double CrestOver(double AX, double AY, double BX, double BY) const;
+		static constexpr double CrestLeast = 0.006, CrestMost = 0.08;
 		/** The ground at a strip's end, its normal and its hollow, kept for the few asked last: her next piece begins where her
 		 * last one ended, and asking the drawn ground twice was the dearest thing in Drive. */
 		struct Stand

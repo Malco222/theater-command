@@ -113,7 +113,8 @@ namespace LandScape
 		double Cover = -1.0;                         // the cloud's usual share (the desert's clear sky), for the cloud painter where
 		                                             // the recording gives its own; the game keeps the battle's weather draw
 		double SkyLift = 1.0;                        // the sky's own pixels under a high sun (LandBattle's SkyLift; 1: as drawn)
-		double LiftFrom = 25.0, LiftWhole = 60.0;    // the sun's heights, degrees, between which it lifts them
+		double LiftFrom = 6.0, LiftWhole = 38.0;     // the sun's heights, degrees, between which it lifts them (from 25 to 60
+		                                             // until 26 December: Tyrol's March and Transylvania's September stood under a night sky at noon)
 		double SkyTint[3] = { 1.0, 1.0, 1.0 };       // and their hue (1: as the engine draws it)
 		/** How many times brighter the sky's own pixels are drawn under a sun so high, degrees. */
 		double LiftAt(double SunUp) const
@@ -365,6 +366,14 @@ namespace LandScape
 		/** How much readier a place beyond the field is for a wood than the open country (added to the noise WoodsEdge is
 		 * held against): a mountain's slopes wooded, nothing over its tree line (LandRange.h). */
 		virtual double WoodsLean(double /*X*/, double /*Y*/) const { return 0.0; }
+		/** How high a range of mountains stands beyond the field, metres (0 none: LandRange.h). LandField lays its ring's points
+		 * closer there and stands trees on the slopes' woods, whose tops one looks at from the valley. */
+		virtual double RangeHigh() const { return 0.0; }
+		/** How many of a far wood's trees are firs, 0 to 1 (its outline against the slope behind it). */
+		virtual double FirsBeyond(double /*X*/, double /*Y*/) const { return 0.2; }
+		/** What grows on a mountain's open slopes beyond the field at a spot (Far's own terms): the share of places 11 m apart
+		 * that have a bush or a lone tree, and how high these stand, metres. */
+		virtual void HillGrowth(const Spot& /*S*/, double& /*Share*/, double& /*High*/) const {}
 		/** The land beyond the field (kilometres out under the haze), about MeanZ. */
 		virtual double Rolling(double X, double Y, double MeanZ) const;
 		/** How deep a road's floor runs below the land, and its half width (a village's wider). */
@@ -557,6 +566,10 @@ namespace LandScape
 		virtual void KitPlain(int Slot, LandField::BaseMesh& M) const;
 		/** A kit slot the region builds itself in KitPlain (a yurt, a cairn), with no file to read or to miss. */
 		virtual bool KitBuilt(int Slot) const { (void)Slot; return false; }
+		/** A kit slot whose house is built about the middle of its plot as it is laid (Host::House, Host::Row), whatever lies
+		 * spilt past its walls: LandField leaves it there. The others are centred on their plots by what stands within
+		 * 0.3 m of their feet. */
+		virtual bool KitOnPlot(int Slot) const { (void)Slot; return false; }
 		/** A kit slot whose model lies low, LandField::LowKitHigh or less as planted (a balk's ridge, a bund: a man steps
 		 * over it, a tank rolls over it): it may lie across a recorded men's way, never a vehicles'. One that stands
 		 * taller after all (its model read or built higher) is taken up off the men's ways once the models are built. */

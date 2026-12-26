@@ -298,6 +298,8 @@ namespace LandScape
 			}
 			double FarHills() const override { return bKhalkha ? 0.0 : 18.0; } // (the Khalkha has its bluffs)
 			double WoodsLean(double X, double Y) const override { return Peaks.Any() ? Peaks.Woods(X, Y) : 0.0; }
+			double RangeHigh() const override { return Peaks.What().High; }
+			void HillGrowth(const Spot& S, double& Share, double& High) const override { if (Peaks.Any()) Peaks.Growth(S.X, S.Y, Share, High); }
 			double LaneDepth(double /*X*/, double /*Y*/) const override { return 0.0; }
 			double LaneHalf(bool bVillage, double U) const override { return (bVillage ? 3.2 : 2.6) + 1.6 * U; }
 			bool RoadsRunStraight() const override { return true; }

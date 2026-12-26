@@ -3275,6 +3275,22 @@ namespace LandCrater
 		return Over > 0.0 && Over < HollowMost ? Over : 0.0;
 	}
 
+	double Ruts::CrestOver(double AX, double AY, double BX, double BY) const
+	{
+		if (!Drawn)
+		{
+			return 0.0;
+		}
+		const double Za = Height(AX, AY) + StandAt(AX, AY).Hollow, Zb = Height(BX, BY) + StandAt(BX, BY).Hollow;
+		double Over = 0.0;
+		for (int K = 1; K < 6; ++K)
+		{
+			const double T = K / 6.0;
+			Over = std::max(Over, Drawn(AX + T * (BX - AX), AY + T * (BY - AY)) - (Za + T * (Zb - Za)));
+		}
+		return std::min(CrestMost, std::max(0.0, Over - CrestLeast));
+	}
+
 	const Ruts::Stand& Ruts::StandAt(double X, double Y) const
 	{
 		Stand& At = Stands[static_cast<size_t>(PlaceShare(X, Y, 0x57a2ull) * static_cast<double>(std::size(Stands)))];
@@ -3477,6 +3493,16 @@ namespace LandCrater
 					return false;
 				}
 			}
+			// (and no crest of the drawn ground on the way she has come since)
+			if (Drawn)
+			{
+				const Last::Spot& At = L.Passed[L.PassedCount - 1];
+				const double Mx = 0.5 * ((Side ? RX : LX) + (Side ? At.RX : At.LX)), My = 0.5 * ((Side ? RY : LY) + (Side ? At.RY : At.LY));
+				if (Drawn(Mx, My) - FZ - ((Mx - FX) * Dx + (My - FY) * Dy) / (Whole * Whole) * Dz > 0.006)
+				{
+					return false;
+				}
+			}
 		}
 		LandField::Mesh& Out = P.Sections[static_cast<size_t>(L.In.Section)];
 		const std::pair<double, double> N = AcrossWay(BX - AX, BY - AY, LX - RX, LY - RY);
@@ -3596,7 +3622,8 @@ namespace LandCrater
 		const Under Of[2] = { KindAt(0.5 * (L.LX + LX), 0.5 * (L.LY + LY)), KindAt(0.5 * (L.RX + RX), 0.5 * (L.RY + RY)) };
 		// Past the battle's first pieces, away from the eye, her last piece is drawn out while she runs straight on (Fine).
 		const bool bLong = Count >= Fine;
-		const double LZ = bLong ? Height(LX, LY) : 0.0, RZ = bLong ? Height(RX, RY) : 0.0;
+		const auto ShownAt = [this](double X, double Y) { return Height(X, Y) + StandAt(X, Y).Hollow; }; // (the ground as drawn)
+		const double LZ = bLong ? ShownAt(LX, LY) : 0.0, RZ = bLong ? ShownAt(RX, RY) : 0.0;
 		const bool bPlain = bLong && !(std::hypot(MX - EyeX, MY - EyeY) < Near); // (nobody near enough to see a lip widen)
 		if (bPlain)
 		{
@@ -3623,6 +3650,7 @@ namespace LandCrater
 		// (a print's lip is narrow under her and widens behind her; where her last piece's strip ended hers begins as wide)
 		const double DrivenThen = L.Driven;
 		bool bOn[3] = { false, false, false };
+		double Rose[3] = { 0.0, 0.0, 0.0 };
 		std::vector<LipEnd> Fresh;
 		L.Driven += Moved;
 		const double HullWas[2] = { L.LX - L.RX, L.LY - L.RY }, HullNow[2] = { LX - RX, LY - RY };
@@ -3645,6 +3673,17 @@ namespace LandCrater
 				Lip[0] = !L.bRan[Which] ? LipLeast : bWidens ? LipAt(Moved, Behind) : 1.0;
 				Lip[1] = bPlain ? 1.0 : LipLeast;
 				Ink.From = L.bRan[Which] ? L.Own - Own : 0.0;
+			}
+			// (where the ground crests between her two places the strip is raised over it: a piece whose middle lay under the
+			// ground left a gap in her mark, cut off square at either end, Vinnitsa's river bank under thin snow. The next
+			// one begins as high as this one ended)
+			const double Rises = Ink.Mark != NoMark && !bTorn ? CrestOver(AX, AY, BX, BY) : 0.0;
+			if (Ink.Mark != NoMark && !bTorn)
+			{
+				Ink.From += L.bRan[Which] ? L.Rose[Which] - Rises : 0.0;
+				Ink.From = Rises > 0.0 ? std::max(0.0, Ink.From) : Ink.From;
+				Ink.Lift += Rises;
+				Rose[Which] = Rises;
 			}
 			Strip(Out, AX, AY, BX, BY, Ink, bTorn ? nullptr : HullWas, bTorn ? nullptr : HullEnd, Lip[0], Lip[1]);
 			if (Out.Colours.size() > Before)
@@ -3777,6 +3816,7 @@ namespace LandCrater
 			for (int K = 0; K < 3; ++K)
 			{
 				L.bRan[K] = bOn[K] && !bPrint;
+				L.Rose[K] = L.bRan[K] ? Rose[K] : 0.0;
 			}
 			L.Own = Own;
 			L.Ran[0] = Of[0];
@@ -3794,7 +3834,7 @@ namespace LandCrater
 		L.Number = Keep(Pc);
 		++Count;
 		Touched(In);
-		L.bOpen = bLong && !bPrint && L.StripCount > 0;
+		L.bOpen = bLong && !bPrint && L.StripCount > 0 && *std::max_element(std::begin(Rose), std::end(Rose)) < 0.01; // (one raised over a crest is not drawn on past it)
 		if (L.bOpen)
 		{
 			L.In = In;
@@ -3806,8 +3846,8 @@ namespace LandCrater
 			L.FromLY = L.LY;
 			L.FromRX = L.RX;
 			L.FromRY = L.RY;
-			L.FromLZ = Height(L.LX, L.LY);
-			L.FromRZ = Height(L.RX, L.RY);
+			L.FromLZ = ShownAt(L.LX, L.LY);
+			L.FromRZ = ShownAt(L.RX, L.RY);
 			L.PassedCount = 1;
 			L.Passed[0] = { LX, LY, LZ, RX, RY, RZ };
 		}

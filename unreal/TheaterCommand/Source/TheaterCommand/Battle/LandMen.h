@@ -245,6 +245,9 @@ namespace LandMen
 		/** The bones under his spine, his neck and his head, and his gun's, a bit each, for his bearing. */
 		uint64_t UnderSpine = 0, UnderNeck = 0, UnderHead = 0;
 		int Spine = -1, Neck = -1, Head = -1;
+		/** His legs' bones (0 left, 1 right) and what hangs on each, for how he lies (Impl::Sprawl); -1 where his file has none. */
+		uint64_t UnderThigh[2] = { 0, 0 }, UnderCalf[2] = { 0, 0 }, UnderHips = 0; // (UnderHips: his hips and legs, not his back)
+		int Thigh[2] = { -1, -1 }, Calf[2] = { -1, -1 };
 		/** The gaits a man may show for each of the file's (run, advance, flee, walk): clip, and who for (0 any man, 1 one
 		 * out of breath, 2 one with a pack, 3 one hit in the left leg, 4 the right). */
 		struct Gait { int Clip = -1; int Who = 0; };
