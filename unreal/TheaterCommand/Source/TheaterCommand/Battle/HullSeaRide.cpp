@@ -1,6 +1,7 @@
 #include "Battle/HullSeaRide.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace HullSea
 {
@@ -63,7 +64,21 @@ namespace HullSea
 		Now.Rake = Mine.Rake;
 		Now.TurnHeel = TurnHeel;
 		Now.Made = std::clamp(Her.Wake * 1.2, 0.0, 1.0); // (as ASeaBattle::GatherWakes has it)
-		Now.bSide = Her.bShown && (Her.Doing == SeaShow::Fate::Line || Her.Doing == SeaShow::Fate::Limping);
+		// (one that is lost runs on for a while, and the sea on her side with her: gone at once, it left her bare in the very moment
+		// the camera turns to her. It goes over some seconds, or as she leans over, and does not come back)
+		Now.bLost = Her.Doing == SeaShow::Fate::Sinking;
+		if (!Now.bLost || Mine.LostAt < 0.0 || T < Mine.LostAt)
+		{
+			Mine.LostAt = Now.bLost ? T : -1.0;
+			Mine.Shows = 1.0;
+		}
+		else
+		{
+			const double Lost = std::max(T - Mine.LostAt, Her.Down * Her.DownFor), Lasts = Her.How == "explode" || Her.How == "break" ? 4.0 : 14.0;
+			Mine.Shows = std::min(Mine.Shows, std::clamp(1.5 * (1.0 - Lost / Lasts), 0.0, 1.0) * std::clamp((22.0 - std::fabs(Mine.More.Heel)) / 12.0, 0.0, 1.0));
+		}
+		Now.Shows = Mine.Shows;
+		Now.bSide = Her.bShown && (Her.Doing == SeaShow::Fate::Line || Her.Doing == SeaShow::Fate::Limping || (Now.bLost && Now.Shows > 0.0));
 		Now.MoreHeel = Mine.More.Heel;
 		Now.MorePitch = Mine.More.Pitch;
 		Now.MoreHeave = Mine.More.Heave;
