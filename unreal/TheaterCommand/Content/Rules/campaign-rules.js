@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 751f64e37 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 779809811 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -79574,7 +79574,7 @@
         ask = favorAsks(g2, owed, l.turn).find((x) => x.kind === "goods") ?? null;
         if (!ask && !had) delete owed.back;
       }
-      if (!ask) continue;
+      if (!ask || askGone(g2, { ...l, asks: [ask] })) continue;
       l.asks = [ask];
       const head = theWords(`A letter from ${The2(g2, l.nat)}`);
       for (let i = g2.headlines.length - 1; i >= 0 && g2.headlines[i].turn >= g2.turn - 1; i--) {
