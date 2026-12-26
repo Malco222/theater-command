@@ -1045,6 +1045,12 @@ describe('Your word follows you: the page WHERE YOU STAND', () => {
     expect(press(g, 'table:name').name!.rowsHead).toMatch(/^NOTHING YET/);
     const other = seat(italy), page = press(other, 'table:name').name!;
     expect([page.place.ask, page.rowsHead, page.pick?.nat]).toEqual([null, 'THE GREAT POWERS, THE LARGEST OF YOUR ALLIES AND ENEMIES, AND WHOEVER CHANGED ITS MIND', 'GER']);
+    // (The table's own draft too: the book he left open as Britain does not lie open on Italy's table, and what he was
+    // writing to France is not half-written there.)
+    expect(press(g, 'table:book').open).toBe('book');
+    expect(press(other, 'table:see').open).toBeFalsy();
+    expect(press(g, 'table:word:FRA').open).toBe('word');
+    expect(press(other, 'table:see').open).toBeFalsy();
     // (An older month of the same war, loaded: a new sitting as well.)
     const later = seat(britain);
     month(later);
