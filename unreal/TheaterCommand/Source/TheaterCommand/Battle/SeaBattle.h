@@ -848,6 +848,16 @@ private:
 	/** The live battle on to a battle time between two shots of the film (SeaLive::Action::RunOn): what the ships leave behind
 	 * them, wakes and funnel smoke, is laid all the way. */
 	void RunOnTo(double To);
+	/** A convoy's night cut from one stretch of its empty hours to the present (SeaLive::Action::Leapt): the show as it is then
+	 * (SeaShow::Show::Leap), every wake as she has laid it since, the camera gone on with the ships, a cut. */
+	void LeapTo(double To);
+	void LayWakesAnew();
+	/** Whether the live battle's last step was such a cut. */
+	bool LiveLeapt() const;
+	/** Where the south-west corner of his board lies now: a convoy's night has it go north with the convoy (else the origin). */
+	FVector2D LiveCorner(double BoardSize) const;
+	/** The battle he commands is a convoy's night (its views tell only what his side knows of: SeaShow::Show::bOnlyKnown). */
+	bool LiveNight() const;
 	/** The oil that caught fire in what was passed over, burning as long as it has. */
 	void LightOil();
 	/** "-TheaterSeaBench=drop,span" read (Tools/sea_bench.sh): a recording's, or a live battle's from the command line. */

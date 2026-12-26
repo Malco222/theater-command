@@ -290,6 +290,12 @@ void FSeaUnder::GoLive()
 	Living.Begin(ClearBy);
 }
 
+void FSeaUnder::Leapt()
+{
+	Skipped();
+	Living.Leapt();
+}
+
 void FSeaUnder::TookView(double T)
 {
 	Living.View(T);

@@ -392,6 +392,7 @@ namespace SeaAdmiral
 		double Shown = 1.0;
 		/** The row "stepback": his own view's desk steps aside too while he only watches; whether he touched anything since the last frame. */
 		bool bStepsAside = false, bHandled = false;
+		double HandledAt = 0.0;
 		ScreenRest::Rest Aside;
 		/** And the tray with his orders: over the film it comes only to a pointer at the picture's foot. */
 		double FootShown = 1.0;

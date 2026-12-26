@@ -74,6 +74,8 @@ namespace SeaDirector
 		// Only with bPlunge, and with bDrench and Men:
 		Plunge,    // from a boat that goes along low off her bow, as she goes into a sea and throws it aside
 		Drench,    // on her deck as a shell goes in beside her, and its water comes down on her
+		// Only on a convoy's night:
+		Charges,   // off an escort's bow, looking past her as her depth charges throw up the sea astern of her
 		Count
 	};
 	const char* NameOf(Kind What);
@@ -290,6 +292,10 @@ namespace SeaDirector
 		};
 
 		static const SeaShow::ShipOut* Afloat(const SeaLiveEye::Seen& In, int Key);
+		/** A boat under water: a picture from above it would show the open sea (FSeaUnder has her). */
+		static bool Dived(const SeaShow::ShipOut& Ship);
+		/** How much a ship is worth a look on a convoy's night: all of it by the convoy, nothing where the hunt left her behind. */
+		static double Among(const SeaLiveEye::Seen& In, const SeaShow::ShipOut& Ship);
 		static double LongOf(const SeaLiveEye::Seen& In, const SeaShow::ShipOut& Ship);
 		void Look(const SeaLiveEye::Seen& In, double BattleT, std::vector<Beat>& Out) const;
 		void Idles(const SeaLiveEye::Seen& In, double Since, std::vector<Beat>& Out) const;

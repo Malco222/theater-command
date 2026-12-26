@@ -1011,11 +1011,30 @@ namespace SeaShow
 		/** Where the camera is (board metres): columns and screens near it come first when the room is short. */
 		Vec Eye;
 
+		/** Where the board's south-west corner lies: a convoy's night has it go north with the convoy. */
+		Vec SouthWest;
+		/** Farther than this (metres) from where she was drawn, a boat is not steamed to where the battle has her: she was lost, and
+		 * is found there (LayFound). */
+		static constexpr double FoundFar = 700.0;
+		/** The views tell only what his side knows of (a convoy's night he commands): an escort or a boat of theirs that is missing
+		 * from one is lost from sight. She steams on as she went for LostFor seconds, so that nothing vanishes from a picture he
+		 * looks at, and then is not shown until she is told of again. (Every other battle tells every piece in every view.) */
+		bool bOnlyKnown = false;
+		static constexpr double LostFor = 10.0;
+
 		/** A view: its battle time, its pieces and its events; its zones where the view carried them (null: as before);
 		 * the battle time of first contact (below 0: none yet). Kept for the picture between views. */
 		void Take(double T, const std::vector<Piece>& InPieces, const std::vector<Event>& InEvents, const std::vector<Zone>* InZones, double Contact);
 		/** The battle time shown now (never past the latest view). */
 		void Advance(double T);
+		/**
+		 * The battle time shown from now on is T, and what lies between is not shown: a convoy's night, whose empty hours pass in
+		 * seconds (Battle/SeaNightClock). Not steamed through (an hour of fifty ships is minutes of work): every ship in her line
+		 * lies at once where the battle has her then, a boat at the depth it gives her; what was said in between of who is lost,
+		 * hit, found or given up is told, in order, each at its own moment (the scene plays its Effects as of a stretch it has
+		 * skipped); shells, charges and torpedoes that were done by then are done.
+		 */
+		void Leap(double T);
 
 		double Shown() const { return DrawT; }
 		double Latest() const { return Views.empty() ? 0.0 : Views.back().T; }
@@ -1688,6 +1707,8 @@ namespace SeaShow
 		static constexpr double CatchNear = 8.0, CatchGain = 0.2, CatchLead = 30.0;
 		bool bStarted = false;
 		bool bBigBlast = false;
+		/** (bOnlyKnown) The pieces as last told of, and when. */
+		std::map<int, std::pair<Piece, double>> LastKnown;
 		int NextKey = 1;
 		Vec WindV;
 		double Beaufort = 3.0;
@@ -1697,6 +1718,16 @@ namespace SeaShow
 		void Interpolate();
 		void Play(const Event& E);
 		void StartColumns();
+		/** A column's track as it is laid at the start: its leader at the battle's place, straight astern of him on his course. */
+		static void LayTrack(Column& C, const Piece& P);
+		/** A boat's state and keel as the battle has them, at once. */
+		void LayKeel(Hull& H, const Piece& P) const;
+		/** (Leap.) Every ship in her line laid where the battle has her now; and one line of them. */
+		void LayLines();
+		void LayLine(Column& C, const Piece& P);
+		/** A boat nobody had found, found again kilometres from where she was last known to be: she lies there now. Until this
+		 * moment nobody saw her, and steaming her there would have her race over the sea to it for a minute. */
+		void LayFound();
 		void Steam(double Dt);
 		void SteamColumn(Column& C, const Piece& P, double Dt);
 		/** A point of a column's track by how far its leader had steamed (S), and his heading there. */

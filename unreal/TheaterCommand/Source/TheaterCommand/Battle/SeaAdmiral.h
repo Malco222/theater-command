@@ -172,6 +172,12 @@ namespace SeaAdmiral
 		void Touched();
 		/** How far the desk is away because he only watches, 0 to 1. */
 		double Away() const;
+		// ---- The film of a convoy's night (SeaLiveEye::NightFilm) --------------------------------------------------------------
+		/** Real seconds since he last touched anything: the pointer, a key, his camera. */
+		double StillFor() const;
+		/** The film takes the picture by itself, with no sound: from his own view alone, and while nothing of his is open or half
+		 * done (a question, an order that waits for its target, a drag, the large plot). True: it has it. */
+		bool Rolls();
 		/** It has come to its end by itself (or found nothing to show): the scene shows him his fleet as at any opening
 		 * (TakeArrival). */
 		void OpeningDone();

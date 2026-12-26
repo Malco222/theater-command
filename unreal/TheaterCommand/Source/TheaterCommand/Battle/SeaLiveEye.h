@@ -66,6 +66,10 @@ namespace SeaLiveEye
 		/** The drawn sea; null: its still face. */
 		const FreeEye::World* Sea = nullptr;
 		double BoardSize = 20000.0;
+		/** Where that board's south-west corner lies: a convoy's night has it go north with the convoy. */
+		double BoardX = 0.0, BoardY = 0.0;
+		/** A convoy's night (SeaNightClock.h): that board lies round the convoy, and the convoy is what the film is about. */
+		bool bConvoy = false;
 		/** SeaFreeEye::Ceiling for this battle's sky. */
 		double Ceiling = SeaFreeEye::EyeMost;
 	};
@@ -99,6 +103,26 @@ namespace SeaLiveEye
 		std::vector<Hull> All;
 	};
 
+	/**
+	 * THE FILM OF A CONVOY'S NIGHT. Its empty hours are cut together from short shots (SeaNightClock.h) and boats lie tens of
+	 * kilometres from the ships they hunt: his own view, which stands where he left it, would look at open sea most of the time. So
+	 * a night begins on the film, and where his hand took the camera off it (Keeper::Frame), the film has the picture back once he
+	 * has touched nothing for a while: at the next cut, never in the middle of what he looks at. Where he left it by its own key, or
+	 * went to a ship, it waits for him to ask for it.
+	 */
+	class NightFilm
+	{
+	public:
+		/** Real seconds for which he has touched nothing. */
+		static constexpr double HandsOff = 12.0;
+		/** Once a frame, before Keeper::Films. bHand: his hand moves the camera this frame; bCut: the hours leap in it (or he is out
+		 * from under the water in it); bAway: he looks at something of his own that is not the desk's to know (beside a boat). */
+		void Frame(SeaAdmiral::Desk& Desk, bool bHand, bool bCut, bool bAway);
+
+	private:
+		bool bBegun = false, bOn = false, bHandWas = false, bReturns = false;
+	};
+
 	/** Metres from a place on the sea to the nearest hull's side as drawn (0 or less inside it), and whose (its key; -1 none). */
 	double NearestHull(const Seen& In, double X, double Y, int* OutKey = nullptr);
 
@@ -120,6 +144,9 @@ namespace SeaLiveEye
 		 * until his hand on the camera takes it over where it stands, or the desk leaves it, a cut back to where his own
 		 * view has kept (to his fleet, where that has lost his ships). */
 		Shot Frame(const Seen& In, SeaAdmiral::Desk& Desk, SeaFreeEye::Hands& Hands, const Shot* Film);
+		/** A cut over the empty hours of a night (SeaShow::Leap): the ships have gone on, and his view with them: with the one it
+		 * follows or keeps with, else By metres (the convoy's own way). It comes to rest at once where it was going. */
+		void Carry(const Seen& In, const Vec& By);
 
 		/** The opening's crane still runs. */
 		bool Craning() const { return CraneT >= 0.0; }

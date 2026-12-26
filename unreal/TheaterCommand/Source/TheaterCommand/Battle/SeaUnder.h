@@ -88,6 +88,8 @@ public:
 	/** A battle he commands (the row "seaunder"): nothing is planned, the windows are made as things happen (Battle/SeaUnderLive).
 	 * TookView: each view as the show takes it. */
 	void GoLive();
+	/** The picture has jumped over the empty hours of a convoy's night: nothing of them is heard, or gone down to. */
+	void Leapt();
 	void TookView(double T);
 	/** What is shown from under the water now in a battle he commands: the window that the film goes under for (bRolls: the film
 	 * camera has the picture), or, once he has gone down himself (U), the boat's own moments and between them his slow way round

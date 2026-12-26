@@ -27,7 +27,18 @@ namespace SeaUnderFilm
 		Kinds.clear();
 		Hits.clear();
 		bGoal = false;
-		Stepped = Viewed = Stride = 0.0;
+		Stepped = Viewed = Stride = Now = Seen = 0.0;
+		Ended = -1.0e9;
+	}
+
+	void Living::Leapt()
+	{
+		Offers.clear();
+		Boats.clear();
+		Fired.clear();
+		Hits.clear();
+		bGoal = false;
+		Viewed = Stride = 0.0;
 	}
 
 	void Living::View(double T)
@@ -199,13 +210,14 @@ namespace SeaUnderFilm
 	{
 		const Window* Last = Plan.empty() ? nullptr : &Plan.back();
 		const bool bHis = Hand >= 0 && (W.Boat == Hand || W.By == Hand);
-		if (bHis) { return !Last || W.From > Last->Until + Beside; }
+		const double Opens = Seen + std::max(0.0, W.From - Now);
+		if (bHis) { return Opens > Ended + Beside; }
 		const auto Same = Kinds.find(static_cast<int>(W.What));
-		if (Same != Kinds.end() && W.From < Same->second + SameKind && W.What != Kind::Strike) { return false; }
+		if (Same != Kinds.end() && W.What != Kind::Strike && Opens < Same->second.first + SameKind * std::min(1.0 + Rarer * (Same->second.second - 1), Rarest)) { return false; }
 		if (!Last) { return true; }
 		// (her torpedoes are followed to where they go: a shot and its hits belong together)
 		const bool bGoesOn = W.What == Kind::Strike && (Last->What == Kind::Strike || (Last->What == Kind::Fire && Last->Boat == W.By));
-		return W.From > Last->Until + (bGoesOn ? Follows : Quiet);
+		return Opens > Ended + (bGoesOn ? Follows : Quiet);
 	}
 
 	void Living::Tend(double T, const SeaShow::Show& Show, Window& W)
@@ -268,7 +280,13 @@ namespace SeaUnderFilm
 	void Living::Step(double T, const SeaShow::Show& Show, int Hand, std::vector<Window>& Plan)
 	{
 		SeaUnder::BoatsOf(Show, Boats);
-		if (!Plan.empty() && T <= Plan.back().Until) { Tend(T, Show, Plan.back()); }
+		Now = T;
+		Seen += std::clamp(T - Stepped, 0.0, 0.25);
+		if (!Plan.empty() && T <= Plan.back().Until)
+		{
+			Tend(T, Show, Plan.back());
+			Ended = Seen;
+		}
 		// A torpedo about to strike comes before all else: it cannot wait.
 		if (Plan.empty() || T > Plan.back().Until)
 		{
@@ -321,7 +339,10 @@ namespace SeaUnderFilm
 				if (!Boat || !May(*Boat, T)) { continue; }
 			}
 			Plan.push_back(W);
-			Kinds[static_cast<int>(W.What)] = W.From;
+			auto& [Last, Many] = Kinds[static_cast<int>(W.What)];
+			Last = Seen + std::max(0.0, W.From - T);
+			++Many;
+			Ended = Last;
 			bGoal = false;
 		}
 		Offers.clear();

@@ -2410,6 +2410,7 @@ namespace SeaAdmiral
 		const bool bRead = Tip >= 0 && Now - TipAt < TipReading, bWaits = Stealing() && Night.bSighted;
 		const bool bMayGo = bStepsAside && bBegun && Eye == View::Fleet && !bWaiting && !bOver && !bEnded && Asking == Question::None && PaceNow() > 0.0 && !bLarge && !bLeap && Veil <= 0.0
 			&& Armed == Wanted::None && !Left.bDown && !Right.bDown && !bRead && !bWaits;
+		if (bHandled) HandledAt = Now;
 		Aside.Step(Dt, bHandled, bMayGo);
 		bHandled = false;
 		// (over the film the tray stays away till he goes for it: the picture's foot, or the whole desk of it once it is out)
@@ -2662,6 +2663,18 @@ namespace SeaAdmiral
 	void Desk::StepsAside(bool bDoes) { In->bStepsAside = bDoes; }
 	void Desk::Touched() { In->bHandled = true; }
 	double Desk::Away() const { return In->Aside.Away(); }
+
+	double Desk::StillFor() const { return In->bHandled ? 0.0 : In->Now - In->HandledAt; }
+
+	bool Desk::Rolls()
+	{
+		Inner& I = *In;
+		if (I.Eye != View::Fleet || I.Lock >= 0 || I.bWaiting || I.bOpening || I.bOver || I.bEnded || I.bLeap || I.bLarge || I.Asking != Question::None || I.Armed != Wanted::None || I.Left.bDown || I.Right.bDown) return false;
+		I.Eye = View::Film;
+		I.Riding = -1;
+		I.MovedAt = I.Now - 1.0;
+		return true;
+	}
 
 	void Desk::OpeningDone()
 	{

@@ -12,7 +12,7 @@ ROOT="$(cd "$HERE/../.." && pwd)"
 SRC="$ROOT/Source/TheaterCommand"
 OUT="${1:-${TMPDIR:-/tmp}/sea_live_run}"
 mkdir -p "$OUT"
-UNITS=(Battle/SeaLive Battle/SeaLiveEye Battle/SeaDeckEye Battle/SeaLiveDrive Battle/SeaDirector Battle/SeaPlunge Battle/SeaSoak Battle/SeaRush Battle/FleetSpray Battle/SeaAdmiral Battle/SeaAdmiralPaint Battle/LandTags Battle/SeaShow Battle/ShipGuns
+UNITS=(Battle/SeaLive Battle/SeaNightClock Battle/SeaLiveEye Battle/SeaDeckEye Battle/SeaLiveDrive Battle/SeaDirector Battle/SeaPlunge Battle/SeaSoak Battle/SeaRush Battle/FleetSpray Battle/SeaAdmiral Battle/SeaAdmiralPaint Battle/LandTags Battle/SeaShow Battle/ShipGuns
   Battle/SeaFeed Battle/AirFeed Battle/FreeEye Battle/SeaFreeEyeGlue Battle/ConvoyLooksCore Battle/Fates
   Effects/TheaterFxCore)
 STRICT="-std=c++20 -Wall -Wextra -Wshadow -Wconversion -Wno-sign-conversion -Werror"

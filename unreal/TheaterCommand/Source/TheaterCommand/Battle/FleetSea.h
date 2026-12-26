@@ -106,6 +106,10 @@ public:
 	/** The height from trough to crest of the highest third of the waves (metres). */
 	double Significant() const { return bOn ? Swell.Significant() : 0.0; }
 
+	/** The sheet's own middle laid elsewhere on the board (metres): a convoy steams a hundred kilometres in a night, and the chip
+	 * counts from here in single numbers, too coarse that far off. Only at a cut. */
+	void MoveTo(const FVector2D& Middle);
+
 	/** What it cost, for the log. */
 	void SayTimes();
 	void End();

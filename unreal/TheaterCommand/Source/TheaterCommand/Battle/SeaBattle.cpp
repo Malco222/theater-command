@@ -110,6 +110,7 @@ struct FSeaBattleState
 	SeaFeed::Recording Rec;
 	SeaShow::Show Show;
 	size_t Taken = 0;       // the recording's views handed to the show so far
+	size_t Emptied = 1;     // and those of a live battle let go after it (the first kept)
 	/** The naval rules' "Friendly torpedoes" switch as the recording says it (SeaFeed::FriendlyTorpedoes): the torpedo
 	 * words' gate, read once; off, they show nothing. */
 	bool bFriendlyTorpedoes = false;
@@ -498,7 +499,7 @@ namespace SeaParts
 	/** The longest a wake point is kept (seconds: each fades by how far astern it lies, WakeRun), how long a stopped
 	 * torpedo's streak takes to go, and how long a streak is behind its torpedo (metres; the art director's 11-19 ruling:
 	 * 100 to 200 m). */
-	static constexpr double WakeLife = 240.0, TrackFade = 15.0, TrackStreak = 150.0;
+	static constexpr double WakeLife = 240.0, WakeEvery = 15.0, TrackFade = 15.0, TrackStreak = 150.0;
 	/** The wreckage and men in the water (DrawWrecks): within LiveReach metres of the eye laid every frame, beyond it
 	 * every WreckFarEvery seconds; a man drawn whole (head, jacket, limbs) where he is 7 pixels or more across, the
 	 * MostDetailedMen of them at the most, the rest as stones in their colours. */
@@ -2222,7 +2223,7 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 	S.Show.SetMine(FParse::Param(FCommandLine::Get(), TEXT("TheaterSeaShowAll")) ? -1 : SeaFeed::SideOf(S.Rec.Views.front().Head.Me));
 	S.BeginT = S.Rec.Views.front().Head.T;
 	// (a live battle's end is not known: long past any, for what lasts to the end)
-	S.EndT = S.Rec.Views.back().Head.T + (bLiveBattle ? 8.0 * 3600.0 : 0.0);
+	S.EndT = S.Rec.Views.back().Head.T + (bLiveBattle ? 14.0 * 3600.0 : 0.0); // (a convoy's winter night is the longest)
 	S.BattleT = S.BeginT;
 	RecordKey = InKey;
 	UWorld* Here = GetWorld();
@@ -3688,6 +3689,15 @@ void ASeaBattle::Feed(double T)
 	{
 		TakeNext();
 	}
+	// (a live battle's views are played once: what the show has taken of them is let go, only when they were is kept; a convoy's
+	// night has ten thousand of them, of fifty ships each. The first is kept whole: the scene asks it whose side he is on)
+	for (; bLiveBattle && S.Emptied + 2 < S.Taken; ++S.Emptied)
+	{
+		SeaFeed::Frame& Old = S.Rec.Views[S.Emptied];
+		std::vector<SeaShow::Piece>().swap(Old.Pieces);
+		std::vector<SeaShow::Event>().swap(Old.Events);
+		std::vector<SeaShow::Zone>().swap(Old.Zones);
+	}
 }
 
 void ASeaBattle::StepTo(double T, bool bSkip)
@@ -4663,17 +4673,55 @@ void ASeaBattle::LayWakes()
 		const double Long = DrawnLong.Contains(Ship.Key) ? DrawnLong[Ship.Key] : Ship.Long;
 		const FVector2D Stern = FVector2D(Ship.At.X, Ship.At.Y) - SeaParts::Ahead(Ship.Heading) * (Long * 0.48);
 		TArray<FWakePoint>& Path = Wakes.FindOrAdd(Ship.Key);
-		if (Path.Num() == 0 || FVector2D::Distance(Path.Last().P, Stern) >= 15.0 || Now - Path.Last().T >= 2.0)
+		if (Path.Num() > 0 && FVector2D::Distance(Path.Last().P, Stern) > 0.5 * SeaShow::Show::FoundFar)
+		{
+			Path.Reset(); // (a boat found again kilometres from where she was last known to be: no wake leads from there to here)
+		}
+		if (Path.Num() == 0 || FVector2D::Distance(Path.Last().P, Stern) >= SeaParts::WakeEvery || Now - Path.Last().T >= 2.0)
 		{
 			const double Along = Path.Num() == 0 ? 0.0 : Path.Last().S + FVector2D::Distance(Path.Last().P, Stern);
 			FWakePoint& Made = Path.AddDefaulted_GetRef();
 			Made.P = Stern;
 			Made.T = Now;
-			Made.Strength = Ship.Wake;
+			Made.Strength = Ship.bShown ? Ship.Wake : 0.0; // (one nobody has found is not to be told by her wake)
 			Made.Beam = Ship.Beam;
 			Made.Long = Long;
 			Made.Speed = Ship.Speed;
 			Made.S = Along;
+		}
+	}
+}
+
+void ASeaBattle::LayWakesAnew()
+{
+	// (after a cut in a convoy's night: what each ship has left behind her in the four minutes a wake lasts, dead astern on the
+	// course she steers now, as a convoy steams and as the show has laid her there)
+	FSeaBattleState& S = *State;
+	const double Now = S.BattleT;
+	Wakes.Reset();
+	for (const SeaShow::ShipOut& Ship : S.Show.Ships())
+	{
+		if (Ship.Doing == SeaShow::Fate::Sinking || Ship.Speed < 0.5 || !Ship.bShown)
+		{
+			continue;
+		}
+		const double Long = DrawnLong.Contains(Ship.Key) ? DrawnLong[Ship.Key] : Ship.Long;
+		const FVector2D Bow = SeaParts::Ahead(Ship.Heading), Stern = FVector2D(Ship.At.X, Ship.At.Y) - Bow * (Long * 0.48);
+		const double Whole = SeaParts::WakeLife * Ship.Speed;
+		const int32 Points = FMath::FloorToInt32(Whole / SeaParts::WakeEvery);
+		TArray<FWakePoint>& Path = Wakes.Add(Ship.Key);
+		Path.Reserve(Points + 1);
+		for (int32 K = Points; K >= 0; --K)
+		{
+			const double Back = K * SeaParts::WakeEvery;
+			FWakePoint& Made = Path.AddDefaulted_GetRef();
+			Made.P = Stern - Bow * Back;
+			Made.T = Now - Back / Ship.Speed;
+			Made.Strength = Ship.Wake;
+			Made.Beam = Ship.Beam;
+			Made.Long = Long;
+			Made.Speed = Ship.Speed;
+			Made.S = (Points - K) * SeaParts::WakeEvery;
 		}
 	}
 }
@@ -10509,7 +10557,21 @@ void ASeaBattle::Tick(float DeltaSeconds)
 	}
 	{
 		THEATER_SPEED_SCOPE(SeaStep);
-		StepTo(StepT, false);
+		if (bLiveBattle)
+		{
+			const FVector2D Corner = LiveCorner(S.Rec.Board.Size);
+			S.Show.SouthWest = SeaShow::Vec(Corner.X, Corner.Y, 0.0);
+			S.Show.bOnlyKnown = LiveNight();
+		}
+		if (bLiveBattle && LiveLeapt())
+		{
+			LeapTo(StepT); // (a convoy's night: on to the present, over hours of open sea)
+			bSkippedOn = true;
+		}
+		else
+		{
+			StepTo(StepT, false);
+		}
 	}
 	MoveKnot(Dt, bSkippedOn);
 	for (int32 K = FlakLater.Num() - 1; K >= 0; --K)
@@ -10679,6 +10741,54 @@ void ASeaBattle::SkipTo(double To)
 	if (Under)
 	{
 		Under->Skipped(); // U1 hook (under water): nothing of what was skipped is heard under the water
+	}
+}
+
+void ASeaBattle::LeapTo(double To)
+{
+	if (!State.IsValid())
+	{
+		return;
+	}
+	FSeaBattleState& S = *State;
+	bSkipping = true;
+	Feed(To);
+	const FVector Seen = BoardOf(EyeAt);
+	if (ShipsSea)
+	{
+		ShipsSea->Step(To, FVector2D(Seen.X, Seen.Y), EyeSubject);
+	}
+	S.Show.Eye = SeaShow::Vec(Seen.X, Seen.Y, FMath::Max(Seen.Z, 2.0));
+	S.Show.Leap(To);
+	S.BattleT = To;
+	if (RealSea)
+	{
+		RealSea->MoveTo(FVector2D(S.Show.SouthWest.X, S.Show.SouthWest.Y) + FVector2D(0.5 * S.Rec.Board.Size, 0.5 * S.Rec.Board.Size));
+	}
+	LayAndSteer();
+	LayWakesAnew();
+	PlayEffects(true);
+	if (bDeckCrew)
+	{
+		TellCrews();
+	}
+	// (a fire's trail is laid from where she burns now, not drawn across the miles between)
+	if (FBattleEffects* Kit = Effects.Get(); Kit && !bFilmedFires)
+	{
+		for (const int32 Id : FireTrails)
+		{
+			Kit->TrailStop(Id);
+		}
+		FireTrails.Reset();
+	}
+	bSkipping = false;
+	LightOil();
+	FlakLater.Reset();
+	Later.Reset();
+	bEyeCut = true;
+	if (Under)
+	{
+		Under->Leapt(); // U1 hook (under water): nothing of what was cut over is heard, or gone down to
 	}
 }
 

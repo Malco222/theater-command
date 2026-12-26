@@ -199,6 +199,11 @@ namespace LiveBench
 		std::function<bool(double Dt)> Ends;
 		std::function<void()> Leave;
 		std::function<void(const std::vector<SeaShow::Fx>&)> OnRunOn;
+		std::function<void()> OnLeap;
+		/** (A convoy's night: ASeaBattle::StepLive and LiveAim.) The convoy's middle as shown, and how far it came in a cut. */
+		double MidX = 0.0, MidY = 0.0, CameX = 0.0, CameY = 0.0;
+		bool bCame = false;
+		SeaLiveEye::NightFilm Hours;
 		/** The film the battle opens on (the row "seaopening"; ASeaBattle::OpensOn), asked every frame before the camera: true with
 		 * its picture; and does its last picture end this frame. */
 		std::function<bool(double Dt, SeaLiveEye::Shot& Out)> Opens;
@@ -237,6 +242,12 @@ namespace LiveBench
 			S.Pace = Live.Asked();
 			S.Aspect = Wide / High;
 			S.BoardSize = Rec.Board.Size;
+			if (Live.IsNight())
+			{
+				S.BoardX = MidX - 0.5 * S.BoardSize;
+				S.BoardY = MidY - 0.5 * S.BoardSize;
+				S.bConvoy = true;
+			}
 			return S;
 		}
 
@@ -256,9 +267,11 @@ namespace LiveBench
 			Show = std::make_unique<SeaShow::Show>(Rec.Seed);
 			Show->SetField(Rec.Board);
 			Side = SeaFeed::SideOf(Rec.Views.front().Head.Me);
+			Show->bOnlyKnown = Live.IsNight();
 			Show->SetMine(Side);
 			T = Rec.Views.front().Head.T;
 			Taken = 0;
+			if (Live.IsNight()) Live.Hours().Middle(T, MidX, MidY);
 			Feed();
 			Show->Advance(T);
 			Camera.Open(Looking(0.0));
@@ -283,12 +296,39 @@ namespace LiveBench
 				if (Leave) Leave();
 			}
 			if (Stroll > 0.0 && bOpening && Live.Behind() > 1.0 && OpeningEnds(Dt)) Leap();
+			if (Live.IsNight() && Camera.Craning()) Live.Holds = 1.0;
 			T = Live.Step(Dt, Rec.Views);
+			if (Live.IsNight())
+			{
+				double X = 0.0, Y = 0.0;
+				Live.Hours().Middle(T, X, Y);
+				if (Live.Leapt())
+				{
+					CameX = X - MidX;
+					CameY = Y - MidY;
+					bCame = true;
+				}
+				MidX = X;
+				MidY = Y;
+			}
 			Feed();
 			Show->Eye = SeaShow::Vec(Seen.Eye.X, Seen.Eye.Y, std::max(Seen.Eye.Z, 2.0));
-			Show->Advance(T);
+			if (Live.IsNight()) Show->SouthWest = SeaShow::Vec(MidX - 0.5 * Rec.Board.Size, MidY - 0.5 * Rec.Board.Size, 0.0);
+			if (Live.Leapt()) // (a convoy's night: the empty hours cut over, ASeaBattle::LeapTo)
+			{
+				Show->Leap(T);
+				if (OnLeap) OnLeap();
+			}
+			else Show->Advance(T);
 			SeaLive::StandsOf(*Show, Long, Stands);
 			SeaLiveEye::Shot Filmed;
+			if (Live.IsNight()) Hours.Frame(D, SeaFreeEye::HandsMove(Hands), bCame, false);
+			if (bCame)
+			{
+				Camera.Carry(Looking(Dt), SeaLiveEye::Vec{ CameX, CameY, 0.0 });
+				Reel.Leave();
+				bCame = false;
+			}
 			const bool bOpens = Opens && Opens(Dt, Filmed);
 			const bool bFilm = Camera.Films(D, Dt);
 			Reel.Note(Show->Effects, T);

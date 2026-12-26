@@ -670,6 +670,17 @@ void FFleetSeaSheet::Tick(double BattleT, double RealNow, const FEye& Eye, bool 
 	++TickCount;
 }
 
+void FFleetSeaSheet::MoveTo(const FVector2D& Middle)
+{
+	UTheaterStillMesh* Made = Sheet.Get();
+	if (!bOn || !Made)
+	{
+		return;
+	}
+	Room.Middle = Middle;
+	Made->SetWorldLocation(FVector(Middle.Y * Room.UnitsPerMetre, Middle.X * Room.UnitsPerMetre, 0.0));
+}
+
 double FFleetSeaSheet::HeightAt(double X, double Y, double Least) const
 {
 	if (!bOn || Bands[0].Now == INDEX_NONE)

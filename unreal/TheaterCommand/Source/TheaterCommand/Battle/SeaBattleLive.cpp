@@ -69,6 +69,12 @@ struct FSeaLivePart
 	FString Pictures;
 	double RealFor = 0.0, OverFor = -1.0;
 	bool bSaidFailure = false;
+	/** (A convoy's night.) The convoy's middle as it is shown, board metres; and after a cut over its empty hours how far it has
+	 * come since the picture before, which the camera goes with it (SeaLiveEye::Keeper::Carry). */
+	FVector2D Middle = FVector2D::ZeroVector, Came = FVector2D::ZeroVector;
+	bool bCame = false;
+	/** (And the film that has the picture of such a night, and takes it back.) */
+	SeaLiveEye::NightFilm NightFilm;
 };
 
 namespace SeaLiveParts
@@ -147,6 +153,10 @@ bool ASeaBattle::BeginLiveCall(FCampaignSession* InSession, const FString& Funct
 		LivePart.Reset();
 		return false;
 	}
+	if (L.Action.IsNight())
+	{
+		L.Action.Hours().Middle(L.Action.Hours().Now(), L.Middle.X, L.Middle.Y);
+	}
 	// (the tips of his first battles, kept between them)
 	if (GConfig)
 	{
@@ -171,7 +181,8 @@ bool ASeaBattle::BeginLiveCall(FCampaignSession* InSession, const FString& Funct
 		LivePart.Reset();
 		return false;
 	}
-	L.Action.Desk().OpensOnFilm(bSeaOpening);
+	// (a night opens on hours of open sea: no gong, nobody runs to his gun yet)
+	L.Action.Desk().OpensOnFilm(bSeaOpening && !L.Action.IsNight());
 	L.Action.Desk().StepsAside(ScreenRest::RuleOn());
 	return true;
 }
@@ -282,6 +293,10 @@ bool ASeaBattle::StepLive(std::vector<SeaFeed::Frame>& Views, double& OutT)
 	{
 		L.Action.Holds = 1.0; // (what is seen under the water takes as long as it takes: a charge sinks, a torpedo runs)
 	}
+	if (L.Action.IsNight() && L.Camera.Craning())
+	{
+		L.Action.Holds = 1.0; // (the opening look over the convoy is not cut short)
+	}
 	L.Action.Awaits = bFilmed ? L.Film.Awaits() : -1.0;
 	if (bFilmed && L.Action.Behind() > 1.0 && L.Film.Ends(FreeDt, L.Action.Desk().Chases()))
 	{
@@ -297,12 +312,38 @@ bool ASeaBattle::StepLive(std::vector<SeaFeed::Frame>& Views, double& OutT)
 		BeganAt = RealT;
 	}
 	OutT = L.Action.Step(FreeDt, Views);
+	if (L.Action.IsNight())
+	{
+		FVector2D Now = FVector2D::ZeroVector;
+		L.Action.Hours().Middle(OutT, Now.X, Now.Y);
+		if (L.Action.Leapt())
+		{
+			L.Came = Now - L.Middle;
+			L.bCame = true;
+		}
+		L.Middle = Now;
+	}
 	if (L.Action.Failures > 0 && !L.bSaidFailure)
 	{
 		L.bSaidFailure = true;
 		UE_LOG(LogTheater, Warning, TEXT("Sea battle (live): the rules did not answer: %s"), *SeaLiveParts::Broad(L.Action.LastError));
 	}
 	return true;
+}
+
+bool ASeaBattle::LiveLeapt() const
+{
+	return LivePart.IsValid() && LivePart->Action.Leapt();
+}
+
+bool ASeaBattle::LiveNight() const
+{
+	return LivePart.IsValid() && LivePart->Action.IsNight();
+}
+
+FVector2D ASeaBattle::LiveCorner(double BoardSize) const
+{
+	return LivePart.IsValid() && LivePart->Action.IsNight() ? LivePart->Middle - FVector2D(0.5 * BoardSize, 0.5 * BoardSize) : FVector2D::ZeroVector;
 }
 
 void ASeaBattle::WatchEnds()
@@ -537,6 +578,21 @@ void ASeaBattle::LiveAim(const SeaShow::Show& Show, double BattleT, FVector& Fro
 	In.Sea = &FreeFloor;
 	In.BoardSize = Show.Board().Size;
 	In.Ceiling = FreeCeiling;
+	if (L.Action.IsNight())
+	{
+		// (a convoy steams a hundred kilometres in a night: his board lies round it wherever it is)
+		const FVector2D Corner = LiveCorner(In.BoardSize);
+		In.BoardX = Corner.X;
+		In.BoardY = Corner.Y;
+		In.bConvoy = true;
+		L.NightFilm.Frame(Desk, SeaFreeEye::HandsMove(L.Hands), L.bCame, L.Below != INDEX_NONE);
+		if (L.bCame)
+		{
+			L.Camera.Carry(In, SeaShow::Vec(L.Came.X, L.Came.Y, 0.0));
+			L.Film.Leave(); // (a fresh shot, from what there is to see now)
+			L.bCame = false;
+		}
+	}
 	SeaLiveEye::Shot Filmed;
 	const bool bOpens = bSeaOpening && OpensOn(Show, Dt, Filmed);
 	const bool bFilm = L.Camera.Films(Desk, Dt);

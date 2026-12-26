@@ -66,6 +66,11 @@ namespace SeaLive
 			std::snprintf(B, sizeof(B), "%.3f", V);
 			return B;
 		}
+
+		/** The night's pace in what the rules are asked for (TC.convoyPace), battle seconds to a real one by its tempo: the empty
+		 * hours their own; what he watches quicker than it is shown, for it is fetched by the second and shown by this clock. */
+		constexpr double NightRate[] = { 600.0, 90.0, 8.0, 4.0 };
+		double RateOf(SeaNight::Tempo Goes) { return NightRate[static_cast<size_t>(Goes)]; }
 	}
 
 	std::string FieldText(const std::string& Source, const char* Key)
@@ -118,6 +123,7 @@ namespace SeaLive
 			return false;
 		}
 		++Views;
+		if (bNight) Hour = SeaNight::ReadWord(J);
 		His.Take(J);
 		return true;
 	}
@@ -147,6 +153,17 @@ namespace SeaLive
 		}
 		T = Fed = Last.Head.T;
 		His.Begin(J);
+		Hour = SeaNight::ReadWord(J["view"]);
+		bNight = Hour.bIs;
+		if (bNight)
+		{
+			Night.Begin(T, Hour);
+			if (!Ask("convoyPace", "[{\"quiet\":600,\"tense\":90,\"run\":8,\"scene\":4}]", Reply))
+			{
+				OutWhy = LastError;
+				return false;
+			}
+		}
 		// (the shared clock opens held; from here on a battle second asked is one given)
 		if (!Ask("battleSpeed", "[1]", Reply))
 		{
@@ -270,9 +287,94 @@ namespace SeaLive
 		return T = To;
 	}
 
+	bool Action::FetchNight(const SeaNight::Clock::Question& Q, std::vector<SeaFeed::Frame>& Given)
+	{
+		char Real[40];
+		std::snprintf(Real, sizeof(Real), "[%.9f]", Q.bInStep ? Q.Seconds / RateOf(Hour.Goes) : Q.Seconds);
+		std::string Reply;
+		SeaFeed::Frame F;
+		if (!Ask("battleTick", Real, Reply) || !Read(Reply, F))
+		{
+			if (InARow >= FailuresMost) Fail(LastError);
+			return false;
+		}
+		if (!Owed.empty())
+		{
+			F.Events.insert(F.Events.begin(), Owed.begin(), Owed.end());
+			Owed.clear();
+		}
+		if (bOwedZones && !F.bZones)
+		{
+			F.Zones = OwedZones;
+			F.bZones = true;
+		}
+		bOwedZones = false;
+		if (F.Head.bOver && !bOver)
+		{
+			bOver = true;
+			OverAt = std::max(F.Head.T, Fed);
+		}
+		if (F.Head.T <= Fed + 1e-9)
+		{
+			// (held, or done: the clock stands, and what it told goes with the next that moves it)
+			Owed = std::move(F.Events);
+			if (F.bZones)
+			{
+				OwedZones = std::move(F.Zones);
+				bOwedZones = true;
+			}
+			Last.Head.bOver = F.Head.bOver;
+			if (Q.Seconds > 1e-6 && !Hour.bDone && !bOver && ++Stood >= FailuresMost * 200) Fail("the night's clock stands still");
+			return false;
+		}
+		Stood = 0;
+		Fed = F.Head.T;
+		Night.Told(Fed, Hour, F.Events);
+		Last = F;
+		Given.push_back(std::move(F));
+		return true;
+	}
+
+	double Action::StepNight(double Real, std::vector<SeaFeed::Frame>& Given)
+	{
+		// (the desk's rush through a fleet's approach is no word of his: a night runs through its hours by itself)
+		const double Set = His.Pace(), HisPace = Over() ? 1.0 : Set > 4.0 + 1e-9 ? 1.0 : Set;
+		Night.Frame(Real, HisPace);
+		for (int K = 0; K < 12 && !Over(); ++K)
+		{
+			const SeaNight::Clock::Question Q = Night.Next();
+			if (Q.Seconds <= 0.0 || !FetchNight(Q, Given)) break;
+		}
+		const bool bDone = Over() || Hour.bDone;
+		while (bDone && Fed <= Night.Now() + 2.0 * Stride)
+		{
+			SteamOn(Given);
+			Night.Told(Fed, Hour, Last.Events);
+		}
+		T = Night.Show(Over() ? 0.0 : Holds, bDone);
+		AskEnd();
+		return T;
+	}
+
+	void Action::SteamOn(std::vector<SeaFeed::Frame>& Given)
+	{
+		Last.Events = std::exchange(Owed, {});
+		Last.bZones = false;
+		Last.Head.T = Fed = Fed + Stride;
+		for (SeaShow::Piece& P : Last.Pieces)
+		{
+			P.Engaged = P.Run = -1;
+			if (P.State == "gone" || P.State == "withdrawn") continue;
+			P.X += std::sin(P.Face) * P.Speed * Stride;
+			P.Y += std::cos(P.Face) * P.Speed * Stride;
+		}
+		Given.push_back(Last);
+	}
+
 	double Action::Step(double RealSeconds, std::vector<SeaFeed::Frame>& Given)
 	{
 		const double Real = std::isfinite(RealSeconds) ? std::clamp(RealSeconds, 0.0, LongestFrame) : 0.0;
+		if (bNight) return StepNight(Real, Given);
 		const double Pace = this->Pace();
 		Owing = Strolls() ? Owing + Real * std::max(His.Pace() - Pace, 0.0) : 0.0;
 		T += Real * Pace;
@@ -283,21 +385,14 @@ namespace SeaLive
 			if (Pace > ApproachPace && (++Asked >= LeapStrides || this->Pace() < Pace)) break;
 		}
 		// The end: the ships steam on as they lay, their guns silent.
-		while (Over() && Fed <= T + 1e-9)
-		{
-			Last.Events = std::exchange(Owed, {});
-			Last.bZones = false;
-			Last.Head.T = Fed = Fed + Stride;
-			for (SeaShow::Piece& P : Last.Pieces)
-			{
-				P.Engaged = P.Run = -1;
-				if (P.State == "gone" || P.State == "withdrawn") continue;
-				P.X += std::sin(P.Face) * P.Speed * Stride;
-				P.Y += std::cos(P.Face) * P.Speed * Stride;
-			}
-			Given.push_back(Last);
-		}
+		while (Over() && Fed <= T + 1e-9) SteamOn(Given);
 		T = std::min(T, Fed);
+		AskEnd();
+		return T;
+	}
+
+	void Action::AskEnd()
+	{
 		if (bOver && !bAsked && !bFailed && T >= OverAt + (bHanded ? 0.0 : Linger))
 		{
 			std::string Reply;
@@ -314,7 +409,6 @@ namespace SeaLive
 				Fail(LastError.empty() ? "no after card" : LastError);
 			}
 		}
-		return T;
 	}
 
 	void StandsOf(const SeaShow::Show& Show, const SeaFreeEye::Lengths& Long, std::vector<SeaAdmiral::Stand>& Out)

@@ -414,8 +414,8 @@ namespace SeaLiveEye
 		const SeaShow::ShipOut* Flag = In.Show ? FlagshipOf(*In.Show, In.MySide) : nullptr;
 		if (!Flag)
 		{
-			const double Mid = 0.5 * In.BoardSize;
-			Free.Begin(Vec{ Mid, Mid - 2000.0, 600.0 }, Vec{ Mid, Mid, 0.0 }, Water);
+			const double Mid = 0.5 * In.BoardSize, X = In.BoardX + Mid, Y = In.BoardY + Mid;
+			Free.Begin(Vec{ X, Y - 2000.0, 600.0 }, Vec{ X, Y, 0.0 }, Water);
 			return;
 		}
 		const double Long = LongOf(In, *Flag), H = Flag->Heading * Rad, Arm = 0.72 * Long + 30.0, Tilt = 2.2 * Rad;
@@ -451,6 +451,47 @@ namespace SeaLiveEye
 		CraneZoom[1] = Free.ZoomOf(FleetArm);
 		// (it comes to rest over the middle of his ships)
 		CraneTo = Mid - Aim;
+	}
+
+	void Keeper::Carry(const Seen& In, const Vec& By)
+	{
+		if (!bOpen) return;
+		const SeaShow::ShipOut* Her = In.Show && (Followed >= 0 || With >= 0) ? In.Show->Ship(Followed >= 0 ? Followed : With) : nullptr;
+		if (Her && Her->Doing == SeaShow::Fate::Gone) Her = nullptr;
+		// (where he was going by his own hand, or by the glide in hand, he is)
+		Vec Aim = Free.Ref() + Free.WantRel();
+		if (Glide.On()) Aim += Glide.At(Glide.For) - Glide.At(Glide.T);
+		Vec Way = By;
+		if (Her && Followed >= 0) Way = Vec{ Her->At.X, Her->At.Y, 0.0 } - Vec{ Free.Ref().X, Free.Ref().Y, 0.0 };
+		else if (Her) Way = Vec{ Her->At.X - WithX, Her->At.Y - WithY, 0.0 };
+		Aim += Way;
+		Water += Way;
+		if (With >= 0 && Her && Followed < 0)
+		{
+			WithX = Her->At.X;
+			WithY = Her->At.Y;
+		}
+		double H = Free.WantHeading(), Tilt = Free.WantTilt(), Zoom = Free.WantZoom();
+		if (bDown)
+		{
+			Tilt = DownTilt;
+			Zoom = DownZoom;
+			bDown = false;
+		}
+		if (CraneT >= 0.0)
+		{
+			H = CraneH[1];
+			Tilt = CraneTilt[1];
+			Zoom = CraneZoom[1];
+			CraneT = -1.0;
+		}
+		const Vec F{ std::sin(H) * std::cos(Tilt), std::cos(H) * std::cos(Tilt), -std::sin(Tilt) };
+		Free.Begin(Aim - F * Free.ArmOf(Zoom), Aim, Water);
+		Glide.For = 0.0;
+		SwayEye.For = SwayLook.For = 0.0;
+		ArmWas = Climbed = Climbing = 0.0;
+		bOwedCut = true;
+		bLast = false;
 	}
 
 	void Keeper::Crane(double Dt)
@@ -674,6 +715,18 @@ namespace SeaLiveEye
 		return Climbed > 0.01 ? Eye.Z - Free.Set.FloorClear + Climbed : -1.0e9;
 	}
 
+	void NightFilm::Frame(SeaAdmiral::Desk& Desk, bool bHand, bool bCut, bool bAway)
+	{
+		const bool bRolls = Desk.Looking() == SeaAdmiral::View::Film;
+		if (bOn && !bRolls) bReturns = bHandWas;
+		bOn = bRolls;
+		bHandWas = bHand;
+		if (bRolls || Desk.Waiting()) return;
+		if (Desk.Looking() != SeaAdmiral::View::Fleet || Desk.Locked() >= 0) bReturns = false;
+		const bool bFirst = !std::exchange(bBegun, true);
+		if (bFirst || (bReturns && bCut && !bHand && !bAway && Desk.StillFor() >= HandsOff)) bOn = Desk.Rolls();
+	}
+
 	bool Keeper::Films(const SeaAdmiral::Desk& Desk, double RealDt)
 	{
 		if (!Desk.Closing()) OverFor = 0.0;
@@ -824,8 +877,8 @@ namespace SeaLiveEye
 		Feed.Aspect = Aspect;
 		Feed.Frame = Water;
 		Feed.bBox = true;
-		Feed.BoxMin = Vec{ -SeaFreeEye::BoxMargin, -SeaFreeEye::BoxMargin, SeaFreeEye::BoxLow };
-		Feed.BoxMax = Vec{ In.BoardSize + SeaFreeEye::BoxMargin, In.BoardSize + SeaFreeEye::BoxMargin, In.Ceiling };
+		Feed.BoxMin = Vec{ In.BoardX - SeaFreeEye::BoxMargin, In.BoardY - SeaFreeEye::BoxMargin, SeaFreeEye::BoxLow };
+		Feed.BoxMax = Vec{ In.BoardX + In.BoardSize + SeaFreeEye::BoxMargin, In.BoardY + In.BoardSize + SeaFreeEye::BoxMargin, In.Ceiling };
 		Follow(In, Desk, Feed);
 		Was = Desk.Looking();
 		if (Free.Locked() >= 0 && !Feed.bLock && Free.WantZoom() < Free.Zoom() && !bBack) Free.Want(Kept, Kept, Free.Zoom());

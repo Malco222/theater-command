@@ -19,7 +19,7 @@ ROOT="$(cd "$HERE/../.." && pwd)"
 SRC="$ROOT/Source/TheaterCommand"
 OUT="${1:-${TMPDIR:-/tmp}/sea_director_run}"
 mkdir -p "$OUT/obj"
-UNITS=(Battle/SeaDirector Battle/SeaGrand Battle/SeaDayCore Battle/SeaLive Battle/SeaLiveEye Battle/SeaDeckEye Battle/SeaAdmiral Battle/SeaAdmiralPaint Battle/LandTags Battle/SeaShow Battle/ShipGuns
+UNITS=(Battle/SeaDirector Battle/SeaGrand Battle/SeaDayCore Battle/SeaLive Battle/SeaNightClock Battle/SeaLiveEye Battle/SeaDeckEye Battle/SeaAdmiral Battle/SeaAdmiralPaint Battle/LandTags Battle/SeaShow Battle/ShipGuns
   Battle/SeaFeed Battle/AirFeed Battle/FreeEye Battle/SeaFreeEyeGlue Battle/ConvoyLooksCore Battle/Fates Effects/TheaterFxCore Battle/SeaAboard Battle/SeaPlunge Battle/SeaSoak Battle/SeaRush)
 # (what the ships' models and their crews are read with, built with fewer questions asked: their own tests ask them)
 SHIPS=(Battle/ShipDecks Battle/ShipGunMounts Battle/ShipFineCore Battle/ShipPaintCore Battle/LandJson Battle/ShipCrewCore Battle/ShipCrewStations Battle/ShipCrewMen Battle/SeaSailors Battle/LandMen Battle/LandHands

@@ -3,6 +3,7 @@
 #include "Battle/SeaAdmiral.h"
 #include "Battle/SeaFeed.h"
 #include "Battle/SeaFreeEyeGlue.h"
+#include "Battle/SeaNightClock.h"
 #include "Battle/SeaShow.h"
 
 #include <functional>
@@ -83,7 +84,13 @@ namespace SeaLive
 		double Holds = 0.0;
 		/** The pace the picture runs at now: the desk's, 1 after the end; and without Holds. */
 		double Pace() const { return Holds > 0.0 ? std::min(Asked(), Holds) : Asked(); }
-		double Asked() const { return bOver || bFailed ? 1.0 : Strolls() ? Stroll : His.Pace(); }
+		double Asked() const { return bOver || bFailed ? 1.0 : bNight ? Night.Ran() : Strolls() ? Stroll : His.Pace(); }
+
+		/** A convoy's night (its views say so, view.convoy): Step shows it by the night's own clock (Battle/SeaNightClock), the
+		 * empty hours in shots of a few seconds. Leapt: the time Step gave back is a cut away from the last (SeaShow::Leap). */
+		bool IsNight() const { return bNight; }
+		bool Leapt() const { return bNight && Night.Leapt(); }
+		const SeaNight::Clock& Hours() const { return Night; }
 		bool Over() const { return bOver || bFailed; }
 		/** He has pressed CONTINUE: hand back Answer(). */
 		bool Closed() const { return His.Closed(); }
@@ -102,6 +109,13 @@ namespace SeaLive
 		bool Strolls() const { return Stroll > 0.0 && (His.Hurries() || His.Chases()); }
 		/** The rules' next Seconds as a view after Views; false where there is none to be had this frame. */
 		bool Fetch(double Seconds, std::vector<SeaFeed::Frame>& Views);
+		/** A frame of a convoy's night, and what the rules answer to its clock's question. */
+		double StepNight(double Real, std::vector<SeaFeed::Frame>& Given);
+		bool FetchNight(const SeaNight::Clock::Question& Q, std::vector<SeaFeed::Frame>& Given);
+		/** After the end: a view of the ships steaming on, their guns silent. */
+		void SteamOn(std::vector<SeaFeed::Frame>& Given);
+		/** The card, once the picture has seen the last of it. */
+		void AskEnd();
 
 		Rules Call;
 		SeaAdmiral::Desk His;
@@ -113,7 +127,10 @@ namespace SeaLive
 		bool bOwedZones = false;
 		std::string Opening, End;
 		double T = 0.0, Fed = 0.0, OverAt = 0.0, Owing = 0.0;
-		int InARow = 0;
+		int InARow = 0, Stood = 0;
+		SeaNight::Clock Night;
+		SeaNight::Word Hour;
+		bool bNight = false;
 		bool bOver = false, bHanded = false, bAsked = false, bFailed = false;
 	};
 

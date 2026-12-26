@@ -28,6 +28,10 @@ namespace SeaUnderFilm
 		/** The seconds of quiet between two windows that open by themselves; between a boat's shot and her torpedo's hit, and
 		 * between two hits; between the windows of the boat he is beside by his own hand; and between two of one kind. */
 		static constexpr double Quiet = 25.0, Follows = 2.5, Beside = 3.0, SameKind = 75.0;
+		/** All of these are seconds of the picture: a convoy's night cuts hours of open sea away between two of them (Leapt). And each
+		 * further window of one kind waits longer than the one before it, by this share of SameKind, to at most Rarest times it: the
+		 * twentieth hunt of a night is not the first. */
+		static constexpr double Rarer = 0.5, Rarest = 3.5;
 		/** The most seconds before the first burst that a pattern is gone under for (one set very deep sinks a minute). */
 		static constexpr double LongestFall = 27.0;
 		/** Seconds of the bursts' water after the last of them; and after a torpedo that struck nothing. */
@@ -37,6 +41,9 @@ namespace SeaUnderFilm
 		static constexpr double SeenComing = 3.2, LongestStride = 4.0;
 
 		void Begin(double InClearBy);
+		/** The picture has jumped hours ahead (SeaShow::Show::Leap): what was on its way has come and gone, what he has seen is not
+		 * forgotten. */
+		void Leapt();
 		/** Each of the battle's views as the show takes it: its time (the battle steps from view to view). */
 		void View(double T);
 		/** Each of the show's happenings, as it comes. */
@@ -66,13 +73,15 @@ namespace SeaUnderFilm
 		std::vector<SeaUnder::Window> Offers;   // told since the last step
 		std::vector<SeaUnder::BoatAt> Boats;
 		std::map<int, double> Fired;            // a boat's last salvo
-		std::map<int, double> Kinds;            // when a window of each kind last opened
+		std::map<int, std::pair<double, int>> Kinds; // when a window of each kind last opened (by the picture's clock), and how many have
 		/** A hit told since the last step: her key, where, her side there. */
 		struct Struck { int Her = -1; SeaUnder::P3 At, Out; };
 		std::vector<Struck> Hits;
 		SeaUnder::P3 Goal;                      // where the open strike's hit really was: the picture eases over to it
 		bool bGoal = false;
 		double Stepped = 0.0;
+		double Now = 0.0;                       // this step's battle time
+		double Seen = 0.0, Ended = -1.0e9;      // the picture's clock, and what it said while the last window was open
 		double Viewed = 0.0, Stride = 0.0;      // the last view's time, and the time from the one before to it
 	};
 }

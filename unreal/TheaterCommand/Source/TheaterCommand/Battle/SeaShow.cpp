@@ -579,6 +579,44 @@ namespace SeaShow
 			}
 			Now[Pair.first] = P;
 		}
+		if (!bOnlyKnown) return;
+		for (const auto& Pair : Now) LastKnown[Pair.first] = { Pair.second, ShownT };
+		for (auto It = LastKnown.begin(); It != LastKnown.end();)
+		{
+			const double Since = ShownT - It->second.second;
+			if (Since > LostFor) { It = LastKnown.erase(It); continue; }
+			if (Since > 0.0 && !Now.count(It->first))
+			{
+				Piece P = It->second.first;
+				P.X += std::sin(P.Face) * P.Speed * Since;
+				P.Y += std::cos(P.Face) * P.Speed * Since;
+				Now[It->first] = P;
+			}
+			++It;
+		}
+	}
+
+	void Show::LayTrack(Column& C, const Piece& P)
+	{
+		const Vec Lead(P.X, P.Y, 0.0);
+		const double Back = C.Spacing * std::max(1, P.Ships0) + 400.0;
+		C.Track.clear();
+		for (double D = Back; D >= 0.0; D -= 10.0)
+		{
+			C.Track.push_back({ Lead - Ahead(P.Face) * D, Back - D, P.Face, 0.0 });
+		}
+		C.S = Back;
+	}
+
+	void Show::LayKeel(Hull& H, const Piece& P) const
+	{
+		if (!P.Dive.empty()) H.Dive = P.Dive;
+		H.bScope = P.bScope;
+		const double Up = SurfacedKeel(H.Class);
+		const double Want = P.Keel >= 0.0 ? P.Keel : H.Dive == "deep" ? F.DeepKeel : H.Dive == "periscope" ? F.ScopeKeel : Up;
+		H.Keel = H.KeelTo = Clamp(Want, Up, std::max(Up, F.CrushKeel));
+		H.KeelRate = 0.0;
+		H.bOnRamp = false;
 	}
 
 	void Show::StartColumns()
@@ -597,12 +635,8 @@ namespace SeaShow
 			C.Spacing = N > 1 && P.Depth > C.Size.Long ? (P.Depth - C.Size.Long) / (N - 1) : 3.0 * C.Size.Long;
 			// The leader where the battle has the piece, the rest astern of him on his course, the track laid back that far.
 			const Vec Lead(P.X, P.Y, 0.0);
-			const double Back = C.Spacing * N + 400.0;
-			for (double D = Back; D >= 0.0; D -= 10.0)
-			{
-				C.Track.push_back({ Lead - Ahead(P.Face) * D, Back - D, P.Face, 0.0 });
-			}
-			C.S = Back;
+			LayTrack(C, P);
+			const double Back = C.S;
 			C.bStarted = true;
 			for (int K = 0; K < P.Ships; ++K)
 			{
@@ -623,14 +657,7 @@ namespace SeaShow
 				// Laid at the surface for them, hunters' Boat 1, told deep at 110 m as the window opens with Escort 8 199 m
 				// astern of her on her course and throwing ahead at her, was pushed 97.5 m across from her place and the escort
 				// as far the other way: naval round 6a's recordings, 26 November)
-				if (H.Class == "ss")
-				{
-					if (!P.Dive.empty()) H.Dive = P.Dive;
-					H.bScope = P.bScope;
-					const double Up = SurfacedKeel(H.Class);
-					const double Want = P.Keel >= 0.0 ? P.Keel : H.Dive == "deep" ? F.DeepKeel : H.Dive == "periscope" ? F.ScopeKeel : Up;
-					H.Keel = H.KeelTo = Clamp(Want, Up, std::max(Up, F.CrushKeel));
-				}
+				if (H.Class == "ss") LayKeel(H, P);
 				// (a boat's deck gun: an American fleet boat's aft of her tower, as the battle modeller's boat has it, lying
 				// stowed facing aft from the first; any other's forward of it, facing forward)
 				H.bAftGun = H.Class == "ss" && H.Nation == "USA";
@@ -2146,7 +2173,7 @@ namespace SeaShow
 		{
 			// (a fleet action by night: an enemy ship nobody of his has made out, as the rules say with every view)
 			const Piece* Her = PieceNow(H.Piece);
-			return !Her || !Her->bUnseen;
+			return Her ? !Her->bUnseen : !bOnlyKnown;
 		}
 		const auto It = Hunts.find(H.Key);
 		if (It == Hunts.end()) return false;
@@ -7195,6 +7222,7 @@ namespace SeaShow
 			ShownT = ClockFrom + Elapsed;
 			Interpolate();
 			StartColumns();
+			LayFound();
 			while (!Queue.empty() && Queue.front().T <= ShownT + 1e-9)
 			{
 				const Event E = Queue.front();
@@ -7272,6 +7300,119 @@ namespace SeaShow
 		Check.OwedLeft = Left;
 	}
 
+	void Show::LayLines()
+	{
+		for (auto& Pair : Lines)
+		{
+			Column& C = Pair.second;
+			const Piece* P = PieceNow(C.Id);
+			if (P && !C.Line.empty()) LayLine(C, *P);
+		}
+	}
+
+	void Show::LayLine(Column& C, const Piece& P)
+	{
+		// (a merchant keeps the station she has eased to beside her neighbours; an escort or a boat is somewhere else by now)
+		if (C.Class != "mv") C.Keep = Vec();
+		C.bGhost = false;
+		LayTrack(C, P);
+		for (Wake& W : C.Track) W.P += C.Keep;
+		for (size_t K = 0; K < C.Line.size(); ++K)
+		{
+			Hull* H = FindHull(C.Line[K]);
+			if (!H) continue;
+			H->Back = std::min(static_cast<double>(K) * C.Spacing, C.S);
+			H->SOn = C.S - H->Back;
+			H->P = Vec(P.X, P.Y, 0.0) + C.Keep - Ahead(P.Face) * H->Back;
+			H->Hdg = H->CourseHdg = P.Face;
+			H->Spd = P.Speed;
+			H->Rate = H->LastRate = H->OffTrack = 0.0;
+			H->LastP = H->P;
+			H->bHasLast = false;
+			H->bLyingOff = H->bAstern = H->bRounding = H->bCatching = H->bClearing = false;
+			H->ClearSince = H->ClearAt = -1e9;
+			H->DodgeUntil = H->DodgeJudge = -1.0;
+			if (H->Class == "ss") LayKeel(*H, P);
+		}
+	}
+
+	void Show::LayFound()
+	{
+		for (auto& Pair : Lines)
+		{
+			Column& C = Pair.second;
+			if ((C.Class != "ss" && !(bOnlyKnown && C.Class == "dd")) || C.Line.empty()) continue;
+			const Piece* P = PieceNow(C.Id);
+			const Hull* Lead = FindHull(C.Line.front());
+			if (P && Lead && Lead->Doing == Fate::Line && std::hypot(P->X - Lead->P.X, P->Y - Lead->P.Y) > FoundFar) LayLine(C, *P);
+		}
+	}
+
+	void Show::Leap(double T)
+	{
+		if (Views.empty()) return;
+		T = std::min(T, Latest());
+		if (T <= DrawT + Fixed)
+		{
+			Advance(T);
+			return;
+		}
+		const auto GoTo = [this](double To)
+		{
+			const double By = To - ShownT;
+			ShownT = To;
+			for (auto& Pair : Hulls)
+			{
+				Hull& H = Pair.second;
+				// (out of her line she goes on as she was; what goes down has had that much longer to)
+				if (H.Doing == Fate::Limping) H.P += Ahead(H.Hdg) * (H.Spd * By);
+				if (H.Doing == Fate::Sinking && H.bPrize) H.SinkAt += By;
+				if (H.Doing == Fate::Sinking && ShownT - H.SinkAt >= H.SinkFor) H.Doing = Fate::Gone;
+			}
+			Interpolate();
+			StartColumns();
+			LayLines();
+		};
+		// (what is told of a ship for good; a salvo, a pattern or a shot in between has come and gone)
+		const auto Lasts = [](const Event& E)
+		{
+			static const char* const Kept[] = { "sea:sunk", "sea:burning", "sea:abandon", "sea:surrender", "sea:torpedoHit", "sea:turret", "sea:sonar", "sea:dive", "sea:men", "sea:oil", "sea:rescue" };
+			return std::any_of(std::begin(Kept), std::end(Kept), [&E](const char* K) { return E.What == K; });
+		};
+		while (!Queue.empty() && Queue.front().T <= T + 1e-9)
+		{
+			const Event E = Queue.front();
+			Queue.pop_front();
+			if (!Lasts(E)) continue;
+			if (E.T > ShownT + Fixed) GoTo(E.T);
+			Play(E);
+			Untold(ShownT);
+		}
+		const double By = T - DrawT;
+		GoTo(T);
+		ClockFrom = T;
+		Elapsed = 0.0;
+		DrawT = T;
+		Untold(T);
+		while (Views.size() > 2 && Views[1].T <= ShownT) Views.pop_front();
+		Flying.clear();
+		SideFlying.clear();
+		Charges.clear();
+		Holding.clear();
+		Debt.clear();
+		Torps.erase(std::remove_if(Torps.begin(), Torps.end(), [T](const Torp& One) { return !One.bRunning || One.Ends <= T; }), Torps.end());
+		for (Torp& One : Torps) One.P += One.Way * (One.Speed * By);
+		Shadows.erase(std::remove_if(Shadows.begin(), Shadows.end(), [T](const Shadow& One) { return One.Ends <= T; }), Shadows.end());
+		for (Shadow& One : Shadows) One.P += One.Way * (One.Speed * By);
+		ForeseenWays.clear();
+		ForeseenAt = -1.0;
+		GunDue = 0.0;
+		// (stations laid nearer than their room are spread out in order, as at the start)
+		for (int K = 0; K < 12; ++K) KeepClear(1.0, true);
+		Hunt();
+		Output();
+	}
+
 	void Show::Output()
 	{
 		const double On = std::max(0.0, DrawT - ShownT);
@@ -7280,7 +7421,8 @@ namespace SeaShow
 		{
 			const Hull& H = Pair.second;
 			if (H.Doing == Fate::Gone) continue;
-			if (H.Doing == Fate::Limping && (H.P.X < -3000.0 || H.P.Y < -3000.0 || H.P.X > F.Size + 3000.0 || H.P.Y > F.Size + 3000.0)) continue;
+			const Vec Lies = H.P - SouthWest;
+			if (H.Doing == Fate::Limping && (Lies.X < -3000.0 || Lies.Y < -3000.0 || Lies.X > F.Size + 3000.0 || Lies.Y > F.Size + 3000.0)) continue;
 			const ClassSize& Sz = SizeOf(H.Class);
 			ShipOut S;
 			S.Key = H.Key;
