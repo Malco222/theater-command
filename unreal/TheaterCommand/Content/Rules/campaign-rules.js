@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 8b50861ad 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 6bccce5c2 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -79348,8 +79348,9 @@
       n++;
       last = Math.max(last, b.eta);
     }
-    setShipsNext(g2, price(g2) > 0 ? left2 - n : 0);
-    if (n) headline(g2, "info", `Your staff has ordered troopships for ${n === 1 ? "one more corps" : `${inWords3(n)} more corps`} a month, for your landing at ${placeName(plannedCrossing(g2, g2.human).to.name)}: ready ${turnToDate(last).label}.${left2 > n && price(g2) > 0 ? ` ${left2 - n === 1 ? "One corps' ships are" : `Ships for ${inWords3(left2 - n)} more are`} still to come.` : ""}`, g2.human);
+    const more = Math.min(left2 - n, liftView(g2, g2.human).room);
+    setShipsNext(g2, more);
+    if (n) headline(g2, "info", `Your staff has ordered troopships for ${n === 1 ? "one more corps" : `${inWords3(n)} more corps`} a month, for your landing at ${placeName(plannedCrossing(g2, g2.human).to.name)}: ready ${turnToDate(last).label}.${more ? ` ${more === 1 ? "One corps' ships are" : `Ships for ${inWords3(more)} more are`} still to come.` : ""}`, g2.human);
   }
 
   // ../../src/campaign/staffsells.ts
@@ -86843,7 +86844,7 @@
     const spoken2 = /* @__PURE__ */ new Map();
     const arrived = [], near4 = [];
     const halted2 = [];
-    const quiet2 = [], NO_FOE = "no enemy is left near there";
+    const quiet2 = [], NO_FOE2 = "no enemy is left near there";
     const ashore2 = [];
     for (const { id, c, to, ground } of live7) {
       const here = g2.regions[c.reg].name, goal = g2.regions[to].name;
@@ -86869,7 +86870,7 @@
         continue;
       }
       if (warGone(g2, c, to)) {
-        end2("closed", haltWords(c, here, goal, NO_FOE, NO_FOE), c.reg);
+        end2("closed", haltWords(c, here, goal, NO_FOE2, NO_FOE2), c.reg);
         quiet2.push({ c, to });
         continue;
       }
@@ -87014,7 +87015,7 @@
     if (quiet2.length) {
       const goals = [...groups(quiet2, (x) => `${x.to}`)].sort((a, b) => b.length - a.length).map((xs) => g2.regions[xs[0].to].name), at14 = groups(quiet2, (x) => `${x.c.reg}`).sort((a, b) => b.length - a.length)[0][0].c.reg;
       const named10 = goals.length > 3 ? `${goals.slice(0, 3).join(", ")} and ${goals.length - 3} more places` : goals.length > 1 ? `${goals.slice(0, -1).join(", ")} and ${goals[goals.length - 1]}` : goals[0];
-      say3(quiet2.length === 1 ? haltWords(quiet2[0].c, g2.regions[at14].name, goals[0], NO_FOE, NO_FOE) : `${quiet2.length} of your corps have halted on their marches to ${named10}: ${NO_FOE}. They wait for orders.`, at14, quiet2.map((x) => x.c));
+      say3(quiet2.length === 1 ? haltWords(quiet2[0].c, g2.regions[at14].name, goals[0], NO_FOE2, NO_FOE2) : `${quiet2.length} of your corps have halted on their marches to ${named10}: ${NO_FOE2}. They wait for orders.`, at14, quiet2.map((x) => x.c));
     }
     if (waiting3.length) {
       const byId2 = new Map(live7.map((x) => [x.id, x.c]));
@@ -87311,6 +87312,7 @@
   var letterStands = (g2, l) => stillAlly(g2, l.nat) && (!l.call || foesWith(g2, l.nat).length > 0);
   var lettersNow = (g2) => (g2.council?.letters ?? []).filter((l) => letterStands(g2, l));
   var troopsMoot = (g2, v) => !v.end && (v.kind === "hold" || v.kind === "lend") && g2.human !== null && !foesWith(g2, v.by === g2.human ? v.to : v.by).length;
+  var NO_FOE = "You have no enemy in common any more.";
   var promiseStands = (g2, v) => !v.end && stillAlly(g2, v.by === g2.human ? v.to : v.by) && (!!v.met || !troopsMoot(g2, v));
   function alliesOf(g2) {
     const L3 = lookAt(g2);
@@ -88240,7 +88242,7 @@
       if (troopsMoot(g2, v)) {
         if (v.met) close2(g2, v, "kept");
         else {
-          close2(g2, v, "off");
+          close2(g2, v, "off", NO_FOE);
           if (mine7) headline(g2, "info", `You and ${The2(g2, ally)} have no enemy in common any more. ${who2} does not hold your promise of troops at ${at(g2, v.at)} against you, and it falls away.`, ally, v.at, { head: `Your promise to ${The2(g2, ally)} falls away` });
           else headline(g2, "info", `You and ${The2(g2, ally)} have no enemy in common any more. Its promise of troops at ${at(g2, v.at)} falls away.`, ally, v.at);
         }
@@ -88411,6 +88413,7 @@
       if (gone) {
         headline(g2, "info", `${Name2(g2, l.nat)} takes back its letter to you: "${gone}"`, l.nat, l.asks[0].at, { head: `${Name2(g2, l.nat)} takes back its letter` });
         if (l.call) callBack(g2);
+        else if (l.due) favorBack(g2, l.nat);
         return false;
       }
       if (g2.turn < l.until) return true;
@@ -88458,6 +88461,10 @@
     return null;
   }
   var favorRipe = (g2, v) => council(g2).pledges.every((x) => x.deal !== v.deal || x.by !== v.to || x.end === "kept" || !!x.met);
+  function favorBack(g2, nat) {
+    const v = council(g2).pledges.find((x) => !x.end && x.kind === "favor" && x.by === g2.human && x.to === nat);
+    if (v) v.back = 1;
+  }
   function allyWrites(g2) {
     if (callMonth(g2)) return;
     const B3 = council(g2), L3 = M2.letters, me = g2.human;
@@ -88469,7 +88476,7 @@
     for (const nat of owed ? [owed.to] : alliesOf(g2).slice(0, 3).sort((a, b) => monthly(g2, a, g2.turn, "pen") - monthly(g2, b, g2.turn, "pen"))) {
       if (!allied(g2, me, nat) || !owed && openPledges(g2, nat).length) continue;
       const sent3 = owed ? Math.max(0, ...B3.pledges.filter((x) => x.deal === owed.deal && x.by === owed.to && x.kind === "goods").map((x) => x.amt ?? 0)) : 0;
-      const asks2 = wantsOfYou(g2, nat, !!owed && owed.last - g2.turn <= L3.settle, owed ? { fair: L3.fair, amt: sent3 || void 0 } : void 0);
+      const asks2 = wantsOfYou(g2, nat, !!owed && (owed.last - g2.turn <= L3.settle || !!owed.back), owed ? { fair: L3.fair, amt: sent3 || void 0, sure: !!owed.back } : void 0);
       for (const ask of asks2) {
         if (owed) {
           put3(g2, { id: B3.next++, nat, turn: turn2, until: turn2 + L3.wait, asks: [ask], gives: [], due: 1 });
@@ -88518,7 +88525,9 @@
         out.push({ x, v: offered(g2, nat, x).v + 0.5 });
       }
     }
-    return out.filter((o) => o.v >= (least ? M2.letters.least : 1)).sort((a, b) => b.v - a.v).slice(0, 4).map((o) => o.x);
+    const fit4 = out.filter((o) => o.v >= (least ? M2.letters.least : 1)).sort((a, b) => b.v - a.v);
+    const sure3 = favor?.sure ? fit4.filter((o) => o.x.kind === "goods") : [];
+    return (sure3.length ? sure3 : fit4).slice(0, 4).map((o) => o.x);
   }
   function wouldGive(g2, nat, ask) {
     const by2 = g2.turn + 3, tries = [
@@ -88588,6 +88597,7 @@
     if (!B3.letters.length) delete B3.letters;
     if (gone) {
       if (l.call) callBack(g2);
+      else if (l.due) favorBack(g2, l.nat);
       return `${Name2(g2, l.nat)} takes its letter back. Nothing is held against you.`;
     }
     if (l.call) return answerCall(g2, l, yes);
@@ -130707,6 +130717,7 @@
     if (writeTo(g2).length) v.side.push(btn2("SEND WORD TO AN ALLY", "table:word", "Ask one ally for one thing."));
   }
   var favorNote = (g2, v) => v.kind !== "favor" || v.end || v.by !== g2.human ? "" : ` It may call it in ${favorRipe(g2, v) ? "" : "once it has done its own part, "}until ${year(v.last)}.`;
+  var goneWhy = (g2, who2) => !g2.nations[who2]?.alive ? `${nm2(g2, who2, true)} has fallen.` : !stillAlly(g2, who2) ? `${nm2(g2, who2, true)} is your ally no longer.` : NO_FOE;
   function promises(g2, most = 7) {
     const all = g2.council?.pledges ?? [], me = g2.human, open5 = all.filter((v) => !v.end), done = all.filter((v) => v.end === "kept" || v.end === "broken" || v.end === "off" && g2.turn - (v.ended ?? 0) <= 2).sort((a, b) => (b.ended ?? 0) - (a.ended ?? 0) || b.id - a.id);
     return [...open5, ...done].slice(0, most).map((v) => {
@@ -130721,7 +130732,7 @@
       if (!v.end && !gone && mine7 && v.kind === "goods") buttons.push(btn2(`Stop the ${v.good === "pp" ? "money" : v.good === "oil" ? "oil" : "supplies"}`, `table:stop:${v.id}`, its ? "It is late with its own part: nobody can blame you." : "It has kept to its side so far: this breaks your word."));
       if (!v.end && !gone && mine7 && v.kind === "ground" && g2.regions[v.at].ctrl === me) buttons.push(btn2("Hand it over", `table:give:${v.id}`, `${nm2(g2, v.to, true)} takes over ${at4(g2, v.at)}.`));
       if (v.at !== void 0) buttons.push(btn2("Look", `table:look:${v.at}`, "Looks at the place on the map."));
-      return { id: v.id, nat: who2, mine: mine7, head: mine7 ? `YOU TO ${nm2(g2, who2).toUpperCase()}` : bare3(g2, who2).toUpperCase(), badge, tone, text: `${owed ? `A favor you owed it.${v.end === "kept" ? " It asked, and you agreed." : v.end === "broken" ? " It asked, and you turned it down." : ""}` : `${pledgeWords(g2, v)}.`}${v.kind === "land" && !v.end && !gone ? ` ${landingNow(g2, v)}` : ""}${gone ? "" : favorNote(g2, v)}`, why: v.end === "broken" && v.why ? v.why : "", buttons };
+      return { id: v.id, nat: who2, mine: mine7, head: mine7 ? `YOU TO ${nm2(g2, who2).toUpperCase()}` : bare3(g2, who2).toUpperCase(), badge, tone, text: `${owed ? `A favor you owed it.${v.end === "kept" ? " It asked, and you agreed." : v.end === "broken" ? " It asked, and you turned it down." : ""}` : `${pledgeWords(g2, v)}.`}${v.kind === "land" && !v.end && !gone ? ` ${landingNow(g2, v)}` : ""}${gone ? "" : favorNote(g2, v)}`, why: v.end === "broken" && v.why ? v.why : gone ? goneWhy(g2, who2) : v.end === "off" && v.why ? v.why : "", buttons };
     });
   }
   function tableView(g2, note5 = "", dirty = false, look = -1, up4 = true) {
