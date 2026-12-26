@@ -3964,7 +3964,8 @@ province). The ticket carries the month's sky beside the ground's word now (`Fie
 fifth of cloud, "cloud" .55 to .75 in separate clouds, and only the closed sky is the deck it was. Where the campaign
 keeps no skies one is drawn from the seed: three in ten clear, four in ten broken, three in ten closed. The snow that
 lies still hangs on the word; snow falls from a cover of .88 on, so only under the deck. With no deck `LandDay::HourOf`
-draws the hour, and a low sun over snow comes for the first time. Test: `tests/r15-looks.test.ts`.
+draws the hour, and a low sun over snow comes for the first time. Test: `tests/r15-looks.test.ts`. The sky over snow is
+lifted from a low sun on and a little bluer, as the desert's (`LandScape`'s Air): snow is as bright a ground as sand.
 
 **Roots in the snow** (`LandTree`, `Roots`): half as high and two thirds as long, turned aside from the sky, so that no
 snow is painted along their backs. Gray from end to end, they stood round a winter oak as smooth cones.
