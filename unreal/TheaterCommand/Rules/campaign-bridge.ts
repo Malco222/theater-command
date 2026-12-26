@@ -249,6 +249,7 @@ import { reservesOf, sendNewCorps } from '../../../src/campaign/reserves';
 import { coastPage } from './coast-page';
 import { everyMonthRow, movesAct, movesPage, movesRow, sendKept, sendMonth, type PageHalf } from './moves-page';
 import { factoryLeft, keepTowns, nothingNow, planPart, repairButton, sayOnce, townRows, townsKept, townsMonth } from './every-month';
+import { askedPage, shortPage } from './short-pages';
 import { goalMarks, goalRows } from './lab-goals';
 import { labGoalsOn, labGoalsSet, pressGoal, setLabGoals } from '../../../src/campaign/labgoals';
 import { seaWaitRow } from './moves-sea';
@@ -10886,7 +10887,7 @@ function forcesPage(s: Game): Page | null {
     };
   }).sort((a, b) => a.sort - b.sort).map((x) => x.row);
   const fleets: PageRow[] = s.fleets.filter((f) => f.nat === me && f.ships.bb + f.ships.cv + f.ships.ca + f.ships.dd + f.ships.ss > 0).map((f) => {
-    const parts = [[f.ships.bb, 'battleships'], [f.ships.cv, 'carriers'], [f.ships.ca, 'cruisers'], [f.ships.dd, 'destroyers'], [f.ships.ss, 'submarines']].filter((x) => (x[0] as number) > 0).map((x) => `${x[0]} ${x[1]}`).join(', ');
+    const parts = (['bb', 'cv', 'ca', 'dd', 'ss'] as const).filter((c) => f.ships[c] > 0).map((c) => `${f.ships[c]} ${SHIP_WORD[c][f.ships[c] === 1 ? 0 : 1]}`).join(', ');
     const sea = s.seas[f.zone]?.name ?? 'the sea';
     return {
       nat: me, title: f.name,
@@ -10898,7 +10899,7 @@ function forcesPage(s: Game): Page | null {
   for (const f of s.airFleets) if (f.nat === me && f.ftr + f.bmr >= 1) bases.set(f.base, [...(bases.get(f.base) ?? []), f]);
   const fields: PageRow[] = [...bases.entries()].map(([reg, fs]) => ({
     nat: me, title: s.regions[reg]?.name ?? 'An airfield',
-    lines: [`${fs.length} air group${fs.length === 1 ? '' : 's'}: ${num(fs.reduce((n, f) => n + f.ftr, 0))} fighters, ${num(fs.reduce((n, f) => n + f.bmr, 0))} bombers.`, fs.map((f) => f.name).slice(0, 6).join(', ') + (fs.length > 6 ? ` and ${fs.length - 6} more` : '') + '.'],
+    lines: [`${fs.length} air group${fs.length === 1 ? '' : 's'}: ${craftOf(fs.reduce((n, f) => n + f.ftr, 0), fs.reduce((n, f) => n + f.bmr, 0))}.`, fs.map((f) => f.name).slice(0, 6).join(', ') + (fs.length > 6 ? ` and ${fs.length - 6} more` : '') + '.'],
     buttons: [{ label: 'OPEN THE AIRFIELD', act: `goto:field:${reg}`, ok: true, tip: 'Looks at the airfield and opens it.' }],
   }));
   return {
@@ -16129,8 +16130,10 @@ function playerOrder<A extends unknown[], R>(fn: (...a: A) => R, how: 'march' | 
   };
 }
 /** A page he opens, with the deed of the note on goals read: GOALS opened. */
-function pageWithNotes(id: string, region = -1) {
-  const out = page(id, region);
+function pageWithNotes(asked: string, region = -1, short = false) {
+  const { id, whole } = askedPage(asked), full = page(id, region);
+  // (Release 2, short-pages.ts, tc.UI.ShortPages) What matters this month first, the rest behind a button.
+  const out = short && !whole && full.ok && 'sections' in full ? shortPage(id, full) : full;
   if (out && id === 'goals' && g) { try { moreDid(g, 'goals'); } catch { /* (the notes never keep a page shut) */ } }
   return out;
 }

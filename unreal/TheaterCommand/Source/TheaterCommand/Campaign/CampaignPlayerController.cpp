@@ -3833,7 +3833,7 @@ FCardFix ACampaignPlayerController::CardFixFor(const FString& Key, int32 Here, c
 		// office sells older fighters from a great power's stocks (ARMS AND THE BORDER), that is a press away.
 		if (Kind == TEXT("ftr") && View.PageIds.Contains(TEXT("abroad")))
 		{
-			const FOfficePage Abroad = Session->Page(TEXT("abroad"), INDEX_NONE);
+			const FOfficePage Abroad = Session->Page(TEXT("abroad~"), INDEX_NONE);
 			bool bSells = false;
 			for (const FPageSection& Section : Abroad.Sections)
 			{
@@ -5693,8 +5693,12 @@ void ACampaignPlayerController::PressPage(const FString& Action)
 		// A door from one room to another: the raid planner from the airfield, and back.
 		CampaignSounds::Play(this, TEXT("click"), 0.6f);
 		const int32 Opened = Page.Revision + 1;
-		const FString Left = Page.Id, Into = Action.Mid(5);
-		Page = Session->Page(Into, PageRegion(Into));
+		const FString Left = Page.Id, Asked = Action.Mid(5);
+		// (Release 2, tc.UI.ShortPages) MORE, SHOW ALL and HOW IT WORKS on a page ask for the same page, with the part's name
+		// after a ~: he stays where he is on it, and it is no step for Esc to take back.
+		int32 Part = INDEX_NONE;
+		const FString Into = Asked.FindChar(TEXT('~'), Part) ? Asked.Left(Part) : Asked;
+		Page = Session->Page(Asked, PageRegion(Into));
 		Page.Revision = Opened;
 		Page.Place = PlaceAfter(Left, Into);
 		bPageOpen = Page.bValid;
