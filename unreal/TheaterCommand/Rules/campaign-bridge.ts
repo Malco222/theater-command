@@ -253,7 +253,7 @@ import { foldFloods, NEW_BASES } from '../../../src/campaign/newsfold';
 import { laidUp, layUp } from '../../../src/campaign/laidup';
 import { screenBound, screenBoundLine, screenComing, screenNeed } from '../../../src/campaign/screenorder';
 import { orderScreen, screensFor, whyNotSendScreen } from '../../../src/campaign/turn';
-import { DRY, dryAlert, dryRow, dryState, fleetsAtSea, monthsLeft, type DryState } from '../../../src/campaign/runningdry';
+import { DRY, dryAlert, dryFull, dryRow, dryState, fleetsAtSea, monthsLeft, type DryState } from '../../../src/campaign/runningdry';
 import { storesPage } from './stores-page';
 import { foesBeside, foesIn, frontNow, lulled, settleLulls, type Front } from '../../../src/campaign/openground';
 import { breakOutNow, breakWords, corpsAt, helpHalf, ringWords, sendHelp, type HelpTown } from './moves-help';
@@ -13675,7 +13675,7 @@ function cabinetPage(s: Game): Page | null {
   ];
   const secure = !!x.secure;
   const standing = secure && falling
-    ? `The cabinet has no trust left in you. Your office is secure, so it cannot bring you down, but it still withholds. ${(v as { withheld?: string | null }).withheld ?? ''}`
+    ? `The cabinet trusts you no longer, but your office is secure. ${(v as { withheld?: string | null }).withheld ?? ''}`
     : secure ? `With no news the cabinet's trust drifts back toward ${Math.round(v.rest)}. Your office is secure: the cabinet cannot fall.`
       : falling ? `The cabinet's trust is at ${v.fallsAt} or under: if it stays there for ${months(v.crisisMonths)} running the cabinet falls (it has been there for ${months(v.low)}).`
         : `With no news the cabinet's trust drifts back toward ${Math.round(v.rest)}. At ${v.fallsAt} or under for ${months(v.crisisMonths)} running, the cabinet falls.`;
@@ -16412,7 +16412,7 @@ function storesOf(s: Game) {
       ...v.lanes.flatMap((l) => { const nc = laneNotCounted(s, l); return nc ? [`   ${l.name[0].toUpperCase()}${l.name.slice(1)}: ${nc.value}. ${nc.line}`] : []; }),
       `Goes out each month: ${amount(bk.need)}.`,
       ...bk.spend.filter((l) => Math.abs(l.amount) >= 0.05).map((l) => `   ${l.label}: ${amount(l.amount)}`),
-      bk.net >= 0 ? `The stock is ${bk.net > 0.05 ? 'growing' : 'steady'}.` : months <= 0 ? 'The depots are empty.' : `At this rate the depots are empty in ${months} month${months === 1 ? '' : 's'}.`,
+      dryFull(bk) ? 'The depots are full: what comes in over that cannot be kept.' : bk.net >= 0 ? `The stock is ${bk.net > 0.05 ? 'growing' : 'steady'}.` : months <= 0 ? 'The depots are empty.' : `At this rate the depots are empty in ${months} month${months === 1 ? '' : 's'}.`,
       ...bk.effects,
     ];
     return { stock: bk.stock, cap: bk.cap, net: bk.net, months, met: bk.met, short: bk.met < 0.999, tip: lines.join('\n') };

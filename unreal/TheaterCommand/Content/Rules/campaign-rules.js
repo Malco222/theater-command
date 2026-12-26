@@ -167252,12 +167252,14 @@
     return `${lane ? lane.name : l.label.charAt(0).toLowerCase() + l.label.slice(1)} ${num14(l.amount)}`;
   }
   var largest = (ls, lanes2) => ls.filter((l) => l.amount >= 0.05).sort((a, b) => b.amount - a.amount).slice(0, 3).map((l) => lineSaid(l, lanes2)).join(", ");
+  var dryFull = (b) => b.net > 0.05 && b.cap > 0 && b.stock + 0.05 >= b.cap;
   function dryStands(b, state) {
     const oil = b.good === "oil", who2 = oil ? "the forces need" : "the country needs", word3 = oil ? "oil" : "supply";
     const flow = `${num14(b.made)} a month comes in and ${num14(b.need)} goes out`;
     if (state === 3 && shortNow(b)) return `The ${word3} depots are empty, and ${onlyPc(b.met)} of what ${who2} came in as this month opened: ${flow}.${b.net >= 0 ? " At that rate the need is met again next month." : ""}`;
     if (state === 3) return `The need is met again, but only ${num14(b.stock)} lies in the depots, less than a month's use: ${flow}. One lane lost, or one more fleet at sea, and it is short again.`;
     const left2 = monthsLeft2(b);
+    if (dryFull(b)) return `The ${word3} depots are full, with ${num14(b.stock)} in them. ${flow}, and what is over cannot be kept.`;
     if (!Number.isFinite(left2)) return `${num14(b.stock)} lies in the ${word3} depots, and the stock is ${b.net > 0.05 ? "growing" : "steady"}: ${flow}.`;
     return `At this rate the ${word3} depots ${left2 < 1 ? "do not last past this month" : `last ${left2} more month${left2 === 1 ? "" : "s"}`}: ${num14(b.stock)} is left, ${flow}.`;
   }
@@ -167580,9 +167582,9 @@
     return {
       id: dryPage(good),
       title: GOOD_NAME[good].toUpperCase(),
-      headline: state === 3 ? b.met < 0.995 ? `Run out: ${onlyPc(b.met)} of the need was met as this month opened` : "The need is met again, with next to nothing in the depots" : dryLasts(b, s.turn) || (b.net > 0.05 ? "The stock is growing" : "The stock is steady"),
+      headline: state === 3 ? b.met < 0.995 ? `Run out: ${onlyPc(b.met)} of the need was met as this month opened` : "The need is met again, with next to nothing in the depots" : dryLasts(b, s.turn) || (dryFull(b) ? "The depots are full" : b.net > 0.05 ? "The stock is growing" : "The stock is steady"),
       // (Played on 25 December 2026: "The depots hold 760.7" right after "The oil depots are empty" read as if 760.7 lay in them.)
-      note: [dryStands(b, state), b.stock < 0.05 ? `Full, they would hold ${tenth4(b.cap)} at this month's rate of use.` : `The depots hold ${tenth4(b.cap)} at this month's rate of use.`, costs, will].filter(Boolean).join("\n"),
+      note: [dryStands(b, state), dryFull(b) ? "" : b.stock < 0.05 ? `Full, they would hold ${tenth4(b.cap)} at this month's rate of use.` : `The depots hold ${tenth4(b.cap)} at this month's rate of use.`, costs, will].filter(Boolean).join("\n"),
       top: [{ label: DRY_DOOR[other5], act: `open:${dryPage(other5)}`, ok: true, tip: `The same page for ${other5 === "oil" ? "the oil" : "the supplies"}.` }],
       sections: [
         ...helps.length ? [{
@@ -187799,7 +187801,7 @@ ${[...groups].map(([why, names8]) => `${why}: ${some6(names8)}.`).join("\n")}`, 
       ...word3 ? [word3] : []
     ];
     const secure = !!x.secure;
-    const standing12 = secure && falling ? `The cabinet has no trust left in you. Your office is secure, so it cannot bring you down, but it still withholds. ${v.withheld ?? ""}` : secure ? `With no news the cabinet's trust drifts back toward ${Math.round(v.rest)}. Your office is secure: the cabinet cannot fall.` : falling ? `The cabinet's trust is at ${v.fallsAt} or under: if it stays there for ${months10(v.crisisMonths)} running the cabinet falls (it has been there for ${months10(v.low)}).` : `With no news the cabinet's trust drifts back toward ${Math.round(v.rest)}. At ${v.fallsAt} or under for ${months10(v.crisisMonths)} running, the cabinet falls.`;
+    const standing12 = secure && falling ? `The cabinet trusts you no longer, but your office is secure. ${v.withheld ?? ""}` : secure ? `With no news the cabinet's trust drifts back toward ${Math.round(v.rest)}. Your office is secure: the cabinet cannot fall.` : falling ? `The cabinet's trust is at ${v.fallsAt} or under: if it stays there for ${months10(v.crisisMonths)} running the cabinet falls (it has been there for ${months10(v.low)}).` : `With no news the cabinet's trust drifts back toward ${Math.round(v.rest)}. At ${v.fallsAt} or under for ${months10(v.crisisMonths)} running, the cabinet falls.`;
     const office = `${v.form.name}${(v.since ?? 0) > 1 ? `, in office since ${turnToDate(v.since).label}` : ""}. `;
     const purse2 = `Political capital ${Math.floor(v.capital)} of ${v.capitalMost}, ${v.capitalMonth < 0 ? "−" : "+"}${Math.abs(Math.round(v.capitalMonth * 10) / 10)} a month. `;
     const pressing3 = `${falling ? `${standing12} ` : ""}${v.doubts && !(secure && falling) ? `THE CABINET DOUBTS YOU. ${v.withheld ?? ""} ` : ""}`;
@@ -190189,7 +190191,7 @@ ${[...groups].map(([why, names8]) => `${why}: ${some6(names8)}.`).join("\n")}`, 
         }),
         `Goes out each month: ${amount2(bk.need)}.`,
         ...bk.spend.filter((l) => Math.abs(l.amount) >= 0.05).map((l) => `   ${l.label}: ${amount2(l.amount)}`),
-        bk.net >= 0 ? `The stock is ${bk.net > 0.05 ? "growing" : "steady"}.` : months10 <= 0 ? "The depots are empty." : `At this rate the depots are empty in ${months10} month${months10 === 1 ? "" : "s"}.`,
+        dryFull(bk) ? "The depots are full: what comes in over that cannot be kept." : bk.net >= 0 ? `The stock is ${bk.net > 0.05 ? "growing" : "steady"}.` : months10 <= 0 ? "The depots are empty." : `At this rate the depots are empty in ${months10} month${months10 === 1 ? "" : "s"}.`,
         ...bk.effects
       ];
       return { stock: bk.stock, cap: bk.cap, net: bk.net, months: months10, met: bk.met, short: bk.met < 0.999, tip: lines2.join("\n") };

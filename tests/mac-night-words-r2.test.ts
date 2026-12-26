@@ -63,6 +63,6 @@ describe('a cabinet in doubt as the month opens', () => {
     expect(first()).toMatch(/^THE CABINET DOUBTS YOU\. It withholds 50% /);
     g.nations.SOV.gov!.trust = 1;
     TC.load(saveGame(g));
-    expect(first()).toMatch(/^The cabinet's trust is at \d+ or under: if it stays there|^The cabinet has no trust left in you/);
+    expect(first()).toMatch(/^The cabinet's trust is at \d+ or under: if it stays there|^The cabinet trusts you no longer, but your office is secure\. It withholds 50% /);
   });
 });
