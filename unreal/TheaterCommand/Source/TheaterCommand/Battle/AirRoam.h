@@ -35,6 +35,9 @@ public:
 	/** Real seconds: since his hand was last on anything (and so many times as long after each time he took it back); in his own
 	 * picture between two rounds; and before one that falls is gone to all the same. */
 	static constexpr double QuietS = 10.0, HomeS = 13.0, FallHomeS = 5.0;
+	/** A battle of fighters alone: his own picture of a squadron has the most of the fight in it, as specks. It stands no longer than
+	 * this, and from the second on any picture will do (of HomeS and twice that; his own is cut to another squadron after some 12). */
+	static constexpr double SpecksHomeS = 8.0, SpecksAnyS = 11.0;
 	/** An attack about to begin on a formation (Press) is gone to sooner than HomeS, so that it is there as the guns fire; looked for so often (real seconds). */
 	static constexpr double PressHomeS = 7.0, PressLookS = 0.2, PressHard = 0.7;
 	/** Shots one after another before it goes back to his picture; and how often he takes it back before it lets him be. */
@@ -198,6 +201,7 @@ private:
 	int Plane = -1, Other = -1, Took = 0, Shots = 0, Used[Kinds] = {}, Turns = 0, LastFar[Kinds] = {}, LastHigh[Kinds] = {};
 	double LastAir = -1.0, Shown = 0.0, HomeFor = 0.0, Wait = 0.0, Shift = 0.0, Hand = 1.0;
 	double PressLook = 0.0;    // real seconds until it looks again whether anybody is under attack
+	bool bFighters = false;    // no bomber is in the air: the fight is between fighters alone (SpecksHomeS)
 	bool bStruck = false;      // the one it was beside went down before it: the next is hers, whatever the round
 	double EndsAt = -1.0;      // the air second it is to end (-1: when its time is up)
 	bool bKnot = false;        // (Wide) a fight between fighters: from beside one of them
