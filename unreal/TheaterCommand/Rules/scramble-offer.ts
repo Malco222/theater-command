@@ -1,0 +1,231 @@
+// The month that stops for an enemy raid (release 2, the 3D game's row `flyDefend`, OFF until Brian's word): where the
+// enemy comes for the player's ground by day and his fighters go up to meet the raid, the month waits while he takes them
+// himself or leaves the raid to his staff. The card is the 3D game's SCRAMBLE card (CampaignPlayerController.cpp
+// OfferScramble; the contract, /mnt/project-files/air-battles/every-kind/CONTRACT.md section 7).
+//
+// As at sea (Rules/sea-offer.ts, whose way of stopping a month this is), the month is played once. TC.endMonth plays it
+// as ever, the staff's dice standing in for every raid, and keeps the war as it stood when a raid worth flying was about
+// to be met. With none, which is most months, that was the month: its answer goes out. With one, the month as played is
+// put by, the war goes back to the moment he ended it, and the answer is the card in place of the month:
+//
+//   TC.scrambleMode(mode)    -> { mode }: 'big' (the 3D game's OPTIONS default), 'every' or 'never', told before every
+//                               TC.endMonth. It starts at 'never' and is kept outside the save: with the 3D game's switch
+//                               off no month stops, nothing below runs, and the war is the war without this file.
+//   TC.endMonth()            -> the month's answer; or, where it stops, { steps: [], ..., month: null, scramble: the offer
+//                               below } with no 'view': the table stands as he left it
+//   TC.scrambleLeave(id, { rest }) -> he leaves it to the staff: the month put by, at once, as the staff fought it; or the
+//                               month's next raid ('every' alone). rest: true, the card's tick: the staff has every raid
+//                               left this month. null where no month waits on that id (then TC.endMonth ends it).
+//   TC.scrambleStart(id)     -> { sky, view } as TC.airStart: his side the defender, against the raid as it came. Then
+//                               TC.battleTick and the rest, and TC.battleEnd() -> { ok, note, after, again: true }: his
+//                               result is kept, and TC.endMonth once more plays the month from the same moment with it in
+//                               place of the dice. The after card is made on the war as it stood at the raid.
+//
+// Which raids stop a month. Under 'big' at most one in a month, and after it none for DAY_RAID.apart months: the great
+// raid by day, which a computer staff makes only while his months may stop for it (src/campaign/dayraid.ts: without it no
+// raid of theirs by day ever comes where his fighters can rise), or else a fight for the sky over his ground that is
+// open and big enough. Under 'every', up to MOST a month: any raid by day on his ground that 'few' of his fighters or
+// more go up to meet. By night next to none of them do, so a night raid stays with the staff.
+//
+// Whatever fails here, the month as the staff fought it stands.
+
+import { afterCard, type FoughtAir } from '../../../src/campaign/airfought';
+import { fly, forecastAir, raidField, type RaidMeeting } from '../../../src/campaign/air';
+import { GREAT, dayRaid, nextGreatRaid, noteGreatRaid } from '../../../src/campaign/dayraid';
+import { airTicket } from '../../../src/battle/air/ticket';
+import { loadGame, saveGame } from '../../../src/campaign/save';
+import type { AirFleet, AirMission, Game } from '../../../src/campaign/types';
+import { raidWords, scrambleCalls, type ScrambleMode, type ScrambleOffer } from './scramble-demo';
+
+/** The most a month stops for him under 'every'. */
+export const MOST = 3;
+/** The fighters of his that must go up under 'every'; and under 'big' a fight for the sky's size, each side, and how open it must be (the raider's chance). */
+const FEW = 20, SKY = { size: 40, low: 0.2, high: 0.8 };
+
+/** The offer as the month's answer carries it (the contract's scramble object). */
+export type MonthScramble = Omit<ScrambleOffer, 'demo'>;
+
+export interface ScrambleHooks {
+  game: () => Game;
+  /** The month's end as the table has it, which may itself stop at sea (Rules/sea-offer.ts). */
+  endMonth: () => object;
+  seaLeave: (key: string, o?: { rest?: boolean }) => object | null;
+  /** The war and the table as they stand, remembered: the answer puts them back, and says whether it could. */
+  before: () => () => boolean;
+  /** The war and the table as the month left them, put by: the answer lays them down again. */
+  after: () => () => void;
+  /** The battle bridge's (battle-bridge.ts): a raid's battle on a war of its own, his side the one given. */
+  airStartOn: (g: Game, kind: string, target: number, ids: number[], nat: string, me: 'att' | 'def', settle?: (fought?: FoughtAir) => unknown) => unknown;
+}
+
+/** A raid met as the month was played: which it was, the war as it stood then, and its card. */
+interface Met { key: string; text: string; nat: string; m: AirMission; target: number; ids: number[]; salt: string; offer: MonthScramble }
+/** A month under way that has stopped for him. */
+interface Stop {
+  g: Game;
+  turn: number;
+  /** The raid the card on the table is for. */
+  open: Met;
+  met: Met[];
+  asked: Set<string>;
+  /** His own results, by raid, for the month's end. */
+  fought: Map<string, FoughtAir>;
+  stops: number;
+  /** The month as the staff fought it. */
+  put: () => void;
+  out: object;
+}
+
+const keyOf = (g: Game, r: Pick<RaidMeeting, 'nat' | 'm' | 'target'>, ids: number[]): string => `raid:${g.turn}:${r.m}:${r.target}:${r.nat}:${ids.join('.')}`;
+
+/** What his staff says of the raid's chance, told from his side. */
+export function staffOnRaid(raider: number): string {
+  const n = Math.min(95, Math.max(5, Math.round((1 - raider) * 20) * 5));
+  return n >= 60 ? `Your staff expects to turn it back: about ${n} times in 100.`
+    : n >= 40 ? `It could go either way: your staff would turn it back about ${n} times in 100.`
+    : `Your staff fears it gets through: it would turn it back only about ${n} times in 100.`;
+}
+
+export function scrambleOffers(h: ScrambleHooks) {
+  const demo = scrambleCalls(h.game, h.airStartOn);
+  let mode: ScrambleMode = 'never';
+  let stop: Stop | null = null;
+  /** A month that has stopped at sea: the raids met as it was played, which come after his action there. */
+  let atSea: { g: Game; turn: number; met: Met[]; back: () => boolean } | null = null;
+
+  /** Whether a raid is worth his flying it, by the setting. */
+  function worth(r: RaidMeeting, his: number): boolean {
+    if (r.m !== 'bomb' && r.m !== 'superiority') return false;
+    if (mode === 'every') return his >= FEW;
+    if (r.g.turn < nextGreatRaid(r.g)) return false;
+    if (r.salt === GREAT) return true;
+    if (r.m !== 'superiority' || his < SKY.size || r.a.E < SKY.size) return false;
+    const chance = forecastAir(r.g, r.a, r.m, r.target).success;
+    return chance >= SKY.low && chance <= SKY.high;
+  }
+
+  /** The card of a raid about to be met, or null where the battle in the air can't be fought for it. */
+  function offerFor(r: RaidMeeting, me: string, ids: number[], key: string): MonthScramble | null {
+    const { ticket: t } = airTicket(r.g, r.m as 'bomb', r.target, ids, r.nat);
+    if (!t || t.def.nat !== me || !t.def.forces.length) return null;
+    const sum = (rows: typeof t.att.forces, k: string): number => rows.filter((f) => f.kind === k).reduce((s, f) => s + f.men, 0);
+    const bombers = sum(t.att.forces, 'bmr'), escorts = sum(t.att.forces, 'ftr'), fighters = sum(t.def.forces, 'ftr');
+    if (fighters <= 0) return null;
+    const adj = r.g.nations[r.nat]?.adj ?? r.nat, name = r.g.regions[r.target].name, groups = [...new Set(t.def.forces.map((f) => f.name))];
+    const words = `${raidWords({ adj, name, bombers, escorts, fighters, groups })} ${staffOnRaid(forecastAir(r.g, r.a, r.m, r.target).success)}`;
+    return { id: key, kind: r.m as 'bomb', target: r.target, name, nat: r.nat, adj, words, ticket: true, bombers, escorts, fighters, groups };
+  }
+
+  /** The month played once: his own results in place of the dice, and each raid worth flying noted as it comes. */
+  function watched(asked: Set<string>, fought: Map<string, FoughtAir>, notes: boolean): { out: object; met: Met[] } {
+    const met: Met[] = [], was = raidField.fought, wasOn = dayRaid.on;
+    raidField.fought = (r: RaidMeeting): FoughtAir | undefined => {
+      const given = was?.(r);
+      if (given) return given;
+      try {
+        const me = r.g.human;
+        // (his ground, and the war on the table: a month looked at on a copy is nobody's raid)
+        if (!me || r.g !== h.game() || r.g.regions[r.target]?.ctrl !== me || (r.m !== 'bomb' && r.m !== 'superiority')) return undefined;
+        const ids = r.fleets.map((f) => f.id), key = keyOf(r.g, r, ids), mine = fought.get(key);
+        if (mine) { noteGreatRaid(r.g); return mine; }
+        if (!notes || asked.has(key) || met.length >= MOST || (mode === 'big' && met.length > 0)) return undefined;
+        const his = r.a.def.reduce((s, x) => s + (x.f.nat === me ? x.f.ftr * x.w : 0), 0);
+        if (!worth(r, his)) return undefined;
+        const offer = offerFor(r, me, ids, key);
+        if (offer) met.push({ key, text: saveGame(r.g), nat: r.nat, m: r.m, target: r.target, ids, salt: r.salt, offer });
+      } catch { /* (the staff settles what cannot be told) */ }
+      return undefined;
+    };
+    dayRaid.on = true;
+    try { return { out: h.endMonth(), met }; } finally { raidField.fought = was; dayRaid.on = wasOn; }
+  }
+
+  /** The card in the month's place. */
+  const answer = (scramble: MonthScramble) => ({ steps: [], headlines: [], events: [], fallen: null, announce: [], newsreel: null, year: null, month: null, ready: [], scramble });
+
+  /** The month as played put by, the war gone back, and its first raid's card; the month itself where that can't be done. */
+  function halt(out: object, met: Met[], back: () => boolean, st: Stop | null): object {
+    const put = h.after(), first = met.shift()!;
+    try {
+      if (!back()) { put(); return out; }
+      const g = h.game();
+      stop = { g, turn: g.turn, open: first, met, asked: new Set([...(st?.asked ?? []), first.key]), fought: st?.fought ?? new Map(), stops: (st?.stops ?? 0) + 1, put, out };
+      return answer(first.offer);
+    } catch { put(); stop = null; return out; }
+  }
+
+  /** The month as the staff fought it laid down: no such month again for a while ('big'). */
+  function lay(st: Stop): object {
+    stop = null;
+    st.put();
+    noteGreatRaid(h.game());
+    return st.out;
+  }
+
+  function endMonth(): object {
+    const s = h.game();
+    if (stop && (stop.g !== s || stop.turn !== s.turn)) stop = null; // (another war has been opened since)
+    const st = stop;
+    stop = null; atSea = null;
+    const fought = st?.fought ?? new Map<string, FoughtAir>();
+    if ((mode === 'never' && !fought.size) || !s.human || !s.nations[s.human]?.atWar.length) return h.endMonth();
+    const notes = mode === 'every' ? (st?.stops ?? 0) < MOST : mode === 'big' && !st && s.turn >= nextGreatRaid(s);
+    let back: (() => boolean) | null = null;
+    if (notes) { try { back = h.before(); } catch { back = null; } }
+    const { out, met } = watched(st?.asked ?? new Set(), fought, !!back);
+    if (!back || !met.length) return out;
+    // (It stopped at sea first, and the war has gone back already: his raids come after his action there.)
+    if ('sea' in out) { const g = h.game(); atSea = { g, turn: g.turn, met, back }; return out; }
+    return halt(out, met, back, st);
+  }
+
+  const waiting = (id: string): Stop | null => {
+    const st = stop, s = h.game();
+    return st && st.g === s && st.turn === s.turn && st.open.key === String(id) ? st : null;
+  };
+
+  return {
+    endMonth,
+    seaLeave(key: string, o?: { rest?: boolean }): object | null {
+      const at = atSea, s = h.game(), held = at && at.g === s && at.turn === s.turn ? at : null;
+      const out = h.seaLeave(key, o);
+      if (!held || !out || 'sea' in out) return out;
+      atSea = null;
+      return halt(out, held.met, held.back, null);
+    },
+    scrambleMode(m: string) {
+      if (m === 'every' || m === 'big' || m === 'never') mode = m;
+      demo.scrambleMode(m);
+      return { mode };
+    },
+    scrambleDemo: demo.scrambleDemo,
+    scrambleStart(id: string) {
+      if (String(id).startsWith('demo:')) return demo.scrambleStart(id);
+      const st = waiting(id);
+      if (!st) return null;
+      const { key, text, nat, m, target, ids, salt } = st.open;
+      const war = loadGame(text);
+      if (!war) return null;
+      // The end: his result is kept for the month, and its after card is the one the raid has on the war as it stood.
+      const settle = (fought?: FoughtAir): unknown => {
+        if (!fought || stop !== st) return { ok: false, note: 'Your staff met the raid.' };
+        const copy = loadGame(text), fleets = copy ? ids.map((i) => copy.airFleets.find((f) => f.id === i)).filter((f): f is AirFleet => !!f) : [];
+        const rep = copy ? fly(copy, nat, m, target, fleets, salt, fought) : null;
+        if (!copy || !rep) return { ok: false, note: 'Your staff met the raid.' };
+        st.fought.set(key, fought);
+        return { ok: true, again: true, note: 'Your fighters have met the raid. The month goes on.', after: afterCard(copy, rep, fought) };
+      };
+      return h.airStartOn(war, m, target, ids, nat, 'def', settle);
+    },
+    scrambleLeave(id: string, o?: { rest?: boolean }): object | null {
+      if (String(id).startsWith('demo:')) return demo.scrambleLeave(id, o);
+      const st = waiting(id);
+      if (!st) return null;
+      // (A raid he has fought already this month stands: the month is ended again with it, not laid down without.)
+      if (st.fought.size) { if (o?.rest) st.stops = MOST; return endMonth(); }
+      const next = o?.rest || mode !== 'every' || st.stops >= MOST ? undefined : st.met.shift();
+      if (next) { st.open = next; st.asked.add(next.key); st.stops++; return answer(next.offer); }
+      return lay(st);
+    },
+  };
+}

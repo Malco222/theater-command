@@ -182,7 +182,7 @@ import { nearMoves, type NearArrow } from './near-moves'; // (release 2, the ene
 import { seaOfferCalls } from './sea-offer'; // (release 2, the month that stops where his fleet meets the enemy)
 import { meetingKey, type SeaPlayed } from '../../../src/battle/sea/handoff';
 import type { SeaFought, SeaMeeting } from '../../../src/campaign/navy';
-import { scrambleCalls } from './scramble-demo'; // (release 2, the scramble offer's stand-in: a demonstration, nothing booked)
+import { scrambleOffers } from './scramble-offer'; // (release 2, the 3D game's row `flyDefend`: the month that stops for an enemy raid)
 import { formationOffers, whyNotAnswerOffers, type RowOffer } from '../../../src/campaign/turn';
 import { DIV_WORD, askDecline, askForm, asideLines, cardRowOf, headOf, noteOf, offerCalls, offerLines, offersLook, type OffersLook } from './offers-look'; // (release 2, the whole world: formations offered out of the player's own corps, ruling B8)
 import { fleetOptions, fleetView, orderBombard, orderEscort, orderFleetAttackNow, orderMerge, orderSplit, previewBombard, previewFleetAttack, whyNotSplit } from '../../../src/campaign/turn';
@@ -16764,10 +16764,9 @@ const tableNow = () => ({ fallenNation, swapAsked, lastProbe, monthBook, lastCar
 const tableTo = (x: ReturnType<typeof tableNow>): void => {
   ({ fallenNation, swapAsked, lastProbe, monthBook, lastCard, todoStood, planMonth, wreckAsked, cabinetAsked, scuttleAsked, domAsked, lastReel, lastMonth, offersAsked, ordersNow, ordersBefore, lessonBook, lessonBookChanged, lessonStamps, lessonTip, lessonCuts, lessonSince, moreShown, moreLast } = x);
 };
-// (Release 2, the 3D game's row `seacommand`) The month stops where a fleet of his meets the enemy: Rules/sea-offer.ts.
-const { seaDesk, ...seaTable } = seaOfferCalls({
-  game, endMonth: endMonthWithLessons, door: seaDoor,
-  before: () => {
+/** A month that stops for him is played once and put by: the war and the table as he left them, and as the month left them (sea-offer.ts, scramble-offer.ts). */
+const monthDoor = {
+  before: (): (() => boolean) => {
     const { text } = save(), was = JSON.parse(JSON.stringify(tableNow())) as ReturnType<typeof tableNow>;
     return () => {
       const back = loadGame(text);
@@ -16781,8 +16780,13 @@ const { seaDesk, ...seaTable } = seaOfferCalls({
       return true;
     };
   },
-  after: () => { const war = g, was = tableNow(); return () => { g = war; tableTo(was); }; },
-});
+  after: (): (() => void) => { const war = g, was = tableNow(); return () => { g = war; tableTo(was); }; },
+};
+// (Release 2, the 3D game's row `seacommand`) The month stops where a fleet of his meets the enemy: Rules/sea-offer.ts.
+const { seaDesk, ...seaTable } = seaOfferCalls({ game, endMonth: endMonthWithLessons, door: seaDoor, ...monthDoor });
+// (Release 2, the 3D game's row `flyDefend`) And where the enemy comes for his ground by day and his fighters go up to
+// meet the raid: Rules/scramble-offer.ts, round the month that may stop at sea.
+const raidTable = scrambleOffers({ game, endMonth: seaTable.endMonth, seaLeave: seaTable.seaLeave, ...monthDoor, airStartOn: battleTable.airStartOn });
 (globalThis as Record<string, unknown>).TC = {
   digest, find,
   raidsFlown, fleetInHand, warFleetAttack, briefing, sack: sackGeneral, drafts: draftsFor, school: schoolFor, evePlanGo, towns: townsList, join: joinArmyAt, sendBack, seaAt: (x: number, y: number) => { try { return { sea: seaUnder(x, y, game()) }; } catch { return { sea: seaUnder(x, y) }; } },
@@ -16796,8 +16800,9 @@ const { seaDesk, ...seaTable } = seaOfferCalls({
   // own order, his attack or his raid, with what the field reports in place of the dice. Taken as his own deeds, as the
   // same orders given from the map are.
   ...battleTable,
-  // The month's end, which may stop at sea (sea-offer.ts; with TC.seaMode at 'never', as it starts, the month's end alone).
-  ...seaTable,
+  // The month's end, which may stop at sea (sea-offer.ts; with TC.seaMode at 'never', as it starts, the month's end alone),
+  // or where an enemy raid meets his fighters (scramble-offer.ts; with TC.scrambleMode at 'never', as it starts, never).
+  ...seaTable, ...raidTable,
   // (release 2) A battle of your own (custom-bridge.ts): two sides, a treasury each, fought on a war of their own.
   // (Luck like real battles there too: on, unless the war he has open was given the switch and he has turned it off.)
   ...customCalls({ airStartOn: battleTable.airStartOn, luck: () => !g || g.flags['r2:realluckrule'] !== 1 || realLuckOn(g), rules: () => customRules(g), seaStartOn: battleTable.seaStartOn, seaRules: () => seaRules(g) }),
@@ -16815,7 +16820,6 @@ const { seaDesk, ...seaTable } = seaOfferCalls({
 // lives outside the save: the screen sets it at start and again after every load.
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).subSceneOn = (on: boolean) => { subScene.on = !!on; return { on: subScene.on }; };
 Object.assign((globalThis as Record<string, unknown>).TC as object, bargainCalls(game, view)); // (release 2: a neutral's bargains and volunteer legions on the map, Rules/bargains-look.ts)
-Object.assign((globalThis as Record<string, unknown>).TC as object, scrambleCalls(game, battleTable.airStartOn)); // (release 2: the scramble offer's stand-in, Rules/scramble-demo.ts)
 // (Release 2, the whole world; ruling B8 of 25 November 2026) TC.offers(), TC.offerTake(ids | 'all'), TC.offerDecline(ids | 'all'):
 // a dated formation that would take corps of the player's off the map is offered to him, never taken (Rules/offers-look.ts).
 Object.assign((globalThis as Record<string, unknown>).TC as object, offerCalls(game, view));

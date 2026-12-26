@@ -71,6 +71,14 @@ const scrambleCount = (n: number): string => n.toLocaleString('en');
 /** "A" or "An" before a word ("An Italian raid"). */
 const scrambleAn = (word: string): string => (/^[AEIOU]/i.test(word) ? 'An' : 'A');
 
+/** Who is coming, about how many, and what he has to meet them: the card's plain sentences. */
+export function raidWords(r: Pick<ScrambleOffer, 'adj' | 'name' | 'bombers' | 'escorts' | 'fighters' | 'groups'>): string {
+  const { adj, name, bombers, escorts, fighters, groups } = r;
+  const who = bombers > 0 ? `about ${scrambleCount(bombers)} bombers, ${escorts > 0 ? `with ${scrambleCount(escorts)} fighters as escort` : 'with no escort'}` : `about ${scrambleCount(escorts)} fighters, come to win the sky`;
+  return `${scrambleAn(adj)} ${adj} raid is heading for ${name}: ${who}. `
+    + `About ${scrambleCount(fighters)} of your fighters can rise to meet it${groups.length ? ` (${groups.slice(0, 3).join(', ')}${groups.length > 3 ? ' and more' : ''})` : ''}.`;
+}
+
 /**
  * The biggest day bombing raid an enemy's staff could fly on one of his provinces now, where his own fighters would rise
  * to meet it (planRaid's meets), with the battle's ticket to prove it: the ticket's defender is his nation and has forces.
@@ -103,8 +111,7 @@ export function findScramble(g: Game): (ScrambleOffer & { ids: number[] }) | nul
     const adj = g.nations[c.nat]?.adj ?? c.nat;
     const name = g.regions[c.target].name;
     const groups = [...new Set(t.ticket.def.forces.map((f) => f.name))];
-    const words = `${scrambleAn(adj)} ${adj} raid is heading for ${name}: about ${scrambleCount(bombers)} bombers, ${escorts > 0 ? `with ${scrambleCount(escorts)} fighters as escort` : 'with no escort'}. `
-      + `About ${scrambleCount(fighters)} of your fighters can rise to meet it${groups.length ? ` (${groups.slice(0, 3).join(', ')}${groups.length > 3 ? ' and more' : ''})` : ''}.`;
+    const words = raidWords({ adj, name, bombers, escorts, fighters, groups });
     return {
       id: `demo:${kind}:${c.target}:${c.nat}:${c.ids.join('.')}`, kind, target: c.target, name, nat: c.nat, adj, words, ticket: true,
       bombers, escorts, fighters, groups, demo: true, ids: c.ids,
