@@ -130,6 +130,13 @@ describe('one row a place that changed hands without a battle, in his own voice 
     land(h, y2, { attNat: 'POL', defNat: 'HUN' });
     expect(at(card(h, m2), y2).map((r) => r.line)).toEqual(['Lost without a battle. Its factory is lost to you.']);
   });
+  it('a corps hit on its crossing heads the card in whole words (America, September 1941: "... to enemy ships and aircraft on the…")', () => {
+    const g = game(), mark = monthMark(g, ME), [x] = home(g);
+    news(g, { kind: 'battle', arm: 'sea', text: 'XVII Corps loses 813 men to enemy ships and aircraft on the crossing to Wales.', nat: ME, lost: ME, region: x.id });
+    const lead = card(g, mark).lead!;
+    expect(lead.head).toBe('XVII Corps loses 813 men on the crossing to Wales');
+    expect(lead.line).toContain('to enemy ships and aircraft');
+  });
   it('a town a campaign of his asks for says so as it falls', () => {
     const g = game(), warsaw = g.byName['Warsaw'];
     hold(ME, warsaw);

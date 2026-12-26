@@ -306,7 +306,7 @@ const brief = (text: string, max: number): string => {
  * came about, which the line under the head has; it is cut only where that is still too long.
  */
 const headOf = (text: string, max: number): string => {
-  const steps = [(t: string): string => t.replace(/ \([^()]*\)/g, ''), (t: string): string => cap(t.replace(/^(?:Cut off|Starved out|With nowhere|With [^,]+? (?:lost|knocked out))[^,]*, /, ''))];
+  const steps = [(t: string): string => t.replace(/ \([^()]*\)/g, '').replace(/ men to enemy ships and aircraft on the crossing to /, ' men on the crossing to '), (t: string): string => cap(t.replace(/^(?:Cut off|Starved out|With nowhere|With [^,]+? (?:lost|knocked out))[^,]*, /, ''))];
   return brief(steps.reduce((t, step) => (t.length <= max ? t : step(t)), text), max);
 };
 /** A row's one sentence, kept to the room the row has: whole where it fits, else cut at a clause or a word. */

@@ -63,9 +63,12 @@ function shoreRow(s: Game, up: boolean, x: GoodShore, gain: string, open: string
 /** The shores in reach that get no row, and why: those the enemy could take back, those the sea bars, those nobody has looked at, and where no row stands at all those his men would be thrown back from. */
 function unlisted(s: Game, p: Shores): string[] {
   const n = p.strong.length, d = p.dark.length, w = p.wild.length, k = p.shores.length ? 0 : p.poor.length, near = p.wild[0];
+  // (The one where he comes nearest to holding on.)
+  const hard = p.strong.reduce((a, b) => (b.theirs - b.mine < a.theirs - a.mine ? b : a), p.strong[0]);
   const not = (before: number): string => `Not listed${before ? ' either' : ''}: `, share = (x: number): number => Math.round(x * 100);
   return [
-    ...(n ? [`${not(0)}${names(s, p.strong.map((x) => x.to))}. You could get ashore there, but the enemy could bring more against ${n === 1 ? 'it' : 'them'} within three months than you could hold off.`] : []),
+    // (With what one of them would come to: America of December 1941 read this line for a year and could not tell whether two corps were missing or twenty.)
+    ...(n ? [`${not(0)}${names(s, p.strong.map((x) => x.to))}. You could get ashore there, but the enemy could bring more against ${n === 1 ? 'it' : 'them'} within three months than you could hold off${hard.theirs > 0 ? `: at ${name(s, hard.to)} about ${divs(hard.theirs)} against your ${Math.max(1, Math.round(hard.mine))}` : ''}.`] : []),
     ...(w ? [`${not(n)}${names(s, p.wild.map((x) => x.to))}. The crossing is too dangerous today: about ${share(near.risk)}% of the men would be caught at sea${w > 1 ? ` on the way to ${name(s, near.to)}` : ''}.${near.help ? ` What helps most: ${near.help[0].toLowerCase()}${near.help.slice(1)} (then about ${share(near.then)}%).` : ''}`] : []),
     ...(k ? [`${not(n + w)}${names(s, p.poor.map((x) => x.to))}. What you could land there today would most likely be thrown back or cut off.`] : []),
     ...(p.dry.length ? [`${not(n + w + k)}${names(s, p.dry)}. A strait on the way there is shut to your supply ships.`] : []),

@@ -44,7 +44,7 @@ export function lookRow(g: Game, up: boolean, dark: readonly number[]): PageRow 
   if (!who) return null;
   return {
     nat: g.regions[to].ctrl, title: `${at(g, to)}  \u00B7  nobody has looked`,
-    lines: [`${aim >= 0 && aim !== to ? `The nearest of them to ${at(g, aim)}, your next aim. ` : ''}Agent ${who.name} is on guard at home and could be there next month, to see what stands on the shore and beside it.`],
+    lines: [`${aim === to ? 'Your next aim. ' : aim >= 0 ? `The nearest of them to ${at(g, aim)}, your next aim. ` : ''}Agent ${who.name} is on guard at home and could be there next month, to see what stands on the shore and beside it.`],
     tones: [''],
     buttons: [
       { label: 'SEND AN AGENT TO LOOK', act: `moves:look:${who.id}:${to}`, ok: up, tip: up ? `Agent ${who.name} travels to ${at(g, to)}: a month on the road, then at work there. It costs nothing. An agent on enemy ground can be caught.` : NOT_UP },

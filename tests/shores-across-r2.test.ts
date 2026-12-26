@@ -48,6 +48,10 @@ describe('an army with the enemy\'s shore across the water', () => {
 
   it('has the list of shores though he fights on land elsewhere, with why each is not on it', () => {
     const g = britain(), s = shoresNow(g)!, text = shores()!.text;
+    // How far off it is, at the one where he comes nearest to holding on.
+    const near = /than you could hold off: at (.+) about (\d+) divisions? against your (\d+)\.$/m.exec(text)!;
+    expect(s.strong.map((x) => g.regions[x.to].name)).toContain(near[1]);
+    expect(Number(near[2])).toBeGreaterThan(Number(near[3]));
     expect(s.shores).toEqual([]);
     expect(planReserves(g)!.now.fronts.some((f) => f.war)).toBe(true);
     expect(text).toContain('Your staff names no shore it would land on this month.');
