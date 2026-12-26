@@ -590,6 +590,7 @@ rules:
         - {who: art director, when: "2026-11-20", said: "seen: hollow tubes with a rim darker than the sky; all tracer the old yellow because the nation rows did not reach the game"}
         - {who: art director, when: "2026-11-21 22:50Z", said: "seen: sea battle tracer cream (248,243,218), not yellow (Samar)"}
         - {who: Brian, when: "2026-12-23 19:52Z", said: "the tracers look to fat (a sea battle)"}
+        - {who: film critic, when: "2026-12-26 11:50Z", said: "seen (a test clip): bullets seen from far off are pale blobs nearly as big as a bomber"}
     tags: [air-chase, air-battle, sea-battle, sea-close, map-raid]
     picture: >
       Are there bullets in flight (tracer)? If so, are they short bright streaks, clearly longer than they are wide,
@@ -948,17 +949,20 @@ rules:
     title: Defending fighters use their airfield
     words: >
       In a raid on the map the defending fighters take off from the airfield outside the city and go back to land on it.
-      They never rise out of the middle of the city or vanish over it.
+      They never rise out of the middle of the city or vanish over it. They are at full size on the
+      runway, run along it to take off and to land, and never grow out of a dot or shrink away.
     from:
       who: Brian
       when: "2026-12-26 02:27Z"
       said: "Have the defense fighters come from the airfield around the city not the city center"
       also:
         - {who: Brian, when: "2026-12-26 02:27Z", said: "And return there too"}
+        - {who: film critic, when: "2026-12-26 11:50Z", said: "seen (a test clip): the fighters swell from a dot at the runway, fly off sideways across it, and shrink to nothing over the hangars"}
     tags: [map-raid]
     picture: >
       Is a fighter low over the target taking off or landing? If so, is it at an airfield outside the houses? FAIL if a
-      fighter rises from, or comes down among, the houses of the city. CAN'T TELL if no fighter is that low.
+      fighter rises from, or comes down among, the houses of the city, or if one on the airfield is far smaller than those in the air near it or
+      crosses the runway sideways. CAN'T TELL if no fighter is that low.
     owner: map
     weight: high
     known: open
@@ -1099,6 +1103,7 @@ rules:
       said: "when the bomber hits the other bomber it should have ripped off the wing not the tail"
       also:
         - {who: Brian, when: "2026-12-25 18:15Z", said: "that german fighter should have ripped through the middle of the bomber in half ... use the physics to make it realistic"}
+        - {who: Brian, when: "2026-12-26 11:44Z", said: "the bomber hitting the other one looks great (the new collision, in a test clip): this look is right, never a fault"}
     tags: [air-battle]
     picture: >
       Are two aircraft touching, or has one just struck another? If so, is the part that is broken the part that was
@@ -1246,6 +1251,23 @@ rules:
     known: open
     known_note: "torn foam that thins with age, in place of the white strips, is in his game at sea since 25 Dec: a flat white ribbon there is new; the harbour passage wake on the map is open"
 
+  - id: wakes-end-at-the-shore
+    title: Wakes stay on the water
+    words: >
+      A wake lies on water only. It ends where the land begins and never runs on over fields, beaches or houses.
+    from:
+      who: film critic
+      when: "2026-12-26 11:50Z"
+      said: "seen (drawings of the campaign map): the wakes of two ships off Kent run on over fields and past houses"
+    tags: [map-fleet-sailing, map-fleet-rest]
+    picture: >
+      Can you see the wake of a ship near a coast? If so, does it stop at the shore? FAIL if a white or gray line of wake
+      lies over land. A river, a road or surf along the beach is not a wake. CAN'T TELL if no wake comes near land.
+    owner: map
+    weight: high
+    known: open
+    known_note: "seen in drawings of the update after 26 Dec; not looked for in his game yet"
+
   - id: ships-detailed
     title: Ships are as detailed as tanks
     words: >
@@ -1323,6 +1345,25 @@ rules:
     weight: high
     known: open
     known_note: "the taller splashes are ON since 23 Dec; the filmed columns stay off since 25 Dec because they ended in a straight edge at the waterline, the mended ones are due in the update of 26 Dec"
+
+  - id: splashes-keep-the-seas-color
+    title: Splashes are the color of the sea
+    words: >
+      The water a shell throws up is white and gray like the sea it comes from, whoever fired it. No ship's shells have a
+      color of their own.
+    from:
+      who: Brian
+      when: "2026-12-26 11:43Z"
+      said: "i don tlike the each ship has their own color (the clip of colored splashes)"
+    tags: [sea-battle, sea-close]
+    picture: >
+      Are there shell splashes on the water? If so, are they all white or gray? FAIL if any column of water is red, green,
+      blue, yellow, orange or purple. Light from fire or a low sun on a splash is no fault. CAN'T TELL if no splash can be
+      seen.
+    owner: navy
+    weight: high
+    known: "off"
+    known_note: "colored splashes (row seadye) were built for the update after 26 Dec; he said no to them on 26 Dec, so any colored splash is a fault"
 
   - id: sea-reads-real
     title: The sea looks like real sea
@@ -1512,11 +1553,12 @@ rules:
       said: "Make the waves dynamic hitting the hull"
       also:
         - {who: Brian, when: "2026-12-25 21:23Z", said: "So it just isn’t gliding"}
+        - {who: film critic, when: "2026-12-26 11:50Z", said: "seen (test pictures): bow spray as a flat clear triangle like a pane of glass, the water round a stern in a rim like a glass bowl, a bow wave like stiff white cloth"}
     tags: [sea-close]
     picture: >
       Is a ship under way near enough to see her waterline? If so, is there white, broken water along her side and at her
       bow? FAIL if the hull meets the sea in a clean straight line with no broken water at all, or if the white stands
-      beside her as a wall, a fringe of fur or flat cards. CAN'T TELL if no waterline can be made out.
+      beside her as a wall, a fringe of fur, flat cards, a clear pane of glass or stiff cloth. CAN'T TELL if no waterline can be made out.
     owner: navy
     weight: high
     known: open
@@ -1599,6 +1641,46 @@ rules:
     weight: normal
     known: open
     known_note: "only the two nearest finer ships show still figures today; living crews (his yes of 25 Dec) are due in the update of 26 Dec"
+
+  - id: men-in-the-water-float
+    title: Men in the sea are in it, not on it
+    words: >
+      A man who has gone overboard is in the water to his chest or chin and moves with it. He never stands on the sea, is
+      never cut off flat at the waist, and never appears there from nowhere.
+    from:
+      who: film critic
+      when: "2026-12-26 11:50Z"
+      said: "seen (test clips): a sailor who slides into the sea snaps upright and stands on the water; another floats waist-high, cut off flat"
+      also:
+        - {who: Brian, when: "2026-12-25 02:50Z", said: "Should they be jumping off if going down?"}
+    tags: [sea-close]
+    picture: >
+      Are there men in the sea near enough to make out head and shoulders? If so, are they in the water to the chest or
+      deeper? FAIL if one stands or sits on top of the water, or ends in a flat cut above it. A man on a raft or a float is
+      no fault. CAN'T TELL if no man in the water can be made out.
+    owner: navy
+    weight: high
+    known: open
+    known_note: "seen in clips of the update after 26 Dec"
+
+  - id: guns-stand-on-something
+    title: Every gun stands on a deck or a platform
+    words: >
+      Each gun on a ship has a deck, a platform or an opening in the armor under it. None sticks out of her bare side or
+      hangs in the air.
+    from:
+      who: film critic
+      when: "2026-12-26 11:50Z"
+      said: "seen (a test picture): at least four light guns stick out of a ship's smooth side, half sunk in the steel between the portholes"
+    tags: [sea-close]
+    picture: >
+      Is a ship near enough to see her light guns? If so, does each stand on a deck, a platform or in an opening made for
+      it? FAIL if a gun or its stand grows out of the plain side of the ship or floats free. CAN'T TELL if no light gun can
+      be made out.
+    owner: navy
+    weight: high
+    known: open
+    known_note: "seen in a picture of the update after 26 Dec; not looked for in his game yet"
 
   - id: light-matches-hour
     title: Night battles are dark
@@ -3499,6 +3581,7 @@ rules:
       when: "2026-12-25 17:50Z"
       said: "seen (the Mac's stills): 'Aircraft 1 of 9' beside '22 aircraft' for one squadron; bars beside MEN LOST filled for what is left; 'has gone to ground' beside a card that says ADVANCING; HELD under the clock beside A NARROW DEFEAT"
       also:
+        - {who: film critic, when: "2026-12-26 11:50Z", said: "seen (drawings): one air division with 159 aircraft on its label in the sky and 223 on its card; AHEAD SO FAR under THE FIGHT IS OVER"}
         - {who: Brian, when: "2026-11-22 04:14Z", said: "I want it to reflect the actual number of units each side is bringing to the fight"}
     tags: [ui, air-battle, air-chase, land-deploy, land-advance, air-after-card, land-after-card, sea-after-card]
     picture: >
