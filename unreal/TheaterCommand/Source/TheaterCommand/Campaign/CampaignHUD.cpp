@@ -21683,6 +21683,13 @@ namespace
 				const bool bBeside = ButtonsBeside(Section);
 				for (const FPageRow& Entry : Section.Rows)
 				{
+					// (26 December 2026) A row that is only its buttons, SHOW ALL 26 or ABOUT THIS PAGE, stands without a card of its own:
+					// a wide gray bar with nothing in it but one button at its far end looked as if its words were missing.
+					if (Entry.Title.IsEmpty() && Entry.Lines.IsEmpty() && Entry.Alarm.IsEmpty() && Entry.Tag.IsEmpty() && Entry.Picture.IsEmpty() && Entry.Meter < 0.0f && Entry.Buttons.Num() > 0)
+					{
+						PageBody->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 8.0f)[PageButtons(Entry.Buttons)];
+						continue;
+					}
 					TSharedRef<SVerticalBox> Words = SNew(SVerticalBox)
 						+ SVerticalBox::Slot().AutoHeight()
 						[
