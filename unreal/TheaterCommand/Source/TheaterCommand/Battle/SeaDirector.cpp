@@ -50,6 +50,8 @@ namespace SeaDirector
 		bool GoingDown(Kind What) { return What == Kind::Sinking || What == Kind::LastOf || What == Kind::Blast; }
 		/** From so far off that whatever lies between hides her. */
 		bool LongGlass(Kind What) { return What == Kind::Shoulder || What == Kind::Bracket; }
+		/** The camera stands on her, at her bridge. */
+		bool Carried(Kind What) { return What == Kind::Bridge || What == Kind::Watch; }
 		/** Shots among her men. */
 		bool OnDeck(Kind What) { return What == Kind::GunCrew || What == Kind::OverSide || What == Kind::Drench; }
 
@@ -69,6 +71,24 @@ namespace SeaDirector
 		constexpr int Sure = 3;
 		/** How long a camera under a bow waits in all for the sea that throws one, seconds. */
 		constexpr double HoldsOn = 6.2;
+		/** How a film begins: which way the sweep along his flagship goes, and what the quiet shows after it (of his own ships, or of
+		 * the enemy's). The last of it tells once more who is where: by then the first gun is near. */
+		struct Opening
+		{
+			int Way = 0;
+			std::array<std::pair<Kind, bool>, 3> Then;
+		};
+		constexpr int SweepWays = 4;
+		constexpr std::array<Opening, 8> Openings{ {
+			{ 0, { { { Kind::Bow, true }, { Kind::Column, true }, { Kind::Rise, true } } } },
+			{ 1, { { { Kind::Column, false }, { Kind::Watch, true }, { Kind::Rise, true } } } },
+			{ 2, { { { Kind::Bow, true }, { Kind::Column, false }, { Kind::Watch, true } } } },
+			{ 3, { { { Kind::Column, true }, { Kind::Watch, true }, { Kind::Rise, true } } } },
+			{ 0, { { { Kind::Column, false }, { Kind::Watch, true }, { Kind::Bow, true } } } },
+			{ 1, { { { Kind::Watch, true }, { Kind::Column, true }, { Kind::Rise, true } } } },
+			{ 2, { { { Kind::Watch, true }, { Kind::Column, true }, { Kind::Bow, true } } } },
+			{ 3, { { { Kind::Column, false }, { Kind::Bow, true }, { Kind::Rise, true } } } },
+		} };
 		/** Battle seconds after a shell goes in beside a ship in which a cut to her deck still sees its column go up. */
 		constexpr double Rising = 0.35;
 
@@ -103,6 +123,7 @@ namespace SeaDirector
 		case Kind::Strike: return "strike";
 		case Kind::Bow: return "under her bow";
 		case Kind::Bridge: return "from her bridge";
+		case Kind::Watch: return "on the watch";
 		case Kind::LowSide: return "low broadside";
 		case Kind::NearMiss: return "near miss";
 		case Kind::GunCrew: return "at a gun";
@@ -648,10 +669,27 @@ namespace SeaDirector
 		return true;
 	}
 
+	void Director::Open(const Seen& In)
+	{
+		// (by what the battle is, so that one played again opens as it did; and never the way the one before it did)
+		uint64_t Is = 14695981039346656037ull;
+		const auto Mix_ = [&Is](double Of) { Is = (Is ^ static_cast<uint64_t>(std::llround(Of))) * 1099511628211ull; };
+		for (const ShipOut& Ship : In.Show->Ships())
+			for (const double Of : { static_cast<double>(Ship.Key), Ship.At.X, Ship.At.Y, Ship.Long }) Mix_(Of);
+		Mix_(10.0 * SunFrom);
+		static int Before = -1;
+		const int N = static_cast<int>(Openings.size());
+		Opens = static_cast<int>((Is >> 24) % static_cast<uint64_t>(N));
+		while (Before >= 0 && Openings[static_cast<size_t>(Opens)].Way == Openings[static_cast<size_t>(Before)].Way) Opens = (Opens + 1) % N;
+		Before = Opens;
+	}
+
 	void Director::Idles(const Seen& In, double Since, std::vector<Beat>& Out) const
 	{
 		// When nothing is about to happen, the ships themselves.
 		const std::vector<ShipOut>& Ships = In.Show->Ships();
+		// (in the quiet before the first gun, what this film's opening has next)
+		const std::pair<Kind, bool>* Next = Opens >= 0 && !bFought && !Portraits.empty() && Portraits.size() <= Openings[0].Then.size() ? &Openings[static_cast<size_t>(Opens)].Then[Portraits.size() - 1] : nullptr;
 		for (const ShipOut& Ship : Ships)
 		{
 			if (!Ship.bShown || Ship.Doing != Fate::Line) continue;
@@ -669,16 +707,25 @@ namespace SeaDirector
 					const double D = std::hypot(Foe.At.X - Ship.At.X, Foe.At.Y - Ship.At.Y);
 					if (D < Nearest) { Nearest = D; B.With = Foe.Key; }
 				}
+				if (Next && Next->first == What && Next->second == (Ship.Side == In.MySide)) B.Worth += 60.0;
 				Out.push_back(B);
 			};
 			Idle(Kind::Alongside, 14.0);
+			if (Next && Next->first == Kind::Watch && Capital(Ship)) Idle(Kind::Watch, 20.0);
 			if (Ship.Slot == 0) Idle(Kind::Column, bGrand ? 20.0 : 13.0);
 			if (Ship.Speed * std::max(In.Pace, 0.5) > 5.0) Idle(bGrand ? Kind::Bow : Kind::Passing, bGrand ? 26.0 : 12.0);
 			// (the film opens on his flagship, or the greatest ship he has)
 			if (bEpic && Shown.empty() && Ship.Side == In.MySide && In.Pace < 2.5)
 			{
-				Idle(Kind::Sweep, 90.0);
-				Out.back().Worth += (Ship.LineAt == 0 ? 6.0 : 0.0) + (Ship.Slot == 0 ? 3.0 : 0.0);
+				// (this film's own way first, and another where there is no room for that one or she is black from there: the one that
+				// comes up from astern looks into the sun when it is ahead of her)
+				const double H = Ship.Heading * Rad, IntoSun = std::min(BrightFrom(H, H + Pi), 0.0);
+				for (int By = 0; By < SweepWays; ++By)
+				{
+					Idle(Kind::Sweep, 90.0);
+					Out.back().Worth += (Ship.LineAt == 0 ? 6.0 : 0.0) + (Ship.Slot == 0 ? 3.0 : 0.0) - 0.3 * By + (Opens >= 0 && By == Openings[static_cast<size_t>(Opens)].Way ? 2.0 : 0.0) + (By == 0 ? 4.0 * IntoSun : 0.0);
+					Out.back().Act = By;
+				}
 			}
 			// (the whole of it again before anyone has lost his way)
 			if (Ship.Side == In.MySide && Capital(Ship)) Idle(Kind::Rise, std::min(8.0 + 0.55 * Since, 38.0));
@@ -690,7 +737,7 @@ namespace SeaDirector
 	void Director::Lay(const Take& Of, double U, const Vec& Ship, double Heading, const Vec& Other, Vec& Eye, Vec& At)
 	{
 		const double Bear = Of.Bear + Of.Swing * U, Off = Mix(Of.Off0, Of.Off1, U);
-		if (Of.What == Kind::Bridge)
+		if (Carried(Of.What))
 		{
 			// (she carries it: a place on her, and a way off her bow)
 			const double S = std::sin(Heading), C = std::cos(Heading), Down = Of.Down * Rad;
@@ -703,6 +750,16 @@ namespace SeaDirector
 			// (past her side at the height of her rail and up as he comes abreast of her masts, slower and slower; it looks along her
 			// first, and in the end over her guns the way the enemy is)
 			U = std::clamp(U, 0.0, 1.0);
+			if (Of.Way != 0)
+			{
+				// (she comes on, and he rises by her bow until the ships astern of her are over her masts; or down from under the clouds
+				// to the sea beside her, she in the picture all the way; or along her side from her quarter to her bow, her steel close by)
+				const double Run = Of.Way == 3 ? Mix(U, Soft(U), 0.6) : 1.0 - std::pow(1.0 - U, 1.5), Lifts = Of.Way == 1 ? Soft((U - 0.3) / 0.7) : Of.Way == 2 ? 1.0 - std::pow(1.0 - U, 2.0) : U;
+				const double S = std::sin(Heading), C = std::cos(Heading), Fore = Mix(Of.Fore0, Of.Fore1, Run), Beside = Mix(Of.Beside0, Of.Beside1, Soft(U)), Look = Mix(Of.Ahead, Of.Ahead1, Run);
+				Eye = Vec{ Ship.X + S * Fore + C * Beside, Ship.Y + C * Fore - S * Beside, Mix(Of.Up0, Of.Up1, Lifts) };
+				At = Vec{ Ship.X + S * Look, Ship.Y + C * Look, Mix(Of.LookUp0, Of.LookUp1, U) };
+				return;
+			}
 			const double Run = 1.0 - std::pow(1.0 - U, 1.8);
 			const double S = std::sin(Heading), C = std::cos(Heading), Fore = Mix(Of.Fore0, Of.Fore1, Run), Beside = Mix(Of.Beside0, Of.Beside1, Soft((U - 0.35) / 0.65)), Up = Mix(Of.Up0, Of.Up1, Soft((U - 0.12) / 0.88));
 			Eye = Vec{ Ship.X + S * Fore + C * Beside, Ship.Y + C * Fore - S * Beside, Up };
@@ -806,7 +863,7 @@ namespace SeaDirector
 				Out.LookUp0 = Out.LookUp1 = 0.45 * High + 0.013 * Out.Off0;
 				// (she need not stand in the middle: looked past her at the others, if that shows more of them; and as long a lens
 				// as still holds them, which draws the line together and lets it fill the picture)
-				double Shows = -9.0, Past = 0.0, Lens = 15.5;
+				double Shows = -9.0, Hers = 0.0, Past = 0.0, Lens = 15.5;
 				for (const double Wide : { 15.5, 13.0, 11.0 })
 				{
 					Out.Lens0 = Wide;
@@ -814,14 +871,17 @@ namespace SeaDirector
 					for (const double Ahead : { 0.0, 0.9, -0.9, 1.8, -1.8 })
 					{
 						Out.Ahead = Ahead * Long;
-						if (const double Has = Line(In, Out, Ship) - 0.1 * std::fabs(Ahead) - 0.09 * (Wide - 11.0); Has > Shows)
+						const double Of = Line(In, Out, Ship);
+						if (const double Has = Of - 0.1 * std::fabs(Ahead) - 0.09 * (Wide - 11.0); Has > Shows)
 						{
 							Shows = Has;
+							Hers = Of;
 							Past = Out.Ahead;
 							Lens = Wide;
 						}
 					}
 				}
+				if (Hers < 1.05) return 0.0;
 				Out.Lens0 = Lens;
 				Out.Lens1 = 0.94 * Lens;
 				Out.Ahead = Past;
@@ -893,15 +953,18 @@ namespace SeaDirector
 			break;
 		}
 		case Kind::Bridge:
+		case Kind::Watch:
 		{
 			// (beside her bridge on the side her guns do not fire over, clear of her steel: forecastle, turrets, the men on
 			// deck and the fire beyond them. Weighed the same whichever way round it is asked for: there is one such place)
-			const double Aim = Turned(Enemy - H), Side = Aim > 0.0 ? 1.0 : -1.0, Off = std::fabs(Aim);
-			if (Off < 16.0 * Rad || Off > 126.0 * Rad) return 0.0;
+			// (before the first gun, with the enemy ahead, on the side the sun is on)
+			const bool bWatch = From.What == Kind::Watch;
+			const double Aim = Turned(Enemy - H), Off = std::fabs(Aim), Side = (bWatch && Off < 40.0 * Rad ? Bright(H - 0.6 * Pi) > Bright(H + 0.6 * Pi) : Aim > 0.0) ? 1.0 : -1.0;
+			if ((Off < 16.0 * Rad && !bWatch) || Off > 126.0 * Rad) return 0.0;
 			// (the steel beside him is a third of the picture: a black wall where the sun is on her other side, or ahead of her)
 			if (bSun && SunUp > 6.0 && Bright(H - Side * 0.6 * Pi) < -0.5) return 0.0;
 			const bool bBig = Ship.Class == "bb", bSmall = Ship.Class != "bb" && Ship.Class != "ca";
-			Out.For = 6.5;
+			Out.For = bWatch ? 6.0 : 6.5;
 			Out.After = 3.6;
 			Out.Ahead = (bSmall ? 0.17 : 0.11) * Long;
 			// (behind both her forward turrets, a tenth of her length: on some, Yamato, Iowa and Arizona among them, they stand so far aft
@@ -1154,6 +1217,12 @@ namespace SeaDirector
 				if (Past < 0.80) break;
 			}
 			Good -= 3.0 * std::max(Past - 0.85, 0.0);
+			// (nor over that of her which is under already: when little of her is left he would lie on her deck)
+			for (const double K : { 0.0, 1.0 })
+			{
+				const double Dx = Out.StillX - Ship.At.X - std::sin(H) * Goes(K), Dy = Out.StillY - Ship.At.Y - std::cos(H) * Goes(K);
+				if (std::hypot(std::max(std::fabs(Dx * std::sin(H) + Dy * std::cos(H)) - 0.5 * Long, 0.0), std::max(std::fabs(Dx * std::cos(H) - Dy * std::sin(H)) - 0.5 * Ship.Beam, 0.0)) < 12.0) return 0.0;
+			}
 			Out.Off0 = Out.Off1 = Off;
 			auto Over = [&](double Up, double Lens) { return Up + 0.34 * std::tan(0.5 * Lens * Rad) / std::max(In.Aspect, 1.0) * Off; };
 			Out.LookUp0 = Over(Out.Up0, Out.Lens0);
@@ -1173,6 +1242,47 @@ namespace SeaDirector
 			Out.Least = 10.0;
 			Out.Most = 14.0;
 			Out.High = High;
+			Out.Way = From.Act;
+			Out.Off0 = Out.Off1 = 1.5 * Long;
+			if (Out.Way != 0)
+			{
+				// (on the side the sun is on, or ahead of her with the sun on her bow; with neither there is nothing to see from so near)
+				const double Side = Bright(H + 0.5 * Pi) >= Bright(H - 0.5 * Pi) ? 1.0 : -1.0;
+				if (Out.Way == 2)
+				{
+					// (the whole of his fleet on the sea first, and in the end the whole of her; from astern or from ahead, so that it ends
+					// where the sun is on her)
+					const double On = Bright(H + Side * 60.0 * Rad) >= Bright(H + Side * 120.0 * Rad) ? 1.0 : -1.0;
+					Out.Fore0 = -On * 2.4 * Long;
+					Out.Fore1 = On * 0.40 * Long;
+					Out.Beside0 = Side * 1.2 * Long;
+					Out.Beside1 = Side * (0.5 * Ship.Beam + 0.86 * Long);
+					Out.Up0 = std::min(210.0, 0.6 * In.Ceiling);
+					Out.Up1 = 9.0;
+					Out.Ahead = 0.0;
+					Out.Ahead1 = On * 0.07 * Long;
+					Out.LookUp0 = 0.0;
+					Out.LookUp1 = 0.45 * High;
+					Out.Lens0 = 56.0;
+					Out.Lens1 = 52.0;
+					return 1.0;
+				}
+				const bool bOn = Out.Way == 1;
+				if (bSun && SunUp > 6.0 && Bright(H + Side * 0.5 * Pi) < 0.3 && !(bOn && Bright(H + Side * 25.0 * Rad) > 0.0)) return 0.0;
+				Out.Fore0 = (bOn ? 1.75 : -0.95) * Long;
+				Out.Fore1 = (bOn ? 0.56 : 0.78) * Long;
+				Out.Beside0 = Side * (0.5 * Ship.Beam + (bOn ? 0.20 : 0.14) * Long);
+				Out.Beside1 = Side * (0.5 * Ship.Beam + (bOn ? 0.09 * Long + 8.0 : 0.20 * Long));
+				Out.Up0 = bOn ? 5.0 : 8.0;
+				Out.Up1 = bOn ? 0.75 * High + 6.0 : 5.0;
+				Out.Ahead = (bOn ? 0.25 : -0.12) * Long;
+				Out.Ahead1 = (bOn ? -0.20 : 0.18) * Long;
+				Out.LookUp0 = (bOn ? 0.45 : 0.30) * High;
+				Out.LookUp1 = (bOn ? 0.35 : 0.40) * High;
+				Out.Lens0 = bOn ? 48.0 : 58.0;
+				Out.Lens1 = bOn ? 54.0 : 52.0;
+				return 1.0;
+			}
 			// (up the side the enemy is not on, and it comes to rest there abreast of her bridge: over her forecastle and her turrets
 			// toward him)
 			const double Aim = std::clamp(std::fabs(Turned(Enemy - H)), 24.0 * Rad, 72.0 * Rad), Past = 0.42 * Long;
@@ -1184,7 +1294,6 @@ namespace SeaDirector
 			Out.Up1 = 0.6 * High + 6.0;
 			Out.Ahead = 0.14 * Long;
 			Out.Ends = Hand * Aim;
-			Out.Off0 = Out.Off1 = 1.5 * Long;
 			Out.Lens0 = 58.0;
 			Out.Lens1 = 50.0;
 			return 1.0;
@@ -1269,6 +1378,16 @@ namespace SeaDirector
 			const double Hidden = Smothered(In, Out, Ship);
 			if (Hidden > (GoingDown(From.What) ? 0.8 : From.What == Kind::Struck ? 0.65 : 0.5)) return 0.0;
 			Good -= (GoingDown(From.What) ? 1.0 : 2.0) * Hidden;
+			// (but smoke is not a wall of flames on the water before her, from the oil she lost on her way)
+			if (bEpic && (From.What == Kind::LastOf || From.What == Kind::Sinking))
+				for (const double U : { 0.0, 0.5, 1.0 })
+				{
+					const double On = Ship.Speed * U * Out.For * Pace * (From.What == Kind::LastOf ? 0.6 : 1.0);
+					const Vec Here{ Ship.At.X + std::sin(H) * On, Ship.At.Y + std::cos(H) * On, 0.0 };
+					Vec Eye, At;
+					Lay(Out, U, Here, H, Here, Eye, At);
+					Good -= Smoke.Flames(Clock, Eye, Here) ? 0.8 : 0.0;
+				}
 		}
 		return Good;
 	}
@@ -1305,7 +1424,7 @@ namespace SeaDirector
 		{
 			const Vec Here = Place(HazeAt[I], Eye, At);
 			double Sum = 0.0;
-			if (Of.What == Kind::Bridge)
+			if (Carried(Of.What))
 			{
 				// (what he looks out over: her forward guns, her stem, and the sea to either side of them)
 				const Vec Out_{ At.X - Eye.X, At.Y - Eye.Y, 0.0 };
@@ -1373,6 +1492,7 @@ namespace SeaDirector
 		struct Stand
 		{
 			double Far = 0.0, From = 0.0, To = 0.0, Worth = 0.0;
+			bool bHers = false;
 		};
 		std::vector<Stand> Ones;
 		for (const ShipOut& One : In.Show->Ships())
@@ -1384,10 +1504,11 @@ namespace SeaDirector
 			if (std::min(FarA, FarB) < 60.0 || Far > 14000.0) continue;
 			const double A = ((Dx + Hx) * R.X + (Dy + Hy) * R.Y) / (FarA * Wide), B = ((Dx - Hx) * R.X + (Dy - Hy) * R.Y) / (FarB * Wide);
 			const bool bBig = One.Class == "bb" || One.Class == "cv" || One.Class == "ca" || One.Class == "cl";
-			Ones.push_back({ Far, std::min(A, B), std::max(A, B), One.Side == In.MySide ? bBig ? 0.6 : 0.24 : 0.12 });
+			Ones.push_back({ Far, std::min(A, B), std::max(A, B), One.Side == Ship.Side ? bBig ? 0.6 : 0.24 : 0.12, One.Side == Ship.Side });
 		}
 		std::sort(Ones.begin(), Ones.end(), [](const Stand& L, const Stand& M) { return L.Far < M.Far; });
-		double Good = 0.0;
+		// (it is her line: the other fleet, small along the horizon behind it, counts for no more than a small ship or two of hers)
+		double Good = 0.0, Others = 0.0;
 		for (size_t K = 0; K < Ones.size(); ++K)
 		{
 			const Stand& One = Ones[K];
@@ -1402,9 +1523,9 @@ namespace SeaDirector
 			// (what the nearer ones leave of her)
 			double Hid = 0.0;
 			for (size_t J = 0; J < K; ++J) Hid = std::max(Hid, std::min(One.To, Ones[J].To) - std::max(One.From, Ones[J].From));
-			Good += One.Worth * std::clamp(1.0 - 1.2 * Hid / std::max(Broad, 1.0e-6), 0.0, 1.0) * std::min(1.0, Broad / 0.04);
+			(One.bHers ? Good : Others) += One.Worth * std::clamp(1.0 - 1.2 * Hid / std::max(Broad, 1.0e-6), 0.0, 1.0) * std::min(1.0, Broad / 0.04);
 		}
-		return std::min(Good, 4.5);
+		return std::min(Good + std::min(Others, 0.36), 4.5);
 	}
 
 	int Director::Clears(const Seen& In, const Take& Of, const ShipOut& Ship) const
@@ -1430,8 +1551,8 @@ namespace SeaDirector
 					const double Dx = X - Mx, Dy = Y - My;
 					return std::hypot(std::max(std::fabs(Dx * M.S + Dy * M.C) - M.Half, 0.0), std::max(std::fabs(Dx * M.C - Dy * M.S) - M.Side, 0.0));
 				};
-				if (Clear(Eye.X, Eye.Y) < (M.Key != Ship.Key ? 60.0 : Of.What == Kind::Bridge ? 3.0 : 14.0) && Eye.Z < M.High + 12.0) return 0;
-				if (M.Key == Ship.Key || Of.What == Kind::Bridge) continue;
+				if (Clear(Eye.X, Eye.Y) < (M.Key != Ship.Key ? 60.0 : Carried(Of.What) ? 3.0 : 14.0) && Eye.Z < M.High + 12.0) return 0;
+				if (M.Key == Ship.Key || Carried(Of.What)) continue;
 				const double Far = std::hypot(At.X - Eye.X, At.Y - Eye.Y), Hers = std::min(0.5 * Long, 0.45 * Far);
 				if (LongGlass(Of.What))
 				{
@@ -1591,7 +1712,7 @@ namespace SeaDirector
 					if (From.What != Kind::Shoulder && From.What != Kind::Bracket && From.What != Kind::Column)
 						std::erase_if(Hazes[I], [Ship](const SeaVeils::Puff& P) { return std::hypot(P.At.X - Ship->At.X, P.At.Y - Ship->At.Y) > 900.0 + P.Reach; });
 				}
-			const int Ways = From.What == Kind::Column ? 48 : From.What == Kind::Bridge || From.What == Kind::Sweep ? 1 : 20;
+			const int Ways = From.What == Kind::Column ? 48 : Carried(From.What) || From.What == Kind::Sweep ? 1 : 20;
 			std::vector<std::pair<double, Take>> Tries(static_cast<size_t>(Ways));
 			for (int I = 0; I < Ways; ++I)
 			{
@@ -1782,10 +1903,10 @@ namespace SeaDirector
 			if (Other) OtherAt = Vec{ Other->At.X, Other->At.Y, 0.0 };
 			else if (bCut) OtherAt = Anchor;
 			// (aboard her it is hers at once: a man on her bridge turns as she does)
-			if (Now.What == Kind::Bridge && Ship) Course = Ship->Heading * Rad;
+			if (Carried(Now.What) && Ship) Course = Ship->Heading * Rad;
 			Lay(Now, U, Anchor, Course, OtherAt, Out.Eye, Out.Look);
 		}
-		if (Now.What == Kind::Bridge)
+		if (Carried(Now.What))
 		{
 			if (Ship) Ride(*Ship, Out);
 		}
@@ -1821,8 +1942,13 @@ namespace SeaDirector
 			return Now.What == Kind::GunCrew ? Ship->Doing != Fate::Line || Into > 0.1 : Lies.Point(Now.Rail.At).Z < 0.8 || Lies.Up.Z < Stood;
 		}
 		const double Off = SeaLiveEye::NearestHull(In, Last.Eye.X, Last.Eye.Y, &Key);
-		if (const ShipOut* Close = Afloat(In, Key); Close && Off < 9.0 && Last.Eye.Z < Mast(LongOf(In, *Close)) + 6.0 && !(Now.What == Kind::Bridge && Key == Now.On)) return true;
-		if (Now.What == Kind::Bridge) return !Ship || Ship->Doing == Fate::Sinking;
+		if (const ShipOut* Close = Afloat(In, Key); Close && Off < 9.0 && Last.Eye.Z < Mast(LongOf(In, *Close)) + 6.0 && !(Carried(Now.What) && Key == Now.On)) return true;
+		// (in a battle that runs fast another ship is upon the camera in a moment, and would throw it up over her deck: it leaves
+		// first. One that comes up slowly lifts it gently)
+		const double Closes = Now.T > 1.5 * Dt ? (NearWas - Off) / std::max(Dt, 1e-3) : 0.0;
+		NearWas = Off;
+		if (Low(Now.What) && Key != Now.On && Off < 42.0 && Closes > 40.0 && Afloat(In, Key)) return true;
+		if (Carried(Now.What)) return !Ship || Ship->Doing == Fate::Sinking;
 		// (a ship that stops throws no sea aside)
 		if (Now.What == Kind::Plunge && Now.Past <= 0.0 && Ship && Ship->Doing != Fate::Line) return true;
 		if (!Ship || Now.Rides >= 0) return false;
@@ -1909,14 +2035,16 @@ namespace SeaDirector
 		if (const ShipOut* Hers = bGrand && bRolling && Fires(Now.What) && BattleT < Now.Due - 0.05 ? Afloat(In, Now.On) : nullptr; Hers && (Hers->NextSalvo < 0.0 || Hers->NextSalvo > Now.Due + 1.5 * Pace)) Now.bOff = true;
 		const bool bMomentToCome = bRolling && Timed(Now.What) && Now.Past <= 0.0 && !Now.bOff && (Now.Due - BattleT) / Pace < 3.0;
 		const bool bInIt = bRolling && Timed(Now.What) && Now.Past > 0.0 && Now.Past < Now.After && !Now.bOff;
-		const bool bDone = !bRolling || bLost || Now.T >= Now.Most || (Now.T >= Now.Least && (Timed(Now.What) ? Now.Past >= Now.After || (!bMomentToCome && !bInIt) : Now.T >= Now.For || Silent > Pause));
+		// (a ship that will not fire after all is shown no longer than the eye needs)
+		const double Least = Now.bOff ? std::min(Now.Least, 2.9) : Now.Least;
+		const bool bDone = !bRolling || bLost || Now.T >= Now.Most || (Now.T >= Least && (Timed(Now.What) ? Now.Past >= Now.After || (!bMomentToCome && !bInIt) : Now.T >= Now.For || Silent > Pause));
 		// (a ship blows up: from whatever it shows it cuts to that, but not from a picture that has only just opened, and where she
 		// is the one it shows the flash itself is seen first)
 		const bool bGoesUp = bEpic && bRolling && Now.What != Kind::Blast && Now.T > 1.2
 			&& std::any_of(Beats.begin(), Beats.end(), [this, BattleT, Pace](const Beat& B) { return B.What == Kind::Blast && BattleT >= B.Due && BattleT <= B.Due + StandsFor(Pace) && (B.On != Now.On || BattleT - B.Due > 0.9 * Pace); });
 		// (a shell goes in close beside a ship: the cut is to her deck now, or its column stands before it is seen)
 		const bool bSoaks = !bDone && !bGoesUp && bDrench && Men && !Wets.empty() && Film - DrenchAt > BetweenDrenches && In.Pace <= 1.5 && Gives();
-		if (!bDone && !bGoesUp && !bSoaks && Now.T < Now.Least) return Last = Picture(In, Dt);
+		if (!bDone && !bGoesUp && !bSoaks && Now.T < Least) return Last = Picture(In, Dt);
 
 		Marks.clear();
 		for (const ShipOut& Ship : In.Show->Ships())
@@ -1926,6 +2054,7 @@ namespace SeaDirector
 			Marks.push_back({ Ship.Key, Ship.At.X, Ship.At.Y, V * S, V * C, S, C, 0.5 * Long, 0.5 * Ship.Beam, Mast(Long) });
 		}
 		std::vector<Beat> All;
+		if (bEpic && Opens < 0 && Portraits.empty() && !bFought) Open(In);
 		Look(In, BattleT, All);
 		double Soon = 1e9, SoonBig = 1e9;
 		std::vector<std::pair<double, size_t>> Ripe;
@@ -1989,6 +2118,20 @@ namespace SeaDirector
 				if (All[I].What == Kind::Drench && Begin(In, All[I])) return Last = Picture(In, Dt);
 			if (Now.T < Now.Least) return Last = Picture(In, Dt);
 		}
+		// (she goes down, and has been seen long enough from a way off: now to the men who leave her, while enough of them are still
+		// to go for a picture of it)
+		if (Men && !bDone && !bGoesUp && Now.What == Kind::Sinking && Film - SoughtRail > 0.5)
+			for (const auto& [Score, I] : Ripe)
+				if (All[I].What == Kind::OverSide && All[I].On == Now.On)
+				{
+					SoughtRail = Film;
+					In.Show->Leavers(Leaving);
+					const auto Hers = std::find_if(Leaving.begin(), Leaving.end(), [this](const SeaShow::Show::Leaver& L) { return L.Ship == Now.On; });
+					const double Secs = Hers == Leaving.end() ? 0.0 : (Hers->End - BattleT) / Pace;
+					if (Secs > 4.0 && Hers->Men - Hers->Out > 1.5 * std::min(Secs, 6.5) && Begin(In, All[I])) return Last = Picture(In, Dt);
+				}
+		// (nothing better to be had now than a ship on her way; men who go over a rail are there now, and soon are not)
+		const bool bIdle = Ripe.empty() || (All[Ripe.front().second].Due < 0.0 && All[Ripe.front().second].What != Kind::OverSide);
 		if (!bDone)
 		{
 			// (cut away from a shot that has stood its time only for something clearly bigger, and never from its own moment)
@@ -1997,7 +2140,7 @@ namespace SeaDirector
 			const bool bHerLast = bEpic && !Ripe.empty() && Now.What == Kind::Sinking && Now.T >= Now.Least && All[Ripe.front().second].What == Kind::LastOf && All[Ripe.front().second].On == Now.On;
 			if (Ripe.empty() || All[Ripe.front().second].Due < 0.0 || (!bHerLast && Ripe.front().first < (bBusy ? 1.6 : 1.2) * Now.Worth + 8.0)) return Last = Picture(In, Dt);
 		}
-		else if (bRolling && !bLost && Now.T < Now.Most && (SoonBig < (Now.bOff && Fires(Now.What) ? 1.6 : 2.6) || (Soon < 2.2 && Silent <= Pause && (Ripe.empty() || All[Ripe.front().second].Due < 0.0))))
+		else if (bRolling && !bLost && Now.T < Now.Most && (SoonBig < (Now.bOff && Fires(Now.What) ? 1.6 : 2.6) || (Soon < (Now.bOff && Fires(Now.What) ? 1.2 : 2.2) && Silent <= Pause && bIdle)))
 		{
 			return Last = Picture(In, Dt); // (something is about to happen: it waits for it)
 		}

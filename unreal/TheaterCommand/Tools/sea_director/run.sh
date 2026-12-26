@@ -45,4 +45,8 @@ BATTLES=("0 0 att 7 UK GER 1" "2 1 att 3 USA JAP 1" "1 2 def 5 UK ITA 2" "4 0 at
 WATER=("0 0 att 7 UK GER 1" "2 1 att 3 USA JAP 1" "1 2 def 5 UK ITA 1" "4 0 att 11 JAP USA 1" "6 3 def 14 GER UK 1" "5 2 att 21 USA JAP 1" "0 3 def 33 UK GER 1" "5 2 att 4 USA JAP 1")
 CREWS=("1 2 def 5 UK ITA 1" "1 2 def 9 UK ITA 1" "5 2 att 21 USA JAP 1" "5 2 att 4 USA JAP 1" "6 3 def 14 GER UK 1" "0 0 att 7 UK GER 1")
 printf '%s\n' "${BATTLES[@]}" "${BATTLES[@]/%/ grand}" "0 0 att 7 UK GER 1 grand skip" "${CREWS[@]/%/ grand crew}" "${CREWS[@]/%/ grand guns}" "${BATTLES[@]/%/ grand epic}" "${CREWS[@]/%/ grand all}" "${WATER[@]/%/ grand every}" "${WATER[@]/%/ grand rides}" "2 1 att 3 USA JAP 1 grand wet" | xargs -P4 -I{} bash -c 'film {}' || { echo "sea_director: FAILED"; exit 1; }
+# (and no film like the one before it: all four ways of the first sweep, and among the openings of eight battles five that differ)
+OPENS="$(cat "$OUT"/*-grand-epic.txt | grep "the opening: way")"
+WAYS="$(cat "$OUT"/*-grand-epic.txt "$OUT"/*-grand-rides.txt | grep -o "the opening: way [0-3]" | sort -u | wc -l)"
+if [ "$WAYS" -lt 4 ] || [ "$(sort -u <<< "$OPENS" | wc -l)" -lt 5 ]; then echo "FAILED the films begin alike:"; echo "$OPENS"; exit 1; fi
 echo "sea_director: all passed"
