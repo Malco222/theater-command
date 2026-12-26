@@ -29,7 +29,10 @@ thread), never under 2 m; no jolt over 900 degrees a second squared; nothing see
 
 The camera goes behind a torpedo or an aircraft only while there is a run left to go with and no ship lies in its way: begun all
 but there, or as the torpedo left its own ship's side, the picture was given up in the frame it opened, four times in a tenth of a
-second in one battle. A ship that is hit is seen from her sunlit side before all else. And where a sinking ship swings across the
+second in one battle. A ship is seen from her sunlit side wherever her picture allows it (`Sunny`, beside `Lit`, which
+only keeps the camera out of the sun's own quarter: with that alone her dark side filled 45 seconds of 100 of the shots at one ship,
+and under fire it is under 10 now). A ship that blows up is not given up for another that steams between: her fire stands high over
+any. And where a sinking ship swings across the
 wind, so that her oil burns on the camera's side of her, the picture ends.
 
 Six of the scene's fourteen columns of water are kept for what falls within 900 m of a camera that waits beside a ship under
@@ -55,7 +58,7 @@ rolls with her and the men stand still in the picture while the sea tilts.
 
 | Shot | Where the camera is | When |
 |---|---|---|
-| At a gun | 5 to 8 m off the side of a light gun, a little over the men's heads: the crew from the chest up and the gun out to its muzzle, their faces rather than their backs, the sun on them where it can be | While that gun fires at aircraft: a fresh burst first, and away again as soon as it falls silent |
+| At a gun | 5 to 8 m off the side of a light gun, a little over the men's heads: the crew from the chest up and the gun out to its muzzle, their faces rather than their backs, the sun on them where it can be | While that gun fires at aircraft: a fresh burst first. It stays through the crew's rests between bursts, up to two seconds, and goes when the gun has been silent for longer (left after 0.6 seconds, two shots in five went just before the next burst) |
 | Over her side | 9 to 13 m off the high rail where her men come together, looking along it at them, the sea beyond where it can be | While men go over that rail from a ship going down |
 
 `SeaDirector` chooses the moment, `Battle/SeaAboard` the place. A gun's shield stands half a metre from the faces behind it, too
@@ -298,7 +301,8 @@ the light on a hull seen from the water against a low sun, and whether the last 
 `Tools/sea_live/mac/end` is a battle for it (add `-TheaterSeaEpic=1` while the row is off).
 For `seadrench`: the sheet and the water from the shell seen from this near (do they look like water, or like cloth?), whether the
 men and the ship's finest form are there in the picture of the cut itself, whether the men crouch before the water is down, and
-frames a second while it comes down.
+frames a second while it comes down. `Tools/sea_live/mac/water` is a battle for it (add `-TheaterSeaDrench=1` while the row is
+off); its pictures wait for the shots by their names (`shot:`, `Battle/SeaLiveDrive.h`).
 For `seaopening`: the cut at BEGIN from the view over the fleet to three metres from a face (is the finest form there, are the
 men dressed, does the picture stand still?), and whether gong and men start together. `Tools/sea_live/mac/opening` is a battle
 for it.

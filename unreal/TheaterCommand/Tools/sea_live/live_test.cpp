@@ -69,7 +69,13 @@ namespace
 		Is(!Drive.Due(2.4, 900.0, -1.0) && Drive.Due(2.5, 0.0, -1.0) && !Drive.Due(99.0, 599.0, -1.0) && Drive.Due(99.0, 600.0, -1.0) && !Drive.Due(99.0, 900.0, -1.0) && !Drive.Due(99.0, 900.0, 2.9)
 			&& Drive.Due(99.0, 900.0, 3.0) && !Drive.On(), "each step in its turn, by its own clock");
 		Is(SeaLive::ReadDrive("3 key N\n+1.5 quit", Drive, Why) && Drive.Due(3.2, 0.0, -1.0) && !Drive.Due(4.6, 0.0, -1.0) && Drive.Due(4.7, 0.0, -1.0), "and by the step before it");
-		for (const char* Wrong : { "press begin", "4", "4 dance", "4 pick mine", "over3 quit", "@ quit", "+ quit", "4x quit" })
+		Is(SeaLive::ReadDrive("shot:into-a-sea+2 picture a\nshot:into-a-sea+3 picture b\nshot:into-a-sea+2 picture c\nshot:drenched picture d\nover quit", Drive, Why) && Drive.Steps.size() == 5
+			&& Drive.Steps[0].Shot == "into a sea" && Drive.Steps[3].Shot == "drenched" && Drive.Steps[3].At == 0.0, "a drive that waits for the camera reads: " + Why);
+		Is(!Drive.Due(50.0, 90.0, -1.0) && !Drive.Due(50.0, 90.0, -1.0, "struck", 2.1) && !Drive.Due(50.0, 90.0, -1.0, "into a sea", 1.9) && Drive.Due(50.2, 90.0, -1.0, "into a sea", 2.1)
+			&& !Drive.Due(51.0, 90.0, -1.0, "into a sea", 2.9) && Drive.Due(51.2, 90.0, -1.0, "into a sea", 3.1) && !Drive.Due(51.3, 90.0, -1.0, "into a sea", 3.2)
+			&& !Drive.Due(80.0, 90.0, -1.0, "into a sea", 5.0) && Drive.Due(99.0, 90.0, -1.0, "into a sea", 2.0), "a step in the shot it names, two in one, and the next of that name for the third");
+		Is(!Drive.Due(120.0, 200.0, -1.0) && Drive.Due(130.0, 200.0, 0.1)->Verb == "quit" && !Drive.On(), "a shot that never comes holds nothing up once the battle is over");
+		for (const char* Wrong : { "press begin", "4", "4 dance", "4 pick mine", "over3 quit", "@ quit", "+ quit", "4x quit", "shot: quit", "shot:dancing+1 quit", "shot:struck+ quit" })
 			Is(!SeaLive::ReadDrive(Wrong, Drive, Why) && !Drive.On() && Why.rfind("line 1: ", 0) == 0, std::string("it says what is wrong with '") + Wrong + "'");
 	}
 

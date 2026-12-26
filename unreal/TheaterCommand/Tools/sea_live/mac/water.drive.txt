@@ -1,0 +1,24 @@
+# Bows into the sea and decks under a near miss (the row "seadrench", with "seagrand", "seaaboard", "seaspray" and "seafling";
+# Battle/SEA-GRAND.md, "Water over the bow"), watched as a film from the start. The pictures wait for the shots by their names
+# (shot:, Battle/SeaLiveDrive.h), so each shows one whatever the frame rate: a bow as she lifts, as her sheet stands and as it
+# falls, a deck in the frame of the cut, as the column stands, as the men are down and as the water is on them.
+2.5                 picture 01-the-card
+4                   press begin
+5                   press film
+shot:into-a-sea+0.3 picture 02-a-bow-before
+shot:into-a-sea+2.4 picture 03-a-bow-strikes
+shot:into-a-sea+3.4 picture 04-the-sheet-falls
+shot:drenched       picture 05-the-cut-to-her-deck
+shot:drenched+0.8   picture 06-the-column
+shot:drenched+2.0   picture 07-the-men-are-down
+shot:drenched+3.5   picture 08-its-water-on-the-deck
+shot:into-a-sea+2.4 picture 09-another-bow
+shot:into-a-sea+3.4 picture 10-another-bow
+shot:drenched       picture 11-another-deck
+shot:drenched+0.8   picture 12-another-deck
+shot:drenched+2.0   picture 13-another-deck
+shot:drenched+3.5   picture 14-another-deck
+shot:into-a-sea+2.4 picture 15-a-third-bow
+shot:drenched+0.8   picture 16-a-third-deck
+shot:drenched+2.5   picture 17-a-third-deck
+over+3              quit

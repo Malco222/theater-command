@@ -611,7 +611,7 @@ void ASeaBattle::DriveLive(double BattleT)
 	Hand.Wide = Room.X;
 	Hand.High = Room.Y;
 	// (one step a frame: the desk paints between a question and its answer, and the engine keeps only the last picture asked)
-	const SeaLive::DriveStep* Step = L.Drive.Due(L.RealFor, BattleT, L.OverFor);
+	const SeaLive::DriveStep* Step = L.Drive.Due(L.RealFor, BattleT, L.OverFor, L.Film.Rolling() ? SeaDirector::NameOf(L.Film.Showing()) : nullptr, L.Film.Age());
 	if (!Step)
 	{
 		return;

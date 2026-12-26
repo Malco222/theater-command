@@ -54,6 +54,8 @@ namespace SeaDirector
 		/** Seconds of film between two pictures of a bow in the sea, and between two of a deck drenched: seen too often neither is
 		 * anything. */
 		constexpr double BetweenPlunges = 28.0, BetweenDrenches = 42.0;
+		// (seconds a gun is silent before its picture is left: a crew rests up to two seconds between its bursts, ShipGuns' NextBurst)
+		constexpr double Pause = 2.2;
 		/** Seconds of film into the quiet before the first gun after which no bow is waited for, and after which the rise over the
 		 * fleets is a quicker one: nobody is to wait longer for the battle. */
 		constexpr double QuietPlunge = 22.0, QuietLate = 26.0;
@@ -709,6 +711,9 @@ namespace SeaDirector
 		};
 		// (1 with the light on the side of her he sees, and off his shoulder; 0 against it, where she is a black shape)
 		auto Lit = [this](double From_) { return bSun ? Near(std::fabs(Turned(From_ - SunFrom * Rad)), 45.0 * Rad, 1.7) : 0.5; };
+		// (1 where the sun is on the side of her he sees, -1 where that side is in the shade: off the sun's shoulder it still can be,
+		// where she lies across the light)
+		const auto Sunny = [this, H](double From_) { return bSun ? std::clamp(2.0 * (std::sin(From_ - H) > 0.0 ? 1.0 : -1.0) * std::sin(SunFrom * Rad - H), -1.0, 1.0) : 0.0; };
 		double Good = 1.0;
 		switch (From.What)
 		{
@@ -845,7 +850,7 @@ namespace SeaDirector
 			Out.Lens0 = 46.0;
 			Out.Lens1 = 43.0;
 			// (the side the sea comes from, for the wind takes the spray away over her; and the side the light is on)
-			Good += 0.7 * Lit(Out.Bear) + 0.4 * std::max(0.0, std::sin(In.Show->WindFrom() - H) * Lean) + 0.3 * Near(Off, 35.0 * Rad, 0.2);
+			Good += 0.5 * Lit(Out.Bear) + 0.5 * Sunny(Out.Bear) + 0.4 * std::max(0.0, std::sin(In.Show->WindFrom() - H) * Lean) + 0.3 * Near(Off, 35.0 * Rad, 0.2);
 			break;
 		}
 		case Kind::Bridge:
@@ -1150,7 +1155,7 @@ namespace SeaDirector
 		if (bSun) Good += 0.3 * std::fabs(std::sin(Bear - SunFrom * Rad));
 		// (with the light on her side, the pictures that are of her and not of her shape)
 		if (bEpic && (From.What == Kind::Alongside || From.What == Kind::Broadside || From.What == Kind::UnderFire || From.What == Kind::NearMiss || From.What == Kind::Struck || From.What == Kind::Sinking || From.What == Kind::Passing || From.What == Kind::Bow))
-			Good += (From.What == Kind::Struck ? 1.3 : 0.8) * Lit(Bear); // (most of all where the flash and the holes are what it is of)
+			Good += 0.8 * Lit(Bear) + 0.8 * Sunny(Bear);
 		// (toward a low sun: the line, and her broadside, black on the light)
 		if (bGrand && bSun && SunUp < 24.0 && (From.What == Kind::Column || From.What == Kind::LowSide))
 			Good += 0.9 * Near(Bear + Pi, SunFrom * Rad, 1.0) * (1.0 - SunUp / 30.0);
@@ -1626,7 +1631,8 @@ namespace SeaDirector
 			bHidden = Between && Key != Now.On && Gap < 2.0 && Mix(Last.Eye.Z, 8.0, S) < Mast(LongOf(In, *Between));
 		}
 		HiddenFor = bHidden ? HiddenFor + Dt : 0.0;
-		return HiddenFor > 0.8;
+		// (but the fire of a ship that blew up stands high over any other)
+		return HiddenFor > 0.8 && Now.What != Kind::Blast;
 	}
 
 	Shot Director::Frame(const Seen& In, double BattleT)
@@ -1669,7 +1675,7 @@ namespace SeaDirector
 		const bool bLost = bRolling && Lost(In, Dt);
 		const bool bMomentToCome = bRolling && Timed(Now.What) && Now.Past <= 0.0 && (Now.Due - BattleT) / Pace < 3.0;
 		const bool bInIt = bRolling && Timed(Now.What) && Now.Past > 0.0 && Now.Past < Now.After;
-		const bool bDone = !bRolling || bLost || Now.T >= Now.Most || (Now.T >= Now.Least && (Timed(Now.What) ? Now.Past >= Now.After || (!bMomentToCome && !bInIt) : Now.T >= Now.For || Silent > 0.6));
+		const bool bDone = !bRolling || bLost || Now.T >= Now.Most || (Now.T >= Now.Least && (Timed(Now.What) ? Now.Past >= Now.After || (!bMomentToCome && !bInIt) : Now.T >= Now.For || Silent > Pause));
 		// (a ship blows up: from whatever it shows it cuts to that, but not from a picture that has only just opened, and where she
 		// is the one it shows the flash itself is seen first)
 		const bool bGoesUp = bEpic && bRolling && Now.What != Kind::Blast && Now.T > 1.2
