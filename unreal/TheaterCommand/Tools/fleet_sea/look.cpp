@@ -628,7 +628,13 @@ int main(int Argc, char** Argv)
 		{
 			if (Ask.SkyIs == LandDome::NameOf(K)) { Clouds.Day = SeaFilmSky::Under(K, Ask.Of("turned", 0.0) > 0.5, By.SunUp / Deg); }
 		}
-		for (double& C : By.SkyLow) { C *= Clouds.Day.Horizon; }
+		for (int C = 0; C < 3; ++C)
+		{
+			By.SkyLow[C] *= Clouds.Day.Horizon;
+			By.SkyHigh[C] = Clouds.Day.Over[C];
+		}
+		By.SkyFalls = Clouds.Day.Falls;
+		By.SunShare = Clouds.Day.Sun;
 	}
 	FleetSea::Numbers Nums;
 	FleetSea::NumbersOf(Sea, By, Rows, Columns, Nums);
@@ -1265,7 +1271,8 @@ int main(int Argc, char** Argv)
 	C.Deep.assign(static_cast<size_t>(Wide) * High, 0.0f);
 	C.Light.assign(static_cast<size_t>(Wide) * High, float3());
 	Chip::FleetSeaFns Fns;
-	const float4 Sky = Num(FN::Sky), Hi = Num(FN::High);
+	// (the plain sky behind the clouds, which also lights the ships: a clear day's, whatever the water mirrors)
+	const float4 Sky = Num(FN::Sky), Hi(Sky.x * 0.17f, Sky.y * 0.20f, Sky.z * 0.23f, 1.0f);
 	const float3 Sun(Num(FN::Sun).x, Num(FN::Sun).y, Num(FN::Sun).z);
 
 	// The sheet's points.

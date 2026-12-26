@@ -4922,7 +4922,12 @@ void ASeaBattle::OpenRealSea(uint64 Seed, const FVector& SunWay)
 	Room.Seed = Seed;
 	Room.Sky = SeaSkyNow();
 	Room.Sun = SunWay;
-	Room.SunShare = bFieldDay ? Day.KeyShare : 1.0;
+	Room.SunShare = bFieldDay ? Day.KeyShare : bFilmDay ? FilmDay.Sun : 1.0;
+	if (bFilmDay)
+	{
+		Room.SkyOver = FVector(FilmDay.Over[0], FilmDay.Over[1], FilmDay.Over[2]);
+		Room.SkyFalls = FilmDay.Falls;
+	}
 	if (bHullSea)
 	{
 		Room.LeastSwell = HullSea::LeastSwell;

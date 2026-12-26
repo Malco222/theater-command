@@ -50,6 +50,8 @@ public:
 		double Toward = 0.0;                      // the way it blows, radians from east toward north
 		uint64 Seed = 1;
 		FLinearColor Sky = FLinearColor::White;   // the sky's light over the horizon
+		FVector SkyOver = FVector(0.17, 0.20, 0.23); // and higher up, as shares of it (red, green, blue): a clear day's
+		double SkyFalls = 0.105;                  // how fast it falls off to that (radians up)
 		FVector Sun = FVector::UpVector;          // the way to the key body, in the world's axes
 		double SunShare = 1.0;                    // its strength against a clear day's
 		double LeastSwell = 0.0, SwellLong = 0.0; // the swell raised to this height and length (FleetSwell::Weather; 0: as the wind has it)

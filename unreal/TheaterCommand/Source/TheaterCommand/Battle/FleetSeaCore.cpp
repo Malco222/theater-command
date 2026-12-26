@@ -86,14 +86,14 @@ namespace FleetSea
 		const double Folds = Held / std::max(Sea.SlopeRate(), 1e-9);
 		Put(Out[Number::Slope], Sea.SlopeRate(), Sea.Shortest(3), Folds, std::max(All - Held, 0.006));
 		Put(Out[Number::Wind], std::cos(W.Toward), std::sin(W.Toward), 1.0 / 190.0, 1.0 / 1130.0);
-		Put(Out[Number::Sky], By.SkyLow[0], By.SkyLow[1], By.SkyLow[2], 1.0 / 0.105);
+		Put(Out[Number::Sky], By.SkyLow[0], By.SkyLow[1], By.SkyLow[2], 1.0 / By.SkyFalls);
 		Put(Out[Number::High], By.SkyLow[0] * By.SkyHigh[0], By.SkyLow[1] * By.SkyHigh[1], By.SkyLow[2] * By.SkyHigh[2], By.Reflect);
 		Put(Out[Number::Deep], 0.0060, 0.0190, 0.0255, 1.0);
 		Put(Out[Number::Haze], 0.94, 1.0 / HazeWay, 1.15, Sea.FoamMean() - 1.0); // (the second by the eye's height each frame: NumbersNow)
 		Put(Out[Number::Sun], std::cos(By.SunUp) * std::cos(By.SunFrom), std::cos(By.SunUp) * std::sin(By.SunFrom), std::sin(By.SunUp), By.SunShare);
 		// (a crest is thin from half a significant height up. The squeeze keeps half its spread when a point covers some twelve
 		// of them, measured over winds of 4 to 17 m/s)
-		Put(Out[Number::Lift], 1.0 / std::max(0.9 * Sea.Significant(), 0.3), 0.0, 0.0, 1.0 / std::max(12.5 * Sea.Significant(), 1.0));
+		Put(Out[Number::Lift], 1.0 / std::max(0.9 * Sea.Significant(), 0.3), 0.0, 0.0, 1.0 / std::max(18.0 * Sea.Significant(), 1.0));
 		Put(Out[Number::Kept], Sea.KeptFrom(), Sea.KeptWhole(), Sea.KeptMean() - 1.0, 0.45);
 	}
 

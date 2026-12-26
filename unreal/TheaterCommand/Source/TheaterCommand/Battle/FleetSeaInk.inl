@@ -268,8 +268,8 @@ struct FleetSeaFns
 		float FineLeft = RippleLeft * KeepD;
 		float Sx = A.x + B.x + C.x * ChopLeft + D.x * FineLeft + Shape.x;
 		float Sy = A.y + B.y + C.y * ChopLeft + D.y * FineLeft + Shape.y;
-		float Squeeze = 1.0f + (A.z - 1.0f) + (B.z - 1.0f) + (C.z - 1.0f) * ChopLeft + (D.z - 1.0f) * (0.35f * FineLeft);
-		float Was = (A.w - 1.0f) + (B.w - 1.0f) + (C.w - 1.0f) * ChopLeft;
+		float Squeeze = 1.0f + (A.z - 1.0f) + (B.z - 1.0f) + (C.z - 1.0f) * (0.6f * ChopLeft) + (D.z - 1.0f) * (0.15f * FineLeft);
+		float Was = (A.w - 1.0f) + (B.w - 1.0f) + (C.w - 1.0f) * (0.6f * ChopLeft);
 
 		// The wind's slow patches: the ripples lie thicker in one than in the next.
 		float4 Patch = FS_READ(Lace, Lies * Wind.w, Rx * Wind.w, Ry * Wind.w);
@@ -314,10 +314,11 @@ struct FleetSeaFns
 		float Wider = min(1.0f + pow(Finer * Lift.w, 0.85f), 2.2f);
 		// (more of them break where a gust runs, which also keeps the waves' own squares, side by side to the horizon, from
 		// showing as rows; so does letting them go toward the far sea)
-		float Gate = Foam.x - 1.0f - Haze.w + 0.30f * Haze.w * (1.0f - 1.6f * Gust) * saturate(Wider - 1.0f);
+		float Gate = Foam.x - 1.0f - Haze.w + 0.30f * Haze.w * (1.0f - 4.0f * Gust) * saturate(Wider - 1.0f);
 		// (and no two seas break alike: here a whole crest goes over, there only its tip, so that they are not all of a size)
 		Gate = Gate + 0.30f * (Large.w - 0.5f) - 0.065f;
-		float Crest = saturate((Gate - (Squeeze - 1.0f - Haze.w) * Wider) / max(Foam.x - Foam.y, 1e-3f)) * (1.0f - 0.8f * Smooth) * (1.0f - 0.8f * Ease(12.0f, 60.0f, Finer));
+		float Break = (Gate - (Squeeze - 1.0f - Haze.w) * Wider) / max(Foam.x - Foam.y, 1e-3f), Calm = (1.0f - 0.8f * Smooth) * (1.0f - 0.8f * Ease(12.0f, 60.0f, Finer));
+		float Crest = saturate(Break) * Calm;
 		Crest = lerp(Crest, 0.76f * sqrt(Crest), Far); // (and none fills its point: many dull ones, not a few as white as stars)
 		// (what a crest leaves where it broke: thin foam, that lies there some seconds more and goes)
 		float Left = saturate((Kept.x - 1.0f - Kept.z - (Was - Kept.z) * Wider) / max(Kept.x - Kept.y, 1e-3f)) * (1.0f - 0.8f * Smooth) * (1.0f - 0.8f * Ease(12.0f, 60.0f, Finer));
@@ -326,23 +327,32 @@ struct FleetSeaFns
 		float Much = 1.0f - (1.0f - Crest) * (1.0f - Streaks * 0.5f) * (1.0f - saturate(Mark.y));
 		float Thick = saturate(Mark.x), White = 0.0f, Bright = 0.0f;
 		// (most of the sea has no foam on it: the lace is read only where there is some)
-		FS_BRANCH if (Much + Left + Thick > 0.03f)
+		FS_BRANCH if (max(Much + Left + Thick, Break + 0.9f) > 0.03f)
 		{
 			float2 LaceAt = float2(Lies.x * Foam.w + 1.7f * Patch.w, Lies.y * Foam.w - 1.7f * Patch2.w);
 			float4 Lc = float4(0.0f, 0.0f, 0.0f, 0.0f), Ls = float4(0.0f, 0.0f, 0.0f, 0.0f);
 			FS_BRANCH if (Far < 1.0f)
 			{
 				Lc = FS_READ(Lace, LaceAt, Gx * Foam.w, Gy * Foam.w);
-				Ls = FS_READ(Lace, float2(LaceAt.y * 2.7f + 0.31f, 0.17f - LaceAt.x * 2.7f), float2(Gx.y, -Gx.x) * (2.7f * Foam.w), float2(Gy.y, -Gy.x) * (2.7f * Foam.w));
+				// (the finer one drawn out down the wind, which combs the foam)
+				float2 Comb = Two(1.1f * Foam.w, 3.2f * Foam.w);
+				Ls = FS_READ(Lace, Two((Lies.x * Wind.x + Lies.y * Wind.y) * Comb.x + 0.6f * Patch2.w, (Lies.y * Wind.x - Lies.x * Wind.y) * Comb.y + 0.6f * Patch.w),
+					Two((Gx.x * Wind.x + Gx.y * Wind.y) * Comb.x, (Gx.y * Wind.x - Gx.x * Wind.y) * Comb.y), Two((Gy.x * Wind.x + Gy.y * Wind.y) * Comb.x, (Gy.y * Wind.x - Gy.x * Wind.y) * Comb.y));
 			}
 			float Net = lerp(Lc.x * 0.62f + Ls.x * 0.38f, Large.x, 0.15f + 0.55f * saturate(Most * 1.5f - 0.25f));
+			// (a crest does not break along a clean line: the lace tears its edge and holes in it, as far as the lace can be drawn)
+			float Tear = 0.5f * Lc.x + 0.5f * Ls.x;
+			Crest = lerp(saturate(0.80f * Break + 2.6f * (0.46f - Tear)) * Calm, Crest, Far);
+			Much = 1.0f - (1.0f - Crest) * (1.0f - Streaks * 0.5f) * (1.0f - saturate(Mark.y));
 			// (thin foam is a net with the water showing through it, thick foam a sheet)
 			White = lerp(Ease(0.07f + 0.70f * Net, 0.36f + 0.70f * Net, Much) * (0.32f + 0.68f * Much), Much * Much * (0.9f - 0.1f * Much), Far);
-			// (the old foam is a veil of fine bubbles that the water shows through, in holes first)
-			White = 1.0f - (1.0f - White) * (1.0f - Kept.w * Left * lerp(saturate(0.35f + 1.3f * Left - 1.1f * (0.35f * Lc.x + 0.65f * Ls.x)), 0.20f, Far));
+			// (the old foam is a net of fine bubbles that the water shows through, in holes first)
+			float Veil = saturate(0.5f + 2.2f * (0.62f * Left - Tear * 0.95f + 0.10f));
+			Left = lerp(Left * Veil, Left, 0.35f + 0.65f * Far);
+			White = 1.0f - (1.0f - White) * (1.0f - Kept.w * lerp(Veil * saturate(2.0f * Left), 0.20f * Left, Far));
 			// (fresh from a bow or a screw it is thick: in heaps and hollows, and holes in it from the first)
 			White = max(White, lerp(Ease(0.0f, 0.42f, Thick * 1.34f - 0.76f * Net - 0.14f * Ls.y - 0.16f * Lc.w + 0.04f) * saturate(Thick * 12.0f), Thick * (0.55f + 0.42f * Thick), Far));
-			Bright = lerp(0.24f + 0.28f * Ls.y + 0.52f * Lc.y * (1.0f - 0.45f * Lc.x) + 0.44f * Lc.w, 0.86f, Far) * lerp(0.66f + 0.30f * Patch2.y + 0.36f * Large.w, 0.98f, Far) * lerp(0.70f, 1.0f, saturate(Much * 1.1f + Thick));
+			Bright = lerp(0.20f + 0.36f * Ls.y + 0.62f * Lc.y * (1.0f - 0.45f * Lc.x) + 0.34f * (1.0f - Tear) + 0.12f * Lc.w, 0.86f, Far) * lerp(0.66f + 0.30f * Patch2.y + 0.36f * Large.w, 0.98f, Far) * lerp(0.70f, 1.0f, saturate(Much * 1.1f + Thick));
 		}
 
 		// (in thick oil little is left of any foam: what a crest breaks there goes at once, and the ships' own shows in its holes)

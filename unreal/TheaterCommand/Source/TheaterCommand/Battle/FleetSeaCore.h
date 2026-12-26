@@ -23,6 +23,7 @@ namespace FleetSea
 	{
 		double SkyLow[3] = { 0.57, 0.62, 0.71 };  // the sky over the horizon
 		double SkyHigh[3] = { 0.17, 0.20, 0.23 }; // the sky higher up, as shares of it
+		double SkyFalls = 0.105;                  // how fast it falls off to that (radians up)
 		double Reflect = 1.0;                     // how strongly it is mirrored
 		double SunFrom = 0.0, SunUp = 0.6;        // where the sun stands: radians from east toward north, and up
 		double SunShare = 1.0;                    // the key's strength against a clear day's
