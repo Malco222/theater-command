@@ -30,7 +30,7 @@ import { RES, fuelAir, fuelMet, fuelSlows, hungerLost, resourcesTick, shortAttac
 import { restRipens } from './grounded';
 import { armDrafts, armShares, armWants, riflesMonth } from './rifles';
 import { crown, warGoesOn } from './domination';
-import { colonyLarders, exileMonth, inExile, newHome, newHomeWorth, sailAway } from './exile';
+import { colonyLarders, exileMonth, exileOver, inExile, newHome, newHomeWorth, sailAway } from './exile';
 import { afterFall, recordFall, rememberWars, retaken, standsFreed } from './liberation';
 import { honour } from './guarantees';
 import { MORALE, RESTED, forceMorale, heart, moraleBattle, moraleCapital, moraleMonth, moraleWord, nerve, raiseMorale, restWord, restedDrafts, restedMonth, restedOrg } from './morale';
@@ -5140,7 +5140,10 @@ export function capitulate(g: Game, nat: string, by: string, said?: string): voi
   // In the last act of the grand campaign nobody signs an armistice: a fallen France is simply conquered. So is a
   // France that had been liberated and falls a second time.
   // (Anything goes has no script, noscript.ts: nor is there a Vichy or a pact over Poland there. Whoever falls, falls alike.)
-  const armistice = nat === 'FRA' && !g.flags.dom && !X.freedOn && !noScript(g);
+  // A player's France led from its colonies (exile.ts) has no south left to keep: the country at home fell months ago. Its
+  // last word signed an armistice all the same, and a Vichy France stood up with Dakar and Casablanca, or with no ground at all
+  // (found by breaking the game on purpose, 26 December 2026).
+  const armistice = nat === 'FRA' && !g.flags.dom && !X.freedOn && !noScript(g) && !inExile(g, nat);
   delete X.freedOn;
   // The far side (ruling 199(b)): its forces on far ground that passes into keeping stay at their posts and answer to the keeper.
   const keeping = keptForces(g, nat, by, armistice ? (r) => r.vichy : undefined);
@@ -5236,6 +5239,7 @@ export function capitulate(g: Game, nat: string, by: string, said?: string): voi
     }
   }
   handedOver(g, was);
+  exileOver(g, nat);
   // (Release 2, atom.ts) Its atomic project ends with it, and whoever holds the plants' ground takes the papers.
   atomFallen(g, nat, by);
   // The fall of one nation can bring down another.

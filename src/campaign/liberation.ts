@@ -60,8 +60,11 @@ export function recordFall(g: Game, nat: string, by: string, how: Passing['how']
   for (const r of g.regions) if (r.owner === nat && !r.overseas) provinces++;
   // The roll is dated as the news is (display only), so a fall's line and its headline keep the same week.
   const week = newsWeek(g);
+  // (A country led from its colonies falls with the capital it left at home as its seat again, exile.ts `exileOver`: that is
+  // where it can be freed. Its card named the colony: "holds Batavia at the end of a month". Found on 26 December 2026.)
+  const capital = g.flags[`exhome:${nat}`] ?? X.capital;
   g.passings.push({
-    id: g.passings.length + 1, turn: g.turn, week, kind: 'fell', nat, by, how, capital: X.capital, provinces,
+    id: g.passings.length + 1, turn: g.turn, week, kind: 'fell', nat, by, how, capital, provinces,
     weeks: (g.turn - 1) * 4 + week, ...(g.human === nat ? { player: true } : {}),
   });
 }

@@ -6,6 +6,7 @@ import { aimView, roadTo } from '../../../src/campaign/aims';
 import { atWar, theName } from '../../../src/campaign/game';
 import { GOAL_KEYS, GOAL_NAME, goalOf, goalState } from '../../../src/campaign/goals';
 import { SURE, attacksNow, readAgain, type GoodAttack } from '../../../src/campaign/goodattacks';
+import { lastBlow } from '../../../src/campaign/lastblow';
 import { vowKey } from '../../../src/campaign/promised';
 import { quietArmies } from '../../../src/campaign/radiosilence';
 import { alliesOf, meetingOn, monthName, strikesAt } from '../../../src/campaign/meeting';
@@ -14,6 +15,7 @@ import { openPledges } from '../../../src/campaign/pledges';
 import { prizeOf, townName, whoseIs } from '../../../src/campaign/towns';
 import { townSiege, whyNotStormTown } from '../../../src/campaign/turn';
 import type { Game } from '../../../src/campaign/types';
+import { endsSaid } from './moves-open';
 import { NOT_UP, cap, listed, type PageButton, type PageRow, type RoomPage } from './page-words';
 
 /** Attacks the page shows one by one; the rest are named in one line. */
@@ -66,11 +68,12 @@ const outweighed = (s: Game, x: GoodAttack): string => `The enemy next door to $
  * look: Helsinki stood there for its price, with no word that it is the capital.)
  */
 export function worth(s: Game, at: number, why: Map<number, string> = reasons(s)): string {
-  const r = s.regions[at], p = prizeOf(s, at);
-  if (!p) return '';
+  const r = s.regions[at], p = prizeOf(s, at), over = endsSaid(s, s.human ? lastBlow(s, s.human, at) ?? undefined : undefined, 'it falls');
+  if (!p) return over;
   const seat = p.capitalOf ? `${whoseIs(s.nations[p.capitalOf])} capital` : '', own = r.owner === s.human;
   const all = [seat, p.factories ? (p.factories === 1 ? 'a factory' : `${p.factories} factories`) : '', p.oil > 0 && !r.overseas ? 'an oilfield' : '', p.harbour ? (p.yard > 0 ? 'a harbour with a shipyard' : 'a harbour') : ''].filter(Boolean);
   return [
+    over,
     // (Ground of an ally's goes back to that ally, and a fallen country's capital brings the country back.)
     p.frees ? `${whoseIs(s.nations[p.frees])} capital: hold it, and ${theName(s.nations[p.frees])} comes back into the war on your side.`
       : all.length ? `To win${own ? ' back' : p.kind === 'restored' ? ` back for ${theName(s.nations[p.to])}` : ''}: ${listed(all)}.` : '',

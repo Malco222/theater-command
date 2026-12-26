@@ -44,6 +44,7 @@ import { coastsNamed } from './reserves';
 import { tooClose } from './townworth';
 import { fillsUp, meantFor, whyNoPlace } from './billets';
 import { offers } from './arsenal';
+import { shipsHold } from './shipsnext';
 import { wishMen, wishMoney } from './wish';
 import { MEN_PER_DIV, type Build, type Game } from './types';
 
@@ -112,8 +113,8 @@ export const armyFirst = (g: Game, nat: string): boolean => (g.nations[nat].atWa
 // enough and let a year of quiet months pass, and the staff's corps of one division each took the men the unit was to be
 // filled with.) So its men stay in the reserve as its price stays in the treasury: 'spend:men', in divisions' worth.
 const FOR = 'spend:for', FOR_UNIT = 'spend:for:', FOR_MEN = 'spend:men';
-/** The price the staff leaves in the treasury because the player saves for a unit of his own, and what it puts by itself for the units he has told it to bring about (wish.ts); 0 where there is neither. */
-export const putBy = (g: Game, nat: string): number => (nat === g.human && staffSpendsOn(g) ? g.flags[FOR] ?? 0 : 0) + wishMoney(g, nat);
+/** The price the staff leaves in the treasury because the player saves for a unit of his own, what it puts by itself for the units he has told it to bring about (wish.ts), and the next troopship his landing waits for (shipsnext.ts); 0 where there is none of them. */
+export const putBy = (g: Game, nat: string): number => (nat === g.human && staffSpendsOn(g) ? g.flags[FOR] ?? 0 : 0) + wishMoney(g, nat) + shipsHold(g, nat);
 /** The men of that unit, in divisions' worth, which no desk of his staff puts into another. The armies in the field are made good before it all the same, and with an enemy on his own ground the staff takes every man there is. */
 export const menBy = (g: Game, nat: string): number => (putBy(g, nat) && !invaded(g, nat) ? (staffSpendsOn(g) ? g.flags[FOR_MEN] ?? 0 : 0) + wishMen(g, nat) : 0);
 /** What he saves for, by the key of the BUILD screen's card, and its price as last read; null for nothing. */

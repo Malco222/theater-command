@@ -2527,23 +2527,52 @@ export function armyReach(g: Game, nat: string): Uint8Array {
 }
 
 /**
+ * The player's footholds across the water that are penned in: a small piece of ground none of which is his own country's
+ * (WAYOVER.penned.ground provinces at most), no part of it taken in the last WAYOVER.penned.months, with the enemy beside it
+ * more than WAYOVER.penned.odds times as strong as his side on it. His army marches nowhere from there by itself.
+ *
+ * (The second night of whole campaigns, 26 December 2026: Japan in Anything goes took Foochow in December 1939, a town with room
+ * for five corps and fifteen of China's round it. From that month on every other shore of China was one its army "could march to",
+ * so no page named one, and two years later the war stood where it had, with 27 corps idle at home.)
+ */
+export function pennedIn(g: Game, me: string): Set<number> {
+  const out = new Set<number>(), done = new Set<number>(), W = WAYOVER.penned;
+  const field = (u: Corps): boolean => !u.dead && u.kind !== 'fort';
+  for (const r of g.regions) {
+    if (done.has(r.id) || !allied(g, me, r.ctrl) || !r.units.some((u) => u.nat === me && field(u))) continue;
+    const ground = new Set([r.id]), beside = new Set<number>();
+    for (const id of ground) {
+      if (ground.size > W.ground) break;
+      for (const j of g.regions[id].nb) if (allied(g, me, g.regions[j].ctrl)) ground.add(j); else if (atWar(g, me, g.regions[j].ctrl)) beside.add(j);
+    }
+    for (const id of ground) done.add(id);
+    const all = [...ground].map((id) => g.regions[id]);
+    if (ground.size > W.ground || !beside.size || all.some((x) => x.owner === me || g.turn - x.since < W.months)) continue;
+    const weigh = (us: Corps[], ours: boolean): number => us.reduce((n, u) => n + (field(u) && (ours ? allied(g, me, u.nat) : atWar(g, me, u.nat)) ? u.divs * u.str : 0), 0);
+    if ([...beside].reduce((n, j) => n + weigh(g.regions[j].units, false), 0) > W.odds * all.reduce((n, x) => n + weigh(x.units, true), 0)) for (const id of ground) out.add(id);
+  }
+  return out;
+}
+
+/**
  * The ground on which the player's army has a front of its own, for his pages: 1 for each province he holds, or an ally
  * holds with a corps of his in it, that is his own country's, or round which (WAYOVER.lent.round marches over his side's
  * ground) stands his share of his side's divisions (WAYOVER.lent.share), or a good part of his own army
  * (WAYOVER.lent.army: Britain's in France, 1940), or no division at all. Elsewhere his few corps stand in an ally's line.
+ * Nor is a foothold penned in (`penned`) such a front.
  *
  * (The second playtest of late wars, 26 December 2026: one American corps was lent to the Red Army at Sumy, and from
  * January 1943 no page of America's named a beach in France for a year, for its army "could march there". In the two wars
  * in which it gathered eleven corps in Britain and landed all the same, Germany was beaten by June and by September 1944;
  * in the two without, it still stood at the end of that year.)
  */
-export function ownFronts(g: Game, me: string): Uint8Array {
+export function ownFronts(g: Game, me: string, penned = pennedIn(g, me)): Uint8Array {
   const out = new Uint8Array(g.regions.length), at = new Int32Array(g.regions.length);
   const field = (u: Corps): boolean => !u.dead && u.kind !== 'fort';
   const army = g.corps.reduce((n, c) => n + (c.nat === me && field(c) ? c.divs * c.str : 0), 0);
   let look = 0;
   for (const r of g.regions) {
-    if (!allied(g, me, r.ctrl) || !(r.ctrl === me || r.units.some((u) => u.nat === me && field(u)) || (r.garr ?? []).some((u) => u.nat === me && field(u)))) continue;
+    if (penned.has(r.id) || !allied(g, me, r.ctrl) || !(r.ctrl === me || r.units.some((u) => u.nat === me && field(u)) || (r.garr ?? []).some((u) => u.nat === me && field(u)))) continue;
     if (r.owner === me) { out[r.id] = 1; continue; }
     let his = 0, all = 0, ring = [r.id];
     at[r.id] = ++look;
@@ -2562,17 +2591,17 @@ export function ownFronts(g: Game, me: string): Uint8Array {
 
 /**
  * What the player's army can march to, for his pages: from a front of his own as far as the land goes (`armyReach`), and
- * from an ally's line where a few of his corps stand, so many marches on (WAYOVER.lent.marches; `lent` false: not at
- * all). With the way to an enemy overseas switched off it is `armyReach`.
+ * from an ally's line where a few of his corps stand, so many marches on (WAYOVER.lent.marches), or from a foothold penned
+ * in (WAYOVER.penned.marches; `lent` false: from neither). With the way to an enemy overseas switched off it is `armyReach`.
  */
 export function hisReach(g: Game, me: string, lent = true): Uint8Array {
   if (!wayOverOn(g)) return armyReach(g, me);
-  const own = ownFronts(g, me), byLand = new Uint8Array(g.regions.length), depth = new Uint16Array(g.regions.length), q: number[] = [];
+  const penned = pennedIn(g, me), own = ownFronts(g, me, penned), byLand = new Uint8Array(g.regions.length), depth = new Uint16Array(g.regions.length), q: number[] = [];
   const mine = (u: Corps): boolean => u.nat === me && !u.dead && u.kind !== 'fort';
   const seeds = g.regions.filter((r) => r.ctrl === me || (allied(g, me, r.ctrl) && (r.units.some(mine) || (r.garr ?? []).some(mine))));
-  for (const [from, most] of [[seeds.filter((r) => own[r.id]), Infinity], [lent ? seeds.filter((r) => !own[r.id]) : [], WAYOVER.lent.marches]] as [Region[], number][]) {
+  for (const [from, most] of [[seeds.filter((r) => own[r.id]), Infinity], [lent ? seeds.filter((r) => !own[r.id] && !penned.has(r.id)) : [], WAYOVER.lent.marches], [lent ? seeds.filter((r) => penned.has(r.id)) : [], WAYOVER.penned.marches]] as [Region[], number][]) {
     q.length = 0;
-    for (const r of from) { byLand[r.id] = 1; q.push(r.id); }
+    for (const r of from) { byLand[r.id] = 1; depth[r.id] = 0; q.push(r.id); }
     for (const id of q) if (depth[id] < most) for (const j of g.regions[id].nb) if (!byLand[j] && atWar(g, me, g.regions[j].ctrl) && !stationBars(g, me, g.regions[j])) { byLand[j] = 1; depth[j] = depth[id] + 1; q.push(j); }
   }
   return byLand;

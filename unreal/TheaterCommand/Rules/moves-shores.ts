@@ -177,6 +177,21 @@ export function shoreHalf(s: Game, up: boolean, behind: Behind = () => '', ways:
   };
 }
 
+/**
+ * For an army that waits for a landing (moves-sea.ts YOUR ARMY WAITS FOR A LANDING): the best of the shores of this page in a sentence or two, or
+ * what stands in the way of the one that comes nearest, and what would help most; '' with nobody on a quay.
+ */
+export function shoreSaid(s: Game): string {
+  const list = s.human ? shoresNow(s, new Set(reasons(s).keys()), ghostsOf(s, s.human)) : null;
+  if (!list?.quays.length) return '';
+  const x = list.shores[0], w = list.wild.reduce((a, b) => (!a || b.risk < a.risk ? b : a), list.wild[0]), hard = list.strong.reduce((a, b) => (!a || b.theirs - b.mine < a.theirs - a.mine ? b : a), list.strong[0]), poor = list.poor.reduce((a, b) => (!a || b.chance > a.chance ? b : a), list.poor[0]);
+  if (x) return `The best shore your staff sees is ${name(s, x.to)}${x.joins ? '' : x.foes ? `, with a chance of ${chance(x)}` : ', where nobody is seen'}: ${whoSails(s, x, 'open')} ${price(x)} Open MOVE THE ARMY: it has a button there.`;
+  if (w) return `At ${name(s, w.to)} they could get ashore and hold on, but the crossing is too dangerous today: about ${Math.round(w.risk * 100)}% of the men would be caught at sea.${w.help ? ` What helps most: ${w.help[0].toLowerCase()}${w.help.slice(1)} (then about ${Math.round(w.then * 100)}%).` : ''} Open MOVE THE ARMY to see the other shores.`;
+  if (hard) return `At ${name(s, hard.to)} they could get ashore, but the enemy could bring about ${divs(hard.theirs)} there within three months against your ${Math.max(1, Math.round(hard.mine))}. Stronger corps, and more of them on one quay, would change that. Open MOVE THE ARMY to see the other shores.`;
+  if (poor) return `What you could land at ${name(s, poor.to)} today would most likely be thrown back or cut off. Stronger corps, and a fleet that holds the sea there, would change that. Open MOVE THE ARMY to see the other shores.`;
+  return list.dark.length ? `You cannot see what stands at ${names(s, list.dark, 3)}: aircraft based near ${list.dark.length === 1 ? 'it' : 'them'} or agents would show you.` : '';
+}
+
 /** LAND N CORPS (`strike:l<from>.<to>`): the row read again, and the landing ordered as one on the map is. */
 export function landNow(s: Game, which: string, land: (ids: number[], to: number) => { ok: boolean; note: string }): { ok: boolean; note: string } {
   const [from, to] = which.slice(1).split('.').map(Number), x = s.regions[from] && s.regions[to] ? landReady(s, from, to, ghostsOf(s, s.human)) : null;

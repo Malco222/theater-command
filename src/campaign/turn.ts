@@ -98,6 +98,7 @@ import {
 } from './government';
 import { footingView, orderFooting, whyNotFooting, type FootingId, type FootingView } from './footing';
 import { MANPOWER, callEarly, classGapUntil, classNow, earlyClass, earlyGap, manpower, menWords, raisable, whyNotEarly, type MenView } from './manpower';
+import { shipsHold, shipsMonth } from './shipsnext';
 import { wishMonth } from './wish';
 import { commandView, crossingWord, handOver, setDepth, setStaffCap, staffMonth, type CommandView, type CrossingWord } from './desks';
 import { dropBehind, pressQueue } from './townqueue';
@@ -285,7 +286,13 @@ export function beginHuman(g: Game): void {
   // His task forces come in to refit or go back to their jobs (release 2, taskforce.ts): before his admirals' month.
   taskForcesMonth(g, current(g));
   // The next step toward each unit he has told his staff to bring about (release 2, wish.ts): before its desks, for it has the first call on a free team, a free factory and the money (nothing with that switch off).
+  // But the troopships his landing waits for come before those, where he has said so (shipsnext.ts), and the price of the
+  // next one is no money of theirs.
+  shipsMonth(g, () => orderArsenal(g, 'ship:tp', -1));
+  const n = g.human ? g.nations[g.human] : undefined, aside = n ? Math.min(Math.max(0, n.pp), shipsHold(g, g.human!)) : 0;
+  if (n && aside) n.pp -= aside;
   wishMonth(g);
+  if (n && aside) n.pp += aside;
   // His free research teams take the next step toward the goals he set them (release 2, labgoals.ts; nothing with that switch off): before his staff's desk, which chooses for the rest.
   labGoalsMonth(g);
   // Last, the desks he has handed to his staff do their month's work, each with one line of news (the grand campaign).

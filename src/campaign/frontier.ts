@@ -14,7 +14,7 @@
 // `fresh` months, where their last campaign ended or their present one is being fought. What is left is compared with what the posts counted in the months before:
 //   - 'gathers': the count has grown (frontier.json `gathers`), and is no smaller than his own force on that frontier;
 //   - 'stands': on the first month the posts report (a war's opening month, or the month the switch goes on), an army
-//     already there that outnumbers his own by the odds in `stands`.
+//     already there that outnumbers his own by the odds in `stands`; several such armies share one card.
 // Either is a warning addressed to him, under the title the chances rule already uses, "An army on your frontier",
 // pinned to the frontier. It says what was counted and where, what he has there himself, and that his staff cannot
 // say what the army is for: it is a count, not a prophecy, and where the same army stands as near to a third
@@ -189,6 +189,20 @@ export function frontierWords(g: Game, r: FrontierReading, before: { corps: numb
   return `${theName(X, true)} is bringing an army up to your frontier. Your posts count ${num(r.corps)} of its corps within two marches of your ground${beside}. ${was} ${tail}`;
 }
 
+/** How many of the armies that stand on his borders in the first month one card names with their towns; the others by name alone. */
+const NAMED = 3;
+/**
+ * The words of the one card for several of them. (The second night of whole campaigns, 26 December 2026: Britain in
+ * Anything goes, where every country has an army, began its war with eight full screens "An army on your frontier",
+ * Afghanistan to Yemen, and Germany with four.)
+ */
+export function frontiersWords(g: Game, all: readonly FrontierReading[]): string {
+  const by = [...all].sort((a, b) => b.beside - a.beside || a.mine - b.mine || (a.nat < b.nat ? -1 : 1)), rest = by.slice(NAMED);
+  const said = by.slice(0, NAMED).map((r) => `${theName(g.nations[r.nat])} (${num(r.beside)} corps at ${list(r.places.slice(0, 2).map((id) => placeName(g.regions[id].name)))}${r.places.length > 2 ? ' and beyond' : ''}, ${r.mine ? `${num(r.mine)} of yours` : 'none of yours'})`);
+  const more = rest.length ? ` So ${rest.length > 1 ? 'do' : 'does'} ${list(rest.map((r) => theName(g.nations[r.nat])))}.` : '';
+  return `${num(all.length).replace(/^./, (c) => c.toUpperCase())} neighbours keep more corps on your border than you have there: ${list(said)}.${more} All of them are at peace with you, and your staff cannot say what these armies are for. You are told again of any that grows. Man first the frontiers with the towns you cannot spare.`;
+}
+
 /** The province of the player's that a card is pinned to: his own ground next to where the army stands thickest. */
 function pinOf(g: Game, me: string, r: FrontierReading): number | undefined {
   for (const id of r.places) { const j = g.regions[id].nb.find((k) => g.regions[k].ctrl === me); if (j !== undefined) return j; }
@@ -211,6 +225,7 @@ export function frontierMonth(g: Game): void {
   if (!g.flags.postsFrom) g.flags.postsFrom = g.turn;
   const first = g.flags.postsFrom === g.turn;
   const now = new Map(frontierReadings(g, me).map((r) => [r.nat, r]));
+  const stands: FrontierReading[] = [];
   // (A country he is now at war with, allied to, or that is no more: its record is closed.)
   for (const x of Object.keys(book)) { const X = g.nations[x]; if (!X?.alive || atWar(g, me, x) || allied(g, me, x)) delete book[x]; }
   for (const x of [...new Set([...Object.keys(book), ...now.keys()])].sort()) {
@@ -234,7 +249,8 @@ export function frontierMonth(g: Game): void {
     }
     if (warned) { told = Math.max(told, r.corps); since ||= g.turn; card = null; }
     if (card) {
-      warning(g, 'An army on your frontier', frontierWords(g, r, card === 'stands' ? null : before), me, pinOf(g, me, r), x);
+      if (card === 'stands') stands.push(r);
+      else warning(g, 'An army on your frontier', frontierWords(g, r, before), me, pinOf(g, me, r), x);
       frontierWatch.tell?.({ turn: g.turn, what: card, nat: x, corps: r.corps, beside: r.beside, mine: r.mine, before: before?.corps ?? 0, also: r.also });
       told = r.corps; since = g.turn;
     } else if (told && !warned && r.corps <= F.thins * told) {
@@ -245,6 +261,12 @@ export function frontierMonth(g: Game): void {
     // (A country out of sight and never warned of keeps no record.)
     if (!r.corps && !told && !seen.some((n) => n > 0)) { delete book[x]; continue; }
     book[x] = { seen: [...seen, r.corps].slice(-G.over), at: g.turn, ...(told ? { told, since } : {}) };
+  }
+  // (All that stand there in the first month on one card, pinned where the most corps stand.)
+  if (stands.length) {
+    const most = stands.reduce((a, b) => (b.beside > a.beside ? b : a));
+    if (stands.length === 1) warning(g, 'An army on your frontier', frontierWords(g, most, null), me, pinOf(g, me, most), most.nat);
+    else warning(g, 'Armies on your frontiers', frontiersWords(g, stands), me, pinOf(g, me, most));
   }
 }
 

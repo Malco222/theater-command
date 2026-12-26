@@ -2088,6 +2088,25 @@ export function crowdedRow(g: Game, cs: CrowdedField[]): string {
   return theWords(cs.length === 1 ? `${name}'s airfield is crowded: ${tail}` : `${cs.length} of your airfields are crowded, ${name}'s worst: ${tail}`);
 }
 
+/**
+ * What he can do about the worst of them: the nearest field with room for one of its groups, and the group. (The second
+ * night of whole campaigns, 26 December 2026: DRESDEN'S AIRFIELD IS CROWDED stood on Germany's list for eleven months
+ * and said how many could fly, not where the rest could go.)
+ */
+export function crowdedWay(g: Game, w: CrowdedField): string {
+  let best: { f: AirFleet; to: Region; d: number } | null = null;
+  for (const f of g.airFleets) {
+    if (f.nat !== g.human || f.ship !== undefined || f.base !== w.region) continue;
+    for (const r of g.regions) {
+      if (r.id === w.region || !hasAirfield(g, r.id) || !allied(g, f.nat, r.ctrl) || !fieldRoom(g, r.id, f) || whyNotBase(g, f, r)) continue;
+      const d = km(g, w.region, r.id);
+      if (!best || d < best.d - 1e-9 || (d < best.d + 1e-9 && f.id < best.f.id)) best = { f, to: r, d };
+    }
+  }
+  if (!best) return 'No field its groups can fly to this month has room for one of them: a bigger airfield is ordered under BUILD.';
+  return theWords(`${best.to.name} is the nearest field with room: move the ${counted(best.f.ftr + best.f.bmr)} aircraft of ${best.f.name} there.`);
+}
+
 const COUNT_HEAD = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];
 /** "the harbour of Naples", but a place whose name is a harbour stands alone: "Pearl Harbor" (the UI director, mend 6); the place with its article, "the harbour of the Highlands" (15:42Z). */
 export const harbourOf = (place: string): string => (/\bHarbou?r$/.test(place) ? place : `the harbour of ${placeName(place)}`);

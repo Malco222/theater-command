@@ -56,7 +56,7 @@ import { dockWords, quayWords } from '../../../src/campaign/goodshores';
 import { fleetsFor } from '../../../src/campaign/seafirst';
 import { FIELDS, MAX_TEAMS, RESEARCH, arrival, bureauCost, doctrineOf, inService, lead, monthsAhead, nextStep, stepsOf, teamsFree, teamsTotal } from '../../../src/campaign/research';
 import type { Field, Skill } from '../../../src/campaign/types';
-import { ARSENAL as arsenalBook, NO_MEN, setQuick, airJoinsPlan, factoriesBuilt, joinsFleet, workLevel, yardLevel } from '../../../src/campaign/arsenal';
+import { ARSENAL as arsenalBook, NO_MEN, rifleWorksNext, setQuick, airJoinsPlan, factoriesBuilt, joinsFleet, workLevel, yardLevel } from '../../../src/campaign/arsenal';
 import { TECH as TECH_TREE, hasTech, idleSpyTeams, idleTeams, techOf } from '../../../src/campaign/tech';
 import { eliteOf, traitRule, traitRules, traitsOf, eliteRule } from '../../../src/campaign/traits';
 import { commandOf, menWord, orderDepth, orderDesk, orderStaffCap, staffRunsDesk } from '../../../src/campaign/turn';
@@ -175,7 +175,7 @@ import { closeLine, escapeOn, escapeView, lineCost, lineOpen, lineText, openLine
 import { armPartisans, armsCost, armsOn, buildDummy, dummyCost, dummyOn, opsView, setArmsRule, setDummyRule, setSwapRule, swapAgent, swapOn, whyNotArm, whyNotDummy, whyNotSwap } from '../../../src/campaign/spyops';
 import { SPYCRAFT, buildVans, coverOn, dropAgent, dropCost, dropOn, dropRiskPct, radioOn, setCoverRule, setDropRule, setRadio, setRadioRule, takeCover, vansCost, whyNotCover, whyNotDrop, whyNotRadio, whyNotVans, type Cover, type Radio } from '../../../src/campaign/spycraft';
 import { secretWarOn, secretWarSettable } from '../../../src/campaign/secretwar';
-import { adrift, baseTargets, cutOff, cutOffHomeTip, cutOffLine, struckLine, bookBaseOf, fleetReach, harbourFor, landingTargets, passageWhy, safeHarbour, seaAt as seaUnder, seaReading, seekOnceOn, setSeekOnce, beatReachOn, setBeatReach, voyageMonths, whyNotLand, whyNotShip, whyNotShipAll, canShip } from '../../../src/campaign/navy';
+import { adrift, baseTargets, cutOff, cutOffHomeTip, cutOffLine, struckLine, bookBaseOf, fleetReach, harbourFor, landingTargets, passageWhy, safeHarbour, seaAt as seaUnder, seaReading, seekOnceOn, setSeekOnce, beatReachOn, setBeatReach, voyageMonths, whyNotLand, whyNotShip, whyNotShipAll, canShip, surfaceShips } from '../../../src/campaign/navy';
 import { gateBars, gateSpot, gateViews } from '../../../src/campaign/gates';
 import { armyHolds, armyRound, armyStands, atFront, frontIdle, heldArmies, holdArmy, holdRear, holdsLine, nextArmy, rearToPost, releaseHolds, roundCount, roundQuestion, roundWords, settleStands, standArmy, wokenArmies } from '../../../src/campaign/round';
 import { AIR, MISSION, airRange, airTargets, fightersOver, flakGuns, forecastAir, gunsAt as gunsRound, gunsStop, km as airKm, moveTargets, noneSeen, overOcean, seenAgo, skyOver, standingGuns, whyNotMission } from '../../../src/campaign/air';
@@ -254,12 +254,12 @@ import { foldFloods, NEW_BASES } from '../../../src/campaign/newsfold';
 import { laidUp, layUp } from '../../../src/campaign/laidup';
 import { screenBound, screenBoundLine, screenComing, screenNeed } from '../../../src/campaign/screenorder';
 import { orderScreen, screensFor, whyNotSendScreen } from '../../../src/campaign/turn';
-import { DRY, dryAlert, dryFull, dryRow, dryState, fleetsAtSea, monthsLeft, type DryState } from '../../../src/campaign/runningdry';
+import { DRY, dryAlert, dryFull, dryRow, dryState, fleetsAtSea, fleetsLaidUp, laidUpRow, monthsLeft, type DryState } from '../../../src/campaign/runningdry';
 import { storesPage } from './stores-page';
 import { foesBeside, foesIn, frontNow, lulled, settleLulls, type Front } from '../../../src/campaign/openground';
 import { breakOutNow, breakWords, corpsAt, helpHalf, ringWords, sendHelp, type HelpTown } from './moves-help';
 import { shipHelp, shipHelpRows } from './moves-ship-help';
-import { behindIt, everyMonthHold, holdMonth, holdTheIdle, idleButton, layRing, openGroundRow, openHalf, ringsRow, walkIn } from './moves-open';
+import { behindIt, everyMonthHold, holdMonth, holdTheIdle, idleButton, lastBlowRow, layRing, openGroundRow, openHalf, ringsRow, walkIn } from './moves-open';
 import { STILL, aroundHalf, boldest, stillRow, stillTold, stoodStill, waysRound, type Way } from './moves-around';
 import { GROUND_ROW, attackHalf, attackToShow, attacksRow, forgetOpened, stormsNamed, strike, type Struck } from './moves-attacks';
 import { planHalf, planNow, planReady, planShips, planShut } from './moves-plan';
@@ -269,7 +269,7 @@ import { armourHalf, armourWords } from './moves-armour';
 import { bombedRow } from './bombed-row';
 import { fedHalf, fedPlan, savedAlready } from './moves-fed';
 import { heldAct, heldHalf, heldMonth, heldTip } from './moves-held';
-import { looseWords, openRings, ringHalf, ringMonth, shutRing, storesWords, type OpenRing } from './moves-ring';
+import { looseWords, openRings, ringHalf, ringMonth, shutRing, stillFed, storesWords, type OpenRing } from './moves-ring';
 import { eachOnce, nobodyFrees, onceInAMonth, watchersMonth, watchersNews } from './world-news';
 import { landingRow, wayAct, wayHalf, wayMoney, wayOffer } from './moves-way';
 import { planReserves, reservesOf, sendNewCorps } from '../../../src/campaign/reserves';
@@ -1437,7 +1437,7 @@ function drawView(step = false) {
           // line 14: the second line, which said it again in figures, is left out for it.)
           // (Under one division the sentence above already says how far off the next one is: "about 0 divisions" told nothing.)
           tip: [m.line, ...(!m.comes && Math.floor(m.divs) >= 1 ? [`That is enough for about ${Math.floor(m.divs)} division${Math.floor(m.divs) === 1 ? '' : 's'}.`] : []),
-            m.full ? FULL_RESERVE : m.comes ?? `Each month ${words(m.classMen)} more come of age${m.home < 0.995 ? `, from the ${Math.round(m.home * 100)}% of the homeland still in your hands` : ''}.`,
+            m.full ? FULL_RESERVE : m.comes ?? `Each month ${words(m.classMen)} more come of age${inExile(s, m.nat) ? ', in the lands overseas still under your flag' : m.home < 0.995 ? `, from the ${Math.round(m.home * 100)}% of the homeland still in your hands` : ''}.`,
             `Drawn since the campaign opened: ${words(m.drawn)}.`, 'Every new corps and every replacement comes out of this reserve. When it is spent, nothing new can be raised.', 'Click for the count, and your say over the call-up.'].join('\n'),
         };
       } catch { return null; }
@@ -8838,6 +8838,8 @@ function noteTodoOpened(s: Game): void {
     next[r.cls] = months;
     if (at !== undefined && months > TODO_STALE) next[`${r.cls}:at`] = at;
   }
+  // (moves-way.ts) A landing that keeps its corps idle has a row of its own, and its months of waiting run on behind it.
+  if (next.landidle) next.landing = (todoStood.landing ?? 0) + 1;
   // (forgotten.ts) A fleet left in harbour under his own orders: counted here where no voyage log tells its months.
   if (s.human) for (const id of fleetsUncounted(s, s.human)) next[`fleet:${id}`] = (todoStood[`fleet:${id}`] ?? 0) + 1;
   // (arrived.ts) A town away from home with a stronger enemy beside it, whether its own row or another's sentence names it.
@@ -8971,6 +8973,9 @@ function idleBuys(s: Game, me: Nation, purse = freeMoney(s, me)): { words: strin
   const a = (label: string, size = ''): string => { const l = lowFirst(label); return (l.endsWith('s') && !l.endsWith('corps') ? l : `${aAn(l)} ${l}`) + size; };
   const unit = idleUnit(s, me, true, purse);
   const place = staffRunsDesk(s, 'towns') || townsKept(s, 'plan') ? undefined : pictureWorth(s).all.find((o) => o.cost <= purse && !(me.atWar.length && tooClose(s, me.id, o.region, pictureSight(s))));
+  // (China: the corps it could raise wait for rifles, so what makes rifles comes before a bomber wing. rifleworks.ts)
+  const short = pictureOffers(s).find((o) => o.key === 'corps:inf')?.why?.startsWith(NO_RIFLES) ? rifleWorksNext(s, me.id) : null, works = short && short.cost <= purse ? short : null;
+  if (works) return { words: `rifle works at ${townName(s.regions[works.region])}, and rifles are what your next corps waits for`, k: 'arsenal' };
   if (!unit && !place) return null;
   return { words: [unit ? a(unit.label) : '', place ? a(place.label, ` at ${place.town}`) : ''].filter(Boolean).join(', or '), k: unit ? 'arsenal' : 'page:home' };
 }
@@ -9296,6 +9301,8 @@ function arrivedRow(s: Game, said: Set<number>, danger = said): TodoRow | null {
 
 /** The row of the chief's list for ground that lies open (openRoads), or null. A press takes the army beside it in hand. */
 function openRoadRow(s: Game, me: Nation): TodoRow | null {
+  // (The second night of whole campaigns, 26 December 2026.) One march that ends a war comes before all of it; also where the army beside it was told to hold its line.
+  try { const last = lastBlowRow(s, pictureFront(s), () => openRoads(s, me).map((y) => ({ to: y.to.id, from: y.from.id }))); if (last) return last; } catch { /* the other rows stand */ }
   // (The playtest of 24 December 2026, find 1: 44 walks into open ground in six months, one at a time.) Two or more, and the row opens the page that walks into all of them.
   try { const f = pictureFront(s), many = openGroundRow(s, f); if (many || f.goals.length > 1) return many; } catch { /* the row for one stands */ }
   // (The playtest of whole campaigns, 26 December 2026, find 8: in 19 months of 25 the row said "It is yours as your army
@@ -9381,7 +9388,7 @@ function menRow(s: Game, me: Nation): TodoRow | null {
   if (theirs && !early && !wide) return null;
   const men = menWords;
   const comes = m.gap > 0 ? `A class was called up early, so none comes of age for ${monthsWords(m.gap)} more`
-    : m.comes ? m.comes.replace(/\.$/, '') : `${men(m.classMen)} men come of age each month${m.home < 0.995 ? ` from the ${Math.round(m.home * 100)}% of your homeland still in your hands` : ''}`;
+    : m.comes ? m.comes.replace(/\.$/, '') : `${men(m.classMen)} men come of age each month${inExile(s, me.id) ? ' in the lands overseas still under your flag' : m.home < 0.995 ? ` from the ${Math.round(m.home * 100)}% of your homeland still in your hands` : ''}`;
   return {
     k: 'page:men', t: 'NO MEN LEFT FOR A NEW CORPS', cls: 'men', sort: todoStood['men:new'] ? 'new' : 'old',
     // (The third look of the same playtest: the treasury went from 2,982 to 49,310 with the row folded into "2 STANDING JOBS".)
@@ -9610,7 +9617,8 @@ function todoRows(s: Game): TodoRow[] {
       let loose: OpenRing | undefined;
       try { loose = openRings(s).find((x) => theirs.some((v) => v.region === x.at)); } catch { /* the row stands as it was */ }
       if (loose) { out.push(looseWords(s, loose, theirs.length === 1 ? offer : '')); theirs.splice(theirs.findIndex((v) => v.region === loose.at), 1); }
-      if (theirs.length) out.push({ k: `siege:${theirs[0].region}`, t: theirs.length === 1 ? `YOU BESIEGE ${theirs[0].town.toUpperCase()}` : `YOU BESIEGE ${theirs.length} TOWNS`, tip: `${theirs.map((v) => v.town).slice(0, 4).join(', ')}. ${theirs.length === 1 ? storesWords(theirs[0]) : ''}${theirs.length > 1 ? 'Starve them out, or storm them: click to select your army at the first' : `${theirs[0].closed && !theirs[0].bySea && theirs[0].left <= 0 ? 'Storm it, or wait' : 'Starve it out, or storm it'}: click to select your army there`}, and STORM on its card attacks the town.${offer}` });
+      const noFleet = !s.fleets.some((f) => f.nat === me.id && surfaceShips(f) > 0);
+      if (theirs.length) out.push({ k: `siege:${theirs[0].region}`, t: theirs.length === 1 ? `YOU BESIEGE ${theirs[0].town.toUpperCase()}` : `YOU BESIEGE ${theirs.length} TOWNS`, tip: `${theirs.map((v) => v.town).slice(0, 4).join(', ')}. ${theirs.length === 1 ? storesWords(theirs[0], noFleet) : ''}${theirs.length > 1 ? `${theirs.every(stillFed) ? 'All of them are still fed, so waiting takes none: storm them' : 'Starve them out, or storm them'}: click to select your army at the first` : `${stillFed(theirs[0]) ? 'To storm it' : theirs[0].closed && theirs[0].left <= 0 ? 'Storm it, or wait' : 'Starve it out, or storm it'}${stillFed(theirs[0]) ? ',' : ':'} click to select your army there`}, and STORM on its card attacks the town.${offer}` });
     }
   } catch { /* a campaign from history has no sieges */ }
   // His corps that hunger takes this month or next: they carry stores for about three months, then lay down their arms.
@@ -9675,7 +9683,7 @@ function todoRows(s: Game): TodoRow[] {
   // (moves-jams.ts; the playtest of 26 December 2026) Corps that wait for a bridge while his engineers have nothing to do, or behind a full province others could go on from.
   try { const row = humanUp(s) && !onEve(s) ? heldTodo(s, reservesOf(s, pictureSight(s), goalTownsNear(s)), goalTownsNear(s)) : null; if (row) out.push(row); } catch { /* the list stands without the row */ }
   // (Release 2, moves-way.ts; the playtest of 26 December 2026) The landing he has planned: ready to sail, or what holds it up.
-  try { const row = landingRow(s, humanUp(s) && !onEve(s)); if (row) out.push(row); } catch { /* the list stands without the row */ }
+  try { const row = landingRow(s, humanUp(s) && !onEve(s), todoStood.landing ?? 0); if (row) out.push(row); } catch { /* the list stands without the row */ }
   // (Release 2, troubleabroad.ts; the same playtest, find 7) An army of his in trouble abroad, and a goal town under threat.
   try { out.push(...abroadRows(s, me)); } catch { /* the list stands without the rows */ }
   // (Release 2, arrived.ts; the small countries' playtest of 25 December 2026, find 18) An enemy army new beside his, and stronger.
@@ -9691,11 +9699,13 @@ function todoRows(s: Game): TodoRow[] {
   // for thirty months under one old order of his.) A fleet he keeps for himself and has given nothing to do.
   // (The playtest of 25 December 2026, on the mended OIL page: a fleet he sent into harbour from that page is not asked about while the oil is short.)
   try {
-    const short = s.fleets.some((f) => f.nat === me.id && laidUp(s, f)) && dryOf(pictureStores(s), 'oil') > 0;
+    // (Nor once it is not: with it in harbour the oil lasts, and at sea it might not. runningdry.ts says when it can sail again.)
     // (screenorder.ts: nor about destroyers on their way to screen another fleet of his, which join it by themselves.)
-    const row = fleetRow(s, me.id, staffRunsDesk(s, 'navy'), (id) => todoStood[`fleet:${id}`] ?? 0, (f) => (short && laidUp(s, f)) || !!screenBound(s, f));
+    const row = fleetRow(s, me.id, staffRunsDesk(s, 'navy'), (id) => todoStood[`fleet:${id}`] ?? 0, (f) => laidUp(s, f) || !!screenBound(s, f));
     if (row) out.push(row);
   } catch { /* the list stands without the row */ }
+  // (Whole campaigns, the second night, 26 December 2026.) A fleet he laid up to save oil, once the depots can bear it at sea again.
+  try { const row = laidUpRow(s, fleetsLaidUp(s, me.id, pictureStores(s))); if (row) out.push(row); } catch { /* the list stands without the row */ }
   // Trade: a route cut, or a trading house idle with a country ready to sign.
   const book = pictureTrade(s);
   if (book) {
@@ -9718,13 +9728,16 @@ function todoRows(s: Game): TodoRow[] {
     const fieldsOf = air['crowdedFields'] as ((g: Game, nat: string | null) => { region: number }[]) | undefined;
     const rowOf = air['crowdedRow'] as ((g: Game, cs: { region: number }[]) => string) | undefined;
     const crowded = fieldsOf ? fieldsOf(s, me.id) : [];
+    const wayOf = air['crowdedWay'] as ((g: Game, c: { region: number }) => string) | undefined;
     if (crowded.length && rowOf) {
       const named = `${(s.regions[crowded[0].region]?.name ?? '').toUpperCase()}'S AIRFIELD IS CROWDED`;
       out.push({
         k: `field:${crowded[0].region}`,
         t: crowded.length > 1 ? `${crowded.length} AIRFIELDS ARE CROWDED` : named.length <= 34 ? named : 'AN AIRFIELD IS CROWDED',
-        tip: ((row: string) => (/[.!?]$/.test(row) ? row : `${row}.`))(rowOf(s, crowded)),
-        chore: 2, said: crowded.length > 1 ? `${crowded.length} airfields are crowded` : 'an airfield is crowded',
+        // (The second night of whole campaigns, 26 December 2026: Germany had this row eleven months running. It says
+        // where the aircraft could go now, and left as it is for three months it goes to the foot with the standing jobs.)
+        tip: `${((row: string) => (/[.!?]$/.test(row) ? row : `${row}.`))(rowOf(s, crowded))}${wayOf ? ` ${wayOf(s, crowded[0])}` : ''}`,
+        cls: 'crowded', n: crowded.length, chore: 2, said: crowded.length > 1 ? `${crowded.length} airfields are crowded` : 'an airfield is crowded',
       });
     }
   } catch { /* rules before Version 86 */ }
@@ -9802,6 +9815,11 @@ function todoRows(s: Game): TodoRow[] {
   // so, and what it would pay for: in the place of the row below, never beside it.
   let lies: TodoRow | null = null;
   try { lies = idleRow(s, me); } catch { lies = null; }
+  // (The second night of whole campaigns, 26 December 2026: Ireland and Afghanistan read "NO MEN LEFT FOR A NEW CORPS" and
+  // "1 DIVISION SHORT OF YOUR GOAL ... Open BUILD to raise more" in one list, for months.) While the reserve has no men for
+  // a division, the divisions his goal lacks are named by the row that says why none can be raised.
+  const lacks = noMen ? out.find((r) => r.cls === 'divs') : undefined;
+  if (noMen && lacks) { out.splice(out.indexOf(lacks), 1); noMen.tip = `${noMen.tip} The ${lacks.n === 1 ? 'division your goal still asks for waits' : `${inWords(lacks.n ?? 0)} divisions your goal still asks for wait`} for men too.`; }
   if (noMen) out.push(noMen);
   if (lies) out.push(lies);
   // (What he was saving for on the BUILD screen can be had; and while he saves, nothing on order is what he wants.)
@@ -12826,11 +12844,11 @@ function raisePress(s: Game, part: string[]): { ok: boolean; note: string } {
     const left = ok ? s.nations[me].tech?.work.find((w) => w.id === part[2])?.of ?? 0 : 0;
     return { ok, note: ok ? `A team is at work on ${t?.name ?? 'it'}: ready in ${left} turn${left === 1 ? '' : 's'}.` : why ?? 'That cannot be researched now.' };
   }
-  if (part[1] === 'factory' || part[1] === 'yard') {
+  if (part[1] === 'factory' || part[1] === 'yard' || part[1] === 'rifles') {
     const at = Number(part[2]), key = `work:${part[1]}`;
     const why = arsenalOffers(s, at).find((o) => o.key === key)?.why;
     const b = orderArsenal(s, key, at);
-    return { ok: !!b, note: b ? `${part[1] === 'factory' ? 'A factory is' : b.harbour ? 'A harbour with a shipyard is' : 'A shipyard is'} going up in ${townName(s.regions[at])}: ready ${turnToDate(b.eta).label}.` : why ?? 'That cannot be built there now.' };
+    return { ok: !!b, note: b ? `${part[1] === 'factory' ? 'A factory is' : part[1] === 'rifles' ? 'Rifle works are' : b.harbour ? 'A harbour with a shipyard is' : 'A shipyard is'} going up in ${townName(s.regions[at])}: ready ${turnToDate(b.eta).label}.` : why ?? 'That cannot be built there now.' };
   }
   if (part[1] === 'wish') return wishPress(s, part.slice(2).join(':'));
   if (part[1] === 'save') {
@@ -14879,6 +14897,15 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     note = ok && f
       ? `The ${f.name} makes for harbour at ${f.port}${less >= 0.05 ? ` and burns ${(Math.round(less * 10) / 10).toLocaleString('en-US')} a month less` : ''}. It lies there until you give it another order on its own page${staffRunsDesk(s, 'navy') ? ', or hand it back to your admirals' : ''}.`
       : (f ? fleetWhyId(s, id) : '') || 'That order cannot be given now.';
+    open = 'oil';
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'oilsail') {
+    // (Whole campaigns, the second night, 26 December 2026.) A fleet he laid up from the OIL page goes back to work: to his
+    // admirals where they run the navy, else to the sea it kept, on the duty it had.
+    const id = Number(part[1]), f = s.fleets.find((x) => x.id === id && x.nat === s.human), staff = staffRunsDesk(s, 'navy');
+    ok = !!f && laidUp(s, f) && (staff ? handBackFleet(s, id) : orderFleet(s, id, f.station, f.duty === 'port' ? 'patrol' : f.duty));
+    note = ok && f ? (staff ? `Your admirals sail the ${f.name} again from next month.` : `The ${f.name} puts to sea again.`) : (f ? fleetWhyId(s, id) : '') || 'That order cannot be given now.';
     open = 'oil';
     return { ok, note, fly, flies, open, view: view() };
   }

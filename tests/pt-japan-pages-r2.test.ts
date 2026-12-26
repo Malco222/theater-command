@@ -15,6 +15,7 @@ import { parleyCard, setParley } from '../src/campaign/parley';
 import { ROADS, seatGoals, seatNews, seatView } from '../src/campaign/roads';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { placesSaid } from '../src/campaign/towns';
+import { siegeView } from '../src/campaign/siege';
 import { stormOutlook, whyNotStormTown } from '../src/campaign/turn';
 import type { Game } from '../src/campaign/types';
 
@@ -247,7 +248,9 @@ describe("Japan's pages, the playtest of 24 December 2026", () => {
       return;
     }
     expect(todo(`siege:${laid}`)?.t).toMatch(/^YOU BESIEGE /);
-    expect(tip).toContain('Starve it out, or storm it');
+    // (A town that ships still feed is not told to be starved: 26 December 2026.)
+    const fed = siegeView(w, laid)!;
+    expect(tip).toContain(fed.bySea || fed.byBook ? 'To storm it, click to select your army there' : 'Starve it out, or storm it');
     const offer = / A storm can be ordered this month at (.+)\.$/.exec(tip);
     if (whyNotStormTown(w, laid) === null) {
       // (The odds are the town's own card's: stormOutlook.)

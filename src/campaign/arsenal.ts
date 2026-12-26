@@ -157,6 +157,20 @@ export function rifleSitesOpen(g: Game, nat: string): Region[] {
     .sort((a, b) => Number(b.cap) - Number(a.cap) || b.fac - a.fac || a.id - b.id);
 }
 
+/**
+ * The next level of rifle works a country would order, the cheapest first: where, which level, its price and its months;
+ * null where it has rifles enough by its record, or no place left for one. (The second night of whole campaigns,
+ * 26 December 2026: China with 12,019 in the treasury and rifles for a corps in nine turns was told that its idle money
+ * would pay for a bomber wing.)
+ */
+export function rifleWorksNext(g: Game, nat: string): { region: number; level: number; cost: number; months: number; why: string | null } | null {
+  const spec = ARSENAL.works.rifles, level = (r: Region): number => rifleWorksMark(g, r.id) + queued(g, nat, 'rifles', r.id) + 1;
+  const r = rifleSitesOpen(g, nat).reduce<Region | null>((x, y) => (x && level(x) <= level(y) ? x : y), null);
+  if (!r || !spec) return null;
+  const cost = priceOf(g, nat, 'work:rifles', spec.cost[Math.min(TOP, level(r))]);
+  return { region: r.id, level: level(r), cost, months: quickTurns(g, 'rifles', spec.months), why: g.nations[nat].pp < cost ? POOR : null };
+}
+
 /** "Chungking", "Chungking and Hankow", "Chungking, Hankow and Changteh". */
 const listed = (names: string[]): string => (names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
 

@@ -7,7 +7,7 @@
 // 4. The player is told (b448, the UI director's words): one tray row that names the worst field, and one line on the
 //    month card in the month a field first becomes crowded, not again while it stays crowded.
 import { describe, expect, it } from 'vitest';
-import { AIR, airRange, airWar, crowdedFields, crowdedNews, crowdedRow, crowding, fieldServes, km, shareWords, spreadAir } from '../src/campaign/air';
+import { AIR, airRange, airWar, crowdedFields, crowdedNews, crowdedRow, crowdedWay, crowding, fieldRoom, fieldServes, km, shareWords, spreadAir, whyNotBase } from '../src/campaign/air';
 import { setDesk } from '../src/campaign/depth';
 import { createGame } from '../src/campaign/game';
 import { monthCard, monthMark } from '../src/campaign/monthcard';
@@ -151,6 +151,18 @@ describe('the player is told of his crowded airfields (b448)', () => {
     // (Nobody else's fields, and none in a campaign of history's.)
     expect(crowdedFields(g, 'SOV').every((c) => g.airFleets.some((f) => f.nat === 'SOV' && f.base === c.region))).toBe(true);
     expect(crowdedFields(createGame(3, 'SOV'), 'SOV')).toEqual([]);
+  });
+
+  it('names the nearest field with room for one of its groups, and the group (26 December 2026)', () => {
+    const { g, F } = piled('GER', 3, 'GER');
+    const w = crowdedFields(g, 'GER').find((c) => c.region === F)!, said = crowdedWay(g, w);
+    const f = land(g, 'GER').find((x) => said.includes(` aircraft of ${x.name} there.`))!, to = g.regions.find((r) => said.startsWith(`${r.name} is the nearest field with room: `) || said.startsWith(`The ${r.name} is`))!;
+    expect([f.base, whyNotBase(g, f, to), fieldRoom(g, to.id, f)]).toEqual([F, null, true]);
+    expect(said).toContain(`move the ${f.ftr + f.bmr} aircraft of ${f.name} there.`);
+    for (const r of g.regions) if (r.id !== F && km(g, F, r.id) < km(g, F, to.id) - 1) expect(land(g, 'GER').some((x) => x.base === F && !whyNotBase(g, x, r) && fieldRoom(g, r.id, x)), r.name).toBe(false);
+    // Every group of it moved this month already: nothing can go anywhere.
+    for (const x of land(g, 'GER')) x.moved = g.turn;
+    expect(crowdedWay(g, w)).toBe('No field its groups can fly to this month has room for one of them: a bigger airfield is ordered under BUILD.');
   });
 
   it('puts one line on the month card the month a field first becomes crowded, and not again while it stays so', () => {

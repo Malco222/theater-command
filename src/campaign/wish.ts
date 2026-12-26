@@ -557,9 +557,9 @@ export function wishStep(g: Game, nat: string, hands: WishHands, news = false): 
         break;
       }
       // (His men are his to call up. Every other press of the card's is the staff's, in the card's order.)
-      const x = u.needs.find((y) => !y.ok && y.fix && y.fix.why === null && y.fix.do !== 'callup' && y.fix.do !== 'early' && !('cost' in y.fix && Math.min(n.pp, room) < y.fix.cost - 1e-6));
+      const x = u.needs.find((y) => !y.ok && y.fix && y.fix.why === null && y.fix.do !== 'callup' && y.fix.do !== 'early' && y.fix.do !== 'rifles' && !('cost' in y.fix && Math.min(n.pp, room) < y.fix.cost - 1e-6));
       const f = x?.fix;
-      if (!f || f.do === 'callup' || f.do === 'early') break;
+      if (!f || f.do === 'callup' || f.do === 'early' || f.do === 'rifles') break; // (rifle works, a level a press for years to come, are his to order)
       if (f.do === 'research') {
         if (!hands.research(f.id)) break;
         const t = techById(f.id)!;
