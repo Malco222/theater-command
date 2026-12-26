@@ -1,4 +1,4 @@
-// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of 283a94b8f 2026-12-26. Do not edit: run Tools/build_land_rules.sh.
+// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of 31bae43c1 2026-12-26. Do not edit: run Tools/build_land_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -17012,7 +17012,7 @@
       switch (c.do) {
         case "move": {
           const us = mine(c.units);
-          if (!us.length) return false;
+          if (!us.length || !Number.isFinite(c.x) || !Number.isFinite(c.y) || c.face != null && !Number.isFinite(c.face)) return false;
           hands(us);
           const cx = us.reduce((s, u) => s + u.x, 0) / us.length, cy = us.reduce((s, u) => s + u.y, 0) / us.length;
           const back = !!this.aftermath && by2 === this.aftermath.side;
@@ -17027,7 +17027,7 @@
         }
         case "line": {
           const us = mine(c.units);
-          if (!us.length) return false;
+          if (!us.length || ![c.x0, c.y0, c.x1, c.y1].every(Number.isFinite)) return false;
           hands(us);
           for (const p of lineUp(us, by2, c.x0, c.y0, c.x1, c.y1, 150)) {
             const u = this.unit(p.id);
@@ -17106,7 +17106,7 @@
           return true;
         }
         case "auto": {
-          if (c.side !== by2 && !this.ai[c.side]) return false;
+          if (c.side !== by2) return false;
           this.ai[c.side] = c.on;
           if (c.on) {
             for (const u of this.units) if (u.side === c.side) {
