@@ -247,8 +247,10 @@ import { behindIt, everyMonthHold, holdMonth, holdTheIdle, idleButton, openGroun
 import { aroundHalf, stillRow, stillTold, stoodStill, waysRound, type Way } from './moves-around';
 import { GROUND_ROW, attackHalf, attackToShow, attacksRow, forgetOpened, strike, type Struck } from './moves-attacks';
 import { landNow, shoreHalf } from './moves-shores';
+import { sappersMonth } from '../../../src/campaign/bridgework';
 import { planReserves, reservesOf, sendNewCorps } from '../../../src/campaign/reserves';
 import { coastPage } from './coast-page';
+import { heldTodo } from './moves-held';
 import { everyMonthRow, movesAct, movesPage, movesRow, sendKept, sendMonth, type PageHalf } from './moves-page';
 import { factoryLeft, keepTowns, nothingNow, planPart, repairButton, sayOnce, townRows, townsKept, townsMonth } from './every-month';
 import { goalMarks, goalRows } from './lab-goals';
@@ -5909,6 +5911,8 @@ function endMonth() {
       try { settleStands(s); } catch { /* the marks are dated: an old one counts for nothing */ }
       try { noteArrivals(s, foes0, held0); } catch { /* the list has one row fewer */ }
       const out = advanceMarches(s);
+      // (bridgework.ts) Engineers sent to a bridge begin where they have reached it.
+      try { sappersMonth(s); } catch { /* they wait there for his order */ }
       // (The same playtest, find 10) An army told to hold because nothing was worth doing there waits again where that has changed.
       try { settleLulls(s); } catch { /* the order stands another month */ }
       // (Release 2, reserves.ts; the same playtest, find 1) And the corps that became ready with it go where he said new corps go.
@@ -9161,6 +9165,8 @@ function todoRows(s: Game): TodoRow[] {
   // stands only where it has none.
   // (Release 2, moves-sea.ts) Else the corps that only ships can bring there, for a country behind the sea.
   try { const row = movesRow(s, reservesOf(s, pictureSight(s), goalTownsNear(s)), goalTownsNear(s)) ?? seaWaitRow(s, humanUp(s) && !onEve(s), goalTownsNear(s)) ?? (sendKept(s) ? null : rearRow(s, me)); if (row) out.push(row); } catch { /* the list stands without the row */ }
+  // (moves-held.ts; the playtest of 26 December 2026) Corps that wait for a bridge while his engineers have nothing to do, or behind a full province others could go on from.
+  try { const row = humanUp(s) && !onEve(s) ? heldTodo(s, reservesOf(s, pictureSight(s), goalTownsNear(s)), goalTownsNear(s)) : null; if (row) out.push(row); } catch { /* the list stands without the row */ }
   // (Release 2, troubleabroad.ts; the same playtest, find 7) An army of his in trouble abroad, and a goal town under threat.
   try { out.push(...abroadRows(s, me)); } catch { /* the list stands without the rows */ }
   // (Release 2, arrived.ts; the small countries' playtest of 25 December 2026, find 18) An enemy army new beside his, and stronger.

@@ -23,8 +23,9 @@ import { sightOf } from './intel';
 import { islandOf, roomForDivision } from './islands';
 import { marchesOff, seatGuard } from './lastseat';
 import { leftBehind, realUnit } from './leftempty';
-import { aboutMonths, farGround, marchMonths, marchOf, orderMarch, staffMarch, type MarchLine } from './marches';
+import { aboutMonths, bridgeInTheWay, farGround, marchMonths, marchOf, orderMarch, staffMarch, type MarchLine } from './marches';
 import { boundBy, vowKey } from './promised';
+import { onWheels, riverName, type Crossing } from './rivers';
 import { atFront, holdsLine, standsThisMonth } from './round';
 import { openRoad } from './seat';
 import { fieldCtrl } from './siege';
@@ -517,14 +518,23 @@ export interface ReservePlan {
   far: Corps[];
   /** Waiting corps that no road gets to a place with room: every way there runs through a province full of troops that stay (wallsOf). */
   jam: Corps[];
+  /** Waiting corps on wheels or tracks that the bridges down keep from a place with room, by the bridges: those that keep most of them first. */
+  cut: BridgeCut[];
+  /** For `jam`: the full provinces their road would run through, and the place with room beyond them; the one that keeps most of them back. */
+  block?: { full: number[]; to: number };
   /** Waiting corps whose only place is an ally's front more than LONE_FAR months off, where each would stand without another of his. */
   lone: Corps[];
 }
+
+/** Corps held back by one river: its bridges, the place beyond with room that the most of them would go to, and who they are. */
+export interface BridgeCut { over: Crossing; to: number; corps: Corps[] }
 
 const monthsOf = (c: Corps, cost: number): number => (cost <= c.ap ? 0 : c.ap <= 0 ? marchMonths(c, cost) : 1 + marchMonths(c, Math.max(1, cost - c.ap)));
 /** The same as the player reads it: months from this one until it is there (0: this month; 1: next month), as the note after the order counts them. (The playtest of 25 December 2026, find 32: the row said one month more than the note, and the note was right.) */
 export const monthsAway = (w: ReserveWay): number => (w.months > 1 && w.c.ap > 0 ? w.months - 1 : w.months);
 
+/** What came of sharing corps out: who goes where, and why the others found no place (ReservePlan has the same four). `cut` names each corps' bridges. */
+interface Shared { goals: ReserveGoal[]; full: Corps[]; far: Corps[]; jam: Corps[]; cut: { c: Corps; over: Crossing; to: number }[] }
 /**
  * These corps shared out over these places: the place that wants a corps most is served first (`wants`, reckoned again
  * with each corps given it), by the corps with the shortest road to it; a place holds what it has room for, those
@@ -532,13 +542,13 @@ export const monthsAway = (w: ReserveWay): number => (w.months > 1 && w.c.ap > 0
  * engineers go last, and only where troops that fight stand or are sent. `pressed`: the places at the front that a corps
  * near them is not marched away from (RESERVE_NEAR).
  */
-export function shareOut(g: Game, pool: readonly Corps[], fronts: readonly FrontPlace[], pressed: readonly FrontPlace[] = []): { goals: ReserveGoal[]; full: Corps[]; far: Corps[]; jam: Corps[] } {
+export function shareOut(g: Game, pool: readonly Corps[], fronts: readonly FrontPlace[], pressed: readonly FrontPlace[] = []): Shared {
   const grounds = new Map<string, ReturnType<typeof farGround>>(), walls = wallsOf(g, g.human!, pool);
-  // (`through`: the road as it would be with no province full.)
-  const groundOf = (c: Corps, through: boolean): ReturnType<typeof farGround> => {
-    const key = `${c.reg}|${c.kind}|${c.nat}${through ? '|' : ''}`;
+  // (`through`: the road as it would be with no province full. 'mended': and with every bridge standing.)
+  const groundOf = (c: Corps, through: boolean | 'mended'): ReturnType<typeof farGround> => {
+    const key = `${c.reg}|${c.kind}|${c.nat}|${through}`;
     let ground = grounds.get(key);
-    if (!ground) grounds.set(key, (ground = farGround(g, c, through ? undefined : walls)));
+    if (!ground) grounds.set(key, (ground = farGround(g, c, through ? undefined : walls, through === 'mended')));
     return ground;
   };
   const tied = new Map<Corps, boolean>(), seat = fronts.find((f) => f.seat)?.region;
@@ -548,7 +558,7 @@ export function shareOut(g: Game, pool: readonly Corps[], fronts: readonly Front
     if (t === undefined) tied.set(c, (t = pressed.length > 0 && pressed.some((f) => { const end = groundOf(c, false).get(f.region); return !!end && monthsOf(c, end.cost) <= RESERVE_NEAR; })));
     return t;
   };
-  const way = (c: Corps, to: number, through = false): ReserveWay | null => {
+  const way = (c: Corps, to: number, through: boolean | 'mended' = false): ReserveWay | null => {
     if (c.reg === to) return { c, cost: 0, months: 0 };
     const end = groundOf(c, through).get(to);
     if (!end) return null;
@@ -556,7 +566,14 @@ export function shareOut(g: Game, pool: readonly Corps[], fronts: readonly Front
     return months > RESERVE_FAR || (months > RESERVE_NEAR && to !== seat && isTied(c)) ? null : { c, cost: end.cost, months };
   };
   const sent = new Map<FrontPlace, ReserveWay[]>(fronts.map((f) => [f, []]));
-  const full: Corps[] = [], far: Corps[] = [], jam: Corps[] = [];
+  const full: Corps[] = [], far: Corps[] = [], jam: Corps[] = [], cut: Shared['cut'] = [];
+  /** The bridges that keep it from the nearest place that would take it, were they standing. */
+  const shutBridges = (c: Corps, takes: (f: FrontPlace) => boolean): Shared['cut'][number] | null => {
+    if (!onWheels(c.kind)) return null;
+    const ways = fronts.filter(takes).map((f) => way(c, f.region, 'mended') && { to: f.region, cost: groundOf(c, 'mended').get(f.region)?.cost ?? 0 }).filter((x) => x !== null).sort((a, b) => a.cost - b.cost || a.to - b.to);
+    for (const { to } of ways) { const over = bridgeInTheWay(g, c, to, groundOf(c, 'mended')); if (over) return { c, over, to }; }
+    return null;
+  };
   const give = (cs: Corps[], may: (f: FrontPlace) => boolean): void => {
     let left = [...cs];
     while (left.length) {
@@ -581,8 +598,10 @@ export function shareOut(g: Game, pool: readonly Corps[], fronts: readonly Front
     for (const c of left) {
       // (One that a hard pressed front near it keeps finds that front full.)
       if (fronts.some((f) => way(c, f.region)) || isTied(c)) { full.push(c); continue; }
-      const open = fronts.filter((f) => way(c, f.region, true));
-      (open.some((f) => takesOneMore(g, f, sent.get(f)!.map((x) => x.c), c)) ? jam : open.length ? full : far).push(c);
+      const takes = (f: FrontPlace): boolean => takesOneMore(g, f, sent.get(f)!.map((x) => x.c), c), open = fronts.filter((f) => way(c, f.region, true));
+      if (open.some(takes)) { jam.push(c); continue; }
+      const shut = shutBridges(c, takes);
+      if (shut) cut.push(shut); else (open.length ? full : far).push(c);
     }
   };
   give(pool.filter(fights), () => true);
@@ -603,7 +622,7 @@ export function shareOut(g: Game, pool: readonly Corps[], fronts: readonly Front
     const send = sent.get(f)!.sort((a, b) => a.months - b.months || a.cost - b.cost || a.c.id - b.c.id);
     return { front: f, send, months: Math.max(...send.map((x) => x.months)) };
   });
-  return { goals, full, far, jam };
+  return { goals, full, far, jam, cut };
 }
 
 /** The plan of a reading, kept as long as the reading is: the page asks for it four times, and the chief's list once. */
@@ -631,25 +650,83 @@ export function planReserves(g: Game, seen?: Uint8Array, named: readonly number[
       had.send = [...had.send, ...x.send].sort((a, b) => a.months - b.months || a.cost - b.cost || a.c.id - b.c.id);
       had.months = Math.max(had.months, x.months);
     }
-    all.full = again.full; all.far.push(...again.far); all.jam.push(...again.jam);
+    all.full = again.full; all.far.push(...again.far); all.jam.push(...again.jam); all.cut.push(...again.cut);
   }
   const at = new Map(now.room.map((f, k) => [f.region, k]));
   all.goals.sort((a, b) => at.get(a.front.region)! - at.get(b.front.region)!);
   const ours = (f: FrontPlace): boolean => g.regions[f.region].ctrl === g.human || [...f.held, ...f.coming].some((c) => c.nat === g.human);
   const alone = all.goals.filter((x) => x.send.length === 1 && x.months > LONE_FAR && !ours(x.front)), lone = alone.map((x) => x.send[0].c);
   const plan = { ...all, goals: all.goals.filter((x) => !alone.includes(x)) };
-  const back = closeUp(g, [...plan.full, ...plan.jam, ...now.waiting.filter((c) => !road[c.reg])], now.behind, pressed);
-  // (Those the full provinces keep from a place at the front are said so, unless they find one just behind it.)
-  const placed = new Set([...back.ready, ...back.goals.flatMap((x) => x.send.map((y) => y.c))]), jam = [...new Set([...plan.jam, ...back.jam])].filter((c) => !placed.has(c));
-  const but = (cs: Corps[]): Corps[] => cs.filter((c) => !jam.includes(c));
-  const out: ReservePlan = { now, goals: plan.goals, close: back.goals, ready: back.ready, full: but(back.full), far: but([...plan.far, ...back.far]), jam, lone };
+  const back = closeUp(g, [...plan.full, ...plan.jam, ...plan.cut.map((x) => x.c), ...plan.far, ...now.waiting.filter((c) => !road[c.reg])], now.behind, pressed);
+  // (Those that a full province or a river keeps from a place at the front are said so, also where they find one just behind it: the way can be opened, moves-held.ts.)
+  const placed = new Set([...back.ready, ...back.goals.flatMap((x) => x.send.map((y) => y.c))]), jam = [...new Set([...plan.jam, ...back.jam.filter((c) => !placed.has(c))])];
+  // (Bridges next, and one whose place at the front lies too far off but that finds the ground behind a nearer one full is one of the many that find no place.)
+  const cut = cutsOf([...plan.cut, ...back.cut.filter((x) => !placed.has(x.c))].filter((x) => !jam.includes(x.c))), said = new Set([...jam, ...cut.flatMap((x) => x.corps)]);
+  const but = (cs: Corps[]): Corps[] => [...new Set(cs)].filter((c) => !said.has(c) && !placed.has(c)), full = but([...back.full, ...back.off.filter((c) => !plan.far.includes(c))]);
+  const out: ReservePlan = { now, goals: plan.goals, close: back.goals, ready: back.ready, full, far: but([...plan.far, ...back.far]).filter((c) => !full.includes(c)), jam, cut, lone };
+  if (jam.length) out.block = blockOf(g, out);
   keptPlan.set(now, out);
   return out;
 }
 
+/**
+ * What holds the corps of `jam` up: of the full provinces on each one's shortest road to a place that still takes one
+ * more, the last before that place, where room must be made first. The place most of them would go to is named, with every
+ * such province before it. (The playtest of 26 December 2026: Germany, February 1942, six corps behind Luxembourg with five
+ * in it, one corps in Sedan beyond it, and a line that named neither.)
+ */
+function blockOf(g: Game, plan: ReservePlan): ReservePlan['block'] {
+  const walls = wallsOf(g, g.human!, plan.now.waiting), sent = new Map([...plan.goals, ...plan.close].map((x) => [x.front.region, x.send.map((w) => w.c)]));
+  const by = new Map<number, Map<number, number>>(), grounds = new Map<number, ReturnType<typeof farGround>>();
+  for (const c of plan.jam) {
+    const ground = grounds.get(c.reg) ?? farGround(g, c);
+    grounds.set(c.reg, ground);
+    const f = plan.now.room.filter((x) => ground.has(x.region) && takesOneMore(g, x, sent.get(x.region) ?? [], c)).sort((a, b) => ground.get(a.region)!.cost - ground.get(b.region)!.cost || a.region - b.region)[0];
+    if (!f) continue;
+    let at = ground.get(f.region)!.prev;
+    while (at >= 0 && at !== c.reg && !walls(at)) at = ground.get(at)!.prev;
+    if (at < 0 || at === c.reg) continue;
+    const full = by.get(f.region) ?? new Map<number, number>();
+    by.set(f.region, full.set(at, (full.get(at) ?? 0) + 1));
+  }
+  const sum = (m: Map<number, number>): number => [...m.values()].reduce((a, b) => a + b, 0);
+  const most = [...by].sort((a, b) => sum(b[1]) - sum(a[1]) || a[0] - b[0])[0];
+  return most && { to: most[0], full: [...most[1]].sort((a, b) => b[1] - a[1] || a[0] - b[0]).map(([id]) => id) };
+}
+
+/** Those corps by the bridges that hold them, each corps once; the place named is the one the most of them would go to. */
+function cutsOf(all: Shared['cut']): BridgeCut[] {
+  const by = new Map<Crossing, Shared['cut']>(), seen = new Set<Corps>();
+  for (const x of all) { if (seen.has(x.c)) continue; seen.add(x.c); by.set(x.over, [...(by.get(x.over) ?? []), x]); }
+  const most = (xs: Shared['cut']): number => { const n = new Map<number, number>(); for (const x of xs) n.set(x.to, (n.get(x.to) ?? 0) + 1); return [...n].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0][0]; };
+  return [...by].map(([over, xs]) => ({ over, to: most(xs), corps: xs.map((x) => x.c) })).sort((a, b) => b.corps.length - a.corps.length || a.to - b.to);
+}
+
+/** The corps that stay in a full province at the front when others of it go on to make room behind them. */
+const STEP_LEAVES = 2;
+/** Who could go on this month from a full province to the place with room beyond it, so that those held up behind find room there. */
+export interface StepOn { from: number; to: number; go: Corps[] }
+/**
+ * The way out of a jam (ReservePlan.block): of his own corps in the first full province that has some to spare, those that
+ * can be at the place beyond it this month, the fresh ones first; no more than it has room for, than can take their place
+ * by next month, or than leave STEP_LEAVES that fight where they stood. Null where none can.
+ */
+export function stepOn(g: Game, plan: ReservePlan): StepOn | null {
+  const b = plan.block, place = b && plan.now.room.find((f) => f.region === b.to);
+  if (!b || !place) return null;
+  for (const from of b.full) {
+    const here = g.regions[from].units.filter((c) => !c.dead && c.nat === g.human && fights(c)), go: Corps[] = [];
+    const next = plan.jam.filter((c) => fights(c) && monthsOf(c, farGround(g, c).get(from)?.cost ?? Infinity) <= 2).length;
+    const could = here.filter((c) => canOrder(g, c) && c.town === undefined && !c.job && c.joint === undefined && marchOf(g, c) < 0 && !holdsLine(g, c) && c.ap > 0 && c.str >= RESERVE_WORN && (farGround(g, c).get(b.to)?.cost ?? Infinity) <= c.ap);
+    for (const c of could.sort((x, y) => y.str - x.str || x.id - y.id)) if (go.length < next && here.length - go.length > STEP_LEAVES && takesOneMore(g, place, go, c)) go.push(c);
+    if (go.length) return { from, to: b.to, go };
+  }
+  return null;
+}
+
 /** The corps the front has no room for, brought up close behind it: those that stand there stay, up to what a province keeps, and the rest are shared out as at the front, the most urgent place first and the shortest road to it. */
-function closeUp(g: Game, pool: Corps[], behind: FrontPlace[], pressed: readonly FrontPlace[]): { goals: ReserveGoal[]; ready: Corps[]; full: Corps[]; far: Corps[]; jam: Corps[] } {
-  if (!pool.length || !behind.length) return { goals: [], ready: [], full: pool, far: [], jam: [] };
+function closeUp(g: Game, pool: Corps[], behind: FrontPlace[], pressed: readonly FrontPlace[]): Shared & { ready: Corps[]; /** Those no road leads there from, and all of them where there is no such place. */ off: Corps[] } {
+  if (!pool.length || !behind.length) return { goals: [], ready: [], full: [], far: [], jam: [], cut: [], off: pool };
   const ready: Corps[] = [], places = behind.map((b) => {
     const here = pool.filter((c) => c.reg === b.region).slice(0, spareBehind(b));
     ready.push(...here);
@@ -657,7 +734,7 @@ function closeUp(g: Game, pool: Corps[], behind: FrontPlace[], pressed: readonly
   });
   const rest = pool.filter((c) => !ready.includes(c)), road = joined(g, g.human!, behind.map((b) => b.region));
   const out = shareOut(g, rest.filter((c) => road[c.reg]), places, pressed);
-  return { goals: out.goals, ready, full: [...out.full, ...rest.filter((c) => !road[c.reg])], far: out.far, jam: out.jam };
+  return { goals: out.goals, ready, full: out.full, far: out.far, jam: out.jam, cut: out.cut, off: rest.filter((c) => !road[c.reg]) };
 }
 
 /** Orders the plan, or the part of it for one place: each corps a march by the order a click on the map gives. What came of it: who set out or arrived, and who could not. */
@@ -752,7 +829,7 @@ export function sendNewCorps(g: Game): MarchLine | null {
     // (Where the front is full they come up close behind it, as the reserves do.)
     for (const goal of now && left.length ? closeUp(g, left, now.behind, []).goals : []) for (const x of goal.send) send(x.c, goal.front.region, true);
     left = left.filter((c) => !gone.some((x) => x.c === c));
-    why = !now?.fronts.length ? 'no enemy stands beside your ground' : !now.room.length || out!.full.some((c) => left.includes(c)) ? 'the front has no room for more' : out!.jam.some((c) => left.includes(c)) ? 'every road to the front runs through a full province' : 'no road of a few months leads to the front';
+    why = !now?.fronts.length ? 'no enemy stands beside your ground' : !now.room.length || out!.full.some((c) => left.includes(c)) ? 'the front has no room for more' : out!.jam.some((c) => left.includes(c)) ? 'every road to the front runs through a full province' : out!.cut.some((x) => left.includes(x.c)) ? `the bridges over the ${riverName(out!.cut.find((x) => left.includes(x.c))!.over)} are down` : 'no road of a few months leads to the front';
   }
   const by = new Map<number, { region: number; n: number; months: number }>();
   for (const x of gone) { const t = by.get(x.region) ?? { region: x.region, n: 0, months: 0 }; t.n++; t.months = Math.max(t.months, x.months); by.set(x.region, t); }

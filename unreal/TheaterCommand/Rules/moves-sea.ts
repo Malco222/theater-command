@@ -19,7 +19,7 @@ const corpsN = (n: number): string => `${n} corps`;
 const at = (g: Game, id: number): string => placeName(g.regions[id].name);
 const about = (n: number): string => (n <= 0 ? 'this month' : `in ${aboutMonths(n)}`);
 /** "London, Kent and 2 more places", the most of them first. */
-function places(g: Game, regs: number[]): string {
+export function places(g: Game, regs: number[]): string {
   const n = new Map<number, number>();
   for (const r of regs) n.set(r, (n.get(r) ?? 0) + 1);
   const ids = [...n.keys()].sort((a, b) => n.get(b)! - n.get(a)! || a - b), over = ids.length - 3;

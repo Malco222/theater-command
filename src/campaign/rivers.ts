@@ -91,6 +91,8 @@ export function downBetween(g: Game, a: number, b: number): boolean {
   const c = riverBetween(g, a, b);
   return c !== null && bridgeDown(g, c);
 }
+/** Whether a corps of this kind goes on wheels or tracks, and needs a bridge to cross a great river. */
+export const onWheels = (kind: Kind): boolean => WHEELS.has(kind);
 /** Whether a corps of this kind cannot cross: anything on wheels or tracks, while the bridges are down. */
 export const noCrossing = (g: Game, kind: Kind, from: number, to: number): boolean => WHEELS.has(kind) && downBetween(g, from, to);
 
@@ -102,7 +104,9 @@ export const noCrossing = (g: Game, kind: Kind, from: number, to: number): boole
  * that is shut to it (straitOpen). And ground its holder stands on by agreement with an owner the corps' country is
  * at peace with (far.ts `stationBars`: Indochina under Japan's demand).
  */
-export const blocked = (g: Game, c: Corps, to: Region, from = c.reg): boolean => barred(g, c, to) || noCrossing(g, c.kind, from, to.id) || tieBars(g, c, to, from) || stationBars(g, c.nat, to) || halted(g, c.nat, to.name) || keepsHome(g, c, to) || !straitOpen(g, c, g.regions[from], to);
+export const blocked = (g: Game, c: Corps, to: Region, from = c.reg): boolean => noCrossing(g, c.kind, from, to.id) || blockedStill(g, c, to, from);
+/** The same with every bridge standing: what engineers cannot mend. */
+export const blockedStill = (g: Game, c: Corps, to: Region, from = c.reg): boolean => barred(g, c, to) || tieBars(g, c, to, from) || stationBars(g, c.nat, to) || halted(g, c.nat, to.name) || keepsHome(g, c, to) || !straitOpen(g, c, g.regions[from], to);
 
 /** True where a computer-run country whose war is only declared (diplomacy.json 'stay') would send a corps off its own ground. */
 export const keepsHome = (g: Game, c: Corps, to: Region): boolean => !!g.flags[`stay:${c.nat}`] && c.nat !== g.human && to.owner !== c.nat;
