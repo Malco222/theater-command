@@ -8,6 +8,7 @@ import {
   setRetrain, setTraits, setVetCadres, sizeTerms, traitAttackMul, traitDefenceMul, traitMonth, traitOf, whyNoRetrain, whyNoSize, whyNoTrait,
 } from '../src/campaign/unitcards';
 import { cancelBuild, corpsCost, corpsList, specOf } from '../src/campaign/economy';
+import { byHand, setDesk } from '../src/campaign/depth';
 import { assess, createGame, relocate } from '../src/campaign/game';
 import { menLeft } from '../src/campaign/manpower';
 import { loadGame, saveGame } from '../src/campaign/save';
@@ -144,6 +145,18 @@ describe('retrain a corps', () => {
     // It keeps its men: none taken from the reserve for it.
     expect(menLeft(g, 'GER')).toBeGreaterThanOrEqual(men - 3);
     expect(done.log?.some((d) => d[1] === 'retrained')).toBe(true);
+  });
+
+  it('is his to give while his staff has the recruitment desk', () => {
+    const g = opened(), c = atCapital(g);
+    g.nations.GER.pp = 2000;
+    setDesk(g, 'build', true);
+    expect(byHand(g, 'GER', 'build')).toBe(false);
+    expect(whyNoRetrain(g, c, 'arm')).toBeNull();
+    expect(orderRetrain(g, c.id, 'arm')).toBeNull();
+    // And another country's corps is no more his than before.
+    const other = g.corps.find((x) => x.nat === 'FRA' && !x.dead && x.kind === 'inf')!;
+    expect(whyNoRetrain(g, other, 'arm')).toMatch(/your own corps/);
   });
 
   it('driven from home, or cut off, the retraining is cut short and the money is lost', () => {

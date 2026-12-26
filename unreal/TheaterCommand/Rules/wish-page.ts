@@ -146,7 +146,7 @@ export function lateWords(s: Game, u: BoardUnit, book: WishBook, w: Wish): strin
   switch (last?.k) {
     case 'men': return s.nations[s.human!].atWar.length ? 'the war is taking your men' : 'your reserve of men is short';
     case 'arms': return 'rifles are short';
-    case 'line': return u.road.lines[0]?.id.split(':')[1] === 'slip' ? 'your shipyard is busy' : u.road.lines[0]?.id.split(':')[1] === 'foot' ? 'your towns are busy' : 'your factory is busy';
+    case 'line': return u.road.lines[0]?.id.split(':')[1] === 'abroad' ? 'only one shipment comes at a time' : u.road.lines[0]?.id.split(':')[1] === 'slip' ? 'your shipyard is busy' : u.road.lines[0]?.id.split(':')[1] === 'foot' ? 'your towns are busy' : 'your factory is busy';
     case 'tech': return 'its research takes longer';
     case 'factory': case 'yard': return `the ${last.k === 'factory' ? 'factory' : 'shipyard'} for it is not up yet`;
     default: return 'the money comes in more slowly';

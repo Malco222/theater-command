@@ -10,7 +10,8 @@ import { BUDGET } from '../../../src/campaign/economy';
 import { FORCES, addForce, forceDone, forceFor, forcesOf, mostOf, unitsOf, whyNoForce, type Force, type Pick } from '../../../src/campaign/forces';
 import { FAR, type BoardUnit, type RaiseBoard } from '../../../src/campaign/raiseboard';
 import { townName } from '../../../src/campaign/towns';
-import { firstWords, saidName, untilWords, wholeName, worksText, type Wish } from '../../../src/campaign/wish';
+import { boughtOf, firstWords, saidName, untilWords, wholeName, worksText, type Wish } from '../../../src/campaign/wish';
+import { theName } from '../../../src/campaign/game';
 import { techById } from '../../../src/campaign/tech';
 import type { Game } from '../../../src/campaign/types';
 import { turnToDate } from '../../../src/core/ticket';
@@ -75,11 +76,11 @@ function drafted(s: Game, plan: string, units: BoardUnit[], money: number, gain:
   return { picks, say: f.say, list, mine: Object.keys(set).length + Object.keys(unit).length > 0 };
 }
 
-/** "Nov 1939", "Nov to Dec 1939" or "Dec 1939 to Mar 1940": short, for a narrow line. */
+/** "Nov 1939", "Nov to Dec 1939", "Dec to Mar 1940", and over more than a year "Dec 1939 to Mar 1941": short, for a narrow line. */
 const span = (days: number[]): string => {
   const month = (turn: number): [string, string] => { const [m, y] = when(turn).split(' '); return [m.length > 4 ? m.slice(0, 3) : m, y]; };
   const [a, y] = month(Math.min(...days)), [b, z] = month(Math.max(...days));
-  return a === b && y === z ? `${a} ${y}` : `${a}${y === z ? '' : ` ${y}`} to ${b} ${z}`;
+  return a === b && y === z ? `${a} ${y}` : `${a}${Math.max(...days) - Math.min(...days) < 12 ? '' : ` ${y}`} to ${b} ${z}`;
 };
 
 /** The card of a force: the one his staff is building, or the one he could have. Null for a way of fighting his country has no unit for. */
@@ -98,11 +99,12 @@ export function forceCard(s: Game, plan: string, board: RaiseBoard, book: WishBo
       part: x.part.id, id: x.u.id, own: x.u.own, key: x.u.key, name: wholeName(x.u), why: x.part.why, n: x.n, cost: x.n * shown(x.u.cost), turns: Math.min(FAR, last),
       ready: lost ? '' : days.length ? span(days.map((d) => s.turn + d)) : span([s.turn + last]), state: lost ? 'never' : !x.n ? 'out' : mineAt.every((k) => p.at[G + k] === 0 && x.u.state === 'ready') ? 'now' : 'later',
       less: up && x.n > 0 ? `force:set:${plan}:${x.part.id}:${x.n - 1}` : '', more: up && room ? `force:set:${plan}:${x.part.id}:${x.n + 1}` : '', here: 0, step: '',
-      swap: swap ? wholeName(swap) : '', swapAct: swap ? `force:swap:${plan}:${x.part.id}` : '',
+      swap: swap ? saidName(wholeName(swap)) : '', swapAct: swap ? `force:swap:${plan}:${x.part.id}` : '',
     };
   });
   const n = list.length, days = list.map((_, k) => day(k)), far = Math.max(0, ...days), now = list.filter((x, k) => p.at[G + k] === 0 && x.u.state === 'ready').length;
   const first = works(s, list.map((x) => x.u)), total = list.reduce((t, x) => t + shown(x.u.cost), 0) + first.reduce((t, x) => t + x.cost, 0);
+  const other = forcesOf(s).find((f) => f.plan === plan && !forceDone(s, f)), late = other ? dueNow(s, other, book) : 0, before = !other ? '' : late - s.turn >= FAR ? 'One like it is on order already. ' : `One like it is on its way already, all of it here in ${when(late)}. `;
   const held = far >= FAR ? list.find((_, k) => day(k) >= FAR)!.u : null, why = !up ? notYet : whyNoForce(s, s.human) ?? (n ? '' : 'Add a unit first.');
   // (Latvia's defense force took fourteen turns, eleven of them for want of men, and nothing on the card said so.)
   const more = up && n && !why ? book.called(list.map((x) => x.u)) : null, than = more ? Math.max(...list.map((_, k) => more.plan.roads[G + k].ready)) : far;
@@ -114,7 +116,7 @@ export function forceCard(s: Game, plan: string, board: RaiseBoard, book: WishBo
     plan, name: words.name, say, rows, on: false, can: !why, why, label: 'Build this force', act: `force:build:${plan}`, works: first, n, total, turns: Math.min(FAR, far), ready: !n || far >= FAR ? '' : when(s.turn + far), here: 0, share: 0, reset: mine && up ? `force:reset:${plan}` : '',
     call: more && than < far ? { label: more.call.label, terms: `${far >= FAR ? `all here in ${when(s.turn + than)}` : `all here ${turns(far - than)} sooner`} · ${more.call.capital} political capital`, act: 'men:wider', can: more.call.why === null, why: more.call.why ?? '' } : null,
     under: why || (held ? `${cap(saidName(wholeName(held)))}: ${heldWords(s, held, gain).replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}`
-      : `${now === n ? (n === 1 ? 'It is ordered at once.' : 'All of it is ordered at once.') : `${now ? `${cap(N[now])} of the ${N[n]} ${now === 1 ? 'is' : 'are'} ordered at once. ` : ''}Your staff orders ${now ? 'the rest' : 'each'} as soon as the money and the factories are there.`}${lentWords(off, 'it')}${puts.length ? ` It goes before ${firstWords(puts)}.` : ''}`),
+      : `${before}${now === n ? (n === 1 ? 'It is ordered at once.' : 'All of it is ordered at once.') : `${now ? `${cap(N[now])} of the ${N[n]} ${now === 1 ? 'is' : 'are'} ordered at once. ` : ''}Your staff orders ${now ? 'the rest' : 'each'} as soon as the money and the factories are there.`}${lentWords(off, 'it')}${puts.length ? ` It goes before ${firstWords(puts)}.` : ''}`),
   };
 }
 /** What has to be put up for them first, each place counted once: "Shipyard in Athens", "2 factories in Riga", in the money the screen shows. */
@@ -124,6 +126,11 @@ function works(s: Game, units: BoardUnit[]): { name: string; cost: number }[] {
   return [...most.values()].map((W) => ({ name: W.costs.length > 1 ? `${N[W.costs.length] ? cap(N[W.costs.length]) : W.costs.length} ${W.what === 'yard' ? 'shipyards' : 'factories'} in ${townName(s.regions[W.region])}` : worksText(s, W), cost: W.costs.reduce((x, y) => x + shown(y), 0) }));
 }
 
+/** Where the units of a kind that are on order come from: "Being built in Hamburg and Berlin", "On the way from Germany". */
+function builtWords(s: Game, open: Wish[]): string {
+  const from = [...new Set(open.flatMap((w) => boughtOf(s, w) ?? []))], towns = [...new Set(open.flatMap((w) => (boughtOf(s, w) || !s.regions[w.city ?? -1] ? [] : [townName(s.regions[w.city!])])))];
+  return from.length ? `On the way from ${listed(from.map((x) => theName(s.nations[x])))}` : `Being built${towns.length ? ` in ${listed(towns)}` : ''}`;
+}
 /** The units of a force under way, those of a kind on one line. */
 function rowsUnder(s: Game, f: Force, board: RaiseBoard | null, book: WishBook, gain: number): ForceRow[] {
   const kinds = new Map<string, Wish[]>();
@@ -134,7 +141,7 @@ function rowsUnder(s: Game, f: Force, board: RaiseBoard | null, book: WishBook, 
     const c = u && next ? wishCard(s, u, { ...book, on: [{ ...next, force: undefined }], roadOf: () => book.roadOf(next), dueOf: () => book.dueOf(next), before: () => book.before(next), behind: () => 0 }, gain, true, '') : null;
     return {
       part: part?.id ?? key, id: u?.id ?? '', own: u?.own ?? false, key: u?.key ?? '', name: list[0].name, why: part?.why ?? '', n: list.length, cost: 0, turns: Math.min(FAR, last - s.turn), ready: !open.length ? '' : last - s.turn >= FAR ? '' : span(days),
-      state: !open.length ? 'here' : next ? (last - s.turn >= FAR ? 'never' : 'step') : 'built', less: '', more: '', swap: '', swapAct: '', here, step: !open.length ? 'Here' : next ? c?.step ?? '' : `Being built${s.regions[open[0].city ?? -1] ? ` in ${listed([...new Set(open.map((w) => townName(s.regions[w.city!])))])}` : ''}`,
+      state: !open.length ? 'here' : next ? (last - s.turn >= FAR ? 'never' : 'step') : 'built', less: '', more: '', swap: '', swapAct: '', here, step: !open.length ? 'Here' : next ? c?.step ?? '' : builtWords(s, open),
     };
   });
 }

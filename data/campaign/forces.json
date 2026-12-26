@@ -13,17 +13,18 @@
     "break": {
       "name": "Breakthrough force",
       "parts": [
-        { "id": "tanks", "any": ["arm", "heavy"], "why": "punch the hole and race through it" },
+        { "id": "tanks", "any": ["arm", "heavy"], "why": "punch the hole and race on" },
         { "id": "men", "any": ["inf"], "own": "inf", "why": "take the ground and hold it" },
         { "id": "peaks", "any": ["evzones", "alpine", "mtn"], "why": "climb where tanks can't go" },
         { "id": "guns", "any": ["art"], "why": "smash the trenches first" },
-        { "id": "trucks", "any": ["mot", "rapid", "lancers", "gauchos"], "why": "keep up with the tanks" }
+        { "id": "trucks", "any": ["mot", "rapid", "lancers", "gauchos"], "why": "keep up with the tanks" },
+        { "id": "bmr", "any": ["bmr"], "why": "open the hole from the air" }
       ],
       "counts": {
-        "open": { "tanks": 2, "men": 1, "guns": 1, "trucks": 0 },
-        "close": { "men": 2, "tanks": 1, "guns": 1, "trucks": 0 },
+        "open": { "tanks": 2, "men": 1, "guns": 1, "trucks": 0, "bmr": 0 },
+        "close": { "men": 2, "tanks": 1, "guns": 1, "trucks": 0, "bmr": 0 },
         "mountain": { "peaks": 1, "men": 1, "guns": 2, "tanks": 0 },
-        "foot": { "men": 2, "guns": 2, "tanks": 0 }
+        "foot": { "men": 2, "guns": 2, "tanks": 0, "bmr": 0 }
       },
       "say": {
         "open": "Open country lies ahead, so tanks lead.",

@@ -240,8 +240,8 @@ TSharedRef<SWidget> RaiseBar(float From, float Mid, float To, const FSlateBrush*
 		];
 }
 
-/** What stands on a unit's picture: how far off it is, what it is saving for, or that it suits the way he wants to fight. */
-TSharedRef<SWidget> RaiseTag(const FRaiseUnit& Unit, const FString& Plan, float Letters = 7.5f)
+/** What stands on a unit's picture: how far off it is, what it is saving for, how many of it are in the force beside it (Mine), or that it suits the way he wants to fight. */
+TSharedRef<SWidget> RaiseTag(const FRaiseUnit& Unit, const FString& Plan, float Letters = 7.5f, int32 Mine = 0)
 {
 	const FRaiseLook& Look = RaiseLook();
 	const FLinearColor OnBrass(FColor::FromHex(TEXT("1E1608")));
@@ -268,6 +268,12 @@ TSharedRef<SWidget> RaiseTag(const FRaiseUnit& Unit, const FString& Plan, float 
 	else if (Unit.State == TEXT("busy"))
 	{
 		Words = TEXT("ALL BUSY");
+	}
+	else if (Mine > 0)
+	{
+		Words = FString::Printf(TEXT("%d IN YOUR FORCE"), Mine);
+		Under = &Look.TagBrass;
+		Ink = OnBrass;
 	}
 	else if (!Plan.IsEmpty() && Unit.Plans.Contains(Plan))
 	{
@@ -344,7 +350,7 @@ TSharedRef<SWidget> RaiseNeedSigns(const FRaiseUnit& Unit, float Room)
  * One unit: its picture, its name, its price and its turns, and the signs of what it needs. A press anywhere on it shows it
  * large at the side; the brass plus on its corner orders one at once. bAim: its plus is what the guided start points at.
  */
-TSharedRef<SWidget> RaiseCard(const FRaiseUnit& Unit, const FString& Tag, const FString& Plan, float Wide, bool bOn, bool bAim)
+TSharedRef<SWidget> RaiseCard(const FRaiseUnit& Unit, const FString& Tag, const FString& Plan, float Wide, bool bOn, bool bAim, int32 Mine = 0)
 {
 	const FRaiseLook& Look = RaiseLook();
 	const FLinearColor OnBrass(FColor::FromHex(TEXT("1E1608"))), Amber(FColor::FromHex(TEXT("E0A13C")));
@@ -430,7 +436,7 @@ TSharedRef<SWidget> RaiseCard(const FRaiseUnit& Unit, const FString& Tag, const 
 					[
 						SNew(SOverlay)
 						+ SOverlay::Slot()[RaisePicture(Tag, Unit.Id, PictureWide, PictureHigh, bLocked && !bComes, Unit.bOwn)]
-						+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(0.0f, 0.0f, 0.0f, bComes ? 4.0f : 0.0f)[RaiseTag(Unit, Plan)]
+						+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(0.0f, 0.0f, 0.0f, bComes ? 4.0f : 0.0f)[RaiseTag(Unit, Plan, 7.5f, Mine)]
 						+ SOverlay::Slot().VAlign(VAlign_Bottom)[bComes ? RaiseBar(0.0f, Unit.Wish.Share, 1.0f, &Look.TagBrass, &Look.Corner, 4.0f) : SNullWidget::NullWidget] // (how much of the road to it is behind)
 					]
 					+ SVerticalBox::Slot().AutoHeight().Padding(Side, 5.0f, Side, 0.0f)[Words]
@@ -446,6 +452,7 @@ TSharedRef<SWidget> RaiseRow(const FRaiseScreen& Screen, const FRaiseChoice& Gro
 	TSharedRef<SVerticalBox> Lines = SNew(SVerticalBox);
 	TSharedPtr<SHorizontalBox> Line;
 	int32 Placed = 0;
+	const FRaiseForce* const Force = Plan.IsEmpty() ? nullptr : Screen.Forces.FindByPredicate([&Plan](const FRaiseForce& Each) { return Each.Plan == Plan && !Each.bOn; }); // (release 2, forces.ts)
 	for (const FRaiseUnit& Unit : Screen.Units)
 	{
 		if (Unit.Group != Group.Id)
@@ -458,7 +465,8 @@ TSharedRef<SWidget> RaiseRow(const FRaiseScreen& Screen, const FRaiseChoice& Gro
 		}
 		const bool bAim = !bAimed && Unit.State == TEXT("ready");
 		bAimed |= bAim;
-		Line->AddSlot().AutoWidth().VAlign(VAlign_Top).Padding(Placed % Across == 0 ? 0.0f : 8.0f, 0.0f, 0.0f, 0.0f)[RaiseCard(Unit, Tag, Plan, Wide, Unit.Key == PickedKey, bAim)];
+		const FRaiseForceRow* const InForce = Force ? Force->Rows.FindByPredicate([&Unit](const FRaiseForceRow& Each) { return Each.Key == Unit.Key; }) : nullptr;
+		Line->AddSlot().AutoWidth().VAlign(VAlign_Top).Padding(Placed % Across == 0 ? 0.0f : 8.0f, 0.0f, 0.0f, 0.0f)[RaiseCard(Unit, Tag, Plan, Wide, Unit.Key == PickedKey, bAim, InForce ? InForce->Count : 0)];
 		++Placed;
 	}
 	return SNew(SVerticalBox)
@@ -828,7 +836,7 @@ TSharedRef<SWidget> RaiseForcePanel(const FRaiseForce& Force, const FString& Tag
 	const FTownLook& Town = TownLook();
 	const FLinearColor OnBrass(FColor::FromHex(TEXT("1E1608"))), Amber(FColor::FromHex(TEXT("E0A13C")));
 	const float Across = 298.0f, PicWide = 62.0f, PicHigh = 42.0f, TextWide = RaisePanelWide - PicWide - 10.0f;
-	auto Small = [](const FString& Words, const FLinearColor& Ink) -> TSharedRef<SWidget> { return RaiseFit(Words, Typed(9.0f), Ink); };
+	auto Small = [&Force](const FString& Words, const FLinearColor& Ink) -> TSharedRef<SWidget> { return RaiseFit(Words, Force.bOn ? Serif(TEXT("Regular"), 10.5f) : Typed(9.0f), Ink); }; // (a price and a month as typed; what is being done for it as said)
 
 	// One more or one fewer.
 	auto Step = [this, &Town](bool bMore, const FString& Act) -> TSharedRef<SWidget>
@@ -880,14 +888,14 @@ TSharedRef<SWidget> RaiseForcePanel(const FRaiseForce& Force, const FString& Tag
 				Small(Row.State == TEXT("never") ? FString::Printf(TEXT("%s  \u00B7  no date yet"), *Cash(Row.Cost)) : FString::Printf(TEXT("%s  \u00B7  here %s"), *Cash(Row.Cost), *Row.Ready), Row.State == TEXT("never") ? Alarm : Row.State == TEXT("now") ? Gain : Brass)
 			];
 		}
-		if (!Row.SwapAct.IsEmpty() && !Force.bOn)
+		if (!Row.SwapAct.IsEmpty() && !Force.bOn && !bNone)
 		{
 			Words->AddSlot().AutoHeight().HAlign(HAlign_Left).Padding(0.0f, 2.0f, 0.0f, 0.0f)
 			[
-				SNew(SButton).ButtonStyle(&Look.Bare).ContentPadding(FMargin(0.0f, 0.0f)).IsFocusable(false).ToolTipText(FText::FromString(FString::Printf(TEXT("%s take this place in the force."), *Row.Swap)))
+				SNew(SButton).ButtonStyle(&Look.Bare).ContentPadding(FMargin(0.0f, 0.0f)).IsFocusable(false).ToolTipText(FText::FromString(FString::Printf(TEXT("Put %s in this place in the force."), *Row.Swap)))
 				.OnClicked_Lambda([this, Act = Row.SwapAct]() { if (Controller.IsValid()) { Controller->DraftForce(Act); } return FReply::Handled(); })
 				[
-					SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("or take %s"), *(Row.Swap.Left(1).ToLower() + Row.Swap.Mid(1))))).Font(Serif(TEXT("Regular"), 10.5f)).ColorAndOpacity(BrightBrass)
+					SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("or take %s"), *Row.Swap))).Font(Serif(TEXT("Regular"), 10.5f)).ColorAndOpacity(BrightBrass)
 				]
 			];
 		}
@@ -942,7 +950,7 @@ TSharedRef<SWidget> RaiseForcePanel(const FRaiseForce& Force, const FString& Tag
 
 	// The day all of it is here, and the one press.
 	const bool bBrass = Force.bCan && !Force.bOn;
-	const FString When = Force.Ready.IsEmpty() ? FString() : FString::Printf(TEXT("%s, in %s"), *Force.Ready, *RaiseTurns(Force.Turns));
+	const FString When = Force.Ready.IsEmpty() ? FString() : FString::Printf(TEXT("%s, in %s"), *RaiseMonth(Force.Ready), *RaiseTurns(Force.Turns));
 	TSharedRef<SVerticalBox> Label = SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[RaiseFit(Force.Label.ToUpper(), Font(TEXT("Bold"), Force.bOn ? 10 : 13, Force.bOn ? 120 : 150), bBrass ? OnBrass : Force.bCan ? Cream : Muted)];
 	if (!Force.bOn && Force.Count > 0)
@@ -977,7 +985,7 @@ TSharedRef<SWidget> RaiseForcePanel(const FRaiseForce& Force, const FString& Tag
 			[
 				SNew(SVerticalBox)
 				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[RaiseFit(Force.CallLabel, Serif(TEXT("Bold"), 12.0f), Force.bCall ? Cream : Muted)]
-				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[RaiseFit(Force.CallTerms, Typed(9.0f), Force.bCall ? BrightBrass : Faint)]
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[RaiseFit(Force.CallTerms, Serif(TEXT("Regular"), 10.5f), Force.bCall ? BrightBrass : Faint)]
 			]
 		];
 	}
@@ -990,7 +998,7 @@ TSharedRef<SWidget> RaiseForcePanel(const FRaiseForce& Force, const FString& Tag
 	const FMargin ChecksIn(14.0f, 9.0f, 14.0f, 8.0f), FootIn(14.0f, 0.0f, 14.0f, 12.0f);
 	Checks->SlatePrepass(1.0f);
 	Foot->SlatePrepass(1.0f);
-	const float High = FMath::Clamp(FMath::FloorToFloat(Tall - 2.0f - static_cast<float>(Checks->GetDesiredSize().Y + Foot->GetDesiredSize().Y) - ChecksIn.Top - ChecksIn.Bottom - FootIn.Bottom), 84.0f, 124.0f);
+	const float High = FMath::Clamp(FMath::FloorToFloat(Tall - 2.0f - static_cast<float>(Checks->GetDesiredSize().Y + Foot->GetDesiredSize().Y) - ChecksIn.Top - ChecksIn.Bottom - FootIn.Bottom), 84.0f, 180.0f);
 	TArray<const FRaiseForceRow*> Arms;
 	for (const FRaiseForceRow& Row : Force.Rows)
 	{

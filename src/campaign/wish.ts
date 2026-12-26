@@ -25,7 +25,7 @@
 import { BUDGET, PRODUCTION } from './economy';
 import { FAR, type BoardRoad, type BoardUnit, type RaiseBoard } from './raiseboard';
 import { harbourSite, yardLevel } from './arsenal';
-import { armySize, draftsPace, headline } from './game';
+import { armySize, draftsPace, headline, theName } from './game';
 import { classNow, menLeft, menRules, menSpare } from './manpower';
 import { asideOf, monthsFor, putAside, stopResearch, takeUp, teamsOf, techById, techOf, workOf } from './tech';
 import { townName } from './towns';
@@ -133,7 +133,7 @@ export function noteLate(g: Game, w: Pick<Wish, 'due' | 'since' | 'order' | 'cam
  * before now starts below 0.
  */
 export interface Leg { k: 'tech' | 'factory' | 'yard' | 'line' | 'men' | 'arms' | 'money' | 'build'; text: string; from: number; to: number }
-const FREED: Record<string, string> = { works: 'A factory comes free', slip: 'A slip comes free', foot: 'A town comes free' };
+const FREED: Record<string, string> = { works: 'A factory comes free', slip: 'A slip comes free', foot: 'A town comes free', abroad: 'The shipment before it' };
 export interface Road { legs: Leg[]; /** The turns until it stands; FAR where nothing brings it as things are. */ ready: number }
 /** What the road is worked out from: a card of the BUILD screen, or a wish. */
 export interface Aim {
@@ -282,11 +282,11 @@ function lay(g: Game, nat: string, aims: Aim[], order: number[], money: number, 
     for (const x of a.road.tech) { const t = seen.get(x); if (t) legs.push({ k: 'tech', text: techById(x)!.name, from: t.from, to: t.to }); }
     if (W) legs.push({ k: W.what, text: worksText(g, W), from: Math.max(0, from), to: end });
     const freed = Math.max(a.road.line, line > own ? line : 0);
-    if (freed > 0) legs.push({ k: 'line', text: FREED[a.road.lines[0]?.id.split(':')[1] ?? ''] ?? 'A place comes free', from: a.road.line > 0 ? 0 : own, to: freed });
+    if (freed > 0) legs.push({ k: 'line', text: FREED[a.road.lines[0]?.id.split(':')[1] ?? ''] ?? (a.road.lines.length ? 'A place comes free' : 'The works open'), from: a.road.line > 0 ? 0 : own, to: freed });
     if (men > 0) legs.push({ k: 'men', text: 'Men come of age', from: 0, to: men });
     if (a.road.arms > 0) legs.push({ k: 'arms', text: 'Rifles come in', from: 0, to: a.road.arms });
     if (at > there) legs.push({ k: 'money', text: 'Saving up', from: there, to: at });
-    legs.push({ k: 'build', text: a.where ? `Built in ${a.where}` : 'Built', from: at, to: at + a.turns });
+    legs.push({ k: 'build', text: a.where ? `Built in ${a.where}` : a.road.lines[0]?.id.includes(':abroad:') ? 'Shipped to you' : 'Built', from: at, to: at + a.turns });
     out.roads[i].ready = at + a.turns;
   }
   out.free = { money: purse.free(spare), men: reserve ? reserve.free() : Infinity };
@@ -359,6 +359,8 @@ function ranked(g: Game, nat: string, aims: Aim[], money: number, gain: number, 
 
 /** One row of the road as it is drawn, in the war's own turns: from the opening of `a` to the opening of `b`. */
 export interface Row { k: Leg['k']; text: string; a: number; b: number }
+/** The country that sold him what is on order for a wish, or undefined where his own works build it. */
+export const boughtOf = (g: Game, w: Wish): string | undefined => (g.human && w.order !== undefined && w.came === undefined ? g.nations[g.human].queue.find((b) => b.id === w.order)?.from : undefined);
 /** The whole road of a wish, or of a unit nobody has pressed yet: the steps behind it and the ones to come, in the order they begin. */
 export function roadRows(g: Game, w: Wish | null, road: Road | null): Row[] {
   const rows: Row[] = [];
@@ -367,7 +369,8 @@ export function roadRows(g: Game, w: Wish | null, road: Road | null): Row[] {
     const a = g.turn + x.from, b = g.turn + x.to, was = rows.find((r) => r.k === x.k && r.text === x.text);
     if (was) { was.a = Math.min(was.a, a); was.b = Math.max(was.b, b); } else rows.push({ k: x.k, text: x.text, a, b });
   }
-  if (w?.order !== undefined) rows.push({ k: 'build', text: g.regions[w.city ?? -1] ? `Built in ${townName(g.regions[w.city!])}` : 'Built', a: w.placed ?? g.turn, b: w.due });
+  const from = w ? boughtOf(g, w) : undefined;
+  if (w?.order !== undefined) rows.push({ k: 'build', text: from ? `On its way from ${theName(g.nations[from])}` : g.regions[w.city ?? -1] ? `Built in ${townName(g.regions[w.city!])}` : 'Built', a: w.placed ?? g.turn, b: w.due });
   const last = (r: Row): number => (r.k === 'build' ? 1 : 0);
   return rows.sort((x, y) => last(x) - last(y) || x.a - y.a || x.b - y.b);
 }

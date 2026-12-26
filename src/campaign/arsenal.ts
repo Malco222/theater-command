@@ -231,7 +231,7 @@ export function hasAircraftWorks(g: Game, nat: string, wing: Wing): boolean {
 }
 
 /** The month a shut works opens for this kind, or null where it never builds it (the same reckoning as whyNoWorks). */
-function worksOpensAt(g: Game, nat: string, wing: Wing): number | null {
+export function worksOpensAt(g: Game, nat: string, wing: Wing): number | null {
   const w = SMALL().works[nat];
   const from = w?.[wing] ?? null;
   if (!w || from === null) return null;
