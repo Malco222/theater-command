@@ -189,7 +189,8 @@ import { ATOM as ATOM_DATA, PACES as ATOM_PACES, armedAt as atomArmedAt, atomOn,
 import type { AtomPace } from '../../../src/campaign/types';
 import { anchorLine, carrierStrikeOn, setCarrierStrike, strikeHarbours, whyNotCarrierStrike } from '../../../src/campaign/harbourstrike';
 import { rousedSet, rousedView, rousedWarLine, setRoused } from '../../../src/campaign/roused';
-import { PARLEY, afterOn, afterSet, parleyAccept, parleyAll, parleyAsk, parleyAskAll, parleyBroke, parleyEnds, parleyHas, parleyNeed, parleyPay, parleySet, parleyView, parleyWarLine, setAfterWar, setParley, truceBars, truceEnding, type TruceEnding } from '../../../src/campaign/parley';
+import { afterPaying, type AfterPaying } from '../../../src/campaign/drypeace';
+import { PARLEY, afterOn, afterSet, parleyAccept, parleyAll, parleyAsk, parleyAskAll, parleyBroke, parleyEnds, parleyHas, parleyNeed, parleyPay, parleyPrices, type ParleyNames, parleySet, parleyView, parleyWarLine, setAfterWar, setParley, truceBars, truceEnding, type TruceEnding } from '../../../src/campaign/parley';
 import { TAKEN, setTaken, takenCard, takenRow, takenSet } from '../../../src/campaign/takenheld';
 import { PACIFIC as PACIFIC_RULES, setShoreFree, shoreFreeSet } from '../../../src/campaign/pacific';
 import { BERTHS, berthsSet, setBerths } from '../../../src/campaign/berths';
@@ -7785,6 +7786,21 @@ function priceCostsGoals(s: Game, gone: number[]): string {
 /** A country's name in the middle of a sentence: "the Soviet Union". */
 const midName = (name: string): string => name.replace(/^The /, 'the ');
 
+/** What each price would leave him with (drypeace.ts), remembered while nothing it reads has moved: the page is drawn again at every press on it. */
+let leavesMemo: { g: Game; key: string; now: ParleyNames[]; out: Map<string, AfterPaying | null> } | null = null;
+function peaceLeaves(s: Game, nat: string, named: [string, string][]): AfterPaying | null {
+  const me = s.human!, st = s.nations[me];
+  const key = `${s.turn}|${st.atWar.join(',')}|${s.regions.reduce((h, r) => (h * 31 + r.owner.charCodeAt(0) * 7 + r.ctrl.charCodeAt(1) * 3 + r.units.length) % 1000000007, 7)}|${s.corps.reduce((h, c) => (h * 31 + c.id * 7 + c.reg) % 1000000007, 7)}`;
+  if (!leavesMemo || leavesMemo.g !== s || leavesMemo.key !== key) leavesMemo = { g: s, key, now: parleyPrices(s), out: new Map() };
+  const was = leavesMemo.out.get(nat);
+  if (was !== undefined) return was;
+  const name = new Map(named), listed = (ids: string[], start: boolean): string => { const t = listOf(ids.map((n) => midName(name.get(n) ?? theName(s, n)))); return start ? upFirst(t) : t; };
+  let out: AfterPaying | null = null;
+  try { out = afterPaying(s, nat, leavesMemo.now, listed); } catch { /* the button stands without it */ }
+  leavesMemo.out.set(nat, out);
+  return out;
+}
+
 function peacePage(s: Game): Page | null {
   if (!s.human || !parleyHas(s)) return null;
   const v = parleyView(s);
@@ -7808,7 +7824,11 @@ function peacePage(s: Game): Page | null {
     // (Peace at a price, cedepeace.ts: a second button pays what it asks today. Its own words name every place, what the
     // peace does to his money and which of his objectives it gives up.)
     const deal = c.cede?.deal, beaten = deal ? peaceCostsGoal(s, c.nat) : '';
-    const mind = deal ? [deal.purse, priceCostsGoals(s, deal.gone), beaten ? parleyWords(P.goalCost, { goal: beaten, name: midName(c.name) }) : ''].filter(Boolean) : [];
+    // (drypeace.ts: what it would leave him of oil and supplies, and who could still be paid after it, read from the price
+    // paid in a copy. A good deal less is said on the row as well, in amber, for the row is what he reads before the button.)
+    const then = deal ? peaceLeaves(s, c.nat, v.cards.map((x) => [x.nat, x.name])) : null;
+    for (const w of then?.less ?? []) { lines.push(w); tones.push('amber'); }
+    const mind = deal ? [then?.oil ?? '', then?.sup ?? '', then ? then.others : deal.order, deal.purse, priceCostsGoals(s, deal.gone), beaten ? parleyWords(P.goalCost, { goal: beaten, name: midName(c.name) }) : ''].filter(Boolean) : [];
     const pay: PageButton[] = deal ? [{ label: deal.label, act: `parley:price:${c.nat}`, ok: up, tip: [deal.tip, ...mind].join(' '), danger: true }] : [];
     // (The bar under the words: the months counted of the months wanted, full only where it will sign today.)
     return { nat: c.nat, title: c.name, lines, tones, buttons: [button, ...pay], meter: c.signs ? 1 : Math.min(c.n, c.of - 1) / c.of };

@@ -66,9 +66,9 @@ describe('the picture steps of Peace at a price say what the rules give', () => 
     says(`headed "${page().headline}"`);
     const rows = block('AT WAR WITH YOU'), sov = rows[0];
     expect(sov.title).toBe('The Soviet Union');
-    expect(sov.lines.slice(-2)).toEqual(['The Soviet Union will not sign as things stand.', 'It would sign today at a price: you give up Seoul, Pusan, Pyongyang and 2 more; it keeps Dairen, Karafuto, Chongjin and 3 more, which it holds.']);
-    expect(sov.tones.at(-1)).toBe('amber');
-    says(`Its last two lines read "${sov.lines.at(-2)}" and, in amber, "${sov.lines.at(-1)}"`);
+    expect(sov.lines.slice(-3)).toEqual(['The Soviet Union will not sign as things stand.', 'It would sign today at a price: you give up Seoul, Pusan, Pyongyang and 2 more; it keeps Dairen, Karafuto, Chongjin and 3 more, which it holds.', 'Supplies: 89 in 100 of what your country needs comes in today, and 70 in 100 after it.']);
+    expect(sov.tones.slice(-2)).toEqual(['amber', 'amber']);
+    says(`Its last three lines read "${sov.lines.at(-3)}" and, in amber, "${sov.lines.at(-2)}" and "${sov.lines.at(-1)}"`);
     expect(sov.buttons.map((b) => [b.label, !!b.danger])).toEqual([['ASK FOR PEACE', false], ['PAY THE PRICE', true]]);
     says('two buttons: ASK FOR PEACE, and in red PAY THE PRICE');
     says(`its tip reads "${sov.buttons[1].tip}"`);

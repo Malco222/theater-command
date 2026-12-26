@@ -546,18 +546,18 @@ describe('what the playtest of 25 December 2026 found', () => {
     expect(cededNotLost(h, h.byName.Pusan)).toBe(false);
   });
 
-  it('two enemies that ask for some of the same ground say so on both buttons', () => {
+  it('two enemies that ask for some of the same ground say so on both cards', () => {
     const g = war(), v = parleyView(g)!;
-    const tip = (y: string): string => v.cards.find((c) => c.nat === y)!.cede!.deal!.tip;
+    const tip = (y: string): string => v.cards.find((c) => c.nat === y)!.cede!.deal!.order;
     // Britain and America both ask for Okinawa; the Soviet Union and both of them for Seoul.
-    expect(tip('UK')).toMatch(/ (The Soviet Union and America|America and the Soviet Union) ask for some of the same ground\. Whoever you pay first gets it, and the others then name a new price, or none\.$/);
-    expect(tip('USA')).toMatch(/ (The Soviet Union and Britain|Britain and the Soviet Union) ask for some of the same ground\./);
-    expect(tip('SOV')).toMatch(/ (Britain and America|America and Britain) ask for some of the same ground\./);
+    expect(tip('UK')).toMatch(/^(The Soviet Union and America|America and the Soviet Union) ask for some of the same ground\. Whoever you pay first gets it, and the others then name a new price, or none\.$/);
+    expect(tip('USA')).toMatch(/^(The Soviet Union and Britain|Britain and the Soviet Union) ask for some of the same ground\./);
+    expect(tip('SOV')).toMatch(/^(Britain and America|America and Britain) ask for some of the same ground\./);
     // China asks for its own back and nothing else: nobody shares that.
-    expect(tip('CHN')).not.toContain('the same ground');
+    expect(tip('CHN')).toBe('');
     [tip('UK'), tip('USA'), tip('SOV')].forEach(plainWords);
     // Read alone (parleyCard) a card says nothing of the others.
-    expect(parleyCard(g, 'UK')!.cede!.deal!.tip).not.toContain('the same ground');
+    expect(parleyCard(g, 'UK')!.cede!.deal!.order).toBe('');
   });
 });
 

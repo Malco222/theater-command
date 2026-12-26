@@ -864,15 +864,15 @@ function inland(g: Game, x: string): Set<number> {
   return out;
 }
 
-/** The places of a list for a button's own words: 'named' of them, then how many more. */
+/** The places of a list for a button's own words: all of them, or of a list much longer than 'named' that many and how many more. */
 function placesLong(rs: Region[]): string {
   const by = [...rs].sort((a, b) => b.vp - a.vp || (a.name < b.name ? -1 : 1)).map((r) => r.name), rest = by.length - CEDE.named;
-  if (rest > 0) return `${by.slice(0, CEDE.named).join(', ')} and ${fill(PARLEY.says.more, { n: rest })}`;
+  if (rest > 3) return `${by.slice(0, CEDE.named).join(', ')} and ${fill(PARLEY.says.more, { n: rest })}`;
   return by.length > 1 ? `${by.slice(0, -1).join(', ')} and ${by[by.length - 1]}` : by[0] ?? '';
 }
 
 /** What a card says of a price: the line, and where one is named the words of its button, the ground it would cost him, and what the peace does to his money. */
-export interface ParleyPrice { line: string; deal: { label: string; tip: string; gone: number[]; purse: string; /** The ground he would give up beside what he hands back: where another enemy's price names some of it, both tips say so (parleyView). */ asked: number[] } | null }
+export interface ParleyPrice { line: string; deal: { label: string; tip: string; gone: number[]; purse: string; /** The ground he would give up beside what he hands back: where another enemy's price names some of it, both tips say so (parleyView). */ asked: number[]; /** Who else asks for some of it (parleyView; empty on a card read alone). */ order: string } | null }
 function priceCard(g: Game, x: string, y: string): ParleyPrice | null {
   const p = priceOf(g, x, y);
   if (!p) return null;
@@ -893,18 +893,30 @@ function priceCard(g: Game, x: string, y: string): ParleyPrice | null {
     ...(withIt.length ? [fill(T.tipWith, { names: names(g, withIt, true), sign: withIt.length > 1 ? T.signMany : T.sign })] : []),
     fill(T.tipTruce, { truce: PARLEY.truce }),
   ].join(' ');
-  return { line, deal: { label: nothing && !back.length ? T.buttonNone : T.button, tip, gone: [...gives, ...back].map((r) => r.id), purse, asked: gives.map((r) => r.id) } };
+  return { line, deal: { label: nothing && !back.length ? T.buttonNone : T.button, tip, gone: [...gives, ...back].map((r) => r.id), purse, asked: gives.map((r) => r.id), order: '' } };
 }
 
-/** The player pays y's price of today (`up`: it is his own month): peace is made at once, and the answer is its news. */
-export function parleyPay(g: Game, y: string, up = true): ParleyAnswer {
+/** What an enemy asks today, for whoever compares them (parleyPrices). */
+export interface ParleyNames { nat: string; named: boolean; moves: boolean; gives: string; why: string }
+/** Each enemy that will not sign as things stand and whether it names a price today, for whoever compares them (drypeace.ts): `moves`, its peace moves ground; `gives`, the ground of his own it asks for, as one word; `why`, where it names none. (`of`: these alone.) */
+export function parleyPrices(g: Game, of?: string[]): ParleyNames[] {
+  const me = player(g);
+  if (!me || !parleyOn(g)) return [];
+  return parleyFoes(g).filter((nat) => !of || of.includes(nat)).flatMap((nat) => {
+    const p = g.flags[oKey(me.id, nat)] === undefined && !parleySigns(g, nat) ? priceOf(g, me.id, nat) : null, d = p?.deal;
+    return p ? [{ nat, named: !!d, moves: !!d && d.gives.length + d.back.length + d.keeps.length > 0, gives: (d?.gives ?? []).map((m) => m.r.id).sort((a, b) => a - b).join(), why: p.why }] : [];
+  });
+}
+
+/** The player pays y's price of today (`up`: it is his own month): peace is made at once, and the answer is its news. (`moves` false: in a copy that is only read for its books and its prices, drypeace.ts, nobody is sent to guard the ground given up, and no aircraft or cut-off corps flies or marches home.) */
+export function parleyPay(g: Game, y: string, up = true, moves = true): ParleyAnswer {
   const S = PARLEY.says, me = player(g);
   if (!me || !parleyOn(g) || !covered(g, me.id, y)) return { ok: false, said: S.notCovered };
   if (!up) return { ok: false, said: S.notMonth };
   const p = priceOf(g, me.id, y);
   if (!p?.deal) return { ok: false, said: p?.why || fill(CEDE.says.payNone, { Name: nameOf(g, y, true) }) };
   const at = g.headlines.length;
-  if (!makePeace(g, me.id, y, null, p.deal)) return { ok: false, said: S.notCovered };
+  if (!makePeace(g, me.id, y, null, p.deal, moves)) return { ok: false, said: S.notCovered };
   return { ok: true, said: g.headlines[at]?.text ?? '' };
 }
 
@@ -1071,7 +1083,7 @@ function bringHome(g: Game, fed: Set<Corps>): void {
  * (A claim's settling, `settle`: only the ground y claimed and holds becomes its own, or none; the signing hands the rest back.)
  * (Peace at a price, `paid`: what y holds of x's and what x gives up beside it become y's; the signing hands back what x holds.)
  */
-function makePeace(g: Game, x: string, y: string, settle: ParleySettle | null = null, paid: ParleyDeal | null = null): boolean {
+function makePeace(g: Game, x: string, y: string, settle: ParleySettle | null = null, paid: ParleyDeal | null = null, moves = true): boolean {
   const S = PARLEY.says;
   const pairs = wars(g, x, y);
   if (!pairs.some(([a, b]) => a === x && b === y)) return false;
@@ -1080,7 +1092,7 @@ function makePeace(g: Game, x: string, y: string, settle: ParleySettle | null = 
   const cx = camp(g, x);
   // (Peace at a price: who is fed where he stands before anything changes hands, for bringHome at the end; and once the
   // great war is over the same for a peace that hands ground back, for its garrisons have as far to go.)
-  const home = !!paid || (settle?.kind === 'back' && cedeOn(g)), fed = home ? fedNow(g) : null;
+  const home = moves && (!!paid || (settle?.kind === 'back' && cedeOn(g))), fed = home ? fedNow(g) : null;
   // (Once the great war is over: what the signing hands back is told, on either side.)
   const swap = settle?.kind === 'back' ? changes(g, x, y, true) : [], gaveBack = swap.filter((m) => cx.includes(m.to)).map((m) => m.r), gotBack = swap.filter((m) => !cx.includes(m.to)).map((m) => m.r);
   for (const m of moved) transfer(g, m.r, m.to);
@@ -1145,7 +1157,7 @@ function makePeace(g: Game, x: string, y: string, settle: ParleySettle | null = 
     say(g, head, fill(S.client, { C: nameOf(g, c, true), e: nameOf(g, e), P: nameOf(g, p, true) }), c);
   }
   // (Peace at a price: what y's side has by it is taken over the same day, and nobody is left cut off by it. Last, so that the peace's own news is told first.)
-  if (paid) postGuards(g, [...moved.map((m) => m.r), ...paid.back]);
+  if (paid && moves) postGuards(g, [...moved.map((m) => m.r), ...paid.back]);
   if (fed) bringHome(g, fed);
   return true;
 }
@@ -1634,7 +1646,7 @@ export function parleyView(g: Game): ParleyView | null {
   const priced = cards.filter((c) => c.cede?.deal?.asked.length);
   for (const c of priced) {
     const d = c.cede!.deal!, same = priced.filter((o) => o !== c && o.cede!.deal!.asked.some((id) => d.asked.includes(id))).map((o) => o.nat);
-    if (same.length) d.tip = `${d.tip} ${fill(CEDE.says.tipOrder, { Names: someNames(g, same, true), ask: same.length > 1 ? CEDE.says.askMany : CEDE.says.ask })}`;
+    if (same.length) d.order = fill(CEDE.says.tipOrder, { Names: someNames(g, same, true), ask: same.length > 1 ? CEDE.says.askMany : CEDE.says.ask });
   }
   const truces: ParleyTruce[] = [];
   for (const k of Object.keys(g.flags)) {

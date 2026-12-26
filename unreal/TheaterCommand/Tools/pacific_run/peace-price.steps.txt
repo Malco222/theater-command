@@ -16,16 +16,19 @@
 # 001: the saved game opens: Japan, June 1944
 load	jap-1944-06-manchuria-falling.json	does
 # 002: the room PEACE TALKS, headed "Nobody you are fighting signs as things stand, but 10 of them would for a
-# price." The first entry is The Soviet Union. Its last two lines read "The Soviet Union will not sign as things
+# price." The first entry is The Soviet Union. Its last three lines read "The Soviet Union will not sign as things
 # stand." and, in amber, "It would sign today at a price: you give up Seoul, Pusan, Pyongyang and 2 more; it keeps
-# Dairen, Karafuto, Chongjin and 3 more, which it holds." (It has no troopships, so it asks for Korea, which its army
-# can walk into, and for nothing across the sea.) Beside it two buttons: ASK FOR PEACE, and in red PAY THE PRICE. Held
-# over the second, its tip reads "Peace with the Soviet Union is made at once, and it cannot be taken back. You give
-# up: Seoul, Pusan, Pyongyang, Kangnung and Kwangju. Your armies, aircraft and ships there go home, and so do any
-# troops the peace would cut off. It keeps what it holds of yours: Dairen, Karafuto, Chongjin, Hamhung, Kanggye and
-# Sinuiju. What other countries hold stays with them. A truce of 24 months follows. Britain and America ask for some
-# of the same ground. Whoever you pay first gets it, and the others then name a new price, or none." Further down (the page must scroll there) France, Belgium, Luxembourg, Denmark and Nepal ask for no ground, and their second button is MAKE
-# PEACE
+# Dairen, Karafuto, Chongjin and 3 more, which it holds." and "Supplies: 89 in 100 of what your country needs comes
+# in today, and 70 in 100 after it." (It has no troopships, so it asks for Korea, which its army can walk into, and
+# for nothing across the sea.) Beside it two buttons: ASK FOR PEACE, and in red PAY THE PRICE. Held over the second,
+# its tip reads "Peace with the Soviet Union is made at once, and it cannot be taken back. You give up: Seoul,
+# Pusan, Pyongyang, Kangnung and Kwangju. Your armies, aircraft and ships there go home, and so do any troops the
+# peace would cut off. It keeps what it holds of yours: Dairen, Karafuto, Chongjin, Hamhung, Kanggye and Sinuiju.
+# What other countries hold stays with them. A truce of 24 months follows. Supplies: 89 in 100 of what your country
+# needs comes in today, and 70 in 100 after it. Britain and America would then ask for other ground than they do
+# today." The Netherlands' entry ends in amber with what the peace does to the oil: 40 in 100 of what the forces
+# need today, and 14 in 100 after it. Further down (the page must scroll there) France, Belgium, Luxembourg, Denmark
+# and Nepal ask for no ground, and their second button is MAKE PEACE. The page must open without a wait to be felt.
 open-page	peace
 # 003: the price paid. The note says "Japan buys peace from the Soviet Union: it gives up Dairen, Seoul, Karafuto and
 # 8 more." The page is read again: "Nobody you are fighting signs as things stand, but 9 of them would for a price.",
