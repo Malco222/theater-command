@@ -360,7 +360,7 @@ import { lateNews, wishBook, wishCard, wishHere, wishOrders, wishWaits } from '.
 import { dropForce, forceCards, forceMonth, forceNews, forcesCame, forcesOf, forcesOn, forcesSet, setForces, takenBack } from '../../../src/campaign/forces';
 import { buildForce, clearCounts, forceCard, forceDays, forceHere, forceMade, forceOrders, forceSpot, setCount, swapUnit } from './force-page';
 import { leagueCards, warBefore, warComesCard } from './war-comes';
-import { ledBefore, warYoursCard } from './war-yours';
+import { ledBefore, warYoursCard, warYoursRow } from './war-yours';
 import { busyLines, corpsTurns, kindSlot, lineFree, nextSite } from '../../../src/campaign/lines';
 import { SURPLUS, orderSurplus, setSurplus, surplusBuyer, surplusCount, surplusMonths, surplusOffers, surplusOn, surplusOrders, type SurplusKind } from '../../../src/campaign/surplus';
 import {
@@ -9522,6 +9522,8 @@ function todoRows(s: Game): TodoRow[] {
   // (Release 2, commoncause.ts) A bloc that fights his small country's enemy would take it in: three months, then it is old news.
   const cause = causeRow(s);
   if (cause) out.push({ k: 'diplomacy', t: cause.t, tip: cause.tip });
+  // (Release 2, war-yours.ts; the campaign's eighth batch, 26 December 2026) A war of the country his own would follow waits for his word: some months long, for its card is read once.
+  try { const yours = warYoursRow(s, me.id); if (yours) out.push({ k: 'diplomacy', cls: 'waryours', offer: true, ...yours }); } catch { /* the list has one row fewer */ }
   // (Release 2) Then the best move the map offers and nobody has named: enemy ground that lies open beside an army of his.
   let road: TodoRow | null = null, win: TodoRow | null = null;
   try { road = openRoadRow(s, me); } catch { /* a campaign whose rules have no such march */ }

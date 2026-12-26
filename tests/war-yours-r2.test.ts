@@ -7,13 +7,13 @@
 // great power's war only, once, and never for a war he may not make.
 import { vi, beforeAll, describe, expect, it } from 'vitest';
 vi.hoisted(() => { (globalThis as unknown as { TC_FAR: number }).TC_FAR = 1; });
-import { atWar, setWar } from '../src/campaign/game';
+import { atWar, declareWar, setWar } from '../src/campaign/game';
 import { japanWarLeads } from '../src/campaign/pacific';
 import { loadGame } from '../src/campaign/save';
 import { motherOf } from '../src/campaign/world';
 import type { Game } from '../src/campaign/types';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
-import { ledBefore, warYoursCard } from '../unreal/TheaterCommand/Rules/war-yours';
+import { ledBefore, warYoursCard, warYoursRow } from '../unreal/TheaterCommand/Rules/war-yours';
 
 type Call = (...a: unknown[]) => unknown;
 const TC = (): Record<string, Call> => (globalThis as unknown as { TC: Record<string, Call> }).TC;
@@ -73,6 +73,24 @@ describe('a war that is his to join', () => {
     expect(warYoursCard(h, 'AUS', was2, [], h.turn)).toBeNull();
   });
 
+  // (The campaign's eighth batch, 26 December 2026: the card is read once, and the war went on for fifteen months.)
+  it('stays on the list for six months after the card, says who and since when, and goes once he has joined', () => {
+    const g = game();
+    expect(warYoursRow(g, 'AUS')).toBeNull();
+    declareWar(g, 'JAP', 'UK'); if (!atWar(g, 'JAP', 'CAN')) setWar(g, 'JAP', 'CAN');
+    const row = warYoursRow(g, 'AUS')!;
+    expect(row.t).toBe("JOIN BRITAIN'S WAR WITH JAPAN?");
+    expect(row.t.length).toBeLessThanOrEqual(34);
+    expect(row.tip).toMatch(/^Britain has been at war with Japan since September 1939, with .*Canada.* beside it\. Australia goes only when you say so: click to open DIPLOMACY, and declare war on Japan there\. You can also stay out of it\.$/);
+    g.turn += 6; expect(warYoursRow(g, 'AUS')).not.toBeNull();
+    g.turn += 1; expect(warYoursRow(g, 'AUS')).toBeNull();
+    g.turn -= 7; setWar(g, 'JAP', 'AUS'); expect(warYoursRow(g, 'AUS')).toBeNull();
+    // a small country's war alone is no row, and nobody leads Britain
+    const h = game(); declareWar(h, 'THA', 'UK');
+    expect(warYoursRow(h, 'AUS')).toBeNull();
+    expect(warYoursRow(h, 'UK')).toBeNull();
+  });
+
   it('comes on the month\'s cards through the doorway, once: Italy against Britain, by the book in June 1940', () => {
     TC().start({ human: 'AUS', view: 'grand', seed: 7, world: true, history: 1 });
     let seen: Card | undefined, after = -1;
@@ -80,7 +98,11 @@ describe('a war that is his to join', () => {
       const e = TC().endMonth() as { announce: Card[] };
       const mine = e.announce.filter((c) => /^A war that is yours to join/.test(c.kicker ?? ''));
       if (seen) { expect(mine.length).toBe(0); after++; }
-      else if (mine.length) { seen = mine[0]; after = 0; }
+      else if (mine.length) {
+        seen = mine[0]; after = 0;
+        const row = (TC().view() as { todo: { k: string; t: string }[] }).todo.find((x) => x.t.startsWith('JOIN '));
+        expect(row).toMatchObject({ k: 'diplomacy', t: "JOIN BRITAIN'S WAR WITH ITALY?" });
+      }
     }
     expect(seen).toBeTruthy();
     expect(seen!.title).toBe('YOU ARE STILL AT PEACE WITH ITALY');
