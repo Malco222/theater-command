@@ -306,8 +306,29 @@ namespace
 		return Out;
 	}
 
-	/** So many of them: those under attack, the hardest pressed first, and the rest evenly out of the whole, so that every formation
-	 * has its turn and the work stays small. */
+	/** Whether the engine she burns at is seen from an eye so far from her: not where it is on the wing beyond her body, and the
+	 * eye on a level with her. */
+	bool FireSeen(const AirShow::PlaneOut& P, const Vec& Off)
+	{
+		const double Up = P.Pitch * Deg, Along = P.Heading * Deg, Lean = P.Bank * Deg;
+		const Vec Ahead(std::sin(Along) * std::cos(Up), std::cos(Along) * std::cos(Up), std::sin(Up)), Flat(std::cos(Along), -std::sin(Along), 0.0), Over = Flat.Cross(Ahead);
+		const double Across = Off.Dot(Flat * std::cos(Lean) - Over * std::sin(Lean)), High = Off.Dot(Over * std::cos(Lean) + Flat * std::sin(Lean));
+		if (P.Burns.Y * Across >= 0.0)
+		{
+			return true;
+		}
+		const double Part = P.Burns.Y / (P.Burns.Y - Across);
+		return std::fabs(P.Burns.Z + (High - P.Burns.Z) * Part) > AirRoam::FireBody * P.Span;
+	}
+
+	/** So many times more a picture is worth of one who burns, where the fire is seen. */
+	double FireOf(const AirShow::PlaneOut& P, const Vec& Off)
+	{
+		return P.bBurning && FireSeen(P, Off) ? 1.0 + AirRoam::FireWorth : 1.0;
+	}
+
+	/** So many of them: those who burn and those under attack, the hardest pressed first, and the rest evenly out of the whole, so
+	 * that every formation has its turn and the work stays small. */
 	std::vector<InBox> Some(const std::vector<InBox>& All, size_t Most, int Turn, const std::map<int, double>& Pressed)
 	{
 		if (All.size() <= Most)
@@ -318,9 +339,9 @@ namespace
 		for (size_t K = 0; K < All.size(); ++K)
 		{
 			const auto Is = Pressed.find(All[K].P->Key);
-			if (Is != Pressed.end())
+			if (Is != Pressed.end() || All[K].P->bBurning)
 			{
-				Hard.push_back({ -Is->second, K });
+				Hard.push_back({ (All[K].P->bBurning ? -1.0 : 0.0) - (Is != Pressed.end() ? Is->second : 0.0), K });
 			}
 		}
 		std::sort(Hard.begin(), Hard.end());
@@ -430,7 +451,7 @@ AirRoam::Find AirRoam::Besides(const AirShow::Show& Show, const Told& Now, bool 
 						continue;
 					}
 					double Got = Worth(Lot, Eye, Goes, Look, BesideLens, 0.0) + Worth(Lot, Eye, Goes, Look, BesideLens, 0.6 * For);
-					Got = 0.5 * Got * (1.0 + 0.3 * Now.Sun.Dot(Side)) * Fresh(Look, Now) * Changes(Take::Beside, FarNo, HighNo) * (1.0 - 0.004 * std::fabs(High - 3.0)) * Hot;
+					Got = 0.5 * Got * (1.0 + 0.3 * Now.Sun.Dot(Side)) * Fresh(Look, Now) * Changes(Take::Beside, FarNo, HighNo) * (1.0 - 0.004 * std::fabs(High - 3.0)) * Hot * FireOf(*It.P, Place);
 					if (Got > Top.Worth && OverLand(Show, Eye))
 					{
 						Top.Of = Take::Beside;
@@ -476,7 +497,7 @@ AirRoam::Find AirRoam::Passes(const AirShow::Show& Show, const Told& Now) const
 					const Vec To = (It.P->At + Goes * (For * T) - Eye).Unit();
 					Got += 0.25 * Worth(Lot, Eye, Vec(), To, PastLens, For * T) * (1.0 - 0.45 * Now.Sun.Dot(To));
 				}
-				Got *= (Up < 0.0 ? 1.1 : 1.0) * Changes(Take::Past, OffNo, UpNo) * (1.0 + PressWorth * PressOf(It.P->Key));
+				Got *= (Up < 0.0 ? 1.1 : 1.0) * Changes(Take::Past, OffNo, UpNo) * (1.0 + PressWorth * PressOf(It.P->Key)) * FireOf(*It.P, Eye - It.P->At - Goes * When);
 				if (Got > Top.Worth && OverLand(Show, Eye))
 				{
 					Top.Of = Take::Past;

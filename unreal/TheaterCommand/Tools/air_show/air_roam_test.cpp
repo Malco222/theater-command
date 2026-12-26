@@ -89,8 +89,19 @@ namespace
 		bool bTaken = false; // (another shot, or the end, took the camera from it)
 		bool bLee = false; // (as it began: in the smoke of one who burns, but for her it goes down with)
 		bool bAfter = false; // (as it began: a fighter was after another, in reach of a picture from behind him)
+		bool bBurns = false, bFireHid = false; // (as it began: she burns; and at an engine her body hides)
 		bool bPressed = false, bHers = false; // (as it began: a bomber somewhere has a fighter within 600 m going in at her; she, or one within 300 m, is such a one)
 	};
+
+	/** Whether her body (a twentieth of her span to each side of its middle line: 1.6 m for a Lancaster) is between an eye and the engine that burns on her. */
+	bool Hidden(const AirShow::PlaneOut& Her, const Vec& Eye)
+	{
+		const double Up = Her.Pitch * Pi / 180.0, East = Her.Heading * Pi / 180.0, Low = Her.Bank * Pi / 180.0;
+		const Vec Nose(std::sin(East) * std::cos(Up), std::cos(East) * std::cos(Up), std::sin(Up)), Flat(std::cos(East), -std::sin(East), 0.0), Over = Flat.Cross(Nose);
+		const Vec Right = Flat * std::cos(Low) - Over * std::sin(Low), Top = Over * std::cos(Low) + Flat * std::sin(Low), Off = Eye - Her.At;
+		const double Y = Off.Dot(Right), T = Her.Burns.Y / (Her.Burns.Y - Y);
+		return Her.Burns.Y * Y < 0.0 && std::fabs(Her.Burns.Z + (Off.Dot(Top) - Her.Burns.Z) * T) < 0.052 * Her.Span;
+	}
 
 	/** A picture that stands no longer than this between two others is a blink (real seconds). */
 	constexpr double BlinkS = 1.0;
@@ -287,7 +298,12 @@ namespace
 				Vec Her;
 				for (const AirShow::PlaneOut& P : Show.Planes())
 				{
-					if (P.Key == New.Plane) Her = P.At;
+					if (P.Key == New.Plane)
+					{
+						Her = P.At;
+						New.bBurns = P.bBurning && !P.bFalling && !P.bFighter;
+						New.bFireHid = New.bBurns && Hidden(P, Roam.Now().Eye);
+					}
 					New.bFighters = New.bFighters && (P.bFighter || P.bFalling || !P.bShown || P.bOnGround);
 					if (!P.bShown || !P.bFighter || P.bFalling || P.Target < 0 || P.Task != "attacking") continue;
 					for (const AirShow::PlaneOut& Q : Show.Planes())
@@ -393,7 +409,7 @@ namespace
 		Play(Rec, Off, false, false);
 		Play(Rec, On, true, false);
 		Play(Rec, Hand, true, true);
-		int Kinds[AirRoam::Kinds] = {}, Twice = 0, Alone = 0, Short = 0, Called = 0, Came = 0, Idle = 0, Idles = 0, Smoked = 0;
+		int Kinds[AirRoam::Kinds] = {}, Twice = 0, Alone = 0, Short = 0, Called = 0, Came = 0, Idle = 0, Idles = 0, Smoked = 0, Fires = 0, Hid = 0;
 		double Specks = 0.0, Shown = 0.0, Empty = 0.0, EmptyLong = 0.0, Lost = 0.0, Turned = 0.0, Near = 1e9;
 		std::string Worst;
 		for (size_t K = 0; K < On.Shots.size(); ++K)
@@ -407,7 +423,9 @@ namespace
 			const bool bBox = It.Of == AirRoam::Take::Beside || It.Of == AirRoam::Take::Past || It.Of == AirRoam::Take::Wide;
 			Called += bBox && It.bPressed ? 1 : 0;
 			Smoked += It.bLee ? 1 : 0;
-			Came += bBox && It.bPressed && It.bHers ? 1 : 0;
+			Fires += It.bBurns && (It.Of == AirRoam::Take::Beside || It.Of == AirRoam::Take::Past) ? 1 : 0;
+			Hid += It.bFireHid && (It.Of == AirRoam::Take::Beside || It.Of == AirRoam::Take::Past) ? 1 : 0;
+			Came += bBox && It.bPressed && (It.bHers || (It.bBurns && !It.bFireHid)) ? 1 : 0;
 			// (the last of its kind is never the next: not counted right after one)
 			const AirRoam::Take Before = K > 0 ? On.Shots[K - 1].Of : AirRoam::Take::None;
 			if (It.bAfter && !It.bPressed && It.Of != AirRoam::Take::Down && Before != AirRoam::Take::Chase && Before != AirRoam::Take::Pair)
@@ -449,8 +467,9 @@ namespace
 		Check(On.HomeLong <= 32.0 || On.Free < 60.0 || Kinds[1] < 2, "his own picture never stands long with formations about", Said("%.0f s at the most", On.HomeLong));
 		// (his own picture of a squadron has the whole of a fight between fighters in it, as specks: it is a glance between two others)
 		Check(Alone * 2 <= static_cast<int>(On.Shots.size()) || On.Free < 60.0 || (On.HomeLong <= 20.0 && On.Home <= 0.45 * On.Free), "in a battle of fighters alone his own picture is a glance between others", Said("%.0f s at the most, %.0f of %.0f s", On.HomeLong, On.Home, On.Free));
-		Check(Called < 5 || Came * 10 >= Called * 6, "with bombers under attack it goes to them, not to a formation nobody is at", Said("%.0f of %.0f", Came, Called));
+		Check(Called < 5 || Came * 10 >= Called * 6, "with bombers under attack it goes to them, or to one who burns, not to a formation nobody is at", Said("%.0f of %.0f", Came, Called));
 		Check(Smoked == 0, "never begun in the smoke of one who burns", Said("%.0f", Smoked));
+		Check(Hid * 4 <= Fires, "one who burns is seen from where her fire is", Said("hidden in %.0f of %.0f", Hid, Fires));
 		Check(Idles < 5 || Idle * 2 <= Idles, "with nobody at the bombers it goes to a fighter who is after another, not to them", Said("beside bombers %.0f of %.0f times", Idle, Idles));
 		bool bQuiet = Hand.Takes <= AirRoam::TakenMost && Hand.Hands.size() < static_cast<size_t>(AirRoam::TakenMost) && Hand.After == 0;
 		std::string Waited;

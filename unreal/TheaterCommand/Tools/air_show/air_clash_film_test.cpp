@@ -88,7 +88,6 @@ namespace
 		return std::fabs(X) < Most && std::fabs(Y) < Most;
 	}
 
-	/** A film as it was seen. */
 	/** Whether her body (a twentieth of her span to each side of its middle line: 1.6 m for a Lancaster) is between an eye and the engine that burns on her. */
 	bool Hidden(const AirShow::PlaneOut& Her, const Vec& Eye)
 	{
@@ -99,6 +98,7 @@ namespace
 		return Her.Burns.Y * Y < 0.0 && std::fabs(Her.Burns.Z + (Off.Dot(Top) - Her.Burns.Z) * T) < 0.052 * Her.Span;
 	}
 
+	/** A film as it was seen. */
 	struct Seen
 	{
 		double FireHid = 0.0, FireSeen = 0.0; // beside her as she burns, he past her: real seconds her body hid it, and did not
