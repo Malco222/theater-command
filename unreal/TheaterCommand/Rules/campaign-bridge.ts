@@ -358,6 +358,7 @@ import { lateNews, wishBook, wishCard, wishHere, wishOrders, wishWaits } from '.
 import { dropForce, forceCards, forceMonth, forceNews, forcesCame, forcesOf, forcesOn, forcesSet, setForces, takenBack } from '../../../src/campaign/forces';
 import { buildForce, clearCounts, forceCard, forceDays, forceHere, forceMade, forceOrders, forceSpot, setCount, swapUnit } from './force-page';
 import { leagueCards, warBefore, warComesCard } from './war-comes';
+import { ledBefore, warYoursCard } from './war-yours';
 import { busyLines, corpsTurns, kindSlot, lineFree, nextSite } from '../../../src/campaign/lines';
 import { SURPLUS, orderSurplus, setSurplus, surplusBuyer, surplusCount, surplusMonths, surplusOffers, surplusOn, surplusOrders, type SurplusKind } from '../../../src/campaign/surplus';
 import {
@@ -6029,6 +6030,7 @@ function endMonth() {
   const held00 = s.human ? [] : s.regions.map((r) => r.ctrl);
   const asked0 = new Set(annexQuestions(s).map((q) => q.id)); // (release 2, annexasks.ts: the questions already put to him)
   const war0 = warBefore(s, me0); // (release 2, war-comes.ts: whom he is at war with, and who stands in his League)
+  const led0 = ledBefore(s, me0); // (release 2, war-yours.ts: the wars of the countries his own would follow)
   if (!s.human) {
     // Nobody at the controls (the player's country has fallen): one whole month of the war, every nation on the computer.
     const month = s.turn;
@@ -6216,6 +6218,9 @@ function endMonth() {
     announce.unshift(...leagueCards(s, me0, war0, month0));
     const comes = warComesCard(s, me0, war0, s.headlines.slice(h0), month0);
     if (comes) announce.unshift(comes);
+    // (Release 2, war-yours.ts; the Pacific thread's Australia played by hand, 26 December 2026.) A country his own would
+    // have followed went to war this month, and his waits for his word: said once, the month it happens.
+    try { const yours = warYoursCard(s, me0, led0, s.headlines.slice(h0), month0); if (yours) announce.unshift(yours); } catch { /* the month has one card fewer */ }
   }
   // (Release 2, wish.ts) A unit he asked for is here, or a whole force: the first of its kind, and the month's news tells of the others.
   if (me0 && s.human === me0 && !fallen) {
@@ -11114,7 +11119,11 @@ function goalLine(s: Game, me: string, c: GoalCheck, goal?: Goal): string {
       : !atWar(s, me, r.ctrl) && rivals(s, me, r) ? `Held by ${theName(s, r.ctrl)}, ${bloc(s.nations[me]) ? 'of the other alliance' : `one of ${bloc(s.nations[r.ctrl]) === 'axis' ? 'the Axis powers' : bloc(s.nations[r.ctrl]) === 'allies' ? 'the Allies' : `the members of ${LEAGUE.name}`}`}: it counts the day you take it. That war is yours to start, in DIPLOMACY.`
       : !atWar(s, me, r.ctrl) && s.nations[r.ctrl]?.alive ? `Held by ${theName(s, r.ctrl)}, no enemy of yours: it counts the day ${theName(s, r.ctrl)} is your ally${takeable(s, r) ? ', or the day you take it in a war of your own' : ''}.`
       : `In the hands of ${theName(s, r.ctrl)}: it must be yours or an ally's.`;
-    case 'own': return !r ? (c.done ? 'Done.' : 'Not yet.') : c.done ? 'Under your flag.' : allied(s, me, r.ctrl) ? `${upFirst(theName(s, r.ctrl))} keeps it: it must be under your own flag.` : `In the hands of ${theName(s, r.ctrl)}: it must be under your own flag.`;
+    // (The Pacific thread's Australia played by hand, 26 December 2026: "Truk: in the hands of Japan: it must be under your
+    // own flag" for four years of peace with Japan. A holder he is not at war with is said to be so, as under 'beaten'.)
+    case 'own': return !r ? (c.done ? 'Done.' : 'Not yet.') : c.done ? 'Under your flag.' : allied(s, me, r.ctrl) ? `${upFirst(theName(s, r.ctrl))} keeps it: it must be under your own flag.`
+      : !atWar(s, me, r.ctrl) && s.nations[r.ctrl]?.alive && !truceBars(s, me, r.ctrl) ? `In the hands of ${theName(s, r.ctrl)}, and you are at peace with it: it must be under your own flag. That war is yours to start, in DIPLOMACY.`
+      : `In the hands of ${theName(s, r.ctrl)}: it must be under your own flag.`;
     case 'all': {
       const lost = c.names ?? [];
       return c.done ? 'All of them are under your flag.' : `${listNames(lost)} ${lost.length === 1 ? 'is' : 'are'} in other hands. Take ${lost.length === 1 ? 'it' : 'them'} back before the day and the goal still stands.`;
