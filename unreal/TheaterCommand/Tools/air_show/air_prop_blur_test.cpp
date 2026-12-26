@@ -596,7 +596,7 @@ int main(int Argc, char** Argv)
 	Check(bSource, "the source read");
 	if (bSource)
 	{
-		Check(Count(Rules, "TEXT(\"flyPropBlur\"), TEXT(\"Far airscrews a faint blur\")") == 1 && Count(Rules, "TEXT(\"TheaterAirNoPropBlur\"), false, TEXT(\"TheaterAirPropBlur\")") == 1
+		Check(Count(Rules, "TEXT(\"flyPropBlur\"), TEXT(\"Far propellers a faint blur\")") == 1 && Count(Rules, "TEXT(\"TheaterAirNoPropBlur\"), false, TEXT(\"TheaterAirPropBlur\")") == 1
 				&& Count(Rules, "RuleKey.StartsWith(TEXT(\"fly\")") == 1,
 			"the row on the card, off unless asked (-TheaterAirPropBlur), never sent to the land rules (its key begins \"fly\")");
 		Check(Count(Battle, "FLandLive::RuleNow(TEXT(\"flyPropBlur\"))") == 1 && Count(State, "int PropBlurOn = -1;") == 1 && Count(Battle, "State->PropBlurOn = ") == 1

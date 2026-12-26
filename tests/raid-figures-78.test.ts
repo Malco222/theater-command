@@ -76,7 +76,7 @@ describe('a raid plan gives its figures as numbers (Version 78)', () => {
     expect(ground.length).toBeGreaterThan(0);
     for (const p of ground) {
       expect(p.figures.organisation).toBeGreaterThanOrEqual(0);
-      expect(p.effects[0]).toContain(`should lose about ${pct(p.figures.organisation!)} of their organisation`);
+      expect(p.effects[0]).toContain(Math.round(p.figures.organisation! * 100) ? `should lose about ${pct(p.figures.organisation!)} of their organisation` : 'would lose less than 1% of their organisation');
     }
     const sky = plans(g, 'superiority');
     expect(sky.length).toBeGreaterThan(0);
