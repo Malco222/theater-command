@@ -214,9 +214,31 @@ struct FleetSeaFns
 	// Out: Base the paint the lamps light, Glow the light it gives itself (the sky mirrored, the light through a crest, the
 	// haze), Facing its face, Finish its roughness, its specular share and how much of the sky's soft light the lamps may lay on
 	// it (clear water takes its sky from Glow, foam from the lamps as every ship does), Said the foam and the haze (for the tests).
+	// (a ship seen in the water beside her: the share of what the water mirrors here that is she, not sky. At is the point, from
+	// the eye; Wx, Wy the way the mirror looks along the sea (one long), Rise how high it looks and Blur how far to either side of
+	// that the ripples too fine to draw spread it. She stands on the oval of her length and her beam, lower toward her ends)
+	float Shipped(float2 At, float Wx, float Wy, float Rise, float Blur, float4 Ship, float Beam, float Top)
+	{
+		float Px = At.x - Ship.x, Py = At.y - Ship.y, Half2 = Ship.z * Ship.z + Ship.w * Ship.w, Way2 = Px * Px + Py * Py;
+		FS_BRANCH if (Top <= 0.05f || Way2 > 1.5f * Half2 + 700.0f * Top * Top) { return 0.0f; }
+		// (in her own measure, in which she is a circle one wide)
+		float Half = sqrt(max(Half2, 1.0f)), Wide = Half * Beam;
+		float Pa = (Px * Ship.z + Py * Ship.w) / Half2, Pb = (Py * Ship.z - Px * Ship.w) / Wide, Qa = (Wx * Ship.z + Wy * Ship.w) / Half2, Qb = (Wy * Ship.z - Wx * Ship.w) / Wide;
+		float Qq = max(Qa * Qa + Qb * Qb, 1e-8f), Along = -(Pa * Qa + Pb * Qb) / Qq;
+		float Past = Pa * Pa + Pb * Pb - Along * Along * Qq, Off = max(Along - sqrt(max(1.0f - Past, 0.0f) / Qq), 0.0f);
+		// (from how far beside her line the ripples still bring her: a rough mirror draws all things long, and hardly any wider)
+		float Soft = 0.10f + 1.4f * Blur * (0.10f + Rise) * max(Along, 0.0f) / (Wide * sqrt(Qq));
+		float In = 1.0f - Ease(1.0f - 0.5f * Soft, 1.0f + 1.5f * Soft, sqrt(max(Past, 0.0f)));
+		float Place = min(abs(Pa + Qa * Off), 1.0f), Middle = 1.0f - Place * Place;
+		float Up = Top * (0.36f + 0.64f * Middle * Middle) / (Off + 1.0f);
+		// (the angle under which her top is seen from here, to a hundredth)
+		Up = Up / (1.0f + 0.28f * min(Up * Up, 3.0f));
+		return In * Ease(-1.0f, 1.0f, (Up - Rise) / (0.7f * Blur + 0.02f)) * saturate(Along * 0.5f + 1.0f) * saturate(4.0f - 4.0f * Way2 / (1.5f * Half2 + 700.0f * Top * Top));
+	}
+
 	void Water(float2 At, float2 Stands, float Up, float2 Gx, float2 Gy, float3 ToEye, float Off,
 		float4 Turn0, float4 Turn1, float4 Per0, float4 Per1, float4 Foam, float4 Slope, float4 Wind, float4 Sky, float4 High, float4 Deep, float4 Haze, float4 Sun,
-		float4 Win0, float4 Win1, float4 Lift, float4 Kept, float4 Lain, float4 Fire0, float4 Fire1, float4 Fire2, float4 Fire3, float4 Fires, float4 Deeps, FS_TEXTURES4(L), FS_TEXTURE(Lace), FS_TEXTURE(Mark0), FS_TEXTURE(Mark1), FS_TEXTURE(Shape0), FS_TEXTURE(Shape1),
+		float4 Win0, float4 Win1, float4 Lift, float4 Kept, float4 Lain, float4 Fire0, float4 Fire1, float4 Fire2, float4 Fire3, float4 Fires, float4 Deeps, float4 Ship0, float4 Ship1, float4 Ship2, float4 Ship3, float4 Beams, float4 Tops, FS_TEXTURES4(L), FS_TEXTURE(Lace), FS_TEXTURE(Mark0), FS_TEXTURE(Mark1), FS_TEXTURE(Shape0), FS_TEXTURE(Shape1),
 		FS_OUT(float3) Base, FS_OUT(float3) Glow, FS_OUT(float3) Facing, FS_OUT(float3) Finish, FS_OUT(float2) Said)
 	{
 		// How much water the point covers: the longer way (along the line of sight, far off) and the shorter.
@@ -301,6 +323,19 @@ struct FleetSeaFns
 		float Rise = asin(clamp(Back, -1.0f, 1.0f));
 		Rise = abs(Rise) + 1.15f * Rough * (1.0f - 0.7f * Low);
 		float3 Reflected = SkyAt(Rise, Sky, High) * (Mirror * High.w);
+		// (the ships beside it: where she stands in the mirror there is no sky, but the gray of her side, in the sky's soft light and,
+		// if that is the side the sun is on, the sun's)
+		FS_BRANCH if (Tops.x > 0.05f)
+		{
+			float Mx = 2.0f * Seen * N.x - ToEye.x, My = 2.0f * Seen * N.y - ToEye.y, Ml = 1.0f / max(sqrt(Mx * Mx + My * My), 0.02f);
+			Mx = Mx * Ml;
+			My = My * Ml;
+			float Hidden = (1.0f - Shipped(Stands, Mx, My, Rise, 1.3f * Rough, Ship0, Beams.x, Tops.x)) * (1.0f - Shipped(Stands, Mx, My, Rise, 1.3f * Rough, Ship1, Beams.y, Tops.y))
+				* (1.0f - Shipped(Stands, Mx, My, Rise, 1.3f * Rough, Ship2, Beams.z, Tops.z)) * (1.0f - Shipped(Stands, Mx, My, Rise, 1.3f * Rough, Ship3, Beams.w, Tops.w));
+			// (dark at her foot, lighter higher up: so each wave's face still shows by itself in her shape)
+			float Side = (0.10f + 0.36f * Sun.w * saturate(-(Mx * Sun.x + My * Sun.y))) * (0.35f + 1.9f * saturate(Rise));
+			Reflected = Reflected * Hidden + float3(Sky.x, Sky.y, Sky.z) * (Side * Mirror * (1.0f - Hidden));
+		}
 
 		// The foam: where the crests are pressed together, and what they leave behind them; the ships' own over it.
 		float Far = saturate(Most * 0.62f - 0.30f);

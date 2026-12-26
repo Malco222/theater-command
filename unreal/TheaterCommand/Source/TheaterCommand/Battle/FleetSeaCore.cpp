@@ -8,7 +8,7 @@ namespace FleetSea
 	const char* NameOf(Number Which)
 	{
 		static const char* const Names[NumberCount] = { "Fan0", "Fan1", "Turn0", "Turn1", "Per0", "Per1", "Cells", "Foam", "Slope", "Wind", "Sky", "High", "Deep", "Haze", "Sun",
-			"Win0", "Win1", "Lift", "Kept", "Fire0", "Fire1", "Fire2", "Fire3", "Fires", "Deeps", "Foot", "Lain" };
+			"Win0", "Win1", "Lift", "Kept", "Fire0", "Fire1", "Fire2", "Fire3", "Fires", "Deeps", "Foot", "Lain", "Ship0", "Ship1", "Ship2", "Ship3", "Beams", "Tops" };
 		return Names[static_cast<int>(Which)];
 	}
 
@@ -140,5 +140,49 @@ namespace FleetSea
 		const double Dx = One.X - EyeX, Dy = One.Y - EyeY, Off = std::max(std::hypot(Dx, Dy), 0.01), Ux = Dx / Off, Uy = Dy / Off, Edge = 0.35 * std::max(One.High, 0.0);
 		Out[Number::Fires][K] = static_cast<float>(std::hypot(One.Ay * Ux - One.Ax * Uy, One.By * Ux - One.Bx * Uy) + Edge + 0.5);
 		Out[Number::Deeps][K] = static_cast<float>(std::hypot(One.Ax * Ux + One.Ay * Uy, One.Bx * Ux + One.By * Uy) + Edge + 0.5);
+	}
+
+	double StandsOf(double Long)
+	{
+		return std::clamp(0.115 * Long, 3.0, 32.0);
+	}
+
+	void NumbersHulls(const Hull* Given, int Many, double EyeX, double EyeY, Numbers& Out)
+	{
+		// (how large she looks: her height over how far her nearest end is. One more than are drawn is ranked, to let go by)
+		int Which[MostHulls + 1];
+		double Looks[MostHulls + 1];
+		int Kept = 0;
+		for (int K = 0; K < Many; ++K)
+		{
+			const Hull& One = Given[K];
+			if (One.High <= 0.05 || One.Long <= 1.0 || One.Beam <= 0.2)
+			{
+				continue;
+			}
+			const double Large = One.High / (std::max(std::hypot(One.X - EyeX, One.Y - EyeY) - 0.5 * One.Long, 0.0) + 40.0);
+			int At = std::min(Kept, MostHulls);
+			if (Kept > MostHulls && Large <= Looks[MostHulls])
+			{
+				continue;
+			}
+			for (; At > 0 && Large > Looks[At - 1]; --At)
+			{
+				Looks[At] = Looks[At - 1];
+				Which[At] = Which[At - 1];
+			}
+			Looks[At] = Large;
+			Which[At] = K;
+			Kept = std::min(Kept + 1, MostHulls + 1);
+		}
+		const double Next = Kept > MostHulls ? Looks[MostHulls] : 0.0;
+		for (int K = 0; K < MostHulls; ++K)
+		{
+			const Hull One = K < Kept ? Given[Which[K]] : Hull();
+			const double Half = 0.5 * One.Long, Whole = K < Kept ? std::clamp((Looks[K] / std::max(Next, 1e-6) - 1.0) / 0.25, 0.0, 1.0) : 0.0;
+			Put(Out.V[static_cast<int>(Number::Ship0) + K], One.X - EyeX, One.Y - EyeY, One.AheadX * Half, One.AheadY * Half);
+			Out[Number::Beams][K] = static_cast<float>(0.5 * One.Beam);
+			Out[Number::Tops][K] = static_cast<float>(One.High * Whole);
+		}
 	}
 }

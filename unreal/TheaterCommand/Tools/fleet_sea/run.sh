@@ -54,7 +54,7 @@ if [ -x "$OUT/scene_test" ]; then
   fought() { cat "$1" && [ "$(tail -1 "$1")" = "exit 0" ]; }
   for F in "${BATTLES[@]}"; do N=$(basename "$F"); N="${N/.json/}"; step "scene_test ${N/:/ }" fought "$OUT/battle-${N/:/}.txt"; done
 fi
-step "wake_test (build)" build wake_test -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" -- "$HERE/wake_test.cpp" "$SRC/Battle/FleetWake.cpp" "$SRC/Battle/FleetSwell.cpp"
+step "wake_test (build)" build wake_test -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" -- "$HERE/wake_test.cpp" "$SRC/Battle/FleetWake.cpp" "$SRC/Battle/FleetSwell.cpp" "$SRC/Battle/FleetSeaCore.cpp"
 if [ -x "$OUT/wake_test" ]; then step "wake_test" "$OUT/wake_test"; fi
 step "caps_test (build)" build caps_test -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" -- "$HERE/caps_test.cpp" "$SRC/Battle/SeaCaps.cpp" "$SRC/Battle/SeaFace.cpp"
 if [ -x "$OUT/caps_test" ]; then

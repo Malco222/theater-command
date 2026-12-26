@@ -14,6 +14,7 @@
 //
 // And the waves run (FleetSwell::Field::Make): with one sign wrong they swelled up and sank where they stood, and their crests broke
 // in straight rows to the horizon. Built and run by run.sh.
+#include "Battle/FleetSeaCore.h"
 #include "Battle/FleetSwell.h"
 #include "Battle/FleetWake.h"
 
@@ -792,6 +793,48 @@ int main()
 		++Checks;
 		Failed += bGood ? 0 : 1;
 		std::printf("  %s  the waves run, wind %.0f m/s: half a second on they are %.2f like themselves pushed downwind, %.2f upwind; %.2f to %.2f m tall; the squeezes off by %.4f on the mean\n", bGood ? "ok  " : "FAIL", Wind, With, Against, Least, Most, Off);
+	}
+	// The ships that the water mirrors: a line of seven seen from an eye that flies along it. The four that look the largest are
+	// drawn, and none comes, goes or changes its place in the picture at a blow.
+	{
+		std::vector<FleetSea::Hull> Line;
+		for (int K = 0; K < 7; ++K)
+		{
+			const double Long = K % 3 == 0 ? 260.0 : 115.0;
+			Line.push_back({ 400.0 * K, 30.0 * K, 1.0, 0.0, Long, 0.1 * Long, FleetSea::StandsOf(Long) });
+		}
+		double Jump = 0.0, Lowest = 1.0e9;
+		bool bLargest = true;
+		std::vector<double> Before;
+		for (double X = -600.0; X < 3000.0; X += 2.0)
+		{
+			FleetSea::Numbers Out;
+			const double EyeY = -350.0;
+			FleetSea::NumbersHulls(Line.data(), static_cast<int>(Line.size()), X, EyeY, Out);
+			std::vector<double> Now(Line.size(), 0.0);
+			for (int K = 0; K < FleetSea::MostHulls; ++K)
+			{
+				const float* Ship = Out.V[static_cast<int>(FleetSea::Number::Ship0) + K];
+				for (size_t I = 0; I < Line.size(); ++I)
+				{
+					if (std::fabs(Line[I].X - X - static_cast<double>(Ship[0])) < 0.01 && std::fabs(Line[I].Y - EyeY - static_cast<double>(Ship[1])) < 0.01) { Now[I] = static_cast<double>(Out[FleetSea::Number::Tops][K]) / Line[I].High; }
+				}
+			}
+			for (size_t I = 0; I < Line.size() && !Before.empty(); ++I) { Jump = std::max(Jump, std::fabs(Now[I] - Before[I])); }
+			// (the nearest of them is always there whole)
+			size_t Near = 0;
+			for (size_t I = 1; I < Line.size(); ++I) { Near = std::hypot(Line[I].X - X, Line[I].Y - EyeY) < std::hypot(Line[Near].X - X, Line[Near].Y - EyeY) ? I : Near; }
+			bLargest = bLargest && Now[Near] > 0.0;
+			Lowest = std::min(Lowest, Now[Near]);
+			Before = Now;
+		}
+		FleetSea::Numbers None;
+		FleetSea::NumbersHulls(nullptr, 0, 0.0, 0.0, None);
+		const bool bNone = None[FleetSea::Number::Tops][0] <= 0.0f && None[FleetSea::Number::Tops][3] <= 0.0f;
+		const bool bGood = Jump < 0.12 && bLargest && Lowest > 0.99 && bNone;
+		++Checks;
+		Failed += bGood ? 0 : 1;
+		std::printf("  %s  the ships in the water's mirror: flying past seven of them, none grows or sinks by more than %.3f of herself in two metres, the nearest never under %.2f\n", bGood ? "ok  " : "FAIL", Jump, Lowest);
 	}
 	std::printf("%d checks, %d failed\n", Checks, Failed);
 	return Failed == 0 ? 0 : 1;

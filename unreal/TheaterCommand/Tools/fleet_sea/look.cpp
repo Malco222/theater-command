@@ -1238,6 +1238,13 @@ int main(int Argc, char** Argv)
 	{
 		FleetSea::NumbersFire(K, static_cast<size_t>(K) < Fires.size() ? Fires[static_cast<size_t>(K)] : FleetSea::Fire(), EyeX, EyeY, Nums);
 	}
+	// (the ships the water mirrors, as SeaBattle.cpp's LightRealSea gives them; "mirrored=0": none)
+	std::vector<FleetSea::Hull> Hulls;
+	for (const Stood& One : Standing)
+	{
+		if (Ask.Of("mirrored", 1.0) > 0.0 && One.Of != &Afloat) { Hulls.push_back({ One.X, One.Y, std::cos(One.Way), std::sin(One.Way), One.Of->Long, One.Of->Beam, FleetSea::StandsOf(One.Of->Long) }); }
+	}
+	FleetSea::NumbersHulls(Hulls.data(), static_cast<int>(Hulls.size()), EyeX, EyeY, Nums);
 	auto Num = [&Nums, bStage](FleetSea::Number Which)
 	{
 		const float* V = Nums[Which];
@@ -1493,7 +1500,7 @@ int main(int Argc, char** Argv)
 			float3 Finish;
 			float2 Said;
 			Fns.Water(Rest, float2(At.x, At.y), At.z, Gx, Gy, V, Off, Num(FN::Turn0), Num(FN::Turn1), Num(FN::Per0), Num(FN::Per1), Num(FN::Foam), Num(FN::Slope), Num(FN::Wind), Num(FN::Sky), Num(FN::High), Num(FN::Deep), Num(FN::Haze),
-				Num(FN::Sun), Num(FN::Win0), Num(FN::Win1), Num(FN::Lift), Num(FN::Kept), Num(FN::Lain), Num(FN::Fire0), Num(FN::Fire1), Num(FN::Fire2), Num(FN::Fire3), Num(FN::Fires), Num(FN::Deeps), Lean[0], Lean[1], Lean[2], Lean[3], Lace, Mark0, Mark1, Shape0, Shape1, Base, Glow, N, Finish, Said);
+				Num(FN::Sun), Num(FN::Win0), Num(FN::Win1), Num(FN::Lift), Num(FN::Kept), Num(FN::Lain), Num(FN::Fire0), Num(FN::Fire1), Num(FN::Fire2), Num(FN::Fire3), Num(FN::Fires), Num(FN::Deeps), Num(FN::Ship0), Num(FN::Ship1), Num(FN::Ship2), Num(FN::Ship3), Num(FN::Beams), Num(FN::Tops), Lean[0], Lean[1], Lean[2], Lean[3], Lace, Mark0, Mark1, Shape0, Shape1, Base, Glow, N, Finish, Said);
 			float3 Seen2 = Lit(Base, N, V, Finish.x, Finish.y, Finish.z) + Glow;
 			if (bStage) { Seen2 = float3(Seen2.x * Tone[0], Seen2.y * Tone[1], Seen2.z * Tone[2]); }
 			if (bMade)

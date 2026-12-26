@@ -69,6 +69,7 @@ public:
 	/** A fire on or over the water, which the waves mirror with its smoke: its foot on the board (metres), how high its
 	 * flames stand, the two half axes of the oval they stand on, and how bright it is (0 to 1). */
 	using FFire = FleetSea::Fire;
+	using FHull = FleetSea::Hull;
 
 	FFleetSeaSheet() = default;
 	~FFleetSeaSheet();
@@ -90,6 +91,8 @@ public:
 	}
 	/** The fires the water mirrors: the brightest four by the eye are kept. */
 	void SetFires(const TArray<FFire>& Given) { Fires = Given; }
+	/** The ships it mirrors: the four that look the largest from the eye are kept. */
+	void SetHulls(const TArray<FHull>& Given) { Hulls = Given; }
 
 	/** After the eye is aimed. bHide: the sea is not drawn (the eye is under it). */
 	void Tick(double BattleT, double RealNow, const FEye& Eye, bool bHide);
@@ -186,6 +189,7 @@ private:
 	FleetWake::Scene Laying;
 	bool bLaid = false; // (Laying is this frame's)
 	TArray<FFire> Fires;
+	TArray<FHull> Hulls;
 	double BandTotal = 0.0, BandLongest = 0.0, TickTotal = 0.0, TickLongest = 0.0;
 	int32 BandCount = 0, TickCount = 0;
 

@@ -652,6 +652,7 @@ void FFleetSeaSheet::Tick(double BattleT, double RealNow, const FEye& Eye, bool 
 	FleetSea::NumbersNow(Swell, Laid, EyeX, EyeY, EyeUp, Wins, Nums);
 	FleetSea::NumbersLain(EyeX - Room.Middle.X, EyeY - Room.Middle.Y, SeaOil::Goes * Room.Wind * BattleT, Nums);
 	LayFires(EyeX, EyeY);
+	FleetSea::NumbersHulls(Hulls.GetData(), Hulls.Num(), EyeX, EyeY, Nums);
 	// (each one that is not what the material was last told, whichever they are)
 	for (int32 K = 0; K < FleetSea::NumberCount; ++K)
 	{
