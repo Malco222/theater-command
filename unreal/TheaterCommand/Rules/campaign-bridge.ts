@@ -137,7 +137,7 @@ import { openingsOn, setOpenings } from '../../../src/campaign/opening';
 import { capturedHelp, capturedOn, ordersView, ordersWonLine, setCaptured } from '../../../src/campaign/captured';
 import { foreseenHelp, foreseenLine, foreseenOn, setForeseen } from '../../../src/campaign/foreseen';
 import { coastHeldHelp, coastHeldOn, setCoastHeld } from '../../../src/campaign/coastheld';
-import { alliesOf as meetingAllies, lettersNow, meetingHelp, meetingOn, setMeeting } from '../../../src/campaign/meeting';
+import { alliesOf as meetingAllies, lettersArrive, lettersNow, meetingHelp, meetingOn, setMeeting } from '../../../src/campaign/meeting';
 import { goodNameHelp, nameOn, setGoodName, warName } from '../../../src/campaign/goodname';
 import { peaceName } from '../../../src/campaign/ownroad';
 import { joinHelp, joinersOf, setJoin } from '../../../src/campaign/joinwar';
@@ -2681,6 +2681,7 @@ function arrive(s: Game): string | null {
     while (s.phase > 0 && !s.human) stepAI(s);
   }
   if (humanUp(s)) beginHuman(s);
+  if (humanUp(s)) lettersArrive(s); // (release 2, meeting.ts: an ally's letter that the enemy's move overtook before he could read it asks for what still holds; nothing with the war meetings off)
   aimsTend(s); // (release 2, aims.ts: the next aim, judged and laid as his month opens)
   // (The code checker, 17 November.) A country can fall in what its own month's opening settles: caught here too, as
   // the browser catches it, and handled as a fall before it is.

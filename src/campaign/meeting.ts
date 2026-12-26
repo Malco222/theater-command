@@ -22,7 +22,7 @@
 
 import data from '../../data/campaign/meeting.json';
 import { KIND, STACK, type AllyLetter, type Corps, type CouncilBook, type Game, type Pledge, type PledgeTerm, type Region, type SeaWord, type ShoreWord } from './types';
-import { allied, assess, atWar, bloc, chanceOn, fieldArmy, headline, newsName, placed, placeName, theName } from './game';
+import { allied, assess, atWar, bloc, chanceOn, fieldArmy, headline, newsName, placed, placeName, theName, theWords } from './game';
 import { fits } from './islands';
 import { fieldCtrl } from './siege';
 import { blowsOf, effortAsks, effortsOf, monthly, opsOf, type Blow } from './staff';
@@ -44,7 +44,7 @@ import { hopAims } from './pacific';
 import { seaHead, seaIs, seaWhat, seaWhere } from './sea-words';
 import { askedWar, goesToWar, joinersOf, names, warOn } from './joinwar';
 import { iouStop, list, nameFaith, nameLoyal, nameOn, note, paysAhead } from './goodname';
-import { answerCall, callBack, callLapsed, callMonth, callWords, homeInvaded } from './allycalls';
+import { answerCall, callAnew, callBack, callLapsed, callMonth, callWords, homeInvaded } from './allycalls';
 
 export { landingsOn, meetingOn, openPledges } from './pledges';
 export const MEETING = data;
@@ -1494,7 +1494,6 @@ function allyWrites(g: Game): void {
     // (And a favor called in is about the size of the favor: a pretend Soviet Union of 26 December 2026 took 300 in money a
     // month from Cuba for one, and Cuba called it in for 1,000 a month, the most he could send, or his word was broken.
     // It asks for no more of a good than a favor is worth to it, and where it sent him goods for it, for no more a month.)
-    const sent = owed ? Math.max(0, ...B.pledges.filter((x) => x.deal === owed.deal && x.by === owed.to && x.kind === 'goods').map((x) => x.amt ?? 0)) : 0;
     // (A favor whose first calling in the war overtook is called in next for what no month's fighting can overtake, where
     // he has any to send, as a second call for help is: allycalls.ts callBack. A pretend America of 1943 owed the Soviet
     // Union a favor while Italy fell apart. Four months running it read "You owe me a favor. Open a second front: land at
@@ -1506,15 +1505,59 @@ function allyWrites(g: Game): void {
     // (For as many months as he has left: a pretend Britain with two months to go was asked for money over three, paid
     // twice and left, and the third payment fell away with the alliance.)
     // (No more in all than it sent him, so more a month where the months are fewer.)
-    const now = !!owed && (!!owed.back || out !== null), left = out !== null ? Math.min(M.goods.months, out - turn) : undefined;
-    const most = sent && left ? Math.floor((sent * M.goods.months) / left) : sent;
-    const asks = wantsOfYou(g, nat, !!owed && (owed.last - g.turn <= L.settle || now), owed ? { fair: L.fair, amt: most || undefined, sure: now, months: left } : undefined);
+    const asks = owed ? favorAsks(g, owed, turn) : wantsOfYou(g, nat);
     for (const ask of asks) {
       if (owed) { put(g, { id: B.next++, nat, turn, until: turn + L.wait, asks: [ask], gives: [], due: 1 }); return; }
       const give = wouldGive(g, nat, ask);
       if (!give) continue;
       put(g, { id: B.next++, nat, turn, until: turn + L.wait, asks: [ask], gives: [give] });
       return;
+    }
+  }
+}
+/** What an ally would have of him for a favor he owes it, in a letter that comes in the month `turn`: the comments in `allyWrites` say why each bound is there. */
+function favorAsks(g: Game, owed: Pledge, turn: number): PledgeTerm[] {
+  const B = council(g), L = M.letters, out = leavingIn(g);
+  const sent = Math.max(0, ...B.pledges.filter((x) => x.deal === owed.deal && x.by === owed.to && x.kind === 'goods').map((x) => x.amt ?? 0));
+  const now = !!owed.back || out !== null, left = out !== null ? Math.min(M.goods.months, out - turn) : undefined;
+  const most = sent && left ? Math.floor((sent * M.goods.months) / left) : sent;
+  return wantsOfYou(g, owed.to, owed.last - g.turn <= L.settle || now, { fair: L.fair, amt: most || undefined, sure: now, months: left });
+}
+/**
+ * As his month opens: a letter that the war has overtaken since the month's close, when it was written, asks at once for
+ * what its writer would have asked a month later, which no moving front overtakes (money or stores, where he has any to
+ * send). The month's news says what the letter says now.
+ *
+ * (The pretend wars of 26 December 2026.) The enemy moves between a month's close and his turn. Of six attacks and
+ * landings that allies asked great powers for in one night's wars, four were out of date on the day they came: the news
+ * read "You owe me a favor. Open a second front: land at Narvik in March. Answer it under DIPLOMACY", the letter itself
+ * "Forget what I asked. You still owe me the favor", and a month later the ally wrote again, for money. Where he has
+ * nothing to send, the letter stays as it was and is taken back (`askGone`).
+ */
+export function lettersArrive(g: Game): void {
+  const B = g.council, me = g.human;
+  if (!meetingOn(g) || !me || !B?.letters?.length) return;
+  for (const l of B.letters) {
+    if (l.turn !== g.turn || !(l.call || l.due) || !letterStands(g, l) || !placeGone(g, l)) continue;
+    let ask: PledgeTerm | null = null;
+    if (l.call) ask = callAnew(g, l);
+    else {
+      const owed = B.pledges.find((x) => !x.end && x.kind === 'favor' && x.by === me && x.to === l.nat);
+      if (!owed) continue;
+      const had = owed.back;
+      owed.back = 1;
+      ask = favorAsks(g, owed, l.turn).find((x) => x.kind === 'goods') ?? null;
+      if (!ask && !had) delete owed.back;
+    }
+    if (!ask) continue;
+    l.asks = [ask];
+    const head = theWords(`A letter from ${The(g, l.nat)}`);
+    for (let i = g.headlines.length - 1; i >= 0 && g.headlines[i].turn >= g.turn - 1; i--) {
+      const h = g.headlines[i];
+      if (h.nat !== l.nat || h.head !== head) continue;
+      h.text = theWords(`${Name(g, l.nat)} writes to you: "${letterWords(g, l)}" Answer it under DIPLOMACY.`);
+      delete h.region;
+      break;
     }
   }
 }

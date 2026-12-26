@@ -792,6 +792,29 @@ describe('Your word follows you: allies who notice', () => {
     expect(press(g, 'table:book').letters[0]).toMatchObject({ text: words, buttons: [{ label: 'PUT IT AWAY', tip: 'It takes the letter back. Nothing is held against you.' }] });
     expect(tableRow(g)).toMatchObject({ t: 'GERMANY WRITES TO YOU', tip: `"${words}" A press opens the letter.` });
     expect(press(g, 'table:name').name!.part!.note).not.toMatch(/has called on you/);
+    // (Overtaken before he could read it, between the month's close and his turn: as his month opens the call asks at once
+    // for what no moving front overtakes, and the month's news says what the letter says now. Of six attacks and landings
+    // that allies asked great powers for in one night's pretend wars, four read "Forget what I asked" on the day they came.)
+    {
+      const opens = clone(g), L = opens.council!.letters![0];
+      expect(L.turn).toBe(opens.turn + 1);
+      opens.turn++;
+      const book = saveGame(opens);
+      // (Nothing of his that is of use to it: the letter stays as it is, to be put away.)
+      const none = vi.spyOn(M, 'wantsOfYou').mockImplementation(() => [{ ...l.asks[0] }]);
+      try { M.lettersArrive(opens); } finally { none.mockRestore(); }
+      expect(saveGame(opens)).toBe(book);
+      const wants = vi.spyOn(M, 'wantsOfYou').mockImplementation(() => [{ ...l.asks[0] }, { kind: 'goods', good: 'pp', amt: 2, months: 3 }]);
+      try { M.lettersArrive(opens); } finally { wants.mockRestore(); }
+      expect(L).toMatchObject({ id: l.id, call: l.call, until: l.until, asks: [{ kind: 'goods', good: 'pp', amt: 2 }] });
+      expect(M.askGone(opens, L)).toBeNull();
+      expect(M.letterWords(opens, L)).toMatch(/If your army cannot come, send me 200 in money a month for 3 months\.$/);
+      const h = opens.headlines.filter((x) => x.head === 'A letter from Germany').at(-1)!;
+      expect(h.text).toBe(`Germany writes to you: "${M.letterWords(opens, L)}" Answer it under DIPLOMACY.`);
+      expect(h.region).toBeUndefined();
+      expect(press(opens, 'table:book').letters[0].buttons.map((b) => b.label)).toEqual(['COUNT ON ME', 'NOT NOW']);
+      expect(tableRow(opens)!.t).toBe('GERMANY CALLS ON YOU');
+    }
     // Put away, whatever he presses: no promise, no deed.
     const deeds = g.goodname!.deeds.length;
     for (const yes of [true, false]) {

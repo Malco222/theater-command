@@ -243,6 +243,15 @@ export function callMonth(g: Game): boolean {
   return false;
 }
 
+/**
+ * A call the war has overtaken before he could read it: what the caller asks in its place, which no month's fighting can
+ * overtake. Null where he has nothing to send that is of use to it (meeting.ts lettersArrive).
+ */
+export function callAnew(g: Game, l: AllyLetter): PledgeTerm | null {
+  const x = askOf(g, l.nat, (l.call ?? 100) / 100, true);
+  return x?.kind === 'goods' ? x : null;
+}
+
 /** What an ally asks for when it calls, as a sentence of its own. */
 function askWords(g: Game, x: PledgeTerm): string {
   if (x.kind === 'goods') return `If your army cannot come, send me ${goodsWords(x.good!, x.amt!)} a month for ${x.months} months`;

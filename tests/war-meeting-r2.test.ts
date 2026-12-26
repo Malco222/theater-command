@@ -420,6 +420,45 @@ describe('War meetings: allies write too', () => {
     expect(M.answerLetter(g, 73, false)).toMatch(/broken word/);
     expect(M.mineTo(g, 'FRA')).toEqual([0, 1]);
   });
+  it('a favor called in for an attack the war overtook before he could read the letter is called in at once for goods, and the news says so', () => {
+    // (A pretend Britain, 26 December 2026: "You owe me a favor. Open a second front: land at Narvik in March. Answer it
+    // under DIPLOMACY" in the month's news, "Forget what I asked. You still owe me the favor" in the letter the same day,
+    // and a month later "Send me 1,000 in money a month for 3 months". The enemy moves between a month's close, when the
+    // letter is written, and his turn.)
+    const g = war(true, true), B = M.council(g), berlin = id(g, 'Berlin');
+    g.nations.UK.pp = 30;
+    B.pledges.push({ id: 71, by: 'UK', to: 'FRA', kind: 'favor', deal: 72, made: g.turn - 3, first: g.turn - 3, last: g.turn + 9 });
+    M.put(g, { id: 73, nat: 'FRA', turn: g.turn + 1, until: g.turn + 2, asks: [{ kind: 'strike', at: berlin, enemy: 'GER', by: g.turn + 3 }], gives: [], due: 1 });
+    const news = g.headlines.at(-1)!, l = B.letters![0];
+    expect(news).toMatchObject({ head: 'A letter from France', nat: 'FRA', region: berlin });
+    // (Not yet his month: nothing is touched.)
+    const closed = saveGame(g);
+    M.lettersArrive(g);
+    expect(saveGame(g)).toBe(closed);
+    g.turn++;
+    expect(M.askGone(g, l)).toMatch(/^I asked for your attack on Berlin\./);
+    // (With the war meetings off there is no letter to look at.)
+    const off = clone(g);
+    off.flags.warmeeting = 0;
+    const was = saveGame(off);
+    M.lettersArrive(off);
+    expect(saveGame(off)).toBe(was);
+    M.lettersArrive(g);
+    expect(l).toMatchObject({ id: 73, due: 1, until: g.turn + 1, asks: [{ kind: 'goods', good: 'pp', months: 3 }] });
+    expect(M.askGone(g, l)).toBeNull();
+    const words = M.letterWords(g, l);
+    expect(words).toMatch(/^You owe me a favor\. Send me [\d,]+ in money a month for 3 months\.$/);
+    expect(news.text).toBe(`France writes to you: "${words}" Answer it under DIPLOMACY.`);
+    expect(news.region).toBeUndefined();
+    expect(openPledges(g, 'UK')[0].back).toBe(1);
+    // (Once is enough: a second look changes nothing.)
+    const now = saveGame(g);
+    M.lettersArrive(g);
+    expect(saveGame(g)).toBe(now);
+    expect(tableAct(g, 'table:book', true).letters[0]).toMatchObject({ text: words, buttons: [{ label: 'AGREE' }, { label: 'TURN DOWN' }] });
+    expect(M.answerLetter(g, 73, true)).toBe('You agree. France counts on you.');
+    expect(openPledges(g, 'UK').map((v) => v.kind)).toEqual(['goods']);
+  });
   it('a letter the war has overtaken says so and is taken back: no word is broken, and a favor is still owed', () => {
     // (tests/good-name-r2 has the call it was found with: a pretend Hungary's "Attack Bessarabia in August", which read "Land
     // at Bessarabia" a month on. Here the same of a favor called in, with nothing but the war meetings switched on.)
@@ -1022,6 +1061,18 @@ describe('War meetings: the 3D game', () => {
     expect(off.ok).toBe(true);
     expect(TC.view().warmeeting).toBe(false);
   }, 60_000);
+
+  it('the bridge has an overtaken letter rewritten as his month opens, before it reads the month\'s news', () => {
+    // (The rule itself: "a favor called in for an attack the war overtook before he could read the letter", above.)
+    const bridge = readFileSync('unreal/TheaterCommand/Rules/campaign-bridge.ts', 'utf8');
+    const opens = bridge.indexOf('function arrive(s: Game)'), body = bridge.slice(opens, bridge.indexOf('\n}\n', opens));
+    expect(body).toMatch(/if \(humanUp\(s\)\) beginHuman\(s\);\s+if \(humanUp\(s\)\) lettersArrive\(s\);/);
+    // END MONTH marks where the month's news begins, opens his next month, and only then reads the news it hands on.
+    const end = bridge.indexOf('    fallen = arrive(s);');
+    expect(end).toBeGreaterThan(opens);
+    expect(bridge.lastIndexOf('  const h0 = s.headlines.length;', end)).toBeGreaterThan(opens);
+    expect(bridge.indexOf('s.headlines.slice(h0)', end)).toBeGreaterThan(end);
+  });
 
   it('the ship row is there and off, with its Options row, its handler, its shelf and its view field', () => {
     expect(readFileSync(`${root}Release2Ship.cpp`, 'utf8')).toMatch(/\{ TEXT\("warmeeting"\), EKind::CampaignRule, TEXT\(""\), TEXT\(""\), TEXT\("warmeetingrule"\), (true|false),/);
