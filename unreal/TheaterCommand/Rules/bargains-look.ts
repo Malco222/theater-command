@@ -13,7 +13,7 @@
 //
 // campaign-bridge.ts adds these to TC with Object.assign(TC, bargainCalls(game, view)).
 
-import { BARGAINS, bargainRules, bargainsView, bidSteps, rowById, shippedFromNarvik, type BargainView } from '../../../src/campaign/bargains';
+import { BARGAINS, bargainRules, bargainsView, bidSteps, rowById, shippedFromNarvik, titleOf, type BargainView } from '../../../src/campaign/bargains';
 import { legionRules, legionsView, type LegionView } from '../../../src/campaign/legions';
 import { allied, atWar, bloc, newsName, theName } from '../../../src/campaign/game';
 import { tradePath, tradeRoute, type TradeCtx } from '../../../src/campaign/trade';
@@ -210,6 +210,7 @@ export function bargainsLookOf(g: Game, viewer: string | null = g.human): Look {
     } else if (v.buyer && seas.length && path.length >= 4) kept.set(v.id, { buyer: v.buyer, path, seas, loss: v.lossAt, cutAt: -1 });
     return {
       ...v,
+      ...(viewer === v.seller && rowById(g, v.id) ? { name: titleOf(rowById(g, v.id)!) } : {}),
       generic: !!rowById(g, v.id)?.generic,
       capitalName: g.regions[v.capital]?.name ?? '',
       rel: relOf(g, viewer, v.buyer),
@@ -278,7 +279,7 @@ export function bargainCalls(game: () => Game, view: () => unknown) {
       const why = orderSellTo(g, id, buyer || null);
       const news = g.headlines.slice(h0).map((h) => h.text);
       const row = rowById(g, id);
-      const note = why ?? (news.length ? news.join(' ') : buyer ? `Sold to ${theName(g.nations[buyer])}.` : `You sell ${row?.name ?? 'it'} to nobody this year.`);
+      const note = why ?? (news.length ? news.join(' ') : buyer ? `Sold to ${theName(g.nations[buyer])}.` : `You sell ${row ? titleOf(row) : 'it'} to nobody this year.`);
       return { ok: why === null, note, view: view() };
     },
   };

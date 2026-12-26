@@ -4,7 +4,7 @@
 // his, what it pays and whom it angers, with a button for each; and the row on the chief's list that opens it. The
 // choice is the one the trade card at his capital gives (bargains.ts chooseBuyer), by the same order.
 
-import { BARGAINS, SPLIT, bargainRules, bidWay, heldOf, rowById, rowsOf, sells, splitBids, splitSaleOn, standing, takersOf, yours, type BargainRow } from '../../../src/campaign/bargains';
+import { BARGAINS, SPLIT, bargainRules, bidWay, heldOf, rowById, rowsOf, sells, splitBids, splitSaleOn, standing, takersOf, titleOf, yours, type BargainRow } from '../../../src/campaign/bargains';
 import { theName } from '../../../src/campaign/game';
 import { angers, saleCosts, staffSells } from '../../../src/campaign/staffsells';
 import { TRADE, type TradeCtx } from '../../../src/campaign/trade';
@@ -128,7 +128,7 @@ export function goodsPage(g: Game, up: boolean): RoomPage | null {
       nat: me, title: 'Nobody', lines: [runs ? 'The contract that runs now ends, and nobody buys for a year.' : 'The bids are sent home, and nobody asks again for a year.'],
       buttons: [button('SELL TO NOBODY', `goods:sell:${row.id}:none`, `${cap(yours(row))} ${many(row) ? 'stay' : 'stays'} at home for ${term()}. It takes the row off your list.`)],
     });
-    return { heading: row.name.toUpperCase(), text: runs ? 'An old contract still runs this month; the one you choose follows it.' : 'Nothing is sold today.', rows };
+    return { heading: titleOf(row).toUpperCase(), text: runs ? 'An old contract still runs this month; the one you choose follows it.' : 'Nothing is sold today.', rows };
   });
   const sum = all.reduce((n, x) => n + x.bids[0].comes, 0), sold = soldNow(g), running = sold.said.length ? `Sold: ${listed(sold.said)}. ` : '';
   return {
