@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of cf121a049 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of df71d1e61 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -153690,6 +153690,8 @@
       __publicField(this, "pool", null);
       /** In a fight for the sky, the losses each side can deal over the battle (arm), by which the defence keeps up (drawIn). */
       __publicField(this, "sky", null);
+      /** The part of a defending fighter's fight that is for bombers (arm). */
+      __publicField(this, "onBoxes", 0);
       /** The escorts that have fought the defence, each with the box it was escorting: one fought out still counts over it (tied). */
       __publicField(this, "foughtFor", /* @__PURE__ */ new Map());
       /**
@@ -155188,6 +155190,7 @@
       }
       this.pool = def.some((u) => u.def === "escort") && D6 > 0 ? new Map(def.map((u) => [u.id, this.weight(u, u.n0)])) : null;
       this.sky = !boxes.length && A3 > 0 && D6 > 0 ? { att: toEscort * full4, def: onFighters * full4 } : null;
+      this.onBoxes = onBombers + onFighters > 0 ? onBombers / (onBombers + onFighters) : 0;
       for (const u of this.units) u.kit0 = u.kit.ftr + u.kit.bmr;
       const escort2 = P2.law.escort ?? 1, own4 = P2.law.guns ?? P2.bomberDefence;
       const met2 = D6 / Math.max(1e-9, D6 + A3 * escort2 + B3 * own4);
@@ -155248,13 +155251,33 @@
       const o = this.unit(own4);
       return !!o && o.air === "bmr" && o.side === b.side && flying2(o) && Math.abs(o.band - b.band) <= 1 && dist(o.x, o.y, b.x, b.y) <= SKY.escort.near;
     }
-    /** A fighter group's fight left, and home once all but SKY.spent of it is gone. */
+    /**
+     * A fighter group's fight left, and home once all but SKY.spent of it is gone. Also once it only follows bombers on their
+     * way home and can bring no more of them down (follows): until 26 December 2026 such a group sat on the box to the edge
+     * of the map, shooting nobody down, and held the battle open for as long, up to a quarter of an hour of the player's
+     * time (the air battle tester).
+     */
     tire(u) {
       u.vig = u.kit0 > 0 ? (u.kit.ftr + u.kit.bmr) / u.kit0 : 1;
-      if (u.vig < SKY.spent && u.job.do !== "home") {
+      if ((u.vig < SKY.spent || this.follows(u)) && u.job.do !== "home") {
         u.job = { do: "home" };
         this.say("air:spent", u, told(this.called(u), "{N} [has|have] fought [itself|themselves] out and [breaks|break] off for home."));
       }
+    }
+    /**
+     * Once the last bombers have bombed or turned back: a defender in contact with nobody but them, which can bring no more
+     * of them down. Its share for bombers is fought out, or each of those boxes has lost the most the card lets a box lose
+     * (law.most). While any bomber is still on its way in, a defender keeps what it has for that one.
+     */
+    follows(u) {
+      if (u.side !== "def" || !this.onBoxes || !u.contacts.length) return false;
+      const homeward = (b) => b.dropped > 0 || !!b.jettisoned || b.job.do === "home" || b.state === "routing";
+      if (this.units.some((b) => b.side === "att" && b.air === "bmr" && !off2(b) && !homeward(b))) return false;
+      const out = u.kit.bmr <= SKY.spent * u.kit0 * this.onBoxes, most = this.place.law.most;
+      return u.contacts.every((id) => {
+        const b = this.unit(id);
+        return !b || b.air === "bmr" && (out || most * b.n0 <= b.n0 - b.n);
+      });
     }
     /**
      * In a fight for the sky the raid card weighs every defender in reach, but a sweep meets the first groups up, spends its
