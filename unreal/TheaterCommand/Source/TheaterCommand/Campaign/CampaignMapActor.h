@@ -1972,7 +1972,8 @@ private:
 		double Length = 0.0;
 		int32 Steps = 1;
 		FBox2D Bounds = FBox2D(ForceInit); // (where its ribbon's points lie, and a little more)
-		int32 Line = INDEX_NONE; // (the section it was last laid in: 0 the frontier, 1 the province line, 2 the pale one)
+		int32 Line = INDEX_NONE; // (the kind of line it was last laid as: 0 the frontier, 1 the province line, 2 the pale one)
+		int32 Square = 0; // (tc.Speed.BordersSquares: the square of country it lies in)
 		TArray<FVector> Laid[2]; // (its ribbon's points as laid, at a province line's width [0] and a frontier's [1]: made when first wanted, and again when the ground under them changes)
 	};
 	TArray<FBorderEdge> BorderEdges;
@@ -1983,6 +1984,27 @@ private:
 	void BuildBordersKept();
 	/** A fine sheet has stood up or been taken away over Box: the frontier lines over and around it are laid again next time. */
 	void ForgetBorderEdges(const FBox2D& Box);
+	/** Lays an edge's ribbon at a frontier's width or a province line's, if it is not kept from before, and puts it into Into. */
+	void AddBorderEdge(FBorderEdge& Edge, bool bNational, const FColor& Ink, FCampaignMeshBuffers& Into);
+	/** Every ribbon is laid again where the ground has been laid at another height since. */
+	void KeepBorderScale();
+	/**
+	 * (Speed, tc.Speed.BordersSquares.) The edges by squares of country, and the lines in a section for each kind and
+	 * square: the frontiers of every square first, then the province lines, then the pale ones, Line * squares + square,
+	 * so that the kinds lie over one another as they did in three sections. A province that changes hands then has only
+	 * the sections laid again that its own edges are in, or were.
+	 */
+	TArray<TArray<int32>> BorderSquareEdges; // (each square's edges, in the order they were learned; empty until the switch is first on)
+	TArray<TArray<int32>> BorderRegionEdges; // (and each province's, by where it stands in the map's: those it is on either side of)
+	TArray<FString> BorderHolders; // (who held each province as the squares were last laid, by the same count)
+	TArray<int8> BorderDark; // (and whether his is a dark country, whose province lines are pale)
+	TArray<bool> BorderSquareStale; // (a section to be laid again)
+	TArray<bool> BorderSeamLaid; // (whether the twin over the world's seam has the section as it is laid now: LayOverSeam)
+	int32 BorderFrontiers = 0; // (how many of the edges are frontiers now)
+	bool bBordersInSquares = false; // (the form that BorderMesh is laid in)
+	void SetBordersInSquares(bool bSquares);
+	void SquareBorderEdges();
+	void BuildBordersInSquares();
 	double InkBegan = 0.0, PaintStepped = 0.0;
 	// ---- (release 2, the front you can read) ----
 	float InkSeconds = 1.0f; // how long ink takes to cross a province: release 1's second, the art director's ruling of 22 November (run 3); "-TheaterInkSeconds=1.5" for the plan's second and a half

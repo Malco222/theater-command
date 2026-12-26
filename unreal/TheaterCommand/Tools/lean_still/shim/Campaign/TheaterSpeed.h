@@ -9,6 +9,10 @@ namespace TheaterSpeed
 	inline bool StillMeshes() { return bStillMeshes; }
 	inline bool StillShade() { return bStillShade; }
 	inline bool IsLogging() { return bLogging; }
+	// (the map's own, for Tools/border_squares)
+	inline bool bBordersKept = true, bKeptHeights = true;
+	inline bool BordersKept() { return bBordersKept; }
+	inline bool KeptHeights() { return bKeptHeights; }
 	enum class EMade : uint8 { StillModels, StillPoints };
 	inline void NoteMade(EMade What, int32 HowMany = 1) { (What == EMade::StillModels ? ModelsNoted : PointsNoted) += HowMany; }
 	inline void NoteStillKind(FName, int32) {}

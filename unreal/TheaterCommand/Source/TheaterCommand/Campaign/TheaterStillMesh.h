@@ -70,6 +70,14 @@ struct FTheaterStillKeeps;
  * They are drawn afresh every frame for it, a few batches each. The rivers are one of them, and their sections are shown,
  * hidden and painted again in place, which a still mesh cannot do; so with the switch on they are a still mesh made
  * with MakeTurning, which can, through ShowSection and PaintAgain and never through the engine's own two calls.
+ *
+ * (Waste, 26 December 2026: KeepBeside, for tc.Speed.BordersSquares.) The frontiers of the whole world are 469,082
+ * points in one model, laid in sections by squares of country, and a province that changes hands lays a few of those
+ * sections again. The proxy made for that turned every point of every section over again, 19 to 36 ms in one frame on the
+ * Mac. A model told to keep its buffers beside its editing copy fills only the sections that were laid since the last
+ * proxy, and takes the others' buffers as they stand, with the runs that tc.Speed.MapRuns has cut them into. Its editing
+ * copy stays and may be read by anyone, as before, and whoever lays or clears a section need not say so.
+ * Tools/border_squares/run.sh holds it to the same picture.
  */
 UCLASS()
 class UTheaterStillMesh : public UProceduralMeshComponent
@@ -91,6 +99,12 @@ public:
 	 * below; nullptr with the switch at 0, when whatever is drawn so stays a plain procedural mesh. */
 	static UTheaterStillMesh* MakeTurning(UObject* Outer, const TCHAR* Kind);
 	static bool Turns(const UProceduralMeshComponent* Mesh);
+
+	/** From now on Mesh, a still mesh, keeps each section's buffers beside its editing copy from one proxy to the next, so
+	 * that a proxy made after some sections were laid again turns over and fills only those; or, asked not to, fills
+	 * every section afresh, as before. At any time, on the game thread. Nothing for a mesh of another sort, one made with
+	 * MakeTurning, or one that gives its editing copy back (tc.Speed.LeanStill), which has its own way. */
+	static void KeepBeside(UProceduralMeshComponent* Mesh, bool bKeep);
 
 	/** Shows or hides a section of a mesh made with MakeTurning, or of a plain procedural mesh (its own SetMeshSectionVisible). */
 	static void ShowSection(UProceduralMeshComponent* Mesh, int32 Section, bool bShown);
@@ -117,8 +131,9 @@ public:
 	 * with the switch off and the squares come at the same pace). Nothing for buffers that are on the chip. */
 	static int32 OwedOf(UProceduralMeshComponent* Mesh);
 
-	/** (tc.Speed.LeanStill; its own and its proxy's, nobody else's.) What is kept of the sections whose editing copy
-	 * has been given back; nullptr for a model that keeps its editing copy, as before. */
+	/** (tc.Speed.LeanStill and KeepBeside; its own and its proxy's, nobody else's.) What is kept of the sections whose
+	 * editing copy has been given back, or of all of them beside it; nullptr for a model that keeps its editing copy and
+	 * nothing more, as before. */
 	FTheaterStillKeeps* Keeps = nullptr;
 
 	/** (Its own and its proxy's.) Made with MakeTurning. */

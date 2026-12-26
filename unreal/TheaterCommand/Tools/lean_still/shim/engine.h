@@ -7,7 +7,8 @@
 // was let go). Written from Unreal 5.8's ProceduralMeshComponent.cpp, PrimitiveSceneProxy.h and StaticMeshResources.h as
 // the game's files use them. It proves the file's own logic, not that it builds on the Mac: that is the pre-check's.
 // (Tools/map_runs plays the same file on it with tc.Speed.MapRuns: views, their edges, and what is drawn afresh for one
-// frame, view by view, came in for that on 26 December 2026.)
+// frame, view by view, came in for that on 26 December 2026. Tools/border_squares builds the map's own border functions
+// on it: the lists' other calls, sums of places and the four texture places of a section came in for that the same day.)
 
 #include <algorithm>
 #include <cfloat>
@@ -21,6 +22,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -172,13 +174,35 @@ inline bool IsInRenderingThread() { return Stand::Thread == Stand::Drawing; }
 
 template <class T> class TArray
 {
+	using FHeld = std::conditional_t<std::is_same_v<T, bool>, std::deque<bool>, std::vector<T>>; // (a vector of bools gives no bool& out)
+
 public:
+	TArray() = default;
+	TArray(const T* From, int32 Count) : Held(From, From + Count) {}
 	int32 Num() const { return static_cast<int32>(Held.size()); }
 	void SetNumUninitialized(int32 Count) { Held.resize(static_cast<size_t>(Count)); }
 	void SetNum(int32 Count) { Held.resize(static_cast<size_t>(Count)); }
-	void Empty() { std::vector<T>().swap(Held); } // (as the engine's: its memory goes back)
+	void SetNumZeroed(int32 Count) { Held.resize(static_cast<size_t>(Count), T()); }
+	void Init(const T& One, int32 Count) { Held.assign(static_cast<size_t>(Count), One); }
+	void Empty() { FHeld().swap(Held); } // (as the engine's: its memory goes back)
 	void Reset() { Held.clear(); }
+	void Reserve(int32 Count) { Held.reserve(static_cast<size_t>(Count)); }
 	int32 Add(const T& One) { Held.push_back(One); return Num() - 1; }
+	template <class... TGiven> void Emplace(TGiven&&... Given) { Held.emplace_back(std::forward<TGiven>(Given)...); }
+	T& AddDefaulted_GetRef() { Held.emplace_back(); return Held.back(); }
+	void Append(const TArray& Other) { Held.insert(Held.end(), Other.Held.begin(), Other.Held.end()); }
+	void RemoveAt(int32 Index)
+	{
+		Stand::Check(IsValidIndex(Index), "a list's entry taken out past its end");
+		Held.erase(Held.begin() + Index);
+	}
+	void Sort() { std::sort(Held.begin(), Held.end()); }
+	template <class TBefore> void Sort(TBefore Before) { std::sort(Held.begin(), Held.end(), Before); }
+	template <class TIs> int32 IndexOfByPredicate(TIs Is) const
+	{
+		const auto Found = std::find_if(Held.begin(), Held.end(), Is);
+		return Found == Held.end() ? -1 : static_cast<int32>(Found - Held.begin());
+	}
 	bool IsValidIndex(int32 Index) const { return Index >= 0 && Index < Num(); }
 	T& operator[](int32 Index) { Stand::Check(IsValidIndex(Index), "a list read past its end"); return Held[static_cast<size_t>(Index)]; }
 	const T& operator[](int32 Index) const { Stand::Check(IsValidIndex(Index), "a list read past its end"); return Held[static_cast<size_t>(Index)]; }
@@ -191,7 +215,7 @@ public:
 	auto end() const { return Held.end(); }
 
 private:
-	std::vector<T> Held;
+	FHeld Held;
 };
 
 struct FString
@@ -219,12 +243,29 @@ struct FCString
 struct FVector2D
 {
 	double X = 0.0, Y = 0.0;
+	static const FVector2D ZeroVector;
+	FVector2D operator+(const FVector2D& B) const { return FVector2D{ X + B.X, Y + B.Y }; }
+	FVector2D operator-(const FVector2D& B) const { return FVector2D{ X - B.X, Y - B.Y }; }
+	FVector2D operator*(double By) const { return FVector2D{ X * By, Y * By }; }
+	FVector2D operator/(double By) const { return FVector2D{ X / By, Y / By }; }
+	double Size() const { return std::sqrt(X * X + Y * Y); }
+	static double Distance(const FVector2D& A, const FVector2D& B) { return (A - B).Size(); }
+	static double DotProduct(const FVector2D& A, const FVector2D& B) { return A.X * B.X + A.Y * B.Y; }
 };
+inline const FVector2D FVector2D::ZeroVector{};
 struct FVector
 {
 	double X = 0.0, Y = 0.0, Z = 0.0;
+	static const FVector UpVector, OneVector;
+	FVector operator-(const FVector& B) const { return FVector{ X - B.X, Y - B.Y, Z - B.Z }; }
+	/** The way that stands on both. */
+	FVector operator^(const FVector& B) const { return FVector{ Y * B.Z - Z * B.Y, Z * B.X - X * B.Z, X * B.Y - Y * B.X }; }
+	bool operator==(const FVector& B) const { return X == B.X && Y == B.Y && Z == B.Z; }
+	bool Equals(const FVector& B, double Tolerance) const { return std::fabs(X - B.X) <= Tolerance && std::fabs(Y - B.Y) <= Tolerance && std::fabs(Z - B.Z) <= Tolerance; }
 	static double Dist(const FVector& A, const FVector& B) { return std::sqrt((A.X - B.X) * (A.X - B.X) + (A.Y - B.Y) * (A.Y - B.Y) + (A.Z - B.Z) * (A.Z - B.Z)); }
 };
+inline const FVector FVector::UpVector{ 0.0, 0.0, 1.0 };
+inline const FVector FVector::OneVector{ 1.0, 1.0, 1.0 };
 struct FVector2f
 {
 	float X = 0.0f, Y = 0.0f;
@@ -298,6 +339,19 @@ struct FMatrix
 	{
 		return FVector{ V.X * M[0][0] + V.Y * M[1][0] + V.Z * M[2][0] + M[3][0], V.X * M[0][1] + V.Y * M[1][1] + V.Z * M[2][1] + M[3][1], V.X * M[0][2] + V.Y * M[1][2] + V.Z * M[2][2] + M[3][2] };
 	}
+};
+/** Where a model stands: moved and grown, and as unturned as everything on the map's table (none of the tests turns one). */
+struct FQuat
+{
+	bool IsIdentity(double = 0.0) const { return true; }
+};
+struct FTransform
+{
+	FVector Place, Size = FVector::OneVector;
+	FQuat GetRotation() const { return FQuat(); }
+	const FVector& GetLocation() const { return Place; }
+	const FVector& GetScale3D() const { return Size; }
+	bool Equals(const FTransform& Other, double Tolerance) const { return Place.Equals(Other.Place, Tolerance) && Size.Equals(Other.Size, Tolerance); }
 };
 struct FTranslationMatrix : FMatrix
 {
@@ -612,6 +666,7 @@ public:
 	virtual ~UObject() = default;
 	virtual void BeginDestroy() {}
 	FName GetFName() const { return Name; }
+	template <class T> bool IsA() const { return dynamic_cast<const T*>(this) != nullptr; }
 	FName Name;
 	UObject* Outer = nullptr;
 	int32 Serial = 0; // (the test's: the same object has the same number in both of its worlds)
@@ -1028,9 +1083,17 @@ namespace Stand
 // ---- components ----
 
 class FRegisterComponentContext;
+class AActor : public UObject
+{
+};
+namespace ECollisionEnabled
+{
+	enum Type { NoCollision };
+}
 class UActorComponent : public UObject
 {
 public:
+	AActor* GetOwner() const { return dynamic_cast<AActor*>(Outer); }
 	bool IsRegistered() const { return bRegistered; }
 	/** As the engine's: only for a component that is registered and has its render state; then it is made again at the frame's end. */
 	void MarkRenderStateDirty()
@@ -1137,6 +1200,31 @@ public:
 			Stand::Enqueue([Its, To](FRHICommandListImmediate&) { Its->StandsHere = To; });
 		}
 	}
+	/** (Its place on the table is its place in the world: every model of the tests hangs from the root.) */
+	void SetRelativeTransform(const FTransform& To)
+	{
+		Relative = To;
+		FMatrix Place;
+		for (int Axis = 0; Axis < 3; ++Axis)
+		{
+			Place.M[Axis][Axis] = Axis == 0 ? To.Size.X : Axis == 1 ? To.Size.Y : To.Size.Z;
+			Place.M[3][Axis] = Axis == 0 ? To.Place.X : Axis == 1 ? To.Place.Y : To.Place.Z;
+		}
+		SetStands(Place);
+	}
+	const FTransform& GetRelativeTransform() const { return Relative; }
+	const FTransform& GetComponentTransform() const { return Relative; }
+	void SetupAttachment(UObject*) {}
+	void SetCollisionEnabled(ECollisionEnabled::Type) {}
+	void SetTranslucentSortPriority(int32 To)
+	{
+		if (To != TranslucencySortPriority)
+		{
+			TranslucencySortPriority = To;
+			MarkRenderStateDirty();
+		}
+	}
+	int32 TranslucencySortPriority = 0;
 	bool CastShadow = true;
 	FMatrix Stands;
 	bool IsVisible() const { return bVisible; }
@@ -1144,6 +1232,7 @@ public:
 
 private:
 	bool bVisible = true;
+	FTransform Relative;
 };
 inline FPrimitiveSceneProxy::FPrimitiveSceneProxy(const UPrimitiveComponent* InComponent) : OfSerial(InComponent->Serial), StandsHere(InComponent->Stands)
 {
@@ -1194,6 +1283,12 @@ public:
 	void CreateMeshSection(int32 SectionIndex, const TArray<FVector>& Vertices, const TArray<int32>& Triangles, const TArray<FVector>& Normals, const TArray<FVector2D>& UV0,
 		const TArray<FColor>& VertexColors, const TArray<FProcMeshTangent>& Tangents, bool bCreateCollision)
 	{
+		const TArray<FVector2D> None;
+		CreateMeshSection(SectionIndex, Vertices, Triangles, Normals, UV0, None, None, None, VertexColors, Tangents, bCreateCollision);
+	}
+	void CreateMeshSection(int32 SectionIndex, const TArray<FVector>& Vertices, const TArray<int32>& Triangles, const TArray<FVector>& Normals, const TArray<FVector2D>& UV0,
+		const TArray<FVector2D>& UV1, const TArray<FVector2D>& UV2, const TArray<FVector2D>& UV3, const TArray<FColor>& VertexColors, const TArray<FProcMeshTangent>& Tangents, bool bCreateCollision)
+	{
 		if (SectionIndex >= ProcMeshSections.Num())
 		{
 			ProcMeshSections.SetNum(SectionIndex + 1);
@@ -1208,6 +1303,9 @@ public:
 			Vertex.Position = Vertices[VertIdx];
 			Vertex.Normal = Normals.Num() == NumVerts ? Normals[VertIdx] : FVector{ 0.0, 0.0, 1.0 };
 			Vertex.UV0 = UV0.Num() == NumVerts ? UV0[VertIdx] : FVector2D();
+			Vertex.UV1 = UV1.Num() == NumVerts ? UV1[VertIdx] : FVector2D();
+			Vertex.UV2 = UV2.Num() == NumVerts ? UV2[VertIdx] : FVector2D();
+			Vertex.UV3 = UV3.Num() == NumVerts ? UV3[VertIdx] : FVector2D();
 			Vertex.Color = VertexColors.Num() == NumVerts ? VertexColors[VertIdx] : FColor{ 255, 255, 255, 255 };
 			Vertex.Tangent = Tangents.Num() == NumVerts ? Tangents[VertIdx] : FProcMeshTangent();
 			NewSection.SectionLocalBox += Vertex.Position;

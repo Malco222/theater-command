@@ -34,7 +34,9 @@ describe('the map\'s largest still models can give Unreal\'s editing copy back',
     expect(still.match(/CVarLeanStill\./g)).toHaveLength(2); // (Make's, and whether the pieces' kinds are asked for too)
     expect(still).toMatch(/if \(CVarLeanStill\.GetValueOnGameThread\(\) != 0 && GivesBack\(Kind\)\)\s*\{\s*Made->Keeps = new FTheaterStillKeeps\(\);/);
     // (with the switch off no model has anything kept, and every path asks that first)
-    expect(still.match(/Keeps = new FTheaterStillKeeps\(\)/g)).toHaveLength(1);
+    // (the other making is KeepBeside's, for the borders in squares, which gives no copy back: tests/waste-border-squares.test.ts)
+    expect(still.match(/Keeps = new FTheaterStillKeeps\(\)/g)).toHaveLength(2);
+    expect(still.match(/Still->Keeps = new FTheaterStillKeeps\(\);\s*Still->Keeps->bBeside = true;/g)).toHaveLength(1);
     expect(at('Campaign/TheaterStillMesh.h')).toMatch(/FTheaterStillKeeps\* Keeps = nullptr;/);
   });
 
@@ -117,7 +119,8 @@ describe('the map\'s largest still models can give Unreal\'s editing copy back',
     expect(still).toMatch(/const bool bOffChip = Still && Still->Keeps && Still->SceneProxy == nullptr;/);
     // (a lean model is drawn as a still mesh also with tc.Speed.StillMeshes 0: the old way would find nothing to draw)
     // (and so is one whose sections turn: tests/waste-map-runs.test.ts)
-    expect(still).toMatch(/if \(!TheaterSpeed::StillMeshes\(\) && !Keeps && !bTurns\)\s*\{\s*return Super::CreateSceneProxy\(\);/);
+    // (one that keeps its buffers beside its editing copy has given nothing back: the old way finds all of it)
+    expect(still).toMatch(/if \(!TheaterSpeed::StillMeshes\(\) && \(!Keeps \|\| Keeps->bBeside\) && !bTurns\)\s*\{\s*return Super::CreateSceneProxy\(\);/);
   });
 
   it('each lean kind is made where it is known to be, without collision, and laid without collision', () => {
