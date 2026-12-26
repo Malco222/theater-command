@@ -611,6 +611,40 @@ describe('Your word follows you: allies who notice', () => {
     expect(M.answerLetter(g, l.id, true)).toBe('You give your word again. Germany will believe it when it sees your army.');
     expect(M.council(g).pledges.at(-1)).toMatchObject({ by: 'ITA', to: 'GER', call: 1 });
   });
+  it('a word he kept is news, as a broken one always was', () => {
+    // (A pretend Britain took Prome when China called, and read nothing of it. One that never came read "You broke your word
+    // to China" three times.)
+    const said = (x: Game): string[] => x.headlines.filter((h) => h.head === 'You kept your word to Germany').map((h) => h.text);
+    const g = clone(fading), B = M.council(g), r = g.regions.find((x) => x.ctrl === 'FRA' && x.nb.some((n) => g.regions[n].ctrl === 'ITA'))!;
+    const strike: Pledge = { id: B.next++, by: 'ITA', to: 'GER', kind: 'strike', deal: B.next++, made: g.turn, first: g.turn, last: g.turn + 1, at: r.id, enemy: 'FRA' };
+    const off = clone(g);
+    B.pledges.push(strike);
+    fought(g, 'ITA', 'FRA', false, 1);
+    g.reports.at(-1)!.region = r.id;
+    M.judge(g);
+    expect(strike.end).toBe('kept');
+    expect(g.goodname!.deeds.at(-1)).toMatchObject({ kind: 'kept', to: ['GER'] });
+    expect(said(g)).toEqual([`Germany waited for your attack on ${M.at(g, r.id)}, and it came. It will ask less of you next time.`]);
+    // (His answer to a call, kept: troops brought to an ally's side.)
+    const home = g.regions.find((x) => x.ctrl === 'GER' && x.nb.some((n) => g.regions[n].ctrl === 'FRA'))!;
+    const lend: Pledge = { id: B.next++, by: 'ITA', to: 'GER', kind: 'lend', deal: B.next++, made: g.turn, first: g.turn, last: g.turn, at: home.id, n: 1, call: 1 };
+    B.pledges.push(lend);
+    relocate(g, g.corps.find((c) => c.nat === 'ITA' && !c.dead && c.kind !== 'fort')!, home);
+    M.judge(g);
+    expect(lend.end).toBe('kept');
+    expect(g.goodname!.deeds.at(-1)).toMatchObject({ kind: 'answered', to: ['GER'] });
+    expect(said(g)[1]).toBe(`Germany waited at ${M.at(g, home.id)} for 1 corps of yours, and it came. It had called for help. The whole alliance hears of it.`);
+    // (With the switch off the war meetings are as they were: his kept word is in the book, and in no paper.)
+    N.setGoodName(off, false);
+    const same: Pledge = { ...strike, end: undefined, ended: undefined };
+    M.council(off).pledges.push(same);
+    fought(off, 'ITA', 'FRA', false, 1);
+    off.reports.at(-1)!.region = r.id;
+    M.judge(off);
+    expect(same.end).toBe('kept');
+    expect(M.mineTo(off, 'GER')).toEqual([1, 0]);
+    expect(said(off)).toEqual([]);
+  });
   it('an ally does not call for troops at a place the enemy already stands on', () => {
     // (A pretend Hungary: Germany called it to Leningrad with the Soviet army inside the province, and the letter was
     // overtaken on the day it came.)
@@ -793,6 +827,13 @@ describe('Your word follows you: allies who notice', () => {
     const yes = clone(g);
     expect(press(yes, book.letters[0].buttons[0].act).note).toBe('You give your word. Germany counts on you.');
     expect(press(yes, 'table:name').name!.part!.note).toBe('Germany counts on your word. Keep it, and the whole alliance hears of it.');
+    // (An ally he let down before does not count on his second word. A pretend Britain's page read "China counts on your
+    // word" under the third promise to China in a year, two of them broken.)
+    const twice = clone(g);
+    N.note(twice, 'broke', ['GER']);
+    press(twice, 'table:book');
+    expect(press(twice, book.letters[0].buttons[0].act).note).toBe('You give your word again. Germany will believe it when it sees your army.');
+    expect(press(twice, 'table:name').name!.part!.note).toBe('Germany waits to see whether your word holds this time. Keep it, and the whole alliance hears of it.');
     month(g); month(g);
     expect(g.goodname!.deeds.map((d) => d.kind)).toContain('silent');
     expect(M.council(g).letters ?? []).toEqual([]);

@@ -8,7 +8,7 @@
 //
 // What he has picked on the page is kept here and not in the save: until he says yes to a question nothing has happened.
 
-import { partsOf } from '../../../src/campaign/allycalls';
+import { letDown, partsOf } from '../../../src/campaign/allycalls';
 import { DIPLOMACY, majorsOf } from '../../../src/campaign/diplomacy';
 import { allied, atWar, bloc, fieldArmy } from '../../../src/campaign/game';
 import * as N from '../../../src/campaign/goodname';
@@ -137,14 +137,16 @@ function partOf(g: Game): NamePart | null {
   // (A call that waits for his answer, and a word he gave to one, come before the staff's reckoning: the page read "your
   // allies do not mind" beside the letter of one that did. A shrug counts only while it is the last thing an ally said.)
   const waits = [...new Set((g.council?.letters ?? []).filter((l) => l.call && !askGone(g, l)).map((l) => bare(g, l.nat)))];
-  const given = [...new Set((g.council?.pledges ?? []).filter((v) => v.call && v.by === g.human && !v.end).map((v) => bare(g, v.to)))];
+  const givenTo = [...new Set((g.council?.pledges ?? []).filter((v) => v.call && v.by === g.human && !v.end).map((v) => v.to))], given = givenTo.map((x) => bare(g, x));
+  // (An ally he let down before, allycalls.ts letDown, does not "count on" a second word: it waits to see.)
+  const again = givenTo.length > 0 && givenTo.every((x) => letDown(g, x));
   const shrug = B?.shrugged !== undefined && (B.called === undefined || B.shrugged > B.called);
   // (Outside both great alliances, beside a country allied to him alone: a pretend Japan of 1942 with Manchukuo read "YOUR
   // PART IN THE WAR OF THE ALLIANCE" and "94% of your alliance's army" above "You go your own way". Its partner is named,
   // in the notes too, which read "Your allies carry more of the war than you do" and "an enemy of your alliance".)
   const mate = P.all.length === 2 ? nm(g, P.all[1].nat) : 'your allies', one = !a && P.all.length === 2 ? nm(g, P.all[1].nat, true) : null;
   const note = waits.length ? `${listed(waits)} ${waits.length === 1 ? 'has' : 'have'} called on you. The letter lies under LETTERS AND PROMISES. No answer at all is the worst answer.`
-    : given.length ? `${listed(given)} ${given.length === 1 ? 'counts' : 'count'} on your word. Keep it, and ${a ? 'the whole alliance' : 'every country'} hears of it.`
+    : given.length ? `${listed(given)} ${again ? `${given.length === 1 ? 'waits' : 'wait'} to see whether your word holds this time` : `${given.length === 1 ? 'counts' : 'count'} on your word`}. Keep it, and ${a ? 'the whole alliance' : 'every country'} hears of it.`
     : P.excuse ?? (P.light ? `${P.quiet ? `Your army has struck no blow at an enemy ${a ? 'of your alliance' : `you share with ${mate}`} for ${P.quiet} months.` : `Your part has been light for ${idle <= 1 ? 'a month' : `${idle} months`}.`} ${idle < N.NAME.calls.idle && !P.quiet ? (one ? `${one} notices after three.` : 'Allies notice after three.') : shrug ? (one ? `${one} does not mind for now: its own war goes well. That changes when it turns.` : 'Your allies do not mind for now: their own war goes well. That changes when it turns.') : one ? `${one} may call on you when it is hard pressed. While its own war goes well, it will not mind.` : 'An ally that is hard pressed may call on you. One whose war goes well will not mind.'}`
     : P.full ? (steady ? `Carry your share for ${N.NAME.part.after - steady === 1 ? 'one more month' : `${N.NAME.part.after - steady} more months`} and ${one ? mate : 'your allies'} will remember it.` : one ? `${one} sees that you carry your share.` : 'Your allies see that you carry your share.')
     : word ? `You carry your share, though your army has struck no blow of its own for ${P.held} months. While your word to an ally stands open, nobody blames you for that, and nobody thanks you for it either.`

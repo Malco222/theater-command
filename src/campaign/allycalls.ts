@@ -241,9 +241,9 @@ function askWords(g: Game, x: PledgeTerm): string {
 /**
  * He broke his word to this ally, and the world still remembers it. Its next call says so, and so does its answer to his
  * yes: a pretend Britain led by its staff broke three promises to China in a year, and each letter and each "China counts
- * on you" read as if nothing had happened.
+ * on you" read as if nothing had happened. (The page WHERE YOU STAND reads it too, for its note on a word he gave.)
  */
-const letDown = (g: Game, nat: string): boolean => (g.goodname?.deeds ?? []).some((d) => d.kind === 'broke' && d.to?.includes(nat));
+export const letDown = (g: Game, nat: string): boolean => (g.goodname?.deeds ?? []).some((d) => d.kind === 'broke' && d.to?.includes(nat));
 
 /** The call in the ally's own words: what it faces, how long he has been quiet, and what it needs. */
 export function callWords(g: Game, l: AllyLetter): string {
