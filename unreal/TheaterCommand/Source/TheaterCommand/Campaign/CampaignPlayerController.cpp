@@ -12318,7 +12318,13 @@ void ACampaignPlayerController::PlayerTick(float DeltaTime)
 	// table, the ink the order began stands at its start; as the card is put away, by whatever way, its second begins.
 	// Read here every frame rather than at each way the card goes, so that none is missed. (Not in the month's replay.)
 	Map->HoldInk(FaceOff.bVisible && FaceOff.bResolved && !bWatching);
+	const bool bBordersNow = MonthLaid.bOn && Map->DrawsBordersNow();
+	const double BordersBegan = FPlatformTime::Seconds();
 	Map->UpdateForCamera(Eye->GetDistance(), Eye->GetYaw(), Eye->GetFocus());
+	if (bBordersNow)
+	{
+		NoteMonthPart(TEXT("the borders"), BordersBegan);
+	}
 
 	// A tip that follows the pointer: what the province under it is, whose, what it is worth and who stands there.
 	// (no tip for the ground behind a panel the pointer is on)
@@ -17642,6 +17648,16 @@ void ACampaignPlayerController::ShowRestStep(uint32 Laying)
 	{
 		return; // (a newer picture has been laid since: at once, or with a step of its own to come, after its season)
 	}
+	// (what is left goes on in the next frame, before anything that was to come after it)
+	const auto GoOn = [this, Laying]() { Afterwards.Insert(TFunction<void()>([this, Laying]() { ShowRestStep(Laying); }), 0); };
+	if (RestNext < RestParts && Map.IsValid() && Map->DrawsBordersNow() && RestWaited != GFrameCounter)
+	{
+		// (The borders a month's end put off are drawn later in this very frame, 50 to 75 ms on the whole world: no part
+		// beside them. Once in a frame, so that FinishAnswer, which runs the whole list out in one, goes on.)
+		RestWaited = GFrameCounter;
+		GoOn();
+		return;
+	}
 	THEATER_SPEED_SCOPE(ShowWarRest);
 	const double Began = FPlatformTime::Seconds();
 	while (RestNext < RestParts)
@@ -17650,8 +17666,7 @@ void ACampaignPlayerController::ShowRestStep(uint32 Laying)
 		ShowRestPart(*View, Part);
 		if (RestNext < RestParts && FPlatformTime::Seconds() - Began >= RestFrame)
 		{
-			// (what is left goes on in the next frame, before anything that was to come after it)
-			Afterwards.Insert(TFunction<void()>([this, Laying]() { ShowRestStep(Laying); }), 0);
+			GoOn();
 			return;
 		}
 	}

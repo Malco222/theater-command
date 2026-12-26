@@ -51,6 +51,17 @@ describe('after END MONTH the table is laid a few parts a frame', () => {
     expect(steps('IsAnswering')).toContain('Afterwards.Num() > 0');
   });
 
+  it('the frame in which the borders are drawn is left to them, once', () => {
+    const step = steps('ShowRestStep');
+    expect(step).toMatch(/if \(RestNext < RestParts && Map\.IsValid\(\) && Map->DrawsBordersNow\(\) && RestWaited != GFrameCounter\)\s*\{[^}]*RestWaited = GFrameCounter;\s*GoOn\(\);\s*return;/);
+    // (the step runs before the map is seen to in the same tick, and the map draws them under the same words)
+    const tick = steps('PlayerTick');
+    expect(tick.indexOf('THEATER_SPEED_SCOPE(AnswerStep);')).toBeGreaterThan(-1);
+    expect(tick.indexOf('Map->UpdateForCamera(')).toBeGreaterThan(tick.indexOf('THEATER_SPEED_SCOPE(AnswerStep);'));
+    expect(laid('DrawsBordersNow')).toContain('return BordersDue != 0 && GFrameCounter >= BordersDue;');
+    expect(laid('UpdateForCamera')).toMatch(/if \(BordersDue != 0 && GFrameCounter >= BordersDue\)\s*\{\s*BordersDue = 0;\s*BuildBorders\(\);/);
+  });
+
   it('a new picture begins at the first part, and an older one\'s step has nothing left to lay', () => {
     expect(steps('ShowWar')).toMatch(/\+\+RestLaying;\s*RestNext = 0;\s*RestStop = INDEX_NONE;\s*if \(bPictureFirst\)\s*\{\s*Later\(\[this, Laying = RestLaying\]\(\) \{ ShowRestStep\(Laying\); \}\);/);
     expect(steps('ShowRestStep')).toMatch(/if \(Laying != RestLaying\)\s*\{\s*return;/);
