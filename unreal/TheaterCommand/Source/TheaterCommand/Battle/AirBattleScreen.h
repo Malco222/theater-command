@@ -154,4 +154,6 @@ private:
 	void TakeCard(int32 K, bool bAdd);
 	/** The plainer screen's own keys: true when the key was one of them. */
 	bool ClearKey(const FKeyEvent& Event, const FAirBattleState& S);
+	/** One step slower or faster through ×½, ×1, ×2 and ×4: the minus and plus keys, and their buttons. */
+	void StepPace(bool bFaster);
 };

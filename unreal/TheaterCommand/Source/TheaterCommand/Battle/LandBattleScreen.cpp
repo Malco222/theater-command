@@ -563,7 +563,7 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 		// (not once his army has broken: it is going back already, and the button only said so)
 		if (!bDeploying && !S.General.bAllBack && !HisBroke(&S))
 		{
-			Tops.Add({ TEXT("ALL FALL BACK"), TEXT("L"), TEXT("general:allback"), S.General.bAllBackAsk });
+			Tops.Add({ TEXT("ALL FALL BACK"), TEXT("L"), TEXT("general:allback"), !bClear && S.General.bAllBackAsk });
 		}
 	}
 	auto TopWidth = [&](const FTop& P)
@@ -3115,7 +3115,7 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 			}
 			if (!Clip.Deploying() && !G.bAllBack && !HisBroke(&S))
 			{
-				Ends.Add({ TEXT("ALL FALL BACK"), TEXT("L"), TEXT("general:allback"), G.bAllBackAsk });
+				Ends.Add({ TEXT("ALL FALL BACK"), TEXT("L"), TEXT("general:allback"), false });
 			}
 		}
 		// (the map of the field folded away leaves its button at the row's right end, wherever the clock's buttons stand)
@@ -3210,6 +3210,14 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 			Arrow(true, X, First > 0);
 			X += ArrowW + CardGap;
 		}
+		// (the plainer screen: one size for the names of the whole row: where one of them needs the smaller letters, all
+		// have them)
+		bool bSmallNames = false;
+		for (int32 K = First; bClear && !bSmallNames && K < FMath::Min(Count, First + Fit); ++K)
+		{
+			const LandCommand::Tag& T = *Mine[K];
+			bSmallNames = WideOf(Wide(T.Short.empty() ? T.Name : T.Short).ToUpper(), NameFace) > CW - 12.0 - (bGroupKeys && T.Group > 0 ? 19.0 : 0.0);
+		}
 		for (int32 K = First; K < FMath::Min(Count, First + Fit); ++K)
 		{
 			const LandCommand::Tag& T = *Mine[K];
@@ -3248,7 +3256,7 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 			// Line 1: its full name. A name wider than the card steps down to about 11 px first, still over the floor; only
 			// one too wide at 11 takes the army's short words (the UI director, 20:56Z), and only one too wide even so is cut.
 			FString Name = Wide(T.Short.empty() ? T.Name : T.Short).ToUpper();
-			FSlateFontInfo LineFace = NameFace;
+			FSlateFontInfo LineFace = bSmallNames ? SmallNameFace : NameFace;
 			if (WideOf(Name, LineFace) > CW - 12.0 - TiedW)
 			{
 				LineFace = SmallNameFace;
