@@ -123,6 +123,16 @@ namespace ShipEnd
 		return 1.0e9;
 	}
 
+	/** How long a man can keep his feet on her deck as she rolls over, in her end's own seconds: from then on it is a wall, and who is
+	 * to be seen leaving her has left her. 1e9 for one that goes down more or less upright. */
+	inline double Stands(const Hers& Is)
+	{
+		if (Is.How != "capsize") return 1.0e9;
+		double T = 0.0;
+		while (T < 28.0 && std::fabs(Lies(Is, T).Roll) < 60.0) T += 0.25;
+		return T;
+	}
+
 	/** Her last breath: as the sea closes over her the air left in her comes up in one great boil of white water, over the end that
 	 * goes last. When (it breaks out while the last of her still shows, and stands high once she is gone), and how far from her
 	 * middle, a share of her length (toward her bow above 0). */

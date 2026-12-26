@@ -169,6 +169,7 @@ public:
 	std::unique_ptr<FBattleEffects> Effects = std::make_unique<FBattleEffects>();
 	TSet<int32> MenJumping;
 	TMap<int32, double> MenLanded;
+	TMap<int32, FVector> MenAside;
 	FVector EyeAt = FVector::ZeroVector;
 	/** Which way the eye looks, as its lamp points (FRotator's, as much of it as LayFoam asks). */
 	struct FFacing

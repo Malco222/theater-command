@@ -49,7 +49,7 @@ namespace SeaLiveEye
 		if (!In.Show) return;
 		for (const SeaShow::ShipOut& Ship : In.Show->Ships())
 		{
-			if (!Ship.bShown || Ship.Doing == SeaShow::Fate::Gone || (Ship.Doing == SeaShow::Fate::Sinking && Ship.Down > 0.6)) continue;
+			if (!Ship.bShown || Ship.Doing == SeaShow::Fate::Gone || (Ship.Doing == SeaShow::Fate::Sinking && Ship.Under > 0.9)) continue;
 			const double Long = In.Long ? In.Long->DrawnLong(Ship) : Ship.Long, H = Ship.Heading * Rad;
 			// (her masthead, near enough: 40 m on a battleship, 17 m on a destroyer)
 			All.push_back({ Ship.At.X, Ship.At.Y, std::sin(H), std::cos(H), 0.5 * Long, 0.5 * Ship.Beam, std::clamp(0.155 * Long, 8.0, 42.0), Ship.Key });
@@ -487,7 +487,7 @@ namespace SeaLiveEye
 	const SeaDeckEye::Shape* Keeper::ShapeOf(const Seen& In, const SeaShow::ShipOut* Ship) const
 	{
 		if (!Ship || !In.Beside.Of || !Ship->bShown || !(In.Pace <= PaceMost)) return nullptr;
-		if (!Fights(*Ship) && !(Ship->Doing == SeaShow::Fate::Sinking && Ship->Down < 0.3 && Ship->How != "break" && Ship->How != "explode")) return nullptr;
+		if (!Fights(*Ship) && !(Ship->Doing == SeaShow::Fate::Sinking && Ship->Under < 0.3 && Ship->How != "break" && Ship->How != "explode")) return nullptr;
 		if (std::fabs(Ship->Heel) > 12.0 || std::fabs(Ship->Pitch) > 7.0 || Ship->Dived > 0.6) return nullptr;
 		const SeaDeckEye::Shape* Shape = In.Beside.Of(In.Beside.Context, Ship->Key);
 		return Shape && Shape->Good() ? Shape : nullptr;
