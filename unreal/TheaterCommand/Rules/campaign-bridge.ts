@@ -5710,7 +5710,10 @@ function quietFights(s: Game, mark: QuietMark, me: string): { fights: QuietFight
     const ruin = quietHurt(s, true).find((t) => raids.includes(t.region) && !mark.ruined.includes(t.region));
     const hurt = quietHurt(s, false).find((t) => raids.includes(t.region) && !mark.hurt.includes(t.region));
     if (ruin) why.push(`Enemy aircraft have left ${ruin.town} in ruins.`);
-    else if (hurt) why.push(`Enemy aircraft have damaged ${hurt.town}: it pays less until it is repaired.`);
+    // (With REPAIR THEM EVERY MONTH given there is nothing for him to do about it: the staff mends the town as soon as it is
+    // worth its price, and the chief's list says no more of it either. A Germany that had handed everything over was stopped
+    // for a town hit a little in 24 of its 50 runs. Ruins still stop it.)
+    else if (hurt && !townsKept(s, 'repairs')) why.push(`Enemy aircraft have damaged ${hurt.town}: it pays less until it is repaired.`);
   }
   for (const r of s.seaReports.slice(mark.s)) {
     const att = r.attNat === me || r.att.some((u) => u.nat === me);
