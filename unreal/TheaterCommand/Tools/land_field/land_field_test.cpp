@@ -2924,9 +2924,9 @@ int main(int Argc, char** Argv)
 		}
 		Check(Bad.empty(), "the trial \"filmtrees\": every face of a tree's wood on one bark, trunks on roots wide of them, a hedge's bushes down into the ground", Bad.empty() ? Fmt("%.0f trunks, %.0f bushes", Trunks, Bushes) : "wrong:" + Bad);
 	}
-	// Trees past the reach of their crowns (on trial "farcrowns"): each kind of LandTree's as one plain solid or a handful of
-	// blades, 21 to 60 triangles and no picture, as high and about as wide as its crown, as light as its crown's leaves, its
-	// faces turned out; and how many of them a hill's view has.
+	// Trees past the reach of their crowns (on trial "farcrowns"): each kind of LandTree's as a trunk and three cards that
+	// cross, 9 triangles, each card one cell of the boughs' picture (a palm as solid blades, 38 and no picture), as high and
+	// about as wide as its crown and as light as its crown's leaves; and how many of them the field has.
 	if (F.LeafTrees() && F.FarCrowns())
 	{
 		std::string Bad;
@@ -2935,28 +2935,47 @@ int main(int Argc, char** Argv)
 		for (int B = 0; B < static_cast<int>(LandField::Base::Count); ++B)
 		{
 			const LandField::BaseMesh& Bm = G.BaseOf(static_cast<LandField::Base>(B));
-			const LandField::Mesh Far = LandTree::FarCrown(Bm);
+			LandField::Mesh Boughs;
+			const LandField::Mesh Far = LandTree::FarCrown(Bm, &Boughs);
 			if (!Bm.bBoughs || Bm.CrownCards.Empty())
 			{
-				if (!Far.Empty()) Bad += " " + Bm.Name + " (no boughs, and a far crown)";
+				if (!Far.Empty() || !Boughs.Empty()) Bad += " " + Bm.Name + " (no boughs, and a far crown)";
 				continue;
 			}
 			++Made;
 			if (Bm.bTree || B <= static_cast<int>(LandField::Base::Apple) || B == static_cast<int>(LandField::Base::Birch))
 			{
 				Trees += G.Instances(static_cast<LandField::Base>(B)).size();
-				Tris += Far.Tris() * G.Instances(static_cast<LandField::Base>(B)).size();
+				Tris += (Far.Tris() + Boughs.Tris()) * G.Instances(static_cast<LandField::Base>(B)).size();
 			}
-			if (Far.Tris() < 21 || Far.Tris() > 60 || !Far.Uvs.empty() || Far.Normals.size() != Far.Positions.size() || Far.Colours.size() != Far.Points()) Bad += " " + Bm.Name + Fmt(" (%.0f triangles)", static_cast<double>(Far.Tris()));
+			const bool bPalm = Boughs.Empty();
+			if (bPalm ? Far.Tris() != 38 : Far.Tris() != 3 || Boughs.Tris() != 6) Bad += " " + Bm.Name + Fmt(" (%.0f triangles and %.0f of leaves)", static_cast<double>(Far.Tris()), static_cast<double>(Boughs.Tris()));
+			if (!Far.Uvs.empty() || Boughs.Uvs.size() != 2 * Boughs.Points()) Bad += " " + Bm.Name + " (its places in the picture)";
 			double Top[2] = { 0.0, 0.0 }, Out = 0.0, Wide = 0.0, Bright[2] = { 0.0, 0.0 };
-			for (size_t K = 0; K < Far.Points(); ++K)
+			for (const LandField::Mesh* Each : { &Far, static_cast<const LandField::Mesh*>(&Boughs) })
 			{
-				const float* P = &Far.Positions[K * 3];
-				if (!std::isfinite(P[0] + P[1] + P[2])) Bad += " " + Bm.Name + " (no number)";
-				Top[0] = std::max(Top[0], static_cast<double>(P[2]));
-				Wide = std::max(Wide, std::hypot(static_cast<double>(P[0]), static_cast<double>(P[1])));
-				if (P[2] < -0.5) Out = 1.0;
-				Bright[0] += (0.3 * Far.Colours[K].R + 0.59 * Far.Colours[K].G + 0.11 * Far.Colours[K].B) / static_cast<double>(Far.Points());
+				if (Each->Normals.size() != Each->Positions.size() || Each->Colours.size() != Each->Points()) Bad += " " + Bm.Name + " (its points' own numbers)";
+				for (size_t K = 0; K < Each->Points(); ++K)
+				{
+					const float* P = &Each->Positions[K * 3];
+					if (!std::isfinite(P[0] + P[1] + P[2])) Bad += " " + Bm.Name + " (no number)";
+					Top[0] = std::max(Top[0], static_cast<double>(P[2]));
+					Wide = std::max(Wide, std::hypot(static_cast<double>(P[0]), static_cast<double>(P[1])));
+					if (P[2] < (Each == &Boughs ? -0.12 * Bm.Height : -0.5)) Out = 1.0; // (a card's empty foot may stand in the ground)
+					const LandField::Rgb8& C = Each->Colours[K];
+					if (bPalm || Each == &Boughs) Bright[0] += (0.3 * C.R + 0.59 * C.G + 0.11 * C.B) / static_cast<double>(Each->Points());
+				}
+			}
+			for (size_t First = 0; First + 2 < Boughs.Triangles.size(); First += 3)
+			{
+				// (its three corners in the cell its middle is in)
+				double Mid[2] = { 0.0, 0.0 };
+				for (size_t Q = 0; Q < 6; ++Q) Mid[Q % 2] += Boughs.Uvs[2 * Boughs.Triangles[First + Q / 2] + Q % 2] * (Q % 2 ? 8.0 : 4.0) / 3.0;
+				for (size_t Q = 0; Q < 6; ++Q)
+				{
+					const double Along = Boughs.Uvs[2 * Boughs.Triangles[First + Q / 2] + Q % 2] * (Q % 2 ? 8.0 : 4.0) - std::floor(Mid[Q % 2]);
+					if (Along < 0.0 || Along > 1.0) Bad += " " + Bm.Name + " (a card over two cells of the picture)";
+				}
 			}
 			for (size_t K = 0; K < Bm.CrownCards.Points(); ++K)
 			{
@@ -2964,12 +2983,12 @@ int main(int Argc, char** Argv)
 				const LandField::Rgb8& C = Bm.CrownCards.Colours[K];
 				Bright[1] += (0.3 * C.R + 0.59 * C.G + 0.11 * C.B) / static_cast<double>(Bm.CrownCards.Points());
 			}
-			if (Out > 0.0 || Top[0] > Top[1] + 0.3 || Top[0] < 0.7 * Top[1] || Wide > 1.6 * Bm.Radius + 0.5 || Wide < 0.35 * Bm.Radius)
+			if (Out > 0.0 || Top[0] > 1.05 * Top[1] + 0.3 || Top[0] < (bPalm ? 0.7 : 0.85) * Top[1] || Wide > 1.6 * Bm.Radius + 0.5 || Wide < 0.35 * Bm.Radius)
 				Bad += " " + Bm.Name + Fmt(" (%.1f m high, its crown %.1f)", Top[0], Top[1]) + Fmt(" (%.1f m wide, its trunk's reach %.1f)", Wide, Bm.Radius);
 			if (Bright[0] < 0.6 * Bright[1] || Bright[0] > 1.7 * Bright[1]) Bad += " " + Bm.Name + Fmt(" (%.0f bright, its leaves %.0f)", Bright[0], Bright[1]);
 		}
 		std::printf("  far crowns (farcrowns): %zu trees on the field, %zu triangles if every one stood past the reach of its crown\n", Trees, Tris);
-		Check(Made > 0 && Bad.empty(), "the trial \"farcrowns\": a tree past a kilometre stands there still, as high, as wide and as light as its crown, 60 triangles at the most", Bad.empty() ? Fmt("%.0f kinds", Made) : "wrong:" + Bad);
+		Check(Made > 0 && Bad.empty(), "the trial \"farcrowns\": a tree past a kilometre stands there still, as high, as wide and as light as its crown, with 9 triangles, a palm with 38", Bad.empty() ? Fmt("%.0f kinds", Made) : "wrong:" + Bad);
 	}
 	// A city's far half (on trial "cityfar"): every building has a plain level with its windows and, from BlocksFrom on, a
 	// plainest one. Seen from its four sides, a ray every half metre, it hides as much and is about as light as the plain one.
