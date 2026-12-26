@@ -440,9 +440,10 @@ struct FMoneyWay
 {
 	int32 Region = INDEX_NONE;
 	FString Town, Line, Name, Back, When;
+	FString More; // what a factory built at peace pays once the country is at war, in the rules' words
 	int32 Cost = 0, Months = 0, Gain = 0;
 	bool bAnywhere = false; // farms pay the same anywhere: one card for them
-	bool bWar = false; // a factory at peace: it pays about twice as much at war
+	bool bWar = false; // a factory at peace: it pays more at war (More says how much)
 };
 
 /** (Release 2, the MONEY board) A month on the savings track: what the treasury would hold if nothing were spent, and the first thing it could buy then. */
@@ -673,6 +674,9 @@ struct FRaidWay
 	FString Act; // what to pass back to choose it; empty for the one chosen
 	FString Tip;
 	float Success = 0.0f, LostShare = 0.0f, FighterShare = 0.0f;
+	/** The chance as a range where nobody has seen the target ("4 to 96%"), its words and its upper end; empty in sight. */
+	FString Chance, ChanceSays;
+	float ChanceTop = 0.0f;
 	bool bNight = false;
 	bool bChosen = false;
 	TArray<TPair<FString, FString>> Hits; // a number, and a few words
@@ -700,6 +704,9 @@ struct FRaidCard
 	// change, in the card's own figures, and the press that adds them all. EscortAct is empty where the rules offer none.
 	FString EscortLabel, EscortHead, EscortWords, EscortTip, EscortAct;
 	TArray<FRaidMeet> Meets;
+	/** As a way's: the chance as a range, its words and its upper end. */
+	FString Chance, ChanceSays;
+	float ChanceTop = 0.0f;
 	float Success = 0.0f;
 	FString Verdict;
 	int32 Bombers = 0, BomberLoss = 0, Fighters = 0, FighterLoss = 0, FoeLoss = 0;
@@ -1722,6 +1729,7 @@ struct FCampaignView
 	bool bOwnWater = false; // (release 2, the sea field's own water: battle/sea/ticket.ts) captains mind their own side's torpedoes
 	bool bSeaOrders = false; // (release 2, the sea field's admiral: battle/sea/ticket.ts) the player's orders in a fleet action count
 	bool bSeaNights = false; // (release 2, the sea field by night: battle/sea/ticket.ts) some fleet actions are fought by night
+	bool bSeaGuns = false; // (release 2, the sea field's guns: battle/sea/ticket.ts) a gun turret that is hit is out for good
 	bool bSeaMines = false; // (release 2, mines.ts) fleets can lay minefields at sea
 	bool bHeavySeas = false; // (release 2, heavyseas.ts) gales blow at sea: fleets slowed, convoys late, shadows lost
 	bool bShadowRelay = false; // (release 2, shadow.ts) a fresh squadron takes over a shadow whose fuel has run out (the switch as set)
@@ -1874,6 +1882,10 @@ struct FCampaignView
 	bool bSideWar = false;
 	/** (Release 2, shipsout.ts) 'Armies overseas set out': an enemy on a far island no longer keeps computer America's whole army at home, nor a full harbour across the Atlantic its next corps on the quay. */
 	bool bShipsOut = false;
+	/** (Release 2, farquay.ts) 'Conquerors take to the sea': a computer country with no enemy army left on its own continent sails from the harbours it has taken and builds the troopships it needs. */
+	bool bFarQuay = false;
+	/** (Release 2, openfront.ts) 'Armies go where they can advance': a computer country sends its armies to the borders where they can advance or where enemy troops face them, not to empty borders it cannot supply an advance across. */
+	bool bOpenFront = false;
 	/** (Release 2, twooceans.ts) 'America raises an army for two oceans': lost garrisons that came home no longer stop computer America raising corps. */
 	bool bTwoOceans = false;
 	/** (Release 2, isleguard.ts) 'Island countries guard their home': a computer-run country surrounded by sea raises an army for its home islands and keeps it there. */

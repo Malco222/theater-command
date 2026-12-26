@@ -42,6 +42,9 @@ namespace SeaAdmiral
 		bool bRaided = false;
 		/** Flames stand on her in the picture (her tag says ON FIRE); left out, her tag says only how badly she is hit. */
 		bool bAfire = false;
+		/** The colours in which the shells of the piece's ships that miss throw up the water (SeaDye), as far as those have
+		 * fired; empty: white. */
+		std::vector<std::string> Dyes;
 	};
 
 	/** The picture as drawn, for tags and pointing. Either may be left empty: then nothing is laid on the sea. The desk keeps
@@ -76,7 +79,7 @@ namespace SeaAdmiral
 		/** TC.battleEnd's answer: the card stands until CONTINUE. */
 		void Ended(const Json& End);
 		/** The rules failed: the card says so, and CONTINUE still hands back. */
-		void Failed(const std::string& Why);
+		void Failed();
 		/** The battle is over by the last view (its "over"): the scene asks TC.battleEnd and gives the answer to Ended. */
 		bool Over() const;
 		/** From then on, the end's card up or not yet. */

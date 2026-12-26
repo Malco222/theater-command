@@ -77,7 +77,7 @@ describe('the war between the alliances is decided', () => {
     lose(['GER']);
     const out = endMonth(), card = out.announce.find((c) => c.ending)!;
     expect(card.title).toBe('THE WAR IS DECIDED');
-    expect(card.text).toBe('The war between the alliances is decided: the Axis is beaten. Your side has won. You won Victory in Europe, your long campaign, in December 1939. You have led the United Kingdom for 5 months.');
+    expect(card.text).toBe('The war between the alliances is decided: the Axis is beaten. Your side has won. You won "Victory in Europe", your long campaign, in December 1939. You have led the United Kingdom for 5 months.');
     expect(card.facts).toEqual([{ label: 'The long campaign', value: 'won, December 1939' }]);
     expect(endMonth().announce.some((c) => c.title === 'THE WAR IS DECIDED')).toBe(false);
   }, 120000);

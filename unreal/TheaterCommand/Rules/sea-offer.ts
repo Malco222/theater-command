@@ -138,7 +138,8 @@ export function seaOfferCalls(h: SeaOfferHooks) {
   /** The card in the month's place. */
   const answer = (sea: SeaOffer) => ({ steps: [], headlines: [], events: [], fallen: null, announce: [], newsreel: null, year: null, month: null, ready: [], sea });
 
-  function endMonth(): object {
+  /** quiet: the same month once more for a raid he has fought since (scramble-offer.ts): what he fought at sea stands, and nothing there is asked again. */
+  function endMonth(quiet = false): object {
     const s = h.game();
     if (stop && (stop.g !== s || stop.turn !== s.turn)) stop = null; // (another war has been opened since)
     const st = stop;
@@ -146,7 +147,7 @@ export function seaOfferCalls(h: SeaOfferHooks) {
     // What he has fought this month stands in for the dice, however often the month is played.
     const fought: SeaPlayed = new Map([...(st?.fought ?? []), ...h.door.played]);
     for (const [key, p] of fought) h.door.played.set(key, p);
-    const asks = mode === 'ask' && !!s.human && s.flags.seaStaff !== 1 && (st?.stops ?? 0) < MOST && seaMaybe(s);
+    const asks = !quiet && mode === 'ask' && !!s.human && s.flags.seaStaff !== 1 && (st?.stops ?? 0) < MOST && seaMaybe(s);
     let back: (() => boolean) | null = null;
     if (asks) { try { back = h.before(); } catch { back = null; } }
     if (!back) return h.endMonth();
@@ -165,6 +166,21 @@ export function seaOfferCalls(h: SeaOfferHooks) {
 
   return {
     endMonth,
+    /** For the bridge, not the table: whether the 3D game lets him command his fleets, and what he has fought by hand
+     *  that the month's end has not booked yet, which a save carries (or a war closed on the result's card forgets it). */
+    seaDesk: {
+      commands: (): boolean => mode === 'ask',
+      fought: (): SeaPlayed => {
+        const s = h.game(), st = stop && stop.g === s && stop.turn === s.turn ? stop.fought : [];
+        return new Map([...st, ...h.door.played].filter(([, p]) => p.meeting.turn === s.turn));
+      },
+      /** Another war is on the table, with what its save carried. */
+      opened: (played: SeaPlayed): void => {
+        stop = null;
+        h.door.played.clear();
+        for (const [key, p] of played) h.door.played.set(key, p);
+      },
+    },
     seaMode(to: string, again?: boolean) {
       mode = to === 'ask' ? 'ask' : 'never';
       let rest = false;

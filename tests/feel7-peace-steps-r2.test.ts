@@ -44,8 +44,8 @@ describe('peace after the great war: the picture steps say what the rules give',
     says(`in amber, ${first.t}.`);
     expect(first.tone).toBe(1);
     expect(todo().some((t) => t.k === 'page:peace')).toBe(false);
-    expect(TC().view().round.bright).toBe(3); // (the button asks for a second press)
-    says('Three armies have moves left');
+    expect(TC().view().round.bright).toBe(7); // (the button asks for a second press; four of the armies stand round Beirut, a town to surround)
+    says('Seven armies have moves left');
     const turn = TC().endMonth();
     expect(turn.view.date).toBe('September 1945');
     says(`"${turn.month.bands[0].text}"`);

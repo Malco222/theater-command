@@ -120,8 +120,10 @@ function partOf(g: Game): NamePart | null {
   const P = partsOf(g), B = g.goodname;
   if (!P) return null;
   const me = P.all[0], a = R.allianceOf(g);
-  const badge = P.excuse ? 'NOBODY ASKS MORE' : P.light ? 'FADING' : P.full ? 'PULLING YOUR WEIGHT' : 'A LIGHT SHARE';
-  const tone: NameTone = P.excuse ? 'dim' : P.light ? 'bad' : P.full ? 'good' : 'fair';
+  // (One whose army carries its share by holding its ground, with no blow of its own in half a year: a pretend Germany with nine
+  // tenths of the Axis's fighting on its front read "A LIGHT SHARE" and "Your allies carry more of the war than you do".)
+  const badge = P.excuse ? 'NOBODY ASKS MORE' : P.light ? 'FADING' : P.full ? 'PULLING YOUR WEIGHT' : P.held ? 'HOLDING THE LINE' : P.still ? 'A QUIET WAR' : 'A LIGHT SHARE';
+  const tone: NameTone = P.excuse ? 'dim' : P.light ? 'bad' : P.full ? 'good' : P.still ? 'dim' : 'fair';
   const idle = B?.idle ?? 0, steady = B?.steady ?? 0;
   // (A call that waits for his answer, and a word he gave to one, come before the staff's reckoning: the page read "your
   // allies do not mind" beside the letter of one that did. A shrug counts only while it is the last thing an ally said.)
@@ -130,8 +132,10 @@ function partOf(g: Game): NamePart | null {
   const shrug = B?.shrugged !== undefined && (B.called === undefined || B.shrugged > B.called);
   const note = waits.length ? `${listed(waits)} ${waits.length === 1 ? 'has' : 'have'} called on you. The letter lies under LETTERS AND PROMISES. No answer at all is the worst answer.`
     : given.length ? `${listed(given)} ${given.length === 1 ? 'counts' : 'count'} on your word. Keep it, and the whole alliance hears of it.`
-    : P.excuse ?? (P.light ? `Your part has been light for ${idle === 1 ? 'a month' : `${Math.max(idle, 1)} months`}. ${idle < N.NAME.calls.idle ? 'Allies notice after three.' : shrug ? 'Your allies do not mind for now: their own war goes well. That changes when it turns.' : 'An ally that is hard pressed may call on you. One whose war goes well will not mind.'}`
-    : P.full ? (steady ? `Carry your share for ${N.NAME.part.after - steady === 1 ? 'one more month' : `${N.NAME.part.after - steady} more months`} and your allies will remember it.` : 'Your allies see that you carry your share.') : 'Your allies carry more of the war than you do, for their size. Nobody has said anything yet.');
+    : P.excuse ?? (P.light ? `${P.quiet ? `Your army has struck no blow at an enemy of your alliance for ${P.quiet} months.` : `Your part has been light for ${idle === 1 ? 'a month' : `${Math.max(idle, 1)} months`}.`} ${idle < N.NAME.calls.idle && !P.quiet ? 'Allies notice after three.' : shrug ? 'Your allies do not mind for now: their own war goes well. That changes when it turns.' : 'An ally that is hard pressed may call on you. One whose war goes well will not mind.'}`
+    : P.full ? (steady ? `Carry your share for ${N.NAME.part.after - steady === 1 ? 'one more month' : `${N.NAME.part.after - steady} more months`} and your allies will remember it.` : 'Your allies see that you carry your share.') 
+    : P.held ? `Your army carries its share by holding its ground, and has struck no blow of its own for ${P.held} months. Nobody blames you for that, and nobody thanks you for it either.`
+    : P.still ? 'Your alliance fights little these months, and nobody counts who does more.' : 'Your allies carry more of the war than you do, for their size. Nobody has said anything yet.');
   return {
     head: `YOUR PART IN THE WAR OF ${(a?.name ?? 'the alliance').toUpperCase()}`, badge, tone, note,
     text: `You field ${pct(me.ofArmy)} of your alliance's army and carry ${pct(me.ofWork)} of its fighting in the last three months.`,

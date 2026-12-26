@@ -156,6 +156,23 @@ namespace
 	{
 		return FString::Printf(TEXT("[%s,%d]"), *JsonQuote(Id), RegionId);
 	}
+	// ---- (release 2, tc.UI.ShortPages)
+	// (Release 2; Brian, 26 December 2026: "make it fun and easy to play and UI, make it smoother, faster, and cleaner to
+	// play". SEA CROSSINGS opened with 7,000 words that day, THE SECRET SERVICE with 1,800, YOUR STAFF with 1,500.) The
+	// rules cut a page to what matters this month and put the rest behind its own buttons (Rules/short-pages.ts): they are
+	// told so with every page asked for, so the switch counts from the next page he opens. -TheaterShortPages for a run;
+	// the ship list's row "shortpages" sets it.
+	TAutoConsoleVariable<int32> CVarShortPages(
+		TEXT("tc.UI.ShortPages"), 0,
+		TEXT("1 opens the campaign's pages short: the first lines of each row, the first rows of a long list, the texts that explain behind HOW IT WORKS, and MORE, SHOW ALL and PUT IT AWAY on the page itself; 0 every page whole, as before (as -TheaterShortPages)."),
+		ECVF_Default);
+	/** A room's page asked for: as PageArgs, and short where he has it so. (Also asked from the rules' own thread: tc.Speed.PressAside.) */
+	FString RoomArgs(const FString& Id, int32 RegionId)
+	{
+		static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterShortPages"));
+		return bAsked || CVarShortPages.GetValueOnAnyThread() != 0 ? FString::Printf(TEXT("[%s,%d,true]"), *JsonQuote(Id), RegionId) : PageArgs(Id, RegionId);
+	}
+	// ---- (end release 2)
 	FString RailShowArgs(const TArray<int32>& CorpsIds, const TArray<int32>& March, const FString& Army, const TArray<int32>& ArmyIds)
 	{
 		return FString::Printf(TEXT("[[%s],[%s]%s]"), *IdList(CorpsIds), *IdList(March), *ArmyArgs(Army, ArmyIds));
@@ -1671,6 +1688,7 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetBoolField(TEXT("ownWater"), Out.bOwnWater); // (release 2, the sea field's own water: battle/sea/ticket.ts)
 	Object->TryGetBoolField(TEXT("seaOrders"), Out.bSeaOrders); // (release 2, the sea field's admiral: battle/sea/ticket.ts)
 	Object->TryGetBoolField(TEXT("seaNights"), Out.bSeaNights); // (release 2, the sea field by night: battle/sea/ticket.ts)
+	Object->TryGetBoolField(TEXT("seaGuns"), Out.bSeaGuns); // (release 2, the sea field's guns: battle/sea/ticket.ts)
 	Object->TryGetBoolField(TEXT("seaMines"), Out.bSeaMines); // (release 2, mines.ts)
 	Object->TryGetBoolField(TEXT("heavySeas"), Out.bHeavySeas); // (release 2, heavyseas.ts)
 	Object->TryGetBoolField(TEXT("shadowRelay"), Out.bShadowRelay); // (release 2, shadow.ts)
@@ -1851,6 +1869,8 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetBoolField(TEXT("colonyhelp"), Out.bColonyHelp); // (release 2, colonyhelp.ts: help for threatened colonies)
 	Object->TryGetBoolField(TEXT("sidewar"), Out.bSideWar); // (release 2, sidewar.ts: every front has a commander)
 	Object->TryGetBoolField(TEXT("shipsout"), Out.bShipsOut); // (release 2, shipsout.ts: armies overseas set out)
+	Object->TryGetBoolField(TEXT("farquay"), Out.bFarQuay); // (release 2, farquay.ts: conquerors take to the sea)
+	Object->TryGetBoolField(TEXT("openfront"), Out.bOpenFront); // (release 2, openfront.ts: fronts that can move)
 	Object->TryGetBoolField(TEXT("twooceans"), Out.bTwoOceans); // (release 2, twooceans.ts: an army for two oceans)
 	Object->TryGetBoolField(TEXT("isleguard"), Out.bIsleGuard); // (release 2, isleguard.ts: island countries guard their home)
 	Object->TryGetBoolField(TEXT("nextwar"), Out.bNextWar); // (release 2, nextwar.ts: armies sail on to the next war)
@@ -4040,6 +4060,22 @@ bool FCampaignSession::ScrambleLeave(const FString& Id, bool bRest, FString& Out
 	return true;
 }
 
+void FCampaignSession::ScrambleLeaveAside(const FString& Id, bool bRest, bool bAside, TFunction<void(bool, FMonthResult&&)>&& InThen)
+{
+	// (read on the rules' thread, as SeaLeaveAside's and EndMonthAside's are: it is a whole month's answer)
+	const TSharedRef<FMonthResult, ESPMode::ThreadSafe> Read = MakeShared<FMonthResult, ESPMode::ThreadSafe>();
+	Order(TEXT("scrambleLeave"), FString::Printf(TEXT("[%s,{\"rest\":%s}]"), *JsonQuote(Id), bRest ? TEXT("true") : TEXT("false")), bAside && TheaterSpeed::MonthAside(),
+		[Read](const TSharedPtr<FJsonObject>& Answer)
+		{
+			*Read = ReadMonth(Answer, false);
+			return FHandNext();
+		},
+		[Read, Then = MoveTemp(InThen)](const TSharedPtr<FJsonObject>& Answer)
+		{
+			Then(Answer.IsValid(), Answer.IsValid() ? MoveTemp(*Read) : FMonthResult());
+		});
+}
+
 FString FCampaignSession::ScrambleArgs(const FString& Id)
 {
 	return FString::Printf(TEXT("[%s]"), *JsonQuote(Id));
@@ -4220,7 +4256,7 @@ FDocumentPage FCampaignSession::Record(int32 CorpsId)
 			Honours.Add(FString::Printf(TEXT("%s  \u00B7  %s, %s\n%s"), *Title, *Kind, *Date, *Citation));
 		}
 	}
-	Page.Sections.Add({ TEXT("Honours"), Honours.Num() > 0 ? FString::Join(Honours, TEXT("\n\n")) : FString(TEXT("None yet.")) });
+	Page.Sections.Add({ TEXT("Honors"), Honours.Num() > 0 ? FString::Join(Honours, TEXT("\n\n")) : FString(TEXT("None yet.")) });
 
 	TArray<FString> Diary;
 	if (Object->TryGetArrayField(TEXT("diary"), List))
@@ -4247,7 +4283,7 @@ FDocumentPage FCampaignSession::Roll()
 		return Page;
 	}
 	Page.bValid = true;
-	Page.Title = TEXT("The roll of honour");
+	Page.Title = TEXT("The roll of honor");
 
 	TArray<FString> Awards;
 	const TArray<TSharedPtr<FJsonValue>>* List = nullptr;
@@ -4264,8 +4300,8 @@ FDocumentPage FCampaignSession::Roll()
 			Awards.Add(FString::Printf(TEXT("%s  \u00B7  %s, %s\n%s"), *Unit, *Title, *Date, *Citation));
 		}
 	}
-	Page.Subtitle = FString::Printf(TEXT("%d honour%s won so far. The newest come first."), Awards.Num(), Awards.Num() == 1 ? TEXT("") : TEXT("s"));
-	Page.Sections.Add({ TEXT("Honours"), Awards.Num() > 0 ? FString::Join(Awards, TEXT("\n\n")) : FString(TEXT("No unit has been honoured yet. Take a capital, break a line, hold out under siege.")) });
+	Page.Subtitle = FString::Printf(TEXT("%d honor%s won so far. The newest come first."), Awards.Num(), Awards.Num() == 1 ? TEXT("") : TEXT("s"));
+	Page.Sections.Add({ TEXT("Honors"), Awards.Num() > 0 ? FString::Join(Awards, TEXT("\n\n")) : FString(TEXT("No unit has been honored yet. Take a capital, break a line, hold out under siege.")) });
 
 	TArray<FString> Fallen;
 	if (Object->TryGetArrayField(TEXT("fallen"), List))
@@ -4650,7 +4686,7 @@ FProvinceInfo FCampaignSession::Province(int32 RegionId)
 	TArray<FString> Holdings;
 	Holdings.Add(Industry > 0 ? FString::Printf(TEXT("Industry %d"), Industry) : FString(TEXT("No industry")));
 	Holdings.Add(Works > 0 ? FString::Printf(TEXT("Fortified, level %d"), Works) : FString(TEXT("No works")));
-	Holdings.Add(bHarbour ? TEXT("Harbour") : TEXT("No harbour"));
+	Holdings.Add(bHarbour ? TEXT("Harbor") : TEXT("No harbor"));
 	Info.Holdings = FString::Join(Holdings, TEXT("   \u00B7   "));
 	// What kind of country it is for an army, its rivers and bridges, its railway.
 	TArray<FString> Country;
@@ -4681,7 +4717,7 @@ FProvinceInfo FCampaignSession::Province(int32 RegionId)
 		};
 		Part(TEXT("factories"), Factories);
 		Part(TEXT("land"), Land);
-		Part(TEXT("harbour"), Port);
+		Part(TEXT("harbor"), Port);
 		Part(TEXT("oil"), Oil);
 		Part(TEXT("seat of government"), Capital);
 		Info.Yield = Total > 0
@@ -5174,6 +5210,7 @@ FLedger FCampaignSession::Ledger()
 			Entry->TryGetStringField(TEXT("name"), Way.Name);
 			Entry->TryGetStringField(TEXT("back"), Way.Back);
 			Entry->TryGetStringField(TEXT("when"), Way.When);
+			Entry->TryGetStringField(TEXT("more"), Way.More);
 			Entry->TryGetNumberField(TEXT("cost"), Way.Cost);
 			Entry->TryGetNumberField(TEXT("months"), Way.Months);
 			Entry->TryGetNumberField(TEXT("gain"), Way.Gain);
@@ -6129,12 +6166,13 @@ FOfficePage FCampaignSession::Page(const FString& Id, int32 RegionId)
 	FOfficePage Out;
 	TSharedPtr<FJsonObject> Object;
 	bool bOk = false;
-	if (!CallRules(TEXT("page"), PageArgs(Id, RegionId), Object) || !Object.IsValid() || !Object->TryGetBoolField(TEXT("ok"), bOk) || !bOk)
+	if (!CallRules(TEXT("page"), RoomArgs(Id, RegionId), Object) || !Object.IsValid() || !Object->TryGetBoolField(TEXT("ok"), bOk) || !bOk)
 	{
 		return Out;
 	}
 	Out.bValid = true;
-	Out.Id = Id;
+	int32 Part = INDEX_NONE; // (release 2, tc.UI.ShortPages: "staff~row.one" is the page staff with that part of it opened or put away)
+	Out.Id = Id.FindChar(TEXT('~'), Part) ? Id.Left(Part) : Id;
 	Object->TryGetStringField(TEXT("title"), Out.Title);
 	Object->TryGetStringField(TEXT("headline"), Out.Headline);
 	Object->TryGetStringField(TEXT("note"), Out.Note);
@@ -6331,6 +6369,18 @@ FOfficePage FCampaignSession::Page(const FString& Id, int32 RegionId)
 		Told->TryGetStringField(TEXT("offPatrol"), Card.OffPatrol);
 		Told->TryGetStringField(TEXT("ticket"), Card.Ticket);
 		Told->TryGetNumberField(TEXT("success"), Card.Success);
+		// (Fog on raids: the chance low to high, where nobody has seen what stands there: airwar.ts chanceRange.)
+		auto ReadChance = [](const TSharedPtr<FJsonObject>& From, FString& Chance, FString& Says, float& Top)
+		{
+			const TSharedPtr<FJsonObject>* Range = nullptr;
+			if (From->TryGetObjectField(TEXT("chance"), Range) && Range && Range->IsValid())
+			{
+				(*Range)->TryGetStringField(TEXT("says"), Chance);
+				(*Range)->TryGetStringField(TEXT("verdict"), Says);
+				(*Range)->TryGetNumberField(TEXT("top"), Top);
+			}
+		};
+		ReadChance(Told, Card.Chance, Card.ChanceSays, Card.ChanceTop);
 		Told->TryGetNumberField(TEXT("bombers"), Card.Bombers);
 		Told->TryGetNumberField(TEXT("bomberLoss"), Card.BomberLoss);
 		Told->TryGetNumberField(TEXT("bomberShare"), Card.BomberShare);
@@ -6386,6 +6436,7 @@ FOfficePage FCampaignSession::Page(const FString& Id, int32 RegionId)
 				(*WayObject)->TryGetStringField(TEXT("act"), Way.Act);
 				(*WayObject)->TryGetStringField(TEXT("tip"), Way.Tip);
 				(*WayObject)->TryGetNumberField(TEXT("success"), Way.Success);
+				ReadChance(*WayObject, Way.Chance, Way.ChanceSays, Way.ChanceTop);
 				(*WayObject)->TryGetNumberField(TEXT("lostShare"), Way.LostShare);
 				(*WayObject)->TryGetNumberField(TEXT("fighterShare"), Way.FighterShare);
 				(*WayObject)->TryGetBoolField(TEXT("night"), Way.bNight);
@@ -7277,7 +7328,7 @@ bool FCampaignSession::Declare(const FString& Nation, FString* Said)
 	return bOk;
 }
 
-bool FCampaignSession::CancelOrder(int32 OrderId)
+bool FCampaignSession::CancelOrder(int32 OrderId, FString* Said)
 {
 	TSharedPtr<FJsonObject> Object;
 	if (!CallRules(TEXT("cancel"), FString::Printf(TEXT("[%d]"), OrderId), Object))
@@ -7286,6 +7337,10 @@ bool FCampaignSession::CancelOrder(int32 OrderId)
 	}
 	bool bOk = false;
 	Object->TryGetBoolField(TEXT("ok"), bOk);
+	if (Said)
+	{
+		Object->TryGetStringField(TEXT("note"), *Said); // (release 2, wish.ts) what comes off with it, and what his staff no longer works toward
+	}
 	TakeView(Object);
 	return bOk;
 }
@@ -7535,7 +7590,7 @@ void FCampaignSession::Order(const FString& Function, const FString& ArgumentsJs
 			bool bInTurn = Next.Fleet == INDEX_NONE || AskInTurn(TEXT("fleetInHand"), RegionArgs(Next.Fleet)).IsValid();
 			for (int32 Index = 0; bInTurn && Index < Next.Rooms.Num(); ++Index)
 			{
-				const TSharedPtr<FJsonObject> Read = AskInTurn(TEXT("page"), PageArgs(Next.Rooms[Index].Key, Next.Rooms[Index].Value));
+				const TSharedPtr<FJsonObject> Read = AskInTurn(TEXT("page"), RoomArgs(Next.Rooms[Index].Key, Next.Rooms[Index].Value));
 				bool bReads = false;
 				bInTurn = Read.IsValid() && !(Read->TryGetBoolField(TEXT("ok"), bReads) && bReads); // (a room that does not read: the next one)
 			}

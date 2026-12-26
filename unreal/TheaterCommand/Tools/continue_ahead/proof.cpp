@@ -294,6 +294,13 @@ private:
 	bool FitsTable(const FString& Text, FString& Why, FString* OutChart = nullptr);
 #else
 #include "cut_mode_private.inc"
+	// (Since the saves are kept (Campaign/SaveKeeping.h) CONTINUE reads the save or, where it would not open, the one kept
+	// before it. In these sittings there is never one before it, so the save itself is read and nothing else is found;
+	// the keeping has a test of its own, Tools/save_keeping.)
+	FString KeptFile() const { return SaveFile(); }
+	FString DescribeSavedCampaign() { return FString(); }
+	int32 KeptFrom = 0;
+	bool bSaveDamaged = false;
 #endif
 };
 

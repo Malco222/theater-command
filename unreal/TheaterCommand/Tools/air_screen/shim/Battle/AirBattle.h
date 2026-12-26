@@ -23,6 +23,7 @@ public:
 		Cloth.Name = "flag:" + ShimNarrow(Tag.S);
 		return &Cloth;
 	}
+	void HandMoved() {} // (the row flyRoam: his hand is on it; nothing roams in a still picture)
 	void Orbit(const FVector2D& By) { Done.push_back("orbit " + std::to_string(By.X) + " " + std::to_string(By.Y)); }
 	void Zoom(float Steps) { Done.push_back("zoom " + std::to_string(Steps)); }
 	void PickAt(const FVector2D&, bool bAdd) { Done.push_back(bAdd ? "pick and add" : "pick"); }

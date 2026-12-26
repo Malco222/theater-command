@@ -131,6 +131,7 @@ namespace SeaDirector
 			Vec Column;
 			double High = 0.0, Astern = 0.0;
 			std::vector<Fall> Falls;
+			std::vector<Vec> Before; // where the last such pictures were made from, each in its own ship's frame: another place is better
 		};
 		/** On her deck as that water comes down: it looks at the column first (Look0) and then where the water breaks (Look1). False:
 		 * no place shows it. */
@@ -345,6 +346,8 @@ namespace SeaDirector
 		SeaPlunge::Watch Bows;
 		bool bSeaComes = false, bFought = false; // (bFought: somebody has fired)
 		double PlungeAt = -1.0e9, DrenchAt = -1.0e9;
+		/** Where on their ships the last three of those were made from (Aboard::Water::Before). */
+		std::vector<Vec> DrenchedFrom;
 		/** The shells that went into the sea in this moment and whose water falls on whatever is close by. */
 		struct Wet
 		{

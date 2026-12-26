@@ -5,16 +5,17 @@
 // Nothing in the campaign is changed here; the raid is flown, and paid for, only when the battle hands its result
 // back through launchRaid (see campaign/airfought.ts).
 
-import { AIR, AIRWAR, UD_ROLES, airWar, udRole, assessAir, bombLaw, carrierOf, forecastAir, fxpOf, groupAt, levelOf } from '../../campaign/air';
+import { AIR, AIRWAR, UD_ROLES, airWar, udRole, assessAir, bombLaw, carrierOf, forecastAir, foundShare, fxpOf, groupAt, levelOf, shipLaw } from '../../campaign/air';
 import { unitsDecide } from '../../campaign/units';
-import { planRaid, type RaidKind } from '../../campaign/airwar';
+import { planRaid, shownChance, type RaidKind } from '../../campaign/airwar';
 import { armedAt } from '../../campaign/atom';
 import { cityDefences, lightsAt } from '../../campaign/citydefences';
 import { placeName } from '../../campaign/game';
 import { seatsOf } from '../../campaign/bombers';
+import { fleetName } from '../../campaign/navy';
 import { orderRaid } from '../../campaign/turn';
 import { weatherOn } from '../../campaign/weather';
-import type { FoughtAir } from '../../campaign/airfought';
+import { airfieldsOf, type FoughtAir } from '../../campaign/airfought';
 import { groundFlown } from '../../campaign/strafers';
 import type { AirFleet, AirMission, AirReport, BomberSeats, Game } from '../../campaign/types';
 import { hashString } from '../../core/rng';
@@ -24,13 +25,14 @@ import { SKY, type Band } from './book';
 import { bomberOf, designYear, fighterOf, type Role } from './doctrine';
 import { bomberGuns, fighterGuns } from './guns';
 import { groundOf, type AirGround } from './ground';
+import { harbourFor, NEAR, withBay } from './harbours';
 import { shipPlace } from './ships';
 import { lampsAt } from './night';
-import { cloudOf } from './sky';
+import { cloudOf, latLonOf } from './sky';
 import { troopPlace } from './troops';
 import { acesOf, type AirAce } from './aces';
 import { airRules } from './rules';
-import { onBoard, STAGES } from './stages';
+import { onBoard, stageOf, STAGES } from './stages';
 import { airStyles, STYLES } from './styles';
 import type { AirOutcome, AirPlace } from './types';
 
@@ -45,10 +47,10 @@ export const FOUGHT_KINDS: RaidKind[] = ['bomb', 'superiority'];
 
 /**
  * Strikes on ships (ruling 238): a raid on a harbour and a strike on a fleet at sea, fought out with the ships under
- * attack on the field. They are ticketed only when asked for ({ ships: true }), and today only the air recorder
- * (tools/air-record: the set pieces the 3D game replays) and the tests ask: the browser's air page and the battle
- * bridge's airLook and airStart do not, so no played raid is fought out on ships. Once the playtester has passed them
- * they join FOUGHT_KINDS and the raid card offers them (ruling 217).
+ * attack on the field. They are ticketed when asked for ({ ships: true }: the air recorder, tools/air-record, for the
+ * set pieces the 3D game replays, and the tests), and, since 26 December 2026, for a raid of the campaign with their
+ * switch on (MORE_KINDS). The air battle tester flew 772 of them first (Brian, 24 November 2026: "i want every air battle
+ * playable"): fleets at sea won 293, the card 266, none without an end.
  */
 export const SHIP_KINDS: RaidKind[] = ['harbour', 'fleet'];
 
@@ -57,9 +59,17 @@ export const SHIP_KINDS: RaidKind[] = ['harbour', 'fleet'];
  * (Brian, 24 November 2026: "i want every air battle playable"; "if a bomber group is bombing troops instead of a
  * factory or town and they get intercepted than i want that playable"; the design director's rulings of 22:28Z,
  * design-director/air-every-battle-1124.md). A raid on troops is the first; a night raid the second (the owner, 25
- * December 2026, night.ts). With none switched on, a raid is ticketed exactly as before.
+ * December 2026, night.ts); strikes on ships the third (26 December 2026). With none switched on, a raid is ticketed
+ * exactly as before.
  */
-export const MORE_KINDS: RaidKind[] = ['ground', 'night'];
+export const MORE_KINDS: RaidKind[] = ['ground', 'night', 'fleet', 'harbour'];
+
+/**
+ * The biggest fleet a strike is fought out on, in ships. The fleets the wars bring out number 60 to 70; the one of some
+ * 250 to 350 is Britain's escorts in the Western Approaches, strung out over an ocean and no target for one raid (and
+ * more ships than the scene should be asked to draw).
+ */
+export const STRIKE_MOST = 100;
 let asked: RaidKind[] = [];
 /**
  * The switch: the kinds of MORE_KINDS that are offered. The battle bridge sets them (TC.airKinds), a cloud run or a
@@ -102,7 +112,9 @@ export function airTicket(g: Game, kind: RaidKind, target: number, ids?: number[
   // may rise, or the guns round the target are more than light. Otherwise the staff flies it, and the card says why.
   // (Until the raid card's band is built, by the fighters the assessment has rising: the 22:10Z fog ruling's to do.)
   // (By night the searchlights and the light guns every target has are opposition enough: the flares still give a choice.)
-  if (more && a.D <= 0 && a.aa <= 0 && !(m === 'night' && a.gunLoss > 0)) return { ticket: null, why: 'No enemy fighter is in reach to meet this raid, and the guns there are light: the staff flies it.' };
+  // (And a warship always shoots back.)
+  const strike = SHIP_KINDS.includes(kind);
+  if (more && a.D <= 0 && a.aa <= 0 && !((m === 'night' || strike) && a.gunLoss > 0)) return { ticket: null, why: 'No enemy fighter is in reach to meet this raid, and the guns there are light: the staff flies it.' };
   // (The air battle tester, 26 December 2026: 65 of 130 targets for a fight for the sky have nobody to come up; flown, it
   // was an opening film, a black and the card, or sixteen minutes of empty sky.) The same rule for a fight for the sky.
   if (m === 'superiority' && a.D <= 0) return { ticket: null, why: 'No enemy fighter is in reach to meet yours, so there is no battle to fly: the staff flies it.' };
@@ -132,8 +144,15 @@ export function airTicket(g: Game, kind: RaidKind, target: number, ids?: number[
 
   const when = { year: turnToDate(g.turn).year, month: turnToDate(g.turn).month };
   // A strike on ships: the campaign's law, the ships as pieces, and the stage by place (ships.ts, stages.ts).
-  const ships = SHIP_KINDS.includes(kind) ? shipPlace(g, a, m, target, nat, when, SKY.target, turn) : null;
+  // (A harbour that is no stage is laid on the province's own coast, big enough for the ships that lie there: harbours.ts.)
+  const haven = m === 'harbour' && !stageOf(m, g.regions[target]?.name ?? null, null) ? harbourFor(g, target, shipLaw(a, m, foundShare(g, a, nat)).have, turn) : null;
+  const ships = SHIP_KINDS.includes(kind) ? shipPlace(g, a, m, target, nat, when, SKY.target, turn, haven) : null;
   const stage = ships?.stage ? STAGES[ships.stage.key] : null;
+  // (The campaign's own strikes, their switch on.)
+  if (more && ships && !opts.ships) {
+    if (m === 'harbour' && !stage && !haven) return { ticket: null, why: 'These ships lie up a narrow river, where bombers have no room to attack them: your staff flies the raid.' };
+    if (ships.pieces.length > STRIKE_MOST) return { ticket: null, why: m === 'harbour' ? 'More ships lie in this harbor than one raid can go for: your staff flies the raid.' : 'These ships are spread out over the whole sea guarding convoys, not one fleet to strike: your staff flies the raid.' };
+  }
   let field = 0;
   const starts: AirPlace['starts'] = {};
   const att: ForceTicket[] = [], def: ForceTicket[] = [];
@@ -248,6 +267,8 @@ export function airTicket(g: Game, kind: RaidKind, target: number, ids?: number[
   // (The picture is the guns' own ring where guns are built, else the light guns every target has, never both: the art
   // director's flak brief, 2c. So the scene stands the same guns as before the count named the standing ones apart.)
   const lightGuns = marks ? marks.pieces.reduce((t, p) => t + (p.what === 'aa' ? p.n : 0), 0) : 0;
+  // (Bombers in a fight for the sky go for the airfields, and alone that is all they do: place.fields.)
+  const fields = m !== 'superiority' || !att.some((f) => f.kind === 'bmr') ? undefined : att.some((f) => f.kind !== 'bmr') ? 'both' : 'alone';
   const place: AirPlace = {
     kind, mission: m, target, name: a.place, night, nat, radar: !!a.radar,
     I: C.intensity[m as 'bomb' | 'night' | 'superiority'] ?? 1,
@@ -257,9 +278,10 @@ export function airTicket(g: Game, kind: RaidKind, target: number, ids?: number[
     gunLoss: a.gunLoss, flakGuns: { light: a.guns.light || a.standing || lightGuns, heavy: a.guns.heavy },
     worth: { att: a.E > 0 ? a.Epow / a.E / hx : 1, def: a.D > 0 ? (a.Dpow / a.D) * hx : 1 },
     forecast: { foe: armed.foeLoss, foeGuns: armed.foeGuns, ftr: armed.ftrLoss, bmr: armed.bmrLoss, through: a.B * (1 - a.bomberLoss), bomberLoss: a.bomberLoss, ...(marks ? { fire } : {}) },
-    chance: fc.success,
+    ...(fields ? { fields } : {}),
+    chance: shownChance(kind, fc),
     // (What the raid card said, where it was the staff's guess at a defence out of sight: the after card's reckoning is held to that.)
-    ...(Math.abs(plan.success - fc.success) > 0.005 ? { told: plan.success } : {}),
+    ...(Math.abs(plan.success - shownChance(kind, fc)) > 0.005 ? { told: plan.success } : {}),
     reckon: { k: AIRWAR.success.k, value: fc.worth - 300 * ((fc.rail ?? 0) + (fc.ruin ?? 0)), rail: fc.rail ?? 0, ruin: fc.ruin ?? 0 },
     bombs: bombLaw(g, a, m, target),
     starts,
@@ -277,7 +299,10 @@ export function airTicket(g: Game, kind: RaidKind, target: number, ids?: number[
     guns: Object.fromEntries(Object.entries(models).map(([n, k]) => [n, { ftr: fighterGuns(k.ftr, n, when), bmr: bomberGuns(k.bmr, n, when) }])),
     // The country round the target, turned as the board is (b384(j)).
     // Open water has no ground to lay, but it keeps its true north (the sun, the wind and a wake's heading can use it).
-    ground: quarry ? seaGround(turn) : groundOf(g, target, (x, y) => { const [rx, ry] = rot([(x - T.x) * AIR.kmPerUnit * 1000, -(y - T.y) * AIR.kmPerUnit * 1000]); return [SKY.target.x + rx, SKY.target.y + ry]; }),
+    // (And a strike of the campaign's own knows where on the earth its sea is, for the sun over it.)
+    ...(quarry && more && !opts.ships ? seaPlace(T.x, T.y) : haven ? seaPlace(...haven.map) : {}),
+    ...(haven ? { harbour: haven.place } : {}),
+    ground: quarry ? seaGround(turn) : haven ? withBay(groundOf(g, target, haven.at, NEAR), haven) : groundOf(g, target, (x, y) => { const [rx, ry] = rot([(x - T.x) * AIR.kmPerUnit * 1000, -(y - T.y) * AIR.kmPerUnit * 1000]); return [SKY.target.x + rx, SKY.target.y + ry]; }),
     // The sky that day over the target (sky.ts): drawn from the battle's own seed, so the same battle has the same sky;
     // where the campaign keeps weather, under the sky its card priced (a.sky, ruling 127).
     cloud: cloudOf(T.x, T.y, when, seed, weatherOn(g) ? a.sky : undefined),
@@ -297,7 +322,7 @@ export function airTicket(g: Game, kind: RaidKind, target: number, ids?: number[
     domain: 'air', kind: 'field',
     seed,
     turn: g.turn, date,
-    title: more && night ? `The night raid on ${placeName(a.place)}` : m === 'superiority' ? `The fight for the sky over ${placeName(a.place)}` : m === 'ground' ? `The raid on the troops at ${placeName(a.place)}` : m === 'harbour' ? `The raid on ${harbour}` : quarry ? `The strike on the ${quarry.name}` : `The air battle over ${placeName(a.place)}`,
+    title: more && night ? `The night raid on ${placeName(a.place)}` : fields === 'alone' ? `The raid on ${airfieldsOf(a.place)}` : m === 'superiority' ? `The fight for the sky over ${placeName(a.place)}` : m === 'ground' ? `The raid on the troops at ${placeName(a.place)}` : m === 'harbour' ? `The raid on ${harbour}` : quarry ? `The strike on ${fleetName(quarry)}` : `The air battle over ${placeName(a.place)}`,
     place,
     att: side(nat, att, g.human === nat),
     def: side(defNat, def, g.human === defNat),
@@ -379,6 +404,12 @@ const OPEN_SEA: AirGround = { land: [], rivers: [], borders: [], target: [], ter
  * lay it.
  */
 export const seaGround = (turn: number): AirGround => ({ ...OPEN_SEA, north: [Math.round(-Math.sin(turn) * 1e6) / 1e6 + 0, Math.round(Math.cos(turn) * 1e6) / 1e6 + 0] });
+
+/** Where a sea lies on the earth, to a hundredth of a degree. */
+function seaPlace(x: number, y: number): { lat: number; lon: number } {
+  const [lat, lon] = latLonOf(x, y);
+  return { lat: Math.round(lat * 100) / 100 + 0, lon: Math.round(lon * 100) / 100 + 0 };
+}
 
 /** Where a raid's groups fly from, by whether each comes off a carrier. */
 function fromOf(decks: boolean[]): 'land' | 'sea' | 'both' {

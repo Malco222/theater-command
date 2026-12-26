@@ -7,6 +7,7 @@
 // and none long after the rest. The lights (Battle/AirNight): a held bomber has the beams on her within seconds and they stay
 // there, let go they leave her; no beam goes through a cloud; the counts the scene has room for are never passed; the
 // photographs' flashes keep apart; no burst stands on a bomber; the same raid lights the same twice, whatever the clock does.
+// The bomb run's eye (AirDesk::BombEye) through the game's clock: doors for bombs that fall, then the fires of the town.
 // The orders' words (Battle/AirDesk), and with --source the scene's hooks, the rows and the switches.
 //
 // Usage: air_night_test <night-bremen.json> [<a day's recording.json>]
@@ -705,6 +706,113 @@ namespace
 		Check(!Seen[2].bRedSeen && !Seen[2].bGreenSeen, "without it both flares fell unseen behind the black", std::string());
 	}
 
+	/** The bomb run's eye by night: the doors open for the flares the bombers go for, never on the circle while they wait for the
+	 * green, so the one shot of the battle is of bombs that fall; and it goes on to the fires while the stream still bombs. */
+	void Filmed(const AirFeed::Recording& R)
+	{
+		AirShow::Show Show(R.Seed != 0 ? R.Seed : 238);
+		AirFeed::Apply(R.Board, Show);
+		Show.SetSmooth(true);
+		AsTheGame(Show);
+		AirDesk::Desk Desk;
+		Desk.Begin(R.Board, R.Views.front().Head.Me);
+		AirDesk::Clock Clock;
+		Clock.Speed = 1.0;
+		Clock.SetRealPace(true);
+		AirDesk::BombEye Eye;
+		Eye.SetRide(true);
+		Eye.SetCrowd(true);
+		std::vector<Vec> Lit;
+		size_t Taken = 0;
+		double T = R.Views.front().Head.T;
+		const double EndT = R.Views.back().Head.T, Scale = std::max(0.1, R.Board.Scale), Dt = 1.0 / 30.0;
+		std::map<int, double> Open, Gone;      // by bomber, air seconds: her doors begin to open, her first bomb leaves her
+		int OnTheCircle = 0;                   // (doors that opened while her formation circled or waited for the green)
+		double Real = 0.0, ShotFrom = -1.0, ShotTill = -1.0, FirstFall = -1.0, FirstBurst = -1.0, LastBurst = -1.0, Fires = 0.0, HomeReal = 0.0;
+		while (T < EndT - 1e-9 && Real < 3600.0)
+		{
+			Clock.bStrike = (Show.StrikeOn() && !Eye.Enough()) || Eye.Stays();
+			Clock.bLights = Desk.AtTheLights();
+			std::string Tag;
+			// (the flight in is passed over, as he sees it: its cut is Clocked's)
+			const bool bIn = Desk.Head().Contact < 0.0 && !Clock.bLights;
+			const double Step = bIn ? 0.5 : Clock.Step(Dt, Desk.Head(), Scale, Tag) * Eye.Quicken(Clock.AirPace(), Dt);
+			if (Step <= 0.0 && Desk.Head().bOver)
+			{
+				break;
+			}
+			T = std::min(EndT, T + Step);
+			for (; Taken < R.Views.size() && R.Views[Taken].Head.T <= T + 1.0 + 1e-9; ++Taken)
+			{
+				const AirFeed::Frame& F = R.Views[Taken];
+				Show.Take(F.Head.T, F.Groups, F.Events, F.Ships, &F.Marks);
+				Desk.Take(F);
+			}
+			Show.Advance(T);
+			for (const AirShow::Fx& E : Show.Effects)
+			{
+				if (E.Kind == AirShow::FxKind::BombHit)
+				{
+					FirstBurst = FirstBurst < 0.0 ? Show.AirNow() : FirstBurst;
+					LastBurst = Show.AirNow();
+					if (Lit.size() < 16)
+					{
+						Lit.push_back(E.At);
+					}
+				}
+			}
+			Desk.Reach(Show.Shown());
+			Real += bIn ? 0.0 : Dt;
+			for (const AirShow::PlaneOut& P : Show.Planes())
+			{
+				if (P.Bay > 0.0 && Open.emplace(P.Key, Show.AirNow()).second)
+				{
+					const auto G = Show.Groups().find(P.Group);
+					OnTheCircle += G != Show.Groups().end() && G->second.Dark.bGreen && !G->second.Dark.bBeen ? 1 : 0;
+				}
+			}
+			for (const AirShow::Thing& One : Show.Things())
+			{
+				if (One.Kind == AirShow::ThingKind::Bomb)
+				{
+					Gone.emplace(One.Key, Show.AirNow());
+				}
+			}
+			Eye.Burning(Lit);
+			Eye.Watch(Show, Desk.MySideIndex());
+			Show.Effects.clear(); // (the bursts among them are the eye's to count)
+			if (Eye.Now().What != AirDesk::BombEye::Part::None)
+			{
+				ShotFrom = ShotFrom < 0.0 ? Real : ShotFrom;
+				ShotTill = Real;
+				FirstFall = FirstFall < 0.0 && Eye.Now().What == AirDesk::BombEye::Part::Fall ? Real : FirstFall;
+				Fires += Eye.Enough() ? Dt : 0.0;
+			}
+			else if (ShotTill >= 0.0 && !Desk.Head().bOver && Show.StrikeOn())
+			{
+				HomeReal += Dt; // (bombs still falling, the camera his again)
+			}
+		}
+		std::vector<double> Waits;
+		for (const auto& [Key, At] : Gone)
+		{
+			const auto Doors = Open.find(Key);
+			if (Doors != Open.end())
+			{
+				Waits.push_back(At - Doors->second);
+			}
+		}
+		std::sort(Waits.begin(), Waits.end());
+		std::printf("The bomb run filmed, at x1:\n  %zu bombers open their doors, %zu drop; the shot %.0f to %.0f real s, her bombs away at %.0f; bursts for %.0f air s; %.0f s more of falling bombs after it\n",
+			Open.size(), Gone.size(), ShotFrom, ShotTill, FirstFall, LastBurst - FirstBurst, HomeReal);
+		Check(!Open.empty() && OnTheCircle == 0, "no bomb doors open on the circle for the green flares", Said("%.0f of %.0f", OnTheCircle, static_cast<double>(Open.size())));
+		Check(Waits.size() > 20 && Waits.front() > 0.0 && Waits[Waits.size() / 2] < 40.0 && Waits.back() < 70.0, "the doors open a short run before the bombs", Waits.empty() ? std::string("none") : Said("half of them within %.0f air s, %.0f at the most", Waits[Waits.size() / 2], Waits.back()));
+		Check(ShotFrom >= 0.0 && FirstFall >= ShotFrom && FirstFall - ShotFrom < 45.0, "the eye's one shot of the battle is of bombs that fall", Said("%.0f real s from the doors to the first bomb", FirstFall - ShotFrom));
+		Check(LastBurst - FirstBurst > 2.0 * AirDesk::BombEye::BurstMostS && Eye.Enough(), "the stream bombs for longer than the eye watches the bursts", Said("%.0f air s", LastBurst - FirstBurst));
+		Check(Fires > 10.0 && Fires < 40.0, "which goes on to the fires", Said("%.0f real s of them", Fires));
+		Check(ShotTill - ShotFrom < 110.0, "and gives the camera back within two minutes", Said("%.0f real s in all", ShotTill - ShotFrom));
+	}
+
 	/** Holds the engine's side to what the parts above are given. */
 	int Source(const std::string& Root)
 	{
@@ -826,6 +934,7 @@ int main(int Count, char** Args)
 	Alone(R);
 	Orders(R);
 	Clocked(R);
+	Filmed(R);
 	std::printf(Failed == 0 ? "all pass\n" : "%d FAILED\n", Failed);
 	return Failed == 0 ? 0 : 1;
 }

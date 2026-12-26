@@ -5,12 +5,31 @@
 
 namespace LandMoments
 {
+	bool IsMany(const std::string& Name)
+	{
+		for (const char* Of : { " machine guns", " mortars", " MGs" })
+		{
+			const std::string End = Of;
+			if (Name.size() > End.size() && Name.compare(Name.size() - End.size(), End.size(), End) == 0) return true;
+		}
+		return false;
+	}
+
+	std::string NameIs(const LandFeed::Block* Unit)
+	{
+		return Unit == nullptr ? std::string("Your unit is") : Unit->Name + (IsMany(Unit->Name) ? " are" : " is");
+	}
+
 	namespace
 	{
 		/** Units that come into a fight within this of one another are one moment (battle seconds). */
 		constexpr double OneClash = 15.0;
 		/** A unit is told as hit from the side again only after this. */
-		constexpr double SideAgain = 40.0;
+		constexpr double SideAgain = 60.0;
+		/** Hit from the side is a call for him only with an enemy this near it that is no battery (metres): under far guns the
+		 * same units were "hit from behind" nineteen times in one quiet, and the key N stopped at every one (the land testers,
+		 * 26 December 2026). */
+		constexpr double SideNear = 900.0;
 		/** A unit is where he sent it this near the point (metres). */
 		constexpr double There = 80.0;
 		/** A dispatch and a view this near each other tell of the same shots (battle seconds). */
@@ -26,13 +45,13 @@ namespace LandMoments
 		};
 		constexpr Weight Weights[] = {
 			{ Kind::Shaken, 6, 30.0 },
-			{ Kind::Side, 5, 8.0 },
-			{ Kind::Running, 4, 8.0 },
+			{ Kind::Running, 5, 8.0 },
+			// (a fight going against a unit comes before a hit from the side, which it may stand well)
+			{ Kind::Losing, 4, 15.0 },
+			{ Kind::Side, 3, 8.0 },
 			{ Kind::EnemyRuns, 3, 8.0 },
 			{ Kind::Arrived, 3, 20.0 },
 			{ Kind::Help, 2, 12.0 },
-			// (a fight going against a unit: worth a look, below everything that is already lost or gained)
-			{ Kind::Losing, 2, 15.0 },
 			{ Kind::Shots, 1, 6.0 },
 			{ Kind::NearBreak, 0, 0.0 },
 			{ Kind::Broken, 0, 0.0 },
@@ -62,6 +81,18 @@ namespace LandMoments
 		{
 			const LandFeed::Block* B = Rec.BlockOf(Block);
 			return B && (B->Kind == "art" || B->Team == "mor");
+		}
+
+		/** His unit is in a fight, or an enemy he knows of stands within SideNear of it, one that is no battery. */
+		bool FoeNear(const LandFeed::Recording& Rec, double T, int Block)
+		{
+			const LandFeed::View* V = Rec.ViewAt(T);
+			const LandFeed::Unit* U = UnitIn(V, Block);
+			if (U && U->Engaged >= 0 && !FiresFromFar(Rec, U->Engaged)) return true;
+			return U && std::any_of(V->Units.begin(), V->Units.end(), [&](const LandFeed::Unit& E)
+			{
+				return E.Side != Rec.Me && E.bKnown && !E.bVague && (E.State == "steady" || E.State == "wavering") && !FiresFromFar(Rec, E.Id) && std::hypot(E.X - U->X, E.Y - U->Y) <= SideNear;
+			});
 		}
 
 		/** One of his units is in a fight in a view (his guns fire all day): the first of them, null none. */
@@ -137,12 +168,12 @@ namespace LandMoments
 			else if (E.What == "flanked" && M.bMine && E.Unit >= 0)
 			{
 				Mine& Unit = OwnOf(E.Unit);
-				if (E.T - Unit.SideAt < SideAgain) continue;
+				if (E.T - Unit.SideAt < SideAgain || !FoeNear(Rec, E.T, E.Unit)) continue;
 				Unit.SideAt = E.T;
 				M.What = Kind::Side;
 			}
 			else if ((E.What == "land:joined" || E.What == "land:relieved") && M.bMine) M.What = Kind::Help;
-			else if (E.What == "nearBreak") M.What = Kind::NearBreak;
+			else if (E.What == "nearBreak" || E.What == "land:cracks") M.What = Kind::NearBreak;
 			else if (E.What == "broken") M.What = Kind::Broken;
 			else continue;
 			Add(M);
@@ -161,7 +192,7 @@ namespace LandMoments
 					M.Unit = U->Id;
 					M.bMine = true;
 					const LandFeed::Block* B = Rec.BlockOf(U->Id);
-					M.Words = (B ? B->Name : std::string("Your unit")) + " is in action.";
+					M.Words = NameIs(B) + " in action.";
 					Add(M);
 					ShotsAt = V.T;
 				}
@@ -181,7 +212,7 @@ namespace LandMoments
 					M.Unit = U.Id;
 					M.bMine = true;
 					const LandFeed::Block* B = Rec.BlockOf(U.Id);
-					M.Words = (B ? B->Name : std::string("Your unit")) + " is where you sent it.";
+					M.Words = NameIs(B) + (B && IsMany(B->Name) ? " where you sent them." : " where you sent it.");
 					Add(M);
 				}
 				Unit.bMarching = bMarches;
@@ -200,6 +231,14 @@ namespace LandMoments
 			M.What = Kind::LastMinute;
 			M.Words = "One minute left.";
 			Add(M);
+		}
+		// (an army has broken: the chase runs on past the day's last minute, and nobody waits for it)
+		if (Rec.After > 0)
+		{
+			for (Moment& M : Moments)
+			{
+				if (M.What == Kind::LastMinute && M.T > Rec.AfterAt) M.bSeen = true;
+			}
 		}
 	}
 
@@ -273,7 +312,7 @@ namespace LandMoments
 		M.Unit = Unit;
 		M.bMine = true;
 		const LandFeed::Block* B = Rec.BlockOf(Unit);
-		M.Words = (B ? B->Name : std::string("Your unit")) + " is losing its fight.";
+		M.Words = NameIs(B) + (B && IsMany(B->Name) ? " losing their fight." : " losing its fight.");
 		Add(M);
 	}
 
@@ -283,6 +322,28 @@ namespace LandMoments
 		{
 			if (M.What == Kind::Losing && M.Unit == Unit && M.T <= Battle) M.bSeen = true;
 		}
+	}
+
+	void Book::HoldsItsSide(int Unit, double Battle)
+	{
+		for (Moment& M : Moments)
+		{
+			if (M.What == Kind::Side && M.Unit == Unit && M.T <= Battle) M.bSeen = true;
+		}
+	}
+
+	bool Book::OnlyGuns(const LandFeed::Recording& Rec, double Battle)
+	{
+		// (over the last seconds, not this very one: between two salvos the word would come and go)
+		for (size_t K = Rec.Views.size(); K-- > 0 && Rec.Views[K].T > Battle - Lull;)
+		{
+			if (Rec.Views[K].T > Battle) continue;
+			for (const LandFeed::Unit& U : Rec.Views[K].Units)
+			{
+				if (U.bKnown && U.Engaged >= 0 && FiresFromFar(Rec, U.Id)) return true;
+			}
+		}
+		return false;
 	}
 
 	bool Book::IsQuiet(const LandFeed::Recording& Rec, double Battle) const

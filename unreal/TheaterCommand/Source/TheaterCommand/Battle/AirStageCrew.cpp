@@ -310,7 +310,7 @@ bool AAirStage::CrewGoesOver(int32 Id, const FVector& WorldAt, FVector& OutWorld
 	const FVector Mine = Ship->Hull->GetComponentTransform().InverseTransformPosition(WorldAt) / UnitsPerMetre;
 	ShipCrew::Place Stood;
 	uint32_t Whose = 0;
-	if (!Crews->Men().GoesOver(Id, -Mine.X, Mine.Y < 0.0 ? 1 : -1, 5.0, Stood, Whose))
+	if (!Crews->Men().GoesOver(Id, -Mine.X, Mine.Y < 0.0 ? 1 : -1, 12.0, Stood, Whose))
 	{
 		return false;
 	}

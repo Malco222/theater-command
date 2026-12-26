@@ -25,7 +25,52 @@ namespace AirMoments
 
 		double Apart(const AirShow::Group& A, const AirShow::Group& B) { return std::hypot(A.X - B.X, A.Y - B.Y); }
 
-		std::pair<int, int> KeyOf(const Moment& M) { return { static_cast<int>(M.What), M.What == Kind::Coming || M.What == Kind::Loose || M.What == Kind::Fight ? -1 : M.Group }; }
+		std::pair<int, int> KeyOf(const Moment& M) { return { static_cast<int>(M.What), M.What == Kind::Coming || M.What == Kind::Loose || M.What == Kind::TheirRun || M.What == Kind::Fight ? -1 : M.Group }; }
+
+		/** (metres a battle second, as the views give a group's own speed) */
+		double PaceOf(const AirShow::Group& G, double Scale) { return std::max(G.Speed, (G.bFighter ? FighterMs : BomberMs) * std::max(0.1, Scale)); }
+
+		/** Metres to the target's ring (under 0: inside), by night up the board to that of the flares it goes for; one that has
+		 * still to circle for the green does it at the target's. */
+		double ToRing(const AirShow::Group& G, const Field& At)
+		{
+			if (!G.Dark.bTold) return std::hypot(G.X - At.X, G.Y - At.Y) - At.Ring;
+			const bool bCircles = G.Dark.bGreen && !G.Dark.bBeen, bGreen = G.Dark.bBeen && At.GreenY >= 0.0 && At.bGreenBetter;
+			return (bCircles || At.RedY < 0.0 ? At.Y : bGreen ? At.GreenY : At.RedY) - G.Y - At.Ring;
+		}
+	}
+
+	void Field::Mark(const std::vector<AirShow::Show::Marker>& Down)
+	{
+		double Red = 0.0, Green = 0.0;
+		for (const AirShow::Show::Marker& M : Down)
+		{
+			(M.bGreen ? GreenY : RedY) = M.Y;
+			(M.bGreen ? Green : Red) = M.Off;
+		}
+		bGreenBetter = GreenY >= 0.0 && Green < Red;
+	}
+
+	double InRing(const AirShow::Group& G, const Field& At)
+	{
+		// (a strike has a run of its own, told by the views)
+		if (G.bFighter || !G.Strike.empty()) return -1.0;
+		const double Left = ToRing(G, At);
+		if (Left > 0.0) return -1.0;
+		if (G.Dark.bTold) return -Left / PaceOf(G, At.Scale);
+		const double Dx = G.X - At.X, Dy = G.Y - At.Y, Out = Dx * Dx + Dy * Dy - At.Ring * At.Ring;
+		// (back along its course to where it crossed the ring)
+		const double Along = Dx * std::sin(G.Face) + Dy * std::cos(G.Face);
+		return (Along + std::sqrt(std::max(0.0, Along * Along - Out))) / PaceOf(G, At.Scale);
+	}
+
+	bool OnRun(const std::map<int, AirShow::Group>& Groups, const std::vector<AirShow::PlaneOut>& Planes, const Field& At)
+	{
+		return std::any_of(Groups.begin(), Groups.end(), [&](const auto& P) {
+			const AirShow::Group& G = P.second;
+			// (one that waits for the green flares circles there first)
+			return G.Side == 0 && !G.bFighter && Presses(G) && !(G.Dark.bGreen && !G.Dark.bBeen) && InRing(G, At) >= 0.0 && !BombsGone(Planes, P.first);
+		});
 	}
 
 	bool BombsGone(const std::vector<AirShow::PlaneOut>& Planes, int Id)
@@ -40,7 +85,7 @@ namespace AirMoments
 		return Gone * 2 > Flying;
 	}
 
-	std::vector<Moment> Now(const std::map<int, AirShow::Group>& Groups, const std::vector<AirShow::PlaneOut>& Planes, int Side)
+	std::vector<Moment> Now(const std::map<int, AirShow::Group>& Groups, const std::vector<AirShow::PlaneOut>& Planes, int Side, const Field* Target)
 	{
 		std::vector<Moment> Out;
 		// Whether one of his fighters is on that enemy, or making for it.
@@ -99,13 +144,32 @@ namespace AirMoments
 		if (Side == 1)
 		{
 			const bool bFree = std::any_of(Groups.begin(), Groups.end(), [](const auto& Each) { return Each.second.Side == 1 && Each.second.bFighter && Presses(Each.second) && !Fights(Each.second); });
-			Moment In{ Kind::Loose, -1, 0, 0, true };
-			int Biggest = -1;
+			const auto bNear = [&Groups, Target](const AirShow::Group& Raider)
+			{
+				if (Target && std::hypot(Raider.X - Target->X, Raider.Y - Target->Y) - Target->Ring <= LooseM) return true;
+				return std::any_of(Groups.begin(), Groups.end(), [&Raider](const auto& Each)
+				{
+					const AirShow::Group& G = Each.second;
+					return G.Side == 1 && G.bFighter && Presses(G) && !Fights(G) && Apart(G, Raider) <= LooseM;
+				});
+			};
+			Moment In{ Kind::Loose, -1, 0, 0, true }, Run{ Kind::TheirRun, -1, 0, 0, true };
+			int Biggest = -1, Most = -1;
 			for (const auto& [Id, G] : Groups)
 			{
 				if (G.Side == Side || G.bFighter || !Presses(G) || BombsGone(Planes, Id)) continue;
-				if (G.Run > 0.0) Out.push_back({ Kind::TheirRun, Id, 1, 0, true });
-				else if (bFree && !Met(Id))
+				if (G.Run > 0.0 || (Target && InRing(G, *Target) >= 0.0))
+				{
+					// (one telling for all of them; the eye goes to the biggest that none of his fighters is on)
+					++Run.Count;
+					Run.Planes += G.N;
+					if (const int Size = G.N + (Met(Id) ? 0 : 100000); Size > Most)
+					{
+						Most = Size;
+						Run.Group = Id;
+					}
+				}
+				else if (bFree && !Met(Id) && bNear(G))
 				{
 					++In.Count;
 					In.Planes += G.N;
@@ -116,6 +180,7 @@ namespace AirMoments
 					}
 				}
 			}
+			if (Run.Count > 0) Out.push_back(Run);
 			if (In.Count > 0) Out.push_back(In);
 		}
 		std::stable_sort(Out.begin(), Out.end(), [](const Moment& A, const Moment& B) { return std::make_tuple(static_cast<int>(A.What), -A.Count) < std::make_tuple(static_cast<int>(B.What), -B.Count); });
@@ -142,8 +207,10 @@ namespace AirMoments
 
 	double CalmFor(const std::map<int, AirShow::Group>& Groups, const std::vector<AirShow::PlaneOut>& Planes, const Field& At)
 	{
-		// (metres a battle second, as the views give a group's own speed)
-		const auto Pace = [&At](const AirShow::Group& G) { return std::max(G.Speed, (G.bFighter ? FighterMs : BomberMs) * std::max(0.1, At.Scale)); };
+		const auto Pace = [&At](const AirShow::Group& G) { return PaceOf(G, At.Scale); };
+		// (the first of them under the guns, and in the ring)
+		const bool bGuns = UnderFlak(Groups), bRun = OnRun(Groups, Planes, At);
+		const double ToDoors = DoorsS / std::max(0.1, At.Scale);
 		double Least = At.Flares < 0.0 ? CalmMost : std::min(CalmMost, At.Flares);
 		for (const auto& [Id, G] : Groups)
 		{
@@ -159,10 +226,16 @@ namespace AirMoments
 					Least = std::min(Least, ToFly);
 					continue;
 				}
-				const double Away = std::hypot(G.X - At.X, G.Y - At.Y);
+				const double In = InRing(G, At), Away = std::hypot(G.X - At.X, G.Y - At.Y);
+				if (In >= 0.0 && !(G.Dark.bGreen && !G.Dark.bBeen))
+				{
+					Least = std::min(Least, std::max(0.0, ToDoors - In));
+					continue;
+				}
 				// (the views tell of the guns up to a kilometre inside their ring; none by then: this target has none)
-				const bool bToGuns = G.Flak.empty() && Away > At.Guns - 1000.0;
-				Least = std::min(Least, std::max(0.0, Away - (bToGuns ? At.Guns : At.Ring)) / Pace(G) + (bToGuns ? 0.0 : ToFly));
+				const bool bToGuns = !bGuns && !bRun && G.Flak.empty() && Away > At.Guns - 1000.0;
+				const double Run = bRun && G.Strike.empty() && !G.Dark.bTold ? ToDoors : 0.0;
+				Least = std::min(Least, std::max(0.0, bToGuns ? Away - At.Guns : ToRing(G, At)) / Pace(G) + (bToGuns ? 0.0 : ToFly + Run));
 			}
 			if (!G.bFighter || !Presses(G)) continue;
 			for (const auto& [FoeId, Foe] : Groups)
@@ -255,16 +328,17 @@ namespace AirMoments
 
 	const char* Book::QuietSays() const
 	{
-		if (!bGuns) return bToGreen ? "ALL QUIET UNTIL THE GREEN FLARES" : "ALL QUIET";
-		if (bDark) return bToGreen ? "SEARCHLIGHTS AND FLAK UNTIL THE GREEN FLARES" : "SEARCHLIGHTS AND FLAK UNTIL THE TARGET";
-		return "ONLY FLAK UNTIL THE TARGET";
+		if (!bGuns) return bToGreen ? "ALL QUIET UNTIL THE GREEN FLARES" : bOnRun ? "ALL QUIET UNTIL THE BOMB DOORS OPEN" : "ALL QUIET";
+		if (bDark) return bToGreen ? "SEARCHLIGHTS AND FLAK UNTIL THE GREEN FLARES" : bOnRun ? "SEARCHLIGHTS AND FLAK UNTIL THE BOMB DOORS OPEN" : "SEARCHLIGHTS AND FLAK UNTIL THE TARGET";
+		return bOnRun ? "ONLY FLAK UNTIL THE BOMB DOORS OPEN" : "ONLY FLAK UNTIL THE TARGET";
 	}
 
-	void Book::Rest(double Calm, bool bFlak, double Battle, bool bNight, bool bGreen)
+	void Book::Rest(double Calm, bool bFlak, double Battle, bool bNight, bool bGreen, bool bRun)
 	{
 		bGuns = bFlak;
 		bDark = bNight;
 		bToGreen = bGreen;
+		bOnRun = bRun;
 		if (Calm < (bQuiet ? CalmWorth - QuietOut : CalmWorth))
 		{
 			bQuiet = false;

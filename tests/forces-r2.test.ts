@@ -15,11 +15,12 @@
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { FORCES, landAhead, setForces } from '../src/campaign/forces';
+import { FORCES, FORCE_NEWS, forceNews, landAhead, setForces } from '../src/campaign/forces';
 import { assess, limitAttackers } from '../src/campaign/game';
 import { riverBetween } from '../src/campaign/rivers';
 import { loadGame, saveGame } from '../src/campaign/save';
-import type { Corps, Game } from '../src/campaign/types';
+import type { Build, Corps, Game } from '../src/campaign/types';
+import type { Wish } from '../src/campaign/wish';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 
 type Call = (...a: unknown[]) => unknown;
@@ -28,7 +29,7 @@ interface Row { part: string; id: string; own: boolean; key: string; name: strin
 interface Card { plan: string; name: string; say: string; rows: Row[]; on: boolean; can: boolean; why: string; label: string; act: string; under: string; works: { name: string; cost: number }[]; n: number; total: number; turns: number; ready: string; here: number; share: number; call: { label: string; terms: string; act: string; can: boolean } | null; reset: string }
 interface Under { id: number; plan: string; name: string; ready: string; turns: number; n: number; here: number; share: number; act: string; open: number; rows: { id: string; name: string; n: number; here: number; state: string; step: string }[] }
 interface Board { units: { key: string; id: string; state: string; city: number; needs: { ok: boolean; k: string; text: string; tail: string; fix: unknown }[] }[]; wishes?: { key: string }[]; forces?: Card[]; underWay?: Under[]; plans: { id: string }[] }
-interface Told { title: string; text: string; unit?: string; facts?: { label: string; value: string }[] }
+interface Told { title: string; text: string; more?: string; unit?: string; facts?: { label: string; value: string }[] }
 const board = (): Board => TC().raiseBoard(-1) as Board;
 const force = (plan: string): Card => board().forces!.find((f) => f.plan === plan)!;
 const act = (a: string): { ok: boolean; note: string } => { const r = TC().act(a) as { ok: boolean; note: string }; return { ok: r.ok, note: r.note }; };
@@ -162,13 +163,57 @@ describe('one press', () => {
     expect(m).toBeLessThanOrEqual(f.turns);
     expect(told).toHaveLength(1);
     expect(told[0].title).toBe(`YOUR ${f.name.toUpperCase()} IS READY`);
-    expect(told[0].text).toMatch(new RegExp(`^The last of it is here: .+\\. You asked for it ${m} turns ago\\.$`));
+    expect(told[0].text).toMatch(new RegExp(`^The last of it is here: .+\\. You asked for it ${m} months ago\\.$`));
     // Told once; then he may ask for the next.
     expect(board().underWay).toEqual([]);
     expect(month().some((a) => / IS READY$/.test(a.title))).toBe(false);
     expect(force(plan)).toMatchObject({ on: false, can: true });
     expect(game().wishes).toBeUndefined();
   }, 180_000);
+
+  // (The playtest of whole campaigns, 26 December 2026: YOUR BREAKTHROUGH FORCE IS READY filled the screen 204 times in 45
+  // wars, twelve times in one German war of thirty months.)
+  it('the first force of its kind has a card, the next a line of the month\'s news, and one with a new unit in it a card again', () => {
+    start('GER');
+    const lines = (): string[] => game().headlines.filter((h) => h.turn === game().turn && FORCE_NEWS.test(h.text)).map((h) => h.text);
+    interface Ended { announce?: Told[]; month?: { home: { text: string; where?: string }[] } }
+    /** One force from the press to the day it is whole: its card if it has one, and what the month's report says. */
+    const bring = (): { card: Told | undefined; line: string[]; home: string[] } => {
+      const f = force('break');
+      expect(f, f.why).toMatchObject({ on: false, can: true });
+      expect(act(f.act).ok).toBe(true);
+      const id = board().underWay!.at(-1)!.id;
+      for (let m = 0; m < 9; m++) {
+        const r = TC().endMonth() as Ended;
+        if (board().underWay?.some((x) => x.id === id)) { expect(lines()).toEqual([]); continue; }
+        return { card: r.announce?.find((a) => / IS READY$/.test(a.title)), line: lines(), home: (r.month?.home ?? []).map((x) => x.text).filter((x) => /force/.test(x)) };
+      }
+      throw new Error('it never came');
+    };
+    const rich = (): void => { const s = JSON.parse(text()); s.nations.GER.pp = 60000; TC().load(JSON.stringify(s)); TC().r2Ship(WITH); };
+    rich();
+    const one = bring();
+    expect(one.card).toMatchObject({ title: 'YOUR BREAKTHROUGH FORCE IS READY', more: 'It is strongest when it goes in together.' });
+    expect([one.line, one.home]).toEqual([[], []]);
+    const two = bring();
+    expect(two.card).toBeUndefined();
+    expect(two.line).toEqual([expect.stringMatching(/^Your breakthrough force is ready: .*tanks.*\.$/)]);
+    // (The report says it once, first of what came, and not again as a line of news.)
+    expect(two.home).toEqual(['Breakthrough force ready']);
+    // He adds a unit none of the two had: that is news again, and the card says why.
+    const fresh = force('break').rows.find((r) => r.part === 'trucks')!;
+    expect(fresh).toMatchObject({ name: 'Motorised infantry', n: 0 });
+    expect(act(fresh.more).ok).toBe(true);
+    const three = bring();
+    expect(three.line).toEqual([]);
+    expect(three.card).toMatchObject({ title: 'YOUR BREAKTHROUGH FORCE IS READY', unit: fresh.id });
+    expect(three.card!.more).toMatch(/^It is your first with .+\.$/);
+    expect(three.card!.more!.toLowerCase()).toContain(fresh.name.toLowerCase());
+  }, 180_000);
+
+  it('the month\'s report knows every force\'s line', () => {
+    for (const x of Object.values(FORCES.forces)) expect(FORCE_NEWS.exec(forceNews({ id: 1, plan: '', name: x.name, since: 1, due: 2 }, 'infantry (two) and tanks'))?.[1], x.name).toBe(x.name.toLowerCase());
+  });
 
   // (The sweep of 26 December 2026, every plan in nine countries: Sweden's bombers never came. At the strictest stops of
   // history its works build them whatever factories it has, and the staff saved for two factories in Stockholm for ever.)
@@ -217,6 +262,76 @@ describe('one press', () => {
     expect((g.wishes?.GER ?? []).every((w) => w.order !== undefined && w.force === undefined)).toBe(true);
     expect(board().underWay).toEqual([]);
     expect(force('break').on).toBe(false);
+  }, 60_000);
+
+  // (The playtest of 26 December 2026. America took three ships back in a town's panel and the staff ordered the same three
+  // again next month without a word; Britain took two fighters back and next month they counted as arrived.)
+  const orders = (nat: string): { id: number; name: string }[] => game().nations[nat].queue.map((b) => ({ id: b.id, name: b.name }));
+  for (const [how, back] of [['a town\'s panel', (id: number) => TC().cancel(id) as { ok: boolean; note: string }], ['HOME', (id: number) => act(`home:cancel:${id}`)]] as const) it(`an order of it taken back in ${how} stays taken back, and the last one ends it`, () => {
+    for (const plan of ['sea', 'sky']) {
+      start('USA');
+      // (With money for all of it, so that every unit is ordered at the press.)
+      const rich = JSON.parse(text()) as { nations: Record<string, { pp: number }> };
+      rich.nations.USA.pp = 60_000;
+      TC().load(JSON.stringify(rich)); TC().r2Ship(WITH);
+      expect(act(`force:build:${plan}`).ok, plan).toBe(true);
+      const list = orders('USA'), rest = game().wishes!.USA.filter((w) => w.order === undefined).length, name = game().forces![0].name.toLowerCase();
+      expect(list.length, plan).toBeGreaterThan(1);
+      const notes = list.map((b) => { const r = back(b.id); expect(r.ok, b.name).toBe(true); return r.note; });
+      expect(notes[0]).toMatch(new RegExp(`^The order is taken back and the money returned\\. Your staff no longer works toward an? [a-z ]+\\. The rest of your ${name} still comes\\.$`));
+      const g = game();
+      expect(g.nations.USA.queue, plan).toEqual([]);
+      expect(g.wishes?.USA?.length ?? 0, plan).toBe(rest);
+      if (!rest) { expect(notes[notes.length - 1]).toMatch(new RegExp(` Your staff no longer works toward your ${name}\\.$`)); expect(g.forces).toBeUndefined(); expect(board().underWay).toEqual([]); }
+      for (let m = 0; m < 3; m++) for (const a of month()) if (!rest) expect(a.unit, a.title).toBeUndefined();
+      const h = game();
+      if (!rest) expect(h.nations.USA.queue, plan).toEqual([]);
+      expect(h.headlines.some((x) => /given up your/.test(x.text)), plan).toBe(false);
+    }
+  }, 120_000);
+
+  it('a shipyard taken back is taken back for every ship that needs it', () => {
+    start('SWE');
+    act('force:build:sea');
+    expect(orders('SWE')).toHaveLength(1);
+    expect((TC().cancel(orders('SWE')[0].id) as { note: string }).note).toBe('The order is taken back and the money returned. Your staff no longer works toward your battle squadron.');
+    expect([game().wishes, game().forces]).toEqual([undefined, undefined]);
+    month();
+    expect(orders('SWE')).toEqual([]);
+  }, 60_000);
+
+  it('the last unit still to come taken back, the force is over: it is neither given up nor complete, and another can be begun', () => {
+    start('GRE');
+    expect(act('force:build:hold').ok).toBe(true);
+    // (One of its units is here, and one is ordered this month; the others are taken off the list.)
+    const g = game(), list = g.wishes!.GRE.filter((w) => w.force !== undefined);
+    month();
+    const h = JSON.parse(text()) as { turn: number; wishes: Record<string, Wish[]>; nations: Record<string, { queue: Build[]; pp: number }> };
+    expect(list.length).toBeGreaterThan(1);
+    const [first, last] = [h.wishes.GRE.find((w) => w.came !== undefined)!, h.wishes.GRE.find((w) => w.came === undefined && w.key.startsWith('corps:'))!];
+    h.wishes.GRE = [first, last];
+    if (last.order === undefined) {
+      h.nations.GRE.queue.push({ id: 9001, what: 'corps', kind: 'inf', divs: 1, name: 'XX Corps', region: first.city!, ordered: h.turn, eta: h.turn + 1, cost: 1 } as Build);
+      Object.assign(last, { order: 9001, placed: h.turn });
+    }
+    TC().load(JSON.stringify(h)); TC().r2Ship(WITH);
+    expect((TC().cancel(last.order!) as { note: string }).note).toMatch(/ The rest of your defense force is already here\.$/);
+    expect(game().forces).toBeUndefined();
+    expect(force('hold').can).toBe(true);
+    for (const a of month()) expect(a.title).not.toMatch(/DEFENSE FORCE/);
+    expect(game().headlines.some((x) => /given up your/.test(x.text))).toBe(false);
+  }, 60_000);
+
+  it('with MAKE IT HAPPEN switched off and on again nothing is left of it', () => {
+    start('USA');
+    act('force:build:sea');
+    expect(act('wishrule:off').ok).toBe(true);
+    expect('forces' in game()).toBe(false);
+    act('wishrule:on');
+    expect([game().forces, board().underWay]).toEqual([undefined, []]);
+    expect(force('sea').on).toBe(false);
+    month();
+    expect(game().headlines.some((x) => /given up your/.test(x.text))).toBe(false);
   }, 60_000);
 
   it('a save halfway keeps it to the byte; with the rule taken off its units go on one by one', () => {

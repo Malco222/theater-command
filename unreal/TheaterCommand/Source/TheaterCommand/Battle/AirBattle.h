@@ -38,6 +38,7 @@ namespace AirShow { struct Fx; struct Shape; struct Group; struct PlaneOut; stru
 namespace AirSheen { struct Sheen; struct OwnFinish; struct FillTune; } // (Battle/AirSheen.h: the rows flyB17Sheen, flyMustangMetal, flySkyFill)
 namespace AirHull { struct FLaying; struct FSooting; struct FTearing; struct FLook; struct FPack; } // (Battle/AirHull.h: the rows flyB17New and flyTornOff)
 namespace AirSky { struct DeckShade; } // (Battle/AirSky.h)
+namespace AirShore { struct Box; } // (Battle/AirShore.h)
 namespace DeepSound { struct Choice; struct Blaze; struct Fire; } // (Battle/DeepSound.h: the row "deepsound")
 namespace AirHullOwn { struct Dirt; } // (Battle/AirHullOwn.h: how worn one of her raid is)
 class USceneComponent;
@@ -169,6 +170,9 @@ public:
 	void Orbit(const FVector2D& DeltaPixels);
 	/** The wheel: nearer or farther. */
 	void Zoom(float Steps);
+	/** His hand has moved the mouse, or pressed one of its buttons or a key: the row "flyRoam" gives him his own camera back
+	 * and waits (AirBattleRoam.cpp). Nothing else reads it. */
+	void HandMoved();
 	/** A nation's flag of the period as the table paints it (the release 1 card's own), for the ends of the tug-of-war
 	 * bar; null with no table in the world or no tag. */
 	UTexture2D* FlagPicture(const FString& Tag);
@@ -1860,6 +1864,13 @@ private:
 	UMaterialInstanceDynamic* TownInkOf(UTexture2D* Picture);
 	/** The points of it that changed, sent with their smaller copies. */
 	void TownSend(const int Box[4]);
+	/** (AIR-SCENE.md item 216, AirBattleHarbour.cpp) Whether the raid is on a harbour on the board's own coast: the stage's
+	 * water, and round it the board's painted country, cut along the shore. */
+	bool OnHarbour() const;
+	/** That country's plain land, and the shore round the bay, dry at the top and wet at the foot (LayGround). */
+	void LayHarbour(const FColor& Plain, const FColor& Dry, const FColor& Wet);
+	/** A picture's sheet of it, High metres up: the land inside Whole and outside Hole, in squares of about Cell metres. */
+	void CutToCoast(const AirShore::Box& Whole, const AirShore::Box* Hole, double Cell, double High, TArray<FVector>& Points, TArray<int32>& Triangles, TArray<FVector2D>& Uv) const;
 	/** ScarLand's crater on it. */
 	void TownScar(double X, double Y, double Kilograms);
 	/** (Release 2, the row "flyGrandTrails", AirBattleVapour.cpp) The high bombers' trails: the row read as the battle opens,
@@ -1908,6 +1919,25 @@ private:
 	void CrashFilmRead();
 	void CrashLook(double Real, bool bRunning);
 	const char* CrashFilmTag() const;
+	/** (Release 2, the row "flyRoam", AirBattleRoam.cpp) The camera goes about the battle while his hands are off: the row
+	 * read as the battle opens; watched each frame after the others (bRunning: the clock ran in it) and laid by BombEyeAim. */
+	void RoamRead();
+	void RoamLook(double Real, bool bRunning);
+	/** (Release 2, the row "flyLastShot", AirBattleLast.cpp) The battle over, those who are left fly on home and the camera has one
+	 * last shot of them: the row read as the battle opens; the battle time to draw this frame at (the one it was given until the
+	 * battle is over); and the shot watched, each frame after the others, laid by BombEyeAim. */
+	void LastRead();
+	double LastFlown(double Real, double Till);
+	void LastLook(double Real);
+	/** (Of the same row) The smoke behind one that burned through a hurried stretch, laid as she flew it, before this move of its
+	 * trail (Key; in Kit; burning so since Lit). */
+	void SmokeWhole(FBattleEffects& Kit, int32 Key, double Now, double Lit, const FVector& At, const FVector& Velocity);
+	/** (Release 2, the row "flyTipVapor", AirBattleTips.cpp) Vapor off the wingtips of an aircraft that pulls hard: the row read as the
+	 * battle opens, after the trails' (TrailsRead: it is laid in their mesh); each frame, how each aircraft flies as drawn; and where
+	 * the wings of a shape end, in its own frame (false for a shape not made). */
+	void TipsRead();
+	void TipsFly();
+	bool WingTipsOf(const FString& Shape, FVector& Port, FVector& Starboard) const;
 	/** (Release 2, the row "flyHoldFight", AirBattleHold.cpp) What the strategy camera holds when nothing is chosen, or of
 	 * the squadron followed: the row read as the battle opens; each frame of the strategy camera, where to look (the show's
 	 * metres), the span of what is held, and how far off to stand at the player's own zoom. False: AimEye's own pick, as it

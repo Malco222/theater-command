@@ -47,6 +47,8 @@ namespace AirWakes
 		void Advance(double Now);
 		/** How fast she goes (metres a second; 0 for a ship that is none of the fleet's). */
 		double SpeedOf(int Key) const;
+		/** How far she has come (metres; as far as she keeps count, so only what it grows by means anything). */
+		double CameOf(int Key) const;
 		bool Empty() const { return Ships.empty(); }
 		/** The ships of the fleet that lie at At, as Battle/SeaFoam lays them. */
 		void Lay(const std::vector<Berth>& At, FleetWake::Scene& Out) const;

@@ -14,15 +14,19 @@
 // - each escort group's rendezvous: on time, late, or missed;
 // - each group's leaders, at its first fight: the luck the battle always drew, now told when it is well off even.
 //
+// And the height the bombs fall from, which is no draw but the player's order: from higher they fall wider.
+//
 // Each is mean one over the days that place sees (air-day.json), so the raid card stays the average day and the
 // forces still decide: a strong escorted raid still usually beats a weak defence. What a day draws moves what each
 // group can do in the battle (its kit, sim.ts arm) and when it comes into the fight, never what was sent.
 
 import data from '../../../data/battle/air-day.json';
 import { coverOf, type AirCloud } from './sky';
+import { namesInOne } from './squadrons';
+import type { Band } from './book';
 
 interface Row { how: string; p: number; kit: number; hold?: [number, number] }
-interface DayBook { cloud: { find: number; aim: number; findRange: [number, number]; aimRange: [number, number] }; control: Row[]; meet: Row[]; lead: number }
+interface DayBook { cloud: { find: number; aim: number; findRange: [number, number]; aimRange: [number, number] }; control: Row[]; meet: Row[]; lead: number; height: { aim: [number, number, number] } }
 export const DAY: DayBook = data as unknown as DayBook;
 
 const clamp = (v: number, [a, b]: [number, number]): number => Math.max(a, Math.min(b, v));
@@ -100,12 +104,12 @@ export function cloudWords(place: string, month: number, d: DayCloud, raid: bool
   const then = d.eighths === 8 && d.find >= 1.1 ? '.'
     : d.find >= 1.1
       ? raid
-        ? thick ? ': there are gaps enough for the defence to find the bombers, and for the bomb aimers to see their aiming point.' : ': the defence will find the bombers easily, and the bomb aimers will see their aiming point.'
-        : thick ? ': there are gaps enough for the fighters to find each other.' : ': the fighters will find each other easily.'
+        ? thick ? ': gaps enough to find the bombers, and for the bombers to see the target.' : ': the bombers are easily found, and so is the target.'
+        : thick ? ': gaps enough for the fighters to find each other.' : ': the fighters will find each other easily.'
       : d.find <= 0.9
         ? raid
-          ? thin ? ': enough of it to hide bombers from some of the fighters, and the target from some of the bomb aimers.' : ': the controllers will struggle to bring their fighters onto the bombers, and the bomb aimers to see the target.'
-          : thin ? ': enough of it for fighters to lose each other.' : ': the fighters will struggle to find each other.'
+          ? thin ? ': enough to hide some of the bombers, and the target from some of them.' : ': fighters will struggle to find the bombers, and the bombers to see the target.'
+          : thin ? ': enough for fighters to lose each other.' : ': the fighters will struggle to find each other.'
         : '.';
   return `${sky} over ${place}${usual}${then}`;
 }
@@ -143,32 +147,62 @@ export function leadWords(bomber: boolean, luck: number): string {
 }
 
 /**
- * The after card's account of the day (at most four lines): the cloud, the controllers, the escort's rendezvous and the
- * leaders, each only where it moved something.
+ * A defending fighter group that its controller placed well and whose leaders had a day of their own, in one breath:
+ * told as two lines one under the other they read as two reports that deny each other ("comes in on the raid in
+ * strength", "goes in piecemeal today").
  */
-export function dayLines(o: { place: string; month: number; cloud: DayCloud | null; raid: boolean; control: [string, string][]; meet: [string, string][]; well: string[]; ragged: string[]; adj: string }): string[] {
+export const placedAndLed = (luck: number): string => (luck > 1
+  ? '{N}, well placed by [its|their] controller and well led, [comes|come] in hard and together.'
+  : '{N} [is|are] well placed by [its|their] controller but [goes|go] in piecemeal: [its|their] leader cannot hold [it|them] together.');
+
+/** How many squadrons a line of the after card names; more of them, and it counts them. */
+const NAMED = 3;
+
+/**
+ * The after card's account of the day (at most four lines): the cloud, the controllers, the escort's rendezvous and the
+ * leaders, each only where it moved something. A raid by night is told as the night it was.
+ */
+export function dayLines(o: { place: string; month: number; cloud: DayCloud | null; raid: boolean; control: [string, string][]; meet: [string, string][]; well: string[]; ragged: string[]; adj: string; night?: boolean; bombed?: { n: number; from: Band }[] }): string[] {
   const out: string[] = [];
-  const list = (xs: string[]): string => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+  // (Two groups of one name, a carrier wing's say, are told once.)
+  const list = (names: string[]): string => namesInOne([...new Set(names)]);
   if (o.cloud) {
-    const c = o.cloud, when = MONTHS[((o.month % 12) + 12) % 12];
+    const c = o.cloud, day = o.night ? 'night' : 'day', when = MONTHS[((o.month % 12) + 12) % 12];
     const sky = c.eighths === 0 ? 'a clear sky' : c.eighths === 8 ? 'ten-tenths cloud' : `${c.eighths}/8 cloud`;
     const pct = (x: number): string => `${Math.round(x * 100)}%`;
     if (c.find >= 1.1 || c.find <= 0.9 || (o.raid && (c.aim >= 1.1 || c.aim <= 0.9))) {
-      out.push(`The day: ${sky} over ${o.place} (usually ${Math.round(c.usual * 8)}/8 in ${when}). The fighters found each other at ${pct(c.find)} of a usual day${o.raid ? `, and the bombs fell at ${pct(c.aim)} of a usual day's aim` : ''}.`);
-    } else out.push(`The day: ${sky} over ${o.place}, about usual for ${when}.`);
+      out.push(`The ${day}: ${sky} over ${o.place} (usually ${Math.round(c.usual * 8)}/8 in ${when}). The fighters found each other at ${pct(c.find)} of a usual ${day}${o.raid ? `, and the bombs fell at ${pct(c.aim)} of a usual ${day}'s aim` : ''}.`);
+    } else out.push(`The ${day}: ${sky} over ${o.place}, about usual for ${when}.`);
   }
+  // Where most of them bombed from, if not from the usual height.
+  const n = (b: Band): number => (o.bombed ?? []).reduce((s, x) => s + (x.from === b ? x.n : 0), 0), all = n(0) + n(1) + n(2);
+  const wide = 2 * n(2) > all ? 'From high up, the bombs fell wider.' : 2 * n(0) > all ? 'From low down, the bombs fell closer together.' : '';
+  if (wide) { if (out.length) out[0] += ` ${wide}`; else out.push(wide); }
+  // (In a great raid a dozen squadrons had a day of their own, and their names filled the card: five long lines over the
+  // Ruhr. A line with more than three of them counts them: "brought 3 squadrons in well and held 2 back too long".)
+  const teller = (all: string[]): ((xs: string[]) => string) => {
+    if (new Set(all).size <= NAMED) return list;
+    let first = true;
+    return (xs) => {
+      const n = `${xs.length === 1 ? 'one' : xs.length}${!first ? '' : xs.length === 1 ? ' squadron' : ' squadrons'}`;
+      first = false;
+      return n;
+    };
+  };
   const how = (k: string): string[] => o.control.filter(([, h]) => h === k).map(([n]) => n);
+  const ctl = teller([...how('well'), ...how('late'), ...how('astray')]);
   const parts = [
-    how('well').length ? `brought ${list(how('well'))} in well` : '',
-    how('late').length ? `held ${list(how('late'))} back too long` : '',
-    how('astray').length ? `sent ${list(how('astray'))} after a feint` : '',
+    how('well').length ? `brought ${ctl(how('well'))} in well` : '',
+    how('late').length ? `held ${ctl(how('late'))} back too long` : '',
+    how('astray').length ? `sent ${ctl(how('astray'))} after a feint` : '',
   ].filter(Boolean);
-  if (parts.length) out.push(`The ${o.adj} controllers ${list(parts)}.`);
+  if (parts.length) out.push(`The ${o.adj} controllers ${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0]}.`);
   const late = o.meet.filter(([, h]) => h === 'late').map(([n]) => n), missed = o.meet.filter(([, h]) => h === 'missed').map(([n]) => n);
-  const m = late.length && missed.length ? `${list(late)} came late to the rendezvous and ${list(missed)} missed it`
-    : late.length ? `${list(late)} came late to the rendezvous` : missed.length ? `${list(missed)} missed the rendezvous` : '';
+  const esc = teller([...late, ...missed]);
+  const m = [late.length ? `${esc(late)} came late to the rendezvous` : '', missed.length ? `${esc(missed)} missed ${late.length ? 'it' : 'the rendezvous'}` : ''].filter(Boolean).join(' and ');
   if (m) out.push(`The escort: ${m}.`);
-  const l = [o.well.length ? `well led: ${list(o.well)}` : '', o.ragged.length ? `ragged: ${list(o.ragged)}` : ''].filter(Boolean);
-  if (l.length) out.push(`On the day, ${l.join('; ')}.`);
+  const led = teller([...o.well, ...o.ragged]);
+  const l = [o.well.length ? `well led: ${led(o.well)}` : '', o.ragged.length ? `ragged: ${led(o.ragged)}` : ''].filter(Boolean);
+  if (l.length) out.push(`On the ${o.night ? 'night' : 'day'}, ${l.join('; ')}.`);
   return out.slice(0, 4);
 }

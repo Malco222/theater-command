@@ -110,6 +110,15 @@ namespace FleetWake
 			Index.clear();
 		}
 	};
+	/** The sea where it closes over a ship going down (the row "sinkfoam"; Battle/SeaClosing works it out): a net of points round
+	 * her, Down rows along (WayX, WayY) from the corner (X, Y) by Over columns to the right of that way, Cell metres apart. At each
+	 * how much new foam lies there and how much old (0 to 1), and how high the water heaves over the sea (metres). */
+	struct Closing
+	{
+		double X = 0.0, Y = 0.0, WayX = 0.0, WayY = 1.0, Cell = 1.0;
+		int Down = 0, Over = 0;
+		std::vector<float> Fresh, Old, Up;
+	};
 	struct Scene
 	{
 		double Now = 0.0;
@@ -117,6 +126,7 @@ namespace FleetWake
 		std::vector<Track> Tracks;
 		std::vector<Patch> Patches;
 		std::vector<Scar> Scars;
+		std::vector<Closing> Closings;
 		OilNet Oil;
 	};
 
@@ -241,6 +251,7 @@ namespace FleetWake
 		void LayTrack(const Track& Of, Strip& Into);
 		void LayPatch(const Patch& Of, Strip& Into);
 		void LayScar(const Scar& Of, double Now, Strip& Into);
+		void LayClosing(const Closing& Of, Strip& Into);
 		void LayOil(const OilNet& Of, Strip& Into);
 	};
 

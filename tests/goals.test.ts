@@ -54,9 +54,9 @@ describe('judging a war', () => {
     expect(war.headlines.some((h) => h.kind === 'goal')).toBe(false);
   });
 
-  it('gives history\'s Germany its short campaign: Warsaw, Oslo and Paris by the end of 1940', () => {
+  it('gives history\'s Germany its short campaign: Warsaw and Paris, long before the end of 1941', () => {
     const g = structuredClone(war);
-    expect(goalChecks(g, 'GER', GOALS.GER.short!).map((c) => c.done)).toEqual([true, true, true, true]);
+    expect(goalChecks(g, 'GER', GOALS.GER.short!).map((c) => c.done)).toEqual([true, true, true]);
     const decided = judgeGoals(g, 'GER');
     expect(decided.map((d) => [d.key, d.won])).toEqual([['short', true]]);
     expect(goalState(g, 'short')).toBe('won');

@@ -29,6 +29,7 @@ import { ROADS, preparing, roadsWeighed } from './roads';
 import { PACIFIC } from './pacific';
 import { patronOfClient, tiedPair } from './far';
 import { meetingOn } from './pledges';
+import { nameBook, nameOn } from './goodname';
 import { The, at, monthName, odds1, readingOf, soonest, warsRead, worthTo, type Weighed } from './meeting';
 
 const M = data, W = data.war;
@@ -186,7 +187,7 @@ export function askedWar(g: Game, nat: string, x: PledgeTerm, out: Weighed, runn
   if (need > 0.1) out.gets.push({ t: 'It is next if you fall', v: need * W.next, say: 'If you fall, I am next.' });
   // (The part of its army that would have to go: what it meets there, as its staff counts it, against what it has.)
   const goes = Math.min(1, (1 - held) / Math.max(0.2, k));
-  out.gives.push({ t: 'A new war', v: W.blood, say: 'A new war will cost me dear.' });
+  out.gives.push({ t: 'A new war', v: W.blood, say: 'A new war will cost me many men.' });
   out.gives.push({ t: goes >= 0.75 ? 'Nearly all of its army must go' : goes >= 0.4 ? 'Half of its army must go' : 'A part of its army must go', v: W.share * goes, say: goes >= 0.4 ? 'It would take most of the army I have free.' : 'It would take a good part of my army.' });
   if (!line.length) out.gives.push({ t: 'Its people are at peace', v: W.peace, say: 'My people are at peace, and glad of it.' });
   if (held > 0.05 && intruder) out.gives.push({ t: `Two wars at once: it fights ${The(g, intruder)} already`, v: W.second + held * W.busy, say: `I have ${The(g, intruder)} on my hands already.` });
@@ -200,5 +201,7 @@ export function goesToWar(g: Game, v: Pledge): boolean {
   for (const e of foes) declareWar(g, v.by, e);
   const now = foes.filter((e) => atWar(g, v.by, e));
   if (now.length) launch(g, v.by, now, W.push);
+  // (Your word follows you, ownroad.ts: it went to war because he asked, and remembers it if he then makes his own peace.)
+  if (nameOn(g)) for (const e of now) (nameBook(g).brought ??= {})[`${v.by}:${e}`] = g.turn;
   return now.length > 0;
 }

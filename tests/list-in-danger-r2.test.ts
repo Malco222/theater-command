@@ -45,7 +45,7 @@ function reserve(g: Game, divs: number): void {
   g.flags[`mp:${g.human}`] = divs;
   expect(menLeft(g, g.human!)).toBe(divs);
 }
-const OFFER = /^(GROUND YOU COULD TAKE|THE ROAD TO|ONLY A TOWN GUARD|NO ARMY BARS|ENEMY GROUND|NEXT AIM)|WORTH BUILDING IN$|DESIGN TEAMS?|TRADING HOUSE/;
+const OFFER = /^(GROUND YOU COULD TAKE|THE ROAD TO|ONLY A TOWN GUARD|NO ARMY BARS|ENEMY GROUND|NEXT AIM)|WORTH BUILDING IN$|RESEARCH TEAMS?|TRADING HOUSE/;
 
 describe('what only offers him something waits while the house burns', () => {
   it('the Soviet Union in December 1941, with four alarms: the generals, the siege and the damaged towns first', () => {
@@ -58,7 +58,7 @@ describe('what only offers him something waits while the house burns', () => {
     expect(names()).toEqual(['2 GENERALS AWAIT A COMMAND', 'YOU BESIEGE VIIPURI', '22 CORPS WAIT IN THE REAR', '2 TOWNS DAMAGED', 'GROUND YOU COULD TAKE THIS MONTH']);
     expect(view().todo.slice(3).every((r) => r.tone === undefined)).toBe(true);
     // (The sixth round of the same day: one row speaks for the attacks worth making and for the open road to Kuopio.)
-    expect(row(/^GROUND YOU COULD TAKE/)!.tip).toMatch(/70% or better at Viipuri, Uman and Tikhvin\. Nothing holds Kuopio, .* A press opens MOVE THE ARMY/);
+    expect(row(/^GROUND YOU COULD TAKE/)!.tip).toMatch(/70% or better at Viipuri, Uman and Tikhvin\. Nothing holds Kuopio, .* Click to open MOVE THE ARMY/);
     // With the reserves on their way the list is what it was.
     reservesUp();
     expect(names()).toEqual(['2 GENERALS AWAIT A COMMAND', 'YOU BESIEGE VIIPURI', '2 TOWNS DAMAGED', 'NEXT AIM: FREE THE SOVIET UNION', 'GROUND YOU COULD TAKE THIS MONTH']);
@@ -81,7 +81,7 @@ describe('what only offers him something waits while the house burns', () => {
     open('feel3-uk-nov1940');
     const calm = names();
     expect(view().alarms).toHaveLength(0);
-    expect(calm).toEqual(['CAIRO IS THREATENED', 'NEXT AIM: CLEAR NORTH AFRICA', '2 DESIGN TEAMS ARE IDLE', '4 TOWNS DAMAGED', '6 TOWNS ARE WORTH BUILDING IN']);
+    expect(calm).toEqual(['CAIRO IS THREATENED', 'NEXT AIM: CLEAR NORTH AFRICA', '2 RESEARCH TEAMS ARE IDLE', '4 TOWNS DAMAGED', '6 TOWNS ARE WORTH BUILDING IN']);
     // A British corps in the middle of Germany that lays down its arms this month: the list has a red row.
     open('feel3-uk-nov1940', (g) => {
       const r = g.regions.find((x) => x.ctrl === 'GER' && x.owner === 'GER' && !x.cap && !x.port && !x.seas.length && x.nb.length > 1 && x.nb.every((j) => g.regions[j].ctrl === 'GER'))!;
@@ -151,7 +151,7 @@ describe('a full treasury and no men', () => {
     expect(said!.tone).toBeUndefined();
     if (said!.t === 'NO MEN LEFT FOR A NEW CORPS') {
       expect(said!.k).toBe('page:men');
-      expect(said!.tip).toMatch(/^The treasury holds 6,000,000, but money buys no men and the reserve is spent\. .+ Aircraft, ships, works and town buildings take none\. A press opens THE RESERVE OF MEN\.$/);
+      expect(said!.tip).toMatch(/^The treasury holds 6,000,000, but money buys no men and the reserve is spent\. .+ Aircraft, ships, works and town buildings take none\.(?: Money can still turn infantry into tanks, which takes no men: \d+ corps could begin this month, from [\d,]+ \(MOVE THE ARMY\)\.)? Click to open THE RESERVE OF MEN\.$/);
     } else expect(said!.tip).toContain('the reserve has no men left for a new corps (THE RESERVE OF MEN)');
   }, 120000);
 

@@ -23,11 +23,13 @@ namespace LandOpening
 		/** His unit, the enemy it should attack, and his other unit that is on that enemy (-1 none). */
 		int Unit = -1, Target = -1, By = -1;
 		Why Because = Why::Near;
+		/** What his own pointer would say of it (the rules' last word in the note): "IN YOUR FAVOR", "ABOUT EVEN". */
+		std::string Odds;
 	};
 
 	/** The rules' note, "3 181.2 196.2 12 7 5 flank even", read; false where it says nothing ("") or is not one. */
 	bool Parse(const std::string& Note, Read& Out);
-	/** SEND THE 4TH ARMORED AT THE 102ND PANZER: the units by their short names. */
+	/** ATTACK THE 102ND PANZER WITH YOUR 4TH ARMORED: the units by their short names, the enemy's as Recording::CallOf has it. */
 	std::string Order(const std::string& Unit, const std::string& Target);
 	/** One sentence, why. By is the short name of his other unit on that enemy. */
 	std::string Reason(const Read& R, const std::string& By);

@@ -39,7 +39,7 @@ end-month		does
 # ---- November 1942: Palawan lies open ----
 # 007: Esc. First in the chief's list, in red: A LANDING CAN SAIL FOR PALAWAN. Held over that row, its tip reads
 # "Japanese troops at Kuantan can land on Palawan. Nothing bars the way as things stand. Close the crossing with a
-# fleet, hold the sky over the shore, or strengthen its garrison, and it leaves this list. A press goes to Palawan."
+# fleet, hold the sky over the shore, or strengthen its garrison, and it leaves this list. Click to go to Palawan."
 close
 # 008: that row pressed: the map goes to Palawan, in the Philippines
 press	A LANDING CAN SAIL FOR PALAWAN

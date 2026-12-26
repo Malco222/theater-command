@@ -245,6 +245,8 @@ namespace AirDesk
 		EngagedOnce.clear();
 		Ahead.clear();
 		Raid.Begin(Board, MyIndex);
+		Against.Begin(Board, 1 - MyIndex, true);
+		ShownNow = 0.0;
 	}
 
 	void Desk::Take(const AirFeed::Frame& View)
@@ -261,6 +263,7 @@ namespace AirDesk
 	void Desk::Reach(double ShownT)
 	{
 		size_t K = 0;
+		ShownNow = ShownT;
 		while (K < Ahead.size() && Ahead[K].Head.T <= ShownT + 1e-6) Read(Ahead[K++]);
 		if (K) Ahead.erase(Ahead.begin(), Ahead.begin() + static_cast<std::ptrdiff_t>(K));
 	}
@@ -378,7 +381,11 @@ namespace AirDesk
 			const std::string News = Turned.Read(HeadNow.Ratio, HeadNow.Worth, HeadNow.LostAtt + HeadNow.LostDef, MyIndex);
 			Heard.Say("swing", News, MyIndex, -1, Turned.Way() > 0);
 		}
-		if (bRaidClock) Raid.Read(View);
+		if (bRaidClock)
+		{
+			Raid.Read(View);
+			if (MyIndex == 1) Against.Read(View);
+		}
 		if (Sky.Dark.bGiven && !bLightsNear)
 		{
 			bLightsNear = !View.Head.Night.Fallen.empty();
@@ -471,7 +478,7 @@ namespace AirDesk
 		// a raid cuts 4% of an army's organisation at most)
 		if (OnTroops())
 		{
-			Out.Chance += std::string(" \xC2\xB7 ") + (ColumnTheirs() ? "their" : "your") + " column's organisation cut by " + Tenths(MarksCutNow) + " so far";
+			Out.Chance += std::string(" \xC2\xB7 ") + (ColumnTheirs() ? "their" : "your") + " column's organization cut by " + Tenths(MarksCutNow) + " so far";
 		}
 		// The tug-of-war bar (it took the place of the strength fill and its start mark: the UI director, 14:47Z).
 		KnotShown = KnotEase(KnotShown, KnotOf(H, MyIndex, Winner()), Real);
@@ -483,35 +490,40 @@ namespace AirDesk
 		Out.MyBar = Mine.At;
 		Out.TheirBar = Theirs.At;
 		Out.ClockTag = ClockTag;
-		Out.Clock = Elapsed(H.T);
-		if (bRaidClock) Out.RunLine = Raid.Line();
+		// (told in real seconds at x1 and running between two views, SetSecond; unset, battle seconds, one a view)
+		const double Since = SecondS == 1.0 || H.bOver ? 0.0 : std::clamp(ShownNow - H.T, 0.0, 1.0);
+		Out.Clock = Elapsed((H.T + Since) * SecondS);
+		if (bRaidClock) Out.RunLine = Raid.Line(SecondS, Since);
+		if (bRaidClock && MyIndex == 1 && !H.bOver) Out.TheirLine = Against.TheirLine(SecondS, Since);
 		Out.bOver = H.bOver;
 
 		// The aim slip (b397): what the raid is for, how it stands, the aircraft lost.
 		const int Lost = MyIndex == 0 ? H.LostAtt : H.LostDef, TheirLost = MyIndex == 0 ? H.LostDef : H.LostAtt;
-		const std::string Place = Sky.PlaceName.empty() ? std::string("the target") : Sky.PlaceName;
+		const std::string Place = Sky.PlaceName.empty() ? std::string("the target") : Sky.PlaceSaid();
 		if (Sky.PlaceKind == "harbour")
 		{
 			Out.AimTarget = (Sky.FleetName.empty() ? std::string("The fleet") : "The " + Sky.FleetName) + " at " + Place;
 		}
 		else if (Sky.PlaceKind == "fleet")
 		{
-			Out.AimTarget = Sky.FleetName.empty() ? "The fleet off " + Place : "The " + Sky.FleetName;
+			// ("Force H", as the service said it, and never "The Force H")
+			Out.AimTarget = Sky.FleetName.empty() ? "The fleet off " + Place : Sky.FleetName.rfind("Force ", 0) == 0 ? Sky.FleetName : "The " + Sky.FleetName;
 		}
 		else if (Sky.PlaceKind == "sky" || Sky.PlaceKind == "superiority")
 		{
-			Out.AimTarget = "The sky over " + Place;
+			Out.AimTarget = (Sky.bFieldsAlone ? "The airfields of " : "The sky over ") + Place;
 		}
 		else if (OnTroops())
 		{
 			// (release 2: "The British I Corps on the march near Hampshire")
 			std::string Named = ColumnName();
 			if (!Named.empty()) Named[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(Named[0])));
-			Out.AimTarget = Named + PostureWords(Sky.Marks.Posture) + (Sky.PlaceName.empty() ? std::string() : " near " + Sky.PlaceName);
+			Out.AimTarget = Named + PostureWords(Sky.Marks.Posture) + (Sky.PlaceName.empty() ? std::string() : " near " + Sky.PlaceSaid());
 		}
 		else
 		{
-			Out.AimTarget = Place;
+			Out.AimTarget = Place; // ("The Ruhr", "Bremen")
+			if (!Out.AimTarget.empty()) Out.AimTarget[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(Out.AimTarget[0])));
 		}
 		if (OnTroops())
 		{
@@ -532,7 +544,7 @@ namespace AirDesk
 			Out.AimState = Done.empty() ? std::string(bTheirs ? "No hits on the column yet" : "No hits on your column yet")
 				: std::string(bTheirs ? "On the column so far: " : "On your column so far: ") + Done;
 		}
-		else if (Sky.PlaceKind == "sky" || Sky.PlaceKind == "superiority")
+		else if ((Sky.PlaceKind == "sky" || Sky.PlaceKind == "superiority") && !Sky.bFieldsAlone)
 		{
 			const int Up = MyIndex == 0 ? H.UpAtt : H.UpDef, TheirUp = MyIndex == 0 ? H.UpDef : H.UpAtt;
 			Out.AimState = "Fighters in the air: yours " + std::to_string(Up) + ", " + Out.TheirSide + " " + std::to_string(TheirUp);
@@ -617,7 +629,7 @@ namespace AirDesk
 	Card Desk::CardOf(const AirFeed::After& After, const AirFeed::Frame* Opening) const
 	{
 		Card C;
-		const bool bSky = Sky.PlaceKind == "sky" || Sky.PlaceKind == "superiority";
+		const bool bSky = (Sky.PlaceKind == "sky" || Sky.PlaceKind == "superiority") && !Sky.bFieldsAlone;
 		C.Kicker = std::string(bSky ? "BATTLE RESULT" : "RAID RESULT") + (Sky.Date.empty() ? std::string() : " \xC2\xB7 " + Sky.Date);
 		C.Title = Sky.Title;
 		C.Level = Upper(After.Level);
@@ -778,7 +790,7 @@ namespace AirDesk
 
 	std::string Desk::TroopsTitle() const
 	{
-		return "The raid on " + ColumnName() + (Sky.PlaceName.empty() ? std::string() : " near " + Sky.PlaceName);
+		return "The raid on " + ColumnName() + (Sky.PlaceName.empty() ? std::string() : " near " + Sky.PlaceSaid());
 	}
 
 	std::string Desk::Band(const std::vector<int>& Ids, int InBand) const
@@ -799,7 +811,7 @@ namespace AirDesk
 
 	std::string Desk::StaffQuestion() const
 	{
-		const bool bSky = Sky.PlaceKind == "sky" || Sky.PlaceKind == "superiority";
+		const bool bSky = (Sky.PlaceKind == "sky" || Sky.PlaceKind == "superiority") && !Sky.bFieldsAlone;
 		// (release 2, the scramble offer: read for the defender, the raid is the enemy's to hand over, the fight his, and
 		// the chance the staff give him his own, not the raider's)
 		const bool bDefending = DefendRead();
@@ -1875,8 +1887,9 @@ namespace AirDesk
 	// ---------------------------------------------------------------------------------------------------------------
 	// The raid's countdown (release 2, row flyRaidClock).
 
-	void RaidClock::Begin(const AirFeed::Sky& Board, int MyIndex)
+	void RaidClock::Begin(const AirFeed::Sky& Board, int MyIndex, bool bSeen)
 	{
+		bSeenOnly = bSeen;
 		TargetX = Board.TargetX;
 		TargetY = Board.TargetY;
 		TargetR = Board.TargetR > 0.0 ? Board.TargetR : 6000.0;
@@ -1939,6 +1952,7 @@ namespace AirDesk
 			B.Speed = G.Speed;
 			B.Run = G.Run;
 			B.bTorpedo = G.Strike == "torpedo";
+			B.SeenT = T;
 			B.bAlive = G.Figures > 0 && G.Doing != AirShow::Act::Down;
 			// (on its way and inside the ring after this step's move, as the rules add dt to u.run, or standing at its
 			// lane's end beside the ring, a stream's edge box; turned for home without bombing, it is out of the raid's
@@ -1992,7 +2006,7 @@ namespace AirDesk
 				}
 				continue;
 			}
-			if (!B.bAlive || B.bOut) continue;
+			if (!B.bAlive || B.bOut || (bSeenOnly && B.SeenT < T)) continue;
 			const double Left = ToDrop(B);
 			if (Left < Soonest) { Soonest = Left; First = &B; }
 		}
@@ -2038,9 +2052,9 @@ namespace AirDesk
 		}
 	}
 
-	std::string RaidClock::Line() const
+	std::string RaidClock::Line(double Second, double Since) const
 	{
-		const int S = static_cast<int>(std::ceil(std::max(0.0, LeftS) - 1e-9));
+		const int S = static_cast<int>(std::ceil(std::max(0.0, LeftS - Since) * Second - 1e-9));
 		char Clock[32];
 		std::snprintf(Clock, sizeof Clock, "%d:%02d", S / 60, S % 60);
 		switch (What)
@@ -2052,6 +2066,20 @@ namespace AirDesk
 		case Part::BombsAway: return bTorpedoes ? "TORPEDOES AWAY" : "BOMBS AWAY";
 		case Part::Leaving: return std::string("LEAVING THE TARGET AREA IN ") + Clock;
 		case Part::Clear: return "CLEAR OF THE TARGET AREA";
+		default: return std::string();
+		}
+	}
+
+	std::string RaidClock::TheirLine(double Second, double Since) const
+	{
+		const int S = static_cast<int>(std::ceil(std::max(0.0, LeftS - Since) * Second - 1e-9));
+		char Clock[32];
+		std::snprintf(Clock, sizeof Clock, "%d:%02d", S / 60, S % 60);
+		switch (What)
+		{
+		case Part::ToTarget: return std::string(bNext ? "THE NEXT BOMBERS ARRIVE IN " : "BOMBERS ARRIVE IN ") + Clock;
+		case Part::OnRun: return std::string(bTorpedoes ? "TORPEDOES IN THE WATER IN " : "BOMBS FALL IN ") + Clock;
+		case Part::BombsAway: return bTorpedoes ? "TORPEDOES IN THE WATER" : "THE BOMBS ARE FALLING";
 		default: return std::string();
 		}
 	}
@@ -2278,8 +2306,8 @@ namespace AirDesk
 		if (bRide && Out.What == Part::Fall)
 		{
 			const bool bFalls = Bursts.empty() && LastAir - FallFrom > 0.8 && FirstLands > 3.2 && FirstLands < 1e8;
-			const bool bBurns = BurnFrom >= 0.0 && LastAir - LastBurst > 1.2;
-			Want = bFalls ? FallAirS * FarFall : bBurns ? BurnAirS : 0.0;
+			const bool bBurns = BurnFrom >= 0.0 && LastAir - (bEnough ? BurnFrom : LastBurst) > 1.2;
+			Want = bFalls ? FallAirS * FarFall : bBurns ? (bEnough ? LateAirS : BurnAirS) : 0.0;
 		}
 		const double To = Want > 0.0 && AirS > 1e-6 ? std::clamp(Want / AirS, 1.0, 3.0 * (Bursts.empty() ? FarFall : 1.0)) : 1.0;
 		// (eased as the ear and the eye take a change of pace, by its ratio)
@@ -2488,8 +2516,11 @@ namespace AirDesk
 			if (E.Kind != AirShow::FxKind::BombHit || !bFallEye || std::hypot(E.At.X - Struck.X, E.At.Y - Struck.Y) > BurstNearM) continue;
 			Bursts.push_back(E.At);
 			LastBurst = Air;
+			if (FirstBurst < 0.0) FirstBurst = Air;
 			++BurstsSeen;
 		}
+		// (a stream that bombs one by one: enough of its bursts seen)
+		bEnough = bEnough || (Falling > 0 && FirstBurst >= 0.0 && Air - FirstBurst > BurstMostS);
 		// (the fires that burn where it looks)
 		AirShow::Vec Fires;
 		double Wide = 0.0;
@@ -2502,10 +2533,11 @@ namespace AirDesk
 			for (const AirShow::Vec& F : Alight)
 				if (std::hypot(F.X - Struck.X, F.Y - Struck.Y) < BurnNearM) Wide = std::max(Wide, std::hypot(F.X - Fires.X, F.Y - Fires.Y));
 		}
-		if (Falling == 0 && LastBurst >= 0.0 && Near >= 2 && BurnFrom < 0.0) BurnFrom = Air;
-		if (Falling > 0 && BurnFrom >= 0.0 && Air - BurnFrom < 0.5) BurnFrom = -1.0;
+		if ((Falling == 0 || bEnough) && LastBurst >= 0.0 && Near >= 2 && BurnFrom < 0.0) BurnFrom = Air;
+		if (Falling > 0 && !bEnough && BurnFrom >= 0.0 && Air - BurnFrom < 0.5) BurnFrom = -1.0;
 		const double Hold = BurnFrom >= 0.0 ? BurnHoldS : FallHoldS;
 		const bool bDone = (Falling == 0 && LastBurst >= 0.0 && Air - LastBurst > Hold) || Air - FallFrom > FallMostS
+			|| (bEnough && Air - (BurnFrom >= 0.0 ? BurnFrom : FirstBurst + BurstMostS) > Hold)
 			|| (Falling == 0 && Bursts.empty() && Air - FallFrom > 5.0) || !bFallEye;
 		if (bDone)
 		{
@@ -2537,9 +2569,10 @@ namespace AirDesk
 		{
 			AirShow::Vec Eye = DrawnTo(Air - OffFrom);
 			// 3. and slowly round the fires, once they are all down
-			if (Air - OffFrom >= OffFor && Falling == 0 && LastBurst >= 0.0)
+			const double Settled = bEnough ? BurnFrom : Falling == 0 ? LastBurst : -1.0;
+			if (Air - OffFrom >= OffFor && Settled >= 0.0)
 			{
-				Turned += BurnTurn * Rad * Dt * Smooth((Air - LastBurst) / 3.0);
+				Turned += BurnTurn * Rad * Dt * Smooth((Air - Settled) / 3.0);
 				const AirShow::Vec From = End - Struck;
 				const double C = std::cos(Turned), S = std::sin(Turned);
 				Eye = Struck + AirShow::Vec(From.X * C - From.Y * S, From.X * S + From.Y * C, From.Z);
@@ -2819,6 +2852,8 @@ namespace AirDesk
 		// facing: toward the target), no more aircraft than they are; or, the view holding none of the defence (the
 		// raider's), from the board's waiting start nearest the target, toward the target, a whole squadron. Never with one
 		// of the defence's fighters seen in the air.
+		// (Over the open sea there is no such shot: the field is a far shore's, and no land is drawn there.)
+		if (Board.StageKey == "sea") return false;
 		double FieldX = 0.0, FieldY = 0.0;
 		int Count = 0;
 		if (Waits && !bDefenceUp)

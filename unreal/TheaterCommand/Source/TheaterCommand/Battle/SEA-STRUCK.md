@@ -5,11 +5,13 @@ Release 2, 24 and 25 December 2026. Every row here stays only if it passes the M
 | Row | Word | State | Whose word |
 |---|---|---|---|
 | `seastruck` hits, smoking holes, a ship burning end to end | `-TheaterSeaStruck=1` | ON for Saturday 26 December | the owner's card of 25 December, "Add them Saturday" (ship explosions and smoke, in air and sea battles) |
-| `seamagazine` a ship whose ammunition blows up breaks in two | `-TheaterSeaMagazine=1` | ON for Saturday; a switch of its own because that card did not name it | shown to the owner by name; a no turns it off |
+| `seamagazine` a ship whose ammunition blows up breaks in two | `-TheaterSeaMagazine=1` | ON for Saturday; a switch of its own because that card did not name it | shown to the owner by name: "yes to both" (26 December 00:35Z) |
 | `searock` ships rock when hit | `-TheaterSeaRock=1` | ON for Saturday | "if a boat gets hit shouldnt it rock a bit or a lot?" |
 | `seawreckage` wreckage flies off them | `-TheaterSeaWreckage=1` | ON for Saturday | "i also think debris should come off", then "The debris doesn't look good" of its first film |
 | `seaguns` (sea), `flyShipGuns` (air): machine guns up close | `-TheaterSeaGuns=1`, `-TheaterAirShipGuns` | ON for Saturday 26 December, once the owner has seen it beside today's; a no turns it off | "how about the machine gun fire from the ships" |
-| `seagunsturn` (sea), `flyShipGunsTurn` (air): those guns turn and follow the planes | `-TheaterSeaGunsTurn=1`, `-TheaterAirShipGunsTurn` | OFF until the owner has picked it; meant for the update after Saturday 26 December's | the same words |
+| `seagunsturn` (sea), `flyShipGunsTurn` (air): those guns turn and follow the planes | `-TheaterSeaGunsTurn=1`, `-TheaterAirShipGunsTurn` | ON for the update after Saturday 26 December's | the same words, then "yes to both" on its card (26 December 00:35Z) |
+| `seasideguns` (sea), `flyShipSideGuns` (air): the bigger guns along her sides turn and fire too | `-TheaterSeaSideGuns=1`, `-TheaterAirShipSideGuns` | ON for the update after Saturday 26 December's | "make sure all cannons can move around and shoot in a realistic range of motion" (26 December 00:35Z) |
+| `seagunsout` (sea), `flyShipGunsOut` (air): a gun that is hit stays silent | the rule `seagunsrule` in the ticket (`gunsOut`); `-TheaterAirShipGunsOut` | ON for the update after Saturday 26 December's | "if a gun is hit it is then out of commission and cant keep shooting" (26 December 00:35Z) |
 
 It began with the owner's words on all graphics: "Make it look great", "Make this the new go forward standard on all graphicw".
 
@@ -26,6 +28,7 @@ It began with the owner's words on all graphics: "Make it look great", "Make thi
 - The glow in her smoke ends where her burning deck ends (`Bit::FilmFree`). Tied to the size of the fire alone, it made orange balls in the smoke far astern.
 
 - A hit smokes on: the hole it leaves goes on smoking, less and less, for a minute or more ("The smoke shouldn't just disappear"). The smoke gets thinner and wider as it ends; let it only get smaller and it looks as if it vanished.
+- A smoke that is thinned out (far off, or with the kit's room running out in a thick fight) comes in fewer and wider puffs, never further apart than keeps them joined (`Battle::StringOf`; checked by Tools/hull_smoke, part 5). Before 26 December they were a string of separate balls behind a ship under way.
 - That smoke comes out of real openings ("Shouldn't smoke be coming out of the windows? It's not just coming out a random side of the ship"): the portholes, doors, vents and gun ports nearest the hit, and the hole itself, on the side that was struck. The table is `Content/Data/Battle/ship-openings.json` (made from the ship models by `Tools/ship_openings`), the smoke `Content/Effects/battle-fx-hullsmoke.json`; `-TheaterSeaNoHullSmoke` leaves it out, to compare.
 - Fire, smoke and water columns grow soft where they touch a ship or the sea (`SEA_TOUCH_HLSL` in M_SeaFilm and M_SeaFire, which must be made again: `TC_REBUILD=M_SeaFilm,M_SeaFire`). Before, a flat picture was cut off along a ruled line there.
 
@@ -40,6 +43,10 @@ It began with the owner's words on all graphics: "Make it look great", "Make thi
 ## Her magazine (`seamagazine`)
 
 `Content/Effects/battle-fx-sea-magazine.json`, `AAirStage::Blast`, `Battle/ShipTorn`: a flash, a column of fire over her masts, great pieces thrown out, walls of spray along her sides (`surge.walls`), a cloud some 400 m high that stands for a minute, and a hull that breaks in two and goes down in halves, the sea boiling white only where it still breaks along each of them (`ShipTorn::Awash`). What burns inside her pours out of her longer part where its deck goes into the sea (`ShipTorn::Mouth`, `AAirStage::TornMouth`): thick filmed smoke with fire at its foot, some 100 m high, and white steam beside it, until she is under (`ASeaBattle::RunTrails`). Without that smoke, or with `-TheaterSeaNoHullSmoke`, a thin grey haze stands there. Needs `seastruck`. Off: three bursts, and she goes down whole.
+
+## Men who leave her as she goes down
+
+A sinking ship has two clocks. The show's count of her (`SeaShow`, `SinkFor`, 40 to 187 seconds) says when she is gone from the battle; the scene lays her under by an end of her own (`Battle/ShipEnd`, times her look's pace), 26 to 105 seconds. Men went over the side by the first, so in six whole battles about half of them dropped out of empty air where she had been. The scene now tells the show, right after `Stage->Sink`, when her hull is under and which end goes first (`Show::HullUnder`): the first men go as soon as she is seen to be going, the last a moment before the sea closes over her, from the end that still stands up, and her wreckage comes up when she goes. From a ship that rolls over they are gone before her deck is a wall (`ShipEnd::Stands`, some 12 of her end's seconds), or they would drop out of her bottom. A ship that burns out or settles, a boat that dives, and a show nobody tells are as before. Held by `Tools/ship_crew/crew_show_test.cpp`.
 
 ## The light guns up close (`seaguns`, `flyShipGuns`)
 
@@ -61,6 +68,25 @@ Until 25 December the light guns stood as their models' maker had set them, and 
   - When it stops firing it goes on following the plane it is told of (`GunLay`). With none for 12 seconds it swings home to how it was built, at 0.35 of its pace. A gun that leaves the 20 is swung home the same way before it joins the hull again (32 drawn as pieces at most).
 - Looks only: the gunnery's dice, its hits and every recorded battle are the same with it on or off.
 - Test: `Tools/ship_gun_mounts/run.sh`.
+
+### Every other gun turns and fires (`seasideguns`, `flyShipSideGuns`)
+
+A battleship's or a cruiser's second battery (22 ships, 178 mountings, 90 to 203 mm) stood as the models' makers had set it and never fired; the heavy rounds at aircraft flashed at places on her deck where no gun need be. The main turrets have always trained within their real stops (`Battle/ShipTurrets.h`).
+
+- `gunmounts.py` measures them as it does the light guns (the list `second` in the same files). A gun in a casemate sweeps 100 degrees, one in an open turret 150 to 280, and none points through her own upper works. A gun whose maker laid its barrels in the shield of the next one swings out through it with its barrels lifted (`FreeFromRest`).
+- `Battle/ShipSideGuns.h` (plain C++) is what they fire at: the nearest enemy ship on their own side within 9 or 12 km, a destroyer before a big ship, while her main guns are in the fight. A round leaves only when the barrels are within three degrees of her: every 4 seconds for a 5-inch gun, 8.5 for a 6-inch, 17 for an 8-inch. They train at 4 to 20 degrees a second.
+- **They only miss.** What the battle tells of hits is her main battery's; their shells fall round the ship they are fired at (`Show::SideRound`), in room of their own, so none of the big guns' columns goes without for one of them. Their dice are their own: the battle goes the same with the eye near a ship or far from her.
+- At aircraft: a heavy round (`FxKind::ShipGun`) leaves the gun that can be laid on the plane (`AAirStage::HeavyRound`), and none where none of hers can. A gun that has a plane leaves the ships be for 7 seconds. A destroyer's main guns are her heavy anti-aircraft guns: while she fires at no ship her turrets train on the aircraft and lift after them (`MainAimOf`, `TrainOnPlanes`).
+- The 14 nearest the eye within 1,500 m turn, on ships in their nearest form; at most 16 are out as pieces of their own, two small drawings each.
+- One round's flash and smoke: `muzzle.naval_side` and `naval_side_big` in `Content/Effects/battle-fx-sea-broadside.json`, thinner and sooner gone than a salvo's. A side of 14 firing for two minutes covers the picture twice over from 100 m, a tenth of it from 400. Heard at most every 0.9 seconds: the owner on the fleet's guns, "to many in a row sounds unrealistic".
+- Tests: `Tools/ship_gun_mounts/run.sh` (`side_guns_test.cpp`: every gun of every ship), `Tools/sea_show` (`sea_guns_test.cpp`: the battle is the same), `Tools/sea_broadside` (the flash and what it costs).
+
+### A gun that is hit is out (`seagunsout`, `flyShipGunsOut`)
+
+- **Main turrets are the rules'.** With `gunsOut` in the ticket (`src/battle/sea/sim.ts`, `knockOut`) a heavy hit may put a turret out for good; `sea:turret` tells it, only turrets that work and bear fire, and a ship's fire falls by as much. Neither side gains by it (`tests/sea-guns-r2.test.ts`). The show lands a shell on that very turret (`Show::TurretsFor`, `FxKind::GunOut`), and it stands knocked aside, its barrels down on their stops or stuck in the air, one in three run back, and burns and smokes for one to four minutes.
+- **Light guns and side guns are the picture's.** One within reach of a burst on deck (`Battle/ShipGunReach.h`: 3 to 9 m by the size of it) is out: its stream or its rounds stop, and it lies where it was thrown (`ShipGunMounts::PutOut`). What the ships' fire does to the aircraft stays the battle's own.
+- `AAirStage::IsGunOut(Id, "turret.A" | "aa.7" | "sec.P1")` says so to whoever asks (the film camera, the crews).
+- In the air battles a bomb that strikes a turret puts it out the same way.
 
 It needs the filmed fires (row `seafire`) and nothing new is made for it: no material, no picture. Without the filmed fires the word is refused with a line in the log. With the row off, everything is as before; the kit's test holds the old sums.
 

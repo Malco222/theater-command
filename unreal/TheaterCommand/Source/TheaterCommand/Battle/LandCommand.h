@@ -250,6 +250,16 @@ namespace LandCommand
 		/** The number's units that still take orders, in hand (bAdd: added to those in hand). False, and his hand as it
 		 * was, where nothing is tied to it or all of its units are gone. */
 		bool Take(int Num, bool bAdd);
+		/** What the key 0 took in hand: how many, his guns and support teams among them or not, and how many of those stayed out. */
+		struct Whole
+		{
+			int Count = 0, Left = 0;
+			bool bGuns = false;
+		};
+		/** Every unit of his that takes orders, in hand at one press: first those that fight up front (the guns and support
+		 * teams stand where they are of use, and a march order for all would drag them along); where just those are in hand
+		 * already, or he has none, the guns and teams as well. */
+		Whole TakeAll();
 		/** The number a block is tied to, 0 none. */
 		int GroupOf(int Block) const;
 		/** The middle of the number's units still on the field (for the view to glide to); false where none. */

@@ -252,7 +252,7 @@ describe('industry', () => {
   });
 
   it('the player\'s America is told once in the month of each step, and at war the climb starts from where the table stood', () => {
-    const told = (x: Game): number => x.headlines.filter((h) => /industry turns more of its work to arms: \d+ in 100/.test(h.text)).length;
+    const told = (x: Game): number => x.headlines.filter((h) => /industry turns more of its work to arms: \d+%/.test(h.text)).length;
     const g = fresh(true, seated);
     while (g.turn < 5) month(g, 0, false);
     expect(told(g)).toBe(0);

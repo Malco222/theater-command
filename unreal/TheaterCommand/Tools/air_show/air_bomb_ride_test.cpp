@@ -99,7 +99,7 @@ namespace
 		std::printf("the scene's side\n");
 		const size_t Tick = Battle.find("void AAirBattle::Tick(float DeltaSeconds)");
 		const auto After = [&](const char* What, size_t From) { return Battle.find(What, From); };
-		const size_t Step = After("S.Clock.Step(Real", Tick), Fast = After("S.BombEye.Quicken(S.Clock.AirPace(), Real)", Tick), Cut = After("S.Cut.Step(Clocked", Tick), Show = After("S.Show.Advance(S.BattleT)", Tick);
+		const size_t Step = After("S.Clock.Step(Real", Tick), Fast = After("S.BombEye.Quicken(S.Clock.AirPace(), Real)", Tick), Cut = After("S.Cut.Step(Clocked", Tick), Show = After("S.Show.Advance(LastFlown(Real, S.BattleT))", Tick);
 		Check(Tick != std::string::npos && Step < Fast && Fast < Cut && Cut < Show && Show != std::string::npos, "the clock quickened after its own step and before the cuts and the show", "");
 		const size_t Told = After("S.BombEye.Burning(", Tick), Watch = After("S.BombEye.Watch(S.Show", Tick);
 		Check(Told < Watch && Watch != std::string::npos, "the fires told before the watch", "");

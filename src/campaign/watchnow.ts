@@ -25,7 +25,6 @@ import { allied, assess, atWar, corpsBase, fights, friendlyUnits, hostileUnits, 
 import { KIND } from './types';
 import { townHeld } from './siege';
 import { fitCount } from './islands';
-import { skyReach } from './air';
 import { harbourName } from './towns';
 import { bookedAhead } from './stations';
 import { farOn } from './world';
@@ -101,7 +100,7 @@ function waveFor(g: Game, att: string, q: Region, cs: Corps[], r: Region, odds: 
 }
 
 /** Whether a force of that staff in that harbour could sail for that shore as things stand, and with how many corps: the staff's own tests, in the order that costs least. 0 where it could not. */
-function sails(g: Game, att: string, q: Region, all: Corps[], r: Region, reach: ReturnType<typeof skyReach>, bound: Map<number, number>): number {
+function sails(g: Game, att: string, q: Region, all: Corps[], r: Region, bound: Map<number, number>): number {
   const D = descentAsks();
   const cs = bound.size ? all.filter((c) => { const f = bound.get(c.id); return f === undefined || f === r.id; }) : all;
   if (!D || !cs.length || r.seas.length === 0 || !atWar(g, att, r.ctrl) || lineShut(g, att, r) || friendlyUnits(g, r, att).length > 0) return 0;
@@ -109,7 +108,7 @@ function sails(g: Game, att: string, q: Region, all: Corps[], r: Region, reach: 
   // his while it fights him alone, navy.ts whyNotLand. The long check of 25 December 2026: with both rules on, the watch
   // called six American shores open in the month Japan landed on Attu, the one shore it had come for.)
   if (rivalShut(g, att, r)) return 0;
-  const look = lookAcross(g, att, q, r, reach);
+  const look = lookAcross(g, att, q, r, null);
   if (!look || look.barred || look.account.risk > D.risk || (heedsCard(r) && !seaHold(g, att, look.path, r).open)) return 0;
   return waveFor(g, att, q, cs, r, D.odds)?.length ?? 0;
 }
@@ -145,13 +144,13 @@ export function openShores(g: Game, d: string): WatchOpen[] {
       }
     }
     if (!near.size) continue;
-    const reach = skyReach(g, att), bound = keptFor(g, att, S);
+    const bound = keptFor(g, att, S);
     for (const r of shores) {
       const from = near.get(r.id);
       if (!from) continue;
       from.sort((a, b) => a.far - b.far || a.q.id - b.q.id);
       for (const { q } of from.slice(0, TRUEWATCH.quays)) {
-        const k = sails(g, att, q, forces.get(q.id)!, r, reach, bound);
+        const k = sails(g, att, q, forces.get(q.id)!, r, bound);
         if (!k) continue;
         out.push({ by: att, quay: q, shore: r, corps: k, free: Math.min(forces.get(q.id)!.length, n.sealift) });
         seen.add(r.id);
@@ -264,12 +263,12 @@ export interface WatchStill { by: string; quay: Region; shore: Region; corps: nu
 /** The shores kept as his month opened that a landing can sail for as the map now stands: a shore he has covered since (a fleet on the crossing, fighters over it, a garrison that would throw the force back) leaves it at once. Empty with the switch off, and for anybody but the player. */
 export function stillOpen(g: Game, nat: string): WatchStill[] {
   if (!trueWatchOn(g) || nat !== g.human) return [];
-  const asked = new Map<string, { forces: Map<number, Corps[]>; sky: ReturnType<typeof skyReach>; bound: Map<number, number> } | null>(), out: WatchStill[] = [];
+  const asked = new Map<string, { forces: Map<number, Corps[]>; bound: Map<number, number> } | null>(), out: WatchStill[] = [];
   for (const x of kept(g)) {
     if (x.shore.ctrl !== nat || !g.nations[x.by]?.alive || !atWar(g, x.by, nat)) continue;
     let a = asked.get(x.by);
-    if (a === undefined) { const S = hopShores(g, x.by); asked.set(x.by, (a = S ? { forces: freeForces(g, x.by), sky: skyReach(g, x.by), bound: keptFor(g, x.by, S) } : null)); }
-    const cs = a?.forces.get(x.quay.id), corps = a && cs ? sails(g, x.by, x.quay, cs, x.shore, a.sky, a.bound) : 0;
+    if (a === undefined) { const S = hopShores(g, x.by); asked.set(x.by, (a = S ? { forces: freeForces(g, x.by), bound: keptFor(g, x.by, S) } : null)); }
+    const cs = a?.forces.get(x.quay.id), corps = a && cs ? sails(g, x.by, x.quay, cs, x.shore, a.bound) : 0;
     if (corps > 0) out.push({ ...x, corps, old: !isNews(g, x.shore) });
   }
   return out;
@@ -278,7 +277,7 @@ export function stillOpen(g: Game, nat: string): WatchStill[] {
 /**
  * The chief's red row while a landing can sail for a shore the player holds (release 2, truewatch.ts), for as long as
  * that is news to him (countTold): the shores that have lain open for longer are the standing row's (standsRow), and
- * its tip counts them. A press goes to the first shore, the worthiest. Null with none, and with the switch off.
+ * its tip counts them. Click to go to the first shore, the worthiest. Null with none, and with the switch off.
  */
 export function watchRow(g: Game, nat: string, still = stillOpen(g, nat)): { k: string; t: string; tip: string; tone: number } | null {
   const news = still.filter((x) => !x.old), olds = still.length - news.length;

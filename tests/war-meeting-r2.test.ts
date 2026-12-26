@@ -6,11 +6,12 @@
 // player has one, weighs its promise again every month, and the book keeps who stood by his word, the player too.
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
-import { beforeAll, describe, expect, it } from 'vitest';
-import { createGame, atWar, placeName } from '../src/campaign/game';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { allied, createGame, atWar, placeName } from '../src/campaign/game';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
 import { fieldCtrl } from '../src/campaign/siege';
+import * as Trade from '../src/campaign/trade';
 import { beginHuman, endHuman, humanUp, stepAI } from '../src/campaign/turn';
 import * as M from '../src/campaign/meeting';
 import * as T from '../src/campaign/meetingtable';
@@ -18,7 +19,7 @@ import { attacksOwed, openPledges, pledgesDue, troopsOwed } from '../src/campaig
 import { quietRowMark, quietRowSigns } from '../src/campaign/quiet';
 import type { Corps, Game, Pledge, PledgeTerm } from '../src/campaign/types';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
-import { brokenWords, tableAct, tableRow, type TableButton, type TableView } from '../unreal/TheaterCommand/Rules/war-table';
+import { brokenWords, tableAct, tableRow, tableView, type TableButton, type TableView } from '../unreal/TheaterCommand/Rules/war-table';
 
 const up = (g: Game): void => { for (let k = 0; !humanUp(g) && k < 80; k++) stepAI(g); beginHuman(g); };
 const month = (g: Game): void => { endHuman(g); up(g); };
@@ -196,6 +197,48 @@ describe('War meetings: a promise and what comes of it', () => {
     M.judge(g);
     expect(B.pledges.find((x) => x.id === 90)!.end).toBe('kept');
   });
+  it('goods no road or sea lane can carry are nobody\'s broken word: the promise falls away, and what was promised for it', () => {
+    // (The pretend wars of 26 December 2026: America gave China its word on money a month, Japan stood across every way to
+    // it, and the second month it counted as America's broken word, one of two that turned China cool.)
+    const g = war(true, true), B = M.council(g), news = (): string[] => g.headlines.slice(-3).map((h) => h.text);
+    g.nations.UK.pp = 100;
+    // (Every way from Britain to Canada shut, as an enemy across the sea lanes shuts it: the trade's own route everywhere else.)
+    const real = Trade.tradeRoute, shut = { on: true };
+    const spy = vi.spyOn(Trade, 'tradeRoute').mockImplementation((h, a, b, ctx) => (shut.on && a === 'UK' && b === 'CAN' ? { way: 'none', seas: [], lost: 0, keeps: 0 } : real(h, a, b, ctx)));
+    const base = { by: 'UK', to: 'CAN', kind: 'goods' as const, good: 'pp' as const, amt: 5, months: 3, sent: 0, made: g.turn, first: g.turn, last: g.turn + 4 };
+    const its = { by: 'CAN', to: 'UK', kind: 'strike' as const, made: g.turn, first: g.turn + 5, last: g.turn + 6, enemy: 'GER' };
+    B.pledges.push({ id: 90, deal: 80, ...base }, { id: 92, deal: 80, ...its }, { id: 93, deal: 81, ...base }, { id: 94, deal: 81, ...its }, { id: 95, deal: 82, ...base, to: 'FRA' });
+    const of = (id: number): Pledge => B.pledges.find((x) => x.id === id)!;
+    M.judge(g);
+    expect(of(90)).toMatchObject({ sent: 0, shut: 1 });
+    expect(of(90).late).toBeUndefined();
+    expect(of(95).sent).toBe(1);
+    expect(g.headlines.map((h) => h.text)).toContain('Nothing went to Canada this month: no road or sea lane is open. If the way is still shut next month, your promise falls away.');
+    // (A way that opens again: the month it was shut is not held against him.)
+    const half = clone(g);
+    shut.on = false;
+    M.judge(half);
+    expect(half.council!.pledges.find((x) => x.id === 90)).toMatchObject({ sent: 1 });
+    expect(half.council!.pledges.find((x) => x.id === 90)!.shut).toBeUndefined();
+    shut.on = true;
+    // Shut a second month: it falls away, and so does Canada's half of each bargain. Nobody's word is broken.
+    M.judge(g);
+    expect([90, 92, 93, 94].map((id) => of(id).end)).toEqual(['off', 'off', 'off', 'off']);
+    expect(news()).toContain('The money you promised Canada cannot reach it: for a second month no road or sea lane is open. Your promise falls away, and nobody is blamed.');
+    expect(news()).toContain('Your promise to Canada fell away, and what it promised you in return falls away with it.');
+    expect(g.headlines.filter((h) => h.head === 'Your deal with Canada is off')).toHaveLength(1);
+    expect([M.mineTo(g, 'CAN'), M.wordOf(g, 'CAN')]).toEqual([[0, 0], [0, 0]]);
+    expect(of(95).end).toBeUndefined();
+    spy.mockRestore();
+    // (A treasury that does not have it is his own doing, as it was: the second month breaks his word.)
+    g.nations.UK.pp = 0;
+    M.judge(g);
+    expect(of(95)).toMatchObject({ late: 1 });
+    expect(g.headlines.at(-1)!.text).toBe('Nothing went to France this month: the treasury did not have it. Miss it twice and your word is broken.');
+    M.judge(g);
+    expect(of(95).end).toBe('broken');
+    expect(M.mineTo(g, 'FRA')).toEqual([0, 1]);
+  });
   it('troops promised stand at the place in time', () => {
     const g = war(true, true), at = M.placesFor(g, 'FRA', 'hold')[0], x: PledgeTerm = { kind: 'hold', at, n: 1, by: g.turn + 1 };
     expect(M.shake(g, 'FRA', [x], [])).not.toBeNull();
@@ -291,6 +334,117 @@ describe('War meetings: allies write too', () => {
     B.letters = [{ id: 73, nat: 'FRA', turn: g.turn, until: g.turn + 1, asks: [{ kind: 'goods', good: 'pp', amt: 5, months: 3 }], gives: [], due: 1 }];
     expect(M.answerLetter(g, 73, false)).toMatch(/broken word/);
     expect(M.mineTo(g, 'FRA')).toEqual([0, 1]);
+  });
+  it('a favor he owes is called in for the best he can do as it runs out, and is said to rest where it never was', () => {
+    const g = war(true, true), B = M.council(g), due = () => B.letters?.find((l) => l.due);
+    g.nations.UK.pp = 100;
+    // France has nothing to ask of Britain that is worth a letter; the least it would settle for is money.
+    expect(M.wantsOfYou(g, 'FRA')).toEqual([]);
+    expect(M.wantsOfYou(g, 'FRA', true)[0]).toEqual({ kind: 'goods', good: 'pp', amt: 5, months: 3 });
+    const owes = (left: number): void => { B.pledges = [{ id: 71, by: 'UK', to: 'FRA', kind: 'favor', deal: 72, made: g.turn - 12 + left, first: g.turn - 12 + left, last: g.turn + left }]; B.letters = []; };
+    // Nine months to go: it has found no use for the favor, and waits.
+    owes(9);
+    M.judge(g);
+    expect(due()).toBeUndefined();
+    expect(B.pledges[0].end).toBeUndefined();
+    // Three to go: it settles for the best he can do.
+    owes(3);
+    M.judge(g);
+    expect(due()).toMatchObject({ nat: 'FRA', asks: [{ kind: 'goods', good: 'pp', amt: 5, months: 3 }], gives: [], due: 1 });
+    expect(M.letterWords(g, due()!)).toBe('You owe me a favor. Send me 500 in money a month for 3 months.');
+    // One that nobody called in: the year runs out, and he is told that the matter rests. Nobody's word is broken.
+    owes(0);
+    M.judge(g);
+    expect(B.pledges[0]).toMatchObject({ kind: 'favor', end: 'off' });
+    expect(told(g, 'France lets your favor rest')).toBe(1);
+    expect(g.headlines[g.headlines.length - 1].text).toBe('France never called in the favor you owed it, and lets the matter rest. You owe it nothing.');
+    expect(M.mineTo(g, 'FRA')).toEqual([0, 0]);
+  });
+  it('a favor is called in only once the ally has done what it promised for it', () => {
+    const g = war(true, true), B = M.council(g), due = () => B.letters?.find((l) => l.due), at = M.placesFor(g, 'FRA', 'strike')[0];
+    g.nations.UK.pp = 100;
+    const owes = (its: Partial<Pledge>): void => {
+      B.pledges = [
+        { id: 90, by: 'FRA', to: 'UK', kind: 'strike', deal: 92, made: g.turn - 10, first: g.turn, last: g.turn + 1, at, enemy: 'GER', ...its },
+        { id: 91, by: 'UK', to: 'FRA', kind: 'favor', deal: 92, made: g.turn - 10, first: g.turn - 10, last: g.turn + 2 },
+      ];
+      B.letters = [];
+    };
+    // Its own attack is still to come: the favor waits, though it is in its last months.
+    owes({});
+    M.judge(g);
+    expect(due()).toBeUndefined();
+    expect(B.pledges.find((v) => v.kind === 'favor')!.end).toBeUndefined();
+    // Its attack was made: now it asks.
+    owes({ end: 'kept', ended: g.turn - 1 });
+    M.judge(g);
+    expect(due()).toMatchObject({ nat: 'FRA', due: 1 });
+    // (What it promised and kept long ago, and the book has forgotten since, is done too.)
+    owes({ end: 'kept', ended: g.turn - 1 });
+    B.pledges = B.pledges.filter((v) => v.kind === 'favor');
+    M.judge(g);
+    expect(due()).toMatchObject({ nat: 'FRA', due: 1 });
+  });
+  it('an ally asked to attack a place it is not at war over says who holds it now', () => {
+    const g = war(true, true), by = M.soonest(g, 'FRA');
+    const no = (id: number): string => M.answer(g, 'FRA', [{ kind: 'strike', at: id, enemy: fieldCtrl(g, g.regions[id]), by }]).words;
+    const held = (ok: (c: string) => boolean): number => g.regions.find((r) => !r.overseas && ok(fieldCtrl(g, r)))!.id;
+    const mine = held((c) => c === 'UK'), its = held((c) => c === 'FRA');
+    expect(no(mine)).toBe(`No. You hold ${M.at(g, mine)} yourself.`);
+    expect(no(its)).toBe(`No. I hold ${M.at(g, its)} already.`);
+    const friend = g.regions.find((r) => { const c = fieldCtrl(g, r); return c !== 'UK' && c !== 'FRA' && !!g.nations[c]?.alive && allied(g, 'FRA', c); });
+    expect(friend, 'France has an ally besides Britain').toBeDefined();
+    expect(no(friend!.id)).toBe(`No. ${M.The(g, fieldCtrl(g, friend!), true)} holds ${M.at(g, friend!.id)} now, and it is my ally.`);
+    const other = g.regions.find((r) => { const c = fieldCtrl(g, r); return !!g.nations[c]?.alive && !allied(g, 'FRA', c) && !atWar(g, 'FRA', c) && c !== 'FRA'; })!;
+    expect(no(other.id)).toBe(`No. I am not at war with whoever holds ${M.at(g, other.id)}.`);
+  });
+  it('an ally that breaks its word frees him of what he owed for it, and says so', () => {
+    const g = war(true, true), B = M.council(g), at = M.placesFor(g, 'FRA', 'strike')[0];
+    const last = (): string => [...g.headlines].reverse().find((h) => h.head === 'France broke its word to you')!.text;
+    const its: Pledge = { id: 86, by: 'FRA', to: 'UK', kind: 'strike', deal: 88, made: g.turn - 3, first: g.turn - 1, last: g.turn, at, enemy: 'GER' };
+    B.pledges = [{ ...its }, { id: 87, by: 'UK', to: 'FRA', kind: 'favor', deal: 88, made: g.turn - 3, first: g.turn - 3, last: g.turn + 9 }];
+    M.judge(g);
+    expect(B.pledges.map((v) => v.end)).toEqual(['broken', 'off']);
+    expect(last()).toMatch(/^France broke its word to you: it promised an attack on .*\. What you promised it in return falls away\.$/);
+    expect(told(g, 'Your deal with France is off')).toBe(0);
+    // (Where he owed nothing for it, nothing is said of that.)
+    B.pledges = [{ ...its }];
+    M.judge(g);
+    expect(last()).not.toMatch(/in return/);
+  });
+  it('a price of two kinds of goods is one phrase', () => {
+    const g = war(true, true), oil: PledgeTerm = { kind: 'goods', good: 'oil', amt: 2, months: 3 }, sup: PledgeTerm = { kind: 'goods', good: 'sup', amt: 8, months: 3 };
+    expect(M.priceWords(g, [oil])).toBe('you send 2 oil a month');
+    expect(M.priceWords(g, [oil, sup])).toBe('you send 2 oil and 8 supplies a month');
+    expect(M.priceWords(g, [oil, { kind: 'favor' }, sup])).toBe('you send 2 oil and 8 supplies a month, and you owe me a favor');
+    expect(M.priceWords(g, [{ kind: 'favor' }])).toBe('you owe me a favor');
+  });
+  it('what he owes for a promise that fell away by nobody\'s fault falls away with it, and the letter that calls it in', () => {
+    const g = war(true, true), B = M.council(g), at = M.placesFor(g, 'FRA', 'strike')[0];
+    const owes = (deal: number, end?: 'off' | 'kept'): void => {
+      B.pledges = [
+        { id: 80, by: 'FRA', to: 'UK', kind: 'strike', deal, made: g.turn - 2, first: g.turn - 1, last: g.turn + 2, at, enemy: 'GER', ...(end ? { end, ended: g.turn - 1 } : {}) },
+        { id: 81, by: 'UK', to: 'FRA', kind: 'favor', deal, made: g.turn - 2, first: g.turn - 2, last: g.turn + 10 },
+      ];
+      B.letters = [{ id: 82, nat: 'FRA', turn: g.turn, until: g.turn + 2, asks: [{ kind: 'goods', good: 'pp', amt: 5, months: 3 }], gives: [], due: 1 }];
+    };
+    // France's attack was called off (a friend took the place first): the favor is not owed, and nobody asks for it.
+    owes(90, 'off');
+    M.judge(g);
+    expect(B.pledges.map((v) => v.end)).toEqual(['off', 'off']);
+    expect(B.letters?.some((l) => l.id === 82) ?? false).toBe(false);
+    expect(told(g, 'Your deal with France is off')).toBe(1);
+    expect(M.mineTo(g, 'FRA')).toEqual([0, 0]);
+    // An attack France made is another matter: he owes the favor, and the letter stands.
+    owes(91, 'kept');
+    M.judge(g);
+    expect(B.pledges.find((v) => v.id === 81)!.end).toBeUndefined();
+    expect(B.letters!.some((l) => l.id === 82)).toBe(true);
+    // And so is one it has not made yet.
+    owes(92);
+    M.judge(g);
+    expect(B.pledges.find((v) => v.id === 81)!.end).toBeUndefined();
+    expect(told(g, 'Your deal with France is off')).toBe(1);
   });
 });
 
@@ -561,6 +715,13 @@ describe('War meetings: the table as the 3D game draws it', () => {
     expect(tableRow(g)).toBeNull();
   });
 
+  it('what is said at the table reads as the news does, with a country\'s article', () => {
+    // (A pretend America that gave Moscow its word read "Soviet Union counts on you.")
+    const g = war(true, true);
+    expect(tableView(g, 'You give your word. Soviet Union counts on you.').note).toBe('You give your word. The Soviet Union counts on you.');
+    expect(tableView(g, 'You turn the United States down. It bears no grudge.').note).toBe('You turn the United States down. It bears no grudge.');
+    expect(tableView(g, 'You shake hands with France.').note).toBe('You shake hands with France.');
+  });
   it('a run of quiet months stops for a letter and for a broken word, once each, and for nothing else of the table', () => {
     const g = war(true, true), B = M.council(g), name = (w: string): boolean => w === 'france', from = g.headlines.length;
     const signs = (had: ReturnType<typeof tableRow>): string[] => { const now = tableRow(g); return now ? quietRowSigns([now], had ? [quietRowMark(had)] : [], name).map((x) => `${x.key}: ${x.why}`) : []; };

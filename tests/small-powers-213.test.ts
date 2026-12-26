@@ -254,7 +254,7 @@ describe('ruling 213(d): a smaller power builds aircraft only where the record h
     const g = grand(3, 'HUN');
     g.turn = 13;
     smallAirMonth(g);
-    expect(g.headlines.filter((h) => h.text === 'Hungary now builds fighters at home: Fighter wings can be ordered on the Arsenal page.').length).toBe(1);
+    expect(g.headlines.filter((h) => h.text === 'Hungary now builds fighters at home: Fighter wings can be ordered under BUILD.').length).toBe(1);
     g.turn = 14;
     smallAirMonth(g);
     expect(g.headlines.filter((h) => /now builds/.test(h.text)).length).toBe(1);

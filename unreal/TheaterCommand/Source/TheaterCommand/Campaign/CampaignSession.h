@@ -287,7 +287,7 @@ public:
 	bool OrderInProvince(const FString& Action, int32 RegionId, FString& OutNote, TArray<FSortie>* OutSorties = nullptr);
 
 	/** Takes back an order placed this month. */
-	bool CancelOrder(int32 OrderId);
+	bool CancelOrder(int32 OrderId, FString* Said = nullptr);
 
 	/** Everything the player can order, with a province in mind (INDEX_NONE for none). */
 	FArsenal Arsenal(int32 RegionId);
@@ -525,6 +525,9 @@ public:
 	bool ScrambleDemo(FScrambleOffer& Out);
 	/** TC.scrambleLeave(Id, { rest }): his staff meets the raid; bRest (the card's tick) settles the rest of the month's raids too. OutJson: its answer as given. */
 	bool ScrambleLeave(const FString& Id, bool bRest, FString& OutJson);
+	/** The same where the month waits on it (Rules/scramble-offer.ts): the month as his staff fought it, or its next raid,
+	 * answered as SeaLeaveAside answers. InThen's first word is false where no month waited or the call failed: then TC.endMonth ends it. */
+	void ScrambleLeaveAside(const FString& Id, bool bRest, bool bAside, TFunction<void(bool, FMonthResult&&)>&& InThen);
 	/** TC.scrambleStart's arguments, ["Id"], for AAirBattle::BeginLiveCall. */
 	static FString ScrambleArgs(const FString& Id);
 	/**

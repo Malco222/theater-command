@@ -156,7 +156,7 @@ describe.skipIf(waiting)('ruling 213(d) aircraft works: the great powers are unc
 describe.skipIf(waiting)("ruling 213(d) aircraft works: the month a works opens, one line in its own player's news", () => {
   it('Canada as the player: its bombers open in November 1939 with one plain line, and nothing was said in September', () => {
     const g = grand('CAN');
-    const line = 'Canada now builds bombers at home: Bomber wings can be ordered on the Arsenal page.';
+    const line = 'Canada now builds bombers at home: Bomber wings can be ordered under BUILD.';
     expect(g.headlines.some((h) => h.text === line)).toBe(false);
     nextMonth(g);
     nextMonth(g);

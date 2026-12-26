@@ -43,6 +43,7 @@ import { PARLEY, claimShut } from './parley';
 import { vowKey } from './promised';
 import { postedByHim } from './round';
 import { yieldBand } from './yield';
+import { oddsWords, threatOdds } from './government';
 import { attackOutlook, current, openingForce, reach, verdictOf, type Outlook, type Reach } from './turn';
 import type { Corps, Game, Region } from './types';
 
@@ -54,6 +55,16 @@ export const CAPITAL_BESIEGED = 'It is your capital: the country will not long o
 export const REACH_AT = 2 / 3;
 /** What a month's fighting may add to the count besides what is named: a warning is given this far short of the line. */
 const NEAR = 0.05;
+/**
+ * (The newcomer's playtest of 26 December 2026, find B1: "Hungary can fall next month" stood red on twelve cards of
+ * twelve, first for two Slovak divisions beside five to six of his own in Budapest, and nobody ever came. The reading
+ * counted any enemy army beside the capital and weighed none.) An army beside a free capital can take it next month
+ * only where its attack card would read these odds or better, with its corps in reach brought up: in five whole wars
+ * without a player, 114 months with an enemy army beside a free capital, none fell within the month below 3.7 to 1, and
+ * a staff attacks on less than even odds nowhere (rivals.json, the floor of a front that has long stood still). A
+ * capital under siege keeps its warning whatever the odds. What the warning is then worth: more troops put it out.
+ */
+export const WEAK_ODDS = 1;
 
 const pct = (x: number): string => `${Math.round(clamp(x, 0, 1) * 100)}%`;
 
@@ -143,6 +154,8 @@ export interface Reading {
   /** The enemy army in the capital's province or beside it, and the province it stands in. */
   by: string | null;
   from: number | null;
+  /** With an enemy army beside a free capital: the best odds any of them could attack it at next month (threatOdds), and whose; else null. */
+  threat: { odds: number; by: string } | null;
   /** The same of an army that stands on the country's own home ground: the enemy within reach. */
   reachBy: string | null;
   reachFrom: number | null;
@@ -225,9 +238,12 @@ export function reading(g: Game, viewer: string | null = g.human, seen?: Uint8Ar
   // siege today may go too, and a little besides (NEAR). A country that fights on without its capital, or with most
   // of its home ground gone, can lose its whole front line in a month.
   let how: Reading['how'] = null, sure = false;
+  // (An army beside a free capital is weighed: one too weak to attack it does not take it next month. WEAK_ODDS.)
+  const threat = state === 'reach' ? threatOdds(g, viewer, seat.id) : null;
+  const weak = !!threat && threat.odds < WEAK_ODDS;
   const next = shut ? standing(g, viewer, 1) : now;
   if (shut && (now.score >= limit || next.score >= limit)) { how = 'clock'; sure = true; }
-  if (!how && (gates || road || sea?.open)) {
+  if (!how && ((gates && !weak) || road || sea?.open)) {
     const inside = g.corps.reduce((s, c) => (c.nat === viewer && !c.dead && c.reg === seat.id ? s + c.divs * c.str : s), 0);
     const army = n.armyPeak > 0 ? clamp((armySize(g, viewer) - inside) / n.armyPeak, 0, 1) : 1;
     const own = seat.owner === viewer && (away || !seat.overseas) ? worth(seat) : 0;
@@ -246,7 +262,7 @@ export function reading(g: Game, viewer: string | null = g.human, seen?: Uint8Ar
   }
   return {
     nat: viewer, region: seat.id, score: now.score, limit, near: limit > 0 ? now.score / limit : 0, parts: now,
-    seat: state, by: gates?.by ?? null, from: gates?.from ?? null, reachBy: invader?.by ?? null, reachFrom: invader?.from ?? null, lost, of, capital, home, army: armyWords(now.army),
+    seat: state, by: gates?.by ?? null, from: gates?.from ?? null, threat: threat && { odds: threat.odds, by: threat.by }, reachBy: invader?.by ?? null, reachFrom: invader?.from ?? null, lost, of, capital, home, army: armyWords(now.army),
     canFall: how !== null, how, sure, lastMonth: shut && now.score >= limit,
     within: !!invader || !!road || !!sea, twoThirds: limit > 0 && now.score >= REACH_AT * limit, open: road, sea,
   };
@@ -345,7 +361,9 @@ export function fallWarning(g: Game, viewer: string | null = g.human, told = fal
       : r.how === 'now' ? `That is more than the country will bear: as things stand ${mid} gives in when this month closes, and your campaign ends.`
       : `With a little more lost, ${mid} gives in and your campaign ends.`;
     if (r.sea?.open) return make('fall', `${name} can fall next month`, `${landingWords(g, r.sea, city)}, and ${seatHeld(r.sea)}. ${seatEnds(r.sea, city)}.`, `${r.home[0].toUpperCase()}${r.home.slice(1)} and ${r.army}.`, stop);
-    const note = r.how === 'reached' ? `Keep the enemy from ${city}, and win back home ground.` : r.how === 'now' ? 'Win back home ground this month.' : stop;
+    // (Weighed, the warning says how near the danger is and what puts it out: the player's own troops in the city.)
+    const weighed = r.how === 'taken' && r.threat ? `Bring more troops to ${city}: the enemy could attack it at ${oddsWords(r.threat.odds)}.` : '';
+    const note = r.how === 'reached' ? `Keep the enemy from ${city}, and win back home ground.` : r.how === 'now' ? 'Win back home ground this month.' : weighed || stop;
     return make('fall', `${name} can fall next month`, `${parts}. ${ends}`, note, note);
   }
 
@@ -480,7 +498,7 @@ function helpers(g: Game, nat: string): Helper[] {
 function helperName(g: Game, nat: string, h: Helper): string {
   const r = g.regions[h.region];
   if (!allied(g, nat, r.ctrl)) return `the army round ${townName(r)}`;
-  return h.corps.length === 1 ? `${h.corps[0].name} at ${r.name}` : `the army at ${r.name}`;
+  return h.corps.length === 1 ? (h.corps[0].name.includes(r.name) ? h.corps[0].name : `${h.corps[0].name} at ${r.name}`) : `the army at ${r.name}`;
 }
 
 /**

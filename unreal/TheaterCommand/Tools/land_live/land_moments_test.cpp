@@ -111,6 +111,15 @@ namespace
 			Check(Book.All().size() == 2 && Book.All()[0].T == 60.0, "a clash of several units is one moment, and the last minute stands after it");
 			Check(!Book.IsQuiet(Rec, 53.0), "a clash seven seconds ahead is not quiet");
 			Check(Book.Next(41.0) == 0 && Book.Next(60.0) == 1, "the next moment is the clash, and after it the last minute");
+			{
+				// (the army broken before it: nobody waits for the last minute of the day)
+				LandFeed::Recording Chase = Rec;
+				Chase.After = 1;
+				Chase.AfterAt = 200.0;
+				LandMoments::Book Of;
+				Of.Read(Chase);
+				Check(Of.Next(60.0) == -1, "no last minute once an army has broken");
+			}
 			Check(Book.Here(Rec, 61.0) == 0 && Book.Here(Rec, 70.0) == -1, "the clash may be gone to for six seconds");
 			Check(!Book.IsQuiet(Rec, 76.0), "one of his in a fight is not quiet");
 			Book.See(0, 60.0);
@@ -120,6 +129,7 @@ namespace
 			Tell(Rec, 90.0, "wavering", 1, 12, "German 12th Panzer is wavering.");
 			Tell(Rec, 100.0, "flanked", 0, 1, "1st Infantry is hit from the flank.");
 			View(Rec, 100.0, { Unit(1, 0, "steady", 11), Unit(2, 0), Unit(11, 1), Unit(12, 1, "wavering") });
+			Tell(Rec, 100.5, "flanked", 0, 2, "2nd Armored is hit from behind."); // (by far guns: no enemy is within a mile of it)
 			Tell(Rec, 101.0, "wavering", 0, 1, "1st Infantry is wavering.");
 			Tell(Rec, 102.0, "routing", 1, 12, "German 12th Panzer breaks and runs.");
 			View(Rec, 102.0, { Unit(1, 0, "wavering", 11), Unit(2, 0), Unit(11, 1), Unit(12, 1, "routing") });
@@ -134,7 +144,7 @@ namespace
 				if (M.What == Kind::Shaken) Shaken = static_cast<int>(K);
 				if (M.What == Kind::EnemyRuns) Runs = static_cast<int>(K);
 			}
-			Check(Sides == 1, "a unit hit from the side again twenty seconds later is no news");
+			Check(Sides == 1, "a unit hit from the side again twenty seconds later is no news, nor one that far guns hit from behind");
 			Check(Shaken >= 0 && Runs >= 0, "his unit wavering and an enemy running are moments; an enemy wavering is not");
 			Check(Book.Here(Rec, 103.0) == Shaken, "of the two his own unit in trouble comes first");
 			Check(LandMoments::Plate(Book.All()[static_cast<size_t>(Shaken)]) == "1ST INFANTRY IS WAVERING", "the plate's words in capitals, with no stop");
@@ -425,9 +435,25 @@ namespace
 	}
 }
 
+/** ALL QUIET is no word while the guns fire (the land testers, 26 December 2026). */
+void Guns()
+{
+	LandFeed::Recording Rec = Field();
+	View(Rec, 10.0, { Unit(1, 0), Unit(3, 0), Unit(11, 1), Unit(12, 1) });
+	Check(!LandMoments::Book::OnlyGuns(Rec, 10.5), "nobody fires");
+	View(Rec, 11.0, { Unit(1, 0, "steady", 11), Unit(3, 0), Unit(11, 1), Unit(12, 1) });
+	Check(!LandMoments::Book::OnlyGuns(Rec, 11.5), "the infantry alone");
+	View(Rec, 12.0, { Unit(1, 0), Unit(3, 0, "steady", 11), Unit(11, 1), Unit(12, 1) });
+	Check(!LandMoments::Book::OnlyGuns(Rec, 11.5) && LandMoments::Book::OnlyGuns(Rec, 12.5), "his artillery, from when it fires on");
+	View(Rec, 13.0, { Unit(1, 0), Unit(3, 0), Unit(11, 1), Unit(12, 1) });
+	Check(LandMoments::Book::OnlyGuns(Rec, 13.5), "between two salvos as well");
+	Check(!LandMoments::Book::OnlyGuns(Rec, 60.0), "not long after");
+}
+
 int main(int Argc, char** Argv)
 {
 	ByHand();
+	Guns();
 	Stopped();
 	Quick();
 	for (int K = 1; K < Argc; ++K)

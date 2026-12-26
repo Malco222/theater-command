@@ -12,7 +12,7 @@
 // soldier AI thread's line and test.)
 import { describe, expect, it, vi } from 'vitest';
 import { liveTicket } from '../src/battle/land/live';
-import { OWN_TEAM_ID, OWN_TEAM_SHARE, isOwnTeam, ownTeamParents, ownTeams, ownTeamsLook } from '../src/battle/land/own-teams';
+import { asMany, OWN_TEAM_ID, OWN_TEAM_SHARE, isOwnTeam, ownTeamParents, ownTeams, ownTeamsLook } from '../src/battle/land/own-teams';
 import { PIECES, ticketOf } from '../src/battle/land/pieces';
 import { LAND } from '../src/battle/land/rules';
 import { LandBattle } from '../src/battle/land/sim';
@@ -29,6 +29,21 @@ function campaign(key: string, seed = 11, me: 'att' | 'def' | null = null): Tick
 }
 
 const sum = (fs: ForceTicket[], of: (f: ForceTicket) => number): number => fs.reduce((s, f) => s + of(f), 0);
+
+describe('a team named for its weapons takes a plural verb', () => {
+  it('in the dispatches that open with its name, and nowhere else', () => {
+    const n = 'I Corps mortars', mg = 'Polish Corps Wodrig machine guns';
+    expect(asMany(`${n} springs its ambush from the woods.`, n)).toBe('I Corps mortars spring their ambush from the woods.');
+    expect(asMany(`${n} is in action.`, n)).toBe('I Corps mortars are in action.');
+    expect(asMany(`${mg} has left cover and can be seen.`, mg)).toBe('Polish Corps Wodrig machine guns have left cover and can be seen.');
+    expect(asMany(`${mg} breaks and runs.`, mg)).toBe('Polish Corps Wodrig machine guns break and run.');
+    expect(asMany(`${mg} has lost too many men and pulls back.`, mg)).toBe('Polish Corps Wodrig machine guns have lost too many men and pull back.');
+    expect(asMany(`${n} is struck in the woods: the enemy knows it is there.`, n)).toBe('I Corps mortars are struck in the woods: the enemy knows they are there.');
+    expect(asMany(`${n} opens fire from the woods. Each round it fires helps the enemy find it.`, n)).toBe('I Corps mortars open fire from the woods. Each round they fire helps the enemy find them.');
+    expect(asMany('The line to I Corps mortars is mended.', n)).toBe('The line to I Corps mortars is mended.');
+    expect(asMany('1st Infantry Division is in action.', '1st Infantry Division')).toBe('1st Infantry Division is in action.');
+  });
+});
 
 describe('every infantry force with its own machine gun and mortar teams', () => {
   it('gives each infantry force a machine-gun and a mortar battalion, and no other kind any', () => {

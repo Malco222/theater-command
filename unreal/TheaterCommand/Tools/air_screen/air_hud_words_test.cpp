@@ -56,11 +56,24 @@ int main(int Count, char** Words)
 		using AirHudWords::AimAt;
 		Same(AimAt(Over("city", "Bremen"), 0, false, "OVER THE TARGET IN 4:12").Line(), "HIT BREMEN AND BRING THE BOMBERS HOME" + Dot + "OVER THE TARGET IN 4:12", "a raid on a city");
 		Same(AimAt(Over("city", "Bremen"), 1, false, "").Line(), "STOP THE RAID ON BREMEN", "a city defended");
+		Same(AimAt(Over("city", "Bremen"), 1, false, "BOMBERS ARRIVE IN 4:12").Line(), "STOP THE RAID ON BREMEN" + Dot + "BOMBERS ARRIVE IN 4:12", "with the raiders' countdown");
 		Same(AimAt(Over("harbour", "Pearl Harbor"), 0, false, "").Line(), "HIT THE SHIPS AT PEARL HARBOR AND GET HOME", "a raid on a harbour");
 		Same(AimAt(Over("fleet", "Midway", "Mobile Force"), 0, false, "").Line(), "HIT THE MOBILE FORCE AND GET HOME", "a raid on a fleet");
+		AirFeed::Sky Ruhr = Over("city", "Ruhr");
+		Ruhr.Title = "The air battle over the Ruhr";
+		Same(AimAt(Ruhr, 0, false, "").Line(), "HIT THE RUHR AND BRING THE BOMBERS HOME", "a place whose name takes the article, as the title has it");
+		Same(AimAt(Ruhr, 1, false, "").Line(), "STOP THE RAID ON THE RUHR", "and for its defender");
+		Same(AimAt(Over("fleet", "the Tyrrhenian Sea", "Force H"), 0, false, "").Line(), "HIT FORCE H AND GET HOME", "a force has no THE");
 		Same(AimAt(Over("fleet", "Midway", "Mobile Force"), 1, false, "").Line(), "KEEP THE BOMBERS OFF THE SHIPS", "a fleet defended");
 		Same(AimAt(Over("ground", "Caen"), 1, false, "").Line(), "KEEP THE BOMBERS OFF YOUR TROOPS", "troops defended");
 		Same(AimAt(Over("superiority", "Kent"), 0, false, "").Line(), "WIN THE SKY OVER KENT", "a fight for the sky");
+		AirFeed::Sky Fields = Over("superiority", "Lorraine");
+		Fields.bFields = true;
+		Same(AimAt(Fields, 0, false, "").Line(), "WIN THE SKY OVER LORRAINE", "fighters, and bombers for the airfields");
+		Fields.bFieldsAlone = true;
+		Same(AimAt(Fields, 0, false, "").Line(), "HIT THE AIRFIELDS OF LORRAINE AND GET HOME", "bombers alone against the airfields");
+		Same(AimAt(Fields, 1, false, "").Line(), "KEEP THE BOMBERS OFF YOUR AIRFIELDS", "the airfields defended");
+		Check(AirHudWords::BarSays(Fields).find("airfields") != std::string::npos && AirHudWords::BarSays(Over("superiority", "Kent")).find("airfields") == std::string::npos, "the bar's note names the airfields where bombs fall on them");
 		Same(AimAt(Over("city", ""), 0, false, "").Line(), "HIT THE TARGET AND BRING THE BOMBERS HOME", "a place without a name");
 	}
 	// ---- How it stands ----
@@ -81,6 +94,14 @@ int main(int Count, char** Words)
 		// (a fight for the sky has no bombs to wait for)
 		At = StandingOf(Over("superiority", "Kent"), Lost(16, 1, 0.0, 0.42), 0, "German", true, 0, 0, -1);
 		Check(At.Word == "BEHIND SO FAR" && At.Way == -1, "a fight for the sky is weighed at once");
+		// (but bombers in it go for the airfields, and those bombs count: Lorraine, June 1940, 144 bombers lost for 6 fighters
+		// read BEHIND SO FAR and YOU LOST, and the card then a decisive victory)
+		AirFeed::Sky Fields = Over("superiority", "Lorraine");
+		Fields.bFields = Fields.bFieldsAlone = true;
+		At = StandingOf(Fields, Lost(76, 2, 0.0, 0.14), 0, "French", true, 0, 0, -1);
+		Same(At.Word + ": " + At.Why, "SO FAR: Aircraft lost: yours 76, French 2" + Dot + "The bombs are still to fall", "the airfields, the bombs aboard");
+		At = StandingOf(Fields, Lost(144, 6, 299.0, 2.04), 0, "French", false, 0, 0, -1);
+		Same(At.Word + ": " + At.Why, "AHEAD SO FAR: Aircraft lost: yours 144, French 6" + Dot + "Airfield damage worth 299 aircraft", "the airfields hit");
 		// (Midway: fewer enemy aircraft down than his, and ahead by the carriers alone. The ships are said)
 		At = StandingOf(Fleet, Lost(25, 6, 80.0, 2.7), 0, "Japanese", false, 4, 3, -1);
 		Same(At.Word + ": " + At.Why, "AHEAD SO FAR: Aircraft lost: yours 25, Japanese 6" + Dot + "Ships hit: 4, sunk: 3", "ahead by the ships");
@@ -105,6 +126,7 @@ int main(int Count, char** Words)
 		Check(At.Word == "YOU WON" && At.Way == 1, "the defence won");
 		Same(AirHudWords::ChanceLine(0.56, 0.274), "Your chance now: about 27% (56% at the start)", "the chance");
 		Same(AirHudWords::ChanceLine(-1.0, 0.274), "Your chance now: about 27%", "the chance without a card");
+		Same(AirHudWords::ChanceLine(0.56, 0.997, true), "Chance: almost certain", "the chance in a small window");
 		// (a figure never claims to be sure, and the start is left out where nothing has changed: the screens' tester, 26 December 2026)
 		Same(AirHudWords::ChanceLine(0.0, 0.0), "Your chance now: almost none", "no chance, then as now");
 		Same(AirHudWords::ChanceLine(0.56, 0.004), "Your chance now: almost none (56% at the start)", "a chance gone");
@@ -174,6 +196,34 @@ int main(int Count, char** Words)
 			const std::string Both = AirHudWords::LineOf(AirHudWords::Newest(Back.Lines(), 1).front(), "Dusk Flight");
 			Check(Both == "2 of your squadrons go back to the bombers.", "two in one line: " + Both);
 		}
+		{
+			// (over the Ruhr five fighter wings were late at the rendezvous within a second, four lines of three rows each)
+			AirHudWords::Feed Day;
+			const std::string Late = " is late at the rendezvous: the bombers fly on alone for now.";
+			Day.Say("air:day", "7/8 cloud over the Ruhr, more than usual for February.", -1, -1, false);
+			Day.Say("air:day", "No. 11 Group, 1st Wing" + Late, 0, 1, true);
+			Day.Say("air:day", "No. 11 Group, 2nd Wing has missed the rendezvous: the bombers go on without it.", 0, 2, true);
+			Same(AirHudWords::LineOf(Day.Lines()[1], ""), "No. 11 Group, 1st Wing" + Late, "one late in its own words");
+			Day.Say("air:day", "No. 9 Group, 1st Wing" + Late, 0, 3, true);
+			Day.Say("air:day", "The Home Fleet's carrier fighters are late at the rendezvous: the bombers fly on alone for now.", 0, 4, true);
+			Check(Day.Lines().size() == 3, "the weather, the late and the lost: three lines");
+			if (Day.Lines().size() == 3) Same(AirHudWords::LineOf(Day.Lines()[1], ""), "3 of your squadrons are late at the rendezvous: the bombers fly on alone for now.", "three late told as one");
+			Day.Say("air:engage", "No. 12 Group, 1st Wing has broken away from No. 97 Group to take on the attackers.", 0, 5, true);
+			Day.Say("air:engage", "No. 9 Group, 4th Wing has broken away from No. 95 Group to take on the attackers.", 0, 6, true);
+			Same(AirHudWords::LineOf(Day.Lines().back(), ""), "2 of your squadrons have broken away from the bombers to take on the attackers.", "two that break away");
+			Day.Say("air:hold", "The guns of Lorraine hold their fire as the French Groupement de Chasse 3 (1 of 7) goes in on Kampfgeschwader 2.", 0, 2, true);
+			Day.Say("air:hold", "The guns of Lorraine hold their fire as the French Groupement de Chasse 3 (7 of 7) goes in on Kampfgeschwader 1.", 0, 1, true);
+			Same(AirHudWords::LineOf(Day.Lines().back(), ""), "2 of your squadrons are left to the fighters while the guns below hold their fire.", "guns silent for two");
+			Check(AirHudWords::Small(Day.Lines().back().What), "small news");
+			// (a dive says of both that they are in a fight)
+			AirHudWords::Feed Dive;
+			Dive.Say("air:bounce", "The German I. Gruppe, 8. Jagddivision dives on the Home Fleet's carrier fighters from above.", 1, 7, false);
+			Dive.Say("contact", "The Home Fleet's carrier fighters are in a fight.", 0, 4, true);
+			Dive.Say("contact", "The German I. Gruppe, 8. Jagddivision is in a fight.", 1, 7, false);
+			Check(Dive.Lines().size() == 1, "a dive and no two lines more of the same fight");
+			Dive.Say("contact", "No. 9 Group, 5th Wing is in a fight.", 0, 8, true);
+			Check(Dive.Lines().size() == 2, "a fight no dive told of is told");
+		}
 		Check(Heard.Lines().size() == 4, "a kind of news is a line for each side");
 		if (Heard.Lines().size() == 4)
 		{
@@ -207,6 +257,10 @@ int main(int Count, char** Words)
 		Check(Seen.size() > 16, "the screen names its buttons: " + std::to_string(Seen.size()));
 		for (const std::string& One : Seen) Check(!AirHudWords::HintOf(One).empty(), "no sentence for " + One);
 		Check(AirHudWords::HintOf("group:3").empty(), "a card has none");
+		Check(AirHudWords::HintOf("high", true).find("bombs fall wider") != std::string::npos && AirHudWords::HintOf("low", true).find("bombs fall closer") != std::string::npos
+			&& AirHudWords::HintOf("high").find("bombs") == std::string::npos && AirHudWords::HintOf("middle", true) == AirHudWords::HintOf("middle"), "by night a height says what it does to the bombs");
+		Check(AirHudWords::HintOf("high", false, true).find("bombs fall wider") != std::string::npos && AirHudWords::HintOf("low", false, true).find("bombs fall closer") != std::string::npos
+			&& AirHudWords::HintOf("middle", false, true) == AirHudWords::HintOf("middle") && AirHudWords::HintOf("hold", false, true) == AirHudWords::HintOf("hold"), "with bombers in hand by day as well");
 		// (what an order does, the row flyOrderWords: only orders of the screen's own, short enough for the line over them, and
 		// a defender, who has no bombers of his own, is told of none)
 		for (const char* One : { "close", "ahead", "hunt", "hold", "low" })
@@ -271,6 +325,8 @@ int main(int Count, char** Words)
 		Check(Within("Groupement de Chasse 3 (4 of 10)", 14) == "GC 3 (4 of 10)", "the whole of it where there is room: " + Within("Groupement de Chasse 3 (4 of 10)", 14));
 		Check(Within("Fighting Three and Fighting Six", 30) == "Fighting Three & Fighting Six", "a name without a number has its words shortened");
 		Check(Within("Akagi fighter patrol", 9) == "Akagi ...", "and tells most at its start: " + Within("Akagi fighter patrol", 9));
+		Check(Within("Home Fleet carrier fighters", 13) == "Home Fleet" && Within("Home Fleet strike wing", 13) == "Home Fleet", "a carrier wing by its fleet: " + Within("Home Fleet carrier fighters", 13));
+		Check(Within("Home Fleet strike wing", 22) == "Home Fleet strike wing", "and in full where there is room");
 		// (the divisions of one great raid, wings of the same number among them: the air tester's Berlin, 26 December 2026)
 		{
 			std::set<std::string> Cards;

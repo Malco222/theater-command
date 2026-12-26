@@ -27,6 +27,7 @@ import { putBy, savesFor, unitWords } from '../src/campaign/staffspends';
 import { quietRowClass, quietRowSigns } from '../src/campaign/quiet';
 import { planKeeps } from '../src/campaign/townworth';
 import { LATE, manyOf, menPool, noteLate, orderLost, plan, saidName, setWish, wholeName, wishFor, wishMen, wishMoney, wishStep, wishesOf, type Aim, type Plan, type Pool, type Wish, type WishHands } from '../src/campaign/wish';
+import { surplusDue } from '../src/campaign/surplus';
 import type { BoardUnit } from '../src/campaign/raiseboard';
 import type { Build, Game } from '../src/campaign/types';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
@@ -132,7 +133,7 @@ describe('one press', () => {
     const u = unit(key);
     expect(here).toMatchObject({ unit: u.id, own: u.own });
     expect(here!.title).toMatch(/^YOUR [A-Z ]+ (IS|ARE) HERE$/);
-    expect(here!.text).toMatch(new RegExp(`You asked for (it|them) ${m} turns ago\\.$`));
+    expect(here!.text).toMatch(new RegExp(`You asked for (it|them) ${m} months? ago\\.$`));
     expect(here!.more).toMatch(/for your orders in .+\.$/);
     expect(here!.text).toMatch(/ ARE HERE$/.test(here!.title) ? / ago\.$/ : /^(It has|The first crews|The yard)/);
     // It is told once, and nothing of it is left in the war after that.
@@ -229,6 +230,11 @@ describe('what can happen on the way', () => {
     expect(works).toHaveLength(1);
     expect(act(`home:cancel:${works[0]}`).note).toMatch(/ Your staff no longer works toward a cruiser\.$/);
     expect(game().wishes).toBeUndefined();
+    // (The same by a town's panel, which has a doorway of its own, TC.cancel; and works two units wait for are taken back for both.)
+    start('SWE'); press('ship:ca'); press('ship:dd');
+    expect(TC().cancel(wishesOf(game(), 'SWE')[0].works![0])).toMatchObject({ ok: true, note: 'The order is taken back and the money returned. Your staff no longer works toward a cruiser and a destroyer flotilla.' });
+    expect(game().wishes).toBeUndefined();
+    expect(TC().cancel(9999)).toMatchObject({ ok: false, note: 'An order can only be taken back in the month it was placed.' });
   }, 120_000);
 
   it('a save halfway keeps it to the day', () => {
@@ -271,6 +277,14 @@ describe('what can happen on the way', () => {
     expect(act(`raise:order:1:-1:${unit('corps:art').key}`).ok).toBe(true);
     expect([savesFor(game()), told()]).toEqual([null, false]);
   }, 120_000);
+
+  it('tanks whose seller went to war on the day they were due are not here: they are begun again', () => {
+    const w = placed('YUG', 'corps:arm'), g = game(), b = g.nations.YUG.queue.find((q) => q.id === w.order)!;
+    b.surplus = 'ITA'; b.eta = g.turn; g.nations.ITA.atWar.push('FRA');
+    surplusDue(g, 'YUG');
+    expect(g.nations.YUG.queue.includes(b)).toBe(false);
+    expect(wishFor(g, 'YUG', 'corps:arm')!.order).toBeUndefined();
+  }, 60_000);
 
   it('an order that was due and could not be handed over begins again', () => {
     const w = placed('YUG', 'corps:arm'), g = game();
@@ -377,7 +391,7 @@ describe('after the playtest of 25 December 2026', () => {
     expect(row(/CANNOT COME/)).toBeUndefined();
   }, 60_000);
 
-  it('a month that moves is told on the card and on the list, with its reason', () => {
+  it('a month that moves is told on the card and in the month\'s news, with its reason, and not on the list where nothing he can press would help', () => {
     start('GRE');
     act('desk:build:staff');
     for (const k of ['elite:heavy', 'para']) expect(press(k).ok, k).toBe(true);
@@ -387,17 +401,17 @@ describe('after the playtest of 25 December 2026', () => {
     changed('GRE', (list) => { list[0].due -= LATE + 2; });
     expect(unit('elite:heavy').wish!.under).toMatch(/^Promised for [A-Z][a-z]+ 19\d\d, now [A-Z][a-z]+ 19\d\d: (the war is taking your men|your reserve of men is short|rifles are short|your factory is busy|your paratroopers come first|its research takes longer|the factory for it is not up yet|the money comes in more slowly)\./);
     month();
-    const one = row(/LATER$/)!;
-    expect(one.t).toBe('YOUR HEAVY TANKS COME LATER');
-    expect(one.tip).toMatch(/^Your heavy tanks were promised for [A-Z][a-z]+ 19\d\d and now come in [A-Z][a-z]+ 19\d\d: [a-z ]+\./);
-    expect(quietRowSigns([{ ...one, sort: 'wish' }], [], () => false)[0].key).toBe('list');
-    month();
+    // (The playtest of whole campaigns, 26 December 2026: the row took one of the list's five places in 101 months of 1,652.)
+    const late = (): string[] => news().filter((x) => /promised for /.test(x));
+    expect(late()).toEqual([expect.stringMatching(/^Your heavy tanks were promised for [A-Z][a-z]+ 19\d\d and now come in [A-Z][a-z]+ 19\d\d: [a-z ]+\.$/)]);
     expect(row(/LATER$/)).toBeUndefined();
+    month();
+    expect(late()).toEqual([]);
     changed('GRE', (list) => { for (const w of list) { w.due -= 2 * LATE; delete w.told; delete w.late; } });
     month();
-    const both = row(/LATER$/)!;
-    expect(both.t).toBe('2 UNITS COME LATER');
-    expect(both.tip).toMatch(/^Two units come later than promised.*: heavy tanks in [A-Z][a-z]+ 19\d\d \(promised for .+\) and paratroopers in /);
+    expect(row(/LATER$/)).toBeUndefined();
+    expect(late()).toHaveLength(1);
+    expect(late()[0]).toMatch(/^Two units come later than promised.*: heavy tanks in [A-Z][a-z]+ 19\d\d \(promised for .+\) and paratroopers in /);
   }, 60_000);
 
   it('units short of men share a row, which stops a run of quiet months once and goes to the standing jobs after three', () => {
@@ -409,7 +423,9 @@ describe('after the playtest of 25 December 2026', () => {
       spent(); month();
       news.push((JSON.parse(text()) as { flags: { todoStood: Record<string, number> } }).flags.todoStood['wishmen:new']);
       shown.push(todo().map((r) => r.t).find((t) => /^2 UNITS/.test(t)) ?? '');
-      const r = row(/WAIT FOR MEN$/);
+      const r = row(/WAIT FOR MEN$/), later = row(/LATER$/);
+      // (More men would bring them sooner: that is his to press, so it stands on the list and stops a run of quiet months.)
+      if (later) { expect(later.tip).toMatch(/ If you call up more of your people, they come sooner\.$/); expect(quietRowSigns([{ ...later, sort: 'wish' }], [], () => false)[0].key).toBe('list'); }
       if (r) expect(r.tip).toBe('Your staff has done what it can for your Evzones and artillery: they take 30,000 men and 15,000 men, and you have 1,900. If you call up more of your people, they come sooner. That is yours to decide.');
     }
     // (The month a delay is found it says so in the same place, and the count goes on.)

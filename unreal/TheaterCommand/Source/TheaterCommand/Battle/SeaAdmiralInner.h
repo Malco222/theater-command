@@ -57,6 +57,8 @@ namespace SeaAdmiral
 		std::string Called, Name;
 		double X = 0.0, Y = 0.0, Face = 0.0, Str = 1.0;
 		int Ships0 = 1, Ships = 1, Burnt = 0;
+		/** The gun turrets of the ship that takes the blows, and how many of them are out for good (sim.ts gunsOut); 0 while all fire. */
+		int Turrets = 0, TurretsOut = 0;
 		double Way = 0.0;
 		/** 0 slow, 1 cruising, 2 full speed; and the one he asked for that no view has shown yet (-1 none). */
 		int Gait = 1, GaitAsked = -1;
@@ -95,6 +97,8 @@ namespace SeaAdmiral
 
 		// ---- as drawn ----
 		bool bShown = false, bAfire = false;
+		/** The colours of the water her misses throw up (Stand::Dyes). */
+		std::vector<std::string> Dyes;
 		double SX = 0.0, SY = 0.0, SFace = 0.0, SLong = 200.0;
 		/** In the picture: before the eye, and inside its edges. Shares of the picture: her side at the water, her masthead, her
 		 * column's last ship. */
@@ -107,6 +111,8 @@ namespace SeaAdmiral
 		bool Big() const { return What == Kind::Battleship || What == Kind::Carrier; }
 		/** The hull of the ship that takes the blows, 1 whole to 0 as she leaves the line (the rules: at half her own). */
 		double Hull() const;
+		/** Whether her card says how many of her turrets are left: a battleship or a cruiser that has lost one. */
+		bool SaysTurrets() const { return Live() && TurretsOut > 0 && (What == Kind::Battleship || What == Kind::Cruiser); }
 		double PlaceX() const { return bShown ? SX : X; }
 		double PlaceY() const { return bShown ? SY : Y; }
 		double Heading() const { return bShown ? SFace : Face; }
@@ -320,6 +326,8 @@ namespace SeaAdmiral
 		double AskedAt = -99.0;
 		/** When he is asked whether to pursue (Now; below 0: not). */
 		double ChaseAt = -1.0;
+		/** Their fleet has broken off, and whether to go after it is still for him to say. */
+		bool AsksOfChase() const { return Asking == Question::Chase || ChaseAt >= 0.0; }
 		std::string AskOrder;
 		std::vector<int> AskUnits;
 		View Eye = View::Fleet;
@@ -347,7 +355,7 @@ namespace SeaAdmiral
 		// ---- the end ------------------------------------------------------------------------------------------------------
 		bool bEnded = false, bFailed = false, bClosed = false;
 		double EndedAt = -99.0;
-		std::string EndTitle, EndLevel, EndKicker, EndExpected, EndFault;
+		std::string EndTitle, EndLevel, EndKicker, EndExpected;
 		bool bWon = false, bLosses = false;
 		std::vector<std::string> EndLines;
 		int Lost[2][4] = { { 0, 0, 0, 0 }, { 0, 0, 0, 0 } };
@@ -452,7 +460,8 @@ namespace SeaAdmiral
 		void MakeWay(const std::vector<int>& Units, int To);
 		void ToggleFull();
 		void HoldThem(Deed What);
-		/** B: those in hand turn side-on to the enemy, so that every gun bears. T: those with torpedoes at them turn away. */
+		/** B: those in hand, or with nobody in hand his battle line, turn side-on to the enemy, so that every gun bears.
+		 *  T: those with torpedoes at them turn away. */
 		void SideOn();
 		void Dodge();
 		/** By night. Z: his whole fleet holds its fire, or opens it. X: star shell over the nearest enemy. */

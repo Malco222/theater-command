@@ -136,10 +136,10 @@ describe('war work by steps', () => {
     const g = wide(1, 'USA');
     expect(warFooting(g, 'USA')).toBe(0.1);
     const line = (): string => ledger(g, 'USA').changes.find((l) => l.key === 'peace')!.label;
-    expect(line()).toBe('At peace: 10 in 100 of industry on war work');
+    expect(line()).toBe('At peace: 10% of industry on war work');
     setWar(g, 'USA', 'GER');
     warWorkMonth(g);
-    expect(line()).toBe('At war: 10 in 100 of industry on war work so far, all of it in 25 months');
+    expect(line()).toBe('At war: 10% of industry on war work so far, all of it in 25 months');
     expect(ledger(g, 'USA').changes.find((l) => l.key === 'peace')!.amount).toBeLessThan(0);
     // On full war work there is nothing left to say: the line is gone from the ledger.
     g.flags['ww:USA'] = 1;

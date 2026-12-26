@@ -20,6 +20,9 @@
 #include "Battle/LandLive.h"
 #include "Campaign/CampaignSounds.h"
 #include "TheaterCommand.h"
+#include "Misc/CommandLine.h"
+#include "Misc/ConfigCacheIni.h"
+#include "Misc/Parse.h"
 #include "ProfilingDebugging/CpuProfilerTrace.h"
 
 #include <algorithm>
@@ -158,6 +161,20 @@ static double GreenFlaresIn(const FAirBattleState& S)
 	return AirMoments::FlaresIn(Red ? Red->At : -1.0, Green ? Green->At : -1.0, S.Show.Shown(), S.Board.Scale);
 }
 
+// (the raid's target as the moments ask for it)
+static AirMoments::Field MomentField(const FAirBattleState& S)
+{
+	AirMoments::Field At;
+	At.X = S.Board.TargetX;
+	At.Y = S.Board.TargetY;
+	At.Ring = S.Board.TargetR;
+	At.Guns = S.Board.FlakR;
+	At.Scale = S.Board.Scale;
+	At.Flares = GreenFlaresIn(S);
+	At.Mark(S.Show.Markers());
+	return At;
+}
+
 void AAirBattle::ReadMoments()
 {
 	FAirBattleState& S = *State;
@@ -165,8 +182,9 @@ void AAirBattle::ReadMoments()
 	{
 		return;
 	}
-	S.Moments.Read(AirMoments::Now(S.Show.Groups(), S.Show.Planes(), S.Desk.MySideIndex()), S.Show.Shown(), S.bClose ? S.RiddenGroup() : S.Watch);
-	S.Moments.Rest(S.bPassing ? 0.0 : CalmNow(), AirMoments::UnderFlak(S.Show.Groups()), S.Show.Shown(), S.Board.Dark.bGiven, AirMoments::GreenNext(S.Show.Groups(), GreenFlaresIn(S)));
+	const AirMoments::Field At = MomentField(S);
+	S.Moments.Read(AirMoments::Now(S.Show.Groups(), S.Show.Planes(), S.Desk.MySideIndex(), &At), S.Show.Shown(), S.bClose ? S.RiddenGroup() : S.Watch);
+	S.Moments.Rest(S.bPassing ? 0.0 : CalmNow(), AirMoments::UnderFlak(S.Show.Groups()), S.Show.Shown(), S.Board.Dark.bGiven, AirMoments::GreenNext(S.Show.Groups(), At.Flares), AirMoments::OnRun(S.Show.Groups(), S.Show.Planes(), At));
 }
 
 double AAirBattle::CalmNow() const
@@ -179,14 +197,7 @@ double AAirBattle::CalmNow() const
 	{
 		return 0.0;
 	}
-	AirMoments::Field At;
-	At.X = S.Board.TargetX;
-	At.Y = S.Board.TargetY;
-	At.Ring = S.Board.TargetR;
-	At.Guns = S.Board.FlakR;
-	At.Scale = S.Board.Scale;
-	At.Flares = GreenFlaresIn(S);
-	return AirMoments::CalmFor(S.Show.Groups(), S.Show.Planes(), At);
+	return AirMoments::CalmFor(S.Show.Groups(), S.Show.Planes(), MomentField(S));
 }
 
 bool AAirBattle::PassGoesOn()
@@ -353,14 +364,53 @@ bool AAirBattle::FirstWordOffered() const
 		&& AirFirstOrders::Asks(S.Show.Groups(), S.Desk.MySideIndex(), S.Board.TargetX, S.Board.TargetY, S.Board.Scale);
 }
 
+namespace AirFirstWordKept
+{
+	// (his word stands for the battles after it, until he takes it back in a film: in the settings of this Mac, beside the
+	// rules' own switches. A test run, which asks for the row by name, neither reads nor changes it, so that it begins alike
+	// every time and leaves his own game as it was)
+	static const TCHAR* const Section = TEXT("TheaterCommand.AirBattle");
+	static const TCHAR* const Key = TEXT("FightersHighFirst");
+
+	static bool His()
+	{
+		return GConfig && !FParse::Param(FCommandLine::Get(), TEXT("TheaterAirFirstOrders"));
+	}
+
+	static bool Stands()
+	{
+		bool bHigh = false;
+		return His() && GConfig->GetBool(Section, Key, bHigh, GGameUserSettingsIni) && bHigh;
+	}
+
+	static void Keep(bool bHigh)
+	{
+		if (His() && Stands() != bHigh)
+		{
+			GConfig->SetBool(Section, Key, bHigh, GGameUserSettingsIni);
+			GConfig->Flush(false, GGameUserSettingsIni);
+		}
+	}
+}
+
 void AAirBattle::GiveFirstWord()
 {
 	FAirBattleState& S = *State;
+	if (S.First.Waits())
+	{
+		// (last time's word, and he presses its button: not today, nor from now on)
+		S.First.TakeBack();
+		AirFirstWordKept::Keep(false);
+		CampaignSounds::Play(this, TEXT("stamp"));
+		UE_LOG(LogTheater, Display, TEXT("Air battle: last time's word taken back in the opening film, battle second %.1f"), S.BattleT);
+		return;
+	}
 	if (!FirstWordOffered())
 	{
 		return;
 	}
 	S.First.Give();
+	AirFirstWordKept::Keep(true);
 	CampaignSounds::Play(this, TEXT("stamp"));
 	UE_LOG(LogTheater, Display, TEXT("Air battle: his word in the opening film, battle second %.1f: the fighters climb above them first"), S.BattleT);
 	FirstWordStep();
@@ -372,6 +422,15 @@ void AAirBattle::FirstWordStep()
 	if (!S.Ledger.Asked() && FirstWordOffered())
 	{
 		S.Ledger.FilmAsked();
+		if (AirFirstWordKept::Stands())
+		{
+			S.First.AsLastTime();
+		}
+	}
+	if (S.First.Waits() && (!S.bFlying || S.GlideT >= 0.0 || S.bFilmCut || FilmCuts()))
+	{
+		S.First.Go();
+		Tell(TEXT("Your fighters climb above the enemy first, as last time."));
 	}
 	if (!S.bFirstOrders || !S.First.Given() || S.First.Over())
 	{
@@ -395,7 +454,7 @@ void AAirBattle::FirstWordStep()
 void AAirBattle::TipFor()
 {
 	FAirBattleState& S = *State;
-	S.NextTime = S.bOrderWords && !S.bReplay ? AirNextTime::Tip(AirNextTime::DayOf(S.Card, S.Words.Tags, S.Desk.MySideIndex(), FLandLive::RuleNow(TEXT("flySendEscort")), S.Desk.Board().bNight, S.Desk.Head().Contact >= 0.0), S.Ledger) : std::string();
+	S.NextTime = S.bOrderWords && !S.bReplay ? AirNextTime::Tip(AirNextTime::DayOf(S.Card, S.Words.Tags, S.Desk.MySideIndex(), FLandLive::RuleNow(TEXT("flySendEscort")), S.Desk.Board().bNight, S.Desk.Head().Contact >= 0.0, S.Desk.Head().Night), S.Ledger) : std::string();
 	if (!S.NextTime.empty())
 	{
 		UE_LOG(LogTheater, Display, TEXT("Air battle: next time: %s"), UTF8_TO_TCHAR(S.NextTime.c_str()));

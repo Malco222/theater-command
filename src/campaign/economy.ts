@@ -494,7 +494,7 @@ export function ledger(g: Game, nat: string): Ledger {
   const changes: LedgerLine[] = [
     // (At war, a country that climbs to full war work by steps says how far it has come and how long it has to go.)
     // (With the nation's footing switched on the line names the footing, and it never drops out: footing.ts, rider 2 of ruling 172.)
-    { key: 'peace', label: footLabel(g, nat, peace, n.atWar.length ? (peace >= 1 ? 'At war: all of industry on war work' : `At war: ${Math.round(peace * 100)} in 100 of industry on war work so far, all of it in ${warWorkLeft(g, nat) === 1 ? 'a month' : `${warWorkLeft(g, nat)} months`}`) : peaceFooting(g, nat) === null ? 'At peace: industry at half speed' : `At peace: ${Math.round(peace * 100)} in 100 of industry on war work`), amount: before * (peace - 1) },
+    { key: 'peace', label: footLabel(g, nat, peace, n.atWar.length ? (peace >= 1 ? 'At war: all of industry on war work' : `At war: ${Math.round(peace * 100)}% of industry on war work so far, all of it in ${warWorkLeft(g, nat) === 1 ? 'a month' : `${warWorkLeft(g, nat)} months`}`) : peaceFooting(g, nat) === null ? 'At peace: industry at half speed' : `At peace: ${Math.round(peace * 100)}% of industry on war work`), amount: before * (peace - 1) },
     { key: 'sea', label: 'Cargoes sunk at sea', amount: afterSea - atPeace },
     { key: 'air', label: 'Bombing of industry', amount: afterAir - afterSea },
     { key: 'tech', label: tech >= 1 ? 'Better production methods' : 'Production methods behind the times', amount: afterAir * (tech - 1) },

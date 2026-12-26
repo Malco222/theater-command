@@ -334,6 +334,9 @@ namespace SeaDay
 		 * engine takes the air's share off it by itself, most of the blue and the most from a low lamp. */
 		Rgb KeyLamp{ 1.0, 1.0, 1.0 };
 		Rgb HourLight{ 1.0, 1.0, 1.0 };         // what the hour does to smoke (the kit's Tick)
+		/** The colour of the light on what is white and painted by no lamp (the foam of wakes and on ships' sides), beside
+		 * UnlitShare, which says how much of it there is: this is neither brighter nor darker. Only a film night sets it. */
+		Rgb FoamTint{ 1.0, 1.0, 1.0 };
 		/** The light on the level sea (the key's lamp times the sine of its height, the sky light, FillsOnSea fills), and
 		 * every unlit piece's factor: that against a clear day's at the same sun (at UnlitDayLowest for a lower one), at
 		 * most 1, so exactly 1 by a clear day. The self-lit pieces (the burst flashes, the star shells' flares: light that

@@ -25,7 +25,7 @@
     "offense": { "label": "Offense", "per": 0.02, "blurb": "Each point adds 2% to his corps' attack." },
     "defense": { "label": "Defense", "per": 0.02, "blurb": "Each point adds 2% to his corps' defence." },
     "logistics": { "label": "Logistics", "per": 0.05, "cutOff": 0.04, "blurb": "Each point takes 5% off the penalty of a long supply line, and his corps fights better when cut off." },
-    "leadership": { "label": "Leadership", "steady": 0.06, "rally": 0.06, "blurb": "Each point means 6% less cohesion lost in battle and 6% more regained each month." }
+    "leadership": { "label": "Leadership", "steady": 0.06, "rally": 0.06, "blurb": "Each point means the corps tires 6% less in battle and rests 6% faster each month." }
   },
   "traits": {
     "panzer_leader": { "label": "Leader of fast troops", "good": true, "effect": "Fast troops under him move an extra week every month and attack 6% harder.", "earned": "Three decisive victories at the head of fast troops.", "attack": 1.06, "ap": 1, "needs": ["fast", 3], "not": ["hard_charger"], "mobile": true },

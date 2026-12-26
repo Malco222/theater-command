@@ -1,6 +1,7 @@
 #include "Battle/SeaShow.h"
 
 #include "Battle/NavyKin.h"
+#include "Battle/ShipTurrets.h"
 
 #include <algorithm>
 #include <cmath>
@@ -469,6 +470,15 @@ namespace SeaShow
 			DrawT = T;
 			Interpolate();
 			StartColumns();
+			// (a battle come into part way: the turrets already out, once the scene has had the time to tell each ship's own)
+			for (const auto& Pair : Now)
+			{
+				const TurretsOut& Had = Pair.second.Turrets;
+				for (size_t K = 0; F.bGunsOut && K < Had.Which.size(); ++K)
+				{
+					TurretsDue[Pair.first].push_back(TurretDue{ Had.Of, Had.Fore, Had.Which[K], ShownT - TurretWaits + 1.0 });
+				}
+			}
 			// (in a hundred gentle passes: stations laid abreast nearer than their room spread out in order, none jumping past
 			// its neighbour's, which would cross them the moment the line fans out)
 			for (int K = 0; K < 100; ++K) KeepClear(1.0, true);
@@ -506,7 +516,8 @@ namespace SeaShow
 			}
 			const double Struck = Lost * Ships0 - Left;
 			if (Struck <= 1e-6) continue;
-			const double Owe = Struck * HitsFor(Pair.second.Class);
+			// (with her turrets going one by one, as many hits at least as a destroyer has guns to lose)
+			const double Owe = Struck * (F.bGunsOut ? std::max(5.0, HitsFor(Pair.second.Class)) : HitsFor(Pair.second.Class));
 			Debt[Pair.first].Hits += Owe;
 			Check.OwedAll += Owe;
 		}
@@ -815,6 +826,7 @@ namespace SeaShow
 		for (const char* W : Words0) bSaid = bSaid || How == W;
 		H.How = bSaid ? How : WayDown(H);
 		H.SinkAt = ShownT;
+		H.UnderAt = -1.0;
 		const double For = H.How == "explode" ? 40.0 : H.How == "break" ? 70.0 : H.How == "capsize" ? 110.0 : H.How == "sink" ? 150.0 : H.How == "burn" ? 260.0
 			: H.How == "crushed" ? 25.0 : H.How == "scuttled" ? 160.0 : H.How == "rammed" ? 60.0 : H.How == "shelled" ? 120.0 : 200.0;
 		H.SinkFor = For * Roll.U(0.8, 1.25);
@@ -952,6 +964,7 @@ namespace SeaShow
 			bSunk ? ++Check.SunkEvents : ++Check.BurningEvents;
 			const Zone* Z = ZoneFor(bSunk ? "sunk" : "burning");
 			Hull* H = ByZone(E.Unit, Z);
+			if (F.bGunsOut) H = StruckOf(E.Unit, H); // (the ship that took the hits, whose guns are out, not her sister nearer the battle's spot)
 			// (one her crew have left already, sea:abandon: the ship the battle sends down is her, where it names her, where
 			// her piece has no other, or where its smoke is laid nearer her than the one of her line it would name)
 			Hull* Left = nullptr;
@@ -967,6 +980,7 @@ namespace SeaShow
 				if (Left && Named == LostShips.end() && H && Z && Flat(Vec(Z->X, Z->Y, 0.0) - H->P) < Flat(Vec(Z->X, Z->Y, 0.0) - Left->P)) Left = nullptr;
 				if (Left) H = Left;
 			}
+			if (F.bGunsOut && !Left && H) LateTurrets(E.Unit, H); // (she takes with her what the battle had put out on her)
 			if (!H)
 			{
 				bSunk ? ++Check.SunkUnmatched : ++Check.BurningUnmatched;
@@ -1025,6 +1039,11 @@ namespace SeaShow
 				if (E.bLimp) { H->Away = E.LimpCourse; H->LimpSpd = std::max(1.5, E.LimpSpeed); }
 			}
 			if (Z) LightZone(*Z, H);
+			return;
+		}
+		if (E.What == "sea:turret")
+		{
+			for (const int Which : E.Turrets.Which) TurretsDue[E.Unit].push_back(TurretDue{ E.Turrets.Of, E.Turrets.Fore, Which, ShownT });
 			return;
 		}
 		if (E.What == "sea:torpedo")
@@ -3595,7 +3614,20 @@ namespace SeaShow
 					// (a boat's or a merchant's gun on a ship out of her line too while she is afloat: a straggler, or one her
 					// men have left, as a deck gun most often finished one)
 					if (!On || On->Piece != Foe->Id || !(bAnyAfloat ? StillAfloat(*On) : On->Doing == Fate::Line) || std::fmod(ShownT, 5.0) < Dt)
+					{
 						On = bAnyAfloat ? NearestAfloatOf(Foe->Id, H->P.X, H->P.Y) : NearestOf(Foe->Id, H->P.X, H->P.Y);
+						// (Field::bGunsOut: the ship of that piece that is being hit takes the fire of every other ship of the line, and
+						// of all of them while a hit on her is still to be seen, so that the guns that go silent are hers)
+						if (F.bGunsOut && !bAnyAfloat && On)
+						{
+							const auto Owes = Debt.find(Foe->Id);
+							const auto Waits = TurretsDue.find(Foe->Id);
+							Hull* Worse = StruckShip.count(Foe->Id) ? StruckOf(Foe->Id, On) : nullptr;
+							if (Worse && Flat(Worse->P - H->P) < 1.5 * Flat(On->P - H->P)
+								&& (H->Slot % 2 == 0 || (Owes != Debt.end() && Owes->second.Hits >= 0.5) || (Waits != TurretsDue.end() && !Waits->second.empty())))
+								On = Worse;
+						}
+					}
 				}
 				// (a boat dived is no gun target: her hunters' weapon is the depth charge. But a warship's gun the battle tells
 				// on a boat it has forced up, her rise told "surfaced", is laid on her as she comes up, its fire held until her
@@ -3631,7 +3663,9 @@ namespace SeaShow
 				const double Rel = On ? Wrap(Bearing(H->P, On->P) - H->Hdg) / Deg : 0.0;
 				const double Fine = 180.0 - MerchantGunArc;
 				double Stow = 0.0, Arc = 180.0;
-				bool bBears = true;
+				// (Field::bGunsOut: a warship fires with the turrets that work and can point there, and holds her fire with none)
+				const int Bearing2 = F.bGunsOut && !bOneGun && On ? TurretsBearing(*H, Rel) : 3;
+				bool bBears = Bearing2 > 0;
 				if (bOneGun)
 				{
 					if (H->Class == "ss")
@@ -3701,12 +3735,14 @@ namespace SeaShow
 					S.OnPiece = On->Piece;
 					S.Calibre = Cal;
 					S.Class = H->Class;
-					S.Count = H->Class == "bb" ? 3 : H->Class == "ca" ? 3 : bOneGun ? 1 : 2; // (one gun: one round)
+					S.Count = std::min(std::max(1, Bearing2), H->Class == "bb" ? 3 : H->Class == "ca" ? 3 : bOneGun ? 1 : 2); // (one gun: one round)
+					S.AimedAt = F.bGunsOut && !bAnyAfloat ? On->Key : -1;
 					S.Fired = H->P;
 					S.Lands = Lands;
 					S.ToldAt = ToldAt;
 					S.OnKey = ToldAt >= 0.0 ? On->Key : -1;
 					S.bLaidAfloat = bAnyAfloat;
+					S.Dye = Dyes.For(H->Key, H->Class, NavyKin::ShipsOf(H->Nation), Cal);
 					Flying.push_back(S);
 					const ClassSize& Sz = SizeOf(H->Class);
 					// (a boat's gun on her casing, forward of her tower or aft of it; a merchant's on her forecastle or her poop)
@@ -3769,8 +3805,224 @@ namespace SeaShow
 		}
 	}
 
+	Show::Hull* Show::StruckOf(int PieceId, Hull* Else)
+	{
+		auto It = StruckShip.find(PieceId);
+		if (It != StruckShip.end())
+		{
+			Hull* Is = FindHull(It->second);
+			if (Is && Is->Doing == Fate::Line) return Is;
+			StruckShip.erase(It);
+		}
+		// (a torpedo or a bomb may have struck one of them before any shell did)
+		Hull* Is = Else;
+		const auto Line = Lines.find(PieceId);
+		double Last = -1.0;
+		if (Line != Lines.end())
+		{
+			for (const int Key : Line->second.Line)
+			{
+				Hull* H = FindHull(Key);
+				if (H && H->Doing == Fate::Line && H->BlowAt >= 0.0 && H->BlowAt > Last) { Last = H->BlowAt; Is = H; }
+			}
+		}
+		if (Is) StruckShip[PieceId] = Is->Key;
+		return Is;
+	}
+
+	namespace
+	{
+		/** Those of a ship's turrets that look ahead (or astern), from her bow to her stern. */
+		std::vector<int> Facing(const std::vector<GunMount>& Of, bool bAft)
+		{
+			std::vector<int> Out;
+			for (size_t K = 0; K < Of.size() && K < 32; ++K)
+			{
+				if ((std::fabs(Of[K].Rest) > 90.0) == bAft) Out.push_back(static_cast<int>(K));
+			}
+			std::sort(Out.begin(), Out.end(), [&Of](int A, int B) { return Of[static_cast<size_t>(A)].Along > Of[static_cast<size_t>(B)].Along; });
+			return Out;
+		}
+	}
+
+	void Show::SetTurrets(int Key, const std::vector<GunMount>& Is)
+	{
+		Hull* H = FindHull(Key);
+		if (!H || Is.empty() || H->bOwnMounts) return;
+		// (hers that were put out at the usual places, before she was first drawn: the ones at the same share of the way along)
+		const std::vector<int> WasFore = Facing(H->Mounts, false), WasAft = Facing(H->Mounts, true);
+		const unsigned Was = H->GunsOut, WasAhead = H->GunsAhead;
+		H->Mounts = Is;
+		H->bOwnMounts = true;
+		H->GunsOut = H->GunsAhead = 0;
+		for (const bool bAft : { false, true })
+		{
+			const std::vector<int>& Old = bAft ? WasAft : WasFore;
+			const std::vector<int> New = Facing(H->Mounts, bAft);
+			for (size_t K = 0; K < New.size() && !Old.empty(); ++K)
+			{
+				const int From = Old[K * Old.size() / New.size()];
+				H->GunsOut |= (Was >> From & 1u) << New[K];
+				H->GunsAhead |= (WasAhead >> From & 1u) << New[K];
+			}
+		}
+	}
+
+	namespace
+	{
+		/** The turrets of a ship whose model has not told them: as many forward and aft as the battle counts, at the usual places. */
+		std::vector<GunMount> UsualTurrets(int Of, int Fore)
+		{
+			std::vector<GunMount> Out;
+			for (int K = 0; K < Of; ++K)
+			{
+				GunMount M;
+				const bool bAft = K >= Fore;
+				M.Along = bAft ? -0.36 + 0.08 * (Of - 1 - K) : 0.31 - 0.08 * K;
+				M.Up = (bAft ? K == Of - 1 : K == 0) ? 7.0 : 10.0;
+				M.Rest = bAft ? 180.0 : 0.0;
+				Out.push_back(M);
+			}
+			return Out;
+		}
+	}
+
+	std::vector<int> Show::TurretsFor(Hull& H, const TurretDue& D)
+	{
+		if (H.Mounts.empty()) H.Mounts = UsualTurrets(D.Of, D.Fore);
+		// (hers that look the same way, bow to stern; the battle's K'th of its so many is hers at the same share of the way)
+		const bool bAft = D.Which >= D.Fore;
+		const std::vector<int> Same = Facing(H.Mounts, bAft);
+		const int Told = bAft ? D.Of - D.Fore : D.Fore, At = bAft ? D.Which - D.Fore : D.Which;
+		std::vector<int> Out;
+		for (size_t K = 0; K < Same.size(); ++K)
+		{
+			if (static_cast<int>(K) * Told / static_cast<int>(Same.size()) == At) Out.push_back(Same[K]);
+		}
+		// (one the scene's own burst put out already stands for this one: then no other goes)
+		for (const int K : Same)
+		{
+			if (H.GunsAhead >> K & 1u)
+			{
+				H.GunsAhead &= ~(1u << K);
+				return {};
+			}
+		}
+		// (or the one it would be is out already, its turn taken by another: the next of hers that still works)
+		Out.erase(std::remove_if(Out.begin(), Out.end(), [&H](int K) { return (H.GunsOut >> K & 1u) != 0u; }), Out.end());
+		for (size_t K = 0; Out.empty() && K < Same.size(); ++K)
+		{
+			if (!(H.GunsOut >> Same[K] & 1u)) Out.push_back(Same[K]);
+		}
+		return Out;
+	}
+
+	int Show::TurretsBearing(Hull& H, double Off)
+	{
+		if (H.Mounts.empty()) return H.Class == "cv" ? 0 : 3; // (never told: as before)
+		int Out = 0;
+		for (size_t K = 0; K < H.Mounts.size() && K < 32; ++K)
+		{
+			if (H.GunsOut >> K & 1u) continue;
+			bool bCan = false;
+			ShipTurrets::WantOf(ShipTurrets::Mount{ H.Mounts[K].Rest, H.Mounts[K].Least, H.Mounts[K].Most }, Off, 0.0, bCan);
+			Out += bCan ? 1 : 0;
+		}
+		return Out;
+	}
+
+	void Show::PutOutTurret(Hull& H, int Which, const std::string& Weapon, const Vec& Side)
+	{
+		if (Which < 0 || Which >= 32 || static_cast<size_t>(Which) >= H.Mounts.size() || (H.GunsOut >> Which & 1u)) return;
+		H.GunsOut |= 1u << Which;
+		const GunMount& M = H.Mounts[static_cast<size_t>(Which)];
+		Fx& E = Emit(FxKind::GunOut, PlaceOn(H, M.Along, M.Across, M.Up), Weapon, H.Key);
+		E.Size = Which;
+		E.Side = H.Side;
+		E.Normal = Side;
+		++Check.TurretsOut;
+		if (Weapon.empty()) ++Check.TurretsLate;
+	}
+
+	void Show::TurretStruck(int Key, int Which)
+	{
+		Hull* H = FindHull(Key);
+		if (!F.bGunsOut || !H || Which < 0 || Which >= 32 || static_cast<size_t>(Which) >= H->Mounts.size() || (H->GunsOut >> Which & 1u)) return;
+		PutOutTurret(*H, Which, "burst", Vec());
+		H->GunsAhead |= 1u << Which;
+	}
+
+	void Show::LateTurrets(int PieceId, Hull* On)
+	{
+		auto Pay = [this](Hull& H, const TurretDue& D)
+		{
+			for (const int K : TurretsFor(H, D)) PutOutTurret(H, K, std::string(), Vec());
+		};
+		if (On)
+		{
+			auto It = TurretsDue.find(PieceId);
+			if (It == TurretsDue.end()) return;
+			for (const TurretDue& D : It->second) Pay(*On, D);
+			TurretsDue.erase(It);
+			return;
+		}
+		for (auto& Pair : TurretsDue)
+		{
+			std::vector<TurretDue>& Each = Pair.second;
+			while (!Each.empty() && ShownT - Each.front().At > TurretWaits)
+			{
+				const auto Line = Lines.find(Pair.first);
+				Hull* H = StruckOf(Pair.first, Line != Lines.end() && !Line->second.Line.empty() ? FindHull(Line->second.Line.front()) : nullptr);
+				if (H) Pay(*H, Each.front());
+				Each.erase(Each.begin());
+			}
+		}
+	}
+
+	void Show::SideRound(int From, int On, double Mm, double Flight)
+	{
+		const Hull* const H = FindHull(From);
+		if (H && FindHull(On) && Flight > 0.0) SideFlying.push_back({ On, ShownT + Flight, Mm, H->P });
+	}
+
+	void Show::LandSideShells()
+	{
+		for (size_t K = 0; K < SideFlying.size();)
+		{
+			const SideShell Fell = SideFlying[K];
+			if (Fell.Lands > ShownT) { ++K; continue; }
+			SideFlying.erase(SideFlying.begin() + static_cast<long>(K));
+			Hull* const On = FindHull(Fell.On);
+			// (landed while nobody looked, or she is gone)
+			if (!On || On->Doing == Fate::Gone || ShownT - Fell.Lands > 2.0) continue;
+			const ClassSize& Sz = SizeOf(On->Class);
+			const double Range = Flat(On->P - Fell.Fired);
+			const Vec Down = (On->P - Fell.Fired) * (1.0 / std::max(1.0, Range)), Across(Down.Y, -Down.X, 0.0), Right = RightOf(On->Hdg);
+			// (each round is laid by itself: a little wider over and short than a salvo of the main guns)
+			const double Over = SideRoll.Bell() * (0.014 * Range + 40.0), Aside = SideRoll.Bell() * (0.004 * Range + 12.0);
+			Vec Fall = On->P + Down * Over + Across * Aside;
+			const double AlongOff = (Fall - On->P).Dot(Ahead(On->Hdg)), AcrossOff = (Fall - On->P).Dot(Right);
+			if (std::fabs(AlongOff) < Sz.Long * 0.55 && std::fabs(AcrossOff) < Sz.Beam * 0.5 + 6.0)
+				Fall = Fall + Right * ((AcrossOff >= 0.0 ? 1.0 : -1.0) * (Sz.Beam * 0.5 + 12.0) - AcrossOff);
+			Fall.Z = 0.0;
+			if (OnHull(Fall, 4.0, -1)) continue;
+			// (room of their own, a few at a time, and only what the battle's own shells leave of theirs: none of those goes without
+			// its column for one of these)
+			const double FromEye = Flat(Fall - Eye);
+			SideColumns.Most = Columns.Most / 5;
+			SideColumns.FarMost = Columns.FarMost / 4;
+			SideColumns.CloseMost = Columns.CloseMost / 3;
+			if (Columns.Standing(ShownT) + SideColumns.Standing(ShownT) >= Columns.Most || !SideColumns.Take(ShownT, FromEye)) continue;
+			Emit(FxKind::Splash, Fall, Fell.Mm >= 180.0 ? "medium" : "light").Size = Fell.Mm;
+			++Check.SideSplashes;
+			if (Flat(Fall - On->P) < Sz.Long * 0.5 + 30.0) On->ShakenAt = ShownT;
+		}
+	}
+
 	void Show::LandShells()
 	{
+		LandSideShells();
+		if (F.bGunsOut) LateTurrets(-1, nullptr);
 		for (size_t K = 0; K < Flying.size();)
 		{
 			Shells& S = Flying[K];
@@ -3783,6 +4035,10 @@ namespace SeaShow
 			const bool bAfloatToo = bOneGun || Fell.bLaidAfloat;
 			Hull* On = bAfloatToo ? NearestAfloatOf(Fell.OnPiece, Fell.Fired.X, Fell.Fired.Y) : NearestOf(Fell.OnPiece, Fell.Fired.X, Fell.Fired.Y);
 			if (!On) continue;
+			// (Field::bGunsOut: round the ship it was laid on, and the battle's hits all on the one that is being hit)
+			Hull* const Meant = Fell.AimedAt >= 0 ? FindHull(Fell.AimedAt) : nullptr;
+			if (Meant && Meant->Piece == Fell.OnPiece && Meant->Doing == Fate::Line) On = Meant;
+			const bool bMayHit = !F.bGunsOut || Fell.AimedAt < 0 || StruckOf(Fell.OnPiece, On) == On;
 			const std::string Weapon = Fell.Calibre >= 300.0 ? "shell_heavy" : Fell.Calibre >= 180.0 ? "shell_medium" : "shell_light";
 			// (a boat's deck gun's or a merchant's gun's round, of any bore a deck gun has to a Japanese boat's 14 cm, throws a
 			// smaller column than a warship's shell of a bore near it)
@@ -3799,7 +4055,11 @@ namespace SeaShow
 			// too, where she lies afloat; a round that carried a hit told is drawn as told, Play, and one here is one whose hit
 			// she was under for: a miss)
 			const bool bUnder = On->Class == "ss" && On->Keel > SurfacedKeel(On->Class) + 1.0;
-			if (Fell.ToldAt < 0.0 && !bUnder && D.Hits >= 0.5 && (On->Doing == Fate::Line || (bAfloatToo && StillAfloat(*On))))
+			// (Field::bGunsOut: a salvo on a ship one of whose turrets the battle has just put out has the shell that does it,
+			// drawn before it is owed where need be: the hits after it are then the fewer)
+			const auto Waiting = F.bGunsOut && bMayHit ? TurretsDue.find(Fell.OnPiece) : TurretsDue.end();
+			const bool bGunDue = Waiting != TurretsDue.end() && !Waiting->second.empty();
+			if (Fell.ToldAt < 0.0 && !bUnder && bMayHit && (D.Hits >= 0.5 || bGunDue) && (On->Doing == Fate::Line || (bAfloatToo && StillAfloat(*On))))
 			{
 				Hits = Fell.Class == "bb" && D.Hits >= 1.5 ? 2 : 1;
 				D.Hits -= Hits;
@@ -3814,6 +4074,22 @@ namespace SeaShow
 				E.Normal = SideStruck(*On, Fell.Fired - On->P);
 				if (Weapon == "shell_heavy") Holed(*On, Weapon, E.At, RightOf(On->Hdg).Dot(E.Normal));
 				On->LastBlow = Weapon;
+				// (one of her turrets the battle has put out: this is the shell that does it, and it lands there)
+				if (auto Waits = F.bGunsOut ? TurretsDue.find(Fell.OnPiece) : TurretsDue.end(); Waits != TurretsDue.end() && !Waits->second.empty())
+				{
+					const TurretDue First = Waits->second.front();
+					Waits->second.erase(Waits->second.begin());
+					const std::vector<int> Goes = TurretsFor(*On, First);
+					if (!Goes.empty())
+					{
+						const GunMount& M = On->Mounts[static_cast<size_t>(Goes.front())];
+						const size_t Mine = static_cast<size_t>(&E - Effects.data());
+						const Vec There = PlaceOn(*On, M.Along, M.Across, M.Up), Side = E.Normal;
+						for (const int G : Goes) PutOutTurret(*On, G, Weapon, Side);
+						Effects[Mine].At = There; // (E is no longer good: what follows it was laid in the same list)
+						Effects[Mine].bOnGun = true;
+					}
+				}
 				On->BlowAt = ShownT;
 				++Check.ShellHits;
 			}
@@ -3840,6 +4116,7 @@ namespace SeaShow
 				if (!bOneGun && !Columns.Take(ShownT, Flat(Fall - Eye))) continue;
 				Fx& E = Emit(FxKind::Splash, Fall, Splash);
 				E.Size = Fell.Calibre;
+				E.Text = Fell.Dye;
 				++Check.Splashes;
 				// (close aboard her: it shakes her, her gun's crew ducking)
 				if (Flat(Fall - On->P) < Sz.Long * 0.5 + 30.0) On->ShakenAt = ShownT;
@@ -5299,6 +5576,32 @@ namespace SeaShow
 			if (W.Ship == Ship) W.Lee = Side < 0.0 ? -1.0 : 1.0;
 	}
 
+	void Show::HullUnder(int Ship, double Seconds, double First, double Stands)
+	{
+		for (auto& Pair : Hulls)
+		{
+			Hull& H = Pair.second;
+			// (a prize is held afloat, her clock with her)
+			if (H.Key != Ship || H.Doing != Fate::Sinking || H.bPrize || !(Seconds > 1.0) || !std::isfinite(Seconds)) continue;
+			H.GoesAt = ShownT;
+			H.GoesFrom = Clamp((ShownT - H.SinkAt) / std::max(1.0, H.SinkFor), 0.0, 1.0);
+			H.UnderAt = std::min(ShownT + Seconds, std::max(H.SinkAt + H.SinkFor, ShownT + 1.0));
+		}
+		for (Wreck& W : Wrecked)
+		{
+			// (a boat that struck: her men go by their own turns, Muster)
+			if (W.Ship != Ship || W.bStruck || W.bGone || !(Seconds > 1.0) || !std::isfinite(Seconds)) continue;
+			W.GoesAt = ShownT;
+			W.UnderAt = std::min(ShownT + Seconds, std::max(W.T0 + W.For, ShownT + 1.0));
+			W.First = std::isfinite(First) ? Clamp(First, -1.0, 1.0) : 0.0;
+			// (the first of them as soon as she is seen to be going, the last a moment before the sea closes over her)
+			const double Leaves = std::min(0.92 * (W.UnderAt - W.GoesAt), std::isfinite(Stands) ? std::max(Stands, 1.0) : 1.0e9), Last = W.GoesAt + Leaves;
+			if (W.End <= Last) continue;
+			W.Start = std::min(W.Start, W.GoesAt + 0.13 * Leaves);
+			W.End = Last;
+		}
+	}
+
 	void Show::AbandonShip(Hull& H, const std::string& Words)
 	{
 		(void)Words; // (her words are the battle's dispatch, told as every event's)
@@ -5321,6 +5624,7 @@ namespace SeaShow
 		H.How = "settle";
 		H.SinkAt = ShownT;
 		H.SinkFor = AbandonedFor;
+		H.UnderAt = -1.0;
 		H.ScreenUntil = -1.0;
 		Abandon(H);
 		// (her men over the side as she loses her way, over two minutes, so that the first of them string out along her track
@@ -6272,7 +6576,13 @@ namespace SeaShow
 				if (std::string(K.Name) == "boat") ++Check.Boats;
 			};
 			const double Share = Clamp((ShownT - W.Start) / std::max(1.0, W.End - W.Start), 0.0, 1.0);
-			const double Down = Clamp((ShownT - W.T0) / W.For, 0.0, 1.0);
+			// (HullUnder: as the scene draws her she goes slowly at first and then faster, one end before the other)
+			const bool bTold = W.UnderAt > 0.0;
+			const double UnderAt = bTold ? W.UnderAt : W.T0 + W.For;
+			const double Gone = Clamp((ShownT - (bTold ? W.GoesAt : W.T0)) / std::max(1.0, bTold ? W.UnderAt - W.GoesAt : W.For), 0.0, 1.0);
+			const double Down = bTold ? Gone * Gone : Gone;
+			// (the share of her length still over the sea: whole for the first third, then quickly less, her high end to the last)
+			const double Dry = bTold ? 1.0 - 0.85 * std::fabs(W.First) * Clamp((Gone - 0.3) / 0.4, 0.0, 1.0) : 1.0;
 			// A boat that struck: her men go over from her casing, each as he reaches its edge at his turn (Muster's plan,
 			// StepHands), as the man he is (his key and his look), running and jumping clear of her saddle tanks; her dead go
 			// down in her (those who come up her hatches are her living). Gone under with men still on her casing, they are
@@ -6334,7 +6644,7 @@ namespace SeaShow
 				// waist and her stern; otherwise from anywhere along her, most on that side)
 				const double Side = Mix(S + 17) < (W.bLeft ? 0.88 : 0.7) ? W.Lee : -W.Lee;
 				const Vec Out = RightOf(Hdg) * Side;
-				const double Along = !W.bLeft ? (Mix(S + 13) - 0.5) * 0.8 * W.Long
+				const double Along = !W.bLeft ? ((Mix(S + 13) - 0.5) * 0.8 * Dry + (W.First > 0.0 ? -0.4 : 0.4) * (1.0 - Dry)) * W.Long
 					: Mix(S + 31) < 0.55 ? (-0.04 + (Mix(S + 13) - 0.5) * 0.16) * W.Long : (-0.36 + (Mix(S + 13) - 0.5) * 0.1) * W.Long;
 				const Vec Edge = SideOf(Along, Side, 0.9);
 				if (Mix(S + 11) < W.DeadShare)
@@ -6396,7 +6706,7 @@ namespace SeaShow
 			// Her wreckage: some as she goes, most as she goes under (and what comes up after a boat lost deep). Left by her men,
 			// half of it is what they throw over to hold on to as they go (hatch covers, timber, floats).
 			const int Early = static_cast<int>(std::lround(W.Bits * (W.bLeft ? 0.5 : 0.3)));
-			const double Late = W.bGone ? Clamp((ShownT - (W.T0 + W.For)) / 15.0, 0.0, 1.0) : 0.0;
+			const double Late = W.bGone || bTold ? Clamp((ShownT - UnderAt) / 15.0, 0.0, 1.0) : 0.0;
 			const int BitsDue = static_cast<int>(std::lround(Early * (W.bLeft ? Share : Down))) + static_cast<int>(std::lround((W.Bits - Early) * Late));
 			while (W.BitsOut < BitsDue)
 			{
@@ -6996,6 +7306,11 @@ namespace SeaShow
 			S.DownFor = H.SinkFor;
 			// (a prize's sinking clock is held in steps, so she is drawn at the step's Down, not carried on to the frame)
 			S.Down = H.Doing == Fate::Sinking ? Clamp(((H.bPrize ? ShownT : DrawT) - H.SinkAt) / std::max(1.0, H.SinkFor), 0.0, 1.0) : 0.0;
+			S.Under = S.Down;
+			if (H.Doing == Fate::Sinking && !H.bPrize && H.UnderAt > 0.0)
+			{
+				S.Under = std::max(S.Down, H.GoesFrom + (1.0 - H.GoesFrom) * Clamp((DrawT - H.GoesAt) / (H.UnderAt - H.GoesAt), 0.0, 1.0));
+			}
 			if (H.Doing == Fate::Sinking)
 			{
 				// (she lies once she makes under 2.5 m/s, and at the latest 12 s after a magazine, which takes her in half a
@@ -7017,6 +7332,7 @@ namespace SeaShow
 			S.bGunLaid = H.bGunLaid && H.Doing == Fate::Line;
 			S.ShakenAt = H.ShakenAt;
 			S.FiredAt = H.FiredAt;
+			S.GunsOut = H.GunsOut;
 			S.bBurning = H.Doing == Fate::Limping;
 			S.bScreen = H.bScreen;
 			if (H.Doing == Fate::Line)

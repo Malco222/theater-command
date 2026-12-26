@@ -88,7 +88,8 @@ describe('the launch trim: what the game leans on is what the word keeps', () =>
     for (const path of under(`${game}/Source`)) {
       if (!/\.(cpp|h|cs)$/.test(path)) continue;
       const text = readFileSync(path, 'utf8');
-      for (const m of text.matchAll(/TEXT\("\/(\w+)\//g)) roots.add(m[1]);
+      // (what a path is looked through for, as Contains(TEXT("/Textures/")), lies inside it and begins none)
+      for (const m of text.matchAll(/(?<!Contains\()TEXT\("\/(\w+)\//g)) roots.add(m[1]);
       for (const m of text.matchAll(/(?:LoadModule\w*|GetModule\w*|IsModuleLoaded)(?:<[^>]*>)?\(\s*(?:TEXT\()?"(\w+)"/g)) byName.add(m[1]);
       for (const m of text.matchAll(/\/Script\/(\w+)/g)) scripts.add(m[1]);
     }

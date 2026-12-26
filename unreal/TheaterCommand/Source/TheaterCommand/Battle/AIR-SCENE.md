@@ -1330,7 +1330,21 @@ Stage `Content/Data` (AirBattles, Stages and Sound) with the game, as `Content/E
      it books nothing, and when it ends the month's real answer (kept aside) is shown. Step file:
      air-battles/every-kind/scramble/mac-steps/scramble-demo.steps.txt; the switch off, scramble-off.steps.txt beside it
      (launched with `-TheaterAirNoRuleDefend`).
-   Look for: with the switch off, nothing changes (no card, no OPTIONS row); with it on and the demonstration, END THE
+   - **The month stops for good** (26 December 2026; `Rules/scramble-offer.ts`, `src/campaign/dayraid.ts`). What the
+     contract left to the rules is built, the way the month stops at sea (CampaignSeaOffer.cpp): the month is played once
+     with the staff's dice and put by, the war goes back to END THE MONTH, and the card comes in the month's place. LEAVE
+     lays the month down as it was put by (`ScrambleLeaveAside`, on the rules' thread). SCRAMBLE: TC.battleEnd answers
+     `{ ok, again: true, note, after }`, the rules keep what he fought, and `ScrambleHandBack` ends the month once more
+     (`EndMonthAgain`) with it in place of the dice. The month in hand is shown only after the demonstration, which is
+     told by its steps. **What stops it:** computer staffs never bombed by day where his fighters can rise (0 raids in
+     168 months), so while the row is on, and only then, an enemy staff gathers fighters on a field in reach and makes
+     one great raid by day with what it really has, every three months at most, and only where the fight is open (its own
+     forecast 0.3 to 0.65). BIG RAIDS ONLY stops for that raid or a fight for the sky of its size; EVERY RAID for up to
+     three raids by day a month; the card's tick shows there alone. Esc is LEAVE IT TO THE STAFF. By night next to none of
+     his fighters rise, so night raids stay the staff's.
+   Look for: with the switch off, nothing changes (no card, no OPTIONS row); with it on, every few months END THE MONTH
+   stops on "A German raid on Kent" or its like, the battle opens with his side YOURS, and after CONTINUE the month's
+   report tells of the raid with the losses the after card gave; with the demonstration, END THE
    MONTH stops on the card over Kent; SCRAMBLE opens the battle over Kent with the RAF the side marked YOURS and "now
    about" high; after CONTINUE the month's watch and card come as ever, and nothing of the battle is booked.
 53. **Bomber nose art** (release 2; Brian, 25 November 2026 01:30Z: "american only"). Each American bomber wears one of
@@ -2016,6 +2030,11 @@ Stage `Content/Data` (AirBattles, Stages and Sound) with the game, as `Content/E
    RUN: TORPEDOES AWAY IN", "TORPEDOES AWAY". A box's time in the ring is the rules' own: first seen inside, the time
    since it crossed the ring back along its course; then each view's step; a box held at its lane's end beside the
    ring (a stream of ten) on its run there. Nothing for a raid without bombers of his on their way.
+   Told in real seconds since 26 December 2026 (the air playtest's find 28; Desk::SetSecond, Clock::SecondS): with the
+   slower pace on, a battle second lasts four real ones at x1, so "BOMBS AWAY IN 0:22" stood before a minute and a
+   half, and the count, like the clock above it, moved once in four seconds. Both now tell the real time at x1 ("BOMBS
+   AWAY IN 1:28") and run second by second between the views; at x2 and x4 they run as much faster as the battle, so
+   neither ever jumps when he changes the speed. air_bomb_eye_test holds it over the three recordings. Words only.
    Each row is read once as a battle opens, never sent to the land rules, said in the log only when on, and the
    release 2 ship list ships all four on, with item 84's airRealPace. Off, each is as before, to the byte: the show,
    smooth flying and sky tests in run.sh hold it (nothing of the three runs off; RunLead and the band's LeadKey are
@@ -5115,6 +5134,13 @@ with what they send (nothing of it is in any recording today, so every golden st
    **The N key by night** (flyNextMoment, AirMoments). It passed no quiet stretch over before the first fighter, so for six real minutes, the circle for the green among them, it did nothing. By night the quiet counts from the
    target's lights on, a circling formation is quiet until it is round, and no stretch goes on over the fall of the green (AirMoments::FlaresIn). The plate says "SEARCHLIGHTS AND FLAK UNTIL THE GREEN FLARES", or "UNTIL THE TARGET".
    Over the recorded raid two presses pass 68 of 93 quiet battle seconds, no fight, bomb run or fall of the flares among them. By day it is as it was. Test: Tools/air_screen/moments.sh.
+   **The bombs filmed, and N up to their doors** (26 December 2026, found by the air battle tester in 18 recorded night raids). A formation that waited for the green opened its bomb doors on the circle, 1 to 13 battle seconds before
+   anything fell or a whole circle too soon: the battle's one shot of the bombs (item 163) was spent on empty bays and the real ones fell unseen. The run is counted from the flares the formation goes for now, and stands still
+   while it circles (AirShow::NightRun): the doors open some 5 battle seconds before the call. Every bomber of a stream drops for herself, and the shot stayed on one town until the last stick was down, 76 to 84 real seconds at x1:
+   it goes on to the fires 10 air seconds after the first burst whatever still falls (BombEye::BurstMostS, Enough), 90 to 93 seconds in all where it was 116 to 169, and the clock hurries home without waiting for the last sticks.
+   By day a box is down in three air seconds and nothing changes: 18 recorded raids to the second. N passes the run from the target's ring to the bomb doors too, by day and by night ("... UNTIL THE BOMB DOORS OPEN"), and the
+   defender is told of "THE ENEMY'S BOMBERS ... ON THEIR BOMB RUN", which only dive bombers and torpedo planes had set off. NEXT TIME has one lesson of the night: red flares 1.5 km wide or more, bombed on without waiting.
+   Tests: air_night_test (the bomb run filmed), Tools/air_screen/moments.sh, next_time.sh.
    Cost, here: the lights' step 0.12 ms a frame, 2.2 ms once; their shapes 25,000 to 36,000 points in six meshes, filled on a worker; at most six lamps without shadows; up to four screens of see-through light laid over each other
    where a beam passes the eye. **Not measured on the Mac.** Off, the looks alone: -TheaterAirPlainNight. For pictures: -TheaterAirMoon=0 to 1.
    New content: none (it draws with M_Beam and M_Glow, the sea's). TC_REBUILD: nothing; the rules bundle is new (Tools/build_rules.sh). Never yet through Unreal's own compiler; checked against stand-ins for its types.
@@ -5222,6 +5248,10 @@ with what they send (nothing of it is in any recording today, so every golden st
    fighter squadron is sent up once, as soon as it flies, while it can still be above them in time; one that would be caught on the way up stays as it
    is. As they meet a note says what came of it. Nothing waits for the answer: a first form of this row held the sky for up to 20 seconds and was
    never in his game. The film asks nobody who has no fighters, and never in a recording.
+   **It stands from battle to battle** (26 December 2026; the air tester: a defender's raids won 55 of 72 with the word, 36 without, and who skips the film never
+   sees its button): once given it is kept in this Mac's settings (`TheaterCommand.AirBattle`, `FightersHighFirst`), the next film opens with YOUR FIGHTERS GO HIGH,
+   AS LAST TIME, it is carried out as the film ends or is skipped, and a note says so; U in the film takes it back, for good. A run with
+   -TheaterAirFirstOrders neither reads nor needs what was kept, so it begins alike every time. Draw it: film=1 lasttime=1.
    Tests: Tools/air_screen/first_orders.sh (who is asked, who is sent and when, and that every step of the show is followed by it); Tools/air_screen draws it
    (rows=flyClearHud,flyFirstOrders live film, word, press=u).
    Off: -TheaterAirNoFirstOrders. In a run nobody watches: -TheaterAirFirstOrders, with Tools/air_screen/first-orders.steps.txt. The log: "Air battle: his word in the
@@ -5303,7 +5333,7 @@ with what they send (nothing of it is in any recording today, so every golden st
    the camera goes round her to the side with the most of the battle behind her (Battle/AirView, AirBattleView.cpp): every aircraft and ship in the picture counts by how large it would be there, the sun in the picture takes a little off, and
    going far round costs a little. It starts there at a cut, then drifts with what it looks at (3 degrees a second at the most) and goes round (9 at the most) only where another side has shown 1.6 times as much for 4 seconds, not again for
    15; sooner where all but nothing is behind her. Which of the squadron it holds (AirHold) counts by the same: the one with the battle behind her.
-   His hand on the camera, a drag or letting go of a locked aircraft, ends it until the next squadron is picked. A bomber group is seen as before, from behind along its trails; so are the films' own shots, the ships', the guns' and the parachutes'.
+   His hand on the camera, a drag or letting go of a locked aircraft, ends it until the next squadron is picked. A bomber group is seen as before, from behind along its trails (but for where item 212 begins on one); so are the films' own shots, the ships', the guns' and the parachutes'.
    Off: -TheaterAirNoFightView; for a run: -TheaterAirFightView. With the row off AirHold's sums are the same to the byte. TC_REBUILD: nothing.
    The log: "Air battle: "The camera looks into the fight" (flyFightView) on: ..."; each going round at Verbose.
    Measured over thirteen recorded raids, a fighter squadron followed from start to end: the middle count of aircraft twelve pixels or larger in the picture went from 2 to 10 over Bremen, 4 to 25 in a raid of a hundred, 8 to 42 over London; the share
@@ -5323,3 +5353,120 @@ with what they send (nothing of it is in any recording today, so every golden st
    Measured over fifteen recorded raids: lifted or sunk 0.46 to 0.52 m in the middle, 1.05 one time in twenty; no two brought more than 2.6 m nearer to one another; 95 to 661 shoves a battle.
    Tests: air_rough_test. Look for: a wave running back through the box as it flies, a bomber heaving as a shell bursts beside her and coming back. Wrong: one that jerks, all of them bobbing together, smoke or guns' flashes beside the aircraft they
    belong to, one shaken as she stands on the ground.
+212. **The camera goes about the battle** (release 2, 26 December 2026; the owner: "i want the air battles to be grand and epic feeling", "more realistic, and dramatic battles"; the row "flyRoam", "The camera goes about the battle", on for the
+   update after 26 December's, switched on for him overnight on his "Don't wait on me for a yes"; he may drop it).
+   Eleven whole raids were played through with the hands off the controls: each film of a moment (items 163, 185, 201, 202) plays once, and between them the picture was one formation from one side for one to six minutes on end, ten in the biggest.
+   With the row on and nobody's hand on the mouse or a key for ten seconds, the picture is cut to another place in the battle for some 4 to 10 real seconds, once or twice, and back to where he had it for 13 (Battle/AirRoam, AirBattleRoam.cpp):
+   - **beside** one of a formation, the others beyond her and the fighters going through them; a formation flying **past** a place in the sky; the **whole fight** from some way off; **behind a fighter** after another or going in at a bomber; the
+     **two of them** from the side, he with his guns on the other; and **with one that goes down**, as she falls away;
+   - never the same twice running, the kind longest not seen first, the place with the most to see in it (each aircraft counts by how large it is there, a fighter for 2.2 bombers); a fall whenever there is a new one, and none twice. Where the
+     aircraft it is beside or behind is shot down, the next shot is her fall;
+   - a **fight between fighters alone** is seen from beside one in the thick of it, 50 to 100 m off him, the others beyond him: they are half as large as bombers and strewn wide, and from some way off the whole of it was specks in an empty sky (the
+     tester, 26 December 2026: 23 such pictures; over 60 raids 152 real seconds with nobody of 60 pixels in them, now next to none). The whole fight about bombers has for its middle those of them at one height (LevelM), and is not begun where nobody will be 60 pixels large. Two from the side only where he stands 90 pixels large, and a chase that would be over in a moment counts for less;
+   - where his own picture has stood twice as long as it should, for want of anything else, the last kind will do again, one bomber by herself is enough to go beside, and less to see is enough (AnyWorth);
+   - none is begun with his bombers within 3,350 m of the target and their bomb doors still shut: the bomb run's eye takes the picture at some 3,000, and would cut it off after a moment;
+   - the eye keeps clear of every other aircraft, the ground and the deck of cloud, draws aside for one that comes up on it, and ends a shot in which there is next to nothing left to see.
+   Any movement of the mouse, a button or a key gives him back his own camera on the next frame, where and as he had it; then it waits twice as long, and after the third time it lets him be for the battle. A line says so once a battle. It
+   comes after everything: never while another film, the bomb run's eye, a card or a question has the picture, nor with a squadron in his hand or followed, nor while a crew is about to bail out whose film is still to come. The clock is his: a
+   shot of this neither holds it back nor hurries it.
+   **His own picture of a formation** begins from the side with the most of the other side's fighters about it (AirView::Told::bBox: as they will be over the next five seconds; a fighter near him counts for three), where it was always the same
+   side; it stays there, does not go round, and from the first time he turns the camera himself the way he looks at one is his for the battle. And of a formation that flies in two parts, some of its squadrons 300 to 400 m over the others (as the row
+   flyHighRaid draws them), it holds the larger part (AirHold::Told::bPart: those within 5.5 spans of one another by way of others between them; it keeps to the part it holds until the other has half as many again): with both in it the eye stood 830 m
+   off, with clouds in the middle of the picture and specks at the top and the bottom of it; now 450.
+   It reads Show::Planes() and changes nothing in the show. Off: -TheaterAirNoRoam; for a run: -TheaterAirRoam. Off, the picture is as before to the byte. TC_REBUILD: nothing.
+   The log: "Air battle: "The camera goes about the battle" (flyRoam) on: ..."; "Air battle: the camera about the battle: <what>, from air ... s (aircraft ..., ...)." for each; "... his hand, back to his own (...)".
+   Measured over the recorded raids, hands off: his own picture stands 13 to 15 s at the most with formations about (30 at Midway), where it stood 97 to 598; over 60 raids, sweeps of fighters among them, never 40. A shot stands 8 to 9 s in the middle, a chase 6.6, two from the side 4.4; hardly one is over within three. An enemy
+   fighter to be seen in his picture of a formation: 29 % of the time to 42 over Bremen, 34 to 44 with the Lancasters, 35 to 57 in the raid of the LeOs. One look for a place, once a cut: 1 to 6 ms of the cloud's core, 11 at the
+   most in the largest raids (each aircraft's way is worked out once for it, AirRoam::Fliers; before, three times that, for the same shots).
+   Tests: air_roam_test (every raid three times: without it, with it, and with his hand on the mouse now and then; every other film begins when and with whom it does without it), and the scene's side from its source. Look for, on the Mac: Bremen
+   from the first fight on, the mouse left alone for two minutes, then moved: the cuts, the fighters going through the bombers, his own camera back at once. Wrong: a hitch at a cut, a far shape seen close up, an aircraft through the lens, a shot
+   that goes on with an empty sky, a cut while he has the mouse in his hand.
+213. **The sea strikes the ships** (release 2, 26 December 2026; the owner, of ships at sea: "Make the waves dynamic hitting the hull", "So it just isn't gliding"; the row "flyHullSea", "Waves strike the ships' sides", on for the update after 26 December's,
+   switched on overnight on the owner's "Don't wait on me for a yes", not picked for air battles; the owner may drop it). The sea battles' row is hullsea; how it works is HULL-SEA.md's.
+   Under an air battle a ship swayed by a table (item 171) and the sea met her side in a ruled line, for her wake (item 196) is the only water that moved. With the row on, near the eye:
+   - she rides waves: within 3.5 km of the eye they begin to carry her in place of the table, within 2.5 km wholly (Battle/AirHullSea.h, ShareAt, Mixed). She keeps her place, so the waves are asked for where she would have come to by now
+     (AirWakes::Fleet::CameOf): she meets them as fast as she steams, and more slowly once she is struck. What a bomb does to her (item 171) lies on top, and the less she rides them the more she has filled, as before;
+   - for the nearest within 1.4 km the water at her sides is worked out: the wakes' sheet stands higher and foams there (TellHull), and is then laid again in every picture instead of every few (LayWakes);
+   - and on the nearest five within 900 m a thin sheet on her plating shows the water that climbs and runs off (M_HullWash, translucent order -45, over the wakes' -46).
+   A raid seen from high up works out none of it. The waves are as strong as the stage's sea is drawn (7.5 m/s where no battle gives it a wind) and run the smoke's way (AirSky::Wind). Its light is the wakes' (LightWakes). Not for ships in harbour, in dock or
+   steered, nor for submarines; one that is going down keeps riding, without water on her plating, but the sea closes over her in torn white water (AAirStage::SetClosing; HULL-SEA.md, "Ships that go down"). The code: Battle/AirStageHull.cpp, StageHull.h.
+   How she moves against the table, five minutes at 12 m/s: a destroyer rolls 3.0 degrees in the middle for 0.95 and pitches 0.63 for 0.38; a cruiser rolls as before and pitches 0.30 for 0.14; a carrier the same, 0.17 for 0.08.
+   Off: -TheaterAirNoHullSea; for a run: -TheaterAirHullSea -TheaterAirBattle=midway-fleet. TC_REBUILD=M_HullWash (the sea battles' own, no other). With M_HullWash missing, a warning and all as before.
+   The log: "Air battle: waves carry the ships near you and climb their sides ...".
+   Ships at sea are fought over in the recorded battle of Midway only: the campaign settles strikes on ships by the staff (SHIP_KINDS in src/battle/air/ticket.ts), so in play it shows once those can be flown.
+   Tests: Tools/hull_sea (a ship that keeps her place rides exactly as one that steams; how the two rides are mixed; the scene's side from its source). Look for: from a torpedo plane's height, white water breaking along a carrier's side and falling back, a
+   destroyer rolling beside her. Wrong: a sheet of water standing off her plates or left behind as she leans, the foam jumping at her side, a ship that starts as the eye comes near.
+214. **The survivors fly home** (release 2, 26 December 2026; the owner: "i want the air battles to be grand and epic feeling", "more realistic, and dramatic battles"; the row "flyLastShot"; Battle/AirLastShot, AirBattleLast.cpp, AirShow::Show::FlyOn).
+   Whole raids played through to the end: with the rules' last word the clock stops, and until now every aircraft hung still in the air for the four seconds before the result's card, and behind it for as long as he read. Now those who are left fly on
+   the way they were going, level, at the x1 button's pace, for ten minutes; nobody fires, and nobody is struck down any more. The camera begins close beside the last of his bombers (or of his fighters, or of the other side's where he has none left or
+   there is no clear way to go with his), falls back and climbs behind her over 26 s until she and those she flies with are small in the sky, and sinks so that they stand over the card. One with an engine out is the likelier to be chosen; one alone,
+   or on fire, only where there is nobody else; one whose squadron is down or out of the battle never, for it is gone from the sky in a moment.
+   The smoke of one that burns is behind her from the first picture (SmokeWhole). The run home is hurried through in steps of ten air seconds, and the kit begins a trail anew that was silent for more than half a second: the shot opened beside a burning bomber
+   with a stump of smoke at her engines that grew as he watched, as if she had caught fire that moment. Now what she flew unseen, up to 30 air seconds of it, is laid behind her once, at the third move after the hurry (before that the kit still has the old eye,
+   and lays the leaner smoke of a far trail). The same wherever else a stretch is hurried through, or a hitch leaps over half an air second. 0.1 to 0.2 ms a trail on the cloud's core.
+   It adds no waiting: the result comes when it came. With the row flyStraightIn the shot begins under the black of the run home, which lifts on it. A drag, a zoom or a pick gives him his own camera, over the same flying picture; riding or locked on
+   an aircraft he flies on home with that one, and there is no shot. The battle's own time, the desk, the live rules and what is booked stand where they stood: only the show is flown on, on views made up of the last one.
+   Off: -TheaterAirNoLastShot; for a run: -TheaterAirLastShot. Off, the show is never asked for more than its last view, and the picture is as before to the byte. TC_REBUILD: nothing.
+   The log: "Air battle: "The survivors fly home" (flyLastShot) on: ..."; "Air battle: the last shot, from beside aircraft ..., at air ... s."; "... no last shot: ..."; "... the last shot given up after ... real s: the camera is his."
+   Measured over 59 recorded battles, as either side: a shot in every one where anybody is left in the air; she whom it begins beside stays in the picture to the end; it turns 9 degrees a second at the most, and no aircraft comes nearer the eye than 38 m. The way it will go is tried out before it is chosen: one that would have to swing round, making room
+   for another, is left for the next best (a sweep in which nobody met had swung at 27 degrees a second). One search for whom to begin beside, once a battle, 7 ms at the most on the cloud's core. In one, a fight of fighters alone, every squadron had broken off by the end: there is no shot, and the last of them fly out of the picture.
+   Tests: air_last_test (every raid played to its end and flown on for a minute and a half, once for each side), and the scene's side from its source. Look for, on the Mac: Bremen to its end, hands off, then the card closed late: the bombers going on
+   over the card, their trails and engine smoke with them, the smoke whole as the black lifts. Wrong: a hitch as the battle ends, an aircraft that hangs, jumps or fires after the result, the eye in a cloud, an empty sky behind the card.
+215. **Strikes on ships, flown by the player anywhere at sea** (release 2, 26 December 2026; the owner, 24 November: "i want every air battle playable"; the row "flyShips", "Fly strikes on ships yourself", off in release 2's list
+   until the owner's card, which covers strikes on harbors too).
+   The rules for a strike on ships are ruling 238's and drove the set pieces only: from the campaign neither a fleet at sea nor a harbor was offered, and the scene had ships over Pearl Harbor's and Midway's stages alone (with no stage no ship is
+   drawn at all). With the row on, FLY IT YOURSELF stands on the raid card of a strike on a fleet:
+   - **the open sea** (AAirStage, key "sea"): the board's reader names it where a fleet's strike has ships and no stage (AirFeed). It is Midway's sea as the strike on the carriers has it, with no island and no file (ReadStage), so the ships, their
+     crews, guns, wakes, fires and flags are all as there. The sun stands where it does at that latitude in that month at half past noon (place.lat, SetOpenSun), kept between 18 and 68 degrees up, the two suns this water was painted under;
+   - **harbors**: Pearl Harbor and Midway on their own stages, every other one on a bay laid on its province's coast (item 216);
+   - a "fleet" of over a hundred escorts strung out over an ocean (the Western Approaches: 255 to 344) stays with the staff, and the card says why (ticket.ts STRIKE_MOST);
+   - land fighters that wait on a far shore's fields are not drawn until they are up, and there is no take-off shot: no land is drawn there.
+   The ships he sees go down are gone from the enemy's fleet, to the ship. On for a run: -TheaterAirRuleShips. Off, every strike goes to the staff as before. TC_REBUILD: nothing; a new rules bundle.
+   The log: "Air battle: a strike on a fleet at sea ("Fly strikes on ships yourself", flyShips): the open sea, latitude ..., the sun ... degrees up." and "Stage: sea raised, ...".
+   Replays: -TheaterAirBattle=../../../Tools/air_show/data/strikes/atlantic (32 ships; torpedo planes and dive bombers off carriers) and .../strikes/black-sea (64 ships, 450 bombers from land: **the one to time**, Midway has 20 ships).
+   A great raid, for the cards' row flyWingCards (it needs more than nine squadrons a side): .../data/great-raid/ruhr (2,510 bombers and 544 fighters in 28 formations on the Ruhr, February 1947; 28 cards become 16).
+   Tests: tests/air-strikes-flown.test.ts, air-strikes-flown-pacific.test.ts; air_ship_film_test over the Atlantic's (a torpedo run and a dive filmed). Look for: the fleet in its ring on open water, wakes, its guns opening as the raid comes in, a sea
+   lit from one side. Wrong: an empty sea, a ship on dry land, aircraft standing on the water far off, a dark sea or one white with glare.
+   **And as the testers' round of 26 December had it** (778 strikes from 79 saved wars through the campaign's own door, no crash; fleets won 284 for the raid card's 278, bombers lost 29,051 for 30,196). Mended, no row:
+   - a ship seen to go down stays gone: two strikes in 389 told of a carrier or a cruiser sunk that the campaign still had afloat, because the law's count for a class can fall again as more bombs come down (src/battle/air/ships.ts drop);
+   - the result's card names the fleet and what of it is sunk ("One carrier, 1 cruiser and 1 destroyer of the Home Fleet are sunk."), where it named the sea zone and no ship; "Force H" has no "the" (src/campaign/airfought.ts, air.ts, airwar.ts);
+   - a big raid's card listed every veteran crew lost, 79 of them in seven lines: now the four most flown and the rest as a number, and the aces who scored nothing together (src/battle/air/aces.ts).
+   Tests: battle-air-ships, air-after-card-r2, air-rules-aces.
+216. **Strikes on harbors, flown by the player anywhere in the world** (release 2, 26 December 2026; the owner, 24 November: "i want every air battle playable"; on item 215's row "flyShips", off until the owner's card). A raid on ships in port could be flown over
+   Pearl Harbor and Midway alone. Now each of the campaign's ports has a harbor:
+   - **the bay** (the rules, src/battle/air/harbours.ts; the real naval ports by name and place, data/battle/air-harbours.json: Taranto for Apulia, Wilhelmshaven for Bremen): on the province's own coast as the map draws it, at the point nearest the real port, as big as
+     the ships that lie there need. A headland either side, rock breakwaters across the mouth, a quay with sheds and cranes along the back, piers, oil tanks; the big ships at anchor in the middle, the destroyers nested, the rest along the piers. It is made up, the same each time; no real harbor's
+     plan is claimed. 601 of 609 ports have one (the rest lie up narrow rivers: the staff flies it, and the card says why);
+   - **the land** is a raid on land's own painted country (Board.Painted(), stage key "harbour"), cut along the shore (Battle/AirShore, AAirBattle::CutToCoast) over the sea battle's moving water, with a wall at the quay and a beach elsewhere. The town, a goods yard and works stand behind the quay (AirLand, Place::Bay and Quay);
+   - **the works** (AAirStage::BuildWorks, kinds 5 to 7): breakwaters of tipped rock, no two stones alike and dark where the sea wets them (AirShore::Tipped, some 13,000 flat faces in Taranto's), dock cranes, lighthouses, gabled warehouses, and on the quays rails, strings of wagons and stacked goods (AirShore::OnTheQuay);
+   - **the torpedo planes** come in low over the breakwater and let go inside. The rules call every drop at 2,200 m from the target, which in a harbor lies outside the breakwater. The show knows what stands there (Show::Works), flies them on until open water lies ahead of them, 850 m from the ships' middle or less, and
+     has the torpedoes strike as much later (Show::RunOnOf). Without Works nothing is changed: 18 recorded battles are the same to the bit;
+   - the camera, the guns, the bombs' bursts, the fires in the town and the wrecks know land from water there by the board's own land.
+   **The raid card where nobody has scouted the target** (its own mend, no row; src/campaign/airwar.ts chanceRange): it printed the worst that could wait there as if it were the chance: "0%" on strikes that were then won (58 of the tester's 98 under 10%: 1.3 wins promised, 20 won). It now gives the range, "0 to 96%, not scouted". The
+   staff still decides by the worst end.
+   **Raids in Asia and the Pacific had no coast** (its own mend, no row; src/battle/air/ground.ts): the board read an older chart, of the Americas, so every raid there was flown over endless inland country. It reads the campaign's own chart now.
+   TC_REBUILD: nothing; a new rules bundle. New files: Battle/AirShore, Battle/AirBattleHarbour. The log: "Air battle: a strike on a fleet in harbor: Taranto, on the coast as the map has it (...)" and "Air battle: Taranto: ... breakwaters, piers, sheds and cranes, ... oil tanks, ... stretches of shore round the bay."
+   Replay: -TheaterAirBattle=../../../Tools/air_show/data/strikes/taranto (30 ships; torpedo planes and dive bombers off carriers). **The one to time against Bremen by day**: it is that raid's country, with a sea and ships besides.
+   Tests: air_harbor_test, air_ship_film_test over Taranto's (the torpedo run filmed in over the breakwater), tests/air-harbors.test.ts (every port: nobody aground, on a pier or in another), air-strikes-flown and air-strikes-flown-pacific. Look for: ships inside the breakwaters, a shore that meets the water with no gap or
+   floating edge, the town behind the quay. Wrong: a white or empty quay, water painted on dry land, a square edge of country on the sea, a torpedo plane that drops outside the breakwater, a crane hanging or in the water off the quay.
+217. **Bombers alone against the airfields** (release 2, 26 December 2026; the air battle tester's find 12). A fight for the sky may be flown by bombers with no fighter along, and the staff proposes just that where no fighter reaches (six in ten).
+   Their bombs on the airfields counted for nothing until the campaign booked them: the screen read BEHIND SO FAR to the last second and YOU LOST, and the card then DECISIVE VICTORY without a reason (92 of 371). Now the rules' score counts them as
+   they fall (sim.ts score, as staffChance weighs them), and the place says so (place.fields: "alone", or "both" with fighters along; AirFeed::Sky bFields, bFieldsAlone). Alone it is "The raid on the airfields of ...": HIT THE AIRFIELDS OF ... AND GET
+   HOME, "Airfield damage worth N aircraft", the guns' ring on the small map, and the card tells what burned on the ground. No row: a repair. TC_REBUILD: nothing; a new rules bundle. Tests: tests/air-fields-raid.test.ts, Tools/air_screen/hud_words.sh.
+218. **How high the bombers fly is a choice** (release 2, 26 December 2026; a repair of the rules, no row). The orders HIGH and LOW for the bombers moved what the guns, the searchlights and the fighters did to them and nothing of their bombs, so HIGH
+   was right every time and LOW never. Bombs from high up now count 0.8 of the middle height's and from low down 1.15, by day over a target on land (data/battle/air-day.json "height") and by night (air-night.json "height", where the figures
+   measured stand). A raid that gets no such order flies at the middle, as the raid card reckons, and is the same to the byte. Not on ships or on troops. The button's sentence says it with bombers in hand (AirHudWords::HintOf), and the result's card
+   where most of them bombed from ("From high up, the bombs fell wider."). Tests: air-night, air-rules-day, air_hud_words_test. Look for: HIGH where the guns are many, LOW over a place nobody defends.
+   Mended with it, the night's own camera (item 146's hold): when the shot of the bombs ends, the picture begins again where most of the stream is. It went back to the one bomber it had been on, with two about her of 47 in the air (AirHold::Best,
+   Told::bCut); air_hold_test over the night raid on Bremen.
+219. **Vapor off the wingtips** (release 2, 26 December 2026; the owner: "make it more realistic, and dramatic battles"; the row "flyTipVapor"; Battle/AirTips, AirBattleTips.cpp, laid by AirBattleVapour.cpp).
+   A fighter in the show pulls up to 6 g as he turns in at a bomber or away from one, and nothing in the picture said so: from behind he only tilts. The air that spills round a wing's tip spins, the harder she pulls the faster, and in its core damp
+   air shows its water: two thin white lines from the very tips, back along the way she came. They are seen from 3.6 g in damp air by the deck of cloud to 5.2 g in dry air high above it (whole 1.7 g on), not under 60 m/s; each place of them
+   lives 0.7 air seconds, going from a rope 10 cm thick to 80 cm and to nothing; past 420 m from the eye they fade, past 800 there are none, nor against the lens. A pull is read from how her way changes from frame to frame, over 0.08 s, the same at
+   every frame rate; over a cut of the clock nothing is joined. The tips are the drawn model's own (AAirBattle::WingTipsOf), and she is taken as she is drawn, rough air and all (item 211).
+   Kept small on purpose, as the trails were made to be (item 181, "cool but kinda distracting"): nothing in level flight or an ordinary turn, never off a heavy bomber, 2 to 6 % of the fighters' time in the recorded battles.
+   The ribbons are item 181's corners in item 181's mesh, material and draw, after its own: no draw call and no material of its own, some hundreds of corners at the most; without the row flyGrandTrails there is nothing of it.
+   Looks only. Off: -TheaterAirNoTipVapor; for a run: -TheaterAirTipVapor. Off, the mesh is as before to the byte. TC_REBUILD: nothing.
+   The log: "Air battle: "Vapor off the wingtips" (flyTipVapor) on: from ... g at the deck of cloud (... m), ... g at 8,000 m."
+   Tests: air_tips_test (the law on made-up turns; every recorded raid), and the scene's side from its source. Look for, on the Mac: Bremen, riding with a fighter as he turns in at the bombers and rolls away: two thin lines from his wingtips in the
+   hardest of the turn alone. Wrong: a line that hangs on after he has levelled out, stands off the tip, crosses the sky at a cut, flickers, or lies over the picture as a sheet.

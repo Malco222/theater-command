@@ -76,6 +76,8 @@ import type { Corps, Game } from './types';
 const key = (id: number): string => `march:${id}`;
 /** Where a corps is marching to on a standing order, or -1. */
 export const marchOf = (g: Game, c: Corps): number => { const v = g.flags[key(c.id)]; return v !== undefined && v > 0 ? v - 1 : -1; };
+/** True for a corps under an order over the sea that is not on the water yet: it holds a place on the ships. */
+export const waitsForShips = (g: Game, c: Corps): boolean => marchOf(g, c) >= 0 && g.flags[`marchSea:${c.id}`] !== undefined;
 /** Ends the standing marches of these corps, without a word. */
 export function forgetMarch(g: Game, ids: number[]): void {
   for (const id of ids) for (const k of ['march', 'marchRep', 'marchWait', 'marchAs', 'marchLegs', 'marchAt', 'marchSea', 'marchQuay', 'marchPort', 'marchStaff']) delete g.flags[`${k}:${id}`];
@@ -534,7 +536,7 @@ export function advanceMarches(g: Game): { ended: MarchNews[]; went: number[]; t
     if (!first && attacked) { halt('attacked', 'it was attacked', 'they were attacked'); continue; }
     // (One order over the sea, find 11 of the playtest of 24 December 2026.) While it is not over the water, the harbour is
     // what it marches to; standing there it goes aboard, or waits for a ship; and what ends the order says so.
-    const sea = g.flags[`marchSea:${id}`] !== undefined && friendlyTo(g, c, to) ? seaNow(g, c, to, ground) : null;
+    let sea = g.flags[`marchSea:${id}`] !== undefined && friendlyTo(g, c, to) ? seaNow(g, c, to, ground) : null;
     if (g.flags[`marchSea:${id}`] !== undefined && friendlyTo(g, c, to)) {
       const wait = (port: number, cause: string, because: string, ofMany = because): void => {
         const months = (g.flags[`marchWait:${id}`] ?? 0) + 1;
@@ -550,7 +552,7 @@ export function advanceMarches(g: Game): { ended: MarchNews[]; went: number[]; t
       }
       if (sea.quay === c.reg) {
         const port = g.regions[sea.port].name;
-        if (sea.risk >= SEA_DANGER && g.flags[`marchSea:${id}`] !== 2) { halt('enemy', `the crossing to ${placeName(port)} has become dangerous, about ${Math.round(sea.risk * 100)} in 100 of the men would be caught at sea`); continue; }
+        if (sea.risk >= SEA_DANGER && g.flags[`marchSea:${id}`] !== 2) { halt('enemy', `the crossing to ${placeName(port)} has become dangerous, about ${Math.round(sea.risk * 100)}% of the men would be caught at sea`); continue; }
         if (!orderShip(g, c, sea.via)) {
           const free = liftLeft(g, c.nat) > 0;
           wait(sea.port, free ? 'no corps can go aboard there this month' : 'all your shipping is in use this month', free ? 'it could not go aboard for two months' : 'no ship has been free to take it for two months', free ? 'they could not go aboard for two months' : 'no ships have been free to take them for two months');
@@ -570,7 +572,16 @@ export function advanceMarches(g: Game): { ended: MarchNews[]; went: number[]; t
     // No friendly road to the place any more: the one end that is not his own doing, an arrival or news of the enemy.
     if (!friendlyTo(g, c, to) || (!sea && !ground.has(to))) { halt('closed', 'the way is closed'); continue; }
     // Where it makes for this month: the goal, or with the goal full the nearest ground to it that has room.
-    const { aim, rings } = aimOf(g, c, sea ? sea.quay : to, ground, spoken);
+    let { aim, rings } = aimOf(g, c, sea ? sea.quay : to, ground, spoken);
+    if (sea && aim === c.reg) {
+      // (The harbour it was given for is full and it can get no nearer: by another on the same seas, where one has room.)
+      const other = seaMarchTo(g, c, to, ground);
+      if (other && other.quay !== sea.quay) {
+        sea = other;
+        seaKeep(g, c, sea, g.flags[`marchSea:${id}`] === 2);
+        ({ aim, rings } = aimOf(g, c, sea.quay, ground, spoken));
+      }
+    }
     spoken.set(aim, [...(spoken.get(aim) ?? []), c]);
     if (aim === c.reg) {
       // (A harbour that is full is a wait, as any full province on the road is.)

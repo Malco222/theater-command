@@ -476,7 +476,7 @@ describe('what the playtest of 25 December 2026 found', () => {
     type Todo = { k: string; t: string; tip: string; tone?: number };
     const row = (): Todo | undefined => { TC.load(saveGame(g)); return (TC.view() as unknown as { todo: Todo[] }).todo.find((t) => /TRUCE/.test(t.t)); };
     const MONTH = E.date.split(' ')[0].toUpperCase();
-    expect(row()).toEqual({ k: 'page:peace', t: `2 TRUCES END IN ${MONTH}`, tip: `${E.line} A press opens PEACE TALKS.`, tone: 1 });
+    expect(row()).toEqual({ k: 'page:peace', t: `2 TRUCES END IN ${MONTH}`, tip: `${E.line} Click to open PEACE TALKS.`, tone: 1 });
     end(1);
     expect(row()).toMatchObject({ tone: 2 });
     expect(row()!.tip).toContain('run out next month');

@@ -459,7 +459,7 @@ describe('the words and the C++ rows', () => {
     const src = (p: string): string => (readFileSync(new URL(`../unreal/TheaterCommand/Source/TheaterCommand/${p}`, import.meta.url), 'utf8') as string);
     const ship = src('Release2Ship.cpp'), pc = src('Campaign/CampaignPlayerController.cpp'), cs = src('Campaign/CampaignSession.cpp'), cv = src('Campaign/CampaignView.h');
     expect(ship).toMatch(/\{ TEXT\("berths"\), EKind::CampaignRule, TEXT\(""\), TEXT\(""\), TEXT\("berthsrule"\), true, TEXT\("Ships in harbour [^"]*ON since 23 Dec 2026, Brian's pick of 23 Dec 2026 on a card[^)]*\)[^"]*NOT COMPILED[^"]*"\), false \},/);
-    expect(pc).toContain('Add(TEXT("berthsrule"), TEXT("Ships in harbour")');
+    expect(pc).toMatch(/Add\(TEXT\("berthsrule"\), TEXT\("Ships in harbou?r"\)/); // (American on the screen: Tools/american)
     expect(pc).toContain('Now.bBerths ? TEXT("ON") : TEXT("OFF"), Now.bBerths);');
     expect(pc).toContain('Id == TEXT("berthsrule") ? Now.bBerths');
     expect(pc).toContain('|| Id == TEXT("berthsrule")');

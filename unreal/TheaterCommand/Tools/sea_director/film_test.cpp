@@ -67,6 +67,8 @@ namespace
 		int Sheets = 0, SheetsIn = 0, Water = 0, WaterIn = 0; // (water: the sheets her bow throws while she is shown, and those whose foot and top are in the picture; the falls on her deck of the shell it opens on, and those in the picture)
 		double Sheet1 = -1.0, Top = 0.0, Column = 0.0, Risen = 0.0, Crowd = 0.0, Wet = 1e9, Bore = 1e9; // (when the first of the sheets goes up in it, and the highest; seconds the column is in the picture, and how long it has risen as that opens; men in the picture, for each frame; the nearest a fall, and one of her great guns, comes to the camera, metres)
 		double Rounds = 0.0, Heads = 0.0, High = 0.0; // (among her men: seconds the gun beside it fires; men on their way over her side near the camera, for each frame; the least over the sea)
+		double Steel[2] = {}, Lit[2] = {}; // (on deck under the water: how much of the picture is she, and how much of that the sun is on, a second into it and as the water falls)
+		double Shone = 1.0;                // (at a gun: how many of its men the sun reaches as the picture opens, a share)
 	};
 
 	/** The waves that carry the ships (the row "hullsea"), as ASeaBattle tells them of each step. */
@@ -82,6 +84,38 @@ namespace
 			Carry.Ride(T, Turn, Her);
 		}
 	};
+
+	/** How much of a picture from aboard her is she herself, no farther than 34 metres off, and how much of that the sun is on: by her
+	 * decks' and roofs' heights. */
+	void Shines(const SeaAboard::Her& Ship, const SeaLiveEye::Shot& P, const Vec& Sun, double& OutSteel, double& OutLit)
+	{
+		const auto Under = [&Ship](double X, double Y) { double Z = 0.0; return SeaAboard::DeckUnder(*Ship.Decks, X, Y, Z) ? Z : 0.0; };
+		const auto Hers = [&Ship](const Vec& V) { return Vec{ AboardBench::Dot(V, Ship.Lies.Ahead), AboardBench::Dot(V, Ship.Lies.Starboard), AboardBench::Dot(V, Ship.Lies.Up) }; };
+		const Vec Eye = Hers(P.Eye - Ship.Lies.At), Way = Hers((P.Look - P.Eye).Unit()), Right = Vec{ -Way.Y, Way.X, 0.0 }.Unit(), Up{ -Way.Z * Right.Y, Way.Z * Right.X, Way.X * Right.Y - Way.Y * Right.X };
+		const double Wide = std::tan(0.5 * P.Lens * 3.14159265 / 180.0);
+		int Rays = 0, On = 0, In = 0;
+		for (int I = -8; I <= 8; ++I)
+			for (int J = -5; J <= 5; ++J)
+			{
+				const Vec D = (Way + Right * (Wide * I / 8.5) + Up * (Wide / 1.78 * J / 5.5)).Unit();
+				++Rays;
+				bool bOut = false; // (what lies over the camera itself is not in its way)
+				for (double S = 0.5; S < 34.0; S += 0.3)
+				{
+					const Vec At = Eye + D * S;
+					const bool bIn = At.Z < Under(At.X, At.Y) && Under(At.X, At.Y) > 1.0;
+					if (bIn && bOut)
+					{
+						++On;
+						In += SeaSoak::SunAt(Eye + D * (S - 0.3), Sun, Under) > 0.5 ? 1 : 0;
+						break;
+					}
+					bOut = bOut || !bIn;
+				}
+			}
+		OutSteel = static_cast<double>(On) / Rays;
+		OutLit = On > 0 ? static_cast<double>(In) / On : 0.0;
+	}
 
 	bool OnDeck(SeaDirector::Kind What) { return What == SeaDirector::Kind::GunCrew || What == SeaDirector::Kind::OverSide || What == SeaDirector::Kind::Drench; }
 
@@ -265,7 +299,7 @@ int main(int Argc, char** Argv)
 						double Z = 0.0;
 						const Vec Hers{ Dx * std::sin(H) + Dy * std::cos(H), Dx * std::cos(H) - Dy * std::sin(H), 0.0 };
 						const AboardBench::Hull* Hull = HullOf(Ship);
-						if (Hull && ShipDecks::DeckAt(Hull->Decks, Hers.X, Hers.Y, Z)) One.Falls.push_back({ Vec{ Hers.X, Hers.Y, Z }, F.After, F.High });
+						if (Hull && SeaAboard::DeckUnder(Hull->Decks, Hers.X, Hers.Y, Z)) One.Falls.push_back({ Vec{ Hers.X, Hers.Y, Z }, F.After, F.High });
 					}
 					if (One.Falls.empty()) continue;
 					Deluged += High > 30.0 && One.Falls.size() > 2 ? 1 : 0;
@@ -482,6 +516,16 @@ int main(int Argc, char** Argv)
 			SeaAboard::Her Ship;
 			SeaAboard::Crew Men;
 			SeaAboard::Laid Lies;
+			// (the way to the sun, as she lies now)
+			const auto SunOn = [&Film](const SeaAboard::Her& Hers)
+			{
+				const double From = Film.SunFrom * 3.14159265 / 180.0, High = Film.SunUp * 3.14159265 / 180.0;
+				const Vec To{ std::sin(From) * std::cos(High), std::cos(From) * std::cos(High), std::sin(High) };
+				return Vec{ AboardBench::Dot(To, Hers.Lies.Ahead), AboardBench::Dot(To, Hers.Lies.Starboard), AboardBench::Dot(To, Hers.Lies.Up) };
+			};
+			if (Now.What == SeaDirector::Kind::Drench)
+				for (int K = 0; K < 2; ++K)
+					if (const double When = K == 0 ? 1.0 : 3.6; Now.For >= When && Now.For - Dt < When && Aboard.Of(Now.On, Ship)) Shines(Ship, P, SunOn(Ship), Now.Steel[K], Now.Lit[K]);
 			if (Film.AtGun() > 0 && Aboard.Of(Now.On, Ship))
 			{
 				if (Ship.Lay) Ship.Lay(Film.AtGun(), Lies);
@@ -497,6 +541,12 @@ int main(int Argc, char** Argv)
 				};
 				Now.Manned += std::all_of(Men.Heads.begin(), Men.Heads.end(), In) ? Dt : 0.0;
 				Now.Muzzle += In(Men.Muzzle) ? Dt : 0.0;
+				if (Now.Frames == 1 && !Men.Heads.empty())
+				{
+					Now.Shone = 0.0;
+					for (const Vec& Head : Men.Heads) Now.Shone += SeaSoak::SunAt(Head - Vec{ 0.0, 0.0, 0.25 }, SunOn(Ship), [&Ship](double Hx, double Hy) { double Z = 0.0; return SeaAboard::DeckUnder(*Ship.Decks, Hx, Hy, Z) ? Z : 0.0; });
+					Now.Shone /= static_cast<double>(Men.Heads.size());
+				}
 			}
 		}
 		else if (Near && Off < 2.0 && P.Eye.Z < std::clamp(0.155 * Near->Long, 8.0, 42.0) && Near->Down < 0.3) ++Inside;
@@ -680,7 +730,7 @@ int main(int Argc, char** Argv)
 	std::set<int> Whom;
 	double Total = 0.0, Kick = 0.0, Lost = 0.0;
 	int Plunges = 0, Threw = 0, Drenches = 0, Drenched = 0, Fouled = 0;
-	int Decked = 0, GunShots = 0, Still = 0, Empty = 0, Glared = 0, Cropped = 0;
+	int Decked = 0, GunShots = 0, Still = 0, Empty = 0, Glared = 0, Cropped = 0, Dim = 0, Dull = 0;
 	int Short = 0, Long = 0, Twice = 0, Wide = 0, WideHit = 0, Under = 0, UnderHit = 0;
 	std::string KickIn;
 	for (size_t I = 0; I < Shots.size(); ++I)
@@ -717,8 +767,9 @@ int main(int Argc, char** Argv)
 			Drenches += bCutOff ? 0 : 1;
 			Drenched += !bCutOff && T.WaterIn > 0 && T.Column > 1.0 ? 1 : 0;
 			Fouled += T.Bore < 1.0 ? 1 : 0;
-			std::printf("    drenched: a %s, %.0f s into the battle, for %.1f s: the column %.2f s old as it opens, and in the picture for %.1f s; %d of %d falls in the picture, none nearer than %.0f m; her great guns %.1f m off at least; %.1f men in it, %.1f m over the sea at least, kick %.0f\n",
-				T.Whom.c_str(), T.At, T.For, T.Risen, T.Column, T.WaterIn, T.Water, T.Wet, std::min(T.Bore, 99.0), T.Crowd / std::max(T.Frames, 1), T.High, T.Kick);
+			std::printf("    drenched: a %s, %.0f s into the battle, for %.1f s: the column %.2f s old as it opens, and in the picture for %.1f s; %d of %d falls in the picture, none nearer than %.0f m; her great guns %.1f m off at least; %.1f men in it, %.1f m over the sea at least, kick %.0f; she fills %.2f and then %.2f of it, the sun on %.2f and %.2f of that\n",
+				T.Whom.c_str(), T.At, T.For, T.Risen, T.Column, T.WaterIn, T.Water, T.Wet, std::min(T.Bore, 99.0), T.Crowd / std::max(T.Frames, 1), T.High, T.Kick, T.Steel[0], T.Steel[1], T.Lit[0], T.Lit[1]);
+			Dim += T.Steel[0] * T.Lit[0] + T.Steel[1] * T.Lit[1] < 0.15 * (T.Steel[0] + T.Steel[1]) ? 1 : 0;
 		}
 		else if (OnDeck(T.What))
 		{
@@ -727,7 +778,8 @@ int main(int Argc, char** Argv)
 				T.Rounds, T.Heads / std::max(T.Frames, 1), T.High, T.Kick);
 			if (T.What == SeaDirector::Kind::GunCrew)
 			{
-				std::printf("      turned %.0f degrees as it opens; the barrel points %.0f past the camera at least; the men in the picture for %.1f s, the muzzle for %.1f\n", T.Turned, T.Clear, T.Manned, T.Muzzle);
+				std::printf("      turned %.0f degrees as it opens; the barrel points %.0f past the camera at least; the men in the picture for %.1f s, the muzzle for %.1f; the sun on %.2f of them\n", T.Turned, T.Clear, T.Manned, T.Muzzle, T.Shone);
+				Dull += T.Shone < 0.3 ? 1 : 0;
 				Glared += T.Clear < 15.0 ? 1 : 0;
 				Cropped += T.Manned < 0.85 * T.For ? 1 : 0;
 			}
@@ -776,6 +828,8 @@ int main(int Argc, char** Argv)
 		Is(Decked + Kinds["drenched"] > 0, "her men are filmed from among them");
 		// (it is left as soon as it falls silent: one such shot is no fault, also in a battle that has only two)
 		Is(Still * 3 <= std::max(GunShots, 3), Said("the gun filmed is one that fires: %.0f of %.0f stand still", Still, GunShots));
+		// (now and then no crew that fires has the sun on it)
+		Is(Dull * 3 <= std::max(GunShots, 3), Said("the crew filmed stands in the sun: %.0f of %.0f do not", Dull, GunShots));
 		Is(Glared == 0, Said("no barrel points into the camera: %.0f of %.0f do", Glared, GunShots));
 		Is(Cropped * 5 <= GunShots, Said("the men who serve it stay in the picture: not in %.0f of %.0f", Cropped, GunShots));
 		// (no crew tells this film where at her rail men stand, as the game's does (Her::Rail; sea_aboard's test holds that), so now and
@@ -791,6 +845,8 @@ int main(int Argc, char** Argv)
 			Mustered);
 		Is(Threw * 8 >= Plunges * 7 || Plunges - Threw <= 1, Said("a bow is filmed as it throws a sheet: %.0f of %.0f", Threw, Plunges));
 		Is(Drenched * 8 >= Drenches * 7 || Drenches - Drenched <= 1, Said("a deck is filmed as the water comes down on it: %.0f of %.0f", Drenched, Drenches));
+		// (now and then every place that shows the water lies in her shade)
+		Is(Dim * 4 <= std::max(Drenches, 4), Said("a deck is filmed where the sun is on her: %.0f of %.0f are dark", Dim, Drenches));
 		Is(Fouled == 0, Said("none of her great guns swings against the camera: %.0f times", Fouled));
 	}
 	else Is(Plunges + Drenches == 0, "nothing of the row \"seadrench\" without it");

@@ -310,6 +310,8 @@ export function afterFall(g: Game, nat: string): void {
 
 /** A freed country stands for as long as its capital is in its own side's hands. */
 export const standsFreed = (g: Game, n: Nation): boolean => !!n.freedOn && g.flags.open === 1 && n.capital >= 0 && allied(g, n.id, g.regions[n.capital].ctrl);
+/** True where a province `nat` held is its freed ally's own ground, home with its government: given up to a friend, not lost. */
+export const wentHome = (g: Game, nat: string, r: Region): boolean => r.ctrl !== nat && r.owner === r.ctrl && !!g.nations[r.ctrl] && standsFreed(g, g.nations[r.ctrl]) && allied(g, r.ctrl, nat);
 
 /**
  * The player's country has fallen and the player steps back to watch. The seat is remembered: if the country is
@@ -411,6 +413,32 @@ const NTH = ['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'sevent
 const count = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
 /** The same after "its": "its one home province", "its 17 home provinces". */
 const own = (n: number, one: string): string => (n === 1 ? `one ${one}` : count(n, one));
+
+/**
+ * The month's entries in words, one card each; but the countries one power annexes in one month share a card, since
+ * three banners one after another told one thing (Estonia, Latvia and Lithuania; the newcomer's playtest, 26 December
+ * 2026). The player's own country keeps its own.
+ */
+export function passingCards(g: Game, ps: readonly Passing[]): PassingCard[] {
+  const out: PassingCard[] = [], done = new Set<number>();
+  for (const p of ps) {
+    if (done.has(p.id)) continue;
+    const like = p.kind === 'fell' && p.how === 'annexed' && p.nat !== 'VIC' && !p.player
+      ? ps.filter((q) => q.kind === 'fell' && q.how === 'annexed' && q.nat !== 'VIC' && !q.player && q.by === p.by && q.turn === p.turn && !g.nations[q.nat].alive) : [];
+    const card = passingCard(g, p);
+    if (like.length < 2 || !like.includes(p)) { out.push(card); continue; }
+    for (const q of like) done.add(q.id);
+    const names = like.map((q, i) => theName(g.nations[q.nat], i === 0)), all = `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+    const homes = like.reduce((n, q) => n + q.provinces, 0), taker = theName(g.nations[p.by]);
+    out.push({
+      ...card, title: `${all} are annexed`,
+      text: `${all} were annexed by ${taker} in ${turnToDate(p.turn).label}. Their ${count(homes, 'province')} are part of ${taker} now.`,
+      more: g.flags.open === 1 ? 'They will not return: they were annexed outright, and there is no country left to restore.' : '',
+      facts: card.facts.map((f) => (f.label === 'Home provinces' ? { ...f, value: String(homes) } : f)),
+    });
+  }
+  return out;
+}
 
 /** An entry on the roll in words, the same for both interfaces. */
 export function passingCard(g: Game, p: Passing): PassingCard {

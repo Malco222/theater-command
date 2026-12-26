@@ -49,6 +49,7 @@ import { joinsWords, noRoomAtAll, whyNoPlace } from './billets';
 import { homeIsles } from './homeisles';
 import { armyIdle } from './world';
 import { orderLost } from './wish';
+import { wantsTroopship } from './farquay';
 
 export type Wing = 'ftr' | 'bmr';
 export type Hull = ShipClass | 'tp';
@@ -517,8 +518,8 @@ export function smallAirMonth(g: Game): void {
     if (open.length) {
       const name = g.nations[me].name;
       headline(g, 'info', open.length === 2
-        ? `${name} now builds fighters and bombers at home: both wings can be ordered on the Arsenal page.`
-        : `${name} now builds ${WING_WORD[open[0]]} at home: ${open[0] === 'ftr' ? 'Fighter' : 'Bomber'} wings can be ordered on the Arsenal page.`, me);
+        ? `${name} now builds fighters and bombers at home: both can be ordered under BUILD.`
+        : `${name} now builds ${WING_WORD[open[0]]} at home: ${open[0] === 'ftr' ? 'Fighter' : 'Bomber'} wings can be ordered under BUILD.`, me);
     }
   }
 }
@@ -608,7 +609,10 @@ function slipNow(g: Game, nat: string, yard: number, want: number): number {
 
 /** The fleet new ships of this class would join: the one based where they are built, else the nation's main fleet of that kind, else its largest. */
 export function joinsFleet(g: Game, nat: string, cls: ShipClass, port: number): Fleet | null {
-  const all = fleetsOf(g, nat);
+  // (The words tester, 26 December 2026, find 68: a new carrier joined the U-boat Fleet, because that fleet lay in the
+  // yard's own harbor. A player's surface ship goes to a fleet of nothing but submarines only where there is no other.)
+  const every = fleetsOf(g, nat), surface = every.filter((f) => !(f.ships.ss > 0 && shipCount(f.ships) === f.ships.ss));
+  const all = nat === g.human && cls !== 'ss' && surface.length ? surface : every;
   const most = (fs: Fleet[]): Fleet | null => fs.reduce<Fleet | null>((best, f) => (!best || f.ships[cls] > best.ships[cls] || (f.ships[cls] === best.ships[cls] && shipCount(f.ships) > shipCount(best.ships)) ? f : best), null);
   const here = all.filter((f) => f.base === port);
   // Submarines go to the submarine arm wherever it is based: a battle fleet has no use for them.
@@ -892,7 +896,7 @@ function listOffers(g: Game, nat: string, sel: number): Omit<Offer, 'poor'>[] {
       upkeep: hull === 'tp' ? 0 : spec.count * BUDGET.upkeep.ships[hull], at,
       // (The campaign playtest, 22 December 2026: the card said only where the troopships are built. A player who did not
       // know that his lift bounds his war ended 1945 with 83 corps at home, so the card says what his ships carry today.)
-      note: at < 0 ? '' : hull === 'tp' ? `Built at ${g.regions[at].name}. Your ships carry ${g.nations[nat].sealift} corps a month now.` : fleet ? `Laid down at ${g.regions[at].name}. Joins the ${fleet.name}.` : `Laid down at ${g.regions[at].name}. Forms a new fleet there.`,
+      note: at < 0 ? '' : hull === 'tp' ? `Built at ${g.regions[at].name}. ${g.nations[nat].sealift > 0 ? `Your ships carry ${g.nations[nat].sealift} corps a month now` : 'You have no troopships yet'}.` : fleet ? `Laid down at ${g.regions[at].name}. Joins the ${fleet.name}.` : `Laid down at ${g.regions[at].name}. Forms a new fleet there.`,
       why: noPlans ?? held?.why ?? (at < 0 ? busyWords(g, nat, 'slip', (x) => canLay(g, nat, x, spec.yard)) ?? `Needs a shipyard of level ${spec.yard} in one of your home ports.` : full ? 'The nation has all the troopships its ports can handle.' : poor(cost)),
     });
   }
@@ -1425,6 +1429,8 @@ export function programmeWants(g: Game, nat: string): string[] {
   const fleets = fleetsOf(g, nat);
   const bled = (id: string): number => { const m = g.convoys[id]; return m && m.turn >= g.turn - 1 ? m.loss ?? 0 : 0; };
   if (room('ship', 'dd') && NAVY.convoys.some((c) => c.to === nat && bled(c.id) >= P.bled)) out.push('ship:dd');
+  // (Taken harbours, release 2, farquay.ts behind its switch: a troopship for a staff whose ships cannot lift the force it has named a crossing for. Never with that rule off.)
+  if (wantsTroopship(g, nat)) out.push('ship:tp');
   const A = airBought(g, nat);
   const can = (w: Wing): boolean => room('air', w) && A.over[w] + ARSENAL.air[w].count <= P.share * A.base[w];
   const raid = g.raids[nat];

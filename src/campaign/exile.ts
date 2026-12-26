@@ -21,7 +21,7 @@
 import data from '../../data/campaign/exile.json';
 import NATIONS from '../../data/campaign/nations.json';
 import { handedOver, holdersNow } from './buildings';
-import { COLLAPSE, addCorps, allied, armySize, atWar, bloc, capitalDistances, goHome, headline, homeLost, homeOf, placeName, pluralName, removeCorps, theName } from './game';
+import { COLLAPSE, addCorps, allied, armySize, atWar, bloc, capitalDistances, goHome, headline, homeLost, homeOf, landApart, placeName, pluralName, removeCorps, theName } from './game';
 import { capitalThreat } from './liberation';
 import { besieged, garrisonOf } from './siege';
 import type { Corps, Game, Region } from './types';
@@ -183,7 +183,7 @@ export function sailAway(g: Game, nat: string, by: string): boolean {
     headline(g, 'fall', `${fill(EXILE.lines.moves, { old: g.regions[old].name, adj: n.adj, seat: seat.name })}${lastWords(g, nat, seat)}`, nat, seat.id, { arm: 'land', won: by, lost: nat });
     return true;
   }
-  const atHome = (r: Region): boolean => r.owner === nat && !r.overseas;
+  const atHome = (r: Region): boolean => r.owner === nat && !r.overseas && !landApart(g, r);
   // What stood at home lays down its arms with it (as an army does that surrenders with its country: no memorial wall).
   for (const c of [...g.corps]) if (c.nat === nat && atHome(g.regions[c.reg])) removeCorps(g, c);
   g.airFleets = g.airFleets.filter((f) => f.nat !== nat || f.ship !== undefined || !atHome(g.regions[f.base]));

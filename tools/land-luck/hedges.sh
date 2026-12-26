@@ -1,6 +1,6 @@
 #!/bin/bash
 # tools/land-luck/hedges.sh <out>: a small program that writes the hedges and gates the 3D game lays on a land field, for
-# the line of sight in the measure (run.sh). It is this tree's own stand-alone field test
+# the line of sight in the measure (run.sh), and its houses, stone walls and bridges, as the drawn men get them (tools/land-lines). It is this tree's own stand-alone field test
 # (unreal/TheaterCommand/Tools/land_field/land_field_test.cpp) as far as the ground is laid, and then only writes them out.
 #   <out> <field header.json> <hedges.json>
 set -e
@@ -30,6 +30,20 @@ cat >> "$CPP" <<'CPP_END'
 		if (Op.Kind != 0) continue;
 		std::fprintf(O, "%s{\"x\":%.1f,\"y\":%.1f,\"yaw\":%.4f,\"width\":%.1f,\"kind\":\"gate\"}", Ways ? "," : "", Op.X, Op.Y, Op.Yaw, Op.Width);
 		++Ways;
+	}
+	std::fprintf(O, "],\"solids\":[");
+	int Boxes = 0, Spans = 0;
+	for (const LandField::SolidBox& B : GroundMade.Solids())
+	{
+		if (!(B.Long > 0.0) || !(B.Deep > 0.0)) continue;
+		std::fprintf(O, "%s{\"x\":%.2f,\"y\":%.2f,\"yaw\":%.4f,\"long\":%.2f,\"deep\":%.2f%s}", Boxes ? "," : "", B.X, B.Y, B.Yaw, B.Long, B.Deep, B.bWall ? ",\"wall\":true" : "");
+		++Boxes;
+	}
+	std::fprintf(O, "],\"decks\":[");
+	for (const LandField::Deck& D : GroundMade.Decks())
+	{
+		std::fprintf(O, "%s{\"ax\":%.2f,\"ay\":%.2f,\"bx\":%.2f,\"by\":%.2f,\"half\":%.2f%s}", Spans ? "," : "", D.AX, D.AY, D.BX, D.BY, D.Half, D.bBlown ? ",\"blown\":true" : "");
+		++Spans;
 	}
 	std::fprintf(O, "]}");
 	std::fclose(O);

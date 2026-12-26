@@ -85,8 +85,10 @@ export function walkOut(g: Game): string {
 }
 /** As a month opens: notice that has run its course. */
 export function roadMonth(g: Game): void {
+  if (!nameOn(g) || !g.human) return;
+  ownPeaces(g);
   const B = g.goodname;
-  if (!nameOn(g) || !B?.notice || !g.human) return;
+  if (!B?.notice) return;
   if (allianceOf(g)?.id !== B.notice.from) { delete B.notice; return; }
   if (g.turn >= B.notice.due) go(g, false);
 }
@@ -158,6 +160,74 @@ export function leaveForecast(g: Game): LeaveForecast | null {
   return { from: a.name, due: g.goodname?.notice?.due ?? g.turn + NAME.leave.notice, allies: left, with: w, back, home, theirs, promises: (g.council?.pledges ?? []).filter((v) => !v.end).length, wars: g.nations[me].atWar.filter((e) => g.nations[e]?.alive) };
 }
 
+// ---- A peace of his own, signed inside an alliance ----------------------------------------------------------------------
+
+/**
+ * The allies a peace of his own with this enemy would leave fighting it: those in his alliance that are at war with it and
+ * have its divisions in front of them, or any of them where it is a great power. (An enemy nobody is really fighting,
+ * a leftover war, is nobody's grievance.)
+ */
+export function leftFighting(g: Game, e: string): string[] {
+  const me = g.human;
+  if (!nameOn(g) || !me || !g.nations[e]?.alive) return [];
+  const big = fieldArmy(g, e) >= NAME.part.least * 4;
+  // (A dominion signs when its mother country signs, and holds nothing against it.)
+  return Object.values(g.nations).filter((n) => n.id !== me && n.alive && !n.dormant && patronOf(n.id) !== me && allied(g, me, n.id) && atWar(g, n.id, e) && (big || tiedRead(g, n.id, e).here >= 1)).map((n) => n.id);
+}
+
+/** Up to three countries by name and the rest counted, as a sentence begins or goes on. */
+const some = (g: Game, xs: string[], cap = false): string => { const ns = xs.map((x, k) => called(g, x, cap && k === 0)); return ns.length > 3 ? `${ns.slice(0, 3).join(', ')} and ${ns.length - 3} more` : list(ns); };
+/** True for an ally that went to war with this enemy because he asked it to (joinwar.ts goesToWar). */
+const broughtIn = (g: Game, ally: string, e: string): boolean => g.goodname?.brought?.[`${ally}:${e}`] !== undefined;
+
+/** What a peace with this enemy would do to his name, for the page that asks him to sign: one sentence or two, or null where nobody would mind. Reads only. */
+export function peaceName(g: Game, e: string): string | null {
+  const left = leftFighting(g, e).sort((a, b) => fieldArmy(g, b) - fieldArmy(g, a));
+  if (!left.length) return null;
+  const asked = left.filter((x) => broughtIn(g, x, e)), rest = left.filter((x) => !asked.includes(x));
+  if (asked.length) return `Your name: ${some(g, asked, true)} went to war with ${called(g, e)} because you asked, and would not forget that you left ${asked.length === 1 ? 'it' : 'them'} there.${rest.length ? ` ${some(g, rest, true)} ${rest.length === 1 ? 'fights' : 'fight'} on too.` : ''}`;
+  return `Your name: ${some(g, left)} ${left.length === 1 ? 'fights' : 'fight'} on against ${called(g, e)}, and will remember that you made your own peace.`;
+}
+
+/**
+ * As a month closes: a war of his that ended while allies of his fight that enemy on is a peace of his own, wherever it was
+ * signed (the peace talks, a price in ground, the peace button), and each of them counts it. (The break-it playtest of 26
+ * December 2026: Britain, in the Allies, bought its peace with Japan while America, Australia and China fought on, and all
+ * of them went on counting it a friend.) A country that has left its alliance is judged as it signs (askOut).
+ */
+function ownPeaces(g: Game): void {
+  const me = g.human!, B = nameBook(g), now = g.nations[me]?.alive ? g.nations[me].atWar.filter((e) => g.nations[e]?.alive) : [];
+  // (A country that has fallen made no peace of its own: its wars ended with it, and nobody holds that against it.)
+  if (!g.nations[me]?.alive || g.nations[me].dormant) { delete B.foes; delete B.brought; return; }
+  // (And a peace signed in a war the book never saw: one saved before this rule came on, whose first month has no list
+  // of his enemies yet, or one begun and ended inside a month. The break-it playtest, 26 December 2026: Britain, May 1942,
+  // in a war saved before the update, bought its peace with Japan before any month closed; the page had just said his
+  // allies would remember it, and nothing was written. The peace talks' own mark says when he signed; it is read only.)
+  const signed: string[] = [];
+  for (const k of Object.keys(g.flags)) {
+    if (!k.startsWith('parley:truce:') || g.flags[k] < g.turn - 1) continue;
+    const [, , a, b] = k.split(':'), e = a === me ? b : b === me ? a : '';
+    if (e && !B.foes?.includes(e)) signed.push(e);
+  }
+  for (const e of [...(B.foes ?? []), ...signed]) {
+    if (now.includes(e) || !g.nations[e]?.alive) continue;
+    const left = leftFighting(g, e).filter((x) => !B.deeds.some((d) => (d.kind === 'sidePeace' || d.kind === 'leftIn') && d.to?.includes(x) && g.turn - d.turn < NAME.alone.rest * 2)).sort((a, b) => fieldArmy(g, b) - fieldArmy(g, a));
+    if (!left.length) continue;
+    // (One that went to war because he asked it to remembers it longest: Britain asked the Soviet Union into its war with Japan
+    // and bought its own peace the month Moscow declared.)
+    const asked = left.filter((x) => broughtIn(g, x, e)), rest = left.filter((x) => !asked.includes(x));
+    if (asked.length) note(g, 'leftIn', asked);
+    if (rest.length) note(g, 'sidePeace', rest);
+    for (const x of asked) delete B.brought![`${x}:${e}`];
+    const first = asked.length ? `${some(g, asked, true)} went to war with ${called(g, e)} because you asked, and ${asked.length === 1 ? 'fights' : 'fight'} it without you now. ${asked.length === 1 ? 'It' : 'They'} will not forget it.${rest.length ? ` ${some(g, rest, true)} ${rest.length === 1 ? 'fights' : 'fight'} on too.` : ''}`
+      : `${some(g, left, true)} ${left.length === 1 ? 'fights' : 'fight'} on against ${called(g, e)} without you. Your peace with ${called(g, e)} was yours alone, and your allies will remember it.`;
+    headline(g, 'event', first, left[0], undefined, { head: asked.length ? `You left ${called(g, asked[0])} in your war` : `Your allies fight on against ${called(g, e)}` });
+  }
+  if (now.length) B.foes = now; else delete B.foes;
+  // (A war an ally was asked into that is over, for it or for good, is nobody's grievance any more.)
+  if (B.brought) { for (const k of Object.keys(B.brought)) { const [a, e] = k.split(':'); if (!g.nations[a]?.alive || !g.nations[e]?.alive || !atWar(g, a, e)) delete B.brought[k]; } if (!Object.keys(B.brought).length) delete B.brought; }
+}
+
 // ---- A way out of a war ----------------------------------------------------------------------------------------------
 
 /** Whether an enemy would let a player who goes his own way out of the war between them, and why or why not. Nothing is changed. */
@@ -176,12 +246,15 @@ export function wouldLetGo(g: Game, e: string): { ok: boolean; why: string } {
     if (r.owner === me && r.ctrl === e) { held += v; if (!seat || r.vp > 0) seat = r.name; } else if (r.owner === e && r.ctrl === me) mine += v;
   }
   if (held - mine > A.ground) return no(`It holds ${seat}, and will not give your ground back.`);
-  // (Nobody lets a conqueror off: what he took from countries that fell, or from others that still fight him, he must first lose or give up.)
+  // (Nobody lets a conqueror off: what he took from countries that fell, or from others that still fight him, he must first lose or give up.
+  // Ground of a country he never fought is not what he took: Britain keeps Iceland, the Congo and the Dutch Indies for its
+  // beaten allies, and was called a conqueror for it, with no way to give them back.)
   let took = 0, prize = '', top = -1;
   for (const r of g.regions) {
     if (r.ctrl !== me || r.owner === me || r.owner === e) continue;
     const O = g.nations[r.owner];
     if (!O || (O.alive && !atWar(g, me, r.owner))) continue;
+    if (!O.alive && g.flags[`war:${me}:${r.owner}`] === undefined && g.flags[`war:${r.owner}:${me}`] === undefined) continue;
     took += (r.vp || 0) + 0.25;
     if ((r.vp || 0) > top) { top = r.vp || 0; prize = r.name; }
   }
@@ -229,6 +302,12 @@ export function joinedSide(g: Game): void {
 }
 /** Why the leader of an alliance will not have him, or null. */
 export function shutOut(g: Game, leader: string): string | null {
-  if (!nameOn(g) || !g.human || leader === g.human || regardOf(g, leader) !== 'enemy' || atWar(g, g.human, leader)) return null;
-  return `${called(g, leader, true)} sees you as an enemy and will not have you.`;
+  if (!nameOn(g) || !g.human || leader === g.human || atWar(g, g.human, leader)) return null;
+  if (regardOf(g, leader) === 'enemy') return `${called(g, leader, true)} sees you as an enemy and will not have you.`;
+  // (The alliance he left does not take him back the same day: its members wait 'back' months from the day he went. A pretend
+  // Britain gave notice, left and joined the Allies again three times in nine months.)
+  const b = bloc(g.nations[leader]), was = g.goodname?.was ?? {};
+  const went = Math.max(-99, ...Object.keys(was).filter((x) => g.nations[x]?.alive && bloc(g.nations[x]) === b).map((x) => was[x]));
+  if (!b || g.turn - went >= NAME.leave.back) return null;
+  return `You left ${b === 'axis' ? 'the Axis' : b === 'allies' ? 'the Allies' : LEAGUE.name} in ${monthOf(went)}. ${called(g, leader, true)} will not have you back before ${monthOf(went + NAME.leave.back)}.`;
 }

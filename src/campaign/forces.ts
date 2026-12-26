@@ -17,7 +17,7 @@ import { greatPower } from './arsenal';
 import { allied, headline } from './game';
 import type { BoardUnit } from './raiseboard';
 import { eliteOf } from './traits';
-import { dropWish, layWish, wishOn, wishesOf, type Wish } from './wish';
+import { ALWAYS, dropWish, layWish, newHere, wishOn, wishesOf, type Wish } from './wish';
 import type { Game } from './types';
 
 export interface ForcePart { id: string; any: string[]; own?: string; why: string }
@@ -31,6 +31,8 @@ export interface Force {
   told?: number; late?: number;
   /** The turn the last of it came. */
   came?: number;
+  /** It has a card of its own on the screen that day: what of it he had none for before, by the keys of wish.ts newHere. Without it a line of the month's news tells of it. */
+  card?: string[];
 }
 
 export const forcesSet = (g: Game): boolean => g.flags.open === 1 && g.flags['forces:on'] === 1;
@@ -140,8 +142,36 @@ function forget(g: Game, f: Force): void {
   if (left.length) g.forces = left; else delete g.forces;
 }
 
+/**
+ * He has taken back an order his staff placed for a unit he asked for, by whichever press: he no longer wants that unit, or it
+ * would be ordered again next month. Works he takes back are taken back for every unit still to be ordered that would have the
+ * same begun again (`again`). A force is over once nothing more of it is to come: `whole` are those with nothing left, `rest`
+ * those that go on, `here` those whose other units all came before. None of them is told of as given up, nor as complete.
+ */
+export function takenBack(g: Game, nat: string, w: Wish, again: (w: Wish) => boolean): { units: Wish[]; whole: Force[]; rest: Force[]; here: Force[] } {
+  const units = [w, ...(w.order === undefined ? wishesOf(g, nat).filter((x) => x !== w && x.order === undefined && x.came === undefined && again(x)) : [])];
+  const of = forcesOf(g).filter((f) => units.some((x) => x.force === f.id));
+  for (const x of units) dropWish(g, nat, x);
+  const whole = of.filter((f) => !unitsOf(g, f).length), here = of.filter((f) => !whole.includes(f) && forceDone(g, f));
+  for (const f of here) for (const x of unitsOf(g, f)) { delete x.force; delete x.group; }
+  for (const f of [...whole, ...here]) forget(g, f);
+  return { units, whole, here, rest: of.filter((f) => !whole.includes(f) && !here.includes(f)) };
+}
+
 /** The forces whose last unit came as this month opened. */
 export const forcesCame = (g: Game): Force[] => forcesOf(g).filter((f) => { const w = unitsOf(g, f); return w.length > 0 && forceDone(g, f) && w.some((x) => x.came === g.turn); });
+
+/** The month's news of a force that has no card: the sentence, and as the month's report reads it (monthcard.ts), its name. */
+export const forceNews = (f: Force, made: string): string => `Your ${f.name.toLowerCase()} is ready: ${made}.`;
+export const FORCE_NEWS = new RegExp(`^Your (${Object.values(FORCES.forces).map((x) => x.name.toLowerCase()).join('|')}) is ready: .+\\.$`);
+/** As a month opens: the forces that are whole now, each with its card where the way of fighting or a unit in it is new to him, or a battleship or a carrier is in it. Those without one are handed back, for a line of news. */
+export function forceCards(g: Game): Force[] {
+  return forcesCame(g).filter((f) => {
+    const all = unitsOf(g, f).map((w) => w.key), fresh = newHere(g, g.human!, [`force:${f.plan}`, ...all]);
+    if (fresh.length || all.some((k) => ALWAYS.includes(k))) f.card = fresh;
+    return !f.card;
+  });
+}
 
 /** As a month opens, after the staff's step: a force that was whole last month has been told of, and one that has lost every unit is given up. */
 export function forceMonth(g: Game): void {

@@ -86,6 +86,7 @@ TABLE = [
     ("TheaterSeaFoam=", "0, 1 (the flat sea's wakes, bow waves and near whitecaps as torn foam with holes; needs M_SeaFoam)", "0", "own", "foam", True),
     ("TheaterSeaOil=", "0, 1 (oil trails behind holed ships, and slicks drawn out down the wind; needs M_SeaOil)", "0", "own", "oil", True),
     ("TheaterSeaHull=", "0, 1 (the ships ride the waves, which climb their sides; needs M_HullWash)", "0", "own", "hull sea", True),
+    ("TheaterSeaSinkFoam=", "0, 1 (torn white water where the sea closes over a ship going down; with TheaterSeaFoam= or TheaterSeaRealWater=)", "0", "own", "sinking", True),
     # (the dramatic splashes: the shells', bombs', near misses' and hits' naval columns; and a torpedo's, the air scene's too)
     ("TheaterSeaSplashes=", "0, 1 (naval columns of water by the shell's calibre)", "0", "own", "splashes", True),
     ("TheaterSeaTorpedoColumn=", "0, 1 (a torpedo's column against a ship's side; Pearl Harbor and Midway too)", "0", "own", "splashes", True),
@@ -115,12 +116,14 @@ TABLE = [
     ("TheaterSeaGrand=", "0, 1 (the film camera's great shots, a low sun more often than not, a camera the guns shake when their sound arrives, Battle/SEA-GRAND.md)", "0", "own", "grand", True),
     ("TheaterSeaGuns=", "0, 1 (the ships' light guns fire from the guns on their models, with burning gas, gun smoke and brass seen from near, battle-fx-ship-guns.json; only with -TheaterSeaFire=1)", "0", "with Fire", "light guns", True),
     ("TheaterSeaGunsTurn=", "0, 1 (those guns turn and lift after the aircraft they fire at, Battle/ShipGunMounts; only with -TheaterSeaGuns=1 and -TheaterSeaFineShips=1)", "0", "with Guns", "light guns", True),
+    ("TheaterSeaSideGuns=", "0, 1 (the smaller guns along the sides of battleships and older cruisers turn too, and fire at the ships and the aircraft on their own side, Battle/ShipSideGuns.h; only with -TheaterSeaGunsTurn=1)", "0", "with GunsTurn", "light guns", True),
     ("TheaterSeaDeckCrew=", "0, 1 (a living crew on every finer ship's deck in place of her model's still figures: at her guns, at her fires, over her side when she is lost, Battle/ShipCrew)", "0", "with FineShips", "struck ships", True),
     ("TheaterSeaCrewStations=", "0, 1 (those men off duty as the battle opens, and running to their posts when the gong rings, Battle/ShipCrewStations.h; only with -TheaterSeaDeckCrew=1)", "0", "with DeckCrew", "struck ships", True),
     ("TheaterSeaAboard=", "0, 1 (the film camera among those men: beside a light gun's crew while it fires, and off the rail of a ship going down as they go over it, Battle/SeaAboard.h; only with -TheaterSeaDeckCrew=1 and -TheaterSeaGrand=1)", "0", "with DeckCrew", "grand", True),
     ("TheaterSeaEpic=", "0, 1 (the film camera stays with a ship until the sea has closed over her, shows a magazine whole and sees the enemy past a ship's own guns, Battle/SEA-GRAND.md; only with -TheaterSeaGrand=1)", "0", "with Grand", "grand", True),
     ("TheaterSeaOpening=", "0, 1 (in a battle the player commands BEGIN rings the alarm and the film camera shows his flagship's men run to their guns, Battle/SeaOpening.h; only with -TheaterSeaAboard=1 and -TheaterSeaCrewStations=1)", "0", "with Aboard", "grand", True),
     ("TheaterSeaDrench=", "0, 1 (the film camera low off a bow as it goes into a sea, and on a deck as the water of a near miss comes down on its men, Battle/SeaPlunge.h and Battle/SeaSoak.h; only with -TheaterSeaGrand=1)", "0", "with Grand", "grand", True),
+    ("TheaterSeaDye=", "0, 1 (the shells of battleships and heavy cruisers whose navy put dye in them throw up water of their ship's own colour, Battle/SeaDye.h; only with -TheaterSeaSplashes=1)", "0", "with Splashes", "splashes", True),
     # (the ship detail plan, round 1: the ships at sea, review pictures until the art director's Mac check, and the reel's two)
     ("TheaterSeaShipLight=", "0 or off; 1 or on (the file's shade on each point, the ships' top light 0.10); or a top light from 0.0 to 0.30 to at most four places (0.08, 0.12, the map's 0.26); anything else refused, off", "0", "review", "R1.3", True),
     ("TheaterSeaShipSkin=", "0, 1 (the rust ramp and the ruled salt, M_MapSurface's own wear on the sea's steel ink)", "0", "review", "R1.4", True),

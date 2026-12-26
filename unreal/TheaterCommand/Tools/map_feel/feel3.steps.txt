@@ -29,7 +29,7 @@
 
 # ---- The Soviet Union, May 1940: the cabinet asks first -------------------------------------------------------------
 # 001: the war loaded. Must show May 1940 and the chief's list with five rows: A DIRECTIVE IS DUE NEXT MONTH, NEXT
-# AIM: NEW RESEARCH, 2 DESIGN TEAMS ARE IDLE, NOTHING IS ON ORDER, 2 STANDING JOBS
+# AIM: NEW RESEARCH, 2 RESEARCH TEAMS ARE IDLE, NOTHING IS ON ORDER, 2 STANDING JOBS
 load	feel3-sov-may1940.save.json
 # 002: END THE MONTH, one press (no army waits). Must show June 1940. Estonia, Latvia, Lithuania and Bessarabia are
 # NOT Soviet: nothing has happened. A banner stands at the top of the map; with the Soviet Union a great power its own
@@ -81,7 +81,7 @@ press	SEND THE TROOPS IN
 # Bessarabia stays Romanian. No question is left: say whether the page closes by itself or stands empty
 press	LEAVE THEM BE
 # 010: Esc. Must show the map in June 1940 and the chief's list without a question row: A DIRECTIVE IS DUE THIS MONTH,
-# NOTHING IS ON ORDER, NEXT AIM: NEW RESEARCH, 2 DESIGN TEAMS ARE IDLE, 2 STANDING JOBS
+# NOTHING IS ON ORDER, NEXT AIM: NEW RESEARCH, 2 RESEARCH TEAMS ARE IDLE, 2 STANDING JOBS
 close
 # 011-013: MENU, OPTIONS, then the shelf THIS WAR. Must show among its rows, reading ON: "The cabinet asks first", with
 # one line of its words (the words in full are the card's tip: "Where the course of the war would hand your country

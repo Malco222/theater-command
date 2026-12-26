@@ -517,8 +517,14 @@ describe('what the cards say', () => {
     give(g, 'POL', T.support);
     works(l.def, DONE);
     const f = faced(g, l);
-    const pc = (x: number): string => `${Math.round(x * 100)}%`;
-    expect(row(g, l, 'Who pays')).toBe(`Of the usual share of losses: tanks ${pc(f.toll.tanks)}, men on foot ${pc(f.toll.foot)} and guns ${pc(f.toll.guns)}`);
+    const arms: [string, number][] = [['tanks', f.toll.tanks], ['men on foot', f.toll.foot], ['guns', f.toll.guns]];
+    const off = (x: number): number => Math.round((x - 1) * 100);
+    const said = row(g, l, 'Who pays')!;
+    expect(said).toMatch(/^(Heavier|Lighter) losses than usual among /);
+    for (const [arm, x] of arms) {
+      if (off(x) === 0) expect(said).not.toContain(arm);
+      else expect((off(x) > 0 ? said.split(', lighter among ')[0] : said.replace(/^Heavier.*, lighter/, 'Lighter'))).toContain(`the ${arm} (${off(x) > 0 ? 'up' : 'down'} ${Math.abs(off(x))}%)`);
+    }
     // An attack all on foot against a defence with nothing special pays the usual share: no row.
     const h = playing('GER');
     const m = line(h);

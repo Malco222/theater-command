@@ -12,7 +12,9 @@
 // and a half real minutes at x1 with nobody fighting, and four and a half over Oahu. There the plate says ALL QUIET, as the
 // land battle's does, and N passes the stretch over in the blink that leads from the opening film into the fight
 // (AirDesk::TimeCut). CalmFor says how long nothing can happen, at the least, so that no fight is ever passed over. It ends
-// where the target's guns open too, for that is a thing to see; N again passes the flak over, as far as the bomb run.
+// where the target's guns open too, for that is a thing to see; N again passes the flak over, as far as the bomb run, and
+// once more the run itself, as far as the bomb doors (at x1 the run is a minute and a quarter of the same formation under
+// the same flak, and nothing was offered there: the air battle tester, 26 December 2026).
 //
 // By night (the row flyNight) the first fighter comes late, often only over the target: from the red target flares to him
 // there were six and a half real minutes at x1, the circle for the green among them. So there the quiet counts from the
@@ -63,12 +65,19 @@ namespace AirMoments
 
 	/** Enemy fighters this near his bombers are coming at them (metres): some 20 battle seconds before they fire. */
 	constexpr double NearM = 25000.0;
+	/** The defender's own word that nobody goes for a raider ("NO ONE IS ATTACKING THEM") waits until it is this near to a
+	 * fighter of his that is free, or to its target: before that his squadrons are still on their way to all of them. */
+	constexpr double LooseM = 40000.0;
 
 	/** Whether most of a bomber squadron have let their bombs go: the rules keep it flying in until it leaves the board. */
 	bool BombsGone(const std::vector<AirShow::PlaneOut>& Planes, int Id);
 
-	/** All there is now, the weightiest first. Side is his (0 the raider, 1 the defender). */
-	std::vector<Moment> Now(const std::map<int, AirShow::Group>& Groups, const std::vector<AirShow::PlaneOut>& Planes, int Side);
+	struct Field;
+
+	/** All there is now, the weightiest first. Side is his (0 the raider, 1 the defender). Target: for a raid on a
+	 * town: the views tell of a bomb run only for dive bombers, torpedo bombers and strikes on ships (Group::Run), so that a
+	 * defender was never told that the enemy's level bombers were on theirs. */
+	std::vector<Moment> Now(const std::map<int, AirShow::Group>& Groups, const std::vector<AirShow::PlaneOut>& Planes, int Side, const Field* Target = nullptr);
 
 	/** The plate's words, in capitals; Name the squadron's, short, for those that tell of one of his. Aircraft in tens, as
 	 * the plotters told them ("30+"), so that the words stand still while they fall. */
@@ -80,7 +89,24 @@ namespace AirMoments
 		double X = 50000.0, Y = 70000.0, Ring = 6000.0, Guns = 12000.0, Scale = 2.0;
 		/** (A raid by night) Battle seconds until the next target flares fall (FlaresIn); -1: none to come that is known. */
 		double Flares = -1.0;
+		/** (By night) How far up the board the red and the green target flares lie (metres; -1: not down), and whether the
+		 * green are the nearer to the target: a run is counted from the flares a formation goes for (AirShow::Show::NightRun). */
+		double RedY = -1.0, GreenY = -1.0;
+		bool bGreenBetter = false;
+		/** The flares down (AirShow::Show::Markers). */
+		void Mark(const std::vector<AirShow::Show::Marker>& Down);
 	};
+
+	/** The run of a level bomber formation over the target's ring, as the show flies it (air seconds): 45 to its bombs, the
+	 * doors open 10 before that (AirShow::BayLead). */
+	constexpr double RunS = 45.0, DoorsS = RunS - 10.0;
+
+	/** How many battle seconds a level bomber formation has flown inside the target's ring, by its course and pace; -1: it is
+	 * outside. */
+	double InRing(const AirShow::Group& G, const Field& At);
+
+	/** The first of the raid's level bombers are inside the target's ring with their bombs aboard. */
+	bool OnRun(const std::map<int, AirShow::Group>& Groups, const std::vector<AirShow::PlaneOut>& Planes, const Field& At);
 
 	/** The rules' fastest (book.ts SKY, metres an air second) and the distance at which two groups are at each other. */
 	constexpr double FighterMs = 120.0, BomberMs = 85.0, MeetM = 3000.0;
@@ -99,8 +125,9 @@ namespace AirMoments
 	/**
 	 * For how many battle seconds nothing can happen, at the least. None while anybody fights or a bomb run is on; else the
 	 * soonest that a fighter which presses could be at an enemy, both flying straight at each other as fast as they can, or
-	 * that a bomber with its bombs aboard could be under the target's guns, and once it is, at the target's ring. CalmMost
-	 * where none of it can be. One that circles for the green flares (Group::Dark) cannot bomb until it has been round; and
+	 * that a bomber with its bombs aboard could be under the target's guns, and once one is, at the target's ring, and once
+	 * one is there, that the first open their bomb doors. (Each is a thing to see the first time: of a stream of twenty
+	 * formations the others come to the guns and the ring one after another.) CalmMost where none of it can be. One that circles for the green flares (Group::Dark) cannot bomb until it has been round; and
 	 * no stretch goes on over the fall of the next flares (Field::Flares). (Whether a target has guns at all the board does
 	 * not say: where it has none, the stretch ends at their ring all the same, and N passes the rest from a kilometre inside it.)
 	 */
@@ -124,8 +151,9 @@ namespace AirMoments
 		/** N: the squadron to go to; where nothing is offered, the next of all there is, round and round. -1 none. */
 		int Take(double Battle);
 		/** Every frame, after Read: for how long nothing can happen (CalmFor; 0 where the clock may not be moved), and whether
-		 * the guns are at the bombers (UnderFlak). By night too: bNight, and whether the green flares come next (GreenNext). */
-		void Rest(double Calm, bool bFlak, double Battle, bool bNight = false, bool bGreen = false);
+		 * the guns are at the bombers (UnderFlak). By night too: bNight, and whether the green flares come next (GreenNext).
+		 * bRun: the first are on their bomb run (OnRun). */
+		void Rest(double Calm, bool bFlak, double Battle, bool bNight = false, bool bGreen = false, bool bRun = false);
 		/** All is quiet, and has been long enough to say so: N passes it over, where nothing is offered to go to. */
 		bool Quiet() const { return bQuiet && Offer < 0; }
 		/** The plate's words then. */
@@ -151,7 +179,7 @@ namespace AirMoments
 		std::map<std::pair<int, int>, Been> Seen;
 		std::pair<int, int> Went{ -1, -1 };
 		double QuietFrom = -1.0;
-		bool bQuiet = false, bGuns = false, bDark = false, bToGreen = false;
+		bool bQuiet = false, bGuns = false, bDark = false, bToGreen = false, bOnRun = false;
 
 		bool IsNews(const Moment& M, double Battle) const;
 	};

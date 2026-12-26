@@ -1,13 +1,14 @@
 #include "Battle/SeaBattle.h"
 
+#include "Async/ParallelFor.h"
 #include "Battle/AirStage.h"
 #include "Battle/BattleMix.h" // (the mix, and the deep one over it: row "deepsound")
 #include "Battle/BattleSoundtrack.h" // (rows "layeredscore" and "battleair")
 #include "Battle/DeckCrewCore.h"
 #include "Battle/FleetSwell.h" // (the lace the ships' torn foam is cut from, row "seafoam")
+#include "Battle/SeaAboard.h" // (the film camera among a ship's men)
 #include "Battle/SeaAlarm.h" // (row "shipalarm")
 #include "Battle/SeaCloseHeard.h" // (row "seaclose")
-#include "Battle/SeaAboard.h" // (the film camera among a ship's men)
 #include "Battle/SeaBattleScreen.h"
 #include "Battle/SeaBroadside.h" // (her own guns: the lean, the recoil, the broadside's camera)
 #include "Battle/SeaDeluge.h" // (how high a column goes, whose water comes down on her men)
@@ -23,6 +24,7 @@
 #include "Battle/ShipFineMesh.h" // (the finer ships, 22 December)
 #include "Battle/ShipGuns.h"
 #include "Battle/ShipPaintCore.h" // (the ship detail plan, round 1: the ships' paint at sea)
+#include "Battle/ShipSideGuns.h"
 #include "Battle/ShipTorn.h"
 #include "Battle/ShipTurrets.h" // (the ocean plan's step 16: the turrets trained)
 #include "Camera/CameraActor.h"
@@ -40,7 +42,7 @@
 #include "Campaign/CampaignSession.h"
 #include "Campaign/CampaignTextures.h"
 #include "Campaign/OwnMachines.h"
-#include "Campaign/TheaterSpeed.h" // (the scene's jobs by name in the speed log; tc.Speed.SeaAside)
+#include "Campaign/TheaterSpeed.h" // (the scene's jobs by name in the speed log; tc.Speed.SeaAside, tc.Speed.LeanFoam, tc.Speed.SwimmersMoved)
 #include "Campaign/TheaterStillMesh.h"
 #include "Components/AudioComponent.h"
 #include "Components/DirectionalLightComponent.h"
@@ -137,6 +139,8 @@ struct FSeaBattleState
 	{
 		std::vector<ShipTurrets::Mount> Mounts;
 		std::vector<FString> Names;
+		std::vector<double> Lifts; // how low each one's guns go, degrees
+		double PlaneLift = 0.0;    // how high they are laid after an aircraft (bSideGuns)
 		ShipTurrets::Battery Guns;
 		std::vector<ShipTurrets::Shot> Fired;
 		double Calibre = 0.0;
@@ -1891,6 +1895,16 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 	// always passed and neither recipe file is laid over the kit's, below: Battle/SeaSplashRows.h)
 	bSplashRows = SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaSplashes=");
 	bTorpedoColumn = SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaTorpedoColumn=");
+	// (and the dye in the big guns' shells, -TheaterSeaDye=1, Battle/SeaDye.h: it colours those naval columns, so without them
+	// it is refused and taken as off)
+	{
+		bool bRefused = false;
+		bShellDye = SeaLookSwitches::TakeOnOffWhere(SeaLook, "TheaterSeaDye=", bSplashRows, &bRefused);
+		if (bRefused)
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Sea battle: -TheaterSeaDye=1 refused: it colours the naval columns of water, and -TheaterSeaSplashes=1 is not on. Taken as off."));
+		}
+	}
 	// (the owner's own sight of his sea battles, 23 December: the tracers of the ships' anti-aircraft guns as thin streaks,
 	// -TheaterSeaTracers=1, laid over the recipe below, and a flag on every ship, -TheaterSeaFlags=1, set on the stage
 	// before a ship is laid; each its own and both off by default)
@@ -2000,6 +2014,7 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 	bTornFoam = SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaFoam="); // (the ships' foam on the stage's sea: OpenFoam)
 	bSeaOil = SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaOil="); // (their oil on it: OpenOil)
 	bHullSea = SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaHull="); // (the ships carried by the waves, which climb their sides: OpenHullSea)
+	bSinkFoam = SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaSinkFoam="); // (the sea closing white over a ship going down: AAirStage::SetClosing)
 	LastStrike.Reset();
 	// (the finer ships of 22 December, each off by default until the Mac's frame check and the art director pass it.
 	// -TheaterSeaFineShips=1: each ship drawn with the battle modeller's finished model where the game has one for her, set on
@@ -2014,6 +2029,15 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 		if (bRefused)
 		{
 			UE_LOG(LogTheater, Warning, TEXT("Sea battle: -TheaterSeaGunsTurn=1 refused: it turns the finer ships' own guns, and -TheaterSeaGuns=1 or -TheaterSeaFineShips=1 is not on. Taken as off."));
+		}
+	}
+	// (and the bigger guns along their sides: -TheaterSeaSideGuns=1)
+	{
+		bool bRefused = false;
+		bSideGuns = SeaLookSwitches::TakeOnOffWhere(SeaLook, "TheaterSeaSideGuns=", bGunsTurn, &bRefused);
+		if (bRefused)
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Sea battle: -TheaterSeaSideGuns=1 refused: those guns turn as the light guns do, and -TheaterSeaGunsTurn=1 is not on. Taken as off."));
 		}
 	}
 	const SeaLookSwitches::Number FineNear = SeaLookSwitches::TakeReviewNumber(SeaLook, "TheaterSeaFineNear=", bFineShips, 1.0f, 8.0f);
@@ -2484,6 +2508,16 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 			Stage->SetGunsTurn(true);
 			UE_LOG(LogTheater, Display, TEXT("Sea battle: the ships' light guns near the eye turn to the aircraft they fire at (-TheaterSeaGunsTurn=1, release 2)."));
 		}
+		if (bSideGuns)
+		{
+			Stage->SetSideGuns(true);
+			UE_LOG(LogTheater, Display, TEXT("Sea battle: the guns along the ships' sides near the eye turn and fire at what is on their own side (-TheaterSeaSideGuns=1, release 2)."));
+		}
+		Stage->SetGunsOut(S.Rec.Board.bGunsOut);
+		if (S.Rec.Board.bGunsOut)
+		{
+			UE_LOG(LogTheater, Display, TEXT("Sea battle: a gun that is hit is out for the rest of the battle, big or small (the Options row seagunsrule)."));
+		}
 		if (bDeckCrew)
 		{
 			Stage->SetCrews(true, false, SeaSailors::SummerWhites(S.Rec.Board.bWhen, S.Rec.Board.Month, S.Rec.Board.Lat, S.Rec.Board.Lon), !ShotFolder.IsEmpty() && !bMonthScene, bCrewStations);
@@ -2562,7 +2596,7 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 	Marks->bUseAsyncCooking = false;
 	Marks->SetTranslucentSortPriority(-2); // (the oil, under the foam)
 	Marks->RegisterComponent();
-	Foam = NewObject<UProceduralMeshComponent>(this, TEXT("SeaFoam"));
+	Foam = NewObject<USeaFoamMesh>(this, TEXT("SeaFoam"));
 	Foam->SetupAttachment(Root);
 	Foam->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Foam->SetCastShadow(false);
@@ -2769,6 +2803,11 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 	}
 	OpenRealSea(Seed, bFieldDay ? DayKeyWay() : (Stage ? Stage->TowardSun() : FRotator(SunElevation, SunAzimuth, 0.0).Vector())); // (row "realsea")
 	OpenHullSea(Seed, bFieldDay ? DayKeyWay() : (Stage ? Stage->TowardSun() : FRotator(SunElevation, SunAzimuth, 0.0).Vector())); // (row "hullsea")
+	if (bSinkFoam && Stage && (bTornFoam || RealSea))
+	{
+		Stage->SetClosing(true); // (row "sinkfoam"; drawn with the ships' foam, GatherWakes)
+		UE_LOG(LogTheater, Display, TEXT("Sea battle: the sea closes in torn white water over a ship that goes down (-TheaterSeaSinkFoam=1, release 2)."));
+	}
 	// (the release 2 ocean plan, step 11: night fighting's looks, off by default: -TheaterSeaNightFight=1 lays the
 	// searchlights' beams and the fleet's star shells, by the recording's own light; Battle/SeaNight)
 	// (a night battle by the rules has the beams by itself, unless "-TheaterSeaNightFight=0"; its star shells are the rules')
@@ -2784,6 +2823,7 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 		if (bFilmNight && Effects)
 		{
 			Effects->SetFireLampShare(NightFires);
+			Effects->SetSmokePaint(NightSmokePaint);
 		}
 		// (step 11(f): the moon and the stars on their unfogged dome, at night only, laid at the first cut; the cover is
 		// counted here once, and the moon once, by the core's StarShare)
@@ -3490,6 +3530,17 @@ void ASeaBattle::DressTheDay()
 	// The unlit inks (the wakes' foam and the marks): by the light on the sea against a clear day's at the same sun, so
 	// nothing glows white at night; their colours stay.
 	DimInks(Day.UnlitShare);
+	if (bFilmNight) // (and foam is as blue as what lights it)
+	{
+		if (FoamInk)
+		{
+			FoamInk->SetVectorParameterValue(TEXT("Foam"), FoamWhiteNow());
+		}
+		if (MarkInk)
+		{
+			MarkInk->SetVectorParameterValue(TEXT("Tint"), FLinearColor(static_cast<float>(Day.FoamTint.R), static_cast<float>(Day.FoamTint.G), static_cast<float>(Day.FoamTint.B), 1.0f));
+		}
+	}
 	// (the key's way against the stage's own sun, for the Mac's log: the board to the world turned as the stage turns it,
 	// so in daylight with the field's sun inside 12 to 70 degrees the two lie within a few degrees)
 	const double Apart = Stage ? FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(DayKeyWay(), Stage->TowardSun()), -1.0, 1.0))) : -1.0;
@@ -3553,6 +3604,12 @@ FLinearColor ASeaBattle::SeaSkyNow() const
 		return FLinearColor(Clear.R * Left, Clear.G * Left, Clear.B * Left, Clear.A);
 	}
 	return FLinearColor(static_cast<float>(Day.SeaSkyLight.R), static_cast<float>(Day.SeaSkyLight.G), static_cast<float>(Day.SeaSkyLight.B), 1.0f);
+}
+
+FLinearColor ASeaBattle::FoamWhiteNow() const
+{
+	// (the materials' own: Tools/build_content.py)
+	return FLinearColor(static_cast<float>(0.60 * Day.FoamTint.R), static_cast<float>(0.66 * Day.FoamTint.G), static_cast<float>(0.68 * Day.FoamTint.B), 1.0f);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -3755,6 +3812,12 @@ void ASeaBattle::LayAndSteer()
 	}
 }
 
+bool ASeaBattle::HasTurrets(int32 Key) const
+{
+	const auto Hers = State->TurretsOf.find(Key);
+	return Hers != State->TurretsOf.end() && !Hers->second.Mounts.empty();
+}
+
 void ASeaBattle::TrainTurrets(const SeaShow::ShipOut& Ship)
 {
 	FSeaBattleState& S = *State;
@@ -3767,12 +3830,17 @@ void ASeaBattle::TrainTurrets(const SeaShow::ShipOut& Ship)
 	{
 		FSeaBattleState::FTurretsOf Found;
 		TArray<FStageTurret> Has;
+		std::vector<SeaShow::GunMount> Stand;
 		Stage->Turrets(Ship.Key, Has);
 		for (const FStageTurret& Each : Has)
 		{
 			Found.Mounts.push_back(ShipTurrets::Mount{ Each.Rest, Each.Least, Each.Most });
 			Found.Names.push_back(Each.Mount);
+			Found.Lifts.push_back(Each.LiftLeast);
+			// (and the show lands the shell that puts one out where it stands: Field::bGunsOut)
+			Stand.push_back(SeaShow::GunMount{ Each.Fore / FMath::Max(Ship.Long, 1.0), Each.Right, Each.Up, Each.Rest, Each.Least, Each.Most });
 		}
+		S.Show.SetTurrets(Ship.Key, Stand);
 		Known = S.TurretsOf.emplace(Ship.Key, std::move(Found)).first;
 	}
 	FSeaBattleState::FTurretsOf& Hers = Known->second;
@@ -3783,11 +3851,25 @@ void ASeaBattle::TrainTurrets(const SeaShow::ShipOut& Ship)
 	}
 	const bool bBattleship = Ship.Class == "bb" || Ship.Class == "bc", bDestroyer = Ship.Class == "dd" || Ship.Class == "de";
 	const SeaShow::ShipOut* On = Ship.Aim >= 0 ? S.Show.Ship(Ship.Aim) : nullptr;
+	double Elevation = Ship.Elevation;
 	ShipTurrets::Told Told;
 	Told.T = S.BattleT;
 	Told.bAim = On != nullptr;
 	Told.Bearing = On ? FMath::RadiansToDegrees(FMath::Atan2(On->At.X - Ship.At.X, On->At.Y - Ship.At.Y)) - Ship.Heading : 0.0;
 	Told.FiredAt = Ship.FiredAt;
+	Told.Out = Ship.GunsOut;
+	Told.Key = Ship.Key;
+	// (bSideGuns: while she fires at no ship, and her heavy rounds go up at aircraft, a destroyer's guns follow those: HeavyRound)
+	double PlaneLift = 0.0;
+	const bool bOnShip = On && (Ship.NextSalvo >= 0.0 || (Ship.FiredAt >= 0.0 && S.BattleT - Ship.FiredAt < 10.0));
+	const bool bOnPlane = !bOnShip && Stage->MainAimOf(Ship.Key, S.BattleT, Told.Bearing, PlaneLift);
+	Told.bAim |= bOnPlane;
+	if (bOnPlane || Hers.PlaneLift > 0.0)
+	{
+		const double Dt = Hers.Guns.T < 0.0 ? 0.0 : FMath::Clamp(S.BattleT - Hers.Guns.T, 0.0, 1.0);
+		Hers.PlaneLift = FMath::Max(0.0, Hers.PlaneLift + FMath::Clamp((bOnPlane ? PlaneLift : 0.0) - Hers.PlaneLift, -14.0 * Dt, 14.0 * Dt));
+		Elevation = FMath::Max(Elevation, Hers.PlaneLift);
+	}
 	ShipTurrets::Step(Hers.Guns, Hers.Mounts, Told, ShipTurrets::RateOf(bBattleship, bDestroyer),
 		bBroadside ? SeaBroadside::Of(Ship.Class).Between : ShipTurrets::RippleOf(bBattleship, bDestroyer), Hers.Fired);
 	for (size_t K = 0; K < Hers.Mounts.size(); ++K)
@@ -3795,7 +3877,14 @@ void ASeaBattle::TrainTurrets(const SeaShow::ShipOut& Ship)
 		const ShipTurrets::Turret& Is = Hers.Guns.Turrets[K];
 		const double Back = bBroadside ? SeaBroadside::BackOf(Is.FiredAt < 0.0 ? -1.0 : S.BattleT - Is.FiredAt, SeaBroadside::Of(Ship.Class))
 			: ShipTurrets::BackOf(Is, S.BattleT, ShipTurrets::RunOutOf(bBattleship, bDestroyer));
-		Stage->TrainGun(Ship.Key, Hers.Names[K], Hers.Mounts[K].Rest + Is.Off, Ship.Elevation, Back);
+		if (Is.OutAt >= 0.0)
+		{
+			// (hit: stuck where it was knocked to, its guns sunk to their stops or left in the air)
+			Stage->TrainGun(Ship.Key, Hers.Names[K], Hers.Mounts[K].Rest + Is.Off, ShipTurrets::LiftOf(Is, Ship.Key, K, S.BattleT, Elevation, Hers.Lifts[K]),
+				ShipTurrets::BackOfOut(Is, Ship.Key, K, S.BattleT));
+			continue;
+		}
+		Stage->TrainGun(Ship.Key, Hers.Names[K], Hers.Mounts[K].Rest + Is.Off, Elevation, Back);
 	}
 }
 
@@ -3812,6 +3901,58 @@ void ASeaBattle::LeanFrom(int32 Key, double Share, double CalibreMm, double Bear
 	if (Ship && Ship->Doing != SeaShow::Fate::Sinking)
 	{
 		State->Leans[Key].Kick(SeaBroadside::Of(Ship->Class), Share, CalibreMm, Bearing);
+	}
+}
+
+void ASeaBattle::TellSideGuns()
+{
+	const FSeaBattleState& S = *State;
+	TArray<int32> May;
+	Stage->SideGunsMayFire(May);
+	for (const int32 Key : May)
+	{
+		// Her second battery is in it while her main one is: at the ship that one fires at, and at any of the enemy's nearer than
+		// that. (A carrier has no main battery: hers are for aircraft.)
+		constexpr double StillS = 40.0;
+		TArray<FStageFoe> About;
+		const SeaShow::ShipOut* Her = S.Show.Ship(Key);
+		const SeaShow::ShipOut* Aim = Her && Her->Doing == SeaShow::Fate::Line && Her->FiredAt >= 0.0 && S.BattleT - Her->FiredAt < StillS && Her->Aim >= 0 ? S.Show.Ship(Her->Aim) : nullptr;
+		if (Aim)
+		{
+			const double Upto = FVector2D::Distance(FVector2D(Aim->At.X, Aim->At.Y), FVector2D(Her->At.X, Her->At.Y)) + 1.0;
+			for (const SeaShow::ShipOut& Foe : S.Show.Ships())
+			{
+				if (Foe.Side != Her->Side && Foe.bShown && Foe.Doing != SeaShow::Fate::Sinking && Foe.Doing != SeaShow::Fate::Gone && Foe.Dived < 1.0 && Foe.Struck < 0.0
+					&& FVector2D::Distance(FVector2D(Foe.At.X, Foe.At.Y), FVector2D(Her->At.X, Her->At.Y)) <= Upto)
+				{
+					About.Add(FStageFoe{ Foe.Key, World(Foe.At.X, Foe.At.Y, 0.0), Foe.Class == "dd" || Foe.Class == "de" });
+				}
+			}
+		}
+		Stage->SideGunsOn(Key, About);
+	}
+}
+
+void ASeaBattle::PlaySideGuns()
+{
+	FSeaBattleState& S = *State;
+	for (const FStageSideShot& Shot : Stage->TakeSideShots())
+	{
+		if (FBattleEffects* Kit = Effects.Get())
+		{
+			// (the rows of one barrel along her side, battle-fx-sea-broadside.json; without that file, a heavy anti-aircraft gun's)
+			Kit->Muzzle(Shot.Muzzle, Shot.Bore, !bBroadside ? TEXT("ship_aa") : Shot.Mm >= 140.0 ? TEXT("naval_side_big") : TEXT("naval_side"), TEXT("water"));
+		}
+		S.Show.SideRound(Shot.Ship, Shot.On, Shot.Mm, ShipSideGuns::Flight(Shot.Range));
+		// (a dozen guns fire a round or two a second between them: heard one at a time, so that they do not run together)
+		if (RealT - SideGunHeardAt >= 0.9)
+		{
+			SideGunHeardAt = RealT;
+			if (!SoundDeep(S.Deep.Of(S.Deep.Guns, "dd"), Shot.Muzzle, TEXT("big_guns")))
+			{
+				Sound(SeaParts::GunsOf("dd"), Shot.Muzzle, TEXT("big_guns"));
+			}
+		}
 	}
 }
 
@@ -3904,6 +4045,11 @@ void ASeaBattle::PlayEffects(bool bSkip)
 			// fires and steam; in a stretch a picture run skips, they play from the moment it lands, so a ship hit while
 			// the run skipped is as hurt in the next picture as she should be.
 			// (-TheaterSeaTrueSide=1: toward the side it struck, StruckSide; by default 0, the side her look rolls, as today)
+			// (Field::bGunsOut: one that puts a turret out of the model's own is drawn on it, by its GunOut just after)
+			if (E.bOnGun && HasTurrets(E.Key))
+			{
+				break;
+			}
 			Stage->Hit(E.Key, Wide(E.What), Now, E.Kind == SeaShow::FxKind::ShellHit ? Wide(SeaSplashRows::HitColumn(E.What, E.Size, bSplashRows)) : FString(), bTrueSide ? StruckSide(E) : 0.0);
 			if (bLimpLooks)
 			{
@@ -3917,6 +4063,21 @@ void ASeaBattle::PlayEffects(bool bSkip)
 			if (bLimpLooks)
 			{
 				LastStrike.Add(E.Key, TEXT("torpedo"));
+			}
+			break;
+		case SeaShow::FxKind::GunOut:
+			// One of her turrets put out for good (the owner, 26 December 2026: "if a gun is hit it is then out of commission and cant
+			// keep shooting"): the shell's burst on it, and what comes out of it. TrainTurrets has how it stands from now on.
+			if (HasTurrets(E.Key) && static_cast<size_t>(E.Size) < S.TurretsOf[E.Key].Names.size())
+			{
+				const SeaShow::ShipOut* Hers = S.Show.Ship(E.Key);
+				// (put out with no shell seen as she goes down or falls out of the line: only the smoke, not one burst after another)
+				const bool bLeaves = E.What.empty() && Hers && Hers->Doing != SeaShow::Fate::Line;
+				Stage->GunOut(E.Key, S.TurretsOf[E.Key].Names[static_cast<size_t>(E.Size)], bLeaves ? FString(TEXT("burst")) : Wide(E.What), Now, bTrueSide ? StruckSide(E) : 0.0);
+				if (bLimpLooks && !E.What.empty() && E.What != "burst")
+				{
+					LastStrike.Add(E.Key, Wide(E.What));
+				}
 			}
 			break;
 		case SeaShow::FxKind::LeaveLine:
@@ -3936,6 +4097,16 @@ void ASeaBattle::PlayEffects(bool bSkip)
 			const SeaShow::ShipOut* Sunk = S.Show.Ship(E.Key);
 			const std::string StageEnd = Sunk ? SeaShow::StageEndOf(E.What, Sunk->Struck, Sunk->Lowered) : std::string();
 			Stage->Sink(E.Key, StageWay(E.What), E.Size > 0.5, Now, Wide(StageEnd));
+			// (the show is told when her hull is under here, so that no man jumps from a ship that is no longer there)
+			ShipEnd::Hers Ends;
+			double EndT = 0.0, EndPace = 1.0;
+			if (Sunk && Sunk->Class != "ss" && Stage->GoesDown(E.Key, Now, Ends, EndT, EndPace))
+			{
+				if (const double HullFor = ShipEnd::Under(Ends, Sunk->Long); HullFor < 1.0e8)
+				{
+					S.Show.HullUnder(E.Key, HullFor * EndPace, Ends.Down, ShipEnd::Stands(Ends) * EndPace);
+				}
+			}
 			if (!bSkip && Sunk && Sunk->bShown)
 			{
 				if (SoundDeep(S.Deep.BlowUpFor(E.What), World(Sunk->At.X, Sunk->At.Y, 6.0), TEXT("explosions"))) // (row "deepsound": her magazine, or her back breaking)
@@ -4150,7 +4321,7 @@ void ASeaBattle::PlayEffects(bool bSkip)
 			if (Kit)
 			{
 				const char* Column = SeaSplashRows::Shell(E.What, E.Size, bSplashRows);
-				Kit->ShellOfSize(OnSea, UTF8_TO_TCHAR(Column), TEXT("water"));
+				Kit->ShellOfSize(OnSea, UTF8_TO_TCHAR(Column), TEXT("water"), false, FVector::ZeroVector, FVector::ZeroVector, bShellDye ? Wide(E.Text) : FString());
 				if (bFlungWater)
 				{
 					FHeavyWeather::Deluge(Kit, Stage, S.Show, Column, E.At.X, E.At.Y, UnitsPerMetre, DrawnLong, bSeaDrench, S.Close.bOn ? &S.DeckFalls : nullptr); // (its water coming down on a ship beside it)
@@ -4270,10 +4441,19 @@ void ASeaBattle::PlayEffects(bool bSkip)
 			// and the boom (the mix's flak firing take, family big_guns) after its flash, no closer together than the mix's
 			// soundEvery.
 			Stage->CrewFires(E.Key, S.BattleT + 6.0); // (her crews serve her light guns with it)
-			if (Kit)
 			{
-				const FVector Bore = (World(E.Aim.X, E.Aim.Y, E.Aim.Z) - At).GetSafeNormal();
-				Kit->Muzzle(At, Bore.IsNearlyZero() ? FVector::UpVector : Bore, E.Size >= 200.0 ? TEXT("ship_main") : TEXT("ship_aa"), TEXT("water"));
+				const FVector Aim = World(E.Aim.X, E.Aim.Y, E.Aim.Z);
+				FVector Muzzle = At, Bore = (Aim - At).GetSafeNormal();
+				bool bHolds = false; // (bSideGuns: the gun it is fired from is not laid on the aircraft yet, or none of hers can point there)
+				Stage->HeavyRound(E.Key, E.Size, Aim, Now, Muzzle, Bore, bHolds);
+				if (bHolds)
+				{
+					break;
+				}
+				if (Kit)
+				{
+					Kit->Muzzle(Muzzle, Bore.IsNearlyZero() ? FVector::UpVector : Bore, E.Size >= 200.0 ? TEXT("ship_main") : TEXT("ship_aa"), TEXT("water"));
+				}
 			}
 			if (RealT - ShipGunHeardAt >= MixNumber(Mix, TEXT("air.flak.soundEvery"), 0.6))
 			{
@@ -4414,7 +4594,7 @@ void ASeaBattle::LayWakes()
 	const double Now = S.BattleT;
 	for (const SeaShow::ShipOut& Ship : S.Show.Ships())
 	{
-		if (Ship.Doing == SeaShow::Fate::Sinking && Ship.Down >= 0.4)
+		if (Ship.Doing == SeaShow::Fate::Sinking && (Ship.Down >= 0.4 || Ship.Under >= 0.85))
 		{
 			continue;
 		}
@@ -4448,7 +4628,12 @@ void ASeaBattle::SeeMenLand()
 		else if (MenJumping.Contains(Man.Key))
 		{
 			MenJumping.Remove(Man.Key);
-			MenLanded.Add(Man.Key, Now);
+			// (one who fell from her rail in his own time may be in already: FromTheRail)
+			const double* Landed = MenLanded.Find(Man.Key);
+			if (!Landed || Now < *Landed || Now > *Landed + 5.0)
+			{
+				MenLanded.Add(Man.Key, Now);
+			}
 		}
 	}
 }
@@ -4613,7 +4798,7 @@ void ASeaBattle::DrawMarks()
 			continue;
 		}
 		TArray<FWakePoint> Line = Path;
-		if (const SeaShow::ShipOut* Ship = S.Show.Ship(It.Key()); Ship && (Ship->Doing != SeaShow::Fate::Sinking || Ship->Down < 0.4))
+		if (const SeaShow::ShipOut* Ship = S.Show.Ship(It.Key()); Ship && (Ship->Doing != SeaShow::Fate::Sinking || (Ship->Down < 0.4 && Ship->Under < 0.85)))
 		{
 			const double Long = DrawnLong.Contains(It.Key()) ? DrawnLong[It.Key()] : Ship->Long;
 			const FVector2D Stern = FVector2D(Ship->At.X, Ship->At.Y) - Ahead(Ship->Heading) * (Long * 0.48);
@@ -4719,7 +4904,7 @@ void ASeaBattle::DrawMarks()
 	// wave, and the boil at her stern (the art director on Samar r2e, frame 01).
 	for (const SeaShow::ShipOut& Ship : S.Show.Ships())
 	{
-		const bool bMaking = Ship.Doing != SeaShow::Fate::Sinking || Ship.Down < 0.4;
+		const bool bMaking = Ship.Doing != SeaShow::Fate::Sinking || (Ship.Down < 0.4 && Ship.Under < 0.85);
 		if (bTornFoam || !bMaking || !Ship.bShown || Ship.Wake <= 0.12)
 		{
 			continue;
@@ -5051,6 +5236,10 @@ void ASeaBattle::DrawMarks()
 		// The ring where each half meets the sea, about a quarter of her length either side of the break.
 		for (const double End : { -1.0, 1.0 })
 		{
+			if (Stage && Stage->ClosesOver(Pair.Key))
+			{
+				break; // (row "sinkfoam": it lies along each half's own line)
+			}
 			const FVector2D Middle = B.At + Bow * (End * B.Long * 0.27);
 			const double Ring = 0.6 * Going;
 			Disc(Middle, B.Long * 0.25, B.Beam * 0.9, { 0.75, 0.95, 1.15 }, { 0.0, Ring, 0.0 }, { 0.7, 0.6, 0.4 }, 0.0, Pair.Key * 3 + (End > 0.0 ? 1 : 2));
@@ -5118,7 +5307,11 @@ void ASeaBattle::DrawMarks()
 	}
 	if (Foam && bInk)
 	{
-		if (FV.Num() == 0)
+		if (bFoamLean)
+		{
+			SendFoam(FV, FU, FC, FT);
+		}
+		else if (FV.Num() == 0)
 		{
 			Foam->ClearMeshSection(0);
 		}
@@ -5245,6 +5438,7 @@ void ASeaBattle::OpenHullSea(uint64 Seed, const FVector& SunWay)
 	Room.ToSun = SunWay;
 	// (as dull as the foam on the sea beside it: DressTheDay)
 	Room.Brightness = WakeBright * (bFieldDay ? Day.UnlitShare : bFilmDay ? FilmDay.Unlit : 1.0);
+	Room.White = FoamWhiteNow();
 	ShipsSea = MakeUnique<FHullSeaScene>();
 	ShipsSea->Begin(Room);
 	S.Show.SetRider(ShipsSea->Rider());
@@ -5277,6 +5471,10 @@ void ASeaBattle::GatherWakes(FleetWake::Scene& Into)
 	Into.Ships.clear();
 	Into.Tracks.clear();
 	Into.Patches.clear();
+	if (Stage)
+	{
+		Stage->TellClosing(Into); // (row "sinkfoam": where the sea closes over one going down)
+	}
 
 	// The ships: each one's way through the water behind her (LayWakes' points, her stern now the last), and her own bow
 	// wave and wash while she makes way.
@@ -5340,7 +5538,7 @@ void ASeaBattle::GatherWakes(FleetWake::Scene& Into)
 			AddStep(Path[K]);
 		}
 		const SeaShow::ShipOut* Ship = S.Show.Ship(It.Key());
-		if (Ship && (Ship->Doing != SeaShow::Fate::Sinking || Ship->Down < 0.4))
+		if (Ship && (Ship->Doing != SeaShow::Fate::Sinking || (Ship->Down < 0.4 && Ship->Under < 0.85)))
 		{
 			const FVector2D Bow = Ahead(Ship->Heading);
 			Her.Long = FMath::Max(DrawnLong.Contains(It.Key()) ? DrawnLong[It.Key()] : Ship->Long, 10.0);
@@ -5553,6 +5751,10 @@ void ASeaBattle::LayFoam(TArray<FVector>& V, TArray<FVector>& N, TArray<FVector2
 	By.SunX = Sun.Y; // (the board's east is the world's Y, its north the world's X)
 	By.SunY = Sun.X;
 	By.SunZ = Sun.Z;
+	if (LayFoamLean(By))
+	{
+		return; // (tc.Speed.LeanFoam: SendFoam writes it, at DrawMarks' end)
+	}
 	SeaFoam::Lay(FoamScene, By, FoamSheet);
 	auto Byte = [](float X) { return static_cast<uint8>(FMath::Clamp(FMath::RoundToInt32(X * 255.0f), 0, 255)); };
 	const int32 First = V.Num(), Count = static_cast<int32>(FoamSheet.Points.size());
@@ -5560,6 +5762,9 @@ void ASeaBattle::LayFoam(TArray<FVector>& V, TArray<FVector>& N, TArray<FVector2
 	N.Reserve(First + Count);
 	U.Reserve(First + Count);
 	C.Reserve(First + Count);
+	TArray<FVector2D> Asides;
+	Asides.Reserve(First + Count);
+	Asides.SetNumZeroed(First);
 	const bool bOiled = bSeaOil && OilTrails.Any();
 	for (const SeaFoam::Point& P : FoamSheet.Points)
 	{
@@ -5569,12 +5774,115 @@ void ASeaBattle::LayFoam(TArray<FVector>& V, TArray<FVector>& N, TArray<FVector2
 		N.Add(FVector::UpVector);
 		U.Add(FVector2D(P.Sky, P.Lit));
 		C.Add(FColor(Byte(P.Fresh * (0.4f + 0.6f * Left)), Byte(P.Old * Left), Byte(P.Water * Left), 255));
+		Asides.Add(FVector2D(P.AsideX, P.AsideY));
+	}
+	if (Foam)
+	{
+		Foam->Spread(MoveTemp(Asides));
 	}
 	T.Reserve(T.Num() + static_cast<int32>(FoamSheet.Index.size()));
 	for (const int32 K : FoamSheet.Index)
 	{
 		T.Add(First + K);
 	}
+}
+
+bool ASeaBattle::LayFoamLean(const SeaFoam::Look& By)
+{
+	const int32 Lean = TheaterSpeed::LeanFoam();
+	bFoamLean = Lean > 0 && !bMarksPool && FoamInk && Foam && Foam->Takes();
+	if (!bFoamLean)
+	{
+		return false;
+	}
+	if (Lean > 1)
+	{
+		FoamHands = [](int Count, const std::function<void(int)>& Job)
+		{
+			ParallelFor(Count, [&Job](int32 K) { Job(K); }, EParallelForFlags::Unbalanced);
+		};
+	}
+	else
+	{
+		FoamHands = [](int Count, const std::function<void(int)>& Job)
+		{
+			for (int K = 0; K < Count; ++K)
+			{
+				Job(K);
+			}
+		};
+	}
+	FoamPieces.Lay(FoamScene, By, FoamHands);
+	return true;
+}
+
+void ASeaBattle::SendFoam(const TArray<FVector>& V, const TArray<FVector2D>& U, const TArray<FColor>& C, const TArray<int32>& T)
+{
+	const int32 Pieces = FoamPieces.Count(), Ships = FoamPieces.First(Pieces);
+	const FSeaFoamFrameRef Frame = Foam->Spare();
+	Frame->Open(Ships + V.Num());
+	// (the same sums as LayFoam's, and the turn into the chip's form as the procedural mesh and its proxy make it)
+	auto Lay = [&Frame](int32 K, const FVector& Place, const FVector2D& Spot, const FVector2D& Aside, const FColor& Colour, FBox& Round)
+	{
+		Frame->Places[K] = FVector3f(Place);
+		Frame->Colours[K] = Colour;
+		FVector2DHalf* Spots = &Frame->Spots[K * FSeaFoamFrame::SpotsAPoint];
+		Spots[0] = FVector2DHalf(FVector2f(Spot));
+		Spots[1] = FVector2DHalf(FVector2f(Aside));
+		for (int32 Which = 2; Which < FSeaFoamFrame::SpotsAPoint; ++Which)
+		{
+			Spots[Which] = FVector2DHalf(FVector2f::ZeroVector);
+		}
+		Round += Place;
+	};
+	auto Byte = [](float X) { return static_cast<uint8>(FMath::Clamp(FMath::RoundToInt32(X * 255.0f), 0, 255)); };
+	const bool bOiled = bSeaOil && OilTrails.Any();
+	TArray<FBox> Rounds;
+	Rounds.Init(FBox(ForceInit), Pieces + 1);
+	FoamHands(Pieces, [&](int Job)
+	{
+		const int32 Piece = Pieces - 1 - Job; // (the nearest ship's first, the largest)
+		int32 K = FoamPieces.First(Piece);
+		for (const SeaFoam::Point& P : FoamPieces.Points(Piece))
+		{
+			const float Left = bOiled ? static_cast<float>(1.0 - 0.9 * OilTrails.ThickAt(P.X, P.Y)) : 1.0f;
+			Lay(K++, World(P.X, P.Y, P.Z), FVector2D(P.Sky, P.Lit), FVector2D(P.AsideX, P.AsideY), FColor(Byte(P.Fresh * (0.4f + 0.6f * Left)), Byte(P.Old * Left), Byte(P.Water * Left), 255), Rounds[Piece]);
+		}
+	});
+	for (int32 K = 0; K < V.Num(); ++K)
+	{
+		Lay(Ships + K, V[K], U[K], FVector2D::ZeroVector, C[K], Rounds[Pieces]);
+	}
+	for (const FBox& Round : Rounds)
+	{
+		Frame->Round += Round;
+	}
+	// The triangles: the last picture's own list while they are the same, so that the mesh need not send them again.
+	const std::vector<SeaFoam::Net>& Nets = FoamPieces.Nets();
+	if (!FoamCorners.IsValid() || Nets != FoamNets || T != FoamRest)
+	{
+		FoamNets = Nets;
+		FoamRest = T;
+		size_t Count = 0;
+		for (const SeaFoam::Net& One : Nets)
+		{
+			Count += One.Corners();
+		}
+		FoamCorners = MakeShared<TArray<int32>, ESPMode::ThreadSafe>();
+		FoamCorners->SetNumUninitialized(static_cast<int32>(Count) + T.Num());
+		int32* To = FoamCorners->GetData();
+		for (const SeaFoam::Net& One : Nets)
+		{
+			SeaFoam::Corners(One, To);
+			To += One.Corners();
+		}
+		for (const int32 K : T)
+		{
+			*To++ = Ships + K;
+		}
+	}
+	Frame->Corners = FoamCorners;
+	Foam->Send(Frame);
 }
 
 void ASeaBattle::TakeSeaScars(bool bPaints)
@@ -5674,6 +5982,10 @@ void ASeaBattle::LayRealSea()
 		}
 		for (const double End : { -1.0, 1.0 })
 		{
+			if (Stage && Stage->ClosesOver(Pair.Key))
+			{
+				break; // (row "sinkfoam": it lies along each half's own line)
+			}
 			FleetWake::Patch& Made = Patch(Gone.At + Bow * (End * Gone.Long * 0.27), Bow, 0.29 * Gone.Long, 1.05 * Gone.Beam, Pair.Key * 3 + (End > 0.0 ? 1 : 2));
 			Made.Fresh = 0.6 * Going;
 			Made.Hollow = 0.62;
@@ -5704,6 +6016,11 @@ void ASeaBattle::LayRealSea()
 		for (const TPair<double, int32>& One : Ringed)
 		{
 			const SeaShow::ManOut& Man = Men[One.Value];
+			const FVector* Aside = MenAside.Find(Man.Key);
+			if (Aside && Aside->Z > 0.0)
+			{
+				continue; // (seen in the air yet)
+			}
 			const double* Landed = MenLanded.Find(Man.Key);
 			const double Since = Landed ? Now - *Landed : 100.0;
 			const double Ph = Hash01(Man.Key * 0.731) * 2.0 * UE_DOUBLE_PI;
@@ -5712,7 +6029,7 @@ void ASeaBattle::LayRealSea()
 			const double Much = bSplash ? 0.95 * (1.0 - Since / 1.5) : Man.Doing == Swim::Swim ? 0.3 + 0.2 * FMath::Max(0.0, FMath::Sin(Now * 3.6 + Ph)) : 0.14;
 			if (Much > 0.02)
 			{
-				FleetWake::Patch& Made = Patch(FVector2D(Man.At.X, Man.At.Y), FVector2D(0.0, 1.0), Outer, Outer, Man.Key);
+				FleetWake::Patch& Made = Patch(FVector2D(Man.At.X + (Aside ? Aside->X : 0.0), Man.At.Y + (Aside ? Aside->Y : 0.0)), FVector2D(0.0, 1.0), Outer, Outer, Man.Key);
 				Made.Fresh = Much;
 				Made.Hollow = Inner / Outer;
 				Made.Ragged = 0.2;
@@ -5745,15 +6062,15 @@ void ASeaBattle::LightRealSea()
 		{
 			Hers->At = FVector2D(Ship.At.X, Ship.At.Y); // (ablaze along her whole length: its light on the water goes with her)
 		}
-		if (Ship.bShown && Ship.Down < 0.9)
+		if (Ship.bShown && Ship.Under < 0.9)
 		{
 			// (the water mirrors her as far as she stands out of it: a boat on the surface is low, one under it is not there)
 			const FVector2D Ahead = SeaParts::Ahead(Ship.Heading);
-			const double Stands = (Ship.Dive.empty() ? FleetSea::StandsOf(Long) : 5.0 - Ship.Dived) * (1.0 - Ship.Down / 0.9);
+			const double Stands = (Ship.Dive.empty() ? FleetSea::StandsOf(Long) : 5.0 - Ship.Dived) * (1.0 - Ship.Under / 0.9);
 			Hulls.Add(FFleetSeaSheet::FHull{ Ship.At.X, Ship.At.Y, Ahead.X, Ahead.Y, Long, Ship.Beam, Stands });
 		}
 		const int32 Alight = FMath::Max(Stage->FiresOn(Ship.Key, Now), Ship.bBurning ? 2 : 0);
-		if (Alight > 0 && Ship.bShown && Ship.Down < 0.6)
+		if (Alight > 0 && Ship.bShown && Ship.Down < 0.6 && Ship.Under < 0.85)
 		{
 			// (along her deck, and half as broad as she is)
 			const FVector2D Bow = SeaParts::Ahead(Ship.Heading) * FMath::Clamp(0.04 * Long * Alight, 4.0, 0.36 * Long);
@@ -5900,44 +6217,83 @@ void ASeaBattle::FromTheRail(const std::vector<SeaShow::ManOut>& ShowMen, std::v
 {
 	constexpr double Eases = 0.6;
 	const double Now = State->BattleT;
+	// (he swims back what he went over farther along her at less than a metre a second)
+	auto Swims = [](const FOverRail& From) { return 4.0 + 1.6 * From.Along.Size(); };
+	// (one who stood at her rail falls from there in his own time, whatever the show's man does; anyone else as the show says)
+	auto InAir = [Now](const FOverRail& From, const SeaShow::ManOut& Man)
+	{
+		return From.High > 0.0 ? SeaSailors::JumpHeight(From.High, Now - From.At) > 0.0 : Man.Doing == SeaShow::Swim::Jump;
+	};
+	MenAside.Reset();
 	bool bAnyOnTheWay = false;
 	for (const SeaShow::ManOut& Man : ShowMen)
 	{
 		FOverRail* Known = OverRail.Find(Man.Key);
-		if (Man.Doing != SeaShow::Swim::Jump)
+		if (Known)
 		{
-			if (Known && !Known->bIn)
+			if (!Known->bIn && !InAir(*Known, Man))
 			{
 				Known->bIn = true;
-				const FVector WentIn = World(Man.At.X, Man.At.Y, 0.0);
-				if (bFilmedColumns && Effects.IsValid() && Now < Known->At + 6.0 && Stage->ShowsCrewSplash(WentIn))
+				Known->In = Now;
+				const FVector WentIn = World(Man.At.X + Known->Along.X, Man.At.Y + Known->Along.Y, 0.0);
+				if (!Known->bUnseen && bFilmedColumns && Effects.IsValid() && Now < Known->At + 6.0 && Stage->ShowsCrewSplash(WentIn))
 				{
 					Effects->ShellOfSize(WentIn, TEXT("man_over"), TEXT("water"));
 				}
+				if (Known->High > 0.0)
+				{
+					MenLanded.Add(Man.Key, Now);
+				}
+			}
+			if (Known->Holds < 0.0 && Man.Doing != SeaShow::Swim::Jump && Man.Doing != SeaShow::Swim::Swim && Man.Doing != SeaShow::Swim::Tread && Man.Doing != SeaShow::Swim::Dead)
+			{
+				Known->Holds = Now; // (a raft, a boat, wreckage: he has to be at it)
 			}
 			continue;
 		}
-		if (Known)
+		if (Man.Doing != SeaShow::Swim::Jump)
 		{
 			continue;
 		}
 		FOverRail& From = OverRail.Add(Man.Key);
 		From.At = Now;
 		FVector Stood = FVector::ZeroVector;
-		if (Man.Since < 0.35 && Stage->CrewGoesOver(Man.Ship, World(Man.At.X, Man.At.Y, Man.At.Z), Stood))
+		if (Man.Since >= 0.35)
 		{
-			From.Off = BoardOf(Stood) - FVector(Man.At.X, Man.At.Y, Man.At.Z);
+			continue;
+		}
+		const FVector Goes = World(Man.At.X, Man.At.Y, Man.At.Z);
+		if (Stage->CrewGoesOver(Man.Ship, Goes, Stood))
+		{
+			const FVector Rail = BoardOf(Stood);
+			From.Off = FVector(Rail.X - Man.At.X, Rail.Y - Man.At.Y, 0.0);
+			From.High = FMath::Max(0.3, Rail.Z);
+			From.Faces = Man.Heading;
+			if (const SeaShow::ShipOut* Hers = State->Show.Ship(Man.Ship))
+			{
+				const double Heads = FMath::DegreesToRadians(Hers->Heading);
+				const FVector Ahead(FMath::Sin(Heads), FMath::Cos(Heads), 0.0);
+				From.Along = Ahead * FVector::DotProduct(From.Off, Ahead);
+				From.Off -= From.Along;
+			}
+		}
+		else
+		{
+			// (out of nothing at an empty rail, close enough to be noticed: he comes up in the water instead)
+			From.bUnseen = CrewsLeaving.Contains(Man.Ship) && Stage->ShowsCrewSplash(Goes);
 		}
 	}
 	for (auto It = OverRail.CreateIterator(); It; ++It)
 	{
-		// (kept while he may still be in the air, so that he is not taken for another)
-		if (Now > It.Value().At + 20.0 || Now < It.Value().At - 0.5)
+		// (kept while he may still be in the air, so that he is not taken for another, and until he has swum it back)
+		const FOverRail& From = It.Value();
+		const bool bSwims = !From.Along.IsZero() && (From.In < 0.0 || Now < From.In + Swims(From));
+		if ((Now > From.At + 20.0 && !(bSwims && From.In >= 0.0)) || Now < From.At - 0.5)
 		{
 			It.RemoveCurrent();
 			continue;
 		}
-		bAnyOnTheWay = bAnyOnTheWay || (Now < It.Value().At + Eases && !It.Value().Off.IsZero());
+		bAnyOnTheWay = bAnyOnTheWay || bSwims || From.bUnseen || (From.High > 0.0 && Now < From.At + SeaSailors::JumpLasts(From.High) + 2.5);
 	}
 	if (!bAnyOnTheWay)
 	{
@@ -5949,13 +6305,43 @@ void ASeaBattle::FromTheRail(const std::vector<SeaShow::ManOut>& ShowMen, std::v
 	}
 	for (SeaShow::ManOut& Man : MenJoined)
 	{
-		const FOverRail* From = Man.Doing == SeaShow::Swim::Jump ? OverRail.Find(Man.Key) : nullptr;
-		const double Left = From ? 1.0 - FMath::SmoothStep(0.0, 1.0, (Now - From->At) / Eases) : 0.0;
-		if (Left > 0.0)
+		const FOverRail* From = OverRail.Find(Man.Key);
+		if (!From)
 		{
-			Man.At.X += From->Off.X * Left;
-			Man.At.Y += From->Off.Y * Left;
-			Man.At.Z += From->Off.Z * Left;
+			continue;
+		}
+		const bool bFalls = InAir(*From, Man), bShowFalls = Man.Doing == SeaShow::Swim::Jump;
+		const double Left = 1.0 - FMath::SmoothStep(0.0, 1.0, (Now - From->At) / Eases);
+		double Kept = bFalls || From->In < 0.0 ? 1.0 : 1.0 - FMath::Clamp((Now - From->In) / Swims(*From), 0.0, 1.0);
+		if (From->Holds >= 0.0)
+		{
+			Kept *= 1.0 - FMath::Clamp((Now - From->Holds) / 1.5, 0.0, 1.0);
+		}
+		const FVector Aside = From->Off * Left + From->Along * Kept;
+		Man.At.X += Aside.X;
+		Man.At.Y += Aside.Y;
+		if (From->High > 0.0 && bFalls)
+		{
+			Man.Doing = SeaShow::Swim::Jump;
+			Man.Since = Now - From->At;
+			Man.Drop = From->High;
+			Man.Heading = From->Faces;
+			Man.At.Z = SeaSailors::JumpHeight(From->High, Man.Since);
+		}
+		else if (From->High > 0.0 && bShowFalls)
+		{
+			Man.Doing = SeaShow::Swim::Tread; // (in already: under, and up)
+			Man.Since = Now - From->In;
+			Man.At.Z = 0.0;
+		}
+		if (!Aside.IsZero() || bFalls)
+		{
+			MenAside.Add(Man.Key, FVector(Aside.X, Aside.Y, bFalls ? 1.0 : 0.0));
+		}
+		if (From->bUnseen)
+		{
+			// (under the sea until he would have been in it, and up out of it in a second)
+			Man.At.Z = bFalls ? -8.0 : FMath::Min(Man.At.Z, -1.6 * (1.0 - FMath::Clamp(Now - From->In, 0.0, 1.0)));
 		}
 	}
 }
@@ -6583,7 +6969,7 @@ void ASeaBattle::DrawWrecks()
 			const int32 Dress = DressFor(S, Man.Nation, File, ((Man.Look >> 16) & 255u) < 38u ? 1 : 0);
 			const bool bOiled = OilShare && *OilShare >= 0.4f;
 			const FVector Feet = World(P.X, P.Y, P.Z);
-			const FRotator Turn(0.0, FMath::RadiansToDegrees(P.Heading), 0.0);
+			const FRotator Turn(FMath::RadiansToDegrees(P.Lean), FMath::RadiansToDegrees(P.Heading), FMath::RadiansToDegrees(P.Tilt));
 			float Shown = P.Time;
 			if (LiveKeys.Contains(Man.Key))
 			{
@@ -7017,6 +7403,7 @@ void ASeaBattle::DrawWrecks()
 		{
 			SailorBanked.Remove(Key);
 		}
+		const bool bSwimmersMoved = TheaterSpeed::SwimmersMoved();
 		for (int32 Copy = 0; Copy < SailorCopies.Num(); ++Copy)
 		{
 			if (SailorDirty[Copy])
@@ -7028,7 +7415,16 @@ void ASeaBattle::DrawWrecks()
 				{
 					SailorCopies[Copy]->SetVisibility(bAnyIn);
 				}
-				SailorCopies[Copy]->MarkRenderStateDirty();
+				if (bSwimmersMoved)
+				{
+					// (tc.Speed.SwimmersMoved: the places alone, sent at the frame's end, and the box they are left out of the picture by)
+					static_cast<USceneComponent*>(SailorCopies[Copy].Get())->UpdateBounds();
+					SailorCopies[Copy]->MarkRenderInstancesDirty();
+				}
+				else
+				{
+					SailorCopies[Copy]->MarkRenderStateDirty();
+				}
 				SailorDirty[Copy] = 0;
 			}
 		}
@@ -7265,6 +7661,7 @@ void ASeaBattle::RunTrails()
 				Tops.Add(FVector4(After.X, After.Y, After.Z, FMath::Min(Span, 14.0)));
 			}
 			const float Power = static_cast<float>(FMath::Clamp(Ship.Wake, 0.0, 1.0));
+			const FVector2D Stern = At - Bow * (Long * 0.48); // (as LayWakes has it)
 			for (int32 K = 0; K < Tops.Num() && K < 3; ++K)
 			{
 				const int32 Id = SeaParts::FunnelIds + Ship.Key * 4 + (bOne ? 3 : K);
@@ -7276,7 +7673,29 @@ void ASeaBattle::RunTrails()
 				else
 				{
 					Kit->TrailStart(Now, Id, Spot, Velocity, TEXT("funnel"), static_cast<float>(Tops[K].W)); // (nothing, on one that runs)
-					Kit->PlumePast(Now, Id, Spot, Velocity, Power, EyeAt, bFunnelsAtOnce);
+					// (round the turn she has made: her middle goes where her bow points, so when her stern was at a point of her wake
+					// she lay from there toward the place her middle went to next)
+					TArray<FBattleEffects::FBeen> Way;
+					if (const TArray<FWakePoint>* Wake = Wakes.Find(Ship.Key))
+					{
+						const FVector Stack = BoardOf(Spot);
+						const double Along = FVector2D::DotProduct(FVector2D(Stack.X, Stack.Y) - Stern, Bow);
+						FVector2D Middle = At, Lay = Bow;
+						for (int32 N = Wake->Num() - 1; N >= 0 && Now - (*Wake)[N].T < 45.0; --N)
+						{
+							const FWakePoint& Then = (*Wake)[N];
+							if (FVector2D::Distance(Middle, Then.P) > 4.0)
+							{
+								Lay = (Middle - Then.P).GetSafeNormal();
+							}
+							Middle = Then.P + Lay * (Long * 0.48);
+							const FVector2D Was = Then.P + Lay * Along;
+							FVector Place = World(Was.X, Was.Y, 0.0);
+							Place.Z = Spot.Z;
+							Way.Insert(FBattleEffects::FBeen{ Then.T, Place, FMath::Clamp(Then.Strength, 0.0, 1.0) }, 0);
+						}
+					}
+					Kit->PlumePast(Now, Id, Spot, Velocity, Power, EyeAt, bFunnelsAtOnce, Way);
 					FunnelTrails.Add(Id);
 				}
 				Funnels.Add(Id);
@@ -9506,7 +9925,7 @@ void ASeaBattle::PlaySoundtrack(double Real)
 	for (const SeaShow::ShipOut& Ship : S.Show.Ships())
 	{
 		SoundHeat += Ship.bFiring ? 1.0 : 0.0;
-		if (!Ship.bShown || Ship.Down >= 1.0)
+		if (!Ship.bShown || Ship.Under >= 1.0)
 		{
 			continue;
 		}
@@ -9609,7 +10028,7 @@ void ASeaBattle::DeepFires()
 	std::vector<DeepSound::Fire> Alight;
 	for (const SeaShow::ShipOut& Ship : S.Show.Ships())
 	{
-		const int32 Fires = Ship.bShown && Ship.Down < 0.6 ? FMath::Max(Stage->FiresOn(Ship.Key, Now), Ship.bBurning ? 2 : 0) : 0;
+		const int32 Fires = Ship.bShown && Ship.Down < 0.6 && Ship.Under < 0.85 ? FMath::Max(Stage->FiresOn(Ship.Key, Now), Ship.bBurning ? 2 : 0) : 0;
 		const bool bOil = Fires == 0 && Ship.Doing == SeaShow::Fate::Sinking && Stage->OilBurns(Ship.Key);
 		if (Fires > 0 || bOil)
 		{
@@ -9995,7 +10414,20 @@ void ASeaBattle::Tick(float DeltaSeconds)
 	{
 		THEATER_SPEED_SCOPE(SeaStage);
 		Stage->SeaLitBy(BattleKey.Get());
+		if (bSideGuns)
+		{
+			TellSideGuns();
+		}
 		Stage->Advance(S.BattleT);
+		if (bSideGuns)
+		{
+			PlaySideGuns();
+		}
+		// (Field::bGunsOut: a turret that a burst drawn on her has struck is out, though the battle has told none)
+		for (const TPair<int32, int32>& Hit : Stage->TakeTurretsStruck())
+		{
+			S.Show.TurretStruck(Hit.Key, Hit.Value);
+		}
 		DrawPlanes();
 		RunTrails();
 	}
