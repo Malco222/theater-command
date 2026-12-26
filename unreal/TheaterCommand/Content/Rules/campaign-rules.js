@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of db2c489a0 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 88aae01ab 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -92038,12 +92038,13 @@
     }
     return kept13.map((x) => keptAfloat({ name: x.fleet }, x.kept, x.nat !== owner ? "fleet" : mine6 > 1 ? "your fleet" : "yours", true));
   }
+  var airfieldsOf = (place4) => `the airfields of ${placeName(place4)}`;
   var andNames = (xs) => xs.length === 1 ? xs[0] : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
   var LITTLE = { stamp: "Little gained", bombed: 0.75, lost: 0.05, hurt: 3 };
   var sweptSky = (att, def) => att > 0 && att >= 2 * def;
   function bombsDid(rep, me, w) {
-    if (rep.mission !== "bomb" && rep.mission !== "night" || w.dropped <= 0) return { lines: [] };
-    const lines2 = rep.result ? [rep.result.replace(/ in ruins: its factories and its pay are down by as much until it is repaired\./, " in ruins.")] : [];
+    if (rep.mission !== "bomb" && rep.mission !== "night" && rep.mission !== "superiority" || w.dropped <= 0) return { lines: [] };
+    const lines2 = rep.result ? [rep.result.replace(/ in ruins: its factories and its pay are down by as much until it is repaired\./, " in ruins.").replace(/^The airfields of .+? were bombed: readiness cut by (\d+%)/, "The bombs hit the airfields: the squadrons there are $1 less ready to fly")] : [];
     const well = me === "att" && !rep.won && w.bombers > 0 && w.dropped >= LITTLE.bombed * w.bombers && w.lost <= LITTLE.lost * w.flew;
     if (!well) return { lines: lines2 };
     const cost = w.lost === 1 ? "one aircraft" : `${w.lost} aircraft`, hurt2 = Number(/ took (\d+)% more damage\b/.exec(rep.result)?.[1] ?? 0) >= LITTLE.hurt;
@@ -92058,9 +92059,11 @@
     const flewB = fought2.flew ? rep.att.reduce((t, x) => t + (x.id !== void 0 ? fought2.flew[x.id]?.bmr ?? 0 : x.bmr), 0) : 0;
     const B3 = flewB || sum5(rep.att, "bmr"), dropped = rep.dropped ?? fought2.dropped, lostB = sum5(rep.att, "lostBmr");
     const lostBefore = fought2.staff ? Math.max(0, lostB - (fought2.lostAfter ?? 0)) : Math.min(lostB, fought2.lostBefore ?? lostB);
+    const fields = rep.mission === "superiority" && B3 > 0, alone2 = fields && rep.att.every((x) => x.ftr <= 0);
     const lines2 = afterWords({
       place: rep.place,
-      sky: rep.mission === "superiority",
+      sky: rep.mission === "superiority" && !alone2,
+      ...fields ? { target: airfieldsOf(rep.place) } : {},
       me,
       adj: { att: adj(rep.attNat), def: adj(rep.defNat) },
       bombers: B3,
@@ -92076,7 +92079,17 @@
     const card = (side6) => (x) => {
       const up4 = x.id !== void 0 ? fought2.flew?.[x.id] : void 0;
       const flew = up4 ? up4.ftr + up4.bmr : void 0;
-      return { name: x.fleet, side: side6, ftr: x.ftr, bmr: x.bmr, lostFtr: x.lostFtr, lostBmr: x.lostBmr, flew, words: rosterWords(x.lostFtr + x.lostBmr, flew ?? x.ftr + x.bmr) };
+      return {
+        name: x.fleet,
+        side: side6,
+        ftr: x.ftr,
+        bmr: x.bmr,
+        lostFtr: x.lostFtr,
+        lostBmr: x.lostBmr,
+        flew,
+        // (A group whose field was hit and that never took off lost its aircraft on the ground.)
+        words: fought2.flew && x.id !== void 0 && !up4 && x.lostFtr + x.lostBmr > 0 ? `lost ${x.lostFtr + x.lostBmr} of its ${x.ftr + x.bmr} on the ground` : rosterWords(x.lostFtr + x.lostBmr, flew ?? x.ftr + x.bmr)
+      };
     };
     const won = me === "att" ? rep.won : !rep.won;
     const said = fought2.told ?? fought2.chance;
@@ -153154,7 +153167,7 @@
      * on the place; undefined for any other raid, a harbour's included. */
     quarry() {
       const name4 = this.place.ships && !this.place.ships.law.harbour ? this.place.ships.law.fleets[0]?.name : void 0;
-      return name4 ? `the ${name4}` : void 0;
+      return name4 ? `the ${name4}` : this.place.fields ? airfieldsOf(this.place.name) : void 0;
     }
     /** The band a box is drawn at: a torpedo box flies its run in low, though it is counted in the middle (ships.ts BAND). */
     shownBand(u) {
@@ -153628,7 +153641,7 @@
       const R3 = this.place.reckon, L3 = this.place.bombs;
       const lost = (s) => this.units.filter((u) => u.side === s).reduce((t, u) => t + u.n0 - u.n, 0);
       const dropped = this.droppedNow();
-      const worth11 = this.place.mission === "superiority" ? 0 : this.sea ? this.sea.value() : this.troops ? this.troops.value(dropped, this.strafed) : L3 ? bombWorth(L3, this.hitsNow()) + 300 * ((this.railCut ? 1 : 0) + (this.ruined ? 1 : 0)) : this.through0 > 0 ? R3.value * Math.min(1.5, dropped / this.through0) : 0;
+      const worth11 = this.sea ? this.sea.value() : this.troops ? this.troops.value(dropped, this.strafed) : L3 ? bombWorth(L3, this.hitsNow()) + 300 * ((this.railCut ? 1 : 0) + (this.ruined ? 1 : 0)) : this.through0 > 0 ? R3.value * Math.min(1.5, dropped / this.through0) : 0;
       const up4 = (s) => this.units.filter((u) => u.side === s && u.air === "ftr" && flying2(u)).reduce((t, u) => t + u.n, 0);
       const l = { att: lost("att"), def: lost("def") };
       return { lost: l, worth: worth11, cut: this.railCut, ruined: this.ruined, ratio: (l.def + worth11 + 10) / (l.att + 10), up: { att: up4("att"), def: up4("def") } };
@@ -153747,7 +153760,7 @@
       const lines2 = afterWords({
         place: this.place.name,
         ...quarry2 ? { target: quarry2 } : {},
-        sky: this.place.mission === "superiority",
+        sky: this.place.mission === "superiority" && this.place.fields !== "alone",
         me,
         adj: { att: this.ticket.att.adj, def: this.ticket.def.adj },
         bombers: this.toStaff ? 0 : bombers0,
@@ -154108,6 +154121,7 @@
     const marks = more && m === "ground" ? troopPlace(g2, a, m, target, nat, seed) : null;
     const fire2 = marks ? armed.fire !== void 0 ? armed.fire : Math.min(armed.ftrLoss, a.E * marks.law.fire) : 0;
     const lightGuns = marks ? marks.pieces.reduce((t, p) => t + (p.what === "aa" ? p.n : 0), 0) : 0;
+    const fields = m !== "superiority" || !att.some((f) => f.kind === "bmr") ? void 0 : att.some((f) => f.kind !== "bmr") ? "both" : "alone";
     const place4 = {
       kind,
       mission: m,
@@ -154126,6 +154140,7 @@
       flakGuns: { light: a.guns.light || a.standing || lightGuns, heavy: a.guns.heavy },
       worth: { att: a.E > 0 ? a.Epow / a.E / hx : 1, def: a.D > 0 ? a.Dpow / a.D * hx : 1 },
       forecast: { foe: armed.foeLoss, foeGuns: armed.foeGuns, ftr: armed.ftrLoss, bmr: armed.bmrLoss, through: a.B * (1 - a.bomberLoss), bomberLoss: a.bomberLoss, ...marks ? { fire: fire2 } : {} },
+      ...fields ? { fields } : {},
       chance: fc.success,
       // (What the raid card said, where it was the staff's guess at a defence out of sight: the after card's reckoning is held to that.)
       ...Math.abs(plan2.success - fc.success) > 5e-3 ? { told: plan2.success } : {},
@@ -154170,7 +154185,7 @@
       seed,
       turn: g2.turn,
       date: date3,
-      title: more && night ? `The night raid on ${placeName(a.place)}` : m === "superiority" ? `The fight for the sky over ${placeName(a.place)}` : m === "ground" ? `The raid on the troops at ${placeName(a.place)}` : m === "harbour" ? `The raid on ${harbour2}` : quarry2 ? `The strike on the ${quarry2.name}` : `The air battle over ${placeName(a.place)}`,
+      title: more && night ? `The night raid on ${placeName(a.place)}` : fields === "alone" ? `The raid on ${airfieldsOf(a.place)}` : m === "superiority" ? `The fight for the sky over ${placeName(a.place)}` : m === "ground" ? `The raid on the troops at ${placeName(a.place)}` : m === "harbour" ? `The raid on ${harbour2}` : quarry2 ? `The strike on the ${quarry2.name}` : `The air battle over ${placeName(a.place)}`,
       place: place4,
       att: side6(nat, att, g2.human === nat),
       def: side6(defNat, def, g2.human === defNat),

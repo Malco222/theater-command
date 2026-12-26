@@ -61,6 +61,13 @@ int main(int Count, char** Words)
 		Same(AimAt(Over("fleet", "Midway", "Mobile Force"), 1, false, "").Line(), "KEEP THE BOMBERS OFF THE SHIPS", "a fleet defended");
 		Same(AimAt(Over("ground", "Caen"), 1, false, "").Line(), "KEEP THE BOMBERS OFF YOUR TROOPS", "troops defended");
 		Same(AimAt(Over("superiority", "Kent"), 0, false, "").Line(), "WIN THE SKY OVER KENT", "a fight for the sky");
+		AirFeed::Sky Fields = Over("superiority", "Lorraine");
+		Fields.bFields = true;
+		Same(AimAt(Fields, 0, false, "").Line(), "WIN THE SKY OVER LORRAINE", "fighters, and bombers for the airfields");
+		Fields.bFieldsAlone = true;
+		Same(AimAt(Fields, 0, false, "").Line(), "HIT THE AIRFIELDS OF LORRAINE AND GET HOME", "bombers alone against the airfields");
+		Same(AimAt(Fields, 1, false, "").Line(), "KEEP THE BOMBERS OFF YOUR AIRFIELDS", "the airfields defended");
+		Check(AirHudWords::BarSays(Fields).find("airfields") != std::string::npos && AirHudWords::BarSays(Over("superiority", "Kent")).find("airfields") == std::string::npos, "the bar's note names the airfields where bombs fall on them");
 		Same(AimAt(Over("city", ""), 0, false, "").Line(), "HIT THE TARGET AND BRING THE BOMBERS HOME", "a place without a name");
 	}
 	// ---- How it stands ----
@@ -81,6 +88,14 @@ int main(int Count, char** Words)
 		// (a fight for the sky has no bombs to wait for)
 		At = StandingOf(Over("superiority", "Kent"), Lost(16, 1, 0.0, 0.42), 0, "German", true, 0, 0, -1);
 		Check(At.Word == "BEHIND SO FAR" && At.Way == -1, "a fight for the sky is weighed at once");
+		// (but bombers in it go for the airfields, and those bombs count: Lorraine, June 1940, 144 bombers lost for 6 fighters
+		// read BEHIND SO FAR and YOU LOST, and the card then a decisive victory)
+		AirFeed::Sky Fields = Over("superiority", "Lorraine");
+		Fields.bFields = Fields.bFieldsAlone = true;
+		At = StandingOf(Fields, Lost(76, 2, 0.0, 0.14), 0, "French", true, 0, 0, -1);
+		Same(At.Word + ": " + At.Why, "SO FAR: Aircraft lost: yours 76, French 2" + Dot + "The bombs are still to fall", "the airfields, the bombs aboard");
+		At = StandingOf(Fields, Lost(144, 6, 299.0, 2.04), 0, "French", false, 0, 0, -1);
+		Same(At.Word + ": " + At.Why, "AHEAD SO FAR: Aircraft lost: yours 144, French 6" + Dot + "Airfield damage worth 299 aircraft", "the airfields hit");
 		// (Midway: fewer enemy aircraft down than his, and ahead by the carriers alone. The ships are said)
 		At = StandingOf(Fleet, Lost(25, 6, 80.0, 2.7), 0, "Japanese", false, 4, 3, -1);
 		Same(At.Word + ": " + At.Why, "AHEAD SO FAR: Aircraft lost: yours 25, Japanese 6" + Dot + "Ships hit: 4, sunk: 3", "ahead by the ships");
