@@ -997,6 +997,20 @@ export const UNOPPOSED_SKY = 'No fighters will come up: the sky is yours for the
 const cityLine = (g: Game, target: number, pts: number): string =>
   `Should leave about ${pts < 1 ? 'under 1' : Math.round(pts)}% more of ${townName(g.regions[target])} in ruins: its factories and its pay fall by as much until its holder repairs it.`;
 
+/**
+ * The chance of success as the raid card gives it. It is the forecast's own, but for a raid on a place with no works to
+ * hit and next to no fighters to meet, where only the railway can be won (the air battle tester, 26 December 2026: 775
+ * such raids, 246 to be won by the card, 136 won, just those that cut the line). The forecast counts a raid that hits
+ * nothing and loses nothing as even, about one half or, by night, as a success; a raid the player flies counts it as
+ * nothing won. So the card promises no more than the chance that the line is cut or an enemy aircraft shot down (never
+ * more than the number expected to be). The staffs' rule goes on reading the forecast's figure (air.ts forecastAir,
+ * untouched).
+ */
+function shownChance(kind: RaidKind, fc: ReturnType<typeof forecastAir>): number {
+  if ((kind !== 'bomb' && kind !== 'night') || fc.rail === undefined || fc.ruin || fc.worth - 300 * fc.rail > 1e-9) return fc.success;
+  return Math.min(fc.success, fc.rail + (1 - fc.rail) * Math.min(1, fc.foeLoss));
+}
+
 function effectsOf(g: Game, kind: RaidKind, target: number, fc: ReturnType<typeof forecastAir>, nat: string, sky?: { escort: number; up: number }): string[] {
   const out: string[] = [];
   const place = placeOf(g, kind, target);
@@ -1220,7 +1234,7 @@ export function planRaid(g: Game, kind: RaidKind, target: number, ids?: number[]
       live: k.live, scouted: k.scouted, ago: k.ago, gunLevel: k.guns, fightersSeen: k.fighters,
       ...knownLines(g, k, damageRules(g) && (kind === 'bomb' || kind === 'night' || kind === 'town')),
       loss, bomberLossN: pair(Math.round(lo.bmrLoss), Math.round(fc.bmrLoss)), fighterLossN: pair(Math.round(lo.ftrLoss), Math.round(fc.ftrLoss)),
-      success: pair(lo.success, fc.success), squadrons: pair(Math.round(al.squadrons), Math.round(a.squadrons)),
+      success: pair(shownChance(kind, lo), shownChance(kind, fc)), squadrons: pair(Math.round(al.squadrons), Math.round(a.squadrons)),
       band: `Losses forecast: ${band(loss[0], loss[1])} (${bandNote(k)})`,
     };
   }
@@ -1228,8 +1242,8 @@ export function planRaid(g: Game, kind: RaidKind, target: number, ids?: number[]
   plan.lines = a.lines;
   const types = raidCardLines(g, a, m);
   if (types) plan.fighterTypes = types;
-  plan.success = fc.success;
-  plan.verdict = VERDICT.find(([least]) => fc.success >= least)![1];
+  plan.success = shownChance(kind, fc);
+  plan.verdict = VERDICT.find(([least]) => plan.success >= least)![1];
   // (An airfield raid's chance is worded for the exchange it weighs: FIELD_VERDICT.)
   if (kind === 'airfield') { plan.measure = FIELD_MEASURE; plan.verdict = FIELD_VERDICT.find(([least]) => fc.success >= least)![1]; }
   plan.bomberLoss = fc.bomberLoss;

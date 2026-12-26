@@ -2818,14 +2818,16 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
     };
     const ours = grade(attackers), theirs = grade(defenders);
     const ratio = theirs.worth / Math.max(0.01, ours.worth);
-    const word = (xp: number): string => (xp < 0.2 ? 'green' : xp < 0.45 ? 'trained' : xp < 0.7 ? 'seasoned' : 'veteran');
+    // (Battles behind them, and no more: a new corps of the best trained army read "Green attackers", the land battle
+    // testers, 26 December 2026. How well they are trained is in the line below.)
+    const word = (xp: number): string => (xp < 0.2 ? 'new to battle' : xp < 0.45 ? 'with some battles behind them' : xp < 0.7 ? 'seasoned' : 'veterans');
     if (ratio >= 1.1 || ratio <= 1 / 1.1) {
       const better = ratio > 1 ? 'defending' : 'attacking', worse = ratio > 1 ? 'attacking' : 'defending';
       const k = ratio > 1 ? ratio : 1 / ratio;
       const armyK = ratio > 1 ? theirs.army / ours.army : ours.army / theirs.army, xpK = k / armyK;
       const why = [armyK >= 1.04 ? 'the better trained and led army' : '', xpK >= 1.04 ? 'the more experienced troops' : ''].filter(Boolean);
       lines.push({
-        label: 'Troops', value: `${word(ours.xp)[0].toUpperCase() + word(ours.xp).slice(1)} attackers against ${word(theirs.xp)} defenders`,
+        label: 'Troops', value: `Attackers ${word(ours.xp)}, defenders ${word(theirs.xp)}`,
         effect: `Division for division the ${better} side is the stronger${why.length ? `, as ${listAnd(why)}` : ''}: each ${better} division counts for about ${k.toFixed(1)} ${worse} ones`,
       });
     }
@@ -3076,7 +3078,8 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
   }
   const heartA = forceMorale(attackers), heartD = forceMorale(defenders);
   if (heartA !== null || heartD !== null) {
-    const say = (m: number | null, who: string): string => (m === null ? '' : `${who} ${moraleWord(m).toLowerCase()} (${Math.round(m * 100)}%)`);
+    // (The word goes by the figure shown: "steady (60%), defenders confident (60%)" was 59.6 beside 60.)
+    const say = (m: number | null, who: string): string => (m === null ? '' : `${who} ${moraleWord(Math.round(m * 100) / 100).toLowerCase()} (${Math.round(m * 100)}%)`);
     const fx = (m: number | null, what: string): string => {
       const pct = m === null ? 0 : Math.round((m - 0.5) * MORALE.fight.span * 100);
       return pct ? `${what} ${pct > 0 ? 'up' : 'down'} ${Math.abs(pct)}%` : '';
@@ -3136,13 +3139,18 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
       if (mgUp && onFoot > 0) lines.push({ label: 'Machine-gun brigades', value: `Defence up to ${Math.round(mgUp * onFoot * 100)}% more against the men on foot` });
       if (attackers.some((c) => assaultFire(g, c) > 1)) lines.push({ label: 'Assault rifles', value: `Infantry attack up ${Math.round(SUPPORT.assault.attack * 100)}%` });
     }
-    const share = (x: number): string => `${Math.round(x * 100)}%`;
+    // (In words a player can act on, more than usual first: the land battle testers, 26 December 2026.)
+    const off = (x: number): number => Math.round((x - 1) * 100);
+    const paid = (list: [string, number][]): string => listAnd(list.map((x) => `the ${x[0]} (${off(x[1]) > 0 ? 'up' : 'down'} ${Math.abs(off(x[1]))}%)`));
     // (Only the arms that go in, and no row where each of them pays the usual share.)
     const arms: [string, number][] = [];
     if (tanksIn) arms.push(['tanks', toll.tanks]);
     if (attackers.some((c) => c.kind !== 'arm' && c.kind !== 'art' && !isTeam(c))) arms.push(['men on foot', toll.foot]);
     if (attackers.some((c) => c.kind === 'art' || isTeam(c))) arms.push(['guns', toll.guns]);
-    if (arms.some((x) => Math.abs(x[1] - 1) >= 0.005)) lines.push({ label: 'Who pays', value: `Of the usual share of losses: ${listAnd(arms.map((x) => `${x[0]} ${share(x[1])}`))}` });
+    const more = arms.filter((x) => off(x[1]) > 0), fewer = arms.filter((x) => off(x[1]) < 0);
+    if (more.length || fewer.length) lines.push({
+      label: 'Who pays', value: more.length ? `Heavier losses than usual among ${paid(more)}${fewer.length ? `, lighter among ${paid(fewer)}` : ''}` : `Lighter losses than usual among ${paid(fewer)}`,
+    });
   }
   // Guns caught alone in the field are overrun (ruling 146, the grand campaign): with no infantry or tanks in front
   // of them they make no stand, whatever the figures say. The odds are at least what the worst of the day's luck
