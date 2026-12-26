@@ -541,8 +541,8 @@ bool ACampaignMapActor::BuildMap()
 	bLandShadows = FParse::Param(FCommandLine::Get(), TEXT("TheaterLandShadows"));
 
 	TrueLand::Begin(); // (release 2, the land as it lies: its sheets are painted on other threads while the ground is built)
-	LoadMaterials();
 	MakeRiversTurn();
+	LoadMaterials();
 	Terrain.Build(Data);
 	IslandShore.Reset(); // (tc.Map.SoftFog: reckoned again from this sheet when it is asked for)
 	PaintGround();
