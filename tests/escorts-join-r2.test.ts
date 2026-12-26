@@ -6,6 +6,8 @@
 // is read and a month is flown as before. On, a computer staff weighs a raid by day a second time with a few fighter
 // groups from other fields of its own in reach, the nearest and strongest first, and flies the better forecast.
 // Never for the player's own country, never against ground he holds, his troops or his aircraft, never by night.
+// And no fighter group leaves a sky the enemy has come to by day this month or in the two before: in four wars in
+// which only Germany, Italy and Japan had the rule, Germany fell one to three months sooner for using it.
 // The position is the first late war in March 1949 (tests/far-quay/soviet-union-march-1949.save.gz, nobody playing),
 // with the fog on raids lifted and the fighters of the Soviet Union's enemies at a quarter: there a raid on London's
 // factories pays with an escort from Flanders and does not pay without one.
@@ -15,11 +17,11 @@ vi.hoisted(() => { (globalThis as unknown as { TC_FAR: number }).TC_FAR = 1; });
 import { describe, expect, it } from 'vitest';
 import { AIRWAR, airAI, airFleetsOf, homeOf, whyNotMission } from '../src/campaign/air';
 import { staffWeigh } from '../src/campaign/airfog';
-import { ESCORTS, escortsJoinFor, escortsJoinHelp, escortsJoinSet, joinedEscorts, setEscortsJoin } from '../src/campaign/escorts';
+import { ESCORTS, escortsJoinFor, escortsJoinHelp, escortsJoinSet, guardsStruck, joinedEscorts, setEscortsJoin, struckLately } from '../src/campaign/escorts';
 import { atWar, createGame } from '../src/campaign/game';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
-import type { AirFleet, AirReport, Game, Region } from '../src/campaign/types';
+import type { AirFleet, AirMission, AirReport, Game, Region } from '../src/campaign/types';
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
 // @ts-ignore node's own module, as above
@@ -201,6 +203,44 @@ describe('Fighters join the bombers from other airfields: what the staff is offe
     spare[share - 1].mission = 'superiority';
     expect(ids(joinedEscorts(g, 'SOV', mine, fit(g), [lead], 'bomb', london.id))).toEqual([69]);
   });
+
+  it('leaves the fighters that guard a sky the enemy has come to by day lately where they are', () => {
+    const g = late(true), mine = airFleetsOf(g, 'SOV'), lead = group(g, LEAD), london = at(g, 'London');
+    const ids = (x: AirFleet[][]): number[] => (x.length ? x[x.length - 1].slice(1).map((f) => f.id) : []);
+    const flanders = g.regions[homeOf(group(g, 69))], foe = london.ctrl, moscow = at(g, 'Moscow');
+    expect(flanders.name).toBe('Flanders');
+    expect(atWar(g, 'SOV', foe)).toBe(true);
+    /** An air report of a raid in that month, by the enemy on Soviet ground unless said otherwise. */
+    const raid = (turn: number, mission: AirMission, region: number, attNat = foe, defNat = 'SOV'): AirReport =>
+      ({ id: 900000 + g.airReports.length, turn, mission, region, zone: region < 0 ? 1 : -1, place: '', attNat, defNat, att: [], def: [], lines: [], odds: 1, level: 'draw', won: false, sky: false, hold: 0, result: '' } as unknown as AirReport);
+    const kept = g.airReports.length;
+    /** The fighter groups offered for the raid on London with those reports added to the save's own. */
+    const offered = (...r: AirReport[]): number[] => { g.airReports.length = kept; g.airReports.push(...r); return ids(joinedEscorts(g, 'SOV', mine, fit(g), [lead], 'bomb', london.id)); };
+
+    // As the save stands the enemy has bombed Ankara in these months and nothing near the Channel: nobody is held back.
+    expect(struckLately(g, 'SOV').map((t) => g.regions[t].name)).toEqual(['Ankara']);
+    expect(offered()).toEqual([69, 56, 171]);
+
+    // A raid by day on Flanders this month: the two groups based there and the one at Lille next door would rise
+    // over it, so all three stay, and no other fighter of the Soviet Union's reaches London.
+    expect(offered(raid(g.turn, 'ground', flanders.id))).toEqual([]);
+    expect(struckLately(g, 'SOV')).toContain(flanders.id);
+    for (const id of [69, 56, 171]) expect(guardsStruck(g, group(g, id), [flanders.id])).toBe(true);
+    // A fight for the sky there counts as much, and so does a raid of 'calm' months ago.
+    expect(offered(raid(g.turn, 'superiority', flanders.id))).toEqual([]);
+    expect(offered(raid(g.turn - ESCORTS.join.calm, 'bomb', flanders.id))).toEqual([]);
+
+    // Not counted: a raid one month older than that, a raid by night, a strike at sea, the Soviet Union's own raid
+    // on the enemy, and a raid on Soviet ground these groups do not reach.
+    expect(offered(raid(g.turn - ESCORTS.join.calm - 1, 'bomb', flanders.id))).toEqual([69, 56, 171]);
+    expect(offered(raid(g.turn, 'night', flanders.id))).toEqual([69, 56, 171]);
+    expect(offered(raid(g.turn, 'strike', -1))).toEqual([69, 56, 171]);
+    expect(offered(raid(g.turn, 'bomb', flanders.id, 'SOV', foe))).toEqual([69, 56, 171]);
+    expect(moscow.ctrl).toBe('SOV');
+    expect(offered(raid(g.turn, 'bomb', moscow.id))).toEqual([69, 56, 171]);
+    expect(struckLately(g, 'SOV')).toContain(moscow.id);
+    expect(guardsStruck(g, group(g, 69), [moscow.id])).toBe(false);
+  });
 });
 
 describe('Fighters join the bombers from other airfields: the month', () => {
@@ -223,6 +263,15 @@ describe('Fighters join the bombers from other airfields: the month', () => {
     for (const id of [391, ...raid!.far]) { expect(group(g, id).flew).toBe(g.turn); expect(group(g, id).mission).toBe('bomb'); }
     // Every other raid by day of the month is flown in both: the rule adds, it does not take away.
     for (const x of before) expect(flown.some((y) => y.r.mission === x.r.mission && y.r.region === x.r.region)).toBe(true);
+
+    // The same month after an enemy raid by day on Flanders: its fighters stay over it, and London is not bombed.
+    const struck = late(true);
+    const template = struck.airReports[struck.airReports.length - 1];
+    struck.airReports.push({ ...template, id: template.id + 1, turn: struck.turn, mission: 'ground', region: homeOf(group(struck, 69)), zone: -1, attNat: 'UK', defNat: 'SOV', att: [], def: [] });
+    const quiet = month(struck);
+    expect(quiet.some((x) => x.far.length > 0)).toBe(false);
+    expect(quiet.some((x) => x.r.mission === 'bomb' && x.r.place === 'London')).toBe(false);
+    expect(quiet.map((x) => [x.r.mission, x.r.place])).toEqual(before.map((x) => [x.r.mission, x.r.place]));
   });
 
   it('thrown and thrown back before the month, the month is the one flown without it, to the last word of the save', () => {
