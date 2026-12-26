@@ -65,7 +65,7 @@ void AAirBattle::FightViewLook(double Real, const AirShow::Vec& Focus, double Aw
 	S.ViewTurn = S.View.Step(S.Show.Planes(), Told);
 	if (S.View.Rounds != Rounds)
 	{
-		UE_LOG(LogTheater, Verbose, TEXT("Air battle: at air %.1f s the camera goes round fighter %d, to where more of the battle is behind her."), S.Show.AirNow(), S.HeldPlane);
+		UE_LOG(LogTheater, Verbose, TEXT("Air battle: at air %.1f s the camera goes round aircraft %d, to where more of the battle is behind her."), S.Show.AirNow(), S.HeldPlane);
 	}
 	Heading += S.ViewTurn.Yaw;
 	Down = FMath::Clamp(Down + S.ViewTurn.Pitch, -80.0, 10.0);

@@ -223,7 +223,10 @@ void AAirBattle::Watches(double Real, bool bIdle)
 {
 	FAirBattleState& S = *State;
 	// (not while he rides with a crew or flies locked on: that is the view he chose)
-	const bool bQuiet = bIdle && ScreenRest::QuietPassOn() && S.bNextMoment && !S.bPassing && !S.bClose && S.LockKey < 0 && S.Moments.Quiet();
+	// (nor while a shot of the game's own is on, or a crew's is about to be: the last fight over, a crew still gets out of a
+	// falling bomber, and the raid turns to look at the town it leaves burning; each comes once a battle, and would be cut off)
+	const bool bFilm = S.BailFilm.On() || S.LookBack.On() || S.ShipFilm.On() || S.ClashFilm.On() || S.CrashFilm.On() || (S.bBailFilm && S.BailFilm.Waits(S.Show));
+	const bool bQuiet = bIdle && !bFilm && ScreenRest::QuietPassOn() && S.bNextMoment && !S.bPassing && !S.bClose && S.LockKey < 0 && S.Moments.Quiet();
 	const double Wait = S.Moments.OnlyFlak() ? ScreenRest::QuietPass::UnderFlak : ScreenRest::QuietPass::InTheAir;
 	if (S.QuietPass.Step(Real, bQuiet, Wait))
 	{
