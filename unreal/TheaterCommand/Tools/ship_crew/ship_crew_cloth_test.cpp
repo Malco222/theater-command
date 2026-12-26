@@ -4,7 +4,7 @@
 // the same place as the plain one, that each of his paints is a navy's or his file's own, that no level is given more men than
 // its measure, that a man keeps his line and his face while he is there, and that a line holds the bones he stands in; and that
 // whoever is on a ladder, or on his way off its head, always has a hand on it and a foot under him, and that nobody who climbs over
-// a gun tub's wall has a limb in the steel.
+// a gun tub's wall has a limb in the steel. And that men who jump over the side fall each in his own way (SeaSailors).
 //
 // Usage: ship_crew_cloth_test Content/Models/Soldiers
 #include "Battle/LandHands.h"
@@ -205,6 +205,41 @@ namespace
 		Dice = Dice * 1664525u + 1013904223u;
 		return (Dice >> 8) / 16777216.0;
 	}
+
+	/** Men over a ship's side (SeaSailors::Crew::Place): each starts upright with his feet at the rail, is in the sea when his
+	 * fall says so, leans no more than a man falling feet first does, and forty of them side by side are no row of dolls. */
+	void Falls(const SeaSailors::Crew& Crew, int File, const std::string& Who)
+	{
+		for (const double High : { 0.3, 1.0, 4.0, 9.0, 30.0 })
+		{
+			const double Lasts = SeaSailors::JumpLasts(High);
+			Hold(std::fabs(SeaSailors::JumpHeight(High, 0.0) - High) < 1e-9 && std::fabs(SeaSailors::JumpHeight(High, Lasts)) < 1e-6, Who, "a fall from " + std::to_string(High) + " m that does not end at the sea");
+			std::set<std::array<int, 4>> Poses;
+			int Running = 0;
+			for (int N = 0; N < 40; ++N)
+			{
+				SeaShow::ManOut Man;
+				Man.Key = N + 1;
+				Man.Doing = SeaShow::Swim::Jump;
+				Man.Drop = High;
+				Man.Look = static_cast<uint32_t>(N + 1) * 2246822519u;
+				for (const double Share : { 0.0, 0.3, 0.6, 1.0 })
+				{
+					Man.Since = Lasts * Share;
+					Man.At.Z = SeaSailors::JumpHeight(High, Man.Since);
+					const SeaSailors::Placed At = Crew.Place(File, Man, SeaSailors::Aboard(), 100.0, -1.0);
+					Hold(At.What == SeaSailors::Act::Fall || At.What == SeaSailors::Act::Run, Who, "falls in no pose of a man falling");
+					Hold(std::fabs(At.Z - Man.At.Z) < 1e-9, Who, "his feet are not where he has fallen to");
+					Hold(std::fabs(At.Lean) < 0.32 && std::fabs(At.Tilt) < 0.32 && (Share > 0.0 || (At.Lean == 0.0 && At.Tilt == 0.0)), Who, "falls on his side, or leans before he has left the rail");
+					if (Share != 0.6) continue;
+					Running += At.What == SeaSailors::Act::Run ? 1 : 0;
+					Poses.insert({ static_cast<int>(At.What), Crew.PoseOf(File, At.What, At.Time), static_cast<int>(std::lround(At.Lean * 20.0)), static_cast<int>(std::lround(At.Heading * 5.0)) });
+				}
+			}
+			// (from low down most are in before their stride is done)
+			Hold(Poses.size() >= 20 && Running > 4 && (Running < 30 || High < 1.0), Who, std::to_string(Poses.size()) + " ways to fall among forty men, " + std::to_string(Running) + " with their legs going");
+		}
+	}
 }
 
 int main(int Argc, char** Argv)
@@ -239,6 +274,10 @@ int main(int Argc, char** Argv)
 			&& Men->Make(Plain, Text(Folder + "/Cloth/soldier_" + K.File + "_sailor.json"), Error);
 		Hold(bRead, K.File, "does not read: " + Error);
 		if (!bRead) continue;
+		SeaSailors::Crew Afloat;
+		const int Read = Afloat.AddFile(K.File, Text(Folder + "/soldier_" + K.File + "_sailor.json"), Error) ? Afloat.FileFor(K.File) : -1;
+		Hold(Read >= 0, K.File, "does not read for the men in the water: " + Error);
+		if (Read >= 0) Falls(Afloat, Read, K.File);
 		Ladders(Plain, K.File);
 		Walls(Plain, K.File);
 		const LandMen::Cloth& File = Men->Of();

@@ -132,8 +132,15 @@ namespace SeaSailors
 		float Time = 0.f;
 		double X = 0.0, Y = 0.0, Z = 0.0;
 		double Heading = 0.0;
+		/** How he leans in the air, about his feet (radians): Lean back from upright, Tilt to his right. */
+		double Lean = 0.0, Tilt = 0.0;
 		bool bMirror = false;
 	};
+
+	/** A jump over a ship's side, by his feet: their height Since seconds after he left a place High metres over the sea (a
+	 * small spring, then the fall; below nought, he is in), and how long it takes him to reach the water. */
+	double JumpHeight(double High, double Since);
+	double JumpLasts(double High);
 
 	/** Where he is on what he is on, for Place: the float's ride on the swell (metres up) and, in a boat, whether he is
 	 * one of her oarsmen, how far into his stroke (seconds of the row clip) and whether he sits on her starboard side. */

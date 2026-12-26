@@ -4628,7 +4628,12 @@ void ASeaBattle::SeeMenLand()
 		else if (MenJumping.Contains(Man.Key))
 		{
 			MenJumping.Remove(Man.Key);
-			MenLanded.Add(Man.Key, Now);
+			// (one who fell from her rail in his own time may be in already: FromTheRail)
+			const double* Landed = MenLanded.Find(Man.Key);
+			if (!Landed || Now < *Landed || Now > *Landed + 5.0)
+			{
+				MenLanded.Add(Man.Key, Now);
+			}
 		}
 	}
 }
@@ -6002,6 +6007,11 @@ void ASeaBattle::LayRealSea()
 		for (const TPair<double, int32>& One : Ringed)
 		{
 			const SeaShow::ManOut& Man = Men[One.Value];
+			const FVector* Aside = MenAside.Find(Man.Key);
+			if (Aside && Aside->Z > 0.0)
+			{
+				continue; // (seen in the air yet)
+			}
 			const double* Landed = MenLanded.Find(Man.Key);
 			const double Since = Landed ? Now - *Landed : 100.0;
 			const double Ph = Hash01(Man.Key * 0.731) * 2.0 * UE_DOUBLE_PI;
@@ -6010,7 +6020,7 @@ void ASeaBattle::LayRealSea()
 			const double Much = bSplash ? 0.95 * (1.0 - Since / 1.5) : Man.Doing == Swim::Swim ? 0.3 + 0.2 * FMath::Max(0.0, FMath::Sin(Now * 3.6 + Ph)) : 0.14;
 			if (Much > 0.02)
 			{
-				FleetWake::Patch& Made = Patch(FVector2D(Man.At.X, Man.At.Y), FVector2D(0.0, 1.0), Outer, Outer, Man.Key);
+				FleetWake::Patch& Made = Patch(FVector2D(Man.At.X + (Aside ? Aside->X : 0.0), Man.At.Y + (Aside ? Aside->Y : 0.0)), FVector2D(0.0, 1.0), Outer, Outer, Man.Key);
 				Made.Fresh = Much;
 				Made.Hollow = Inner / Outer;
 				Made.Ragged = 0.2;
@@ -6200,13 +6210,19 @@ void ASeaBattle::FromTheRail(const std::vector<SeaShow::ManOut>& ShowMen, std::v
 	const double Now = State->BattleT;
 	// (he swims back what he went over farther along her at less than a metre a second)
 	auto Swims = [](const FOverRail& From) { return 4.0 + 1.6 * From.Along.Size(); };
+	// (one who stood at her rail falls from there in his own time, whatever the show's man does; anyone else as the show says)
+	auto InAir = [Now](const FOverRail& From, const SeaShow::ManOut& Man)
+	{
+		return From.High > 0.0 ? SeaSailors::JumpHeight(From.High, Now - From.At) > 0.0 : Man.Doing == SeaShow::Swim::Jump;
+	};
+	MenAside.Reset();
 	bool bAnyOnTheWay = false;
 	for (const SeaShow::ManOut& Man : ShowMen)
 	{
 		FOverRail* Known = OverRail.Find(Man.Key);
-		if (Man.Doing != SeaShow::Swim::Jump)
+		if (Known)
 		{
-			if (Known && !Known->bIn)
+			if (!Known->bIn && !InAir(*Known, Man))
 			{
 				Known->bIn = true;
 				Known->In = Now;
@@ -6215,14 +6231,18 @@ void ASeaBattle::FromTheRail(const std::vector<SeaShow::ManOut>& ShowMen, std::v
 				{
 					Effects->ShellOfSize(WentIn, TEXT("man_over"), TEXT("water"));
 				}
+				if (Known->High > 0.0)
+				{
+					MenLanded.Add(Man.Key, Now);
+				}
 			}
-			if (Known && Known->Holds < 0.0 && Man.Doing != SeaShow::Swim::Swim && Man.Doing != SeaShow::Swim::Tread && Man.Doing != SeaShow::Swim::Dead)
+			if (Known->Holds < 0.0 && Man.Doing != SeaShow::Swim::Jump && Man.Doing != SeaShow::Swim::Swim && Man.Doing != SeaShow::Swim::Tread && Man.Doing != SeaShow::Swim::Dead)
 			{
 				Known->Holds = Now; // (a raft, a boat, wreckage: he has to be at it)
 			}
 			continue;
 		}
-		if (Known)
+		if (Man.Doing != SeaShow::Swim::Jump)
 		{
 			continue;
 		}
@@ -6236,7 +6256,10 @@ void ASeaBattle::FromTheRail(const std::vector<SeaShow::ManOut>& ShowMen, std::v
 		const FVector Goes = World(Man.At.X, Man.At.Y, Man.At.Z);
 		if (Stage->CrewGoesOver(Man.Ship, Goes, Stood))
 		{
-			From.Off = BoardOf(Stood) - FVector(Man.At.X, Man.At.Y, Man.At.Z);
+			const FVector Rail = BoardOf(Stood);
+			From.Off = FVector(Rail.X - Man.At.X, Rail.Y - Man.At.Y, 0.0);
+			From.High = FMath::Max(0.3, Rail.Z);
+			From.Faces = Man.Heading;
 			if (const SeaShow::ShipOut* Hers = State->Show.Ship(Man.Ship))
 			{
 				const double Heads = FMath::DegreesToRadians(Hers->Heading);
@@ -6261,7 +6284,7 @@ void ASeaBattle::FromTheRail(const std::vector<SeaShow::ManOut>& ShowMen, std::v
 			It.RemoveCurrent();
 			continue;
 		}
-		bAnyOnTheWay = bAnyOnTheWay || bSwims || From.bUnseen || (Now < From.At + Eases && !From.Off.IsZero());
+		bAnyOnTheWay = bAnyOnTheWay || bSwims || From.bUnseen || (From.High > 0.0 && Now < From.At + SeaSailors::JumpLasts(From.High) + 2.5);
 	}
 	if (!bAnyOnTheWay)
 	{
@@ -6278,16 +6301,34 @@ void ASeaBattle::FromTheRail(const std::vector<SeaShow::ManOut>& ShowMen, std::v
 		{
 			continue;
 		}
-		const bool bFalls = Man.Doing == SeaShow::Swim::Jump;
-		const double Left = bFalls ? 1.0 - FMath::SmoothStep(0.0, 1.0, (Now - From->At) / Eases) : 0.0;
+		const bool bFalls = InAir(*From, Man), bShowFalls = Man.Doing == SeaShow::Swim::Jump;
+		const double Left = 1.0 - FMath::SmoothStep(0.0, 1.0, (Now - From->At) / Eases);
 		double Kept = bFalls || From->In < 0.0 ? 1.0 : 1.0 - FMath::Clamp((Now - From->In) / Swims(*From), 0.0, 1.0);
 		if (From->Holds >= 0.0)
 		{
 			Kept *= 1.0 - FMath::Clamp((Now - From->Holds) / 1.5, 0.0, 1.0);
 		}
-		Man.At.X += From->Off.X * Left + From->Along.X * Kept;
-		Man.At.Y += From->Off.Y * Left + From->Along.Y * Kept;
-		Man.At.Z += From->Off.Z * Left;
+		const FVector Aside = From->Off * Left + From->Along * Kept;
+		Man.At.X += Aside.X;
+		Man.At.Y += Aside.Y;
+		if (From->High > 0.0 && bFalls)
+		{
+			Man.Doing = SeaShow::Swim::Jump;
+			Man.Since = Now - From->At;
+			Man.Drop = From->High;
+			Man.Heading = From->Faces;
+			Man.At.Z = SeaSailors::JumpHeight(From->High, Man.Since);
+		}
+		else if (From->High > 0.0 && bShowFalls)
+		{
+			Man.Doing = SeaShow::Swim::Tread; // (in already: under, and up)
+			Man.Since = Now - From->In;
+			Man.At.Z = 0.0;
+		}
+		if (!Aside.IsZero() || bFalls)
+		{
+			MenAside.Add(Man.Key, FVector(Aside.X, Aside.Y, bFalls ? 1.0 : 0.0));
+		}
 		if (From->bUnseen)
 		{
 			// (under the sea until he would have been in it, and up out of it in a second)
@@ -6919,7 +6960,7 @@ void ASeaBattle::DrawWrecks()
 			const int32 Dress = DressFor(S, Man.Nation, File, ((Man.Look >> 16) & 255u) < 38u ? 1 : 0);
 			const bool bOiled = OilShare && *OilShare >= 0.4f;
 			const FVector Feet = World(P.X, P.Y, P.Z);
-			const FRotator Turn(0.0, FMath::RadiansToDegrees(P.Heading), 0.0);
+			const FRotator Turn(FMath::RadiansToDegrees(P.Lean), FMath::RadiansToDegrees(P.Heading), FMath::RadiansToDegrees(P.Tilt));
 			float Shown = P.Time;
 			if (LiveKeys.Contains(Man.Key))
 			{

@@ -565,15 +565,20 @@ private:
 	double CrewsToldAt = -1.0;
 	/** (bDeckCrew.) The men of the show's seen going over the side: how far from there one of her crew stood who is him now (the
 	 * board's metres), and since when; he is brought from the one to the other in his first half second (FromTheRail). How far
-	 * along her he stood from there he keeps all the way down, and loses little by little as he swims. */
+	 * along her he stood from there he keeps all the way down, and loses little by little as he swims. He falls from the height
+	 * he stood at, in his own time: the show's man may be in the sea before he is, or after. */
 	struct FOverRail
 	{
 		FVector Off = FVector::ZeroVector, Along = FVector::ZeroVector;
+		double High = 0.0, Faces = 0.0; // (his feet's height as he went, nought where nobody stood; the way he faced)
 		double At = 0.0, In = -1.0, Holds = -1.0; // (when he went over, into the water, and first held on to something there)
 		bool bIn = false;     // (he is in the water, and has thrown up his splash)
 		bool bUnseen = false; // (nobody stood anywhere near, and it would show: he is first seen in the water)
 	};
 	TMap<int32, FOverRail> OverRail;
+	/** How far from where the show has him such a man is drawn (metres; Z above nought while he is still in the air), so that
+	 * the white water about him lies where he is (LayRealSea). */
+	TMap<int32, FVector> MenAside;
 	SeaMarksPool::Shape FoamShape, MarksShape;
 	/** (the ship detail plan, round 1) -TheaterSeaShipShade=1: occlusion, contact shadows and shadow quality 3 at sea, the
 	 * console's own values kept (KeptShipShade) and given back however the scene ends (EndPlay), and the sun's own contact
