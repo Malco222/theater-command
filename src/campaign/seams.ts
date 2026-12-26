@@ -1,4 +1,5 @@
-// No walls between armies (release 2, behind g.flags.seams, OFF until Brian picks it).
+// No walls between armies (release 2, behind g.flags.seams; its ship row is on for the update after 26 December 2026 by
+// the coordinator's choice for Brian, not his own pick, and he can switch it off on the Options screen).
 //
 // The find (the computer opponent thread, 26 December 2026, reading whole wars between the computers with the
 // Mediterranean fleets in place). Italy landed six divisions in an empty Palestine, marched to Sinai and stood there
