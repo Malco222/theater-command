@@ -74,6 +74,10 @@
 #                            times (30, 80 and 130 real seconds after the field is laid, as speed-film-vin is) for a still under each:
 #                            ownpairs/held-<n>-<setting>.png, the pairs that show whether anyone could see it; they stay PNGs, six of
 #                            his window's size. Stopped at 300 s. Not flown in a game without the switch
+#   speed-fastbattle 4 to 12 min  BY NAME ONLY (26 Dec)  WHETHER THE BIGGEST CAMPAIGN BATTLES CAN BE WATCHED AT x4: Bryansk, October 1941, 56 units, as
+#                            the game comes; and only if its clock stands or falls behind, twice more, with the clock eased and the drawn men
+#                            moved on every other step (tc.Speed.EasePace, tc.Speed.WideStride), and with the clock eased alone. fastbattle.py says
+#                            for each how much of x4 was kept, how often the picture stood and for how long, and what a battle second took the rules
 #   speed-monthwait   5 min  BY NAME ONLY (25 Dec)  HOW LONG A MONTH'S END KEEPS HIM WAITING LATE IN A WAR on the whole world, never timed on a Mac:
 #                            two saved wars (Switzerland, March 1944; Germany, September 1943), two months ended in each. monthends.py beside
 #                            this script says for each month the rules' seconds (13 to 29 reckoned), the frames a second meanwhile (they
@@ -1553,6 +1557,27 @@ grandwar() { local n="$1" eyes="${2:-$GRANDEYES}" how="${3:-}" rows="${4:-farfro
   if [ -e "$b" ]; then r="$(python3 -I "$b" ${how:+"$how"} "$O/eyes/$n.log" | cut -c1-480 | head -36)"; echo "$r"; else echo "    $n: no grandprice.py beside this script or in $D/tool: read the log in the speed thread"; fi
   case "$r" in *"NO READING"*) c=1;; esac # (a launch that priced nothing is not marked as flown)
   echo "    $n: $(grep -c 'Whole look timing: window' "$D/logs/$n.log") windows timed in the whole run, $(ls "$D/shots/$n" 2>/dev/null | grep -c -- '-eye[0-9]') stills of the eyes ($(echo "$eyes" | tr ',' '\n' | awk -F/ -v e="$every" '{ s += int(($2 - 0.5) / e) + 1 } END { print s + 0 }')), heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
+# a campaign battle too big for the speed it is watched at (26 Dec; the land battle testers' find, borne out by the logs of 22 December: Tula, 28 units at x4, the
+# rules 250 to 300 ms over each half battle second where 250 are there). The biggest fields hold 56: the ticket beside this script is Germany's October of 1941,
+# seed 3, sixteen corps' worth at Bryansk, attacked by him with nobody at the keys (his staff leads), fought in the cloud in 220 to 365 ms a battle second on a
+# machine about twice the Mac's speed at this. The placed eye at battle second 196 is only the way to x4: the game runs at four times the pace to within 6 s of
+# the next eye, and quits after the last. Launch 1 as the game comes; if the Mac keeps up there is nothing to mend and the other two are not flown. Launch 2 with
+# both cures (tc.Speed.EasePace, tc.Speed.WideStride), 3 with the first alone. whichcores.py notes beside each on which cores the rules work
+FASTDIR="$(dirname "$0")/fast_battle"; [ -e "$FASTDIR/bryansk-1941-10.json" ] || FASTDIR="$T/speed_night/fast_battle"
+FASTEYES="196/2/1500/300/60/1500/1000/2/55"
+fastbattle() { local n="$1" b c=0 r i said=""; b="$(dirname "$0")/fastbattle.py"; [ -e "$b" ] || b="$D/tool/fastbattle.py"; [ -e "$b" ] || b="$T/speed_night/fastbattle.py"; mkdir -p "$O/fast"
+  cp "$FASTDIR/bryansk-1941-10.json" "$O/fast/" || return 1 # (the game wants its whole path)
+  for i in 1 2 3; do [ $i -gt 1 ] && [ "$(date +%s)" -ge "$END" ] && { echo "    $n-$i: not begun, too late"; c=1; break; }
+    case $i in 1) fastbattle_once "$n-1";; 2) fastbattle_once "$n-2" "-TheaterSet=tc.Speed.EasePace=1,tc.Speed.WideStride=1";; 3) fastbattle_once "$n-3" "-TheaterSet=tc.Speed.EasePace=1";; esac; r=$?; [ $r = 0 ] || c=$r
+    if [ $i = 1 ]; then said="$(python3 -I "$b" "$O/fast/$n-1.log" | cut -c1-360)"; case "$said" in *"KEEPS UP"*) echo "$said"; return $c;; *"NO READING"*) echo "$said"; return 1;; esac; fi; done
+  said="$(python3 -I "$b" "$O/fast/$n-1.log" "$O/fast/$n-2.log" "$O/fast/$n-3.log" | cut -c1-360)"; echo "$said"; case "$said" in *"NO READING"*) c=1;; esac; return $c; }
+fastbattle_once() { local n="$1" c k kp=""; shift; k="$(dirname "$0")/whichcores.py"; [ -e "$k" ] || k="$D/tool/whichcores.py"; [ -e "$k" ] || k="$T/speed_night/whichcores.py"
+  [ -e "$k" ] && { python3 -I "$k" watch "$D/logs/$n.log" "$O/fast/$n.cores.tsv" 400 $$ & kp=$!; }
+  fly "$D/tool/timed.sh" "$n" 360 take "-TheaterLandTicket=$O/fast/bryansk-1941-10.json" -TheaterLandSide=att -TheaterLandNoDeploy -TheaterLandAfterBreak=end "-TheaterLandEyes=$FASTEYES" -TheaterLandEyesEvery=60 "$@"; c=$?
+  [ -n "$kp" ] && { kill "$kp" 2>/dev/null; wait "$kp" 2>/dev/null; }
+  [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/fast/"
+  [ -e "$O/fast/$n.cores.tsv" ] && python3 -I "$k" table "$O/fast/$n.cores.tsv" "$O/fast/$n.log" | cut -c1-230
+  echo "    $n: heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
 has() { grep -q "$1" "$P/Source/TheaterCommand/$2" 2>/dev/null; } # (whether the built game has it: asked of its own source, read only)
 out() { echo "[$(date +%T)] $1: $2: left out, not marked"; }
 # rice with its single blades only near the eye (26 Dec; the graphics thread's tc.Speed.BladesNear, built at the land thread's asking, 0 as it comes; 1 on: a patch
@@ -2155,6 +2180,10 @@ piece() { local n="$1"; case "$n" in
     elif [ "$n" = speed-grandworst-pro ]; then once "$NOW$n" grandwar "$n" "$GRANDWORST" --worst
     elif [ "$n" = speed-grandfires-pro ]; then if has '"fieldfires"' Release2Ship.cpp && has 'TEXT("LandFieldFires")' Battle/LandBattleWar.cpp; then once "$NOW$n" grandwar "$n" "$GRANDFIRES" --fires farfront,battlesmoke,fieldfires "$FIRETURNS" 20; else out "$n" "this game has not the row fieldfires yet (the same thread, 579efddc9)"; fi
     else once "$NOW$n" grandwar "$n"; fi;;
+  speed-fastbattle) if ! has "tc.Speed.EasePace" Campaign/TheaterSpeed.cpp || ! has "tc.Speed.WideStride" Campaign/TheaterSpeed.cpp; then out "$n" "this game has no tc.Speed.EasePace and tc.Speed.WideStride yet (claude/project-thread-1nb7sz, 26 December)"
+    elif ! grep -q "wide(stride)" "$P/Content/Rules/land-rules.js" 2>/dev/null; then out "$n" "this game's land rules (Content/Rules/land-rules.js) do not know the wide stride yet: Tools/build_land_rules.sh"
+    elif [ ! -e "$FASTDIR/bryansk-1941-10.json" ]; then out "$n" "no ticket at $FASTDIR/bryansk-1941-10.json"
+    else once "$NOW$n" fastbattle "$n"; fi;;
   *) echo "[$(date +%T)] $n: NO SUCH PIECE";; esac; }
 [ $# -gt 0 ] || set -- speed-size-tula speed-crowns-nor speed-far1-nor speed-far0-nor speed-far2-nor speed-hold60-vin speed-wired-nor speed-own-nor speed-leanstill-nor speed-pipes-vin speed-warm-vin speed-twins-vin speed-lean-vin speed-lean-gen speed-warmlean-vin speed-shells-nor speed-spikes-nor speed-shells-pro speed-spikes-pro speed-leaves-vin speed-crowns-pro speed-city1-kha speed-city0-kha speed-city2-kha speed-cityparts-kha speed-straight-nor speed-hidden-nor speed-leaves-off speed-leaves-on speed-looks-tula speed-film-vin speed-ownfilm-vin speed-filmkinds-vin speed-turnbill-vin speed-gear-vin speed-kinds-vin speed-fars-vin speed-parts-nor speed-trim-stills speed-gpu-tula speed-parts-tula speed-trims-vin speed-prints-vin speed-marks-vin speed-walls-vin speed-houses-vin
 # (a daytime run's log and pictures put aside under now-<name>: run.sh begins no run whose log is there already, so the night's would be left out)
