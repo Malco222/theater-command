@@ -923,6 +923,21 @@ namespace LandField
 		double UnderZ(double X, double Y) const;
 		/** The near tiles' height: carved for the lanes, a little lower under a lane's own mesh. */
 		double NearZ(double X, double Y) const;
+		/** One square of the near ground's lattice, some 4 m wide, as it is drawn: which it is, and its corners' heights (a, b
+		 * east of it, c across, d north of a). bShore: by the water, where every place is asked on its own (OnShore). */
+		struct DrawnSquare
+		{
+			int TI = 0, TJ = 0, I = -1, J = -1;
+			double X0 = 0.0, Y0 = 0.0, Step = 1.0; // (its tile's corner, and the lattice's step there)
+			double Za = 0.0, Zb = 0.0, Zc = 0.0, Zd = 0.0;
+			bool bShore = false;
+		};
+		/** The square a place is in, its heights not asked yet. */
+		DrawnSquare SquareOf(double X, double Y) const;
+		/** Its corners' heights: the dear part. */
+		void AskSquare(DrawnSquare& S) const;
+		/** The height across it at a place in it, verge and all (Ground::DrawnZ). */
+		double AcrossSquare(const DrawnSquare& S, double X, double Y) const;
 		double VergeZ(double X, double Y) const;
 		/** Whether a lane's verge lies at a place, over the dropped lattice ("worndown"), and its height there. */
 		bool OnVerge(double X, double Y, double& Z) const;
@@ -13737,29 +13752,54 @@ namespace LandField
 		OutZ = N.Z;
 	}
 
-	double Ground::DrawnZ(double X, double Y) const
+	Ground::Impl::DrawnSquare Ground::Impl::SquareOf(double X, double Y) const
 	{
-		// As DrawnUp: the near tile's square the place is in, cut along its flatter diagonal, the height across the
-		// triangle from its three corners.
-		const Impl& G = *In;
-		const int TI = static_cast<int>(std::floor((X + Band) / TileSize)), TJ = static_cast<int>(std::floor((Y + Band) / TileSize));
-		const double X0 = -Band + TI * TileSize, Y0 = -Band + TJ * TileSize;
-		const bool bInner = X0 >= 0.0 && Y0 >= 0.0 && X0 + TileSize <= G.FW + 1e-6 && Y0 + TileSize <= G.FH + 1e-6;
+		DrawnSquare S;
+		S.TI = static_cast<int>(std::floor((X + Band) / TileSize));
+		S.TJ = static_cast<int>(std::floor((Y + Band) / TileSize));
+		S.X0 = -Band + S.TI * TileSize;
+		S.Y0 = -Band + S.TJ * TileSize;
+		const bool bInner = S.X0 >= 0.0 && S.Y0 >= 0.0 && S.X0 + TileSize <= FW + 1e-6 && S.Y0 + TileSize <= FH + 1e-6;
 		const int Q = bInner ? NearQuads : BandQuads;
-		const double Step = TileSize / Q;
-		const int I = std::clamp(static_cast<int>(std::floor((X - X0) / Step)), 0, Q - 1), J = std::clamp(static_cast<int>(std::floor((Y - Y0) / Step)), 0, Q - 1);
-		const double Ax = X0 + I * Step, Ay = Y0 + J * Step;
-		if (G.OnShore(Ax, Ay, Step)) return G.NearZ(X, Y);
-		const double Za = G.NearZ(Ax, Ay), Zb = G.NearZ(Ax + Step, Ay), Zc = G.NearZ(Ax + Step, Ay + Step), Zd = G.NearZ(Ax, Ay + Step);
-		const double U = std::clamp((X - X0) / Step - I, 0.0, 1.0), V = std::clamp((Y - Y0) / Step - J, 0.0, 1.0);
+		S.Step = TileSize / Q;
+		S.I = std::clamp(static_cast<int>(std::floor((X - S.X0) / S.Step)), 0, Q - 1);
+		S.J = std::clamp(static_cast<int>(std::floor((Y - S.Y0) / S.Step)), 0, Q - 1);
+		return S;
+	}
+
+	void Ground::Impl::AskSquare(DrawnSquare& S) const
+	{
+		const double Ax = S.X0 + S.I * S.Step, Ay = S.Y0 + S.J * S.Step;
+		S.bShore = OnShore(Ax, Ay, S.Step);
+		if (S.bShore) return;
+		S.Za = NearZ(Ax, Ay);
+		S.Zb = NearZ(Ax + S.Step, Ay);
+		S.Zc = NearZ(Ax + S.Step, Ay + S.Step);
+		S.Zd = NearZ(Ax, Ay + S.Step);
+	}
+
+	double Ground::Impl::AcrossSquare(const DrawnSquare& S, double X, double Y) const
+	{
+		if (S.bShore) return NearZ(X, Y);
+		const double Za = S.Za, Zb = S.Zb, Zc = S.Zc, Zd = S.Zd;
+		const double U = std::clamp((X - S.X0) / S.Step - S.I, 0.0, 1.0), V = std::clamp((Y - S.Y0) / S.Step - S.J, 0.0, 1.0);
 		// (beside a lane its verge lies over the lattice: MakeTiles)
 		double Verge = -1e9;
-		G.OnVerge(X, Y, Verge);
+		OnVerge(X, Y, Verge);
 		if (std::fabs(Za - Zc) <= std::fabs(Zb - Zd))
 		{
 			return std::max(Verge, U >= V ? Za * (1.0 - U) + Zb * (U - V) + Zc * V : Za * (1.0 - V) + Zc * U + Zd * (V - U));
 		}
 		return std::max(Verge, U + V <= 1.0 ? Za * (1.0 - U - V) + Zb * U + Zd * V : Zb * (1.0 - V) + Zc * (U + V - 1.0) + Zd * (1.0 - U));
+	}
+
+	double Ground::DrawnZ(double X, double Y) const
+	{
+		// As DrawnUp: the near tile's square the place is in, cut along its flatter diagonal, the height across the
+		// triangle from its three corners.
+		Impl::DrawnSquare S = In->SquareOf(X, Y);
+		In->AskSquare(S);
+		return In->AcrossSquare(S, X, Y);
 	}
 
 	bool Ground::MayBeBuilt(double X, double Y) const
@@ -14267,6 +14307,20 @@ namespace LandField
 		constexpr double Wide = ClutterSquare / Cells, Step = 0.8, Steepest = 0.75;
 		double Fx[Cells * Cells], Fy[Cells * Cells];
 		bool bAsked[Cells * Cells] = {};
+		// (DrawnZ, but each square of the ground's lattice asked once for its corners: 64 places fall on some nine of them)
+		constexpr int Kept = 4; // (as many lattice squares across as an 8 m square and its steps can reach into, and no fewer)
+		Impl::DrawnSquare Near[Kept * Kept];
+		const auto Lies = [this, &Near](double X, double Y)
+		{
+			const Impl::DrawnSquare At = In->SquareOf(X, Y);
+			Impl::DrawnSquare& S = Near[(At.J % Kept) * Kept + At.I % Kept];
+			if (S.I != At.I || S.J != At.J || S.TI != At.TI || S.TJ != At.TJ)
+			{
+				S = At;
+				In->AskSquare(S);
+			}
+			return In->AcrossSquare(S, X, Y);
+		};
 		const bool bLowSun = In->bSlabs && (In->Fd.Month >= 10 || (In->Fd.Month >= 1 && In->Fd.Month <= 3)); // (Clutter's own word for the sward)
 		for (size_t K = From; K < Out.size(); ++K)
 		{
@@ -14278,8 +14332,8 @@ namespace LandField
 			{
 				bAsked[Cell] = true;
 				const double X = X0 + (A + 0.5) * Wide, Y = Y0 + (B + 0.5) * Wide;
-				Fx[Cell] = (DrawnZ(X + Step, Y) - DrawnZ(X - Step, Y)) / (2.0 * Step);
-				Fy[Cell] = (DrawnZ(X, Y + Step) - DrawnZ(X, Y - Step)) / (2.0 * Step);
+				Fx[Cell] = (Lies(X + Step, Y) - Lies(X - Step, Y)) / (2.0 * Step);
+				Fy[Cell] = (Lies(X, Y + Step) - Lies(X, Y - Step)) / (2.0 * Step);
 			}
 			const double Fall = std::hypot(Fx[Cell], Fy[Cell]);
 			if (Fall < 0.1) continue;
