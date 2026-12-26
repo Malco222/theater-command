@@ -77,9 +77,9 @@ describe('Fighters join the bombers from other airfields: the switch', () => {
     expect(saveGame(g)).toBe(plain);
   });
 
-  it('is in the ship list, on the Options shelf of the rivals, and answers its act', () => {
+  it('is in the ship list switched on (Brian\'s pick of 26 December 2026), on the Options shelf of the rivals, and answers its act', () => {
     const src = (f: string): string => readFileSync(`unreal/TheaterCommand/Source/TheaterCommand/${f}`, 'utf8') as string;
-    expect(src('Release2Ship.cpp')).toMatch(/\{ TEXT\("escortsjoin"\), EKind::CampaignRule, TEXT\(""\), TEXT\(""\), TEXT\("escortsjoinrule"\), (true|false),/);
+    expect(src('Release2Ship.cpp')).toMatch(/\{ TEXT\("escortsjoin"\), EKind::CampaignRule, TEXT\(""\), TEXT\(""\), TEXT\("escortsjoinrule"\), true, TEXT\("ON for the update after Saturday 26 December's by Brian's own pick/);
     expect(src('Campaign/CampaignOptionShelves.h')).toContain('{ TEXT("escortsjoinrule"), TEXT("rivals") }');
     expect(src('Campaign/CampaignPlayerController.cpp').split('escortsjoinrule').length - 1).toBe(2);
     expect(src('Campaign/CampaignSession.cpp')).toContain('TryGetBoolField(TEXT("escortsjoin"), Out.bEscortsJoin)');

@@ -13,6 +13,7 @@ vi.hoisted(() => { (globalThis as unknown as { TC_FAR: number }).TC_FAR = 1; });
 import { afterEach, describe, expect, it } from 'vitest';
 import { aside, attackWatch } from '../src/campaign/ai';
 import { addCorps, atWar, createGame, declareWar } from '../src/campaign/game';
+import { sailReach, sailWay, seaPath } from '../src/campaign/navy';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { SIDEWAR, SIDE_FIRST, homeFaces, setSideWar, sideArmies, sideWarHelp, sideWarOn, sideWarWatch, spareIn, type SideArmy } from '../src/campaign/sidewar';
 import { fronts, lodgment, startOpen } from '../src/campaign/staff';
@@ -312,6 +313,34 @@ describe('Every front has a commander: home when its war is won', () => {
     const sent = g.corps.filter((c) => c.name.startsWith('side war') && c.nat === 'USA' && !c.dead).map((c) => g.regions[c.reg]);
     expect(sent).toHaveLength(4);
     expect(sent.filter((r) => r.owner === 'USA' && !r.overseas).map((r) => r.name)).toEqual([]);
+  });
+
+  it('nor by a way round the world: with Gibraltar shut and the canal open, an army on Crete stays on Crete', () => {
+    // (26 December 2026: with Gibraltar the enemy's and the canal the Axis's, one whole war carried a German mountain
+    // corps "home" from Crete to New Caledonia, the first leg of a way round the world to Hamburg, where the island
+    // staff landed it on Guadalcanal; another went from Malta to Medan. Home is a harbour a month's sailing reaches.)
+    const g = startOpen(createGame(3, null));
+    made = 0;
+    expect(setSideWar(g, true)).toBe(true);
+    war(g, 'GER', 'GRE'); war(g, 'GER', 'SOV');
+    clear(g, 'GRE', () => true); clear(g, 'POL', () => true);
+    for (const r of g.regions) if (r.owner === 'POL') r.ctrl = 'GER';
+    give(g, 'GER', ['Crete']);
+    const mine = put(g, 'GER', 'Crete', 5);
+    for (const c of g.corps) if (c.nat === 'GER' && !c.dead && !c.name.startsWith('side war')) c.str *= 0.25;
+    expect(armies(g, 'GER').map((a) => a.done)).toEqual([true]);
+    // The canal is an ally's and the enemy's fleets are gone: the only way home is round Africa, longer than a month's sailing.
+    at(g, 'Suez').ctrl = 'ITA';
+    g.fleets = g.fleets.filter((f) => f.nat !== 'UK' && f.nat !== 'FRA');
+    const crete = at(g, 'Crete'), hamburg = at(g, 'Hamburg');
+    expect(seaPath(g, 'GER', crete, hamburg)!.length).toBeGreaterThan(sailReach(g, 'GER'));
+    expect(sailWay(g, 'GER', crete, hamburg)).toBeNull();
+    // (On the first day's chart British aircraft over Egypt and the North Sea still make that way too dangerous for
+    // the rule; in the war that showed the fault they were gone. The rule's limit is lifted for the month.)
+    const risk = SIDEWAR.risk;
+    SIDEWAR.risk = 1;
+    try { expect(month(g, 'GER').told.filter((e) => e.posture === 'home')).toEqual([]); } finally { SIDEWAR.risk = risk; }
+    for (const c of mine) { expect(g.regions[c.reg].name).toBe('Crete'); expect(c.sail).toBeUndefined(); }
   });
 
   it('what it can spare is what stands above the enemy it knows of beside it, and above the least it keeps', () => {
