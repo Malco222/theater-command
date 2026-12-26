@@ -80,7 +80,16 @@ struct FLandRows
 	float LaneHalf(float4 Near)
 	{
 		float Whole = floor(Near.y * 255.0f + 0.5f);
-		return Whole > 159.5f && Whole < 191.5f ? 0.0f : (Whole - floor(Whole / 32.0f) * 32.0f) / 5.0f;
+		float Fifths = Whole - floor(Whole / 32.0f) * 32.0f;
+		return Fifths > 30.5f || (Whole > 159.5f && Whole < 191.5f) ? 0.0f : Fifths / 5.0f;
+	}
+
+	// Whether it is a garden's bed (LandField::BedMark): dug to its edge and with a trodden path round it, where a field ends in
+	// a strip of rank grass.
+	float Bedded(float4 Near)
+	{
+		float Whole = floor(Near.y * 255.0f + 0.5f);
+		return Whole - floor(Whole / 32.0f) * 32.0f > 30.5f && (Whole < 159.5f || Whole > 191.5f) ? 1.0f : 0.0f;
 	}
 
 	// A place (or a step) on the ground, metres east and north, on T_LandRows: x across the rows, y along them.
@@ -472,7 +481,9 @@ struct FLandRows
 		}
 		// (the soil a shell threw lies in clods, great and small, on its bowl's sides as on its rim: painted smooth it was a lip
 		// of clay round a well)
-		float Clods = max(Lit.x > 0.01f ? 1.0f - Natural : 0.0f, 0.8f * Mud);
+		// (and so does what a plough turned over: without them its furrows, painted on flat ground, were the grain of a plank)
+		float Tilled = K > 2.5f && K < 3.5f && (How.x < 0.5f || How.x > 1.5f) ? 0.85f * Natural * Clamp01((Edge * 15.9375f - 0.7f) / 1.2f) : 0.0f;
+		float Clods = max(max(Lit.x > 0.01f ? 1.0f - Natural : 0.0f, 0.8f * Mud), Tilled);
 		if (Clods > 0.02f && Pixel < 0.12f)
 		{
 			float3 Big = Clod(Place, 0.31f, 3.0f, 0.24f, Pixel);
@@ -480,7 +491,8 @@ struct FLandRows
 			Mid = float3(0.8f * Mid.x + 0.6f * Mid.y, 0.8f * Mid.y - 0.6f * Mid.x, Mid.z);
 			float3 Few = Clod(Place, 0.058f, 89.0f, 0.62f, Pixel);
 			float Past = 1.0f - 0.75f * Clamp01(4.0f * (abs(Big.x) + abs(Big.y)));
-			float Light = Mix1(1.0f, Big.z * Mix1(1.0f, Mid.z, 0.8f) * Mix1(1.0f, Few.z, 0.55f) * 1.12f, Clods);
+			// (and gone before the pixel is too broad for them, or that breadth is a line across the field)
+			float Light = Mix1(1.0f, Big.z * Mix1(1.0f, Mid.z, 0.8f) * Mix1(1.0f, Few.z, 0.55f) * 1.12f, Clods * Clamp01((0.12f - Pixel) / 0.07f));
 			Out.Paint = float3(Out.Paint.x * Light, Out.Paint.y * Light, Out.Paint.z * Light);
 			Out.Lean = float2(Out.Lean.x + Clods * (Big.x + Past * (Mid.x + 0.6f * Few.x)), Out.Lean.y + Clods * (Big.y + Past * (Mid.y + 0.6f * Few.y)));
 		}
@@ -544,11 +556,18 @@ struct FLandRows
 		// swaths a breath is left, a little yellower where the wisps lie. As strong as stubble's they stood as rows of pale
 		// dashes on Normandy's green)
 		float Told = (R - 0.5f) * 2.0f * Rows * Mix1(0.5f + PatchB, 1.0f, 0.7f * Corn) * Up * On * (1.0f - 0.76f * Mown);
+		// (looked at flat, over furrows that lie across the view, only their crests are seen, one behind the other, and never the
+		// dark between: at a man's eye level a ploughed field's rows were a plank's grain. Along them one sees to the ground)
+		float Tilled = K > 2.5f && K < 3.5f ? 1.0f : 0.0f;
+		Told = Told * (1.0f - 0.8f * Tilled * Clamp01((Slant - 1.3f) / 4.0f) * Clamp01(1.4f * Pixel / max(Longest, 0.0001f) - 0.2f));
+		// (and at the edge they run out: a garden's bed ends along its path, not in squares of the map's)
+		float Bed = Clamp01((Rim - 0.95f) / 0.6f);
+		Told = Told * Bed;
 		float Row = 1.0f + Told;
 		Row = Row * Mix1(1.0f, Passes, Drilled * Up * Rows);
 		// (the plough and the drill turn short of the edge: a metre or so of rank grass and weeds, frayed)
 		float Edge = Said.w * 255.0f / 16.0f + (PatchA - 0.5f) * 1.6f;
-		float Rough = Clamp01((1.5f - Edge) / 1.1f) * Headland * On;
+		float Rough = Clamp01((1.5f - Edge) / 1.1f) * Headland * On * (1.0f - Bedded(Near));
 		float Wisp = 0.55f * Told * Mown;
 		float3 Told3 = float3(Row * (1.0f + Wisp), Row, Row * (1.0f - Wisp));
 		if (Beet > 0.5f)
@@ -560,7 +579,7 @@ struct FLandRows
 			float Shut = Mix1(0.24f + 0.76f * Leaf, 1.0f, 0.78f * Clamp01((Slant - 4.0f) / 14.0f)) * Beyond;
 			float Under = 1.0f - 0.36f * Leaf * (1.0f - Beyond);
 			// (a leaf's green made into soil: on soil that a shell threw, brown already, it came out wine-red)
-			float How = Up * (1.0f - Worn) * Clamp01(Ours);
+			float How = Up * (1.0f - Worn) * Clamp01(Ours) * Bed;
 			Told3 = float3(Mix1(1.0f, Mix1(1.11f * Under, 0.80f, Shut), How), Mix1(1.0f, Mix1(0.87f * Under, 1.10f, Shut), How), Mix1(1.0f, Mix1(1.02f * Under, 0.80f, Shut), How));
 		}
 		float3 Out = float3(Mix1(Told3.x, 0.62f, Rough), Mix1(Told3.y, 0.80f, Rough), Mix1(Told3.z, 0.55f, Rough));
@@ -582,7 +601,11 @@ struct FLandRows
 			float Track = Clamp01(1.0f - abs(Off - 0.78f) / 0.42f) * (0.55f + 0.9f * PatchB) * Lanes;
 			float Crown = Clamp01(1.4f - Off / 0.32f) * Mix1(1.0f, 0.45f, Wide) * 0.8f * Clamp01(PatchB * 2.2f - 0.35f);
 			float Verge = Clamp01((D - Half + 0.5f) / 0.35f) * Clamp01((Half + 1.6f - D) / 0.8f);
-			float Rank = max(Verge, Crown) * Lanes;
+			// (where streets meet the points say no width, as the two would be told apart wrongly: the tracks and the verge run
+			// out softly before the last point that says one, never in a square of the map's)
+			float Goes = Kind(Near) > 0.5f ? 1.0f : Clamp01(2.4f * (Said.y * 51.0f / Half - 0.55f));
+			Track = Track * Goes;
+			float Rank = max(Verge, Crown) * Lanes * Goes;
 			// (far off the verge is a faint darker line beside the dust, not two green ones)
 			Green = Green * Clamp01(1.6f - 0.5f * Longest);
 			Rank = Rank * Mix1(1.0f, 0.55f, Clamp01(0.5f * Longest - 0.6f));

@@ -10,6 +10,7 @@
 //   sun <bearing it comes from> <height> <strength>
 //   exposure <times>  show <0 her skin, 1 to 4 her sheet's edges, light, runs, corners, 5 which spots are hers>
 //   ground <r> <g> <b>  (0 to 255)     soil <r> <g> <b>   wet <0-1>   snow <0-1>   desert <0|1>
+//   white <0-1>      (how much of the army has washed its vehicles white: the row "whitewash")
 //   holes <0|1>      (real openings under her lids: the row "openhatches", LandKit's Dress::bOpenHatches)
 //   studio <0|1>     (as on the campaign's unit cards: she stands on nothing, before the card's near black)
 //   own <coat> <second coat, - for none>     (six hex figures: the cars after it belong to a country whose dress the battles do
@@ -551,6 +552,7 @@ int main(int argc, char** argv)
 			else if (Word == "tone") I >> P.S.Field.Tone;
 			else if (Word == "dirt") I >> P.S.Field.Dirt;
 			else if (Word == "snow") I >> P.S.Field.Snow;
+			else if (Word == "white") I >> P.S.Field.White;
 			else if (Word == "desert") I >> P.S.Field.bDesert;
 			else if (Word == "studio") I >> P.S.bStudio;
 			else if (Word == "holes") I >> P.S.bHoles;

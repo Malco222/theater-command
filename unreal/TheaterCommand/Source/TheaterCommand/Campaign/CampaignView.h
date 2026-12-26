@@ -673,6 +673,9 @@ struct FRaidWay
 	FString Act; // what to pass back to choose it; empty for the one chosen
 	FString Tip;
 	float Success = 0.0f, LostShare = 0.0f, FighterShare = 0.0f;
+	/** The chance as a range where nobody has seen the target ("4 to 96%"), its words and its upper end; empty in sight. */
+	FString Chance, ChanceSays;
+	float ChanceTop = 0.0f;
 	bool bNight = false;
 	bool bChosen = false;
 	TArray<TPair<FString, FString>> Hits; // a number, and a few words
@@ -700,6 +703,9 @@ struct FRaidCard
 	// change, in the card's own figures, and the press that adds them all. EscortAct is empty where the rules offer none.
 	FString EscortLabel, EscortHead, EscortWords, EscortTip, EscortAct;
 	TArray<FRaidMeet> Meets;
+	/** As a way's: the chance as a range, its words and its upper end. */
+	FString Chance, ChanceSays;
+	float ChanceTop = 0.0f;
 	float Success = 0.0f;
 	FString Verdict;
 	int32 Bombers = 0, BomberLoss = 0, Fighters = 0, FighterLoss = 0, FoeLoss = 0;
@@ -1888,6 +1894,8 @@ struct FCampaignView
 	bool bFleetFront = false;
 	/** (Release 2, wayover.ts) 'The way to an enemy overseas': his staff names the crossing to an enemy his army cannot march to, and his admirals and air staff work for the crossing he names. */
 	bool bWayOver = false;
+	/** (Release 2, rifleworks.ts) 'Build your own rifle works': a country whose rifles bind orders works that make rifles, in its cities and beside its arsenals. */
+	bool bRifleWorks = false;
 	/** (Release 2, islekeep.ts) 'Taken islands keep a guard': a computer staff's landing force stays on an island it took until the men left there could stop the strongest landing the enemy has within reach. */
 	bool bIsleKeep = false;
 	/** (Captured orders) The arrows of the plans the player holds this month, as the rules give them (view 'orders'), and a stamp that changes when they do (0: none). */

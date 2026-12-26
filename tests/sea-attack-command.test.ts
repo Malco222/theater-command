@@ -55,7 +55,9 @@ describe('the button', () => {
     const w = war(null);
     TC().load(w.text);
     TC().seaMode('ask');
-    expect(buttons(w.mine.id, w.foe.id).map((b) => b.label)).toEqual(['SEND THEM IN', 'CALL IT OFF']);
+    const port = buttons(w.mine.id, w.foe.id);
+    expect(port.map((b) => b.label)).toEqual(['SEND THEM IN', 'CALL IT OFF']);
+    expect(port[0].tip).toContain('catch him at sea'); // (why there is no button: said, not left to be guessed)
     const at = war('nsea');
     at.mine.attacked = at.g.turn;
     TC().load(saveGame(at.g));
@@ -121,6 +123,23 @@ describe('the battle an attack comes to', () => {
     // Once: asked again, it is an order like any other, and a fleet attacks once a month.
     expect(TC().act(act)).toMatchObject({ ok: false });
     expect(text()).toBe(kept);
+  }, 60_000);
+
+  it('handed to the staff, the card tells what their settlement cost each side, as the war has it', () => {
+    const w = war('nsea');
+    TC().load(w.text);
+    TC().seaMode('ask');
+    TC().seaAttack(w.mine.id, w.foe.id);
+    TC().battleSpeed(4);
+    TC().battleTick(4);
+    TC().battleOrder({ do: 'dice' });
+    const end = fight(), g = loadGame(text())!, last = g.seaReports[g.seaReports.length - 1];
+    const lost = (sides: typeof last.att): number => sides.reduce((n, s) => n + s.sunk.bb + s.sunk.cv + s.sunk.ca + s.sunk.dd, 0);
+    const sum = (n: Record<string, number>): number => Object.values(n).reduce((x, y) => x + y, 0);
+    expect(lost(last.att) + lost(last.def)).toBeGreaterThan(0);
+    expect(sum(end.after.mine)).toBe(lost(last.att));
+    expect(sum(end.after.theirs)).toBe(lost(last.def));
+    expect(end.after.lines[end.after.lines.length - 1]).toMatch(/^In all you lost /);
   }, 60_000);
 
   it('left before its end, the war is as it was, and the staff fights it when asked, saying so', () => {

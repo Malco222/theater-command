@@ -445,6 +445,8 @@ export interface NameBook {
   called?: number;
   shrugged?: number;
   helped?: number;
+  /** The month of his own last blow at an enemy of his alliance, as the months' closes saw it: a saved war keeps only its last fights, about a year of a busy one. */
+  blow?: number;
   /** Notice given to his alliance: the month he goes, and which it is. */
   notice?: { due: number; from: string };
   /** The allies he had, by the month he left them. */

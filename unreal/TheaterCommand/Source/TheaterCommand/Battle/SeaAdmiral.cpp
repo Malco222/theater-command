@@ -734,14 +734,6 @@ namespace SeaAdmiral
 		return Out0;
 	}
 
-	std::vector<int> Desk::Inner::BattleLine() const
-	{
-		std::vector<int> Big, Light;
-		for (const Piece& P : Pieces)
-			if (P.bMine && P.Heeds() && P.What != Kind::Carrier) (P.What == Kind::Destroyer ? Light : Big).push_back(P.Id);
-		return Big.empty() ? Light : Big;
-	}
-
 	std::vector<int> Desk::Inner::Trayed() const
 	{
 		std::vector<int> Ids;
@@ -1126,10 +1118,11 @@ namespace SeaAdmiral
 	{
 		// (in the chase their backs are to him, and the rules take any standing order for home or a halt as letting them go)
 		if (Chasing()) { Say("They are running for home: right-click one of them to go after her."); return; }
-		// With nobody in hand it is the fleet's: her battleships and cruisers turn, and the destroyers keep company with them and
-		// still go in with their torpedoes, by the rules' own word for ships without an order (sim.ts company).
+		// With nobody in hand it is the fleet's, all but the carriers. Its destroyers too: left out, they kept to their own
+		// torpedo runs and were shot to pieces while the big ships turned, and the order was worth nothing (played by the hundred,
+		// tools of the round of 26 December: half the battles won as with no order at all, three in four with them in it).
 		const bool bFleet = Hand.empty();
-		std::vector<int> Us = Heeding(bFleet ? BattleLine() : Hand);
+		std::vector<int> Us = Heeding(bFleet ? Trayed() : Hand);
 		if (Us.empty())
 		{
 			Say(Broken == 0 ? "Your fleet is already breaking off." : bFleet ? "No ship of yours answers any more." : "They are breaking off and no longer answer.", 4.5);
@@ -2323,6 +2316,7 @@ namespace SeaAdmiral
 			{
 				P->bShown = S.bShown;
 				P->bAfire = S.bAfire;
+				P->Dyes = S.Dyes;
 				P->SX = S.X;
 				P->SY = S.Y;
 				P->SFace = S.Face;

@@ -1073,6 +1073,9 @@ namespace SeaShow
 			const auto It = Lines.find(PieceId);
 			return It == Lines.end() || It->second.Line.empty() ? -1 : It->second.Line.front();
 		}
+		/** The dye in a ship's shells (SeaDye), by her key; empty: none, or she has not fired yet. */
+		std::string DyeOf(int Key) const { return Dyes.Has(Key); }
+
 		/** A ship as shown now, by her key. */
 		const ShipOut* Ship(int Key) const;
 		/** The pieces as the battle has them now (interpolated), for labels and the camera. */

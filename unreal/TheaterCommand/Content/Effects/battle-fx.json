@@ -5726,7 +5726,7 @@
    "twin_px": 160,
    "keep": 1,
    "slick_long": 1.0,
-   "slick_wide": 0.4,
+   "slick_wide": 0.4, "film_take_s": 14, "take_from": 0.1,
    "flame_odds": 0.5,
    "flame_point": 0.55,
    "base_flat": 0.6,

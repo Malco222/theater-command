@@ -158,6 +158,20 @@ static double GreenFlaresIn(const FAirBattleState& S)
 	return AirMoments::FlaresIn(Red ? Red->At : -1.0, Green ? Green->At : -1.0, S.Show.Shown(), S.Board.Scale);
 }
 
+// (the raid's target as the moments ask for it)
+static AirMoments::Field MomentField(const FAirBattleState& S)
+{
+	AirMoments::Field At;
+	At.X = S.Board.TargetX;
+	At.Y = S.Board.TargetY;
+	At.Ring = S.Board.TargetR;
+	At.Guns = S.Board.FlakR;
+	At.Scale = S.Board.Scale;
+	At.Flares = GreenFlaresIn(S);
+	At.Mark(S.Show.Markers());
+	return At;
+}
+
 void AAirBattle::ReadMoments()
 {
 	FAirBattleState& S = *State;
@@ -165,8 +179,9 @@ void AAirBattle::ReadMoments()
 	{
 		return;
 	}
-	S.Moments.Read(AirMoments::Now(S.Show.Groups(), S.Show.Planes(), S.Desk.MySideIndex()), S.Show.Shown(), S.bClose ? S.RiddenGroup() : S.Watch);
-	S.Moments.Rest(S.bPassing ? 0.0 : CalmNow(), AirMoments::UnderFlak(S.Show.Groups()), S.Show.Shown(), S.Board.Dark.bGiven, AirMoments::GreenNext(S.Show.Groups(), GreenFlaresIn(S)));
+	const AirMoments::Field At = MomentField(S);
+	S.Moments.Read(AirMoments::Now(S.Show.Groups(), S.Show.Planes(), S.Desk.MySideIndex(), &At), S.Show.Shown(), S.bClose ? S.RiddenGroup() : S.Watch);
+	S.Moments.Rest(S.bPassing ? 0.0 : CalmNow(), AirMoments::UnderFlak(S.Show.Groups()), S.Show.Shown(), S.Board.Dark.bGiven, AirMoments::GreenNext(S.Show.Groups(), At.Flares), AirMoments::OnRun(S.Show.Groups(), S.Show.Planes(), At));
 }
 
 double AAirBattle::CalmNow() const
@@ -179,14 +194,7 @@ double AAirBattle::CalmNow() const
 	{
 		return 0.0;
 	}
-	AirMoments::Field At;
-	At.X = S.Board.TargetX;
-	At.Y = S.Board.TargetY;
-	At.Ring = S.Board.TargetR;
-	At.Guns = S.Board.FlakR;
-	At.Scale = S.Board.Scale;
-	At.Flares = GreenFlaresIn(S);
-	return AirMoments::CalmFor(S.Show.Groups(), S.Show.Planes(), At);
+	return AirMoments::CalmFor(S.Show.Groups(), S.Show.Planes(), MomentField(S));
 }
 
 bool AAirBattle::PassGoesOn()
@@ -395,7 +403,7 @@ void AAirBattle::FirstWordStep()
 void AAirBattle::TipFor()
 {
 	FAirBattleState& S = *State;
-	S.NextTime = S.bOrderWords && !S.bReplay ? AirNextTime::Tip(AirNextTime::DayOf(S.Card, S.Words.Tags, S.Desk.MySideIndex(), FLandLive::RuleNow(TEXT("flySendEscort")), S.Desk.Board().bNight, S.Desk.Head().Contact >= 0.0), S.Ledger) : std::string();
+	S.NextTime = S.bOrderWords && !S.bReplay ? AirNextTime::Tip(AirNextTime::DayOf(S.Card, S.Words.Tags, S.Desk.MySideIndex(), FLandLive::RuleNow(TEXT("flySendEscort")), S.Desk.Board().bNight, S.Desk.Head().Contact >= 0.0, S.Desk.Head().Night), S.Ledger) : std::string();
 	if (!S.NextTime.empty())
 	{
 		UE_LOG(LogTheater, Display, TEXT("Air battle: next time: %s"), UTF8_TO_TCHAR(S.NextTime.c_str()));

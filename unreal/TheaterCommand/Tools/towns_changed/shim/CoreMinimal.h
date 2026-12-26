@@ -208,6 +208,7 @@ template <class R> const TVec3<R> TVec3<R>::UpVector = TVec3<R>(0, 0, 1);
 template <class R> const TVec3<R> TVec3<R>::OneVector = TVec3<R>(1, 1, 1);
 using FVector = TVec3<double>; using FVector3f = TVec3<float>;
 struct FIntPoint { int32 X, Y; FIntPoint() : X(0), Y(0) {} FIntPoint(int32 A, int32 B) : X(A), Y(B) {} bool operator==(const FIntPoint& O) const { return X == O.X && Y == O.Y; } };
+struct FIntRect { FIntPoint Min, Max; FIntRect() {} FIntRect(int32 X0, int32 Y0, int32 X1, int32 Y1) : Min(X0, Y0), Max(X1, Y1) {} int32 Width() const { return Max.X - Min.X; } int32 Height() const { return Max.Y - Min.Y; } };
 struct FBox2D { FVector2D Min, Max; bool bIsValid; FBox2D() : bIsValid(false) {} FBox2D(EForceInit) : Min(0, 0), Max(0, 0), bIsValid(false) {} FBox2D(const FVector2D& A, const FVector2D& B) : Min(A), Max(B), bIsValid(true) {}
 	FBox2D& operator+=(const FVector2D& P) { if (bIsValid) { Min.X = std::min(Min.X, P.X); Min.Y = std::min(Min.Y, P.Y); Max.X = std::max(Max.X, P.X); Max.Y = std::max(Max.Y, P.Y); } else { Min = Max = P; bIsValid = true; } return *this; }
 	FBox2D& operator+=(const FBox2D& B) { if (B.bIsValid) { *this += B.Min; *this += B.Max; } return *this; }

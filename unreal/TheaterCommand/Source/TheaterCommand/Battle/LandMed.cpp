@@ -980,6 +980,49 @@ namespace LandScape
 				}
 			}
 
+			/** A low cushion of garrigue, knee high: a few bare woody stems, and over them its leaves on cards of the leaves'
+			 * picture (T_LandLeaves' first quarter), leaning out all round and closed over the top, dark at their feet. */
+			static void Cushion(LandField::BaseMesh& M, uint64_t Key)
+			{
+				M.Cards = LandField::Mesh();
+				Writer W(M.Near), Cards(M.Cards);
+				const double Turn = 2.0 * Pi * Unit(Hash(Key, 1));
+				for (int K = 0; K < 6; ++K)
+				{
+					const uint64_t H = Hash(Key, 2, static_cast<uint64_t>(K));
+					const double A = Turn + 2.0 * Pi * K / 6.0 + 0.7 * (Unit(H) - 0.5), Out = 0.1 + 0.08 * Unit(Hash(H, 1));
+					W.Blade(0.03 * std::cos(A), 0.03 * std::sin(A), 0.0, Out * std::cos(A), Out * std::sin(A), 0.16 + 0.07 * Unit(Hash(H, 2)), 0.014, Rgb(92, 78, 62), Rgb(118, 102, 82));
+				}
+				constexpr int Outer = 8, Many = 14;
+				for (int K = 0; K < Many; ++K)
+				{
+					// (eight leaning far out, six closing the top; no two of a size)
+					const uint64_t H = Hash(Key, 3, static_cast<uint64_t>(K));
+					const bool bTop = K >= Outer;
+					const double A = Turn + 2.0 * Pi * (bTop ? (K - Outer) / 6.0 + 0.09 : K / 8.0) + 0.6 * (Unit(H) - 0.5), C = std::cos(A), S = std::sin(A);
+					const double Out = bTop ? 0.35 + 0.3 * Unit(Hash(H, 1)) : 0.85 + 0.35 * Unit(Hash(H, 1)); // (off the upright, radians)
+					const double High = (bTop ? 0.34 : 0.38) * (0.86 + 0.28 * Unit(Hash(H, 2))), Half = 0.5 * High, Foot = bTop ? 0.02 : 0.05;
+					const double UX = std::sin(Out) * C, UY = std::sin(Out) * S, UZ = std::cos(Out);
+					const double Roll = 0.6 * (Unit(Hash(H, 3)) - 0.5), RX = -S * std::cos(Roll), RY = C * std::cos(Roll), RZ = std::sin(Roll);
+					const double L = 0.9 + 0.2 * Unit(Hash(H, 4));
+					const Tone Low = Varied(Rgb(116, 120, 84), L, 0.0), Top = Varied(Mixed(Rgb(166, 170, 124), Rgb(188, 184, 140), Unit(Hash(H, 5))), L, 0.0);
+					constexpr double E = 0.004;
+					uint32_t At[4];
+					for (int Q = 0; Q < 4; ++Q)
+					{
+						const double Side = Q == 0 || Q == 3 ? -1.0 : 1.0, Tall = Q < 2 ? 0.0 : 1.0;
+						const double PX = Foot * C + UX * High * Tall + RX * Half * Side, PY = Foot * S + UY * High * Tall + RY * Half * Side, PZ = 0.01 + UZ * High * Tall + RZ * Half * Side * Tall;
+						// (lit as one cushion: up, and out from its heart)
+						const double NX = 1.3 * PX, NY = 1.3 * PY, NZ = 0.6 + PZ, NL = std::sqrt(NX * NX + NY * NY + NZ * NZ);
+						At[Q] = Cards.Vert(PX, PY, std::max(0.0, PZ), NX / NL, NY / NL, NZ / NL, Tall > 0.5 ? Top : Low);
+						M.Cards.Uvs.push_back(static_cast<float>(Side < 0.0 ? E : 0.5 - E));
+						M.Cards.Uvs.push_back(static_cast<float>(Tall > 0.5 ? E : 0.5 - E));
+					}
+					Cards.Tri(At[0], At[1], At[2]);
+					Cards.Tri(At[0], At[2], At[3]);
+				}
+			}
+
 			void ClutterMesh(int K, LandField::BaseMesh& M) const override
 			{
 				M.Near = LandField::Mesh();
@@ -1134,15 +1177,10 @@ namespace LandScape
 				}
 				case CShrub:
 				{
-					// garrigue: a low mound of small dark leaves, grey-green on top
-					for (int L = 0; L < 70; ++L)
-					{
-						const double Th = R.Range(0.0, 2.0 * Pi), U = R.Next();
-						const double Rad = 0.34 * std::sqrt(U), Z = 0.3 * std::sqrt(std::max(0.0, 1.0 - U)) + R.Range(0.0, 0.05);
-						const double X = Rad * std::cos(Th), Y = Rad * std::sin(Th), Dir = R.Range(0.0, 2.0 * Pi), Lit = R.Range(0.3, 1.0);
-						const Tone Lf = Mixed(Rgb(70, 84, 48), Rgb(124, 128, 94), Smooth(0.08, 0.36, Z) * Lit);
-						W.Blade(X, Y, Z - 0.03, X + 0.06 * std::cos(Dir), Y + 0.06 * std::sin(Dir), Z + 0.04, 0.06, Varied(Lf, 0.8, 0.0), Lf);
-					}
+					// garrigue: thyme, cistus and lentisk, a low cushion of small leaves on woody stems, grey green where the sun
+					// has it. Its leaves are cards of the leaves' picture (T_LandLeaves' small close-set ones), lit as one soft
+					// cushion; as seventy leaves of its own, each lit alone, it read as a heap of black paper (26 December)
+					Cushion(M, Seed ^ 0x6A221ull);
 					M.FarFrom = 55.0f;
 					M.Paint = 1;
 					break;
