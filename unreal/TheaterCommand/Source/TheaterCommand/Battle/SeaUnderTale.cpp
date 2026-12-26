@@ -306,12 +306,13 @@ namespace SeaUnderFilm
 			if (bOwn && Each.first == In->Fish)
 			{
 				// (its end is known: drawn on the straight line that ends there, the moment it ends there)
+				// (one only seen coming runs on as long as nothing has struck: under her, or past her)
 				const double Left = In->When - T;
-				bRuns = Left > 0.0;
-				Since = std::max(0.0, -Left);
+				bRuns = Left > 0.0 || In->bForeseen;
+				Since = bRuns ? 0.0 : -Left;
 				F.Heading = In->FishWay;
 				F.Pitch = 0.0;
-				F.At = In->HitAt - AheadOf(In->FishWay) * (In->FishFast * std::max(Left, 0.0) + 0.5 * FishLong) + Up(-RunsAt - In->HitAt.Z);
+				F.At = In->HitAt - AheadOf(In->FishWay) * (In->FishFast * (bRuns ? Left : 0.0) + 0.5 * FishLong) + Up(-RunsAt - In->HitAt.Z);
 			}
 			const double Left0 = R.T0 + R.Nth * Apart;
 			if (R.bBoat && Near(R.Muzzle) < Reach) { LayTubeAir(R.Muzzle + RightOf(R.Out) * (R.Nth % 2 == 0 ? -0.75 : 0.75) + Up(R.Nth % 4 < 2 ? 0.0 : -0.95), R.Out, T - Left0, R.Luck, Out.Clouds); }
@@ -726,7 +727,8 @@ namespace SeaUnderFilm
 			// (off her side away from the sun, so that she is dark against the light)
 			Under = Stern + Fore * std::clamp(4.4 * By.Drop->Speed, 18.0, 50.0) + Aside * (Dot(Aside, AheadOf(By.SunFrom)) > 0.0 ? -14.0 : 14.0);
 		}
-		const bool bDrop = By.Drop && By.Escort && Length(P3(Under.X - W.HerAt.X, Under.Y - W.HerAt.Y, 0.0)) < HuntOff;
+		// (gone under well after they fell in, as for a pattern set deep: she is long past)
+		const bool bDrop = By.Drop && By.Escort && W.From < W.Drop + 1.5 && Length(P3(Under.X - W.HerAt.X, Under.Y - W.HerAt.Y, 0.0)) < HuntOff;
 		const Cuts C = CutsOf(W, bDrop);
 		// (the side the most of them come down on: the eye stands on the other, so she is dark before the flashes)
 		// (as she lay when it went under: she turns, and the eye must not jump across her)

@@ -9,7 +9,7 @@ S=Source/TheaterCommand
 OUT="${SEA_UNDER_OUT:-$(mktemp -d)}"
 FLAGS="-std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I$S"
 CORES="$(nproc 2>/dev/null || sysctl -n hw.ncpu)"
-CORE="Battle/SeaUnderCore Battle/SeaUnderTale Battle/SeaUnderFilm Battle/ConvoyLooksCore Battle/SeaShow Battle/ShipGuns Battle/SeaFeed Battle/AirFeed Battle/AirShow Battle/AirShowTroops Battle/AirMarks Battle/AirSky Effects/TheaterFxCore"
+CORE="Battle/SeaUnderCore Battle/SeaUnderTale Battle/SeaUnderFilm Battle/SeaUnderLive Battle/ConvoyLooksCore Battle/SeaShow Battle/ShipGuns Battle/SeaFeed Battle/AirFeed Battle/AirShow Battle/AirShowTroops Battle/AirMarks Battle/AirSky Effects/TheaterFxCore"
 for F in $CORE; do echo "$S/$F.cpp $OUT/$(basename "$F").o"; done | xargs -P "$CORES" -L 1 sh -c "g++ $FLAGS -c \$0 -o \$1"
 g++ $FLAGS Tools/sea_under/attack_test.cpp "$OUT"/*.o -o "$OUT/attack_test"
 # (two-lines-guns is a surface battle: nothing under the water in it)

@@ -80,6 +80,8 @@ namespace SeaUnder
 		P3 HitAt, SideOut;                // Strike: where it struck her; her side there, facing out (level, length 1)
 		double Along = 0.0;               // Strike: how far ahead of her middle that is
 		double FishWay = 0.0, FishFast = 15.0; // its heading and its metres a second
+		int By = -1;                      // Strike, in a battle being fought (Battle/SeaUnderLive): the ship whose tube it left
+		bool bForeseen = false;           // the same: its hit is only seen coming (it may pass her yet)
 	};
 
 	/**
