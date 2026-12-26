@@ -167,7 +167,7 @@ describe('the third round\'s picture steps say what the rules give', () => {
     const door = TC().starts() as { level: string; depth: string; history: number };
     TC().start({ human: 'UK', view: 'grand', seed: 1, world: true, level: door.level, depth: door.depth, history: door.history, ship: SHIP });
     TC().r2Ship(SHIP);
-    expect(todo()[0]).toBe('NEXT AIM: A FOOTHOLD OVER THE SEA');
+    expect(todo()[0]).toBe('NEXT AIM: NEW RESEARCH');
     const first = quiet();
     expect([first.months, first.line, first.list]).toEqual([1, 'One month passed: it is now October 1939. Stopped because: Enemy aircraft raided London, your capital, for the first time in this war.', []]);
     says(`"${first.line}"`);

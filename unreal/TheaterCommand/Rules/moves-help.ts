@@ -24,8 +24,8 @@ import { NOT_UP, cap, listed, type PageRow } from './page-words';
 /** The most towns the section lists, the first of the chief's list first. */
 const ROWS = 3;
 
-/** A town his list warns of: `words`, that row's sentence; `via`, a province on the enemy's road to it whose troops must stay; `shut`, the enemy is round it already; `near`, a stronger enemy stands beside it (arrived.ts); `leave`, places whose last troops do not go to it; `sea`, only ships are asked for it (moves-ship-help.ts). */
-export interface HelpTown { region: number; town: string; words: string; via?: number; shut: boolean; near?: true; leave?: readonly number[]; sea?: true }
+/** A town his list warns of: `words`, that row's sentence; `via`, a province on the enemy's road to it whose troops must stay; `shut`, the enemy is round it already; `near`, a stronger enemy stands beside it (arrived.ts); `corps`, whom to send, where the row names them itself (his capital: danger.ts seatGuard); `leave`, places whose last troops do not go to it; `sea`, only ships are asked for it (moves-ship-help.ts). */
+export interface HelpTown { region: number; town: string; words: string; via?: number; shut: boolean; near?: true; leave?: readonly number[]; sea?: true; corps?: readonly Corps[] }
 interface Help { x: HelpTown; go: Corps[]; to: number; from: number; name: string; months: number; bare: '' | 'open' | 'empty'; past: boolean; keep: Corps | null; /** Whether it gets there only once the enemy has moved. */ late: boolean; /** Its attack on the army round a besieged town, as far as the staff can say today. */ ring: Outlook | null }
 
 /** The chance the staff would name: the forecast's own, or its best guess where the enemy is partly a guess. */
@@ -60,12 +60,21 @@ export function ringWords(g: Game, region: number, help: ReturnType<typeof helpT
   return o ? ` Its attack on the ring would have a chance of ${chanceSaid(o)}.` : '';
 }
 
+/** "Army of the Alps at Savoy". */
+export const corpsAt = (g: Game, c: Corps): string => `${c.name} at ${placeName(g.regions[c.reg].name)}`;
+
 /**
  * The help for one town: null where no army can come, where it is on its way already, where it waits in the rear (`idle`:
  * SEND n CORPS UP sends it, to the places in front of such a town first), and where it stands beside a besieged town with a
  * move in hand (then the attack stands on the list of attacks). To a town that is shut in it marches to the province beside it.
  */
 function helpFor(g: Game, me: string, x: HelpTown, seen: Uint8Array, idle: ReadonlySet<number>, towns: readonly HelpTown[]): Help | null {
+  if (x.corps) {
+    const go = x.corps.filter((c) => !c.dead && marchOf(g, c) !== x.region && planMarch(g, c, x.region).ok), from = [...new Set(go.map((c) => c.reg))];
+    if (!go.length) return null;
+    const stays = g.regions[from[0]].units.some((u) => !u.dead && u.kind !== 'fort' && allied(g, u.nat, me) && !go.includes(u));
+    return { x, go, to: x.region, from: from[0], name: go.length === 1 ? corpsAt(g, go[0]) : `${inWords(go.length)} corps from ${listed(from.map((j) => placeName(g.regions[j].name)))}`, months: 0, bare: from.length > 1 || stays ? '' : laysOpen(g, me, from[0], new Set(go), x.region, seen) ? 'open' : 'empty', past: false, keep: null, late: false, ring: null };
+  }
   const h = helpTo(g, me, x.region, x.via === undefined ? [x.region] : [x.region, x.via], seen);
   if (!h || h.region === h.to || (x.shut && h.to === x.region)) return null;
   const all = h.corps.map((id) => g.corps.find((c) => c.id === id)).filter((c): c is Corps => !!c && !c.dead);
@@ -160,6 +169,6 @@ export function sendHelp(s: Game, towns: HelpTown[], region: number, seen: Uint8
   if (!n) return { ok: false, note: 'No army can come there now.' };
   const kept = went.some((w) => w.o.kept), last = Math.max(1, ...went.map((w) => w.o.months));
   // ("Four corps of the army at Mechili is at Tobruk": helpFor names a part of an army so where the rest stays.)
-  const be = / corps of the army /.test(h.name) && !/^one /i.test(h.name) ? 'are' : 'is';
+  const be = / corps (of the army|from) /.test(h.name) && !/^one /i.test(h.name) ? 'are' : 'is';
   return { ok: true, note: `${cap(h.name)} ${kept ? `${be} on the road to ${to}, there in ${aboutMonths(last)}` : `${be} at ${to}`}.` };
 }

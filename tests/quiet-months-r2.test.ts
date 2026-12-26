@@ -154,10 +154,11 @@ describe('what can stop a run, as data (src/campaign/quiet.ts)', () => {
     // (71: an army far from every war, over the sea. 72: an army on his frontier in peacetime.
     // 73: a town the bombers come back to, a chore that stops no run. 74: a siege that does not shut its town in, once.
     // 75: the landings of the southern army of a player's Japan that can sail.
-    // 76 since the second night of whole campaigns: one march that ends a war stops a run the month it can be made.
-    // 77 the same night: a fleet laid up to save oil that can sail again is told, and stops none.)
-    expect(QUIET_ROWS.length).toBe(77);
-    expect(new Set(QUIET_ROWS.map((c) => c.id)).size).toBe(77);
+    // 76: his capital, and the country with it, can fall next month.
+    // 77 since the second night of whole campaigns: one march that ends a war stops a run the month it can be made.
+    // 78 the same night: a fleet laid up to save oil that can sail again is told, and stops none.)
+    expect(QUIET_ROWS.length).toBe(78);
+    expect(new Set(QUIET_ROWS.map((c) => c.id)).size).toBe(78);
     for (const c of QUIET_ROWS) {
       expect(() => new RegExp(c.k), c.id).not.toThrow();
       expect(() => new RegExp(c.t), c.id).not.toThrow();
@@ -173,7 +174,7 @@ describe('what can stop a run, as data (src/campaign/quiet.ts)', () => {
     expect(last).toEqual({ id: 'other', k: '', t: '', key: 'list', by: 'title', why: 'New on your list: {t}.' });
     expect(quietRowClass({ k: 'something:new', t: 'A ROW NOBODY HAS WRITTEN YET', tip: '' }).id).toBe('other');
     // Only what stands red is weighed with no hand-over to measure against.
-    expect(QUIET_ROWS.filter((c) => c.by === 'stands').map((c) => c.id)).toEqual(['besieged', 'supplies']);
+    expect(QUIET_ROWS.filter((c) => c.by === 'stands').map((c) => c.id)).toEqual(['besieged', 'supplies', 'seat-falls']);
   });
 
   it('rows as the doorway words them fall where they should', () => {
