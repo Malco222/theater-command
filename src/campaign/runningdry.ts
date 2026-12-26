@@ -21,7 +21,7 @@ import { oddsWord } from './seaplan';
 import { NAVY, atSea, fleetName, inPassage, numberWord, seaRoutes, shipCount, whyNotEscort } from './navy';
 import { prizeTaker } from './prizes';
 import { workingFactories } from './rails';
-import { RES, fieldOut, fieldOverseas, fieldYield, fleetBurn, laneKey, laneShutSea, lanesTo, navyAllowance, plantRate, shortageWords, type Book, type Good, type Lane, type ResLine, type StoresView } from './resources';
+import { RES, fieldOut, fieldOverseas, fieldYield, fleetBurn, laneKey, laneShutSea, lanesTo, navyAllowance, plantRate, shortageWords, type Book, type Good, type Lane, type StoresView } from './resources';
 import { seaWhat, seaWhere } from './sea-words';
 import { TECH, techOf, whyNotResearch } from './tech';
 import { townName } from './towns';
@@ -107,14 +107,6 @@ export function dryTitle(b: Book, state: DryState): string {
   if (state === 2) return `${oil ? 'OIL RUNS' : 'SUPPLIES RUN'} OUT ${left < 1 ? 'THIS MONTH' : `IN ${left} MONTH${left === 1 ? '' : 'S'}`}`;
   return `${oil ? 'OIL' : 'SUPPLIES'} FOR ${left} MORE MONTHS`;
 }
-
-/** A line of the books in the middle of a sentence: "the southern oil lane 10.4". */
-function lineSaid(l: ResLine, lanes: Lane[]): string {
-  const lane = l.lane ? lanes.find((x) => x.id === l.lane) : undefined;
-  return `${lane ? lane.name : l.label.charAt(0).toLowerCase() + l.label.slice(1)} ${num(l.amount)}`;
-}
-/** The largest lines of one side of the books, three at most. */
-const largest = (ls: ResLine[], lanes: Lane[]): string => ls.filter((l) => l.amount >= 0.05).sort((a, b) => b.amount - a.amount).slice(0, 3).map((l) => lineSaid(l, lanes)).join(', ');
 
 /**
  * Depots that hold all they can while more comes in than goes out: the rest is not kept (resources.ts, the stock is cut to
@@ -549,21 +541,25 @@ export function dryHelps(g: Game, nat: string, v: StoresView, good: Good, ways: 
   return all.map((h, i) => ({ h, i })).sort((a, b) => rank(a.h) - rank(b.h) || (a.h.drain ? 0 : b.h.gain - a.h.gain) || a.i - b.i).map((x) => x.h);
 }
 
-/** How many of them the row's tip names: the two that bring the most and one drain, the one that can be cut the most. */
+/** How many of them the row's tip names: the three that bring the most. */
 const TOLD = 3;
+/**
+ * One of them in the row's tip: its name on the page and what it is worth. (26 December 2026: the tip behind THE OIL HAS RUN
+ * OUT was the page itself in 1,100 letters, the books and three paragraphs of advice, over half the map.)
+ */
+const inTip = (h: DryHelp): string => (!h.head || h.drain ? h.text : h.gain >= 0.05 ? `${h.head}: up to ${num(h.gain)} a month` : h.head);
 
 /** The row of the chief's list for one stock, or null while there is nothing to say. `tone` as every row's: 2 red, 1 amber, none plain. */
 export function dryRow(g: Game, nat: string, v: StoresView, good: Good, state: DryState, ways?: TradeCtx): { k: string; t: string; tip: string; tone?: number } | null {
   if (!state) return null;
   const b = v[good], helps = dryHelps(g, nat, v, good, ways, false).filter((h) => !h.gone && !h.peace);
-  const drain = helps.find((h) => h.drain), first = helps.filter((h) => !h.drain).slice(0, drain ? TOLD - 1 : TOLD);
-  const told = [...first, ...(drain ? [drain] : [])].map((h) => h.text);
-  const into = largest(b.income, v.lanes), outOf = largest(b.spend, v.lanes);
+  // (Where the most of it goes is said only where nothing would bring more in.)
+  const first = helps.filter((h) => !h.drain).slice(0, TOLD), told = (first.length ? first : helps.slice(0, 1)).map(inTip);
   const tone = state === 3 && shortNow(b) ? (slightShort(b) ? 1 : 2) : state === 2 ? 1 : undefined;
   return {
     k: `page:${PAGE[good]}`, t: dryTitle(b, state),
     tip: [
-      dryStands(b, state), `The most comes from: ${into || 'nothing at all'}. The most goes to: ${outOf}.`, dryCosts(b),
+      dryStands(b, state), dryCosts(b),
       ...(told.length ? ['What you can do:', ...told.map((x) => `\u00B7 ${x}`)] : []), `Click to open ${DRY_DOOR[good]}, with every line of the books.`,
     ].filter(Boolean).join('\n'),
     ...(tone ? { tone } : {}),
