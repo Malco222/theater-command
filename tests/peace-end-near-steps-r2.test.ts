@@ -87,8 +87,8 @@ describe('the picture steps of the end that needs no treaty say what the rules g
     says('11 armies still have moves left: the first press shows the nudge');
     const e = TC().endMonth() as { month?: { lead?: { headline?: string } } };
     expect(TC().view().date).toBe('September 1943');
-    expect(e.month?.lead?.headline).toBe('Japan capitulates to the United States');
-    says('September 1943, and the month\'s card says what the line promised: "Japan capitulates to the United States"');
+    expect(e.month?.lead?.headline).toBe('Japan lays down its arms: 69 provinces pass to you, Osaka and Manila among them');
+    says('September 1943, and the month\'s card says what the line promised: "Japan lays down its arms: 69 provinces pass to you, Osaka and Manila among them"');
     expect(loadGame(TC().save().text)!.nations.JAP.alive).toBe(false);
   }, 600000);
 });

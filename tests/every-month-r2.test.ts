@@ -52,18 +52,19 @@ describe('EVERY MONTH on YOUR STAFF', () => {
     const s = every();
     expect(s.heading).toBe('EVERY MONTH');
     expect(s.rows.map((r) => r.buttons.map((b) => [b.label, b.act]))).toEqual([
-      [['BUILD THEM UP EVERY MONTH', 'home:plan:every']], [['REPAIR THEM EVERY MONTH', 'repair:keep:1']], [['SEND THEM UP EVERY MONTH', 'moves:keep:1']], [['HOLD THEM EVERY MONTH', 'moves:hold:1']]]);
-    for (const a of ['home:plan:every', 'repair:keep:1', 'moves:keep:1', 'moves:hold:1']) expect(act(a).ok, a).toBe(true);
-    expect(every().rows.map((r) => r.buttons.map((b) => b.act))).toEqual([['home:plan:stop'], ['repair:keep:0'], ['moves:keep:0'], ['moves:hold:0']]);
+      [['BUILD THEM UP EVERY MONTH', 'home:plan:every']], [['REPAIR THEM EVERY MONTH', 'repair:keep:1']], [['SEND THEM UP EVERY MONTH', 'moves:keep:1']], [['HOLD THEM EVERY MONTH', 'moves:hold:1']],
+      [['GIVE THEM COMMANDS EVERY MONTH', 'command:keep:1']]]);
+    for (const a of ['home:plan:every', 'repair:keep:1', 'moves:keep:1', 'moves:hold:1', 'command:keep:1']) expect(act(a).ok, a).toBe(true);
+    expect(every().rows.map((r) => r.buttons.map((b) => b.act))).toEqual([['home:plan:stop'], ['repair:keep:0'], ['moves:keep:0'], ['moves:hold:0'], ['command:keep:0']]);
     // (what he said is in the saved war)
     const g = game();
-    expect(['plank:SOV', 'repk:SOV', 'sendk:SOV', 'holdk:SOV'].map((k) => g.flags[k])).toEqual([1, 1, 1, 1]);
+    expect(['plank:SOV', 'repk:SOV', 'sendk:SOV', 'holdk:SOV', 'genk:SOV'].map((k) => g.flags[k])).toEqual([1, 1, 1, 1, 1]);
   }, 120000);
 
   it('has neither of the two on towns while his staff runs Towns and trade, which does both', () => {
     open();
     expect(act('desk:towns:staff').ok).toBe(true);
-    expect(every().rows.map((r) => r.buttons[0].act)).toEqual(['moves:keep:1', 'moves:hold:1']);
+    expect(every().rows.map((r) => r.buttons[0].act)).toEqual(['moves:keep:1', 'moves:hold:1', 'command:keep:1']);
     expect(page('repairs').top.some((b) => b.act.startsWith('repair:keep'))).toBe(false);
   }, 120000);
 });

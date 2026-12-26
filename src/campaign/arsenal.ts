@@ -34,7 +34,7 @@ import { allied, atWar, headline, theName } from './game';
 import { majorsOf } from './diplomacy';
 import { stopOf } from './history';
 import { turnToDate } from '../core/ticket';
-import { NAVY, fleetsOf, foundFleet, liftLeft, shipCount } from './navy';
+import { fleetName, NAVY, fleetsOf, foundFleet, liftLeft, shipCount } from './navy';
 import { onPlans, whyNoPlans } from './plans';
 import { chartDist } from './wrap';
 import { mendStars } from './stars';
@@ -1196,7 +1196,7 @@ export function deliverArsenal(g: Game, nat: string, b: Build, air?: AirDelivery
     // A new carrier joins with its aircraft aboard (the grand campaign).
     const decks = hull === 'cv' && carrierRules(g);
     if (decks) syncWings(g);
-    tell(`${cap(plural(count, `new ${NAVY.classes[hull].one}`, `new ${NAVY.classes[hull].many}`))} ${count === 1 ? 'joins' : 'join'} the ${f.name}${decks ? ', with fighters and strike aircraft aboard' : ''}.`, 'ship');
+    tell(`${cap(plural(count, `new ${NAVY.classes[hull].one}`, `new ${NAVY.classes[hull].many}`))} ${count === 1 ? 'joins' : 'join'} ${fleetName(f)}${decks ? ', with fighters and strike aircraft aboard' : ''}.`, 'ship');
     return;
   }
   const what = b.item as Work;

@@ -131,17 +131,18 @@ export function townRows(g: Game, up: boolean): PageRow[] {
   ];
 }
 
-type Chore = Order | 'send' | 'hold';
+type Chore = Order | 'send' | 'hold' | 'command';
 /** The presses of a month's chores, and where the order stands that has each done every month. */
 const CHORES: { what: Chore; press: RegExp; where: string }[] = [
   { what: 'plan', press: /^home:plan:\d+$/, where: 'BUILD THEM UP EVERY MONTH, on YOUR STAFF,' },
   { what: 'repairs', press: /^repair:all$/, where: 'REPAIR THEM EVERY MONTH, on the same page,' },
   { what: 'send', press: /^moves:send$/, where: 'SEND THEM UP EVERY MONTH, on the same page,' },
   { what: 'hold', press: /^postidle$/, where: 'HOLD THEM EVERY MONTH, on MOVE THE ARMY,' },
+  { what: 'command', press: /^command:all$/, where: 'GIVE THEM COMMANDS EVERY MONTH, on YOUR STAFF,' },
 ];
 const CHORE = { told: 3, again: 6, gap: 2 };
-/** Where each of the four orders stands in the saved war (those of MOVE THE ARMY: sendKept in moves-page.ts, holdKept in moves-open.ts). */
-const STANDS: Record<Chore, string> = { ...KEY, send: 'sendk', hold: 'holdk' };
+/** Where each of these orders stands in the saved war (those of MOVE THE ARMY: sendKept in moves-page.ts, holdKept in moves-open.ts; commandsKept in commands-page.ts). */
+const STANDS: Record<Chore, string> = { ...KEY, send: 'sendk', hold: 'holdk', command: 'genk' };
 let pressed: { nat: string; turn: number; by: Partial<Record<Chore, { turn: number; n: number }>> } = { nat: '', turn: 0, by: {} };
 /**
  * What the answer to a chore adds the third time he gives it in a row (a month between is let pass), and every six times

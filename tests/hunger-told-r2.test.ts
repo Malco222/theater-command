@@ -7,6 +7,7 @@ vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
 import { describe, expect, it } from 'vitest';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 import { addCorps, capture, computeSupply, createGame, declareWar, handsUpIn, monthsUnfed, removeCorps, startPhase } from '../src/campaign/game';
+import { govOf } from '../src/campaign/government';
 import { monthCard, monthMark } from '../src/campaign/monthcard';
 import { corpsMood } from '../src/campaign/morale';
 import { saveGame } from '../src/campaign/save';
@@ -69,6 +70,20 @@ describe('a player is told of corps past their supplies', () => {
     expect([`goto:${cs[1].reg}`, `goto:${cs[2].reg}`]).toContain(r.k);
     expect(r.tip).toMatch(/^1[23]th Test Corps at (Khartoum|Mombasa) and 1[23]th Test Corps at (Khartoum|Mombasa) will lay down their arms when this month ends \(\w+\), and another corps a month later\. Mombasa lies too far from your last railway or port: .+ March them back to ground your supplies reach\. Enemy ground cuts the road to the others: take Kassala, or march them back as well\.$/);
   });
+
+  // (The Soviet Union by hand, 26 December 2026: "A DIRECTIVE IS DUE NEXT MONTH" stood over 19 corps cut off on the Baltic.)
+  it('three corps or more stand before a directive that falls due in the same month, one does not', () => {
+    const order = (places: string[]): string[] => {
+      const g = seated('ITA');
+      lost(g, 'ITA', places, 0.6);
+      govOf(g, 'ITA')!.dir = { id: g.turn, nat: 'ITA', kind: 'take', from: 'ITA', region: g.byName.Cairo.id, title: 'Take Cairo', text: 'Take Cairo.', due: g.turn + 2, capital: 5, money: 0 } as never;
+      g.turn++;
+      row(g);
+      return TC.view().todo.filter((t) => t.tone === 1 || /DUE NEXT MONTH$/.test(t.t)).map((t) => t.t).filter((t) => /NO SUPPLIES|DIRECTIVE/.test(t));
+    };
+    expect(order(['Stanleyville', 'Khartoum', 'Mombasa'])).toEqual(['3 CORPS HAVE NO SUPPLIES', 'A DIRECTIVE IS DUE NEXT MONTH']);
+    expect(order(['Stanleyville'])).toEqual(['A DIRECTIVE IS DUE NEXT MONTH', 'A CORPS HAS NO SUPPLIES']);
+  }, 60000);
 
   it('what the row says is what the month does, and the news tells it in one line', () => {
     const g = seated('ITA');

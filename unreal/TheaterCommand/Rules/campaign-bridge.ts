@@ -279,7 +279,7 @@ import { everyMonthRow, movesAct, movesPage, movesRow, ownMarches, sendKept, sen
 import { factoryLeft, keepTowns, nothingNow, planPart, repairButton, sayOnce, townRows, townsKept, townsMonth } from './every-month';
 import { askedPage, shortPage } from './short-pages';
 import { goalMarks, goalRows } from './lab-goals';
-import { commandAct, commandsPage } from './commands-page';
+import { commandAct, commandsMonth, commandsPage, everyMonthCommands } from './commands-page';
 import { NIGHT } from '../../../src/campaign/nightpresses';
 import { lookAct } from './moves-look';
 import { labGoalsOn, labGoalsSet, pressGoal, setLabGoals } from '../../../src/campaign/labgoals';
@@ -6099,6 +6099,8 @@ function endMonth() {
       try { const shut = sendKept(s) ? ringMonth(s, (ids, to) => takeDone(s, ids, to, false)) : null; if (shut) out.told.push(shut); } catch { /* the page has the press */ }
       // (moves-open.ts) The armies left at the front with nothing to do hold their lines, where he has said that once for every month.
       try { if (holdOrderOn()) holdMonth(s); } catch { /* they wait for his order */ }
+      // (commands-page.ts) The generals who wait take a corps, where he has said so once for every month.
+      try { commandsMonth(s); } catch { /* they wait for his press */ }
       // (Release 2, wider.ts) And his ministers call up more of his people, where he has told them to go on with it.
       try { widerMonth(s); } catch { /* nobody is called up this month */ }
       // (every-month.ts) His towns are built up and repaired, where he has said so once for every month.
@@ -8507,7 +8509,11 @@ function gatherRows(s: Game): TodoRow[] {
     const press = G.at.length ? ` Click to see ${places[0]}.` : '';
     if (G.on !== me) {
       const ally = theName(s, G.on);
-      return { k: 'diplomacy', tone, t, tip: `${Name} is bringing its army up against ${ally}, and war on ${ally} would be war on you. ${may}` };
+      // (The Soviet Union by hand, 26 December 2026: "SPAIN MAY ATTACK NEXT MONTH", red and first for four months, over the
+      // German army coming for Rzhev, while Spain was after Britain.) The title says whose danger it is, and it is red only
+      // where that country has a frontier with him.
+      const near = s.regions.some((r) => r.ctrl === me && r.nb.some((j) => s.regions[j].ctrl === G.nat));
+      return { k: 'diplomacy', tone: near ? tone : 1, t: fit(`${NAME} MAY ATTACK YOUR ALLY`, 'AN ALLY OF YOURS MAY BE ATTACKED'), tip: `${Name} is bringing its army up against ${ally}, and war on ${ally} would be war on you. ${may}${near ? '' : ' It has no frontier with you.'}` };
     }
     if (G.sea) {
       const lead = `${Name} is gathering ships and troops in its harbours${why}`;
@@ -8777,6 +8783,8 @@ function todoFold(s: Game, listed: TodoRow[]): { k: string; t: string; tip: stri
   }];
 }
 
+/** So many corps about to lay down their arms stand before what else is due (the Soviet Union by hand, 26 December 2026: "A DIRECTIVE IS DUE NEXT MONTH" over 19 corps cut off on the Baltic). */
+const POCKET = 3;
 /** How many rows of the chief's list the 3D game draws (CampaignHUD.cpp, MakeToDo and UpdateFold). */
 const TODO_SHOWN = 5;
 
@@ -9639,7 +9647,7 @@ function todoRows(s: Game): TodoRow[] {
     if (n) {
       const who = listNames(named.map((x) => `${x.c.name} ${inOrAt(s.regions[x.c.reg])}`)), back = humanUp(s) && !onEve(s) ? fedPlan(s) : [];
       out.push({
-        k: back.length ? 'page:moves' : `goto:${named[0].c.reg}`, tone: now.length ? 2 : 1, t: n === 1 ? 'A CORPS HAS NO SUPPLIES' : `${n} CORPS HAVE NO SUPPLIES`,
+        k: back.length ? 'page:moves' : `goto:${named[0].c.reg}`, tone: now.length ? 2 : 1, ...(n >= POCKET ? { first: true as const } : {}), t: n === 1 ? 'A CORPS HAS NO SUPPLIES' : `${n} CORPS HAVE NO SUPPLIES`,
         // (The Pacific playtest, 24 December 2026.) The month is named, as the landing card now names it: "this month"
         // a month after a card that said "about two months" read as a month taken away, when both count the same
         // month-ends (game.ts monthsUnfed). And the way out is the map's own: by sea where the corps' ground ends at
@@ -9691,7 +9699,7 @@ function todoRows(s: Game): TodoRow[] {
     // (Bombers over a town are no word of an army coming for it.)
     const warned = pictureGoalWarned(s).map((x) => x.region), named = (rows: TodoRow[]): number[] => rows.filter((r) => /^(goto|siege):/.test(r.k)).map((r) => Number(r.k.split(':')[1]));
     const row = arrivedRow(s, new Set([...warned, ...named(out)]), new Set([...warned, ...named(out.filter((r) => !/^BOMBERS /.test(r.t)))]));
-    if (row) out.push(row);
+    if (row) { if (row.first) out.unshift(row); else out.push(row); } // (his capital before the corps cut off, POCKET)
   } catch { /* the list stands without the row */ }
   // (Release 2, frontier.ts) An army beside his ground that his frontier posts have warned him of, though nobody can say what it is for.
   try { out.push(...borderRows(s, out)); } catch { /* rules without the posts */ }
@@ -11147,15 +11155,18 @@ function riflesPace(s: Game, me: string, goal: Goal, short: number): string {
 
 /** True where a goal's town is in the hands of a country of no alliance: a war of his own is a way to it too (the newcomer's playtest of 26 December 2026, A2). Never said of a country that stands in one, which may be his friend by tomorrow. */
 const takeable = (s: Game, r: Region): boolean => { const x = s.nations[r.ctrl]; return !!x?.alive && !bloc(x); };
-/** The alliance a country stands in, or the one it leans toward. */
+/** The alliance whose hands a campaign's text asks for ("Berlin is in Allied hands"), and the one a country stands in, or leans toward. */
+const goalSide = (goal?: Goal): ReturnType<typeof bloc> => (/\bin Allied hands\b/.test(goal?.text ?? '') ? 'allies' : /\bin Axis hands\b/.test(goal?.text ?? '') ? 'axis' : null);
 const sideOf = (x: Game['nations'][string]): ReturnType<typeof bloc> => bloc(x) ?? (x.align === 'leaning_axis' ? 'axis' : x.align === 'leaning_allies' ? 'allies' : null);
 /**
  * True where the other alliance holds a goal's town: a war is the way to it, never a friendship (Italy, beside Germany and still at
  * peace, read that Cairo "counts the day the United Kingdom is your ally": the same playtest's night round). Also for a country that
  * only leans to one side. (Japan, October 1940: Singapore, Batavia and Palembang, three of the four towns of the short campaign, each
- * "counts the day the United Kingdom is your ally", with the whole southern army waiting on its page to be called.)
+ * "counts the day the United Kingdom is your ally", with the whole southern army waiting on its page to be called.) And for a
+ * country of no side the side its campaign names. (The Soviet Union by hand, the same night: "Berlin is in Allied hands" is its long
+ * campaign, and the first card said that Berlin "counts for you the day Germany is your ally".)
  */
-const rivals = (s: Game, me: string, r: Region): boolean => { const x = s.nations[r.ctrl], his = s.nations[me] ? sideOf(s.nations[me]) : null; return !!x?.alive && !!his && !!bloc(x) && bloc(x) !== his; };
+const rivals = (s: Game, me: string, r: Region, goal?: Goal): boolean => { const x = s.nations[r.ctrl], his = s.nations[me] ? sideOf(s.nations[me]) ?? goalSide(goal) : null; return !!x?.alive && !!his && !!bloc(x) && bloc(x) !== his; };
 
 /**
  * How one thing a goal asks for stands today, as the objectives page says it under the tick: who holds the city, how
@@ -11170,7 +11181,7 @@ function goalLine(s: Game, me: string, c: GoalCheck, goal?: Goal): string {
     // (24 December 2026, from a war as America: Paris "in the hands of France: it must be yours or an ally's" read as an
     // order to take it from a friend. A holder he is not at war with is said to be no enemy, with what makes it count.)
     case 'hold': return !r ? (c.done ? 'Done.' : 'Not yet.') : c.done ? `Held by ${theName(s, r.ctrl)}.`
-      : !atWar(s, me, r.ctrl) && rivals(s, me, r) ? `Held by ${theName(s, r.ctrl)}, ${bloc(s.nations[me]) ? 'of the other alliance' : `one of ${bloc(s.nations[r.ctrl]) === 'axis' ? 'the Axis powers' : bloc(s.nations[r.ctrl]) === 'allies' ? 'the Allies' : `the members of ${LEAGUE.name}`}`}: it counts the day you take it. That war is yours to start, in DIPLOMACY.`
+      : !atWar(s, me, r.ctrl) && rivals(s, me, r, goal) ? `Held by ${theName(s, r.ctrl)}, ${bloc(s.nations[me]) ? 'of the other alliance' : `one of ${bloc(s.nations[r.ctrl]) === 'axis' ? 'the Axis powers' : bloc(s.nations[r.ctrl]) === 'allies' ? 'the Allies' : `the members of ${LEAGUE.name}`}`}: it counts the day you take it. That war is yours to start, in DIPLOMACY.`
       : !atWar(s, me, r.ctrl) && s.nations[r.ctrl]?.alive ? `Held by ${theName(s, r.ctrl)}, no enemy of yours: it counts the day ${theName(s, r.ctrl)} is your ally${takeable(s, r) ? ', or the day you take it in a war of your own' : ''}.`
       : `In the hands of ${theName(s, r.ctrl)}: it must be yours or an ally's.`;
     case 'own': return !r ? (c.done ? 'Done.' : 'Not yet.') : c.done ? 'Under your flag.' : allied(s, me, r.ctrl) ? `${upFirst(theName(s, r.ctrl))} keeps it: it must be under your own flag.` : `In the hands of ${theName(s, r.ctrl)}: it must be under your own flag.`;
@@ -11209,6 +11220,8 @@ function goalLine(s: Game, me: string, c: GoalCheck, goal?: Goal): string {
 
 /** From this share of a great power's field army with no enemy beside it the list names the war his campaign still asks for (warLeftRow). */
 const ARMY_IDLE = 0.8;
+/** The months of a campaign after which it says so of a country at peace, too. */
+const PEACE_TOLD = 12;
 
 /**
  * (The playtest of whole campaigns, 26 December 2026: Germany with France beaten in the summer of 1940, 135 divisions and
@@ -11216,9 +11229,12 @@ const ARMY_IDLE = 0.8;
  * Union beaten, and only the O page said so: the next aim had taken the place of that row, aimRow.) A great power at war
  * whose army has next to nobody in front of it, and whose campaign still asks for a war that is his to start: the war by
  * name, with both armies counted. A row of its own for three months, then one of the standing jobs at the foot; and it takes no other row's place.
+ * And a great power that is at peace with everybody, from the second year on, once its army is as large as theirs. (The Soviet
+ * Union by hand, the newcomer's night: Finland beaten in August 1940, and thirteen months of "a quiet month" with 218 divisions.)
  */
 function warLeftRow(s: Game, me: Nation): TodoRow | null {
-  if (!majorsOf(s).includes(me.id) || !me.atWar.some((id) => s.nations[id]?.alive) || aimView(s, me.id).state !== 'open') return null;
+  const peace = !me.atWar.some((id) => s.nations[id]?.alive);
+  if (!majorsOf(s).includes(me.id) || (peace && s.turn <= PEACE_TOLD) || aimView(s, me.id).state !== 'open') return null;
   let all = 0, idle = 0;
   for (const c of s.corps) {
     if (c.dead || c.nat !== me.id || c.kind === 'fort') continue;
@@ -11226,10 +11242,10 @@ function warLeftRow(s: Game, me: Nation): TodoRow | null {
     if (![c.reg, ...s.regions[c.reg].nb].some((j) => atWar(s, me.id, s.regions[j].ctrl))) idle += c.divs;
   }
   if (!all || idle < ARMY_IDLE * all) return null;
-  const row = goalRow(s, me), foe = row?.foe;
-  if (!row || !foe) return null;
+  const row = goalRow(s, me, peace), foe = row?.foe;
+  if (!row || !foe || (peace && fieldDivisions(s, me.id) < fieldDivisions(s, foe))) return null;
   const kind = `war:${foe}`, old = (todoStood[kind] ?? 0) > TODO_STALE, count = (id: string): number => Math.round(fieldDivisions(s, id));
-  return { ...row, late: 'last', chore: old ? 1 : undefined, cls: kind, ...(old ? {} : { stays: true }), tip: `${row.tip} ${upFirst(theName(s, foe))} has ${count(foe)} divisions in the field to your ${count(me.id)}, and ${idle > 0.95 * all ? 'hardly any' : `only ${inWords(Math.ceil((1 - idle / all) * 10 - 1e-9))} in ten`} of yours ${idle <= 0.95 * all && (1 - idle / all) * 10 <= 1 ? 'has' : 'have'} an enemy beside ${idle <= 0.95 * all && (1 - idle / all) * 10 <= 1 ? 'it' : 'them'}.` };
+  return { ...row, late: 'last', chore: old ? 1 : undefined, cls: kind, ...(old ? {} : { stays: true }), tip: `${row.tip} ${upFirst(theName(s, foe))} has ${count(foe)} divisions in the field to your ${count(me.id)}, and ${peace ? 'yours have nobody to fight.' : `${idle > 0.95 * all ? 'hardly any' : `only ${inWords(Math.ceil((1 - idle / all) * 10 - 1e-9))} in ten`} of yours ${idle <= 0.95 * all && (1 - idle / all) * 10 <= 1 ? 'has' : 'have'} an enemy beside ${idle <= 0.95 * all && (1 - idle / all) * 10 <= 1 ? 'it' : 'them'}.`}` };
 }
 
 /** So many months before a campaign with a date is decided the list says how long is left, where it hangs on a war he has not started; and it is a row of its own again for the last of them (clockRow). */
@@ -11256,7 +11272,7 @@ function clockRow(s: Game, me: Nation): TodoRow | null {
       if (r && s.nations[r.ctrl]?.alive && !atWar(s, me.id, r.ctrl) && !allied(s, me.id, r.ctrl)) by.set(r.ctrl, [...(by.get(r.ctrl) ?? []), r.name]);
     }
     const foes = [...by.keys()], may = new Set(declarable(s));
-    if (!foes.some((id) => may.has(id) && by.get(id)!.some((nm) => rivals(s, me.id, s.byName[nm])))) return lastMonths(s, me, key, goal, left);
+    if (!foes.some((id) => may.has(id) && by.get(id)!.some((nm) => rivals(s, me.id, s.byName[nm], goal)))) return lastMonths(s, me, key, goal, left);
     const old = (todoStood.clock ?? 0) > TODO_STALE && left > CLOCK_LAST, months = left === 1 ? '1 MONTH' : `${left} MONTHS`;
     const held = listOf(foes.map((id) => `${listOf(by.get(id)!)} (${theName(s, id)})`)), v = seatView(s), south = ROADS.seat.says;
     const army = !v ? '' : ` ${parleyWords(v.state === 'idle' ? south.clockIdle : v.state === 'gathering' ? south.clockGathering : south.clockGathered, { title: south.title })}`;
@@ -11295,8 +11311,9 @@ function lastMonths(s: Game, me: Nation, key: GoalKey, goal: Goal, left: number)
  * the Soviet Union" left and at peace with it, was told of idle trading houses). Only what the map does not already
  * say: an army, a league or a contract still short, and an objective held by a country he is at peace with while he
  * fights nobody else for the goal. A war in hand needs no row. The bold campaign is an offer and never a chore.
+ * `atPeace`: also a city of the other side's that an ally's flag would do for (warLeftRow, after a year without a war).
  */
-function goalRow(s: Game, me: Nation): TodoRow | null {
+function goalRow(s: Game, me: Nation, atPeace = false): TodoRow | null {
   for (const key of ['short', 'long'] as GoalKey[]) {
     const goal = goalOf(s, me.id, key);
     if (!goal || goalState(s, key) !== 'open' || goalBarred(s, me.id, goal)) continue;
@@ -11335,7 +11352,7 @@ function goalRow(s: Game, me: Nation): TodoRow | null {
     const stands = open.map((c) => ({ c, foe: foeOf(c) })).filter((x) => x.foe && x.foe !== me.id && s.nations[x.foe]?.alive);
     if (stands.length && !stands.some((x) => me.atWar.includes(x.foe!))) {
       const may = new Set(declarable(s));
-      const x = stands.find((y) => y.c.kind !== 'hold' && may.has(y.foe!));
+      const x = stands.find((y) => (y.c.kind !== 'hold' || (atPeace && rivals(s, me.id, s.regions[y.c.place!], goal))) && may.has(y.foe!));
       if (x) {
         const them = theName(s, x.foe!), last = open.length === 1 ? 'last ' : '';
         if (x.c.kind === 'beaten') return { k: 'page:goals', t: fit(`${last.toUpperCase()}OBJECTIVE: ${them.toUpperCase()}`, 'YOUR OBJECTIVE IS AT PEACE'), tip: `${head} Your ${last}objective is ${them}, and you are at peace with it. That war is yours to start: open DIPLOMACY.`, chore: 1, offer: true, said: `your ${last}objective is ${them}, and you are at peace with it (DIPLOMACY)`, foe: x.foe! };
@@ -11409,6 +11426,7 @@ function aimRow(s: Game, me: Nation, row: TodoRow | null): TodoRow | null {
   };
 }
 
+const TRADE_AIM = 'NEXT AIM: A NEW TRADE AGREEMENT';
 /**
  * The list with his aim's row only while the screen has room for it: an offer never sends a job of his into a shared
  * row, and never takes a row from one. So the list is folded without the aim first, and the aim joins only where the
@@ -11421,8 +11439,9 @@ function todoRoom<T extends { t: string }>(rows: TodoRow[], fold: (rows: TodoRow
   const late = (r: TodoRow): boolean => r.cls === 'seats' || !!r.late;
   const aim = rows.find((r) => r.spare);
   // (The playtest of 25 December 2026: "NEXT AIM: TAKE KWANGJU" over "THE ROAD TO KWANGJU IS OPEN".) One place, one row.
-  const road = aim?.place === undefined ? undefined : rows.find((r) => r !== aim && r.place === aim.place);
-  if (road) rows = rows.filter((r) => r !== aim).map((r) => (r === road ? { ...r, tip: `${r.tip} It is your next aim too (the O key).`, said: `${r.said}, your next aim` } : r));
+  // (The newcomer's night of 26 December 2026: "NEXT AIM: A NEW TRADE AGREEMENT" over "A TRADING HOUSE STANDS IDLE" for five months.) And one step, one row.
+  const road = aim?.place === undefined ? rows.find((r) => aim?.t === TRADE_AIM && r.cls === 'house') : rows.find((r) => r !== aim && r.place === aim.place);
+  if (road) rows = rows.filter((r) => r !== aim).map((r) => (r === road ? { ...r, tip: `${r.tip} ${aim!.place === undefined ? 'One more agreement' : 'It'} is your next aim too (the O key).`, said: `${r.said}, your next aim` } : r));
   let bare = fold(rows.filter((r) => !r.spare && !late(r)));
   if (bare.length < TODO_SHOWN && rows.some((r) => r.spare)) {
     const more = fold(rows.filter((r) => !late(r)));
@@ -11799,7 +11818,7 @@ function briefing() {
     const beginAt = (r: Region, kind: GoalCheck['kind']): string => {
       const them = theName(s, r.ctrl);
       return atWar(s, me.id, r.ctrl) || !s.nations[r.ctrl]?.alive ? ` Begin with ${r.name}, which ${them} holds.`
-        : kind === 'hold' && !rivals(s, me.id, r) ? ` It begins at ${r.name}: ${them} holds it and is no enemy of yours. It counts for you the day ${them} is your ally${takeable(s, r) ? ', or the day you take it in a war of your own' : ', and should an enemy take it, it is yours to win back'}.`
+        : kind === 'hold' && !rivals(s, me.id, r, goal) ? ` It begins at ${r.name}: ${them} holds it and is no enemy of yours. It counts for you the day ${them} is your ally${takeable(s, r) ? ', or the day you take it in a war of your own' : ', and should an enemy take it, it is yours to win back'}.`
         : allied(s, me.id, r.ctrl) ? ` It begins at ${r.name}: your ally ${them} keeps it, and it must be under your own flag.`
         : ` It begins at ${r.name}: ${them} holds it, and you are at peace with ${them}. That war is yours to start, in DIPLOMACY.`;
     };
@@ -14244,7 +14263,7 @@ function everyMonth(s: Game): Page['sections'] {
   const once = (r: PageRow): PageRow => ({ ...r, lines: r.lines.map((x) => x.replace(/^You can say it once: then (\S)/, (_, c: string) => c.toUpperCase())) });
   return [{
     heading: 'EVERY MONTH', text: 'Say a thing once here and it is done as each month opens, until you stop it.',
-    rows: [...(towns ? townRows(s, up) : []), everyMonthRow(s, me, up), ...(holdOrderOn() ? [everyMonthHold(s, me, up)] : []), ...goalRows(s),
+    rows: [...(towns ? townRows(s, up) : []), everyMonthRow(s, me, up), ...(holdOrderOn() ? [everyMonthHold(s, me, up)] : []), ...(NIGHT.generals ? [everyMonthCommands(s, me, up)] : []), ...goalRows(s),
       ...(widerKept(s) ? [{ nat: me, title: 'Your ministers call up more of your people', lines: ['They go on with it by themselves while the reserve of men is short.'], buttons: [{ label: 'STOP CALLING THEM UP', act: 'men:keep:0', ok: up, tip: up ? 'Your ministers call up nobody more by themselves. Those who came stay in uniform.' : 'It is not your month.' }] }] : [])].map(once),
   }];
 }
@@ -14384,7 +14403,7 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     return { ok: said !== null, note: said ?? 'The question is closed.', fly, flies, open: annexQuestions(s).length ? '' : 'close', view: view() };
   }
   if (part[0] === 'command') {
-    // (commands-page.ts) GENERALS WITHOUT A COMMAND: 'command:all' gives each of them a corps, 'command:one:<general>:<corps>' one of them.
+    // (commands-page.ts) GENERALS WITHOUT A COMMAND: 'command:all' gives each of them a corps, 'command:one:<general>:<corps>' one of them, 'command:keep:1' all of them as each month opens.
     const r = commandAct(s, part, humanUp(s) && !onEve(s));
     return { ok: r.ok, note: r.note, fly, flies, open: r.close ? 'close' : '', view: view() };
   }

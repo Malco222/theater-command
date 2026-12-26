@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest';
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
+import { AIMS } from '../src/campaign/aims';
 import { loadGame, saveGame } from '../src/campaign/save';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 
@@ -28,6 +29,17 @@ describe('a trading house that stands idle', () => {
       expect(row()).toBeUndefined();
     }, 60000);
   }
+
+  // (The newcomer's night of 26 December 2026: the same step stood on the list twice for five months of a Soviet war.)
+  it('speaks for his next aim too where that is one more agreement', () => {
+    load('feel3-sov-may1940');
+    const g = loadGame(TC.save().text)!;
+    for (const k of ['aim:at', 'aim:end', 'aim:peace']) delete g.flags[k];
+    Object.assign(g.flags, { 'aim:on': 1, 'aim:open': 1, 'aim:row': AIMS.ladder.find((r) => r.id === 'trade')!.n, 'aim:need': g.trade.filter((x) => x.a === 'SOV' || x.b === 'SOV').length + 1, 'aim:laid': g.turn, 'aim:by': g.turn + 6 });
+    TC.load(saveGame(g));
+    expect(row()!.tip).toMatch(/ Open TRADE AGREEMENTS\. One more agreement is your next aim too \(the O key\)\.$/);
+    expect(TC.view().todo.some((t) => /^NEXT AIM|YOUR NEXT AIM/.test(t.t))).toBe(false);
+  }, 60000);
 
   it('changes nothing in the war by being asked', () => {
     load('feel3-uk-jan1946');
