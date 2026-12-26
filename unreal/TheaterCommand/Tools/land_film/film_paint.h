@@ -196,7 +196,16 @@ namespace LandFilm
 				if (B.Fires.Skin(P).Triangles.empty()) continue;
 				Draw D;
 				D.M = &B.Fires.Skin(P);
-				D.Mat = MatGround;
+				// (on the fields' own paint with the share of each point that is its own, as the game's SendBurnt hands it on: black
+				// ground and straw meet by the clod there and not as one smear)
+				if (GroundSurface().bOn && !GroundSurface().Map.Paint.empty())
+				{
+					Unpainted& Thin = Charred[P];
+					Thin.Burnt = { { 0u, static_cast<uint32_t>(D.M->Points()) } };
+					B.G->UnpaintLaid(*D.M, ThrownOn(*B.G), Thin);
+					D.Thin = &Thin;
+				}
+				D.Mat = D.Thin ? MatField : MatGround;
 				Sc.Draws.push_back(D);
 			}
 			Took.FieldTris = Sc.Tris;
@@ -272,6 +281,7 @@ namespace LandFilm
 		std::vector<float> Open;    // (a pixel's near dark: 1 open)
 		std::vector<float> Covered; // (how much of a pixel is the kit's own fire and light)
 		FilmPic Sheets[6];
+		std::map<int, Unpainted> Charred; // (the burnt fields' skins as M_LandFields takes them, by their patch)
 		float Gain = 1.0f;
 		double Candela = 2000.0;
 		int MostLamps = 2;
