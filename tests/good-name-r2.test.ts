@@ -740,7 +740,7 @@ describe('Your word follows you: the page WHERE YOU STAND', () => {
     expect(t).toMatchObject({ open: 'name', kicker: 'WHERE YOU STAND  ·  NOVEMBER 1939', title: 'How the world sees Britain' });
     expect(n.counts.friend + n.counts.neutral + n.counts.enemy).toBe(N.viewers(g).length);
     expect(n.counts.enemy).toBe(1);
-    expect(n.tabs.map((b) => b.label)).toEqual(['Who matters', 'Your allies', 'Standing aside', 'At war with you']);
+    expect(n.tabs.map((b) => b.label)).toEqual(['Who matters', 'Your allies', 'Standing aside', 'At war with you', 'What you did']);
     expect(n.rows.map((r) => r.v)).toEqual([...n.rows.map((r) => r.v)].sort((a, b) => b - a));
     expect(n.rows.find((r) => r.nat === 'FRA')).toMatchObject({ tag: 'ALLY', regard: 'friend' });
     expect(n.rows.at(-1)).toMatchObject({ nat: 'GER', tag: 'AT WAR', regard: 'enemy' });
@@ -765,6 +765,37 @@ describe('Your word follows you: the page WHERE YOU STAND', () => {
     expect(n.record.map((d) => [d.text, d.good, d.fades])).toEqual([['Germany called for help, and you said nothing.', false, 'Forgotten by May 1941.'], ['Germany called for help, and you said nothing.', false, 'Forgotten by May 1941.']]);
     expect(press(g, 'table:name:tab:foes').name!.rows).toEqual([]);
     expect(press(g, 'table:name:tab:allies').name!.rows.map((r) => r.nat).sort()).toEqual(['GER', 'SVK']);
+  });
+  it('"What you did" lists every deed still remembered in the ladder\'s place, and keeps the country he was reading', () => {
+    // (A pretend Britain's page had room for the newest deed only under the Soviet Union's long card: its two broken
+    // promises to that country were out of sight on the page that judged it for them.)
+    const g = seat(italy);
+    for (let k = 0; k < 4; k++) { N.note(g, 'kept', ['GER']); g.turn++; }
+    N.note(g, 'broke', ['SVK']); g.turn++;
+    for (let k = 0; k < 3; k++) { N.note(g, 'silent', ['GER']); g.turn++; }
+    const page = press(g, 'table:name:pick:GER').name!;
+    // (Under a country, the newest six; the page draws as many of them as it has room for.)
+    expect([page.record.length, page.all.length, page.rows.length > 0]).toEqual([6, 0, true]);
+    const n = press(g, 'table:name:tab:deeds').name!;
+    expect(n.tabs.filter((b) => b.on).map((b) => b.label)).toEqual(['What you did']);
+    expect(n.rowsHead).toBe('ALL THAT THE WORLD STILL REMEMBERS OF YOU, THE NEWEST FIRST');
+    expect([n.rows.length, n.record.length, n.all.length]).toEqual([0, 0, 8]);
+    expect(n.all.map((d) => d.text)).toEqual([...Array(3).fill('Germany called for help, and you said nothing.'), 'You broke your word to Slovakia.', ...Array(4).fill('You kept your word to Germany.')]);
+    expect(n.all.map((d) => d.good)).toEqual([false, false, false, false, true, true, true, true]);
+    expect(n.all.every((d) => d.left > 0 && d.left <= 1 && /^(Forgotten by|Fades by|Never quite)/.test(d.fades))).toBe(true);
+    // (The country he was reading stays beside it, also one that "Who matters" does not list; another chip brings the ladder back.)
+    expect(n.pick!.nat).toBe('GER');
+    press(g, 'table:name:tab:allies'); press(g, 'table:name:pick:SVK');
+    expect(press(g, 'table:name:tab:deeds').name!.pick!.nat).toBe('SVK');
+    const back = press(g, 'table:name:tab:main').name!;
+    expect([back.all.length, back.record.length, back.rows.length > 0]).toEqual([0, 6, true]);
+    // (Nothing done yet: the page says so in the list's head, and draws no list.)
+    const fresh = seat(britain), none = press(fresh, 'table:name:tab:deeds').name!;
+    expect([none.rowsHead, none.all, none.rows, none.pick !== null]).toEqual(['NOTHING YET. WHAT YOU PROMISE, AND WHETHER YOU KEEP IT, IS WRITTEN DOWN HERE', [], [], true]);
+    // (Reading it writes nothing into the war.)
+    const before = JSON.stringify(fresh.goodname ?? null);
+    press(fresh, 'table:name:tab:deeds');
+    expect(JSON.stringify(fresh.goodname ?? null)).toBe(before);
   });
   it('nothing that cannot be taken back happens without a question, and the question says what comes of it', () => {
     const g = seat(britain);
