@@ -207,7 +207,7 @@ it is as before: the gong a second after the scene opens.
 **Run `bake.sh` again** when a ship's finest model, her crew's file or her men's ways (`Content/Models/Ships/Stations`) have
 changed: first `Ships/Crew`, then `Ships/Stations`, then this. It says when it is old.
 
-### Water over the bow (row `seadrench`, `-TheaterSeaDrench=1`, OFF until the owner's yes; only with `seagrand` ON)
+### Water over the bow (row `seadrench`, `-TheaterSeaDrench=1`, ON for the update after Saturday 26 December's, the owner's pick of 26 December, 02:29Z; only with `seagrand` ON)
 
 The sea itself as what is filmed: the owner, 25 December 2026, "Make the waves dynamic hitting the hull", "So it just isn't
 gliding", "Make the water missed shots dramatic", "With water splashing out everywhere". Two shots:
