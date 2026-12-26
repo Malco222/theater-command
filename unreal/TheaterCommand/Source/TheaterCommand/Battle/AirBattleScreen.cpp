@@ -2160,7 +2160,7 @@ FReply SAirBattleScreen::OnKeyDown(const FGeometry& Geometry, const FKeyEvent& E
 	{
 		// (any key pressed during the flyover takes command; a key still held from before it began only repeats, and
 		// keeps the film: the cloud pre-check's note on round 5)
-		// (the row "flyFirstOrders": U is the word the film asks for, and again nothing once given; the film runs on)
+		// (the row "flyFirstOrders": U is the word the film asks for, and takes last time's back; else nothing once given; the film runs on)
 		if (Key == EKeys::U && S->bFirstOrders && (S->First.Given() || Battle->FirstWordOffered()))
 		{
 			Battle->GiveFirstWord();
@@ -2427,7 +2427,7 @@ void SAirBattleScreen::PaintFirstWord(const FGeometry& Geometry, FSlateWindowEle
 	}
 	const FAirPens Pen(Geometry, Out, LayerId);
 	const FVector2D Size = Geometry.GetLocalSize();
-	const FString Label = bGiven ? TEXT("YOUR FIGHTERS GO HIGH") : TEXT("SEND YOUR FIGHTERS HIGH"), Says = Wide(AirFirstOrders::FilmSays(bGiven));
+	const FString Label = Wide(AirFirstOrders::FilmAsks(S.First)), Says = Wide(AirFirstOrders::FilmSays(S.First));
 	const FSlateFontInfo Face = Typed(12.0f, true), SaysFace = Serif(TEXT("Regular"), 13.0f);
 	const double Wd = Pen.CapWidth(Label, TEXT("U"), Face) + 14.0, Ht = 32.0, SaysW = Pen.WideOf(Says, SaysFace);
 	// (over the picture's lower edge, in the middle, where the film's own words stand under it)
@@ -2435,7 +2435,7 @@ void SAirBattleScreen::PaintFirstWord(const FGeometry& Geometry, FSlateWindowEle
 	Pen.Fill((Size.X - SaysW) * 0.5 - 10.0, Y + Ht + 3.0, SaysW + 20.0, 23.0, FLinearColor(0.0f, 0.0f, 0.0f, 0.55f), 1);
 	Pen.Write(Says, (Size.X - SaysW) * 0.5, Y + Ht + 5.0, SaysFace, Cream, 2);
 	Pen.CapButton(Label, TEXT("U"), X, Y, Ht, Face, bGiven, 1, Wd);
-	if (!bGiven)
+	if (!bGiven || S.First.Waits())
 	{
 		FirstWordAt = FSlateRect(static_cast<float>(X), static_cast<float>(Y), static_cast<float>(X + Wd), static_cast<float>(Y + Ht));
 	}
