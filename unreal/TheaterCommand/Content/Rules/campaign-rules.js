@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of f03629e10 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of db2c489a0 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -77549,7 +77549,8 @@
   var cityLine = (g2, target, pts) => `Should leave about ${pts < 1 ? "under 1" : Math.round(pts)}% more of ${townName(g2.regions[target])} in ruins: its factories and its pay fall by as much until its holder repairs it.`;
   function shownChance(kind, fc) {
     if (kind !== "bomb" && kind !== "night" || fc.rail === void 0 || fc.ruin || fc.worth - 300 * fc.rail > 1e-9) return fc.success;
-    return Math.min(fc.success, fc.rail + (1 - fc.rail) * Math.min(1, fc.foeLoss));
+    const cut3 = Math.max(0, fc.rail);
+    return Math.min(fc.success, cut3 + (1 - cut3) * Math.min(1, fc.foeLoss));
   }
   function effectsOf(g2, kind, target, fc, nat, sky) {
     const out = [];

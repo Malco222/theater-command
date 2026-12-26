@@ -145,6 +145,7 @@ namespace
 		case AirShow::FxKind::MarkHit: return "markhit";
 		case AirShow::FxKind::MarkGun: return "markgun";
 		case AirShow::FxKind::Smoke: return "smoke";
+		case AirShow::FxKind::Tear: return "tear";
 		}
 		return "?";
 	}
