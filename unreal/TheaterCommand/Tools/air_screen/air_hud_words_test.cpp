@@ -78,6 +78,7 @@ int main(int Count, char** Words)
 		using AirHudWords::Stage;
 		Same(AimAt(Over("city", "Kent"), 1, false, "", Stage::Bombed).Line(), "MAKE THEM PAY ON THEIR WAY HOME", "nothing left to stop once the bombs have fallen");
 		Same(AimAt(Over("city", "Kent"), 1, false, "", Stage::TurnedBack).Line(), "THE RAID IS STOPPED: MAKE THEM PAY ON THE WAY HOME", "every bomber turned back");
+		Same(AimAt(Over("city", "Kent"), 1, false, "", Stage::Over).Line(), "THE RAID IS OVER: YOUR FIGHTERS ARE GOING HOME", "nobody left up to make them pay");
 		Same(AimAt(Over("city", "Bremen"), 0, false, "LEAVING THE TARGET AREA IN 1:05", Stage::Bombed).Line(), "BRING THE BOMBERS HOME" + Dot + "LEAVING THE TARGET AREA IN 1:05", "the raider's half that is left");
 		Same(AimAt(Over("fleet", "Midway", "Mobile Force"), 0, false, "", Stage::Bombed).Line(), "BRING YOUR AIRCRAFT HOME", "after an attack on ships");
 		Same(AimAt(Over("superiority", "Kent"), 0, false, "", Stage::Bombed).Line(), "WIN THE SKY OVER KENT", "a fight for the sky goes on after its bombs");

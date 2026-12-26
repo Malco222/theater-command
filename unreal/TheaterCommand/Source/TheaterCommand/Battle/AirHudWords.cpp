@@ -216,6 +216,7 @@ namespace AirHudWords
 		{
 			const bool bShipsHit = Board.PlaceKind == "harbour" || Board.PlaceKind == "fleet";
 			if (MyIndex == 0) Out.Task = bShipsHit ? "BRING YOUR AIRCRAFT HOME" : "BRING THE BOMBERS HOME";
+			else if (At == Stage::Over) Out.Task = "THE RAID IS OVER: YOUR FIGHTERS ARE GOING HOME";
 			else Out.Task = At == Stage::TurnedBack ? "THE RAID IS STOPPED: MAKE THEM PAY ON THE WAY HOME" : "MAKE THEM PAY ON THEIR WAY HOME";
 			return Out;
 		}

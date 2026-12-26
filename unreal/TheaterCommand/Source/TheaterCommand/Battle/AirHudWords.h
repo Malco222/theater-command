@@ -28,8 +28,9 @@ namespace AirHudWords
 		std::string Line() const;
 	};
 
-	/** How far a raid is: still to bomb, its bombs gone, or every bomber turned back without bombing. */
-	enum class Stage { Coming, Bombed, TurnedBack };
+	/** How far a raid is: still to bomb, its bombs gone, or every bomber turned back without bombing; Over: it is on its way
+	 * home and so are all of his own fighters who met it. */
+	enum class Stage { Coming, Bombed, TurnedBack, Over };
 
 	/** The player's aim: MyIndex 0 flies the raid, 1 meets it. RunLine: the raid's countdown in his side's words (AirDesk::Words'
 	 * RunLine or TheirLine). bColumnTheirs: a raid on troops, and the column the enemy's. At: on its way home a raid has an

@@ -495,6 +495,11 @@ namespace AirDesk
 		Out.Clock = Elapsed((H.T + Since) * SecondS);
 		if (bRaidClock) Out.RunLine = Raid.Line(SecondS, Since);
 		if (bRaidClock && MyIndex == 1 && !H.bOver) Out.TheirLine = Against.TheirLine(SecondS, Since);
+		// (a raid on troops may be fighters alone, and one for the sky too: only where bombers are sure to come)
+		if (bRaidClock && MyIndex == 1 && !H.bOver && Out.TheirLine.empty() && Against.NoneYet() && !H.bWinding && Sky.PlaceKind != "ground" && Sky.PlaceKind != "superiority" && Sky.PlaceKind != "sky")
+		{
+			Out.TheirLine = "BOMBERS NOT IN SIGHT YET";
+		}
 		Out.bOver = H.bOver;
 
 		// The aim slip (b397): what the raid is for, how it stands, the aircraft lost.
