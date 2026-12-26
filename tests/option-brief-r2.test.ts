@@ -90,7 +90,7 @@ describe('the card', () => {
     expect(page).toContain('Folding(TEXT("Options.Blurb"), SNew(STextBlock).Text(BlurbShown)');
     // The card shows the short line in the one place where it showed the words; nothing else of the card is changed.
     expect(page).not.toContain('SNew(STextBlock).Text(Option.Blurb)');
-    expect(page).toContain('Folding(TEXT("Options.Name"), SNew(STextBlock).Text(Option.Name)');
+    expect(page).toContain('Folding(TEXT("Options.Name"), SNew(STextBlock).Text(FText::FromString(OptionShelves::Plain(OpenShelf, Option.Name.ToString())))');
     expect(page).toContain('Controller->PressOption(Id)');
     expect(page).toContain('SNew(STextBlock).Text(Option.State)');
   });
