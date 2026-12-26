@@ -14,18 +14,21 @@ namespace LandOpening
 			return Words;
 		}
 
-		/** "the 4th Armored", and a name that is no number as it stands. */
+		/** "the 4th Armored", "the Romanian 1st Infantry", and a name with no number at its head as it stands. */
 		std::string The(const std::string& Name)
 		{
-			return !Name.empty() && std::isdigit(static_cast<unsigned char>(Name.front())) ? "the " + Name : Name;
+			const size_t Next = Name.find(' ');
+			const bool bNumber = !Name.empty() && std::isdigit(static_cast<unsigned char>(Name.front()));
+			const bool bSecond = Next != std::string::npos && Next + 1 < Name.size() && std::isdigit(static_cast<unsigned char>(Name[Next + 1])) && Name.find(' ', Next + 1) != std::string::npos;
+			return bNumber || bSecond ? "the " + Name : Name;
 		}
 	}
 
 	bool Parse(const std::string& Note, Read& Out)
 	{
-		char Name[16] = { 0 };
+		char Name[16] = { 0 }, Said[16] = { 0 };
 		Read R;
-		if (std::sscanf(Note.c_str(), "%d %lf %lf %d %d %d %15s", &R.N, &R.From, &R.Until, &R.Unit, &R.Target, &R.By, Name) != 7 || R.N < 1 || R.Until < R.From || R.Unit < 0 || R.Target < 0)
+		if (std::sscanf(Note.c_str(), "%d %lf %lf %d %d %d %15s %15s", &R.N, &R.From, &R.Until, &R.Unit, &R.Target, &R.By, Name, Said) < 7 || R.N < 1 || R.Until < R.From || R.Unit < 0 || R.Target < 0)
 		{
 			return false;
 		}
@@ -36,13 +39,14 @@ namespace LandOpening
 		else if (Which == "apart") R.Because = Why::Apart;
 		else if (Which == "near") R.Because = Why::Near;
 		else return false;
+		R.Odds = std::string(Said) == "good" ? "IN YOUR FAVOR" : std::string(Said) == "even" ? "ABOUT EVEN" : "";
 		Out = R;
 		return true;
 	}
 
 	std::string Order(const std::string& Unit, const std::string& Target)
 	{
-		return Capitals("Attack " + The(Target) + " with " + The(Unit));
+		return Capitals("Attack " + The(Target) + " with your " + Unit);
 	}
 
 	std::string Reason(const Read& R, const std::string& By)

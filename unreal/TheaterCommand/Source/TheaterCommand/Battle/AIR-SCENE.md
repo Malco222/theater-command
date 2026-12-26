@@ -5248,6 +5248,10 @@ with what they send (nothing of it is in any recording today, so every golden st
    fighter squadron is sent up once, as soon as it flies, while it can still be above them in time; one that would be caught on the way up stays as it
    is. As they meet a note says what came of it. Nothing waits for the answer: a first form of this row held the sky for up to 20 seconds and was
    never in his game. The film asks nobody who has no fighters, and never in a recording.
+   **It stands from battle to battle** (26 December 2026; the air tester: a defender's raids won 55 of 72 with the word, 36 without, and who skips the film never
+   sees its button): once given it is kept in this Mac's settings (`TheaterCommand.AirBattle`, `FightersHighFirst`), the next film opens with YOUR FIGHTERS GO HIGH,
+   AS LAST TIME, it is carried out as the film ends or is skipped, and a note says so; U in the film takes it back, for good. A run with
+   -TheaterAirFirstOrders neither reads nor needs what was kept, so it begins alike every time. Draw it: film=1 lasttime=1.
    Tests: Tools/air_screen/first_orders.sh (who is asked, who is sent and when, and that every step of the show is followed by it); Tools/air_screen draws it
    (rows=flyClearHud,flyFirstOrders live film, word, press=u).
    Off: -TheaterAirNoFirstOrders. In a run nobody watches: -TheaterAirFirstOrders, with Tools/air_screen/first-orders.steps.txt. The log: "Air battle: his word in the

@@ -1491,6 +1491,11 @@
   var OWN_TEAM_SHARE = 0.04;
   var OWN_TEAM_KINDS = ["inf", "mtn", "mot"];
   var OWN_TEAM_ID = -1000001;
+  function asMany(text, name4) {
+    if (!/ (?:machine guns|mortars)$/.test(name4) || !text.startsWith(`${name4} `)) return text;
+    const verb2 = (v) => v === "is" ? "are" : v === "has" ? "have" : v.replace(/s$/, "");
+    return name4 + text.slice(name4.length).replace(/^ [a-z]+/, (v) => ` ${verb2(v.slice(1))}`).replace(/ and (runs|falls|pulls)\b/, (_, v) => ` and ${verb2(v)}`).replace(" it fires helps the enemy find it", " they fire helps the enemy find them").replace("knows it is there", "knows they are there").replace(/ its /g, " their ");
+  }
   var isOwnTeam = (f) => f.corps <= OWN_TEAM_ID;
   var brings = (f) => f.corps >= 0 && OWN_TEAM_KINDS.includes(f.kind) && f.share > 0 && f.men > 0;
   function ownTeamParents(t) {
@@ -31771,7 +31776,7 @@
     }
     const craft2 = /(^| )[a-z]+s$/.test(name4);
     const whom = craft2 || takesThe(name4) ? `the ${name4}` : name4;
-    const part2 = /, \d+(?:st|nd|rd|th) [\p{L}]+$|^[IVX]+\. Gruppe, /u.test(name4);
+    const part2 = /, \d+(?:st|nd|rd|th) [\p{L}]+$|(?:^| )[IVX]+\. Gruppe, /u.test(name4);
     return { who: upFirst(whom), whom, many: craft2 || / and /.test(name4) || !part2 && name4.includes(","), craft: craft2 };
   }
   function oneOf(name4, adj = "") {
@@ -140409,12 +140414,13 @@
       const u = ev.unit !== void 0 ? this.unit(ev.unit) : void 0;
       if (u && !this.known(u)) {
         const t = ev.what === "contact" && u.engaged !== void 0 ? this.unit(u.engaged) : void 0;
-        if (t && this.ticket[t.side].human) ev.text = `${this.ticket[u.side].adj} troops are attacking your ${t.name}.`;
+        if (t && this.ticket[t.side].human) ev.text = `${this.ticket[u.side].adj} ${u.kind === "art" || u.team === "mor" ? "guns are shelling" : "troops are attacking"} your ${t.name}.`;
         else {
           this.log.push({ ...ev, text: "", cue: void 0 });
           return;
         }
       }
+      if (u?.team && ev.text) ev.text = asMany(ev.text, this.named(u));
       this.events.push(ev);
       this.log.push(ev);
     }
@@ -145091,7 +145097,7 @@
         const n = ["", "a", "two", "three", "four", "five", "six"][m] ?? `${m}`;
         const span3 = m === 0 ? "half a minute" : m === 1 ? half ? "a minute and a half" : "a minute" : `${n}${half ? " and a half" : ""} minutes`;
         const head = this.ticket[loser].human ? `${this.army(winner)} chased yours for ${span3}` : `${this.whose(winner)} chased ${lower2(this.army(loser))} for ${span3}`;
-        lines2.push(took < 1e-4 ? `${head} but did it no more harm.` : tookMen < 1 ? `${head} and cost it ${pct21(took)} more of its strength.` : `${head} and cost it ${aboutMen(tookMen)} more men, ${pct21(took)} of its strength.`);
+        lines2.push(took < 1e-4 ? `${head} but did it no more harm.` : tookMen < 1 ? `${head} and cost it ${pct21(took)} more of its strength.` : `${head} and cost it ${aboutMen(tookMen)} more men.`);
       }
       if (how !== "objective") lines2.push(lost.att < 1e-4 && lost.def < 1e-4 ? "Neither side lost any of its strength." : told4 ? `By the day's end, ${how === "rout" ? `counting the rout${A3 ? " and the chase" : ""}, ` : A3 ? "counting the chase, " : ""}${this.sideOf("att", "attack")} had lost ${pct21(lost.att)} of its strength in all, ${this.sideOf("def", "defense")} ${pct21(lost.def)}.` : `${cap27(this.sideOf("att", "attack"))} lost ${pct21(lost.att)} of its strength, ${this.sideOf("def", "defense")} ${pct21(lost.def)}.`);
       else if (this.contactAt !== null) lines2.push(`Before you handed the battle to the staff, ${this.sideOf("att", "attack")} had lost ${pct21(lost.att)} of its strength on the field, and ${this.sideOf("def", "defense")} ${pct21(lost.def)}.`);
@@ -151289,7 +151295,7 @@
     const more = d.cover > d.usual + 0.15, less = d.cover < d.usual - 0.15;
     const usual2 = more ? `, more than usual for ${when4}` : less ? `, less than usual for ${when4}` : `, about usual for ${when4}`;
     const thick = d.eighths >= 5, thin = d.eighths <= 3;
-    const then = d.eighths === 8 && d.find >= 1.1 ? "." : d.find >= 1.1 ? raid2 ? thick ? ": there are gaps enough for the defense to find the bombers, and for the bomb aimers to see their aiming point." : ": the defense will find the bombers easily, and the bomb aimers will see their aiming point." : thick ? ": there are gaps enough for the fighters to find each other." : ": the fighters will find each other easily." : d.find <= 0.9 ? raid2 ? thin ? ": enough of it to hide bombers from some of the fighters, and the target from some of the bomb aimers." : ": the controllers will struggle to bring their fighters onto the bombers, and the bomb aimers to see the target." : thin ? ": enough of it for fighters to lose each other." : ": the fighters will struggle to find each other." : ".";
+    const then = d.eighths === 8 && d.find >= 1.1 ? "." : d.find >= 1.1 ? raid2 ? thick ? ": gaps enough to find the bombers, and for the bombers to see the target." : ": the bombers are easily found, and so is the target." : thick ? ": gaps enough for the fighters to find each other." : ": the fighters will find each other easily." : d.find <= 0.9 ? raid2 ? thin ? ": enough to hide some of the bombers, and the target from some of them." : ": fighters will struggle to find the bombers, and the bombers to see the target." : thin ? ": enough for fighters to lose each other." : ": the fighters will struggle to find each other." : ".";
     return `${sky} over ${place4}${usual2}${then}`;
   }
   function controlWords(how, onGround2, at11) {
@@ -153790,7 +153796,7 @@
         if (this.held.has(box) || this.heldTold.has(box)) continue;
         this.heldTold.add(box);
         const b = this.unit(box), d = this.unit(by2);
-        this.shownSay("air:hold", b, `The guns of ${placeName(this.place.name)} hold their fire as ${told(this.called(d), "{n} [goes|go] in on")} ${subjectOf(this.called(b)).whom}.`, { box, by: by2, hold: true });
+        this.shownSay("air:hold", b, `The guns of ${this.quarry() ?? placeName(this.place.name)} hold their fire as ${told(this.called(d), "{n} [goes|go] in on")} ${subjectOf(this.called(b)).whom}.`, { box, by: by2, hold: true });
       }
       for (const [box, by2] of this.held) {
         if (now2.has(box) || this.openTold.has(box)) continue;
@@ -153799,7 +153805,7 @@
         this.openTold.add(box);
         const d = this.unit(by2);
         const how = this.beats.has(box) ? "{N} [pulls|pull] away, and the" : "{N} [breaks|break] off, and the";
-        this.shownSay("air:hold", b, `${d ? told(this.called(d), how) : "The"} guns of ${placeName(this.place.name)} open up again on ${subjectOf(this.called(b)).whom}.`, { box, by: by2, hold: false, ...this.beats.has(box) ? { between: true } : {} });
+        this.shownSay("air:hold", b, `${d ? told(this.called(d), how) : "The"} guns of ${this.quarry() ?? placeName(this.place.name)} open up again on ${subjectOf(this.called(b)).whom}.`, { box, by: by2, hold: false, ...this.beats.has(box) ? { between: true } : {} });
       }
       this.held = now2;
     }

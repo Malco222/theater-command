@@ -105,12 +105,12 @@ double ALandBattle::MomentClock(double From, double To, double Real)
 		S.MomentHere = S.Moments.Here(S.Rec, To);
 		if (S.MomentHere >= 0)
 		{
-			// (the unit in his hand, before his eyes: he knows)
+			// (the unit in his hand, before his eyes: he knows. Not of one among his whole army in hand, key 0)
 			const int Unit = S.Moments.All()[static_cast<size_t>(S.MomentHere)].Unit;
 			const std::vector<int> Hand = S.General.Clipboard.Chosen();
 			double X = 0.0, Y = 0.0;
 			FVector2D Pixel;
-			if (!S.General.bFilm && std::find(Hand.begin(), Hand.end(), Unit) != Hand.end() && S.Moments.PlaceOf(S.Rec, S.MomentHere, To, X, Y) && PixelOf(X, Y, 0.0, Pixel)
+			if (!S.General.bFilm && Hand.size() <= 3 && std::find(Hand.begin(), Hand.end(), Unit) != Hand.end() && S.Moments.PlaceOf(S.Rec, S.MomentHere, To, X, Y) && PixelOf(X, Y, 0.0, Pixel)
 				&& Pixel.X > 0.0 && Pixel.Y > 0.0 && Pixel.X < S.General.ViewW && Pixel.Y < S.General.ViewH)
 			{
 				S.Moments.See(S.MomentHere, To);
@@ -264,7 +264,7 @@ void ALandBattle::NextMoment()
 		S.GeneralIn.GoBlock = Hard;
 		S.GeneralIn.bFollow = false;
 		LandMoments::Moment Told;
-		Told.Words = Block->Name + " is in the fight.";
+		Told.Words = LandMoments::NameIs(Block) + " in the fight.";
 		Say(LandMoments::Plate(Told));
 	}
 	else

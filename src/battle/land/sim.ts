@@ -23,7 +23,7 @@ import { armyNames, bendAt, deploy, joinBlocks, makeBlocks, wetUnder, type LandO
 import { Drill, wreckOffset } from './drill';
 import { phoneFallback, phoneLines, type PhoneFallback } from './rules';
 import { NERVE_PARTS, REF_NERVE, SPREAD, ledgerK, nerveSplit, noTrace, weighsOf, type BlowWeights, type LedgerTrace, type NerveParts } from './spread';
-import { isOwnTeam, ownTeamParents } from './own-teams';
+import { asMany, isOwnTeam, ownTeamParents } from './own-teams';
 import { chanceFrom, exchangeAt, outlast, verdictR, zOf, type Standing } from './realluck';
 import { Sightlines } from './sight';
 import { farther } from './nearer';
@@ -943,9 +943,11 @@ export class LandBattle implements BattleSim<LandUnit> {
     const u = ev.unit !== undefined ? this.unit(ev.unit) : undefined;
     if (u && !this.known(u)) {
       const t = ev.what === 'contact' && u.engaged !== undefined ? this.unit(u.engaged) : undefined;
-      if (t && this.ticket[t.side].human) ev.text = `${this.ticket[u.side].adj} troops are attacking your ${t.name}.`;
+      // (Guns firing from far back are no attack: over Mlawa the line stood beside "ONLY THE GUNS ARE FIRING".)
+      if (t && this.ticket[t.side].human) ev.text = `${this.ticket[u.side].adj} ${u.kind === 'art' || u.team === 'mor' ? 'guns are shelling' : 'troops are attacking'} your ${t.name}.`;
       else { this.log.push({ ...ev, text: '', cue: undefined }); return; }
     }
+    if (u?.team && ev.text) ev.text = asMany(ev.text, this.named(u));
     this.events.push(ev);
     this.log.push(ev);
   }
@@ -5779,12 +5781,12 @@ export class LandBattle implements BattleSim<LandUnit> {
       const halves = Math.max(1, Math.round((this.t - A.t) / 30)), m = Math.floor(halves / 2), half = halves % 2 === 1;
       const n = ['', 'a', 'two', 'three', 'four', 'five', 'six'][m] ?? `${m}`;
       const span = m === 0 ? 'half a minute' : m === 1 ? (half ? 'a minute and a half' : 'a minute') : `${n}${half ? ' and a half' : ''} minutes`;
-      // (the UI director's words, 13:32Z. The men stand in the line, with their share of the army after them: on a
-      // campaign battle's card the campaign's own pursuit line then says nothing, so the thing is said once.)
+      // (the UI director's words, 13:32Z. The men stand in the line; their share of the army's strength, once after them, read
+      // as wrong beside the men printed below: "9,300 more men, about 1%" of 481,800. On a campaign battle's card the campaign's own pursuit line then says nothing, so the thing is said once.)
       const head = this.ticket[loser].human ? `${this.army(winner)} chased yours for ${span}` : `${this.whose(winner)} chased ${lower(this.army(loser))} for ${span}`;
       lines.push(took < 1e-4 ? `${head} but did it no more harm.`
         : tookMen < 1 ? `${head} and cost it ${pct(took)} more of its strength.`
-          : `${head} and cost it ${aboutMen(tookMen)} more men, ${pct(took)} of its strength.`);
+          : `${head} and cost it ${aboutMen(tookMen)} more men.`);
     }
     if (how !== 'objective') lines.push(lost.att < 1e-4 && lost.def < 1e-4 ? 'Neither side lost any of its strength.' : (told ? `By the day's end, ${how === 'rout' ? `counting the rout${A ? ' and the chase' : ''}, ` : A ? 'counting the chase, ' : ''}${this.sideOf('att', 'attack')} had lost ${pct(lost.att)} of its strength in all, ${this.sideOf('def', 'defense')} ${pct(lost.def)}.` : `${cap(this.sideOf('att', 'attack'))} lost ${pct(lost.att)} of its strength, ${this.sideOf('def', 'defense')} ${pct(lost.def)}.`));
     else if (this.contactAt !== null) lines.push(`Before you handed the battle to the staff, ${this.sideOf('att', 'attack')} had lost ${pct(lost.att)} of its strength on the field, and ${this.sideOf('def', 'defense')} ${pct(lost.def)}.`);
