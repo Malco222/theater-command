@@ -548,7 +548,7 @@ describe('your office is secure: a government that cannot fall', () => {
     // Nothing else about the cabinet is switched off: it has no trust in him, says so, and holds money back.
     const v = governmentOf(g)!;
     expect(v.secure).toBe(true);
-    expect(v.trustWord).toBe('None left');
+    expect(v.trustWord).toBe('Too low');
     expect(v.doubts).toBe(true);
     expect(v.withheld).toMatch(/withholds/);
     // The taxman adds to the income and the doubt takes its share off: without the doubt it would be more.

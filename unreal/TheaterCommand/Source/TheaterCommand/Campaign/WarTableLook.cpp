@@ -1107,7 +1107,7 @@ namespace WarTableLook
 				for (const FNameWhy& Each : N.Why)
 				{
 					if (Shown >= MostWhy) { break; }
-					const std::string Sum = std::string(Each.V > 0 ? "+" : Each.V < 0 ? "-" : "") + std::to_string(Each.V < 0 ? -Each.V : Each.V);
+					const std::string Sum = std::string(Each.V > 0 ? "+" : Each.V < 0 ? "\xE2\x88\x92" : "") + std::to_string(Each.V < 0 ? -Each.V : Each.V);
 					if (bDraw) { Pen.Text(X + In + 50 - Pen.Wide(Sum, TypedBold), At, 28, Sum, TypedBold, FInk{ Each.V >= 0 ? Kit::Good : Kit::Bad, 1 }); }
 					At += (bDraw ? Pen.Para(X + In + 66, At, Room - 66, Each.Text, Body, FInk{ Kit::Cream, 1 }) : Pen.ParaHigh(Room - 66, Each.Text, Body)) + 6;
 					++Shown;

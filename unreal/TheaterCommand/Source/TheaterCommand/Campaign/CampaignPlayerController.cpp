@@ -21786,7 +21786,14 @@ void ACampaignPlayerController::FinishMonth()
 		if (Line.Len() > 150)
 		{
 			const int32 Stop = Line.Find(TEXT(". "), ESearchCase::CaseSensitive, ESearchDir::FromStart, 70);
-			Line = Stop != INDEX_NONE && Stop < 170 ? Line.Left(Stop + 1) : Line.Left(150) + TEXT("...");
+			// (A list of places has no sentence to end with: it stops after one of them, never inside a word, as
+			// "the Soviet Union took Petsamo fro..." did.)
+			const FString Head = Line.Left(150);
+			const int32 Item = Head.Find(TEXT("; "), ESearchCase::CaseSensitive, ESearchDir::FromEnd);
+			const int32 Gap = Head.Find(TEXT(" "), ESearchCase::CaseSensitive, ESearchDir::FromEnd);
+			Line = Stop != INDEX_NONE && Stop < 170 ? Line.Left(Stop + 1)
+				: Item >= 40 ? Head.Left(Item) + TEXT("; and more.")
+				: Head.Left(Gap >= 40 ? Gap : 150) + TEXT("...");
 		}
 		Lines.Add(Line);
 	}

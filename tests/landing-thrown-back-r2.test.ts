@@ -32,7 +32,7 @@ describe("Canada's landing in Jutland, May 1941", () => {
     const ways = TC.page('moves').sections.filter((s) => s.heading.startsWith('THE WAY TO '));
     expect(ways.map((s) => s.heading)).toEqual(['THE WAY TO GERMANY']);
     const [r] = ways[0].rows;
-    expect(r.title).toMatch(/^the West Country to Jutland /);
+    expect(r.title).toMatch(/^West Country to Jutland /);
     expect([r.lines[1], r.tones![1]]).toEqual([THROWN, 'amber']);
     expect(r.buttons.find((b) => /^LAND \d CORPS NOW$/.test(b.label))!.tip).toMatch(/ You can see nobody there today\. Your staff expects (it|them) to be thrown back into the sea within three months\.$/);
   });

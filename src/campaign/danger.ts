@@ -31,7 +31,7 @@ import { COLLAPSE, allied, armySize, atWar, capitalLost, exhausted, fights, guns
 import { armyOf } from './joint';
 import { sightOf } from './intel';
 import { openRoad, type OpenRoad } from './seat';
-import { abroad, endWords, inExile, newHomeWorth } from './exile';
+import { abroad, endWords, inExile, newHomeWorth, seatAfter } from './exile';
 import { seaThreat, type SeaThreat } from './lastseat';
 import { standsFreed } from './liberation';
 import { farGround, planMarch, type GroundOf } from './marches';
@@ -952,7 +952,9 @@ export function homeAlarms(g: Game, nat: string | null = g.human, seen?: Uint8Ar
       const seat = g.regions[now.region], city = seat.name;
       const { who, many } = enemyWords(g, road.from, road.by, nat, false, kept.sight(nat));
       const it = many ? 'they' : 'it';
-      const ends = now.how === 'taken' && now.sure ? ` If ${city} falls, ${theName(n)} is out of the war.` : '';
+      // (Italy led from Obbia, July 1945: the row said the country was out of the war, and the card beside it that the
+      // government sails for Bender Cassim and fights on. Where another seat could take it, the row says so too: exile.ts.)
+      const ends = now.how === 'taken' && now.sure ? ` If ${city} falls, ${endWords(g, nat, seatAfter(g, nat) ? 'your campaign ends' : `${theName(n)} is out of the war`)}.` : '';
       const old = out.findIndex((a) => a.region === road.from && a.by === road.by);
       // (The help that can come to the capital: never the troops already on that road, whose leaving would open it wider.)
       if (!all) all = helpers(g, nat);

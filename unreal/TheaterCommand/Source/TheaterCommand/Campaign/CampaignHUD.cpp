@@ -18850,7 +18850,7 @@ namespace
 							]
 							+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(3.0f, 0.0f, 3.0f, 0.0f)
 							[
-								GlanceCell(2, 1, TEXT("teams idle"), TEXT("Research teams standing idle: an idle team learns nothing. Click to open RESEARCH and give them work. (3)"), [this]() { Controller->OpenResearch(); })
+								GlanceCell(2, 1, TEXT("teams idle"), TEXT("Research teams standing idle: an idle team learns nothing. Click to open RESEARCH and give them work. (3)"), [this]() { Controller->OpenResearch(); }, TEXT("team idle"))
 							]
 							+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(3.0f, 0.0f, 0.0f, 0.0f)
 							[
@@ -18861,8 +18861,8 @@ namespace
 				]);
 		}
 
-		/** (Release 2.) A cell of THIS MONTH: its sign and its figure over a few small words, and a button to what it counts. */
-		TSharedRef<SWidget> GlanceCell(int32 Sign, int32 Which, const TCHAR* Words, const TCHAR* Tip, TFunction<void()> Do)
+		/** (Release 2.) A cell of THIS MONTH: its sign and its figure over a few small words (`One` where it counts a single one), and a button to what it counts. */
+		TSharedRef<SWidget> GlanceCell(int32 Sign, int32 Which, const TCHAR* Words, const TCHAR* Tip, TFunction<void()> Do, const TCHAR* One = nullptr)
 		{
 			const int32 Cell = FMath::Clamp(Which, 0, 2);
 			auto Some = [this, Cell]() { return ScreenFold.Count[Cell] > 0; };
@@ -18888,7 +18888,8 @@ namespace
 					]
 					+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.0f, 2.0f, 0.0f, 0.0f)
 					[
-						SNew(STextBlock).Text(FText::FromString(Words)).Font(Typed(9.0f)).ColorAndOpacity(Muted)
+						SNew(STextBlock).Font(Typed(9.0f)).ColorAndOpacity(Muted)
+						.Text_Lambda([this, Cell, Words, One]() { return FText::FromString(One && ScreenFold.Count[Cell] == 1 ? One : Words); })
 					]
 				];
 		}
