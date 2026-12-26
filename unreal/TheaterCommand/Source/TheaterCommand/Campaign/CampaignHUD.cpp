@@ -22330,6 +22330,13 @@ namespace
 				];
 		}
 
+		/** Whether a room has to do with other countries, so that its door stands open on the foreign office (see campaign-bridge.ts, pagesOf). */
+		static bool IsForeignRoom(const FString& Id)
+		{
+			static const TSet<FString> Rooms = { TEXT("peace"), TEXT("patience"), TEXT("annex"), TEXT("cabinet"), TEXT("trade"), TEXT("goods"), TEXT("abroad"), TEXT("lastact") };
+			return Rooms.Contains(Id) || Id.StartsWith(TEXT("table:"));
+		}
+
 		/** The foreign office: the powers at war down the left, the countries at peace on their track down the right. */
 		void LayOutDiplomacy(const FDiplomacy& Office)
 		{
@@ -22337,24 +22344,46 @@ namespace
 
 			DiplomacyPowers->ClearChildren();
 			const FLinearColor Teal = FLinearColor(FColor::FromHex(TEXT("5CC4B6")));
-			// The doors to the rooms beyond this one: the secret service, and the last act when its time comes.
+			// The doors to the rooms beyond this one: the secret service, and the last act when its time comes. (26 December
+			// 2026: sixteen of them stood here in seven rows, the weather and the supply columns among the envoys.) Those that
+			// have to do with other countries stand open; the rest wait behind MORE ROOMS, in the same place.
 			{
 				TArray<FString> Ids, Labels;
 				if (Controller.IsValid())
 				{
 					Controller->GetPageLinks(Ids, Labels);
 				}
+				TSharedRef<SWrapBox> Doors = SNew(SWrapBox).UseAllottedSize(true).InnerSlotPadding(FVector2D(6.0f, 5.0f));
+				TSharedRef<SWrapBox> Others = SNew(SWrapBox).UseAllottedSize(true).InnerSlotPadding(FVector2D(6.0f, 5.0f))
+					.Visibility_Lambda([this]() { return bMoreRooms ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed; });
+				int32 Waiting = 0;
+				for (int32 Door = 0; Door < Ids.Num() && Door < Labels.Num(); ++Door)
+				{
+					const bool bAbroad = IsForeignRoom(Ids[Door]);
+					Waiting += bAbroad ? 0 : 1;
+					(bAbroad ? Doors : Others)->AddSlot()
+					[
+						OfficeButton(*Labels[Door], BrightBrass, true, TEXT("Open this room."), [this, Id = Ids[Door]]() { if (Controller.IsValid()) { Controller->OpenPage(Id); } })
+					];
+				}
+				if (Waiting > 0)
+				{
+					Doors->AddSlot()
+					[
+						SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(12.0f, 5.0f)).IsFocusable(false)
+						.ToolTipText(FText::FromString(TEXT("The rooms that have to do with your own country: its army, its stores, its people and its towns.")))
+						.OnClicked_Lambda([this]() { bMoreRooms = !bMoreRooms; return FReply::Handled(); })
+						[
+							SNew(STextBlock).Font(Font(TEXT("Bold"), 10, 160)).ColorAndOpacity(Muted)
+							.Text_Lambda([this, Waiting]() { return FText::FromString(bMoreRooms ? FString(TEXT("FEWER ROOMS")) : FString::Printf(TEXT("MORE ROOMS  \u00B7  %d"), Waiting)); })
+						]
+					];
+				}
 				if (Ids.Num() > 0)
 				{
-					TSharedRef<SWrapBox> Doors = SNew(SWrapBox).UseAllottedSize(true).InnerSlotPadding(FVector2D(6.0f, 5.0f));
-					for (int32 Door = 0; Door < Ids.Num() && Door < Labels.Num(); ++Door)
-					{
-						Doors->AddSlot()
-						[
-							OfficeButton(*Labels[Door], BrightBrass, true, TEXT("Open this room."), [this, Id = Ids[Door]]() { if (Controller.IsValid()) { Controller->OpenPage(Id); } })
-						];
-					}
-					DiplomacyPowers->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 14.0f)[Doors];
+					DiplomacyPowers->AddSlot().AutoHeight()[Doors];
+					DiplomacyPowers->AddSlot().AutoHeight().Padding(0.0f, 5.0f, 0.0f, 0.0f)[Others];
+					DiplomacyPowers->AddSlot().AutoHeight()[SNew(SBox).HeightOverride(14.0f)];
 				}
 			}
 			const FString Asked = Controller.IsValid() ? Controller->GetPathAsked() : FString();
@@ -22370,8 +22399,25 @@ namespace
 				[
 					SNew(STextBlock).Text(FText::FromString(Office.PathLead)).Font(Font(TEXT("Regular"), 11)).ColorAndOpacity(Muted).AutoWrapText(true)
 				];
+				// (26 December 2026) A way that is shut, with nothing to say of it but why: a line at the foot, not a grey card
+				// each. Ways shut for one reason share a line.
+				TArray<FString> ShutWays, ShutWhy;
 				for (const FPathOption& Option : Office.Paths)
 				{
+					if (!Option.bOk && !Option.bNow && Option.Text.IsEmpty() && !Option.Why.IsEmpty())
+					{
+						const int32 Same = ShutWhy.IndexOfByKey(Option.Why);
+						if (Same == INDEX_NONE)
+						{
+							ShutWays.Add(Option.Title);
+							ShutWhy.Add(Option.Why);
+						}
+						else
+						{
+							ShutWays[Same] += TEXT(", ") + Option.Title;
+						}
+						continue;
+					}
 					const bool bLeagueWay = Option.Id == TEXT("found") || Option.Id == TEXT("join");
 					const FLinearColor Ink = Option.bNow ? (bLeagueWay ? Teal : BrightBrass) : Option.bOk ? Cream : Faint;
 					TSharedRef<SVerticalBox> Card = SNew(SVerticalBox)
@@ -22485,6 +22531,14 @@ namespace
 					DiplomacyPowers->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 8.0f)
 					[
 						SNew(SBorder).BorderImage(&CardBrush).Padding(FMargin(11.0f, 8.0f, 11.0f, 9.0f))[Card]
+					];
+				}
+				for (int32 Way = 0; Way < ShutWays.Num(); ++Way)
+				{
+					DiplomacyPowers->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 4.0f)
+					[
+						SNew(STextBlock).Font(Font(TEXT("Italic"), 11)).ColorAndOpacity(Muted).AutoWrapText(true)
+						.Text(FText::FromString(FString::Printf(TEXT("%s: %s"), *ShutWays[Way], *ShutWhy[Way])))
 					];
 				}
 				DiplomacyPowers->AddSlot().AutoHeight()[SNew(SBox).HeightOverride(10.0f)];
@@ -22761,7 +22815,7 @@ namespace
 				}
 				if (!Entry.Friends.IsEmpty())
 				{
-					Small += TEXT("  \u00B7  ") + Entry.Friends;
+					Small += TEXT("\n") + Entry.Friends; // (a line of its own: in one line with the rest, the dot between them began the next)
 				}
 				Middle->AddSlot().AutoHeight().Padding(0.0f, 2.0f, 0.0f, 0.0f)
 				[
@@ -27764,6 +27818,7 @@ namespace
 		float ListHeldEnd = -1.0f, ListHeldNeed = -1.0f; // (what it measured last frame, while held)
 		double OpeningHigh = 0.0; // (the screen's height the card was last measured for)
 		TArray<TPair<TWeakPtr<SWidget>, int32>> ListRows;
+		bool bMoreRooms = false; // (the foreign office's doors to the rooms at home: open or behind MORE ROOMS)
 		bool bListRunsOn = false;
 		int32 ListBelow = 0;
 		// (The UI director's review of build 1628, items 4 and 5.) The list's whole area, the height its view stands at (the
