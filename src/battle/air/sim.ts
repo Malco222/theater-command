@@ -30,7 +30,7 @@ import { cloudDay, controlWords, dayLines, DAY, drawRows, leadWords, meetWords, 
 import { metres, flareWord, NIGHT, NightBook, nightLines, type DarkGroup, type FlareColour, type NightView } from './night';
 import type { AirAim, AirHitWho, AirShown, AirJob, AirOutcome, AirPlace, AirUnit, BomberTold, Fall, FallHow, Straggler } from './types';
 import type { BomberSeat } from '../../campaign/types';
-import { afterWords, bombWorth, railChanceOf, ruinChanceOf, staffHow, troopCutOf } from '../../campaign/airfought';
+import { afterWords, bombWorth, railChanceOf, ruinChanceOf, staffHow, sweptSky, troopCutOf } from '../../campaign/airfought';
 import { placeName } from '../../campaign/game';
 import type { VictoryLevel } from '../../core/ticket';
 export { peopleOf } from '../../campaign/airfought';
@@ -3364,9 +3364,10 @@ export class AirSim implements BattleSim<AirUnit> {
    */
   private judge(): { won: boolean; level: VictoryLevel; ratio: number } {
     const { ratio, lost, worth } = this.score();
-    // A side that gave up lost. A tie with nothing lost on either side and nothing hit is not a win (the break-off test).
-    const quit = this.quitter();
-    const won = quit ? quit === 'def' : ratio >= 1 && lost.att + lost.def + worth > 0;
+    // A side that gave up lost. A tie with nothing lost on either side and nothing hit is not a win (the break-off test),
+    // but for a sky the raider's fighters have swept (sweptSky).
+    const quit = this.quitter(), sent = (s: Side): number => this.units.filter((u) => u.side === s && u.air === 'ftr').reduce((t, u) => t + u.n, 0);
+    const won = quit ? quit === 'def' : ratio >= 1 && (lost.att + lost.def + worth > 0 || (this.place.mission === 'superiority' && sweptSky(sent('att'), sent('def'))));
     const level: VictoryLevel = won ? (ratio >= 2 ? 'Decisive victory' : 'Close victory') : ratio < 0.5 ? 'Decisive defeat' : 'Close defeat';
     return { won, level, ratio };
   }

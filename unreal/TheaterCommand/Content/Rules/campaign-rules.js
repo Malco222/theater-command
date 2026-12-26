@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of daa097256 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 2e5aa3c6e 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -87996,13 +87996,14 @@
     return kept11.map((x) => keptAfloat({ name: x.fleet }, x.kept, x.nat !== owner ? "fleet" : mine6 > 1 ? "your fleet" : "yours", true));
   }
   var andNames = (xs) => xs.length === 1 ? xs[0] : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
-  var LITTLE = { stamp: "Little gained", bombed: 0.75, lost: 0.05 };
+  var LITTLE = { stamp: "Little gained", bombed: 0.75, lost: 0.05, hurt: 3 };
+  var sweptSky = (att, def) => att > 0 && att >= 2 * def;
   function bombsDid(rep, me, w) {
     if (rep.mission !== "bomb" && rep.mission !== "night" || w.dropped <= 0) return { lines: [] };
     const lines2 = rep.result ? [rep.result.replace(/ in ruins: its factories and its pay are down by as much until it is repaired\./, " in ruins.")] : [];
     const well = me === "att" && !rep.won && w.bombers > 0 && w.dropped >= LITTLE.bombed * w.bombers && w.lost <= LITTLE.lost * w.flew;
     if (!well) return { lines: lines2 };
-    const cost = w.lost === 1 ? "one aircraft" : `${w.lost} aircraft`, hurt2 = / more damage\b/.test(rep.result);
+    const cost = w.lost === 1 ? "one aircraft" : `${w.lost} aircraft`, hurt2 = Number(/ took (\d+)% more damage\b/.exec(rep.result)?.[1] ?? 0) >= LITTLE.hurt;
     lines2.push(w.lost <= 0 ? "There was little there to hit, so it counts for little." : hurt2 ? `The staff counts that damage as worth less than the ${cost} it cost you.` : `There was little there to hit: the staff counts the damage as worth less than the ${cost} it cost you.`);
     return { lines: lines2, stamp: LITTLE.stamp };
   }
@@ -90900,7 +90901,8 @@
     const ratio = (dLost + value + 10) / (aLost + 10);
     const rolled = sky || ratio >= 1;
     const seen2 = (rows) => rows.reduce((t, x) => t + (battle.lost[x.f.id]?.ftr ?? 0) + (battle.lost[x.f.id]?.bmr ?? 0), 0);
-    const fieldWon = battle && !staff ? quit ? quit === "def" : sky || (seen2(a.def) + value + 10) / (seen2(a.att) + 10) >= 1 && seen2(a.def) + value + seen2(a.att) > 0 : null;
+    const flown2 = (rows) => rows.reduce((t, x) => t + (battle.flew?.[x.f.id]?.ftr ?? 0), 0);
+    const fieldWon = battle && !staff ? quit ? quit === "def" : sky || (seen2(a.def) + value + 10) / (seen2(a.att) + 10) >= 1 && (seen2(a.def) + value + seen2(a.att) > 0 || m === "superiority" && sweptSky(flown2(a.att), flown2(a.def))) : null;
     const won = fieldWon ?? rolled;
     for (const x of a.att) {
       x.f.ready = Math.max(AIR.ready.floor, x.f.ready - (night ? AIR.ready.nightSortie : AIR.ready.sortie));
@@ -149437,8 +149439,8 @@
      */
     judge() {
       const { ratio, lost, worth: worth11 } = this.score();
-      const quit = this.quitter();
-      const won = quit ? quit === "def" : ratio >= 1 && lost.att + lost.def + worth11 > 0;
+      const quit = this.quitter(), sent = (s) => this.units.filter((u) => u.side === s && u.air === "ftr").reduce((t, u) => t + u.n, 0);
+      const won = quit ? quit === "def" : ratio >= 1 && (lost.att + lost.def + worth11 > 0 || this.place.mission === "superiority" && sweptSky(sent("att"), sent("def")));
       const level = won ? ratio >= 2 ? "Decisive victory" : "Close victory" : ratio < 0.5 ? "Decisive defeat" : "Close defeat";
       return { won, level, ratio };
     }

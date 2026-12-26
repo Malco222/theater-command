@@ -3,12 +3,13 @@
 // up, whether by BREAK OFF ALL or one group at a time: it loses, wins no sky, earns no honours, and the map still gets
 // its note. A tie with nothing lost and nothing hit is not a win. Flown battles only: the dice and the staff are as before.
 import { describe, expect, it } from 'vitest';
-import { planRaid, raidTargets, type RaidKind } from '../src/campaign/airwar';
+import { launchRaid, planRaid, raidTargets, type RaidKind } from '../src/campaign/airwar';
 import { loadGame } from '../src/campaign/save';
 import { assessAir } from '../src/campaign/air';
+import { sweptSky } from '../src/campaign/airfought';
 import type { Game } from '../src/campaign/types';
 import { airBattle } from '../src/battle/air/sim';
-import { airTicket } from '../src/battle/air/ticket';
+import { airTicket, foughtAir } from '../src/battle/air/ticket';
 import { skyFight, skyFought } from '../src/campaign/aircampaigns';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 
@@ -118,6 +119,21 @@ describe('breaking off before contact does not win (release 1.5 FLY IT YOURSELF)
     expect(a.D).toBeGreaterThan(0);
     expect(a.D).toBeLessThan(0.5);
     expect(airTicket(g, 'superiority', target, ids, HUMAN)).toEqual({ ticket: null, why: 'No enemy fighter is in reach to meet yours, so there is no battle to fly: the staff flies it.' });
+  });
+
+  it('a sky nobody was shot down in is the raider\'s where his fighters sweep it (the air battle tester, 26 December 2026)', () => {
+    // (Nanyang, March 1942: 408 Japanese fighters over 3 Chinese ones that kept clear, "Close defeat" beside a card of 96%.)
+    expect([sweptSky(408, 3), sweptSky(110, 0), sweptSky(6, 3), sweptSky(5, 3), sweptSky(0, 0)]).toEqual([true, true, true, false, false]);
+    const { target, ids } = raid1942('superiority'), g = copy(), tk = airTicket(g, 'superiority', target, ids, HUMAN).ticket!;
+    const tie = (def: number) => {
+      const s = airBattle(tk), first = s.units.find((u) => u.side === 'def')!, att = s.units.reduce((t, u) => t + (u.side === 'att' ? u.n0 : 0), 0);
+      for (const u of s.units) if (u.side === 'def') u.n = u.n0 = u === first ? Math.round(def * att) : 0;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const field = (s as any).judge(), rep = launchRaid(copy(), 'superiority', target, ids, HUMAN, foughtAir(s.outcome()))!;
+      return [field.won, field.level, rep.won];
+    };
+    expect(tie(0.05)).toEqual([true, 'Close victory', true]);
+    expect(tie(0.9).slice(0, 2)).toEqual([false, 'Close defeat']);
   });
 
   it('five to one against, the raiders do not win the sky by going home after the first groups (the air battle tester, 26 December 2026)', () => {
