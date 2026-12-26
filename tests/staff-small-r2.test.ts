@@ -238,6 +238,17 @@ describe('"divisions short of your goal"', () => {
     load(g);
     expect(short()).toBe(true);
   }, 60_000);
+
+  it('stands in the row of the spent reserve while there are no men for a division (the second night of whole campaigns, 26 December 2026)', () => {
+    start('HUN', 'staff', 'own');
+    expect(todo().map((r) => r.t)).toContain('2 DIVISIONS SHORT OF YOUR GOAL');
+    const g = game();
+    g.nations.HUN.pp = 200; g.nations.HUN.queue = []; g.flags['mp:HUN'] = 0.2;
+    load(g);
+    const rows = todo();
+    expect(rows.some((r) => /SHORT OF YOUR GOAL/.test(r.t))).toBe(false);
+    expect(rows.find((r) => r.t === 'NO MEN LEFT FOR A NEW CORPS')?.tip).toMatch(/ The two divisions your goal still asks for wait for men too\.$/);
+  }, 60_000);
 });
 
 describe('money in hand and no men for a corps, with the staff raising the army', () => {
