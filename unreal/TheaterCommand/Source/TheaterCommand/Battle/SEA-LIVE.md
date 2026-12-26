@@ -21,25 +21,31 @@ what he reads (`SeaAdmiral`), and the screen only draws the desk and passes on k
   ship followed, then of those in hand). Tab the next, Shift+Tab the one before.
 - Right click on an enemy: ENGAGE her. On the sea: steer there. A right drag: form a line along it.
 - H HOLD, R BREAK OFF (those in hand), L ALL BREAK OFF (asks first), G FULL SPEED and back to cruising (a second right click where the
-  order went is full speed too), F MAIN EFFORT (the whole fleet on the enemy picked or under the pointer), K a carrier's STRIKE.
+  order went is full speed too), F MAIN EFFORT (the whole fleet on the enemy picked or under the pointer; ALL FIRE ON where the field says `admiral`), K a carrier's STRIKE.
   (Carriers send their aircraft again by themselves as soon as they are ready; K says at whom.)
 - Torpedoes running at his ships are cried out: at whom, and from which side of her (ahead, behind, her left, her right). Every ship turns away from them by herself: the
   rules have no order for it, so the screen has no button. (So it is while the field does not say `admiral`.)
 - Where the opening's field says `admiral: true` he has two orders more; without it neither the keys nor a word of them are there
   (the cloud test holds the two pages against each other, thing for thing).
   B BROADSIDE: the ships in hand turn side-on to the enemy, so that every gun bears, till they are told otherwise (a carrier is
-  left out; not in the chase). With one ship picked the bar over the tray says how many of her guns can fire: ALL GUNS, MOST GUNS or FEW GUNS,
+  left out; not in the chase). With nobody in hand it is the fleet's: his battleships and cruisers turn. The lighter ships he has told
+  nothing keep company with the heavier ones that lie side-on, on their course, until they have a torpedo run to make (sim.ts company). With one ship picked the bar over the tray says how many of her guns can fire: ALL GUNS, MOST GUNS or FEW GUNS,
   and what to do about it.
   T TURN AWAY: the ships in hand with torpedoes at them turn away at full speed; where none of those in hand has any, every ship
   of his that has. The warning names the ship, offers the key, and says so once she is turning; its line shortens as they
   run. `sea.fish` alone is asked then who is in danger and who is turning (not `combUntil` or `sea:comb`).
   F is then the fire of every battleship and cruiser in reach on one ship, and HOLD keeps their place under way. LOCK ON has no button
   there (J, or a double click on her card), so that the bar is no wider.
-- What the screen advises is what whole battles played against the rules (24 December, some 200 of a kind) have shown to work, and no more. Even fights
-  are won 48 times in 100 with no order at all; 65 to 69 with the battleships and cruisers turned side-on (steered to one side) as the
-  guns come into range. Which ship F names before `admiral` (45 to 47), which one the bombers are sent at (45), and pulling hurt ships back
-  (46) change nothing in the result; a hurt ship pulled back is a little less often lost, so the red line says "R may save a badly hit ship".
+- What the screen advises is what whole battles played against the rules have shown to work, and no more. Even fights are won 50 times in
+  100 with no order at all; with `admiral`, B two minutes before the guns wins 55 to 63 (battleships alone, or with the cruisers; day and
+  night), and 70 to 83 where the destroyers are turned too and make no torpedo run (26 December, 40 of a kind). Until that day B on the big
+  ships alone LOST: their destroyers and cruisers steamed on by themselves into the whole of his line's fire, and the side that turned won
+  0 to 23 in 100. A tester found it; `Tools/sea_admiral` does not play whole battles both ways, tests/sea-orders-r2.test.ts does now.
+  Which ship F names before `admiral` (45 to 47), which one the bombers are sent at (45), and pulling hurt ships back (46) change nothing in
+  the result; a hurt ship pulled back is a little less often lost, so the red line says "R may save a badly hit ship".
   So the card's advice is the turn to one side, where the field does not say `admiral`.
+- Its words: your ships and theirs, never "our" or "we". Their fleet breaking off is said once by its headline and then asked (CHASE THEM, END THE
+  BATTLE); until he has answered nothing else speaks of a chase. What went wrong in the rules is for the log (Action::LastError), never his card.
 - Tips over the tray, one at a time, half a minute at most, never again once he has done the thing. Without `admiral` five, as they were: pick, engage,
   pace, plot, film. With it three, and only as each matters, for the card has said how a ship is picked and told: B in the last
   two minutes before the guns are in range; F when a battleship, cruiser or carrier of the enemy's in reach is under half her hull (the line names
@@ -84,7 +90,7 @@ what he reads (`SeaAdmiral`), and the screen only draws the desk and passes on k
   say the side there. The cloud test holds every page to it.
 - While the opening card stands, the fleets already steam: the picture behind it is up to 45 seconds of their approach, and
   the battle's own clock starts with Space.
-- When the enemy breaks off, the battle holds and asks him: PURSUE (P) goes after them at x2, END THE BATTLE (L) lets them go
+- When the enemy breaks off, the battle holds and asks him: CHASE THEM (P) goes after them at x2, END THE BATTLE (L) lets them go
   with the sea his. It asks once. A battle that plays itself pursues after 3 seconds.
 - C, the film, finds its own ships and cuts by itself; back from it he stands over his own fleet, wherever it has sailed. At the
   end the picture stands over ships too, his own first, and the card comes over them.

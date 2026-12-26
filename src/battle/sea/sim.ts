@@ -1037,11 +1037,12 @@ export class SeaSim implements BattleSim<SeaUnit> {
 
   /** Whether a gun ship keeps with its fleet until the guns meet: at cruising speed, fighting at will or under an
    *  order to attack (a ship the player has sent at a speed of its own, or on a course, goes as told, a destroyer
-   *  piece whose torpedo run has opened goes in: R4, and a piece of the AA ring keeps its place round its carrier: R3). */
+   *  piece whose torpedo run has opened goes in: R4, a piece of the AA ring keeps its place round its carrier: R3, and one
+   *  that keeps company with ships side-on goes their way: company). */
   private keepsStation(e: SeaUnit): boolean {
     if (!live(e) || e.state === 'routing' || e.extra.cls === 'cv' || e.extra.speed !== 'cruise' || this.runs.has(e.id) || this.rings[e.side].has(e.id)) return false;
     const o = this.orders.get(e.id);
-    return !o || o.kind === 'attack';
+    return o ? o.kind === 'attack' : !this.company(e);
   }
 
   /** Whether a side has no gun ship left in the fight: only carriers, or ships breaking off. */
@@ -1126,7 +1127,8 @@ export class SeaSim implements BattleSim<SeaUnit> {
       // action beside a battle line, until the guns meet in a carrier group); with no station, two or more carriers keep
       // their navy's way: on their guide (guideHelm), or each for herself, apart (below).
       const run = u.extra.cls === 'dd' ? this.runCourse(u, o) : null;
-      const post: { want: number; speed: number; hold?: number } | null = run ?? this.ringHelm(u) ?? (this.screen.has(u.id) ? this.station(u, o) : null) ?? this.lineHelm(u) ?? this.carrierHelm(u) ?? this.guideHelm(u);
+      const with_ = run || o.kind !== 'free' ? null : this.company(u), kept = with_ && this.sideOn(u, with_);
+      const post: { want: number; speed: number; hold?: number } | null = run ?? this.ringHelm(u) ?? kept ?? (this.screen.has(u.id) ? this.station(u, o) : null) ?? this.lineHelm(u) ?? this.carrierHelm(u) ?? this.guideHelm(u);
       // Whether she combs a salvo this tick (below), taken here for her speed: a helm that keeps her on a place (her line,
       // her ring, her station, her guide) gives, while she combs, the speed it keeps on that place ('hold'), not the
       // speed it closes on it at, which the comb itself would raise toward flank as it carries her off her place. The comb
@@ -1302,6 +1304,27 @@ export class SeaSim implements BattleSim<SeaUnit> {
       }
     }
     return { want: G.course, speed: G.speed };
+  }
+
+  /**
+   * The side-on order a cruiser or destroyer with none of her own keeps to: that of the nearest heavier ship of her side,
+   * or of the ship that one keeps company with herself. She holds their course and speed until she has a torpedo run to
+   * make. Left to her captain she steamed on for the enemy alone, a mile ahead of the turned ships, and took the fire of
+   * his whole line: between equal fleets the side that turned its battleships and cruisers won no battle in 40, and wins
+   * 22 to 25 of 40 since. Null where the ship she would keep with is not side-on.
+   */
+  private company(u: SeaUnit): SideOn | null {
+    const own = WEIGHT[u.extra.cls as SeaClass];
+    if (!this.admiral || !own || ![...this.orders.values()].some((o) => o.kind === 'broadside')) return null;
+    let best: SeaUnit | null = null, near = Infinity;
+    for (const f of this.units) {
+      if (f.side !== u.side || WEIGHT[f.extra.cls as SeaClass] <= own || !live(f) || f.state === 'routing') continue;
+      const d = dist(u.x, u.y, f.x, f.y);
+      if (d < near) { near = d; best = f; }
+    }
+    if (!best) return null;
+    const o = this.orders.get(best.id) ?? FREE;
+    return o.kind === 'broadside' ? o.with : o.kind === 'free' ? this.company(best) : null;
   }
 
   /**
@@ -3962,3 +3985,5 @@ export function seaWind(seed: number): number { return Math.round(mix((seed ^ 0x
 export function seaWindSpeed(seed: number): number { return Math.round((4 + 7 * mix((seed ^ 0x51ed270b) >>> 0)) * 10) / 10; }
 /** The order of a piece that has none: fight at will. */
 const FREE: SeaOrder = { kind: 'free' };
+/** Which gun ship keeps company with which: the lighter with the heavier (company). A carrier with none. */
+const WEIGHT: Record<SeaClass, number> = { bb: 3, ca: 2, dd: 1, cv: 0 };

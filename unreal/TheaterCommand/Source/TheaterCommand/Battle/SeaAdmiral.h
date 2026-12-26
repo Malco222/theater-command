@@ -76,7 +76,7 @@ namespace SeaAdmiral
 		/** TC.battleEnd's answer: the card stands until CONTINUE. */
 		void Ended(const Json& End);
 		/** The rules failed: the card says so, and CONTINUE still hands back. */
-		void Failed(const std::string& Why);
+		void Failed();
 		/** The battle is over by the last view (its "over"): the scene asks TC.battleEnd and gives the answer to Ended. */
 		bool Over() const;
 		/** From then on, the end's card up or not yet. */

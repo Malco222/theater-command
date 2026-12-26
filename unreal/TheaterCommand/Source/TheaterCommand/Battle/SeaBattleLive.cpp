@@ -502,8 +502,9 @@ void ASeaBattle::DriveLive(double BattleT)
 
 void ASeaBattle::CloseLive()
 {
-	UE_LOG(LogTheater, Display, TEXT("Sea battle (live): closed after %.0f s, %d views, %d orders (%d refused), %d calls failed%s."), LivePart->RealFor, LivePart->Action.Views, LivePart->Action.OrdersSent,
-		LivePart->Action.OrdersRefused, LivePart->Action.Failures, LivePart->Action.Answer().empty() ? TEXT("; no result") : TEXT(""));
+	UE_LOG(LogTheater, Display, TEXT("Sea battle (live): closed after %.0f s, %d views, %d orders (%d refused), %d calls failed%s%s."), LivePart->RealFor, LivePart->Action.Views, LivePart->Action.OrdersSent,
+		LivePart->Action.OrdersRefused, LivePart->Action.Failures, LivePart->Action.Answer().empty() ? TEXT("; no result") : TEXT(""),
+		LivePart->Action.LastError.empty() ? TEXT("") : *(TEXT("; the last trouble: ") + SeaLiveParts::Broad(LivePart->Action.LastError)));
 	if (LivePart->Drive.On())
 	{
 		Quit(TEXT("the live battle's drive closed it")); // (its own "quit" would go down with the scene, and the campaign stand open behind it)

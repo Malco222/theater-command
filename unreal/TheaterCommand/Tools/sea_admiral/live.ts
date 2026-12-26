@@ -9,12 +9,11 @@ import { writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { diceChance } from '../../../../src/battle/core/parity';
 import { DT, type Side } from '../../../../src/battle/core/types';
-import { nightField } from '../../../../src/battle/sea/desk';
+import { nightField, seaAfter } from '../../../../src/battle/sea/desk';
 import { SEA } from '../../../../src/battle/sea/numbers';
 import { PRACTICE, practiceTicket, type Practice } from '../../../../src/battle/sea/practice';
-import { SeaSim, type SeaLosses } from '../../../../src/battle/sea/sim';
-import type { SeaClass, SeaShips, SeaTicket, SeaUnit } from '../../../../src/battle/sea/types';
-import { andList, kindsOf, repairLines } from '../../../../src/battle/sea/words';
+import { SeaSim } from '../../../../src/battle/sea/sim';
+import type { SeaClass, SeaTicket, SeaUnit } from '../../../../src/battle/sea/types';
 import { live, shownName } from '../../../../src/battle/ui/sea-draw';
 
 const ADJ: Record<string, string> = { UK: 'British', GER: 'German', ITA: 'Italian', JAP: 'Japanese', USA: 'American' };
@@ -97,25 +96,10 @@ export function opened(sim: SeaSim, t: SeaTicket, me: Side): Record<string, unkn
   };
 }
 
+/** TC.battleEnd's answer for a practice action: the after card's words are the game's own (desk.ts). */
 export function ended(sim: SeaSim, t: SeaTicket, me: Side): Record<string, unknown> {
-  const r = sim.over!, x = r.extra as unknown as SeaLosses, won = r.winner === me, them = other(me);
-  const sum = (s: Side, what: 'sunk' | 'burnt' | 'hurt'): SeaShips => {
-    const n: SeaShips = { bb: 0, cv: 0, ca: 0, dd: 0 };
-    for (const f of t.place.fleets) if (f.side === s) for (const c of ['bb', 'cv', 'ca', 'dd'] as SeaClass[]) n[c] += x[what][f.id]?.[c] ?? 0;
-    return n;
-  };
-  const c0 = diceChance(t.reckoning.odds, t.reckoning.dice, t.reckoning.even), c = me === 'att' ? c0 : 1 - c0;
-  const lost = (s: Side): string => andList(kindsOf(sum(s, 'sunk'))) || 'none';
-  const expected = won ? (c < 0.5 ? `You did better than the staff expected: they gave you about ${Math.round(c * 100)}% to win it.` : `As the staff expected: they gave you about ${Math.round(c * 100)}% to win it.`)
-    : c >= 0.5 ? `You did worse than the staff expected: they gave you about ${Math.round(c * 100)}% to win it.` : `As the staff feared: they gave you about ${Math.round(c * 100)}% to win it.`;
-  return {
-    R: r.R, level: r.level, lines: r.lines,
-    after: {
-      won, level: me === 'att' ? r.level : r.level.replace('victory', 'X').replace('defeat', 'victory').replace('X', 'defeat'), title: t.title, kicker: 'Practice action',
-      lines: [r.lines[0], `You lost ${lost(me)} and the enemy ${lost(them)}.`, ...repairLines({ att: sum('att', x.toDice ? 'burnt' : 'hurt'), def: sum('def', x.toDice ? 'burnt' : 'hurt') }, me, t[them].adj)],
-      mine: sum(me, 'sunk'), theirs: sum(them, 'sunk'), expected,
-    },
-  };
+  const r = sim.over!;
+  return { R: r.R, level: r.level, lines: r.lines, after: seaAfter(t, r, me, { kicker: 'Practice action' }) };
 }
 
 const [, , mode, which, seed, side, step, file] = process.argv;

@@ -268,7 +268,7 @@ int main(int Argc, char** Argv)
 		Check("the plan's section 3: 82 switches of the release 2 sea (step 6 adds -TheaterSeaIce=, step 11 -TheaterSeaStars= and -TheaterSeaNightFight=, the ship detail plan's round 1 the ships' three and the reel's two, the shore guns plan its nine, the sea free eye its three, the dramatic splashes their two, the dramatic moments' sea part three, the finer ships their two and their worn steel's one and its scars' one and their plating's one, the owner's tracers, flags and fire of 23 December three, the big guns' blast its one, the filmed columns of water their one and what they fling out its one, the ships struck their one, a magazine that goes up its one and how they take it two, their light guns their two, their living crews their one, the real water its one, the flat sea's torn foam its one, the oil its one, the sea against the hulls its one, the battle filmed grand its one, its men on deck filmed close their one)", Count == 82, std::to_string(Count));
 		std::set<std::string> Names;
 		bool bNamed = true, bFilled = true, bOnAt = true;
-		const std::set<std::string> OnAts = { "1", "2", "3", "tier", "own", "with Swell", "with Day", "with Shore", "with FreeEye", "with FineShips", "with Fire", "with SplashFilm", "with Struck", "with Guns", "with DeckCrew", "review", "extra", "none" };
+		const std::set<std::string> OnAts = { "1", "2", "3", "tier", "own", "with Swell", "with Day", "with Shore", "with FreeEye", "with FineShips", "with Fire", "with SplashFilm", "with Struck", "with Guns", "with GunsTurn", "with DeckCrew", "review", "extra", "none" };
 		for (const Switch& One : All)
 		{
 			const std::string Name = One.Name;
@@ -505,14 +505,14 @@ int main(int Argc, char** Argv)
 		Some[1].Value = "1";
 		const std::string Later = LineOf(Mine, 4, 1, Some);
 		Check("built switches said with their value in force, asked or today's, and a flag's off",
-			Later == "Sea look: tier 1; 53 of the release 2 sea's 82 switches built, in force: -TheaterSeaA=7 (asked), -TheaterSeaB off, -TheaterSeaD=none; "
+			Later == "Sea look: tier 1; 3 of the release 2 sea's 4 switches built, in force: -TheaterSeaA=7 (asked), -TheaterSeaB off, -TheaterSeaD=none; "
 					 "asked for but not built yet, so nothing changes: -TheaterSeaC=1.", Later);
 		Lines << "look\t1|-TheaterSeaC=1|-TheaterSeaA=7 (asked), -TheaterSeaB off, -TheaterSeaD=none\t" << Later << '\n';
 		Said.push_back(Later);
 		std::vector<Asked> Flag(1);
 		Flag[0].Index = 1;
 		const std::string Flagged = LineOf(Mine, 4, 3, Flag);
-		Check("a built flag asked for: said asked", Has(Flagged, "Sea look: tier 3; 53 of the release 2 sea's 82 switches built, in force: -TheaterSeaA=5, -TheaterSeaB (asked), -TheaterSeaD=none.") && !Has(Flagged, "not built"), Flagged);
+		Check("a built flag asked for: said asked", Has(Flagged, "Sea look: tier 3; 3 of the release 2 sea's 4 switches built, in force: -TheaterSeaA=5, -TheaterSeaB (asked), -TheaterSeaD=none.") && !Has(Flagged, "not built"), Flagged);
 		Lines << "look\t3||-TheaterSeaA=5, -TheaterSeaB (asked), -TheaterSeaD=none\t" << Flagged << '\n';
 		Said.push_back(Flagged);
 		Check("a value spelled as on the command line, a flag's after a space",
@@ -541,7 +541,7 @@ int main(int Argc, char** Argv)
 		Look Stepped = Opened;
 		Stepped.Tier = 2;
 		Check("the line said from the look as applied (a tier stepped down, say), not from the command line again",
-			LineOf(Mine, 4, Stepped.Tier, Stepped.Given) == "Sea look: tier 2; 53 of the release 2 sea's 82 switches built, in force: -TheaterSeaA=7 (asked), -TheaterSeaB (asked), -TheaterSeaD=dusk (asked).",
+			LineOf(Mine, 4, Stepped.Tier, Stepped.Given) == "Sea look: tier 2; 3 of the release 2 sea's 4 switches built, in force: -TheaterSeaA=7 (asked), -TheaterSeaB (asked), -TheaterSeaD=dusk (asked).",
 			LineOf(Mine, 4, Stepped.Tier, Stepped.Given));
 		const Look Bare = Read([](const Switch&, std::string&) { return false; });
 		Check("nothing asked: the release 2 sea's line as release 1.5's sea, as made", Line(Bare) == Plain && Bare.Tier == 0, Line(Bare));

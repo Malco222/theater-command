@@ -316,6 +316,8 @@ namespace SeaAdmiral
 		double AskedAt = -99.0;
 		/** When he is asked whether to pursue (Now; below 0: not). */
 		double ChaseAt = -1.0;
+		/** Their fleet has broken off, and whether to go after it is still for him to say. */
+		bool AsksOfChase() const { return Asking == Question::Chase || ChaseAt >= 0.0; }
 		std::string AskOrder;
 		std::vector<int> AskUnits;
 		View Eye = View::Fleet;
@@ -343,7 +345,7 @@ namespace SeaAdmiral
 		// ---- the end ------------------------------------------------------------------------------------------------------
 		bool bEnded = false, bFailed = false, bClosed = false;
 		double EndedAt = -99.0;
-		std::string EndTitle, EndLevel, EndKicker, EndExpected, EndFault;
+		std::string EndTitle, EndLevel, EndKicker, EndExpected;
 		bool bWon = false, bLosses = false;
 		std::vector<std::string> EndLines;
 		int Lost[2][4] = { { 0, 0, 0, 0 }, { 0, 0, 0, 0 } };
@@ -432,6 +434,8 @@ namespace SeaAdmiral
 		void MarkFoe(int Id);
 		void LookAt(double X, double Y);
 		std::vector<int> Trayed() const;
+		/** The ships that fight side-on: his battleships and cruisers that answer, or his destroyers where he has neither. */
+		std::vector<int> BattleLine() const;
 		bool Crowded() const;
 		/** All of a kind in hand, and their own cards out: a click on the kind's card, or its number. Again: the cards go in. */
 		void TakeKind(int K, bool bAdd);
@@ -445,7 +449,8 @@ namespace SeaAdmiral
 		void MakeWay(const std::vector<int>& Units, int To);
 		void ToggleFull();
 		void HoldThem(Deed What);
-		/** B: those in hand turn side-on to the enemy, so that every gun bears. T: those with torpedoes at them turn away. */
+		/** B: those in hand, or with nobody in hand his battle line, turn side-on to the enemy, so that every gun bears.
+		 *  T: those with torpedoes at them turn away. */
 		void SideOn();
 		void Dodge();
 		/** By night. Z: his whole fleet holds its fire, or opens it. X: star shell over the nearest enemy. */
