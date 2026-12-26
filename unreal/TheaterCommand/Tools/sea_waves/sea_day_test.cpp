@@ -536,6 +536,16 @@ namespace
 		Check("pins: NightSight's 4 km with no vis is Show::Hunt's lookout", CountOf(ShowText, "const double Sees = F.Seeing > 0.0 ? F.Seeing : 4000.0;") == 1 &&
 			CountOf(ShowText, "if (Flat(O.P - Boat.P) <= Sees)") == 1, "SeaShow.cpp");
 		const std::string Sea = ReadAll(Src + "/Battle/SeaBattle.cpp");
+		// (the sea's light on a ship's shadow side: only over a grand battle by day, the room's own sky given back after it)
+		{
+			const Rgb Sky{ 0.57, 0.62, 0.71 }, High = OffTheSea(Sky, SeaBelow, 1.0), Low = OffTheSea(Sky, SeaBelow, 1.6), None = OffTheSea(Sky, 0.0, 1.0);
+			Check("pins: the sea lights a ship from below with SeaBelow of the horizon's light, whatever the sky's lamp is raised by under a low sun",
+				High.G == Sky.G * SeaBelow && std::fabs(Low.G * 1.6 - High.G) < 1e-12 && High.R < High.G && High.G < High.B && None.R == 0.0 && None.B == 0.0,
+				std::to_string(High.R) + "/" + std::to_string(High.G) + "/" + std::to_string(High.B));
+			Check("pins: that light is laid once, by day and in a grand battle alone, and taken back with the room",
+				CountOf(Sea, "if (GrandBody && !bFilmNight && Below > 0.0)") == 1 && CountOf(Sea, "Sky->SetLowerHemisphereColor(") == 1 && CountOf(Sea, "Sky->bLowerHemisphereIsBlack = Kept.bLowerBlack;") == 1 &&
+				CountOf(Sea, "Sky->LowerHemisphereColor = Kept.Lower;") == 1 && CountOf(Sea, "Sky->RecaptureSky();") == 2, "SeaBattle.cpp");
+		}
 		const std::regex TickLine("Effects->Tick\\([^\\n]*\\);");
 		std::string Ticks;
 		int TickN = 0, Shaded = 0;

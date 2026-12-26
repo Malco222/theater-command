@@ -405,6 +405,10 @@ hours as before. By the battle's seed, latitude and month, never by its year. `-
 degrees (12 without this row), and under 12 the sun's lamp is up to 1.35 times as strong, about half of what the engine's air
 takes from it. The sky's own light on the ships is up to 1.6 times as strong under a sun of 10 degrees and less (`FillOf`; 1
 from 24 degrees up): without it ships against the light were black cut-outs, and with 2 the foam and the sea went pale.
+What lifts a shadow side under any sun is the sea's own light (`SeaDay::OffTheSea`, 26 December): the sky's lamp was the campaign
+map's, whose lower half is a dark ground, so a cruiser with the sun behind her stood at 20 of 255 on the Mac. Its lower half is now the
+bright sea, 1.1 of the horizon's light (`-TheaterSeaBelow=`; 0 as before). It reaches walls and undersides and nothing that faces
+up, so the sea and its foam keep their dark. By day only; laid and taken back in `TakeTheRoom` and `GiveBackTheRoom`.
 The film sky (row `seaclouds`), where it is on, picks its low sky by itself.
 
 ## Tests, without the engine

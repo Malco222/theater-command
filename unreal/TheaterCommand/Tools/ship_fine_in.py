@@ -18,7 +18,7 @@ A .shp is the four letters "SHP1", the length of what follows once unpacked (uin
   points x int8 for the facing's x, then y, then z, in 127ths, each less the one before it (wrapping);
   points x uint8 for paint, wear, soot, salt, shade (255ths), group;
   triangles x 3 corners, each as a varint of (highest corner seen yet, plus one, less this corner).
-Her paint is cut clean along her waterline on the way in (ship_paint_lines.py, which also does it to ships already here).
+Her paint is cut clean along her waterline and her boat bays are shut on the way in (ship_paint_lines.py, which also does it to ships already here).
 Groups: 0 her hull; for turret K (her turrets in the .json's order) 1 + 2K its house and all that rides on it, and
 2 + 2K its guns, which rise and run back together.
 """
@@ -141,6 +141,7 @@ def pack(mesh, group_of_part, lines=None):
     corners = corners[order]
     if lines is not None:
         corners = ship_paint_lines.cut(corners, lines, least, size)[0]
+        ship_paint_lines.shut(corners, lines["names"], least, size)
     data, m, tall = seal(corners, least, size)
     return data, m, tall, int(flat.sum()), int(torn.sum()), n
 
