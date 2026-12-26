@@ -1945,7 +1945,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     const out: Story[] = [], powers = majorsOf(g), names = (ids: string[]): string => listOf(ids.map((x) => theName(g.nations[x])));
     /** The great powers at war with him as he reads the card, but `not` one the sentence before has told. */
     const against = (not?: string): string[] => powers.filter((x) => x !== not && !mine(x) && !!g.nations[x]?.alive && foe(x));
-    const still = (not?: string): string => { const xs = against(not); return !xs.length ? 'No great power is at war with you now.' : xs.length === 1 ? `${cap(theName(g.nations[xs[0]]))} is the one great power still at war with you.` : `Still at war with you: ${names(xs)}.`; };
+    const still = (not?: string): string => { const xs = against(not); return !xs.length ? (N.atWar.length ? 'No great power is at war with you now.' : 'You are at war with nobody.') : xs.length === 1 ? `${cap(theName(g.nations[xs[0]]))} is the one great power still at war with you.` : `Still at war with you: ${names(xs)}.`; };
     const lead = (b: (typeof banded)[number] | null, men: number, x: Partial<CardRow>, goal?: Ranked): void => {
       const row: CardRow = { ...blank(), cls: 2, ours: me, ...(b ? { week: b.band.week, head: b.band.head, line: `${b.band.head}.`, ...(b.band.month ? { month: b.band.month } : {}), ...(b.band.region !== undefined ? { region: b.band.region } : {}) } : {}), ...x };
       out.push({ men, row, ...(b ? { band: b } : {}), ...(goal ? { goal } : {}) });
@@ -1972,7 +1972,9 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
         if (!by) continue;
         const M = g.nations[by], them = theName(M);
         const near = g.regions.filter((r) => r.ctrl === me && r.nb.some((n) => g.regions[n]?.ctrl === by)).sort((p, q) => q.vp - p.vp || p.id - q.id), rest = against(by);
-        const border = near.length ? `Its ground borders ${near.length === 1 ? theIn(near[0].name) : `${count(near.length).toLowerCase()} of your provinces: ${near.length > 4 ? `${near.slice(0, 3).map((r) => theIn(r.name)).join(', ')} and ${near.length - 3} more` : listOf(near.map((r) => theIn(r.name)))}`}.` : 'Its ground borders none of yours: it can come at you only by sea, by air or across another country.';
+        // ("Britain and France stand by Greece. Its ground borders 23 of your provinces": whose? The name, where the headline has more countries than one beside his.)
+        const its = namedIn(b.band.head).filter((x) => x !== me && x !== by).length ? `The ground of ${them}` : 'Its ground';
+        const border = near.length ? `${its} borders ${near.length === 1 ? theIn(near[0].name) : `${count(near.length).toLowerCase()} of your provinces: ${near.length > 4 ? `${near.slice(0, 3).map((r) => theIn(r.name)).join(', ')} and ${near.length - 3} more` : listOf(near.map((r) => theIn(r.name)))}`}.` : `${its} borders none of yours: it can come at you only by sea, by air or across another country.`;
         if (on) {
           lead(b, STORY_MEN.great, { tag: 'WAR', tone: 'bad', place: M.name, theirs: by, kind: 'DECLARATION OF WAR', picture: 'troops', join: { word: 'against', name: them },
             follows: `${border}${rest.length ? ` You are at war with ${names(rest)} too.` : ''}`,

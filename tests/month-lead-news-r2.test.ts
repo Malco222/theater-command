@@ -77,6 +77,15 @@ describe('a great power\'s declaration of war', () => {
     expect(d.follows).toContain(beside.name);
     expect(d.facts[0]).toEqual({ n: '1', label: 'province of yours on its border' });
   });
+  // (The same: "Britain and France stand by Greece. Its ground borders 23 of your provinces.")
+  it('names whose ground it is where the headline has two countries', () => {
+    const g = game(), mark = monthMark(g, ME);
+    for (const x of ['UK', 'FRA']) { g.nations[ME].atWar = g.nations[ME].atWar.filter((y) => y !== x); g.nations[x].atWar = g.nations[x].atWar.filter((y) => y !== ME); }
+    declareWar(g, ME, 'GRE'); // (Britain and France keep their guarantee)
+    const lead = card(g, mark).lead!;
+    expect(lead.head).toBe('Britain and France stand by Greece');
+    expect(lead.follows).toMatch(/^The ground of (France|the United Kingdom) borders /);
+  });
   it('on an ally of his leads over a raid too, and stands under a city lost in a fight', () => {
     const g = game(), mark = monthMark(g, ME);
     g.nations.HUN.align = 'axis';
@@ -117,6 +126,15 @@ describe('a country that gives in', () => {
     expect(c.lead!.follows).toMatch(/^(No great power is at war with you now\.|Still at war with you: .+\.|.+ is the one great power still at war with you\.)/);
     if (corps) expect(c.lead!.follows).toMatch(/ of yours stands? on its ground, free for another front\.$/);
     expect(said(c, /^Poland capitulates/)).toBe(1);
+  });
+  // (The newcomer's playtest of 26 December 2026, night round: Italy, at peace with everyone since the war began, read
+  // "The Netherlands capitulates to Germany. No great power is at war with you now.")
+  it('says so in plain words where he is at war with nobody himself', () => {
+    const g = game(), mark = monthMark(g, ME), me = g.nations[ME];
+    g.nations.ITA.align = 'axis';
+    for (const x of [...me.atWar]) if (x !== 'POL') { me.atWar = me.atWar.filter((y) => y !== x); g.nations[x].atWar = g.nations[x].atWar.filter((y) => y !== ME); }
+    capitulate(g, 'POL', 'ITA');
+    expect(card(g, mark).lead!.follows).toMatch(/^You are at war with nobody\./);
   });
   it('an ally: the same place, in red, and the great powers still beside him', () => {
     const g = game(), mark = monthMark(g, ME);
