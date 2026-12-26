@@ -598,7 +598,7 @@ namespace AirDesk
 		else if (Level.find("defeat") != std::string::npos) Settled = Other;
 	}
 
-	Card Desk::CardOf(const AirFeed::After& After) const
+	Card Desk::CardOf(const AirFeed::After& After, const AirFeed::Frame* Opening) const
 	{
 		Card C;
 		const bool bSky = Sky.PlaceKind == "sky" || Sky.PlaceKind == "superiority";
@@ -622,6 +622,25 @@ namespace AirDesk
 				Line = ColumnWords(Line);
 			}
 		}
+		// (a big raid's lists of squadrons cut short: AirHudWords::ShortLists)
+		std::vector<std::string> Names;
+		auto Know = [&](const std::string& Name)
+		{
+			// (the enemy's are called with their country's word, "German III./JG 2"; the card's lines leave it out)
+			Names.push_back(Name);
+			for (const std::string& Adj : { Sky.AttAdj, Sky.DefAdj })
+			{
+				if (!Adj.empty() && Name.rfind(Adj + " ", 0) == 0) Names.push_back(Name.substr(Adj.size() + 1));
+			}
+		};
+		for (const auto& Pair : Called) Know(Pair.second);
+		for (const auto& Pair : LabelsNow) Know(Pair.second.Name);
+		if (Opening)
+		{
+			for (const auto& Pair : Opening->Head.Called) Know(Pair.second);
+			for (const AirShow::Group& G : Opening->Groups) Know(G.Name);
+		}
+		for (std::string& Line : C.Lines) Line = AirHudWords::ShortLists(Line, Names);
 		for (int Pass = 0; Pass < 2; ++Pass)
 		{
 			for (const AirFeed::AfterRow& R : After.Groups)
@@ -633,6 +652,7 @@ namespace AirDesk
 				Row.Words = R.Words;
 				Row.bMine = bMine;
 				Row.bFighter = R.Kind != "bmr";
+				Row.Lost = R.Lost;
 				C.Rows.push_back(Row);
 				Card::Count& Of = (Row.bFighter ? C.Fighters : C.Bombers)[Pass];
 				Of.Flew += R.Flew;

@@ -35,6 +35,13 @@ namespace FleetWake
 		double Made = 1.0;  // how much wake she made there, 0 to 1
 		double Speed = 0.0; // metres a second
 	};
+	/** The sea at one side of a ship (Battle/HullSea works it out, with the row "hullsea"), at places evenly spaced from where her
+	 * stem meets the water to her stern: how much higher it stands there than the sea round about (metres), and its foam. */
+	inline constexpr int SidePlaces = 33;
+	struct SideWash
+	{
+		float Up[SidePlaces] = {}, Fresh[SidePlaces] = {}, Old[SidePlaces] = {};
+	};
 	struct Ship
 	{
 		int Key = 0;
@@ -44,11 +51,19 @@ namespace FleetWake
 		double Rake = -1.0;              // how far behind the tip of her deck her stem meets the water (metres; below 0 not told: StemAft)
 		bool bUnderWay = true;           // (false: only her old wake is drawn)
 		std::vector<Step> Path;          // oldest first
+		std::vector<SideWash> Wash;      // none, or her port side's and her starboard's
 	};
 	/** A ship's Rake, or where it is not told most warships' (a thirtieth of her length: 5.6 m on the 215 m battleship, 4.4 m on the
 	 * 114 m destroyer; Japanese cruisers have half as much again, merchantmen a third of it). Her bow overhangs the water by so
 	 * much, and foam that begins under the tip of her deck lies ahead of her. */
 	double StemAft(const Ship& Of);
+	/** How far aft of that place her stern is. */
+	double SternAft(const Ship& Of);
+	/** How far out from her side what the sea does against it fades (metres): how high it stands, by its square. */
+	double WashOut(double Beam);
+	/** How high her own wave stands X metres aft of her stem, seen from beside her: at her side, or on its crest a little way out
+	 * where that is higher (metres). Of's Made and Speed are enough, with her size. */
+	double SideRise(const Ship& Of, double X);
 	/** A torpedo's track: from its (unseen) torpedo back. */
 	struct Track
 	{
@@ -222,6 +237,7 @@ namespace FleetWake
 		std::vector<uint16_t> ShapeHalves;
 
 		void LayShip(const Ship& Of, double Now, Strip& Into, const Parting* Shared);
+		void LayWash(const Ship& Of, Strip& Into);
 		void LayTrack(const Track& Of, Strip& Into);
 		void LayPatch(const Patch& Of, Strip& Into);
 		void LayScar(const Scar& Of, double Now, Strip& Into);

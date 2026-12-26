@@ -590,7 +590,7 @@ namespace
 		Check(Mix["distance"]["voices"]["silent"].Num() == Was["distance"]["voices"]["silent"].Num() && Mix["variety"]["pitchPercent"]["mg"].Num() == Was["variety"]["pitchPercent"]["mg"].Num(), "the field's own stay");
 		ShipAlarm::Watch Watch;
 		Watch.Read(Mix["shipAlarm"], false);
-		Check(Watch.bOn && Watch.Names().size() >= 18, "the file has its navies: " + std::to_string(Watch.Names().size()) + " takes");
+		Check(Watch.bOn && Watch.Names().size() >= 6, "the file has its alarms: " + std::to_string(Watch.Names().size()) + " takes");
 		int Missing = 0;
 		for (const std::string& Name : Watch.Names())
 			if (!std::ifstream(Root + "/Sounds/Real/" + Name + ".wav").good())
@@ -600,12 +600,37 @@ namespace
 			}
 		std::printf("%d of its %d takes are not in Sounds/Real%s\n", Missing, static_cast<int>(Watch.Names().size()), Missing && !bTakes ? " (--takes lists them)" : "");
 	}
+
+	/** What the player dropped on the listening page (26 December) is not heard, and what he kept is. */
+	void Marks()
+	{
+		Fight F;
+		F.Add(1, "USA", "ca", 100.0);
+		F.Add(2, "UK", "dd", 150.0);
+		F.Run(20.0);
+		Check(F.Began.empty(), "no gong and no shouts as a battle opens");
+		F.Watch.Struck(1, true, F.Now);
+		F.Watch.Found(2, F.Now);
+		F.Run(60.0);
+		Check(F.Began.empty() && F.Hushed.empty() && !F.Watch.Busy(), "no siren after a heavy hit, no sonar");
+		for (const std::string& Name : F.Watch.Names())
+			Check(Name.find("ship_alarm") == std::string::npos && Name != "alert_submarine" && Name.rfind("order_", 0) != 0 && Name.rfind("crew_", 0) != 0, "not even loaded: " + Name);
+		for (const char* Kept : { "torpedo", "fire", "abandon", "hull", "planes" }) Check(F.Watch.Has(Kept), std::string("he kept: ") + Kept);
+		F.Ships[0].Torpedo = 20.0;
+		F.Run(62.0);
+		Check(F.Alarms().size() == 1 && F.Alarms()[0].What.Take == "alert_torpedo", "a torpedo's klaxon rings");
+	}
 }
 
 int main(int Many, char** Words)
 {
 	if (Many < 2) return 2;
 	Files(Words[1], Many > 2 && !std::strcmp(Words[2], "--takes"));
+	Marks();
+	LandJson::Json Whole;
+	std::string Error;
+	Check(LandJson::Parse(File(std::string(Words[1]) + "/Tools/ship_alarm/all-on.json"), Whole, Error), "the test's stand-in reads: " + Error);
+	DeepSound::Lay(Mix, Whole);
 	Opening();
 	Hits();
 	Dangers();

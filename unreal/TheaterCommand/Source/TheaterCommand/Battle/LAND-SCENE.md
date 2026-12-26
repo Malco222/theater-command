@@ -527,11 +527,19 @@ Where a block stands dug in, the ground is dug. Before, that was a brown patch w
 
 - `LandTrench::Works` plans them when the field is laid (`LandField::Ground::Begin`): along each stretch of field works a
   zigzag fire trench, crawl trenches back to a second line, rifle pits, and machine gun posts out before the line, clear of
-  hedges, lanes, houses, trees and water. None in the desert or on Mediterranean rock (stone sangars there, as before), in
-  a city, or in a battle played from a recording (`bNoTrenches`: its men know none).
+  hedges, lanes, houses, trees and water. None in a city, or in a battle played from a recording (`bNoTrenches`: its men
+  know none). In the desert and on Mediterranean rock too since 25 December 2026, with the stone sangars about them: until
+  then their lines lay on bare ground, and every man of them stood upright in the open to shoot.
+- A stretch is as deep as most of its columns of works squares. Where one column alone ran on into other works behind (Italy,
+  Ceprano), the whole line was dug 60 m behind its men.
+- Men on field works for whom there is no place (`Drill.bare`: more men than places, works taken from their owners) lie down
+  or kneel to shoot (`DR.life.bare`, part of `life`).
 - `Rise(X, Y)` is the one height for all: the bank up to 0.3 m over the ground, the floor 1.05 m under it. The tiles' near
   meshes are cut open there and given walls and floor, so nothing more is drawn a frame; the far meshes keep a brown strip.
   `LandCrater::Field::Trench` gives it to the men's feet, the wires and the tracks; a shell in a trench digs no bowl.
+- A line has 600 to 900 sandbags of 136 triangles, and a tile's `Built` is drawn at any distance. A tile with bags has a
+  `BuiltFar` (from `Tile::BuiltFrom`, 300 m) in which each is a block of 12 (`BagPlain`), so a line's timber and bags cost 30
+  triangles a metre there, 110 near by. (Found and measured by the thread that looks for waste.)
 - Every machine gun post, and the fire trench every 15 to 24 m, has an opening through the bank for a gun (`Nests`), with
   sandbags on either side; the ground there is 1.07 m over the floor (`GunRest`).
 - `Slots()` are the places where a man can stand. `TrenchesForTheRules` hands them to the rules' drill (`TC.landHedges`,
@@ -1391,7 +1399,7 @@ same tufts of grass as on a meadow. Without `fieldrows` there was only a green f
   from 34 m on the leaves' green closing over it, so that the field keeps its colour where the plants end. From high up
   the rows stay open.
 - Which fields: the bocage's roots, June to October; the farmland's (`LandFarm::IsBeet`, June to September), in strips too (`BeetAt`).
-  Never under snow. A city forwards both to its country.
+  Never under snow. A city forwards both to its country, and has its gardens in the same rows (`outskirts`, below).
 - With it came `Lies::Mown` (6), part of `fieldrows`: a meadow cut some weeks ago shows a breath of its swaths, not the
   stripes of fresh stubble.
 - Off, tiles, ring and instances are the same to the bit (Normandy, Prokhorovka, Vinnitsa).
@@ -2977,11 +2985,20 @@ the climate's look exactly as it did, byte for byte.
   `Afield` says whose a place is, `Gap` how many metres it lies from the last street. What the country plants goes through
   `RoundIt`, a host that lets nothing stand in the city, builds no farm, and puts the country's models into the kit slots
   after the city's own 51 (`LandKit`; its houses are left out). Its clutter fills Clut0 to Clut5, the city's own Clut6 to
-  Clut12.
+  Clut14.
   - *The gardens.* Within 260 m of the houses four parcels in five are the townsfolk's plots (crop 63): 10 to 14 m wide,
     26 to 36 m long, two or three beds each (dug over, potatoes, cabbages, roots, corn, or let go to grass, by the month),
     trodden paths between, board fences with boards gone for firewood (`GardenFence`), a hut in one plot of seven
     (`GardenHut`), fruit trees. A vehicle takes fence and hut down as any fence. Under snow the beds' leaves are gone.
+  - *What grows in them.* Watched from the ground at Kharkov the beds were strewn with one plant of eleven stiff blades, which
+    read as plastic spikes. With `beetrows`, June to October, a bed's potatoes, cabbages and roots stand in rows, a metre of
+    row a piece, on the very rows the ground's picture draws (`Region::RowOf` says what a metre is there, `IsGarden` that the
+    rows run a plot's length; `Impl::BeetPieces` lays them all as beet). A potato plant is eight cards of the leaves' picture
+    (T_LandLeaves' oval leaves, on `M_LandLeaves`: any clutter's `Cards` are drawn so) over four low leaves of its own: as
+    solid leaves alone it read as folded paper. A cabbage is six outer leaves folded at their ribs round a closed head, and
+    stands still in the wind (`Paint` 0). The paths between the beds have no rows (`Lies::None`), or they were striped from above.
+    Nearly all ground round a city is the rules' open ground: gardens, and the country's strips of beet, stand on it too. Before,
+    the strips' rows were drawn there and no beet stood on them.
   - *The high road* (`Host::HighRoad`: a lane that reaches the first houses and has 150 m or more outside them) runs straight
     and between its trees, a quarter of them felled.
   - *The hills* rise from the last street, one in eleven at most: a town that reaches the field's end has its streets run on

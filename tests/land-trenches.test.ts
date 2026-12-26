@@ -13,7 +13,7 @@ const ROWS = {
   spg: true, td: true, cars: true, aa: true, light: true, tankmind: true, life: true, exits: true, sight: true, crossing: true, ownpace: true,
 };
 
-interface InMan { n: number; role: string; pose: string; x: number; y: number; fell?: number; job?: unknown; dig?: number; pr?: unknown }
+interface InMan { n: number; role: string; pose: string; cover: string; x: number; y: number; fell?: number; job?: unknown; dig?: number; pr?: unknown }
 interface InSquad { u: { id: number; x: number; y: number; w: number; d: number; face: number; dug: boolean; kind: string; home: [number, number] }; men: InMan[]; phase: string; dig?: { n: number; hot: boolean } }
 interface InDrill { digs: Digs<InMan> | null; squads: Map<number, InSquad>; view(): { id: number; men: { r: string; p: string; c: string; x: number; y: number; v: number; d?: number }[] }[]; leadOf(sq: InSquad, m: InMan): InMan | undefined; stands(sq: InSquad, m: InMan): boolean }
 const drillOf = (L: LiveBattle): InDrill => L.drill as unknown as InDrill;
@@ -142,6 +142,26 @@ describe('men dug in stand in their trenches', () => {
     }
     expect(gone, 'one of them went').toBeGreaterThan(0);
     expect(left).toBe(0);
+  }, 60_000);
+});
+
+// (25 December 2026: in the desert, in Italy and in China whole lines stood upright in the open to shoot, like pins in a
+// bowling alley, wherever the field had dug nothing before them)
+describe('men on field works with no trench before them', () => {
+  it('shoot lying or on one knee, never upright, and each man always the same way', () => {
+    const L = livePiece('prokhorovka-1943', 5, ROWS), D = drillOf(L), seen: Record<string, number> = {}, as = new Map<number, Set<string>>();
+    while (!L.sim.over && L.sim.t < 150) {
+      for (let k = 0; k < 10; k++) L.tick(0.1, 1);
+      for (const sq of dugIn(L)) for (const m of sq.men) {
+        if (m.fell !== undefined || m.cover !== 'works' || !['hold', 'fight'].includes(sq.phase)) continue;
+        seen[m.pose] = (seen[m.pose] ?? 0) + 1;
+        if (m.pose === 'fire_kneel' || m.pose === 'fire_prone') as.set(m.n, (as.get(m.n) ?? new Set()).add(m.pose));
+      }
+    }
+    expect(seen.fire_stand ?? 0).toBe(0);
+    expect(seen.fire_kneel).toBeGreaterThan(100);
+    expect(seen.fire_prone).toBeGreaterThan(1.4 * seen.fire_kneel);
+    expect([...as.values()].filter((s) => s.size > 1).length, 'nobody changes from one to the other').toBe(0);
   }, 60_000);
 });
 

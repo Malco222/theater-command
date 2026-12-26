@@ -101,6 +101,7 @@ int main(int Argc, char** Argv)
 			Sinks.push_back(E.Kind == FxKind::Sink);
 		}
 	};
+	S.Show->Columns.Filmed(); // (as the game with the row "seafling")
 	S.Film = [&](double Dt)
 	{
 		const auto Began = std::chrono::steady_clock::now();
