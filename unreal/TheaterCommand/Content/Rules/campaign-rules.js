@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of bcf62146d 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of dda3a304a 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -125707,8 +125707,9 @@
     if (groups.length < 2) return null;
     if (ownFirst) groups.sort((a, b) => Number(b.owner === b.holder) - Number(a.owner === a.holder));
     const name4 = (n) => (g2.nations[n]?.name ?? n).toUpperCase();
+    const by2 = (n) => (g2.nations[n] ? theName(g2.nations[n]) : n).toUpperCase();
     return groups.map((x) => ({
-      heading: `${x.owner === x.holder ? name4(x.owner) : `${name4(x.owner)}, HELD BY ${name4(x.holder)}`}  ·  ${x.list.length} ${word3}${x.list.length === 1 ? "" : "S"}`,
+      heading: `${x.owner === x.holder ? name4(x.owner) : `${name4(x.owner)}, HELD BY ${by2(x.holder)}`}  ·  ${x.list.length} ${word3}${x.list.length === 1 ? "" : "S"}`,
       text: "",
       rows: x.list.map(row3)
     }));
@@ -184707,7 +184708,7 @@ ${[...groups].map(([why, names8]) => `${why}: ${some6(names8)}.`).join("\n")}`, 
     } else if (x.stoodBy) {
       head = { heading: "THE CABINET WANTS A HEAD", text: `You stood by ${x.stoodBy.name}. His next battle settles it${x.stoodBy.left > 0 ? `, within ${months9(x.stoodBy.left)}` : ""}.`, rows: [] };
     }
-    const wings3 = x.wings ? { heading: "HAWKS AND DOVES", text: [`${x.wings.hawks} hawk${x.wings.hawks === 1 ? "" : "s"} and ${x.wings.doves} dove${x.wings.doves === 1 ? "" : "s"} at the table: ${x.wings.word.toLowerCase()}. ${x.wings.text}`, ...x.wings.effects].join("\n"), rows: [] } : null;
+    const wings3 = x.wings && x.wings.hawks + x.wings.doves > 0 ? { heading: "HAWKS AND DOVES", text: [`${x.wings.hawks} hawk${x.wings.hawks === 1 ? "" : "s"} and ${x.wings.doves} dove${x.wings.doves === 1 ? "" : "s"} at the table: ${x.wings.word.toLowerCase()}. ${x.wings.text}`, ...x.wings.effects].join("\n"), rows: [] } : null;
     const filled = v.seats.filter((seat6) => seat6.minister.id !== "caretaker").length, inForce = v.tracks.filter((t) => t.at > 0).length;
     const tabs = [
       { id: "now", label: `BUSINESS${x.head ? "  ·  A QUESTION" : d && d.left <= 2 && !d.waits ? "  ·  DUE" : ""}`, tip: "The directive, a general the cabinet asks about, and your own word to it." },
@@ -184741,10 +184742,10 @@ ${[...groups].map(([why, names8]) => `${why}: ${some6(names8)}.`).join("\n")}`, 
       title: "THE CABINET",
       // (the headline is one short line: the screen cuts a long one off. Trust is shown rounded down, as the cabinet reckons it.)
       headline: `Trust ${Math.floor(v.trust)} of 100  ·  ${v.trustWord}`,
-      note: `${v.form.name}${(v.since ?? 0) > 1 ? `, in office since ${turnToDate(v.since).label}` : ""}. Political capital ${Math.floor(v.capital)} of ${v.capitalMost}, +${v.capitalMonth.toFixed(1)} a month. ${v.doubts && !(secure && falling) ? `THE CABINET DOUBTS YOU. ${v.withheld ?? ""} ` : ""}${cabinetTab === "now" ? `${v.form.blurb} ` : ""}${standing12} Directives carried out: ${v.done}. Missed or set aside: ${v.missed}.`,
+      note: `${v.form.name}${(v.since ?? 0) > 1 ? `, in office since ${turnToDate(v.since).label}` : ""}. Political capital ${Math.floor(v.capital)} of ${v.capitalMost}, ${v.capitalMonth < 0 ? "−" : "+"}${Math.abs(Math.round(v.capitalMonth * 10) / 10)} a month. ${v.doubts && !(secure && falling) ? `THE CABINET DOUBTS YOU. ${v.withheld ?? ""} ` : ""}${cabinetTab === "now" ? `${v.form.blurb} ` : ""}${standing12} Directives carried out: ${v.done}. Missed or set aside: ${v.missed}.`,
       top: [
         ...tabs.map((t) => ({ label: t.label, act: `cabinet:tab:${t.id}`, ok: t.id !== cabinetTab, tip: t.id === cabinetTab ? "This page is open." : t.tip })),
-        secure ? { label: "YOUR OFFICE IS SECURE", act: "cabinet:office:fall", ok: true, tip: "The cabinet never falls and you are never turned out of office, though a cabinet that doubts you still holds back money and political capital. Press to let it bring you down again: a cabinet left with no trust in you for months running then falls." } : { label: "YOU CAN BE BROUGHT DOWN", act: "cabinet:office:secure", ok: true, tip: `A cabinet left with no trust in you for ${months9(v.crisisMonths)} running falls. Press to make your office secure: the cabinet, its ministers, directives and trust all work as they do, and it still withholds when it doubts you, but it never falls.` },
+        secure ? { label: "LET IT BRING ME DOWN", act: "cabinet:office:fall", ok: true, danger: true, tip: "Your office is secure now. The cabinet never falls and you are never turned out of office, though a cabinet that doubts you still holds back money and political capital. Press to let it bring you down: a cabinet left with no trust in you for months running then falls." } : { label: "MAKE MY OFFICE SECURE", act: "cabinet:office:secure", ok: true, tip: `A cabinet left with no trust in you for ${months9(v.crisisMonths)} running falls. Press to make your office secure: the cabinet, its ministers, directives and trust all work as they do, and it still withholds when it doubts you, but it never falls.` },
         { label: "PLAY WITHOUT THE CABINET", act: "cabinet:switch:off", ok: true, danger: true, tip: "Switches the war cabinet off: no ministers, decrees, trust or directives, and nothing they moved is moved. What stands open is settled first, each at its usual price, and you are shown the bill before it is done. You can switch it on again in any month, from MENU, OPTIONS." }
       ],
       sections: shown5
@@ -185054,7 +185055,7 @@ ${[...groups].map(([why, names8]) => `${why}: ${some6(names8)}.`).join("\n")}`, 
             label: "THE FORECAST  ·  BY DAY OR BY NIGHT",
             bombers: Math.round(dn.bombers),
             foes: hid && foes <= 0 ? "Unknown" : foes > 0 ? `${foes.toLocaleString("en-US")}` : "No",
-            foesWords: hid ? foes > 0 ? "enemy fighters known in reach, more may come" : "fighters in reach: not scouted" : foes > 0 ? "enemy fighters in reach" : "fighters in reach",
+            foesWords: hid ? foes > 0 ? "enemy fighters known in reach, more may come" : "fighters in reach: not scouted" : "enemy fighters in reach",
             // (the guns round the target, common to both ways: the level for the pips, and Brian's own words for them; the
             // tail short, the built guns' count in the tip with the light guns every target has named apart)
             guns: dn.guns,
@@ -187119,7 +187120,8 @@ ${[...groups].map(([why, names8]) => `${why}: ${some6(names8)}.`).join("\n")}`, 
     const mine6 = bloc(me);
     const up4 = humanUp(s) && !onEve(s);
     const can3 = new Set(up4 ? declarable(s) : []);
-    const partners = new Set(tradePartners(s, me.id).map((n) => n.id));
+    const agreed = tradeRules(s);
+    const partners = new Set(agreed ? dealsOf(s, me.id).map((d) => d.a === me.id ? d.b : d.a) : tradePartners(s, me.id).map((n) => n.id));
     const m = momentum(s);
     const wind = Math.abs(m) < 0.15 ? "Neither side has the upper hand, so neutrals are sitting tight." : `${m > 0 ? "The Axis is" : "The Allies are"} winning, and neutrals ${Math.abs(m) > 0.6 ? "are bending" : "are starting to bend"} that way.`;
     const all = Object.values(s.nations).filter((n) => !n.dormant);
@@ -187237,14 +187239,15 @@ ${[...groups].map(([why, names8]) => `${why}: ${some6(names8)}.`).join("\n")}`, 
       date: turnToDate(s.turn).label,
       bloc: side6,
       up: up4,
+      // (all that comes in, his towns' and his cabinet's share too, as THE CABINET counts it: the two pages said 3 and 4)
       capital: Math.floor(me.pc),
-      income: pcIncome(me.id),
+      income: Math.round((pcIncome(me.id, s) + civicSum(s, me.id).pc + govCapital(s, me.id)) * 10) / 10,
       cap: DIPLOMACY.pcCap,
       partners: partners.size,
       cost: DIPLOMACY.court.cost,
       // (Ruling 201, point 4: at the head of the Powers tab, while a great power has fallen and the war is not decided,
       // the line that names the powers still at war. Only on the whole-world chart; `undecided` carries it alone.)
-      wind: ((on2) => on2 ? `${on2.line} ${wind}` : wind)(warGoesOn(s)) + (patience4 ? ` ${patience4.short}` : "") + (talks ? talks.cards.filter((c) => c.signs || c.offer).map((c) => ` ${parleyWords(c.offer ? PARLEY.says.powerOffer : PARLEY.says.powerSign, { Name: c.name })}`).join("") : ""),
+      wind: ((on2) => on2 ? `${on2.line} ${wind}` : wind)(warGoesOn(s)) + (patience4 && !patience4.over ? ` ${patience4.short}` : "") + (talks ? talks.cards.filter((c) => c.signs || c.offer).map((c) => ` ${parleyWords(c.offer ? PARLEY.says.powerOffer : PARLEY.says.powerSign, { Name: c.name })}`).join("") : ""),
       // (Release 2, parley.ts) Peace by asking, whole: `cards` (each enemy the rule reads) and `truces`. Null where it does not read.
       parley: talks,
       // (Release 2, roused.ts) America's patience, for every player: how much is used up, how fast it wears and by whose
@@ -187252,7 +187255,7 @@ ${[...groups].map(([why, names8]) => `${why}: ${some6(names8)}.`).join("\n")}`, 
       // at a stop that keeps the book, and once America stands in an alliance.
       roused: patience4,
       undecided: warGoesOn(s)?.line ?? "",
-      help: mine6 === "league" ? "The League courts nobody: it wins members by invitation, and only those who feel the danger say yes." : mine6 ? `Courting a neutral costs ${DIPLOMACY.court.cost} political capital and pulls it toward ${side6}. A country that leans your way trades with you${DIPLOMACY.majors.includes(me.id) ? `, worth ${worth11} a month to your treasury` : ""}; one that is fully won over joins your side.` : "Your country belongs to neither bloc, so it has nobody to win the neutrals over to.",
+      help: mine6 === "league" ? "The League courts nobody: it wins members by invitation, and only those who feel the danger say yes." : mine6 ? `Courting a neutral costs ${DIPLOMACY.court.cost} political capital and pulls it toward ${side6}; one that is fully won over joins your side. ${agreed ? "Trade is a matter of its own: TRADE AGREEMENTS." : `A country that leans your way trades with you${DIPLOMACY.majors.includes(me.id) ? `, worth ${worth11} a month to your treasury` : ""}.`}` : "Your country belongs to neither bloc, so it has nobody to win the neutrals over to.",
       powers,
       rows,
       league,
