@@ -84,6 +84,19 @@ export const foesWith = (g: Game, nat: string): string[] => {
   return me === null ? [] : g.nations[me].atWar.filter((e) => g.nations[e]?.alive && !g.nations[e].dormant && atWar(g, nat, e));
 };
 
+/**
+ * Whether a country is still there to write to him, to count on him or to be counted on: alive, and his ally. (A month is
+ * judged as it closes, and countries fall before his own month comes. A pretend Japan of 1943: Germany wrote "I am hard
+ * pressed" as a month closed and was beaten before Japan's turn. Its call lay in the letter box, "your army has not attacked
+ * at all" in it because a fallen country has no enemies to count; a yes made the page read "Germany counts on your word";
+ * and no answer at all would have gone into his book as a call he never answered.)
+ */
+export const stillAlly = (g: Game, nat: string): boolean => g.human !== null && !!g.nations[nat]?.alive && allied(g, g.human, nat);
+/** Whether a letter still wants an answer: its writer is still there, and one that calls for help still shares an enemy with him. */
+export const letterStands = (g: Game, l: AllyLetter): boolean => stillAlly(g, l.nat) && (!l.call || foesWith(g, l.nat).length > 0);
+/** The letters on his table: those that still want an answer. */
+export const lettersNow = (g: Game): AllyLetter[] => (g.council?.letters ?? []).filter((l) => letterStands(g, l));
+
 /** The allies the player can write to: in the field with an army of their own, at war with an enemy of his; the largest army first. */
 export function alliesOf(g: Game): string[] {
   const me = g.human;
@@ -1270,6 +1283,9 @@ export function judge(g: Game): void {
   B.letters = (B.letters ?? []).filter((l) => {
     // (A call belongs to the switch goodname. Left in a war where that is off, it goes without a word and writes no book.)
     if (l.call && !nameOn(g)) return false;
+    // (A writer that has fallen or is his ally no more, and a call from one that shares no enemy with him any longer: nobody's
+    // to answer, and no answer is no fault of his. The country's fall is the news.)
+    if (!letterStands(g, l)) { if (l.call) callBack(g, false); return false; }
     // (A letter the war has overtaken is taken back, and no answer to it is no fault of his.)
     const gone = askGone(g, l);
     if (gone) {
@@ -1483,6 +1499,12 @@ function turnedDown(g: Game, l: AllyLetter): void {
 export function answerLetter(g: Game, id: number, yes: boolean): string {
   const B = council(g), l = B.letters?.find((x) => x.id === id), me = g.human!;
   if (!l) return 'That letter has been answered.';
+  if (!letterStands(g, l)) {
+    B.letters = B.letters!.filter((x) => x !== l);
+    if (!B.letters.length) delete B.letters;
+    if (l.call) callBack(g, false);
+    return `The letter from ${The(g, l.nat)} needs no answer any more. Nothing is held against you.`;
+  }
   // (Read before the letter leaves the table: a letter the war has overtaken binds nobody, whatever he answers.)
   const gone = askGone(g, l);
   B.letters = B.letters!.filter((x) => x !== l);

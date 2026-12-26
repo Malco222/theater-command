@@ -487,6 +487,13 @@ describe('Your word follows you: allies who notice', () => {
       const note = (x: Game): string => press(x, 'table:name').name!.part!.note;
       // (Four months without a blow of his own: the warning names that country as well.)
       expect(note(g)).toBe('Germany carries more of the war than you do, for its size. It has said nothing yet. But your army has struck no blow of its own for 4 months. After 6, Germany may call on you when it is hard pressed.');
+      // ("Yet" is for a war in which nobody has called on him: a pretend Japan read "Nobody has said anything yet" the month
+      // after Germany's call.)
+      const once = clone(g);
+      once.goodname!.called = once.turn - 20;
+      expect(note(once)).toBe('Germany carries more of the war than you do, for its size. It is not calling on you now. But your army has struck no blow of its own for 4 months. After 6, Germany may call on you when it is hard pressed.');
+      once.nations.ITA.align = 'axis';
+      expect(note(once)).toMatch(/^Your allies carry more of the war than you do, for their size\. No ally is calling on you now\./);
       const f = idle(true);
       f.nations.ITA.align = 'independent';
       // (The first month reads as one month: "light for 1 months" stood there until the month closed.)
@@ -830,6 +837,15 @@ describe('Your word follows you: allies who notice', () => {
     fought(cut, 'GER', 'FRA', false, 200, cut.turn - 9);
     fought(cut, 'FRA', 'GER', true, 6);
     expect(said(cut)).toBe('in 9 months');
+    // (Fifty older ones before them, as in a long sitting: the letter reads as it will once the war is saved and opened again,
+    // where it said "at all" until then.)
+    const sitting = clone(cut);
+    sitting.reports = [];
+    fought(sitting, 'GER', 'FRA', false, 50, 1);
+    fought(sitting, 'GER', 'FRA', false, 200, sitting.turn - 9);
+    fought(sitting, 'FRA', 'GER', true, 6);
+    expect(said(sitting)).toBe('in 9 months');
+    expect(said(loadGame(saveGame(sitting))!)).toBe('in 9 months');
     // (His last blow lies before them, and the book remembers its month: a pretend Britain's letter read "in more than a
     // year" in the sitting it came in, and "in 9 months" once the war had been saved and opened again.)
     const kept = clone(cut);
@@ -904,6 +920,39 @@ describe('Your word follows you: allies who notice', () => {
     press(twice, 'table:book');
     expect(press(twice, book.letters[0].buttons[0].act).note).toBe('You give your word again. Germany will believe it when it sees your army.');
     expect(press(twice, 'table:name').name!.part!.note).toBe('Germany waits to see whether your word holds this time. Keep it, and the whole alliance hears of it.');
+    // (Countries fall between a month's close and his own month. A pretend Japan of 1943: Germany wrote as a month closed and
+    // was beaten before Japan's turn came. Its call lay in the box, a yes made the page read "Germany counts on your word",
+    // and no answer would have gone into his book as a call he never answered. A fallen writer's letter is nobody's to
+    // answer; a word already given to it falls away, and shows so at once.)
+    const fallen = clone(g);
+    fallen.nations.GER.alive = false;
+    expect(M.lettersNow(fallen)).toEqual([]);
+    expect(tableRow(fallen)?.t ?? '').not.toMatch(/GERMANY/);
+    expect(press(fallen, 'table:book').letters).toEqual([]);
+    expect(press(fallen, 'table:name').name!.part?.note ?? '').not.toMatch(/called on you/);
+    expect(press(fallen, book.letters[0].buttons[0].act).note).toBe('The letter from Germany needs no answer any more. Nothing is held against you.');
+    expect(M.council(fallen).letters ?? []).toEqual([]);
+    expect(M.council(fallen).pledges.filter((x) => x.call)).toEqual([]);
+    const gave = clone(yes);
+    expect(press(gave, 'table:book').promises[0]).toMatchObject({ head: 'YOU TO GERMANY', badge: '0 OF 3' });
+    expect(press(gave, 'table:book').promises[0].buttons.map((b) => b.label)).toEqual(['Stop the money']);
+    gave.nations.GER.alive = false;
+    expect(press(gave, 'table:book').promises[0]).toMatchObject({ head: 'YOU TO GERMANY', badge: 'FELL AWAY', tone: 'dim', buttons: [] });
+    expect(press(gave, 'table:name').name!.part?.note ?? '').not.toMatch(/counts on your word/);
+    const unread = clone(g);
+    unread.nations.GER.alive = false;
+    const deeds = unread.goodname!.deeds.length;
+    M.judge(unread);
+    expect(M.council(unread).letters ?? []).toEqual([]);
+    expect(unread.goodname!.deeds).toHaveLength(deeds);
+    expect(unread.goodname!.back).toBeUndefined();
+    // (And a call from an ally that shares no enemy with him any longer: its war is over, and so is what it asked.)
+    const peace = clone(g);
+    expect(M.letterStands(peace, M.council(peace).letters![0])).toBe(true);
+    for (const n of Object.values(peace.nations)) n.atWar = n.id === 'GER' ? [] : n.atWar.filter((x) => x !== 'GER');
+    expect(M.stillAlly(peace, 'GER')).toBe(true);
+    expect(M.letterStands(peace, M.council(peace).letters![0])).toBe(false);
+    expect(press(peace, 'table:book').letters).toEqual([]);
     month(g); month(g);
     expect(g.goodname!.deeds.map((d) => d.kind)).toContain('silent');
     expect(M.council(g).letters ?? []).toEqual([]);

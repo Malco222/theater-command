@@ -13,7 +13,7 @@ import { DIPLOMACY, majorsOf } from '../../../src/campaign/diplomacy';
 import { allied, atWar, bloc, fieldArmy } from '../../../src/campaign/game';
 import * as N from '../../../src/campaign/goodname';
 import { LEAGUE, pathOptions } from '../../../src/campaign/league';
-import { askGone, faithIn, foesWith, monthName } from '../../../src/campaign/meeting';
+import { askGone, faithIn, foesWith, lettersNow, monthName, stillAlly } from '../../../src/campaign/meeting';
 import { leaderOf } from '../../../src/campaign/noscript';
 import * as R from '../../../src/campaign/ownroad';
 import { orderPath } from '../../../src/campaign/turn';
@@ -143,8 +143,10 @@ function partOf(g: Game): NamePart | null {
   const idle = B?.idle ?? 0, steady = B?.steady ?? 0;
   // (A call that waits for his answer, and a word he gave to one, come before the staff's reckoning: the page read "your
   // allies do not mind" beside the letter of one that did. A shrug counts only while it is the last thing an ally said.)
-  const waits = [...new Set((g.council?.letters ?? []).filter((l) => l.call && !askGone(g, l)).map((l) => bare(g, l.nat)))];
-  const givenTo = [...new Set((g.council?.pledges ?? []).filter((v) => v.call && v.by === g.human && !v.end).map((v) => v.to))], given = givenTo.map((x) => bare(g, x));
+  // (Only from allies that are still there, meeting.ts stillAlly: a pretend Japan's page read "Germany counts on your word" in
+  // the month Germany was beaten.)
+  const waits = [...new Set(lettersNow(g).filter((l) => l.call && !askGone(g, l)).map((l) => bare(g, l.nat)))];
+  const givenTo = [...new Set((g.council?.pledges ?? []).filter((v) => v.call && v.by === g.human && !v.end && stillAlly(g, v.to)).map((v) => v.to))], given = givenTo.map((x) => bare(g, x));
   // (An ally he let down before, allycalls.ts letDown, does not "count on" a second word: it waits to see.)
   const again = givenTo.length > 0 && givenTo.every((x) => letDown(g, x));
   const shrug = B?.shrugged !== undefined && (B.called === undefined || B.shrugged > B.called);
@@ -163,7 +165,9 @@ function partOf(g: Game): NamePart | null {
     : word ? `You carry your share, though your army has struck no blow of its own for ${P.held} months. While your word to an ally stands open, nobody blames you for that, and nobody thanks you for it either.`
     : P.held ? `Your army carries its share by holding its ground, and has struck no blow of its own for ${P.held} months. Nobody blames you for that, and nobody thanks you for it either.`
     : P.still ? (a ? 'Your alliance fights little these months, and nobody counts who does more.' : `You and ${mate} fight little these months, and nobody counts who does more.`)
-    : (one ? `${one} carries more of the war than you do, for its size. It has said nothing yet.` : 'Your allies carry more of the war than you do, for their size. Nobody has said anything yet.') + warn);
+    // ("Yet" is for a war in which no ally has called on him: a pretend Japan read "Nobody has said anything yet" the month
+    // after Germany's call.)
+    : (one ? `${one} carries more of the war than you do, for its size. ${B?.called === undefined ? 'It has said nothing yet.' : 'It is not calling on you now.'}` : `Your allies carry more of the war than you do, for their size. ${B?.called === undefined ? 'Nobody has said anything yet.' : 'No ally is calling on you now.'}`) + warn);
   // (Members of his alliance that are at war with no enemy of his are in none of these figures. Where they are a large part
   // of it, the page says so: the same Japan, having joined the Axis at war with China alone, read "You field 94% of your
   // alliance's army" over two bars, its own and Manchukuo's, with Germany nowhere.)
