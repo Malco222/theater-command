@@ -4288,7 +4288,7 @@ namespace LandScape
 						if (K > 0)
 						{
 							// (seen from above the upper halves turn to the left, the underside to the right)
-							const bool bFlip = Side == 1;
+							const bool bFlip = Side != 1;
 							const auto Three = [&](uint32_t A, uint32_t B, uint32_t C) { bFlip ? W.Tri(A, C, B) : W.Tri(A, B, C); };
 							Three(Was[0], Now[0], Was[1]);
 							if (Half[K] > 1e-4) Three(Was[1], Now[0], Now[1]);
@@ -4362,7 +4362,7 @@ namespace LandScape
 						const double R = 0.115 * Big, Z = 0.13 * Big;
 						const double P[4][3] = { { X + 0.55 * R * C, Y + 0.55 * R * S, 0.03 }, { X + R * C, Y + R * S, Z }, { X + 0.6 * R * C, Y + 0.6 * R * S, Z + 0.09 * Big }, { X - 0.35 * R * C, Y - 0.35 * R * S, Z + 0.115 * Big } };
 						const double Half[4] = { 0.6 * Wide, Wide, 0.8 * Wide, 0.0 };
-						Leaf(W, P, Half, 4, -0.35, Varied(Rgb(118, 136, 98), L, 0.0), Varied(Rgb(142, 158, 116), L, 0.0), Rgb(172, 182, 144), Varied(Rgb(120, 136, 100), L, 0.0));
+						Leaf(W, P, Half, 4, -0.35, Varied(Rgb(98, 118, 78), L, 0.0), Varied(Rgb(118, 137, 90), L, 0.0), Rgb(142, 154, 112), Varied(Rgb(100, 117, 80), L, 0.0));
 						continue;
 					}
 					const double Long = Big * (0.24 + 0.06 * Unit(Hash(H, 3)));
@@ -4377,7 +4377,7 @@ namespace LandScape
 					}
 					// (the tip is blunt: a cabbage leaf is as broad as it is long)
 					const double Half[4] = { 0.4 * Wide, Wide, 0.98 * Wide, 0.42 * Wide };
-					Leaf(W, P, Half, 4, 0.26, Varied(Rgb(82, 104, 78), L, 0.0), Varied(Rgb(104, 124, 100), L, 0.0), Rgb(160, 174, 138), Varied(Rgb(106, 124, 102), L, 0.0));
+					Leaf(W, P, Half, 4, 0.26, Varied(Rgb(68, 90, 64), L, 0.0), Varied(Rgb(86, 107, 82), L, 0.0), Rgb(130, 146, 110), Varied(Rgb(96, 114, 90), L, 0.0));
 				}
 			}
 
