@@ -76,6 +76,29 @@ void FHullSeaScene::Step(double Now, const FVector2D& EyeBoard, int32 LookAt)
 	++Frames;
 }
 
+void FHullSeaScene::Light(double Brightness, const FLinearColor& Sky, const FVector& ToSun)
+{
+	Room.Brightness = Brightness;
+	Room.Sky = Sky;
+	Room.ToSun = ToSun;
+	for (FSheet& One : Sheets)
+	{
+		if (One.Ink.IsValid())
+		{
+			Dress(One);
+		}
+	}
+}
+
+void FHullSeaScene::Dress(FSheet& One)
+{
+	One.Ink->SetScalarParameterValue(TEXT("Brightness"), static_cast<float>(Room.Brightness * 1.15));
+	One.Ink->SetVectorParameterValue(TEXT("Foam"), Room.White);
+	One.Ink->SetVectorParameterValue(TEXT("SkyLight"), FLinearColor(Room.Sky.R, Room.Sky.G, Room.Sky.B, 1.0f));
+	// (the water's own dark, as the foam's ink has it: ASeaBattle::OpenFoam)
+	One.Ink->SetVectorParameterValue(TEXT("Deep"), FLinearColor(Room.Sky.R * 0.007f, Room.Sky.G * 0.018f, Room.Sky.B * 0.022f, 1.0f));
+}
+
 bool FHullSeaScene::MakeSheet(FSheet& One)
 {
 	if (One.Mesh.IsValid())
@@ -89,17 +112,13 @@ bool FHullSeaScene::MakeSheet(FSheet& One)
 	}
 	One.Ink.Reset(UMaterialInstanceDynamic::Create(Wash, Room.Owner));
 	One.Ink->SetTextureParameterValue(TEXT("Lace"), Room.Lace);
-	One.Ink->SetScalarParameterValue(TEXT("Brightness"), static_cast<float>(Room.Brightness * 1.15));
-	One.Ink->SetVectorParameterValue(TEXT("Foam"), Room.White);
-	One.Ink->SetVectorParameterValue(TEXT("SkyLight"), FLinearColor(Room.Sky.R, Room.Sky.G, Room.Sky.B, 1.0f));
-	// (the water's own dark, as the foam's ink has it: ASeaBattle::OpenFoam)
-	One.Ink->SetVectorParameterValue(TEXT("Deep"), FLinearColor(Room.Sky.R * 0.007f, Room.Sky.G * 0.018f, Room.Sky.B * 0.022f, 1.0f));
+	Dress(One);
 	UProceduralMeshComponent* Mesh = NewObject<UProceduralMeshComponent>(Room.Owner, MakeUniqueObjectName(Room.Owner, UProceduralMeshComponent::StaticClass(), TEXT("HullWash")));
 	Mesh->SetupAttachment(Room.Root);
 	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Mesh->SetCastShadow(false);
 	Mesh->bUseAsyncCooking = false;
-	Mesh->SetTranslucentSortPriority(-1); // (over the foam on the sea, under the spray and the smoke)
+	Mesh->SetTranslucentSortPriority(Room.Order);
 	Mesh->SetVisibility(false);
 	Mesh->RegisterComponent();
 	One.Mesh.Reset(Mesh);

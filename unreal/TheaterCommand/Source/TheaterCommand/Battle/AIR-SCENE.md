@@ -5344,3 +5344,18 @@ with what they send (nothing of it is in any recording today, so every golden st
    Tests: air_roam_test (every raid three times: without it, with it, and with his hand on the mouse now and then; every other film begins when and with whom it does without it), and the scene's side from its source. Look for, on the Mac: Bremen
    from the first fight on, the mouse left alone for two minutes, then moved: the cuts, the fighters going through the bombers, his own camera back at once. Wrong: a hitch at a cut, a far shape seen close up, an aircraft through the lens, a shot
    that goes on with an empty sky, a cut while he has the mouse in his hand.
+213. **The sea strikes the ships** (release 2, 26 December 2026; the owner, of ships at sea: "Make the waves dynamic hitting the hull", "So it just isn't gliding"; the row "flyHullSea", "Waves strike the ships' sides", on for the update after 26 December's,
+   switched on overnight on the owner's "Don't wait on me for a yes", not picked for air battles; the owner may drop it). The sea battles' row is hullsea; how it works is HULL-SEA.md's.
+   Under an air battle a ship swayed by a table (item 171) and the sea met her side in a ruled line, for her wake (item 196) is the only water that moved. With the row on, near the eye:
+   - she rides waves: within 3.5 km of the eye they begin to carry her in place of the table, within 2.5 km wholly (Battle/AirHullSea.h, ShareAt, Mixed). She keeps her place, so the waves are asked for where she would have come to by now
+     (AirWakes::Fleet::CameOf): she meets them as fast as she steams, and more slowly once she is struck. What a bomb does to her (item 171) lies on top, and the less she rides them the more she has filled, as before;
+   - for the nearest within 1.4 km the water at her sides is worked out: the wakes' sheet stands higher and foams there (TellHull), and is then laid again in every picture instead of every few (LayWakes);
+   - and on the nearest five within 900 m a thin sheet on her plating shows the water that climbs and runs off (M_HullWash, translucent order -45, over the wakes' -46).
+   A raid seen from high up works out none of it. The waves are as strong as the stage's sea is drawn (7.5 m/s where no battle gives it a wind) and run the smoke's way (AirSky::Wind). Its light is the wakes' (LightWakes). Not for ships in harbour, in dock or
+   steered, nor for submarines; one that is going down keeps riding, without water on her plating. The code: Battle/AirStageHull.cpp, StageHull.h.
+   How she moves against the table, five minutes at 12 m/s: a destroyer rolls 3.0 degrees in the middle for 0.95 and pitches 0.63 for 0.38; a cruiser rolls as before and pitches 0.30 for 0.14; a carrier the same, 0.17 for 0.08.
+   Off: -TheaterAirNoHullSea; for a run: -TheaterAirHullSea -TheaterAirBattle=midway-fleet. TC_REBUILD=M_HullWash (the sea battles' own, no other). With M_HullWash missing, a warning and all as before.
+   The log: "Air battle: waves carry the ships near you and climb their sides ...".
+   Ships at sea are fought over in the recorded battle of Midway only: the campaign settles strikes on ships by the staff (SHIP_KINDS in src/battle/air/ticket.ts), so in play it shows once those can be flown.
+   Tests: Tools/hull_sea (a ship that keeps her place rides exactly as one that steams; how the two rides are mixed; the scene's side from its source). Look for: from a torpedo plane's height, white water breaking along a carrier's side and falling back, a
+   destroyer rolling beside her. Wrong: a sheet of water standing off her plates or left behind as she leans, the foam jumping at her side, a ship that starts as the eye comes near.

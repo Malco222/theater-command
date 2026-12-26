@@ -670,6 +670,7 @@ void AAirStage::EndPlay(const EEndPlayReason::Type Reason)
 		OwnEffects.Reset();
 	}
 	Effects = nullptr;
+	HullWaves.Reset(); // (its sheets go before the stage they lie on)
 	Crews.Reset();     // (waits for a navy's men still being read)
 	FineShips.Reset(); // (waits for a mesh still being read; what is drawn keeps its own until it goes)
 	Super::EndPlay(Reason);
@@ -3415,6 +3416,10 @@ void AAirStage::RockShips(double Now)
 	const UWorld* Here = GetWorld();
 	const APlayerController* Player = Here ? Here->GetFirstPlayerController() : nullptr;
 	const FVector Eye = Player && Player->PlayerCameraManager ? Player->PlayerCameraManager->GetCameraLocation() : FVector::ZeroVector;
+	if (HullWaves.IsValid())
+	{
+		StepHull(Now, Eye);
+	}
 	for (TPair<int32, FShip>& Pair : Ships)
 	{
 		FShip& Ship = Pair.Value;
@@ -3433,10 +3438,14 @@ void AAirStage::RockShips(double Now)
 		const double Ended = Ship.How.IsEmpty() ? 0.0 : StageParts::Ease(FMath::Max(0.0, Now - Ship.SunkAt) / 20.0);
 		const double SeaShare = 1.0 - Ended * (Ship.How == TEXT("burn") ? 0.6 : 1.0);
 		const ShipRock::Body Body = BodyOf(Ship);
-		const ShipRock::Lean Lies = Ship.Rocks.Lies(Body, Now, SeaShare);
+		ShipRock::Lean Lies = Ship.Rocks.Lies(Body, Now, SeaShare);
 		// (one whose move nobody could see is let lie: under a third of a point of the picture at her distance. A moved ship
 		// has her shadow drawn afresh, and a fleet is mostly far off)
 		const double Off = FVector::Dist(Eye, Ship.Hull->GetComponentLocation()) / UnitsPerMetre;
+		if (HullWaves.IsValid() && Wakes.IsValid())
+		{
+			Lies = RideWaves(Ship, Now, Off, SeaShare, Wakes->Fleet.SpeedOf(Pair.Key), Wakes->Fleet.CameOf(Pair.Key), Lies); // (the row flyHullSea)
+		}
 		if (ShipRock::Apart(Body, Lies, Ship.Lay) < FMath::Max(0.004, 0.00025 * Off))
 		{
 			continue;
@@ -3463,6 +3472,7 @@ bool AAirStage::SetWakes(bool bOn)
 {
 	if (!bOn)
 	{
+		HullWaves.Reset();
 		Wakes.Reset();
 		if (WakeMesh)
 		{
@@ -3515,6 +3525,7 @@ void AAirStage::LightWakes(double Sun, double Sky)
 	WakeInk->SetScalarParameterValue(TEXT("Brightness"), static_cast<float>(0.98 * (0.67 * Sun + 0.33 * Sky)));
 	WakeInk->SetVectorParameterValue(TEXT("SkyLight"), FLinearColor(0.57f * Mirrored, 0.62f * Mirrored, 0.71f * Mirrored, 1.0f));
 	WakeInk->SetVectorParameterValue(TEXT("Deep"), FLinearColor(0.004f * Mirrored, 0.011f * Mirrored, 0.016f * Mirrored, 1.0f));
+	LightHull(0.98 * (0.67 * Sun + 0.33 * Sky), FLinearColor(0.57f * Mirrored, 0.62f * Mirrored, 0.71f * Mirrored));
 }
 
 void AAirStage::WakeStruck(int32 Id, const FString& Strike)
@@ -3575,7 +3586,8 @@ void AAirStage::LayWakes(double Now)
 	W.Fleet.Advance(Now);
 	// (laid again once the water has gone by about a point of the picture at the nearest ship's distance; at once where the eye
 	// has jumped or turned away, for the sheet is as fine as the last eye wanted it)
-	const double Step = FMath::Clamp(Nearest / 15000.0, 0.0, 0.4);
+	// (and in every picture while the sea climbs a ship's side near the eye, or its foot and the foam would part: SetHullSea)
+	const double Step = HullWaves.IsValid() && HullAtSides() ? UE_DOUBLE_SMALL_NUMBER : FMath::Clamp(Nearest / 15000.0, 0.0, 0.4);
 	if (FMath::Abs(Now - W.LaidAt) < Step && FVector::Dist(Eye, W.LaidFor) < 0.1 * Nearest && FVector::DotProduct(Way, W.LaidWay) > 0.97)
 	{
 		return;
@@ -3584,6 +3596,10 @@ void AAirStage::LayWakes(double Now)
 	W.LaidFor = Eye;
 	W.LaidWay = Way;
 	W.Fleet.Lay(W.At, W.Scene);
+	if (HullWaves.IsValid())
+	{
+		TellHull(W.Scene);
+	}
 	const FVector Sun = TowardSun();
 	SeaFoam::Look By;
 	By.EyeX = Eye.X;
@@ -3721,6 +3737,10 @@ void AAirStage::Advance(double Now)
 	if (FineShips.IsValid())
 	{
 		ShowFine();
+	}
+	if (HullWaves.IsValid())
+	{
+		DrawHull();
 	}
 	if (bGunsTurn)
 	{

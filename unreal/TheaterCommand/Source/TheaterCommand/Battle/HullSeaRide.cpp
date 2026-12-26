@@ -28,6 +28,13 @@ namespace HullSea
 		Her.Rake = Rake;
 	}
 
+	void Riders::Came(int Key, double X, double Y)
+	{
+		Known& Her = Ships[Key];
+		Her.CameX = X;
+		Her.CameY = Y;
+	}
+
 	void Riders::Step(double Now, double EyeX, double EyeY, int LookAt)
 	{
 		Sea.Real = Drawn && Drawn->Shown() ? Drawn : nullptr;
@@ -61,6 +68,8 @@ namespace HullSea
 		Now.MorePitch = Mine.More.Pitch;
 		Now.MoreHeave = Mine.More.Heave;
 		Usual(Now, Sea.Significant());
+		Sea.PastX = Mine.CameX;
+		Sea.PastY = Mine.CameY;
 		Mine.Told = All.Move(T, Now);
 		Her.Heel = Mine.Told.Heel;
 		Her.Pitch = Her.SeaPitch = Mine.Told.Pitch;

@@ -24,7 +24,9 @@ class FJsonObject;
 class FShipCrews;
 class FShipFineShape;
 class FShipFineStore;
+struct FStageHull;
 struct FStageWakes;
+namespace FleetWake { struct Scene; }
 class UDirectionalLightComponent;
 class UMeshComponent;
 class UShipFineComponent;
@@ -262,6 +264,13 @@ public:
 	 * water goes by. False, and all as before, where that material has not been built.
 	 */
 	bool SetWakes(bool bOn);
+	/**
+	 * And the sea strikes them (the row flyHullSea; AIR-SCENE.md item 213; Battle/AirHullSea.h): near the eye the waves carry each
+	 * ship on the open sea in place of SetRocking's table, climb her sides and run off, and leave foam beside her. After
+	 * SetRocking and SetWakes, which it needs; false, and all as before, without them or where M_HullWash has not been built.
+	 * Breeze: the way the wind blows over the sea (the world's X and Y), as SetFlags takes it; how strong, the drawn sea says.
+	 */
+	bool SetHullSea(bool bOn, const FVector2D& Breeze = FVector2D::ZeroVector);
 	/** The day's light on that water, as shares of a clear day's: the sun's and the sky's. */
 	void LightWakes(double Sun, double Sky);
 	/** A bomb of Kilos in the sea at WorldAt: a ship it falls close beside is shaken by it, and leans away (SetRocking). */
@@ -909,6 +918,16 @@ private:
 	/** A shell has struck ship Id: she loses some of her way, as her wake tells. */
 	void WakeStruck(int32 Id, const FString& Strike);
 	TSharedPtr<FStageWakes> Wakes;
+	/** (SetHullSea.) The waves gone on to Now, for that eye; how a ship lies on them, so far from it (Keeps: how much of the sea's
+	 * ride she still has; Speed and Came: AirWakes'; Table: how SetRocking has her lie); what they do at the ships' sides, for the
+	 * foam; and the water on their plating, once they are laid. */
+	void StepHull(double Now, const FVector& EyeWorld);
+	ShipRock::Lean RideWaves(const FShip& Ship, double Now, double Off, double Keeps, double Speed, double Came, const ShipRock::Lean& Table);
+	void TellHull(FleetWake::Scene& Out) const;
+	bool HullAtSides() const;
+	void DrawHull();
+	void LightHull(double Brightness, const FLinearColor& Sky);
+	TSharedPtr<FStageHull> HullWaves;
 	UPROPERTY()
 	TObjectPtr<UProceduralMeshComponent> WakeMesh;
 	UPROPERTY()
