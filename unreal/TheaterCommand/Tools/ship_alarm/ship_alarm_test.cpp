@@ -419,7 +419,7 @@ namespace
 			else if (Roll() < 0.3) One.bSinking = true;
 			Wild.Run(Wild.Now + 1.0);
 		}
-		const std::map<std::string, double> Long = { { "ship_alarm_gong", 9.0 }, { "ship_alarm_siren", 6.0 }, { "alert_planes", 13.8 }, { "alert_submarine", 15.7 }, { "alert_torpedo", 4.7 }, { "alert_fire", 10.5 }, { "alert_abandon", 12.6 } };
+		const std::map<std::string, double> Long = { { "ship_alarm_general", 7.8 }, { "ship_alarm_gong", 9.0 }, { "ship_alarm_siren", 6.0 }, { "alert_planes", 13.8 }, { "alert_submarine", 15.7 }, { "alert_torpedo", 4.7 }, { "alert_fire", 10.5 }, { "alert_abandon", 12.6 } };
 		const std::vector<Heard> W = Wild.Alarms();
 		std::set<std::string> Kinds;
 		double Rang = 0.0;
