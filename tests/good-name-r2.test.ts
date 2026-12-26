@@ -1088,6 +1088,107 @@ describe('Your word follows you: what an ally risks on it', () => {
     expect(N.iouStop(h, 'GER', [])).toBe('I have heard what your promises are worth. I take no favor owed from you now.');
     expect(N.iouStop(h, 'SVK', [])).toBe('I have heard what your promises are worth. I take no favor owed from you now.');
   });
+  it('once he has given notice: no ally takes a favor from him, the one he owes is settled before he goes, and nobody writes the night before', () => {
+    // (The leavers' wars of 26 December 2026. A pretend America gave notice, bought the Soviet Union's attack on Dairen for
+    // a favor the month after and left: the favor fell away with the alliance. A pretend Britain owed one for an attack
+    // already made, gave notice, heard nothing for three months and left with it wiped out. And the Soviet Union's
+    // "land at Naples" stood in the same month's news as America's leaving.)
+    const g = clone(fading);
+    expect(M.leavingIn(g)).toBeNull();
+    expect(M.answer(g, 'GER', ask(4), [{ kind: 'favor' }]).yes).toBe(true);
+    R.giveNotice(g);
+    const due = g.goodname!.notice!.due, when = M.monthName(due), no = `You leave us in ${when}. I take no favor owed from you now.`;
+    expect(M.leavingIn(g)).toBe(due);
+    expect(M.favorStop(g, 'GER')).toBe(no);
+    expect(M.answer(g, 'GER', ask(4), [{ kind: 'favor' }])).toMatchObject({ yes: false, words: no });
+    expect(M.sweeteners(g, 'GER', ask(4), []).map((x) => x.term.kind)).not.toContain('favor');
+    // (Nor "that place is next", an attack for a month he is gone, or pay for later. Money now is money.)
+    const next = nextOf(clone(fading)), word = (x: Game): number => M.weigh(x, 'GER', ask(4), [next]).gets.filter((w) => w.t.startsWith('Your word')).length;
+    expect([word(clone(fading)), word(g)]).toEqual([1, 0]);
+    expect(M.answer(clone(fading), 'GER', ask(4), [next]).yes).toBe(true);
+    expect(M.answer(g, 'GER', ask(4), [next])).toMatchObject({ yes: false, words: expect.stringMatching(new RegExp(`^(No\\. )?You leave us in ${when}\\. What you promise for later is worth nothing to me\\.`)) });
+    const pay: PledgeTerm = { kind: 'goods', good: 'pp', amt: 2, months: 3 }, money = (x: Game): number => M.weigh(x, 'GER', ask(4), [pay]).gets[0].v;
+    expect(money(g)).toBe(money(clone(fading)));
+    R.takeBack(g);
+    expect(M.favorStop(g, 'GER')).toBeNull();
+    // Nor does it promise him anything for the month he goes or later: the promise would fall away with the alliance.
+    R.giveNotice(g);
+    const busy = (by: number): PledgeTerm[] => [{ kind: 'busy', enemy: 'FRA', by }];
+    expect(M.answer(g, 'GER', busy(due - 1)).words).not.toMatch(/^You leave us/);
+    expect(M.answer(g, 'GER', busy(due))).toMatchObject({ yes: false, words: `You leave us in ${when}. I promise you nothing for that month.` });
+    expect(M.answer(g, 'GER', busy(due + 1))).toMatchObject({ yes: false, words: `You leave us in ${when}. I promise you nothing for after that.` });
+    // A favor he owes Germany, with nine months to run: Germany lets it wait, until he gives notice.
+    const owes = (x: Game): Game => {
+      x.nations.ITA.pp = 100;
+      M.council(x).pledges.push({ id: 900, by: 'ITA', to: 'GER', kind: 'favor', deal: 901, made: x.turn - 3, first: x.turn - 3, last: x.turn + 9 });
+      return x;
+    };
+    const dueOf = (x: Game): AllyLetter | undefined => x.council!.letters?.find((l) => l.due);
+    const stays = owes(clone(fading));
+    M.judge(stays);
+    expect(dueOf(stays)?.asks[0].kind).not.toBe('goods');
+    // (And for as many months as he has left: two closes of a month lie between this one and his going.)
+    const goes = owes(clone(fading));
+    R.giveNotice(goes);
+    M.judge(goes);
+    expect(dueOf(goes)).toMatchObject({ nat: 'GER', asks: [{ kind: 'goods', months: 2 }], due: 1 });
+    expect(M.letterWords(goes, dueOf(goes)!)).toMatch(new RegExp(`^You leave us in ${M.monthName(goes.goodname!.notice!.due)}, and you still owe me a favor\\. Send me .+ a month for 2 months\\.$`));
+    const soon = owes(clone(fading));
+    R.giveNotice(soon);
+    soon.goodname!.notice!.due = soon.turn + 2;
+    M.judge(soon);
+    expect(dueOf(soon)).toMatchObject({ asks: [{ kind: 'goods', months: 1 }] });
+    expect(M.letterWords(soon, dueOf(soon)!)).toMatch(/and you still owe me a favor\. Send me [^.]+ this month\.$/);
+    expect(M.answerLetter(soon, dueOf(soon)!.id, true)).toBe('You agree. Germany counts on you.');
+    expect(M.pledgeWords(soon, M.council(soon).pledges.find((v) => v.by === 'ITA' && v.kind === 'goods')!)).toMatch(/^Send [^.]+ for one month$/);
+    // The night before he goes nobody writes at all.
+    const last = owes(clone(fading));
+    R.giveNotice(last);
+    last.goodname!.notice!.due = last.turn + 1;
+    M.judge(last);
+    expect(last.council!.letters).toBeUndefined();
+    // (Switched off there is no notice, and nothing of this.)
+    const off = owes(clone(fading));
+    N.setGoodName(off, false);
+    expect([M.leavingIn(off), M.favorStop(off, 'GER')]).toEqual([null, null]);
+  }, 60_000);
+  it('a bargain for a favor, and then notice: what the ally has not begun it takes back, what it has begun it calls in at once', () => {
+    // (The same wars. The way round the closed door: shake hands on the favor first, give notice the same day.)
+    const dealt = (): { g: Game; deal: number } => { const g = clone(fading); g.nations.ITA.pp = 100; return { g, deal: M.shake(g, 'GER', ask(4), [{ kind: 'favor' }])! }; };
+    const favor = (g: Game): Pledge => M.council(g).pledges.find((v) => v.kind === 'favor' && v.by === 'ITA')!;
+    // Without notice Germany's first month of money goes as the month closes, and the favor stands.
+    const plain = dealt();
+    M.judge(plain.g);
+    expect([its(plain.g, plain.deal).sent, its(plain.g, plain.deal).end, favor(plain.g).end]).toEqual([1, undefined, undefined]);
+    // Notice the same month: nothing has gone yet, and nothing goes. Germany takes its promise back, and the favor with it.
+    const same = dealt(), had = same.g.nations.ITA.pp;
+    R.giveNotice(same.g);
+    const when = M.monthName(same.g.goodname!.notice!.due), why = `You leave in ${when}, and a favor from you could never be called in.`;
+    M.judge(same.g);
+    expect(its(same.g, same.deal)).toMatchObject({ end: 'off', sent: 0, why });
+    expect(favor(same.g)).toMatchObject({ end: 'off', why });
+    expect(same.g.nations.ITA.pp).toBeLessThanOrEqual(had);
+    expect(same.g.headlines.filter((e) => e.head === 'Your deal with Germany is off').map((e) => e.text)).toEqual([
+      `Germany takes back its promise of 400 in money a month. It gave it for a favor, and you leave your allies in ${when}: a favor from you could never be called in. The favor falls away with it.`]);
+    expect(same.g.council!.letters).toBeUndefined();
+    // Notice a month later: one month's money has come. Germany sends the rest as it said, and calls the favor in now, for
+    // no more in all than it sends him: 1,200 over three months, so no more than 600 a month over the two he has left.
+    const later = dealt();
+    M.judge(later.g);
+    later.g.turn++;
+    R.giveNotice(later.g);
+    M.judge(later.g);
+    expect([its(later.g, later.deal).sent, its(later.g, later.deal).end, favor(later.g).end]).toEqual([2, undefined, undefined]);
+    const l = later.g.council!.letters!.find((x) => x.due)!;
+    expect(l).toMatchObject({ nat: 'GER', asks: [{ kind: 'goods', months: 2 }] });
+    expect(l.asks[0].amt! * 2).toBeLessThanOrEqual(12);
+    // (Without notice it would have waited for all three months of its own money first.)
+    const waits = dealt();
+    M.judge(waits.g);
+    waits.g.turn++;
+    M.judge(waits.g);
+    expect(waits.g.council!.letters?.some((x) => x.due) ?? false).toBe(false);
+  }, 60_000);
   it('at the table: a favor owed closes the door on a second one', () => {
     const g = clone(fading);
     expect(M.favorStop(g, 'GER')).toBeNull();
