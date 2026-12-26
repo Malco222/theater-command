@@ -3,7 +3,8 @@
 // North Sea and hides the five country-wide models in turns; mapturns.py reads the photographer's timing rounds.
 // Held here: the pieces fly by name only; the models' names are the game's own; no land of the game's own chart stands in
 // the sea picture, so that all it says is waste; a price put into a made-up launch comes back, a launch that hid nothing
-// or was cut short is not marked.
+// or was cut short is not marked. In a game with tc.Speed.MapRuns (only the stretches in the picture are sent) the same
+// launch turns that switch too, and tells what it gave and what the drawing thread paid for it.
 // @ts-ignore (node's own modules: the test reads the night's script from the tree and runs its functions)
 import { spawnSync } from 'node:child_process';
 // @ts-ignore
@@ -18,7 +19,7 @@ const tools = 'unreal/TheaterCommand/Tools/speed_night';
 const campaign = 'unreal/TheaterCommand/Source/TheaterCommand/Campaign';
 const night: string = readFileSync(`${tools}/night-speed.sh`, 'utf8');
 const fn = night.slice(night.indexOf('MAPFIVE="'), night.indexOf('\n# what the ground torn up by shells and tracks costs the chip, PASS BY PASS'));
-const piece = night.slice(night.indexOf('  speed-mapmesh-sea|speed-mapmesh-ger) if'), night.indexOf('  speed-tornbill-pro|speed-tornbill-nor) if'));
+const piece = night.slice(night.indexOf('  speed-mapmesh-sea|speed-mapmesh-ger|speed-mapmesh-top) if'), night.indexOf('  speed-tornbill-pro|speed-tornbill-nor) if'));
 const FIVE = fn.match(/MAPFIVE="([^"]+)"/)![1];
 
 /** A made-up launch: the five cost `played` ms as the map is played and `big` ms at the window's full size. */
@@ -35,11 +36,19 @@ function log(played: number, big: number, hid: number, rounds: number): string {
   return `${out.join('\n')}\n`;
 }
 
-function flown(text: string, look = '@360,610:0.25'): { said: string; code: number | null } {
+/** The same launch in a game with the switch: at 1 it gives `saved` ms of the chip and costs the drawing thread `paid`. */
+function runs(saved: number, paid: number, told: boolean): string {
+  const word = 'LogTheater: Display: Campaign map: only what is in the picture (tc.Speed.MapRuns 1): 0.5 in a hundred of the whole-map models\' triangles were sent, 900 of 180000 a model, in 2.0 draws a model, for 0.012 ms a model on the drawing thread, over 700 times a model was drawn\n';
+  const more = [1, 2, 3, 4, 5, 6].flatMap((r) => ([['runs', 14 - saved], ['bigruns', 21 - saved]] as const).map(([name, chip]) =>
+    `LogTheater: Display: Timing: round ${r}, ${name}: 60.0 frames a second (game 6.0 ms, draw ${(5 + paid).toFixed(1)} ms, graphics chip ${(chip + 0.1 * (r % 3)).toFixed(1)} ms), 0 of 240 frames over 33 ms\n`));
+  return log(1.2, 1.4, 6, 6) + more.join('') + (told ? word : '');
+}
+
+function flown(text: string, look = '@360,610:0.25', switched = false): { said: string; code: number | null } {
   const room = mkdtempSync(join(tmpdir(), 'mapmesh-'));
   for (const d of ['logs', 'shots', 'o', 'tool']) mkdirSync(join(room, d));
   writeFileSync(join(room, 'flown.log'), text);
-  writeFileSync(join(room, 'fn.sh'), `D="${room}"; O="${room}/o"; TC="${room}"; T="${room}"\nclean() { sed 's/^.*Display: //'; }\nfly() { echo "WORDS $*"; cp "$D/flown.log" "$D/logs/$2.log"; }\ndirname() { echo "${resolve(tools)}"; }\n${fn}\nmapmesh speed-mapmesh-sea "${look}"\n`);
+  writeFileSync(join(room, 'fn.sh'), `D="${room}"; O="${room}/o"; TC="${room}"; T="${room}"\nclean() { sed 's/^.*Display: //'; }\nfly() { echo "WORDS $*"; cp "$D/flown.log" "$D/logs/$2.log"; }\nhas() { ${switched ? 'grep -q "$1" "' + resolve('unreal/TheaterCommand/Source/TheaterCommand') + '/$2"' : 'false'}; }\ndirname() { echo "${resolve(tools)}"; }\n${fn}\nmapmesh speed-mapmesh-sea "${look}"\n`);
   const ran = spawnSync('bash', [join(room, 'fn.sh')], { encoding: 'utf8' });
   return { said: ran.stdout, code: ran.status };
 }
@@ -47,7 +56,7 @@ function flown(text: string, look = '@360,610:0.25'): { said: string; code: numb
 describe('the campaign map\'s country-wide models, hidden in turns (speed-mapmesh-sea, speed-mapmesh-ger)', () => {
   it('flies by name only, and hides the five by the names the game gives them', () => {
     const list = night.match(/^\[ \$# -gt 0 \] \|\| set -- (.+)$/m)![1];
-    for (const name of ['speed-mapmesh-sea', 'speed-mapmesh-ger']) {
+    for (const name of ['speed-mapmesh-sea', 'speed-mapmesh-ger', 'speed-mapmesh-top']) {
       expect(list).not.toContain(name);
       expect(night).toMatch(new RegExp(`^#   ${name} 5 min  BY NAME ONLY`, 'm'));
     }
@@ -55,6 +64,8 @@ describe('the campaign map\'s country-wide models, hidden in turns (speed-mapmes
     for (const kind of FIVE.split('+')) expect(map).toContain(`TEXT("${kind}")`);
     const words = flown('').said;
     expect(words).toContain(`"-TheaterTime=`.slice(1) + `base|hidden:tc.Speed.ProbeHide=${FIVE}|big:size=100|bighidden:size=100,tc.Speed.ProbeHide=${FIVE}`);
+    expect(words).toContain('-TheaterTimeRounds=8 ');
+    expect(words).not.toContain('MapRuns');
     expect(readFileSync(`${campaign}/CampaignPhotographer.cpp`, 'utf8')).toContain('Key == TEXT("size") ? FString(TEXT("r.ScreenPercentage")) : Key');
   });
 
@@ -94,5 +105,18 @@ describe('the campaign map\'s country-wide models, hidden in turns (speed-mapmes
       expect(none.said).toContain('not marked, to be flown again');
       expect(none.code).toBe(1);
     }
+  });
+
+  it('turns tc.Speed.MapRuns in the same launch where the game has it, and tells what it gave', () => {
+    const { said, code } = flown(runs(0.9, 0.1, true), '@360,610:0.25', true);
+    expect(said).toContain('-TheaterTimeRounds=6 -TheaterSet=tc.Speed.MapRuns=2 ');
+    expect(said).toContain('|runs:tc.Speed.MapRuns=1|bigruns:size=100,tc.Speed.MapRuns=1');
+    expect(said).toMatch(/THE FIVE COST \+1\.20 ms of the chip a frame, give or take 0\.00 \(6 pairs\)/);
+    expect(said).toContain("sent 0.5 in a hundred of the models' triangles, in 2 draws a model, for 0.012 ms a model on the drawing thread (1 times told)");
+    expect(said.match(/THE SWITCH GIVES \+0\.90 ms of the chip, give or take 0\.00, and -0\.10 of the draw thread/g)).toHaveLength(2);
+    expect(code).toBe(0);
+    expect(flown(runs(0, 0, false), '@360,610:0.25', true).said).toContain('NO WORD OF tc.Speed.MapRuns IN THE LOG');
+    const mesh: string = readFileSync(`${campaign}/TheaterStillMesh.cpp`, 'utf8');
+    expect(mesh).toContain('only what is in the picture (tc.Speed.MapRuns 1): %.1f in a hundred of the whole-map models\' triangles were sent, %.0f of %.0f a model, in %.1f draws a model, for %.3f ms a model on the drawing thread');
   });
 });
