@@ -148,8 +148,10 @@ wherever it comes over her, whiter the faster she goes, heaves there, and leaves
 - On today's sea and in the air battles the water also leaps up along her edge while she goes fast: from low on the sea her foam alone is
   seen edge-on and reads as a ruled white line. `Water::Throw` throws each leap where the sea is at her most, one in about every 2.7 m
   and second, as high as she goes fast (half a metre to three), and lets it rise and fall as thrown water does; `LayLeaps` in
-  `SeaFoam.cpp` lays each as a small torn sheet that stands upright and turns to the eye, up to 900 m off. The new sea has only the
-  heaves of the net.
+  `SeaFoam.cpp` lays each as a small torn sheet that stands upright and turns to the eye, up to 900 m off. They are for an eye low
+  over the sea and some way off: one that looks down on the foam, or stands within some 10 to 30 m of it, would see each as what it is, a
+  gray square with a ruled foot, so there they fade out, and near by the foot of each fades into the foam it stands in. The new sea has
+  only the heaves of the net.
 - The air battles have it with `flyHullSea`.
 - In the cloud 0.15 to 0.25 ms a step for a cruiser or a battleship, on whatever cores are free where there is more than one. Not
   measured on the Mac. The log: `Sea battle: the sea closes in torn white water over a ship that goes down`.

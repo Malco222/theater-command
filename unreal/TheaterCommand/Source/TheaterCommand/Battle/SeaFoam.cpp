@@ -780,17 +780,26 @@ namespace SeaFoam
 				Order.push_back({ -std::hypot(Of.Leaps[K].X - By.EyeX, Of.Leaps[K].Y - By.EyeY), K });
 			}
 			std::sort(Order.begin(), Order.end()); // (the furthest first)
-			const int Rows = 3, Columns = Off < 260.0 ? 9 : 7;
+			// (from near the foot of each fades into the foam it stands in: a row more; from afar that is under a point of the picture)
+			const bool bFoot = Off < 260.0;
+			const int Rows = bFoot ? 4 : 3, Columns = bFoot ? 9 : 7;
 			for (const auto& [Back, K] : Order)
 			{
 				const FleetWake::Closing::Leap& One = Of.Leaps[K];
 				const double Far = std::max(-Back, 0.1), Fx = (One.X - By.EyeX) / Far, Fy = (One.Y - By.EyeY) / Far;
+				// (they are for an eye low over the sea: one that looks down on the foam sees it lie there, and an upright sheet a few
+				// metres off shows as one, a square with a ruled foot and a straight side where it goes into her plates)
+				const float Low = static_cast<float>(Ease(0.26, 0.12, By.EyeZ / Far) * Ease(9.0, 28.0, Far));
+				if (Low <= 0.0f)
+				{
+					continue;
+				}
 				const size_t First = Out.Points.size();
 				for (int R = 0; R < Rows; ++R)
 				{
 					for (int C = 0; C < Columns; ++C)
 					{
-						const float U = 2.0f * static_cast<float>(C) / static_cast<float>(Columns - 1) - 1.0f, V = 1.0f - static_cast<float>(R) / static_cast<float>(Rows - 1);
+						const float U = 2.0f * static_cast<float>(C) / static_cast<float>(Columns - 1) - 1.0f, V = bFoot && R == 2 ? 0.22f : R >= 2 ? 0.0f : 1.0f - 0.5f * static_cast<float>(R);
 						const float Round = 1.0f - U * U, Top = One.Up * std::pow(Round, 0.75f) * (0.20f + 0.70f * Wander(1.7f * U + 9.0f, One.Seed) + 0.45f * Wander(3.9f * U + 9.0f, One.Seed + 1u)), Up = Top * V;
 						const double Aside = 0.5 * One.Wide * (U * (1.0 + 0.25 * V) + (Wander(4.5f, One.Seed + 2u) - 0.5) * V); // (it leans, one this way, one that)
 						Point& P = Out.Points.emplace_back();
@@ -800,7 +809,7 @@ namespace SeaFoam
 						P.Z = static_cast<float>(Level) + Up;
 						P.AsideX = static_cast<float>(Fx) * Up;
 						P.AsideY = static_cast<float>(Fy) * Up;
-						const float White = Near * One.White * std::min(1.6f * Round, 1.0f);
+						const float White = Near * Low * One.White * std::min(1.6f * Round, 1.0f) * (bFoot && R == 3 ? 0.0f : 1.0f);
 						P.Fresh = White * (1.0f - V * V);
 						P.Old = 0.75f * White * (1.0f - V * V * V);
 						Face(P, 0.0, 0.0, 1.0, By); // (as white as the foam it stands in: duller it would be smoke)
