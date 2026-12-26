@@ -20,7 +20,7 @@ namespace SeaSoak
 		 * 26 December 2026 half of it, and nothing asked for the sea: the water filled over 0.56 of every other picture.) */
 		constexpr double Flung = 0.45, Fair = 0.40, Greater = 0.10, Wall = 1.3;
 		/** The sea beside it, out to where the enemy is: how much of the picture's width asks for no more, and what none costs. */
-		constexpr double Open = 0.22, Shut = 0.20;
+		constexpr double Open = 0.22, NoSea = 0.20;
 		/** Farther from the glass than this, metres, water that comes down on her wets nobody one sees. */
 		constexpr double Felt = 34.0;
 		/** What a picture straight into the sun loses of its worth. */
@@ -292,7 +292,7 @@ namespace SeaSoak
 					for (double R = 0.5 * SeaRush::Cell - Half; R < Half; R += SeaRush::Cell)
 						Sea += (Way + R < Whites[K].first || Way + R > Whites[K].second) && FarAt(From, Way + R, 0.5) >= 45.0 ? Share * SeaRush::Cell / (2.0 * Half) : 0.0;
 				}
-				Worth -= Wall * std::max(0.0, Fills - Fair - Greater * std::clamp((W.High - 50.0) / 40.0, 0.0, 1.0)) + Shut * std::max(0.0, 1.0 - Sea / Open);
+				Worth -= Wall * std::max(0.0, Fills - Fair - Greater * std::clamp((W.High - 50.0) / 40.0, 0.0, 1.0)) + NoSea * std::max(0.0, 1.0 - Sea / Open);
 				// (a slow hand)
 				Worth -= 0.0006 * std::fabs(B - A);
 				if (Sun.Length() > 0.5)

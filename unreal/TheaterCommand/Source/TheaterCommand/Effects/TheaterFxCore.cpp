@@ -18686,9 +18686,8 @@ namespace TheaterFx
 
 	// What a bow throws off itself is blown away and never stands: a column's own film ends as white balls with a flat foot,
 	// which stood on the sea beside her. So from
-	// SprayGoes of its life it thins over SpraySpan of it, its foot first, widens by SprayWidens and drifts SprayDrift seconds of
-	// her way along with her.
-	constexpr double SprayGoes = 0.25, SpraySpan = 0.45, SprayWidens = 0.7, SprayDrift = 0.6;
+	// SprayGoes of its life it thins over SpraySpan of it, its foot first, and widens by SprayWidens.
+	constexpr double SprayGoes = 0.25, SpraySpan = 0.45, SprayWidens = 0.7;
 
 	bool Battle::BowSpray(double Now, const Vec& AtIn, const Vec& OutIn, const Vec& Goes, double Top)
 	{
@@ -18970,7 +18969,6 @@ namespace TheaterFx
 		}
 		const Vec Toward = Vec(-In.X, -In.Y, 0.0).Unit(Vec()) * ((bFling ? 0.25 : 0.45) * HalfW * Eased(-In.Z / 0.4));
 		const Vec Goes = B.FilmLean * Age;
-		Foot = Foot + Goes * (SprayDrift * Blown);
 		// (the light, as LaySmokeFilm's: how much of it comes from the picture's side and from above; the rest reaches all of it
 		// alike. Seen against the sun it stands in its own shade)
 		const double Of = Eye.Sun.Dot(Across_), Above = std::max(0.0, Eye.Sun.Z), Front = -Eye.Sun.Dot(Vec(In.X, In.Y, 0.0).Unit(Eye.Forward));
