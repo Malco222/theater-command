@@ -6150,9 +6150,12 @@ function endMonth() {
   }
   // (Release 2, aims.ts) An aim won this month is told as a campaign won is told, on a card of its own. It is no
   // ending, so it waits its turn behind the month's card. One not taken up has its quiet line of news and no card.
+  // (A player's China of the newcomer's night, 26 December 2026: "AIM WON: TAKE BACK HANKOW" stood over the month's card "Hankow is
+  // taken and lost again". It is won the moment his flag goes up; the card says so.)
+  const lostSince = (at: number): string => { const r = at >= 0 ? s.regions[at] : undefined; return r && me0 && r.ctrl !== me0 && !allied(s, me0, r.ctrl) ? ` ${theWords(townName(r))} was lost again before the month was out, and the aim counts as won all the same.` : ''; };
   if (me0 && s.nations[me0] && !fallen) {
     for (const a of aimsWon) announce.unshift({
-      nat: me0, title: `AIM WON: ${a.title.toUpperCase()}`, text: `${a.text} It is done.`,
+      nat: me0, title: `AIM WON: ${a.title.toUpperCase()}`, text: `${a.text} It is done.${lostSince(a.place)}`,
       more: 'Another aim follows: the O key shows it. An aim is an offer, and one you leave alone costs nothing.',
       kicker: `Your next aim \u00B7 ${turnToDate(month0).label}`, facts: [], region: a.place >= 0 ? a.place : capitalOfNat(me0), good: true,
     });
@@ -9215,7 +9218,9 @@ function openRoadRow(s: Game, me: Nation): TodoRow | null {
   // (The second night of whole campaigns, 26 December 2026: ONLY A TOWN GUARD HOLDS TRONDHEIM stood for fourteen months of
   // Sweden's war while the page had nothing worth doing for the army beside it.) That army held its line, as it was all that
   // stood between the enemy in Oslo and its own ground, and the page has no word on armies that hold: the row says it.
-  if (!page && offer) try {
+  // (So with his own ground in enemy hands: a player's China, 26 December 2026, read THE ROAD TO SILINGOL IS OPEN for six months over a
+  // page that said there was no open ground beside that army.)
+  if (!page) try {
     const here = x.from.units.filter((u) => !u.dead && u.kind !== 'fort' && u !== x.army && allied(s, u.nat, me.id));
     if (!here.some(fights) && foesBeside(s, me.id, x.from.id, pictureSight(s), false, x.to.id).n) page = ` Your staff would not send it: ${behindIt(s, { to: x.to.id, from: x.from.id, why: 'guard', stay: here.length })}`;
   } catch { /* the row stands without it */ }
