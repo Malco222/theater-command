@@ -258,6 +258,7 @@ import { STILL, aroundHalf, boldest, stillRow, stillTold, stoodStill, waysRound,
 import { GROUND_ROW, attackHalf, attackToShow, attacksRow, forgetOpened, strike, type Struck } from './moves-attacks';
 import { landNow, shoreHalf } from './moves-shores';
 import { armourHalf, armourWords } from './moves-armour';
+import { fedHalf, fedPlan, savedAlready } from './moves-fed';
 import { eachOnce, nobodyFrees, watchersMonth } from './world-news';
 import { landingRow, wayAct, wayHalf, wayMoney } from './moves-way';
 import { planReserves, reservesOf, sendNewCorps } from '../../../src/campaign/reserves';
@@ -9437,17 +9438,17 @@ function todoRows(s: Game): TodoRow[] {
     out.push(...cutOffRows(s, me.id, over), ...harbourRows(s, me.id, new Set(over.filter((x) => x.left <= STORES_TOLD).map((x) => x.region))));
     for (const x of over) shut.add(x.region);
     const starving = s.corps.filter((c) => !c.dead && c.nat === me.id && !shut.has(c.reg)).map((c) => ({ c, left: handsUpIn(s, c) }))
-      .filter((x): x is { c: Corps; left: number } => x.left !== null && x.left <= 2).sort((a, b) => a.left - b.left || b.c.divs * b.c.str - a.c.divs * a.c.str);
+      .filter((x): x is { c: Corps; left: number } => x.left !== null && x.left <= 2 && !savedAlready(s, x.c, x.left)).sort((a, b) => a.left - b.left || b.c.divs * b.c.str - a.c.divs * a.c.str);
     const now = starving.filter((x) => x.left <= 1), named = (now.length ? now : starving), n = starving.length;
     if (n) {
-      const who = listNames(named.map((x) => `${x.c.name} ${inOrAt(s.regions[x.c.reg])}`));
+      const who = listNames(named.map((x) => `${x.c.name} ${inOrAt(s.regions[x.c.reg])}`)), back = humanUp(s) && !onEve(s) ? fedPlan(s) : [];
       out.push({
-        k: `goto:${named[0].c.reg}`, tone: now.length ? 2 : 1, t: n === 1 ? 'A CORPS HAS NO SUPPLIES' : `${n} CORPS HAVE NO SUPPLIES`,
+        k: back.length ? 'page:moves' : `goto:${named[0].c.reg}`, tone: now.length ? 2 : 1, t: n === 1 ? 'A CORPS HAS NO SUPPLIES' : `${n} CORPS HAVE NO SUPPLIES`,
         // (The Pacific playtest, 24 December 2026.) The month is named, as the landing card now names it: "this month"
         // a month after a card that said "about two months" read as a month taken away, when both count the same
         // month-ends (game.ts monthsUnfed). And the way out is the map's own: by sea where the corps' ground ends at
         // the water, the ground to take where the rules can name it (unfedAdvice).
-        tip: `${upFirst(theWords(who))} will lay down ${named.length === 1 ? 'its' : 'their'} arms when ${now.length ? 'this month' : 'next month'} ends (${monthOf(s.turn + (now.length ? 0 : 1))})${now.length && n > now.length ? `, and ${n - now.length === 1 ? 'another corps' : `${inWords(n - now.length)} more corps`} a month later` : ''}. ${unfedAdvice(s, me.id, named.map((x) => x.c.reg), n === 1)}`,
+        tip: `${upFirst(theWords(who))} will lay down ${named.length === 1 ? 'its' : 'their'} arms when ${now.length ? 'this month' : 'next month'} ends (${monthOf(s.turn + (now.length ? 0 : 1))})${now.length && n > now.length ? `, and ${n - now.length === 1 ? 'another corps' : `${inWords(n - now.length)} more corps`} a month later` : ''}. ${unfedAdvice(s, me.id, named.map((x) => x.c.reg), n === 1)}${back.length ? ' MOVE THE ARMY marches them back at one press.' : ''}`,
       });
     }
   } catch { /* the list stands without the row */ }
@@ -13659,11 +13660,13 @@ function frontHalves(s: Game, up: boolean): [PageHalf, PageHalf] {
   // (Release 2, wayover.ts: the crossing his staff would take to an enemy his army cannot march to, before the shores.)
   const way = wayHalf(s, up);
   const around = aroundHalf(s, up, todoStood.still ?? 0, (on) => warWith(s, on), warPrice);
+  // (The corps that hunger takes this month or next, and the way back to supplies.)
+  const hungry = fedHalf(s, up);
   // (With the reserve spent: what money can still do for the army.)
   const armour = up && s.human ? armourHalf(s, up, !!menGone(s, s.nations[s.human])) : [];
   const idle = (x: { heading: string }): boolean => x.heading.startsWith('NOTHING WORTH DOING');
   return [
-    { top: [...hits.top, ...open.top.filter((b) => b.act !== 'postidle')], sections: [...help.sections, ...hits.sections, ...open.sections.filter((x) => !idle(x)), ...way.sections, ...shores.sections, ...around, ...armour], head: [help.head, hits.head, open.head, way.head, shores.head].filter(Boolean).join('. ') },
+    { top: [...hungry.top, ...hits.top, ...open.top.filter((b) => b.act !== 'postidle')], sections: [...help.sections, ...hungry.sections, ...hits.sections, ...open.sections.filter((x) => !idle(x)), ...way.sections, ...shores.sections, ...around, ...armour], head: [help.head, hungry.head, hits.head, open.head, way.head, shores.head].filter(Boolean).join('. ') },
     { top: open.top.filter((b) => b.act === 'postidle'), sections: open.sections.filter(idle) },
   ];
 }
