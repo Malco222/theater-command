@@ -757,6 +757,9 @@ namespace LandField
 		/** Whether ripe or green corn stands here (wheat, barley, oats in a field's crop, not its stubble or a meadow's
 		 * grass): where a tank's tracks lay it flat between them. Any thread. */
 		bool CornAt(double X, double Y) const;
+		/** What the field's owner has done with the land there: ploughed, planted in rows, corn standing, stubble (None: grass, a
+		 * wood, a village, and beyond the field). As MapFields tells it. Any thread. */
+		Lies LiesAt(double X, double Y) const;
 
 		/** The field's tiles (and its 250 m band), row by row from the south-west. */
 		const std::vector<Tile>& Tiles() const;

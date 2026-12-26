@@ -1,0 +1,15 @@
+# The enemy's attack on you, seen being fought in the look back at the others' month (release 2, row "truefight",
+# tc.Map.TrueFightMonth). How to run it and what keeps it off: NOTES-truefight.md beside this. The attack itself is the film
+# strip of step 003 (-FilmCritic -FilmCriticStrip=12,8 -TheaterFightLook). Germany goes for Pomorze in the first month, whatever
+# the dice and on both maps.
+
+# 001-002: Poland, September 1939
+start	POL 1939-09 seed 1
+close
+# 003: END MONTH, and the look back left to play. In its strip, 8 seconds: a line says that Germany attacks Pomorze, the eye goes down to it, shells burst round the
+# Poles, German tanks go ahead and men behind them, men fall, a tank or a lorry burns with black smoke. The ground is Polish until it is decided, after about four
+# seconds; then it changes hands, the Germans go on into it without a jump, the Poles who are left run, and a moment later the eye draws back, without a jump, to the
+# month's arrows. The whole look back is over within nine seconds
+end-month	watched
+# 004: Pomorze after it: German, with burnt-out tanks that smoke, and nobody of the fight left standing about
+look-at	Pomorze near

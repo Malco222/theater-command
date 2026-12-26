@@ -29,7 +29,7 @@ export function unfedAdvice(s: Game, me: string, regs: number[], one: boolean): 
   for (const id of [...new Set(regs)]) {
     const seen = new Set<number>([id]), q = [id], from = new Map<number, number>();
     for (let i = 0; i < q.length && q.length < 600; i++) for (const k of s.regions[q[i]].nb) if (!seen.has(k) && ours(s.regions[k])) { seen.add(k); q.push(k); from.set(k, q[i]); }
-    const back = q.find((k) => k !== id && fed?.[k] === 1);
+    const back = q.find((k) => k !== id && !!fed?.[k]);
     if (back !== undefined) {
       let n = 0;
       for (let k = back; k !== id; k = from.get(k)!) n++;

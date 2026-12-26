@@ -80,8 +80,9 @@ press	SEND THE TROOPS IN
 # 009: LEAVE THEM BE. Must show the notice "We let the hour pass: our troops do not enter Bessarabia and Bukovina."
 # Bessarabia stays Romanian. No question is left: say whether the page closes by itself or stands empty
 press	LEAVE THEM BE
-# 010: Esc. Must show the map in June 1940 and the chief's list without a question row: A DIRECTIVE IS DUE THIS MONTH,
-# NOTHING IS ON ORDER, NEXT AIM: NEW RESEARCH, 2 RESEARCH TEAMS ARE IDLE, 2 STANDING JOBS
+# 010: Esc. Must show the map in June 1940 and the chief's list without a question row: NEXT AIM: NEW RESEARCH,
+# 2 RESEARCH TEAMS ARE IDLE, 4 MINISTRIES STAND EMPTY, NOTHING IS ON ORDER, 2 STANDING JOBS (the directive asked for 98
+# divisions, and with the three countries' own there are 99: it is met, and an order that is met has no row)
 close
 # 011-013: MENU, OPTIONS, then the shelf THIS WAR. Must show among its rows, reading ON: "The cabinet asks first", with
 # one line of its words (the words in full are the card's tip: "Where the course of the war would hand your country

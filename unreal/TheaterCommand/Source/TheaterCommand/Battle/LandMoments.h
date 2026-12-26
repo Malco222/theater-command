@@ -270,7 +270,7 @@ namespace LandMoments
 	};
 
 	/** The plate's words for a moment, in capitals and with no stop ("2ND PANZER DIVISION IS WAVERING"). */
-	std::string Plate(const Moment& M);
+	std::string Plate(const Moment& M, const LandFeed::Recording* Rec = nullptr);
 	/** What the map says over it: while the quiet passes, and once it has come to a moment. */
 	std::string Heading(const LandFeed::Recording& Rec, const Book& Of, const Skip& Pass, double Battle);
 }

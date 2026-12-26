@@ -103,6 +103,15 @@ puts it into one.
   over the foam there and ended on it in a dark line.
 - From dead ahead a bow wave of one height all along stood on her bows as two stiff wings. It is higher at one place than at the next
   (`Humps` in `AcrossHer`) and rounder on top; and the net is shaded over two rows, for over one each hump showed as a snowy spur.
+- From high up (the commander's view, 300 to 1,300 m) two things of the torn foam looked drawn. The arms of a bow wave were laid out
+  straight behind the ship as she heads now, and in a turn they stood out from her wake as thin white needles: they lie along the way she
+  came now (`LayShip` in `SeaFoam.cpp`), break here and there, and are gone past 620 m. And a wake was one even painted band, since the ink's
+  far form knew only how much foam there is: it is patchy (`Patchy` in `SeaFoamInk.inl`) until a picture point covers some three metres,
+  where the picture's 41 m tile would show along a wake as the rungs of a ladder. Look at a turning column from 700 m and from 900 m up.
+- What the foam costs. In a big battle the ships' net is laid anew each picture on the game's own thread. What holds for both sides of a
+  row is reckoned once (`AbreastOf`), what the rows lie too far apart to show is not asked for (`Uneven`), and a point with nothing on it
+  or beside it is not lit (`Shade`). Astern, where her bow wave is gone (`bWave`), the outer half of a row is folded up at the wake's edge:
+  spread out clear, it was up to half of all that the graphics chip painted of the foam, for nothing. Samar in the cloud: 3.2 to 1.8 ms.
 - White water that ends on bare sea ends in a ruled line. Its hem lies in the sea's own foam (`Hem` in `SeaFoam.cpp`, only with the row on).
 - A ship at rest and a ship in a turn both need the wash to fade past her stem and her stern, or it ends in a step in the sea.
 - A ship that lies still or limps throws nothing up, and the level sea met her in a ruled line, with her red bottom bare where she lifts.
@@ -127,11 +136,17 @@ wherever it comes over her, whiter the faster she goes, heaves there, and leaves
 - Both seas draw the net, for it goes with the wakes (`FleetWake::Scene::Closings`): `SeaFoam::Lay` as a sheet of torn foam on today's sea,
   `FleetWake::Window` into the new sea's picture. No material of its own. The two oval rings of a ship that breaks in two are left out
   where this water lies (`ClosesOver`); the boil over the gap stays.
+- On today's sea and in the air battles the water also leaps up along her edge while she goes fast: from low on the sea her foam alone is
+  seen edge-on and reads as a ruled white line. `Water::Throw` throws each leap where the sea is at her most, one in about every 2.7 m
+  and second, as high as she goes fast (half a metre to three), and lets it rise and fall as thrown water does; `LayLeaps` in
+  `SeaFoam.cpp` lays each as a small torn sheet that stands upright and turns to the eye, up to 900 m off. The new sea has only the
+  heaves of the net.
 - The air battles have it with `flyHullSea`.
 - In the cloud 0.15 to 0.25 ms a step for a cruiser or a battleship, on whatever cores are free where there is more than one. Not
   measured on the Mac. The log: `Sea battle: the sea closes in torn white water over a ship that goes down`.
 - Right: from close by, white water breaking along her deck, round her turrets and at last her funnels; foam left lying for half a
-  minute. Wrong: a white band round a ship that has not begun to sink; foam that jumps from place to place; a square edge to it.
+  minute; from low on the water small torn tongues that jump up along her and fall again. Wrong: a white band round a ship that has not
+  begun to sink; foam that jumps from place to place; a square edge to it; tongues that stand still, or gray ones.
 
 Traps: the net has to follow a ship that still has way on by whole points, with its edge left bare, or the edge shows as a line of foam
 (`Follow`). Seen for the first time she gets the foam that the last five seconds would have made, but never more than she has been

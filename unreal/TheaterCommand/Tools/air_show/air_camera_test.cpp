@@ -683,13 +683,13 @@ namespace
 	void FlyScramble(const std::string& What, AirDesk::Flyover& On, const std::map<int, AirShow::Group>& Groups, const std::vector<AirShow::PlaneOut>& Planes,
 		const std::function<double(double, double)>& Ground, size_t Wanted, const std::string& Model, const std::string& Nation, double CloudBase, const char* PictureName)
 	{
-		const double From = AirDesk::Flyover::RaidLong + AirDesk::Flyover::TargetLong;
+		const double From = On.RaidEnds() + AirDesk::Flyover::TargetLong;
 		const std::vector<AirShow::PlaneOut> AtStart = On.Climbers(From);
 		Judge(On.Scrambling() && AtStart.size() == Wanted && !AtStart.empty() && AtStart[0].Model == Model && AtStart[0].Nation == Nation,
 			"%s: the first squadron off its field, %zu %s of %s (%zu wanted)", What.c_str(), AtStart.size(), AtStart.empty() ? "" : AtStart[0].Model.c_str(),
 			AtStart.empty() ? "" : AtStart[0].Nation.c_str(), Wanted);
 		if (AtStart.empty()) return;
-		Judge(On.Climbers(AirDesk::Flyover::RaidLong).empty() && On.Climbers(From - 0.01).empty() && On.Climbers(On.Length()).empty(), "  drawn in its own shot only");
+		Judge(On.Climbers(On.RaidEnds()).empty() && On.Climbers(From - 0.01).empty() && On.Climbers(On.Length()).empty(), "  drawn in its own shot only");
 		const double Span = AtStart[0].Span;
 		const auto Floor = [&Ground](const AirShow::Vec& At) { return Ground ? std::max(0.0, Ground(At.X, At.Y)) : 0.0; };
 		int Frames = 0, Outside = 0, NearEye = 0, LowEye = 0, Jumps = 0, Sinking = 0, InCloud = 0;
@@ -895,6 +895,55 @@ namespace
 					Judge(bCorps && Corps.Scrambling() && !Same.empty() && !AtStart.empty() && (Same[0].At - AtStart[0].At).Length() < 1e-6, "  the raid's groups named by their corps: the same field, the same shot");
 				}
 			}
+			// The defender's view, the raid not in sight yet (an enemy raid he defends against, row flyDefend: its first view
+			// holds his own squadrons and no raider): what he defends, then the same squadron off the same field, and no
+			// raid's shot. With his fighters up already: they in place of the scramble.
+			{
+				std::vector<AirShow::Group> Home;
+				for (const AirShow::Group& G : Rec.Views[0].Groups) if (G.Side == 1) Home.push_back(G);
+				AirShow::Show Own(Rec.Seed ? Rec.Seed : 238);
+				AirFeed::Apply(Rec.Board, Own);
+				Own.Take(Rec.Views[0].Head.T, Home, {}, {});
+				Own.Take(Rec.Views[0].Head.T + 1.0, Home, {}, {});
+				Own.Advance(Rec.Views[0].Head.T);
+				AirDesk::Flyover Dark;
+				const bool bNone = !Dark.Begin(Own.Groups(), Rec.Board.TargetX, Rec.Board.TargetY, bHarbour) && Dark.Length() == AirDesk::Flyover::RaidLong + AirDesk::Flyover::TargetLong;
+				const bool bHome = Dark.BeginHome(Own.Groups());
+				Judge(bNone && bHome && Dark.RaidUnseen() && Dark.RaidGroup() < 0 && Dark.RaidEnds() == 0.0, "%s: his own view, the raid not in sight: no raid's film, the one of what he defends", Base(Path).c_str());
+				Judge(Dark.BeginClimb(Rec.Board, Own.Groups(), Own.Ground) && Dark.Scrambling() && Dark.Length() == AirDesk::Flyover::TargetLong + AirDesk::Flyover::ClimbLong, "  the target's %.1f s and the scramble's %.1f s", AirDesk::Flyover::TargetLong, AirDesk::Flyover::ClimbLong);
+				bool bTarget = true;
+				double Least = 1e9, Aside = 0.0, Sprung = 0.0;
+				AirShow::Vec Was;
+				for (double RT = 0.0; RT < AirDesk::Flyover::TargetLong; RT += 1.0 / 30.0)
+				{
+					const AirDesk::Flyover::Shot Shot = Dark.At(RT, Own.Groups(), Own.Planes());
+					bTarget = bTarget && Shot.Index == 1;
+					Least = std::min(Least, Shot.Eye.Z - (Own.Ground ? std::max(0.0, Own.Ground(Shot.Eye.X, Shot.Eye.Y)) : 0.0));
+					// (the target stays in the picture: how far it is from the look, in degrees)
+					const AirShow::Vec Way = (Shot.Look - Shot.Eye).Unit(), To = (AirShow::Vec(Rec.Board.TargetX, Rec.Board.TargetY, 0.0) - Shot.Eye).Unit();
+					Aside = std::max(Aside, std::acos(std::clamp(Way.Dot(To), -1.0, 1.0)) * 180.0 / 3.14159265358979);
+					if (RT > 0.0) Sprung = std::max(Sprung, (Shot.Eye - Was).Length());
+					Was = Shot.Eye;
+				}
+				Judge(bTarget && Least > 100.0 && Aside < AirDesk::Flyover::Lens * 0.5 && Sprung < 20.0, "  from its first picture on what he defends, in the picture throughout (%.0f degrees off the middle at most), the eye %.0f m over the ground at the least", Aside, Least);
+				FlyScramble(Base(Path) + ", his own view with the raid not in sight", Dark, Own.Groups(), Own.Planes(), Own.Ground, Wanted, Biggest->Model, Biggest->Nation, Rec.Board.Cloud.Cover != 0.0 ? Rec.Board.Cloud.Base : 1e9, nullptr);
+				const double DarkFrom = AirDesk::Flyover::TargetLong, SeenFrom = AirDesk::Flyover::RaidLong + AirDesk::Flyover::TargetLong;
+				const std::vector<AirShow::PlaneOut> A = Dark.Climbers(DarkFrom), B = On.Climbers(SeenFrom);
+				Judge(!A.empty() && A.size() == B.size() && (A[0].At - B[0].At).Length() < 1e-6, "  the same aircraft off the same field as with the raid seen");
+				AirDesk::Flyover Seen;
+				Judge(Seen.Begin(Fly.Groups(), Rec.Board.TargetX, Rec.Board.TargetY, bHarbour) && !Seen.BeginHome(Fly.Groups()) && !Seen.RaidUnseen(), "  the raid in sight: never this film");
+				std::map<int, AirShow::Group> Up = Own.Groups();
+				AirShow::Group& Aloft = Up.at(Biggest->Id);
+				Aloft.Doing = AirShow::Act::March;
+				Aloft.Alt = 5000.0;
+				Aloft.Job = "patrol";
+				AirDesk::Flyover Guarded;
+				Guarded.Begin(Up, Rec.Board.TargetX, Rec.Board.TargetY, bHarbour);
+				Judge(Guarded.BeginHome(Up) && Guarded.GuardGroup() == Biggest->Id && !Guarded.BeginClimb(Rec.Board, Up, Own.Ground) && Guarded.Length() == AirDesk::Flyover::TargetLong + AirDesk::Flyover::GuardLong,
+					"  his fighters up already: they are the second shot, and no scramble");
+				std::map<int, AirShow::Group> None;
+				Judge(!Guarded.BeginHome(None), "  none of his fighters there: no film");
+			}
 			// A few fighters only: no more aircraft than the defence has, whole sections (two aircraft: those two).
 			for (const int Few : { 2, 7 })
 			{
@@ -1043,6 +1092,7 @@ namespace
 		const char* Gates[] = {
 			"const double Run = S.bPaceEase ? S.Pace.Step(Asked, Real) : Asked;",
 			"if (S.bClimbShot && S.Fly.BeginClimb(S.Board, S.Show.Groups(), S.Show.Ground))",
+			"|| S.Fly.BeginHome(S.Show.Groups())))",
 			"if (S.bClimbShot && S.bFlying && S.GlideT < 0.0 && S.Fly.Climbing())",
 			"const std::vector<AirShow::PlaneOut>& Drawn = WithClimb.empty() ? S.Show.Planes() : WithClimb;",
 			"if (S.LockKey >= 0 && !S.bFlying && !S.bClose && AimLock(Real))",

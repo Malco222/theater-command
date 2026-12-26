@@ -48,41 +48,126 @@ namespace SeaFoam
 		};
 		constexpr int Across = 12;
 
-		/** The water across one side of a ship, from her side (or the middle of her wake) outward: her own white line, the wash
-		 * beside her, her bow wave's crest, its outer face down to the sea and the thread it leaves; astern her screws' water. Tail:
-		 * how far behind her stem her stern is; Step: how far apart the rows lie, for nothing finer than that is put into them. */
-		void AcrossHer(double L, double B, double Tail, const Row& R, int Hand, double Step, double Life, const FleetWake::SideWash* Against, Place (&Out)[Across])
+		/** Less than this of anything is nothing: a point's shares go to the chip in 255 steps. */
+		constexpr double Nothing = 0.0019;
+		double Told(double Share)
 		{
-			const double X = R.Back, V = std::max(R.Speed, 0.5), M = std::clamp(R.Made, 0.0, 1.0), Quick = std::clamp(V / 13.0, 0.0, 1.25);
+			return Share > Nothing ? std::min(Share, 1.0) : 0.0;
+		}
+
+		/** What holds for a row on both her sides alike, reckoned once for the two: how her bow wave, the thread it leaves, the wash
+		 * beside her and her screws' water stand so far behind her stem. Tail: how far behind her stem her stern is; Step: how far
+		 * apart the rows lie, for nothing finer than that is put into them. */
+		struct Abreast
+		{
+			double X = 0.0, V = 0.0, M = 0.0, Quick = 0.0, Aft = 0.0, Rise = 0.0, Fine = 0.0, Finest = 0.0, Leapt = 0.0, Bitten = 0.0, Behind = 0.0; // (Fine to Bitten: how much of what is so many metres long the rows can show)
+			double AtStem = 0.0, Comes = 0.0, Stem = 0.0, Rags = 0.0, Piled = 0.0, Froths = 0.0, Swells = 0.0, Leaves = 0.0, Opens = 0.0, In = 0.0, Runs = 0.0, Wash = 0.0;
+			double Hull = 0.0, Line = 0.0, Swings = 0.0;
+			double Boil = 0.0, Net = 0.0, Rim = 0.0, Half = 0.0, Heap = 0.0;
+			bool bWave = false; // (whether anything is left there of her bow wave and what it leaves)
+		};
+		Abreast AbreastOf(double L, double B, double Tail, const Row& R, double Step, double Life)
+		{
+			Abreast Is;
+			const double X = Is.X = R.Back, V = Is.V = std::max(R.Speed, 0.5), M = Is.M = std::clamp(R.Made, 0.0, 1.0), Quick = Is.Quick = std::clamp(V / 13.0, 0.0, 1.25);
 			const double White = Quick * (Quick < 1.0 ? 1.7 - 0.7 * Quick : 1.0); // (her bow wave is lower at 20 knots than at 26, but as white)
-			const double Astern = std::max(X - Tail, 0.0), Aft = std::max(X, 0.0), Rise = FleetWake::BowRise(V, M), Fine = Ease(9.0, 4.0, Step), Finest = Ease(5.0, 2.2, Step);
-			const double Ragged = 0.5 + (Stray(R.Along / 13.0, Hand + 11) - 0.5) * Fine, Longer = Stray(R.Along / 41.0, Hand + 71), Broader = Stray(R.Along / 23.0, Hand + 31);
-			const double Torn = 0.5 + (Stray(R.Along / 5.5, Hand + 131) - 0.5) * Finest;
-			// (by her stem the water leaps and falls back, no two metres of it alike: heaped to one height it had a top like a ruler)
-			const double Leaps = 0.35 + 1.30 * (0.5 + (Stray(R.Along / 2.2, Hand + 171) - 0.5) * Ease(2.6, 1.3, Step)), AtStem = std::exp(-Aft / (0.05 * L));
-			const double Bits = 0.5 + (Stray(R.Along / 1.6, Hand + 191) - 0.5) * Ease(2.4, 1.2, Step), Cuts = AtStem * Ease(-1.0, 0.04 * L, X); // (what her stem throws ends in tongues)
+			const double Astern = std::max(X - Tail, 0.0), Aft = Is.Aft = std::max(X, 0.0), Rise = Is.Rise = FleetWake::BowRise(V, M), Wave = 2.0 * Pi * V * V / G;
+			Is.Fine = Ease(9.0, 4.0, Step);
+			Is.Finest = Ease(5.0, 2.2, Step);
+			Is.Leapt = Ease(2.6, 1.3, Step);
+			Is.Bitten = Ease(2.4, 1.2, Step);
+			Is.Behind = Ease(Tail - 0.03 * L, Tail + 0.02 * L, X);
 			// Her bow wave: whole only where her stem throws it up, then torn ever more and falling to pieces; and what it leaves lying
 			// where it broke. (At its start it is no wider than she is there, and comes to its breadth with the way it has run.)
-			const double Comes = Ease(-0.3, 0.055 * L, X), Stem = std::exp(-Aft / (0.035 * L)) * Ease(-1.0, 0.0, X), Lasts = std::exp(-std::max(X - 0.12 * L, 0.0) / (0.32 * L)), Rags = Ease(0.02 * L, 0.24 * L, X);
-			// (it breaks at one place and has fallen in at the next: as high all along, it stood on both her bows as two stiff wings)
-			const double Humps = 1.0 + (0.56 * (Stray(R.Along / 7.5, Hand + 231) - 0.5) + 0.46 * (Stray(R.Along / 17.0, Hand + 251) - 0.5)) * Fine;
-			const double Holds = Mix(1.0, std::clamp(0.36 + 0.82 * Ragged + 0.80 * (Torn - 0.5) + 0.30 * (Longer - 0.5), 0.0, 1.25), Rags);
-			const double Pile = 0.75 * Rise * Ease(-1.0, 0.014 * L, X) * AtStem * Leaps; // (the water stands heaped against her stem)
-			const double Froth = std::min(1.02 * M * White * std::max(Comes, Stem) * Lasts * Holds, 0.92), Swell = std::max(Rise * Comes * Lasts * (0.68 + 0.26 * Ragged + 0.38 * Torn) * Mix(1.0, Leaps, AtStem) * Mix(1.0, Humps, Rags), 0.9 * Pile); // (leaping by her stem alone: all along her it stood in peaks)
-			const double Left = 0.62 * M * Quick * Ease(0.10 * L, 0.45 * L, X) * std::exp(-Astern / (V * 9.0)) * Ease(3.0 * L, 1.4 * L, X) * (0.15 + 1.15 * Longer);
-			const double Opens = Ease(-0.3, 0.07 * L, X), In = Mix(0.30, 1.0, Opens) + 0.055 * Aft, Wide = (Mix(0.20, 0.5, Opens) + 0.018 * Aft) * Mix(1.0, 0.45 + 1.1 * Bits, Finest);
-			const double Crest = std::min(FleetWake::BowCrest(L, B, X), FleetWake::BowCrest(L, B, 0.8 * L) + 0.04 * std::max(X - 0.8 * L, 0.0)) + (0.055 * (Longer - 0.5) + 0.020 * (Torn - 0.5)) * Aft + (Torn - 0.5) * std::min(0.07 * Aft, 0.5) + (Bits - 0.5) * std::min(0.06 * Aft, 0.35) - 0.34 * (1.0 - Opens); // (at her stem right on her)
-			const double Wash = 0.62 * M * Quick * Comes * std::exp(-Aft / (0.8 * L));
+			const double Lasts = std::exp(-std::max(X - 0.12 * L, 0.0) / (0.32 * L)), Leaves = 0.62 * M * Quick * Ease(0.10 * L, 0.45 * L, X) * Ease(3.0 * L, 1.4 * L, X);
+			Is.AtStem = std::exp(-Aft / (0.05 * L));
+			Is.Comes = Ease(-0.3, 0.055 * L, X);
+			Is.Stem = std::exp(-Aft / (0.035 * L)) * Ease(-1.0, 0.0, X);
+			Is.Rags = Ease(0.02 * L, 0.24 * L, X);
+			Is.Piled = 0.75 * Rise * Ease(-1.0, 0.014 * L, X) * Is.AtStem; // (the water stands heaped against her stem)
+			Is.Froths = 1.02 * M * White * std::max(Is.Comes, Is.Stem) * Lasts;
+			Is.Swells = Rise * Is.Comes * Lasts;
+			Is.Leaves = Leaves > 0.0 ? Leaves * std::exp(-Astern / (V * 9.0)) : 0.0;
+			Is.Wash = 0.62 * M * Quick * Is.Comes * std::exp(-Aft / (0.8 * L));
+			Is.bWave = Is.Behind < 1.0 || 1.25 * Is.Froths > Nothing || 1.3 * Is.Leaves > Nothing || 0.3 * Is.Wash > 3.0 * Nothing;
+			if (Is.bWave)
+			{
+				Is.Opens = Ease(-0.3, 0.07 * L, X);
+				Is.In = Mix(0.30, 1.0, Is.Opens) + 0.055 * Aft;
+				Is.Runs = std::min(FleetWake::BowCrest(L, B, X), FleetWake::BowCrest(L, B, 0.8 * L) + 0.04 * std::max(X - 0.8 * L, 0.0)) - 0.34 * (1.0 - Is.Opens); // (at her stem right on her)
+			}
+			if (Is.Behind < 1.0)
+			{
+				Is.Hull = FleetWake::HullHalf(L, B, X);
+				Is.Line = std::min(M * std::min(Quick + 0.15, 1.0), 1.0) * Ease(-0.3, 1.0, X);
+				Is.Swings = 0.30 * Rise * std::cos(2.0 * Pi * (X - 0.02 * L) / Wave) * Ease(0.0, 0.12 * L, X);
+			}
+			if (Is.Behind > 0.0)
+			{
+				// Her screws' water: white and heaped by her stern, breaking into threads as it ages, thickest along its two edges.
+				const double Start = Ease(Tail - 0.04 * L, Tail + 0.03 * L, X), Old = std::max(R.Age, 0.0), Goes = Ease(1.0, 0.62, std::max(Old / Life, Astern / RunOf(L))) * M * Start;
+				const double Off = (Astern - 0.09 * Wave - 2.0) / (0.075 * Wave + 2.0);
+				Is.Boil = std::exp(-Old / 3.6) * Goes;
+				Is.Net = std::exp(-Old / 26.0) * Goes;
+				Is.Rim = std::exp(-Old / 45.0) * Goes;
+				Is.Half = 0.44 * B + 0.62 * std::sqrt(Astern) * std::min(B / 11.0, 1.5);
+				Is.Heap = Off * Off < 12.0 ? 0.55 * Rise * std::exp(-Off * Off) * Start : 0.0;
+			}
+			return Is;
+		}
 
-			const double Behind = Ease(Tail - 0.03 * L, Tail + 0.02 * L, X);
-			Place Side[Across], Wake[Across];
+		/** The water across one side of a ship, from her side (or the middle of her wake) outward: her own white line, the wash
+		 * beside her, her bow wave's crest, its outer face down to the sea and the thread it leaves; astern her screws' water. */
+		void AcrossHer(double L, double B, double Tail, const Row& R, const Abreast& Is, int Hand, const FleetWake::SideWash* Against, Place (&Out)[Across])
+		{
+			const double X = Is.X, M = Is.M, Quick = Is.Quick, Aft = Is.Aft, Fine = Is.Fine, Finest = Is.Finest, AtStem = Is.AtStem, Comes = Is.Comes, Opens = Is.Opens, Wash = Is.Wash, Behind = Is.Behind, In = Is.In;
+			// (how uneven it is over so many metres along her; where the rows lie too far apart to show that, it is not asked for)
+			auto Uneven = [&R, Hand](double Metres, int Seed, double Shows) { return Shows > 0.0 ? 0.5 + (Stray(R.Along / Metres, Hand + Seed) - 0.5) * Shows : 0.5; };
+			const double Ragged = Uneven(13.0, 11, Fine), Longer = Stray(R.Along / 41.0, Hand + 71), Broader = Stray(R.Along / 23.0, Hand + 31), Torn = Uneven(5.5, 131, Finest), Bits = Uneven(1.6, 191, Is.Bitten);
+			const double Crest = Is.Runs + (0.055 * (Longer - 0.5) + 0.020 * (Torn - 0.5)) * Aft + (Torn - 0.5) * std::min(0.07 * Aft, 0.5) + (Bits - 0.5) * std::min(0.06 * Aft, 0.35);
+			Place Side[6], Wake[6];
+			if (Behind > 0.0)
+			{
+				const double Boil = Is.Boil, Net = Is.Net, Rims = Is.Rim * (0.4 + 1.0 * Longer), Half = Is.Half * (0.76 + 0.34 * Broader + 0.16 * Ragged), Soft = 0.20 * Half + 0.5;
+				auto Stands = [&Is, B](double Y) { return Is.Heap > 0.0 ? Is.Heap * std::exp(-(Y / (0.62 * B)) * (Y / (0.62 * B))) : 0.0; };
+				Wake[0] = { 0.0, Is.Heap, 0.74 * Boil + 0.06 * Net, 0.50 * Net, 0.45 * Net };
+				Wake[1] = { 0.45 * Half, Stands(0.45 * Half), 0.86 * Boil + 0.08 * Net, 0.54 * Net, 0.45 * Net };
+				Wake[2] = { 0.80 * Half, Stands(0.80 * Half), 0.78 * Boil + 0.05 * Net, 0.52 * Net + 0.34 * Rims, 0.40 * Net };
+				Wake[3] = { Half, 0.5 * Stands(Half), 0.36 * Boil, 0.30 * Net + 0.30 * Rims, 0.22 * Net };
+				Wake[4] = { Half + 1.8 * Soft, 0.0, 0.0, 0.0, 0.0 };
+				Wake[5] = { std::max(Crest - 1.7 * In, Wake[4].Y), 0.0, 0.0, 0.0, 0.0 };
+			}
+			// (in order outward, none over the one before it, and none past where the lines across a bend meet)
+			const double Most = (Hand & 1 ? 1.0 : -1.0) * R.Bend > 0.0 ? R.Least : 1.0e9;
+			if (!Is.bWave)
+			{
+				// (her screws' water alone: what is left of the row is folded up at its edge, clear, and paints nothing)
+				double Held = 0.0;
+				for (int K = 0; K < Across; ++K)
+				{
+					Place& P = Out[K];
+					P = K < 5 ? Wake[K] : Place{ Held, 0.0, 0.0, 0.0, 0.0 };
+					P.Y = Held = std::min(std::max(P.Y, Held + (K > 0 ? 0.02 : 0.0)), Most);
+					P.Water = Told(std::max(P.Water, 0.62 * Ease(0.06, 0.60, P.Z)));
+					P.Fresh = Told(P.Fresh);
+					P.Old = Told(P.Old);
+				}
+				return;
+			}
+			const double Cuts = AtStem * Ease(-1.0, 0.04 * L, X); // (what her stem throws ends in tongues)
+			// (by her stem the water leaps and falls back, no two metres of it alike: heaped to one height it had a top like a ruler)
+			const double Leaps = 0.35 + 1.30 * Uneven(2.2, 171, Is.Leapt);
+			// (it breaks at one place and has fallen in at the next: as high all along, it stood on both her bows as two stiff wings)
+			const double Humps = Fine > 0.0 && Is.Rags > 0.0 ? 1.0 + (0.56 * (Stray(R.Along / 7.5, Hand + 231) - 0.5) + 0.46 * (Stray(R.Along / 17.0, Hand + 251) - 0.5)) * Fine : 1.0;
+			const double Holds = Mix(1.0, std::clamp(0.36 + 0.82 * Ragged + 0.80 * (Torn - 0.5) + 0.30 * (Longer - 0.5), 0.0, 1.25), Is.Rags);
+			const double Pile = Is.Piled * Leaps, Froth = std::min(Is.Froths * Holds, 0.92), Left = Is.Leaves * (0.15 + 1.15 * Longer);
+			const double Swell = std::max(Is.Swells * (0.68 + 0.26 * Ragged + 0.38 * Torn) * Mix(1.0, Leaps, AtStem) * Mix(1.0, Humps, Is.Rags), 0.9 * Pile); // (leaping by her stem alone: all along her it stood in peaks)
+			const double Wide = (Mix(0.20, 0.5, Opens) + 0.018 * Aft) * Mix(1.0, 0.45 + 1.1 * Bits, Finest);
 			if (Behind < 1.0)
 			{
 				// Along her side: a broken white line, and her own wave's crest by her bow and her stern.
-				const double Hull = FleetWake::HullHalf(L, B, X), Line = std::min(1.0 * M * std::min(Quick + 0.15, 1.0), 1.0) * (0.22 + 0.55 * Ragged + 0.35 * Torn) * Ease(-0.3, 1.0, X);
-				const double Wave = 2.0 * Pi * V * V / G, Swing = std::cos(2.0 * Pi * (X - 0.02 * L) / Wave);
-				const double Up = 0.10 * M + std::max(0.30 * Rise * Swing * Ease(0.0, 0.12 * L, X), Pile);
-				const double Climbs = std::min(0.80 * M * Quick, 0.85) * Stem * (0.65 + 0.7 * Torn); // (and white where it climbs her)
+				const double Hull = Is.Hull, Line = Is.Line * (0.22 + 0.55 * Ragged + 0.35 * Torn), Up = 0.10 * M + std::max(Is.Swings, Pile);
+				const double Climbs = std::min(0.80 * M * Quick, 0.85) * Is.Stem * (0.65 + 0.7 * Torn); // (and white where it climbs her)
 				const double Meets = std::max(Line, Climbs) * Mix(1.0, 0.10 + 0.45 * Torn, AtStem); // (in rags against her plates as well: whole, it ended on them in a ruled line)
 				Side[0] = { Hull - 1.3, Up, Meets, Wash, 0.0 };
 				Side[1] = { Hull + 0.01 + 0.09 * Opens, Up, Meets, Wash, 0.0 };
@@ -92,21 +177,6 @@ namespace SeaFoam
 				Side[4] = { Mix(From, To, 0.70), std::max(0.15 * Up, 0.80 * Pile), std::max(0.06 * Line, 0.5 * Climbs), 0.70 * Wash, 0.0 };
 				Side[5] = { To, std::max(0.05 * Swell, 0.75 * Pile), std::max(0.16 * Froth, 0.4 * Climbs), std::max(0.75 * Wash, 0.25 * Left), 0.0 };
 			}
-			if (Behind > 0.0)
-			{
-				// Her screws' water: white and heaped by her stern, breaking into threads as it ages, thickest along its two edges.
-				const double Start = Ease(Tail - 0.04 * L, Tail + 0.03 * L, X), Old = std::max(R.Age, 0.0), Goes = Ease(1.0, 0.62, std::max(Old / Life, Astern / RunOf(L))) * M * Start;
-				const double Boil = std::exp(-Old / 3.6) * Goes, Net = std::exp(-Old / 26.0) * Goes, Rim = std::exp(-Old / 45.0) * Goes;
-				const double Half = (0.44 * B + 0.62 * std::sqrt(Astern) * std::min(B / 11.0, 1.5)) * (0.76 + 0.34 * Broader + 0.16 * Ragged), Soft = 0.20 * Half + 0.5;
-				const double Wave = 2.0 * Pi * V * V / G, Heap = 0.55 * Rise * std::exp(-std::pow((Astern - 0.09 * Wave - 2.0) / (0.075 * Wave + 2.0), 2.0)) * Start;
-				auto Stands = [Heap, B](double Y) { return Heap * std::exp(-std::pow(Y / (0.62 * B), 2.0)); };
-				Wake[0] = { 0.0, Stands(0.0), 0.74 * Boil + 0.06 * Net, 0.50 * Net, 0.45 * Net };
-				Wake[1] = { 0.45 * Half, Stands(0.45 * Half), 0.86 * Boil + 0.08 * Net, 0.54 * Net, 0.45 * Net };
-				Wake[2] = { 0.80 * Half, Stands(0.80 * Half), 0.78 * Boil + 0.05 * Net, 0.52 * Net + 0.34 * Rim * (0.4 + 1.0 * Longer), 0.40 * Net };
-				Wake[3] = { Half, 0.5 * Stands(Half), 0.36 * Boil, 0.30 * Net + 0.30 * Rim * (0.4 + 1.0 * Longer), 0.22 * Net };
-				Wake[4] = { Half + 1.8 * Soft, 0.0, 0.0, 0.0, 0.0 };
-				Wake[5] = { std::max(Crest - 1.7 * In, Wake[4].Y), 0.0, 0.0, 0.0, 0.0 };
-			}
 			for (int K = 0; K < 6; ++K)
 			{
 				const Place& A = Behind < 1.0 ? Side[K] : Wake[K];
@@ -115,7 +185,7 @@ namespace SeaFoam
 			}
 			// The crest, and its outer face, where the foam runs down in streaks to a ragged foot: seen from the side that face is
 			// all there is of the wave, and left bare it let her dark side show between the white and the sea.
-			const double Spills = std::min(Froth * Mix(0.62 + 0.62 * Torn, 0.34 + 0.95 * Torn, Rags * Finest), 0.92), Foot = Froth * Mix(0.10 + 0.85 * (1.0 - Torn) * Ragged, 0.74 + 0.26 * Torn, std::exp(-Aft / (0.11 * L))), Streaks = std::clamp(0.85 * Froth + 0.30 * Wash, 0.0, 0.85);
+			const double Spills = std::min(Froth * Mix(0.62 + 0.62 * Torn, 0.34 + 0.95 * Torn, Is.Rags * Finest), 0.92), Foot = Froth * Mix(0.10 + 0.85 * (1.0 - Torn) * Ragged, 0.74 + 0.26 * Torn, std::exp(-Aft / (0.11 * L))), Streaks = std::clamp(0.85 * Froth + 0.30 * Wash, 0.0, 0.85);
 			const double Over = Mix(1.0, 0.04 + 0.60 * Torn, std::max(AtStem, 0.7 * Finest));
 			Out[6] = { Crest - 0.6 * In, Mix(0.84, 0.70, AtStem) * Swell, Mix(0.48, 0.10, AtStem) * Froth, std::max(0.6 * Left, 0.55 * Streaks * Over), 0.0 };
 			Out[7] = { Crest, Swell, Froth * Over, std::max(Left, Streaks * Over), 0.0 }; // (by her stem its top goes over in rags)
@@ -123,7 +193,7 @@ namespace SeaFoam
 			// (along her bows its foot stands on the sea, for this sheet lies a little over that: under a foot that hung there, or was
 			// clear, her black forefoot showed in a ruled strip and, as they lift, her red bottom. White comes down to it in rags, with
 			// the wave's own dark water between them)
-			const double Bows = Finest * Ease(0.24 * L, 0.12 * L, X), Down = -0.85 * Level * Bows, Lace = 0.5 + (Stray(R.Along / 1.1, Hand + 211) - 0.5) * Finest;
+			const double Bows = Finest * Ease(0.24 * L, 0.12 * L, X), Down = -0.85 * Level * Bows, Lace = Uneven(1.1, 211, Finest);
 			const double FootY = Crest + (2.6 + 1.6 * Torn) * Wide + 0.8 * Bits * Cuts, FootZ = Mix(0.03, 0.16 * Bits - 0.05, AtStem) * Swell, FootF = Foot * Mix(1.0, 0.15 + 0.95 * Bits, AtStem);
 			const double Rim = Crest + (3.6 + 2.6 * Torn) * Wide + (0.2 + 2.0 * Bits) * Cuts, Tongue = FootY + 0.30 * Lace * Comes + (0.3 + 2.9 * Lace * Lace + 1.2 * Torn) * Opens * Opens, Frays = Froth * (0.22 + 0.45 * Bits + 0.50 * Lace + 0.12 * AtStem);
 			Out[9] = { Mix(Crest + 1.9 * Wide, FootY, Bows), Mix(Mix(0.22, 0.10 + 0.55 * Bits, AtStem) * Swell, 0.02 * Swell + Down, Bows), Mix(Mix(0.62, 0.55 + 0.55 * Bits, AtStem) * Spills, Frays, Bows), std::max(0.3 * Left, 0.85 * Streaks), 0.92 * Bows };
@@ -133,7 +203,7 @@ namespace SeaFoam
 			// Round about, this sea is drawn level, so only what stands over that is seen.
 			if (Against && Behind < 1.0)
 			{
-				const double P = std::clamp(X / Tail, 0.0, 1.0) * (FleetWake::SidePlaces - 1), Hull = FleetWake::HullHalf(L, B, X), Reach = FleetWake::WashOut(B), Mine = (1.0 - Behind) * Ease(-0.3, 0.5, X);
+				const double P = std::clamp(X / Tail, 0.0, 1.0) * (FleetWake::SidePlaces - 1), Hull = Is.Hull, Reach = FleetWake::WashOut(B), Mine = (1.0 - Behind) * Ease(-0.3, 0.5, X);
 				const int I = std::min(static_cast<int>(P), FleetWake::SidePlaces - 2);
 				auto Read = [I, F = P - I](const float (&Of)[FleetWake::SidePlaces]) { return Of[I] + (Of[I + 1] - Of[I]) * F; };
 				const double Up = std::max(Read(Against->Up), 0.0) * Mine, New = Read(Against->Fresh) * Mine, Stays = Read(Against->Old) * Mine;
@@ -160,7 +230,7 @@ namespace SeaFoam
 				}
 				// (the water her plating drags along with it is white too: a hem of torn lace on the sea, a hand wide by her bows and a few
 				// metres by her quarters. Without it what is thrown up her side ended on bare water in a ruled line)
-				const double Frills = 0.5 + (Stray(R.Along / 2.7, Hand + 231) - 0.5) * Finest, Hem = std::min(1.1 * Quick, 1.0) * Ease(0.05 * L, 0.22 * L, X) * Mine;
+				const double Frills = Uneven(2.7, 231, Finest), Hem = std::min(1.1 * Quick, 1.0) * Ease(0.05 * L, 0.22 * L, X) * Mine;
 				const double Trims = (0.40 + 2.4 * Frills * (0.4 + 1.2 * Torn)) * (0.7 + 1.3 * Aft / L);
 				Out[2].Y = Mix(Out[2].Y, Hull + std::max(Trims, 0.2), Hem);
 				Out[1].Fresh = std::max(Out[1].Fresh, Hem * (0.60 + 0.40 * Frills));
@@ -176,8 +246,6 @@ namespace SeaFoam
 					P2.Old = std::max(P2.Old, 0.85 * Stays * Ease(4.0 + 6.0 * Longer, 0.5, Off) * (0.5 + 0.7 * Broader));
 				}
 			}
-			// (in order outward, none over the one before it, and none past where the lines across a bend meet)
-			const double Most = (Hand & 1 ? 1.0 : -1.0) * R.Bend > 0.0 ? R.Least : 1.0e9;
 			const double Glass = Ease(0.0, 0.015 * L, X); // (but not where her stem parts it: from ahead that stood beside her bow as a fin of dark glass)
 			double Held = 0.0;
 			for (int K = 0; K < Across; ++K)
@@ -188,8 +256,9 @@ namespace SeaFoam
 				// (what stands up out of the sea is water under its foam)
 				P.Water = std::max(P.Water, K > 6 ? Mix(0.62 * Ease(0.06, 0.60, P.Z), 0.95 * Ease(0.01, 0.22, P.Z), std::min(1.0, 1.8 * Froth)) : 0.62 * Ease(0.06, 0.60, P.Z));
 				P.Water *= Glass;
-				P.Fresh = std::clamp(P.Fresh, 0.0, 1.0);
-				P.Old = std::clamp(P.Old, 0.0, 1.0);
+				P.Fresh = Told(P.Fresh);
+				P.Old = Told(P.Old);
+				P.Water = Told(P.Water);
 			}
 		}
 
@@ -199,16 +268,22 @@ namespace SeaFoam
 		 * the two sides are one, and it lies as the sea does. Down rows (Rows) of twice Half points from First on. */
 		void Spread(Sheet& Out, size_t First, const std::vector<Row>& Rows, int Half, double Stern)
 		{
-			const int Down = static_cast<int>(Rows.size()), Over = 2 * Half;
+			const int Over = 2 * Half;
+			int Down = 0; // (the rows go aft: how many of them lie beside her)
+			while (Down < static_cast<int>(Rows.size()) && Rows[static_cast<size_t>(Down)].Back < 1.02 * Stern)
+			{
+				++Down;
+			}
+			if (Down == 0)
+			{
+				return;
+			}
+			Down = std::min(Down + 1, static_cast<int>(Rows.size()));
 			std::vector<float> More(static_cast<size_t>(Down * Over), 0.0f);
 			for (int K = 0; K < Down; ++K)
 			{
 				const Row& R = Rows[static_cast<size_t>(K)];
 				const float Hers = static_cast<float>(Ease(1.02 * Stern, 0.80 * Stern, R.Back));
-				if (Hers <= 0.0f)
-				{
-					break; // (the rows go aft)
-				}
 				for (int Side = 0; Side < 2; ++Side)
 				{
 					float Longer = 0.0f;
@@ -217,7 +292,7 @@ namespace SeaFoam
 						// (from the rim, the side's last point, inward)
 						const int Here = Side == 0 ? C : Over - 1 - C, From = Side == 0 ? Here - 1 : Here + 1;
 						const Point &A = Out.Points[First + static_cast<size_t>(K * Over + From)], &B = Out.Points[First + static_cast<size_t>(K * Over + Here)];
-						const float Flat = static_cast<float>(std::hypot(B.X - A.X, B.Y - A.Y)), Tall = B.Z - A.Z;
+						const float Fx = static_cast<float>(B.X - A.X), Fy = static_cast<float>(B.Y - A.Y), Flat = std::sqrt(Fx * Fx + Fy * Fy), Tall = B.Z - A.Z;
 						Longer += std::sqrt(Flat * Flat + Tall * Tall) - Flat;
 						More[static_cast<size_t>(K * Over + Here)] = Longer * Hers;
 					}
@@ -352,17 +427,22 @@ namespace SeaFoam
 		float SkyShare(double Nx, double Ny, double Nz, double Vx, double Vy, double Vz)
 		{
 			const double Low = std::max(Nx * Vx + Ny * Vy + Nz * Vz, 0.0), Tilt = std::max(0.124 - 0.1 * Low, 0.0);
-			const double Fifth = std::pow(1.0 - std::sin(std::min(Low + Tilt, 1.5)), 5.0), Mirror = 0.02 + 0.98 * Fifth;
+			// (the sine by its first terms, true to a ten-millionth as far as 1.5)
+			const double Lean = std::min(Low + Tilt, 1.5), Q = Lean * Lean, Sine = Lean * (1.0 + Q * (-1.0 / 6.0 + Q * (1.0 / 120.0 + Q * (-1.0 / 5040.0 + Q * (1.0 / 362880.0 - Q / 39916800.0)))));
+			const double One = 1.0 - Sine, Fifth = One * One * One * One * One, Mirror = 0.02 + 0.98 * Fifth;
 			const double Bend = (std::max(Vz, 0.0) + 2.0 * Tilt + 2.0 * std::max(1.0 - Nz, 0.0)) / 0.105, Open = 1.0 / (1.0 + Bend * Bend);
 			return static_cast<float>(Mirror * (0.17 + 0.83 * Open));
 		}
 
-		/** What the eye sees of a point of the sheet that faces (Nx, Ny, Nz: a unit vector): the sun on its foam, the sky in its water, and
-		 * how much of both. */
-		void Face(Point& P, double Nx, double Ny, double Nz, const Look& By)
+		/** What the eye sees of a point of the sheet that faces (Nx, Ny, Nz: a unit vector): the sun on its foam, the sky in its water (where
+		 * there is any), and how much of both. */
+		void Face(Point& P, double Nx, double Ny, double Nz, const Look& By, bool bWater = true)
 		{
 			const double Vx = By.EyeX - P.X, Vy = By.EyeY - P.Y, Vz = By.EyeZ - P.Z, Off = std::max(std::sqrt(Vx * Vx + Vy * Vy + Vz * Vz), 0.1);
-			P.Sky = SkyShare(Nx, Ny, Nz, Vx / Off, Vy / Off, Vz / Off);
+			if (bWater)
+			{
+				P.Sky = SkyShare(Nx, Ny, Nz, Vx / Off, Vy / Off, Vz / Off);
+			}
 			// (foam is a cloud of bubbles: light goes round into its shaded side)
 			const double Sun = (Nx * By.SunX + Ny * By.SunY + Nz * By.SunZ + 0.35) / (std::max(By.SunZ, 0.1) + 0.35);
 			P.Lit = static_cast<float>(std::clamp(0.45 + 0.55 * Sun, 0.4, 1.35));
@@ -376,21 +456,36 @@ namespace SeaFoam
 		}
 
 		/** The points of a net Down rows by Over columns from First on: how each faces, and with it the sun on its foam and the sky in
-		 * its water. */
+		 * its water. A point with nothing on it, and nothing on any beside it, is no corner of anything seen: it is left as it is. */
 		void Shade(Sheet& Of, size_t First, int Down, int Over, const Look& By)
 		{
 			const int Wide = Down > 60 ? 2 : 1; // (a net this fine is judged over two rows: over one, each hump of it showed its spurs, like a snowy hill)
-			for (int R = 0; R < Down; ++R)
+			Point* const Net = Of.Points.data() + First;
+			// (which of a row's points, or of those beside them, have anything on them, a bit each; and in the upper half, which have water)
+			auto Bears = [Net, Over, Down](int R)
 			{
+				uint64_t Bits = 0;
+				for (int C = 0; R < Down && C < Over; ++C)
+				{
+					const Point& P = Net[R * Over + C];
+					Bits |= (static_cast<uint64_t>(P.Fresh + P.Old + P.Water > 0.0f) | static_cast<uint64_t>(P.Water > 0.0f) << 32) << C;
+				}
+				return Bits | (Bits << 1) | (Bits >> 1);
+			};
+			uint64_t Before = 0, Here = Bears(0), After = 0;
+			for (int R = 0; R < Down; ++R, Before = Here, Here = After)
+			{
+				After = Bears(R + 1);
+				const uint64_t Seen = Before | Here | After;
+				const Point *Row = Net + R * Over, *Ahead = Net + std::max(R - Wide, 0) * Over, *Astern = Net + std::min(R + Wide, Down - 1) * Over;
 				for (int C = 0; C < Over; ++C)
 				{
-					auto Net = [&](int Y, int X) -> const Point& { return Of.Points[First + static_cast<size_t>(std::clamp(Y, 0, Down - 1) * Over + std::clamp(X, 0, Over - 1))]; };
-					Point& P = Of.Points[First + static_cast<size_t>(R * Over + C)];
+					if (!(Seen >> C & 1))
+					{
+						continue;
+					}
 					double Nx = 0.0, Ny = 0.0, Nz = 1.0;
-					const Point& A = Net(R - Wide, C);
-					const Point& B = Net(R + Wide, C);
-					const Point& D = Net(R, C - 1);
-					const Point& E = Net(R, C + 1);
+					const Point &A = Ahead[C], &B = Astern[C], &D = Row[std::max(C - 1, 0)], &E = Row[std::min(C + 1, Over - 1)];
 					if (A.Z != B.Z || D.Z != E.Z)
 					{
 						const double U[3] = { B.X - A.X, B.Y - A.Y, static_cast<double>(B.Z - A.Z) }, W[3] = { E.X - D.X, E.Y - D.Y, static_cast<double>(E.Z - D.Z) };
@@ -410,7 +505,7 @@ namespace SeaFoam
 							Nz /= Len;
 						}
 					}
-					Face(P, Nx, Ny, Nz, By);
+					Face(Net[R * Over + C], Nx, Ny, Nz, By, (Seen >> (C + 32) & 1) != 0);
 				}
 			}
 		}
@@ -511,19 +606,21 @@ namespace SeaFoam
 			}
 			const int Over = 2 * Half, Down = static_cast<int>(Rows.size());
 			const size_t First = Out.Points.size();
+			Out.Points.resize(First + static_cast<size_t>(Down * Over));
 			Place Port[Across], Star[Across];
 			for (int K = 0; K < Down; ++K)
 			{
 				const Row& R = Rows[static_cast<size_t>(K)];
 				const double Step = K > 0 ? R.Back - Rows[static_cast<size_t>(K - 1)].Back : Down > 1 ? Rows[1].Back - R.Back : 5.0;
 				const bool bWash = Of.Wash.size() == 2 && Size < 2;
-				AcrossHer(L, B, Stern, R, (Of.Key * 2) & 62, Step, By.Life, bWash ? &Of.Wash[0] : nullptr, Port);
-				AcrossHer(L, B, Stern, R, ((Of.Key * 2) & 62) + 1, Step, By.Life, bWash ? &Of.Wash[1] : nullptr, Star);
+				const Abreast Is = AbreastOf(L, B, Stern, R, Step, By.Life);
+				AcrossHer(L, B, Stern, R, Is, (Of.Key * 2) & 62, bWash ? &Of.Wash[0] : nullptr, Port);
+				AcrossHer(L, B, Stern, R, Is, ((Of.Key * 2) & 62) + 1, bWash ? &Of.Wash[1] : nullptr, Star);
 				for (int C = 0; C < Over; ++C)
 				{
 					const Place& P = C < Half ? Port[Which[Half - 1 - C]] : Star[Which[C - Half]];
 					const double Off = C < Half ? -P.Y : P.Y;
-					Point& Made = Out.Points.emplace_back();
+					Point& Made = Out.Points[First + static_cast<size_t>(K * Over + C)];
 					Made.X = R.X + R.Ox * Off;
 					Made.Y = R.Y + R.Oy * Off;
 					Made.Z = static_cast<float>(Level + P.Z);
@@ -549,8 +646,10 @@ namespace SeaFoam
 
 			// The arms of her wave: its crests stand one behind another on a line some 19 degrees out from her way, each at 55
 			// degrees to it (Kelvin's), and the first of them break along their tops.
-			const double V = Of.Speed, Apart = 0.67 * 2.0 * Pi * V * V / G, Rise = FleetWake::BowRise(V, Of.Made);
-			if (!Of.bUnderWay || Size > 1 || Rise < 0.5 || Apart < 20.0)
+			// They lie where she made them, along the way she came: laid out straight behind her as she heads now, they stuck out of
+			// a turn like needles. And from high up, where a thin crest is a line and no more, there are none.
+			const double V = Of.Speed, Apart = 0.67 * 2.0 * Pi * V * V / G, Rise = FleetWake::BowRise(V, Of.Made), Seen = Ease(620.0, 300.0, Near);
+			if (!Of.bUnderWay || Seen <= 0.0 || Rise < 0.5 || Apart < 20.0)
 			{
 				return;
 			}
@@ -564,13 +663,27 @@ namespace SeaFoam
 				}
 				static constexpr int Stations = 7, Sides = 4;
 				const double Reach = std::min(0.24 * Apart, 0.6 * Yc) * (0.8 + 0.4 * Stray(K + 3.7 * Arm, Of.Key & 63));
+				// (each crest stands whole on her way as it was there, so none folds over itself in a hard turn)
+				double MidX = Of.X + Of.AheadX * (Fore - X), MidY = Of.Y + Of.AheadY * (Fore - X), Wx = Of.AheadX, Wy = Of.AheadY;
+				if (bAstern && X > Stern)
+				{
+					const double Back = std::min(X - Stern, Line.End), Hers = Ease(0.45 * L, 0.0, Back);
+					const Way::At Is = Line.Read(Back);
+					MidX = Is.X;
+					MidY = Is.Y;
+					Wx = Mix(Is.Wx, Wx, Hers);
+					Wy = Mix(Is.Wy, Wy, Hers);
+					const double Len = std::max(std::hypot(Wx, Wy), 1.0e-3);
+					Wx /= Len;
+					Wy /= Len;
+				}
 				const size_t FirstArm = Out.Points.size();
 				for (int S = 0; S < Stations; ++S)
 				{
 					const double T = 2.0 * S / (Stations - 1) - 1.0, Full = 1.0 - T * T, Bow = 0.10 * Reach * T * T;
 					// (outward along the crest is aft too; it bows a little)
 					const double Xs = X + 0.57 * Reach * T + Bow, Ys = Yc + 0.82 * Reach * T;
-					const double High = 0.16 * Rise * Fades * Full, Wide = 0.7 + 0.9 * Full;
+					const double High = 0.16 * Rise * Fades * Full, Wide = 0.7 + 0.9 * Full, Broken = Seen * Ease(0.30, 0.75, Stray(1.7 * S + 11.0 * Arm + 0.9 * Now, Of.Key & 63)); // (it breaks here and there along its top)
 					const double Tops[Sides] = { -2.6, -0.7, 0.0, 1.5 };
 					for (int C = 0; C < Sides; ++C)
 					{
@@ -578,11 +691,11 @@ namespace SeaFoam
 						const int Side = Hand > 0.0 ? C : Sides - 1 - C; // (either arm's triangles turned the same way)
 						const double Px = Xs - 0.82 * Tops[Side] * Wide, Py = Ys + 0.57 * Tops[Side] * Wide;
 						Point& Made = Out.Points.emplace_back();
-						Made.X = Of.X + Of.AheadX * (Fore - Px) + Rx * Hand * Py;
-						Made.Y = Of.Y + Of.AheadY * (Fore - Px) + Ry * Hand * Py;
+						Made.X = MidX - Wx * (Px - X) + Wy * Hand * Py;
+						Made.Y = MidY - Wy * (Px - X) - Wx * Hand * Py;
 						Made.Z = static_cast<float>(Level + High * (Side == 2 ? 1.0 : Side == 1 ? 0.65 : 0.0));
-						Made.Fresh = static_cast<float>(std::clamp(0.50 * Of.Made * Fades * Full * (Side == 2 ? 1.0 : Side == 1 ? 0.45 : 0.0), 0.0, 1.0));
-						Made.Old = static_cast<float>(std::clamp(0.62 * Of.Made * Fades * Full * (Side == 1 ? 1.0 : Side == 2 ? 0.9 : 0.0), 0.0, 1.0));
+						Made.Fresh = static_cast<float>(std::clamp(0.75 * Broken * Of.Made * Fades * Full * (Side == 2 ? 1.0 : Side == 1 ? 0.45 : 0.0), 0.0, 1.0));
+						Made.Old = static_cast<float>(std::clamp(0.80 * Broken * Of.Made * Fades * Full * (Side == 1 ? 1.0 : Side == 2 ? 0.9 : 0.0), 0.0, 1.0));
 					}
 				}
 				Shade(Out, FirstArm, Stations, Sides, By);
@@ -621,6 +734,68 @@ namespace SeaFoam
 
 		/** The torn water where the sea closes over a ship going down (Battle/SeaClosing), in blocks of its net: only those in which any
 		 * of it lies, or its whole breadth would be painted for nothing. */
+		/** 0 to 1, wandering smoothly along a line. */
+		float Wander(float X, uint32_t Seed)
+		{
+			auto At = [Seed](int32_t I)
+			{
+				uint32_t H = static_cast<uint32_t>(I) * 374761393u + Seed * 2246822519u;
+				H = (H ^ (H >> 13)) * 1274126177u;
+				return static_cast<float>((H ^ (H >> 16)) & 0xFFFFu) / 65535.0f;
+			};
+			const float F = std::floor(X), U = X - F;
+			const int32_t I = static_cast<int32_t>(F);
+			return At(I) + (At(I + 1) - At(I)) * U * U * (3.0f - 2.0f * U);
+		}
+		/** The water that stands up at the edge of a ship going down: from low on the sea its foam alone is a line, seen edge-on. Each
+		 * is a small torn sheet that stands upright and turns to the eye; the lace on it is that of the sea before it, tipped up. */
+		void LayLeaps(const FleetWake::Closing& Of, const Look& By, double Off, Sheet& Out)
+		{
+			const float Near = static_cast<float>(Ease(900.0, 550.0, Off)); // (further off they are under a point of the picture high)
+			if (Of.Leaps.empty() || Near <= 0.0f)
+			{
+				return;
+			}
+			std::vector<std::pair<double, size_t>> Order;
+			for (size_t K = 0; K < Of.Leaps.size(); ++K)
+			{
+				if (Of.Leaps[K].Up < 0.12f || Of.Leaps[K].White < 0.05f)
+				{
+					continue; // (just begun or all but over)
+				}
+				Order.push_back({ -std::hypot(Of.Leaps[K].X - By.EyeX, Of.Leaps[K].Y - By.EyeY), K });
+			}
+			std::sort(Order.begin(), Order.end()); // (the furthest first)
+			const int Rows = 3, Columns = Off < 260.0 ? 9 : 7;
+			for (const auto& [Back, K] : Order)
+			{
+				const FleetWake::Closing::Leap& One = Of.Leaps[K];
+				const double Far = std::max(-Back, 0.1), Fx = (One.X - By.EyeX) / Far, Fy = (One.Y - By.EyeY) / Far;
+				const size_t First = Out.Points.size();
+				for (int R = 0; R < Rows; ++R)
+				{
+					for (int C = 0; C < Columns; ++C)
+					{
+						const float U = 2.0f * static_cast<float>(C) / static_cast<float>(Columns - 1) - 1.0f, V = 1.0f - static_cast<float>(R) / static_cast<float>(Rows - 1);
+						const float Round = 1.0f - U * U, Top = One.Up * std::pow(Round, 0.75f) * (0.20f + 0.70f * Wander(1.7f * U + 9.0f, One.Seed) + 0.45f * Wander(3.9f * U + 9.0f, One.Seed + 1u)), Up = Top * V;
+						const double Aside = 0.5 * One.Wide * (U * (1.0 + 0.25 * V) + (Wander(4.5f, One.Seed + 2u) - 0.5) * V); // (it leans, one this way, one that)
+						Point& P = Out.Points.emplace_back();
+						// (a step before her side, so that it stands on the sea and not in her plates)
+						P.X = One.X - 0.8 * Fx - Fy * Aside;
+						P.Y = One.Y - 0.8 * Fy + Fx * Aside;
+						P.Z = static_cast<float>(Level) + Up;
+						P.AsideX = static_cast<float>(Fx) * Up;
+						P.AsideY = static_cast<float>(Fy) * Up;
+						const float White = Near * One.White * std::min(1.6f * Round, 1.0f);
+						P.Fresh = White * (1.0f - V * V);
+						P.Old = 0.75f * White * (1.0f - V * V * V);
+						Face(P, 0.0, 0.0, 1.0, By); // (as white as the foam it stands in: duller it would be smoke)
+						P.Lit = std::clamp(P.Lit * (0.95f + 0.22f * V), 0.4f, 1.35f);
+					}
+				}
+				Weave(Out, First, Rows, Columns, false, false, true);
+			}
+		}
 		void LayClosing(const FleetWake::Closing& Of, const Look& By, Sheet& Out)
 		{
 			const double Off = std::max(std::hypot(Of.X + (0.5 * Of.Down * Of.WayX + 0.5 * Of.Over * Of.WayY) * Of.Cell - By.EyeX, Of.Y + (0.5 * Of.Down * Of.WayY - 0.5 * Of.Over * Of.WayX) * Of.Cell - By.EyeY, By.EyeZ), 1.0);
@@ -665,6 +840,7 @@ namespace SeaFoam
 					Weave(Out, First, Many, Many, false, false, true);
 				}
 			}
+			LayLeaps(Of, By, Off, Out);
 		}
 	}
 

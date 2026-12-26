@@ -169,7 +169,7 @@ namespace LandFilm
 			{
 				std::string Folder;
 				std::vector<std::string> Names;
-				if (LandScape::KitWanted(F, Folder, Names))
+				for (int Part = 0; LandScape::KitWanted(F, Folder, Names, Part); ++Part) // (a region's things may lie in several folders)
 					for (const std::string& One : Names)
 						for (const std::string& Dir : { Content + "/Models/" + Folder, "/mnt/project-files/battle-models/" + Low(Folder) + "/models" })
 							if (std::string Is = ReadFile(Dir + "/" + One + ".json"); !Is.empty())

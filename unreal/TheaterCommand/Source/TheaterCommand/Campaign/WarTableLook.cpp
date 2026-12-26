@@ -1125,31 +1125,46 @@ namespace WarTableLook
 			return At + 20 - Y;
 		}
 
+		/** One deed: its month, under it a bar that shortens as it is forgotten, and beside them what he did and when it is gone. Returns its height. */
+		double DeedRow(const FPen& Pen, const FNameDeed& Deed, double X, double Y, double Room, bool bDraw)
+		{
+			const double WhenW = 150, BarW = 118, Tx = X + WhenW, Tw = Room - WhenW;
+			double At = Y;
+			if (bDraw)
+			{
+				Pen.Text(X, At + 2, 26, Deed.When, Small, FInk{ Kit::Muted, 1 });
+				// (under the month, how much of it is still told)
+				Pen.Box(FRect{ X, At + 34, BarW, 6 }, FInk{ 0x3A3128, 1 }, FInk{ 0, 0 }, 0, 3);
+				Pen.Box(FRect{ X, At + 34, std::max(4.0, BarW * std::max(0.0, std::min(1.0, Deed.Left))), 6 }, FInk{ Deed.bGood ? Kit::Good : Kit::Bad, 1 }, FInk{ 0, 0 }, 0, 3);
+				Pen.Para(Tx, At, Tw, Deed.Text, Body, FInk{ Kit::Cream, 1 });
+			}
+			At += Pen.ParaHigh(Tw, Deed.Text, Body) + 2;
+			At += (bDraw ? Pen.Para(Tx, At, Tw, Deed.Fades, SmallItalic, FInk{ Kit::Muted, 1 }) : Pen.ParaHigh(Tw, Deed.Fades, SmallItalic)) + 12;
+			return At - Y;
+		}
+
 		/** What the world remembers of him: each deed with its month, and a bar that shortens as it is forgotten. Returns its height. */
 		double RecordCard(const FPen& Pen, const FNamePage& N, double X, double Y, double W, int MostRows, bool bDraw, double High)
 		{
-			const double In = 22, Room = W - 2 * In, WhenW = 150, BarW = 118;
+			const double In = 22, Room = W - 2 * In;
 			if (bDraw)
 			{
 				Pen.CardBox(FRect{ X, Y, W, High }, false);
 				Pen.Kicker(X + In, Y + 20, N.RecordHead);
+				// (where the country above leaves room for a few only, how many there are: the rest stand under the chip "What you did")
+				const int Told = static_cast<int>(N.Record.size());
+				if (MostRows < Told)
+				{
+					const std::string Of = std::to_string(MostRows) + " OF " + std::to_string(Told);
+					Pen.Kicker(X + W - In - Pen.KickerWide(Of), Y + 20, Of, Kit::Muted);
+				}
 			}
 			double At = Y + 20 + 21 + 10;
 			int Shown = 0;
 			for (const FNameDeed& Each : N.Record)
 			{
 				if (Shown >= MostRows) { break; }
-				const double Tx = X + In + WhenW, Tw = Room - WhenW;
-				if (bDraw)
-				{
-					Pen.Text(X + In, At + 2, 26, Each.When, Small, FInk{ Kit::Muted, 1 });
-					// (under the month, how much of it is still told)
-					Pen.Box(FRect{ X + In, At + 34, BarW, 6 }, FInk{ 0x3A3128, 1 }, FInk{ 0, 0 }, 0, 3);
-					Pen.Box(FRect{ X + In, At + 34, std::max(4.0, BarW * std::max(0.0, std::min(1.0, Each.Left))), 6 }, FInk{ Each.bGood ? Kit::Good : Kit::Bad, 1 }, FInk{ 0, 0 }, 0, 3);
-					Pen.Para(Tx, At, Tw, Each.Text, Body, FInk{ Kit::Cream, 1 });
-				}
-				At += Pen.ParaHigh(Tw, Each.Text, Body) + 2;
-				At += (bDraw ? Pen.Para(Tx, At, Tw, Each.Fades, SmallItalic, FInk{ Kit::Muted, 1 }) : Pen.ParaHigh(Tw, Each.Fades, SmallItalic)) + 12;
+				At += DeedRow(Pen, Each, X + In, At, Room, bDraw);
 				++Shown;
 			}
 			return At + 8 - Y;
@@ -1291,14 +1306,40 @@ namespace WarTableLook
 				Ly += Pen.Chips(X, Ly, ListW, N.Tabs, true) + 14;
 				Ly += Pen.Para(X, Ly, ListW, N.RowsHead, KickerFace, FInk{ Kit::Kicker, 1 }, 1.3) + 8;
 				const double RowH = 46, TrackW = std::round(ListW * 0.36), MoveW = 22;
-				const int Total = static_cast<int>(N.Rows.size());
+				// (Under "What you did" his deeds stand in the ladder's place, at full length, and the wheel turns them as it turns the ladder.)
+				const bool bDeeds = N.Rows.empty() && !N.All.empty();
+				const int Total = static_cast<int>(bDeeds ? N.All.size() : N.Rows.size());
 				int Fit = std::max(1, static_cast<int>((Foot - Ly) / RowH));
-				if (Total > Fit) { Fit = std::max(1, static_cast<int>((Foot - Ly - 30) / RowH)); }
-				Rolled = std::max(0, std::min(Rolled, std::max(0, Total - Fit)));
+				if (bDeeds)
+				{
+					// (deeds are of unequal height: as many, from the one the wheel stands at, as end above the foot, less a line for what is left over)
+					auto Fits = [&](int First, double Floor)
+					{
+						double Tall = 0;
+						int Count = 0;
+						while (First + Count < Total)
+						{
+							const double Next = DeedRow(Pen, N.All[static_cast<size_t>(First + Count)], X, Ly, ListW, false);
+							if (Ly + Tall + Next > Floor) { break; }
+							Tall += Next;
+							++Count;
+						}
+						return std::max(1, Count);
+					};
+					Rolled = std::max(0, std::min(Rolled, Total - 1));
+					Fit = Fits(Rolled, Foot);
+					if (Rolled > 0 || Rolled + Fit < Total) { Fit = Fits(Rolled, Foot - 30); }
+				}
+				else
+				{
+					if (Total > Fit) { Fit = std::max(1, static_cast<int>((Foot - Ly - 30) / RowH)); }
+					Rolled = std::max(0, std::min(Rolled, std::max(0, Total - Fit)));
+				}
 				const int Shown = std::min(Fit, Total - Rolled);
 				Out.Rolled = Rolled;
 				Out.Below = Total - Rolled - Shown;
-				for (int K = 0; K < Shown; ++K)
+				for (int K = 0; bDeeds && K < Shown; ++K) { Ly += DeedRow(Pen, N.All[static_cast<size_t>(Rolled + K)], X, Ly, ListW, true); }
+				for (int K = 0; !bDeeds && K < Shown; ++K)
 				{
 					const FNameRow& R = N.Rows[static_cast<size_t>(Rolled + K)];
 					const FRect Row{ X - 6, Ly, ListW + 12, RowH - 4 };
@@ -1482,6 +1523,7 @@ namespace WarTableLook
 				}
 				Get(*F, "recordHead", N.RecordHead);
 				Each(*F, "record", N.Record, [](const FValue& One, FNameDeed& D) { Get(One, "when", D.When); Get(One, "text", D.Text); Get(One, "fades", D.Fades); Get(One, "good", D.bGood); Get(One, "left", D.Left); });
+				Each(*F, "all", N.All, [](const FValue& One, FNameDeed& D) { Get(One, "when", D.When); Get(One, "text", D.Text); Get(One, "fades", D.Fades); Get(One, "good", D.bGood); Get(One, "left", D.Left); });
 				if (const FValue* P = F->Field("part"))
 				{
 					if (P->Kind == FValue::EKind::Object)

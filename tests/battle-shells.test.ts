@@ -274,13 +274,15 @@ describe('the fight is not moved by a hair', () => {
   // R, length and men the same, viewed and not alike; with the old words every digest is as it was.
   // Every digest re-recorded for the after card's words alone (the land playtest of 15 December 2026, ODDS-9 and ODDS-10:
   // the five end worn out along a line, 'spent' with its own words, not 'rout'); each R, length and men the same.
+  // And once more for that card's words alone (26 December 2026: "it had lost more men than it could stand, though most of
+  // its units still stood firm", and "defense" in American spelling); every other figure laid side by side and the same.
   const BEFORE: Record<string, [number, number, number, number, string]> = {
-    'practice 0 seed 1': [1.484, 262, 13150, 21612, '958ddbbcc20769af'],
-    'practice 6 seed 2': [1.539, 222, 9404, 25997, '929aafa9816549b6'],
-    'practice 7 seed 5': [1.129, 241, 19498, 14269, '6c969eccc5d33ccd'],
+    'practice 0 seed 1': [1.484, 262, 13150, 21612, 'e6332e09c22ad108'],
+    'practice 6 seed 2': [1.539, 222, 9404, 25997, 'bb19f5b6691b6293'],
+    'practice 7 seed 5': [1.129, 241, 19498, 14269, '2b5efeec8c26af6f'],
     // Re-recorded at the join with the city glance's rules base (22 November): the campaign gives these corps their own
     // historic divisions and Katowice its town guard (ruling 232), so the tickets differ; viewed and not still alike.
-    Pomorze: [5.264, 142, 134, 9946, '360612b619163891'],
+    Pomorze: [5.264, 142, 134, 9946, '88341809bdadadb8'],
     // Re-recorded on the city's streets (b511: Katowice is a city, fought in its streets now), viewed and not alike; and
     // again with the defence a block inside its core (b529): a shorter fight, one shell fewer; and on Katowice's own
     // street plan (b618: a real city's plan from its name, no longer the battle's seed), its kept plan 3 (b625). And with
@@ -288,7 +290,7 @@ describe('the fight is not moved by a hair', () => {
     // card's figure; with LAND.alone off it is still aecea9823b67b851, and the shells are as many.
     // Re-recorded with Katowice's town guard drawn on the field as a defending block (ruling 232, b464: the coordinator,
     // 22 November 06:40Z): the same odds, a longer fight, and the guard's men booked with the field's; viewed and not alike.
-    'Polish Silesia': [1.865, 233, 4659, 16171, 'f473c12892c5fc51'],
+    'Polish Silesia': [1.865, 233, 4659, 16171, 'adfad4071cb211e4'],
   };
   const check = (key: string, b: LandBattle, viewed: boolean): number => {
     b.ai.def = true;

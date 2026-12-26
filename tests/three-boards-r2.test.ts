@@ -46,8 +46,14 @@ describe('the BUILD and MONEY boards (release 2)', () => {
     expect(after.ways.some((w: { line: string; war: boolean }) => w.line === 'factory' && w.war)).toBe(true);
     expect(after.track).toHaveLength(9);
     expect(after.track[0]).toMatchObject({ date: 'Sep 1939', money: 553, buy: '' });
-    expect(after.track[1]).toMatchObject({ date: 'Oct', buy: 'Market hall' });
-    expect(after.track.some((t: { buy: string }) => t.buy === 'Infantry corps')).toBe(true);
+    // Each month names what its savings reach for the first time, the dearest of it, so the prices climb and none is out of reach.
+    const buys = after.track.filter((t: { buy: string }) => t.buy);
+    expect(buys.length).toBeGreaterThan(2);
+    buys.forEach((t: { cost: number; money: number }, i: number) => {
+      expect(t.cost).toBeLessThanOrEqual(t.money);
+      if (i) expect(t.cost).toBeGreaterThan(buys[i - 1].cost);
+    });
+    expect(after.track[1].buy).not.toBe('');
     // Another of his towns, and a province that is not his.
     expect(TC().buildBoard(127).town).toBe('Gothenburg');
     expect(TC().buildBoard(5)).toBeNull();

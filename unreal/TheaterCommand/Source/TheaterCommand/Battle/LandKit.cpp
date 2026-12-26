@@ -980,10 +980,22 @@ namespace LandKit
 
 		/** The Americans' olive drab and its two darker tones, as the vehicles' files and NationCoat have them, brought back
 		 * toward the paint they stand for (the army's No. 9, as light as they are) where the picture keeps more colour than
-		 * they were mixed for (Dress::ColourKept): the whole way with the sun at its lowest. Any other paint is let be. */
+		 * they were mixed for (Dress::ColourKept): the whole way with the sun at its lowest. The desert's pale coats are
+		 * brought down to its sand there. Any other paint is let be. */
 		void CalmCoat(Lin& Paint, double Kept)
 		{
 			if (Kept <= CoatMixedFor) return;
+			// (and the desert's two pale coats, the British light stone and the Germans' light brown of 1942: more than twice
+			// as light as the sand they stand on they came out as white cars. A third lighter than the sand, their own hue; and the
+			// red brown of the Germans' three colours, which came out as rust or orange under a low sun)
+			static constexpr const char* Pale[][2] = { { "C9B88E", "A39468" }, { "7C7258", "655C42" }, { "B49B6C", "A08A5F" }, { "6F6042", "61543A" }, { "5C402C", "4E3D2E" } };
+			for (const auto& Each : Pale)
+			{
+				const Lin Is = FromHex(Each[0]);
+				if (std::fabs(Paint.R - Is.R) + std::fabs(Paint.G - Is.G) + std::fabs(Paint.B - Is.B) > 1e-9) continue;
+				Paint = FromHex(Each[1]);
+				return;
+			}
 			for (const char* Hex : { "625024", "4D3F1C", "3B3015" })
 			{
 				const Lin Is = FromHex(Hex);

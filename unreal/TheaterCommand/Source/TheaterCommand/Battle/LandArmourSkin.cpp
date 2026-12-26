@@ -68,6 +68,9 @@ namespace LandArmour
 		double High = Between(0.70, 1.60, Crossed) * (bLow ? 0.62 : 1.0) + 0.35 * Wet;
 		double Mud = Between(0.50, 0.90, 0.65 * Crossed + 0.35 * Chance(Seed, 3)) + 0.25 * Wet;
 		double Dust = Between(0.28, 0.85, Chance(Seed, 4) * Chance(Seed, 11)) * (1.0 - 0.7 * Wet) * (1.0 - 0.75 * Snow);
+		// (nor does anything dry to dust where snow lies deep enough for whitewash, whatever the sky does: a clear January
+		// day gave a tank a cream back under a green turret)
+		Dust *= 1.0 - 0.92 * std::clamp(On.White, 0.0, 1.0);
 		if (On.bDesert)
 		{
 			High *= 0.6;

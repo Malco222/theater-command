@@ -51,7 +51,9 @@ namespace LandReveal
 		double FarMost = 520.0;
 		/** How many of his men are tried to begin beside, and how many ways are flown before it settles for a plainer
 		 * start higher up. */
-		int Beside = 26, Flown = 60;
+		int Beside = 26, Flown = 90;
+		/** Among the men or not at all: over their heads and high over them are not tried. */
+		bool bAmongOnly = false;
 	};
 
 	/** Where it begins: among the men, over their heads, or high over them (each only where the one before has no clear
@@ -87,9 +89,11 @@ namespace LandReveal
 	 * nearest company: the last third of a move from the men to there is a flight over an empty field. This one stands
 	 * behind a stretch of his line on foot, his nearest men across the lower third of the picture some eighty metres off,
 	 * as many of the rest as may be beyond them, and the ground ahead open. Facing: the way his army faces (radians).
-	 * bFound false where he has no men on foot on the field: ask FindOpening then.
+	 * bFound false where he has no men on foot on the field: ask FindOpening then. Not: places it is not to look at (within
+	 * NotNear metres), those tried before it.
 	 */
-	LandGeneralEye::OpenShot FindEnd(const LandFeed::Recording& Rec, int Side, double Battle, double Facing, const LandEye::World& World, const LandGeneralEye::Settings& Eye = LandGeneralEye::Settings());
+	constexpr double NotNear = 90.0;
+	LandGeneralEye::OpenShot FindEnd(const LandFeed::Recording& Rec, int Side, double Battle, double Facing, const LandEye::World& World, const LandGeneralEye::Settings& Eye = LandGeneralEye::Settings(), const std::vector<Vec>& Not = {});
 
 	/**
 	 * Where his own eye comes to rest after an opening shot's press: Eye is given the press (Input::bOpen and its four
@@ -105,6 +109,15 @@ namespace LandReveal
 	 * the recording says the men will be. bFound false where nothing is clear: the scene then opens as it did.
 	 */
 	Plan Find(const LandFeed::Recording& Rec, int Side, double Battle, double Pace, const LandEye::World& World, const LandEye::Pose& End, const Settings& Set = Settings());
+
+	/**
+	 * The whole of it as the scene asks for it: an end, his own eye at rest there, and the move to it. Where no way out
+	 * from among the men to that end is clear (a wood's edge, a trench full of men), up to Ends other places on his line
+	 * are tried before it settles for a start over their heads. Own: his own eye as it is; put at the end's rest where a
+	 * move is found, and else left. OutShot: the end taken.
+	 */
+	constexpr int Ends = 3;
+	Plan FindWhole(const LandFeed::Recording& Rec, int Side, double Battle, double Pace, double Facing, const LandEye::World& World, LandGeneralEye::Eye& Own, LandGeneralEye::OpenShot& OutShot, const LandGeneralEye::Settings& Eye = LandGeneralEye::Settings(), const Settings& Set = Settings());
 
 	/** The move's pose Real seconds after it began (bCut on none: the caller cuts as it begins). EndNow: where his own view
 	 * stands this frame, if it is not to the last bit where it stood when the move was found. */

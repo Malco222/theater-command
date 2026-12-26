@@ -597,9 +597,19 @@ namespace LandMoments
 		return 0.0;
 	}
 
-	std::string Plate(const Moment& M)
+	std::string Plate(const Moment& M, const LandFeed::Recording* Rec)
 	{
 		std::string Words = M.Words;
+		// (a regiment is named as its sign on the field names it, without its division: "German Panzer-Regiment 36, 12th
+		// Panzer breaks and runs" was half the screen wide, and lay over the messages)
+		if (Rec && Words.find(", ") != std::string::npos)
+		{
+			for (const LandFeed::Block& B : Rec->Blocks)
+			{
+				const size_t At = B.Short.empty() || B.Name.find(", ") == std::string::npos ? std::string::npos : Words.find(B.Name);
+				if (At != std::string::npos) Words.replace(At, B.Name.size(), B.Short);
+			}
+		}
 		while (!Words.empty() && (Words.back() == '.' || Words.back() == ' ')) Words.pop_back();
 		return Capitals(Words);
 	}
@@ -607,7 +617,7 @@ namespace LandMoments
 	std::string Heading(const LandFeed::Recording& Rec, const Book& Of, const Skip& Pass, double Battle)
 	{
 		const int Came = Pass.IsArriving() ? Pass.CameTo() : -1;
-		if (Came >= 0 && Came < static_cast<int>(Of.All().size())) return Plate(Of.All()[static_cast<size_t>(Came)]);
+		if (Came >= 0 && Came < static_cast<int>(Of.All().size())) return Plate(Of.All()[static_cast<size_t>(Came)], &Rec);
 		const LandFeed::View* V = Rec.ViewAt(Battle);
 		// (nobody has met yet: the armies close; else the fight goes on)
 		return V && Rec.Contact >= 0.0 && Battle >= Rec.Contact ? "THE FIGHT GOES ON" : "THE ARMIES CLOSE IN";

@@ -118,6 +118,15 @@ namespace FleetWake
 		double X = 0.0, Y = 0.0, WayX = 0.0, WayY = 1.0, Cell = 1.0;
 		int Down = 0, Over = 0;
 		std::vector<float> Fresh, Old, Up;
+		/** And the water that stands up at her edge for a second and falls again: where, how high its top is now, how wide it is
+		 * (metres), how white, and a number that makes it unlike the next. */
+		struct Leap
+		{
+			double X = 0.0, Y = 0.0;
+			float Up = 0.0f, Wide = 0.0f, White = 0.0f;
+			uint32_t Seed = 0;
+		};
+		std::vector<Leap> Leaps;
 	};
 	struct Scene
 	{
