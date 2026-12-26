@@ -7,7 +7,7 @@
 // that is winning does not mind; and he can leave his alliance with notice or overnight, and the world knows which.
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { atWar, bloc, createGame, relocate } from '../src/campaign/game';
 import { signPeace } from '../src/campaign/diplomacy';
 import { loadGame, saveGame } from '../src/campaign/save';
@@ -19,6 +19,7 @@ import * as N from '../src/campaign/goodname';
 import * as J from '../src/campaign/joinwar';
 import * as R from '../src/campaign/ownroad';
 import * as A from '../src/campaign/allycalls';
+import * as Far from '../src/campaign/far';
 import type { AllyLetter, BattleReport, Game, Pledge, PledgeTerm } from '../src/campaign/types';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 import { tableAct, tableRow, type TableView } from '../unreal/TheaterCommand/Rules/war-table';
@@ -301,7 +302,8 @@ describe('Your word follows you: leaving an alliance', () => {
     for (const r of g.regions) if (r.owner === 'POL') r.ctrl = 'GER';
     const no = R.wouldLetGo(g, 'FRA');
     expect(no.ok).toBe(false);
-    expect(no.why).toMatch(/^You hold .+\. It makes no peace with a country that keeps what it took\.$/);
+    // (Whose it was, and what he can do about it: Poland still fights him.)
+    expect(no.why).toMatch(/^You hold .+, taken from Poland\. It makes no peace with a country that keeps what it took\. Settle with Poland first\.$/);
     expect(warsaw.ctrl).toBe('GER');
   });
   it('ground he keeps for a fallen country he never fought is not what he took', () => {
@@ -314,7 +316,7 @@ describe('Your word follows you: leaving an alliance', () => {
     for (const r of g.regions) if (r.owner === 'DEN') r.ctrl = 'GER';
     expect(R.wouldLetGo(g, 'FRA').why).toBe('It has no other war to fight, and all its army for you.');
     g.flags['war:GER:DEN'] = g.turn - 5;
-    expect(R.wouldLetGo(g, 'FRA').why).toBe('You hold Zealand. It makes no peace with a country that keeps what it took.');
+    expect(R.wouldLetGo(g, 'FRA').why).toBe('You hold Zealand, taken from Denmark. It makes no peace with a country that keeps what it took.');
   });
   it('the alliance he left does not have him back for six months', () => {
     // (The same playtest: Britain gave notice, left and joined the Allies again the same day, three times in nine months.)
@@ -462,6 +464,21 @@ describe('Your word follows you: allies who notice', () => {
     const part = press(g, 'table:name').name!.part!;
     expect(part.badge).toBe('FADING');
     expect(part.bars.map((b) => [b.nat, b.me])).toEqual([['ITA', true], ['GER', false]]);
+  });
+  it('outside both alliances, beside a country allied to him alone, the page names it and speaks of no alliance', () => {
+    // (A pretend Japan of 1942, in no alliance, with Manchukuo beside it: "YOUR PART IN THE WAR OF THE ALLIANCE", "94% of
+    // your alliance's army" and "It stands in your alliance" stood beside "You go your own way". Here Italy is tied to
+    // Germany as a client is to its patron on the far side of the world, far.ts.)
+    const g = clone(fading), tie = vi.spyOn(Far, 'tiedPair').mockImplementation((_g, a, b) => [a, b].sort().join() === 'GER,ITA');
+    try {
+      g.nations.ITA.align = 'independent';
+      expect([bloc(g.nations.ITA), R.allianceOf(g), M.alliesOf(g)]).toEqual([null, null, ['GER']]);
+      const n = press(g, 'table:name').name!;
+      expect(n.part!.head).toBe('YOUR PART BESIDE GERMANY');
+      expect(n.part!.text).toMatch(/^You field \d+% of the army you and Germany have between you, and carry \d+% of the fighting in the last three months\.$/);
+      expect(n.place.text).toBe('You go your own way, with Germany beside you. No great power drags you into a war, and you can deal with both sides. None comes when you are in trouble, either.');
+      expect(N.viewOf(g, 'GER').why[0].say).toBe('It is your ally');
+    } finally { tie.mockRestore(); }
   });
   it('holding still is fading, whatever the enemy does to him, and one blow of his own ends it', () => {
     // (A pretend Britain gave no order for thirty months and was never called out: the enemy's attacks on it, and its sea

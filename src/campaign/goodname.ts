@@ -136,7 +136,8 @@ function told(g: Game, nat: string, skip?: (d: Deed) => boolean, word = false): 
 function stands(g: Game, nat: string): Reason[] {
   const me = g.human!, M = g.nations[me], N = g.nations[nat], B = NAME.base, out: Reason[] = [];
   if (atWar(g, me, nat)) return [{ say: 'You are at war', v: B.war }];
-  if (allied(g, me, nat)) out.push({ say: 'It stands in your alliance', v: B.ally });
+  // (Allied to him alone, where he stands in no alliance: a pretend Japan of 1942 read "It stands in your alliance" of Manchukuo beside "You go your own way".)
+  if (allied(g, me, nat)) out.push({ say: bloc(M) ? 'It stands in your alliance' : 'It is your ally', v: B.ally });
   else {
     const foes = N.atWar.filter((e) => g.nations[e]?.alive);
     if (foes.some((e) => M.atWar.includes(e))) out.push({ say: 'It fights an enemy of yours', v: B.sameFoe });
