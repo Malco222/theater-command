@@ -35,11 +35,15 @@ export interface FedPlace { from: number; go: FedWay[]; stuck: Corps[] }
 /** His corps that lay down their arms this month or next, place by place, the hungriest first, and where each could march to be fed. */
 export function fedPlan(s: Game): FedPlace[] {
   // (The list is drawn after every order: worked out again only where a corps has moved, fought or been given a march.)
-  let sum = s.reports.length;
-  for (const c of s.corps) if (!c.dead && c.nat === s.human) sum = (Math.imul(sum, 31) + c.id * 7919 + c.reg * 13 + Math.round(c.ap * 4) + Math.round(c.org * 100) + (c.supplied ? 1 : 0)) | 0;
-  const mark = `${s.turn}|${s.human}|${sum}|${Object.keys(s.flags).length}`;
+  const mark = standsMark(s);
   if (kept?.s !== s || kept.mark !== mark) kept = { s, mark, plan: planOf(s) };
   return kept.plan;
+}
+/** A mark of how each corps of his stands: another where one has moved, fought, lost men or been given an order (moves-ring.ts asks by it too). */
+export function standsMark(s: Game): string {
+  let sum = s.reports.length;
+  for (const c of s.corps) if (!c.dead && c.nat === s.human) sum = (Math.imul(sum, 31) + c.id * 7919 + c.reg * 13 + Math.round(c.ap * 4) + Math.round(c.org * 100) + (c.supplied ? 1 : 0)) | 0;
+  return `${s.turn}|${s.human}|${sum}|${Object.keys(s.flags).length}`;
 }
 let kept: { s: Game; mark: string; plan: FedPlace[] } | null = null;
 

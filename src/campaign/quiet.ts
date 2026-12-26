@@ -135,6 +135,8 @@ export const QUIET_ROWS: QuietRowClass[] = [
   { id: 'arrived-old', k: '^(goto|siege):', t: '^A STRONGER ENEMY ', key: null, by: 'there', why: '', sort: ['old'] },
   { id: 'arrived', k: '^(goto|siege):', t: '^A STRONGER ENEMY ', key: 'enemy', by: 'title', why: '{t}.' },
   { id: 'woken', k: '^siege:', t: '^THE ENEMY ', key: 'enemy', by: 'title', why: '{t}.' },
+  // (The night of 26 December 2026: one division round Chungking for 27 months.) A siege that never bites stops a run once: the row says who can close the ring.
+  { id: 'ring-open', k: '^(page:moves|siege:)', t: '( IS NOT SHUT IN|^A SIEGE IS TOO WEAK TO BITE)$', key: 'list', by: 'title', why: '{t}: its stores are not running down.' },
   { id: 'besieging', k: '^siege:', t: '^YOU BESIEGE ', key: null, by: 'there', why: '' },
   // (The same playtest, find 1.) Two provinces or more lie open: one row for all of them, which opens MOVE THE ARMY. It stops
   // a run the month it comes, and not again while it stands, whichever provinces they are.

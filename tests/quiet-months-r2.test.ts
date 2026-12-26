@@ -152,9 +152,9 @@ describe('what can stop a run, as data (src/campaign/quiet.ts)', () => {
     // (67 since MAKE IT HAPPEN was played: a unit he asked for comes later or waits for men, and money is free beside one.)
     // (70: research goals and the money kept back for a corps, and the coast watch's old shores among the standing jobs.)
     // (71: an army far from every war, over the sea. 72: an army on his frontier in peacetime.
-    // 73: a town the bombers come back to, a chore that stops no run.)
-    expect(QUIET_ROWS.length).toBe(73);
-    expect(new Set(QUIET_ROWS.map((c) => c.id)).size).toBe(73);
+    // 73: a town the bombers come back to, a chore that stops no run. 74: a siege that does not shut its town in, once.)
+    expect(QUIET_ROWS.length).toBe(74);
+    expect(new Set(QUIET_ROWS.map((c) => c.id)).size).toBe(74);
     for (const c of QUIET_ROWS) {
       expect(() => new RegExp(c.k), c.id).not.toThrow();
       expect(() => new RegExp(c.t), c.id).not.toThrow();
