@@ -12,6 +12,7 @@ import '../unreal/TheaterCommand/Rules/campaign-bridge';
 import { addCorps, ensureSupply } from '../src/campaign/game';
 import { planReserves } from '../src/campaign/reserves';
 import { loadGame, saveGame } from '../src/campaign/save';
+import { NIGHT } from '../src/campaign/nightpresses';
 import { planSea } from '../src/campaign/seareserves';
 import type { Game, Region } from '../src/campaign/types';
 
@@ -37,6 +38,8 @@ describe('a foothold across the water', () => {
     g.flags.wayover = 0;
     expect(planSea(g, planReserves(g))?.goals.some((y) => y.foothold)).toBe(false);
     g.flags.wayover = 1;
+    NIGHT.foothold = false;
+    try { expect(planSea(g, planReserves(g))?.goals.some((y) => y.foothold)).toBe(false); } finally { NIGHT.foothold = true; }
     TC().load(saveGame(g));
     const row = TC().page('moves').sections.flatMap((s: any) => s.rows).find((r: any) => r.title.startsWith('Kushiro  ') && r.buttons.some((b: any) => b.act === `moves:sea:${beach.id}`));
     expect(row.lines.join(' ')).toContain('It is your foothold there: the more of your corps are ashore, the sooner they can attack from it.');

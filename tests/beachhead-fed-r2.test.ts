@@ -10,6 +10,7 @@ vi.hoisted(() => { (globalThis as { TC_FAR?: number }).TC_FAR = 1; });
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 import { addCorps, ensureSupply } from '../src/campaign/game';
 import { beachheads, closedTo } from '../src/campaign/navy';
+import { NIGHT } from '../src/campaign/nightpresses';
 import { loadGame, saveGame } from '../src/campaign/save';
 import type { Corps, Game, Region } from '../src/campaign/types';
 
@@ -49,6 +50,16 @@ describe('troops ashore that live by ship', () => {
     const n = now(), b = n.regions[beach.id];
     expect(b.seas.every((z) => closedTo(n, z, 'USA'))).toBe(true);
     expect(mine(n, b).some((c) => c.supplied)).toBe(false);
+  }, 120_000);
+
+  it('the same with that habit alone taken out (data/campaign/nightpresses.json)', () => {
+    NIGHT.beachfleet = false;
+    try {
+      TC().load(saveGame(g));
+      TC().endMonth();
+      const n = now();
+      expect(n.regions[beach.id].seas.every((z) => closedTo(n, z, 'USA'))).toBe(true);
+    } finally { NIGHT.beachfleet = true; }
   }, 120_000);
 
   it('without an enemy beside them count only once they go hungry, and stay named while they are there', () => {

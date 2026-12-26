@@ -9,6 +9,7 @@ import { addCorps, allied, atWar, computeSupply, removeCorps } from '../src/camp
 import { SHORE_RISK, quayWords, shoresNow } from '../src/campaign/goodshores';
 import { FAIR } from '../src/campaign/openground';
 import { planReserves } from '../src/campaign/reserves';
+import { NIGHT } from '../src/campaign/nightpresses';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { planSea } from '../src/campaign/seareserves';
 import type { Game } from '../src/campaign/types';
@@ -137,6 +138,9 @@ describe('an army with the enemy\'s shore across the water', () => {
     expect(`${card.verdict}\n${card.under}`).not.toContain('wreck the harbours');
     expect(quayWords(h, 'UK', h.regions[x.to], h.corps.filter((c) => x.corps.includes(c.id)))).toBe('German troops wreck the harbours they are driven from. The engineers among your men can put this one right in half the time.');
     expect(quayWords(h, 'UK', h.regions[x.to], h.corps.filter((c) => x.corps.includes(c.id) && c !== crew))).toContain('Take 1st Engineers along: engineers put it right in half the time.');
+    // (With that habit taken out, data/campaign/nightpresses.json, they stay on the quay and the row says what they are for.)
+    NIGHT.sappersalong = false;
+    try { expect(shoresNow(h)!.shores.find((y) => y.to === first.to)!.corps).not.toContain(crew.id); } finally { NIGHT.sappersalong = true; }
   }, 60000);
 
   // (The same night, America in October 1943: "American troops land in Albania from the sea :: American troops land in Albania from the sea. Its harbour is open...".)

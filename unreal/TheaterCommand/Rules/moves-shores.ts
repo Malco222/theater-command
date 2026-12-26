@@ -8,6 +8,7 @@ import { fleetName } from '../../../src/campaign/navy';
 import { FAIR } from '../../../src/campaign/openground';
 import { vowKey } from '../../../src/campaign/promised';
 import { planReserves, reservesOf } from '../../../src/campaign/reserves';
+import { NIGHT } from '../../../src/campaign/nightpresses';
 import { onceHeld, type OnceHeld } from '../../../src/campaign/seafirst';
 import { seaWhat, seaWhere } from '../../../src/campaign/sea-words';
 import { planSea } from '../../../src/campaign/seareserves';
@@ -124,7 +125,7 @@ function listNow(s: Game, why: Map<number, string>, behind: Behind): Listed {
   for (const f of s.fleets) sum = (Math.imul(sum, 31) + f.id * 7919 + f.zone * 13 + f.stance.length) | 0;
   const mark = [s.turn, sum, s.reports.length, s.regions.reduce((n, r, i) => (r.ctrl === s.human ? (Math.imul(n, 31) + i) | 0 : n), 7), Object.values(s.nations).map((n) => n.atWar.length).join(''), Object.keys(s.flags).length, vowKey(s)].join('|'), had = kept.get(s);
   if (had?.mark === mark) return had.now;
-  const told = ghostsOf(s, s.human), list = shoresNow(s, new Set(why.keys()), told), first = list ? onceHeld(s, list, told) : [];
+  const told = ghostsOf(s, s.human), list = shoresNow(s, new Set(why.keys()), told), first = list && NIGHT.fleetfirst ? onceHeld(s, list, told) : [];
   const now = { list, first, open: (list?.shores ?? []).slice(0, ROWS).map((x) => behind(x.corps, x.to)) };
   kept.set(s, { mark, now });
   return now;
@@ -146,7 +147,7 @@ export function shoreHalf(s: Game, up: boolean, behind: Behind = () => '', ways:
   const waits = !n && front && (planSea(s, planReserves(s))?.poised.length ?? 0) > 0;
   if (!n && !first.length && (front && !waits || !(p.strong.length + p.wild.length + p.dark.length))) return NONE;
   // (Where shores stand on the list already, the line that names the dark ones is enough.)
-  const look = n ? null : lookRow(s, up, p.dark);
+  const look = n || !NIGHT.agent ? null : lookRow(s, up, p.dark);
   const carry = p.ships >= p.lift ? `Your ships carry ${corpsN(p.lift)} a month.` : p.ships > 0 ? `Your ships can carry ${p.ships} more corps this month.` : 'Your ships are all at sea this month.';
   return {
     top: [], head: n ? `${n === 1 ? 'One shore' : `${n} shores`} you could land on` : first.length ? `${first.length === 1 ? 'One shore' : `${first.length} shores`} you could land on once your fleet holds the sea` : '',

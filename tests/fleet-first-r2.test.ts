@@ -12,6 +12,7 @@ import '../unreal/TheaterCommand/Rules/campaign-bridge';
 import { ensureSupply } from '../src/campaign/game';
 import { shoresNow } from '../src/campaign/goodshores';
 import { atSea, fleetPower, fleetReach } from '../src/campaign/navy';
+import { NIGHT } from '../src/campaign/nightpresses';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { onceHeld } from '../src/campaign/seafirst';
 import type { Fleet, Game } from '../src/campaign/types';
@@ -66,6 +67,16 @@ describe('the fleet that has to go first', () => {
     const s = shores();
     expect(s.rows.some((r) => r.title.startsWith('Karafuto'))).toBe(false);
     expect(s.text).toMatch(/Not listed( either)?: Karafuto\. Your men could take the beach, but the enemy's ships could close the sea behind them, and you have no fleet in reach that could keep it open\./);
+  });
+
+  it('has no row with that taken out (data/campaign/nightpresses.json): the shore stands among those not listed', () => {
+    NIGHT.fleetfirst = false;
+    try {
+      TC().load(saveGame(g));
+      const s = shores();
+      expect(s.rows.some((r) => r.title.startsWith('Karafuto'))).toBe(false);
+      expect(s.text).toMatch(/Not listed( either)?: [^.]*Karafuto/);
+    } finally { NIGHT.fleetfirst = true; }
   });
 
   it('is told that a beach is lost, with the chance', () => {

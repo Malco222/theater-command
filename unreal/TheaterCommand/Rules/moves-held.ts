@@ -5,6 +5,7 @@
 import { placeName } from '../../../src/campaign/game';
 import { sappersFor, sendSappers } from '../../../src/campaign/bridgework';
 import { aboutMonths, orderMarch } from '../../../src/campaign/marches';
+import { NIGHT } from '../../../src/campaign/nightpresses';
 import { planReserves, stepOn, type BridgeCut, type ReservePlan, type Reserves } from '../../../src/campaign/reserves';
 import { crossingOf, riverName } from '../../../src/campaign/rivers';
 import type { Game } from '../../../src/campaign/types';
@@ -26,7 +27,7 @@ export function bridgeRow(g: Game, x: BridgeCut, up: boolean): PageRow {
     nat: g.human!, title: `Bridges over the ${river}  \u00B7  ${n} corps held back`,
     lines: [`${n} corps with tanks, trucks or guns cannot get to ${at(g, x.to)}, because the bridges between ${at(g, x.over.a)} and ${at(g, x.over.b)} are down. ${n === 1 ? 'It waits' : 'They wait'} at ${places(g, x.corps.map((c) => c.reg))}.`, says],
     buttons: [
-      ...(who?.how === 'free' ? [{ label: 'SEND THE ENGINEERS', act: `moves:bridge:${x.over.a}:${x.over.b}`, ok: up, tip: up ? `Orders ${who.c.name} to ${at(g, who.bank)}, where the work begins as it arrives. Any other order ends it.` : NOT_UP }] : []),
+      ...(who?.how === 'free' && NIGHT.engineers ? [{ label: 'SEND THE ENGINEERS', act: `moves:bridge:${x.over.a}:${x.over.b}`, ok: up, tip: up ? `Orders ${who.c.name} to ${at(g, who.bank)}, where the work begins as it arrives. Any other order ends it.` : NOT_UP }] : []),
       { label: 'GO THERE', act: `goto:region:${who?.bank ?? x.over.a}`, ok: true, tip: 'Looks at the place on the map.' },
     ],
   };
@@ -49,7 +50,7 @@ export function jamRow(g: Game, plan: ReservePlan, up: boolean): PageRow | null 
     nat: g.human!, title: `${cap(listed(full))} ${full.length > 1 ? 'are' : 'is'} full  \u00B7  ${n} corps held back`,
     lines: [`${n} corps cannot get through to ${at(g, b.to)}, which has room: every road there runs through ${listed(full)}, with no room for more. ${wait}`,
       step ? `${k} corps at ${at(g, step.from)} can go on to ${at(g, step.to)} this month, and then ${k} of those behind can take ${k === 1 ? 'its' : 'their'} place.` : `Nobody there can go on to ${at(g, b.to)} this month. Once somebody does, or the front moves on, there is room behind ${them}.`],
-    buttons: [...(step ? [{ label: k === 1 ? 'MOVE ONE CORPS ON' : `MOVE ${k} CORPS ON`, act: 'moves:step', ok: up, tip: up ? `Marches ${step.go.map((c) => c.name).join(', ')} from ${at(g, step.from)} to ${at(g, step.to)}. The corps behind can then be sent up to ${at(g, step.from)}.` : NOT_UP }] : []),
+    buttons: [...(step && NIGHT.moveon ? [{ label: k === 1 ? 'MOVE ONE CORPS ON' : `MOVE ${k} CORPS ON`, act: 'moves:step', ok: up, tip: up ? `Marches ${step.go.map((c) => c.name).join(', ')} from ${at(g, step.from)} to ${at(g, step.to)}. The corps behind can then be sent up to ${at(g, step.from)}.` : NOT_UP }] : []),
       { label: 'GO THERE', act: `goto:region:${b.full[0]}`, ok: true, tip: 'Looks at the place on the map.' }],
   };
 }
@@ -70,7 +71,7 @@ export function stepAct(g: Game, plan: ReservePlan | null): { ok: boolean; note:
 export function heldTodo(g: Game, now: Reserves | null, named: readonly number[] = []): { k: string; t: string; tip: string; cls: string; n: number; said: string } | null {
   const me = g.human;
   if (!now || !me || !g.nations[me].atWar.length || now.waiting.length < ROW_FROM || !now.room.length) return null;
-  const plan = planReserves(g, undefined, named)!, x = plan.cut.find((c) => c.corps.length >= ROW_FROM && sappersFor(g, c.over)?.how === 'free'), step = plan.jam.length >= ROW_FROM ? stepOn(g, plan) : null;
+  const plan = planReserves(g, undefined, named)!, x = NIGHT.engineers ? plan.cut.find((c) => c.corps.length >= ROW_FROM && sappersFor(g, c.over)?.how === 'free') : undefined, step = NIGHT.moveon && plan.jam.length >= ROW_FROM ? stepOn(g, plan) : null;
   if (x && (!step || x.corps.length >= plan.jam.length)) {
     const n = x.corps.length, who = sappersFor(g, x.over)!;
     return {

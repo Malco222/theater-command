@@ -70,6 +70,7 @@ import { landedFor, meetingOn } from './pledges';
 import { armHooks } from './armhooks';
 import { RES, fieldBeside, fuelFleet, laneStopped } from './resources';
 import { bargainOutputLoss, replacedDeal } from './bargains';
+import { NIGHT } from './nightpresses';
 import { noScript } from './noscript';
 import { FLEETFRONT, fleetFrontOn, leftHarbour, noteWithdrawn, restsFromFront } from './fleetfront';
 import { WAYOVER, wayOverOn } from './wayoverrule';
@@ -7163,7 +7164,7 @@ export function beachheads(g: Game, nat: string): { at: Region; z: number; front
  * sighted closes the sea all the same, and the admirals stayed in harbour until it had.) The admirals of a player who runs his navy himself send nobody.
  */
 function feeds(g: Game, nat: string, orders?: { fleet: string }[]): Map<number, { z: number; at: Region }> {
-  const out = new Map<number, { z: number; at: Region }>(), all = beachheads(g, nat), cut = all.find((x) => !x.front);
+  const out = new Map<number, { z: number; at: Region }>(), all = NIGHT.beachfleet ? beachheads(g, nat) : [], cut = all.find((x) => !x.front);
   if (cut) g.flags[feedsKey(nat)] = cut.at.id + 1; else if (g.flags[feedsKey(nat)]) delete g.flags[feedsKey(nat)];
   for (const { at, z } of all) {
     const hold = seaHold(g, nat, [z], at), need = hold.need * WAYOVER.cover.odds;

@@ -272,6 +272,7 @@ import { factoryLeft, keepTowns, nothingNow, planPart, repairButton, sayOnce, to
 import { askedPage, shortPage } from './short-pages';
 import { goalMarks, goalRows } from './lab-goals';
 import { commandAct, commandsPage } from './commands-page';
+import { NIGHT } from '../../../src/campaign/nightpresses';
 import { lookAct } from './moves-look';
 import { labGoalsOn, labGoalsSet, pressGoal, setLabGoals } from '../../../src/campaign/labgoals';
 import { seaWaitRow } from './moves-sea';
@@ -9358,8 +9359,8 @@ function todoRows(s: Game): TodoRow[] {
   if (free.length) {
     out.push({
       // (commands-page.ts) The row opens a page with one button for all of them; the GENERALS screen is one step further.
-      k: 'page:command', t: free.length === 1 ? 'A GENERAL AWAITS A COMMAND' : `${free.length} GENERALS AWAIT A COMMAND`,
-      tip: `${free.length === 1 ? 'A general is' : `${free.length} generals are`} waiting for a command, and ${open.length === 1 ? 'a corps has' : `${open.length} corps have`} nobody. A corps with no general fights by the book. One button gives each of them a corps.`,
+      k: NIGHT.generals ? 'page:command' : 'generals', t: free.length === 1 ? 'A GENERAL AWAITS A COMMAND' : `${free.length} GENERALS AWAIT A COMMAND`,
+      tip: `${free.length === 1 ? 'A general is' : `${free.length} generals are`} waiting for a command, and ${open.length === 1 ? 'a corps has' : `${open.length} corps have`} nobody. A corps with no general fights by the book. ${NIGHT.generals ? 'One button gives each of them a corps.' : 'Open GENERALS.'}`,
       chore: 2, said: `${free.length === 1 ? 'a general awaits' : `${free.length} generals await`} a command`,
     });
   }

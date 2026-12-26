@@ -22,6 +22,7 @@ import { sightOf } from './intel';
 import { harbourShut } from './neutralports';
 import { NAVY, afterCrossing, foeShores, landingOpts, landingRisk, liftLeft, planLanding, seaKept, seaPathTo, seaReadingKept, seaSearch, whyNotLand, type SeaHold } from './navy';
 import { FAIR } from './openground';
+import { NIGHT } from './nightpresses';
 import { PRIZES, burnsThere, hasPrize } from './prizes';
 import { boundBy } from './promised';
 import { prizeOf } from './towns';
@@ -94,7 +95,7 @@ function wave(g: Game, cs: Corps[], to: Region): Corps[] {
   const go: Corps[] = [];
   for (const c of cs) if (whyNotLand(g, [...go, c], to) === null) go.push(c);
   // (Engineers sail with them where the enemy wrecks his harbours and a berth is left; first in the row, so that none of them stays as the guard.)
-  const me = g.human!, crew = go.length && quaysAtRisk(g, me, to) ? sappers(g, me, g.regions[go[0].reg]).find((e) => whyNotLand(g, [e, ...go], to) === null) : undefined;
+  const me = g.human!, crew = NIGHT.sappersalong && go.length && quaysAtRisk(g, me, to) ? sappers(g, me, g.regions[go[0].reg]).find((e) => whyNotLand(g, [e, ...go], to) === null) : undefined;
   return crew ? [crew, ...go] : go;
 }
 

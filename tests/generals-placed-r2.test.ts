@@ -3,6 +3,7 @@
 // Rules/commands-page.ts.
 import { beforeAll, describe, expect, it } from 'vitest';
 import { corpsOf, newGeneral, relieve, vacant, waiting } from '../src/campaign/commanders';
+import { NIGHT } from '../src/campaign/nightpresses';
 import { loadGame, saveGame } from '../src/campaign/save';
 import type { Game } from '../src/campaign/types';
 import { quietRowClass } from '../src/campaign/quiet';
@@ -50,6 +51,15 @@ describe('GENERALS WITHOUT A COMMAND', () => {
     // (a man of the fast troops takes fast troops where a corps of them is free)
     const seat = seatsFor(g).find((x) => x.gen.name === 'Test Uno')!;
     if (vacant(g, 'ITA').some((c) => ['arm', 'mot'].includes(c.kind) && g.supply.ITA[c.reg])) expect(['arm', 'mot']).toContain(seat.corps.kind);
+  });
+
+  it('with the page taken out (data/campaign/nightpresses.json) the row opens GENERALS, as before', () => {
+    NIGHT.generals = false;
+    try {
+      TC.load(saveGame(g));
+      const row = TC.view().todo.find((x) => x.t === '3 GENERALS AWAIT A COMMAND')!;
+      expect([row.k, row.tip.endsWith('Open GENERALS.')]).toEqual(['generals', true]);
+    } finally { NIGHT.generals = true; TC.load(saveGame(g)); }
   });
 
   it('looking changes nothing', () => {

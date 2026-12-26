@@ -18,6 +18,7 @@ import { SEA_SPARES, farGround, forTheFront, marchMonths, nearGround, orderSeaMa
 import { NAVY, beachheads, foeShores, landingRisk, liftLeft, seaKept, seaPathTo, seaReadingKept, seaSearch } from './navy';
 import { fits } from './islands';
 import { harbourShut } from './neutralports';
+import { NIGHT } from './nightpresses';
 import type { FrontPlace, ReservePlan, Reserves } from './reserves';
 import { gatherHere } from './round';
 import { seaMarchTo, seaMarches, type SeaMarch } from './seamarch';
@@ -122,7 +123,7 @@ function shareSea(g: Game, me: string, plan: ReservePlan, all: Corps[], ships: n
   const road = new Map(plan.goals.map((x) => [x.front.region, x.send.map((w) => w.c)] as const));
   // (The newcomer's night of 26 December 2026: three corps ashore at Kushiro, five marches from Tokyo, with room for three more and the sea
   // open; no more enemy beside them than they could hold, so the page sent the next seven corps to Alaska and California instead.)
-  const heads = new Set(beachheads(g, me).flatMap((x) => (x.front && onward(g, me, x.ground) ? x.ground : [])));
+  const heads = new Set((NIGHT.foothold ? beachheads(g, me) : []).flatMap((x) => (x.front && onward(g, me, x.ground) ? x.ground : [])));
   const mine = (f: FrontPlace): boolean => g.regions[f.region].ctrl === me || [...f.held, ...f.coming].some((c) => c.nat === me && c.kind !== 'fort');
   // (Nor to a place his supplies do not reach: find 33 of the playtest of 25 December 2026, one corps shipped to Atjeh, out of
   // supply the month it landed and gone the next.)

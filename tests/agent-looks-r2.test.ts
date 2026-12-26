@@ -9,6 +9,7 @@ import { pull, shoresNow } from '../src/campaign/goodshores';
 import { handOver, staffMonth } from '../src/campaign/desks';
 import { abroad, agentsOf, atWork } from '../src/campaign/intel';
 import { loadGame, saveGame } from '../src/campaign/save';
+import { NIGHT } from '../src/campaign/nightpresses';
 import type { Game } from '../src/campaign/types';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 
@@ -59,6 +60,15 @@ describe('a shore nobody has looked at', () => {
     const r = shores()!.rows.find((x) => x.title.endsWith('nobody has looked'))!;
     expect(r.title.startsWith(placeName(g.regions[near].name))).toBe(true);
     expect(r.lines[0]).toMatch(/^The nearest of them to Paris, your next aim\. /);
+  }, 60000);
+
+  it('has none with that taken out (data/campaign/nightpresses.json), and the text still names the shores', () => {
+    NIGHT.agent = false;
+    try {
+      britain();
+      expect(shores()!.rows.some((x) => x.title.endsWith('nobody has looked'))).toBe(false);
+      expect(shores()!.text).toContain('Not listed');
+    } finally { NIGHT.agent = true; }
   }, 60000);
 
   it('has none where his last agent at home would leave', () => {

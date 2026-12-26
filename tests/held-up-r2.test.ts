@@ -12,6 +12,7 @@ import { describe, expect, it } from 'vitest';
 import { bankOf, sappersFor, sendSappers } from '../src/campaign/bridgework';
 import { addCorps, allied, atWar, capitulate, capture, computeSupply, createGame, removeCorps } from '../src/campaign/game';
 import { bridgeInTheWay, marchOf, orderMarch } from '../src/campaign/marches';
+import { NIGHT } from '../src/campaign/nightpresses';
 import { planReserves, stepOn } from '../src/campaign/reserves';
 import { holdArmy } from '../src/campaign/round';
 import { bridgeDown, crossingOf, rebuildAt } from '../src/campaign/rivers';
@@ -106,6 +107,22 @@ describe('bridges that are down', () => {
     TC.load(saveGame(month(['arm', 'arm', 'arm'], false).g));
     expect(rows()[0].lines[1]).toBe('Engineers can rebuild them in a month from either bank, but none of yours is free to go there. BUILD raises more.');
     expect(todo()).toBeUndefined();
+  });
+});
+
+describe('each of the two presses can be taken out alone (data/campaign/nightpresses.json)', () => {
+  it('without it the row still says what is wrong and who could mend it, and the chief says nothing', () => {
+    for (const [key, kinds, label, said] of [['engineers', ['arm', 'arm', 'mot', 'art'], 'SEND THE ENGINEERS', /^1st Engineer Corps at Berlin can rebuild them/], ['moveon', ['inf', 'inf', 'inf', 'inf'], 'MOVE 3 CORPS ON', /^3 corps at Luxembourg can go on to Sedan this month/]] as const) {
+      const text = saveGame(month([...kinds]).g), labels = (): string[] => rows()[0].buttons.map((b) => b.label);
+      TC.load(text);
+      expect([labels(), !!todo()]).toEqual([[label, 'GO THERE'], true]);
+      NIGHT[key] = false;
+      try {
+        TC.load(text);
+        expect([labels(), !!todo()]).toEqual([['GO THERE'], false]);
+        expect(rows()[0].lines[1]).toMatch(said);
+      } finally { NIGHT[key] = true; }
+    }
   });
 });
 
