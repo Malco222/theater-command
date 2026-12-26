@@ -12,8 +12,9 @@
 //   strike       one of them ordered, by the game's own order (handed in by the bridge), after its forecast is read again.
 //
 // A corps is counted in one attack only: a sure attack on an enemy's capital chooses first, then the attack with the best
-// chance, and one that shares corps with it is forecast again with those left. An army round a town that can be stormed at
-// RING or better stays there. So every row can be ordered as it stands, whatever else he orders.
+// chance, and one that shares corps with it is forecast again with those left. Where a big one has more than do for it
+// (ENOUGH) and those it can spare make another sure attack beside it, they go there (shared). An army round a town that
+// can be stormed at RING or better stays there. So every row can be ordered as it stands, whatever else he orders.
 //
 // `sure` is what the press for all of them takes: SURE or better, on odds that are not half a guess, with nobody left
 // open behind it, no front left no stronger than the enemy beside it that was the stronger before (the beaten counted where
@@ -342,6 +343,69 @@ function hungryAt(g: Game, me: string, r: Region, x: GoodAttack | null): GoodAtt
   return x && storesEnd(g, me, r) ? { ...x, hungry: true, sure: x.sure && seatOf(g, r) } : x;
 }
 
+const keyOf = (x: GoodAttack): string => `${x.what === 'storm' ? 's' : 'a'}${x.at}`;
+interface Goal { key: string; r: Region; with: Corps[]; by: (cs: Corps[]) => GoodAttack | null }
+/** The order of the list: the sure ones first, of them an enemy capital, then the best chance. */
+const better = (g: Game, p: GoodAttack, q: GoodAttack): number => Number(q.sure) - Number(p.sure) || Number(seatOf(g, g.regions[q.at])) - Number(seatOf(g, g.regions[p.at])) || q.chance - p.chance || (g.regions[q.at].fac ?? 0) - (g.regions[p.at].fac ?? 0) || p.at - q.at || (p.what < q.what ? -1 : 1);
+/** Each by itself first; then the best chooses its corps, and the next is asked again wherever it has lost some. `used`: corps that are in an attack already. */
+function chosen(g: Game, goals: readonly Goal[], used: Set<number>): GoodAttack[] {
+  const waits = goals.map((x) => ({ x, now: x.by(x.with) })).filter((w): w is { x: Goal; now: GoodAttack } => !!w.now), out: GoodAttack[] = [];
+  while (waits.length) {
+    waits.sort((p, q) => better(g, p.now, q.now));
+    const { x, now } = waits[0];
+    if (now.corps.some((id) => used.has(id))) {
+      const again = x.by(x.with.filter((c) => !used.has(c.id)));
+      if (again) waits[0].now = again; else waits.shift();
+      continue;
+    }
+    for (const id of now.corps) used.add(id);
+    out.push(now);
+    waits.shift();
+  }
+  return out;
+}
+
+/** The chance a big attack keeps when it gives corps to another one beside it. */
+export const ENOUGH = 0.85;
+/**
+ * The sure attacks of this list, a big one cut down to what does for it where the corps it gives up make one more sure
+ * attack beside it; null where none does. (The campaign's seventh batch, 26 December 2026: Germany against the Soviet
+ * Union, October 1941. Eighteen corps went to Volhynia at 94%, and nobody was left for Vinnitsa; with fifteen it is 92%,
+ * and the other nine take Vinnitsa at 83%. The best chance chose its corps first and took every one that added a little.)
+ */
+function shared(g: Game, out: readonly GoodAttack[], goals: readonly Goal[]): GoodAttack[] | null {
+  const sure = out.filter((x) => x.sure), used = new Set(sure.flatMap((x) => x.corps));
+  const enough = (x: GoodAttack | null): x is GoodAttack => !!x?.sure && Math.round(x.chance * 100) >= ENOUGH * 100;
+  let more = 0;
+  for (let k = 0; k < sure.length; k++) {
+    const big = sure[k], mine = goals.find((y) => y.key === keyOf(big))!;
+    if (big.what !== 'attack' || big.prize || big.corps.length < 3 || !enough(big)) continue;
+    const his = new Set(big.corps), free = (c: Corps): boolean => his.has(c.id) || !used.has(c.id);
+    for (const y of goals) {
+      if (sure.some((z) => keyOf(z) === y.key) || !y.with.some((c) => his.has(c.id))) continue;
+      // (Every corps that can go there and is in no other attack; then those both could use go back one by one, the heaviest first, until the big one has enough.)
+      const back = new Set<Corps>();
+      let next = y.by(y.with.filter(free)), left: GoodAttack | null = null;
+      for (const both = y.with.filter((c) => his.has(c.id)).sort((a, b) => weight(g, [b]) - weight(g, [a]) || a.id - b.id); next?.sure; ) {
+        const goes = new Set(next.corps);
+        left = mine.by(mine.with.filter((c) => free(c) && !goes.has(c.id)));
+        const c = enough(left) ? undefined : both.find((d) => goes.has(d.id) && !back.has(d));
+        if (!c) break;
+        back.add(c);
+        next = y.by(y.with.filter((d) => free(d) && !back.has(d)));
+      }
+      if (!next?.sure || !enough(left)) continue;
+      sure[k--] = left;
+      sure.push(next);
+      for (const id of his) used.delete(id);
+      for (const id of [...left.corps, ...next.corps]) used.add(id);
+      more++;
+      break;
+    }
+  }
+  return more ? sure : null;
+}
+
 /**
  * The attacks worth making as the front stands, the sure ones first and the best chance first; nothing when it is not his
  * month, and outside the grand campaign. An enemy province stands here once, a town he besieges once.
@@ -362,7 +426,6 @@ export function attacksNow(g: Game, seen: Uint8Array = sightOf(g, g.human)): Goo
   const ringed = new Set<number>();
   for (const j of rings) { const cs = stormCandidates(g, j).filter((c) => unbidden(g, c)), look = stormBy(g, me, cs, g.regions[j]); if (look && Math.round(look.chance * 100) >= RING * 100) for (const c of cs) ringed.add(c.id); }
   for (const c of army) { const to = c.ap > 0 && !sworn.has(c.id) ? marchOf(g, c) : -1; if (to >= 0 && atTheGate(g, c, to)) beside.add(to); }
-  type Goal = { key: string; r: Region; with: Corps[]; by: (cs: Corps[]) => GoodAttack | null };
   const goals: Goal[] = [];
   for (const j of beside) {
     const r = g.regions[j];
@@ -371,21 +434,11 @@ export function attacksNow(g: Game, seen: Uint8Array = sightOf(g, g.human)): Goo
     if (can.some(fights)) goals.push({ key: `a${j}`, r, with: can, by: (cs) => { const safe = attackBy(g, me, cs, r, seen); return hungryAt(g, me, r, seatOf(g, r) && !safe?.sure ? capitalBy(g, me, cs, r, seen) ?? safe : safe); } });
   }
   for (const j of rings) goals.push({ key: `s${j}`, r: g.regions[j], with: stormCandidates(g, j).filter((c) => unbidden(g, c)), by: (cs) => stormBy(g, me, cs, g.regions[j]) });
-  // Each by itself first; then the best chooses its corps, and the next is asked again wherever it has lost some.
-  const waits = goals.map((x) => ({ x, now: x.by(x.with) })).filter((w): w is { x: Goal; now: GoodAttack } => !!w.now);
-  const used = new Set<number>(), out: GoodAttack[] = [];
-  const better = (p: GoodAttack, q: GoodAttack): number => Number(q.sure) - Number(p.sure) || Number(seatOf(g, g.regions[q.at])) - Number(seatOf(g, g.regions[p.at])) || q.chance - p.chance || (g.regions[q.at].fac ?? 0) - (g.regions[p.at].fac ?? 0) || p.at - q.at || (p.what < q.what ? -1 : 1);
-  while (waits.length) {
-    waits.sort((p, q) => better(p.now, q.now));
-    const { x, now } = waits[0];
-    if (now.corps.some((id) => used.has(id))) {
-      const again = x.by(x.with.filter((c) => !used.has(c.id)));
-      if (again) waits[0].now = again; else waits.shift();
-      continue;
-    }
-    for (const id of now.corps) used.add(id);
-    out.push(now);
-    waits.shift();
+  let out = chosen(g, goals, new Set());
+  const few = shared(g, out, goals);
+  if (few) {
+    const has = new Set(few.map(keyOf));
+    out = [...few, ...chosen(g, goals.filter((x) => !has.has(x.key)), new Set(few.flatMap((x) => x.corps)))].sort((p, q) => better(g, p, q));
   }
   // What he promised an ally says so; one thrown back before its month would leave him owing it still, so it is his to call.
   for (const x of out) { const vow = vowOf(g, x.at); if (vow) { x.vow = vow; if (vow.early) x.sure = false; } }
