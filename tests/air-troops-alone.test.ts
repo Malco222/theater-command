@@ -20,15 +20,15 @@ beforeAll(() => { G.TC_AIRRULES = 'units,day,aces,rejoin,crash'; });
 afterAll(() => { G.TC_AIRRULES = was; });
 afterEach(() => { flyKinds([]); });
 
-/** France's raid on the German army in the Saar: with 'only', by its fighters or its bombers alone. */
-function saar(k: number, only?: 'ftr' | 'bmr') {
+/** France's raid on the German army in the Saar: with 'only', by its fighters or its bombers alone, 'most' groups of them. */
+function saar(k: number, only?: 'ftr' | 'bmr', most = 99) {
   const g = startOpen(createGame(7, 'FRA'));
   setWar(g, 'FRA', 'GER');
   g.seed = (7 + 7919 * k) >>> 0;
   g.flags.airBattles = k;
   const target = raidTargets(g, 'ground', 'FRA').find((x) => g.regions[x.id].name === 'Saar')!.id;
   const of = (id: number) => g.airFleets.find((f) => f.id === id)!;
-  const ids = raidGroups(g, 'ground', target, 'FRA').filter((id) => !only || of(id)[only] > 0);
+  const ids = raidGroups(g, 'ground', target, 'FRA').filter((id) => !only || of(id)[only] > 0).slice(0, most);
   flyKinds(['ground']);
   const { ticket, why } = airTicket(g, 'ground', target, ids, 'FRA');
   if (!ticket) throw new Error(why ?? 'no ticket');
@@ -68,10 +68,10 @@ describe('raids on troops by fighters alone', () => {
   });
 
   it('the battle opens at the raid card\'s chance, however strong the defense', () => {
-    for (const only of [undefined, 'ftr', 'bmr'] as const) {
-      const t = saar(0, only);
+    for (const [only, most] of [[undefined, 99], ['ftr', 99], ['ftr', 1], ['bmr', 99]] as const) {
+      const t = saar(0, only, most);
       const s = new AirSim(t, { show: false });
-      expect(Math.abs(s.staffChance() - t.place.chance), `${only ?? 'all'}`).toBeLessThan(0.02);
+      expect(Math.abs(s.staffChance() - t.place.chance), `${only ?? 'all'}, ${most}`).toBeLessThan(0.02);
     }
   });
 });

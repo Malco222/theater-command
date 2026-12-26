@@ -1320,7 +1320,8 @@ Stage `Content/Data` (AirBattles, Stages and Sound) with the game, as `Content/E
    if that fails too, the month in hand is shown and logged. While the card or its battle is up: no order, no key, no
    END THE MONTH. At most three cards a month (then the rest are left with `rest: true`); at most eight stops at all.
    SCRAMBLE with a battle already up (a set piece's, a land battle's) leaves the raid to the staff, as FlyLive refuses.
-   - **The switch:** the Battle rules card's **Scramble your fighters** (`flyDefend`, `AAirBattle::DefendOn`), OFF;
+   - **The switch:** the Battle rules card's **Scramble your fighters** (`flyDefend`, `AAirBattle::DefendOn`), ON for the
+     update after 26 December 2026's by Brian's pick (Release2Ship.cpp), OFF in the code;
      `-TheaterAirRuleDefend` on for a run, `-TheaterAirNoRuleDefend` off. FLandLive::Start skips every `fly` key. With
      it on, before every TC.endMonth the rules are told `TC.scrambleMode('every'|'big'|'never')`: OPTIONS' **Scramble
      offers** (EVERY RAID / BIG RAIDS ONLY / NEVER, shown with the switch on, kept with the options once changed). With
