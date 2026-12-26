@@ -22,7 +22,7 @@
 
 import data from '../../data/campaign/meeting.json';
 import { KIND, STACK, type AllyLetter, type Corps, type CouncilBook, type Game, type Pledge, type PledgeTerm, type Region, type SeaWord, type ShoreWord } from './types';
-import { allied, assess, atWar, chanceOn, fieldArmy, headline, newsName, placed, placeName, theName } from './game';
+import { allied, assess, atWar, bloc, chanceOn, fieldArmy, headline, newsName, placed, placeName, theName } from './game';
 import { fits } from './islands';
 import { fieldCtrl } from './siege';
 import { blowsOf, effortAsks, effortsOf, monthly, opsOf, type Blow } from './staff';
@@ -43,7 +43,7 @@ import { planAge } from './secondfront';
 import { hopAims } from './pacific';
 import { seaWhat, seaWhere } from './sea-words';
 import { askedWar, goesToWar, joinersOf, names, warOn } from './joinwar';
-import { iouStop, list, nameFaith, nameLoyal, note, paysAhead } from './goodname';
+import { iouStop, list, nameFaith, nameLoyal, nameOn, note, paysAhead } from './goodname';
 import { answerCall, callBack, callLapsed, callMonth, callWords } from './allycalls';
 
 export { landingsOn, meetingOn, openPledges } from './pledges';
@@ -944,7 +944,19 @@ function close(g: Game, v: Pledge, end: 'kept' | 'broken' | 'off', why = ''): vo
   const w = (book[who] ??= [0, 0]);
   w[end === 'kept' ? 0 : 1]++;
   // (The world hears of the player's own promises: goodname.ts. Nothing with that switch off.)
-  if (v.by === g.human) note(g, end === 'broken' ? 'broke' : v.call ? 'answered' : 'kept', [who]);
+  if (v.by !== g.human) return;
+  note(g, end === 'broken' ? 'broke' : v.call ? 'answered' : 'kept', [who]);
+  // (And he hears of a word he kept. A broken word was news from the first day and a kept one never was: a pretend Britain
+  // that took Prome when China called read nothing of it, and one that never came read "You broke your word to China" three
+  // times. Ground handed over has its own line, and a favor is paid by the promise that pays it.)
+  if (end !== 'kept' || !nameOn(g) || v.kind === 'ground' || v.kind === 'favor') return;
+  const its = Name(g, who), where = v.at !== undefined ? at(g, v.at) : '';
+  const saw = v.kind === 'strike' || v.kind === 'busy' ? `${its} waited for your attack on ${where || The(g, v.enemy!)}, and it came.`
+    : v.kind === 'land' ? `${its} waited for your landing ${where ? `at ${where}` : `against ${The(g, v.enemy!)}`}, and it came.`
+    : v.kind === 'lend' || v.kind === 'hold' ? `${its} waited at ${where} for ${v.n} corps of yours, and ${v.n === 1 ? 'it' : 'they'} ${!allied(g, v.by, fieldCtrl(g, g.regions[v.at!])) ? 'stood there until the place fell' : v.kind === 'hold' ? 'stayed as long as you said' : 'came'}.`
+    : v.kind === 'goods' ? `${its} got ${goodsWords(v.good!, v.amt!)} a month from you for ${v.months} months, as you promised.`
+    : `${its} has what you promised: ${spoken(g, v)}.`;
+  headline(g, 'info', `${saw} ${v.call ? `It had called for help. ${bloc(g.nations[v.by]) ? 'The whole alliance hears' : 'Every country hears'} of it.` : 'It will ask less of you next time.'}`, who, v.at, { head: `You kept your word to ${The(g, who)}` });
 }
 
 /** What is left of a bargain once an ally has gone back on it: the player owes nothing more for it. */
