@@ -3,7 +3,7 @@
 
 # 001: the table as it opens (Germany, September 1939, seed 1)
 start	GER 1939-09 seed 1
-# 002: the opening flight skipped: the slim row, whole, with a tally beside RESEARCH where design teams stand idle
+# 002: the opening flight skipped: the slim row, whole, with a tally beside RESEARCH where research teams stand idle
 key	space
 # 003: MENU: the list under its button, a tally beside GUIDE or SPIES where something waits there
 press	MENU

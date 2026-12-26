@@ -10,6 +10,7 @@ import { fieldRepairCost, fieldRepairing, whyNotFieldRepair } from '../../../src
 import { placeName, theName } from '../../../src/campaign/game';
 import { landReady } from '../../../src/campaign/goodshores';
 import { marchOf } from '../../../src/campaign/marches';
+import { plannedCrossing } from '../../../src/campaign/navy';
 import { inWords } from '../../../src/campaign/rifles';
 import { ghostsOf } from '../../../src/campaign/spyreport';
 import { arsenalOffers, orderArsenal, orderFieldRepair } from '../../../src/campaign/turn';
@@ -38,8 +39,8 @@ function where(s: Game, w: WayOver): string {
   const foe = s.nations[w.foe], cap = at(s, foe.capital), q = s.regions[w.quay], me = s.human!;
   const whose = q.ctrl === me ? 'your harbour' : `the harbour ${s.nations[q.ctrl]?.name ?? 'an ally'} lends you`;
   const seas = `${count(w.path.length, 'sea')} from ${at(s, w.quay)}, ${whose}`;
-  if (w.kind === 'step') return `No harbour of your side has ${foe.name}'s home shores in reach. The nearest step is ${at(s, w.beach)}, ${seas}: from there those shores are ${count(w.hops, 'sea')} off.`;
-  return w.hops === 0 ? `${at(s, w.beach)} is ${foe.name}'s capital, ${seas}.`
+  if (w.kind === 'step') return `No harbour of your side has ${theName(foe)}'s home shores in reach. The nearest step is ${at(s, w.beach)}, ${seas}: from there those shores are ${count(w.hops, 'sea')} off.`;
+  return w.hops === 0 ? `${at(s, w.beach)} is ${theName(foe)}'s capital, ${seas}.`
     : `From ${at(s, w.beach)} a road leads to ${cap}, ${count(w.hops, 'march', 'marches')} on. It is ${seas}, and the crossing your ships can make most safely.`;
 }
 
@@ -49,7 +50,7 @@ function beach(s: Game, w: WayOver): { text: string; tone: string } {
   if (!w.seen) return { text: `You cannot see who holds ${b}. Aircraft based near it or agents would show you before you sail.`, tone: 'amber' };
   if (!w.foes) return { text: `You can see nobody at ${b}.`, tone: '' };
   const holds = `${upFirst(corpsN(w.foes))} ${w.foes === 1 ? 'holds' : 'hold'} ${b}, about ${count(Math.max(1, Math.round(w.weight)), 'division')}.`;
-  const odds = w.chance === null ? '' : w.chance >= 0.95 ? ' This force would all but certainly get ashore' : w.chance < 0.05 ? ' This force would have no chance against them' : ` Your staff gives this force about ${pct(w.chance)} chances in a hundred of getting ashore`;
+  const odds = w.chance === null ? '' : w.chance >= 0.95 ? ' This force would all but certainly get ashore' : w.chance < 0.05 ? ' This force would have no chance against them' : ` Your staff gives this force a chance of about ${pct(w.chance)}% of getting ashore`;
   // (The odds of a sure thing have the force for their subject, the others his staff: whose view the rest is, is said again.)
   const it = w.chance !== null && w.chance >= 0.95 ? 'and your staff expects it' : 'and expects it';
   const then = w.after === 'holds' ? `, ${it} to hold what it takes.` : w.after === 'even' ? ', and what comes after could go either way.' : w.after === 'lost' ? `, ${it} to be thrown back into the sea within three months${w.second ? ' if it lands alone' : ''}.` : '.';
@@ -96,9 +97,10 @@ function skyWords(s: Game, w: WayOver): string {
 
 /** The sea and the sky today. */
 function crossing(s: Game, w: WayOver): { text: string; tone: string } {
-  const lost = w.risk >= SAFE ? ` As things stand about ${Math.round(w.risk * 100)} in 100 of the men would be caught at sea.` : '';
+  const lost = w.risk >= SAFE ? ` As things stand about ${Math.round(w.risk * 100)}% of the men would be caught at sea.` : '';
   // (Where the sea itself is the trouble: whether his fleets together could clear it.)
   const navy = w.barred === 'sea' || w.risk >= WAYOVER.risk ? (w.clear ? ' Your fleets together outweigh what you know of the enemy on the way.' : ' You know of more enemy ships on the way than your fleets could drive off.') : '';
+  if (w.waits) return { text: `${w.bar} Until it opens your fleets keep off the crossing, where enemy bombers would only sink ships${w.clear ? '. That month they clear it' : ''}.${w.clear ? '' : navy}`, tone: 'amber' };
   if (w.barred) return { text: `${w.bar ?? 'The crossing is barred today.'}${lost}${navy}`, tone: 'amber' };
   if (w.sky?.closed) return { text: `The crossing is open this month because the sky over ${at(s, w.beach)} is closed: ${s.nations[s.regions[w.beach].ctrl].adj} fighters stay down. Under an open sky they would bar it.${lost}${navy}`, tone: 'amber' };
   if (navy) return { text: `The crossing is open today, but dear.${lost}${navy}`, tone: 'amber' };
@@ -172,11 +174,17 @@ function wants(s: Game, w: WayOver): { key: string; act: string; label: string; 
   return out;
 }
 
+/** What a named crossing could use of his money, in a sentence; '' for nothing he can pay for now. */
+function couldUse(s: Game, w: WayOver): string {
+  const all = wants(s, w);
+  return all.length ? ` Your crossing to ${at(s, w.beach)} could use ${listed(all.map((x) => (x.key === 'ship:tp' ? 'troopships' : x.key === 'work:field' ? 'an airfield near it' : 'fighters')))} (MOVE THE ARMY).` : '';
+}
+
 /** For the list's row on idle money: what his own plan for an enemy overseas could use of it; '' without one. */
 export function wayMoney(s: Game): string {
   if (!wayOverOn(s) || !s.human) return '';
-  const w = waysOver(s).find((x) => x.planned), all = w ? wants(s, w) : [];
-  return w && all.length ? ` Your crossing to ${at(s, w.beach)} could use ${listed(all.map((x) => (x.key === 'ship:tp' ? 'troopships' : x.key === 'work:field' ? 'an airfield near it' : 'fighters')))} (MOVE THE ARMY).` : '';
+  const w = waysOver(s).find((x) => x.planned);
+  return w ? couldUse(s, w) : '';
 }
 
 function wayRow(s: Game, up: boolean, w: WayOver): PageRow {
@@ -190,9 +198,9 @@ function wayRow(s: Game, up: boolean, w: WayOver): PageRow {
     const go = there.length && !w.barred ? landReady(s, w.quay, w.beach, ghostsOf(s, s.human)) : null;
     if (go) buttons.push({
       label: `LAND ${go.corps.length} CORPS NOW`, act: `strike:l${w.quay}.${w.beach}`, ok: up,
-      tip: up ? `Sends ${go.corps.length === 1 ? 'this corps' : `these ${inWords(go.corps.length)} corps`} over the sea to ${at(s, w.beach)} now: ${listed(s.corps.filter((c) => !c.dead && go.corps.includes(c.id)).map((c) => c.name))}. ${!w.seen ? `You cannot see who holds ${at(s, w.beach)}, so nobody can give you the odds.` : go.foes ? `The fight for the beach is decided at once: about ${pct(go.chance)} chances in a hundred.` : 'You can see nobody there today.'}` : NOT_UP,
+      tip: up ? `Sends ${go.corps.length === 1 ? 'this corps' : `these ${inWords(go.corps.length)} corps`} over the sea to ${at(s, w.beach)} now: ${listed(s.corps.filter((c) => !c.dead && go.corps.includes(c.id)).map((c) => c.name))}. ${!w.seen ? `You cannot see who holds ${at(s, w.beach)}, so nobody can give you the odds.` : go.foes ? `The fight for the beach is decided at once: a chance of about ${pct(go.chance)}%.` : 'You can see nobody there today.'}` : NOT_UP,
     });
-    if (w.better) buttons.push({ label: `PLAN FOR ${s.regions[w.better.beach].name.toUpperCase()} INSTEAD`, act: `moves:way:${w.better.quay}.${w.better.beach}`, ok: up, tip: up ? `Your staff would rather land at ${at(s, w.better.beach)}, from ${at(s, w.better.quay)}${w.better.chance === null ? '' : `: about ${pct(w.better.chance)} chances in a hundred of getting ashore, against ${pct(w.chance ?? 0)} here`}. The press names it as your plan and sends the corps there.` : NOT_UP });
+    if (w.better) buttons.push({ label: `PLAN FOR ${s.regions[w.better.beach].name.toUpperCase()} INSTEAD`, act: `moves:way:${w.better.quay}.${w.better.beach}`, ok: up, tip: up ? `Your staff would rather land at ${at(s, w.better.beach)}, from ${at(s, w.better.quay)}${w.better.chance === null ? '' : `: a chance of about ${pct(w.better.chance)}% of getting ashore, against ${pct(w.chance ?? 0)}% here`}. The press names it as your plan and sends the corps there.` : NOT_UP });
     if (n) buttons.push({ label: `SEND ${n} MORE CORPS`, act: `moves:way:${w.quay}.${w.beach}`, ok: up, tip: up ? `Orders ${n === 1 ? 'the corps' : `the ${inWords(n)} corps`} of the force that ${n === 1 ? 'has' : 'have'} no order yet to ${q}.` : NOT_UP });
     const more = w.second && !n ? unsent(s, w.second).length : 0;
     if (w.second && more) buttons.push({ label: 'GATHER A SECOND WAVE', act: 'moves:way:second', ok: up, tip: up ? `Orders ${corpsN(more)} to ${at(s, w.second.quay)}, to land at ${at(s, w.second.beach)} the month after the first wave.` : NOT_UP });
@@ -220,18 +228,68 @@ export function wayHalf(s: Game, up: boolean): WayHalf {
     const foe = s.nations[w.foe], heading = `THE WAY TO ${theName(foe).toUpperCase()}`;
     if (!w.fair && !w.planned) {
       // (His staff would not take it: said in a line, with no button to set it going.)
-      const why = w.risk >= WAYOVER.risk && !w.clear ? `about ${Math.round(w.risk * 100)} in 100 of the men would be caught at sea, and you know of more enemy ships on the way than your fleets could drive off` : w.after === 'lost' ? 'the force would be thrown back into the sea within three months' : `${corpsN(w.foes)} hold${w.foes === 1 ? 's' : ''} the beach, and the force would not get ashore`;
-      sections.push({ heading, text: `${w.ashore ? `${upFirst(corpsN(w.ashore))} of yours ${w.ashore === 1 ? 'is' : 'are'} ashore already` : `Your army cannot march to ${foe.name}`}, and your staff sees no landing it would make today. The nearest is ${at(s, w.beach)} from ${at(s, w.quay)}: ${why}.`, rows: [] });
+      const why = w.risk >= WAYOVER.risk && !w.clear ? `about ${Math.round(w.risk * 100)}% of the men would be caught at sea, and you know of more enemy ships on the way than your fleets could drive off` : w.after === 'lost' ? 'the force would be thrown back into the sea within three months' : `${corpsN(w.foes)} hold${w.foes === 1 ? 's' : ''} the beach, and the force would not get ashore`;
+      sections.push({ heading, text: `${w.ashore ? `${upFirst(corpsN(w.ashore))} of yours ${w.ashore === 1 ? 'is' : 'are'} ashore already` : `Your army cannot march to ${theName(foe)}`}, and your staff sees no landing it would make today. The nearest is ${at(s, w.beach)} from ${at(s, w.quay)}: ${why}.`, rows: [] });
       continue;
     }
-    head ||= w.planned ? `Your landing at ${at(s, w.beach)} is being prepared` : `A way to ${foe.name} by sea`;
+    head ||= w.planned ? `Your landing at ${at(s, w.beach)} is being prepared` : `A way to ${theName(foe)} by sea`;
     sections.push({
       heading,
-      text: w.ashore ? `${upFirst(corpsN(w.ashore))} of yours ${w.ashore === 1 ? 'is' : 'are'} ashore already, with the sea at ${w.ashore === 1 ? 'its' : 'their'} back${w.ashore === 1 ? '' : 's'}. A province holds only so many: the next wave lands beside them. ${w.planned ? 'This is how your plan stands.' : 'This is the crossing your staff would take.'} The landing itself is always your own order.` : `Your army cannot march to ${foe.name}: it must cross the sea. ${w.planned ? 'This is how your plan stands.' : 'This is the crossing your staff would take.'} The landing itself is always your own order.`,
+      text: w.ashore ? `${upFirst(corpsN(w.ashore))} of yours ${w.ashore === 1 ? 'is' : 'are'} ashore already, with the sea at ${w.ashore === 1 ? 'its' : 'their'} back${w.ashore === 1 ? '' : 's'}. A province holds only so many: the next wave lands beside them. ${w.planned ? 'This is how your plan stands.' : 'This is the crossing your staff would take.'} The landing itself is always your own order.` : `Your army cannot march to ${theName(foe)}: it must cross the sea. ${w.planned ? 'This is how your plan stands.' : 'This is the crossing your staff would take.'} The landing itself is always your own order.`,
       rows: [wayRow(s, up, w)],
     });
   }
   return { top: [], sections, head };
+}
+
+export interface LandingRow { k: string; t: string; tip: string; cls: string; first?: true; said: string }
+
+/** The list draws a row of this many letters. From this many corps on the quay a landing can go without waiting for the last. */
+const TITLE = 34, ENOUGH = 3;
+
+/**
+ * The row of the chief's list for the crossing he has made his plan (the playtest of 26 December 2026: America's plan
+ * stood nine months, five corps on the quay and nobody seen on the beach, and the list never spoke of it). Ready to
+ * sail: it leads the rows with nothing due, and a press takes the army on the quay in hand. Held up by the sky or the
+ * sea, short of a second wave or too weak for what stands there: which of them, and who works on it. While fewer than ENOUGH corps stand on the
+ * quay and others are still on their way there is nothing for him to do and no row, and without a plan nothing is worked
+ * out for it.
+ */
+export function landingRow(s: Game, up: boolean): LandingRow | null {
+  if (!up || !s.human || !wayOverOn(s) || !plannedCrossing(s, s.human)) return null;
+  const w = waysOver(s, ghostsOf(s, s.human)).find((x) => x.planned);
+  if (!w || w.lift <= 0) return null;
+  const { there, coming, rest } = standing(s, w), q = at(s, w.quay), to = at(s, w.beach), look = beach(s, w).text, sea = crossing(s, w).text;
+  if (!there.length || (coming.length && there.length < ENOUGH)) return null;
+  const stand = `${upFirst(corpsN(there.length))} ${there.length === 1 ? 'stands' : 'stand'} at ${q} for your landing at ${to}${coming.length ? `, and ${corpsN(coming.length)} more ${coming.length === 1 ? 'is' : 'are'} on the way` : ''}.`;
+  const more = rest.length ? ` ${upFirst(corpsN(rest.length))} of the force ${rest.length === 1 ? 'has' : 'have'} no order yet: MOVE THE ARMY sends ${rest.length === 1 ? 'it' : 'them'} at one press.` : '';
+  const page = { k: 'page:moves', cls: 'landing' }, open = 'Open MOVE THE ARMY to see the plan or drop it.';
+  const waits = w.barred === 'sky' ? 'SKY' : w.barred || (w.risk >= WAYOVER.risk && !w.clear) ? 'SEA' : '';
+  const sky = skyWords(s, w), alone = w.second ? unsent(s, w.second).length : 0;
+  if (waits) return { ...page, t: `YOUR LANDING WAITS FOR THE ${waits}`, said: `your landing at ${to} waits for the ${waits.toLowerCase()} (MOVE THE ARMY)`, tip: `${stand} ${sea}${sky ? ` ${sky}` : ''}${couldUse(s, w)} ${desks(s, true)}${more} ${open}` };
+  // (Thrown back if it lands alone, and there is a second wave to be had: the press that gathers it is on the page.)
+  if (w.second && alone) return { ...page, t: 'YOUR LANDING NEEDS A SECOND WAVE', said: `your landing at ${to} needs a second wave (MOVE THE ARMY)`, tip: `${stand} ${look} ${wave(s, w)}${more} Open MOVE THE ARMY to gather it.` };
+  if ((w.chance !== null && w.chance < WAYOVER.win) || (w.after === 'lost' && !w.second)) return { ...page, t: 'YOUR LANDING IS TOO WEAK', said: `your landing at ${to} is too weak (MOVE THE ARMY)`, tip: `${stand} ${look}${more} ${open}` };
+  const t = `THE LANDING AT ${to.toUpperCase()} IS READY`;
+  return {
+    k: `siege:${w.quay}`, cls: 'landing', first: true, t: t.length <= TITLE ? t : 'YOUR LANDING IS READY', said: `your landing at ${to} is ready`,
+    tip: `${stand} ${sea} ${look}${w.second ? ` ${wave(s, w)}` : ''}${more} Click to take the army in hand, and hold the pointer over ${to} for the landing's card. The order to sail is yours.`,
+  };
+}
+
+/** The great enemy whose way stands on the page with a crossing to take; '' for none. */
+export function wayStands(s: Game): string {
+  const w = s.human && wayOverOn(s) ? waysOver(s, ghostsOf(s, s.human)).find((x) => x.fair || x.planned) : undefined;
+  return w ? theName(s.nations[w.foe]) : '';
+}
+
+/** The crossing his staff would take and he has not made his plan yet, for the end of the row YOUR ARMY IS FAR FROM THE WAR; '' where there is none. */
+export function wayOffer(s: Game): string {
+  if (!s.human || !wayOverOn(s)) return '';
+  const ways = waysOver(s, ghostsOf(s, s.human)), w = ways.some((x) => x.planned) ? undefined : ways.find((x) => x.fair);
+  if (!w) return '';
+  const foe = s.nations[w.foe], on = w.kind === 'step' ? ', a step on the way' : w.hops > 0 ? `, ${count(w.hops, 'march', 'marches')} from ${at(s, foe.capital)}` : '', n = w.force.length;
+  return `Your staff sees a way to ${theName(foe)} itself: from ${at(s, w.quay)} to ${at(s, w.beach)}${on}.${w.seen ? '' : ` You cannot see yet who holds ${at(s, w.beach)}.`} Open MOVE THE ARMY: MAKE THIS THE PLAN gathers ${corpsN(n)} there at one press.`;
 }
 
 /** `moves:way:<quay>.<beach>` (the plan named, the corps sent), `moves:way:second` (the second wave to its quay), `moves:way:ships:<n>`, `moves:way:wings:<n>` and `moves:way:field:<region>` (what money can do for it) and `moves:way:drop`. `placed`: told of each order as it is placed. */

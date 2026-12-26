@@ -98,9 +98,9 @@ describe('an idle research team is named for whose it is', () => {
     begin(true);
     expect(row()).toBeUndefined();
   });
-  it('a great power\'s teams are design teams, as before', () => {
+  it('a great power\'s teams are research teams too, one word for all (the words\' reading of 26 December 2026, find 27)', () => {
     start('GER');
-    expect(row()?.t).toMatch(/DESIGN TEAMS? (IS|ARE) IDLE$/);
+    expect(row()?.t).toMatch(/RESEARCH TEAMS? (IS|ARE) IDLE$/);
   });
 });
 
@@ -192,7 +192,7 @@ describe('a landing on a country at peace can be looked at (finding 13)', () => 
       const real = T.landingPlan(a.ids, a.to);
       expect(real.look).toBe(false);
       expect(real.ok).toBe(a.l.lines.length > 0);
-      if (!real.ok) { expect(a.l.why.endsWith(` If you were: ${real.why}`)).toBe(true); continue; }
+      if (!real.ok) { expect(a.l.why.toLowerCase()).toBe(`You are not at war with Norway. If you were: ${real.why}`.toLowerCase()); continue; }
       expect([a.l.verdict, a.l.tone]).toEqual([real.verdict, real.tone]);
       const own = (l: string): boolean => !/caught unready/.test(l);
       expect(a.l.lines.slice(2).filter(own)).toEqual(real.lines.filter(own));

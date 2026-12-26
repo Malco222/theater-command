@@ -46,7 +46,7 @@ describe('the fleet attack through the bridge', () => {
     expect(hand.attack).toContain(home);
     const page = TC().page(`fleetattack:${battle}:${home}`) as { id: string; title: string; headline: string; top: { label: string; act: string; ok: boolean }[]; sections: { heading: string }[] };
     expect(page.id).toBe(`fleetattack:${battle}:${home}`);
-    expect(page.title).toBe('ATTACK HOME FLEET?');
+    expect(page.title).toBe('ATTACK THE HOME FLEET?');
     expect(page.headline).toMatch(/to 1/);
     expect(page.top[0]).toMatchObject({ label: 'SEND THEM IN', act: `fleetattack:${battle}:${home}`, ok: true });
     expect(page.top[1].label).toBe('CALL IT OFF');

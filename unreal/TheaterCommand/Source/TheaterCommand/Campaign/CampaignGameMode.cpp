@@ -17,6 +17,7 @@
 #include "Campaign/CampaignPhotographer.h"
 #include "Campaign/CampaignPlayerController.h"
 #include "Campaign/CampaignSession.h"
+#include "Campaign/SaveKeeping.h"
 #include "TheaterCommand.h"
 #include "Components/AudioComponent.h"
 #include "Engine/Engine.h"
@@ -525,6 +526,11 @@ void ACampaignGameMode::SettleAutosaves()
 
 FString ACampaignGameMode::OtherMapNote() const
 {
+	// (What happened to this map's own war comes before any word of the other map's.)
+	if (!SaveTrouble.IsEmpty() || !KeptNote.IsEmpty())
+	{
+		return SaveTrouble.IsEmpty() ? KeptNote : SaveTrouble;
+	}
 	if (bWholeWarStranded && !FCampaignMapData::ChartChoice().bWholeLaid)
 	{
 		// (A whole-world war sits where this map's war belongs and could be put nowhere else: SettleAutosaves. While
@@ -670,11 +676,11 @@ void ACampaignGameMode::SaveCampaign(bool bAside)
 		});
 		return;
 	}
-	const FString Text = Session->Save();
+	FString Text = Session->Save();
 	WaitForSave(); // (a save still being written is finished first, so that it never lands over this one)
 	if (!Text.IsEmpty())
 	{
-		FFileHelper::SaveStringToFile(Text, *SaveFile(), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+		NoteSave(SaveWork(MoveTemp(Text))()); // (at once, on this thread: the game may be closing)
 	}
 }
 
@@ -682,17 +688,84 @@ void ACampaignGameMode::WriteSave(FString&& Text)
 {
 	THEATER_SPEED_SCOPE(SaveWrite);
 	WaitForSave(); // (one at a time, in the order they were asked)
-	const FString Path = SaveFile();
-	// (Written beside the save and then put in its place: a game that stops part way through leaves the last save whole.)
-	SaveWriting = Async(EAsyncExecution::ThreadPool, [Written = MoveTemp(Text), Path]()
+	SaveWriting = Async(EAsyncExecution::ThreadPool, SaveWork(MoveTemp(Text)));
+}
+
+namespace
+{
+	/** The disk as SaveKeeping asks for it. (IFileManager and FFileHelper are used on the save's worker thread as they were before.) */
+	struct FSaveDisk
 	{
-		const FString Beside = Path + TEXT(".writing");
-		if (FFileHelper::SaveStringToFile(Written, *Beside, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM)
-			&& !IFileManager::Get().Move(*Path, *Beside, true, true))
+		bool Write(const FString& Name, const FString& Text)
 		{
-			FFileHelper::SaveStringToFile(Written, *Path, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM); // (it could not be put in place: written where it belongs)
+			// (Its answer is false on a full disk. The size is asked as well: no save is shorter than its text.)
+			return FFileHelper::SaveStringToFile(Text, *Name, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM)
+				&& IFileManager::Get().FileSize(*Name) >= static_cast<int64>(Text.Len());
 		}
-	});
+		bool Move(const FString& To, const FString& From)
+		{
+			return IFileManager::Get().FileExists(*From) && IFileManager::Get().Move(*To, *From, true, true);
+		}
+		void Remove(const FString& Name)
+		{
+			IFileManager::Get().Delete(*Name, false, true, true);
+		}
+	};
+
+	SaveKeeping::TFiles<FString> SaveFilesOf(const FString& Save)
+	{
+		const FString Stem = FPaths::Combine(FPaths::GetPath(Save), FPaths::GetBaseFilename(Save));
+		return {Save, Save + TEXT(".writing"), Stem + TEXT("-before.json"), Stem + TEXT("-damaged.json")};
+	}
+}
+
+TFunction<bool()> ACampaignGameMode::SaveWork(FString&& Text)
+{
+	// (Release 2; the playtester who tries to break the game, 26 December 2026.) Every save goes this way now: written
+	// beside the last one and then put in its place (SaveKeeping.h), at a month's end on a worker thread and, when the
+	// game is closed or the menu opened, on this one. The save it takes the place of is kept as the one before where it
+	// is of another month, or of another war.
+	SaveMark = Session.IsValid() ? FString::Printf(TEXT("%d %s"), Session->GetWarsBegun(), *Session->GetView().Date) : FString();
+	const bool bKeepBefore = SaveMark != SavedMark;
+	return [Written = MoveTemp(Text), Files = SaveFilesOf(SaveFile()), bKeepBefore, bDamaged = bSaveDamaged]()
+	{
+		FSaveDisk Disk;
+		return SaveKeeping::Put(Disk, Files, Written, bKeepBefore, bDamaged);
+	};
+}
+
+void ACampaignGameMode::NoteSave(bool bWritten)
+{
+	if (bWritten)
+	{
+		SavedMark = SaveMark;
+		SaveTrouble.Empty();
+		bTellSaveTrouble = bSaveDamaged = false;
+		KeptFrom = 0;
+		return;
+	}
+	const int64 Free = FreeDiskBytes();
+	const bool bFull = Free >= 0 && Free < 256 * 1024 * 1024;
+	SaveTrouble = bFull
+		? TEXT("Your war could not be saved: this computer's disk is full. Your last save is safe. Make some room, and the game saves again at the next month's end or when you open the menu.")
+		: TEXT("Your war could not be saved. Your last save is safe, and the game tries again at the next month's end or when you open the menu.");
+	bTellSaveTrouble = true;
+	UE_LOG(LogTheater, Warning, TEXT("The campaign could not be saved to %s (%lld MB free on the disk); the last save was left as it was."), *SaveFile(), Free / (1024 * 1024));
+}
+
+bool ACampaignGameMode::TakeSaveTrouble(FString& Out)
+{
+	if (SaveWriting.IsValid() && SaveWriting.IsReady())
+	{
+		WaitForSave(); // (it is written: what came of it is noted)
+	}
+	if (!bTellSaveTrouble)
+	{
+		return false;
+	}
+	bTellSaveTrouble = false; // (once for each save that failed)
+	Out = SaveTrouble;
+	return true;
 }
 
 void ACampaignGameMode::WaitForSave()
@@ -700,8 +773,9 @@ void ACampaignGameMode::WaitForSave()
 	if (SaveWriting.IsValid())
 	{
 		THEATER_SPEED_SCOPE(SaveWait);
-		SaveWriting.Wait();
-		SaveWriting = TFuture<void>();
+		const bool bWritten = SaveWriting.Get();
+		SaveWriting = TFuture<bool>();
+		NoteSave(bWritten);
 	}
 }
 
@@ -717,13 +791,55 @@ void ACampaignGameMode::EndPlay(const EEndPlayReason::Type EndPlayReason)
 
 FString ACampaignGameMode::DescribeSavedCampaign()
 {
-	FString Text;
 	WaitForSave(); // (tc.Speed.SaveAside: the save is read once it is wholly written)
-	if (!Session.IsValid() || !FFileHelper::LoadFileToString(Text, *SaveFile()))
+	KeptNote.Empty();
+	if (!Session.IsValid())
 	{
 		return FString();
 	}
-	return Session->DescribeSave(Text);
+	// The save itself, as ever; and where it cannot be read, the one kept before it (SaveKeeping.h). KeptFrom is where
+	// CONTINUE reads from: it begins further on once a save the rules could describe would not open (ReadSavedCampaign).
+	const SaveKeeping::TFiles<FString> Files = SaveFilesOf(SaveFile());
+	for (int32 At = KeptFrom; At < SaveKeeping::Tries; ++At)
+	{
+		const FString& File = SaveKeeping::Try(Files, At);
+		FString Text;
+		if (!FPaths::FileExists(File) || !FFileHelper::LoadFileToString(Text, *File))
+		{
+			continue;
+		}
+		const FString Line = Session->DescribeSave(Text);
+		if (Line.IsEmpty() && At == 0)
+		{
+			// (A war of another map is not described either: it is not damaged, and CONTINUE says why it is not laid.)
+			const FSaveChart Peeked = Session->PeekChart(Text);
+			if (!Peeked.bAsked || (Peeked.bValid && !Peeked.Why.StartsWith(TEXT("That saved war could not be read"))))
+			{
+				return Line;
+			}
+			bSaveDamaged = true;
+			UE_LOG(LogTheater, Warning, TEXT("The save %s could not be read. It is put aside at the next save, and an older one is looked for."), *File);
+		}
+		if (!Line.IsEmpty())
+		{
+			KeptFrom = At;
+			if (bSaveDamaged)
+			{
+				KeptNote = TEXT("Your newest save could not be read. CONTINUE opens the one kept before it.");
+			}
+			return Line;
+		}
+	}
+	if (bSaveDamaged)
+	{
+		KeptNote = TEXT("Your newest save could not be read, and there is no older one to open.");
+	}
+	return FString();
+}
+
+FString ACampaignGameMode::KeptFile() const
+{
+	return SaveKeeping::Try(SaveFilesOf(SaveFile()), KeptFrom);
 }
 
 FString ACampaignGameMode::SavedWarsFolder()
@@ -806,7 +922,7 @@ bool ACampaignGameMode::KeepAutosaveAsWar(FSavedWar& Out)
 {
 	FString Text;
 	WaitForSave(); // (release 2, tc.Speed.SaveAside: the save is read once it is wholly written)
-	return FFileHelper::LoadFileToString(Text, *SaveFile()) && WriteSavedWar(Text, Out);
+	return FFileHelper::LoadFileToString(Text, *KeptFile()) && WriteSavedWar(Text, Out);
 }
 
 TArray<FSavedWar> ACampaignGameMode::SavedWars() const
@@ -909,7 +1025,7 @@ int64 ACampaignGameMode::FreeDiskBytes() const
 bool ACampaignGameMode::IsAutosaveKept()
 {
 	WaitForSave(); // (release 2, tc.Speed.SaveAside: the save is read once it is wholly written)
-	return IsFileKeptAsWar(SaveFile());
+	return IsFileKeptAsWar(KeptFile());
 }
 
 bool ACampaignGameMode::IsFileKeptAsWar(const FString& Path) const
@@ -960,7 +1076,7 @@ bool ACampaignGameMode::ReadSavedCampaign(FString& Why)
 	THEATER_SPEED_SCOPE(ReadSavedWar);
 	FString Text;
 	WaitForSave(); // (tc.Speed.SaveAside: the save is read once it is wholly written)
-	if (!Session.IsValid() || !FFileHelper::LoadFileToString(Text, *SaveFile()))
+	if (!Session.IsValid() || !FFileHelper::LoadFileToString(Text, *KeptFile()))
 	{
 		Why = TEXT("That saved war could not be read.");
 		return false;
@@ -978,6 +1094,14 @@ bool ACampaignGameMode::ReadSavedCampaign(FString& Why)
 	if (!Session->Load(Text))
 	{
 		Why = TEXT("That saved war could not be read.");
+		// (The rules could say whose war it is and still not open it. The one kept before it is offered in its place:
+		// the line beside CONTINUE names it, and CONTINUE pressed again opens it.)
+		bSaveDamaged = bSaveDamaged || KeptFrom == 0;
+		++KeptFrom;
+		if (!DescribeSavedCampaign().IsEmpty())
+		{
+			Why += TEXT(" An older one is kept: press CONTINUE again to open it.");
+		}
 		return false;
 	}
 	return true;
@@ -1002,7 +1126,7 @@ void ACampaignGameMode::ContinueAhead(bool bRunOfSteps)
 		}
 		FString Text;
 		WaitForSave();
-		ContinueAheadStep = FFileHelper::LoadFileToString(Text, *SaveFile()) && Session->BeginSaveAhead(Text) ? 1 : 2;
+		ContinueAheadStep = FFileHelper::LoadFileToString(Text, *KeptFile()) && Session->BeginSaveAhead(Text) ? 1 : 2;
 		return;
 	}
 	FSaveChart Peeked;

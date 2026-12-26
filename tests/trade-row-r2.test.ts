@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest';
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
+import { loadGame, saveGame } from '../src/campaign/save';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 
 interface Button { act: string; ok: boolean }
@@ -33,5 +34,19 @@ describe('a trading house that stands idle', () => {
     const was = TC.save().text;
     TC.view(); TC.view();
     expect(TC.save().text).toBe(was);
+  }, 60000);
+});
+
+// (The playtest of whole campaigns, 26 December 2026: "An agreement pays nothing while its route is cut" stood for fourteen
+// months of a French war, and never said whose.)
+describe('a trade route that is cut', () => {
+  it('names the country whose goods do not come, and what he can do about it', () => {
+    load('capitalcard-fra-jun1940');
+    expect(TC.act(offers()[0].buttons[0].act).ok).toBe(true);
+    const g = loadGame(TC.save().text)!, d = g.trade.find((x) => x.a === 'FRA' || x.b === 'FRA')!, name = g.nations[d.a === 'FRA' ? d.b : d.a].name;
+    for (const x of g.trade) x.state = x === d ? 'cut' : 'open';
+    TC.load(saveGame(g));
+    const said = TC.view().todo.find((t) => t.t === 'A TRADE ROUTE IS CUT')!;
+    expect(said.tip).toMatch(new RegExp(`^No goods get through from (the )?${name}: the agreement pays nothing until the way is open again\\. On TRADE AGREEMENTS you can end it`));
   }, 60000);
 });

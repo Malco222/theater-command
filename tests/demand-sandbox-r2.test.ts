@@ -108,9 +108,9 @@ describe('the warning and the list (claims.ts claimGuard, sandclaims.ts demandOn
     expect(G.watch).toBe(true);
     expect(G.watched).toBeGreaterThan(0);
     expect(G.more).toBeGreaterThan(G.watched);
-    // (amber in the month of the warning: it may not march yet. A press opens the page where a watch is kept.)
+    // (amber in the month of the warning: it may not march yet. Click to open the page where a watch is kept.)
     const needs = `As its army stands today, your staff reckons ${divs(G.more)} at Tarija would hold it off, or ${divs(G.watched)} with a border watch kept.`;
-    expect(row(g)).toEqual({ k: 'page:abroad', t: 'ARGENTINA DEMANDS TARIJA', tone: 1, tip: `Argentina demands Tarija and may march for it from November 1939 on. ${needs} A press opens ARMS AND THE BORDER, where a watch is kept.` });
+    expect(row(g)).toEqual({ k: 'page:abroad', t: 'ARGENTINA DEMANDS TARIJA', tone: 1, tip: `Argentina demands Tarija and may march for it from November 1939 on. ${needs} Click to open ARMS AND THE BORDER, where a watch is kept.` });
     const shown = page(g);
     expect(shown.text).toContain('a neighbour needs twice the odds before it marches for ground it demands of you');
     expect(shown.text).not.toContain('history dial');
@@ -146,7 +146,7 @@ describe('the warning and the list (claims.ts claimGuard, sandclaims.ts demandOn
     expect(orderWatch(w, 'BOL', true)).toBeNull();
     const W = claimGuard(w, c)!;
     expect(W).toMatchObject({ want: C.odds * WATCH.odds, more: G.watched, watched: G.watched, watch: false });
-    expect(row(w)).toMatchObject({ k: `goto:${g.byName.Tarija.id}`, tone: 1, tip: `Argentina demands Tarija and may march for it from November 1939 on. As its army stands today, your staff reckons ${divs(W.more)} at Tarija would hold it off. A press shows you Tarija.` });
+    expect(row(w)).toMatchObject({ k: `goto:${g.byName.Tarija.id}`, tone: 1, tip: `Argentina demands Tarija and may march for it from November 1939 on. As its army stands today, your staff reckons ${divs(W.more)} at Tarija would hold it off. Click to see Tarija.` });
     expect(page(w).text).toContain('a neighbour needs twice the odds');
     bring(w, W.more);
     expect(moment(w, c)).toBeNull();
@@ -498,7 +498,7 @@ describe('repairs after the playtester\'s replay of 24 December 2026 (player-dem
     const shown = rowOf(g, /BELGIUM/)!;
     expect(shown).toMatchObject({ k: 'page:abroad', t: 'BELGIUM DEMANDS LUSO', tone: 1 });
     expect(shown.tip).toMatch(/^Belgium demands Luso and may march for it from \w+ \d{4} on\. /);
-    expect(shown.tip.endsWith(`${needs} A press opens ARMS AND THE BORDER, where a watch is kept.`)).toBe(true);
+    expect(shown.tip.endsWith(`${needs} Click to open ARMS AND THE BORDER, where a watch is kept.`)).toBe(true);
     TC.load(saveGame(g));
     const lines = TC.page('abroad')!.sections.find((x) => x.heading === 'THE BORDER WATCH')!.rows.find((r) => /DEMANDS/.test(r.title ?? ''))!.lines;
     expect(lines.length).toBe(2);

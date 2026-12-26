@@ -75,16 +75,18 @@
 // field by field: in June 1940 (July in the war nobody plays) III Corps (BEF), lifted from France, lies in Kent, not as the sixth corps in
 // London, and nothing else differs that month; what follows, follows from there. So the fingerprints from that month on
 // were taken again: seated Japan's nine to twelve, and those of the war nobody plays from ten on.
-// Retaken on the line for the update after 26 December's (26 December 2026, 4ccf43b28). The battle reports' plainer words have
-// no switch and change sentences a save keeps, and nothing else in it: "Trained attackers against green defenders" is
-// "Attackers with some battles behind them, defenders new to battle", "Of the usual share of losses: tanks 70%" is "Lighter
-// losses than usual among the tanks (down 30%)", "steady" men may be "confident" ones, the number beside them the same, and it
-// is "Force H", not "the Force H", in one sentence more. Both
-// wars were played on f0e3be47f (on which every fingerprint here held) and on that head, every month's save laid
-// beside its fellow, field by field: they differ in those sentences alone (5,576 of them in the reports, eight in the air
-// reports and the headlines of the war nobody plays, from month thirty). So all the
-// fingerprints were taken again but the one of the war nobody plays on its first day. (The two tools that lay the saves side
-// by side: /mnt/project-files/mac-updates/suite/same-save.)
+// Retaken on the words of the campaign's screens (26 December 2026, tests/screen-words-r2 and its fellows). They have no
+// switch, and change sentences a save keeps, and nothing else in it. Both wars were played on 277687fa1 (on which this test
+// passed whole) and on the joined tree cea80853d, and every month's save laid beside its fellow, field by field: they
+// differ in the results and lines of the shore, air and land reports and in the headlines that carry them ("wore down
+// Corridor Group", not "cut the organisation of Corridor Group"; "Attacking fighters up 8%", not "Attacker up 8%"; no
+// line for commanders where neither side has one), and in nothing else. So every fingerprint but the first of the war
+// nobody plays was taken again.
+// Retaken on the join of 26 December 2026 with the update's b16999400. One change in it has no switch and changes sentences a
+// save keeps, and nothing else in it: the lines of a land battle's report name green and trained men and the losses in
+// plainer words (f03629e10: "Attackers with some battles behind them, defenders new to battle"). Both wars were played on
+// a84a3cd39 (on which this test passed whole) and on the joined tree 3c90ef917, every month's save laid beside its fellow,
+// field by field: they differ in the reports' lines alone (the first save of the war nobody plays, which has none, is the same).
 import { vi } from 'vitest';
 vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
 // @ts-ignore node's own module: the tree's type check loads three's types only

@@ -221,7 +221,7 @@ export function crossingWord(g: Game, nat: string): CrossingWord | null {
     ? `Your staff has ${way} prepared, and it waits: the force can take ${plan.to.name}, but the enemy can close ${seaWhat(g.seas[h.sea].name)} behind it, and cut off it holds out for about ${monthsLong(h.months)} on what it carries. The order to sail under that warning is yours alone.`
     : `Your staff has ${way} prepared, and it waits: once the force is ashore the enemy can close ${seaWhat(g.seas[h.sea].name)} behind it. The order to sail under that warning is yours alone.` };
   const lost = Math.round(x.account.loss * 100);
-  return { ...plan, state: 'ready', text: `Your staff reports ${way} ready: the way is open, ${force} corps stand on the quay and the ships can carry ${Math.min(force, lift.lift)} of them in a month${lost > 0 ? `, with about ${lost} men in a hundred likely to be lost at sea` : ''}.${h.contested ? ` ${seaHead(g.seas[h.sea].name)} behind the beach ${seaIs(g.seas[h.sea].name)} yours today, but the enemy can bring ships enough to fight you for ${seaPlural(g.seas[h.sea].name) ? 'them' : 'it'}.` : ''} The order to land is yours.` };
+  return { ...plan, state: 'ready', text: `Your staff reports ${way} ready: the way is open, ${force} corps stand on the quay and the ships can carry ${Math.min(force, lift.lift)} of them in a month${lost > 0 ? `, with about ${lost}% of the men likely to be lost at sea` : ''}.${h.contested ? ` ${seaHead(g.seas[h.sea].name)} behind the beach ${seaIs(g.seas[h.sea].name)} yours today, but the enemy can bring ships enough to fight you for ${seaPlural(g.seas[h.sea].name) ? 'them' : 'it'}.` : ''} The order to land is yours.` };
 }
 
 /** The month's report on the named crossing: said once in the news when it is ready, or prepared and held back by the card's warning. */
@@ -725,7 +725,7 @@ function stateOf(g: Game, nat: string, desk: DeskId): string {
         if (back.length) {
           const names = back.map(the), list = names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
           const it = back.length > 1 ? 'them' : 'it';
-          const how = staffRuns(g, nat, 'diplomacy') ? `Your staff courts ${it} back each month, at no cost.` : `Courting ${it} back costs nothing: Court back, on ${back.length > 1 ? 'their rows' : 'its row'} under Powers.`;
+          const how = staffRuns(g, nat, 'diplomacy') ? `Your staff courts ${it} back each month, at no cost.` : `Courting ${it} back costs nothing: Court back, on ${back.length > 1 ? 'their rows' : 'its row'} under DIPLOMACY.`;
           return `${envoysWord(g, back.map((T) => T.id))} envoys are courting ${list}. ${how} Only a member of the Axis or the Allies courts other neutrals.`;
         }
         return 'Only a member of the Axis or the Allies courts neutrals.';
@@ -749,7 +749,7 @@ function stateOf(g: Game, nat: string, desk: DeskId): string {
     }
     case 'navy': {
       const all = fleetsOf(g, nat), sea = all.filter((f) => atSea(f)).length;
-      return all.length ? `${all.length} fleet${all.length === 1 ? '' : 's'}: ${sea} at sea, ${all.length - sea} in harbour.` : 'No fleets.';
+      return all.length ? `${all.length} fleet${all.length === 1 ? '' : 's'}: ${!sea ? all.length === 1 ? 'in harbour' : 'all in harbour' : sea === all.length ? all.length === 1 ? 'at sea' : 'all at sea' : `${sea} at sea, ${all.length - sea} in harbour`}.` : 'No fleets.';
     }
   }
 }

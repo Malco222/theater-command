@@ -20,6 +20,7 @@ import type { Game } from './types';
 export const CEDE = data as unknown as {
   rise: number; most: number; began: number; share: number; front: number; works: number; weak: number; enough: number;
   young: number; finish: number; broke: number; word: number; named: number; shift: number;
+  losing: number; closing: number; closed: number; counts: number;
   says: Record<string, string>;
 };
 

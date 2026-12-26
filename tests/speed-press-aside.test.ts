@@ -87,7 +87,7 @@ describe('a page\'s button answered beside the game', () => {
     expect(after.indexOf('RefreshOrders();')).toBeGreaterThan(-1);
     expect(after.indexOf('RefreshOrders();')).toBeLessThan(after.indexOf('Session->Page('));
     // (by the same words, so that each is found)
-    expect(of('Page')).toContain('CallRules(TEXT("page"), PageArgs(Id, RegionId), Object)');
+    expect(of('Page')).toContain('CallRules(TEXT("page"), RoomArgs(Id, RegionId), Object)');
     expect(of('FleetInHand')).toContain('CallRules(TEXT("fleetInHand"), RegionArgs(FleetId), Object)');
     // (one that cannot be answered ends the asking, and a page that does not read is followed by the next)
     expect(thread).toContain('bInTurn = Read.IsValid() && !(Read->TryGetBoolField(TEXT("ok"), bReads) && bReads);');

@@ -147,7 +147,7 @@ describe("the chief's list, the alerts and the page (TC.view, TC.page)", () => {
     const told = now.filter((l) => l.startsWith('\u00B7 '));
     expect(told.length).toBeGreaterThan(0);
     expect(told.length).toBeLessThanOrEqual(3);
-    expect(now[now.length - 1]).toBe('A press opens OIL, with every line of the books.');
+    expect(now[now.length - 1]).toBe('Click to open OIL, with every line of the books.');
     // before it is empty the same line says what it would cost
     expect(oilRow(with0(2))!.tip).toMatch(/\nOnce they are empty: tanks and lorried troops attack \d+% weaker/);
     // Nothing of history, and no date, in a word of it.

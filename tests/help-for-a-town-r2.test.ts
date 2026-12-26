@@ -69,6 +69,8 @@ describe('help for a town in danger', () => {
 
   it('the page names the army the row names, and its button sends it', () => {
     const g = open(egypt), cairo = at(g, 'Cairo').id, row = todo().find((t) => t.t === 'CAIRO IS THREATENED')!, p = page(), part = help(p)!;
+    // (Alexandria, a city of his overseas with a stronger enemy beside it, is named once: in the row for that.)
+    expect(todo().filter((t) => /ALEXANDRIA|Alexandria/.test(t.t + t.tip)).map((t) => t.t)).toEqual(['A STRONGER ENEMY BESIDE ALEXANDRIA']);
     expect(row.tip).toContain('Nearest help: Test division at Faiyum, in reach this month.');
     expect(p.headline).toMatch(/^Help can reach Cairo\./);
     expect(p.sections[0]).toBe(part);
@@ -169,7 +171,7 @@ describe('help for a town in danger', () => {
 
   it('no army is called to a besieged town whose ring it could not break', () => {
     const g = open((s) => { clear(s, 'Palestine', 'Mersa Matruh'); addCorps(s, 'ITA', 'Test host', 'inf', 6, 'Palestine', {}); });
-    expect(todo().find((t) => t.t === 'JERUSALEM IS BESIEGED')!.tip).toMatch(/Its attack on the ring would have a chance of (about \d|\d to \d)%\./);
+    expect(todo().find((t) => t.t === 'JERUSALEM CAN BE STORMED')!.tip).toMatch(/Its attack on the ring would have a chance of (about \d|\d to \d)%\./);
     expect((help(page())?.rows ?? []).filter((r) => r.title.startsWith('Jerusalem'))).toEqual([]);
     expect(act(`moves:help:${at(g, 'Palestine').id}`).ok).toBe(false);
   });

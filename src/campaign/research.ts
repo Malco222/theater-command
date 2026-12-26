@@ -163,15 +163,15 @@ export function researchTick(g: Game, nat: string): void {
 }
 
 /** One side's equipment, for a battle ticket: which of these branches are ahead of or behind their time, and by how much. */
-export function techNotes(g: Game, nats: Iterable<string>, fields: Field[]): { text: string; pct: number }[] {
-  const out: { text: string; pct: number }[] = [];
+export function techNotes(g: Game, nats: Iterable<string>, fields: Field[]): { text: string; pct: number; what: string }[] {
+  const out: { text: string; pct: number; what: string }[] = [];
   const who = [...new Set(nats)];
   for (const nat of who) {
     for (const f of fields) {
       const k = lead(g, nat, f);
       if (!k) continue;
       const gen = Math.abs(k) === 1 ? 'a generation' : `${Math.abs(k)} generations`;
-      out.push({ text: `${g.nations[nat].adj} ${RESEARCH.fields[f].noun} ${gen} ${k > 0 ? 'ahead of' : 'behind'} history`, pct: Math.round(RESEARCH.fields[f].per * k * 100) });
+      out.push({ text: `${g.nations[nat].adj} ${RESEARCH.fields[f].noun} ${gen} ${k > 0 ? 'ahead of' : 'behind'} history`, pct: Math.round(RESEARCH.fields[f].per * k * 100), what: RESEARCH.fields[f].noun });
     }
   }
   return g.flags.open === 1 ? [...out, ...treeNotes(g, who, fields)] : out;

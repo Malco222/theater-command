@@ -310,7 +310,7 @@ describe('the chief\'s list: many corps far behind a front that is fighting', ()
     expect(row.tone).toBeUndefined();
     expect(row.k).toBe(`siege:${Math.min(...REAR.map((name) => at(g, name)))}`);
     expect(row.tip).toMatch(new RegExp(`^${n} of your \\d+ fighting corps in the field stand four provinces or more from the enemy and on no frontier, with no march ordered and no line to hold: ${each} (in|at) `));
-    expect(row.tip).toContain('A press takes the largest group in hand. Right-click ground near the front and it marches there, going on by itself as each month opens.');
+    expect(row.tip).toContain('Click to select the largest group. Right-click ground near the front and it marches there, going on by itself as each month opens.');
     expect(row.tip.endsWith('A corps you keep back on purpose stops counting once it is told HOLD THIS LINE.')).toBe(true);
     // Two are ordered to the front, and all at Poitou are told to hold where they stand: so many fewer are counted.
     put[0].ap = 0; put[1].ap = 0;
