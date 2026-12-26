@@ -56,7 +56,7 @@ describe('a besieged town that can be stormed next month', () => {
     expect(chance).toBeGreaterThan(STORM_RED);
     const row = todo().find((x) => x.t === 'JERUSALEM CAN BE STORMED')!;
     expect([row.k, row.tone]).toEqual([`goto:${r.id}`, 2]);
-    expect(row.tip).toContain(`The enemy round it can storm next month, at about ${Math.round(chance * 100)} chances in a hundred. Fresh corps inside make that harder.`);
+    expect(row.tip).toContain(`The enemy round it can storm next month, with a chance of about ${Math.round(chance * 100)}%. Fresh corps inside make that harder.`);
     // (and a run of quiet months stops for it as for any siege)
     expect(quietRowClass(row).id).toBe('besieged');
   });

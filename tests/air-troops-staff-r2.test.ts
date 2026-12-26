@@ -24,7 +24,7 @@ import type { AirReport, Game } from '../src/campaign/types';
 
 const HARM_LITTLE = 'The raids did the troops little harm.', HARM_NONE = 'The raids did the troops no harm.';
 // (The base's harm line, which the lane leaves as it is where the cut prints above 0%.)
-const ORGANISATION = /^The raids cut the organisation of .+ by [1-9]\d*%(, less where they are dug in)?\. They fight the weaker for it until they have rested\.$/;
+const ORGANISATION = /^The raids wore down .+ by [1-9]\d*%(, less where they are dug in)?\. They fight the weaker for it until they have rested\.$/;
 
 const grand = (human: string | null = 'FRA', level = 'colonel', seed = 3): Game => { const g = startOpen(createGame(seed, human)); setLevel(g, level); return g; };
 /** Plays so many months with the player giving no orders, and returns the raids flown in them. */

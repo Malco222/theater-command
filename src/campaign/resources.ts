@@ -864,8 +864,8 @@ export function resourcesTick(g: Game, nat: string): void {
     const name = GOOD_NAME[good].toLowerCase(), key = `res:${good}:${nat}`, low = `res:low:${good}:${nat}`;
     if (met < 0.995 && was >= 0.995) {
       headline(g, 'info', good === 'oil'
-        ? `The oil has run out. Only ${Math.round(met * 100)}% of what the forces need came in this month: tanks, aircraft and ships are short of fuel. Open Oil on the top bar to see where it comes from and what is stopping it.`
-        : `The depots are empty. Only ${Math.round(met * 100)}% of the supplies the nation needs came in this month: the armies fight weaker, fewer replacements go out and factories stand idle. Open Supplies on the top bar to see why.`, nat);
+        ? `The oil has run out. Only ${Math.round(met * 100)}% of what the forces need came in this month: tanks, aircraft and ships are short of fuel. Click OIL at the top of the screen to see where it comes from and what is stopping it.`
+        : `The depots are empty. Only ${Math.round(met * 100)}% of the supplies the nation needs came in this month: the armies fight weaker, fewer replacements go out and factories stand idle. Click SUPPLIES at the top of the screen to see why.`, nat);
       g.flags[key] = g.turn;
     } else if (met >= 0.995 && was < 0.995) {
       headline(g, 'info', `There is ${name} enough again: the forces have all they need this month.`, nat);
@@ -875,7 +875,7 @@ export function resourcesTick(g: Game, nat: string): void {
     const left = b.net < -1e-9 ? st[good] / -b.net : Infinity;
     if (met >= 0.995 && left <= 3 && g.flags[low] === undefined) {
       g.flags[low] = g.turn;
-      headline(g, 'info', `${GOOD_NAME[good]} for ${Math.max(1, Math.round(left))} more month${Math.round(left) <= 1 ? '' : 's'}: more is going out than coming in. Open ${GOOD_NAME[good]} on the top bar.`, nat);
+      headline(g, 'info', `${GOOD_NAME[good]} for ${Math.max(1, Math.round(left))} more month${Math.round(left) <= 1 ? '' : 's'}: more is going out than coming in. Click ${GOOD_NAME[good].toUpperCase()} at the top of the screen.`, nat);
     } else if (left > 6 && g.flags[low] !== undefined) delete g.flags[low];
   }
   // Privation at home: every month the depots are empty the people go shorter, and a people that goes short long
@@ -884,7 +884,7 @@ export function resourcesTick(g: Game, nat: string): void {
   const hunger = lack > 1e-9 ? hungryBefore + lack : Math.max(0, hungryBefore - W.heal);
   if (hunger > 0) st.hunger = hunger; else delete st.hunger;
   if (nat === g.human && hungerLost(g, nat) >= 0.1 && hungryBefore * W.per < 0.1) {
-    headline(g, 'info', `Rationing bites at home. The longer the depots stay empty the less the nation will bear: its will to fight is falling, and a country that is starved long enough asks for terms. Open Powers to see how much fight is left.`, nat);
+    headline(g, 'info', `Rationing bites at home. The longer the depots stay empty the less the nation will bear: its will to fight is falling, and a country that is starved long enough asks for terms. Open DIPLOMACY to see how much fight is left.`, nat);
   }
 }
 

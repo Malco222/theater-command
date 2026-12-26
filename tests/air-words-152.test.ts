@@ -114,7 +114,7 @@ describe('finding 12: a share that rounds to nothing is never "0%"', () => {
     corpsAtCalais(g);
     for (const x of g.airFleets) if (x.nat === 'GER') x.ftr = 0;
     const rep = launchRaid(g, 'ground', regionOf(g, 'Calais'), [f.id], 'USA')!;
-    expect(rep.result).toMatch(/^The raids cut the organisation of .+ at Calais by less than 1%(, less where they are dug in)?\. They fight the weaker for it until they have rested\.$/);
+    expect(rep.result).toMatch(/^The raids wore down .+ at Calais by less than 1%(, less where they are dug in)?\. They fight the weaker for it until they have rested\.$/);
     expect(rep.result).not.toContain('0%');
   });
 
@@ -126,7 +126,7 @@ describe('finding 12: a share that rounds to nothing is never "0%"', () => {
     for (const c of at.units) if (c.nat === 'GER') c.divs = 0;
     const rep = launchRaid(g, 'ground', at.id, [f.id], 'USA')!;
     const c = at.units.find((u) => u.nat === 'GER')!;
-    expect(rep.result).toBe(`The raids did not cut the organisation of ${c.name} at Calais.`);
+    expect(rep.result).toBe(`The raids did not wear down ${c.name} at Calais.`);
   });
 
   it('a raid on factories that stops less than half a point of their output says "less than 1%"', () => {

@@ -378,7 +378,7 @@ describe('a new corps is told once (Sweden, January 1940; 25 December 2026)', ()
 });
 
 describe('an empty store is the first line at home, every month it is empty (J55)', () => {
-  const RAN = 'The oil has run out. Only 50% of what the forces need came in this month: tanks, aircraft and ships are short of fuel. Open Oil on the top bar to see where it comes from and what is stopping it.';
+  const RAN = 'The oil has run out. Only 50% of what the forces need came in this month: tanks, aircraft and ships are short of fuel. Click OIL at the top of the screen to see where it comes from and what is stopping it.';
   /** Germany's stores as they stand, and two lines of news that stood before the oil's. */
   const stores = (oil: number, oilMet: number, sup = 10, supMet = 1) => {
     const g = game(), mark = monthMark(g, ME);

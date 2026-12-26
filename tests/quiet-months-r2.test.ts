@@ -186,7 +186,7 @@ describe('what can stop a run, as data (src/campaign/quiet.ts)', () => {
     expect(cls('siege:4', 'YOU BESIEGE PLOVDIV')).toBe('besieging');
     expect(cls('page:moves', '3 PROVINCES LIE OPEN')).toBe('open-ground');
     expect(cls('generals', '2 GENERALS HAVE NO COMMAND')).toBe('generals');
-    expect(cls('research', 'A DESIGN TEAM IS IDLE')).toBe('idle');
+    expect(cls('research', 'A RESEARCH TEAM IS IDLE')).toBe('idle');
     expect(cls('arsenal', 'NOTHING IS ON ORDER')).toBe('order');
     // (find 5 of the campaign playtest of 24 December 2026: the row counts only the towns worth building in)
     expect(cls('page:home', '2 TOWNS ARE WORTH BUILDING IN')).toBe('towns');
@@ -201,15 +201,15 @@ describe('what can stop a run, as data (src/campaign/quiet.ts)', () => {
     expect([quietRowClass({ k: 'page:goods', t: 'YOUR GOAL: CHOOSE A BUYER', tip: '', sort: 'waits' }).id, quietRowClass({ k: 'page:goods', t: 'YOUR GOAL: CHOOSE A BUYER', tip: '', sort: 'unsold' }).id]).toEqual(['bids-wait', 'bids']);
     expect(quietRowCount('3 CORPS HAVE NO SUPPLIES')).toBe(3);
     expect(quietRowCount('A CORPS HAS NO SUPPLIES')).toBe(1);
-    expect(quietRowMark({ k: 'research', t: '2 DESIGN TEAMS ARE IDLE', tip: '' })).toEqual({ id: 'idle', t: '2 DESIGN TEAMS ARE IDLE', n: 2 });
+    expect(quietRowMark({ k: 'research', t: '2 RESEARCH TEAMS ARE IDLE', tip: '' })).toEqual({ id: 'idle', t: '2 RESEARCH TEAMS ARE IDLE', n: 2 });
   });
 
   it('a chore never stops a run, a red row always does, and the rest only when it is new since the hand-over', () => {
     const names = (w: string): boolean => ['athens', 'salonika', 'greece'].includes(w);
     const row = (k: string, t: string, tip = ''): QuietRow => ({ k, t, tip });
     const besieged = row('goto:1', 'ATHENS IS BESIEGED');
-    const idle1 = row('research', 'A DESIGN TEAM IS IDLE');
-    const idle2 = row('research', '2 DESIGN TEAMS ARE IDLE');
+    const idle1 = row('research', 'A RESEARCH TEAM IS IDLE');
+    const idle2 = row('research', '2 RESEARCH TEAMS ARE IDLE');
     const directive = row('page:cabinet', 'A NEW DIRECTIVE', 'The war cabinet: Recruit an agent. It is due in three months.');
     const due = row('page:cabinet', 'THE DIRECTIVE IS DUE NEXT MONTH');
     const generals = row('generals', '2 GENERALS HAVE NO COMMAND');
@@ -219,7 +219,7 @@ describe('what can stop a run, as data (src/campaign/quiet.ts)', () => {
     // Measured against a hand-over with an empty list, everything but the chores is new.
     expect(quietRowSigns([besieged, idle1, directive, due, generals, woken], [], names)).toEqual([
       { key: 'siege', why: 'Athens is besieged.' },
-      { key: 'research', why: 'A design team is idle.' },
+      { key: 'research', why: 'A research team is idle.' },
       { key: 'cabinet', why: 'The cabinet has set a new directive: Recruit an agent.' },
       { key: 'enemy', why: 'The enemy is beside Salonika.' },
     ]);
@@ -227,7 +227,7 @@ describe('what can stop a run, as data (src/campaign/quiet.ts)', () => {
     const before = [idle1, directive, woken].map(quietRowMark);
     expect(quietRowSigns([idle1, directive, due, generals, woken], before, names)).toEqual([]);
     // ...but one more idle team does (the count has grown), and a town besieged does every month it stands.
-    expect(quietRowSigns([idle2], before, names)).toEqual([{ key: 'research', why: '2 design teams are idle.' }]);
+    expect(quietRowSigns([idle2], before, names)).toEqual([{ key: 'research', why: '2 research teams are idle.' }]);
     expect(quietRowSigns([besieged], [besieged].map(quietRowMark), names)).toEqual([{ key: 'siege', why: 'Athens is besieged.' }]);
     // A row of a kind nobody has written yet is told once, the month it comes.
     const unknown = row('page:later', 'THE HARBOUR MASTER WAITS');

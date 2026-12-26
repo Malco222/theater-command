@@ -67,6 +67,7 @@ export const dryTurn = (b: Book, turn: number): number | null => (Number.isFinit
 export function dryLasts(b: Book, turn: number): string {
   const at = dryTurn(b, turn);
   if (at === null) return '';
+  if (b.months > 24) return 'Enough for years at this rate';
   const d = turnToDate(at), month = d.year === turnToDate(turn).year ? d.label.split(' ')[0] : d.label, said = num(b.months);
   return b.months < 1 ? `The depots do not last past this month: empty in ${month}` : `Enough for ${said} month${said === '1' ? '' : 's'} at this rate: empty in ${month}`;
 }
@@ -328,7 +329,7 @@ function oilHelps(g: Game, nat: string, v: StoresView, ways: TradeCtx): DryHelp[
     for (const id of T.done) had += TECH.techs.find((t) => t.id === id)?.oil ?? 0;
     for (const r of g.regions) if (r.owner === nat && r.ctrl === nat && !r.overseas) works += workingFactories(g, r) * (1 - oilHeld(g, r));
     const gives = (plantRate(g, nat, had + next.oil!) - (had ? plantRate(g, nat, had) : 0)) * works;
-    if (gives >= 0.3) out.push({ text: T.work.some((w) => w.id === next.id) ? `Your design team is at work on ${next.name}: it will make about ${num(gives)} a month in your factories.` : `Research ${next.name}: it would make about ${num(gives)} a month in your factories.`, gain: gives, region: -1, research: true });
+    if (gives >= 0.3) out.push({ text: T.work.some((w) => w.id === next.id) ? `Your research team is at work on ${next.name}: it will make about ${num(gives)} a month in your factories.` : `Research ${next.name}: it would make about ${num(gives)} a month in your factories.`, gain: gives, region: -1, research: true });
   }
   // Where the most of it goes, for what can be told to burn less. (The same playtest, J52: he flew no raid for a month to
   // save oil, and it saved none. An air group burns the same flying or idle, resources.ts oilUse, so that is said.)

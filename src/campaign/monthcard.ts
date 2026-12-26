@@ -578,7 +578,7 @@ const HONOUR_ROWS = 3;
 /** From so many places bombed for their factories in a month, the raids on his side's factories are one row that names them. */
 const RAIDED_ROWS = 3;
 /** A far fight for a sky in which nobody lost a machine: no news of the month's elsewhere (in a Soviet war of 1942 it took a line in four months of eight). The newsreel keeps it. */
-const NOBODY_MET = /: 0 \S+(?: \S+)? aircraft destroyed, 0 aircraft lost\./;
+const NOBODY_MET = /: (?:0 \S+(?: \S+)? aircraft destroyed, 0 aircraft lost|nobody lost an aircraft)\./;
 /** News that tells how a province changed hands with no battle report: the first of these a province has is its one row (starved out, gates opened, a landing, a drop, a fall told by name, a siege laid). */
 const TOLD_BY_NEWS = [/^Starved out after a siege of .+ surrenders to /, / opens its gates to .+ troops without a fight\.$/, / troops land at .+ from the sea\.$/, / airborne troops take .+ from the air\.$/, / falls to .+ forces\.$/, / troops close round [^:]+: .+ is under siege\b/];
 const NEWS_GATES = 1, NEWS_LANDING = 2, NEWS_AIRBORNE = 3, NEWS_SIEGE_LAID = 5;
@@ -2399,13 +2399,13 @@ function dryStores(g: Game, me: string): { text: string; short: string; full: st
     const some = st.oilMet < 0.995;
     out.push({ short: 'The oil has run out.', news: /^The oil has run out\./,
       text: some ? `The oil has run out: only ${Math.round(st.oilMet * 100)}% of what the forces need came in this month.` : 'The oil has run out: from now on the forces have only what comes in each month.',
-      full: `${some ? `The oil has run out. Only ${Math.round(st.oilMet * 100)}% of what the forces need came in this month: tanks, aircraft and ships are short of fuel.` : 'The oil has run out. This month brought in as good as all the forces need, but no store is left: when less comes in, tanks, aircraft and ships are short of fuel.'} Open Oil on the top bar to see where it comes from and what is stopping it.` });
+      full: `${some ? `The oil has run out. Only ${Math.round(st.oilMet * 100)}% of what the forces need came in this month: tanks, aircraft and ships are short of fuel.` : 'The oil has run out. This month brought in as good as all the forces need, but no store is left: when less comes in, tanks, aircraft and ships are short of fuel.'} Click OIL at the top of the screen to see where it comes from and what is stopping it.` });
   }
   if (st.sup <= 1e-9 && st.supMet < 1) {
     const some = st.supMet < 0.995;
     out.push({ short: 'The depots are empty.', news: /^The depots are empty\./,
       text: some ? `The depots are empty: only ${Math.round(st.supMet * 100)}% of the supplies the nation needs came in this month.` : 'The depots are empty: from now on the nation has only the supplies that come in each month.',
-      full: `${some ? `The depots are empty. Only ${Math.round(st.supMet * 100)}% of the supplies the nation needs came in this month: the armies fight weaker, fewer replacements go out and factories stand idle.` : 'The depots are empty. This month brought in as good as all the supplies the nation needs, but no store is left: when less comes in, the armies fight weaker and factories stand idle.'} Open Supplies on the top bar to see why.` });
+      full: `${some ? `The depots are empty. Only ${Math.round(st.supMet * 100)}% of the supplies the nation needs came in this month: the armies fight weaker, fewer replacements go out and factories stand idle.` : 'The depots are empty. This month brought in as good as all the supplies the nation needs, but no store is left: when less comes in, the armies fight weaker and factories stand idle.'} Click SUPPLIES at the top of the screen to see why.` });
   }
   return out;
 }
@@ -2417,7 +2417,7 @@ export function moneyBuys(g: Game, nat: string): string[] {
   const n = g.nations[nat];
   const out = ['anti-aircraft guns', 'fortifications', 'factories', 'airfields', 'aircraft'];
   if (g.regions.some((r) => r.owner === nat && r.ctrl === nat && yardLevel(g, r) > 0)) out.push('warships');
-  if (n && bureauCost(n) !== null) out.push('design teams');
+  if (n && bureauCost(n) !== null) out.push('research teams');
   return out;
 }
 

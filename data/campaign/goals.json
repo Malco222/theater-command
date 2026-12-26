@@ -15,7 +15,7 @@
     },
     "POL": {
       "short": { "title": "Through September", "text": "Poland is still in the war when October 1939 opens. History's Warsaw surrendered on 28 September.", "outlast": 4 },
-      "long": { "title": "Longer than five weeks", "text": "Poland is still fighting in the sixth week of the war. History's last Polish army laid down its arms after five.", "outlast": 5 }
+      "long": { "title": "Longer than five weeks", "text": "Poland is still fighting when October comes. History's last Polish army laid down its arms after five weeks.", "outlast": 5 }
     },
     "ITA": {
       "short": { "title": "Mare Nostrum", "text": "Hold Rome, Tripoli, Athens and Cairo by the end of 1942.", "hold": ["Rome", "Tripoli", "Athens", "Cairo"], "by": 40 },

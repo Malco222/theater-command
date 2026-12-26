@@ -36,7 +36,7 @@ export const QUIET_REASONS: QuietReason[] = [
   { key: 'offer', mode: 'new', says: 'an offer or a question waits for your answer' },
   { key: 'goal', mode: 'new', says: 'a goal of yours is won or lost, or its next step has changed; or your next aim is won, left or newly set' },
   { key: 'ready', mode: 'new', says: 'something you ordered is ready' },
-  { key: 'research', mode: 'new', says: 'a research is done and a design team is idle' },
+  { key: 'research', mode: 'new', says: 'a research is done and a research team is idle' },
   { key: 'afford', mode: 'new', says: 'the treasury can now pay for something it could not last month' },
   { key: 'cabinet', mode: 'new', says: 'the cabinet asks something of you' },
   { key: 'list', mode: 'new', says: "something new stands on the chief of staff's list" },

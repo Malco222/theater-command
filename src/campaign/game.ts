@@ -1296,7 +1296,7 @@ export function depotsMonth(g: Game, nat: string): void {
     const say = (at: number[], text: string): void => { if (at.length) headline(g, 'battle', text, nat, at[0], { arm: 'land' }); };
     say(news.first, `No ship reaches ${names(news.first)} any more: your troops there live on what is in store, and no replacements come from home.`);
     say(news.half, `Half the stores at ${names(news.half)} are gone: no lorry goes over the border any more, and troops beyond it go hungry.`);
-    say(news.spent, `The stores at ${names(news.spent)} are spent: your troops there live off the land, and about ${Math.round(100 * CUTOFF.fade)} in 100 of them are lost each month until your ships can reach them again.`);
+    say(news.spent, `The stores at ${names(news.spent)} are spent: your troops there live off the land, and about ${Math.round(100 * CUTOFF.fade)}% of them are lost each month until your ships can reach them again.`);
     say(news.full, `The stores at ${names(news.full)} are full again.`);
   }
   if (g.supplyDirty) computeSupply(g);

@@ -133,7 +133,7 @@ export function warCounted(s: Game, me: string, won: string[], since: number): {
     heading: 'YOUR VICTORY', text: `Taken in ${date(took)}.`,
     rows: [
       row(`You led ${theName(s.nations[me])} for ${months(Math.max(1, took - since + 1))}`, `From ${date(since)} to ${date(took)}.`),
-      row(won.length ? `${won.length === 1 ? 'One campaign' : `${won.length} campaigns`} won` : 'No campaign won yet', won.length ? `${won.join('; ')}.` : 'YOUR OBJECTIVES shows what is still open.'),
+      row(won.length ? `${won.length === 1 ? 'One campaign' : `${won.length} campaigns`} won` : 'No campaign won yet', won.length ? `${won.join('; ')}.` : 'GOALS shows what is still open.'),
       row(beat.length ? `${beat.length === 1 ? 'One country' : `${beat.length} countries`} fell to you` : 'No country fell to you', beat.length ? `${beat.map((n) => `${cap(theName(n))} in ${date(n.fellOn!.turn)}`).join(', ')}.` : ''),
       row(`${now} provinces under your flag today`, `${began} were yours when the war began.`),
     ],

@@ -250,7 +250,7 @@ export function seaMarchWords(g: Game, c: Corps, to: number, m: SeaMarch): strin
 }
 
 /** The game's own warning of a dangerous crossing, as a sentence to follow another; '' where the crossing is none. */
-export const seaDangerWords = (m: SeaMarch): string => (m.risk >= SEA_DANGER ? ` The crossing is dangerous: about ${Math.round(m.risk * 100)} in 100 of the men would be caught at sea by enemy ships and aircraft.` : '');
+export const seaDangerWords = (m: SeaMarch): string => (m.risk >= SEA_DANGER ? ` The crossing is dangerous: about ${Math.round(m.risk * 100)}% of the men would be caught at sea by enemy ships and aircraft.` : '');
 
 /** Why an order over the sea cannot go on, where the harbour or the port it was given for has failed it: a clause for the line of news that ends it. */
 export function seaShut(g: Game, c: Corps, quay: number, port: number): { why: string; room: boolean } {

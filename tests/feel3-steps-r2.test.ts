@@ -45,8 +45,8 @@ describe('the third round\'s picture steps say what the rules give', () => {
     load('feel3-sov-may1940');
     expect(TC().view().date).toBe('May 1940');
     expect(TC().view().round.bright).toBe(0); // (no army waits: the step ends the month with one press)
-    expect(todo()).toEqual(['A DIRECTIVE IS DUE NEXT MONTH', 'NEXT AIM: NEW RESEARCH', '2 DESIGN TEAMS ARE IDLE', 'NOTHING IS ON ORDER', '2 STANDING JOBS']);
-    says('A DIRECTIVE IS DUE NEXT MONTH, NEXT AIM: NEW RESEARCH, 2 DESIGN TEAMS ARE IDLE, NOTHING IS ON ORDER, 2 STANDING JOBS');
+    expect(todo()).toEqual(['A DIRECTIVE IS DUE NEXT MONTH', 'NEXT AIM: NEW RESEARCH', '2 RESEARCH TEAMS ARE IDLE', 'NOTHING IS ON ORDER', '2 STANDING JOBS']);
+    says('A DIRECTIVE IS DUE NEXT MONTH, NEXT AIM: NEW RESEARCH, 2 RESEARCH TEAMS ARE IDLE, NOTHING IS ON ORDER, 2 STANDING JOBS');
     const out = TC().endMonth();
     expect(out.view.date).toBe('June 1940');
     const g = loadGame(TC().save().text)!;
@@ -84,8 +84,8 @@ describe('the third round\'s picture steps say what the rules give', () => {
     says(`"${no.note}"`);
     expect(TC().page('annex').ok).toBe(false);
     // (the directive's last month is a red row, and with a red row what only offers something comes last: find J61)
-    expect(todo()).toEqual(['A DIRECTIVE IS DUE THIS MONTH', 'NOTHING IS ON ORDER', 'NEXT AIM: NEW RESEARCH', '2 DESIGN TEAMS ARE IDLE', '2 STANDING JOBS']);
-    says('A DIRECTIVE IS DUE THIS MONTH, NOTHING IS ON ORDER, NEXT AIM: NEW RESEARCH, 2 DESIGN TEAMS ARE IDLE, 2 STANDING JOBS');
+    expect(todo()).toEqual(['A DIRECTIVE IS DUE THIS MONTH', 'NOTHING IS ON ORDER', 'NEXT AIM: NEW RESEARCH', '2 RESEARCH TEAMS ARE IDLE', '2 STANDING JOBS']);
+    says('A DIRECTIVE IS DUE THIS MONTH, NOTHING IS ON ORDER, NEXT AIM: NEW RESEARCH, 2 RESEARCH TEAMS ARE IDLE, 2 STANDING JOBS');
     const after = loadGame(TC().save().text)!;
     expect(['Estonia', 'Latvia', 'Lithuania', 'Bessarabia'].map((nm) => after.byName[nm].ctrl)).toEqual(['SOV', 'SOV', 'SOV', 'ROM']);
     // (the switch's row on OPTIONS: its name and the beginning of its words, from the 3D game's own source)

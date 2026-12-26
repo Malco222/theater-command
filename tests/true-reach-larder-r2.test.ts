@@ -186,14 +186,14 @@ describe('a besieged port begins its siege with its kept stores\' months eaten (
       britain(g);
       const late = line();
       expect([on, early, late]).toEqual([on,
-        on ? 'Closely invested, its stores would feed the defenders for three months, and for as long as ships can reach its harbour. A month of its stores has been eaten with no ship coming in.'
-          : 'Closely invested, its stores would feed the defenders for 4 months, and for as long as ships can reach its harbour.',
-        on ? 'Closely invested, its stores would feed the defenders for two months, and for as long as ships can reach its harbour. Two months of its stores have been eaten with no ship coming in.'
-          : 'Closely invested, its stores would feed the defenders for 4 months, and for as long as ships can reach its harbour.']);
+        on ? 'Surrounded, its stores would feed the defenders for three months, and for as long as ships can reach its harbour. A month of its stores has been eaten with no ship coming in.'
+          : 'Surrounded, its stores would feed the defenders for 4 months, and for as long as ships can reach its harbour.',
+        on ? 'Surrounded, its stores would feed the defenders for two months, and for as long as ships can reach its harbour. Two months of its stores have been eaten with no ship coming in.'
+          : 'Surrounded, its stores would feed the defenders for 4 months, and for as long as ships can reach its harbour.']);
       // And the siege that opens then says the same.
       round(g, 'ITA', r);
       expect(arrive(g, r, 'ITA')).toBe(false);
-      expect([on, line()]).toEqual([on, `Closely invested. Its stores will feed the defenders ${on ? '2 more months' : '4 more months'}; after that they go hungry.`]);
+      expect([on, line()]).toEqual([on, `Surrounded. Its stores will feed the defenders ${on ? '2 more months' : '4 more months'}; after that they go hungry.`]);
     }
   });
 
@@ -636,8 +636,8 @@ describe('a besieged port begins its siege with its kept stores\' months eaten (
       if (!on) expect(setTrueReach(g, false)).toBe(true);
       expect([on, trueReach(g), filler(g, r), keptStoresRun(g, r)]).toEqual([on, on, 'UK', 2]);
       expect([on, siegeView(g, r.id)!.lines.at(-1), opened(g, r, 'ITA')]).toEqual([on,
-        on ? 'Closely invested, its stores would feed the defenders for two months, and for as long as ships can reach its harbour. Two months of its stores have been eaten with no ship coming in.'
-          : 'Closely invested, its stores would feed the defenders for 4 months, and for as long as ships can reach its harbour.', on ? 2 : 0]);
+        on ? 'Surrounded, its stores would feed the defenders for two months, and for as long as ships can reach its harbour. Two months of its stores have been eaten with no ship coming in.'
+          : 'Surrounded, its stores would feed the defenders for 4 months, and for as long as ships can reach its harbour.', on ? 2 : 0]);
     }
   });
 
@@ -647,21 +647,21 @@ describe('a besieged port begins its siege with its kept stores\' months eaten (
     for (const on of [false, true]) {
       // Malta in Italy's month, before Britain's: its stores filled in month `last`, the card read in month 4.
       for (const [last, words] of [
-        [3, 'Closely invested, its stores would feed the defenders for four months' + harbour],
-        [2, 'Closely invested, its stores would feed the defenders for three months' + harbour + ' A month of its stores has been eaten with no ship coming in.'],
-        [1, 'Closely invested, its stores would feed the defenders for two months' + harbour + ' Two months of its stores have been eaten with no ship coming in.'],
+        [3, 'Surrounded, its stores would feed the defenders for four months' + harbour],
+        [2, 'Surrounded, its stores would feed the defenders for three months' + harbour + ' A month of its stores has been eaten with no ship coming in.'],
+        [1, 'Surrounded, its stores would feed the defenders for two months' + harbour + ' Two months of its stores have been eaten with no ship coming in.'],
       ] as const) {
         const g = war(on);
         const r = g.byName['Malta'];
         at(g, r, 4, last);
         g.phase = g.order.indexOf('ITA');
-        expect([on, last, card(g, r).at(-1)]).toEqual([on, last, on ? words : 'Closely invested, its stores would feed the defenders for 4 months' + harbour]);
+        expect([on, last, card(g, r).at(-1)]).toEqual([on, last, on ? words : 'Surrounded, its stores would feed the defenders for 4 months' + harbour]);
         // One line on the card, never two: as many lines as the card with true reach off in the same month.
         const off = war(false), m = off.byName['Malta'];
         at(off, m, 4, last);
         off.phase = off.order.indexOf('ITA');
         expect([on, last, card(g, r).length]).toEqual([on, last, card(off, m).length]);
-        expect(card(g, r).filter((l) => l.startsWith('Closely invested')).length).toBe(1);
+        expect(card(g, r).filter((l) => l.startsWith('Surrounded')).length).toBe(1);
       }
       // A small fortified port whose kept stores have outrun what the town holds (Tobruk, its works staged at their
       // lowest, one month of stores): the defenders would go hungry at once. Off, the old sentence.
@@ -671,13 +671,13 @@ describe('a besieged port begins its siege with its kept stores\' months eaten (
       at(g, r, 4, 1);
       expect([on, storesOf(g, r), keptStoresRun(g, r)]).toEqual([on, 1, 2]);
       expect([on, card(g, r).at(-1)]).toEqual([on, on
-        ? 'Closely invested, its defenders would go hungry at once: its stores have been eaten with no ship coming in, and only ships reaching its harbour could feed them.'
-        : 'Closely invested, its stores would feed the defenders for a month' + harbour]);
+        ? 'Surrounded, its defenders would go hungry at once: its stores have been eaten with no ship coming in, and only ships reaching its harbour could feed them.'
+        : 'Surrounded, its stores would feed the defenders for a month' + harbour]);
       // A town with no harbour keeps no stores: the sentence without its harbour clause, the months in words on.
       const h = war(on);
       const e = h.byName['El Alamein'];
       expect([on, e.port, storesOf(h, e)]).toEqual([on, false, 2]);
-      expect([on, card(h, e).at(-1)]).toEqual([on, `Closely invested, its stores would feed the defenders for ${on ? 'two months' : '2 months'}.`]);
+      expect([on, card(h, e).at(-1)]).toEqual([on, `Surrounded, its stores would feed the defenders for ${on ? 'two months' : '2 months'}.`]);
     }
     // The hungry sentence without a harbour, the UI director's shorter form. No town without a harbour keeps stores
     // or holds fewer than a month, so it is staged: El Alamein's stores set to none for this one reading.
@@ -686,7 +686,7 @@ describe('a besieged port begins its siege with its kept stores\' months eaten (
     const size = siegeView(g, e.id)!.size, was = [SIEGE.stores[size], SIEGE.fortStores] as const;
     SIEGE.stores[size] = 0; SIEGE.fortStores = 0;
     try {
-      expect([storesOf(g, e), siegeView(g, e.id)!.lines.at(-1)]).toEqual([0, 'Closely invested, its defenders would go hungry at once: its stores have been eaten with no ship coming in.']);
+      expect([storesOf(g, e), siegeView(g, e.id)!.lines.at(-1)]).toEqual([0, 'Surrounded, its defenders would go hungry at once: its stores have been eaten with no ship coming in.']);
     } finally { SIEGE.stores[size] = was[0]; SIEGE.fortStores = was[1]; }
     expect(storesOf(g, e)).toBe(2);
   });
@@ -959,14 +959,14 @@ describe('a besieged port begins its siege with its kept stores\' months eaten (
       // The card the moment before the siege: on, the row's sixteen less the four months eaten, in the UI director's words
       // (the months in words to ten and in digits above, W1).
       expect([on, card]).toEqual([on, on
-        ? 'Closely invested, its stores would feed the defenders for 12 months, and for as long as ships can reach its harbour. Four months of its stores have been eaten with no ship coming in.'
-        : 'Closely invested, its stores would feed the defenders for 4 months, and for as long as ships can reach its harbour.']);
+        ? 'Surrounded, its stores would feed the defenders for 12 months, and for as long as ships can reach its harbour. Four months of its stores have been eaten with no ship coming in.'
+        : 'Surrounded, its stores would feed the defenders for 4 months, and for as long as ships can reach its harbour.']);
       // The siege opens with the four months charged against the same sixteen: the besieged card, its `left` and the
       // crew's own clock all read twelve. Off, the town's own four, nothing charged, and the crew on its sixteen.
       const v = siegeView(g, r.id)!;
-      expect([on, monthsShut(g, r), storesOf(g, r), g.flags[`sgs:${r.id}`], v.stores, v.left, v.lines.find((l) => l.startsWith('Closely invested')), storesLeft(g, crew)]).toEqual([on,
+      expect([on, monthsShut(g, r), storesOf(g, r), g.flags[`sgs:${r.id}`], v.stores, v.left, v.lines.find((l) => l.startsWith('Surrounded')), storesLeft(g, crew)]).toEqual([on,
         on ? 4 : 0, on ? 16 : 4, on ? 16 : undefined, on ? 16 : 4, on ? 12 : 4,
-        `Closely invested. Its stores will feed the defenders ${on ? '12 more months' : '4 more months'}; after that they go hungry.`, 12]);
+        `Surrounded. Its stores will feed the defenders ${on ? '12 more months' : '4 more months'}; after that they go hungry.`, 12]);
       // Britain's months under siege: the crew eats its own clock, the corps beside it the siege's, one larder each and
       // never both, and on the two count down together.
       for (let t = 6; t <= 18 && !hungry[String(on)]; t++) {

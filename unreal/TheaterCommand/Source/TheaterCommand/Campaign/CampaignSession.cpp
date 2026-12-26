@@ -5185,6 +5185,7 @@ FLedger FCampaignSession::Ledger()
 			Entry->TryGetStringField(TEXT("name"), Way.Name);
 			Entry->TryGetStringField(TEXT("back"), Way.Back);
 			Entry->TryGetStringField(TEXT("when"), Way.When);
+			Entry->TryGetStringField(TEXT("more"), Way.More);
 			Entry->TryGetNumberField(TEXT("cost"), Way.Cost);
 			Entry->TryGetNumberField(TEXT("months"), Way.Months);
 			Entry->TryGetNumberField(TEXT("gain"), Way.Gain);

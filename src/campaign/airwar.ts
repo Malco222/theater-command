@@ -341,8 +341,8 @@ export function airfieldCard(g: Game, region: number, viewer: string | null = g.
   const field = fieldRow(g, region, viewer, sightOf(g, viewer));
   const E = AIRWAR.fields.engineers, built = g.flags[`wk:field:${region}`] ?? 0;
   const build = built < E
-    ? `An engineer corps standing here can ${field ? 'enlarge it' : 'lay one out'} in a month, as far as ${E} levels built. The treasury builds larger ones from the arsenal.`
-    : 'It is as large as field engineers can make it. The treasury builds larger ones from the arsenal.';
+    ? `An engineer corps standing here can ${field ? 'enlarge it' : 'lay one out'} in a month, as far as ${E} levels built. Larger ones are ordered and paid for on its BUILD board.`
+    : 'It is as large as field engineers can make it. Larger ones are ordered and paid for on its BUILD board.';
   if (!field) return { region, name: r.name, field: null, note: `There is no airfield at ${placeName(r.name)}: no aircraft can be based here.`, build, aboard: '', hidden: false, rows: [] };
   const hidden = field.groups < 0;
   const rows = hidden ? [] : g.airFleets.filter((f) => f.base === region && !afloat(f) && flying(f)).map((f) => groupRow(g, f, viewer));
@@ -1014,7 +1014,7 @@ function effectsOf(g: Game, kind: RaidKind, target: number, fc: ReturnType<typeo
   const where = (): string => (named ? inOrAt(g.regions[target]) : `at ${placeName(place)}`);
   if (kind === 'bomb' || kind === 'night') {
     const r = g.regions[target];
-    out.push(r.fac > 0 ? `Should stop about ${pct(fc.cut)} of ${named ? theWords(`${place}'s`, 'of ') : placeOwns(place)} output for a month: ${tenthPct(fc.nation)} of ${g.nations[r.ctrl].adj} production.` : `There is no industry at ${placeName(place)}: the bombers go for its rail yards.`);
+    out.push(r.fac > 0 && Math.round(fc.cut * 100) < 1 ? `Too few bombers would get through to slow the factories ${where()}.` : r.fac > 0 ? `Should stop about ${pct(fc.cut)} of ${named ? theWords(`${place}'s`, 'of ') : placeOwns(place)} output for a month: ${tenthPct(fc.nation)} of ${g.nations[r.ctrl].adj} production.` : `There is no industry at ${placeName(place)}: the bombers go for its rail yards.`);
     if (fc.rail) out.push(`About ${aAn(pct(fc.rail))} ${pct(fc.rail)} chance of cutting the railway through ${named ? theWords(place, 'through ') : placeName(place)}, which stays cut until engineers relay it.`);
     if (fc.ruin) out.push(`About ${aAn(pct(fc.ruin))} ${pct(fc.ruin)} chance of wrecking a factory outright.`);
     if (fc.city) out.push(cityLine(g, target, fc.city));
@@ -1051,7 +1051,8 @@ function effectsOf(g: Game, kind: RaidKind, target: number, fc: ReturnType<typeo
     out.push('The men in the works are not hurt, and they dig the works back a month at a time: bomb in the month you attack.');
   } else if (kind === 'ground') {
     const dug = g.regions[target].units.some((u) => !u.dead && u.dug && atWar(g, nat, u.nat));
-    out.push(`The troops ${where()} should lose about ${pct(fc.cut)} of their organisation${dug ? ' (less where they are dug in)' : ''}, and some of their men and guns. They fight the weaker for it until they have rested, so an attack this month meets them at their weakest.`);
+    if (Math.round(fc.cut * 100) < 1) out.push(`Too few bombers would get through to do the troops ${where()} harm.`);
+    else out.push(`The troops ${where()} should be worn down by about ${pct(fc.cut)}${dug ? ' (less where they are dug in)' : ''}, and lose some of their men and guns. They fight the weaker for it until they have rested, so an attack this month meets them at their weakest.`);
   }
   return out;
 }

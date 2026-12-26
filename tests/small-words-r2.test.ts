@@ -98,9 +98,9 @@ describe('an idle research team is named for whose it is', () => {
     begin(true);
     expect(row()).toBeUndefined();
   });
-  it('a great power\'s teams are design teams, as before', () => {
+  it('a great power\'s teams are research teams too, one word for all (the words\' reading of 26 December 2026, find 27)', () => {
     start('GER');
-    expect(row()?.t).toMatch(/DESIGN TEAMS? (IS|ARE) IDLE$/);
+    expect(row()?.t).toMatch(/RESEARCH TEAMS? (IS|ARE) IDLE$/);
   });
 });
 

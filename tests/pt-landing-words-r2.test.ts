@@ -175,8 +175,8 @@ describe('mend 2: a fought landing says its chance, what failure costs, and the 
       TC.load(saveGame(g));
       const card = TC.landingPlan(cs.map((c) => c.id), to.id);
       const text = card.lines.join('\n');
-      expect(text).toMatch(/about \d+ in 100 to take Malta|your staff is sure of it|your staff gives it no chance/);
-      expect(text).not.toMatch(/about (0|100) in 100 to take/);
+      expect(text).toMatch(/about \d+% to take Malta|your staff is sure of it|your staff gives it no chance/);
+      expect(text).not.toMatch(/about (0|100)% to take/);
       expect(text).toMatch(/(If it is thrown back|Thrown back, as it will be): you lose about [\d,]+ men, and Malta is not taken\.|It should carry: you lose about [\d,]+ men in the fight for the beach\./);
     }
   });

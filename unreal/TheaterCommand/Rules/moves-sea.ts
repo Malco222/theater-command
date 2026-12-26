@@ -53,7 +53,7 @@ function seaRowOf(g: Game, x: SeaGoal, up: boolean): PageRow {
     lines: [
       ...(x.own ? [] : [`${theName(g.nations[r.ctrl], true)} fights here without any troops of yours.`]),
       `${corpsN(n)} from ${places(g, x.send.map((w) => w.c.reg))} by ship: ${when}.${by}`, x.gather ? `From there a landing can reach ${reach(g, x.gather)}.` : stands(g, x),
-      risk >= 1 ? `The crossing is not quite safe: about ${risk} in 100 of the men would be caught at sea.` : 'The crossing is safe today.',
+      risk >= 1 ? `The crossing is not quite safe: about ${risk}% of the men would be caught at sea.` : 'The crossing is safe today.',
     ],
     buttons: [
       { label: n === 1 ? 'SHIP THIS ONE' : `SHIP THESE ${n}`, act: `moves:sea:${r.id}`, ok: up, tip: up ? `Orders ${n === 1 ? 'this corps' : `these ${n} corps`} over the sea to ${at(g, r.id)}, as a click on the map would: by road to the harbour, by ship as soon as one is free, and on by road. Any other order ends it.` : NOT_UP },
@@ -76,7 +76,7 @@ export function seaHalf(s: Game, up: boolean, named: readonly number[] = []): Se
     going, none: '', head: `${corpsN(going.size)} at ${places(s, [...going].map((c) => c.reg))} could go by sea`,
     top: n ? [{ label: n === 1 ? 'SHIP ONE CORPS OUT' : `SHIP ${n} CORPS OUT`, act: 'moves:sea', ok: up, tip: up ? `Orders ${n === 1 ? 'the corps' : `the ${n} corps`} below over the sea ${whither}. They go to the harbour, sail as soon as a ship is free, and march on by themselves. Any other order ends it.` : NOT_UP }] : [],
     sections: [...(order.length ? [{
-      heading: 'SEND THEM BY SEA', text: `No road leads from these corps to the front, but your ships do. ${shipping(p)} Only crossings are listed on which fewer than ${Math.round(SEA_SAFE * 100)} in 100 of the men would be caught at sea.`,
+      heading: 'SEND THEM BY SEA', text: `No road leads from these corps to the front, but your ships do. ${shipping(p)} Only crossings are listed on which fewer than ${Math.round(SEA_SAFE * 100)}% of the men would be caught at sea.`,
       rows: order.slice(0, ROWS).map((x) => seaRowOf(s, x, up)),
     }] : []), ...(gather.length ? [{
       heading: 'GATHER FOR A LANDING', text: `${order.length ? 'The front wants no more than the corps above' : 'No front your ships can reach is short of troops'}, and ${corpsN(p.idle.length)} stand idle. ${shipping(p)} Bring them to a harbour within reach of an enemy shore. The landing itself is your own call: once they are there, this page lists each shore with its chance.`,

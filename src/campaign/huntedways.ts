@@ -41,5 +41,5 @@ export function crossingWarn(g: Game, cs: readonly Corps[], to: Region): string 
   const hunted = path.map((z) => ({ z, risk: seaRisk(g, z, nat) })).filter((x) => x.risk > 0).sort((a, b) => b.risk - a.risk || a.z - b.z);
   const shown = hunted.slice(0, 2).map((x) => seaWhat(g.seas[x.z].name)), more = hunted.length - shown.length;
   if (more) shown.push(`${more} more hunted sea${more === 1 ? '' : 's'}`);
-  return `The crossing runs through ${listOf(shown)}: about ${Math.max(1, Math.round(share * 100))} in 100 of the men could be lost to enemy ships and aircraft on the way.`;
+  return `The crossing runs through ${listOf(shown)}: about ${Math.max(1, Math.round(share * 100))}% of the men could be lost to enemy ships and aircraft on the way.`;
 }

@@ -338,7 +338,7 @@ export function stormGoesIn(g: Game): void {
     if (!look) { dropWaits(g, [w]); headline(g, 'event', `The enemy has gone from ${name}. Your army at ${from} waits for a storm no longer.`, g.human, w.to); continue; }
     if (look.guess < STORM.hold) { headline(g, 'event', `Your staff holds the army at ${from} back: even under the storm the attack on ${name} would most likely fail. It waits for the next one.`, g.human, w.to); continue; }
     const rep = orderAttack(g, corps, target);
-    if (rep) headline(g, 'event', `Under the storm, your army at ${from} attacks ${name}: ${rep.siege ? 'the country is won, but the town holds out' : rep.taken ? 'the ground is taken' : 'it is thrown back'}.`, g.human, w.to);
+    if (rep) headline(g, 'event', `Under the storm, your army at ${from} attacks ${name}: ${rep.siege ? 'the land round the town is won, but the town itself holds out' : rep.taken ? 'the ground is taken' : 'it is thrown back'}.`, g.human, w.to);
   }
 }
 

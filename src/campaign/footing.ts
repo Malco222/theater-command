@@ -171,7 +171,7 @@ export function peaceStepTell(g: Game, me: string, was: number, now: number): vo
   const n = g.nations[me];
   const share = footShare(g, me, now), before = footShare(g, me, was);
   if (!n || !(share > before + 1e-9)) return;
-  const text = `${n.adj} industry turns more of its work to arms: ${idx(share)} in 100 of it is on war work from this month, where ${idx(before)} was. Your income rises with it.`;
+  const text = `${n.adj} industry turns more of its work to arms: ${idx(share)}% of it is on war work from this month, where ${idx(before)}% was. Your income rises with it.`;
   if (!g.headlines.some((h) => h.turn === g.turn && h.text === text)) headline(g, 'info', text, me);
 }
 
@@ -182,14 +182,14 @@ export function footLabel(g: Game, nat: string, share: number, old: string): str
 /** The ledger's line for a country's footing, in the words both games use. */
 export function footingLine(g: Game, nat: string, share = footShare(g, nat, baseShare(g, nat))): string {
   const id = footingId(g, nat), t = targetOf(g, nat, id), left = monthsTo(share, t);
-  if (id === 'peace') return `At peace: ${idx(share)} in 100 of industry on war work`;
-  if (id === 'rearm') return left ? `Rearmament: ${idx(share)} in 100 of industry on war work so far, ${idx(t)} in 100 in ${inMonths(left)}` : `Rearmament: ${idx(t)} in 100 of industry on war work`;
+  if (id === 'peace') return `At peace: ${idx(share)}% of industry on war work`;
+  if (id === 'rearm') return left ? `Rearmament: ${idx(share)}% of industry on war work so far, ${idx(t)}% in ${inMonths(left)}` : `Rearmament: ${idx(t)}% of industry on war work`;
   if (id === 'war') {
     const climb = monthsTo(share, 1);
-    return climb ? `At war: ${idx(share)} in 100 of industry on war work so far, all of it in ${inMonths(climb)}` : 'At war: all of industry on war work';
+    return climb ? `At war: ${idx(share)}% of industry on war work so far, all of it in ${inMonths(climb)}` : 'At war: all of industry on war work';
   }
-  if (share < 1 - 1e-9) return `All-out war: ${idx(share)} in 100 of industry on war work so far, ${idx(t)} in 100 in ${inMonths(left)}`;
-  return left ? `All-out war: all of industry on war work, and the second shift adds ${idx(share - 1)} in 100 so far, ${idx(t - 1)} in 100 in ${inMonths(left)}` : 'All-out war: all of industry on war work, on two shifts';
+  if (share < 1 - 1e-9) return `All-out war: ${idx(share)}% of industry on war work so far, ${idx(t)}% in ${inMonths(left)}`;
+  return left ? `All-out war: all of industry on war work, and the second shift adds ${idx(share - 1)}% so far, ${idx(t - 1)}% in ${inMonths(left)}` : 'All-out war: all of industry on war work, on two shifts';
 }
 
 /** True where the ledger keeps the footing's line though it changes nothing this month (rider 2 (s)). */
@@ -274,8 +274,8 @@ export function orderFooting(g: Game, nat: string, to: FootingId): boolean {
   const t = targetOf(g, nat, to), name = FOOTING.names[to];
   if (nat === g.human) {
     headline(g, 'info', to === 'rearm'
-      ? `${name} ordered: industry climbs to ${idx(t)} in 100 on war work, a step a month, in ${inMonths(monthsTo(f.share, t))}. Holding it takes ${FOOTING.rearm.hold} political capital a month.`
-      : `${name} ordered: the factories go over to a second shift, ${idx(t)} in 100 in ${inMonths(monthsTo(Math.max(1, f.share), t))}. It takes ${FOOTING.allout.hold} political capital a month to hold, and rationing and empty shops wear the will to fight: ${pct(FOOTING.allout.wear * 12)} in a year, ${pct(FOOTING.allout.most)} at most.`, nat);
+      ? `${name} ordered: industry climbs to ${idx(t)}% on war work, a step a month, in ${inMonths(monthsTo(f.share, t))}. Holding it takes ${FOOTING.rearm.hold} political capital a month.`
+      : `${name} ordered: the factories go over to a second shift, ${idx(t)}% in ${inMonths(monthsTo(Math.max(1, f.share), t))}. It takes ${FOOTING.allout.hold} political capital a month to hold, and rationing and empty shops wear the will to fight: ${pct(FOOTING.allout.wear * 12)} in a year, ${pct(FOOTING.allout.most)} at most.`, nat);
   } else headline(g, 'info', to === 'rearm' ? `${theName(n, true)} rearms: more of its industry goes over to war work.` : `${theName(n, true)} goes over to all-out war: its factories work a second shift.`, nat);
   return true;
 }
@@ -326,7 +326,7 @@ function climb(g: Game, n: Nation, s: Step): void {
   f.share = Math.max(base, up >= t - 1e-9 ? t : up);
   if (was >= t - 1e-9 || f.share < t - 1e-9) return;
   const name = FOOTING.names[s];
-  if (n.id === g.human) headline(g, 'info', s === 'rearm' ? `${name} is complete: ${idx(t)} in 100 of industry on war work.` : `${name}: all of industry on war work, on two shifts.`, n.id);
+  if (n.id === g.human) headline(g, 'info', s === 'rearm' ? `${name} is complete: ${idx(t)}% of industry on war work.` : `${name}: all of industry on war work, on two shifts.`, n.id);
 }
 
 function wear(g: Game, n: Nation, s: Step | null): void {

@@ -440,9 +440,10 @@ struct FMoneyWay
 {
 	int32 Region = INDEX_NONE;
 	FString Town, Line, Name, Back, When;
+	FString More; // what a factory built at peace pays once the country is at war, in the rules' words
 	int32 Cost = 0, Months = 0, Gain = 0;
 	bool bAnywhere = false; // farms pay the same anywhere: one card for them
-	bool bWar = false; // a factory at peace: it pays about twice as much at war
+	bool bWar = false; // a factory at peace: it pays more at war (More says how much)
 };
 
 /** (Release 2, the MONEY board) A month on the savings track: what the treasury would hold if nothing were spent, and the first thing it could buy then. */

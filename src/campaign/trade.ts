@@ -550,11 +550,12 @@ function bookNow(g: Game, nat: string): TradeBook {
   ROUTES.set(ctx, new Map());
   const purses = new Map<string, number>();
   const wealth = (x: string): number => { let w = purses.get(x); if (w === undefined) purses.set(x, (w = wealthOf(g, x))); return w; };
-  const boost = civicSum(g, nat).trade;
+  // (The country's form of government counts here as it does in tradeIncome, so the rows add up to the headline.)
+  const boost = civicSum(g, nat).trade, times = (1 + boost) * govMul(g, nat, 'trade');
   const deals: TradeRow[] = dealsOf(g, nat).map((d) => {
     const o = other(d, nat);
     return {
-      nat: o, name: g.nations[o].name, pays: d.state === 'cut' ? 0 : d.worth * (1 - d.lost) * (1 + boost), full: d.worth * (1 + boost),
+      nat: o, name: g.nations[o].name, pays: d.state === 'cut' ? 0 : d.worth * (1 - d.lost) * times, full: d.worth * times,
       way: d.way, seas: d.seas, route: d.state === 'cut' ? 'No way open' : routeWords(g, d), state: d.state, lost: d.lost, since: d.since, path: tradePath(g, d),
     };
   }).sort((x, y) => y.full - x.full || (x.nat < y.nat ? -1 : 1));
@@ -566,7 +567,7 @@ function bookNow(g: Game, nat: string): TradeBook {
     const r = atWar(g, nat, B.id) ? NONE : tradeRoute(g, nat, B.id, ctx);
     const poor = why === null && n.pc < TRADE.sign.pc;
     if (poor) why = `Needs ${TRADE.sign.pc} political capital.`;
-    offers.push({ nat: B.id, name: B.name, pays: dealWorth(g, nat, B.id, r.way === 'none' ? 1 : r.keeps, wealth) * (1 - r.lost) * (1 + boost), way: r.way, route: routeWords(g, r), why, poor, full });
+    offers.push({ nat: B.id, name: B.name, pays: dealWorth(g, nat, B.id, r.way === 'none' ? 1 : r.keeps, wealth) * (1 - r.lost) * times, way: r.way, route: routeWords(g, r), why, poor, full });
   }
   const near = (o: TradeOffer): number => (o.why === null || o.poor || o.full ? 0 : 1);
   offers.sort((x, y) => near(x) - near(y) || y.pays - x.pays || (x.nat < y.nat ? -1 : 1));

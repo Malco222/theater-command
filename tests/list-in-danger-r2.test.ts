@@ -45,7 +45,7 @@ function reserve(g: Game, divs: number): void {
   g.flags[`mp:${g.human}`] = divs;
   expect(menLeft(g, g.human!)).toBe(divs);
 }
-const OFFER = /^(GROUND YOU COULD TAKE|THE ROAD TO|ONLY A TOWN GUARD|NO ARMY BARS|ENEMY GROUND|NEXT AIM)|WORTH BUILDING IN$|DESIGN TEAMS?|TRADING HOUSE/;
+const OFFER = /^(GROUND YOU COULD TAKE|THE ROAD TO|ONLY A TOWN GUARD|NO ARMY BARS|ENEMY GROUND|NEXT AIM)|WORTH BUILDING IN$|RESEARCH TEAMS?|TRADING HOUSE/;
 
 describe('what only offers him something waits while the house burns', () => {
   it('the Soviet Union in December 1941, with four alarms: the generals, the siege and the damaged towns first', () => {
@@ -81,7 +81,7 @@ describe('what only offers him something waits while the house burns', () => {
     open('feel3-uk-nov1940');
     const calm = names();
     expect(view().alarms).toHaveLength(0);
-    expect(calm).toEqual(['CAIRO IS THREATENED', 'NEXT AIM: CLEAR NORTH AFRICA', '2 DESIGN TEAMS ARE IDLE', '4 TOWNS DAMAGED', '6 TOWNS ARE WORTH BUILDING IN']);
+    expect(calm).toEqual(['CAIRO IS THREATENED', 'NEXT AIM: CLEAR NORTH AFRICA', '2 RESEARCH TEAMS ARE IDLE', '4 TOWNS DAMAGED', '6 TOWNS ARE WORTH BUILDING IN']);
     // A British corps in the middle of Germany that lays down its arms this month: the list has a red row.
     open('feel3-uk-nov1940', (g) => {
       const r = g.regions.find((x) => x.ctrl === 'GER' && x.owner === 'GER' && !x.cap && !x.port && !x.seas.length && x.nb.length > 1 && x.nb.every((j) => g.regions[j].ctrl === 'GER'))!;
