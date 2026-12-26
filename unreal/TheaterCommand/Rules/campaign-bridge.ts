@@ -257,6 +257,7 @@ import { STILL, aroundHalf, boldest, stillRow, stillTold, stoodStill, waysRound,
 import { GROUND_ROW, attackHalf, attackToShow, attacksRow, forgetOpened, strike, type Struck } from './moves-attacks';
 import { landNow, shoreHalf } from './moves-shores';
 import { armourHalf, armourWords } from './moves-armour';
+import { nobodyFrees, watchersMonth } from './world-news';
 import { landingRow, wayAct, wayHalf, wayMoney } from './moves-way';
 import { planReserves, reservesOf, sendNewCorps } from '../../../src/campaign/reserves';
 import { coastPage } from './coast-page';
@@ -290,7 +291,7 @@ import { tooSmallFor, tooSmallLine } from '../../../src/campaign/toobig';
 import { crossingWarn } from '../../../src/campaign/huntedways';
 import { FAR_PATHS } from '../../../src/campaign/far-rows';
 // (Release 2, Japan and the Pacific: ruling 201's two lines, read where the war between the alliances goes on after a great power's fall.)
-import { warGoesOn } from '../../../src/campaign/domination';
+import { nothingLeftToFight, warGoesOn } from '../../../src/campaign/domination';
 import { atSea as fleetAtSea, fleetName, shipCount as shipsIn } from '../../../src/campaign/navy';
 import { fleetKnown as fleetKnownTo, fleetsSeen, seaPicture as seaPictureOf } from '../../../src/campaign/carriers';
 import { arrivalWaitOf, FROMWAIT_ROW, fromWaitOn, setFromWait } from '../../../src/campaign/arrivalwaits';
@@ -3270,7 +3271,7 @@ function layLoaded(loaded: Game) {
   startGunsLoaded(g);
   lessonsBegin(false, true);
   swapAsked = ''; wreckAsked = ''; offersAsked = ''; // (nothing asked in the campaign being left is remembered in this one)
-  fallenNation = null;
+  fallenNation = playerLost(g); // (a war read in after his country fell: the seat the rules remember, so the screen goes on saying so)
   forgetOwnOrders();
   // (Release 2, goals.ts: a war saved before the smaller countries had goals takes them up where it stands.)
   if (g.human) adoptGoals(g, g.human);
@@ -5937,6 +5938,7 @@ function endMonth() {
   const me0 = s.human;
   const goals0 = GOAL_KEYS.map((key) => goalState(s, key));
   aimsWon = []; // (release 2, aims.ts: the aims won from here on are this month's to tell)
+  const held00 = s.human ? [] : s.regions.map((r) => r.ctrl);
   const asked0 = new Set(annexQuestions(s).map((q) => q.id)); // (release 2, annexasks.ts: the questions already put to him)
   if (!s.human) {
     // Nobody at the controls (the player's country has fallen): one whole month of the war, every nation on the computer.
@@ -6041,7 +6043,10 @@ function endMonth() {
   // desks is not his to read. (The Pacific playtest of 24 December 2026: "The Mobile Fleet moves its base to Attu to cover
   // the landing at Anchorage" stood in the month's report, months before the landing.)
   const his = (h: { kind: string; nat: string | null }): boolean => h.kind !== 'info' || !h.nat || !s.human || allied(s, h.nat, s.human);
-  const events = (first.length ? first : headlines.filter(his)).slice(0, 12).map((h) => ({ kind: h.kind, text: h.text }));
+  // (world-news.ts: the month of a player whose country has fallen opens with who took ground, and what is left to hope for)
+  let watched: string[] = [];
+  try { const lost = me0 ? null : playerLost(s); if (lost) watched = watchersMonth(s, held00, lost, first.length > 0); } catch { /* the strip tells the month without them */ }
+  const events = [...watched.map((text) => ({ kind: 'event', text })), ...(first.length || watched.length ? first : headlines.filter(his)).map((h) => ({ kind: h.kind, text: h.text }))].slice(0, 12);
   // The great moments of the month, each told on a screen of its own: a nation eliminated, a nation liberated.
   const said = (nat: string): string => [...headlines].reverse().find((h) => h.nat === nat && (h.kind === 'fall' || h.kind === 'event' || h.kind === 'war'))?.text ?? '';
   const announce: { nat: string; title: string; text: string; good: boolean; kicker?: string; more?: string; facts?: { label: string; value: string }[]; region?: number; ending?: boolean; /** (wish.ts) The studio picture that stands on the card in the flag's place, by the BUILD screen's id, and whether it is one of the country's own formations. */ unit?: string; own?: boolean }[] = [];
@@ -6184,7 +6189,7 @@ function endMonth() {
   // has fallen with campaigns of its own won, this month or before: one card says which, with how it can come back.
   if (fallen) {
     const fell = told.find((c) => c.nat === fallen && c.kind === 'fell');
-    const card = wonBeforeFall(s, fallen, fell?.more ?? '');
+    const card = wonBeforeFall(s, fallen, nobodyFrees(s, fallen) || (fell?.more ?? ''));
     if (card) announce.unshift({ ...card, region: capitalOfNat(fallen) });
     // (22 December 2026.) A country that fell with no campaign won was told of it by a strip under the map that leaves
     // in twelve seconds, and by nothing else: the end of a player's war deserves its card. It is the rules' own card of
@@ -6195,7 +6200,7 @@ function endMonth() {
       announce.unshift({
         nat: fallen, title: (fell?.title ?? theWords(`${upFirst(name)} has fallen`)).toUpperCase(),
         text: [fell?.text ?? said(fallen) ?? '', campaignsEnded(s, fallen)].filter((x) => x).join(' '),
-        more: fell?.more || goesOn(s), kicker: fell?.kicker ?? 'Your country', facts: fell?.facts ?? [],
+        more: nobodyFrees(s, fallen) || fell?.more || goesOn(s), kicker: fell?.kicker ?? 'Your country', facts: fell?.facts ?? [],
         region: fell && fell.region >= 0 ? fell.region : capitalOfNat(fallen), good: false, ending: true,
       });
     }
@@ -10922,7 +10927,7 @@ function aimsJudge(s: Game): void {
 function aimsTend(s: Game): void {
   aimsJudge(s);
   const me = s.human;
-  if (!me || !nextAimOn(s) || !s.nations[me]?.alive || !humanUp(s) || onEve(s)) return;
+  if (!me || !nextAimOn(s) || !s.nations[me]?.alive || !humanUp(s) || onEve(s) || nothingLeftToFight(s, me)) return;
   try { layAim(s, me); } catch { /* none is laid this month: the next month tries again */ }
 }
 
@@ -10938,7 +10943,7 @@ const aimWhen = (a: { by: number; left: number }): string => `to the end of ${tu
  * goal row that stays.
  */
 function aimRow(s: Game, me: Nation, row: TodoRow | null): TodoRow | null {
-  if (row && !/That war is yours to start/.test(row.tip)) return row;
+  if ((row && !/That war is yours to start/.test(row.tip)) || nothingLeftToFight(s, me.id)) return row;
   const a = aimView(s, me.id);
   if (a.state !== 'open') return row;
   // (The playtest of 24 December 2026, second look: the aims of a campaign name a place, and some names are long.)

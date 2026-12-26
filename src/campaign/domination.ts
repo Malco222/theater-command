@@ -173,6 +173,20 @@ export function warDecided(g: Game): Decided | null {
   return { beaten, victor: left.length === 1 ? left[0] : null, fallen: fallen.map((n) => n.id), standing: live.map((n) => n.id) };
 }
 
+/**
+ * True once nothing is left for a country to fight for: the war between the alliances is decided, the last act has not
+ * been opened, and it is at war with nobody. What follows is the player's to choose on the page THE LAST ACT, so his
+ * cabinet sets no directive and no next aim is laid until he has. (The second playtest of late wars, 26 December 2026:
+ * the cabinet asked for twelve more divisions in the very month the war was decided, and the list then said the same
+ * three things for fifteen months.)
+ */
+export function nothingLeftToFight(g: Game, nat: string): boolean {
+  const n = g.nations[nat];
+  if (!n?.alive || dominating(g) || n.atWar.some((e) => g.nations[e]?.alive)) return false;
+  const d = warDecided(g);
+  return !!d && allianceWar(g, d);
+}
+
 /** Why this nation's player cannot open the last act today, or null if he can. */
 export function whyNotDomination(g: Game, nat: string | null = g.human): string | null {
   if (!domRules(g)) return 'World Domination belongs to the grand campaign.';

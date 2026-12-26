@@ -6,9 +6,10 @@ import { describe, expect, it, vi } from 'vitest';
 vi.hoisted(() => { (globalThis as Record<string, unknown>).TC_FAR = 1; });
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 import { signPeace } from '../src/campaign/diplomacy';
-import { startDomination, warDecided, whyNotDomination } from '../src/campaign/domination';
+import { nothingLeftToFight, startDomination, warDecided, whyNotDomination } from '../src/campaign/domination';
 import { ownWarOver } from '../src/campaign/finish';
 import { capitulate, setWar } from '../src/campaign/game';
+import { govMonth, govOf } from '../src/campaign/government';
 import { loadGame, saveGame } from '../src/campaign/save';
 import type { Game } from '../src/campaign/types';
 import { endNow, endRow, goesOn, ownWords, riseCards, worldCard, worldLine } from '../unreal/TheaterCommand/Rules/war-ends';
@@ -130,5 +131,38 @@ describe('the race for the world, and the world won', () => {
     expect(won.text).toMatch(/^No great power is left to fight you\. You hold \d+% of the world, and the last .+ laid down .+ arms\. Every capital on the map answers to London, one month after the alliances were dissolved\.$/);
     expect(won.facts!.map((f) => f.label)).toEqual(['The last war', 'Countries you brought down', 'Your army today']);
     expect(cards().some((c) => c.title === 'THE WORLD IS YOURS')).toBe(false);
+  }, 60000);
+});
+
+describe('once nothing is left to fight for', () => {
+  const g = war();
+  capitulate(g, 'GER', 'UK');
+  for (const n of Object.values(g.nations)) n.atWar = [];
+
+  it('the cabinet sets no directive, takes back the one it set, and no next aim is laid; a war of his own brings both back', () => {
+    expect(nothingLeftToFight(g, 'UK')).toBe(true);
+    const st = govOf(g, 'UK')!;
+    st.dir = undefined; st.next = 0;
+    govMonth(g, 'UK');
+    expect(st.dir).toBeUndefined();
+    st.dir = { id: g.turn, nat: 'UK', kind: 'raise', from: 'UK', target: 9999, title: 'Build up the army', text: 'Build up the army.', due: g.turn + 6, capital: 5, money: 0 } as unknown as typeof st.dir;
+    govMonth(g, 'UK');
+    expect(st.dir).toBeUndefined();
+    expect(g.headlines[g.headlines.length - 1].text).toBe('The directive is withdrawn: Build up the army. The war is decided, and the war cabinet will think again.');
+    // At war with anybody at all, or in the last act, he is asked again.
+    const h = loadGame(saveGame(g))!; setWar(h, 'UK', 'ESP');
+    expect(nothingLeftToFight(h, 'UK')).toBe(false);
+    const d = loadGame(saveGame(g))!; startDomination(d, 'UK');
+    expect(nothingLeftToFight(d, 'UK')).toBe(false);
+    // And in a war still fought nothing changes.
+    expect(nothingLeftToFight(war(), 'UK')).toBe(false);
+  }, 60000);
+
+  it('the list is left with the choice itself, and no next aim beside it', () => {
+    load(g);
+    TC().act('nextaimrule:on');
+    const rows = list();
+    expect(rows.some((r) => r.t === 'THE WAR IS DECIDED: CHOOSE ITS END')).toBe(true);
+    expect(rows.filter((r) => /^NEXT AIM|DIRECTIVE/.test(r.t))).toEqual([]);
   }, 60000);
 });

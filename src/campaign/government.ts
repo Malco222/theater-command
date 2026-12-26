@@ -30,6 +30,7 @@ import { raisable } from './manpower';
 import { BUDGET, corpsCost, corpsName, income, specOf, upkeepTotal } from './economy';
 import { allied, assess, atWar, chanceOn, corpsBase, frontage, headline, homeLost, hostileUnits, limitAttackers, theName, DEFENCE } from './game';
 import { stationShut, whyStationBars } from './far';
+import { nothingLeftToFight } from './domination';
 import { DIPLOMACY, pcIncome } from './diplomacy';
 import { CIVIC, civicLevel, civicOffers, civicSum } from './buildings';
 import { besieged, besiegerOf, garrisonOf, townHeld } from './siege';
@@ -1502,7 +1503,9 @@ export function govMonth(g: Game, nat: string): void {
   }
   headMonth(g, n, st);
   noteReach(g, nat, st);
-  if (!st.dir && g.turn >= st.next) handDown(g, nat, st, red);
+  if (nothingLeftToFight(g, nat)) {
+    if (st.dir) close(g, n, st, 'void', 'The war is decided');
+  } else if (!st.dir && g.turn >= st.next) handDown(g, nat, st, red);
 }
 
 /**
