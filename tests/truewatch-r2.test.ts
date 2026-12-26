@@ -71,6 +71,9 @@ const only = (g: Game, at: string, shore: string): Corps => {
 };
 const guamOnly = (g: Game): Corps => only(g, 'Kwajalein', 'Guam');
 
+/** The shores a row's sentences name, in their order. */
+const shoresSaid = (tip: string): string[] => [...tip.matchAll(/ can land on (.+?)\./g)].flatMap((m) => m[1].split(/, | and /));
+
 describe('the coast watch reports real sailings: the switch', () => {
   it('is off in a new war, goes on and off by its act in any month, and off leaves the save as it was', () => {
     TC.start({ human: 'UK', view: 'grand', seed: 7, world: true, ship: [] });
@@ -320,7 +323,9 @@ describe('the card and the red row', () => {
     expect(many.t).toBe(watchFill(S.rowMany, { n: TRUEWATCH.keep }));
     expect(many.k).toBe(`goto:${open[0].shore.id}`);
     expect(many.tip).toContain(watchFill(S.rowMore, { n: TRUEWATCH.keep - TRUEWATCH.names }).trim());
-    expect((many.tip.match(/ can land on /g) ?? []).length).toBe(TRUEWATCH.names);
+    // (One sentence for the harbor they all wait in, where there was one for each shore: to-do lists read on 26 December 2026.)
+    expect((many.tip.match(/ can land on /g) ?? []).length).toBe(1);
+    expect(shoresSaid(many.tip)).toEqual(open.slice(0, TRUEWATCH.names).map((o) => placeName(o.shore.name)));
     expect(marks(h).filter((k) => k.startsWith('tw:s:')).length).toBe(TRUEWATCH.keep);
   });
 
@@ -329,16 +334,16 @@ describe('the card and the red row', () => {
     put(g, 'JAP', 'Paramushiro');
     const open = openShores(g, 'USA');
     watchOpens(g);
-    const first = open[0].shore, line = `can land on ${placeName(first.name)}.`;
+    const first = open[0].shore, said = (tip: string): boolean => shoresSaid(tip).includes(placeName(first.name));
     const before = watchRow(g, 'USA')!;
-    expect([before.k, before.tip.includes(line)]).toEqual([`goto:${first.id}`, true]);
+    expect([before.k, said(before.tip)]).toEqual([`goto:${first.id}`, true]);
     for (let i = 0; i < 3; i++) put(g, 'USA', first.name);
     // (An army set down there covers the shores beside it too: what the row keeps is what would still pass now.)
     const now = new Set(openShores(g, 'USA').map((o) => o.shore.id)), still = open.slice(0, TRUEWATCH.keep).filter((o) => now.has(o.shore.id));
     expect(still.length).toBeGreaterThan(1);
     expect(still.length).toBeLessThan(TRUEWATCH.keep);
     const after = watchRow(g, 'USA')!;
-    expect([after.k, after.tip.includes(line), after.t]).toEqual([`goto:${still[0].shore.id}`, false, watchFill(S.rowMany, { n: still.length })]);
+    expect([after.k, said(after.tip), after.t]).toEqual([`goto:${still[0].shore.id}`, false, watchFill(S.rowMany, { n: still.length })]);
     // (And the force that sails away, or a shore lost, takes its line with it.)
     const h = war();
     const c = guamOnly(h);

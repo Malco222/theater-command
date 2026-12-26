@@ -5714,7 +5714,10 @@ function quietFights(s: Game, mark: QuietMark, me: string): { fights: QuietFight
     const ruin = quietHurt(s, true).find((t) => raids.includes(t.region) && !mark.ruined.includes(t.region));
     const hurt = quietHurt(s, false).find((t) => raids.includes(t.region) && !mark.hurt.includes(t.region));
     if (ruin) why.push(`Enemy aircraft have left ${ruin.town} in ruins.`);
-    else if (hurt) why.push(`Enemy aircraft have damaged ${hurt.town}: it pays less until it is repaired.`);
+    // (With REPAIR THEM EVERY MONTH given there is nothing for him to do about it: the staff mends the town as soon as it is
+    // worth its price, and the chief's list says no more of it either. A Germany that had handed everything over was stopped
+    // for a town hit a little in 24 of its 50 runs. Ruins still stop it.)
+    else if (hurt && !townsKept(s, 'repairs')) why.push(`Enemy aircraft have damaged ${hurt.town}: it pays less until it is repaired.`);
   }
   for (const r of s.seaReports.slice(mark.s)) {
     const att = r.attNat === me || r.att.some((u) => u.nat === me);
@@ -11925,7 +11928,10 @@ function repairsPage(s: Game): Page | null {
   const lost = plan.towns.reduce((t, x) => t + x.lost, 0);
   // (repairs.ts REPAIR_BACK: towns that pay next to nothing cost the least price all the same, so the one press leaves them.)
   const idle = plan.idle?.n ? ` It leaves ${plan.idle.n === 1 ? 'one town' : `${plan.idle.n} towns`} whose damage costs next to nothing: ${plan.idle.n === 1 ? 'that repair' : 'those repairs'} would cost ${moneyWords(plan.idle.cost)}.` : '';
-  const rows: PageRow[] = plan.towns.map((t) => ({
+  // (Pages read on 26 December 2026: America of November 1943 had two towns that cost it money and six rows after them that
+  // each said "The damage costs you nothing a month yet." Two or more such towns share one line by name.)
+  const free = plan.towns.filter((t) => shown(t.lost) <= 0 && !inRuins(t)), light = free.length > 1 ? free : [];
+  const rows: PageRow[] = plan.towns.filter((t) => !light.includes(t)).map((t) => ({
     nat: '', title: `${t.town}  \u00B7  ${t.pct < 1 ? 'UNDER 1' : t.pct}% ${inRuins(t) ? 'IN RUINS' : 'DAMAGED'}${t.hit ? '  \u00B7  HIT THIS MONTH' : ''}`,
     // (The same playtest: "Pays for itself in 3197.1 months" for a town losing 0 a month.) Damage that costs nothing
     // shown is said so, with no month count.
@@ -11942,8 +11948,11 @@ function repairsPage(s: Game): Page | null {
     headline: plan.towns.length ? `${plan.towns.length} town${plan.towns.length === 1 ? '' : 's'} ${plan.towns.some(inRuins) ? 'in ruins' : 'damaged'}, costing ${moneyWords(lost)} a month` : 'Every one of your towns stands whole',
     note: 'Bombs, shells and the fighting leave a town partly in ruins, and it pays that much less until it is repaired: its factories, land, harbour and buildings. A repair costs a few months of what the damage costs, is paid and done at once, and can be taken back in the month it was ordered.'
       + (townsKept(s, 'repairs') && !staffRunsDesk(s, 'towns') ? ' As each month opens your staff repairs every town whose damage is worth it, as you told it.' : ''),
-    top: [{ label: !plan.pick.length ? (!rows.length ? 'NOTHING TO REPAIR' : plan.short ? 'NO MONEY FOR REPAIRS NOW' : 'NOTHING WORTH REPAIRING NOW') : `${plan.idle?.n ? 'REPAIR ALL WORTH ITS PRICE' : 'REPAIR ALL YOU CAN AFFORD'} \u00B7 ${moneyWords(plan.cost)}`, act: 'repair:all', ok: up && plan.pick.length > 0, tip: plan.pick.length ? `Repairs ${plan.pick.length} town${plan.pick.length === 1 ? '' : 's'}, the ones whose damage costs you most first: ${moneyWords(plan.gain)} a month more.${plan.short ? ` ${plan.short} more must wait for money.` : ''}${idle}` : plan.short ? 'The treasury cannot cover a repair now.' : `Nothing here is worth its price now.${idle}` }, ...(staffRunsDesk(s, 'towns') ? [] : [repairButton(s, up)])],
-    sections: [{ heading: 'THE TOWNS, THE ONES THAT COST YOU MOST FIRST', text: rows.length ? '' : 'Nothing to repair.', rows }],
+    top: [{ label: !plan.pick.length ? (!plan.towns.length ? 'NOTHING TO REPAIR' : plan.short ? 'NO MONEY FOR REPAIRS NOW' : 'NOTHING WORTH REPAIRING NOW') : `${plan.idle?.n ? 'REPAIR ALL WORTH ITS PRICE' : 'REPAIR ALL YOU CAN AFFORD'} \u00B7 ${moneyWords(plan.cost)}`, act: 'repair:all', ok: up && plan.pick.length > 0, tip: plan.pick.length ? `Repairs ${plan.pick.length} town${plan.pick.length === 1 ? '' : 's'}, the ones whose damage costs you most first: ${moneyWords(plan.gain)} a month more.${plan.short ? ` ${plan.short} more must wait for money.` : ''}${idle}` : plan.short ? 'The treasury cannot cover a repair now.' : `Nothing here is worth its price now.${idle}` }, ...(staffRunsDesk(s, 'towns') ? [] : [repairButton(s, up)])],
+    sections: [
+      ...(rows.length || !light.length ? [{ heading: 'THE TOWNS, THE ONES THAT COST YOU MOST FIRST', text: rows.length ? '' : 'Nothing to repair.', rows }] : []),
+      ...(light.length ? [{ heading: 'HIT A LITTLE', rows: [], text: `${listNames(light.map((t) => t.town))}: the damage there costs you nothing a month, so a repair can wait.${townsKept(s, 'repairs') || staffRunsDesk(s, 'towns') ? ' Your staff sees to it once it costs you something.' : ''} Click a town on the map to repair it all the same.` }] : []),
+    ],
   };
 }
 
@@ -13594,11 +13603,13 @@ function cabinetPage(s: Game): Page | null {
     agent: { label: 'OPEN SPIES', act: 'open:spies', tip: 'Your agents, and recruiting more.' },
     trade: { label: 'OPEN TRADE AGREEMENTS', act: 'open:trade', tip: 'Your trade agreements, and who would sign another.' },
   };
+  // (Pages read on 26 December 2026: "The war cabinet wants Oslo taken ... by the end of December 1943." and under it "Set by the war cabinet, to be done by the end of December 1943.")
+  const said = !!d && d.text.toLowerCase().startsWith(d.by.toLowerCase()) && d.text.includes(`by the end of ${turnToDate(d.due).label}`);
   const directive: PageRow[] = d ? [{
     nat: s.nations[d.from] ? d.from : v.nat, title: `${d.title}  \u00B7  ${d.waits ? 'set aside' : d.left <= 1 ? 'due this month' : `${months(d.left)} left`}`,
     lines: [d.text,
       // (Release 2: set aside while his country is in danger, it has no last month until the danger has passed; `progress` says why.)
-      d.waits ? `Set by ${d.by.replace(/^The /, 'the ')}. Once the danger has passed you have ${months(d.left)} to do it.` : `Set by ${d.by.replace(/^The /, 'the ')}, to be done by the end of ${turnToDate(d.due).label}.`, d.progress, d.waits ? '' : (d as { oddsLine?: string }).oddsLine ?? '', `Reward: ${d.reward}.`.replace(/\.\.$/, '.'),
+      d.waits ? `Set by ${d.by.replace(/^The /, 'the ')}. Once the danger has passed you have ${months(d.left)} to do it.` : said ? '' : `Set by ${d.by.replace(/^The /, 'the ')}, to be done by the end of ${turnToDate(d.due).label}.`, d.progress, d.waits ? '' : (d as { oddsLine?: string }).oddsLine ?? '', `Reward: ${d.reward}.`.replace(/\.\.$/, '.'),
       // (Version 63) What ignoring it costs: a building or an agent is a small matter, with a flat price that is not counted with the directives ignored.
       d.waits ? '' : (d as { small?: boolean }).small ? `Ignored: a small matter. The cabinet's trust falls by ${d.price} and no further, and it is not counted with the directives you have ignored.`
         : `Ignored: the cabinet's trust falls by ${d.price}, and settles lower until a directive is carried out.`,

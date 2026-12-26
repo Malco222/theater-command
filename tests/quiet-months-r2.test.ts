@@ -463,6 +463,13 @@ describe('the rules\' side reads only what he is shown, and keeps nothing', () =
     expect(block).not.toMatch(/s\.flags(\.|\[)[^;\n]*=[^=]/); // (no flag of the war is written here)
   });
 
+  it('a town hit a little stops no run where he has said once that they are repaired every month; one in ruins always does', () => {
+    // (Breaking the game on purpose, 26 December 2026: a Germany that had handed everything over was stopped 24 times in six years by
+    // "Enemy aircraft have damaged Hamburg: it pays less until it is repaired.", with nothing for him to do about it.)
+    expect(block).toMatch(/if \(ruin\) why\.push\(`Enemy aircraft have left \$\{ruin\.town\} in ruins\.`\);/);
+    expect(block).toContain("else if (hurt && !townsKept(s, 'repairs')) why.push(");
+  });
+
   it('nothing the bare engine of the 3D game lacks', () => {
     for (const text of [block, readFileSync('src/campaign/quiet.ts', 'utf8') as string]) {
       expect(text).not.toMatch(/structuredClone|setTimeout|performance\.|process\.|crypto\.|\bfetch\(|TextEncoder|new URL|Intl\.|toSorted|findLast|\.at\(|Object\.groupBy|replaceAll|\(\?<[=!]/);
