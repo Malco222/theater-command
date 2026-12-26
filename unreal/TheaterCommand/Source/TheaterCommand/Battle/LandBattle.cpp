@@ -10788,6 +10788,14 @@ void ALandBattle::Tick(float DeltaSeconds)
 			UE_LOG(LogTheater, Display, TEXT("Land battle (live): a frame's general's view %.2f ms, his screen %.2f ms; the rules' last step %.0f ms, the slowest %.0f ms, fought to %.1f s, %.1f s ahead of the picture%s"),
 				GeneralViewMs / LogFrames, GeneralScreenMs / LogFrames, Live->LastMs(), Live->MostMs(), Live->Fought(), Live->Fought() - S.Battle,
 				S.Rec.bSetup ? TEXT(" (the setup step: the clock stands)") : TEXT(""));
+			// (how well the clock kept the speed asked: tc.Speed.EasePace and tc.Speed.WideStride; told the same at 0)
+			if (LiveTally.Asked > 0.0)
+			{
+				UE_LOG(LogTheater, Display, TEXT("Land battle (live): the clock was asked for %.2f battle seconds and gave %.2f; it stood %d times, %.0f ms in all, %.0f ms at the longest; the rules take %.0f ms over a battle second, the men moved on every %d of their steps; x%.1f, ease %d, stride %d"),
+					LiveTally.Asked, LiveTally.Given, LiveTally.Stands, LiveTally.StoodMs, LiveTally.LongestMs, Live->SecondMs(), Live->StrideNow(), S.SpeedNow,
+					TheaterSpeed::EasePace() ? 1 : 0, TheaterSpeed::WideStride());
+			}
+			LiveTally.Clear();
 		}
 		GeneralViewMs = GeneralScreenMs = 0.0;
 		LogAt = RealT;

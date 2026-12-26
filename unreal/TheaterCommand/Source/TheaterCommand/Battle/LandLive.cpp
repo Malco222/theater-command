@@ -1227,6 +1227,8 @@ uint32 FLandLive::Run()
 	// answers, so no more is asked of them; an order they take while he is asked is his answer)
 	bool bAsked = false;
 	const double HeaderAt = FPlatformTime::Seconds();
+	// (tc.Speed.WideStride: how many steps at a time the drawn men are moved on)
+	LandLivePace::Stride Stride;
 	while (!bStopping.load())
 	{
 		bool bDidSomething = false;
@@ -1280,7 +1282,8 @@ uint32 FLandLive::Run()
 			FString Answer;
 			const double Began = FPlatformTime::Seconds();
 			CallFrom.store(Began);
-			const bool bStepped = Host->Call(TEXT("landTo"), FString::Printf(TEXT("[%.3f,50]"), To), Answer, Error);
+			const int32 Steps = Stride.Next(RoomT.load(), bWideAlways.load());
+			const bool bStepped = Host->Call(TEXT("landTo"), Steps > 1 ? FString::Printf(TEXT("[%.3f,50,%d]"), To, Steps) : FString::Printf(TEXT("[%.3f,50]"), To), Answer, Error);
 			CallFrom.store(0.0);
 			if (!bStepped)
 			{
@@ -1319,6 +1322,9 @@ uint32 FLandLive::Run()
 				FScopeLock Hold(&HeaderGate);
 				ResultJson = Over;
 			}
+			Stride.Took(Ms, T - Now);
+			SecondStepMs.store(Stride.Ms);
+			StrideT.store(Steps);
 			Deltas.Enqueue(MoveTemp(Delta));
 			FoughtT.store(T);
 			if (bLast) bOver.store(true);
