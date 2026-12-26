@@ -30,6 +30,10 @@ namespace
 		TEXT("tc.Map.TrueFightLanding"), 1,
 		TEXT("1: with tc.Map.TrueFight on, an attack from over the sea is seen as well: boats, ramps, men on the beach. 0: a puff of smoke, as before."));
 
+	TAutoConsoleVariable<int32> CVarTrueFightShip(
+		TEXT("tc.Map.TrueFightShip"), 1,
+		TEXT("1: a destroyer lies off the beach of a landing that is seen and fires over the boats (needs tc.Map.TrueShips). 0: only her shells are seen."));
+
 	namespace Fight = TheaterMapFight;
 	namespace Shape = TheaterMapRaid;
 
@@ -563,6 +567,7 @@ bool ACampaignMapActor::StageLanding(const FMapFightAsk& Ask)
 		Now.Middle.Z = SurfacePoint(On.X, On.Y, 0.0).Z;
 		Now.Wide = FMath::Max(High - Low + 9.0, Far - Left) * Metre;
 	}
+	FindEscort(Now, Before + Beach.Sand.Mean(), Beach.Sand.Middle(), Beach.Sand.Wide(), Ask.bLanding);
 	while (Fights.Num() >= 5)
 	{
 		DropFight(*Fights[0]);
@@ -729,5 +734,285 @@ void ACampaignMapActor::DrawBoats(const FTheaterFight& Now, const FRaidBrush& Br
 		{
 			Brush.Lump(At + Brush.Downwind * (Along * Big) + Aside * (Off * Big) + FVector(0.0, 0.0, Rise * Big), Radius * Big, FLinearColor(static_cast<float>(Red), static_cast<float>(Green), static_cast<float>(Blue)), static_cast<float>(Alpha), Worn, Which);
 		});
+	}
+}
+
+void ACampaignMapActor::FindEscort(FTheaterFight& Now, double Edge, double Middle, double Wide, bool bTheirs) const
+{
+	if (CVarTrueFightShip.GetValueOnGameThread() == 0 || !FMiniatureMesh::TrueShipsWanted())
+	{
+		return;
+	}
+	const FTheaterFight::FColumn& Column = Now.Columns[0];
+	const double Metre = Column.Metre;
+	// (his own only where he has a fleet at sea: a ship that he does not have would be a riddle)
+	if (!bTheirs && !Pieces.ContainsByPredicate([&](const TObjectPtr<AArmyPiece>& Piece) { return Piece && Piece->IsFleet() && Piece->GetNationTag() == Column.Tag; }))
+	{
+		return;
+	}
+	const double Inland = FMath::DegreesToRadians(Column.Bearing);
+	const FVector In(FMath::Cos(Inland), FMath::Sin(Inland), 0.0), Beside(-In.Y, In.X, 0.0);
+	auto Along = [&](const FVector& Place) { return FVector::DotProduct(Place - Column.Foot, In) / Metre; };
+	auto Aside = [&](const FVector& Place) { return FVector::DotProduct(Place - Column.Foot, Beside) / Metre; };
+	Fight::FEscortAsk Ask;
+	Ask.Edge = Edge;
+	Ask.Middle = Middle;
+	Ask.Wide = Wide;
+	Ask.AimX = Along(Now.Stand);
+	Ask.AimY = Aside(Now.Stand);
+	Ask.EyeY = Aside(Now.Middle);
+	Ask.North = -Column.Bearing;
+	// What she keeps clear of besides the land: the fleets that lie there, and the quay of the port with its own ships.
+	TArray<FVector, TInlineAllocator<8>> Others; // (Z: how far round it, in the army's metres)
+	for (const AArmyPiece* Piece : Pieces)
+	{
+		if (Piece && Piece->IsFleet() && !Piece->IsHidden() && FVector::Dist2D(Piece->GetRestLocation(), Now.Middle) < 140.0 * Metre)
+		{
+			const FVector Lies = Piece->GetRestLocation();
+			Others.Add(FVector(Along(Lies), Aside(Lies), Piece->GetBaseRadius() / Metre + 2.0));
+		}
+	}
+	if (const FVector2D* Quay = TownQuays.Find(Now.Region))
+	{
+		const FVector Lies = MapToWorld(Quay->X, Quay->Y);
+		Others.Add(FVector(Along(Lies), Aside(Lies), 14.0));
+	}
+	auto IsOpen = [&](double X, double Y)
+	{
+		for (const FVector& Other : Others)
+		{
+			if (FMath::Square(Other.X - X) + FMath::Square(Other.Y - Y) < FMath::Square(Other.Z)) { return false; }
+		}
+		const FVector2D On = WorldToMap(Column.Foot + (In * X + Beside * Y) * Metre);
+		return GroundAt(On.X, On.Y) <= 0.0f;
+	};
+	// The eye as it will stand over it (ACampaignPlayerController::EyeToFight, ACampaignCameraPawn::GetPitch); and where she would lie
+	// outside that picture, from a little higher and farther out to sea.
+	const double Least = 1168.0 * 0.592 / 1.25, Reach = Now.Plan.Figures.size() > static_cast<size_t>(Now.Plan.Attackers) ? 7.0 : 0.0;
+	for (const FVector2D& Look : { FVector2D(0.0, 1.0), FVector2D(5.0, 1.0), FVector2D(8.0, 1.1), FVector2D(11.0, 1.2), FVector2D(14.0, 1.3), FVector2D(18.0, 1.4) })
+	{
+		const double Wider = Look.Y > 1.0 ? FMath::Max(Now.Wide, Least) * Look.Y : Now.Wide;
+		const double Zoom = FMath::Clamp(FMath::Loge(Wider * 1.25 / 0.592 / 750.0) / FMath::Loge(40.0), 0.12, 0.36);
+		Ask.Far = 750.0 * FMath::Pow(40.0, Zoom) / Metre;
+		Ask.Pitch = FMath::Lerp(40.0, 74.0, FMath::Pow(Zoom, 0.85));
+		Ask.EyeX = Along(Now.Middle) - Look.X;
+		if ((Look.X <= 0.0 || Fight::AimInPicture(Ask, Reach)) && Fight::PlaceEscort(Ask, IsOpen, Now.Plan))
+		{
+			Now.Middle -= In * (Look.X * Metre);
+			const FVector2D On = WorldToMap(Now.Middle);
+			Now.Middle.Z = SurfacePoint(On.X, On.Y, 0.0).Z;
+			Now.Wide = Wider;
+			break;
+		}
+	}
+	if (Now.Plan.Escort.bThere)
+	{
+		Now.Ship.Nation = Column.Tag;
+		TArray<FString> Files;
+		FMiniatureMesh::TrueShipFiles(TEXT("Destroyer"), Column.Tag, Files);
+		FMiniatureMesh::TrueShipsRead(Files); // (off she goes: her file is read on a thread of its own)
+	}
+}
+
+bool ACampaignMapActor::MakeEscort(FTheaterFight& Now)
+{
+	if (!Now.Plan.Escort.bThere || Now.Ship.bMade)
+	{
+		return true;
+	}
+	THEATER_SPEED_SCOPE(MakeEscort);
+	const FString Kind(TEXT("Destroyer"));
+	TArray<FString> Files;
+	FMiniatureMesh::TrueShipFiles(Kind, Now.Ship.Nation, Files);
+	const bool bRead = FMiniatureMesh::TrueShipsRead(Files);
+	if (!bRead && GetWorld()->GetTimeSeconds() - Now.Asked < 0.35)
+	{
+		return false; // (nobody waits longer than that for her)
+	}
+	bool bFirst = false;
+	const FMiniatureMesh::FTrueShip* Hers = bRead ? FMiniatureMesh::TrueShip(Kind, Now.Ship.Nation, &bFirst) : nullptr;
+	if (bFirst)
+	{
+		return false; // (enough for one frame)
+	}
+	FTheaterFight::FShip& Ship = Now.Ship;
+	Ship.bMade = true;
+	if (!Hers || Hers->Muzzles.Num() == 0)
+	{
+		Now.Plan.Escort.bThere = false;
+		return true;
+	}
+	FMiniatureMesh Model;
+	Hers->Train(Now.Plan.Escort.Bears, Model, Ship.Muzzles);
+	TArray<FString> Turrets[2];
+	for (const FMiniatureMesh::FTrueShip::FMuzzle& Muzzle : Hers->Muzzles)
+	{
+		Ship.Lags.Add(0.09 * Turrets[Muzzle.bAft ? 1 : 0].AddUnique(Muzzle.Turret));
+		Ship.Astern.Add(Muzzle.bAft);
+	}
+	Ship.Funnels = Model.FunnelTops;
+	Ship.Long = Hers->Long;
+	Ship.Beam = Hers->Beam;
+	Ship.Scale = Fight::EscortLong / FMath::Max(Ship.Long, 1.0);
+	UProceduralMeshComponent* Mesh = UTheaterStillMesh::Make(this, TEXT("FightShip"));
+	Mesh->SetupAttachment(Root);
+	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Mesh->SetCastShadow(true);
+	Mesh->CreateMeshSection(0, Model.Vertices, Model.Triangles, Model.Normals, TArray<FVector2D>(), Model.Colors, TArray<FProcMeshTangent>(), false);
+	Mesh->SetMaterial(0, PieceMaterial);
+	Mesh->SetVisibility(false);
+	Mesh->RegisterComponent();
+	Ship.Mesh = Mesh;
+	return true;
+}
+
+double ACampaignMapActor::EscortLies(const FTheaterFight& Now, double Time, bool bRides, FVector& OutAt, FVector& OutFront, FVector& OutSide, FVector& OutUp) const
+{
+	const FTheaterFight::FColumn& Column = Now.Columns[0];
+	const Fight::FEscort& Her = Now.Plan.Escort;
+	double X = 0.0, Y = 0.0;
+	const double Small = Fight::EscortAt(Her, Time, X, Y);
+	const double Inland = FMath::DegreesToRadians(Column.Bearing), Heads = FMath::DegreesToRadians(Column.Bearing + Her.Heads);
+	OutAt = Column.Foot + FVector(FMath::Cos(Inland) * X - FMath::Sin(Inland) * Y, FMath::Sin(Inland) * X + FMath::Cos(Inland) * Y, 0.0) * Column.Metre;
+	const FVector Ahead(FMath::Cos(Heads), FMath::Sin(Heads), 0.0), Right(-Ahead.Y, Ahead.X, 0.0);
+	// (she nods and rolls slowly in the swell, and lies over from her own guns for a moment after each of them)
+	double Nod = 0.0, Roll = 0.0;
+	if (bRides)
+	{
+		Nod = FMath::DegreesToRadians(0.8 * FMath::Sin(0.9 * Time + 0.7));
+		Roll = 1.5 * FMath::Sin(0.75 * Time);
+		for (const double Fired : Her.Fires)
+		{
+			const double Age = Time - Fired;
+			if (Age > 0.0 && Age < 2.0) { Roll += (Her.Bears > 0.0 ? -1.6 : 1.6) * FMath::Sin(4.2 * Age) * FMath::Exp(-1.9 * Age); }
+		}
+		Roll = FMath::DegreesToRadians(Roll);
+	}
+	OutFront = Ahead * FMath::Cos(Nod) + FVector(0.0, 0.0, FMath::Sin(Nod));
+	const FVector Level = FVector::CrossProduct(OutFront, Right);
+	OutUp = Level * FMath::Cos(Roll) + Right * FMath::Sin(Roll);
+	OutSide = FVector::CrossProduct(OutUp, OutFront);
+	return Small;
+}
+
+void ACampaignMapActor::MoveEscort(FTheaterFight& Now, double Time, double Grown)
+{
+	FTheaterFight::FShip& Ship = Now.Ship;
+	UProceduralMeshComponent* Mesh = Ship.Mesh.Get();
+	if (!Mesh || !Now.Plan.Escort.bThere)
+	{
+		return;
+	}
+	FVector At, Front, Side, Up;
+	const double Small = EscortLies(Now, Time, true, At, Front, Side, Up);
+	Ship.bShown = bPiecesShown && Small > 0.0;
+	if (Mesh->IsVisible() != Ship.bShown)
+	{
+		Mesh->SetVisibility(Ship.bShown);
+	}
+	if (!Ship.bShown)
+	{
+		return;
+	}
+	const FVector2D On = WorldToMap(At);
+	Ship.Sea = SurfacePoint(On.X, On.Y, 0.0).Z;
+	Ship.Metre = Now.Columns[0].Metre * Grown * FMath::Max(Small, 0.02);
+	At.Z = Ship.Sea + 0.05 * Ship.Metre * FMath::Sin(1.1 * Time);
+	Mesh->SetWorldTransform(FTransform(FMatrix(-Front, -Side, Up, FVector::ZeroVector).ToQuat(), BesideEye(At), FVector(Ship.Metre * Ship.Scale)));
+}
+
+void ACampaignMapActor::DrawEscort(const FTheaterFight& Now, const FRaidBrush& Brush, double Time, const FVector& Turned) const
+{
+	const FTheaterFight::FShip& Ship = Now.Ship;
+	const Fight::FEscort& Her = Now.Plan.Escort;
+	if (!Her.bThere || !Ship.Mesh.IsValid() || !Ship.bShown)
+	{
+		return;
+	}
+	const bool bClose = Brush.Distance < 5200.0;
+	const double Metre = Ship.Metre, Own = Metre * Ship.Scale; // (the army's, and hers)
+	FVector At, Front, Side, Up;
+	const float Small = static_cast<float>(EscortLies(Now, Time, true, At, Front, Side, Up));
+	At.Z = Ship.Sea;
+	auto Spot = [&](const FVector& Mid, const FVector& Of) { return Mid + Turned + (-Front * Of.X - Side * Of.Y + Up * Of.Z) * Own; };
+	// ---- Broken water along her sides and behind her, low as she goes slowly. ----
+	const FLinearColor Foam(0.95f, 0.99f, 1.0f);
+	Brush.NewHeap(At + Turned);
+	for (int32 K = 0; K < (bClose ? 14 : 6); ++K)
+	{
+		const double Many = bClose ? 7.0 : 3.0, Old = (K / 2 + FMath::Frac(0.55 * Brush.Now + (K % 2) * 0.43)) / Many, Hand = K % 2 == 0 ? -1.0 : 1.0;
+		const float Fresh = Small * static_cast<float>(FMath::Min(1.0, 7.0 * Old) * (1.0 - Old));
+		Brush.Lump(Spot(At, FVector((-0.49 + 0.34 * Old) * Ship.Long, -Hand * (0.08 + 0.52 * FMath::Sqrt(Old)) * Ship.Beam, 0.0)), (0.42 + 0.40 * Old) * Metre, Foam, 0.95f * Fresh, 0.1 + 0.6 * Old, Now.Seed * 3u + 500u + static_cast<uint32>(K));
+		Brush.Lump(Spot(At, FVector((0.47 + 0.28 * Old) * Ship.Long, Hand * (0.12 + 0.30 * Old) * Ship.Beam, 0.0)), (0.50 + 0.45 * Old) * Metre, Foam, 0.85f * Fresh, 0.1 + 0.6 * Old, Now.Seed * 3u + 540u + static_cast<uint32>(K));
+	}
+	// ---- What her funnels give off. ----
+	for (int32 F = 0; F < Ship.Funnels.Num(); ++F)
+	{
+		const FVector Mouth = Spot(At, Ship.Funnels[F]);
+		Brush.NewHeap(Mouth);
+		const int32 Many = bClose ? 12 : 6;
+		for (int32 K = 0; K < Many; ++K)
+		{
+			const double Old = (K + FMath::Frac(0.22 * Brush.Now * Many + 0.41 * F)) / Many, Age = 4.6 * Old;
+			Brush.Lump(Mouth + (Brush.Downwind * (1.6 * Age) - Front * (1.0 * Age) + FVector(0.0, 0.0, 1.5 * Age * (1.0 - 0.45 * Old))) * Metre, (0.55 + 2.0 * Old) * Metre, FLinearColor(0.10f, 0.094f, 0.088f),
+				0.80f * Small * static_cast<float>(FMath::Min(1.0, 8.0 * Old) * FMath::Pow(1.0 - Old, 1.4)), 0.2 + 0.6 * Old, Now.Seed * 5u + static_cast<uint32>(F * 40 + K));
+		}
+	}
+	// ---- Her guns: a sheet of flame at each muzzle, the shells on their way, and the smoke that is thrown out before her and drifts off. ----
+	const double Bears = FMath::DegreesToRadians(Now.Columns[0].Bearing + Her.Heads + Her.Bears);
+	const FVector Level(FMath::Cos(Bears), FMath::Sin(Bears), 0.0), Across(-Level.Y, Level.X, 0.0), Fires = (Level + FVector(0.0, 0.0, 0.13)).GetSafeNormal();
+	for (size_t K = 0; K < Her.Fires.size(); ++K)
+	{
+		constexpr double Hangs = 5.0;
+		if (Time < Her.Fires[K] || Time >= Her.Fires[K] + Hangs + 0.4)
+		{
+			continue;
+		}
+		// (where she was as she fired: the smoke stays there)
+		FVector Was, Front0, Side0, Up0;
+		EscortLies(Now, Her.Fires[K], false, Was, Front0, Side0, Up0);
+		Was.Z = Ship.Sea;
+		for (int32 J = 0; J < Ship.Muzzles.Num(); ++J)
+		{
+			const double Age = Time - Her.Fires[K] - Ship.Lags[J];
+			if (Ship.Astern[J] != (K % 2 == 1) || Age < 0.0 || Age >= Hangs)
+			{
+				continue;
+			}
+			const FVector Muzzle = Was + Turned + (-Front0 * Ship.Muzzles[J].X - Side0 * Ship.Muzzles[J].Y + Up0 * Ship.Muzzles[J].Z) * Own;
+			// (two barrels side by side make one cloud between them)
+			const bool bSecond = J > 0 && Ship.Astern[J - 1] == Ship.Astern[J] && Ship.Lags[J - 1] == Ship.Lags[J];
+			if (!bSecond)
+			{
+				const double Spent = 1.0 - FMath::Exp(-3.0 * Age), Left = 1.0 - Age / Hangs;
+				const int32 Many = bClose ? 5 : 3;
+				Brush.NewHeap(Muzzle);
+				for (int32 L = 0; L < Many; ++L)
+				{
+					const double Share = (L + 0.5) / Many, Sways = TheaterMapArmies::Throw(Now.Seed + static_cast<uint32>(K) * 37u + static_cast<uint32>(J) * 5u, 600u + static_cast<uint32>(L)) - 0.5;
+					Brush.Lump(Muzzle + (Fires * (0.4 + 5.8 * Share * Spent) + Across * (1.6 * Sways * Spent) + Brush.Downwind * (0.85 * Age) + FVector(0.0, 0.0, (0.25 + 0.3 * Share) * Age)) * Metre,
+						(0.6 + (1.1 + 0.6 * Share) * Spent + 0.26 * Age) * Metre, FLinearColor(0.44f, 0.40f, 0.35f), 0.80f * Small * static_cast<float>(FMath::Clamp(9.0 * (Age - 0.05), 0.0, 1.0) * FMath::Pow(Left, 1.7)),
+						0.15 + 0.7 * Age / Hangs, Now.Seed * 7u + static_cast<uint32>(K) * 11u + static_cast<uint32>(J * 53 + L));
+				}
+			}
+			if (Age < 0.14)
+			{
+				const float Bright = static_cast<float>(1.0 - FMath::Square(Age / 0.14));
+				Brush.Light(Muzzle + Fires * Metre, 2.6 * Metre, FLinearColor(1.0f, 0.50f, 0.18f), 0.26f * Bright);
+				Brush.Flash(Muzzle + Fires * (1.9 * Metre), Fires, 2.6 * Metre, 0.55 * Metre, FLinearColor(1.0f, 0.60f, 0.20f), 0.90f * Bright);
+				Brush.Flash(Muzzle + Fires * (1.0 * Metre), Fires, 1.5 * Metre, 0.32 * Metre, FLinearColor(1.0f, 0.90f, 0.62f), 0.95f * Bright);
+				// (and it spreads to both sides, each time a little otherwise)
+				for (const double Hand : { -1.0, 1.0 })
+				{
+					const double Opens = 0.22 + 0.30 * TheaterMapArmies::Throw(Now.Seed + static_cast<uint32>(K) * 41u + static_cast<uint32>(J), Hand > 0.0 ? 631u : 632u);
+					const FVector Out = (Fires + Across * (Hand * Opens)).GetSafeNormal();
+					Brush.Flash(Muzzle + Out * (1.45 * Metre), Out, 2.1 * Metre, 0.62 * Metre, FLinearColor(1.0f, 0.46f, 0.13f), 0.50f * Bright);
+				}
+			}
+			else if (Age < 0.55)
+			{
+				Brush.Flash(Muzzle + Fires * (62.0 * (Age - 0.09) * Metre), Fires, 1.5 * Metre, 0.12 * Metre, FLinearColor(1.0f, 0.72f, 0.38f), 0.85f * static_cast<float>(1.0 - FMath::Square((Age - 0.14) / 0.41)));
+			}
+		}
 	}
 }
