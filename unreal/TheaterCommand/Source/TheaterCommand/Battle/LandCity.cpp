@@ -153,6 +153,7 @@ namespace LandScape
 			bool bWindowsFar = false; // (the trial "cityfar") its plain level keeps its windows, its broken top, its soot and its roof; off: plain blocks
 			bool bWorked = false; // (the trial "wallwork") every colour says what wears it, brick, plaster, slate or wood, and M_LandWall draws that; a heap lies as rubble does (Debris)
 			bool bFlat = false; // (a hot dry land's town) its houses' roofs are flat behind a parapet, with what a household keeps up there
+			bool bOffice = false; // (with it) a town block of poured concrete: a water tank on its roof, no lattice bays and no household's things
 			bool bMud = false;  // (with it, on the sand) of mud brick: roof logs' ends through the walls, no cornice on a low house
 			bool bPlainest = false; // (with it) the level beyond LandField::BaseMesh::BlocksFrom: a wall one face to its broken top, a bay's windows one dark stripe
 		};
@@ -1806,8 +1807,21 @@ namespace LandScape
 				});
 				if (Lod <= 1) Block(W, V3d{ SX, SY - Back * 1.11, Z }, Ax, Ay, Up, -0.42, 0.42, -0.015, 0.015, 0.05, 1.8, false, [&](const V3d&, const V3d&) { return Rgb(52, 42, 33); });
 			}
-			if (Lod >= 2) return;
 			const double Free = -Way * (HX - 1.9); // (the other end, past the hole or before it)
+			if (P.bOffice)
+			{
+				// (the lift's or the water's tank on four posts)
+				if (Unit(Hash(Key, 0x5AA)) > 0.65 || HY < 3.0) return;
+				const V3d O{ Free, -Back * (HY - 2.0), Z };
+				const Tone Steel = Rgb(92, 88, 82), Tank = Varied(Rgb(118, 104, 90), 0.85 + 0.3 * Unit(Hash(Key, 0x5AB)), 0.0);
+				Turned(W, O, { { 1.15, 1.5 }, { 1.15, 3.3 }, { 0.0, 3.62 } }, Lod == 0 ? 12 : 6, false, false, Tank, [&](const V3d& Q, const V3d&) { return Varied(Tank, 0.86 + 0.16 * Smooth(1.5, 3.3, Q.Z - Z) + 0.05 * Noise(Q.X * 3.0, Q.Z, Key), 0.0); }, [](double, int) { return true; });
+				if (Lod <= 1)
+					for (const double Px : { -0.75, 0.75 })
+						for (const double Py : { -0.75, 0.75 }) Beam(W, O + V3d{ Px, Py, 0.0 }, O + V3d{ Px, Py, 1.55 }, 0.12, Steel);
+				Block(W, O, Ax, Ay, Up, -1.0, 1.0, -1.0, 1.0, 1.42, 1.52, true, [&](const V3d&, const V3d&) { return Steel; });
+				return;
+			}
+			if (Lod >= 2) return;
 			const double Which = Unit(Hash(Key, 0x5A4));
 			if (Which < 0.5 && HY > 3.2) Shade(W, P, V3d{ Free, -Back * (HY - 1.9), Z }, 2.7, 2.4, 1.9, Key ^ 0x5A5, Lod);
 			else if (Which < 0.8 && HY > 3.0)
@@ -2143,7 +2157,7 @@ namespace LandScape
 			}
 			// The roof (a holed one, or an untouched one's whole): rafters bare where its slates or tiles are gone; its ridge
 			// along x. A stack on each gable. In a hot dry land a flat one.
-			if (P.bFlat && St != SStump && St != SHalf) FrontOfSouth(W, P, Key ^ 0x50F, Lod, Storeys, F.Bays, Long, HD, HolesFront);
+			if (P.bFlat && !P.bOffice && St != SStump && St != SHalf) FrontOfSouth(W, P, Key ^ 0x50F, Lod, Storeys, F.Bays, Long, HD, HolesFront);
 			if (P.bFlat && (St == SHoled || St == SWhole))
 			{
 				const double HoleX = R.Range(-0.25, 0.25) * Long, HoleR = R.Range(0.18, 0.28) * Long;
@@ -4435,6 +4449,8 @@ namespace LandScape
 			std::function<LandField::Base(LandField::Base)> SlotFor;
 		};
 
+#include "LandCityAsia.inl"
+
 		class City final : public Region
 		{
 		public:
@@ -4446,6 +4462,10 @@ namespace LandScape
 				// (the style: brick and slate in the north and west, plaster and plank east of the Oder, stone and plaster and
 				// tile in the south and wherever the climate is hot)
 				Sty = bHot || F.Lat < 44.5 ? South : (F.Lon >= 15.0 && F.Lat < 62.0) ? East : North;
+				// (in East Asia its streets are LandCityAsia.inl's; what is brick and stone at their heart, the works and the station are
+				// the north's, as they were built there: inside "wallwork")
+				Whose = F.Tried("wallwork") ? EasternAt(F.Lat, F.Lon) : Eastern::No;
+				if (Whose != Eastern::No) Sty = North;
 				Pt = PaintsOf(Sty);
 				// (flat roofs, by the country round it: mud brick and palms on the sand, and in the dry lands east of the Caucasus and
 				// in Mexico; limewash about the Mediterranean's south and east, on Crete and Malta and at the Strait)
@@ -4490,6 +4510,7 @@ namespace LandScape
 				const double Pick = Unit(Hash(S, 0xA417));
 				Mark = Sty == South ? (Pick < 0.55 ? KDome : Pick < 0.8 ? KSpire : KStation) : Sty == East ? (Pick < 0.45 ? KSpire : Pick < 0.8 ? KDome : KStation) : (Pick < 0.65 ? KSpire : KStation);
 				if (bMinarets) Mark = Pick < 0.85 ? KDome : KStation;
+				if (Whose != Eastern::No) Mark = Pick < 0.6 ? KSpire : Pick < 0.75 ? KDome : KStation;
 				if (F.Tried("outskirts")) MakeLand(F, S);
 				bYards = Land && F.Tried("yards");
 			}
@@ -5885,8 +5906,9 @@ namespace LandScape
 			 * a fifth a darker, older plaster; the rest the street's own. Each slot one building, so the street mixes them. */
 			Paints RowPaints(uint64_t Key, bool bPlainest) const
 			{
-				Paints Q = Pt;
+				Paints Q = Whose != Eastern::No ? EasternBlock(Pt, Key) : Pt;
 				Q.bPlainest = bPlainest;
+				if (Whose != Eastern::No) return Q;
 				const double U = Unit(Hash(Key, 0xB21C));
 				if (U < 0.33)
 				{
@@ -5926,6 +5948,7 @@ namespace LandScape
 				if (const int Thing = PlotThing(K); Thing >= 0)
 				{
 					if (bSand && Thing == 0) MudWall(W, Ours, Key, Lod >= 2 ? 1 : 0);
+					else if (Whose != Eastern::No && Whose != Eastern::Japan && Thing == 0) MudWall(W, EasternPaints(Ours, Whose, Key), Key, Lod >= 2 ? 1 : 0);
 					else if (bSand) Shade(W, Ours, V3d{}, 2.6, 2.3, 2.0, Key, Lod >= 2 ? 1 : 0);
 					else if (Thing == 0) GardenFence(W, Key, Lod >= 2 ? 1 : 0);
 					else GardenHut(W, Key, Lod >= 2 ? 1 : 0);
@@ -5940,6 +5963,11 @@ namespace LandScape
 				{
 					const int Storeys = 2 + (K - KRow0) / 4, St = (K - KRow0) % 4;
 					const bool bShops = Storeys >= 4 && Unit(Hash(Key, 0x5409)) < 0.6;
+					if (Whose != Eastern::No && Storeys < 5)
+					{
+						EasternRow(W, Ours, Whose, Storeys, St, Key, Lod, FrontOf(Storeys), DeepOf(Storeys));
+						return;
+					}
 					const Paints Own = RowPaints(Key, bPlainest);
 					if (Lod == 2 && !Own.bWindowsFar) RowFar(W, Own, Storeys, St, Key, FrontOf(Storeys), DeepOf(Storeys));
 					else RowHouse(W, Own, Storeys, St, Key, Lod, bShops, FrontOf(Storeys), DeepOf(Storeys));
@@ -5947,18 +5975,25 @@ namespace LandScape
 				}
 				if (K >= KVilla0 && K < KVilla0 + 4)
 				{
-					Villa(W, Ours, K - KVilla0, Key, Lod, 10.4, 8.8);
+					if (Whose != Eastern::No) EasternVilla(W, Ours, Whose, K - KVilla0, Key, Lod, 10.4, 8.8);
+					else Villa(W, Ours, K - KVilla0, Key, Lod, 10.4, 8.8);
 					return;
 				}
 				if (K >= KVillaB0 && K < KVillaB0 + 4)
 				{
-					Villa(W, Ours, K - KVillaB0, Key, Lod, 9.0, 9.0);
+					if (Whose != Eastern::No) EasternVilla(W, Ours, Whose, K - KVillaB0, Key, Lod, 9.0, 9.0);
+					else Villa(W, Ours, K - KVillaB0, Key, Lod, 9.0, 9.0);
 					return;
 				}
 				if (K >= KRowWhole0 && K < KRowWhole0 + 4)
 				{
 					const int Storeys = 2 + (K - KRowWhole0);
 					const bool bShops = Storeys >= 4 && Unit(Hash(Key, 0x5409)) < 0.6;
+					if (Whose != Eastern::No && Storeys < 5)
+					{
+						EasternRow(W, Ours, Whose, Storeys, SWhole, Key, Lod, FrontOf(Storeys), DeepOf(Storeys));
+						return;
+					}
 					const Paints Own = RowPaints(Key, bPlainest);
 					if (Lod == 2 && !Own.bWindowsFar) RowFar(W, Own, Storeys, SWhole, Key, FrontOf(Storeys), DeepOf(Storeys));
 					else RowHouse(W, Own, Storeys, SWhole, Key, Lod, bShops, FrontOf(Storeys), DeepOf(Storeys));
@@ -5977,6 +6012,7 @@ namespace LandScape
 					break;
 				case KSpire:
 					if (bMinarets) Mosque(W, Ours, Key, Lod, false, Fd.Lon < 11.8);
+					else if (Whose != Eastern::No) EasternGate(W, Ours, Whose, Key, Lod);
 					else Church(W, Ours, Key, Lod);
 					break;
 				case KDome:
@@ -6764,6 +6800,7 @@ namespace LandScape
 			std::vector<int> LandKit;     // its kit's slots that are laid, in the order of the city's from KSlots on
 			std::vector<float> GapOf;     // the metres from the city, a square of the rules' each
 			Style Sty = North;
+			Eastern Whose = Eastern::No; // (whose streets, in East Asia)
 			Paints Pt;
 			bool bWrecks = false; // (the row "citywrecks")
 			bool bSand = false;     // (it stands on the desert's sand: mud walls, palms, bare yards)

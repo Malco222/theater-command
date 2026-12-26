@@ -4068,6 +4068,33 @@ No rows; each is part of the look it mends.
   (`Tools/film_sky/pack.py`, `hold_rims`), and far clouds take the haze by their distance to the power 0.8
   (`LandDome::HazePower`), as the hills before them do. Needs `TC_REBUILD=M_LandFilmSky`.
 
+## The towns of East Asia (inside `wallwork`, 26 December)
+
+The land playtest's LOOKS10-6: Seoul, Taihoku and Hsinking burned as European stone towns, with stepped gables and red
+tiles. `LandCity` knew three styles (`North`, `East`, `South`), all of them Europe's. `LandCityAsia.inl`, read by
+`LandCity.cpp` just before `class City`, holds the houses of five countries more, and `EasternAt(Lat, Lon)` says which of
+them a city stands in: northern China and Manchuria, southern China, Korea, Japan, Formosa. Everywhere else it says `No`,
+and not a point of a European, African or American city moves.
+
+- **One roof for all of them** (`HungRoof`, `LayHungRoof`): two slopes that hang in a curve and run out over the walls, laid
+  in rows of round tiles with a ridge a foot high whose ends turn up (`Horn`: most on Formosa, none in Japan), a hipped
+  skirt with a small gable over it where the country builds so (`Hip`), rafters' ends under the eaves, and a shell's hole
+  that shows the rafters across it and the dark under the tiles.
+- **Streets of shops** (`EasternRow`, two to four storeys): posts and board shutters below, lattices above, hung signs;
+  on Formosa and in southern China the front of the upper floor stands out over a walk on pillars; in Japan and Korea
+  the walls are timber and plaster, so what burnt there is posts and not a shell of brick (`CharredFrame`).
+- **The outskirts' houses** (`EasternVilla`) lie low under the same roof, and their yards have clay walls, but in Japan a
+  fence. **The church's place** has the old city gate, a tiered hall on a battered stone base (`EasternGate`).
+- **What stands five storeys high** (`EasternBlock`, `Paints::bOffice`) is the banks and offices of the 1920s and 1930s:
+  poured concrete with gray or sand render, or dull brown tiles, a flat roof with a water tank on posts. The north's red
+  brick stood there at first and read as cotton mills, blood red in a low sun.
+- Slots, plots, states (holed, gutted, half, stump) and heights are `LandCity`'s own, so the rules, the rubble and the
+  falls know nothing new. The plainest level (from 700 m, `cityfar`) is built apart (`EasternFar`) and holds the same
+  limits as Europe's: at most 200 triangles, the same outline and the same brightness within 15 %.
+
+Judge it with `LAND_FIELD_LATLON="37.5 127"` (Seoul), `"25 121.5"` (Taihoku), `"43.9 125.3"` (Hsinking, with snow),
+`"35.7 139.7"` (Tokyo) on `city-jap`, and `"31.2 121.4"` (Shanghai) on `city-ric`.
+
 ## Packaging
 
 Stage `Content/Data` (LandBattles, Battle, Sound) and `Content/Models` (Soldiers, Battle) with the game, as

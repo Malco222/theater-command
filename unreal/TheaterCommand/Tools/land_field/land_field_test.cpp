@@ -2986,7 +2986,8 @@ int main(int Argc, char** Argv)
 				const LandField::Rgb8& C = Bm.CrownCards.Colours[K];
 				Bright[1] += (0.3 * C.R + 0.59 * C.G + 0.11 * C.B) / static_cast<double>(Bm.CrownCards.Points());
 			}
-			if (Out > 0.0 || Top[0] > 1.05 * Top[1] + 0.3 || Top[0] < (bPalm ? 0.7 : 0.85) * Top[1] || Wide > 1.6 * Bm.Radius + 0.5 || Wide < 0.35 * Bm.Radius)
+			// (a clump of bamboo's middle ends a little lower than its nodding tips: 0.8)
+			if (Out > 0.0 || Top[0] > 1.05 * Top[1] + 0.3 || Top[0] < (bPalm ? 0.7 : 0.8) * Top[1] || Wide > 1.6 * Bm.Radius + 0.5 || Wide < 0.35 * Bm.Radius)
 				Bad += " " + Bm.Name + Fmt(" (%.1f m high, its crown %.1f)", Top[0], Top[1]) + Fmt(" (%.1f m wide, its trunk's reach %.1f)", Wide, Bm.Radius);
 			if (Bright[0] < 0.6 * Bright[1] || Bright[0] > 1.7 * Bright[1]) Bad += " " + Bm.Name + Fmt(" (%.0f bright, its leaves %.0f)", Bright[0], Bright[1]);
 		}
