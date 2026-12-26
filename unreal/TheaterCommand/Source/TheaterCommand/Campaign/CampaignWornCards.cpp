@@ -69,6 +69,16 @@ namespace
 	TAutoConsoleVariable<int32> CVarWornCards(
 		TEXT("tc.UI.WornCards"), 0,
 		TEXT("1 draws the pictures of tanks, lorries, guns and aircraft on the cards in the battles' worn paint: mud, rust, chipped edges, exhaust stains; 0: in flat colours, as before. Release 2; off as it comes."));
+
+	/** Whether a word of the land battles' looks is on ("-TheaterLandTrial=", into which the ship list gathers its rows). */
+	bool LandTried(const TCHAR* Word)
+	{
+		FString Words;
+		FParse::Value(FCommandLine::Get(), TEXT("TheaterLandTrial="), Words, false);
+		TArray<FString> Each;
+		Words.Replace(TEXT(" "), TEXT("")).ParseIntoArray(Each, TEXT(","));
+		return Each.ContainsByPredicate([Word](const FString& One) { return One.Equals(Word, ESearchCase::IgnoreCase) || One.Equals(TEXT("all"), ESearchCase::IgnoreCase); });
+	}
 }
 
 bool ACampaignMapActor::IsWornCardStyle()
@@ -321,6 +331,10 @@ namespace WornStudio
 			Out.Dress.Year = FMiniatureMesh::Year;
 			Out.Dress.Month = 7;
 			Out.Dress.bMarks = true;
+			// (the battles' own rows: one coat all war, every nation's mark, marks at their real size; LandBattle.cpp, MakeArmour)
+			Out.Dress.bAnyYear = LandTried(TEXT("anyyear")) && !FParse::Param(FCommandLine::Get(), TEXT("TheaterLandNoAnyYear"));
+			Out.Dress.bAllMarks = LandTried(TEXT("allmarks")) && !FParse::Param(FCommandLine::Get(), TEXT("TheaterLandNoAllMarks"));
+			Out.Dress.bRealMarks = LandTried(TEXT("realmarks")) && !FParse::Param(FCommandLine::Get(), TEXT("TheaterLandNoRealMarks"));
 			if (!NationKit::HasOwnDress(Nation))
 			{
 				Out.Dress.Own = OwnMachines::CoatOf(Out.Whose);

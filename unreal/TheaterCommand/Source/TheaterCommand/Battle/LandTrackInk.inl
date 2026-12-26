@@ -53,10 +53,9 @@ struct LandTrackFns
 		float Print = What > 23.5f ? What - 24.0f - 4.0f * Setts : floor(What * 0.25f), On = What > 23.5f ? 2.0f + Setts : What - 4.0f * Print;
 		// (snow lies thick where the ground's own paint is white; where it is thin or gone her tracks go through it into the
 		// grass and the earth, the one running into the other. Told strip by strip, a mark went brown, white, brown)
-		float Lying = On > 2.5f ? 1.0f : 0.0f, Snow = Lying * Ease(0.49f, 0.69f, (Ground.x + Ground.y + Ground.z) * 0.3333f);
+		float Lying = On > 2.5f ? 1.0f : 0.0f;
 		// (on a street only the snow takes her mark, as thick as hides the setts: LandRowsChip's Paved. Bare stones keep none)
 		float Thick = saturate(5.0f * (0.30f * Ground.x + 0.59f * Ground.y + 0.11f * Ground.z - 0.62f));
-		Snow = max(Snow, Setts);
 		float Grass = On < 0.5f ? 1.0f : 0.5f * Lying, Corn = abs(On - 1.0f) < 0.5f ? 1.0f : 0.0f;
 		float Wheel = abs(Print - 3.0f) < 0.5f ? 1.0f : 0.0f, Mat = abs(Print - 4.0f) < 0.5f ? 1.0f : 0.0f, Churned = Print > 4.5f ? 1.0f : 0.0f, Printed = 1.0f - max(Mat, Churned);
 
@@ -66,6 +65,9 @@ struct LandTrackFns
 		float2 Px = Two(Ax.x * 0.5119f + Ax.y * 0.3588f, Ax.y * 0.5119f - Ax.x * 0.3588f), Py = Two(Ay.x * 0.5119f + Ay.y * 0.3588f, Ay.y * 0.5119f - Ay.x * 0.3588f);
 		float4 T = LT_READ(Torn, P, Px, Py);
 		float Broad = LT_READ_LOD(Torn, P * 0.131f, 4.0f).z - 0.5f, Fine = T.z - 0.5f;
+		// (thin snow gives way under her here and holds there: told by its mean alone, a track over it was a ladder of bare earth
+		// from end to end)
+		float Snow = max(Lying * Ease(0.40f, 0.62f, (Ground.x + Ground.y + Ground.z) * 0.3333f + 0.55f * Broad + 0.22f * Fine), Setts);
 		// (a churned print has no links to count: its stalks and its print are read as they come, and not used)
 		float2 Run = Two(0.17f + 0.10f * Mat, 0.08333333f);
 		float4 L = LT_READ(Torn, Two(Uv.x * Run.x + 0.37f * Print, Uv.y * Run.y), Two(Gx.x * Run.x, Gx.y * Run.y), Two(Gy.x * Run.x, Gy.y * Run.y));
@@ -118,7 +120,8 @@ struct LandTrackFns
 		float Rooted = saturate(0.55f + 1.6f * Fine + 0.9f * Broad + 0.35f * Churned);
 		float3 Heap = Mixed(Ground * (0.84f + 0.42f * Fine), Soil * 1.10f, Grass * Rooted + (1.0f - Grass) * 0.70f);
 		Heap = Mixed(Heap, Straw * (0.94f + 0.4f * Fine), Corn * 0.80f);
-		Heap = Mixed(Heap, Ground * (1.0f + 0.22f * Fine), Snow * 0.92f);
+		// (what she heaps is snow, also where the straw between makes the ground's mean colour yellow)
+		Heap = Mixed(Heap, Mixed(Ground, float3(0.78f, 0.80f, 0.85f), 0.65f * Lying) * (1.0f + 0.22f * Fine), Snow * 0.92f);
 
 		LandTrackLook Out;
 		float None = Code > 0.99f ? 1.0f : 0.0f;

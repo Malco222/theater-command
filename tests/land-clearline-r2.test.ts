@@ -4,7 +4,8 @@
 //   Sightlines.stopped says how far it gets before a crest or a closed hedge bank;
 //   the drill          fights the same battle with it to the last digit, and hardly a round it draws goes through a house.
 import { describe, expect, it } from 'vitest';
-import { livePiece, type LiveBattle, type LiveOpts } from '../src/battle/land/live';
+import { PIECES, ticketOf } from '../src/battle/land/pieces';
+import { livePiece, liveTicket, type LiveBattle, type LiveOpts } from '../src/battle/land/live';
 import { BOX_CELL, Houses, boxKey, type Box } from '../src/battle/land/round';
 import { Sightlines } from '../src/battle/land/sight';
 import { LAND } from '../src/battle/land/rules';
@@ -113,4 +114,32 @@ describe('a battle among houses', () => {
     // (off, every man who falls to small arms or a tank is shot by one who is drawn; on, by one who sees him where there is one)
     expect(on.unseen).toBeLessThan(on.kills * 0.6);
   }, 240_000);
+});
+
+// The cars, AA vehicles and light ones that go with a block (FILMS2-5: "one gun knocks out three vehicles in the same
+// tenth of a second"): three squads of one each came to their half together.
+describe('the vehicles that go with a block', () => {
+  interface Sq { esc?: string; of?: number; men: { fell?: number }[] }
+  /** A campaign battle in Normandy; the block with the most of them is struck down to three tenths in one tick: when each fell, and how many it had. */
+  function struck(clearline: boolean): { fell: number[]; had: number } {
+    const L = liveTicket(ticketOf(PIECES.find((x) => x.key === 'normandy-1944')!, 11, 'att') as never, { me: null, cars: true, aa: true, light: true, clearline } as LiveOpts);
+    L.to(5, 100000);
+    const of = new Map<number, { fell?: number }[]>();
+    for (const sq of (L.drill as unknown as { squads: Map<number, Sq> }).squads.values()) if (sq.esc !== undefined) of.set(sq.of!, [...(of.get(sq.of!) ?? []), ...sq.men]);
+    const [id, all] = [...of].sort((p, q) => q[1].length - p[1].length)[0], u = L.sim.units.find((x) => x.id === id)!;
+    u.str = u.str0 * 0.3;
+    u.figures = Math.max(1, Math.ceil(u.tray * u.str));
+    L.to(60, 100000);
+    expect(L.sim.t).toBeGreaterThan(50);
+    return { fell: all.flatMap((m) => (m.fell === undefined ? [] : [m.fell])).sort((p, q) => p - q), had: all.length };
+  }
+
+  it('fall one after another, no quicker than a gun loads, and as many of them as the block lost', () => {
+    const off = struck(false), on = struck(true);
+    expect(off.had).toBeGreaterThan(3);
+    expect(off.fell[2] - off.fell[0]).toBeLessThan(0.15); // (three at once)
+    expect(on.fell.length).toBe(Math.round(on.had * 0.7));
+    on.fell.slice(1).forEach((t, i) => expect(t - on.fell[i]).toBeGreaterThanOrEqual(4.95));
+    expect(on.fell[on.fell.length - 1]).toBeLessThan(5.2 + 10 * on.fell.length);
+  }, 120_000);
 });
