@@ -101,6 +101,19 @@ describe('the airfield raid\'s card', () => {
     expect(WORTH).toContain(p.verdict);
   });
 
+  it('a raid on shipping and one on a town claim the exchange too: neither counts what the bombs are for', () => {
+    const { g, bombers } = war();
+    let seen = 0;
+    for (let i = 0; i < g.seas.length; i++) {
+      const p = planRaid(g, 'strike', i, bombers.map((f) => f.id));
+      if (p.why) continue;
+      expect(WORTH).toContain(p.verdict);
+      expect(p.measure).toBe(MEASURE);
+      seen++;
+    }
+    expect(seen).toBeGreaterThan(0);
+  });
+
   it('leaves every other raid\'s card as it was', () => {
     const { g } = war();
     let seen = 0;

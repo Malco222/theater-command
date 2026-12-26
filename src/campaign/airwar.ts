@@ -876,7 +876,7 @@ export interface RaidPlan {
   success: number;
   verdict: string;
   /**
-   * The card's own name for that chance, where "success" would misname it (an airfield raid: FIELD_VERDICT). Unset,
+   * The card's own name for that chance, where "success" would misname it (a raid on an airfield, a town or shipping: FIELD_VERDICT). Unset,
    * the card says "Chance of success".
    */
   measure?: string;
@@ -885,6 +885,8 @@ export interface RaidPlan {
   bomberLossN: number;
   fighterLossN: number;
   foeLossN: number;
+  /** What the bombs should be worth to the enemy, counted in aircraft as the forecast weighs it, beside the fighters shot down (staffpick.ts). */
+  worth?: number;
   /** What the raid should do, a sentence each. */
   effects: string[];
   /**
@@ -980,7 +982,7 @@ const VERDICT: [number, string][] = [[0.8, 'Very likely to succeed'], [0.6, 'Lik
  */
 const FIGHT_VERDICT: [number, string][] = [[0.8, 'Very likely to win the air fight'], [0.6, 'Likely to win the air fight'], [0.4, 'The air fight could go either way'], [0.2, 'Likely to lose the air fight'], [0, 'Very likely to lose the air fight']];
 /**
- * The same chance, worded for what it weighs, for a raid on an airfield (the campaign playtest's find, 22 December 2026:
+ * The same chance, worded for what it weighs, for a raid on an airfield, on a town or on shipping (the campaign playtest's find, 22 December 2026:
  * "Chance of success 0%: very likely to fail" above "Should shut the field until its owner repairs it", on a raid that
  * did shut it). The chance is the exchange: what the raid costs the enemy, in aircraft, against the aircraft it costs
  * the raiders (damage.json field.worth: those destroyed on the ground, a share of those grounded, the levels burned).
@@ -1122,7 +1124,7 @@ function figuresOf(g: Game, kind: RaidKind, target: number, fc: ReturnType<typeo
  * group that can reach (for a raid without bombers, the nearest fighter group). Fighter groups ordered to stick with
  * a bomber group that is going go too. Nothing is changed: launchRaid() flies it.
  */
-export function planRaid(g: Game, kind: RaidKind, target: number, ids?: number[], nat: string | null = g.human, truth = false): RaidPlan {
+export function planRaid(g: Game, kind: RaidKind, target: number, ids?: number[], nat: string | null = g.human, truth = false, brief = false): RaidPlan {
   const row = kindRow(kind);
   const place = placeOf(g, kind, target, nat);
   const quarry = kind === 'fleet' ? g.fleets.find((x) => x.id === target) ?? null : null;
@@ -1250,11 +1252,15 @@ export function planRaid(g: Game, kind: RaidKind, target: number, ids?: number[]
   plan.success = shownChance(kind, fc);
   plan.verdict = VERDICT.find(([least]) => plan.success >= least)![1];
   // (An airfield raid's chance is worded for the exchange it weighs: FIELD_VERDICT.)
-  if (kind === 'airfield') { plan.measure = FIELD_MEASURE; plan.verdict = FIELD_VERDICT.find(([least]) => fc.success >= least)![1]; }
+  // (A raid on a town and one on shipping too: the air battle tester, 26 December 2026. 700 bombers over Nanking with no
+  // fighter up took a fifth of its works down for 8 of them, and the card said "Chance of success 0%: very likely to fail".
+  // What an assault gains by it, and merchant ships sunk, are not in the exchange, so the words claim the exchange alone.)
+  if (kind === 'airfield' || kind === 'town' || kind === 'strike') { plan.measure = FIELD_MEASURE; plan.verdict = FIELD_VERDICT.find(([least]) => fc.success >= least)![1]; }
   plan.bomberLoss = fc.bomberLoss;
   plan.bomberLossN = Math.round(fc.bmrLoss);
   plan.fighterLossN = Math.round(fc.ftrLoss);
   plan.foeLossN = Math.round(fc.foeLoss);
+  plan.worth = fc.worth;
   plan.effects = effectsOf(g, kind, target, fc, nat, { escort: a.E, up: a.D });
   // (Release 1.5.2: a fight for the sky sent with fewer fighters over the target than hold a sky, air.json sky.least,
   // cannot win it whatever the odds. The card says so in a line of its own, and words its chance for the fight alone.)
@@ -1293,7 +1299,8 @@ export function planRaid(g: Game, kind: RaidKind, target: number, ids?: number[]
   if (kind === 'line') plan.wear = fc.cut;
   // What meeting up is worth: each bomber group alone, with the fighters from its own airfield, beside all of them together.
   const bombers = going.filter((f) => f.bmr > 0);
-  if (bombers.length >= 2) {
+  // (Speed: `brief`, for a list of targets, leaves this out. It weighs the raid once more for every bomber group, and no list prints it.)
+  if (bombers.length >= 2 && !brief) {
     const alone = bombers.map((b) => assessAir(g, [b, ...going.filter((x) => x.bmr <= 0 && homeOf(x) === homeOf(b))], m, target, known)).filter((x) => !x.why).map((x) => x.bomberLoss);
     if (alone.length) {
       const lo = Math.min(...alone), hi = Math.max(...alone);

@@ -204,6 +204,7 @@ import { TAKEN, setTaken, takenCard, takenRow, takenSet } from '../../../src/cam
 import { PACIFIC as PACIFIC_RULES, setShoreFree, shoreFreeSet } from '../../../src/campaign/pacific';
 import { BERTHS, berthsSet, setBerths } from '../../../src/campaign/berths';
 import { EVERYHIT, everyHitSet, setEveryHit } from '../../../src/campaign/everyhit';
+import { STAFFPICK, fewestFighters, setStaffPick, staffPickSet } from '../../../src/campaign/staffpick';
 import { neutralSays, neutralSet, setNeutral, shutLine } from '../../../src/campaign/neutralports';
 import { postroomSays, postroomSet, postsSay, setPostroom } from '../../../src/campaign/postroom';
 import { cratedSays, cratedSet, cratesTip, setCrated } from '../../../src/campaign/cratedair';
@@ -1488,6 +1489,7 @@ function drawView(step = false) {
     // (Release 2, berths.ts) Whether a raid on a harbour goes for the big ships and a computer's fleet in a tense peace spends some months at sea (the switch as set: it reads in the grand campaign).
     berths: berthsSet(s),
     everyhit: everyHitSet(s), // (release 2, everyhit.ts: every bomber counts against ships; the switch as set)
+    staffpick: staffPickSet(s), // (release 2, staffpick.ts: your staff suggests a raid; the switch as set)
     // (Release 2, neutralports.ts) Whether a friend's harbour is shut to warships and troopships fighting an enemy it is at peace with (the switch as set: it reads in free play on the whole-world map).
     neutralports: neutralSet(s),
     // (Release 2, postroom.ts) Whether a guard post of a few hundred men takes none of a province's five corps places and none of an island's room (the switch as set: it reads on the whole-world chart, at the stops that keep no book).
@@ -13122,19 +13124,10 @@ function raidEscortOf(s: Game, k: RaidKind, target: number, p: RaidPlan, carry: 
   if (p.why || (sky ? p.fighters : p.bombers) < 1 || k === 'night' || k === 'recon') return null;
   const more = p.seats.filter((x) => x.kind === 'ftr' && !x.why && !x.picked && x.aircraft >= 1);
   if (!more.length) return null;
-  const weigh = (n: number): RaidPlan => weighRaid(s, k, target, [...carry, ...more.slice(0, n).map((x) => x.id)]);
-  const all = weigh(more.length);
-  if (all.why) return null;
-  // As few as do it (the air battle tester, 26 December 2026: 23 groups sent over Sicily where the first 3 gave the same
-  // chance, and every one leaves its patrol at home): the shortest run of them, nearest first, that comes within two
-  // points of what all of them bring and loses hardly a bomber more. So the press leaves nothing worth another.
-  const points = (x: RaidPlan): number => Math.round(x.success * 100), few = Math.max(2, Math.ceil(p.bombers * 0.02));
-  const does = (x: RaidPlan): boolean => !x.why && points(all) - points(x) <= 2 && Math.round(x.bomberLossN) - Math.round(all.bomberLossN) < few && (!!all.tooFew || !x.tooFew);
-  let q = all, send = more.length;
-  for (let lo = 1; lo < send;) {
-    const mid = (lo + send) >> 1, x = weigh(mid);
-    if (does(x)) { q = x; send = mid; } else lo = mid + 1;
-  }
+  // (As few as do it: staffpick.ts fewestFighters. So the press leaves nothing worth another.)
+  const least = fewestFighters(p, more.length, (n) => weighRaid(s, k, target, [...carry, ...more.slice(0, n).map((x) => x.id)]));
+  if (!least) return null;
+  const { plan: q, send, few } = least;
   const share = (n: number): string => `${Math.round(n * 100)}%`, count = (n: number): string => Math.round(n).toLocaleString('en-US');
   const saved = Math.round(p.bomberLossN) - Math.round(q.bomberLossN), better = Math.round(q.success * 100) - Math.round(p.success * 100);
   // (Too few to hold a sky, and enough with the rest: the reason to send them, whatever the chance.)
@@ -14064,6 +14057,13 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     setBerths(s, part[1] === 'on');
     ok = true;
     note = berthsSet(s) ? BERTHS.says.on : BERTHS.says.off;
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'staffpickrule') {
+    // (Release 2, staffpick.ts: your staff suggests a raid; the air battle tester's find of 26 December 2026.) In any month.
+    setStaffPick(s, part[1] === 'on');
+    ok = true;
+    note = staffPickSet(s) ? STAFFPICK.says.on : STAFFPICK.says.off;
     return { ok, note, fly, flies, open, view: view() };
   }
   if (part[0] === 'everyhitrule') {
@@ -17163,6 +17163,8 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   berthsrule: (s) => setBerths(s, true),
   // (Release 2, everyhit.ts: every bomber counts against ships; switched in any month.)
   everyhitrule: (s) => setEveryHit(s, true),
+  // (Release 2, staffpick.ts: your staff suggests a raid; switched in any month.)
+  staffpickrule: (s) => setStaffPick(s, true),
   // (Release 2, neutralports.ts, postroom.ts and armclock.ts: Neutral harbours are closed, Guard posts take no room and
   // America arms as the war comes closer, 24 December 2026. Their ship list rows ship ON since Brian chose them that
   // day; the rules themselves are off until these or the options rows turn them on.)

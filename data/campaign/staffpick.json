@@ -1,0 +1,21 @@
+{
+  "_about": {
+    "what": "Your staff suggests a raid (release 2, src/campaign/staffpick.ts; the air battle tester, 26 December 2026). At the head of the page PLAN A RAID and of each list of targets, the raid worth flying, with the groups it needs. Behind the flag 'staffpick' (act 'staffpickrule:on'), for the player's own pages in the grand campaign. It changes nothing in the war: with the switch off the pages are what they were, and with it on no figure, save or computer order moves.",
+    "why": "A list of targets is in order of distance (up to 169 of them) and says nothing of which one pays. In 60 saved wars the nearest target of a bombing raid by day had a 10 % chance and by night 11 %; the best one, with fighters along by day, 44 % and 40 %.",
+    "least": "The staff puts its name to a raid only from this chance up, at the low end where the target is out of sight and the card gives a band. Held against the truth behind the fog in those wars: of 195 such raids none had less than a 40 % chance, and they were 88 to 99 % on average, as their cards said.",
+    "more": "Fighters from other airfields go along only where they make the raid worth this much more, as every one of them leaves its patrol.",
+    "idle": "A raid on troops or on their fieldworks readies them for an attack in the same month. Where no army of his side stands beside them it counts for this much of itself. So does a bombing raid on a place without industry whose chance of cutting the railway is under 'rail'.",
+    "look": "So many targets of a list, those with most to win, are also weighed with every fighter in reach going along. 'glance' is the page PLAN A RAID, which weighs every kind at once: the 'near' nearest targets of each, and 'look' of them with fighters. In those 60 wars 12 found every raid that 30 did but one of 194, and the page's three best were worth 98 % of the three best there are, for a tenth of a second at most."
+  },
+  "least": 0.6,
+  "more": 1.1,
+  "look": 12,
+  "glance": { "near": 25, "look": 5 },
+  "idle": 0.25,
+  "rail": 0.25,
+  "kinds": 3,
+  "says": {
+    "on": "Your staff suggests a raid: the page PLAN A RAID and every list of targets start with the raid worth flying, and with the groups it needs.",
+    "off": "The lists of targets are in order of distance, and which raid is worth flying is yours to find."
+  }
+}

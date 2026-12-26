@@ -1748,6 +1748,7 @@ struct FCampaignView
 	bool bRival = false; // (release 2, noscript.ts rivalOn) at Anything goes another great power may demand far ground of a great power in the player's hands that no neighbour is a match for (the switch as set)
 	bool bBerths = false; // (release 2, berths.ts) a raid on a harbour goes for the big ships, and a computer's fleet in a tense peace spends some months at sea (the switch as set)
 	bool bEveryHit = false; // (release 2, everyhit.ts) 'Every bomber counts against ships': a ship alone at sea can be sunk like any other, and more bombers never sink fewer ships (the switch as set)
+	bool bStaffPick = false; // (release 2, staffpick.ts) 'Your staff suggests a raid': the pages of raids start with the raid worth flying and the groups it needs (the switch as set)
 	bool bPostRoom = false; // (release 2, postroom.ts) a guard post of a few hundred men takes none of a province's five corps places and none of an island's room (the switch as set)
 	bool bCratedAir = false; // (release 2, cratedair.ts) more air groups than one cross an ocean in a month, each further one in the place of a corps in the troopships (the switch as set)
 	bool bCityShore = false; // (release 2, cityshore.ts) a city that enemy troops hold is shut to landings from the sea, where there is ground beside it to come by (the switch as set)

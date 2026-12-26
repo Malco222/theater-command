@@ -2430,8 +2430,8 @@ export const raidCountFor = (g: Game, kind: RaidKind, lead = -1): number => (eve
  * A raid weighed up before it is ordered: who could fly it, who is going, what will meet it, the chance of success,
  * the losses to expect and what meeting up is worth. Leave `ids` out for the staff's proposal.
  */
-export const previewRaid = (g: Game, kind: RaidKind, target: number, ids?: number[]): RaidPlan => {
-  const p = planRaid(g, kind, target, ids, g.human);
+export const previewRaid = (g: Game, kind: RaidKind, target: number, ids?: number[], brief = false): RaidPlan => {
+  const p = planRaid(g, kind, target, ids, g.human, false, brief);
   return eveRaid(g, kind) ? { ...p, why: EVE_NO_RAID } : p;
 };
 

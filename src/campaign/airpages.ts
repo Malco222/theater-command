@@ -37,6 +37,7 @@ import { shipList } from './navy';
 import { townName } from './towns';
 import { BOMBERS, bomberCard, bomberMark, carriesNames, countWord, flownWord, headStart, keptByName, tourOf } from './bombers';
 import { BUDGET } from './economy';
+import { STAFFPICK, gains, staffPick, staffPickOn, staffPicks, sureChance, topChance, type StaffPick } from './staffpick';
 import type { CrewOrder } from './types';
 
 export interface PageButton { label: string; act: string; ok: boolean; tip: string; danger?: boolean }
@@ -149,7 +150,7 @@ function raidsPage(g: Game): Page | null {
     id: 'raids', title: 'PLAN A RAID', headline: 'Pick the kind of raid, then its target',
     note: 'You pick the target and see the chance of success and the losses to expect. Then you choose which groups fly it, from one airfield or several: bombers that meet up lose fewer of their number, and fighters in range go with them.',
     top: [BACK, reportsDoor(g)],
-    sections: [{ heading: 'KINDS OF RAID', text: '', rows: menu.map((k) => ({ nat: '', title: k.label, lines: [k.blurb, k.why ?? `${k.targets} target${k.targets === 1 ? '' : 's'} in reach this month.`], buttons: [{ label: 'PICK A TARGET', act: `open:raid:${k.key}`, ok: up && !k.why, tip: k.why ?? '' }] })) }],
+    sections: [...(staffPickOn(g) && menu.some((k) => k.targets > 0 && k.key !== 'recon') ? [staffSection(g, staffPicks(g), up)] : []), { heading: 'KINDS OF RAID', text: '', rows: menu.map((k) => ({ nat: '', title: k.label, lines: [k.blurb, k.why ?? `${k.targets} target${k.targets === 1 ? '' : 's'} in reach this month.`], buttons: [{ label: 'PICK A TARGET', act: `open:raid:${k.key}`, ok: up && !k.why, tip: k.why ?? '' }] })) }],
   };
 }
 
@@ -159,6 +160,60 @@ const lossLine = (p: RaidPlan): string => (p.fog && !p.fog.live ? fogLossLine(p,
 /** Fog on raids (airfog.ts, its switch on): out of sight the same line gives each figure as a band, low end to high. */
 const fogLossLine = (p: RaidPlan, f: NonNullable<RaidPlan['fog']>): string =>
   `${p.measure ?? 'Chance of success'} ${band(f.success[0], f.success[1])}, not scouted. Likely losses: ${[p.bombers ? `${band(f.bomberLossN[0], f.bomberLossN[1], false)} of ${num(p.bombers)} bombers (${band(f.loss[0], f.loss[1])})` : '', p.fighters ? `${band(f.fighterLossN[0], f.fighterLossN[1], false)} of ${num(p.fighters)} fighters` : ''].filter(Boolean).join(', ') || 'none'}.`;
+
+const STAFF_SAYS = 'YOUR STAFF SUGGESTS';
+/** "The 352nd Fighter Group", "A, B and C", "A, B, C and 9 more groups": who flies a raid the staff suggests. */
+const whoGoes = (p: RaidPlan): string => {
+  const names = p.seats.filter((s) => s.picked).map((s) => s.name), more = names.length - 3;
+  const said = more > 1 ? [...names.slice(0, 3), `${more} more groups`] : names;
+  return said.length < 2 ? said.join('') : `${said.slice(0, -1).join(', ')} and ${said[said.length - 1]}`;
+};
+/** (Release 2, staffpick.ts.) A raid the staff would fly, as a row: its button opens the raid's card with the groups it needs. */
+function staffRow(g: Game, x: { target: RaidTarget; plan: RaidPlan }, up: boolean, title: string): PageRow {
+  const { target: t, plan: p } = x;
+  return {
+    nat: t.holder, title,
+    lines: [`${t.far[0].toUpperCase()}${t.far.slice(1)}. ${t.what ? `${t.what[0].toUpperCase()}${t.what.slice(1)}.` : ''}`, `With ${whoGoes(p)}: ${lossLine(p)}`, ...p.effects.slice(0, 1)],
+    buttons: [{ label: 'PLAN THIS RAID', act: `open:plan:${p.kind}:${t.id}:${p.picked.join('.')}`, ok: up, tip: 'Opens the raid\'s card with these groups picked. Nothing flies until you give the order there.' }],
+  };
+}
+/** The head of the page PLAN A RAID: the best raids of all kinds, or that none is worth its losses this month. */
+function staffSection(g: Game, picks: StaffPick[], up: boolean): Page['sections'][number] {
+  return {
+    heading: STAFF_SAYS,
+    text: picks.length ? '' : 'No raid in reach is worth its losses this month. Wait until more of your aircraft are ready, or move them nearer the enemy.',
+    rows: picks.map((x) => staffRow(g, x.pick!, up, x.pick!.plan.title)),
+  };
+}
+/** The head of one kind's targets: the one worth flying, or what the best of them comes to and, for the bombers, whether the other half of the day is better. */
+function staffHead(g: Game, x: StaffPick, group: number, up: boolean): Page['sections'] {
+  if (!x.best) return [];
+  if (x.pick) {
+    const few = x.of < 2;
+    return [{ heading: STAFF_SAYS, text: few ? '' : `Of the ${x.of} targets in reach, this one wins the most for what it should cost.`, rows: [staffRow(g, x.pick, up, x.pick.target.name)] }];
+  }
+  const p = x.best.plan, t = x.best.target, hidden = !!p.fog && !p.fog.live, chance = hidden ? band(p.fog!.success[0], p.fog!.success[1]) : pct(p.success);
+  // (A place nobody has scouted, whose chance may be good: a flight that photographs it shows it whole this month.)
+  const look = hidden && gains(p) && sureChance(p) < STAFFPICK.least && topChance(p) >= STAFFPICK.least && raidTargetsFor(g, 'recon').some((r) => r.id === t.id) ? previewRaid(g, 'recon', t.id) : null;
+  if (look && !look.why) return [{
+    heading: STAFF_SAYS, text: `None of these is a safe choice yet. The best may be ${t.name}, and nobody has scouted it.`,
+    rows: [{
+      nat: t.holder, title: `Scout ${t.name} first`, lines: [`From what is known the raid's chance is ${chance}. A few aircraft photograph it: its fighters and guns are seen at once, and the raid can fly this month.`],
+      buttons: [{ label: 'SEND THE FLIGHT', act: `scout:${look.picked[0]}:${t.id}`, ok: up, tip: '' }],
+    }],
+  }];
+  const swap: RaidKind | null = x.kind === 'bomb' ? 'night' : x.kind === 'night' ? 'bomb' : null;
+  const other = swap ? staffPick(g, swap, raidTargetsFor(g, swap, group), group) : null;
+  // (A raid that is sure to succeed can still be no use: too few aircraft to do anything there, or more of his own lost.)
+  const one = x.of < 2, sure = sureChance(p) >= STAFFPICK.least;
+  const none = !gains(p) ? `${one ? 'This raid would do too little to be worth the flight' : 'None of these would do enough to be worth the flight'} this month.`
+    : sure ? (one ? `This raid should cost you more aircraft than it costs the enemy, though its chance is ${chance}.` : `None of these is worth its losses this month. The surest, at ${t.name} (${chance}), should cost you more aircraft than it costs the enemy.`)
+    : one ? `This raid is not worth its losses this month: its chance is ${chance}.` : `None of these is worth its losses this month. The best chance is ${chance}, at ${t.name}.`;
+  return [{
+    heading: STAFF_SAYS, text: `${none} ${other?.pick ? `${swap === 'night' ? 'By night' : 'By day'} there is a better raid:` : 'Wait until more of your aircraft are ready, or pick another kind of raid.'}`,
+    rows: other?.pick ? [staffRow(g, other.pick, up, other.pick.plan.title)] : [],
+  }];
+}
 
 /**
  * Every target of a raid as the sections of its page (Brian, 24 November 2026: "you cant bomb germany from london").
@@ -277,8 +332,11 @@ function targetsPage(g: Game, kind: RaidKind, group: number): Page | null {
   const up = humanUp(g);
   const lead = group >= 0 ? [group] : undefined;
   const all = raidTargetsFor(g, kind, group);
+  // (Release 2, staffpick.ts: the staff weighs the same cards, each once.)
+  const plans = new Map<number, RaidPlan>();
+  const head = all.length && kind !== 'recon' && staffPickOn(g) ? staffHead(g, staffPick(g, kind, all, group, plans), group, up) : [];
   const row = (t: RaidTarget): PageRow => {
-    const p = previewRaid(g, kind, t.id, lead);
+    const p = plans.get(t.id) ?? previewRaid(g, kind, t.id, lead, true);
     const lines = [`${t.far[0].toUpperCase()}${t.far.slice(1)}. ${t.what ? `${t.what[0].toUpperCase()}${t.what.slice(1)}.` : ''} ${t.groups} of your groups could fly it.`];
     if (p.why) lines.push(p.why);
     else if (kind === 'recon') lines.push(`${p.verdict}. ${p.effects[0]}`);
@@ -300,7 +358,7 @@ function targetsPage(g: Game, kind: RaidKind, group: number): Page | null {
     headline: all.length ? `${all.length} target${all.length === 1 ? '' : 's'} in reach, ${sections.length > 1 ? 'by country' : 'nearest first'}`
       : lay ? `No target is in reach. Your aircraft could reach the enemy from ${placeName(lay)} if it had an airfield${layBy(g)}` : 'No target is in reach',
     note: k.blurb, top: [{ label: 'BACK', act: group >= 0 ? `open:group:${group}` : 'open:raids', ok: true, tip: '' }],
-    sections,
+    sections: [...head, ...sections],
   };
 }
 
