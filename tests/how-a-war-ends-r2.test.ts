@@ -97,6 +97,32 @@ describe('where nothing is scripted', () => {
   }, 60000);
 });
 
+// (The third round of late wars, 26 December 2026: Poland fought the Soviet Union for its life, and its list said that the war was decided.)
+describe('where nothing is scripted, a small country that a great power is still fighting', () => {
+  it('is told of the end once its own war is over, or at once where its own side is beaten', () => {
+    const g = war();
+    capitulate(g, 'GER', 'UK');
+    for (const n of Object.values(g.nations)) for (const e of [...n.atWar]) if (n.id < e) signPeace(g, n.id, e);
+    g.human = 'TUR'; g.phase = g.order.indexOf('TUR');
+    setWar(g, 'SOV', 'TUR');
+    expect(endNow(g)).not.toBeNull(); // (where history has its alliances, theirs is over, and the page says which wars of his go on)
+    signPeace(g, 'SOV', 'TUR');
+    capitulate(g, 'ITA', 'UK');
+    g.flags.noscript = 1; g.flags.hist = 5;
+    expect(endRow(g)?.t).toBe('THE WAR IS DECIDED: CHOOSE ITS END');
+    setWar(g, 'SOV', 'TUR');
+    expect(warDecided(g)).not.toBeNull(); // (the last act can be opened all the same)
+    expect(endNow(g)).toBeNull();
+    expect(endRow(g)).toBeNull();
+    signPeace(g, 'SOV', 'TUR');
+    setWar(g, 'BUL', 'TUR');
+    expect(endNow(g)).not.toBeNull(); // (a small war holds nothing back)
+    g.human = 'HUN'; g.nations.HUN.align = 'axis';
+    setWar(g, 'SOV', 'HUN');
+    expect(endNow(g)).not.toBeNull();
+  }, 60000);
+});
+
 describe('who stands and who has fallen, on the page of the end', () => {
   it('has the countries with next to nothing in one row, and says how each fallen one left the war', () => {
     const g = war();
