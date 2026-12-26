@@ -1026,6 +1026,11 @@ namespace LandKit
 			}
 		}
 
+		/** The armies that fought beside the British in British kit. */
+		bool Commonwealth(const std::string& Nation)
+		{
+			return Nation == "CAN" || Nation == "AUS" || Nation == "NZL" || Nation == "SAF" || Nation == "IND";
+		}
 		/** The nation's coat for a model that has none of its own (the lorry stands in for every army's). */
 		bool NationCoat(const Dress& D, std::string& OutName, std::string& OutUpper, std::string& OutUpper2, std::string& OutShade)
 		{
@@ -1069,9 +1074,10 @@ namespace LandKit
 					OutShade = b41 ? "644F30" : "6F6042";
 					return true;
 				}
-				if (D.Nation == "UK" || D.Nation == "ITA")
+				// (and with bAnyYear the Commonwealth's armies, who fought there in the same coat)
+				const bool bUK = D.Nation == "UK" || (D.bAnyYear && Commonwealth(D.Nation));
+				if (bUK || D.Nation == "ITA")
 				{
-					const bool bUK = D.Nation == "UK";
 					OutName = bUK ? "stone" : "sand";
 					OutUpper = bUK ? "C9B88E" : "8A7F5E";
 					OutUpper2 = OutUpper;
@@ -4104,6 +4110,13 @@ namespace LandKit
 			CoatUpper2 = D.Own.bSecond ? NationKit::Hex(D.Own.Second) : CoatUpper;
 			CoatUpper3 = CoatUpper2;
 			CoatShade = NationKit::Hex(NationKit::Darker(D.Own.Paint, 0.6));
+			bCamouflage = false;
+		}
+		// (on a desert field the British armies' Shermans, Stuarts, Crusaders and self-propelled guns are Light Stone, as
+		// their Matilda, whose file has the coat: the others' have none for the ground, and stood there in dark olive)
+		if (D.bAnyYear && D.Terrain == "desert" && D.Captured.empty() && (D.Nation == "UK" || Commonwealth(D.Nation)) && NationCoat(D, Coat, CoatUpper, CoatUpper2, CoatShade))
+		{
+			CoatUpper3 = CoatUpper2;
 			bCamouflage = false;
 		}
 		if (!CoatUpper.empty()) Paint[static_cast<size_t>(Upper)] = FromHex(CoatUpper);

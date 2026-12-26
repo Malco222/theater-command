@@ -92,6 +92,7 @@ namespace LandHouse
 		                  // two storeys; Storeys, Snow unread; Hurt 0 whole, 1 a shell through its roof, 2 a corner down, 3 burnt out), 11 the south's house (Italy, Greece; Roof unread, always round
 		                  // tiles; Snow unread): a village's as long as it is laid, or, 13 m long and 8 m deep or more, a farm: a
 		                  // house of two storeys with an outside stair up its front and a low stable against its gable
+		int Paint = 0;     // a log house's (Kind 7): 0 the east's, 1 the north's red with white frames, 2 the north's bare grey logs (its Roof 1 is turf, not straw)
 		double Snow = 0.0; // the snow lying (LandField's cover, 0 to 1): an east house's roof built under its blanket of snow
 		double HeapBelow = 0.9; // how far a rubble heap's rim runs down below its foot (as deep as the plinth where the field rises and dips: "rollingground")
 		bool bWork = false; // (release 2, "wallwork") each point says what it is made of (LandField::Stuff in the mesh's Marks), and its rubble lies as broken stone does

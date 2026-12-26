@@ -101,8 +101,16 @@ namespace LandScape
 			Farm(const LandField::Field& F, uint64_t S) : Region(F, S)
 			{
 				Month = std::clamp(F.Month, 1, 12);
-				bEast = F.Lon >= 15.5;
-				bRussia = F.Lon >= 23.5;
+				// (on trial "climate": Norway, Sweden and Finland, west of Karelia and north of Estonia, are neither the west's
+				// farms nor Russia's: red and grey log farms, spruce and birch; and past some 56 N every wood is the north's)
+				const bool bClimate = !F.Trial.empty() && F.Tried("climate");
+				bNorden = bClimate && ((F.Lat >= 57.8 && F.Lon >= 4.5 && F.Lon < 21.5) || (F.Lat >= 56.4 && F.Lon >= 12.7 && F.Lon < 19.0) || (F.Lat >= 59.9 && F.Lon >= 21.5 && F.Lon <= 30.0));
+				bNorth = bNorden || (bClimate && F.Lat >= 56.4 && F.Lon >= 20.5);
+				bEast = F.Lon >= 15.5 || bNorden;
+				// (and the Balkans behind the Dinaric Alps: mountains of beech and spruce, small farms, whitewashed houses under
+				// red tile, plum orchards, hay in stacks round a pole)
+				bBalkan = bClimate && InlandBalkans(F.Lat, F.Lon);
+				bRussia = F.Lon >= 23.5 && !bNorden && !bBalkan;
 				bArdennes = F.Lat >= 49.85 && F.Lat <= 51.0 && F.Lon >= 4.6 && F.Lon <= 7.6; // (Sedan, at 49.7, is the Meuse's farmland)
 				bSlate = (F.Lat >= 49.3 && F.Lon < 7.6) || F.Terrain == "hills" || F.Terrain == "mountain";
 				SnowLying = SnowOf(F, Look::Farmland);
@@ -117,11 +125,10 @@ namespace LandScape
 				// (on trial "climate", the land playtest's GROUND-8: the east's south, the Danube's plain, the Black Sea's
 				// steppe and the Caucasus' foothills, has no spruce forest but on its mountains and no log izba: its woods
 				// oak, ash and elm, its villages the whitewashed khata under thatch from the forest-steppe's edge south)
-				const bool bClimate = !F.Trial.empty() && F.Tried("climate");
 				bSouthEast = bClimate && bEast && F.Lat < 47.5;
-				bLogs = bRussia && !(bClimate && F.Lat < 50.5);
+				bLogs = bNorden || (bRussia && !(bClimate && F.Lat < 50.5));
 				// the share of the woods' blocks that are conifer: the Ardennes' spruce plantations most
-				Conifers = bArdennes ? 0.72 : bSouthEast ? (F.Terrain == "mountain" ? 0.3 : 0.0) : bEast ? 0.45 : 0.28;
+				Conifers = bArdennes ? 0.72 : bNorth ? 0.78 : bBalkan ? (bSlate ? 0.3 : 0.08) : bSouthEast ? (F.Terrain == "mountain" ? 0.3 : 0.0) : bEast ? 0.45 : 0.28;
 				// (the compartments' grid, turned its own way)
 				const double A = 0.35 + 0.5 * Unit(Hash(Seed, 0xC0F));
 				Ca = std::cos(A);
@@ -129,6 +136,8 @@ namespace LandScape
 				// the soil: the west's brown loam, Poland's paler sandy loam, Russia's darker
 				Soil = bRussia ? Rgb(98, 82, 66) : bEast ? Rgb(128, 106, 82) : Rgb(118, 94, 70);
 				if (bArdennes) Soil = Rgb(110, 92, 76); // (the shale's grey-brown)
+				if (bBalkan) Soil = Rgb(116, 94, 72);
+				if (bNorth) Soil = bNorden ? Rgb(106, 96, 82) : Rgb(100, 89, 75); // (thin, sandy, bleached by the needles)
 				// the grass by the season: winter's dull olive, spring's and summer's green, late summer drier
 				switch (Month)
 				{
@@ -166,19 +175,25 @@ namespace LandScape
 				// (the Ardennes' plateau cut by deep valleys: hills on every horizon; the champaign's long low swells; the
 				// east's plain)
 				if (bArdennes) return MeanZ + 46.0 * Fbm(X, Y, 3000.0, 3, Seed ^ 0xB1) + 14.0 * Fbm(X, Y, 800.0, 2, Seed ^ 0xB2);
+				if (bNorden || bBalkan)
+				{
+					// (the north's: high fells in the mountains, wooded ridges elsewhere; the Balkans' ranges the same)
+					const double High = bSlate ? 52.0 : 16.0;
+					return MeanZ + High * Fbm(X, Y, 2600.0, 3, Seed ^ 0xB1) + 0.28 * High * Fbm(X, Y, 760.0, 2, Seed ^ 0xB2);
+				}
 				if (bEast) return MeanZ + 8.0 * Fbm(X, Y, 3400.0, 3, Seed ^ 0xB1) + 2.5 * Fbm(X, Y, 900.0, 2, Seed ^ 0xB2);
 				return MeanZ + 16.0 * Fbm(X, Y, 2800.0, 3, Seed ^ 0xB1) + 4.0 * Fbm(X, Y, 750.0, 2, Seed ^ 0xB2);
 			}
-			double FarHills() const override { return bArdennes ? 40.0 : bEast ? 20.0 : 30.0; }
+			double FarHills() const override { return bArdennes ? 40.0 : bNorden || bBalkan ? (bSlate ? 60.0 : 28.0) : bEast ? 20.0 : 30.0; }
 			double LaneDepth(double /*X*/, double /*Y*/) const override { return 0.1; }
 			double LaneHalf(bool bVillage, double U) const override { return (bVillage ? 3.3 : 2.5) + 0.7 * U; }
 
 			// ------------------------------------------------------------------ the parcels
 
-			double PlotMin() const override { return bArdennes ? 36000.0 : 60000.0; }
-			double PlotMax() const override { return bArdennes ? 80000.0 : 140000.0; }
-			double FarTilled() const override { return bArdennes ? 0.4 : 0.66; }
-			double WoodsEdge() const override { return bArdennes ? 0.08 : bEast ? 0.18 : 0.24; }
+			double PlotMin() const override { return bArdennes ? 36000.0 : bNorden || bBalkan ? 16000.0 : 60000.0; }
+			double PlotMax() const override { return bArdennes ? 80000.0 : bNorden || bBalkan ? 42000.0 : 140000.0; }
+			double FarTilled() const override { return bArdennes ? 0.4 : bNorden ? 0.3 : bBalkan ? 0.45 : bNorth ? 0.5 : 0.66; }
+			double WoodsEdge() const override { return bArdennes ? 0.08 : bNorden ? 0.0 : bBalkan ? (bSlate ? 0.05 : 0.16) : bNorth ? 0.07 : bEast ? 0.18 : 0.24; }
 
 			int CropOf(int Kind, double U) const override
 			{
@@ -187,11 +202,12 @@ namespace LandScape
 				if (Kind == KRough) return Fallow;
 				if (Kind == KOpen)
 				{
-					const double Grazing = bArdennes ? 0.55 : bEast ? 0.32 : 0.3;
+					const double Grazing = bNorden ? 0.62 : bBalkan ? 0.58 : bArdennes ? 0.55 : bNorth ? 0.45 : bEast ? 0.32 : 0.3;
 					if (U < Grazing) return U < 0.7 * Grazing ? Pasture : Meadow;
 					U = (U - Grazing) / (1.0 - Grazing);
-					if (bEast) return U < 0.8 ? Strips : Fallow;
+					if (bEast && !bNorden) return U < 0.8 ? Strips : Fallow;
 				}
+				if (bNorden) return U < 0.5 ? Rye : U < 0.68 ? Roots : U < 0.9 ? Fallow : Plough; // (each farm its own small fields: rye and oats, potatoes)
 				if (bEast) return U < 0.72 ? Strips : U < 0.84 ? Rye : U < 0.92 ? Roots : Plough;
 				return U < 0.34 ? Winter : U < 0.58 ? Corn : U < 0.76 ? Roots : U < 0.92 ? Plough : Fallow;
 			}
@@ -696,12 +712,12 @@ namespace LandScape
 				case KChimney: return "BurntChimney";
 				case KWattle: return "WattleFence";
 				case KSweep: return "WellSweep";
-				case KHaystack: return "Haystack";
+				case KHaystack: return bNorden ? "HayRack" : "Haystack";
 				default: return nullptr;
 				}
 			}
 			// (the post, the snow pole and the snow fence are built here in KitPlain: no file to read or to miss)
-			bool KitBuilt(int K) const override { return K == KPost || K == KMarker || K == KDrift; }
+			bool KitBuilt(int K) const override { return K == KPost || K == KMarker || K == KDrift || (bNorden && K == KHaystack); }
 			// (the trial "houses": the east's log izba, its plank roof or its thatch, LandHouse's Kind 7; the south's whitewashed
 			// khata under its hipped thatch, Kind 8; and the burnt-out house its chimney stands for, Kind 9, at its own size: an
 			// izba's footprint, its logs burnt down, in Russia; a khata's, its clay walls standing roofless, in the south)
@@ -718,6 +734,7 @@ namespace LandScape
 				}
 				Out.Kind = K == KKhata ? 8 : 7;
 				Out.Roof = K == KIzba ? 0 : 1;
+				Out.Paint = !bNorden ? 0 : K == KIzba ? 1 : 2;
 				return true;
 			}
 			void KitLook(int K, LandField::BaseMesh& M) const override
@@ -797,6 +814,13 @@ namespace LandScape
 					[[fallthrough]];
 				case KChimney:
 				case KHaystack:
+					if (bNorden && K == KHaystack)
+					{
+						// (a wall of hay as high as a man, thin: looked over by who stands, not by who kneels; drawn far off as a bank)
+						M.MidFrom = 45.0f;
+						M.FarFrom = Month >= 6 && Month <= 9 ? 140.0f : 90.0f;
+						break;
+					}
 					M.bSight = true;
 					M.SightMid = 0.5f;
 					M.SightHalf = 0.5f;
@@ -810,6 +834,110 @@ namespace LandScape
 				case KDrift: M.FarFrom = 90.0f; break;
 				default: M.FarFrom = 150.0f; break;
 				}
+			}
+			static Tone Dimmed(const Tone& C, double K) { return { C.R * K, C.G * K, C.B * K, C.Made }; }
+			// The north's hay rack: grass too wet to dry on the ground is hung over wires between posts, and stands as a shaggy
+			// wall nine metres long and as high as a man, thin at its ends, clear of the ground at its foot. From October to
+			// May the posts and wires stand bare.
+			void HayRack(LandField::BaseMesh& M) const
+			{
+				constexpr double Half = 4.4, Top = 1.82, Foot = 0.3;
+				constexpr int Posts = 6, Wires = 5;
+				Tone Wood = Rgb(118, 110, 98), Wire = Rgb(84, 80, 74);
+				Wood.Made = Wire.Made = LandField::OfWood;
+				Writer W(M.Near);
+				for (int P = 0; P < Posts; ++P)
+				{
+					const uint64_t H = Hash(Seed ^ 0x4E55, static_cast<uint64_t>(P));
+					const double X = -Half + 2.0 * Half * P / (Posts - 1);
+					W.Box(X + 0.05 * (Unit(H) - 0.5), 0.0, 0.92 + 0.06 * Unit(Hash(H, 1)), 0.04, 0.04, 1.12, 0.6 * Unit(Hash(H, 2)), Dimmed(Wood, 0.86 + 0.28 * Unit(Hash(H, 3))));
+				}
+				const bool bHay = Month >= 6 && Month <= 9;
+				if (!bHay)
+				{
+					for (int L = 0; L < Wires; ++L) W.Box(0.0, 0.0, 0.42 + 0.32 * L, Half, 0.012, 0.012, 0.0, Wire);
+					M.Far = M.Near;
+					M.FarFrom = 120.0f;
+					return;
+				}
+				// (green yet on the lower wires, bleached where the sun has had it)
+				Tone Green = Month <= 7 ? Rgb(126, 126, 76) : Rgb(136, 124, 80), Pale = Month <= 7 ? Rgb(172, 162, 108) : Rgb(170, 150, 104);
+				Green.Made = Pale.Made = LandField::OfThatch;
+				const auto Thick = [&](double X, double V, int Side) {
+					const double Tier = V * Wires - std::floor(V * Wires); // (0 at a wire's hem, 1 where it hangs over it)
+					const double End = std::min(1.0, (Half - std::fabs(X)) / 0.5);
+					const double Lump = Fbm(X * 100.0 + 700.0 * Side, V * 240.0, 90.0, 2, Seed ^ 0x4E56);
+					return (0.05 + 0.2 * End) * (0.75 + 0.5 * std::sin(Pi * std::min(1.0, 0.25 + 0.75 * V))) * (1.12 - 0.3 * Tier) + 0.09 * Lump * End;
+				};
+				const auto Wall = [&](LandField::Mesh& Into, int Along, int Up) {
+					Writer Hay(Into);
+					// (a round of points at each step along: up the one side, over the top, down the other)
+					const int Round = 2 * (Up + 1);
+					std::vector<uint32_t> Ids(static_cast<size_t>((Along + 1) * Round));
+					const auto Spot = [&](int I, int J, double& X, double& Y, double& Z) {
+						const int Side = J <= Up ? -1 : 1;
+						const double V = static_cast<double>(J <= Up ? J : 2 * Up + 1 - J) / Up;
+						X = -Half - 0.12 + (2.0 * Half + 0.24) * I / Along;
+						const double Sag = 0.05 * std::sin(X * 2.0 * Pi / (2.0 * Half / (Posts - 1)));
+						Z = Foot + (Top - Foot) * V + (V > 0.0 && V < 1.0 ? 0.0 : 0.07 * Fbm(X * 100.0, V * 500.0, 70.0, 2, Seed ^ 0x4E57)) + Sag * V;
+						Y = Side * std::max(0.03, Thick(X, std::min(V, 0.999), Side)) * (V >= 1.0 ? 0.45 : 1.0);
+					};
+					for (int I = 0; I <= Along; ++I)
+						for (int J = 0; J < Round; ++J)
+						{
+							double X, Y, Z, AX, AY, AZ, BX, BY, BZ, CX, CY, CZ, DX, DY, DZ;
+							Spot(I, J, X, Y, Z);
+							Spot(std::max(0, I - 1), J, AX, AY, AZ);
+							Spot(std::min(Along, I + 1), J, BX, BY, BZ);
+							Spot(I, std::max(0, J - 1), CX, CY, CZ);
+							Spot(I, std::min(Round - 1, J + 1), DX, DY, DZ);
+							// (along x going round: up the -y side)
+							double NX = (BY - AY) * (DZ - CZ) - (BZ - AZ) * (DY - CY), NY = (BZ - AZ) * (DX - CX) - (BX - AX) * (DZ - CZ), NZ = (BX - AX) * (DY - CY) - (BY - AY) * (DX - CX);
+							const double L = std::max(1.0e-9, std::sqrt(NX * NX + NY * NY + NZ * NZ));
+							const double V = (Z - Foot) / (Top - Foot), Tier = V * Wires - std::floor(V * Wires);
+							const double Own = Unit(Hash(Seed ^ 0x4E58, static_cast<uint64_t>(I), static_cast<uint64_t>(J)));
+							const Tone C = Dimmed(Mixed(Green, Pale, std::clamp(0.25 + 0.6 * V + 0.35 * (Own - 0.5), 0.0, 1.0)), (0.72 + 0.28 * Tier) * (0.9 + 0.2 * Own));
+							Ids[static_cast<size_t>(I * Round + J)] = Hay.Vert(X, Y, Z, NX / L, NY / L, NZ / L, C);
+						}
+					for (int I = 0; I < Along; ++I)
+						for (int J = 0; J + 1 < Round; ++J)
+						{
+							const uint32_t A = Ids[static_cast<size_t>(I * Round + J)], B = Ids[static_cast<size_t>((I + 1) * Round + J)];
+							const uint32_t C = Ids[static_cast<size_t>((I + 1) * Round + J + 1)], D = Ids[static_cast<size_t>(I * Round + J + 1)];
+							Hay.Tri(A, B, C);
+							Hay.Tri(A, C, D);
+						}
+					// (its two ends, shut)
+					for (const int I : { 0, Along })
+						for (int J = 0; J < Up; ++J)
+						{
+							const uint32_t A = Ids[static_cast<size_t>(I * Round + J)], B = Ids[static_cast<size_t>(I * Round + J + 1)];
+							const uint32_t C = Ids[static_cast<size_t>(I * Round + Round - 2 - J)], D = Ids[static_cast<size_t>(I * Round + Round - 1 - J)];
+							if (I == 0)
+							{
+								Hay.Tri(A, B, C);
+								Hay.Tri(A, C, D);
+							}
+							else
+							{
+								Hay.Tri(A, C, B);
+								Hay.Tri(A, D, C);
+							}
+						}
+				};
+				Wall(M.Near, 26, 10);
+				// (the hems' loose ends)
+				Rng R(Seed ^ 0x4E59);
+				for (int B = 0; B < 170; ++B)
+				{
+					const int Side = R.Next() < 0.5 ? -1 : 1;
+					const double X = R.Range(-Half + 0.1, Half - 0.1), Tier = std::floor(R.Range(0.0, static_cast<double>(Wires))), V = (Tier + R.Range(0.05, 0.4)) / Wires;
+					const double Z = Foot + (Top - Foot) * V, Y = Side * (Thick(X, V, Side) - 0.02), Long = R.Range(0.14, 0.34), Out = R.Range(0.02, 0.1);
+					const Tone C = Dimmed(Mixed(Green, Pale, R.Range(0.3, 1.0)), R.Range(0.8, 1.05));
+					W.Blade(X, Y, Z, X + R.Range(-0.1, 0.1), Y + Side * Out, std::max(0.06, Z - Long), R.Range(0.02, 0.045), C, Dimmed(C, 0.9));
+				}
+				Wall(M.Mid, 10, 5);
+				Wall(M.Far, 4, 2);
 			}
 			void KitPlain(int K, LandField::BaseMesh& M) const override
 			{
@@ -831,38 +959,45 @@ namespace LandScape
 				case KChimney: W.Box(0.0, 0.0, 2.2, 0.6, 0.6, 2.2, 0.0, Rgb(150, 92, 74)); break;
 				case KWattle: W.Box(0.0, 0.0, 0.7, 2.0, 0.05, 0.7, 0.0, Rgb(122, 102, 72)); break;
 				case KSweep: W.Box(0.0, 0.0, 3.0, 0.1, 0.1, 3.0, 0.0, Rgb(110, 96, 80)); break;
-				case KHaystack: W.Rock(0.0, 0.0, 1.6, 3.6, 5, Rgb(170, 150, 100), Rgb(120, 104, 70)); break;
+				case KHaystack:
+					if (bNorden)
+					{
+						HayRack(M);
+						return;
+					}
+					W.Rock(0.0, 0.0, 1.6, 3.6, 5, Rgb(170, 150, 100), Rgb(120, 104, 70));
+					break;
 				case KPost:
 				{
 					// a split oak post, weathered grey-brown, 1.3 m out of the ground; two strands of wire to the next post
-					W.Box(0.0, 0.0, 0.6, 0.055, 0.05, 0.7, 0.0, Rgb(92, 80, 66));
+					W.Box(0.0, 0.0, 0.6, 0.055, 0.05, 0.7, 0.0, Wearing(Rgb(92, 80, 66), LandField::OfWood));
 					M.Far = M.Near;
-					W.Box(0.5 * PostStep, 0.0, 0.72, 0.5 * PostStep, 0.007, 0.007, 0.0, Rgb(78, 76, 74));
-					W.Box(0.5 * PostStep, 0.0, 1.1, 0.5 * PostStep, 0.007, 0.007, 0.0, Rgb(78, 76, 74));
+					W.Box(0.5 * PostStep, 0.0, 0.72, 0.5 * PostStep, 0.007, 0.007, 0.0, Wearing(Rgb(78, 76, 74), LandField::OfWood));
+					W.Box(0.5 * PostStep, 0.0, 1.1, 0.5 * PostStep, 0.007, 0.007, 0.0, Wearing(Rgb(78, 76, 74), LandField::OfWood));
 					M.FarFrom = 45.0f;
 					return;
 				}
 				case KMarker:
 					// a hazel stake two metres and more, a twist of straw bound at its top
-					W.Box(0.0, 0.0, 1.05, 0.028, 0.028, 1.15, 0.0, Rgb(96, 80, 64));
-					W.Box(0.0, 0.0, 2.12, 0.1, 0.07, 0.16, 0.5, Rgb(176, 154, 104));
-					W.Box(0.0, 0.0, 2.0, 0.07, 0.1, 0.1, -0.4, Rgb(160, 140, 94));
+					W.Box(0.0, 0.0, 1.05, 0.028, 0.028, 1.15, 0.0, Wearing(Rgb(96, 80, 64), LandField::OfWood));
+					W.Box(0.0, 0.0, 2.12, 0.1, 0.07, 0.16, 0.5, Wearing(Rgb(176, 154, 104), LandField::OfThatch));
+					W.Box(0.0, 0.0, 2.0, 0.07, 0.1, 0.1, -0.4, Wearing(Rgb(160, 140, 94), LandField::OfThatch));
 					break;
 				case KDrift:
 				{
 					// a snow fence's panel: grey lath on two rails, 1.3 m high, 4 m long, staked at its ends
-					W.Box(0.0, 0.0, 0.32, 2.0, 0.018, 0.04, 0.0, Rgb(104, 94, 82));
-					W.Box(0.0, 0.0, 1.06, 2.0, 0.018, 0.04, 0.0, Rgb(104, 94, 82));
+					W.Box(0.0, 0.0, 0.32, 2.0, 0.018, 0.04, 0.0, Wearing(Rgb(104, 94, 82), LandField::OfWood));
+					W.Box(0.0, 0.0, 1.06, 2.0, 0.018, 0.04, 0.0, Wearing(Rgb(104, 94, 82), LandField::OfWood));
 					for (int L = 0; L < 16; ++L)
 					{
 						const double Shade = 0.88 + 0.24 * Unit(Hash(Seed ^ 0xD71F, static_cast<uint64_t>(L)));
 						const double Sink = 0.06 * Unit(Hash(Seed ^ 0xD720, static_cast<uint64_t>(L)));
-						W.Box(-1.875 + 0.25 * L, 0.03, 0.66 - Sink, 0.045, 0.01, 0.66, 0.0, Rgb(118 * Shade, 108 * Shade, 96 * Shade));
+						W.Box(-1.875 + 0.25 * L, 0.03, 0.66 - Sink, 0.045, 0.01, 0.66, 0.0, Wearing(Rgb(118 * Shade, 108 * Shade, 96 * Shade), LandField::OfWood));
 					}
-					for (const double End : { -1.96, 1.96 }) W.Box(End, -0.04, 0.72, 0.035, 0.035, 0.82, 0.0, Rgb(92, 80, 66));
+					for (const double End : { -1.96, 1.96 }) W.Box(End, -0.04, 0.72, 0.035, 0.035, 0.82, 0.0, Wearing(Rgb(92, 80, 66), LandField::OfWood));
 					break;
 				}
-				default: W.Box(0.0, 0.0, 3.6, 0.1, 0.1, 3.6, 0.0, Rgb(104, 92, 78)); break;
+				default: W.Box(0.0, 0.0, 3.6, 0.1, 0.1, 3.6, 0.0, Wearing(Rgb(104, 92, 78), LandField::OfWood)); break;
 				}
 				M.Far = M.Near;
 				M.FarFrom = 400.0f;
@@ -975,7 +1110,7 @@ namespace LandScape
 			{
 				double TX = 0.0, TY = 0.0, TR = 0.0;
 				if (!H.Town(TX, TY, TR)) return;
-				if (bEast && F().Lon >= 19.0) EastVillage(H, TX, TY, TR);
+				if (bEast && !bBalkan && (bNorden || F().Lon >= 19.0)) EastVillage(H, TX, TY, TR);
 				else WestVillage(H, TX, TY, TR);
 			}
 
@@ -988,8 +1123,8 @@ namespace LandScape
 					const double U = R.Next() / Odds;
 					return U < 0.07 ? 3 : U < 0.17 ? 2 : U < 0.34 ? 1 : 0;
 				};
-				auto RoofOf = [this, &R]() { return bSlate ? (R.Next() < 0.88 ? 0 : 1) : (R.Next() < 0.25 ? 0 : 1); };
-				const double WhiteShare = bArdennes ? 0.4 : bEast ? 0.6 : 0.18;
+				auto RoofOf = [this, &R]() { return bBalkan ? (R.Next() < 0.06 ? 0 : 1) : bSlate ? (R.Next() < 0.88 ? 0 : 1) : (R.Next() < 0.25 ? 0 : 1); };
+				const double WhiteShare = bArdennes ? 0.4 : bBalkan ? 0.8 : bEast ? 0.6 : 0.18;
 				// The church first, at the village's heart, its nave east and west (its own draws: the houses' as before; on
 				// trial, Fd.Tried("church"))
 				if (Fd.Tried("church"))
@@ -1334,7 +1469,7 @@ namespace LandScape
 								if (S.Kind != KWoods || S.Edge < 1.0) continue;
 								Edge = S.Edge;
 							}
-							if (!H.Free(PX, PY, 1.6)) continue; // (clear of a lane's floor and its walls)
+							if (!H.Free(PX, PY, bBalkan || bNorden ? 2.3 : 1.6)) continue; // (clear of a lane's floor and its walls, wider where the road is cut into a hillside)
 							if (bCon && bDepthTrial)
 							{
 								// On trial, "sprucedepth": a deep, ragged wood. A stand's age over some 60 m, not 160, and each
@@ -1375,7 +1510,9 @@ namespace LandScape
 								continue;
 							}
 							LandField::Base T;
-							if (bSouthEast) T = Kind < 0.08 ? Birch : Kind < 0.58 ? LandField::Base::Oak : Kind < 0.86 ? LandField::Base::Ash : LandField::Base::Elm;
+							if (bNorth) T = Kind < 0.74 ? Birch : Kind < 0.86 ? LandField::Base::Ash : Spruce; // (birch, aspen, and spruce coming up)
+							else if (bBalkan) T = Kind < 0.56 ? LandField::Base::Beech : Kind < 0.82 ? LandField::Base::Oak : Kind < 0.95 ? LandField::Base::Ash : Birch;
+							else if (bSouthEast) T = Kind < 0.08 ? Birch : Kind < 0.58 ? LandField::Base::Oak : Kind < 0.86 ? LandField::Base::Ash : LandField::Base::Elm;
 							else if (bEast) T = Kind < 0.45 ? Birch : Kind < 0.75 ? LandField::Base::Oak : Kind < 0.9 ? LandField::Base::Ash : Spruce;
 							else T = Kind < 0.42 ? LandField::Base::Beech : Kind < 0.78 ? LandField::Base::Oak : Kind < 0.92 ? LandField::Base::Ash : LandField::Base::Elm;
 							const double High = 14.0 + 7.0 * Size;
@@ -1452,7 +1589,7 @@ namespace LandScape
 							if (UMiss < Gone || !H.Free(X, Y, 1.6)) continue;
 							const Spot S = H.At(X, Y);
 							if (S.Kind == KWoods || S.Kind == KVillage || S.Kind == KWater) continue;
-							if (bEast || bBare)
+							if ((bEast && !bBalkan) || bBare)
 							{
 								// (birches; in the west's winter too, where the elm's bare crown would not read as a poplar's)
 								const double High = 13.0 + 5.0 * USize;
@@ -1470,10 +1607,11 @@ namespace LandScape
 				// The pastures' wire fences (the Ardennes' and the west's cattle country), each pasture fenced on its own
 				// (one parcel's sides found and fitted at a time; a side shared with a fenced neighbour fenced once); west of
 				// the Ardennes some pastures hedged instead (hawthorn and blackthorn, an oak or an ash standing out of it).
-				if (!bEast)
+				// (and the Balkans' small fields, a hedge of thorn and hazel round some)
+				if (!bEast || bBalkan)
 				{
-					const double Share = bArdennes ? 0.85 : 0.3;
-					const double Hedged = bArdennes ? 0.0 : 0.45;
+					const double Share = bBalkan ? 0.0 : bArdennes ? 0.85 : 0.3;
+					const double Hedged = bBalkan ? 0.35 : bArdennes ? 0.0 : 0.45;
 					// (the Ardennes' small ploughed fields fenced too, some of them: the cattle turned onto the stubble)
 					const double Tilled = bArdennes ? 0.35 : 0.0;
 					// (0 open, 1 wired, 2 hedged)
@@ -1492,7 +1630,8 @@ namespace LandScape
 				}
 				// West of the Ardennes, the orchards round the villages: a pasture by a village planted with apple trees in
 				// rows some 9 m apart (the grass grazed under them).
-				if (!bEast && !bArdennes)
+				// (and the Balkans' plums)
+				if ((!bEast && !bArdennes) || bBalkan)
 				{
 					std::unordered_set<uint64_t> Done;
 					for (size_t C = 0; C < CKey.size(); ++C)
@@ -1507,6 +1646,26 @@ namespace LandScape
 						if (!bNear) continue;
 						const double OX = -B + (static_cast<double>(CXi) + 0.5) * CS, OY = -B + (static_cast<double>(CYi) + 0.5) * CS;
 						Orchard(H, CKey[C], OX, OY);
+					}
+				}
+				// The Balkans' hay in tall stacks built round a pole, from July on into the winter: a few in every other meadow.
+				if (bBalkan && (Month >= 7 || Month <= 2))
+				{
+					std::unordered_set<uint64_t> Done;
+					for (size_t C = 0; C < CKey.size(); ++C)
+					{
+						if (CKind[C] != KOpen || (CCrop[C] != Meadow && CCrop[C] != Pasture) || CEdge[C] < 12.0f || Unit(Hash(CKey[C], 0x4E5A)) > 0.4 || !Done.insert(CKey[C]).second) continue;
+						HayStacks(H, CKey[C], -B + (static_cast<double>(C % CNX) + 0.5) * CS, -B + (static_cast<double>(C / CNX) + 0.5) * CS);
+					}
+				}
+				// The north's hay hung to dry: in a third of its meadows, from June to September.
+				if (bNorden && Month >= 6 && Month <= 9)
+				{
+					std::unordered_set<uint64_t> Done;
+					for (size_t C = 0; C < CKey.size(); ++C)
+					{
+						if (CKind[C] != KOpen || CCrop[C] != Meadow || CEdge[C] < 12.0f || Unit(Hash(CKey[C], 0x4E5A)) > 0.36 || !Done.insert(CKey[C]).second) continue;
+						HayRacks(H, CKey[C], -B + (static_cast<double>(C % CNX) + 0.5) * CS, -B + (static_cast<double>(C / CNX) + 0.5) * CS);
 					}
 				}
 				// In the snow, poles along the roads to mark their edges (a twist of straw at the top), and snow fences of
@@ -1618,6 +1777,53 @@ namespace LandScape
 			 * half a metre inside, each wired to the next. None across a recorded way or a lane; a side whose neighbour is
 			 * a fenced pasture with the lower key left to that one.
 			 */
+			/** Hay racks on one meadow: one to three rows along its grain, 15 m apart, two to five racks end to end in each. */
+			void HayRacks(Host& H, uint64_t Key, double OX, double OY) const
+			{
+				const Spot S0 = H.At(OX, OY);
+				const double Ux = std::cos(S0.Angle), Uy = std::sin(S0.Angle);
+				const int Rows = 1 + static_cast<int>(3.0 * Unit(Hash(Key, 0x4E5B)));
+				for (int J = 0; J < Rows; ++J)
+				{
+					const uint64_t Hr = Hash(Key ^ 0x4E5C, static_cast<uint64_t>(J));
+					const int Each = 2 + static_cast<int>(4.0 * Unit(Hr));
+					const double Shift = 12.0 * (Unit(Hash(Hr, 1)) - 0.5);
+					for (int I = 0; I < Each; ++I)
+					{
+						const double A = Shift + 9.4 * (I - 0.5 * (Each - 1)), Cr = 15.0 * (J - 0.5 * (Rows - 1)) + 0.5 * (Unit(Hash(Hr, 10 + static_cast<uint64_t>(I))) - 0.5);
+						const double X = OX + A * Ux - Cr * Uy, Y = OY + A * Uy + Cr * Ux;
+						bool bRoom = true;
+						for (const double End : { -4.6, 0.0, 4.6 })
+						{
+							const Spot S = H.At(X + End * Ux, Y + End * Uy);
+							bRoom = bRoom && S.Key == Key && S.Kind == KOpen && S.Edge > 4.0 && H.Free(X + End * Ux, Y + End * Uy, 2.0);
+						}
+						if (!bRoom) continue;
+						const double Turn = S0.Angle + 0.05 * (Unit(Hash(Hr, 20 + static_cast<uint64_t>(I))) - 0.5) + (Unit(Hash(Hr, 30 + static_cast<uint64_t>(I))) < 0.5 ? 0.0 : Pi);
+						const double Shade = 0.94 + 0.1 * Unit(Hash(Hr, 40 + static_cast<uint64_t>(I)));
+						H.Plant(LandField::Base::Kit8, X, Y, Turn, 1.0, 0.94 + 0.12 * Unit(Hash(Hr, 50 + static_cast<uint64_t>(I))), Tint(Shade, Shade, Shade));
+					}
+				}
+			}
+
+			/** One meadow's stacks: two to six, some 20 m apart, never in a line. */
+			void HayStacks(Host& H, uint64_t Key, double OX, double OY) const
+			{
+				const int Each = 2 + static_cast<int>(5.0 * Unit(Hash(Key, 0x5AC4)));
+				int Stood = 0;
+				for (int I = 0; I < 14 && Stood < Each; ++I)
+				{
+					const uint64_t Hs = Hash(Key ^ 0x5AC5, static_cast<uint64_t>(I));
+					const double A = 2.4 * I + Unit(Hs), D = 19.0 * std::sqrt(static_cast<double>(I) + 0.3 * Unit(Hash(Hs, 1)));
+					const double X = OX + D * std::cos(A), Y = OY + D * std::sin(A);
+					const Spot S = H.At(X, Y);
+					if (S.Key != Key || S.Kind != KOpen || S.Edge < 5.0 || !H.Free(X, Y, 2.4)) continue;
+					const double Size = 0.85 + 0.3 * Unit(Hash(Hs, 2)), Shade = 0.9 + 0.14 * Unit(Hash(Hs, 3));
+					H.Plant(LandField::Base::Kit8, X, Y, 2.0 * Pi * Unit(Hash(Hs, 4)), 0.9 * Size, 1.25 * Size, Tint(Shade, Shade, Shade));
+					++Stood;
+				}
+			}
+
 			/** An orchard over one pasture: apple trees in rows 9 m apart along its grain, 5 m in from its edge, some gaps. */
 			void Orchard(Host& H, uint64_t Key, double OX, double OY) const
 			{
@@ -1808,9 +2014,12 @@ namespace LandScape
 			const LandField::Field& F() const { return Fd; }
 			int Month = 7;
 			bool bEast = false, bRussia = false, bArdennes = false, bSlate = true, bBare = false;
+			bool bBalkan = false; // (on trial "climate": Bosnia, Serbia, Skopje, Bulgaria)
 			/** On trial "climate": the east south of 47.5 N (no spruce but on its mountains, no birch woods), and the log
 			 * izba's country (Russia north of 50.5 N; south of it the khata's). Off: as bRussia. */
 			bool bSouthEast = false, bLogs = false;
+			/** On trial "climate": Scandinavia's and Finland's farms; and the north's woods, there and from Courland to the Urals. */
+			bool bNorden = false, bNorth = false;
 			/** The winter spruce on trial (Field::Tried("spruce")): from above a dark mass flecked with snow (KitLook). */
 			bool bSpruceTrial = false;
 			/** The growing months' grassland on trial "farmgrass" (FieldGrass): the bocage's sward and tussocks, in clumps. */

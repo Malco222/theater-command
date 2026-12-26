@@ -289,26 +289,37 @@ namespace
 		return V[std::min(V.size() - 1, static_cast<size_t>(Q * static_cast<double>(V.size())))];
 	}
 
+	/** The inland Balkans' villages are the west's, whitewashed under red tile: no izba and no khata. */
+	bool BalkanVillage(const LandField::Field& F) { return F.Tried("climate") && LandScape::InlandBalkans(F.Lat, F.Lon); }
+
 	/** What the buildings, walls and bridges are made of (the trial "wallwork"): said of every point of theirs, and only with
 	 * the word. And beside the lanes ("worndown") the ground a man sees is the one the marks and paths are laid on: their
 	 * verges, no groove. */
 	void CheckWalls(const LandField::Field& F, const LandField::Ground& G)
 	{
 		size_t Points = 0, Said = 0, Odd = 0, Unsaid = 0;
+		double Where[3] = { 0.0, 0.0, 0.0 }; // (the first point of no stuff)
 		for (const LandField::Tile& Ti : G.Tiles())
 		{
 			const LandField::Mesh& M = Ti.Built;
 			Points += M.Points();
 			Said += M.Marks.size();
-			for (const uint8_t Of : M.Marks)
+			for (size_t I = 0; I < M.Marks.size(); ++I)
 			{
-				if (Of == LandField::OfNone) ++Unsaid;
+				const uint8_t Of = M.Marks[I];
+				if (Of == LandField::OfNone)
+				{
+					if (Unsaid++ == 0)
+						for (size_t K = 0; K < 3; ++K) Where[K] = static_cast<double>(M.Positions[I * 3 + K]);
+				}
 				else if (Of % 8 != 4 || Of > LandField::OfWattle) ++Odd;
 			}
 		}
+		// (a house's zinc gutters, pipes and dark window panes are of none: 24 points in a thousand in the Ardennes' stone villages)
 		if (F.Tried("wallwork") && !F.bNoWalls)
-			Check(Said == Points && Odd == 0 && Unsaid * 50 <= Points, "every point built is of a stuff the walls' surface knows",
-			      Fmt("%.0f points, %.0f of none, %.0f odd", static_cast<double>(Points), static_cast<double>(Unsaid), static_cast<double>(Odd)));
+			Check(Said == Points && Odd == 0 && Unsaid * 33 <= Points, "every point built is of a stuff the walls' surface knows",
+			      Fmt("%.0f points, %.0f of none, %.0f odd", static_cast<double>(Points), static_cast<double>(Unsaid), static_cast<double>(Odd))
+			          + (Unsaid > 0 ? Fmt("; the first at %.1f %.1f %.1f", Where[0], Where[1], Where[2]) : std::string()));
 		else Check(Said == 0, "no stuff said of what is built: the word is off", "");
 		// (and what stands on the field a copy at a time: every house, and whatever else its kit says men built)
 		int Houses = 0, Dumb = 0, Told = 0, Broken = 0;
@@ -2646,7 +2657,7 @@ int main(int Argc, char** Argv)
 	// farmland's log izbas, plank-roofed and thatched (LandHouse's Kind 7), four looks of each, each a kit slot drawn as a
 	// building with its three levels, each house planted on its floor (as the kit's model: a tenth of a metre down), within
 	// its footprint and its triangle budgets.
-	if (F.Tried("houses") && LookLaid == "farmland" && F.Lon >= 15.5)
+	if (F.Tried("houses") && LookLaid == "farmland" && F.Lon >= 15.5 && !BalkanVillage(F))
 	{
 		size_t Standing = 0, NearFew = static_cast<size_t>(-1), NearMost = 0, MidMost = 0, FarMost = 0, Near = 0;
 		int Kinds = 0;
@@ -2741,7 +2752,7 @@ int main(int Argc, char** Argv)
 	// The east's burnt-out houses (the same trial): the kit's chimney a burnt-out izba or khata at the vehicles' detail
 	// (LandHouse's Kind 9) on its house's footprint, its ash bed's skirt run down into the ground; four looks of each; in
 	// sight with the chimney's own shape; within its footprint (its ashes 0.55 m past it) and its triangle budgets.
-	if (F.Tried("houses") && LookLaid == "farmland" && F.Lon >= 15.5)
+	if (F.Tried("houses") && LookLaid == "farmland" && F.Lon >= 15.5 && !BalkanVillage(F))
 	{
 		size_t Standing = 0, NearMost = 0, MidMost = 0, FarMost = 0, NearFew = static_cast<size_t>(-1);
 		int Kinds = 0;
@@ -4749,6 +4760,7 @@ int main(int Argc, char** Argv)
 	// Nothing standing in a house, and each thing standing on the ground drawn; no tree trunk on a vehicle's way.
 	{
 		int Bad = 0, Off = 0, All = 0, InLane = 0, ShrubsInLane = 0;
+		double LaneX = 0.0, LaneY = 0.0; // (the last tree in one)
 		for (int B = 0; B < static_cast<int>(LandField::Base::Tuft); ++B)
 			for (const LandField::Placed& P : G.Instances(static_cast<LandField::Base>(B)))
 			{
@@ -4759,10 +4771,17 @@ int main(int Argc, char** Argv)
 				++All;
 				if (Su.What == LandField::Drawn::Floor) ++Bad;
 				if (std::fabs(Su.Z - P.Z) > 0.02) ++Off;
-				if (Su.What == LandField::Drawn::Lane) ++(B >= static_cast<int>(LandField::Base::Oak) && B <= static_cast<int>(LandField::Base::Apple) ? InLane : ShrubsInLane);
+				if (Su.What != LandField::Drawn::Lane) continue;
+				const bool bTree = B >= static_cast<int>(LandField::Base::Oak) && B <= static_cast<int>(LandField::Base::Apple);
+				++(bTree ? InLane : ShrubsInLane);
+				if (bTree)
+				{
+					LaneX = P.X;
+					LaneY = P.Y;
+				}
 			}
 		Check(Bad == 0, "no shrub, tree, gate, prop or kit model in a house", Fmt("%.0f of %.0f", Bad, All));
-		Check(InLane == 0, "no tree in a sunken lane (its floor or walls)", Fmt("%.0f trees (and %.0f shrubs, gates or props)", InLane, ShrubsInLane));
+		Check(InLane == 0, "no tree in a sunken lane (its floor or walls)", Fmt("%.0f trees (and %.0f shrubs, gates or props)", InLane, ShrubsInLane) + (InLane ? Fmt(", the last at %.1f, %.1f", LaneX, LaneY) : std::string()));
 		Check(Off == 0, "each stands where At() puts the ground", Fmt("%.0f of %.0f off by more than 2 cm", Off, All));
 		int OnWay = 0;
 		for (const LandField::Field::Way& W : F.Ways)

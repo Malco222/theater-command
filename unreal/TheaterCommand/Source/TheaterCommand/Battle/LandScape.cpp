@@ -93,13 +93,23 @@ namespace LandScape
 	 */
 	static bool ClimateMended(const LandField::Field& F) { return !F.Trial.empty() && F.Tried("climate"); }
 
+	bool InlandBalkans(double Lat, double Lon)
+	{
+		return Lat >= 41.6 && Lat <= 45.2 && Lon <= 29.0 && Lon >= 17.3 + 1.7 * std::max(0.0, 44.0 - Lat);
+	}
+
 	/** ClimateAt, mended on trial "climate": the Indo-Gangetic plain under the Himalaya's foot (Delhi, the Punjab's east)
 	 * out of the Tibet box, which reached south to 28.5 N. */
-	static const char* ClimateOf(const LandField::Field& F)
+	const char* ClimateOf(const LandField::Field& F)
 	{
 		const char* C = ClimateAt(F.Lat, F.Lon);
 		if (!ClimateMended(F)) return C;
 		if (Is(C, "alpine") && F.Lat < 30.2 && F.Lon >= 72.0 && F.Lon < 81.0) return "dryplain";
+		// (the Mediterranean's box reaches to 44 N from the Atlantic to the Caspian. Behind the Dinaric Alps it is another
+		// country: Bosnia, Serbia, the Kosovo field, Skopje and Bulgaria are oak and beech, meadows and snow in winter; and
+		// so is the north foot of the Caucasus. The Adriatic's shore and Mostar, Macedonia's and Thrace's south keep theirs)
+		if (Is(C, "drysouth") && InlandBalkans(F.Lat, F.Lon)) return "temperate";
+		if (Is(C, "drysouth") && F.Lat >= 42.6 && F.Lon >= 41.5 && F.Lon < 45.5) return "temperate";
 		return C;
 	}
 

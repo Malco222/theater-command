@@ -3875,7 +3875,7 @@ namespace LandScape
 		public:
 			City(const LandField::Field& F, uint64_t S) : Region(F, S)
 			{
-				const char* C = ClimateAt(F.Lat, F.Lon);
+				const char* C = ClimateOf(F);
 				const bool bHot = std::strcmp(C, "desert") == 0 || std::strcmp(C, "drysouth") == 0 || std::strcmp(C, "jungle") == 0 ||
 				                  std::strcmp(C, "monsoon") == 0 || std::strcmp(C, "savanna") == 0;
 				// (the style: brick and slate in the north and west, plaster and plank east of the Oder, stone and plaster and

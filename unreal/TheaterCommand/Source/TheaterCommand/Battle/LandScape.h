@@ -76,6 +76,11 @@ namespace LandScape
 	 * "desert", "drysouth", "jungle", "monsoon", "steppe", "prairie", "savanna", "dryplain", "taiga", "tundra", "alpine",
 	 * "ice". */
 	const char* ClimateAt(double Lat, double Lon);
+	/** The same as a field has it: on trial "climate" with the table's gaps mended (Delhi, the inland Balkans, the
+	 * Caucasus' north foot). */
+	const char* ClimateOf(const LandField::Field& F);
+	/** Bosnia, Serbia, Skopje, Bulgaria: the Balkans behind the Dinaric Alps, from the Sava to Thrace. */
+	bool InlandBalkans(double Lat, double Lon);
 
 	/** The look of a field: its own word where the recording names one, the steppe where it lays one, else the place's. */
 	Look Pick(const LandField::Field& F);

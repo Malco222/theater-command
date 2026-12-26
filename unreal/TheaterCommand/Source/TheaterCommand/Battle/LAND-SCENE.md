@@ -3841,6 +3841,55 @@ Five battles that nobody had filmed (Algiers, the Valdai, Maine, Monterrey, Pome
   (`LandScape::Air::GradeLate`: 0.62 for the dry plains, 0.70 for the desert, 0.8 elsewhere).
 - The Americans' jackets, straps and packs are darker, and southern tile roofs less red.
 
+## The north: Norway, Sweden, Finland and the woods beside them (repairs without rows, 26 December)
+
+Seen in films of a battle at Lillehammer and one in Karelia: Norway was western Europe's farmland with elms and
+Norman farms, Karelia the Ukraine's plain. All of this is inside the trial word `climate`, in `LandFarm.cpp`.
+
+- **Where.** `bNorden`: north of 57.8 N between 4.5 and 21.5 E, north of 56.4 N from 12.7 to 19 E (Scania's plain
+  stays the west's), Finland north of 59.9 N up to 30 E. `bNorth`: those and the Baltic lands, Karelia and the Russian
+  north (north of 56.4 N and east of 20.5 E).
+- **Land.** High fells where the rules say mountains or hills (some 52 m in long swells, 28 % of that again in short
+  ones), wooded ridges elsewhere; fields less than a third the size of the champaign's, three in ten of them tilled; woods
+  over most of what lies beyond the field. A paler, grayer soil.
+- **Woods.** 78 % of the stands are spruce; the rest birch, with an ash or a lone spruce between them.
+- **Farms.** The east's log houses (`LandHouse` Kind 7) with `Spec::Paint`: 1 red with white window frames, 2 never
+  painted, gone silver, under turf. `Paint` 0 is the east's own house and is drawn as before.
+- **Hay.** In June to September the hay hangs to dry on racks nine metres long (`HayRack`, drawn in code: no file): one
+  behind every second farm in the place of the east's haystack, and rows of them in a third of the meadows. From October
+  to May the posts and wires stand bare.
+
+## The inland Balkans (a repair without a row, 26 December)
+
+Seen in a film of a battle at Sarajevo: the climate table's Mediterranean box runs to 44 N, so Bosnia, Serbia, Skopje
+and Bulgaria were Sicily, olives and dry straw. Inside the trial word `climate`:
+
+- **Where.** `LandScape::InlandBalkans`: 41.6 to 45.2 N, up to 29 E, east of a line behind the Dinaric Alps (17.3 E at
+  44 N, 21.4 E at 41.6 N). Split, Mostar, Podgorica and Tirana keep the Mediterranean. The north foot of the Caucasus
+  (from 42.6 N, 41.5 to 45.5 E) leaves the box too. `ClimateOf` says "temperate" for both, so the country, the winter's
+  snow and a city's grass follow. **`climateOf` in `src/battle/land/snow.ts` says the same: change one, change both**
+  (`Tools/land_live/snow.sh`).
+- **Land.** `bBalkan` in `LandFarm.cpp`: the north's relief (ranges where the rules say mountains or hills, long swells
+  elsewhere), small fields, more than half of them grazing, some hedged; plum orchards by the villages; poplars along
+  the roads; hay in tall stacks, a few in two meadows of five from July to February.
+- **Woods.** Beech, then oak and ash; three stands in ten are spruce in the hills, one in twelve on the plains.
+- **Villages.** The west's houses, four in five whitewashed, under red tile. No khata, no izba.
+
+## The smaller armies' cloth (26 December)
+
+`armies.json` had rows for twelve armies; every other wore the pale stand-in khaki, which reads as cream in the field.
+Twenty-one more have their own now (NOR, SWE, DEN, POL, BEL, LUX, EST, LAT, LIT, SVK, YUG, BUL, GRE, TUR, ESP, POR, SUI,
+IRL, IRQ, IRN, VIC). They are about-values from written descriptions: the historian has not looked at them. The cloth of
+FIN, ITA, ROM, HUN, FRA and SOV and the stand-in's are about a fifth darker than the art director's table: under the
+field's sun a table shade reads as white cotton.
+
+## Light Stone on every British vehicle (inside `anyyear`, 26 December)
+
+On a desert field only the models whose file has a desert coat (the Matilda) and the lorries wore it; the Sherman, the
+Stuart and the self-propelled guns stood there in dark olive. `LandKit.cpp` now lays the army's own desert coat
+(`NationCoat`) on every vehicle of the UK, Canada, Australia, New Zealand, South Africa and India on a desert field,
+captured ones excepted.
+
 ## Packaging
 
 Stage `Content/Data` (LandBattles, Battle, Sound) and `Content/Models` (Soldiers, Battle) with the game, as
