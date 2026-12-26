@@ -2401,8 +2401,10 @@ void ACampaignPlayerController::BeginFirstCommand()
 	// month, at Cadet and Field command), begun as the door's other wars are, and marked as FIRST COMMAND's: the
 	// notes are on, and the ten are armed again if all were done.
 	ACampaignGameMode* Mode = GetMode();
-	FCampaignSession* Rules = GetSession();
-	if (!Mode || !Rules || Opening.bWorking || !Opening.ChartFault.IsEmpty()) // (the front door: nor on the wrong map, see CheckChart)
+	// (Asked of the game mode: GetSession answers only while a war is under way, and the door stands open before the first
+	// one. Until 26 December 2026 a press on FIRST COMMAND right after the game's start did nothing.)
+	FCampaignSession* Rules = Mode ? Mode->GetSession() : nullptr;
+	if (!Rules || Opening.bWorking || !Opening.ChartFault.IsEmpty()) // (the front door: nor on the wrong map, see CheckChart)
 	{
 		return;
 	}
