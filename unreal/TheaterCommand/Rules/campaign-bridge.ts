@@ -139,7 +139,8 @@ import { setStaffChecks, staffChecksOn } from '../../../src/campaign/staffchecks
 import { retoolsHelp, setStaffRetools, staffRetoolsOn } from '../../../src/campaign/staffretools';
 import { setStaffFog, staffFogOn } from '../../../src/campaign/staffknows';
 import { openingsOn, setOpenings } from '../../../src/campaign/opening';
-import { closeSaid, endNow, endRow, fallCounted, fallFacts, fallLine, goesOn, ownCard, ownWords, riseCards, rollRead, rollTold, warCounted, worldCard, worldLine } from './war-ends';
+import { closeSaid, endNow, endRow, fallCounted, fallFacts, fallLine, goesOn, lostPage, ownCard, ownWords, riseCards, rollRead, rollTold, warCounted, worldCard, worldLine } from './war-ends';
+import { foughtOn, lostWar, orderLayDown } from '../../../src/campaign/laydown';
 import { capturedHelp, capturedOn, ordersView, ordersWonLine, setCaptured } from '../../../src/campaign/captured';
 import { foreseenHelp, foreseenLine, foreseenOn, setForeseen } from '../../../src/campaign/foreseen';
 import { coastHeldHelp, coastHeldOn, setCoastHeld } from '../../../src/campaign/coastheld';
@@ -8695,7 +8696,7 @@ function pagesOf(s: Game): { id: string; label: string }[] {
   // (Release 2, atom.ts) The atomic project, where it is in this campaign.
   if (atomOn(s) && s.nations[s.human]?.alive) out.push({ id: 'atom', label: 'THE ATOMIC PROJECT' });
   const act = lastAct(s);
-  if (act && (act.decided || act.own || act.on)) out.push({ id: 'lastact', label: act.on ? 'THE WORLD STANDINGS' : 'THE LAST ACT' });
+  if (act && (act.decided || act.own || act.on || lostWar(s))) out.push({ id: 'lastact', label: act.on ? 'THE WORLD STANDINGS' : 'THE LAST ACT' });
   return out;
 }
 
@@ -10138,7 +10139,10 @@ const FOLD = 4;
 
 function lastActPage(s: Game): Page | null {
   const act = lastAct(s);
-  if (!act || !(act.decided || act.own || act.on)) return null;
+  // (war-ends.ts: a player whose war is lost past help has a last act of his own, and before any other until he says that he fights on.)
+  const over = !!act && !!(act.decided || act.own || act.on), lost = s.human && !act?.on && (!over || !foughtOn(s)) ? lostPage(s, domAsked === 3, humanUp(s)) : null;
+  if (lost) return lost;
+  if (!act || !over) return null;
   const board = standings(s);
   const up = humanUp(s);
   // (Find 12 of the same playtest: "97.59479270357015 divisions". Whole divisions, as every card counts them.)
@@ -16280,6 +16284,10 @@ function act(action: string, region = -1, fought?: FoughtAir) {
   else if (action === 'dom:no') { domAsked = 0; ok = true; }
   else if (action === 'dom:yes') { domAsked = 0; ok = orderDomination(s); note = ok ? 'The last act has begun. Every nation still standing is at war with every other.' : whyNotOrderDomination(s) ?? 'It cannot be chosen now.'; }
   else if (action === 'dom:peace') { domAsked = 0; ok = lastAct(s)?.own ? humanUp(s) && !s.flags['close:took'] && !!(s.flags['close:took'] = s.turn) : orderKeepPeace(s); note = ok ? [closeSaid(s, endNow(s)).did, warsGoOn(s)].filter(Boolean).join(' ') : ''; }
+  // (laydown.ts, war-ends.ts: a war lost past help is his to end, asked twice, and his word can be taken back until the month ends.)
+  else if (action === 'dom:lay') { domAsked = 3; ok = true; }
+  else if (action === 'dom:lay:yes') { domAsked = 0; ok = humanUp(s) && orderLayDown(s, true); note = ok ? 'Your country lays down its arms as this month ends.' : 'That cannot be done now.'; }
+  else if (action === 'dom:lay:no') { domAsked = 0; ok = humanUp(s) && orderLayDown(s, false); note = ok ? 'You fight on.' : ''; }
   const news = s.headlines.slice(h0).map((h) => h.text);
   return { ok, note: news.length ? news.join(' ') : note, fly, flies: fly ? [fly] : [], open: '', view: view() };
 }

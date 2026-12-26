@@ -107,6 +107,7 @@ function behind(g: Game, nat: string, at: Region): number {
  */
 export function seatFor(g: Game, nat: string): Region | null {
   if (!exileSet(g) || nat !== g.human || !farOn(g) || g.flags.open !== 1) return null;
+  if (g.flags.laydown === 0) return null; // (laydown.ts: his country lays down its arms at this moment, on his word, and no government sails on)
   if (inExile(g, nat) && homeLost(g, nat) > 1 - EXILE.hold) return null;
   const mine = g.regions.filter((r) => newHome(nat, r) && r.ctrl === nat);
   if (mine.length < EXILE.least) return null;

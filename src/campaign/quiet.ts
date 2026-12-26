@@ -80,6 +80,7 @@ export const QUIET_ROWS: QuietRowClass[] = [
   { id: 'peace', k: '^page:peace$', t: '', key: 'peace', by: 'title', why: '{t}.' },
   // (The campaign playtest of 24 December 2026, second look, finds 5 and 6.) The war is decided and he has not chosen how
   // it ends, and land his cabinet asks whether to take: a run stops the month the row comes, and never for the row alone.
+  { id: 'lost-war', k: '^page:lastact$', t: '^(YOUR COUNTRY IS IN ENEMY HANDS|YOU LAY DOWN YOUR ARMS)', key: 'offer', by: 'there', why: 'Your country is in enemy hands, and whether to fight on is yours to choose.' },
   { id: 'last-act', k: '^page:lastact$', t: '', key: 'offer', by: 'there', why: 'The war between the alliances is decided, and how it ends is yours to choose.' },
   { id: 'annex', k: '^page:annex$', t: '', key: 'offer', by: 'count', why: '{tip}.' },
   // (The same playtest's third round, find 4.) Bids for his goods: while nothing is sold they stop a run again
