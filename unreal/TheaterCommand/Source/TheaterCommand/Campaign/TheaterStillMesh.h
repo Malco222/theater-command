@@ -60,6 +60,12 @@ struct FTheaterStillKeeps;
  * Tools/lean_still/run.sh builds this file on stand-ins for the engine and compares what is drawn, and what the chip
  * holds, with the switch off and on, through thousands of models laid, shown, hidden, cleared, laid again and thrown
  * away.
+ *
+ * (Waste, 26 December 2026: tc.Speed.MapRuns, 0 as it comes; Campaign/MapRuns.h tells it whole.) The kinds named in
+ * TheaterStillMesh.cpp that are one model over the whole world are sent to the chip only as far as they are in the picture.
+ * They are drawn afresh every frame for it, a few batches each. The rivers are one of them, and their sections are shown,
+ * hidden and painted again in place, which a still mesh cannot do; so with the switch on they are a still mesh made
+ * with MakeTurning, which can, through ShowSection and PaintAgain and never through the engine's own two calls.
  */
 UCLASS()
 class UTheaterStillMesh : public UProceduralMeshComponent
@@ -76,6 +82,18 @@ public:
 
 	/** A new still mesh for Outer, named after its kind ("LandTile_12"), so that the speed census can count by kind. */
 	static UTheaterStillMesh* Make(UObject* Outer, const TCHAR* Kind);
+
+	/** (tc.Speed.MapRuns.) A still mesh whose sections may be shown, hidden and painted again in place, by the three calls
+	 * below; nullptr with the switch at 0, when whatever is drawn so stays a plain procedural mesh. */
+	static UTheaterStillMesh* MakeTurning(UObject* Outer, const TCHAR* Kind);
+	static bool Turns(const UProceduralMeshComponent* Mesh);
+
+	/** Shows or hides a section of a mesh made with MakeTurning, or of a plain procedural mesh (its own SetMeshSectionVisible). */
+	static void ShowSection(UProceduralMeshComponent* Mesh, int32 Section, bool bShown);
+
+	/** Gives the points of a section new inks and leaves the rest. False, and nothing done, for a mesh not made with
+	 * MakeTurning: the caller goes by UpdateMeshSection then. */
+	static bool PaintAgain(UProceduralMeshComponent* Mesh, int32 Section, const TArray<FColor>& Inks);
 
 	/** Every still mesh's proxy made again: after tc.Speed.StillMeshes has changed, so that the change is seen at once. */
 	static void RemakeAll();
@@ -98,4 +116,7 @@ public:
 	/** (tc.Speed.LeanStill; its own and its proxy's, nobody else's.) What is kept of the sections whose editing copy
 	 * has been given back; nullptr for a model that keeps its editing copy, as before. */
 	FTheaterStillKeeps* Keeps = nullptr;
+
+	/** (Its own and its proxy's.) Made with MakeTurning. */
+	bool bTurns = false;
 };

@@ -629,6 +629,7 @@ bool ACampaignMapActor::BuildMap()
 	bLandShadows = FParse::Param(FCommandLine::Get(), TEXT("TheaterLandShadows"));
 
 	TrueLand::Begin(); // (release 2, the land as it lies: its sheets are painted on other threads while the ground is built)
+	MakeRiversTurn();
 	LoadMaterials();
 	if (!GroundAhead::TakeTerrain(Terrain))
 	{
@@ -920,7 +921,11 @@ void ACampaignMapActor::LayOverSeam(UProceduralMeshComponent* Of)
 		if (!Twin)
 		{
 			// (a still model's twin is a still model, and a plain one's plain: each is drawn as its model is)
-			Twin = Of->IsA<UTheaterStillMesh>() ? static_cast<UProceduralMeshComponent*>(UTheaterStillMesh::Make(this, TEXT("OverSeam"))) : NewObject<UProceduralMeshComponent>(this);
+			Twin = UTheaterStillMesh::Turns(Of) ? static_cast<UProceduralMeshComponent*>(UTheaterStillMesh::MakeTurning(this, TEXT("OverSeam"))) : nullptr; // (tc.Speed.MapRuns: the rivers')
+			if (!Twin)
+			{
+				Twin = Of->IsA<UTheaterStillMesh>() ? static_cast<UProceduralMeshComponent*>(UTheaterStillMesh::Make(this, TEXT("OverSeam"))) : NewObject<UProceduralMeshComponent>(this);
+			}
 			Twin->SetupAttachment(Root);
 			Twin->bUseAsyncCooking = false;
 			Twin->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -1025,15 +1030,15 @@ void ACampaignMapActor::KeepSeamTwins()
 			{
 				Twin->SetRelativeTransform(Of->GetRelativeTransform());
 			}
-			if (!Twin->IsA<UTheaterStillMesh>())
+			if (!Twin->IsA<UTheaterStillMesh>() || UTheaterStillMesh::Turns(Twin))
 			{
-				// (a plain model's sections may be shown and hidden one by one; a still model's never are)
+				// (a plain model's sections may be shown and hidden one by one; a still model's never are, but one made to turn)
 				for (int32 Section = 0; Section < Sections && Section < Twin->GetNumSections(); ++Section)
 				{
 					const bool bShown = Of->IsMeshSectionVisible(Section);
 					if (Twin->IsMeshSectionVisible(Section) != bShown)
 					{
-						Twin->SetMeshSectionVisible(Section, bShown);
+						UTheaterStillMesh::ShowSection(Twin, Section, bShown);
 					}
 				}
 			}
@@ -3148,6 +3153,26 @@ FVector2D ACampaignMapActor::GetWorldHalfExtent() const
 	return FVector2D(Data.Height * 0.5 * UnitScale, Data.Width * 0.5 * UnitScale);
 }
 
+void ACampaignMapActor::MakeRiversTurn()
+{
+	// (Waste, 26 December 2026: tc.Speed.MapRuns, 0 as it comes, when this does nothing.) The rivers are made with the
+	// table, before any switch is known, as a plain procedural mesh, because their sections are hidden and painted again
+	// in place. With the switch on they are a mesh that does that too and is sent to the chip only as far as it is in the
+	// picture (TheaterStillMesh.h). Before the first river is laid.
+	UTheaterStillMesh* Turning = RiverMesh && !UTheaterStillMesh::Turns(RiverMesh) && RiverMesh->GetNumSections() == 0 ? UTheaterStillMesh::MakeTurning(this, TEXT("Rivers")) : nullptr;
+	if (!Turning)
+	{
+		return;
+	}
+	Turning->SetupAttachment(Root);
+	Turning->bUseAsyncCooking = false;
+	Turning->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Turning->SetCastShadow(false);
+	Turning->RegisterComponent();
+	RiverMesh->DestroyComponent();
+	RiverMesh = Turning;
+}
+
 void ACampaignMapActor::LoadMaterials()
 {
 	UMaterialInterface* Fallback = UMaterial::GetDefaultMaterial(MD_Surface);
@@ -4553,7 +4578,7 @@ void ACampaignMapActor::UpdateFineSheets(float CameraDistance, const FVector& Ca
 		bRiversBeyondShown = bLow;
 		if (RiverMesh->GetNumSections() > 1)
 		{
-			RiverMesh->SetMeshSectionVisible(1, bLow);
+			UTheaterStillMesh::ShowSection(RiverMesh, 1, bLow);
 		}
 	}
 	const double Reach = SheetReach(CameraDistance);
@@ -8246,7 +8271,7 @@ void ACampaignMapActor::BuildWaterways()
 	if (BuffersBeyond.Vertices.Num() > 0)
 	{
 		bRiverInksKept[1] = BuffersBeyond.Commit(RiverMesh, 1, WaterMaterial);
-		RiverMesh->SetMeshSectionVisible(1, bRiversBeyondShown);
+		UTheaterStillMesh::ShowSection(RiverMesh, 1, bRiversBeyondShown);
 	}
 	const FCampaignMeshBuffers* Laid[2] = { &Buffers, &BuffersBeyond };
 	for (int32 Kind = 0; Kind < 2; ++Kind)
@@ -8292,14 +8317,6 @@ bool ACampaignMapActor::RecolourRivers()
 		{
 			continue;
 		}
-		// (5.8 changes a section only when it is given all its points, the same number: they are given again as they
-		// are, and so its box is the same box)
-		const FProcMeshSection* Section_ = RiverMesh->GetProcMeshSection(Section);
-		Positions.SetNumUninitialized(Section_->ProcVertexBuffer.Num());
-		for (int32 Index = 0; Index < Positions.Num(); ++Index)
-		{
-			Positions[Index] = FVector(Section_->ProcVertexBuffer[Index].Position);
-		}
 		const TArray<FColor>& Plain = RiverPlainInks[Section];
 		const TArray<int32>& Where = RiverInkRegions[Section];
 		Inks.SetNumUninitialized(Plain.Num());
@@ -8308,6 +8325,18 @@ bool ACampaignMapActor::RecolourRivers()
 			const FColor& Laid = Plain[Index];
 			const bool bUnderHaze = Where[Index] != INDEX_NONE && HazeSet.Num() > 0 && HazeSet.Contains(Where[Index]);
 			Inks[Index] = bUnderHaze ? FColor(static_cast<uint8>(Laid.R * RiverHaze.X), static_cast<uint8>(Laid.G * RiverHaze.Y), static_cast<uint8>(Laid.B * RiverHaze.Z), Laid.A) : Laid;
+		}
+		if (UTheaterStillMesh::PaintAgain(RiverMesh, Section, Inks))
+		{
+			continue; // (tc.Speed.MapRuns: the inks alone)
+		}
+		// (5.8 changes a section only when it is given all its points, the same number: they are given again as they
+		// are, and so its box is the same box)
+		const FProcMeshSection* Section_ = RiverMesh->GetProcMeshSection(Section);
+		Positions.SetNumUninitialized(Section_->ProcVertexBuffer.Num());
+		for (int32 Index = 0; Index < Positions.Num(); ++Index)
+		{
+			Positions[Index] = FVector(Section_->ProcVertexBuffer[Index].Position);
 		}
 		// (the inks changed; the points, and so the bounds, as they were; normals and the rest left as they are)
 		RiverMesh->UpdateMeshSection(Section, Positions, TArray<FVector>(), TArray<FVector2D>(), Inks, TArray<FProcMeshTangent>());
