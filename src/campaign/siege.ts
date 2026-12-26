@@ -801,7 +801,8 @@ function tell(g: Game, r: Region, text: string, nat: string, parties: string[], 
   if (size === 'capital' || size === 'city' || mine) headline(g, 'battle', text, nat, r.id, { arm: 'land', ...out });
 }
 
-const placeWords = (g: Game, r: Region): string => (r.cap && r.owner === r.ctrl ? `the capital of ${theName(g.nations[r.owner])}` : `the ${TOWNS.words[townSize(g, r)].toLowerCase()}`);
+/** The place in the news: a capital, a city, or "the town" for every smaller one, as each other word on a siege says it (the smallest size read "Mogilev: the village is under siege"). */
+const placeWords = (g: Game, r: Region): string => (r.cap && r.owner === r.ctrl ? `the capital of ${theName(g.nations[r.owner])}` : `the ${townSize(g, r) === 'city' || townSize(g, r) === 'capital' ? TOWNS.words[townSize(g, r)].toLowerCase() : 'town'}`);
 const months = (n: number): string => (n <= 1 ? 'a month' : `${n} months`);
 /** Months in words up to ten and in digits above, for the card of a port under true reach (the UI director, 22:08Z). */
 const COUNTED = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];

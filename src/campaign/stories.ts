@@ -135,13 +135,20 @@ export function awardTitle(g: Game, a: Award): string {
   return fill(d.title, { place: placeName(g, a.kind, a.at), year: turnToDate(a.turn).year, rival: a.rival, designation: designation(a.nat) }) || d.name;
 }
 
+/** The citations' words for one unit, and for a name of many: "44th and 51st Divisions were raised in Alexandria. Today they took the place back." */
+const OF_MANY: [string, string][] = [
+  ['{unit} has ', '{unit} have '], ['{unit} was ', '{unit} were '], ['{unit} now carries ', '{unit} now carry '], ['From today it is ', 'From today they are '],
+  ['Today it took ', 'Today they took '], ['until it had nothing', 'until they had nothing'], [' stood its ground ', ' stood their ground '], [' fought its way ', ' fought their way '],
+  [' goes on its colours', ' goes on their colours'],
+];
+
 /** The citation read out when the honour is given. */
 export function citation(g: Game, a: Award): string {
   const d = DEF.get(a.hon);
   if (!d) return '';
   const N = g.nations[a.nat];
   // (A unit named in the plural takes "have": "Mobile Fleet carrier fighters have driven...", the playtest's finding 12.)
-  const cite = pluralName(a.name) ? d.cite.replace(/\{unit\} has /g, '{unit} have ') : d.cite;
+  const cite = pluralName(a.name) ? OF_MANY.reduce((said, [one, many]) => said.split(one).join(many), d.cite) : d.cite;
   // (A fleet and what flies from it is said with "the": "Home Fleet brought an enemy fleet to action" was read in a British
   // war of 25 December 2026. Corps, air groups and wings with a name of their own stay as they are.)
   const the = (name: string): string => (/^the /i.test(name) || !/\b(?:Fleet|Navy)(?: strike wing)?$/.test(name) ? name : `the ${name}`);
