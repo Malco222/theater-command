@@ -5261,7 +5261,7 @@ with what they send (nothing of it is in any recording today, so every golden st
    Before the battle, on the campaign's raid card (row `flySendEscort`, ON by the same pick): the staff proposes the bombers alone, so the raid he flies
    without looking further is lost nearly always. Above FLY THE RAID the card says what his fighters in reach would change, in its own two forecasts, and
    SEND FIGHTERS TOO adds them all (Rules/campaign-bridge.ts `raidEscortOf`, tests/raid-escort-offer-r2; CampaignHUD draws it; Tools/air_screen/send-escort.steps.txt).
-   After it, on the result's card (row `flyOrderWords`): where the day went badly, NEXT TIME gives one thing to do better, taken from his orders and the dives
+   After it, on the result's card (row `flyOrderWords`): where the day went badly (a loss or A NARROW VICTORY; a win stamped A VICTORY has no lesson, as on land), NEXT TIME gives one thing to do better, taken from his orders and the dives
    told (`AirNextTime::Ledger`, `Tip`): bombers alone, half his fighters low or sent away from the bombers, a climb with the fight on, the film's button passed
    by, a defence he only watched. Each stands on 392 test raids or more; where nothing he did is known to have cost him the card says nothing.
    Tests: Tools/air_screen/next_time.sh; Tools/air_screen draws it (rows=flyClearHud,flyOrderWords live card at=9999, gave=<order>;<order>).

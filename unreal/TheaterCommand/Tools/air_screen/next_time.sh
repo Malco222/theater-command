@@ -11,6 +11,6 @@ mkdir -p "$OUT"
 FLAGS="-std=c++20 -O1 -Wall -Wextra -Wshadow -Werror -I$SRC"
 # (clang where it is here, with the Mac's -Wunreachable-code-aggressive)
 if command -v clang++ >/dev/null 2>&1; then CXX=clang++; FLAGS="$FLAGS -Wunreachable-code-aggressive"; fi
-"${CXX:-g++}" $FLAGS "$HERE/air_next_time_test.cpp" "$SRC/Battle/AirNextTime.cpp" -o "$OUT/air_next_time_test"
+"${CXX:-g++}" $FLAGS "$HERE/air_next_time_test.cpp" "$SRC/Battle/AirNextTime.cpp" "$SRC/Battle/AirHudWords.cpp" -o "$OUT/air_next_time_test"
 "$OUT/air_next_time_test"
 "$OUT/air_next_time_test" --source "$SRC/Battle"
