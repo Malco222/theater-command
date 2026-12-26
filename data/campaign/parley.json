@@ -155,6 +155,7 @@
     "askTipYes": "{Name} will sign. Peace is made at once: each side keeps the ground it holds, and a truce of {truce} months follows.",
     "accept": "ACCEPT",
     "goalCost": "Mind your objective \"{goal}\": it asks for {name} beaten, and a country that signs a peace has not been beaten. That objective cannot be won while the peace holds.",
+    "goalGround": "Mind your objective \"{goal}\": it asks for {places}, which {name} keeps, and that campaign ends before the truce does.",
     "acceptTip": "Accept {name}'s offer. Peace is made at once: each side keeps the ground it holds, and a truce of {truce} months follows.",
     "chip": "{NAME} OFFERS PEACE",
     "chipMany": "{n} OFFERS OF PEACE",

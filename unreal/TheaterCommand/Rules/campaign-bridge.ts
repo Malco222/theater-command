@@ -208,7 +208,7 @@ import type { AtomPace } from '../../../src/campaign/types';
 import { anchorLine, carrierStrikeOn, setCarrierStrike, strikeHarbours, whyNotCarrierStrike } from '../../../src/campaign/harbourstrike';
 import { rousedSet, rousedView, rousedWarLine, setRoused } from '../../../src/campaign/roused';
 import { afterPaying, type AfterPaying } from '../../../src/campaign/drypeace';
-import { PARLEY, afterOn, afterSet, anyWarSet, fallGoal, parleyAccept, parleyAll, parleyAsk, parleyAskAll, parleyBroke, parleyDue, parleyEnds, parleyHas, parleyNeed, parleyOffered, parleyPay, parleyPrices, type ParleyCard, type ParleyNames, parleySet, parleyView, parleyWarLine, setAfterWar, setAnyWar, setParley, truceBars, truceEnding, wayOut, wordHolds, type TruceEnding } from '../../../src/campaign/parley';
+import { PARLEY, afterOn, afterSet, anyWarSet, fallGoal, parleyAccept, parleyAll, parleyAsk, parleyAskAll, parleyBroke, parleyDue, parleyEnds, parleyHas, parleyNeed, parleyOffered, parleyPay, parleyPrices, type ParleyCard, type ParleyNames, parleySet, parleyView, parleyWarLine, setAfterWar, setAnyWar, setParley, truceBars, truceEnding, truceStands, wayOut, wordHolds, type TruceEnding } from '../../../src/campaign/parley';
 import { TAKEN, setTaken, takenCard, takenRow, takenSet } from '../../../src/campaign/takenheld';
 import { PACIFIC as PACIFIC_RULES, setShoreFree, shoreFreeSet } from '../../../src/campaign/pacific';
 import { BERTHS, berthsSet, setBerths } from '../../../src/campaign/berths';
@@ -8090,6 +8090,26 @@ function peaceCostsGoal(s: Game, nat: string): string {
 }
 
 /**
+ * (The late wars' third round, 26 December 2026: Britain in Anything goes signed Canada's peace in September 1940 with "The
+ * ground you want", a Canadian province by the end of 1941, still open, and nothing said that the truce outlasts it.) The
+ * places his open objectives ask for that this enemy holds and keeps, where the campaign is over before the truce is.
+ * Empty where there are none.
+ */
+function peaceShutsGround(s: Game, nat: string, name: string): string {
+  const me = s.human, out: string[] = [];
+  if (!me) return '';
+  try {
+    for (const key of GOAL_KEYS) {
+      const goal = goalOf(s, me, key), last = goal?.by ?? goal?.until;
+      if (!goal || last === undefined || last > s.turn + PARLEY.truce || goalState(s, key) !== 'open') continue;
+      const his = goalChecks(s, me, goal).filter((c) => (c.kind === 'hold' || c.kind === 'own') && !c.done && c.place !== undefined && s.regions[c.place].ctrl === nat).map((c) => s.regions[c.place!].name);
+      if (his.length) out.push(parleyWords(PARLEY.says.goalGround, { goal: goal.title, places: listOf(his), name: midName(name) }));
+    }
+  } catch { /* the page stands without the line */ }
+  return out.join(' ');
+}
+
+/**
  * (Peace at a price, cedepeace.ts.) What a price would cost him in objectives beside "beaten": each open objective that
  * asks for a place in his hands that he holds today and this peace gives away. Empty where none does.
  */
@@ -8160,7 +8180,7 @@ function peacePage(s: Game): Page | null {
     // (What a peace with this enemy would cost him in objectives, said where the peace can be made today: a line of
     // the row in amber, and the last sentence of the button's own words.)
     const goal = open ? peaceCostsGoal(s, c.nat) : '';
-    const costs = goal ? parleyWords(P.goalCost, { goal, name: midName(c.name) }) : '';
+    const costs = [goal ? parleyWords(P.goalCost, { goal, name: midName(c.name) }) : '', open ? peaceShutsGround(s, c.nat, c.name) : ''].filter(Boolean).join(' ');
     // (The ground count laid open, three muted lines under the rows, where the ground row is not met: parley.ts groundLedger.)
     // (Once the great war is over the label is a sentence of its own, and there may be nothing to count.)
     const lines = [c.after ? c.label : `${c.label}:`, ...c.rows.map((r) => `${r.text}: ${r.met ? P.met : P.notMet}.${r.now ? ` ${r.now}` : ''}`), ...c.ledger, ...(c.months ? [`${c.months[0].toUpperCase()}${c.months.slice(1)}.${c.late ? ` ${c.late}` : ''}`] : []), c.offer ? c.offered : c.then, ...(c.cede ? [c.cede.line] : []), ...(c.hold ? [c.hold] : []), ...(c.with ? [c.with] : []), ...(c.fall ? [c.fall] : []), ...(open ? c.terms : []), ...(c.price ? [c.price] : []), ...(costs ? [costs] : [])];
@@ -8175,7 +8195,7 @@ function peacePage(s: Game): Page | null {
     // paid in a copy. A good deal less is said on the row as well, in amber, for the row is what he reads before the button.)
     const then = deal ? peaceLeaves(s, c.nat, v.cards.map((x) => [x.nat, x.name])) : null;
     for (const w of then?.less ?? []) { lines.push(w); tones.push('amber'); }
-    const mind = deal ? [then?.oil ?? '', then?.sup ?? '', then ? then.others : deal.order, deal.purse, priceCostsGoals(s, deal.gone), beaten ? parleyWords(P.goalCost, { goal: beaten, name: midName(c.name) }) : ''].filter(Boolean) : [];
+    const mind = deal ? [then?.oil ?? '', then?.sup ?? '', then ? then.others : deal.order, deal.purse, priceCostsGoals(s, deal.gone), beaten ? parleyWords(P.goalCost, { goal: beaten, name: midName(c.name) }) : '', peaceShutsGround(s, c.nat, c.name)].filter(Boolean) : [];
     const pay: PageButton[] = deal ? [{ label: deal.label, act: `parley:price:${c.nat}`, ok: up, tip: [deal.tip, ...mind].join(' '), danger: true }] : [];
     // (The bar under the words: the months counted of the months wanted, full only where it will sign today.)
     return { nat: c.nat, title: c.name, lines, tones, buttons: [button, ...pay], meter: c.signs ? 1 : Math.min(c.n, c.of - 1) / c.of };
@@ -11223,6 +11243,8 @@ const sideOf = (x: Game['nations'][string]): ReturnType<typeof bloc> => bloc(x) 
  * campaign, and the first card said that Berlin "counts for you the day Germany is your ally".)
  */
 const rivals = (s: Game, me: string, r: Region, goal?: Goal): boolean => { const x = s.nations[r.ctrl], his = s.nations[me] ? sideOf(s.nations[me]) ?? goalSide(goal) : null; return !!x?.alive && !!his && !!bloc(x) && bloc(x) !== his; };
+/** The truce that keeps him from a war, and the month it runs out. */
+const truceTill = (s: Game, me: string, foe: string): string => `You have a truce with it until ${turnToDate(s.turn + truceStands(s, me, foe)).label}.`;
 
 /**
  * How one thing a goal asks for stands today, as the objectives page says it under the tick: who holds the city, how
@@ -11230,6 +11252,9 @@ const rivals = (s: Game, me: string, r: Region, goal?: Goal): boolean => { const
  * smaller countries ask for armies, leagues and trade contracts, which no "GO THERE" answers).
  */
 function goalLine(s: Game, me: string, c: GoalCheck, goal?: Goal): string {
+  // (The late wars' third round, 26 December 2026: "That war is yours to start, in DIPLOMACY", of the country Italy had bought its
+  // peace from the month before.) What a truce forbids is said as that, with the month it runs out.
+  const war = (foe: string): string => (truceBars(s, me, foe) ? truceTill(s, me, foe) : 'That war is yours to start, in DIPLOMACY.');
   const r = c.place !== undefined ? s.regions[c.place] : undefined;
   const n = (x: number): string => (Math.round(x * 10) / 10).toLocaleString('en-US');
   const who = c.who && s.nations[c.who] ? theName(s, c.who) : '';
@@ -11237,13 +11262,13 @@ function goalLine(s: Game, me: string, c: GoalCheck, goal?: Goal): string {
     // (24 December 2026, from a war as America: Paris "in the hands of France: it must be yours or an ally's" read as an
     // order to take it from a friend. A holder he is not at war with is said to be no enemy, with what makes it count.)
     case 'hold': return !r ? (c.done ? 'Done.' : 'Not yet.') : c.done ? `Held by ${theName(s, r.ctrl)}.`
-      : !atWar(s, me, r.ctrl) && rivals(s, me, r, goal) ? `Held by ${theName(s, r.ctrl)}, ${bloc(s.nations[me]) ? 'of the other alliance' : `one of ${bloc(s.nations[r.ctrl]) === 'axis' ? 'the Axis powers' : bloc(s.nations[r.ctrl]) === 'allies' ? 'the Allies' : `the members of ${LEAGUE.name}`}`}: it counts the day you take it. That war is yours to start, in DIPLOMACY.`
+      : !atWar(s, me, r.ctrl) && rivals(s, me, r, goal) ? `Held by ${theName(s, r.ctrl)}, ${bloc(s.nations[me]) ? 'of the other alliance' : `one of ${bloc(s.nations[r.ctrl]) === 'axis' ? 'the Axis powers' : bloc(s.nations[r.ctrl]) === 'allies' ? 'the Allies' : `the members of ${LEAGUE.name}`}`}: it counts the day you take it. ${war(r.ctrl)}`
       : !atWar(s, me, r.ctrl) && s.nations[r.ctrl]?.alive ? `Held by ${theName(s, r.ctrl)}, no enemy of yours: it counts the day ${theName(s, r.ctrl)} is your ally${takeable(s, r) ? ', or the day you take it in a war of your own' : ''}.`
       : `In the hands of ${theName(s, r.ctrl)}: it must be yours or an ally's.`;
     // (The Pacific thread's Australia played by hand, 26 December 2026: "Truk: in the hands of Japan: it must be under your
     // own flag" for four years of peace with Japan. A holder he is not at war with is said to be so, as under 'beaten'.)
     case 'own': return !r ? (c.done ? 'Done.' : 'Not yet.') : c.done ? 'Under your flag.' : allied(s, me, r.ctrl) ? `${upFirst(theName(s, r.ctrl))} keeps it: it must be under your own flag.`
-      : !atWar(s, me, r.ctrl) && s.nations[r.ctrl]?.alive && !truceBars(s, me, r.ctrl) ? `In the hands of ${theName(s, r.ctrl)}, and you are at peace with it: it must be under your own flag. That war is yours to start, in DIPLOMACY.`
+      : !atWar(s, me, r.ctrl) && s.nations[r.ctrl]?.alive ? `In the hands of ${theName(s, r.ctrl)}, and you are at peace with it: it must be under your own flag. ${war(r.ctrl)}`
       : `In the hands of ${theName(s, r.ctrl)}: it must be under your own flag.`;
     case 'all': {
       const lost = c.names ?? [];
@@ -11272,7 +11297,7 @@ function goalLine(s: Game, me: string, c: GoalCheck, goal?: Goal): string {
       return `No buyer today${sold ? `, and ${sold} month${sold === 1 ? '' : 's'} sold so far` : ''}. The bids come on its trade card, at your capital on the map: choose a buyer there. A contract running on the day counts, and so do ${year} months sold by then.`;
     }
     // (24 December 2026, from a war as America: what "beaten" asks was said nowhere, and a peace was signed that gave the objective up.)
-    case 'beaten': return c.done ? 'Beaten.' : c.who && s.nations[me]?.atWar.includes(c.who) ? `Still in the war: it counts the day it capitulates, and a peace signed with it does not count. ${fallGoal(s, me, c.who)}`.trim() : `You are at peace with ${who}: that war is yours to start, in DIPLOMACY.`;
+    case 'beaten': return c.done ? 'Beaten.' : c.who && s.nations[me]?.atWar.includes(c.who) ? `Still in the war: it counts the day it capitulates, and a peace signed with it does not count. ${fallGoal(s, me, c.who)}`.trim() : c.who && truceBars(s, me, c.who) ? `You are at peace with ${who}. ${war(c.who)}` : `You are at peace with ${who}: that war is yours to start, in DIPLOMACY.`;
     case 'ashore': return c.done ? 'Ashore.' : `Not yet. Your ships carry ${s.nations[me]?.sealift ?? 0} corps a month.`;
     default: return c.done ? 'Done.' : 'Not yet.';
   }
@@ -11331,7 +11356,7 @@ function clockRow(s: Game, me: Nation): TodoRow | null {
       const r = !c.done && (c.kind === 'hold' || c.kind === 'own') && c.place !== undefined ? s.regions[c.place] : undefined;
       if (r && s.nations[r.ctrl]?.alive && !atWar(s, me.id, r.ctrl) && !allied(s, me.id, r.ctrl)) by.set(r.ctrl, [...(by.get(r.ctrl) ?? []), r.name]);
     }
-    const foes = [...by.keys()], may = new Set(declarable(s));
+    const foes = [...by.keys()], may = new Set(declarable(s).filter((id) => !truceBars(s, me.id, id))); // (nor a war his truce forbids)
     if (!foes.some((id) => may.has(id) && by.get(id)!.some((nm) => rivals(s, me.id, s.byName[nm], goal)))) return lastMonths(s, me, key, goal, left);
     const old = (todoStood.clock ?? 0) > TODO_STALE && left > CLOCK_LAST, months = left === 1 ? '1 MONTH' : `${left} MONTHS`;
     const held = listOf(foes.map((id) => `${listOf(by.get(id)!)} (${theName(s, id)})`)), v = seatView(s), south = ROADS.seat.says;
@@ -11411,7 +11436,7 @@ function goalRow(s: Game, me: Nation, atPeace = false): TodoRow | null {
     const foeOf = (c: GoalCheck): string | null => (c.kind === 'beaten' ? c.who ?? null : (c.kind === 'hold' || c.kind === 'own') && c.place !== undefined ? s.regions[c.place].ctrl : null);
     const stands = open.map((c) => ({ c, foe: foeOf(c) })).filter((x) => x.foe && x.foe !== me.id && s.nations[x.foe]?.alive);
     if (stands.length && !stands.some((x) => me.atWar.includes(x.foe!))) {
-      const may = new Set(declarable(s));
+      const may = new Set(declarable(s).filter((id) => !truceBars(s, me.id, id))); // (nor a war his truce forbids)
       const x = stands.find((y) => (y.c.kind !== 'hold' || (atPeace && rivals(s, me.id, s.regions[y.c.place!], goal))) && may.has(y.foe!));
       if (x) {
         const them = theName(s, x.foe!), last = open.length === 1 ? 'last ' : '';

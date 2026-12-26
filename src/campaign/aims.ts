@@ -547,7 +547,9 @@ function campaignFor(g: Game, nat: string, not: number): number | null {
       const r = c.done || (c.kind !== 'hold' && c.kind !== 'own') || c.place === undefined ? undefined : g.regions[c.place];
       if (!r || r.id === not || g.flags[`aim:no:${r.id}`] === 1 || !g.nations[r.ctrl]?.alive) continue;
       const war = atWar(g, nat, r.ctrl);
-      if (!war && ((goal.ashore && (r.first ?? r.owner) === r.ctrl) || !(may ?? (may = new Set(declarable(g)))).has(r.ctrl))) continue;
+      // (The late wars' third round, 26 December 2026: Italy bought its peace from America with Benghazi and Tobruk, and read "NEXT
+      // AIM: TRIPOLI ... whether it comes to a war is for you to choose" the month after.) None in the hands of a country his word binds him to.
+      if (!war && ((goal.ashore && (r.first ?? r.owner) === r.ctrl) || truceBars(g, nat, r.ctrl) || !(may ?? (may = new Set(declarable(g)))).has(r.ctrl))) continue;
       if (key === 'bold' && fieldDivisions(g, r.ctrl) > AIMS.goal.most * fieldDivisions(g, nat)) continue;
       const way = wayTo(g, nat, r, seas ?? (seas = seasInReach(g, nat)));
       // (A country that ships its army across the ocean lands through its friends' ports: no coast need lie within range of its own.)
@@ -934,13 +936,17 @@ function standing(g: Game, nat: string, a: AimKept): 'done' | 'open' | 'void' {
     // (A stretch is clear when no country he is at war with holds a province of it, however that came about.)
     const r = g.regions[a.at], name = r ? stretchName(g, r) : null;
     if (!r || name === null) return 'void';
-    return stretches(g, nat, name).size ? 'open' : 'done';
+    if (stretches(g, nat, name).size) return 'open';
+    // (The late wars' third round, 26 December 2026. Japan bought peace from the Soviet Union with Manchuria, and Italy from Britain with
+    // Benghazi and Tobruk, and the month's card said NO ENEMY IS LEFT IN MANCHUKUO, "Aim won". Ground a peace left to the other side was not cleared.)
+    return g.regions.some((x) => x.ctrl !== nat && truceBars(g, nat, x.ctrl) && stretchName(g, x) === name && !allied(g, nat, x.ctrl)) ? 'void' : 'done';
   }
   if (a.row.id === 'goal') {
     // (His campaign's own check, tick for tick with the objectives page. Peace with its holder ends nothing here: the
     // place is still his campaign's, until that campaign is decided or an ally keeps what his own flag must fly over.)
     const w = wantedBy(g, nat, a.at);
-    return !w ? 'void' : w.done ? 'done' : !w.open || (w.own && allied(g, nat, g.regions[a.at].ctrl)) ? 'void' : 'open';
+    // (But a truce does, for as long as it runs: no aim asks him to break his word. The late wars' third round, campaignFor.)
+    return !w ? 'void' : w.done ? 'done' : !w.open || (w.own && allied(g, nat, g.regions[a.at].ctrl)) || truceBars(g, nat, g.regions[a.at].ctrl) ? 'void' : 'open';
   }
   if (a.row.id === 'relief') {
     // (Relieved when every corps of his there is fed again and no enemy stands round the town. With none left there, taken off or lost, there is nobody to relieve.)

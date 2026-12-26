@@ -1522,6 +1522,9 @@ export function truceBars(g: Game, a: string, b: string): boolean {
   return cedeSet(g) && (pa !== a || pb !== b) && truceLeft(g, a, b) > 0 && !atWar(g, a, b);
 }
 
+/** The months the truce that bars war between the two (truceBars) still has to run: their own, or their patrons'. 0 where none does. */
+export const truceStands = (g: Game, a: string, b: string): number => (truceBars(g, a, b) ? Math.max(truceLeft(g, principal(g, a), principal(g, b)), truceLeft(g, a, b)) : 0);
+
 /**
  * (Peace at a price; the playtest of 25 December 2026: Japan gave the Dutch their oil ports back for peace, broke its
  * word a year later and took the three of them with a corps each, for a war with the Netherlands alone. Brian's pick of
