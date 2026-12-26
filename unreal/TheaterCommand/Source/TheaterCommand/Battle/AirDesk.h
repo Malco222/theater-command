@@ -196,7 +196,7 @@ namespace AirDesk
 	{
 		std::string Kicker, Title, Level, Reckoning;
 		std::vector<std::string> Lines;
-		struct Row { std::string Name, Words; bool bMine = false; bool bFighter = true; };
+		struct Row { std::string Name, Words; bool bMine = false; bool bFighter = true; int Lost = 0; };
 		std::vector<Row> Rows;
 		/** What each side sent up and lost, fighters and bombers: [0] his, [1] the enemy's. bTally: the groups' own
 		 * figures add up to the rules' count of the day, so they may be shown side by side (row flyClearHud). */
@@ -300,7 +300,9 @@ namespace AirDesk
 		void Say(const std::string& What, const std::string& Text, int Side, int Unit);
 		/** Ages the dispatches (real seconds) and writes the words for the groups as shown now. */
 		void Write(double Real, const std::map<int, AirShow::Group>& Shown, const std::string& ClockTag, Words& Out);
-		Card CardOf(const AirFeed::After& After) const;
+		/** The after card. Opening: the battle's first view, for the squadrons' names where none has been taken yet (a
+		 * recording's card is made as it opens). */
+		Card CardOf(const AirFeed::After& After, const AirFeed::Frame* Opening = nullptr) const;
 
 		/** The orders, as TC.battleOrder takes them (handoff section 4). Empty where the order cannot be given. */
 		std::string Attack(const std::vector<int>& Units, int Target) const;
