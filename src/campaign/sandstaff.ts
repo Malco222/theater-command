@@ -14,7 +14,7 @@ import type { Game, Region, ShipClass } from './types';
 import { ARSENAL, isCity, offers, orderOffer, whyNoFactory, yardLevel, type Offer, type Wing } from './arsenal';
 import { BUDGET, PRODUCTION, corpsCost, income, upkeepTotal } from './economy';
 import { fleetsOf } from './navy';
-import { SANDBOX, noScript } from './noscript';
+import { SANDBOX, homeWorks, noScript } from './noscript';
 import { armyIdle } from './world';
 
 type Arm = 'works' | 'ships' | 'air';
@@ -36,6 +36,18 @@ export function shareWants(g: Game, nat: string, arm: 'ships' | 'air'): string[]
     }
   }
   return rows.sort((a, b) => a[1] - b[1]).map((r) => r[0]);
+}
+
+/**
+ * Whether an arm is as large as the factories its country holds at home can keep up: 'most' ships or aircraft for each,
+ * the aircraft on top of those every country opens with. Nothing else ended the buying: a country left in peace for
+ * years bought a wing every season, and Liberia's three factories had 2,700 aircraft by 1946, more than America and
+ * Britain together. (The aircraft of a carrier are her own.)
+ */
+export function armFull(g: Game, nat: string, arm: 'ships' | 'air'): boolean {
+  const { most } = SANDBOX.staff, works = homeWorks(g, nat);
+  if (arm === 'ships') return fleetsOf(g, nat).reduce((t, f) => t + Object.values(f.ships).reduce((a, b) => a + b, 0), 0) >= most.ships * works;
+  return g.airFleets.reduce((t, f) => t + (f.nat === nat && f.ship === undefined ? f.ftr + f.bmr : 0), 0) >= SANDBOX.air.least + most.air * works;
 }
 
 /** The town the next factory goes to: the home city with the most works that has room for one more. And the harbour for a shipyard: the best yard that can grow, or the best town by the sea. */
@@ -75,6 +87,7 @@ export function idleOrder(g: Game, nat: string): void {
       }
       continue;
     }
+    if (armFull(g, nat, arm)) continue;
     list ??= offers(g, nat);
     for (const key of shareWants(g, nat, arm)) {
       const o = list.find((x) => x.key === key);
