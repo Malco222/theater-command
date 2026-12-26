@@ -22,6 +22,7 @@
 #include "Battle/AirNoseArt.h"
 #include "Battle/AirRadio.h"
 #include "Battle/AirShipFilm.h"
+#include "Battle/AirShore.h"
 #include "Battle/AirShow.h"
 #include "Battle/AirUnitColours.h"
 #include "Battle/AirRough.h"
@@ -170,6 +171,8 @@ struct FAirBattleState
 	bool bSharpTown = false, bCityHouses = false, bTownGone = false;
 	AirCityFire::Houses CityHouses;
 	TArray<FVector> TownStruck; // (x, y, kilograms)
+	/** A harbour's land, for its sheets to be cut along (AirBattleHarbour.cpp); none in any other battle. */
+	std::shared_ptr<const AirShore::Land> Coast;
 	AirLookBack LookBack;
 	double LookQuiet = 0.0; // (real seconds since his hand was last on the camera, by what it was a frame ago)
 	FVector LookAsked = FVector::ZeroVector;

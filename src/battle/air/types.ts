@@ -9,6 +9,7 @@ import type { BombLaw } from '../../campaign/airfought';
 import type { Side, UnitBase } from '../core/types';
 import type { Band } from './book';
 import type { AirGround } from './ground';
+import type { HarbourPlace } from './harbours';
 import type { Form, Pass, Role, Style, When } from './doctrine';
 import type { Loadout } from './guns';
 import type { ShipPlace, Strike } from './ships';
@@ -231,7 +232,9 @@ export interface AirPlace {
   from?: 'land' | 'sea' | 'both';
   /** The country round the target, in board metres (ground.ts): absent, the page draws a plain country. */
   ground?: AirGround;
-  /** Where the sea of a strike on a fleet lies on the earth, in degrees (north, east), for the sun over it. Shown, never counted. */
+  /** A raid on a harbour that is no stage: its quay, piers, breakwaters and tanks (harbours.ts). Shown, never counted. */
+  harbour?: HarbourPlace;
+  /** Where the sea of a strike on a fleet, or such a harbour, lies on the earth, in degrees (north, east), for the sun over it. Shown, never counted. */
   lat?: number;
   lon?: number;
   /** The sky that day (sky.ts): a cloud deck under the bombers or scattered cumulus, and one cloud base and top drawn from the table's deck ranges. Shown, never counted. */

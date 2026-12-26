@@ -1330,7 +1330,35 @@ Stage `Content/Data` (AirBattles, Stages and Sound) with the game, as `Content/E
      it books nothing, and when it ends the month's real answer (kept aside) is shown. Step file:
      air-battles/every-kind/scramble/mac-steps/scramble-demo.steps.txt; the switch off, scramble-off.steps.txt beside it
      (launched with `-TheaterAirNoRuleDefend`).
-   Look for: with the switch off, nothing changes (no card, no OPTIONS row); with it on and the demonstration, END THE
+   - **Its opening film** (26 December 2026, the air testers' fifth round; `AirDesk::Flyover::BeginHome`, no row: only a
+     battle he defends can meet it). His side sees the raid only once it is near: in 7 of 9 recorded raids the first view
+     holds his own squadrons on their fields and no raider, so the film found no raid and did not run, and SCRAMBLE went
+     straight to the first shots, without the squadron taking off and without SEND YOUR FIGHTERS HIGH (which is asked in
+     the film alone). Now, where no raider is in sight: what he defends (4.5 s, the target's shot, its look lifting toward
+     the field), then the first squadron off its field (3.5 s, `BeginClimb`), or his fighters that are up already (the
+     guard's shot); the button stands on it as on every film. With a raider in sight nothing is changed.
+   - **The way home** (26 December 2026, the air testers' fifth round; a rule, `follows()` in `src/battle/air/sim.ts`, no
+     row, in every air battle with bombers). Once the last bombers have bombed or turned back, a defending squadron that is
+     at nobody but them and can bring no more of them down (its share for bombers fought out, or the boxes at the most
+     they may lose) breaks off for home. Until then it sat on the box to the edge of the map with nothing falling, and the
+     battle, and the clock's hurry on the way home, waited for it. At x1, SCRAMBLE to the end: Kent July 1940 34 minutes,
+     now 15; Alsace April 1940 31, now 20; Leningrad June 1943 28, now 19; the other six of nine at most 3 minutes less.
+     263 raids of the player's from saved wars, same dice: the same winner in 262, bombers lost 20,681 and 20,659.
+   - **The month stops for good** (26 December 2026; `Rules/scramble-offer.ts`, `src/campaign/dayraid.ts`). What the
+     contract left to the rules is built, the way the month stops at sea (CampaignSeaOffer.cpp): the month is played once
+     with the staff's dice and put by, the war goes back to END THE MONTH, and the card comes in the month's place. LEAVE
+     lays the month down as it was put by (`ScrambleLeaveAside`, on the rules' thread). SCRAMBLE: TC.battleEnd answers
+     `{ ok, again: true, note, after }`, the rules keep what he fought, and `ScrambleHandBack` ends the month once more
+     (`EndMonthAgain`) with it in place of the dice. The month in hand is shown only after the demonstration, which is
+     told by its steps. **What stops it:** computer staffs never bombed by day where his fighters can rise (0 raids in
+     168 months), so while the row is on, and only then, an enemy staff gathers fighters on a field in reach and makes
+     one great raid by day with what it really has, every three months at most, and only where the fight is open (its own
+     forecast 0.3 to 0.65). BIG RAIDS ONLY stops for that raid or a fight for the sky of its size; EVERY RAID for up to
+     three raids by day a month; the card's tick shows there alone. Esc is LEAVE IT TO THE STAFF. By night next to none of
+     his fighters rise, so night raids stay the staff's.
+   Look for: with the switch off, nothing changes (no card, no OPTIONS row); with it on, every few months END THE MONTH
+   stops on "A German raid on Kent" or its like, the battle opens with his side YOURS, and after CONTINUE the month's
+   report tells of the raid with the losses the after card gave; with the demonstration, END THE
    MONTH stops on the card over Kent; SCRAMBLE opens the battle over Kent with the RAF the side marked YOURS and "now
    about" high; after CONTINUE the month's watch and card come as ever, and nothing of the battle is booked.
 53. **Bomber nose art** (release 2; Brian, 25 November 2026 01:30Z: "american only"). Each American bomber wears one of
@@ -5413,7 +5441,7 @@ with what they send (nothing of it is in any recording today, so every golden st
    drawn at all). With the row on, FLY IT YOURSELF stands on the raid card of a strike on a fleet:
    - **the open sea** (AAirStage, key "sea"): the board's reader names it where a fleet's strike has ships and no stage (AirFeed). It is Midway's sea as the strike on the carriers has it, with no island and no file (ReadStage), so the ships, their
      crews, guns, wakes, fires and flags are all as there. The sun stands where it does at that latitude in that month at half past noon (place.lat, SetOpenSun), kept between 18 and 68 degrees up, the two suns this water was painted under;
-   - **harbors** only where there is a stage to moor the ships at, Pearl Harbor and Midway; over any other the card says that the staff flies it;
+   - **harbors**: Pearl Harbor and Midway on their own stages, every other one on a bay laid on its province's coast (item 219);
    - a "fleet" of over a hundred escorts strung out over an ocean (the Western Approaches: 255 to 344) stays with the staff, and the card says why (ticket.ts STRIKE_MOST);
    - land fighters that wait on a far shore's fields are not drawn until they are up, and there is no take-off shot: no land is drawn there.
    The ships he sees go down are gone from the enemy's fleet, to the ship. On for a run: -TheaterAirRuleShips. Off, every strike goes to the staff as before. TC_REBUILD: nothing; a new rules bundle.
@@ -5448,6 +5476,23 @@ with what they send (nothing of it is in any recording today, so every golden st
    where most of them bombed from ("From high up, the bombs fell wider."). Tests: air-night, air-rules-day, air_hud_words_test. Look for: HIGH where the guns are many, LOW over a place nobody defends.
    Mended with it, the night's own camera (item 146's hold): when the shot of the bombs ends, the picture begins again where most of the stream is. It went back to the one bomber it had been on, with two about her of 47 in the air (AirHold::Best,
    Told::bCut); air_hold_test over the night raid on Bremen.
+219. **Strikes on harbors, flown by the player anywhere in the world** (release 2, 26 December 2026; the owner, 24 November: "i want every air battle playable"; on item 215's row "flyShips", off until the owner's card). A raid on ships in port could be flown over
+   Pearl Harbor and Midway alone. Now each of the campaign's ports has a harbor:
+   - **the bay** (the rules, src/battle/air/harbours.ts; the real naval ports by name and place, data/battle/air-harbours.json: Taranto for Apulia, Wilhelmshaven for Bremen): on the province's own coast as the map draws it, at the point nearest the real port, as big as
+     the ships that lie there need. A headland either side, rock breakwaters across the mouth, a quay with sheds and cranes along the back, piers, oil tanks; the big ships at anchor in the middle, the destroyers nested, the rest along the piers. It is made up, the same each time; no real harbor's
+     plan is claimed. 601 of 609 ports have one (the rest lie up narrow rivers: the staff flies it, and the card says why);
+   - **the land** is a raid on land's own painted country (Board.Painted(), stage key "harbour"), cut along the shore (Battle/AirShore, AAirBattle::CutToCoast) over the sea battle's moving water, with a wall at the quay and a beach elsewhere. The town, a goods yard and works stand behind the quay (AirLand, Place::Bay and Quay);
+   - **the works** (AAirStage::BuildWorks, kinds 5 to 7): breakwaters of tipped rock, no two stones alike and dark where the sea wets them (AirShore::Tipped, some 13,000 flat faces in Taranto's), dock cranes, lighthouses, gabled warehouses, and on the quays rails, strings of wagons and stacked goods (AirShore::OnTheQuay);
+   - **the torpedo planes** come in low over the breakwater and let go inside. The rules call every drop at 2,200 m from the target, which in a harbor lies outside the breakwater. The show knows what stands there (Show::Works), flies them on until open water lies ahead of them, 850 m from the ships' middle or less, and
+     has the torpedoes strike as much later (Show::RunOnOf). Without Works nothing is changed: 18 recorded battles are the same to the bit;
+   - the camera, the guns, the bombs' bursts, the fires in the town and the wrecks know land from water there by the board's own land.
+   **The raid card where nobody has scouted the target** (its own mend, no row; src/campaign/airwar.ts chanceRange): it printed the worst that could wait there as if it were the chance: "0%" on strikes that were then won (58 of the tester's 98 under 10%: 1.3 wins promised, 20 won). It now gives the range, "0 to 96%, not scouted". The
+   staff still decides by the worst end.
+   **Raids in Asia and the Pacific had no coast** (its own mend, no row; src/battle/air/ground.ts): the board read an older chart, of the Americas, so every raid there was flown over endless inland country. It reads the campaign's own chart now.
+   TC_REBUILD: nothing; a new rules bundle. New files: Battle/AirShore, Battle/AirBattleHarbour. The log: "Air battle: a strike on a fleet in harbor: Taranto, on the coast as the map has it (...)" and "Air battle: Taranto: ... breakwaters, piers, sheds and cranes, ... oil tanks, ... stretches of shore round the bay."
+   Replay: -TheaterAirBattle=../../../Tools/air_show/data/strikes/taranto (30 ships; torpedo planes and dive bombers off carriers). **The one to time against Bremen by day**: it is that raid's country, with a sea and ships besides.
+   Tests: air_harbor_test, air_ship_film_test over Taranto's (the torpedo run filmed in over the breakwater), tests/air-harbors.test.ts (every port: nobody aground, on a pier or in another), air-strikes-flown and air-strikes-flown-pacific. Look for: ships inside the breakwaters, a shore that meets the water with no gap or
+   floating edge, the town behind the quay. Wrong: a white or empty quay, water painted on dry land, a square edge of country on the sea, a torpedo plane that drops outside the breakwater, a crane hanging or in the water off the quay.
 220. **Fighters fire on every pass** (release 2, 26 December 2026; the owner: "make it more realistic, and dramatic battles", "the fighters fly around aimlessly"; the row "flyPassFire"; AirShow::Show::SetPassFire).
    A raid on London watched hands off to its end: rich for four minutes, then dull for eight, with fighters all about the bombers. They flew their passes to a hundred metres of her, their sights on her, and turned away without a round: 48 close passes of 83.
    Three causes, the first by far the greatest. (1) An aircraft whose fall is a moment off is marked (Craft::FallDue), so that nobody's rounds are drawn about it as it goes and its own guns stop. A loss that waits a frame for that (Release) and then takes

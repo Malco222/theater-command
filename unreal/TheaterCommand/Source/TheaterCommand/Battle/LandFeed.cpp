@@ -535,7 +535,7 @@ namespace LandFeed
 			Row.Cal = E["cal"].Str("");
 			Row.Ground = E["ground"].Str("");
 			Row.Broke = E["brokeBy"]["by"].Str("");
-		Row.Nearer = E["brokeBy"]["nearer"].Str("");
+		Row.Nearer = E["brokeBy"]["early"].Truth() ? "early" : E["brokeBy"]["nearer"].Str("");
 			Row.Unit = E["unit"].Int(-1);
 			Row.On = E["on"].Int(-1);
 			Row.By = E["by"].Int(-1);

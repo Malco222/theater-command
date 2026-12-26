@@ -101,12 +101,29 @@ describe('a strike on a fleet at sea, flown by the player', () => {
     expect((r as { why: string }).why).toMatch(/spread out over the whole sea/);
   });
 
-  it('a harbor with no stage to moor its ships at stays with the staff', () => {
+  it('the same fleet in its own harbor: a bay on that province\'s coast, and the ships he saw go down gone from it', () => {
     const { g, TC, foe } = rig();
-    TC.airKinds(['harbour']);
     foe.stance = 'port'; foe.zone = -1 as never;
-    const r = airTicket(g, 'harbour', foe.base, raidGroups(g, 'harbour', foe.base, 'UK'), 'UK');
-    expect(r.ticket).toBeNull();
-    expect(r.why).toBeTruthy();
-  });
+    const ids = raidGroups(g, 'harbour', foe.base, 'UK'), name = g.regions[foe.base].name;
+    // The switch off: the staff flies it, as before.
+    expect(TC.airLook('harbour', foe.base, ids).ticket).toBeNull();
+    TC.airKinds(['harbour']);
+    const t = TC.airLook('harbour', foe.base, ids).ticket!;
+    expect(t.title).toMatch(/^The raid on the harbour of /);
+    expect(t.title).toContain(name);
+    expect(t.place.ships!.stage).toBeNull();
+    expect(t.place.harbour!.yard.length).toBeGreaterThan(20);
+    expect(t.place.lat!).toBeGreaterThan(50);
+    expect(t.place.lat!).toBeLessThan(58);
+    const inPort = () => g.fleets.filter((f) => f.base === foe.base && f.stance === 'port').reduce((n, f) => n + afloat(f), 0);
+    const was = inPort(), st = TC.airStart('harbour', foe.base, ids)!;
+    expect(st).toBeTruthy();
+    TC.battleSpeed(4);
+    let v: any = null;
+    for (let k = 0; k < 3000 && !(v && v.over); k++) v = TC.battleTick(5);
+    expect(v.over).toBeTruthy();
+    const down = (v.ships.pieces as { sunk?: unknown }[]).filter((p) => p.sunk).length, out: any = TC.battleEnd();
+    expect(out.ok).toBe(true);
+    expect(was - inPort()).toBe(down);
+  }, 120_000);
 });

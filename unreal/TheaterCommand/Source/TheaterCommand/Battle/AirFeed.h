@@ -79,6 +79,19 @@ namespace AirFeed
 		}
 		/** The set piece's stage, turned onto the board (place.ships.stage: its aim in stage metres, its turn). */
 		double StageAimX = 0.0, StageAimY = 0.0, StageTurn = 0.0;
+		/** (AIR-SCENE.md item 219) A harbour with no stage of its own (place.harbour: src/battle/air/harbours.ts), laid on the
+		 * province's own coast, which place.ground.land holds with its bay cut in. Its StageKey is "harbour", and its rows
+		 * are a stage file's: the quay's front, x y ground length width height heading kind; x y ground radius height. */
+		struct Harbour
+		{
+			std::string Port;
+			std::pair<double, double> Quay[2];
+			std::vector<std::vector<double>> Yard, Tanks;
+		};
+		Harbour Port;
+		/** Whether the ground under the raid is the board's own country, painted (Battle/AirLand), and not a set piece's stage
+		 * nor the open sea's: every raid over land with no stage, and one on a harbour laid as above. */
+		bool Painted() const { return !Land.empty() && (StageKey.empty() || StageKey == "harbour"); }
 		bool bNight = false;
 		int Year = 1939, Month = 8;
 		double CardChance = 0.0; // place.chance, the raid card's (the raider's)

@@ -31,6 +31,7 @@
 import { afterCard, type FoughtAir } from '../../../src/campaign/airfought';
 import { launchRaid, planRaid, raidTargets, type RaidKind } from '../../../src/campaign/airwar';
 import { airTicket } from '../../../src/battle/air/ticket';
+import { placeName } from '../../../src/campaign/game';
 import { loadGame, saveGame } from '../../../src/campaign/save';
 import type { Game } from '../../../src/campaign/types';
 
@@ -67,9 +68,18 @@ export const DEMO_NOTE = 'That was a demonstration of the scramble: nothing was 
 /** One raid offered, as TC.scrambleStart flies it. */
 interface Offered { kind: RaidKind; target: number; nat: string; ids: number[] }
 
-const scrambleCount = (n: number): string => n.toLocaleString('en');
+/** ("about 422 fighters" is no way to talk: from 50 up the words give the nearest ten; the offer's own figures stay exact) */
+const scrambleCount = (n: number): string => (n < 50 ? n : Math.round(n / 10) * 10).toLocaleString('en');
 /** "A" or "An" before a word ("An Italian raid"). */
 const scrambleAn = (word: string): string => (/^[AEIOU]/i.test(word) ? 'An' : 'A');
+
+/** Who is coming, about how many, and what he has to meet them: the card's plain sentences. */
+export function raidWords(r: Pick<ScrambleOffer, 'adj' | 'name' | 'bombers' | 'escorts' | 'fighters' | 'groups'>): string {
+  const { adj, name, bombers, escorts, fighters, groups } = r;
+  const who = bombers > 0 ? `about ${scrambleCount(bombers)} bombers, ${escorts > 0 ? `with ${scrambleCount(escorts)} fighters as escort` : 'with no escort'}` : `about ${scrambleCount(escorts)} fighters, come to win the sky`;
+  return `${scrambleAn(adj)} ${adj} raid is heading for ${name}: ${who}. `
+    + `About ${scrambleCount(fighters)} of your fighters can rise to meet it${groups.length ? ` (${groups.slice(0, 3).join(', ')}${groups.length > 3 ? ' and more' : ''})` : ''}.`;
+}
 
 /**
  * The biggest day bombing raid an enemy's staff could fly on one of his provinces now, where his own fighters would rise
@@ -101,10 +111,9 @@ export function findScramble(g: Game): (ScrambleOffer & { ids: number[] }) | nul
     const sum = (rows: typeof t.ticket.att.forces, k: string): number => rows.filter((f) => f.kind === k).reduce((s, f) => s + f.men, 0);
     const bombers = sum(t.ticket.att.forces, 'bmr'), escorts = sum(t.ticket.att.forces, 'ftr'), fighters = sum(t.ticket.def.forces, 'ftr');
     const adj = g.nations[c.nat]?.adj ?? c.nat;
-    const name = g.regions[c.target].name;
+    const name = placeName(g.regions[c.target].name);
     const groups = [...new Set(t.ticket.def.forces.map((f) => f.name))];
-    const words = `${scrambleAn(adj)} ${adj} raid is heading for ${name}: about ${scrambleCount(bombers)} bombers, ${escorts > 0 ? `with ${scrambleCount(escorts)} fighters as escort` : 'with no escort'}. `
-      + `About ${scrambleCount(fighters)} of your fighters can rise to meet it${groups.length ? ` (${groups.slice(0, 3).join(', ')}${groups.length > 3 ? ' and more' : ''})` : ''}.`;
+    const words = raidWords({ adj, name, bombers, escorts, fighters, groups });
     return {
       id: `demo:${kind}:${c.target}:${c.nat}:${c.ids.join('.')}`, kind, target: c.target, name, nat: c.nat, adj, words, ticket: true,
       bombers, escorts, fighters, groups, demo: true, ids: c.ids,
