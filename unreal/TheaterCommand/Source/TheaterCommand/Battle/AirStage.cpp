@@ -633,7 +633,6 @@ namespace StageParts
 	static const FLinearColor DockSteelPaint = FLinearColor(FColor::FromHex(TEXT("5C6062")));
 	// (item 216: what a harbour's yard has beside a stage file's five kinds; src/battle/air/harbours.ts KIND)
 	constexpr int32 Mole = 5, Crane = 6, Light = 7;
-	static const FLinearColor RockPaint = FLinearColor(FColor::FromHex(TEXT("6E6A62")));
 	static const FLinearColor CranePaint = FLinearColor(FColor::FromHex(TEXT("4A5350")));
 	static const FLinearColor LightPaint = FLinearColor(FColor::FromHex(TEXT("C9C5B8")));
 	// (its concrete old and stained: the set pieces' grey read white beside a painted town's roofs)
@@ -2370,32 +2369,19 @@ void AAirStage::BuildWorks()
 		case 4: // a mooring quay standing in the water, its top the height above the sea
 			Slab(0.0, 0.0, Long, Wide, -0.5, FMath::Max(High, 0.5), Concrete);
 			break;
-		case StageParts::Mole: // (5 to 7, item 216: a harbour's own.) A breakwater: tipped rock either side and round its ends, a paved way along the top
-		{
-			const double Top = FMath::Max(High, 1.0), Slope = Top * 1.7;
-			auto At = [&Foot, &Along, &Across, U](double Ahead, double Aside, double Up) { return Foot + (Along * Ahead + Across * Aside + FVector(0.0, 0.0, Up)) * U; };
-			FRandomStream Tipped(FMath::RoundToInt32(Block[0] * 3.0 + Block[1] * 7.0));
-			const int32 Steps = FMath::Max(1, FMath::RoundToInt32(Long / 8.0));
-			for (const double Side : { -1.0, 1.0 })
+		case StageParts::Mole: // (5 to 7, item 216: a harbour's own.) A breakwater: tipped rock down both sides and round its ends, a paved way along the top
+			// (its stones are AirShore's, so the cloud's test and pictures lay the same)
+			for (const AirShore::Stone& Stone : AirShore::Tipped(std::vector<double>(Block.GetData(), Block.GetData() + Block.Num())))
 			{
-				double Out = Slope, Last = Slope;
-				for (int32 K = 0; K < Steps; ++K, Last = Out)
-				{
-					// (no two stretches of it at one slope or in one shade)
-					Out = Slope * Tipped.FRandRange(0.8f, 1.25f);
-					const double A = Long * (static_cast<double>(K) / Steps - 0.5), B = Long * (static_cast<double>(K + 1) / Steps - 0.5);
-					const FColor Rock = (StageParts::RockPaint * Tipped.FRandRange(0.55f, 1.0f)).ToFColor(true);
-					Model.Quad(At(A, Side * Wide * 0.5, Top - 0.5), At(B, Side * Wide * 0.5, Top - 0.5), At(B, Side * (Wide * 0.5 + Out), -1.0), At(A, Side * (Wide * 0.5 + Last), -1.0), Across * Side + FVector(0.0, 0.0, 0.6), Rock);
-				}
+				const FVector A = StageToLocal(FVector(Stone.At[0][0], Stone.At[0][1], Stone.At[0][2])), B = StageToLocal(FVector(Stone.At[1][0], Stone.At[1][1], Stone.At[1][2]));
+				const FVector C = StageToLocal(FVector(Stone.At[2][0], Stone.At[2][1], Stone.At[2][2]));
+				FVector Out = ((B - A) ^ (C - A)).GetSafeNormal();
+				Out = Out.Z < 0.0 ? -Out : Out;
+				const FColor Rock(static_cast<uint8>(Stone.Paint >> 16), static_cast<uint8>(Stone.Paint >> 8), static_cast<uint8>(Stone.Paint));
+				const int32 IA = Model.Add(A, Out, Rock), IB = Model.Add(B, Out, Rock), IC = Model.Add(C, Out, Rock);
+				Model.Face(IA, IB, IC, Out);
 			}
-			for (const double End : { -1.0, 1.0 })
-			{
-				Model.Quad(At(End * Long * 0.5, -Wide * 0.5, Top - 0.5), At(End * Long * 0.5, Wide * 0.5, Top - 0.5), At(End * (Long * 0.5 + Slope), Wide * 0.5, -1.0), At(End * (Long * 0.5 + Slope), -Wide * 0.5, -1.0),
-					Along * End + FVector(0.0, 0.0, 0.6), (StageParts::RockPaint * 0.75f).ToFColor(true));
-			}
-			Slab(0.0, 0.0, Long, Wide, -1.0, Top, Concrete);
 			break;
-		}
 		case StageParts::Crane: // a crane on its four legs astride the quay's rails, its jib over the water
 		{
 			auto At = [&Foot, &Along, &Across, U](double Ahead, double Aside, double Up) { return Foot + (Along * Ahead + Across * Aside + FVector(0.0, 0.0, Up)) * U; };
