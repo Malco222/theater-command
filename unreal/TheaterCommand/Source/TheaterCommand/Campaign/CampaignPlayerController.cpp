@@ -20860,7 +20860,8 @@ void ACampaignPlayerController::PlayWatchedAirAndSea(const FMonthStep& Step)
 
 bool ACampaignPlayerController::WatchesFights() const
 {
-	return ACampaignMapActor::TrueFightAsked() && CVarTrueFightMonth.GetValueOnGameThread() != 0 && IsSmoothMonthStyle() && bEnemyMoves && !bWatchEvery && !ACampaignMapActor::AreFightsStopped()
+	// (A month of which he watches every move has no stops: MonthPlayed picks none then, and bWatchNear is false.)
+	return ACampaignMapActor::TrueFightAsked() && CVarTrueFightMonth.GetValueOnGameThread() != 0 && IsSmoothMonthStyle() && bEnemyMoves && !ACampaignMapActor::AreFightsStopped()
 		&& (!bScripted || RunHasFights());
 }
 
