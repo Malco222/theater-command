@@ -10,7 +10,8 @@
 // places where fields burn with the battle's own seed; the reader tells prices put into made-up logs, says by how much a
 // view is over, leaves out an eye before which nothing burned, and says NO READING where no eye had a fire or the row
 // was off. (A place found in the film maker's pictures showed no fire in the game's own version of the battle: which
-// shell sets a field on fire goes by the seed, and the film maker had thrown other dice.)
+// shell sets a field on fire goes by the seed, and the film maker had thrown other dice. And a fight in the cloud without
+// the rules the game ships burns other fields than the game's own: the eyes stood by those for a night.)
 // @ts-ignore (node's own modules: the test reads the night's script from the tree and runs the reader)
 import { spawnSync } from 'node:child_process';
 // @ts-ignore
@@ -29,8 +30,9 @@ const word = (name: string): string => {
   return found![1].replace(/\$(\w+)/g, (_, inner: string) => word(inner));
 };
 const eyes = (): number[][] => word('GRANDFIRES').split(',').map((e) => e.split('/').map(Number));
-/** Where fields catch in Prokhorovka's live battle, seed 17, as it was fought in the cloud: x, y, the battle second. */
-const FIELDS = [[1274, 1393, 98], [1886, 796, 101], [1536, 1065, 110], [1700, 1149, 199], [1474, 1392, 229]];
+/** Where fields catch in Prokhorovka's live battle, seed 17, as it was fought in the cloud on 26 December with every rule
+ * the game ships (it ends at battle second 231): x, y, the battle second. */
+const FIELDS = [[1274, 1393, 30], [1606, 621, 45], [1774, 1189, 165], [2050, 962, 165]];
 
 type How = {
   /** ms of the chip in each eye: [the flames and smoke, the black ground, the skyline and the banks] */
@@ -59,7 +61,7 @@ function flown(how: How): string {
     for (; told < lit.length && lit[told][2] < e[0]; told += 1) line(`Land battle look: a field has caught fire at ${lit[told][0]}, ${lit[told][1]} (${lit[told][2].toFixed(1)} s of the battle; ${told + 1} so far)`);
     const place = `placed eye 0${k}`;
     line(`Land battle: ${place} from ${e[0].toFixed(1)} s for ${e[1]} s: at ${e[2]}, ${e[3]}, ${e[4].toFixed(1)} m up, looking at ${e[5]}, ${e[6]}`);
-    for (let s = 0; s + 2 <= e[1]; s += 2, slot += 1) {
+    for (let s = 0; s + 2 <= 2 * e[1]; s += 2, slot += 1) { // (a battle second lasts two real ones)
       const set = slot % 2 === 0 ? sets[0] : sets[1 + (Math.floor(slot / 2) % (sets.length - 1))]; // (WholeLook's LookTimeSetOf)
       const hid = [set.kinds.includes('LandFieldFires'), set.kinds.includes('LandBurnt'), set.kinds.includes('LandFarWar') && set.kinds.includes('LandBanks')];
       if (set.kinds) {
@@ -91,7 +93,7 @@ describe('what burning fields cost a land battle (speed-grandfires-pro)', () => 
   it('flies by name only, on the grand pieces\' launch, and only in a game that has the row', () => {
     const list = night.match(/^\[ \$# -gt 0 \] \|\| set -- (.+)$/m);
     expect(list![1]).not.toContain('speed-grandfires');
-    expect(night).toMatch(/^#   speed-grandfires-pro 5 min  BY NAME ONLY/m);
+    expect(night).toMatch(/^#   speed-grandfires-pro 7 min  BY NAME ONLY/m);
     const asks = night.slice(night.indexOf('  speed-grandwar-pro|speed-grandworst-pro|speed-grandfires-pro) if'), night.indexOf('else once "$NOW$n" grandwar "$n"; fi;;'));
     expect(asks).toContain('elif [ "$n" = speed-grandfires-pro ]; then if has \'"fieldfires"\' Release2Ship.cpp && has \'TEXT("LandFieldFires")\' Battle/LandBattleWar.cpp; then once "$NOW$n" grandwar "$n" "$GRANDFIRES" --fires farfront,battlesmoke,fieldfires "$FIRETURNS" 20; else out ');
     // (each mesh by the name the game hangs it under; all four kinds every second hidden turn, since the budgets are for the
@@ -105,48 +107,47 @@ describe('what burning fields cost a land battle (speed-grandfires-pro)', () => 
     expect(found).toHaveLength(4);
     let free = 0;
     for (const [from, secs, x, y, up, lookX, lookY] of found) {
-      expect(secs).toBeGreaterThanOrEqual(36); // (three rounds of turns)
+      expect(2 * secs).toBeGreaterThanOrEqual(60); // (four rounds of turns, 16 real seconds each)
       expect(from).toBeGreaterThanOrEqual(free);
       free = from + secs + 4;
-      const near = FIELDS.filter(([fx, fy, s]) => s < from && Math.hypot(fx - lookX, fy - lookY) < 40);
+      const near = FIELDS.filter(([fx, fy, s]) => s < from && Math.hypot(fx - lookX, fy - lookY) < 50); // (a fire creeps with the wind)
       expect(near.length, `${lookX}, ${lookY}`).toBeGreaterThan(0);
       const off = Math.hypot(x - lookX, y - lookY);
       expect(up === 9 ? off > 20 && off < 60 : up === 70 && off > 140 && off < 160, `${x}, ${y}, ${up}: ${off}`).toBe(true);
     }
-    expect(found.map((e) => e[4])).toEqual([9, 70, 9, 70]);
-    // (the battle ended at second 333 in the cloud)
-    expect(free - 4).toBeLessThanOrEqual(322);
+    expect(found.map((e) => e[4])).toEqual([9, 9, 70, 70]);
+    expect(free - 4).toBeLessThanOrEqual(231 - 3);
   });
 
   it('tells the flames, the black ground and all of it in each view, how near a field burned, and the game thread\'s share', () => {
-    const out = read(flown({ costs: [[0.31, 0.04, 0.12], [0.1, 0.05, 0.06], [0.28, 0.03, 0.12], [0.1, 0.05, 0.09]], own: 0.14 }));
+    const out = read(flown({ costs: [[0.31, 0.04, 0.12], [0.28, 0.03, 0.12], [0.1, 0.05, 0.06], [0.1, 0.05, 0.09]], own: 0.14 }));
     expect(out).toContain('WHAT BURNING FIELDS COST CLOSE TO THEM AND FROM HIGH UP');
     expect(out).toContain('the budget for all of it together: 0.4 in the general\'s view, 0.6 in the film\'s');
-    expect(out).toContain('a field was lit 30 m from what it looks at, at battle second 101; the game\'s own thread spent 0.14 ms a frame on the fires, 1.7 in its worst');
+    expect(out).toContain('a field was lit 39 m from what it looks at, at battle second 45; the game\'s own thread spent 0.14 ms a frame on the fires, 1.7 in its worst');
     expect(out).toMatch(/      fires  fieldfires  \+0\.3\d give or take 0\.0\d  a price  \(the flames and smoke of burning fields; \d pairs\)/);
     expect(out).toMatch(/      burnt  fieldfires  \+0\.0\d give or take/);
     expect(out).toMatch(/      all    all three   \+0\.4\d give or take/);
-    expect(out).toMatch(/== THE BUDGET, where fields burn: the film's view \(eyes 00 and 02 together\) WITHIN 0\.6 ms: 0\.4\d give or take 0\.0\d; the general's view \(eyes 01 and 03 together\) WITHIN 0\.4 ms: 0\.2\d give or take 0\.0\d\. Look at each eye's still first/);
+    expect(out).toMatch(/== THE BUDGET, where fields burn: the film's view \(eyes 00 and 01 together\) WITHIN 0\.6 ms: 0\.4\d give or take 0\.0\d; the general's view \(eyes 02 and 03 together\) WITHIN 0\.4 ms: 0\.2\d give or take 0\.0\d\. Look at each eye's still first/);
     expect(out).not.toMatch(/OVER/);
   });
 
   it('says by how much a view is over, for the land thread to thin the smoke', () => {
-    const out = read(flown({ costs: [[1.1, 0.04, 0.12], [0.1, 0.05, 0.06], [0.9, 0.03, 0.12], [0.1, 0.05, 0.09]] }));
-    expect(out).toMatch(/the film's view \(eyes 00 and 02 together\) OVER 0\.6 ms: 1\.1\d give or take 0\.0\d, 0\.5\d too much/);
-    expect(out).toMatch(/the general's view \(eyes 01 and 03 together\) WITHIN 0\.4 ms/);
+    const out = read(flown({ costs: [[1.1, 0.04, 0.12], [0.9, 0.03, 0.12], [0.1, 0.05, 0.06], [0.1, 0.05, 0.09]] }));
+    expect(out).toMatch(/the film's view \(eyes 00 and 01 together\) OVER 0\.6 ms: 1\.1\d give or take 0\.0\d, 0\.5\d too much/);
+    expect(out).toMatch(/the general's view \(eyes 02 and 03 together\) WITHIN 0\.4 ms/);
     expect(out).toContain('Tell the land thread by how much it is over: it thins the smoke near the lens first.');
   });
 
   it('judges nothing where the chip swings more than the budget is wide', () => {
-    const out = read(flown({ costs: [[0.31, 0.04, 0.12], [0.1, 0.05, 0.06], [0.28, 0.03, 0.12], [0.1, 0.05, 0.09]], swing: 0.6 }));
+    const out = read(flown({ costs: [[0.31, 0.04, 0.12], [0.28, 0.03, 0.12], [0.1, 0.05, 0.06], [0.1, 0.05, 0.09]], swing: 0.6 }));
     expect(out).toMatch(/NOT TO BE TOLD against/);
     expect(out).not.toMatch(/ OVER /);
   });
 
   it('leaves out an eye before which nothing burned, and reads nothing where no eye had a fire or the row was off', () => {
-    const costs = [[0.3, 0.04, 0.1], [0.1, 0.05, 0.06], [0.3, 0.03, 0.1], [0.1, 0.05, 0.09]];
-    // (the shell that lit the field at 1474, 1392 lit nothing on the Mac)
-    const less = read(flown({ costs, lit: FIELDS.filter((f) => f[0] !== 1474) }));
+    const costs = [[0.3, 0.04, 0.1], [0.3, 0.03, 0.1], [0.1, 0.05, 0.06], [0.1, 0.05, 0.09]];
+    // (the shell that lit the field at 1606, 621 lit nothing on the Mac)
+    const less = read(flown({ costs, lit: FIELDS.filter((f) => f[0] !== 1606) }));
     expect(less).toContain('NO FIELD BURNED within 120 m of what it looks at: it prices no fire and is left out below');
     expect(less).toMatch(/the film's view \(eye 00\) WITHIN 0\.6 ms/);
     expect(read(flown({ costs, lit: [] }))).toMatch(/NO READING: 0 fields caught fire \(none\) and none within 120 m/);

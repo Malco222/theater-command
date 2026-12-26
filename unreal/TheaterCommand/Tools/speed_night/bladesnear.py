@@ -200,7 +200,9 @@ def main():
         if to and at:
             far = math.hypot(to[0] - float(at[1]), to[1] - float(at[2]))
             view = "riding"
-            how = f"riding {far:.0f} m in {eye['secs']} s, {far / max(eye['secs'], 1):.1f} m a second ({3.6 * far / max(eye['secs'], 1):.0f} km an hour)"
+            # (the eye's own seconds are the battle's, each about two real ones: the log's clock says how long the ride took)
+            took = eye["ended"] - eye["began"] if eye["ended"] is not None else 2.0 * eye["secs"]
+            how = f"riding {far:.0f} m in {took:.0f} s, {far / max(took, 1):.1f} m a second ({3.6 * far / max(took, 1):.0f} km an hour)"
         base = [w for w in eye["wins"] if w["name"] == "base"]
         heats = sorted(set(w["heat"] for w in eye["wins"]))
         heat = "?" if not heats or heats == ["?"] else heats[0] + (f" to {heats[-1]}" if len(heats) > 1 else "")

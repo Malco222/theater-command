@@ -104,12 +104,12 @@ describe('what a field of beet costs, hidden in turns (speed-beet-nor, speed-bee
       return spawnSync('bash', [join(room, 'fn.sh')], { encoding: 'utf8' }).stdout;
     };
     const today = words(false), then = words(true);
-    expect(today).toContain('-TheaterLandEyes=4/76/');
-    expect(today).toContain(',84/76/');
+    expect(today).toContain('-TheaterLandEyes=4/40/');
+    expect(today).toContain(',48/40/');
     expect(today).not.toContain('LeavesNear');
     // (one launch prices the beet and its far leaf: each eye half as long again, the second still after the first)
-    expect(then).toContain('-TheaterLandEyes=4/112/');
-    expect(then).toContain(',120/112/');
+    expect(then).toContain('-TheaterLandEyes=4/56/');
+    expect(then).toContain(',64/56/');
     expect(then).toContain('-TheaterLookTime=base|hidden:tc.Speed.ProbeHide=LandThing_Beet|lean:tc.Speed.LeavesNear=1 -TheaterLookTimeSettle=2');
     expect(then).toContain('-TheaterSet=tc.Speed.LeavesNear=2');
   });
