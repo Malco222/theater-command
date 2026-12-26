@@ -195,6 +195,12 @@ namespace AirHudWords
 		Aim Out;
 		Out.Time = RunLine;
 		const std::string Place = Capitals(Board.PlaceName);
+		if (ForTheSky(Board.PlaceKind) && Board.bFieldsAlone)
+		{
+			// (bombers alone: they go for the airfields, and no sky is won without a fighter in it)
+			Out.Task = MyIndex != 0 ? "KEEP THE BOMBERS OFF YOUR AIRFIELDS" : (Place.empty() ? "HIT THE AIRFIELDS" : "HIT THE AIRFIELDS OF " + Place) + " AND GET HOME";
+			return Out;
+		}
 		if (ForTheSky(Board.PlaceKind))
 		{
 			Out.Task = Place.empty() ? "WIN THE SKY" : "WIN THE SKY OVER " + Place;
@@ -221,7 +227,8 @@ namespace AirHudWords
 	{
 		Standing Out;
 		const int Mine = MyIndex == 0 ? Head.LostAtt : Head.LostDef, Their = MyIndex == 0 ? Head.LostDef : Head.LostAtt;
-		const bool bSky = ForTheSky(Board.PlaceKind);
+		// (a fight for the sky with bombers in it counts what they do to the airfields: only without them is it aircraft alone)
+		const bool bSky = ForTheSky(Board.PlaceKind) && !Board.bFields;
 		// (a defender has no countdown of the raid's to go by: its bombs are to come until the rules have counted some, or
 		// the raid has turned for home)
 		const bool bToCome = bToFall || bFalling || (MyIndex != 0 && !Head.bWinding);
@@ -269,7 +276,7 @@ namespace AirHudWords
 		else if (Head.Worth >= 0.5)
 		{
 			const int Worth = static_cast<int>(std::lround(Head.Worth));
-			Add("Bomb damage worth " + std::to_string(Worth) + " aircraft");
+			Add((Board.bFields ? "Airfield damage worth " : "Bomb damage worth ") + std::to_string(Worth) + " aircraft");
 		}
 		else if (bToFall) Add("The bombs are still to fall");
 		else if (bFalling) Add(Board.PlaceKind == "harbour" || Board.PlaceKind == "fleet" ? "The attack on the ships is going in" : "The bombs are falling");
@@ -348,7 +355,8 @@ namespace AirHudWords
 	std::string BarSays(const AirFeed::Sky& Board)
 	{
 		const std::string Kind = Board.PlaceKind;
-		const std::string Counts = ForTheSky(Kind) ? "It moves with the aircraft each side has lost."
+		const std::string Counts = ForTheSky(Kind) && !Board.bFields ? "It moves with the aircraft each side has lost."
+			: ForTheSky(Kind) ? "It moves with the aircraft each side has lost, and with what the bombs do to the airfields."
 			: Kind == "harbour" || Kind == "fleet" ? "It moves with the aircraft each side has lost, and with the ships the bombs hit: a carrier or a battleship counts as many aircraft."
 			: Kind == "ground" ? "It moves with the aircraft each side has lost, and with what the bombs do to the troops."
 			: "It moves with the aircraft each side has lost, and with what the bombs hit: a wrecked factory counts as many aircraft.";

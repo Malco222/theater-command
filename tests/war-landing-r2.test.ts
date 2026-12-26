@@ -5,7 +5,7 @@
 // meetings' and the second front's; with either off no landing can be asked for and nothing is written. On, an ally promises
 // one only while its landing force stands at a quay, weighs it as it weighs every bargain, and is held to it for half a year.
 import { beforeAll, describe, expect, it } from 'vitest';
-import { createGame } from '../src/campaign/game';
+import { createGame, removeCorps } from '../src/campaign/game';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
 import { fieldCtrl } from '../src/campaign/siege';
@@ -15,7 +15,7 @@ import * as M from '../src/campaign/meeting';
 import * as T from '../src/campaign/meetingtable';
 import { landedFor, landingsOn, noteSea, openPledges } from '../src/campaign/pledges';
 import { planFor, planOn, setSecondFront } from '../src/campaign/secondfront';
-import type { Corps, Game, Pledge, PledgeTerm, Region, SeaWord } from '../src/campaign/types';
+import type { AllyLetter, Corps, Game, Pledge, PledgeTerm, Region, SeaWord } from '../src/campaign/types';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 import { tableAct } from '../unreal/TheaterCommand/Rules/war-table';
 
@@ -293,5 +293,54 @@ describe('Promised landings: on the screens', () => {
     expect(T.settle(g, 0)).toBeNull();
     expect(T.askOf(g, 'FRA', 'main')).toMatchObject({ kind: 'land', enemy: 'GER' });
     expect(T.askOf(g, 'FRA', 'pin')?.kind).not.toBe('land');
+  });
+});
+
+// (The newcomer's playtest, 26 December 2026: America by hand, December 1941. Britain wrote "Open a second front: land on
+// the Riviera in February, and I will attack Asmara the same month." The landing card for the Riviera that month: "This
+// landing will fail", odds of 0.3 to 1, and "within three months the enemy can bring about 37 divisions ... you would have
+// about 4". The letter had AGREE and TURN DOWN and no word of it: a yes cost three corps, or his word.)
+describe('A landing asked of the player: nothing his own staff calls hopeless', () => {
+  const asks = (g: Game): string[] => M.wantsOfYou(g, 'FRA').filter((x) => x.kind === 'strike').map((x) => g.regions[x.at!].name);
+  const letter = (g: Game, at: number): AllyLetter => ({ id: 1, nat: 'FRA', turn: g.turn, until: g.turn + 1, asks: [{ kind: 'strike', at, enemy: 'GER', by: g.turn + 3 }], gives: [{ kind: 'busy', enemy: 'GER', by: g.turn + 3 }] });
+  /** Germany with its army gone but for the corps in front of France, and (`held`) the two that hold the shore. */
+  function thin(held: boolean): { g: Game; shore: Region } {
+    const g = war(), shore = g.byName['Schleswig-Holstein'];
+    const front = new Set(g.regions.filter((r) => r.ctrl === 'GER' && r.nb.some((j) => g.regions[j].ctrl === 'FRA')).map((r) => r.id));
+    for (const c of [...g.corps]) if (c.nat === 'GER' && !c.dead && c.kind !== 'fort' && !front.has(c.reg) && (!held || c.reg !== shore.id)) removeCorps(g, c);
+    return { g, shore };
+  }
+  it('his staff reads the landing as his landing card does: the force on the quay, the beach, and three months on', () => {
+    const g = war(), shore = g.byName['Schleswig-Holstein'];
+    // (Britain's three corps in London could sail for it; Germany's whole army is within reach of it.)
+    expect(M.placesOfMine(g)).toContain(shore.id);
+    expect(M.landingRead(g, shore.id)).toEqual({ take: 0, after: 'lost', corps: 3 });
+    expect(M.fairLanding(g, shore.id)).toBe(false);
+    expect(M.landingRead(g, g.byName['Paris'].id)).toBeNull();
+    const before = saveGame(g);
+    M.landingRead(g, shore.id); M.staffOn(g, letter(g, shore.id));
+    expect(saveGame(g)).toBe(before);
+  });
+  it('a shore two corps hold, where he sees no large army: it was asked for, and is not', () => {
+    const { g, shore } = thin(true);
+    expect(shore.units.filter((c) => c.nat === 'GER' && !c.dead)).toHaveLength(2);
+    expect(M.landingRead(g, shore.id)).toEqual({ take: 0, after: 'even', corps: 3 });
+    expect(asks(g)).toEqual([]);
+    expect(M.staffOn(g, letter(g, shore.id))).toBe('Your staff gives the three corps on your quay no chance to take Schleswig-Holstein today.');
+  });
+  it('the same shore empty, and nobody near who could throw him out: it is asked for, and AGREE says what his staff makes of it', () => {
+    const { g, shore } = thin(false);
+    expect(M.landingRead(g, shore.id)).toEqual({ take: 1, after: 'holds', corps: 3 });
+    expect(asks(g)).toEqual(['Schleswig-Holstein']);
+    const l = letter(g, shore.id);
+    expect(M.letterWords(g, l)).toMatch(/^Open a second front: land at Schleswig-Holstein in /);
+    expect(M.staffOn(g, l)).toBe('Your staff is sure the three corps on your quay could take Schleswig-Holstein today, and would expect to hold it.');
+    // (On the letter's own button, after what a yes means.)
+    M.council(g).letters = [l];
+    const row = tableAct(g, 'table:book', true).letters.find((x) => x.id === 1)!;
+    expect(row.buttons[0]).toMatchObject({ label: 'AGREE', tip: 'You shake hands on it. Your staff is sure the three corps on your quay could take Schleswig-Holstein today, and would expect to hold it.' });
+    expect(row.buttons[1].tip).toBe('It bears no grudge.');
+    // (Goods it asks for are no matter for his staff.)
+    expect(M.staffOn(g, { ...l, asks: [{ kind: 'goods', good: 'oil', amt: 2, months: 6 }] })).toBe('');
   });
 });

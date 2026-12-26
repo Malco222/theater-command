@@ -355,6 +355,25 @@ describe('Your word follows you: a peace of his own inside an alliance', () => {
     month(g);
     expect(g.goodname!.deeds.map((d) => d.kind)).toEqual(['sidePeace']);
   }, 60_000);
+  it('a peace signed in a war older than the book is counted by the mark the peace talks leave', () => {
+    // (The break-it playtest, the same night: Britain, May 1942, in a war saved before this rule came on, bought its peace with
+    // Japan before any month had closed. The book had no list of his enemies yet, and nothing was written.)
+    const g = seat(britain);
+    expect(g.goodname?.foes).toBeUndefined();
+    expect(signPeace(g, 'UK', 'GER')).toBe(true);
+    g.flags['parley:truce:GER:UK'] = g.turn;
+    month(g);
+    expect(g.goodname!.deeds).toEqual([{ kind: 'sidePeace', turn: g.turn, to: ['FRA'] }]);
+    // (Counted once, and a truce of an older month is nobody's news.)
+    month(g);
+    month(g);
+    expect(g.goodname!.deeds.map((d) => d.kind)).toEqual(['sidePeace']);
+    const old = seat(britain);
+    signPeace(old, 'UK', 'GER');
+    old.flags['parley:truce:GER:UK'] = old.turn - 3;
+    month(old);
+    expect(old.goodname!.deeds).toEqual([]);
+  }, 60_000);
   it('nobody minds a peace that leaves no ally fighting, and a country that went its own way answers for itself', () => {
     const g = seat(britain);
     month(g);
@@ -393,6 +412,17 @@ describe('Your word follows you: a peace of his own inside an alliance', () => {
     expect(N.NAME.deeds.leftIn.to).toBeLessThan(N.NAME.deeds.sidePeace.to);
     expect(N.NAME.deeds.leftIn.months).toBeGreaterThan(N.NAME.deeds.sidePeace.months);
   }, 60_000);
+  it('a country that has fallen made no peace of its own', () => {
+    const g = seat(britain);
+    month(g);
+    expect(g.goodname!.foes).toEqual(['GER']);
+    const news = g.headlines.length;
+    g.nations.UK.alive = false; g.nations.UK.atWar = []; g.nations.GER.atWar = g.nations.GER.atWar.filter((x) => x !== 'UK');
+    R.roadMonth(g);
+    expect(g.goodname!.deeds).toEqual([]);
+    expect(g.goodname!.foes).toBeUndefined();
+    expect(g.headlines.slice(news).some((h) => /fights? on against/.test(h.text))).toBe(false);
+  });
   it('switched off, nothing is said and nothing is written', () => {
     const g = seat(britain, false);
     expect([R.peaceName(g, 'GER'), R.leftFighting(g, 'GER')]).toEqual([null, []]);
@@ -420,6 +450,13 @@ describe('Your word follows you: allies who notice', () => {
     expect(P.light).toBe(true);
     expect(P.even).toBeLessThan(N.NAME.part.light);
     expect(A.partsOf(seat(britain))!.excuse).toBe('This war is young, and nobody counts yet.');
+    // (The enemy in his own country excuses him: on its mainland, or on an island that counts for its will to fight. A pretend
+    // Japan was excused from every call for thirty months because New Zealand held Marcus Island.)
+    const lost = (name: string): string | null => { const h = clone(g), r = h.byName[name]; expect([r.owner, r.overseas], name).toEqual(['ITA', false]); r.ctrl = 'FRA'; return A.partsOf(h)!.excuse; };
+    expect([g.byName.Sardinia.nb.length, g.byName.Sardinia.vp]).toEqual([0, 0]);
+    expect(lost('Sardinia')).toBeNull();
+    expect(lost('Sicily')).toBe('The enemy stands in your own country, and nobody asks more of you.');
+    expect(lost('Piedmont')).toBe('The enemy stands in your own country, and nobody asks more of you.');
     const part = press(g, 'table:name').name!.part!;
     expect(part.badge).toBe('FADING');
     expect(part.bars.map((b) => [b.nat, b.me])).toEqual([['ITA', true], ['GER', false]]);
@@ -434,6 +471,15 @@ describe('Your word follows you: allies who notice', () => {
     expect(A.partsOf(g)).toMatchObject({ light: false, full: true, quiet: 0 }); // (four months into his war nobody counts the quiet yet)
     for (const k of Object.keys(g.flags)) if (k.startsWith('war:') && k.includes('ITA')) g.flags[k] = g.turn - 8;
     expect(A.partsOf(g)).toMatchObject({ light: true, full: false, quiet: 8 });
+    expect(A.partsOf(g)!.all[0].ofWork).toBeLessThan(N.NAME.part.most);
+    // (Unless most of the alliance's war is on his front: a pretend Germany that gave no order was "fading" with nine tenths of
+    // the Axis's fighting on its hands, and Italy called it out.)
+    const front = clone(g);
+    fought(front, 'FRA', 'ITA', false, 60);
+    expect(A.partsOf(front)!.all[0].ofWork).toBeGreaterThan(N.NAME.part.most);
+    // (He is not blamed for it, and not thanked either: that takes a blow of his own.)
+    expect(A.partsOf(front)).toMatchObject({ light: false, full: false, quiet: 0 });
+    expect(press(front, 'table:name').name!.part!.badge).not.toBe('FADING');
     const blow = clone(g);
     fought(blow, 'ITA', 'FRA', false, 1, blow.turn - 2);
     expect(A.partsOf(blow)).toMatchObject({ light: false, full: true, quiet: 0 });
