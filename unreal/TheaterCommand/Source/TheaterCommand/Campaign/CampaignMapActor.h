@@ -10,6 +10,7 @@
 #include "Campaign/CampaignView.h"
 #include "Campaign/CampaignMiniatures.h"
 #include "Campaign/CampaignTextures.h"
+#include "Campaign/PlainLand.h"
 #include "Campaign/PortLife.h"
 #include "Campaign/StreetLife.h"
 #include "Effects/BattleEffects.h"
@@ -1487,6 +1488,8 @@ private:
 	// (Lent to the fights seen on the map: an army's troops as they stand, or those of some of its corps; troops for units that
 	// are nowhere to be seen; and one of them by himself, his foot at nothing, his front toward -X, in metres.)
 	bool LendTroops(const AArmyPiece* Piece, const TArray<int32>& Corps, FTroopsLent& Out) const;
+	/** What stands round their flag that does not go forward with them (tents, crates, their lorry), at life size; false where there is none of it. */
+	bool LendCamp(const AArmyPiece* Piece, bool bFine, FMiniatureMesh& Into, FVector& OutFoot, double& OutMost) const;
 	void MusterTroops(const TArray<FBattleUnit>& Units, double Metre, uint32 Seed, FTroopsLent& Out) const;
 	void StampTrooper(TheaterMapArmies::EWhat What, const FString& Tag, bool bOnSnow, bool bFine, double Size, uint32 Seed, FMiniatureMesh& Into) const;
 	bool bTroopsComing = false; // armies in reach are still owed their troops: a picture waits
@@ -2261,6 +2264,26 @@ private:
 	void BuildSheetMargin();
 	/** The settings of the land's paint that belong to the land beyond Europe's own sheet alone (the world's coarse sheet and each fine one). */
 	void DressBeyond(UMaterialInstanceDynamic* Sheet) const;
+	/**
+	 * (Speed, tc.Speed.PlainLand: Campaign/CampaignPlainLand.cpp.) Lays every sheet of the land in the leanest form of its paint that
+	 * fits it, or all of them in M_Land again, when the switch says otherwise than it did; and one fine sheet, just dressed.
+	 */
+	void LayPlainLand();
+	void LayPlainLand(FFineSheet& Sheet);
+	/** The paint made again on another form with all it was told, and worn by the sheet's tiles; the same paint where it is on it already. */
+	UMaterialInstanceDynamic* LaidIn(FLandSheet& Laid, UMaterialInstanceDynamic* Worn, PlainLand::EForm Form);
+	/** The form that fits a sheet with these pictures; and Europe's own sheet, with a word of why where it is not the leanest. */
+	PlainLand::EForm PlainLandFit(const FCampaignGround& Painted) const;
+	PlainLand::EForm PlainLandFitHome(FString& Why) const;
+	UMaterialInterface* PlainLandForm(PlainLand::EForm Form);
+	/** M_Land itself, whatever Europe's sheet wears: what the paint of a sheet beyond it is made of. */
+	UMaterialInterface* WholeLand() const;
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInterface> WholeLandPaint;
+	UPROPERTY(Transient)
+	TMap<FName, TObjectPtr<UMaterialInterface>> PlainLandForms;
+	int32 PlainLandShown = 0; // what the switch said when the sheets were last laid
+	bool bPlainLandMissingSaid = false;
 	UPROPERTY(Transient)
 	TObjectPtr<UProceduralMeshComponent> MarginMesh;
 	UPROPERTY(Transient)

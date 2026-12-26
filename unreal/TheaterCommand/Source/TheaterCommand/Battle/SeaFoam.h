@@ -71,7 +71,7 @@ namespace SeaFoam
 	};
 	/** How far behind her stern her foam is laid at the most (metres). */
 	double RunOf(double Long);
-	/** Lays the ships' foam and the torpedoes' tracks of a scene; its patches are not looked at. A ship is laid the finer the larger
+	/** Lays the ships' foam, the torpedoes' tracks and the torn water round ships going down of a scene; its patches are not looked at. A ship is laid the finer the larger
 	 * she stands in the picture, and coarsely, not left out, where the eye does not look: the eye it is told is the last picture's,
 	 * and the first after a cut must not find her without a wake. Seen from above every triangle turns the same way. */
 	void Lay(const FleetWake::Scene& Of, const Look& By, Sheet& Out);
@@ -80,8 +80,8 @@ namespace SeaFoam
 	void Corners(const Net& Of, int32_t* To);
 
 	/**
-	 * (tc.Speed.LeanFoam, 26 December 2026.) What Lay lays, in pieces: the torpedoes' tracks, then a ship each, the furthest
-	 * first. No ship's foam asks for another's, so several cores can lay them side by side. One after another the pieces'
+	 * (tc.Speed.LeanFoam, 26 December 2026.) What Lay lays, in pieces: the torpedoes' tracks and the water round ships going
+	 * down, then a ship each, the furthest first. No ship's foam asks for another's, so several cores can lay them side by side. One after another the pieces'
 	 * points are Lay's to the last bit, and their nets' triangles are its triangles (Tools/lean_foam). The nets are told, not
 	 * their triangles: while they are the last picture's, so are those.
 	 */

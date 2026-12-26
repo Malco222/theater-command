@@ -163,6 +163,8 @@ struct ACampaignMapActor
 
 	void LoadMaterials() {}
 	void DressBeyond(UMaterialInstanceDynamic*) const {}
+	void* WholeLand() const { return LandMaterial->Parent; }
+	void MakeRiversTurn() {}
 
 	void PaintGround()
 	{

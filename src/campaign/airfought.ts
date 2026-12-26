@@ -365,6 +365,8 @@ export function keptLines(rows: SeaSide[], owner: string | null): string[] {
   }
   return kept.map((x) => keptAfloat({ name: x.fleet }, x.kept!, x.nat !== owner ? 'fleet' : mine > 1 ? 'your fleet' : 'yours', true));
 }
+/** What the bombers of a fight for the sky go for, in the middle of a line: "the airfields of Luxembourg". */
+export const airfieldsOf = (place: string): string => `the airfields of ${placeName(place)}`;
 const andNames = (xs: string[]): string => (xs.length === 1 ? xs[0] : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 
 /** The stamp of a raid that came through and gained little, and how well it must have come through: the share of its bombers that bombed, and of its aircraft it lost; from how many % more damage on the town is hurt. */
@@ -382,13 +384,17 @@ export const sweptSky = (att: number, def: number): boolean => att > 0 && att >=
  * What the bombs of a raid on a province did, for the after card, in the campaign's own words (AirReport.result), and,
  * for the raider whose raid came through well and is booked as a loss all the same, why: the verdict weighs the aircraft
  * it cost against what the bombs were worth. The card counted only aircraft, so a good raid on a place with little in it
- * read as a defeat without a reason. Nothing where no bombs fell, and nothing for any other kind of raid.
+ * read as a defeat without a reason. Nothing where no bombs fell, and nothing for any other kind of raid but a fight for
+ * the sky with bombers in it: 44 bombers lost for 3 fighters over Luxembourg read DECISIVE VICTORY, and the card said
+ * nothing of the 36 aircraft burned on the ground and the field shut.
  */
 export function bombsDid(rep: AirReport, me: 'att' | 'def', w: { bombers: number; dropped: number; flew: number; lost: number }): { lines: string[]; stamp?: string } {
-  if ((rep.mission !== 'bomb' && rep.mission !== 'night') || w.dropped <= 0) return { lines: [] };
+  if ((rep.mission !== 'bomb' && rep.mission !== 'night' && rep.mission !== 'superiority') || w.dropped <= 0) return { lines: [] };
   // (The town's sentence without its tail, "its factories and its pay are down by as much until it is repaired", which the
   // month's report keeps: the card is read in seconds.)
-  const lines = rep.result ? [rep.result.replace(/ in ruins: its factories and its pay are down by as much until it is repaired\./, ' in ruins.')] : [];
+  const lines = rep.result ? [rep.result.replace(/ in ruins: its factories and its pay are down by as much until it is repaired\./, ' in ruins.')
+    // (And without the names of every squadron based there.)
+    .replace(/^The airfields of .+? were bombed: readiness cut by (\d+%)/, 'The bombs hit the airfields: the squadrons there are $1 less ready to fly')] : [];
   const well = me === 'att' && !rep.won && w.bombers > 0 && w.dropped >= LITTLE.bombed * w.bombers && w.lost <= LITTLE.lost * w.flew;
   if (!well) return { lines };
   // (A town hit hard is no place with little to hit: there the staff only weighs the damage against the cost.)
@@ -416,8 +422,10 @@ export function afterCard(g: Game, rep: AirReport, fought: FoughtAir): AfterCard
   const flewB = fought.flew ? rep.att.reduce((t, x) => t + (x.id !== undefined ? fought.flew![x.id]?.bmr ?? 0 : x.bmr), 0) : 0;
   const B = flewB || sum(rep.att, 'bmr'), dropped = rep.dropped ?? fought.dropped, lostB = sum(rep.att, 'lostBmr');
   const lostBefore = fought.staff ? Math.max(0, lostB - (fought.lostAfter ?? 0)) : Math.min(lostB, fought.lostBefore ?? lostB);
+  // (A fight for the sky flown by bombers alone is told as the raid on the airfields it was: AirPlace.fields.)
+  const fields = rep.mission === 'superiority' && B > 0, alone = fields && rep.att.every((x) => x.ftr <= 0);
   const lines = afterWords({
-    place: rep.place, sky: rep.mission === 'superiority', me, adj: { att: adj(rep.attNat), def: adj(rep.defNat) },
+    place: rep.place, sky: rep.mission === 'superiority' && !alone, ...(fields ? { target: airfieldsOf(rep.place) } : {}), me, adj: { att: adj(rep.attNat), def: adj(rep.defNat) },
     bombers: B, dropped, jettisoned: Math.max(0, B - dropped - lostBefore), lostBefore, staff: !!fought.staff,
     ...(fought.staff ? { how: staffHow(me, fought.staff, fought.chance) } : {}),
     ...(rep.ships ? { kept: keptLines(rep.ships, me === 'def' ? g.human : null) } : {}),
@@ -427,7 +435,9 @@ export function afterCard(g: Game, rep: AirReport, fought: FoughtAir): AfterCard
   const card = (side: 'att' | 'def') => (x: AirReport['att'][number]) => {
     const up = x.id !== undefined ? fought.flew?.[x.id] : undefined;
     const flew = up ? up.ftr + up.bmr : undefined;
-    return { name: x.fleet, side, ftr: x.ftr, bmr: x.bmr, lostFtr: x.lostFtr, lostBmr: x.lostBmr, flew, words: rosterWords(x.lostFtr + x.lostBmr, flew ?? x.ftr + x.bmr) };
+    return { name: x.fleet, side, ftr: x.ftr, bmr: x.bmr, lostFtr: x.lostFtr, lostBmr: x.lostBmr, flew,
+      // (A group whose field was hit and that never took off lost its aircraft on the ground.)
+      words: fought.flew && x.id !== undefined && !up && x.lostFtr + x.lostBmr > 0 ? `lost ${x.lostFtr + x.lostBmr} of its ${x.ftr + x.bmr} on the ground` : rosterWords(x.lostFtr + x.lostBmr, flew ?? x.ftr + x.bmr) };
   };
   // The raid card's chance was the raider's: a defender reads the other side of it.
   const won = me === 'att' ? rep.won : !rep.won;

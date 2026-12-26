@@ -85,6 +85,12 @@ public:
 	TObjectPtr<UProceduralMeshComponent> OilSheet;
 	SeaMarksPool::Shape OilShape;
 	void LayOil() {}
+	/** (the stage, whose own water closes over a ship going down, row "sinkfoam", in place of a break's rings: none here) */
+	struct FNoStage
+	{
+		bool ClosesOver(int32) const { return false; }
+	};
+	const FNoStage* Stage = nullptr;
 
 	void LayWakes();
 	void SeeMenLand();

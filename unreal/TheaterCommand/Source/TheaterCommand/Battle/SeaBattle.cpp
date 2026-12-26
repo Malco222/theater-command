@@ -2014,6 +2014,7 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 	bTornFoam = SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaFoam="); // (the ships' foam on the stage's sea: OpenFoam)
 	bSeaOil = SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaOil="); // (their oil on it: OpenOil)
 	bHullSea = SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaHull="); // (the ships carried by the waves, which climb their sides: OpenHullSea)
+	bSinkFoam = SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaSinkFoam="); // (the sea closing white over a ship going down: AAirStage::SetClosing)
 	LastStrike.Reset();
 	// (the finer ships of 22 December, each off by default until the Mac's frame check and the art director pass it.
 	// -TheaterSeaFineShips=1: each ship drawn with the battle modeller's finished model where the game has one for her, set on
@@ -2802,6 +2803,11 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 	}
 	OpenRealSea(Seed, bFieldDay ? DayKeyWay() : (Stage ? Stage->TowardSun() : FRotator(SunElevation, SunAzimuth, 0.0).Vector())); // (row "realsea")
 	OpenHullSea(Seed, bFieldDay ? DayKeyWay() : (Stage ? Stage->TowardSun() : FRotator(SunElevation, SunAzimuth, 0.0).Vector())); // (row "hullsea")
+	if (bSinkFoam && Stage && (bTornFoam || RealSea))
+	{
+		Stage->SetClosing(true); // (row "sinkfoam"; drawn with the ships' foam, GatherWakes)
+		UE_LOG(LogTheater, Display, TEXT("Sea battle: the sea closes in torn white water over a ship that goes down (-TheaterSeaSinkFoam=1, release 2)."));
+	}
 	// (the release 2 ocean plan, step 11: night fighting's looks, off by default: -TheaterSeaNightFight=1 lays the
 	// searchlights' beams and the fleet's star shells, by the recording's own light; Battle/SeaNight)
 	// (a night battle by the rules has the beams by itself, unless "-TheaterSeaNightFight=0"; its star shells are the rules')
@@ -5225,6 +5231,10 @@ void ASeaBattle::DrawMarks()
 		// The ring where each half meets the sea, about a quarter of her length either side of the break.
 		for (const double End : { -1.0, 1.0 })
 		{
+			if (Stage && Stage->ClosesOver(Pair.Key))
+			{
+				break; // (row "sinkfoam": it lies along each half's own line)
+			}
 			const FVector2D Middle = B.At + Bow * (End * B.Long * 0.27);
 			const double Ring = 0.6 * Going;
 			Disc(Middle, B.Long * 0.25, B.Beam * 0.9, { 0.75, 0.95, 1.15 }, { 0.0, Ring, 0.0 }, { 0.7, 0.6, 0.4 }, 0.0, Pair.Key * 3 + (End > 0.0 ? 1 : 2));
@@ -5456,6 +5466,10 @@ void ASeaBattle::GatherWakes(FleetWake::Scene& Into)
 	Into.Ships.clear();
 	Into.Tracks.clear();
 	Into.Patches.clear();
+	if (Stage)
+	{
+		Stage->TellClosing(Into); // (row "sinkfoam": where the sea closes over one going down)
+	}
 
 	// The ships: each one's way through the water behind her (LayWakes' points, her stern now the last), and her own bow
 	// wave and wash while she makes way.
@@ -5954,6 +5968,10 @@ void ASeaBattle::LayRealSea()
 		}
 		for (const double End : { -1.0, 1.0 })
 		{
+			if (Stage && Stage->ClosesOver(Pair.Key))
+			{
+				break; // (row "sinkfoam": it lies along each half's own line)
+			}
 			FleetWake::Patch& Made = Patch(Gone.At + Bow * (End * Gone.Long * 0.27), Bow, 0.29 * Gone.Long, 1.05 * Gone.Beam, Pair.Key * 3 + (End > 0.0 ? 1 : 2));
 			Made.Fresh = 0.6 * Going;
 			Made.Hollow = 0.62;

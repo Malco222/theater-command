@@ -2444,6 +2444,7 @@ bool AAirBattle::Open(const FString& Why)
 	}
 	LaySky();
 	TrailsRead(); // (the row "flyGrandTrails", once its day's sky is laid; off, nothing of it runs)
+	TipsRead(); // (the row "flyTipVapor", after the trails whose mesh it shares; off, nothing)
 	LayZenith();
 	LayHazeBand();
 	KeyWarmth = S.Board.StageKey.empty() && !S.Board.Land.empty() ? 6500.0f : 4900.0f;
@@ -2663,6 +2664,7 @@ void AAirBattle::Raise()
 				const FVector Lee = WorldVector(AirSky::Wind.X, AirSky::Wind.Y, 0.0).GetSafeNormal();
 				if (Stage->SetHullSea(true, FVector2D(Lee.X, Lee.Y) * 6.0))
 				{
+					Stage->SetClosing(true); // (and it closes white over one going down)
 					UE_LOG(LogTheater, Display, TEXT("Air battle: waves carry the ships near you and climb their sides (the Battle rules card's row flyHullSea, or -TheaterAirHullSea)."));
 				}
 			}
@@ -5807,6 +5809,7 @@ void AAirBattle::Tick(float DeltaSeconds)
 	TrailsFly(); // (the row "flyGrandTrails": where each trailing aircraft is now, AirBattleVapour.cpp; off, nothing)
 	FirstWordStep(); // (the row "flyFirstOrders": his word in the opening film, carried out; off, nothing)
 	NightStep(); // (a raid by night: its searchlights, flares and guns, AirBattleNight.cpp; by day, nothing)
+	TipsFly(); // (the row "flyTipVapor": who pulls hard enough for vapor off his wingtips, AirBattleTips.cpp; off, nothing)
 	if (!S.bFlyTried && !S.Show.Groups().empty())
 	{
 		// The flyover before the battle, once its first groups stand ("-TheaterNoFlyover" goes straight to the battle).
@@ -9683,6 +9686,40 @@ bool AAirBattle::ShapeFrameOf(const FString& Shape, FString& Kind, FVector& Midd
 	Kind = Found->Kind;
 	Middle = Found->Middle;
 	Fit = Found->Fit;
+	return true;
+}
+
+bool AAirBattle::WingTipsOf(const FString& Shape, FVector& Port, FVector& Starboard) const
+{
+	const AirParts::FShape* Found = AirParts::Shapes().Find(Shape);
+	if (!Found || Found->Points.IsEmpty())
+	{
+		return false;
+	}
+	double Least = 0.0, Most = 0.0;
+	for (const FVector& Point : Found->Points)
+	{
+		Least = FMath::Min(Least, Point.Y);
+		Most = FMath::Max(Most, Point.Y);
+	}
+	// (the middle of what lies in the last fiftieth of each wing: its tip's cap)
+	FVector Sum[2] = { FVector::ZeroVector, FVector::ZeroVector };
+	int32 Many[2] = { 0, 0 };
+	for (const FVector& Point : Found->Points)
+	{
+		const int32 Side = Point.Y < 0.0 ? 0 : 1;
+		if (Side == 0 ? Point.Y <= 0.98 * Least : Point.Y >= 0.98 * Most)
+		{
+			Sum[Side] += Point;
+			++Many[Side];
+		}
+	}
+	if (Many[0] == 0 || Many[1] == 0 || Most <= 0.0 || Least >= 0.0)
+	{
+		return false;
+	}
+	Port = Sum[0] / Many[0];
+	Starboard = Sum[1] / Many[1];
 	return true;
 }
 
