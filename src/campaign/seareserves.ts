@@ -21,7 +21,7 @@ import { harbourShut } from './neutralports';
 import { NIGHT } from './nightpresses';
 import type { FrontPlace, ReservePlan, Reserves } from './reserves';
 import { gatherHere } from './round';
-import { seaMarchTo, seaMarches, type SeaMarch } from './seamarch';
+import { seaLook, seaMarchTo, seaMarches, type SeaLook, type SeaMarch } from './seamarch';
 import type { Corps, Game, Region } from './types';
 
 /** A crossing on which more than this share of a force would be caught at sea is not offered here: he can still order it on the map. */
@@ -132,17 +132,17 @@ function shareSea(g: Game, me: string, plan: ReservePlan, all: Corps[], ships: n
   const want = (x: (typeof places)[number]): number => x.f.weight / (weigh(x.f.held) + weigh(x.f.coming) + weigh(x.send.map((w) => w.c)) + 1);
   // (One look at the map for corps of one kind in one place: what the ships can do for one they can do for the next.)
   // (`by`: the places a road leads to as well, by ship from a harbour near it.)
-  const looks = new Map<string, { ground: ReturnType<typeof farGround>; months: Map<number, number>; by?: Map<number, number>; ways: Map<string, SeaMarch | null> }>();
+  const looks = new Map<string, { c: Corps; ground: ReturnType<typeof farGround>; sea: SeaLook; by?: Map<number, number>; ways: Map<string, SeaMarch | null> }>();
   const look = (c: Corps): NonNullable<ReturnType<typeof looks.get>> => {
     const key = `${c.reg}|${c.kind}|${c.ap}`;
     let l = looks.get(key);
-    if (!l) { const ground = farGround(g, c); looks.set(key, (l = { ground, months: seaMarches(g, c, ground), ways: new Map() })); }
+    if (!l) { const ground = farGround(g, c); looks.set(key, (l = { c, ground, sea: seaLook(g, c, ground), ways: new Map() })); }
     return l;
   };
   /** The months to a place by ship, where that is the way an order would take (marches.ts seaGround). */
   const monthsTo = (c: Corps, to: number): number | undefined => {
     const l = look(c), road = l.ground.get(to);
-    if (!road) return l.months.get(to);
+    if (!road) return l.sea.months(to);
     if (marchMonths(c, road.cost) <= SEA_SPARES + 1) return undefined;
     const n = (l.by ??= seaMarches(g, c, nearGround(c, l.ground))).get(to);
     return n !== undefined && n + SEA_SPARES <= marchMonths(c, road.cost) ? n : undefined;
@@ -167,7 +167,7 @@ function shareSea(g: Game, me: string, plan: ReservePlan, all: Corps[], ships: n
     for (;;) {
       const key = `${to}|${[...shut].join()}`;
       let way = l.ways.get(key);
-      if (way === undefined) l.ways.set(key, (way = seaMarchTo(g, c, to, on, undefined, shut)));
+      if (way === undefined) l.ways.set(key, (way = c === l.c && on === l.ground && !shut.size ? l.sea.to(to) : seaMarchTo(g, c, to, on, undefined, shut)));
       if (!way || way.risk >= SEA_SAFE || way.arrives > SEA_FAR) return null;
       const p = full(c, way);
       if (p < 0) return { c, way, months: way.arrives };

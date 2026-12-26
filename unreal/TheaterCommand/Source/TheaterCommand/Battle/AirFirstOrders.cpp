@@ -113,7 +113,7 @@ namespace AirFirstOrders
 	{
 		std::vector<int> Now;
 		bOver = bOver || (bGiven && bMet);
-		if (!bGiven || bOver) return Now;
+		if (!bGiven || bWaits || bOver) return Now;
 		for (const auto& [Id, Mine] : Groups)
 		{
 			if (Went.count(Id) && Mine.CountAlt >= HighM - 100.0) Reached.insert(Id);
@@ -125,9 +125,14 @@ namespace AirFirstOrders
 		return Now;
 	}
 
-	std::string FilmSays(bool bGiven)
+	std::string FilmAsks(const FirstWord& Word)
 	{
-		return bGiven ? "They get above the enemy, if there is time." : "From above, they dive first and hit harder.";
+		return Word.Waits() ? "YOUR FIGHTERS GO HIGH, AS LAST TIME" : Word.Given() ? "YOUR FIGHTERS GO HIGH" : "SEND YOUR FIGHTERS HIGH";
+	}
+
+	std::string FilmSays(const FirstWord& Word)
+	{
+		return Word.Waits() ? "Press U to leave it to your staff." : Word.Given() ? "They get above the enemy, if there is time." : "From above, they dive first and hit harder.";
 	}
 
 	std::string MetSays(int Sent, int There)

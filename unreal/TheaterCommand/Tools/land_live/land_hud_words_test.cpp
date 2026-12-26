@@ -131,6 +131,32 @@ int main(int Count, char** Words)
 		Def.bLive = false;
 		Same(LandHudWords::AimAt(Def, 0.0, false).Line(), "", "a film has no aim");
 	}
+	// ---- An enemy called the same as one of his own has its nation before its name ----
+	{
+		LandFeed::Recording Rec = Live(0);
+		Rec.Sides[0].Nat = "HUN";
+		Rec.Sides[1].Nat = "ROM";
+		Rec.Sides[1].Adj = "Romanian";
+		const auto Add = [&Rec](int Id, int Side, const char* Nat, const char* Short)
+		{
+			LandFeed::Block B;
+			B.Id = Id;
+			B.Side = Side;
+			B.Nat = Nat;
+			B.Short = Short;
+			Rec.Blocks.push_back(B);
+		};
+		Rec.Blocks.clear();
+		Add(1, 0, "HUN", "1st Infantry Regiment");
+		Add(2, 1, "ROM", "1st Infantry Regiment");
+		Add(3, 1, "ROM", "2nd Infantry Regiment");
+		Add(4, 1, "GER", "1st Infantry Regiment");
+		Same(Rec.CallOf(2), "Romanian 1st Infantry Regiment", "the enemy's 1st");
+		Same(Rec.CallOf(1), "1st Infantry Regiment", "his own");
+		Same(Rec.CallOf(3), "2nd Infantry Regiment", "one he has none of");
+		Same(Rec.CallOf(4), "enemy 1st Infantry Regiment", "one of another country beside them");
+		Same(Rec.CallOf(9), "", "nobody");
+	}
 	// ---- An army near breaking says so for as long as it is (the land testers, 26 December 2026) ----
 	{
 		const LandFeed::Recording Rec = Live(0);
@@ -140,6 +166,17 @@ int main(int Count, char** Words)
 		Same(His.Line(), "YOUR ARMY IS NEAR BREAKING" + Left, "his army near breaking");
 		Same(Theirs.Line(), "THEIR ARMY IS NEAR BREAKING" + Left, "theirs");
 		Check(His.bNear && !Theirs.bNear, "amber for his alone");
+		Check(His.IsUrgent() && Theirs.IsUrgent() && !LandHudWords::AimAt(Rec, 100.0, false, 0.74, 0.74).IsUrgent() && LandHudWords::AimAt(Rec, 310.0, false).IsUrgent(), "what must be seen, and the last minute");
+		{
+			// (and why, as the rules' warning has it)
+			LandFeed::Recording Told = Rec;
+			Tell(Told, 90.0, "nearBreak", "att", -1, "Your army is near breaking.");
+			Same(LandHudWords::AimAt(Told, 100.0, false, 0.75, 0.2).Line(), "YOUR ARMY IS NEAR BREAKING" + Left, "no reason given");
+			Told.Events.back().Nearer = "worn";
+			Same(LandHudWords::AimAt(Told, 100.0, false, 0.75, 0.2).Line(), "HEAVY LOSSES: YOUR ARMY IS NEAR BREAKING" + Left, "of its losses");
+			Told.Events.back().Nearer = "running";
+			Same(LandHudWords::AimAt(Told, 100.0, false, 0.75, 0.2).Line(), "UNITS RUNNING: YOUR ARMY IS NEAR BREAKING" + Left, "of those that run");
+		}
 		Same(LandHudWords::AimAt(Rec, 100.0, false, 0.8, 0.9).Line(), "BOTH ARMIES ARE NEAR BREAKING" + Left, "both");
 		Same(LandHudWords::AimAt(Rec, 100.0, true, 0.8, 0.9).Line(), "YOUR ARMY IS FALLING BACK", "an army that falls back says that");
 	}
@@ -292,6 +329,7 @@ int main(int Count, char** Words)
 			U.Side = Side;
 			U.Str = Str;
 			U.State = State;
+			U.bTaken = Side == Rec.Me; // (he has led every one of them)
 			Rec.Views.back().Units.push_back(U);
 		};
 		auto Fire = [&Rec](int By, int On, LandFeed::Result R, int Times)
@@ -351,7 +389,7 @@ int main(int Count, char** Words)
 		Tell(Rec, 40.0, "flanked", "att", 1, "1st Infantry Division is hit from the flank.");
 		Same(LandHudWords::DayOf(Rec).Tip, "", "one unit nine times is one unit");
 		Tell(Rec, 50.0, "flanked", "def", 12, "12th Panzer Division is hit from the flank.");
-		Same(LandHudWords::DayOf(Rec).Tip, "2 of your 4 units" + Flank, "hit from the side");
+		Same(LandHudWords::DayOf(Rec).Tip, "2 of the 4 units you led" + Flank, "hit from the side");
 		Rec.After = 1;
 		Rec.AfterAt = 45.0;
 		Same(LandHudWords::DayOf(Rec).Tip, "", "not those hit as the army ran");
@@ -360,7 +398,15 @@ int main(int Count, char** Words)
 			LandFeed::Recording All = Rec;
 			Tell(All, 51.0, "flanked", "def", 13, "13th Infantry Division is hit from the flank.");
 			Tell(All, 52.0, "flanked", "def", 14, "14th Artillery Division is hit from the flank.");
-			Same(LandHudWords::DayOf(All).Tip, "All your units" + Flank, "every one of them");
+			Same(LandHudWords::DayOf(All).Tip, "All the units you led" + Flank, "every one of them");
+			// (none of it his doing: he is told how to lead, not what his staff did wrong)
+			for (LandFeed::Unit& U : All.Views.back().Units) U.bTaken = U.Id == 13;
+			Same(LandHudWords::DayOf(All).Tip, "", "one led and hit, three that the staff led");
+			for (LandFeed::Unit& U : All.Views.back().Units) U.bTaken = false;
+			Same(LandHudWords::DayOf(All).Tip, "Your staff led every unit today. Click one of your units, then right-click where it should go, to lead it yourself.", "a day he only watched");
+			All.Result.Winner = "def";
+			All.Result.Level = "Decisive defeat";
+			Same(LandHudWords::DayOf(All).Tip, "", "and won: nothing to say");
 		}
 		// (what is left of a unit is part of its word: a fifth of its men left is not STEADY)
 		{
@@ -453,7 +499,7 @@ int main(int Count, char** Words)
 			LandHudWords::DayUnit U;
 			U.Block = K;
 			U.Word = K == 3 ? "ALMOST GONE" : K == 5 ? "HARD HIT" : K == 8 ? "FLED" : "STEADY";
-			U.bMarked = U.Word != "STEADY";
+			U.bMarked = U.bStory = U.Word != "STEADY";
 			U.Left = K == 3 ? 0.2 : K == 5 ? 0.4 : K == 8 ? 0.6 : 0.9;
 			U.bBest = K == 7;
 			Big.Units.push_back(U);
@@ -468,12 +514,22 @@ int main(int Count, char** Words)
 		Same(Roll.Rest, "8 more came off better than these.", "nobody is called steady who was not");
 		for (LandHudWords::DayUnit& U : Big.Units)
 		{
-			U.bMarked = U.bBest = false;
+			U.bMarked = U.bStory = U.bBest = false;
 			U.Word = "FELL BACK";
 		}
 		Roll = LandHudWords::RollOf(Big, 4);
 		Check(Roll.Units.empty(), "nobody to single out");
 		Same(Roll.Rest, "All 10 fell back in good order.", "one line says it");
+		// (a big battle won: most of them never fired, which is no news of any one of them)
+		for (size_t K = 0; K < Big.Units.size(); ++K)
+		{
+			Big.Units[K].Word = K < 6 ? "NEVER FIRED" : K == 9 ? "FLED" : "STEADY";
+			Big.Units[K].bMarked = K < 6 || K == 9;
+			Big.Units[K].bStory = K == 9;
+		}
+		Roll = LandHudWords::RollOf(Big, 8);
+		Check(Roll.Units == std::vector<size_t>({ 9 }), "the one that fled");
+		Same(Roll.Rest, "6 never fired. 3 were steady to the end.", "and the others counted");
 		// (HEROIC against the odds alone, as the campaign's card has it)
 		LandHudWords::Day Odds;
 		Odds.bShow = true;

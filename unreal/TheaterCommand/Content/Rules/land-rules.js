@@ -1,4 +1,4 @@
-// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of c07f688a6 2026-12-26. Do not edit: run Tools/build_land_rules.sh.
+// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of 9296c09ca 2026-12-26. Do not edit: run Tools/build_land_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -15395,6 +15395,11 @@
   var OWN_TEAM_KINDS = ["inf", "mtn", "mot"];
   var OWN_TEAM_ID = -1000001;
   var WORD = { mg: ["machine guns", "MGs"], mor: ["mortars", "mortars"] };
+  function asMany(text, name) {
+    if (!/ (?:machine guns|mortars)$/.test(name) || !text.startsWith(`${name} `)) return text;
+    const verb = (v) => v === "is" ? "are" : v === "has" ? "have" : v.replace(/s$/, "");
+    return name + text.slice(name.length).replace(/^ [a-z]+/, (v) => ` ${verb(v.slice(1))}`).replace(/ and (runs|falls|pulls)\b/, (_, v) => ` and ${verb(v)}`).replace(" it fires helps the enemy find it", " they fire helps the enemy find them").replace("knows it is there", "knows they are there").replace(/ its /g, " their ");
+  }
   var isOwnTeam = (f) => f.corps <= OWN_TEAM_ID;
   var brings = (f) => f.corps >= 0 && OWN_TEAM_KINDS.includes(f.kind) && f.share > 0 && f.men > 0;
   function sideWith(s, next, parents) {
@@ -16582,12 +16587,13 @@
       const u = ev.unit !== void 0 ? this.unit(ev.unit) : void 0;
       if (u && !this.known(u)) {
         const t = ev.what === "contact" && u.engaged !== void 0 ? this.unit(u.engaged) : void 0;
-        if (t && this.ticket[t.side].human) ev.text = `${this.ticket[u.side].adj} troops are attacking your ${t.name}.`;
+        if (t && this.ticket[t.side].human) ev.text = `${this.ticket[u.side].adj} ${u.kind === "art" || u.team === "mor" ? "guns are shelling" : "troops are attacking"} your ${t.name}.`;
         else {
           this.log.push({ ...ev, text: "", cue: void 0 });
           return;
         }
       }
+      if (u?.team && ev.text) ev.text = asMany(ev.text, this.named(u));
       this.events.push(ev);
       this.log.push(ev);
     }
@@ -21368,7 +21374,7 @@
         const n = ["", "a", "two", "three", "four", "five", "six"][m] ?? `${m}`;
         const span2 = m === 0 ? "half a minute" : m === 1 ? half ? "a minute and a half" : "a minute" : `${n}${half ? " and a half" : ""} minutes`;
         const head = this.ticket[loser].human ? `${this.army(winner)} chased yours for ${span2}` : `${this.whose(winner)} chased ${lower(this.army(loser))} for ${span2}`;
-        lines.push(took < 1e-4 ? `${head} but did it no more harm.` : tookMen < 1 ? `${head} and cost it ${pct(took)} more of its strength.` : `${head} and cost it ${aboutMen(tookMen)} more men, ${pct(took)} of its strength.`);
+        lines.push(took < 1e-4 ? `${head} but did it no more harm.` : tookMen < 1 ? `${head} and cost it ${pct(took)} more of its strength.` : `${head} and cost it ${aboutMen(tookMen)} more men.`);
       }
       if (how !== "objective") lines.push(lost.att < 1e-4 && lost.def < 1e-4 ? "Neither side lost any of its strength." : told ? `By the day's end, ${how === "rout" ? `counting the rout${A ? " and the chase" : ""}, ` : A ? "counting the chase, " : ""}${this.sideOf("att", "attack")} had lost ${pct(lost.att)} of its strength in all, ${this.sideOf("def", "defense")} ${pct(lost.def)}.` : `${cap(this.sideOf("att", "attack"))} lost ${pct(lost.att)} of its strength, ${this.sideOf("def", "defense")} ${pct(lost.def)}.`);
       else if (this.contactAt !== null) lines.push(`Before you handed the battle to the staff, ${this.sideOf("att", "attack")} had lost ${pct(lost.att)} of its strength on the field, and ${this.sideOf("def", "defense")} ${pct(lost.def)}.`);
@@ -22242,6 +22248,8 @@
       /** The copy the look under way is thought through on, and when it was taken. */
       __publicField(this, "at", null);
       __publicField(this, "lookAt", -Infinity);
+      /** When an opening on offer was last held against his pointer's word. */
+      __publicField(this, "askedAt", -Infinity);
       __publicField(this, "tries", []);
       /** Left alone, by set of dice; and the copies as they stand at the moment the order goes, for up to there nothing differs. */
       __publicField(this, "base", []);
@@ -22286,10 +22294,22 @@
       this.alone = [];
       this.again = false;
     }
-    /** An opening is offered while it is one: in time, both blocks standing, the enemy in sight, his block still free. */
+    /**
+     * An opening is offered while it is one: in time, both blocks standing, the enemy in sight, his block still free, and
+     * (asked once a battle second) his own pointer not calling it a bad trade by now: 5 of 34 offers turned so before their
+     * fifteen seconds were up (the land testers, 26 December 2026).
+     */
     keep(b) {
       const o = this.opening;
-      if (o && (b.t > o.until || !this.holds(b, o.unit, o.target))) this.opening = null;
+      if (!o) return;
+      const asks = b.t - this.askedAt >= 1;
+      if (asks) this.askedAt = b.t;
+      if (b.t > o.until || !this.holds(b, o.unit, o.target) || asks && !this.said(b, o.unit, o.target)) this.opening = null;
+    }
+    /** His pointer's word on that attack now, where it is one the staff may point out. */
+    said(b, unit2, target) {
+      const word = outlook(b, [unit2], target, this.me)?.word;
+      return word && COUNSEL.words.includes(word) ? word : void 0;
     }
     holds(b, unit2, target) {
       return free(b, this.me).some((u) => u.id === unit2) && foesOf(b, this.me).some((e) => e.id === target);
@@ -22303,8 +22323,7 @@
         const by2 = foes.map((e) => ({ e, d: dist(u.x, u.y, e.x, e.y) })).filter((x) => x.d < COUNSEL.reach).sort((x, y) => x.d - y.d || x.e.id - y.e.id).slice(0, 2);
         for (const { e, d } of by2) {
           if (u.order?.kind === "attack" && u.order.target === e.id && u.engaged === e.id) continue;
-          const word = outlook(b, [u.id], e.id, this.me)?.word;
-          if (!word || !COUNSEL.words.includes(word)) continue;
+          if (!this.said(b, u.id, e.id)) continue;
           likely.push({ unit: u.id, target: e.id, far: d - (e.engaged !== void 0 && e.engaged !== u.id ? COUNSEL.shared : 0) });
         }
       }
@@ -22367,11 +22386,14 @@
       const best = this.tries.map((t) => ({ ...t, gain: t.sum / t.n })).sort((x, y) => y.gain - x.gain)[0];
       this.drop();
       if (!best || best.gain <= COUNSEL.least || !this.holds(b, best.unit, best.target)) return;
+      const word = this.said(b, best.unit, best.target);
+      if (!word) return;
+      this.askedAt = b.t;
       const u = b.unit(best.unit), e = b.unit(best.target), other2 = b.units.find((x) => x.side === this.me && x !== u && stands(x) && x.kind !== "art" && !x.team && (e.engaged === x.id || x.engaged === e.id));
       const from = (x) => aspectOf(e.face, e.x, e.y, x.x, x.y), side = !!other2 && from(other2) === "front" && from(u) !== "front";
       const apart = !b.units.some((x) => x !== e && x.side === e.side && stands(x) && b.known(x) && !x.hid && x.kind !== "art" && dist(x.x, x.y, e.x, e.y) < COUNSEL.near);
-      const why = e.state === "wavering" ? "wavering" : side ? "flank" : other2 ? "held" : apart ? "apart" : "near", word = outlook(b, [u.id], e.id, this.me)?.word;
-      this.opening = { n: ++this.told, t: b.t, until: b.t + COUNSEL.offered, unit: u.id, target: e.id, ...other2 ? { by: other2.id } : {}, why, ...word ? { word } : {} };
+      const why = e.state === "wavering" ? "wavering" : side ? "flank" : other2 ? "held" : apart ? "apart" : "near";
+      this.opening = { n: ++this.told, t: b.t, until: b.t + COUNSEL.offered, unit: u.id, target: e.id, ...other2 ? { by: other2.id } : {}, why, word };
     }
   };
 

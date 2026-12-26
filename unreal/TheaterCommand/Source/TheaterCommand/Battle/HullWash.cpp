@@ -229,7 +229,12 @@ namespace HullWash
 				// (what runs off lies on her plates: where the sheet stands off them, thrown, a run of it would show a bend)
 				const float Lies = 1.0f - 0.9f * Thrown * Ease(0.4f, 1.6f, Tall);
 				const float Runs[Rows] = { 0.0f, 0.5f * Drips, 0.75f * Drips * Lies, 0.85f * Drips * Lies, 0.85f * Drips * Lies, 0.75f * Drips * Lies, 0.35f * Drips, 0.0f };
-				const float Films[Rows] = { 0.35f * (1.0f - Level), std::max(0.30f * (1.0f - Level), Calm), std::max(0.12f + 0.45f * Thrown, Calm), 0.55f * Thrown * (1.0f - Calm), 0.30f * Thrown * (1.0f - Calm), 0.0f, 0.0f, 0.0f };
+				// (through the holes in it by the level sea her black band showed, and where a wave that sea does not draw lifts her a red
+				// thread of her bottom: her side is wet there, and the sea's own dark water stands in them. Less by the
+				// wave she makes herself: the sheet is drawn over the foam that lies on it, and would end there in a line; but where
+				// she rides so high that her red begins at the water, half of it stays)
+				const float Lain = Ease(0.45f, 1.05f, Own), Foots = Level * (1.0f - Lain * (1.0f - 0.55f * Ease(0.22f, 0.0f, Low))), Shins = Level * (1.0f - 0.35f * Lain), Reds = Level * Ease(-0.40f, -0.75f, Low);
+				const float Films[Rows] = { std::max(0.35f * (1.0f - Level), Foots), std::max({ 0.30f * (1.0f - Level), Calm, Shins }), std::max({ 0.12f + 0.45f * Thrown, Calm, Reds }), 0.55f * Thrown * (1.0f - Calm), 0.30f * Thrown * (1.0f - Calm), 0.0f, 0.0f, 0.0f };
 				for (int R = 0; R < Rows; ++R)
 				{
 					Point& P = Out.Points[static_cast<size_t>((Hand * Columns + C) * Rows + R)];

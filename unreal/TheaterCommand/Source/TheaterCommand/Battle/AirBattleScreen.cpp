@@ -2160,7 +2160,7 @@ FReply SAirBattleScreen::OnKeyDown(const FGeometry& Geometry, const FKeyEvent& E
 	{
 		// (any key pressed during the flyover takes command; a key still held from before it began only repeats, and
 		// keeps the film: the cloud pre-check's note on round 5)
-		// (the row "flyFirstOrders": U is the word the film asks for, and again nothing once given; the film runs on)
+		// (the row "flyFirstOrders": U is the word the film asks for, and takes last time's back; else nothing once given; the film runs on)
 		if (Key == EKeys::U && S->bFirstOrders && (S->First.Given() || Battle->FirstWordOffered()))
 		{
 			Battle->GiveFirstWord();
@@ -2284,7 +2284,11 @@ void SAirBattleScreen::PaintTop(const FGeometry& Geometry, FSlateWindowElementLi
 		const double Raiders = S.Desk.Head().Chance, ChanceNow = S.Desk.DefendRead() ? 1.0 - Raiders : Raiders;
 		const FSlateFontInfo SubFace = Typed(9.5f);
 		const FString Full = Wide(AirHudWords::ChanceLine(Card, ChanceNow));
-		const FString Fits = Pen.WideOf(Full, SubFace) <= NameRoom ? Full : Wide(AirHudWords::ChanceLine(-1.0, ChanceNow));
+		FString Fits = Pen.WideOf(Full, SubFace) <= NameRoom ? Full : Wide(AirHudWords::ChanceLine(-1.0, ChanceNow));
+		if (Pen.WideOf(Fits, SubFace) > NameRoom)
+		{
+			Fits = Wide(AirHudWords::ChanceLine(-1.0, ChanceNow, true));
+		}
 		Pen.Write(Pen.Cut(S.bOver ? FString(TEXT("The battle is over")) : Fits, SubFace, NameRoom), 22.0, 37.0, SubFace, Muted, 2);
 	}
 	const FString Clock = Wide(S.Words.Clock);
@@ -2339,9 +2343,9 @@ void SAirBattleScreen::PaintTop(const FGeometry& Geometry, FSlateWindowElementLi
 
 FSlateRect SAirBattleScreen::PaintStanding(const FGeometry& Geometry, FSlateWindowElementList& Out, int32 LayerId, const FAirBattleState& S) const
 {
-	const FAirPens Pen(Geometry, Out, LayerId, Stays());
+	const FAirPens Pen(Geometry, Out, LayerId, S.Words.NearLine.empty() ? Stays() : static_cast<float>(Rest.Keeps()));
 	const FVector2D Size = Geometry.GetLocalSize();
-	const AirHudWords::Aim Goal = AirHudWords::AimAt(S.Board, S.Desk.MySideIndex(), S.Desk.CanStrafe(), S.Words.RunLine);
+	const AirHudWords::Aim Goal = AirHudWords::AimAt(S.Board, S.Desk.MySideIndex(), S.Desk.CanStrafe(), S.Desk.MySideIndex() == 0 ? S.Words.RunLine : S.Words.TheirLine);
 	const AirDesk::RaidClock::Part Now = S.Desk.Countdown().Now();
 	const bool bToFall = Now == AirDesk::RaidClock::Part::ToTarget || Now == AirDesk::RaidClock::Part::OnRun;
 	// (over: who won, by the side the card will name, for the seconds before it)
@@ -2423,7 +2427,7 @@ void SAirBattleScreen::PaintFirstWord(const FGeometry& Geometry, FSlateWindowEle
 	}
 	const FAirPens Pen(Geometry, Out, LayerId);
 	const FVector2D Size = Geometry.GetLocalSize();
-	const FString Label = bGiven ? TEXT("YOUR FIGHTERS GO HIGH") : TEXT("SEND YOUR FIGHTERS HIGH"), Says = Wide(AirFirstOrders::FilmSays(bGiven));
+	const FString Label = Wide(AirFirstOrders::FilmAsks(S.First)), Says = Wide(AirFirstOrders::FilmSays(S.First));
 	const FSlateFontInfo Face = Typed(12.0f, true), SaysFace = Serif(TEXT("Regular"), 13.0f);
 	const double Wd = Pen.CapWidth(Label, TEXT("U"), Face) + 14.0, Ht = 32.0, SaysW = Pen.WideOf(Says, SaysFace);
 	// (over the picture's lower edge, in the middle, where the film's own words stand under it)
@@ -2431,7 +2435,7 @@ void SAirBattleScreen::PaintFirstWord(const FGeometry& Geometry, FSlateWindowEle
 	Pen.Fill((Size.X - SaysW) * 0.5 - 10.0, Y + Ht + 3.0, SaysW + 20.0, 23.0, FLinearColor(0.0f, 0.0f, 0.0f, 0.55f), 1);
 	Pen.Write(Says, (Size.X - SaysW) * 0.5, Y + Ht + 5.0, SaysFace, Cream, 2);
 	Pen.CapButton(Label, TEXT("U"), X, Y, Ht, Face, bGiven, 1, Wd);
-	if (!bGiven)
+	if (!bGiven || S.First.Waits())
 	{
 		FirstWordAt = FSlateRect(static_cast<float>(X), static_cast<float>(Y), static_cast<float>(X + Wd), static_cast<float>(Y + Ht));
 	}
@@ -3359,7 +3363,8 @@ void SAirBattleScreen::Tick(const FGeometry& AllottedGeometry, const double InCu
 	if (bStepBack)
 	{
 		const FAirBattleState* Now = Battle.IsValid() ? Battle->GetState() : nullptr;
-		Rest.Step(InDeltaTime, bTouched || ViewKeys != 0u, Now && MayStepBack(*Now));
+		// (his raid, or theirs, near breaking off: the plate that says so stands while the rest is away)
+		Rest.Step(InDeltaTime, bTouched || ViewKeys != 0u, Now && MayStepBack(*Now), ScreenRest::Rest::After, Now && !Now->Words.NearLine.empty());
 		bTouched = false;
 	}
 	if (ViewKeys == 0u || !Battle.IsValid())

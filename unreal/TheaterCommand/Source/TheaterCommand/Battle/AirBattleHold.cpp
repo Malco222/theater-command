@@ -50,6 +50,7 @@ bool AAirBattle::HoldAim(double Real, FVector& OutFocus, double& OutSpan, double
 	Told.Pitch = Pitch;
 	Told.bCut = !bLookSet;
 	Told.bDeep = S.bFightView; // (row flyFightView: the one of his squadron with the most of the battle about it)
+	Told.bPart = S.bRoam; // (row flyRoam: of a formation in two parts, the larger)
 	const AirHold::Aim& Held = S.Hold.Step(S.Show.Planes(), S.Show.Groups(), Told);
 	if (Held.Keys.empty())
 	{

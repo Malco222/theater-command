@@ -890,11 +890,17 @@ void FBattleEffects::SteamMove(int32 Id, const FVector& WorldAt, const FVector& 
 	});
 }
 
-void FBattleEffects::PlumePast(double Now, int32 Id, const FVector& At, const FVector& Velocity, float Power, const FVector& Eye, bool bAtOnce)
+void FBattleEffects::PlumePast(double Now, int32 Id, const FVector& At, const FVector& Velocity, float Power, const FVector& Eye, bool bAtOnce, const TArray<FBeen>& Way)
 {
+	std::vector<TheaterFx::Battle::Been> Told;
+	Told.reserve(static_cast<size_t>(Way.Num()));
+	for (const FBeen& Each : Way)
+	{
+		Told.push_back({ Each.T, ToFx(Each.At), Each.Power });
+	}
 	Do([=, this]()
 	{
-		Core.PlumePast(Now, Id, ToFx(At), ToFx(Velocity), Power, ToFx(Eye), bAtOnce);
+		Core.PlumePast(Now, Id, ToFx(At), ToFx(Velocity), Power, ToFx(Eye), bAtOnce, Told);
 	});
 }
 

@@ -2165,13 +2165,19 @@ int main(int Argc, char** Argv)
 			See(Of[I]);
 		}
 		Chip::SeaFoamFns Ink;
-		const float White2 = static_cast<float>(Ask.Of("froth", 0.85 * 1.15) * Unlit);
+		const float White2 = static_cast<float>(Ask.Of("froth", 0.85 * 1.15) * Unlit), Aside = static_cast<float>(Ask.Of("spread", 1.0));
 		const float3 Froth = FoamWhite * White2, Mirrors(Sky.x, Sky.y, Sky.z), Own(Sky.x * 0.007f, Sky.y * 0.018f, Sky.z * 0.022f);
 		LaySheet(Of, Sheet.Index, [&](const float2& Here, const float2& Gx, const float2& Gy, size_t Ia, size_t Ib, size_t Id, float Qa, float Qb, float Qd, float& Hides)
 		{
 			const SeaFoam::Point &Sa = Sheet.Points[Ia], &Sb = Sheet.Points[Ib], &Sd = Sheet.Points[Id];
 			auto Mean = [&](float SeaFoam::Point::* What) { return Sa.*What * Qa + Sb.*What * Qb + Sd.*What * Qd; };
-			return Ink.Lay(Here, Gx, Gy, float4(Mean(&SeaFoam::Point::Fresh), Mean(&SeaFoam::Point::Old), Mean(&SeaFoam::Point::Water), 1.0f), float2(Mean(&SeaFoam::Point::Sky), Mean(&SeaFoam::Point::Lit)), Froth, Mirrors, Own, Lace, Hides);
+			// (the pattern's place: this one and what the point says it lies aside, and how that runs across the picture)
+			const Point &A = Of[Ia], &B = Of[Ib], &D = Of[Id];
+			const float Area = (B.X - A.X) * (D.Y - A.Y) - (D.X - A.X) * (B.Y - A.Y), Whole2 = Aside / Area;
+			const float2 E = float2(Sb.AsideX - Sa.AsideX, Sb.AsideY - Sa.AsideY), F = float2(Sd.AsideX - Sa.AsideX, Sd.AsideY - Sa.AsideY);
+			const float2 Lies = Here + float2(Mean(&SeaFoam::Point::AsideX), Mean(&SeaFoam::Point::AsideY)) * Aside;
+			const float2 Lx = Gx + (E * (D.Y - A.Y) - F * (B.Y - A.Y)) * Whole2, Ly = Gy + (F * (B.X - A.X) - E * (D.X - A.X)) * Whole2;
+			return Ink.Lay(Lies, Lx, Ly, float4(Mean(&SeaFoam::Point::Fresh), Mean(&SeaFoam::Point::Old), Mean(&SeaFoam::Point::Water), 1.0f), float2(Mean(&SeaFoam::Point::Sky), Mean(&SeaFoam::Point::Lit)), Froth, Mirrors, Own, Lace, Hides);
 		});
 	}
 	// The water on her plating (Battle/HullWash, HullWashInk.inl).

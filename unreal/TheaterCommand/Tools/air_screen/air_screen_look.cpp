@@ -235,6 +235,7 @@ int main(int Argc, char** Argv)
 	if (Asked.count("tag")) S.ClockTag = S.Words.ClockTag = Asked["tag"];
 	S.Clock.Speed = Num("speed", 1.0);
 	if (S.bFirstOrders && Asked.count("word")) S.First.Give();
+	if (S.bFirstOrders && Asked.count("lasttime")) S.First.AsLastTime();
 	S.bTimeCut = Asked.count("cut") > 0;
 	S.bStraightIn = S.bTimeCut && FLandLive::RuleNow(TEXT("flyStraightIn"));
 	S.Cut.SetStraight(S.bStraightIn);

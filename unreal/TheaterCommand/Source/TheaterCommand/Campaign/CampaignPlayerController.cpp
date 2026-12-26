@@ -8461,6 +8461,13 @@ void ACampaignPlayerController::EscapeKey()
 		KeyShutAt = FPlatformTime::Seconds();
 		return;
 	}
+	if (Scramble.bVisible)
+	{
+		// (and so it is on the SCRAMBLE card, the row flyDefend)
+		AnswerScramble(false);
+		KeyShutAt = FPlatformTime::Seconds();
+		return;
+	}
 	FinishPress(); // (tc.Speed.PressAside)
 	if (IsAnswering())
 	{
@@ -20221,15 +20228,18 @@ void ACampaignPlayerController::MonthAnswered()
 // ---- (Release 2, the scramble offer; Brian, 24 November 2026 22:21Z: "i want every air battle playable".) In the enemy's
 // month the campaign stops where an enemy raid on his ground meets his fighters (TC.endMonth's answer carries scramble in
 // place of the month's card; air-battles/every-kind/CONTRACT.md section 7). The eye goes to the place and a card offers
-// SCRAMBLE: taken, he flies his fighters against the raid in the battle in the air (AAirBattle, his side the defender), and
-// TC.battleEnd's answer is the month's next; left to the staff, TC.scrambleLeave's is. Every answer comes back through
-// MonthAnswered, the one handler of the month's answer: another scramble, or the month's watch and card as ever.
+// SCRAMBLE: taken, he flies his fighters against the raid in the battle in the air (AAirBattle, his side the defender);
+// the rules keep his result at TC.battleEnd, and TC.endMonth once more plays the month from the same moment with it in
+// place of the staff's dice (Rules/scramble-offer.ts, as the month that stops at sea: Campaign/CampaignSeaOffer.cpp). Left
+// to the staff, TC.scrambleLeave's answer is the month as they fought it. Every answer comes back through MonthAnswered,
+// the one handler of the month's answer: another scramble, or the month's watch and card as ever. The demonstration
+// (-TheaterAirScrambleDemo) books nothing: when it ends, the month's answer in hand is shown.
 
 namespace
 {
 	/** A scramble's cards a month: past this many, the month's other raids are left to his staff (the card's tick, ticked). */
 	constexpr int32 ScrambleCardsAMonth = 3;
-	/** And past this many stops at all, the rules are not answered again: the month in hand is shown, and the log says so. */
+	/** And past this many stops at all the rules are told to stop none and the month is ended again; the log says so. */
 	constexpr int32 ScrambleStopsAMonth = 8;
 }
 
@@ -20241,8 +20251,15 @@ bool ACampaignPlayerController::OfferScramble()
 	ScrambleMonth = Month; // (the month's answer in hand, shown where the next answer is not a month's)
 	if (ScrambleRound > ScrambleStopsAMonth)
 	{
-		UE_LOG(LogTheater, Warning, TEXT("Scramble: the month has stopped %d times; %s is not answered, and the month's answer in hand is shown"), ScrambleRound, *Offer.Id);
-		return false;
+		UE_LOG(LogTheater, Warning, TEXT("Scramble: the month has stopped %d times; %s is not answered, and the rules are told to stop no more this month"), ScrambleRound, *Offer.Id);
+		FCampaignSession* Session = GetSession();
+		if (ScrambleRound > ScrambleStopsAMonth + 1 || ScrambleMonth.Steps.Num() > 0 || !Session)
+		{
+			return false; // (told once already, or the demonstration's: the month's answer in hand is shown)
+		}
+		Session->TellScrambleMode(TEXT("never")); // (told again as the next month is ended)
+		EndMonthAgain();
+		return true;
 	}
 	const bool bSwitchOn = AAirBattle::DefendOn();
 	// (The reviewer, 25 November: OPTIONS' "Scramble offers: NEVER" holds too, though the rules were told and still stop.)
@@ -20256,6 +20273,10 @@ bool ACampaignPlayerController::OfferScramble()
 			: bScrambleRest ? TEXT("the rest of the month is settled") : TEXT("enough cards this month"));
 		LeaveScramble(Offer.Id, true);
 		return true;
+	}
+	if (bFrameHidden)
+	{
+		ToggleFrame(); // (the card stands in the frame)
 	}
 	// The eye goes to the place the raid is heading for, as it does after a raid of his. (Not in a run that takes pictures.)
 	FString Shots;
@@ -20360,13 +20381,43 @@ void ACampaignPlayerController::ToggleScrambleRest()
 
 void ACampaignPlayerController::LeaveScramble(const FString& Id, bool bRest)
 {
-	FString Json;
 	FCampaignSession* Session = GetSession();
-	if (!Session || !Session->ScrambleLeave(Id, bRest, Json))
+	if (!Session)
 	{
-		Json.Reset(); // (the call failed: the month's answer in hand is shown, and the log says so)
+		return;
 	}
-	TakeScrambleAnswer(Json);
+	if (ScrambleMonth.Steps.Num() > 0)
+	{
+		// (the demonstration: the month has been played, and its answer is in hand)
+		FString Json;
+		if (!Session->ScrambleLeave(Id, bRest, Json))
+		{
+			Json.Reset(); // (the call failed: the month's answer in hand is shown, and the log says so)
+		}
+		TakeScrambleAnswer(Json);
+		return;
+	}
+	// The month waits on his word: its answer is a whole month's, and is read on the rules' thread as END THE MONTH's is.
+	ScrambleMonth = FMonthResult();
+	bMonthTurning = true;
+	const TWeakObjectPtr<ACampaignPlayerController> Self(this);
+	Session->ScrambleLeaveAside(Id, bRest, !bScripted, [Self, Id](bool bAnswered, FMonthResult&& Played)
+	{
+		ACampaignPlayerController* Me = Self.Get();
+		if (!Me)
+		{
+			return;
+		}
+		Me->bMonthTurning = false;
+		if (!bAnswered)
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Scramble: the rules have no month waiting on %s; the month is ended again"), *Id);
+			Me->EndMonthAgain();
+			return;
+		}
+		Me->Month = MoveTemp(Played);
+		Me->SeaAnswered();
+	});
 }
 
 void ACampaignPlayerController::ScrambleHandBack(const FString& EndJson)
@@ -20374,7 +20425,11 @@ void ACampaignPlayerController::ScrambleHandBack(const FString& EndJson)
 	LiveRaid.Reset();
 	const FString Id = ScrambleFlown;
 	ScrambleFlown.Reset();
-	if (EndJson.IsEmpty())
+	if (Id.IsEmpty())
+	{
+		return; // (the war it belonged to has gone from the table: ForgetScramble)
+	}
+	if (EndJson.IsEmpty() || EndJson == TEXT("null"))
 	{
 		// The way out: the battle closed with no result (its rules failed, or it was taken down), so nothing of it is
 		// booked, and his staff meet the raid as they would have.
@@ -20396,6 +20451,15 @@ void ACampaignPlayerController::TakeScrambleAnswer(const FString& Json)
 	}
 	else
 	{
+		if (ScrambleMonth.Steps.Num() == 0)
+		{
+			// The month waited on this raid, and nothing of it has been played: the rules have kept what he fought
+			// ("again": true), and it is ended once more from the same moment, with his result in place of the dice. (The
+			// month tells of the raid itself, so the answer's note is only logged.)
+			UE_LOG(LogTheater, Display, TEXT("Scramble: the raid is met (%s); the month is ended again with it"), *Note);
+			EndMonthAgain();
+			return;
+		}
 		// (not a month's answer: the stand-in's, which books nothing, or a call that failed; the month in hand is shown)
 		if (Json.IsEmpty())
 		{
