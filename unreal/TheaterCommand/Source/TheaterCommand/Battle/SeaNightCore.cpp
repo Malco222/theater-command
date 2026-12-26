@@ -224,7 +224,7 @@ namespace SeaNight
 		Out.Mine = Show.MineSide();
 		const SeaShow::Vec Blow = Show.Wind();
 		Out.Wind = P3(Blow.X, Blow.Y, 0.0);
-		Out.RulesStars = Show.Checked().StarshellEvents;
+		Out.RulesStars = Show.Checked().StarshellEvents + (Show.Board().bByNight ? 1 : 0); // (their own from the first)
 		const std::vector<SeaShow::ShipOut>& Ships = Show.Ships();
 		Out.Ships.resize(Ships.size());
 		for (size_t K = 0; K < Ships.size(); ++K)

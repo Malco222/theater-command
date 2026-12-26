@@ -2322,7 +2322,15 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 	}
 	// (the release 2 ocean plan, step 11: the battle's day from its field; in seed mode, the default, nothing reads it)
 	OpenTheDay(Text, Seed, SunAzimuth, SunElevation);
-	ChooseFilmSky(Text, Seed, SunElevation);
+	if (!bFilmNight) // (a film night has chosen its own by its moon)
+	{
+		ChooseFilmSky(Text, Seed, SunElevation);
+	}
+	if (bFilmNight)
+	{
+		GrandKey = 1.0; // (what a low sun is given: a night has none)
+		GrandFill = 1.0;
+	}
 
 	// The open sea and its ships: the Pearl Harbor stage's sea, hulls, hit looks and ends, raised with no land.
 	Stage = Here->SpawnActor<AAirStage>(FVector::ZeroVector, FRotator::ZeroRotator);
@@ -2613,7 +2621,7 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 		WeatherRoom.Horizon = SeaSkyNow();
 		const SeaShow::Vec Blow = S.Show.Wind();
 		SkyWeather->Begin(WeatherRoom, SeaLook, Text, Seed, Middle, Middle, FVector2D(Blow.X, Blow.Y));
-		if (bFieldDay)
+		if (bFieldDay && !bFilmDay) // (a film night's clouds have its light in their inks)
 		{
 			SkyWeather->SetDayLight(Day.UnlitShare); // (step 11: the dome, the sheets and the rain dim with the day)
 		}
@@ -2690,16 +2698,25 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 	OpenHullSea(Seed, bFieldDay ? DayKeyWay() : (Stage ? Stage->TowardSun() : FRotator(SunElevation, SunAzimuth, 0.0).Vector())); // (row "hullsea")
 	// (the release 2 ocean plan, step 11: night fighting's looks, off by default: -TheaterSeaNightFight=1 lays the
 	// searchlights' beams and the fleet's star shells, by the recording's own light; Battle/SeaNight)
-	Night.Begin(FSeaNight::FRoom{ this, Root.Get(), UnitsPerMetre }, S.Show, SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaNightFight="), Seed);
+	// (a night battle by the rules has the beams by itself, unless "-TheaterSeaNightFight=0"; its star shells are the rules')
+	FString AskedFight;
+	const bool bAskedFight = FParse::Value(FCommandLine::Get(), TEXT("TheaterSeaNightFight="), AskedFight);
+	const bool bNightFight = SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaNightFight=");
+	Night.Begin(FSeaNight::FRoom{ this, Root.Get(), UnitsPerMetre }, S.Show, bAskedFight ? bNightFight : bNightFight || bFilmNight, Seed);
 	if (bFieldDay)
 	{
 		// (step 11: the night fighting's night by the day's light on the sea, in place of the recording's own reckoning)
 		Night.SetShare(Day.UnlitShare);
+		Night.SetLamps(bFilmNight ? NightLamps : 1.0);
+		if (bFilmNight && Effects)
+		{
+			Effects->SetFireLampShare(NightFires);
+		}
 		// (step 11(f): the moon and the stars on their unfogged dome, at night only, laid at the first cut; the cover is
 		// counted here once, and the moon once, by the core's StarShare)
 		if (NightDome.Open(FSeaNightDome::FRoom{ this, Root.Get(), UnitsPerMetre }, DayWhen, StarStrength))
 		{
-			NightDome.SetSeeing(DayCover, Day.StarShare);
+			NightDome.SetSeeing(bFilmDay ? 0.0 : DayCover, Day.StarShare); // (a film sky's clouds hide the stars themselves)
 			NightDome.SetExposure(Day.Bias);
 		}
 		bDomeLaid = false;
@@ -2891,7 +2908,7 @@ void ASeaBattle::TakeTheRoom(double SunAzimuth, double SunElevation)
 			Fog->SetFogDensity(0.00045f);
 			Fog->SetFogHeightFalloff(0.006f);
 			Fog->SetFogMaxOpacity(0.8f);
-			const float HazeLeft = bFilmDay ? static_cast<float>(FilmDay.Horizon) : 1.0f;
+			const float HazeLeft = bFilmDay && !bFilmNight ? static_cast<float>(FilmDay.Horizon) : 1.0f; // (a film night's haze is the light core's)
 			Fog->SetFogInscatteringColor(FLinearColor(SeaParts::HazeInk.R * HazeLeft, SeaParts::HazeInk.G * HazeLeft, SeaParts::HazeInk.B * HazeLeft, SeaParts::HazeInk.A));
 			BattleLook::AirHaze(*Fog, UnitsPerMetre);
 		}
@@ -2955,6 +2972,11 @@ void ASeaBattle::TakeTheRoom(double SunAzimuth, double SunElevation)
 					// (the air behind a film sky is lit by the sun's lamp, dimmed to what lies on the sea: here to the horizon's)
 					const float Behind = static_cast<float>(FilmDay.Horizon / FMath::Max(FilmDay.Sun, 0.05));
 					Atmosphere->SetSkyLuminanceFactor(FLinearColor(Behind, Behind, Behind));
+				}
+				if (Day.Behind.R >= 0.0)
+				{
+					// (a film night: the moon's lamp lights the air by day's measure; here to the night's own horizon)
+					Atmosphere->SetSkyLuminanceFactor(FLinearColor(static_cast<float>(Day.Behind.R), static_cast<float>(Day.Behind.G), static_cast<float>(Day.Behind.B)));
 				}
 			}
 		}
@@ -3022,8 +3044,14 @@ void ASeaBattle::LightTheBattle()
 		const float Want = (bMain ? 7.0f : 0.75f) * Left * (Under ? Under->LightShare() : 1.0f);
 		// (the release 2 ocean plan, step 11: field mode's key and fills as shares of today's; seed mode never reads them)
 		// (and a grand battle's low sun a little stronger, for what the air takes of it, -TheaterSeaGrand=1: 1 otherwise)
-		const float KeyWant = bFieldDay ? Want * static_cast<float>(bMain ? Day.KeyShare : Day.FillShare) : bMain ? Want * static_cast<float>(GrandKey) : Want;
-		const FLinearColor Shade = Under ? Under->LightTint() : FLinearColor::White;
+		float KeyWant = bFieldDay ? Want * static_cast<float>(bMain ? Day.KeyShare : Day.FillShare) : bMain ? Want * static_cast<float>(GrandKey) : Want;
+		FLinearColor Shade = Under ? Under->LightTint() : FLinearColor::White;
+		if (bFilmNight)
+		{
+			const SeaDay::LampPaint Paint = SeaDay::PaintOf(bMain ? Day.KeyLamp : Day.FillTint);
+			Shade = FLinearColor(Shade.R * static_cast<float>(Paint.Colour.R), Shade.G * static_cast<float>(Paint.Colour.G), Shade.B * static_cast<float>(Paint.Colour.B), 1.0f);
+			KeyWant *= static_cast<float>(Paint.Strength);
+		}
 		if (!Light->GetLightColor().Equals(Shade, 0.002f))
 		{
 			Light->SetLightColor(Shade);
@@ -3055,10 +3083,15 @@ void ASeaBattle::LightTheBattle()
 		}
 		// U1 hook (under water): the sky's light tinted and dimmed with the sun's, so the under-water picture does not
 		// wash out and nothing pops at the face
-		const FLinearColor Shade = Under ? Under->LightTint() : FLinearColor::White;
+		FLinearColor Shade = Under ? Under->LightTint() : FLinearColor::White;
+		const SeaDay::LampPaint Paint = bFilmNight ? SeaDay::PaintOf(Day.FillTint) : SeaDay::LampPaint();
+		if (bFilmNight)
+		{
+			Shade = FLinearColor(Shade.R * static_cast<float>(Paint.Colour.R), Shade.G * static_cast<float>(Paint.Colour.G), Shade.B * static_cast<float>(Paint.Colour.B), 1.0f);
+		}
 		const float SkyWant = 0.72f * (bFilmDay ? static_cast<float>(FilmDay.Above) : 1.0f) * (Under ? FMath::Max(0.3f, Under->LightShare()) : 1.0f);
 		// (step 11: field mode's sky light; -TheaterSeaGrand=1: more of it under a low sun)
-		const float SkyLit = (bFieldDay ? SkyWant * static_cast<float>(Day.SkyShare) : SkyWant) * static_cast<float>(GrandFill);
+		const float SkyLit = (bFieldDay ? SkyWant * static_cast<float>(Day.SkyShare) : SkyWant) * static_cast<float>(GrandFill * Paint.Strength);
 		if (!Sky->GetLightColor().Equals(Shade, 0.002f))
 		{
 			Sky->SetLightColor(Shade);
@@ -3197,6 +3230,13 @@ void ASeaBattle::OpenTheDay(const FString& Text, uint64 Seed, double SunAzimuth,
 	{
 		bFieldDay = FString(UTF8_TO_TCHAR(Mode->Value.c_str())).TrimStartAndEnd().Equals(TEXT("field"), ESearchCase::IgnoreCase);
 		Mode->Value = bFieldDay ? "field" : "seed";
+		bFilmNight = false;
+	}
+	else if (State->Rec.Board.bByNight)
+	{
+		// (a night battle by the rules: a daylight scene would be a lie, so it lights itself by its field)
+		bFieldDay = true;
+		bFilmNight = true;
 	}
 	DayAsked.Day = bFieldDay ? SeaDay::Mode::Field : SeaDay::Mode::Seed;
 	if (SeaLookSwitches::Asked* Contrast = Find("TheaterSeaVisContrast="))
@@ -3257,6 +3297,27 @@ void ASeaBattle::OpenTheDay(const FString& Text, uint64 Seed, double SunAzimuth,
 	}
 	DaySun.Up = SunElevation;
 	DaySun.From = SunAzimuth;
+	if (bFilmNight)
+	{
+		NightLight = SeaDay::FilmNightOf(DayField);
+		// (for weighing it on the Mac without a build: the key, the horizon, the shadow sides' share, stops, contrast)
+		FString Asked;
+		if (FParse::Value(FCommandLine::Get(), TEXT("TheaterSeaNightFilm="), Asked, false))
+		{
+			TArray<FString> Given;
+			Asked.ParseIntoArray(Given, TEXT(","), false);
+			double* const Numbers[] = { &NightLight.Key, &NightLight.Sky, &NightLight.Fill, &NightLight.Stops, &NightLight.Contrast };
+			for (int32 I = 0; I < Given.Num() && I < static_cast<int32>(UE_ARRAY_COUNT(Numbers)); ++I)
+			{
+				if (!Given[I].IsEmpty())
+				{
+					*Numbers[I] = FMath::Clamp(FCString::Atod(*Given[I]), 0.0, 8.0);
+				}
+			}
+		}
+		// (its clouds are chosen before the light is worked out: the light needs what they leave of it)
+		ChooseFilmSky(Text, Seed, NightLight.KeyUp);
+	}
 	WorkOutTheDay(0.0, SeaParts::SceneNow(nullptr, UnitsPerMetre), false);
 
 	// The night dome's when: the field's place and date (night.day where given), with the day's own sun and moon, so the
@@ -3282,10 +3343,21 @@ void ASeaBattle::WorkOutTheDay(double FogZ, const SeaDay::TodayScene& Scene, boo
 {
 	DayAsked.FogZ = FogZ;
 	Day = SeaDay::LookOf(DayField, DaySun, DayAsked, Scene);
+	if (bFilmNight)
+	{
+		SeaDay::CloudsLeave Left;
+		if (bFilmDay)
+		{
+			Left.Key = FilmDay.Sun;
+			Left.Above = FilmDay.Above;
+			Left.Horizon = FilmDay.Horizon;
+		}
+		Day = SeaDay::FilmNight(Day, NightLight, Scene, Left, UnitsPerMetre);
+	}
 	if (bSay)
 	{
 		UE_LOG(LogTheater, Display, TEXT("%s%s."), *SeaParts::Wide(SeaDay::Say(Day)),
-			bFieldDay ? TEXT("") : TEXT(" (seed mode: the scene reads none of it; \"-TheaterSeaDay=field\" lights the battle by its field)"));
+			bFilmNight ? *FString::Printf(TEXT(" (a film's night: %.2f of a full moon, contrast %.2f)"), NightLight.Moon, Day.Contrast) : bFieldDay ? TEXT("") : TEXT(" (seed mode: the scene reads none of it; \"-TheaterSeaDay=field\" lights the battle by its field)"));
 	}
 }
 
@@ -3323,6 +3395,12 @@ void ASeaBattle::DressTheDay()
 		const float Graded = Lens.bOverride_AutoExposureBias ? Lens.AutoExposureBias : 0.0f;
 		Lens.bOverride_AutoExposureBias = true;
 		Lens.AutoExposureBias = Graded + static_cast<float>(Day.Bias);
+		if (Day.Contrast > 0.0)
+		{
+			// (the battle's hard day contrast drowns a night in black, whatever the lamps do)
+			Lens.bOverride_ColorContrast = true;
+			Lens.ColorContrast = FVector4(Day.Contrast, Day.Contrast, Day.Contrast, 1.0);
+		}
 		if (Day.Saturation < 1.0)
 		{
 			const double Less = Day.Saturation;
@@ -3358,7 +3436,7 @@ void ASeaBattle::ChooseFilmSky(const FString& Text, uint64 Seed, double SunEleva
 	{
 		return;
 	}
-	if (bFieldDay || (Board.bLight && Board.SunUp < 0.0))
+	if (!bFilmNight && (bFieldDay || (Board.bLight && Board.SunUp < 0.0)))
 	{
 		UE_LOG(LogTheater, Display, TEXT("Sea battle: no film sky: %s."), bFieldDay ? TEXT("-TheaterSeaDay=field lights this battle itself") : TEXT("a night action keeps its own sky"));
 		return;
@@ -3375,6 +3453,16 @@ void ASeaBattle::ChooseFilmSky(const FString& Text, uint64 Seed, double SunEleva
 		FilmDay = SeaFilmSky::ByChance(Seed, Board.Lat, SunElevation, State->Show.WindSpeed());
 	}
 	bFilmDay = FSeaWeather::HasFilm(FilmDay.Picture);
+	if (bFilmDay && bFilmNight)
+	{
+		// (the clouds in the night's own light: their lit edges by the moon, a share of it, their bodies by the sky)
+		const double Edge[3] = { NightLight.KeyTint.R, NightLight.KeyTint.G, NightLight.KeyTint.B }, Body[3] = { NightLight.SkyTint.R, NightLight.SkyTint.G, NightLight.SkyTint.B };
+		for (int32 C = 0; C < 3; ++C)
+		{
+			FilmDay.Inks.Sun[C] *= NightLight.Key * NightLight.CloudEdge * Edge[C];
+			FilmDay.Inks.Sky[C] *= NightLight.Sky * Body[C];
+		}
+	}
 }
 
 FVector ASeaBattle::DayKeyWay() const
@@ -3527,6 +3615,10 @@ void ASeaBattle::LayAndSteer()
 		// A boat (ruling 241) drawn as far under as the show has her dived. D1 hook (convoy looks): the submarine scene's
 		// boat states (surfaced, periscope, deep) may give her own heave here.
 		const double Heave = FConvoyLooks::Steer(SubLooks, Root, Stage, Effects.Get(), S.Show, UnitsPerMetre, S.BattleT, bSkipping, bOnWater, Ship); // D1 hook (convoy looks)
+		if (bFilmNight && SubLooks)
+		{
+			SubLooks->SetLamps(NightLamps);
+		}
 		// S6 hook (heavy weather): her bow's sheet of spray, for the 4 ships nearest the eye (nothing unless -TheaterSeaSpray=1)
 		FHeavyWeather::Ship(Weather, Effects.Get(), S.Show, Ship, UnitsPerMetre, S.BattleT, bSkipping, bOnWater, DrawnLong, ShipsSea.Get()); // S6 hook (bow spray; and off her sides, the row "hullsea")
 		// U1 hook (under water): the boat in the picture shaken by a burst near her, under the water only

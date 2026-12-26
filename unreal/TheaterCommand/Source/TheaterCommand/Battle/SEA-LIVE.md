@@ -241,6 +241,7 @@ project folder's or whole ones. Six such battles, already played against the rul
 `Tools/sea_live/mac/`: line (a battleship a side, every screen of it), big (the battle fleets), carriers, skip (the key N),
 orders (the row `seaorders`: BROADSIDE, every big gun on one ship, a place held under way) and aboard (the row `seaaboard`: the film camera
 among the sailors, watched without an order).
+Battles by night (row `seanights`), and their own drive for the Mac: SEA-NIGHT.md.
 
 Where every ship fires at once (with the row `seaorders` more often), light shells far from the eye leave six of the fourteen
 standing columns of water free (`SeaShow::ColumnRoom::BigKept`): before, a cruiser's or a battleship's salvo could fall beside

@@ -10511,6 +10511,16 @@ namespace
 										SNew(STextBlock).Font(Font(TEXT("Regular"), 12)).ColorAndOpacity(Muted).AutoWrapText(true).LineHeightPercentage(1.2f)
 										.Text_Lambda([this]() { return FText::FromString(Controller.IsValid() ? Controller->GetSeaCard().Offer.Words : FString()); })
 									]
+									// (the row seanights) By night only: the moon, and whose radar finds the range.
+									+ SVerticalBox::Slot().AutoHeight()
+									[
+										SNew(SBox).Padding(FMargin(0.0f, 8.0f, 0.0f, 0.0f))
+										.Visibility_Lambda([this]() { return Controller.IsValid() && !Controller->GetSeaCard().Offer.Light.IsEmpty() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+										[
+											SNew(STextBlock).Font(Font(TEXT("Regular"), 12)).ColorAndOpacity(Brass).AutoWrapText(true).LineHeightPercentage(1.2f)
+											.Text_Lambda([this]() { return FText::FromString(Controller.IsValid() ? Controller->GetSeaCard().Offer.Light : FString()); })
+										]
+									]
 									+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 14.0f, 0.0f, 0.0f)
 									[
 										SeaCardSide(true)

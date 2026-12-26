@@ -24993,6 +24993,7 @@ namespace TheaterFx
 			L.Col = F.Col.Mix(DayLampCol, Day);
 			L.Strength = Strength;
 			L.Radius = F.Radius;
+			L.bFlash = true;
 			if (bLampRuled)
 			{
 				LampLit Is;
@@ -25166,6 +25167,7 @@ namespace TheaterFx
 			Is.L.Col = F.Col.Mix(DayLampCol, Day);
 			Is.L.Strength = Strength;
 			Is.L.Radius = F.Radius;
+			Is.L.bFlash = true;
 			Is.Rank = Strength;
 			Is.Born = F.Born;
 			Is.Gun = F.bGun ? F.Gun : F.At;

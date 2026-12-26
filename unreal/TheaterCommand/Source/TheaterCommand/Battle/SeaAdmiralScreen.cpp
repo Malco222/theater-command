@@ -37,7 +37,7 @@ namespace SeaAdmiralScreenParts
 		};
 		static const FNamed Names[] = { { EKeys::SpaceBar, "Space" }, { EKeys::Hyphen, "Minus" }, { EKeys::Subtract, "Minus" }, { EKeys::Equals, "Plus" }, { EKeys::Add, "Plus" },
 			{ EKeys::Tab, "Tab" }, { EKeys::Escape, "Esc" }, { EKeys::Enter, "Enter" }, { EKeys::B, "B" }, { EKeys::C, "C" }, { EKeys::F, "F" }, { EKeys::G, "G" }, { EKeys::H, "H" }, { EKeys::I, "I" }, { EKeys::J, "J" },
-			{ EKeys::K, "K" }, { EKeys::L, "L" }, { EKeys::M, "M" }, { EKeys::N, "N" }, { EKeys::O, "O" }, { EKeys::P, "P" }, { EKeys::R, "R" }, { EKeys::T, "T" }, { EKeys::V, "V" }, { EKeys::Y, "Y" }, { EKeys::One, "1" },
+			{ EKeys::K, "K" }, { EKeys::L, "L" }, { EKeys::M, "M" }, { EKeys::N, "N" }, { EKeys::O, "O" }, { EKeys::P, "P" }, { EKeys::R, "R" }, { EKeys::T, "T" }, { EKeys::V, "V" }, { EKeys::X, "X" }, { EKeys::Y, "Y" }, { EKeys::Z, "Z" }, { EKeys::One, "1" },
 			{ EKeys::Two, "2" }, { EKeys::Three, "3" }, { EKeys::Four, "4" }, { EKeys::Five, "5" }, { EKeys::Six, "6" }, { EKeys::Seven, "7" }, { EKeys::Eight, "8" }, { EKeys::Nine, "9" } };
 		for (const FNamed& Named : Names)
 		{
