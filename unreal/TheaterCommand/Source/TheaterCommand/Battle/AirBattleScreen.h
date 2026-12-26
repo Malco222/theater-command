@@ -64,6 +64,7 @@ private:
 	/** The flags at the ends of the tug-of-war bar, by nation, made once each from the table's own pictures. */
 	mutable TMap<FString, TSharedPtr<struct FSlateBrush>> FlagBrushes;
 	FVector2D PressedAt = FVector2D::ZeroVector;
+	FVector2D HandAt = FVector2D(-1.0, -1.0); // (where the pointer last was as his hand moved it: AAirBattle::HandMoved)
 	bool bDragging = false;
 	bool bLeftDown = false;
 	double SpeedBefore = 1.0;
