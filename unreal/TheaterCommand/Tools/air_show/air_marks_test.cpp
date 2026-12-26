@@ -397,7 +397,7 @@ int main(int Argc, char** Argv)
 	const bool bCutEnd = !ViewCuts.empty() && std::fabs(Show.MarksCut() - std::max_element(ViewCuts.begin(), ViewCuts.end(),
 		[](const std::pair<double, double>& A, const std::pair<double, double>& B) { return A.second < B.second; })->second) < 1e-9;
 	const bool bWords = Desk.OnTroops() && Says(W.Title, "The raid on") && Says(W.AimTarget, Given.Under.empty() ? "column" : Given.Under.front().Name.c_str())
-		&& Says(W.Chance, "organisation cut") && (Says(W.AimState, "column so far") || Says(W.AimState, "No hits"));
+		&& Says(W.Chance, "organization cut") && (Says(W.AimState, "column so far") || Says(W.AimState, "No hits"));
 	std::printf("  words: title \"%s\"; top bar \"%s\"; aim \"%s\" / \"%s\"; card \"%s\" (%zu lines of the recording's, and one added)\n",
 	            W.Title.c_str(), W.Chance.c_str(), W.AimTarget.c_str(), W.AimState.c_str(), Card.Title.c_str(), CardLines);
 	for (const std::string& Line : Card.Lines) std::printf("    card: %s\n", Line.c_str());
