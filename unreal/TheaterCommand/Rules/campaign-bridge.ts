@@ -14217,11 +14217,13 @@ function act(action: string, region = -1, fought?: FoughtAir) {
       note = b ? `${b.name} ordered. Due ${turnToDate(b.eta).label}.` : !humanUp(s) ? 'It is not your month.' : offer?.why ?? 'That cannot be ordered now.';
     } else if (part[1] === 'raise') {
       // ('home:raise:<kind>:<divisions>': the board's smaller corps, boardSize. It forms where the arsenal would form the
-      // arm's own, at the size named, by the order a town's TROOPS tab gives: 'Build your own corps'.)
+      // arm's own, at the size named, by the order a town's TROOPS tab gives: 'Build your own corps'.
+      // Rifles are counted by size too, as boardSize does: until 26 December 2026 a player's China had "Infantry corps, 1 division" lit
+      // on BUILD, and every press of it was refused for want of the rifles of a whole corps.)
       const kind = part[2] as Kind, divs = Number(part[3]);
       const nat = s.human;
       const offer = arsenalOffers(s, -1).find((o) => o.key === `corps:${kind}`);
-      const why = !nat || !humanUp(s) || onEve(s) ? 'It is not your month.' : !offer || offer.at < 0 ? 'That cannot be ordered now.' : offer.why && !offer.poor && !offer.why.startsWith(NO_MEN) && !offer.why.startsWith(NO_ROOM) ? offer.why : whyNoSize(s, nat, kind, divs, offer.at);
+      const why = !nat || !humanUp(s) || onEve(s) ? 'It is not your month.' : !offer || offer.at < 0 ? 'That cannot be ordered now.' : offer.why && !offer.poor && !offer.why.startsWith(NO_MEN) && !offer.why.startsWith(NO_ROOM) && !(quick(s) && offer.why.startsWith(NO_RIFLES)) ? offer.why : whyNoSize(s, nat, kind, divs, offer.at);
       const b = why || !nat || !offer ? null : orderSizedCorps(s, nat, kind, offer.at, divs);
       ok = !!b;
       if (b) savedBought(s, `corps:${kind}`, b);
