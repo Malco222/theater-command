@@ -102,6 +102,9 @@
 //                                   (all four); why, null where it can be called now, else the reason in words. Call it
 //                                   as the pointer moves to show the run; the call itself is TC.battleOrder({ do:
 //                                   'land:air', x0, y0, x1, y1 }) with that run
+//   TC.battleGunsAt(x, y)        -> { why } for the player's ships' guns ("Ships' guns" below): why, null where a salvo can
+//                                   be called on that point now, else the reason in words. Call it as the pointer moves;
+//                                   the call itself is TC.battleOrder({ do: 'land:guns', x, y })
 //   TC.battleChance()            -> { chance, contact }: the staff's chance now that the attack carries the ground, 0 to
 //                                   1, and whether the armies have met, for HAND IT TO THE STAFF's question (ruling
 //                                   226(5)); null where the battle has no such question (sea and air word their own).
@@ -435,6 +438,40 @@
 //   over.air (and the view's over once the battle is over): { att?, def? } with [{ group, sorties, lost }] per group:
 //     every group on call flies every strike, as the campaign books it; handed to the staff, the strikes not yet flown
 //     count as flown (the staff fly them in the settlement). The campaign books these as flown (FieldBill.air).
+// Ships' guns (release 2, the shore guns; Brian, 2026-11-26 03:49Z: "battleships should be able to bombard coastal towns
+// and troops near them", and 2026-12-26: "how about unified battles where land sea and air units can all work
+// together?"). With the campaign's shore guns on, a side whose fleets lie off a coastal battle comes on with their guns
+// on call, by the book of the fighters above: the battle card counted the gunfire in the side's strength, part of the
+// side's blows is held back for it while salvos are left, and each salvo pays it where its shells fall, never more
+// than the card counted. Nothing in the view changes where no side has any: no 'guns', no events below.
+//   view.guns: { att?, def? }, one entry per side with ships' guns on call: { ready, left, nextIn, eta, at, heavy }.
+//     ready 1 when a salvo can be called now; left, the salvos not yet fired; nextIn, battle seconds until the next is
+//     ready (null when ready or none left); eta, seconds until the salvo called begins to fall (null when none is on
+//     its way); at, [x, y] the point it was called on (null when none); heavy, whether the fleet that fires next (or
+//     is firing) has battleships. Of the enemy's salvo, eta and at stay null until its first shell has fallen. None
+//     before the armies meet (TC.battleGunsAt's why says "After the armies meet"). A salvo left ready 15 s is fired
+//     by the staff on the enemy blocks it is owed to, so a player who forgets his ships is never short of them; the
+//     enemy's are fired by its staff by the same rule.
+//   The button: "Ships' guns" in the field's top bar where view.guns[me] is set, its state beside it as the air
+//     support's ("Ready · 3 left", "Ready in 0:31 · 2 left", "Falling in 0:12", "All salvos fired", "After the armies
+//     meet"); then the player points at the ground and the pattern shows as an oval, 180 m along the line from the sea
+//     and 90 m across (LAND.sea.long, wide), brass where it can be called and red where TC.battleGunsAt's why is set
+//     ("Too close to your own men": no salvo is called within 150 m of them); a click calls it. Without the button the
+//     staff fire every salvo, and nothing is lost.
+//   Events (all with side, t, and x, y where they happen):
+//     'land:guns-call' { fleet, name, nat, heavy, nth, eta, shells, secs, line, long, wide, by: 'you' | 'staff' }
+//       when a salvo is called; x, y the point. line, the unit vector the shells come along: over the heads of the
+//       caller's own army to the point (its ships lie off the coast behind it, in this first form); nth, which salvo
+//       of the battle. Told only to the side that called it. Text on the player's side when his staff called it: "The staff called in the ships' guns."
+//       The moment for the distant rumble of the broadside, eta seconds before the shells.
+//     'shell' with cal 'bomb' (a fleet with battleships) or 'heavy' (cruisers and destroyers), { extra: { naval: true,
+//       fleet, heavy, side } }: each shell of the salvo where it lands, eight a salvo over six seconds, with a
+//       'crater' zone like any shell's. 'on' and 'armour' only for a block the player knows. Draw it as that calibre's
+//       burst until the ships' own (taller, with the long whistle before it) is made: extra.naval marks them.
+//     'land:guns-fell' { fleet, nth, heavy, on } as the salvo ends: 'on' lists the blocks it struck that the player
+//       can see. Its text, on the player's side: "The ships' guns shelled the 4th Rifle Division." (or "the enemy
+//       line"; "The ships' salvo fell on empty ground." where an aimed salvo found nothing); on his own men: "Soviet
+//       ships' guns shelled your 1st Panzer Division." No cue.
 // A tank block may also carry crew (b477, Brian's pick: tank crews name their tanks): { mark: 'name', names } or
 // { mark: 'rings', rings }, one entry per tank in the block's model order. names[i] is { name, en } or null (that tank is
 // plain); paint it from the model's entry under that name in battle-models/land/names-fit.json (its rows, in Russian
@@ -699,6 +736,8 @@ function viewOut(s: Session, v: BattleView): Record<string, unknown> {
     // Air support ("Air support" above): only where a side has fighters on call.
     ...(v.flights ? { flights: v.flights } : {}),
     ...(v.air ? { air: v.air } : {}),
+    // Ships' guns ("Ships' guns" above): only where a side has them on call.
+    ...(v.guns ? { guns: v.guns } : {}),
     // A strike on ships carries the ships under attack (src/battle/air/ships.ts, ruling 238): each one's place, hits
     // and how it went down. The air thread's; passed as it comes.
     ...((v as BattleView & { ships?: unknown }).ships ? { ships: (v as BattleView & { ships?: unknown }).ships } : {}),
@@ -1030,6 +1069,12 @@ export function battleCalls(h: BattleHooks) {
       // A drawn run as the field will fly it (kept on the field and to its longest), or the one pointed at.
       const run: [number, number, number, number] = x1 !== undefined && y1 !== undefined ? land.airRun([x, y, x1, y1]) : land.airRunAt(ses.me, x, y);
       return { run, why: land.airWhyNot(ses.me, run) };
+    },
+    battleGunsAt(x: number, y: number) {
+      const ses = need();
+      const land = ses.sim instanceof LandBattle ? ses.sim : null;
+      if (!land) return { why: 'No ships\' guns on call' };
+      return { why: land.gunsWhyNot(ses.me, [Number(x), Number(y)]) };
     },
     battleChance() {
       const ses = need();

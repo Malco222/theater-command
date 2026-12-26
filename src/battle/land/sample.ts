@@ -6,7 +6,7 @@ import { combinedArms, groundAttack, groundDefence, isFoot } from '../../campaig
 import { ENGINEERING } from '../../campaign/rivers';
 import { antiTank, snipedIn, tollFor, tollOf, type Facing } from '../../campaign/support';
 import { FORT_MUL, KIND, TERRAIN_DEF, type Corps, type Game, type Kind, type Region } from '../../campaign/types';
-import type { AirOnCall, FieldTicket, ForceKit, ForceTicket, Side, SideTicket } from '../core/types';
+import type { AirOnCall, FieldTicket, ForceKit, ForceTicket, SeaOnCall, Side, SideTicket } from '../core/types';
 import type { LandPlace, Terrain } from './field';
 import { LAND } from './rules';
 
@@ -25,6 +25,8 @@ export interface SampleOpts {
   river?: boolean; bridgeDown?: boolean; fort?: number; dug?: boolean; town?: LandPlace['townSize']; seed?: number; humanAtt?: boolean; title?: string;
   /** Fighters on call over the field, by side (air support): left out, none. */
   air?: Partial<Record<Side, AirOnCall>>;
+  /** Ships' guns on call off the field, by side (release 2, the shore guns): left out, none. */
+  sea?: Partial<Record<Side, SeaOnCall>>;
   /** The ticket's date, 'September 1939' where not said: the year the fighters fly in, and whether they carry bombs. */
   date?: string;
   /**
@@ -68,12 +70,12 @@ function made(terrain: Terrain, reckoning: FieldTicket<LandPlace>['reckoning'], 
   const att: SideTicket = {
     nat: nA, adj: 'Your', color: '#7d6a4f', human: !!o.humanAtt, general: { name: 'General Hale', level: 2 },
     forces: ATT.map(([name, kind, divs, share, first], i) => force(attId(i), name, nA, kind, divs, share, false, first, 0.9, kit?.att)),
-    ...(o.air?.att ? { air: o.air.att } : {}), ...(o.style?.att ? { style: o.style.att } : {}),
+    ...(o.air?.att ? { air: o.air.att } : {}), ...(o.sea?.att ? { sea: o.sea.att } : {}), ...(o.style?.att ? { style: o.style.att } : {}),
   };
   const def: SideTicket = {
     nat: nD, adj: 'Enemy', color: '#5a6f86', human: false, general: { name: 'General Vane', level: 2 },
     forces: defence.map(([name, kind, divs, share, first], i) => force(defId(i), name, nD, kind, divs, share, !!o.dug && kind !== 'art', first, defStr, kit?.def)),
-    ...(o.air?.def ? { air: o.air.def } : {}), ...(o.style?.def ? { style: o.style.def } : {}),
+    ...(o.air?.def ? { air: o.air.def } : {}), ...(o.sea?.def ? { sea: o.sea.def } : {}), ...(o.style?.def ? { style: o.style.def } : {}),
   };
   return {
     domain: 'land', kind: 'field', seed: o.seed ?? 7, turn: 1, date: o.date ?? 'September 1939', title: o.title ?? 'A practice field',

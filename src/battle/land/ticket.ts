@@ -18,7 +18,8 @@ import { SUPPORT } from '../../campaign/support';
 import { canOrder, jointForce, orderAttack, previewAttack } from '../../campaign/turn';
 import { corpsKnown, oddsBand } from '../../campaign/intel';
 import { KIND, MEN_PER_DIV, type BattleReport, type Corps, type Game, type Kind, type Region } from '../../campaign/types';
-import type { AirOnCall, FieldResult, FieldTicket, ForceKit, ForceTicket, SideTicket } from '../core/types';
+import type { AirOnCall, FieldResult, FieldTicket, ForceKit, ForceTicket, SeaOnCall, SideTicket } from '../core/types';
+import type { Gunfire, SeaSide } from '../../campaign/gunfire';
 import { streetsOf, type LandPlace } from './field';
 import { LAND } from './rules';
 import { bearingOf, streamFor } from './stream';
@@ -161,6 +162,21 @@ function onCall(s: Partial<AirOnCall> | undefined): { air: AirOnCall } | Record<
   return { air: { share: s.share!, strikes: Math.floor(s.strikes!), groups: s.groups.map((x) => ({ id: x.id, name: x.name, nat: x.nat, planes: x.planes, lose: x.lose })) } };
 }
 
+/**
+ * One side's ships' guns on call over the battle, as the attack card counted them (release 2, the shore guns;
+ * Assessment.sea in game.ts, SeaSide in gunfire.ts): the share of the side's strength their gunfire makes on the card
+ * (the card multiplies the side's strength by 1 + n, so the guns' part of it is n / (1 + n)), the fleets that fire,
+ * the heaviest first, and the salvos their weight of fire comes to (LAND.sea.perW, min, most). Read from the card and
+ * never worked out again. Nothing where a side has no gunfire on the card (the shore guns off, an inland province, no
+ * fleet that fires): that field is the one it was.
+ */
+function gunsOnCall(g: Game, s: SeaSide | undefined): { sea: SeaOnCall } | Record<string, never> {
+  if (!s || !(s.n > 0) || !s.fleets?.length) return {};
+  const G = LAND.sea;
+  const fleets = [...s.fleets].sort((a, b) => b.W - a.W || a.id - b.id).map((f) => ({ id: f.id, name: f.name, nat: f.nat, heavy: (g.fleets.find((x) => x.id === f.id)?.ships.bb ?? 0) > 0 }));
+  return { sea: { share: s.n / (1 + s.n), salvos: Math.max(G.min, Math.min(G.most, Math.round(s.W / G.perW))), fleets } };
+}
+
 /** The ticket for an attack the player could order now, or null where there is no attack to fight. */
 export function landTicket(g: Game, chosen: Corps[], target: Region): FieldTicket<LandPlace> | null {
   // The army the attack order will send, and no other: a corps spent on a probe since it was chosen, or no longer next
@@ -196,6 +212,8 @@ export function landTicket(g: Game, chosen: Corps[], target: Region): FieldTicke
   // defence, its bar at the middle. The safety net reads the card (offered.ts), never the truth behind it.
   const band = oddsBand(g, a.defenders, a.odds, target.id, g.human);
   const cardAir = (a as { air?: CardAir }).air;
+  // (Release 2, the shore guns: the card's gunfire from the sea, each side's; absent with the switch off or inland.)
+  const cardSea = (a as { sea?: Gunfire }).sea;
   // (Tanks that hold against tanks, release 2, tankcard.ts: the defending armour's share of the defence is what the card
   // counted it for against this attack. Exactly as it was with the switch off.)
   const standing = (k: Kind): number => KIND[k].def * (k === 'arm' && a.stand ? a.stand : 1);
@@ -207,8 +225,8 @@ export function landTicket(g: Game, chosen: Corps[], target: Region): FieldTicke
     turn: g.turn, date: date.label, title: `The Battle of ${target.name}`, place,
     // The card's river line counts the corps that cross as those with the river between them and the place (assess in
     // game.ts): the field lays the river before those, and no others.
-    att: { ...sideOf(g, attNat, going, (c) => corpsBase(g, c) * KIND[c.kind].atk, atkArm, crossing ? (c) => !!riverBetween(g, c.reg, target.id) : undefined), ...onCall(cardAir?.att) },
-    def: { ...withGuard(g, target, a.guard ?? 0, sideWeight(g, a.defenders, weighDef, defArm), sideOf(g, defNat, a.defenders, weighDef, defArm)), ...onCall(cardAir?.def) },
+    att: { ...sideOf(g, attNat, going, (c) => corpsBase(g, c) * KIND[c.kind].atk, atkArm, crossing ? (c) => !!riverBetween(g, c.reg, target.id) : undefined), ...onCall(cardAir?.att), ...gunsOnCall(g, cardSea?.att) },
+    def: { ...withGuard(g, target, a.guard ?? 0, sideWeight(g, a.defenders, weighDef, defArm), sideOf(g, defNat, a.defenders, weighDef, defArm)), ...onCall(cardAir?.def), ...gunsOnCall(g, cardSea?.def) },
     reckoning: { A: a.A, D: a.D, odds: a.odds, dice: [a.dice[0], a.dice[1]], even: evenOdds(a.dice), ...(a.luck ? { luck: [a.luck[0], a.luck[1]] as [number, number] } : {}), ...(band.exact ? {} : { seen: band.mid }), ...(a.teamFire ? { teamFire: { att: a.teamFire.att, def: a.teamFire.def } } : {}), ...(a.tanks ? { tanks: { att: a.tanks.att, def: a.tanks.def } } : {}) },
     // (Support teams on the card, release 2 behind `teams`: the card's term for them rides with the reckoning, so the field
     // lays its blocks at the power before it: Reckoning.teamFire, read by sim.ts only when own-team blocks are on the ticket.)

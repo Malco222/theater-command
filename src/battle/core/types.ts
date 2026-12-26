@@ -228,6 +228,12 @@ export interface SideTicket {
    */
   air?: AirOnCall;
   /**
+   * Land, ships' guns on call (release 2, the shore guns; src/battle/land/sim.ts, "Ships' guns"): the side's fleets at
+   * sea off a coastal battle, as the card priced their gunfire (Assessment.sea, src/campaign/gunfire.ts). Left out: the
+   * field is exactly as it was.
+   */
+  sea?: SeaOnCall;
+  /**
    * Land: the research doctrines the nation holds that a computer general's style grows by ('combined', 'deep'; the
    * tactics panel, item 1): read only, never priced on the field (the card prices them already, b418).
    */
@@ -259,6 +265,22 @@ export interface AirOnCall {
    * planes it loses a strike, as the campaign prices it (no dice: fought or settled by the staff, the same).
    */
   groups: { id: number; name: string; nat: string; planes: number; lose: number }[];
+}
+
+/**
+ * A side's ships' guns on call (src/battle/land/sim.ts, "Ships' guns"; release 2, the shore guns). The card counted
+ * them already, as it counts the fighters on call: 'share' is the part of the side's strength on the card that their
+ * gunfire made, which its blows on the field hold back and the salvos pay out where they fall (b418: what the card
+ * prices, the field draws but never prices again). The campaign books the fleets' fire itself (gunfire.ts bookGunfire),
+ * fought or settled by the staff, the same: the field hands no bill back.
+ */
+export interface SeaOnCall {
+  /** The part of the side's power on the card its fleets' gunfire made, 0 to under 1. */
+  share: number;
+  /** How many salvos they fire this battle, at most. */
+  salvos: number;
+  /** The fleets that fire, the heaviest first: salvo n is fired by fleet n in turn. heavy: it has battleships' guns. */
+  fleets: { id: number; name: string; nat: string; heavy: boolean }[];
 }
 
 /** What a side's fighters on call flew, by group, for the campaign's bill: strikes flown and planes lost. */
@@ -672,6 +694,13 @@ export interface BattleView<U extends UnitBase = UnitBase> {
    * on the way).
    */
   air?: Partial<Record<Side, { ready: number; left: number; nextIn: number | null; eta: number | null }>>;
+  /**
+   * Land: each side's ships' guns on call, where it has any (release 2, the shore guns), as 'air' above: salvos ready to
+   * call, salvos left in all (ready ones too), seconds until the next is ready (null when none is coming), seconds until
+   * the shells of one called begin to fall (null when none is on its way), and where that one falls ('at': the point
+   * called, metres; null with none on its way, and for the enemy's until its first shell has fallen).
+   */
+  guns?: Partial<Record<Side, { ready: number; left: number; nextIn: number | null; eta: number | null; at: [number, number] | null; heavy: boolean }>>;
   /**
    * Land: each computer general's style and its attack's plan, for the 3D game (the tactics panel, item 1): the phase
    * ('guns' firing for the main effort before it goes in, 'assault', the tanks' 'hook'), the

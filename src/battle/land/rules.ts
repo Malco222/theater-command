@@ -806,6 +806,25 @@ export const LAND = {
     bombsFrom: { GER: 1941, UK: 1942, USA: 1942, SOV: 1941, ITA: 1941, JAP: 1943, FRA: 1943, POL: 9999, _: 1942 } as Record<string, number>,
   },
   /**
+   * Ships' guns on call (release 2, the shore guns; sim.ts "Ships' guns"): salvos from the side's fleets off a coastal
+   * battle, by the book of the fighters on call above: counted on the card, held back from the side's blows while it
+   * has salvos left, paid where the shells fall. Every figure is a first setting, marked M: none is fitted to a record.
+   *   first, every, wait: seconds after the armies meet until the first salvo is ready, between one call and the next
+   *     ready, and how long one left ready waits before the staff fire it. Slower than the fighters: a ship's fire is
+   *     corrected by a spotter, salvo by salvo.
+   *   eta: seconds from the call to the first shell (the order, the laying of the guns and the shells' flight).
+   *   shells, secs: the shells a salvo is drawn as, and the seconds they fall over.
+   *   long, wide: the pattern's half-length along the line of fire and its half-width, in metres: naval guns fall
+   *     long and short far more than left and right.
+   *   burst: metres within which a shell of an aimed salvo takes a block (from the edge of its ground).
+   *   close: an aimed salvo is never called nearer than this to the caller's own men (danger close), and `own` is how
+   *     near his men a single shell may still fall when it arrives: nearer, it is checked and its share is lost.
+   *   nerve: a salvo's weight on nerve, against the blows it was held from.
+   *   perW, min, most: salvos a battle, from the card's weight of fire (SeaSide.W): one each perW, never fewer than
+   *     min nor more than most.
+   */
+  sea: { first: 30, every: 40, wait: 15, eta: 20, shells: 8, secs: 6, long: 90, wide: 45, burst: 40, close: 150, own: 60, nerve: 1, perW: 25, min: 2, most: 6 },
+  /**
    * Hedge cutters (release 2; Brian, 22 November 14:19Z: "bladed Shermans punch a gap through a hedgerow where the player
    * picks"; the design director's ruling 242, C1-A to C4-A; LandBattle.cutters): off unless the battle is opened with
    * them. A tank block carries cutters from turn 'from' on a field with hedges, whatever its army (C2-A: Brian's standing
