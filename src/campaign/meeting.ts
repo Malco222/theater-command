@@ -702,7 +702,16 @@ function offered(g: Game, nat: string, x: PledgeTerm, asks: PledgeTerm[] = []): 
   const w = offeredHere(g, nat, x, asks), out = leavingIn(g);
   return out !== null && allied(g, g.human!, nat) && afterHeGoes(g, x, out) ? { ...w, v: 0, say: goneWords(out) } : w;
 }
-const afterHeGoes = (g: Game, x: PledgeTerm, out: number): boolean => (x.kind === 'goods' ? !!x.then : x.kind === 'favor' || x.kind === 'ground' || !!x.next || (x.by ?? g.turn) >= out);
+/**
+ * What he lays on the table that could not be held against him before he goes: a favor, ground, "that place is next", goods
+ * paid on delivery, and a deed whose last month is the month he leaves or later (a landing is due by its month, anything
+ * else has a month's grace: a promise is judged as a month closes, and he is gone as the next one opens).
+ */
+const afterHeGoes = (g: Game, x: PledgeTerm, out: number): boolean =>
+  x.kind === 'goods' ? !!x.then : x.kind === 'favor' || x.kind === 'ground' || !!x.next || (x.kind === 'land' ? (x.by ?? g.turn + M.land.months) >= out : (x.by ?? g.turn + 1) + M.grace >= out);
+/** The same of a promise in the book. Troops are bound by the month they are due in, and not at all once they stand there. */
+const unbound = (x: Pledge, out: number): boolean =>
+  x.kind === 'favor' || (x.kind === 'goods' ? !!x.then : x.kind === 'hold' || x.kind === 'lend' ? !x.met && x.first + M.grace >= out : x.last >= out);
 const goneWords = (out: number): string => `You leave us in ${monthName(out)}. What you promise for later is worth nothing to me.`;
 function offeredHere(g: Game, nat: string, x: PledgeTerm, asks: PledgeTerm[] = []): Weight {
   const f = faithIn(g, nat), where = x.at !== undefined ? at(g, x.at) : '';
@@ -825,7 +834,9 @@ export const favorStop = (g: Game, nat: string): string | null => {
 };
 
 /** True where an ally would send what it gives for this bargain only once it has seen the player do his part (goodname.ts: his word is not yet proven with it). Never with that switch off. */
-export const paysLater = (g: Game, nat: string, asks: PledgeTerm[], offers: PledgeTerm[]): boolean => !paysAhead(g, nat) && asks.some((x) => x.kind === 'goods') && offers.some((x) => x.kind !== 'favor' && x.kind !== 'goods');
+// (And from one who has given notice, however good his word: he may be gone before his part is due.)
+export const paysLater = (g: Game, nat: string, asks: PledgeTerm[], offers: PledgeTerm[]): boolean =>
+  (!paysAhead(g, nat) || (leavingIn(g) !== null && allied(g, g.human!, nat))) && asks.some((x) => x.kind === 'goods') && offers.some((x) => x.kind !== 'favor' && x.kind !== 'goods');
 
 /** What the player could lay on the scale for an ally besides his own attack, each with what it is worth to that ally. With `every`, in every round amount he could send. */
 export function sweeteners(g: Game, nat: string, asks: PledgeTerm[], offers: PledgeTerm[], every = false): { term: PledgeTerm; worth: number; cost: number }[] {
@@ -1169,18 +1180,36 @@ export function judge(g: Game): void {
   // (What he read of his allies in the month was read with that month's reports: the staffs read the war anew.)
   read.delete(g);
   if (B.meet) delete B.meet;
-  // Once he has given notice, an ally does nothing for a favor: one is called in later, and he will be gone. A bargain
-  // for a favor that it has done nothing for yet, it takes back whole, before this month's goods go. One it has begun on
-  // it calls in at once: allyWrites. (The leavers' wars of 26 December 2026. A pretend America gave notice, shook hands
-  // with the Soviet Union on an attack on Dairen for a favor, saw the attack made and left, and the favor was wiped out.)
+  // Once he has given notice, an ally risks nothing more on what could not be held against him before he goes: a favor
+  // (one is called in later, and he will be gone), or a deed of his that is due in the month he leaves or after it.
+  // A bargain for a favor that it has done nothing for yet, it takes back whole, before this month's goods go; one it has
+  // begun on it calls in at once (allyWrites). Goods it sends him ahead for such a deed it holds back from now on, until
+  // it sees him do it. (The leavers' wars of 26 December 2026. A pretend America gave notice, shook hands with the Soviet
+  // Union on an attack on Dairen for a favor, saw the attack made and left, and the favor was wiped out. And a player
+  // whose word was good could be sent three months' money ahead for an attack due the month he left.)
   const going = leavingIn(g);
-  if (going !== null) for (const f of B.pledges) {
-    if (f.end || f.by !== me || f.kind !== 'favor') continue;
-    const its = B.pledges.filter((x) => x.deal === f.deal && x.by === f.to && x.to === me);
-    if (!its.length || its.some(begun)) continue;
-    const why = `You leave in ${monthName(going)}, and a favor from you could never be called in.`;
-    for (const x of [...its, ...B.pledges.filter((x) => x.deal === f.deal && x.by === me && !x.end)]) close(g, x, 'off', why);
-    headline(g, 'info', `${Name(g, f.to)} takes back its promise of ${its.map((x) => spoken(g, x)).join(' and of ')}. It gave it for a favor, and you leave your allies in ${monthName(going)}: a favor from you could never be called in. The favor falls away with it.`, f.to, its[0].at, { head: `Your deal with ${The(g, f.to)} is off` });
+  if (going !== null) {
+    const seen = new Set<number>(), when = monthName(going);
+    for (const f of B.pledges) {
+      if (f.end || f.by !== me || seen.has(f.deal)) continue;
+      seen.add(f.deal);
+      const his = B.pledges.filter((x) => x.deal === f.deal && x.by === me && !x.end);
+      const its = B.pledges.filter((x) => x.deal === f.deal && x.by === f.to && x.to === me);
+      if (!its.length || !his.every((x) => unbound(x, going))) continue;
+      const who = Name(g, f.to);
+      if (his.some((x) => x.kind === 'favor')) {
+        if (its.some(begun)) continue;
+        const why = `You leave in ${when}, and a favor from you could never be called in.`;
+        for (const x of [...its, ...his]) close(g, x, 'off', why);
+        headline(g, 'info', `${who} takes back its promise of ${its.map((x) => spoken(g, x)).join(' and of ')}. It gave it for a favor, and you leave your allies in ${when}: a favor from you could never be called in. The favor falls away with it.`, f.to, its[0].at, { head: `Your deal with ${The(g, f.to)} is off` });
+        continue;
+      }
+      const held = its.filter((x) => !x.end && x.kind === 'goods' && !x.then && x.sent! < x.months!);
+      if (!held.length) continue;
+      const rest = held.some((x) => x.sent) ? 'the rest of the ' : 'the ';
+      for (const x of held) x.then = 1;
+      headline(g, 'info', `${who} holds back ${rest}${held.map((x) => `${goodsWords(x.good!, x.amt!)} a month`).join(' and the ')} it promised you. It was for something you promised to do, and you leave your allies in ${when}, before that is due. It sends ${held.length > 1 ? 'them' : 'it'} once it sees you do it.`, f.to, undefined, { head: `${who} holds back what it sends you` });
+    }
   }
   for (const v of B.pledges) {
     if (v.end) continue;
