@@ -266,6 +266,13 @@ const cap = (s: string): string => s[0].toUpperCase() + s.slice(1);
  * but plain "Force H".
  */
 export const fleetName = (f: { name: string }): string => (/(Fleet|Navy)$/.test(f.name) ? `the ${f.name}` : f.name);
+/**
+ * The names of fleets that act together, each told from the others. (The newcomer's night of 26 December 2026: "The Home
+ * Fleet, the Dover Fleet, the Mediterranean Fleet and the Mediterranean Fleet defeat the Battle Fleet": Britain's and
+ * France's.) Where two countries' fleets share a name, each is named with its country.
+ */
+export const fleetsApart = (g: Game, fs: Fleet[]): string[] =>
+  fs.map((f) => (fs.some((o) => o.nat !== f.nat && o.name === f.name) ? `the ${g.nations[f.nat].adj} ${f.name}` : fleetName(f)));
 
 export const zoneOf = (g: Game, key: string): number => g.seas.findIndex((z) => z.key === key);
 export const shipCount = (s: Ships, list: ShipClass[] = CLASSES): number => list.reduce((n, c) => n + s[c], 0);
@@ -3124,7 +3131,7 @@ export function whyNotEscort(g: Game, f: Fleet, lane: string): string | null {
   const rt = seaRoutes(g).find((r) => r.id === lane);
   if (!rt) return 'There is no such lane.';
   const to = g.nations[rt.to];
-  if (!shipCount(f.ships)) return `The ${f.name} has no ships.`;
+  if (!shipCount(f.ships)) return `${cap(fleetName(f))} has no ships.`;
   if (inPassage(f)) return passageWhy(g, f);
   // (A lane may be named in the plural: "the Arctic convoys" feed, "the Atlantic lane" feeds.)
   const many = /s$/.test(rt.name);
@@ -3132,7 +3139,7 @@ export function whyNotEscort(g: Game, f: Fleet, lane: string): string | null {
   if (!to.atWar.length || !g.nations[f.nat].atWar.length) return `Not under attack: nobody is at war over ${rt.name}.`;
   const stop = laneStopped(g, lane);
   if (stop) return `Nothing sails on ${rt.name} now. ${stop.why}`.trim();
-  if (escortWorth(f.ships) <= 0) return `The ${f.name} has nothing that can guard a convoy: escorts are destroyers, carriers and cruisers.`;
+  if (escortWorth(f.ships) <= 0) return `${cap(fleetName(f))} has nothing that can guard a convoy: escorts are destroyers, carriers and cruisers.`;
   const reach = fleetReach(g, f);
   if (!rt.zones.some((z) => reach.includes(z))) return `${cap(rt.name)} ${many ? 'are' : 'is'} out of reach of ${fleetName(f)} from ${f.port}.`;
   return null;
@@ -6892,7 +6899,7 @@ export function seaBattles(g: Game, nat: string): SeaReport[] {
     const airA = airOver(g, z, nat) * NAVY.air.weight, airD = airOver(g, z, nat, true) * NAVY.air.weight;
     const A = sum(mine) + airA, D = Math.max(1, sum(met) + airD);
     if (A < NAVY.battle.seek * D) continue;
-    const names = (fs: Fleet[]): string => { const l = fs.map(fleetName); return l.length === 1 ? l[0] : `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}`; };
+    const names = (fs: Fleet[]): string => andList(fleetsApart(g, fs));
     // (Release 2, shadow.ts) Shadows found alone are faster than what they follow: they keep their distance, most times.
     if (allShadows(g, met) && rng.chance(SHADOW.slip)) {
       headline(g, 'event', `${cap(names(met))} ${met.length === 1 ? 'keeps its' : 'keep their'} distance from ${names(mine)} ${seaWhere(zone.name)}, too fast to be brought to battle.`, met[0].nat, undefined, { arm: 'sea' });
@@ -6918,7 +6925,7 @@ export function seaBattles(g: Game, nat: string): SeaReport[] {
 export function fleetAction(g: Game, zone: Game['seas'][number], nat: string, mine: Fleet[], met: Fleet[], rng: Rng, airA: number, airD: number, at?: { port: string; shore: number; anchor: number }): SeaReport {
   const z = zone.id;
   const sum = (fs: Fleet[]): number => fs.reduce((s, f) => s + fleetPower(g, f), 0);
-  const names = (fs: Fleet[]): string => { const l = fs.map(fleetName); return l.length === 1 ? l[0] : `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}`; };
+  const names = (fs: Fleet[]): string => andList(fleetsApart(g, fs));
   const where = at ? `at ${at.port}` : seaWhere(zone.name);
   // (1.5.3, playtest #26) Each side's strength as it came to the battle, summed before any ship goes down: the report's
   // "before the battle" line was summed after the sinkings.
@@ -7191,7 +7198,7 @@ function coverBases(g: Game, nat: string, orders?: { fleet: string }[]): { cover
       g.flags[`fl:coverAt:${f.id}`] = r.id + 1;
       covers.add(f.id);
       moved.add(f.id);
-      headline(g, 'info', `The ${f.name} moves its base to ${r.name} to cover the landing at ${to.name}.`, nat, r.id);
+      headline(g, 'info', `${cap(fleetName(f))} moves its base to ${r.name} to cover the landing at ${to.name}.`, nat, r.id);
       break;
     }
   }
@@ -7206,7 +7213,7 @@ function coverBases(g: Game, nat: string, orders?: { fleet: string }[]): { cover
     if (!goBack(f, r)) continue;
     moved.add(f.id);
     // (Turned back on its way, the turn is its news.)
-    if (!going) headline(g, 'info', `The ${f.name} returns to ${r.name}.`, nat, r.id);
+    if (!going) headline(g, 'info', `${cap(fleetName(f))} returns to ${r.name}.`, nat, r.id);
   }
   return { covers, moved };
 }

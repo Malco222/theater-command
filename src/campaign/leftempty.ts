@@ -246,8 +246,8 @@ export interface GuardPlan {
  * The guard an attack could leave: for each province it would empty, the fewest of the corps leaving it, and of
  * those the lightest, that the enemy standing beside it does not outweigh at the odds that carry a position (1.2 to
  * 1, game.ts YIELD_ODDS, weighed as seat.ts weighs an open road: divisions at their strength, the ground and its
- * works left out of it, so "not outweighed" is a staff's rule of thumb and no promise). One corps keeps a siege where
- * no enemy stands beside it. The corps he picked up first (`lead`) is not the one left while any guard without it
+ * works left out of it, so "not outweighed" is a staff's rule of thumb and no promise). A siege is kept by as many as
+ * those inside the town do not outweigh, or by everyone he has there where they do. The corps he picked up first (`lead`) is not the one left while any guard without it
  * will do; where none will, it may stay (the card names who stays; and who stands first in a whole army taken up at
  * once is the list's order, no choice of his). Taking corps out of an
  * attack lets others go in and follow up in their place (`without` gives the attack that goes in with some held
@@ -260,19 +260,25 @@ export function guardFor(g: Game, nat: string, going: Corps[], target: Region, l
   const weigh = (cs: Corps[]): number => holdWeight(g, cs);
   const pick = (p: LeftEmpty): { stay: Corps[]; short: boolean } => {
     const there = weigh(p.stay);
+    // (The newcomer's night of 26 December 2026: two tank corps stood round Helsinki, whose stores had two months to last. TAKE
+    // 1 OPEN PROVINCE left the lighter one to keep the siege, one division, and the three inside drove it off: in 8 of 8 replays,
+    // in 2 of 8 with the heavier one there, in none with both.) Those inside count as if rested: in the town they soon are.
+    const need = p.siege ? Math.max(p.weight, (g.regions[p.region].garr ?? []).reduce((n, u) => n + (u.dead || !fights(u) || !atWar(g, u.nat, nat) ? 0 : u.divs), 0)) : p.weight;
     // The fewest first, then the lightest: at most five corps leave a province for the ground won, so every choice of them is looked at.
-    // (One corps keeps a siege nobody stands beside; guns alone keep nothing, so the one left is a corps that fights.)
+    // (Guns alone keep nothing, so a siege is kept by a corps that fights.)
     const least = (can: Corps[]): Corps[] | null => {
       let best: Corps[] | null = null, bestW = 0;
       for (let mask = 1; mask < 1 << can.length; mask++) {
         const set = can.filter((_, i) => mask & (1 << i)), w = weigh(set);
-        if (w <= 0 || (there + w) * YIELD_ODDS < p.weight) continue;
+        if (w <= 0 || (there + w) * YIELD_ODDS < need) continue;
         if (!best || set.length < best.length || (set.length === best.length && w < bestW)) { best = set; bestW = w; }
       }
       return best;
     };
     const best = least(p.movers.filter((c) => c.id !== lead)) ?? least(p.movers);
-    return best ? { stay: best, short: false } : { stay: [], short: (there + weigh(p.movers)) * YIELD_ODDS < p.weight };
+    if (best) return { stay: best, short: false };
+    const short = (there + weigh(p.movers)) * YIELD_ODDS < p.weight;
+    return need > p.weight && !short && weigh(p.movers) > 0 ? { stay: p.movers, short } : { stay: [], short };
   };
   const posts = first.places.map((p) => ({ region: p.region, ...pick(p) }));
   const stay = new Set(posts.flatMap((p) => p.stay));

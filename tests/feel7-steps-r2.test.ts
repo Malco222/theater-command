@@ -121,7 +121,7 @@ describe('the seventh round\'s picture steps say what the rules give', () => {
     expect(orders).toContain('open-page\tstaff');
     const staff = (): Page['sections'][number] => TC().page('staff').sections[0];
     says(`${staff().heading}, "${staff().text}"`);
-    expect(staff().rows!.map((r) => r.buttons.length)).toEqual([1, 1, 1, 1]);
+    expect(staff().rows!.map((r) => r.buttons.length)).toEqual([1, 1, 1, 1, 1]);
     for (const r of staff().rows!) says(`"${r.title}" with ${r.buttons[0].label}`);
     expect(todo().some((t) => / DAMAGED$/.test(t.t) || /damaged/i.test(t.tip))).toBe(true);
     expect(orders).toContain('press\tREPAIR THEM EVERY MONTH');

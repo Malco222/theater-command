@@ -14,7 +14,7 @@ type Btn = { label: string; act: string; ok: boolean; tip: string };
 type Pg = { id: string; headline: string; top: Btn[]; sections: { rows: { title: string; lines: string[]; buttons: Btn[] }[] }[] };
 const TC = (globalThis as unknown as { TC: {
   start(o: object): unknown; save(): { text: string }; load(text: string): unknown;
-  page(id: string): Pg | null; act(a: string): { ok: boolean; note: string; open: string }; view(): { todo: { k: string; t: string; tip: string }[] };
+  page(id: string): Pg | null; act(a: string): { ok: boolean; note: string; open: string }; endMonth(): unknown; view(): { todo: { k: string; t: string; tip: string }[] };
 } }).TC;
 
 const war = (): Game => loadGame(TC.save().text)!;
@@ -42,7 +42,7 @@ describe('GENERALS WITHOUT A COMMAND', () => {
   it('the page names a corps of its own for each, and what the man brings', () => {
     const p = TC.page('command')!;
     expect(p.headline).toMatch(/^3 generals wait, and \d+ corps have nobody\.$/);
-    expect(p.top.map((b) => b.label)).toEqual(['GIVE EACH A COMMAND', 'ALL YOUR GENERALS']);
+    expect(p.top.map((b) => b.label)).toEqual(['GIVE EACH A COMMAND', 'GIVE THEM COMMANDS EVERY MONTH', 'ALL YOUR GENERALS']);
     const rows = p.sections[0].rows;
     expect(rows).toHaveLength(3);
     expect(new Set(rows.map((r) => r.buttons[0].act.split(':')[3])).size).toBe(3);
@@ -94,4 +94,25 @@ describe('GENERALS WITHOUT A COMMAND', () => {
     expect(TC.view().todo.some((x) => x.k === 'page:command')).toBe(false);
     expect(TC.act('command:all').ok).toBe(false);
   });
+
+  // (The Soviet Union by hand, 26 December 2026: the row stood on the list in 39 months of 74.)
+  it('said once for every month, every new general gets his corps as the month opens, until it is taken back on YOUR STAFF', () => {
+    const add = (name: string): void => { g = war(); newGeneral(g, 'ITA', name, { level: 1 }); TC.load(saveGame(g)); };
+    add('Test Tre');
+    const r = TC.act('command:keep:1');
+    expect(r).toMatchObject({ ok: true, open: 'close' });
+    expect(r.note).toMatch(/^From now on every new general gets a corps as each month opens\. .*Test Tre takes over .+\.$/);
+    expect(waiting(war(), 'ITA')).toHaveLength(0);
+    add('Test Quattro');
+    expect(TC.page('command')!.top.map((b) => b.label)).toEqual(['ALL YOUR GENERALS']);
+    TC.endMonth();
+    g = war();
+    expect(waiting(g, 'ITA')).toHaveLength(0);
+    expect(g.headlines.filter((h) => h.turn === g.turn && /Test Quattro takes over /.test(h.text))).toHaveLength(1);
+    expect(TC.view().todo.some((x) => x.k === 'page:command')).toBe(false);
+    expect(TC.act('command:keep:0').ok).toBe(true);
+    add('Test Cinque');
+    TC.endMonth();
+    expect(waiting(war(), 'ITA').some((x) => x.name === 'Test Cinque')).toBe(true);
+  }, 120000);
 });
