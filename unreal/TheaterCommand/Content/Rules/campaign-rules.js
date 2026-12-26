@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of dc085a1ef 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of a3ad329c0 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -114061,9 +114061,9 @@
     _hold: "No army quits before it has lost this share of its strength, nor fights on past the second.",
     hold: [0.02, 0.45],
     _middle: "The middle of the two breaking points. 'level' is the size they share, set so that a beaten army's average loss stays where it was (17 in 100 for an attack, 21 for a defence). 'attack' is the attack's part of the difference that carries the card's chance (the defence has the rest). So an army attacking against the odds, or holding against them, stands for more than one with everything on its side: a strong army called off at the first check has lost a small share, as in the record and as the staff's own bill has it (0.14 over the odds). 'held' keeps a middle inside sense, 'chance' the card's chances it is read for.",
-    middle: { level: 0.131, attack: 0.512, held: [0.025, 0.42], chance: [0.03, 0.97] },
-    _exchange: "Measured on the field, not chosen: how much faster the attack is worn than the defence. Its logarithm is 'even' less 'odds' times the logarithm of the card's odds (1.95: about Lanchester's square, twice the strength wears the enemy nearly four times as fast), and 'ground' what each ground adds that the card does not price. tools/land-luck/run.sh fit prints them; these are from 1,007 battles with line of sight on and the tanks counted on the card, as the game ships, each judged over its whole day (450 seconds with line of sight on, LAND.los.day; the first numbers, of the same date, had judged them at 360, so attacks won more often than the card said). A swamp costs an attack more than the card prices: its tanks crawl.",
-    exchange: { even: 0.154, odds: 1.953, ground: { plains: 0.019, forest: 0.05, hills: 0.073, desert: 0.076, marsh: 0.503, mountain: -7e-3, urban: 0.061 } },
+    middle: { level: 0.127, attack: 0.516, held: [0.025, 0.42], chance: [0.03, 0.97] },
+    _exchange: "Measured on the field, not chosen: how much faster the attack is worn than the defence. Its logarithm is 'even' less 'odds' times the logarithm of the card's odds (2.2: a little over Lanchester's square, twice the strength wears the enemy over four times as fast), and then what the card does not price. 'ground': a desert costs an attack a little more, a swamp an attack on foot less. 'size': times the logarithm of the divisions a side (the two sides' mean) over 'from'; the attack is worn the faster the bigger the two armies are, for the guns behind a long line reach more of it. 'numbers': times the logarithm of the attack's divisions over the defence's; at the same odds many weak divisions melt faster than few strong ones. 'dug': the share of the defence in works. 'mired': in a swamp, the share of the attack that is tanks (they crawl). Without these four, small armies' attacks won 61 in 100 where the card said 52 (the land playtest's ODD3-2, 26 December 2026). tools/land-luck/run.sh fit prints them; these are from 541 battles with every fight rule the game ships: 219 of the usual kind, 216 of one to three divisions a side (measure.ts small), 106 on rare ground (measure.ts rare). Each number lies between what the fit and a plain regression of the wear at a tenth lost said, and the fields' share won stands within 1 in 100 of the card's, small and big.",
+    exchange: { even: 0, odds: 2.21, ground: { plains: -0.03, forest: 0.05, hills: -0.01, desert: 0.2, marsh: -0.24, mountain: 0.02, urban: -0.1 }, size: { from: 5, by: 0.17 }, numbers: 0.22, dug: 0.3, mired: 0.4 },
     _staff: "HAND IT TO THE STAFF in the middle of a fight. They settle it from the same two breaking points: what each army has left against how fast each is being worn, so a battle all but lost cannot be thrown again on fresh luck. 'noise' is what the rest of the day can still change (the spread of the logarithm), 'seen' how much of its breaking point the two armies must have lost between them before the staff go by the fight itself and not the card.",
     staff: { noise: 0.35, seen: 1 },
     _town: "Storming a town itself, which the staff always settle. The middle road, by cause: the walls and the guard are already in the odds, and the men inside have nowhere to go, so an attack is not handed the town by a garrison that quits early, as a field army may; but the stormers themselves may be stopped at any odds. So the low end is the record's (nothing is sure) and the high end is halfway from the old run's 1.15 to the record's 2.74. 1 to 1 wins 38%, 1.5 to 1 59%, 2 to 1 69%, 3 to 1 79%; nothing under 0.62 wins. Before: nothing under 1.04, sure from 1.85.",
@@ -114098,9 +114098,18 @@
     return z >= 0 ? 1 - q : q;
   }
   var cardChance = (odds2, dice2) => held3((dice2[1] - 1.2 / Math.max(1e-6, odds2)) / (dice2[1] - dice2[0]), [0, 1]);
-  var exchangeAt = (odds2, terrain) => REALLUCK.exchange.even - REALLUCK.exchange.odds * Math.log(held3(odds2, [0.1, 8])) + (REALLUCK.exchange.ground[terrain] ?? 0);
-  function middles(odds2, dice2, terrain) {
-    const M5 = REALLUCK.middle, apart4 = REALLUCK.sigma * Math.SQRT2 * zOf(held3(cardChance(odds2, dice2), M5.chance)) + exchangeAt(odds2, terrain);
+  function meetingOf(t) {
+    const divs4 = (F2, of2 = () => true) => F2.reduce((a2, f) => a2 + (of2(f) ? Math.max(0.1, f.divs) : 0), 0);
+    const a = Math.max(0.1, divs4(t.att.forces)), d = Math.max(0.1, divs4(t.def.forces));
+    return { terrain: t.place.terrain, size: (a + d) / 2, numbers: a / d, dug: divs4(t.def.forces, (f) => f.dug === true) / d, tanks: divs4(t.att.forces, (f) => f.kind === "arm") / a };
+  }
+  function exchangeAt(odds2, at12) {
+    const X = REALLUCK.exchange, usual2 = X.even - X.odds * Math.log(held3(odds2, [0.1, 8])), ground = (t) => X.ground[t] ?? 0;
+    if (typeof at12 === "string") return usual2 + ground(at12);
+    return usual2 + ground(at12.terrain) + X.size.by * Math.log(held3(at12.size, [0.5, 24]) / X.size.from) + X.numbers * Math.log(held3(at12.numbers, [0.125, 8])) + X.dug * at12.dug + (at12.terrain === "marsh" ? X.mired * at12.tanks : 0);
+  }
+  function middles(odds2, dice2, at12) {
+    const M5 = REALLUCK.middle, apart4 = REALLUCK.sigma * Math.SQRT2 * zOf(held3(cardChance(odds2, dice2), M5.chance)) + exchangeAt(odds2, at12);
     return { att: held3(M5.level * Math.exp(M5.attack * apart4), M5.held), def: held3(M5.level * Math.exp((M5.attack - 1) * apart4), M5.held) };
   }
   var pointAt = (u, middle2) => held3(middle2 * Math.exp(REALLUCK.sigma * zOf(held3(u, [1e-9, 1 - 1e-9]))), REALLUCK.hold);
@@ -115509,7 +115518,7 @@
   var townLuck = () => [REALLUCK.town.dice[0], REALLUCK.town.dice[1]];
   function realLuckFor(t) {
     const k = t.reckoning, { u } = spreadDraw(t.seed, t.attempt);
-    const mid = middles(k.odds, k.dice, t.place.terrain);
+    const mid = middles(k.odds, k.dice, meetingOf(t));
     return {
       W: { att: pointAt(u.att, mid.att), def: pointAt(u.def, mid.def) },
       shown: k.seen === void 0 ? { ...mid } : middles(k.seen, k.dice, t.place.terrain),
@@ -131832,6 +131841,13 @@
       /** Each side's tanks standing this step, and each block's most dangerous men (its guns), worked out once a step. */
       __publicField(this, "tankMemo", { t: -1, at: {} });
       __publicField(this, "priMemo", /* @__PURE__ */ new Map());
+      /**
+       * The vehicles that go with a block (its cars, its AA and its light ones together), when each shot is one gun's
+       * (clearline): how many there are, how many still stand, and from when the next may fall. They fall in the block's
+       * share as before, but one at a time and no quicker than a gun loads: three squads of one each all came to their half
+       * in the same tick, and three vehicles 85 m apart blew up at once (the land testers' FILMS2-5, 26 December 2026).
+       */
+      __publicField(this, "companies", /* @__PURE__ */ new Map());
       /** The way what goes with a block trails it (TRAIL), by the block's id. */
       __publicField(this, "trails", /* @__PURE__ */ new Map());
       // ---- Each step ----------------------------------------------------------------------------------------------------
@@ -132111,6 +132127,8 @@
      * at half its figures), each to a round from the enemy owed most for its harm.
      */
     addEscorts(u) {
+      const C5 = this.clearline ? { u, first: [], left: Infinity, next: 0 } : void 0;
+      this.companies.delete(u.id);
       for (const what of ["cars", "aa", "light"]) {
         const key10 = -(u.id + 1) - (what === "cars" ? 1e6 : what === "aa" ? 2e6 : 3e6);
         this.squads.delete(key10);
@@ -132120,13 +132138,15 @@
         this.trails.set(u.id, { u, h: u.face, x: u.x, y: u.y, off: 0 });
         const c = models.length, base = DR.mech.base + (what === "cars" ? 100 : what === "aa" ? 200 : 300), L3 = DR.light;
         const reach4 = what === "cars" ? DR.cars.ahead + DR.cars.side + 40 : what === "aa" ? DR.aa.back + DR.aa.battery + 40 : Math.max(L3.ahead + L3.side, L3.back + L3.run) + 40;
-        const v = Object.create(u);
+        const v = Object.create(u), from2 = C5?.first.length ?? 0;
+        for (let i = 0; C5 && i < c; i++) C5.first.push(roll(this.seed, u.id, base + i, 240));
         Object.defineProperties(v, {
           // (no foot's drill nor a tank block's reads them: a battery's kind, with no guns)
           kind: { value: "art", enumerable: true },
           team: { value: void 0, enumerable: true },
           figures0: { value: base + c, enumerable: true },
-          figures: { get: () => u.figures <= 0 ? 0 : base + Math.min(c, Math.round(c * u.figures / Math.max(1, u.figures0))), enumerable: true },
+          // (one after another, whichever squad they are of: company)
+          figures: { get: () => C5 ? base + this.upOf(C5, from2, c) : u.figures <= 0 ? 0 : base + Math.min(c, Math.round(c * u.figures / Math.max(1, u.figures0))), enumerable: true },
           tray: { value: c, enumerable: true },
           w: { get: () => u.w + 2 * reach4, enumerable: true },
           d: { get: () => u.d + 2 * reach4, enumerable: true }
@@ -132199,6 +132219,27 @@
           m.slotAt = s;
         });
         this.squads.set(key10, sq);
+      }
+      if (!C5?.first.length) return;
+      const lots = [...C5.first].sort((p, q) => p - q);
+      C5.first = C5.first.map((q) => lots.indexOf(q));
+      C5.left = C5.first.length;
+      this.companies.set(u.id, C5);
+    }
+    /** How many of the c vehicles from the one on still stand. */
+    upOf(C5, from2, c) {
+      let up4 = 0;
+      for (let i = from2; i < from2 + c; i++) if (C5.first[i] < C5.left) up4++;
+      return up4;
+    }
+    /** Each step, before the blocks' drill: the next of a block's vehicles owed to its losses may fall. */
+    company() {
+      const t = this.b.t;
+      for (const C5 of this.companies.values()) {
+        const u = C5.u, n = C5.first.length, stand3 = u.figures <= 0 ? 0 : Math.min(n, Math.round(n * u.figures / Math.max(1, u.figures0)));
+        if (C5.left <= stand3 || t < C5.next) continue;
+        C5.left--;
+        C5.next = t + OWN_LINE.reload * (1 + roll(this.seed, u.id, C5.left, 241));
       }
     }
     trail(u) {
@@ -132517,6 +132558,7 @@
       let old = 0;
       while (old < this.shots.length && this.shots[old].t < t - DR.rounds.keep) old++;
       if (old) this.shots.splice(0, old);
+      if (this.companies.size) this.company();
       this.hullGrid = this.hullsNow();
       if (this.houses && this.hullGrid) this.houses.hulks(this.hulksNow(this.hullGrid));
       if (this.ford) this.deckBook();
@@ -133294,7 +133336,7 @@
       const own4 = sq.of !== void 0 ? Object.getPrototypeOf(u) : u;
       for (const m of sq.men) {
         if (m.j !== void 0 || m.fell !== void 0 || m.doom !== void 0 || m.k < u.figures) continue;
-        if (u.state === "withdrawn" || u.state === "gone" && u.figures > 0) continue;
+        if (u.state === "withdrawn" || u.state === "gone" && (sq.esc ? own4 : u).figures > 0) continue;
         if (u.state === "gone" && (own4.y < 0 || own4.y > this.b.field.h)) continue;
         const key10 = u.id + ":" + m.k, by2 = this.byOf.get(key10), shell = this.shellKills.delete(key10);
         this.byOf.delete(key10);
@@ -147068,13 +147110,13 @@
     staffReads(card) {
       const h = { att: !!this.ticket.att.human, def: !!this.ticket.def.human };
       const att = this.asItStands("att", h.att && !h.def), def = this.asItStands("def", h.def && !h.att);
-      return att && def ? chanceFrom(att, def, exchangeAt(card, this.ticket.place.terrain)) : null;
+      return att && def ? chanceFrom(att, def, exchangeAt(card, this.ticket.reckoning.seen === void 0 ? meetingOf(this.ticket) : this.ticket.place.terrain)) : null;
     }
     /** Where the staff take the battle from here under luck like real battles: whoever would quit first, on the two breaking points the battle was drawn with, never a fresh throw. Null without it, or before the armies met. */
     staffSettles() {
       const k = this.ticket.reckoning, att = this.asItStands("att", true), def = this.asItStands("def", true);
       if (!att || !def) return null;
-      const day = outlast(att, def, exchangeAt(k.odds, this.ticket.place.terrain), zOf(this.rng.next()));
+      const day = outlast(att, def, exchangeAt(k.odds, meetingOf(this.ticket)), zOf(this.rng.next()));
       return verdictR(k, day < 0, this.rng.next());
     }
     /** Hand it to the staff (ruling 217(4), the button named in b348): the rest is rolled on the dice, at the ratio then standing. */
