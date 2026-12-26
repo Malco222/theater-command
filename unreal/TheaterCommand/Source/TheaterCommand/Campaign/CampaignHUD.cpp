@@ -1065,7 +1065,7 @@ namespace
 		}
 
 		// (the panel's own place and size on the 1600 by 1000 frame)
-		static constexpr double PanelX = 14.0, PanelY = 12.0, PanelW = 1572.0, PanelH = 976.0, CardW = 292.0, CardH = 38.0;
+		static constexpr double PanelX = 14.0, PanelY = 12.0, PanelW = 1572.0, PanelH = 996.0, CardW = 292.0, CardH = 38.0;
 
 		virtual FVector2D ComputeDesiredSize(float) const override { return FVector2D(PanelW, PanelH); }
 
@@ -1563,8 +1563,8 @@ namespace
 			}
 
 			// ---- The chosen technology's strip, in the game's own words.
-			Fill(22.0, 903.0, PanelW - 16.0, 56.0, Desk800, 1);
-			Edge(22.5, 903.5, PanelW - 17.0, 55.0, Brass700, 1.0f, 2);
+			Fill(22.0, 903.0, PanelW - 16.0, 76.0, Desk800, 1);
+			Edge(22.5, 903.5, PanelW - 17.0, 75.0, Brass700, 1.0f, 2);
 			if (Picked)
 			{
 				const FTechNode& Node = *Picked;
@@ -1643,16 +1643,46 @@ namespace
 					}
 				}
 				{
-					// (what it is and what it does; and when it is locked, what it waits on, in the alarm's colour)
-					// (the art director's review of build 1448: the sentence stood on the strip's lower rule; the strip's three lines are set higher, and it now clears the rule by more than eight pixels)
+					// (what it is and what it does, on two lines, for on one the end of the longer ones was lost, "they count at 50% of
+					// their"; and when it is locked, what it waits on, after it in paper)
 					const FSlateFontInfo Body = Serif(TEXT("Regular"), Px(15.0f));
+					const double Room = 1290.0 - 66.0;
 					const FString Waits = Node.State == TEXT("locked") && !Node.Needs.IsEmpty() ? FString::Printf(TEXT("Needs %s first."), *Node.Needs.Replace(TEXT(", "), TEXT(" and "))) : FString();
 					const double WaitsW = Waits.IsEmpty() ? 0.0 : Wide(Waits, Body) + 12.0;
-					const FString Says = Fitted(Node.Text + TEXT(" ") + Node.Rule, Body, 1290.0 - 66.0 - WaitsW);
-					Write(Says, 66.0, 933.0, Body, Muted, 3);
+					TArray<FString> Words;
+					(Node.Text + TEXT(" ") + Node.Rule).ParseIntoArray(Words, TEXT(" "));
+					FString Upper;
+					int32 Next = 0;
+					for (; Next < Words.Num(); ++Next)
+					{
+						const FString Longer = Upper.IsEmpty() ? Words[Next] : Upper + TEXT(" ") + Words[Next];
+						if (Wide(Longer, Body) > Room)
+						{
+							break;
+						}
+						Upper = Longer;
+					}
+					Words.RemoveAt(0, Next);
+					// (what is still too long for the second line loses its last sentences whole, never the end of one)
+					FString Lower = FString::Join(Words, TEXT(" "));
+					while (Wide(Lower, Body) > Room - WaitsW)
+					{
+						const int32 Stop = Lower.Find(TEXT(". "), ESearchCase::CaseSensitive, ESearchDir::FromEnd);
+						if (Stop == INDEX_NONE)
+						{
+							Lower = Fitted(Lower, Body, Room - WaitsW);
+							break;
+						}
+						Lower.LeftInline(Stop + 1);
+					}
+					Write(Upper, 66.0, 936.0, Body, Muted, 3);
+					Write(Lower, 66.0, 955.0, Body, Muted, 3);
 					if (!Waits.IsEmpty())
 					{
-						Write(Waits, 66.0 + Wide(Says, Body) + 12.0, 933.0, Body, Cream, 3);
+						// (on the first line where it is short enough to take it, else after the second)
+						const bool bUpper = Lower.IsEmpty() && Wide(Upper, Body) + WaitsW <= Room;
+						const FString& After = bUpper ? Upper : Lower;
+						Write(Waits, 66.0 + (After.IsEmpty() ? 0.0 : Wide(After, Body) + 12.0), bUpper ? 936.0 : 955.0, Body, Cream, 3);
 					}
 				}
 				// (the one brass button: RESEARCH and its months, dimmed when the card is locked or every team is busy; STOP on a card in work)
@@ -1688,22 +1718,22 @@ namespace
 				const FViewDesk* Desk = Player->FindDesk(TEXT("research"));
 				if (Desk && Desk->bStaff && !Desk->Line.IsEmpty())
 				{
-					Write(Fitted(Desk->Line, Serif(TEXT("Italic"), Px(12.0f)), 760.0), Along, 966.0, Serif(TEXT("Italic"), Px(12.0f)), Cream, 3);
+					Write(Fitted(Desk->Line, Serif(TEXT("Italic"), Px(12.0f)), 760.0), Along, 986.0, Serif(TEXT("Italic"), Px(12.0f)), Cream, 3);
 					Along = 820.0;
 				}
 				static const TCHAR* States[] = { TEXT("done"), TEXT("work"), TEXT("ready"), TEXT("locked") };
 				static const TCHAR* Words[] = { TEXT("Researched"), TEXT("Being worked on"), TEXT("Ready to begin"), TEXT("Locked") };
 				for (int32 K = 0; K < 4; ++K)
 				{
-					Sign(States[K], Along + 6.0, 974.0, 0.8, StateInk(States[K]), 3);
-					Write(Words[K], Along + 18.0, 967.0, Typed10, Muted, 3);
+					Sign(States[K], Along + 6.0, 994.0, 0.8, StateInk(States[K]), 3);
+					Write(Words[K], Along + 18.0, 987.0, Typed10, Muted, 3);
 					Along += 18.0 + Wide(Words[K], Typed10) + 22.0;
 				}
-				Round(Along + 7.0, 974.0, 6.5, Dim, 1.0f, 3, 3.0, 2.5);
-				Write(TEXT("A rivet: it also needs a technology from elsewhere"), Along + 20.0, 967.0, Typed10, Muted, 3);
+				Round(Along + 7.0, 994.0, 6.5, Dim, 1.0f, 3, 3.0, 2.5);
+				Write(TEXT("A rivet: it also needs a technology from elsewhere"), Along + 20.0, 987.0, Typed10, Muted, 3);
 				Along += 20.0 + Wide(TEXT("A rivet: it also needs a technology from elsewhere"), Typed10) + 22.0;
-				Sign(TEXT("clock"), Along + 6.0, 974.0, 0.9, Amber, 3);
-				Write(TEXT("Ahead of its time: it takes longer now"), Along + 18.0, 967.0, Typed10, Amber, 3);
+				Sign(TEXT("clock"), Along + 6.0, 994.0, 0.9, Amber, 3);
+				Write(TEXT("Ahead of its time: it takes longer now"), Along + 18.0, 987.0, Typed10, Amber, 3);
 			}
 			return LayerId + 11;
 		}
@@ -1761,7 +1791,7 @@ namespace
 		}
 
 	private:
-		static FBox2D ActBox() { return FBox2D(FVector2D(1318.0, 911.0), FVector2D(1568.0, 951.0)); }
+		static FBox2D ActBox() { return FBox2D(FVector2D(1318.0, 921.0), FVector2D(1568.0, 961.0)); }
 		static FBox2D StaffBox() { return FBox2D(FVector2D(1300.0, 28.0), FVector2D(1500.0, 62.0)); }
 		static FBox2D CloseBox() { return FBox2D(FVector2D(1530.0, 30.0), FVector2D(1562.0, 62.0)); }
 
@@ -9925,7 +9955,7 @@ namespace
 							// (fitted to the screen whatever its size: the chart is never cut and never scrolls)
 							SNew(SFitBox)
 							[
-								SNew(SBox).WidthOverride(1572.0f).HeightOverride(976.0f)
+								SNew(SBox).WidthOverride(1572.0f).HeightOverride(996.0f)
 								[
 									SNew(SResearchChart).Player(Controller)
 								]
