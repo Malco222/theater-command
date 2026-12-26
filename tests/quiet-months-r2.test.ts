@@ -177,6 +177,8 @@ describe('what can stop a run, as data (src/campaign/quiet.ts)', () => {
     const cls = (k: string, t: string): string => quietRowClass({ k, t, tip: '' }).id;
     expect(cls('goto:12', 'ATHENS IS BESIEGED')).toBe('besieged');
     expect(cls('goto:12', '3 CORPS HAVE NO SUPPLIES')).toBe('supplies');
+    // (Where a press on MOVE THE ARMY can bring them back, the row opens that page: a red alarm all the same.)
+    expect(cls('page:moves', '3 CORPS HAVE NO SUPPLIES')).toBe('supplies');
     // (find 7 of the playtest of 24 December 2026: trouble abroad)
     expect(cls('siege:12', '3 CORPS WITH BACKS TO THE SEA')).toBe('cornered');
     expect(cls('goto:12', 'CAIRO IS THREATENED')).toBe('goal-town');
