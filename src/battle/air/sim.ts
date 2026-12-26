@@ -3365,8 +3365,10 @@ export class AirSim implements BattleSim<AirUnit> {
       // By the campaign's own law (b397): what the bombers still getting through should do, and, for the railway and a
       // factory, what has happened already, or the chance the staff's own throw gives it from all the bombs.
       const t = this.hitsNow(), T = Math.max(t, this.throughNow(bmrToCome) + t - this.droppedNow());
-      // Handed over, a railway already cut stays cut, and the staff throw again for one not yet cut, from all the bombs.
-      const rest = (done: boolean, p: (n: number) => number): number => (done ? 1 : p(T));
+      // A railway already cut stays cut. One that the bombs so far have not cut can only be cut by those still to fall:
+      // the throw is the battle's own, handed to the staff or not. (It gave the staff a fresh throw for all the bombs, so
+      // over a line that had just been missed for good the screen still promised even chances.)
+      const rest = (done: boolean, p: (n: number) => number): number => { const was = p(t); return done ? 1 : was < 1 ? Math.max(0, p(T) - was) / (1 - was) : 0; };
       pr = rest(this.railCut, (n) => railChanceOf(L, n));
       pf = rest(this.ruined, (n) => ruinChanceOf(L, n));
       value = bombWorth(L, T);
@@ -3418,14 +3420,15 @@ export class AirSim implements BattleSim<AirUnit> {
       // Fought to the end, the ships the field sank are the ones the campaign books; handed over, they stay sunk (ships.ts).
       ...(this.sea ? { sunk: this.sea.sunk() } : {}),
       // Ruling 240: with damage control in play, the ships it kept afloat on the same throws (ships.ts kept()).
+      ...(this.sea && this.staff && this.droppedNow() > 0 ? { throws: this.sea.thrown() } : {}),
       ...(this.sea?.kept() ? { kept: this.sea.kept()! } : {}),
       // A raid on troops: the fighters that strafed, and the organisation cut the field earned by the campaign's own law
       // from them and the bombers that dropped. Fought to the end, the campaign books the cut from these same counts.
       ...(this.troops ? { strafed: this.strafed, troops: { cut: troopCutOf(this.troops.law, att.reduce((s, u) => s + u.dropped, 0), this.strafed) } } : {}),
       ...(this.troops?.law.reach ? { strafers: [...this.firedOn].sort((x, y) => x - y), strafeFire: this.fireOwed, strafedBy: Object.fromEntries([...this.booked].sort((x, y) => x[0] - y[0])), ...(this.ended.size ? { strafeEnd: Object.fromEntries([...this.ended].sort((x, y) => x[0] - y[0])) } : {}) } : {}),
-      ...(this.place.bombs ? { rolls: this.staff ? { ...(this.railCut ? { rail: 0 } : {}), ...(this.ruined ? { ruin: 0 } : {}) } : { ...this.rolls }, railCut: this.railCut, ruined: this.ruined } : {}),
+      ...(this.place.bombs ? { rolls: !this.staff ? { ...this.rolls } : this.hitsNow() > 0 ? { rail: this.railCut ? 0 : this.rolls.rail, ruin: this.ruined ? 0 : this.rolls.ruin } : {}, railCut: this.railCut, ruined: this.ruined } : {}),
       // (Switch 'day') The day's aim for the campaign's bombs (a raid on a province), and its account for the after card.
-      ...(this.day ? { day: { aim: this.place.bombs ? (this.day.cloud?.aim ?? 1) * (this.night ? 1 : this.bombsAim()) : 1, told: this.dayTold() } } : {}),
+      ...(this.day ? { day: { aim: this.place.bombs ? (this.day.cloud?.aim ?? 1) * (this.night ? 1 : this.bombsAim()) : this.sea ? this.day.cloud?.aim ?? 1 : 1, told: this.dayTold() } } : {}),
       // (A night raid) How its bombs counted, and the after card's line on the flares they fell on.
       ...(this.night ? { night: { aim: this.bombsAim(), told: this.nightTold() } } : {}),
       ...(this.aceRng && (this.aces.size || this.vets.size) ? { aces: this.acesBack() } : {}),

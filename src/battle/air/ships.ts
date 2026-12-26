@@ -484,6 +484,13 @@ export class ShipBook {
     return out;
   }
 
+  /** The battle's throw for each class in each fleet, for a battle handed to the staff partway (FoughtAir.throws). */
+  thrown(): Record<number, Partial<Record<ShipClass, number>>> {
+    const out: Record<number, Partial<Record<ShipClass, number>>> = {};
+    for (const [key, u] of this.throws) { const [f, c] = key.split(':'); (out[Number(f)] ??= {})[c as ShipClass] = u; }
+    return out;
+  }
+
   /**
    * Ruling 240 (C3; the design director, 13:38Z on step 9): the ships of each class in each fleet that damage control
    * kept afloat so far, every class it has (0 included): on each fleet and class's own throw, what the plain law would
