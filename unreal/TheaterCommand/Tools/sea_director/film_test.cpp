@@ -344,6 +344,9 @@ int main(int Argc, char** Argv)
 				if (const SeaShow::ShipOut* Her = E.Kind == FxKind::Sink ? S.Show->Ship(E.Key) : nullptr; Her && Her->Class != "ss")
 				{
 					Dying.Sink(*Her, E.What, S.T);
+					// (the show is told when her hull is under, as the scene tells it: ASeaBattle, FxKind::Sink)
+					const auto& Told = Dying.All.at(Her->Key);
+					if (const double HullFor = ShipEnd::Under(Told.Is, Her->Long); HullFor < 1.0e8) S.Show->HullUnder(E.Key, HullFor * Told.Pace, Told.Is.Down, ShipEnd::Stands(Told.Is) * Told.Pace);
 					if (E.What == "explode") { BlewUp[E.Key] = S.T; BlewAt[E.Key] = Real; }
 				}
 		// (her men go over the side that stands higher, as the game has it: ASeaBattle, AAirStage::CrewLeaves)
@@ -614,7 +617,9 @@ int main(int Argc, char** Argv)
 		const bool bAboard = Now.What == SeaDirector::Kind::Bridge;
 		// (a boat that lies under her bow sees that go by, and then the wall of her side)
 		const bool bUnder = bGrand && Now.What == SeaDirector::Kind::Bow;
-		const double Fore = On ? (bAboard ? 0.27 : bUnder ? 0.2 : 0.0) * On->Long : 0.0, OnHead = On ? On->Heading * 3.14159265 / 180.0 : 0.0;
+		// (and where her bow goes into a sea it is that)
+		const bool bDips = Now.What == SeaDirector::Kind::Plunge;
+		const double Fore = On ? (bAboard ? 0.27 : bUnder ? 0.2 : bDips ? 0.35 : 0.0) * On->Long : 0.0, OnHead = On ? On->Heading * 3.14159265 / 180.0 : 0.0;
 		// (the sweep comes to rest beside her bridge: over her forward guns)
 		const auto There = [&](double Ahead, double Up) { return S.OnScreen(On->At.X + Ahead * std::sin(OnHead), On->At.Y + Ahead * std::cos(OnHead), Up, X, Y); };
 		// (of a ship in her last act both ends of what still stands over the sea, and then the place where her last air comes up)
@@ -838,7 +843,8 @@ int main(int Argc, char** Argv)
 		if (T.What == SeaDirector::Kind::Plunge)
 		{
 			++Plunges;
-			Threw += T.SheetsIn > 0 && T.Sheet1 < 4.0 ? 1 : 0;
+			// (the first sea may go by under her: he waits for the next, and she is seen to throw that)
+			Threw += T.SheetsIn > 0 && (T.Sheet1 < 4.0 || (T.Sheet1 < 6.0 && T.For - T.Sheet1 > 2.0)) ? 1 : 0;
 			std::printf("    into a sea: a %s, %.0f s into the battle, for %.1f s: %d sheets, %d of them in the picture, the first %.1f s after it opens, %.0f m high at most; she fills %.2f of it, kick %.0f\n", T.Whom.c_str(), T.At, T.For, T.Sheets,
 				T.SheetsIn, T.Sheet1, T.Top, T.Share, T.Kick);
 		}
@@ -867,7 +873,8 @@ int main(int Argc, char** Argv)
 				Cropped += T.Manned < 0.85 * T.For ? 1 : 0;
 			}
 			GunShots += T.What == SeaDirector::Kind::GunCrew ? 1 : 0;
-			Still += T.What == SeaDirector::Kind::GunCrew && T.Rounds < 0.35 * T.For ? 1 : 0;
+			// (how long its burst lasts nobody can foretell, but he doesn't linger beside a silent one, nor open on it)
+			Still += T.What == SeaDirector::Kind::GunCrew && (T.Rounds < 0.1 || (T.Rounds < 0.35 * T.For && T.For > 4.3)) ? 1 : 0;
 			Empty += T.What == SeaDirector::Kind::OverSide && T.Heads < 0.6 * T.Frames ? 1 : 0;
 		}
 	}
